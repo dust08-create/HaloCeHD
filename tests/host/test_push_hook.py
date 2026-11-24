@@ -27,8 +27,15 @@ class PushHook(unittest.TestCase):
     def test_allows_branch_named_like_main(self):
         self.assertEqual(run('refs/heads/main-fix').returncode, 0)
 
-    def test_hook_is_executable(self):
-        self.assertTrue(HOOK.stat().st_mode & 0o100)
+    def test_refuses_delete_of_main(self):
+        line = f'(delete) {"0" * 40} refs/heads/main {SHA}\n'
+        r = subprocess.run(['sh', str(HOOK), 'origin', 'url'], input=line, text=True, capture_output=True)
+        self.assertEqual(r.returncode, 1)
+
+    def test_hook_is_executable_in_git(self):
+        r = subprocess.run(['git', 'ls-files', '-s', 'tools/hooks/pre-push'], cwd=HOOK.parents[2],
+                           text=True, capture_output=True)
+        self.assertTrue(r.stdout.startswith('100755 '), r.stdout)
 
 
 if __name__ == '__main__':
