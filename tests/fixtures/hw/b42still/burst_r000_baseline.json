@@ -1,0 +1,5 @@
+{"burst":3,"build":"v2.16-m149","k":3,"n":3,"src":6,"w":1280,"h":720,"stride":1,"fmt":"B8G8R8A8","bpp":4,"pitch":5120,"tsc_per_us":1400,"skips":0,"warn":0,"frames_seen":3,"frames":[
+{"i":0,"present":7026,"tick":2178,"t_us":0,"dt_us":0,"yaw":4.879332,"pitch":0.030123,"row":0,"rw":1280,"rh":720,"x":0,"y":0,"final":"f00.raw","span_final_us":2965,"g0":"g00.raw","cpu_us":240},
+{"i":1,"present":7027,"tick":2178,"t_us":37571,"dt_us":37571,"yaw":4.879332,"pitch":0.030123,"row":0,"rw":1280,"rh":720,"x":0,"y":0,"final":"f01.raw","span_final_us":2986,"g0":"g01.raw","cpu_us":277},
+{"i":2,"present":7028,"tick":2178,"t_us":75293,"dt_us":37721,"yaw":4.879332,"pitch":0.030123,"row":0,"rw":1280,"rh":720,"x":0,"y":0,"final":"f02.raw","span_final_us":2958,"g0":"g02.raw","cpu_us":240}
+]}

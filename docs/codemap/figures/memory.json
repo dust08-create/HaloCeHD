@@ -1,0 +1,339 @@
+{
+  "module": "memory",
+  "figures": [
+    {
+      "title": "Backing pools \u00b7 lifetime is the ownership boundary",
+      "kind": "pipeline",
+      "nodes": [
+        {
+          "label": "Kernel contiguous memory below 0x07FFAFFF",
+          "citations": [
+            {
+              "file": "src/asm/51_fb_pool.asm",
+              "line": 36,
+              "text": "push    0x07FFAFFF                    ; below D3D's (patched) limit"
+            }
+          ],
+          "highlight": false,
+          "id": "n0"
+        },
+        {
+          "label": "Boot framebuffer pool \u00b7 44,564,480 B",
+          "citations": [
+            {
+              "file": "src/asm/51_fb_pool.asm",
+              "line": 10,
+              "text": "%define FB_POOL_HUGE    0x2A80000         ; 42.5MiB: 1080I TB = 3 x 0xAA0000 (10240 x 1088) + Z",
+              "symbol": "FB_POOL_HUGE"
+            }
+          ],
+          "highlight": true,
+          "id": "n1"
+        },
+        {
+          "label": "D3D FB / depth / resolve bump allocations; reset when all freed",
+          "citations": [
+            {
+              "file": "src/asm/51_fb_pool.asm",
+              "line": 50,
+              "text": "fb_pool_alloc:",
+              "symbol": "fb_pool_alloc"
+            }
+          ],
+          "highlight": true,
+          "id": "n2"
+        },
+        {
+          "label": "Optional mode arena: page(Q) + 90,112 B",
+          "citations": [
+            {
+              "file": "src/gpu_arena.c",
+              "line": 23,
+              "text": "* = page(Q) + 90,112 B against stock page(Q) + 188,416 B: -98,304 B in every mode (arena_st[AR_ST_BYTES] vs [AR_ST_STOCK])."
+            }
+          ],
+          "highlight": true,
+          "id": "n3"
+        },
+        {
+          "label": "Q + RT 2..6 headers over slots; phase masks reject overlap",
+          "citations": [
+            {
+              "file": "src/gpu_arena.c",
+              "line": 81,
+              "text": "u32 ar_place(u32 id, u32 off, u32 bytes, u32 live)",
+              "symbol": "ar_place"
+            }
+          ],
+          "highlight": true,
+          "id": "n4"
+        }
+      ],
+      "edges": [
+        {
+          "from": "n0",
+          "to": "n1",
+          "label": "boot"
+        },
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "suballocate"
+        },
+        {
+          "from": "n0",
+          "to": "n3",
+          "label": "mode change \u00b7 arena_on"
+        },
+        {
+          "from": "n3",
+          "to": "n4",
+          "label": "headers"
+        }
+      ],
+      "caption": "The boot pool survives mode changes; the optional arena replaces stock offscreen backing and is off by default. Phase aliases share bytes only across disjoint masks.",
+      "citations": [
+        {
+          "file": "src/asm/51_fb_pool.asm",
+          "line": 36,
+          "text": "push    0x07FFAFFF                    ; below D3D's (patched) limit"
+        },
+        {
+          "file": "src/asm/51_fb_pool.asm",
+          "line": 10,
+          "text": "%define FB_POOL_HUGE    0x2A80000         ; 42.5MiB: 1080I TB = 3 x 0xAA0000 (10240 x 1088) + Z",
+          "symbol": "FB_POOL_HUGE"
+        },
+        {
+          "file": "src/asm/51_fb_pool.asm",
+          "line": 50,
+          "text": "fb_pool_alloc:",
+          "symbol": "fb_pool_alloc"
+        },
+        {
+          "file": "src/gpu_arena.c",
+          "line": 23,
+          "text": "* = page(Q) + 90,112 B against stock page(Q) + 188,416 B: -98,304 B in every mode (arena_st[AR_ST_BYTES] vs [AR_ST_STOCK])."
+        },
+        {
+          "file": "src/gpu_arena.c",
+          "line": 81,
+          "text": "u32 ar_place(u32 id, u32 off, u32 bytes, u32 live)",
+          "symbol": "ar_place"
+        }
+      ]
+    },
+    {
+      "title": "S2 data layout \u00b7 alias region after runtime-sized page(Q)",
+      "kind": "layout",
+      "nodes": [
+        {
+          "label": "R6 \u00b7 87,040 B \u00b7 transparents",
+          "citations": [
+            {
+              "file": "src/gpu_arena.c",
+              "line": 52,
+              "text": "#define AR_R6_BYTES 87040u                /* 128x128 x 4 B + 64x64 + 32x32 + 16x16 (D3D's mip chain, no padding) */",
+              "symbol": "AR_R6_BYTES"
+            }
+          ],
+          "highlight": true,
+          "offset": 0,
+          "bytes": 87040,
+          "lane": 0,
+          "id": "n0"
+        },
+        {
+          "label": "R2 \u00b7 32,768 B \u00b7 shadows",
+          "citations": [
+            {
+              "file": "src/gpu_arena.c",
+              "line": 66,
+              "text": "{ 0, AR_R6_BYTES, AR_P_TR }, { 0, 0x8000u, AR_P_SHD }, { 0x8000u, 0x8000u, AR_P_SHD }, { 0, 0x4000u, AR_P_POST | AR_P_HUD },"
+            }
+          ],
+          "highlight": true,
+          "offset": 0,
+          "bytes": 32768,
+          "lane": 1,
+          "id": "n1"
+        },
+        {
+          "label": "R3 \u00b7 32,768 B \u00b7 shadows",
+          "citations": [
+            {
+              "file": "src/gpu_arena.c",
+              "line": 66,
+              "text": "{ 0, AR_R6_BYTES, AR_P_TR }, { 0, 0x8000u, AR_P_SHD }, { 0x8000u, 0x8000u, AR_P_SHD }, { 0, 0x4000u, AR_P_POST | AR_P_HUD },"
+            }
+          ],
+          "highlight": true,
+          "offset": 32768,
+          "bytes": 32768,
+          "lane": 1,
+          "id": "n2"
+        },
+        {
+          "label": "R4 \u00b7 16,384 B \u00b7 post / HUD",
+          "citations": [
+            {
+              "file": "src/gpu_arena.c",
+              "line": 67,
+              "text": "{ 0x4000u, 0x4000u, AR_P_POST } };"
+            }
+          ],
+          "highlight": true,
+          "offset": 0,
+          "bytes": 16384,
+          "lane": 2,
+          "id": "n3"
+        },
+        {
+          "label": "R5 \u00b7 16,384 B \u00b7 post",
+          "citations": [
+            {
+              "file": "src/gpu_arena.c",
+              "line": 67,
+              "text": "{ 0x4000u, 0x4000u, AR_P_POST } };"
+            }
+          ],
+          "highlight": true,
+          "offset": 16384,
+          "bytes": 16384,
+          "lane": 2,
+          "id": "n4"
+        }
+      ],
+      "edges": [],
+      "caption": "Offsets are relative to page(Q); the three rows show different phase lifetimes over the same storage. The region reserves 90,112 B, including page rounding.",
+      "citations": [
+        {
+          "file": "src/gpu_arena.c",
+          "line": 52,
+          "text": "#define AR_R6_BYTES 87040u                /* 128x128 x 4 B + 64x64 + 32x32 + 16x16 (D3D's mip chain, no padding) */",
+          "symbol": "AR_R6_BYTES"
+        },
+        {
+          "file": "src/gpu_arena.c",
+          "line": 66,
+          "text": "{ 0, AR_R6_BYTES, AR_P_TR }, { 0, 0x8000u, AR_P_SHD }, { 0x8000u, 0x8000u, AR_P_SHD }, { 0, 0x4000u, AR_P_POST | AR_P_HUD },"
+        },
+        {
+          "file": "src/gpu_arena.c",
+          "line": 66,
+          "text": "{ 0, AR_R6_BYTES, AR_P_TR }, { 0, 0x8000u, AR_P_SHD }, { 0x8000u, 0x8000u, AR_P_SHD }, { 0, 0x4000u, AR_P_POST | AR_P_HUD },"
+        },
+        {
+          "file": "src/gpu_arena.c",
+          "line": 67,
+          "text": "{ 0x4000u, 0x4000u, AR_P_POST } };"
+        },
+        {
+          "file": "src/gpu_arena.c",
+          "line": 67,
+          "text": "{ 0x4000u, 0x4000u, AR_P_POST } };"
+        }
+      ]
+    },
+    {
+      "title": "Stock vs mod",
+      "kind": "comparison",
+      "nodes": [
+        {
+          "label": "STOCK \u00b7 D3D frees / reallocates contiguous framebuffer storage each mode",
+          "citations": [
+            {
+              "file": "src/asm/51_fb_pool.asm",
+              "line": 18,
+              "text": "fb_pool_init:",
+              "symbol": "fb_pool_init"
+            }
+          ],
+          "highlight": false,
+          "id": "n0"
+        },
+        {
+          "label": "MOD \u00b7 Reserve at boot; reuse pool across modes; optional S2 offscreen aliases",
+          "citations": [
+            {
+              "file": "src/asm/51_fb_pool.asm",
+              "line": 18,
+              "text": "fb_pool_init:",
+              "symbol": "fb_pool_init"
+            }
+          ],
+          "highlight": true,
+          "id": "n1"
+        }
+      ],
+      "edges": [],
+      "caption": "D3D frees / reallocates contiguous framebuffer storage each mode. Reserve at boot; reuse pool across modes; optional S2 offscreen aliases.",
+      "citations": [
+        {
+          "file": "src/asm/51_fb_pool.asm",
+          "line": 18,
+          "text": "fb_pool_init:",
+          "symbol": "fb_pool_init"
+        },
+        {
+          "file": "src/asm/51_fb_pool.asm",
+          "line": 18,
+          "text": "fb_pool_init:",
+          "symbol": "fb_pool_init"
+        }
+      ]
+    }
+  ],
+  "state": {
+    "label": "default-on in release \u00b7 FB pool; arena_on=0 (S2 off)",
+    "citations": [
+      {
+        "file": "src/asm/51_fb_pool.asm",
+        "line": 18,
+        "text": "fb_pool_init:",
+        "symbol": "fb_pool_init"
+      },
+      {
+        "file": "src/gpu_arena.c",
+        "line": 68,
+        "text": "u8 arena_on;                              /* KNOB (default 0) */",
+        "symbol": "arena_on"
+      }
+    ]
+  },
+  "touches": "Framebuffer allocation sites 0x188B45 / 0x188C37 / 0x188D0F; optional quarter and RT 2..6 globals 0x2E35AC..0x2E35EC. Arena-active window begin invalidates ripple flag 0x2E350D.",
+  "costs": [
+    {
+      "text": "Boot: FB_POOL_HUGE = 0x2A80000 = 44,564,480 B reserved once (allocation may fail; kernel fallback). Mode arena: page(Q)+90,112 B when enabled; Q=align64(W/2\u00d74)\u00d7H/2. Save 98,304 B against stock offscreen backing.",
+      "citations": [
+        {
+          "file": "src/asm/51_fb_pool.asm",
+          "line": 18,
+          "text": "fb_pool_init:",
+          "symbol": "fb_pool_init"
+        },
+        {
+          "file": "src/gpu_arena.c",
+          "line": 23,
+          "text": "* = page(Q) + 90,112 B against stock page(Q) + 188,416 B: -98,304 B in every mode (arena_st[AR_ST_BYTES] vs [AR_ST_STOCK])."
+        }
+      ]
+    },
+    {
+      "text": "Per frame: no arena allocation. Active arena invalidates ripple at each window begin; number of later regenerations / GPU binds / clears / copies: not derived. ar_place scans AR_NSLOT slot masks per placement.",
+      "citations": [
+        {
+          "file": "src/gpu_arena.c",
+          "line": 81,
+          "text": "u32 ar_place(u32 id, u32 off, u32 bytes, u32 live)",
+          "symbol": "ar_place"
+        },
+        {
+          "file": "src/asm/40_gpu_timing.asm",
+          "line": 288,
+          "text": "cmp     byte [OCC_arena_act], 0           ; RT 2..5 share RT 6's memory in the arena -> every window"
+        }
+      ]
+    }
+  ]
+}

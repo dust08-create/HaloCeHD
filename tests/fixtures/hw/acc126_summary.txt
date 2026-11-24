@@ -1,0 +1,61 @@
+GEAA acceptance FAIL  build v2.15-m126  scenes b30_battle, battle1
+GEAA acceptance PASS  build v2.15-m126  scene b30_battle  route pan_only  2026-11-16 03:18:48
+checks: 62, failed 0, warnings 1, known (expected, not failing) 7, not measurable 1
+  WARN  model_gain_error_us        a_slow  value {"model_gain_us": -4700, "measured_other_path_gain_us": -12015, "path_end": "hybrid", "measured_hyb_gain_us": 12015, "error_us": 7315}  limit 1000 (positive = switching to the other path than path_end predicted / measured faster)
+  KNOWN hook_model_path_us         a       value 8041.8  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         b       value 7723.6  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c       value 9696.4  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d       value 7973.8  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c_slow  value 10925.3  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d_slow  value 8795.2  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         a_slow  value 2842.5  limit 2000 (hook mean (us): the model-path cost, task 114)
+  N/A   shed_changes_per_object_s  a       value null  limit 0.2 
+NOTE: restored g_slow_pm 1910 to its starting value (owner ini cpu_slow active).
+phase    frames  fps    hook mean/max us  conv_fail/f  evict/f  refused/f  level/max  chg/obj/s  pen   path  sw/min  gpu chain us
+a          1385  21.29   8041.8/9815            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  3546.1
+b          1393  21.67   7723.6/10567           0.0    0.005        0.0     0/0           0.0     0  hybrid    0.0  3518.3
+c          1357  20.85   9696.4/11815           0.0      0.0        0.0     0/0          None     0  cpu      0.0  2022.4
+d          1404  21.59   7973.8/10517           0.0      0.0        0.0     0/0          None     0  hybrid    0.0  2617.5
+c_slow      738  11.12  10925.3/13297           0.0      0.0        0.0     0/0          None     0  cpu      0.0  11628.9
+d_slow      777  12.07   8795.2/11180           0.0   0.0026        0.0     0/0          None     0  hybrid    0.0  8089.7
+a_slow     1166  18.02   2842.5/3512            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  3199.5
+A/B native (g_slow_pm 1000): CPU saved 1722.6 us (hook), GPU added 595.1 us (chain span); frame CPU saved 1265 us, GPU added 429 us, frame gain 1265 us
+    S-CPU hook 9696.4 us, 4385.5 cand edges, 786.7 lines | S-HYB hook 7973.8 us, 11.9 nodes, 3475.1 edges | pool KB tables 1343 / 1306, hyb VB 395.9 / 282.5
+    model priors measured: cpu_us_per_kedge 509.2 (learned 240), hyb_us_per_knode 42882.4 (learned 9292), hyv 1142.9 us / 10k vertices
+A/B stock (g_slow_pm 1910): CPU saved 2130.1 us (hook), GPU added -3539.2 us (chain span); frame CPU saved 12015 us, GPU added -1317 us, frame gain 12015 us
+    S-CPU hook 10925.3 us, 4347.8 cand edges, 789.8 lines | S-HYB hook 8795.2 us, 50.6 nodes, 6044.1 edges | pool KB tables 1237 / 1343, hyb VB 282.5 / 378.2
+    model priors measured: cpu_us_per_kedge 512.0 (learned 235), hyb_us_per_knode 1893.3 (learned 7118), hyv -2762.5 us / 10k vertices
+counter gaps (for tasks 102 / 103): dev_overhead missing (103 dev-flavour overhead); no per-record "drawn without data" (not resident / cyan) frame counter: the no-AA check uses build-wait / stream-latency maxima (102); no per-frame SEAM GPU span for S-HYB draws alone (the rigid span covers both paths) (102)
+restored: {"seam_hyb": 0, "g_slow_pm": 1910, "seam_sbud": 0, "seam_dbg": 0, "set_popts": 1, "g_gov_en": 1, "g_seam_force": 0, "set_msaa_sp": 9}
+GEAA acceptance FAIL  build v2.15-m126  scene battle1  route pan_only  2026-11-16 03:39:44
+checks: 62, failed 3, warnings 2, known (expected, not failing) 7, not measurable 1
+  FAIL  new_part_wait_frames_max   a       value 33  limit 15 (max(build wait frames, stream latency frames))
+  FAIL  path_switches_per_min      a       value 11.83  limit 4 
+  FAIL  hook_spike_us              b       value 27941.4  limit 5000 (hook max - hook mean (us))
+  WARN  model_gain_error_us        a       value {"model_gain_us": -1388, "measured_other_path_gain_us": -9396, "path_end": "cpu", "measured_hyb_gain_us": -9396, "error_us": 8008}  limit 1000 (positive = switching to the other path than path_end predicted / measured faster)
+  WARN  model_gain_error_us        a_slow  value {"model_gain_us": -2618, "measured_other_path_gain_us": -9453, "path_end": "hybrid", "measured_hyb_gain_us": 9453, "error_us": 6835}  limit 1000 (positive = switching to the other path than path_end predicted / measured faster)
+  KNOWN hook_model_path_us         a       value 9415.9  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         b       value 2651.6  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c       value 10517.5  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d       value 8222.1  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c_slow  value 10792.5  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d_slow  value 7801.3  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         a_slow  value 8181.0  limit 2000 (hook mean (us): the model-path cost, task 114)
+  N/A   shed_changes_per_object_s  a       value null  limit 0.2 
+NOTE: restored g_slow_pm 1910 to its starting value (owner ini cpu_slow active).
+phase    frames  fps    hook mean/max us  conv_fail/f  evict/f  refused/f  level/max  chg/obj/s  pen   path  sw/min  gpu chain us
+a           632   9.65   9415.9/11510           0.0   0.0032        0.0     0/0          None     0  cpu    11.83  2409.6
+b          1146  17.79   2651.6/30593           0.0      0.0        0.0     0/26        0.003     0  hybrid   0.91  1183.1
+c           715  11.18  10517.5/11908           0.0      0.0        0.0     0/0          None     0  cpu      0.0  1999.6
+d           682   10.6   8222.1/9058            0.0      0.0        0.0     0/0          None    36  hybrid    0.0  3197.4
+c_slow      553    8.5  10792.5/11589           0.0      0.0        0.0     0/0          None     0  cpu      0.0  2050.6
+d_slow      594    9.0   7801.3/9970            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  2943.7
+a_slow      607   9.34   8181.0/9480            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  3171.3
+A/B native (g_slow_pm 1000): CPU saved 2295.4 us (hook), GPU added 1197.8 us (chain span); frame CPU saved -1033 us, GPU added 9396 us, frame gain -9396 us
+    S-CPU hook 10517.5 us, 5487.9 cand edges, 295.9 lines | S-HYB hook 8222.1 us, 56.0 nodes, 5857.8 edges | pool KB tables 1320 / 1270, hyb VB 632.8 / 609.8
+    model priors measured: cpu_us_per_kedge 414.4 (learned 333), hyb_us_per_knode -380.4 (learned 5815), hyv 1215.6 us / 10k vertices
+A/B stock (g_slow_pm 1910): CPU saved 2991.2 us (hook), GPU added 893.1 us (chain span); frame CPU saved 9453 us, GPU added -13390 us, frame gain 9453 us
+    S-CPU hook 10792.5 us, 5508.9 cand edges, 299.1 lines | S-HYB hook 7801.3 us, 50.6 nodes, 5505.5 edges | pool KB tables 1278 / 1193, hyb VB 617.2 / 615.1
+    model priors measured: cpu_us_per_kedge 418.3 (learned 338), hyb_us_per_knode -13571.1 (learned 6001), hyv 1017.0 us / 10k vertices
+counter gaps (for tasks 102 / 103): dev_overhead missing (103 dev-flavour overhead); no per-record "drawn without data" (not resident / cyan) frame counter: the no-AA check uses build-wait / stream-latency maxima (102); no per-frame SEAM GPU span for S-HYB draws alone (the rigid span covers both paths) (102)
+restored: {"seam_hyb": 0, "g_slow_pm": 1910, "seam_sbud": 0, "seam_dbg": 0, "set_popts": 1, "g_gov_en": 1, "g_seam_force": 0, "set_msaa_sp": 9}

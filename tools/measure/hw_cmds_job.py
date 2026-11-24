@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+"""hw_cmds_job.py CMD... - run hw.py commands as a hw-bridge job under the pm lease (the bridge refuses token args).
+Commands are separated by ';;' (e.g. ensure_build tag=X ;; poke addr=sym hex=01 ;; sleep 20 ;; health).
+--crash-hunt adds --require-deployed to every ensure_build. 'sleep N' waits N s. The lease is kept (ttl 1800) unless the last command is 'release'. Stops at the first failing command.
+Task 164: every hw.py runs in job mode (HW_JOB=1): long steps (to_game via the menus, scene-load) carry their own deadline, so
+scene-load works after other commands; --budget may go up to 900. 'scene-load NAME' runs scene-prepare (map via=auto + deathless)."""
+import os, subprocess, sys, time
+MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(MOD, 'tools'))
+import hw
+crash_hunt = '--crash-hunt' in sys.argv[1:]
+cmds, cur = [], []
+for a in (x for x in sys.argv[1:] if x != '--crash-hunt'):
+    if a == ';;':
+        if cur: cmds.append(cur); cur = []
+    else: cur.append(a)
+if cur: cmds.append(cur)
+import json, re
+at = cmds[0][0][1:] if cmds and cmds[0][0].startswith('@') else None
+if at:
+    cmds[0] = cmds[0][1:]
+    if not cmds[0]: cmds.pop(0)
+try:
+    tok = hw.acquire('pm', task='hwcmds', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
+    print('lease {"token": "%s"}' % t, flush=True)                     # (a later job can reuse it with @THISJOB)
+except hw.HwError:
+    if not at: raise
+    t = re.search(r'"token": "([0-9a-f]+)"', open(os.path.join(MOD, '..', 'agent', 'jobs', at + '.log')).read()).group(1)
+env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t, HW_JOB='1')                 # task 164: job mode
+rc = 0
+for c in cmds:
+    print('>>', ' '.join(c), flush=True)
+    if c[0] == 'sleep': time.sleep(float(c[1])); continue
+    if c[0] == 'keep': continue
+    if crash_hunt and c[0] == 'ensure_build' and '--require-deployed' not in c: c = c + ['--require-deployed']
+    if c[0] == 'scene-load': c = ['scene-prepare'] + c[1:]
+    rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT)
+    print('<< rc', rc, flush=True)
+    if rc: break
+if not (cmds and cmds[-1][:1] == ['keep']):                             # release the lease unless the last command is 'keep'
+    try: hw.OWNER, hw.TOKEN = 'pm', t; print('release', hw.release('pm', t), flush=True)
+    except Exception as e: print('release failed', e, flush=True)
+sys.exit(rc)

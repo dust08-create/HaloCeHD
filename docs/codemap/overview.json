@@ -1,0 +1,550 @@
+{
+  "figures": [
+    {
+      "title": "Retail frame with mod interventions",
+      "kind": "pipeline",
+      "nodes": [
+        {
+          "id": "begin",
+          "label": "Window + sky",
+          "interventions": [
+            {
+              "module": "gpu",
+              "label": "prepare hybrid RT",
+              "citation": {
+                "file": "src/asm/40_gpu_timing.asm",
+                "line": 280,
+                "symbol": "gm_wb",
+                "text": "gm_wb:"
+              }
+            },
+            {
+              "module": "memory",
+              "label": "invalidate aliased ripple",
+              "citation": {
+                "file": "src/asm/40_gpu_timing.asm",
+                "line": 280,
+                "symbol": "gm_wb",
+                "text": "gm_wb:"
+              }
+            },
+            {
+              "module": "culler",
+              "label": "CPU depth / early cull",
+              "citation": {
+                "file": "src/asm/45_occ_glue.asm",
+                "line": 74,
+                "symbol": "occ_fhook",
+                "text": "occ_fhook:"
+              }
+            }
+          ],
+          "citations": [
+            {
+              "file": "src/asm/40_gpu_timing.asm",
+              "line": 280,
+              "symbol": "gm_wb",
+              "text": "gm_wb:"
+            },
+            {
+              "file": "src/asm/40_gpu_timing.asm",
+              "line": 280,
+              "symbol": "gm_wb",
+              "text": "gm_wb:"
+            },
+            {
+              "file": "src/asm/45_occ_glue.asm",
+              "line": 74,
+              "symbol": "occ_fhook",
+              "text": "occ_fhook:"
+            }
+          ],
+          "highlight": true
+        },
+        {
+          "id": "objects",
+          "label": "Objects",
+          "interventions": [
+            {
+              "module": "gpu",
+              "label": "mark object span",
+              "citation": {
+                "file": "src/asm/40_gpu_timing.asm",
+                "line": 323,
+                "symbol": "gm_obj",
+                "text": "gm_obj:"
+              }
+            }
+          ],
+          "citations": [
+            {
+              "file": "src/asm/40_gpu_timing.asm",
+              "line": 323,
+              "symbol": "gm_obj",
+              "text": "gm_obj:"
+            }
+          ],
+          "highlight": true
+        },
+        {
+          "id": "culling",
+          "label": "Opaque BSP",
+          "interventions": [
+            {
+              "module": "culler",
+              "label": "edit hidden env indices",
+              "citation": {
+                "file": "src/asm/45_occ_glue.asm",
+                "line": 342,
+                "symbol": "occ_cull",
+                "text": "occ_cull:                                     ; after BSP1 (gm_bsp1e)"
+              }
+            },
+            {
+              "module": "fx",
+              "label": "probe uncovered sky",
+              "citation": {
+                "file": "src/asm/46_sky.asm",
+                "line": 212,
+                "symbol": "sky_probe",
+                "text": "sky_probe:"
+              }
+            }
+          ],
+          "citations": [
+            {
+              "file": "src/asm/45_occ_glue.asm",
+              "line": 342,
+              "symbol": "occ_cull",
+              "text": "occ_cull:                                     ; after BSP1 (gm_bsp1e)"
+            },
+            {
+              "file": "src/asm/46_sky.asm",
+              "line": 212,
+              "symbol": "sky_probe",
+              "text": "sky_probe:"
+            }
+          ],
+          "highlight": true
+        },
+        {
+          "id": "light",
+          "label": "Light receivers",
+          "interventions": [
+            {
+              "module": "fx",
+              "label": "bound light shading",
+              "citation": {
+                "file": "src/asm/43_lights.asm",
+                "line": 224,
+                "symbol": "lgt_rdraw",
+                "text": "lgt_rdraw:"
+              }
+            },
+            {
+              "module": "gpu",
+              "label": "mark light span",
+              "citation": {
+                "file": "src/asm/40_gpu_timing.asm",
+                "line": 349,
+                "symbol": "gm_lgt",
+                "text": "GM_THUNK gm_lgt,   GM_LGT,   0x093C00"
+              }
+            }
+          ],
+          "citations": [
+            {
+              "file": "src/asm/43_lights.asm",
+              "line": 224,
+              "symbol": "lgt_rdraw",
+              "text": "lgt_rdraw:"
+            },
+            {
+              "file": "src/asm/40_gpu_timing.asm",
+              "line": 349,
+              "symbol": "gm_lgt",
+              "text": "GM_THUNK gm_lgt,   GM_LGT,   0x093C00"
+            }
+          ],
+          "highlight": true
+        },
+        {
+          "id": "shadows",
+          "label": "Shadow receivers",
+          "interventions": [
+            {
+              "module": "shadows",
+              "label": "skip small blur; RT 2/3",
+              "citation": {
+                "file": "src/stock/thunks_shadows.asm",
+                "line": 62,
+                "symbol": "shd_t_blur",
+                "text": "shd_t_blur:"
+              }
+            }
+          ],
+          "citations": [
+            {
+              "file": "src/stock/thunks_shadows.asm",
+              "line": 62,
+              "symbol": "shd_t_blur",
+              "text": "shd_t_blur:"
+            }
+          ],
+          "highlight": true
+        },
+        {
+          "id": "draw",
+          "label": "Decals / alpha / water",
+          "interventions": [
+            {
+              "module": "culler",
+              "label": "test later env draws",
+              "citation": {
+                "file": "src/asm/45_occ_glue.asm",
+                "line": 528,
+                "symbol": "o3_sub",
+                "text": "o3_sub:"
+              }
+            },
+            {
+              "module": "gpu",
+              "label": "mark stock draw spans",
+              "citation": {
+                "file": "src/asm/40_gpu_timing.asm",
+                "line": 358,
+                "symbol": "gm_trs",
+                "text": "GM_THUNK gm_trs,   GM_TRS,   0x054010"
+              }
+            }
+          ],
+          "citations": [
+            {
+              "file": "src/asm/45_occ_glue.asm",
+              "line": 528,
+              "symbol": "o3_sub",
+              "text": "o3_sub:"
+            },
+            {
+              "file": "src/asm/40_gpu_timing.asm",
+              "line": 358,
+              "symbol": "gm_trs",
+              "text": "GM_THUNK gm_trs,   GM_TRS,   0x054010"
+            }
+          ],
+          "highlight": true
+        },
+        {
+          "id": "postentry",
+          "label": "Sun glow",
+          "interventions": [
+            {
+              "module": "gpu",
+              "label": "continue stock glow",
+              "citation": {
+                "file": "src/asm/40_gpu_timing.asm",
+                "line": 365,
+                "symbol": "gm_post",
+                "text": "gm_post:"
+              }
+            },
+            {
+              "module": "culler",
+              "label": "dev GPU readback",
+              "citation": {
+                "file": "src/dev/gocc.c",
+                "line": 128,
+                "symbol": "gocc_post",
+                "text": "void gocc_post(u32 W, u32 H)"
+              }
+            }
+          ],
+          "citations": [
+            {
+              "file": "src/asm/40_gpu_timing.asm",
+              "line": 365,
+              "symbol": "gm_post",
+              "text": "gm_post:"
+            },
+            {
+              "file": "src/dev/gocc.c",
+              "line": 128,
+              "symbol": "gocc_post",
+              "text": "void gocc_post(u32 W, u32 H)"
+            }
+          ],
+          "highlight": true
+        },
+        {
+          "id": "edges",
+          "label": "Geometry edge AA",
+          "interventions": [
+            {
+              "module": "geaa",
+              "label": "select + emit AA lines",
+              "citation": {
+                "file": "src/seam.c",
+                "line": 2138,
+                "symbol": "seam_post",
+                "text": "void seam_post(u32 W, u32 H, u32 gcal, u32 vis)"
+              }
+            }
+          ],
+          "citations": [
+            {
+              "file": "src/seam.c",
+              "line": 2138,
+              "symbol": "seam_post",
+              "text": "void seam_post(u32 W, u32 H, u32 gcal, u32 vis)"
+            }
+          ],
+          "highlight": true
+        },
+        {
+          "id": "post",
+          "label": "Contrast + capture",
+          "interventions": [
+            {
+              "module": "geaa",
+              "label": "downsample contrast",
+              "citation": {
+                "file": "src/seam_ctr.c",
+                "line": 661,
+                "symbol": "sc_post",
+                "text": "SE_NI void sc_post(u32 W, u32 H, u32 rt)"
+              }
+            },
+            {
+              "module": "dev",
+              "label": "capture post-AA crop",
+              "citation": {
+                "file": "src/dev/burst.c",
+                "line": 240,
+                "symbol": "burst_post",
+                "text": "void burst_post(u32 W, u32 H, u32 gcal)"
+              }
+            }
+          ],
+          "citations": [
+            {
+              "file": "src/seam_ctr.c",
+              "line": 661,
+              "symbol": "sc_post",
+              "text": "SE_NI void sc_post(u32 W, u32 H, u32 rt)"
+            },
+            {
+              "file": "src/dev/burst.c",
+              "line": 240,
+              "symbol": "burst_post",
+              "text": "void burst_post(u32 W, u32 H, u32 gcal)"
+            }
+          ],
+          "highlight": true
+        },
+        {
+          "id": "interface",
+          "label": "Scope + HUD",
+          "interventions": [
+            {
+              "module": "gpu",
+              "label": "upscale hybrid target",
+              "citation": {
+                "file": "src/asm/35_hybrid_480w.asm",
+                "line": 492,
+                "symbol": "hy_upscale",
+                "text": "hy_upscale:"
+              }
+            },
+            {
+              "module": "build",
+              "label": "adapt HUD drawing",
+              "citation": {
+                "file": "src/asm/10_core_hooks.asm",
+                "line": 1145,
+                "symbol": "hud_draw_hook",
+                "text": "hud_draw_hook:"
+              }
+            }
+          ],
+          "citations": [
+            {
+              "file": "src/asm/35_hybrid_480w.asm",
+              "line": 492,
+              "symbol": "hy_upscale",
+              "text": "hy_upscale:"
+            },
+            {
+              "file": "src/asm/10_core_hooks.asm",
+              "line": 1145,
+              "symbol": "hud_draw_hook",
+              "text": "hud_draw_hook:"
+            }
+          ],
+          "highlight": true
+        },
+        {
+          "id": "present",
+          "label": "Present",
+          "interventions": [
+            {
+              "module": "frame",
+              "label": "pace / interpolate boundary",
+              "citation": {
+                "file": "src/asm/31_present_pacing.asm",
+                "line": 17,
+                "symbol": "present_hook",
+                "text": "present_hook:"
+              }
+            },
+            {
+              "module": "governor",
+              "label": "measure \u2192 judge levers",
+              "citation": {
+                "file": "src/asm/42_gov_glue_ab.asm",
+                "line": 40,
+                "symbol": "gov_step",
+                "text": "gov_step:                                     ; EAX = frame time (TSC)"
+              }
+            }
+          ],
+          "citations": [
+            {
+              "file": "src/asm/31_present_pacing.asm",
+              "line": 17,
+              "symbol": "present_hook",
+              "text": "present_hook:"
+            },
+            {
+              "file": "src/asm/42_gov_glue_ab.asm",
+              "line": 40,
+              "symbol": "gov_step",
+              "text": "gov_step:                                     ; EAX = frame time (TSC)"
+            }
+          ],
+          "highlight": true
+        }
+      ],
+      "edges": [
+        {
+          "from": "begin",
+          "to": "objects",
+          "label": ""
+        },
+        {
+          "from": "objects",
+          "to": "culling",
+          "label": ""
+        },
+        {
+          "from": "culling",
+          "to": "light",
+          "label": ""
+        },
+        {
+          "from": "light",
+          "to": "shadows",
+          "label": ""
+        },
+        {
+          "from": "shadows",
+          "to": "draw",
+          "label": ""
+        },
+        {
+          "from": "draw",
+          "to": "postentry",
+          "label": ""
+        },
+        {
+          "from": "postentry",
+          "to": "edges",
+          "label": ""
+        },
+        {
+          "from": "edges",
+          "to": "post",
+          "label": ""
+        },
+        {
+          "from": "post",
+          "to": "interface",
+          "label": ""
+        },
+        {
+          "from": "interface",
+          "to": "present",
+          "label": ""
+        }
+      ],
+      "caption": "Read pass order left to right; windows may repeat for mirrors or split screen. An intervention is conditional on its source/build guards; these are execution candidates, not measured times.",
+      "citations": [
+        {
+          "file": "src/asm/40_gpu_timing.asm",
+          "line": 280,
+          "symbol": "gm_wb",
+          "text": "gm_wb:"
+        },
+        {
+          "file": "src/asm/40_gpu_timing.asm",
+          "line": 323,
+          "symbol": "gm_obj",
+          "text": "gm_obj:"
+        },
+        {
+          "file": "src/asm/45_occ_glue.asm",
+          "line": 342,
+          "symbol": "occ_cull",
+          "text": "occ_cull:                                     ; after BSP1 (gm_bsp1e)"
+        },
+        {
+          "file": "src/asm/43_lights.asm",
+          "line": 224,
+          "symbol": "lgt_rdraw",
+          "text": "lgt_rdraw:"
+        },
+        {
+          "file": "src/stock/thunks_shadows.asm",
+          "line": 62,
+          "symbol": "shd_t_blur",
+          "text": "shd_t_blur:"
+        },
+        {
+          "file": "src/asm/45_occ_glue.asm",
+          "line": 528,
+          "symbol": "o3_sub",
+          "text": "o3_sub:"
+        },
+        {
+          "file": "src/asm/40_gpu_timing.asm",
+          "line": 365,
+          "symbol": "gm_post",
+          "text": "gm_post:"
+        },
+        {
+          "file": "src/seam.c",
+          "line": 2138,
+          "symbol": "seam_post",
+          "text": "void seam_post(u32 W, u32 H, u32 gcal, u32 vis)"
+        },
+        {
+          "file": "src/seam_ctr.c",
+          "line": 661,
+          "symbol": "sc_post",
+          "text": "SE_NI void sc_post(u32 W, u32 H, u32 rt)"
+        },
+        {
+          "file": "src/asm/35_hybrid_480w.asm",
+          "line": 492,
+          "symbol": "hy_upscale",
+          "text": "hy_upscale:"
+        },
+        {
+          "file": "src/asm/31_present_pacing.asm",
+          "line": 17,
+          "symbol": "present_hook",
+          "text": "present_hook:"
+        }
+      ]
+    }
+  ]
+}

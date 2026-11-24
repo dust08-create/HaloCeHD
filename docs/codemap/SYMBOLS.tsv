@@ -1,0 +1,2663 @@
+name	kind	file	line	summary
+kernel_init	label	src/asm/10_core_hooks.asm	10	============================================================================
+resolve_kernel_exports	label	src/asm/10_core_hooks.asm	113	the function pointers we call directly (ptr_* variables).
+install_mem_handler_patch	label	src/asm/10_core_hooks.asm	181	============================================================================
+mem_handler_replacement	label	src/asm/10_core_hooks.asm	205	physical address limit raised to 0x03FFB000, then back into Halo.
+patch_mem_limit_signature	label	src/asm/10_core_hooks.asm	215	contiguous allocations may come from the upper 64MB on 128MB consoles.
+install_cold_boot_handler	label	src/asm/10_core_hooks.asm	249	memory setup never survives a warm restart.
+cold_boot_handler	label	src/asm/10_core_hooks.asm	279	-
+smc_reset_polled	label	src/asm/10_core_hooks.asm	333	does not take it (error / timeout) or the box is still running ~1 s later, 0xCF9 = 0x0E is the last resort. Never returns.
+install_widget_hook	label	src/asm/10_core_hooks.asm	380	logical viewport scaled to the HD screen.
+install_text_uv_hook	label	src/asm/10_core_hooks.asm	423	Vertex 3 (BL): u += inset, v -= inset
+text_uv_inset_hook	label	src/asm/10_core_hooks.asm	450	-
+install_render_quad_hook	label	src/asm/10_core_hooks.asm	512	JMP render_quad_hook at render_quad_generic (0x79420).
+render_quad_hook	label	src/asm/10_core_hooks.asm	543	"the displaced ""sub esp,0xC0"" and continue at RENDER_QUAD_CONTINUE."
+install_postgame_text_hook	label	src/asm/10_core_hooks.asm	641	JMP postgame_stats_wrapper at ui_postgame_stats_render (0x106F20).
+postgame_stats_wrapper	label	src/asm/10_core_hooks.asm	670	as the menu widgets (HD modes), stock path otherwise.
+widget_scale_entry	label	src/asm/10_core_hooks.asm	737	real screen, render, restore. Non-HD: the displaced call unchanged.
+install_cinematic_title_hook	label	src/asm/10_core_hooks.asm	827	============================================================================
+cinematic_title_hook	label	src/asm/10_core_hooks.asm	854	-
+install_element_hook	label	src/asm/10_core_hooks.asm	943	============================================================================
+element_wrapper	label	src/asm/10_core_hooks.asm	971	screen; everything else goes to the original function.
+install_meter_hook	label	src/asm/10_core_hooks.asm	1037	============================================================================
+meter_wrapper	label	src/asm/10_core_hooks.asm	1072	element_wrapper, for the meter elements (zoom level numbers).
+hud_draw_hook	label	src/asm/10_core_hooks.asm	1145	-
+install_scope_text_suppress	label	src/asm/10_core_hooks.asm	1169	split-screen drops the sniper scope text (it overlaps the other view).
+scope_text_gate	label	src/asm/10_core_hooks.asm	1195	-
+install_loading_hook	label	src/asm/10_core_hooks.asm	1241	============================================================================
+loading_screen_wrapper	label	src/asm/10_core_hooks.asm	1286	to pillarbox (160,0,960,720), calls original, restores everything.
+sweep_uv_hook	label	src/asm/10_core_hooks.asm	1338	(0xD431D-0xD43F8). Routes to scaled version for sweep else original otherwise.
+sweep_uv_scaled	label	src/asm/10_core_hooks.asm	1375	This maps 640x480-space UVs to 1280x720 backbuffer pillarbox coordinates.
+apply_static_patches	label	src/asm/11_patch_table.asm	9	============================================================================
+static_patch_table	label	src/asm/11_patch_table.asm	63	-
+mod_menu_boot_init	label	src/asm/20_menu.asm	560	boot: allocate scratch (called from kernel_init)
+ui_map_load_hook	label	src/asm/20_menu.asm	577	map load hook  (CALL at 0x58DD4 -> here). map_load is stdcall(1 arg).
+salloc	label	src/asm/20_menu.asm	611	salloc: ECX=size -> EAX=ptr (zeroed, 4-aligned). CF=1 on overflow.
+clone	label	src/asm/20_menu.asm	639	clone: ESI=src, ECX=size -> EAX=copy
+streq	label	src/asm/20_menu.asm	655	streq: ESI, EDI zero-terminated -> ZF=1 if equal
+wbytes	label	src/asm/20_menu.asm	672	wbytes: ESI=utf16 str -> EAX = byte size incl. terminator
+set_refl	label	src/asm/20_menu.asm	682	set_refl: EDI = reflexive ptr, EAX = count, EDX = array ptr
+tagid	label	src/asm/20_menu.asm	688	tagid: EAX = k -> EAX = TAG_ID(k)   (salt and index both step by 1)
+build_ustr	label	src/asm/20_menu.asm	699	> EAX = ustr tag data {count, ptr, 0, refs[count]}, CF on oom
+child_ref	label	src/asm/20_menu.asm	743	EDX = vertical offset or -1 to keep. Preserves all but flags.
+mod_ui_inject	label	src/asm/20_menu.asm	761	mod_ui_inject - build everything (runs after every map load; acts on ui.map)
+build_page	label	src/asm/20_menu.asm	1060	CF on failure. (runs inside mod_ui_inject with WP off)
+row_label	label	src/asm/20_menu.asm	1410	row_label: EAX = row value -> EAX = utf16 label
+page_of_menu	label	src/asm/20_menu.asm	1428	EDX = page index
+root_live_apply	label	src/asm/20_menu.asm	1444	root_live_apply: EDX = focused row of the root page, EDI = its spinner
+aa_menu_skip	label	src/asm/20_menu.asm	1471	-
+row_spinner	label	src/asm/20_menu.asm	1557	row_spinner: ESI = row instance -> EDI = spinner instance or 0
+mod_opts_init	label	src/asm/20_menu.asm	1570	event fn 3: init spinners from settings  (ECX = menu widget instance)
+mod_opts_save	label	src/asm/20_menu.asm	1615	event fn 4: save this page's spinner values (A = accept + back)
+gdi2_dispatch	label	src/asm/20_menu.asm	1672	mod pages -> help line = help_base[page][focused row] + spinner value
+mod_help_update	label	src/asm/20_menu.asm	1676	-
+mod_edit_list_update	label	src/asm/20_menu.asm	1726	desc text idx = focused index ; pic idx = edit_pic_map[focused]
+res_site_table	label	src/asm/30_res_modes.asm	191	-
+res_compute	label	src/asm/30_res_modes.asm	240	res_compute: EAX = effective mode index -> fill g_res_* + hook variables
+aa_ok	label	src/asm/30_res_modes.asm	567	Used by the menu to skip invalid entries. Preserves everything else.
+res_site_value	label	src/asm/30_res_modes.asm	593	writes the value for the current g_res_* into [EDI] (len per kind)
+res_apply_sites	label	src/asm/30_res_modes.asm	719	EAX != 0 -> verify stock/expected bytes first (boot), count mismatches
+res_boot_init	label	src/asm/30_res_modes.asm	795	boot: called from kernel_init (WP handled here)
+res_request_for_map	label	src/asm/30_res_modes.asm	817	res_request_for_map: pick MENU/SP/MP setting by current map type -> pending
+aa_copy_hook	label	src/asm/30_res_modes.asm	901	to the whole front buffer (= SetBackBufferScale of later XDKs).
+createdevice_hook	label	src/asm/31_present_pacing.asm	1	-
+present_hook	label	src/asm/31_present_pacing.asm	17	Present call hook (0x7EF85): present, then apply a pending mode switch
+dbg_overlay_late	label	src/asm/31_present_pacing.asm	110	UI bounds; HD modes: 854x480 layout on the full 16:9 viewport.
+late_upscale	label	src/asm/31_present_pacing.asm	149	logical image to the full screen once, here, right before presenting.
+vsync_apply	label	src/asm/31_present_pacing.asm	181	IMMEDIATE), OFF = IMMEDIATE.
+vbl_hook	label	src/asm/31_present_pacing.asm	310	Keeps the TSC of the last vblank + the refresh period (for TEAR TOP 10%).
+thr_wrap	label	src/asm/31_present_pacing.asm	339	0x2E3688 untouched).
+ip_tick_wrap	label	src/asm/31_present_pacing.asm	391	snapshot the state the tick replaces.
+ip_render_wrap	label	src/asm/31_present_pacing.asm	413	CALL 0xBCB30 @0xBD977 (render frame, stdcall: double dt): blend -> render -> restore.
+res_switch	label	src/asm/32_res_switch.asm	3	res_switch: EAX = effective mode
+res_gpu_idle	label	src/asm/32_res_switch.asm	256	flush + wait until the GPU fetched everything (Put == GET); EAX / ECX / EDX clobbered
+res_halo_apply	label	src/asm/32_res_switch.asm	280	g_halo_noq) and the resolution site table for the current g_res_* state.
+dyn_request	label	src/asm/33_dyn_res.asm	17	called inside res_request_for_map (pushad frame there): EBX = mode in/out
+dyn_write_mode	label	src/asm/33_dyn_res.asm	62	res_mode_dyn W/H from g_dyn_H
+dyn_set_level	label	src/asm/33_dyn_res.asm	81	EAX = new H -> apply without a D3D reset
+tsc_calibrate	label	src/asm/33_dyn_res.asm	116	(733 until the first measurement). Preserves all registers.
+dyn_clock	label	src/asm/33_dyn_res.asm	151	-
+quarter_resize	label	src/asm/33_dyn_res.asm	159	> (H/2-1)<<12 | (W/2-1), pitch bits kept
+dyn_test_shot	label	src/asm/33_dyn_res.asm	189	sweep = shot at MAX, every level down to MIN (36-line steps), MAX again
+dyn_test_step	label	src/asm/33_dyn_res.asm	197	-
+dyn_tick	label	src/asm/33_dyn_res.asm	223	within the min/max of the menu setting; idle while loading / switching.
+clear_front_buffers	label	src/asm/33_dyn_res.asm	455	the depth block; AA mode keeps its fronts there too).
+gown_ab	label	src/asm/34_msaa_resolve.asm	53	EAX / ECX / EDX and EFLAGS (the C side is general-regs-only: no x87 / SSE state touched).
+gown_ae	label	src/asm/34_msaa_resolve.asm	66	-
+resolve_alloc	label	src/asm/34_msaa_resolve.asm	84	after every res_switch. No-op without MSAA.
+tile_set	label	src/asm/34_msaa_resolve.asm	158	-
+tile_clear	label	src/asm/34_msaa_resolve.asm	178	-
+tile1080_apply	label	src/asm/34_msaa_resolve.asm	202	width is 1920 (cmp esi,0x780; jz @0x188BA8 color, @0x188C6A depth) -> NOP both.
+vis_result_hook	label	src/asm/34_msaa_resolve.asm	225	geometry)
+vis_get	label	src/asm/34_msaa_resolve.asm	265	vis_poll before re-issue still collects late common-id reports. No culler / CPU proxy approximation.
+vis_poll	label	src/asm/34_msaa_resolve.asm	290	-
+resolve_free	label	src/asm/34_msaa_resolve.asm	329	Release the MSAA resolve surface back to the fb pool (before a switch).
+msaa_resolve	label	src/asm/34_msaa_resolve.asm	347	once per frame, before the first 'screen' texture bind
+screen_tex_hook	label	src/asm/34_msaa_resolve.asm	439	-
+aa1x_alloc	label	src/asm/34_msaa_resolve.asm	491	holds only the 3D scene.
+aa1x_free	label	src/asm/34_msaa_resolve.asm	541	-
+aa1x_use	label	src/asm/34_msaa_resolve.asm	553	hy_upscale: use the 1x composite this frame? EAX = 1 / 0
+aa1x_begin	label	src/asm/34_msaa_resolve.asm	566	end of hy_upscale (state restored): render target + Halo's screen target = S for the HUD
+aa1x_present	label	src/asm/34_msaa_resolve.asm	581	present_hook before D3D_PRESENT: targets back; Present copies from S (aa1x_setup_hook / aa_copy_hook)
+aa1x_setup_hook	label	src/asm/34_msaa_resolve.asm	597	CALL 0x184D80 @0x18544C (Present_aa: setup(state, dst front, src AA bb, filter))
+hybrid_alloc	label	src/asm/35_hybrid_480w.asm	19	surface is reused instead.
+hy_alloc_swz	label	src/asm/35_hybrid_480w.asm	98	EAX = 1 done, 0 = not possible (front format not A8R8G8B8 / X8R8G8B8 linear, no memory).
+hy_rtt_begin	label	src/asm/35_hybrid_480w.asm	206	parity after the flip rotates Data (before Halo increments the frame counter). No additional GPU copy.
+hy_rtt_end	label	src/asm/35_hybrid_480w.asm	266	-
+hy_rtt_present	label	src/asm/35_hybrid_480w.asm	288	present_hook before D3D_PRESENT: the HUD hook never ran this frame -> stretch now
+hybrid_free	label	src/asm/35_hybrid_480w.asm	305	Release the hybrid pass-1 surface back to the fb pool.
+hy_scale_short	label	src/asm/35_hybrid_480w.asm	327	hy_scale_short: [EDI] = [EDI] * EAX / EDX  (16-bit)
+hy_direct	label	src/asm/35_hybrid_480w.asm	356	Single-pass upscale instead of hy_upscale's two passes. EAX = 1 done / 0 not possible.
+hy_direct_end	label	src/asm/35_hybrid_480w.asm	462	present_hook, right before D3D_PRESENT
+hy_upscale	label	src/asm/35_hybrid_480w.asm	492	-
+hybrid_begin	label	src/asm/35_hybrid_480w.asm	812	branches to hybrid_ana. Undone by hybrid_end.
+hybrid_end	label	src/asm/35_hybrid_480w.asm	923	by hybrid_begin so the next frame starts from the 854x480 logical state.
+hybrid_ana	label	src/asm/35_hybrid_480w.asm	954	No copy passes. Single player window only. Restored by hybrid_end.
+cine_overlay_hook	label	src/asm/35_hybrid_480w.asm	1013	copied rectangles even without HUD drawing. CALL 0x11A3A0 @0x5D3CF -> here.
+hy_save_scaled	label	src/asm/35_hybrid_480w.asm	1041	into g_hy_scaled for the UI pass.
+vp_scale_x	label	src/asm/35_hybrid_480w.asm	1054	ESI = viewport {X,Y,W,H,..}: X,W (edges) * g_vp_num / g_vp_den
+vp_halo_hook	label	src/asm/35_hybrid_480w.asm	1083	CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport): stdcall(vp*)
+flare_ana_hook	label	src/asm/35_hybrid_480w.asm	1117	k = 0.75 on ANA (res_compute), else 1 (all no-ops).
+sun_ray_stub	label	src/asm/35_hybrid_480w.asm	1137	-
+tex_filter_hook	label	src/asm/36_tex_filter.asm	13	D3D's per-stage state copy, flush, then restore Halo's values.
+tf_eligible	label	src/asm/36_tex_filter.asm	83	EAX = texture -> AL = 1 if a swizzled 2D non-cube texture
+settex_hook	label	src/asm/36_tex_filter.asm	102	flush (dirty 0x10) only when this stage's eligibility changes.
+t0d_rw	label	src/asm/40_gpu_timing.asm	230	culler v2 point E (GPU position + E fence, src/dev/cv0.c cv0_pt_e)
+t0d_pr	label	src/asm/40_gpu_timing.asm	248	-
+cv0_p0	label	src/asm/40_gpu_timing.asm	252	-
+hyb_p0	label	src/asm/40_gpu_timing.asm	256	-
+gm_wb	label	src/asm/40_gpu_timing.asm	280	-
+gm_sky	label	src/asm/40_gpu_timing.asm	296	-
+gm_prep	label	src/asm/40_gpu_timing.asm	322	-
+gm_obj	label	src/asm/40_gpu_timing.asm	323	-
+gm_bsp1	label	src/asm/40_gpu_timing.asm	332	-
+gm_bsp1e	label	src/asm/40_gpu_timing.asm	338	-
+gm_lgt	label	src/asm/40_gpu_timing.asm	349	-
+gm_dc1	label	src/asm/40_gpu_timing.asm	350	-
+gm_shd	label	src/asm/40_gpu_timing.asm	351	-
+gm_dc2	label	src/asm/40_gpu_timing.asm	352	-
+gm_spl	label	src/asm/40_gpu_timing.asm	353	-
+gm_lmap	label	src/asm/40_gpu_timing.asm	354	-
+gm_p2	label	src/asm/40_gpu_timing.asm	355	-
+gm_p3	label	src/asm/40_gpu_timing.asm	356	-
+gm_p4	label	src/asm/40_gpu_timing.asm	357	-
+gm_trs	label	src/asm/40_gpu_timing.asm	358	-
+gm_p6	label	src/asm/40_gpu_timing.asm	359	-
+gm_bspe	label	src/asm/40_gpu_timing.asm	360	-
+gm_tr1	label	src/asm/40_gpu_timing.asm	361	-
+gm_wat	label	src/asm/40_gpu_timing.asm	362	-
+gm_tr2	label	src/asm/40_gpu_timing.asm	363	-
+gm_fog	label	src/asm/40_gpu_timing.asm	364	-
+gm_post	label	src/asm/40_gpu_timing.asm	365	-
+gm_common	label	src/asm/40_gpu_timing.asm	444	-
+scope_wrap	label	src/asm/40_gpu_timing.asm	458	markers 23/24 around it so the old POST phase splits into GLOW / SCOPE / HUD
+vsm_hook	label	src/asm/40_gpu_timing.asm	487	Entry stack: [esp] 0x7E410, +4 -96, +8 rows, +0xC 8; 0x7E2F0's own arguments z0 / z1 at +0xA0 / +0xA4.
+nup_hook	label	src/asm/40_gpu_timing.asm	525	reads only its stack arguments, 0x7E530 returns next). ~12 instructions per object (+ the hw 60.. row coverage, g_c36[0]).
+clr_hook	label	src/asm/41_clear.asm	9	PERF OPTS on + bit 0.
+clr_fix	label	src/asm/41_clear.asm	57	(alpha-tested holes, sky-less areas, gaps). No buffer this window -> the full colour clear.
+popts_hotkey	label	src/asm/41_clear.asm	83	-
+gov_tick	label	src/asm/42_gov_glue_ab.asm	9	-
+gov_step	label	src/asm/42_gov_glue_ab.asm	40	-
+stats_tier	label	src/asm/42_gov_glue_ab.asm	258	(FULL), g_gmark (GPU markers: LIGHT = window begin + end only, FULL = all)
+stats_rec_free	label	src/asm/42_gov_glue_ab.asm	294	-
+popts_update	label	src/asm/42_gov_glue_ab.asm	317	stall, decal stacking limit and small-shadow blur skip check g_popts_on directly)
+lsc_544d0	label	src/asm/43_lights.asm	22	-
+lsc_547a0	label	src/asm/43_lights.asm	27	-
+lsc_common	label	src/asm/43_lights.asm	31	-
+lgt_rdraw	label	src/asm/43_lights.asm	224	(lsc_vrect) when CPU-bound / over the clip budget / a big or unreadable list.
+lgt_volume	label	src/asm/43_lights.asm	316	else the sphere's cube (world axes, +-radius). g_lgt_cur = 1 while it draws.
+scis_n	label	src/asm/43_lights.asm	373	(callers are the light / sky scissor paths only - no shadow path is left)
+occ_active	label	src/asm/45_occ_glue.asm	12	-
+bsp_collect	label	src/asm/45_occ_glue.asm	32	skipped when occ_fhook already ran it for this window
+occ_fhook	label	src/asm/45_occ_glue.asm	74	code path for both sources.
+occ_collect	label	src/asm/45_occ_glue.asm	86	-
+occ_depth	label	src/asm/45_occ_glue.asm	236	-
+occ_src_gpu	label	src/asm/45_occ_glue.asm	252	-
+occ_src_cpu	label	src/asm/45_occ_glue.asm	255	-
+occ_finish	label	src/asm/45_occ_glue.asm	274	-
+occ_nop	label	src/asm/45_occ_glue.asm	284	-
+occ_cb	label	src/asm/45_occ_glue.asm	286	-
+occ_vbdesc	label	src/asm/45_occ_glue.asm	318	-
+occ_cull	label	src/asm/45_occ_glue.asm	342	-
+occ_pub	label	src/asm/45_occ_glue.asm	355	-
+seam_bsp_stub	label	src/asm/45_occ_glue.asm	390	P2a: switch_bsp success tail, every flavour. Preserve the displaced store and all caller state.
+occ_xsave	label	src/asm/45_occ_glue.asm	410	-
+occ_xrest	label	src/asm/45_occ_glue.asm	420	-
+o2_bsp1	label	src/asm/45_occ_glue.asm	430	-
+o2_sub	label	src/asm/45_occ_glue.asm	461	first (occ_cull_early aligned the copies), EAX = visible count; nothing visible = skipped.
+o3_sub	label	src/asm/45_occ_glue.asm	528	(id, first, vb), EAX = triangles) -> the early-culled compact copy, exactly as o2_sub.
+shd_pre	label	src/asm/45_occ_glue.asm	593	receivers; 0x6A910 changed nothing yet).
+obj_grp	label	src/asm/45_occ_glue.asm	622	BACK+R3 mode 1 or 2 (mode 0 = all occlusion work off, for A/B).
+obj_sortw	label	src/asm/45_occ_glue.asm	630	-
+fx_wrap	label	src/asm/45_occ_glue.asm	649	hidden (occ_fx); BACK+L3 toggles g_fx_exp = skip those (EXPERIMENT, not conservative).
+fx_sub	label	src/asm/45_occ_glue.asm	676	SEAM on -> seam_rec_tr records the part (transparent silhouettes; ctx, part, shader, in_obj | fp_src << 8).
+ptl_s0	label	src/asm/45_occ_glue.asm	723	the caller's radius local is at [entry esp + 4 + 36 + 0x30].
+dec_wrap	label	src/asm/45_occ_glue.asm	748	flags 1 = occlusion test (BACK+R3 on), 2 = stacking limit (PERF OPTS on, no buffer needed)
+obj_wrap	label	src/asm/45_occ_glue.asm	795	-
+ip_mark	label	src/asm/45_occ_glue.asm	841	renders, plus their attachments). All registers kept (flags are free at this call boundary).
+obj_draw	label	src/asm/45_occ_glue.asm	859	person, or any other render_model user). Jumped to with [esp] = ret, [esp+4] = the arg.
+scen_begin	label	src/asm/45_occ_glue.asm	867	-
+scen_end	label	src/asm/45_occ_glue.asm	878	-
+mdl_ctx	label	src/asm/45_occ_glue.asm	890	(arg 3: node matrices, node count, object sphere) for part_wrap.
+fp_wpn	label	src/asm/45_occ_glue.asm	903	EAX / ECX and the return value untouched.
+fp_arm	label	src/asm/45_occ_glue.asm	909	-
+fp_fwd	label	src/asm/45_occ_glue.asm	914	-
+part_wrap	label	src/asm/45_occ_glue.asm	925	part + 0x44). Hidden world sphere of the part -> not drawn (ret 0x1C). BACK+R3 mode 2.
+ea_blh	label	src/asm/45_occ_glue.asm	1023	@0x7040A (ECX = 0x40300 SET_ALPHA_TEST_ENABLE): push 0 with ea_skin bit 2. Outside a wrap: the original call (one compare).
+ea_ath	label	src/asm/45_occ_glue.asm	1032	-
+rd_any	label	src/asm/45_occ_glue.asm	1064	-
+sphere_scissor	label	src/asm/45_occ_glue.asm	1073	than the viewport. SSE scratch registers saved/restored.
+sky_decide	label	src/asm/46_sky.asm	31	tile probes for this window -> g_sky_skip_now / g_sky_nrect + sky_rects
+sky_build_rects	label	src/asm/46_sky.asm	101	span -> sky_rects (D3DRECT, D3D viewport pixels), g_sky_nrect (0 = everything)
+sky_probe	label	src/asm/46_sky.asm	212	complete; per tile count the samples left at the far plane
+sky_draw_hook	label	src/asm/46_sky.asm	308	CALL 0xA26B0 @0x18014C (sky model draw): skip / scissor / stock
+ld_bot	label	src/asm/47_waits_limiter.asm	11	instructions run in .o.
+gw_book	label	src/asm/47_waits_limiter.asm	36	gw_book (EAX = TSC): a CPU wait on the GPU -> WAIT GPU (LOAD line), the governor's gw / cpu_us, 106a (g_wait_all)
+w3_spin	label	src/asm/47_waits_limiter.asm	48	flips completed dev+0x2518 (the vblank DPC 0x18A270 / flip software method 0x18A430 increment it) >= 2. Stock loop body.
+w10_spin	label	src/asm/47_waits_limiter.asm	69	0x188030), which the fence path (BlockOnFence = ld_bot, already booked) reaches too: w10_on tells them apart.
+w10_end	label	src/asm/47_waits_limiter.asm	78	-
+ld_vbl	label	src/asm/47_waits_limiter.asm	104	-
+lim_wrap	label	src/asm/47_waits_limiter.asm	133	lim_wrap; its time joins the SLEEP / LIMIT wait (Sleep inside not counted twice).
+ld_slp	label	src/asm/47_waits_limiter.asm	177	-
+ld_frame	label	src/asm/47_waits_limiter.asm	202	ld_frame: from gpu_frame (after every Present): frame time (TSC)
+stats_load_line	label	src/asm/47_waits_limiter.asm	238	(printed by stats_gpu_lines at FULL) are cleared there. Called before stats_gpu_lines (which clears the GPU sums).
+at_flush	label	src/asm/48_alpha_test.asm	22	-
+at_restore	label	src/asm/48_alpha_test.asm	58	-
+ovl_gmark	label	src/asm/49_gpu_markers.asm	1	-
+hy_gmark	label	src/asm/49_gpu_markers.asm	37	-
+pp_gmark	label	src/asm/49_gpu_markers.asm	82	-
+lm_gmark	label	src/asm/49_gpu_markers.asm	104	-
+gpu_mark	label	src/asm/49_gpu_markers.asm	137	the CPU TSC and issues the GPU timestamp report for this marker.
+gpu_frame	label	src/asm/49_gpu_markers.asm	250	gpu_frame: after Present. Accumulates the set of frame-2 (= the next set).
+gcal_feed	label	src/asm/49_gpu_markers.asm	660	is the scale. EAX = GPU ns, ESI = CPU TSC of the same period. Keeps all regs.
+gns_us	label	src/asm/49_gpu_markers.asm	702	EAX = GPU ns -> calibrated us. Keeps ECX; clobbers EDX.
+zoom_vsc_hook	label	src/asm/50_zoom.asm	1	-
+zoom_mask_bind1	label	src/asm/50_zoom.asm	77	-
+zoom_mask_bind2	label	src/asm/50_zoom.asm	82	-
+zoom_mask_bind3	label	src/asm/50_zoom.asm	87	-
+zoom_mask_bind4	label	src/asm/50_zoom.asm	92	-
+fb_pool_init	label	src/asm/51_fb_pool.asm	18	carved from, so mode switches never fail from fragmentation.
+fb_pool_alloc	label	src/asm/51_fb_pool.asm	50	stdcall(size, lowest, highest, alignment, protect) like MmAllocateContiguousMemoryEx
+gsurf_mode_switch_free	label	src/asm/51_fb_pool.asm	85	(no-op while nothing allocated one)
+fb_pool_free	label	src/asm/51_fb_pool.asm	94	stdcall(ptr) like MmFreeContiguousMemory
+sync_screen_alias	label	src/asm/51_fb_pool.asm	146	frame at the back buffer that frame will render into.
+loading_override_tick	label	src/asm/51_fb_pool.asm	181	with no loading frame the real mode for the loaded map is requested.
+loading_override_present	label	src/asm/51_fb_pool.asm	209	-
+cbsp_node	label	src/asm/52_cbsp.asm	10	OCC_cbsp_sse (occ.c) 0 = stock code (A/B; load-shedding lever if a visual difference ever shows).
+cbsp_sph	label	src/asm/52_cbsp.asm	128	records the plane and recurses into both children, which re-enter here); a leaf / -1 to 0x87F1A.
+ptl_new_wrap	label	src/asm/53_cpu_levers.asm	6	pattern keeps 3/4, 1/2, 1/3, 1/4 of the new particles (skipped = as if the particle array were full: EAX = -1).
+rm_lod_wrap	label	src/asm/53_cpu_levers.asm	52	EAX / ECX / EDX are arguments here: only the x87 stack is used (one slot, balanced).
+div_hook	label	src/asm/53_cpu_levers.asm	69	empty copy (its end JUMP comes straight back), then the stock draw.
+pbj_getfix	label	src/asm/53_cpu_levers.asm	170	0x18804A / 0x18807B / 0x18847F / 0x188539 (20 bytes each -> CALL + NOPs): EAX = ring VA, other registers kept.
+pf_loop	label	src/asm/53_cpu_levers.asm	188	at 0x184477); ESI / EDI / ECX as stock; exits to 0x184471 like the stock back-edge falling through.
+nmx_wrap	label	src/asm/53_cpu_levers.asm	222	general-regs-only C (EAX / ECX / EDX only, no FPU state) - the caller expects those clobbered by the call anyway.
+ptl_upd_wrap	label	src/asm/53_cpu_levers.asm	246	sets them before use), the caller keeps its dt in EDI.
+aip_wrap	label	src/asm/53_cpu_levers.asm	261	OCC_aip_post: its cycles (the governor's estimate). xmm / x87 saved around the C (it uses SSE floats).
+att_wrap	label	src/asm/53_cpu_levers.asm	291	att_wrap (telem builds: via nm_rwrap). OCC_att_pre (SSE floats: xmm / x87 saved) 1 = skip this tick's update.
+obi_wrap	label	src/asm/53_cpu_levers.asm	326	site (the loop reloads EBP), xmm / x87 free (object_update clobbers xmm itself, no x87 state in the loop).
+f_open	label	src/asm/60_debug_tools.asm	58	EBX = file attributes -> EAX = handle (0 on failure), [f_status]
+f_write	label	src/asm/60_debug_tools.asm	101	f_write: EAX = handle, ESI = buffer, ECX = length
+f_read	label	src/asm/60_debug_tools.asm	126	f_read: EAX = handle, ESI = buffer, ECX = max -> EAX = bytes read
+f_close	label	src/asm/60_debug_tools.asm	147	-
+gpu_idle	label	src/asm/60_debug_tools.asm	189	GPU idle (same as res_switch)
+dbg_present_tick	label	src/asm/60_debug_tools.asm	223	per-frame tick (present_hook, after Present)
+pad_held_mask	label	src/asm/60_debug_tools.asm	304	ECX = pad -> EAX = held mask, EDX = mask of buttons pressed this frame
+shot_combo_mask	label	src/asm/60_debug_tools.asm	329	> EAX = mask for the configured screenshot keys
+shot_opt_saved	label	src/asm/60_debug_tools.asm	343	called from mod_opts_save: switching to CUSTOM starts the capture
+input_update_hook	label	src/asm/60_debug_tools.asm	360	the capture and then clear Halo's pad state so the game ignores them.
+cap_build_text	label	src/asm/60_debug_tools.asm	422	"g_cap_text = ""SCREENSHOT KEYS: A+BACK..."" (utf16) from g_shot_custom"
+take_screenshot	label	src/asm/60_debug_tools.asm	525	screenshot
+shot_fail	label	src/asm/60_debug_tools.asm	782	BC_SHOT v2 = 0x10 + reason, and a 2 s on-screen line reusing the screenshot-keys text line (state 4: no input is swallowed).
+cap_line	label	src/asm/60_debug_tools.asm	793	-
+ini_fail	label	src/asm/60_debug_tools.asm	805	ini_fail : the settings could not be written (full / read-only drive): they stay active in RAM; the 2 s line shows once per boot.
+occ_dump_write	label	src/asm/60_debug_tools.asm	841	last window. Rendered offline (tools/occ_view.py): buffer + green hidden / red visible boxes.
+shot_gpu_copy	label	src/asm/60_debug_tools.asm	905	buffers have pitch 10240 -> 11MB didn't fit the pool, 1920*4 = 8.3MB does.
+put_dec4_a	label	src/asm/60_debug_tools.asm	974	put_dec4_a: EAX (0..9999) -> 4 ascii digits at EDI
+put_hex8_a	label	src/asm/60_debug_tools.asm	996	put_hex8_a: EAX -> 8 ascii hex digits at EDI
+ini_save	label	src/asm/60_debug_tools.asm	1050	settings .ini  (key=value, value = index into the option's list)
+ini_load	label	src/asm/60_debug_tools.asm	1156	ini_load: called from kernel_init (before the game reads any setting)
+ini_extra_load	label	src/asm/60_debug_tools.asm	1257	extra (non-list) keys: screenshot_custom=<mask>
+ini_num_key	label	src/asm/60_debug_tools.asm	1443	ini_num_key: ESI = line start, EDI = key -> CF = 1 and EAX = the number if the line is 'key=<digits>' (at most 6 digits)
+str_copy	label	src/asm/60_debug_tools.asm	1508	str_copy: ESI -> EDI (no terminator copied), EDI advanced
+put_dec_a	label	src/asm/60_debug_tools.asm	1519	put_dec_a: EAX unsigned -> ascii at EDI
+put_dec_w	label	src/asm/60_debug_tools.asm	1543	put_dec_w: EAX unsigned -> utf16 at EDI
+put_str_w	label	src/asm/60_debug_tools.asm	1567	put_str_w: ESI ascii -> utf16 at EDI
+dev_boot	label	src/asm/60_debug_tools.asm	1591	Same source pointers as tl_src; also wired for plain playtest (no TELEM boot).
+stats_tick	label	src/asm/61_stats.asm	3	stats
+mem_query	label	src/asm/61_stats.asm	39	(called ordinal 49 = HalReturnToFirmware here by mistake -> reboot)
+st_tag_unc	label	src/asm/61_stats.asm	52	' TEARS n' (late frames flipped at once, per s). Tier 3, last line: the debug tags.
+st_tag_tears	label	src/asm/61_stats.asm	58	-
+st_ms10	label	src/asm/61_stats.asm	67	-
+st_tags_dbg	label	src/asm/61_stats.asm	90	st_tags_dbg (FULL, last line): active A/B slots, IPK, NET and build tag.
+stats_build	label	src/asm/61_stats.asm	193	3 FULL   the LIGHT lines (L3 + VSYNC / FLARE / FRAME), then stats_gpu_lines, stats_opts_line, st_tags_dbg
+stats_seam_line	label	src/asm/61_stats.asm	389	-
+st_wrap	label	src/asm/61_stats.asm	464	-
+stats_gpu_lines	label	src/asm/61_stats.asm	560	CPU phases exclude the waits, the limiter, the culler (CULL) and the upscale (UPSC).
+put_tenths_w	label	src/asm/61_stats.asm	741	-
+stats_opts_line	label	src/asm/61_stats.asm	779	-
+nv2a_mhz	label	src/asm/61_stats.asm	1037	N [15:8], P [18:16]; f = 16.6667 MHz * N / (M << P) (stock 233). EAX = MHz, keeps the rest.
+put_us_ms_w	label	src/asm/61_stats.asm	1063	-
+put_mb_w	label	src/asm/61_stats.asm	1081	-
+put_hex_w	label	src/asm/61_stats.asm	1101	-
+dbg_draw_overlay	label	src/asm/61_stats.asm	1122	dbg_draw_overlay: called right after widget_render_all (UI coordinate space)
+crash_init	label	src/asm/70_crash.asm	61	crash_filter as XAPI's top-level exception filter.
+kexport	label	src/asm/70_crash.asm	77	kexport: ECX = kernel ordinal -> EAX = address (0 if out of range)
+bc_add	label	src/asm/70_crash.asm	99	bc_add: EAX = code, EDX = v1, ECX = v2 (all preserved)
+crash_filter	label	src/asm/70_crash.asm	119	crash_filter(EXCEPTION_POINTERS *p) stdcall -> 0 (continue search)
+dump_dwords	label	src/asm/70_crash.asm	271	for readable pages (MmIsAddressValid)
+addr_ok	label	src/asm/70_crash.asm	306	addr_ok: ESI = address -> CF=1 if the dword is not readable
+crlf	label	src/asm/70_crash.asm	338	Append CR LF at EDI.
+put_kv	label	src/asm/70_crash.asm	344	"one ""name=value"" pair: ESI name, EAX value (hex)"
+put_mod_state	label	src/asm/70_crash.asm	351	state as name=value pairs.
+put_breadcrumbs	label	src/asm/70_crash.asm	407	Crash log section: the breadcrumb ring, oldest first.
+debug_log_write	label	src/asm/70_crash.asm	451	debug_log_write: D:\debug.log = mod state + breadcrumbs (four-slot history)
+write_buf_file	label	src/asm/70_crash.asm	470	log in place (no truncation, marker line INCOMPLETE -> OK len crc, padded to EDX) and does no file call when one was in flight.
+install_geometry_wrapper	label	src/asm/80_data.asm	136	Installer
+geom_conditional	label	src/asm/80_data.asm	162	Wrapper
+install_render_skip_hook	label	src/asm/80_data.asm	229	(the scope text overlay) in split screen.
+render_skip_gate	label	src/asm/80_data.asm	257	-
+fr_asm_guards_end	label	src/asm/80_data.asm	306	-
+telem_boot	label	src/dev/62_telem.asm	19	-
+telem_pmc_init	label	src/dev/62_telem.asm	85	BUS_REQ_OUTSTANDING (0x60, weighted cycles: logged for model fitting). Programmed by telem_pmc_init.
+slow_rpt	label	src/dev/62_telem.asm	103	dev CPU is never burnt; the next point outside handles the span) - game thread only.
+telem_burn_pt	label	src/dev/62_telem.asm	118	-
+telem_frame_start	label	src/dev/62_telem.asm	218	frame start (vsync_apply, EBP = this Present's TSC): last frame's totals -> *_last (telemetry), reset
+telem_burn	label	src/dev/62_telem.asm	245	-
+hg_coreload_hook	label	src/dev/62_telem.asm	256	guard's healthy mark (hang.c hg_tick): a sweep's live take restores a core after the relaunch.
+telem_kexec	label	src/dev/62_telem.asm	266	and quick-reboot: the kernel loads the xbe named in LaunchDataPage (telem.c tl_launch_prep). Never returns.
+tl_xin	label	src/dev/62_telem.asm	308	port makes no C call and no xsave). Any fake handle (TL_VPAD_H + port) gets a neutral pad, no XAPI call.
+tl_xgdc	label	src/dev/62_telem.asm	370	XInputOpen @0xE37C1, XInputClose @0xE37A4 / @0xE3647, XInputSetState @0xE36F7 / @0xE370B: a fake never reaches XAPI.
+tl_xopen	label	src/dev/62_telem.asm	427	-
+tl_xclose	label	src/dev/62_telem.asm	441	-
+tl_xset	label	src/dev/62_telem.asm	450	-
+telem_file_tick	label	src/dev/62_telem.asm	478	dbg_present_tick: ring -> file when the C side asks (capture stopped with no PC listening)
+tl_ipout	label	src/dev/62_telem.asm	595	Packet: [pkt] -> IP header (ethernet header room before it), word [pkt+4] IP length, word [pkt+6] flags.
+tl_udpin	label	src/dev/62_telem.asm	673	ethernet header sits right before the IP header in the RX buffer: source MAC at -8).
+tl_dc_dip	label	src/dev/62_telem.asm	782	marker): tl_dc_n[26] draws, tl_dc_idx[26] indices / vertices; the PC reads them twice and divides by frames.
+tl_dc_dv	label	src/dev/62_telem.asm	812	-
+nm_wrap	label	src/dev/62_telem.asm	829	handle, stdcall 2 args) calls timed with RDTSC -> OCC_nm_acc / OCC_nm_racc (buckets: seen x distance, type)
+nm_rwrap	label	src/dev/62_telem.asm	851	-
+rt74_frame	label	src/dev/62_telem.asm	916	rt74_frame: from gpu_mark at GM_PRESENT (pushad context, EAX free). Arms a window or counts one frame of it.
+rt74_site	label	src/dev/62_telem.asm	969	rt74_site: EAX = key without phase (case | stage << 8 | kind << 16, shifted below), EDX = caller. All registers kept.
+rt74_rt	label	src/dev/62_telem.asm	1007	entry JMP @0x7E8A0 (rasterizer_set_render_target): DI = case, AL = bind depth, [esp] = caller
+rt74_tex	label	src/dev/62_telem.asm	1032	from screen_tex_hook (0x7E790): CX = case, [esp + 4] = Halo's caller, [esp + 8] = stage. All registers kept.
+gown_dpc_stub	label	src/dev/62_telem.asm	1052	waits): gpu_own.c gown_dpc_hook snapshots INTR / NSOURCE / TRAPPED_* / PFIFO before D3D clears them, then the 5 displaced bytes.
+rt74_srt	label	src/dev/62_telem.asm	1063	entry JMP @0x1812C0 (D3DDevice_SetRenderTarget, stdcall (surface, zeta)): [esp] = caller
+kbc_entry_ex	label	src/dev/62_telem.asm	1142	address, then the arguments. Record (OCC_telem_kbc), write back the caches, full reset (0xCF9): never returns to the kernel.
+kbc_entry	label	src/dev/62_telem.asm	1152	-
+kbc_reset	label	src/dev/62_telem.asm	1161	-
+fr_timer_dpc	label	src/dev/62_telem.asm	1168	game thread may already be in occ_xsave. Preserve x87, MXCSR and all XMM regs.
+t163_ccu	label	src/dev/62_telem.asm	1218	CALL 0x531B0 @0x5D9A8 (render_player_window; register arguments edx / bl): armed -> call it, then t163_snapshot(bsp before)
+t163_vis	label	src/dev/62_telem.asm	1237	(t163_check already clamped the cluster to -1 when it could)
+t163_rw	label	src/dev/62_telem.asm	1258	t0d_rw tail (armed): render_windows (stdcall, 6 args) as a call between t163_inr = 1 / 0
+tu_wrap	label	src/dev/63_tick_study.asm	88	type-update study: 0x90950 (object type update dispatcher, stdcall handle) cycles by type x drawn x far -> OCC_tu_acc
+bu_rdtsc	func	src/dev/burst.c	128	Capture timestamps need both TSC halves from one read; rdtsc32 discards the high half.
+bu_free_all	func	src/dev/burst.c	130	-
+bu_end	func	src/dev/burst.c	142	-
+bu_arm	func	src/dev/burst.c	150	-
+bu_copy	func	src/dev/burst.c	186	one crop copy: src view (texture) region rw x rh, crop at (x, y) -> ring block va; span id sp; 1 = done
+bu_g0snap	func	src/dev/burst.c	216	G0: the render camera and a copy of occ_zb into frame i's G0 block (CPU only; see the header comment for the layout)
+bu_org	func	src/dev/burst.c	231	crop origin inside a rw x rh source (centred when the config says so); 0 = does not fit
+burst_post	func	src/dev/burst.c	240	-
+bu_spans	func	src/dev/burst.c	277	the span sets just read by gspan_frame: book each pair to its frame
+bu_dec	func	src/dev/burst.c	291	writing: JSON + raw files
+bu_sdec	func	src/dev/burst.c	298	-
+bu_fix6	func	src/dev/burst.c	299	-
+bu_kv	func	src/dev/burst.c	311	-
+bu_us	func	src/dev/burst.c	312	-
+bu_name	func	src/dev/burst.c	320	-
+bu_wr	func	src/dev/burst.c	330	-
+bu_json	func	src/dev/burst.c	333	-
+bu_exists	func	src/dev/burst.c	389	does D:\burst\n exist?
+bu_scan	func	src/dev/burst.c	398	probe every old folder; FILE_CREATE below stays the authority (a hole from `burst rm` is just skipped)
+bu_rm_step	func	src/dev/burst.c	412	RM: delete D:\burst\NNNN (hNN, fNN, burst.json, then the folder), 8 names per Present; a missing name is fine
+bu_write_step	func	src/dev/burst.c	429	one WRITE step per Present: 0 = folders, then one raw file per frame and source, then the JSON
+burst_frame	func	src/dev/burst.c	471	fence wait, writing
+cv_book	func	src/dev/cv0.c	87	-
+cv_enter	func	src/dev/cv0.c	98	-
+cv_leave	func	src/dev/cv0.c	108	-
+cv0_walk	func	src/dev/cv0.c	117	-
+cv_us16	func	src/dev/cv0.c	122	-
+cv_hist	func	src/dev/cv0.c	123	-
+cv_split_frame	func	src/dev/cv0.c	124	-
+cv_tl	func	src/dev/cv0.c	153	-
+cv_lin_w	func	src/dev/cv0.c	160	-
+cv_ts	func	src/dev/cv0.c	161	-
+cv_ok	func	src/dev/cv0.c	162	-
+cv_rec	func	src/dev/cv0.c	168	-
+cv_report	func	src/dev/cv0.c	181	-
+cv_put_at	func	src/dev/cv0.c	190	-
+cv_resolve	func	src/dev/cv0.c	191	-
+cv_poll	func	src/dev/cv0.c	221	-
+cv_age	func	src/dev/cv0.c	230	-
+cv_frame_hit	func	src/dev/cv0.c	238	-
+cv_ranges_hit	func	src/dev/cv0.c	239	-
+cv0_mark	func	src/dev/cv0.c	246	asm points: (g_slow_pm, g_gcal, g_tl_burn) like T0D_PT; only while cv0_on != 0
+cv0_pt_p0	func	src/dev/cv0.c	253	-
+cv0_pt_p1	func	src/dev/cv0.c	260	-
+cv0_pt_e	func	src/dev/cv0.c	271	-
+cv_frame_reset	func	src/dev/cv0.c	305	-
+cv_clear	func	src/dev/cv0.c	311	-
+cv0_frame	func	src/dev/cv0.c	318	occ_publish (frame end, before occ_st is cleared)
+ea_dd	func	src/dev/ea_skin.c	43	the object sphere (ctx +0xAC) of a biped's own part: squared distance to the camera, else -1
+ea_far	func	src/dev/ea_skin.c	54	-
+ea_sel	func	src/dev/ea_skin.c	57	occ_scen_part (part_wrap's capture path, before the GEAA record): 1 = wrap this part; 2 = also skip its GEAA record
+ea_key	func	src/dev/ea_skin.c	75	occ_obj_sort's key: a wrapped biped goes behind every other object of its group, farthest first (keys of others: view depth, < 1e4)
+ea_pre	func	src/dev/ea_skin.c	86	part_wrap .ea: around Halo's 0x70110 (asm: pushad + occ_xsave). D3D's own setter (shadowed), outside any draw.
+ea_post	func	src/dev/ea_skin.c	97	-
+fr_enter	func	src/dev/fr.c	19	-
+fr_exit	func	src/dev/fr.c	29	-
+fr_header	func	src/dev/fr.c	41	-
+fr_send	func	src/dev/fr.c	56	to capture records / replies; when the NIC stalls, drop without waiting.
+fr_frame	func	src/dev/fr.c	67	-
+fr_track	func	src/dev/fr.c	111	-
+fr_check_word	func	src/dev/fr.c	132	-
+fr_check_mem	func	src/dev/fr.c	137	-
+fr_pool_alloc	func	src/dev/fr.c	143	-
+fr_contig_alloc	func	src/dev/fr.c	166	-
+fr_untrack	func	src/dev/fr.c	190	-
+fr_unbook	func	src/dev/fr.c	205	-
+fr_pool_free	func	src/dev/fr.c	211	-
+fr_contig_free	func	src/dev/fr.c	212	-
+fr_assert	func	src/dev/fr.c	219	-
+fr_guard_step	func	src/dev/fr.c	226	Every allocation is also checked synchronously before free. No unbounded per-frame walk.
+fr_fb_note	func	src/dev/fr.c	240	-
+fr_fb_poison	func	src/dev/fr.c	245	-
+fr_read_asm	func	src/dev/fr.c	256	-
+fr_peak	func	src/dev/fr.c	257	-
+fr_load	func	src/dev/fr.c	258	-
+fr_flush_loads	func	src/dev/fr.c	289	-
+fr_arena_peaks	func	src/dev/fr.c	294	-
+fr_kimport	func	src/dev/fr.c	301	Runtime imports are range / absent-export checked. The established PE resolver avoids changing Halo's thunk table.
+fr_beacon	func	src/dev/fr.c	316	Winsock, file I/O, drain loop or frame-dependent deadline in this DPC.
+fr_timer_start	func	src/dev/fr.c	322	-
+fr_timer_stop	func	src/dev/fr.c	334	-
+gocc_kick	func	src/dev/gocc.c	34	-
+gocc_surf	func	src/dev/gocc.c	35	-
+gocc_init	func	src/dev/gocc.c	45	-
+gocc_frame_pass	func	src/dev/gocc.c	54	the culler's frame hook, before occ_frame (GPU state: Halo's window begin + clear done)
+gocc_frame_read	func	src/dev/gocc.c	79	right after: wait for the fence, read the buffer back (stage 1: check the clear value)
+gocc_post	func	src/dev/gocc.c	128	-
+gocc_frame_read2	func	src/dev/gocc.c	171	culler hook: the copy of last frame if the GPU is done (else nothing - the CPU raster runs as before)
+gc_bin	func	src/dev/gocc.c	214	-
+gc_val	func	src/dev/gocc.c	221	-
+gocc_calib	func	src/dev/gocc.c	222	-
+gocc_fill	func	src/dev/gocc.c	261	-
+gpass_run	func	src/dev/gpu_pass.c	30	-
+bg_tick	func	src/dev/hang.c	53	-
+bg_key	func	src/dev/hang.c	55	key=<digits> at a line start of the (cleaned) ini text; def when absent
+bg_eq	func	src/dev/hang.c	65	-
+bg_fb	func	src/dev/hang.c	66	-
+bg_write	func	src/dev/hang.c	68	-
+bg_launch	func	src/dev/hang.c	78	-
+hg_arm	func	src/dev/hang.c	86	-
+hg_boot	func	src/dev/hang.c	95	asm ini_load (kernel_init, once): ini = the cleaned ini text, tag = BUILD_TAG (ends at ')' or NUL), reset = smc_reset_polled
+hg_tick	func	src/dev/hang.c	133	asm dbg_present_tick (game thread, every Present): the heartbeat; the healthy mark once
+hg_planned	func	src/dev/hang.c	139	asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread)
+hg_dpc_entry	func	src/dev/hang.c	145	KDPC DeferredRoutine (DISPATCH level), once a second
+hg_stop	func	src/dev/hang.c	160	asm telem_kexec (before a quick reboot: the kernel survives it, the timer object in this image does not)
+m64_kb_of	func	src/dev/mem64.c	52	-
+m64_round	func	src/dev/mem64.c	53	-
+m64_cex	func	src/dev/mem64.c	54	-
+m64_kfree	func	src/dev/mem64.c	59	-
+m64_query	func	src/dev/mem64.c	60	-
+m64_target	func	src/dev/mem64.c	68	the wall target in chunks: (total - budget) pages minus the dev pages, rounded UP (the game never sees more than the budget)
+m64_take	func	src/dev/mem64.c	76	-
+m64_publish	func	src/dev/mem64.c	82	-
+m64_balance	func	src/dev/mem64.c	99	bring the wall to its target; never re-entered (a DPC-level allocation during a balance just waits for the next one)
+m64_is_dev	func	src/dev/mem64.c	111	fr_*_alloc: is the allocation being made now dev memory? (sampled before the wrapper's own dev scope opens)
+m64_account	func	src/dev/mem64.c	113	fr_*_alloc / fr_*_free: dev bytes about to be allocated (+) or just freed (-), workload bytes for the counters
+m64_failed	func	src/dev/mem64.c	120	-
+m64_fail	func	src/dev/mem64.c	123	counting import wrappers (installed only with the wall up)
+m64_w_cex	func	src/dev/mem64.c	129	-
+m64_w_contig	func	src/dev/mem64.c	135	-
+m64_w_pool	func	src/dev/mem64.c	141	-
+m64_w_vm	func	src/dev/mem64.c	147	-
+m64_hook_slots	func	src/dev/mem64.c	153	-
+m64_largest	func	src/dev/mem64.c	165	the largest contiguous block a caller could get now (binary search to 64 KB, each try freed at once); dev CPU
+m64_sample	func	src/dev/mem64.c	176	-
+m64_frame	func	src/dev/mem64.c	190	fr_frame (every Present): rebalance (a skipped one catches up) + a sample every 30 frames, the probe every m64_probe
+m64_kbc	func	src/dev/mem64.c	198	tl_kbc_arm: the KBC page wants a fixed physical page that may be in the wall: hand that chunk back (the 4 KB page is dev)
+m64_kbc_done	func	src/dev/mem64.c	206	-
+m64_total_pages	func	src/dev/mem64.c	208	seam.c se_budget and every other RAM-size decision: the budget's pages while the wall is up
+m64_boot	func	src/dev/mem64.c	213	Returns the FB pool size to reserve under mem64 (bytes; 0 = no pool) or 0xFFFFFFFF = mem64 off (the normal FB_POOL_HUGE).
+m64_ini_put	func	src/dev/mem64.c	234	ini save (asm ini_save, TELEM + FLIGHTREC): the mem64 lines while the request stands; returns the bytes written
+hs_glin	func	src/dev/occ_hyb.c	86	-
+hs_record	func	src/dev/occ_hyb.c	97	-
+hs_fill	func	src/dev/occ_hyb.c	106	2 = patched but GET reached the margin meanwhile (the race may be lost: the caller submits elsewhere too)
+hs_gmap	func	src/dev/occ_hyb.c	123	occ_pbj.c pbj_gpos_at: a GET inside a slot body = the slot word (as a pbj copy maps to its JUMP word); integer only
+hs_slotword	func	src/dev/occ_hyb.c	131	gpu_own.c CHECK frame scan: a JUMP at a reserved slot word is ours (no-op or body) - 1 = skip it
+hy_cam_from	func	src/dev/occ_hyb.c	152	the occ_frame math (same operation order) for a camera / frustum world_vertices[5]
+hy_feq	func	src/dev/occ_hyb.c	177	-
+hy_cam_match	func	src/dev/occ_hyb.c	178	-
+hy_cam_e	func	src/dev/occ_hyb.c	186	ECX = out; render_camera_build_frustum 0x5C5E0 ECX = camera, EAX = bounds, ESI = frustum, push 1, ret 4; verts at +0xE0)
+hy_rows_of	func	src/dev/occ_hyb.c	201	hw 0..3 rows for shader 0 (DPH oPos.{x,y,z,w}, v0, c[0..3]) - see the header for the mapping
+hy_use	func	src/dev/occ_hyb.c	220	-
+hy_ix	func	src/dev/occ_hyb.c	221	-
+hy_nt	func	src/dev/occ_hyb.c	222	-
+hyb_snap	func	src/dev/occ_hyb.c	223	-
+hy_qbytes	func	src/dev/occ_hyb.c	250	-
+hy_alloc	func	src/dev/occ_hyb.c	256	-
+hy_body_alloc	func	src/dev/occ_hyb.c	269	-
+hy_elig	func	src/dev/occ_hyb.c	276	eligibility of this frame at E (count = render_windows' 2nd argument: player windows + the overlay); 8 reason counters
+hy_select	func	src/dev/occ_hyb.c	295	last 32 hybrid frames locks hybrid out for 300 frames
+hy_state	func	src/dev/occ_hyb.c	307	the shared D3D state of both insertion points (inside gown_begin + gpu_ctx_save): target k, viewport, Z clear, states, shader
+hy_submit_head	func	src/dev/occ_hyb.c	328	(b) HEAD: the pass now through D3D, kicked
+hy_body	func	src/dev/occ_hyb.c	358	(a) the body for slot 0: state-free (header). Returns the end VA, 0 = does not fit
+hy_code	func	src/dev/occ_hyb.c	387	-
+hy_pop	func	src/dev/occ_hyb.c	388	-
+hyb_e	func	src/dev/occ_hyb.c	391	E = CALL render_windows @0xBCCC9 (40_gpu_timing.asm t0d_rw), once a frame
+hyb_slot_arm	func	src/dev/occ_hyb.c	452	(a) reservation: gm_post of window 0 (after TR2 / fog), frame N, for N+1 (buffer k of N+1)
+hyb_present	func	src/dev/occ_hyb.c	484	the asm's g_res_pending (-1 none): a mode switch right after this Present re-creates the quarter our colour header points at
+hy_fetch	func	src/dev/occ_hyb.c	498	-
+hy_herode	func	src/dev/occ_hyb.c	509	-
+hy_row	func	src/dev/occ_hyb.c	517	row y of the converted (and eroded) GPU depth -> hr_out; rows are produced in order 0..OH-1
+hy_lat	func	src/dev/occ_hyb.c	529	-
+hy_which	func	src/dev/occ_hyb.c	537	-
+hyb_collect	func	src/dev/occ_hyb.c	540	the deadline (45_occ_glue.asm occ_depth, gm_sky, before the walk): 1 = occ_zb holds the GPU depth (the BSP raster is skipped)
+hyb_verify	func	src/dev/occ_hyb.c	567	VERIFY (hyb_on 1), after the CPU raster + scenery + hi-Z of the same window: per texel GPU q vs CPU q (tolerance 1 + q / 64)
+hyb_late_poll	func	src/dev/occ_hyb.c	594	occ_cull_ranges (after BSP1): a late frame's fence landed by now? (sizes V3's progressive collection)
+hyb_frame	func	src/dev/occ_hyb.c	603	occ_publish (end of frame, before occ_last = occ_st): estimates, lateness window, the per-frame code
+prof_check	func	src/dev/prof.c	87	-
+prof_set	func	src/dev/prof.c	93	-
+prof_hzero	func	src/dev/prof.c	101	-
+prof_hcfg	func	src/dev/prof.c	107	-
+prof_service	func	src/dev/prof.c	119	-
+t0d_k	func	src/dev/t0d.c	175	frustum-only chunks, per kind frustum hidden
+t0d_us	func	src/dev/t0d.c	176	-
+t0d_nat	func	src/dev/t0d.c	177	-
+t0d_hist	func	src/dev/t0d.c	178	-
+t0d_wait	func	src/dev/t0d.c	179	-
+t0d_sdhist	func	src/dev/t0d.c	180	-
+t0d_cut	func	src/dev/t0d.c	181	-
+t0d_ev	func	src/dev/t0d.c	184	-
+t0d_refresh_us	func	src/dev/t0d.c	194	what is known at submit (headroom, pp_us, vblank phase, the previous latency)
+t0d_hrb	func	src/dev/t0d.c	199	-
+t0d_qsubmit	func	src/dev/t0d.c	207	-
+t0d_verdict	func	src/dev/t0d.c	215	-
+t0d_qframe	func	src/dev/t0d.c	216	-
+t0d_report	func	src/dev/t0d.c	237	fence probe
+t0d_fence	func	src/dev/t0d.c	249	-
+t0d_landed	func	src/dev/t0d.c	259	-
+t0d_collect	func	src/dev/t0d.c	275	-
+t0d_close	func	src/dev/t0d.c	293	-
+t0d_isready	func	src/dev/t0d.c	307	after; its latency is the report stamp minus the NV2A timer at submit. A slot whose report never landed is not re-armed.
+t0d_eof_lat	func	src/dev/t0d.c	308	-
+t0d_eof_arm	func	src/dev/t0d.c	318	-
+t0d_eof_check	func	src/dev/t0d.c	328	-
+t0d_oc	func	src/dev/t0d.c	345	-
+t0d_pt_b	func	src/dev/t0d.c	358	points
+t0d_pt_wb	func	src/dev/t0d.c	367	-
+t0d_pt_a	func	src/dev/t0d.c	374	-
+t0d_pt_gp	func	src/dev/t0d.c	385	-
+t0d_pt_pr	func	src/dev/t0d.c	391	-
+t0d_pt_fh	func	src/dev/t0d.c	397	-
+t0d_pt_obj	func	src/dev/t0d.c	405	-
+t0d_chunk	func	src/dev/t0d.c	454	upside (M4): called from occ_level.c / occ_tests.c / occ_objects.c / occ_scenery.c while bit 3 is on
+t0d_test	func	src/dev/t0d.c	464	-
+t0d_xf1	func	src/dev/t0d.c	476	CPU-transform cost (B5 option 2): this window's occluder set to XYZRHW with the §4.2 depth encoding
+t0d_xform	func	src/dev/t0d.c	488	-
+t0d_spinland	func	src/dev/t0d.c	517	report at an idle GPU between two timer reads: g0 <= its stamp <= g1 iff reports are stamped with PTIMER
+t0d_clkbound	func	src/dev/t0d.c	524	-
+t0d_clear	func	src/dev/t0d.c	542	F2: sums, minima, maxima, histograms, consumers (not the rdtsc overhead calibration)
+t0d_snapshot	func	src/dev/t0d.c	559	the atomic window: one frame end's copy of every result, read by the PC at leisure (t0d_snap_req)
+t0d_gframe	func	src/dev/t0d.c	569	(owner decision 1): GPU / CPU load of every published frame, the same numbers with the culler on and off
+t0d_msp_begin	func	src/dev/t0d.c	596	TSC minus Halo's collection inside it, and the meter cycles it added
+t0d_msp_end	func	src/dev/t0d.c	597	-
+t0d_mframe	func	src/dev/t0d.c	604	-
+t0d_frame	func	src/dev/t0d.c	619	end of frame (occ_publish, before occ_st is cleared)
+tl_dev_alloc	func	src/dev/telem.c	56	everything telem.c / prof.c allocate is dev memory (mem64: taken out of the wall, not the 64 MB budget)
+tl_mb_read	func	src/dev/telem.c	156	-
+tl_at	func	src/dev/telem.c	192	-
+tl_zero	func	src/dev/telem.c	220	-
+tl_copy	func	src/dev/telem.c	221	-
+tl_us	func	src/dev/telem.c	222	-
+tl_tx_done	func	src/dev/telem.c	240	-
+tl_raw_send	func	src/dev/telem.c	241	-
+tl_send	func	src/dev/telem.c	267	replies (pong, peek, upload acks)
+tl_flush_batch	func	src/dev/telem.c	272	-
+tl_rec	func	src/dev/telem.c	290	-
+tl_event	func	src/dev/telem.c	296	-
+tl_socket_open	func	src/dev/telem.c	308	Hardware: W5:10013. Discovery is PC -> console by unicast hello.)
+tl_poll	func	src/dev/telem.c	335	-
+tl_readable	func	src/dev/telem.c	440	-
+tl_crc_upd	func	src/dev/telem.c	454	-
+tl_up_flush	func	src/dev/telem.c	470	-
+tl_up_reply	func	src/dev/telem.c	478	-
+tl_upload	func	src/dev/telem.c	484	-
+tl_launch_prep	func	src/dev/telem.c	526	(telem_file_tick) restores HalReturnToFirmware's first bytes (the mod's cold-boot trap) and makes the call.
+tl_ticks	func	src/dev/telem.c	553	-
+tl_fopen	func	src/dev/telem.c	555	-
+tl_fopen2	func	src/dev/telem.c	556	-
+tl_rec_save	func	src/dev/telem.c	564	-
+tl_play_load	func	src/dev/telem.c	582	-
+tl_recplay_update	func	src/dev/telem.c	598	-
+tl_input0	func	src/dev/telem.c	620	-
+telem_input	func	src/dev/telem.c	646	real or fake pad for the n reads of a press; after that the pad is as it was (neutral for a fake).
+tl_dir	func	src/dev/telem.c	655	-
+tl_get	func	src/dev/telem.c	685	-
+tl_rename	func	src/dev/telem.c	728	-
+tl_unlink	func	src/dev/telem.c	737	-
+tl_rename_over	func	src/dev/telem.c	740	the destination and rename without replace (*via = 1). The status (of the retry when there was one).
+tl_scene_copy	func	src/dev/telem.c	749	-
+tl_scene	func	src/dev/telem.c	777	-
+tl_pong	func	src/dev/telem.c	817	u8 rec on, u8 play on, u16 last rec no, u32 rec samples, u32 play idx, u32 play n, u32 game ticks, u32 rec err
+telem_dpc_cmd	func	src/dev/telem.c	840	-
+telem_crash_send	func	src/dev/telem.c	868	-
+tl_fhex	func	src/dev/telem.c	900	-
+tl_fstr	func	src/dev/telem.c	908	-
+tl_fatal_send	func	src/dev/telem.c	910	one datagram, no IRQL change (fatal context only): claim a free slot, else drain the TX DPC once and retry
+tl_stack_lim	func	src/dev/telem.c	936	Validate the first page and every page crossed; reject alignment / wrap and respect plausible fs:[4].
+tl_fcapture	func	src/dev/telem.c	950	-
+tl_freport	func	src/dev/telem.c	974	flight-recorder state and nsp stack dwords from sp. Returns the length (always < cap).
+tl_fsend	func	src/dev/telem.c	1041	the report as 'K' crash-report parts, 3 times, no IRQL change (fatal context; XNet's TX DPC drained by hand)
+telem_fatal_trap	func	src/dev/telem.c	1058	sp = HalReturnToFirmware's entry ESP ([0] caller's return address, [1] routine), eflags = at the trap. 1 = fatal: skip SMBus
+tl_crc	func	src/dev/telem.c	1093	-
+tl_fsave	func	src/dev/telem.c	1104	Fatal contexts only write the existing persistent page; disk I/O waits for relaunch.
+tl_kbc_rec	func	src/dev/telem.c	1115	-
+telem_kbc	func	src/dev/telem.c	1129	-
+telem_hang_rec	func	src/dev/telem.c	1137	stack, which on the one CPU holds the interrupted thread's frames. Next boot reports it like a bugcheck (D:\crash.log history + 'K').
+tl_kbc_patch	func	src/dev/telem.c	1144	-
+telem_kbc_unhook	func	src/dev/telem.c	1156	asm telem_kexec (before the quick reboot): the original bytes back
+tl_kbc_arm	func	src/dev/telem.c	1171	-
+tl_kbc_tick	func	src/dev/telem.c	1203	a 'K' report once the PC is heard; the record is cleared when both are done
+tl_self_prep	func	src/dev/telem.c	1242	-
+telem_relaunch_arm	func	src/dev/telem.c	1247	1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off)
+cbsp_call	func	src/dev/telem.c	1262	-
+cbsp_scall	func	src/dev/telem.c	1271	-
+cbsp_rnd	func	src/dev/telem.c	1279	-
+cbsp_selftest	func	src/dev/telem.c	1280	-
+telem_net_tick	func	src/dev/telem.c	1333	-
+telem_frame	func	src/dev/telem.c	1383	per frame, from gov_frame (same arguments)
+telem_window	func	src/dev/telem.c	1444	at a window close, after gov_frame decided (called from the gov_frame wrapper)
+nm_bucket	func	src/dev/telem.c	1468	-
+nm_acc	func	src/dev/telem.c	1484	-
+nm_racc	func	src/dev/telem.c	1490	-
+tu_acc	func	src/dev/telem.c	1498	-
+t163_wlog	func	src/dev/trap163.c	52	-
+t163_newest	func	src/dev/trap163.c	59	the newest logged write among sites [lo, hi] (and 7, the forced cluster, for the cluster sites): its site, 0 = none
+t163_count	func	src/dev/trap163.c	66	-
+t163_capture	func	src/dev/trap163.c	71	-
+t163_snapshot	func	src/dev/trap163.c	89	-
+t163_check	func	src/dev/trap163.c	98	Returns the capture kind (0 = clean): the asm puts a breadcrumb in the crash-log ring.
+t163_load	func	src/dev/trap163.c	124	-
+t163_tick	func	src/dev/trap163.c	144	-
+fa_gov_end	func	src/fa.c	204	-
+fa_gov_begin	func	src/fa.c	210	-
+fa_clear	func	src/fa.c	216	-
+fa_frame	func	src/fa.c	225	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
+fa_window	func	src/fa.c	259	the governor's window closed (gov_frame_core): publish its means / maxima
+fa_put	func	src/fa.c	279	Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).
+fa_ms	func	src/fa.c	280	-
+fa_stats_line	func	src/fa.c	289	-
+shd_scis_life	func	src/features/shadows.c	51	Every event leaves scissoring unset while receiver clipping is disabled.
+shd_walk_begin	func	src/features/shadows.c	76	-
+shd_walk_end	func	src/features/shadows.c	98	-
+shd_in_walk	func	src/features/shadows.c	107	-
+shd_blur_wanted	func	src/features/shadows.c	117	-
+shd_tex_index	func	src/features/shadows.c	128	-
+shd_tri_inputs	func	src/features/shadows.c	132	the triangle clip's inputs for this draw (old st_rdraw .clip): 0 = not clipped (drawn as stock)
+shd_rdraw	func	src/features/shadows.c	156	-
+fr_scope_end	func	src/fr_state.c	28	-
+fx_note	func	src/fsx.c	67	-
+fx_len	func	src/fsx.c	68	-
+fx_hex	func	src/fsx.c	69	-
+fx_crc	func	src/fsx.c	70	-
+fx_ieq	func	src/fsx.c	76	-
+fx_dmap	func	src/fsx.c	97	-
+fx_ldp	func	src/fsx.c	126	file name. The page, or 0. Shared by telem.c (PC 'X', crash relaunch) and hang.c (boot-guard fallback).
+fx_open	func	src/fsx.c	145	p (n chars) opened with the given access / disposition / options / attributes
+fx_close	func	src/fsx.c	159	-
+fx_setinfo	func	src/fsx.c	160	-
+fx_unlink	func	src/fsx.c	166	-
+fx_io	func	src/fsx.c	168	n bytes at byte offset *at (a LARGE_INTEGER pointer) or the file position (at 0). 1 = all n moved.
+fx_aread	func	src/fsx.c	182	the read completes (poll io->status; io and p must stay valid until then). Any other status: io holds the result now.
+fx_rd	func	src/fsx.c	191	read up to n bytes: the count moved (0 on an error / EOF)
+fx_flush	func	src/fsx.c	200	-
+fx_rename	func	src/fsx.c	207	rename the open file h to the full path p (n chars) over an existing file (replace) or not; the status
+fx_rm	func	src/fsx.c	214	delete p (a file or an empty folder). 0 = gone (deleted or never there), 1 = could not be deleted (open elsewhere, folder not empty)
+fx_avail	func	src/fsx.c	223	free bytes of the volume of the open handle h: 1 and *av, or 0 when the query is refused
+fx_qdir	func	src/fsx.c	236	one NtQueryDirectoryFile call on the open folder h into buf; the bytes returned (0 = no more / error)
+fx_each	func	src/fsx.c	253	the entries of folder p (n chars), cb for each real entry (not . / ..; cb returns 1 to stop): the count, or 0xFFFFFFFF when the folder cannot be opened
+fz_dirp	func	src/fsx.c	282	-
+fz_find	func	src/fsx.c	288	-
+fz_drop	func	src/fsx.c	289	-
+fz_loading	func	src/fsx.c	290	-
+fz_busy	func	src/fsx.c	291	-
+fz_sfx	func	src/fsx.c	297	-
+fz_scan_cb	func	src/fsx.c	302	-
+fz_del_list	func	src/fsx.c	322	delete the collected names of folder dir (n chars): each one that goes counts into *cnt
+fz_clear_dir	func	src/fsx.c	331	every file of a folder in passes of <= FZ_NTAB names (a bounded number of passes), then the folder itself when it is empty
+fz_root_cb	func	src/fsx.c	345	-
+fz_init	func	src/fsx.c	356	the cache files already there (table, leftovers deleted). 1 = Z: usable. A missing Z: / folder is the normal case, never an error.
+fz_evict_one	func	src/fsx.c	373	the least recently used file other than keep: deleted and dropped from the table. 0 = none left
+fz_ropen	func	src/fsx.c	385	open the cache file leaf for reading. 0 = miss; *why 1: not tried (Halo's precache is running, or Halo's slots were missing)
+fz_rbad	func	src/fsx.c	397	a cache file that failed validation: deleted, dropped from the table
+fz_wipe	func	src/fsx.c	404	every cache file of the mod (two bad files in a boot: the file system is not to be trusted)
+fz_wbegin	func	src/fsx.c	408	5 Halo's slots were missing (the mod's files are gone, Z: stays off: counted as a yield)
+fz_wend	func	src/fsx.c	443	bytes = the file size. Closes h. 1 = the cache file is in place.
+fx_ini_clean	func	src/fsx.c	467	or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap)
+fx_ini_load	func	src/fsx.c	486	read D:\halo_hd.ini into buf (cap bytes, NUL terminated, cleaned). The length; 0 when missing. fx_ini_state tells how clean it was.
+fx_ini_save	func	src/fsx.c	507	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
+fx_log_mark	func	src/fsx.c	536	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
+fx_slot_write	func	src/fsx.c	545	-
+fx_log_write	func	src/fsx.c	563	-
+gb_step	func	src/gov.c	149	-
+gov_gpu_busy	func	src/gov.c	161	-
+gov_gpu_evidence	func	src/gov.c	229	dyn_tick, not gov_lv[GL_RES]
+gcs_apply	func	src/gov.c	309	-
+cl_est_ft	func	src/gov.c	316	CPU us / frame removed going from level 'from' to 'to' (the meters are measured at the current level)
+cl_est	func	src/gov.c	327	-
+lr_own	func	src/gov.c	396	-
+lr_start	func	src/gov.c	403	-
+lr_put	func	src/gov.c	413	-
+lr_judge	func	src/gov.c	426	-
+lr_pv	func	src/gov.c	443	prediction; 0 = not proven (the prior is used; a step proven NOT to help was reverted and its hold keeps it off, then the prior is tried again)
+gov_sig	func	src/gov.c	445	the significance threshold for a lossy step at this limit
+gov_room	func	src/gov.c	451	what the frame can lose on the bottleneck side before the other side or the aim limits it (both near: half credit)
+lr_eff	func	src/gov.c	460	aim limits it (the critical path) - if significant, else 0 (the lever is skipped in the walk)
+gov_wins	func	src/gov.c	466	-
+gov_phase_us	func	src/gov.c	473	-
+gl_radf	func	src/gov.c	479	-
+gov_gpu_est	func	src/gov.c	484	-
+gl_pred	func	src/gov.c	495	-
+gov_can_rest	func	src/gov.c	498	-
+gov_omni_us	func	src/gov.c	515	the next lever)
+gov_aqf	func	src/gov.c	520	-
+gov_can_shed	func	src/gov.c	523	passes drew; a kept AQ shed never penalizes)
+gov_sb_can	func	src/gov.c	569	-
+gov_gpu_lever_left	func	src/gov.c	579	governor a discrete visual lever can still shed and its step would help (predicted / proven, lr_can) - else the resolution may move
+gr_on	func	src/gov.c	598	governor resolution lever
+gr_p	func	src/gov.c	599	-
+gr_hy	func	src/gov.c	609	-
+gr_scene	func	src/gov.c	610	-
+gr_predict	func	src/gov.c	615	-
+gr_predict_s	func	src/gov.c	621	GPU time at lv_to from a stored scene time measured at lv_from (the upscale from the model)
+gr_lvnow	func	src/gov.c	627	the size level in use: the governor's (policy 1 / 2) or, under dyn_tick (policy 0 / 3), the asm's height
+gr_hpush	func	src/gov.c	634	-
+gr_med	func	src/gov.c	644	by both) or the higher (dir > 0: so must a climb); 1 window: 0 (no decision yet)
+gr_set	func	src/gov.c	654	-
+gr_judge	func	src/gov.c	662	the window after a size change: learn F; undo a step up that made it over. 1 = undone (window used)
+gu_frame	func	src/gov.c	691	policy 2, every frame: frame-history controller (no model; size ~ sqrt(aim / GPU time), Unreal's shape)
+gr_cut_n	func	src/gov.c	725	current one = no cut); *gm = the GPU time it decided on.
+gr_cut_to	func	src/gov.c	732	-
+gr_down	func	src/gov.c	744	GPU-bound and over: toward the size the model puts at GR_AIM of the target (gr_cut_to), if the frame gains
+gr_up	func	src/gov.c	759	room for one step finer? (under the aim, or CPU-bound with the GPU idle part of the frame)
+gov_sqrt	func	src/gov.c	782	-
+gov_start	func	src/gov.c	789	-
+gov_sb_go	func	src/gov.c	804	-
+lr_left	func	src/gov.c	850	-
+gv_reach	func	src/gov.c	870	-
+lr_can	func	src/gov.c	882	can lever id take a step now on the bound resource bn? 0 = no, else its score (own bucket on bn, else its gain estimate)
+gv_pick	func	src/gov.c	926	-
+gv_go	func	src/gov.c	939	-
+gf_min	func	src/gov.c	982	-
+gf_phz	func	src/gov.c	983	-
+gf_phset	func	src/gov.c	984	-
+gf_wclr	func	src/gov.c	985	-
+gcs_undo	func	src/gov.c	993	-
+gf_back	func	src/gov.c	998	-
+gf_step	func	src/gov.c	1009	one planned step of lever id (gv_pick chose it): applied now; returns the GPU us it is predicted to save (0 = none: the lever is done)
+lr_rank	func	src/gov.c	1048	-
+gf_adopt	func	src/gov.c	1049	-
+gf_plan	func	src/gov.c	1060	-
+gf_judge	func	src/gov.c	1090	-
+gf_frame	func	src/gov.c	1118	every frame (gov_frame, after the window sums): 1 = the window governor waits (a plan is being judged)
+gov_frame	func	src/gov.c	1145	-
+gw16	func	src/gov.c	1474	-
+gwhy_push	func	src/gov.c	1475	-
+gov_frame	func	src/gov.c	1487	-
+gov_reset	func	src/gov.c	1502	governor back to the boot state (tests; map changes could use it too)
+ar_page	func	src/gpu_arena.c	78	-
+ar_hb	func	src/gpu_arena.c	79	-
+ar_place	func	src/gpu_arena.c	81	-
+ar_pitch	func	src/gpu_arena.c	92	row bytes of the level a header describes: linear from Size, swizzled from Format (log2 U, 16 bpp for R5G6B5 code 5)
+ar_hdr	func	src/gpu_arena.c	98	-
+ar_stock_ok	func	src/gpu_arena.c	109	1 + its level surfaces, surface 1, parent = the texture), no internal (bound) reference, not D3D's render target / zeta.
+ar_globals	func	src/gpu_arena.c	125	-
+ar_take	func	src/gpu_arena.c	134	arena on: Halo's D3D quarter goes (as the stock path would release it), RT 2..6 headers cloned, then the stock textures Released
+ar_give	func	src/gpu_arena.c	164	> 1 = given back
+ar_switch	func	src/gpu_arena.c	193	> 1 = the arena holds the quarter (skip the stock quarter code), 0 = stock path
+arena_switch	func	src/gpu_arena.c	226	-
+ar_close	func	src/gpu_arena.c	237	-
+ar_verify	func	src/gpu_arena.c	256	(rasterizer_initialize re-run / a stray store would orphan them); violations counted, nothing changed
+arena_bind	func	src/gpu_arena.c	265	rt74_srt (62_telem.asm, entry of D3D SetRenderTarget) while arena_act: s = the surface argument
+gpu_ctx_save	func	src/gpu_ctx.c	111	-
+gc_vs_reselect	func	src/gpu_ctx.c	143	and the program the GPU runs agree again.
+gpu_ctx_vs_restore	func	src/gpu_ctx.c	175	-
+gpu_vs_keep	func	src/gpu_ctx.c	191	re-sent by the restore; fixed function does not use them).
+gpu_vs_fix	func	src/gpu_ctx.c	197	-
+gpu_ps_program	func	src/gpu_ctx.c	212	Every mod pass sets its pixel shaders through this, never SetPixelShaderProgram directly.
+gpu_ctx_restore	func	src/gpu_ctx.c	218	-
+gown_bump	func	src/gpu_own.c	122	-
+gown_begin	func	src/gpu_own.c	129	-
+gown_end	func	src/gpu_own.c	144	-
+gown_landed	func	src/gpu_own.c	165	a report entry (gown_report / gown_stamp) the GPU has written: status != -1 (shared by cv0.c and occ_hyb.c)
+gown_rawok	func	src/gpu_own.c	168	rule R1 for every raw report / zpass word (also the zpass enable / CLEAR_REPORT_VALUE of seam.c's telem probes)
+gown_report	func	src/gpu_own.c	173	-
+gown_stamp	func	src/gpu_own.c	178	-
+gown_rt_size	func	src/gpu_own.c	192	no depth, unsupported depth layout / format, bad pitch or unknown scale. No new surface binding or shadow writes.
+gown_clamp_rects	func	src/gpu_own.c	224	-
+gown_clear_real	func	src/gpu_own.c	245	body still clips each rectangle to the viewport and converts to inclusive GPU coordinates.
+gown_clear	func	src/gpu_own.c	249	-
+gown_clrfix	func	src/gpu_own.c	263	-
+b42_clear	func	src/gpu_own.c	289	-
+gown_tkind	func	src/gpu_own.c	308	-
+gown_unbind	func	src/gpu_own.c	322	(SetTexture(s, NULL) x 4): stock never relies on a binding surviving into the next frame.
+gown_res_begin	func	src/gpu_own.c	333	-
+gown_res_end	func	src/gpu_own.c	343	-
+gown_ckf	func	src/gpu_own.c	368	-
+gown_who	func	src/gpu_own.c	380	the region whose words contain address a (newest first), else GOR_FRAME (D3D / Halo)
+gown_inpage	func	src/gpu_own.c	390	-
+gown_meth	func	src/gpu_own.c	401	-
+gown_replay	func	src/gpu_own.c	433	(legal once the GPU passed this use: pbj_free), to that later use's END (the word before it is a JUMP to the same copy).
+gown_scan	func	src/gpu_own.c	458	as a replay and the scan goes on after it; anything else that is not a method packet is a violation and stops the scan
+gown_begin_chk	func	src/gpu_own.c	489	reset freed (a texture header whose Data is an old frame buffer that is not one of the current ones)
+gown_region_done	func	src/gpu_own.c	506	-
+gown_frame	func	src/gpu_own.c	528	draws, indices, replayed indices
+gown_pbj_race	func	src/gpu_own.c	538	index-cache race check (occ_pbj.c, CHECK only): 1 = the GPU is inside [va, end) right now (do not re-patch that copy)
+gown_dpc_hook	func	src/gpu_own.c	550	This is an entry-time candidate, not proof that D3D's later re-read still takes the int3.
+gown_ckf	func	src/gpu_own.c	581	-
+gown_pbj_race	func	src/gpu_own.c	582	-
+push_begin	func	src/gpu_push.c	44	-
+push_emit	func	src/gpu_push.c	56	-
+push_hdr	func	src/gpu_push.c	57	-
+push_end	func	src/gpu_push.c	59	-
+push_packet	func	src/gpu_push.c	68	-
+push_data	func	src/gpu_push.c	78	-
+push_kick	func	src/gpu_push.c	94	-
+gquad_fvf	func	src/gpu_quad.c	31	-
+gquad_draw	func	src/gpu_quad.c	36	-
+tf_stage	func	src/gpu_rs.c	64	-
+gspan_slot	func	src/gpu_span.c	41	-
+gspan_mark	func	src/gpu_span.c	46	-
+gspan_begin	func	src/gpu_span.c	55	-
+gspan_end	func	src/gpu_span.c	56	-
+gs_ns_us	func	src/gpu_span.c	58	-
+gspan_frame	func	src/gpu_span.c	68	once per frame, after Present
+gs_bpp	func	src/gpu_surf.c	61	-
+gsurf_perm_alloc	func	src/gpu_surf.c	70	-
+gsurf_mode_alloc	func	src/gpu_surf.c	82	-
+gsurf_mode_free	func	src/gpu_surf.c	97	-
+gsurf_mode_free_all	func	src/gpu_surf.c	109	res_switch (reset path, GPU idle, before FreeFB): every per-mode allocation back to the pool
+gsurf_hdr	func	src/gpu_surf.c	121	-
+gsurf_view	func	src/gpu_surf.c	133	-
+gsurf_depth16	func	src/gpu_surf.c	140	-
+cpu_tsc	func	src/hal/cpu.h	6	-
+minf	func	src/hal/fmath.h	6	-
+maxf	func	src/hal/fmath.h	7	-
+proj_view	func	src/hal/proj.c	6	-
+proj_obb	func	src/hal/proj.c	34	-
+pj_pix	func	src/hal/proj.c	51	-
+pj_clamp2	func	src/hal/proj.c	57	-
+rect_fb_from_ndc	func	src/hal/proj.c	65	-
+pj_view	func	src/hal/proj_int.h	19	-
+pj_add	func	src/hal/proj_int.h	26	-
+pj_hull	func	src/hal/proj_int.h	33	.proj: n view-space points + edges -> box of the part with z >= PJ_ZC (vertices in front + edge crossings of the plane)
+pj_ndc	func	src/hal/proj_int.h	46	-
+pj_clip	func	src/hal/proj_tri.c	6	.clipp: Sutherland-Hodgman against f = sign * P[axis] + off >= 0; returns the new vertex count
+proj_tris	func	src/hal/proj_tri.c	38	-
+rt_dims	func	src/hal/rt.c	6	-
+rt_current	func	src/hal/rt.c	15	-
+rt_clamp	func	src/hal/rt.c	31	-
+rect_rt_from_fb	func	src/hal/rt.c	33	-
+rt_bind	func	src/hal/rt.c	43	-
+scis_same	func	src/hal/scis.c	11	-
+scis_vp_rect	func	src/hal/scis.c	12	-
+scis_count	func	src/hal/scis.c	19	D3D's count now: > 1 = the hardware holds a multi-rect window set that a count-1 write would leave partly stale
+scis_write	func	src/hal/scis.c	21	-
+scis_set	func	src/hal/scis.c	28	-
+scis_reset	func	src/hal/scis.c	47	-
+scis_query	func	src/hal/scis.c	59	-
+scis_verify	func	src/hal/scis.c	80	-
+rdtsc32	func	src/helpers.h	6	-
+fr_lock	func	src/helpers.h	16	-
+fr_unlock	func	src/helpers.h	17	-
+dev_begin	func	src/helpers.h	30	-
+dev_end	func	src/helpers.h	36	-
+dev_clock	func	src/helpers.h	52	GPU waits and cpu_slow burns remain in the section that incurred them.
+dev_frame	func	src/helpers.h	60	intentional). The burn points already subtract the booked waits.
+dev_cond_end	func	src/helpers.h	72	-
+gpu_wait_clock	func	src/helpers.h	94	-
+rt_tsc	func	src/helpers.h	99	-
+sse_sqrt	func	src/helpers.h	109	-
+fbits	func	src/helpers.h	116	-
+kx_export	func	src/helpers.h	121	-
+kx_has	func	src/helpers.h	127	-
+str_cat	func	src/helpers.h	128	-
+ip_tag	func	src/interp.c	74	pace6; the real fix is blending before the director / observer, ROADMAP section 2.)
+ip_nodes	func	src/interp.c	82	node matrices / count of a datum (0 = none)
+ip_blendable	func	src/interp.c	98	-
+ip_copy	func	src/interp.c	104	-
+ip_was_seen	func	src/interp.c	125	-
+ip_tick	func	src/interp.c	143	before every game tick
+ip_rsq	func	src/interp.c	183	-
+ip_lerp3n	func	src/interp.c	190	-
+ip_m2q	func	src/interp.c	205	columns X = forward (m[0..2]), Y = left (m[3..5]), Z = up (m[6..8]) -> q = (x, y, z, w)
+ip_q2m	func	src/interp.c	223	-
+ip_node	func	src/interp.c	232	one node: d = blend(p, c); position / scale lerp
+ip_h	func	src/interp.c	251	-
+ip_follow	func	src/interp.c	259	node k follows the blended root: d = B0 * C0^-1 * C (rigid, with the root's scale ratio)
+ip_compute_alpha	func	src/interp.c	287	drawn state is at most half a tick behind the newest).
+ip_cam_get	func	src/interp.c	313	observer cameras: 13 floats = position 3, forward 3, up 3, fov 1 (+3 spare)
+ip_cam_put	func	src/interp.c	321	-
+ip_cams	func	src/interp.c	334	(pace1-3 used a over k ticks: the camera lagged the world on 2-tick frames = rubber band).
+ip_begin	func	src/interp.c	365	-
+ip_end	func	src/interp.c	476	skips it if the object was deleted or its slot recycled while rendering (no write through a stale pointer).
+occ_ov_syms	func	src/occ.c	92	-
+memset	func	src/occ.c	107	-
+memcpy	func	src/occ.c	108	-
+cv_leave_i	func	src/occ.c	137	-
+clampi	func	src/occ.c	151	-
+fabsf_	func	src/occ.c	153	-
+floori	func	src/occ.c	155	floor for |v| < 2^30 without libm
+view	func	src/occ.c	157	-
+dec_normal	func	src/occ.c	166	compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed)
+proj	func	src/occ.c	173	view -> screen x, y (buffer pixels) and q
+zspan	func	src/occ.c	194	-
+occ_frame	func	src/occ.c	209	-
+occ_publish	func	src/occ.c	276	-
+occ_bsp_range	func	src/occ_cull.c	26	-
+occ_restore	func	src/occ_cull.c	49	-
+tri_exact	func	src/occ_cull.c	74	-
+tri_hidden	func	src/occ_cull.c	139	-
+tri_hidden0	func	src/occ_cull.c	150	-
+occ_cull_ranges	func	src/occ_cull.c	196	-
+proj_setup	func	src/occ_draw.c	14	-
+vproj_miss	func	src/occ_draw.c	27	-
+vproj	func	src/occ_draw.c	48	-
+raster_clip	func	src/occ_draw.c	61	-
+occ_draw	func	src/occ_draw.c	95	-
+occ_objects	func	src/occ_draw.c	163	object bounding spheres (render list 0x2D1FDC, datum +0x50 centre, +0x5C radius)
+hslot	func	src/occ_level.c	25	-
+tv_reset	func	src/occ_level.c	66	-
+range_copy	func	src/occ_level.c	78	tv still points at the temporal bytes, so the draw/occluder paths need no changes.
+range_aux	func	src/occ_level.c	82	-
+range_sid	func	src/occ_level.c	131	Other windows/lists/ranges use a snapshot compare on candidate hits.
+range_fp	func	src/occ_level.c	150	-
+rk_fullhash	func	src/occ_level.c	165	-
+range_slot	func	src/occ_level.c	178	slot of a range's content key; *hit = the entry holds this range; *fpo = the key to store on a miss
+range_hidbytes	func	src/occ_level.c	231	for the occluder raster (before this frame's cull): the range's per-triangle bytes, if any
+range_box	func	src/occ_level.c	239	-
+range_class	func	src/occ_level.c	270	0 = test per triangle, 1 = all hidden, 2 = all certainly visible (the unused screen-rect output is gone)
+cull_early_impl	func	src/occ_level.c	289	-
+occ_cull_early	func	src/occ_level.c	431	-
+occ_sub	func	src/occ_level.c	434	a draw of (idx, ntri): -1 = not ours (draw as is), else visible count; occ_sub_ptr = copy
+occ_sub3	func	src/occ_level.c	458	left them on the full list with degenerate triangles (vertex + setup cost each).
+occ_shadow	func	src/occ_objects.c	10	-
+half_tan	func	src/occ_objects.c	26	-
+hy_zoomed	func	src/occ_objects.c	43	-
+shd_lod_skip	func	src/occ_objects.c	53	-
+occ_shadow_gate	func	src/occ_objects.c	69	-
+shadow0	func	src/occ_objects.c	76	-
+sort_range	func	src/occ_objects.c	107	-
+occ_obj_sort	func	src/occ_objects.c	117	-
+occ_fx	func	src/occ_objects.c	161	-
+part_info	func	src/occ_objects.c	202	-
+occ_part	func	src/occ_objects.c	260	-
+part0	func	src/occ_objects.c	281	-
+occ_fx_submit	func	src/occ_objects.c	350	a hidden sphere skips it. Entries without a stored sphere (other effects) are not culled.
+pbj_lin	func	src/occ_pbj.c	49	linear position of a ring VA the CPU has written (this lap or the last one): shared by cv0.c and occ_hyb.c's slots
+pbj_track	func	src/occ_pbj.c	51	-
+pbj_seen	func	src/occ_pbj.c	58	linear position of a ring VA the GPU has reached (it is at most one lap behind the CPU's write pointer); monotonic
+pbj_gpos_at	func	src/occ_pbj.c	68	-
+pbj_gpos	func	src/occ_pbj.c	88	-
+pbj_glin	func	src/occ_pbj.c	91	-
+pbj_free	func	src/occ_pbj.c	97	-
+pbj_new	func	src/occ_pbj.c	103	-
+pbj_gen_flush	func	src/occ_pbj.c	116	-
+pbj_init	func	src/occ_pbj.c	123	-
+pbj_seg_ok	func	src/occ_pbj.c	149	-
+pbj_pick	func	src/occ_pbj.c	165	> JUMP word to a free copy of this draw's index stream (pbj_cur = the copy), 0 = draw stock
+pbj_commit	func	src/occ_pbj.c	225	the draw's ring words are written: point the copy's end JUMP at the return point (before KickOff's sfence + PUT)
+rt_reset	func	src/occ_raster.c	27	-
+span4	func	src/occ_raster.c	30	n groups of 4 texels from p: q (24.8, lane k = q + k dq) max-merged (MMX, unsigned via the 0x8000 flip)
+span4t	func	src/occ_raster.c	64	idempotent) in one asm block: constants loaded once, no second call
+raster	func	src/occ_raster.c	113	-
+occ_hiz_build	func	src/occ_raster.c	236	point nearer than it everywhere is certainly in front
+rec	func	src/occ_raster.c	302	-
+box_hidden	func	src/occ_raster.c	310	-
+box_hidden0	func	src/occ_raster.c	325	-
+sh_clear	func	src/occ_scenery.c	44	-
+sc_same	func	src/occ_scenery.c	46	-
+has_sub	func	src/occ_scenery.c	63	-
+shader_opaque	func	src/occ_scenery.c	74	-
+occ_scen_begin	func	src/occ_scenery.c	104	-
+occ_scen_part	func	src/occ_scenery.c	149	part_wrap: one opaque part of the current object (ctx = render_model's, shader = arg 1)
+occ_scen_end	func	src/occ_scenery.c	240	obj_draw after the stock draw
+occ_scen_raster	func	src/occ_scenery.c	259	occ_fhook, after the BSP walk: rasterize the cached scenery drawn last frame, nearest first
+occ_dump_prep	func	src/occ_scenery.c	333	-
+flr	func	src/occ_scenery.c	362	-
+dec_ghash	func	src/occ_scenery.c	363	-
+dec_match	func	src/occ_scenery.c	366	-
+dch_alloc	func	src/occ_scenery.c	396	-
+dch_slot	func	src/occ_scenery.c	408	-
+occ_decal	func	src/occ_scenery.c	418	-
+occ_ptl_pre	func	src/occ_scenery.c	530	matching Halo's too-small-to-see skip. Returns 1 to skip.
+vt_key	func	src/occ_tests.c	18	-
+vt_recent	func	src/occ_tests.c	19	-
+vt_mark	func	src/occ_tests.c	27	-
+occ_sphere	func	src/occ_tests.c	38	-
+occ_light	func	src/occ_tests.c	55	whole shadow volume before the caster, covering its receivers too.
+b8_bc	func	src/occ_tests.c	78	qn (nearest q) qf (farthest q); 1 = all 8 behind the camera (view z < 0); 2 = some corner nearer than ZN (o not written).
+b8_min	func	src/occ_tests.c	79	-
+b8_max	func	src/occ_tests.c	85	-
+box8	func	src/occ_tests.c	91	-
+occ_aabb	func	src/occ_tests.c	111	b = x0 x1 y0 y1 z0 z1 (Halo's AABB layout)
+occ_obj	func	src/occ_tests.c	124	object datum (render list): sphere +0x50 / +0x5C
+occ_bsp1_check	func	src/occ_tests.c	136	BSP1's own draw (CALL 0x7A2F0 @0x78654): the early pass must have seen the same ranges
+occ_obj_rect	func	src/occ_tests.c	157	-
+obj_rect0	func	src/occ_tests.c	175	-
+occ_sky_rects	func	src/occ_tests.c	287	-
+pt_boot	label	src/playtest/64_playtest.asm	42	Boot (crash_init): buffers + the #UD gate .
+pt_idt_hook	label	src/playtest/64_playtest.asm	71	Cost: none until a #UD (one IDT entry rewritten at boot).
+pt_idt_restore	label	src/playtest/64_playtest.asm	108	telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).
+pt_ud_trap	label	src/playtest/64_playtest.asm	131	#UD gate. Same privilege (everything runs in ring 0): no stack switch, frame = EIP CS EFLAGS.
+pt_mkbugs	label	src/playtest/64_playtest.asm	179	files: D:\bugs\<prefix>NNNN folders
+pt_new_folder	label	src/playtest/64_playtest.asm	195	crash_NNNN folder). [g_pt_deleted] = snapshots deleted by this call, [OCC_ss_err] = why it failed (1 disk full, 2 limit, 3 other).
+pt_file_path	label	src/playtest/64_playtest.asm	247	ESI = file name -> ESI = pt_path (pt_dir \ name)
+pt_fwrite	label	src/playtest/64_playtest.asm	264	version of f_write (which release keeps as is).
+pt_flush	label	src/playtest/64_playtest.asm	285	EAX = handle: NtFlushBuffersFile (file data + its metadata to the disk). All registers kept.
+pt_fwrite_acc	label	src/playtest/64_playtest.asm	297	take_screenshot's writes (PLAYTEST): checked, bytes summed into g_pt_shot_wr. All registers kept.
+pt_write	label	src/playtest/64_playtest.asm	305	ESI = path, EDX = buffer, ECX = length (overwrite) -> CF=1 if the file could not be written in full
+pt_state_build	label	src/playtest/64_playtest.asm	339	mod state + event ring (70_crash.asm). Clobbers EAX ECX EDX ESI.
+pt_put_settings	label	src/playtest/64_playtest.asm	367	-
+pt_in_gameplay	label	src/playtest/64_playtest.asm	407	sets for any by-name load and nothing clears). core_save is only ever requested then. Clobbers EAX.
+pt_snapshot	label	src/playtest/64_playtest.asm	436	the snapshot (screenshot action, PLAYTEST) and its per-frame tail
+pt_tick	label	src/playtest/64_playtest.asm	524	-
+pt_finish	label	src/playtest/64_playtest.asm	625	snapshot notes -> state.txt, notice, idle
+pt_tsc_us	label	src/playtest/64_playtest.asm	717	-
+pt_notice	label	src/playtest/64_playtest.asm	732	"ESI = ascii suffix, EAX = ms to show -> ""BUG SNAPSHOT [NNNN]<suffix>"" (utf16) until tick + EAX"
+pt_tick_ms	label	src/playtest/64_playtest.asm	758	-
+pt_overlay_flags	label	src/playtest/64_playtest.asm	764	> EAX bit 0 notice showing, bit 1 build tag (game paused in a level = the pause menu). Every frame.
+pt_draw	label	src/playtest/64_playtest.asm	786	dbg_draw_overlay (UI space): notice in the middle, build tag small at the bottom left
+pt_ckpt_hook	label	src/playtest/64_playtest.asm	817	main-loop event hooks (11_patch_table.asm, PLAYTEST): checkpoints, reverts, core save / load
+pt_revert_hook	label	src/playtest/64_playtest.asm	833	-
+pt_coresave_hook	label	src/playtest/64_playtest.asm	847	-
+pt_coreload_hook	label	src/playtest/64_playtest.asm	875	-
+pt_last_state	label	src/playtest/64_playtest.asm	896	The time spent inside NtWriteFile is kept (worst, us) and printed in state.txt for the HW check.
+pt_crash_write	label	src/playtest/64_playtest.asm	967	+ state.txt. CF=1 if no folder could be made (the caller then writes D:\crash.log as before).
+pt_crash_shot	label	src/playtest/64_playtest.asm	1008	waits (gpu_idle) give up after 0.5 s in the crash path (60_debug_tools.asm, PLAYTEST).
+pt_test_crash	label	src/playtest/64_playtest.asm	1051	restores the x87 tags and event TEST_CRASH 3/0 ('no fault') goes into the snapshot that follows.
+pt_u16	func	src/playtest/playtest.c	19	-
+pt_frame	func	src/playtest/playtest.c	20	-
+pt_ok	func	src/playtest/playtest.c	32	-
+pc	func	src/playtest/playtest.c	40	-
+ps	func	src/playtest/playtest.c	41	-
+pd	func	src/playtest/playtest.c	42	-
+pi	func	src/playtest/playtest.c	43	-
+px	func	src/playtest/playtest.c	44	-
+pf	func	src/playtest/playtest.c	45	-
+p10	func	src/playtest/playtest.c	55	-
+nl	func	src/playtest/playtest.c	56	-
+pv3	func	src/playtest/playtest.c	57	-
+rd32	func	src/playtest/playtest.c	58	-
+pt_player0	func	src/playtest/playtest.c	65	object table [0x2FC6AC] -> object data. Returns the unit object address or 0.
+pt_state_fmt	func	src/playtest/playtest.c	84	> bytes written at buf (no terminator). valid = MmIsAddressValid (stdcall) or 0. cdecl, called by the asm.
+se_f	func	src/seam.c	435	-
+se_kc	func	src/seam.c	436	-
+se_u	func	src/seam.c	437	-
+se_c	func	src/seam.c	438	-
+se_ne32	func	src/seam.c	439	-
+se_cp3	func	src/seam.c	441	-
+se_dot3	func	src/seam.c	442	-
+se_xf	func	src/seam.c	443	-
+se_frnorms	func	src/seam.c	450	Build them together for the hook and the predictive / widened prefetch frames.
+se_zero32	func	src/seam.c	468	n words of zeros (the module's memset is a byte loop: a 64 KB page cost ~0.3M instructions on the frame that grew)
+se_kalloc	func	src/seam.c	469	-
+se_aused	func	src/seam.c	479	-
+se_budget	func	src/seam.c	490	-
+se_apeak	func	src/seam.c	505	-
+se_palloc	func	src/seam.c	513	(want) rounded to 4 KB; 0 when the pool's block list is exhausted, the arena budget would be exceeded or the kernel refuses
+se_pfree	func	src/seam.c	529	-
+se_free	func	src/seam.c	535	-
+se_mkvb	func	src/seam.c	545	the set's WC line VB of n vertices (arena: refused over the budget), its header
+se_create	func	src/seam.c	556	(not charged: builder state), pages on demand from <= 8 1 MB arena blocks
+se_repk	func	src/seam.c	573	(no report page / push_packet refused) is retried every frame and those frames count toward SE_FENMAX too
+se_fence	func	src/seam.c	579	-
+se_expn	func	src/seam.c	605	+ minor side: d < 0)
+se_phi	func	src/seam.c	612	-
+se_lutfill	func	src/seam.c	620	-
+se_lutok	func	src/seam.c	656	1 = the LUT is current; a sigma change (telem) waits for the fence, so the GPU never reads a half-rewritten LUT
+se_ginit	func	src/seam.c	677	allocation succeeded (a probe never writes through a null seam_res)
+se_weld	func	src/seam.c	703	line VB, copied into it (the bulk scratch set has none). SE_BADI: a non-finite / huge position, SE_NONE: the set is full
+se_edge	func	src/seam.c	725	from the dihedral), else a new open edge
+se_logfind	func	src/seam.c	768	the culler's degenerate triangle at ix: its original indices from the undo log (hash built once per frame on first need)
+se_plane	func	src/seam.c	787	the unit plane n.p + d of triangle A B C (0: zero area). ONE function for the incremental and the bulk build: bit-identical planes
+se_vote	func	src/seam.c	802	votes, then the majority (> 3:1) or 0. A change of H bumps gen (the reuse); on a complete set it counts hflip (seed -1)
+se_tri	func	src/seam.c	819	(rec {0, 0, 0}: undecided)
+se_cpy32	func	src/seam.c	850	per frame: gather (build + candidates) and select
+se_tsc	func	src/seam.c	852	Keep the build-cap clock patchable independently of inline stats clocks (emu_gpu).
+se_gather	func	src/seam.c	867	count as misses; H votes use <= 256 visible Halo-VB triangles until SE_HVN.
+se_projx	func	src/seam.c	952	line guard fails (w >= 0.05, |x|, |y| <= 4 w, zlo <= z <= w: the pulled depth stays in range; NaN fails)
+se_oc	func	src/seam.c	965	clip position copied out (the other end may take the same slot)
+se_clipl	func	src/seam.c	978	their positions. 0 = no part of the line passes (or a clipped end still fails the exact guard: dropped, never drawn half-checked)
+se_cring	func	src/seam.c	1007	none (se_cok 0: clipped lines are not drawn this frame, CLWAIT). The ring is allocated on the first use, once, never freed
+se_carm	func	src/seam.c	1025	(push refused) is retried every frame and stays unusable meanwhile
+se_cput	func	src/seam.c	1032	one clipped line (positions p[0..5]) into the ring slice + clip list k; 0 = no room (counted)
+se_cdraw	func	src/seam.c	1043	the clip lists (se_cl / se_ccn) drawn from the slice with the P1 state already set (se_lines: the rows of f, the axis / class lists)
+se_cbdraw	func	src/seam.c	1058	the BSP's clipped lines (kept with the selection, so the exact reuse draws them again) into the slice, then drawn
+sb_line	func	src/seam.c	1078	goes at key < L + SB_IGAP, a silhouette at key < L.
+se_sloop	func	src/seam.c	1107	the select's candidate loop (specialised for the plane-side cache on / off: mc is a constant in each copy)
+se_select	func	src/seam.c	1176	-
+se_pull	func	src/seam.c	1231	while se_lvs (an LV-S batch), the same rows go to c51..c54
+se_cp4r	func	src/seam.c	1234	memcpy would consume ~900 instructions per rigid node in the uploads.
+se_crows	func	src/seam.c	1235	-
+se_cpull	func	src/seam.c	1245	frame's, sent by se_cfull at the selection's first draw): 1 constant row instead of 4
+se_ctexf	func	src/seam.c	1256	fills t[0..4] (LV-R) or t[0..2] (LV-S: c55 screen rows, c56 axis select, c57 ranks) without sending them
+se_ctex	func	src/seam.c	1270	-
+se_cfull	func	src/seam.c	1280	send only what changed (the axis: se_cax; the class pull: se_cpull)
+se_cax	func	src/seam.c	1290	an axis change: LV-S the one axis-select row c56; LV-R c44..c48 (three of the five rows change)
+se_state	func	src/seam.c	1297	-
+se_draw	func	src/seam.c	1315	-
+se_span	func	src/seam.c	1321	-
+se_cdrw	func	src/seam.c	1331	the class pull (se_cpull) when they change; the GPU holds the rest from the first upload (nothing of ours in between)
+se_lines	func	src/seam.c	1349	-
+se_stream	func	src/seam.c	1389	se_cdraw switches to the clip ring and resets it)
+se_zpb	func	src/seam.c	1398	probe-count reset only on a probe frame, results block layout unchanged for seam_eval.py)
+se_zpe	func	src/seam.c	1403	-
+se_occq	func	src/seam.c	1411	-
+se_cand_probe	func	src/seam.c	1418	records {A, B, I, L, O, class | len << 8, x0, y0, x1, y1, w, edge}
+se_probe	func	src/seam.c	1451	-
+se_sweep	func	src/seam.c	1474	-
+se_vsinit	func	src/seam.c	1496	-
+se_rfv	func	src/seam.c	1509	camera costs the compare and the draws only.
+se_rsame	func	src/seam.c	1510	-
+se_rrec	func	src/seam.c	1525	-
+se_readable	func	src/seam.c	1549	Bulk headers only: reject wraparound and check EVERY page of an array before traversing it, including holes between its ends.
+se_mat	func	src/seam.c	1562	-
+se_bedge	func	src/seam.c	1587	se_edge for the bulk scratch: the same flags from the same planes (the first face's plane is the face record's)
+se_bdone	func	src/seam.c	1611	-
+se_bfail	func	src/seam.c	1616	-
+se_bulk	func	src/seam.c	1624	a COMPLETE set for this key from the current structure BSP; 0 = not possible (s left empty: the caller makes an incremental set)
+se_dkey	func	src/seam.c	1760	-
+se_name	func	src/seam.c	1772	-
+se_dsize	func	src/seam.c	1783	Exact resident page size / pointer slot of section i. Disk tables are checked against these, never trusted as allocations.
+se_dptr	func	src/seam.c	1794	-
+se_sum	func	src/seam.c	1802	v3 checksum, streamed over words (all sections / chunks are word aligned).
+se_migrate	func	src/seam.c	1814	Once per boot, delete v3 only: a blanket .sm wipe on each boot would also discard every useful v4 revisit.
+se_cmiss	func	src/seam.c	1829	-
+se_cload	func	src/seam.c	1831	Failed reads leave s EMPTY, including on a late checksum failure. No fence is needed for memory never drawn.
+se_wend	func	src/seam.c	1926	-
+se_wstep	func	src/seam.c	1935	Retirement cancels by serial; cleanup waits for usable Z: (no precache / off / corrupt flag). No retired source pages are kept.
+se_key	func	src/seam.c	1994	without D3D / push-buffer calls. A drawn set stays in se_old; only seam_post may arm / poll its fence.
+se_same	func	src/seam.c	1998	-
+se_retire	func	src/seam.c	2002	-
+seam_bsp_loaded	func	src/seam.c	2013	-
+se_swstep	func	src/seam.c	2041	-
+seam_frame_begin	func	src/seam.c	2115	occ_frame (every window, before BSP1, culler on): window 0 outside the mirror pass: Halo's window-begin rows (mirror)
+seam_post	func	src/seam.c	2138	asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout)
+seam_frame	func	src/seam.c	2403	telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling
+sc_gmode	func	src/seam_ctr.c	118	-
+sc_pad	func	src/seam_ctr.c	120	-
+sc_full	func	src/seam_ctr.c	169	-
+sc_irows	func	src/seam_ctr.c	185	-
+sc_fus	func	src/seam_ctr.c	213	-
+sc_fus16	func	src/seam_ctr.c	214	-
+sc_reproject	func	src/seam_ctr.c	217	A ray behind the source camera is neutral; translation/disocclusion cannot be recovered.
+sc_fuse	func	src/seam_ctr.c	233	Measured at every coarse-grid use, including the public API. Source basis includes roll.
+sc_min	func	src/seam_ctr.c	254	-
+sc_max	func	src/seam_ctr.c	255	-
+sc_pk	func	src/seam_ctr.c	264	-
+sc_dims	func	src/seam_ctr.c	269	-
+sc_vrow	func	src/seam_ctr.c	281	L0 row r from the ring (rows r - 1 .. r + 1, clamped): the vertical 3 and hi - lo
+sc_copy1	func	src/seam_ctr.c	295	whose 3 rows are in
+sc_copy	func	src/seam_ctr.c	337	n rows in groups of at most sc_rpf (the staging holds one group)
+sc_bc	func	src/seam_ctr.c	344	sc_pen's quadratic curve at the class middles)
+sc_bcls	func	src/seam_ctr.c	347	the boundary (a cell hovering on a boundary keeps its class: no BSP line flicker from grid noise); a new grid size starts fresh
+sc_build	func	src/seam_ctr.c	371	avg(column 1)), avg(p, q) = (p + q + 1) >> 1
+seam_ctr_read	func	src/seam_ctr.c	412	the whole target at once (exported for the tests; nothing pending afterwards)
+seam_ctr_mode	func	src/seam_ctr.c	414	the tests: set the mode's dims without the GPU (m 0 / 1)
+sc_poll	func	src/seam_ctr.c	417	their own; out too long -> abandoned
+sc_begin	func	src/seam_ctr.c	475	seam_frame_begin: the world rows' norms for the projection, then the poll
+sc_dbg	func	src/seam_ctr.c	511	debug (ctr bit 2): the target 8 x (CHEAP) / 4 x (QUALITY), bottom left, every frame. Stage 0 only (se_ps_tex: NONE on stages 1..3)
+sc_target	func	src/seam_ctr.c	529	the target for mode m: a new one only between reads (no report out, nothing being read: GPU writes to the old target have finished)
+sc_draw	func	src/seam_ctr.c	550	the downsample into the current target (its mode's dims; inside the gpu_ctx bracket)
+sc_swap	func	src/seam_ctr.c	615	-
+sc_cmpread	func	src/seam_ctr.c	622	-
+sc_cmppost	func	src/seam_ctr.c	637	sc_post's part: 1 = it handled the frame (nothing else to issue)
+sc_post	func	src/seam_ctr.c	661	-
+sc_q	func	src/seam_ctr.c	698	the contrast of a screen rect (0..1, v down): 0..255; 255 = no fresh grid (neutral)
+seam_contrast	func	src/seam_ctr.c	727	the API for other consumers (the governor later): rc = { u0, v0, u1, v1 } (screen, 0..1, v down) -> 0..255 (255 = no fresh grid)
+sc_hcand	func	src/seam_ctr.c	744	-
+sc_hread	func	src/seam_ctr.c	758	-
+sc_hpoll	func	src/seam_ctr.c	787	-
+sc_hpost	func	src/seam_ctr.c	793	-
+sc_inst	func	src/seam_ctr.c	838	claimed this frame (the same part of the same object drawn again): the caller takes no second reading
+sc_x16	func	src/seam_ctr.c	867	-
+sc_step	func	src/seam_ctr.c	868	-
+sc_weight	func	src/seam_ctr.c	888	-
+sc_fref_eval	func	src/seam_ctr.c	892	HIER samples are counted separately: a fresh coarse grid has lower density than refinement.
+sc_fsave	func	src/seam_ctr.c	911	Save a rotating quarter of eligible part-instance records against this issue's scene.
+sc_pen	func	src/seam_ctr.c	937	GEAA BUDGET keeps its per-object shed state in the instance's spare byte (seam_model.c sb_obj)
+sc_dcol	func	src/seam_ctr.c	1018	-
+sc_lines	func	src/seam_ctr.c	1031	PS (no texture, NONE on all stages) with stage 0's c0 = the colour
+semh_q	func	src/seam_hyb.c	57	the quantisers (shared with probe, seam_p2.c): round to nearest, NORMPACKED3 = 11 / 11 / 10 bits signed
+semh_cl	func	src/seam_hyb.c	58	-
+semh_np3	func	src/seam_hyb.c	59	-
+semh_ns	func	src/seam_hyb.c	60	-
+semh_nd	func	src/seam_hyb.c	61	-
+semh_el	func	src/seam_hyb.c	62	-
+semh_live	func	src/seam_hyb.c	63	-
+semh_drop	func	src/seam_hyb.c	65	the edge VB of p leaves the pool now (fence-aged) or is marked stale and swept later (semh_sweep)
+semh_sweep	func	src/seam_hyb.c	77	stale edge VBs whose fence passed (once per frame while any)
+semh_rg	func	src/seam_hyb.c	86	(not stored)
+semh_skip	func	src/seam_hyb.c	93	range rg of a record is not drawn: open edges on a transparent record; interior creases on a silhouette-only one (tr / L1+)
+semh_cls	func	src/seam_hyb.c	94	-
+semh_emit	func	src/seam_hyb.c	96	one edge's two vertices into the VB (F2 / F1, hn: the node's frame); returns the next write position
+semh_fit	func	src/seam_hyb.c	127	compaction inside the GPU fence) or a new block under the cap; evicting tables would only leave holes in cached blocks. 1 = fits.
+semh_us	func	src/seam_hyb.c	142	a conversion's cost on the build budget's clock (failures too: )
+semh_sort	func	src/seam_hyb.c	145	rc[] += the range counts; returns how many (shared by the rigid and the skinned conversion)
+semh_build	func	src/seam_hyb.c	157	backs off.
+semh_find	func	src/seam_hyb.c	222	-
+semh_use	func	src/seam_hyb.c	256	-
+semh_vsok	func	src/seam_hyb.c	259	-
+semh_cut	func	src/seam_hyb.c	267	the edges of range rg with el >= lq (the length LOD: a prefix of the range, el descending)
+semh_crow	func	src/seam_hyb.c	275	the rows both S-HYB programs share, c45..c50 (o = &c45): the screen rows, the axis selects, the class thresholds, the pulls (one copy)
+semh_node	func	src/seam_hyb.c	289	the edges submitted.
+semk_build	func	src/seam_hyb.c	342	constant room 60..183), R >= 4 units (legacy format guard, retained; only changes endpoint storage).
+semk_draw	func	src/seam_hyb.c	419	has no usable rows (S-CPU's BSKIP rule)
+semk_rest	func	src/seam_hyb.c	469	shadow under PUREDEVICE: nothing to dirty)
+semh_hyg	func	src/seam_hyb.c	481	leaves, so a table build rarely has to evict inside its own frame (its build + the evictions were one spike)
+semh_frame	func	src/seam_hyb.c	499	the frame's meters (sem_draw's end): EMA x 16 of the per-frame sums; the learned rates while a path runs
+seam_hyb_path	func	src/seam_hyb.c	556	handles estimate noise near the coupled-span boundary.
+sdb_box	func	src/seam_hyb.c	604	the CYAN box (debug): the 12 edges of the cube around a record's world sphere s, through the clip ring with the world rows (LV-R)
+seam_ini	func	src/seam_hyb.c	628	Kept outside the geometric edge algorithm; ini_save writes only geaa_debug.
+semh_hv	func	src/seam_hyb.h	59	a part's S-HYB edge VB slot (0: none). Rigid parts always use h; a skinned part's h is its bind sphere bs unless kx (seam_model.c)
+sls_key	func	src/seam_ls.c	42	the LUT key: 0 = the normal LUT; NOLUT = 0x100 | the constant alpha
+sls_w	func	src/seam_ls.c	44	se_lutfill: w for this texel (the LUT's own w unless NOLUT); records the key it wrote
+sls_lutdone	func	src/seam_ls.c	45	-
+sls_pre	func	src/seam_ls.c	53	-
+sls_mark	func	src/seam_ls.c	63	-
+sls_post	func	src/seam_ls.c	68	-
+sls_end	func	src/seam_ls.c	77	-
+sem_symbols	func	src/seam_model.c	134	Stable assembly aliases: the overlay never duplicates enum byte offsets.
+rk_in	func	src/seam_model.c	181	-
+rk_out	func	src/seam_model.c	182	-
+c36_hook	func	src/seam_model.c	294	-
+sem_pfls	func	src/seam_model.c	331	-
+sem_abusy	func	src/seam_model.c	363	-
+sem_paused	func	src/seam_model.c	364	-
+sem_any	func	src/seam_model.c	368	-
+sem_pcap	func	src/seam_model.c	373	-
+sem_pcap	func	src/seam_model.c	375	-
+sem_o_f	func	src/seam_model.c	378	payload offsets / size from the counts (kind 0 rigid: nn node slots; 1 skinned: nn batches)
+sem_o_e	func	src/seam_model.c	379	-
+sem_o_l	func	src/seam_model.c	380	-
+sem_o_v	func	src/seam_model.c	388	-
+sem_o_c	func	src/seam_model.c	417	-
+sem_pbytes	func	src/seam_model.c	418	-
+sem_cs	func	src/seam_model.c	419	-
+sem_ca	func	src/seam_model.c	420	-
+sem_er	func	src/seam_model.c	421	-
+sem_fr	func	src/seam_model.c	422	-
+sem_bn	func	src/seam_model.c	423	-
+sem_fa	func	src/seam_model.c	424	-
+sem_ea	func	src/seam_model.c	425	-
+sem_sp	func	src/seam_model.c	426	-
+sem_op	func	src/seam_model.c	427	-
+sem_el	func	src/seam_model.c	428	-
+sem_vp	func	src/seam_model.c	429	-
+sem_vcopy	func	src/seam_model.c	431	a new table's vertex copy from Halo's VB (stride 32)
+sem_fd	func	src/seam_model.c	441	the signed distance of c (the camera in the face's node space) to the face's plane
+sem_fpass	func	src/seam_model.c	446	faces lo .. hi - 1 against one camera: their distances into fs[lo ..]
+sem_fsfit	func	src/seam_model.c	456	with the line lists)
+sem_charge	func	src/seam_model.c	465	-
+sem_alloc	func	src/seam_model.c	473	a zeroed record-pool allocation (never moves, freed by sem_reset)
+sem_move32	func	src/seam_model.c	481	-
+sem_bfree	func	src/seam_model.c	483	block k back to the kernel when nothing lives in it (the next block may need another size)
+sem_tfree	func	src/seam_model.c	489	the chunk at *slot leaves the pool (a hole until its block is compacted, or the whole block when nothing else lives in it)
+sem_pfree	func	src/seam_model.c	500	p's table is invalid (a rebuild, a failed stream): the chunk, the disk copy, its place in a file being written
+sem_compact	func	src/seam_model.c	506	-
+sem_evict_age	func	src/seam_model.c	523	(all recorded this / the previous frame, or the writer's part)
+sem_evict	func	src/seam_model.c	552	-
+sem_trim	func	src/seam_model.c	555	it, then the emptiest block is drained into the other blocks' free space and returned to the kernel
+sem_hfit	func	src/seam_model.c	578	S-HYB draws - when compaction of a wc block is not (the fence). Reads only the chunk heads (a few per 64 KB block). 0 = none.
+sem_bsize	func	src/seam_model.c	597	Shared by admission and allocation: use the cap's remaining whole pages, including a final partial block.
+sem_cfits	func	src/seam_model.c	603	-
+sem_room	func	src/seam_model.c	610	Room before computing a table, with the existing per-frame eviction limit.
+sem_talk	func	src/seam_model.c	618	bit 1 : never evict (a conversion is optional: it must not push tables out of the pool - semh_fit checked it fits)
+sem_talloc	func	src/seam_model.c	649	-
+sem_reset	func	src/seam_model.c	650	-
+sem_node	func	src/seam_model.c	668	skinned, even when it would look nearly rigid. Weight encoding is SHORTN.
+sem_amel	func	src/seam_model.c	707	the base map of a type-4 shader when its alpha can be sampled on the CPU (2D, power-of-two, DXT1 / 3 / 5 or a swizzled alpha format), else 0
+sem_asetup	func	src/seam_model.c	718	the sampler of the base map (pixels resident now), 0 = not now
+sem_texel	func	src/seam_model.c	743	-
+sem_floor	func	src/seam_model.c	765	-
+sem_aedge	func	src/seam_model.c	767	SEM_AF when a sample along the face edge x-y (original vertices: their own UVs) fails the alpha test
+sem_afin	func	src/seam_model.c	782	-
+sem_fq	func	src/seam_model.c	793	the stored face: the quantised normal, d through the face's first vertex in sem_fd's arithmetic
+sem_fw	func	src/seam_model.c	801	the stored edge word of a raw edge (its faces' stored indices)
+sem_cvx	func	src/seam_model.c	813	-
+sem_elen	func	src/seam_model.c	824	a new table's edge lengths (length LOD: el[i] = 255 x length / emax) from the bind positions
+sem_ebox	func	src/seam_model.c	840	the sphere (centre, radius; node space) around the box of n edges' ends; no edge: r -1
+sem_sph	func	src/seam_model.c	852	a new rigid table's node spheres (node space) of the nodes' kept edge endpoints (no edges: r -1, never drawn anyway)
+sem_ckey	func	src/seam_model.c	859	box (4 bits per axis; lo, sc = 15.999 / the box's sides)
+sem_cbuild	func	src/seam_model.c	869	a new rigid table's cluster records (their nf / ne / nc are set): the sphere and the cone (see struct sem_c)
+sem_build	func	src/seam_model.c	908	so the plane front sign is +1, independent of the part's strip winding.
+sem_bqoffer	func	src/seam_model.c	1047	the part of the draw being recorded needs a table and did not get one now: into the frame's best SEM_BQN by priority
+sem_bcap	func	src/seam_model.c	1060	paused frames can precompute up to one 30 Hz frame. Over-cap parts are admitted by age only (sem_aged); no first-arrival or map-grace exemption.
+sem_best	func	src/seam_model.c	1065	-
+sem_aged	func	src/seam_model.c	1078	-
+sem_wmark	func	src/seam_model.c	1087	-
+sem_bok	func	src/seam_model.c	1095	-
+sem_find	func	src/seam_model.c	1105	-
+sem_bqrun	func	src/seam_model.c	1193	this frame gets its table (it is drawn now). Offers left over = a backlog: the next frame defers everything to here.
+se_model_begin	func	src/seam_model.c	1211	-
+sem_ncap	func	src/seam_model.c	1260	mirror / ctx+0x84 1 / 2 paths) or whose upload was not the last one converts its matrices instead.
+sem_nfill	func	src/seam_model.c	1265	the draw's node blocks (above) into o: Halo's rows (cap) or sems_rows of the matrices, + the scale
+sem_nne	func	src/seam_model.c	1280	0 = the stored blocks b are the draw's (same rows and scales), without writing anything
+sem_slog	func	src/seam_model.c	1301	-
+sb_dcl	func	src/seam_model.c	1421	the distance class of a squared distance (world units^2): 0..8, 255 = near (the floor)
+sb_bjoin	func	src/seam_model.c	1434	the BSP stage joins (bn: 1 = GPU-bound - interleaved by key; 0 = CPU-bound - only after the objects, at the level lv)
+sb_frame	func	src/seam_model.c	1440	-
+sb_obj	func	src/seam_model.c	1567	-
+sem_shk	func	src/seam_model.c	1601	~0 transparent: not checked); 1 alpha (logged), 2 a transparent pass of a type that has none, 3 the base map's pixels not resident
+sem_record	func	src/seam_model.c	1614	-
+seam_rec_part	func	src/seam_model.c	1715	-
+seam_rec_tr	func	src/seam_model.c	1728	first-person models only (render_model's other users: never)
+seam_rec_fp	func	src/seam_model.c	1741	weapon, 2 the arms
+rk_frame	func	src/seam_model.c	1759	seam_post's end (seam.c): this frame's causes -> the sums / maxima; rest = the hook's us minus the BSP gather / select (incl. recording)
+sem_lfit	func	src/seam_model.c	1814	-
+sem_lfree	func	src/seam_model.c	1824	-
+sem_lpack	func	src/seam_model.c	1829	-
+sem_oc	func	src/seam_model.c	1839	-
+sem_lvl	func	src/seam_model.c	1860	-
+sem_lod	func	src/seam_model.c	1861	-
+sem_tclook	func	src/seam_model.c	1901	0 = the full pass, 1 = the full pass recording a list into *out, 2 = the list of *out
+sem_ccls	func	src/seam_model.c	1987	(struct sem_c; mu widens the sphere: true for every eye within mu of cam); s = the sphere (the frustum test's)
+sem_cpass	func	src/seam_model.c	2000	a node's clusters against the eye: the mixed ones' face distances are computed, the others' filled with +-1e30 (HFACE)
+sem_fdx	func	src/seam_model.c	2011	a kept edge's face distances that are an all-front cluster's fill: computed now (the bias class)
+sem_cvis	func	src/seam_model.c	2013	0 = the cluster's sphere is outside the frustum
+sem_select	func	src/seam_model.c	2023	line; the vertex prefetch is gone - only the kept edges read a vertex). mode / tc: the test-list cache above.
+sem_len3	func	src/seam_model.c	2094	-
+sem_vis	func	src/seam_model.c	2099	exactly on the cull boundary may decide the other way - edges there are outside the frustum / under the size threshold anyway)
+sem_compose	func	src/seam_model.c	2122	is another one than f was last composed from (full: sem_draw)
+se_rdpmc	func	src/seam_model.c	2163	-
+sem_pmadd	func	src/seam_model.c	2164	-
+sem_pmframe	func	src/seam_model.c	2167	-
+seh_begin	func	src/seam_model.c	2211	-
+seh_seg	func	src/seam_model.c	2212	-
+seh_bump	func	src/seam_model.c	2221	-
+seh_end	func	src/seam_model.c	2222	-
+sem_w3	func	src/seam_model.c	2252	node as before; first-person records always are (their own rows).
+sem_bflush	func	src/seam_model.c	2257	-
+sem_rd32	func	src/seam_model.c	2275	-
+sem_vbprobe	func	src/seam_model.c	2281	-
+sem_psched	func	src/seam_model.c	2310	-
+sem_draw	func	src/seam_model.c	2342	(seam_skin.c); first-person records (either kind) with their own rows. The program switches only between kinds.
+sem_wpart	func	src/seam_model_cache.c	59	of another map generation is closed at the next use: sem_reset makes no file call
+sem_wbad	func	src/seam_model_cache.c	60	-
+sem_age	func	src/seam_model_cache.c	62	-
+sem_path	func	src/seam_model_cache.c	72	-
+sem_name	func	src/seam_model_cache.c	76	-
+sem_scan_cb	func	src/seam_model_cache.c	87	-
+sem_wbegin	func	src/seam_model_cache.c	99	room for this map's file growing by grow to bytes: the D:\\aa budget (other maps' files leave, oldest first) and the free-space floor
+sem_rclose	func	src/seam_model_cache.c	116	-
+sem_wend	func	src/seam_model_cache.c	117	-
+sem_hash	func	src/seam_model_cache.c	130	-
+sem_pb	func	src/seam_model_cache.c	143	a part's payload bytes (0: an empty table)
+sem_verify	func	src/seam_model_cache.c	146	is in range, every float sane. 1 = usable.
+sem_ropen	func	src/seam_model_cache.c	196	-
+sem_aalloc	func	src/seam_model_cache.c	203	-
+sem_hok	func	src/seam_model_cache.c	208	-
+sem_load	func	src/seam_model_cache.c	214	the header and the directory chain: every saved table becomes a part record in state 4 (an empty one: state 1)
+sem_arun	func	src/seam_model_cache.c	282	rebuilt from the mesh.
+sem_aus	func	src/seam_model_cache.c	312	-
+sem_apoll	func	src/seam_model_cache.c	319	every frame: the reads that completed; a slot whose part is gone (a map change) is free once its read is
+sem_stream	func	src/seam_model_cache.c	335	frame's budget, a full set of slots or the pool leaves it on disk (tried again later).
+sem_wstep	func	src/seam_model_cache.c	349	-
+sep_pt	func	src/seam_p2.c	47	the cube-sphere: face fc (0..5), grid point (a, b) / g in [-1, 1]^2 (in halves: a2 = 2 a, so quad centres are odd), normalised
+sep_edge	func	src/seam_p2.c	55	edge e: its ends, its two faces' normals (the quad centres' directions), crease flag
+sep_s4	func	src/seam_p2.c	64	-
+sep_fill	func	src/seam_p2.c	65	-
+sep_draws	func	src/seam_p2.c	84	one measured frame of variant v: the constants and the draws (the CPU cycles of this are the submit cost)
+sep_run	func	src/seam_p2.c	115	-
+sep_frame	func	src/seam_p2.c	152	seam_frame, after gspan_frame: the probe span of two frames ago
+sem_pfok	func	src/seam_pf.c	43	p's table may come now without evicting: it fits (sem_cfits) and 1/4 of the cap stays free
+sem_pfrows	func	src/seam_pf.c	50	-
+sem_pflod	func	src/seam_pf.c	58	render_model's LOD for a sphere (c, r) of model mdl: 0..4, 5 = not drawn
+sem_pfpart	func	src/seam_pf.c	70	one part of a candidate: 0 nothing to do, 1 built / streaming, 2 refused (budget / pool: stop)
+sem_pfmdl	func	src/seam_pf.c	82	-
+sem_pfobj	func	src/seam_pf.c	88	a candidate object's parts (Halo's walk); 0x80000000 = stop (refused), else the parts started
+sem_pfdrop	func	src/seam_pf.c	116	the warm-up's other half: under 1/4 free, a table never drawn (warm-up / prefetch) leaves, one per frame
+sem_pfwarm	func	src/seam_pf.c	124	-
+sem_pfdrawn	func	src/seam_pf.c	138	drawn this render (1), or the culler's just-occluded set (*oc = 1): see the header
+sem_pfq	func	src/seam_pf.c	149	an object's sphere moved SEM_PFT ticks along its velocity (root objects; a child's position is parent-relative)
+sem_pf	func	src/seam_pf.c	156	-
+sem_pfnv	func	src/seam_pf.c	215	a record's part (sem_record, after sem_find): arrivals, and the no-data runs of the arrivals that had no data
+sems_pc	func	src/seam_skin.c	24	-
+sems_vsk	func	src/seam_skin.c	26	one vertex's skinning: nodes a, b (b = 0xFF: one node) and the first node's weight w (s16, 32767 = 1); 0 = a format Halo cannot draw
+sems_vtx	func	src/seam_skin.c	37	-
+sems_vmask	func	src/seam_skin.c	38	-
+sems_rows	func	src/seam_skin.c	48	(s fwd.k, s left.k, s up.k, pos.k), k = 0..2. One single-rounded product per word: bit-identical to Halo's x87 conversion.
+sems_comp	func	src/seam_skin.c	55	record's node block (seam_model.c SEM_NB: Halo's three rows, s folded in, then s)
+sems_group	func	src/seam_skin.c	75	Returns the group count, or 0 when a set has more than 4 nodes or more than maxg groups would be needed.
+sems_mask	func	src/seam_skin.c	94	the batch node sets are sem_bn, the batch edge starts sem_er, the opposite vertices sem_op (the compact table, seam_model.c)
+sems_build	func	src/seam_skin.c	106	build (first draw; the scratch is one transient allocation)
+sems_projx	func	src/seam_skin.c	258	the axis, the bias class); the memo entry and the outcode as se_projx
+sems_oc	func	src/seam_skin.c	279	-
+sems_det	func	src/seam_skin.c	287	the homogeneous determinant of three clip positions' (x, y, w): its sign is the screen winding of the triangle (all w > 0)
+sems_hs	func	src/seam_skin.c	292	D = -det(rows x, y, w of world_to_clip) |n| (plane side of the camera): a face is front when D x hs > 0, hs = -sign det
+sems_fxm	func	src/seam_skin.c	313	-
+sems_exv	func	src/seam_skin.c	319	ends' w > 0 (implied when both faces have all w > 0)
+sems_exact	func	src/seam_skin.c	326	a face of the edge is not known yet (or a w is not positive): the ends once, the opposite vertex of each unknown face
+sems_marg	func	src/seam_skin.c	345	-
+sems_bsph	func	src/seam_skin.c	353	the bounding sphere of the part's bind positions (once per table, at its first draw): centre of the box, the largest distance
+sems_select	func	src/seam_skin.c	375	an ambiguous face and for the edges kept. The decisions are those of / 061, edge for edge.
+sems_draw	func	src/seam_skin.c	435	one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows)
+sem_fpframe	func	src/seam_skin.c	510	recomputed; the x / y rows must still put the far frustum corners on the NDC corners (only depth may differ), else 0 (FPBAD)
+ss_cat	func	src/shotfs.c	51	Keep the implicit ss_p argument: str_cat's extra destination argument grows release .
+ss_dec4	func	src/shotfs.c	52	-
+ss_open	func	src/shotfs.c	59	ss_p (length n) opened with the given access / disposition / options
+ss_close	func	src/shotfs.c	60	-
+ss_unlink	func	src/shotfs.c	61	-
+ss_rm	func	src/shotfs.c	63	ss_p: delete it. 0 = gone (deleted or never there), 1 = could not be deleted (open elsewhere, folder not empty)
+ss_bit	func	src/shotfs.c	66	the bitmaps
+ss_set	func	src/shotfs.c	67	-
+ss_used	func	src/shotfs.c	68	-
+ss_pool_get	func	src/shotfs.c	69	-
+ss_boot	func	src/shotfs.c	79	-
+ss_gap	func	src/shotfs.c	83	used number after it (= the oldest)
+ss_num	func	src/shotfs.c	98	-
+ss_pfx	func	src/shotfs.c	104	-
+ss_account	func	src/shotfs.c	111	-
+ss_scan	func	src/shotfs.c	114	the scan (see the header); buf / blen: the asm side's staging buffer. Returns 1 when the store is usable.
+ss_space_ok	func	src/shotfs.c	180	free bytes on the volume of store k >= need + floor? A failing query counts as yes (the checked writes decide).
+ss_space	func	src/shotfs.c	189	-
+ss_del_item	func	src/shotfs.c	192	delete item n of store k (a shot with its occ dump, or a snapshot folder with its files). 1 = gone
+ss_del_oldest	func	src/shotfs.c	217	delete the oldest deletable item at or after *pos on the circle (crash folders are never candidates); 1 = deleted
+ss_room	func	src/shotfs.c	231	make room for one more item: 0 = ok, 1 = no free space, 2 = at the limit. need = bytes the item will use.
+ss_pick	func	src/shotfs.c	246	the next free number of store k (bits checked, FILE_CREATE is the authority); 10000 = none
+ss_fail	func	src/shotfs.c	253	-
+ss_shot_begin	func	src/shotfs.c	257	a handle on D:\screenshots\shotNNNN.tmp (write + delete access) for a shot of 'need' bytes (+ its occ dump), or 0 with ss_err
+ss_shot_end	func	src/shotfs.c	277	rename the .tmp of the number ss_cur to .bmp (fail = 0) or delete it; closes h. Returns ss_cur + 1 on success, 0 on failure.
+ss_occ_note	func	src/shotfs.c	291	the occ dump of the shot just written was created (ok) or deleted again by the asm side (not ok)
+ss_bug_new	func	src/shotfs.c	300	room (limit, free space for 'need' bytes: oldest snapshots are deleted, crash folders never); a crash folder only needs a name.
+ss_poll	func	src/shotfs.c	326	hw.py `shots prune keep=N`: poke ss_prune_keep = N; the console deletes the oldest shots down to N, a few per Present
+stk_ptr	func	src/stock/stock.h	14	-
+stk_off	func	src/stock/stock.h	15	-
+stk_rd32	func	src/stock/stock.h	69	-
+stk_rd16	func	src/stock/stock.h	70	-
+stk_rdf	func	src/stock/stock.h	71	-
+stk_dev	func	src/stock/stock.h	72	-
+stk_frame	func	src/stock/stock.h	73	-
+stk_dev_scis	func	src/stock/stock.h	74	-
+stk_dev_vp	func	src/stock/stock.h	76	-
+stk_d3d_set_scissors	func	src/stock/stock.h	78	-
+stk_d3d_set_rt	func	src/stock/stock.h	80	-
+stk_d3d_set_vp	func	src/stock/stock.h	82	-
+stk_shadow	func	src/stock/stock.h	84	-
+stk_cam	func	src/stock/stock.h	85	-
+stk_bsp_ib	func	src/stock/stock.h	97	receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor))
+stk_slot_base	func	src/stock/stock.h	98	-
+stk_vtype_stride	func	src/stock/stock.h	99	-
+shd_ccall	label	src/stock/thunks_shadows.asm	8	clobbered (the thunks hold them in their pushad frame); xmm0-7 kept (SSE1 movups; the Pentium III has no SSE2).
+shd_t_walk	label	src/stock/thunks_shadows.asm	36	CALL 0x54430 @0x5B151 (collect + draw the receivers of one shadow; ECX, EDX + 2 stack args, ret 8; EBX = shadow + 0x34)
+shd_t_blur	label	src/stock/thunks_shadows.asm	62	CALL 0x6A630 @0x6AB70 (the shadow blur RT 2 -> RT 3; nothing after it reads its registers or flags)
+shd_t_texsel	label	src/stock/thunks_shadows.asm	77	MOV ECX, 3 @0x6AB78 -> CALL here: ECX = the texture index for 0x7E790 (3 = RT 3 blurred, 2 = RT 2)
+shd_t_rdraw	label	src/stock/thunks_shadows.asm	90	patch table: shadows -> the culler's o3_sub -> 0x7A3D0 .
+nmx_obj	func	src/tick.c	28	-
+nmx_sum	func	src/tick.c	40	-
+nmx_nodes	func	src/tick.c	47	node count (model tag) - 0 = not usable
+nmx_full	func	src/tick.c	61	full output checksum: bounds + every node matrix
+nmx_cheap	func	src/tick.c	66	cheap output tripwire: the bounds 0x8DDF0 writes (+0x50..+0x5F, one line)
+nmx_fp	func	src/tick.c	68	the inputs (object words + the parent's node matrix) -> two 32-bit hashes; 0 = parent not resolvable
+tkd_alloc	func	src/tick.c	129	-
+tkd_tick	func	src/tick.c	138	-
+tkg_obj	func	src/tick.c	139	-
+tkd_anim	func	src/tick.c	147	-
+tkg_root	func	src/tick.c	149	group root of object handle h (o): *rh = root handle; *ok = 0 if an ancestor is not an animated biped / vehicle
+tkg_tan	func	src/tick.c	169	-
+tkg_tadd	func	src/tick.c	176	-
+tkg_cams	func	src/tick.c	183	-
+tkg_drawn	func	src/tick.c	226	-
+tkg_mclass	func	src/tick.c	232	class of one member at world position q, bounding radius r
+tkg_gclass	func	src/tick.c	256	class of the attachment group of root rt (handle rh): highest member class, once per tick
+tkd_vclass	func	src/tick.c	277	visibility / distance class of handle h's group; *rh / *rt = group root (no visibility data yet -> 5)
+tkd_pre	func	src/tick.c	284	1 = this tick's pose update skipped (the stored pose was moved along with the group root)
+tkd_post	func	src/tick.c	312	-
+nmx_pre	func	src/tick.c	331	-
+nmx_post	func	src/tick.c	375	after 0x8DDF0(handle) ran
+aip_pre	func	src/tick.c	400	-
+aip_post	func	src/tick.c	419	-
+att_pre	func	src/tick.c	434	-
+att_post	func	src/tick.c	464	-
+obi_pre	func	src/tick.c	485	-
+obi_post	func	src/tick.c	524	-
+check	py	tests/emu_arena.py	26	-
+k_alloc	py	tests/emu_arena.py	40	-
+k_free	py	tests/emu_arena.py	52	-
+h_alloc	py	tests/emu_arena.py	63	-
+kbytes	py	tests/emu_arena.py	72	-
+hdr	py	tests/emu_arena.py	80	-
+put	py	tests/emu_arena.py	96	-
+knob	py	tests/emu_arena.py	97	-
+act	py	tests/emu_arena.py	98	-
+st	py	tests/emu_arena.py	99	-
+apply	py	tests/emu_arena.py	102	-
+d3dlog	py	tests/emu_arena.py	106	-
+slots	py	tests/emu_arena.py	125	-
+pitch	py	tests/emu_arena.py	127	-
+arena_checks	py	tests/emu_arena.py	136	-
+place	py	tests/emu_arena.py	192	-
+mkhdr	py	tests/emu_arena.py	205	-
+run_wb	py	tests/emu_arena.py	218	-
+rt_globals_arena	py	tests/emu_arena.py	296	-
+seed	py	tests/emu_bug042.py	60	-
+dirty_clear	py	tests/emu_bug042.py	65	-
+mark	py	tests/emu_bug042.py	71	-
+check	py	tests/emu_cbsp.py	16	-
+leafhit	py	tests/emu_cbsp.py	23	-
+tree	py	tests/emu_cbsp.py	29	-
+run	py	tests/emu_cbsp.py	45	-
+suite	py	tests/emu_cbsp.py	50	-
+check	py	tests/emu_d3d_rt.py	17	-
+startpush	py	tests/emu_d3d_rt.py	50	-
+surf	py	tests/emu_d3d_rt.py	56	-
+stop_consumer	py	tests/emu_d3d_rt.py	124	-
+project	py	tests/emu_d3d_rt.py	131	-
+flip	py	tests/emu_d3d_rt.py	146	-
+_alloc	py	tests/emu_d3d_rt.py	287	-
+initfb	py	tests/emu_d3d_rt.py	293	-
+_ctex	py	tests/emu_d3d_rt.py	335	-
+_gsurf	py	tests/emu_d3d_rt.py	336	-
+_alloc2	py	tests/emu_d3d_rt.py	345	-
+stockb	py	tests/emu_dbg.py	10	-
+_Files	py	tests/emu_dbg.py	43	-
+_exalloc	py	tests/emu_dbg.py	59	-
+fake_quad	py	tests/emu_dbg.py	66	-
+frame	py	tests/emu_dbg.py	134	-
+check	py	tests/emu_dev.py	14	-
+intr	py	tests/emu_dev.py	37	-
+begin	py	tests/emu_dev.py	47	-
+end	py	tests/emu_dev.py	48	-
+delta	py	tests/emu_dev.py	49	-
+clock	py	tests/emu_dev.py	51	-
+gov	py	tests/emu_dev.py	85	-
+wait	py	tests/emu_dev.py	93	-
+check	py	tests/emu_fa.py	21	-
+site	py	tests/emu_fa.py	44	-
+calls_to	py	tests/emu_fa.py	55	-
+cyc	py	tests/emu_fa.py	61	-
+mkstub	py	tests/emu_fa.py	63	-
+coststub	py	tests/emu_fa.py	101	-
+frame	py	tests/emu_fa.py	123	-
+busy	py	tests/emu_fa.py	145	-
+rd	py	tests/emu_fa.py	209	-
+load_syms	py	tests/emu_fps.py	11	-
+Emu	py	tests/emu_fps.py	23	-
+check	py	tests/emu_fps.py	76	-
+frame	py	tests/emu_fps.py	99	-
+thr	py	tests/emu_fps.py	181	-
+check	py	tests/emu_fr.py	23	-
+call	py	tests/emu_fr.py	28	-
+rd	py	tests/emu_fr.py	29	-
+wr	py	tests/emu_fr.py	30	-
+tx	py	tests/emu_fr.py	41	-
+mm	py	tests/emu_fr.py	106	-
+imp	py	tests/emu_fr.py	126	-
+ps	py	tests/emu_fr.py	134	-
+check	py	tests/emu_fs.py	25	-
+Boot	py	tests/emu_fs.py	37	-
+prefix_ok	py	tests/emu_fs.py	62	-
+_spy	py	tests/emu_fs.py	389	-
+dmap_boot	py	tests/emu_fs.py	439	-
+crumbs	py	tests/emu_fs.py	459	-
+main	py	tests/emu_game_helpers.py	21	-
+check	py	tests/emu_geaa_stress.py	33	-
+_Done	py	tests/emu_geaa_stress.py	39	-
+stress	py	tests/emu_geaa_stress.py	42	-
+main	py	tests/emu_geaa_stress.py	241	-
+check	py	tests/emu_gov.py	24	-
+_dsl	py	tests/emu_gov.py	36	-
+H	py	tests/emu_gov.py	43	-
+dyn_on	py	tests/emu_gov.py	44	-
+hy_of	py	tests/emu_gov.py	54	-
+run	py	tests/emu_gov.py	56	-
+changes	py	tests/emu_gov.py	79	-
+steps	py	tests/emu_gov.py	80	-
+gaps	py	tests/emu_gov.py	81	-
+bounded	py	tests/emu_gov.py	84	-
+fps	py	tests/emu_gov.py	86	-
+windows_lim	py	tests/emu_gov.py	87	-
+jit	py	tests/emu_gov.py	163	-
+aq_on	py	tests/emu_gov.py	185	-
+lights	py	tests/emu_gov.py	187	-
+phase_feed	py	tests/emu_gov.py	189	-
+run_aq	py	tests/emu_gov.py	201	-
+rad_changes	py	tests/emu_gov.py	290	-
+seam_feed	py	tests/emu_gov.py	309	-
+seam_run	py	tests/emu_gov.py	326	-
+first	py	tests/emu_gov.py	332	-
+hyb	py	tests/emu_gov.py	423	-
+run106	py	tests/emu_gov.py	641	-
+nchg	py	tests/emu_gov.py	646	-
+feeds	py	tests/emu_gov.py	647	-
+phases	py	tests/emu_gov.py	652	-
+omni	py	tests/emu_gov.py	659	-
+ipmeter	py	tests/emu_gov.py	661	-
+ipn	py	tests/emu_gov.py	718	-
+clip_run	py	tests/emu_gov.py	771	-
+ptl_cpu	py	tests/emu_gov.py	796	-
+ph106f	py	tests/emu_gov.py	800	-
+gpu106f	py	tests/emu_gov.py	803	-
+first106	py	tests/emu_gov.py	805	-
+seam106	py	tests/emu_gov.py	806	-
+phases_lag	py	tests/emu_gov.py	865	-
+gpu106g	py	tests/emu_gov.py	875	-
+plan_log	py	tests/emu_gov.py	882	-
+busy	py	tests/emu_gov.py	964	-
+gv	py	tests/emu_gov.py	1006	-
+check	py	tests/emu_gown.py	23	-
+gd	py	tests/emu_gown.py	27	-
+gw	py	tests/emu_gown.py	28	-
+f2u	py	tests/emu_gown.py	29	-
+ret	py	tests/emu_gown.py	30	-
+set_get	py	tests/emu_gown.py	133	-
+_alloc	py	tests/emu_gown.py	140	-
+draw	py	tests/emu_gown.py	145	-
+seg	py	tests/emu_gown.py	170	-
+gcur	py	tests/emu_gown.py	349	-
+emit	py	tests/emu_gown.py	360	-
+surf_words	py	tests/emu_gown.py	364	-
+st	py	tests/emu_gown.py	365	-
+_save	py	tests/emu_gown.py	372	-
+_setup	py	tests/emu_gown.py	373	-
+_restore	py	tests/emu_gown.py	374	-
+_quad	py	tests/emu_gown.py	376	-
+_setrt	py	tests/emu_gown.py	381	-
+ck_	py	tests/emu_gown.py	386	-
+nviol	py	tests/emu_gown.py	387	-
+ring_last	py	tests/emu_gown.py	388	-
+path	py	tests/emu_gown.py	392	-
+_endprim	py	tests/emu_gown.py	450	-
+_endvis	py	tests/emu_gown.py	451	-
+check	py	tests/emu_gpu.py	77	-
+stub	py	tests/emu_gpu.py	86	-
+mut_hook	py	tests/emu_gpu.py	103	-
+_host_tsc	py	tests/emu_gpu.py	118	-
+call	py	tests/emu_gpu.py	123	-
+surf	py	tests/emu_gpu.py	143	-
+res	py	tests/emu_gpu.py	151	-
+nblock	py	tests/emu_gpu.py	162	-
+ptab	py	tests/emu_gpu.py	165	-
+GPU	py	tests/emu_gpu.py	200	-
+clear_binding	py	tests/emu_gpu.py	263	-
+walk	py	tests/emu_gpu.py	273	-
+which	py	tests/emu_gpu.py	287	-
+select	py	tests/emu_gpu.py	294	-
+stencil_mode	py	tests/emu_gpu.py	301	-
+rs_set	py	tests/emu_gpu.py	302	-
+tss_set	py	tests/emu_gpu.py	303	-
+vp_set	py	tests/emu_gpu.py	304	-
+vsc_set	py	tests/emu_gpu.py	306	-
+view_set	py	tests/emu_gpu.py	308	-
+psdef	py	tests/emu_gpu.py	313	-
+nofc	py	tests/emu_gpu.py	323	-
+snapshot	py	tests/emu_gpu.py	328	-
+setup_surfaces	py	tests/emu_gpu.py	337	-
+halo_state	py	tests/emu_gpu.py	357	-
+gpass_pass	py	tests/emu_gpu.py	394	-
+mod_pass	py	tests/emu_gpu.py	405	-
+verify	py	tests/emu_gpu.py	450	-
+run_all	py	tests/emu_gpu.py	545	-
+xstub	py	tests/emu_gpu.py	765	-
+fmt_code	py	tests/emu_gpu.py	778	-
+hdr	py	tests/emu_gpu.py	779	-
+dec_size	py	tests/emu_gpu.py	780	-
+_rng	py	tests/emu_gpu.py	1247	-
+vsfix_hook	py	tests/emu_gpu.py	1258	-
+verify_vs	py	tests/emu_gpu.py	1283	-
+_ic	py	tests/emu_gpu.py	1308	-
+run_site	py	tests/emu_gpu.py	1309	-
+cost_ceiling	py	tests/emu_gpu.py	1348	-
+check	py	tests/emu_hang.py	22	-
+Boot	py	tests/emu_hang.py	35	-
+kx_run	py	tests/emu_hang.py	158	-
+flag_writes	py	tests/emu_hang.py	162	-
+st	py	tests/emu_hang.py	225	-
+_ic	py	tests/emu_hyb.py	43	-
+halo_cur	py	tests/emu_hyb.py	44	-
+wb	py	tests/emu_hyb.py	51	-
+sv	py	tests/emu_hyb.py	52	-
+gv	py	tests/emu_hyb.py	53	-
+st	py	tests/emu_hyb.py	59	-
+st_clear	py	tests/emu_hyb.py	60	-
+hp	py	tests/emu_hyb.py	62	-
+kalloc	py	tests/emu_hyb.py	68	-
+kick_stub	py	tests/emu_hyb.py	77	-
+entry_va	py	tests/emu_hyb.py	83	-
+land	py	tests/emu_hyb.py	85	-
+put_vb	py	tests/emu_hyb.py	93	-
+quad	py	tests/emu_hyb.py	101	-
+mk_ranges	py	tests/emu_hyb.py	103	-
+cam_write	py	tests/emu_hyb.py	115	-
+frustum	py	tests/emu_hyb.py	120	-
+norm	py	tests/emu_hyb.py	126	-
+camera	py	tests/emu_hyb.py	127	-
+window_cam	py	tests/emu_hyb.py	131	-
+cpu_window	py	tests/emu_hyb.py	135	-
+end_frame	py	tests/emu_hyb.py	144	-
+desc0	py	tests/emu_hyb.py	146	-
+q16	py	tests/emu_hyb.py	148	-
+wordwalk	py	tests/emu_hyb.py	151	-
+NV	py	tests/emu_hyb.py	160	-
+raster_draws	py	tests/emu_hyb.py	180	-
+run_clears	py	tests/emu_hyb.py	229	-
+check_absent_push	py	tests/emu_hyb.py	235	-
+halo_state	py	tests/emu_hyb.py	244	-
+frame_prev	py	tests/emu_hyb.py	265	-
+compare	py	tests/emu_hyb.py	348	-
+sel_frame	py	tests/emu_hyb.py	401	-
+gmove	py	tests/emu_hyb.py	491	-
+hk_e	py	tests/emu_hyb.py	529	-
+rw_stub	py	tests/emu_hyb.py	532	-
+walk_stub	py	tests/emu_hyb.py	544	-
+load_syms	py	tests/emu_interp.py	13	-
+Emu	py	tests/emu_interp.py	22	-
+check	py	tests/emu_interp.py	65	-
+alloc	py	tests/emu_interp.py	71	-
+render	py	tests/emu_interp.py	75	-
+tag	py	tests/emu_interp.py	87	-
+mkobj	py	tests/emu_interp.py	95	-
+node	py	tests/emu_interp.py	98	-
+setobj	py	tests/emu_interp.py	99	-
+gtime	py	tests/emu_interp.py	109	-
+cam	py	tests/emu_interp.py	112	-
+render_frame	py	tests/emu_interp.py	115	-
+wheel	py	tests/emu_interp.py	209	-
+render2	py	tests/emu_interp.py	222	-
+render3	py	tests/emu_interp.py	228	-
+setwheel	py	tests/emu_interp.py	243	-
+kill	py	tests/emu_interp.py	259	-
+render5	py	tests/emu_interp.py	276	-
+check	py	tests/emu_mem64.py	16	-
+Kernel	py	tests/emu_mem64.py	25	-
+slot	py	tests/emu_mem64.py	56	-
+vm	py	tests/emu_mem64.py	65	-
+mmq	py	tests/emu_mem64.py	68	-
+rd	py	tests/emu_mem64.py	72	-
+wr	py	tests/emu_mem64.py	73	-
+cfn	py	tests/emu_mem64.py	74	-
+boot	py	tests/emu_mem64.py	76	-
+st	py	tests/emu_mem64.py	82	-
+held_pages	py	tests/emu_mem64.py	83	-
+game_seen	py	tests/emu_mem64.py	84	-
+w32	py	tests/emu_menu.py	30	-
+r32	py	tests/emu_menu.py	31	-
+r16	py	tests/emu_menu.py	32	-
+hk	py	tests/emu_menu.py	33	-
+kx_hk	py	tests/emu_menu.py	48	-
+call	py	tests/emu_menu.py	54	-
+tag	py	tests/emu_menu.py	83	-
+cstr	py	tests/emu_menu.py	87	-
+ustr	py	tests/emu_menu.py	89	-
+dump	py	tests/emu_menu.py	93	-
+screen_menu	py	tests/emu_menu.py	125	-
+inst	py	tests/emu_menu.py	146	-
+u16s	py	tests/emu_menu.py	204	-
+aa_page	py	tests/emu_menu.py	212	-
+eff_valid	py	tests/emu_menu.py	224	-
+check	py	tests/emu_nmx.py	16	-
+settag	py	tests/emu_nmx.py	26	-
+mkobj	py	tests/emu_nmx.py	31	-
+node_mats	py	tests/emu_nmx.py	40	-
+upd	py	tests/emu_nmx.py	49	-
+settick	py	tests/emu_nmx.py	88	-
+mkanim	py	tests/emu_nmx.py	89	-
+setcam	py	tests/emu_nmx.py	255	-
+npos	py	tests/emu_nmx.py	258	-
+node_mats_w	py	tests/emu_nmx.py	259	-
+mkgrp	py	tests/emu_nmx.py	270	-
+link	py	tests/emu_nmx.py	273	-
+run_grp	py	tests/emu_nmx.py	275	-
+bearing	py	tests/emu_nmx.py	321	-
+dirdeg	py	tests/emu_nmx.py	323	-
+poserr	py	tests/emu_nmx.py	342	-
+fr_case	py	tests/emu_nmx.py	344	-
+cam_at	py	tests/emu_nmx.py	353	-
+check	py	tests/emu_pbc.py	18	-
+set_get	py	tests/emu_pbc.py	33	-
+_alloc	py	tests/emu_pbc.py	42	-
+walk	py	tests/emu_pbc.py	47	-
+draw	py	tests/emu_pbc.py	69	-
+ok_draw	py	tests/emu_pbc.py	75	-
+OST	py	tests/emu_perf.py	19	-
+check	py	tests/emu_perf.py	28	-
+_sp	py	tests/emu_perf.py	60	-
+endvis	py	tests/emu_perf.py	76	-
+getvis	py	tests/emu_perf.py	79	-
+frame	py	tests/emu_perf.py	87	-
+us_adv	py	tests/emu_perf.py	139	-
+fh_body	py	tests/emu_perf.py	140	-
+oc_body	py	tests/emu_perf.py	141	-
+lim_body2	py	tests/emu_perf.py	143	-
+mk	py	tests/emu_perf.py	144	-
+pframe	py	tests/emu_perf.py	146	-
+run_frames	py	tests/emu_perf.py	159	-
+tier_txt	py	tests/emu_perf.py	247	-
+clr	py	tests/emu_perf.py	308	-
+pad	py	tests/emu_perf.py	335	-
+padd	py	tests/emu_perf.py	355	-
+proj	py	tests/emu_perf.py	390	-
+light	py	tests/emu_perf.py	398	-
+spot_tag	py	tests/emu_perf.py	438	-
+entry	py	tests/emu_perf.py	441	-
+stock_sphere	py	tests/emu_perf.py	445	-
+spot	py	tests/emu_perf.py	449	-
+lit_points	py	tests/emu_perf.py	457	-
+contains	py	tests/emu_perf.py	467	-
+area	py	tests/emu_perf.py	476	-
+opts_line	py	tests/emu_perf.py	527	-
+opts_lines	py	tests/emu_perf.py	530	-
+_call_to	py	tests/emu_perf.py	544	-
+lpass	py	tests/emu_perf.py	559	-
+samples	py	tests/emu_perf.py	582	-
+holds	py	tests/emu_perf.py	593	-
+lit30	py	tests/emu_perf.py	640	-
+lvs	py	tests/emu_perf.py	652	-
+gframes	py	tests/emu_perf.py	653	-
+reset_gov	py	tests/emu_perf.py	690	-
+_dsl	py	tests/emu_perf.py	958	-
+dyn_on	py	tests/emu_perf.py	962	-
+H	py	tests/emu_perf.py	966	-
+rg	py	tests/emu_perf.py	967	-
+bal	py	tests/emu_perf.py	1003	-
+shm	py	tests/emu_perf.py	1032	-
+gridtris	py	tests/emu_perf.py	1089	-
+mcase	py	tests/emu_perf.py	1097	-
+spot	py	tests/emu_perf.py	1144	-
+decide	py	tests/emu_perf.py	1198	-
+vent	py	tests/emu_perf.py	1227	-
+pg_of	py	tests/emu_perf.py	1228	-
+rd_ok	py	tests/emu_perf.py	1232	-
+padl	py	tests/emu_perf.py	1294	-
+tail	py	tests/emu_perf.py	1306	-
+stop_at	py	tests/emu_perf.py	1336	-
+w3step	py	tests/emu_perf.py	1345	-
+w10loop	py	tests/emu_perf.py	1366	-
+lim_body	py	tests/emu_perf.py	1396	-
+state	py	tests/emu_perf.py	1417	-
+flush	py	tests/emu_perf.py	1420	-
+r3	py	tests/emu_perf.py	1445	-
+gm_run	py	tests/emu_perf.py	1524	-
+occ_lv0	py	tests/emu_perf.py	1593	-
+setup	py	tests/emu_perf.py	1625	-
+cb	py	tests/emu_perf.py	1631	-
+bsp1	py	tests/emu_perf.py	1649	-
+skyhook	py	tests/emu_perf.py	1671	-
+drawrec	py	tests/emu_perf.py	1713	-
+tc_frame	py	tests/emu_perf.py	1746	-
+vt_obj	py	tests/emu_perf.py	1766	-
+vt_set	py	tests/emu_perf.py	1776	-
+shent	py	tests/emu_perf.py	1789	-
+shd_run	py	tests/emu_perf.py	1799	-
+build_list	py	tests/emu_perf.py	1817	-
+mats	py	tests/emu_perf.py	1853	-
+part	py	tests/emu_perf.py	1855	-
+pdraw	py	tests/emu_perf.py	1864	-
+sc_setup	py	tests/emu_perf.py	1889	-
+sc_frame	py	tests/emu_perf.py	1899	-
+sc_hidden_after	py	tests/emu_perf.py	1903	-
+sc_grid	py	tests/emu_perf.py	1919	-
+sc_entry	py	tests/emu_perf.py	1929	-
+sc_dxt	py	tests/emu_perf.py	1967	-
+q6f	py	tests/emu_perf.py	1991	-
+dquad	py	tests/emu_perf.py	2046	-
+dlod	py	tests/emu_perf.py	2074	-
+call_s0	py	tests/emu_perf.py	2095	-
+ray_hit	py	tests/emu_perf.py	2153	-
+getvis	py	tests/emu_perf.py	2294	-
+Cache	py	tests/emu_perf.py	2338	-
+memhook	py	tests/emu_perf.py	2348	-
+_fhi	py	tests/emu_perf.py	2359	-
+_ic	py	tests/emu_perf.py	2369	-
+gold_now	py	tests/emu_perf.py	2410	-
+_cei	py	tests/emu_perf.py	2429	-
+_fh_ce	py	tests/emu_perf.py	2430	-
+occ_frame_with	py	tests/emu_perf.py	2463	-
+span_run	py	tests/emu_perf.py	2468	-
+env_frame	py	tests/emu_perf.py	2509	-
+wins	py	tests/emu_perf.py	2602	-
+th_	py	tests/emu_perf.py	2630	-
+vertex	py	tests/emu_perf.py	2652	-
+query_end	py	tests/emu_perf.py	2654	-
+proj637	py	tests/emu_perf.py	2662	-
+fopen	py	tests/emu_perf.py	2707	-
+_ost147	py	tests/emu_perf.py	2808	-
+_ctr147	py	tests/emu_perf.py	2809	-
+_bench147	py	tests/emu_perf.py	2813	-
+_decals147	py	tests/emu_perf.py	2837	-
+_ptl147	py	tests/emu_perf.py	2838	-
+_obj147	py	tests/emu_perf.py	2844	-
+check	py	tests/emu_playtest.py	19	-
+priv	py	tests/emu_playtest.py	36	-
+ntcreate	py	tests/emu_playtest.py	53	-
+ntwrite	py	tests/emu_playtest.py	65	-
+ntread	py	tests/emu_playtest.py	73	-
+ntclose	py	tests/emu_playtest.py	79	-
+ntqdir	py	tests/emu_playtest.py	91	-
+ntqvol	py	tests/emu_playtest.py	104	-
+ntsetinfo	py	tests/emu_playtest.py	105	-
+exalloc	py	tests/emu_playtest.py	123	-
+valid	py	tests/emu_playtest.py	126	-
+bc_lines	py	tests/emu_playtest.py	143	-
+_call	py	tests/emu_playtest.py	168	-
+press	py	tests/emu_playtest.py	185	-
+release	py	tests/emu_playtest.py	187	-
+core_save	py	tests/emu_playtest.py	189	-
+main_loop_core_save	py	tests/emu_playtest.py	197	-
+nxt	py	tests/emu_playtest.py	278	-
+snap_at	py	tests/emu_playtest.py	279	-
+count	py	tests/emu_playtest.py	353	-
+crash_case	py	tests/emu_playtest.py	385	-
+rdtsc_hook	py	tests/emu_playtest.py	397	-
+invalid	py	tests/emu_playtest.py	414	-
+entry	py	tests/emu_playtest.py	420	-
+count	py	tests/emu_playtest.py	526	-
+cost	py	tests/emu_playtest.py	527	-
+check	py	tests/emu_prof.py	16	-
+rd	py	tests/emu_prof.py	22	-
+wr	py	tests/emu_prof.py	23	-
+alloc	py	tests/emu_prof.py	31	-
+service	py	tests/emu_prof.py	40	-
+gate	py	tests/emu_prof.py	42	-
+_cnt	py	tests/emu_prof.py	60	-
+tick	py	tests/emu_prof.py	62	-
+hist	py	tests/emu_prof.py	69	-
+nz	py	tests/emu_prof.py	71	-
+build_env	py	tests/emu_rangekey.py	18	-
+check	py	tests/emu_rangekey.py	26	-
+Cull	py	tests/emu_rangekey.py	36	-
+flat	py	tests/emu_rangekey.py	110	-
+cost	py	tests/emu_rangekey.py	111	-
+release_cost	py	tests/emu_rangekey.py	125	-
+surf_tris	py	tests/emu_rangekey.py	132	-
+lists_for	py	tests/emu_rangekey.py	135	-
+misses	py	tests/emu_rangekey.py	151	-
+sid_counts	py	tests/emu_rangekey.py	152	-
+sid_suite	py	tests/emu_rangekey.py	155	-
+occ_st_now	py	tests/emu_rangekey.py	309	-
+load_syms	py	tests/emu_res.py	17	-
+Emu	py	tests/emu_res.py	31	-
+sites	py	tests/emu_res.py	116	-
+stockbytes	py	tests/emu_res.py	128	-
+apply	py	tests/emu_res.py	131	-
+createtex	py	tests/emu_res.py	162	-
+getsurf	py	tests/emu_res.py	163	-
+quad2	py	tests/emu_res.py	399	-
+present_tail	py	tests/emu_res.py	491	-
+kalloc2	py	tests/emu_res.py	513	-
+ifb	py	tests/emu_res.py	525	-
+frames	py	tests/emu_res.py	589	-
+model	py	tests/emu_res.py	601	-
+model60	py	tests/emu_res.py	613	-
+check	py	tests/emu_shadows.py	32	-
+vp_set	py	tests/emu_shadows.py	40	-
+scissors	py	tests/emu_shadows.py	41	-
+draw	py	tests/emu_shadows.py	49	-
+scene	py	tests/emu_shadows.py	53	-
+rt2_bound	py	tests/emu_shadows.py	62	-
+rot	py	tests/emu_shadows.py	108	-
+gen_cases	py	tests/emu_shadows.py	112	-
+load_case	py	tests/emu_shadows.py	148	-
+run_case	py	tests/emu_shadows.py	164	-
+rel	py	tests/emu_shadows.py	187	-
+st	py	tests/emu_shadows.py	191	-
+table_draws	py	tests/emu_shadows.py	197	-
+subseq	py	tests/emu_shadows.py	200	-
+setregs	py	tests/emu_shadows.py	232	-
+regs_kept	py	tests/emu_shadows.py	235	-
+esp_ok	py	tests/emu_shadows.py	240	-
+df0	py	tests/emu_shadows.py	241	-
+flags_kept	py	tests/emu_shadows.py	242	-
+setfl	py	tests/emu_shadows.py	243	-
+patch_code	py	tests/emu_shadows.py	253	-
+check	py	tests/emu_shots.py	18	-
+Boot	py	tests/emu_shots.py	32	-
+bmp_ok	py	tests/emu_shots.py	88	-
+check	py	tests/emu_t0d.py	28	-
+rd_hook	py	tests/emu_t0d.py	58	-
+ptimer	py	tests/emu_t0d.py	66	-
+vent	py	tests/emu_t0d.py	69	-
+visentry	py	tests/emu_t0d.py	71	-
+makespace	py	tests/emu_t0d.py	73	-
+fhook	py	tests/emu_t0d.py	83	-
+st	py	tests/emu_t0d.py	95	-
+clear	py	tests/emu_t0d.py	96	-
+on	py	tests/emu_t0d.py	98	-
+win	py	tests/emu_t0d.py	100	-
+desc0	py	tests/emu_t0d.py	102	-
+publish	py	tests/emu_t0d.py	104	-
+burn_add	py	tests/emu_t0d.py	105	-
+frame	py	tests/emu_t0d.py	107	-
+land	py	tests/emu_t0d.py	169	-
+spin_rd	py	tests/emu_t0d.py	215	-
+arm_spin	py	tests/emu_t0d.py	218	-
+ost	py	tests/emu_t0d.py	248	-
+fA	py	tests/emu_t0d.py	362	-
+stepon	py	tests/emu_t0d.py	371	-
+waits	py	tests/emu_t0d.py	384	-
+kick_land	py	tests/emu_t0d.py	409	-
+noland	py	tests/emu_t0d.py	425	-
+fh_col	py	tests/emu_t0d.py	445	-
+capture	py	tests/emu_t0d.py	468	-
+ctx	py	tests/emu_t0d.py	478	-
+qframe	py	tests/emu_t0d.py	564	-
+stamp	py	tests/emu_t0d.py	619	-
+ef	py	tests/emu_t0d.py	620	-
+ocf	py	tests/emu_t0d.py	662	-
+gf	py	tests/emu_t0d.py	682	-
+cst	py	tests/emu_t0d.py	766	-
+cv_on	py	tests/emu_t0d.py	767	-
+pc	py	tests/emu_t0d.py	769	-
+gen	py	tests/emu_t0d.py	770	-
+scope	py	tests/emu_t0d.py	787	-
+setw	py	tests/emu_t0d.py	844	-
+mark	py	tests/emu_t0d.py	845	-
+gpu	py	tests/emu_t0d.py	846	-
+check	py	tests/emu_t0d2tools.py	26	-
+ConSim	py	tests/emu_t0d2tools.py	55	-
+_scene_stub	py	tests/emu_t0d2tools.py	116	-
+new_sim	py	tests/emu_t0d2tools.py	122	-
+bench	py	tests/emu_t0d2tools.py	127	-
+_virt_tsc	py	tests/emu_telem.py	20	-
+_intr	py	tests/emu_telem.py	30	-
+check	py	tests/emu_telem.py	44	-
+sendto	py	tests/emu_telem.py	95	-
+txq	py	tests/emu_telem.py	105	-
+recvfrom	py	tests/emu_telem.py	112	-
+_exalloc	py	tests/emu_telem.py	120	-
+hello	py	tests/emu_telem.py	125	-
+cmd	py	tests/emu_telem.py	126	-
+frame	py	tests/emu_telem.py	136	-
+kexport	py	tests/emu_telem.py	260	-
+k_create	py	tests/emu_telem.py	267	-
+k_write	py	tests/emu_telem.py	281	-
+k_read	py	tests/emu_telem.py	284	-
+k_qinfo	py	tests/emu_telem.py	290	-
+k_close	py	tests/emu_telem.py	292	-
+k_flush	py	tests/emu_telem.py	298	-
+k_setinfo	py	tests/emu_telem.py	299	-
+up	py	tests/emu_telem.py	354	-
+scene_p	py	tests/emu_telem.py	374	-
+scn	py	tests/emu_telem.py	376	-
+snap	py	tests/emu_telem.py	380	-
+untouched	py	tests/emu_telem.py	381	-
+stray	py	tests/emu_telem.py	382	-
+xstate	py	tests/emu_telem.py	589	-
+tick	py	tests/emu_telem.py	590	-
+inp	py	tests/emu_telem.py	591	-
+xget	py	tests/emu_telem.py	626	-
+vp_set	py	tests/emu_telem.py	639	-
+vp_want	py	tests/emu_telem.py	640	-
+vp_inj	py	tests/emu_telem.py	641	-
+vp_n	py	tests/emu_telem.py	642	-
+xgdc_stub	py	tests/emu_telem.py	648	-
+gdc	py	tests/emu_telem.py	650	-
+rd	py	tests/emu_telem.py	713	-
+ntcreate	py	tests/emu_telem.py	759	-
+ntwrite	py	tests/emu_telem.py	764	-
+bp_reset	py	tests/emu_telem.py	782	-
+point	py	tests/emu_telem.py	784	-
+check	py	tests/emu_trap.py	26	-
+stock	py	tests/emu_trap.py	32	-
+target	py	tests/emu_trap.py	47	-
+mkbsp	py	tests/emu_trap.py	53	-
+fxlog	py	tests/emu_trap.py	70	-
+run	py	tests/emu_trap.py	80	-
+ccu	py	tests/emu_trap.py	87	-
+window	py	tests/emu_trap.py	88	-
+cl	py	tests/emu_trap.py	90	-
+st	py	tests/emu_trap.py	91	-
+stock_state	py	tests/emu_trap.py	93	-
+arm	py	tests/emu_trap.py	94	-
+newframe	py	tests/emu_trap.py	95	-
+writer	py	tests/emu_trap.py	106	-
+check	py	tests/emu_tt.py	14	-
+stub	py	tests/emu_tt.py	22	-
+check	py	tests/emu_xnet.py	24	-
+csum	py	tests/emu_xnet.py	30	-
+imp	py	tests/emu_xnet.py	39	-
+send	py	tests/emu_xnet.py	63	-
+parse	py	tests/emu_xnet.py	80	-
+rx	py	tests/emu_xnet.py	107	-
+send	py	tests/fake_console.py	21	-
+pong	py	tests/fake_console.py	22	-
+batch	py	tests/fake_console.py	29	-
+Sparse	py	tests/fatx_sim.py	17	-
+Fatx	py	tests/fatx_sim.py	26	-
+norm	py	tests/gate_equiv.py	20	-
+times	py	tests/gate_equiv.py	32	-
+main	py	tests/gate_equiv.py	42	-
+tname	py	tests/gate_prof.py	19	-
+hook_add	py	tests/gate_prof.py	23	-
+report	py	tests/gate_prof.py	38	-
+main	py	tests/gate_prof.py	47	-
+run	py	tests/light_scissor_cases.py	14	-
+orient_out	py	tests/measure_occproxy.py	24	-
+orient_vn	py	tests/measure_occproxy.py	28	-
+rotz	py	tests/measure_occproxy.py	56	-
+frame_raster	py	tests/measure_occproxy.py	59	-
+probes	py	tests/measure_occproxy.py	70	-
+call_sphere	py	tests/measure_occproxy.py	81	-
+front	py	tests/measure_occproxy.py	86	-
+truth	py	tests/measure_occproxy.py	92	-
+resolve	py	tests/run_all.py	87	-
+find_res_ref	py	tests/run_all.py	96	-
+kill	py	tests/run_all.py	102	-
+judge	py	tests/run_all.py	108	-
+main	py	tests/run_all.py	120	-
+loop	py	tests/run_all.py	205	-
+report	py	tests/run_all.py	230	-
+load_known	py	tests/run_all.py	255	-
+vertex	py	tests/seam_coverage.py	13	-
+run159	py	tests/seam_coverage.py	51	-
+_compile	py	tests/seam_pgrp.py	22	-
+_run	py	tests/seam_pgrp.py	40	-
+run151d	py	tests/seam_pgrp.py	72	-
+tf_ref	py	tests/test_aa_eval.py	17	-
+Encoder	py	tests/test_aa_eval.py	26	-
+Simulator	py	tests/test_aa_eval.py	48	-
+Metrics	py	tests/test_aa_eval.py	93	-
+SeamMask	py	tests/test_aa_eval.py	166	-
+MissedEdges113	py	tests/test_aa_eval.py	224	-
+HwcapSeam	py	tests/test_aa_eval.py	370	-
+BurstScoring	py	tests/test_aa_eval.py	439	-
+CostModel	py	tests/test_aa_eval.py	607	-
+G0Register	py	tests/test_aa_eval.py	671	-
+SeamSweep	py	tests/test_aa_eval.py	779	-
+SeamSweepValidity	py	tests/test_aa_eval.py	967	-
+Seam068Colour	py	tests/test_aa_eval.py	1242	-
+SweepValidity099	py	tests/test_aa_eval.py	1263	-
+SweepLean108	py	tests/test_aa_eval.py	1483	-
+SweepInplace109	py	tests/test_aa_eval.py	1680	-
+BuildTests	py	tests/test_build.py	17	-
+history	py	tests/test_crashlog.py	15	-
+CrashlogTests	py	tests/test_crashlog.py	25	-
+packet	py	tests/test_fr.py	16	-
+FlightRecorderTests	py	tests/test_fr.py	24	-
+_measure_latency	py	tests/test_hw.py	28	-
+_slowed	py	tests/test_hw.py	51	-
+tmpdir	py	tests/test_hw.py	65	-
+MockAgent	py	tests/test_hw.py	68	-
+readlog	py	tests/test_hw.py	112	-
+reset_hw	py	tests/test_hw.py	116	-
+cli	py	tests/test_hw.py	124	-
+CrashHuntJobs	py	tests/test_hw.py	129	-
+_race	py	tests/test_hw.py	144	-
+_slow	py	tests/test_hw.py	150	-
+_gate	py	tests/test_hw.py	163	-
+Lease	py	tests/test_hw.py	169	-
+Cli	py	tests/test_hw.py	285	-
+Console	py	tests/test_hw.py	317	-
+MenuPlan	py	tests/test_hw.py	812	-
+Hw2	py	tests/test_hw.py	843	-
+Launch164	py	tests/test_hw.py	1510	-
+Trap163Job	py	tests/test_hw.py	1630	-
+Latch	py	tests/test_hw.py	1695	-
+NonetGrace	py	tests/test_hw.py	1954	-
+AgentRetry	py	tests/test_hw.py	2005	-
+DryRun	py	tests/test_hw.py	2075	-
+_in	py	tests/test_hw.py	2098	-
+_flat	py	tests/test_hw.py	2112	-
+check	py	tests/test_packet_runner.py	16	-
+Stub	py	tests/test_packet_runner.py	21	-
+serve	py	tests/test_packet_runner.py	32	-
+run	py	tests/test_packet_runner.py	37	-
+main	py	tests/test_packet_runner.py	46	-
+bits_of	py	tests/test_seam_count.py	15	-
+ref_model	py	tests/test_seam_count.py	20	-
+Model	py	tests/test_seam_count.py	52	-
+FakeMap	py	tests/test_seam_count.py	91	-
+Synthetic	py	tests/test_seam_count.py	97	-
+UiMap	py	tests/test_seam_count.py	133	-
+_RuleT	py	tests/uc_native.py	71	-
+_FilterT	py	tests/uc_native.py	75	-
+_build	py	tests/uc_native.py	84	-
+_load	py	tests/uc_native.py	105	-
+native	py	tests/uc_native.py	118	-
+_add	py	tests/uc_native.py	123	-
+Counter	py	tests/uc_native.py	131	-
+Filter	py	tests/uc_native.py	161	-
+_Watched	py	tests/uc_native.py	229	-
+WatchSet	py	tests/uc_native.py	242	-
+WatchDict	py	tests/uc_native.py	253	-
+_selftest	py	tests/uc_native.py	264	-
+symbols	py	tools/bug040_trap.py	25	-
+name	py	tools/bug040_trap.py	44	-
+annotate	py	tools/bug040_trap.py	51	-
+main	py	tools/bug040_trap.py	67	-
+cave_size	py	tools/build.py	40	-
+optimization	py	tools/build.py	43	-
+opt_tag	py	tools/build.py	51	-
+isa_flags	py	tools/build.py	59	-
+flavour	py	tools/build.py	65	-
+c_defines	py	tools/build.py	69	-
+emu_stub_area	py	tools/build.py	75	-
+git	py	tools/build.py	82	-
+first_line	py	tools/build.py	86	-
+main	py	tools/build.py	89	-
+git	py	tools/build_all.py	35	-
+hexint	py	tools/build_all.py	40	-
+parse	py	tools/build_all.py	43	-
+from_manifest	py	tools/build_all.py	51	-
+run_build	py	tools/build_all.py	59	-
+branch_flavour	py	tools/build_all.py	70	-
+last_err	py	tools/build_all.py	82	-
+base_tag	py	tools/build_all.py	87	-
+base_numbers	py	tools/build_all.py	92	-
+main	py	tools/build_all.py	123	-
+occ_off	py	tools/build_c.py	17	-
+cflags	py	tools/build_c.py	33	-
+layer_flags	py	tools/build_c.py	48	-
+layer_objects	py	tools/build_c.py	52	-
+build	py	tools/build_c.py	64	-
+not_p3	py	tools/check_isa.py	35	-
+read_reports	py	tools/crashlog.py	17	-
+render_report	py	tools/crashlog.py	53	-
+save_reports	py	tools/crashlog.py	88	-
+validate	py	tools/ctx/ask.py	38	-
+query_box	py	tools/ctx/ask.py	66	-
+audit	py	tools/ctx/ask.py	83	-
+main	py	tools/ctx/ask.py	92	-
+masked	py	tools/ctx/codemap.py	33	-
+split_args	py	tools/ctx/codemap.py	39	-
+close_at	py	tools/ctx/codemap.py	49	-
+summary	py	tools/ctx/codemap.py	59	-
+conditions	py	tools/ctx/codemap.py	69	-
+location	py	tools/ctx/codemap.py	93	-
+symbol_key	py	tools/ctx/codemap.py	97	-
+symbol	py	tools/ctx/codemap.py	101	-
+c_scan	py	tools/ctx/codemap.py	107	-
+asm_scan	py	tools/ctx/codemap.py	187	-
+resolve	py	tools/ctx/codemap.py	235	-
+accesses	py	tools/ctx/codemap.py	243	-
+lifetime	py	tools/ctx/codemap.py	274	-
+asm_calls	py	tools/ctx/codemap.py	283	-
+asm_arguments	py	tools/ctx/codemap.py	290	-
+allocation_sites	py	tools/ctx/codemap.py	305	-
+source_paths	py	tools/ctx/codemap.py	383	-
+source_text	py	tools/ctx/codemap.py	390	-
+design_sections	py	tools/ctx/codemap.py	394	-
+doc_resources	py	tools/ctx/codemap.py	410	-
+build_index	py	tools/ctx/codemap.py	431	-
+add_phases	py	tools/ctx/codemap.py	567	-
+stem	py	tools/ctx/codemap.py	611	-
+duplicates	py	tools/ctx/codemap.py	618	-
+normalized_body	py	tools/ctx/codemap.py	634	-
+md	py	tools/ctx/codemap.py	641	-
+listing	py	tools/ctx/codemap.py	645	-
+module_entry	py	tools/ctx/codemap.py	650	-
+resource_entry	py	tools/ctx/codemap.py	687	-
+category	py	tools/ctx/codemap.py	694	-
+pipeline	py	tools/ctx/codemap.py	707	-
+write_utf8	py	tools/ctx/codemap.py	757	-
+write_reports	py	tools/ctx/codemap.py	762	-
+description_inventory	py	tools/ctx/codemap.py	810	-
+read_descriptions	py	tools/ctx/codemap.py	843	-
+description_errors	py	tools/ctx/codemap.py	854	-
+check_map	py	tools/ctx/codemap.py	879	-
+main	py	tools/ctx/codemap.py	945	-
+expression	py	tools/ctx/codemap_html.py	22	-
+build_badges	py	tools/ctx/codemap_html.py	38	-
+validate_flow	py	tools/ctx/codemap_html.py	122	-
+source_script	py	tools/ctx/codemap_html.py	159	-
+page_data	py	tools/ctx/codemap_html.py	166	-
+render	py	tools/ctx/codemap_html.py	224	-
+MapParser	py	tools/ctx/codemap_html.py	248	-
+data_script	py	tools/ctx/codemap_html.py	280	-
+read_data	py	tools/ctx/codemap_html.py	284	-
+verify_html	py	tools/ctx/codemap_html.py	295	-
+main	py	tools/ctx/codemap_html.py	425	-
+strip_comments	py	tools/ctx/commentdiff.py	21	-
+source_tokens	py	tools/ctx/commentdiff.py	31	-
+WithoutDocstrings	py	tools/ctx/commentdiff.py	47	-
+python_ast	py	tools/ctx/commentdiff.py	60	-
+sources	py	tools/ctx/commentdiff.py	64	-
+compare	py	tools/ctx/commentdiff.py	72	-
+main	py	tools/ctx/commentdiff.py	93	-
+git	py	tools/ctx/fragcheck.py	26	-
+tree	py	tools/ctx/fragcheck.py	30	-
+added_notes	py	tools/ctx/fragcheck.py	46	-
+living_doc_findings	py	tools/ctx/fragcheck.py	61	-
+Sizes	py	tools/ctx/fragcheck.py	83	-
+identity	py	tools/ctx/fragcheck.py	215	-
+body_hash	py	tools/ctx/fragcheck.py	219	-
+param_types	py	tools/ctx/fragcheck.py	223	-
+same_params	py	tools/ctx/fragcheck.py	233	-
+new_items	py	tools/ctx/fragcheck.py	239	-
+resource_key	py	tools/ctx/fragcheck.py	248	-
+gate_resources	py	tools/ctx/fragcheck.py	254	-
+resource_kind	py	tools/ctx/fragcheck.py	259	-
+gpu_sites	py	tools/ctx/fragcheck.py	266	-
+compare	py	tools/ctx/fragcheck.py	318	-
+report	py	tools/ctx/fragcheck.py	388	-
+main	py	tools/ctx/fragcheck.py	403	-
+terms	py	tools/ctx/pack.py	23	-
+query_terms	py	tools/ctx/pack.py	29	-
+numbered	py	tools/ctx/pack.py	36	-
+leading	py	tools/ctx/pack.py	44	-
+file_header	py	tools/ctx/pack.py	56	-
+read_text	py	tools/ctx/pack.py	71	-
+file_brief	py	tools/ctx/pack.py	76	-
+py_defs	py	tools/ctx/pack.py	90	-
+c_defs	py	tools/ctx/pack.py	95	-
+md_defs	py	tools/ctx/pack.py	100	-
+brief_for	py	tools/ctx/pack.py	105	-
+resolve	py	tools/ctx/pack.py	113	-
+repo_files	py	tools/ctx/pack.py	125	-
+ops_sections	py	tools/ctx/pack.py	132	-
+build_pack	py	tools/ctx/pack.py	146	-
+main	py	tools/ctx/pack.py	298	-
+authored_files	py	tools/ctx/refcheck.py	34	-
+fixture_paths	py	tools/ctx/refcheck.py	44	-
+prose_text	py	tools/ctx/refcheck.py	73	-
+references	py	tools/ctx/refcheck.py	89	-
+check	py	tools/ctx/refcheck.py	113	-
+main	py	tools/ctx/refcheck.py	137	-
+row	py	tools/ctx/rules_gate.py	11	-
+rd	py	tools/ctx/rules_gate.py	13	-
+strip_comments	py	tools/ctx/rules_gate.py	14	-
+linker	py	tools/fr_guards.py	11	-
+generate	py	tools/fr_imports.py	10	-
+valid	py	tools/fr_log.py	14	-
+Recorder	py	tools/fr_log.py	19	-
+records	py	tools/fr_log.py	52	-
+decode	py	tools/fr_view.py	15	-
+report	py	tools/fr_view.py	24	-
+main	py	tools/fr_view.py	105	-
+HaloMap	py	tools/halomap.py	5	-
+_A	py	tools/hw.py	107	-
+HwError	py	tools/hw.py	191	-
+NotSent	py	tools/hw.py	192	-
+Unknown	py	tools/hw.py	193	-
+Pending	py	tools/hw.py	194	-
+CoreLoadFailed	py	tools/hw.py	195	-
+ConsoleDown	py	tools/hw.py	196	-
+_Timeout	py	tools/hw.py	197	-
+nap	py	tools/hw.py	200	-
+P	py	tools/hw.py	201	-
+lease_path	py	tools/hw.py	202	-
+lease_dir	py	tools/hw.py	203	-
+short	py	tools/hw.py	204	-
+iso	py	tools/hw.py	205	-
+sid	py	tools/hw.py	206	-
+_end	py	tools/hw.py	207	-
+cmd_s	py	tools/hw.py	212	-
+_room	py	tools/hw.py	217	-
+_step_deadline	py	tools/hw.py	223	-
+_Sent	py	tools/hw.py	238	-
+_after_write	py	tools/hw.py	249	-
+log	py	tools/hw.py	258	-
+log_tail	py	tools/hw.py	272	-
+read_json	py	tools/hw.py	286	-
+_rec	py	tools/hw.py	304	-
+_top	py	tools/hw.py	319	-
+_change	py	tools/hw.py	332	-
+_compact	py	tools/hw.py	358	-
+_rv	py	tools/hw.py	368	-
+_ttl	py	tools/hw.py	372	-
+_mine	py	tools/hw.py	379	-
+inflight	py	tools/hw.py	382	-
+queue	py	tools/hw.py	396	-
+acquire	py	tools/hw.py	407	-
+_renew	py	tools/hw.py	442	-
+renew	py	tools/hw.py	451	-
+release	py	tools/hw.py	454	-
+lease_status	py	tools/hw.py	477	-
+latch_path	py	tools/hw.py	487	-
+latched	py	tools/hw.py	490	-
+_down_msg	py	tools/hw.py	496	-
+_agent_guard_lines	py	tools/hw.py	502	-
+_evidence	py	tools/hw.py	512	-
+set_latch	py	tools/hw.py	532	-
+_probe_file	py	tools/hw.py	548	-
+probes	py	tools/hw.py	551	-
+_probe_time	py	tools/hw.py	561	-
+_probe_gate	py	tools/hw.py	571	-
+_probe	py	tools/hw.py	586	-
+_pongs_advance	py	tools/hw.py	611	-
+_live_pongs	py	tools/hw.py	621	-
+_boot_id	py	tools/hw.py	634	-
+_record_names	py	tools/hw.py	645	-
+_crash_record	py	tools/hw.py	656	-
+_pull_crash_log	py	tools/hw.py	663	-
+_self_recover	py	tools/hw.py	672	-
+console_up	py	tools/hw.py	710	-
+need	py	tools/hw.py	751	-
+keep	py	tools/hw.py	778	-
+_fmt	py	tools/hw.py	785	-
+wait_result	py	tools/hw.py	788	-
+NoReply	py	tools/hw.py	798	-
+AgentUnavailable	py	tools/hw.py	801	-
+agent	py	tools/hw.py	813	-
+_own_queue_wait	py	tools/hw.py	828	-
+_agent1	py	tools/hw.py	843	-
+status	py	tools/hw.py	878	-
+_view	py	tools/hw.py	887	-
+_snap	py	tools/hw.py	902	-
+_live_snap	py	tools/hw.py	914	-
+_peek	py	tools/hw.py	956	-
+_u8	py	tools/hw.py	963	-
+_u16	py	tools/hw.py	964	-
+_u32	py	tools/hw.py	965	-
+_speed_addr	py	tools/hw.py	968	-
+_speed	py	tools/hw.py	974	-
+state	py	tools/hw.py	977	-
+_players	py	tools/hw.py	984	-
+_game_detail	py	tools/hw.py	992	-
+_state	py	tools/hw.py	998	-
+_resolve	py	tools/hw.py	1012	-
+peek	py	tools/hw.py	1032	-
+guarded	py	tools/hw.py	1037	-
+poke_many	py	tools/hw.py	1040	-
+poke	py	tools/hw.py	1059	-
+_port	py	tools/hw.py	1079	-
+_portmask	py	tools/hw.py	1086	-
+_ports_of	py	tools/hw.py	1098	-
+_vp_base	py	tools/hw.py	1101	-
+_vp_write	py	tools/hw.py	1107	-
+_vpad	py	tools/hw.py	1116	-
+_hold_wait	py	tools/hw.py	1129	-
+press	py	tools/hw.py	1138	-
+move	py	tools/hw.py	1170	-
+look	py	tools/hw.py	1171	-
+buttons	py	tools/hw.py	1172	-
+pads	py	tools/hw.py	1175	-
+vpad	py	tools/hw.py	1190	-
+_seat_ports	py	tools/hw.py	1204	-
+vpad_off	py	tools/hw.py	1211	-
+_vpad_handback	py	tools/hw.py	1229	-
+_reset_split	py	tools/hw.py	1263	-
+_set_split	py	tools/hw.py	1269	-
+_in_game	py	tools/hw.py	1276	-
+_start_toggle	py	tools/hw.py	1282	-
+pause	py	tools/hw.py	1293	-
+_ticks_follow	py	tools/hw.py	1311	-
+_set_speed	py	tools/hw.py	1331	-
+resume	py	tools/hw.py	1345	-
+_difficulty	py	tools/hw.py	1360	-
+_wait_map	py	tools/hw.py	1365	-
+_wait_ticking	py	tools/hw.py	1373	-
+to_game	py	tools/hw.py	1380	-
+menu_plan	py	tools/hw.py	1432	-
+menu_room	py	tools/hw.py	1452	-
+_menu_rec	py	tools/hw.py	1460	-
+_menu_last	py	tools/hw.py	1465	-
+_menu_last_set	py	tools/hw.py	1469	-
+to_menu	py	tools/hw.py	1482	-
+_to_game_menu	py	tools/hw.py	1505	-
+_wait_game	py	tools/hw.py	1548	-
+_to_game_loop	py	tools/hw.py	1556	-
+_cmd_of	py	tools/hw.py	1595	-
+_deploys	py	tools/hw.py	1602	-
+_last_deploy	py	tools/hw.py	1614	-
+reset_build	py	tools/hw.py	1625	-
+ensure_build	py	tools/hw.py	1640	-
+relaunch	py	tools/hw.py	1687	-
+_sym_u32	py	tools/hw.py	1707	-
+screenshot	py	tools/hw.py	1719	-
+shots	py	tools/hw.py	1753	-
+_f3	py	tools/hw.py	1777	-
+_datum	py	tools/hw.py	1781	-
+_object	py	tools/hw.py	1791	-
+_player	py	tools/hw.py	1799	-
+player	py	tools/hw.py	1829	-
+slot_path	py	tools/hw.py	1836	-
+core_slot	py	tools/hw.py	1839	-
+_core_request	py	tools/hw.py	1845	-
+core_save	py	tools/hw.py	1862	-
+core_load	py	tools/hw.py	1884	-
+proj	py	tools/hw.py	1909	-
+_cname	py	tools/hw.py	1914	-
+_ls	py	tools/hw.py	1922	-
+ls	py	tools/hw.py	1935	-
+_local	py	tools/hw.py	1943	-
+get	py	tools/hw.py	1950	-
+put	py	tools/hw.py	1985	-
+_scene_name	py	tools/hw.py	2011	-
+scene_file	py	tools/hw.py	2016	-
+scenes_path	py	tools/hw.py	2019	-
+_scenes	py	tools/hw.py	2022	-
+_scenes_set	py	tools/hw.py	2029	-
+_slot_put	py	tools/hw.py	2039	-
+_root_ls	py	tools/hw.py	2047	-
+_scene_size	py	tools/hw.py	2052	-
+_scene_copy	py	tools/hw.py	2057	-
+scene_ls	py	tools/hw.py	2077	-
+scene_put	py	tools/hw.py	2088	-
+scene_get	py	tools/hw.py	2104	-
+deathless_path	py	tools/hw.py	2118	-
+set_deathless	py	tools/hw.py	2121	-
+_deathless_handback	py	tools/hw.py	2143	-
+scene_prepare	py	tools/hw.py	2159	-
+scene_load	py	tools/hw.py	2187	-
+scene_save	py	tools/hw.py	2246	-
+_crop	py	tools/hw.py	2293	-
+burst_check	py	tools/hw.py	2301	-
+_burst_st	py	tools/hw.py	2314	-
+_burst_wait	py	tools/hw.py	2323	-
+_burst_cmd_idle	py	tools/hw.py	2331	-
+burst_status	py	tools/hw.py	2339	-
+burst_arm	py	tools/hw.py	2344	-
+burst_trigger	py	tools/hw.py	2363	-
+burst_cancel	py	tools/hw.py	2377	-
+burst_fetch	py	tools/hw.py	2385	-
+burst_rm	py	tools/hw.py	2419	-
+burst	py	tools/hw.py	2437	-
+_ar_u32s	py	tools/hw.py	2447	-
+occ_status	py	tools/hw.py	2460	-
+occ	py	tools/hw.py	2468	-
+seam_skin_timing_decode	py	tools/hw.py	2583	-
+seam_hook_max_decode	py	tools/hw.py	2596	-
+seam_spike	py	tools/hw.py	2636	-
+_f2u	py	tools/hw.py	2667	-
+_u2f	py	tools/hw.py	2668	-
+_s32	py	tools/hw.py	2669	-
+seam_budget_decode	py	tools/hw.py	2672	-
+seam_contrast_mode	py	tools/hw.py	2701	-
+seam_contrast_decode	py	tools/hw.py	2708	-
+seam_ctrdump_both	py	tools/hw.py	2738	-
+seam_ctrdump	py	tools/hw.py	2763	-
+seam_status	py	tools/hw.py	2774	-
+fa_names	py	tools/hw.py	2916	-
+fa_decode	py	tools/hw.py	2920	-
+gov_why_decode	py	tools/hw.py	2986	-
+cv0_tl_names	py	tools/hw.py	3032	-
+cv0_pos_names	py	tools/hw.py	3037	-
+_hq	py	tools/hw.py	3041	-
+cv0_decode	py	tools/hw.py	3052	-
+cv0	py	tools/hw.py	3110	-
+hyb_decode	py	tools/hw.py	3144	-
+hyb	py	tools/hw.py	3163	-
+_s32	py	tools/hw.py	3197	-
+trap_decode	py	tools/hw.py	3198	-
+trap	py	tools/hw.py	3224	-
+frame	py	tools/hw.py	3266	-
+seam_gpu_decode	py	tools/hw.py	3278	-
+seam_gpu	py	tools/hw.py	3297	-
+seam_hyb_decode	py	tools/hw.py	3312	-
+seam_set	py	tools/hw.py	3328	-
+seam_onoff	py	tools/hw.py	3348	-
+seam_fetch	py	tools/hw.py	3356	-
+_peek_many	py	tools/hw.py	3394	-
+seam_slog	py	tools/hw.py	3430	-
+seam_p2_decode	py	tools/hw.py	3485	-
+seam_p2	py	tools/hw.py	3505	-
+seam	py	tools/hw.py	3521	-
+vsm_status	py	tools/hw.py	3550	-
+_hold_rec	py	tools/hw.py	3567	-
+move_sample	py	tools/hw.py	3575	-
+_move_samples	py	tools/hw.py	3619	-
+capture	py	tools/hw.py	3628	-
+where_hung	py	tools/hw.py	3647	-
+hang_test	py	tools/hw.py	3663	-
+guard	py	tools/hw.py	3672	-
+health	py	tools/hw.py	3685	-
+_health	py	tools/hw.py	3691	-
+recover	py	tools/hw.py	3733	-
+_RunError	py	tools/hw.py	3753	-
+run_stop_s	py	tools/hw.py	3757	-
+run_tool	py	tools/hw.py	3763	-
+run_agent	py	tools/hw.py	3821	-
+sim_core_bytes	py	tools/hw.py	3845	-
+_sim_core_parse	py	tools/hw.py	3851	-
+Sim	py	tools/hw.py	3857	-
+sim_from	py	tools/hw.py	4233	-
+parse	py	tools/hw.py	4279	-
+_b	py	tools/hw.py	4318	-
+run	py	tools/hw.py	4324	-
+main	py	tools/hw.py	4389	-
+shader_opaque	py	tools/occ_proxy.py	33	-
+dec_normal	py	tools/occ_proxy.py	52	-
+load_models	py	tools/occ_proxy.py	58	-
+node_surfaces	py	tools/occ_proxy.py	97	-
+odd_edges	py	tools/occ_proxy.py	118	-
+tri_box_overlap	py	tools/occ_proxy.py	175	-
+ray_hits	py	tools/occ_proxy.py	197	-
+fib_dirs	py	tools/occ_proxy.py	216	-
+solid_voxels	py	tools/occ_proxy.py	222	-
+best_box	py	tools/occ_proxy.py	260	-
+frames	py	tools/occ_proxy.py	295	-
+verify_box	py	tools/occ_proxy.py	302	-
+build	py	tools/occ_proxy.py	323	-
+box_tris	py	tools/occ_proxy.py	352	-
+zbuf	py	tools/occ_proxy.py	366	-
+coverage	py	tools/occ_proxy.py	390	-
+_quad	py	tools/occ_proxy.py	404	-
+box_mesh	py	tools/occ_proxy.py	407	-
+synthetic	py	tools/occ_proxy.py	413	-
+run_set	py	tools/occ_proxy.py	473	-
+main	py	tools/occ_proxy.py	491	-
+load	py	tools/occ_view.py	18	-
+main	py	tools/occ_view.py	32	-
+defs	py	tools/packet_check.py	23	-
+clang_file	py	tools/packet_check.py	26	-
+gcc_sha	py	tools/packet_check.py	42	-
+gcc_identical	py	tools/packet_check.py	55	-
+find_func	py	tools/packet_check.py	65	-
+mutants	py	tools/packet_check.py	97	-
+host_test	py	tools/packet_check.py	117	-
+main	py	tools/packet_check.py	155	-
+head	py	tools/packet_make.py	34	-
+write	py	tools/packet_make.py	38	-
+clang	py	tools/packet_make.py	43	-
+hosttest	py	tools/packet_make.py	71	-
+main	py	tools/packet_make.py	92	-
+sh	py	tools/packet_runner.py	53	-
+git	py	tools/packet_runner.py	64	-
+parse_reply	py	tools/packet_runner.py	75	-
+apply_reply	py	tools/packet_runner.py	92	-
+numbered	py	tools/packet_runner.py	131	-
+build_prompt	py	tools/packet_runner.py	134	-
+ask	py	tools/packet_runner.py	156	-
+tail	py	tools/packet_runner.py	173	-
+run_packet	py	tools/packet_runner.py	177	-
+packets	py	tools/packet_runner.py	255	-
+status_of	py	tools/packet_runner.py	258	-
+main	py	tools/packet_runner.py	264	-
+load_xbe	py	tools/prof_attr.py	15	-
+func_starts	py	tools/prof_attr.py	28	-
+main	py	tools/prof_attr.py	50	-
+S	py	tools/prof_run.py	10	-
+agent	py	tools/prof_run.py	17	-
+peek	py	tools/prof_run.py	37	-
+r32	py	tools/prof_run.py	38	-
+w32	py	tools/prof_run.py	39	-
+state	py	tools/prof_run.py	41	-
+main	py	tools/prof_run.py	45	-
+Blob	py	tools/seam_count.py	29	-
+bsp_entries	py	tools/seam_count.py	41	-
+shader_info	py	tools/seam_count.py	52	-
+parse_bsp	py	tools/seam_count.py	62	-
+partition	py	tools/seam_count.py	96	-
+build_model	py	tools/seam_count.py	108	-
+sizes	py	tools/seam_count.py	165	-
+count_bsp	py	tools/seam_count.py	186	-
+scripts	py	tools/seam_count.py	226	-
+triggers	py	tools/seam_count.py	311	-
+mapres	py	tools/seam_count.py	331	-
+fmt	py	tools/seam_count.py	346	-
+graph	py	tools/seam_count.py	369	-
+summarize	py	tools/seam_count.py	376	-
+vsh	py	tools/seam_gen.py	480	-
+p1_words	py	tools/seam_gen.py	491	-
+carr	py	tools/seam_gen.py	496	-
+generate	py	tools/seam_gen.py	501	-
+main	py	tools/seam_gen.py	536	-
+parse	py	tools/telem_parse.py	23	-
+pct	py	tools/telem_parse.py	82	-
+summary	py	tools/telem_parse.py	86	-
+dump_windows	py	tools/telem_parse.py	120	-
+dump_events	py	tools/telem_parse.py	131	-
+jsummary	py	tools/telem_parse.py	136	-
+csv	py	tools/telem_parse.py	145	-
+u32	py	tools/xbe_add_section.py	24	-
+p32	py	tools/xbe_add_section.py	25	-
+align	py	tools/xbe_add_section.py	26	-
+parse_sections	py	tools/xbe_add_section.py	34	-
+add_section	py	tools/xbe_add_section.py	46	-
+main	py	tools/xbe_add_section.py	109	-
+parse	py	tools/xbe_info.py	2	-

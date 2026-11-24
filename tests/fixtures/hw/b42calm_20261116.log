@@ -1,0 +1,19 @@
+ensure_build {'build': 'v2.16-m126b', 'deployed': True, 'was': 'v2.16-m104', 'steps': [['upload', {'name': 'test.xbe', 'bytes': 3158016, 'crc32': '0xdcee3641', 'seconds': 27.2, 'kb_s': 113}], 'launch test.xbe', 'back as v2.16-m126b after 0 s (map ui)', ['keep old dev.xbe as good.xbe', {'reply': True, 'status': 0, 'value': '0x0', 'via': 0}], ['promote dev.xbe', {'name': 'dev.xbe', 'bytes': 3158016, 'crc32': '0xdcee3641', 'seconds': 28.1, 'kb_s': 110}]]}
+== repeat 0 off_spx0 b0 (frozen, k 20)
+== repeat 0 off_spx1 b0 (frozen, k 20)
+   failed: calm core/pose drift: reloaded scene differs from the reference
+== repeat 1 off_spx0 b0 (frozen, k 20)
+   failed: calm core/pose drift: reloaded scene differs from the reference
+== repeat 1 off_spx1 b0 (frozen, k 20)
+   failed: calm core/pose drift: reloaded scene differs from the reference
+== repeat 2 off_spx0 b0 (frozen, k 20)
+   failed: calm core/pose drift: reloaded scene differs from the reference
+== repeat 2 off_spx1 b0 (frozen, k 20)
+   failed: calm core/pose drift: reloaded scene differs from the reference
+== repeat 3 off_spx0 b0 (frozen, k 20)
+   failed: calm core/pose drift: reloaded scene differs from the reference
+== repeat 3 off_spx1 b0 (frozen, k 20)
+   failed: calm core/pose drift: reloaded scene differs from the reference
+analysis needs numpy / cv2 (No module named 'numpy'): run --analyse C:\Users\werlk\OneDrive\Documents\Halo720Project\mod\telemetry\bug042\v2.16-m126b_20261116-074351 where they are installed
+out C:\Users\werlk\OneDrive\Documents\Halo720Project\mod\telemetry\bug042\v2.16-m126b_20261116-074351
+release {'released': True, 'vpad': {'off': {'mask': 0, 'exclusive': 0, 'was': {'mask': 1, 'exclusive': 0, 'virtual': []}}}}

@@ -1,0 +1,86 @@
+GEAA acceptance FAIL  build v2.16-m114e  scenes b30_battle, battle1
+GEAA acceptance PASS  build v2.16-m114e  scene b30_battle  route pan_only  2026-11-16 13:54:19
+checks: 62, failed 0, warnings 2, known (expected, not failing) 7, not measurable 1
+  WARN  model_gain_error_us        a       value {"model_gain_us": -274, "measured_other_path_gain_us": -4232, "path_end": "hybrid", "measured_hyb_gain_us": 4232, "error_us": 3958}  limit 1000 (positive = switching to the other path than path_end predicted / measured faster)
+  WARN  model_gain_error_us        a_slow  value {"model_gain_us": -3593, "measured_other_path_gain_us": -2580, "path_end": "hybrid", "measured_hyb_gain_us": 2580, "error_us": 1013}  limit 1000 (positive = switching to the other path than path_end predicted / measured faster)
+  KNOWN hook_model_path_us         a       value 8816.8  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         b       value 9377.7  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c       value 9509.0  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d       value 8994.0  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c_slow  value 10541.6  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d_slow  value 8403.4  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         a_slow  value 3192.4  limit 2000 (hook mean (us): the model-path cost, task 114)
+  N/A   shed_changes_per_object_s  a       value null  limit 0.2 
+phase    frames  fps    hook mean/max us  conv_fail/f  evict/f  refused/f  level/max  chg/obj/s  pen   path  sw/min  gpu chain us
+a          1369  21.33   8816.8/10142           0.0   0.0007        0.0     0/0          None     0  hybrid    0.0  2367.7
+         max-hook frame 348 since reset: hook 10142 us; largest skinned 4717 us; gather/select/rest 162/358/9622 us
+         same-frame buckets us: gather=162, select=358, rec=1050, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1575, rigid_sel=1483, rigid_draw=514, skinned=4717, ctr=45, other=234; accounting excess=0 us
+b          1355  21.26   9377.7/10430           0.0      0.0        0.0     0/0           0.0     0  hybrid    0.0  2516.9
+         max-hook frame 222 since reset: hook 10430 us; largest skinned 5187 us; gather/select/rest 166/356/9908 us
+         same-frame buckets us: gather=166, select=356, rec=1212, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1466, rigid_sel=1228, rigid_draw=512, skinned=5187, ctr=111, other=188; accounting excess=0 us
+c          1367  20.89   9509.0/11388           0.0      0.0        0.0     0/0          None     0  cpu      0.0  1843.4
+         max-hook frame 232 since reset: hook 11388 us; largest skinned 5835 us; gather/select/rest 160/363/10865 us
+         same-frame buckets us: gather=160, select=363, rec=1028, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1455, rigid_sel=1679, rigid_draw=584, skinned=5835, ctr=110, other=170; accounting excess=0 us
+d          1401   21.8   8994.0/10464           0.0      0.0        0.0     0/0          None     0  hybrid    0.0  2311.4
+         max-hook frame 184 since reset: hook 10464 us; largest skinned 5199 us; gather/select/rest 178/361/9925 us
+         same-frame buckets us: gather=178, select=361, rec=1095, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1595, rigid_sel=1232, rigid_draw=551, skinned=5199, ctr=76, other=173; accounting excess=0 us
+c_slow      711  11.04  10541.6/12529           0.0   0.0014        0.0     0/0          None     0  cpu      0.0  11381.3
+         max-hook frame 28 since reset (before baseline snapshot): hook 12529 us; largest skinned 6891 us; gather/select/rest 161/381/11987 us
+         same-frame buckets us: gather=161, select=381, rec=1113, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1398, rigid_sel=1685, rigid_draw=615, skinned=6891, ctr=96, other=185; accounting excess=0 us
+d_slow      761  11.81   8403.4/9679            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  7362.2
+         max-hook frame 1 since reset (before baseline snapshot): hook 9679 us; largest skinned 5335 us; gather/select/rest 158/430/9091 us
+         same-frame buckets us: gather=158, select=430, rec=1044, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1465, rigid_sel=686, rigid_draw=285, skinned=5335, ctr=88, other=184; accounting excess=0 us
+a_slow     1186  18.17   3192.4/4107            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  2927.4
+         max-hook frame 357 since reset: hook 4107 us; largest skinned 1935 us; gather/select/rest 98/280/3729 us
+         same-frame buckets us: gather=98, select=280, rec=310, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=847, rigid_sel=378, rigid_draw=81, skinned=1935, ctr=53, other=121; accounting excess=0 us
+A/B native (g_slow_pm 1000): CPU saved 515.0 us (hook), GPU added 468.0 us (chain span); frame CPU saved 4232 us, GPU added -389 us, frame gain 4232 us
+    S-CPU hook 9509.0 us, 4311.2 cand edges, 868.9 lines | S-HYB hook 8994.0 us, 6.2 nodes, 1713.2 edges | pool KB tables 1343 / 1343, hyb VB 463.9 / 463.9
+    model priors measured: cpu_us_per_kedge 517.0 (learned 237), hyb_us_per_knode 276451.6 (learned 10086), hyv 1951.6 us / 10k vertices
+A/B stock (g_slow_pm 1910): CPU saved 2138.2 us (hook), GPU added -4019.1 us (chain span); frame CPU saved 2580 us, GPU added -1421 us, frame gain 2580 us
+    S-CPU hook 10541.6 us, 4455.6 cand edges, 787.4 lines | S-HYB hook 8403.4 us, 24.9 nodes, 3956.1 edges | pool KB tables 1337 / 1330, hyb VB 452.5 / 464.8
+    model priors measured: cpu_us_per_kedge 502.5 (learned 233), hyb_us_per_knode 4052.2 (learned 8247), hyv -4825.1 us / 10k vertices
+counter gaps (optional telemetry): dev_overhead missing (103 dev-flavour overhead); no per-record "drawn without data" (not resident / cyan) frame counter: the no-AA check uses build-wait / stream-latency maxima (102); no per-frame SEAM GPU span for S-HYB draws alone (the rigid span covers both paths) (102)
+restored: {"seam_hyb": 0, "g_slow_pm": 1000, "seam_sbud": 0, "seam_dbg": 0, "set_popts": 1, "g_gov_en": 1, "g_seam_force": 0, "set_msaa_sp": 9}
+GEAA acceptance FAIL  build v2.16-m114e  scene battle1  route pan_only  2026-11-16 14:15:16
+checks: 62, failed 1, warnings 2, known (expected, not failing) 7, not measurable 1
+  FAIL  hook_spike_us              c       value 37497.2  limit 5000 (hook max - hook mean (us))
+  WARN  model_gain_error_us        a       value {"model_gain_us": -529, "measured_other_path_gain_us": -1747, "path_end": "hybrid", "measured_hyb_gain_us": 1747, "error_us": 1218}  limit 1000 (positive = switching to the other path than path_end predicted / measured faster)
+  WARN  model_gain_error_us        a_slow  value {"model_gain_us": -2375, "measured_other_path_gain_us": -7071, "path_end": "hybrid", "measured_hyb_gain_us": 7071, "error_us": 4696}  limit 1000 (positive = switching to the other path than path_end predicted / measured faster)
+  KNOWN hook_model_path_us         a       value 7962.7  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         b       value 7655.1  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c       value 3649.8  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d       value 7874.6  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c_slow  value 10307.8  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d_slow  value 8194.6  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         a_slow  value 8065.5  limit 2000 (hook mean (us): the model-path cost, task 114)
+  N/A   shed_changes_per_object_s  a       value null  limit 0.2 
+phase    frames  fps    hook mean/max us  conv_fail/f  evict/f  refused/f  level/max  chg/obj/s  pen   path  sw/min  gpu chain us
+a           690  10.82   7962.7/11484           0.0   0.0014        0.0     0/0          None     0  hybrid   0.92  3291.4
+         max-hook frame 64 since reset: hook 11484 us; largest skinned 6865 us; gather/select/rest 86/201/11197 us
+         same-frame buckets us: gather=86, select=201, rec=669, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1046, rigid_sel=1715, rigid_draw=584, skinned=6865, ctr=130, other=184; accounting excess=0 us
+b           772  11.86   7655.1/9085            0.0      0.0        0.0     0/0           0.0     0  hybrid    0.0  4264.1
+         max-hook frame 12 since reset (before baseline snapshot): hook 9085 us; largest skinned 5658 us; gather/select/rest 96/248/8741 us
+         same-frame buckets us: gather=96, select=248, rec=719, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1127, rigid_sel=653, rigid_draw=333, skinned=5658, ctr=81, other=166; accounting excess=0 us
+c           964  14.94   3649.8/41147           0.0      0.0        0.0     0/0          None     0  cpu      0.0  691.7
+         max-hook frame 84 since reset: hook 41147 us; largest skinned 39239 us; gather/select/rest 46/68/41033 us
+         same-frame buckets us: gather=46, select=68, rec=234, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=416, rigid_sel=800, rigid_draw=164, skinned=39239, ctr=68, other=108; accounting excess=0 us
+d           645  10.17   7874.6/8917            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  4304.6
+         max-hook frame 552 since reset: hook 8917 us; largest skinned 5723 us; gather/select/rest 102/273/8542 us
+         same-frame buckets us: gather=102, select=273, rec=633, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1072, rigid_sel=649, rigid_draw=271, skinned=5723, ctr=3, other=187; accounting excess=0 us
+c_slow      580   8.89  10307.8/11980           0.0      0.0        0.0     0/0          None     0  cpu      0.0  1889.3
+         max-hook frame 21 since reset (before baseline snapshot): hook 11980 us; largest skinned 7199 us; gather/select/rest 81/210/11689 us
+         same-frame buckets us: gather=81, select=210, rec=680, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1033, rigid_sel=1826, rigid_draw=677, skinned=7199, ctr=91, other=179; accounting excess=0 us
+d_slow      587   9.03   8194.6/9195            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  3971.2
+         max-hook frame 619 since reset: hook 9195 us; largest skinned 5949 us; gather/select/rest 90/208/8897 us
+         same-frame buckets us: gather=90, select=208, rec=627, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1117, rigid_sel=632, rigid_draw=279, skinned=5949, ctr=111, other=178; accounting excess=0 us
+a_slow      596   9.18   8065.5/9206            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  3301.2
+         max-hook frame 596 since reset: hook 9206 us; largest skinned 6074 us; gather/select/rest 90/205/8911 us
+         same-frame buckets us: gather=90, select=205, rec=606, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1070, rigid_sel=635, rigid_draw=292, skinned=6074, ctr=58, other=172; accounting excess=0 us
+A/B native (g_slow_pm 1000): CPU saved -4224.8 us (hook), GPU added 3612.9 us (chain span); frame CPU saved -6833 us, GPU added -1747 us, frame gain 1747 us
+    S-CPU hook 3649.8 us, 1988.1 cand edges, 34.0 lines | S-HYB hook 7874.6 us, 34.2 nodes, 3953.3 edges | pool KB tables 1238 / 1337, hyb VB 180.9 / 274.6
+    model priors measured: cpu_us_per_kedge 534.3 (learned 388), hyb_us_per_knode 154593.6 (learned 7027), hyv 4686.9 us / 10k vertices
+A/B stock (g_slow_pm 1910): CPU saved 2113.2 us (hook), GPU added 2081.9 us (chain span); frame CPU saved 7071 us, GPU added -26746 us, frame gain 7071 us
+    S-CPU hook 10307.8 us, 5426.4 cand edges, 297.6 lines | S-HYB hook 8194.6 us, 33.5 nodes, 4016.8 edges | pool KB tables 1336 / 1336, hyb VB 262.1 / 262.1
+    model priors measured: cpu_us_per_kedge 414.9 (learned 336), hyb_us_per_knode 4128.4 (learned 6987), hyv 2865.8 us / 10k vertices
+counter gaps (optional telemetry): dev_overhead missing (103 dev-flavour overhead); no per-record "drawn without data" (not resident / cyan) frame counter: the no-AA check uses build-wait / stream-latency maxima (102); no per-frame SEAM GPU span for S-HYB draws alone (the rigid span covers both paths) (102)
+restored: {"seam_hyb": 0, "g_slow_pm": 1000, "seam_sbud": 0, "seam_dbg": 0, "set_popts": 1, "g_gov_en": 1, "g_seam_force": 0, "set_msaa_sp": 9}

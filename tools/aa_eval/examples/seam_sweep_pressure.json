@@ -1,0 +1,102 @@
+{
+ "_doc": "task 078c: ARTIFICIAL MEMORY PRESSURE test of the GEAA BUDGET (needs a 078c telem build). seam.sbk shrinks the SEAM model-table pool to that % of its cap (512 KB default: 50 = 256 KB, 25 = 128 KB); the pool then evicts tables the scene still draws and rebuilds them (CPU inside the frame). Per take temporal.counter_rates -> budget.memory {evictions_per_frame, rebuild_attributable_us_per_frame (the rebuild time the frame waited for), memory_frac (frames where it cost frame time: below the target AND >= sbm % of it), pressure_no_cost_frac (pressure but the frame met the target: nothing shed), raises_memory} next to the cost and the pop / FLIP scores. Read: (1) base vs pressure_* at sbm 255 (no memory shedding) = the frame-time delta the pressure costs; (2) pressure_* at the default sbm 10 = what memory shedding buys back and what it costs in quality; (3) battle1 (c40) is the NATURAL pressure scene: its working set (~709 KB, HW 11-10 pool sweep) is over the 512 KB default cap (evict 16-221 per ~70 s window), beach 33 evictions at 512; gpu2 / vista1 fit (0 evictions) = the control. Run with the stock slow-down (ini cpu_slow=191 or hw.py command 1 = 1910). sbud 0 = the governor's lever (ADAPTIVE QUALITY on: the menu default); sbud 25000 = the standalone controller at a 40 fps target (forces below-target frames).",
+ "_notes": {
+  "pressure costs frame time but nothing sheds": "pressure_25 vs pressure_25_mem_off: if memory_frac stays 0, lower sbm (pressure_25_mem3) - the trigger is too conservative",
+  "memory shedding removes edges the owner notices": "raise sbm (e.g. 20) or keep it off (255): the pool cap is then the lever (pkb)",
+  "battle1 frame time does not move with pressure": "the rebuilds hide behind the GPU (attributable 0): memory shedding is not needed there"
+ },
+ "name": "s78c-geaa-pressure",
+ "build": "",
+ "scenes": [
+  "battle1",
+  "beach",
+  "gpu2"
+ ],
+ "base": {
+  "seam.src": 15,
+  "seam.drop": 0,
+  "?seam.ctr": 0,
+  "seam.sbud": 1000000,
+  "seam.sbp": 0,
+  "seam.sbw": 0,
+  "seam.sbd": 0,
+  "seam.sbe": 0,
+  "seam.sbn": 0,
+  "seam.sbb": 0,
+  "seam.sbi": 0,
+  "seam.sbh": 0,
+  "seam.sbr": 0,
+  "seam.sbt": 0,
+  "seam.sbq": 0,
+  "seam.sbu": 0,
+  "seam.sbm": 0,
+  "seam.sbk": 0,
+  "seam.sbgs": 0,
+  "seam.sbgu": 0,
+  "seam.sbgr": 0,
+  "seam.sbgl": 0,
+  "seam.sbgo": 0,
+  "seam.sbgx": 0
+ },
+ "mode": "ofat",
+ "factors": {},
+ "configs": [
+  {
+   "name": "lever, no pressure (sbud 0, sbk 0)",
+   "knobs": {
+    "seam.sbud": 0
+   }
+  },
+  {
+   "name": "pressure_50: pool 50% (sbk 50), lever",
+   "knobs": {
+    "seam.sbud": 0,
+    "seam.sbk": 50
+   }
+  },
+  {
+   "name": "pressure_25: pool 25% (sbk 25), lever",
+   "knobs": {
+    "seam.sbud": 0,
+    "seam.sbk": 25
+   }
+  },
+  {
+   "name": "pressure_25_mem_off: pool 25%, memory trigger off (sbm 255): the delta pressure costs",
+   "knobs": {
+    "seam.sbud": 0,
+    "seam.sbk": 25,
+    "seam.sbm": 255
+   }
+  },
+  {
+   "name": "pressure_25_mem3: pool 25%, memory trigger at 3% (sbm 3)",
+   "knobs": {
+    "seam.sbud": 0,
+    "seam.sbk": 25,
+    "seam.sbm": 3
+   }
+  },
+  {
+   "name": "pressure_25_sa40: pool 25%, standalone at a 40 fps target",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbk": 25
+   }
+  },
+  {
+   "name": "pressure_25_sa40_mem_off: pool 25%, standalone at 40 fps, memory trigger off",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbk": 25,
+    "seam.sbm": 255
+   }
+  },
+  {
+   "name": "budget off, pool 25% (sbud 1000000, sbk 25): pressure alone",
+   "knobs": {
+    "seam.sbk": 25
+   }
+  }
+ ]
+}

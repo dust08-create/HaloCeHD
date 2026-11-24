@@ -1,0 +1,92 @@
+{
+ "name": "ramp",
+ "author": "ramp (AA competition r1, be-creative seed)",
+ "surfaces": {"O": {"scale": 0.25, "clear": "0x00000000"}},
+ "cpu_inputs": "none. No history, no reprojection, nothing per frame on the CPU beyond the quads (O 320x180, two full-region quads). Reset events: none (purely spatial).",
+ "passes": [
+  {
+   "name": "ori",
+   "target": "O",
+   "stages": [
+    {"source": "scene", "filter": "bilinear", "dx": -1, "dy": -1},
+    {"source": "scene", "filter": "bilinear", "dx": 1, "dy": -1},
+    {"source": "scene", "filter": "bilinear", "dx": -1, "dy": 1},
+    {"source": "scene", "filter": "bilinear", "dx": 1, "dy": 1}
+   ],
+   "ps": {
+    "texmodes": ["project2d", "project2d", "project2d", "project2d"],
+    "mux_msb": false,
+    "combiners": [
+     {"rgb": {"a": "t3", "b": "one", "c": "t0", "d": "-one", "sum": "r0"}},
+     {"rgb": {"a": "t2", "b": "one", "c": "t1", "d": "-one", "sum": "r1"}},
+     {"rgb": {"a": "r0|signed", "b": "c0", "c": "r1|signed", "d": "c0", "ab": "r0", "cd": "r1", "ab_op": "dot", "cd_op": "dot", "scale": "x2"},
+      "c0": "0x004D961C"},
+     {"rgb": {"a": "r0|signed", "b": "r1|signed", "c": "r0|signed", "d": "r1|signedneg", "ab": "t0", "cd": "t1", "scale": "x4"}},
+     {"alpha": {"a": "t0.b", "b": "one", "c": "t1.b", "d": "one", "sum": "r0"}},
+     {"alpha": {"a": "r0", "b": "one", "c": "-one", "d": "c0", "sum": "r0", "scale": "x2"}, "c0": "0x29000000"}
+    ],
+    "final": {"a": "zero", "b": "zero", "c": "zero", "d": "zero", "g": "r0.a"}
+   },
+   "alpha_test": null,
+   "blend": null,
+   "color_write": "rgba",
+   "z": null,
+   "stencil": null
+  },
+  {
+   "name": "mask",
+   "target": "scene",
+   "stages": [
+    {"source": "O", "filter": "bilinear", "dx": 0, "dy": 0}
+   ],
+   "ps": {
+    "texmodes": ["project2d", "none", "none", "none"],
+    "mux_msb": false,
+    "combiners": [
+     {"alpha": {"a": "t0", "b": "one", "sum": "r0"}}
+    ],
+    "final": {"a": "zero", "b": "zero", "c": "zero", "d": "zero", "g": "r0.a"}
+   },
+   "alpha_test": {"func": "greater", "ref": 5},
+   "blend": null,
+   "color_write": "",
+   "z": {"func": "always", "write": true, "quad_z": 0.0},
+   "stencil": null
+  },
+  {
+   "name": "blend",
+   "target": "scene",
+   "stages": [
+    {"source": "scene", "filter": "point", "dx": 0, "dy": -1},
+    {"source": "scene", "filter": "point", "dx": 0, "dy": 1},
+    {"source": "scene", "filter": "point", "dx": 1, "dy": 0},
+    {"source": "scene", "filter": "point", "dx": -1, "dy": 0}
+   ],
+   "ps": {
+    "texmodes": ["project2d", "project2d", "project2d", "project2d"],
+    "mux_msb": false,
+    "combiners": [
+     {"rgb": {"a": "t2", "b": "one", "c": "t3", "d": "-one", "sum": "r0"}},
+     {"rgb": {"a": "t1", "b": "one", "c": "t0", "d": "-one", "sum": "r1"}},
+     {"rgb": {"a": "r0|signed", "b": "c0", "c": "r1|signed", "d": "c0", "ab": "r0", "cd": "r1", "ab_op": "dot", "cd_op": "dot"},
+      "c0": "0x004D961C"},
+     {"rgb": {"a": "t2", "b": "half", "c": "t3", "d": "half", "sum": "t2"},
+      "alpha": {"a": "r1.b|signed", "b": "r1.b|signed", "c": "r0.b|signed", "d": "r0.b|signedneg", "sum": "r0", "scale": "x4"}},
+     {"rgb": {"a": "t0", "b": "half", "c": "t1", "d": "half", "sum": "t0"},
+      "alpha": {"a": "r1.b|signed", "b": "r1.b|signed", "c": "r0.b|signed", "d": "r0.b|signed", "sum": "r1", "scale": "x4"}},
+     {"rgb": {"a": "r0.a|signed", "b": "one", "c": "r0.a|signedneg", "d": "one", "ab": "t3", "cd": "r1", "scale": "x4"},
+      "alpha": {"a": "r0|signed", "b": "one", "c": "c0", "d": "one", "sum": "t1", "scale": "x2"}, "c0": "0x40000000"},
+     {"rgb": {"a": "r1.a", "b": "one", "ab": "v0", "scale": "x4"},
+      "alpha": {"a": "t3.b", "b": "one", "c": "r1.b", "d": "one", "sum": "t3"}},
+     {"alpha": {"a": "v0.b", "b": "one", "c": "v0.b", "d": "t3", "sum": "r0", "scale": "half"}}
+    ],
+    "final": {"a": "t1.a", "b": "t2", "c": "t0", "d": "zero", "g": "r0.a"}
+   },
+   "alpha_test": {"func": "greater", "ref": 8},
+   "blend": {"src": "srcalpha", "dst": "invsrcalpha", "op": "add"},
+   "color_write": "rgb",
+   "z": {"func": "greater", "write": false, "quad_z": 0.001},
+   "stencil": null
+  }
+ ]
+}

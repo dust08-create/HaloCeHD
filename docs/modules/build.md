@@ -1,0 +1,60 @@
+# build
+
+## Purpose
+
+Compile and link mod code into the cave (`tools/build_c.py:build`).
+Install the initial entry and runtime patch table (`kernel_init`, `patch_table`).
+Select release and development build variants from shared source (`c_defines`).
+
+## Owns
+
+The assembly entry/header/patch/menu/data files and shared helper headers in the module map; host builders are under tooling.
+Cave starts at 0x3B5000; the initial stock hook is 0x15CB1 (`tools/build.py:ORG`, `src/asm/10_core_hooks.asm`).
+The runtime patch table records original/replacement bytes and dword/call edits (`src/asm/11_patch_table.asm`).
+
+Files: `src/asm/00_header.asm`, `src/asm/10_core_hooks.asm`, `src/asm/11_patch_table.asm`, `src/asm/20_menu.asm`, `src/asm/80_data.asm`, `src/game_helpers.h`, `src/halo720.asm`, `src/helpers.h`.
+
+## Does NOT own
+
+The developer’s base game image is a local input; patched images are not repository/distribution content.
+The patch release exporter is not implemented.
+
+## Entry points and who calls them
+
+`python3 tools/build_all.py TAG --base HEAD` invokes `build.py` for all five flavours.
+`build_c.build` compiles the legacy `occ.c` translation unit and the strict layer objects; NASM includes the generated blob (`src/halo720.asm`).
+The installed entry runs `kernel_init`, which resolves kernel exports, reserves memory and applies runtime edits before game/device use.
+
+## Budgets
+
+Release map-linked C symbol bytes: 71 B across 3 sized symbols; see the attribution method in [ARCHITECTURE](../ARCHITECTURE.md#size-evidence). This is an attributable subset, not a total module allocation; assembly, inlining and unassigned data are accounted separately. Full module release total: not documented.
+
+Baseline O2 release cave used/capacity: 0x6B4E0/0x6C000; assembly 0x1774C, C blob 0x537A0, C start offset 0x17D40 (`build_all d225base`, release map `OCC_OFF`, `OCC_SIZE`, `asm_end`). Per-frame GPU work: no independently owned pass.
+
+## Rules
+
+- Limit static image edits to cave mapping and the initial entry hook; install all other hooks at runtime. [no check yet]
+- Declare every patch in one runtime table, with any live-toggle mechanism beside its owning entry. [no check yet]
+- Grow the cave per feature only with per-module size reports and page-table verification for every build flavour. [no check yet]
+- Distribute V2 only as a PatchHub .jmp-style patch plus manual cave/HxD instructions; exclude game files and patched images. [no check yet]
+- Select dev/playtest sources through the shared build flavour definitions. [no check yet]
+
+## Design
+
+Static edits are limited to cave mapping and the initial hook. All other modifications belong to one runtime table or a declared live-toggle mechanism (`src/asm/11_patch_table.asm`, `tools/build.py`). A preimage mismatch is diagnostic evidence; an arbitrary extra static hex edit violates the ownership contract.
+Target is Pentium III, MMX/SSE1, no SSE2 (`tools/build_c.py:CFLAGS`, `tools/check_isa.py`). New stock/HAL/features objects use strict C11 and conversion/exhaustive-switch warnings; the legacy combined translation unit does not yet have those flags (`STRICT`, `LAYER_SRC`).
+Cave growth is per feature as needed with module size reporting and page-table proof per flavour; a build warning above `HW_IMAGE_END` is not proof of hardware verification (`tools/build.py`, `tools/build_all.py`). Tags embed literal text and must have equal lengths for neutral-byte comparisons.
+Release delivery is a .jmp-style PatchHub patch plus manual XboxImageXploder cave and HxD instructions. The exporter is not implemented; current builders produce development images.
+
+## Open questions
+
+A complete one-table audit of legacy live code writes and the public patch exporter are not implemented.
+Folder split, generated stock schema and any new hardware page-table verification remain separate work.
+
+Build folders: release code remains under `src/`; telemetry,
+study and profiler sources live under `src/dev/`; playtest capture sources live
+under `src/playtest/`. `src/dev/hang.c` also serves playtest. Guarded includes
+in `src/occ.c` and `src/halo720.asm` select these folders; a release build
+opens neither optional folder. `src/fr_state.c` remains a shared interface,
+including release macros. The host folder test builds a complete release image
+from a source copy with both optional folders absent.

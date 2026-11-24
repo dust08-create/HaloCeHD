@@ -1,0 +1,19 @@
+{
+  "module": "stock",
+  "skip": true,
+  "reason": "Header-only retail layouts / calling-convention accessors; inlined into callers, no independent pass.",
+  "figures": [],
+  "touches": "Typed live stock layouts / state accessors; call-site state ownership stays with clients.",
+  "costs": [
+    {
+      "text": "Separate object bytes / independently scheduled GPU work: zero; header accessors inline into their callers.",
+      "citations": [
+        {
+          "file": "docs/modules/stock.md",
+          "line": 31,
+          "text": "Header-only release object: zero separate bytes; inline accessors are charged to callers (`tools/build_c.py`). Per-frame GPU work: no independently owned pass."
+        }
+      ]
+    }
+  ]
+}

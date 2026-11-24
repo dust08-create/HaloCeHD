@@ -1,0 +1,6 @@
+# Known failures (task 098): the box nightly baseline (/opt/h720/nightly/fails.base format), one per line:
+#   <suite>/<flavour>  <one-line reason>
+# tests/run_all.py --known [this file] exits 1 only on NEW fails and lists known ones that now pass (drop those).
+# Only real product issues belong here; stale expectations / harness gaps get fixed instead (task 098 fixed all 10 of
+# the 11-15 baseline: emu_d3d_rt playtest/release/telem, emu_dbg/emu_fs/emu_gpu/emu_menu/emu_res/emu_shots/emu_telem telem).
+emu_geaa_stress/telem  task 105 fixture limit (task 102 r4): only '105 bounded evictions' fails - 49 CPU-table + 1 VB evictions / 90 S-HYB frames: the S-CPU table set (585 KB live) outgrows the fixture's 640 KB cap as new parts arrive (HW pool 1.5 MB); every other check passes

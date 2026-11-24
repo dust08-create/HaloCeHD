@@ -1,0 +1,38 @@
+# Build outputs and intermediates (regenerable from source + base/)
+builds/
+src/gen/
+# Live / bulky captures (written by the console agent)
+telemetry/
+screenshots/
+# Copyrighted or large binaries - never commit
+base/*.xbe
+re/*.zip
+re/riddick/
+re/maps/
+*.xbe
+# Python / native build junk
+__pycache__/
+*.pyc
+tools/attic/occproto/*.so
+docs/hw/img/022/b30_1080_noaa.png
+docs/hw/img/022/b30_1080_tfaa.png
+docs/hw/img/022/b30_720_run60s_tfaa.png
+captures/
+# Bridge secrets and runtime state (normally in ../agent, also protect local overrides)
+bridge_token.txt
+agent/
+# Regenerable Ghidra export (decompiled retail code and strings)
+re/export/
+re/export
+
+# Local inputs and outputs, never committed
+base/
+re/maps/
+re/export/
+builds/
+telemetry/
+
+# Offline codemap bundle: regenerate with python3 tools/ctx/codemap_html.py
+docs/codemap/map.html
+docs/codemap/map-data.js
+docs/codemap/source-data.js

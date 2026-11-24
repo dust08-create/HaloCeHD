@@ -1,0 +1,172 @@
+{
+  "module": "build",
+  "figures": [
+    {
+      "title": "Before game init: install mod boundaries",
+      "kind": "pipeline",
+      "nodes": [
+        {
+          "label": "Stock initial call at 0x15CB1",
+          "citations": [
+            {
+              "file": "tools/build.py",
+              "line": 29,
+              "text": "HOOK_VA, HOOK_ORIG = 0x15CB1, bytes.fromhex('e8aa0c0400')   # CALL 0x56960",
+              "address": "0x15CB1"
+            }
+          ],
+          "highlight": false,
+          "id": "n0"
+        },
+        {
+          "label": "kernel_init resolves exports + settings",
+          "citations": [
+            {
+              "file": "src/asm/10_core_hooks.asm",
+              "line": 10,
+              "text": "kernel_init:",
+              "symbol": "kernel_init"
+            }
+          ],
+          "highlight": true,
+          "id": "n1"
+        },
+        {
+          "label": "Reserve FB pool + install patch table",
+          "citations": [
+            {
+              "file": "src/asm/11_patch_table.asm",
+              "line": 9,
+              "text": "apply_static_patches:",
+              "symbol": "apply_static_patches"
+            }
+          ],
+          "highlight": true,
+          "id": "n2"
+        },
+        {
+          "label": "Chain original initialization",
+          "citations": [
+            {
+              "file": "src/asm/10_core_hooks.asm",
+              "line": 107,
+              "text": "call    PATCH_ORIG_INIT"
+            }
+          ],
+          "highlight": false,
+          "id": "n3"
+        }
+      ],
+      "edges": [
+        {
+          "from": "n0",
+          "to": "n1",
+          "label": ""
+        },
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": ""
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": ""
+        }
+      ],
+      "caption": "Patch-table order is installation order, not frame execution order. C and assembly occupy distinct measured ranges in each cave variant.",
+      "citations": [
+        {
+          "file": "tools/build.py",
+          "line": 29,
+          "text": "HOOK_VA, HOOK_ORIG = 0x15CB1, bytes.fromhex('e8aa0c0400')   # CALL 0x56960",
+          "address": "0x15CB1"
+        },
+        {
+          "file": "src/asm/10_core_hooks.asm",
+          "line": 10,
+          "text": "kernel_init:",
+          "symbol": "kernel_init"
+        },
+        {
+          "file": "src/asm/11_patch_table.asm",
+          "line": 9,
+          "text": "apply_static_patches:",
+          "symbol": "apply_static_patches"
+        },
+        {
+          "file": "src/asm/10_core_hooks.asm",
+          "line": 107,
+          "text": "call    PATCH_ORIG_INIT"
+        }
+      ]
+    },
+    {
+      "title": "Stock vs mod",
+      "kind": "comparison",
+      "nodes": [
+        {
+          "label": "STOCK \u00b7 Retail initial call",
+          "citations": [
+            {
+              "file": "src/asm/10_core_hooks.asm",
+              "line": 10,
+              "text": "kernel_init:",
+              "symbol": "kernel_init"
+            }
+          ],
+          "highlight": false,
+          "id": "n0"
+        },
+        {
+          "label": "MOD \u00b7 Redirect to cave; install runtime patches; chain original init",
+          "citations": [
+            {
+              "file": "src/asm/10_core_hooks.asm",
+              "line": 10,
+              "text": "kernel_init:",
+              "symbol": "kernel_init"
+            }
+          ],
+          "highlight": true,
+          "id": "n1"
+        }
+      ],
+      "edges": [],
+      "caption": "Retail initial call. Redirect to cave; install runtime patches; chain original init.",
+      "citations": [
+        {
+          "file": "src/asm/10_core_hooks.asm",
+          "line": 10,
+          "text": "kernel_init:",
+          "symbol": "kernel_init"
+        },
+        {
+          "file": "src/asm/10_core_hooks.asm",
+          "line": 10,
+          "text": "kernel_init:",
+          "symbol": "kernel_init"
+        }
+      ]
+    }
+  ],
+  "costs": [
+    {
+      "text": "CPU: apply_static_patches walks patch_table once at boot. No independently owned per-frame GPU pass.",
+      "citations": [
+        {
+          "file": "src/asm/11_patch_table.asm",
+          "line": 9,
+          "text": "apply_static_patches:",
+          "symbol": "apply_static_patches"
+        },
+        {
+          "file": "src/asm/10_core_hooks.asm",
+          "line": 10,
+          "text": "kernel_init:",
+          "symbol": "kernel_init"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+# tools/aa_eval on the Windows side (the hw bridge runs  with the Windows Python).
+# Install once: py -m pip install -r mod\tools\aa_eval\requirements-windows.txt
+numpy
+opencv-python
+pillow
+flip-evaluator

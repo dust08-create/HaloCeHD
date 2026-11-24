@@ -1,0 +1,543 @@
+; GPU TIMING (PERF STATS overlay)
+; The NV2A stamps every visibility-test report with its nanosecond timer when
+; the report is written at the end of the pipeline (XDK: "use the timestamps
+; of a test before and after the operations to measure GPU time").
+; D3DDevice_EndVisibilityTest(slot) at 11 points of each frame = GPU time per
+; phase; BeginVisibilityTest right after it (clear + count) = samples written
+; per phase (Halo's lens-flare tests reset that counter inside LIT, so LIT
+; under-counts). The CPU TSC is read at the same points: a phase whose GPU
+; time ~ its CPU time is the GPU waiting for the CPU (PREP = light
+; visibility, OBJ = object setup, both CPU work).
+; Slots: GM_SLOT0 + set*GM_N + marker (REPORT SLOT REGISTRY below): 3 frame sets.
+; A set is read 2 frames later (non-blocking); incomplete sets are skipped.
+; Markers = CALLs in render_window 0x5D410 redirected through gm_* thunks:
+;   0 sky 0x17FCC0 | 1 after sky 0xD80C0 | 2 objects 0x5B760 |
+;   3 BSP first pass 0x54740 | 4 after it 0x60560 | 5 lightmaps 0x769D0 |
+;   6 after BSP passes 0x10C300 | 7 sun glow 0x606B0 |
+;   8/9 screen effect / scope convolution 0x6C460 entry/exit | 10 Present
+; Phases (marker k -> k+1): SKY PREP OBJ BSP1 LIT BSPN FX GLOW SCOPE HUD. the overlay's UPSC (dynamic-resolution upscale,
+; HY slots), IDLE (GPU idle in the limiter, LM slot) and CULL (CPU only) columns are not phases of this list: gpu_frame takes
+; UPSC and IDLE out of the phases that contain them (normally HUD), and the culler's CPU out of CLR / BSP1 (XS_BEGIN / XS_END below + g_wait_run).
+; ---------------------------------------------------------------------------
+%define D3D_BEGIN_VIS     0x181C00            ; stdcall
+%define D3D_END_VIS       0x181C30            ; stdcall(slot)
+%define D3D_VIS_ENTRY     0x181080            ; stdcall(slot) -> 16-byte report entry (ts64, count, status), status = -1
+%define D3D_GET_VIS       0x1810F0            ; stdcall(slot, *count, *ts64) -> 0 ok
+; 26 markers in render_window order (fine phases k -> k+1). A marker
+; whose call was skipped this frame (conditional pass) is back-filled with the
+; next issued one: its interval goes to the previous phase, its own phase = 0.
+GM_WB      equ 0                              ; rasterizer_window_begin 0x800E0 (main clear)
+GM_SKY     equ 1                              ; render_sky 0x17FCC0
+GM_PREP    equ 2                              ; 0xD80C0 (+0x92890)
+GM_OBJ     equ 3                              ; render_objects 0x5B760
+GM_BSP1    equ 4                              ; env first pass 0x54740
+GM_FLR     equ 5                              ; lens-flare tests 0x60560 (overlay FLARE)
+GM_LGT     equ 6                              ; dynamic lights 0x93C00
+GM_DC1     equ 7                              ; decals 0x7C200 (groups 1,2)
+GM_SHD     equ 8                              ; environment lightmap-shadow pass 0x758E0 (NOT the object shadows: those draw in OBJ)
+GM_DC2     equ 9                              ; decals 0x7C200 (groups 3,4)
+GM_SPL     equ 10                             ; 0x93DD0 (specular lights?)
+GM_P1      equ 11                             ; 0x769D0 + 0x54010
+GM_P2      equ 12                             ; 0x75780 + 0x54010
+GM_P3      equ 13                             ; 0x54010 (cb 0x627F0)
+GM_P4      equ 14                             ; 0x54010 (cb 0x627E0)
+GM_TRS     equ 15                             ; 0x54010 (transparent cb 0x62980)
+GM_P6      equ 16                             ; 0x74D10 + 0x54010 (cb 0x62270)
+GM_FXP     equ 17                             ; 0x10C300 .. 0x17F350
+GM_TR1     equ 18                             ; transparent_geometry_draw 0x5E270(1) + decals
+GM_WAT     equ 19                             ; 0x54C10
+GM_TR2     equ 20                             ; 0x5E270(0)
+GM_FOG     equ 21                             ; fog planes 0x73FD0 x2
+GM_POST    equ 22                             ; sun glow 0x606B0 .. interface
+GM_SCOPEA  equ 23
+GM_SCOPEB  equ 24
+GM_PRESENT equ 25
+GM_N       equ 26                             ; markers per frame
+GM_PH      equ 25                             ; fine phases per frame
+; ---------------------------------------------------------------------------
+; REPORT SLOT REGISTRY . The only list of NV2A report slots
+; (D3D_VIS_ENTRY 0x181080: slot -> 16-byte entry, page slot>>8 of 16, 0x000..0xFFF,
+; no bounds check). Add any new block here first.
+;   0x000..0x3FF  Halo lens flares (slot = flare index, cap cmp ecx,0x400 @0x5FE97) - NEVER use
+;   0x400..0x44D  GPU phase markers  GM_SLOT0 + set*GM_N + marker (3 sets x 26)   this file
+;   0x44E..0x450  LM limiter point     LM_SLOT0 + set       49_gpu_markers.asm
+;   0x451..0x4FF  free
+;   0x500..0x5FF  sky probe          SKY_SLOT0 + player*64 + tile (4 x 64; tile 0 only at 1x1)  46_sky.asm
+;   0x600..0x62F  GSPAN governor spans   GSPAN_G12_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
+;   0x630..0x63F  free
+;   0x640..0x66F  GSPAN AA1 spans     GSPAN_AA1_SLOT0 + set*16 + id*2 + end (3 sets x 8 ids x begin/end)  src/gpu_span.c
+;                 (ids 0..4 SEAM src/seam.c: id 4 the whole pass, metered while a stats overlay is on, ; 5 / 6 burst.c; 7 the SEAM contrast downsample, telem, )
+;   0x670..0x675  T0D2 end-of-frame fence probes (telem, , src/dev/t0d.c): 0x670 + set*2 + k, set = frame mod 3,
+;                 k 0 = gm_post, 1 = right after Present
+;   0x676..0x67F  free
+;   0x680..0x68F  CV0 culler v2 V0 fences (telem, , src/dev/cv0.c): 0x680 + set*4 + k, 4 record sets, k 0 = gm_post of
+;                 frame N, 1 = right before Present, 2 = right after Present, 3 = E (CALL render_windows @0xBCCC9) of frame N+1
+;   0x690..0x693  HYB culler hybrid fences (telem, , src/dev/occ_hyb.c): 0x690 + k head pass, 0x692 + k slot body (k = buffer)
+;   0x694..0x6FF  free
+;   0x700..0x702  OVL overlay GPU time   OVL_SLOT0 + set      30_res_modes.asm / 49_gpu_markers.asm
+;   0x710..0x715  HY upscale pair        HY_SLOT0 + set*2 + k 49_gpu_markers.asm
+;   0x720..0x722  PP post-Present        PP_SLOT0 + set       49_gpu_markers.asm
+;   0x730, 0x731  gocc fences            GOCC_SLOT / GOCC_SLOT2  src/dev/gocc.c
+;   0x732..0x734  reserved: governor micro-frame fence + begin / end markers (design r1 5.1)
+;                 T0d fence probes (telem, src/dev/t0d.c): 0x732 candidate (a), 0x733 candidate (b), 0x734 clock bound
+;   0x800..0xBFF  reserved: governor queries (1024)
+;   0xC00..0xFE7  SEAM alignment probe (telem, , src/seam.c; from ): 0xC00 + 5 * edge + count (200 edges x 5)
+;   0xFE8..0xFEE  SEAM depth sweep (telem, ): 0xFE8 + k (7 counts); one-shot, no set rotation
+;   0xFEF         SEAM fence (every flavour, , src/seam.c se_rep): a report behind SEAM's draws before a set is freed / the
+;                 LUT rewritten (plan §2.4 rule 1)
+;   0xFF0..0xFF3  SEAM clip ring fences (every flavour, , src/seam.c se_carm): one per ring slice
+;   0xFF4         SEAM frame-contrast service (every flavour, , src/seam_ctr.c sc_post): a report behind the 80 x 45
+;                 luma downsample; the CPU reads the target only after it came back
+;   0xFF5         SEAM contrast HIER refine (every flavour, round 8, src/seam_ctr.c sc_hpost)
+;   0xFF6..0xFFF  free (a slot >= 0x1000 overwrites dev+0x4CC: never)
+; tests/emu_perf.py "report slots " checks the marker / sky blocks stay out of 0x000..0x3FF;
+; tests/emu_gpu.py "span meter" checks the GSPAN blocks (inside their blocks, never 0x000..0x3FF, clear of the others).
+; ---------------------------------------------------------------------------
+GM_SLOT0   equ 0x400                          ; slots 0x400..0x44D (registry above)
+SKY_SLOT0  equ 0x500                          ; slots 0x500..0x5FF (registry above)
+GSPAN_G12_SLOT0 equ 0x600                     ; span meter (gpu_span.c GSPAN_G12_SLOT0; tests/emu_gpu.py compares)
+GSPAN_AA1_SLOT0 equ 0x640                     ; span meter (gpu_span.c GSPAN_AA1_SLOT0)
+; XS_BEGIN / XS_END : CPU time of one stretch of OUR work inside a phase (the culler's occ_fhook in CLR, occ_cull in
+; BSP1, the upscale in HUD): the net time (TSC minus the waits inside it) goes to the accumulator AND to g_wait_run, which the
+; phase CPU subtracts, so the work shows in its own column (CULL / UPSC) and not in the phase it ran in. FULL stats only
+; (set_pstats): while hidden each site costs one compare. Keeps eax / edx (flags only in TELEM builds, for T0D_PT).
+%macro XS_BEGIN 0                         ; TELEM: keeps every register and EFLAGS (T0D_PT 'a' sits right before the bracketed call)
+%ifdef TELEM
+    pushfd
+%endif
+    cmp     byte [set_pstats], 0
+    je      %%n
+    push    eax
+    push    edx
+    rdtsc
+    mov     [xs_c0], eax
+    mov     eax, [g_wait_run]
+    mov     [xs_w0], eax
+    pop     edx
+    pop     eax
+%%n:
+%ifdef TELEM
+    popfd
+%endif
+%endmacro
+%macro XS_END 1
+    cmp     byte [set_pstats], 0
+    je      %%n
+    push    eax
+    push    edx
+    rdtsc
+    sub     eax, [xs_c0]
+    mov     edx, [g_wait_run]
+    sub     edx, [xs_w0]
+    cmp     edx, eax
+    jbe     %%k
+    mov     edx, eax
+%%k:sub     eax, edx
+    add     [%1], eax
+    add     [g_wait_run], eax
+    pop     edx
+    pop     eax
+%%n:
+%endmacro
+ALIGN 4
+xs_c0:      dd 0
+xs_w0:      dd 0
+g_xs_cull:  dd 0                              ; TSC: culler work this stats period (taken by gpu_frame)
+g_xs_upsc:  dd 0                              ; TSC: dynamic-resolution upscale CPU (hy_gmark)
+%ifdef TELEM
+; (governor T0d, src/dev/t0d.c): a C point, only while the PC poke OCC_t0d_on != 0; every register and flag kept.
+; Args (cdecl): g_slow_pm, g_gcal, g_tl_burn (this frame's slow-down burn so far: native = wall - burn).
+%macro T0D_PT 1
+    pushfd
+    cmp     dword [OCC_t0d_on], 0
+    je      %%n
+    pushad
+    call    occ_xsave
+    push    dword [g_tl_burn]
+    push    dword [g_gcal]
+    push    dword [g_slow_pm]
+    call    %1
+    add     esp, 12
+    call    occ_xrest
+    popad
+%%n:
+%ifdef TELEM
+    popfd
+%endif
+%endmacro
+; (culler v2 V0, src/dev/cv0.c): the same kind of C point, only while the PC poke OCC_cv0_on != 0; every register and flag kept.
+%macro CV0_PT 1
+    pushfd
+    cmp     dword [OCC_cv0_on], 0
+    je      %%n
+    pushad
+    call    occ_xsave
+    push    dword [g_tl_burn]
+    push    dword [g_gcal]
+    push    dword [g_slow_pm]
+    call    %1
+    add     esp, 12
+    call    occ_xrest
+    popad
+%%n:
+    popfd
+%endmacro
+%ifdef OCC_HYB
+%macro HYB_CALL0 1                            ; C call while OCC_hyb_on != 0; every register and flag kept
+    pushfd
+    cmp     dword [OCC_hyb_on], 0
+    je      %%n
+    pushad
+    call    occ_xsave
+    call    %1
+    call    occ_xrest
+    popad
+%%n:
+    popfd
+%endmacro
+%macro HYB_E 0                                ; hyb_e(count, gcal) at CALL render_windows (count = its 2nd stdcall argument)
+    pushfd
+    cmp     dword [OCC_hyb_on], 0
+    je      %%n
+    pushad
+    call    occ_xsave
+    push    dword [g_gcal]
+    push    dword [esp + 4 + 32 + 4 + 8]      ; (gcal, pushad, pushfd, return address, arg 1)
+    call    OCC_hyb_e
+    add     esp, 8
+    call    occ_xrest
+    popad
+%%n:
+    popfd
+%endmacro
+%endif
+%macro CV0_CALL1 2                            ; C call(%2) while OCC_cv0_on != 0; every register and flag kept
+    pushfd
+    cmp     dword [OCC_cv0_on], 0
+    je      %%n
+    pushad
+    call    occ_xsave                         ; (gp registers untouched: %2 may be one)
+    push    %2
+    call    %1
+    add     esp, 4
+    call    occ_xrest
+    popad
+%%n:
+    popfd
+%endmacro
+; CALL 0x5DBC0 @0xBCCC9 (render_frame_windows -> render_windows, stdcall 6 args): T0d candidate (b), once a frame;
+; culler v2 point E (GPU position + E fence, src/dev/cv0.c cv0_pt_e)
+t0d_rw:
+    HOOK_ENTER t0d_rw
+%ifdef OCC_HYB
+    HYB_E                                     ; the hybrid depth pass (slot fill / head of N+1), first
+%endif
+    T0D_PT  OCC_t0d_pt_b
+    CV0_PT  OCC_cv0_pt_e
+    HOOK_EXIT t0d_rw
+%ifdef FLIGHTREC
+    pushfd                                    ; armed trap -> render_windows inside t163_inr (62_telem.asm)
+    cmp     dword [OCC_t163_on], 0
+    je      .t163n
+    popfd
+    jmp     t163_rw
+.t163n:
+    popfd
+%endif
+    jmp     0x05DBC0
+t0d_pr:                                       ; called right after D3D_PRESENT in present_hook (31_present_pacing.asm)
+    CV0_PT  OCC_cv0_pt_p1                     ; the fence right after Present first (then T0d's)
+    T0D_PT  OCC_t0d_pt_pr
+    ret
+cv0_p0:                                       ; called right before D3D_PRESENT in present_hook: the pre-flip fence
+    CV0_PT  OCC_cv0_pt_p0
+    ret
+%ifdef OCC_HYB
+hyb_p0:                                       ; right before D3D_PRESENT (after cv0_p0): D-STALL bind (not before a mode switch)
+    pushfd
+    cmp     dword [OCC_hyb_on], 0
+    je      .n
+    pushad
+    call    occ_xsave
+    push    dword [g_res_pending]
+    call    OCC_hyb_present
+    add     esp, 4
+    call    occ_xrest
+    popad
+.n: popfd
+    ret
+%endif
+%endif
+; thunk: CALL site in render_window -> marker, then the original target
+%macro GM_THUNK 3                             ; name, marker, original target
+%1:
+    HOOK_ENTER %1
+    push    dword %3
+    push    dword %2
+    HOOK_EXIT %1
+    jmp     gm_common
+%endmacro
+gm_wb:
+    HOOK_ENTER gm_wb
+%ifdef TELEM
+    T0D_PT  OCC_t0d_pt_wb                     ;
+%endif
+    call    hy_rtt_begin                      ; governor 3D into the hybrid temp (before window begin sets the target)
+    mov     byte [g_wb_flag], 1
+    call    sky_decide                        ; A4 (before the clear)
+    cmp     byte [OCC_arena_act], 0           ; RT 2..5 share RT 6's memory in the arena -> every window
+    je      .noar                             ; regenerates the water ripple map at its first water draw (stock: once per frame)
+    mov     byte [0x2E350D], 1
+.noar:
+    push    dword 0x0800E0
+    push    dword GM_WB
+    HOOK_EXIT gm_wb
+    jmp     gm_common
+gm_sky:
+    HOOK_ENTER gm_sky
+    mov     byte [g_wb_flag], 0
+%ifdef TELEM
+    T0D_PT  OCC_t0d_pt_a                      ; candidate (a), right after window begin
+%endif
+    XS_BEGIN
+    call    occ_fhook                         ; CPU occluder pass before the sky
+    XS_END  g_xs_cull                         ; (CULL column, not CLR)
+    call    clr_fix                           ;
+%ifdef TELEM
+    pushfd                                   ; the fh point must inherit the complete hook context
+    pushad
+    call    occ_xsave
+    call    OCC_b42_clear                     ; full colour-only probe, never tiled/skipped
+    call    occ_xrest
+    popad
+    popfd
+%endif
+%ifdef TELEM
+    T0D_PT  OCC_t0d_pt_fh                     ; the culler's CPU raster ends here
+%endif
+    push    dword 0x17FCC0
+    push    dword GM_SKY
+    HOOK_EXIT gm_sky
+    jmp     gm_common
+GM_THUNK gm_prep,  GM_PREP,  0x0D80C0
+gm_obj:
+    HOOK_ENTER gm_obj
+%ifdef TELEM
+    T0D_PT  OCC_t0d_pt_obj                    ; collection point (render_objects entry)
+%endif
+    push    dword 0x05B760
+    push    dword GM_OBJ
+    HOOK_EXIT gm_obj
+    jmp     gm_common
+gm_bsp1:
+    HOOK_ENTER gm_bsp1
+    push    dword 0x054740
+    push    dword GM_BSP1
+    HOOK_EXIT gm_bsp1
+    jmp     gm_common
+gm_bsp1e:
+    HOOK_ENTER gm_bsp1e
+    call    vis_poll                          ;
+    XS_BEGIN
+    call    occ_cull                          ; hidden env triangles -> degenerate
+    XS_END  g_xs_cull                         ; (CULL column, not BSP1)
+    call    sky_probe
+    push    dword 0x060560
+    push    dword GM_FLR
+    HOOK_EXIT gm_bsp1e
+    jmp     gm_common
+GM_THUNK gm_lgt,   GM_LGT,   0x093C00
+GM_THUNK gm_dc1,   GM_DC1,   0x07C200
+GM_THUNK gm_shd,   GM_SHD,   0x0758E0
+GM_THUNK gm_dc2,   GM_DC2,   0x07C200
+GM_THUNK gm_spl,   GM_SPL,   0x093DD0
+GM_THUNK gm_lmap,  GM_P1,    0x0769D0
+GM_THUNK gm_p2,    GM_P2,    0x075780
+GM_THUNK gm_p3,    GM_P3,    0x054010
+GM_THUNK gm_p4,    GM_P4,    0x054010
+GM_THUNK gm_trs,   GM_TRS,   0x054010
+GM_THUNK gm_p6,    GM_P6,    0x074D10
+GM_THUNK gm_bspe,  GM_FXP,   0x10C300
+GM_THUNK gm_tr1,   GM_TR1,   0x05E270
+GM_THUNK gm_wat,   GM_WAT,   0x054C10
+GM_THUNK gm_tr2,   GM_TR2,   0x05E270
+GM_THUNK gm_fog,   GM_FOG,   0x073FD0
+gm_post:
+    HOOK_ENTER gm_post
+%ifdef TELEM
+    cmp     dword [OCC_gocc_stage], 2         ; (stages 2-4)
+    jb      .np
+    cmp     dword [g_resolve_va], 0           ; (no MSAA yet: the AA depth is 2x / 4x)
+    jne     .np
+    pushad
+    call    occ_xsave
+    push    dword [g_res_H]
+    push    dword [g_res_W]
+    call    OCC_gocc_post
+    add     esp, 8
+    call    occ_xrest
+    popad
+.np:
+    cmp     dword [OCC_gpass_on], 0           ; (6): empty pass (PC poke, default off; debug builds only)
+    je      .ne
+    pushad
+    call    occ_xsave
+    call    OCC_gpass_run
+    call    occ_xrest
+    popad
+.ne:
+%ifdef OCC_HYB
+    HYB_CALL0 OCC_hyb_slot_arm                ; insertion point (a) - the slot word for N+1's depth pass
+%endif
+    T0D_PT  OCC_t0d_pt_gp                     ; end-of-frame fence probe (bit 32), after the 3D / the gpass
+    cmp     dword [OCC_burst_hook], 0         ; frame burst capturing: through .after (burst_post after
+    jne     .after                            ; the post-AA passes, before interface_draw)
+%endif
+    cmp     byte [OCC_g_seam_on], 0           ; SEAM (src/seam.c, the AA menu entry, ; res_compute sets it). Off: this
+    jne     .after                            ; compare + a not-taken branch is all it costs
+    push    dword 0x0606B0
+    push    dword GM_POST
+    HOOK_EXIT gm_post
+    jmp     gm_common
+.after:                                       ; the post-sun-glow hook (r3 §2.3): marker GM_POST as gm_common,
+    pushfd                                    ; sun glow 0x606B0 called here (same registers as through gm_common), then
+    pushad                                    ; the passes, before render_window goes on to interface_draw 0xD6B00
+    mov     eax, GM_POST                      ; (screen effects / scope, HUD, the dynamic-resolution upscale)
+    call    gpu_mark                          ; (EAX = sun glow's return value kept)
+    popad
+    popfd
+    call    0x0606B0
+    pushad
+    call    occ_xsave
+    cmp     byte [OCC_g_seam_on], 0           ; SEAM lines (src/seam.c), before burst_post (.after is also reached for
+    je      .nsm                              ; burst_hook with SEAM off)
+    xor     eax, eax                          ; vis: the stats overlay shows SEAM's ms (set_stats LIGHT / FULL, or set_pstats);
+    cmp     byte [set_pstats], 0              ; FPS-only stats (1) shows no SEAM field, so no timers / sums for it
+    setne   al
+    cmp     byte [set_stats], 2
+    jb      .nvis
+    mov     al, 1
+.nvis:
+    push    eax
+    push    dword [g_gcal]
+    push    dword [g_res_H]
+    push    dword [g_res_W]
+    call    OCC_fa_s_seam                     ; seam_post(W, H, gcal, vis) via its attribution stub (fa.c SEAM)
+    add     esp, 16
+.nsm:
+%ifdef TELEM
+    cmp     dword [OCC_burst_hook], 0         ; frame burst: copy the post-AA, pre-HUD crop (src/dev/burst.c).
+                                              ; KEEP IT THE LAST PASS HERE: it must see SEAM's output.
+                                              ; Read-only on Halo's targets: no depth bound, Z / stencil off.
+    je      .nbu
+    push    dword [g_gcal]
+    push    dword [g_res_H]
+    push    dword [g_res_W]
+    call    OCC_burst_post
+    add     esp, 12
+.nbu:
+%endif
+    call    occ_xrest
+    popad
+    HOOK_EXIT gm_post
+    ret
+gm_common:
+    HOOK_ENTER gm_common
+    pushfd
+    pushad
+    mov     eax, [esp + 36]
+    call    gpu_mark
+    popad
+    popfd
+    add     esp, 4
+    HOOK_EXIT gm_common
+    ret                                       ; -> target, which returns to render_window
+
+; entry JMP @0x6C460 (screen effect / scope convolution, stdcall 1 arg):
+; markers 23/24 around it so the old POST phase splits into GLOW / SCOPE / HUD
+scope_wrap:
+    HOOK_ENTER scope_wrap
+    push    eax
+    mov     eax, GM_SCOPEA
+    call    gpu_mark
+    pop     eax
+    push    dword [esp + 4]
+    call    .body                             ; stdcall: pops its argument (ret 4)
+    push    eax
+    mov     eax, GM_SCOPEB
+    call    gpu_mark
+    pop     eax
+    HOOK_EXIT scope_wrap
+    ret     4
+.body:
+    mov     eax, [esp + 4]                    ; displaced: mov eax,[esp+4]; sub esp,0x70
+    sub     esp, 0x70
+    jmp     0x06C467
+
+; (SEAM stage 0; the fix), every flavour: the mod mirror of the view constants hw 0..7. The device is
+; PUREDEVICE (CreateDevice 0x40 -> 0x50), so D3D keeps no constant shadow (0x1904C0 stays zero). The only writer
+; of hw 0..7 is rasterizer_set_view_constants 0x7E2F0 (static scan, review ): its one call
+; SetVertexShaderConstant(-96, rows, 8) at 0x7E40B comes here (PATCH_D32). The stub copies the 32 dwords D3D is about to push
+; (the same source buffer: bit-identical by construction) into g_vsm, records 0x7E2F0's (z0, z1), the window words 0x2FC6C0
+; (mirror pass, window index) and a sequence number (g_vsm_inf), keeps window 0's (-1, -1) upload outside the mirror pass in
+; g_vsm_win too, then tail-jumps to 0x183F90 with the stack as the call left it. No float, nothing pushed for D3D. ESI / EDI /
+; ECX are restored; EAX / EDX / flags are dead (0x183F90 reads only its stack arguments; 0x7E2F0 pops EDI / ESI / EBX next).
+; Cost: ~70 instructions per call, a handful of calls per frame (window begins, depth-hack set / reset pairs): < 2 us.
+; Entry stack: [esp] 0x7E410, +4 -96, +8 rows, +0xC 8; 0x7E2F0's own arguments z0 / z1 at +0xA0 / +0xA4.
+vsm_hook:
+    HOOK_ENTER vsm_hook
+    push    esi
+    push    edi
+    push    ecx
+    mov     esi, [esp + 0x14]                 ; rows (source of the push)
+    mov     edi, OCC_g_vsm
+    mov     ecx, 32
+    rep     movsd
+    mov     ecx, [esp + 0xAC]                 ; z0
+    mov     esi, [esp + 0xB0]                 ; z1
+    mov     edi, [0x2FC6C0]                   ; +0 mirror pass, +2 window index
+    mov     [OCC_g_vsm_inf], ecx
+    mov     [OCC_g_vsm_inf + 4], esi
+    mov     [OCC_g_vsm_inf + 8], edi
+    inc     dword [OCC_g_vsm_inf + 12]
+    test    edi, edi
+    jnz     .x
+    cmp     ecx, 0xBF800000                   ; (-1.0f, -1.0f): window begin's upload (0x801C2)
+    jne     .x
+    cmp     esi, ecx
+    jne     .x
+    mov     esi, OCC_g_vsm
+    mov     edi, OCC_g_vsm_win
+    mov     ecx, 32
+    rep     movsd
+.x: pop     ecx
+    pop     edi
+    pop     esi
+    HOOK_EXIT vsm_hook
+    jmp     0x183F90
+
+; every flavour: the node-row upload stamp. Halo's node conversion 0x7E530 (ESI = ctx {node array, u16 n @+4}; the only
+; static writer of its row buffer 0x278258..0x278A97, 44 nodes x 48 B) ends with SetVertexShaderConstant(-36 = hw 60, 0x278258, 3n)
+; at 0x7E5C9 (PATCH_D32 0x7E5CA), followed by RET. The stub only stamps {sequence, ctx, node array, n} into g_nup (seam_model.c:
+; sem_record copies Halo's converted rows instead of converting the matrices itself when the stamp is its draw's) and tail-jumps to
+; 0x183F90 with the stack as the call left it. CPU only: no D3D state, no copy, no float. EAX is kept; flags are dead (0x183F90
+; reads only its stack arguments, 0x7E530 returns next). ~12 instructions per object (+ the hw 60.. row coverage, g_c36[0]).
+nup_hook:
+    HOOK_ENTER nup_hook
+    push    eax
+    mov     [OCC_g_nup + 4], esi
+    mov     eax, [esi]
+    mov     [OCC_g_nup + 8], eax
+    movzx   eax, word [esi + 4]
+    mov     [OCC_g_nup + 12], eax
+    inc     dword [OCC_g_nup]
+    lea     eax, [eax + eax * 2]                ; g_c36[0] = max rows 0x7E530 uploaded since 0x7B742's last (the hw 60.. mirror)
+    cmp     eax, [OCC_g_c36]
+    jbe     .c36
+    mov     [OCC_g_c36], eax
+.c36:
+    pop     eax
+    HOOK_EXIT nup_hook
+    jmp     0x183F90
+
+; ---------------------------------------------------------------------------

@@ -1,0 +1,189 @@
+{
+ "_doc": "task 078 r1 / 078c: tune the GEAA BUDGET against the owner's playthrough notes (needs a 078c telem build: seam_sbud + the SM_SBPOKES, counters seam_sbs). The budget sheds only while the WHOLE frame is below the framerate target, so the sweep FORCES it to act: seam.sbud = a target override in us (078c: the STANDALONE controller; 25000 = 40 fps, 20000 = 50 fps on a 30 fps mode) makes every take below target and shows what the rule drops at a given level; run with the stock slow-down (ini cpu_slow=191 or hw.py command 1 = 1910) so frame / work are stock-like. base = budget OFF (sbud 1000000): ref_full stays the SEAM-full reference. Per take temporal.counter_rates -> budget.{below_target_frac, floor_hit_frac, eligible_*_per_frame, shed_per_frame {object, object_interior, bsp_interior, bsp_silhouette}, changes_per_object_s, level_end / max, logic_us_per_frame} next to the temporal pop score and FLIP vs 4X SS. Read per owner note (_notes): pick the config that removes the complaint with the smallest temporal / FLIP loss; the defaults move only after the stock-box ground truth (PROCESS). 078c: sbud 0 = the governor's lever (ADAPTIVE QUALITY on, the menu default): the 'lever' configs show what the governor sheds by itself at the stock slow-down; artificial memory pressure: seam_sweep_pressure.json.",
+ "_notes": {
+  "far buildings / cliffs crawl or shimmer once shedding starts": "bsp_late: BSP base key 32 (BSP after small objects) or bsp_off (sbb 255)",
+  "distant bipeds / vehicles lose their outline too early": "obj_dist_w0 (sbd 16: distance does not order) or near_8u (floor to 8 units)",
+  "flat-ground / low-contrast jaggies become visible when shed": "contrast_w1 (sbw 1) or eth_8 (fewer records eligible)",
+  "high-contrast distant edges (sky line) lose AA": "eth_8 (pen 0 needs distance class 8: ~64 units) or bsp_late",
+  "popping when a shed object comes back": "hold_30 (sbh 30) or igap_8 (interior stage twice as long before the silhouette goes)",
+  "shedding starts too late / the frame stays under target": "work_85 (sbq 85) or late_102 (sbt 102)",
+  "too much shed in busy scenes (floor hits rare, quality drops)": "eth_8 / near_8u (a larger floor)",
+  "the governor sheds GEAA too late / too little (lever mode)": "lever_first (sbgo 1), lever_band8 (sbgs 8) or lever_late100 (sbgl 100)",
+  "memory pressure (battle1: working set ~709 KB > the 512 KB pool) costs frame time": "seam_sweep_pressure.json; here: memory trigger aggressive (sbm 3)"
+ },
+ "name": "s78-geaa-tune",
+ "build": "",
+ "scenes": [
+  "beach",
+  "battle1",
+  "b30_battle",
+  "flood1"
+ ],
+ "base": {
+  "seam.src": 15,
+  "seam.drop": 0,
+  "?seam.ctr": 0,
+  "seam.sbud": 1000000,
+  "seam.sbp": 0,
+  "seam.sbw": 0,
+  "seam.sbd": 0,
+  "seam.sbe": 0,
+  "seam.sbn": 0,
+  "seam.sbb": 0,
+  "seam.sbi": 0,
+  "seam.sbh": 0,
+  "seam.sbr": 0,
+  "seam.sbt": 0,
+  "seam.sbq": 0,
+  "seam.sbu": 0,
+  "seam.sbm": 0,
+  "seam.sbk": 0,
+  "seam.sbgs": 0,
+  "seam.sbgu": 0,
+  "seam.sbgr": 0,
+  "seam.sbgl": 0,
+  "seam.sbgo": 0,
+  "seam.sbgx": 0
+ },
+ "mode": "ofat",
+ "factors": {},
+ "configs": [
+  {
+   "name": "defaults @ 40 fps target",
+   "knobs": {
+    "seam.sbud": 25000
+   }
+  },
+  {
+   "name": "defaults @ 50 fps target",
+   "knobs": {
+    "seam.sbud": 20000
+   }
+  },
+  {
+   "name": "bsp_off: BSP never sheds (sbb 255)",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbb": 255
+   }
+  },
+  {
+   "name": "bsp_late: BSP base key 32",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbb": 32
+   }
+  },
+  {
+   "name": "bsp_early: BSP base key 16",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbb": 16
+   }
+  },
+  {
+   "name": "eth_4: more eligible (pen + dcl >= 4)",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbe": 4
+   }
+  },
+  {
+   "name": "eth_8: fewer eligible (pen + dcl >= 8)",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbe": 8
+   }
+  },
+  {
+   "name": "near_8u: floor to 8 units (sbn 6)",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbn": 6
+   }
+  },
+  {
+   "name": "contrast_w1 (sbw 1)",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbw": 1
+   }
+  },
+  {
+   "name": "contrast_w4 (sbw 4)",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbw": 4
+   }
+  },
+  {
+   "name": "obj_dist_w0: distance not in the order (sbd 16)",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbd": 16
+   }
+  },
+  {
+   "name": "obj_dist_w2 (sbd 2)",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbd": 2
+   }
+  },
+  {
+   "name": "igap_8: interior stage 8 units",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbi": 8
+   }
+  },
+  {
+   "name": "hold_30 (sbh 30)",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbh": 30
+   }
+  },
+  {
+   "name": "work_85 (sbq 85)",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbq": 85
+   }
+  },
+  {
+   "name": "memory trigger aggressive (sbm 3: rebuilds >= 3% of the target the frame waits for)",
+   "knobs": {
+    "seam.sbud": 25000,
+    "seam.sbm": 3
+   }
+  },
+  {
+   "name": "lever: the governor's GEAA lever at its defaults (sbud 0, ADAPTIVE QUALITY on)",
+   "knobs": {
+    "seam.sbud": 0
+   }
+  },
+  {
+   "name": "lever_first: GEAA first in the governor's order (sbgo 1)",
+   "knobs": {
+    "seam.sbud": 0,
+    "seam.sbgo": 1
+   }
+  },
+  {
+   "name": "lever_band8: 8 key units per governor step (sbgs 8)",
+   "knobs": {
+    "seam.sbud": 0,
+    "seam.sbgs": 8
+   }
+  },
+  {
+   "name": "lever_late100: GEAA steps from 100% of the target (sbgl 100)",
+   "knobs": {
+    "seam.sbud": 0,
+    "seam.sbgl": 100
+   }
+  }
+ ]
+}

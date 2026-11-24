@@ -1,0 +1,9073 @@
+{
+ "build": "v2.16-m149",
+ "scene": "b30_battle",
+ "modes": "baseline,crack_magenta,clr_on,geaa_off,dynres_native,interp_off,rtt_off,msaa2x",
+ "rx": 9600,
+ "crop": "1280x720+0+0",
+ "time": "2026-11-16 15:08:54",
+ "calm": true,
+ "calm_pan": false,
+ "freeze_step": 0,
+ "map_file": null,
+ "references": null,
+ "repeat": 3,
+ "takes": [
+  {
+   "mode": "baseline",
+   "take": "b0",
+   "repeat": 0,
+   "dir": "r000/baseline/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reference",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2178,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2178,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2178,
+     "timer_words": [
+      2,
+      2178
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 349.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 181.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1414
+   }
+  },
+  {
+   "mode": "crack_magenta",
+   "take": "b0",
+   "repeat": 0,
+   "dir": "r000/crack_magenta/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "b42_magenta": 1,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2177,
+      "timer_words": [
+       2,
+       2177
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2177,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2177,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2177,
+      "timer_words": [
+       2,
+       2177
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2177,
+      "timer_words": [
+       2,
+       2177
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2177,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2177,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2177,
+     "timer_words": [
+      2,
+      2177
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 366.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 357.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1377
+   }
+  },
+  {
+   "mode": "clr_on",
+   "take": "b0",
+   "repeat": 0,
+   "dir": "r000/clr_on/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 254,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2163,
+      "timer_words": [
+       1,
+       2163
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2163,
+       "delta": -15,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.0",
+       "reference": 2,
+       "reload": 1,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2163,
+       "delta": -15,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2163,
+      "timer_words": [
+       1,
+       2163
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2163,
+      "timer_words": [
+       1,
+       2163
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2163,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2163,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2163,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2163,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2163,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2163,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2163,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2163,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2163,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2163,
+     "timer_words": [
+      1,
+      2163
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 126,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 406.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 242.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1381
+   }
+  },
+  {
+   "mode": "geaa_off",
+   "take": "b0",
+   "repeat": 0,
+   "dir": "r000/geaa_off/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 0,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2182,
+      "timer_words": [
+       2,
+       2182
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2182,
+       "delta": 4,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2182,
+       "delta": 4,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2182,
+      "timer_words": [
+       2,
+       2182
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2182,
+      "timer_words": [
+       2,
+       2182
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2182,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2182,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2182,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2182,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2182,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2182,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2182,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2182,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2182,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2182,
+     "timer_words": [
+      2,
+      2182
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 0,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 377.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 240.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1883
+   }
+  },
+  {
+   "mode": "dynres_native",
+   "take": "b0",
+   "repeat": 0,
+   "dir": "r000/dynres_native/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2174,
+      "timer_words": [
+       1,
+       2174
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2174,
+       "delta": -4,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.0",
+       "reference": 2,
+       "reload": 1,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2174,
+       "delta": -4,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2174,
+      "timer_words": [
+       1,
+       2174
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2174,
+      "timer_words": [
+       1,
+       2174
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2174,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2174,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2174,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2174,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2174,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2174,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2174,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2174,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2174,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2174,
+     "timer_words": [
+      1,
+      2174
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 343.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 349.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1362
+   }
+  },
+  {
+   "mode": "interp_off",
+   "take": "b0",
+   "repeat": 0,
+   "dir": "r000/interp_off/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 0,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2181,
+      "timer_words": [
+       1,
+       2181
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2181,
+       "delta": 3,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.0",
+       "reference": 2,
+       "reload": 1,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2181,
+       "delta": 3,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2181,
+      "timer_words": [
+       1,
+       2181
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2181,
+      "timer_words": [
+       1,
+       2181
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2181,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2181,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2181,
+     "timer_words": [
+      1,
+      2181
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 0,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 320.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 176.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1393
+   }
+  },
+  {
+   "mode": "rtt_off",
+   "take": "b0",
+   "repeat": 0,
+   "dir": "r000/rtt_off/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 0,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2178,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2178,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2178,
+     "timer_words": [
+      2,
+      2178
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 0,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "note": "RTT inactive at native size; repeat from an owner upscale/dynamic baseline",
+   "spx": {
+    "dec_tested": 390.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 199.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1400
+   }
+  },
+  {
+   "mode": "msaa2x",
+   "take": "b0",
+   "repeat": 0,
+   "dir": "r000/msaa2x/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 1,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2181,
+      "timer_words": [
+       1,
+       2181
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2181,
+       "delta": 3,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.0",
+       "reference": 2,
+       "reload": 1,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2181,
+       "delta": 3,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2181,
+      "timer_words": [
+       1,
+       2181
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2181,
+      "timer_words": [
+       1,
+       2181
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2181,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2181,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2181,
+     "timer_words": [
+      1,
+      2181
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 1,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 406.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 219.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1487
+   }
+  },
+  {
+   "mode": "baseline",
+   "take": "b0",
+   "repeat": 1,
+   "dir": "r001/baseline/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2182,
+      "timer_words": [
+       1,
+       2182
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2182,
+       "delta": 4,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.0",
+       "reference": 2,
+       "reload": 1,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2182,
+       "delta": 4,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2182,
+      "timer_words": [
+       1,
+       2182
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2182,
+      "timer_words": [
+       1,
+       2182
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2182,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2182,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2182,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2182,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2182,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2182,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2182,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2182,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2182,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2182,
+     "timer_words": [
+      1,
+      2182
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 362.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 468.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1501
+   }
+  },
+  {
+   "mode": "crack_magenta",
+   "take": "b0",
+   "repeat": 1,
+   "dir": "r001/crack_magenta/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "b42_magenta": 1,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2176,
+      "timer_words": [
+       2,
+       2176
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2176,
+       "delta": -2,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2176,
+       "delta": -2,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2176,
+      "timer_words": [
+       2,
+       2176
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2176,
+      "timer_words": [
+       2,
+       2176
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2176,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2176,
+     "timer_words": [
+      2,
+      2176
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 372.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 267.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1453
+   }
+  },
+  {
+   "mode": "clr_on",
+   "take": "b0",
+   "repeat": 1,
+   "dir": "r001/clr_on/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 254,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2196,
+      "timer_words": [
+       2,
+       2196
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2196,
+       "delta": 18,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2196,
+       "delta": 18,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2196,
+      "timer_words": [
+       2,
+       2196
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2196,
+      "timer_words": [
+       2,
+       2196
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2196,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2196,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2196,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2196,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2196,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2196,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2196,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2196,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2196,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2196,
+     "timer_words": [
+      2,
+      2196
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 126,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 381.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 278.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1384
+   }
+  },
+  {
+   "mode": "geaa_off",
+   "take": "b0",
+   "repeat": 1,
+   "dir": "r001/geaa_off/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 0,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2180,
+      "timer_words": [
+       2,
+       2180
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2180,
+       "delta": 2,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2180,
+       "delta": 2,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2180,
+      "timer_words": [
+       2,
+       2180
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2180,
+      "timer_words": [
+       2,
+       2180
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2180,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2180,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2180,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2180,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2180,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2180,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2180,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2180,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2180,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2180,
+     "timer_words": [
+      2,
+      2180
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 0,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 356.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 204.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1881
+   }
+  },
+  {
+   "mode": "dynres_native",
+   "take": "b0",
+   "repeat": 1,
+   "dir": "r001/dynres_native/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2176,
+      "timer_words": [
+       1,
+       2176
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2176,
+       "delta": -2,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.0",
+       "reference": 2,
+       "reload": 1,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2176,
+       "delta": -2,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2176,
+      "timer_words": [
+       1,
+       2176
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2176,
+      "timer_words": [
+       1,
+       2176
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2176,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2176,
+     "timer_words": [
+      1,
+      2176
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 407.0,
+    "dec_skipped": 2.0,
+    "ptl_tested": 264.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1364
+   }
+  },
+  {
+   "mode": "interp_off",
+   "take": "b0",
+   "repeat": 1,
+   "dir": "r001/interp_off/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 0,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2170,
+      "timer_words": [
+       2,
+       2170
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2170,
+       "delta": -8,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2170,
+       "delta": -8,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2170,
+      "timer_words": [
+       2,
+       2170
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2170,
+      "timer_words": [
+       2,
+       2170
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2170,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2170,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2170,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2170,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2170,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2170,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2170,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2170,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2170,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2170,
+     "timer_words": [
+      2,
+      2170
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 0,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 355.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 329.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1409
+   }
+  },
+  {
+   "mode": "rtt_off",
+   "take": "b0",
+   "repeat": 1,
+   "dir": "r001/rtt_off/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 0,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2177,
+      "timer_words": [
+       2,
+       2177
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2177,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2177,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2177,
+      "timer_words": [
+       2,
+       2177
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2177,
+      "timer_words": [
+       2,
+       2177
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2177,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2177,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2177,
+     "timer_words": [
+      2,
+      2177
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 0,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "note": "RTT inactive at native size; repeat from an owner upscale/dynamic baseline",
+   "spx": {
+    "dec_tested": 381.0,
+    "dec_skipped": 2.0,
+    "ptl_tested": 203.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1371
+   }
+  },
+  {
+   "mode": "msaa2x",
+   "take": "b0",
+   "repeat": 1,
+   "dir": "r001/msaa2x/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 1,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2181,
+      "timer_words": [
+       2,
+       2181
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2181,
+       "delta": 3,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2181,
+       "delta": 3,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2181,
+      "timer_words": [
+       2,
+       2181
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2181,
+      "timer_words": [
+       2,
+       2181
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2181,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2181,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2181,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2181,
+     "timer_words": [
+      2,
+      2181
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 1,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 395.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 327.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1435
+   }
+  },
+  {
+   "mode": "baseline",
+   "take": "b0",
+   "repeat": 2,
+   "dir": "r002/baseline/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2183,
+      "timer_words": [
+       2,
+       2183
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2183,
+       "delta": 5,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2183,
+       "delta": 5,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2183,
+      "timer_words": [
+       2,
+       2183
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2183,
+      "timer_words": [
+       2,
+       2183
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2183,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2183,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2183,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2183,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2183,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2183,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2183,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2183,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2183,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2183,
+     "timer_words": [
+      2,
+      2183
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 367.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 295.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1357
+   }
+  },
+  {
+   "mode": "crack_magenta",
+   "take": "b0",
+   "repeat": 2,
+   "dir": "r002/crack_magenta/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "b42_magenta": 1,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2180,
+      "timer_words": [
+       1,
+       2180
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2180,
+       "delta": 2,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.0",
+       "reference": 2,
+       "reload": 1,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2180,
+       "delta": 2,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2180,
+      "timer_words": [
+       1,
+       2180
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2180,
+      "timer_words": [
+       1,
+       2180
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2180,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2180,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2180,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2180,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2180,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2180,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2180,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2180,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2180,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2180,
+     "timer_words": [
+      1,
+      2180
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 336.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 416.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1383
+   }
+  },
+  {
+   "mode": "clr_on",
+   "take": "b0",
+   "repeat": 2,
+   "dir": "r002/clr_on/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 254,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2176,
+      "timer_words": [
+       1,
+       2176
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2176,
+       "delta": -2,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.0",
+       "reference": 2,
+       "reload": 1,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2176,
+       "delta": -2,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2176,
+      "timer_words": [
+       1,
+       2176
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2176,
+      "timer_words": [
+       1,
+       2176
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2176,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2176,
+     "timer_words": [
+      1,
+      2176
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 126,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 332.0,
+    "dec_skipped": 2.0,
+    "ptl_tested": 210.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1407
+   }
+  },
+  {
+   "mode": "geaa_off",
+   "take": "b0",
+   "repeat": 2,
+   "dir": "r002/geaa_off/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 0,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2176,
+      "timer_words": [
+       2,
+       2176
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2176,
+       "delta": -2,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2176,
+       "delta": -2,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2176,
+      "timer_words": [
+       2,
+       2176
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2176,
+      "timer_words": [
+       2,
+       2176
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2176,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2176,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2176,
+     "timer_words": [
+      2,
+      2176
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 0,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 381.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 266.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1881
+   }
+  },
+  {
+   "mode": "dynres_native",
+   "take": "b0",
+   "repeat": 2,
+   "dir": "r002/dynres_native/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2161,
+      "timer_words": [
+       1,
+       2161
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2161,
+       "delta": -17,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.0",
+       "reference": 2,
+       "reload": 1,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2161,
+       "delta": -17,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2161,
+      "timer_words": [
+       1,
+       2161
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2161,
+      "timer_words": [
+       1,
+       2161
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2161,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2161,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2161,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2161,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2161,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2161,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2161,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2161,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2161,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2161,
+     "timer_words": [
+      1,
+      2161
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 340.0,
+    "dec_skipped": 2.0,
+    "ptl_tested": 183.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1381
+   }
+  },
+  {
+   "mode": "interp_off",
+   "take": "b0",
+   "repeat": 2,
+   "dir": "r002/interp_off/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 0,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2177,
+      "timer_words": [
+       2,
+       2177
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2177,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2177,
+       "delta": -1,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2177,
+      "timer_words": [
+       2,
+       2177
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2177,
+      "timer_words": [
+       2,
+       2177
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2177,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2177,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2177,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2177,
+     "timer_words": [
+      2,
+      2177
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 0,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 351.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 129.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1439
+   }
+  },
+  {
+   "mode": "rtt_off",
+   "take": "b0",
+   "repeat": 2,
+   "dir": "r002/rtt_off/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 0,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 9,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2206,
+      "timer_words": [
+       2,
+       2206
+      ]
+     },
+     "differences": [
+      {
+       "field": "tick",
+       "reference": 2178,
+       "reload": 2206,
+       "delta": 28,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      },
+      {
+       "field": "timer_words.1",
+       "reference": 2178,
+       "reload": 2206,
+       "delta": 28,
+       "tolerance": 0,
+       "policy": "diagnostic only",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2206,
+      "timer_words": [
+       2,
+       2206
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2206,
+      "timer_words": [
+       2,
+       2206
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2206,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2206,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2206,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2206,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2206,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2206,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2206,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2206,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2206,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2206,
+     "timer_words": [
+      2,
+      2206
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 9,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 0,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "note": "RTT inactive at native size; repeat from an owner upscale/dynamic baseline",
+   "spx": {
+    "dec_tested": 357.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 120.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1408
+   }
+  },
+  {
+   "mode": "msaa2x",
+   "take": "b0",
+   "repeat": 2,
+   "dir": "r002/msaa2x/b0",
+   "trigger": null,
+   "k": 3,
+   "pokes": {
+    "g_ip_en": 1,
+    "g_hy_rtt": 1,
+    "g_popts_mask": 255,
+    "g_popts_last": 255,
+    "set_res_sp": 3,
+    "set_dyn_sp": 0,
+    "g_seam_force": 0,
+    "set_popts": 0,
+    "g_gov_en": 0,
+    "g_slow_pm": 1000,
+    "seam_dbg": 0,
+    "seam_sbud": 0,
+    "set_msaa_sp": 1,
+    "set_occ": 1,
+    "b42_magenta": 0
+   },
+   "calm_checks": [
+    {
+     "phase": "reload",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "during capture",
+     "ok": true,
+     "reference": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "reload": {
+      "camera": [
+       -59.31331253051758,
+       34.447269439697266,
+       2.027374267578125
+      ],
+      "forward": [
+       0.16609333455562592,
+       -0.9856500029563904,
+       0.03011847659945488
+      ],
+      "up": [
+       -0.005004748702049255,
+       0.029699750244617462,
+       0.9995463490486145
+      ],
+      "fov": 1.2217304706573486,
+      "player": [
+       -59.313313,
+       34.447269,
+       1.407374
+      ],
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "map": "b30",
+      "build": "v2.16-m149",
+      "bsp": 0,
+      "tick": 2178,
+      "timer_words": [
+       2,
+       2178
+      ]
+     },
+     "differences": []
+    },
+    {
+     "phase": "burst start",
+     "ok": true,
+     "reference": {
+      "tick": 2178,
+      "yaw": 4.879332065582275,
+      "pitch": 0.0301230326294899,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": [
+      {
+       "field": "yaw",
+       "reference": 4.879332065582275,
+       "reload": 4.879332,
+       "delta": -6.558227561015428e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      },
+      {
+       "field": "pitch",
+       "reference": 0.0301230326294899,
+       "reload": 0.030123,
+       "delta": -3.262948989821157e-08,
+       "tolerance": 1e-05,
+       "policy": "compare",
+       "accepted": true
+      }
+     ]
+    },
+    {
+     "phase": "within burst frame 0",
+     "ok": true,
+     "reference": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 1",
+     "ok": true,
+     "reference": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    },
+    {
+     "phase": "within burst frame 2",
+     "ok": true,
+     "reference": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "reload": {
+      "tick": 2178,
+      "yaw": 4.879332,
+      "pitch": 0.030123,
+      "x": 0,
+      "y": 0,
+      "rw": 1280,
+      "rh": 720
+     },
+     "differences": []
+    }
+   ],
+   "src": "final+g0",
+   "info": {
+    "frozen": true,
+    "pose": {
+     "tick": 2178,
+     "yaw": 4.879332,
+     "pitch": 0.030123,
+     "x": 0,
+     "y": 0,
+     "rw": 1280,
+     "rh": 720
+    },
+    "reference": {
+     "camera": [
+      -59.31331253051758,
+      34.447269439697266,
+      2.027374267578125
+     ],
+     "forward": [
+      0.16609333455562592,
+      -0.9856500029563904,
+      0.03011847659945488
+     ],
+     "up": [
+      -0.005004748702049255,
+      0.029699750244617462,
+      0.9995463490486145
+     ],
+     "fov": 1.2217304706573486,
+     "player": [
+      -59.313313,
+      34.447269,
+      1.407374
+     ],
+     "yaw": 4.879332065582275,
+     "pitch": 0.0301230326294899,
+     "map": "b30",
+     "build": "v2.16-m149",
+     "bsp": 0,
+     "tick": 2178,
+     "timer_words": [
+      2,
+      2178
+     ]
+    },
+    "sample_phase": "post_load_60_presents_pre_arm"
+   },
+   "effective": {
+    "g_res_cur": 3,
+    "g_res_W": 1280,
+    "g_res_H": 720,
+    "g_ir": 0,
+    "g_res_msidx": 1,
+    "g_clr_color": 10396365,
+    "g_res_last_hr": 0,
+    "occ_sky_res": 5,
+    "ovf_sky_n": 5,
+    "ovf_sky_keep": 371,
+    "g_rtt_on": 0,
+    "g_hy_rtt": 1,
+    "g_ip_en": 1,
+    "g_popts_eff": 127,
+    "g_occ_on": 2,
+    "g_sky_skip_now": 0
+   },
+   "spx": {
+    "dec_tested": 360.0,
+    "dec_skipped": 1.0,
+    "ptl_tested": 172.0,
+    "ptl_skipped": 0.0,
+    "ptl_faded": 0.0,
+    "ptl_kept_min": 0.0,
+    "frames": 1518
+   }
+  }
+ ],
+ "errors": [],
+ "calm_policy": {
+  "view_tolerances": {
+   "camera": 0.0001,
+   "player": 0.0001,
+   "yaw": 1e-05,
+   "pitch": 1e-05,
+   "forward": 1e-05,
+   "up": 1e-05,
+   "fov": 1e-05
+  },
+  "burst_tolerances": {
+   "yaw": 1e-05,
+   "pitch": 1e-05
+  },
+  "sample_phase": "post_load_60_presents_pre_arm",
+  "tick": "exact within take; relative to frozen start for pairing; diagnostic across loads"
+ },
+ "route": null,
+ "orig": {
+  "set_popts": 1,
+  "g_gov_en": 1,
+  "g_slow_pm": 1000,
+  "seam_hyb": 0,
+  "seam_hyf": 0,
+  "seam_src": 15,
+  "seam_sigma": 0,
+  "seam_sbud": 0,
+  "seam_dbg": 0,
+  "set_msaa_sp": 9,
+  "spx_on": 3,
+  "g_ip_en": 1,
+  "g_hy_rtt": 1,
+  "g_popts_mask": 255,
+  "g_popts_eff": 255,
+  "g_popts_last": 1,
+  "set_res_sp": 3,
+  "set_dyn_sp": 0,
+  "set_occ": 1,
+  "g_seam_force": 0,
+  "b42_magenta": 0,
+  "g_b42_stop_tick": 0
+ },
+ "supported_modes": [
+  "baseline",
+  "crack_magenta",
+  "clr_on",
+  "geaa_off",
+  "dynres_native",
+  "interp_off",
+  "rtt_off",
+  "msaa2x"
+ ],
+ "k": 3,
+ "survey": "survey",
+ "restore": {
+  "seam_hyb": 0,
+  "g_slow_pm": 1000,
+  "seam_sbud": 0,
+  "seam_dbg": 0,
+  "set_popts": 1,
+  "g_gov_en": 1,
+  "g_seam_force": 0,
+  "set_msaa_sp": 9,
+  "seam_src": 15,
+  "seam_hyf": 0,
+  "seam_sigma": 0,
+  "spx_on": 3,
+  "g_b42_stop_tick": 0,
+  "b42_magenta": 0,
+  "g_ip_en": 1,
+  "g_hy_rtt": 1,
+  "g_popts_mask": 255,
+  "set_res_sp": 3,
+  "set_dyn_sp": 0,
+  "set_occ": 1,
+  "g_popts_last": 1
+ }
+}

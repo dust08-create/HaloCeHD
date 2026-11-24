@@ -1,0 +1,118 @@
+{
+  "shadows": [
+    "src/features/shadows.*",
+    "src/stock/thunks_shadows.asm"
+  ],
+  "culler": [
+    "src/occ.c",
+    "src/occ_cull.c",
+    "src/occ_draw.c",
+    "src/dev/occ_hyb.c",
+    "src/occ_level.c",
+    "src/occ_objects.c",
+    "src/occ_raster.c",
+    "src/occ_scenery.c",
+    "src/occ_tests.c",
+    "src/dev/gocc.c",
+    "src/dev/cv0.c",
+    "src/asm/45_occ_glue.asm",
+    "src/asm/52_cbsp.asm"
+  ],
+  "geaa": [
+    "src/seam*.c",
+    "src/seam*.h",
+    "src/dev/ea_skin.c"
+  ],
+  "gpu": [
+    "src/gpu_ctx.c",
+    "src/gpu_own.c",
+    "src/dev/gpu_pass.c",
+    "src/gpu_push.c",
+    "src/gpu_quad.c",
+    "src/gpu_rs.c",
+    "src/gpu_span.c",
+    "src/gpu_surf.c",
+    "src/occ_pbj.c",
+    "src/asm/30_res_modes.asm",
+    "src/asm/32_res_switch.asm",
+    "src/asm/33_dyn_res.asm",
+    "src/asm/34_msaa_resolve.asm",
+    "src/asm/35_hybrid_480w.asm",
+    "src/asm/36_tex_filter.asm",
+    "src/asm/40_gpu_timing.asm",
+    "src/asm/41_clear.asm",
+    "src/asm/48_alpha_test.asm",
+    "src/asm/49_gpu_markers.asm",
+    "src/asm/50_zoom.asm"
+  ],
+  "memory": [
+    "src/dev/mem64.c",
+    "src/gpu_arena.c",
+    "src/asm/51_fb_pool.asm"
+  ],
+  "governor": [
+    "src/gov.c",
+    "src/asm/42_gov_glue_ab.asm",
+    "src/asm/47_waits_limiter.asm",
+    "src/asm/53_cpu_levers.asm"
+  ],
+  "frame": [
+    "src/tick.c",
+    "src/interp.c",
+    "src/fa.c",
+    "src/asm/31_present_pacing.asm"
+  ],
+  "dev": [
+    "src/dev/telem.c",
+    "src/dev/prof.c",
+    "src/dev/fr.c",
+    "src/fr_state.c",
+    "src/dev/burst.c",
+    "src/dev/t0d.c",
+    "src/asm/60_debug_tools.asm",
+    "src/asm/61_stats.asm",
+    "src/dev/62_telem.asm",
+    "src/dev/63_tick_study.asm"
+  ],
+  "playtest": [
+    "src/playtest/playtest.c",
+    "src/playtest/64_playtest.asm"
+  ],
+  "crash": [
+    "src/dev/hang.c",
+    "src/dev/trap163.c",
+    "src/asm/70_crash.asm"
+  ],
+  "filesystem": [
+    "src/fsx.c",
+    "src/shotfs.c"
+  ],
+  "fx": [
+    "src/asm/43_lights.asm",
+    "src/asm/46_sky.asm"
+  ],
+  "hal": [
+    "src/hal/*"
+  ],
+  "stock": [
+    "src/stock/stock.h"
+  ],
+  "build": [
+    "src/halo720.asm",
+    "src/asm/00_header.asm",
+    "src/asm/10_core_hooks.asm",
+    "src/asm/11_patch_table.asm",
+    "src/asm/20_menu.asm",
+    "src/asm/80_data.asm",
+    "src/helpers.h",
+    "src/game_helpers.h"
+  ],
+  "tooling": [
+    "tools/*",
+    "tools/ctx/*",
+    "tools/re/*",
+    "tools/re/doom3/*",
+    "tools/aa_eval/*",
+    "tools/measure/*"
+  ]
+}

@@ -1,0 +1,47 @@
+# governor
+
+## Purpose
+
+Measure the work limiting frame rate (`gov_frame`).
+Choose quality or CPU-work changes that can improve the frame (`gov_frame`).
+Keep or undo changes according to measured benefit (`lr_*`, `gcs_*`).
+
+## Owns
+
+`src/gov.c`, governor assembly glue, wait accounting and CPU-lever wrappers.
+`gov_meter`, `gov_ph`, `gov_slack_us`, lever registry `lr_ord` and per-window decisions are governor data.
+D3D wait 0x1882D0, vblank 0x181170 and Halo Sleep 0x12EBB are metered by the wait wrappers (`src/asm/47_waits_limiter.asm`).
+
+Files: `src/asm/42_gov_glue_ab.asm`, `src/asm/47_waits_limiter.asm`, `src/asm/53_cpu_levers.asm`, `src/gov.c`.
+
+## Does NOT own
+
+A separate deadline scheduler is the required architecture, not another name for this governor.
+Feature eligibility, memory placement and the user’s culler enable remain with their owners (`sb_obj`, `ar_place`, `GL_OCC`).
+
+## Entry points and who calls them
+
+Present/pacing assembly calls `gov_step`, which supplies frame and GPU-span inputs to `gov_frame`.
+Assembly consumes lever outputs including `gov_ai_lv`, `gov_tl_lv` and resolution settings (`src/asm/42_gov_glue_ab.asm`, `src/asm/53_cpu_levers.asm`).
+GEAA publishes path and shed reachability; `fa_frame`/`fa_window` provide attribution (`src/fa.c`, `seam_hyb_path`).
+
+## Budgets
+
+Release map-linked C symbol bytes: 27,618 B across 289 sized symbols; see the attribution method in [ARCHITECTURE](../ARCHITECTURE.md#size-evidence). This is an attributable subset, not a total module allocation; assembly, inlining and unassigned data are accounted separately. Full module release total: not documented.
+
+Per-frame GPU work: measurement and feature levers are scene dependent; a fixed GPU budget is not documented (`gov_ph`, `gov_meter`).
+
+## Rules
+
+- Scheduling selects when and by which path work runs before the governor reduces eligible work; both use one cost model. [no check yet]
+
+## Design
+
+Control uses CPU busy time after waits and a completed GPU span, not an assumed clock ratio (`gov_frame`). A window judges the bottleneck, changes a lever and verifies the change on its own measured effect (`gov_frame`, `lr_ord`). Resolution uses a learned pixel-bound share and measured GPU-limit evidence (`gr_F`, `gov_gpu_evidence`). Low-resolution FX should shed before main resolution; a reserved/unimplemented lever is not evidence that its saving exists (`lr_ord`, `GL_RES`).
+Architectural contract: scheduling places work and switches execution paths first; governor reduces only work that placement cannot fit. Share costs and the pass/lever registry. Existing `gov.c` still contains path-selection policy and is a legacy combined controller, so this documentation does not invent a scheduler source module.
+Every lever reports a predicted saving, then keeps the reduction only when measurement supports it. Soft target bands are owner review; the existing-path regression ratchet is the implementation gate. New prototypes need measurements before a target is set.
+
+## Open questions
+
+The separate scheduler and shared comprehensive registry are not implemented as their intended modules.
+An accepted release CPU/GPU target per lever is not documented; scene-specific savings must be measured.

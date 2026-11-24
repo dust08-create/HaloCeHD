@@ -1,0 +1,380 @@
+{
+ "name": "keel",
+ "author": "KEEL (aa-comp r1; seed: edge-masked temporal). the candidate design in this directory",
+ "surfaces": {
+  "E": {
+   "scale": 1.0,
+   "clear": "0x00000000"
+  }
+ },
+ "cpu_inputs": "Per frame, at tfaa_post time (after sun glow), CPU only: (1) H, the 3x3 homography from this frame's pixel centres (x+0.5, y+0.5, 1) to last frame's history texel coords, H = K_prev * R_prev * R_cur^T * K_cur^-1 (camera rotation + FOV from the two frames' view / projection; translation compensated for a fronto-parallel plane at the depth d_ref from the culler's 1-frame-old CPU depth, else d = infinity). It goes into P3 stage 0's per-vertex projective texcoords (s, t, q) = H (x, y, 1) at the quad corners. (2) the history source: last frame's back-buffer surface (its Data / Size recorded at last frame's hook), used only if it is now one of the D3D front buffers, differs from the current back buffer and has the same size / format. (3) alpha_eff = 0.5 * att, written into P3 combiner 6's c0.a; P3 is not drawn when alpha_eff = 0. att = 1 (default; the owner rule: never off in motion). Optional knob, OFF by default: att = sat((3.0 - s) / 2.0) with s = the residual parallax spread in px that H cannot explain (culler depth 10th / 90th percentile x camera translation). RESET (P3 not drawn this frame, history invalid): the first frame after enabling, any res / AA / mode switch, map or core load, D3D re-allocation, no valid history surface, camera cut (|d yaw| or |d pitch| > 0.35 rad, FOV change > 10%, camera position jump > 1 world unit, camera not first-person / cinematic), and any after-hook overlay drawn LAST frame (it is in the history): screen effect 0x6C460 (scope mask / night vision / cinematic filters), screen flash or fade 0x6BF30 with non-zero alpha, widgets / menus / pause dim, Bink video, loading. (4) P3 is drawn as up to 9 quads tiling the region minus the HUD exclusion boxes (motion sensor, shield, ammo; scaled with the HUD scale), not one full quad: the JSON's P3 is the single-quad version. Not run (as TFAA 1X): split screen, mirror / non-zero window, MSAA frames.",
+ "passes": [
+  {
+   "name": "p1_detect",
+   "target": "E",
+   "stages": [
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": 0.25,
+     "dy": 0.625
+    },
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": -0.25,
+     "dy": -0.625
+    }
+   ],
+   "ps": {
+    "texmodes": [
+     "project2d",
+     "project2d",
+     "none",
+     "none"
+    ],
+    "mux_msb": false,
+    "combiners": [
+     {
+      "rgb": {
+       "a": "t0",
+       "b": "one",
+       "c": "t1|signedneg",
+       "d": "one",
+       "sum": "r0",
+       "scale": "x2"
+      }
+     },
+     {
+      "rgb": {
+       "a": "r0|signed",
+       "b": "c0",
+       "ab": "r1",
+       "ab_op": "dot"
+      },
+      "c0": "0x004D961C"
+     },
+     {
+      "alpha": {
+       "a": "r1.b|signed",
+       "b": "r1.b|signed",
+       "ab": "r1"
+      }
+     },
+     {
+      "rgb": {
+       "a": "t0",
+       "b": "half",
+       "c": "t1",
+       "d": "half",
+       "sum": "r0"
+      },
+      "alpha": {
+       "a": "r1.a",
+       "b": "one",
+       "ab": "r0"
+      }
+     }
+    ],
+    "final": {
+     "a": "zero",
+     "b": "zero",
+     "c": "r0",
+     "d": "zero",
+     "g": "r0.a"
+    }
+   },
+   "alpha_test": {
+    "func": "greater",
+    "ref": 7
+   },
+   "blend": null,
+   "color_write": "rgba",
+   "z": {
+    "func": "always",
+    "write": true,
+    "quad_z": 0.0
+   },
+   "stencil": null
+  },
+  {
+   "name": "p2_along_edge",
+   "target": "scene",
+   "stages": [
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": 0,
+     "dy": 0.625
+    },
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": 0,
+     "dy": -0.625
+    },
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": 0.625,
+     "dy": 0
+    },
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": -0.625,
+     "dy": 0
+    }
+   ],
+   "ps": {
+    "mux_msb": false,
+    "texmodes": [
+     "project2d",
+     "project2d",
+     "project2d",
+     "project2d"
+    ],
+    "combiners": [
+     {
+      "rgb": {
+       "a": "t0",
+       "b": "one",
+       "c": "t1|signedneg",
+       "d": "one",
+       "sum": "r0",
+       "scale": "x2"
+      }
+     },
+     {
+      "rgb": {
+       "a": "t2",
+       "b": "one",
+       "c": "t3|signedneg",
+       "d": "one",
+       "sum": "r1",
+       "scale": "x2"
+      }
+     },
+     {
+      "rgb": {
+       "a": "r0|signed",
+       "b": "c0",
+       "c": "r1|signed",
+       "d": "c0",
+       "ab": "r0",
+       "cd": "r1",
+       "ab_op": "dot",
+       "cd_op": "dot"
+      },
+      "c0": "0x004D961C"
+     },
+     {
+      "rgb": {
+       "a": "t0",
+       "b": "half",
+       "c": "t1",
+       "d": "half",
+       "sum": "t0"
+      },
+      "alpha": {
+       "a": "r1.b|signed",
+       "b": "r1.b|signed",
+       "c": "r0.b|signed",
+       "d": "r0.b|signed",
+       "ab": "t1",
+       "cd": "t3",
+       "sum": "r0",
+       "scale": "x4"
+      }
+     },
+     {
+      "rgb": {
+       "a": "t2",
+       "b": "half",
+       "c": "t3",
+       "d": "half",
+       "sum": "t2"
+      },
+      "alpha": {
+       "a": "t3.a",
+       "b": "c0.a",
+       "c": "t1.a",
+       "d": "c0.a|signedneg",
+       "sum": "r1",
+       "scale": "x4"
+      },
+      "c0": "0xFF4D961C"
+     },
+     {
+      "alpha": {
+       "a": "r1.a|signed",
+       "b": "one",
+       "c": "half",
+       "d": "one",
+       "sum": "r1"
+      }
+     },
+     {
+      "alpha": {
+       "a": "r0.a",
+       "b": "c0.a",
+       "ab": "r0",
+       "scale": "none"
+      },
+      "c0": "0xFF4D961C",
+      "rgb": {
+       "a": "r1.a",
+       "b": "t2",
+       "c": "r1.a|inv",
+       "d": "t0",
+       "sum": "r1"
+      }
+     }
+    ],
+    "final": {
+     "a": "zero",
+     "b": "zero",
+     "c": "r1",
+     "d": "zero",
+     "g": "r0.a"
+    }
+   },
+   "alpha_test": {
+    "func": "greater",
+    "ref": 16
+   },
+   "blend": {
+    "src": "srcalpha",
+    "dst": "invsrcalpha",
+    "op": "add"
+   },
+   "color_write": "rgb",
+   "z": {
+    "func": "greater",
+    "write": false,
+    "quad_z": 1.52587890625e-05
+   },
+   "stencil": null
+  },
+  {
+   "name": "p3_temporal",
+   "target": "scene",
+   "stages": [
+    {
+     "source": "history",
+     "filter": "bilinear",
+     "dx": 0,
+     "dy": 0,
+     "projective": true
+    },
+    {
+     "source": "E",
+     "filter": "point",
+     "dx": 0,
+     "dy": 0
+    }
+   ],
+   "ps": {
+    "mux_msb": false,
+    "texmodes": [
+     "project2d",
+     "project2d",
+     "none",
+     "none"
+    ],
+    "combiners": [
+     {
+      "rgb": {
+       "a": "t0",
+       "b": "one",
+       "c": "t1|signedneg",
+       "d": "one",
+       "sum": "r0",
+       "scale": "x2"
+      }
+     },
+     {
+      "rgb": {
+       "a": "r0|signed",
+       "b": "c0",
+       "ab": "r1"
+      },
+      "c0": "0x004D961C"
+     },
+     {
+      "rgb": {
+       "a": "r0|signed",
+       "b": "r1|signed",
+       "ab": "r1",
+       "ab_op": "dot"
+      }
+     },
+     {
+      "alpha": {
+       "a": "r1.b",
+       "b": "one",
+       "c": "t1.a",
+       "d": "c0.a|signedneg",
+       "sum": "r0",
+       "scale": "x4"
+      },
+      "c0": "0x8F4D961C"
+     },
+     {
+      "alpha": {
+       "a": "r0.a|signed",
+       "b": "one",
+       "ab": "r0",
+       "scale": "x4"
+      }
+     },
+     {
+      "alpha": {
+       "a": "r0.a|signed",
+       "b": "one",
+       "ab": "r0",
+       "scale": "x4"
+      }
+     },
+     {
+      "alpha": {
+       "a": "r0.a|inv",
+       "b": "c0.a",
+       "ab": "r0"
+      },
+      "c0": "0x804D961C"
+     }
+    ],
+    "final": {
+     "a": "zero",
+     "b": "zero",
+     "c": "t0",
+     "d": "zero",
+     "g": "r0.a"
+    }
+   },
+   "alpha_test": {
+    "func": "greater",
+    "ref": 0
+   },
+   "blend": {
+    "src": "srcalpha",
+    "dst": "invsrcalpha",
+    "op": "add"
+   },
+   "color_write": "rgb",
+   "z": {
+    "func": "greater",
+    "write": false,
+    "quad_z": 1.52587890625e-05
+   },
+   "stencil": {
+    "func": "equal",
+    "ref": 0,
+    "mask": 1,
+    "write_mask": 0,
+    "pass_op": "keep"
+   }
+  }
+ ]
+}

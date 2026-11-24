@@ -1,0 +1,60 @@
+GEAA acceptance FAIL  build v2.16-m126b  scenes b30_battle, battle1
+GEAA acceptance PASS  build v2.16-m126b  scene b30_battle  route pan_only  2026-11-16 05:48:10
+checks: 62, failed 0, warnings 2, known (expected, not failing) 7, not measurable 1
+  WARN  model_gain_error_us        a       value {"model_gain_us": -430, "measured_other_path_gain_us": -4738, "path_end": "hybrid", "measured_hyb_gain_us": 4738, "error_us": 4308}  limit 1000 (positive = switching to the other path than path_end predicted / measured faster)
+  WARN  model_gain_error_us        a_slow  value {"model_gain_us": -4965, "measured_other_path_gain_us": 2960, "path_end": "hybrid", "measured_hyb_gain_us": -2960, "error_us": 7925}  limit 1000 (positive = switching to the other path than path_end predicted / measured faster)
+  KNOWN hook_model_path_us         a       value 8064.5  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         b       value 8946.5  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c       value 9589.0  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d       value 7920.6  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c_slow  value 10485.0  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d_slow  value 8411.4  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         a_slow  value 3302.3  limit 2000 (hook mean (us): the model-path cost, task 114)
+  N/A   shed_changes_per_object_s  a       value null  limit 0.2 
+NOTE: restored g_slow_pm 1910 to its starting value (owner ini cpu_slow active).
+phase    frames  fps    hook mean/max us  conv_fail/f  evict/f  refused/f  level/max  chg/obj/s  pen   path  sw/min  gpu chain us
+a          1365   21.2   8064.5/10842           0.0   0.0015        0.0     0/0          None     0  hybrid    0.0  3107.8
+b          1382   21.6   8946.5/12039           0.0   0.0087        0.0     0/0           0.0     0  hybrid    0.0  3192.8
+c          1325  20.51   9589.0/11685           0.0      0.0        0.0     0/0          None     0  cpu      0.0  1995.8
+d          1420  22.21   7920.6/10265           0.0      0.0        0.0     0/0          None     0  hybrid    0.0  3240.5
+c_slow      745  11.51  10485.0/12614           0.0      0.0        0.0     0/0          None     0  cpu      0.0  11064.4
+d_slow      764  11.61   8411.4/10521           0.0   0.0039        0.0     0/0          None     0  hybrid    0.0  7246.2
+a_slow     1134  17.33   3302.3/3929            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  2958.1
+A/B native (g_slow_pm 1000): CPU saved 1668.4 us (hook), GPU added 1244.7 us (chain span); frame CPU saved 4738 us, GPU added 54 us, frame gain 4738 us
+    S-CPU hook 9589.0 us, 4334.7 cand edges, 880.0 lines | S-HYB hook 7920.6 us, 33.7 nodes, 5895.3 edges | pool KB tables 1337 / 1343, hyb VB 341.7 / 346.9
+    model priors measured: cpu_us_per_kedge 517.7 (learned 240), hyb_us_per_knode 17080.1 (learned 7822), hyv 1226.3 us / 10k vertices
+A/B stock (g_slow_pm 1910): CPU saved 2073.6 us (hook), GPU added -3818.2 us (chain span); frame CPU saved -2960 us, GPU added -310 us, frame gain -2960 us
+    S-CPU hook 10485.0 us, 4317.5 cand edges, 790.3 lines | S-HYB hook 8411.4 us, 39.9 nodes, 7141.7 edges | pool KB tables 1302 / 1307, hyb VB 327.9 / 323.9
+    model priors measured: cpu_us_per_kedge 514.4 (learned 237), hyb_us_per_knode 3694.2 (learned 7385), hyv -2533.5 us / 10k vertices
+counter gaps (for tasks 102 / 103): dev_overhead missing (103 dev-flavour overhead); no per-record "drawn without data" (not resident / cyan) frame counter: the no-AA check uses build-wait / stream-latency maxima (102); no per-frame SEAM GPU span for S-HYB draws alone (the rigid span covers both paths) (102)
+restored: {"seam_hyb": 0, "g_slow_pm": 1910, "seam_sbud": 0, "seam_dbg": 0, "set_popts": 1, "g_gov_en": 1, "g_seam_force": 0, "set_msaa_sp": 9}
+GEAA acceptance FAIL  build v2.16-m126b  scene battle1  route pan_only  2026-11-16 06:09:14
+checks: 62, failed 1, warnings 2, known (expected, not failing) 7, not measurable 1
+  FAIL  hook_spike_us              c       value 28642.3  limit 5000 (hook max - hook mean (us))
+  WARN  model_gain_error_us        a       value {"model_gain_us": -486, "measured_other_path_gain_us": 36926, "path_end": "hybrid", "measured_hyb_gain_us": -36926, "error_us": 37412}  limit 1000 (positive = switching to the other path than path_end predicted / measured faster)
+  WARN  model_gain_error_us        a_slow  value {"model_gain_us": -1846, "measured_other_path_gain_us": -13043, "path_end": "hybrid", "measured_hyb_gain_us": 13043, "error_us": 11197}  limit 1000 (positive = switching to the other path than path_end predicted / measured faster)
+  KNOWN hook_model_path_us         a       value 8661.5  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         b       value 8850.1  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c       value 2411.7  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d       value 8015.5  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c_slow  value 10835.6  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d_slow  value 8332.0  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         a_slow  value 8536.6  limit 2000 (hook mean (us): the model-path cost, task 114)
+  N/A   shed_changes_per_object_s  a       value null  limit 0.2 
+NOTE: restored g_slow_pm 1910 to its starting value (owner ini cpu_slow active).
+phase    frames  fps    hook mean/max us  conv_fail/f  evict/f  refused/f  level/max  chg/obj/s  pen   path  sw/min  gpu chain us
+a           680  10.85   8661.5/9641            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  3285.2
+b           756  11.77   8850.1/10884           0.0   0.0238        0.0     0/0           0.0     0  hybrid    0.0  3273.9
+c           965  15.12   2411.7/31054           0.0      0.0        0.0     0/0          None     0  cpu      0.0  647.8
+d           661  10.22   8015.5/9153            0.0   0.0439        0.0     0/0          None     0  hybrid    0.0  3149.0
+c_slow      556   8.55  10835.6/11640           0.0      0.0        0.0     0/0          None     0  cpu      0.0  2047.4
+d_slow      588   9.12   8332.0/9793            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  3214.0
+a_slow      565   8.63   8536.6/9648            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  3229.9
+A/B native (g_slow_pm 1000): CPU saved -5603.8 us (hook), GPU added 2501.2 us (chain span); frame CPU saved -10169 us, GPU added 36926 us, frame gain -36926 us
+    S-CPU hook 2411.7 us, 1760.3 cand edges, 36.7 lines | S-HYB hook 8015.5 us, 58.5 nodes, 5772.9 edges | pool KB tables 1332 / 1264, hyb VB 626.6 / 587.9
+    model priors measured: cpu_us_per_kedge 507.5 (learned 404), hyb_us_per_knode 111061.5 (learned 6030), hyv 2241.8 us / 10k vertices
+A/B stock (g_slow_pm 1910): CPU saved 2503.6 us (hook), GPU added 1166.6 us (chain span); frame CPU saved 13043 us, GPU added 3417 us, frame gain 13043 us
+    S-CPU hook 10835.6 us, 5483.1 cand edges, 291.4 lines | S-HYB hook 8332.0 us, 59.1 nodes, 5846.7 edges | pool KB tables 1274 / 1274, hyb VB 596.3 / 596.3
+    model priors measured: cpu_us_per_kedge 417.1 (learned 342), hyb_us_per_knode -3661.6 (learned 5992), hyv 1188.1 us / 10k vertices
+counter gaps (for tasks 102 / 103): dev_overhead missing (103 dev-flavour overhead); no per-record "drawn without data" (not resident / cyan) frame counter: the no-AA check uses build-wait / stream-latency maxima (102); no per-frame SEAM GPU span for S-HYB draws alone (the rigid span covers both paths) (102)
+restored: {"seam_hyb": 0, "g_slow_pm": 1910, "seam_sbud": 0, "seam_dbg": 0, "set_popts": 1, "g_gov_en": 1, "g_seam_force": 0, "set_msaa_sp": 9}

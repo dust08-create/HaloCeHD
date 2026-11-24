@@ -1,0 +1,48 @@
+# dev
+
+## Purpose
+
+Expose what the game and mod did through counters and records (`telem_frame`).
+Sample CPU execution and attribute frame time (`prof_isr`, `fa_*`).
+Capture short frame bursts and developer diagnostics (`burst_post`, `fr_frame`).
+
+## Owns
+
+Telemetry/profiler/flight-recorder/burst/T0d files and shared stats/debug assembly are listed in the module map.
+Record buffers, profiler histogram and GPU report slots belong to their producers (`tl_ring`, `prof.c`, `burst.c`, `t0d.c`).
+Profiler uses the kernel sampling interrupt context; telemetry assembly wires stock imports and frame hooks (`prof_isr`, `src/dev/62_telem.asm`). Exact hook addresses per diagnostic are in the patch table; a consolidated address manifest is not documented.
+
+Files: `src/asm/60_debug_tools.asm`, `src/asm/61_stats.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/dev/burst.c`, `src/dev/fr.c`, `src/fr_state.c`, `src/dev/prof.c`, `src/dev/t0d.c`, `src/dev/telem.c`.
+
+## Does NOT own
+
+Release feature behavior belongs to its feature; console transport/runtime deployment belongs outside this repository.
+Shared stats/ini/screenshot assembly is included under its actual build conditionals, so the entire debug assembly group is not claimed to vanish in release (`src/halo720.asm`).
+
+## Entry points and who calls them
+
+`occ.c` conditionally includes telemetry, burst, T0d and profiler support; assembly calls `tl_*`/`telem_*` frame/command entries.
+`fr_enter/exit`, `fr_frame` and `fr_load` publish breadcrumbs without GPU/disk work in the heartbeat (`src/dev/fr.c`).
+`prof_isr` samples instruction addresses; host `tools/prof_attr.py` and `tools/fr_view.py` interpret captures.
+
+## Budgets
+
+Release map-linked C symbol bytes: 0 B across 0 sized symbols; see the attribution method in [ARCHITECTURE](../ARCHITECTURE.md#size-evidence). This is an attributable subset, not a total module allocation; assembly, inlining and unassigned data are accounted separately. Full module release total: not documented.
+
+Telemetry-only C symbols in this module are absent from the release map. Shared stats assembly still ships. Per-frame GPU work from diagnostic capture is not a release budget (`burst.c`).
+
+## Rules
+
+- Use console-calibrated instruction, branch and cache estimates only for relative CPU regressions, never as absolute milliseconds or NV2A timing. [no check yet]
+- Keep dev-only code in src/dev and compile its shared release hooks empty. [no check yet]
+
+## Design
+
+Build defines control resident work: TELEM includes developer hooks, while FLIGHTREC includes recorder/state tracking in telem/study rather than ptagent (`src/occ.c`, `tools/build.py:c_defines`). Diagnostic code must respect interrupt context; integer-only sampling/heartbeat paths cannot call game or D3D functions (`src/dev/prof.c`, `src/dev/fr.c`).
+CPU estimates are relative: count instructions/branches/accesses, model 16 KiB L1 I/D and 128 KiB L2, then calibrate against console P6 counters; do not label estimates GPU time or absolute ms. Automatic hot-path flagging ranks measured frame shares and missed-vectorization/loop evidence before creating a kernel candidate. A C twin and equivalence/speed evidence remain required for a hand-written kernel. Complete automated calibration and ranking are not documented as present.
+Burst capture owns its buffers and files only while requested, and mode switches invalidate captured surface assumptions (`burst.c`, `gown_bump`).
+
+## Open questions
+
+A measured overhead budget per flavour, complete counter publication and a calibrated regression model are not documented.
+Folder separation and shared-block trimming are deferred source work.

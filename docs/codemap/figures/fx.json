@@ -1,0 +1,169 @@
+{
+  "module": "fx",
+  "figures": [
+    {
+      "title": "Visible contribution bounds for lights and sky",
+      "kind": "pipeline",
+      "nodes": [
+        {
+          "label": "Stock light volume / receiver inputs",
+          "citations": [
+            {
+              "file": "src/asm/43_lights.asm",
+              "line": 316,
+              "text": "lgt_volume:",
+              "symbol": "lgt_volume"
+            }
+          ],
+          "highlight": false,
+          "id": "n0"
+        },
+        {
+          "label": "Project conservative light scissor",
+          "citations": [
+            {
+              "file": "src/asm/43_lights.asm",
+              "line": 224,
+              "text": "lgt_rdraw:",
+              "symbol": "lgt_rdraw"
+            }
+          ],
+          "highlight": true,
+          "id": "n1"
+        },
+        {
+          "label": "Depth probe finds uncovered sky tiles",
+          "citations": [
+            {
+              "file": "src/asm/46_sky.asm",
+              "line": 212,
+              "text": "sky_probe:",
+              "symbol": "sky_probe"
+            }
+          ],
+          "highlight": true,
+          "id": "n2"
+        },
+        {
+          "label": "Sky rectangles gate stock draw",
+          "citations": [
+            {
+              "file": "src/asm/46_sky.asm",
+              "line": 308,
+              "text": "sky_draw_hook:",
+              "symbol": "sky_draw_hook"
+            }
+          ],
+          "highlight": true,
+          "id": "n3"
+        }
+      ],
+      "edges": [
+        {
+          "from": "n0",
+          "to": "n1",
+          "label": "lights"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": "sky"
+        }
+      ],
+      "caption": "These are two interventions, not one serial pass: light receivers and sky each preserve conservative contribution bounds.",
+      "citations": [
+        {
+          "file": "src/asm/43_lights.asm",
+          "line": 316,
+          "text": "lgt_volume:",
+          "symbol": "lgt_volume"
+        },
+        {
+          "file": "src/asm/43_lights.asm",
+          "line": 224,
+          "text": "lgt_rdraw:",
+          "symbol": "lgt_rdraw"
+        },
+        {
+          "file": "src/asm/46_sky.asm",
+          "line": 212,
+          "text": "sky_probe:",
+          "symbol": "sky_probe"
+        },
+        {
+          "file": "src/asm/46_sky.asm",
+          "line": 308,
+          "text": "sky_draw_hook:",
+          "symbol": "sky_draw_hook"
+        }
+      ]
+    },
+    {
+      "title": "Stock vs mod",
+      "kind": "comparison",
+      "nodes": [
+        {
+          "label": "STOCK \u00b7 Light receivers / sky use stock coverage",
+          "citations": [
+            {
+              "file": "src/asm/46_sky.asm",
+              "line": 308,
+              "text": "sky_draw_hook:",
+              "symbol": "sky_draw_hook"
+            }
+          ],
+          "highlight": false,
+          "id": "n0"
+        },
+        {
+          "label": "MOD \u00b7 Legacy scissors bound light work; sky rectangles restrict sky draw",
+          "citations": [
+            {
+              "file": "src/asm/46_sky.asm",
+              "line": 308,
+              "text": "sky_draw_hook:",
+              "symbol": "sky_draw_hook"
+            }
+          ],
+          "highlight": true,
+          "id": "n1"
+        }
+      ],
+      "edges": [],
+      "caption": "Light receivers / sky use stock coverage. Legacy scissors bound light work; sky rectangles restrict sky draw.",
+      "citations": [
+        {
+          "file": "src/asm/46_sky.asm",
+          "line": 308,
+          "text": "sky_draw_hook:",
+          "symbol": "sky_draw_hook"
+        },
+        {
+          "file": "src/asm/46_sky.asm",
+          "line": 308,
+          "text": "sky_draw_hook:",
+          "symbol": "sky_draw_hook"
+        }
+      ]
+    }
+  ],
+  "costs": [
+    {
+      "text": "CPU: sky_build_rects scans the sky visibility grid; light receiver work depends on receiver geometry. GPU scissor / draw counts per frame: not derived.",
+      "citations": [
+        {
+          "file": "src/asm/46_sky.asm",
+          "line": 101,
+          "text": "sky_build_rects:",
+          "symbol": "sky_build_rects"
+        },
+        {
+          "file": "src/asm/43_lights.asm",
+          "line": 224,
+          "text": "lgt_rdraw:",
+          "symbol": "lgt_rdraw"
+        }
+      ]
+    }
+  ]
+}

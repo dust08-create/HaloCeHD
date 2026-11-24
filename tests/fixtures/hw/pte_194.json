@@ -1,0 +1,7 @@
+{
+  "description": "Synthetic little-endian PTE boundary fixture; absent entries must not be treated as physical frames",
+  "image_end": "0x3BC000",
+  "ptes": ["0x00060003", "0x00061003", "0x019A5001", "0x019A6003", "0x00061000", "0x00000000", "0xF0010003"],
+  "forbidden_va": ["0x3B6000", "0x3B7000"],
+  "not_present_va": ["0x3B9000", "0x3BA000"]
+}

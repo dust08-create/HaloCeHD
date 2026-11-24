@@ -1,0 +1,423 @@
+# HaloScript function table, retail NTSC 1.0 xbe. Pointer table 0x22DD80 (.data), 418 entries (0x1A2: hs_find_function_by_name 0xEC310 loops si < 0x1A2).
+# Record (.rdata, first 0x1EB2A0, last 0x1EE5E8): +0 u16 return type, +2 u16 flags(0), +4 name*, +8 parse fn, +0xC evaluate fn, +0x10 doc*, +0x14 usage*, +0x18 s16 param count, +0x1A u16 param types[count]; size align4(0x1C+2n).
+# Evaluate fn ABI: CX = function index, EDX = hs thread handle, [esp+4] = bool initialize; ret 4. Args via 0xE6DB0, result via hs_return 0xE51F0 (EAX value, EDX thread).
+# note: stub = evaluate fn only evaluates its args and returns (body compiled out in retail); special = special form (evaluate 0).
+index	record_va	name	return_type	param_count	param_types	eval_va	parse_va	note	doc	trust	evidence
+0	1EB2A0	begin	passthrough	0	-	0E6C20	0EBC80	special	returns the last expression in a sequence after evaluating the sequence in order.	reviewed	RE.md section 2d; task 002 static table dump
+1	1EB2BC	begin_random	passthrough	0	-	0E6A20	0EBC80	special	evaluates the sequence of expressions in random order and returns the last value evaluated.	reviewed	RE.md section 2d; task 002 static table dump
+2	1EB2D8	if	passthrough	0	-	0E68A0	0EBB10	special	returns one of two values based on the value of a condition.	reviewed	RE.md section 2d; task 002 static table dump
+3	1EB2F4	cond	passthrough	0	-	000000	0EBA90	special	returns the value associated with the first true condition.	reviewed	RE.md section 2d; task 002 static table dump
+4	1EB310	set	passthrough	0	-	0E6740	0EB8D0	special	set the value of a global variable.	reviewed	RE.md section 2d; task 002 static table dump
+5	1EB32C	and	boolean	0	-	0E6600	0EB7E0	special	returns true if all specified expressions are true.	reviewed	RE.md section 2d; task 002 static table dump
+6	1EB348	or	boolean	0	-	0E6600	0EB7E0	special	returns true if any specified expressions are true.	reviewed	RE.md section 2d; task 002 static table dump
+7	1EB364	+	real	0	-	0E6460	0EB6D0	special	returns the sum of all specified expressions.	reviewed	RE.md section 2d; task 002 static table dump
+8	1EB380	-	real	0	-	0E6460	0EB6D0	special	returns the difference of two expressions.	reviewed	RE.md section 2d; task 002 static table dump
+9	1EB39C	*	real	0	-	0E6460	0EB6D0	special	returns the product of all specified expressions.	reviewed	RE.md section 2d; task 002 static table dump
+10	1EB3B8	/	real	0	-	0E6460	0EB6D0	special	returns the quotient of two expressions.	reviewed	RE.md section 2d; task 002 static table dump
+11	1EB3D4	min	real	0	-	0E6460	0EB6D0	special	returns the minimum of all specified expressions.	reviewed	RE.md section 2d; task 002 static table dump
+12	1EB3F0	max	real	0	-	0E6460	0EB6D0	special	returns the maximum of all specified expressions.	reviewed	RE.md section 2d; task 002 static table dump
+13	1EB40C	=	boolean	0	-	0E76A0	0EB600	special	returns true if two expressions are equal	reviewed	RE.md section 2d; task 002 static table dump
+14	1EB428	!=	boolean	0	-	0E76A0	0EB600	special	returns true if two expressions are not equal	reviewed	RE.md section 2d; task 002 static table dump
+15	1EB444	>	boolean	0	-	0E74D0	0EB500	special	returns true if the first number is larger than the second.	reviewed	RE.md section 2d; task 002 static table dump
+16	1EB460	<	boolean	0	-	0E74D0	0EB500	special	returns true if the first number is smaller than the second.	reviewed	RE.md section 2d; task 002 static table dump
+17	1EB47C	>=	boolean	0	-	0E74D0	0EB500	special	returns true if the first number is larger than or equal to the second.	reviewed	RE.md section 2d; task 002 static table dump
+18	1EB498	<=	boolean	0	-	0E74D0	0EB500	special	returns true if the first number is smaller than or equal to the second.	reviewed	RE.md section 2d; task 002 static table dump
+19	1EB4B4	sleep	void	0	-	0E62A0	0EB470	special	pauses execution of this script (or, optionally, another script) for the specified number of ticks.	reviewed	RE.md section 2d; task 002 static table dump
+20	1EB4D0	sleep_until	void	0	-	0E6070	0EB3C0	special	pauses execution of this script until the specified condition is true, checking once per second unless a different number of ticks is specified.	reviewed	RE.md section 2d; task 002 static table dump
+21	1EB4EC	wake	void	0	-	0E6000	0EB320	special	wakes a sleeping script in the next update.	reviewed	RE.md section 2d; task 002 static table dump
+22	1EB508	inspect	void	0	-	0E5F30	0EB290	special	prints the value of an expression to the screen for debugging purposes.	reviewed	RE.md section 2d; task 002 static table dump
+23	1EB524	unit	unit	0	-	0E5E70	0EB240	special	converts an object to a unit.	reviewed	RE.md section 2d; task 002 static table dump
+24	1EB540	ai_debug_communication_suppress	void	0	-	0E5D50	0EB1B0	special	suppresses (or stops suppressing) a set of AI communication types.	reviewed	RE.md section 2d; task 002 static table dump
+25	1EB55C	ai_debug_communication_ignore	void	0	-	0E5D50	0EB1B0	special	ignores (or stops ignoring) a set of AI communication types when printing out communications.	reviewed	RE.md section 2d; task 002 static table dump
+26	1EB578	ai_debug_communication_focus	void	0	-	0E5D50	0EB1B0	special	focuses (or stops focusing) a set of unit vocalization types.	reviewed	RE.md section 2d; task 002 static table dump
+27	1EB594	not	boolean	1	boolean	0F2360	0EBE50		returns the opposite of the expression.	reviewed	RE.md section 2d; task 002 static table dump
+28	1EB5B4	print	void	1	string	0F2320	0EBE50	stub	prints a string to the console.	reviewed	RE.md section 2d; task 002 static table dump
+29	1EB5D4	players	object_list	0	-	0EDAE0	0EBE50		returns a list of the players	reviewed	RE.md section 2d; task 002 static table dump
+30	1EB5F0	volume_teleport_players_not_inside	void	2	trigger_volume,cutscene_flag	0F3EB0	0EBE50		moves all players outside a specified trigger volume to a specified flag.	reviewed	RE.md section 2d; task 002 static table dump
+31	1EB610	volume_test_object	boolean	2	trigger_volume,object	0F25A0	0EBE50		returns true if the specified object is within the specified volume.	reviewed	RE.md section 2d; task 002 static table dump
+32	1EB630	volume_test_objects	boolean	2	trigger_volume,object_list	0F2550	0EBE50		returns true if any of the specified objects are within the specified volume.	reviewed	RE.md section 2d; task 002 static table dump
+33	1EB650	volume_test_objects_all	boolean	2	trigger_volume,object_list	0F2500	0EBE50		returns true if any of the specified objects are within the specified volume.	reviewed	RE.md section 2d; task 002 static table dump
+34	1EB74C	object_teleport	void	2	object,cutscene_flag	0F3E20	0EBE50		moves the specified object to the specified flag.	reviewed	RE.md section 2d; task 002 static table dump
+35	1EB76C	object_set_facing	void	2	object,cutscene_flag	0F3DD0	0EBE50		turns the specified object in the direction of the specified flag.	reviewed	RE.md section 2d; task 002 static table dump
+36	1EB78C	object_set_shield	void	2	object,real	0F22E0	0EBE50		sets the shield vitality of the specified object (between 0 and 1).	reviewed	RE.md section 2d; task 002 static table dump
+37	1EB7AC	object_set_permutation	void	3	object,string,string	0F2290	0EBE50		sets the desired region (use "" for all regions) to the permutation with the given name, e.g. (object_set_permutation flood "right arm" ~damaged)	reviewed	RE.md section 2d; task 002 static table dump
+38	1EB670	object_create	void	1	object_name	0F3C70	0EBE50		creates an object from the scenario.	reviewed	RE.md section 2d; task 002 static table dump
+39	1EB690	object_destroy	void	1	object	0F2850	0EBE50		destroys an object.	reviewed	RE.md section 2d; task 002 static table dump
+40	1EB6B0	object_create_anew	void	1	object_name	0F3D50	0EBE50		creates an object, destroying it first if it already exists.	reviewed	RE.md section 2d; task 002 static table dump
+41	1EB6D0	object_create_containing	void	1	string	0F3D10	0EBE50		creates all objects from the scenario whose names contain the given substring.	reviewed	RE.md section 2d; task 002 static table dump
+42	1EB6F0	object_create_anew_containing	void	1	string	0F3E70	0EBE50		creates anew all objects from the scenario whose names contain the given substring.	reviewed	RE.md section 2d; task 002 static table dump
+43	1EB710	object_destroy_containing	void	1	string	0F2C20	0EBE50		destroys all objects from the scenario whose names contain the given substring.	reviewed	RE.md section 2d; task 002 static table dump
+44	1EB730	object_destroy_all	void	0	-	0F38D0	0EBE50		destroys all non player objects.	reviewed	RE.md section 2d; task 002 static table dump
+45	1EB7D0	list_get	object	2	object_list,short	0F2250	0EBE50		returns an item in an object list.	reviewed	RE.md section 2d; task 002 static table dump
+46	1EB7F0	list_count	short	1	object_list	0F21E0	0EBE50		returns the number of objects in a list	reviewed	RE.md section 2d; task 002 static table dump
+47	1EB810	effect_new	void	2	effect,cutscene_flag	0F2DE0	0EBE50		starts the specified effect at the specified flag.	reviewed	RE.md section 2d; task 002 static table dump
+48	1EB830	effect_new_on_object_marker	void	3	effect,object,string	0F2D90	0EBE50		starts the specified effect on the specified object at the specified marker.	reviewed	RE.md section 2d; task 002 static table dump
+49	1EB854	damage_new	void	2	damage,cutscene_flag	0F3890	0EBE50		causes the specified damage at the specified flag.	reviewed	RE.md section 2d; task 002 static table dump
+50	1EB874	damage_object	void	2	damage,object	0F3850	0EBE50		causes the specified damage at the specified object.	reviewed	RE.md section 2d; task 002 static table dump
+51	1EB894	objects_can_see_object	boolean	3	object_list,object,real	0F2AE0	0EBE50		returns true if any of the specified units are looking within the specified number of degrees of the object.	reviewed	RE.md section 2d; task 002 static table dump
+52	1EB8B8	objects_can_see_flag	boolean	3	object_list,cutscene_flag,real	0F2A80	0EBE50		returns true if any of the specified units are looking within the specified number of degrees of the flag.	reviewed	RE.md section 2d; task 002 static table dump
+53	1EB8DC	objects_delete_by_definition	void	1	object_definition	0F2BE0	0EBE50		deletes all objects of type <definition>	reviewed	RE.md section 2d; task 002 static table dump
+54	1EB8FC	sound_set_gain	void	2	string,real	0F2190	0EBE50		absolutely do not use this	reviewed	RE.md section 2d; task 002 static table dump
+55	1EB91C	sound_get_gain	real	1	string	0F2130	0EBE50		absolutely do not use this either	reviewed	RE.md section 2d; task 002 static table dump
+56	1EB93C	script_recompile	void	0	-	0ECC00	0EBE50		recompiles scripts.	reviewed	RE.md section 2d; task 002 static table dump
+57	1EB958	script_doc	void	0	-	0ECBE0	0EBE50		saves a file called hs_doc.txt with parameters for all script commands.	reviewed	RE.md section 2d; task 002 static table dump
+58	1EB974	help	void	1	string	0F20F0	0EBE50		prints a description of the named function.	reviewed	RE.md section 2d; task 002 static table dump
+59	1EB994	random_range	short	2	short,short	0F2070	0EBE50		returns a random value in the range [lower bound, upper bound)	reviewed	RE.md section 2d; task 002 static table dump
+60	1EB9B4	real_random_range	real	2	real,real	0F1FF0	0EBE50		returns a random value in the range [lower bound, upper bound)	reviewed	RE.md section 2d; task 002 static table dump
+61	1EB9D4	numeric_countdown_timer_set	void	2	long,boolean	0F1FA0	0EBE50		<milliseconds>, <auto_start>	reviewed	RE.md section 2d; task 002 static table dump
+62	1EB9F4	numeric_countdown_timer_get	short	1	short	0F1F50	0EBE50		<digit_index>	reviewed	RE.md section 2d; task 002 static table dump
+63	1EBA14	numeric_countdown_timer_stop	void	0	-	0ECBC0	0EBE50			reviewed	RE.md section 2d; task 002 static table dump
+64	1EBA30	numeric_countdown_timer_restart	void	0	-	0ECBA0	0EBE50			reviewed	RE.md section 2d; task 002 static table dump
+65	1EBA4C	breakable_surfaces_enable	void	1	boolean	0F1F10	0EBE50		enables or disables breakability of all breakable surfaces on level	reviewed	RE.md section 2d; task 002 static table dump
+66	1EBA6C	recording_play	boolean	2	unit,cutscene_recording	0F1EB0	0EBE50		make the specified unit run the specified cutscene recording.	reviewed	RE.md section 2d; task 002 static table dump
+67	1EBA8C	recording_play_and_delete	boolean	2	unit,cutscene_recording	0F1E50	0EBE50		make the specified unit run the specified cutscene recording, deletes the unit when the animation finishes.	reviewed	RE.md section 2d; task 002 static table dump
+68	1EBAAC	recording_play_and_hover	boolean	2	vehicle,cutscene_recording	0F1DF0	0EBE50		make the specified vehicle run the specified cutscene recording, hovers the vehicle when the animation finishes.	reviewed	RE.md section 2d; task 002 static table dump
+69	1EBACC	recording_kill	void	1	unit	0F1DA0	0EBE50		kill the specified unit's cutscene recording.	reviewed	RE.md section 2d; task 002 static table dump
+70	1EBAEC	recording_time	short	1	unit	0F1D40	0EBE50		return the time remaining in the specified unit's cutscene recording.	reviewed	RE.md section 2d; task 002 static table dump
+71	1EBB0C	object_set_ranged_attack_inhibited	void	2	object,boolean	0F1CC0	0EBE50		FALSE prevents object from using ranged attack	reviewed	RE.md section 2d; task 002 static table dump
+72	1EBB2C	object_set_melee_attack_inhibited	void	2	object,boolean	0F1C40	0EBE50		FALSE prevents object from using melee attack	reviewed	RE.md section 2d; task 002 static table dump
+73	1EBB4C	objects_dump_memory	void	0	-	0F1C20	0EBE50		debugs object memory usage	reviewed	RE.md section 2d; task 002 static table dump
+74	1EBB68	object_set_collideable	void	2	object,boolean	0F1BA0	0EBE50		FALSE prevents any object from colliding with the given object	reviewed	RE.md section 2d; task 002 static table dump
+75	1EBB88	object_set_scale	void	3	object,real,short	0F1B20	0EBE50		sets the scale for a given object and interpolates over the given number of frames to achieve that scale	reviewed	RE.md section 2d; task 002 static table dump
+76	1EBBAC	objects_attach	void	4	object,string,object,string	0F2D10	0EBE50		attaches the second object to the first; both strings can be empty	reviewed	RE.md section 2d; task 002 static table dump
+77	1EBBD0	objects_detach	void	2	object,object	0F2CA0	0EBE50		detaches from the given parent object the given child object	reviewed	RE.md section 2d; task 002 static table dump
+78	1EBBF0	garbage_collect_now	void	0	-	0ECB80	0EBE50		causes all garbage objects except those visible to a player to be collected immediately	reviewed	RE.md section 2d; task 002 static table dump
+79	1EBC0C	object_cannot_take_damage	void	1	object_list	0F1AE0	0EBE50		prevents an object from taking damage	reviewed	RE.md section 2d; task 002 static table dump
+80	1EBC2C	object_can_take_damage	void	1	object_list	0F1AA0	0EBE50		allows an object to take damage again	reviewed	RE.md section 2d; task 002 static table dump
+81	1EBC4C	object_beautify	void	2	object,boolean	0F1A20	0EBE50		makes an object pretty for the remainder of the levels' cutscenes.	reviewed	RE.md section 2d; task 002 static table dump
+82	1EBC6C	objects_predict	void	1	object_list	0F33A0	0EBE50		loads textures necessary to draw a objects that are about to come on-screen.	reviewed	RE.md section 2d; task 002 static table dump
+83	1EBC8C	object_type_predict	void	1	object_definition	0F3150	0EBE50		loads textures necessary to draw an object that's about to come on-screen.	reviewed	RE.md section 2d; task 002 static table dump
+84	1EBD08	object_pvs_activate	void	1	object	0F1900	0EBE50		just another (old) name for object_pvs_set_object.	reviewed	RE.md section 2d; task 002 static table dump
+85	1EBCAC	object_pvs_set_object	void	1	object	0F19B0	0EBE50		sets the specified object as the special place that activates everything it sees.	reviewed	RE.md section 2d; task 002 static table dump
+86	1EBCCC	object_pvs_set_camera	void	1	cutscene_camera_point	0F1970	0EBE50		sets the specified cutscene camera point as the special place that activates everything it sees.	reviewed	RE.md section 2d; task 002 static table dump
+87	1EBCEC	object_pvs_clear	void	0	-	0ECB60	0EBE50		removes the special place that activates everything it sees.	reviewed	RE.md section 2d; task 002 static table dump
+88	1EBD28	render_lights	boolean	1	boolean	0F18B0	0EBE50		enables/disables dynamic lights	reviewed	RE.md section 2d; task 002 static table dump
+89	1EBD48	scenery_get_animation_time	short	1	scenery	0F1860	0EBE50		returns the number of ticks remaining in a custom animation (or zero, if the animation is over).	reviewed	RE.md section 2d; task 002 static table dump
+90	1EBD68	scenery_animation_start	void	3	scenery,animation_graph,string	0F1810	0EBE50		starts a custom animation playing on a piece of scenery	reviewed	RE.md section 2d; task 002 static table dump
+91	1EBD8C	scenery_animation_start_at_frame	void	4	scenery,animation_graph,string,short	0F17C0	0EBE50		starts a custom animation playing on a piece of scenery at a specific frame	reviewed	RE.md section 2d; task 002 static table dump
+92	1EBDB0	render_effects	void	1	boolean	0ECB50	0EBE50	stub		reviewed	RE.md section 2d; task 002 static table dump
+93	1EBDD0	unit_can_blink	void	2	unit,boolean	0F1780	0EBE50		allows a unit to blink or not (units never blink when they are dead)	reviewed	RE.md section 2d; task 002 static table dump
+94	1EBDF0	unit_open	void	1	unit	0F3100	0EBE50		opens the hatches on the given unit	reviewed	RE.md section 2d; task 002 static table dump
+95	1EBE10	unit_close	void	1	unit	0F30B0	0EBE50		closes the hatches on a given unit	reviewed	RE.md section 2d; task 002 static table dump
+96	1EBE30	unit_kill	void	1	unit	0F1730	0EBE50		kills a given unit, no saving throw	reviewed	RE.md section 2d; task 002 static table dump
+97	1EBE50	unit_kill_silent	void	1	unit	0F16E0	0EBE50		kills a given unit silently (doesn't make them play their normal death animation or sound)	reviewed	RE.md section 2d; task 002 static table dump
+98	1EBE70	unit_get_custom_animation_time	short	1	unit	0F1690	0EBE50		returns the number of ticks remaining in a unit's custom animation (or zero, if the animation is over).	reviewed	RE.md section 2d; task 002 static table dump
+99	1EBE90	unit_stop_custom_animation	void	1	unit	0F3040	0EBE50		stops the custom animation running on the given unit.	reviewed	RE.md section 2d; task 002 static table dump
+100	1EBEF8	unit_custom_animation_at_frame	boolean	5	unit,animation_graph,string,boolean,short	0F2960	0EBE50		starts a custom animation playing on a unit at a specific frame index(interpolates into animation if next to last parameter is TRUE)	reviewed	RE.md section 2d; task 002 static table dump
+101	1EBEB0	custom_animation	boolean	4	unit,animation_graph,string,boolean	0F2A20	0EBE50		starts a custom animation playing on a unit (interpolates into animation if last parameter is TRUE)	reviewed	RE.md section 2d; task 002 static table dump
+102	1EBED4	custom_animation_list	boolean	4	object_list,animation_graph,string,boolean	0F29C0	0EBE50		starts a custom animation playing on a unit list (interpolates into animation if last parameter is TRUE)	reviewed	RE.md section 2d; task 002 static table dump
+103	1EBF20	unit_is_playing_custom_animation	boolean	1	unit	0F1610	0EBE50		returns TRUE if the given unit is still playing a custom animation	reviewed	RE.md section 2d; task 002 static table dump
+104	1EBF40	unit_aim_without_turning	void	2	unit,boolean	0F15D0	0EBE50		allows a unit to aim in place without turning	reviewed	RE.md section 2d; task 002 static table dump
+105	1EBF60	unit_set_emotion	void	2	unit,short	0F1560	0EBE50		sets a unit's facial expression (-1 is none, other values depend on unit)	reviewed	RE.md section 2d; task 002 static table dump
+106	1EBF80	unit_set_enterable_by_player	void	2	unit,boolean	0F1520	0EBE50		can be used to prevent the player from entering a vehicle	reviewed	RE.md section 2d; task 002 static table dump
+107	1EBFA0	unit_enter_vehicle	void	3	unit,vehicle,string	0F3AD0	0EBE50		puts the specified unit in the specified vehicle (in the named seat)	reviewed	RE.md section 2d; task 002 static table dump
+108	1EBFC4	vehicle_test_seat_list	boolean	3	vehicle,string,object_list	0F14C0	0EBE50		tests whether the named seat has an object in the object list	reviewed	RE.md section 2d; task 002 static table dump
+109	1EBFE8	vehicle_test_seat	boolean	3	vehicle,string,unit	0F1460	0EBE50		tests whether the named seat has a specified unit in it	reviewed	RE.md section 2d; task 002 static table dump
+110	1EC00C	unit_set_emotion_animation	void	2	unit,string	0F13F0	0EBE50		sets the emotion animation to be used for the given unit	reviewed	RE.md section 2d; task 002 static table dump
+111	1EC02C	unit_exit_vehicle	void	1	unit	0F37E0	0EBE50		makes a unit exit its vehicle	reviewed	RE.md section 2d; task 002 static table dump
+112	1EC04C	unit_set_maximum_vitality	void	3	unit,real,real	0F1370	0EBE50		sets a unit's maximum body and shield vitality	reviewed	RE.md section 2d; task 002 static table dump
+113	1EC070	units_set_maximum_vitality	void	3	object_list,real,real	0F1320	0EBE50		sets a group of units' maximum body and shield vitality	reviewed	RE.md section 2d; task 002 static table dump
+114	1EC094	unit_set_current_vitality	void	3	unit,real,real	0F12D0	0EBE50		sets a unit's current body and shield vitality	reviewed	RE.md section 2d; task 002 static table dump
+115	1EC0B8	units_set_current_vitality	void	3	object_list,real,real	0F1280	0EBE50		sets a group of units' current body and shield vitality	reviewed	RE.md section 2d; task 002 static table dump
+116	1EC0DC	vehicle_load_magic	short	3	unit,string,object_list	0F3A70	0EBE50		makes a list of units (named or by encounter) magically get into a vehicle, in the substring-specified seats (e.g. CD-passenger... empty string matches all seat	reviewed	RE.md section 2d; task 002 static table dump
+117	1EC100	vehicle_unload	short	2	unit,string	0F3790	0EBE50		makes units get out of a vehicle from the substring-specified seats (e.g. CD-passenger... empty string matches all seats)	reviewed	RE.md section 2d; task 002 static table dump
+118	1EC120	magic_seat_name	void	1	string	0F1230	0EBE50		all units controlled by the player will assume the given seat name (valid values are 'asleep', 'alert', 'stand', 'crouch' and 'flee')	reviewed	RE.md section 2d; task 002 static table dump
+119	1EC140	unit_set_seat	void	2	unit,string	0F11D0	0EBE50		this unit will assume the named seat	reviewed	RE.md section 2d; task 002 static table dump
+120	1EC160	magic_melee_attack	void	0	-	0F3370	0EBE50		causes player's unit to start a melee attack	reviewed	RE.md section 2d; task 002 static table dump
+121	1EC17C	vehicle_riders	object_list	1	unit	0F1190	0EBE50		returns a list of all riders in a vehicle	reviewed	RE.md section 2d; task 002 static table dump
+122	1EC19C	vehicle_driver	unit	1	unit	0F1140	0EBE50		returns the driver of a vehicle	reviewed	RE.md section 2d; task 002 static table dump
+123	1EC1BC	vehicle_gunner	unit	1	unit	0F10F0	0EBE50		returns the gunner of a vehicle	reviewed	RE.md section 2d; task 002 static table dump
+124	1EC1DC	unit_get_health	real	1	unit	0F1070	0EBE50		returns the health [0,1] of the unit, returns -1 if the unit does not exists	reviewed	RE.md section 2d; task 002 static table dump
+125	1EC1FC	unit_get_shield	real	1	unit	0F0FF0	0EBE50		returns the shield [0,1] of the unit, returns -1 if the unit does not exists	reviewed	RE.md section 2d; task 002 static table dump
+126	1EC21C	unit_get_total_grenade_count	short	1	unit	0F0F80	0EBE50		returns the total number of grenades for the given unit, 0 if it does not exist	reviewed	RE.md section 2d; task 002 static table dump
+127	1EC23C	unit_has_weapon	boolean	2	unit,object_definition	0F0F20	0EBE50		returns TRUE if the <unit> has <object> as a weapon, FALSE otherwise	reviewed	RE.md section 2d; task 002 static table dump
+128	1EC25C	unit_has_weapon_readied	boolean	2	unit,object_definition	0F0ED0	0EBE50		returns TRUE if the <unit> has <object> as the primary weapon, FALSE otherwise	reviewed	RE.md section 2d; task 002 static table dump
+129	1EC27C	unit_doesnt_drop_items	void	1	object_list	0F0E90	0EBE50		prevents any of the given units from dropping weapons or grenades when they die	reviewed	RE.md section 2d; task 002 static table dump
+130	1EC29C	unit_impervious	void	2	object_list,boolean	0F0E50	0EBE50		prevents any of the given units from being knocked around or playing ping animations	reviewed	RE.md section 2d; task 002 static table dump
+131	1EC2BC	unit_suspended	void	2	unit,boolean	0F0E10	0EBE50		stops gravity from working on the given unit	reviewed	RE.md section 2d; task 002 static table dump
+132	1EC2DC	unit_solo_player_integrated_night_vision_is_active	boolean	0	-	0ED690	0EBE50		returns whether the night-vision mode could be activated via the flashlight button	reviewed	RE.md section 2d; task 002 static table dump
+133	1EC2F8	units_set_desired_flashlight_state	void	2	object_list,boolean	0F0DD0	0EBE50		sets the units' desired flashlight state	reviewed	RE.md section 2d; task 002 static table dump
+134	1EC318	unit_set_desired_flashlight_state	void	2	unit,boolean	0F0D90	0EBE50		sets the unit's desired flashlight state	reviewed	RE.md section 2d; task 002 static table dump
+135	1EC338	unit_get_current_flashlight_state	boolean	1	unit	0F0D20	0EBE50		gets the unit's current flashlight state	reviewed	RE.md section 2d; task 002 static table dump
+136	1EC358	device_set_never_appears_locked	void	2	device,boolean	0F0CA0	0EBE50		changes a machine's never_appears_locked flag, but only if paul is a bastard	reviewed	RE.md section 2d; task 002 static table dump
+137	1EC398	device_get_power	real	1	device	0F0C30	0EBE50		gets the current power of a named device	reviewed	RE.md section 2d; task 002 static table dump
+138	1EC378	device_set_power	void	2	device,real	0F3A30	0EBE50		immediately sets the power of a named device to the given value	reviewed	RE.md section 2d; task 002 static table dump
+139	1EC3B8	device_set_position	boolean	2	device,real	0F3990	0EBE50		set the desired position of the given device (used for devices without explicit device groups)	reviewed	RE.md section 2d; task 002 static table dump
+140	1EC3D8	device_get_position	real	1	device	0F0BC0	0EBE50		gets the current position of the given device (used for devices without explicit device groups)	reviewed	RE.md section 2d; task 002 static table dump
+141	1EC3F8	device_set_position_immediate	void	2	device,real	0F0B50	0EBE50		instantaneously changes the position of the given device (used for devices without explicit device groups	reviewed	RE.md section 2d; task 002 static table dump
+142	1EC418	device_group_get	real	1	device_group	0F0B00	0EBE50		returns the desired value of the specified device group.	reviewed	RE.md section 2d; task 002 static table dump
+143	1EC438	device_group_set	boolean	2	device_group,real	0F3930	0EBE50		changes the desired value of the specified device group.	reviewed	RE.md section 2d; task 002 static table dump
+144	1EC458	device_group_set_immediate	void	2	device_group,real	0F0AB0	0EBE50		instantaneously changes the value of the specified device group.	reviewed	RE.md section 2d; task 002 static table dump
+145	1EC478	device_one_sided_set	void	2	device,boolean	0F0A30	0EBE50		TRUE makes the given device one-sided (only able to be opened from one direction), FALSE makes it two-sided	reviewed	RE.md section 2d; task 002 static table dump
+146	1EC498	device_operates_automatically_set	void	2	device,boolean	0F09B0	0EBE50		TRUE makes the given device open automatically when any biped is nearby, FALSE makes it not	reviewed	RE.md section 2d; task 002 static table dump
+147	1EC4B8	device_group_change_only_once_more_set	void	2	device_group,boolean	0F0940	0EBE50		TRUE allows a device to change states only once	reviewed	RE.md section 2d; task 002 static table dump
+148	1EC4D8	breakable_surfaces_reset	void	0	-	0ED670	0EBE50		restores all breakable surfaces	reviewed	RE.md section 2d; task 002 static table dump
+149	1EC4F4	cheat_all_powerups	void	0	-	0F3C30	0EBE50		drops all powerups near player	reviewed	RE.md section 2d; task 002 static table dump
+150	1EC510	cheat_all_weapons	void	0	-	0F3C10	0EBE50		drops all weapons near player	reviewed	RE.md section 2d; task 002 static table dump
+151	1EC52C	cheat_all_vehicles	void	0	-	0F3BD0	0EBE50		drops all vehicles on player	reviewed	RE.md section 2d; task 002 static table dump
+152	1EC548	cheat_teleport_to_camera	void	0	-	0F2BC0	0EBE50		teleports player to camera location	reviewed	RE.md section 2d; task 002 static table dump
+153	1EC564	cheat_active_camouflage	void	0	-	0ED650	0EBE50		gives the player active camouflage	reviewed	RE.md section 2d; task 002 static table dump
+154	1EC580	cheat_active_camouflage_local_player	void	1	short	0F0900	0EBE50		gives the player active camouflage	reviewed	RE.md section 2d; task 002 static table dump
+155	1EC5A0	cheats_load	void	0	-	0ED640	0EBE50	stub	reloads the cheats.txt file	reviewed	RE.md section 2d; task 002 static table dump
+156	1EC61C	ai_free	void	1	ai	0F2EF0	0EBE50		removes a group of actors from their encounter and sets them free	reviewed	RE.md section 2d; task 002 static table dump
+157	1EC63C	ai_free_units	void	1	object_list	0F2EB0	0EBE50		removes a set of units from their encounter (if any) and sets them free	reviewed	RE.md section 2d; task 002 static table dump
+158	1EC65C	ai_attach	void	2	unit,ai	0F2E70	0EBE50		attaches the specified unit to the specified encounter.	reviewed	RE.md section 2d; task 002 static table dump
+159	1EC69C	ai_attach_free	void	2	unit,actor_variant	0F2C60	0EBE50		attaches a unit to a newly created free actor of the specified type	reviewed	RE.md section 2d; task 002 static table dump
+160	1EC6BC	ai_detach	void	1	unit	0F2490	0EBE50		detaches the specified unit from all AI.	reviewed	RE.md section 2d; task 002 static table dump
+161	1EC6FC	ai_place	void	1	ai	0F3CD0	0EBE50		places the specified encounter on the map.	reviewed	RE.md section 2d; task 002 static table dump
+162	1EC71C	ai_kill	void	1	ai	0F3330	0EBE50		instantly kills the specified encounter and/or squad.	reviewed	RE.md section 2d; task 002 static table dump
+163	1EC73C	ai_kill_silent	void	1	ai	0F32F0	0EBE50		instantly and silently (no animation or sound played) kills the specified encounter and/or squad.	reviewed	RE.md section 2d; task 002 static table dump
+164	1EC75C	ai_erase	void	1	ai	0F32B0	0EBE50		erases the specified encounter and/or squad.	reviewed	RE.md section 2d; task 002 static table dump
+165	1EC77C	ai_erase_all	void	0	-	0F3280	0EBE50		erases all AI.	reviewed	RE.md section 2d; task 002 static table dump
+166	1EC798	ai_select	void	1	ai	0F0800	0EBE50	stub	selects the specified encounter.	reviewed	RE.md section 2d; task 002 static table dump
+167	1EC7B8	ai_deselect	void	0	-	0ED630	0EBE50	stub	clears the selected encounter.	reviewed	RE.md section 2d; task 002 static table dump
+168	1EC7D4	ai_spawn_actor	void	1	ai	0F3D90	0EBE50		spawns a single actor in the specified encounter and/or squad.	reviewed	RE.md section 2d; task 002 static table dump
+169	1EC7F4	ai_set_respawn	void	2	ai,boolean	0F2790	0EBE50		enables or disables respawning in the specified encounter.	reviewed	RE.md section 2d; task 002 static table dump
+170	1EC814	ai_set_deaf	void	2	ai,boolean	0F0790	0EBE50		enables or disables hearing for actors in the specified encounter.	reviewed	RE.md section 2d; task 002 static table dump
+171	1EC834	ai_set_blind	void	2	ai,boolean	0F0720	0EBE50		enables or disables sight for actors in the specified encounter.	reviewed	RE.md section 2d; task 002 static table dump
+172	1EC854	ai_magically_see_encounter	void	2	ai,ai	0F35D0	0EBE50		makes one encounter magically aware of another.	reviewed	RE.md section 2d; task 002 static table dump
+173	1EC874	ai_magically_see_players	void	1	ai	0F3590	0EBE50		makes an encounter magically aware of nearby players.	reviewed	RE.md section 2d; task 002 static table dump
+174	1EC894	ai_magically_see_unit	void	2	ai,unit	0F3550	0EBE50		makes an encounter magically aware of the specified unit.	reviewed	RE.md section 2d; task 002 static table dump
+175	1EC8D4	ai_timer_start	void	1	ai	0F06E0	0EBE50		makes a squad's delay timer start counting.	reviewed	RE.md section 2d; task 002 static table dump
+176	1EC8F4	ai_timer_expire	void	1	ai	0F36F0	0EBE50		makes a squad's delay timer expire and releases them to enter combat.	reviewed	RE.md section 2d; task 002 static table dump
+177	1EC914	ai_attack	void	1	ai	0F06A0	0EBE50		makes the specified platoon(s) go into the attacking state.	reviewed	RE.md section 2d; task 002 static table dump
+178	1EC934	ai_defend	void	1	ai	0F0660	0EBE50		makes the specified platoon(s) go into the defending state.	reviewed	RE.md section 2d; task 002 static table dump
+179	1EC954	ai_retreat	void	1	ai	0F0620	0EBE50		makes all squads in the specified platoon(s) maneuver to their designated maneuver squads.	reviewed	RE.md section 2d; task 002 static table dump
+180	1EC974	ai_maneuver	void	1	ai	0F05E0	0EBE50		makes all squads in the specified platoon(s) maneuver to their designated maneuver squads.	reviewed	RE.md section 2d; task 002 static table dump
+181	1EC994	ai_maneuver_enable	void	2	ai,boolean	0F05A0	0EBE50		enables or disables the maneuver/retreat rule for an encounter or platoon. the rule will still trigger, but none of the actors will be given the order to change	reviewed	RE.md section 2d; task 002 static table dump
+182	1EC9B4	ai_migrate	void	2	ai,ai	0F36A0	0EBE50		makes all or part of an encounter move to another encounter.	reviewed	RE.md section 2d; task 002 static table dump
+183	1EC9D4	ai_migrate_and_speak	void	3	ai,ai,string	0F3650	0EBE50		makes all or part of an encounter move to another encounter, and say their 'advance' or 'retreat' speech lines.	reviewed	RE.md section 2d; task 002 static table dump
+184	1EC9F8	ai_migrate_by_unit	void	2	object_list,ai	0F3610	0EBE50		makes a named vehicle or group of units move to another encounter.	reviewed	RE.md section 2d; task 002 static table dump
+185	1ECA18	ai_allegiance	void	2	team,team	0F2740	0EBE50		creates an allegiance between two teams.	reviewed	RE.md section 2d; task 002 static table dump
+186	1ECA38	ai_allegiance_remove	void	2	team,team	0F26F0	0EBE50		destroys an allegiance between two teams.	reviewed	RE.md section 2d; task 002 static table dump
+187	1ED03C	ai_living_count	short	1	ai	0EFA50	0EBE50		return the number of living actors in the specified encounter and/or squad.	reviewed	RE.md section 2d; task 002 static table dump
+188	1ED05C	ai_living_fraction	real	1	ai	0EF9D0	0EBE50		return the fraction [0-1] of living actors in the specified encounter and/or squad.	reviewed	RE.md section 2d; task 002 static table dump
+189	1ED07C	ai_strength	real	1	ai	0EF970	0EBE50		return the current strength (average body vitality from 0-1) of the specified encounter and/or squad.	reviewed	RE.md section 2d; task 002 static table dump
+190	1ED09C	ai_swarm_count	short	1	ai	0EF910	0EBE50		return the number of swarm actors in the specified encounter and/or squad.	reviewed	RE.md section 2d; task 002 static table dump
+191	1ED0BC	ai_nonswarm_count	short	1	ai	0EF8B0	0EBE50		return the number of non-swarm actors in the specified encounter and/or squad.	reviewed	RE.md section 2d; task 002 static table dump
+192	1ED0DC	ai_actors	object_list	1	ai	0EF870	0EBE50		converts an ai reference to an object list.	reviewed	RE.md section 2d; task 002 static table dump
+193	1ECA58	ai_go_to_vehicle	void	3	ai,unit,string	0F3480	0EBE50		tells a group of actors to get into a vehicle, in the substring-specified seats (e.g. passenger for pelican)... does not interrupt any actors who are already go	reviewed	RE.md section 2d; task 002 static table dump
+194	1ECA7C	ai_go_to_vehicle_override	void	3	ai,unit,string	0F3430	0EBE50		tells a group of actors to get into a vehicle, in the substring-specified seats (e.g. passenger for pelican)... NB: any actors who are already going to vehicles	reviewed	RE.md section 2d; task 002 static table dump
+195	1ED01C	ai_going_to_vehicle	short	1	unit	0EFAB0	0EBE50		return the number of actors that are still trying to get into the specified vehicle	reviewed	RE.md section 2d; task 002 static table dump
+196	1ECAA0	ai_exit_vehicle	void	1	ai	0F38F0	0EBE50		tells a group of actors to get out of any vehicles that they are in	reviewed	RE.md section 2d; task 002 static table dump
+197	1ECAC0	ai_braindead	void	2	ai,boolean	0F2920	0EBE50		makes a group of actors braindead, or restores them to life (in their initial state)	reviewed	RE.md section 2d; task 002 static table dump
+198	1ECAE0	ai_braindead_by_unit	void	2	object_list,boolean	0F28E0	0EBE50		makes a list of objects braindead, or restores them to life. if you pass in a vehicle index, it makes all actors in that vehicle braindead (including any built-	reviewed	RE.md section 2d; task 002 static table dump
+199	1ECB00	ai_disregard	void	2	object_list,boolean	0F0560	0EBE50		if TRUE, forces all actors to completely disregard the specified units, otherwise lets them acknowledge the units again	reviewed	RE.md section 2d; task 002 static table dump
+200	1ECB20	ai_prefer_target	void	2	object_list,boolean	0F0520	0EBE50		if TRUE, *ALL* enemies will prefer to attack the specified units. if FALSE, removes the preference.	reviewed	RE.md section 2d; task 002 static table dump
+201	1ECB40	ai_teleport_to_starting_location	void	1	ai	0F3240	0EBE50		teleports a group of actors to the starting locations of their current squad(s)	reviewed	RE.md section 2d; task 002 static table dump
+202	1ECB60	ai_teleport_to_starting_location_if_unsupported	void	1	ai	0F3200	0EBE50		teleports a group of actors to the starting locations of their current squad(s), only if they are not supported by solid ground (i.e. if they are falling after 	reviewed	RE.md section 2d; task 002 static table dump
+203	1ECB80	ai_renew	void	1	ai	0F04E0	0EBE50		refreshes the health and grenade count of a group of actors, so they are as good as new	reviewed	RE.md section 2d; task 002 static table dump
+204	1ECBA0	ai_try_to_fight_nothing	void	1	ai	0F04A0	0EBE50		removes the preferential target setting from a group of actors	reviewed	RE.md section 2d; task 002 static table dump
+205	1ECBC0	ai_try_to_fight	void	2	ai,ai	0F0460	0EBE50		causes a group of actors to preferentially target another group of actors	reviewed	RE.md section 2d; task 002 static table dump
+206	1ECBE0	ai_try_to_fight_player	void	1	ai	0F0420	0EBE50		causes a group of actors to preferentially target the player	reviewed	RE.md section 2d; task 002 static table dump
+207	1ECC00	ai_command_list	void	2	ai,ai_command_list	0F03E0	0EBE50		tells a group of actors to begin executing the specified command list	reviewed	RE.md section 2d; task 002 static table dump
+208	1ECC20	ai_command_list_by_unit	void	2	unit,ai_command_list	0F03A0	0EBE50		tells a named unit to begin executing the specified command list	reviewed	RE.md section 2d; task 002 static table dump
+209	1ECC40	ai_command_list_advance	void	1	ai	0F0360	0EBE50		tells a group of actors that are running a command list that they may advance further along the list (if they are waiting for a stimulus)	reviewed	RE.md section 2d; task 002 static table dump
+210	1ECC60	ai_command_list_advance_by_unit	void	1	unit	0F02E0	0EBE50		just like ai_command_list_advance but operates upon a unit instead	reviewed	RE.md section 2d; task 002 static table dump
+211	1ECFFC	ai_command_list_status	short	1	object_list	0EFB00	0EBE50		gets the status of a number of units running command lists: 0 = none, 1 = finished command list, 2 = waiting for stimulus, 3 = running command list	reviewed	RE.md section 2d; task 002 static table dump
+212	1ECFDC	ai_is_attacking	boolean	1	ai	0EFB50	0EBE50		returns whether a platoon is in the attacking mode (or if an encounter is specified, returns whether any platoon in that encounter is attacking)	reviewed	RE.md section 2d; task 002 static table dump
+213	1ECC80	ai_force_active	void	2	ai,boolean	0F0260	0EBE50		forces an encounter to remain active (i.e. not freeze in place) even if there are no players nearby	reviewed	RE.md section 2d; task 002 static table dump
+214	1ECCA0	ai_force_active_by_unit	void	2	unit,boolean	0F0220	0EBE50		forces a named actor that is NOT in an encounter to remain active (i.e. not freeze in place) even if there are no players nearby	reviewed	RE.md section 2d; task 002 static table dump
+215	1ECCC0	ai_set_return_state	void	2	ai,ai_default_state	0F3510	0EBE50		sets the state that a group of actors will return to when they have nothing to do	reviewed	RE.md section 2d; task 002 static table dump
+216	1ECCE0	ai_set_current_state	void	2	ai,ai_default_state	0F34D0	0EBE50		sets the current state of a group of actors. WARNING: may have unpredictable results on actors that are in combat	reviewed	RE.md section 2d; task 002 static table dump
+217	1ECD00	ai_playfight	void	2	ai,boolean	0F01C0	0EBE50		sets an encounter to be playfighting or not	reviewed	RE.md section 2d; task 002 static table dump
+218	1ED0FC	ai_status	short	1	ai	0EF820	0EBE50		returns the most severe combat status of a group of actors (0=inactive, 1=noncombat, 2=guarding, 3=search/suspicious, 4=definite enemy(heard or magic awareness)	reviewed	RE.md section 2d; task 002 static table dump
+219	1ECD20	ai_reconnect	void	0	-	0ED620	0EBE50	stub	reconnects all AI information to the current structure bsp (use this after you create encounters or command lists in sapien, or place new firing points or comma	reviewed	RE.md section 2d; task 002 static table dump
+220	1ECD3C	ai_vehicle_encounter	void	2	unit,ai	0F2B80	0EBE50		sets a vehicle to 'belong' to a particular encounter/squad. any actors who get into the vehicle will be placed in this squad. NB: vehicles potentially drivable 	reviewed	RE.md section 2d; task 002 static table dump
+221	1ECD5C	ai_vehicle_enterable_distance	void	2	unit,real	0F0160	0EBE50		sets a vehicle as being impulsively enterable for actors within a certain distance	reviewed	RE.md section 2d; task 002 static table dump
+222	1ECD7C	ai_vehicle_enterable_team	void	2	unit,team	0F0100	0EBE50		sets a vehicle as being impulsively enterable for actors on a certain team	reviewed	RE.md section 2d; task 002 static table dump
+223	1ECD9C	ai_vehicle_enterable_actor_type	void	2	unit,actor_type	0F00A0	0EBE50		sets a vehicle as being impulsively enterable for actors of a certain type (grunt, elite, marine etc)	reviewed	RE.md section 2d; task 002 static table dump
+224	1ECDBC	ai_vehicle_enterable_actors	void	2	unit,ai	0F0030	0EBE50		sets a vehicle as being impulsively enterable for a certain encounter/squad of actors	reviewed	RE.md section 2d; task 002 static table dump
+225	1ECDDC	ai_vehicle_enterable_disable	void	1	unit	0EFFF0	0EBE50		disables actors from impulsively getting into a vehicle (this is the default state for newly placed vehicles)	reviewed	RE.md section 2d; task 002 static table dump
+226	1ECDFC	ai_look_at_object	void	2	unit,object	0EFFB0	0EBE50		tells an actor to look at an object until further notice	reviewed	RE.md section 2d; task 002 static table dump
+227	1ECE1C	ai_stop_looking	void	1	unit	0EFF70	0EBE50		tells an actor to stop looking at whatever it's looking at	reviewed	RE.md section 2d; task 002 static table dump
+228	1ECE3C	ai_automatic_migration_target	void	2	ai,boolean	0EFF30	0EBE50		enables or disables a squad as being an automatic migration target	reviewed	RE.md section 2d; task 002 static table dump
+229	1ECE5C	ai_follow_target_disable	void	1	ai	0EFED0	0EBE50		turns off following for an encounter	reviewed	RE.md section 2d; task 002 static table dump
+230	1ECE7C	ai_follow_target_players	void	1	ai	0EFE70	0EBE50		sets the follow target for an encounter to be the closest player	reviewed	RE.md section 2d; task 002 static table dump
+231	1ECE9C	ai_follow_target_unit	void	2	ai,unit	0EFE00	0EBE50		sets the follow target for an encounter to be a specific unit	reviewed	RE.md section 2d; task 002 static table dump
+232	1ECEBC	ai_follow_target_ai	void	2	ai,ai	0EFD90	0EBE50		sets the follow target for an encounter to be a group of AI (encounter, squad or platoon)	reviewed	RE.md section 2d; task 002 static table dump
+233	1ECEDC	ai_follow_distance	void	2	ai,real	0EFD30	0EBE50		sets the distance threshold which will cause squads to migrate when following someone	reviewed	RE.md section 2d; task 002 static table dump
+234	1ED11C	ai_conversation	boolean	1	conversation	0F2FB0	0EBE50		tries to add an entry to the list of conversations waiting to play. returns FALSE if the required units could not be found to play the conversation, or if the p	reviewed	RE.md section 2d; task 002 static table dump
+235	1ECEFC	ai_conversation_stop	void	1	conversation	0EFCF0	0EBE50		stops a conversation from playing or trying to play	reviewed	RE.md section 2d; task 002 static table dump
+236	1ECF1C	ai_conversation_advance	void	1	conversation	0EFCB0	0EBE50		tells a conversation that it may advance	reviewed	RE.md section 2d; task 002 static table dump
+237	1ED13C	ai_conversation_line	short	1	conversation	0EF7D0	0EBE50		returns which line the conversation is currently playing, or 999 if the conversation is not currently playing	reviewed	RE.md section 2d; task 002 static table dump
+238	1ED15C	ai_conversation_status	short	1	conversation	0EF780	0EBE50		returns the status of a conversation (0=none, 1=trying to begin, 2=waiting for guys to get in position, 3=playing, 4=waiting to advance, 5=could not begin, 6=fi	reviewed	RE.md section 2d; task 002 static table dump
+239	1ECF3C	ai_link_activation	void	2	ai,ai	0EFC60	0EBE50		links the first encounter so that it will be made active whenever it detects that the second encounter is active	reviewed	RE.md section 2d; task 002 static table dump
+240	1ECF5C	ai_berserk	void	2	ai,boolean	0EFC20	0EBE50		forces a group of actors to start or stop berserking	reviewed	RE.md section 2d; task 002 static table dump
+241	1ECF7C	ai_set_team	void	2	ai,team	0F26B0	0EBE50		makes an encounter change to a new team	reviewed	RE.md section 2d; task 002 static table dump
+242	1ECF9C	ai_allow_charge	void	2	ai,boolean	0EFBE0	0EBE50		either enables or disables charging behavior for a group of actors	reviewed	RE.md section 2d; task 002 static table dump
+243	1ECFBC	ai_allow_dormant	void	2	ai,boolean	0EFBA0	0EBE50		either enables or disables automatic dormancy for a group of actors	reviewed	RE.md section 2d; task 002 static table dump
+244	1ED17C	ai_allegiance_broken	boolean	2	team,team	0EF700	0EBE50		returns whether two teams have an allegiance that is currently broken by traitorous behavior	reviewed	RE.md section 2d; task 002 static table dump
+245	1ED19C	camera_control	void	1	boolean	0F2B40	0EBE50		toggles script control of the camera.	reviewed	RE.md section 2d; task 002 static table dump
+246	1ED1BC	camera_set	void	2	cutscene_camera_point,short	0F33E0	0EBE50		moves the camera to the specified camera point over the specified number of ticks.	reviewed	RE.md section 2d; task 002 static table dump
+247	1ED1DC	camera_set_relative	void	3	cutscene_camera_point,short,object	0F31B0	0EBE50		moves the camera to the specified camera point over the specified number of ticks (position is relative to the specified object).	reviewed	RE.md section 2d; task 002 static table dump
+248	1ED200	camera_set_animation	void	2	animation_graph,string	0EF6C0	0EBE50		begins a prerecorded camera animation.	reviewed	RE.md section 2d; task 002 static table dump
+249	1ED220	camera_set_first_person	void	1	unit	0EF670	0EBE50		makes the scripted camera follow a unit.	reviewed	RE.md section 2d; task 002 static table dump
+250	1ED240	camera_set_dead	void	1	unit	0EF620	0EBE50		makes the scripted camera zoom out around a unit as if it were dead.	reviewed	RE.md section 2d; task 002 static table dump
+251	1ED260	camera_time	short	0	-	0ED5E0	0EBE50		returns the number of ticks remaining in the current camera interpolation.	reviewed	RE.md section 2d; task 002 static table dump
+252	1ED298	debug_camera_load	void	0	-	0EF600	0EBE50		loads the saved camera position and facing.	reviewed	RE.md section 2d; task 002 static table dump
+253	1ED27C	debug_camera_save	void	0	-	0ED5C0	0EBE50		saves the camera position and facing.	reviewed	RE.md section 2d; task 002 static table dump
+254	1ED2B4	game_speed	void	1	real	0EF5C0	0EBE50		changes the game speed.	reviewed	RE.md section 2d; task 002 static table dump
+255	1ED2F4	game_time	long	0	-	0ED5B0	0EBE50		gets ticks elapsed since the start of the game.	reviewed	RE.md section 2d; task 002 static table dump
+256	1ED2D4	game_variant	void	1	string	0EF580	0EBE50		set the game engine	reviewed	RE.md section 2d; task 002 static table dump
+257	1ED310	game_difficulty_get	game_difficulty	0	-	0ED570	0EBE50		returns the current difficulty setting, but lies to you and will never return easy, instead returning normal	reviewed	RE.md section 2d; task 002 static table dump
+258	1ED32C	game_difficulty_get_real	game_difficulty	0	-	0ED540	0EBE50		returns the actual current difficulty setting without lying	reviewed	RE.md section 2d; task 002 static table dump
+259	1ED570	map_reset	void	0	-	0ECB10	0EBE50		starts the map from the beginning.	reviewed	RE.md section 2d; task 002 static table dump
+260	1ED58C	map_name	void	1	string	0EF490	0EBE50		changes the name of the solo player map.	reviewed	RE.md section 2d; task 002 static table dump
+261	1ED5AC	multiplayer_map_name	void	1	string	0F3B20	0EBE50		changes the name of the multiplayer map	reviewed	RE.md section 2d; task 002 static table dump
+262	1ED5CC	game_difficulty_set	void	1	game_difficulty	0EF440	0EBE50		changes the difficulty setting for the next map to be loaded.	reviewed	RE.md section 2d; task 002 static table dump
+263	1ED5EC	crash	void	1	string	0ECB00	0EBE50	stub	crashes (for debugging).	reviewed	RE.md section 2d; task 002 static table dump
+264	1ED60C	switch_bsp	void	1	short	0F2F70	0EBE50		takes off your condom and changes to a different structure bsp	reviewed	RE.md section 2d; task 002 static table dump
+265	1ED62C	structure_bsp_index	short	0	-	0ECAD0	0EBE50		returns the current structure bsp index	reviewed	RE.md section 2d; task 002 static table dump
+266	1ED648	version	void	0	-	0ED270	0EBE50	stub	prints the build version.	reviewed	RE.md section 2d; task 002 static table dump
+267	1ED664	playback	void	0	-	0ECAB0	0EBE50		starts game in film playback mode	reviewed	RE.md section 2d; task 002 static table dump
+268	1ED680	texture_cache_flush	void	0	-	0ECAA0	0EBE50	stub	don't make me kick your ass	reviewed	RE.md section 2d; task 002 static table dump
+269	1ED69C	sound_cache_flush	void	0	-	0ECA90	0EBE50	stub	i'm a rebel!	reviewed	RE.md section 2d; task 002 static table dump
+270	1ED6B8	debug_memory	void	0	-	0ECA80	0EBE50	stub	dumps memory leaks.	reviewed	RE.md section 2d; task 002 static table dump
+271	1ED6D4	debug_memory_by_file	void	0	-	0ECA70	0EBE50	stub	dumps memory leaks by source file.	reviewed	RE.md section 2d; task 002 static table dump
+272	1ED6F0	debug_memory_for_file	void	1	string	0ECA60	0EBE50	stub	dumps memory leaks from the specified source file.	reviewed	RE.md section 2d; task 002 static table dump
+273	1ED710	debug_tags	void	0	-	0ECA50	0EBE50	stub	writes all memory being used by tag files into tag_dump.txt	reviewed	RE.md section 2d; task 002 static table dump
+274	1ED72C	profile_reset	void	0	-	0ECA40	0EBE50	stub	resets profiling data.	reviewed	RE.md section 2d; task 002 static table dump
+275	1ED748	profile_dump	void	1	string	0ECA30	0EBE50	stub	dumps profile based on a substring.	reviewed	RE.md section 2d; task 002 static table dump
+276	1ED768	profile_activate	void	1	string	0ECA20	0EBE50	stub	activates profile sections based on a substring.	reviewed	RE.md section 2d; task 002 static table dump
+277	1ED788	profile_deactivate	void	1	string	0ECA10	0EBE50	stub	deactivates profile sections based on a substring.	reviewed	RE.md section 2d; task 002 static table dump
+278	1ED7A8	profile_graph_toggle	void	1	string	0ECA00	0EBE50	stub	enables or disables profile graph display of a particular value.	reviewed	RE.md section 2d; task 002 static table dump
+279	1ED7C8	debug_pvs	void	1	boolean	0EC9F0	0EBE50	stub	displays the current pvs.	reviewed	RE.md section 2d; task 002 static table dump
+280	1ED7E8	radiosity_start	void	0	-	0EC9E0	0EBE50	stub	starts radiosity computation.	reviewed	RE.md section 2d; task 002 static table dump
+281	1ED804	radiosity_save	void	0	-	0EC9D0	0EBE50	stub	saves radiosity solution.	reviewed	RE.md section 2d; task 002 static table dump
+282	1ED820	radiosity_debug_point	void	0	-	0EC9C0	0EBE50	stub	tests sun occlusion at a point.	reviewed	RE.md section 2d; task 002 static table dump
+283	1EC5BC	ai	void	1	boolean	0F08C0	0EBE50		turns all AI on or off.	reviewed	RE.md section 2d; task 002 static table dump
+284	1EC5DC	ai_dialogue_triggers	void	1	boolean	0F0880	0EBE50		turns impromptu dialogue on or off.	reviewed	RE.md section 2d; task 002 static table dump
+285	1EC5FC	ai_grenades	void	1	boolean	0F0840	0EBE50		turns grenade inventory on or off.	reviewed	RE.md section 2d; task 002 static table dump
+286	1ED83C	ai_lines	void	0	-	0EC9B0	0EBE50	stub	cycles through AI line-spray modes	reviewed	RE.md section 2d; task 002 static table dump
+287	1ED858	ai_debug_sound_point_set	void	0	-	0EC9A0	0EBE50	stub	drops the AI debugging sound point at the camera location	reviewed	RE.md section 2d; task 002 static table dump
+288	1ED874	ai_debug_vocalize	void	2	string,string	0EC990	0EBE50	stub	makes the selected AI vocalize	reviewed	RE.md section 2d; task 002 static table dump
+289	1ED894	ai_debug_teleport_to	void	1	ai	0EC980	0EBE50	stub	teleports all players to the specified encounter	reviewed	RE.md section 2d; task 002 static table dump
+290	1ED8B4	ai_debug_speak	void	1	string	0EC970	0EBE50	stub	makes the currently selected AI speak a vocalization (e.g. ai_speak "pain minor")	reviewed	RE.md section 2d; task 002 static table dump
+291	1ED8D4	ai_debug_speak_list	void	1	string	0EC960	0EBE50	stub	makes the currently selected AI speak a list of vocalizations (e.g. ai_speak_list "involuntary")	reviewed	RE.md section 2d; task 002 static table dump
+292	1ED8F4	fade_in	void	4	real,real,real,short	0EF3C0	0EBE50		does a screen fade in from a particular color	reviewed	RE.md section 2d; task 002 static table dump
+293	1ED918	fade_out	void	4	real,real,real,short	0EF340	0EBE50		does a screen fade out to a particular color	reviewed	RE.md section 2d; task 002 static table dump
+294	1ED93C	cinematic_start	void	0	-	0F28A0	0EBE50		initializes game to start a cinematic (interruptive) cutscene	reviewed	RE.md section 2d; task 002 static table dump
+295	1ED958	cinematic_stop	void	0	-	0F3770	0EBE50		initializes the game to end a cinematic (interruptive) cutscene	reviewed	RE.md section 2d; task 002 static table dump
+296	1ED974	cinematic_skip_start_internal	void	0	-	0ED250	0EBE50			reviewed	RE.md section 2d; task 002 static table dump
+297	1ED990	cinematic_skip_stop_internal	void	0	-	0ED230	0EBE50			reviewed	RE.md section 2d; task 002 static table dump
+298	1ED9AC	cinematic_show_letterbox	void	1	boolean	0EF2F0	0EBE50		sets or removes the letterbox bars	reviewed	RE.md section 2d; task 002 static table dump
+299	1ED9CC	cinematic_set_title	void	1	cutscene_title	0EF2B0	0EBE50		activates the chapter title	reviewed	RE.md section 2d; task 002 static table dump
+300	1ED9EC	cinematic_set_title_delayed	void	2	cutscene_title,real	0EF260	0EBE50		activates the chapter title, delayed by <real> seconds	reviewed	RE.md section 2d; task 002 static table dump
+301	1EDA0C	cinematic_suppress_bsp_object_creation	void	1	boolean	0EF220	0EBE50		suppresses or enables the automatic creation of objects during cutscenes due to a bsp switch	reviewed	RE.md section 2d; task 002 static table dump
+302	1EDA2C	attract_mode_start	void	0	-	0EC950	0EBE50	stub		reviewed	RE.md section 2d; task 002 static table dump
+303	1EDA48	game_won	void	0	-	0EC930	0EBE50		causes the player to successfully finish the current level and move to the next	reviewed	RE.md section 2d; task 002 static table dump
+304	1EDA64	game_lost	void	0	-	0EC910	0EBE50		causes the player to revert to his previous saved game	reviewed	RE.md section 2d; task 002 static table dump
+305	1EDA80	game_safe_to_save	boolean	0	-	0F2460	0EBE50		returns FALSE if it would be a bad idea to save the player's game right now	reviewed	RE.md section 2d; task 002 static table dump
+306	1EDA9C	game_all_quiet	boolean	0	-	0F2430	0EBE50		returns FALSE if there are bad guys around, projectiles in the air, etc.	reviewed	RE.md section 2d; task 002 static table dump
+307	1EDAB8	game_safe_to_speak	boolean	0	-	0ED200	0EBE50		returns FALSE if it would be a bad idea to save the player's game right now	reviewed	RE.md section 2d; task 002 static table dump
+308	1EDAD4	game_is_cooperative	boolean	0	-	0ED1D0	0EBE50		returns TRUE if the game is cooperative	reviewed	RE.md section 2d; task 002 static table dump
+309	1EDAF0	game_save	void	0	-	0EC8C0	0EBE50		checks to see if it is safe to save game, then saves (gives up after 8 seconds)	reviewed	RE.md section 2d; task 002 static table dump
+310	1EDB0C	game_save_cancel	void	0	-	0EC8A0	0EBE50		cancels any pending game_save, timeout or not	reviewed	RE.md section 2d; task 002 static table dump
+311	1EDB28	game_save_no_timeout	void	0	-	0EC850	0EBE50		checks to see if it is safe to save game, then saves (this version never gives up)	reviewed	RE.md section 2d; task 002 static table dump
+312	1EDB44	game_save_totally_unsafe	void	0	-	0EC830	0EBE50		disregards player's current situation	reviewed	RE.md section 2d; task 002 static table dump
+313	1EDB60	game_saving	boolean	0	-	0EC810	0EBE50		checks to see if the game is trying to save the map.	reviewed	RE.md section 2d; task 002 static table dump
+314	1EDB7C	game_revert	void	0	-	0EC7E0	0EBE50		reverts to last saved game, if any (for testing, the first bastard that does this to me gets it in the head)	reviewed	RE.md section 2d; task 002 static table dump
+315	1EDC6C	game_reverted	boolean	0	-	0ED1A0	0EBE50		don't use this for anything, you black-hearted bastards.	reviewed	RE.md section 2d; task 002 static table dump
+316	1EDC10	core_save	void	0	-	0EC780	0EBE50		saves debug game state to core\\core.bin	reviewed	RE.md section 2d; task 002 static table dump
+317	1EDC2C	core_save_name	void	1	string	0EF160	0EBE50	stub	saves debug game state to core\\<path>	reviewed	RE.md section 2d; task 002 static table dump
+318	1EDB98	core_load	void	0	-	0EC7C0	0EBE50		loads debug game state from core\\core.bin	reviewed	RE.md section 2d; task 002 static table dump
+319	1EDBB4	core_load_at_startup	void	0	-	0EC7A0	0EBE50		loads debug game state from core\\core.bin as soon as the map is initialized	reviewed	RE.md section 2d; task 002 static table dump
+320	1EDBD0	core_load_name	void	1	string	0EF1E0	0EBE50	stub	loads debug game state from core\\<path>	reviewed	RE.md section 2d; task 002 static table dump
+321	1EDBF0	core_load_name_at_startup	void	1	string	0EF1A0	0EBE50	stub	loads debug game state from core\\<path> as soon as the map is initialized	reviewed	RE.md section 2d; task 002 static table dump
+322	1EDC4C	game_skip_ticks	void	1	short	0EF110	0EBE50		skips <short> amount of game ticks. ONLY USE IN CUTSCENES!!!	reviewed	RE.md section 2d; task 002 static table dump
+323	1EDC88	sound_impulse_start	void	3	sound,object,real	0F2E20	0EBE50		plays an impulse sound from the specified source object (or "none"), with the specified scale.	reviewed	RE.md section 2d; task 002 static table dump
+324	1EDCAC	sound_impulse_time	long	1	sound	0EF0A0	0EBE50		returns the time remaining for the specified impulse sound.	reviewed	RE.md section 2d; task 002 static table dump
+325	1EDCCC	sound_impulse_stop	void	1	sound	0EF020	0EBE50		stops the specified impulse sound.	reviewed	RE.md section 2d; task 002 static table dump
+326	1EDCEC	sound_looping_predict	void	1	looping_sound	0EEFE0	0EBE50		your mom.	reviewed	RE.md section 2d; task 002 static table dump
+327	1EDD0C	sound_looping_start	void	3	looping_sound,object,real	0F2660	0EBE50		plays a looping sound from the specified source object (or "none"), with the specified scale.	reviewed	RE.md section 2d; task 002 static table dump
+328	1EDD30	sound_looping_stop	void	1	looping_sound	0EEFA0	0EBE50		stops the specified looping sound.	reviewed	RE.md section 2d; task 002 static table dump
+329	1EDD50	sound_looping_set_scale	void	2	looping_sound,real	0EEF60	0EBE50		changes the scale of the sound (which should affect the volume) within the range 0 to 1.	reviewed	RE.md section 2d; task 002 static table dump
+330	1EDD70	sound_looping_set_alternate	void	2	looping_sound,boolean	0EEF20	0EBE50		enables or disables the alternate loop/alternate end for a looping sound.	reviewed	RE.md section 2d; task 002 static table dump
+331	1EDD90	debug_sounds_enable	void	2	string,boolean	0EC770	0EBE50	stub	enables or disabled all sound classes matching the substring.	reviewed	RE.md section 2d; task 002 static table dump
+332	1EDDB0	debug_sounds_distances	void	3	string,real,real	0EC760	0EBE50	stub	changes the minimum and maximum distances for all sound classes matching the substring.	reviewed	RE.md section 2d; task 002 static table dump
+333	1EDDD4	debug_sounds_wet	void	2	string,real	0EC750	0EBE50	stub	changes the reverb level for all sound classes matching the substring.	reviewed	RE.md section 2d; task 002 static table dump
+334	1EDE18	sound_enable	void	1	boolean	0EC740	0EBE50	stub	enables or disables all sound.	reviewed	RE.md section 2d; task 002 static table dump
+335	1EDDF4	sound_class_set_gain	void	3	string,real,short	0EEED0	0EBE50		changes the gain on the specified sound class(es) to the specified game over the specified number of ticks.	reviewed	RE.md section 2d; task 002 static table dump
+336	1EDE38	vehicle_hover	void	2	vehicle,boolean	0EEE90	0EBE50		stops the vehicle from running real physics and runs fake hovering physics instead.	reviewed	RE.md section 2d; task 002 static table dump
+337	1ED348	players_unzoom_all	void	0	-	0EDAB0	0EBE50		resets zoom levels on all players	reviewed	RE.md section 2d; task 002 static table dump
+338	1ED364	player_enable_input	void	1	boolean	0EF530	0EBE50		toggle player input. the player can still free-look, but nothing else.	reviewed	RE.md section 2d; task 002 static table dump
+339	1ED384	player_camera_control	boolean	1	boolean	0EF4D0	0EBE50		enables/disables camera control globally	reviewed	RE.md section 2d; task 002 static table dump
+340	1ED3A4	player_action_test_reset	void	0	-	0ED520	0EBE50		resets the player action test state so that all tests will return false.	reviewed	RE.md section 2d; task 002 static table dump
+341	1ED3C0	player_action_test_jump	boolean	0	-	0ED4F0	0EBE50		returns true if any player has jumped since the last call to (player_action_test_reset).	reviewed	RE.md section 2d; task 002 static table dump
+342	1ED3DC	player_action_test_primary_trigger	boolean	0	-	0ED4C0	0EBE50		returns true if any player has used primary trigger since the last call to (player_action_test_reset).	reviewed	RE.md section 2d; task 002 static table dump
+343	1ED3F8	player_action_test_grenade_trigger	boolean	0	-	0ED490	0EBE50		returns true if any player has used grenade trigger since the last call to (player_action_test_reset).	reviewed	RE.md section 2d; task 002 static table dump
+344	1ED414	player_action_test_zoom	boolean	0	-	0ED460	0EBE50		returns true if any player has hit the zoom button since the last call to (player_action_test_reset).	reviewed	RE.md section 2d; task 002 static table dump
+345	1ED430	player_action_test_action	boolean	0	-	0ED420	0EBE50		returns true if any player has hit the action key since the last call to (player_action_test_reset).	reviewed	RE.md section 2d; task 002 static table dump
+346	1ED44C	player_action_test_accept	boolean	0	-	0ED3E0	0EBE50		returns true if any player has hit accept since the last call to (player_action_test_reset).	reviewed	RE.md section 2d; task 002 static table dump
+347	1ED468	player_action_test_back	boolean	0	-	0ED3A0	0EBE50		returns true if any player has hit the back key since the last call to (player_action_test_reset).	reviewed	RE.md section 2d; task 002 static table dump
+348	1ED484	player_action_test_look_relative_up	boolean	0	-	0ED370	0EBE50		returns true if any player has looked up since the last call to (player_action_test_reset).	reviewed	RE.md section 2d; task 002 static table dump
+349	1ED4A0	player_action_test_look_relative_down	boolean	0	-	0ED340	0EBE50		returns true if any player has looked down since the last call to (player_action_test_reset).	reviewed	RE.md section 2d; task 002 static table dump
+350	1ED4BC	player_action_test_look_relative_left	boolean	0	-	0ED310	0EBE50		returns true if any player has looked left since the last call to (player_action_test_reset).	reviewed	RE.md section 2d; task 002 static table dump
+351	1ED4D8	player_action_test_look_relative_right	boolean	0	-	0ED2E0	0EBE50		returns true if any player has looked right since the last call to (player_action_test_reset).	reviewed	RE.md section 2d; task 002 static table dump
+352	1ED4F4	player_action_test_look_relative_all_directions	boolean	0	-	0ED2B0	0EBE50		returns true if any player has looked up, down, left, and right since the last call to (player_action_test_reset).	reviewed	RE.md section 2d; task 002 static table dump
+353	1ED510	player_action_test_move_relative_all_directions	boolean	0	-	0ED280	0EBE50		returns true if any player has moved forward, backward, left, and right since the last call to (player_action_test_reset).	reviewed	RE.md section 2d; task 002 static table dump
+354	1ED52C	player_add_equipment	void	3	unit,starting_profile,boolean	0F3B80	0EBE50		adds/resets the player's health, shield, and inventory (weapons and grenades) to the named profile. resets if third parameter is true, adds if false.	reviewed	RE.md section 2d; task 002 static table dump
+355	1ED550	debug_teleport_player	void	2	short,short	0ECB40	0EBE50	stub		reviewed	RE.md section 2d; task 002 static table dump
+356	1EDE58	show_hud	boolean	1	boolean	0EEE40	0EBE50		shows or hides the hud	reviewed	RE.md section 2d; task 002 static table dump
+357	1EDE78	show_hud_help_text	boolean	1	boolean	0EEDF0	0EBE50		shows or hides the hud help text	reviewed	RE.md section 2d; task 002 static table dump
+358	1EDE98	enable_hud_help_flash	void	1	boolean	0EED90	0EBE50		starts/stops the help text flashing	reviewed	RE.md section 2d; task 002 static table dump
+359	1EDEB8	hud_help_flash_restart	void	0	-	0ED170	0EBE50		resets the timer for the help text flashing	reviewed	RE.md section 2d; task 002 static table dump
+360	1EDED4	activate_nav_point_flag	void	4	navpoint,unit,cutscene_flag,real	0EED30	0EBE50		activates a nav point type <string> attached to (local) player <unit> anchored to a flag with a vertical offset <real>. If the player is not local to the machin	reviewed	RE.md section 2d; task 002 static table dump
+361	1EDEF8	activate_nav_point_object	void	4	navpoint,unit,object,real	0EECD0	0EBE50		activates a nav point type <string> attached to (local) player <unit> anchored to an object with a vertical offset <real>. If the player is not local to the mac	reviewed	RE.md section 2d; task 002 static table dump
+362	1EDF1C	activate_team_nav_point_flag	void	4	navpoint,team,cutscene_flag,real	0EEC70	0EBE50		activates a nav point type <string> attached to a team anchored to a flag with a vertical offset <real>. If the player is not local to the machine, this will fa	reviewed	RE.md section 2d; task 002 static table dump
+363	1EDF40	activate_team_nav_point_object	void	4	navpoint,team,object,real	0EEC20	0EBE50		activates a nav point type <string> attached to a team anchored to an object with a vertical offset <real>. If the player is not local to the machine, this will	reviewed	RE.md section 2d; task 002 static table dump
+364	1EDF64	deactivate_nav_point_flag	void	2	unit,cutscene_flag	0EEBC0	0EBE50		deactivates a nav point type attached to a player <unit> anchored to a flag	reviewed	RE.md section 2d; task 002 static table dump
+365	1EDF84	deactivate_nav_point_object	void	2	unit,object	0EEB60	0EBE50		deactivates a nav point type attached to a player <unit> anchored to an object	reviewed	RE.md section 2d; task 002 static table dump
+366	1EDFA4	deactivate_team_nav_point_flag	void	2	team,cutscene_flag	0EEB10	0EBE50		deactivates a nav point type attached to a team anchored to a flag	reviewed	RE.md section 2d; task 002 static table dump
+367	1EDFC4	deactivate_team_nav_point_object	void	2	team,object	0EEAC0	0EBE50		deactivates a nav point type attached to a team anchored to an object	reviewed	RE.md section 2d; task 002 static table dump
+368	1EDFE4	cls	void	0	-	0EC730	0EBE50	stub	clears console text from the screen	reviewed	RE.md section 2d; task 002 static table dump
+369	1EE000	error_overflow_suppression	void	1	boolean	0EEA80	0EBE50		enables or disables the suppression of error spamming	reviewed	RE.md section 2d; task 002 static table dump
+370	1EE020	structure_lens_flares_place	void	0	-	0EC720	0EBE50	stub	places lens flares in the structure bsp	reviewed	RE.md section 2d; task 002 static table dump
+371	1EE03C	player_effect_set_max_translation	void	3	real,real,real	0EEA20	0EBE50		<x> <y> <z>	reviewed	RE.md section 2d; task 002 static table dump
+372	1EE060	player_effect_set_max_rotation	void	3	real,real,real	0EE9B0	0EBE50		<yaw> <pitch> <roll>	reviewed	RE.md section 2d; task 002 static table dump
+373	1EE084	player_effect_set_max_rumble	void	2	real,real	0EE960	0EBE50		<left> <right>	reviewed	RE.md section 2d; task 002 static table dump
+374	1EE0A4	player_effect_start	void	2	real,real	0EE910	0EBE50		<max_intensity> <attack time>	reviewed	RE.md section 2d; task 002 static table dump
+375	1EE0C4	player_effect_stop	void	1	real	0EE890	0EBE50		<decay>	reviewed	RE.md section 2d; task 002 static table dump
+376	1EE0E4	hud_show_health	void	1	boolean	0EE820	0EBE50		hides/shows the health panel	reviewed	RE.md section 2d; task 002 static table dump
+377	1EE104	hud_blink_health	void	1	boolean	0EE7B0	0EBE50		starts/stops manual blinking of the health panel	reviewed	RE.md section 2d; task 002 static table dump
+378	1EE124	hud_show_shield	void	1	boolean	0EE740	0EBE50		hides/shows the shield panel	reviewed	RE.md section 2d; task 002 static table dump
+379	1EE144	hud_blink_shield	void	1	boolean	0EE6D0	0EBE50		starts/stops manual blinking of the shield panel	reviewed	RE.md section 2d; task 002 static table dump
+380	1EE164	hud_show_motion_sensor	void	1	boolean	0EE660	0EBE50		hides/shows the motion sensor panel	reviewed	RE.md section 2d; task 002 static table dump
+381	1EE184	hud_blink_motion_sensor	void	1	boolean	0EE5F0	0EBE50		starts/stops manual blinking of the motion sensor panel	reviewed	RE.md section 2d; task 002 static table dump
+382	1EE1A4	hud_show_crosshair	void	1	boolean	0EE580	0EBE50		hides/shows the weapon crosshair	reviewed	RE.md section 2d; task 002 static table dump
+383	1EE1C4	hud_clear_messages	void	0	-	0EC700	0EBE50		clears all non-state messages on the hud	reviewed	RE.md section 2d; task 002 static table dump
+384	1EE1E0	hud_set_help_text	void	1	hud_message	0EE540	0EBE50		displays <message> as the help text	reviewed	RE.md section 2d; task 002 static table dump
+385	1EE200	hud_set_objective_text	void	1	hud_message	0EE500	0EBE50		sets <message> as the current objective	reviewed	RE.md section 2d; task 002 static table dump
+386	1EE220	hud_set_timer_time	void	2	short,short	0EE4C0	0EBE50		sets the time for the timer to <short> minutes and <short> seconds, and starts and displays timer	reviewed	RE.md section 2d; task 002 static table dump
+387	1EE240	hud_set_timer_warning_time	void	2	short,short	0EE470	0EBE50		sets the warning time for the timer to <short> minutes and <short> seconds	reviewed	RE.md section 2d; task 002 static table dump
+388	1EE260	hud_set_timer_position	void	3	short,short,hud_corner	0EE420	0EBE50		sets the timer upper left position to (x, y)=>(<short>, <short>)	reviewed	RE.md section 2d; task 002 static table dump
+389	1EE284	show_hud_timer	void	1	boolean	0EE3E0	0EBE50		displays the hud timer	reviewed	RE.md section 2d; task 002 static table dump
+390	1EE2A4	pause_hud_timer	void	1	boolean	0EE3A0	0EBE50		pauses or unpauses the hud timer	reviewed	RE.md section 2d; task 002 static table dump
+391	1EE2C4	hud_get_timer_ticks	short	0	-	0ED0E0	0EBE50		returns the ticks left on the hud timer	reviewed	RE.md section 2d; task 002 static table dump
+392	1EE2E0	time_code_show	void	1	boolean	0EC6F0	0EBE50	stub	shows the time code timer	reviewed	RE.md section 2d; task 002 static table dump
+393	1EE300	time_code_start	void	1	boolean	0EC6E0	0EBE50	stub	starts/stops the time code timer	reviewed	RE.md section 2d; task 002 static table dump
+394	1EE320	time_code_reset	void	0	-	0EC6D0	0EBE50	stub	resets the time code timer	reviewed	RE.md section 2d; task 002 static table dump
+395	1EE33C	rasterizer_decals_flush	void	0	-	0EC6C0	0EBE50	stub	flush all decals	reviewed	RE.md section 2d; task 002 static table dump
+396	1EE358	rasterizer_fps_accumulate	void	0	-	0EC6B0	0EBE50	stub	average fps	reviewed	RE.md section 2d; task 002 static table dump
+397	1EE374	rasterizer_model_ambient_reflection_tint	void	4	real,real,real,real	0EE330	0EBE50			reviewed	RE.md section 2d; task 002 static table dump
+398	1EE398	rasterizer_lights_reset_for_new_map	void	0	-	0EC680	0EBE50			reviewed	RE.md section 2d; task 002 static table dump
+399	1EE3B4	script_screen_effect_set_value	void	2	short,real	0EE2D0	0EBE50		sets a screen effect script value	reviewed	RE.md section 2d; task 002 static table dump
+400	1EE3D4	cinematic_screen_effect_start	void	1	boolean	0EE270	0EBE50		starts screen effect; pass TRUE to clear	reviewed	RE.md section 2d; task 002 static table dump
+401	1EE3F4	cinematic_screen_effect_set_convolution	void	5	short,short,real,real,real	0EE210	0EBE50		sets the convolution effect	reviewed	RE.md section 2d; task 002 static table dump
+402	1EE41C	cinematic_screen_effect_set_filter	void	6	real,real,real,real,boolean,real	0EE1B0	0EBE50		sets the filter effect	reviewed	RE.md section 2d; task 002 static table dump
+403	1EE444	cinematic_screen_effect_set_filter_desaturation_tint	void	3	real,real,real	0EE150	0EBE50		sets the desaturation filter tint color	reviewed	RE.md section 2d; task 002 static table dump
+404	1EE468	cinematic_screen_effect_set_video	void	2	short,real	0EE100	0EBE50		sets the video effect: <noise intensity[0,1]>, <overbright: 0=none, 1=2x, 2=4x>	reviewed	RE.md section 2d; task 002 static table dump
+405	1EE488	cinematic_screen_effect_stop	void	0	-	0EC660	0EBE50		returns control of the screen effects to the rest of the game	reviewed	RE.md section 2d; task 002 static table dump
+406	1EE4A4	cinematic_set_near_clip_distance	void	1	real	0EE0B0	0EBE50			reviewed	RE.md section 2d; task 002 static table dump
+407	1EE4C4	enumerate_memory_units	void	0	-	0EC650	0EBE50	stub	enumerate memory units	reviewed	RE.md section 2d; task 002 static table dump
+408	1EE4E0	delete_save_game_files	void	0	-	0EC640	0EBE50	stub	delete all custom profile files	reviewed	RE.md section 2d; task 002 static table dump
+409	1EE4FC	fast_setup_network_server	void	0	-	0F3F00	0EBE50		for zach's multiplayer testing	reviewed	RE.md section 2d; task 002 static table dump
+410	1EE518	profile_unlock_solo_levels	void	0	-	0EE070	0EBE50		unlocks all the solo player levels for player 1's profile	reviewed	RE.md section 2d; task 002 static table dump
+411	1EE534	player0_look_invert_pitch	void	1	boolean	0EE000	0EBE50		invert player0's look	reviewed	RE.md section 2d; task 002 static table dump
+412	1EE554	player0_look_pitch_is_inverted	boolean	0	-	0EC620	0EBE50		returns TRUE if player0's look pitch is inverted	reviewed	RE.md section 2d; task 002 static table dump
+413	1EE570	player0_joystick_set_is_normal	boolean	0	-	0EC5F0	0EBE50		returns TRUE if player0 is using the normal joystick set	reviewed	RE.md section 2d; task 002 static table dump
+414	1EE58C	ui_widget_show_path	void	1	boolean	0EDFC0	0EBE50		blah blah	reviewed	RE.md section 2d; task 002 static table dump
+415	1EE5AC	display_scenario_help	void	1	short	0F2F30	0EBE50		display in-game help dialog	reviewed	RE.md section 2d; task 002 static table dump
+416	1EE5CC	network_game_start_now	void	0	-	0F2630	0EBE50		another one for zach	reviewed	RE.md section 2d; task 002 static table dump
+417	1EE5E8	xbox_set_machine_name	void	1	string	0EDF50	0EBE50		YAHSFFZ	reviewed	RE.md section 2d; task 002 static table dump

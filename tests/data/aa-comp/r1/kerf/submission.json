@@ -1,0 +1,347 @@
+{
+ "name": "kerf",
+ "author": "kerf (round 1, clean-slate seed)",
+ "surfaces": {},
+ "cpu_inputs": "none (no per-frame CPU data; spatial only, no history)",
+ "passes": [
+  {
+   "name": "detect",
+   "target": "scene",
+   "stages": [
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": 0.5,
+     "dy": 0.5
+    },
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": -0.5,
+     "dy": -0.5
+    }
+   ],
+   "ps": {
+    "texmodes": [
+     "project2d",
+     "project2d",
+     "none",
+     "none"
+    ],
+    "mux_msb": false,
+    "combiners": [
+     {
+      "rgb": {
+       "a": "t0",
+       "b": "one",
+       "c": "t1",
+       "d": "-one",
+       "sum": "r0",
+       "scale": "x4"
+      }
+     },
+     {
+      "rgb": {
+       "a": "r0|signed",
+       "b": "r0|signed",
+       "ab": "r1",
+       "ab_op": "dot"
+      }
+     }
+    ],
+    "final": {
+     "a": "zero",
+     "b": "zero",
+     "c": "zero",
+     "d": "zero",
+     "g": "r1.b"
+    }
+   },
+   "alpha_test": {
+    "func": "greater",
+    "ref": 104
+   },
+   "blend": null,
+   "color_write": "",
+   "z": {
+    "func": "always",
+    "write": true,
+    "quad_z": 0.0
+   }
+  },
+  {
+   "name": "classify",
+   "target": "scene",
+   "stages": [
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": -1.5,
+     "dy": -1.5
+    },
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": 1.5,
+     "dy": -1.5
+    },
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": -1.5,
+     "dy": 1.5
+    },
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": 1.5,
+     "dy": 1.5
+    }
+   ],
+   "ps": {
+    "combiners": [
+     {
+      "rgb": {
+       "a": "t3",
+       "b": "one",
+       "c": "t0",
+       "d": "-one",
+       "sum": "r0"
+      }
+     },
+     {
+      "rgb": {
+       "a": "t1",
+       "b": "one",
+       "c": "t2",
+       "d": "-one",
+       "sum": "r1"
+      }
+     },
+     {
+      "rgb": {
+       "a": "r0|signed",
+       "b": "c0",
+       "c": "r1|signed",
+       "d": "c0",
+       "ab": "r0",
+       "cd": "r1",
+       "ab_op": "dot",
+       "cd_op": "dot"
+      },
+      "c0": "0x004D961C"
+     },
+     {
+      "rgb": {
+       "a": "r0|signed",
+       "b": "one",
+       "c": "r1|signedneg",
+       "d": "one",
+       "sum": "t0"
+      },
+      "alpha": {
+       "a": "r0.b|signed",
+       "b": "one",
+       "c": "r1.b|signed",
+       "d": "one",
+       "sum": "t1"
+      }
+     },
+     {
+      "rgb": {
+       "a": "t0|signed",
+       "b": "t0|signed",
+       "c": "t1.a|signed",
+       "d": "t1.a|signed",
+       "ab": "t2",
+       "cd": "t3"
+      }
+     },
+     {
+      "rgb": {
+       "a": "t2",
+       "b": "one",
+       "c": "t3",
+       "d": "-one",
+       "sum": "r0",
+       "scale": "x2"
+      },
+      "alpha": {
+       "a": "t2.b",
+       "b": "one",
+       "c": "t3.b",
+       "d": "one",
+       "sum": "r1"
+      }
+     },
+     {
+      "rgb": {
+       "a": "r0|signed",
+       "b": "r0|signed",
+       "c": "r1.a",
+       "d": "c0",
+       "sum": "r0",
+       "scale": "x4"
+      },
+      "c0": "0x80808080"
+     },
+     {
+      "rgb": {
+       "a": "r0",
+       "b": "half",
+       "sum": "r0"
+      }
+     }
+    ],
+    "final": {
+     "a": "zero",
+     "b": "zero",
+     "c": "zero",
+     "d": "zero",
+     "g": "r0.b"
+    },
+    "mux_msb": true
+   },
+   "alpha_test": null,
+   "blend": null,
+   "color_write": "a",
+   "z": {
+    "func": "greater",
+    "write": false,
+    "quad_z": 0.001
+   }
+  },
+  {
+   "name": "reconstruct",
+   "target": "scene",
+   "stages": [
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": -1.5,
+     "dy": 0
+    },
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": 1.5,
+     "dy": 0
+    },
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": 0,
+     "dy": -1.5
+    },
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": 0,
+     "dy": 1.5
+    }
+   ],
+   "ps": {
+    "combiners": [
+     {
+      "rgb": {
+       "a": "t2",
+       "b": "one",
+       "c": "t3",
+       "d": "-one",
+       "sum": "r0"
+      }
+     },
+     {
+      "rgb": {
+       "a": "t0",
+       "b": "one",
+       "c": "t1",
+       "d": "-one",
+       "sum": "r1"
+      }
+     },
+     {
+      "rgb": {
+       "a": "r0|signed",
+       "b": "c0",
+       "c": "r1|signed",
+       "d": "c0",
+       "ab": "r0",
+       "cd": "r1",
+       "ab_op": "dot",
+       "cd_op": "dot"
+      },
+      "c0": "0x004D961C"
+     },
+     {
+      "rgb": {
+       "a": "r0|signed",
+       "b": "r0|signed",
+       "c": "r1|signed",
+       "d": "r1|signedneg",
+       "sum": "r0",
+       "scale": "x4"
+      }
+     },
+     {
+      "alpha": {
+       "a": "r0.b|signed",
+       "b": "one",
+       "c": "half",
+       "d": "one",
+       "sum": "r0"
+      }
+     },
+     {
+      "rgb": {
+       "a": "t0",
+       "b": "half",
+       "c": "t1",
+       "d": "half",
+       "sum": "t0"
+      }
+     },
+     {
+      "rgb": {
+       "a": "t2",
+       "b": "half",
+       "c": "t3",
+       "d": "half",
+       "sum": "t2"
+      }
+     },
+     {
+      "rgb": {
+       "a": "t2",
+       "b": "one",
+       "c": "t0",
+       "d": "one",
+       "sum": "r1",
+       "mux": true
+      }
+     }
+    ],
+    "final": {
+     "a": "zero",
+     "b": "zero",
+     "c": "zero",
+     "d": "r1",
+     "g": "zero"
+    },
+    "mux_msb": true
+   },
+   "alpha_test": null,
+   "blend": {
+    "src": "dstalpha",
+    "dst": "invdstalpha",
+    "op": "add"
+   },
+   "color_write": "rgb",
+   "z": {
+    "func": "greater",
+    "write": false,
+    "quad_z": 0.001
+   }
+  }
+ ]
+}

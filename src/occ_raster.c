@@ -1,0 +1,406 @@
+/* occ_raster.c - triangle raster into the depth buffer (span4 / raster), tile hi-Z, the test recorder, box_hidden.
+ * Part of the C module: #included by src/occ.c (one translation unit; the shared types, globals and
+ * helpers are declared there and in the files included before this one). */
+#include "helpers.h"
+/* raster: one triangle (screen x, y, q per vertex) into the buffer.
+ *   - back faces skipped (Halo culls CCW = front faces are clockwise on screen, area > 0 here);
+ *     dropping occluders is always safe, and a closed surface's front faces cover its back faces
+ *   - triangles smaller than ~1/4 texel skipped (cover at most one texel centre; safe)
+ *   - per row the covered span of texel centres is solved from the 3 edge equations (no per-
+ *     texel inside tests; centres on a shared edge belong to both, as the old >= 0 test),
+ *     q stepped in 24.8 fixed point
+ * Same coverage rule (texel centre) and depth rule (q - bias, farthest over the texel) as
+ * before. */
+u32 occ_bf_skip, occ_tiny_skip;
+u32 occ_wpos, occ_wneg;                   /* screen windings seen this frame (front-face detection) */
+u32 occ_twosided;                         /* (emulator tests: no back-face skip) */
+static float occ_tiny_min = 0.5f;         /* 0.5 level, 2.0 (1 texel) models */
+float occ_tiny_bsp = 0.5f;                /* governor the level value (PC-pokeable float, x2 area units) */
+/* Raster target is the occluder buffer (rt_reset). */
+
+#define TEXQ(x, y) ((u32)occ_zb[(y) * OW + (x)])
+static u16 *rt_buf;
+static u32 rt_wind;                       /* count windings (front-face detection) - level only:
+                                           * -72 counted the normal-culled model tris (all one, the other,
+                                           * winding) -> front flipped -> every BSP occluder skipped as a back face */
+static int rt_x0, rt_x1 = OW - 1, rt_y0, rt_y1 = OH - 1, rt_stride = OW;
+static inline void rt_reset(void) { rt_buf = occ_zb; rt_x0 = 0; rt_x1 = OW - 1; rt_y0 = 0; rt_y1 = OH - 1; rt_stride = OW; }
+typedef float v4f __attribute__((vector_size(16)));
+/* n groups of 4 texels from p: q (24.8, lane k = q + k dq) max-merged (MMX, unsigned via the 0x8000 flip) */
+static inline void span4(u16 *p, int q, int n, const s32 *dq4)
+{
+    static const u16 k8000[4] = { 0x8000, 0x8000, 0x8000, 0x8000 };
+    __asm__ volatile(
+        "movd   %[q], %%mm0\n\t"
+        "punpckldq %%mm0, %%mm0\n\t"
+        "movq   %%mm0, %%mm1\n\t"
+        "paddd  (%[d]), %%mm0\n\t"
+        "paddd  8(%[d]), %%mm1\n\t"
+        "movq   16(%[d]), %%mm2\n\t"
+        "movq   (%[k]), %%mm6\n\t"
+        "1:\n\t"
+        "movq   %%mm0, %%mm3\n\t"
+        "movq   %%mm1, %%mm4\n\t"
+        "psrad  $8, %%mm3\n\t"
+        "psrad  $8, %%mm4\n\t"
+        "packssdw %%mm4, %%mm3\n\t"
+        "movq   (%[p]), %%mm5\n\t"
+        "pxor   %%mm6, %%mm5\n\t"
+        "pmaxsw %%mm5, %%mm3\n\t"
+        "pxor   %%mm6, %%mm3\n\t"
+        "movq   %%mm3, (%[p])\n\t"
+        "paddd  %%mm2, %%mm0\n\t"
+        "paddd  %%mm2, %%mm1\n\t"
+        "add    $8, %[p]\n\t"
+        "dec    %[n]\n\t"
+        "jnz    1b\n\t"
+        "emms\n\t"
+        : [p] "+r"(p), [n] "+r"(n)
+        : [q] "r"(q - 0x800000), [d] "r"(dq4), [k] "r"(k8000)
+        : "memory", "cc");
+}
+/* span4 + the span's last group (p2 != 0: 4 texels ending at the span's end, overlapping - max is
+ * idempotent) in one asm block: constants loaded once, no second call */
+static inline void span4t(u16 *p, int q, int n, u16 *p2, int q2, const s32 *dq4)
+{
+    static const u16 k8000[4] __attribute__((aligned(8))) = { 0x8000, 0x8000, 0x8000, 0x8000 };
+    int q2b = q2 - 0x800000;
+    __asm__ volatile(
+        "movd   %[q], %%mm0\n\t"
+        "punpckldq %%mm0, %%mm0\n\t"
+        "movq   %%mm0, %%mm1\n\t"
+        "paddd  (%[d]), %%mm0\n\t"
+        "paddd  8(%[d]), %%mm1\n\t"
+        "movq   16(%[d]), %%mm2\n\t"
+        "movq   %[k], %%mm6\n\t"
+        "1:\n\t"
+        "movq   %%mm0, %%mm3\n\t"
+        "movq   %%mm1, %%mm4\n\t"
+        "psrad  $8, %%mm3\n\t"
+        "psrad  $8, %%mm4\n\t"
+        "packssdw %%mm4, %%mm3\n\t"
+        "movq   (%[p]), %%mm5\n\t"
+        "pxor   %%mm6, %%mm5\n\t"
+        "pmaxsw %%mm5, %%mm3\n\t"
+        "pxor   %%mm6, %%mm3\n\t"
+        "movq   %%mm3, (%[p])\n\t"
+        "paddd  %%mm2, %%mm0\n\t"
+        "paddd  %%mm2, %%mm1\n\t"
+        "add    $8, %[p]\n\t"
+        "dec    %[n]\n\t"
+        "jnz    1b\n\t"
+        "test   %[p2], %[p2]\n\t"
+        "jz     2f\n\t"
+        "movd   %[q2], %%mm0\n\t"
+        "punpckldq %%mm0, %%mm0\n\t"
+        "movq   %%mm0, %%mm1\n\t"
+        "paddd  (%[d]), %%mm0\n\t"
+        "paddd  8(%[d]), %%mm1\n\t"
+        "psrad  $8, %%mm0\n\t"
+        "psrad  $8, %%mm1\n\t"
+        "packssdw %%mm1, %%mm0\n\t"
+        "movq   (%[p2]), %%mm5\n\t"
+        "pxor   %%mm6, %%mm5\n\t"
+        "pmaxsw %%mm5, %%mm0\n\t"
+        "pxor   %%mm6, %%mm0\n\t"
+        "movq   %%mm0, (%[p2])\n\t"
+        "2:\n\t"
+        "emms\n\t"
+        : [p] "+r"(p), [n] "+r"(n)
+        : [q] "r"(q - 0x800000), [q2] "m"(q2b), [p2] "r"(p2), [d] "r"(dq4), [k] "m"(*(const unsigned long long *)k8000)
+        : "memory", "cc");
+}
+static void raster(const float *a, const float *b, const float *c)
+{
+    float area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    float ia, A[3], B[3], C[3], dqx, dqy, q0;
+    int y0, y1, y;
+    if (rt_wind) { if (area > 0.0f) occ_wpos++; else if (area < 0.0f) occ_wneg++; }   /* level triangles only */
+    if (occ_twosided) { if (area < 0.0f) { const float *t = b; b = c; c = t; area = -area; } }   /* (tests) */
+    else {
+        area *= front;
+        if (area <= 0.0f) { if (area < 0.0f) occ_bf_skip++; return; } /* back face / degenerate */
+        if (front < 0.0f) { const float *t = b; b = c; c = t; }        /* (positive winding below) */
+    }
+    OCS(11, 1);
+    if (area < occ_tiny_min) { occ_tiny_skip++; return; }             /* (area here = 2x real; per occluder kind) */
+    OCS(12, 1);
+    hiz_ok = 0;                                                        /* tiles stale until rebuilt */
+    if (maxf(a[0], maxf(b[0], c[0])) < (float)rt_x0 || minf(a[0], minf(b[0], c[0])) > (float)(rt_x1 + 1)) return;
+    if (maxf(a[1], maxf(b[1], c[1])) < (float)rt_y0 || minf(a[1], minf(b[1], c[1])) > (float)(rt_y1 + 1)) return;
+    y0 = clampi(floori(minf(a[1], minf(b[1], c[1])) - 0.5f) , rt_y0, rt_y1);
+    y1 = clampi(floori(maxf(a[1], maxf(b[1], c[1]))), rt_y0, rt_y1);
+    /* E_i >= 0 inside for area > 0 */
+    A[0] = b[1] - c[1]; B[0] = c[0] - b[0]; C[0] = b[0] * c[1] - b[1] * c[0];
+    A[1] = c[1] - a[1]; B[1] = a[0] - c[0]; C[1] = c[0] * a[1] - c[1] * a[0];
+    A[2] = a[1] - b[1]; B[2] = b[0] - a[0]; C[2] = a[0] * b[1] - a[1] * b[0];
+    if (A[0] * a[0] + B[0] * a[1] + C[0] < 0.0f) { int k; for (k = 0; k < 3; k++) { A[k] = -A[k]; B[k] = -B[k]; C[k] = -C[k]; } }
+    ia = 1.0f / area;
+    dqx = (A[0] * a[2] + A[1] * b[2] + A[2] * c[2]) * ia;
+    dqy = (B[0] * a[2] + B[1] * b[2] + B[2] * c[2]) * ia;
+    q0 = (C[0] * a[2] + C[1] * b[2] + C[2] * c[2]) * ia;
+    q0 *= 0.995f; dqx *= 0.995f; dqy *= 0.995f;
+    q0 -= 0.5f * (fabsf_(dqx) + fabsf_(dqy));
+    {   /* per edge the row bound as m * py + n (one divide per edge per triangle, not per row);
+         * bounds stepped per row (adds), q in 24.8 fixed point stepped per row, the
+         * no-clamp decision once per triangle, MMX for every span >= 4 texels (unaligned) */
+        float lm[2] = { 0.0f, 0.0f }, lv[2] = { -1e30f, -1e30f }, hm[2] = { 0.0f, 0.0f }, hv[2] = { 1e30f, 1e30f }, py0, qrow, qmin, qmax, slack;
+        int nl = 0, nh = 0, k, fast, dqi, zmark = (rt_buf == occ_zb);
+        s32 dq4[6];
+        for (k = 0; k < 3; k++) {
+            if (A[k] > 1e-9f) { float ia_ = 1.0f / A[k]; if (nl < 2) { lm[nl] = -B[k] * ia_; lv[nl] = -C[k] * ia_ - 0.5f - 1e-4f; } nl++; }
+            else if (A[k] < -1e-9f) { float ia_ = 1.0f / A[k]; if (nh < 2) { hm[nh] = -B[k] * ia_; hv[nh] = -C[k] * ia_ - 0.5f + 1e-4f; } nh++; }
+            else {                                     /* horizontal edge: rows on its inside only */
+                float yb = -C[k] / B[k] - 0.5f;        /* B py + C >= 0 */
+                if (B[k] > 0.0f) { int t = floori(yb); if ((float)t < yb) t++; if (t > y0) y0 = t; }
+                else { int t = floori(yb); if (t < y1) y1 = t; }
+            }
+        }
+        if (y0 > y1 || nl > 2 || nh > 2) return;       /* (3 edges on one side: degenerate) */
+        py0 = (float)y0 + 0.5f;
+        lv[0] += lm[0] * py0; lv[1] += lm[1] * py0;     /* (padding: -1e30 / +1e30, slope 0) */
+        hv[0] += hm[0] * py0; hv[1] += hm[1] * py0;
+        /* q over the pixel centres the spans can reach: within the vertices' range + 1.5 texels of slope */
+        slack = 1.5f * (fabsf_(dqx) + fabsf_(dqy));
+        {
+            float q1 = q0 + dqx * a[0] + dqy * a[1], q2 = q0 + dqx * b[0] + dqy * b[1], q3 = q0 + dqx * c[0] + dqy * c[1];
+            qmin = minf(q1, minf(q2, q3)); qmax = maxf(q1, maxf(q2, q3));
+        }
+        fast = (qmin - slack >= 0.0f && qmax + slack <= 65535.0f);
+        dqi = (int)(dqx * 256.0f);
+        dq4[0] = 0; dq4[1] = dqi; dq4[2] = 2 * dqi; dq4[3] = 3 * dqi; dq4[4] = 4 * dqi; dq4[5] = 4 * dqi;
+        qrow = q0 + dqy * py0 + dqx * 0.5f;
+        {   /* row loop: the 4 edge bounds in one SSE register (left lv0 lv1, right -hv0 -hv1: one
+             * max for all, one add to step), ceil / floor through +256 (no compares / branches), row pointer
+             * and texel count in locals, a span's last 1-3 texels as one more MMX group ending at xr
+             * (overlapping: max-merge is idempotent) */
+            /* (+2^-14 on every bound, before the clamp: the +256 rounding below can never ADD a texel vs the exact
+             * bounds; < the 1e-4 edge slack, so centres on a shared edge still go to both triangles) */
+            v4f E = { lv[0] + 1.0f / 16384.0f, lv[1] + 1.0f / 16384.0f, -hv[0] + 1.0f / 16384.0f, -hv[1] + 1.0f / 16384.0f };
+            const v4f M = { lm[0], lm[1], -hm[0], -hm[1] };
+            const v4f LIM = { (float)rt_x0, (float)rt_x0, -(float)rt_x1, -(float)rt_x1 };
+            const v4f K256 = { 256.0f, 256.0f, 256.0f, 256.0f };
+            const int stride = rt_stride;
+            u16 *rowp = rt_buf + (y0 - rt_y0) * stride - rt_x0;
+            u32 pix = 0;
+            for (y = y0; y <= y1; y++, qrow += dqy, rowp += stride) {
+                v4f t = __builtin_ia32_maxps(E, LIM), u;
+                int xl, xr, x, len;
+                u16 *row = rowp;
+                t = __builtin_ia32_maxps(t, __builtin_ia32_shufps(t, t, 0xB1));   /* (max lo, ., -min hi, .) */
+                u = K256 - t;                                                     /* (256 - lo, ., 256 + hi, .) */
+                E += M;
+                xl = 256 - __builtin_ia32_cvttss2si(u);                           /* ceil(lo)  (lo >= rt_x0 >= 0) */
+#ifdef __clang__                                                                   /* (clang has no movhlps builtin) */
+                xr = __builtin_ia32_cvttss2si(__builtin_shufflevector(u, u, 2, 2, 2, 2)) - 256;
+#else
+                xr = __builtin_ia32_cvttss2si(__builtin_ia32_movhlps(u, u)) - 256; /* floor(hi) (hi <= rt_x1) */
+#endif
+                if (xl > xr) continue;                                            /* (also hi < 0) */
+                len = xr - xl + 1;
+                pix += (u32)len;
+                if (zmark) zspan(y, xl, xr);
+                if (fast) {
+                    int qi = (int)((qrow + dqx * (float)xl) * 256.0f);
+                    if (len >= 4) {
+                        span4t(row + xl, qi, len >> 2, (len & 3) ? row + xr - 3 : 0, qi + (len - 4) * dqi, dq4);
+                    } else
+                        for (x = xl; x <= xr; x++, qi += dqi) {
+                            u32 v = (u32)qi >> 8;
+                            if (v > row[x]) row[x] = (u16)v;
+                        }
+                } else {
+                    float qx = qrow + dqx * (float)xl;
+                    for (x = xl; x <= xr; x++, qx += dqx) {
+                        float qq = qx < 0.0f ? 0.0f : (qx > 65535.0f ? 65535.0f : qx);
+                        u32 v = (u32)(int)qq;
+                        if (v > row[x]) row[x] = (u16)v;
+                    }
+                }
+            }
+            occ_st.rpix += pix;
+            OCS(15, (u32)(y1 - y0 + 1));
+        }
+    }
+}
+
+/* hi-Z: per 8x8 tile the NEAREST-free value = min q (farthest depth) of its
+ * texels, built once after all occluders are in (occ_hiz_build). A test whose box covers a
+ * tile with min > need is hidden there without reading the 64 texels. */
+#define TS 8
+#define TW (OW / TS)
+#define TH (OH / TS)
+static u16 hiz[TH * TW];
+static u16 hizx[TH * TW];                 /* per tile the NEAREST value (max q): a box farther-
+                                           * point nearer than it everywhere is certainly in front */
+void occ_hiz_build(void)
+{
+    CV_SCOPE(CV_HIZ);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
+    u32 t0 = rt_tsc(), d;
+    int tx, ty, y;
+    static const u16 kx[4] = { 0x8000, 0x8000, 0x8000, 0x8000 };
+    T0D_EV(4);
+    if (!occ_valid) return;
+    for (ty = 0; ty < TH; ty++) {              /* MMX: min + max of 8 texels per row in 2 steps */
+        int u0 = 0xFF, u1 = 0, t0_, t1_;       /* tiles outside the rows' written spans are 0 */
+        for (y = ty * TS; y < ty * TS + TS; y++) { if (zx0[y] < u0) u0 = zx0[y]; if (zx1[y] > u1) u1 = zx1[y]; }
+        if (u0 > u1) { t0_ = TW; t1_ = TW - 1; } else { t0_ = u0 / TS; t1_ = u1 / TS; }
+        for (tx = 0; tx < TW; tx++) {
+            const u16 *r = occ_zb + (ty * TS) * OW + tx * TS;
+            u16 out[8];
+            if (tx < t0_ || tx > t1_) { hiz[ty * TW + tx] = 0; hizx[ty * TW + tx] = 0; continue; }
+            __asm__ volatile(
+                "movq   (%[k]), %%mm7\n\t"
+                "movq   (%[r]), %%mm0\n\t"
+                "movq   8(%[r]), %%mm1\n\t"
+                "pxor   %%mm7, %%mm0\n\t"
+                "pxor   %%mm7, %%mm1\n\t"
+                "movq   %%mm0, %%mm2\n\t"
+                "pminsw %%mm1, %%mm0\n\t"           /* min */
+                "pmaxsw %%mm1, %%mm2\n\t"           /* max */
+                "mov    $7, %%ecx\n\t"
+                "1:\n\t"
+                "add    %[st], %[r]\n\t"
+                "movq   (%[r]), %%mm3\n\t"
+                "movq   8(%[r]), %%mm4\n\t"
+                "pxor   %%mm7, %%mm3\n\t"
+                "pxor   %%mm7, %%mm4\n\t"
+                "pminsw %%mm3, %%mm0\n\t"
+                "pmaxsw %%mm3, %%mm2\n\t"
+                "pminsw %%mm4, %%mm0\n\t"
+                "pmaxsw %%mm4, %%mm2\n\t"
+                "dec    %%ecx\n\t"
+                "jnz    1b\n\t"
+                "pxor   %%mm7, %%mm0\n\t"
+                "pxor   %%mm7, %%mm2\n\t"
+                "movq   %%mm0, (%[o])\n\t"
+                "movq   %%mm2, 8(%[o])\n\t"
+                "emms\n\t"
+                : [r] "+r"(r)
+                : [k] "r"(kx), [st] "r"((u32)(OW * 2)), [o] "r"(out)
+                : "ecx", "memory", "cc");
+            {
+                u32 m = out[0], x = out[4];
+                for (y = 1; y < 4; y++) { if (out[y] < m) m = out[y]; if (out[4 + y] > x) x = out[4 + y]; }
+                hiz[ty * TW + tx] = (u16)m; hizx[ty * TW + tx] = (u16)x;
+            }
+        }
+    }
+    hiz_ok = 1;
+    d = rt_tsc() - t0;
+    occ_st.cyc_r += d; occ_st.c_hiz += d;
+}
+
+/* 1 if every texel of [x0..x1]x[y0..y1] is nearer than qn (tile hi-Z first) */
+/* test recorder for the debug dump (screenshot writes occNNNN.bin): every box test of
+ * the current window (type, result, screen box, nearest q), while occ_rec is set (asm: FULL stats) */
+struct orec { u8 type, res; u16 pad; float x0, y0, x1, y1, q; };
+struct orec *occ_rec;                       /* pool (asm), OREC_N entries */
+#define OREC_N 16384
+u32 occ_rec_n, occ_rec_on;
+static u32 rtype;
+static void rec(u32 type, u32 res, float x0, float y0, float x1, float y1, float q)
+{
+    struct orec *r;
+    if (!occ_rec_on || !occ_rec || occ_rec_n >= OREC_N) return;
+    r = occ_rec + occ_rec_n++;
+    r->type = (u8)type; r->res = (u8)res; r->pad = 0; r->x0 = x0; r->y0 = y0; r->x1 = x1; r->y1 = y1; r->q = q;
+}
+static int box_hidden0(float fx0, float fy0, float fx1, float fy1, float qn);
+static int box_hidden(float fx0, float fy0, float fx1, float fy1, float qn)
+{
+    int h = box_hidden0(fx0, fy0, fx1, fy1, qn);
+    rec(rtype, (u32)h, fx0, fy0, fx1, fy1, qn);
+    return h;
+}
+/* lane masks for a tile row of 8 texels: lanes >= c (left) / <= c (right) */
+#define L8(c) { (0 >= c) ? 0xFFFF : 0, (1 >= c) ? 0xFFFF : 0, (2 >= c) ? 0xFFFF : 0, (3 >= c) ? 0xFFFF : 0, \
+                (4 >= c) ? 0xFFFF : 0, (5 >= c) ? 0xFFFF : 0, (6 >= c) ? 0xFFFF : 0, (7 >= c) ? 0xFFFF : 0 }
+#define R8(c) { (0 <= c) ? 0xFFFF : 0, (1 <= c) ? 0xFFFF : 0, (2 <= c) ? 0xFFFF : 0, (3 <= c) ? 0xFFFF : 0, \
+                (4 <= c) ? 0xFFFF : 0, (5 <= c) ? 0xFFFF : 0, (6 <= c) ? 0xFFFF : 0, (7 <= c) ? 0xFFFF : 0 }
+static const u16 bh_lmask[8][8] __attribute__((aligned(8))) = { L8(0), L8(1), L8(2), L8(3), L8(4), L8(5), L8(6), L8(7) };
+static const u16 bh_rmask[8][8] __attribute__((aligned(8))) = { R8(0), R8(1), R8(2), R8(3), R8(4), R8(5), R8(6), R8(7) };
+static const u16 bh_k7fff[4] __attribute__((aligned(8))) = { 0x7FFF, 0x7FFF, 0x7FFF, 0x7FFF };
+static const u16 bh_k8000[4] __attribute__((aligned(8))) = { 0x8000, 0x8000, 0x8000, 0x8000 };
+static int box_hidden0(float fx0, float fy0, float fx1, float fy1, float qn)
+{
+    int x0, x1, y0, y1, x, y, tx0, tx1, ty0, ty1, tx, ty;
+    u32 need;
+    if (fx1 < -2.0f || fy1 < -2.0f || fx0 > (float)OW + 2.0f || fy0 > (float)OH + 2.0f) { occ_st.frust++; return 1; }   /* outside the view frustum = invisible */
+    x0 = clampi(floori(fx0) - 1, 0, OW - 1); x1 = clampi(floori(fx1) + 1, 0, OW - 1);
+    y0 = clampi(floori(fy0) - 1, 0, OH - 1); y1 = clampi(floori(fy1) + 1, 0, OH - 1);
+    qn = qn * 1.02f + 2.0f;                           /* margin: its own surface never hides it */
+    if (qn >= 65535.0f) return 0;
+    need = (u32)(int)qn;
+    if (!hiz_ok) {
+        for (y = y0; y <= y1; y++) {
+            const u16 *row = occ_zb + y * OW;
+            for (x = x0; x <= x1; x++)
+                if (row[x] <= need) return 0;
+        }
+        return 1;
+    }
+    tx0 = x0 / TS; tx1 = x1 / TS; ty0 = y0 / TS; ty1 = y1 / TS;
+    /* pass 1 (tiles only): a tile whose NEAREST texel is not nearer than need -> every texel of
+     * it in the box is open -> visible at once (most visible boxes end here, no texel reads) */
+    for (ty = ty0; ty <= ty1; ty++)
+        for (tx = tx0; tx <= tx1; tx++)
+            if (hizx[ty * TW + tx] <= need) return 0;
+    /* pass 2: tiles that are neither all nearer (hiz min > need) nor decided: the box's part of the tile,
+     * MMX - rows max-flipped, columns outside the box forced to +max, min over rows and lanes */
+    {
+        const u16 nf = (u16)(need ^ 0x8000u);
+        for (ty = ty0; ty <= ty1; ty++)
+            for (tx = tx0; tx <= tx1; tx++) {
+                int ax, bx, ay, by, nrow;
+                u16 mn[4];
+                const u16 *r;
+                if (hiz[ty * TW + tx] > need) continue;    /* whole tile nearer */
+                ax = tx * TS; bx = ax + TS - 1; ay = ty * TS; by = ay + TS - 1;
+                if (ax < x0) ax = x0;
+                if (bx > x1) bx = x1;
+                if (ay < y0) ay = y0;
+                if (by > y1) by = y1;
+                r = occ_zb + ay * OW + tx * TS;
+                nrow = by - ay + 1;
+                __asm__ volatile(
+                    "movq   (%[lm]), %%mm6\n\t"           /* keep lanes 0-3 */
+                    "movq   8(%[lm]), %%mm7\n\t"          /* keep lanes 4-7 */
+                    "pand   (%[rm]), %%mm6\n\t"
+                    "pand   8(%[rm]), %%mm7\n\t"
+                    "movq   %%mm6, %%mm4\n\t"
+                    "movq   %%mm7, %%mm5\n\t"
+                    "pandn  %[k7], %%mm4\n\t"           /* excluded lanes: 0x7FFF */
+                    "pandn  %[k7], %%mm5\n\t"
+                    "movq   %[k7], %%mm0\n\t"           /* running min (flipped) = +max */
+                    "movq   %%mm0, %%mm1\n\t"
+                    "1:\n\t"
+                    "movq   (%[r]), %%mm2\n\t"
+                    "movq   8(%[r]), %%mm3\n\t"
+                    "pxor   %[k8], %%mm2\n\t"
+                    "pxor   %[k8], %%mm3\n\t"
+                    "pand   %%mm6, %%mm2\n\t"
+                    "pand   %%mm7, %%mm3\n\t"
+                    "por    %%mm4, %%mm2\n\t"
+                    "por    %%mm5, %%mm3\n\t"
+                    "pminsw %%mm2, %%mm0\n\t"
+                    "pminsw %%mm3, %%mm1\n\t"
+                    "add    $512, %[r]\n\t"               /* (OW * 2) */
+                    "dec    %[n]\n\t"
+                    "jnz    1b\n\t"
+                    "pminsw %%mm1, %%mm0\n\t"
+                    "pshufw $0x4E, %%mm0, %%mm1\n\t"
+                    "pminsw %%mm1, %%mm0\n\t"
+                    "pshufw $0xB1, %%mm0, %%mm1\n\t"
+                    "pminsw %%mm1, %%mm0\n\t"
+                    "movq   %%mm0, %[o]\n\t"
+                    "emms\n\t"
+                    : [r] "+r"(r), [n] "+r"(nrow), [o] "=m"(*(unsigned long long *)mn)   /* (n is decremented -> "+r"; k7 / k8 / o as */
+                    : [lm] "r"(bh_lmask[ax - tx * TS]), [rm] "r"(bh_rmask[bx - tx * TS]),           /* memory operands: 4 GPRs, builds at -Os / -O3) */
+                      [k7] "m"(*(const unsigned long long *)bh_k7fff), [k8] "m"(*(const unsigned long long *)bh_k8000)
+                    : "memory", "cc");
+                if ((short)mn[0] <= (short)nf) return 0;   /* a texel in the box not nearer than need */
+            }
+    }
+    return 1;
+}

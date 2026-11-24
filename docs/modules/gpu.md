@@ -1,0 +1,50 @@
+# gpu
+
+## Purpose
+
+Provide reusable drawing, state restoration and timing primitives (`gpu_ctx_save`, `push_begin`).
+Keep mod commands consistent with the stock D3D device (`gown_begin/end`).
+Manage render modes, resolution changes and presentation resources (`res_switch`).
+
+## Owns
+
+The module map lists the `gpu_*` helpers other than `gpu_arena`, push replay `occ_pbj.c`, and display/resolve/zoom assembly.
+D3D device is [0x192390]; colour/depth targets are dev+0x40C/+0x410; viewport is dev+0xB00 (`GC_D`, `gpu_ctx.c`, `gpu_own.c`).
+Clear 0x1830A0 is redirected to `gown_clear`; window stage hooks at 0x5D4C6/0x5D8C1 feed `gm_wb`/`gm_post` (patch table).
+
+Files: `src/asm/30_res_modes.asm`, `src/asm/32_res_switch.asm`, `src/asm/33_dyn_res.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/36_tex_filter.asm`, `src/asm/40_gpu_timing.asm`, `src/asm/41_clear.asm`, `src/asm/48_alpha_test.asm`, `src/asm/49_gpu_markers.asm`, `src/asm/50_zoom.asm`, `src/gpu_ctx.c`, `src/gpu_own.c`, `src/dev/gpu_pass.c`, `src/gpu_push.c`, `src/gpu_quad.c`, `src/gpu_rs.c`, `src/gpu_span.c`, `src/gpu_surf.c`, `src/occ_pbj.c`.
+
+## Does NOT own
+
+Features own their draw policy; memory owns the offscreen block; HAL owns typed projection/scissor access for migrated features.
+GPU ownership does not decide which visual work the governor may shed.
+
+## Entry points and who calls them
+
+Features bracket work with `gpu_ctx_save/restore` and `gown_begin/end`; raw writers use `push_*` and `gown_report`.
+`res_switch` calls `gown_res_begin/end`, recreates mode-dependent resources and updates generations.
+`gpu_mark`/`gspan_begin/end` issue timing reports; `gspan_frame` consumes completed spans (`gpu_span.c`, `src/asm/49_gpu_markers.asm`).
+
+## Budgets
+
+Release map-linked C symbol bytes: 12,661 B across 118 sized symbols; see the attribution method in [ARCHITECTURE](../ARCHITECTURE.md#size-evidence). This is an attributable subset, not a total module allocation; assembly, inlining and unassigned data are accounted separately. Full module release total: not documented.
+
+Per-mode allocations and permanent allocation counters are exposed by `gsurf_mode_va`, `gsurf_perm_bytes`; exact release dynamic-memory high water is not documented.
+`gspan_us` reports completed timing spans; no fixed per-frame GPU-work budget is documented.
+
+## Rules
+
+- Keep V2 triple buffered; use double buffering only for diagnostics. [no check yet]
+- Restore exactly the GPU state classes touched by each ownership region. [no check yet]
+
+## Design
+
+D3D keeps a CPU-side shadow and sends deferred differences. A raw command without restoration can leave hardware and D3D disagreeing (`gown_end`, `GO_DIRTY_ALL`). Every mod emission declares a region and touched state classes. No nested region, report inside a draw, or D3D call inside a raw push group is permitted (`gown_begin`, `gown_rawok`, `gown_report`).
+`GO_SURF` rebinds surfaces and viewport; `GO_DEFER` rearms deferred state. Clear rectangles clamp to the colour/depth intersection (`gown_clamp_rects`, `gown_clear`). A surface/AA/resolution generation bump invalidates recorded push replay (`gown_bump`, `pbj_gen_flush`). Per-mode resources are released only at GPU-idle mode switches (`gsurf_mode_free_all`, `gown_res_begin`).
+TELEM CHECK mode records rule counters and first-fault context; it supplements rather than proves the lexical gate (`gown_chk`, `gown_first`, `tools/ctx/fragcheck.py`). Region definitions in `gpu_own.c` are the inventory for feature changes; HAL shares `GOR_SCIS` through `src/hal/gown_ids.h`.
+V2 triple buffering remains required across present modes (`createdevice_hook`, `present_hook`). Offscreen format directions belong to memory; corrected/dithered 16-bit mirror and cloak are approved design, while ripple and sun remain 32-bit. The current arena’s header formats must be read from `ar_rt`, not inferred from that approval.
+
+## Open questions
+
+Full inventory enforcement for legacy assembly and console acceptance at all display/present combinations are not documented as complete.
+Offscreen elastic client integration is a memory-manager design contract, not an existing scheduler API.

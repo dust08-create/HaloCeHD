@@ -1,0 +1,228 @@
+/* occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
+ * Part of the C module: #included by src/occ.c (one translation unit; the shared types, globals and
+ * helpers are declared there and in the files included before this one). */
+#include "helpers.h"
+/* ------------------------------------------------------------------------------------
+ * CULLING
+ *   occ_bsp_range  early occluder pass (asm walks BSP1's surface lists with 0x54010 at the
+ *                    start of render_objects): rasterize + remember the range
+ *   occ_cull_ranges after BSP1 was submitted (its indices are copied into the push buffer):
+ *                    every remembered triangle that is hidden becomes degenerate (i,i,i) in
+ *                    Halo's dynamic index buffer, so the later env passes skip its pixels;
+ *                    the originals are logged and put back by occ_restore (end of frame /
+ *                    next window), never left behind
+ *   occ_sphere, occ_aabb: hidden tests for objects, lights, shadow volumes
+ * ------------------------------------------------------------------------------------ */
+#define MAXR 1024
+struct range { u16 *idx; u32 ntri; const u8 *vb; u32 stride; u32 vcount; u16 *cidx; u32 cn; };
+static struct range rng[MAXR];
+static u32 nrng;
+static u8 occ_rng_alpha[MAXR];            /* the range's shader is alpha tested (SEAM leaves those to stage 5) */
+struct ulog { u16 *p; u16 a, b, c, pad; };
+struct ulog *occ_log;                 /* set by asm (pool), occ_log_cap entries */
+u32 occ_log_cap, occ_log_n;
+
+static const u8 *range_hidbytes(const struct range *g);
+void occ_bsp_range(u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 alpha)
+{
+    CV_SCOPE(CV_WALK);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
+    T0D_EV(2);
+    if (!occ_valid || !idx || !vb) return;
+    if (nrng < MAXR) {
+        rng[nrng].idx = idx; rng[nrng].ntri = ntri; rng[nrng].vb = vb; rng[nrng].stride = stride; rng[nrng].vcount = occ_vcount; rng[nrng].cidx = 0; rng[nrng].cn = 0;
+        occ_rng_alpha[nrng] = alpha != 0;
+#ifdef TELEM
+        DEV_WORK(t0d_ra[nrng] = alpha ? 1 : 0);
+#endif
+        if (!alpha) d_osk = range_hidbytes(&rng[nrng]);
+        nrng++;
+    }
+    occ_draw(idx, ntri, vb, stride, alpha ? 2 : 0);
+    d_osk = 0;
+}
+
+/* safety: Halo's dynamic index buffer the log points into */
+#define DYN_IB ((*(const u32 *)0x27FBB0) ? *(const u32 *)(*(const u32 *)0x27FBB0 + 4) : 0)
+static u32 log_ib;
+u32 occ_restore_drop;
+u32 occ_early;                        /* early cull + compact lists valid */
+void occ_restore(void)
+{
+    CV_SCOPE(CV_RESTORE);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
+    u32 i;
+    occ_chk_i = 0;
+    occ_early = 0;
+    if (occ_log_n && (log_ib == 0 || DYN_IB != log_ib)) {   /* buffer replaced (map change): */
+        occ_restore_drop++;                                  /* never write into it */
+        occ_log_n = 0;
+    }
+    for (i = 0; i < occ_log_n; i++) { u16 *p = occ_log[i].p; p[0] = occ_log[i].a; p[1] = occ_log[i].b; p[2] = occ_log[i].c; }
+    occ_log_n = 0;
+#ifdef OCC_HYB
+    hyb_snap();                           /* the window's occluder ranges (Halo's lists restored) for the next frame's GPU pass */
+#endif
+    nrng = 0;
+}
+
+/* exact triangle test, for level triangles whose BOX was not hidden (long thin ones
+ * have boxes far bigger than themselves): every texel the triangle can touch, grown by one texel
+ * (as the box rule: occluder texels are written from their centre), must be nearer than need.
+ * Texel centre p belongs to the grown triangle when every edge E_i(p) >= -1.5 (|A_i| + |B_i|)
+ * (half a texel to touch the texel's square + one texel of growth). Rows are solved as spans;
+ * tiles whose hi-Z min is nearer are skipped. */
+u32 occ_tri_exact;
+static int tri_exact(const float *a, const float *b, const float *c, float qn, int bx0, int bx1, int by0, int by1)
+{
+    float A[3], B[3], C[3], IA[3], area;
+    int y0, y1, y, k;
+    u32 need;
+    area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (area > -1e-6f && area < 1e-6f) return 0;
+    A[0] = b[1] - c[1]; B[0] = c[0] - b[0]; C[0] = b[0] * c[1] - b[1] * c[0];
+    A[1] = c[1] - a[1]; B[1] = a[0] - c[0]; C[1] = c[0] * a[1] - c[1] * a[0];
+    A[2] = a[1] - b[1]; B[2] = b[0] - a[0]; C[2] = a[0] * b[1] - a[1] * b[0];
+    if (A[0] * a[0] + B[0] * a[1] + C[0] < 0.0f) for (k = 0; k < 3; k++) { A[k] = -A[k]; B[k] = -B[k]; C[k] = -C[k]; }
+    for (k = 0; k < 3; k++) C[k] += 1.5f * (fabsf_(A[k]) + fabsf_(B[k]));     /* grow */
+    {   /* no divides per row; one divide for all three (1 / (A0 A1 A2)) when none is ~0 */
+        float p01 = A[0] * A[1], p = p01 * A[2];
+        if (fabsf_(A[0]) > 1e-9f && fabsf_(A[1]) > 1e-9f && fabsf_(A[2]) > 1e-9f && fabsf_(p) > 1e-30f) {
+            float ip = 1.0f / p;
+            IA[0] = A[1] * A[2] * ip; IA[1] = A[0] * A[2] * ip; IA[2] = p01 * ip;
+        } else
+            for (k = 0; k < 3; k++) IA[k] = (A[k] > 1e-9f || A[k] < -1e-9f) ? 1.0f / A[k] : 0.0f;
+    }
+    qn = qn * 1.02f + 2.0f;
+    if (qn >= 65535.0f) return 0;
+    need = (u32)(int)qn;
+    y0 = clampi(floori(minf(a[1], minf(b[1], c[1]))) - 2, 0, OH - 1);
+    y1 = clampi(floori(maxf(a[1], maxf(b[1], c[1]))) + 2, 0, OH - 1);
+    if (y0 < by0) y0 = by0;                       /* only inside the box rule's texels (bbox +-1): */
+    if (y1 > by1) y1 = by1;                       /* every texel the triangle can touch is in there */
+    for (y = y0; y <= y1; y++) {
+        float py = (float)y + 0.5f, lo = 0.0f, hi = (float)OW - 1.0f;
+        int xl, xr, x;
+        const u16 *row;
+        for (k = 0; k < 3; k++) {                 /* A (x + 0.5) + B py + C >= 0 */
+            float r = B[k] * py + C[k];
+            if (A[k] > 1e-9f) { float t = -r * IA[k] - 0.5f - 2e-4f; if (t > lo) lo = t; }     /* (2e-4 slack, */
+            else if (A[k] < -1e-9f) { float t = -r * IA[k] - 0.5f + 2e-4f; if (t < hi) hi = t; }   /* product reciprocal) */
+            else if (r < 0.0f) { lo = 1.0f; hi = 0.0f; }
+        }
+        OCS(19, 1);
+        if (lo > hi) continue;
+        xl = floori(lo); if ((float)xl < lo) xl++;
+        xr = floori(hi);
+        if (xl < bx0) xl = bx0;
+        if (xr > bx1) xr = bx1;
+        row = occ_zb + y * OW;
+        if (!hiz_ok) {
+            for (x = xl; x <= xr; x++) if (row[x] <= need) return 0;
+            continue;
+        }
+        {   /* per tile of the span: all nearer -> skip, nearest not nearer -> open texel: visible */
+            const u16 *hz = hiz + (y >> 3) * TW, *hx = hizx + (y >> 3) * TW;
+            for (x = xl; x <= xr; ) {
+                int t = x >> 3, e = (t << 3) + 7;
+                if (e > xr) e = xr;
+                if (hz[t] > need) { x = e + 1; continue; }
+                if (hx[t] <= need) return 0;
+                OCS(18, (u32)(e - x + 1));
+                for (; x <= e; x++) if (row[x] <= need) return 0;
+            }
+        }
+    }
+    occ_tri_exact++;
+    return 1;
+}
+
+static int tri_hidden0(const u16 *t, const u8 *vb, u32 stride);
+static int tri_hidden(const u16 *t, const u8 *vb, u32 stride)
+{
+#ifdef TELEM
+    u32 c0 = rdtsc32(); int h; DEV_WORK(ocs_ph = 1; ocs[4]++);
+    h = tri_hidden0(t, vb, stride);
+    DEV_WORK(ocs[10] += rdtsc32() - c0);
+    return h;
+#else
+    return tri_hidden0(t, vb, stride);
+#endif
+}
+static int tri_hidden0(const u16 *t, const u8 *vb, u32 stride)
+{
+    rtype = 1;
+    const float *s0 = vproj(vb, stride, t[0]), *s1 = vproj(vb, stride, t[1]), *s2 = vproj(vb, stride, t[2]);
+    v4f va = *(const v4f *)s0, vb_ = *(const v4f *)s1, vc = *(const v4f *)s2;   /* (x, y, q, vz) rows, SSE */
+    v4f mn = __builtin_ia32_minps(va, __builtin_ia32_minps(vb_, vc)), mx = __builtin_ia32_maxps(va, __builtin_ia32_maxps(vb_, vc));
+    if (mn[2] < 0.0f) {
+        OCS(5, 1);
+        if (mx[3] < 0.0f) { occ_st.frust++; return 1; }   /* behind the camera (all view z < 0) */
+        return 0;
+    }
+    {   /* the exact (grown) triangle test ALONE, limited to the box rule's texels (bbox +- 1): the box
+         * test first cost ~200 instructions per triangle; restricted this way the exact test hides whenever the box
+         * test would (its texels are a subset) and is as safe (they contain every texel the triangle can touch) */
+        float qn = mx[2], x0 = mn[0], y0 = mn[1], x1 = mx[0], y1 = mx[1];
+        int h;
+        if (x1 < -2.0f || y1 < -2.0f || x0 > (float)OW + 2.0f || y0 > (float)OH + 2.0f) { occ_st.frust++; h = 1; OCS(5, 1); }
+        else {
+            /* floor via +64 truncation (values clamped to >= -8 first; the frustum test bounds the rest) */
+            int bx0 = clampi((int)(maxf(x0, -8.0f) + 64.0f) - 65, 0, OW - 1), bx1 = clampi((int)(minf(x1, 2048.0f) + 64.0f) - 63, 0, OW - 1);
+            int by0 = clampi((int)(maxf(y0, -8.0f) + 64.0f) - 65, 0, OH - 1), by1 = clampi((int)(minf(y1, 2048.0f) + 64.0f) - 63, 0, OH - 1);
+            float qm = qn * 1.02f + 2.0f;
+            h = 0;
+            if (hiz_ok && qm < 65535.0f) {               /* tiles only: every tile of the box all nearer -> hidden */
+                u32 need = (u32)(int)qm;
+                int tx, ty;
+                h = 1;
+                for (ty = by0 >> 3; ty <= by1 >> 3 && h; ty++)
+                    for (tx = bx0 >> 3; tx <= bx1 >> 3; tx++)
+                        if (hiz[ty * TW + tx] <= need) { h = 0; break; }
+            }
+            if (h) OCS(6, 1);
+            else {
+#ifdef TELEM
+                u32 e0 = rdtsc32();
+#endif
+                h = tri_exact(s0, s1, s2, qn, bx0, bx1, by0, by1);
+                OCS(9, rdtsc32() - e0);
+                OCS(h ? 7 : 8, 1);
+            }
+        }
+        if (occ_rec_on) rec(1, (u32)h, x0, y0, x1, y1, qn);
+        return h;
+    }
+}
+
+void occ_cull_ranges(void)
+{
+    FR_SCOPE(occ_cull_ranges);
+    CV_SCOPE(CV_RANGES);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
+    u32 t0 = rt_tsc(), r, i;
+    T0D_EV(15);
+#ifdef OCC_HYB
+    hyb_late_poll();                      /* a late GPU depth landed by now? (telemetry) */
+#endif
+    if (!occ_valid || !occ_log || occ_early) return;          /* done before BSP1 */
+    if (occ_mism != occ_mism0 || occ_chk_i != nrng) return;   /* BSP1 drew other ranges: don't touch */
+    if (occ_log_n == 0) log_ib = DYN_IB;
+    else if (DYN_IB != log_ib) return;
+    if (!log_ib) return;
+    for (r = 0; r < nrng; r++) {
+        u16 *ix = rng[r].idx;
+        u32 n = rng[r].ntri > 20000 ? 20000 : rng[r].ntri;
+        vc_cur++;
+        occ_st.ptris += n;
+        for (i = 0; i < n; i++, ix += 3) {
+            if (ix[0] == ix[1] && ix[1] == ix[2]) continue;      /* already degenerate */
+            if (rng[r].vcount && (ix[0] >= rng[r].vcount || ix[1] >= rng[r].vcount || ix[2] >= rng[r].vcount)) continue;
+            if (!tri_hidden(ix, rng[r].vb, rng[r].stride)) continue;
+            if (occ_log_n >= occ_log_cap) goto done;
+            occ_log[occ_log_n].p = ix; occ_log[occ_log_n].a = ix[0]; occ_log[occ_log_n].b = ix[1]; occ_log[occ_log_n].c = ix[2];
+            occ_log_n++;
+            ix[1] = ix[0]; ix[2] = ix[0];
+            occ_st.ptocc++;
+        }
+    }
+done:
+    occ_st.cyc_t += rt_tsc() - t0;
+}

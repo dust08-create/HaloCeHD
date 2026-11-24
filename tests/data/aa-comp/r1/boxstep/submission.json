@@ -1,0 +1,812 @@
+{
+ "name": "boxstep",
+ "author": "r1 competitor boxstep (along-edge spatial seed)",
+ "surfaces": {
+  "Q1": {
+   "scale": 0.25,
+   "clear": "0x00000000"
+  },
+  "Q2": {
+   "scale": 0.25,
+   "clear": "0x00000000"
+  },
+  "Q3": {
+   "scale": 0.25,
+   "clear": "0x00000000"
+  }
+ },
+ "cpu_inputs": "none: no per-frame CPU data; the passes are frame-local (purely spatial). Constants only.",
+ "passes": [
+  {
+   "name": "q1_box4_conf",
+   "target": "Q1",
+   "stages": [
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": -3,
+     "dy": -3
+    },
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": -1,
+     "dy": -3
+    },
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": -3,
+     "dy": -1
+    },
+    {
+     "source": "scene",
+     "filter": "bilinear",
+     "dx": -1,
+     "dy": -1
+    }
+   ],
+   "ps": {
+    "combiners": [
+     {
+      "rgb": {
+       "a": "t0",
+       "b": "c0",
+       "c": "t1",
+       "d": "c0",
+       "ab": "r0",
+       "cd": "r1",
+       "ab_op": "dot",
+       "cd_op": "dot",
+       "ab_blue_to_alpha": true,
+       "cd_blue_to_alpha": true,
+       "scale": "none"
+      },
+      "c0": "0x004D961C"
+     },
+     {
+      "rgb": {
+       "a": "t2",
+       "b": "c0",
+       "c": "t3",
+       "d": "c0",
+       "ab": "v0",
+       "cd": "v1",
+       "ab_op": "dot",
+       "cd_op": "dot",
+       "ab_blue_to_alpha": true,
+       "cd_blue_to_alpha": true,
+       "scale": "none"
+      },
+      "c0": "0x004D961C"
+     },
+     {
+      "rgb": {
+       "a": "t0",
+       "b": "half",
+       "c": "t1",
+       "d": "half",
+       "sum": "t0"
+      },
+      "alpha": {
+       "a": "r1",
+       "b": "one",
+       "c": "r0",
+       "d": "-one",
+       "sum": "t1"
+      }
+     },
+     {
+      "rgb": {
+       "a": "t2",
+       "b": "half",
+       "c": "t3",
+       "d": "half",
+       "sum": "t2"
+      },
+      "alpha": {
+       "a": "v1",
+       "b": "one",
+       "c": "v0",
+       "d": "-one",
+       "sum": "t3"
+      }
+     },
+     {
+      "alpha": {
+       "a": "v0",
+       "b": "one",
+       "c": "r0",
+       "d": "-one",
+       "sum": "r0"
+      }
+     },
+     {
+      "alpha": {
+       "a": "v1",
+       "b": "one",
+       "c": "r1",
+       "d": "-one",
+       "sum": "r1"
+      }
+     },
+     {
+      "alpha": {
+       "a": "t1|signed",
+       "b": "t3|signed",
+       "c": "r0|signed",
+       "d": "r1|signed",
+       "sum": "v0",
+       "scale": "x4"
+      }
+     },
+     {
+      "alpha": {
+       "a": "v0|signed",
+       "b": "one",
+       "c": "c0",
+       "d": "-one",
+       "sum": "r0",
+       "scale": "x4"
+      },
+      "c0": "0x02000000"
+     }
+    ],
+    "final": {
+     "a": "c0",
+     "b": "t0",
+     "c": "t2",
+     "d": "zero",
+     "g": "r0.a",
+     "c0": "0x80808080"
+    },
+    "mux_msb": false,
+    "texmodes": [
+     "project2d",
+     "project2d",
+     "project2d",
+     "project2d"
+    ]
+   },
+   "alpha_test": null,
+   "blend": null,
+   "color_write": "rgba",
+   "z": null,
+   "stencil": null
+  },
+  {
+   "name": "q2_box8_hness",
+   "target": "Q2",
+   "stages": [
+    {
+     "source": "Q1",
+     "filter": "point",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "source": "Q1",
+     "filter": "point",
+     "dx": 1,
+     "dy": 0
+    },
+    {
+     "source": "Q1",
+     "filter": "point",
+     "dx": 0,
+     "dy": 1
+    },
+    {
+     "source": "Q1",
+     "filter": "point",
+     "dx": 1,
+     "dy": 1
+    }
+   ],
+   "ps": {
+    "combiners": [
+     {
+      "rgb": {
+       "a": "t0",
+       "b": "c0",
+       "c": "t1",
+       "d": "c0",
+       "ab": "r0",
+       "cd": "r1",
+       "ab_op": "dot",
+       "cd_op": "dot",
+       "ab_blue_to_alpha": true,
+       "cd_blue_to_alpha": true,
+       "scale": "none"
+      },
+      "c0": "0x004D961C"
+     },
+     {
+      "rgb": {
+       "a": "t2",
+       "b": "c0",
+       "c": "t3",
+       "d": "c0",
+       "ab": "v0",
+       "cd": "v1",
+       "ab_op": "dot",
+       "cd_op": "dot",
+       "ab_blue_to_alpha": true,
+       "cd_blue_to_alpha": true,
+       "scale": "none"
+      },
+      "c0": "0x004D961C"
+     },
+     {
+      "rgb": {
+       "a": "t0",
+       "b": "half",
+       "c": "t1",
+       "d": "half",
+       "sum": "t0"
+      },
+      "alpha": {
+       "a": "v1",
+       "b": "one",
+       "c": "r0",
+       "d": "-one",
+       "sum": "t1"
+      }
+     },
+     {
+      "rgb": {
+       "a": "t2",
+       "b": "half",
+       "c": "t3",
+       "d": "half",
+       "sum": "t2"
+      },
+      "alpha": {
+       "a": "v0",
+       "b": "one",
+       "c": "r1",
+       "d": "-one",
+       "sum": "t3"
+      }
+     },
+     {
+      "alpha": {
+       "a": "t1|signed",
+       "b": "t3|signed",
+       "sum": "r0",
+       "scale": "x4"
+      }
+     },
+     {
+      "alpha": {
+       "a": "r0|signed",
+       "b": "one",
+       "sum": "r1",
+       "scale": "x4"
+      }
+     },
+     {
+      "alpha": {
+       "a": "r1|signed",
+       "b": "one",
+       "c": "c0",
+       "d": "one",
+       "sum": "v0",
+       "scale": "x4"
+      },
+      "c0": "0x20000000"
+     }
+    ],
+    "final": {
+     "a": "c0",
+     "b": "t0",
+     "c": "t2",
+     "d": "zero",
+     "g": "v0.a",
+     "c0": "0x80808080"
+    },
+    "mux_msb": false,
+    "texmodes": [
+     "project2d",
+     "project2d",
+     "project2d",
+     "project2d"
+    ]
+   },
+   "alpha_test": null,
+   "blend": null,
+   "color_write": "rgba",
+   "z": null,
+   "stencil": null
+  },
+  {
+   "name": "q3_conf_blur",
+   "target": "Q3",
+   "stages": [
+    {
+     "source": "Q1",
+     "filter": "bilinear",
+     "dx": 0.5,
+     "dy": 0.5
+    }
+   ],
+   "ps": {
+    "combiners": [
+     {
+      "alpha": {
+       "a": "t0",
+       "b": "one",
+       "sum": "r0"
+      }
+     }
+    ],
+    "final": {
+     "a": "zero",
+     "b": "zero",
+     "c": "zero",
+     "d": "zero",
+     "g": "r0.a"
+    },
+    "mux_msb": false,
+    "texmodes": [
+     "project2d",
+     "none",
+     "none",
+     "none"
+    ]
+   },
+   "alpha_test": null,
+   "blend": null,
+   "color_write": "a",
+   "z": null,
+   "stencil": null
+  },
+  {
+   "name": "p1_mask",
+   "target": "scene",
+   "stages": [
+    {
+     "source": "Q3",
+     "filter": "bilinear",
+     "dx": 0,
+     "dy": 0
+    }
+   ],
+   "ps": {
+    "combiners": [
+     {
+      "alpha": {
+       "a": "t0",
+       "b": "one",
+       "sum": "r0"
+      }
+     }
+    ],
+    "final": {
+     "a": "zero",
+     "b": "zero",
+     "c": "zero",
+     "d": "zero",
+     "g": "r0.a"
+    },
+    "mux_msb": false,
+    "texmodes": [
+     "project2d",
+     "none",
+     "none",
+     "none"
+    ]
+   },
+   "alpha_test": {
+    "func": "greater",
+    "ref": 24
+   },
+   "blend": null,
+   "color_write": "",
+   "z": {
+    "func": "always",
+    "write": true,
+    "quad_z": 0.0
+   },
+   "stencil": null
+  },
+  {
+   "name": "p2_vert_pair",
+   "target": "scene",
+   "stages": [
+    {
+     "source": "Q2",
+     "filter": "bilinear",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "source": "scene",
+     "filter": "point",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "source": "scene",
+     "filter": "point",
+     "dx": 0,
+     "dy": -1
+    },
+    {
+     "source": "scene",
+     "filter": "point",
+     "dx": 0,
+     "dy": 1
+    }
+   ],
+   "ps": {
+    "combiners": [
+     {
+      "rgb": {
+       "a": "t2",
+       "b": "half",
+       "c": "t3",
+       "d": "half",
+       "sum": "r0"
+      },
+      "alpha": {
+       "a": "t2.b",
+       "b": "one",
+       "c": "t3.b",
+       "d": "-one",
+       "sum": "r0"
+      }
+     },
+     {
+      "rgb": {
+       "a": "t1",
+       "b": "one",
+       "c": "r0",
+       "d": "-one",
+       "sum": "r1"
+      },
+      "alpha": {
+       "a": "r0|signed",
+       "b": "r0|signed",
+       "c": "c0",
+       "d": "-one",
+       "sum": "r1",
+       "scale": "x4"
+      },
+      "c0": "0x01000000"
+     },
+     {
+      "rgb": {
+       "a": "t0|expn",
+       "b": "one",
+       "c": "r0|expn",
+       "d": "-one",
+       "sum": "t1",
+       "scale": "x4"
+      },
+      "alpha": {
+       "a": "t0|expn",
+       "b": "one",
+       "c": "c0",
+       "d": "one",
+       "sum": "t2",
+       "scale": "x4"
+      },
+      "c0": "0x20000000"
+     },
+     {
+      "rgb": {
+       "a": "r1|signed",
+       "b": "c0",
+       "c": "t1|signed",
+       "d": "c0",
+       "ab": "v0",
+       "cd": "v1",
+       "ab_op": "dot",
+       "cd_op": "dot",
+       "ab_blue_to_alpha": true,
+       "cd_blue_to_alpha": true,
+       "scale": "x4"
+      },
+      "c0": "0x004D961C",
+      "alpha": {
+       "a": "r1|signed",
+       "b": "one",
+       "sum": "r1",
+       "scale": "x4"
+      }
+     },
+     {
+      "rgb": {
+       "a": "r1|signed",
+       "b": "half",
+       "c": "t1|signed",
+       "d": "-half",
+       "sum": "t2"
+      },
+      "alpha": {
+       "a": "v0|signed",
+       "b": "v1|signed",
+       "c": "v1|signed",
+       "d": "v1|signedneg",
+       "sum": "t3",
+       "scale": "x4"
+      }
+     },
+     {
+      "rgb": {
+       "a": "r1",
+       "b": "half",
+       "c": "t2",
+       "d": "-one",
+       "sum": "t3",
+       "scale": "x2"
+      },
+      "alpha": {
+       "a": "t3|signed",
+       "b": "one",
+       "c": "c0",
+       "d": "one",
+       "sum": "v0",
+       "scale": "x4"
+      },
+      "c0": "0x02000000"
+     },
+     {
+      "rgb": {
+       "a": "t3|signed",
+       "b": "one",
+       "c": "t1|signed",
+       "d": "-one",
+       "sum": "t0"
+      },
+      "alpha": {
+       "a": "t2",
+       "b": "r1",
+       "sum": "r1"
+      }
+     },
+     {
+      "rgb": {
+       "a": "r0",
+       "b": "one",
+       "c": "t0",
+       "d": "-one",
+       "sum": "v1"
+      },
+      "alpha": {
+       "a": "r1",
+       "b": "v0",
+       "sum": "r0"
+      }
+     }
+    ],
+    "final": {
+     "a": "zero",
+     "b": "zero",
+     "c": "v1",
+     "d": "t3",
+     "g": "r0.a"
+    },
+    "mux_msb": false,
+    "texmodes": [
+     "project2d",
+     "project2d",
+     "project2d",
+     "project2d"
+    ]
+   },
+   "alpha_test": {
+    "func": "greater",
+    "ref": 4
+   },
+   "blend": null,
+   "color_write": "rgb",
+   "z": {
+    "func": "greater",
+    "write": false,
+    "quad_z": 0.001
+   },
+   "stencil": null
+  },
+  {
+   "name": "p3_horiz_pair",
+   "target": "scene",
+   "stages": [
+    {
+     "source": "Q2",
+     "filter": "bilinear",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "source": "scene",
+     "filter": "point",
+     "dx": 0,
+     "dy": 0
+    },
+    {
+     "source": "scene",
+     "filter": "point",
+     "dx": -1,
+     "dy": 0
+    },
+    {
+     "source": "scene",
+     "filter": "point",
+     "dx": 1,
+     "dy": 0
+    }
+   ],
+   "ps": {
+    "combiners": [
+     {
+      "rgb": {
+       "a": "t2",
+       "b": "half",
+       "c": "t3",
+       "d": "half",
+       "sum": "r0"
+      },
+      "alpha": {
+       "a": "t2.b",
+       "b": "one",
+       "c": "t3.b",
+       "d": "-one",
+       "sum": "r0"
+      }
+     },
+     {
+      "rgb": {
+       "a": "t1",
+       "b": "one",
+       "c": "r0",
+       "d": "-one",
+       "sum": "r1"
+      },
+      "alpha": {
+       "a": "r0|signed",
+       "b": "r0|signed",
+       "c": "c0",
+       "d": "-one",
+       "sum": "r1",
+       "scale": "x4"
+      },
+      "c0": "0x01000000"
+     },
+     {
+      "rgb": {
+       "a": "t0|expn",
+       "b": "one",
+       "c": "r0|expn",
+       "d": "-one",
+       "sum": "t1",
+       "scale": "x4"
+      },
+      "alpha": {
+       "a": "t0|expneg",
+       "b": "one",
+       "c": "c0",
+       "d": "-one",
+       "sum": "t2",
+       "scale": "x4"
+      },
+      "c0": "0x20000000"
+     },
+     {
+      "rgb": {
+       "a": "r1|signed",
+       "b": "c0",
+       "c": "t1|signed",
+       "d": "c0",
+       "ab": "v0",
+       "cd": "v1",
+       "ab_op": "dot",
+       "cd_op": "dot",
+       "ab_blue_to_alpha": true,
+       "cd_blue_to_alpha": true,
+       "scale": "x4"
+      },
+      "c0": "0x004D961C",
+      "alpha": {
+       "a": "r1|signed",
+       "b": "one",
+       "sum": "r1",
+       "scale": "x4"
+      }
+     },
+     {
+      "rgb": {
+       "a": "r1|signed",
+       "b": "half",
+       "c": "t1|signed",
+       "d": "-half",
+       "sum": "t2"
+      },
+      "alpha": {
+       "a": "v0|signed",
+       "b": "v1|signed",
+       "c": "v1|signed",
+       "d": "v1|signedneg",
+       "sum": "t3",
+       "scale": "x4"
+      }
+     },
+     {
+      "rgb": {
+       "a": "r1",
+       "b": "half",
+       "c": "t2",
+       "d": "-one",
+       "sum": "t3",
+       "scale": "x2"
+      },
+      "alpha": {
+       "a": "t3|signed",
+       "b": "one",
+       "c": "c0",
+       "d": "one",
+       "sum": "v0",
+       "scale": "x4"
+      },
+      "c0": "0x02000000"
+     },
+     {
+      "rgb": {
+       "a": "t3|signed",
+       "b": "one",
+       "c": "t1|signed",
+       "d": "-one",
+       "sum": "t0"
+      },
+      "alpha": {
+       "a": "t2",
+       "b": "r1",
+       "sum": "r1"
+      }
+     },
+     {
+      "rgb": {
+       "a": "r0",
+       "b": "one",
+       "c": "t0",
+       "d": "-one",
+       "sum": "v1"
+      },
+      "alpha": {
+       "a": "r1",
+       "b": "v0",
+       "sum": "r0"
+      }
+     }
+    ],
+    "final": {
+     "a": "zero",
+     "b": "zero",
+     "c": "v1",
+     "d": "t3",
+     "g": "r0.a"
+    },
+    "mux_msb": false,
+    "texmodes": [
+     "project2d",
+     "project2d",
+     "project2d",
+     "project2d"
+    ]
+   },
+   "alpha_test": {
+    "func": "greater",
+    "ref": 4
+   },
+   "blend": null,
+   "color_write": "rgb",
+   "z": {
+    "func": "greater",
+    "write": false,
+    "quad_z": 0.001
+   },
+   "stencil": null
+  }
+ ]
+}

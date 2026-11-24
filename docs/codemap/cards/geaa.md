@@ -1,0 +1,94 @@
+# geaa
+
+Find edges and soften them through a shared depth mask and resolve (`seam_post`). Support world, rigid and skinned geometry (`seam.c`, `seam_model.c`, `seam_skin.c`); Choose CPU or hybrid execution without changing the intended edge coverage (`seam_hyb_path`).
+
+State: present but off by default · set_msaa_sp/mp/menu=0 (GEAA is index 9). verification not recorded.
+Release cave: <span title="126502 bytes">124 KB</span> (includes alignment).
+
+## Routines
+
+- `c36_hook` — c36_hook: mirrors model shader-constant uploads so edge rendering can restore the game’s current pose constants (src/seam_model.c:294)
+- `seam_hyb_path` — seam_hyb_path: chooses between processor-selected and NV2A-selected model edges using measured costs and switching margins (src/seam_hyb.c:556)
+- `seam_bsp_loaded` — seam_bsp_loaded: prepares edge tables for newly loaded world geometry so the drawing pass can reuse precomputed information (src/seam.c:2013)
+- `seam_rec_tr` — seam_rec_tr: records eligible transparent model passes, including the special first-person path, for later edge processing (src/seam_model.c:1728)
+- `seam_frame_begin` — seam_frame_begin: captures the current view’s camera information for edge draws before the world is rendered (src/seam.c:2115)
+- `seam_rec_fp` — seam_rec_fp: records first-person weapon or arm parts with their own view and animation rows for protected edge draws (src/seam_model.c:1741)
+- `seam_rec_part` — seam_rec_part: records an ordinary model part’s geometry and transforms while the original model draw is being prepared (src/seam_model.c:1715)
+- `se_aused` — se_aused: counts the storage currently charged to the world-edge arena (src/seam.c:479)
+- `sem_select` — sem_select: selects the model’s visible silhouettes and creases for the current camera and detail rules (src/seam_model.c:2023)
+- `se_select` — se_select: selects eligible visible world edges from the table using the current camera and edge priorities (src/seam.c:1176)
+- `sems_build` — sems_build: builds shared edge tables for deforming model parts from their bind positions and skinning data (src/seam_skin.c:106)
+- 348 more supporting routines; request `--card geaa --routine NAME` for a contract.
+
+## Hooks
+
+| Stock site / function | Our entry | Stock work at this boundary |
+|---|---|---|
+| 0x0007B742 / 0x0007B4E0 q_rasterizer_vs_table_upload | `OCC_c36_hook` | uploads c-75 x var (hw 21.., 0x7B72F) and c-36 x BP rows (hw 60.., 0x7B742 |
+
+## Neighbours
+
+Calls: build (57), culler (52), dev (5), filesystem (39), frame (2), gpu (50), hal (2).
+Called by: culler (9), dev (3), governor (1).
+
+## Buffers and lifetime
+
+- `sc_li`: <span title="16 bytes">16 B</span>; static in the cave (src/seam_ctr.c:935)
+- `sem_heads`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:311)
+- `sem_all`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:311)
+- `sem_pfw`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:318)
+- `sem_tc`: <span title="32 bytes">32 B</span>; static in the cave (src/seam_model.c:343)
+- `sem_lastp`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:1104)
+- `se_bx.eh`: <span title="1048576 bytes">1 MB</span>; per operation; excluded from totals
+- `s->vh`: <span title="532480 bytes">520 KB</span>; per map
+- `se_bs.vh`: <span title="262144 bytes">256 KB</span>; per operation; excluded from totals
+- `se_bx.vm`: <span title="262144 bytes">256 KB</span>; per operation; excluded from totals
+More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
+
+## Knobs (source defaults)
+
+- `set_msaa_menu=0` (src/asm/20_menu.asm:417)
+- `set_msaa_sp=0` (src/asm/20_menu.asm:418)
+- `set_msaa_mp=0` (src/asm/20_menu.asm:419)
+- `seam_tcoff=0 (C zero initialization)` (src/seam_model.c:339)
+- `seam_pf_on=1u` (src/seam_pf.c:40)
+- `seam_src=15u` (src/seam.c:167)
+- `seam_reuse=1u` (src/seam.c:169)
+- `seam_pre=1u` (src/seam.c:170)
+- `seam_lodcv=0 (C zero initialization)` (src/seam.c:175)
+- `seam_lodd=0 (C zero initialization)` (src/seam.c:175)
+- `seam_arkb=0 (C zero initialization)` (src/seam.c:179)
+- `seam_pkb=0 (C zero initialization)` (src/seam.c:180)
+- `seam_tca=0 (C zero initialization)` (src/seam.c:181)
+More: [Module controls and context](../../../docs/modules/geaa.md).
+
+## Rules and check status
+
+- Provide AA for every non-eligible edge, including skinned and first-person geometry; remove cost spikes through design rather than admission deadlines. [no check yet]
+- Resolve GEAA spikes and failures without caps, back-off or skipped required AA; crash recovery obeys the crash module recovery rule. [no check yet]
+- Retain analytical lines for static and rigid geometry and feed cheaper character edge sources into the same resolve. [no check yet]
+- Keep shell, analytical-line and wireframe sources with per-part scheduling and a table-free cache-miss fallback. [no check yet]
+- Replace analytical edges with wireframe only after selective edge control and matched quality/cost evidence justify losing CPU offload. [no check yet]
+More: [All module rules](../../../docs/modules/geaa.md).
+
+## Mechanical flags
+
+- seam_post: 262 lines, 123 branches (threshold 120 lines / 20 branches)
+- sem_draw: 245 lines, 112 branches (threshold 120 lines / 20 branches)
+- sems_build: 145 lines, 60 branches (threshold 120 lines / 20 branches)
+- sb_frame: 116 lines, 75 branches (threshold 120 lines / 20 branches)
+- 56 buffers with unknown size
+- 8 rules with no check
+
+## Technique
+
+```text
+  Stock BSP + visible rigid / skinned / FP parts
+  Build / cache face-plane + edge tables
+  CPU select or resident hybrid edge VBs
+  Depth-tested line program on current colour target
+  Contrast downsample → next model priorities
+  Restore D3D context → stock post flow
+```
+
+Facts are conservative static candidates; unknown means unresolved.

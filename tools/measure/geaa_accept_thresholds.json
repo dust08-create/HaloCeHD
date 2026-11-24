@@ -1,0 +1,47 @@
+{
+ "_doc": "task 105: GEAA (SEAM) hardware acceptance thresholds for external GEAA acceptance job (PM / owner tune these; re-score a saved run with `geaa_accept_job.py --evaluate RUN/result.json [--thresholds THIS]`). Each check: value + severity (fail = the job exits 1, warn = reported only, known = an expected failure with a task pointer: reported, never fails) + the phases it applies to (phase ids of the job: a AQ off auto, b AQ on auto, c forced S-CPU, d forced S-HYB, c_slow / d_slow the same at stock-CPU emulation g_slow_pm 1910, a_slow AQ off auto at 1910). Rates are per SEAM-hooked frame of the measured window (after the warm-up), unless named per second / minute.",
+ "warmup_s": 12,
+ "scene_contrast": {
+  "_doc": "task 121: per scene, 'high' (busy texture / specular everywhere: the contrast service rarely penalises) or 'low' (flat regions: it must penalise). contrast_penalised_min runs only on 'low' scenes (its scenes list must agree: external acceptance self-test)",
+  "b30_battle": "high",
+  "battle1": "high",
+  "beach": "low",
+  "vista1": "low"
+ },
+ "checks": {
+  "conv_fail_per_frame":       {"max": 0.01, "severity": "fail", "phases": "*", "_doc": "S-HYB conversions that FAILED (pool / scratch refused after trying; HW 11-15: 114K-185K). Up-front refusals (task 102 conv_refused) are cheap and not counted here"},
+  "pool_refused_per_frame":    {"max": 0.01, "severity": "fail", "phases": "*", "_doc": "model table pool refusals (seam_rst PFULL)"},
+  "evict_per_frame":           {"max": 0.05, "severity": "info", "phases": "*", "_doc": "INFO ONLY since 11-21 (owner 19:41: the limit was arbitrary, the cache size is undecided and the cache needs work; the AA system is WIP). table + edge-VB evictions per frame in steady state (HW 11-15: ~12K in a playtest)"},
+  "new_part_wait_frames_max":  {"max": 1, "severity": "info", "phases": "*", "_doc": "INFO ONLY since 11-21 (owner 19:41). The limit is now the OWNER TARGET edge-data latency: same frame preferred, at most 1 frame late (the old 15 was never the target). no-AA frames of a newly visible part, proxy: the longest wait of a part for its table build (seam_rst BWMAX) and the longest table stream (ALATF), frames. A per-record 'drawn without data' counter is missing (listed for task 102)"},
+  "hook_spike_us":             {"max": 5000, "severity": "info", "phases": "*", "_doc": "task 185: raw hook max - mean, includes GPU waits. Informational with seam_wait v1; absent/unknown counters retain the legacy failure check. Native-equivalent scaling for region-point slow phases is unchanged (x 1000 / g_slow_pm)"},
+  "hook_compute_spike_us":     {"max": 5000, "severity": "fail", "phases": "*", "_doc": "task 185: max(compute) - mean(compute), excluding GPU wait windows. Uses hook_spike_us limit for now. With no seam_wait v1 counters, retain the legacy hook_spike_us failure check instead"},
+  "hook_model_path_us":        {"max": 2000, "severity": "known", "phases": "*", "task": "114", "_doc": "task 121: the steady SEAM hook cost per frame (hook COMPUTE MEAN with task 185 counters, otherwise hook MEAN; native TSC us) vs its 2 ms budget. KNOWN / expected until task 114 (issue tracker item 114, docs/modules/geaa.md rev 2: the model path costs ~8-10 ms per frame on b30_battle / battle1, HW 120). Reported, never fails the run; new compute spikes fail hook_compute_spike_us (legacy builds: hook_spike_us)"},
+  "shed_changes_per_object_s": {"max": 0.2, "severity": "fail", "phases": "a,b", "_doc": "GEAA BUDGET per-object state changes per object-second (task 068 target; HW 11-15: ~1)"},
+  "shed_pinned_without_gain":  {"min_gain_us": 500, "severity": "fail", "phases": "b", "_doc": "AQ on, frames below target: the GEAA level must not sit at its max unless the frame time it buys (phase b vs a, fast-avg frame us) is at least min_gain_us"},
+  "path_switches_per_min":     {"max": 4, "severity": "fail", "phases": "a,b,a_slow", "_doc": "S-CPU <-> S-HYB switches per minute in the auto phases"},
+  "contrast_penalised_min":    {"min": 1, "severity": "fail", "phases": "b", "scenes": ["beach", "vista1"], "_doc": "contrast service: records penalised in a scene declared to have flat / low-contrast regions (scene_contrast 'low'; HW 11-15: ~0). Task 121: scene-aware - b30_battle / battle1 are declared high contrast (102: a penalty needs a reading < SC_HI over ~100 px; HW 120 b30 0 penalised = expected), so 0 there is not a failure"},
+  "gown_check_clean":          {"severity": "fail", "phases": "*", "_doc": "gpu_own CHECK violations (only when CHECK is on: gown_chk != 0)"},
+  "forced_path_taken":         {"min_hyb_frac": 0.8, "severity": "known", "phases": "c,d,c_slow,d_slow", "_doc": "KNOWN since 11-21 (owner 19:41: AA WIP, stop failing on it; bug filed in issue tracker: forced S-CPU not honoured). validity: forced S-HYB phases draw S-HYB on >= this fraction of frames, forced S-CPU on none (else the A/B is void)"},
+  "seam_drew":                 {"min_frames": 300, "severity": "fail", "phases": "*", "_doc": "validity: SEAM hooked at least this many frames and drew lines"},
+  "stock_auto_picks_hyb":      {"severity": "warn", "phases": "a_slow", "_doc": "at stock-CPU emulation, when forced S-HYB measured a CPU-bound gain (c_slow vs d_slow frame time), auto should end on S-HYB (HW 11-15: never chosen, model gain 0.2 ms)"},
+  "model_gain_error_us":       {"max": 1000, "severity": "warn", "phases": "a,a_slow", "_doc": "|model gain_us at the end of the auto phase - the measured frame-time gain of the OTHER path than the one the phase ended on| (task 121: was compared with the S-HYB-vs-S-CPU gain whatever the path, so a phase that ended on S-HYB with a correct 'stay' read as a wrong sign)"}
+ },
+ "emu_stress": {
+  "_doc": "tests/emu_geaa_stress.py (the gate's emulator stand-in for this class: run_all suite geaa_stress). Per-frame bounds over the fixture's phases on the virtual clock",
+  "cold_records": 400,
+  "cpu_set_pct_of_cap": 85,
+  "stream_latency_frames": 6,
+  "frames_cpu": 40,
+  "frames_hyb": 90,
+  "frames_hyb2": 40,
+  "conv_fail_per_frame_max": 0.0625,
+  "pool_refused_per_frame_max": 0.0625,
+  "evict_per_frame_hyb_max": 0.25,
+  "evict_per_frame_cpu_max": 0.0,
+  "_evict": "S-HYB bound also for the switch back to S-CPU (evicting the unused kind); 0 in the warm S-CPU phase (its set fits)",
+  "new_part_wait_frames_max": 15,
+  "spike_over_ref_us_max": 1600,
+  "_spike": "per phase (max - median) vs the warm S-CPU phase's (max - median) + this (task 102's margin: the 067 build budget + 600 us)",
+  "switch_back_builds_slack": 2
+ }
+}

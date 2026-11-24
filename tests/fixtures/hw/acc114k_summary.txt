@@ -1,0 +1,105 @@
+GEAA acceptance FAIL  build v2.16-m114k  scenes b30_battle, battle1
+GEAA acceptance FAIL  build v2.16-m114k  scene b30_battle  route pan_only  2026-11-16 19:38:20
+checks: 54, failed 1, warnings 1, known (expected, not failing) 6, not measurable 2
+  FAIL  phase_ran                  d_slow  value "HwError: console not answering ({'agent_ok': False, 'console_heard': True, 'rx_age_s': 0.1})"  limit None (the phase did not complete)
+  WARN  model_gain_error_us        a       value {"model_gain_us": -498, "measured_other_path_gain_us": 3918, "path_end": "cpu", "measured_hyb_gain_us": 3918, "error_us": 4416}  limit 1000 (positive = switching to the other path than path_end predicted / measured faster)
+  KNOWN hook_model_path_us         a       value 9294.3  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         b       value 9735.3  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c       value 9483.0  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d       value 4985.6  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c_slow  value 9666.8  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         a_slow  value 5681.7  limit 2000 (hook mean (us): the model-path cost, task 114)
+  N/A   shed_changes_per_object_s  a       value null  limit 0.2 
+  N/A   stock_auto_picks_hyb       a_slow  value {"path_end": "hybrid", "measured_frame_gain_us": null}  limit S-HYB when it measured a gain 
+phase    frames  fps    hook mean/max us  conv_fail/f  evict/f  refused/f  level/max  chg/obj/s  pen   path  sw/min  gpu chain us
+a          1434  22.23   9294.3/11595           0.0      0.0        0.0     0/0          None     0  cpu      0.0  1797.4
+         max-hook frame 3 since reset (before baseline snapshot): hook 11595 us; largest skinned 6094 us; gather/select/rest 160/348/11087 us
+         same-frame buckets us: gather=160, select=348, rec=1078, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1346, rigid_sel=1670, rigid_draw=620, skinned=6094, ctr=92, other=183; accounting excess=0 us
+         skinned: S-CPU 57.55 / S-HYB 0.0 records/frame; S-CPU select+draw 4505.0 us/frame; combined 5119.8 us/frame; built 0, format refusals 0, left CPU last 0
+         skinned whole-record CPU timing: {"last_frame": {"cpu_records": 43, "cpu_us": 4604, "hyb_records": 0, "hyb_us": 0}, "max_hook_frame": {"cpu_record_max_us": 809, "cpu_records": 94, "cpu_us": 7007, "hyb_record_max_us": 0, "hyb_records": 0, "hyb_us": 0}, "mean": {"cpu_records": 57.83, "cpu_us": 5135.04, "hyb_records": 0.0, "hyb_us": 0.0}, "steady_frames": 1427, "steady_mean": {"cpu_records": 57.83, "cpu_us": 5135.04, "hyb_records": 0.0, "hyb_us": 0.0}}
+b          1391  21.84   9735.3/12426           0.0      0.0        0.0    16/20        0.004     0  cpu      0.0  1884.0
+         max-hook frame 6 since reset (before baseline snapshot): hook 12426 us; largest skinned 6660 us; gather/select/rest 160/356/11910 us
+         same-frame buckets us: gather=160, select=356, rec=1232, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1476, rigid_sel=1678, rigid_draw=582, skinned=6660, ctr=92, other=186; accounting excess=0 us
+         skinned: S-CPU 61.47 / S-HYB 0.0 records/frame; S-CPU select+draw 4737.0 us/frame; combined 5385.3 us/frame; built 0, format refusals 0, left CPU last 0
+         skinned whole-record CPU timing: {"last_frame": {"cpu_records": 47, "cpu_us": 4701, "hyb_records": 0, "hyb_us": 0}, "max_hook_frame": {"cpu_record_max_us": 800, "cpu_records": 96, "cpu_us": 7598, "hyb_record_max_us": 0, "hyb_records": 0, "hyb_us": 0}, "mean": {"cpu_records": 61.65, "cpu_us": 5390.17, "hyb_records": 0.0, "hyb_us": 0.0}, "steady_frames": 1387, "steady_mean": {"cpu_records": 61.65, "cpu_us": 5390.17, "hyb_records": 0.0, "hyb_us": 0.0}}
+c          1392  23.19   9483.0/11790           0.0   0.0043        0.0     0/0          None     0  cpu      0.0  1827.6
+         max-hook frame 203 since reset: hook 11790 us; largest skinned 6020 us; gather/select/rest 159/371/11260 us
+         same-frame buckets us: gather=159, select=371, rec=1089, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1551, rigid_sel=1705, rigid_draw=590, skinned=6020, ctr=114, other=187; accounting excess=0 us
+         skinned: S-CPU 56.99 / S-HYB 0.0 records/frame; S-CPU select+draw 4673.2 us/frame; combined 5297.0 us/frame; built 0, format refusals 0, left CPU last 0
+         skinned whole-record CPU timing: {"last_frame": {"cpu_records": 47, "cpu_us": 5106, "hyb_records": 0, "hyb_us": 0}, "max_hook_frame": {"cpu_record_max_us": 805, "cpu_records": 93, "cpu_us": 6911, "hyb_record_max_us": 0, "hyb_records": 0, "hyb_us": 0}, "mean": {"cpu_records": 57.32, "cpu_us": 5317.67, "hyb_records": 0.0, "hyb_us": 0.0}, "steady_frames": 1379, "steady_mean": {"cpu_records": 57.36, "cpu_us": 5318.39, "hyb_records": 0.0, "hyb_us": 0.0}}
+d          1568  24.48   4985.6/7998            0.0   0.0051        0.0     0/0          None     0  hybrid    0.0  4245.8
+         max-hook frame 88 since reset (before baseline snapshot): hook 7998 us; largest skinned 3208 us; gather/select/rest 172/413/7413 us
+         same-frame buckets us: gather=172, select=413, rec=1105, build=0, stream=1, conv=805, evict=0, compact=0, write=3, sweep=0, draw=1373, rigid_sel=526, rigid_draw=180, skinned=3208, ctr=37, other=175; accounting excess=0 us
+         skinned: S-CPU 23.88 / S-HYB 34.07 records/frame; S-CPU select+draw 1846.7 us/frame; combined 2405.5 us/frame; built 12, format refusals 25, left CPU last 17
+         skinned whole-record CPU timing: {"last_frame": {"cpu_records": 17, "cpu_us": 1800, "hyb_records": 29, "hyb_us": 289}, "max_hook_frame": {"cpu_record_max_us": 830, "cpu_records": 63, "cpu_us": 3744, "hyb_record_max_us": 25, "hyb_records": 28, "hyb_us": 261}, "mean": {"cpu_records": 23.94, "cpu_us": 2087.08, "hyb_records": 34.16, "hyb_us": 314.44}, "steady_frames": 1515, "steady_mean": {"cpu_records": 23.87, "cpu_us": 2084.67, "hyb_records": 34.19, "hyb_us": 314.67}}
+c_slow      735  11.31   9666.8/12200           0.0      0.0        0.0     0/0          None     0  cpu      0.0  9837.6
+         max-hook frame 17 since reset (before baseline snapshot): hook 12200 us; largest skinned 6611 us; gather/select/rest 162/361/11677 us
+         same-frame buckets us: gather=162, select=361, rec=1086, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1458, rigid_sel=1674, rigid_draw=594, skinned=6611, ctr=75, other=175; accounting excess=0 us
+         skinned: S-CPU 69.52 / S-HYB 0.0 records/frame; S-CPU select+draw 4731.8 us/frame; combined 5440.6 us/frame; built 0, format refusals 0, left CPU last 0
+         skinned whole-record CPU timing: {"last_frame": {"cpu_records": 42, "cpu_us": 4259, "hyb_records": 0, "hyb_us": 0}, "max_hook_frame": {"cpu_record_max_us": 795, "cpu_records": 94, "cpu_us": 7539, "hyb_record_max_us": 0, "hyb_records": 0, "hyb_us": 0}, "mean": {"cpu_records": 69.52, "cpu_us": 5428.57, "hyb_records": 0.0, "hyb_us": 0.0}, "steady_frames": 735, "steady_mean": {"cpu_records": 69.52, "cpu_us": 5428.57, "hyb_records": 0.0, "hyb_us": 0.0}}
+d_slow   HwError: console not answering ({'agent_ok': False, 'console_heard': True, 'rx_age_s': 0.1})
+a_slow      814  12.34   5681.7/7442            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  4541.5
+         max-hook frame 96 since reset: hook 7442 us; largest skinned 3463 us; gather/select/rest 157/355/6930 us
+         same-frame buckets us: gather=157, select=355, rec=1098, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1613, rigid_sel=368, rigid_draw=142, skinned=3463, ctr=56, other=186; accounting excess=0 us
+         skinned: S-CPU 38.14 / S-HYB 32.09 records/frame; S-CPU select+draw 2335.6 us/frame; combined 3018.1 us/frame; built 0, format refusals 13, left CPU last 19
+         skinned whole-record CPU timing: {"last_frame": {"cpu_records": 19, "cpu_us": 2050, "hyb_records": 24, "hyb_us": 237}, "max_hook_frame": {"cpu_record_max_us": 835, "cpu_records": 53, "cpu_us": 3919, "hyb_record_max_us": 27, "hyb_records": 40, "hyb_us": 403}, "mean": {"cpu_records": 38.14, "cpu_us": 2681.01, "hyb_records": 32.09, "hyb_us": 324.97}, "steady_frames": 788, "steady_mean": {"cpu_records": 38.13, "cpu_us": 2679.84, "hyb_records": 32.09, "hyb_us": 324.93}}
+A/B native (g_slow_pm 1000): CPU saved 4497.4 us (hook), GPU added 2418.2 us (chain span); frame CPU saved 3918 us, GPU added 12 us, frame gain 3918 us
+    S-CPU hook 9483.0 us, 4268.0 cand edges, 846.9 lines | S-HYB hook 4985.6 us, 41.0 nodes, 5555.6 edges | pool KB tables 1333 / 1322, hyb VB 348.5 / 502.1
+    model priors measured: cpu_us_per_kedge 513.1 (learned 237), hyb_us_per_knode -56275.6 (learned 6890), hyv 2354.9 us / 10k vertices
+counter gaps (optional telemetry): dev_overhead missing (103 dev-flavour overhead); no per-record "drawn without data" (not resident / cyan) frame counter: the no-AA check uses build-wait / stream-latency maxima (102); no per-frame SEAM GPU span for S-HYB draws alone (the rigid span covers both paths) (102)
+restored: {"seam_hyb": 0, "g_slow_pm": 1000, "seam_sbud": 0, "seam_dbg": 0, "set_popts": 1, "g_gov_en": 1, "g_seam_force": 0, "set_msaa_sp": 9}
+GEAA acceptance PASS  build v2.16-m114k  scene battle1  route pan_only  2026-11-16 19:59:39
+checks: 62, failed 0, warnings 1, known (expected, not failing) 7, not measurable 1
+  WARN  model_gain_error_us        a       value {"model_gain_us": -255, "measured_other_path_gain_us": -15265, "path_end": "hybrid", "measured_hyb_gain_us": 15265, "error_us": 15010}  limit 1000 (positive = switching to the other path than path_end predicted / measured faster)
+  KNOWN hook_model_path_us         a       value 8657.6  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         b       value 5766.2  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c       value 10368.0  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d       value 5059.0  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         c_slow  value 10309.8  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         d_slow  value 5144.6  limit 2000 (hook mean (us): the model-path cost, task 114)
+  KNOWN hook_model_path_us         a_slow  value 5471.1  limit 2000 (hook mean (us): the model-path cost, task 114)
+  N/A   shed_changes_per_object_s  a       value null  limit 0.2 
+phase    frames  fps    hook mean/max us  conv_fail/f  evict/f  refused/f  level/max  chg/obj/s  pen   path  sw/min  gpu chain us
+a           617   9.54   8657.6/11338           0.0   0.0065        0.0     0/0          None     0  hybrid   3.66  3835.9
+         max-hook frame 399 since reset: hook 11338 us; largest skinned 6549 us; gather/select/rest 101/247/10990 us
+         same-frame buckets us: gather=101, select=247, rec=727, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1027, rigid_sel=1654, rigid_draw=707, skinned=6549, ctr=162, other=160; accounting excess=0 us
+         skinned: S-CPU 32.94 / S-HYB 8.79 records/frame; S-CPU select+draw 4966.0 us/frame; combined 5575.3 us/frame; built 0, format refusals 8, left CPU last 36
+         skinned whole-record CPU timing: {"last_frame": {"cpu_records": 36, "cpu_us": 5693, "hyb_records": 6, "hyb_us": 80}, "max_hook_frame": {"cpu_record_max_us": 842, "cpu_records": 42, "cpu_us": 7176, "hyb_record_max_us": 0, "hyb_records": 0, "hyb_us": 0}, "mean": {"cpu_records": 32.94, "cpu_us": 5457.66, "hyb_records": 8.79, "hyb_us": 109.76}, "steady_frames": 542, "steady_mean": {"cpu_records": 32.74, "cpu_us": 5438.82, "hyb_records": 8.96, "hyb_us": 111.16}}
+b           758  12.24   5766.2/7137            0.0   0.0106        0.0     0/0           0.0     0  hybrid    0.0  4884.0
+         max-hook frame 218 since reset: hook 7137 us; largest skinned 2762 us; gather/select/rest 92/207/6838 us
+         same-frame buckets us: gather=92, select=207, rec=743, build=804, stream=1, conv=0, evict=38, compact=0, write=3, sweep=0, draw=1055, rigid_sel=845, rigid_draw=314, skinned=2762, ctr=72, other=201; accounting excess=0 us
+         skinned: S-CPU 15.96 / S-HYB 23.91 records/frame; S-CPU select+draw 2470.0 us/frame; combined 3019.4 us/frame; built 4, format refusals 12, left CPU last 16
+         skinned whole-record CPU timing: {"last_frame": {"cpu_records": 16, "cpu_us": 2770, "hyb_records": 23, "hyb_us": 272}, "max_hook_frame": {"cpu_record_max_us": 870, "cpu_records": 19, "cpu_us": 3074, "hyb_record_max_us": 23, "hyb_records": 23, "hyb_us": 273}, "mean": {"cpu_records": 16.02, "cpu_us": 2737.81, "hyb_records": 24.0, "hyb_us": 286.5}, "steady_frames": 737, "steady_mean": {"cpu_records": 16.01, "cpu_us": 2737.78, "hyb_records": 24.01, "hyb_us": 286.64}}
+c           771  11.83  10368.0/11891           0.0      0.0        0.0     0/0          None     0  cpu      0.0  1923.1
+         max-hook frame 31 since reset (before baseline snapshot): hook 11891 us; largest skinned 6175 us; gather/select/rest 94/242/11555 us
+         same-frame buckets us: gather=94, select=242, rec=717, build=1041, stream=1, conv=0, evict=61, compact=0, write=3, sweep=0, draw=900, rigid_sel=1794, rigid_draw=613, skinned=6175, ctr=68, other=182; accounting excess=0 us
+         skinned: S-CPU 41.12 / S-HYB 0.0 records/frame; S-CPU select+draw 6020.6 us/frame; combined 6628.0 us/frame; built 0, format refusals 0, left CPU last 0
+         skinned whole-record CPU timing: {"last_frame": {"cpu_records": 35, "cpu_us": 5310, "hyb_records": 0, "hyb_us": 0}, "max_hook_frame": {"cpu_record_max_us": 839, "cpu_records": 42, "cpu_us": 6819, "hyb_record_max_us": 0, "hyb_records": 0, "hyb_us": 0}, "mean": {"cpu_records": 41.06, "cpu_us": 6612.32, "hyb_records": 0.0, "hyb_us": 0.0}, "steady_frames": 771, "steady_mean": {"cpu_records": 41.06, "cpu_us": 6612.59, "hyb_records": 0.0, "hyb_us": 0.0}}
+d           639  10.13   5059.0/5561            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  5855.7
+         max-hook frame 78 since reset: hook 5561 us; largest skinned 2221 us; gather/select/rest 94/214/5253 us
+         same-frame buckets us: gather=94, select=214, rec=697, build=0, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1226, rigid_sel=665, rigid_draw=262, skinned=2221, ctr=3, other=175; accounting excess=0 us
+         skinned: S-CPU 12.25 / S-HYB 26.03 records/frame; S-CPU select+draw 1921.8 us/frame; combined 2433.5 us/frame; built 0, format refusals 10, left CPU last 9
+         skinned whole-record CPU timing: {"last_frame": {"cpu_records": 9, "cpu_us": 1488, "hyb_records": 27, "hyb_us": 308}, "max_hook_frame": {"cpu_record_max_us": 916, "cpu_records": 13, "cpu_us": 2430, "hyb_record_max_us": 138, "hyb_records": 27, "hyb_us": 467}, "mean": {"cpu_records": 12.31, "cpu_us": 2127.6, "hyb_records": 26.15, "hyb_us": 310.64}, "steady_frames": 620, "steady_mean": {"cpu_records": 12.32, "cpu_us": 2129.07, "hyb_records": 26.15, "hyb_us": 310.5}}
+c_slow      578   9.09  10309.8/12381           0.0      0.0        0.0     0/0          None   428  cpu      0.0  1877.4
+         max-hook frame 3 since reset (before baseline snapshot): hook 12381 us; largest skinned 7570 us; gather/select/rest 100/279/12002 us
+         same-frame buckets us: gather=100, select=279, rec=711, build=0, stream=1, conv=0, evict=0, compact=0, write=4, sweep=0, draw=1005, rigid_sel=1823, rigid_draw=638, skinned=7570, ctr=61, other=189; accounting excess=0 us
+         skinned: S-CPU 39.34 / S-HYB 0.0 records/frame; S-CPU select+draw 5983.9 us/frame; combined 6581.6 us/frame; built 0, format refusals 0, left CPU last 0
+         skinned whole-record CPU timing: {"last_frame": {"cpu_records": 34, "cpu_us": 5912, "hyb_records": 0, "hyb_us": 0}, "max_hook_frame": {"cpu_record_max_us": 881, "cpu_records": 42, "cpu_us": 8245, "hyb_record_max_us": 0, "hyb_records": 0, "hyb_us": 0}, "mean": {"cpu_records": 39.34, "cpu_us": 6574.76, "hyb_records": 0.0, "hyb_us": 0.0}, "steady_frames": 576, "steady_mean": {"cpu_records": 39.36, "cpu_us": 6577.93, "hyb_records": 0.0, "hyb_us": 0.0}}
+d_slow      616   9.45   5144.6/6221            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  5704.2
+         max-hook frame 16 since reset (before baseline snapshot): hook 6221 us; largest skinned 2057 us; gather/select/rest 100/272/5849 us
+         same-frame buckets us: gather=100, select=272, rec=703, build=816, stream=1, conv=0, evict=0, compact=0, write=3, sweep=0, draw=1104, rigid_sel=704, rigid_draw=241, skinned=2057, ctr=49, other=171; accounting excess=0 us
+         skinned: S-CPU 12.86 / S-HYB 26.34 records/frame; S-CPU select+draw 1990.1 us/frame; combined 2515.3 us/frame; built 0, format refusals 9, left CPU last 14
+         skinned whole-record CPU timing: {"last_frame": {"cpu_records": 14, "cpu_us": 2205, "hyb_records": 28, "hyb_us": 326}, "max_hook_frame": {"cpu_record_max_us": 861, "cpu_records": 13, "cpu_us": 2346, "hyb_record_max_us": 23, "hyb_records": 24, "hyb_us": 284}, "mean": {"cpu_records": 12.84, "cpu_us": 2191.99, "hyb_records": 26.3, "hyb_us": 312.16}, "steady_frames": 599, "steady_mean": {"cpu_records": 12.86, "cpu_us": 2194.98, "hyb_records": 26.31, "hyb_us": 312.35}}
+a_slow      592   8.97   5471.1/6595            0.0      0.0        0.0     0/0          None     0  hybrid    0.0  5273.4
+         max-hook frame 541 since reset: hook 6595 us; largest skinned 2428 us; gather/select/rest 95/313/6187 us
+         same-frame buckets us: gather=95, select=313, rec=737, build=713, stream=1, conv=0, evict=0, compact=77, write=3, sweep=0, draw=1025, rigid_sel=676, rigid_draw=274, skinned=2428, ctr=88, other=165; accounting excess=0 us
+         skinned: S-CPU 16.64 / S-HYB 25.02 records/frame; S-CPU select+draw 2310.9 us/frame; combined 2857.9 us/frame; built 0, format refusals 10, left CPU last 17
+         skinned whole-record CPU timing: {"last_frame": {"cpu_records": 17, "cpu_us": 2503, "hyb_records": 25, "hyb_us": 322}, "max_hook_frame": {"cpu_record_max_us": 880, "cpu_records": 20, "cpu_us": 2714, "hyb_record_max_us": 24, "hyb_records": 22, "hyb_us": 254}, "mean": {"cpu_records": 16.64, "cpu_us": 2556.1, "hyb_records": 25.02, "hyb_us": 294.44}, "steady_frames": 568, "steady_mean": {"cpu_records": 16.62, "cpu_us": 2555.8, "hyb_records": 25.03, "hyb_us": 294.69}}
+A/B native (g_slow_pm 1000): CPU saved 5309.0 us (hook), GPU added 3932.6 us (chain span); frame CPU saved 7782 us, GPU added -15265 us, frame gain 15265 us
+    S-CPU hook 10368.0 us, 5327.6 cand edges, 310.6 lines | S-HYB hook 5059.0 us, 35.8 nodes, 3525.2 edges | pool KB tables 1221 / 1269, hyb VB 317.0 / 535.6
+    model priors measured: cpu_us_per_kedge 415.1 (learned 345), hyb_us_per_knode -86519.6 (learned 6555), hyv 5891.0 us / 10k vertices
+A/B stock (g_slow_pm 1910): CPU saved 5165.2 us (hook), GPU added 3826.8 us (chain span); frame CPU saved 2004 us, GPU added 9691 us, frame gain 2004 us
+    S-CPU hook 10309.8 us, 5346.1 cand edges, 309.2 lines | S-HYB hook 5144.6 us, 34.9 nodes, 3517.0 edges | pool KB tables 1276 / 1287, hyb VB 535.6 / 535.6
+    model priors measured: cpu_us_per_kedge 417.2 (learned 346), hyb_us_per_knode -84091.7 (learned 6452), hyv 5758.0 us / 10k vertices
+counter gaps (optional telemetry): dev_overhead missing (103 dev-flavour overhead); no per-record "drawn without data" (not resident / cyan) frame counter: the no-AA check uses build-wait / stream-latency maxima (102); no per-frame SEAM GPU span for S-HYB draws alone (the rigid span covers both paths) (102)
+restored: {"seam_hyb": 0, "g_slow_pm": 1000, "seam_sbud": 0, "seam_dbg": 0, "set_popts": 1, "g_gov_en": 1, "g_seam_force": 0, "set_msaa_sp": 9}

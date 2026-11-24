@@ -1,0 +1,47 @@
+# tooling
+
+## Purpose
+
+Build images and inspect source, tests, captures and retail knowledge (`tools/README.md`).
+Provide deterministic code maps and cited context (`codemap.build_index`, `pack.build_pack`).
+Keep host checks and reference checks runnable without a console (`refcheck.check`).
+
+## Owns
+
+Existing host tool files under the module-map globs; `tools/README.md` is the tool inventory.
+No runtime buffers or stock game hooks. Tools consume local builds/captures and committed ledgers (`tools/build.py`, `tools/re/re.py`).
+
+## Does NOT own
+
+Console bridge/worker runtime and owner journals are local infrastructure.
+Generated `docs/codemap` artifacts derive from source plus authored descriptions/flow; regenerate them rather than editing snapshots.
+
+## Entry points and who calls them
+
+Use `tools/build_all.py`, `tests/run_all.py`, host unittest discovery, `tools/ctx/refcheck.py`, `tools/ctx/pack.py` and `tools/re/re.py` as documented in the tools readme.
+`codemap_html.py` reads module globs and source/document summaries; `pack.py` retrieves current architecture/modules instead of removed operations material.
+
+## Budgets
+
+
+
+Release cave bytes: zero; these are host tools. Per-frame GPU work: no runtime pass.
+
+## Rules
+
+- Use HaloCeHD and its Issues as the repository source of truth; keep owner journals local and README blank until public V2. [no check yet]
+- Keep invariants concise, living module documents current and generated maps synchronized; clean and verify the repository before pushing. [no check yet]
+- Keep engineering overviews at most 320 characters and distinct from contracts; preserve complete description coverage and fresh offline artifacts. [check: tools/ctx/codemap.py --check]
+- Keep generated seam tables and code maps synchronized and authored file references resolvable. [check: tests/host/test_generated_in_sync.py]
+
+## Design
+
+Index current files when packing context so generated line numbers cannot silently override source (`codemap.build_index`, `pack.build_pack`). The lexical fragmentation gate detects new duplicate helpers/resources and undeclared GPU emissions; it cannot prove semantic equivalence or GPU safety (`fragcheck.main`). Living-doc changes follow the module globs (`living_doc_findings`).
+The reference checker scans authored source/tools/tests/docs and root Markdown, resolves relative and rooted references, and reports absent literal source/document targets. Generated codemap snapshots, declared synthetic test fixtures, templates, external machine paths and ignored runtime outputs are classified separately; they are not claims about committed source files (`refcheck.check`).
+
+The AA evaluator separates colour/linear-luma/depth/edge-mask inputs (`tools/aa_eval/common.py`), image-quality scoring (`tools/aa_eval/score.py`), temporal crawl and burst registration (`tools/aa_eval/crawl.py`, `tools/aa_eval/burstscore.py`, `tools/aa_eval/g0_register.py`) and pass-count/area cost estimates (`tools/aa_eval/costest.py`). Cost estimates are screening evidence, not hardware timings. Fixed-function passes use the encoded combiner/dependent-texture subset (`tools/aa_eval/rc.py`, `tools/aa_eval/screen.py`); unmodelled hardware behavior still needs a capability probe and matched console measurements. Historical candidate design narratives are not maintained as modules.
+
+## Open questions
+
+Description semantics and frame-order evidence require review beyond mechanical coverage/freshness checks; hardware transport dependency separation remains incomplete.
+No complete runtime-module manifest gate exists beyond the current layers/shadow checks (`tools/ctx/rules_gate.py`).

@@ -1,0 +1,37 @@
+{
+ "module": "shadows",
+ "task": "201",
+ "design": "docs/modules/shadows.md",
+ "layer": "features",
+ "files": ["src/features/shadows.c", "src/features/shadows.h", "src/stock/thunks_shadows.asm"],
+ "uses": ["hal/proj", "hal/rt", "hal/scis", "hal/cpu", "stock"],
+ "hooks": [
+  {"site": "0x5B151", "stock": "CALL 0x54430 (receiver walk)", "thunk": "shd_t_walk", "entry": ["shd_walk_begin", "shd_walk_end"], "context": "render thread", "simd": "allowed (xmm0-7 saved by shd_ccall)"},
+  {"site": "0x6AB70", "stock": "CALL 0x6A630 (shadow blur RT 2 -> RT 3)", "thunk": "shd_t_blur", "entry": ["shd_blur_wanted"], "context": "render thread", "simd": "allowed"},
+  {"site": "0x6AB78", "stock": "MOV ECX, 3 (texture index)", "thunk": "shd_t_texsel", "entry": ["shd_tex_index"], "context": "render thread", "simd": "allowed"},
+  {"site": "0x6B04B", "stock": "CALL 0x7A3D0 (receiver draw)", "thunk": "shd_t_rdraw", "entry": ["shd_rdraw"], "next": "culler:o3_sub", "context": "render thread", "simd": "allowed"}
+ ],
+ "not_owned": [{"site": "0x5A98E", "owner": "culler", "why": "D4: caster cull + LOD verdict live with the culler"}],
+ "reads": [
+  {"what": "shadow struct (axes u v w, centre, r)", "addr": "EBX - 0x34 at 0x5B151", "via": "stock/stock.h stk_shadow", "asserted": true},
+  {"what": "rasterizer camera pos / fwd / up / mirrored", "addr": "0x2FC6C8 / 0x2FC6D4 / 0x2FC6E0 / 0x2FC6EC", "via": "stk_cam"},
+  {"what": "frustum world vertices [5]", "addr": "0x2FC7FC", "via": "stk_cam"},
+  {"what": "window screen bounds (s16 y0 x0 y1 x1)", "addr": "0x2FC6F4", "via": "stk_cam"},
+  {"what": "g_frame_count", "addr": "0x1F8C70", "via": "stk_frame"},
+  {"what": "BSP index buffer / slot table / stride table", "addr": "[0x27FBB0]+4 / 0x27CBA8 / 0x1E0AB4", "via": "stk_bsp_ib, stk_slot_base, stk_vtype_stride"},
+  {"what": "receiver VB descriptor (type, D3D VB -> Data)", "addr": "arg 3 of 0x7A3D0", "via": "stk_rd16 / stk_rd32"},
+  {"what": "receiver triangles: u16 indices (IB Data + (slot base + first) * 6), vertex positions (VB Data | 0x80000000 + index * stride)", "addr": "runtime pointers", "via": "stk_rd16 / stk_rdf (rules_gate caught this row missing, 11-20)"},
+  {"what": "D3D device, scissor count / rects, viewport, bound target + its Size / Format (hal/scis TELEM check, hal/rt)", "addr": "[0x192390], dev+0x22FC / +0x227C / +0xB00 / +0x40C, surface +0xC / +0x10", "via": "stk_dev, stk_dev_scis, stk_dev_vp, stk_rd32"}
+ ],
+ "writes": [
+  {"what": "D3D scissor / render target / viewport (hal/scis scis_set / scis_reset, hal/rt rt_bind); NO call in the ship state", "addr": "SetScissors 0x181D50, SetRenderTarget 0x1812C0, SetViewport 0x1817F0", "via": "stk_d3d_set_scissors, stk_d3d_set_rt, stk_d3d_set_vp"}
+ ],
+ "gpu": {"region": "GOR_SCIS (hal/scis) - no write in the ship state", "classes": ["GO_SCIS"], "d3d_calls": "none while SHD_RCV_SCIS 0"},
+ "bytes": {"permanent": 64, "map": 0, "frame": 0, "stack_max_note": "proj_tris ~0.5 KB of locals (clip polygons)"},
+ "bytes_telem_extra": {"hal/scis scis_C": 112},
+ "levers": [],
+ "cost_report": {"pass": "shadows", "counters": "shd_S.st[SST_*]: blur skipped / kept, receiver draws skipped / clipped, per-mille sums, clip cycles"},
+ "runtime_switches": {"release": [], "telem": ["shd_S.ab (OCC_shd_S + 3) bit 1 = triangle clip off (D3 measurement arm)"]},
+ "build_defines": {"SHD_RCV_SCIS": "0 (ship state, D-geaa-3; flip only with the 197 record)", "SHD_RCV_SKIP": "0 (PM ruling 11-20 21:25: ship = old arm shd_noR; the clip needs a real SHD_CLIP_CAP before it returns)", "SHD_BLUR_MAX_PX": "100 window px (old effective on HW: ~200 x ~112)"},
+ "cpu_budget": "none set (B4: measure first; emulator counts in tests/emu_shadows.py)"
+}

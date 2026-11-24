@@ -1,0 +1,168 @@
+{
+  "module": "tooling",
+  "figures": [
+    {
+      "title": "Source / authored evidence \u2192 checked offline synthesis",
+      "kind": "pipeline",
+      "nodes": [
+        {
+          "label": "Current source + module docs / ledgers",
+          "citations": [
+            {
+              "file": "tools/ctx/codemap.py",
+              "line": 431,
+              "text": "def build_index(root=ROOT, sources=None, include_maps=True):",
+              "symbol": "build_index"
+            }
+          ],
+          "highlight": false,
+          "id": "n0"
+        },
+        {
+          "label": "Lexical index + authored flow + measured sizes",
+          "citations": [
+            {
+              "file": "tools/ctx/codemap_html.py",
+              "line": 166,
+              "text": "def page_data(index, items, descriptions, flow):",
+              "symbol": "page_data"
+            }
+          ],
+          "highlight": true,
+          "id": "n1"
+        },
+        {
+          "label": "Render offline map + sibling data files",
+          "citations": [
+            {
+              "file": "tools/ctx/codemap_html.py",
+              "line": 224,
+              "text": "def render(index=None, items=None, descriptions=None, flow=None):",
+              "symbol": "render"
+            }
+          ],
+          "highlight": true,
+          "id": "n2"
+        },
+        {
+          "label": "Freshness / links / evidence checks",
+          "citations": [
+            {
+              "file": "tools/ctx/codemap.py",
+              "line": 879,
+              "text": "def check_map(index):",
+              "symbol": "check_map"
+            }
+          ],
+          "highlight": true,
+          "id": "n3"
+        }
+      ],
+      "edges": [
+        {
+          "from": "n0",
+          "to": "n1",
+          "label": ""
+        },
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": ""
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": ""
+        }
+      ],
+      "caption": "The index supplies facts; authored diagrams explain the mechanism and cite source anchors. Host tools occupy no cave bytes.",
+      "citations": [
+        {
+          "file": "tools/ctx/codemap.py",
+          "line": 431,
+          "text": "def build_index(root=ROOT, sources=None, include_maps=True):",
+          "symbol": "build_index"
+        },
+        {
+          "file": "tools/ctx/codemap_html.py",
+          "line": 166,
+          "text": "def page_data(index, items, descriptions, flow):",
+          "symbol": "page_data"
+        },
+        {
+          "file": "tools/ctx/codemap_html.py",
+          "line": 224,
+          "text": "def render(index=None, items=None, descriptions=None, flow=None):",
+          "symbol": "render"
+        },
+        {
+          "file": "tools/ctx/codemap.py",
+          "line": 879,
+          "text": "def check_map(index):",
+          "symbol": "check_map"
+        }
+      ]
+    },
+    {
+      "title": "Stock vs mod",
+      "kind": "comparison",
+      "nodes": [
+        {
+          "label": "STOCK \u00b7 Host tools have no retail frame stage",
+          "citations": [
+            {
+              "file": "tools/ctx/codemap.py",
+              "line": 431,
+              "text": "def build_index(root=ROOT, sources=None, include_maps=True):",
+              "symbol": "build_index"
+            }
+          ],
+          "highlight": false,
+          "id": "n0"
+        },
+        {
+          "label": "MOD \u00b7 Build / inspect source and verify offline evidence",
+          "citations": [
+            {
+              "file": "tools/ctx/codemap.py",
+              "line": 431,
+              "text": "def build_index(root=ROOT, sources=None, include_maps=True):",
+              "symbol": "build_index"
+            }
+          ],
+          "highlight": true,
+          "id": "n1"
+        }
+      ],
+      "edges": [],
+      "caption": "Host tools have no retail frame stage. Build / inspect source and verify offline evidence.",
+      "citations": [
+        {
+          "file": "tools/ctx/codemap.py",
+          "line": 431,
+          "text": "def build_index(root=ROOT, sources=None, include_maps=True):",
+          "symbol": "build_index"
+        },
+        {
+          "file": "tools/ctx/codemap.py",
+          "line": 431,
+          "text": "def build_index(root=ROOT, sources=None, include_maps=True):",
+          "symbol": "build_index"
+        }
+      ]
+    }
+  ],
+  "costs": [
+    {
+      "text": "Cave bytes / per-frame GPU work: zero; host-only indexing, builds and evidence checks.",
+      "citations": [
+        {
+          "file": "tools/ctx/codemap.py",
+          "line": 431,
+          "text": "def build_index(root=ROOT, sources=None, include_maps=True):",
+          "symbol": "build_index"
+        }
+      ]
+    }
+  ]
+}
