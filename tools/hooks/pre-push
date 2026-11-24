@@ -1,0 +1,14 @@
+#!/bin/sh
+# Keeps main and v1 pull-request-only: refuses any direct push to them from this checkout.
+# GitHub does not enforce branch rules on a private repository on the free plan, so the rule lives here.
+# Install once per checkout:  git config core.hooksPath tools/hooks
+# git feeds one line per ref on stdin: <local ref> <local sha> <remote ref> <remote sha>
+rc=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+    case "$remote_ref" in
+        refs/heads/main|refs/heads/v1)
+            echo "pre-push: direct push to ${remote_ref#refs/heads/} refused. Push a branch and open a pull request." >&2
+            rc=1 ;;
+    esac
+done
+exit $rc
