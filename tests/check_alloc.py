@@ -24,7 +24,6 @@ import glob, json, os, re, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASELINE = os.path.join(ROOT, 'tests', 'alloc_baseline.txt')
-MODULES = os.path.join(ROOT, 'docs', 'design', 'live', 'modules.json')
 EXTS = ('.c', '.h', '.asm', '.inc')
 ALLOC_NAME = re.compile(
     r'(?:(?<=ptr_)|(?<!\w))(?:MmAllocateContiguous(?:Memory(?:Ex)?)?|XPhysicalAlloc|D3D_AllocContiguousMemory'
