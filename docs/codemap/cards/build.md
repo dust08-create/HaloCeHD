@@ -3,7 +3,7 @@
 Compile and link mod code into the cave (`tools/build_c.py:build`). Install the initial entry and runtime patch table (`kernel_init`, `patch_table`); Select release and development build variants from shared source (`c_defines`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="13939 bytes">13.6 KB</span> (includes alignment).
+Release cave: <span title="14011 bytes">13.7 KB</span> (includes alignment).
 
 ## Routines
 
@@ -17,9 +17,8 @@ Release cave: <span title="13939 bytes">13.6 KB</span> (includes alignment).
 - `kx_export` — kx_export: finds or checks a console-kernel export when shared helpers need a system service (src/helpers.h:121)
 - `sse_sqrt` — sse_sqrt: calculates a square root for geometric helpers using the console’s supported scalar floating-point instruction (src/helpers.h:109)
 - `str_cat` — str_cat: appends a terminated string to a caller-supplied text buffer while file paths or messages are assembled (src/helpers.h:128)
-- `fbits` — fbits: copies a floating-point value’s exact bit pattern into an integer for graphics constants and comparisons (src/helpers.h:116)
-- `cold_boot_handler` — cold_boot_handler: performs a full console reset through bounded low-level hardware operations when a cold restart is required (src/asm/10_core_hooks.asm:279)
-- 61 more supporting routines; request `--card build --routine NAME` for a contract.
+- `kx_has` — kx_has: finds or checks a console-kernel export when shared helpers need a system service (src/helpers.h:127)
+- 62 more supporting routines; request `--card build --routine NAME` for a contract.
 
 ## Hooks
 
@@ -72,20 +71,21 @@ More: [Module controls and context](../../../docs/modules/build.md).
 
 ## Rules and check status
 
-- Limit static image edits to cave mapping and the initial entry hook; install all other hooks at runtime. [no check yet]
-- Declare every patch in one runtime table, with any live-toggle mechanism beside its owning entry. [no check yet]
-- Grow the cave per feature only with per-module size reports and page-table verification for every build flavour. [no check yet]
-- Distribute V2 only as a PatchHub .jmp-style patch plus manual cave/HxD instructions; exclude game files and patched images. [no check yet]
-- Select dev/playtest sources through the shared build flavour definitions. [no check yet]
+- D-arch-3: limit static image edits to cave mapping and the initial entry hook; install all other hooks at runtime. [no check yet]
+- D-arch-3a: declare every patch in one runtime table, with any live-toggle mechanism beside its owning entry. [no check yet]
+- D-arch-6a / D-arch-13: grow the cave per feature as needed, with no release byte limit; tickets report the byte delta, and every build flavour keeps page-table verification and per-module size reports. [no check yet]
+- D-arch-15: reclaim the pages of superseded stock code at boot (before other allocations), move cave code into them and restore write protection (Issue #49). [no check yet]
+- D-proc-30: distribute V2 only as a PatchHub .jmp-style patch plus manual cave/HxD instructions; exclude game files and patched images. [no check yet]
+More: [All module rules](../../../docs/modules/build.md).
 
 ## Mechanical flags
 
-- static_patch_table: 404 lines, 10 branches (threshold 120 lines / 20 branches)
+- static_patch_table: 411 lines, 10 branches (threshold 120 lines / 20 branches)
 - build_page: 350 lines, 31 branches (threshold 120 lines / 20 branches)
 - mod_ui_inject: 292 lines, 25 branches (threshold 120 lines / 20 branches)
 - 24 buffers with unknown size
 - 3 hooks without named containing stock functions
-- 5 rules with no check
+- 7 rules with no check
 
 ## Technique
 

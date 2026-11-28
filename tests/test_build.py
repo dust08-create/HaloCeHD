@@ -55,6 +55,15 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(build.isa_flags(manifest), ['--telem', '--study', '--opt', 'O3', '--cave-size', '0xb1000'])
         self.assertEqual(build.isa_flags({'cave_size': 0x66000}), ['--opt', 'O2', '--cave-size', '0x66000'])
 
+    def test_owner_test_flag_and_tags(self):
+        # task 215 F6: the owner pad switches only in owner-test builds (a dev flavour, tag ending in 'o' before the flavour suffix)
+        manifest = {'cave_size': 0x77000, 'flags': {'playtest': True, 'owner_test': True}}
+        self.assertEqual(build.isa_flags(manifest), ['--playtest', '--owner-test', '--opt', 'O2', '--cave-size', '0x77000'])
+        for tag in ('t215co', 't215cop', 't215cos', 't215copta', 't215co-o3'):
+            self.assertTrue(build.OWNER_TAG.search(tag), tag)
+        for tag in ('t215c', 't215cp', 't215cr', 't215cpta', 't215c-os', 't215cp-o2'):
+            self.assertFalse(build.OWNER_TAG.search(tag), tag)
+
     def test_reuse_refuses_different_optimization(self):
         with tempfile.TemporaryDirectory() as t, patch.object(build_all, 'ROOT', t):
             directory = Path(t) / 'builds'; directory.mkdir()

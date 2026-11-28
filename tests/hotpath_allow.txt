@@ -1,0 +1,32 @@
+# task 048c / D-proc-70: hook_add calls with a Python callback on a hot range that predate the check.
+# Format: file:function reason   (function = innermost enclosing def; '<module>' = top level). A new offender must be
+# fixed (uc_native.counter / code_filter, or a bounded begin/end), not added here without the owner's line on the ticket.
+tests/emu_gpu.py:run_site unbounded Python code hook; not yet on uc_native
+tests/emu_gpu.py:seam042 unbounded Python code hook; not yet on uc_native
+tests/emu_gpu.py:seam054 unbounded Python code hook; not yet on uc_native
+tests/emu_gpu.py:prof62 unbounded Python code hook; not yet on uc_native
+tests/emu_gpu.py:seam151h unbounded Python code and memory hooks; memory hooks have no C filter yet
+tests/emu_gpu.py:prof unbounded Python code hook; not yet on uc_native
+tests/emu_hyb.py:<module> unbounded Python code hook; not yet on uc_native
+tests/emu_menu.py:<module> unbounded Python code hook; not yet on uc_native
+tests/emu_perf.py:<module> unbounded memory hook (no C filter for memory hooks yet) and a wide 0x3CD000..0x444FFF Python code hook
+tests/emu_perf.py:env_frame wide Python code hook, used only when PROF is set (uc_native.counter otherwise)
+tests/emu_playtest.py:<module> unbounded Python code hooks; not yet on uc_native
+tests/emu_playtest.py:cost unbounded Python code hook; not yet on uc_native
+tests/emu_playtest.py:frame_cost unbounded Python code hooks; not yet on uc_native
+tests/emu_prof.py:<module> unbounded Python code hook; not yet on uc_native
+tests/emu_shots.py:__init__ unbounded Python code hook; not yet on uc_native
+tests/emu_shots.py:<module> unbounded Python code hooks; not yet on uc_native
+tests/uc_cache64.py:__init__ direct mu.hook_add in the cache64 class (memory + code pair): the Python reference path of the helper
+tests/uc_prof64.py:__init__ PyModel: the Python reference path of the prof64 counter (EMU_PROF64_PY=1, EMU_HOT064 histogram)
+tests/uc_native.py:run self-test: runs the Python hook path beside the C path to compare them
+tests/uc_native.py:__init__ the Python fallback of the helper passes the caller's begin / end straight through (width set by callers)
+tests/emu_gpu.py:<module> top-level hooks over CLO..CHI, BASE..BASE+PB+0x3000, hk_lo..hk_hi and similar name pairs; not yet on uc_native
+tests/emu_gpu.py:seam037_move hook over CLO..CHI (name pair, width unknown); not yet on uc_native
+tests/emu_gpu.py:seam059 hook over the data buffer (name pair, width unknown); not yet on uc_native
+tests/emu_gpu.py:counted hook over lo..hi (name pair, width unknown); not yet on uc_native
+tests/emu_gpu.py:seam064 hook over MOD + 0x10000*(k+1) + 0x1000 .. + 0x7FFF (28 KB, memory): wide, no C filter for memory hooks yet
+tests/emu_perf.py:_bench147 hook over _c7lo.._c7hi (name pair, width unknown); not yet on uc_native
+tests/emu_rangekey.py:frame hook over CAVE[0]..CAVE[1] (name pair, width unknown); not yet on uc_native
+tests/emu_t0d.py:<module> hook over CAVE..CAVE+0x90000 (576 KB, the largest cave): wide, not yet on uc_native
+tests/test_uc_cache64.py:run_writes memory hook over DATA..DATA+0x100000 (1 MB): wide, no C filter for memory hooks yet

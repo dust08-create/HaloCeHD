@@ -60,6 +60,7 @@ E.stubs[0x181080] = ('VisEntry', 1, lambda a: VISE + (a[0] & 0xFF) * 16 + ((a[0]
 def _sp(a):
     pushes.append(1); return PUSHB
 E.stubs[0x188660] = ('StartPush', 1, _sp)                  # gov4 cheap markers push GET_REPORT themselves
+E.mu.mem_map(0xA5A5A000, 0x1000)                          # task 215: gm_wb (TELEM) reads Halo's window params through its [esp + 4] arg
 for pst in (0, 1):
     E.mu.mem_write(S['set_pstats'], bytes([pst])); E.mu.mem_write(S['g_gmark'], bytes([pst]))
     bad = 0
@@ -1576,8 +1577,8 @@ check('stats AA field (task 078): the GEAA BUDGET shedding (seam_sbl 12) -> "GEA
 print('   stats FULL budget:', t3a[1][:60], '|', t3a4[1][:60])
 E.w32(S['g_req_msaa'], 0); E.call(S['res_compute'], eax=3)
 print('== gov5: shadow timing removed (stock CALLs back; task 202: blur skip + receiver hook gone too, checked above)')
-for a_, want in ((0x5B5F8, 0x05A860), (0x5B60C, 0x05B190)):
-    b = E.mem(a_, 5); check('CALL @%x -> stock %x' % (a_, want), b[0] == 0xE8 and a_ + 5 + struct.unpack('<i', b[1:])[0] == want)
+for a_, want in ((0x5B5F8, 0x05A860), (0x5B60C, S.get('shb_t_cdraw', 0x05B190))):   # task 215: 0x5B60C = the S3 batch's caster-draw thunk
+    b = E.mem(a_, 5); check('CALL @%x -> %x' % (a_, want), b[0] == 0xE8 and a_ + 5 + struct.unpack('<i', b[1:])[0] == want)
 E.mu.mem_write(S['set_pstats'], b'\0'); E.mu.mem_write(S['g_gmark'], b'\0')
 print('== CPU occlusion culling (v2.11-perf35/36)')
 import re as _re

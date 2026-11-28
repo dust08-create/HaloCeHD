@@ -3,7 +3,7 @@
 Expose what the game and mod did through counters and records (`telem_frame`). Sample CPU execution and attribute frame time (`prof_isr`, `fa_*`); Capture short frame bursts and developer diagnostics (`burst_post`, `fr_frame`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="30536 bytes">29.8 KB</span> (includes alignment).
+Release cave: <span title="30532 bytes">29.8 KB</span> (includes alignment).
 
 ## Routines
 
@@ -13,9 +13,8 @@ Release cave: <span title="30536 bytes">29.8 KB</span> (includes alignment).
 - `put_hex8_a` — put_hex8_a: writes an eight-digit hexadecimal value into an ASCII diagnostic string (src/asm/60_debug_tools.asm:996)
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
 - `f_close` — f_close: closes a nonzero file handle while marking synchronous file work as busy (src/asm/60_debug_tools.asm:147)
-- `put_dec4_a` — put_dec4_a: writes a four-digit file sequence number while constructing capture names (src/asm/60_debug_tools.asm:974)
-- `put_dec_a` — put_dec_a: appends an unsigned decimal number to an ASCII settings or report buffer (src/asm/60_debug_tools.asm:1519)
-- 237 more supporting routines; request `--card dev --routine NAME` for a contract.
+- `tl_zero` — tl_zero: clears development recorder pool capacity (src/dev/telem.c:220)
+- 238 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
@@ -64,8 +63,9 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Rules and check status
 
-- Use console-calibrated instruction, branch and cache estimates only for relative CPU regressions, never as absolute milliseconds or NV2A timing. [no check yet]
-- Keep dev-only code in src/dev and compile its shared release hooks empty. [no check yet]
+- D-arch-7: use console-calibrated instruction, branch and cache estimates only for relative CPU regressions, never as absolute milliseconds or NV2A timing. [no check yet]
+- D-proc-32: keep dev-only code in src/dev and compile its shared release hooks empty. [no check yet]
+- D-proc-74: the screenshot copy moves to the GPU / DMA for speed; only simultaneous writes to the same surface matter; keep its memory down (issue #50). [no check yet]
 
 ## Mechanical flags
 
@@ -75,9 +75,9 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - tl_poll: 98 lines, 70 branches (threshold 120 lines / 20 branches)
 - ini_extra_load: 186 lines, 39 branches (threshold 120 lines / 20 branches)
 - telem_frame: 59 lines, 38 branches (threshold 120 lines / 20 branches)
-- 20 buffers with unknown size
+- 19 buffers with unknown size
 - 28 hooks without named containing stock functions
-- 2 rules with no check
+- 3 rules with no check
 
 ## Technique
 

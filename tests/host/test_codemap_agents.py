@@ -86,7 +86,7 @@ class AgentFacts(unittest.TestCase):
         self.assertNotEqual(table(derive(self.index,changed)),table(rows))
         self.assertTrue(any(r['stock_path'] for r in rows))
         self.assertTrue(all(len(r['stock_path'].split(' -> '))<=4 for r in rows))
-        self.assertEqual(len([r for r in rows if r['module']=='shadows']),4)
+        self.assertEqual(len([r for r in rows if r['module']=='shadows']),9)
 
     def test_module_pack_keeps_cards_and_invariants_without_legacy_excerpts(self):
         text=pack.build_pack('Review shadows.',module_names=['shadows','shadows'])

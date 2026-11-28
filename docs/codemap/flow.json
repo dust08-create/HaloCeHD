@@ -22,7 +22,7 @@
             },
             {
               "file": "tools/build.py",
-              "line": 29,
+              "line": 32,
               "text": "HOOK_VA, HOOK_ORIG = 0x15CB1, bytes.fromhex('e8aa0c0400')   # CALL 0x56960"
             }
           ]
@@ -41,7 +41,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 365,
+              "line": 372,
               "text": "PATCH_D32 CREATEDEVICE_CALL + 1, D3D_CREATEDEVICE - (CREATEDEVICE_CALL + 5), createdevice_hook - (CREATEDEVICE_CALL + 5)"
             }
           ]
@@ -60,7 +60,7 @@
             },
             {
               "file": "src/asm/31_present_pacing.asm",
-              "line": 96,
+              "line": 113,
               "text": "call    res_switch"
             }
           ]
@@ -101,7 +101,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 296,
+              "line": 304,
               "text": "gm_sky:"
             },
             {
@@ -125,7 +125,7 @@
             },
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 303,
+              "line": 311,
               "text": "call    occ_fhook"
             }
           ]
@@ -147,7 +147,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 322,
+              "line": 330,
               "text": "GM_THUNK gm_prep,  GM_PREP,  0x0D80C0"
             },
             {
@@ -166,7 +166,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 323,
+              "line": 331,
               "text": "gm_obj:"
             },
             {
@@ -193,7 +193,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 332,
+              "line": 340,
               "text": "gm_bsp1:"
             },
             {
@@ -212,7 +212,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 338,
+              "line": 346,
               "text": "gm_bsp1e:"
             },
             {
@@ -239,7 +239,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 349,
+              "line": 357,
               "text": "GM_THUNK gm_lgt,   GM_LGT,   0x093C00"
             },
             {
@@ -258,7 +258,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 350,
+              "line": 358,
               "text": "GM_THUNK gm_dc1,   GM_DC1,   0x07C200"
             },
             {
@@ -285,7 +285,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 351,
+              "line": 359,
               "text": "GM_THUNK gm_shd,   GM_SHD,   0x0758E0"
             },
             {
@@ -323,7 +323,7 @@
           "evidence": [
             {
               "file": "src/stock/thunks_shadows.asm",
-              "line": 62,
+              "line": 73,
               "text": "shd_t_blur:"
             },
             {
@@ -342,7 +342,7 @@
           "evidence": [
             {
               "file": "src/stock/thunks_shadows.asm",
-              "line": 77,
+              "line": 90,
               "text": "shd_t_texsel:"
             },
             {
@@ -361,7 +361,7 @@
           "evidence": [
             {
               "file": "src/stock/thunks_shadows.asm",
-              "line": 90,
+              "line": 103,
               "text": "shd_t_rdraw:"
             },
             {
@@ -388,7 +388,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 352,
+              "line": 360,
               "text": "GM_THUNK gm_dc2,   GM_DC2,   0x07C200"
             },
             {
@@ -407,7 +407,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 353,
+              "line": 361,
               "text": "GM_THUNK gm_spl,   GM_SPL,   0x093DD0"
             },
             {
@@ -426,7 +426,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 354,
+              "line": 362,
               "text": "GM_THUNK gm_lmap,  GM_P1,    0x0769D0"
             },
             {
@@ -445,7 +445,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 355,
+              "line": 363,
               "text": "GM_THUNK gm_p2,    GM_P2,    0x075780"
             },
             {
@@ -464,7 +464,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 356,
+              "line": 364,
               "text": "GM_THUNK gm_p3,    GM_P3,    0x054010"
             },
             {
@@ -483,7 +483,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 357,
+              "line": 365,
               "text": "GM_THUNK gm_p4,    GM_P4,    0x054010"
             },
             {
@@ -502,7 +502,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 358,
+              "line": 366,
               "text": "GM_THUNK gm_trs,   GM_TRS,   0x054010"
             },
             {
@@ -521,7 +521,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 359,
+              "line": 367,
               "text": "GM_THUNK gm_p6,    GM_P6,    0x074D10"
             },
             {
@@ -540,7 +540,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 360,
+              "line": 368,
               "text": "GM_THUNK gm_bspe,  GM_FXP,   0x10C300"
             },
             {
@@ -559,7 +559,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 361,
+              "line": 369,
               "text": "GM_THUNK gm_tr1,   GM_TR1,   0x05E270"
             },
             {
@@ -578,7 +578,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 362,
+              "line": 370,
               "text": "GM_THUNK gm_wat,   GM_WAT,   0x054C10"
             },
             {
@@ -597,7 +597,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 363,
+              "line": 371,
               "text": "GM_THUNK gm_tr2,   GM_TR2,   0x05E270"
             },
             {
@@ -616,7 +616,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 364,
+              "line": 372,
               "text": "GM_THUNK gm_fog,   GM_FOG,   0x073FD0"
             },
             {
@@ -643,7 +643,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 365,
+              "line": 373,
               "text": "gm_post:"
             },
             {
@@ -667,7 +667,7 @@
             },
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 376,
+              "line": 384,
               "text": "call    OCC_gocc_post"
             }
           ]
@@ -686,7 +686,7 @@
             },
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 385,
+              "line": 393,
               "text": "call    OCC_gpass_run"
             }
           ]
@@ -759,7 +759,7 @@
             },
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 436,
+              "line": 444,
               "text": "call    OCC_burst_post"
             }
           ]
@@ -781,12 +781,12 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 458,
+              "line": 466,
               "text": "scope_wrap:"
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 325,
+              "line": 332,
               "text": "PATCH_D32 0x06C461, 0x83042444, scope_wrap - (0x06C460 + 5)"
             }
           ]
@@ -805,7 +805,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 364,
+              "line": 371,
               "text": "PATCH_D32 HUD_DRAW_CALL + 1, HUD_DRAW - (HUD_DRAW_CALL + 5), hud_draw_hook - (HUD_DRAW_CALL + 5)"
             }
           ]

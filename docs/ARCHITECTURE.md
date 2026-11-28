@@ -155,8 +155,8 @@ reuse and costs before implementation. Implementers work within the scoped modul
 and update its living document; mechanical work does not decide design. A reviewer
 checks the change independently against the brief and reproduces findings.
 Hardware verification provides pictures and measurements, and the PM inspects the
-outcome; automation handles repeatable checks. Role routing/model names, usage
-limits, worker queues, laptop paths and console bridges belong to local process.
+outcome; automation handles repeatable checks. Routing, usage limits and the
+console tools are described in [PROCESS](PROCESS.md).
 
 [INVARIANTS](INVARIANTS.md) owns the design-review, hardware-outcome and visual-comparison
 requirements; module Rules sections own feature-specific acceptance constraints.

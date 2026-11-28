@@ -18,6 +18,7 @@
  *   u32 gown_report(slot)         the report entry for a raw GET_REPORT (D3D 0x181080), or 0 = do not push: never while D3D is
  *                                   inside a draw (dev+0xC 0x800: a GET_REPORT inside BEGIN / END is illegal on the NV2A)
  *   u32 gown_rawok              the same rule for raw report words without an entry (zpass enable / CLEAR_REPORT_VALUE)
+ *   u32 gown_idle(region)       NO_OPERATION + WAIT_FOR_IDLE as its own region (or inside the open one); 1 = pushed
  *   u32 gown_stamp(slot, region)  a timestamp report (gown_report's entry + its GET_REPORT, type 1) as its own region (GOR_MARK:
  *                                   49_gpu_markers.asm gpu_mark; GOR_SPAN: gpu_span.c), or inside the open region when one is
  *                                   open (a span inside SEAM / SC_POST / PASS: regions never nest); 0 = not issued, else the entry
@@ -174,6 +175,19 @@ GO_GR u32 gown_report(u32 slot)
 {
     if (!gown_rawok()) return 0;                                      /* before arming: a refused entry is never left at -1 */
     return GO_VISENT(slot);
+}
+/* task 215 (review t215 F1, knob shb_f1 2): NO_OPERATION + WAIT_FOR_IDLE (the nxdk_pgraph_tests pattern after redirecting colour) as
+ * its own region, or inside the open one (as gown_stamp); R1 by gown_rawok (never inside a draw); no report entry: nothing is read
+ * back. -> 1 = pushed */
+GO_GR u32 gown_idle(u32 region)
+{
+    u32 own, ok = 0;
+    if (!gown_rawok()) return 0;
+    own = !gown_cur;
+    if (own) gown_begin(region);
+    if (push_begin(4)) { PUSH_HDR(0x0100u, 1); PUSH_EMIT(0); PUSH_HDR(0x0110u, 1); PUSH_EMIT(0); ok = (u32)push_end(); }
+    if (own) gown_end(region, GO_PB);
+    return ok;
 }
 GO_GR u32 gown_stamp(u32 slot, u32 region)
 {

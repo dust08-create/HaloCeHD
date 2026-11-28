@@ -150,7 +150,7 @@ class HwConsole:
             if hw.latched(): raise Down('%s (latched: %s)' % (e, hw.latched().get('reason')))
             raise Fail('%s: %s' % (type(e).__name__, e)) from e
 
-    def abs_path(self, rel): return os.path.join(self.hw.proj(), *rel.split('/'))
+    def abs_path(self, rel): return self.hw._local(rel)[1]                 # mod/ = this checkout; refuses absolute / ..
     def local(self, *parts): return '/'.join([self.rel_root] + list(parts))
 
     def addr(self, sym):

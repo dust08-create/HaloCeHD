@@ -34,14 +34,14 @@ Per-frame GPU work is scene-dependent; the comparison table below preserves the 
 
 ## Rules
 
-- Provide AA for every non-eligible edge, including skinned and first-person geometry; remove cost spikes through design rather than admission deadlines. [no check yet]
-- Resolve GEAA spikes and failures without caps, back-off or skipped required AA; crash recovery obeys the crash module recovery rule. [no check yet]
-- Retain analytical lines for static and rigid geometry and feed cheaper character edge sources into the same resolve. [no check yet]
-- Keep shell, analytical-line and wireframe sources with per-part scheduling and a table-free cache-miss fallback. [no check yet]
-- Replace analytical edges with wireframe only after selective edge control and matched quality/cost evidence justify losing CPU offload. [no check yet]
-- Test each proposed edge source and maintain one quality, CPU/GPU time and memory comparison matrix. [no check yet]
-- Retain load-time reservation, table caching, streaming and LRU eviction for operation within 64 MB. [no check yet]
-- Target edge data in the visibility frame or at most one frame later; report provisional cache waits and evictions without failing WIP acceptance. [no check yet]
+- D-geaa-2: provide AA for every non-eligible edge, including skinned and first-person geometry; remove cost spikes through design rather than admission deadlines. [no check yet]
+- D-geaa-3: resolve GEAA spikes and failures without caps, back-off or skipped required AA; crash recovery obeys the crash module recovery rule. [no check yet]
+- D-geaa-4: retain analytical lines for static and rigid geometry and feed cheaper character edge sources into the same resolve. [no check yet]
+- D-geaa-5: keep shell, analytical-line and wireframe sources with per-part scheduling and a table-free cache-miss fallback. [no check yet]
+- D-geaa-5a: replace analytical edges with wireframe only after selective edge control and matched quality/cost evidence justify losing CPU offload. [no check yet]
+- D-geaa-5b: test each proposed edge source and maintain one quality, CPU/GPU time and memory comparison matrix. [no check yet]
+- D-geaa-6: retain load-time reservation, table caching, streaming and LRU eviction for operation within 64 MB. [no check yet]
+- D-geaa-7: target edge data in the visibility frame or at most one frame later; report provisional cache waits and evictions without failing WIP acceptance. [no check yet]
 
 ## Design
 

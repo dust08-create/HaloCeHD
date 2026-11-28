@@ -23,8 +23,8 @@ class ShapeEvidence(unittest.TestCase):
     def test_measured_partition_and_coverage(self):
         self.assertEqual(attribution_errors(self.measured,self.modules),[])
         b=self.measured['builds']['release']
-        self.assertEqual(sum(s['bytes'] for s in b['spans']),439520)
-        self.assertEqual(b['capacity'],442368)
+        self.assertEqual(sum(s['bytes'] for s in b['spans']),448992)
+        self.assertEqual(b['capacity'],450560)
         self.assertTrue(all((ROOT/s['evidence']).is_file() for s in b['spans']))
 
     def test_coverage_gate_fails_below_ninety_percent(self):

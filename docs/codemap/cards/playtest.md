@@ -60,8 +60,8 @@ No explicit knobs derived.
 
 ## Rules and check status
 
-- Provide a playable build with boot-active labelled Back + D-pad left/right mode cycling for visual trade-offs. [no check yet]
-- Keep tester-only code in src/playtest and select it through the build flavour definitions. [no check yet]
+- D-proc-26: provide a playable build with boot-active labelled Back + D-pad left/right mode cycling for visual trade-offs. [no check yet]
+- D-proc-32: keep tester-only code in src/playtest and select it through the build flavour definitions. [no check yet]
 
 ## Mechanical flags
 

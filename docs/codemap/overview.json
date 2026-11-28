@@ -70,7 +70,7 @@
               "label": "mark object span",
               "citation": {
                 "file": "src/asm/40_gpu_timing.asm",
-                "line": 323,
+                "line": 331,
                 "symbol": "gm_obj",
                 "text": "gm_obj:"
               }
@@ -79,7 +79,7 @@
           "citations": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 323,
+              "line": 331,
               "symbol": "gm_obj",
               "text": "gm_obj:"
             }
@@ -146,7 +146,7 @@
               "label": "mark light span",
               "citation": {
                 "file": "src/asm/40_gpu_timing.asm",
-                "line": 349,
+                "line": 357,
                 "symbol": "gm_lgt",
                 "text": "GM_THUNK gm_lgt,   GM_LGT,   0x093C00"
               }
@@ -161,7 +161,7 @@
             },
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 349,
+              "line": 357,
               "symbol": "gm_lgt",
               "text": "GM_THUNK gm_lgt,   GM_LGT,   0x093C00"
             }
@@ -177,7 +177,7 @@
               "label": "skip small blur; RT 2/3",
               "citation": {
                 "file": "src/stock/thunks_shadows.asm",
-                "line": 62,
+                "line": 73,
                 "symbol": "shd_t_blur",
                 "text": "shd_t_blur:"
               }
@@ -186,7 +186,7 @@
           "citations": [
             {
               "file": "src/stock/thunks_shadows.asm",
-              "line": 62,
+              "line": 73,
               "symbol": "shd_t_blur",
               "text": "shd_t_blur:"
             }
@@ -212,7 +212,7 @@
               "label": "mark stock draw spans",
               "citation": {
                 "file": "src/asm/40_gpu_timing.asm",
-                "line": 358,
+                "line": 366,
                 "symbol": "gm_trs",
                 "text": "GM_THUNK gm_trs,   GM_TRS,   0x054010"
               }
@@ -227,7 +227,7 @@
             },
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 358,
+              "line": 366,
               "symbol": "gm_trs",
               "text": "GM_THUNK gm_trs,   GM_TRS,   0x054010"
             }
@@ -243,7 +243,7 @@
               "label": "continue stock glow",
               "citation": {
                 "file": "src/asm/40_gpu_timing.asm",
-                "line": 365,
+                "line": 373,
                 "symbol": "gm_post",
                 "text": "gm_post:"
               }
@@ -262,7 +262,7 @@
           "citations": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 365,
+              "line": 373,
               "symbol": "gm_post",
               "text": "gm_post:"
             },
@@ -486,7 +486,7 @@
         },
         {
           "file": "src/asm/40_gpu_timing.asm",
-          "line": 323,
+          "line": 331,
           "symbol": "gm_obj",
           "text": "gm_obj:"
         },
@@ -504,7 +504,7 @@
         },
         {
           "file": "src/stock/thunks_shadows.asm",
-          "line": 62,
+          "line": 73,
           "symbol": "shd_t_blur",
           "text": "shd_t_blur:"
         },
@@ -516,7 +516,7 @@
         },
         {
           "file": "src/asm/40_gpu_timing.asm",
-          "line": 365,
+          "line": 373,
           "symbol": "gm_post",
           "text": "gm_post:"
         },

@@ -88,11 +88,12 @@ u32 ar_place(u32 id, u32 off, u32 bytes, u32 live)
     return 1;
 }
 
-/* row bytes of the level a header describes: linear from Size, swizzled from Format (log2 U, 16 bpp for R5G6B5 code 5) */
+/* Row bytes: linear from Size, swizzled from Format (R5G6B5 code 5 is 16 bpp; stock others are 32 bpp). */
 static u32 ar_pitch(const struct gsurf *p)
 {
+    u32 c = p->format >> 8 & 0xFFu;
     if (p->size) return ((p->size >> 24) + 1u) * 64u;
-    return (1u << (p->format >> 20 & 15u)) * ((p->format >> 8 & 0xFFu) == 5u ? 2u : 4u);
+    return (1u << (p->format >> 20 & 15u)) * (c == 5u ? 2u : 4u);
 }
 
 u32 ar_hdr(struct gsurf *h, const struct gsurf *proto, u32 type, u32 id, u32 rel)
@@ -190,9 +191,22 @@ static u32 ar_give(void)
 
 /* res_halo_apply (32_res_switch.asm), instead of the quarter's Release + CreateTexture: W, H = g_res_W / g_res_H.
  * -> 1 = the arena holds the quarter (skip the stock quarter code), 0 = stock path */
+/* task 215 (owner D-geaa-12 (2), 11-23 09:21): the quarter's bytes per pixel are a PER-MODE TABLE VALUE (480P / 480P WIDE, 720P, 1080I
+ * by the mode's height), so a later stage (S6 / M5: the accepted 16-bit mirror + cloak, 640x360 R5G6B5 = 460,800 B at 720P) halves it
+ * by changing one row. 4 = LIN_A8R8G8B8 today; any other value is refused at the switch (the quarter header is still the 32-bit one
+ * D3D makes: AR_QFMT) and counted in AR_ST_FAIL until that stage changes the header format with it. */
+u8 ar_qbpp[3] = { 4u, 4u, 4u };                                     /* h <= 576, h <= 720, larger (not const: review t215 F9, emu_shb
+                                                                     * pokes a row to 2 and checks the refusal below) */
+static void mm_mode(void);
 static u32 ar_switch(u32 w, u32 h)
 {
-    u32 qw = w >> 1, qh = h >> 1, qp = (qw * 4u + 63u) & ~63u, q = ar_page(qp * qh), need = q + ar_page(AR_R6_BYTES), k, l, ok;
+    u32 qb = ar_qbpp[h <= 576u ? 0 : h <= 720u ? 1 : 2];
+    u32 qw, qh, qp, q, need, k, l, ok;
+    if (qb != 4u) {
+        arena_st[AR_ST_FAIL]++; if (!arena_act || ar_give()) return 0;
+        qb = 4u;          /* task 220g: give-back failed, the arena stays: rebuild with the 32-bit quarter its AR_QFMT header describes (qb 2 overran RT 2..6) */
+    }
+    qw = w >> 1; qh = h >> 1; qp = (qw * qb + 63u) & ~63u; q = ar_page(qp * qh); need = q + ar_page(AR_R6_BYTES);
     if (!arena_on) {
         if (!arena_act || ar_give()) return 0;
         /* give-back failed (ar_give): stay in arena mode, rebuild below for this mode */
@@ -220,6 +234,7 @@ static u32 ar_switch(u32 w, u32 h)
     if (!ok) { arena_st[AR_ST_FAIL]++; if (ar_give()) return 0; }       /* (give-back failed too: arena kept, see ar_give) */
     ar_globals();
     arena_st[AR_ST_BYTES] = ar_bytes; arena_st[AR_ST_STOCK] = q + AR_STOCK_RT; arena_st[AR_ST_ACT] = 1; arena_st[AR_ST_SW]++;
+    mm_mode();
     return 1;
 }
 
@@ -229,6 +244,307 @@ u32 arena_switch(u32 w, u32 h)
     u32 r = ar_switch(w, h);
     arena_app = on;
     return r;
+}
+
+/* ================================================================================================================================
+ * MEM v0 (task 215; design docs/modules/memory.md; D-arch-9). Inside this
+ * file, no rename (M1 moves it to hal/mem). S2 above is unchanged; v0 adds:
+ *  - mm_q_live(): is the quarter live at SHD of THIS window, read from Halo's own window copy (2.4): word [0x2FC6C0] == 1 (this is the
+ *    mirror window) or byte [0x2FC6C4] != 0 (main window after a drawn mirror). No mod byte, nothing set or cleared anywhere. The
+ *    quarter is treated as unavailable ONLY through this call (owner D-geaa-12 (3): task 217 may release it earlier).
+ *  - mm_batch_get(): ONE grant per window at SHD for the shadow atlas: the largest free page-aligned span of the block (the slots live
+ *    at SHD in this window: Q iff mm_q_live(); RT 2 / RT 3 are the stock per-shadow path, the ALTERNATIVE to a batch, never live
+ *    together with one), the largest 128 x H R5G6B5 swizzled draw header that fits (H power of two, 128 <= H <= mm_hmax), zeta NONE
+ *    (3.2), and the owner overflow rule (3.4, extended by TILING below: rounds before demotions): all at 128; while over capacity demote the smallest-ranked 128 item to 64; when none is
+ *    left at 128 drop the smallest-ranked; ties: lower item index first; full u16 rank. Units of 64 x 64 x 2 B = 8,192 B: a 128 map = 4,
+ *    the blur scratch = 4 while any kept 128 item blurs (MM_I_BLUR; the shadow client draws its 64 maps without the blur, so a 64 item
+ *    never needs a scratch). Placement: the scratch block first, then the 128 maps in item order at 128-row blocks, then the 64 maps
+ *    packed four per block (Morton quadrants). MM_E_FULL: not one 128 x 128 block free -> the client takes its stock path.
+ *  - mm_put() at the walk's return (idempotent on a stale generation, counted).
+ *  - headers (MEM owns them, built at the mode switch / first grant on a new base; never rewritten while D3D can hold them: the slot
+ *    headers' contents depend only on the block base, so a frame never rewrites one): a draw surface header per base (128 x H) and a
+ *    128 x 128 / 64 x 64 texture header per block / quadrant, Format copied from Halo's RT 2 (D3D's own header) with the log2 sizes.
+ *  - mm_batch_ok(): the same span / H decision without a grant (asked before the client's probe walk).
+ *  - TELEM: counters split mirror / non-mirror frame (a 'mirror frame' = mm_q_live() at the request), lifetime checks I1..I4 (I1 the
+ *    block / headers under a live grant changed, I2 the grant overlaps something live at SHD by the clock / the ripple flag / a slot,
+ *    I3 the bound draw header is not the one MEM built, I4 a grant alive at the next frame; details at mm_check), and the clock (2.4:
+ *    mm_frame at Present, mm_window at every window begin with its kind from the window params).
+ * Release cost: the code below + ~2.2 KB of headers (BSS-in-image: plain set 81, mirror set 11). The governor / scheduler interfaces (mm_stat, mm_cap, mm_query, BLOCKED)
+ * are NOT in v0 (design 5.4: S3 needs granted / refused only). */
+enum mm_err { MM_OK = 0, MM_DEGRADED, MM_BLOCKED, MM_E_FULL, MM_E_ARG, MM_E_OFF, MM_E_CAP, MM_E_CLASS };
+typedef struct { u16 idx, gen; } mm_grant;
+#define MM_I_BLUR  0x01u                  /* item: blurred at 128 (needs the scratch block while it stays at 128) */
+#define MM_OUT_DROP 0xFFu
+#define MM_NB      16u                    /* 128-row blocks of the largest atlas (128 x 2048) */
+/* TILING (owner D-geaa-13, 11-23 09:29): a batch grant may be REUSED in rounds within its phase. When the items do not fit the span
+ * at 128, they are cut into rounds of consecutive items (item order = the client's draw order, kept across rounds); the client draws
+ * round r into the grant, consumes it, and the next round overwrites the same bytes. Policy order: (1) one round at 128; (2) up to
+ * rmax rounds at 128; (3) at rmax rounds: demote the smallest-ranked to 64 (as few as needed), then drop the smallest-ranked. Round
+ * packing is next-fit in item order: a round holds the scratch block (4 units while one of ITS 128 items blurs) + 4 units per 128 map
+ * + 1 per 64 map <= the span's units. rmax 1 = the single-round squeeze + drop of design 3.4. */
+#define MM_RMAXC   16u                    /* rounds cap (scratch mask bits) */
+/* review t215 F1 (console decides): MM_O_SCR2 = a round with >= 2 blurring 128 items gets a SECOND scratch block (4 more units), so
+ * consecutive blurs of a round never read the same addresses (the client alternates). Costs no arena byte (the grant is the same span):
+ * one 128 slot of capacity in such a round on a plain frame (15 -> 14 blurred at 128 x 2048); 0 on a mirror frame (8 units hold one
+ * blurred 128 map per round anyway, so a second scratch never fits / is never needed there). */
+#define MM_O_SCR2  0x01u
+struct mm_item { u16 rank; u8 flags; u8 out; u8 round; u8 pad; };  /* out: header id or MM_OUT_DROP; size = mm_isz(); round: its round */
+struct mm_batch { u16 n, kept, demoted, dropped; u16 h; u8 set, rmax, rounds, opt /* MM_O_* (input) */; u16 scrmask /* rounds that
+                  use the scratch (header id 0 = block 0) */, scr2mask /* rounds with a second scratch (header id 1) */; struct mm_item *it; };
+/* header ids inside a set: 0..15 = 128 x 128 at block b, 16 + 4 b + q = 64 x 64 at block b quadrant q (q = qx + 2 qy) */
+#define MM_H64(b, q) (16u + 4u * (b) + (q))
+/* review t215 F8: the mirror-frame set holds only the blocks of its span (ar_bytes - page(Q) = page(R6) = 90,112 B in EVERY mode:
+ * ar_switch makes the block page(Q) + page(R6), whatever the quarter's bytes per pixel) = 2 blocks, 128 x 256; its headers are stored
+ * compactly (t[b] for b < nb, t[nb + 4 b + q] for the 64 maps); mm_batch_get caps H at 128 x nb. -1,680 B against 2 full sets. */
+#define MM_NBM     2u
+_Static_assert(((AR_R6_BYTES + 0xFFFu) & ~0xFFFu) >= MM_NBM * 0x8000u && ((AR_R6_BYTES + 0xFFFu) & ~0xFFFu) < 2u * MM_NBM * 0x8000u,
+               "the mirror-frame span holds exactly MM_NBM 32 KB blocks (as a power of two)");
+struct mm_set { u32 off, h, nb, ck; struct gsurf draw; struct gsurf *t; }; /* ck = draw Data ^ Format (TELEM I3) */
+u16 mm_hmax = 2048u;                      /* TABLE VALUE (E1b, design 7.1 (6)): the largest atlas height; a failed 2048 on the console
+                                           * steps it to 1024 / 512 (poke OCC_mm_hmax). The batch knob shb_on stays 0 until E1b passes */
+static struct gsurf mm_t0[5u * MM_NB], mm_t1[5u * MM_NBM];
+static struct mm_set mm_s[2] = { { 0xFFFFFFFFu, 0, MM_NB, 0, { 0 }, mm_t0 }, { 0xFFFFFFFFu, 0, MM_NBM, 0, { 0 }, mm_t1 } };
+                                          /* [0] non-mirror base, [1] mirror-frame base (both built lazily per base) */
+static struct gsurf *mm_th(const struct mm_set *s, u8 out) { return &s->t[out < 16u ? out : s->nb + (out - 16u)]; }
+static u16 mm_gen = 1u, mm_live_gen;      /* the one batch grant: gen of the live grant (0 = none) */
+static u32 mm_loff, mm_lbytes;            /* its range in the block */
+
+u32 mm_q_live(void)
+{
+    return *(volatile const u16 *)0x2FC6C0u == 1u || *(volatile const u8 *)0x2FC6C4u != 0;
+}
+static void mm_mode(void)                 /* res_halo_apply on a real switch (arena built): every grant invalid, headers rebuilt */
+{
+    mm_s[0].off = mm_s[1].off = 0xFFFFFFFFu; mm_s[0].h = mm_s[1].h = 0;
+    mm_gen++; mm_live_gen = 0;
+}
+static u32 mm_isz(u8 out) { return out < 16u ? 128u : 64u; }
+/* R5G6B5 swizzled header over block offset off; Format cloned from Halo's own RT 2. */
+static u32 mm_hdr(struct gsurf *d, u32 type, u32 off, u32 ww, u32 hh)
+{
+    const struct gsurf *p = &ar_h[ar_hb(0)];                       /* RT 2 texture header (R5G6B5 swz 128, 1 level) */
+    u32 lw = 0, lh = 0;
+    while ((1u << lw) < ww) lw++;
+    while ((1u << lh) < hh) lh++;
+    d->common = type | GS_REF; d->lock = 0; d->parent = 0; d->size = 0;
+    d->format = (p->format & ~0x0FF00000u) | lw << 20 | lh << 24;
+    d->data = (ar_va + off) & 0x0FFFFFFFu;
+    return ar_pitch(d) >= 64u && off + ww * hh * 2u <= ar_bytes;
+}
+static u32 mm_build(struct mm_set *s, u32 off, u32 h)
+{
+    u32 b, q, bb = 0x8000u;                                   /* bytes of a 128 x 128 block */
+    if (s->off == off && s->h == h) return 1;
+    if (h > 128u * s->nb || !mm_hdr(&s->draw, GS_SURFACE, off, 128u, h)) return 0;
+    for (b = 0; b < s->nb; b++) {
+        if (off + (b + 1u) * bb > ar_bytes) { memset(mm_th(s, (u8)b), 0, sizeof s->t[0]); memset(mm_th(s, (u8)MM_H64(b, 0)), 0, 4u * sizeof s->t[0]); continue; }
+        mm_hdr(mm_th(s, (u8)b), GS_TEXTURE, off + b * bb, 128u, 128u);
+        for (q = 0; q < 4u; q++) mm_hdr(mm_th(s, (u8)MM_H64(b, q)), GS_TEXTURE, off + b * bb + q * (bb / 4u), 64u, 64u);
+    }
+    s->off = off; s->h = h; s->ck = s->draw.data ^ s->draw.format;
+    return 1;
+}
+/* the slot's viewport in the draw header (x, y, w, h); q = qx + 2 qy: the Morton quadrant at byte (qx + 2 qy) x 8,192 of its block
+ * (x in the even swizzle bits, as D3D / NV2A swizzle: [I], console check) */
+void mm_vp(u8 out, u32 *vp)
+{
+    u32 b = out < 16u ? out : (out - 16u) >> 2, q = out < 16u ? 0 : (out - 16u) & 3u;
+    vp[0] = out < 16u ? 0 : 64u * (q & 1u); vp[1] = 128u * b + (out < 16u ? 0 : 64u * (q >> 1));
+    vp[2] = vp[3] = mm_isz(out);
+}
+struct gsurf *mm_tex(const struct mm_batch *bt, u8 out) { return mm_th(&mm_s[bt->set], out); }
+struct gsurf *mm_draw(const struct mm_batch *bt) { return &mm_s[bt->set].draw; }
+
+#ifdef TELEM
+/* OCC_mm_st (u32): [f * MM_SN + i], f = 0 non-mirror / 1 mirror frame: requests, kept, demoted, dropped, bytes granted (sum), refused
+ * (E_FULL / E_OFF), max items in one request, last H, rounds (sum), max rounds in one request; then MM_ST_I1..: invariant violations (I1, I2, I3, I4 leaks, stale puts), the clock
+ * (frame, wseq, last window kind, windows seen with kind 1), atlas binds, mirror windows begun THIS frame.
+ * Review t215 F7: the checks are LIFETIME checks that a real error can trip (not re-derivations of the policy arithmetic):
+ *  I1 (mm_put of a live grant): the arena block it points into is gone or moved (arena_act 0 / ar_va changed without a mode switch,
+ *     e.g. a give-back inside the walk), or its header set was rebuilt to another base / H while it was live.
+ *  I2 (at the grant, task 218 lifetime rows): (a) the clock saw a mirror window begin this frame but mm_q_live() says the quarter is
+ *     dead (the atlas would overwrite the mirror's quarter: Halo's window copy and the clock disagree); (b) the grant overlaps R6 while
+ *     this window's ripple is already generated (byte 0x2E350D = 0: 0x650B9 clears it after generating [P]; RT 6 is then live until the
+ *     window's water draws: the 211 re-arm at gm_wb is missing or water drew before SHD); (c) a slot flagged live at SHD overlaps it.
+ *  I3 (arena_bind = every SetRenderTarget of the atlas): the bound draw header is not what mm_build made (Data ^ Format changed, Size
+ *     != 0, pitch < 64): a stray write or rebuild of a header D3D is taking. */
+enum { MM_REQ, MM_KEPT, MM_DEM, MM_DROP, MM_BYTES, MM_REF, MM_NMAX, MM_H, MM_RND, MM_RNDMAX, MM_SN,
+       MM_I1 = 2 * MM_SN, MM_I2, MM_I3, MM_I4, MM_STALE, MM_CK_FRAME, MM_CK_WSEQ, MM_CK_KIND, MM_CK_MIRW, MM_BIND, MM_CK_FMIRW, MM_STN };
+u32 mm_st[MM_STN];
+#define MM_ST(f, i) mm_st[(f) * MM_SN + (i)]
+static u32 mm_lva;                        /* the live grant's arena VA (I1) */
+static void mm_check(u32 off, u32 bytes, u32 qlive)
+{
+    u32 k;
+    if (!qlive && mm_st[MM_CK_FMIRW] && off < ar_s[AR_Q].off + ar_s[AR_Q].bytes) mm_st[MM_I2]++;               /* I2 (a) */
+    if (!*(volatile const u8 *)0x2E350Du && off < ar_s[AR_R6].off + ar_s[AR_R6].bytes && ar_s[AR_R6].off < off + bytes)
+        mm_st[MM_I2]++;                                                                                         /* I2 (b) */
+    for (k = 0; k < AR_NSLOT; k++)                                                                              /* I2 (c) */
+        if (ar_s[k].bytes && k != AR_R2 && k != AR_R3 && (k != AR_Q || qlive) && (ar_s[k].live & AR_P_SHD) &&
+            off < ar_s[k].off + ar_s[k].bytes && ar_s[k].off < off + bytes) mm_st[MM_I2]++;
+}
+static void mm_check_bind(const struct mm_set *s)                   /* I3 (arena_bind) */
+{
+    if ((s->draw.data ^ s->draw.format) != s->ck || s->draw.size || ar_pitch(&s->draw) < 64u) mm_st[MM_I3]++;
+}
+/* the clock (2.4): present_hook after Present (mm_frame) and gm_wb (mm_window, params = [esp + 4] at gm_wb entry, word +0 = kind).
+ * Called from pushad-only asm: general registers only (review t215 F9; gpu_own.c's GO_GR is defined after this file). */
+#define MM_GR __attribute__((target("general-regs-only")))
+MM_GR void mm_frame(void)
+{
+    if (mm_live_gen) { mm_st[MM_I4]++; mm_live_gen = 0; }          /* I4: a per-frame grant alive at the frame boundary */
+    mm_st[MM_CK_FRAME]++; mm_st[MM_CK_WSEQ] = 0; mm_st[MM_CK_FMIRW] = 0;
+}
+MM_GR void mm_window(u32 params)
+{
+    u32 kind = params ? *(volatile const u16 *)params : 0;
+    mm_st[MM_CK_WSEQ]++; mm_st[MM_CK_KIND] = kind;
+    if (kind == 1u) { mm_st[MM_CK_MIRW]++; mm_st[MM_CK_FMIRW]++; }
+}
+#endif
+
+/* shell sort of item indices by (rank, index) */
+static void mm_sort(const struct mm_item *it, u16 n, u16 *ix)
+{
+    u32 g, i, j;
+    for (i = 0; i < n; i++) ix[i] = (u16)i;
+    for (g = n / 2u; g; g /= 2u)
+        for (i = g; i < n; i++) {
+            u16 v = ix[i];
+            for (j = i; j >= g && (it[ix[j - g]].rank > it[v].rank || (it[ix[j - g]].rank == it[v].rank && ix[j - g] > v)); j -= g)
+                ix[j] = ix[j - g];
+            ix[j] = v;
+        }
+}
+static u16 mm_ix[256];
+/* sizes from the sorted positions: the d smallest at 64, of them the x smallest dropped (work bits 0x80 drop, 0x40 at 64) */
+static void mm_mark(struct mm_item *it, u32 n, u32 d, u32 x)
+{
+    u32 k;
+    for (k = 0; k < n; k++) it[k].flags &= MM_I_BLUR;
+    for (k = 0; k < n; k++) it[mm_ix[k]].flags |= (u8)(k < x ? 0x80u : k < d ? 0x40u : 0);
+}
+/* next-fit rounds in item order -> rounds used (MM_RMAXC + 1 = more than the cap); with place: rounds / scratch / slots written */
+static u32 mm_pack(struct mm_batch *bt, u32 n, u32 units, u32 place)
+{
+    u32 k, r = 0, u = 0, scr = 0, cost, b128 = 0, c64 = 0, j, first = 0, smax = (bt->opt & MM_O_SCR2) ? 2u : 1u;
+    for (k = 0; k <= n; k++) {
+        struct mm_item *p = &bt->it[k < n ? k : 0];
+        u32 is64 = k < n && (p->flags & 0x40u), drop = k < n && (p->flags & 0x80u), sb = k < n && !is64 && (p->flags & MM_I_BLUR);
+        if (k < n && drop) { if (place) { p->out = MM_OUT_DROP; p->round = 0xFFu; } continue; }
+        cost = k < n ? (is64 ? 1u : 4u) + (sb && scr < smax ? 4u : 0) : 0;   /* scratch blocks: the round's first (and second) blur */
+        if (k == n || u + cost > units) {                           /* close round r: place items first..k-1 */
+            if (place && r < MM_RMAXC) {
+                u32 b = scr;                                        /* the scratch blocks come first (header ids 0 / 1) */
+                if (scr) bt->scrmask |= (u16)(1u << r);
+                if (scr > 1u) bt->scr2mask |= (u16)(1u << r);
+                b128 = 0; c64 = 0;
+                for (j = first; j < k; j++) if (!(bt->it[j].flags & 0xC0u)) { bt->it[j].out = (u8)(b + b128++); bt->it[j].round = (u8)r; }
+                for (j = first; j < k; j++)
+                    if ((bt->it[j].flags & 0xC0u) == 0x40u) { bt->it[j].out = (u8)MM_H64(b + b128 + c64 / 4u, c64 % 4u); bt->it[j].round = (u8)r; c64++; }
+            }
+            if (k == n) { if (u) r++; break; }
+            if (u) r++;
+            if (r >= MM_RMAXC) return MM_RMAXC + 1u;
+            u = 0; scr = 0; first = k;
+            cost = (is64 ? 1u : 4u) + (sb ? 4u : 0);
+            if (cost > units) return MM_RMAXC + 1u;
+        }
+        if (sb && scr < smax) scr++;
+        u += cost;
+    }
+    return r;
+}
+/* the largest free page-aligned span at SHD: the block minus the quarter while it is live in this window (v0's only SHD-live grant
+ * besides this one; the quarter is slot Q at offset 0, so the span is [page end of Q, block end) or the whole block); its atlas H
+ * (headers built) -> H, 0 = not one 128 x 128 block (E_FULL) */
+static u32 mm_span(u32 qlive, u32 *lo)
+{
+    u32 hi = ar_bytes, h;
+    *lo = qlive ? ar_page(ar_s[AR_Q].off + ar_s[AR_Q].bytes) : 0;
+    for (h = mm_hmax > 2048u ? 2048u : mm_hmax; h > 128u * mm_s[qlive].nb; h >>= 1) {}
+    for (; h >= 128u && (hi < *lo + 256u * h || (h & (h - 1u))); h >>= 1) {}
+    return h >= 128u && hi > *lo && mm_build(&mm_s[qlive], *lo, h) ? h : 0;
+}
+/* would a batch request be granted now (arena on, one 128 block free)? The client asks BEFORE its probe walk, so a refusal costs no
+ * second gate run (review t215 F9: MM_E_FULL after the probe ran the culler's shadow gate twice). Builds the headers like a grant.
+ */
+u32 mm_batch_ok(void)
+{
+    u32 lo;
+    return arena_act && ar_va && mm_span(mm_q_live(), &lo);
+}
+enum mm_err mm_batch_get(struct mm_batch *bt, mm_grant *g)
+{
+    u32 qlive = mm_q_live(), lo = 0, k, h, units, d, x = 0, n = bt->n > 256u ? 256u : bt->n, rmax, a, z, m;
+#ifdef TELEM
+    u32 f = qlive ? 1u : 0u;
+    MM_ST(f, MM_REQ)++; if (n > MM_ST(f, MM_NMAX)) MM_ST(f, MM_NMAX) = n;
+#endif
+    g->idx = 0; g->gen = 0; bt->kept = bt->demoted = bt->dropped = 0; bt->rounds = 0; bt->scrmask = bt->scr2mask = 0;
+    if (!arena_act || !ar_va) {
+#ifdef TELEM
+        MM_ST(f, MM_REF)++;
+#endif
+        return MM_E_OFF;
+    }
+    if (!(h = mm_span(qlive, &lo))) {
+#ifdef TELEM
+        MM_ST(f, MM_REF)++;
+#endif
+        return MM_E_FULL;
+    }
+    bt->h = (u16)h; bt->set = (u8)qlive;
+    units = h / 32u;
+    rmax = bt->rmax < 1u ? 1u : bt->rmax > MM_RMAXC ? MM_RMAXC : bt->rmax;
+    mm_sort(bt->it, (u16)n, mm_ix);
+    /* (1) + (2): all at 128 in <= rmax rounds; (3) the fewest demotions d (binary search over the sorted order; the d found is
+     * re-packed, so a non-monotone case only costs extra demotions, never an over-full round), then the fewest drops x */
+    d = 0;
+    mm_mark(bt->it, n, 0, 0);
+    if (mm_pack(bt, n, units, 0) > rmax) {
+        mm_mark(bt->it, n, n, 0);
+        if (mm_pack(bt, n, units, 0) > rmax) {                      /* all at 64 still over: drops */
+            d = n; a = 0; z = n;                                    /* invariant: x = z fits (nothing left) */
+            while (a < z) { m = (a + z) / 2u; mm_mark(bt->it, n, n, m); if (mm_pack(bt, n, units, 0) <= rmax) z = m; else a = m + 1u; }
+            x = z;
+        } else {
+            a = 0; z = n;
+            while (a < z) { m = (a + z) / 2u; mm_mark(bt->it, n, m, 0); if (mm_pack(bt, n, units, 0) <= rmax) z = m; else a = m + 1u; }
+            d = z;
+        }
+    }
+    mm_mark(bt->it, n, d, x);
+    bt->scrmask = bt->scr2mask = 0;
+    bt->rounds = (u8)mm_pack(bt, n, units, 1);
+    bt->demoted = (u16)(d - x); bt->dropped = (u16)x; bt->kept = (u16)(n - x);
+    for (k = 0; k < n; k++) bt->it[k].flags &= MM_I_BLUR;
+    mm_lbytes = 256u * h; mm_loff = lo;
+    if (++mm_gen == 0) mm_gen = 1u;
+    mm_live_gen = mm_gen; g->gen = mm_gen; g->idx = (u16)(1u + qlive);
+#ifdef TELEM
+    MM_ST(f, MM_KEPT) += bt->kept; MM_ST(f, MM_DEM) += bt->demoted; MM_ST(f, MM_DROP) += bt->dropped; MM_ST(f, MM_BYTES) += mm_lbytes;
+    MM_ST(f, MM_H) = h; MM_ST(f, MM_RND) += bt->rounds; if (bt->rounds > MM_ST(f, MM_RNDMAX)) MM_ST(f, MM_RNDMAX) = bt->rounds;
+    mm_lva = ar_va;
+    mm_check(lo, mm_lbytes, qlive);
+#endif
+    return MM_OK;
+}
+void mm_put(mm_grant g)
+{
+    if (!g.gen || g.gen != mm_live_gen) {
+#ifdef TELEM
+        if (g.gen) mm_st[MM_STALE]++;
+#endif
+        return;
+    }
+#ifdef TELEM
+    {                                                               /* I1: the block / headers the grant points into still stand */
+        const struct mm_set *s = &mm_s[g.idx > 1u];
+        if (!arena_act || ar_va != mm_lva || s->off != mm_loff || 256u * s->h != mm_lbytes) mm_st[MM_I1]++;
+    }
+#endif
+    mm_live_gen = 0;
 }
 
 #ifdef TELEM
@@ -266,6 +582,8 @@ void arena_bind(u32 s)
 {
     u32 k, f = *(volatile const u32 *)0x1F8C70u;                     /* g_frame_count */
     if (f != arena_st[AR_ST_FRAME]) { ar_close(); ar_verify(); arena_st[AR_ST_FRAME] = f; }
+    for (k = 0; k < 2u; k++)                                        /* task 215: atlas binds (both bases) + I3 */
+        if (s == (u32)&mm_s[k].draw) { mm_st[MM_BIND]++; mm_check_bind(&mm_s[k]); return; }
     for (k = 0; k < AR_NH; k++)
         if (s == (u32)&ar_h[k]) { arena_st[AR_ST_BIND + k]++; ar_touch |= 1u << ar_hslot[k]; return; }
 }

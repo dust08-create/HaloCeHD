@@ -62,13 +62,13 @@ res_request_for_map	label	src/asm/30_res_modes.asm	817	res_request_for_map: pick
 aa_copy_hook	label	src/asm/30_res_modes.asm	901	to the whole front buffer (= SetBackBufferScale of later XDKs).
 createdevice_hook	label	src/asm/31_present_pacing.asm	1	-
 present_hook	label	src/asm/31_present_pacing.asm	17	Present call hook (0x7EF85): present, then apply a pending mode switch
-dbg_overlay_late	label	src/asm/31_present_pacing.asm	110	UI bounds; HD modes: 854x480 layout on the full 16:9 viewport.
-late_upscale	label	src/asm/31_present_pacing.asm	149	logical image to the full screen once, here, right before presenting.
-vsync_apply	label	src/asm/31_present_pacing.asm	181	IMMEDIATE), OFF = IMMEDIATE.
-vbl_hook	label	src/asm/31_present_pacing.asm	310	Keeps the TSC of the last vblank + the refresh period (for TEAR TOP 10%).
-thr_wrap	label	src/asm/31_present_pacing.asm	339	0x2E3688 untouched).
-ip_tick_wrap	label	src/asm/31_present_pacing.asm	391	snapshot the state the tick replaces.
-ip_render_wrap	label	src/asm/31_present_pacing.asm	413	CALL 0xBCB30 @0xBD977 (render frame, stdcall: double dt): blend -> render -> restore.
+dbg_overlay_late	label	src/asm/31_present_pacing.asm	127	UI bounds; HD modes: 854x480 layout on the full 16:9 viewport.
+late_upscale	label	src/asm/31_present_pacing.asm	166	logical image to the full screen once, here, right before presenting.
+vsync_apply	label	src/asm/31_present_pacing.asm	198	IMMEDIATE), OFF = IMMEDIATE.
+vbl_hook	label	src/asm/31_present_pacing.asm	327	Keeps the TSC of the last vblank + the refresh period (for TEAR TOP 10%).
+thr_wrap	label	src/asm/31_present_pacing.asm	356	0x2E3688 untouched).
+ip_tick_wrap	label	src/asm/31_present_pacing.asm	408	snapshot the state the tick replaces.
+ip_render_wrap	label	src/asm/31_present_pacing.asm	430	CALL 0xBCB30 @0xBD977 (render frame, stdcall: double dt): blend -> render -> restore.
 res_switch	label	src/asm/32_res_switch.asm	3	res_switch: EAX = effective mode
 res_gpu_idle	label	src/asm/32_res_switch.asm	256	flush + wait until the GPU fetched everything (Put == GET); EAX / ECX / EDX clobbered
 res_halo_apply	label	src/asm/32_res_switch.asm	280	g_halo_noq) and the resolution site table for the current g_res_* state.
@@ -127,32 +127,32 @@ t0d_pr	label	src/asm/40_gpu_timing.asm	248	-
 cv0_p0	label	src/asm/40_gpu_timing.asm	252	-
 hyb_p0	label	src/asm/40_gpu_timing.asm	256	-
 gm_wb	label	src/asm/40_gpu_timing.asm	280	-
-gm_sky	label	src/asm/40_gpu_timing.asm	296	-
-gm_prep	label	src/asm/40_gpu_timing.asm	322	-
-gm_obj	label	src/asm/40_gpu_timing.asm	323	-
-gm_bsp1	label	src/asm/40_gpu_timing.asm	332	-
-gm_bsp1e	label	src/asm/40_gpu_timing.asm	338	-
-gm_lgt	label	src/asm/40_gpu_timing.asm	349	-
-gm_dc1	label	src/asm/40_gpu_timing.asm	350	-
-gm_shd	label	src/asm/40_gpu_timing.asm	351	-
-gm_dc2	label	src/asm/40_gpu_timing.asm	352	-
-gm_spl	label	src/asm/40_gpu_timing.asm	353	-
-gm_lmap	label	src/asm/40_gpu_timing.asm	354	-
-gm_p2	label	src/asm/40_gpu_timing.asm	355	-
-gm_p3	label	src/asm/40_gpu_timing.asm	356	-
-gm_p4	label	src/asm/40_gpu_timing.asm	357	-
-gm_trs	label	src/asm/40_gpu_timing.asm	358	-
-gm_p6	label	src/asm/40_gpu_timing.asm	359	-
-gm_bspe	label	src/asm/40_gpu_timing.asm	360	-
-gm_tr1	label	src/asm/40_gpu_timing.asm	361	-
-gm_wat	label	src/asm/40_gpu_timing.asm	362	-
-gm_tr2	label	src/asm/40_gpu_timing.asm	363	-
-gm_fog	label	src/asm/40_gpu_timing.asm	364	-
-gm_post	label	src/asm/40_gpu_timing.asm	365	-
-gm_common	label	src/asm/40_gpu_timing.asm	444	-
-scope_wrap	label	src/asm/40_gpu_timing.asm	458	markers 23/24 around it so the old POST phase splits into GLOW / SCOPE / HUD
-vsm_hook	label	src/asm/40_gpu_timing.asm	487	Entry stack: [esp] 0x7E410, +4 -96, +8 rows, +0xC 8; 0x7E2F0's own arguments z0 / z1 at +0xA0 / +0xA4.
-nup_hook	label	src/asm/40_gpu_timing.asm	525	reads only its stack arguments, 0x7E530 returns next). ~12 instructions per object (+ the hw 60.. row coverage, g_c36[0]).
+gm_sky	label	src/asm/40_gpu_timing.asm	304	-
+gm_prep	label	src/asm/40_gpu_timing.asm	330	-
+gm_obj	label	src/asm/40_gpu_timing.asm	331	-
+gm_bsp1	label	src/asm/40_gpu_timing.asm	340	-
+gm_bsp1e	label	src/asm/40_gpu_timing.asm	346	-
+gm_lgt	label	src/asm/40_gpu_timing.asm	357	-
+gm_dc1	label	src/asm/40_gpu_timing.asm	358	-
+gm_shd	label	src/asm/40_gpu_timing.asm	359	-
+gm_dc2	label	src/asm/40_gpu_timing.asm	360	-
+gm_spl	label	src/asm/40_gpu_timing.asm	361	-
+gm_lmap	label	src/asm/40_gpu_timing.asm	362	-
+gm_p2	label	src/asm/40_gpu_timing.asm	363	-
+gm_p3	label	src/asm/40_gpu_timing.asm	364	-
+gm_p4	label	src/asm/40_gpu_timing.asm	365	-
+gm_trs	label	src/asm/40_gpu_timing.asm	366	-
+gm_p6	label	src/asm/40_gpu_timing.asm	367	-
+gm_bspe	label	src/asm/40_gpu_timing.asm	368	-
+gm_tr1	label	src/asm/40_gpu_timing.asm	369	-
+gm_wat	label	src/asm/40_gpu_timing.asm	370	-
+gm_tr2	label	src/asm/40_gpu_timing.asm	371	-
+gm_fog	label	src/asm/40_gpu_timing.asm	372	-
+gm_post	label	src/asm/40_gpu_timing.asm	373	-
+gm_common	label	src/asm/40_gpu_timing.asm	452	-
+scope_wrap	label	src/asm/40_gpu_timing.asm	466	markers 23/24 around it so the old POST phase splits into GLOW / SCOPE / HUD
+vsm_hook	label	src/asm/40_gpu_timing.asm	495	Entry stack: [esp] 0x7E410, +4 -96, +8 rows, +0xC 8; 0x7E2F0's own arguments z0 / z1 at +0xA0 / +0xA4.
+nup_hook	label	src/asm/40_gpu_timing.asm	533	reads only its stack arguments, 0x7E530 returns next). ~12 instructions per object (+ the hw 60.. row coverage, g_c36[0]).
 clr_hook	label	src/asm/41_clear.asm	9	PERF OPTS on + bit 0.
 clr_fix	label	src/asm/41_clear.asm	57	(alpha-tested holes, sky-less areas, gaps). No buffer this window -> the full colour clear.
 popts_hotkey	label	src/asm/41_clear.asm	83	-
@@ -186,27 +186,27 @@ occ_xrest	label	src/asm/45_occ_glue.asm	420	-
 o2_bsp1	label	src/asm/45_occ_glue.asm	430	-
 o2_sub	label	src/asm/45_occ_glue.asm	461	first (occ_cull_early aligned the copies), EAX = visible count; nothing visible = skipped.
 o3_sub	label	src/asm/45_occ_glue.asm	528	(id, first, vb), EAX = triangles) -> the early-culled compact copy, exactly as o2_sub.
-shd_pre	label	src/asm/45_occ_glue.asm	593	receivers; 0x6A910 changed nothing yet).
-obj_grp	label	src/asm/45_occ_glue.asm	622	BACK+R3 mode 1 or 2 (mode 0 = all occlusion work off, for A/B).
-obj_sortw	label	src/asm/45_occ_glue.asm	630	-
-fx_wrap	label	src/asm/45_occ_glue.asm	649	hidden (occ_fx); BACK+L3 toggles g_fx_exp = skip those (EXPERIMENT, not conservative).
-fx_sub	label	src/asm/45_occ_glue.asm	676	SEAM on -> seam_rec_tr records the part (transparent silhouettes; ctx, part, shader, in_obj | fp_src << 8).
-ptl_s0	label	src/asm/45_occ_glue.asm	723	the caller's radius local is at [entry esp + 4 + 36 + 0x30].
-dec_wrap	label	src/asm/45_occ_glue.asm	748	flags 1 = occlusion test (BACK+R3 on), 2 = stacking limit (PERF OPTS on, no buffer needed)
-obj_wrap	label	src/asm/45_occ_glue.asm	795	-
-ip_mark	label	src/asm/45_occ_glue.asm	841	renders, plus their attachments). All registers kept (flags are free at this call boundary).
-obj_draw	label	src/asm/45_occ_glue.asm	859	person, or any other render_model user). Jumped to with [esp] = ret, [esp+4] = the arg.
-scen_begin	label	src/asm/45_occ_glue.asm	867	-
-scen_end	label	src/asm/45_occ_glue.asm	878	-
-mdl_ctx	label	src/asm/45_occ_glue.asm	890	(arg 3: node matrices, node count, object sphere) for part_wrap.
-fp_wpn	label	src/asm/45_occ_glue.asm	903	EAX / ECX and the return value untouched.
-fp_arm	label	src/asm/45_occ_glue.asm	909	-
-fp_fwd	label	src/asm/45_occ_glue.asm	914	-
-part_wrap	label	src/asm/45_occ_glue.asm	925	part + 0x44). Hidden world sphere of the part -> not drawn (ret 0x1C). BACK+R3 mode 2.
-ea_blh	label	src/asm/45_occ_glue.asm	1023	@0x7040A (ECX = 0x40300 SET_ALPHA_TEST_ENABLE): push 0 with ea_skin bit 2. Outside a wrap: the original call (one compare).
-ea_ath	label	src/asm/45_occ_glue.asm	1032	-
-rd_any	label	src/asm/45_occ_glue.asm	1064	-
-sphere_scissor	label	src/asm/45_occ_glue.asm	1073	than the viewport. SSE scratch registers saved/restored.
+shd_pre	label	src/asm/45_occ_glue.asm	596	batch consumes the verdict of its PROBE walk (which ran this gate), so a culled shadow takes no atlas slot and is never drawn.
+obj_grp	label	src/asm/45_occ_glue.asm	627	BACK+R3 mode 1 or 2 (mode 0 = all occlusion work off, for A/B).
+obj_sortw	label	src/asm/45_occ_glue.asm	635	-
+fx_wrap	label	src/asm/45_occ_glue.asm	654	hidden (occ_fx); BACK+L3 toggles g_fx_exp = skip those (EXPERIMENT, not conservative).
+fx_sub	label	src/asm/45_occ_glue.asm	681	SEAM on -> seam_rec_tr records the part (transparent silhouettes; ctx, part, shader, in_obj | fp_src << 8).
+ptl_s0	label	src/asm/45_occ_glue.asm	728	the caller's radius local is at [entry esp + 4 + 36 + 0x30].
+dec_wrap	label	src/asm/45_occ_glue.asm	753	flags 1 = occlusion test (BACK+R3 on), 2 = stacking limit (PERF OPTS on, no buffer needed)
+obj_wrap	label	src/asm/45_occ_glue.asm	800	-
+ip_mark	label	src/asm/45_occ_glue.asm	846	renders, plus their attachments). All registers kept (flags are free at this call boundary).
+obj_draw	label	src/asm/45_occ_glue.asm	864	person, or any other render_model user). Jumped to with [esp] = ret, [esp+4] = the arg.
+scen_begin	label	src/asm/45_occ_glue.asm	872	-
+scen_end	label	src/asm/45_occ_glue.asm	883	-
+mdl_ctx	label	src/asm/45_occ_glue.asm	895	(arg 3: node matrices, node count, object sphere) for part_wrap.
+fp_wpn	label	src/asm/45_occ_glue.asm	908	EAX / ECX and the return value untouched.
+fp_arm	label	src/asm/45_occ_glue.asm	914	-
+fp_fwd	label	src/asm/45_occ_glue.asm	919	-
+part_wrap	label	src/asm/45_occ_glue.asm	930	part + 0x44). Hidden world sphere of the part -> not drawn (ret 0x1C). BACK+R3 mode 2.
+ea_blh	label	src/asm/45_occ_glue.asm	1028	@0x7040A (ECX = 0x40300 SET_ALPHA_TEST_ENABLE): push 0 with ea_skin bit 2. Outside a wrap: the original call (one compare).
+ea_ath	label	src/asm/45_occ_glue.asm	1037	-
+rd_any	label	src/asm/45_occ_glue.asm	1069	-
+sphere_scissor	label	src/asm/45_occ_glue.asm	1078	than the viewport. SSE scratch registers saved/restored.
 sky_decide	label	src/asm/46_sky.asm	31	tile probes for this window -> g_sky_skip_now / g_sky_nrect + sky_rects
 sky_build_rects	label	src/asm/46_sky.asm	101	span -> sky_rects (D3DRECT, D3D viewport pixels), g_sky_nrect (0 = everything)
 sky_probe	label	src/asm/46_sky.asm	212	complete; per tile count the samples left at the far plane
@@ -652,12 +652,13 @@ fa_ms	func	src/fa.c	280	-
 fa_stats_line	func	src/fa.c	289	-
 shd_scis_life	func	src/features/shadows.c	51	Every event leaves scissoring unset while receiver clipping is disabled.
 shd_walk_begin	func	src/features/shadows.c	76	-
-shd_walk_end	func	src/features/shadows.c	98	-
-shd_in_walk	func	src/features/shadows.c	107	-
-shd_blur_wanted	func	src/features/shadows.c	117	-
-shd_tex_index	func	src/features/shadows.c	128	-
-shd_tri_inputs	func	src/features/shadows.c	132	the triangle clip's inputs for this draw (old st_rdraw .clip): 0 = not clipped (drawn as stock)
-shd_rdraw	func	src/features/shadows.c	156	-
+shd_rank	func	src/features/shadows.c	102	blur is skipped (the rule of shd_walk_begin / shd_blur_wanted: rect valid and < SHD_BLUR_MAX_PX). No state change.
+shd_walk_end	func	src/features/shadows.c	118	-
+shd_in_walk	func	src/features/shadows.c	127	-
+shd_blur_wanted	func	src/features/shadows.c	137	-
+shd_tex_index	func	src/features/shadows.c	148	-
+shd_tri_inputs	func	src/features/shadows.c	152	the triangle clip's inputs for this draw (old st_rdraw .clip): 0 = not clipped (drawn as stock)
+shd_rdraw	func	src/features/shadows.c	176	-
 fr_scope_end	func	src/fr_state.c	28	-
 fx_note	func	src/fsx.c	67	-
 fx_len	func	src/fsx.c	68	-
@@ -771,17 +772,37 @@ gov_reset	func	src/gov.c	1502	governor back to the boot state (tests; map change
 ar_page	func	src/gpu_arena.c	78	-
 ar_hb	func	src/gpu_arena.c	79	-
 ar_place	func	src/gpu_arena.c	81	-
-ar_pitch	func	src/gpu_arena.c	92	row bytes of the level a header describes: linear from Size, swizzled from Format (log2 U, 16 bpp for R5G6B5 code 5)
-ar_hdr	func	src/gpu_arena.c	98	-
-ar_stock_ok	func	src/gpu_arena.c	109	1 + its level surfaces, surface 1, parent = the texture), no internal (bound) reference, not D3D's render target / zeta.
-ar_globals	func	src/gpu_arena.c	125	-
-ar_take	func	src/gpu_arena.c	134	arena on: Halo's D3D quarter goes (as the stock path would release it), RT 2..6 headers cloned, then the stock textures Released
-ar_give	func	src/gpu_arena.c	164	> 1 = given back
-ar_switch	func	src/gpu_arena.c	193	> 1 = the arena holds the quarter (skip the stock quarter code), 0 = stock path
-arena_switch	func	src/gpu_arena.c	226	-
-ar_close	func	src/gpu_arena.c	237	-
-ar_verify	func	src/gpu_arena.c	256	(rasterizer_initialize re-run / a stray store would orphan them); violations counted, nothing changed
-arena_bind	func	src/gpu_arena.c	265	rt74_srt (62_telem.asm, entry of D3D SetRenderTarget) while arena_act: s = the surface argument
+ar_pitch	func	src/gpu_arena.c	92	Row bytes: linear from Size, swizzled from Format (R5G6B5 code 5 is 16 bpp; stock others are 32 bpp).
+ar_hdr	func	src/gpu_arena.c	99	-
+ar_stock_ok	func	src/gpu_arena.c	110	1 + its level surfaces, surface 1, parent = the texture), no internal (bound) reference, not D3D's render target / zeta.
+ar_globals	func	src/gpu_arena.c	126	-
+ar_take	func	src/gpu_arena.c	135	arena on: Halo's D3D quarter goes (as the stock path would release it), RT 2..6 headers cloned, then the stock textures Released
+ar_give	func	src/gpu_arena.c	165	> 1 = given back
+ar_switch	func	src/gpu_arena.c	201	-
+arena_switch	func	src/gpu_arena.c	241	-
+mm_th	func	src/gpu_arena.c	308	[0] non-mirror base, [1] mirror-frame base (both built lazily per base)
+mm_q_live	func	src/gpu_arena.c	312	-
+mm_mode	func	src/gpu_arena.c	316	-
+mm_isz	func	src/gpu_arena.c	321	-
+mm_hdr	func	src/gpu_arena.c	323	R5G6B5 swizzled header over block offset off; Format cloned from Halo's own RT 2.
+mm_build	func	src/gpu_arena.c	334	-
+mm_vp	func	src/gpu_arena.c	349	(x in the even swizzle bits, as D3D / NV2A swizzle: [I], console check)
+mm_tex	func	src/gpu_arena.c	355	-
+mm_draw	func	src/gpu_arena.c	356	-
+mm_check	func	src/gpu_arena.c	376	-
+mm_check_bind	func	src/gpu_arena.c	386	-
+mm_frame	func	src/gpu_arena.c	393	-
+mm_window	func	src/gpu_arena.c	398	-
+mm_sort	func	src/gpu_arena.c	407	shell sort of item indices by (rank, index)
+mm_mark	func	src/gpu_arena.c	421	sizes from the sorted positions: the d smallest at 64, of them the x smallest dropped (work bits 0x80 drop, 0x40 at 64)
+mm_pack	func	src/gpu_arena.c	428	next-fit rounds in item order -> rounds used (MM_RMAXC + 1 = more than the cap); with place: rounds / scratch / slots written
+mm_span	func	src/gpu_arena.c	461	(headers built) -> H, 0 = not one 128 x 128 block (E_FULL)
+mm_batch_ok	func	src/gpu_arena.c	472	second gate run (review t215 F9: MM_E_FULL after the probe ran the culler's shadow gate twice). Builds the headers like a grant.
+mm_batch_get	func	src/gpu_arena.c	477	-
+mm_put	func	src/gpu_arena.c	533	-
+ar_close	func	src/gpu_arena.c	553	-
+ar_verify	func	src/gpu_arena.c	572	(rasterizer_initialize re-run / a stray store would orphan them); violations counted, nothing changed
+arena_bind	func	src/gpu_arena.c	581	rt74_srt (62_telem.asm, entry of D3D SetRenderTarget) while arena_act: s = the surface argument
 gpu_ctx_save	func	src/gpu_ctx.c	111	-
 gc_vs_reselect	func	src/gpu_ctx.c	143	and the program the GPU runs agree again.
 gpu_ctx_vs_restore	func	src/gpu_ctx.c	175	-
@@ -789,36 +810,37 @@ gpu_vs_keep	func	src/gpu_ctx.c	191	re-sent by the restore; fixed function does n
 gpu_vs_fix	func	src/gpu_ctx.c	197	-
 gpu_ps_program	func	src/gpu_ctx.c	212	Every mod pass sets its pixel shaders through this, never SetPixelShaderProgram directly.
 gpu_ctx_restore	func	src/gpu_ctx.c	218	-
-gown_bump	func	src/gpu_own.c	122	-
-gown_begin	func	src/gpu_own.c	129	-
-gown_end	func	src/gpu_own.c	144	-
-gown_landed	func	src/gpu_own.c	165	a report entry (gown_report / gown_stamp) the GPU has written: status != -1 (shared by cv0.c and occ_hyb.c)
-gown_rawok	func	src/gpu_own.c	168	rule R1 for every raw report / zpass word (also the zpass enable / CLEAR_REPORT_VALUE of seam.c's telem probes)
-gown_report	func	src/gpu_own.c	173	-
-gown_stamp	func	src/gpu_own.c	178	-
-gown_rt_size	func	src/gpu_own.c	192	no depth, unsupported depth layout / format, bad pitch or unknown scale. No new surface binding or shadow writes.
-gown_clamp_rects	func	src/gpu_own.c	224	-
-gown_clear_real	func	src/gpu_own.c	245	body still clips each rectangle to the viewport and converts to inclusive GPU coordinates.
-gown_clear	func	src/gpu_own.c	249	-
-gown_clrfix	func	src/gpu_own.c	263	-
-b42_clear	func	src/gpu_own.c	289	-
-gown_tkind	func	src/gpu_own.c	308	-
-gown_unbind	func	src/gpu_own.c	322	(SetTexture(s, NULL) x 4): stock never relies on a binding surviving into the next frame.
-gown_res_begin	func	src/gpu_own.c	333	-
-gown_res_end	func	src/gpu_own.c	343	-
-gown_ckf	func	src/gpu_own.c	368	-
-gown_who	func	src/gpu_own.c	380	the region whose words contain address a (newest first), else GOR_FRAME (D3D / Halo)
-gown_inpage	func	src/gpu_own.c	390	-
-gown_meth	func	src/gpu_own.c	401	-
-gown_replay	func	src/gpu_own.c	433	(legal once the GPU passed this use: pbj_free), to that later use's END (the word before it is a JUMP to the same copy).
-gown_scan	func	src/gpu_own.c	458	as a replay and the scan goes on after it; anything else that is not a method packet is a violation and stops the scan
-gown_begin_chk	func	src/gpu_own.c	489	reset freed (a texture header whose Data is an old frame buffer that is not one of the current ones)
-gown_region_done	func	src/gpu_own.c	506	-
-gown_frame	func	src/gpu_own.c	528	draws, indices, replayed indices
-gown_pbj_race	func	src/gpu_own.c	538	index-cache race check (occ_pbj.c, CHECK only): 1 = the GPU is inside [va, end) right now (do not re-patch that copy)
-gown_dpc_hook	func	src/gpu_own.c	550	This is an entry-time candidate, not proof that D3D's later re-read still takes the int3.
-gown_ckf	func	src/gpu_own.c	581	-
-gown_pbj_race	func	src/gpu_own.c	582	-
+gown_bump	func	src/gpu_own.c	123	-
+gown_begin	func	src/gpu_own.c	130	-
+gown_end	func	src/gpu_own.c	145	-
+gown_landed	func	src/gpu_own.c	166	a report entry (gown_report / gown_stamp) the GPU has written: status != -1 (shared by cv0.c and occ_hyb.c)
+gown_rawok	func	src/gpu_own.c	169	rule R1 for every raw report / zpass word (also the zpass enable / CLEAR_REPORT_VALUE of seam.c's telem probes)
+gown_report	func	src/gpu_own.c	174	-
+gown_idle	func	src/gpu_own.c	182	back. -> 1 = pushed
+gown_stamp	func	src/gpu_own.c	192	-
+gown_rt_size	func	src/gpu_own.c	206	no depth, unsupported depth layout / format, bad pitch or unknown scale. No new surface binding or shadow writes.
+gown_clamp_rects	func	src/gpu_own.c	238	-
+gown_clear_real	func	src/gpu_own.c	259	body still clips each rectangle to the viewport and converts to inclusive GPU coordinates.
+gown_clear	func	src/gpu_own.c	263	-
+gown_clrfix	func	src/gpu_own.c	277	-
+b42_clear	func	src/gpu_own.c	303	-
+gown_tkind	func	src/gpu_own.c	322	-
+gown_unbind	func	src/gpu_own.c	336	(SetTexture(s, NULL) x 4): stock never relies on a binding surviving into the next frame.
+gown_res_begin	func	src/gpu_own.c	347	-
+gown_res_end	func	src/gpu_own.c	357	-
+gown_ckf	func	src/gpu_own.c	382	-
+gown_who	func	src/gpu_own.c	394	the region whose words contain address a (newest first), else GOR_FRAME (D3D / Halo)
+gown_inpage	func	src/gpu_own.c	404	-
+gown_meth	func	src/gpu_own.c	415	-
+gown_replay	func	src/gpu_own.c	447	(legal once the GPU passed this use: pbj_free), to that later use's END (the word before it is a JUMP to the same copy).
+gown_scan	func	src/gpu_own.c	472	as a replay and the scan goes on after it; anything else that is not a method packet is a violation and stops the scan
+gown_begin_chk	func	src/gpu_own.c	503	reset freed (a texture header whose Data is an old frame buffer that is not one of the current ones)
+gown_region_done	func	src/gpu_own.c	520	-
+gown_frame	func	src/gpu_own.c	542	draws, indices, replayed indices
+gown_pbj_race	func	src/gpu_own.c	552	index-cache race check (occ_pbj.c, CHECK only): 1 = the GPU is inside [va, end) right now (do not re-patch that copy)
+gown_dpc_hook	func	src/gpu_own.c	564	This is an entry-time candidate, not proof that D3D's later re-read still takes the int3.
+gown_ckf	func	src/gpu_own.c	595	-
+gown_pbj_race	func	src/gpu_own.c	596	-
 push_begin	func	src/gpu_push.c	44	-
 push_emit	func	src/gpu_push.c	56	-
 push_hdr	func	src/gpu_push.c	57	-
@@ -1407,6 +1429,27 @@ sems_bsph	func	src/seam_skin.c	353	the bounding sphere of the part's bind positi
 sems_select	func	src/seam_skin.c	375	an ambiguous face and for the edges kept. The decisions are those of / 061, edge for edge.
 sems_draw	func	src/seam_skin.c	435	one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows)
 sem_fpframe	func	src/seam_skin.c	510	recomputed; the x / y rows must still put the far frustum corners on the NDC corners (only depth may differ), else 0 (FPBAD)
+shb_tsc	func	src/shd_batch.c	97	-
+shb_x_walk	func	src/shd_batch.c	106	stock calls (calling conventions of the proven rows above; ebx / esi / edi / ebp are kept by the callees)
+shb_x_blur	func	src/shd_batch.c	110	-
+shb_x_bindback	func	src/shd_batch.c	115	-
+shb_texg	func	src/shd_batch.c	122	the RT 2 / RT 3 texture globals (Halo reads them at use time: 211 full-image scan)
+shb_texg_restore	func	src/shd_batch.c	123	-
+shb_seek	func	src/shd_batch.c	126	the round's next planned object from item j on: shb_k / shb_nexth (none left: shb_k = shb_n)
+shb_obj_hit	func	src/shd_batch.c	134	shb_cur), 0 = skip (nothing planned is left: a handle equal to the sentinel)
+shb_walk_start	func	src/shd_batch.c	141	-
+shb_setup	func	src/shd_batch.c	149	2 = call 0x6A910 and set 0x1F96F8 = 1 (RECV)
+shb_blurs	func	src/shd_batch.c	184	does the current CAST shadow blur? (a 128 map flagged MM_I_BLUR; 64 maps are drawn without the blur)
+shb_scratch	func	src/shd_batch.c	186	its scratch block (header id): block 0; with shb_f1 1 the round's blurs alternate blocks 0 / 1 when MEM gave the round two
+shb_tss	func	src/shd_batch.c	196	-
+shb_cbind	func	src/shd_batch.c	201	@0x6AAD2: first CAST bind = atlas + ONE planned-row clear (D-geaa-15); every caster selects its own slot viewport.
+shb_idle	func	src/shd_batch.c	237	caster just wrote: gpu_own.c's gown_idle, its own GOR_SHB region (gown_rawok's rule; no report entry: nothing is read back).
+shb_cast_walk	func	src/shd_batch.c	247	(0x5B60C before 0x5B613): the slot is complete here -> the item's CAST mark (F3)
+shb_frame_walk	func	src/shd_batch.c	275	@0x5D512 instead of CALL 0x5B710 (shb_t_walk) while shb_on != 0: ctx = EAX of the stock call
+shb_rdraw	func	src/shd_batch.c	356	shd_t_rdraw while shb_walk == 3
+shb_put	func	src/shd_batch.c	379	-
+shb_putd	func	src/shd_batch.c	380	-
+shb_tick	func	src/shd_batch.c	389	-
 ss_cat	func	src/shotfs.c	51	Keep the implicit ss_p argument: str_cat's extra destination argument grows release .
 ss_dec4	func	src/shotfs.c	52	-
 ss_open	func	src/shotfs.c	59	ss_p (length n) opened with the given access / disposition / options
@@ -1454,9 +1497,15 @@ stk_slot_base	func	src/stock/stock.h	98	-
 stk_vtype_stride	func	src/stock/stock.h	99	-
 shd_ccall	label	src/stock/thunks_shadows.asm	8	clobbered (the thunks hold them in their pushad frame); xmm0-7 kept (SSE1 movups; the Pentium III has no SSE2).
 shd_t_walk	label	src/stock/thunks_shadows.asm	36	CALL 0x54430 @0x5B151 (collect + draw the receivers of one shadow; ECX, EDX + 2 stack args, ret 8; EBX = shadow + 0x34)
-shd_t_blur	label	src/stock/thunks_shadows.asm	62	CALL 0x6A630 @0x6AB70 (the shadow blur RT 2 -> RT 3; nothing after it reads its registers or flags)
-shd_t_texsel	label	src/stock/thunks_shadows.asm	77	MOV ECX, 3 @0x6AB78 -> CALL here: ECX = the texture index for 0x7E790 (3 = RT 3 blurred, 2 = RT 2)
-shd_t_rdraw	label	src/stock/thunks_shadows.asm	90	patch table: shadows -> the culler's o3_sub -> 0x7A3D0 .
+shd_t_blur	label	src/stock/thunks_shadows.asm	73	CALL 0x6A630 @0x6AB70 (the shadow blur RT 2 -> RT 3; nothing after it reads its registers or flags)
+shd_t_texsel	label	src/stock/thunks_shadows.asm	90	MOV ECX, 3 @0x6AB78 -> CALL here: ECX = the texture index for 0x7E790 (3 = RT 3 blurred, 2 = RT 2)
+shd_t_rdraw	label	src/stock/thunks_shadows.asm	103	patch table: shadows -> the culler's o3_sub -> 0x7A3D0 .
+shb_t_walk	label	src/stock/thunks_shadows.asm	132	CALL 0x5B710 @0x5D512 (render_window's shadow walk; EAX = the shadow context, no stack args, plain ret)
+shb_t_setup	label	src/stock/thunks_shadows.asm	151	2 = call 0x6A910, then 0x1F96F8 = 1 (RECV: the window stays bound).
+shb_t_cbind	label	src/stock/thunks_shadows.asm	188	DI 3, no clear): 220c: CAST first bind clears planned blocks once, each caster sets its map viewport; blur bind and RECV binds do nothing.
+shb_t_bbind	label	src/stock/thunks_shadows.asm	201	-
+shb_t_cdraw	label	src/stock/thunks_shadows.asm	208	CALL 0x5B190 @0x5B60C (the caster draw of the walked object; ECX = ctx, EDX = 0, 1 stack arg, ret 4): skipped in the RECV walk
+shb_t_obj	label	src/stock/thunks_shadows.asm	217	every other object costs this compare. Probe walk / stock path: straight on (one compare).
 nmx_obj	func	src/tick.c	28	-
 nmx_sum	func	src/tick.c	40	-
 nmx_nodes	func	src/tick.c	47	node count (model tag) - 0 = not usable
@@ -1485,6 +1534,35 @@ att_pre	func	src/tick.c	434	-
 att_post	func	src/tick.c	464	-
 obi_pre	func	src/tick.c	485	-
 obi_post	func	src/tick.c	524	-
+numval	py	tests/check_alloc.py	39	-
+strip	py	tests/check_alloc.py	46	-
+c_func_name	py	tests/check_alloc.py	70	-
+c_enclosing	py	tests/check_alloc.py	78	-
+asm_enclosing	py	tests/check_alloc.py	106	-
+hits	py	tests/check_alloc.py	119	-
+sites_in	py	tests/check_alloc.py	134	-
+rel_of	py	tests/check_alloc.py	142	-
+scan	py	tests/check_alloc.py	146	-
+memory_files	py	tests/check_alloc.py	160	-
+load_allow	py	tests/check_alloc.py	170	-
+judge	py	tests/check_alloc.py	184	-
+main	py	tests/check_alloc.py	195	-
+_hook_names	py	tests/check_hotpath.py	27	-
+_is_hot	py	tests/check_hotpath.py	39	-
+_const	py	tests/check_hotpath.py	43	-
+_scope_problem	py	tests/check_hotpath.py	54	-
+_lin	py	tests/check_hotpath.py	77	-
+_Finder	py	tests/check_hotpath.py	90	-
+find	py	tests/check_hotpath.py	109	-
+load_allow	py	tests/check_hotpath.py	115	-
+scan	py	tests/check_hotpath.py	129	-
+main	py	tests/check_hotpath.py	146	-
+_ev	py	tests/check_stack.py	35	-
+literal	py	tests/check_stack.py	49	-
+reservation	py	tests/check_stack.py	60	-
+scan	py	tests/check_stack.py	68	-
+judge	py	tests/check_stack.py	96	-
+main	py	tests/check_stack.py	106	-
 check	py	tests/emu_arena.py	26	-
 k_alloc	py	tests/emu_arena.py	40	-
 k_free	py	tests/emu_arena.py	52	-
@@ -1550,14 +1628,14 @@ Emu	py	tests/emu_fps.py	23	-
 check	py	tests/emu_fps.py	76	-
 frame	py	tests/emu_fps.py	99	-
 thr	py	tests/emu_fps.py	181	-
-check	py	tests/emu_fr.py	23	-
-call	py	tests/emu_fr.py	28	-
-rd	py	tests/emu_fr.py	29	-
-wr	py	tests/emu_fr.py	30	-
-tx	py	tests/emu_fr.py	41	-
-mm	py	tests/emu_fr.py	106	-
-imp	py	tests/emu_fr.py	126	-
-ps	py	tests/emu_fr.py	134	-
+check	py	tests/emu_fr.py	26	-
+call	py	tests/emu_fr.py	31	-
+rd	py	tests/emu_fr.py	32	-
+wr	py	tests/emu_fr.py	33	-
+tx	py	tests/emu_fr.py	44	-
+mm	py	tests/emu_fr.py	109	-
+imp	py	tests/emu_fr.py	129	-
+ps	py	tests/emu_fr.py	137	-
 check	py	tests/emu_fs.py	25	-
 Boot	py	tests/emu_fs.py	37	-
 prefix_ok	py	tests/emu_fs.py	62	-
@@ -1633,45 +1711,45 @@ ring_last	py	tests/emu_gown.py	388	-
 path	py	tests/emu_gown.py	392	-
 _endprim	py	tests/emu_gown.py	450	-
 _endvis	py	tests/emu_gown.py	451	-
-check	py	tests/emu_gpu.py	77	-
-stub	py	tests/emu_gpu.py	86	-
-mut_hook	py	tests/emu_gpu.py	103	-
-_host_tsc	py	tests/emu_gpu.py	118	-
-call	py	tests/emu_gpu.py	123	-
-surf	py	tests/emu_gpu.py	143	-
-res	py	tests/emu_gpu.py	151	-
-nblock	py	tests/emu_gpu.py	162	-
-ptab	py	tests/emu_gpu.py	165	-
-GPU	py	tests/emu_gpu.py	200	-
-clear_binding	py	tests/emu_gpu.py	263	-
-walk	py	tests/emu_gpu.py	273	-
-which	py	tests/emu_gpu.py	287	-
-select	py	tests/emu_gpu.py	294	-
-stencil_mode	py	tests/emu_gpu.py	301	-
-rs_set	py	tests/emu_gpu.py	302	-
-tss_set	py	tests/emu_gpu.py	303	-
-vp_set	py	tests/emu_gpu.py	304	-
-vsc_set	py	tests/emu_gpu.py	306	-
-view_set	py	tests/emu_gpu.py	308	-
-psdef	py	tests/emu_gpu.py	313	-
-nofc	py	tests/emu_gpu.py	323	-
-snapshot	py	tests/emu_gpu.py	328	-
-setup_surfaces	py	tests/emu_gpu.py	337	-
-halo_state	py	tests/emu_gpu.py	357	-
-gpass_pass	py	tests/emu_gpu.py	394	-
-mod_pass	py	tests/emu_gpu.py	405	-
-verify	py	tests/emu_gpu.py	450	-
-run_all	py	tests/emu_gpu.py	545	-
-xstub	py	tests/emu_gpu.py	765	-
-fmt_code	py	tests/emu_gpu.py	778	-
-hdr	py	tests/emu_gpu.py	779	-
-dec_size	py	tests/emu_gpu.py	780	-
-_rng	py	tests/emu_gpu.py	1247	-
-vsfix_hook	py	tests/emu_gpu.py	1258	-
-verify_vs	py	tests/emu_gpu.py	1283	-
-_ic	py	tests/emu_gpu.py	1308	-
-run_site	py	tests/emu_gpu.py	1309	-
-cost_ceiling	py	tests/emu_gpu.py	1348	-
+check	py	tests/emu_gpu.py	78	-
+stub	py	tests/emu_gpu.py	93	-
+mut_hook	py	tests/emu_gpu.py	110	-
+_host_tsc	py	tests/emu_gpu.py	125	-
+call	py	tests/emu_gpu.py	131	-
+surf	py	tests/emu_gpu.py	151	-
+res	py	tests/emu_gpu.py	159	-
+nblock	py	tests/emu_gpu.py	170	-
+ptab	py	tests/emu_gpu.py	173	-
+GPU	py	tests/emu_gpu.py	208	-
+clear_binding	py	tests/emu_gpu.py	271	-
+walk	py	tests/emu_gpu.py	281	-
+which	py	tests/emu_gpu.py	295	-
+select	py	tests/emu_gpu.py	302	-
+stencil_mode	py	tests/emu_gpu.py	309	-
+rs_set	py	tests/emu_gpu.py	310	-
+tss_set	py	tests/emu_gpu.py	311	-
+vp_set	py	tests/emu_gpu.py	312	-
+vsc_set	py	tests/emu_gpu.py	314	-
+view_set	py	tests/emu_gpu.py	316	-
+psdef	py	tests/emu_gpu.py	321	-
+nofc	py	tests/emu_gpu.py	331	-
+snapshot	py	tests/emu_gpu.py	336	-
+setup_surfaces	py	tests/emu_gpu.py	345	-
+halo_state	py	tests/emu_gpu.py	365	-
+gpass_pass	py	tests/emu_gpu.py	402	-
+mod_pass	py	tests/emu_gpu.py	413	-
+verify	py	tests/emu_gpu.py	458	-
+run_all	py	tests/emu_gpu.py	553	-
+xstub	py	tests/emu_gpu.py	773	-
+fmt_code	py	tests/emu_gpu.py	789	-
+hdr	py	tests/emu_gpu.py	790	-
+dec_size	py	tests/emu_gpu.py	791	-
+_rng	py	tests/emu_gpu.py	1259	-
+vsfix_hook	py	tests/emu_gpu.py	1270	-
+verify_vs	py	tests/emu_gpu.py	1295	-
+_ic	py	tests/emu_gpu.py	1320	-
+run_site	py	tests/emu_gpu.py	1321	-
+cost_ceiling	py	tests/emu_gpu.py	1360	-
 check	py	tests/emu_hang.py	22	-
 Boot	py	tests/emu_hang.py	35	-
 kx_run	py	tests/emu_hang.py	158	-
@@ -1786,111 +1864,111 @@ ok_draw	py	tests/emu_pbc.py	75	-
 OST	py	tests/emu_perf.py	19	-
 check	py	tests/emu_perf.py	28	-
 _sp	py	tests/emu_perf.py	60	-
-endvis	py	tests/emu_perf.py	76	-
-getvis	py	tests/emu_perf.py	79	-
-frame	py	tests/emu_perf.py	87	-
-us_adv	py	tests/emu_perf.py	139	-
-fh_body	py	tests/emu_perf.py	140	-
-oc_body	py	tests/emu_perf.py	141	-
-lim_body2	py	tests/emu_perf.py	143	-
-mk	py	tests/emu_perf.py	144	-
-pframe	py	tests/emu_perf.py	146	-
-run_frames	py	tests/emu_perf.py	159	-
-tier_txt	py	tests/emu_perf.py	247	-
-clr	py	tests/emu_perf.py	308	-
-pad	py	tests/emu_perf.py	335	-
-padd	py	tests/emu_perf.py	355	-
-proj	py	tests/emu_perf.py	390	-
-light	py	tests/emu_perf.py	398	-
-spot_tag	py	tests/emu_perf.py	438	-
-entry	py	tests/emu_perf.py	441	-
-stock_sphere	py	tests/emu_perf.py	445	-
-spot	py	tests/emu_perf.py	449	-
-lit_points	py	tests/emu_perf.py	457	-
-contains	py	tests/emu_perf.py	467	-
-area	py	tests/emu_perf.py	476	-
-opts_line	py	tests/emu_perf.py	527	-
-opts_lines	py	tests/emu_perf.py	530	-
-_call_to	py	tests/emu_perf.py	544	-
-lpass	py	tests/emu_perf.py	559	-
-samples	py	tests/emu_perf.py	582	-
-holds	py	tests/emu_perf.py	593	-
-lit30	py	tests/emu_perf.py	640	-
-lvs	py	tests/emu_perf.py	652	-
-gframes	py	tests/emu_perf.py	653	-
-reset_gov	py	tests/emu_perf.py	690	-
-_dsl	py	tests/emu_perf.py	958	-
-dyn_on	py	tests/emu_perf.py	962	-
-H	py	tests/emu_perf.py	966	-
-rg	py	tests/emu_perf.py	967	-
-bal	py	tests/emu_perf.py	1003	-
-shm	py	tests/emu_perf.py	1032	-
-gridtris	py	tests/emu_perf.py	1089	-
-mcase	py	tests/emu_perf.py	1097	-
-spot	py	tests/emu_perf.py	1144	-
-decide	py	tests/emu_perf.py	1198	-
-vent	py	tests/emu_perf.py	1227	-
-pg_of	py	tests/emu_perf.py	1228	-
-rd_ok	py	tests/emu_perf.py	1232	-
-padl	py	tests/emu_perf.py	1294	-
-tail	py	tests/emu_perf.py	1306	-
-stop_at	py	tests/emu_perf.py	1336	-
-w3step	py	tests/emu_perf.py	1345	-
-w10loop	py	tests/emu_perf.py	1366	-
-lim_body	py	tests/emu_perf.py	1396	-
-state	py	tests/emu_perf.py	1417	-
-flush	py	tests/emu_perf.py	1420	-
-r3	py	tests/emu_perf.py	1445	-
-gm_run	py	tests/emu_perf.py	1524	-
-occ_lv0	py	tests/emu_perf.py	1593	-
-setup	py	tests/emu_perf.py	1625	-
-cb	py	tests/emu_perf.py	1631	-
-bsp1	py	tests/emu_perf.py	1649	-
-skyhook	py	tests/emu_perf.py	1671	-
-drawrec	py	tests/emu_perf.py	1713	-
-tc_frame	py	tests/emu_perf.py	1746	-
-vt_obj	py	tests/emu_perf.py	1766	-
-vt_set	py	tests/emu_perf.py	1776	-
-shent	py	tests/emu_perf.py	1789	-
-shd_run	py	tests/emu_perf.py	1799	-
-build_list	py	tests/emu_perf.py	1817	-
-mats	py	tests/emu_perf.py	1853	-
-part	py	tests/emu_perf.py	1855	-
-pdraw	py	tests/emu_perf.py	1864	-
-sc_setup	py	tests/emu_perf.py	1889	-
-sc_frame	py	tests/emu_perf.py	1899	-
-sc_hidden_after	py	tests/emu_perf.py	1903	-
-sc_grid	py	tests/emu_perf.py	1919	-
-sc_entry	py	tests/emu_perf.py	1929	-
-sc_dxt	py	tests/emu_perf.py	1967	-
-q6f	py	tests/emu_perf.py	1991	-
-dquad	py	tests/emu_perf.py	2046	-
-dlod	py	tests/emu_perf.py	2074	-
-call_s0	py	tests/emu_perf.py	2095	-
-ray_hit	py	tests/emu_perf.py	2153	-
-getvis	py	tests/emu_perf.py	2294	-
-Cache	py	tests/emu_perf.py	2338	-
-memhook	py	tests/emu_perf.py	2348	-
-_fhi	py	tests/emu_perf.py	2359	-
-_ic	py	tests/emu_perf.py	2369	-
-gold_now	py	tests/emu_perf.py	2410	-
-_cei	py	tests/emu_perf.py	2429	-
-_fh_ce	py	tests/emu_perf.py	2430	-
-occ_frame_with	py	tests/emu_perf.py	2463	-
-span_run	py	tests/emu_perf.py	2468	-
-env_frame	py	tests/emu_perf.py	2509	-
-wins	py	tests/emu_perf.py	2602	-
-th_	py	tests/emu_perf.py	2630	-
-vertex	py	tests/emu_perf.py	2652	-
-query_end	py	tests/emu_perf.py	2654	-
-proj637	py	tests/emu_perf.py	2662	-
-fopen	py	tests/emu_perf.py	2707	-
-_ost147	py	tests/emu_perf.py	2808	-
-_ctr147	py	tests/emu_perf.py	2809	-
-_bench147	py	tests/emu_perf.py	2813	-
-_decals147	py	tests/emu_perf.py	2837	-
-_ptl147	py	tests/emu_perf.py	2838	-
-_obj147	py	tests/emu_perf.py	2844	-
+endvis	py	tests/emu_perf.py	77	-
+getvis	py	tests/emu_perf.py	80	-
+frame	py	tests/emu_perf.py	88	-
+us_adv	py	tests/emu_perf.py	140	-
+fh_body	py	tests/emu_perf.py	141	-
+oc_body	py	tests/emu_perf.py	142	-
+lim_body2	py	tests/emu_perf.py	144	-
+mk	py	tests/emu_perf.py	145	-
+pframe	py	tests/emu_perf.py	147	-
+run_frames	py	tests/emu_perf.py	160	-
+tier_txt	py	tests/emu_perf.py	248	-
+clr	py	tests/emu_perf.py	309	-
+pad	py	tests/emu_perf.py	336	-
+padd	py	tests/emu_perf.py	356	-
+proj	py	tests/emu_perf.py	391	-
+light	py	tests/emu_perf.py	399	-
+spot_tag	py	tests/emu_perf.py	439	-
+entry	py	tests/emu_perf.py	442	-
+stock_sphere	py	tests/emu_perf.py	446	-
+spot	py	tests/emu_perf.py	450	-
+lit_points	py	tests/emu_perf.py	458	-
+contains	py	tests/emu_perf.py	468	-
+area	py	tests/emu_perf.py	477	-
+opts_line	py	tests/emu_perf.py	528	-
+opts_lines	py	tests/emu_perf.py	531	-
+_call_to	py	tests/emu_perf.py	545	-
+lpass	py	tests/emu_perf.py	560	-
+samples	py	tests/emu_perf.py	583	-
+holds	py	tests/emu_perf.py	594	-
+lit30	py	tests/emu_perf.py	641	-
+lvs	py	tests/emu_perf.py	653	-
+gframes	py	tests/emu_perf.py	654	-
+reset_gov	py	tests/emu_perf.py	691	-
+_dsl	py	tests/emu_perf.py	959	-
+dyn_on	py	tests/emu_perf.py	963	-
+H	py	tests/emu_perf.py	967	-
+rg	py	tests/emu_perf.py	968	-
+bal	py	tests/emu_perf.py	1004	-
+shm	py	tests/emu_perf.py	1033	-
+gridtris	py	tests/emu_perf.py	1090	-
+mcase	py	tests/emu_perf.py	1098	-
+spot	py	tests/emu_perf.py	1145	-
+decide	py	tests/emu_perf.py	1199	-
+vent	py	tests/emu_perf.py	1228	-
+pg_of	py	tests/emu_perf.py	1229	-
+rd_ok	py	tests/emu_perf.py	1233	-
+padl	py	tests/emu_perf.py	1295	-
+tail	py	tests/emu_perf.py	1307	-
+stop_at	py	tests/emu_perf.py	1337	-
+w3step	py	tests/emu_perf.py	1346	-
+w10loop	py	tests/emu_perf.py	1367	-
+lim_body	py	tests/emu_perf.py	1397	-
+state	py	tests/emu_perf.py	1418	-
+flush	py	tests/emu_perf.py	1421	-
+r3	py	tests/emu_perf.py	1446	-
+gm_run	py	tests/emu_perf.py	1525	-
+occ_lv0	py	tests/emu_perf.py	1594	-
+setup	py	tests/emu_perf.py	1626	-
+cb	py	tests/emu_perf.py	1632	-
+bsp1	py	tests/emu_perf.py	1650	-
+skyhook	py	tests/emu_perf.py	1672	-
+drawrec	py	tests/emu_perf.py	1714	-
+tc_frame	py	tests/emu_perf.py	1747	-
+vt_obj	py	tests/emu_perf.py	1767	-
+vt_set	py	tests/emu_perf.py	1777	-
+shent	py	tests/emu_perf.py	1790	-
+shd_run	py	tests/emu_perf.py	1800	-
+build_list	py	tests/emu_perf.py	1818	-
+mats	py	tests/emu_perf.py	1854	-
+part	py	tests/emu_perf.py	1856	-
+pdraw	py	tests/emu_perf.py	1865	-
+sc_setup	py	tests/emu_perf.py	1890	-
+sc_frame	py	tests/emu_perf.py	1900	-
+sc_hidden_after	py	tests/emu_perf.py	1904	-
+sc_grid	py	tests/emu_perf.py	1920	-
+sc_entry	py	tests/emu_perf.py	1930	-
+sc_dxt	py	tests/emu_perf.py	1968	-
+q6f	py	tests/emu_perf.py	1992	-
+dquad	py	tests/emu_perf.py	2047	-
+dlod	py	tests/emu_perf.py	2075	-
+call_s0	py	tests/emu_perf.py	2096	-
+ray_hit	py	tests/emu_perf.py	2154	-
+getvis	py	tests/emu_perf.py	2295	-
+Cache	py	tests/emu_perf.py	2339	-
+memhook	py	tests/emu_perf.py	2349	-
+_fhi	py	tests/emu_perf.py	2360	-
+_ic	py	tests/emu_perf.py	2370	-
+gold_now	py	tests/emu_perf.py	2411	-
+_cei	py	tests/emu_perf.py	2430	-
+_fh_ce	py	tests/emu_perf.py	2431	-
+occ_frame_with	py	tests/emu_perf.py	2464	-
+span_run	py	tests/emu_perf.py	2469	-
+env_frame	py	tests/emu_perf.py	2510	-
+wins	py	tests/emu_perf.py	2603	-
+th_	py	tests/emu_perf.py	2631	-
+vertex	py	tests/emu_perf.py	2653	-
+query_end	py	tests/emu_perf.py	2655	-
+proj637	py	tests/emu_perf.py	2663	-
+fopen	py	tests/emu_perf.py	2708	-
+_ost147	py	tests/emu_perf.py	2809	-
+_ctr147	py	tests/emu_perf.py	2810	-
+_bench147	py	tests/emu_perf.py	2814	-
+_decals147	py	tests/emu_perf.py	2838	-
+_ptl147	py	tests/emu_perf.py	2839	-
+_obj147	py	tests/emu_perf.py	2845	-
 check	py	tests/emu_playtest.py	19	-
 priv	py	tests/emu_playtest.py	36	-
 ntcreate	py	tests/emu_playtest.py	53	-
@@ -1974,9 +2052,63 @@ df0	py	tests/emu_shadows.py	241	-
 flags_kept	py	tests/emu_shadows.py	242	-
 setfl	py	tests/emu_shadows.py	243	-
 patch_code	py	tests/emu_shadows.py	253	-
-check	py	tests/emu_shots.py	18	-
-Boot	py	tests/emu_shots.py	32	-
-bmp_ok	py	tests/emu_shots.py	88	-
+check	py	tests/emu_shb.py	53	-
+k_alloc	py	tests/emu_shb.py	68	-
+k_free	py	tests/emu_shb.py	77	-
+h_alloc	py	tests/emu_shb.py	83	-
+put	py	tests/emu_shb.py	95	-
+get	py	tests/emu_shb.py	96	-
+apply	py	tests/emu_shb.py	97	-
+ar_va	py	tests/emu_shb.py	105	-
+ar_bytes	py	tests/emu_shb.py	106	-
+slot	py	tests/emu_shb.py	107	-
+page	py	tests/emu_shb.py	108	-
+mirror	py	tests/emu_shb.py	109	-
+hdr	py	tests/emu_shb.py	111	-
+draw_of	py	tests/emu_shb.py	114	-
+tex_of	py	tests/emu_shb.py	115	-
+world	py	tests/emu_shb.py	131	-
+S_	py	tests/emu_shb.py	144	-
+tex	py	tests/emu_shb.py	145	-
+reg	py	tests/emu_shb.py	146	-
+snap	py	tests/emu_shb.py	147	-
+cdraw	py	tests/emu_shb.py	149	-
+vsc	py	tests/emu_shb.py	163	-
+rdraw	py	tests/emu_shb.py	177	-
+_h4a0	py	tests/emu_shb.py	204	-
+frame_walk	py	tests/emu_shb.py	207	-
+knob	py	tests/emu_shb.py	213	-
+shst	py	tests/emu_shb.py	215	-
+batch	py	tests/emu_shb.py	243	-
+mmput	py	tests/emu_shb.py	252	-
+vp_of	py	tests/emu_shb.py	253	-
+off_of	py	tests/emu_shb.py	257	-
+model	py	tests/emu_shb.py	263	-
+shadow_chip_legal	py	tests/emu_shb.py	290	-
+run_case	py	tests/emu_shb.py	298	-
+qlive	py	tests/emu_shb.py	397	-
+batch_state	py	tests/emu_shb.py	479	-
+round_memory	py	tests/emu_shb.py	486	-
+batch_checks	py	tests/emu_shb.py	574	-
+diffs	py	tests/emu_shb.py	616	-
+short	py	tests/emu_shb.py	623	-
+_blur_flags	py	tests/emu_shb.py	693	-
+surf	py	tests/emu_shb.py	779	-
+setrt_log	py	tests/emu_shb.py	793	-
+words_between	py	tests/emu_shb.py	795	-
+real_copy_words	py	tests/emu_shb.py	819	-
+observe_vp	py	tests/emu_shb.py	848	-
+observe_clear	py	tests/emu_shb.py	852	-
+emitted_coverage	py	tests/emu_shb.py	865	-
+real_frame	py	tests/emu_shb.py	891	-
+audit_observer	py	tests/emu_shb.py	975	-
+caster_observer	py	tests/emu_shb.py	996	-
+review_run	py	tests/emu_shb.py	1001	-
+ghost_support	py	tests/emu_shb.py	1019	-
+observe_bind	py	tests/emu_shb.py	1116	-
+check	py	tests/emu_shots.py	21	-
+Boot	py	tests/emu_shots.py	35	-
+bmp_ok	py	tests/emu_shots.py	93	-
 check	py	tests/emu_t0d.py	28	-
 rd_hook	py	tests/emu_t0d.py	58	-
 ptimer	py	tests/emu_t0d.py	66	-
@@ -2104,19 +2236,25 @@ probes	py	tests/measure_occproxy.py	70	-
 call_sphere	py	tests/measure_occproxy.py	81	-
 front	py	tests/measure_occproxy.py	86	-
 truth	py	tests/measure_occproxy.py	92	-
-resolve	py	tests/run_all.py	87	-
-find_res_ref	py	tests/run_all.py	96	-
-kill	py	tests/run_all.py	102	-
-judge	py	tests/run_all.py	108	-
-main	py	tests/run_all.py	120	-
-loop	py	tests/run_all.py	205	-
-report	py	tests/run_all.py	230	-
-load_known	py	tests/run_all.py	255	-
+tier_flavours	py	tests/run_all.py	101	-
+in_tier	py	tests/run_all.py	108	-
+list_pairs	py	tests/run_all.py	115	-
+resolve	py	tests/run_all.py	135	-
+find_res_ref	py	tests/run_all.py	144	-
+kill	py	tests/run_all.py	150	-
+judge	py	tests/run_all.py	156	-
+main	py	tests/run_all.py	168	-
+loop	py	tests/run_all.py	274	-
+report	py	tests/run_all.py	299	-
+load_known	py	tests/run_all.py	324	-
 vertex	py	tests/seam_coverage.py	13	-
 run159	py	tests/seam_coverage.py	51	-
 _compile	py	tests/seam_pgrp.py	22	-
 _run	py	tests/seam_pgrp.py	40	-
 run151d	py	tests/seam_pgrp.py	72	-
+observe	py	tests/shb_gpu_audit.py	33	-
+packets	py	tests/shb_gpu_audit.py	38	-
+restore	py	tests/shb_gpu_audit.py	49	-
 tf_ref	py	tests/test_aa_eval.py	17	-
 Encoder	py	tests/test_aa_eval.py	26	-
 Simulator	py	tests/test_aa_eval.py	48	-
@@ -2134,6 +2272,22 @@ SweepValidity099	py	tests/test_aa_eval.py	1263	-
 SweepLean108	py	tests/test_aa_eval.py	1483	-
 SweepInplace109	py	tests/test_aa_eval.py	1680	-
 BuildTests	py	tests/test_build.py	17	-
+sites	py	tests/test_check_alloc.py	15	-
+write_tree	py	tests/test_check_alloc.py	19	-
+run_tree	py	tests/test_check_alloc.py	29	-
+Strip	py	tests/test_check_alloc.py	43	-
+Sites	py	tests/test_check_alloc.py	53	-
+Judge	py	tests/test_check_alloc.py	109	-
+CliExit	py	tests/test_check_alloc.py	151	-
+offenders	py	tests/test_check_hotpath.py	11	-
+HotPathCheck	py	tests/test_check_hotpath.py	17	-
+run_tree	py	tests/test_check_stack.py	18	-
+Literals	py	tests/test_check_stack.py	33	-
+Reservations	py	tests/test_check_stack.py	52	-
+Scan	py	tests/test_check_stack.py	61	-
+_tree	py	tests/test_check_stack.py	96	-
+CliExit	py	tests/test_check_stack.py	105	-
+CFrameFlag	py	tests/test_check_stack.py	139	-
 history	py	tests/test_crashlog.py	15	-
 CrashlogTests	py	tests/test_crashlog.py	25	-
 packet	py	tests/test_fr.py	16	-
@@ -2173,48 +2327,100 @@ Model	py	tests/test_seam_count.py	52	-
 FakeMap	py	tests/test_seam_count.py	91	-
 Synthetic	py	tests/test_seam_count.py	97	-
 UiMap	py	tests/test_seam_count.py	133	-
-_RuleT	py	tests/uc_native.py	71	-
-_FilterT	py	tests/uc_native.py	75	-
-_build	py	tests/uc_native.py	84	-
-_load	py	tests/uc_native.py	105	-
-native	py	tests/uc_native.py	118	-
-_add	py	tests/uc_native.py	123	-
-Counter	py	tests/uc_native.py	131	-
-Filter	py	tests/uc_native.py	161	-
-_Watched	py	tests/uc_native.py	229	-
-WatchSet	py	tests/uc_native.py	242	-
-WatchDict	py	tests/uc_native.py	253	-
-_selftest	py	tests/uc_native.py	264	-
+program	py	tests/test_uc_cache64.py	17	-
+run	py	tests/test_uc_cache64.py	50	-
+run_writes	py	tests/test_uc_cache64.py	63	-
+Asm	py	tests/test_uc_cache64.py	79	-
+prog_pftable	py	tests/test_uc_cache64.py	90	-
+prog_deep	py	tests/test_uc_cache64.py	99	-
+prog_l2	py	tests/test_uc_cache64.py	111	-
+cases	py	tests/test_uc_cache64.py	126	-
+main	py	tests/test_uc_cache64.py	137	-
+Asm	py	tests/test_uc_prof64.py	21	-
+assemble	py	tests/test_uc_prof64.py	32	-
+program_run	py	tests/test_uc_prof64.py	51	-
+prof_test	py	tests/test_uc_prof64.py	69	-
+tsc_program	py	tests/test_uc_prof64.py	83	-
+tsc_test	py	tests/test_uc_prof64.py	104	-
+main	py	tests/test_uc_prof64.py	121	-
+check	py	tests/test_uc_wcread.py	17	-
+prog	py	tests/test_uc_wcread.py	22	-
+machine	py	tests/test_uc_wcread.py	32	-
+run	py	tests/test_uc_wcread.py	40	-
+section	py	tests/test_uc_wcread.py	44	-
+_build	py	tests/uc_cache64.py	185	-
+available	py	tests/uc_cache64.py	195	-
+Handle	py	tests/uc_cache64.py	210	-
+PyModel	py	tests/uc_cache64.py	257	-
+install	py	tests/uc_cache64.py	332	-
+_EipF	py	tests/uc_cache64.py	338	-
+MemInCode	py	tests/uc_cache64.py	342	-
+mem_in_code	py	tests/uc_cache64.py	362	-
+_RuleT	py	tests/uc_native.py	83	-
+_FilterT	py	tests/uc_native.py	87	-
+private_dir	py	tests/uc_native.py	97	-
+build_so	py	tests/uc_native.py	106	-
+_build	py	tests/uc_native.py	129	-
+_load	py	tests/uc_native.py	133	-
+native	py	tests/uc_native.py	146	-
+_add	py	tests/uc_native.py	151	-
+Counter	py	tests/uc_native.py	159	-
+Filter	py	tests/uc_native.py	189	-
+_Watched	py	tests/uc_native.py	263	-
+WatchSet	py	tests/uc_native.py	276	-
+WatchDict	py	tests/uc_native.py	287	-
+_selftest	py	tests/uc_native.py	298	-
+_build	py	tests/uc_prof64.py	75	-
+available	py	tests/uc_prof64.py	84	-
+Handle	py	tests/uc_prof64.py	95	-
+PyModel	py	tests/uc_prof64.py	124	-
+install	py	tests/uc_prof64.py	146	-
+_Seg	py	tests/uc_wcread.py	76	-
+_Ent	py	tests/uc_wcread.py	80	-
+_State	py	tests/uc_wcread.py	84	-
+_load_c	py	tests/uc_wcread.py	93	-
+Off	py	tests/uc_wcread.py	106	-
+for_suite	py	tests/uc_wcread.py	115	-
+read_baseline	py	tests/uc_wcread.py	120	-
+clusters	py	tests/uc_wcread.py	133	-
+Trap	py	tests/uc_wcread.py	142	-
+verdict_all	py	tests/uc_wcread.py	295	-
+finish_all	py	tests/uc_wcread.py	311	-
+_selftest	py	tests/uc_wcread.py	322	-
+val	py	tools/agent_cmd.py	14	-
+map_sym	py	tools/agent_cmd.py	20	-
+dump	py	tools/agent_cmd.py	33	-
+main	py	tools/agent_cmd.py	47	-
 symbols	py	tools/bug040_trap.py	25	-
 name	py	tools/bug040_trap.py	44	-
 annotate	py	tools/bug040_trap.py	51	-
 main	py	tools/bug040_trap.py	67	-
-cave_size	py	tools/build.py	40	-
-optimization	py	tools/build.py	43	-
-opt_tag	py	tools/build.py	51	-
-isa_flags	py	tools/build.py	59	-
-flavour	py	tools/build.py	65	-
-c_defines	py	tools/build.py	69	-
-emu_stub_area	py	tools/build.py	75	-
-git	py	tools/build.py	82	-
-first_line	py	tools/build.py	86	-
-main	py	tools/build.py	89	-
-git	py	tools/build_all.py	35	-
-hexint	py	tools/build_all.py	40	-
-parse	py	tools/build_all.py	43	-
-from_manifest	py	tools/build_all.py	51	-
-run_build	py	tools/build_all.py	59	-
-branch_flavour	py	tools/build_all.py	70	-
-last_err	py	tools/build_all.py	82	-
-base_tag	py	tools/build_all.py	87	-
-base_numbers	py	tools/build_all.py	92	-
-main	py	tools/build_all.py	123	-
+cave_size	py	tools/build.py	45	-
+optimization	py	tools/build.py	48	-
+opt_tag	py	tools/build.py	56	-
+isa_flags	py	tools/build.py	64	-
+flavour	py	tools/build.py	71	-
+c_defines	py	tools/build.py	75	-
+emu_stub_area	py	tools/build.py	81	-
+git	py	tools/build.py	88	-
+first_line	py	tools/build.py	92	-
+main	py	tools/build.py	95	-
+git	py	tools/build_all.py	38	-
+hexint	py	tools/build_all.py	43	-
+parse	py	tools/build_all.py	46	-
+from_manifest	py	tools/build_all.py	54	-
+run_build	py	tools/build_all.py	62	-
+branch_flavour	py	tools/build_all.py	73	-
+last_err	py	tools/build_all.py	86	-
+base_tag	py	tools/build_all.py	91	-
+base_numbers	py	tools/build_all.py	96	-
+main	py	tools/build_all.py	127	-
 occ_off	py	tools/build_c.py	17	-
-cflags	py	tools/build_c.py	33	-
-layer_flags	py	tools/build_c.py	48	-
-layer_objects	py	tools/build_c.py	52	-
-build	py	tools/build_c.py	64	-
-not_p3	py	tools/check_isa.py	35	-
+cflags	py	tools/build_c.py	34	-
+layer_flags	py	tools/build_c.py	49	-
+layer_objects	py	tools/build_c.py	53	-
+build	py	tools/build_c.py	65	-
+not_p3	py	tools/check_isa.py	37	-
 read_reports	py	tools/crashlog.py	17	-
 render_report	py	tools/crashlog.py	53	-
 save_reports	py	tools/crashlog.py	88	-
@@ -2471,105 +2677,112 @@ _core_request	py	tools/hw.py	1845	-
 core_save	py	tools/hw.py	1862	-
 core_load	py	tools/hw.py	1884	-
 proj	py	tools/hw.py	1909	-
-_cname	py	tools/hw.py	1914	-
-_ls	py	tools/hw.py	1922	-
-ls	py	tools/hw.py	1935	-
-_local	py	tools/hw.py	1943	-
-get	py	tools/hw.py	1950	-
-put	py	tools/hw.py	1985	-
-_scene_name	py	tools/hw.py	2011	-
-scene_file	py	tools/hw.py	2016	-
-scenes_path	py	tools/hw.py	2019	-
-_scenes	py	tools/hw.py	2022	-
-_scenes_set	py	tools/hw.py	2029	-
-_slot_put	py	tools/hw.py	2039	-
-_root_ls	py	tools/hw.py	2047	-
-_scene_size	py	tools/hw.py	2052	-
-_scene_copy	py	tools/hw.py	2057	-
-scene_ls	py	tools/hw.py	2077	-
-scene_put	py	tools/hw.py	2088	-
-scene_get	py	tools/hw.py	2104	-
-deathless_path	py	tools/hw.py	2118	-
-set_deathless	py	tools/hw.py	2121	-
-_deathless_handback	py	tools/hw.py	2143	-
-scene_prepare	py	tools/hw.py	2159	-
-scene_load	py	tools/hw.py	2187	-
-scene_save	py	tools/hw.py	2246	-
-_crop	py	tools/hw.py	2293	-
-burst_check	py	tools/hw.py	2301	-
-_burst_st	py	tools/hw.py	2314	-
-_burst_wait	py	tools/hw.py	2323	-
-_burst_cmd_idle	py	tools/hw.py	2331	-
-burst_status	py	tools/hw.py	2339	-
-burst_arm	py	tools/hw.py	2344	-
-burst_trigger	py	tools/hw.py	2363	-
-burst_cancel	py	tools/hw.py	2377	-
-burst_fetch	py	tools/hw.py	2385	-
-burst_rm	py	tools/hw.py	2419	-
-burst	py	tools/hw.py	2437	-
-_ar_u32s	py	tools/hw.py	2447	-
-occ_status	py	tools/hw.py	2460	-
-occ	py	tools/hw.py	2468	-
-seam_skin_timing_decode	py	tools/hw.py	2583	-
-seam_hook_max_decode	py	tools/hw.py	2596	-
-seam_spike	py	tools/hw.py	2636	-
-_f2u	py	tools/hw.py	2667	-
-_u2f	py	tools/hw.py	2668	-
-_s32	py	tools/hw.py	2669	-
-seam_budget_decode	py	tools/hw.py	2672	-
-seam_contrast_mode	py	tools/hw.py	2701	-
-seam_contrast_decode	py	tools/hw.py	2708	-
-seam_ctrdump_both	py	tools/hw.py	2738	-
-seam_ctrdump	py	tools/hw.py	2763	-
-seam_status	py	tools/hw.py	2774	-
-fa_names	py	tools/hw.py	2916	-
-fa_decode	py	tools/hw.py	2920	-
-gov_why_decode	py	tools/hw.py	2986	-
-cv0_tl_names	py	tools/hw.py	3032	-
-cv0_pos_names	py	tools/hw.py	3037	-
-_hq	py	tools/hw.py	3041	-
-cv0_decode	py	tools/hw.py	3052	-
-cv0	py	tools/hw.py	3110	-
-hyb_decode	py	tools/hw.py	3144	-
-hyb	py	tools/hw.py	3163	-
-_s32	py	tools/hw.py	3197	-
-trap_decode	py	tools/hw.py	3198	-
-trap	py	tools/hw.py	3224	-
-frame	py	tools/hw.py	3266	-
-seam_gpu_decode	py	tools/hw.py	3278	-
-seam_gpu	py	tools/hw.py	3297	-
-seam_hyb_decode	py	tools/hw.py	3312	-
-seam_set	py	tools/hw.py	3328	-
-seam_onoff	py	tools/hw.py	3348	-
-seam_fetch	py	tools/hw.py	3356	-
-_peek_many	py	tools/hw.py	3394	-
-seam_slog	py	tools/hw.py	3430	-
-seam_p2_decode	py	tools/hw.py	3485	-
-seam_p2	py	tools/hw.py	3505	-
-seam	py	tools/hw.py	3521	-
-vsm_status	py	tools/hw.py	3550	-
-_hold_rec	py	tools/hw.py	3567	-
-move_sample	py	tools/hw.py	3575	-
-_move_samples	py	tools/hw.py	3619	-
-capture	py	tools/hw.py	3628	-
-where_hung	py	tools/hw.py	3647	-
-hang_test	py	tools/hw.py	3663	-
-guard	py	tools/hw.py	3672	-
-health	py	tools/hw.py	3685	-
-_health	py	tools/hw.py	3691	-
-recover	py	tools/hw.py	3733	-
-_RunError	py	tools/hw.py	3753	-
-run_stop_s	py	tools/hw.py	3757	-
-run_tool	py	tools/hw.py	3763	-
-run_agent	py	tools/hw.py	3821	-
-sim_core_bytes	py	tools/hw.py	3845	-
-_sim_core_parse	py	tools/hw.py	3851	-
-Sim	py	tools/hw.py	3857	-
-sim_from	py	tools/hw.py	4233	-
-parse	py	tools/hw.py	4279	-
-_b	py	tools/hw.py	4318	-
-run	py	tools/hw.py	4324	-
-main	py	tools/hw.py	4389	-
+modrel	py	tools/hw.py	1914	-
+_cname	py	tools/hw.py	1928	-
+_ls	py	tools/hw.py	1936	-
+ls	py	tools/hw.py	1949	-
+_local	py	tools/hw.py	1957	-
+get	py	tools/hw.py	1968	-
+put	py	tools/hw.py	2003	-
+_scene_name	py	tools/hw.py	2029	-
+scene_file	py	tools/hw.py	2034	-
+scenes_path	py	tools/hw.py	2037	-
+_scenes	py	tools/hw.py	2040	-
+_scenes_set	py	tools/hw.py	2047	-
+_slot_put	py	tools/hw.py	2057	-
+_root_ls	py	tools/hw.py	2065	-
+_scene_size	py	tools/hw.py	2070	-
+_scene_copy	py	tools/hw.py	2075	-
+scene_ls	py	tools/hw.py	2095	-
+scene_put	py	tools/hw.py	2106	-
+scene_get	py	tools/hw.py	2122	-
+deathless_path	py	tools/hw.py	2136	-
+set_deathless	py	tools/hw.py	2139	-
+_deathless_handback	py	tools/hw.py	2161	-
+scene_prepare	py	tools/hw.py	2177	-
+scene_load	py	tools/hw.py	2205	-
+scene_save	py	tools/hw.py	2264	-
+_crop	py	tools/hw.py	2311	-
+burst_check	py	tools/hw.py	2319	-
+_burst_st	py	tools/hw.py	2332	-
+_burst_wait	py	tools/hw.py	2341	-
+_burst_cmd_idle	py	tools/hw.py	2349	-
+burst_status	py	tools/hw.py	2357	-
+burst_arm	py	tools/hw.py	2362	-
+burst_trigger	py	tools/hw.py	2381	-
+burst_cancel	py	tools/hw.py	2395	-
+burst_fetch	py	tools/hw.py	2403	-
+burst_rm	py	tools/hw.py	2437	-
+burst	py	tools/hw.py	2455	-
+_ar_u32s	py	tools/hw.py	2465	-
+occ_status	py	tools/hw.py	2478	-
+occ	py	tools/hw.py	2486	-
+seam_skin_timing_decode	py	tools/hw.py	2601	-
+seam_hook_max_decode	py	tools/hw.py	2614	-
+seam_spike	py	tools/hw.py	2654	-
+_f2u	py	tools/hw.py	2685	-
+_u2f	py	tools/hw.py	2686	-
+_s32	py	tools/hw.py	2687	-
+seam_budget_decode	py	tools/hw.py	2690	-
+seam_contrast_mode	py	tools/hw.py	2719	-
+seam_contrast_decode	py	tools/hw.py	2726	-
+seam_ctrdump_both	py	tools/hw.py	2756	-
+seam_ctrdump	py	tools/hw.py	2781	-
+seam_status	py	tools/hw.py	2792	-
+fa_names	py	tools/hw.py	2934	-
+fa_decode	py	tools/hw.py	2938	-
+gov_why_decode	py	tools/hw.py	3004	-
+cv0_tl_names	py	tools/hw.py	3050	-
+cv0_pos_names	py	tools/hw.py	3055	-
+_hq	py	tools/hw.py	3059	-
+cv0_decode	py	tools/hw.py	3070	-
+cv0	py	tools/hw.py	3128	-
+hyb_decode	py	tools/hw.py	3162	-
+hyb	py	tools/hw.py	3181	-
+_s32	py	tools/hw.py	3215	-
+trap_decode	py	tools/hw.py	3216	-
+trap	py	tools/hw.py	3242	-
+frame	py	tools/hw.py	3284	-
+seam_gpu_decode	py	tools/hw.py	3296	-
+seam_gpu	py	tools/hw.py	3315	-
+seam_hyb_decode	py	tools/hw.py	3330	-
+seam_set	py	tools/hw.py	3346	-
+seam_onoff	py	tools/hw.py	3366	-
+seam_fetch	py	tools/hw.py	3374	-
+_peek_many	py	tools/hw.py	3412	-
+seam_slog	py	tools/hw.py	3448	-
+seam_p2_decode	py	tools/hw.py	3503	-
+seam_p2	py	tools/hw.py	3523	-
+seam	py	tools/hw.py	3539	-
+vsm_status	py	tools/hw.py	3568	-
+_hold_rec	py	tools/hw.py	3585	-
+move_sample	py	tools/hw.py	3593	-
+_move_samples	py	tools/hw.py	3637	-
+capture	py	tools/hw.py	3646	-
+where_hung	py	tools/hw.py	3665	-
+hang_test	py	tools/hw.py	3681	-
+guard	py	tools/hw.py	3690	-
+health	py	tools/hw.py	3703	-
+_health	py	tools/hw.py	3709	-
+recover	py	tools/hw.py	3751	-
+_RunError	py	tools/hw.py	3771	-
+run_stop_s	py	tools/hw.py	3775	-
+run_tool	py	tools/hw.py	3781	-
+run_agent	py	tools/hw.py	3839	-
+sim_core_bytes	py	tools/hw.py	3863	-
+_sim_core_parse	py	tools/hw.py	3869	-
+Sim	py	tools/hw.py	3875	-
+sim_from	py	tools/hw.py	4251	-
+parse	py	tools/hw.py	4297	-
+_b	py	tools/hw.py	4336	-
+run	py	tools/hw.py	4342	-
+main	py	tools/hw.py	4407	-
+now	py	tools/hw_bridge.py	30	-
+read	py	tools/hw_bridge.py	34	-
+write	py	tools/hw_bridge.py	39	-
+Bridge	py	tools/hw_bridge.py	46	-
+handler	py	tools/hw_bridge.py	291	-
+main	py	tools/hw_bridge.py	344	-
 shader_opaque	py	tools/occ_proxy.py	33	-
 dec_normal	py	tools/occ_proxy.py	52	-
 load_models	py	tools/occ_proxy.py	58	-
@@ -2647,6 +2860,9 @@ p1_words	py	tools/seam_gen.py	491	-
 carr	py	tools/seam_gen.py	496	-
 generate	py	tools/seam_gen.py	501	-
 main	py	tools/seam_gen.py	536	-
+parser	py	tools/soak.py	30	-
+Runner	py	tools/soak.py	52	-
+main	py	tools/soak.py	276	-
 parse	py	tools/telem_parse.py	23	-
 pct	py	tools/telem_parse.py	82	-
 summary	py	tools/telem_parse.py	86	-
@@ -2661,3 +2877,83 @@ parse_sections	py	tools/xbe_add_section.py	34	-
 add_section	py	tools/xbe_add_section.py	46	-
 main	py	tools/xbe_add_section.py	109	-
 parse	py	tools/xbe_info.py	2	-
+ppath	py	tools/xbox_agent.py	28	-
+load_cfg	py	tools/xbox_agent.py	55	-
+log	py	tools/xbox_agent.py	65	-
+ip_bytes	py	tools/xbox_agent.py	75	-
+local_ipv4s	py	tools/xbox_agent.py	78	-
+prefix_len	py	tools/xbox_agent.py	88	-
+Net	py	tools/xbox_agent.py	94	-
+ftp	py	tools/xbox_agent.py	237	-
+ftp_up	py	tools/xbox_agent.py	240	-
+xbmc_path	py	tools/xbox_agent.py	244	-
+xbmc_http	py	tools/xbox_agent.py	247	-
+wait_until	py	tools/xbox_agent.py	255	-
+need_console	py	tools/xbox_agent.py	264	-
+c_status	py	tools/xbox_agent.py	267	-
+c_ping	py	tools/xbox_agent.py	268	-
+c_peek	py	tools/xbox_agent.py	272	-
+c_peek_many	py	tools/xbox_agent.py	278	-
+c_poke	py	tools/xbox_agent.py	291	-
+c_slow	py	tools/xbox_agent.py	298	-
+c_ab	py	tools/xbox_agent.py	305	-
+c_screenshot	py	tools/xbox_agent.py	306	-
+c_capture	py	tools/xbox_agent.py	307	-
+c_reboot	py	tools/xbox_agent.py	317	-
+c_wait	py	tools/xbox_agent.py	321	-
+c_ftp_ls	py	tools/xbox_agent.py	326	-
+c_ftp_get	py	tools/xbox_agent.py	329	-
+c_ftp_put	py	tools/xbox_agent.py	333	-
+c_launch	py	tools/xbox_agent.py	338	-
+c_fetch_shots	py	tools/xbox_agent.py	343	-
+c_deploy_ftp	py	tools/xbox_agent.py	354	-
+c_restart	py	tools/xbox_agent.py	383	-
+c_reload_config	py	tools/xbox_agent.py	387	-
+upload	py	tools/xbox_agent.py	393	-
+c_upload	py	tools/xbox_agent.py	432	-
+c_scene_copy	py	tools/xbox_agent.py	434	-
+keep_good	py	tools/xbox_agent.py	448	-
+c_launch_net	py	tools/xbox_agent.py	455	-
+pong	py	tools/xbox_agent.py	459	-
+c_deploy_net	py	tools/xbox_agent.py	461	-
+c_load_map	py	tools/xbox_agent.py	496	-
+c_record	py	tools/xbox_agent.py	517	-
+c_play	py	tools/xbox_agent.py	520	-
+download	py	tools/xbox_agent.py	527	-
+c_dir	py	tools/xbox_agent.py	552	-
+c_get	py	tools/xbox_agent.py	559	-
+c_bench	py	tools/xbox_agent.py	562	-
+c_sweep	py	tools/xbox_agent.py	582	-
+c_eping	py	tools/xbox_agent.py	611	-
+c_epeek	py	tools/xbox_agent.py	617	-
+c_ereset	py	tools/xbox_agent.py	622	-
+c_vpad	py	tools/xbox_agent.py	627	-
+c_rumble	py	tools/xbox_agent.py	630	-
+c_press	py	tools/xbox_agent.py	635	-
+c_io	py	tools/xbox_agent.py	651	-
+c_install_task	py	tools/xbox_agent.py	661	-
+c_dump	py	tools/xbox_agent.py	700	-
+build_syms	py	tools/xbox_agent.py	725	-
+sym_addr	py	tools/xbox_agent.py	738	-
+peek_bytes	py	tools/xbox_agent.py	743	-
+poke_bytes	py	tools/xbox_agent.py	747	-
+c_settings	py	tools/xbox_agent.py	772	-
+guard_event	py	tools/xbox_agent.py	810	-
+guard_eping	py	tools/xbox_agent.py	813	-
+guard_loop	py	tools/xbox_agent.py	816	-
+c_guard	py	tools/xbox_agent.py	837	-
+c_autorecover	py	tools/xbox_agent.py	841	-
+c_crashtest	py	tools/xbox_agent.py	844	-
+c_erelaunch	py	tools/xbox_agent.py	847	-
+c_ccmd	py	tools/xbox_agent.py	851	-
+c_mbench	py	tools/xbox_agent.py	854	-
+_summ	py	tools/xbox_agent.py	865	-
+c_matrix	py	tools/xbox_agent.py	883	-
+status_dict	py	tools/xbox_agent.py	912	-
+housekeeping	py	tools/xbox_agent.py	924	-
+housekeeping_loop	py	tools/xbox_agent.py	947	-
+write_status	py	tools/xbox_agent.py	952	-
+status_loop	py	tools/xbox_agent.py	960	-
+fail_inflight	py	tools/xbox_agent.py	969	-
+mailbox	py	tools/xbox_agent.py	981	-
+keys	py	tools/xbox_agent.py	1011	-

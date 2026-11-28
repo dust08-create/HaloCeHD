@@ -1143,6 +1143,23 @@ dbg_draw_overlay:
 %ifdef PLAYTEST
     call    pt_draw                       ; snapshot notice, build tag in the pause menu
 %endif
+%ifdef SHB_DEV
+    cmp     dword [OCC_shb_padon], 0      ; task 215: the owner's shadow-batch switch label, always visible (src/shd_batch.c)
+    je      .nshb
+    cmp     word [OCC_shb_ltext], 0
+    je      .nshb
+    pushad
+    pushfd
+    mov     dword [st_draw_text], OCC_shb_ltext
+    mov     dword [st_draw_bounds], st_shb_bounds
+    cmp     dword [g_st_x1], 632
+    je      .sb4
+    mov     dword [st_draw_bounds], st_shb_bounds_w
+.sb4:call   .draw
+    popfd
+    popad
+.nshb:
+%endif
     mov     al, [set_stats]
     or      al, [set_pstats]
     jz      .r
@@ -1232,6 +1249,14 @@ st_cap_bounds: dw 220, 120, 260, 632      ; capture prompt
     FR_GUARD_BEGIN st_cap_bounds_w
 st_cap_bounds_w: dw 293, 303, 347, 985    ; same, 1138x640 layout
     FR_GUARD_END st_cap_bounds_w
+%ifdef SHB_DEV
+    FR_GUARD_BEGIN st_shb_bounds
+st_shb_bounds:   dw 428, 150, 450, 632    ; task 215: the shadow-batch switch label (bottom, right of the motion sensor; 210d's slot)
+    FR_GUARD_END st_shb_bounds
+    FR_GUARD_BEGIN st_shb_bounds_w
+st_shb_bounds_w: dw 580, 240, 606, 985    ; same, 1138x640 layout
+    FR_GUARD_END st_shb_bounds_w
+%endif
     FR_GUARD_BEGIN st_lbounds
 st_lbounds:   dw 0, 0, 0, 0               ; current overlay line
     FR_GUARD_END st_lbounds

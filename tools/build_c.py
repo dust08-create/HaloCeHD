@@ -8,7 +8,7 @@ usage: python3 tools/build_c.py <gen dir>"""
 import os, re, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORG = 0x3B5000
-OCC_OFF = 0x17D40 # Release C offset; keep 64-byte alignment.
+OCC_OFF = 0x178C0 # Release C offset: smallest 64-byte-aligned gap after the asm part (O2).
 OCC_OFF_DEBUG = 0x1D000 # TELEM (including ptagent) C offset.
 OCC_OFF_FR = 0x1D000 # FLIGHTREC C offset (telem).
 OCC_OFF_PT = 0x1A000 # Playtest C offset; ptagent uses TELEM offset.
@@ -21,7 +21,8 @@ OCC_MAX = 0x24000 # Standalone builder default; build.py supplies flavour-specif
 CFLAGS = ['-m32', '-march=pentium3', '-mtune=pentium3', '-msse', '-mno-sse2', '-mfpmath=sse', '-O2',
           '-ffreestanding', '-fno-builtin', '-fno-pic', '-fno-pie', '-fno-stack-protector',
           '-fno-asynchronous-unwind-tables', '-fno-unwind-tables', '-fsingle-precision-constant',
-          '-mstackrealign', '-fno-tree-loop-distribute-patterns', '-Wall', '-Wno-unused-variable']
+          '-mstackrealign', '-fno-tree-loop-distribute-patterns', '-Wall', '-Wno-unused-variable',
+          '-Werror=frame-larger-than=4096']   # error above 4 KB of stack frame in every flavour
 
 # H720_CC selects gcc (default) or clang; H720_COPT defaults to -O2.
 # Clang omits -fsingle-precision-constant and -fno-tree-loop-distribute-patterns.
