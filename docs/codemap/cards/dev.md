@@ -13,9 +13,8 @@ Release cave: <span title="30532 bytes">29.8 KB</span> (includes alignment).
 - `put_hex8_a` — put_hex8_a: writes an eight-digit hexadecimal value into an ASCII diagnostic string (src/asm/60_debug_tools.asm:996)
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
 - `f_close` — f_close: closes a nonzero file handle while marking synchronous file work as busy (src/asm/60_debug_tools.asm:147)
-- `put_dec4_a` — put_dec4_a: writes a four-digit file sequence number while constructing capture names (src/asm/60_debug_tools.asm:974)
-- `put_str_w` — put_str_w: converts and appends an ASCII label to screen-space text (src/asm/60_debug_tools.asm:1567)
-- 237 more supporting routines; request `--card dev --routine NAME` for a contract.
+- `tl_zero` — tl_zero: clears development recorder pool capacity (src/dev/telem.c:220)
+- 238 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
@@ -66,6 +65,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 - D-arch-7: use console-calibrated instruction, branch and cache estimates only for relative CPU regressions, never as absolute milliseconds or NV2A timing. [no check yet]
 - D-proc-32: keep dev-only code in src/dev and compile its shared release hooks empty. [no check yet]
+- D-proc-74: the screenshot copy moves to the GPU / DMA for speed; only simultaneous writes to the same surface matter; keep its memory down (issue #50). [no check yet]
 
 ## Mechanical flags
 
@@ -77,7 +77,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - telem_frame: 59 lines, 38 branches (threshold 120 lines / 20 branches)
 - 20 buffers with unknown size
 - 28 hooks without named containing stock functions
-- 2 rules with no check
+- 3 rules with no check
 
 ## Technique
 
