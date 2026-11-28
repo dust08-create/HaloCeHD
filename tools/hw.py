@@ -1915,8 +1915,14 @@ def modrel():
     """this checkout relative to proj() ('mod', 'HaloCeHD', ...): a local= path written as mod/... means this checkout.
     Computed per call (tests and HW_AGENT_DIR move proj()); 'mod' when the checkout is not inside proj()."""
     try: r = os.path.relpath(MOD, proj()).replace('\\', '/')
-    except ValueError: return 'mod'                                    # another drive
-    return 'mod' if r == '.' or r.startswith('../') or r == '..' or os.path.isabs(r) else r
+    except ValueError: r = '..'                                        # another drive
+    if r == '.' or r.startswith('../') or r == '..' or os.path.isabs(r):
+        global _MODREL_WARNED
+        if not _MODREL_WARNED:
+            _MODREL_WARNED = True; sys.stderr.write("hw: checkout outside the project; assuming the agent's folder is mod/\n")
+        return 'mod'
+    return r
+_MODREL_WARNED = False
 
 
 def _cname(name):
@@ -1951,9 +1957,12 @@ def ls(path=''):
 def _local(rel):
     """local= of the agent (relative to proj(), forward slashes) and its path here"""
     rel = str(rel).replace('\\', '/')
-    if os.path.isabs(rel) or rel.startswith('/') or re.match(r'^[A-Za-z]:', rel) or '..' in rel.split('/'): raise HwError('local=%s: a path relative to %s (e.g. mod/telemetry/x.bin)' % (rel, proj()))
+    if os.path.isabs(rel) or rel.startswith('/') or any(p == '..' or ':' in p for p in rel.split('/')): raise HwError('local=%s: a path relative to %s (e.g. mod/telemetry/x.bin)' % (rel, proj()))
     if rel == 'mod' or rel.startswith('mod/'): rel = modrel() + rel[3:]     # mod/ = this checkout, whatever its folder name
-    return rel, os.path.join(proj(), *rel.split('/'))
+    here = os.path.join(proj(), *rel.split('/'))
+    if not os.path.realpath(here).startswith(os.path.realpath(proj()) + os.sep):    # also a symlink out of proj()
+        raise HwError('local=%s: resolves outside %s' % (rel, proj()))
+    return rel, here
 
 
 def get(name, local=None, overwrite=False):
