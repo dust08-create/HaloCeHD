@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # BUG-021 verification on M0 (Cell M condition). usage: b21n.py BUDGET_S ; env HW_OWNER/HW_TOKEN. State ~/b21n_state.json, log ~/b21n_log.txt
 import subprocess, sys, time, json, os
-MOD=os.path.expanduser('~/mnt/Halo720Project/mod'); os.chdir(MOD)
+MOD=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); os.chdir(MOD)   # this checkout
 SP=os.path.expanduser('~/b21n_state.json'); LP=os.path.expanduser('~/b21n_log.txt')
 IDLE,RELOAD,SAMPLE,CYCLES,TAIL=360,180,60,3,120
 t_start=time.time(); budget=float(sys.argv[1])

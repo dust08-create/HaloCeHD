@@ -90,8 +90,8 @@ FAST_JOBS['test_check_alloc'] = 'tests/test_check_alloc.py'
 FAST_JOBS['test_uc_wcread'] = 'tests/test_uc_wcread.py'      # task 044b (#44 rule 4): the guest-read trap on write-combined memory (C hook)
 FAST_JOBS['check_stack'] = 'tests/check_stack.py'           # task 044a (#44 rule 2b): asm sub esp above 4096
 FAST_JOBS['test_check_stack'] = 'tests/test_check_stack.py'
-# --tier quick (task 048c, pre-merge): release + telem only; a HEAVY suite (one run over ~300 s in the 048a gate logs,
-# /home/claude/048a_gate/summary.txt) runs on HEAVY_FLAVOUR only. The default 'full' tier is the nightly matrix, unchanged.
+# --tier quick (task 048c, pre-merge): release + telem only; a HEAVY suite (one run over ~300 s in the 048a gate logs)
+# runs on HEAVY_FLAVOUR only. The default 'full' tier is the nightly matrix, unchanged.
 HEAVY = {'gpu', 'contrast', 'seammodel', 'geaa_stress'}
 HEAVY_FLAVOUR = TEL
 TIER_TEXT = {'full': 'full (every suite on every flavour it supports; nightly)',
