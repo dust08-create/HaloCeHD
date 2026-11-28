@@ -16,7 +16,8 @@ Run from mod/ in the PC's Linux VM (stdlib only, Python 3.10). Every command pri
   python3 tools/hw.py ... vpad ports=0,3 [exclusive=3] | vpad off | pads       virtual pads on empty ports (task 023; telem / pta builds)
   python3 tools/hw.py ... peek ADDR|SYM [LEN] | poke ADDR|SYM HEX [--no-verify] [--allow-guarded] [--code]
                           (--code = GAME CODE: the agent writes with CR0.WP cleared; without it a poke into the read-only image code
-                           0x11000..0x180E40 / 0x1AF3E0..0x1CF4E0 is refused here, it would fault the console; telem / study / ptagent builds)
+                           0x11000..0x180E40 / 0x1AF3E0..0x1CF4E0 or read-only data (.rdata, DOLBY) is refused here, it would fault
+                           the console; telem / study / ptagent builds)
   python3 tools/hw.py ... player | core-save | core-load [expect=X,Y,Z] [tol=0.01]   (one core slot per console!)
   python3 tools/hw.py ... ls [PATH] | get NAME [local=mod/...] [overwrite=true] | put LOCAL NAME [overwrite=true]
   python3 tools/hw.py ... scene-put NAME [local=mod/telemetry/scenes/NAME.bin] [overwrite=true]   PC -> D:\\scene_NAME.bin (telem builds)
@@ -86,8 +87,9 @@ ALLOW_GUARDED = START_PAUSE = False
 GUARD = (0x2E40C0, 0x2E4300)                       # player settings + pointers: never poke wholesale (HW crash 10-24)
 # the stock image's READ-ONLY code (XBE section flags without 'writable': .text 0x16, XNET 0x26, BINK* 0x36 / 0x16 / 0x6; re/names.tsv
 # xbe_text_section / xbe_xnet_section). A plain `poke` into it FAULTS the console (HW 11-23: write fault at 0x71D00 inside the agent's poke
-# handler; CR0.WP is set); `poke ADDR HEX --code` is the agent's code poke (K packet).
-CODE_RANGES = ((0x11000, 0x180E40), (0x1AF3E0, 0x1CF4E0))
+# handler; CR0.WP is set); `poke ADDR HEX --code` is the agent's code poke (K packet). The read-only data sections .rdata and DOLBY
+# (flags 0x6; xbe_rdata_section / xbe_dolby_section) are refused the same way (src/dev/telem.c tl_ro has the same four ranges).
+CODE_RANGES = ((0x11000, 0x180E40), (0x1AF3E0, 0x1CF4E0), (0x1D6620, 0x1F1250), (0x3A5FA0, 0x3ACD38))
 CODE_MAX = 0x1F1260                                # the console's code poke accepts [0x10000, CODE_MAX) (telem.c TL_CODE_LO / TL_CODE_HI)
 REQ, GAME_GLOBALS, GAME_TIME = 0x2E36CC, 0x27629C, 0x2F8CA0           # the retail RE notes 2c / 2d
 PLAYERS_G, PLAYERS, OBJECTS, PCONTROL = 0x2FAD20, 0x2FAD28, 0x2FC6AC, 0x276794   # the retail RE notes 2d player chain
@@ -1048,7 +1050,10 @@ def in_code(a, n): return any(a < hi and a + n > lo for lo, hi in CODE_RANGES)
 
 
 def _code_refusal(what, a, n):
-    return HwError('%s %#x+%d lies in the game CODE (read-only: XBE section flags 0x16, CR0.WP set): a plain poke would fault the console (HW 11-23 at 0x71D00). Use `poke ADDR HEX --code` '
+    if a >= CODE_MAX:                              # DOLBY: read-only data above .data, outside the code poke's range too
+        return HwError('%s %#x+%d lies in a read-only section of the game image (DOLBY, XBE flags 0x6, CR0.WP set): a plain poke would fault the console; '
+                       'the code poke (--code) covers only 0x10000..%#x' % (what, a, n, CODE_MAX))
+    return HwError('%s %#x+%d lies in the game CODE or read-only data (XBE section flags without writable, CR0.WP set): a plain poke would fault the console (HW 11-23 at 0x71D00). Use `poke ADDR HEX --code` '
                    '(the agent\'s code poke: write protect cleared, interrupts off, read back; telem / study / ptagent builds that answer the K packet)' % (what, a, n))
 
 

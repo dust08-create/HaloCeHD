@@ -553,6 +553,20 @@ class Console(unittest.TestCase):
     def test_pause_not_in_game(s):
         s.start('menu'); s.assertRaisesRegex(hw.HwError, 'not in game', hw.pause)
 
+    def test_poke_into_read_only_data_is_refused(s):
+        # .rdata 0x1D6620..0x1F1250 and DOLBY 0x3A5FA0..0x3ACD38 (XBE flags 0x6, not writable): a plain poke would fault like one into code
+        s.start('game', 'b30')
+        for a, hx in ((0x1D6620, '00'), (0x1D661F, '0000'), (0x1F124F, '00'), (0x1E0000, '01020304')):
+            s.assertRaisesRegex(hw.HwError, 'game CODE or read-only data.*--code', hw.poke, a, hx)
+        for a, hx in ((0x3A5FA0, '00'), (0x3A5F9F, '0000'), (0x3ACD37, '00')):
+            s.assertRaisesRegex(hw.HwError, 'DOLBY.*covers only', hw.poke, a, hx)
+            s.assertRaisesRegex(hw.HwError, 'outside the image', hw.poke, a, hx, code=True)          # nor can the code poke reach DOLBY
+        s.assertRaisesRegex(hw.HwError, 'read-only', hw.poke_many, [(0x3B5000, '01'), (0x1E0000, '00')])  # all-or-nothing: nothing sent
+        s.assertFalse(s.cmds('poke')); s.assertFalse(s.cmds('cpoke'))
+        hw.poke(0x1D661F, '01'); hw.poke(0x1F1250, '02'); hw.poke(0x3A5F9F, '03'); hw.poke(0x3ACD38, '04')   # the bytes just outside
+        s.assertEqual(len(s.cmds('poke')), 4)
+        r = hw.poke(0x1E0000, 'aa', code=True); s.assertEqual(r['readback'], 'aa')                        # .rdata lies inside the code poke's range
+
     def test_poke_into_code_needs_the_code_flag(s):
         # HW 11-23 (0x71D00): a plain poke into the game's read-only code faults the console: refused on the PC side, nothing sent; `--code` sends the agent's code poke
         s.start('game', 'b30')

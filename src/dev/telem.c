@@ -334,6 +334,8 @@ static u32 tl_readable(u32 addr, u32 len);
 static void tl_send(const void *b, u32 n, struct ws_sockaddr_in *to);
 /* ---- Code poke. The stock image's code is read-only: .text VA 0x11000..0x180E40 (XBE flags 0x16 = executable, not writable) and
  * XNET..BINK32M 0x1AF3E0..0x1CF4E0 (re/names.tsv xbe_text_section / xbe_xnet_section); a plain store into it faults (CR0.WP is set).
+ * So do the read-only data sections .rdata 0x1D6620..0x1F1250 and DOLBY 0x3A5FA0..0x3ACD38 (flags 0x6; xbe_rdata_section /
+ * xbe_dolby_section): a plain 'W' refuses all four (tl_ro).
  * Like the mod's own patches (10_core_hooks.asm install_mem_handler_patch, tl_kbc_patch below): interrupts off, CR0.WP (bit 16) cleared
  * around the store, CR0 and EFLAGS back. Never faults: out of range or a page MmIsAddressValid refuses = an error status, nothing written.
  * 'K' u32 addr, u32 len (1..51), bytes -> 'k' u32 addr, u8 status, bytes read back (empty unless the write was made). status 0 ok,
@@ -344,7 +346,16 @@ static void tl_send(const void *b, u32 n, struct ws_sockaddr_in *to);
 #define TL_TEXT_HI 0x180E40u
 #define TL_LIB_LO 0x1AF3E0u                  /* XNET + BINK* sections: executable, not writable either (the PC's CODE_RANGES in tools/hw.py) */
 #define TL_LIB_HI 0x1CF4E0u
+#define TL_RDATA_LO 0x1D6620u                /* .rdata and DOLBY: read-only data (flags 0x6) */
+#define TL_RDATA_HI 0x1F1250u
+#define TL_DOLBY_LO 0x3A5FA0u
+#define TL_DOLBY_HI 0x3ACD38u
 static u32 tl_overlaps(u32 a, u32 l, u32 lo, u32 hi) { return l && a < hi && (a >= lo || l > lo - a); }   /* [a, a + l) meets [lo, hi), no u32 wrap */
+static u32 tl_ro(u32 a, u32 l)                /* [a, a + l) touches a read-only section of the image (the PC's CODE_RANGES in tools/hw.py) */
+{
+    return tl_overlaps(a, l, TL_TEXT_LO, TL_TEXT_HI) || tl_overlaps(a, l, TL_LIB_LO, TL_LIB_HI) ||
+           tl_overlaps(a, l, TL_RDATA_LO, TL_RDATA_HI) || tl_overlaps(a, l, TL_DOLBY_LO, TL_DOLBY_HI);
+}
 static void tl_codepoke(u8 *buf, s32 n, struct ws_sockaddr_in *from)
 {
     u32 addr = *(u32 *)(buf + 5), len = *(u32 *)(buf + 9), st = 0, i, cr0, fl;
@@ -450,12 +461,12 @@ static void tl_poll(void)
             /* peek / poke (debug build): 'M' u32 addr, u32 len -> 'm' u32 addr + bytes (<= 1024);
              * 'W' u32 addr, u32 len, bytes (<= 51: the receive buffer is 64 bytes) -> 'w' u32 addr + bytes
              * read back. The PC takes addresses from the build's .map; a bad address faults the console.
-             * 'W' is a plain store, so a 'W' into the read-only code would fault in the tl_copy below (hardware 11-23: a poke at
+             * 'W' is a plain store, so a 'W' into the read-only code or data (tl_ro) would fault in the tl_copy below (hardware 11-23: a poke at
              * 0x71D00 raised C0000005, write, EIP in this loop). Such a 'W' is refused with the empty reply, nothing written;
              * game code goes through 'K' (tl_codepoke). */
             u32 addr = *(u32 *)(buf + 5), len = *(u32 *)(buf + 9);
             u32 wl = len > (u32)n - 13u ? (u32)n - 13u : len;   /* the bytes a 'W' would store */
-            u32 ro = buf[4] == 'W' && (tl_overlaps(addr, wl, TL_TEXT_LO, TL_TEXT_HI) || tl_overlaps(addr, wl, TL_LIB_LO, TL_LIB_HI));
+            u32 ro = buf[4] == 'W' && tl_ro(addr, wl);
             if (!tl_rep) tl_rep = EXALLOC(9 + 1024 + 16);
             if (!ro && addr >= 0x10000u && tl_rep && tl_readable(addr, len > 1024u ? 1024u : len)) {
                 if (buf[4] == 'W') { if (len > (u32)n - 13u) len = (u32)n - 13u; tl_copy((void *)addr, buf + 13, len); }

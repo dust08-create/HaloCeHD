@@ -236,9 +236,7 @@ CODE_VA, CODE_STOCK = 0x64F90, bytes.fromhex('83ec508b5424')
 try: E.mu.mem_read(CODE_VA, 6)
 except Exception: E.mu.mem_map(0x64000, 0x1000)               # the stock .text page (the emulator may not carry the stock image)
 E.mu.mem_write(CODE_VA, CODE_STOCK)
-UNMAPPED = 0x1E0000
-try: E.mu.mem_read(UNMAPPED, 1); UNMAPPED = None
-except Exception: pass
+PNP = 0x1E0000                                                 # a page inside [0x10000, 0x1F1260) (.rdata) made NOT PRESENT for the status-2 checks
 def kpoke(addr, data, ln=None):
     n0 = len(sent); inbox.append((b'HTLMK' + struct.pack('<II', addr, len(data) if ln is None else ln) + data, PC)); frame()
     r = [p for p, _ in sent[n0:] if p[4:5] == b'k']; return r[0] if len(r) == 1 else None
@@ -260,8 +258,20 @@ k = kpoke(CODE_VA, CODE_STOCK[:3]); check('K: the original bytes back (restore p
 g0 = E.mem(S['g_slow_pm'], 4)
 k = kpoke(S['g_slow_pm'], b'\x01\x02\x03\x04'); check('K: outside the image (the cave) -> status 1, nothing written, no bytes', k is not None and k[9] == 1 and len(k) == 10 and E.mem(S['g_slow_pm'], 4) == g0, k and k.hex())
 k = kpoke(0x1F125F, b'\x01\x02'); check('K: straddles the end of the image range -> status 1', k is not None and k[9] == 1)
-if UNMAPPED:
-    k = kpoke(UNMAPPED, b'\x90'); check('K: page not present (MmIsAddressValid) -> status 2, no access', k is not None and k[9] == 2 and len(k) == 10, k and k.hex())
+# status 2: the kernel says the page is not present AND Unicorn has no page there, so any access to it would stop the emulator
+mmv_k = E.stubs[0x80030AE0]
+E.stubs[0x80030AE0] = ('MmIsAddressValid', 1, lambda a: 0 if PNP <= a[0] < PNP + 0x1000 else mmv_k[2](a))
+try: pnp_save = bytes(E.mu.mem_read(PNP, 0x1000))
+except Exception: pnp_save = None
+if pnp_save is not None: E.mu.mem_unmap(PNP, 0x1000)
+try: E.mu.mem_read(PNP, 1); pnp_gone = False
+except Exception: pnp_gone = True
+check('K: test page 0x%X is unmapped in the emulator and refused by MmIsAddressValid' % PNP, pnp_gone and E.stubs[0x80030AE0][2]([PNP]) == 0 and E.stubs[0x80030AE0][2]([PNP - 1]) == 1)
+k = kpoke(PNP + 0x10, b'\x90\x90'); check('K: page not present (MmIsAddressValid) -> status 2, no access, no bytes', k is not None and k[9] == 2 and len(k) == 10, k and k.hex())
+pv = E.mem(PNP - 1, 1)
+k = kpoke(PNP - 1, b'\x90\x90'); check('K: starts on a present page, ends on the missing one -> status 2, the present byte untouched', k is not None and k[9] == 2 and len(k) == 10 and E.mem(PNP - 1, 1) == pv, k and k.hex())
+if pnp_save is not None: E.mu.mem_map(PNP, 0x1000); E.mu.mem_write(PNP, pnp_save)
+E.stubs[0x80030AE0] = mmv_k
 k = kpoke(CODE_VA, b'', 0); check('K: length 0 -> status 3', k is not None and k[9] == 3)
 k = kpoke(CODE_VA, b'\xCC' * 4, 52); check('K: length beyond the packet / 51 -> status 3, nothing written', k is not None and k[9] == 3 and E.mem(CODE_VA, 6) == CODE_STOCK)
 # address + length that wraps around 32 bits, and the boundaries of the allowed range
@@ -283,6 +293,14 @@ k = kpoke(CODE_VA, CODE_STOCK[:3]); check('K: restored again', k is not None and
 del code_stores[:]
 w = wpoke(CODE_VA, bytes.fromhex('c20400')); check('W into read-only code: refused (empty reply), no store reached the code (it used to fault)', w is not None and len(w) == 9 and E.mem(CODE_VA, 6) == CODE_STOCK and not code_stores, w and w.hex())
 E.mu.hook_del(h_store)
+ro_stores = []
+def _ro_store(uc, access, addr, size, value, ud): ro_stores.append(addr)
+for lo, hi, nm in ((0x1D6620, 0x1F1250, '.rdata'), (0x3A5FA0, 0x3ACD38, 'DOLBY')):     # read-only data (XBE flags 0x6): a plain W is refused like code
+    hs = [E.mu.hook_add(UC_HOOK_MEM_WRITE, _ro_store, begin=lo, end=hi - 1)]; del ro_stores[:]
+    rs = [wpoke(a, b'\x5A' * n) for a, n in ((lo, 1), (lo - 1, 2), (hi - 1, 1), ((lo + hi) // 2 & ~3, 4))]
+    check('W into %s (0x%X..0x%X, edges and middle): refused (empty reply), no store reached it' % (nm, lo, hi), all(r is not None and len(r) == 9 for r in rs) and not ro_stores, ([r and r.hex() for r in rs], [hex(a) for a in ro_stores]))
+    for h in hs: E.mu.hook_del(h)
+w = wpoke(0x1D661C, b'\x11\x22\x33\x44'); check('W just below .rdata (0x1D661C, 4 bytes): unchanged behaviour (written, read back)', w is not None and w[9:13] == b'\x11\x22\x33\x44', w and w.hex())
 w = wpoke(S['g_slow_pm'], struct.pack('<I', 555)); check('W outside the code: unchanged behaviour (written, read back)', E.r32(S['g_slow_pm']) == 555 and w is not None and w[9:13] == struct.pack('<I', 555))
 E.w32(S['g_slow_pm'], 1234)
 cmd(6, 0); frame()

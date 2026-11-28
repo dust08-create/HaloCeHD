@@ -91,6 +91,10 @@ def prefix_len(a, b):
 
 from fr_log import Recorder
 
+# packet kinds the PC sends: one heard from any address but the console's is our own send looping back. 'K' is both the PC's code
+# poke and the console's crash report (from the console's address); without a local IPv4 (tx key '') only this list catches the loopback.
+OWN_KINDS = (b'H', b'C', b'P', b'M', b'W', b'U', b'L', b'X', b'Y', b'G', b'E', b'I', b'O', b'Q', b'Z', b'F', b'K')
+
 class Net:
     def __init__(s):
         s.rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -165,7 +169,7 @@ class Net:
             except OSError: continue                            # Windows: ICMP port unreachable echoes
             if data[:4] != MAGIC or len(data) < 5: continue
             k = data[4:5]
-            if k in (b'H', b'C', b'P', b'M', b'W', b'U', b'L', b'X', b'Y', b'G', b'E', b'I', b'O', b'Q', b'Z', b'F') and frm[0] != CFG['console_ip']: continue   # our own broadcasts looping back
+            if k in OWN_KINDS and frm[0] != CFG['console_ip']: continue   # our own broadcasts looping back
             if frm[0] in s.tx: continue
             s.st['last_rx'] = now
             if s.st['heard_from'] != frm[0]:
