@@ -308,11 +308,11 @@
   tf_ref, Encoder, Simulator, Metrics, SeamMask, MissedEdges113, HwcapSeam, BurstScoring, CostModel, G0Register, SeamSweep, SeamSweepValidity, Seam068Colour, SweepValidity099, SweepLean108, SweepInplace109
 - `tests/test_build.py` (117 lines): Targeted compiler-level, tag isolation and manifest regression tests (no hardware).
   BuildTests
-- `tests/test_check_alloc.py` (202 lines): !/usr/bin/env python3
+- `tests/test_check_alloc.py` (203 lines): !/usr/bin/env python3
   sites, write_tree, run_tree, Strip, Sites, Judge, CliExit
-- `tests/test_check_hotpath.py` (91 lines): !/usr/bin/env python3
+- `tests/test_check_hotpath.py` (92 lines): !/usr/bin/env python3
   offenders, HotPathCheck
-- `tests/test_check_stack.py` (167 lines): !/usr/bin/env python3
+- `tests/test_check_stack.py` (168 lines): !/usr/bin/env python3
   run_tree, Literals, Reservations, Scan, _tree, CliExit, CFrameFlag
 - `tests/test_crashlog.py` (127 lines): Host tests for slot parsing and PC archival; no console access.
   history, CrashlogTests
@@ -402,7 +402,7 @@
   vsh, p1_words, carr, generate, main
 - `tools/seam_slog.py` (18 lines): !/usr/bin/env python3
 
-- `tools/soak.py` (301 lines): !/usr/bin/env python3
+- `tools/soak.py` (302 lines): !/usr/bin/env python3
   parser, Runner, main
 - `tools/telem_parse.py` (167 lines): !/usr/bin/env python3
   parse, pct, summary, dump_windows, dump_events, jsummary, csv

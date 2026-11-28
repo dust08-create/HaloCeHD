@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """rt74_read.py builds/<tag>.map [frames=60] | --file <dump.bin> [builds/<tag>.map] : task 074 render-target map probe (telem builds from
-v2.15-rt74a; src/asm/62_telem.asm rt74_*; docs/design/render-targets.md section 6).
+v2.15-rt74a; src/dev/62_telem.asm rt74_*).
 Console traffic: ONE poke (arm N frames) and, after a sleep, ONE 1 KB peek (no polling, BUG-040). Run from mod/ under the
 lease: python3 tools/hw.py run -- tools/measure/rt74_read.py builds/<tag>.map 60
 The raw block is saved to telemetry/rt74_<time>.bin; --file decodes a saved block offline (no console)."""
@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) 
 
 PHASES = ['WB', 'SKY', 'PREP', 'OBJ', 'BSP1', 'FLR', 'LGT', 'DC1', 'SHD', 'DC2', 'SPL', 'P1', 'P2', 'P3', 'P4', 'TRS', 'P6',
           'FXP', 'TR1', 'WAT', 'TR2', 'FOG', 'POST', 'SCOPEA', 'SCOPEB', 'PRESENT']
-# callers (return addresses) of 0x7E8A0 / 0x7E790 in the stock xbe -> owner (render-targets.md section 2)
+# callers (return addresses) of 0x7E8A0 / 0x7E790 in the stock xbe -> owner (render-targets study, section 2)
 CALLERS = {0x5B178: 'object shadow end (5AE60)', 0x622E3: 'BSP pass cb 0x622C0 -> screen', 0x64F79: 'water ripple gen end (64A20)',
            0x6544F: 'water draw: tex 6 (64F90)', 0x686D5: 'glass dynamic mirror: tex 1 (66510 group)', 0x6A5F3: 'shadow helper -> screen (6A5D0)',
            0x6A64D: 'shadow blur: tex 2 (6A630)', 0x6A88B: 'shadow blur -> RT 3 (6A630)', 0x6AAD7: 'shadow caster -> RT 2 (6A910)',

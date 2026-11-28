@@ -7,7 +7,7 @@ different controller policies and machine models, and tabulate how close each ge
 Model (per frame, from the capture at 720p, levers 0): GPU(p) = gpu * (1 - F + F p) (F = pixel-bound share, unknown
 -> swept), the culler is not a lever any more (gov12 M0: it always runs, level 0, saves nothing; --occ-g and the "occ"
 output are kept for the interface), CPU x cpu scale (1.87 =
-stock 733 MHz, STATE.md ground truth), frame = max(CPU, GPU) rounded up to 60 Hz refreshes, >= the 30 FPS target."""
+stock 733 MHz, measured ground truth), frame = max(CPU, GPU) rounded up to 60 Hz refreshes, >= the 30 FPS target."""
 import os, sys, subprocess, argparse, json, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, '..', '..'))
 import telem_parse

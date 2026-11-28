@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""profile_analyse.py - task 140: rank STOCK functions by CPU share from the prof_isr histogram (src/prof.c, telem / study builds).
+"""profile_analyse.py - task 140: rank STOCK functions by CPU share from the prof_isr histogram (src/dev/prof.c, telem / study builds).
 
   python3 tools/measure/profile_analyse.py HIST.bin META.json [--export DIR] [--xbe base/defaultHaloCE.xbe] [--top 40] [--out result.json]
 
@@ -22,7 +22,7 @@ MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(MOD, 'tools')); sys.path.insert(0, os.path.join(MOD, 'tools', 're'))
 EXTRA = ('cave', 'burn', 'kernel_idle', 'kernel', 'other')
 EXPORTS = (os.path.join(MOD, 're', 'export'),)
-IDLE_RANGES = ((0xBB060, 0xBB160, 'IDLE vblank wait loop (gov10 HW profile, docs/DESIGN_HISTORY.md)'),)
+IDLE_RANGES = ((0xBB060, 0xBB160, 'IDLE vblank wait loop (gov10 HW profile)'),)
 SECTION_SUBSYS = (('D3DX', 'render'), ('D3D', 'render'), ('DSOUND', 'sound'), ('XNET', 'net'), ('BINK', 'video'), ('XPP', 'input'))
 SUBSYS_RULES = (  # (subsystem, regex on the name); first match wins
     ('pathfinding', r'path|nav_|sector'),
@@ -39,7 +39,7 @@ SUBSYS_RULES = (  # (subsystem, regex on the name); first match wins
     ('net', r'xnet|wsa|socket|^net_|recv|send|^halo_net'),
     ('input', r'input|gamepad'),
 )
-# address seeds (provisional: the gov10 HW stack profiles, docs/DESIGN_HISTORY.md 'First profile' / 'Game CPU breakdown')
+# address seeds (provisional: the gov10 HW stack profiles)
 SEEDS = {0x88B80: 'collision', 0x86F50: 'collision', 0x87EA0: 'collision', 0x1721B0: 'collision', 0x171AF0: 'collision', 0x172BF0: 'collision'}
 # inclusive roots: task 106a fa.c sites (their measured inclusive time = fa_mean) + the collision seeds
 ROOTS = {0x14A162: 'ai', 0x900E0: 'object update', 0x90950: 'object type update (movement physics + collision)', 0x108FD0: 'effects',
@@ -233,7 +233,7 @@ def analyse(hist, meta, funcs, secs=None, edges=None, top=40):
            'groups_inclusive': ({k: {'samples': round(v, 1), 'pct_work': pct(v, work)} for k, v in sorted(grp.items(), key=lambda x: -x[1])} if edges is not None else None),
            'notes': ['% all = share of every sample (wall CPU time incl. idle / burn); % work = share of CPU work (all minus idle minus the slow-down burn)',
                      'inclusive groups follow direct calls only (static graph): indirect calls (object-type tables, callbacks) are missed; fa_mean (task 106a) '
-                     'is the measured inclusive truth for its sites', 'names marked provisional must be checked before relying on them (CLAUDE.md RE rule)']}
+                     'is the measured inclusive truth for its sites', 'names marked provisional must be checked before relying on them (RE ledger rule)']}
     res['top'] = rows[:top]
     return res
 
@@ -249,7 +249,7 @@ def table(res, top=40):
         L.append('%4d %-9s %-44s %7.2f %7.2f %8.1f  %-22s %-14s %s' % (i + 1, r['addr'] or '-', (r['name'] or '')[:44], r.get('pct_all') or 0, r.get('pct_work') or 0,
                  r['samples'], r['trust'], (r.get('subsystem') or '') + ('*' if r.get('subsystem_by') == 'seed' else ''), r.get('group') or ''))
     L.append('exclusive by subsystem (% of work): ' + ', '.join('%s %.1f' % (k, v['pct_work'] or 0) for k, v in res['subsystems_exclusive'].items()))
-    L.append('* = subsystem from a provisional address seed (gov10 HW stack profile, docs/DESIGN_HISTORY.md), not from a name')
+    L.append('* = subsystem from a provisional address seed (gov10 HW stack profile), not from a name')
     if res.get('groups_inclusive'):
         L.append('inclusive by root group (static calls, % of work): ' + ', '.join('%s %.1f' % (k, v['pct_work'] or 0) for k, v in res['groups_inclusive'].items()))
     if res.get('fa'): L.append('fa (task 106a, measured inclusive us/frame): ' + ', '.join('%s %s' % (k, v) for k, v in res['fa'].items()))

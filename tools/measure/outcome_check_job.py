@@ -2,7 +2,7 @@
 """outcome_check_job.py - task 206 Part B: does a module DO what it is meant to do (D-proc-22: an OUTCOME check next to 'nothing changed / nothing crashed').
 A hw-bridge job (holds the pm lease) on edgeaa_job's rig: a saved scene, the HREC route played to an exact tick, game paused (frames still rendered),
 per config: the module's counters over 8 Presents + a screenshot. NO mod change: it only uses what main has; what is missing is listed in the output
-('NOT MEASURABLE') and in tasks/206-outcome-checks.md (gap list).
+('NOT MEASURABLE') and in the task 206 gap list.
 
   python3 tools/measure/outcome_check_job.py BUILD --module shadows|lights [--scenes battle1,b30_battle] [--ticks 45,120] [--route pan_only]
                                           [--dbg-view] [--thr 4] [--blur-px 150] [--tag NAME] [--max-loads 32]
@@ -20,7 +20,7 @@ SHADOWS (main: src/features/shadows.c, task 201 / 202). Configs per tick: normal
   blobs; skipped per frame >= small blobs - merged; skipped + kept <= volumes. The last walked volume rect (shd_S.vol, NDC) is drawn on the picture and
   tested against the blobs it overlaps (changed pixels outside the rect = the rect is wrong / would cut; rect area vs footprint = wasted saving): that is ONE
   shadow of N: a per-shadow rect list does not exist (gap).
-LIGHTS (main: asm 43_lights.asm + 45_occ_glue.asm, branch task/204-lights = src/features/lights.c). Configs per tick (as light_scissor_job): on | off (triangle
+LIGHTS (main: asm 43_lights.asm + 45_occ_glue.asm, branch task/204-lights = a C port). Configs per tick (as light_scissor_job): on | off (triangle
   clip off, POPT_LTRI 0x40) | scissors_off (0x42 off: every light pass draws unclipped) | on_again (the determinism control). The scissor is correct iff
   the lighting it removes is invisible: on vs scissors_off changes NO pixel beyond the control's noise; changed pixels = lit pixels outside the rect =
   WRONG, reported with their bbox and drawn. Counters (last frame, 49_gpu_markers): passes g_lsc_last_n, coverage % g_lsc_last_c, cone-bounded
@@ -38,7 +38,7 @@ for _p in ('tools', os.path.join('tools', 'aa_eval'), os.path.join('tools', 'mea
 THR_PX = 4.0 / 255
 BASE_NEED = ('g_b42_stop_tick', 'g_gov_en', 'set_popts', 'telem_apply_req', 'telem_applied', 'g_res_pending')
 HS_REC = {'render_shadows': 0x22113C, 'rasterizer_shadows_debug': 0x21FE98, 'rasterizer_shadows_convolution': 0x21FE70}   # re/hs_globals.tsv (record: +0 name*, +4 type, +8 value*)
-RENDER_SHADOWS_GATE = 0x1F869C                      # byte gating render_shadows 0x5B710 (docs/archive/NOTES_v2.14-gov6.md perf17); verified at run time by effect
+RENDER_SHADOWS_GATE = 0x1F869C                      # byte gating render_shadows 0x5B710 (v2.14-gov6 notes, perf17); verified at run time by effect
 SHD_FIELDS = ('blur_skip', 'blur_kept', 'rcv_skip', 'rcv_clip', 'rcv_pm', 'vol_pm', 'vol_n', 'clip_cyc')      # enum shd_stat (src/features/shadows.h)
 LGT_CTRS = (('passes', 'g_lsc_last_n'), ('coverage_pct_sum', 'g_lsc_last_c'), ('cone', 'g_lsc_last_k'), ('tri_pm', 'g_lgt_last_t'), ('multi', 'g_lgt_last_m'),
             ('stock_spot', 'g_lgt_last_n'), ('skipped', 'g_lgt_last_k'), ('tri_us', 'g_lgt_last_us'))
@@ -385,7 +385,7 @@ def summary(top, an):
             if r.get('annotated'): L.append('   picture: %s' % r['annotated'])
     L.append('FLAGS (%d)%s' % (len(an['flags']), ':' if an['flags'] else ': none')); L += ['  ' + f for f in an['flags']]
     if top.get('module') == 'shadows':
-        L.append('NOT MEASURABLE on main: a scissor rect per shadow, a per-shadow blur-skipped marker / reason, a debug view of the receiver scissor (see the gap list in tasks/206-outcome-checks.md)')
+        L.append('NOT MEASURABLE on main: a scissor rect per shadow, a per-shadow blur-skipped marker / reason, a debug view of the receiver scissor (see the task 206 gap list)')
     else: L.append('NOT MEASURABLE on main: a rect list per light pass (lsc_vrect / lsc_mrect hold only the last light)')
     return '\n'.join(L) + '\n'
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """edgeaa_job.py - frozen-camera screenshot + cost A / B of GEAA-related render modes on hardware. Three mode sets in one job:
-task 156 (src/ea_skin.c: hardware edge AA on far skinned characters), task 156b (src/seam_ls.c: NV2A LINE smoothing on GEAA's own lines) and
+task 156 (src/dev/ea_skin.c: hardware edge AA on far skinned characters), task 156b (src/seam_ls.c: NV2A LINE smoothing on GEAA's own lines) and
 BUG-043 / QUEUE 159 (the GEAA path: forced S-CPU vs S-HYB vs S-HYB with skinned parts on S-CPU). A hw-bridge job (holds the pm lease), built
 on geaa_accept_job's Rig (paced console, paused scene loads, the relaunch at the load limit, route playback) and bug042_pan_job's exact tick
 stop (g_b42_stop_tick, task 149).
@@ -44,7 +44,7 @@ BASE_NEED = ('g_b42_stop_tick', 'fa_win', 'g_gov_en', 'g_slow_pm')
 DEFAULTS = {'ea_skin': 0, 'ea_near': 300, 'geaa_ls': 0, 'geaa_lsw': 0, 'geaa_lsa': 128, 'seam_hyb': None, 'seam_hyk': 0,   # None = the build's value
             'seam_loda': 0, 'seam_lodb': 0, 'seam_lodd': 0}   # task 151c: 0 = the build's default thresholds
 CONFIGS = {'base': {},
-           # task 156 (src/ea_skin.c): edge AA on far bipeds' base pass
+           # task 156 (src/dev/ea_skin.c): edge AA on far bipeds' base pass
            'ea': {'ea_skin': 1}, 'ea_noat': {'ea_skin': 3}, 'ea_nogeaa': {'ea_skin': 5}, 'ea_sort': {'ea_skin': 9}, 'ea_full': {'ea_skin': 15},
            'ea_all': {'ea_skin': 1, 'ea_near': 0}, 'ea_all_nogeaa': {'ea_skin': 5, 'ea_near': 0},
            # task 156b (src/seam_ls.c): NV097 0x320 line smoothing around GEAA's line draws (1 ON, 2 NOLUT, 4 WIDTH)
@@ -65,7 +65,7 @@ MODES = {'ea': dict(shots='base,ea,ea_noat,ea_nogeaa,ea_full,ea_all', time='base
          'lod': dict(shots='lod_off,lod_def,loda48,loda24,loda16,lodd_off,lodd6,lodd2,p_cpu_def,p_hyb_def', time='lod_off,lod_def', diff='first')}
 SETTLE = {'p_': 45}                              # Presents before the counters / shot (a path switch converts tables over frames); else 12
 EA_NAMES = ('seen', 'near', 'wrap', 'skipg', 'rest', 'blend', 'at', 'bad', 'nest', 'sortn') + tuple('d%s' % b for b in ('<2', '2-4', '4-8', '8-16', '16-32', '32-64', '64-128', '>=128'))
-EA_N = len(EA_NAMES)                             # = src/ea_skin.c EA_N (18)
+EA_N = len(EA_NAMES)                             # = src/dev/ea_skin.c EA_N (18)
 LS_NAMES = ('fr', 'rest', 'bad', 'lut')          # = src/seam_ls.c SLS_N
 # GEAA counters (hw.py names; cumulative, deltas per Present): per-mode edge / line counts (BUG-043) and the GPU spans (seam_sp {n, sum, min, max} x 5)
 SEAM_BLOCKS = (('st', 'seam_st', 'SM_ST'), ('rst', 'seam_rst', 'SM_RST'), ('kst', 'seam_kst', 'SM_KST'), ('hyc', 'seam_hyc', 'SM_HYC'))

@@ -5,6 +5,7 @@ import os, sys, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_hotpath as C
+REFCHECK_FIXTURES = {'tests/x.py', 'tests/a.py'}  # virtual file names of the snippets
 
 
 def offenders(src, allow=None):

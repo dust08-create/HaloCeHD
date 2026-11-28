@@ -422,7 +422,7 @@ def c_upload(a):
 def c_scene_copy(a):
     """task 014 (telem / pta builds): {'op': 'load'|'save', 'name': 'b30_battle'} - the console copies D:\\scene_<name>.bin ->
     d:\\core\\core.bin (load) or d:\\core\\core.bin -> D:\\scene_<name>.bin (save) through a temp file + size check + rename
-    (src/telem.c tl_scene). Sent ONCE (a copy is a write: the PC never retries it). Returns the console's {status, value, via}
+    (src/dev/telem.c tl_scene). Sent ONCE (a copy is a write: the PC never retries it). Returns the console's {status, value, via}
     (status 0 ok; hw.py explains the others) or {reply: false} when the console never answered: outcome unknown."""
     need_console(); op = a.get('op'); name = str(a.get('name', ''))
     if op not in ('load', 'save'): raise ValueError("op: 'load' or 'save'")
@@ -472,7 +472,7 @@ def c_deploy_net(a):
             q = pong(3)
             if not q or q.get('build') != tag: raise RuntimeError('new build stopped answering %.0f s after boot: NOT promoted, dev.xbe unchanged; steps %s' % (time.time() - t1, steps))
         # task 093: the old dev.xbe (the last build that ran as the autoboot) becomes good.xbe, the console boot guard's fallback
-        # (src/hang.c). A rename on the console ('F' 'G', tl_scene): no third upload; the fallback is a DIFFERENT build from the new
+        # (src/dev/hang.c). A rename on the console ('F' 'G', tl_scene): no third upload; the fallback is a DIFFERENT build from the new
         # dev.xbe (a copy of the new build would hang the same way). Missing dev.xbe / an older build without 'G': logged, not fatal.
         steps.append(('keep old dev.xbe as good.xbe', keep_good('dev.xbe')))
         steps.append(('promote dev.xbe', upload(os.path.join(PROJ, xbe), 'dev.xbe', int(a.get('window', 4)))))

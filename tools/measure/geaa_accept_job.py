@@ -22,7 +22,7 @@ seam_hyb, g_gov_en, seam_sbud, seam_dbg, the AA menu / g_seam_force) is restored
 Output: telemetry/geaa_accept/<tag>_<time>/result.json ({scenes: {NAME: phases (raw before / after blocks + metrics), checks, the A/B table}}) +
 summary.txt. PASS = every scene passes.
 Exit 0 PASS, 1 FAIL (a fail-severity check), 2 setup / usage error, 3 console down (power-cycle + console-up, then submit again).
-Thresholds: tools/measure/geaa_accept_thresholds.json. The metric / check / A-B code is pure (tests/test_geaa_accept.py runs it on fixtures)."""
+Thresholds: tools/measure/geaa_accept_thresholds.json. The metric / check / A-B code is pure."""
 import argparse, json, os, struct, sys, time
 
 MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

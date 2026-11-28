@@ -24,7 +24,7 @@ diff_MODE.png (green removed, red added, white common). summary.json records
 counts, locations on sky-band/hi-Z boundaries and exact-pair position differences.
 --map-file maps/b30.map enables CPU BSP surface/material/vertex IDs + world
 triangles, candidates only: models may lie in front. --references DIR accepts
-same-camera labelled NPZ per frozen take name (see tasks/149-b42-modes.md).
+same-camera labelled NPZ per frozen take name.
 No-reference crack classification is UNKNOWN, not 'wrong surface colour'.
 Previous-frame equality in a frozen capture proves persistence, not stale content.
 

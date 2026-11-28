@@ -10,6 +10,7 @@ sys.path.append(os.path.join(os.path.dirname(HERE), 'tools'))     # append, not 
 import check_alloc as A
 import check_stack as S
 import build_c as B
+REFCHECK_FIXTURES = {'src/asm/a.asm', 'src/a.c'}  # virtual files of the temp trees
 
 SCRIPT = os.path.join(HERE, 'check_stack.py')
 

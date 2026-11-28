@@ -8,7 +8,7 @@ OLD_RUN / NEW_RUN: a profile_job run (telemetry/profile/TAG_TIME, result.json wi
 (telemetry/geaa_accept/TAG_TIME, result.json with scenes[S].phases[P].metrics), the directory or its result.json. Both of the same kind.
 Profile runs: per phase and 106a bucket, old us / new us / new:old; when the NEW run also has a native phase (pm1000) of the scene, new
 stock:native per bucket (the emulation target is g_slow_pm / 1000 for every CPU bucket; dev is excluded and stays ~1). GEAA runs: per
-scene / phase: fps, the governor's frame CPU / GPU us, the SEAM hook mean us, old vs new. What to expect: tasks/152-stock-emu.md."""
+scene / phase: fps, the governor's frame CPU / GPU us, the SEAM hook mean us, old vs new."""
 import argparse, json, os, sys
 
 
