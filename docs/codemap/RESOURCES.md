@@ -427,12 +427,12 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **g_boot_pp** — asm data;
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:139`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(16) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/31_present_pacing.asm:1 createdevice_hook (address; indirect access unknown)`, `src/asm/31_present_pacing.asm:17 present_hook`, `src/asm/31_present_pacing.asm:181 vsync_apply`, `src/asm/32_res_switch.asm:3 res_switch (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/31_present_pacing.asm:1 createdevice_hook (address; indirect access unknown)`, `src/asm/31_present_pacing.asm:17 present_hook`, `src/asm/31_present_pacing.asm:198 vsync_apply`, `src/asm/32_res_switch.asm:3 res_switch (address; indirect access unknown)`
   - Writers (candidate): `src/asm/31_present_pacing.asm:1 createdevice_hook (address; indirect access unknown)`, `src/asm/32_res_switch.asm:3 res_switch (address; indirect access unknown)`
 - **g_pp** — asm data;
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:142`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(16) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/31_present_pacing.asm:149 late_upscale`, `src/asm/32_res_switch.asm:3 res_switch`, `src/asm/34_msaa_resolve.asm:347 msaa_resolve`, `src/asm/34_msaa_resolve.asm:84 resolve_alloc`, `src/asm/35_hybrid_480w.asm:356 hy_direct`, `src/asm/35_hybrid_480w.asm:492 hy_upscale`
+  - Readers (candidate): `src/asm/31_present_pacing.asm:166 late_upscale`, `src/asm/32_res_switch.asm:3 res_switch`, `src/asm/34_msaa_resolve.asm:347 msaa_resolve`, `src/asm/34_msaa_resolve.asm:84 resolve_alloc`, `src/asm/35_hybrid_480w.asm:356 hy_direct`, `src/asm/35_hybrid_480w.asm:492 hy_upscale`
   - Writers (candidate): `src/asm/32_res_switch.asm:3 res_switch`
 - **g_res_tmp** — asm data;
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:144`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (-((%%n - %%o) - ($ - %%n)) * ((%%n - %%o) - ($ - %%n))) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (-((%%n - %%o) - ($ - %%n)) * ((%%n - %%o) - ($ - %%n))) * (1) * <span title="1 bytes">1 B</span></code>
@@ -468,10 +468,10 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/asm/31_present_pacing.asm
 
 - **OCC_ip_aux** — allocation via fr_pool_alloc;
-  - Allocation / declaration / doc: `src/asm/31_present_pacing.asm:452`; owner: `src/asm/31_present_pacing.asm`; size/formula: `IP_AUX_BYTES_`
+  - Allocation / declaration / doc: `src/asm/31_present_pacing.asm:469`; owner: `src/asm/31_present_pacing.asm`; size/formula: `IP_AUX_BYTES_`
   - Flavour: all; lifetime: per-frame/transient (hint)
   - Readers (candidate): `src/interp.c:365 ip_begin`
-  - Writers (candidate): `src/asm/31_present_pacing.asm:413 ip_render_wrap`, `src/interp.c:365 ip_begin`
+  - Writers (candidate): `src/asm/31_present_pacing.asm:430 ip_render_wrap`, `src/interp.c:365 ip_begin`
 
 ## src/asm/32_res_switch.asm
 
@@ -570,8 +570,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **ab_slots** — asm data;
   - Allocation / declaration / doc: `src/asm/42_gov_glue_ab.asm:329`; owner: `src/asm/42_gov_glue_ab.asm`; size/formula: <code>(1) * (2) * <span title="4 bytes">4 B</span> + (1) * (2) * <span title="4 bytes">4 B</span></code>
   - Flavour: (defined(TELEM)) \|\| (!(defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/41_clear.asm:83 popts_hotkey`, `src/asm/61_stats.asm:90 st_tags_dbg`, `src/dev/62_telem.asm:19 telem_boot`
-  - Writers (candidate): none observed
+  - Readers (candidate): `src/asm/31_present_pacing.asm:17 present_hook (address; indirect access unknown)`, `src/asm/41_clear.asm:83 popts_hotkey`, `src/asm/61_stats.asm:90 st_tags_dbg`, `src/dev/62_telem.asm:19 telem_boot`
+  - Writers (candidate): `src/asm/31_present_pacing.asm:17 present_hook (address; indirect access unknown)`
 - **s_ab_outl** — asm data;
   - Allocation / declaration / doc: `src/asm/42_gov_glue_ab.asm:339`; owner: `src/asm/42_gov_glue_ab.asm`; size/formula: <code>(1) * (bytes(&#x27;OUTLINE&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
@@ -586,145 +586,145 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/asm/45_occ_glue.asm
 
 - **obj_rc** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:1050`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:795 obj_wrap (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/45_occ_glue.asm:795 obj_wrap (address; indirect access unknown)`
-- **g_oc_sum** — asm data;
   - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:1055`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/asm/45_occ_glue.asm:800 obj_wrap (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/45_occ_glue.asm:800 obj_wrap (address; indirect access unknown)`
+- **g_oc_sum** — asm data;
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:1060`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/45_occ_glue.asm:355 occ_pub`, `src/asm/61_stats.asm:779 stats_opts_line`
   - Writers (candidate): `src/asm/45_occ_glue.asm:355 occ_pub`, `src/asm/61_stats.asm:779 stats_opts_line`
 - **occ_xmm** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:1062`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(32) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:1067`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(32) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/45_occ_glue.asm:410 occ_xsave`, `src/asm/45_occ_glue.asm:420 occ_xrest`
   - Writers (candidate): none observed
 - **k_cone_oct** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2059`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (8) * <span title="4 bytes">4 B</span> + (1) * (8) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2064`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (8) * <span title="4 bytes">4 B</span> + (1) * (8) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
   - Writers (candidate): none observed
 - **k_cone_edges** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2062`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (2) * <span title="1 bytes">1 B</span> + (1) * (2) * <span title="1 bytes">1 B</span> + (1) * (2) * <span title="1 bytes">1 B</span> + (1) * (2) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2067`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (2) * <span title="1 bytes">1 B</span> + (1) * (2) * <span title="1 bytes">1 B</span> + (1) * (2) * <span title="1 bytes">1 B</span> + (1) * (2) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor (address; indirect access unknown)`
 - **k_box_edges** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2072`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (24) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2077`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (24) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor (address; indirect access unknown)`
 - **lsc_wp** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2078`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (3) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2083`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (3) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
-  - Writers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
+  - Writers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
 - **lsc_pa** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2099`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(12 * 3) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2104`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(12 * 3) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor (address; indirect access unknown)`
 - **lsc_pb** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2102`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(12 * 3) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2107`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(12 * 3) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor (address; indirect access unknown)`
 - **lsc_tedge** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2105`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(24) * (1) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2110`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(24) * (1) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
-  - Writers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
+  - Writers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
 - **lsc_mb** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2121`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>((LSC_MK + 1) * 4) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2126`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>((LSC_MK + 1) * 4) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
-  - Writers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
+  - Writers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
 - **lsc_mrect** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2131`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(8 * 4) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2136`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(8 * 4) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
   - Writers (candidate): none observed
 - **lsc_sbuf** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2134`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(8 * 4) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2139`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(8 * 4) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): `src/asm/43_lights.asm:373 scis_n`
 - **lsc_lst** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2142`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(0x44) * (1) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2147`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(0x44) * (1) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/43_lights.asm:224 lgt_rdraw (address; indirect access unknown)`, `src/asm/43_lights.asm:316 lgt_volume`
   - Writers (candidate): `src/asm/43_lights.asm:224 lgt_rdraw (address; indirect access unknown)`, `src/asm/43_lights.asm:316 lgt_volume`
 - **lsc_ltab** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2145`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (18) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2150`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (18) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/43_lights.asm:316 lgt_volume`, `src/asm/45_occ_glue.asm:1073 sphere_scissor (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/43_lights.asm:316 lgt_volume`, `src/asm/45_occ_glue.asm:1078 sphere_scissor (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor (address; indirect access unknown)`
 - **k_lgt_axes** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2156`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (9) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2161`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (9) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/43_lights.asm:316 lgt_volume (address; indirect access unknown)`
   - Writers (candidate): `src/asm/43_lights.asm:316 lgt_volume (address; indirect access unknown)`
 - **lsc_vrect** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2168`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2173`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/43_lights.asm:224 lgt_rdraw (address; indirect access unknown)`, `src/asm/43_lights.asm:31 lsc_common`
   - Writers (candidate): `src/asm/43_lights.asm:224 lgt_rdraw (address; indirect access unknown)`
 - **lsc_cu** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2182`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (3) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2187`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (3) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/43_lights.asm:316 lgt_volume`, `src/asm/45_occ_glue.asm:1073 sphere_scissor`
-  - Writers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/43_lights.asm:316 lgt_volume`, `src/asm/45_occ_glue.asm:1078 sphere_scissor`
+  - Writers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
 - **lsc_cv** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2185`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (3) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2190`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (3) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/43_lights.asm:316 lgt_volume`, `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/43_lights.asm:316 lgt_volume`, `src/asm/45_occ_glue.asm:1078 sphere_scissor`
   - Writers (candidate): none observed
 - **lsc_vd** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2193`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2198`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
   - Writers (candidate): none observed
 - **lsc_vu** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2196`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2201`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
   - Writers (candidate): none observed
 - **lsc_vv** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2199`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2204`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
   - Writers (candidate): none observed
 - **lsc_c1** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2202`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2207`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
   - Writers (candidate): none observed
 - **lsc_c2** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2205`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2210`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
   - Writers (candidate): none observed
 - **lsc_cvt** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2208`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(17 * 4) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2213`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(17 * 4) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
   - Writers (candidate): none observed
 - **lsc_xmm** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2219`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(24) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2224`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(24) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
   - Writers (candidate): none observed
 - **lsc_r** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2222`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (3) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2227`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (3) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor`
   - Writers (candidate): none observed
 - **lsc_rect** — asm data;
-  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2242`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:2247`; owner: `src/asm/45_occ_glue.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/43_lights.asm:31 lsc_common`, `src/asm/45_occ_glue.asm:1073 sphere_scissor (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/45_occ_glue.asm:1073 sphere_scissor (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/43_lights.asm:31 lsc_common`, `src/asm/45_occ_glue.asm:1078 sphere_scissor (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/45_occ_glue.asm:1078 sphere_scissor (address; indirect access unknown)`
 - **OCC_occ_zb** — allocation via fr_pool_alloc;
   - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:129`; owner: `src/asm/45_occ_glue.asm`; size/formula: `OCC_ZB_BYTES`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
@@ -1099,8 +1099,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **OCC_pbc_pool** — allocation via ptr_MmAllocateContiguous;
   - Allocation / declaration / doc: `src/asm/53_cpu_levers.asm:85`; owner: `src/asm/53_cpu_levers.asm`; size/formula: `PBC_POOL_BYTES`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:433 gown_replay`, `src/gpu_own.c:458 gown_scan`, `src/occ_pbj.c:103 pbj_new`, `src/occ_pbj.c:165 pbj_pick`
-  - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:433 gown_replay`, `src/gpu_own.c:458 gown_scan`
+  - Readers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:447 gown_replay`, `src/gpu_own.c:472 gown_scan`, `src/occ_pbj.c:103 pbj_new`, `src/occ_pbj.c:165 pbj_pick`
+  - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:447 gown_replay`, `src/gpu_own.c:472 gown_scan`
 
 ## src/asm/60_debug_tools.asm
 
@@ -1548,472 +1548,482 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): `src/asm/61_stats.asm:779 stats_opts_line (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:779 stats_opts_line (address; indirect access unknown)`
 - **st_mmstats** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1221`; owner: `src/asm/61_stats.asm`; size/formula: <code>(9) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1238`; owner: `src/asm/61_stats.asm`; size/formula: <code>(9) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build`
   - Writers (candidate): `src/asm/61_stats.asm:39 mem_query`
 - **st_color** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1224`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1241`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay (address; indirect access unknown)`
 - **st_bounds** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1227`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (4) * <span title="2 bytes">2 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1244`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (4) * <span title="2 bytes">2 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay`
   - Writers (candidate): none observed
 - **st_cap_bounds** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1230`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (4) * <span title="2 bytes">2 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1247`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (4) * <span title="2 bytes">2 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay (address; indirect access unknown)`, `src/playtest/64_playtest.asm:786 pt_draw (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay (address; indirect access unknown)`, `src/playtest/64_playtest.asm:786 pt_draw (address; indirect access unknown)`
 - **st_cap_bounds_w** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1233`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (4) * <span title="2 bytes">2 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1250`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (4) * <span title="2 bytes">2 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay (address; indirect access unknown)`, `src/playtest/64_playtest.asm:786 pt_draw (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay (address; indirect access unknown)`, `src/playtest/64_playtest.asm:786 pt_draw (address; indirect access unknown)`
+- **st_shb_bounds** — asm data;
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1254`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (4) * <span title="2 bytes">2 B</span></code>
+  - Flavour: (defined(SHB_DEV)); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay (address; indirect access unknown)`
+- **st_shb_bounds_w** — asm data;
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1257`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (4) * <span title="2 bytes">2 B</span></code>
+  - Flavour: (defined(SHB_DEV)); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay (address; indirect access unknown)`
 - **st_lbounds** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1236`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (4) * <span title="2 bytes">2 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1261`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (4) * <span title="2 bytes">2 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay`
 - **s_font_name** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1243`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;ui\small_ui&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1268`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;ui\small_ui&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay (address; indirect access unknown)`
 - **s_st_fps** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1244`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;FPS &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1269`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;FPS &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_st_unc** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1245`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; UNCAPPED&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1270`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; UNCAPPED&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:52 st_tag_unc (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:52 st_tag_unc (address; indirect access unknown)`
 - **s_st_tear** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1246`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; TEARS &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1271`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; TEARS &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:58 st_tag_tears (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:58 st_tag_tears (address; indirect access unknown)`
 - **s_st_ip** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1247`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  IPK &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1272`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  IPK &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg (address; indirect access unknown)`
 - **s_st_lan** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1248`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  LAN &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1273`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  LAN &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg (address; indirect access unknown)`
 - **s_st_bld** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1249`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  &#x27;, BUILD_TAG, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1274`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  &#x27;, BUILD_TAG, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg (address; indirect access unknown)`
 - **s_st_abr** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1250`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  R:&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1275`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  R:&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_st_abl** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1251`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  L:&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1276`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  L:&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **ab_lbl** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1254`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (2) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1279`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (2) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg`
   - Writers (candidate): none observed
 - **s_st_abon** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1256`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; ON&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1281`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; ON&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg (address; indirect access unknown)`
 - **s_st_aboff** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1257`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; OFF&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1282`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; OFF&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg (address; indirect access unknown)`
 - **s_st_hint** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1260`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;   (BACK+DOWN: STATS)&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1285`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;   (BACK+DOWN: STATS)&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_aa_n0** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1261`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;NO AA&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1286`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;NO AA&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_aa_sm** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1262`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;GEAA&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1287`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;GEAA&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_aa_smsk** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1263`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;GEAA SKIP&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1288`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;GEAA SKIP&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_aa_sa** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1264`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; B&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1289`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; B&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_aa_smp** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1265`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; PARTIAL&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1290`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; PARTIAL&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_aa_smc** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1266`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; CPU &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1291`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; CPU &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_aa_smg** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1267`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; GPU &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1292`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; GPU &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_aa_tfms** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1270`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; MS&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1295`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; MS&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_aa_ms** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1271`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;MSAA &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1296`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;MSAA &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_aa_ss** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1272`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;SSAA &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1297`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;SSAA &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_aa_q** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1273`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; Q&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1298`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; Q&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_aa_g** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1274`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; G&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1299`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; G&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_aa_h** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1275`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; H&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1300`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; H&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_aa_v** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1276`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; V&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1301`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; V&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_st_mem** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1277`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  FREE &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1302`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  FREE &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_st_of** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1278`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;/&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1303`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;/&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_st_mb** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1279`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;MB&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1304`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;MB&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_st_ms** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1280`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1305`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_st_dyn** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1281`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  DYN &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1306`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  DYN &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_st_dync** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1282`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; C &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1307`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; C &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`
 - **s_st_gpu** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1283`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;GPU EST &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1308`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;GPU EST &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **s_st_gpum** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1284`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;GPU &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1309`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;GPU &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **s_st_gspan** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1285`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; (SPAN &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1310`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; (SPAN &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **s_st_gper** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1286`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;) OF &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1311`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;) OF &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **s_st_gfrm** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1287`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; MS FRAME&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1312`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; MS FRAME&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **s_st_gpuln** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1288`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;GPU &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1313`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;GPU &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **s_st_nv2a** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1289`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  NV2A &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1314`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  NV2A &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **s_st_cpum** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1290`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; MHZ  CPU &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1315`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; MHZ  CPU &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **s_st_mhzs** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1291`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; MHZ&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1316`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; MHZ&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **gt_groups_g** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1295`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (12) * <span title="4 bytes">4 B</span> + (1) * (12) * <span title="4 bytes">4 B</span> + (1) * (12) * <span title="4 bytes">4 B</span> + (1) * (3) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1320`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (12) * <span title="4 bytes">4 B</span> + (1) * (12) * <span title="4 bytes">4 B</span> + (1) * (12) * <span title="4 bytes">4 B</span> + (1) * (3) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **gt_groups_c** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1301`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (12) * <span title="4 bytes">4 B</span> + (1) * (12) * <span title="4 bytes">4 B</span> + (1) * (12) * <span title="4 bytes">4 B</span> + (1) * (3) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1326`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (12) * <span title="4 bytes">4 B</span> + (1) * (12) * <span title="4 bytes">4 B</span> + (1) * (12) * <span title="4 bytes">4 B</span> + (1) * (3) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **gt_fine_names** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1307`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (5) * <span title="4 bytes">4 B</span> + (1) * (6) * <span title="4 bytes">4 B</span> + (1) * (6) * <span title="4 bytes">4 B</span> + (1) * (5) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1332`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (5) * <span title="4 bytes">4 B</span> + (1) * (6) * <span title="4 bytes">4 B</span> + (1) * (6) * <span title="4 bytes">4 B</span> + (1) * (5) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines`
   - Writers (candidate): none observed
 - **s_gtc** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1312`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;CLR &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1337`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;CLR &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_gtc2** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1313`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  CLR &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1338`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  CLR &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_gtl** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1314`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;CULL &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1339`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;CULL &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_gtu** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1315`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  UPSC &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1340`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  UPSC &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_gtw** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1316`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  IDLE &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1341`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  IDLE &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_dt_lit** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1317`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;LIT &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1342`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;LIT &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **s_dt_bspn** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1319`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;BSPN &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1344`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;BSPN &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **s_dt_fx** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1320`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;FX &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1345`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;FX &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **s_fn_flr** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1321`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;FLARE &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1346`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;FLARE &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_lgt** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1322`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  LIGHTS &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1347`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  LIGHTS &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_dc1** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1323`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  DEC1 &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1348`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  DEC1 &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_shd** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1324`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  ENVSHD &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1349`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  ENVSHD &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_dc2** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1325`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  DEC2 &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1350`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  DEC2 &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_spl** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1326`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  SPEC &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1351`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  SPEC &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_p1** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1327`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;SPLM &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1352`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;SPLM &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_p2** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1328`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  RMASK &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1353`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  RMASK &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_p3** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1329`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  MIRR &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1354`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  MIRR &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_p4** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1330`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  REFL &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1355`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  REFL &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_trs** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1331`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  TRS &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1356`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  TRS &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_p6** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1332`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  FOG &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1357`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  FOG &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_fxp** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1333`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;PRE &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1358`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;PRE &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_tr1** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1334`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  TR1 &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1359`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  TR1 &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_wat** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1335`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  WATER &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1360`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  WATER &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_tr2** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1336`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  TR2 &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1361`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  TR2 &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_fn_fog** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1337`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  PFOG &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1362`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  PFOG &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_po_off** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1338`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;ADAPTIVE QUALITY OFF&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1363`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;ADAPTIVE QUALITY OFF&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:779 stats_opts_line (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:779 stats_opts_line (address; indirect access unknown)`
 - **s_po_on** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1339`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;ADAPTIVE QUALITY ON&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1364`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;ADAPTIVE QUALITY ON&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:779 stats_opts_line (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:779 stats_opts_line (address; indirect access unknown)`
 - **s_po_lsc** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1340`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  LIGHT SC &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1365`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  LIGHT SC &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:779 stats_opts_line (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:779 stats_opts_line (address; indirect access unknown)`
 - **s_po_cone** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1341`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  CONE &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1366`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  CONE &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:779 stats_opts_line (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:779 stats_opts_line (address; indirect access unknown)`
 - **s_gt0** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1342`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  SKY &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1367`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  SKY &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_gt7** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1343`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  PREP &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1368`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  PREP &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_st_cpu** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1344`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;CPU &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1369`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;CPU &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
 - **s_gt1** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1345`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  OBJ &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1370`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  OBJ &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_gt2** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1346`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  BSP1 &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1371`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  BSP1 &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_gt3** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1347`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  LIT &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1372`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  LIT &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_gt4** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1348`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  BSPN &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1373`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  BSPN &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_gt5** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1349`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  FX &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1374`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  FX &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_gt6** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1350`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  GLOW &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1375`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  GLOW &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_gt8** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1351`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  SCOPE &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1376`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  SCOPE &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_gt9** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1352`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  HUD &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1377`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27;  HUD &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **st_wbuf** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1355`; owner: `src/asm/61_stats.asm`; size/formula: <code>(4096) * (1) * <span title="2 bytes">2 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1380`; owner: `src/asm/61_stats.asm`; size/formula: <code>(4096) * (1) * <span title="2 bytes">2 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:464 st_wrap (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:464 st_wrap (address; indirect access unknown)`
 - **st_text** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1358`; owner: `src/asm/61_stats.asm`; size/formula: <code>(4096) * (1) * <span title="2 bytes">2 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1383`; owner: `src/asm/61_stats.asm`; size/formula: <code>(4096) * (1) * <span title="2 bytes">2 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay (address; indirect access unknown)`, `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`, `src/asm/61_stats.asm:464 st_wrap (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay (address; indirect access unknown)`, `src/asm/61_stats.asm:193 stats_build (address; indirect access unknown)`, `src/asm/61_stats.asm:464 st_wrap (address; indirect access unknown)`
 - **s_st_dev** — asm data;
-  - Allocation / declaration / doc: `src/asm/61_stats.asm:1364`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; DEV &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/61_stats.asm:1389`; owner: `src/asm/61_stats.asm`; size/formula: <code>(1) * (bytes(&#x27; DEV &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: (defined(HANGG)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:560 stats_gpu_lines (address; indirect access unknown)`
@@ -2361,8 +2371,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **viewport_full** — asm data; Viewport for full backbuffer: (0, 0, 1280, 720)
   - Allocation / declaration / doc: `src/asm/80_data.asm:97`; owner: `src/asm/80_data.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/10_core_hooks.asm:1286 loading_screen_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:670 postgame_stats_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:737 widget_scale_entry (address; indirect access unknown)`, `src/asm/31_present_pacing.asm:110 dbg_overlay_late (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:1013 cine_overlay_hook (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:812 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:954 hybrid_ana (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/10_core_hooks.asm:1286 loading_screen_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:670 postgame_stats_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:737 widget_scale_entry (address; indirect access unknown)`, `src/asm/30_res_modes.asm:240 res_compute`, `src/asm/31_present_pacing.asm:110 dbg_overlay_late (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:1013 cine_overlay_hook (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:812 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:954 hybrid_ana (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/10_core_hooks.asm:1286 loading_screen_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:670 postgame_stats_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:737 widget_scale_entry (address; indirect access unknown)`, `src/asm/31_present_pacing.asm:127 dbg_overlay_late (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:1013 cine_overlay_hook (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:812 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:954 hybrid_ana (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/10_core_hooks.asm:1286 loading_screen_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:670 postgame_stats_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:737 widget_scale_entry (address; indirect access unknown)`, `src/asm/30_res_modes.asm:240 res_compute`, `src/asm/31_present_pacing.asm:127 dbg_overlay_late (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:1013 cine_overlay_hook (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:812 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:954 hybrid_ana (address; indirect access unknown)`
 - **constants_vec23_2x** — asm data;
   - Allocation / declaration / doc: `src/asm/80_data.asm:211`; owner: `src/asm/80_data.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span> + (1) * (4) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -2546,8 +2556,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **ea_st** — array;
   - Allocation / declaration / doc: `src/dev/ea_skin.c:38`; owner: `src/dev/ea_skin.c`; size/formula: `(EA_N) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:1023 ea_blh`, `src/asm/45_occ_glue.asm:1032 ea_ath`, `src/dev/ea_skin.c:57 ea_sel`, `src/dev/ea_skin.c:75 ea_key`, `src/dev/ea_skin.c:86 ea_pre`, `src/dev/ea_skin.c:97 ea_post`
-  - Writers (candidate): `src/asm/45_occ_glue.asm:1023 ea_blh`, `src/asm/45_occ_glue.asm:1032 ea_ath`, `src/dev/ea_skin.c:57 ea_sel`, `src/dev/ea_skin.c:75 ea_key`, `src/dev/ea_skin.c:86 ea_pre`, `src/dev/ea_skin.c:97 ea_post`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:1028 ea_blh`, `src/asm/45_occ_glue.asm:1037 ea_ath`, `src/dev/ea_skin.c:57 ea_sel`, `src/dev/ea_skin.c:75 ea_key`, `src/dev/ea_skin.c:86 ea_pre`, `src/dev/ea_skin.c:97 ea_post`
+  - Writers (candidate): `src/asm/45_occ_glue.asm:1028 ea_blh`, `src/asm/45_occ_glue.asm:1037 ea_ath`, `src/dev/ea_skin.c:57 ea_sel`, `src/dev/ea_skin.c:75 ea_key`, `src/dev/ea_skin.c:86 ea_pre`, `src/dev/ea_skin.c:97 ea_post`
 
 ## src/dev/fr.c
 
@@ -3523,48 +3533,78 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **ar_rt** — array;
   - Allocation / declaration / doc: `src/gpu_arena.c:62`; owner: `src/gpu_arena.c`; size/formula: `(5) * sizeof(const struct ar_rt)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_arena.c:109 ar_stock_ok`, `src/gpu_arena.c:125 ar_globals`, `src/gpu_arena.c:134 ar_take`, `src/gpu_arena.c:164 ar_give`, `src/gpu_arena.c:193 ar_switch`, `src/gpu_arena.c:256 ar_verify`
-  - Writers (candidate): `src/gpu_arena.c:109 ar_stock_ok`, `src/gpu_arena.c:125 ar_globals`, `src/gpu_arena.c:134 ar_take`, `src/gpu_arena.c:164 ar_give`, `src/gpu_arena.c:193 ar_switch`, `src/gpu_arena.c:256 ar_verify`
+  - Readers (candidate): `src/gpu_arena.c:110 ar_stock_ok`, `src/gpu_arena.c:126 ar_globals`, `src/gpu_arena.c:135 ar_take`, `src/gpu_arena.c:165 ar_give`, `src/gpu_arena.c:201 ar_switch`, `src/gpu_arena.c:572 ar_verify`
+  - Writers (candidate): `src/gpu_arena.c:110 ar_stock_ok`, `src/gpu_arena.c:126 ar_globals`, `src/gpu_arena.c:135 ar_take`, `src/gpu_arena.c:165 ar_give`, `src/gpu_arena.c:201 ar_switch`, `src/gpu_arena.c:572 ar_verify`
 - **ar_lay** — array;
   - Allocation / declaration / doc: `src/gpu_arena.c:65`; owner: `src/gpu_arena.c`; size/formula: `(5) * (3) * sizeof(const u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_arena.c:193 ar_switch`
-  - Writers (candidate): `src/gpu_arena.c:193 ar_switch`
+  - Readers (candidate): `src/gpu_arena.c:201 ar_switch`
+  - Writers (candidate): `src/gpu_arena.c:201 ar_switch`
 - **arena_st** — array; not with arena_act: a refused / failed arena must not re-run the Halo side at every request)
   - Allocation / declaration / doc: `src/gpu_arena.c:72`; owner: `src/gpu_arena.c`; size/formula: `(AR_ST_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_arena.c:134 ar_take`, `src/gpu_arena.c:164 ar_give`, `src/gpu_arena.c:193 ar_switch`, `src/gpu_arena.c:237 ar_close`, `src/gpu_arena.c:256 ar_verify`, `src/gpu_arena.c:265 arena_bind`
-  - Writers (candidate): `src/gpu_arena.c:109 ar_stock_ok`, `src/gpu_arena.c:134 ar_take`, `src/gpu_arena.c:164 ar_give`, `src/gpu_arena.c:193 ar_switch`, `src/gpu_arena.c:237 ar_close`, `src/gpu_arena.c:256 ar_verify`, `src/gpu_arena.c:265 arena_bind`
+  - Readers (candidate): `src/gpu_arena.c:135 ar_take`, `src/gpu_arena.c:165 ar_give`, `src/gpu_arena.c:201 ar_switch`, `src/gpu_arena.c:553 ar_close`, `src/gpu_arena.c:572 ar_verify`, `src/gpu_arena.c:581 arena_bind`
+  - Writers (candidate): `src/gpu_arena.c:110 ar_stock_ok`, `src/gpu_arena.c:135 ar_take`, `src/gpu_arena.c:165 ar_give`, `src/gpu_arena.c:201 ar_switch`, `src/gpu_arena.c:553 ar_close`, `src/gpu_arena.c:572 ar_verify`, `src/gpu_arena.c:581 arena_bind`
 - **ar_s** — array;
   - Allocation / declaration / doc: `src/gpu_arena.c:74`; owner: `src/gpu_arena.c`; size/formula: `(AR_NSLOT) * sizeof(struct ar_slot)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_arena.c:193 ar_switch`, `src/gpu_arena.c:237 ar_close`, `src/gpu_arena.c:81 ar_place`, `src/gpu_arena.c:98 ar_hdr`
-  - Writers (candidate): `src/gpu_arena.c:193 ar_switch`, `src/gpu_arena.c:81 ar_place`
+  - Readers (candidate): `src/gpu_arena.c:201 ar_switch`, `src/gpu_arena.c:376 mm_check`, `src/gpu_arena.c:461 mm_span`, `src/gpu_arena.c:553 ar_close`, `src/gpu_arena.c:81 ar_place`, `src/gpu_arena.c:99 ar_hdr`
+  - Writers (candidate): `src/gpu_arena.c:201 ar_switch`, `src/gpu_arena.c:376 mm_check`, `src/gpu_arena.c:461 mm_span`, `src/gpu_arena.c:81 ar_place`
 - **ar_h** — array;
   - Allocation / declaration / doc: `src/gpu_arena.c:75`; owner: `src/gpu_arena.c`; size/formula: `(AR_NH) * sizeof(struct gsurf)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_arena.c:125 ar_globals`, `src/gpu_arena.c:134 ar_take`, `src/gpu_arena.c:193 ar_switch`, `src/gpu_arena.c:256 ar_verify`, `src/gpu_arena.c:265 arena_bind`
-  - Writers (candidate): `src/gpu_arena.c:125 ar_globals`, `src/gpu_arena.c:134 ar_take`, `src/gpu_arena.c:193 ar_switch`, `src/gpu_arena.c:256 ar_verify`, `src/gpu_arena.c:265 arena_bind`
+  - Readers (candidate): `src/gpu_arena.c:126 ar_globals`, `src/gpu_arena.c:135 ar_take`, `src/gpu_arena.c:201 ar_switch`, `src/gpu_arena.c:323 mm_hdr`, `src/gpu_arena.c:572 ar_verify`, `src/gpu_arena.c:581 arena_bind`, `src/shd_batch.c:123 shb_texg_restore`, `src/shd_batch.c:247 shb_cast_walk`
+  - Writers (candidate): `src/gpu_arena.c:126 ar_globals`, `src/gpu_arena.c:135 ar_take`, `src/gpu_arena.c:201 ar_switch`, `src/gpu_arena.c:323 mm_hdr`, `src/gpu_arena.c:572 ar_verify`, `src/gpu_arena.c:581 arena_bind`, `src/shd_batch.c:123 shb_texg_restore`, `src/shd_batch.c:247 shb_cast_walk`
 - **ar_lrel** — array;
   - Allocation / declaration / doc: `src/gpu_arena.c:76`; owner: `src/gpu_arena.c`; size/formula: `(AR_NH) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_arena.c:193 ar_switch`
-  - Writers (candidate): `src/gpu_arena.c:134 ar_take`, `src/gpu_arena.c:193 ar_switch`
-- **ar_hslot** — array;
-  - Allocation / declaration / doc: `src/gpu_arena.c:235`; owner: `src/gpu_arena.c`; size/formula: `(AR_NH) * sizeof(const u8)`
+  - Readers (candidate): `src/gpu_arena.c:201 ar_switch`
+  - Writers (candidate): `src/gpu_arena.c:135 ar_take`, `src/gpu_arena.c:201 ar_switch`
+- **ar_qbpp** — array; D3D makes: AR_QFMT) and counted in AR_ST_FAIL until that stage changes the header format with it.
+  - Allocation / declaration / doc: `src/gpu_arena.c:198`; owner: `src/gpu_arena.c`; size/formula: `(3) * sizeof(u8)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/gpu_arena.c:201 ar_switch`
+  - Writers (candidate): none observed
+- **mm_t0** — array; steps it to 1024 / 512 (poke OCC_mm_hmax). The batch knob shb_on stays 0 until E1b passes
+  - Allocation / declaration / doc: `src/gpu_arena.c:305`; owner: `src/gpu_arena.c`; size/formula: `(5u * MM_NB) * sizeof(struct gsurf)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): none observed
+  - Writers (candidate): none observed
+- **mm_t1** — array; steps it to 1024 / 512 (poke OCC_mm_hmax). The batch knob shb_on stays 0 until E1b passes
+  - Allocation / declaration / doc: `src/gpu_arena.c:305`; owner: `src/gpu_arena.c`; size/formula: `(5u * MM_NBM) * sizeof(struct gsurf)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): none observed
+  - Writers (candidate): none observed
+- **mm_s** — array;
+  - Allocation / declaration / doc: `src/gpu_arena.c:306`; owner: `src/gpu_arena.c`; size/formula: `(2) * sizeof(struct mm_set)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/gpu_arena.c:355 mm_tex`, `src/gpu_arena.c:356 mm_draw`, `src/gpu_arena.c:461 mm_span`, `src/gpu_arena.c:533 mm_put`, `src/gpu_arena.c:581 arena_bind`
+  - Writers (candidate): `src/gpu_arena.c:316 mm_mode`, `src/gpu_arena.c:355 mm_tex`, `src/gpu_arena.c:356 mm_draw`, `src/gpu_arena.c:461 mm_span`, `src/gpu_arena.c:533 mm_put`, `src/gpu_arena.c:581 arena_bind`
+- **mm_st** — array;
+  - Allocation / declaration / doc: `src/gpu_arena.c:373`; owner: `src/gpu_arena.c`; size/formula: `(MM_STN) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_arena.c:265 arena_bind`
+  - Readers (candidate): `src/gpu_arena.c:376 mm_check`, `src/gpu_arena.c:386 mm_check_bind`, `src/gpu_arena.c:393 mm_frame`, `src/gpu_arena.c:398 mm_window`, `src/gpu_arena.c:533 mm_put`, `src/gpu_arena.c:581 arena_bind`
+  - Writers (candidate): `src/gpu_arena.c:376 mm_check`, `src/gpu_arena.c:386 mm_check_bind`, `src/gpu_arena.c:393 mm_frame`, `src/gpu_arena.c:398 mm_window`, `src/gpu_arena.c:533 mm_put`, `src/gpu_arena.c:581 arena_bind`
+- **mm_ix** — array;
+  - Allocation / declaration / doc: `src/gpu_arena.c:419`; owner: `src/gpu_arena.c`; size/formula: `(256) * sizeof(u16)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/gpu_arena.c:421 mm_mark`, `src/gpu_arena.c:477 mm_batch_get`
+  - Writers (candidate): `src/gpu_arena.c:477 mm_batch_get`
+- **ar_hslot** — array;
+  - Allocation / declaration / doc: `src/gpu_arena.c:551`; owner: `src/gpu_arena.c`; size/formula: `(AR_NH) * sizeof(const u8)`
+  - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/gpu_arena.c:581 arena_bind`
   - Writers (candidate): none observed
 - **AR_CREATETEX result in ar_give** — allocation via AR_CREATETEX;
-  - Allocation / declaration / doc: `src/gpu_arena.c:170`; owner: `src/gpu_arena.c`; size/formula: `r->w`
+  - Allocation / declaration / doc: `src/gpu_arena.c:171`; owner: `src/gpu_arena.c`; size/formula: `r->w`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
   - Readers (candidate): none observed
-  - Writers (candidate): `src/gpu_arena.c:164 ar_give`
+  - Writers (candidate): `src/gpu_arena.c:165 ar_give`
 - **ar_va** — allocation via GS_KALLOC;
-  - Allocation / declaration / doc: `src/gpu_arena.c:205`; owner: `src/gpu_arena.c`; size/formula: `need`
+  - Allocation / declaration / doc: `src/gpu_arena.c:219`; owner: `src/gpu_arena.c`; size/formula: `need`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/gpu_arena.c:164 ar_give`, `src/gpu_arena.c:193 ar_switch`, `src/gpu_arena.c:98 ar_hdr`
-  - Writers (candidate): `src/gpu_arena.c:164 ar_give`, `src/gpu_arena.c:193 ar_switch`, `src/gpu_arena.c:98 ar_hdr`
+  - Readers (candidate): `src/gpu_arena.c:165 ar_give`, `src/gpu_arena.c:201 ar_switch`, `src/gpu_arena.c:323 mm_hdr`, `src/gpu_arena.c:472 mm_batch_ok`, `src/gpu_arena.c:477 mm_batch_get`, `src/gpu_arena.c:533 mm_put`, `src/gpu_arena.c:99 ar_hdr`
+  - Writers (candidate): `src/gpu_arena.c:165 ar_give`, `src/gpu_arena.c:201 ar_switch`, `src/gpu_arena.c:323 mm_hdr`, `src/gpu_arena.c:472 mm_batch_ok`, `src/gpu_arena.c:99 ar_hdr`
 
 ## src/gpu_ctx.c
 
@@ -3581,126 +3621,126 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **g_vsm_inf** — array; the mirror pass (window begin 0x801C2); g_vsm_inf = {z0, z1 (float bits) of the last call, window words 0x2FC6C0, calls}.
   - Allocation / declaration / doc: `src/gpu_ctx.c:109`; owner: `src/gpu_ctx.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/40_gpu_timing.asm:487 vsm_hook`
-  - Writers (candidate): `src/asm/40_gpu_timing.asm:487 vsm_hook`
+  - Readers (candidate): `src/asm/40_gpu_timing.asm:495 vsm_hook`
+  - Writers (candidate): `src/asm/40_gpu_timing.asm:495 vsm_hook`
 
 ## src/gpu_own.c
 
 - **gr** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:553`; owner: `src/gpu_own.c`; size/formula: `sizeof(gr) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/gpu_own.c:567`; owner: `src/gpu_own.c`; size/formula: `sizeof(gr) (inferred array bounds)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:550 gown_dpc_hook`
-  - Writers (candidate): `src/gpu_own.c:550 gown_dpc_hook`
+  - Readers (candidate): `src/gpu_own.c:564 gown_dpc_hook`
+  - Writers (candidate): `src/gpu_own.c:564 gown_dpc_hook`
 - **ff** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:554`; owner: `src/gpu_own.c`; size/formula: `sizeof(ff) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/gpu_own.c:568`; owner: `src/gpu_own.c`; size/formula: `sizeof(ff) (inferred array bounds)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:550 gown_dpc_hook`
-  - Writers (candidate): `src/gpu_own.c:550 gown_dpc_hook`
+  - Readers (candidate): `src/gpu_own.c:564 gown_dpc_hook`
+  - Writers (candidate): `src/gpu_own.c:564 gown_dpc_hook`
 - **gown_gen** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:109`; owner: `src/gpu_own.c`; size/formula: `(GOG_N) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:110`; owner: `src/gpu_own.c`; size/formula: `(GOG_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:122 gown_bump`
-  - Writers (candidate): `src/gpu_own.c:122 gown_bump`
+  - Readers (candidate): `src/gpu_own.c:123 gown_bump`
+  - Writers (candidate): `src/gpu_own.c:123 gown_bump`
 - **gown_vp** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:110`; owner: `src/gpu_own.c`; size/formula: `(6) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:111`; owner: `src/gpu_own.c`; size/formula: `(6) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:144 gown_end`
-  - Writers (candidate): `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:333 gown_res_begin`
+  - Readers (candidate): `src/gpu_own.c:145 gown_end`
+  - Writers (candidate): `src/gpu_own.c:130 gown_begin`, `src/gpu_own.c:347 gown_res_begin`
 - **gown_ck** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:111`; owner: `src/gpu_own.c`; size/formula: `(GOK_N) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:112`; owner: `src/gpu_own.c`; size/formula: `(GOK_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:168 gown_rawok`, `src/gpu_own.c:368 gown_ckf`, `src/gpu_own.c:433 gown_replay`, `src/gpu_own.c:458 gown_scan`, `src/gpu_own.c:489 gown_begin_chk`, `src/gpu_own.c:506 gown_region_done`, `src/gpu_own.c:528 gown_frame`, `src/gpu_own.c:538 gown_pbj_race`, `src/gpu_own.c:550 gown_dpc_hook`
-  - Writers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:168 gown_rawok`, `src/gpu_own.c:368 gown_ckf`, `src/gpu_own.c:433 gown_replay`, `src/gpu_own.c:458 gown_scan`, `src/gpu_own.c:528 gown_frame`, `src/gpu_own.c:538 gown_pbj_race`
+  - Readers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:130 gown_begin`, `src/gpu_own.c:169 gown_rawok`, `src/gpu_own.c:382 gown_ckf`, `src/gpu_own.c:447 gown_replay`, `src/gpu_own.c:472 gown_scan`, `src/gpu_own.c:503 gown_begin_chk`, `src/gpu_own.c:520 gown_region_done`, `src/gpu_own.c:542 gown_frame`, `src/gpu_own.c:552 gown_pbj_race`, `src/gpu_own.c:564 gown_dpc_hook`
+  - Writers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:130 gown_begin`, `src/gpu_own.c:169 gown_rawok`, `src/gpu_own.c:382 gown_ckf`, `src/gpu_own.c:447 gown_replay`, `src/gpu_own.c:472 gown_scan`, `src/gpu_own.c:542 gown_frame`, `src/gpu_own.c:552 gown_pbj_race`
 - **gown_rc** — array; 0 none open, n band rects, -1 mostly open = the full clear)
-  - Allocation / declaration / doc: `src/gpu_own.c:262`; owner: `src/gpu_own.c`; size/formula: `(8 * 4) * sizeof(s32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:276`; owner: `src/gpu_own.c`; size/formula: `(8 * 4) * sizeof(s32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:263 gown_clrfix`
-  - Writers (candidate): `src/gpu_own.c:263 gown_clrfix`
+  - Readers (candidate): `src/gpu_own.c:277 gown_clrfix`
+  - Writers (candidate): `src/gpu_own.c:277 gown_clrfix`
 - **gown_tcen** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:303`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:317`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:322 gown_unbind`
-  - Writers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:322 gown_unbind`
+  - Readers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:336 gown_unbind`
+  - Writers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:336 gown_unbind`
 - **gown_tlast** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:303`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:317`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/telem.c:974 tl_freport`
-  - Writers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:322 gown_unbind`
+  - Writers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:336 gown_unbind`
 - **gown_fbold** — array; memory / other (bitmap); the last switch's 4 stage pointers
-  - Allocation / declaration / doc: `src/gpu_own.c:305`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:319`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:489 gown_begin_chk`
-  - Writers (candidate): `src/gpu_own.c:333 gown_res_begin`
+  - Readers (candidate): `src/gpu_own.c:503 gown_begin_chk`
+  - Writers (candidate): `src/gpu_own.c:347 gown_res_begin`
 - **gown_halo_rt** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:306`; owner: `src/gpu_own.c`; size/formula: `(9) * sizeof(const u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:320`; owner: `src/gpu_own.c`; size/formula: `(9) * sizeof(const u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:308 gown_tkind`
+  - Readers (candidate): `src/gpu_own.c:322 gown_tkind`
   - Writers (candidate): none observed
 - **gown_fbo** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:307`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(const u16)`
+  - Allocation / declaration / doc: `src/gpu_own.c:321`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(const u16)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:308 gown_tkind`, `src/gpu_own.c:333 gown_res_begin`, `src/gpu_own.c:489 gown_begin_chk`
-  - Writers (candidate): `src/gpu_own.c:308 gown_tkind`, `src/gpu_own.c:333 gown_res_begin`, `src/gpu_own.c:489 gown_begin_chk`
+  - Readers (candidate): `src/gpu_own.c:322 gown_tkind`, `src/gpu_own.c:347 gown_res_begin`, `src/gpu_own.c:503 gown_begin_chk`
+  - Writers (candidate): `src/gpu_own.c:322 gown_tkind`, `src/gpu_own.c:347 gown_res_begin`, `src/gpu_own.c:503 gown_begin_chk`
 - **gown_first** — array; gown_chk (declared above) - poke: 0 off, 1 rules + region scan, 2 + frame scan
-  - Allocation / declaration / doc: `src/gpu_own.c:359`; owner: `src/gpu_own.c`; size/formula: `(8) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:373`; owner: `src/gpu_own.c`; size/formula: `(8) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:368 gown_ckf`
-  - Writers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:368 gown_ckf`
+  - Readers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:382 gown_ckf`
+  - Writers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:382 gown_ckf`
 - **gown_ring** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:360`; owner: `src/gpu_own.c`; size/formula: `(32) * (4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:374`; owner: `src/gpu_own.c`; size/formula: `(32) * (4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:380 gown_who`, `src/gpu_own.c:506 gown_region_done`, `src/gpu_own.c:550 gown_dpc_hook`
-  - Writers (candidate): `src/gpu_own.c:380 gown_who`
+  - Readers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:394 gown_who`, `src/gpu_own.c:520 gown_region_done`, `src/gpu_own.c:564 gown_dpc_hook`
+  - Writers (candidate): `src/gpu_own.c:394 gown_who`
 - **gown_dpc** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:361`; owner: `src/gpu_own.c`; size/formula: `(24) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:375`; owner: `src/gpu_own.c`; size/formula: `(24) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:550 gown_dpc_hook`
-  - Writers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:550 gown_dpc_hook`
+  - Readers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:564 gown_dpc_hook`
+  - Writers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:564 gown_dpc_hook`
 - **gown_fatal** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:362`; owner: `src/gpu_own.c`; size/formula: `(24) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:376`; owner: `src/gpu_own.c`; size/formula: `(24) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:550 gown_dpc_hook`
+  - Readers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:564 gown_dpc_hook`
   - Writers (candidate): `src/dev/telem.c:974 tl_freport`
 - **gown_fatal_ring** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:362`; owner: `src/gpu_own.c`; size/formula: `(32) * (4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:376`; owner: `src/gpu_own.c`; size/formula: `(32) * (4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:550 gown_dpc_hook`
+  - Readers (candidate): `src/dev/telem.c:974 tl_freport`, `src/gpu_own.c:564 gown_dpc_hook`
   - Writers (candidate): none observed
 - **gs_clip** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:364`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:378`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:401 gown_meth`
-  - Writers (candidate): `src/gpu_own.c:401 gown_meth`
+  - Readers (candidate): `src/gpu_own.c:415 gown_meth`
+  - Writers (candidate): `src/gpu_own.c:415 gown_meth`
 - **gs_rect** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:364`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:378`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:401 gown_meth`
-  - Writers (candidate): `src/gpu_own.c:401 gown_meth`
+  - Readers (candidate): `src/gpu_own.c:415 gown_meth`
+  - Writers (candidate): `src/gpu_own.c:415 gown_meth`
 - **gs_surf** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:364`; owner: `src/gpu_own.c`; size/formula: `(3) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:378`; owner: `src/gpu_own.c`; size/formula: `(3) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:506 gown_region_done`
-  - Writers (candidate): `src/gpu_own.c:401 gown_meth`, `src/gpu_own.c:506 gown_region_done`
+  - Readers (candidate): `src/gpu_own.c:520 gown_region_done`
+  - Writers (candidate): `src/gpu_own.c:415 gown_meth`, `src/gpu_own.c:520 gown_region_done`
 - **gown_rt0** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:365`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:379`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:506 gown_region_done`
-  - Writers (candidate): `src/gpu_own.c:489 gown_begin_chk`, `src/gpu_own.c:506 gown_region_done`
+  - Readers (candidate): `src/gpu_own.c:520 gown_region_done`
+  - Writers (candidate): `src/gpu_own.c:503 gown_begin_chk`, `src/gpu_own.c:520 gown_region_done`
 - **gown_rth** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:366`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:380`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:489 gown_begin_chk`
-  - Writers (candidate): `src/gpu_own.c:489 gown_begin_chk`, `src/gpu_own.c:506 gown_region_done`
+  - Readers (candidate): `src/gpu_own.c:503 gown_begin_chk`
+  - Writers (candidate): `src/gpu_own.c:503 gown_begin_chk`, `src/gpu_own.c:520 gown_region_done`
 - **gown_cov** — array; every Present (telem.c): mode 2 scans the frame's words since the last Present, attributing each violation
-  - Allocation / declaration / doc: `src/gpu_own.c:526`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:540`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
-  - Writers (candidate): `src/gpu_own.c:528 gown_frame`
+  - Writers (candidate): `src/gpu_own.c:542 gown_frame`
 - **gown_cov0** — array; every Present (telem.c): mode 2 scans the frame's words since the last Present, attributing each violation
-  - Allocation / declaration / doc: `src/gpu_own.c:526`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:540`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:528 gown_frame`
-  - Writers (candidate): `src/gpu_own.c:528 gown_frame`
+  - Readers (candidate): `src/gpu_own.c:542 gown_frame`
+  - Writers (candidate): `src/gpu_own.c:542 gown_frame`
 
 ## src/gpu_quad.c
 
@@ -3801,12 +3841,12 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Allocation / declaration / doc: `src/interp.c:38`; owner: `src/interp.c`; size/formula: `sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/interp.c:143 ip_tick`, `src/interp.c:365 ip_begin`
-  - Writers (candidate): `src/asm/31_present_pacing.asm:413 ip_render_wrap`, `src/interp.c:143 ip_tick`
+  - Writers (candidate): `src/asm/31_present_pacing.asm:430 ip_render_wrap`, `src/interp.c:143 ip_tick`
 - **ip_pool_n** — global;
   - Allocation / declaration / doc: `src/interp.c:38`; owner: `src/interp.c`; size/formula: `sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/interp.c:143 ip_tick`
-  - Writers (candidate): `src/asm/31_present_pacing.asm:413 ip_render_wrap`
+  - Writers (candidate): `src/asm/31_present_pacing.asm:430 ip_render_wrap`
 - **ip_cam_last** — array;
   - Allocation / declaration / doc: `src/interp.c:68`; owner: `src/interp.c`; size/formula: `(IP_NOBS) * (13) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -3825,7 +3865,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **ip_seen** — allocation via EXALLOC_OCC;
   - Allocation / declaration / doc: `src/interp.c:155`; owner: `src/interp.c`; size/formula: `8u << IP_SEEN_BITS`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:841 ip_mark`, `src/dev/telem.c:1468 nm_bucket`, `src/interp.c:125 ip_was_seen`, `src/interp.c:143 ip_tick`, `src/seam_pf.c:138 sem_pfdrawn`, `src/tick.c:226 tkg_drawn`, `src/tick.c:277 tkd_vclass`, `src/tick.c:400 aip_pre`, `src/tick.c:434 att_pre`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:846 ip_mark`, `src/dev/telem.c:1468 nm_bucket`, `src/interp.c:125 ip_was_seen`, `src/interp.c:143 ip_tick`, `src/seam_pf.c:138 sem_pfdrawn`, `src/tick.c:226 tkg_drawn`, `src/tick.c:277 tkd_vclass`, `src/tick.c:400 aip_pre`, `src/tick.c:434 att_pre`
   - Writers (candidate): `src/interp.c:125 ip_was_seen`, `src/interp.c:143 ip_tick`
 
 ## src/occ.c
@@ -3953,12 +3993,12 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **pbc_pool** — global;
   - Allocation / declaration / doc: `src/occ_pbj.c:37`; owner: `src/occ_pbj.c`; size/formula: `sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:433 gown_replay`, `src/gpu_own.c:458 gown_scan`, `src/occ_pbj.c:103 pbj_new`, `src/occ_pbj.c:165 pbj_pick`
-  - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:433 gown_replay`, `src/gpu_own.c:458 gown_scan`
+  - Readers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:447 gown_replay`, `src/gpu_own.c:472 gown_scan`, `src/occ_pbj.c:103 pbj_new`, `src/occ_pbj.c:165 pbj_pick`
+  - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:447 gown_replay`, `src/gpu_own.c:472 gown_scan`
 - **pbc_pool_sz** — global;
   - Allocation / declaration / doc: `src/occ_pbj.c:37`; owner: `src/occ_pbj.c`; size/formula: `sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:433 gown_replay`, `src/gpu_own.c:458 gown_scan`, `src/occ_pbj.c:103 pbj_new`
+  - Readers (candidate): `src/gpu_own.c:447 gown_replay`, `src/gpu_own.c:472 gown_scan`, `src/occ_pbj.c:103 pbj_new`
   - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`
 - **pbj_t5** — array;
   - Allocation / declaration / doc: `src/occ_pbj.c:45`; owner: `src/occ_pbj.c`; size/formula: `(8) * sizeof(u32)`
@@ -3968,7 +4008,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **pbj_cov** — array; the index counts of each; fresh = total - replay (the stock copy: ~count / 2 + count / 1022 + 1 ring dwords written by the CPU).
   - Allocation / declaration / doc: `src/occ_pbj.c:163`; owner: `src/occ_pbj.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:528 gown_frame`, `src/occ_pbj.c:165 pbj_pick`
+  - Readers (candidate): `src/gpu_own.c:542 gown_frame`, `src/occ_pbj.c:165 pbj_pick`
   - Writers (candidate): `src/occ_pbj.c:165 pbj_pick`
 - **pbc_t** — allocation via EXALLOC_OCC;
   - Allocation / declaration / doc: `src/occ_pbj.c:127`; owner: `src/occ_pbj.c`; size/formula: `PBC_N * sizeof(struct pbc_e)`
@@ -4901,8 +4941,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **g_nup** — array;
   - Allocation / declaration / doc: `src/seam_model.c:46`; owner: `src/seam_model.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/40_gpu_timing.asm:525 nup_hook`, `src/seam_model.c:1211 se_model_begin`, `src/seam_model.c:1260 sem_ncap`, `src/seam_model.c:1614 sem_record`
-  - Writers (candidate): `src/asm/40_gpu_timing.asm:525 nup_hook`, `src/seam_model.c:1260 sem_ncap`
+  - Readers (candidate): `src/asm/40_gpu_timing.asm:533 nup_hook`, `src/seam_model.c:1211 se_model_begin`, `src/seam_model.c:1260 sem_ncap`, `src/seam_model.c:1614 sem_record`
+  - Writers (candidate): `src/asm/40_gpu_timing.asm:533 nup_hook`, `src/seam_model.c:1260 sem_ncap`
 - **sem_pk** — array; se_rows once per key: were two se_dot3 pairs per record)
   - Allocation / declaration / doc: `src/seam_model.c:52`; owner: `src/seam_model.c`; size/formula: `(5) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -4956,8 +4996,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **g_c36** — array; r < g_c36[1] ? sem_c36r : 0x278258 (semk_rest). Only rows < 124 (hw 60..183) are kept: SEAM never writes 184.. (0x66D1E's c88).
   - Allocation / declaration / doc: `src/seam_model.c:292`; owner: `src/seam_model.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/40_gpu_timing.asm:525 nup_hook`, `src/seam_hyb.c:469 semk_rest`, `src/seam_model.c:294 c36_hook`
-  - Writers (candidate): `src/asm/40_gpu_timing.asm:525 nup_hook`, `src/seam_model.c:294 c36_hook`
+  - Readers (candidate): `src/asm/40_gpu_timing.asm:533 nup_hook`, `src/seam_hyb.c:469 semk_rest`, `src/seam_model.c:294 c36_hook`
+  - Writers (candidate): `src/asm/40_gpu_timing.asm:533 nup_hook`, `src/seam_model.c:294 c36_hook`
 - **sem_c36r** — array;
   - Allocation / declaration / doc: `src/seam_model.c:293`; owner: `src/seam_model.c`; size/formula: `(4u * SEMK_NMAX) * (4) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -5214,6 +5254,54 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): `src/seam.c:1451 se_probe`, `src/seam_ctr.c:511 sc_dbg`
   - Writers (candidate): `src/seam.c:1451 se_probe`, `src/seam_ctr.c:511 sc_dbg`
 
+## src/shd_batch.c
+
+- **mn** — array;
+  - Allocation / declaration / doc: `src/shd_batch.c:391`; owner: `src/shd_batch.c`; size/formula: `(2) * sizeof(const char*const)`
+  - Flavour: (defined(OWNERTEST)); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/shd_batch.c:389 shb_tick`
+  - Writers (candidate): `src/shd_batch.c:389 shb_tick`
+- **shb_obj** — array;
+  - Allocation / declaration / doc: `src/shd_batch.c:83`; owner: `src/shd_batch.c`; size/formula: `(SHB_NMAX) * sizeof(u32)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/shd_batch.c:126 shb_seek`, `src/shd_batch.c:149 shb_setup`
+  - Writers (candidate): `src/shd_batch.c:149 shb_setup`
+- **shb_it** — array;
+  - Allocation / declaration / doc: `src/shd_batch.c:84`; owner: `src/shd_batch.c`; size/formula: `(SHB_NMAX) * sizeof(struct mm_item)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/shd_batch.c:126 shb_seek`, `src/shd_batch.c:134 shb_obj_hit`, `src/shd_batch.c:149 shb_setup`, `src/shd_batch.c:184 shb_blurs`, `src/shd_batch.c:247 shb_cast_walk`, `src/shd_batch.c:275 shb_frame_walk`
+  - Writers (candidate): `src/shd_batch.c:126 shb_seek`, `src/shd_batch.c:149 shb_setup`, `src/shd_batch.c:184 shb_blurs`, `src/shd_batch.c:247 shb_cast_walk`, `src/shd_batch.c:275 shb_frame_walk`
+- **shb_st** — array;
+  - Allocation / declaration / doc: `src/shd_batch.c:94`; owner: `src/shd_batch.c`; size/formula: `(SHB_STN) * sizeof(u32)`
+  - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/shd_batch.c:149 shb_setup`, `src/shd_batch.c:201 shb_cbind`, `src/shd_batch.c:237 shb_idle`, `src/shd_batch.c:247 shb_cast_walk`, `src/shd_batch.c:275 shb_frame_walk`, `src/shd_batch.c:356 shb_rdraw`
+  - Writers (candidate): `src/shd_batch.c:149 shb_setup`, `src/shd_batch.c:201 shb_cbind`, `src/shd_batch.c:237 shb_idle`, `src/shd_batch.c:247 shb_cast_walk`, `src/shd_batch.c:275 shb_frame_walk`, `src/shd_batch.c:356 shb_rdraw`
+- **shb_tss_rcv** — array; file F4).
+  - Allocation / declaration / doc: `src/shd_batch.c:195`; owner: `src/shd_batch.c`; size/formula: `(8) * (3) * sizeof(const u8)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/shd_batch.c:201 shb_cbind`
+  - Writers (candidate): `src/shd_batch.c:201 shb_cbind`
+- **shb_rlbl** — array;
+  - Allocation / declaration / doc: `src/shd_batch.c:376`; owner: `src/shd_batch.c`; size/formula: `(12) * sizeof(char)`
+  - Flavour: (defined(OWNERTEST)); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/shd_batch.c:389 shb_tick`
+  - Writers (candidate): none observed
+- **shb_llbl** — array;
+  - Allocation / declaration / doc: `src/shd_batch.c:376`; owner: `src/shd_batch.c`; size/formula: `(12) * sizeof(char)`
+  - Flavour: (defined(OWNERTEST)); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/shd_batch.c:389 shb_tick`
+  - Writers (candidate): none observed
+- **shb_ltext** — array;
+  - Allocation / declaration / doc: `src/shd_batch.c:377`; owner: `src/shd_batch.c`; size/formula: `(80) * sizeof(u16)`
+  - Flavour: (defined(OWNERTEST)); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/asm/61_stats.asm:1122 dbg_draw_overlay`
+  - Writers (candidate): `src/shd_batch.c:379 shb_put`, `src/shd_batch.c:389 shb_tick`
+- **shb_absv** — array;
+  - Allocation / declaration / doc: `src/shd_batch.c:378`; owner: `src/shd_batch.c`; size/formula: `(4) * sizeof(u32)`
+  - Flavour: (defined(OWNERTEST)); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/shd_batch.c:389 shb_tick`
+  - Writers (candidate): `src/shd_batch.c:389 shb_tick`
+
 ## src/shotfs.c
 
 - **fl** — array;
@@ -5392,7 +5480,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `g_vsk` at `src/asm/34_msaa_resolve.asm:479` ((9) * (1) * <span title="4 bytes">4 B</span>)
 - `s_ab_outl` at `src/asm/42_gov_glue_ab.asm:339` ((1) * (bytes('OUTLINE', 0)) * <span title="1 bytes">1 B</span>)
 - `s_ab_gov` at `src/asm/42_gov_glue_ab.asm:341` ((1) * (bytes('GOV', 0)) * <span title="1 bytes">1 B</span>)
-- `lsc_sbuf` at `src/asm/45_occ_glue.asm:2134` ((8 * 4) * (1) * <span title="4 bytes">4 B</span>)
+- `lsc_sbuf` at `src/asm/45_occ_glue.asm:2139` ((8 * 4) * (1) * <span title="4 bytes">4 B</span>)
 - `g_sky_tiles` at `src/asm/46_sky.asm:417` ((1) * (4) * <span title="4 bytes">4 B</span>)
 - `gm_set_names` at `src/asm/49_gpu_markers.asm:238` ((1) * (8) * <span title="4 bytes">4 B</span>)
 - `s_gms0` at `src/asm/49_gpu_markers.asm:239` ((1) * (bytes('ALL', 0)) * <span title="1 bytes">1 B</span>)
@@ -5431,41 +5519,41 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `s_shotname_num` at `src/asm/60_debug_tools.asm:1043` ((1) * (bytes('0000')) * <span title="1 bytes">1 B</span>)
 - `s_shotname_ext` at `src/asm/60_debug_tools.asm:1044` ((1) * (bytes('.bmp', 0)) * <span title="1 bytes">1 B</span>)
 - `k_vis_div` at `src/asm/60_debug_tools.asm:1504` ((1) * (bytes('vis_div', 0)) * <span title="1 bytes">1 B</span>)
-- `st_lbounds` at `src/asm/61_stats.asm:1236` ((1) * (4) * <span title="2 bytes">2 B</span>)
-- `s_st_abr` at `src/asm/61_stats.asm:1250` ((1) * (bytes('  R:', 0)) * <span title="1 bytes">1 B</span>)
-- `s_st_abl` at `src/asm/61_stats.asm:1251` ((1) * (bytes('  L:', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gtc` at `src/asm/61_stats.asm:1312` ((1) * (bytes('CLR ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gtc2` at `src/asm/61_stats.asm:1313` ((1) * (bytes('  CLR ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gtl` at `src/asm/61_stats.asm:1314` ((1) * (bytes('CULL ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gtu` at `src/asm/61_stats.asm:1315` ((1) * (bytes('  UPSC ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gtw` at `src/asm/61_stats.asm:1316` ((1) * (bytes('  IDLE ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_flr` at `src/asm/61_stats.asm:1321` ((1) * (bytes('FLARE ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_lgt` at `src/asm/61_stats.asm:1322` ((1) * (bytes('  LIGHTS ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_dc1` at `src/asm/61_stats.asm:1323` ((1) * (bytes('  DEC1 ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_shd` at `src/asm/61_stats.asm:1324` ((1) * (bytes('  ENVSHD ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_dc2` at `src/asm/61_stats.asm:1325` ((1) * (bytes('  DEC2 ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_spl` at `src/asm/61_stats.asm:1326` ((1) * (bytes('  SPEC ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_p1` at `src/asm/61_stats.asm:1327` ((1) * (bytes('SPLM ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_p2` at `src/asm/61_stats.asm:1328` ((1) * (bytes('  RMASK ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_p3` at `src/asm/61_stats.asm:1329` ((1) * (bytes('  MIRR ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_p4` at `src/asm/61_stats.asm:1330` ((1) * (bytes('  REFL ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_trs` at `src/asm/61_stats.asm:1331` ((1) * (bytes('  TRS ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_p6` at `src/asm/61_stats.asm:1332` ((1) * (bytes('  FOG ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_fxp` at `src/asm/61_stats.asm:1333` ((1) * (bytes('PRE ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_tr1` at `src/asm/61_stats.asm:1334` ((1) * (bytes('  TR1 ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_wat` at `src/asm/61_stats.asm:1335` ((1) * (bytes('  WATER ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_tr2` at `src/asm/61_stats.asm:1336` ((1) * (bytes('  TR2 ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_fn_fog` at `src/asm/61_stats.asm:1337` ((1) * (bytes('  PFOG ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gt0` at `src/asm/61_stats.asm:1342` ((1) * (bytes('  SKY ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gt7` at `src/asm/61_stats.asm:1343` ((1) * (bytes('  PREP ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gt1` at `src/asm/61_stats.asm:1345` ((1) * (bytes('  OBJ ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gt2` at `src/asm/61_stats.asm:1346` ((1) * (bytes('  BSP1 ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gt3` at `src/asm/61_stats.asm:1347` ((1) * (bytes('  LIT ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gt4` at `src/asm/61_stats.asm:1348` ((1) * (bytes('  BSPN ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gt5` at `src/asm/61_stats.asm:1349` ((1) * (bytes('  FX ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gt6` at `src/asm/61_stats.asm:1350` ((1) * (bytes('  GLOW ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gt8` at `src/asm/61_stats.asm:1351` ((1) * (bytes('  SCOPE ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_gt9` at `src/asm/61_stats.asm:1352` ((1) * (bytes('  HUD ', 0)) * <span title="1 bytes">1 B</span>)
+- `st_lbounds` at `src/asm/61_stats.asm:1261` ((1) * (4) * <span title="2 bytes">2 B</span>)
+- `s_st_abr` at `src/asm/61_stats.asm:1275` ((1) * (bytes('  R:', 0)) * <span title="1 bytes">1 B</span>)
+- `s_st_abl` at `src/asm/61_stats.asm:1276` ((1) * (bytes('  L:', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gtc` at `src/asm/61_stats.asm:1337` ((1) * (bytes('CLR ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gtc2` at `src/asm/61_stats.asm:1338` ((1) * (bytes('  CLR ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gtl` at `src/asm/61_stats.asm:1339` ((1) * (bytes('CULL ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gtu` at `src/asm/61_stats.asm:1340` ((1) * (bytes('  UPSC ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gtw` at `src/asm/61_stats.asm:1341` ((1) * (bytes('  IDLE ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_flr` at `src/asm/61_stats.asm:1346` ((1) * (bytes('FLARE ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_lgt` at `src/asm/61_stats.asm:1347` ((1) * (bytes('  LIGHTS ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_dc1` at `src/asm/61_stats.asm:1348` ((1) * (bytes('  DEC1 ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_shd` at `src/asm/61_stats.asm:1349` ((1) * (bytes('  ENVSHD ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_dc2` at `src/asm/61_stats.asm:1350` ((1) * (bytes('  DEC2 ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_spl` at `src/asm/61_stats.asm:1351` ((1) * (bytes('  SPEC ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_p1` at `src/asm/61_stats.asm:1352` ((1) * (bytes('SPLM ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_p2` at `src/asm/61_stats.asm:1353` ((1) * (bytes('  RMASK ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_p3` at `src/asm/61_stats.asm:1354` ((1) * (bytes('  MIRR ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_p4` at `src/asm/61_stats.asm:1355` ((1) * (bytes('  REFL ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_trs` at `src/asm/61_stats.asm:1356` ((1) * (bytes('  TRS ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_p6` at `src/asm/61_stats.asm:1357` ((1) * (bytes('  FOG ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_fxp` at `src/asm/61_stats.asm:1358` ((1) * (bytes('PRE ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_tr1` at `src/asm/61_stats.asm:1359` ((1) * (bytes('  TR1 ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_wat` at `src/asm/61_stats.asm:1360` ((1) * (bytes('  WATER ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_tr2` at `src/asm/61_stats.asm:1361` ((1) * (bytes('  TR2 ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_fn_fog` at `src/asm/61_stats.asm:1362` ((1) * (bytes('  PFOG ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gt0` at `src/asm/61_stats.asm:1367` ((1) * (bytes('  SKY ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gt7` at `src/asm/61_stats.asm:1368` ((1) * (bytes('  PREP ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gt1` at `src/asm/61_stats.asm:1370` ((1) * (bytes('  OBJ ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gt2` at `src/asm/61_stats.asm:1371` ((1) * (bytes('  BSP1 ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gt3` at `src/asm/61_stats.asm:1372` ((1) * (bytes('  LIT ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gt4` at `src/asm/61_stats.asm:1373` ((1) * (bytes('  BSPN ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gt5` at `src/asm/61_stats.asm:1374` ((1) * (bytes('  FX ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gt6` at `src/asm/61_stats.asm:1375` ((1) * (bytes('  GLOW ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gt8` at `src/asm/61_stats.asm:1376` ((1) * (bytes('  SCOPE ', 0)) * <span title="1 bytes">1 B</span>)
+- `s_gt9` at `src/asm/61_stats.asm:1377` ((1) * (bytes('  HUD ', 0)) * <span title="1 bytes">1 B</span>)
 - `s_bct163` at `src/asm/70_crash.asm:515` ((1) * (bytes('T163_TRAP    kind/cluster', 0)) * <span title="1 bytes">1 B</span>)
 - `s_bc7` at `src/asm/70_crash.asm:518` ((1) * (bytes('CHECKPOINT   ok', 0)) * <span title="1 bytes">1 B</span>)
 - `s_bc8` at `src/asm/70_crash.asm:519` ((1) * (bytes('REVERT', 0)) * <span title="1 bytes">1 B</span>)
@@ -5514,7 +5602,9 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `fa_gi_max` at `src/fa.c:127` ((3) * sizeof(u32))
 - `gov_cl_est` at `src/gov.c:294` ((CL_N) * sizeof(u32))
 - `gov_gf_ord` at `src/gov.c:978` ((GF_NP) * sizeof(u8))
-- `gown_cov` at `src/gpu_own.c:526` ((4) * sizeof(u32))
+- `mm_t0` at `src/gpu_arena.c:305` ((5u * MM_NB) * sizeof(struct gsurf))
+- `mm_t1` at `src/gpu_arena.c:305` ((5u * MM_NBM) * sizeof(struct gsurf))
+- `gown_cov` at `src/gpu_own.c:540` ((4) * sizeof(u32))
 - `occ_pdbg` at `src/occ_objects.c:255` ((8) * sizeof(s32))
 - `pt_ud_rec` at `src/playtest/64_playtest.asm:1139` ((0x50) * (1) * <span title="1 bytes">1 B</span>)
 - `pt_ud_ctx` at `src/playtest/64_playtest.asm:1142` ((0x240) * (1) * <span title="1 bytes">1 B</span>)

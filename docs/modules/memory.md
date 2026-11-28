@@ -2,13 +2,14 @@
 
 ## Purpose
 
-Reserve and safely reuse backing memory for mod surfaces (`arena_switch`).
+Own every buffer the mod owns or adds: offscreen surfaces, GPU-visible buffers, CPU caches and arenas, the fb pool and diagnostic buffers, as the mod's own memory arena in front of the kernel.
+Reserve and safely reuse backing memory for mod surfaces (`arena_switch`) and hand per-window grants to passes (MEM v0, `mm_batch_get`).
 Keep frame-buffer storage available across video mode changes (`fb_pool_init`).
 Simulate stock-memory pressure in development builds (`m64_boot`).
 
 ## Owns
 
-`src/gpu_arena.c`, `src/dev/mem64.c`, `src/asm/51_fb_pool.asm` and their blocks/headers (`ar_s`, `ar_h`, `m64_chunk`).
+`src/gpu_arena.c`, `src/dev/mem64.c`, `src/asm/51_fb_pool.asm` and their blocks/headers (`ar_s`, `ar_h`, `m64_chunk`, the MEM v0 header sets).
 Arena targets use globals 0x2E35BC..0x2E35EC; allocation uses the stock contiguous-memory path at 0x184C00 (`ar_rt`, arena file header).
 Frame-buffer allocation sites 0x188B45/0x188C37/0x188D0F use the reserved pool (`fb_pool_alloc`, patch table).
 
@@ -18,11 +19,13 @@ Files: `src/asm/51_fb_pool.asm`, `src/gpu_arena.c`, `src/dev/mem64.c`.
 
 The GPU module supplies low-level surface/header helpers; passes decide what to render.
 Scheduling chooses order/path when storage blocks a request; governor decides performance-affecting quality reductions. Memory fit policy does not silently become either policy.
+SEAM keeps its own budgeted arena and streaming cache (`se_budget`, `src/seam_model_cache.c`) until it becomes a manager cache client.
 
 ## Entry points and who calls them
 
 `res_halo_apply` calls `arena_switch` during GPU-idle mode changes; `arena_on` requests the path, `arena_act` records the active result.
 `ar_place` validates slot ranges and overlapping lifetimes; `ar_hdr` overlays a compatible header.
+MEM v0: `mm_window` (from `gm_wb`, 40_gpu_timing.asm) counts windows and their kind; `mm_q_live` reports whether the quarter holds a live mirror; `mm_batch_get` / `mm_put` grant and return the per-window shadow atlas (client: `src/shd_batch.c`); `mm_frame` (Present, TELEM) runs the I1..I4 checks.
 `kernel_init` invokes `fb_pool_init`; FLIGHTREC builds invoke `m64_boot` before pool/game allocation (`src/asm/10_core_hooks.asm`, `src/asm/51_fb_pool.asm`).
 
 ## Budgets
@@ -30,17 +33,26 @@ Scheduling chooses order/path when storage blocks a request; governor decides pe
 Release map-linked C symbol bytes: 2,466 B across 15 sized symbols; see the attribution method in [ARCHITECTURE](../ARCHITECTURE.md#size-evidence). This is an attributable subset, not a total module allocation; assembly, inlining and unassigned data are accounted separately. Full module release total: not documented.
 
 S2 backing saves 98,304 B at a given quarter size (`AR_STOCK_RT`, `arena_st`). No per-frame allocation is needed (`arena_switch`). `mem64.c` contributes zero release symbols because it is FLIGHTREC-only.
+Budget today is the 128 MB console; the later version targets 64 MB; 1080i may reach the 128 MB limit first.
+Known mod allocations at 720p release, SEAM at its 6 MiB cap: about 55.9 MB (53.3 MiB), of which the fb pool is 44,564,480 B (42.5 MiB, sized for 1080i triple); stock fixed blocks are about 51.3 MiB (provisional). Kernel / XDK headroom is unmeasured. At 64 MB the fb pool cannot exist at its current size: it is the first item to shrink.
 Per-frame GPU work: arena window ripple regeneration is required when aliases overwrite it; a measured time budget is not documented.
 
 ## Rules
 
-- Own all mod buffers through elastic pass requests with proven lifetimes and explicit scheduler/governor interfaces. [no check yet]
-- Take over offscreen passes with a memory-neutral atlas, per-effect formats, dynamic mirror/cloak sizes and shared storage with cloak last. [no check yet]
-- Use corrected, dithered 16-bit mirror/cloak with constant alpha zero and 32-bit ripple/sun; preserve stock sun size and provisionally squeeze shadows on mirror frames. [no check yet]
+- D-arch-9: memory is its own module between the allocator and the passes; passes request storage at pass begin with elastic parameters and get it for their proven lifetime. [no check yet]
+- D-arch-9 (addendum 3): every client has a PROVEN start (first write) and end (last read), by disassembly or console measurement; "held to the end of a phase" is not accepted. [no check yet]
+- D-arch-10: scope is every buffer the mod controls or adds; later it may take over stock allocations and make them elastic (for example page deduplication). [no check yet]
+- D-arch-11: the manager is elastic: it may shuffle, defragment or resize contiguous GPU blocks inside its own region; moves use report slots, header rewrite, tile re-set and a full inventory of stock holders; disk backing is bespoke per buffer type, never a generic swap file. [no check yet]
+- D-arch-12: a request carries lifetime, min / preferred / max with the granted size returned, kind, contents-on-move, owner module and shrink priority; owners hold handles, not addresses; safe-to-free and safe-to-move use GPU report slots read later, never a CPU wait on the GPU; dev builds poison the per-frame area and report leaks at lifetime end. [no check yet]
+- D-geaa-11: take over the offscreen passes with a memory-managed atlas: no memory increase, 16-bit where the owner accepts it by eye, shadows 128 -> 64x64 -> drop the smallest, dynamic mirror / cloak sizes down to stock 320x240, own-format headers ordered by timing, cloak last. [no check yet]
+- D-geaa-12: mirror / cloak target at 16-bit corrected + dithered with constant alpha zero; ripple and sun stay 32-bit; mirror and cloak share one slot as stock; 1080i uses the 720p sizes; no fixed shadow reservation. [no check yet]
+- D-proc-52: memory rules are gate checks with baselines that can only shrink. [check: tests/check_alloc.py, tests/check_stack.py, tests/uc_wcread.py]
+- D-proc-69: after the memory manager slice (#32) and its gate checks (#44) land, the module is frozen until the 64 MB version. [no check yet]
+- Register every new buffer in the inventory below in the same change. [no check yet]
 
 ## Design
 
-Current implementation is the S2 arena, default off (`arena_on=0`). One 16-KiB-aligned contiguous block spans a video-mode lifetime; slot offsets are page aligned. Content aliases only when phase masks do not overlap (`AR_ALIGN`, `ar_place`). Header objects survive while backing contents have phase-specific validity (`ar_h`, `ar_s`). Every reader must see a write in the same valid lifetime.
+Current implementation is the S2 arena, default off (`arena_on=0`), plus MEM v0 for the shadow batch. One 16-KiB-aligned contiguous block spans a video-mode lifetime; slot offsets are page aligned. Content aliases only when phase masks do not overlap (`AR_ALIGN`, `ar_place`). Header objects survive while backing contents have phase-specific validity (`ar_h`, `ar_s`). Every reader must see a write in the same valid lifetime.
 
 | S2 slot | Bytes / representation | Live phases |
 |---|---|---|
@@ -50,11 +62,34 @@ Current implementation is the S2 arena, default off (`arena_on=0`). One 16-KiB-a
 | R4 / R5 | 16,384 each; A8R8G8B8 64×64 | post; R4 also HUD |
 
 These rows come from `AR_R6_BYTES`, `ar_rt` and the layout in `src/gpu_arena.c`. R2/R3 and R4/R5 overlay R6 backing by phase. The total is page(Q)+90,112 B versus stock page(Q)+188,416 B, saving 98,304 B. On every window begin, active arena mode resets the stock ripple-generated flag at 0x2E350D so a later window regenerates content that aliases have overwritten (`gm_wb`, `arena_act`). A phase mask is a correctness precondition, not measured proof of an exact last reader.
-Required next interface: passes request elastic storage at first write and release after proven last read; report granted/degraded/blocked-by/refused. The manager covers offscreen surfaces and other mod buffers, with no memory increase and eventual 64 MB operation. The scheduler may reorder blocked passes; governor owns resolution/quality cost trade-offs. A generic rounds mechanism should reuse atlas memory before dropping shadows. These requests and a separate scheduler are not implemented here (`ar_place`, `arena_switch` are the current interface).
-Approved target formats are corrected+dithered 16-bit mirror/cloak with constant alpha zero, ripple/sun 32-bit. Mirror/cloak share a slot as stock; the default lower size is 320×240 pending appearance evidence, 1080i follows 720p sizes, shadows have no fixed reservation. Cloak copies the scene-so-far and therefore remains last. These are binding design constraints, not the current S2 formats.
+MEM v0 grants one R5G6B5 shadow atlas per window at SHD (128 × 256..2048; 32 KB per 128 × 128 map) with a generation counter, and takes back what it gave after the walk (`mm_batch_get`, `mm_put`). On a mirror frame the batch takes what is left beside the live quarter (`mm_q_live` reads 0x2FC6C4). TELEM builds check invariants I1..I4 every frame, including a leak check (`mm_frame`). It is the first manager client, not the full request interface.
+Required next interface: passes request elastic storage at first write and release after proven last read; the answer is granted / degraded / blocked-by / refused with a handle, granted size and generation (stale handles refused and counted). The scheduler may reorder blocked passes; governor owns reductions that change frame cost; memory-only reductions are the manager's fit policy. Whole-block free / resize of render-target arenas stays at a real mode switch (GPU idle), not at a dynamic-resolution step.
+Safe-to-free / safe-to-move pattern: after the last GPU use the scheduler inserts a visibility report in a free slot; the manager polls it in a later frame and frees or moves only when it has come back, otherwise it tries next frame. The only slot registry is the comment block in `src/asm/40_gpu_timing.asm`; a manager block of free slots is not allocated yet (slots 0x000..0x3FF are lens flares, >= 0x1000 overwrites dev+0x4CC: never). The GPU runs up to two presents ahead.
+Approved target formats are corrected+dithered 16-bit mirror/cloak with constant alpha zero, ripple/sun 32-bit. Mirror/cloak share a slot as stock; the default lower size is 320×240 pending appearance evidence, shadows have no fixed reservation. Cloak copies the scene-so-far and therefore remains last. These are binding design constraints, not the current S2 formats.
 The dev wall accounts physical pages, separating dev-only memory from the simulated mod workload (`m64_st`, `m64_dev_bytes`, `m64_mod_bytes`). It is FLIGHTREC-only, so it is not a release allocator (`src/dev/mem64.c`, `src/occ.c`).
+
+Buffer inventory (720p, release unless T = dev only; sizes in bytes):
+
+| buffer (site) | owner client | size | lifetime |
+|---|---|---|---|
+| fb pool (`fb_pool_init`) | memory | 44,564,480 | boot, never freed |
+| D3D frame buffers 3 colour + depth (from the pool) | gpu | 4 × 3,686,400 | per mode |
+| MSAA resolve, hybrid 480w temp, aa1x, screenshot temp (`fb_pool_alloc`) | gpu | 3,686,400 each | per mode / transient |
+| quarter + stock RT 2..6 (arena off) / arena S2 block (arena on) | gpu / memory | 1,110,016 / 1,011,712 | per mode |
+| shadow atlas (MEM v0 `mm_batch_get`) | shadows | 32,768 per 128 × 128 map | per window |
+| SEAM LUT `se_mlut`, line ring `se_crb`, results `seam_res` | geaa | 32,768 + 49,152 + 32,768 | permanent |
+| SEAM state `g` | geaa | >= 1,089,536 | permanent |
+| SEAM pool / arena (`se_budget`) | geaa | <= 6,291,456 (12,582,912 TELEM; 2,097,152 on 64 MB) | load + LRU |
+| push-buffer cache pool (53_cpu_levers.asm), below 64 MB | governor | 1,048,576 | per map |
+| interpolation pools + `ip_seen` | frame | 689,552 + 16,384 | once |
+| culler `occ_zb`, `occ_log`, `pbc_t`/`pbj_c`, decal cache | culler | 73,728 + 393,216 + 245,760 + 64,512 | once |
+| menu scratch, fsx page, contrast `sc_va`/`sc_cb`/`sc_hva` | tooling / geaa | 196,608 + 4,096 + 36,864 | boot / per mode |
+| T: gocc, gpass, hybrid culler, burst blocks, profiler, mem64 wall, crash page | dev | 589,824; 147,456; 278,528; <= 12 MiB; ~453 KB; <= 64 MiB; 4,096 | dev only |
+
+Image bytes are not allocations but cost cave bytes: `rng[1024]` in occ_cull.c (28,672 B) and `vc_s[512][8]` in occ_draw.c (16,384 B) are the largest. Sizes are from the cited source; several lifetimes (end of use) are inferred from the allocation site only.
 
 ## Open questions
 
 Exact first-write/last-read evidence for every future client and the survey of stock dynamic allocations remain incomplete; coarse phase masks do not discharge that requirement.
-Elastic requests, mirror/cloak ladders, generic rounds and a 64 MB acceptance run are not documented as implemented in this tree.
+Elastic requests, handles, mirror/cloak ladders, generic rounds and a 64 MB acceptance run are not implemented. Used bytes per scene are not measured (a mem64 run at 64 MB: AVAIL_MIN, SB_ARUSED, fb high-water per mode).
+fb pool right-sizing (about 28 MiB unused at 720p, provisional) blocks the 64 MB version. Lending part of the stock texture cache, how many report slots the manager needs, and the modules.json remap of the fb pool, arena and SEAM allocators are open.
