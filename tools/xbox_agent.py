@@ -24,10 +24,13 @@ import socket, struct, sys, time, os, json, threading, datetime, ftplib, urllib.
 
 MOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # this checkout (any folder name)
 PROJ = os.path.dirname(MOD)                                                 # ...\Halo720Project (holds agent\)
-MODREL = os.path.relpath(MOD, PROJ).replace('\\', '/')
+MODREL = os.path.relpath(MOD, PROJ).replace('\\', '/')                     # this checkout's folder name under PROJ
 def ppath(rel):
-    """a command's PC path (relative to PROJ) -> absolute; a leading mod/ means this checkout, whatever its folder name"""
+    """a command's PC path (relative to PROJ) -> absolute; a leading mod/ means this checkout, whatever its folder name.
+    Commands come from the inbox, so an absolute path, a drive prefix (C:) or a '..' component is refused (error reply)."""
     rel = str(rel).replace('\\', '/')
+    if os.path.isabs(rel) or rel.startswith('/') or re.match(r'^[A-Za-z]:', rel) or '..' in rel.split('/'):
+        raise ValueError('path %r: must be relative to %s (no drive, no leading /, no ..)' % (rel, PROJ))
     if rel == 'mod' or rel.startswith('mod/'): rel = MODREL + rel[3:]
     return os.path.join(PROJ, *rel.split('/'))
 AG = os.path.join(PROJ, 'agent')

@@ -1531,7 +1531,7 @@ def report(out):
 def default_out(m, fake):
     if fake: return os.path.join('/tmp', 'seam_sweep_fake', m['name'])
     sys.path.insert(0, os.path.join(HERE, '..')); import hw
-    return os.path.join(hw.proj(), 'mod', 'telemetry', 'seam_sweep', m['name'])
+    return os.path.join(hw.proj(), *hw.modrel().split('/'), 'telemetry', 'seam_sweep', m['name'])
 
 
 def main(argv=None):
