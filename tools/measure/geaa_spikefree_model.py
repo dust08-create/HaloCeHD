@@ -2,7 +2,7 @@
 """geaa_spikefree_model.py - task 177 (design input, no console): what a runtime GEAA build / S-HYB conversion costs per part, and how
 many frames a part waits for its table under wait-time (idle) execution with an optional per-frame minimum slice.
 
-Input: docs/design/geaa-load-build.json (114m emulator census: per part table_instructions / hybrid_instructions; Unicorn instructions x 2
+Input: telemetry/geaa-load-build.json (local measurement data, not in the repo; 114m emulator census: per part table_instructions / hybrid_instructions; Unicorn instructions x 2
 cycles / 733 MHz, no cache / DRAM: a LOWER bound on HW time). Output: per map the fill time, the per-part cost distribution, the fixed
 per-build overhead (smallest build with no edges), spike classes, and the frames-to-table table for idle scenarios.
 
@@ -28,7 +28,7 @@ def frames(cost_us, idle_us, smin_us):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--json', default=os.path.join(ROOT, 'docs', 'design', 'geaa-load-build.json'))
+    ap.add_argument('--json', default=os.path.join(ROOT, 'telemetry', 'geaa-load-build.json'))
     ap.add_argument('--maps', default='')
     ap.add_argument('--hw-x', type=float, default=1.0)
     a = ap.parse_args()
@@ -52,7 +52,7 @@ def main():
     if not allt: return
     print('\n# all maps: %d built parts; table build median %.2f ms, p99 %.1f ms; fixed-overhead share of the fill: see fixed/build x parts' % (
         len(allt), statistics.median(allt) / 1e3, pct(allt, .99) / 1e3))
-    # frames-to-table for the p50 / p90 / p99 / max part under idle scenarios (pb-scheduler.md [M]: b30_battle pm1910 100 % CPU-bound;
+    # frames-to-table for the p50 / p90 / p99 / max part under idle scenarios (pb-scheduler study [M]: b30_battle pm1910 100 % CPU-bound;
     # battle1 36 % CPU-bound / 12 % GPU-bound / 52 % balanced; T0d: 24 % of b30 frames have a >= 1.9 ms flip wait)
     cases = [('p50', pct(allt, .5)), ('p90', pct(allt, .9)), ('p99', pct(allt, .99)), ('max', max(allt))]
     print('\n| idle us/frame | min slice us | ' + ' | '.join('%s (%.1f ms)' % (n, c / 1e3) for n, c in cases) + ' |')

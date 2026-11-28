@@ -20,13 +20,13 @@ BUILD = a telem (or study) build of task 107 or later (FLIGHTREC: m64_st). Steps
      `poke m64_req 00000000` + `poke g_ini_dirty 01000000`, or delete the mem64 line by hand).
 Exit 0 = ran, no stock out-of-memory and the GEAA acceptance of every scene passed; 1 = memory pressure or acceptance FAIL (the report
 says which); 2 = setup / usage (not attended, not a mem64 build, the wall did not come up); 3 = console down (attended: power-cycle).
-Output: telemetry/mem64/<tag>_<time>/result.json + summary.txt. The decode / verdict part is pure (tests/test_mem64_job.py)."""
+Output: telemetry/mem64/<tag>_<time>/result.json + summary.txt. The decode / verdict part is pure."""
 import argparse, json, os, struct, sys, time
 
 MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(MOD, 'tools')); sys.path.insert(0, os.path.join(MOD, 'tools', 'aa_eval')); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-# src/mem64.c m64_st[] word order (enum M64_*)
+# src/dev/mem64.c m64_st[] word order (enum M64_*)
 M64_NAMES = ('state', 'total_p', 'budget_p', 'avail_p', 'wall_kb', 'wall_up_kb', 'dev_kb', 'dev_peak_kb', 'mod_kb', 'mod_peak_kb',
              'free_max_kb', 'avail_min_kb', 'fail_contig', 'fail_pool', 'fail_vm', 'fail_mod', 'fail_dev', 'short_kb', 'slack',
              'boot_avail_p', 'dev_img_kb', 'bal_n', 'last_fail_sz', 'last_fail_ra', 'fb_kb', 'fail_stock', 'probe_n', 'free_min_kb',

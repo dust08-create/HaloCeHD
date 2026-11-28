@@ -1,6 +1,6 @@
 # task 044a / issue #44 rule 1: direct contiguous-memory allocations outside the memory module that exist today, one line per function.
 # Format: path:function reason   (function = innermost C function, asm label, or '<top>' at file scope). The memory module
-# (docs/design/live/modules.json "memory") is exempt and not listed. A new site must go through the memory module; do not add a
+# (docs/modules/modules.json "memory") is exempt and not listed. A new site must go through the memory module; do not add a
 # line here without the owner's line on the ticket. Each line covers every site in that function.
 src/asm/10_core_hooks.asm:patch_mem_limit_signature touches the stock MmAllocateContiguousMemory limit (64 MB) patch
 src/asm/10_core_hooks.asm:resolve_kernel_exports stores the kernel MmAllocateContiguousMemoryEx pointer (import resolution)
@@ -11,22 +11,19 @@ src/asm/34_msaa_resolve.asm:resolve_alloc calls fb_pool_alloc, contiguous alloca
 src/asm/35_hybrid_480w.asm:hy_alloc_swz calls fb_pool_alloc, contiguous allocation outside the memory module
 src/asm/35_hybrid_480w.asm:hybrid_alloc calls fb_pool_alloc, contiguous allocation outside the memory module
 src/asm/45_occ_glue.asm:occ_collect direct call through the kernel pointer ptr_MmAllocateContiguous
-src/asm/51_fb_pool.asm:fb_pool_alloc direct call through the kernel pointer (fallback when the pool does not fit)
-src/asm/51_fb_pool.asm:fb_pool_init direct call through the kernel pointer ptr_MmAllocateContiguous (pool backing)
 src/asm/53_cpu_levers.asm:div_hook direct call through the kernel pointer ptr_MmAllocateContiguous
 src/asm/60_debug_tools.asm:shot_gpu_copy calls fb_pool_alloc, contiguous allocation outside the memory module
 src/asm/80_data.asm:ptr_MmAllocateContiguous kernel pointer slot (data label, filled at boot)
-src/burst.c:bu_arm calls GS_KALLOC, contiguous allocation outside the memory module
-src/fr.c:fr_contig_alloc direct call through the stock import slot 0x1D6728 (MmAllocateContiguousMemoryEx)
+src/dev/burst.c:bu_arm calls GS_KALLOC, contiguous allocation outside the memory module
+src/dev/fr.c:fr_contig_alloc direct call through the stock import slot 0x1D6728 (MmAllocateContiguousMemoryEx)
+src/dev/gpu_pass.c:gpass_run calls gsurf_perm_alloc, contiguous allocation outside the memory module
+src/dev/occ_hyb.c:hy_alloc calls GS_KALLOC, contiguous allocation outside the memory module
+src/dev/occ_hyb.c:hy_body_alloc calls GS_KALLOC, contiguous allocation outside the memory module
 src/fr_state.c:<top> file-scope reference to fr_contig_alloc (define, prototype or table)
 src/fsx.c:fx_ldp direct call of kernel export 165 (MmAllocateContiguousMemory)
-src/gpu_arena.c:ar_switch calls GS_KALLOC, contiguous allocation outside the memory module
-src/gpu_pass.c:gpass_run calls gsurf_perm_alloc, contiguous allocation outside the memory module
 src/gpu_surf.c:<top> file scope: GS_KALLOC macro on the stock slot 0x1D6728, the gsurf_fbp_alloc pointer
 src/gpu_surf.c:gsurf_mode_alloc wrapper definition, contiguous allocator outside the memory module
 src/gpu_surf.c:gsurf_perm_alloc wrapper definition, contiguous allocator outside the memory module
-src/occ_hyb.c:hy_alloc calls GS_KALLOC, contiguous allocation outside the memory module
-src/occ_hyb.c:hy_body_alloc calls GS_KALLOC, contiguous allocation outside the memory module
 src/seam.c:se_cload calls se_kalloc, contiguous allocation outside the memory module
 src/seam.c:se_create calls se_kalloc, contiguous allocation outside the memory module
 src/seam.c:se_cring calls se_kalloc, contiguous allocation outside the memory module
@@ -45,5 +42,6 @@ src/seam_model.c:sem_draw calls se_kalloc, contiguous allocation outside the mem
 src/seam_model.c:sem_fsfit calls se_kalloc, contiguous allocation outside the memory module
 src/seam_model.c:sem_lfit calls se_kalloc, contiguous allocation outside the memory module
 src/seam_model.c:sem_talk calls se_kalloc, contiguous allocation outside the memory module
+src/seam_model_cache.c:sem_aalloc calls se_kalloc, contiguous allocation outside the memory module (was memory-exempt in the old layout)
 src/seam_p2.c:sep_run calls se_kalloc, contiguous allocation outside the memory module
 src/seam_skin.c:sems_build calls se_kalloc, contiguous allocation outside the memory module

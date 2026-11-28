@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """114m2 S1 prototype: offline GEAA AREA INDEX per map (tools only, no product code, no console).
 
-  python3 tools/measure/geaa_area_index.py MAPS_DIR [--census docs/design/geaa-load-build.json]
+  python3 tools/measure/geaa_area_index.py MAPS_DIR [--census telemetry/geaa-load-build.json]
           [--json OUT.json] [--maps a30,c10] [--policy base|ai_area|veh_area]
 
 For every structure BSP cluster of every map: which GEAA model parts can be drawn while the camera is in that
@@ -252,7 +252,7 @@ def analyse(path, census, policy):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('maps')
-    ap.add_argument('--census', default=str(ROOT / 'docs/design/geaa-load-build.json'))
+    ap.add_argument('--census', default=str(ROOT / 'telemetry/geaa-load-build.json'))
     ap.add_argument('--json')
     ap.add_argument('--maps', dest='only')
     ap.add_argument('--policy', default='ai_area', choices=('base', 'ai_area', 'veh_area'))

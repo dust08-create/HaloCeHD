@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""culler_v0_job.py - task 147b: CULLER V2 STAGE V0 on hardware (docs/design/culler-v2.md §13 V0, decision D11; a hw-bridge job, holds the pm
-lease). telem / study / ptagent builds with src/cv0.c (task 147b+).
+"""culler_v0_job.py - task 147b: CULLER V2 STAGE V0 on hardware (docs/modules/culler.md, stage V0; a hw-bridge job, holds the pm
+lease). telem / study / ptagent builds with src/dev/cv0.c (task 147b+).
 
   python3 tools/measure/culler_v0_job.py BUILD [--scenes b30_battle,battle1] [--slow 1000,1910] [--reps 3] [--seconds 20] [--warmup 8]
                                          [--route pan_only] [--max-loads 32] [--tag NAME]
@@ -12,7 +12,7 @@ Per scene x g_slow_pm (1000 = native, 1910 = stock 733 MHz emulation; poked as r
 of measuring -> cv0_hold 1 (wait for cv0_held: one consistent window frozen at a frame end) -> cv0_st read (hw.cv0_decode) + task 106a's frame
 attribution (hw.fa_decode: GPU phases, tick buckets) -> cv0_hold 0. Every poke is restored in a finally (cv0_hold 0, cv0_on 0, g_slow_pm).
 
-D-STALL (decision D2) is NOT switched on the console: RE-2 / RE-3 are open (tasks/147b-culler-v0.md); the "with D-STALL" latency is the
+D-STALL (decision D2) is NOT switched on the console: RE-2 / RE-3 are open; the "with D-STALL" latency is the
 estimate max(0, stamp before N's Present - E submit) from the same frames.
 
 Output: telemetry/culler_v0/<tag>_<time>/{result.json, summary.txt}. summary.txt: the cost split (native us / frame and x1.91 stock

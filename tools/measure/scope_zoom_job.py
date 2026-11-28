@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scope_zoom_job.py - task 206 Part A: the OUTCOME check of the scope-zoom code (src/asm/50_zoom.asm -> src/features/zoom.c, branch task/205-leaf) and of
+"""scope_zoom_job.py - task 206 Part A: the OUTCOME check of the scope-zoom code (src/asm/50_zoom.asm -> a C port, branch task/205-leaf) and of
 the texture filter option (36_tex_filter.asm -> texfilt.c) on hardware, BASE build (pre-rework) vs BRANCH build. A hw-bridge job (holds the pm lease),
 built on visual_check_job's flow (two deploys, BASE first) and edgeaa_job's rig (scene load, HREC route played to an exact tick, game paused, screenshots).
 
@@ -51,7 +51,7 @@ TEXTURE FILTER (AA page, option set_texf_sp: 0 DEFAULT, 1 ANISO 2X, 2 ANISO 4X; 
   trilinear entry in this build): one frozen shot per setting on --tex-scene (default: the same scene), base vs branch, plus: set_texfilt (the effective
   byte the hook reads) must equal the setting, and each setting must change the pixels of the build vs its own DEFAULT (else FAIL 'no pixel effect'); ground
   sharpness (mean gradient of the lower-left box) is reported. NOT MEASURABLE from a job: the NV2A filter words themselves (the override exists only inside
-  the stock flush and is restored after it; the push buffer is not readable): gap, see tasks/206-outcome-checks.md.
+  the stock flush and is restored after it; the push buffer is not readable): gap (task 206 gap list).
 OUTPUT telemetry/scope_zoom/<tag>_<time>/: job.json, method.json, base/<state>/ + branch/<state>/ (result.json, shots/), compare.json, summary.txt,
   panels/<state>_zoom.png (base | branch | diff x4: LOOK AT THESE), panels/<state>_mask.png (mask regions tinted), panels/tex_<n>.png.
 EXIT 0 = ran OK, nothing flagged; 1 = flags (differs, zoom not engaged, state not reached, unmatched control, deferred); 2 = setup / usage error;

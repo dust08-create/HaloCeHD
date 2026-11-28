@@ -1,5 +1,5 @@
 /* shd_batch.c - task 215: arena stage S3, the SHADOW BATCH (crash 197 fix, owner D-geaa-11 / D-geaa-12; design
- * docs/design/shadow-pass-rewrite.md 4 B + 9, docs/design/offscreen-memory-manager.md 7.1). #included by occ.c after gpu_own.c
+ * docs/modules/shadows.md, docs/modules/memory.md). #included by occ.c after gpu_own.c
  * (every flavour). It is the shadow module's STOCK ADAPTER for MEM (design 1: "stock adapters are not in MEM"); it lives in the old C
  * unit, not in src/features/shadows.c, because the L3 rules allow only hal/ + stock/ includes there and MEM is still gpu_arena.c
  * (no hal/mem before M1, which the brief excludes). M1 moves it next to features/shadows.
@@ -71,7 +71,7 @@
 u32 shd_rank(u32 shadow);                 /* src/features/shadows.c */
 /* KNOB shb_on: 0 = stock, 1 = BATCH + ROUNDS. The old squeeze/drop mode is shb_rmax[_m] = 1;
  * stock-on-mirror mode was superseded by rounds (220d). Caps: plain 4 (60 blurred 128 maps at 720P,
- * 8 binds), mirror 3 (24 at 64, 6 binds); tasks/215-arena-s3.md gives the cost / scene evidence. */
+ * 8 binds), mirror 3 (24 at 64, 6 binds); docs/modules/shadows.md gives the cost / scene evidence. */
 u8 shb_on;
 u8 shb_rmax = 4u, shb_rmax_m = 3u;      /* TABLE VALUES: max rounds on a non-mirror / a mirror frame (reasons: task file) */
 u8 shb_f1;                                /* KNOB (default 0): blur scratch mitigation, header comment */
@@ -360,7 +360,7 @@ void shb_rdraw(void) { shb_rdn++; shb_st[SHB_RDN]++; }
 #error "OWNERTEST is a dev-flavour build option (build.py --owner-test needs --playtest or --telem): never in release"
 #endif
 #if defined(OWNERTEST)
-/* OWNER SWITCH (INVARIANT 9, D-proc-26; pattern of src/fmt16.c on task/210-16bit-ab). OWNER-TEST BUILDS ONLY (review t215 F6: build.py
+/* OWNER SWITCH (INVARIANT 9, D-proc-26; pattern of the 16-bit A/B switch on task/210-16bit-ab). OWNER-TEST BUILDS ONLY (review t215 F6: build.py
  * --owner-test, build_all --owner-test; normal playtest / telem / study / ptagent builds keep their pad combos and have none of this;
  * release cannot be built with it). Active at boot (shb_pad 1; poke 0 gives the slots back). It takes over the two live A/B pad slots
  * of 42_gov_glue_ab.asm (ab_slots): playtest = BACK+RIGHT (unused there) and BACK+LEFT (the governor on / off toggle g_gov_en: displaced

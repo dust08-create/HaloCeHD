@@ -7,6 +7,7 @@ import json, os, shutil, subprocess, sys, tempfile, unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import check_alloc as A
+REFCHECK_FIXTURES = {'src/mem64.c', 'src/hang.c', 'src/a.c', 'src/asm/a.asm'}  # virtual files of the temp trees
 
 SCRIPT = os.path.join(HERE, 'check_alloc.py')
 
@@ -20,8 +21,8 @@ def write_tree(root, files, modules=None):
         p = os.path.join(root, rel)
         os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p, 'w', encoding='utf-8') as fh: fh.write(text)
-    os.makedirs(os.path.join(root, 'docs', 'design', 'live'), exist_ok=True)
-    with open(os.path.join(root, 'docs', 'design', 'live', 'modules.json'), 'w') as fh:
+    os.makedirs(os.path.join(root, 'docs', 'modules'), exist_ok=True)
+    with open(os.path.join(root, 'docs', 'modules', 'modules.json'), 'w') as fh:
         json.dump(modules or {'memory': ['src/mem64.c', 'src/seam_model_cache.c']}, fh)
 
 

@@ -10,7 +10,7 @@ Scans src/ (.c .h .asm .inc; src/gen is generated and skipped) for a use of
     slot << 8 | 0x15 (0x1D672815, FF 15 imm32 read as a dword in the patch tables);
   - a kernel export ordinal through kx_export(...) equal to 165 or 166 (any spelling).
 Comments and string / char literals are blanked first, so a mention in a comment does not count.
-The memory module (the "memory" entry of docs/design/live/modules.json) is exempt. Any other site must be listed in
+The memory module (the "memory" entry of docs/modules/modules.json) is exempt. Any other site must be listed in
 tests/alloc_baseline.txt as `path:function reason`, function = the innermost enclosing C function (a prototype or a
 definition header counts as its own function; file scope: '<top>') or the nearest asm label. One line covers every site
 in that function. A baseline line that matches no site is reported as stale (a note, not a failure), as check_hotpath does.
@@ -159,8 +159,8 @@ def scan(root=ROOT):
 
 
 def memory_files(root=ROOT):
-    """the files of the 'memory' module (docs/design/live/modules.json), as repo-relative paths"""
-    with open(os.path.join(root, 'docs', 'design', 'live', 'modules.json'), encoding='utf-8') as fh:
+    """the files of the 'memory' module (docs/modules/modules.json), as repo-relative paths"""
+    with open(os.path.join(root, 'docs', 'modules', 'modules.json'), encoding='utf-8') as fh:
         mods = json.load(fh)
     out = set()
     for pat in mods.get('memory', []):
@@ -203,7 +203,7 @@ def main():
     for s in offenders:
         print('FAIL %s:%d in %s: direct contiguous allocation (%s %s) outside the memory module' %
               (s['path'], s['line'], s['func'], s['kind'], s['token']))
-        print('     fix: go through the memory module (src/mem64.c), or allowlist `%s:%s <reason>` in tests/alloc_baseline.txt' %
+        print('     fix: go through the memory module (src/dev/mem64.c), or allowlist `%s:%s <reason>` in tests/alloc_baseline.txt' %
               (s['path'], s['func']))
     for k in stale: print('note: tests/alloc_baseline.txt entry %s matches no site (remove it)' % k)
     if bad or offenders:

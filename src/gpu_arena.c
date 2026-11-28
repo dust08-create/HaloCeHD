@@ -247,7 +247,7 @@ u32 arena_switch(u32 w, u32 h)
 }
 
 /* ================================================================================================================================
- * MEM v0 (task 215; design docs/design/offscreen-memory-manager.md 7.1 items 1-4, sections 2.4 / 3.2 / 3.4; D-arch-9). Inside this
+ * MEM v0 (task 215; design docs/modules/memory.md; D-arch-9). Inside this
  * file, no rename (M1 moves it to hal/mem). S2 above is unchanged; v0 adds:
  *  - mm_q_live(): is the quarter live at SHD of THIS window, read from Halo's own window copy (2.4): word [0x2FC6C0] == 1 (this is the
  *    mirror window) or byte [0x2FC6C4] != 0 (main window after a drawn mirror). No mod byte, nothing set or cleared anywhere. The

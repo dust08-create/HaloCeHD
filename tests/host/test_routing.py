@@ -1,6 +1,7 @@
 """Offline policy boundaries and CLI/ledger integration tests."""
 
 import csv
+REFCHECK_FIXTURES = {"ticket.md", "missing.md"}  # temp ticket files the CLI tests write or expect missing
 from dataclasses import replace
 import itertools
 from pathlib import Path
@@ -164,13 +165,13 @@ class ProofTests(unittest.TestCase):
 class PickTests(unittest.TestCase):
     def test_seeded_picks_and_cited_evidence(self):
         rows = route.load_ledger()
-        self.assertEqual(len(rows), 4)
+        self.assertEqual(len(rows), 13)
         self.assertEqual((rows[1].ticket, rows[2].ticket), ("#44", "#44"))
         for class_name, agent in (("C0", "bonsai"), ("C2", "codex")):
             decision = pick_small_piece(class_name, rows)
             self.assertEqual((decision.agent, decision.trial, decision.fallback), (agent, True, "sonnet"))
             self.assertIn("ledger.tsv:", decision.why)
-        self.assertIn("bonsai=demoted 0/3", pick_small_piece("C2", rows).why)
+        self.assertIn("bonsai=demoted 0/4", pick_small_piece("C2", rows).why)
         self.assertIn("ledger.tsv:4", pick_small_piece("C2", rows).why)
 
     def test_empty_ledger_bootstrap_for_all_classes(self):
@@ -453,7 +454,7 @@ class CLITests(unittest.TestCase):
         result = self.run_cli("record", "#10", "C1", "haiku", "pass", "checked reviewed merged", "12.5", "8")
         self.assertEqual(result.returncode, 0, result.stderr)
         rows = route.load_ledger(self.ledger)
-        self.assertEqual(len(rows), 5)
+        self.assertEqual(len(rows), 14)
         self.assertEqual(rows[-1].values()[1:], ("#10", "C1", "haiku", "pass", "checked reviewed merged", "12.5", "8"))
         self.assertEqual(rows[-1].date, route.datetime.now(route.timezone.utc).date().isoformat())
         self.assertTrue(self.ledger.read_bytes().startswith(before))
@@ -492,7 +493,7 @@ class CLITests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(result.stdout.splitlines()), 21)
         self.assertIn("C0\tbonsai\t1\t1\ttrial", result.stdout)
-        self.assertIn("C2\tbonsai\t3\t0\tdemoted", result.stdout)
+        self.assertIn("C2\tbonsai\t4\t0\tdemoted", result.stdout)
         self.assertIn("C3\topus\t0\t0\tuntried", result.stdout)
 
     def test_missing_file_and_bad_profile_fail_cleanly(self):

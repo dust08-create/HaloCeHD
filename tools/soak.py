@@ -24,6 +24,7 @@ import time
 
 import hw
 import fr_view
+REFCHECK_FIXTURES = {'soak.md'}  # the run report this tool writes into its output folder
 
 
 def parser():
