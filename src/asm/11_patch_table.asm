@@ -250,6 +250,13 @@ static_patch_table:
     PATCH 0x06AB78, {0xB9}, {0xE8}                                                  ; owner shadows: MOV ECX,3 ->
     PATCH_D32 0x06AB79, 3, shd_t_texsel - (0x06AB78 + 5)                            ; owner shadows: CALL shd_t_texsel
     PATCH_D32 0x06B04C, 0x07A3D0 - (0x06B04B + 5), shd_t_rdraw - (0x06B04B + 5)     ; owner shadows, next culler (o3_sub)
+    ; OWNER shadows, round batch (src/shd_batch.c; knob shb_on 0 = one compare each, then the stock call): the walk call,
+    ; the caster's RT 2 bind, the blur's RT 3 bind, the caster draw (shd_pre's tail -> shb_t_setup is the chain culler -> shadows)
+    PATCH_D32 0x05D513, 0x05B710 - (0x05D512 + 5), shb_t_walk - (0x05D512 + 5)     ; owner shadows
+    PATCH_D32 0x06AAD3, 0x07E8A0 - (0x06AAD2 + 5), shb_t_cbind - (0x06AAD2 + 5)    ; owner shadows
+    PATCH_D32 0x06A887, 0x07E8A0 - (0x06A886 + 5), shb_t_bbind - (0x06A886 + 5)    ; owner shadows
+    PATCH_D32 0x05B60D, 0x05B190 - (0x05B60C + 5), shb_t_cdraw - (0x05B60C + 5)    ; owner shadows
+    PATCH_D32 0x05B72D, 0x05B4A0 - (0x05B72C + 5), shb_t_obj - (0x05B72C + 5)      ; owner shadows (round members only)
     PATCH_D32 0x0663E6, 0x07A2F0 - (0x0663E5 + 5), o2_sub - (0x0663E5 + 5)    ; env passes:
     PATCH_D32 0x0769BB, 0x07A2F0 - (0x0769BA + 5), o2_sub - (0x0769BA + 5)    ; compact index lists
     PATCH_D32 0x075770, 0x07A2F0 - (0x07576F + 5), o2_sub - (0x07576F + 5)

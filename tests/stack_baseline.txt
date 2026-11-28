@@ -1,0 +1,2 @@
+# task 044a / issue #44 rule 2b: asm `sub esp, N` above 4096 bytes that exist today. Format: path:function reason
+# (function = nearest asm label, '<top>' before any). Empty: the largest literal today is 528 (62_telem.asm, 00_header.asm).

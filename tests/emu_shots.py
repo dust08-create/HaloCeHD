@@ -13,6 +13,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools')); sys.
 src = open(os.path.join(os.path.dirname(__file__), 'emu_res.py')).read().split("E = Emu(sys.argv[1]")[0]
 exec(src)
 from fatx_sim import Fatx, CLUSTER
+import uc_wcread
+WCTRAPS = []                  # task 044b: one Trap per emulated boot; the single verdict line is printed at exit (EMU_WCREAD=1 only)
+if os.environ.get('EMU_WCREAD') == '1': uc_wcread.finish_all(WCTRAPS)
 XBE, MAP = sys.argv[1], sys.argv[2]
 fails = []
 def check(name, ok, info=''):
@@ -33,6 +36,8 @@ class Boot:
     """one emulated boot: a fresh Emu, the kernel on a fresh volume (or the given one's files: a reboot keeps the disk)"""
     def __init__(s, disk=None):
         s.E = E = Emu(XBE, MAP); s.S = S = E.S; S.update(_syms); mu = s.mu = E.mu
+        s.WCR = WCR = uc_wcread.for_suite(mu, S, 'emu_shots')        # task 044b: before any guest code runs
+        if isinstance(WCR, uc_wcread.Trap): WCTRAPS.append(WCR)
         global PT
         PT = 'pt_snapshot' in S
         pc = {}
@@ -57,8 +62,8 @@ class Boot:
         for addr, nm, n in [(0x188180, 'KickOff', 0), (0x187F50, 'WaitStep', 0), (0x1849D0, 'Release', 1)]: E.stubs[addr] = (nm, n, None)
         E.w32(0x18F800 + 0x2304, 0x80100000); E.w32(0x80100044, 0x55); E.w32(0x18F800, 0x55)
         s.TMP = 0x80C00000
-        E.w32(S['ptr_MmAllocateContiguous'], EMU_STUB + 0xF700); E.w32(0x1D6728, EMU_STUB + 0xF700); E.stubs[EMU_STUB + 0xF700] = ('MmAllocContig', 5, lambda a: s.TMP)
-        E.w32(0x1D66DC, EMU_STUB + 0xF710); E.stubs[EMU_STUB + 0xF710] = ('MmFreeContig', 1, None)
+        E.w32(S['ptr_MmAllocateContiguous'], EMU_STUB + 0xF700); E.w32(0x1D6728, EMU_STUB + 0xF700); E.stubs[EMU_STUB + 0xF700] = ('MmAllocContig', 5, lambda a: WCR.alloc(s.TMP, a[0], a[4], 'MmAllocateContiguousMemoryEx (fb_pool_alloc: screenshot temp)'))
+        E.w32(0x1D66DC, EMU_STUB + 0xF710); E.stubs[EMU_STUB + 0xF710] = ('MmFreeContig', 1, lambda a: WCR.free(a[0]))
         for addr, nm, n, fn in [(0x184E50, 'save', 1, None), (0x184D80, 'setup', 4, None), (0x188660, 'startpush', 1, lambda a: 0x80500000),
                                 (0x185100, 'quad', 4, lambda a: 0x55), (0x184FE0, 'restore', 1, None)]: E.stubs[addr] = (nm, n, fn)
         E.w32(0x1D6680, 0x80B00000); E.w32(0x80B00000, 100000)           # KeTickCount

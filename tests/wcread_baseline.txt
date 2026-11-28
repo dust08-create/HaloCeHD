@@ -1,0 +1,4 @@
+# task 044b / #44 rule 4: guest functions that read write-combined memory today. Format: `function reason` (function = the map symbol, no OCC_ prefix).
+# Each line is a bug to burn down: fix the function, then delete its line. A new offender is not added here without the owner's line on the ticket.
+# (the guarded fr_contig_free / fb_pool_free canary reads need a --telem --guard build, which no suite builds, so they are not exercised: see OPERATIONS.md)
+take_screenshot.copy BUG, burn down: its row loop (rep movsd) reads, on the CPU, the shot_gpu_copy temp that fb_pool_alloc hands out with protect 0x404 (write-combined), src/asm/60_debug_tools.asm:906-921 and ~685. That file is %included in EVERY flavour including release; the path runs only when the screenshot combo is pressed (not per frame), but on hardware it is an uncached read of about 3.7 MB. Fix: a cached (protect 4) temp, or a GPU copy into one.

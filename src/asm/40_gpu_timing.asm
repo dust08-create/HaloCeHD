@@ -281,6 +281,14 @@ gm_wb:
     HOOK_ENTER gm_wb
 %ifdef TELEM
     T0D_PT  OCC_t0d_pt_wb                     ;
+    pushfd                                    ; EFLAGS kept (emu_t0d T0D_PT invariant: add esp / cld below would clear them)
+    pushad                                    ; MEM v0 clock (gpu_arena.c mm_window): window seq + kind from Halo's
+    cld                                       ; window params pointer = [esp + 4] at gm_wb entry (word +0: 1 mirror window, 0 screen)
+    push    dword [esp + 40]
+    call    OCC_mm_window
+    add     esp, 4
+    popad
+    popfd
 %endif
     call    hy_rtt_begin                      ; governor 3D into the hybrid temp (before window begin sets the target)
     mov     byte [g_wb_flag], 1

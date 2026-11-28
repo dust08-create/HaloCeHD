@@ -29,7 +29,7 @@ address too few is a silently dead hook. Each converted hook lists its addresses
 
 EMU_NATIVE=0 (or no C compiler / an unknown unicorn layout) falls back to plain Python hooks with the same interface
 and results; `python3 tests/uc_native.py` runs a self-test of both paths against each other."""
-import ctypes, hashlib, os, subprocess, sys, tempfile
+import ctypes, hashlib, os, shutil, stat, subprocess, sys, tempfile
 from unicorn import UC_HOOK_CODE
 
 C_SRC = r'''
@@ -42,7 +42,19 @@ typedef struct {
     int (*rd)(void *uc, uint64_t addr, void *bytes, uint64_t size);   /* uc_mem_read */
     uint64_t nrules;
     struct { uint64_t lo, hi; uint32_t size, value, mask, pad; } rule[8];   /* lo <= addr < hi, size 0 = any */
+    uint64_t tsc_cpi;           /* task 048b: != 0: a rule match (not an address-set match) is an RDTSC of the virtual clock, done here, not in py */
+    int (*regw)(void *uc, int regid, const void *value);                    /* uc_reg_write */
+    int r_eax, r_edx, r_eip;
 } h720_filter_t;
+
+/* the rule matched at addr: py, or (tsc_cpi) what emu_gpu.py's _host_tsc does: EDX:EAX = tsc_cpi * (instructions seen so far, this one included), EIP = addr + 2 */
+static void h720_rule_hit(h720_filter_t *f, void *uc, uint64_t addr, uint32_t size)
+{
+    if (f->tsc_cpi) {
+        uint64_t t = f->tsc_cpi * f->n; uint32_t a = (uint32_t)t, d = (uint32_t)(t >> 32), e = (uint32_t)(addr + 2);
+        f->regw(uc, f->r_eax, &a); f->regw(uc, f->r_edx, &d); f->regw(uc, f->r_eip, &e);
+    } else f->py(uc, addr, size, 0);
+}
 
 void h720_count(void *uc, uint64_t addr, uint32_t size, void *ud) { (void)uc; (void)addr; (void)size; ++*(uint64_t *)ud; }
 
@@ -60,8 +72,8 @@ void h720_filter(void *uc, uint64_t addr, uint32_t size, void *ud)
         uint32_t b = 0; int have = 0; uint64_t r;
         for (r = 0; r < f->nrules; r++) {
             if (addr < f->rule[r].lo || addr >= f->rule[r].hi || (f->rule[r].size && f->rule[r].size != size)) continue;
-            if (!have) { have = 1; if (f->rd(uc, addr, &b, 4)) { f->py(uc, addr, size, 0); return; } }   /* unreadable: let Python decide */
-            if ((b & f->rule[r].mask) == f->rule[r].value) { f->py(uc, addr, size, 0); return; }
+            if (!have) { have = 1; if (f->rd(uc, addr, &b, 4)) { h720_rule_hit(f, uc, addr, size); return; } }   /* unreadable: let Python decide (the callback is called as for a match) */
+            if ((b & f->rule[r].mask) == f->rule[r].value) { h720_rule_hit(f, uc, addr, size); return; }
         }
     }
 }
@@ -74,32 +86,48 @@ class _RuleT(ctypes.Structure):
 
 class _FilterT(ctypes.Structure):
     _fields_ = [('n', ctypes.c_uint64), ('mask', ctypes.c_uint64), ('tab', ctypes.POINTER(ctypes.c_uint64)), ('py', ctypes.c_void_p),
-                ('rd', ctypes.c_void_p), ('nrules', ctypes.c_uint64), ('rule', _RuleT * 8)]
+                ('rd', ctypes.c_void_p), ('nrules', ctypes.c_uint64), ('rule', _RuleT * 8),
+                ('tsc_cpi', ctypes.c_uint64), ('regw', ctypes.c_void_p), ('r_eax', ctypes.c_int), ('r_edx', ctypes.c_int), ('r_eip', ctypes.c_int)]
 
 
 _lib = None
 WHY_PYTHON = None          # set when the Python fallback is in use: the reason
 
 
-def _build():
-    """the shared object, built once per source text into the temp dir (atomic rename: parallel suites may race)"""
-    tag = hashlib.sha256((C_SRC + sys.platform + os.uname().machine).encode()).hexdigest()[:16]
-    so = os.path.join(tempfile.gettempdir(), 'h720_uc_native_%s_%d.so' % (tag, os.getuid()))
-    if not os.path.exists(so):
-        src = '%s.%d.c' % (so, os.getpid()); tmp = '%s.%d.tmp' % (so, os.getpid())
-        with open(src, 'w') as fh: fh.write(C_SRC)
+def private_dir():
+    """~/.cache/h720 (or $XDG_CACHE_HOME/h720): created 0700, and refused unless it is a real directory of ours that others cannot write"""
+    d = os.path.join(os.environ.get('XDG_CACHE_HOME') or os.path.expanduser('~/.cache'), 'h720')
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    st = os.lstat(d)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022: raise OSError('%s is not a private directory of this user' % d)
+    return d
+
+
+def build_so(c_src, stem):
+    """the shared object for c_src, built once per source text in the private directory: compiled in a fresh mkdtemp inside it, then renamed
+    into place (parallel suites may race). An existing .so is loaded only if it is a regular file of ours that others cannot write."""
+    tag = hashlib.sha256((c_src + sys.platform + os.uname().machine).encode()).hexdigest()[:16]
+    so = os.path.join(private_dir(), '%s_%s.so' % (stem, tag))
+    if not os.path.lexists(so):
+        work = tempfile.mkdtemp(dir=os.path.dirname(so)); src = os.path.join(work, 'x.c'); tmp = os.path.join(work, 'x.so')
         err = 'no C compiler (tried $CC, cc, gcc)'
         try:
+            fd = os.open(src, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, 'w') as fh: fh.write(c_src)
             for cc in [c for c in (os.environ.get('CC'), 'cc', 'gcc') if c]:
                 try: p = subprocess.run([cc, '-O2', '-shared', '-fPIC', '-o', tmp, src], capture_output=True, text=True)
                 except OSError: continue
-                if p.returncode == 0: os.replace(tmp, so); err = None; break
+                if p.returncode == 0: os.chmod(tmp, 0o755); os.replace(tmp, so); err = None; break      # (chmod: a 0002 umask would leave it group-writable, and the owner check below would refuse it)
                 err = '%s: %s' % (cc, p.stderr.strip()[:200])
-        finally:
-            for f in (src, tmp):
-                if os.path.exists(f): os.unlink(f)
+        finally: shutil.rmtree(work, ignore_errors=True)
         if err: raise OSError(err)
+    st = os.lstat(so)
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022: raise OSError('refusing to load %s (not a regular file of this user, or writable by others)' % so)
     return ctypes.CDLL(so)
+
+
+def _build():
+    return build_so(C_SRC, 'h720_uc_native')
 
 
 def _load():
@@ -159,13 +187,19 @@ class Counter:
 
 
 class Filter:
-    def __init__(self, mu, cb, addrs=(), begin=1, end=0, rules=()):
+    def __init__(self, mu, cb, addrs=(), begin=1, end=0, rules=(), tsc_cpi=0):
+        """tsc_cpi (task 048b): C does what cb does for RDTSC on a rule match (cb must be exactly: EDX:EAX = tsc_cpi * f.n, EIP = addr + 2); cb still
+        runs for address-set matches and in the Python fallback"""
         self.mu = mu; self.cb = cb; self.addrs = set(addrs)
         self.rules = [(lo, hi, size, int.from_bytes(val, 'little'), int.from_bytes(mask or b'\xff' * len(val), 'little')) for lo, hi, size, val, mask in rules]
         assert len(self.rules) <= 8 and all(len(r[3]) <= 4 for r in rules)
         if _load():
             self._f = _FilterT(); self._old = []
             self._f.rd = ctypes.cast(_uclib.uc_mem_read, ctypes.c_void_p).value; self._f.nrules = len(self.rules)
+            if tsc_cpi:
+                from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EDX, UC_X86_REG_EIP
+                self._f.tsc_cpi = tsc_cpi; self._f.regw = ctypes.cast(_uclib.uc_reg_write, ctypes.c_void_p).value
+                self._f.r_eax = UC_X86_REG_EAX; self._f.r_edx = UC_X86_REG_EDX; self._f.r_eip = UC_X86_REG_EIP
             for i, (lo, hi, size, val, mask) in enumerate(self.rules):
                 self._f.rule[i].lo = lo; self._f.rule[i].hi = hi; self._f.rule[i].size = size; self._f.rule[i].value = val; self._f.rule[i].mask = mask
             self._fp = _uccallback(mu, _CODE_CFUNC)(lambda uc, address, size, key: cb(uc, address, size, None))

@@ -321,6 +321,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "gpu_arena.c"                  /* offscreen arena S2 (quarter + RT 2..6 in one block; knob arena_on) */
 #include "gpu_push.c"                   /* bounded-chunk push writer on MakeSpace */
 #include "gpu_own.c"                    /* D3D ownership layer (regions, dirtying, generations, CHECK) */
+#include "shd_batch.c"                  /* arena S3 shadow batch (MEM v0 client in gpu_arena.c; knob shb_on, default 0) */
 #include "gpu_span.c"                   /* GPU span meter on registry report slots */
 #include "gpu_quad.c"                   /* screen quad via Begin / SetVertexData / End (every flavour; used by seam_ctr.c downsample and burst.c) */
 #include "gpu_rs.c"                     /* render-state / pixel-shader encodings shared by seam.c and burst.c (every flavour) */

@@ -95,6 +95,26 @@ void shd_walk_begin(uint32_t shadow)
     shd_scis_life(SLE_WALK_BEGIN, shd_S.vol_valid ? &shd_S.vol : 0);
 }
 
+/* task 215 (S3 batch, src/shd_batch.c): the RANK and blur decision of a shadow BEFORE its walk, from the same volume rect as
+ * shd_walk_begin (shadow = the struct of stock.h; its r must already be set). -> bits 0-15 the larger side of the volume rect in window
+ * px (0xFFFF when the rect is not a plain rect: around / behind the camera = treated as the largest, never dropped first), bit 16 = the
+ * blur is skipped (the rule of shd_walk_begin / shd_blur_wanted: rect valid and < SHD_BLUR_MAX_PX). No state change. */
+uint32_t shd_rank(uint32_t shadow)
+{
+    struct stock_shadow s;
+    proj_view_t pv;
+    rect_ndc_t r;
+    rect_fb_t fb;
+    int32_t pm, w, h, m;
+    if (!shadow || !proj_view(&pv)) return 0xFFFFu;
+    stk_shadow(stk_ptr(shadow), &s);
+    if (proj_obb(&pv, &s, &r) != PROJ_RECT || (pm = rect_fb_from_ndc(&r, &pv.vp, &fb)) < 0 || pm >= 1000) return 0xFFFFu;
+    w = fb.x1 - fb.x0; h = fb.y1 - fb.y0; m = w > h ? w : h;
+    if (m < 0) m = 0;
+    if (m > 0xFFFE) m = 0xFFFE;
+    return (uint32_t)m | (m < SHD_BLUR_MAX_PX ? 1u << 16 : 0u);
+}
+
 void shd_walk_end(void)
 {
     shd_scis_life(SLE_WALK_END, 0);

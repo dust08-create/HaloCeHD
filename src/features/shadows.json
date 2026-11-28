@@ -9,7 +9,13 @@
   {"site": "0x5B151", "stock": "CALL 0x54430 (receiver walk)", "thunk": "shd_t_walk", "entry": ["shd_walk_begin", "shd_walk_end"], "context": "render thread", "simd": "allowed (xmm0-7 saved by shd_ccall)"},
   {"site": "0x6AB70", "stock": "CALL 0x6A630 (shadow blur RT 2 -> RT 3)", "thunk": "shd_t_blur", "entry": ["shd_blur_wanted"], "context": "render thread", "simd": "allowed"},
   {"site": "0x6AB78", "stock": "MOV ECX, 3 (texture index)", "thunk": "shd_t_texsel", "entry": ["shd_tex_index"], "context": "render thread", "simd": "allowed"},
-  {"site": "0x6B04B", "stock": "CALL 0x7A3D0 (receiver draw)", "thunk": "shd_t_rdraw", "entry": ["shd_rdraw"], "next": "culler:o3_sub", "context": "render thread", "simd": "allowed"}
+  {"site": "0x6B04B", "stock": "CALL 0x7A3D0 (receiver draw)", "thunk": "shd_t_rdraw", "entry": ["shd_rdraw"], "next": "culler:o3_sub", "context": "render thread", "simd": "allowed"},
+  {"site": "0x5D512", "stock": "CALL 0x5B710 (object-shadow walk)", "thunk": "shb_t_walk", "entry": ["shb_frame_walk (src/shd_batch.c, task 215 S3 adapter; old C unit until M1)"], "context": "render thread", "simd": "allowed"},
+  {"site": "0x6AAD2", "stock": "CALL 0x7E8A0 (caster RT 2 bind)", "thunk": "shb_t_cbind", "entry": ["shb_cbind"], "context": "render thread", "simd": "allowed"},
+  {"site": "0x6A886", "stock": "CALL 0x7E8A0 (blur RT 3 bind)", "thunk": "shb_t_bbind", "entry": [], "context": "render thread", "simd": "allowed"},
+  {"site": "0x5B60C", "stock": "CALL 0x5B190 (caster draw)", "thunk": "shb_t_cdraw", "entry": [], "context": "render thread", "simd": "allowed (no C call: one compare, then the stock call or ret 4)"},
+  {"site": "0x5B72C", "stock": "CALL 0x5B4A0 (one object of the shadow walk)", "thunk": "shb_t_obj", "entry": ["shb_obj_hit"], "context": "render thread", "simd": "allowed"},
+  {"site": "culler shd_pre tail (0x5A98E chain)", "stock": "-> 0x6A910 (caster setup)", "thunk": "shb_t_setup", "entry": ["shb_setup", "shd_rank"], "prev": "culler:shd_pre", "context": "render thread", "simd": "allowed"}
  ],
  "not_owned": [{"site": "0x5A98E", "owner": "culler", "why": "D4: caster cull + LOD verdict live with the culler"}],
  "reads": [

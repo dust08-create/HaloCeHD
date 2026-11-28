@@ -5,6 +5,7 @@ tests/emu_*.py suite against the build flavour(s) it supports, in parallel, with
 usage: python3 tests/run_all.py --release v2.15-gov11b --telem v2.15-telem96 [--study v2.15-study96] [--playtest v2.15-play1] [--ptagent v2.15-pta1]
                                 [-j 4] [--timeout 1200] [--suites fps,perf,...] [--log-dir DIR]
                                 [--res-ref builds/old/.../v2.2-xxx.xbe] [--ui-map re/maps/ui.map]
+                                [--tier full|quick] [--list]   (--tier quick: pre-merge subset, see HEAVY; --list: print the pairs and exit)
 
 A build is a tag (builds/<tag>.xbe + .map + .syms) or a path to an .xbe. Each run's full output goes to
 <log dir>/<suite>.<flavour>.log; scratch files a suite writes (EMU_OUT) go to <suite>.<flavour>.out/.
@@ -22,6 +23,8 @@ run there). emu_res needs the v2.2 static-720p reference build (--res-ref, or au
 emu_menu needs re/maps/ui.map. Missing inputs -> SKIP with the reason, never FAIL.
 --known [FILE] (task 098): compare the FAILs with tests/known_failures.txt (the box baseline): exit 1 only on NEW fails.
 A tests/emu_*.py that is not in SUITES is reported as FAIL (add it with the flavours it supports).
+check_hotpath (task 048c) and test_check_hotpath run once, need no build: a hook_add with a Python callback on a hot range
+that is not in tests/hotpath_allow.txt fails the gate (see tests/check_hotpath.py).
 check_isa (run here and inside emu_perf) builds the C module in its own temp dir, so all jobs can run at once."""
 import json
 import argparse, glob, os, re, signal, subprocess, sys, time
@@ -42,6 +45,7 @@ SUITES = {
     'dev': ((REL, TEL, STU, PT, PA), 'allok', 3),  # task 103: dev CPU ledger / release erasure
     'gown':   ((REL, TEL, STU, PT, PA), 'allok', 15),   # task 079: gpu_own.c (D3D ownership layer, CHECK mode, PGRAPH hook)
     'arena':  ((REL, TEL, PT, PA), 'allok', 10),        # task 211: offscreen arena S2 (gpu_arena.c) on Halo's real D3D: headers, layout, memory table, knob
+    'shb':    ((REL, TEL, STU, PT, PA), 'allok', 25),   # task 215: MEM v0 policy + rounds, clock, lifetime checks, the S3 batch driver on Halo's real shadow walk, real SetRenderTarget words, owner pad switch (owner-test builds)
     'shadows': ((REL, TEL, STU, PT, PA), 'allok', 40),  # task 201: features/shadows + hal/proj / scis / rt vs the recorded old module (fixture), thunks, B5 counts
     'cbsp':   ((REL, TEL, PT, PA), 'allok', 12),
     'fr':     ((TEL,), 'allok', 2),       # task 053 flight recorder
@@ -75,8 +79,52 @@ SUITES = {
     'contrast': ((REL, TEL, STU, PT, PA), 'allok', 45, ('gpu', {'EMU_GPU_ONLY': 'seam', 'EMU_SEAM_ONLY': '068'})),  # task 110: HIER ships in every flavour
     'seambudget': ((REL, TEL, PT, PA), 'allok', 3, ('gpu', {'EMU_GPU_ONLY': 'seam', 'EMU_SEAM_ONLY': '078'})),  # task 103: cheap focused controller/counter cost check
     'seammodel': ((REL, TEL, PT, PA), 'allok', 45, ('gpu', {'EMU_GPU_ONLY': 'seam', 'EMU_SEAM_ONLY': 'model'})),
+    'wcread': ((TEL,), 'allok', 330, ('gpu', {'EMU_WCREAD': '1'})),   # task 044b (#44 rule 4): emu_gpu with the eager guest-read trap on write-combined memory (the default runs install no hook)
+    'wcreadshots': ((REL,), 'allok', 120, ('shots', {'EMU_WCREAD': '1'})),   # task 044b: emu_shots with the eager trap (take_screenshot reads the WC shot_gpu_copy temp: baselined)
     'seamtime': ((REL, TEL, STU, PT, PA), 'allok', 3, ('gpu', {'EMU_GPU_ONLY': 'seam', 'EMU_SEAM_ONLY': '134'})),  # tasks 134 / 185: same-frame timing, release erasure
 }
+# fast jobs: one run each, no build needed (task 048c: the hot-path hook check and its unit tests)
+FAST_JOBS = {'check_hotpath': 'tests/check_hotpath.py', 'test_check_hotpath': 'tests/test_check_hotpath.py', 'test_uc_prof64': 'tests/test_uc_prof64.py'}
+FAST_JOBS['check_alloc'] = 'tests/check_alloc.py'           # task 044a (#44 rule 1): direct contiguous allocs outside the memory module
+FAST_JOBS['test_check_alloc'] = 'tests/test_check_alloc.py'
+FAST_JOBS['test_uc_wcread'] = 'tests/test_uc_wcread.py'      # task 044b (#44 rule 4): the guest-read trap on write-combined memory (C hook)
+FAST_JOBS['check_stack'] = 'tests/check_stack.py'           # task 044a (#44 rule 2b): asm sub esp above 4096
+FAST_JOBS['test_check_stack'] = 'tests/test_check_stack.py'
+# --tier quick (task 048c, pre-merge): release + telem only; a HEAVY suite (one run over ~300 s in the 048a gate logs,
+# /home/claude/048a_gate/summary.txt) runs on HEAVY_FLAVOUR only. The default 'full' tier is the nightly matrix, unchanged.
+HEAVY = {'gpu', 'contrast', 'seammodel', 'geaa_stress'}
+HEAVY_FLAVOUR = TEL
+TIER_TEXT = {'full': 'full (every suite on every flavour it supports; nightly)',
+             'quick': 'quick (release + telem; %s on telem only; study, playtest and ptagent pairs not run)' % ', '.join(sorted(HEAVY))}
+
+
+def tier_flavours(name, fls, tier):
+    """the flavours of suite `name` that `tier` runs"""
+    if tier != 'quick': return fls
+    fls = [f for f in fls if f in (REL, TEL)]
+    return [f for f in fls if f == HEAVY_FLAVOUR] if name in HEAVY else fls
+
+
+def in_tier(name, fl, fls, tier):
+    """True if pair (suite `name`, flavour fl) runs under `tier`; check_isa is 'check_isa' (its flavours are REL..PA)"""
+    if tier != 'quick': return True
+    if name == 'check_isa': return fl in (REL, TEL)
+    return fl in tier_flavours(name, fls, tier)
+
+
+def list_pairs(tier, want):
+    """--list: every pair main() reports for this tier, run or 'SKIP not in quick tier' (no builds needed, nothing run)"""
+    rows = []                                                         # (name, flavour, runs)
+    if not want or 'isa' in want:
+        rows += [('check_isa', fl, in_tier('check_isa', fl, (), tier)) for fl in (REL, TEL, STU, PT, PA)]
+    rows += [(n, '-', True) for n in FAST_JOBS if not want or n in want]
+    for name, spec in SUITES.items():
+        if want and name not in want: continue
+        rows += [('emu_' + name, fl, in_tier(name, fl, spec[0], tier)) for fl in spec[0]]
+    print('tier: %s' % TIER_TEXT[tier])
+    for n, fl, runs in rows: print('  %-22s %-8s %s' % (n, fl, 'run' if runs else 'SKIP not in quick tier'))
+    nrun = sum(1 for _, _, r in rows if r)
+    print('%d pairs: %d run, %d SKIP' % (len(rows), nrun, len(rows) - nrun))
 # Explicit measurement programs, not acceptance suites (their headers define the contract).
 # Keep them visible as SKIP; an unknown emu_*.py still fails discovery below.
 MEASUREMENTS = {'occproxy': 'task 147f measurement prototype, not a gate suite; needs ui.map and emits cost/coverage data'}
@@ -133,7 +181,16 @@ def main():
     ap.add_argument('--known', nargs='?', const=os.path.join(ROOT, 'tests', 'known_failures.txt'), default=None,
                     help='compare FAILs with a known-failures file (default tests/known_failures.txt): exit 1 only on NEW fails; '
                          'lists known ones that now pass')
+    ap.add_argument('--tier', choices=('full', 'quick'), default='full',
+                    help='full (default, nightly): every suite on every flavour it supports. quick (pre-merge): release + telem '
+                         'only, the heavy suites (%s) on telem only' % ', '.join(sorted(HEAVY)))
+    ap.add_argument('--list', action='store_true', help='print the suite / flavour pairs --tier would run, then exit (no builds needed)')
     a = ap.parse_args()
+    # The CPU occlusion checks live in emu_perf.py; accept the box gate's occ name.
+    want = {('perf' if name == 'occ' else name) for name in a.suites.split(',')} if a.suites else None
+    known = set(SUITES) | set(FAST_JOBS) | {'isa'}
+    if want and want - known: ap.error('unknown suites: %s' % ', '.join(sorted(want - known)))
+    if a.list: return list_pairs(a.tier, want)
     for k in ('res_ref', 'ui_map', 'log_dir', 'known'):                     # paths given relative to the caller's cwd
         if getattr(a, k): setattr(a, k, os.path.abspath(getattr(a, k)))
     builds = {}
@@ -142,10 +199,11 @@ def main():
     os.chdir(ROOT)
     builds = {fl: resolve(arg, fl) for fl, arg in builds.items()}
     a.ui_map = a.ui_map or os.path.join('re', 'maps', 'ui.map')
-    if not builds[REL] and not builds[TEL] and not builds[PT] and not builds[PA]: ap.error('give --release, --telem, --playtest and/or --ptagent')
-    # The CPU occlusion checks live in emu_perf.py; accept the box gate's occ name.
-    want = {('perf' if name == 'occ' else name) for name in a.suites.split(',')} if a.suites else None
-    if want and want - set(SUITES) - {'isa'}: ap.error('unknown suites: %s' % ', '.join(sorted(want - set(SUITES) - {'isa'})))
+    only_fast = bool(want) and want <= set(FAST_JOBS)
+    if not only_fast and not builds[REL] and not builds[TEL] and not builds[PT] and not builds[PA]:
+        ap.error('give --release, --telem, --playtest and/or --ptagent')
+    if a.tier == 'quick' and not builds[REL] and not builds[TEL]:
+        ap.error('--tier quick needs --release or --telem')
     logdir = os.path.abspath(a.log_dir or os.path.join('telemetry', 'run_all', time.strftime('%Y%m%d-%H%M%S')))
     if not a.log_dir and os.path.exists(logdir):              # two runs in the same second: don't mix their logs
         logdir += '-%d' % os.getpid()
@@ -161,11 +219,14 @@ def main():
             add('emu_' + name, '-', skip=MEASUREMENTS[name])
         elif name not in SUITES:
             jobs.append(dict(name='emu_' + name, flavour='-', skip=None, result='FAIL', secs=0.0, why='not in SUITES; add it with its flavours'))
+    for name, script in FAST_JOBS.items():
+        if not want or name in want: add(name, '-', [sys.executable, script], 'rc', 1)
     if not want or 'isa' in want:
         sys.path.insert(0, os.path.join(ROOT, 'tools'))
         from build import isa_flags
         for fl, extra in ((REL, []), (TEL, ['--telem']), (STU, ['--telem', '--study']),
                           (PT, ['--playtest']), (PA, ['--playtest', '--agent'])):
+            if a.tier == 'quick' and fl not in (REL, TEL): add('check_isa', fl, skip='not in quick tier'); continue
             if not builds[fl]: continue
             try: extra = isa_flags(json.load(open(os.path.splitext(builds[fl][0])[0] + '.json')))
             except (OSError, KeyError, ValueError, TypeError): pass
@@ -173,8 +234,15 @@ def main():
     for name, spec in SUITES.items():
         fls, verdict, est = spec[:3]; script, envx = spec[3] if len(spec) > 3 else (name, {})
         if want and name not in want: continue
-        for fl in fls:
+        if a.tier == 'quick':
+            for fl in fls:
+                if not in_tier(name, fl, fls, a.tier): add('emu_' + name, fl, skip='not in quick tier')
+        for fl in tier_flavours(name, fls, a.tier):
             b = builds[fl]
+            if not b and a.tier == 'quick' and name in HEAVY:           # a heavy suite runs on telem only: no telem = a failure
+                jobs.append(dict(name='emu_' + name, flavour=fl, skip=None, result='FAIL', secs=0.0,
+                                 why='quick tier needs --telem for heavy suites'))
+                continue
             if not b:
                 add('emu_' + name, fl, skip='no --%s build given' % fl); continue
             cmd = [sys.executable, 'tests/emu_%s.py' % script, b[0], b[1]]
@@ -188,6 +256,7 @@ def main():
             add('emu_' + name, fl, cmd, verdict, est)
             jobs[-1]['env'] = envx
 
+    print('run_all: tier %s' % TIER_TEXT[a.tier])
     print('run_all: logs in %s' % logdir, flush=True)
     for fl in (REL, TEL, STU, PT, PA):
         if builds[fl]: print('  %-8s %s' % (fl, builds[fl][0]))
@@ -229,7 +298,7 @@ def loop(todo, running, logdir, a):
 
 def report(jobs, t_start, logdir, a):
     wall = time.time() - t_start
-    rows = ['%-10s %-8s %-6s %8s  %s' % ('suite', 'flavour', 'result', 'seconds', 'note')]
+    rows = ['tier: %s' % TIER_TEXT[a.tier], '%-10s %-8s %-6s %8s  %s' % ('suite', 'flavour', 'result', 'seconds', 'note')]
     for j in jobs:
         if j['skip']: rows.append('%-10s %-8s %-6s %8s  %s' % (j['name'], j['flavour'], 'SKIP', '-', j['skip']))
         else: rows.append('%-10s %-8s %-6s %8.1f  %s' % (j['name'], j['flavour'], j['result'], j['secs'], j['why']))
