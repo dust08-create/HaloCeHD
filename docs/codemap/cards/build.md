@@ -85,7 +85,7 @@ More: [All module rules](../../../docs/modules/build.md).
 - mod_ui_inject: 292 lines, 25 branches (threshold 120 lines / 20 branches)
 - 24 buffers with unknown size
 - 3 hooks without named containing stock functions
-- 6 rules with no check
+- 7 rules with no check
 
 ## Technique
 
