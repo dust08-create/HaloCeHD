@@ -17,7 +17,7 @@ How work reaches this repository. Product rules are in [INVARIANTS](INVARIANTS.m
 - D-proc-42: main is pull-request-only, kept by the pre-push hook `tools/hooks/pre-push` in every checkout (GitHub does not enforce branch rules on a private free repository). [check: tests/host/test_push_hook.py]
 - D-proc-41: repository settings (branch protection, Issues) are changed through the browser with the owner signed in.
 - The gate is `tests/run_all.py` (full tier before merge, `--tier quick` while iterating) plus the host checks `python3 -m unittest discover -s tests/host -p 'test_*.py'`; checks with shrinking baselines are listed in INVARIANTS (D-proc-70) and memory (D-proc-52).
-- D-proc-68 / D-proc-63: each ticket carries a route block; `tools/pm/routing/route.py` picks the cheapest agent proven on that ticket class (3 of the last 4 passed; demoted on 2 of the last 3 failed) and trials a cheaper one every third ticket; outcomes are recorded only through `route.py record`. Anthropic models only: push Haiku and Sonnet as far as they go, Opus where they fail. [check: tests/host/test_routing.py]
+- D-proc-68 / D-proc-63: each ticket carries a route block; `tools/pm/routing/route.py` picks the cheapest agent proven on that ticket class (3 of the last 4 passed; demoted on 2 of the last 3 failed) and trials a cheaper one every third ticket; outcomes are recorded only through `route.py record`. Anthropic models only: push Haiku and Sonnet as far as they go, Opus where they fail. D-proc-62 / D-proc-64: work for the small-piece lane is handed out as located pieces (sites found first, a checker per piece) of at most 2 files and 800 lines read; the router enforces the limit (piece_lines, files). [check: tests/host/test_routing.py]
 
 ## Machines
 
