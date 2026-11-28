@@ -47,13 +47,20 @@ class PcAgent(unittest.TestCase):
 
     def feed(s, datagrams, waiters):
         """push REAL datagrams (MAGIC + kind + payload) through Net.loop (the receive path); waiters = [(kind, cond)] -> list of (kind, boxed data or None)"""
+        return s._run(datagrams, waiters, (agent.CFG['console_ip'], agent.PORT))[0]
+
+    def feed_st(s, datagrams, frm):
+        """the same receive path from address frm, no waiters, no local IPv4 (tx empty) -> the Net's state dict"""
+        return s._run(datagrams, [], frm)[1]
+
+    def _run(s, datagrams, waiters, frm):
         import threading
         class Stop(Exception): pass
         net = object.__new__(agent.Net); net.lock = threading.Lock(); net.tx = {}; net.fr = None; net.f = None; net.last_seq = None; net.dumpq = None
         net.st = dict(heard_from=None, last_rx=0.0, last_batch=0.0, last_pong=0.0, pong=None, batches=0, records=0, lost=0, file=None, capture=False, peeks={}, tx_ips=[])
         net.refresh_tx = lambda: None; net.hello = lambda: None; net.send = lambda *a, **k: None
         ws = [(k, c, threading.Event(), []) for k, c in waiters]; net.waiters = list(ws)
-        q = list(datagrams); frm = (agent.CFG['console_ip'], agent.PORT)
+        q = list(datagrams)
         class Rx:
             def settimeout(self, t): pass
             def recvfrom(self, n):
@@ -61,7 +68,7 @@ class PcAgent(unittest.TestCase):
                 return q.pop(0), frm
         net.rx = Rx()
         with s.assertRaises(Stop): net.loop()
-        return [(k, b[0] if b else None) for k, c, ev, b in ws]
+        return [(k, b[0] if b else None) for k, c, ev, b in ws], net.st
 
     def test_real_datagrams_m_w_k_each_satisfy_only_their_own_waiter(s):
         A, B = 0x64F90, 0x65000
@@ -79,6 +86,13 @@ class PcAgent(unittest.TestCase):
         r = dict(s.feed([m], [('poke', any_(A))])); s.assertIsNone(r['poke'])
         # another address does not satisfy the waiter, and the peek / poke waiter pair with a different address
         r = dict(s.feed([dg(b'w', struct.pack('<I', B) + new)], W)); s.assertEqual((r['peek'], r['poke'], r['cpoke']), (None, None, None))
+
+    def test_own_K_looping_back_is_not_a_crash_report(s):
+        # 'K' is the PC's code poke AND the console's crash report. Without a local IPv4 (no tx key) only OWN_KINDS stops our own K
+        crash = agent.MAGIC + b'K' + bytes([2]) + struct.pack('<H', 0) + b'part0'         # u8 parts 2, u16 part 0: recorded, nothing written yet
+        own = agent.MAGIC + b'K' + struct.pack('<II', 0x64F90, 3) + bytes.fromhex('c20400')
+        st = s.feed_st([own], ('192.168.200.7', agent.PORT)); s.assertNotIn('crash', st); s.assertIsNone(st['heard_from'])
+        st = s.feed_st([crash], (agent.CFG['console_ip'], agent.PORT)); s.assertEqual(st['crash']['parts'], {0: b'part0'})
 
 
 class ConsoleSource(unittest.TestCase):
@@ -102,11 +116,31 @@ class ConsoleSource(unittest.TestCase):
         s.assertLess(fn.index('tl_readable(addr, len)'), fn.index('cli; movl'))                                  # the page check comes BEFORE the write window
         s.assertLess(fn.index('addr < TL_CODE_LO'), fn.index('cli; movl'))                                       # so does the range check
         s.assertIn('len > TL_CODE_HI - addr', fn); s.assertNotIn('addr + len', fn)                               # the end is computed without 32-bit overflow
-        w = s.src[s.src.index("u32 ro = buf[4] == 'W' && (tl_overlaps(addr, wl, TL_TEXT_LO"):][:400]; s.assertIn('!ro &&', w)   # a plain 'W' into read-only code is refused, never stored
+        w = s.src[s.src.index("u32 ro = buf[4] == 'W' && tl_ro(addr, wl);"):][:400]; s.assertIn('!ro &&', w)   # a plain 'W' into a read-only section is refused, never stored
         s.assertEqual(re.findall(r'#define TL_TEXT_(?:LO|HI) (0x[0-9A-F]+)u', s.src), ['0x11000', '0x180E40'])
         import hw                                                          # the PC's table and the console's constants agree
-        s.assertEqual(hw.CODE_RANGES[0], (0x11000, 0x180E40)); s.assertEqual(int(re.search(r'#define TL_CODE_HI (0x[0-9A-Fa-f]+)u', s.src).group(1), 16), hw.CODE_MAX)
-        s.assertEqual([int(x, 16) for x in re.findall(r'#define TL_LIB_(?:LO|HI) (0x[0-9A-Fa-f]+)u', s.src)], list(hw.CODE_RANGES[1]))
+        s.assertEqual(int(re.search(r'#define TL_CODE_HI (0x[0-9A-Fa-f]+)u', s.src).group(1), 16), hw.CODE_MAX)
+        ro = s.src[s.src.index('static u32 tl_ro('):]; ro = ro[:ro.index('\n}')]
+        names = re.findall(r'tl_overlaps\(a, l, TL_(\w+)_LO, TL_\1_HI\)', ro)
+        s.assertEqual(names, ['TEXT', 'LIB', 'RDATA', 'DOLBY'])
+        val = lambda nm: int(re.search(r'#define TL_%s (0x[0-9A-Fa-f]+)u' % nm, s.src).group(1), 16)
+        s.assertEqual([(val(n + '_LO'), val(n + '_HI')) for n in names], list(hw.CODE_RANGES))
+
+    def test_read_only_ranges_match_the_xbe_section_table(s):
+        # every non-writable section of the stock image that a poke can reach is in CODE_RANGES (merged where sections touch), and nothing else
+        p = os.path.join(ROOT, 'base', 'defaultHaloCE.xbe')
+        if not os.path.exists(p): s.skipTest('base/defaultHaloCE.xbe is local-only')
+        d = open(p, 'rb').read(); base = struct.unpack_from('<I', d, 0x104)[0]; n, hdr = struct.unpack_from('<II', d, 0x11C)
+        secs = []
+        for i in range(n):
+            fl, va, vs = struct.unpack_from('<III', d, hdr - base + 56 * i)
+            if fl & 0x2 or fl & 0x4: secs.append((va, va + vs, bool(fl & 1)))     # preloaded or executable: mapped at run time ($$XT / $$XS images are neither)
+        import hw
+        for lo, hi, writable in secs:
+            inside = any(a <= lo and hi <= b for a, b in hw.CODE_RANGES)
+            s.assertEqual(inside, not writable, (hex(lo), hex(hi), writable))
+        for a, b in hw.CODE_RANGES:                                         # each range starts and ends on read-only section bounds
+            s.assertIn(a, [lo for lo, _, w in secs if not w]); s.assertTrue(any(b in (hi, nlo) for (_, hi, w), (nlo, _, _) in zip(secs, secs[1:] + [(0, 0, 0)]) if not w), hex(b))
 
 
 if __name__ == '__main__':
