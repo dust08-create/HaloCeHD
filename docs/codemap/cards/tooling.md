@@ -7,23 +7,23 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 
 ## Routines
 
-- `asm_enclosing` — asm_enclosing: {position: nearest preceding non-local asm label, &#x27;&lt;top&gt;&#x27; before any} for each position (tests/check_alloc.py:107)
-- `c_enclosing` — c_enclosing: {position: enclosing C function, &#x27;&lt;top&gt;&#x27; at file scope} for each position (tests/check_alloc.py:79)
-- `c_func_name` — c_func_name: the function a file-scope &#x27;{&#x27; opens: the first `name(` in the header text that is not a keyword or type (tests/check_alloc.py:71)
-- `hits` — hits: [(offset, kind, token)]: names, numeric slot values (normalised), kernel ordinals (tests/check_alloc.py:120)
-- `judge` — judge: (new offenders, allowlisted count, stale allowlist keys) (tests/check_alloc.py:185)
-- `load_allow` — load_allow: (dict &#x27;file:function&#x27; -&gt; reason, [(line_no, text)] of lines without a reason) (tests/check_alloc.py:171)
-- `main` — main: scans the tree for direct contiguous allocations outside the memory module and fails on any not in the baseline (tests/check_alloc.py:196)
-- `memory_files` — memory_files: the files of the &#x27;memory&#x27; module (docs/design/live/modules.json), as repo-relative paths (tests/check_alloc.py:161)
-- `numval` — numval: the int of a NASM / C numeric spelling (tests/check_alloc.py:40)
-- `rel_of` — rel_of: converts a scanned path into the repository-relative form used in the baseline (tests/check_alloc.py:143)
-- `scan` — scan: every site under src/ as dicts {path, line, func, kind, token} (tests/check_alloc.py:147)
-- `sites_in` — sites_in: [(line, function, kind, token)] for one file&#x27;s source text (tests/check_alloc.py:135)
-- `strip` — strip: text with comments and string / char literals blanked to spaces (newlines kept, so offsets map to lines) (tests/check_alloc.py:47)
+- `asm_enclosing` — asm_enclosing: {position: nearest preceding non-local asm label, &#x27;&lt;top&gt;&#x27; before any} for each position (tests/check_alloc.py:106)
+- `c_enclosing` — c_enclosing: {position: enclosing C function, &#x27;&lt;top&gt;&#x27; at file scope} for each position (tests/check_alloc.py:78)
+- `c_func_name` — c_func_name: the function a file-scope &#x27;{&#x27; opens: the first `name(` in the header text that is not a keyword or type (tests/check_alloc.py:70)
+- `hits` — hits: [(offset, kind, token)]: names, numeric slot values (normalised), kernel ordinals (tests/check_alloc.py:119)
+- `judge` — judge: (new offenders, allowlisted count, stale allowlist keys) (tests/check_alloc.py:184)
+- `load_allow` — load_allow: (dict &#x27;file:function&#x27; -&gt; reason, [(line_no, text)] of lines without a reason) (tests/check_alloc.py:170)
+- `main` — main: scans the tree for direct contiguous allocations outside the memory module and fails on any not in the baseline (tests/check_alloc.py:195)
+- `memory_files` — memory_files: the files of the &#x27;memory&#x27; module (docs/modules/modules.json), as repo-relative paths (tests/check_alloc.py:160)
+- `numval` — numval: the int of a NASM / C numeric spelling (tests/check_alloc.py:39)
+- `rel_of` — rel_of: converts a scanned path into the repository-relative form used in the baseline (tests/check_alloc.py:142)
+- `scan` — scan: every site under src/ as dicts {path, line, func, kind, token} (tests/check_alloc.py:146)
+- `sites_in` — sites_in: [(line, function, kind, token)] for one file&#x27;s source text (tests/check_alloc.py:134)
+- `strip` — strip: text with comments and string / char literals blanked to spaces (newlines kept, so offsets map to lines) (tests/check_alloc.py:46)
 - `_Finder` — _Finder: walks a test&#x27;s syntax tree to find emulator hook registrations and their address ranges (tests/check_hotpath.py:90)
 - `_const` — _const: an int literal (with + - * &lt;&lt; | &amp; and unary -) or None (tests/check_hotpath.py:43)
 - `_hook_names` — _hook_names: the names in a hook-type expression: UC_HOOK_CODE, e[&#x27;UC_HOOK_CODE&#x27;], uc.UC_HOOK_CODE, a | b (tests/check_hotpath.py:27)
-- 1405 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- 1406 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 

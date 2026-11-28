@@ -204,7 +204,7 @@
   shd_ccall, shd_t_walk, shd_t_blur, shd_t_texsel, shd_t_rdraw, shb_t_walk, shb_t_setup, shb_t_cbind, shb_t_bbind, shb_t_cdraw, shb_t_obj
 - `src/tick.c` (529 lines): tick.c - governor TICK WORK ("dynamic tick ... visible and close objects tick higher").
   nmx_obj, nmx_sum, nmx_nodes, nmx_full, nmx_cheap, nmx_fp, tkd_alloc, tkd_tick, tkg_obj, tkd_anim, tkg_root, tkg_tan, tkg_tadd, tkg_cams, tkg_drawn, tkg_mclass, tkg_gclass, tkd_vclass, tkd_pre, tkd_post, nmx_pre, nmx_post, aip_pre, aip_post, att_pre, att_post, obi_pre, obi_post
-- `tests/check_alloc.py` (216 lines): !/usr/bin/env python3
+- `tests/check_alloc.py` (215 lines): !/usr/bin/env python3
   numval, strip, c_func_name, c_enclosing, asm_enclosing, hits, sites_in, rel_of, scan, memory_files, load_allow, judge, main
 - `tests/check_hotpath.py` (162 lines): !/usr/bin/env python3
   _hook_names, _is_hot, _const, _scope_problem, _lin, _Finder, find, load_allow, scan, main
@@ -338,7 +338,7 @@
   _build, available, Handle, PyModel, install
 - `tests/uc_wcread.py` (335 lines): !/usr/bin/env python3
   _Seg, _Ent, _State, _load_c, Off, for_suite, read_baseline, clusters, Trap, verdict_all, finish_all, _selftest
-- `tools/agent_cmd.py` (69 lines): !/usr/bin/env python3
+- `tools/agent_cmd.py` (71 lines): !/usr/bin/env python3
   val, map_sym, dump, main
 - `tools/bug040_trap.py` (77 lines): !/usr/bin/env python3
   symbols, name, annotate, main
@@ -378,7 +378,7 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (4428 lines): !/usr/bin/env python3
+- `tools/hw.py` (4433 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, short, iso, sid, _end, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, read_json, _rec, _top, _change, _compact, _rv, _ttl, _mine, inflight, queue, acquire, _renew, renew, release, lease_status, latch_path, latched ...
 - `tools/hw_bridge.py` (374 lines): !/usr/bin/env python3
   now, read, write, Bridge, handler, main
@@ -410,5 +410,5 @@
   u32, p32, align, parse_sections, add_section, main
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
-- `tools/xbox_agent.py` (1039 lines): !/usr/bin/env python3
-  load_cfg, log, ip_bytes, local_ipv4s, prefix_len, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, c_deploy_ftp, c_restart, c_reload_config, upload, c_upload, c_scene_copy, keep_good, c_launch_net, pong, c_deploy_net, c_load_map, c_record ...
+- `tools/xbox_agent.py` (1045 lines): !/usr/bin/env python3
+  ppath, load_cfg, log, ip_bytes, local_ipv4s, prefix_len, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, c_deploy_ftp, c_restart, c_reload_config, upload, c_upload, c_scene_copy, keep_good, c_launch_net, pong, c_deploy_net, c_load_map ...
