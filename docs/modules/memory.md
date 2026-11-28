@@ -47,7 +47,8 @@ Per-frame GPU work: arena window ripple regeneration is required when aliases ov
 - D-geaa-11: take over the offscreen passes with a memory-managed atlas: no memory increase, 16-bit where the owner accepts it by eye, shadows 128 -> 64x64 -> drop the smallest, dynamic mirror / cloak sizes down to stock 320x240, own-format headers ordered by timing, cloak last. [no check yet]
 - D-geaa-12: mirror / cloak target at 16-bit corrected + dithered with constant alpha zero; ripple and sun stay 32-bit; mirror and cloak share one slot as stock; 1080i uses the 720p sizes; no fixed shadow reservation. [no check yet]
 - D-proc-52: memory rules are gate checks with baselines that can only shrink. [check: tests/check_alloc.py, tests/check_stack.py, tests/uc_wcread.py]
-- D-proc-69: after the memory manager slice (#32) and its gate checks (#44) land, the module is frozen until the 64 MB version. [no check yet]
+- D-arch-16: every allocation the mod adds or has taken over goes through the contract manager; no module exemptions; the alloc baseline only shrinks to zero; when the manager reduces a grant within its elastic bounds, the owner learns it before its next use (handle granted/gen read at the owner's safe point; reclaim by want + ack after the last GPU read). [check: tests/check_alloc.py; shrink path: #54]
+- D-proc-69: after the memory manager slice (#32) and its gate checks (#44) land, the module is frozen until the 64 MB version; the freeze applies after #54 (D-arch-16) lands. [no check yet]
 - Register every new buffer in the inventory below in the same change. [no check yet]
 
 ## Design

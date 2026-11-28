@@ -2,6 +2,8 @@
 # Format: path:function reason   (function = innermost C function, asm label, or '<top>' at file scope). The memory module
 # (docs/modules/modules.json "memory") is exempt and not listed. A new site must go through the memory module; do not add a
 # line here without the owner's line on the ticket. Each line covers every site in that function.
+# D-arch-16: every row is debt tracked by #54 (moves to the memory manager; the baseline only shrinks, to zero), except
+# stock-hook rows, which get their reason on #54; the asm rows also depend on #55 (asm module logic moves to C, D-arch-17).
 src/asm/10_core_hooks.asm:patch_mem_limit_signature touches the stock MmAllocateContiguousMemory limit (64 MB) patch
 src/asm/10_core_hooks.asm:resolve_kernel_exports stores the kernel MmAllocateContiguousMemoryEx pointer (import resolution)
 src/asm/11_patch_table.asm:static_patch_table PATCH_D32 on the stock call [0x1D6728] sites (InitFB), redirected to fb_pool_alloc
@@ -42,6 +44,6 @@ src/seam_model.c:sem_draw calls se_kalloc, contiguous allocation outside the mem
 src/seam_model.c:sem_fsfit calls se_kalloc, contiguous allocation outside the memory module
 src/seam_model.c:sem_lfit calls se_kalloc, contiguous allocation outside the memory module
 src/seam_model.c:sem_talk calls se_kalloc, contiguous allocation outside the memory module
-src/seam_model_cache.c:sem_aalloc calls se_kalloc, contiguous allocation outside the memory module (was memory-exempt in the old layout)
+src/seam_model_cache.c:sem_aalloc calls se_kalloc, contiguous allocation outside the memory module (debt: moves to the memory manager, #54; no exemption)
 src/seam_p2.c:sep_run calls se_kalloc, contiguous allocation outside the memory module
 src/seam_skin.c:sems_build calls se_kalloc, contiguous allocation outside the memory module
