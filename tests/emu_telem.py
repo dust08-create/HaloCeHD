@@ -231,6 +231,7 @@ pk = [p for p, _ in sent[n0:] if p[4:5] == b'm']
 check('telem19: peek of an unmapped page -> empty reply, no access (MmIsAddressValid)', len(pk) == 1 and len(pk[0]) == 9)
 print('== code poke (K packet: CR0.WP cleared around the store) and the refusal of a plain W into read-only code')
 from unicorn.x86_const import UC_X86_REG_CR0, UC_X86_REG_EFLAGS
+from unicorn import UC_HOOK_MEM_WRITE
 CODE_VA, CODE_STOCK = 0x64F90, bytes.fromhex('83ec508b5424')
 try: E.mu.mem_read(CODE_VA, 6)
 except Exception: E.mu.mem_map(0x64000, 0x1000)               # the stock .text page (the emulator may not carry the stock image)
@@ -244,9 +245,15 @@ def kpoke(addr, data, ln=None):
 def wpoke(addr, data):
     n0 = len(sent); inbox.append((b'HTLMW' + struct.pack('<II', addr, len(data)) + data, PC)); frame()
     r = [p for p, _ in sent[n0:] if p[4:5] == b'w']; return r[0] if len(r) == 1 else None
-cr0_before = E.mu.reg_read(UC_X86_REG_CR0) | 0x10000; E.mu.reg_write(UC_X86_REG_CR0, cr0_before); fl_before = E.mu.reg_read(UC_X86_REG_EFLAGS)
+cr0_before = E.mu.reg_read(UC_X86_REG_CR0) | 0x10000; E.mu.reg_write(UC_X86_REG_CR0, cr0_before)
+E.mu.reg_write(UC_X86_REG_EFLAGS, E.mu.reg_read(UC_X86_REG_EFLAGS) | 0x200); fl_before = E.mu.reg_read(UC_X86_REG_EFLAGS)   # interrupts on before the poke
+code_stores = []                                               # (address, CR0, EFLAGS) at every store into the code bytes (Unicorn has no paging: WP is observed, not enforced)
+def _code_store(uc, access, addr, size, value, ud): code_stores.append((addr, uc.reg_read(UC_X86_REG_CR0), uc.reg_read(UC_X86_REG_EFLAGS)))
+h_store = E.mu.hook_add(UC_HOOK_MEM_WRITE, _code_store, begin=CODE_VA, end=CODE_VA + 5)
 k = kpoke(CODE_VA, bytes.fromhex('c20400'))
 check('K: write into game code -> k reply, status 0, bytes read back', k is not None and k[5:9] == struct.pack('<I', CODE_VA) and k[9] == 0 and k[10:] == bytes.fromhex('c20400'), k and k.hex())
+check('K: each of the 3 code stores ran with CR0.WP clear and interrupts off', sorted(a for a, _, _ in code_stores) == [CODE_VA, CODE_VA + 1, CODE_VA + 2]
+      and all(not (c & 0x10000) and not (f & 0x200) for _, c, f in code_stores), [(hex(a), hex(c), hex(f)) for a, c, f in code_stores])
 check('K: the code bytes changed (c20400 + the stock tail)', E.mem(CODE_VA, 6) == bytes.fromhex('c204008b5424'), E.mem(CODE_VA, 6).hex())
 check('K: CR0 (write protect set again) and EFLAGS (IF) restored', E.mu.reg_read(UC_X86_REG_CR0) == cr0_before and (E.mu.reg_read(UC_X86_REG_EFLAGS) & 0x200) == (fl_before & 0x200), (hex(E.mu.reg_read(UC_X86_REG_CR0)), hex(cr0_before)))
 k = kpoke(CODE_VA, CODE_STOCK[:3]); check('K: the original bytes back (restore path)', k is not None and k[9] == 0 and E.mem(CODE_VA, 6) == CODE_STOCK)
@@ -273,7 +280,9 @@ n0 = len(sent); inbox.append((b'HTLMM' + struct.pack('<II', 0xFFFFFFF0, 0x20), P
 pk = [p for p, _ in sent[n0:] if p[4:5] == b'm']; check('M: a wrapping range -> empty reply, no access', len(pk) == 1 and len(pk[0]) == 9)
 k = kpoke(CODE_VA, bytes.fromhex('c20400')); check('K: still works after the refusals (status 0)', k is not None and k[9] == 0)
 k = kpoke(CODE_VA, CODE_STOCK[:3]); check('K: restored again', k is not None and k[9] == 0 and E.mem(CODE_VA, 6) == CODE_STOCK)
-w = wpoke(CODE_VA, bytes.fromhex('c20400')); check('W into read-only code: refused (empty reply), nothing written (it used to fault)', w is not None and len(w) == 9 and E.mem(CODE_VA, 6) == CODE_STOCK, w and w.hex())
+del code_stores[:]
+w = wpoke(CODE_VA, bytes.fromhex('c20400')); check('W into read-only code: refused (empty reply), no store reached the code (it used to fault)', w is not None and len(w) == 9 and E.mem(CODE_VA, 6) == CODE_STOCK and not code_stores, w and w.hex())
+E.mu.hook_del(h_store)
 w = wpoke(S['g_slow_pm'], struct.pack('<I', 555)); check('W outside the code: unchanged behaviour (written, read back)', E.r32(S['g_slow_pm']) == 555 and w is not None and w[9:13] == struct.pack('<I', 555))
 E.w32(S['g_slow_pm'], 1234)
 cmd(6, 0); frame()

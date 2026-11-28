@@ -3049,6 +3049,8 @@ tkg_gclass	tkg_obj
 tkg_mclass	tkg_drawn
 tkg_root	tkd_anim
 tkg_root	tkg_obj
+tl_codepoke	tl_readable
+tl_codepoke	tl_send
 tl_dc_dip	div_hook
 tl_dev_alloc	fr_pool_alloc
 tl_dir	kx_export
@@ -3096,11 +3098,13 @@ tl_play_load	kx_export
 tl_play_load	tl_fopen
 tl_play_load	tl_zero
 tl_poll	tl_at
+tl_poll	tl_codepoke
 tl_poll	tl_copy
 tl_poll	tl_dir
 tl_poll	tl_event
 tl_poll	tl_get
 tl_poll	tl_launch_prep
+tl_poll	tl_overlaps
 tl_poll	tl_pong
 tl_poll	tl_readable
 tl_poll	tl_scene
