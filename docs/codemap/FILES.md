@@ -274,8 +274,8 @@
   check, rd_hook, ptimer, vent, visentry, makespace, fhook, st, clear, on, win, desc0, publish, burn_add, frame, land, spin_rd, arm_spin, ost, fA, stepon, waits, kick_land, noland, fh_col, capture, ctx, qframe, stamp, ef, ocf, gf, cst, cv_on, pc, gen, scope, setw, mark, gpu
 - `tests/emu_t0d2tools.py` (467 lines): !/usr/bin/env python3
   check, ConSim, _scene_stub, new_sim, bench
-- `tests/emu_telem.py` (1156 lines): !/usr/bin/env python3
-  _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc, rd, ntcreate, ntwrite, bp_reset ...
+- `tests/emu_telem.py` (1165 lines): !/usr/bin/env python3
+  _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc, rd, ntcreate, ntwrite ...
 - `tests/emu_trap.py` (227 lines): !/usr/bin/env python3
   check, stock, target, mkbsp, fxlog, run, ccu, window, cl, st, stock_state, arm, newframe, writer
 - `tests/emu_tt.py` (37 lines): !/usr/bin/env python3
