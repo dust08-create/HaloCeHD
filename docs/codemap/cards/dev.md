@@ -75,7 +75,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - tl_poll: 98 lines, 70 branches (threshold 120 lines / 20 branches)
 - ini_extra_load: 186 lines, 39 branches (threshold 120 lines / 20 branches)
 - telem_frame: 59 lines, 38 branches (threshold 120 lines / 20 branches)
-- 20 buffers with unknown size
+- 19 buffers with unknown size
 - 28 hooks without named containing stock functions
 - 3 rules with no check
 
