@@ -52,7 +52,7 @@ def use_session(name):
     SESSION = name
 
 
-def root(*a): return os.path.join(hw.proj(), 'mod', 'telemetry', 'aa_eval', 'caps', SESSION, *a)
+def root(*a): return os.path.join(hw.proj(), *hw.modrel().split('/'), 'telemetry', 'aa_eval', 'caps', SESSION, *a)
 def ensure(p):
     os.makedirs(p, exist_ok=True); return p
 def jload(p, d):
@@ -459,7 +459,7 @@ def seed_session(prev='aa-r0'):
     `restore` puts the user's values back, not whatever the last run left); item keys and captures are NOT copied"""
     s = S()
     if SESSION == prev: return
-    old = jload(os.path.join(hw.proj(), 'mod', 'telemetry', 'aa_eval', 'caps', prev, 'state.json'), {})
+    old = jload(os.path.join(hw.proj(), *hw.modrel().split('/'), 'telemetry', 'aa_eval', 'caps', prev, 'state.json'), {})
     ch = False
     for k in ('p0', 'step0_health', 'orig'):
         if k not in s and k in old: s[k] = old[k]; ch = True
