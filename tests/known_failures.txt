@@ -1,4 +1,4 @@
-# Known failures (task 098): the box nightly baseline (/opt/h720/nightly/fails.base format), one per line:
+# Known failures : the gate baseline, one per line:
 #   <suite>/<flavour>  <one-line reason>
 # tests/run_all.py --known [this file] exits 1 only on NEW fails and lists known ones that now pass (drop those).
 # Only real product issues belong here; stale expectations / harness gaps get fixed instead (task 098 fixed all 10 of

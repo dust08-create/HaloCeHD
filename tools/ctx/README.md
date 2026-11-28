@@ -68,7 +68,7 @@ retain its confidence labels; their documented rows are evidence locations, not 
 
 ## gate usage
 
-LocalComputeAI's box branch gate lives outside this repo. The PM adds this line to its gate template, from the branch checkout:
+Run it from the branch checkout before a merge:
 
 ```sh
 python3 tools/ctx/fragcheck.py "$BASE_REF" HEAD
@@ -77,7 +77,7 @@ python3 tools/ctx/fragcheck.py "$BASE_REF" HEAD
 `BASE_REF` must be the branch's starting commit (or the intended merge base). The optional second revision defaults to `HEAD`.
 Both revisions are committed Git trees, read with `git show`; dirty and untracked files are excluded. The tool works in linked
 worktrees, reuses fresh codemap indexes in memory, and writes no reports, temporary trees, or Python caches. It compares endpoints,
-so additions subsequently removed are absent. No LocalComputeAI files or runtime sources need changes.
+so additions subsequently removed are absent.
 
 Exit codes: **0 OK**, **1 WARN** (PM reviews reuse candidates), **2 FAIL** (gate blocks). A template that continues on warnings must
 explicitly handle status 1; an ordinary fail-on-nonzero gate will also stop for PM review. `--json` emits the full report with the

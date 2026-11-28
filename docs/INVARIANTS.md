@@ -1,7 +1,8 @@
 # Design invariants
 
 Standing project-wide rules; module-specific rules live in the owning module document.
-The detailed new-code contracts and existing gate limits are in [ARCHITECTURE](ARCHITECTURE.md).
+The detailed new-code contracts and existing gate limits are in [ARCHITECTURE](ARCHITECTURE.md); the working loop is in [PROCESS](PROCESS.md).
+An ID names the owner decision a rule comes from.
 
 - Shed only contrast/distance-eligible work; pull a lever only on predicted and then measured savings, with low-resolution FX before main resolution. [no check yet]
 - Cached artifacts are written only at load/pause; failed validation rebuilds an item rather than disabling it for the session. [no check yet]
@@ -11,11 +12,12 @@ The detailed new-code contracts and existing gate limits are in [ARCHITECTURE](A
 - Verify changes to rendered output on hardware with inspected captures and performance evidence before merge. [no check yet]
 - Every GPU-state mutation uses gown_begin/end and exact touched classes; raw pushes use gown_report/rawok, never inside D3D draws; regions do not nest, D3D calls do not enter push groups, Clear rects clamp, and generation bumps invalidate replay. [no check yet]
 - Add every new GPU path to the GPU ownership inventory and validate CHECK mode on hardware. [no check yet]
-- Organize code by responsibility, assign each source file one module owner, and declare module interactions in its living document. [no check yet]
-- New code follows the layer, type, lifetime, SIMD and measured-budget contracts in ARCHITECTURE; partial gates do not waive the remaining obligations. [no check yet]
-- Before implementing a new technique, review its design, stock/mod reuse inventory, incumbent cost comparison and kill criteria. [no check yet]
-- The owner judges visual technique choices on hardware. [no check yet]
-- Inspect a debug view or counter demonstrating the intended module outcome before marking a change verified. [no check yet]
-- Probe new console sequences with inspected before/after captures and validate comparison automation with a base-versus-base control. [no check yet]
-- Use a test scene that visibly contains the effect and invalidate comparisons when toggling the effect changes no pixels. [no check yet]
+- D-arch-2: organize code by responsibility, assign each source file one module owner, and declare module interactions in its living document. [check: tools/ctx/codemap.py --check]
+- D-arch-4: new code follows the layer, type, lifetime, SIMD and measured-budget contracts in ARCHITECTURE; partial gates do not waive the remaining obligations. [check: tools/ctx/rules_gate.py]
+- D-proc-9 / D-proc-10: before implementing a new technique, review its design, stock/mod reuse inventory and a cost estimate against the incumbent; stop only if the estimate is wildly off, otherwise build the cheapest hardware-testable version and decide on hardware. [no check yet]
+- D-proc-26: the owner judges visual technique choices on hardware, by playing a build with a labelled mode switch. [no check yet]
+- D-proc-22: inspect a debug view or counter demonstrating the intended module outcome before marking a change verified. [no check yet]
+- D-proc-24: probe new console sequences with inspected before/after captures and validate comparison automation with a base-versus-base control. [no check yet]
+- D-proc-25: use a test scene that visibly contains the effect and invalidate comparisons when toggling the effect changes no pixels. [no check yet]
+- D-proc-70: hot paths in tests and tools are written in C; a Python emulator hook over a hot or unbounded range fails the gate unless it goes through `tests/uc_native.py` or is allowlisted with a reason. [check: tests/check_hotpath.py]
 - Implement and merge work only within the owner-authorized focus. [no check yet]

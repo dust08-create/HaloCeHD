@@ -71,6 +71,23 @@ present_hook:
     pushfd
     call    gpu_frame                     ; GPU timing (results of frame-2)
 %ifdef TELEM
+    cld                                   ; MEM v0 clock + I4 leak check (gpu_arena.c mm_frame, general regs only)
+    call    OCC_mm_frame
+%endif
+%ifdef SHB_DEV
+    cld                                   ; owner shadow-batch pad switch + label (owner-test builds only)
+    push    ab_slots
+    call    OCC_shb_tick
+    add     esp, 4
+    test    eax, eax                      ; 1 = a batch mode was chosen with the arena off: same-mode switch after the next Present
+    jz      .nsw
+    cmp     dword [g_res_pending], -1
+    jne     .nsw
+    mov     eax, [g_res_cur]
+    mov     [g_res_pending], eax
+.nsw:
+%endif
+%ifdef TELEM
     cmp     dword [OCC_gpass_on], 0       ; (6): empty pass span meter (frame-2 readback)
     je      .ngp
     call    occ_xsave

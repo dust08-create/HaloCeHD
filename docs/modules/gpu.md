@@ -34,14 +34,16 @@ Per-mode allocations and permanent allocation counters are exposed by `gsurf_mod
 
 ## Rules
 
-- Keep V2 triple buffered; use double buffering only for diagnostics. [no check yet]
+- D-geaa-8: keep V2 triple buffered; use double buffering only for diagnostics. [no check yet]
+- D-geaa-9: a crash-197 fix keeps the triple-buffer benefit in every present mode (ON / SOFT / ADAPTIVE / OFF); stock functions may change as needed for proper triple buffering. [no check yet]
 - Restore exactly the GPU state classes touched by each ownership region. [no check yet]
 
 ## Design
 
 D3D keeps a CPU-side shadow and sends deferred differences. A raw command without restoration can leave hardware and D3D disagreeing (`gown_end`, `GO_DIRTY_ALL`). Every mod emission declares a region and touched state classes. No nested region, report inside a draw, or D3D call inside a raw push group is permitted (`gown_begin`, `gown_rawok`, `gown_report`).
 `GO_SURF` rebinds surfaces and viewport; `GO_DEFER` rearms deferred state. Clear rectangles clamp to the colour/depth intersection (`gown_clamp_rects`, `gown_clear`). A surface/AA/resolution generation bump invalidates recorded push replay (`gown_bump`, `pbj_gen_flush`). Per-mode resources are released only at GPU-idle mode switches (`gsurf_mode_free_all`, `gown_res_begin`).
-TELEM CHECK mode records rule counters and first-fault context; it supplements rather than proves the lexical gate (`gown_chk`, `gown_first`, `tools/ctx/fragcheck.py`). Region definitions in `gpu_own.c` are the inventory for feature changes; HAL shares `GOR_SCIS` through `src/hal/gown_ids.h`.
+TELEM CHECK mode records rule counters and first-fault context; it supplements rather than proves the lexical gate (`gown_chk`, `gown_first`, `tools/ctx/fragcheck.py`). Region definitions in `gpu_own.c` are the inventory for feature changes; HAL shares `GOR_SCIS` and the shadow batch's `GOR_SHB` through `src/hal/gown_ids.h`.
+Shadow batch entry in the ownership inventory (`src/shd_batch.c`, knob `shb_on`): D3D SetRenderTarget 0x1812C0 (atlas header, zeta NULL, one per round), retail SetViewport 0x1817F0 (full atlas, then each slot), one Clear 0x1830A0 per bound round through `gown_clear` (no zeta, colour only), CopyRects 0x181560 (full same-format image to blur scratch, a 2D blit with no Kelvin state change), SetTextureStageState 0x182150 x 8 before every caster but a round's first, and with `shb_f1` 2 a NO_OPERATION + WAIT_FOR_IDLE through `gown_idle(GOR_SHB)`. Each replacement and the window rebind is its own `GOR_SHB` region, classes 0; never inside a D3D draw. The blur is Halo's own pass, relocated. 16-bit bind CHECK passed on hardware; the copy / clear ordering CHECK is owed.
 V2 triple buffering remains required across present modes (`createdevice_hook`, `present_hook`). Offscreen format directions belong to memory; corrected/dithered 16-bit mirror and cloak are approved design, while ripple and sun remain 32-bit. The current arena’s header formats must be read from `ar_rt`, not inferred from that approval.
 
 ## Open questions

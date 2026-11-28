@@ -19,6 +19,9 @@ Explicit --opt appends -o2/-os/-o3 to the tag once; omitted uses the O2 tag and 
 Flavours (docs/ARCHITECTURE.md "Build flavours"): release (default), --telem (debug), --playtest (release + bug snapshots
 and crash capture; defines PLAYTEST for the asm and the C module), --playtest --agent (AGENT-ONLY
 playtest + the telem network agent for tools/hw.py; defines PLAYTEST + TELEM + PTAGENT; tag must contain 'pta'; never shipped).
+--owner-test: OWNER A/B build = a dev flavour (--playtest or --telem, never release) + OWNERTEST (asm + C): the
+owner's pad switches (today: the shadow-batch switch, BACK + D-pad RIGHT / LEFT, label at boot); the tag must end in 'o' before
+the flavour suffix (e.g. t215co, t215cop, t215cos, t215copta). Normal playtest / telem builds keep their pad combos.
 """
 import argparse, datetime, hashlib, json, os, re, shutil, struct, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
@@ -30,12 +33,14 @@ HOOK_VA, HOOK_ORIG = 0x15CB1, bytes.fromhex('e8aa0c0400')   # CALL 0x56960
 ORG = 0x3B5000                                               # must match ORG in asm
 HW_IMAGE_END = 0x425000                                      # HW-checked page-table limit
 OPT_LEVELS = ('O2', 'Os', 'O3')
+OWNER_TAG = re.compile(r'(?<!-)o(p|s|pta)?(-o2|-os|-o3)?$')          # --owner-test tags (t215co, t215cop, t215cos, t215copta)
 # Default cave size by flavour. Image end = ORG + size; validate page tables
 # against HW_IMAGE_END. Cave growth is permitted as features require.
-CAVE_SIZES = {'release': 0x6C000, 'telem': 0xAC000, 'study': 0xAE000, 'playtest': 0x74000,
-              'ptagent': 0xA5000}
-CAVE_SIZES_OPT = {'O3': {'release': 0x75000, 'playtest': 0x7F000, 'telem': 0xC6000,
-                          'study': 0xC8000, 'ptagent': 0xBA000}}
+# MEM v0 + the shadow round batch (every flavour, release C about +0x2C00 including about 7 KB BSS-in-image).
+CAVE_SIZES = {'release': 0x6E000, 'telem': 0xB0000, 'study': 0xB1000, 'playtest': 0x77000,
+              'ptagent': 0xA8000}
+CAVE_SIZES_OPT = {'O3': {'release': 0x78000, 'playtest': 0x82000, 'telem': 0xC9000,
+                          'study': 0xCB000, 'ptagent': 0xBD000}}   # O3: same page growth as O2, unmeasured at O3
 
 def cave_size(name, opt):
     return CAVE_SIZES_OPT.get(opt, {}).get(name, CAVE_SIZES[name])
@@ -60,6 +65,7 @@ def isa_flags(manifest):
     """Rebuild the manifest's exact flavour / level for source ISA checks (old manifests = O2)."""
     flags = manifest.get('flags', {})
     return ([f'--{k}' for k in ('telem', 'study', 'playtest', 'agent', 'guard') if flags.get(k)] +
+            (['--owner-test'] if flags.get('owner_test') else []) +
             ['--opt', flags.get('opt', 'O2'), '--cave-size', hex(manifest['cave_size'])])
 
 def flavour(telem, study, playtest=False, agent=False):
@@ -98,6 +104,7 @@ def main():
     ap.add_argument('--study', action='store_true', help='with --telem: the gov10f tick-study RDTSC thunks (63_tick_study.asm; they break the profiler\'s stack walk)')
     ap.add_argument('--playtest', action='store_true', help='playtest build: release + bug snapshots / crash capture (PLAYTEST, design PT1)')
     ap.add_argument('--agent', action='store_true', help='with --playtest: AGENT-ONLY test build = playtest + the full telem set (network agent for tools/hw.py). NEVER give to testers; the tag must contain "pta"')
+    ap.add_argument('--owner-test', action='store_true', help='with --playtest / --telem: OWNER A/B build (OWNERTEST: the owner pad switches); tag ends in "o" before the flavour suffix')
     ap.add_argument('--dirty', action='store_true', help='allow building from a dirty tree / outside git (local experiments only)')
     ap.add_argument('--force', action='store_true', help='overwrite an existing output xbe (+ .map .syms .nm .json)')
     a = ap.parse_args()
@@ -110,6 +117,8 @@ def main():
     if a.agent and not a.playtest: ap.error('--agent is a modifier of --playtest (the agent-only playtest build)')
     if a.agent and 'pta' not in a.tag: ap.error('--playtest --agent builds are agent-only: the tag must contain "pta" (e.g. v2.15-pta1)')
     if a.guard and not a.telem: ap.error('--guard requires --telem')
+    if a.owner_test and not (a.playtest or a.telem): ap.error('--owner-test is a dev-flavour option (--playtest or --telem): never release')
+    if a.owner_test and not OWNER_TAG.search(a.tag): ap.error('--owner-test builds need a tag ending in "o" before the flavour suffix (e.g. t215co, t215cop)')
     src = os.path.abspath(a.src)
     commit = git('rev-parse', 'HEAD'); status = git('status', '--porcelain')   # git snapshot, taken once
     describe = git('describe', '--always', '--dirty')
@@ -136,7 +145,7 @@ def main():
     print('optimization -%s; image end 0x%x vs HW-checked 0x%x (%+d bytes)' %
           (opt, image_end, HW_IMAGE_END, image_end - HW_IMAGE_END))
     if image_end > HW_IMAGE_END:
-        print('WARNING: image exceeds the HW-checked page-table limit; task-008 check required at the box gate')
+        print('WARNING: image exceeds the HW-checked page-table limit; task-008 page-table check required on the console')
     x = bytearray(x)
     assert info['va'] == ORG, 'cave VA 0x%x != ORG 0x%x' % (info['va'], ORG)
     x[0x124] &= ~0x4 & 0xFF                                   # InitFlags 0x05 -> 0x01
@@ -146,11 +155,11 @@ def main():
     import build_c
     with tempfile.TemporaryDirectory(prefix='h720-') as t:
         gen = os.path.join(t, 'gen')                          # src/occ.c -> <t>/gen (per run)
-        cdef = c_defines(a.telem, a.playtest, a.agent, a.study) + (('GUARD',) if a.guard else ())
+        cdef = c_defines(a.telem, a.playtest, a.agent, a.study) + (('GUARD',) if a.guard else ()) + (('OWNERTEST',) if a.owner_test else ())
         build_c.build(gen, defines=cdef, max_size=a.cave_size - build_c.occ_off(cdef), opt=opt)
         w = os.path.join(t, 'wrap.asm'); b = os.path.join(t, 'cave.bin')
         tmp = {e: os.path.join(t, 'out.' + e) for e in finals}
-        open(w, 'w').write('%%define BUILD_TAG \'%s\'\n%%define CAVE_SIZE 0x%x\n%%define CAVE_SIZE_REL 0x%x\n%s[map symbols %s]\n%%include "%s"\n' % (a.tag, a.cave_size, cave_size('release', opt), ('%define GUARD 1\n' if a.guard else '') + ('%define TELEM 1\n' if a.telem or a.agent else '') + ('%define TICKSTUDY 1\n' if a.study else '') + ('%define PLAYTEST 1\n' if a.playtest else '') + ('%define PTAGENT 1\n' if a.agent else ''), tmp['map'].replace('\\', '/'),
+        open(w, 'w').write('%%define BUILD_TAG \'%s\'\n%%define CAVE_SIZE 0x%x\n%%define CAVE_SIZE_REL 0x%x\n%s[map symbols %s]\n%%include "%s"\n' % (a.tag, a.cave_size, cave_size('release', opt), ('%define GUARD 1\n' if a.guard else '') + ('%define TELEM 1\n' if a.telem or a.agent else '') + ('%define TICKSTUDY 1\n' if a.study else '') + ('%define PLAYTEST 1\n' if a.playtest else '') + ('%define PTAGENT 1\n' if a.agent else '') + ('%define OWNERTEST 1\n' if a.owner_test else ''), tmp['map'].replace('\\', '/'),
                                                                src.replace('\\', '/')))
         subprocess.check_call(['nasm', '-f', 'bin', '-I', t + '/', '-I', os.path.dirname(src) + '/',
                                '-o', b, w], cwd=t)
@@ -169,7 +178,7 @@ def main():
         occ_size = os.path.getsize(os.path.join(gen, 'occ.bin'))
         out_sha = hashlib.sha256(x).hexdigest()
         man = {'tag': a.tag, 'commit': commit, 'describe': describe, 'dirty': dirty,
-               'flags': {'telem': a.telem, 'guard': a.guard, 'study': a.study, 'playtest': a.playtest, 'agent': a.agent, 'flavour': flavour(a.telem, a.study, a.playtest, a.agent), 'cave_size': '0x%x' % a.cave_size, 'image_size': a.image_size,
+               'flags': {'telem': a.telem, 'guard': a.guard, 'study': a.study, 'playtest': a.playtest, 'agent': a.agent, 'owner_test': a.owner_test, 'flavour': flavour(a.telem, a.study, a.playtest, a.agent), 'cave_size': '0x%x' % a.cave_size, 'image_size': a.image_size,
                          'opt': opt, 'src': src.replace('\\', '/'), 'out': out.replace('\\', '/'), 'force': a.force, 'allow_dirty': a.dirty},
                'toolchain': {'nasm': first_line(['nasm', '-v']), 'gcc': first_line(['gcc', '--version']),
                              'ld': first_line(['ld', '--version'])},

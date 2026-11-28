@@ -30,7 +30,7 @@ import sys, os, struct, re
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
 from unicorn import *
 from unicorn.x86_const import *
-import uc_native
+import uc_native, uc_cache64, uc_prof64, uc_wcread
 from xbe_info import parse
 
 XBE, MAP = sys.argv[1], sys.argv[2]
@@ -65,6 +65,7 @@ for a, sz in ((BASE, PB + 0x3000), (USER, 0x1000), (REGS, 0x101000), (PFIFO, 0x4
     mu.mem_map(a, sz)
 w = lambda a, v: mu.mem_write(a, struct.pack('<I', v & 0xFFFFFFFF))
 r = lambda a: struct.unpack('<I', mu.mem_read(a, 4))[0]
+rn = lambda a, n: struct.unpack('<%dI' % n, mu.mem_read(a, 4 * n)) if n else ()      # task 048b: n consecutive dwords in ONE read (r(a + 4 * i) for i in range(n) was n unicorn calls)
 r16 = lambda a: struct.unpack('<h', mu.mem_read(a, 2))[0]
 mem = lambda a, n: bytes(mu.mem_read(a, n))
 f2u = lambda f: struct.unpack('<I', struct.pack('<f', f))[0]
@@ -80,6 +81,12 @@ def check(name, ok, info=''):
     if not ok: fails.append(name)
     return ok
 
+# task 044b (#44 rule 4): the CPU never reads write-combined memory. The kernel allocator stub (xstub, KALLOC / KFREE) reports every protect 0x404
+# block (xstub; _kf and the shot_gpu_copy temp too), the hand-set fb pool POOL and the FBPA stub's block are declared where they are made. (The back-buffer WC alias BBVA is never
+# mapped and no path reads it: not declared. The burst ring readback through NtWriteFile is a host stub: invisible to the trap.) One verdict line at exit; a guest read by a function not in tests/wcread_baseline.txt fails.
+# Only with EMU_WCREAD=1 (run_all job wcread, telem): a read hook changes what the older prof() hooks count (BENCH032), so the default run installs none;
+# with it the hook exists from the start (eager: full fidelity).
+WCR = uc_wcread.for_suite(mu, S, 'emu_gpu'); WCR.finish()
 # ---- stubs: Halo's allocator (shader creation), D3D's destroy (recorded, must never run) ----
 heap = [HEAP]; destroyed = []
 STUBS = {0x13585: 8, 0x184870: 4}
@@ -118,7 +125,8 @@ HOST_CPI = int(os.environ.get('EMU_HOST_CPI', '4096'))
 def _host_tsc(uc, ad, sz, ud):
     t = HOST_CPI * _HT.n
     uc.reg_write(UC_X86_REG_EAX, t & 0xFFFFFFFF); uc.reg_write(UC_X86_REG_EDX, (t >> 32) & 0xFFFFFFFF); uc.reg_write(UC_X86_REG_EIP, ad + 2)
-_HT = uc_native.code_filter(mu, _host_tsc, rules=[(0, 1 << 32, 2, b'\x0f\x31', None)])
+# task 048b: the C filter does the three register writes itself (tsc_cpi); EMU_TSC_PY=1 keeps _host_tsc above in Python (the original)
+_HT = uc_native.code_filter(mu, _host_tsc, rules=[(0, 1 << 32, 2, b'\x0f\x31', None)], tsc_cpi=0 if os.environ.get('EMU_TSC_PY') == '1' else HOST_CPI)
 
 def call(fn, *args, **regs):
     sp = STK + 0x8000
@@ -233,8 +241,8 @@ class GPU:
                 p = (hd & ~3) | 0x80000000; g.jumps += 1; continue
             if hd & 0xE0000003 == 0x20000000: raise Exception('old jump')
             cnt = (hd >> 18) & 0x7FF; m = hd & 0x1FFC; ni = hd & 0x40000000
-            for k in range(cnt):
-                v = r(p + 4 * k); mm = m if ni else m + 4 * k
+            for k, v in enumerate(rn(p, cnt)):
+                mm = m if ni else m + 4 * k
                 g.meth[mm] = v
                 if mm == 0x1D94: g.clear(v)
                 elif mm == 0x1E9C: g.load = v
@@ -279,7 +287,7 @@ def walk(p0, p1, limit=200000):
             jumps.append(p); p = (hd & ~3) | 0x80000000; continue
         if hd & 0xA0000003: return out, jumps, 'bad header %08x at %08x' % (hd, p)
         cnt = (hd >> 18) & 0x7FF
-        out.append((p, hd & 0x1FFC, bool(hd & 0x40000000), [r(p + 4 + 4 * k) for k in range(cnt)]))
+        out.append((p, hd & 0x1FFC, bool(hd & 0x40000000), list(rn(p + 4, cnt))))
         p += 4 + 4 * cnt
         if not (BASE <= p <= BASE + PB): return out, jumps, 'ran off the ring at %08x' % p
     return out, jumps, None if p == p1 else 'did not end at Put'
@@ -766,9 +774,12 @@ def xstub(uc, addr, size, ud):
     if not XSTUB_ON[0] or addr not in XSTUB: return
     n, fn = XSTUB[addr]; esp = uc.reg_read(UC_X86_REG_ESP); ret = r(esp)
     args = [r(esp + 4 + 4 * k) for k in range(n)]
-    uc.reg_write(UC_X86_REG_EAX, (fn(args) or 0) & 0xFFFFFFFF)
+    res = (fn(args) or 0) & 0xFFFFFFFF
+    if addr == KALLOC: WCR.alloc(res, args[0], args[4], 'MmAllocateContiguousMemoryEx')      # task 044b: a protect 0x404 block is a WC range
+    elif addr == KFREE: WCR.free(args[0])
+    uc.reg_write(UC_X86_REG_EAX, res)
     uc.reg_write(UC_X86_REG_ESP, esp + 4 + 4 * n); uc.reg_write(UC_X86_REG_EIP, ret)
-KS = 0x4FF100                                         # stub code addresses (mapped, above every cave, never executed)
+KS = 0x4FF100                                        # stub code addresses (mapped, above every cave, never executed)
 KALLOC, KFREE, FBPA, FBPF = KS, KS + 0x10, KS + 0x20, KS + 0x30
 for _a in (KALLOC, KFREE, FBPA, FBPF): mu.hook_add(UC_HOOK_CODE, xstub, begin=_a, end=_a)
 kcalls = []; kret = [0x81200000]; kfree = []
@@ -837,8 +848,8 @@ if 'OCC_gsurf_hdr' in S:
 
     # (a) permanent targets: kernel MmAllocateContiguousMemoryEx below 128 MB, never the fb pool
     fbp = []
-    XSTUB[FBPA] = (5, lambda a: fbp.append(('alloc',) + tuple(a)) or 0x70000000)
-    XSTUB[FBPF] = (1, lambda a: fbp.append(('free', a[0])))
+    XSTUB[FBPA] = (5, lambda a: fbp.append(('alloc',) + tuple(a)) or WCR.alloc(0x70000000, a[0], a[4], 'FBPA stub (gsurf_fbp_alloc)'))
+    XSTUB[FBPF] = (1, lambda a: fbp.append(('free', a[0])) or WCR.free(a[0]))
     w(S['OCC_gsurf_fbp_alloc'], FBPA); w(S['OCC_gsurf_fbp_free'], FBPF)
     kcalls.clear(); kfree.clear(); kret[0] = 0x81200000
     va = call(S['OCC_gsurf_perm_alloc'], 0x12001, 0x404)
@@ -859,6 +870,7 @@ if 'OCC_gsurf_hdr' in S:
     if 'fb_pool_alloc' in S and 'res_switch' in S:
         w(S['OCC_gsurf_fbp_alloc'], S['fb_pool_alloc']); w(S['OCC_gsurf_fbp_free'], S['fb_pool_free'])
         w(S['g_fbpool_base'], POOL); w(S['g_fbpool_bump'], POOL); w(S['g_fbpool_end'], POOL + POOLSZ)
+        WCR.fixed('fb pool block POOL (hand-set, one 0x404 kernel block in the real pool)', POOL, POOLSZ)
         w(S['g_fbpool_live'], 0); w(S['g_fbpool_kernel'], 0); w(S['g_fbpool_last'], 0)
         dva = call(S['fb_pool_alloc'], 0x400000, 0, 0x07FFAFFF, 0x4000, 0x404)      # "D3D's frame buffers"
         gen0 = r(S['OCC_gsurf_mode_gen'])
@@ -1404,6 +1416,7 @@ if VSFIX_LO is not None:
     def sstub(uc, addr, size, ud):
         if not SSTUB_ON[0] or addr not in SSTUB: return
         n, v = SSTUB[addr]; esp = uc.reg_read(UC_X86_REG_ESP); ret = r(esp)
+        if addr == S['fb_pool_alloc']: WCR.alloc(v, r(esp + 4), r(esp + 20), 'fb_pool_alloc (shot_gpu_copy temp)')      # task 044b: protect 0x404 (WC); take_screenshot reads it on the CPU
         uc.reg_write(UC_X86_REG_EAX, v); uc.reg_write(UC_X86_REG_ESP, esp + 4 + 4 * n); uc.reg_write(UC_X86_REG_EIP, ret)
     def sstub_call(fn, *a):
         SSTUB_ON[0] = True; XSTUB_ON[0] = False
@@ -1993,6 +2006,7 @@ if 'OCC_seam_post' in S:
         if p + n_ > AR + ARN: return 0
         ALC['live'][p] = (n_, a[4]); return p
     def _kf(a):
+        WCR.free(a[0])                                  # task 044b: also the host-side frees (leaked blocks) end their WC range
         if a[0] in ALC['live']: ALC['live'].pop(a[0]); ALC['frees'].append(a[0])
         else: ALC['badfree'].append(a[0])
     xk_seam = (XSTUB[KALLOC], XSTUB[KFREE]); XSTUB[KALLOC] = (5, _ka); XSTUB[KFREE] = (1, _kf)
@@ -2078,8 +2092,8 @@ if 'OCC_seam_post' in S:
         if not (TS['on'] and CLO <= r(esp) < CHI): return
         typ, cnt, ptr = r(esp + 4), r(esp + 8), r(esp + 12)
         G.scan()
-        TS['draws'].append(dict(type=typ, cnt=cnt, idx=struct.unpack('<%dH' % cnt, mem(ptr, 2 * cnt)), rs=[r(RS + 4 * i) for i in range(0x90)],
-                                tss=[r(TSS + 4 * i) for i in range(128)], rt=r(DEV + 0x40C), z=r(DEV + 0x410), tex=[r(DEV + 0xBA0 + 4 * s) for s in range(4)],
+        TS['draws'].append(dict(type=typ, cnt=cnt, idx=struct.unpack('<%dH' % cnt, mem(ptr, 2 * cnt)), rs=list(rn(RS, 0x90)),
+                                tss=list(rn(TSS, 128)), rt=r(DEV + 0x40C), z=r(DEV + 0x410), tex=list(rn(DEV + 0xBA0, 4)),
                                 pdef=r(DEV + 0x46C), vsh=r(DEV + 0x474), stride=r(0x18F5C0), vb=r(0x18F5C0 + 8), ib=(r(DEV + 0x47C), r(DEV + 0x478)),
                                 vp=struct.unpack('<4I2f', mem(DEV + 0xB00, 24)), prog=G.runs(), zpb=TS['zp'], gm={m_: G.meth.get(m_) for m_ in (0x320, 0x324, 0x380)},
                                 const={k: tuple(G.const.get(k) or (None,) * 4) for k in range(39, 58)}))
@@ -2087,7 +2101,7 @@ if 'OCC_seam_post' in S:
         esp = uc.reg_read(UC_X86_REG_ESP)
         if TS['on'] and r(esp + 4) == 0x17C8: TS['zp'] += 1
     shk = [mu.hook_add(UC_HOOK_CODE, _sms, begin=0x188680, end=0x188680), mu.hook_add(UC_HOOK_CODE, _smc, begin=0x1886A1, end=0x1886A1),
-           mu.hook_add(UC_HOOK_MEM_WRITE, _smw, begin=BASE, end=BASE + PB + 0x3000), mu.hook_add(UC_HOOK_CODE, _sve, begin=0x181080, end=0x181080),
+           uc_cache64.mem_in_code(mu, UC_HOOK_MEM_WRITE, _smw, CLO, CHI, BASE, BASE + PB + 0x3000), mu.hook_add(UC_HOOK_CODE, _sve, begin=0x181080, end=0x181080),
            mu.hook_add(UC_HOOK_CODE, _svc, begin=0x183F90, end=0x183F90),
            mu.hook_add(UC_HOOK_CODE, _sdi, begin=0x1842D0, end=0x1842D0), mu.hook_add(UC_HOOK_CODE, _szp, begin=SMS('push_packet'), end=SMS('push_packet')),
            mu.hook_add(UC_HOOK_MEM_READ, lambda uc, acc, ad, sz, v, ud: uc.mem_write(REGS + 0x100410, bytes(4)), begin=REGS + 0x100410, end=REGS + 0x100413)]
@@ -3514,21 +3528,13 @@ if 'OCC_seam_post' in S:
     D3D = dict(D3D_draw=0x1842D0, D3D_vsconst=0x183F90, D3D_stream=0x183AD0, D3D_setvs=0x183EB0)
     def prof64(fn):
         """exclusive instruction counts per C-module function (by address), the retail D3D code as one bucket per entry point"""
-        import bisect
-        syms = sorted((a_, n_) for n_, a_ in NM32.items()); ads = [a_ for a_, _ in syms]
-        lo, hi = ads[0], max(ads) + 0x4000
-        cnt, calls, cur = {}, {}, [None]; d3d = {v_: k_ for k_, v_ in D3D.items()}; hot = os.environ.get('EMU_HOT064'); hist = {}
-        def hk(uc, ad, sz, ud):
-            if lo <= ad < hi:
-                nm_ = syms[bisect.bisect_right(ads, ad) - 1][1]; cur[0] = None
-                if nm_ == hot: hist[ad] = hist.get(ad, 0) + 1
-                if ad == NM32[nm_]: calls[nm_] = calls.get(nm_, 0) + 1
-            else:
-                if ad in d3d: cur[0] = d3d[ad]; calls[cur[0]] = calls.get(cur[0], 0) + 1
-                nm_ = cur[0] or 'retail'
-            cnt[nm_] = cnt.get(nm_, 0) + 1
-        h_ = mu.hook_add(UC_HOOK_CODE, hk); out_ = fn(); mu.hook_del(h_)
-        if hist:                                           # (dev: EMU_HOT064=<function>: its per-instruction execution counts)
+        syms = sorted((a_, n_) for n_, a_ in NM32.items())
+        d3d = {v_: k_ for k_, v_ in D3D.items()}; hot = os.environ.get('EMU_HOT064')
+        h_ = uc_prof64.install(mu, syms, d3d, hot)          # task 048b: the counting hook is in tests/uc_prof64.py, as a C hook (EMU_PROF64_PY=1: the original Python hook; EMU_HOT064 uses it too)
+        try: out_ = fn()
+        finally: h_.remove()
+        cnt, calls = h_.counts(); hist = getattr(h_, 'hist', None)
+        if hist:                                         # (dev: EMU_HOT064=<function>: its per-instruction execution counts)
             from capstone import Cs, CS_ARCH_X86, CS_MODE_32
             a0 = NM32[hot]; a1 = max(hist) + 16
             for ins in Cs(CS_ARCH_X86, CS_MODE_32).disasm(bytes(mem(a0, a1 - a0)), a0): print('    %7d  %08x  %s %s' % (hist.get(ins.address, 0), ins.address, ins.mnemonic, ins.op_str))
@@ -3544,68 +3550,10 @@ if 'OCC_seam_post' in S:
     M64 = dict(cpi=1.05, l2c=10, bus=115, l2kb=256)      # (HW 11-10, pp7t: 1.40M cycles for 1.17M instructions retired in the rigid selection, 1.82M for 1.63M
                                                          # skinned; CPI 1.05 leaves ~170k / ~110k cycles = ~1500 / ~950 stalling fills at 115; tasks/064 "Round 5")
     def cache64(fn, secs, l2kb=None):
-        from capstone import Cs, CS_ARCH_X86, CS_MODE_32
-        from capstone import x86_const as XC
-        cs = Cs(CS_ARCH_X86, CS_MODE_32); cs.detail = True
-        class C:
-            def __init__(s_, kb, ways): s_.ways = ways; s_.nset = kb * 1024 // 32 // ways; s_.sets = {}
-            def hit(s_, ln):                       # True = present (made most recent)
-                st = s_.sets.get(ln % s_.nset)
-                if st is not None and ln in st: st.remove(ln); st.append(ln); return True
-                return False
-            def put(s_, ln):
-                st = s_.sets.setdefault(ln % s_.nset, [])
-                if ln in st: st.remove(ln)
-                elif len(st) >= s_.ways: st.pop(0)
-                st.append(ln)
-            def clear(s_): s_.sets.clear()
-        l1d, l1i, l2 = C(16, 4), C(16, 4), C(l2kb or M64['l2kb'], 8)
-        ent = {a_: n_ for n_, a_ in secs.items()}; act = {n_: [] for n_ in secs}
-        Z = lambda: dict(instr=0, rd=0, rfo=0, ifetch=0, pf=0, l2hit=0)
-        tot = {n_: Z() for n_ in secs}; tot['frame'] = Z(); on = [False]; pfc = {}; lastline = [-1]
-        def bump(k):
-            tot['frame'][k] += 1
-            for n_, st_ in act.items():
-                if st_: tot[n_][k] += 1
-        def data(ln, wr, pf=False):
-            if l1d.hit(ln): return
-            if l2.hit(ln):
-                if not pf: bump('l2hit')
-            else: bump('pf' if pf else 'rfo' if wr else 'rd'); l2.put(ln)
-            l1d.put(ln)
-        def hmem(uc, acc, ad, sz, val, ud):
-            if not on[0]: return
-            wr = acc == UC_MEM_WRITE
-            for ln in range(ad >> 5, ((ad + max(sz, 1) - 1) >> 5) + 1): data(ln, wr)
-        REG = {XC.X86_REG_EAX: UC_X86_REG_EAX, XC.X86_REG_EBX: UC_X86_REG_EBX, XC.X86_REG_ECX: UC_X86_REG_ECX, XC.X86_REG_EDX: UC_X86_REG_EDX,
-               XC.X86_REG_ESI: UC_X86_REG_ESI, XC.X86_REG_EDI: UC_X86_REG_EDI, XC.X86_REG_EBP: UC_X86_REG_EBP, XC.X86_REG_ESP: UC_X86_REG_ESP}
-        def hcode(uc, ad, sz, ud):
-            if ad == SMS('seam_post'): l1d.clear(); l1i.clear(); l2.clear(); on[0] = True; lastline[0] = -1
-            if not on[0]: return
-            for n_, st_ in act.items():
-                if st_ and ad == st_[-1]: st_.pop()
-            n_ = ent.get(ad)
-            if n_ is not None: act[n_].append(r(uc.reg_read(UC_X86_REG_ESP)))
-            bump('instr')
-            for ln in ((ad >> 5), ((ad + sz - 1) >> 5)):
-                if ln == lastline[0]: continue
-                lastline[0] = ln
-                if l1i.hit(ln): continue
-                if l2.hit(ln): bump('l2hit')
-                else: bump('ifetch'); l2.put(ln)
-                l1i.put(ln)
-            b_ = pfc.get(ad)
-            if b_ is None:
-                raw = bytes(mem(ad, sz)); b_ = False
-                if raw[:2] == b'\x0f\x18':
-                    ins = next(cs.disasm(raw, ad)); m_ = ins.operands[0].mem; b_ = (m_.base, m_.index, m_.scale, m_.disp)
-                pfc[ad] = b_
-            if b_:
-                ea = (b_[3] + (uc.reg_read(REG[b_[0]]) if b_[0] else 0) + (uc.reg_read(REG[b_[1]]) * b_[2] if b_[1] else 0)) & 0xFFFFFFFF
-                data(ea >> 5, False, pf=True)
-        h1 = mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, hmem); h2 = mu.hook_add(UC_HOOK_CODE, hcode)
+        nat = uc_cache64.install(mu, secs, l2kb or M64['l2kb'], SMS('seam_post'))       # task 048a: the model is in tests/uc_cache64.py, as C hooks (EMU_CACHE64_PY=1: the original Python hooks)
         try: out = fn()
-        finally: mu.hook_del(h1); mu.hook_del(h2)
+        finally: nat.remove()
+        tot = nat.totals(); nat.free()
         for t_ in tot.values():
             t_['bus'] = t_['rd'] + t_['rfo'] + t_['ifetch']
             t_['cyc'] = int(t_['instr'] * M64['cpi'] + t_['l2hit'] * M64['l2c'] + t_['bus'] * M64['bus'])
@@ -7959,21 +7907,38 @@ if 'OCC_seam_post' in S:
                     1: [_l for _l in _dis100([words100(sg100.H1)[4 * i:4 * i + 4] for i in range(len(words100(sg100.H1)) // 4)], explain=False)]}
             tabw = {0: 'se_vs_h2', 1: 'se_vs_h1'}
             hdrok = all(('OCC_' + tabw[k_]) not in S or list(struct.unpack('<%dI' % (len(words100(sg100.H2 if not k_ else sg100.H1)) + 1), mem(SMS(tabw[k_]), 4 * (len(words100(sg100.H2 if not k_ else sg100.H1)) + 1))))[1:] == words100(sg100.H2 if not k_ else sg100.H1) for k_ in (0, 1))
+            VXP = {}; Z4 = (0.0,) * 4        # task 048b: the text of an instruction is parsed once (operand regex / split / strip were 7.6 M calls per suite run)
+            def vxparse(ins):
+                p_ = VXP.get(ins, 0)
+                if p_ == 0:
+                    op_, _, args = ins.partition(' '); a_ = [q.strip() for q in args.split(',')]
+                    if op_ == 'RCC' or 'R12' in args or 'c[58]' in args or 'c[59]' in args: p_ = None
+                    else:
+                        ss_ = []
+                        for t in a_[1:]:
+                            neg = t.startswith('-'); t = t.lstrip('-')
+                            m_ = re.match(r'(R\d+|v\d+|c\[(\d+)\])(\.[xyzw]+)?$', t)
+                            base, ci, sw = m_.group(1), m_.group(2), (m_.group(3) or '.xyzw')[1:]
+                            sw = (sw + sw[-1] * 4)[:4]
+                            ss_.append((neg, base[0], base if base[0] == 'R' else int(base[1:]) if base[0] == 'v' else int(ci), tuple('xyzw'.index(ch) for ch in sw)))
+                        nm_, _, msk = a_[0].partition('.')
+                        p_ = (op_, ss_, nm_, tuple('xyzw'.index(ch) for ch in (msk or 'xyzw')))
+                    VXP[ins] = p_
+                return p_
             def vsx(prog, C, V):
                 """the microcode (disassembled) interpreted: R registers and outputs of one vertex (the epilogue pair skipped)"""
                 R = {}; O = {}
-                def src(t):
-                    t = t.strip(); neg = t.startswith('-'); t = t.lstrip('-')
-                    m_ = re.match(r'(R\d+|v\d+|c\[(\d+)\])(\.[xyzw]+)?$', t)
-                    base, ci, sw = m_.group(1), m_.group(2), (m_.group(3) or '.xyzw')[1:]
-                    v_ = R.get(base, [0.0] * 4) if base[0] == 'R' else V[int(base[1:])] if base[0] == 'v' else C.get(int(ci), (0.0,) * 4)
-                    sw = (sw + sw[-1] * 4)[:4]; v_ = [v_['xyzw'.index(ch)] for ch in sw]
+                def src(pt):
+                    neg, kind, key, sw = pt
+                    v_ = R.get(key, Z4) if kind == 'R' else V[key] if kind == 'v' else C.get(key, Z4)
+                    v_ = [v_[i_] for i_ in sw]
                     return [-q for q in v_] if neg else v_
                 for line in prog:
                     for ins in line.split(' + '):
-                        op_, _, args = ins.partition(' '); a_ = [q.strip() for q in args.split(',')]
-                        if op_ == 'RCC' or 'R12' in args or 'c[58]' in args or 'c[59]' in args: continue
-                        s_ = [src(q) for q in a_[1:]]
+                        px_ = vxparse(ins)
+                        if px_ is None: continue
+                        op_, ss_, nm_, mi_ = px_
+                        s_ = [src(q) for q in ss_]
                         if op_ == 'MOV': v_ = s_[0]
                         elif op_ == 'MUL': v_ = [p * q for p, q in zip(s_[0], s_[1])]
                         elif op_ == 'ADD': v_ = [p + q for p, q in zip(s_[0], s_[1])]
@@ -7986,9 +7951,8 @@ if 'OCC_seam_post' in S:
                         elif op_ == 'DP4': v_ = [sum(p * q for p, q in zip(s_[0], s_[1]))] * 4
                         elif op_ == 'DPH': v_ = [sum(p * q for p, q in zip(s_[0][:3], s_[1][:3])) + s_[1][3]] * 4
                         else: raise AssertionError('vsx: %s' % op_)
-                        nm_, _, msk = a_[0].partition('.'); msk = msk or 'xyzw'
                         tgt = R.setdefault(nm_, [0.0] * 4) if nm_[0] == 'R' else O.setdefault(nm_, [0.0] * 4)
-                        for ch in msk: tgt['xyzw'.index(ch)] = v_['xyzw'.index(ch)]
+                        for i_ in mi_: tgt[i_] = v_[i_]
                 return R, O
             s11 = lambda u_, sh_, b_: (((u_ >> sh_) & ((1 << b_) - 1)) ^ (1 << (b_ - 1))) - (1 << (b_ - 1))
             np3 = lambda u_: [s11(u_, 0, 11) / 1023.0, s11(u_, 11, 11) / 1023.0, s11(u_, 22, 10) / 511.0, 1.0]

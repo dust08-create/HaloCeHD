@@ -197,6 +197,17 @@ GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy pr
 %define FLIGHTREC 1
 %endif
 %endif
+; task 215: the owner's shadow-batch pad switch + label (src/shd_batch.c shb_tick): OWNER-TEST builds only (review t215 F6: build.py
+; --owner-test, a dev flavour; normal playtest / telem builds keep BACK+RIGHT / BACK+LEFT); never in release (refused here and in C)
+%ifdef OWNERTEST
+%ifdef TELEM
+%define SHB_DEV 1
+%elifdef PLAYTEST
+%define SHB_DEV 1
+%else
+%error "OWNERTEST (build.py --owner-test) needs --playtest or --telem: never in release"
+%endif
+%endif
 ; Preserve ALL integer registers, EFLAGS (including DF), and the original stack.
 ; fr_enter / fr_exit are integer-only; no FP state is touched.
 %macro HOOK_ENTER 1

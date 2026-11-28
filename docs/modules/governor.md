@@ -33,7 +33,7 @@ Per-frame GPU work: measurement and feature levers are scene dependent; a fixed 
 
 ## Rules
 
-- Scheduling selects when and by which path work runs before the governor reduces eligible work; both use one cost model. [no check yet]
+- D-arch-1: scheduling (a module separate from the governor) selects when and by which path work runs before the governor reduces eligible work; both use one cost model. [no check yet]
 
 ## Design
 

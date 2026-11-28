@@ -19,6 +19,9 @@ from fr_view import decode
 from fr_log import SIZES
 LSIZE=SIZES[ord('L')]
 ok = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import uc_wcread
+WCR = uc_wcread.for_suite(E.mu, S, 'emu_fr'); WCR.finish()      # task 044b (#44 rule 4): the CPU never reads write-combined memory; one verdict line at exit
 
 def check(name, cond, info=''):
     global ok
@@ -168,14 +171,15 @@ if 'OCC_fr_guard_step' in S:
     check('free checks guard, poisons payload and frees original base',frees==[0x610000] and E.mem(va,100)==bytes([0xDD])*100 and any(p['kind']=='A' and p['extra'][1:]==(va+100,0x11223344) for p in sent[n:]))
     # Contiguous redzones preserve GPU page/tile alignment and the kernel free base.
     contig=[]
-    E.w32(0x1D6728,EMU_STUB+0xD170);E.stubs[EMU_STUB+0xD170]=('contig',5,lambda a:0x640000)
-    E.w32(0x1D66DC,EMU_STUB+0xD180);E.stubs[EMU_STUB+0xD180]=('contig_free',1,lambda a:contig.append(a[0]))
+    E.w32(0x1D6728,EMU_STUB+0xD170);E.stubs[EMU_STUB+0xD170]=('contig',5,lambda a:WCR.alloc(0x640000,a[0],a[4],'MmAllocateContiguousMemoryEx'))
+    E.w32(0x1D66DC,EMU_STUB+0xD180);E.stubs[EMU_STUB+0xD180]=('contig_free',1,lambda a:contig.append(a[0]) or WCR.free(a[0]))
     call('fr_contig_alloc',8192,0,0x7ffafff,0x4000,0x404);cv=E.mu.reg_read(UC_X86_REG_EAX)
     call('fr_contig_free',cv)
     check('GPU contiguous guards preserve 16KiB alignment and free base',cv==0x644000 and contig==[0x640000] and E.mem(cv,8192)==bytes([0xDD])*8192)
     # Bump arena suballocation free is poisoned after the existing GPU retirement gate.
     E.w32(S['g_fbpool_base'],0x620000);E.w32(S['g_fbpool_bump'],0x620000);E.w32(S['g_fbpool_end'],0x630000)
     E.w32(S['g_fbpool_live'],0)
+    WCR.fixed('fb pool block (g_fbpool_base..end)',0x620000,0x10000)      # task 044b: the pool is one 0x404 kernel block, set up here by hand
     E.call(S['fb_pool_alloc'],args=(4096,0,0x7ffafff,0x4000,0x404));fv=E.mu.reg_read(UC_X86_REG_EAX)
     E.call(S['fb_pool_free'],args=(fv,))
     check('framebuffer bump allocator poisons freed payload',fv==0x620000 and E.mem(fv,4096)==bytes([0xDD])*4096 and E.r32(S['g_fbpool_live'])==0)

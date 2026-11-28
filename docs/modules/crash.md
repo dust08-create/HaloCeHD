@@ -33,7 +33,7 @@ Release hang/trap C bytes: zero (`TELEM`/`PLAYTEST` and `FLIGHTREC` guards). Cra
 
 ## Rules
 
-- Permit handler-only recovery solely for an exact fault signature with stable, visually unnoticeable console evidence, preserved triple buffering and recovery counters. [no check yet]
+- D-geaa-10: permit handler-only recovery solely for an exact fault signature with stable, visually unnoticeable console evidence, preserved triple buffering and recovery counters. [no check yet]
 
 ## Design
 

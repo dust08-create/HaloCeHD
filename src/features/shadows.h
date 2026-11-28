@@ -17,6 +17,9 @@ uint32_t shd_tex_index(void);
 /* 0x6B04B: receiver draw 0x7A3D0 (EAX = triangles, stdcall(list id, first, vb descriptor)): 1 = draw (the thunk chains to the
  * culler's o3_sub), 0 = skip (no triangle reaches the shadow volume: no pixel would change) */
 uint32_t shd_rdraw(uint32_t tris, uint32_t list, uint32_t first, uint32_t desc);
+/* task 215 (S3 shadow batch, src/shd_batch.c): rank (volume rect's larger side, window px; 0xFFFF = not a plain rect) | bit 16 blur
+ * skipped, for a shadow struct whose r is set; no state change */
+uint32_t shd_rank(uint32_t shadow);
 
 /* cost / outcome counters (cumulative, wrap): the module's report to the cost model (shadows.md 4); read through shd_stats */
 enum shd_stat { SST_BLUR_SKIP, SST_BLUR_KEPT, SST_RCV_SKIP, SST_RCV_CLIP, SST_RCV_PM, SST_VOL_PM, SST_VOL_N, SST_CLIP_CYC, SST_N };

@@ -3,7 +3,7 @@
 Preserve useful fault context (`crash_filter`). Detect failed development boots and stalled frame progress (`hg_boot`, `hg_dpc_entry`); Capture a focused camera-cluster failure record (`t163_*`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="2511 bytes">2.45 KB</span> (includes alignment).
+Release cave: <span title="2507 bytes">2.45 KB</span> (includes alignment).
 
 ## Routines
 
@@ -59,7 +59,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Rules and check status
 
-- Permit handler-only recovery solely for an exact fault signature with stable, visually unnoticeable console evidence, preserved triple buffering and recovery counters. [no check yet]
+- D-geaa-10: permit handler-only recovery solely for an exact fault signature with stable, visually unnoticeable console evidence, preserved triple buffering and recovery counters. [no check yet]
 
 ## Mechanical flags
 

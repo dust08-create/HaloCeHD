@@ -1,7 +1,8 @@
 {
   "shadows": [
     "src/features/shadows.*",
-    "src/stock/thunks_shadows.asm"
+    "src/stock/thunks_shadows.asm",
+    "src/shd_batch.c"
   ],
   "culler": [
     "src/occ.c",

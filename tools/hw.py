@@ -1642,7 +1642,7 @@ def ensure_build(tag, retry=False, require_deployed=False):
     already queued / running is attached to (never a second one); a recent failed deploy of tag needs retry=True.
     After a deploy the console sits on the title (to_game handles it). require_deployed also promotes a
     running test/RAM image when the recorded HDD reset build differs (or is unknown)."""
-    need(); xbe = 'mod/builds/%s.xbe' % tag; attached = None
+    need(); xbe = 'mod/builds/%s.xbe' % tag; attached = None          # the agent maps mod/ onto the checkout
     n, cur = _top(); want = DEPLOY_WAIT * TS + MAILBOX_S + MARGIN
     if cur and cur.get('ttl', TTL) < want:
         raise NotSent('not sent: a deploy can take %d s but the lease ttl is %d s: lease renew ttl=%d first' % (want, cur['ttl'], max(600, want + 60)))
@@ -1911,6 +1911,20 @@ def proj():
     return os.path.dirname(os.path.abspath(AG))
 
 
+def modrel():
+    """this checkout relative to proj() ('mod', 'HaloCeHD', ...): a local= path written as mod/... means this checkout.
+    Computed per call (tests and HW_AGENT_DIR move proj()); 'mod' when the checkout is not inside proj()."""
+    try: r = os.path.relpath(MOD, proj()).replace('\\', '/')
+    except ValueError: r = '..'                                        # another drive
+    if r == '.' or r.startswith('../') or r == '..' or os.path.isabs(r):
+        global _MODREL_WARNED
+        if not _MODREL_WARNED:
+            _MODREL_WARNED = True; sys.stderr.write("hw: checkout outside the project; assuming the agent's folder is mod/\n")
+        return 'mod'
+    return r
+_MODREL_WARNED = False
+
+
 def _cname(name):
     """console path: relative to D:\\ (the game folder) or an absolute NT path; '/' -> '\\'"""
     n = str(name).replace('/', '\\')
@@ -1943,8 +1957,12 @@ def ls(path=''):
 def _local(rel):
     """local= of the agent (relative to proj(), forward slashes) and its path here"""
     rel = str(rel).replace('\\', '/')
-    if os.path.isabs(rel) or '..' in rel.split('/'): raise HwError('local=%s: a path relative to %s (e.g. mod/telemetry/x.bin)' % (rel, proj()))
-    return rel, os.path.join(proj(), *rel.split('/'))
+    if os.path.isabs(rel) or rel.startswith('/') or any(p == '..' or ':' in p for p in rel.split('/')): raise HwError('local=%s: a path relative to %s (e.g. mod/telemetry/x.bin)' % (rel, proj()))
+    if rel == 'mod' or rel.startswith('mod/'): rel = modrel() + rel[3:]     # mod/ = this checkout, whatever its folder name
+    here = os.path.join(proj(), *rel.split('/'))
+    if not os.path.realpath(here).startswith(os.path.realpath(proj()) + os.sep):    # also a symlink out of proj()
+        raise HwError('local=%s: resolves outside %s' % (rel, proj()))
+    return rel, here
 
 
 def get(name, local=None, overwrite=False):
