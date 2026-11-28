@@ -3,7 +3,7 @@
 Measure the work limiting frame rate (`gov_frame`). Choose quality or CPU-work changes that can improve the frame (`gov_frame`); Keep or undo changes according to measured benefit (`lr_*`, `gcs_*`).
 
 State: default-on in release · g_gov_en=1. verification not recorded.
-Release cave: <span title="31512 bytes">30.8 KB</span> (includes alignment).
+Release cave: <span title="31492 bytes">30.8 KB</span> (includes alignment).
 
 ## Routines
 
@@ -16,16 +16,15 @@ Release cave: <span title="31512 bytes">30.8 KB</span> (includes alignment).
 - `ld_slp` — ld_slp: measures the game’s sleep interval for frame pacing statistics (src/asm/47_waits_limiter.asm:177)
 - `w10_end` — w10_end: closes command-buffer pressure timing and resumes the stock wait path (src/asm/47_waits_limiter.asm:78)
 - `ld_bot` — ld_bot: measures time blocked in the graphics buffer wait helper without changing its return value (src/asm/47_waits_limiter.asm:11)
-- `gr_up` — gr_up: restores one finer resolution step when measured headroom is sufficient (src/gov.c:759)
-- 81 more supporting routines; request `--card governor --routine NAME` for a contract.
+- 82 more supporting routines; request `--card governor --routine NAME` for a contract.
 
 ## Hooks
 
 | Stock site / function | Our entry | Stock work at this boundary |
 |---|---|---|
 | 0x00012EBB / 0x00012EBB q_Sleep | `ld_slp` | -&gt; SleepEx(ms, 0) |
-| 0x0005B3AC / 0x0005B190 unnamed | `rm_lod_wrap` | description not established |
-| 0x0005B420 / 0x0005B190 unnamed | `rm_lod_wrap` | description not established |
+| 0x0005B3AC / 0x0005B190 q_object_shadow_caster_draw | `rm_lod_wrap` | draws the object and its attachments (+0xC8 child, +0xC4 sibling, recursive @0x5B47D) through render_model 0xA26B0 |
+| 0x0005B420 / 0x0005B190 q_object_shadow_caster_draw | `rm_lod_wrap` | draws the object and its attachments (+0xC8 child, +0xC4 sibling, recursive @0x5B47D) through render_model 0xA26B0 |
 | 0x0008A152 / 0x00089080 unnamed | `ptl_new_wrap` | description not established |
 | 0x0008FC07 / 0x0008FB70 unnamed | `nmx_wrap` | description not established |
 | 0x0008FC46 / 0x0008FB70 unnamed | `att_wrap` | description not established |
@@ -34,8 +33,6 @@ Release cave: <span title="31512 bytes">30.8 KB</span> (includes alignment).
 | 0x000BD983 / 0x000BD420 q_main_loop | `lim_wrap` | Halo main loop (called by main_game 0x56960 @0x56973) |
 | 0x00108FFC / 0x00108FD0 q_effects_frame_update | `ptl_upd_wrap` | game_time_update @0xFAB5D after the ticks, real dt: effects / particles per frame (contains particles_update 0x10E7A0) |
 | 0x00109293 / 0x00109220 unnamed | `lim_wrap` | description not established |
-| 0x001093C7 / 0x001092F0 unnamed | `lim_wrap` | description not established |
-| 0x00112BE1 / 0x001122A0 unnamed | `ptl_new_wrap` | description not established |
 More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.tsv).
 
 ## Neighbours
@@ -79,7 +76,7 @@ More: [Module controls and context](../../../docs/modules/governor.md).
 
 ## Rules and check status
 
-- Scheduling selects when and by which path work runs before the governor reduces eligible work; both use one cost model. [no check yet]
+- D-arch-1: scheduling (a module separate from the governor) selects when and by which path work runs before the governor reduces eligible work; both use one cost model. [no check yet]
 
 ## Mechanical flags
 
@@ -88,7 +85,7 @@ More: [Module controls and context](../../../docs/modules/governor.md).
 - stats_load_line: 122 lines, 15 branches (threshold 120 lines / 20 branches)
 - lr_can: 43 lines, 21 branches (threshold 120 lines / 20 branches)
 - 6 buffers with unknown size
-- 11 hooks without named containing stock functions
+- 9 hooks without named containing stock functions
 - 1 rules with no check
 
 ## Technique

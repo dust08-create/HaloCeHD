@@ -3,7 +3,7 @@
 Find edges and soften them through a shared depth mask and resolve (`seam_post`). Support world, rigid and skinned geometry (`seam.c`, `seam_model.c`, `seam_skin.c`); Choose CPU or hybrid execution without changing the intended edge coverage (`seam_hyb_path`).
 
 State: present but off by default · set_msaa_sp/mp/menu=0 (GEAA is index 9). verification not recorded.
-Release cave: <span title="126502 bytes">124 KB</span> (includes alignment).
+Release cave: <span title="126506 bytes">124 KB</span> (includes alignment).
 
 ## Routines
 
@@ -17,7 +17,7 @@ Release cave: <span title="126502 bytes">124 KB</span> (includes alignment).
 - `se_aused` — se_aused: counts the storage currently charged to the world-edge arena (src/seam.c:479)
 - `sem_select` — sem_select: selects the model’s visible silhouettes and creases for the current camera and detail rules (src/seam_model.c:2023)
 - `se_select` — se_select: selects eligible visible world edges from the table using the current camera and edge priorities (src/seam.c:1176)
-- `sems_build` — sems_build: builds shared edge tables for deforming model parts from their bind positions and skinning data (src/seam_skin.c:106)
+- `sem_build` — sem_build: builds a rigid model’s faces and shared edges for silhouette and crease edge draws (src/seam_model.c:908)
 - 348 more supporting routines; request `--card geaa --routine NAME` for a contract.
 
 ## Hooks
@@ -64,11 +64,11 @@ More: [Module controls and context](../../../docs/modules/geaa.md).
 
 ## Rules and check status
 
-- Provide AA for every non-eligible edge, including skinned and first-person geometry; remove cost spikes through design rather than admission deadlines. [no check yet]
-- Resolve GEAA spikes and failures without caps, back-off or skipped required AA; crash recovery obeys the crash module recovery rule. [no check yet]
-- Retain analytical lines for static and rigid geometry and feed cheaper character edge sources into the same resolve. [no check yet]
-- Keep shell, analytical-line and wireframe sources with per-part scheduling and a table-free cache-miss fallback. [no check yet]
-- Replace analytical edges with wireframe only after selective edge control and matched quality/cost evidence justify losing CPU offload. [no check yet]
+- D-geaa-2: provide AA for every non-eligible edge, including skinned and first-person geometry; remove cost spikes through design rather than admission deadlines. [no check yet]
+- D-geaa-3: resolve GEAA spikes and failures without caps, back-off or skipped required AA; crash recovery obeys the crash module recovery rule. [no check yet]
+- D-geaa-4: retain analytical lines for static and rigid geometry and feed cheaper character edge sources into the same resolve. [no check yet]
+- D-geaa-5: keep shell, analytical-line and wireframe sources with per-part scheduling and a table-free cache-miss fallback. [no check yet]
+- D-geaa-5a: replace analytical edges with wireframe only after selective edge control and matched quality/cost evidence justify losing CPU offload. [no check yet]
 More: [All module rules](../../../docs/modules/geaa.md).
 
 ## Mechanical flags

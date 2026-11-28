@@ -3,7 +3,7 @@
 Expose what the game and mod did through counters and records (`telem_frame`). Sample CPU execution and attribute frame time (`prof_isr`, `fa_*`); Capture short frame bursts and developer diagnostics (`burst_post`, `fr_frame`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="30536 bytes">29.8 KB</span> (includes alignment).
+Release cave: <span title="30532 bytes">29.8 KB</span> (includes alignment).
 
 ## Routines
 
@@ -14,7 +14,7 @@ Release cave: <span title="30536 bytes">29.8 KB</span> (includes alignment).
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
 - `f_close` — f_close: closes a nonzero file handle while marking synchronous file work as busy (src/asm/60_debug_tools.asm:147)
 - `put_dec4_a` — put_dec4_a: writes a four-digit file sequence number while constructing capture names (src/asm/60_debug_tools.asm:974)
-- `put_dec_a` — put_dec_a: appends an unsigned decimal number to an ASCII settings or report buffer (src/asm/60_debug_tools.asm:1519)
+- `put_str_w` — put_str_w: converts and appends an ASCII label to screen-space text (src/asm/60_debug_tools.asm:1567)
 - 237 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
@@ -64,8 +64,8 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Rules and check status
 
-- Use console-calibrated instruction, branch and cache estimates only for relative CPU regressions, never as absolute milliseconds or NV2A timing. [no check yet]
-- Keep dev-only code in src/dev and compile its shared release hooks empty. [no check yet]
+- D-arch-7: use console-calibrated instruction, branch and cache estimates only for relative CPU regressions, never as absolute milliseconds or NV2A timing. [no check yet]
+- D-proc-32: keep dev-only code in src/dev and compile its shared release hooks empty. [no check yet]
 
 ## Mechanical flags
 

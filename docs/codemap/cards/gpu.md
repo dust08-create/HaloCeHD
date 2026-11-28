@@ -3,20 +3,19 @@
 Provide reusable drawing, state restoration and timing primitives (`gpu_ctx_save`, `push_begin`). Keep mod commands consistent with the stock D3D device (`gown_begin/end`); Manage render modes, resolution changes and presentation resources (`res_switch`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="33331 bytes">32.5 KB</span> (includes alignment).
+Release cave: <span title="33742 bytes">33 KB</span> (includes alignment).
 
 ## Routines
 
-- `gown_clear` — gown_clear: limits clears to the valid colour-and-depth intersection before calling the original clear routine (src/gpu_own.c:249)
-- `gm_sky` — gm_sky at 0x5D4DD calls occ_fhook and clear correction before stock sky 0x17FCC0 (src/asm/40_gpu_timing.asm:296)
-- `gm_bsp1e` — gm_bsp1e: updates hidden-triangle and sky decisions after the first world pass, then continues with the next original stage (src/asm/40_gpu_timing.asm:338)
-- `vsm_hook` — vsm_hook: copies the exact camera-projection values sent by stock Halo so mod drawing uses the same view (src/asm/40_gpu_timing.asm:487)
+- `gown_clear` — gown_clear: limits clears to the valid colour-and-depth intersection before calling the original clear routine (src/gpu_own.c:263)
+- `gm_sky` — gm_sky at 0x5D4DD calls occ_fhook and clear correction before stock sky 0x17FCC0 (src/asm/40_gpu_timing.asm:304)
+- `gm_bsp1e` — gm_bsp1e: updates hidden-triangle and sky decisions after the first world pass, then continues with the next original stage (src/asm/40_gpu_timing.asm:346)
+- `vsm_hook` — vsm_hook: copies the exact camera-projection values sent by stock Halo so mod drawing uses the same view (src/asm/40_gpu_timing.asm:495)
 - `clr_hook` — clr_hook: applies the current safe frame-clear decision while preserving the depth and stencil information needed by drawing (src/asm/41_clear.asm:9)
 - `at_flush` — at_flush: enables a zero-alpha rejection optimization only for compatible transparent draws after deferred state is flushed (src/asm/48_alpha_test.asm:22)
 - `zoom_vsc_hook` — zoom_vsc_hook: corrects screen-texture transforms so zoom effects stay centred under anamorphic or reduced-resolution rendering (src/asm/50_zoom.asm:1)
-- `aa_copy_hook` — aa_copy_hook: adjusts the presentation copy for internal scaling and the optional single-sample composite (src/asm/30_res_modes.asm:901)
-- `vis_result_hook` — vis_result_hook: collects a visibility sample without blocking for a late result and accounts time spent reading it (src/asm/34_msaa_resolve.asm:225)
-- 176 more supporting routines; request `--card gpu --routine NAME` for a contract.
+- `gm_post` — gm_post replaces the 0x5D8C1 call to stock sun glow 0x606B0 (GM_POST=22) (src/asm/40_gpu_timing.asm:373)
+- 178 more supporting routines; request `--card gpu --routine NAME` for a contract.
 
 ## Hooks
 
@@ -33,8 +32,8 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (1), crash (3), culler (23), dev (7), fx (2), governor (4), memory (9).
-Called by: build (6), culler (50), dev (25), frame (16), geaa (50), governor (5), hal (2), memory (3).
+Calls: build (1), crash (3), culler (23), dev (7), fx (2), governor (4), memory (10).
+Called by: build (6), culler (50), dev (25), frame (16), geaa (50), governor (5), hal (2), memory (3), shadows (7).
 
 ## Buffers and lifetime
 
@@ -67,7 +66,8 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Rules and check status
 
-- Keep V2 triple buffered; use double buffering only for diagnostics. [no check yet]
+- D-geaa-8: keep V2 triple buffered; use double buffering only for diagnostics. [no check yet]
+- D-geaa-9: a crash-197 fix keeps the triple-buffer benefit in every present mode (ON / SOFT / ADAPTIVE / OFF); stock functions may change as needed for proper triple buffering. [no check yet]
 - Restore exactly the GPU state classes touched by each ownership region. [no check yet]
 
 ## Mechanical flags
@@ -78,7 +78,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - dyn_tick: 195 lines, 31 branches (threshold 120 lines / 20 branches)
 - 27 buffers with unknown size
 - 3 hooks without named containing stock functions
-- 2 rules with no check
+- 3 rules with no check
 
 ## Technique
 
