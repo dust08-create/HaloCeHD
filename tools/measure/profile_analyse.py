@@ -6,7 +6,7 @@
 HIST.bin = the u32 histogram as dumped (prof_nb stock buckets over [tlo, thi) at 1 << hsh bytes, then 5 extra: cave, burn, kernel idle,
 kernel, other); META.json = {tlo, thi, hsh, nb, hn, seconds, ticks, ...} (tools/measure/profile_job.py writes both).
 
-Function ranges: the Ghidra export (functions.tsv; --export, default /opt/h720/re/export3 then /opt/h720/re/export then re/export) with
+Function ranges: the Ghidra export (functions.tsv; --export, default re/export) with
 re/names.tsv overlaid (tools/re/re.py Database), else the call-target / padding heuristic of tools/prof_attr.py + names.tsv / xbsdb_names.tsv
 names. Function i owns [start_i, start_i+1); a bucket split by a function start is divided by bytes. Every name carries its trust label:
 hw-verified / reviewed / provisional (names.tsv or xbsdb), 'provisional (export)' = a Ghidra-only name, 'unnamed' = no name.
@@ -21,7 +21,7 @@ import argparse, bisect, json, os, re, struct, sys
 MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(MOD, 'tools')); sys.path.insert(0, os.path.join(MOD, 'tools', 're'))
 EXTRA = ('cave', 'burn', 'kernel_idle', 'kernel', 'other')
-EXPORTS = ('/opt/h720/re/export3', '/opt/h720/re/export', os.path.join(MOD, 're', 'export'))
+EXPORTS = (os.path.join(MOD, 're', 'export'),)
 IDLE_RANGES = ((0xBB060, 0xBB160, 'IDLE vblank wait loop (gov10 HW profile, docs/DESIGN_HISTORY.md)'),)
 SECTION_SUBSYS = (('D3DX', 'render'), ('D3D', 'render'), ('DSOUND', 'sound'), ('XNET', 'net'), ('BINK', 'video'), ('XPP', 'input'))
 SUBSYS_RULES = (  # (subsystem, regex on the name); first match wins
