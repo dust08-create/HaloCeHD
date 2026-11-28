@@ -29,10 +29,13 @@ def ppath(rel):
     """a command's PC path (relative to PROJ) -> absolute; a leading mod/ means this checkout, whatever its folder name.
     Commands come from the inbox, so an absolute path, a drive prefix (C:) or a '..' component is refused (error reply)."""
     rel = str(rel).replace('\\', '/')
-    if os.path.isabs(rel) or rel.startswith('/') or re.match(r'^[A-Za-z]:', rel) or '..' in rel.split('/'):
-        raise ValueError('path %r: must be relative to %s (no drive, no leading /, no ..)' % (rel, PROJ))
+    if os.path.isabs(rel) or rel.startswith('/') or any(p == '..' or ':' in p for p in rel.split('/')):
+        raise ValueError('path %r: must be relative to %s (no drive or ":", no leading /, no ..)' % (rel, PROJ))
     if rel == 'mod' or rel.startswith('mod/'): rel = MODREL + rel[3:]
-    return os.path.join(PROJ, *rel.split('/'))
+    out = os.path.join(PROJ, *rel.split('/'))
+    if not os.path.realpath(out).startswith(os.path.realpath(PROJ) + os.sep):           # also a symlink out of PROJ
+        raise ValueError('path %r: resolves outside %s' % (rel, PROJ))
+    return out
 AG = os.path.join(PROJ, 'agent')
 INBOX, DONE = os.path.join(AG, 'inbox'), os.path.join(AG, 'done')
 TELEM_DIR = os.path.join(MOD, 'telemetry')
