@@ -10,7 +10,7 @@
           "citations": [
             {
               "file": "tools/build.py",
-              "line": 29,
+              "line": 32,
               "text": "HOOK_VA, HOOK_ORIG = 0x15CB1, bytes.fromhex('e8aa0c0400')   # CALL 0x56960",
               "address": "0x15CB1"
             }
@@ -78,7 +78,7 @@
       "citations": [
         {
           "file": "tools/build.py",
-          "line": 29,
+          "line": 32,
           "text": "HOOK_VA, HOOK_ORIG = 0x15CB1, bytes.fromhex('e8aa0c0400')   # CALL 0x56960",
           "address": "0x15CB1"
         },

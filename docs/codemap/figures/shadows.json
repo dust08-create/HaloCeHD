@@ -49,7 +49,7 @@
           "citations": [
             {
               "file": "src/features/shadows.c",
-              "line": 128,
+              "line": 148,
               "text": "uint32_t shd_tex_index(void) { return shd_in_walk() && shd_S.blur_skip ? 2u : 3u; }",
               "symbol": "shd_tex_index"
             }
@@ -62,7 +62,7 @@
           "citations": [
             {
               "file": "src/stock/thunks_shadows.asm",
-              "line": 90,
+              "line": 103,
               "text": "shd_t_rdraw:",
               "symbol": "shd_t_rdraw"
             }
@@ -115,13 +115,13 @@
         },
         {
           "file": "src/features/shadows.c",
-          "line": 128,
+          "line": 148,
           "text": "uint32_t shd_tex_index(void) { return shd_in_walk() && shd_S.blur_skip ? 2u : 3u; }",
           "symbol": "shd_tex_index"
         },
         {
           "file": "src/stock/thunks_shadows.asm",
-          "line": 90,
+          "line": 103,
           "text": "shd_t_rdraw:",
           "symbol": "shd_t_rdraw"
         }
@@ -136,7 +136,7 @@
           "citations": [
             {
               "file": "src/stock/thunks_shadows.asm",
-              "line": 62,
+              "line": 73,
               "text": "shd_t_blur:",
               "symbol": "shd_t_blur"
             }
@@ -149,7 +149,7 @@
           "citations": [
             {
               "file": "src/stock/thunks_shadows.asm",
-              "line": 62,
+              "line": 73,
               "text": "shd_t_blur:",
               "symbol": "shd_t_blur"
             }
@@ -163,13 +163,13 @@
       "citations": [
         {
           "file": "src/stock/thunks_shadows.asm",
-          "line": 62,
+          "line": 73,
           "text": "shd_t_blur:",
           "symbol": "shd_t_blur"
         },
         {
           "file": "src/stock/thunks_shadows.asm",
-          "line": 62,
+          "line": 73,
           "text": "shd_t_blur:",
           "symbol": "shd_t_blur"
         }
@@ -200,13 +200,13 @@
       "citations": [
         {
           "file": "src/stock/thunks_shadows.asm",
-          "line": 62,
+          "line": 73,
           "text": "shd_t_blur:",
           "symbol": "shd_t_blur"
         },
         {
           "file": "src/features/shadows.c",
-          "line": 128,
+          "line": 148,
           "text": "uint32_t shd_tex_index(void) { return shd_in_walk() && shd_S.blur_skip ? 2u : 3u; }",
           "symbol": "shd_tex_index"
         }
@@ -223,7 +223,7 @@
         },
         {
           "file": "src/features/shadows.c",
-          "line": 156,
+          "line": 176,
           "text": "uint32_t shd_rdraw(uint32_t tris, uint32_t list, uint32_t first, uint32_t desc)",
           "symbol": "shd_rdraw"
         },

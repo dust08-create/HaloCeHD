@@ -1,0 +1,3 @@
+{"_doc": "task 167: per-scene crop boxes for visual_check_job.py, fractions x0, y0, x1, y1 of the frame. 'defaults' apply to every scene, 'scenes.NAME' adds / overrides. Names: weapon (first-person weapon), char_near / char_far (a near / a far character), scenery (a BSP edge area); any name is allowed. Fill the character / scenery boxes after the first HW run, from the crops (the job also crops the top changed 96x96 tiles outside these boxes automatically as hot1..hot4).",
+ "defaults": {"weapon": [0.45, 0.5, 1.0, 1.0]},
+ "scenes": {"b30_battle": {}, "battle1": {}}}

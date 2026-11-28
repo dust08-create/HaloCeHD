@@ -23,7 +23,7 @@
           "citations": [
             {
               "file": "src/gpu_own.c",
-              "line": 129,
+              "line": 130,
               "text": "GO_GR void gown_begin(u32 region)",
               "symbol": "gown_begin"
             }
@@ -62,7 +62,7 @@
           "citations": [
             {
               "file": "src/gpu_own.c",
-              "line": 144,
+              "line": 145,
               "text": "GO_GR void gown_end(u32 region, u32 cls)",
               "symbol": "gown_end"
             }
@@ -103,7 +103,7 @@
         },
         {
           "file": "src/gpu_own.c",
-          "line": 129,
+          "line": 130,
           "text": "GO_GR void gown_begin(u32 region)",
           "symbol": "gown_begin"
         },
@@ -121,7 +121,7 @@
         },
         {
           "file": "src/gpu_own.c",
-          "line": 144,
+          "line": 145,
           "text": "GO_GR void gown_end(u32 region, u32 cls)",
           "symbol": "gown_end"
         }
@@ -136,7 +136,7 @@
           "citations": [
             {
               "file": "src/gpu_own.c",
-              "line": 144,
+              "line": 145,
               "text": "GO_GR void gown_end(u32 region, u32 cls)",
               "symbol": "gown_end"
             }
@@ -149,7 +149,7 @@
           "citations": [
             {
               "file": "src/gpu_own.c",
-              "line": 144,
+              "line": 145,
               "text": "GO_GR void gown_end(u32 region, u32 cls)",
               "symbol": "gown_end"
             }
@@ -163,13 +163,13 @@
       "citations": [
         {
           "file": "src/gpu_own.c",
-          "line": 144,
+          "line": 145,
           "text": "GO_GR void gown_end(u32 region, u32 cls)",
           "symbol": "gown_end"
         },
         {
           "file": "src/gpu_own.c",
-          "line": 144,
+          "line": 145,
           "text": "GO_GR void gown_end(u32 region, u32 cls)",
           "symbol": "gown_end"
         }
@@ -188,7 +188,7 @@
         },
         {
           "file": "src/gpu_own.c",
-          "line": 144,
+          "line": 145,
           "text": "GO_GR void gown_end(u32 region, u32 cls)",
           "symbol": "gown_end"
         }

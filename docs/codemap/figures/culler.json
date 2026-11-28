@@ -181,7 +181,7 @@
     "citations": [
       {
         "file": "src/asm/45_occ_glue.asm",
-        "line": 1059,
+        "line": 1064,
         "text": "g_occ_on:    db 2                             ; 0 off, 1 cull, 2 cull + partial scissor",
         "symbol": "g_occ_on"
       }

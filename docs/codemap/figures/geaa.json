@@ -156,7 +156,7 @@
           "citations": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 396,
+              "line": 404,
               "text": "cmp     byte [OCC_g_seam_on], 0           ; SEAM (src/seam.c, the AA menu entry, ; res_compute sets it). Off: this"
             }
           ],
@@ -168,7 +168,7 @@
           "citations": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 396,
+              "line": 404,
               "text": "cmp     byte [OCC_g_seam_on], 0           ; SEAM (src/seam.c, the AA menu entry, ; res_compute sets it). Off: this"
             }
           ],
@@ -181,12 +181,12 @@
       "citations": [
         {
           "file": "src/asm/40_gpu_timing.asm",
-          "line": 396,
+          "line": 404,
           "text": "cmp     byte [OCC_g_seam_on], 0           ; SEAM (src/seam.c, the AA menu entry, ; res_compute sets it). Off: this"
         },
         {
           "file": "src/asm/40_gpu_timing.asm",
-          "line": 396,
+          "line": 404,
           "text": "cmp     byte [OCC_g_seam_on], 0           ; SEAM (src/seam.c, the AA menu entry, ; res_compute sets it). Off: this"
         }
       ]

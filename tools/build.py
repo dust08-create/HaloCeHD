@@ -145,7 +145,7 @@ def main():
     print('optimization -%s; image end 0x%x vs HW-checked 0x%x (%+d bytes)' %
           (opt, image_end, HW_IMAGE_END, image_end - HW_IMAGE_END))
     if image_end > HW_IMAGE_END:
-        print('WARNING: image exceeds the HW-checked page-table limit; task-008 check required at the box gate')
+        print('WARNING: image exceeds the HW-checked page-table limit; task-008 page-table check required on the console')
     x = bytearray(x)
     assert info['va'] == ORG, 'cave VA 0x%x != ORG 0x%x' % (info['va'], ORG)
     x[0x124] &= ~0x4 & 0xFF                                   # InitFlags 0x05 -> 0x01

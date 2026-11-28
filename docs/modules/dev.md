@@ -33,8 +33,8 @@ Telemetry-only C symbols in this module are absent from the release map. Shared 
 
 ## Rules
 
-- Use console-calibrated instruction, branch and cache estimates only for relative CPU regressions, never as absolute milliseconds or NV2A timing. [no check yet]
-- Keep dev-only code in src/dev and compile its shared release hooks empty. [no check yet]
+- D-arch-7: use console-calibrated instruction, branch and cache estimates only for relative CPU regressions, never as absolute milliseconds or NV2A timing. [no check yet]
+- D-proc-32: keep dev-only code in src/dev and compile its shared release hooks empty. [no check yet]
 
 ## Design
 

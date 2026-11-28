@@ -1,0 +1,34 @@
+# Process
+
+How work reaches this repository. Product rules are in [INVARIANTS](INVARIANTS.md) and the module documents; this page holds the owner's decisions about the working loop, one line each with its ID. A rule here is either enforced by a check or written once; anything else is dropped (D-proc-35).
+
+## Where things live
+
+- D-proc-76 / D-proc-77: this GitHub repository is the only code home; work happens on branches of it and lands by pull request; no second checkout, copy or layout is kept that could be mistaken for the source.
+- D-proc-29: tickets are GitHub Issues in this repository and go public with it at the V2 release, so write them accordingly; README stays blank until then; the owner's verbatim log and the PM journal stay local.
+- D-proc-31: docs are minimal: INVARIANTS, this page, ARCHITECTURE, one living design doc per module and the generated code map (not committed).
+- D-proc-44: bugs and live work are Issues; close superseded ones with a reason and mark duplicates instead of keeping parallel lists.
+- D-proc-49: the project folder holds one clean clone of this repository beside the local-only parts (game files, builds, telemetry, screenshots, the agent folder); redundant copies may be removed.
+- D-proc-50: anything that stacks (builds, captures, worktrees) is cleaned periodically; local-only evidence is kept.
+- D-proc-75: an existing test method (for example the active-camo toggle) is recorded in the RE ledger and documented as a recipe here or in its module, so it is not rediscovered.
+
+## Branches, checks and merge
+
+- D-proc-42: main is pull-request-only, kept by the pre-push hook `tools/hooks/pre-push` in every checkout (GitHub does not enforce branch rules on a private free repository). [check: tests/host/test_push_hook.py]
+- D-proc-41: repository settings (branch protection, Issues) are changed through the browser with the owner signed in.
+- The gate is `tests/run_all.py` (full tier before merge, `--tier quick` while iterating) plus the host checks `python3 -m unittest discover -s tests/host -p 'test_*.py'`; checks with shrinking baselines are listed in INVARIANTS (D-proc-70) and memory (D-proc-52).
+- D-proc-68 / D-proc-63: each ticket carries a route block; `tools/pm/routing/route.py` picks the cheapest agent proven on that ticket class (3 of the last 4 passed; demoted on 2 of the last 3 failed) and trials a cheaper one every third ticket; outcomes are recorded only through `route.py record`. Anthropic models only: push Haiku and Sonnet as far as they go, Opus where they fail. [check: tests/host/test_routing.py]
+
+## Machines
+
+- D-proc-66: the worker box is retired; tests and gates run in WSL on the laptop. No local-model work.
+- D-proc-67: WSL has 6 of 12 threads and 8 of 16 GB (`.wslconfig`); gate wall time must come down within that.
+- D-proc-23: numpy and Pillow in the PC's Python are approved (reinstall or upgrade needs no new question); any other Windows-side install needs the owner.
+- D-proc-36: code-understanding tools may be installed in WSL for evaluation without asking.
+- D-proc-34: the console-driving tools stay in the repository (`tools/hw.py`, `tools/xbox_agent.py`, `tools/hw_bridge.py`, `tools/agent_supervisor.pyw`, `tools/measure/`); the console is driven only through agent jobs.
+
+## Usage and scheduling
+
+- D-proc-14 / D-proc-18a: check usage before every launch; keep the 5-hour window under 90 %; the weekly stop line is 100 minus the days left to the Friday 18:00 reset.
+- D-proc-17: the PM may loosen or remove its own process constraints, judged by tickets completed per token.
+- D-proc-21 / D-proc-72: no scheduled check-ins or nightly jobs; work is driven by results arriving and by owner messages.
