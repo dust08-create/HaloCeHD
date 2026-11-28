@@ -378,7 +378,7 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (4433 lines): !/usr/bin/env python3
+- `tools/hw.py` (4437 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, short, iso, sid, _end, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, read_json, _rec, _top, _change, _compact, _rv, _ttl, _mine, inflight, queue, acquire, _renew, renew, release, lease_status, latch_path, latched ...
 - `tools/hw_bridge.py` (374 lines): !/usr/bin/env python3
   now, read, write, Bridge, handler, main
@@ -410,5 +410,5 @@
   u32, p32, align, parse_sections, add_section, main
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
-- `tools/xbox_agent.py` (1045 lines): !/usr/bin/env python3
+- `tools/xbox_agent.py` (1048 lines): !/usr/bin/env python3
   ppath, load_cfg, log, ip_bytes, local_ipv4s, prefix_len, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, c_deploy_ftp, c_restart, c_reload_config, upload, c_upload, c_scene_copy, keep_good, c_launch_net, pong, c_deploy_net, c_load_map ...
