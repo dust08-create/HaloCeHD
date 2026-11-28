@@ -1,12 +1,12 @@
 build	symbol	start	bytes	file	module
-meta	source_sha256			8d69ce21a5196f11c3239cb0f5ac3474bf319da581bce653efccc44909c1ebfd	
+meta	source_sha256			f87e09fded9f77431534ece87b1ed9d0e9399ef549a9f77d53852bfd6bff98f0	
 release	@used		448992		
 release	@capacity		450560		
 release	@asm		96432		
 release	@offset		96448		
 release	@c		352544		
 release	@tag			g52r	
-release	@commit			22b6fcc3fe4f0ef34995018f68baf5188c1dfdbe	
+release	@commit			69cd55557d5dc6caf9f8e37d20806ef7139742c9	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -3939,7 +3939,7 @@ playtest	@asm		103568
 playtest	@offset		106496		
 playtest	@c		378080		
 playtest	@tag			g52p	
-playtest	@commit			22b6fcc3fe4f0ef34995018f68baf5188c1dfdbe	
+playtest	@commit			69cd55557d5dc6caf9f8e37d20806ef7139742c9	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5078	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B5124	45	src/asm/10_core_hooks.asm	build
@@ -8194,7 +8194,7 @@ telem	@asm		115880
 telem	@offset		118784		
 telem	@c		596752		
 telem	@tag			g52	
-telem	@commit			22b6fcc3fe4f0ef34995018f68baf5188c1dfdbe	
+telem	@commit			69cd55557d5dc6caf9f8e37d20806ef7139742c9	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -13402,7 +13402,7 @@ study	@asm		121800
 study	@offset		125696		
 study	@c		596752		
 study	@tag			g52s	
-study	@commit			22b6fcc3fe4f0ef34995018f68baf5188c1dfdbe	
+study	@commit			69cd55557d5dc6caf9f8e37d20806ef7139742c9	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -18732,7 +18732,7 @@ ptagent	@asm		114856
 ptagent	@offset		118784		
 ptagent	@c		566224		
 ptagent	@tag			g52pta	
-ptagent	@commit			22b6fcc3fe4f0ef34995018f68baf5188c1dfdbe	
+ptagent	@commit			69cd55557d5dc6caf9f8e37d20806ef7139742c9	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B507D	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5129	45	src/asm/10_core_hooks.asm	build
