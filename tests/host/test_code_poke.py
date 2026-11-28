@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """test_code_poke.py - the PC side of the console agent's CODE POKE (tools/xbox_agent.py c_cpoke, the strict 'w' / 'k' reply routing) and the console
 source guards (src/dev/telem.c tl_codepoke exists only inside the TELEM block, with the write-protect recipe of the mod's own patches). Plain unittest, stdlib + the repo's tools.
-(hw.py's `poke --code` and the refusal without it: tests/test_hw.py test_poke_into_code_needs_the_code_flag; the job's restore: tests/test_arena_ab_job.py.)"""
+(hw.py's `poke --code` and the refusal without it: tests/test_hw.py test_poke_into_code_needs_the_code_flag; the console handler itself: tests/emu_telem.py.)"""
 import os, re, struct, sys, unittest
 from unittest.mock import Mock, patch
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
