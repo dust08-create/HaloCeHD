@@ -131,7 +131,7 @@ class Runner:
 
     def fetch(self, n):
         """every file again (burst fetch skips files already here with the right size: remove the local copy first)"""
-        local = 'mod/telemetry/%s/burst' % self.args.task
+        local = hw.MODREL + '/telemetry/%s/burst' % self.args.task
         shutil.rmtree(hw._local(local)[1], ignore_errors=True)
         self.step('burst', 'fetch', 'n=%d' % n, 'local=' + local)
 

@@ -19,6 +19,8 @@ def val(v):
         except ValueError: return v
 def map_sym(name):
     dep = open(os.path.join(AG, 'deployed.txt')).read().split()[-1]          # mod/builds/<tag>.xbe
+    dep = dep.replace('\\', '/')
+    if dep.startswith('mod/'): dep = os.path.relpath(MOD, os.path.dirname(MOD)).replace('\\', '/') + dep[3:]   # mod/ = this checkout
     mp = os.path.join(os.path.dirname(MOD), os.path.splitext(dep)[0] + '.map')
     for path in (mp, os.path.splitext(mp)[0] + '.syms'):
         for l in open(path, errors='replace'):

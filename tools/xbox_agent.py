@@ -22,8 +22,14 @@ with '*' but this agent never hears it, run once in an ADMIN prompt:
 """
 import socket, struct, sys, time, os, json, threading, datetime, ftplib, urllib.request, urllib.parse, base64, traceback, glob, io, queue, zlib, re
 
-MOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # ...\Halo720Project\mod
-PROJ = os.path.dirname(MOD)
+MOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))          # this checkout (any folder name)
+PROJ = os.path.dirname(MOD)                                                 # ...\Halo720Project (holds agent\)
+MODREL = os.path.relpath(MOD, PROJ).replace('\\', '/')
+def ppath(rel):
+    """a command's PC path (relative to PROJ) -> absolute; a leading mod/ means this checkout, whatever its folder name"""
+    rel = str(rel).replace('\\', '/')
+    if rel == 'mod' or rel.startswith('mod/'): rel = MODREL + rel[3:]
+    return os.path.join(PROJ, *rel.split('/'))
 AG = os.path.join(PROJ, 'agent')
 INBOX, DONE = os.path.join(AG, 'inbox'), os.path.join(AG, 'done')
 TELEM_DIR = os.path.join(MOD, 'telemetry')
@@ -315,11 +321,11 @@ def c_ftp_ls(a):
     f = ftp(); out = []
     f.retrlines('LIST ' + a.get('remote', '/'), out.append); f.quit(); return {'list': out}
 def c_ftp_get(a):
-    f = ftp(); local = os.path.join(PROJ, a['local']); os.makedirs(os.path.dirname(local), exist_ok=True)
+    f = ftp(); local = ppath(a['local']); os.makedirs(os.path.dirname(local), exist_ok=True)
     with open(local, 'wb') as o: f.retrbinary('RETR ' + a['remote'], o.write)
     f.quit(); return {'local': local, 'bytes': os.path.getsize(local)}
 def c_ftp_put(a):
-    f = ftp(30); local = os.path.join(PROJ, a['local'])
+    f = ftp(30); local = ppath(a['local'])
     with open(local, 'rb') as i: f.storbinary('STOR ' + a['remote'], i)
     size = f.size(a['remote']) if a.get('verify', True) else None
     f.quit(); return {'remote': a['remote'], 'bytes': os.path.getsize(local), 'remote_size': size}
@@ -343,7 +349,7 @@ def c_deploy_ftp(a):
     """{'xbe': 'mod/builds/<tag>.xbe', 'ini': optional local ini, 'launch': true, 'wait_game': 180}
     in game -> reboot -> dashboard FTP -> default.xbe (old one kept as default_prev.xbe) -> launch -> wait for telemetry"""
     if not CFG['halo_dir']: raise RuntimeError('config.json halo_dir not set')
-    xbe = os.path.join(PROJ, a['xbe']); assert os.path.exists(xbe), xbe
+    xbe = ppath(a['xbe']); assert os.path.exists(xbe), xbe
     steps = []
     if NET.online(4):
         NET.cmd(5, 0); steps.append('reboot sent')
@@ -359,7 +365,7 @@ def c_deploy_ftp(a):
     rs = f.size(d + '/default.xbe'); steps.append('uploaded %d bytes' % rs)
     if rs != os.path.getsize(xbe): raise RuntimeError('size mismatch after upload: %s vs %d' % (rs, os.path.getsize(xbe)))
     if a.get('ini'):
-        with open(os.path.join(PROJ, a['ini']), 'rb') as i: f.storbinary('STOR %s/halo_hd.ini' % d, i)
+        with open(ppath(a['ini']), 'rb') as i: f.storbinary('STOR %s/halo_hd.ini' % d, i)
         steps.append('ini uploaded')
     f.quit()
     open(os.path.join(AG, 'deployed.txt'), 'w').write('%s %s\n' % (datetime.datetime.now().isoformat(), a['xbe']))
@@ -418,7 +424,7 @@ def upload(local, name, window=4, chunk=1024, log_every=512 * 1024):
     dt = time.time() - t0
     return {'name': name, 'bytes': len(data), 'crc32': hex(crc), 'seconds': round(dt, 1), 'kb_s': round(len(data) / 1024 / max(dt, 0.01))}
 def c_upload(a):
-    need_console(); return upload(os.path.join(PROJ, a['local']), a['name'], int(a.get('window', 4)))
+    need_console(); return upload(ppath(a['local']), a['name'], int(a.get('window', 4)))
 def c_scene_copy(a):
     """task 014 (telem / pta builds): {'op': 'load'|'save', 'name': 'b30_battle'} - the console copies D:\\scene_<name>.bin ->
     d:\\core\\core.bin (load) or d:\\core\\core.bin -> D:\\scene_<name>.bin (save) through a temp file + size check + rename
@@ -454,7 +460,7 @@ def c_deploy_net(a):
     # overwritten only after the new build answered and stayed up 'promote_after' s. A build that hangs at launch
     # leaves dev.xbe = the last good build, so a power cycle comes back. 'name': 'dev.xbe' = the old direct path.
     xbe = a['xbe']; tag = os.path.splitext(os.path.basename(xbe))[0]; name = a.get('name', 'test.xbe'); steps = []
-    steps.append(('upload', upload(os.path.join(PROJ, xbe), name, int(a.get('window', 4)))))
+    steps.append(('upload', upload(ppath(xbe), name, int(a.get('window', 4)))))
     NET.send(b'X' + name.encode() + b'\0'); steps.append('launch ' + name)
     wait_until(lambda: not NET.online(2), 15, 0.3)
     t0 = time.time(); p = None
@@ -475,7 +481,7 @@ def c_deploy_net(a):
         # (src/dev/hang.c). A rename on the console ('F' 'G', tl_scene): no third upload; the fallback is a DIFFERENT build from the new
         # dev.xbe (a copy of the new build would hang the same way). Missing dev.xbe / an older build without 'G': logged, not fatal.
         steps.append(('keep old dev.xbe as good.xbe', keep_good('dev.xbe')))
-        steps.append(('promote dev.xbe', upload(os.path.join(PROJ, xbe), 'dev.xbe', int(a.get('window', 4)))))
+        steps.append(('promote dev.xbe', upload(ppath(xbe), 'dev.xbe', int(a.get('window', 4)))))
     open(os.path.join(AG, 'deployed.txt'), 'a').write('%s %s\n' % (datetime.datetime.now().isoformat(), xbe))
     if a.get('map'): steps.append(('map', c_load_map({'map': a['map']})))
     return {'steps': steps}
@@ -546,7 +552,7 @@ def c_dir(a):
     return {'status': hex(st & 0xFFFFFFFF), 'entries': [l.split('\t') for l in txt.split('\n') if l]}
 def c_get(a):
     """{'name': 'rec0000.inp', 'local': 'mod/recordings/rec0000.inp'} file from the console's game folder"""
-    need_console(); return download(a['name'], os.path.join(PROJ, a.get('local', 'mod/telemetry/' + a['name'])))
+    need_console(); return download(a['name'], ppath(a.get('local', 'mod/telemetry/' + a['name'])))
 def c_bench(a):
     """{'map': 'a10', 'rec': 'rec0000.inp', 'max_seconds': 600, 'settle': 3}: load the map, start a capture,
     play the recording, stop the capture when the playback ends -> capture file"""
@@ -689,7 +695,7 @@ def c_dump(a):
     """{'addr': 0x80061000, 'len': 0x300000, 'out': 'mod/telemetry/x.bin', 'window': 16}: bulk console memory read
     (windowed 1 KB peeks; unreadable / missing pieces are zero-filled and listed)"""
     addr = int(str(a['addr']), 0); n = int(str(a['len']), 0); win = int(a.get('window', 16))
-    out = os.path.join(PROJ, a.get('out', 'mod/telemetry/dump_%x.bin' % addr))
+    out = ppath(a.get('out', 'mod/telemetry/dump_%x.bin' % addr))
     NET.dumpq = queue.Queue(); got = {}; t0 = time.time(); offs = list(range(0, n, 1024)); i = 0; sent = {}
     try:
         while len(got) < len(offs) and time.time() - t0 < float(a.get('timeout', 300)):
