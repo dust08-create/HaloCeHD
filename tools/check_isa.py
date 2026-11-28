@@ -17,7 +17,7 @@ ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('src', nargs='?', default=os.path.join(ROOT, 'src', 'halo720.asm'))
 ap.add_argument('--opt', choices=OPT_LEVELS)
 ap.add_argument('--cave-size', default=os.environ.get('H720_CAVE_SIZE'), type=lambda x: int(x, 0))
-for flag in ('telem', 'study', 'playtest', 'agent', 'guard'): ap.add_argument('--' + flag, action='store_true')
+for flag in ('telem', 'study', 'playtest', 'agent', 'guard', 'owner-test'): ap.add_argument('--' + flag, action='store_true')
 a = ap.parse_args()
 try: OPT = optimization(a.opt)
 except ValueError as e: ap.error(str(e))
@@ -26,6 +26,8 @@ if GUARD and not TELEM: ap.error('--guard requires --telem')
 if STUDY and not TELEM: ap.error('--study requires --telem')
 if AGENT and not PLAYTEST: ap.error('--agent requires --playtest')
 if PLAYTEST and (TELEM or STUDY): ap.error('--playtest cannot be combined with --telem / --study')
+OWNER = a.owner_test
+if OWNER and not (PLAYTEST or TELEM): ap.error('--owner-test needs --playtest or --telem (task 215 F6)')
 src = os.path.abspath(a.src)
 BAD = {getattr(X, n) for n in dir(X) if re.match(r'X86_GRP_(SSE2|SSE3|SSSE3|SSE41|SSE42|SSE4A|AVX|AVX2|AVX512|FMA|FMA4|3DNOW|AES|PCLMUL|SHA|CMOV_never)$', n)}
 # task 072, what capstone's groups get wrong for a Pentium III: PAUSE (F3 90) is tagged SSE2 but runs as REP NOP there (allowed);
@@ -34,7 +36,7 @@ BAD = {getattr(X, n) for n in dir(X) if re.match(r'X86_GRP_(SSE2|SSE3|SSSE3|SSE4
 OK_MN = {'pause'}; BAD_MN = {'paddq', 'psubq', 'pmuludq'}
 def not_p3(ins): return ins.mnemonic not in OK_MN and (bool(set(ins.groups) & BAD) or ins.mnemonic in BAD_MN)
 import build_c                                                    # v2.11-perf35: the C module too (first: the asm includes its symbols)
-CDEF = c_defines(TELEM, PLAYTEST, AGENT, STUDY) + (('GUARD',) if GUARD else ()); FL = flavour(TELEM, STUDY, PLAYTEST, AGENT)
+CDEF = c_defines(TELEM, PLAYTEST, AGENT, STUDY) + (('GUARD',) if GUARD else ()) + (('OWNERTEST',) if OWNER else ()); FL = flavour(TELEM, STUDY, PLAYTEST, AGENT)
 CAVE = a.cave_size if a.cave_size is not None else cave_size(FL, OPT)
 print('ISA build: %s -%s, cave 0x%x' % (FL, OPT, CAVE), flush=True)
 with tempfile.TemporaryDirectory(prefix='h720-isa-') as t:
@@ -45,7 +47,7 @@ with tempfile.TemporaryDirectory(prefix='h720-isa-') as t:
                  re.finditer(r'^([0-9a-f]+)\s+\w+\s+F\s+\.all\s+([0-9a-f]+)\s+(\S+)$', symbols, re.M)]
     if not functions: sys.exit('ISA check: no C function symbols found; refusing an empty scan')
     w = os.path.join(t, 'w.asm'); lst = os.path.join(t, 'w.lst')
-    open(w, 'w').write("%%define BUILD_TAG 'isa'\n%%define CAVE_SIZE 0x%x\n%s%%include \"%s\"\n" % (CAVE, ('%define GUARD 1\n' if GUARD else '') + ('%define TELEM 1\n' if TELEM or AGENT else '') + ('%define TICKSTUDY 1\n' if STUDY else '') + ('%define PLAYTEST 1\n' if PLAYTEST else '') + ('%define PTAGENT 1\n' if AGENT else ''), src.replace('\\', '/')))
+    open(w, 'w').write("%%define BUILD_TAG 'isa'\n%%define CAVE_SIZE 0x%x\n%s%%include \"%s\"\n" % (CAVE, ('%define GUARD 1\n' if GUARD else '') + ('%define TELEM 1\n' if TELEM or AGENT else '') + ('%define TICKSTUDY 1\n' if STUDY else '') + ('%define PLAYTEST 1\n' if PLAYTEST else '') + ('%define PTAGENT 1\n' if AGENT else '') + ('%define OWNERTEST 1\n' if OWNER else ''), src.replace('\\', '/')))
     subprocess.check_call(['nasm', '-f', 'bin', '-I', t + '/', '-I', os.path.dirname(src) + '/', '-o', os.path.join(t, 'o.bin'), '-l', lst, w], cwd=t)
     md = Cs(CS_ARCH_X86, CS_MODE_32); md.detail = True
     bad = 0; n = 0

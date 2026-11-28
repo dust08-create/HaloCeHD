@@ -590,12 +590,17 @@ o3_sub:
 ; &colour, radius, &entry->r), ESI-0x40 = arg4 - 0x40 = the shadow entry, axes + centre
 ; already set by 0x5A860. Volume hidden -> return 0 (0x5B4A0 then skips caster, blur and
 ; receivers; 0x6A910 changed nothing yet).
+; task 215: declared chain culler (this gate) -> shadows (shb_t_setup, src/stock/thunks_shadows.asm) -> 0x6A910. shb_t_setup goes
+; straight on to 0x6A910 unless an S3 batch walk runs; in its CAST / RECV walks (shb_walk >= 2) the gate is NOT run again: the
+; batch consumes the verdict of its PROBE walk (which ran this gate), so a culled shadow takes no atlas slot and is never drawn.
 shd_pre:
     HOOK_ENTER shd_pre
+    cmp     byte [OCC_shb_walk], 2
+    HOOK_TAILCC ae, shb_t_setup, shd_pre
     cmp     dword [OCC_occ_valid], 0
     jne     .go
     cmp     dword [OCC_gov_shd_lv], 0         ; governor shadow LOD (governor lever 6 with gov_shd_en): runs with the culler off too
-    HOOK_TAILCC e, 0x06A910, shd_pre
+    HOOK_TAILCC e, shb_t_setup, shd_pre
 .go:pushad
     call    occ_xsave
     push    dword [esp + 44]                  ; radius
@@ -608,7 +613,7 @@ shd_pre:
     mov     [shd_pre_r], eax
     popad
     cmp     dword [shd_pre_r], 0
-    HOOK_TAILCC e, 0x06A910, shd_pre
+    HOOK_TAILCC e, shb_t_setup, shd_pre
     cmp     dword [shd_pre_r], 1
     jne     .lod
     inc     dword [OCC_occ_st + 84]           ; (shdocc)

@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """build_all.py - build every flavour of HEAD with the right flags / tags and print one bytes table with the delta vs main.
 
-usage: python3 tools/build_all.py TAG [--opt O2|Os|O3] [--flavours r,p,t,s,pta] [--force] [--base main] [-j 2]
+usage: python3 tools/build_all.py TAG [--opt O2|Os|O3] [--flavours r,p,t,s,pta] [--force] [--base main] [-j 2] [--owner-test]
+--owner-test (task 215 F6): the OWNER A/B builds (build.py --owner-test: the owner pad switches compiled in): dev flavours only
+(default p,t; release is refused), TAG must end in 'o' (t215co -> t215cop playtest, t215co telem); the table still compares with
+the base's normal flavour.
 Explicit --opt adds -o2/-os/-o3 after each flavour suffix and to the table filename; the base keeps its own default.
 
 Flavour  key  build.py flags          tag
@@ -72,7 +75,8 @@ def branch_flavour(key, name, flags, tag, head, force, opt=None):
     if os.path.exists(os.path.join(ROOT, 'builds', tag + '.xbe')) and os.path.exists(js_path) and not force:
         with open(js_path) as stream: js = json.load(stream)
         if (js.get('commit') == head and not js.get('dirty') and js.get('flags', {}).get('flavour') == name
-                and js.get('flags', {}).get('opt', 'O2') == build.optimization(opt)):
+                and js.get('flags', {}).get('opt', 'O2') == build.optimization(opt)
+                and bool(js.get('flags', {}).get('owner_test')) == ('--owner-test' in flags)):
             return from_manifest(js, flags), 'reused'
         return None, 'builds/%s.xbe has different commit / flavour / optimization (new TAG or --force)' % tag
     nums, out = run_build(ROOT, tag, flags, force=force, extra=['--opt', opt] if opt else ())
@@ -122,7 +126,8 @@ def base_numbers(ref, sha, want, jobs, tag):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('tag'); ap.add_argument('--flavours', default='r,p,t,s,pta')
+    ap.add_argument('tag'); ap.add_argument('--flavours', default=None, help='default r,p,t,s,pta (--owner-test: p,t)')
+    ap.add_argument('--owner-test', action='store_true', help='OWNER A/B builds (build.py --owner-test): dev flavours only, TAG ends in "o"')
     ap.add_argument('--opt', choices=build.OPT_LEVELS, help='C optimization; appends level after each flavour suffix')
     ap.add_argument('--force', action='store_true', help='rebuild / overwrite existing builds/<tag>.* of this TAG')
     ap.add_argument('--base', default='main', help='ref to compare against (default main)')
@@ -135,9 +140,11 @@ def main():
         # Accept an already suffixed TAG, but put the flavour before that suffix.
         tag_root = a.tag[:-len('-' + opt.lower())] if tagged_opt and a.tag.endswith('-' + opt.lower()) else a.tag
     except ValueError as e: ap.error(str(e))
-    keys = a.flavours.split(',')
+    keys = (a.flavours or ('p,t' if a.owner_test else 'r,p,t,s,pta')).split(',')
     bad = [k for k in keys if k not in [f[0] for f in FLAVOURS]]
     if bad: ap.error('unknown flavours %s (use r,p,t,s,pta)' % ','.join(bad))
+    if a.owner_test and 'r' in keys: ap.error('--owner-test: release is never built with the owner switches')
+    if a.owner_test and not tag_root.endswith('o'): ap.error('--owner-test: TAG must end in "o" (e.g. t215co)')
     if 'pta' in a.tag: ap.error('TAG must not contain "pta" (build_all appends it for the ptagent flavour only)')
     want = [f for f in FLAVOURS if f[0] in keys]
     status = git('status', '--porcelain')
@@ -151,7 +158,8 @@ def main():
         futs = []
         for f in want:
             tag = build.opt_tag(tag_root + f[3], tagged_opt)
-            futs.append((f, tag, ex.submit(branch_flavour, f[0], f[1], f[2], tag, head, a.force, tagged_opt)))
+            flags = f[2] + (['--owner-test'] if a.owner_test else [])
+            futs.append((f, tag, ex.submit(branch_flavour, f[0], f[1], flags, tag, head, a.force, tagged_opt)))
         res = [(f, tag, *fu.result()) for f, tag, fu in futs]
     base, cdir = base_numbers(a.base, sha, want, max(1, a.j), table_tag)
 
