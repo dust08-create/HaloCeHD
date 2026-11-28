@@ -229,6 +229,53 @@ check('peek clamped to 1024 bytes', len(pk) == 1 and len(pk[0]) == 9 + 1024)
 n0 = len(sent); inbox.append((b'HTLMM' + struct.pack('<II', 0x90000000, 16), PC)); frame()
 pk = [p for p, _ in sent[n0:] if p[4:5] == b'm']
 check('telem19: peek of an unmapped page -> empty reply, no access (MmIsAddressValid)', len(pk) == 1 and len(pk[0]) == 9)
+print('== code poke (K packet: CR0.WP cleared around the store) and the refusal of a plain W into read-only code')
+from unicorn.x86_const import UC_X86_REG_CR0, UC_X86_REG_EFLAGS
+CODE_VA, CODE_STOCK = 0x64F90, bytes.fromhex('83ec508b5424')
+try: E.mu.mem_read(CODE_VA, 6)
+except Exception: E.mu.mem_map(0x64000, 0x1000)               # the stock .text page (the emulator may not carry the stock image)
+E.mu.mem_write(CODE_VA, CODE_STOCK)
+UNMAPPED = 0x1E0000
+try: E.mu.mem_read(UNMAPPED, 1); UNMAPPED = None
+except Exception: pass
+def kpoke(addr, data, ln=None):
+    n0 = len(sent); inbox.append((b'HTLMK' + struct.pack('<II', addr, len(data) if ln is None else ln) + data, PC)); frame()
+    r = [p for p, _ in sent[n0:] if p[4:5] == b'k']; return r[0] if len(r) == 1 else None
+def wpoke(addr, data):
+    n0 = len(sent); inbox.append((b'HTLMW' + struct.pack('<II', addr, len(data)) + data, PC)); frame()
+    r = [p for p, _ in sent[n0:] if p[4:5] == b'w']; return r[0] if len(r) == 1 else None
+cr0_before = E.mu.reg_read(UC_X86_REG_CR0) | 0x10000; E.mu.reg_write(UC_X86_REG_CR0, cr0_before); fl_before = E.mu.reg_read(UC_X86_REG_EFLAGS)
+k = kpoke(CODE_VA, bytes.fromhex('c20400'))
+check('K: write into game code -> k reply, status 0, bytes read back', k is not None and k[5:9] == struct.pack('<I', CODE_VA) and k[9] == 0 and k[10:] == bytes.fromhex('c20400'), k and k.hex())
+check('K: the code bytes changed (c20400 + the stock tail)', E.mem(CODE_VA, 6) == bytes.fromhex('c204008b5424'), E.mem(CODE_VA, 6).hex())
+check('K: CR0 (write protect set again) and EFLAGS (IF) restored', E.mu.reg_read(UC_X86_REG_CR0) == cr0_before and (E.mu.reg_read(UC_X86_REG_EFLAGS) & 0x200) == (fl_before & 0x200), (hex(E.mu.reg_read(UC_X86_REG_CR0)), hex(cr0_before)))
+k = kpoke(CODE_VA, CODE_STOCK[:3]); check('K: the original bytes back (restore path)', k is not None and k[9] == 0 and E.mem(CODE_VA, 6) == CODE_STOCK)
+g0 = E.mem(S['g_slow_pm'], 4)
+k = kpoke(S['g_slow_pm'], b'\x01\x02\x03\x04'); check('K: outside the image (the cave) -> status 1, nothing written, no bytes', k is not None and k[9] == 1 and len(k) == 10 and E.mem(S['g_slow_pm'], 4) == g0, k and k.hex())
+k = kpoke(0x1F125F, b'\x01\x02'); check('K: straddles the end of the image range -> status 1', k is not None and k[9] == 1)
+if UNMAPPED:
+    k = kpoke(UNMAPPED, b'\x90'); check('K: page not present (MmIsAddressValid) -> status 2, no access', k is not None and k[9] == 2 and len(k) == 10, k and k.hex())
+k = kpoke(CODE_VA, b'', 0); check('K: length 0 -> status 3', k is not None and k[9] == 3)
+k = kpoke(CODE_VA, b'\xCC' * 4, 52); check('K: length beyond the packet / 51 -> status 3, nothing written', k is not None and k[9] == 3 and E.mem(CODE_VA, 6) == CODE_STOCK)
+# address + length that wraps around 32 bits, and the boundaries of the allowed range
+k = kpoke(0xFFFFFFF0, b'\xAA' * 0x20); check('K: 0xFFFFFFF0 + len 0x20 (wraps to 0x10) -> status 1 "outside the image range", nothing written, no fault', k is not None and k[9] == 1 and len(k) == 10, k and k.hex())
+k = kpoke(0xFFFFFFFF, b'\xAA' * 2); check('K: 0xFFFFFFFF + 2 (wraps) -> status 1', k is not None and k[9] == 1 and len(k) == 10)
+k = kpoke(0x1F1260, b'\xAA'); check('K: one past the end of the range (0x1F1260, len 1) -> status 1', k is not None and k[9] == 1 and len(k) == 10)
+k = kpoke(0x1F1260 - 51 + 1, b'\xAA' * 51); check('K: 51 bytes ending one past the end -> status 1', k is not None and k[9] == 1 and len(k) == 10)
+try: last_b = E.mem(0x1F125F, 1)
+except Exception: last_b = None
+k = kpoke(0x1F125F, last_b if last_b else b'\x00')
+check('K: the last valid byte (0x1F125F, len 1) is NOT refused as out of range (status %s)' % (k[9] if k else None), k is not None and k[9] == (0 if last_b else 2) and (not last_b or E.mem(0x1F125F, 1) == last_b), k and k.hex())
+k = kpoke(CODE_VA, b'', 0); check('K: length 0 -> status 3 (again, after the wrap cases)', k is not None and k[9] == 3 and len(k) == 10)
+k = kpoke(CODE_VA, b'\xCC' * 51, 52); check('K: length 52 -> status 3, nothing written', k is not None and k[9] == 3 and E.mem(CODE_VA, 6) == CODE_STOCK)
+w = wpoke(0xFFFFFFF0, b'\xAA' * 0x20); check('W: a wrapping range is not readable: empty reply, no fault', w is not None and len(w) == 9)
+n0 = len(sent); inbox.append((b'HTLMM' + struct.pack('<II', 0xFFFFFFF0, 0x20), PC)); frame()
+pk = [p for p, _ in sent[n0:] if p[4:5] == b'm']; check('M: a wrapping range -> empty reply, no access', len(pk) == 1 and len(pk[0]) == 9)
+k = kpoke(CODE_VA, bytes.fromhex('c20400')); check('K: still works after the refusals (status 0)', k is not None and k[9] == 0)
+k = kpoke(CODE_VA, CODE_STOCK[:3]); check('K: restored again', k is not None and k[9] == 0 and E.mem(CODE_VA, 6) == CODE_STOCK)
+w = wpoke(CODE_VA, bytes.fromhex('c20400')); check('W into read-only code: refused (empty reply), nothing written (it used to fault)', w is not None and len(w) == 9 and E.mem(CODE_VA, 6) == CODE_STOCK, w and w.hex())
+w = wpoke(S['g_slow_pm'], struct.pack('<I', 555)); check('W outside the code: unchanged behaviour (written, read back)', E.r32(S['g_slow_pm']) == 555 and w is not None and w[9:13] == struct.pack('<I', 555))
+E.w32(S['g_slow_pm'], 1234)
 cmd(6, 0); frame()
 check('cmd 6: screenshot request flag', E.mem(S['OCC_telem_shot_req'], 1) == b'\x01')
 E.mu.mem_write(S['OCC_telem_shot_req'], b'\0')

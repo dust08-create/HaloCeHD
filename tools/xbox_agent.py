@@ -219,7 +219,9 @@ class Net:
             if k in (b'm', b'w') and len(data) >= 9:
                 addr = struct.unpack_from('<I', data, 5)[0]
                 if s.dumpq is not None and k == b'm': s.dumpq.put((addr, data[9:])); continue
-                s._notify('peek', (addr, data[9:])); continue
+                s._notify('peek' if k == b'm' else 'poke', (addr, data[9:])); continue   # a 'w' (poke) reply satisfies only a poke waiter and an 'm' only a peek waiter (waiters are keyed by address: a late 'm' reply of the read before a poke must not pass as the poke's read-back)
+            if k == b'k' and len(data) >= 10:                      # code poke reply: u32 addr, u8 status, bytes read back
+                s._notify('cpoke', (struct.unpack_from('<I', data, 5)[0], data[9], data[10:])); continue
             if len(data) < 16: continue
             magic, ver, n, bseq, tpu = struct.unpack_from('<IHHII', data, 0)
             if ver not in (1, 2, 3, 4) or len(data) != 16 + 64 * n: log('bad batch', ver, n, len(data)); continue
@@ -292,9 +294,20 @@ def c_poke(a):
     addr = int(str(a['addr']), 0); data = bytes.fromhex(a['hex'])
     if len(data) > 51: raise ValueError('poke <= 51 bytes')
     NET.send(b'W' + struct.pack('<II', addr, len(data)) + data)
-    r = NET.wait('peek', lambda d: d[0] == addr, a.get('timeout', 3))
+    r = NET.wait('poke', lambda d: d[0] == addr, a.get('timeout', 3))
     if r is None: raise RuntimeError('no reply')
     return {'addr': hex(addr), 'readback': r[1].hex()}
+CPOKE_STATUS = {1: 'outside the image range 0x10000..0x1F1260', 2: 'page not present (MmIsAddressValid)', 3: 'bad length (1..51 bytes)', 4: 'read-back differs from the written bytes'}
+def c_cpoke(a):
+    """write GAME CODE (CR0.WP cleared, interrupts off, on the console: src/dev/telem.c tl_codepoke; telem / study / ptagent builds only).
+    {'addr', 'hex' (<= 51 bytes)} -> {'addr', 'readback'}; a status other than 0 raises with its name (nothing is written for 1 / 2 / 3)"""
+    addr = int(str(a['addr']), 0); data = bytes.fromhex(a['hex'])
+    if not 1 <= len(data) <= 51: raise ValueError('cpoke 1..51 bytes')
+    NET.send(b'K' + struct.pack('<II', addr, len(data)) + data)
+    r = NET.wait('cpoke', lambda d: d[0] == addr, a.get('timeout', 3))
+    if r is None: raise RuntimeError('no reply (a console build without the code poke ignores the K packet: needs a telem / study / ptagent build with the code poke)')
+    if r[1]: raise RuntimeError('code poke %#x refused by the console: status %d %s' % (addr, r[1], CPOKE_STATUS.get(r[1], '?')))
+    return {'addr': hex(addr), 'readback': r[2].hex()}
 def c_slow(a):
     """{'percent': 191, 'mode': 0..7 (bit0 burn at every marker, bit1 minus L2-miss stalls, bit2 burn at every metered region's
     entry / exit = task 152, boot default 5; 1 = the pre-152 model), 'memcyc': cycles/miss}"""
@@ -745,7 +758,7 @@ def peek_bytes(addr, n, timeout=3):
     if r is None: raise RuntimeError('no peek reply at %x' % addr)
     return r[1]
 def poke_bytes(addr, data, timeout=3):
-    NET.send(b'W' + struct.pack('<II', addr, len(data)) + data); r = NET.wait('peek', lambda d: d[0] == addr, timeout)
+    NET.send(b'W' + struct.pack('<II', addr, len(data)) + data); r = NET.wait('poke', lambda d: d[0] == addr, timeout)
     if r is None: raise RuntimeError('no poke reply at %x' % addr)
     return r[1]
 _RES = ['480p', '480ana', '480wide', '720p', '1080i']
