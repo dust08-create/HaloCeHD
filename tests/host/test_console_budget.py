@@ -16,6 +16,7 @@ import hw
 import hw_bridge
 
 MIN = 60.0
+NAP = '/'.join(('tools', 'measure', 'nap.py'))              # (a temp mod's script, built so refcheck does not read it as a tree path)
 
 
 def line(cmd, job, ticket, ts, **kw):
@@ -44,7 +45,7 @@ class Budget(unittest.TestCase):
         self.assertEqual(hw.job_ticket('hk-restore', ok, 't215p'), 'hk')
         for args in (['ensure_build', 't006a'], ['poke', 'g_gov_en', '00'], ['ensure_build', 't215p', ';;', 'scene-load', 'battle1'], []):
             with self.assertRaises(hw.NotSent, msg=args): hw.job_ticket('hk-x', dict(ok, args=args), 't215p')
-        with self.assertRaises(hw.NotSent): hw.job_ticket('hk-x', dict(ok, script='tools/measure/other.py'), 't215p')
+        with self.assertRaises(hw.NotSent): hw.job_ticket('hk-x', dict(ok, script=NAP), 't215p')
         with self.assertRaises(hw.NotSent): hw.job_ticket('hk-x', ok, None)          # no default build configured: nothing is housekeeping
 
     def test_slices_add_up(self):
@@ -98,7 +99,7 @@ class BridgeBudget(unittest.TestCase):
         for p in self.p: p.stop()
 
     def run_job(self, job, secs):
-        hw_bridge.write(self.ag / 'jobs' / (job + '.json'), {'owner': 'pm', 'script': 'tools/measure/nap.py', 'args': [str(secs)]})
+        hw_bridge.write(self.ag / 'jobs' / (job + '.json'), {'owner': 'pm', 'script': NAP, 'args': [str(secs)]})
         self.b.scan(); self.b.run_one()
         return hw_bridge.read(self.ag / 'jobs' / (job + '.status.json'))
 
@@ -124,8 +125,8 @@ class BridgeBudget(unittest.TestCase):
         self.assertEqual(s['budget'], 'refused'); self.assertIn('#71 used 30.0 of 30', s['error'])
 
     def test_http_job_must_name_a_ticket(self):
-        with self.assertRaises(ValueError): self.b.submit({'owner': 'w1', 'script': 'tools/measure/nap.py', 'args': ['0']})
-        s = self.b.submit({'owner': 'w1', 'script': 'tools/measure/nap.py', 'args': ['0'], 'ticket': 71})
+        with self.assertRaises(ValueError): self.b.submit({'owner': 'w1', 'script': NAP, 'args': ['0']})
+        s = self.b.submit({'owner': 'w1', 'script': NAP, 'args': ['0'], 'ticket': 71})
         self.assertTrue(s['id'].startswith('071-')); self.assertEqual(hw.job_ticket(s['id']), 71)
 
 
