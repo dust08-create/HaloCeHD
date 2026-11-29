@@ -5,9 +5,10 @@
 //!
 //! Python is compared by its significant tokens (archcheck's tokenizer: names, numbers by value, strings by value,
 //! adjacent literals joined, operators, statement ends, block indentation) with the module / class / def docstrings
-//! dropped, where commentdiff.py compared `ast.dump`. That is stricter, never laxer: a change ast.dump also sees is
-//! seen, and a pure re-bracketing such as `(a)` for `a` is reported too; the diff body of a Python file lists tokens,
-//! not the AST dump.
+//! dropped, where commentdiff.py compared `ast.dump`. The two can disagree on literal spelling: tokens are stricter
+//! for `1.0` vs `1.00`, a trailing comma, a re-bracketing such as `(a)` for `a` and implicit concatenation split
+//! differently, and laxer for the `u''` prefix (`u'a'` equals `'a'` here, ast.dump differs). The diff body of a
+//! Python file lists tokens, not the AST dump.
 
 use std::path::{Path, PathBuf};
 

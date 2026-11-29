@@ -181,8 +181,8 @@ budget, tooling and C tasks) and `-o` identical; `ask --haiku` and 3 canned work
 identical (audit record with the date masked); `rules` identical on main and 7 faults; `commentdiff` identical on
 main, a comment-only edit and 3 C / asm faults; `paint` identical (stdout, map.html, paint-metrics.json) with a fake
 browser on 5 scenarios. Known difference: commentdiff compares Python files by tokens with the docstrings dropped
-(pylex), not `ast.dump`, so it is stricter (a moved inline body or reformatted expression counts) and its diff lines
-are tokens. tests/host/test_ctx_tools.py and test_commentdiff.py became Rust tests (crates/ctx tests/ctx.rs and unit
+(pylex), not `ast.dump`, so the two can disagree on literal spelling: stricter for `1.0` vs `1.00`, trailing commas,
+re-bracketing, a moved inline body and implicit concatenation; laxer for the `u''` prefix. Its diff lines are tokens. tests/host/test_ctx_tools.py and test_commentdiff.py became Rust tests (crates/ctx tests/ctx.rs and unit
 tests). The page template and views JavaScript stay data: template.rs, tools/ctx/views/*.js and shape.css.
 
 ## The repository checks
