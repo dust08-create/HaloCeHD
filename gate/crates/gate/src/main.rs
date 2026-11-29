@@ -420,9 +420,14 @@ fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let manifest = tree.join("gate/Cargo.toml").to_string_lossy().into_owned();
     let target = |sub: &str| tree.join("gate/target").join(sub).to_string_lossy().into_owned();
+    // 048i: the longest job of every gate run (about 110 s of compile from cold, 40 s of tests, alone), so it starts
+    // first; a fresh target dir gains nothing from incremental state or debug info (cold compile 136 -> 110 s, 1.5 GB ->
+    // 134 MB on disk)
     jobs.push(
-        Job::new("gate tests", &[&cargo, "test", "--workspace", "--manifest-path", &manifest], tree, 50)
-            .env("CARGO_TARGET_DIR", &target("selftest")),
+        Job::new("gate tests", &[&cargo, "test", "--workspace", "--manifest-path", &manifest], tree, 200)
+            .env("CARGO_TARGET_DIR", &target("selftest"))
+            .env("CARGO_INCREMENTAL", "0")
+            .env("CARGO_PROFILE_DEV_DEBUG", "0"),
     );
     if !changed.iter().any(|f| f.starts_with("gate/")) {
         rows.push(Row::new("gate clippy", Verdict::Skip, "nothing under gate/ changed"));
@@ -430,7 +435,7 @@ fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec
     }
     let clippy =
         [&cargo, "clippy", "--workspace", "--all-targets", "--manifest-path", &manifest, "--", "-D", "warnings", "-F", "unsafe_code"];
-    jobs.push(Job::new("gate clippy", &clippy, tree, 40).env("CARGO_TARGET_DIR", &target("clippy")));
+    jobs.push(Job::new("gate clippy", &clippy, tree, 60).env("CARGO_TARGET_DIR", &target("clippy")).env("CARGO_INCREMENTAL", "0"));
     let deps = |f: &String| f.ends_with("Cargo.toml") || f.ends_with("Cargo.lock") || f.ends_with("deny.toml");
     if changed.iter().any(|f| f.starts_with("gate/") && deps(f)) {
         let deny = [&cargo, "deny", "--manifest-path", &manifest, "check", "bans", "licenses", "sources"];

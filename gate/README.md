@@ -43,7 +43,7 @@ checkout when head is its HEAD (uncommitted changes are noted), else a temporary
 | seamtab, refcheck, re lint | `gate check seamtab` (src/seam_tab.h equals what tools/seam_progs.toml and the seam2 submission assemble to), `gate check refs` (authored file references resolve), `gate check relint` (re/names.tsv rows and its coverage of the named src/stock/stock.h symbols); crates/checks, Rust since 048g (were seam_gen.py --check, refcheck.py, re.py lint) | always |
 | fragcheck | `gate check frag` on merge-base..head (crates/checks frag, was tools/ctx/fragcheck.py): duplicate bodies, helper stems, new or grown resources without notes, GPU pushes outside an ownership region, stale living docs; a FAIL finding fails, WARN findings pass and are listed | always |
 | host test_* | each tests/host/test_*.py module as its own job (`python3 -m unittest discover -s tests/host -p <file>`) | always |
-| gate tests | `cargo test --workspace` of this workspace (the checks' unit tests) | always |
+| gate tests | `cargo test --workspace` of this workspace (the checks' unit tests), with `CARGO_INCREMENTAL=0` and `CARGO_PROFILE_DEV_DEBUG=0` (a fresh target dir: cold compile 136 -> 110 s alone, 048i) | always |
 | gate clippy | `cargo clippy --workspace --all-targets -- -D warnings -F unsafe_code` (pedantic) | a gate/ file changed |
 | gate deny | `cargo deny check bans licenses sources` | a gate/ Cargo.toml, Cargo.lock or deny.toml changed |
 | build / bytes | release, telem and playtest+agent of base and head; size and differing bytes per flavour | product code changed (head alone when only a KEEP emulator suite needs it) |
@@ -124,8 +124,8 @@ image, `.map` or `.syms`, or a failed build it needs: FAIL.
 | hang | KEEP | telem 5.0, ptagent 5.0 | the boot guard and watchdog are the recovery from a build that hangs or crashes before telemetry |
 | mem64 | KEEP | telem 0.8 | boot-time pools over the stock 64 MB wall fail at boot, before telemetry |
 | pbc | KEEP | release 0.6, telem 0.8 | a push-buffer JUMP replayed before GET passed corrupts the push buffer: a GPU lock-up |
-| playtest | KEEP | ptagent 360 (145 in an idle gate) | pt_boot installs the #UD IDT gate and the XAPI crash filter writes the crash folders: a broken gate or filter turns a crash into a triple fault or a lost report (BUG-003); no section filter exists, so the whole suite runs, on ptagent only |
-| telem | KEEP | telem 110, ptagent 107 | the telemetry protocol is the only report and the agent's upload path |
+| playtest | KEEP | ptagent 37 alone, 59 in a cold gate (048i: the privileged-instruction hook filtered in C; was 248 alone, 395-820 in a gate) | pt_boot installs the #UD IDT gate and the XAPI crash filter writes the crash folders: a broken gate or filter turns a crash into a triple fault or a lost report (BUG-003); no section filter exists, so the whole suite runs, on ptagent only |
+| telem | KEEP | telem 29, ptagent 28 alone (048i: the INT 0x80 virtual TSC in C; were 124 / 120) | the telemetry protocol is the only report and the agent's upload path |
 | xnet | KEEP | telem 0.4, ptagent 0.4 | the telemetry frame through Halo's real XNet: if it breaks, the PC hears nothing |
 | bug042 | STRIP | telem 0.2, study 0.2, ptagent 0.4 | dev probes; telemetry and the screen show a wrong stop or clear |
 | cbsp | STRIP | release 4.6, telem 10.6, playtest 4.8, ptagent 5.4 | collision BSP equivalence; gameplay the console shows |
