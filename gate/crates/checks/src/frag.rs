@@ -131,21 +131,39 @@ pub struct Finding {
 }
 
 /// `living_doc_findings`: WARN when a module's files changed and its living doc (present at head) did not.
-fn living_doc(root: &Path, base: &str, head: &str, head_sources: &BTreeMap<String, String>) -> Vec<Finding> {
-    let Ok(text) = git(root, &["show", &format!("{head}:{LIVE}modules.json")]) else { return vec![] };
-    let Ok(serde_json::Value::Object(modules)) = serde_json::from_slice::<serde_json::Value>(&text) else { return vec![] };
+/// No modules.json at head: no findings. A modules.json that is not a JSON object of glob lists fails closed (Python
+/// returned no findings for bad JSON and crashed on a list); a glob given as one string is matched character by
+/// character, as Python's `for g in globs` did (so it warns).
+fn living_doc(root: &Path, base: &str, head: &str, head_sources: &BTreeMap<String, String>) -> Result<Vec<Finding>, String> {
+    let Ok(text) = git(root, &["show", &format!("{head}:{LIVE}modules.json")]) else { return Ok(vec![]) };
+    let modules = match serde_json::from_slice::<serde_json::Value>(&text) {
+        Ok(serde_json::Value::Object(m)) => m,
+        Ok(_) => return Err(format!("{LIVE}modules.json is not an object of module -> glob list")),
+        Err(e) => return Err(format!("{LIVE}modules.json: {e}")),
+    };
+    let mut globs_of: BTreeMap<&String, Vec<String>> = BTreeMap::new();
+    for (module, v) in &modules {
+        let globs = match v {
+            serde_json::Value::String(s) => s.chars().map(String::from).collect(),
+            serde_json::Value::Array(a) => a
+                .iter()
+                .map(|g| {
+                    g.as_str().map(str::to_owned).ok_or_else(|| format!("{LIVE}modules.json: module {module}: a glob that is not a string"))
+                })
+                .collect::<Result<_, _>>()?,
+            _ => return Err(format!("{LIVE}modules.json: module {module}: globs are not a list")),
+        };
+        globs_of.insert(module, globs);
+    }
     let changed: Vec<String> = git(root, &["diff", "--name-only", "--no-renames", "-z", base, head])
         .map(|o| o.split(|b| *b == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).into_owned()).collect())
         .unwrap_or_default();
-    let mut sorted: Vec<(&String, &serde_json::Value)> = modules.iter().collect();
-    sorted.sort_by(|a, b| a.0.cmp(b.0));
     let mut out = Vec::new();
-    for (module, globs) in sorted {
+    for (module, globs) in globs_of {
         let doc = format!("{LIVE}{module}.md");
         if !head_sources.contains_key(&doc) || changed.contains(&doc) {
             continue;
         }
-        let globs: Vec<&str> = globs.as_array().map(|a| a.iter().filter_map(serde_json::Value::as_str).collect()).unwrap_or_default();
         let hits: Vec<&String> = changed.iter().filter(|c| globs.iter().any(|g| index::fnmatch(c, g))).collect();
         if let Some(first) = hits.first() {
             out.push(Finding {
@@ -164,7 +182,7 @@ fn living_doc(root: &Path, base: &str, head: &str, head_sources: &BTreeMap<Strin
             });
         }
     }
-    out
+    Ok(out)
 }
 
 fn body_hash(s: &Sym) -> String {
@@ -680,7 +698,7 @@ pub fn run(root: &Path, base: &str, head: &str) -> Result<Outcome, String> {
     let (ho, hsrc) = tree(root, head)?;
     let bix = index::build(root, Some(&bsrc))?;
     let hix = index::build(root, Some(&hsrc))?;
-    let extra = living_doc(root, &bo, &ho, &hsrc);
+    let extra = living_doc(root, &bo, &ho, &hsrc)?;
     let findings = compare(&bix, &hix, &added_notes(&bsrc, &hsrc), extra);
     Ok(Outcome { base: bo, head: ho, findings })
 }
@@ -1003,6 +1021,31 @@ mod tests {
         r.git(&["worktree", "add", "-q", "--detach", &linked.display().to_string(), &head]);
         assert_eq!(run(&linked, &r.base, "HEAD").unwrap().status(), "WARN");
         let _ = std::fs::remove_dir_all(&linked);
+    }
+
+    /// 048g review: a malformed modules.json fails closed; a glob given as one string warns, as Python did.
+    #[test]
+    fn malformed_modules_json_fails_closed() {
+        let r = Repo::new("mods");
+        r.put("docs/modules/geaa.md", "# GEAA\n");
+        r.put("src/seam_x.c", "int seam_x(void) { return 1; }\n");
+        let base = r.commit();
+        r.put("src/seam_x.c", "int seam_x(void) { return 2; }\n");
+        for (json, err) in [
+            ("[\"src/seam*.c\"]\n", "not an object"),
+            ("{\"geaa\": 3}\n", "not a list"),
+            ("{\"geaa\": [\"src/*\", 4]}\n", "not a string"),
+            ("{\"geaa\": [\n", "modules.json"),
+        ] {
+            r.put("docs/modules/modules.json", json);
+            let head = r.commit();
+            let e = run(&r.t.0, &base, &head).err().unwrap_or_default();
+            assert!(e.contains(err), "{json}: {e}");
+        }
+        r.put("docs/modules/modules.json", "{\"geaa\": \"src/seam*.c\"}\n");
+        let head = r.commit();
+        let o = run(&r.t.0, &base, &head).unwrap();
+        assert_eq!(rule(&o, "living_doc_stale").len(), 1, "a string glob matches character by character ('*')");
     }
 
     #[test]

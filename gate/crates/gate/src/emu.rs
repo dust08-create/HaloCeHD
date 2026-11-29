@@ -183,11 +183,11 @@ static FROM: LazyLock<Regex> =
 static JOIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"os\.path\.join\(").expect("join"));
 static SLASH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"[\w)\]]\s*((?:/\s*['"][\w.-]+['"]\s*)+)"#).expect("slash"));
 static PIECE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^\s*['"]([\w./-]+)['"]\s*$"#).expect("piece"));
-static COMPILE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|[^\w.])(?:exec|compile)\(").expect("compile"));
-/// The words exec / compile outside a quoted mode argument (`'exec'`) or a method (`re.compile`).
-static EXEC_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?:^|[^\w.'"])(?:exec|compile)\b"#).expect("exec word"));
-/// Loaders the scan cannot follow: any use fails closed.
-const OPAQUE: [&str; 5] = ["__import__(", "runpy", "spec_from_file_location", "SourceFileLoader", "load_source"];
+/// Every exec / compile / eval word, quoted, an attribute or a name.
+static EXEC_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:exec|compile|eval)\b").expect("exec word"));
+/// Loaders the scan cannot follow: any mention fails closed (`__import__` spelled any way, `getattr(builtins,
+/// '__import__')` included).
+const OPAQUE: [&str; 5] = ["__import__", "runpy", "spec_from_file_location", "SourceFileLoader", "load_source"];
 
 /// The text inside the parentheses that open at `open` (the byte after `(`), balanced, brackets inside quoted
 /// strings not counted; None when unbalanced.
@@ -383,22 +383,51 @@ fn followable(text: &str, resolve: &dyn Fn(&str) -> Option<String>) -> Result<()
     if IMPORT_MODULE.find_iter(text).count() != IMPORT_MODULE_LIT.find_iter(text).count() {
         return Err(" uses import_module other than as a call with a literal name, which the helper scan cannot follow".into());
     }
-    if let Some(m) = EXEC_WORD.find_iter(text).find(|m| !text[m.end()..].trim_start().starts_with('(')) {
-        return Err(format!(
-            ":{} uses exec / compile other than as a call on a literal .py file of the tree, which the helper scan cannot follow",
-            line(m.start())
-        ));
-    }
-    for m in COMPILE.find_iter(text) {
-        match call_args(text, m.end()).and_then(|a| exec_source(text, split_args(a)[0], 0)) {
+    let refuse = |at: usize, w: &str| {
+        Err(format!(":{} uses {w} other than as a call on a literal .py file of the tree, which the helper scan cannot follow", line(at)))
+    };
+    // calls first: a validated compile( call's own mode argument ('exec', 'eval') is the only quoted use allowed
+    let mut modes: Vec<(usize, usize)> = Vec::new();
+    let mut quoted = Vec::new();
+    for m in EXEC_WORD.find_iter(text) {
+        let before = text[..m.start()].chars().next_back();
+        let after = text[m.end()..].chars().next();
+        if matches!(before, Some('\'' | '"')) && before == after {
+            quoted.push(m);
+            continue;
+        }
+        if before == Some('.') {
+            // re.compile is a regex, not code; any other attribute (builtins.exec, x.eval) fails closed
+            let recv = text[..m.start() - 1].rsplit(|c: char| !(c.is_alphanumeric() || c == '_')).next().unwrap_or("");
+            if m.as_str() == "compile" && recv == "re" {
+                // its pattern may spell the words ('exec'); they are text, not a mode
+                let rest = &text[m.end()..];
+                if let Some(args) = rest.strip_prefix('(').and_then(|_| call_args(text, m.end() + 1)) {
+                    modes.push((m.end() + 1, m.end() + 1 + args.len()));
+                }
+                continue;
+            }
+            return refuse(m.start(), m.as_str());
+        }
+        let rest = &text[m.end()..];
+        let gap = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+        if !rest[gap..].starts_with('(') {
+            return refuse(m.start(), m.as_str());
+        }
+        let open = m.end() + gap + 1;
+        let Some(args) = call_args(text, open) else { return refuse(m.start(), m.as_str()) };
+        match exec_source(text, split_args(args)[0], 0) {
             Some(lit) if resolve(&lit).is_some() => {}
             Some(lit) => return Err(format!(" names {lit}, which is not a file of the tree")),
-            None => {
-                return Err(format!(
-                    ":{} calls exec( / compile( on code that is not a literal .py file of the tree, which the helper scan cannot follow",
-                    line(m.start())
-                ));
-            }
+            None => return refuse(m.start(), m.as_str()),
+        }
+        if m.as_str() == "compile" {
+            modes.push((open, open + args.len()));
+        }
+    }
+    for m in quoted {
+        if !modes.iter().any(|&(a, b)| a <= m.start() && m.end() <= b) {
+            return refuse(m.start(), m.as_str());
         }
     }
     Ok(())
@@ -1040,7 +1069,7 @@ gpu = "visual"
         t.write("tests/emu_c.py", "exec(open('emu_gone.py').read())\n");
         assert!(closure(&t.0, "tests/emu_c.py").unwrap_err().contains("emu_gone.py"));
         t.write("tests/emu_d.py", "exec(compile(src, 'x', 'exec'))\n");
-        assert!(closure(&t.0, "tests/emu_d.py").unwrap_err().contains("exec("));
+        assert!(closure(&t.0, "tests/emu_d.py").unwrap_err().contains("uses exec"));
         t.write("tests/emu_e.py", "import importlib\nm = importlib.import_module(name)\n");
         assert!(closure(&t.0, "tests/emu_e.py").unwrap_err().contains("literal name"));
         t.write("tests/emu_f.py", "m = __import__('x')\n");
@@ -1072,8 +1101,8 @@ gpu = "visual"
         assert!(c.contains("tools/re/names.tsv"), "{c:?}");
         // a joined .py that names no file, and exec / compile of something the scan cannot name, fail
         assert!(ok("emu_j4", "exec(open(os.path.join(HERE, 'tools', 'gone.py')).read())\n").unwrap_err().contains("tools/gone.py"));
-        assert!(ok("emu_j5", "exec(open(os.path.join(HERE, name)).read())\n").unwrap_err().contains("exec("));
-        assert!(ok("emu_j6", "code = compile(text, fn, 'exec')\n").unwrap_err().contains("compile("));
+        assert!(ok("emu_j5", "exec(open(os.path.join(HERE, name)).read())\n").unwrap_err().contains("uses exec"));
+        assert!(ok("emu_j6", "code = compile(text, fn, 'exec')\n").unwrap_err().contains("uses compile"));
         // re.compile is not code loading
         assert!(ok("emu_j7", "import re\nR = re.compile(r'x')\n").is_ok());
         // package imports: from tools import x, from pkg import sub, relative imports
@@ -1111,6 +1140,9 @@ gpu = "visual"
             "import importlib\nim = importlib.import_module\nm = im('fatx_sim')\n",
             "import importlib\nm = getattr(importlib, 'import_module')('fatx_sim')\n",
             "import importlib\nm = list(map(importlib.import_module, ['fatx_sim']))\n",
+            "import importlib\nm = importlib.import_module ('fatx_sim')\n",
+            "import importlib\nm = getattr(importlib, \"import_module\")('fatx_sim')\n",
+            "import importlib\nm = importlib.import_module(name)\n",
         ] {
             assert!(ok("emu_i2", body).unwrap_err().contains("import_module other than"), "{body}");
         }
@@ -1147,8 +1179,34 @@ gpu = "visual"
             "exec(open(p).read())\n",
             "f = exec\nexec(sys.stdin.read())\n",
             "c = compile(tree, '<x>', 'eval')\n",
+            // review 048g round 1: spacing, attribute and getattr spellings of exec / compile / eval fail closed
+            "exec (open(p).read())\n",
+            "exec\t(src)\n",
+            "import builtins\nbuiltins.exec(src)\n",
+            "getattr(builtins, 'exec')(src)\n",
+            "getattr(builtins, \"exec\")(src)\n",
+            "builtins.compile(src, 'x', 'exec')\n",
+            "getattr(builtins, 'compile')(src, 'x', 'exec')\n",
+            "eval(src)\n",
+            "eval (src)\n",
+            "x = builtins.eval(src)\n",
+            "getattr(builtins, 'eval')(src)\n",
+            "e = eval\ne(src)\n",
+            "exec(open(os.path.join(HERE, 'emu_res.py')).read(), {'how': 'exec'})\n",
         ] {
             assert!(ok("emu_x2", body).unwrap_err().contains("literal .py file"), "{body}");
+        }
+        // with the literal file behind them, the spaced and eval forms are followed
+        for body in [
+            "exec (open(os.path.join(HERE, 'emu_res.py')).read())\n",
+            "eval(open(os.path.join(HERE, 'emu_res.py')).read())\n",
+            "import re\nR = re.compile(r'exec')\n",
+        ] {
+            assert!(ok("emu_x4", body).unwrap().contains("tests/emu_res.py") || body.contains("re.compile"), "{body}");
+        }
+        // __import__ in any spelling is opaque
+        for body in ["m = __import__ ('x')\n", "m = getattr(builtins, '__import__')('x')\n", "m = builtins.__import__('x')\n"] {
+            assert!(ok("emu_x5", body).unwrap_err().contains("__import__"), "{body}");
         }
         // a literal .py that is not in the tree names the file
         assert!(ok("emu_x3", "src = open(os.path.join(HERE, 'emu_nope.py')).read()\nexec(src)\n").unwrap_err().contains("emu_nope.py"));
