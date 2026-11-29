@@ -332,7 +332,7 @@ pub fn select(
 }
 
 /// The product fingerprint of one suite run: sha256 over the suite and flavour, the image and its symbols with every
-/// occurrence of the build tag masked (builds::mask, as the byte comparison does), the stock xbe and each closure file
+/// occurrence of the build tag masked (`builds::mask`, as the byte comparison does), the stock xbe and each closure file
 /// (path and bytes). The map is not hashed: its header names a random temporary directory; the symbols carry the
 /// addresses.
 #[must_use]
@@ -412,7 +412,6 @@ pub fn judge(code: Option<i32>, out: &str) -> Result<(), String> {
 }
 
 /// `gate emu-list [--root DIR]`: the table as the gate reads it, each KEEP suite with the helper files it derives.
-#[must_use]
 pub fn list_cmd(root: &Path) -> ExitCode {
     let (t, _) = match load(root) {
         Ok(x) => x,
