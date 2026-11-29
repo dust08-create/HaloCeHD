@@ -228,6 +228,9 @@ fn gate(o: &Opts) -> Result<bool, String> {
         let wt = cache.join("wt").join(format!("head-{}-{}", short(&head), std::process::id()));
         std::fs::create_dir_all(cache.join("wt")).map_err(|e| e.to_string())?;
         git::worktree_add(&root, &wt, &head)?;
+        if let Err(e) = builds::copy_stock(&root, &wt) {
+            println!("note: head worktree without the stock xbe ({e}): host tests that build will fail");
+        }
         head_wt = Some(wt.clone());
         wt
     };
