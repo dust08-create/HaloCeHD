@@ -171,7 +171,7 @@ pub fn load(tree: &Path) -> Result<(Table, Modules), String> {
     let t = parse(&text)?;
     let modules = codemap::descr::modules(tree).map_err(|e| format!("{MODULES}: {e}"))?;
     let mut bad = validate(&t, &on_disk(tree)?, &modules);
-    bad.extend(loads_stale(tree));
+    bad.extend(loads_stale(tree, LOAD_SITES));
     if bad.is_empty() { Ok((t, modules)) } else { Err(bad.join("; ")) }
 }
 
@@ -188,7 +188,19 @@ static PIECE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^\s*['"]([\w./-]+
 static EXEC_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:exec|compile|eval)\b").expect("exec word"));
 /// Loaders the scan cannot follow: any mention fails closed (`__import__` spelled any way, `getattr(builtins,
 /// '__import__')` included).
-const OPAQUE: [&str; 5] = ["__import__", "runpy", "spec_from_file_location", "SourceFileLoader", "load_source"];
+const OPAQUE: [&str; 11] = [
+    "__import__",
+    "runpy",
+    "spec_from_file_location",
+    "SourceFileLoader",
+    "load_source",
+    "module_from_spec",
+    "exec_module",
+    "load_module",
+    "InteractiveInterpreter",
+    "InteractiveConsole",
+    "pythonapi",
+];
 
 /// The text inside the parentheses that open at `open` (the byte after `(`), balanced, brackets inside quoted
 /// strings not counted; None when unbalanced.
@@ -376,7 +388,7 @@ fn normal(p: &Path) -> Option<String> {
 /// Fails (with the rest of a `{file}...` message) when `text` loads code the scan cannot follow: an opaque loader,
 /// `import_module` other than a call with a literal name, `exec` / `compile` named but not called (`f = exec`), or an
 /// `exec(` / `compile(` whose code is not a literal `.py` file `resolve` finds in the tree.
-fn followable(text: &str, resolve: &dyn Fn(&str) -> Option<String>, allowed: &BTreeSet<&str>) -> Result<(), String> {
+fn followable(text: &str, resolve: &dyn Fn(&str) -> Option<String>, path: &str, sites: &[Site]) -> Result<(), String> {
     let line = |at: usize| text[..at].matches('\n').count() + 1;
     if let Some(t) = OPAQUE.iter().find(|t| text.contains(*t)) {
         return Err(format!(" loads code through {t}, which the helper scan cannot follow"));
@@ -387,8 +399,8 @@ fn followable(text: &str, resolve: &dyn Fn(&str) -> Option<String>, allowed: &BT
     let refuse = |at: usize, w: &str| {
         Err(format!(":{} uses {w} other than as a call on a literal .py file of the tree, which the helper scan cannot follow", line(at)))
     };
-    if let Some((at, _, why)) = dynamic_loads(text).into_iter().find(|h| !allowed.contains(h.1)) {
-        return Err(format!(":{} {why}, which the helper scan cannot follow (or a reasoned line in {LOADS})", line(at)));
+    if let Some((at, _, why)) = dynamic_loads(text).into_iter().find(|&(at, kind, _)| !pinned(sites, path, kind, line_at(text, at))) {
+        return Err(format!(":{} {why}, which the helper scan cannot follow (or a reviewed site in emu.rs LOAD_SITES)", line(at)));
     }
     // calls first: the only quoted use allowed is a validated compile( call's third argument, exactly 'exec',
     // 'eval' or 'single' (its byte span, quotes included)
@@ -441,21 +453,32 @@ fn followable(text: &str, resolve: &dyn Fn(&str) -> Option<String>, allowed: &BT
     Ok(())
 }
 
-/// Ways to reach a loader the word scan cannot see, each failing closed: any `builtins` / `__builtins__`, `getattr(`
-/// with a name that is not one plain string literal, a loader name built with `.lower()` / `.upper()`, `zipimport`,
-/// `pickle` / `marshal` loads, and a process started with `sys.executable` or an argv that is not a literal (a list
-/// or tuple of string literals, or one string literal). Returns (byte offset, what).
+/// Ways to reach a loader the word scan cannot see, each failing closed, every site reported (kind, then what):
+/// - `mention`: `builtins` / `__builtins__`, `zipimport`, `pickle` / `marshal` / `dill` loads, `Unpickler`;
+/// - `getattr`: a `getattr(` whose name is not one plain string literal, or a literal naming a loader (`'system'`);
+/// - `case`: a loader name built with `.lower()` / `.upper()`;
+/// - `spawn`: a process function (`subprocess.*`, `os.system` / `popen` / `exec*` / `spawn*`) named without a call,
+///   or called with any argument that is not literal (a string, or a list / tuple of strings), with `sys.executable`
+///   or a literal naming an interpreter or shell, or with a keyword outside [`SPAWN_KW`];
+/// - `module`: a loader module ([`LOADER_MOD`]) imported under another name, a loader name or `*` imported from one
+///   (`from os import system`, `from pickle import loads`), one of its dunder attributes, or the module used bare
+///   (`m = subprocess`, `sys.modules['os']`).
+///
+/// Returns (byte offset, kind, what).
 fn dynamic_loads(text: &str) -> Vec<(usize, &'static str, String)> {
     let mut out = Vec::new();
-    for word in ["builtins", "zipimport", "pickle.load", "marshal.load", "cPickle", "dill.load"] {
-        if let Some(at) = text.find(word) {
-            out.push((at, "mention", format!("mentions {word}")));
-        }
+    for word in ["builtins", "zipimport", "pickle.load", "marshal.load", "cPickle", "dill.load", "Unpickler"] {
+        out.extend(text.match_indices(word).map(|(at, _)| (at, "mention", format!("mentions {word}"))));
     }
     for m in GETATTR.find_iter(text) {
         let name = call_args(text, m.end()).map(split_args).and_then(|a| a.get(1).map(|s| s.trim().to_owned()));
-        if !name.as_deref().is_some_and(|n| PLAIN_STR.is_match(n)) {
-            out.push((m.start(), "getattr", "calls getattr( with a computed name".into()));
+        match name {
+            Some(n) if PLAIN_STR.is_match(&n) => {
+                if LOADER_NAME.is_match(&n[1..n.len() - 1]) {
+                    out.push((m.start(), "getattr", format!("calls getattr( with the loader name {n}")));
+                }
+            }
+            _ => out.push((m.start(), "getattr", "calls getattr( with a computed name".into())),
         }
     }
     let mut at = 0;
@@ -466,52 +489,139 @@ fn dynamic_loads(text: &str) -> Vec<(usize, &'static str, String)> {
         at += l.len();
     }
     for m in SPAWN.find_iter(text) {
-        let argv = call_args(text, m.end()).map(|a| split_args(a)[0].trim().to_owned()).unwrap_or_default();
-        let literal = PLAIN_STR.is_match(&argv)
-            || (argv.len() >= 2
-                && matches!((argv.as_bytes()[0], argv.as_bytes()[argv.len() - 1]), (b'[', b']') | (b'(', b')'))
-                && split_args(&argv[1..argv.len() - 1]).iter().map(|s| s.trim()).filter(|s| !s.is_empty()).all(|s| PLAIN_STR.is_match(s)));
-        if !literal || argv.contains("sys.executable") {
-            let what =
-                format!("starts a process ({}) with sys.executable or an argv that is not literal", m.as_str().trim_end_matches('('));
-            out.push((m.start(), "spawn", what));
+        let rest = &text[m.end()..];
+        let gap = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+        let why = if rest[gap..].starts_with('(') {
+            call_args(text, m.end() + gap + 1).map_or(Some("an unbalanced call"), spawn_args)
+        } else {
+            Some("no call (the function is passed around or replaced)")
+        };
+        if let Some(why) = why {
+            out.push((m.start(), "spawn", format!("starts a process ({}) with {why}", m.as_str())));
+        }
+    }
+    out.extend(module_uses(text));
+    out
+}
+
+/// Why a process call's arguments are not plainly literal, or None: every positional argument is a string literal or a
+/// list / tuple of them, none names an interpreter or shell (or `-c` code through one), no `sys.executable`, and
+/// keywords only from [`SPAWN_KW`].
+fn spawn_args(args: &str) -> Option<&'static str> {
+    if PY_WORD.is_match(args) {
+        return Some("sys.executable or a literal naming a Python interpreter");
+    }
+    for a in split_args(args).into_iter().map(str::trim).filter(|a| !a.is_empty()) {
+        if let Some(c) = KEYWORD.captures(a) {
+            if !SPAWN_KW.contains(&&c[1]) {
+                return Some("a keyword argument outside the plain ones (executable=, shell=, env= ...)");
+            }
+            continue;
+        }
+        let items: Vec<&str> = match (a.as_bytes()[0], a.as_bytes()[a.len() - 1]) {
+            (b'[', b']') | (b'(', b')') if a.len() >= 2 => {
+                split_args(&a[1..a.len() - 1]).into_iter().map(str::trim).filter(|s| !s.is_empty()).collect()
+            }
+            _ => vec![a],
+        };
+        if !items.iter().all(|s| PLAIN_STR.is_match(s)) {
+            return Some("an argument that is not literal");
+        }
+        if items.iter().any(|s| s[1..s.len() - 1].split_whitespace().any(|w| SPAWN_INTERP.is_match(w.rsplit('/').next().unwrap_or(w)))) {
+            return Some("a literal naming an interpreter or shell");
+        }
+    }
+    None
+}
+
+/// The `module` hits of [`dynamic_loads`]: each use of a [`LOADER_MOD`] name must be an attribute (`os.path`, not a
+/// dunder) or a plain `import m` / `from m import name` statement; an alias, a loader name or `*` from it, a bare use
+/// fails.
+fn module_uses(text: &str) -> Vec<(usize, &'static str, String)> {
+    let mut out = Vec::new();
+    for m in LOADER_MOD.find_iter(text) {
+        let (s, e, name) = (m.start(), m.end(), m.as_str());
+        if text[..s].ends_with('.') {
+            continue; // an attribute of something else (`x.os`)
+        }
+        if let Some(attr) = text[e..].strip_prefix('.') {
+            if attr.starts_with("__") {
+                out.push((s, "module", format!("reaches a dunder attribute of {name}")));
+            }
+            continue;
+        }
+        let ls = text[..s].rfind(['\n', ';']).map_or(0, |i| i + 1);
+        let le = text[e..].find(['\n', ';']).map_or(text.len(), |i| e + i);
+        let stmt = text[ls..le].trim();
+        let why = if let Some(items) = stmt.strip_prefix("import ") {
+            items
+                .split(',')
+                .map(str::split_whitespace)
+                .any(|mut w| w.next() == Some(name) && w.next().is_some())
+                .then(|| format!("imports {name} under another name"))
+        } else if let Some((from, names)) = stmt.strip_prefix("from ").and_then(|r| r.split_once(" import ")) {
+            let from = from.trim();
+            if from != name && !from.starts_with(&format!("{name}.")) {
+                Some(format!("imports a name {name} from {from}"))
+            } else {
+                let bad = names
+                    .split(',')
+                    .filter_map(|n| n.trim_matches(|c: char| c == '(' || c == ')' || c.is_whitespace()).split_whitespace().next())
+                    .find(|n| *n == "*" || LOADER_NAME.is_match(n) || (name != "os" && name != "importlib" && !SAFE_FROM.contains(n)));
+                bad.map(|n| format!("imports the loader name {n} from {from}"))
+            }
+        } else {
+            Some(format!("uses the module {name} bare (an alias, an argument, a string)"))
+        };
+        if let Some(why) = why {
+            out.push((s, "module", why));
         }
     }
     out
 }
 
-/// The dynamic-load hits the scan allows, by file and kind (`mention`, `getattr`, `case`, `spawn`): each line
-/// `path<TAB>kind<TAB>reason`. It may only shrink (the lang check), and an entry that no longer matches a hit fails
-/// the emu table.
-pub const LOADS: &str = "gate/emu_loads_baseline.txt";
+/// A dynamic-load site the scan allows after review: (path, kind, the hit's line trimmed, why). Any hit not pinned
+/// here fails; an entry that matches no hit fails the emu table (stale). Being Rust, a new entry is reviewed code.
+pub type Site = (&'static str, &'static str, &'static str, &'static str);
 
-/// (path, kind) pairs of [`LOADS`] at `tree` (a missing file is an empty list).
-///
-/// # Errors
-/// A line without a path, kind and reason.
-pub fn loads_baseline(text: &str) -> Result<BTreeSet<(String, String)>, String> {
-    let mut out = BTreeSet::new();
-    for (i, l) in text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty() && !l.starts_with('#')) {
-        let cells: Vec<&str> = l.split('\t').collect();
-        if cells.len() != 3 || cells.iter().any(|c| c.trim().is_empty()) || !["mention", "getattr", "case", "spawn"].contains(&cells[1]) {
-            return Err(format!("{LOADS}:{}: want path<TAB>mention|getattr|case|spawn<TAB>reason", i + 1));
-        }
-        out.insert((cells[0].to_owned(), cells[1].to_owned()));
-    }
-    Ok(out)
+/// The reviewed sites (048g).
+pub const LOAD_SITES: &[Site] = &[
+    (
+        "tests/emu_d3d_rt.py",
+        "getattr",
+        "lhfp = [UC_X86_REG_FPCW, UC_X86_REG_FPSW, UC_X86_REG_FPTAG] + [getattr(sys.modules['unicorn.x86_const'], 'UC_X86_REG_FP%d' % j) for j in range(8)]",
+        "unicorn register constants by name; loads no code",
+    ),
+    (
+        "tests/uc_native.py",
+        "spawn",
+        "try: p = subprocess.run([cc, '-O2', '-shared', '-fPIC', '-o', tmp, src], capture_output=True, text=True)",
+        "builds the native helper with the C compiler; runs no Python",
+    ),
+];
+
+/// The trimmed line of `text` holding byte `at`.
+fn line_at(text: &str, at: usize) -> &str {
+    let s = text[..at].rfind('\n').map_or(0, |i| i + 1);
+    let e = text[at..].find('\n').map_or(text.len(), |i| at + i);
+    text[s..e].trim()
 }
 
-/// Every [`LOADS`] entry still names a hit (the list cannot keep a stale allowance).
-fn loads_stale(tree: &Path) -> Vec<String> {
-    let text = fs::read_to_string(tree.join(LOADS)).unwrap_or_default();
-    match loads_baseline(&text) {
-        Err(e) => vec![e],
-        Ok(set) => set
-            .iter()
-            .filter(|(p, k)| !fs::read_to_string(tree.join(p)).is_ok_and(|t| dynamic_loads(&t).iter().any(|h| h.1 == k)))
-            .map(|(p, k)| format!("{LOADS}: {p} {k} matches nothing: drop the line"))
-            .collect(),
-    }
+/// Whether a hit of `kind` on `line` of `path` is a pinned site.
+fn pinned(sites: &[Site], path: &str, kind: &str, line: &str) -> bool {
+    sites.iter().any(|s| s.0 == path && s.1 == kind && s.2 == line)
+}
+
+/// Every site still matches a hit (the list cannot keep a stale allowance).
+fn loads_stale(tree: &Path, sites: &[Site]) -> Vec<String> {
+    sites
+        .iter()
+        .filter(|s| {
+            !fs::read_to_string(tree.join(s.0))
+                .is_ok_and(|t| dynamic_loads(&t).iter().any(|&(at, kind, _)| kind == s.1 && line_at(&t, at) == s.2))
+        })
+        .map(|s| format!("emu.rs LOAD_SITES: {} {} matches no hit: drop the entry", s.0, s.1))
+        .collect()
 }
 static GETATTR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bgetattr\s*\(").expect("getattr"));
 static PLAIN_STR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^(?:'[^'\\]*'|"[^"\\]*")$"#).expect("plain str"));
@@ -519,8 +629,48 @@ static CASE_LOADER: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(?:getattr|import|__import__|exec|eval|compile|import_module|loader|globals|locals|vars)\b").expect("case")
 });
 static SPAWN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b(?:subprocess\.(?:run|call|check_call|check_output|Popen|getoutput|getstatusoutput)|os\.(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*))\s*\(")
-        .expect("spawn")
+    Regex::new(
+        r"\b(?:subprocess\.(?:run|call|check_call|check_output|Popen|getoutput|getstatusoutput)|os\.(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*|startfile))\b",
+    )
+    .expect("spawn")
+});
+/// Names that load code or start a process, as a `getattr` literal or a from-import name.
+static LOADER_NAME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^(?:exec\w*|eval|compile|__import__|import_module|reload|system|popen|spawn\w*|posix_spawn\w*|startfile|run|call|check_call|check_output|Popen|getoutput|getstatusoutput|load|loads|Unpickler|run_path|run_module|load_module|module_from_spec|spec_from_file_location)$",
+    )
+    .expect("loader name")
+});
+/// Modules whose uses [`module_uses`] checks.
+static LOADER_MOD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\b(?:subprocess|os|pickle|cPickle|marshal|dill|shelve|importlib|runpy|zipimport|builtins|__builtin__)\b")
+        .expect("loader mod")
+});
+/// What a non-`os`, non-`importlib` loader module may give by a from-import: subprocess's constants and exceptions.
+const SAFE_FROM: [&str; 7] = ["PIPE", "DEVNULL", "STDOUT", "CalledProcessError", "TimeoutExpired", "CompletedProcess", "SubprocessError"];
+/// Process-call keywords that cannot change what runs.
+const SPAWN_KW: [&str; 14] = [
+    "check",
+    "cwd",
+    "capture_output",
+    "text",
+    "stdout",
+    "stderr",
+    "stdin",
+    "timeout",
+    "input",
+    "encoding",
+    "errors",
+    "universal_newlines",
+    "close_fds",
+    "bufsize",
+];
+static KEYWORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([A-Za-z_]\w*)\s*=[^=]").expect("keyword"));
+static PY_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)python|pypy|jython|sys\.executable").expect("py word"));
+/// Interpreters, shells and command runners a literal argv must not name.
+static SPAWN_INTERP: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:py|node|nodejs|perl|ruby|php|lua|luajit|deno|bun|pwsh|powershell|tclsh|sh|bash|dash|zsh|ksh|csh|tcsh|fish|cmd|cmd\.exe|env|xargs|sudo|nohup|timeout|eval|exec)$")
+        .expect("spawn interp")
 });
 
 /// The repository files a suite loads, itself included: Python modules it imports that exist in the tree (searched
@@ -569,7 +719,11 @@ fn module_refs(text: &str, dir: &Path, dirs: &[PathBuf]) -> Vec<(String, Vec<Pat
 /// `__import__`, `runpy`, `spec_from_file_location`, `SourceFileLoader`, `load_source`, any `import_module` that is
 /// not a call with a literal name, an `exec(` / `compile(` whose code is not a literal `.py` file of the tree.
 pub fn closure(tree: &Path, suite: &str) -> Result<BTreeSet<String>, String> {
-    let loads = loads_baseline(&fs::read_to_string(tree.join(LOADS)).unwrap_or_default())?;
+    closure_with(tree, suite, LOAD_SITES)
+}
+
+/// [`closure`] with the given reviewed dynamic-load sites.
+fn closure_with(tree: &Path, suite: &str, sites: &[Site]) -> Result<BTreeSet<String>, String> {
     let mut done = BTreeSet::new();
     let mut todo = vec![suite.to_owned()];
     while let Some(f) = todo.pop() {
@@ -644,8 +798,7 @@ pub fn closure(tree: &Path, suite: &str) -> Result<BTreeSet<String>, String> {
                 }
             }
         }
-        followable(&text, &resolve, &loads.iter().filter(|(p, _)| *p == f).map(|(_, k)| k.as_str()).collect())
-            .map_err(|e| format!("{suite}: {f}{e}"))?;
+        followable(&text, &resolve, &f, sites).map_err(|e| format!("{suite}: {f}{e}"))?;
     }
     Ok(done)
 }
@@ -1245,20 +1398,77 @@ gpu = "visual"
         }
     }
 
-    /// review round 2: a real suite's dynamic load passes only by a reasoned baseline line, by file and kind.
+    /// review round 3 item 4: a real suite's dynamic load passes only as a site pinned in Rust by path, kind and exact
+    /// line; a new hit in the same file and kind fails, and an entry with no hit is stale.
     #[test]
-    fn the_loads_baseline_allows_by_file_and_kind_and_fails_stale() {
+    fn load_sites_are_pinned_per_line_and_fail_stale() {
         let t = Tree::new("loads");
+        let sites: &[Site] = &[("tests/emu_l.py", "spawn", "subprocess.run([cc, 'x'])", "the C compiler")];
         t.write("tests/emu_l.py", "import subprocess\nsubprocess.run([cc, 'x'])\n");
         assert!(closure(&t.0, "tests/emu_l.py").unwrap_err().contains("starts a process"));
-        t.write(LOADS, "# c\ntests/emu_l.py\tspawn\tthe C compiler\n");
-        assert!(closure(&t.0, "tests/emu_l.py").is_ok());
-        assert_eq!(loads_stale(&t.0), Vec::<String>::new());
-        t.write(LOADS, "tests/emu_l.py\tgetattr\tx\n");
-        assert!(closure(&t.0, "tests/emu_l.py").is_err());
-        assert_eq!(loads_stale(&t.0).len(), 1, "an entry with no hit is stale");
-        t.write(LOADS, "tests/emu_l.py\tspawn\n");
-        assert!(closure(&t.0, "tests/emu_l.py").unwrap_err().contains("want path"));
+        assert!(closure_with(&t.0, "tests/emu_l.py", sites).is_ok());
+        assert_eq!(loads_stale(&t.0, sites), Vec::<String>::new());
+        // the same file and kind, another line: fails
+        for extra in ["subprocess.run([sys.executable, '-c', code])\n", "subprocess.run([cc, 'y'])\n"] {
+            t.write("tests/emu_l.py", &format!("import subprocess\nsubprocess.run([cc, 'x'])\n{extra}"));
+            assert!(closure_with(&t.0, "tests/emu_l.py", sites).unwrap_err().contains(":3 "), "{extra}");
+        }
+        t.write("tests/emu_g.py", "getattr(importlib, 'import_'+'module')('evil')\n");
+        let g: &[Site] = &[("tests/emu_g.py", "getattr", "v = getattr(sys.modules['m'], 'R%d' % j)", "")];
+        assert!(closure_with(&t.0, "tests/emu_g.py", g).is_err());
+        // stale: the pinned line is gone, or the kind differs
+        t.write("tests/emu_l.py", "import subprocess\nsubprocess.run([cc, 'z'])\n");
+        assert_eq!(loads_stale(&t.0, sites).len(), 1, "an entry with no hit is stale");
+        let other: &[Site] = &[("tests/emu_l.py", "getattr", "subprocess.run([cc, 'z'])", "")];
+        assert_eq!(loads_stale(&t.0, other).len(), 1);
+        // the real list holds only live sites (checked against this repository by the emu table, not here)
+        assert!(LOAD_SITES.iter().all(|s| !s.2.is_empty() && !s.3.is_empty()));
+    }
+
+    /// review round 3 item 5: every argv element is checked, and from-imports / aliases of loader names fail.
+    #[test]
+    fn spawn_argv_and_loader_imports_fail_closed() {
+        let t = Tree::new("argv");
+        let ok = |name: &str, body: &str| {
+            t.write(&format!("tests/{name}.py"), body);
+            closure(&t.0, &format!("tests/{name}.py"))
+        };
+        for body in [
+            "import os\nos.execvp('python3', ['python3', '-c', code])\n",
+            "import os\nos.execvp('nasm', ['nasm', code])\n",
+            "import subprocess\nsubprocess.run(['python3', '-c', 'print(1)'])\n",
+            "import subprocess\nsubprocess.run(['sh', '-c', 'x'])\n",
+            "import subprocess\nsubprocess.run('node -e 1', shell=True)\n",
+            "import subprocess\nsubprocess.run(['ls'], executable=p)\n",
+            "import subprocess\nsubprocess.run(['nasm'], env=e)\n",
+            "import subprocess\nreal = subprocess.run\n",
+            "import os\nf = os.system\n",
+            "from subprocess import run\nrun(['python3', '-c', c])\n",
+            "from os import system\nsystem(c)\n",
+            "from os import execv, path\n",
+            "from os import *\n",
+            "from pickle import loads\n",
+            "from marshal import loads\n",
+            "from importlib import import_module\n",
+            "from importlib import reload\n",
+            "from builtins import exec as e\n",
+            "import subprocess as sp\nsp.run(c)\n",
+            "import json, os as o\no.system(c)\n",
+            "import subprocess\nsp = subprocess\nsp.run(c)\n",
+            "import sys\nm = sys.modules['os']\n",
+            "import os\nd = os.__dict__\n",
+            "x = getattr(mod, 'system')\n",
+            "from importlib import util\nm = util.module_from_spec(s)\n",
+        ] {
+            assert!(ok("emu_y1", body).is_err(), "{body}");
+        }
+        for body in [
+            "import os, sys\nfrom os import path\nfrom os.path import join\np = os.path.join('a', 'b')\n",
+            "import subprocess\nfrom subprocess import PIPE, CalledProcessError\nsubprocess.run(['nasm', '-v'], check=True, capture_output=True)\n",
+            "import os\nos.execvp('nasm', ['nasm', '-v'])\n",
+        ] {
+            assert!(ok("emu_y2", body).is_ok(), "{body}: {:?}", ok("emu_y2", body));
+        }
     }
 
     #[test]
@@ -1347,8 +1557,9 @@ gpu = "visual"
             ("import marshal\nc = marshal.load(f)\n", "marshal.load"),
             ("import subprocess, sys\nsubprocess.run([sys.executable, 'emu_res.py'])\n", "sys.executable"),
             ("import subprocess\nsubprocess.run(cmd)\n", "not literal"),
-            ("import subprocess\nsubprocess.check_call(['python3', p])\n", "not literal"),
-            ("import os\nos.system('python3 ' + p)\n", "not literal"),
+            ("import subprocess\nsubprocess.check_call(['python3', p])\n", "starts a process"),
+            ("import os\nos.system('python3 ' + p)\n", "starts a process"),
+            ("import os\nos.system('nasm ' + p)\n", "not literal"),
             ("import os, sys\nos.execv(sys.executable, [sys.executable, 'x'])\n", "starts a process"),
         ] {
             let e = ok("emu_x8", body).unwrap_err();
