@@ -388,7 +388,13 @@ fn normal(p: &Path) -> Option<String> {
 /// Fails (with the rest of a `{file}...` message) when `text` loads code the scan cannot follow: an opaque loader,
 /// `import_module` other than a call with a literal name, `exec` / `compile` named but not called (`f = exec`), or an
 /// `exec(` / `compile(` whose code is not a literal `.py` file `resolve` finds in the tree.
-fn followable(text: &str, resolve: &dyn Fn(&str) -> Option<String>, path: &str, sites: &[Site]) -> Result<(), String> {
+fn followable(
+    text: &str,
+    resolve: &dyn Fn(&str) -> Option<String>,
+    module: &dyn Fn(&str) -> bool,
+    path: &str,
+    sites: &[Site],
+) -> Result<(), String> {
     let line = |at: usize| text[..at].matches('\n').count() + 1;
     if let Some(t) = OPAQUE.iter().find(|t| text.contains(*t)) {
         return Err(format!(" loads code through {t}, which the helper scan cannot follow"));
@@ -399,7 +405,8 @@ fn followable(text: &str, resolve: &dyn Fn(&str) -> Option<String>, path: &str, 
     let refuse = |at: usize, w: &str| {
         Err(format!(":{} uses {w} other than as a call on a literal .py file of the tree, which the helper scan cannot follow", line(at)))
     };
-    if let Some((at, _, why)) = dynamic_loads(text).into_iter().find(|&(at, kind, _)| !pinned(sites, path, kind, line_at(text, at))) {
+    if let Some((at, _, why)) = dynamic_loads(text, module).into_iter().find(|&(at, kind, _)| !pinned(sites, path, kind, line_at(text, at)))
+    {
         return Err(format!(":{} {why}, which the helper scan cannot follow (or a reviewed site in emu.rs LOAD_SITES)", line(at)));
     }
     // calls first: the only quoted use allowed is a validated compile( call's third argument, exactly 'exec',
@@ -460,16 +467,20 @@ fn followable(text: &str, resolve: &dyn Fn(&str) -> Option<String>, path: &str, 
 /// - `getattr`: a `getattr(` whose name is not one plain string literal, or a literal naming a loader (`'system'`);
 /// - `case`: a loader name built with `.lower()` / `.upper()`;
 /// - `spawn`: a process function (`subprocess.*`, `os.system` / `popen` / `exec*` / `spawn*`) named without a call,
-///   or called with any argument that is not literal (a string, or a list / tuple of strings), with `sys.executable`
-///   or a literal naming an interpreter or shell, or with a keyword outside [`SPAWN_KW`];
+///   or called with any argument that is not literal (a string, or a list / tuple of strings), with `sys.executable`,
+///   with a program (argv\[0\], or a shell string's first word) not on [`SPAWN_ALLOW`], a shell string holding a shell
+///   operator, or with a keyword outside [`SPAWN_KW`];
 /// - `module`: a loader module ([`LOADER_MOD`]) imported under another name, a loader name or `*` imported from one
 ///   (`from os import system`, `from pickle import loads`), one of its dunder attributes, or the module used bare
-///   (`m = subprocess`, `sys.modules['os']`).
+///   (`m = subprocess`, `sys.modules['os']`);
+/// - `import` (048h review, an allowlist): a module imported (`import`, `from ... import`, a literal `import_module`)
+///   that is neither on [`IMPORT_ALLOW`] (stdlib modules the suites use, unicorn, capstone) nor a module of the tree
+///   (`module`); relative imports are the tree's.
 ///
 /// Returns (byte offset, kind, what).
-fn dynamic_loads(text: &str) -> Vec<(usize, &'static str, String)> {
+fn dynamic_loads(text: &str, module: &dyn Fn(&str) -> bool) -> Vec<(usize, &'static str, String)> {
     let mut out = Vec::new();
-    for word in ["builtins", "zipimport", "pickle.load", "marshal.load", "cPickle", "dill.load", "Unpickler"] {
+    for word in ["builtins", "zipimport", "pickle.load", "marshal.load", "cPickle", "dill.load", "Unpickler", "ProcessPoolExecutor"] {
         out.extend(text.match_indices(word).map(|(at, _)| (at, "mention", format!("mentions {word}"))));
     }
     out.extend(PROCESS_MENTION.find_iter(text).map(|m| {
@@ -497,30 +508,59 @@ fn dynamic_loads(text: &str) -> Vec<(usize, &'static str, String)> {
     for m in SPAWN.find_iter(text) {
         let rest = &text[m.end()..];
         let gap = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+        let shell = SHELL_FN.is_match(m.as_str());
         let why = if rest[gap..].starts_with('(') {
-            call_args(text, m.end() + gap + 1).map_or(Some("an unbalanced call"), spawn_args)
+            call_args(text, m.end() + gap + 1).map_or(Some("an unbalanced call".to_owned()), |a| spawn_args(a, shell))
         } else {
-            Some("no call (the function is passed around or replaced)")
+            Some("no call (the function is passed around or replaced)".to_owned())
         };
         if let Some(why) = why {
             out.push((m.start(), "spawn", format!("starts a process ({}) with {why}", m.as_str())));
         }
     }
     out.extend(module_uses(text));
+    out.extend(import_uses(text, module));
     out
 }
 
-/// Why a process call's arguments are not plainly literal, or None: every positional argument is a string literal or a
-/// list / tuple of them, none names an interpreter or shell (or `-c` code through one), no `sys.executable`, and
-/// keywords only from [`SPAWN_KW`].
-fn spawn_args(args: &str) -> Option<&'static str> {
-    if PY_WORD.is_match(args) {
-        return Some("sys.executable or a literal naming a Python interpreter");
+/// The `import` hits of [`dynamic_loads`]: every imported module must be on [`IMPORT_ALLOW`] or a module of the tree.
+fn import_uses(text: &str, module: &dyn Fn(&str) -> bool) -> Vec<(usize, &'static str, String)> {
+    let mut mods: Vec<(usize, String)> = Vec::new();
+    for c in IMPORT.captures_iter(text) {
+        let g = c.get(1).expect("group");
+        mods.extend(g.as_str().split(',').filter_map(|p| p.split_whitespace().next()).map(|m| (g.start(), m.to_owned())));
     }
+    for c in FROM.captures_iter(text) {
+        let g = c.get(1).expect("group");
+        if !g.as_str().starts_with('.') {
+            mods.push((g.start(), g.as_str().to_owned()));
+        }
+    }
+    mods.extend(IMPORT_MODULE_LIT.captures_iter(text).map(|c| {
+        let g = c.get(1).expect("group");
+        (g.start(), g.as_str().to_owned())
+    }));
+    mods.into_iter()
+        .filter(|(_, m)| !IMPORT_ALLOW.contains(&m.split('.').next().unwrap_or("")) && !module(m))
+        .map(|(at, m)| {
+            (at, "import", format!("imports {m}, which is neither on the import allowlist (emu.rs IMPORT_ALLOW) nor a module of the tree"))
+        })
+        .collect()
+}
+
+/// Why a process call's arguments are not plainly literal, or None: every positional argument is a string literal or a
+/// list / tuple of them, no `sys.executable`, the program (the first argument's first item, or a string's first word)
+/// is on [`SPAWN_ALLOW`], a string run by a shell (`shell`: `os.system` / `popen`, `getoutput`) holds no shell
+/// operator, and keywords only from [`SPAWN_KW`] (so no `shell=`).
+fn spawn_args(args: &str, shell: bool) -> Option<String> {
+    if PY_WORD.is_match(args) {
+        return Some("sys.executable or a literal naming a Python interpreter".into());
+    }
+    let mut first = true;
     for a in split_args(args).into_iter().map(str::trim).filter(|a| !a.is_empty()) {
         if let Some(c) = KEYWORD.captures(a) {
             if !SPAWN_KW.contains(&&c[1]) {
-                return Some("a keyword argument outside the plain ones (executable=, shell=, env= ...)");
+                return Some("a keyword argument outside the plain ones (executable=, shell=, env= ...)".into());
             }
             continue;
         }
@@ -531,15 +571,18 @@ fn spawn_args(args: &str) -> Option<&'static str> {
             _ => vec![a],
         };
         if !items.iter().all(|s| PLAIN_STR.is_match(s)) {
-            return Some("an argument that is not literal");
+            return Some("an argument that is not literal".into());
         }
-        let words: Vec<&str> =
-            items.iter().flat_map(|s| s[1..s.len() - 1].split_whitespace()).map(|w| w.rsplit('/').next().unwrap_or(w)).collect();
-        if words.iter().any(|w| SPAWN_INTERP.is_match(w)) {
-            return Some("a literal naming an interpreter, shell or command runner");
-        }
-        if words.contains(&"find") && words.iter().any(|w| matches!(*w, "-exec" | "-execdir" | "-ok" | "-okdir")) {
-            return Some("find with -exec (it runs a command of its own)");
+        if first {
+            // the program: an allowlist, by its last path part (a path to an untracked file is no program here either)
+            let program = items.first().map_or("", |s| s[1..s.len() - 1].split_whitespace().next().unwrap_or(""));
+            if !SPAWN_ALLOW.contains(&program) {
+                return Some(format!("the program {program:?}, which is not on the spawn allowlist (emu.rs SPAWN_ALLOW)"));
+            }
+            if shell && items.iter().any(|s| s.contains(['&', '|', ';', '<', '>', '$', '`', '\n', '(', ')'])) {
+                return Some("a shell string holding a shell operator or expansion".into());
+            }
+            first = false;
         }
     }
     None
@@ -615,6 +658,12 @@ pub const LOAD_SITES: &[Site] = &[
         "import ctypes, hashlib, os, shutil, stat, subprocess, sys, tempfile",
         "loads that native helper (built from this file's own C source) and unicorn's C hook API with ctypes; loads no Python (048h)",
     ),
+    (
+        "tests/uc_native.py",
+        "import",
+        "import ctypes, hashlib, os, shutil, stat, subprocess, sys, tempfile",
+        "the same ctypes import, judged by the import allowlist (ctypes is not on it): the native helper only (048h review)",
+    ),
 ];
 
 /// The trimmed line of `text` holding byte `at`.
@@ -634,8 +683,12 @@ fn loads_stale(tree: &Path, sites: &[Site]) -> Vec<String> {
     sites
         .iter()
         .filter(|s| {
-            !fs::read_to_string(tree.join(s.0))
-                .is_ok_and(|t| dynamic_loads(&t).iter().any(|&(at, kind, _)| kind == s.1 && line_at(&t, at) == s.2))
+            !fs::read_to_string(tree.join(s.0)).is_ok_and(|t| {
+                let dir = Path::new(s.0).parent().unwrap_or_else(|| Path::new("")).to_path_buf();
+                let dirs = [dir, PathBuf::from("tests"), PathBuf::from("tools"), PathBuf::new()];
+                let module = |m: &str| tree_module(tree, &dirs, m);
+                dynamic_loads(&t, &module).iter().any(|&(at, kind, _)| kind == s.1 && line_at(&t, at) == s.2)
+            })
         })
         .map(|s| format!("emu.rs LOAD_SITES: {} {} matches no hit: drop the entry", s.0, s.1))
         .collect()
@@ -684,12 +737,56 @@ const SPAWN_KW: [&str; 14] = [
 ];
 static KEYWORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([A-Za-z_]\w*)\s*=[^=]").expect("keyword"));
 static PY_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)python|pypy|jython|sys\.executable").expect("py word"));
-/// Interpreters, shells and command runners a literal argv must not name (048h: awk and its kin, make, git, ssh and
-/// busybox run code or commands of their own too).
-static SPAWN_INTERP: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(?:py|node|nodejs|perl|ruby|php|lua|luajit|deno|bun|pwsh|powershell|tclsh|sh|bash|dash|zsh|ksh|csh|tcsh|fish|cmd|cmd\.exe|env|xargs|sudo|nohup|timeout|eval|exec|awk|gawk|mawk|nawk|busybox|make|gmake|git|ssh)$")
-        .expect("spawn interp")
-});
+/// The programs a suite closure may start (048h review: an allowlist, from the tree: the suites build native helpers
+/// with the C compiler and the gate runs the build tools; `uc_native`'s `[cc, ...]` is a reviewed site because `cc` is
+/// a variable). Matched exactly: a path, an interpreter, a shell, any other command fails.
+const SPAWN_ALLOW: [&str; 10] = ["cc", "gcc", "clang", "nasm", "ld", "objcopy", "objdump", "nm", "h720-build", "gate"];
+/// The modules a suite closure may import besides its own tree's (048h review: an allowlist, from the closures:
+/// the standard modules they use plus plain computation ones, unicorn and capstone; `importlib` for a literal
+/// `import_module`, whose name is judged by this list too). `ctypes` is not on it (`uc_native`'s import is a
+/// reviewed site); `multiprocessing`, `pty`, `concurrent` and the like are not either.
+const IMPORT_ALLOW: [&str; 37] = [
+    "sys",
+    "os",
+    "re",
+    "struct",
+    "random",
+    "zlib",
+    "json",
+    "time",
+    "tempfile",
+    "math",
+    "datetime",
+    "hashlib",
+    "shutil",
+    "stat",
+    "subprocess",
+    "importlib",
+    "collections",
+    "itertools",
+    "functools",
+    "pathlib",
+    "io",
+    "binascii",
+    "array",
+    "bisect",
+    "heapq",
+    "copy",
+    "contextlib",
+    "dataclasses",
+    "enum",
+    "typing",
+    "textwrap",
+    "string",
+    "operator",
+    "base64",
+    "errno",
+    "unicorn",
+    "capstone",
+];
+/// The process functions that run their string through a shell.
+static SHELL_FN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?:os\.(?:system|popen)|subprocess\.(?:getoutput|getstatusoutput))$").expect("shell fn"));
 /// Modules and calls that run native code, a terminal or a new process the scan cannot follow (048h): an import of
 /// `ctypes` / `_ctypes`, `pty` or `multiprocessing` (`import a, ctypes`, `from pty import spawn`), any `os.fork*`.
 static PROCESS_MENTION: LazyLock<Regex> = LazyLock::new(|| {
@@ -744,6 +841,18 @@ fn module_refs(text: &str, dir: &Path, dirs: &[PathBuf]) -> Vec<(String, Vec<Pat
 /// not a call with a literal name, an `exec(` / `compile(` whose code is not a literal `.py` file of the tree.
 pub fn closure(tree: &Path, suite: &str) -> Result<BTreeSet<String>, String> {
     closure_with(tree, suite, LOAD_SITES)
+}
+
+/// Whether module `m` (dotted) is the tree's: a `.py` file, a package `__init__.py` or a (namespace) package
+/// directory under one of `dirs`.
+fn tree_module(tree: &Path, dirs: &[PathBuf], m: &str) -> bool {
+    let rel: PathBuf = m.split('.').collect();
+    dirs.iter().any(|d| {
+        [d.join(&rel).with_extension("py"), d.join(&rel).join("__init__.py"), d.join(&rel)]
+            .iter()
+            .filter_map(|p| normal(p))
+            .any(|p| !p.is_empty() && (tree.join(&p).is_file() || tree.join(&p).is_dir()))
+    })
 }
 
 /// [`closure`] with the given reviewed dynamic-load sites.
@@ -822,7 +931,8 @@ fn closure_with(tree: &Path, suite: &str, sites: &[Site]) -> Result<BTreeSet<Str
                 }
             }
         }
-        followable(&text, &resolve, &f, sites).map_err(|e| format!("{suite}: {f}{e}"))?;
+        let module = |m: &str| tree_module(tree, &dirs, m);
+        followable(&text, &resolve, &module, &f, sites).map_err(|e| format!("{suite}: {f}{e}"))?;
     }
     Ok(done)
 }
@@ -1330,7 +1440,7 @@ gpu = "visual"
     #[test]
     fn closure_follows_the_harness_and_fails_closed() {
         let t = Tree::new("closure");
-        t.write("tests/emu_a.py", "import sys, os\nsrc = open(os.path.join(os.path.dirname(__file__), 'emu_res.py')).read()\nexec(src)\nfrom fatx_sim import Fatx\nimport numpy\n");
+        t.write("tests/emu_a.py", "import sys, os\nsrc = open(os.path.join(os.path.dirname(__file__), 'emu_res.py')).read()\nexec(src)\nfrom fatx_sim import Fatx\nimport unicorn\n");
         t.write("tests/emu_res.py", "import uc_native\nfrom xbe_info import parse\nimport json\nopen('tests/fixtures/f.json')\n");
         t.write("tests/uc_native.py", "import ctypes, hashlib, os, shutil, stat, subprocess, sys, tempfile\n");
         t.write("tests/fatx_sim.py", "import struct\n");
@@ -1507,26 +1617,69 @@ gpu = "visual"
         }
     }
 
-    /// 048g review follow-up (b): command runners and process modules the scan cannot follow fail.
+    /// 048g review follow-up (b), an allowlist since the 048h review: a program not on [`SPAWN_ALLOW`], a module not
+    /// on [`IMPORT_ALLOW`] nor the tree's, and process modules the scan cannot follow fail.
     #[test]
     fn command_runners_and_process_modules_fail_closed() {
         let t = Tree::new("runners");
+        t.write("tests/fatx_sim.py", "import struct\n");
         let ok = |body: &str| {
             t.write("tests/emu_y3.py", body);
             closure(&t.0, "tests/emu_y3.py")
         };
-        for tool in ["awk", "gawk", "mawk", "make", "git", "ssh", "busybox", "perl", "ruby", "node", "lua", "/usr/bin/gawk"] {
+        for tool in [
+            "awk",
+            "gawk",
+            "mawk",
+            "make",
+            "git",
+            "ssh",
+            "busybox",
+            "perl",
+            "ruby",
+            "node",
+            "lua",
+            "/usr/bin/gawk",
+            "sed",
+            "tar",
+            "gdb",
+            "ld.so",
+            "/lib64/ld-linux-x86-64.so.2",
+            "/tmp/x",
+            "./out/x",
+            "/usr/bin/gcc",
+            "find",
+            "env",
+            "sh",
+        ] {
             let body = format!("import subprocess\nsubprocess.run(['{tool}', 'x'])\n");
             let e = ok(&body).unwrap_err();
-            assert!(e.contains("interpreter, shell or command runner"), "{tool}: {e}");
+            assert!(e.contains("not on the spawn allowlist"), "{tool}: {e}");
         }
         for body in [
             "import subprocess\nsubprocess.run(['find', '.', '-name', 'x', '-exec', 'rm', '{}', ';'])\n",
-            "import subprocess\nsubprocess.run(['find', '.', '-execdir', 'x', '+'])\n",
             "import subprocess\nsubprocess.check_call('find . -ok x ;')\n",
+            "import subprocess\nsubprocess.run(['find', '.', '-name', 'x'])\n",
+            "import os\nos.system('sed -n 1p f')\n",
         ] {
-            assert!(ok(body).unwrap_err().contains("find with -exec"), "{body}");
+            assert!(ok(body).unwrap_err().contains("not on the spawn allowlist"), "{body}");
         }
+        for body in
+            ["import os\nos.system('nasm -v; /tmp/x')\n", "import os\nos.popen('nasm -v | sh')\n", "import os\nos.system('nasm $X')\n"]
+        {
+            assert!(ok(body).unwrap_err().contains("shell operator"), "{body}");
+        }
+        for body in [
+            "import numpy\n",
+            "import importlib\nm = importlib.import_module('ctypes')\n",
+            "import importlib\nm = importlib.import_module('multiprocessing')\n",
+            "from concurrent.futures import ThreadPoolExecutor\n",
+            "import sys, signal\n",
+            "from xmlrpc import client\n",
+        ] {
+            assert!(ok(body).unwrap_err().contains("import allowlist"), "{body}");
+        }
+        assert!(ok("from concurrent.futures import ProcessPoolExecutor\n").unwrap_err().contains("ProcessPoolExecutor"));
         for body in [
             "import ctypes\nlib = ctypes.CDLL(p)\n",
             "from ctypes import CDLL\n",
@@ -1538,11 +1691,14 @@ gpu = "visual"
         ] {
             assert!(ok(body).unwrap_err().contains("mentions"), "{body}");
         }
-        // words that only contain them pass: empty, a find without -exec, a make-believe variable
+        // words that only contain them pass, and so do the allowlisted programs and modules and the tree's modules
         for body in [
             "x = 'empty'\n# no ptys, no ctypes_x; a helper loaded with ctypes (prose)\n",
-            "import subprocess\nsubprocess.run(['find', '.', '-name', 'x'])\n",
             "make_db = 1\ngitlab = 2\n",
+            "import subprocess\nsubprocess.run(['nasm', '-f', 'bin', '-o', 'o.bin', 'x.asm'], check=True)\n",
+            "import os\nos.system('nasm -v')\n",
+            "import os, sys, struct, zlib\nfrom unicorn.x86_const import UC_X86_REG_EAX\nfrom capstone import Cs\nimport fatx_sim\n",
+            "import importlib\nm = importlib.import_module('fatx_sim')\n",
         ] {
             assert!(ok(body).is_ok(), "{body}: {:?}", ok(body));
         }

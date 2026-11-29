@@ -8,10 +8,10 @@ CLI = [shutil.which('cargo') or os.path.expanduser('~/.cargo/bin/cargo'), 'run',
        os.path.join(ROOT, 'gate', 'Cargo.toml'), '-p', 'build', '--bin', 'h720-build', '--', '--root', ROOT]
 OPT_LEVELS = ('O2', 'Os', 'O3')
 def ask(*argv):
-    """`h720-build ARGV`'s JSON answer (its diagnostics pass through on stderr): CalledProcessError when it fails,
+    """`h720-build ARGV`'s JSON answer (its diagnostics pass through on stderr): exits with its code when it fails,
     ValueError when it refuses a level or a tag"""
     r = subprocess.run(CLI + [str(x) for x in argv], stdout=subprocess.PIPE, text=True)
-    if r.returncode: raise subprocess.CalledProcessError(r.returncode, argv)
+    if r.returncode: sys.exit(r.returncode)  # its one-line message is on stderr already
     answer = json.loads(r.stdout)
     if 'error' in answer: raise ValueError(answer['error'])
     return answer
