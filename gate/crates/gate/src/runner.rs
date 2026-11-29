@@ -70,9 +70,20 @@ struct Running {
     log: PathBuf,
 }
 
-/// The last non-empty line of a log, shortened.
+/// The note of a log: the cargo test totals when it has `test result:` lines, else its last non-empty line, shortened.
 fn last_line(log: &Path) -> String {
     let text = fs::read(log).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    let results: Vec<&str> = text.lines().filter_map(|l| l.trim().strip_prefix("test result: ")).collect();
+    if !results.is_empty() {
+        let count = |word: &str| -> u64 {
+            results
+                .iter()
+                .flat_map(|r| r.split(';'))
+                .filter_map(|p| p.trim().strip_suffix(word)?.split_whitespace().last()?.parse::<u64>().ok())
+                .sum()
+        };
+        return format!("cargo test: {} passed, {} failed in {} test binaries", count("passed"), count("failed"), results.len());
+    }
     let l = text.lines().rev().map(str::trim).find(|l| !l.is_empty()).unwrap_or("(no output)");
     let mut s: String = l.chars().take(110).collect();
     if l.chars().count() > 110 {
@@ -235,6 +246,15 @@ mod tests {
         let bad = rows.iter().find(|r| r.name == "bad").unwrap();
         assert_eq!((ok.verdict, ok.note.as_str()), (Verdict::Pass, "two"));
         assert_eq!((bad.verdict, bad.note.as_str()), (Verdict::Fail, "exit 3: oops"));
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn cargo_test_totals() {
+        let d = logdir("cargo");
+        let log = d.join("t.log");
+        fs::write(&log, "test result: ok. 83 passed; 0 failed; 0 ignored\nx\ntest result: ok. 5 passed; 1 failed; 0 ignored\n").unwrap();
+        assert_eq!(last_line(&log), "cargo test: 88 passed, 1 failed in 2 test binaries");
         let _ = fs::remove_dir_all(d);
     }
 
