@@ -3,14 +3,14 @@
   "skip": true,
   "reason": "Host merge gate (Rust workspace under gate/): a check runner and the code map generator; no console technique, stock pass replacement or frame stage to draw.",
   "figures": [],
-  "touches": "Reads the tree, git history and local builds; writes only docs/codemap derived files and its own logs under gate/target.",
+  "touches": "Reads the tree, git history and local builds; writes only docs/codemap derived files, its own logs and the emulator result cache under gate/target.",
   "costs": [
     {
       "text": "Host only: zero cave bytes, no per-frame GPU work; a hard 20 min wall per run (D-proc-78).",
       "citations": [
         {
           "file": "gate/crates/gate/src/main.rs",
-          "line": 25,
+          "line": 29,
           "text": "const WALL_SECS: u64 = 20 * 60;"
         }
       ]

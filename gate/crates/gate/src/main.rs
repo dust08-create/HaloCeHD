@@ -356,6 +356,12 @@ fn emu_plan(
         format!("{} suite(s) in the weekly tier, tests/run_all.py ({TABLE})", table.strip.len(), TABLE = emu::TABLE),
     ));
     let picked = emu::select(&table, &modules, &closures, changed, product, pipeline);
+    let n = picked.iter().filter(|p| p.is_some()).count();
+    rows.push(Row::new(
+        "emu table",
+        Verdict::Pass,
+        format!("{} KEEP, {} STRIP, every tests/emu_*.py classified; {n} KEEP suite(s) selected", table.keep.len(), table.strip.len()),
+    ));
     let mut out = Vec::new();
     for (s, why) in table.keep.into_iter().zip(picked) {
         if broken.contains(&s.name) {
