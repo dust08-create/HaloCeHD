@@ -11,8 +11,9 @@
 //!   tests/host/ that appear word for word (whitespace aside) in a Python file deleted in the same range (moved tests);
 //!   anything else needs an owner waiver on the ticket;
 //! - any shell file over 20 lines fails, added or modified; a line added to a shell file that runs an interpreter
-//!   (python, node, perl, ruby, `$PY` ...) fails unless its target is a baselined .py (inline code, `-c`, `-e`, `-`,
-//!   a heredoc or piped stdin always fails);
+//!   (python, pypy, ipython, jython, node, perl, ruby, `$PY` ...; a `#` inside quotes starts no comment) fails unless
+//!   its target is a baselined .py (inline code, `-c`, `-e`, `-`, a heredoc or piped stdin always fails), and so does
+//!   one that assigns an interpreter to a variable (`P=python3`);
 //! - every Python file in the tree is named in `gate/python_baseline.txt`, every name there still exists, and the
 //!   baseline only shrinks: a name the merge-base baseline (or, before there was one, the merge-base tree's Python)
 //!   lacks fails;
@@ -110,26 +111,71 @@ fn code_line(text: &str) -> Option<(usize, &str)> {
     text.lines().enumerate().find(|(_, l)| RE.is_match(l)).map(|(i, l)| (i + 1, l))
 }
 
+/// The code of a shell line: a `#` that starts a word outside quotes ends it (`echo "a #b"` keeps its `#b`).
+fn shell_code(line: &str) -> &str {
+    let (mut quote, mut escaped, mut prev_space) = (None::<char>, false, true);
+    for (i, c) in line.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if let Some(q) = quote {
+            if c == q {
+                quote = None;
+            } else if c == '\\' && q == '"' {
+                escaped = true;
+            }
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == '\'' || c == '"' {
+            quote = Some(c);
+        } else if c == '#' && prev_space {
+            return &line[..i];
+        }
+        prev_space = c.is_whitespace() && quote.is_none();
+    }
+    line
+}
+
+/// Interpreter names: Python (python3, pypy3, ipython, jython, `$PY` ...) and the other script languages.
+static INTERP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(
+        r"(?i)^(?:python[0-9.]*|pypy[0-9.]*|ipython[0-9.]*|jython[0-9.]*|py|node|nodejs|perl|ruby|php|lua|luajit|deno|bun|pwsh|powershell|tclsh|\$\{?py[a-z0-9_]*\}?|\$\{?python[a-z0-9_]*\}?)$",
+    )
+    .expect("static regex")
+});
+
+/// Whether a word names an interpreter (a path's last part counts: `/usr/bin/python3`).
+fn is_interpreter(w: &str) -> bool {
+    INTERP.is_match(w.rsplit('/').next().unwrap_or(w))
+}
+
 /// Every interpreter call on a shell line: `Ok(target)` (a script file) or `Err(why)` (inline code, stdin, a module, no
-/// target). The line is cut into commands at `;`, `|`, `&`, `(`, `)` and backquotes, and an interpreter word anywhere
-/// in a command is a call, whatever precedes it (`timeout 5`, `nohup`, `xargs`, `env X=1` ...). Only a command that
-/// starts with `echo` / `printf` prints its words instead of running them; a `#` word ends the line.
+/// target, an interpreter stored in a variable). The line is cut into commands at `;`, `|`, `&`, `(`, `)` and
+/// backquotes, and an interpreter word anywhere in a command is a call, whatever precedes it (`timeout 5`, `nohup`,
+/// `xargs`, `env X=1` ...); so is `NAME=python3` (the variable runs it later). Only a command that starts with `echo` /
+/// `printf` prints its words instead of running them; a `#` word outside quotes ends the line.
 fn interpreter_calls(line: &str) -> Vec<Result<String, &'static str>> {
-    static WORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(
-            r"(?i)^(?:python[0-9.]*|py|node|nodejs|perl|ruby|php|lua|luajit|deno|bun|pwsh|powershell|tclsh|\$\{?py[a-z0-9_]*\}?|\$\{?python[a-z0-9_]*\}?)$",
-        )
-        .expect("static regex")
-    });
-    let line = line.split(" #").next().unwrap_or(line);
-    let line = if line.trim_start().starts_with('#') { "" } else { line };
+    let line = shell_code(line);
     let mut calls = Vec::new();
     for command in line.split([';', '|', '&', '(', ')', '`']) {
         let words: Vec<&str> = command.split_whitespace().map(|w| w.trim_matches(|c| c == '"' || c == '\'')).collect();
         if words.first().is_some_and(|w| matches!(*w, "echo" | "printf")) {
             continue;
         }
-        let Some(at) = words.iter().position(|w| WORD.is_match(w.rsplit('/').next().unwrap_or(w))) else { continue };
+        let assigned = |w: &&str| {
+            w.split_once('=').is_some_and(|(name, value)| {
+                !name.is_empty()
+                    && name.chars().all(|c| c == '_' || c.is_ascii_alphanumeric())
+                    && !name.starts_with(|c: char| c.is_ascii_digit())
+                    && (is_interpreter(value.trim_matches(|c| c == '"' || c == '\''))
+                        || value
+                            .split(|c: char| !(c.is_alphanumeric() || matches!(c, '.' | '_' | '/')))
+                            .any(|p| !p.is_empty() && is_interpreter(p)))
+            })
+        };
+        if words.iter().any(assigned) {
+            calls.push(Err("a variable (NAME=interpreter)"));
+        }
+        let Some(at) = words.iter().position(|w| is_interpreter(w)) else { continue };
         let rest = &words[at + 1..];
         if rest.iter().any(|w| w.starts_with("<<") || w.starts_with("<(")) {
             calls.push(Err("heredoc or process substitution"));
@@ -831,6 +877,37 @@ mod tests {
         passes(&old.modify("tools/run.sh", "python3 -c 1\n"));
         passes(&range().modify("tools/run.sh", "cargo run -p gate -- check\npython3 tools/build.py x --force\necho node is ready\n"));
         passes(&range().modify("tools/run.sh", "$PY tools/hw.py --check\n"));
+    }
+
+    /// 048g follow-up: a ` #` inside quotes is not a comment, so the interpreter after it is still seen.
+    #[test]
+    fn a_hash_inside_quotes_does_not_end_the_line() {
+        for l in ["echo \"a #b\"; python3 -c 1", "X='x #y' python3 -c 1", "printf 'a #b' | python3 -", "echo \\# ; node -e 1"] {
+            fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line runs an interpreter");
+        }
+        passes(&range().modify("tools/run.sh", "echo ok # python3 -c 1\n  # python3 -c 2\nls #node -e 1\n"));
+        assert_eq!(shell_code("a \"b #c\" # d"), "a \"b #c\" ");
+        assert_eq!(shell_code("echo ${#x} #y"), "echo ${#x} ");
+    }
+
+    /// 048g follow-up: an interpreter stored in a variable on an added line fails (the variable runs it later).
+    #[test]
+    fn an_interpreter_assigned_to_a_variable_fails() {
+        for l in ["P=python3", "export PY=/usr/bin/python3.12", "PY=\"pypy3\"", "local I=${PYTHON:-python3}", "J=jython; echo"] {
+            fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "a variable (NAME=interpreter)");
+        }
+        passes(&range().modify("tools/run.sh", "P=cargo\nFOO=1 cargo run -p gate\nX=\"cargo build\"\n"));
+    }
+
+    /// 048g follow-up: pypy*, ipython and jython are interpreters.
+    #[test]
+    fn pypy_ipython_and_jython_are_interpreters() {
+        for l in
+            ["pypy3 -c 1", "pypy tools/x.py", "ipython -c 1", "ipython3 tools/x.py", "jython tools/x.py", "/opt/pypy3.10/bin/pypy3.10 -m x"]
+        {
+            fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line runs an interpreter");
+        }
+        passes(&range().modify("tools/run.sh", "pypy3 tools/build.py\nipython tools/hw.py\n"));
     }
 
     #[test]

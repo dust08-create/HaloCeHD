@@ -7,7 +7,10 @@ here. Rust only; the workspace forbids unsafe code and every crate inherits it.
 ```sh
 cd gate
 cargo run --release -p gate -- [--base origin/main] [--head HEAD] [-j N] [--wall SECS] [--no-builds]
-cargo run --release -p gate -- check alloc|stack|hotpath|selfcheck [--root DIR] [--dump]
+cargo run --release -p gate -- check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]
+cargo run --release -p gate -- check frag --base REF --head REF [--root DIR]
+cargo run --release -p gate -- frag BASE [HEAD] [--root DIR]          # fragcheck's report, exit 0 OK / 1 WARN / 2 FAIL
+cargo run --release -p gate -- seamtab --write|--print [--root DIR]   # src/seam_tab.h from tools/seam_progs.toml
 cargo run --release -p gate -- codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]
 cargo run --release -p gate -- --fix-codemap [-j N]
 cargo run --release -p gate -- emu-list [--root DIR]     # the emulator suite table and each KEEP suite's helpers
@@ -27,9 +30,10 @@ checkout when head is its HEAD (uncommitted changes are noted), else a temporary
 | stack | asm stack reservations above 4096 bytes or not constant (tests/stack_baseline.txt) | always |
 | hotpath | Python unicorn hooks on hot or unbounded ranges (tests/hotpath_allow.txt) | always |
 | selfcheck | gate/Cargo.toml (TOML) sets workspace `unsafe_code = "forbid"`; every `cargo metadata` member has `[lints] workspace = true`; every `[package]` under gate/ is a member; every target src_path starts with `#![forbid(unsafe_code)]`; no path package outside the workspace and no git source that deny.toml `[sources] allow-git` does not list (`cargo metadata` with dependencies) | always |
-| lang | D-proc-81 on `git diff --name-status --no-renames base...head`, extensions case-insensitive: an added file is deny-by-default (Rust `.rs`/`.toml`, C/asm/headers, a listed data or document type, or a shell wrapper of at most 20 lines; `.py*`, other scripts, other languages, unknown types and extensionless `#!` files fail), and an added data or extensionless file outside docs/ and tests/fixtures/ that reads as code fails; tests/fixtures/ takes data of any type but no Python, script or executable; a modified file must not newly gain the executable bit; a modified host script must not grow, per file (one exception: lines added to a tests/host/ Python file that appear word for word in a Python file the range deletes; otherwise an owner waiver); any shell file over 20 lines fails, and an added shell line that runs an interpreter (python, node, perl, `$PY` ...) fails unless its target is a baselined .py (inline code, `-`, heredocs and piped stdin always fail); every tracked Python file is in gate/python_baseline.txt, every name there exists, and the baseline only shrinks (no name the merge-base baseline, or before it the merge-base Python, lacks); an added file under the console roots (pinned `src`, `src/asm`, plus the pipeline's) is C/asm/header/data, and the pipeline must still name `src`; a file it cannot read fails the check | always |
+| lang | D-proc-81 on `git diff --name-status --no-renames base...head`, extensions case-insensitive: an added file is deny-by-default (Rust `.rs`/`.toml`, C/asm/headers, a listed data or document type, or a shell wrapper of at most 20 lines; `.py*`, other scripts, other languages, unknown types and extensionless `#!` files fail), and an added data or extensionless file outside docs/ and tests/fixtures/ that reads as code fails; tests/fixtures/ takes data of any type but no Python, script or executable; a modified file must not newly gain the executable bit; a modified host script must not grow, per file (one exception: lines added to a tests/host/ Python file that appear word for word in a Python file the range deletes; otherwise an owner waiver); any shell file over 20 lines fails, and an added shell line that runs an interpreter (python, pypy, ipython, jython, node, perl, `$PY` ...; a `#` inside quotes starts no comment) or assigns one to a variable (`P=python3`) fails unless its target is a baselined .py (inline code, `-`, heredocs and piped stdin always fail); every tracked Python file is in gate/python_baseline.txt, every name there exists, and the baseline only shrinks (no name the merge-base baseline, or before it the merge-base Python, lacks); an added file under the console roots (pinned `src`, `src/asm`, plus the pipeline's) is C/asm/header/data, and the pipeline must still name `src`; a file it cannot read fails the check | always |
 | codemap | `gate codemap --check` (D-arch-2, crates/codemap): descriptions, flow, figures, sizes partition, hooks.tsv, cards, the seven reports, every map link | always |
-| seam_gen, refcheck, re lint | `python3 tools/seam_gen.py --check`, `python3 tools/ctx/refcheck.py`, `python3 tools/re/re.py lint` (were tests/host/test_generated_in_sync.py) | always |
+| seamtab, refcheck, re lint | `gate check seamtab` (src/seam_tab.h equals what tools/seam_progs.toml and the seam2 submission assemble to), `gate check refs` (authored file references resolve), `gate check relint` (re/names.tsv rows and its coverage of the named src/stock/stock.h symbols); crates/checks, Rust since 048g (were seam_gen.py --check, refcheck.py, re.py lint) | always |
+| fragcheck | `gate check frag` on merge-base..head (crates/checks frag, was tools/ctx/fragcheck.py): duplicate bodies, helper stems, new or grown resources without notes, GPU pushes outside an ownership region, stale living docs; a FAIL finding fails, WARN findings pass and are listed | always |
 | host test_* | each tests/host/test_*.py module as its own job (`python3 -m unittest discover -s tests/host -p <file>`) | always |
 | gate tests | `cargo test --workspace` of this workspace (the checks' unit tests) | always |
 | gate clippy | `cargo clippy --workspace --all-targets -- -D warnings -F unsafe_code` (pedantic) | a gate/ file changed |
@@ -64,8 +68,8 @@ first-match fnmatch) by one of its modules, its own file or a helper it loads, a
 no module owns, `emu_suites.toml` or `modules.json`. The helpers are derived, transitively, from the suite's imports
 that resolve in the tree (the importing file's directory, tests/, tools/, the root and its `sys.path.insert`
 directories; `from P import x` also tries the module P.x, relative imports search the package), every quoted path
-literal and every `os.path.join(...)` / `Path / 'a' / 'b'` with literal pieces naming a tree file (the
-`exec(open(os.path.join(..., 'emu_res.py')))` harness, fixtures); on main the derived
+literal, every `os.path.join(...)` / `Path / 'a' / 'b'` with literal pieces naming a tree file (the
+`exec(open(os.path.join(..., 'emu_res.py')))` harness, fixtures) and every `X + '/a/b.json'` data path; on main the derived
 set equals the files each KEEP suite opens at run time (checked with an audit hook, task 048f). Docs, other tests
 and tools outside the closures and the pipeline select nothing. When no product changed but a suite is selected,
 only head is built.
@@ -74,7 +78,8 @@ Each run is `gate emu-run` (a child job that waits for the head build of its fla
 it computes the product fingerprint, sha256 over the suite and flavour, the image, its `.syms` and its `.map` with
 the build tag masked (`builds::mask`, the byte comparison's masking; the map without its `Source file:` / `Output
 file:` header lines, which name a random temporary directory, so a moved label or a `_SLOT0` equate is a miss), the
-stock xbe, the host toolchain (`python3 --version`, `pip show unicorn capstone` name / version / location, the first
+stock xbe, the host toolchain (`python3 --version`; the unicorn and capstone the interpreter imports, version and
+file, read with `python3 -c "import unicorn, capstone; ..."`, and no key at all, a FAIL, when it cannot say; the first
 `--version` line of `$CC`, cc or gcc, and the `CC` and `EMU_NATIVE` settings) and every helper file; a hit in
 `gate/target/emu-cache/<key>.pass` is a PASS without running; otherwise `python3 tests/emu_NAME.py xbe map` runs in
 the head tree and is judged as tests/run_all.py's `allok` (exit 0, no check line printing FAIL, at least one
@@ -83,9 +88,11 @@ each image for this.
 
 Fail closed: an unclassified suite, a table name with no file, a module not in modules.json, a flavour the gate does
 not build, a helper that cannot be read, a `.py` literal or literal join naming no file, any `__import__`, `runpy`,
-`spec_from_file_location`, `SourceFileLoader` or `load_source`, `import_module` of a computed name, `exec(` /
-`compile(` in a file that names no `.py` file of the tree, a missing image, `.map` or `.syms`, or a failed build it
-needs: FAIL.
+`spec_from_file_location`, `SourceFileLoader` or `load_source`, any `import_module` token that is not a call with a
+literal name, an `exec(` / `compile(` whose code is not a literal `.py` file of the tree (`open(P).read()...`,
+`Path(...).with_name('x.py').read_text()...`, `compile(` of one, or a name assigned one and otherwise derived only
+from itself; `exec` / `compile` named but not called fails too), a `+` data path that is neither a tree file nor one
+the file writes with `open(..., 'w')`, a missing image, `.map` or `.syms`, or a failed build it needs: FAIL.
 
 | suite | class | flavours (s per run, run_all -j 6 on main 157296e3) | reason |
 |---|---|---|---|
@@ -142,7 +149,22 @@ On main a full regeneration is byte-identical for all seven reports, hooks.tsv a
 Python on main and on 21 injected faults (task 048e). Python semantics that shape bytes are kept in py.rs (universal
 newlines, character lengths, csv quoting, float and string repr, `str.splitlines`); lookaround regexes are hand-expanded.
 The untracked offline bundle (map.html, map-data.js, source-data.js) stays with codemap_html.py, which calls this crate
-for the derived files. codemap.py remains as the indexing library of pack, ask, fragcheck and codemap_html.
+for the derived files. codemap.py remains as the indexing library of pack, ask, fragcheck.py `Sizes` (kept for
+tools/ctx/views) and codemap_html.
+
+## The repository checks
+
+crates/checks (048g) ports tools/ctx/refcheck.py, `seam_gen.py --check`, `re.py lint` (knowledge.py `lint_names`) and
+tools/ctx/fragcheck.py, each run as `gate check NAME` in its own job. Same verdicts, messages and counts: on main and
+on 7 injected faults per check for refcheck and re lint, 9 for seamtab and 11 for fragcheck (plus real ranges), the
+Python and Rust output matched byte for byte. Python semantics that shape the output are kept: the 3.12 tokenizer's
+comment and string spans (refcheck reads prose there), lookbehind regexes hand-expanded, `difflib.SequenceMatcher`
+(difflib.rs) for fragcheck's added notes, Counter multisets. The seam programs moved from seam_gen.py into
+tools/seam_progs.toml, read by the Rust generator (`vsh.rs`, the nv2a-vsh 0.1.12 subset the programs use, Unlicense;
+`rc.rs`, tools/aa_eval/rc.py's combiner encoder) and by seam_gen.py, which stays a library for tests/emu_gpu.py;
+`gate seamtab --print` is byte-identical to seam_gen.py's output and to the checked-in header. re.py stays the RE
+lookup CLI; `re.py lint` hands over to `gate check relint` (`$H720_GATE` or gate/target/release/gate), so
+tools/re/box_apply_export.sh is unchanged. test_refcheck.py and test_fragcheck.py became Rust unit tests.
 
 When the check fails only because the size evidence predates the src/ tree (sizes.tsv `source_sha256`), it prints one
 `fix:` line naming `gate --fix-codemap`; the check still FAILs. `--fix-codemap` refuses uncommitted src/ changes, builds the
@@ -167,10 +189,10 @@ and integers beyond 128 bits are not constants.
 | crate | why |
 |---|---|
 | regex | the stack check's instruction patterns (Python `re` semantics: leftmost-first, lazy groups, no lookaround needed); the code map's scanners; the lang check's pipeline literals |
-| serde_json | docs/modules/modules.json (the memory module's files) |
+| serde_json | docs/modules/modules.json (the memory module's files, fragcheck's living docs); the seam2 combiner submission |
 | glob | Python `glob.glob` file sets: the memory module patterns, tests/*.py and tools/**/*.py |
-| toml | the selfcheck reads the workspace and member manifests; the gate reads emu_suites.toml (already in the lock, no new crate) |
-| sha2 | the build cache key; the code map's source digest (sizes.tsv `source_sha256`); the emulator suite fingerprint |
+| toml | the selfcheck reads the workspace and member manifests; the gate reads emu_suites.toml and tools/seam_progs.toml (already in the lock, no new crate) |
+| sha2 | the build cache key; the code map's source digest (sizes.tsv `source_sha256`); the emulator suite fingerprint; fragcheck's body hashes |
 
 Threads, processes, timing and the parallel runner are std only. `cargo deny check` (deny.toml) allows MIT and
 Apache-2.0 licenses, crates.io only, no duplicate versions, no wildcards.
@@ -184,7 +206,9 @@ names) and `doc_markdown` (the docs quote repository paths as prose). codemap al
 `case_sensitive_file_extension_comparisons` (Python `str.endswith` is case-sensitive and the bytes depend on it) and
 `missing_panics_doc` (input errors are `Err` values; the remaining `expect`s state invariants), plus item-level
 `cast_*` allows at the four integer/float conversions that reproduce Python arithmetic and one `too_many_arguments`;
-the gate crate allows `too_many_lines` on `lang::violations` (one rule list, read top to bottom).
+the gate crate allows `too_many_lines` on `lang::violations` (one rule list, read top to bottom). checks allows
+`many_single_char_names`, `too_many_lines`, `doc_markdown`, `case_sensitive_file_extension_comparisons` and
+`missing_panics_doc`, for codemap's reasons (lib.rs).
 No other allow anywhere. The test profile is optimised (`[profile.dev] opt-level = 1`, dependencies at 3): the code map
 tests index the whole tree.
 

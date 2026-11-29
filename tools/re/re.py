@@ -8,10 +8,12 @@ if __name__ == '__main__':
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from knowledge import lint_names, read_names
+from knowledge import read_names
 
 DEFAULT_EXPORT = Path(__file__).resolve().parents[2] / 're/export'
 
@@ -158,18 +160,16 @@ def main(argv=None):
         p = sub.add_parser(command, parents=[common])
         if command != 'stats':
             p.add_argument('target')
-    p = sub.add_parser('lint', parents=[common], help='validate ledger and stock header coverage; no export needed')
-    p.add_argument('--stock-header', type=Path, default=DEFAULT_EXPORT.parent.parent / 'src/stock/stock.h')
+    sub.add_parser('lint', parents=[common], help='the ledger check, run as gate check relint (Rust, D-proc-81)')
     args = ap.parse_args(argv)
     lines = getattr(args, 'lines', None if getattr(args, 'full', False) else 40)
     if lines is not None and lines < 0:
         ap.error('--lines must be nonnegative')
     try:
         if args.command == 'lint':
-            source = getattr(args, 'knowledge', DEFAULT_EXPORT.parent)
-            count, stock = lint_names(source / 'names.tsv', args.stock_header)
-            print(f'RE names OK: {count} rows; {stock} named stock symbols covered')
-            return 0
+            root = Path(getattr(args, 'knowledge', DEFAULT_EXPORT.parent)).resolve().parent
+            gate = os.environ.get('H720_GATE') or root / 'gate/target/release/gate'
+            return subprocess.call([str(gate), 'check', 'relint', '--root', str(root)])
         db = Database(getattr(args, 'export', DEFAULT_EXPORT), getattr(args, 'knowledge', None))
         result = iter(db.query(args.command, getattr(args, 'target', ''), lines))
         if getattr(args, 'full', False):

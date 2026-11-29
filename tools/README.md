@@ -11,9 +11,9 @@ inputs. [Architecture](../docs/ARCHITECTURE.md) describes module ownership.
 | `tools/xbe_info.py`, `tools/xbe_add_section.py` | Inspect an image and prepare a local cave section |
 | `python3 tests/run_all.py --help` | Emulator gate and flavour selection |
 | `python3 -m unittest discover -s tests/host -p 'test_*.py'` | Offline Python host checks |
-| `python3 tools/ctx/refcheck.py` | Check authored references; nonzero on missing targets |
+| `gate check refs` (gate/README.md) | Check authored references; nonzero on missing targets |
 | `python3 tools/ctx/rules_gate.py` | Check migrated layers; print unfinished checks explicitly |
-| `python3 tools/ctx/fragcheck.py BASE HEAD` | Endpoint comparison for new duplication/resources/GPU ownership findings |
+| `gate frag BASE [HEAD]` (gate/README.md) | Endpoint comparison for new duplication/resources/GPU ownership findings |
 | `python3 tools/ctx/pack.py ISSUE --max-tokens 6000` | Cited context from a local issue/brief file |
 | `tools/ctx/codemap.py`, `tools/ctx/codemap_html.py` | Source index library; clickable offline owner view (the reports, cards and their check: `gate codemap`, gate/README.md) |
 | `tools/ctx/ask.py` | Citation-checked query; `--haiku` prints a prompt offline |
@@ -22,7 +22,7 @@ inputs. [Architecture](../docs/ARCHITECTURE.md) describes module ownership.
 | `tools/re/GhidraApplyKnowledge.java`, `tools/re/GhidraApplyNames.java`, `tools/re/GhidraExport.java`, `tools/re/box_apply_export.sh` | Apply reviewed knowledge and produce a local export |
 | `tools/re/doom3/check_parsers.py` | Reference-game parser checks; [parser details](re/doom3/README.md) |
 | `tools/halomap.py` | Read locally supplied Halo maps |
-| `tools/seam_gen.py`, `tools/seam_count.py` | Generate GEAA programs and inspect edges |
+| `tools/seam_progs.toml`, `tools/seam_gen.py`, `tools/seam_count.py` | GEAA programs (`gate seamtab --write` generates src/seam_tab.h; seam_gen.py is the emulator's library) and edge inspection |
 | `tools/occ_proxy.py`, `tools/occ_view.py` | Build/inspect occluder proxies |
 | `tools/crashlog.py`, `tools/bug040_trap.py` | Decode crash/PGRAPH evidence |
 | `tools/telem_parse.py`, `tools/prof_attr.py`, `tools/prof_run.py` | Read telemetry/profiles; capture needs local transport configuration |
