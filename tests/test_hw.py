@@ -482,6 +482,37 @@ class Console(unittest.TestCase):
         s.assertRaises(hw.HwError, hw.ensure_build, 'v2.15-new', True); s.assertEqual(len(s.cmds('deploy_net')), 2)
         shutil.rmtree(mod, ignore_errors=True)
 
+    def _builds(s, tag, **meta):
+        mod = tmpdir(); os.makedirs(os.path.join(mod, 'builds'))
+        for ext in ('.xbe', '.map', '.syms', '.nm', '.json'):
+            with open(os.path.join(mod, 'builds', tag + ext), 'w') as f: f.write(json.dumps(dict({'flags': {'telem': True}}, **meta)) if ext == '.json' else '')
+        return mod
+
+    @slow
+    def test_failed_deploy_logs_the_console_boot_record(s):
+        """#72: a failed deploy reads D:\\h720boot.flg (the boot guard's record, src/dev/hang.c bg_rec) and puts it in the error and the log"""
+        mod = s._builds('v2.15-new'); hw.MOD = mod; s.start('game', 'b30'); s.sim.c_deploy_net = lambda c: 1 / 0
+        s.sim.files['h720boot.flg'] = struct.pack('<II40s40s', 0x47423748, 1, b'test.xbe|v2.15-new', b'dev.xbe|t215p')
+        with s.assertRaisesRegex(hw.HwError, r'ZeroDivision.*boot record: .*"attempt": "test.xbe\|v2.15-new"') as e: hw.ensure_build('v2.15-new')
+        s.assertRaises(hw.HwError, hw.ensure_build, 'v2.15-new', True)
+        rec = [x for x in readlog(s.ag) if x.get('cmd') == 'boot_record']
+        r0 = json.loads(rec[0]['result']); s.assertEqual((len(rec), r0['state'], r0['known_bad']), (2, 1, 'dev.xbe|t215p'))
+        del s.sim.files['h720boot.flg']                                                      # a console that does not answer: the error says so, the deploy error stays first
+        with s.assertRaisesRegex(hw.HwError, r'ZeroDivision.*boot record: \{"unreadable": ".*cannot read'): hw.ensure_build('v2.15-new', True)
+        shutil.rmtree(mod, ignore_errors=True)
+
+    def test_restoring_a_dated_default_build_is_refused_before_anything_is_sent(s):
+        """#72: the standing default is a fresh build of main or the installed dev.xbe, never a dated file in builds/"""
+        mod = s._builds('t_dated', commit='1' * 40, dirty=False); hw.MOD = mod; s.start('game', 'b30')
+        cfg = os.path.join(mod, 'budget.tsv')
+        with open(cfg, 'w') as f: f.write('default\tt_dated\n')
+        with mock.patch.object(hw, 'BUDGET_FILE', cfg):
+            s.assertRaisesRegex(hw.NotSent, 'restoring the default build refused: .*t_dated', hw.ensure_build, 't_dated', False, True)
+            s.assertFalse(s.cmds('deploy_net'))
+            with open(os.path.join(s.ag, 'deployed.txt'), 'w') as f: f.write('2026-11-29T10:00:00 mod/builds/t_dated.xbe\n')    # ...unless it is the installed dev.xbe
+            hw.ensure_build('t_dated', False, True)
+        shutil.rmtree(mod, ignore_errors=True)
+
     def test_inflight_blocks_takeover_and_release(s):
         s.start('game', 'b30'); hw.acquire('A', 't', ttl=1)
         with open(os.path.join(s.ag, 'inbox', 'x_hold_raw.json'), 'w') as f: json.dump({'cmd': 'hold', 'id': 'x_hold_raw'}, f)

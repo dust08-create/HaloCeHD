@@ -255,7 +255,8 @@ class Bridge:
             status = pending[0]
             job = status['id']
             if self.hold:                                # #71 S6: after a budget kill, nothing new until its commands are answered
-                q = hw.queue()
+                try: q = hw.queue()
+                except (OSError, ValueError, hw.HwError) as e: q = ['hw queue unreadable: %s' % e]
                 if q:
                     waited = time.monotonic() - self.hold['since']
                     why = 'held after %s: console commands still unanswered: %s' % (self.hold['why'], ', '.join(q))
@@ -271,7 +272,7 @@ class Bridge:
                     status.update(state='failed', finished=now(), error=error, budget='refused')
                     write(self.status_path(job), status)
                     return
-                self.hold = None
+                self.hold = None; status.pop('held', None)         # (the job's status no longer says it waits)
                 self.log(front='hold', event='released', job=job)
             data = read(self.old / (job + '.json'))
             path, args = self.validate(data, local=True)
