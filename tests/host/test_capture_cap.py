@@ -40,9 +40,9 @@ class Tree(unittest.TestCase):
         s.tmp = tempfile.TemporaryDirectory(); s.top = Path(s.tmp.name)
         s.mod = s.top / 'mod'; s.ag = s.top / 'agent'
         (s.ag / 'jobs').mkdir(parents=True); (s.mod / 'telemetry').mkdir(parents=True); (s.mod / 'screenshots').mkdir()
-        s.now = time.time(); s.lines = []
+        s.now = time.time(); s.lines = []; s.min_gb = cc.MIN_GB; cc.MIN_GB = 0.0; cc._WARNED.clear()       # the tests use MB-sized caps
 
-    def tearDown(s): s.tmp.cleanup()
+    def tearDown(s): cc.MIN_GB = s.min_gb; s.tmp.cleanup()
 
     def put(s, rel, size, age_days, ro=False):
         p = s.mod / rel; p.parent.mkdir(parents=True, exist_ok=True); p.write_bytes(b'x' * size)
@@ -80,7 +80,7 @@ class TestPrune(Tree):
     def test_protected_set(s):
         s.caps(10, 10)
         keep = [s.put('telemetry/scenes/b30/old.bin', 8 * MB, 90), s.put('telemetry/crash_20260101.txt', MB, 90),
-                s.put('telemetry/fresh.bin', 3 * MB, 0.5), s.put('telemetry/x/crash_a.txt', MB, 60)]
+                s.put('telemetry/fresh.bin', 3 * MB, 0.01), s.put('telemetry/x/crash_a.txt', MB, 60)]
         s.put('telemetry/old1.bin', 4 * MB, 30); s.put('telemetry/old2.bin', 4 * MB, 20)
         r = s.run_enforce()['telemetry']
         s.assertEqual(r, (2, 8 * MB))
@@ -108,6 +108,59 @@ class TestPrune(Tree):
         (s.ag / 'jobs' / 'j1.status.json').write_text(json.dumps({'id': 'j1', 'state': 'running'}))
         prefixes, unsure = cc.running_outdirs(str(s.mod), str(s.ag)); s.assertEqual((prefixes, unsure), (set(), True))
         s.run_enforce(); s.assertEqual(s.left('telemetry'), ['telemetry/live.bin', 'telemetry/tiny.bin'])
+
+    def test_hard_cap_second_pass(s):
+        s.caps(10, 10)
+        s.put('telemetry/scenes/s.bin', 3 * MB, 90); s.put('telemetry/crash_1.txt', MB, 90)
+        s.put('telemetry/day.bin', 6 * MB, 0.5)                     # 12 h old: protected by the 24 h rule, not by the 1 h rule
+        s.put('telemetry/new.bin', 3 * MB, 0.01)                    # 14 min old: kept even in the second pass
+        s.assertEqual(s.run_enforce()['telemetry'], (1, 6 * MB))
+        s.assertEqual(s.left('telemetry'), ['telemetry/crash_1.txt', 'telemetry/new.bin', 'telemetry/scenes/s.bin'])
+        s.assertTrue(any('older than 1 h too' in l for l in s.lines), s.lines)
+
+    def test_hard_pass_not_used_when_first_pass_is_enough(s):
+        s.caps(10, 10); s.put('telemetry/old.bin', 8 * MB, 5); s.put('telemetry/day.bin', 6 * MB, 0.5)
+        s.run_enforce(); s.assertEqual(s.left('telemetry'), ['telemetry/day.bin']); s.assertFalse(any('older than 1 h' in l for l in s.lines))
+
+    def test_hard_pass_keeps_running_job_folder(s):
+        s.caps(10, 10)
+        s.put('telemetry/job1/a.bin', 8 * MB, 0.5); s.put('telemetry/other.bin', 8 * MB, 0.5)
+        (s.ag / 'jobs' / 'j1.log').write_text('out telemetry/job1/result.json\n')
+        (s.ag / 'jobs' / 'j1.status.json').write_text(json.dumps({'id': 'j1', 'state': 'running'}))
+        s.run_enforce(); s.assertEqual(s.left('telemetry'), ['telemetry/job1/a.bin'])
+
+    def test_symlinked_dir_is_neither_walked_nor_deleted(s):
+        out = s.top / 'OUTSIDE'; out.mkdir()
+        for i in range(4): p = out / ('v%d.bin' % i); p.write_bytes(b'x' * 6 * MB); os.utime(p, (s.now - 99 * DAY,) * 2)
+        s.caps(10, 10); s.put('telemetry/old.bin', 12 * MB, 30)
+        try: os.symlink(str(out), str(s.mod / 'telemetry' / 'link'), target_is_directory=True)
+        except (OSError, NotImplementedError): s.skipTest('no symlinks here')
+        s.run_enforce(); s.assertEqual(sorted(os.listdir(out)), ['v%d.bin' % i for i in range(4)]); s.assertEqual(s.left('telemetry'), [])
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows directory junctions')
+    def test_junction_is_neither_walked_nor_deleted(s):
+        import subprocess
+        out = s.top / 'OUTSIDE'; out.mkdir()
+        for i in range(4): p = out / ('v%d.bin' % i); p.write_bytes(b'x' * 6 * MB); os.utime(p, (s.now - 99 * DAY,) * 2)
+        s.caps(10, 10); s.put('telemetry/old.bin', 12 * MB, 30)
+        r = subprocess.run(['cmd', '/c', 'mklink', '/J', str(s.mod / 'telemetry' / 'junc'), str(out)], capture_output=True, text=True)
+        if r.returncode: s.skipTest('mklink /J failed: ' + r.stderr)
+        s.assertTrue(cc._is_link(str(s.mod / 'telemetry' / 'junc')))
+        s.run_enforce(); s.assertEqual(sorted(os.listdir(out)), ['v%d.bin' % i for i in range(4)])
+        s.assertFalse((s.mod / 'telemetry' / 'old.bin').exists())
+
+    def test_never_deletes_outside_the_root(s):
+        """belt and braces: even if the walk hands over a path that resolves outside the folder (a link it missed), it is not deleted"""
+        out = s.top / 'OUTSIDE'; out.mkdir(); v = out / 'v.bin'; v.write_bytes(b'x' * 12 * MB); os.utime(v, (s.now - 99 * DAY,) * 2)
+        s.caps(10, 10); tele = str(s.mod / 'telemetry'); real = os.walk
+        os.walk = lambda root, followlinks=False: iter([(tele, [], [os.path.join('..', '..', 'OUTSIDE', 'v.bin')])])
+        try: s.run_enforce()
+        finally: os.walk = real
+        s.assertTrue(v.exists()); s.assertTrue(any('cannot delete' in l and 'outside' in l for l in s.lines), s.lines)
+    def test_old_status_files_are_not_read(s):
+        a = s.ag / 'jobs' / 'a.status.json'; a.write_text('{"state": "running"}'); os.utime(a, (s.now - 3 * DAY,) * 2)
+        b = s.ag / 'jobs' / 'b.status.json'; b.write_text('{"state": "running"}')
+        s.assertEqual(cc.running_jobs(str(s.ag)), {'b.status.json'})
 
     def test_read_only_file_is_deleted(s):
         s.caps(10, 10); p = s.put('telemetry/ro.bin', 12 * MB, 5, ro=True)
@@ -143,9 +196,20 @@ class TestSettings(Tree):
         s.assertEqual(cc.load_caps(str(s.ag)), {'telemetry': 3 << 29, 'screenshots': 1 << 29})
 
     def test_bad_values_fall_back(s):
+        cc.MIN_GB = 0.1
         for bad in ({'telemetry_gb': -1, 'screenshots_gb': 'x'}, {'telemetry_gb': True, 'screenshots_gb': 0}, 'junk', None):
             (s.ag / 'settings.json').write_text(json.dumps({'capture_caps': bad})); s.assertEqual(cc.load_caps(str(s.ag)), {'telemetry': 2 << 30, 'screenshots': 1 << 30})
         (s.ag / 'settings.json').write_text('{ not json'); s.assertEqual(cc.load_caps(str(s.ag))['telemetry'], 2 << 30)
+
+    def test_range_and_one_log_line(s):
+        cc.MIN_GB = 0.1
+        for bad in (0.05, 2000, float('inf'), float('nan'), 10 ** 400, 1e-12):
+            (s.ag / 'settings.json').write_text('{"capture_caps": {"telemetry_gb": %s}}' % ('Infinity' if bad == float('inf') else 'NaN' if bad != bad else bad))
+            s.lines.clear(); cc._WARNED.clear()
+            s.assertEqual(cc.load_caps(str(s.ag), s.lines.append)['telemetry'], 2 << 30, bad)
+            cc.load_caps(str(s.ag), s.lines.append); cc.load_caps(str(s.ag), s.lines.append); s.assertEqual(len(s.lines), 1, (bad, s.lines))
+        (s.ag / 'settings.json').write_text('{"capture_caps": {"telemetry_gb": 0.1, "screenshots_gb": 1024}}')
+        s.assertEqual(cc.load_caps(str(s.ag)), {'telemetry': int(0.1 * (1 << 30)), 'screenshots': 1024 << 30})
 
     def test_override_changes_what_is_pruned(s):
         s.put('telemetry/a.bin', 6 * MB, 9); s.put('telemetry/b.bin', 6 * MB, 8)
@@ -185,6 +249,23 @@ class TestPng(unittest.TestCase):
             buf = io.BytesIO(); Image.frombytes('RGB', (64, 48), rgb).save(buf, 'PNG', optimize=opt)
             s.assertEqual(pngio.decode_png(buf.getvalue()), (64, 48, rgb))
         buf = io.BytesIO(); Image.frombytes('RGB', (64, 48), rgb).convert('RGBA').save(buf, 'PNG'); s.assertEqual(pngio.decode_png(buf.getvalue()), (64, 48, rgb))
+
+    def test_failed_write_leaves_bmp_and_no_tmp(s):
+        with tempfile.TemporaryDirectory() as d:
+            bmp, _ = bmp32(16, 8); p = os.path.join(d, 'a.bmp'); Path(p).write_bytes(bmp)
+            real = pngio.decode_png
+            pngio.decode_png = lambda b: (1, 1, b'\0\0\0')                       # the read-back does not match the source
+            try: s.assertEqual(pngio.shot_to_png(p), (p, None))
+            finally: pngio.decode_png = real
+            s.assertEqual(os.listdir(d), ['a.bmp'])
+            real_open = open
+            def deny(path, mode='r', *a, **k):
+                if str(path).endswith('.tmp') and 'w' in mode: raise OSError('disk full')
+                return real_open(path, mode, *a, **k)
+            import builtins; builtins.open = deny
+            try: s.assertEqual(pngio.shot_to_png(p), (p, None))
+            finally: builtins.open = real_open
+            s.assertEqual(os.listdir(d), ['a.bmp'])
 
     def test_shot_to_png_file(s):
         with tempfile.TemporaryDirectory() as d:

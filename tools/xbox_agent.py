@@ -362,7 +362,7 @@ def c_fetch_shots(a):
     f = ftp(); rd = CFG['halo_dir'].rstrip('/') + '/screenshots'; names = []
     try: names = [n.split('/')[-1] for n in f.nlst(rd)]
     except ftplib.error_perm: pass
-    out = os.path.join(PROJ, 'screenshots'); got = []
+    out = os.path.join(MOD, 'screenshots'); os.makedirs(out, exist_ok=True); got = []                  # the capped folder (task #60)
     for n in names:
         if not n.lower().endswith(('.bmp', '.bin')) or os.path.exists(os.path.join(out, n)): continue
         if n.lower().endswith('.bmp') and os.path.exists(os.path.join(out, os.path.splitext(n)[0] + '.png')): continue

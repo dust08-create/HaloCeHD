@@ -348,8 +348,8 @@
   git, hexint, parse, from_manifest, run_build, branch_flavour, last_err, base_tag, base_numbers, main
 - `tools/build_c.py` (95 lines): !/usr/bin/env python3
   occ_off, cflags, layer_flags, layer_objects, build
-- `tools/capture_cap.py` (169 lines): capture_cap.py - size caps for the PC's capture folders (task #60, owner D-proc-80). stdlib only.
-  _read_json, load_caps, running_outdirs, _under, prune, enforce, agent_log_writer, running_jobs
+- `tools/capture_cap.py` (210 lines): capture_cap.py - size caps for the PC's capture folders (task #60, owner D-proc-80). stdlib only.
+  _read_json, load_caps, running_outdirs, _recent, _is_link, _under, prune, enforce, agent_log_writer, running_jobs
 - `tools/check_isa.py` (74 lines): !/usr/bin/env python3
   not_p3
 - `tools/crashlog.py` (107 lines): !/usr/bin/env python3
@@ -394,7 +394,7 @@
   head, write, clang, hosttest, main
 - `tools/packet_runner.py` (293 lines): !/usr/bin/env python3
   sh, git, parse_reply, apply_reply, numbered, build_prompt, ask, tail, run_packet, packets, status_of, main
-- `tools/pngio.py` (122 lines): pngio.py - stdlib-only BMP / PNG helpers for screenshots and capture frames (task #60, D-proc-80).
+- `tools/pngio.py` (126 lines): pngio.py - stdlib-only BMP / PNG helpers for screenshots and capture frames (task #60, D-proc-80).
   decode_bmp, _chunk, encode_png, decode_png, read_rgb, shot_to_png
 - `tools/prof_attr.py` (119 lines): !/usr/bin/env python3
   load_xbe, func_starts, main
