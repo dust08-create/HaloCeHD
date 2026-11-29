@@ -114,6 +114,17 @@ def _is_link(path):
     except OSError: return True
 
 
+def _root_ok(root, mod, log=None):
+    """False (and one log line, once) when the capped folder itself is a link / junction / reparse point, or resolves outside the checkout"""
+    rmod = os.path.normcase(os.path.realpath(mod)); rr = os.path.normcase(os.path.realpath(root))
+    if not _is_link(root) and rr.startswith(rmod + os.sep): return True
+    key = ('root', os.path.normcase(os.path.abspath(root)))
+    if key not in _WARNED:
+        _WARNED.add(key)
+        if log: log('capture_cap: %s is a link or resolves outside the checkout (%s): skipped, nothing is deleted there' % (root, rr))
+    return False
+
+
 def _under(path, prefix):
     return path == prefix or path.startswith(prefix + os.sep)
 
@@ -176,6 +187,7 @@ def enforce(mod, ag, log=None, now=None):
             return unsure and _under(q, tele) and now - mt < RUNNING_FALLBACK_S
         for name in ('telemetry', 'screenshots'):
             root = os.path.join(mod, name)
+            if os.path.lexists(root) and not _root_ok(root, mod, log): res[name] = (0, 0); continue
             try:
                 res[name] = prune(root, caps[name], protected, log, name) if os.path.isdir(root) else (0, 0)
             except Exception as e:
