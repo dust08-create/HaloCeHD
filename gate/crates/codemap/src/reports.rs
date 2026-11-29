@@ -102,6 +102,15 @@ pub fn module_entry(ix: &Index, rel: &str) -> String {
         .iter()
         .map(|r| ix.regions.get(*r).map_or_else(|| (*r).to_owned(), |p| format!("{r}={} at {}:{}", p.number, p.file, p.line)))
         .collect();
+    let accessed: BTreeSet<&str> = reads.iter().chain(&writes).copied().collect();
+    let evidence: Vec<&str> = ix
+        .globals
+        .iter()
+        .filter(|g| g.file == rel || accessed.contains(g.name.as_str()))
+        .flat_map(|g| g.maps.iter())
+        .chain(funcs.iter().flat_map(|s| s.maps.iter()))
+        .map(String::as_str)
+        .collect();
     let out: Vec<&String> = outgoing.iter().collect();
     let inc: Vec<&String> = incoming.iter().collect();
     let mut lines = vec![
@@ -120,7 +129,7 @@ pub fn module_entry(ix: &Index, rel: &str) -> String {
             if phases.is_empty() { "unknown / outside indexed frame paths".to_owned() } else { listing(&phases, 30) }
         ),
         format!("- Ownership regions (ids do not imply order): {}", listing(&region_rows, 30)),
-        format!("- Map evidence: {}", listing::<&str>(&[], 5)),
+        format!("- Map evidence: {}", listing(&evidence, 5)),
     ];
     for p in &phases {
         if let Some(pl) = ix.phase(p) {

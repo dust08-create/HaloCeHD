@@ -36,7 +36,7 @@ Header-only release object: zero separate bytes; inline accessors are charged to
 
 ## Design
 
-Stock handles/addresses use wrapper types and every relied-upon layout is size/offset asserted. Packed values use explicit shifts/masks rather than compiler bitfields (`stock_ptr_t`, `_Static_assert`, `stk_rd16`, `stk_rd32`). The current header is a hand-maintained shadow/scissor subset; generated full-stock coverage and the shared patch source are not implemented (`tools/ctx/rules_gate.py`, `src/asm/11_patch_table.asm`).
+Stock handles/addresses use wrapper types and every relied-upon layout is size/offset asserted. Packed values use explicit shifts/masks rather than compiler bitfields (`stock_ptr_t`, `_Static_assert`, `stk_rd16`, `stk_rd32`). The current header is a hand-maintained shadow/scissor subset; generated full-stock coverage and the shared patch source are not implemented (`gate rules`, gate/crates/ctx/src/rules.rs, `src/asm/11_patch_table.asm`).
 
 Legacy shared game helpers remain in `src/game_helpers.h`: `STOCK_MEMMOVE` use the retail cdecl helper at 0x194D0, with no float or mutable global state. They are ordinary game-thread helpers, excluded from DPC, bugcheck and crash paths (the header contract and `STOCK_MEMMOVE` in `src/asm/00_header.asm`).
 

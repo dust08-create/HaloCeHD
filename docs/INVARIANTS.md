@@ -13,7 +13,7 @@ An ID names the owner decision a rule comes from.
 - Every GPU-state mutation uses gown_begin/end and exact touched classes; raw pushes use gown_report/rawok, never inside D3D draws; regions do not nest, D3D calls do not enter push groups, Clear rects clamp, and generation bumps invalidate replay. [no check yet]
 - Add every new GPU path to the GPU ownership inventory and validate CHECK mode on hardware. [no check yet]
 - D-arch-2: organize code by responsibility, assign each source file one module owner, and declare module interactions in its living document. [check: gate codemap, gate/crates/codemap/src/check.rs]
-- D-arch-4: new code follows the layer, type, lifetime, SIMD and measured-budget contracts in ARCHITECTURE; partial gates do not waive the remaining obligations. [check: tools/ctx/rules_gate.py]
+- D-arch-4: new code follows the layer, type, lifetime, SIMD and measured-budget contracts in ARCHITECTURE; partial gates do not waive the remaining obligations. [check: gate rules, gate/crates/ctx/src/rules.rs]
 - D-proc-9 / D-proc-10: before implementing a new technique, review its design, stock/mod reuse inventory and a cost estimate against the incumbent; stop only if the estimate is wildly off, otherwise build the cheapest hardware-testable version and decide on hardware. [no check yet]
 - D-proc-26: the owner judges visual technique choices on hardware, by playing a build with a labelled mode switch. [no check yet]
 - D-proc-22: inspect a debug view or counter demonstrating the intended module outcome before marking a change verified. [no check yet]

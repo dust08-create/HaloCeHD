@@ -355,6 +355,7 @@ fn gpu_sites(ix: &Index) -> Vec<Site> {
                 phases: vec![],
                 regions: vec![],
                 visible: 0,
+                maps: vec![],
             });
         }
     }

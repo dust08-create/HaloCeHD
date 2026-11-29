@@ -14,6 +14,12 @@ cargo run --release -p gate -- seamtab --write|--print [--root DIR]   # src/seam
 cargo run --release -p gate -- codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]
 cargo run --release -p gate -- --fix-codemap [-j N]
 cargo run --release -p gate -- emu-list [--root DIR]     # the emulator suite table and each KEEP suite's helpers
+cargo run --release -p gate -- map [--root DIR] [--capture-sizes TAG]        # the offline map bundle (docs/codemap/map.html + data)
+cargo run --release -p gate -- pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]   # cited context pack
+cargo run --release -p gate -- ask QUESTION [--box HOST] [--haiku] [--repo DIR]   # librarian query; --haiku prints the prompt
+cargo run --release -p gate -- commentdiff BEFORE AFTER                      # comment-only tree comparison
+cargo run --release -p gate -- rules [--root DIR]                            # the layer-contract table, exit 1 on a FAIL
+cargo run --release -p gate -- paint --browser CHROME --out DIR [--root DIR] # optional offline paint proof
 ```
 
 `--wall` can only lower the 1200 s limit. Each child leads its own process group; at the limit every running group (and any descendant) is killed and FAILs,
@@ -161,9 +167,23 @@ they need (tools/ctx/views, codemap_html.py page data): same inputs, same genera
 On main a full regeneration is byte-identical for all seven reports, hooks.tsv and every card, and `--check` matched
 Python on main and on 21 injected faults (task 048e). Python semantics that shape bytes are kept in py.rs (universal
 newlines, character lengths, csv quoting, float and string repr, `str.splitlines`); lookaround regexes are hand-expanded.
-The untracked offline bundle (map.html, map-data.js, source-data.js) stays with codemap_html.py, which calls this crate
-for the derived files. codemap.py remains as the indexing library of pack, ask, fragcheck.py `Sizes` (kept for
-tools/ctx/views) and codemap_html.
+The untracked offline bundle (map.html, map-data.js, source-data.js) is `gate map` (crates/ctx page.rs, 063a), which
+writes the derived files through this crate first.
+
+## The context tools
+
+crates/ctx (#63 063a, D-proc-81, D-proc-82) is the rest of tools/ctx as subcommands of this one binary: `map` (was
+codemap_html.py with views/model.py, memory_facts.py, shape.py, hooks.py, units.py), `pack` (pack.py), `ask` (ask.py),
+`commentdiff` (commentdiff.py), `rules` (rules_gate.py) and `paint` (views/paint.py); codemap.py and fragcheck.py
+`Sizes` were already in crates/codemap. Same arguments and outputs; argparse errors name `gate NAME` instead of the
+script. Parity on main 36cdad47: map.html, map-data.js and source-data.js byte-identical; `pack` on 8 tasks (module,
+budget, tooling and C tasks) and `-o` identical; `ask --haiku` and 3 canned worker answers through a fake `ssh`
+identical (audit record with the date masked); `rules` identical on main and 7 faults; `commentdiff` identical on
+main, a comment-only edit and 3 C / asm faults; `paint` identical (stdout, map.html, paint-metrics.json) with a fake
+browser on 5 scenarios. Known difference: commentdiff compares Python files by tokens with the docstrings dropped
+(pylex), not `ast.dump`, so it is stricter (a moved inline body or reformatted expression counts) and its diff lines
+are tokens. tests/host/test_ctx_tools.py and test_commentdiff.py became Rust tests (crates/ctx tests/ctx.rs and unit
+tests). The page template and views JavaScript stay data: template.rs, tools/ctx/views/*.js and shape.css.
 
 ## The repository checks
 
@@ -209,7 +229,7 @@ and integers beyond 128 bits are not constants.
 | serde_json | docs/modules/modules.json (the memory module's files, fragcheck's living docs); the seam2 combiner submission |
 | glob | Python `glob.glob` file sets: the memory module patterns, tests/*.py and tools/**/*.py |
 | toml | the selfcheck reads the workspace and member manifests; the gate reads emu_suites.toml and tools/seam_progs.toml (already in the lock, no new crate) |
-| sha2 | the build cache key; the code map's source digest (sizes.tsv `source_sha256`); the emulator suite fingerprint; fragcheck's body hashes |
+| sha2 | the build cache key; the code map's source digest (sizes.tsv `source_sha256`); the emulator suite fingerprint; fragcheck's body hashes; the map page's map-data.js digest |
 
 Threads, processes, timing and the parallel runner are std only. `cargo deny check` (deny.toml) allows MIT and
 Apache-2.0 licenses, crates.io only, no duplicate versions, no wildcards.
@@ -225,7 +245,9 @@ names) and `doc_markdown` (the docs quote repository paths as prose). codemap al
 `cast_*` allows at the four integer/float conversions that reproduce Python arithmetic and one `too_many_arguments`;
 the gate crate allows `too_many_lines` on `lang::violations` (one rule list, read top to bottom). checks allows
 `many_single_char_names`, `too_many_lines`, `doc_markdown`, `case_sensitive_file_extension_comparisons` and
-`missing_panics_doc`, for codemap's reasons (lib.rs).
+`missing_panics_doc`, for codemap's reasons (lib.rs). ctx allows `doc_markdown`, `many_single_char_names`,
+`similar_names`, `too_many_lines`, `case_sensitive_file_extension_comparisons` and `missing_panics_doc`, for codemap's
+reasons, plus item-level `cast_precision_loss` where paint compares probe numbers as Python floats.
 No other allow anywhere. The test profile is optimised (`[profile.dev] opt-level = 1`, dependencies at 3): the code map
 tests index the whole tree.
 

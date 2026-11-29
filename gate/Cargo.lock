@@ -86,6 +86,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctx"
+version = "0.1.0"
+dependencies = [
+ "archcheck",
+ "build",
+ "checks",
+ "codemap",
+ "regex",
+ "sha2",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -108,6 +120,7 @@ dependencies = [
  "archcheck",
  "checks",
  "codemap",
+ "ctx",
  "regex",
  "sha2",
  "toml",
