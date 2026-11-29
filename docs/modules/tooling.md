@@ -9,7 +9,7 @@ Keep host checks and reference checks runnable without a console (`gate/crates/c
 ## Owns
 
 Existing host tool files under the module-map globs; `tools/README.md` is the tool inventory.
-No runtime buffers or stock game hooks. Tools consume local builds/captures and committed ledgers (`tools/build.py`, `tools/re/re.py`).
+No runtime buffers or stock game hooks. Tools consume local builds/captures and committed ledgers (`gate/crates/build`, `tools/re/re.py`). The image build is Rust (`h720-build`, D-proc-81, #48); `tools/build.py` and `tools/build_c.py` are shims over it. Host scripts are shrink-only (D-proc-81, `gate lang`): a change that needs a new or longer shell script, Makefile or CI run step is written in Rust under gate/ instead.
 
 ## Does NOT own
 

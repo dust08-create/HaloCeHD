@@ -12,15 +12,14 @@ from capstone import Cs, CS_ARCH_X86, CS_MODE_32
 from capstone import x86_const as X
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build import OPT_LEVELS, cave_size, c_defines, flavour, optimization
+from build import OPT_LEVELS, info
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('src', nargs='?', default=os.path.join(ROOT, 'src', 'halo720.asm'))
 ap.add_argument('--opt', choices=OPT_LEVELS)
 ap.add_argument('--cave-size', default=os.environ.get('H720_CAVE_SIZE'), type=lambda x: int(x, 0))
-for flag in ('telem', 'study', 'playtest', 'agent', 'guard', 'owner-test'): ap.add_argument('--' + flag, action='store_true')
+FLAGS = ('telem', 'study', 'playtest', 'agent', 'guard', 'owner-test')
+for flag in FLAGS: ap.add_argument('--' + flag, action='store_true')
 a = ap.parse_args()
-try: OPT = optimization(a.opt)
-except ValueError as e: ap.error(str(e))
 GUARD, TELEM, STUDY, PLAYTEST, AGENT = a.guard, a.telem, a.study, a.playtest, a.agent
 if GUARD and not TELEM: ap.error('--guard requires --telem')
 if STUDY and not TELEM: ap.error('--study requires --telem')
@@ -36,11 +35,12 @@ BAD = {getattr(X, n) for n in dir(X) if re.match(r'X86_GRP_(SSE2|SSE3|SSSE3|SSE4
 OK_MN = {'pause'}; BAD_MN = {'paddq', 'psubq', 'pmuludq'}
 def not_p3(ins): return ins.mnemonic not in OK_MN and (bool(set(ins.groups) & BAD) or ins.mnemonic in BAD_MN)
 import build_c                                                    # v2.11-perf35: the C module too (first: the asm includes its symbols)
-CDEF = c_defines(TELEM, PLAYTEST, AGENT, STUDY) + (('GUARD',) if GUARD else ()) + (('OWNERTEST',) if OWNER else ()); FL = flavour(TELEM, STUDY, PLAYTEST, AGENT)
-CAVE = a.cave_size if a.cave_size is not None else cave_size(FL, OPT)
+try: I = info(*['--' + f for f in FLAGS if vars(a)[f.replace('-', '_')]], *(['--opt', a.opt] if a.opt else []))
+except ValueError as e: ap.error(str(e))
+OPT, CDEF, FL = I['opt'], I['c_defines'], I['flavour']; CAVE = a.cave_size if a.cave_size is not None else I['cave_size']
 print('ISA build: %s -%s, cave 0x%x' % (FL, OPT, CAVE), flush=True)
 with tempfile.TemporaryDirectory(prefix='h720-isa-') as t:
-    CB, _ = build_c.build(os.path.join(t, 'gen'), defines=CDEF, max_size=CAVE - build_c.occ_off(CDEF), opt=OPT)
+    CB, _ = build_c.build(os.path.join(t, 'gen'), defines=CDEF, max_size=CAVE - I['occ_off'], opt=OPT)
     cblob = open(CB, 'rb').read()
     symbols = subprocess.check_output(['objdump', '-t', os.path.join(t, 'gen', 'occ.elf')], text=True)
     functions = [(int(m_[1], 16), int(m_[2], 16), m_[3]) for m_ in
@@ -55,12 +55,12 @@ with tempfile.TemporaryDirectory(prefix='h720-isa-') as t:
         m = re.match(r'\s*(\d+)\s+([0-9A-F]{8})\s+([0-9A-F]+)\s+(.*)', line)
         if not m or not re.search(r'\b(xmm\d|mm\d)\b', m.group(4), re.I): continue
         code = bytes.fromhex(m.group(3)); n += 1
-        for ins in md.disasm(code, build_c.ORG + int(m.group(2), 16)):
+        for ins in md.disasm(code, I['org'] + int(m.group(2), 16)):
             if not_p3(ins):
                 bad += 1; print('  NOT PENTIUM III:', hex(ins.address), ins.mnemonic, ins.op_str, ' <-', m.group(4).strip()[:70])
 nc = 0; names = {}
 for va, size, fn in sorted(functions):
-    off = va - build_c.ORG - build_c.occ_off(CDEF)
+    off = va - I['org'] - I['occ_off']
     decoded = 0
     for ins in md.disasm(cblob[off:off + size], va):
         decoded += ins.size; nc += 1

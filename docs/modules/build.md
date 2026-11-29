@@ -2,14 +2,14 @@
 
 ## Purpose
 
-Compile and link mod code into the cave (`tools/build_c.py:build`).
+Compile and link mod code into the cave (`gate/crates/build/src/cmod.rs:build`).
 Install the initial entry and runtime patch table (`kernel_init`, `patch_table`).
 Select release and development build variants from shared source (`c_defines`).
 
 ## Owns
 
 The assembly entry/header/patch/menu/data files and shared helper headers in the module map; host builders are under tooling.
-Cave starts at 0x3B5000; the initial stock hook is 0x15CB1 (`tools/build.py:ORG`, `src/asm/10_core_hooks.asm`).
+Cave starts at 0x3B5000; the initial stock hook is 0x15CB1 (`gate/crates/build/src/cmod.rs:ORG`, `src/asm/10_core_hooks.asm`).
 The runtime patch table records original/replacement bytes and dword/call edits (`src/asm/11_patch_table.asm`).
 
 Files: `src/asm/00_header.asm`, `src/asm/10_core_hooks.asm`, `src/asm/11_patch_table.asm`, `src/asm/20_menu.asm`, `src/asm/80_data.asm`, `src/game_helpers.h`, `src/halo720.asm`, `src/helpers.h`.
@@ -21,8 +21,8 @@ The patch release exporter is not implemented.
 
 ## Entry points and who calls them
 
-`python3 tools/build_all.py TAG --base HEAD` invokes `build.py` for all five flavours.
-`build_c.build` compiles the legacy `occ.c` translation unit and the strict layer objects; NASM includes the generated blob (`src/halo720.asm`).
+The build is Rust (D-proc-81, #48 048h): the `h720-build` binary of `gate/crates/build`. `python3 tools/build.py TAG [flags]` is a shim that execs it (same flags, outputs and messages; `-h` lists them); the gate's builds call it directly. `python3 tools/build_all.py TAG --base HEAD` invokes `build.py` for all five flavours.
+`cmod::build` compiles the legacy `occ.c` translation unit and the strict layer objects; NASM includes the generated blob (`src/halo720.asm`). The flight-recorder imports header and GUARD linker layout are `fr.rs`; the cave section is added by `xbe.rs` (`h720-build --add-section` is the standalone form). `tools/build_c.py` remains a shim with the Python callers' API.
 The installed entry runs `kernel_init`, which resolves kernel exports, reserves memory and applies runtime edits before game/device use.
 
 ## Budgets
@@ -43,9 +43,9 @@ Baseline O2 release cave used/capacity: 0x6B4E0/0x6C000; assembly 0x1774C, C blo
 
 ## Design
 
-Static edits are limited to cave mapping and the initial hook. All other modifications belong to one runtime table or a declared live-toggle mechanism (`src/asm/11_patch_table.asm`, `tools/build.py`). A preimage mismatch is diagnostic evidence; an arbitrary extra static hex edit violates the ownership contract.
-Target is Pentium III, MMX/SSE1, no SSE2 (`tools/build_c.py:CFLAGS`, `tools/check_isa.py`). New stock/HAL/features objects use strict C11 and conversion/exhaustive-switch warnings; the legacy combined translation unit does not yet have those flags (`STRICT`, `LAYER_SRC`).
-Cave growth is per feature as needed with module size reporting and page-table proof per flavour; a build warning above `HW_IMAGE_END` is not proof of hardware verification (`tools/build.py`, `tools/build_all.py`). Tags embed literal text and must have equal lengths for neutral-byte comparisons.
+Static edits are limited to cave mapping and the initial hook. All other modifications belong to one runtime table or a declared live-toggle mechanism (`src/asm/11_patch_table.asm`, `gate/crates/build/src/image.rs`). A preimage mismatch is diagnostic evidence; an arbitrary extra static hex edit violates the ownership contract.
+Target is Pentium III, MMX/SSE1, no SSE2 (`gate/crates/build/src/cmod.rs:CFLAGS`, `tools/check_isa.py`). New stock/HAL/features objects use strict C11 and conversion/exhaustive-switch warnings; the legacy combined translation unit does not yet have those flags (`STRICT`, `LAYER_SRC`).
+Cave growth is per feature as needed with module size reporting and page-table proof per flavour; a build warning above `HW_IMAGE_END` is not proof of hardware verification (`gate/crates/build/src/flavour.rs`, `tools/build_all.py`). Tags embed literal text and must have equal lengths for neutral-byte comparisons.
 Release delivery is a .jmp-style PatchHub patch plus manual XboxImageXploder cave and HxD instructions. The exporter is not implemented; current builders produce development images.
 
 ## Open questions
@@ -58,5 +58,6 @@ study and profiler sources live under `src/dev/`; playtest capture sources live
 under `src/playtest/`. `src/dev/hang.c` also serves playtest. Guarded includes
 in `src/occ.c` and `src/halo720.asm` select these folders; a release build
 opens neither optional folder. `src/fr_state.c` remains a shared interface,
-including release macros. The host folder test builds a complete release image
-from a source copy with both optional folders absent.
+including release macros. The build crate's folder test
+(`gate/crates/build/tests/folders.rs`) builds a complete release image from a
+source copy with both optional folders absent.
