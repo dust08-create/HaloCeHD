@@ -19,5 +19,5 @@ An ID names the owner decision a rule comes from.
 - D-proc-22: inspect a debug view or counter demonstrating the intended module outcome before marking a change verified. [no check yet]
 - D-proc-24: probe new console sequences with inspected before/after captures and validate comparison automation with a base-versus-base control. [no check yet]
 - D-proc-25: use a test scene that visibly contains the effect and invalidate comparisons when toggling the effect changes no pixels. [no check yet]
-- D-proc-70: hot paths in tests and tools are written in C; a Python emulator hook over a hot or unbounded range fails the gate unless it goes through `tests/uc_native.py` or is allowlisted with a reason. [check: tests/check_hotpath.py]
+- D-proc-70: hot paths in tests and tools are written in C; a Python emulator hook over a hot or unbounded range fails the gate unless it goes through `tests/uc_native.py` or is allowlisted with a reason. [check: gate/crates/archcheck/src/hotpath.rs]
 - Implement and merge work only within the owner-authorized focus. [no check yet]
