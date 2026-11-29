@@ -1,0 +1,4 @@
+# Console time budget (D-proc-88, #71; read by tools/hw.py budget_gate). Each ticket gets 30 console minutes over all its jobs.
+# default<TAB>BUILD: the standing build; a housekeeping job (id hk-...) may only restore it (ensure_build BUILD, health, state, release).
+# waiver<TAB>TICKET<TAB>MINUTES<TAB>note: an owner grant of extra minutes for one ticket; lines add up. Only the owner writes waiver lines.
+default	t215p
