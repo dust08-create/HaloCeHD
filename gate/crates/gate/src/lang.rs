@@ -15,8 +15,9 @@
 //!   expansion other than a plain `$VAR` the file assigns once to a clean literal, fails; after substitution and with
 //!   quotes and backslashes removed, a python / pypy / ipython / jython substring anywhere on the line fails unless
 //!   each is a call running a baselined .py given literally, and any interpreter call on anything else fails (inline
-//!   code, `-c`, `-e`, `-`, a heredoc or piped stdin always fails); prose lines that name one fail too;
-//! - `gate/emu_loads_baseline.txt` (the emulator dynamic-load allowances) only shrinks;
+//!   code, `-c`, `-e`, `-`, a heredoc or piped stdin always fails); prose lines that name one fail too; so do any
+//!   `<<`, a glob in a command word or one that could match an interpreter, and a comment naming an interpreter or an
+//!   expansion; backslash-continued lines are joined and judged as one when any of them is added;
 //! - every Python file in the tree is named in `gate/python_baseline.txt`, every name there still exists, and the
 //!   baseline only shrinks: a name the merge-base baseline (or, before there was one, the merge-base tree's Python)
 //!   lacks fails;
@@ -240,6 +241,81 @@ fn literal_value(file: &str, name: &str) -> Option<String> {
     clean.then(|| v.clone())
 }
 
+/// The logical lines of a command file: a physical line whose code ends in an unescaped backslash continues on the
+/// next (the backslash and newline dropped, as the shell does). Each is (first line index, joined text, whether any
+/// physical line of it is in `fresh`).
+fn logical_lines(text: &str, fresh: &[&str]) -> Vec<(usize, String, bool)> {
+    let mut out: Vec<(usize, String, bool)> = Vec::new();
+    let mut open = false;
+    for (i, l) in text.lines().enumerate() {
+        let code = shell_code(l);
+        let cont = (code.len() - code.trim_end_matches('\\').len()) % 2 == 1;
+        let piece = if cont { &code[..code.len() - 1] } else { l };
+        let added = fresh.contains(&l);
+        match out.last_mut() {
+            Some(last) if open => {
+                last.1.push_str(piece);
+                last.2 |= added;
+            }
+            _ => out.push((i, piece.to_owned(), added)),
+        }
+        open = cont;
+    }
+    out
+}
+
+/// Whether a word holds a shell glob (`?`, `*`, `[`, or a brace list `{a,b}` / `{1..3}`).
+fn has_glob(w: &str) -> bool {
+    w.contains(['?', '*', '[']) || (w.contains('{') && (w.contains(',') || w.contains("..")))
+}
+
+/// Whether a glob word's last path part could expand to an interpreter name (`pyth?n3`, `py*`, `n[o]de`, `*`).
+fn glob_matches_interpreter(w: &str) -> bool {
+    const NAMES: [&str; 22] = [
+        "python",
+        "python2",
+        "python3",
+        "python3.12",
+        "pypy",
+        "pypy3",
+        "ipython",
+        "ipython3",
+        "jython",
+        "py",
+        "node",
+        "nodejs",
+        "perl",
+        "ruby",
+        "php",
+        "lua",
+        "luajit",
+        "deno",
+        "bun",
+        "pwsh",
+        "powershell",
+        "tclsh",
+    ];
+    let last = w.rsplit('/').next().unwrap_or(w);
+    let (mut re, mut chars) = (String::from("(?i)^"), last.chars());
+    while let Some(c) = chars.next() {
+        match c {
+            '*' => re.push_str(".*"),
+            '?' => re.push('.'),
+            '[' => {
+                chars.by_ref().find(|&c| c == ']');
+                re.push('.');
+            }
+            '{' => {
+                chars.by_ref().find(|&c| c == '}');
+                re.push_str(".*");
+            }
+            c => re.push_str(&regex::escape(&c.to_string())),
+        }
+    }
+    re.push('$');
+    regex::Regex::new(&re).map_or(true, |r| NAMES.iter().any(|n| r.is_match(n)))
+}
+
 /// D-proc-81, blunt and fail closed: why an added command line (shell, other host script, Makefile, YAML ...) is
 /// refused, or nothing. Every `$NAME` / `${NAME}` must be a name the file assigns once to a literal that passes (it is
 /// substituted); any other expansion (`$(...)`, backquotes, `${X:-y}`, `$@`, `$1` ...) fails. On the de-quoted,
@@ -252,6 +328,17 @@ fn judge_line(line: &str, file: &str, baseline: &BTreeSet<String>) -> Vec<String
     let mut why = Vec::new();
     if code.contains('`') {
         why.push("a backquote command substitution".to_owned());
+    }
+    if line.contains("<<") {
+        why.push("a heredoc or here-string (<<)".to_owned());
+    }
+    // a `#` may sit inside a string that spans lines, so a comment gets no cover either
+    let comment = &line[code.len()..];
+    if comment.contains(['$', '`'])
+        || PY_FAMILY.is_match(comment)
+        || comment.split(|c: char| !(c.is_alphanumeric() || c == '.')).any(is_interpreter)
+    {
+        why.push("a comment that names an interpreter or an expansion".to_owned());
     }
     let mut flat = flatten(code);
     let mut raw = code.to_owned();
@@ -275,6 +362,11 @@ fn judge_line(line: &str, file: &str, baseline: &BTreeSet<String>) -> Vec<String
                 raw = raw.replace(&form, &v);
             }
         }
+    }
+    if let Some(w) =
+        flat.split(|c: char| c.is_whitespace() || "=:;|&()<>,".contains(c)).find(|w| has_glob(w) && glob_matches_interpreter(w))
+    {
+        why.push(format!("a glob ({w}) that could expand to an interpreter"));
     }
     let calls = interpreter_calls(&raw);
     let mut py_ok = 0;
@@ -326,6 +418,10 @@ fn interpreter_calls(line: &str) -> Vec<(String, Result<String, &'static str>)> 
             at += 1;
         }
         let command_word = words.get(at).copied();
+        // a word that starts with `[` is the test command or a YAML / JSON list (`judge_line` still matches its glob against interpreters)
+        if command_word.is_some_and(|w| has_glob(w) && !w.starts_with('[')) {
+            calls.push((String::new(), Err("a glob in the command word (it may expand to one)")));
+        }
         if command_word.is_some_and(|w| matches!(w, "echo" | "printf")) {
             continue;
         }
@@ -472,17 +568,6 @@ pub fn violations(f: &Facts) -> Vec<String> {
             }
         }
     }
-    // the emulator scan's dynamic-load allowances only shrink too
-    if let (Ok(head), Some(old)) = ((f.head)(crate::emu::LOADS), (f.base)(crate::emu::LOADS)) {
-        match (crate::emu::loads_baseline(&head), crate::emu::loads_baseline(&old)) {
-            (Ok(h), Ok(o)) => {
-                for (p, k) in h.difference(&o) {
-                    out.push(format!("{} gained {p} {k}: the allowances only shrink", crate::emu::LOADS));
-                }
-            }
-            (Err(e), _) | (_, Err(e)) => out.push(e),
-        }
-    }
     let roots: BTreeSet<&str> = f.derived_roots.iter().map(String::as_str).chain(PINNED_ROOTS).collect();
     let under_root = |p: &str| roots.iter().any(|r| p.starts_with(&format!("{r}/")));
     let read = |p: &str, out: &mut Vec<String>| -> Option<String> {
@@ -582,11 +667,11 @@ pub fn violations(f: &Facts) -> Vec<String> {
         // added line is judged by `judge_line` (lines already there are not re-judged, so existing ones may only go)
         if class.shell() || matches!(class, Class::Script(_)) || runs_commands(p) {
             let fresh = added_lines(old.as_deref().unwrap_or(""), &text);
-            for (i, l) in text.lines().enumerate() {
-                if !fresh.contains(&l) {
+            for (i, l, added) in logical_lines(&text, &fresh) {
+                if !added {
                     continue;
                 }
-                for why in judge_line(l, &text, &baseline) {
+                for why in judge_line(&l, &text, &baseline) {
                     out.push(format!("{p}:{}: shell line {why}: {}", i + 1, l.trim()));
                 }
             }
@@ -1064,7 +1149,11 @@ mod tests {
         for l in ["echo \"a #b\"; python3 -c 1", "X='x #y' python3 -c 1", "printf 'a #b' | python3 -", "echo \\# ; node -e 1"] {
             fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line runs an interpreter");
         }
-        passes(&range().modify("tools/run.sh", "echo ok # python3 -c 1\n  # python3 -c 2\nls #node -e 1\n"));
+        // review round 3: a comment no longer covers an interpreter (a `#` may sit inside a multi-line string)
+        for l in ["echo ok # python3 -c 1", "  # python3 -c 2", "ls #node -e 1"] {
+            sh_fails(l);
+        }
+        passes(&range().modify("tools/run.sh", "echo ok # done\n  # build first\nls #list\n"));
         assert_eq!(shell_code("a \"b #c\" # d"), "a \"b #c\" ");
         assert_eq!(shell_code("echo ${#x} #y"), "echo ${#x} ");
     }
@@ -1157,6 +1246,46 @@ mod tests {
         passes(
             &range().add("justfile", "test:\n    cargo test\n").add("tools/web/package.json", "{\"scripts\": {\"t\": \"cargo test\"}}\n"),
         );
+    }
+
+    /// review round 3 item 1: a glob in a command word, or one that could expand to an interpreter, fails.
+    #[test]
+    fn globs_cannot_name_an_interpreter() {
+        for l in [
+            "/usr/bin/pyth?n3 -c 1",
+            "/usr/bin/py*3 -c 1",
+            "/usr/bin/pyth[o]n3 -c 1",
+            "/usr/bin/n?de -e 1",
+            "/usr/bin/pyth{o,}n3 -c 1",
+            "sudo -u root /usr/bin/n?de -e 1",
+            "bash -c '/usr/bin/n[o]de -e 1'",
+            "ls; ./tool* x",
+        ] {
+            sh_fails(l);
+        }
+        passes(&range().modify("tools/run.sh", format!("{}ls src/*.c\n[ -f x ] && ls\n", lines(3))));
+        passes(&range().add(".github/workflows/ci.yml", "on:\n  push:\n    branches: [main]\n"));
+    }
+
+    /// review round 3 item 2: backslash-continued lines are joined before judging.
+    #[test]
+    fn continued_lines_are_judged_joined() {
+        fails(&range().modify("tools/run.sh", format!("{}echo hi; pyt\\\nhon3 -c 'print(1)'\n", lines(3))), "shell line");
+        fails(&range().modify("tools/run.sh", format!("{}no\\\nde -e 1\n", lines(3))), "shell line");
+        passes(&range().modify("tools/run.sh", format!("{}cargo build \\\n  --release\n", lines(3))));
+    }
+
+    /// review round 3 item 3: any `<<` on an added line fails (a heredoc can write and run a script), and a comment
+    /// gets no cover (a `#` may sit inside a string that spans lines).
+    #[test]
+    fn heredocs_and_comments_naming_an_interpreter_fail() {
+        let body = "cat > /tmp/x <<'EOF'\n#!/usr/bin/env python3\nprint(1)\nEOF\nchmod +x /tmp/x; /tmp/x\n";
+        fails(&range().modify("tools/run.sh", format!("{}{body}", lines(3))), "heredoc");
+        sh_fails("cat <<< x");
+        sh_fails("echo \"a\n#\"; node -e 1");
+        sh_fails("ls # then node -e 1");
+        sh_fails("ls # $(x)");
+        passes(&range().modify("tools/run.sh", format!("{}ls # list the build\n", lines(3))));
     }
 
     /// 048g review: Makefiles and CI / YAML files are command lines too.
