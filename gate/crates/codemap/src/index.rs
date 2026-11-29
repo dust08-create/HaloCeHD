@@ -76,6 +76,8 @@ pub struct Sym {
     pub phases: Vec<String>,
     pub regions: Vec<String>,
     pub visible: usize,
+    /// `builds/*.map` evidence (`file:line`), only with the maps included
+    pub maps: Vec<String>,
 }
 
 impl Sym {
@@ -108,6 +110,8 @@ pub struct Glob {
     pub scalar: Option<bool>,
     pub summary: String,
     pub visible: usize,
+    /// `builds/*.map` evidence (`file:line`), only with the maps included
+    pub maps: Vec<String>,
 }
 
 impl Glob {
@@ -377,6 +381,7 @@ fn sym(name: &str, kind: Kind, rel: &str, line: usize, end: usize, signature: St
         phases: vec![],
         regions: vec![],
         visible: 0,
+        maps: vec![],
     }
 }
 
@@ -440,6 +445,7 @@ impl CScan<'_> {
                 scalar: None,
                 summary: summary(self.lines, line),
                 visible: 0,
+                maps: vec![],
             });
         }
     }
@@ -632,6 +638,7 @@ fn asm_scan(rel: &str, text: &str) -> (Vec<Sym>, Vec<Glob>) {
                     scalar: Some(count.is_none() && n == "1"),
                     summary: summary(&lines, ln),
                     visible: 0,
+                    maps: vec![],
                 });
                 current = Some(globals.len() - 1);
             }
@@ -1275,6 +1282,15 @@ fn source_text(root: &Path, sources: Option<&BTreeMap<String, String>>, rel: &st
 /// # Errors
 /// A Python file of the inventory does not parse.
 pub fn build(root: &Path, sources: Option<&BTreeMap<String, String>>) -> Result<Index, String> {
+    build_with(root, sources, false)
+}
+
+/// `build_index(root, sources, include_maps)`: with the maps, every `builds/*.map` symbol line is evidence on the
+/// definition it names (a global first, else a routine), or a `map-only` global of its own.
+///
+/// # Errors
+/// A Python file of the inventory does not parse.
+pub fn build_with(root: &Path, sources: Option<&BTreeMap<String, String>>, include_maps: bool) -> Result<Index, String> {
     let mut ix = Index { root: root.to_path_buf(), ..Index::default() };
     let mut paths: Vec<String> = if let Some(s) = sources {
         s.keys().filter(|p| p.starts_with("src/") && !p.split('/').any(|c| c == "gen")).cloned().collect()
@@ -1333,7 +1349,18 @@ pub fn build(root: &Path, sources: Option<&BTreeMap<String, String>>) -> Result<
         ix.symbols.extend(funcs);
         ix.globals.extend(globs);
     }
-    link(&mut ix);
+    let maps: Vec<(String, String)> = if include_maps {
+        source_paths(root, sources, "builds", ".map")
+            .into_iter()
+            .map(|rel| {
+                let text = source_text(root, sources, &rel);
+                (rel, text)
+            })
+            .collect()
+    } else {
+        vec![]
+    };
+    link(&mut ix, &maps);
     let res = allocation_sites(&mut ix);
     ix.resources.extend(res);
     let docs = doc_resources(&ix, sources);
@@ -1345,7 +1372,7 @@ pub fn build(root: &Path, sources: Option<&BTreeMap<String, String>>) -> Result<
 }
 
 /// Includes, visibility, flavour inheritance, static macros, calls, accesses and the storage resources.
-fn link(ix: &mut Index) {
+fn link(ix: &mut Index, maps: &[(String, String)]) {
     let inc_re = re!(r#"^\s*[#%]include\s+"([^"\n]+)""#);
     let mut includes: HashMap<String, BTreeSet<String>> = HashMap::new();
     let mut inherited: HashMap<String, BTreeSet<String>> = HashMap::new();
@@ -1419,6 +1446,9 @@ fn link(ix: &mut Index) {
     }
     for (i, g) in ix.globals.iter().enumerate() {
         ix.global_names.entry(g.name.clone()).or_default().push(i);
+    }
+    if !maps.is_empty() {
+        map_evidence(ix, maps);
     }
     let global_set: BTreeSet<String> = ix.global_names.keys().cloned().collect();
     let mut readers: HashMap<String, Vec<String>> = HashMap::new();
@@ -1522,6 +1552,56 @@ fn link(ix: &mut Index) {
             transient: false,
             sites: vec![],
         });
+    }
+}
+
+/// The NASM map half of `build_index`: real / virtual / length / name or real / virtual / name columns.
+fn map_evidence(ix: &mut Index, maps: &[(String, String)]) {
+    let line_re = re!(r"^\s*(?:[0-9A-Fa-f]{4,16}\s+){1,3}([A-Za-z_][\w.]*)\s*$");
+    ix.visible.push(BTreeSet::new());
+    let nowhere = ix.visible.len() - 1;
+    for (rel, text) in maps {
+        let stem = rel.rsplit('/').next().unwrap_or(rel);
+        let stem = stem.rsplit_once('.').map_or(stem, |(a, _)| if a.is_empty() { stem } else { a });
+        for (i, line) in py::splitlines(text).iter().enumerate() {
+            let Some(m) = line_re.captures(line) else { continue };
+            let name = &m[1];
+            let at = format!("{rel}:{}", i + 1);
+            let globs = resolve_glob(ix, name, "");
+            if !globs.is_empty() {
+                for g in globs {
+                    ix.globals[g].maps.push(at.clone());
+                }
+                continue;
+            }
+            let syms = resolve_sym(ix, name, "");
+            if !syms.is_empty() {
+                for s in syms {
+                    ix.symbols[s].maps.push(at.clone());
+                }
+                continue;
+            }
+            ix.globals.push(Glob {
+                name: name.to_owned(),
+                file: rel.clone(),
+                line: i + 1,
+                typ: "map-only symbol".into(),
+                dims: vec![],
+                flavour: stem.to_owned(),
+                is_static: false,
+                size: "unknown".into(),
+                local: false,
+                kind: "map-only",
+                scalar: None,
+                summary: "owner/access unknown".into(),
+                visible: nowhere,
+                maps: vec![],
+            });
+        }
+    }
+    ix.global_names.clear();
+    for (i, g) in ix.globals.iter().enumerate() {
+        ix.global_names.entry(g.name.clone()).or_default().push(i);
     }
 }
 

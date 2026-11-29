@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::badges::{ALL, Badges, ordered_names, sorted_names};
+use crate::badges::{ALL, Badges, ordered_names};
 use crate::descr::{Desc, Items, Raw};
 use crate::index::{Index, Kind, Sym, call_re, close_at, is_kw, re, resolve_sym};
 use crate::json::Value;
@@ -76,15 +76,51 @@ pub struct Edge {
     pub site: Option<String>,
 }
 
+impl Edge {
+    /// The edge as the page data holds it: a call has no place, a stock call no site.
+    #[must_use]
+    pub fn json(&self) -> Value {
+        let mut o = vec![
+            ("source".to_owned(), Value::from(&self.source)),
+            ("target".to_owned(), Value::from(&self.target)),
+            ("kind".to_owned(), Value::from(self.kind)),
+        ];
+        if let Some(s) = &self.site {
+            o.push(("site".into(), s.into()));
+        }
+        if let Some(f) = &self.file {
+            o.push(("file".into(), f.into()));
+        }
+        if let Some(l) = self.line {
+            o.push(("line".into(), l.into()));
+        }
+        o.push(("badges".into(), crate::json::strs(&self.badges)));
+        Value::Obj(o)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Branch {
     pub symbol: String,
+    pub file: String,
     pub line: usize,
     pub condition: String,
     pub derived: bool,
     pub kind: &'static str,
     pub taken: Vec<String>,
     pub otherwise: Vec<String>,
+    /// `sorted(availability.get((file, line)))`
+    pub badges: Vec<String>,
+}
+
+/// One unresolved call of a routine (`unknown` rows): import pointers, register calls, callbacks, macros.
+#[derive(Debug, Clone)]
+pub struct Unknown {
+    pub symbol: String,
+    pub file: String,
+    pub line: usize,
+    pub text: String,
+    pub badges: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -114,20 +150,28 @@ pub struct MemRow {
     pub accounting: String,
     pub excluded: bool,
     pub optional: bool,
+    pub condition: Option<String>,
+    /// memory_facts `lifetime_source`: (file, line, text)
+    pub lifetime_source: Option<(String, usize, String)>,
 }
 
 #[derive(Debug, Clone)]
 pub struct Op {
     pub symbol: String,
     pub target: String,
+    pub file: String,
+    pub line: usize,
+    pub action: String,
     pub buffers: Vec<String>,
+    pub badges: Vec<String>,
+    pub evidence: &'static str,
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Views {
     pub modules: Vec<String>,
     pub edges: Vec<Edge>,
-    pub unknown: Vec<String>,
+    pub unknown: Vec<Unknown>,
     /// insertion order of the Python dict (the symbols' order)
     pub branches: Vec<(String, Vec<Branch>)>,
     pub branch_at: HashMap<String, usize>,
@@ -215,12 +259,13 @@ pub fn decisions(s: &Sym, view_id: &str, sites: &[Site], av: &Badges) -> Vec<Bra
     };
     let base = s.body_line();
     let mut rows: Vec<Branch> = Vec::new();
-    let _ = av;
     let add = |rows: &mut Vec<Branch>, line: usize, cond: String, yes: Vec<String>, no: Vec<String>, derived: bool, kind: &'static str| {
         let y: BTreeSet<String> = yes.into_iter().collect();
         let n: BTreeSet<String> = no.into_iter().collect();
         rows.push(Branch {
             symbol: view_id.to_owned(),
+            file: s.file.clone(),
+            badges: av.at(&s.file, line),
             line,
             condition: cond,
             derived,
@@ -264,15 +309,7 @@ pub fn decisions(s: &Sym, view_id: &str, sites: &[Site], av: &Badges) -> Vec<Bra
             let end = statement_end(after);
             let line = base + nl(m.start());
             let Some(end) = end.filter(|_| &c[1] != "switch") else {
-                add(
-                    &mut rows,
-                    line,
-                    format!("{condition} Â· branch condition not derived (arm mapping)"),
-                    vec![],
-                    vec![],
-                    false,
-                    "runtime",
-                );
+                add(&mut rows, line, format!("{condition} · branch condition not derived (arm mapping)"), vec![], vec![], false, "runtime");
                 continue;
             };
             let yes = targets(after, end);
@@ -363,7 +400,7 @@ pub fn decisions(s: &Sym, view_id: &str, sites: &[Site], av: &Badges) -> Vec<Bra
             }
             let cond = compare
                 .as_ref()
-                .map_or_else(|| format!("branch condition not derived Â· {op} {target}"), |(a, b)| format!("{a} {b} â†’ {op} {target}"));
+                .map_or_else(|| format!("branch condition not derived · {op} {target}"), |(a, b)| format!("{a} {b} → {op} {target}"));
             let yes = labels.get(target).map_or_else(|| at(i), |&t| reachable(t));
             add(&mut rows, base + i, cond, yes, reachable(i + 1), compare.is_some(), "runtime");
         }
@@ -558,11 +595,11 @@ pub fn build_views(ix: &Index, items: &Items, recs: &mut Records, av: &Badges, f
         }
     }
     let mut edges: Vec<Edge> = Vec::new();
-    let mut unknown: Vec<String> = Vec::new();
+    let mut unknown: Vec<Unknown> = Vec::new();
     let mut branches: Vec<(String, Vec<Branch>)> = Vec::new();
     let mut sites_by_id: Vec<(String, Vec<Site>)> = Vec::new();
     let mut site_at: HashMap<String, usize> = HashMap::new();
-    let all_badges = sorted_names(ALL);
+    let all_badges = ordered_names(ALL);
     for (a, b) in &ix.calls {
         edges.push(Edge {
             source: ids[a].clone(),
@@ -618,7 +655,7 @@ pub fn build_views(ix: &Index, items: &Items, recs: &mut Records, av: &Badges, f
                         id: target.clone(),
                         kind: "stock".into(),
                         module: Some("stock game".into()),
-                        title: format!("{title} Â· 0x{addr:08X}"),
+                        title: format!("{title} · 0x{addr:08X}"),
                         owner_text: get("comment").unwrap_or_else(|| "No ledger description; direct address in source.".into()),
                         agent_text: get("signature")
                             .filter(|x| !x.is_empty())
@@ -643,12 +680,25 @@ pub fn build_views(ix: &Index, items: &Items, recs: &mut Records, av: &Badges, f
                     src.callees.push(target);
                 }
             } else if !clean.starts_with('.') && !is_kw(clean) {
-                unknown.push(source.clone());
+                unknown.push(Unknown {
+                    symbol: source.clone(),
+                    file: s.file.clone(),
+                    line,
+                    text: format!("indirect / unknown: {name}"),
+                    badges: av.at(&s.file, line),
+                });
             }
         }
         if s.kind == Kind::Func {
-            for _ in re!(r"(?:->|\.)\w+\s*\(|\)\s*\(").find_iter(&s.body) {
-                unknown.push(source.clone());
+            for m in re!(r"(?:->|\.)\w+\s*\(|\)\s*\(").find_iter(&s.body) {
+                let line = s.body_line() + s.body[..m.start()].matches('\n').count();
+                unknown.push(Unknown {
+                    symbol: source.clone(),
+                    file: s.file.clone(),
+                    line,
+                    text: "indirect / unknown: callback or cast expression".into(),
+                    badges: av.at(&s.file, line),
+                });
             }
         }
         branches.push((source.clone(), decisions(s, &source, &sites_by_id[si].1, av)));
@@ -731,12 +781,30 @@ pub fn build_views(ix: &Index, items: &Items, recs: &mut Records, av: &Badges, f
                     }
                 }
             }
-            operations.push(Op { symbol: source.clone(), target, buffers: bufs.into_iter().collect() });
+            operations.push(Op {
+                symbol: source.clone(),
+                target,
+                file: raw.file.clone(),
+                line,
+                action: name,
+                buffers: bufs.into_iter().collect(),
+                badges: av.at(&raw.file, line),
+                evidence: "call name + nearby buffer identifiers (candidates)",
+            });
         }
     }
     for row in &memory {
         for site in &row.allocated {
-            operations.push(Op { symbol: site.symbol.clone(), target: site.symbol.clone(), buffers: vec![row.id.clone()] });
+            operations.push(Op {
+                symbol: site.symbol.clone(),
+                target: site.symbol.clone(),
+                file: site.file.clone(),
+                line: site.line,
+                action: format!("allocate {}", row.name),
+                buffers: vec![row.id.clone()],
+                badges: site.badges.clone(),
+                evidence: "indexed allocation site",
+            });
         }
     }
     let mut modules: Vec<String> = recs.list.iter().filter(|r| r.kind == "module").map(|r| r.id.clone()).collect();
@@ -1007,9 +1075,10 @@ fn refine(ix: &Index, rows: &mut Vec<MemRow>, recs: &mut Records) -> Result<(), 
         let (name, file) = (row.name.clone(), row.file.clone());
         let src = source.as_str();
         let apply = |row: &mut MemRow, life: &str, note: &str, f: &str, needle: &str| -> Result<(), String> {
-            evidence_line(ix, f, needle)?;
+            let line = evidence_line(ix, f, needle)?;
             row.lifetime = life.into();
             row.lifetime_evidence = note.into();
+            row.lifetime_source = Some((f.to_owned(), line, needle.to_owned()));
             Ok(())
         };
         if file == "src/asm/51_fb_pool.asm" && src == "fb_pool_init" {
@@ -1058,6 +1127,7 @@ fn refine(ix: &Index, rows: &mut Vec<MemRow>, recs: &mut Records) -> Result<(), 
                 row.name = "occ_pcache (part bounds cache)".into();
             }
             if name.contains("occ_rec") {
+                row.condition = Some("set_pstats != 0 (optional recorder)".into());
                 row.optional = true;
             }
         }
@@ -1122,6 +1192,7 @@ fn refine(ix: &Index, rows: &mut Vec<MemRow>, recs: &mut Records) -> Result<(), 
                 &file,
                 "u8 arena_on",
             )?;
+            row.condition = Some("arena_on != 0 for arena backing; ar_give restores stock when leaving arena".into());
         }
         if file == "src/asm/51_fb_pool.asm" && src == "fb_pool_alloc" {
             apply(
@@ -1131,6 +1202,7 @@ fn refine(ix: &Index, rows: &mut Vec<MemRow>, recs: &mut Records) -> Result<(), 
                 &file,
                 "fb_pool_alloc:",
             )?;
+            row.condition = Some("fallback; ordinary calls alias boot framebuffer pool".into());
         }
         if file == "src/asm/60_debug_tools.asm" && name == "g_shot_buf" {
             apply(row, "persistent (lazy)", "capture staging buffer allocated behind g_shot_buf null guard", &file, "[g_shot_buf], 0")?;
@@ -1141,7 +1213,7 @@ fn refine(ix: &Index, rows: &mut Vec<MemRow>, recs: &mut Records) -> Result<(), 
         return Ok(());
     }
     let line = evidence_line(ix, file, "push    esi")?;
-    evidence_line(ix, file, "%define FB_POOL_HUGE")?;
+    let source_line = evidence_line(ix, file, "%define FB_POOL_HUGE")?;
     let key = "allocation:fb-pool-reservation";
     let badges = ordered_names(ALL);
     let symbol = format!("function:{file}:fb_pool_init");
@@ -1159,6 +1231,8 @@ fn refine(ix: &Index, rows: &mut Vec<MemRow>, recs: &mut Records) -> Result<(), 
         allocated: vec![MemSite { symbol: symbol.clone(), file: file.into(), line, badges: badges.clone() }],
         badges: badges.clone(),
         accounting: "pool backing; child framebuffer allocations alias it".into(),
+        condition: Some("reservation succeeds; otherwise kernel per-mode fallback".into()),
+        lifetime_source: Some((file.into(), source_line, "%define FB_POOL_HUGE".into())),
         ..MemRow::default()
     });
     recs.insert(Rec {
@@ -1209,7 +1283,7 @@ pub fn view_references(v: &Views) -> Vec<String> {
         refs.push(e.source.clone());
         refs.push(e.target.clone());
     }
-    refs.extend(v.unknown.iter().cloned());
+    refs.extend(v.unknown.iter().map(|u| u.symbol.clone()));
     for (src, rows) in &v.branches {
         refs.push(src.clone());
         for r in rows {
@@ -1255,6 +1329,7 @@ mod tests {
             phases: vec![],
             regions: vec![],
             visible: 0,
+            maps: vec![],
         }
     }
 

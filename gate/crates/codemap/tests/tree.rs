@@ -147,7 +147,7 @@ fn each_view_rejects_missing_symbols() {
                 badges: vec![],
             }),
             "operation" => v.operations[0].buffers.push("missing-symbol".into()),
-            "unknown" => v.unknown[0] = "missing-symbol".into(),
+            "unknown" => v.unknown[0].symbol = "missing-symbol".into(),
             _ => v.charts.iter_mut().find(|(c, _)| c == "frame").expect("frame chart").1[0][0] = "missing-symbol".into(),
         }
         let e = verify_err(&d);

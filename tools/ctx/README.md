@@ -1,19 +1,21 @@
 # Deterministic context tools (task 087)
 
-Run from any directory with Python 3 (stdlib only). No compiler, parser package or LLM is needed for indexing/retrieval.
+The tools are Rust subcommands of the one `gate` binary (gate/crates/ctx, D-proc-81, D-proc-82, #63 063a; they were the
+Python in this directory). No compiler, parser package or LLM is needed for indexing/retrieval.
 All generated maps are UTF-8, sorted deterministically and omit timestamps. Nothing commits or changes runtime code.
 
 ```sh
 (cd gate && cargo run --release -p gate -- codemap --write)        # regenerate the docs/codemap reports, cards, hooks.tsv (Rust, gate/crates/codemap)
 (cd gate && cargo run --release -p gate -- codemap --root /path/to/repo --check)
-python3 tools/ctx/pack.py docs/modules/geaa.md --max-tokens 6000 -o /tmp/context.md
-python3 tools/ctx/ask.py 'Can the contrast pass reuse the quarter target?' --box 192.168.12.135
-python3 tools/ctx/ask.py 'Where is se_kalloc used?' --haiku
-python3 -m unittest discover -s tests/host -p test_ctx_tools.py -v
+cargo run --release --manifest-path gate/Cargo.toml -p gate -- pack docs/modules/geaa.md --max-tokens 6000 -o /tmp/context.md
+(cd gate && cargo run --release -p gate -- ask 'Can the contrast pass reuse the quarter target?' --box 192.168.12.135)
+(cd gate && cargo run --release -p gate -- ask 'Where is se_kalloc used?' --haiku)
+(cd gate && cargo run --release -p gate -- rules)                  # the layer-contract table (was rules_gate.py)
+(cd gate && cargo test --release -p ctx)                          # the tests of the retired test_ctx_tools.py
 ```
 
-`pack.py` and `ask.py` accept `--repo PATH` for a different tree; retrieval always scans that tree afresh, so stale generated
-Markdown cannot silently supply stale line numbers. `pack.py` writes stdout by default. Its complete output is capped at
+`gate pack` and `gate ask` accept `--repo PATH` for a different tree; retrieval always scans that tree afresh, so stale generated
+Markdown cannot silently supply stale line numbers. `gate pack` writes stdout by default. Its complete output is capped at
 `4 * max_tokens` characters; this is an estimate, not a model tokenizer. Each excerpt has an original file:line header.
 Functions are ranked by exact names, identifier fragments, purpose groups and weighted word matches; the top eight seeds
 are expanded by one caller/callee level (up to 24 functions total). Resource reader/writer mentions also participate.
@@ -25,7 +27,7 @@ definitions most relevant to the task terms; unresolved names say `Not in repo`)
 job / console / hw.py / measure words) also get ranked `tools/*.py` and `tools/measure/*.py` sections (`tooling`) and
 `docs/ARCHITECTURE.md` sections (`ops`); those shares come from the C helper and code budget.
 
-`ask.py` uses batch-mode SSH (normal SSH config/keys) to run **remote Python 3**. That process reads JSON on stdin and calls
+`gate ask` uses batch-mode SSH (normal SSH config/keys) to run **remote Python 3**. That process reads JSON on stdin and calls
 `http://127.0.0.1:8080/v1/models`, then `/chat/completions`, using the served model id, `temperature=0.2` and
 `chat_template_kwargs.enable_thinking=false`. The worker must support that Qwen/llama.cpp-style reasoning switch.
 No local listener, API key or third-party HTTP library is needed. The live model/SSH path is deliberately not exercised by
@@ -68,8 +70,8 @@ retain its confidence labels; their documented rows are evidence locations, not 
 
 ## gate usage
 
-The gate runs it on merge-base..head (`gate check frag`; Rust since 048g, gate/crates/checks/src/frag.rs; this file
-keeps only the `Sizes` evaluator tools/ctx/views imports). By hand:
+The gate runs fragcheck on merge-base..head (`gate check frag`; Rust since 048g, gate/crates/checks/src/frag.rs; its
+`Sizes` evaluator is gate/crates/codemap/src/sizes.rs). By hand:
 
 ```sh
 (cd gate && cargo run --release -p gate -- frag "$BASE_REF" HEAD)
@@ -109,7 +111,7 @@ Findings cover:
 
 ## Offline map and agent cards
 
-Build the offline bundle with `python3 tools/ctx/codemap_html.py`. Open
+Build the offline bundle with `gate map`. Open
 `docs/codemap/map.html` beside `map-data.js` and `source-data.js`. The bundle is
 generated only and ignored by git: even after removing raw build evidence its
 three files exceed the 12 MB repository budget. No network or package install is
@@ -123,15 +125,15 @@ together. The page has one human rendering; routine pages retain a Contract
 heading. Cards are the agent rendering and are committed for GitHub and briefs.
 
 ```sh
-python3 tools/ctx/codemap_html.py
+(cd gate && cargo run --release -p gate -- map)
 (cd gate && cargo run --release -p gate -- codemap --check)
-python3 -m unittest discover -s tests/host
+(cd gate && cargo test --release -p ctx)
 (cd gate && cargo run --release -p gate -- check refs)
 ```
 
 The check regenerates expected facts in memory and fails for stale reports,
 cards, or any present offline bundle. Missing ignored HTML/data is allowed;
-the host tests generate their own temporary bundle, including navigation checks.
+the ctx tests build their own bundle in memory, including navigation checks.
 It needs neither builds/, the game image, nor re/export. Serialization sorts
 keys and glob paths: directory enumeration order previously changed the source
 digest embedded in map-data.js between an author checkout and a fresh checkout.
@@ -169,13 +171,13 @@ hooks, outgoing retail calls and unresolved indirect dispatch. Frame diagrams
 show phase order and source branches; boxes within a phase are not a serial
 order, and split screen/mirrors may repeat windows. Numeric sorts use exact data.
 The Node verifier (`node tools/ctx/views/verify.js DIR`, manual) exercises the offline scripts using a dependency-free
-DOM; the Python parser separately checks local dependencies, links and source ranges.
+DOM; the Rust page parser (page.rs) separately checks local dependencies, links and source ranges.
 
 Use `gate codemap --card shadows` (from gate/: `cargo run --release -p gate -- codemap --card shadows`) for a brief, or add
 `--routine shd_walk_begin` for its contract, source location, callers and callees.
 `codemap --write` writes all committed cards. Large sections have a short selection
 and an explicit link to the complete inventory; cards target 6,000 characters.
-Use `python3 tools/ctx/pack.py TICKET --module shadows` to include the complete
+Use `gate pack TICKET --module shadows` to include the complete
 card plus INVARIANTS instead of the older helper/module/resource excerpts.
 Multiple modules can follow --module, and the option can be repeated. The pack
 rejects an insufficient budget instead of truncating a card or invariant.
@@ -195,8 +197,8 @@ instrumentation macros and data pointers. The previous 130 count is the page's
 release-only indexed hook count; it excludes guarded and unindexed macro sites.
 No stock source, disassembly or decompilation is included in generated assets.
 
-The current generated bundle is 19.0 MB total: map.html 78.0 KB,
-map-data.js 11.8 MB, source-data.js 7.13 MB (binary units). It exceeds the
+The current generated bundle is 19.5 MB total: map.html 78.1 KB,
+map-data.js 12.1 MB, source-data.js 7.34 MB (binary units). It exceeds the
 12 MB threshold, so none of these three artifacts is committed. refcheck allows
 these three generated destinations even before building; other missing paths
 still fail. Module documents are held once in source-data.js and referenced
