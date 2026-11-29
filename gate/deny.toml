@@ -1,0 +1,28 @@
+# cargo deny check (cargo install --locked cargo-deny): dependency policy of the gate workspace.
+
+[graph]
+all-features = true
+
+[advisories]
+# RustSec advisories: any vulnerability fails; unmaintained / yanked crates are reported for the whole graph.
+unmaintained = "all"
+yanked = "deny"
+
+[licenses]
+# Permissive licenses only (every crate of the tree today is MIT OR Apache-2.0).
+allow = ["MIT", "Apache-2.0"]
+confidence-threshold = 0.9
+
+[licenses.private]
+# The gate crates themselves are publish = false and unlicensed (the repository is private until V2).
+ignore = true
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

@@ -204,12 +204,6 @@
   shd_ccall, shd_t_walk, shd_t_blur, shd_t_texsel, shd_t_rdraw, shb_t_walk, shb_t_setup, shb_t_cbind, shb_t_bbind, shb_t_cdraw, shb_t_obj
 - `src/tick.c` (529 lines): tick.c - governor TICK WORK ("dynamic tick ... visible and close objects tick higher").
   nmx_obj, nmx_sum, nmx_nodes, nmx_full, nmx_cheap, nmx_fp, tkd_alloc, tkd_tick, tkg_obj, tkd_anim, tkg_root, tkg_tan, tkg_tadd, tkg_cams, tkg_drawn, tkg_mclass, tkg_gclass, tkd_vclass, tkd_pre, tkd_post, nmx_pre, nmx_post, aip_pre, aip_post, att_pre, att_post, obi_pre, obi_post
-- `tests/check_alloc.py` (215 lines): !/usr/bin/env python3
-  numval, strip, c_func_name, c_enclosing, asm_enclosing, hits, sites_in, rel_of, scan, memory_files, load_allow, judge, main
-- `tests/check_hotpath.py` (162 lines): !/usr/bin/env python3
-  _hook_names, _is_hot, _const, _scope_problem, _lin, _Finder, find, load_allow, scan, main
-- `tests/check_stack.py` (128 lines): !/usr/bin/env python3
-  _ev, literal, reservation, scan, judge, main
 - `tests/emu_arena.py` (321 lines): !/usr/bin/env python3
   check, k_alloc, k_free, h_alloc, kbytes, hdr, put, knob, act, st, apply, d3dlog, slots, pitch, arena_checks, place, mkhdr, run_wb, rt_globals_arena
 - `tests/emu_bug042.py` (86 lines): !/usr/bin/env python3
@@ -296,7 +290,7 @@
   run
 - `tests/measure_occproxy.py` (147 lines): task 147f prototype (dev measurement, NOT a gate suite): box occluder proxies vs the real triangles, through the real CPU raster.
   orient_out, orient_vn, rotz, frame_raster, probes, call_sphere, front, truth
-- `tests/run_all.py` (334 lines): !/usr/bin/env python3
+- `tests/run_all.py` (330 lines): !/usr/bin/env python3
   tier_flavours, in_tier, list_pairs, resolve, find_res_ref, kill, judge, main, loop, report, load_known
 - `tests/seam_coverage.py` (210 lines): BUG-043: compiled first-person crease draws, shader outputs and software coverage A/B.
   vertex, run159
@@ -308,12 +302,6 @@
   tf_ref, Encoder, Simulator, Metrics, SeamMask, MissedEdges113, HwcapSeam, BurstScoring, CostModel, G0Register, SeamSweep, SeamSweepValidity, Seam068Colour, SweepValidity099, SweepLean108, SweepInplace109
 - `tests/test_build.py` (117 lines): Targeted compiler-level, tag isolation and manifest regression tests (no hardware).
   BuildTests
-- `tests/test_check_alloc.py` (203 lines): !/usr/bin/env python3
-  sites, write_tree, run_tree, Strip, Sites, Judge, CliExit
-- `tests/test_check_hotpath.py` (92 lines): !/usr/bin/env python3
-  offenders, HotPathCheck
-- `tests/test_check_stack.py` (168 lines): !/usr/bin/env python3
-  run_tree, Literals, Reservations, Scan, _tree, CliExit, CFrameFlag
 - `tests/test_crashlog.py` (127 lines): Host tests for slot parsing and PC archival; no console access.
   history, CrashlogTests
 - `tests/test_fr.py` (70 lines): Flight recorder PC envelope, rotation, viewer and console-down soak integration.
