@@ -114,7 +114,14 @@ st_tags_dbg:
     call    put_dec_w
 .b1:
 %ifdef TELEM
-    mov     esi, s_st_net                     ; telemetry: '  NET n En' (0 Halo net down, 1 up / no socket,
+    mov     esi, s_st_camo                    ; '  CAMO ON|OFF': the BACK+L3 test switch (#51, src/dev/camo.c cm_on)
+    call    put_str_w
+    mov     esi, s_st_abon
+    cmp     dword [OCC_cm_on], 0
+    jne     .co
+    mov     esi, s_st_aboff
+.co:call    put_str_w
+    mov     esi, s_st_net                    ; telemetry: '  NET n En' (0 Halo net down, 1 up / no socket,
     call    put_str_w                         ; 2 socket, 3 PC heard; En = socket errors)
     mov     eax, [OCC_telem_net_state]
     call    put_dec_w
@@ -1280,6 +1287,9 @@ ab_lbl:       dd s_st_abr, s_st_abl
     FR_GUARD_END ab_lbl
 s_st_abon:    db ' ON', 0
 s_st_aboff:   db ' OFF', 0
+%ifdef TELEM
+s_st_camo:    db '  CAMO', 0
+%endif
 st_tears:     dd 0
 st_ip:        dd 0
 s_st_hint:    db '   (BACK+DOWN: STATS)', 0

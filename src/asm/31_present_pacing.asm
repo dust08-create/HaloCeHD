@@ -73,6 +73,7 @@ present_hook:
 %ifdef TELEM
     cld                                   ; MEM v0 clock + I4 leak check (gpu_arena.c mm_frame, general regs only)
     call    OCC_mm_frame
+    call    OCC_cm_frame                  ; BACK+L3 active-camo toggle (#51, src/dev/camo.c; general regs only)
 %endif
 %ifdef SHB_DEV
     cld                                   ; owner shadow-batch pad switch + label (owner-test builds only)
