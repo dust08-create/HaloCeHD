@@ -23,7 +23,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `_Finder` — _Finder: walks a test&#x27;s syntax tree to find emulator hook registrations and their address ranges (tests/check_hotpath.py:90)
 - `_const` — _const: an int literal (with + - * &lt;&lt; | &amp; and unary -) or None (tests/check_hotpath.py:43)
 - `_hook_names` — _hook_names: the names in a hook-type expression: UC_HOOK_CODE, e[&#x27;UC_HOOK_CODE&#x27;], uc.UC_HOOK_CODE, a | b (tests/check_hotpath.py:27)
-- 1415 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- 1432 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 
@@ -53,7 +53,7 @@ More: [All module rules](../../../docs/modules/tooling.md).
 
 ## Mechanical flags
 
-- Hw2: 665 lines, 0 branches (threshold 120 lines / 20 branches)
+- Hw2: 679 lines, 0 branches (threshold 120 lines / 20 branches)
 - Console: 529 lines, 0 branches (threshold 120 lines / 20 branches)
 - Sim: 381 lines, 0 branches (threshold 120 lines / 20 branches)
 - 2 rules with no check

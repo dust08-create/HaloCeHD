@@ -1027,6 +1027,20 @@ class Hw2(unittest.TestCase):
         rc, out = cli('--owner', 'A', '--token', hw.TOKEN, '--agent-dir', s.ag, 'get', 'screenshots/shot0001.bmp', HW_TIME_SCALE=str(TS))
         s.assertEqual(rc, 1); s.assertIn('exists', out['error'])
 
+    def test_get_screenshot_is_stored_as_png(s):
+        """task #60: a real BMP from the console is stored as a lossless PNG (stdlib), the BMP removed; 'bytes' stays the transfer size"""
+        import struct, pngio
+        s.start('game', 'b30'); w, h = 8, 4
+        px = b''.join(bytes((x * 30, y * 60, 200 - x, 7)) for y in range(h) for x in range(w))
+        bmp = b'BM' + struct.pack('<IHHI', 54 + len(px), 0, 0, 54) + struct.pack('<IiiHHIIiiII', 40, w, -h, 1, 32, 0, len(px), 0, 0, 0, 0) + px
+        s.sim.files['screenshots\\shot0042.bmp'] = bmp
+        g = hw.get('screenshots\\shot0042.bmp')
+        s.assertEqual((g['bytes'], g['local']), (len(bmp), os.path.join(s.root, 'mod', 'screenshots', 'shot0042.png')))
+        s.assertFalse(os.path.exists(os.path.join(s.root, 'mod', 'screenshots', 'shot0042.bmp')))
+        s.assertEqual(pngio.read_rgb(g['local']), pngio.decode_bmp(bmp)); s.assertEqual(g['png_bytes'], os.path.getsize(g['local']))
+        s.assertRaisesRegex(hw.HwError, 'exists: overwrite=true', hw.get, 'screenshots\\shot0042.bmp')       # the PNG counts as the existing copy
+        s.assertEqual(hw.get('screenshots\\shot0042.bmp', overwrite=True)['local'], g['local'])
+
     def test_move_sample_hold(s):
         hw.TS = max(TS, 0.06); s.start('game', 'b30')                                       # (before the Sim: its clock uses it)
         r = hw.move_sample(0, 32767, 3000, 3)                                               # 100 s console time: >= 6 s here
