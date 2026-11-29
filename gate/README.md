@@ -23,7 +23,7 @@ checkout when head is its HEAD (uncommitted changes are noted), else a temporary
 | alloc | direct contiguous allocations outside the memory module (tests/alloc_baseline.txt) | always |
 | stack | asm stack reservations above 4096 bytes or not constant (tests/stack_baseline.txt) | always |
 | hotpath | Python unicorn hooks on hot or unbounded ranges (tests/hotpath_allow.txt) | always |
-| selfcheck | gate/Cargo.toml (TOML) sets workspace `unsafe_code = "forbid"`; every `cargo metadata` member has `[lints] workspace = true`; every `[package]` under gate/ is a member; every target src_path starts with `#![forbid(unsafe_code)]` | always |
+| selfcheck | gate/Cargo.toml (TOML) sets workspace `unsafe_code = "forbid"`; every `cargo metadata` member has `[lints] workspace = true`; every `[package]` under gate/ is a member; every target src_path starts with `#![forbid(unsafe_code)]`; no path package outside the workspace and no git source that deny.toml `[sources] allow-git` does not list (`cargo metadata` with dependencies) | always |
 | codemap | `python3 tools/ctx/codemap.py --check` (D-arch-2) | always |
 | host test_* | each tests/host/test_*.py module as its own job (`python3 -m unittest discover -s tests/host -p <file>`) | always |
 | gate tests | `cargo test --workspace` of this workspace (the checks' unit tests) | always |
@@ -31,9 +31,12 @@ checkout when head is its HEAD (uncommitted changes are noted), else a temporary
 | gate deny | `cargo deny check bans licenses sources` | a gate/ Cargo.toml, Cargo.lock or deny.toml changed |
 | build / bytes | release, telem and playtest+agent of base and head; size and differing bytes per flavour | product code changed |
 
-Product code is the build pipeline (tools/build.py and every tools module it imports, transitively, read at the
-merge base and at head) plus anything outside tools/, tests/, docs/, gate/ that is not `*.md` or a root dotfile; any
-other change skips the builds. Builds call `python3 tools/build.py <tag> [--telem | --playtest --agent] --force` (porting build.py is a
+Product code is the build pipeline (tools/build.py and every tools module it imports, transitively, dotted and
+`from tools import x` forms resolved, read at the merge base and at head) plus anything outside tools/, tests/,
+docs/, gate/ that is not `*.md` or a root dotfile; any other change skips the builds. The pipeline fails closed: a
+pipeline file that names `importlib`, `__import__` or `runpy`, calls `exec(`, runs a `.py` path through
+`subprocess`, or holds a `tools/....py` literal makes all of tools/ product (the reasons are printed), and a changed
+file ending in any `.py` path literal of the pipeline is product (build.py reads tests/emu_res.py that way). Builds call `python3 tools/build.py <tag> [--telem | --playtest --agent] --force` (porting build.py is a
 later slice) in a worktree per commit under `$GATE_CACHE` (default `~/.cache/halo720-gate`), with the stock
 base/defaultHaloCE.xbe copied from this checkout. The base side is the merge base. Outputs are cached by commit plus a sha256 of
 the pipeline files and the stock xbe (`<cache>/<sha12>-<key>/<flavour>.xbe`), so a base is built once. Both sides use the same tags (gate-rel, gate-tel, gate-pta)
