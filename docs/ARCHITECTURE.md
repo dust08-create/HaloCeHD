@@ -90,7 +90,7 @@ explicitly; unimplemented checks remain obligations, not claimed passes.
 | T3 | Enum state machines with exhaustive switches and no default | `-Wswitch-enum`, gate `no_default` for new layers |
 | T4 | One mutable state struct per module with declared exceptions | gate `nm_writable` for layer objects; legacy single-TU state remains |
 | T5 | Assert relied-upon sizes/offsets; shifts/masks for packed data, no C bitfields | `_Static_assert`, gate `static_assert`/`no_bitfield` |
-| T6 | Every GPU emission in a declared ownership region; restore exactly touched classes | `gown_begin/end`, lexical `fragcheck.py`, telemetry CHECK; legacy scissor allow-list remains |
+| T6 | Every GPU emission in a declared ownership region; restore exactly touched classes | `gown_begin/end`, lexical fragcheck (`gate check frag`), telemetry CHECK; legacy scissor allow-list remains |
 | T7 | Preconditions as test/dev assertions; no release cost | assertion macro and complete contract coverage not implemented; verifier trial completion not documented |
 | M1 | No general heap in migrated features; permanent, map and frame lifetime arenas with explicit capacity and load-time refusal | gate `no_alloc` on layer imports; universal HAL allocator and lifetime arenas not yet implemented |
 | M2 | Declare bytes per lifetime; sum manifests against capacity; record high water and review >90% | shadow manifest byte checks exist; comprehensive all-module arena/high-water gate not implemented |

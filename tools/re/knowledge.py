@@ -84,34 +84,6 @@ def read_names(path):
     return rows
 
 
-def stock_symbols(path):
-    """Yield named absolute stock VAs; exclude layout/member offsets."""
-    for number, line in enumerate(Path(path).read_text(encoding='utf-8').splitlines(), 1):
-        match = re.match(r'^\s*#define\s+(STK_\w+)\s+(0x[0-9a-fA-F]+)[uUlL]*\b', line)
-        if match and 0x10000 <= int(match[2], 16) < 0x3b5000:
-            yield dict(addr=int(match[2], 16), name=match[1], line=number, evidence=line)
-
-
-def lint_names(path, stock_header):
-    """Validate the authored ledger and coverage without opening an export."""
-    # Inspect raw cells too: legacy defaults must not conceal missing provenance.
-    for row in read_tsv(path, NAMES_HEADER[:4]):
-        if not re.fullmatch(r'(?:0x)?[0-9a-fA-F]{8}', row['addr']):
-            raise ValueError(f'address must have 8 hex digits: {row["addr"]}')
-        if row.get('trust') not in TRUST or not row.get('evidence', '').strip():
-            raise ValueError('invalid trust or empty evidence')
-        if row.get('kind') not in KINDS:
-            raise ValueError(f'invalid or missing kind: {row.get("kind", "")}')
-    rows = read_names(path)
-    addresses = {int(row['addr'], 16) for row in rows}
-    symbols = list(stock_symbols(stock_header))
-    missing = [symbol for symbol in symbols if symbol['addr'] not in addresses]
-    if missing:
-        raise ValueError('stock symbols missing from ledger: ' + ', '.join(
-            f'{symbol["name"]}=0x{symbol["addr"]:08x} (line {symbol["line"]})' for symbol in missing))
-    return len(rows), len(symbols)
-
-
 def read_jumptables(path):
     rows = read_tsv(path)
     seen = set()

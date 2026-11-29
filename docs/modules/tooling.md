@@ -4,7 +4,7 @@
 
 Build images and inspect source, tests, captures and retail knowledge (`tools/README.md`).
 Provide deterministic code maps and cited context (`codemap.build_index`, `pack.build_pack`).
-Keep host checks and reference checks runnable without a console (`refcheck.check`).
+Keep host checks and reference checks runnable without a console (`gate/crates/checks/src/refcheck.rs`).
 
 ## Owns
 
@@ -18,7 +18,7 @@ Generated `docs/codemap` artifacts derive from source plus authored descriptions
 
 ## Entry points and who calls them
 
-Use `tools/build_all.py`, `tests/run_all.py`, host unittest discovery, `tools/ctx/refcheck.py`, `tools/ctx/pack.py` and `tools/re/re.py` as documented in the tools readme.
+Use `tools/build_all.py`, `tests/run_all.py`, host unittest discovery, `tools/ctx/pack.py` and `tools/re/re.py` as documented in the tools readme.
 `codemap_html.py` reads module globs and source/document summaries; `pack.py` retrieves current architecture/modules instead of removed operations material.
 
 ## Budgets
@@ -32,12 +32,13 @@ Release cave bytes: zero; these are host tools. Per-frame GPU work: no runtime p
 - D-proc-29: use HaloCeHD and its Issues as the repository source of truth; keep owner journals local and README blank until public V2. [no check yet]
 - D-proc-31: keep invariants concise, living module documents current and generated maps synchronized; clean and verify the repository before pushing. [no check yet]
 - D-proc-36 / D-proc-37: the code map is a bespoke tool (call graph, frame flow, memory, shape page); agents get the same data as text cards; paths into stock code are facts (addresses, names, preserved registers), never decompiled code. Keep engineering overviews at most 320 characters and distinct from contracts; preserve complete description coverage and fresh offline artifacts. [check: gate codemap]
-- Keep generated seam tables and code maps synchronized and authored file references resolvable. [check: gate seam_gen, refcheck, re lint, codemap]
+- Keep generated seam tables and code maps synchronized and authored file references resolvable. [check: gate seamtab, refcheck, re lint, codemap]
 
 ## Design
 
-Index current files when packing context so generated line numbers cannot silently override source (`codemap.build_index`, `pack.build_pack`). The lexical fragmentation gate detects new duplicate helpers/resources and undeclared GPU emissions; it cannot prove semantic equivalence or GPU safety (`fragcheck.main`). Living-doc changes follow the module globs (`living_doc_findings`).
-The reference checker scans authored source/tools/tests/docs and root Markdown, resolves relative and rooted references, and reports absent literal source/document targets. Generated codemap snapshots, declared synthetic test fixtures, templates, external machine paths and ignored runtime outputs are classified separately; they are not claims about committed source files (`refcheck.check`).
+Index current files when packing context so generated line numbers cannot silently override source (`codemap.build_index`, `pack.build_pack`). The lexical fragmentation gate detects new duplicate helpers/resources and undeclared GPU emissions; it cannot prove semantic equivalence or GPU safety (`gate/crates/checks/src/frag.rs`, Rust since 048g). Living-doc changes follow the module globs (`living_doc` there).
+The reference checker scans authored source/tools/tests/docs and root Markdown, resolves relative and rooted references, and reports absent literal source/document targets. Generated codemap snapshots, declared synthetic test fixtures, templates, external machine paths and ignored runtime outputs are classified separately; they are not claims about committed source files (`gate/crates/checks/src/refcheck.rs`).
+The GEAA seam programs are data (`tools/seam_progs.toml`); `gate seamtab --write` assembles them into `src/seam_tab.h` and the gate fails a header that differs. `tools/seam_gen.py` stays the library `tests/emu_gpu.py` imports.
 
 The AA evaluator separates colour/linear-luma/depth/edge-mask inputs (`tools/aa_eval/common.py`), image-quality scoring (`tools/aa_eval/score.py`), temporal crawl and burst registration (`tools/aa_eval/crawl.py`, `tools/aa_eval/burstscore.py`, `tools/aa_eval/g0_register.py`) and pass-count/area cost estimates (`tools/aa_eval/costest.py`). Cost estimates are screening evidence, not hardware timings. Fixed-function passes use the encoded combiner/dependent-texture subset (`tools/aa_eval/rc.py`, `tools/aa_eval/screen.py`); unmodelled hardware behavior still needs a capability probe and matched console measurements. Historical candidate design narratives are not maintained as modules.
 

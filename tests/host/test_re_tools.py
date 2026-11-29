@@ -257,54 +257,15 @@ class NameLedgerTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root/'re').mkdir()
         self.path = self.root/'re/names.tsv'
-        self.header = self.root/'stock.h'
-        self.header.write_text('#define STK_DRAW 0x185100u /* named function */\n'
-                               '#define STK_OFFSET 0x040Cu /* member offset */\n')
         self.row = dict(addr='0x00185100', name='canonical_draw', signature='',
                         comment='alias: old_draw\nkeep this fact', trust='reviewed',
                         evidence='synthetic header fixture', kind='func')
 
-    def lint(self, rows):
-        knowledge.write_tsv(self.path, knowledge.NAMES_HEADER, rows)
-        # Deliberately unusable export: lint must need only git knowledge.
-        return run(QUERY, '--export', self.root/'absent', 'lint',
-                   '--knowledge', self.root/'re', '--stock-header', self.header)
-
-    def test_lint_valid_escaped_rows_and_stock_coverage_without_export(self):
-        result = self.lint([self.row])
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('1 rows; 1 named stock symbols covered', result.stdout)
-        self.assertEqual(knowledge.read_names(self.path), [self.row])
-        self.assertEqual(list(knowledge.stock_symbols(self.header))[0]['name'], 'STK_DRAW')
-
-    def test_lint_rejects_each_invalid_inventory(self):
-        cases = [
-            ([self.row, dict(self.row, name='different_name')], 'duplicate address'),
-            ([self.row, dict(self.row, addr='0x00185200')], 'used at two addresses'),
-            ([dict(self.row, trust='trusted')], 'invalid trust'),
-            ([dict(self.row, evidence='   ')], 'empty evidence'),
-            ([dict(self.row, addr='0x185100')], '8 hex digits'),
-            ([dict(self.row, addr='0x000185100')], '8 hex digits'),
-            ([dict(self.row, addr='0x0018510g')], '8 hex digits'),
-            ([dict(self.row, addr='185100')], '8 hex digits'),
-            ([dict(self.row, kind='code')], 'kind'),
-            ([dict(self.row, kind='')], 'kind'),
-            ([], 'STK_DRAW=0x00185100'),
-        ]
-        for rows, message in cases:
-            with self.subTest(message=message, rows=rows):
-                result = self.lint(rows)
-                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn(message, result.stderr)
-        self.path.write_text('addr\tname\tsignature\tcomment\tkind\n'
-                             '0x00185100\tmissing_provenance\t\t\tfunc\n')
-        with self.assertRaisesRegex(ValueError, 'invalid trust'):
-            knowledge.lint_names(self.path, self.header)
-
-    def test_checked_in_ledger_covers_all_stock_symbols(self):
+    def test_lint_is_the_gate_check(self):
+        # the ledger rules are gate check relint (Rust, 048g); re.py lint hands over
         result = run(QUERY, 'lint')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('14 named stock symbols covered', result.stdout)
+        self.assertIn('named stock symbols covered', result.stdout)
 
     def test_diagnostic_readers_use_canonical_names_and_kinds(self):
         rows = [self.row, dict(self.row, addr='0x00185200', name='interior', kind='label'),
