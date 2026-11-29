@@ -352,7 +352,7 @@
   HaloMap
 - `tools/hw.py` (4618 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, short, iso, sid, _end, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top, _change, _compact, _rv, _ttl, _mine, inflight, queue, acquire, _renew, renew ...
-- `tools/hw_bridge.py` (390 lines): !/usr/bin/env python3
+- `tools/hw_bridge.py` (427 lines): !/usr/bin/env python3
   now, read, write, Bridge, handler, main
 - `tools/occ_proxy.py` (520 lines): !/usr/bin/env python3
   shader_opaque, dec_normal, load_models, node_surfaces, odd_edges, tri_box_overlap, ray_hits, fib_dirs, solid_voxels, best_box, frames, verify_box, build, box_tris, zbuf, coverage, _quad, box_mesh, synthetic, run_set, main
