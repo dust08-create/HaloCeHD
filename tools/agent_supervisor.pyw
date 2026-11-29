@@ -9,7 +9,10 @@ at the keyboard.
   - watchdog: agent\\status.json not rewritten for 45 s -> kill + restart;
   - its own .pyw changed -> stops the agent and exits; the minute task starts the new code (agent\\task_heartbeat.txt
     is rewritten by every scheduled start that finds a supervisor running: proof the task is alive);
-  - one supervisor only (agent\\supervisor.lock holds its pid while alive); log: agent\\supervisor.log.
+  - one supervisor only (agent\\supervisor.lock holds its pid while alive); log: agent\\supervisor.log;
+  - capture caps (task #60): mod\\telemetry and mod\\screenshots are pruned oldest-first to 90 % of their cap, at start-up, every
+    10 min and after each job finishes (tools\\capture_cap.py, which documents the protected set); one line per prune in agent\\agent.log.
+    The caps are the setting "capture_caps": {"telemetry_gb": 2, "screenshots_gb": 1} in agent\\settings.json (or bridge.json).
 """
 import os, sys, time, subprocess, datetime, threading
 MOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); AG = os.path.join(os.path.dirname(MOD), 'agent')
@@ -63,6 +66,24 @@ def bridge_loop():
         bridge_stop.wait(min(60, 2 * (1 + failures)))
 bridge_thread = threading.Thread(target=bridge_loop, daemon=True)
 bridge_thread.start()
+def capture_cap_loop():
+    """task #60: telemetry / screenshots size caps (tools/capture_cap.py; caps in agent\\settings.json or bridge.json "capture_caps").
+    At start-up, every 10 minutes and after each job finishes. Any error is logged; this thread never stops the supervisor."""
+    try:
+        sys.path.insert(0, os.path.join(MOD, 'tools')); import capture_cap
+        alog = capture_cap.agent_log_writer(AG); running = capture_cap.running_jobs(AG); last = 0.0
+    except Exception as e:
+        log('capture_cap unavailable:', repr(e)); return
+    while not bridge_stop.is_set():
+        try:
+            now = capture_cap.running_jobs(AG); finished = bool(running - now); running = now
+            if finished or time.time() - last >= 600:
+                capture_cap.enforce(MOD, AG, alog); last = time.time()
+        except Exception as e:
+            log('capture_cap failed:', repr(e)); last = time.time()
+        bridge_stop.wait(15)
+cap_thread = threading.Thread(target=capture_cap_loop, daemon=True)
+cap_thread.start()
 while not os.path.exists(os.path.join(AG, 'stop.flag')) and not self_changed():
     t0 = time.time()
     p = subprocess.Popen([py, os.path.join(MOD, 'tools', 'xbox_agent.py'), '--quiet'], cwd=MOD, env=env, creationflags=0x08000000)
@@ -82,7 +103,7 @@ while not os.path.exists(os.path.join(AG, 'stop.flag')) and not self_changed():
     rc = p.poll(); log('agent exited, code', rc)
     rc = p.wait(); fails = fails + 1 if time.time() - t0 < 10 and rc != 3 else 0
     time.sleep(min(60, 2 * (1 + fails)))                                      # back off if it keeps crashing at start
-bridge_stop.set(); bridge_thread.join(20)
+bridge_stop.set(); bridge_thread.join(20); cap_thread.join(5)
 log('supervisor exiting (%s)' % ('own code changed: the scheduled task restarts it' if self_changed() else 'stop.flag'))
 try: os.remove(LOCK)
 except OSError: pass

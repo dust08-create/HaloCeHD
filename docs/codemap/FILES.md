@@ -318,7 +318,7 @@
   history, CrashlogTests
 - `tests/test_fr.py` (70 lines): Flight recorder PC envelope, rotation, viewer and console-down soak integration.
   packet, FlightRecorderTests
-- `tests/test_hw.py` (2165 lines): !/usr/bin/env python3
+- `tests/test_hw.py` (2179 lines): !/usr/bin/env python3
   _measure_latency, _slowed, tmpdir, MockAgent, readlog, reset_hw, cli, CrashHuntJobs, _race, _slow, _gate, Lease, Cli, Console, MenuPlan, Hw2, Launch164, Trap163Job, Latch, NonetGrace, AgentRetry, DryRun, _in, _flat
 - `tests/test_packet_runner.py` (160 lines): !/usr/bin/env python3
   check, Stub, serve, run, main
@@ -348,6 +348,8 @@
   git, hexint, parse, from_manifest, run_build, branch_flavour, last_err, base_tag, base_numbers, main
 - `tools/build_c.py` (95 lines): !/usr/bin/env python3
   occ_off, cflags, layer_flags, layer_objects, build
+- `tools/capture_cap.py` (169 lines): capture_cap.py - size caps for the PC's capture folders (task #60, owner D-proc-80). stdlib only.
+  _read_json, load_caps, running_outdirs, _under, prune, enforce, agent_log_writer, running_jobs
 - `tools/check_isa.py` (74 lines): !/usr/bin/env python3
   not_p3
 - `tools/crashlog.py` (107 lines): !/usr/bin/env python3
@@ -378,7 +380,7 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (4479 lines): !/usr/bin/env python3
+- `tools/hw.py` (4485 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, short, iso, sid, _end, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, read_json, _rec, _top, _change, _compact, _rv, _ttl, _mine, inflight, queue, acquire, _renew, renew, release, lease_status, latch_path, latched ...
 - `tools/hw_bridge.py` (374 lines): !/usr/bin/env python3
   now, read, write, Bridge, handler, main
@@ -392,6 +394,8 @@
   head, write, clang, hosttest, main
 - `tools/packet_runner.py` (293 lines): !/usr/bin/env python3
   sh, git, parse_reply, apply_reply, numbered, build_prompt, ask, tail, run_packet, packets, status_of, main
+- `tools/pngio.py` (122 lines): pngio.py - stdlib-only BMP / PNG helpers for screenshots and capture frames (task #60, D-proc-80).
+  decode_bmp, _chunk, encode_png, decode_png, read_rgb, shot_to_png
 - `tools/prof_attr.py` (119 lines): !/usr/bin/env python3
   load_xbe, func_starts, main
 - `tools/prof_run.py` (63 lines): !/usr/bin/env python3
@@ -410,5 +414,5 @@
   u32, p32, align, parse_sections, add_section, main
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
-- `tools/xbox_agent.py` (1068 lines): !/usr/bin/env python3
+- `tools/xbox_agent.py` (1065 lines): !/usr/bin/env python3
   ppath, load_cfg, log, ip_bytes, local_ipv4s, prefix_len, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, c_deploy_ftp, c_restart, c_reload_config, upload, c_upload, c_scene_copy, keep_good, c_launch_net, pong, c_deploy_net ...
