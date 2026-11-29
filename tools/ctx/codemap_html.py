@@ -424,12 +424,12 @@ window.addEventListener('hashchange',()=>{const next=readState(),same=['view','i
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--capture-sizes', metavar='TAG', help='capture the five completed local build variants before rendering')
-    args = parser.parse_args()
+    parser.add_argument('--capture-sizes',help='TAG: capture build sizes first')
+    a=parser.parse_args()
     import subprocess
-    gate = ['cargo', 'run', '--release', '-q', '--manifest-path', str(ROOT/'gate/Cargo.toml'), '-p', 'gate', '--', 'codemap', '--root', str(ROOT)]
-    if args.capture_sizes: subprocess.run(gate+['--sizes', args.capture_sizes], check=True)
-    subprocess.run(gate+['--write'], check=True)
+    g=lambda*x:subprocess.run(['cargo','run','-rq','--','codemap','--root',str(ROOT),*x],cwd=ROOT/'gate',check=True)
+    if a.capture_sizes:g('--sizes',a.capture_sizes)
+    g('--write')
     index = codemap.build_index(include_maps=False)
     page = render(index)
     source_js = source_script(index)
