@@ -41,17 +41,13 @@ def build_badges(index):
     Header guards are local to their first inclusion. This is availability, not
     linker reachability: an unreferenced/disabled function can still be in source.
     """
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('codemap_builder', index['root']/'tools/build.py')
-    builder = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(builder)
-    variants = [('release', (False,)), ('playtest', (False, True)),
-                ('dev:telem', (True,)), ('dev:study', (True, False, False, True)),
-                ('dev:ptagent', (False, True, True))]
+    sys.path.insert(0, str(index['root']/'tools')); import build as builder
+    variants = [('release', ()), ('playtest', ('--playtest',)), ('dev:telem', ('--telem',)),
+                ('dev:study', ('--telem', '--study')), ('dev:ptagent', ('--playtest', '--agent'))]
     active = defaultdict(set)
     texts = index['files']
     for badge, args in variants:
-        macros = {n: 1 for n in builder.c_defines(*args)}
+        macros = {n: 1 for n in builder.info(*args)['c_defines']}
         macros['all'] = 1
         # Track defines that introduce named feature guards (OCC_HYB, SC_FRESH,
         # HANGG, etc.) in source order, recursively following local includes.
