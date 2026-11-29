@@ -178,7 +178,8 @@ fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec
         rows.push(Row::new("gate clippy", Verdict::Skip, "nothing under gate/ changed"));
         return Ok(jobs);
     }
-    let clippy = [&cargo, "clippy", "--workspace", "--all-targets", "--manifest-path", &manifest, "--", "-D", "warnings"];
+    let clippy =
+        [&cargo, "clippy", "--workspace", "--all-targets", "--manifest-path", &manifest, "--", "-D", "warnings", "-F", "unsafe_code"];
     jobs.push(Job::new("gate clippy", &clippy, tree, 40).env("CARGO_TARGET_DIR", &target("clippy")));
     let deps = |f: &String| f.ends_with("Cargo.toml") || f.ends_with("Cargo.lock") || f.ends_with("deny.toml");
     if changed.iter().any(|f| f.starts_with("gate/") && deps(f)) {
@@ -201,6 +202,11 @@ fn report(rows: &mut [Row], o: &Opts, t0: Instant, logdir: &Path) -> bool {
     println!("\n{table}{summary}\nlogs: {}", logdir.display());
     let _ = std::fs::write(logdir.join("summary.txt"), format!("{table}{summary}\n"));
     nf == 0
+}
+
+/// The wall limit as people say it: "20 min", "90 s".
+fn wall_text(secs: u64) -> String {
+    if secs >= 60 && secs.is_multiple_of(60) { format!("{} min", secs / 60) } else { format!("{secs} s") }
 }
 
 fn gate(o: &Opts) -> Result<bool, String> {
@@ -241,16 +247,24 @@ fn gate(o: &Opts) -> Result<bool, String> {
     let mut rows: Vec<Row> = Vec::new();
     let mut jobs = tree_jobs(&tree, &changed, &mut rows)?;
 
-    let product: Vec<&String> = changed.iter().filter(|f| git::is_product(f)).collect();
+    // the build pipeline of either side counts as product (a change that also drops an import is still caught)
+    let pipe_of = |rev: &str| archcheck::pipeline::files(&|p: &str| git::show(&root, rev, p));
+    let pipeline: std::collections::BTreeSet<String> = pipe_of(&mb).into_iter().chain(pipe_of(&head)).collect();
+    println!("build pipeline (product): {}", pipeline.iter().cloned().collect::<Vec<_>>().join(", "));
+    let product: Vec<&String> = changed.iter().filter(|f| git::is_product(f, &pipeline)).collect();
     let mut sides = Vec::new();
     if !o.builds {
         rows.push(Row::new("builds", Verdict::Skip, "--no-builds"));
     } else if product.is_empty() {
-        rows.push(Row::new("builds", Verdict::Skip, "no product code changed (only tools/, tests/, docs/, gate/, *.md)"));
+        rows.push(Row::new(
+            "builds",
+            Verdict::Skip,
+            "no product code changed (tools/ outside the build pipeline, tests/, docs/, gate/, *.md, root dotfiles)",
+        ));
     } else {
         println!("product code changed ({} file(s)): building release, telem, playtest+agent of base and head", product.len());
         for (label, sha, reuse) in [("base", mb.as_str(), None), ("head", head.as_str(), head_wt.as_deref())] {
-            match builds::prepare(&root, &cache, label, sha, reuse) {
+            match builds::prepare(&root, &cache, label, sha, &pipeline, reuse) {
                 Ok(side) => {
                     jobs.extend(builds::jobs(&side));
                     sides.push(side);
@@ -260,7 +274,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
         }
     }
 
-    let wall_text = format!("{} min", o.wall / 60);
+    let wall_text = wall_text(o.wall);
     println!("running {} check(s), -j {}, wall limit {} s; logs in {}", jobs.len(), o.jobs, o.wall, logdir.display());
     rows.extend(runner::run(jobs, o.jobs, deadline, &wall_text, &logdir));
     let cached: Vec<Row> = sides.iter().filter_map(|s| builds::collect(&root, s, &rows)).collect();
@@ -310,5 +324,6 @@ mod tests {
         assert_eq!((o.base.as_str(), o.head.as_str(), o.jobs, o.builds, o.wall), ("main~1", "main", 3, false, WALL_SECS));
         assert!(parse(&a(&["--wall", "1201"])).is_err());
         assert!(parse(&a(&["--bogus"])).is_err());
+        assert_eq!((wall_text(1200), wall_text(30), wall_text(90)), ("20 min".into(), "30 s".into(), "90 s".into()));
     }
 }

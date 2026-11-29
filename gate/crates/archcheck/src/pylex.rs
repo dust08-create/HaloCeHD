@@ -86,7 +86,41 @@ fn int_value(raw: &str) -> Option<i128> {
     i128::from_str_radix(&digits, radix).ok()
 }
 
-/// Decodes the escapes of a non-raw string body (the common ones; an unknown escape keeps its backslash).
+/// Stands in a decoded string for a `\N{...}` escape this decoder cannot name; the hot-path check treats a hook name
+/// holding it as hot (stricter than Python, never laxer).
+pub const UNDECODED: char = '\u{FFFF}';
+
+/// The character of a `\N{name}` escape for the ASCII names (letters, digits, LOW LINE, SPACE, HYPHEN-MINUS, FULL
+/// STOP), case-insensitive as in Python; None for any other name.
+fn named_char(name: &str) -> Option<char> {
+    const DIGITS: [&str; 10] = ["ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE"];
+    let up = name.trim().to_ascii_uppercase();
+    let one = |rest: &str| {
+        let mut cs = rest.chars();
+        let c = cs.next()?;
+        (cs.next().is_none() && c.is_ascii_uppercase()).then_some(c)
+    };
+    if let Some(r) = up.strip_prefix("LATIN CAPITAL LETTER ") {
+        return one(r);
+    }
+    if let Some(r) = up.strip_prefix("LATIN SMALL LETTER ") {
+        return one(r).map(|c| c.to_ascii_lowercase());
+    }
+    if let Some(r) = up.strip_prefix("DIGIT ") {
+        let d = DIGITS.iter().position(|x| *x == r)?;
+        return char::from_digit(u32::try_from(d).ok()?, 10);
+    }
+    match up.as_str() {
+        "LOW LINE" => Some('_'),
+        "SPACE" => Some(' '),
+        "HYPHEN-MINUS" => Some('-'),
+        "FULL STOP" => Some('.'),
+        _ => None,
+    }
+}
+
+/// Decodes the escapes of a non-raw string body as Python does: simple escapes, octal `\ooo`, `\xhh`, `\uXXXX`,
+/// `\UXXXXXXXX`, `\N{name}` (unknown names become `UNDECODED`); an unknown escape keeps its backslash.
 fn unescape(body: &[char]) -> String {
     let mut out = String::new();
     let mut i = 0;
@@ -111,11 +145,28 @@ fn unescape(body: &[char]) -> String {
             'b' => Some(Some('\u{8}')),
             'f' => Some(Some('\u{c}')),
             'v' => Some(Some('\u{b}')),
-            '0' => Some(Some('\0')),
             _ => None,
         };
         if let Some(ch) = simple {
             out.extend(ch);
+            continue;
+        }
+        if ('0'..='7').contains(&e) {
+            let mut v = e.to_digit(8).unwrap_or(0);
+            let mut k = 0;
+            while k < 2 && i < body.len() && ('0'..='7').contains(&body[i]) {
+                v = v * 8 + body[i].to_digit(8).unwrap_or(0);
+                i += 1;
+                k += 1;
+            }
+            out.push(char::from_u32(v).unwrap_or(UNDECODED));
+            continue;
+        }
+        if e == 'N' && body.get(i) == Some(&'{') {
+            let close = body[i..].iter().position(|&x| x == '}').map(|p| i + p);
+            let name: Option<String> = close.map(|c| body[i + 1..c].iter().collect());
+            out.push(name.as_deref().and_then(named_char).unwrap_or(UNDECODED));
+            i = close.map_or(body.len(), |c| c + 1);
             continue;
         }
         let width = match e {

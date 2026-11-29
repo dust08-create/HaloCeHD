@@ -604,10 +604,8 @@ mod tests {
         let flag = "-Werror=frame-larger-than=4096".to_string();
         assert!(base.contains(&flag));
         assert!(flags.contains(&flag));
-        if Command::new(&cc).arg("--version").output().is_err() {
-            eprintln!("skip: no {cc}");
-            return;
-        }
+        // no compiler is a failure, not a skip: the frame flag must be proven on the real toolchain
+        assert!(Command::new(&cc).arg("--version").output().is_ok_and(|o| o.status.success()), "C compiler {cc} missing");
         let r = compile(&cc, BIG, &flags);
         assert!(!r.status.success());
         assert!(String::from_utf8_lossy(&r.stderr).contains("larger than 4096"));
