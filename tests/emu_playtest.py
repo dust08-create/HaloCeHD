@@ -38,7 +38,9 @@ def priv(uc, addr, size, ud):
         b = bytes(uc.mem_read(addr, 2))
         if b == b'\x0f\x20': uc.reg_write(UC_X86_REG_EAX, 0x8001003b); uc.reg_write(UC_X86_REG_EIP, addr + 3)
         elif b == b'\x0f\x22': uc.reg_write(UC_X86_REG_EIP, addr + 3)
-mu.hook_add(UC_HOOK_CODE, priv)
+# 048i: priv runs in Python only where it acts (tests/uc_native.py: the range and byte tests are done in C); same hook,
+# same range (everywhere) and registration point, so the suite's output cannot change. Was 58M Python calls (~200 s).
+uc_native.code_filter(mu, priv, rules=[(0x3C5000, 0x3B5000 + 0x70000, 0, b'\x0f\x20', None), (0x3C5000, 0x3B5000 + 0x70000, 0, b'\x0f\x22', None)])
 
 E.call(S['apply_static_patches']); E.call(S['res_boot_init'])
 print('== patch sites')
