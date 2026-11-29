@@ -24,6 +24,7 @@ Frame attribution reports cost rather than deciding all governor quality policy.
 `ip_tick_wrap` snapshots simulation data before stock tick; `ip_render_wrap` applies/reverts render interpolation.
 `nmx_pre/post`, `att_pre/post`, `aip_pre/post` and `obi_pre/post` wrap stock object/AI work.
 `present_hook` maintains presentation flow; `fa_s_*` stubs bracket stock calls and publish attribution (`src/fa.c`).
+present_hook calls cm_frame (TELEM, dev; #51)
 
 ## Budgets
 

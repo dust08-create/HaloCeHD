@@ -24,6 +24,7 @@ GPU ownership does not decide which visual work the governor may shed.
 Features bracket work with `gpu_ctx_save/restore` and `gown_begin/end`; raw writers use `push_*` and `gown_report`.
 `res_switch` calls `gown_res_begin/end`, recreates mode-dependent resources and updates generations.
 `gpu_mark`/`gspan_begin/end` issue timing reports; `gspan_frame` consumes completed spans (`gpu_span.c`, `src/asm/49_gpu_markers.asm`).
+popts_hotkey: BACK+L3 sets cm_req (TELEM; #51)
 
 ## Budgets
 
