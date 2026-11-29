@@ -185,7 +185,9 @@ When the check fails only because the size evidence predates the src/ tree (size
 `fix:` line naming `gate --fix-codemap`; the check still FAILs. `--fix-codemap` refuses uncommitted src/ changes, builds the
 five measured flavours of HEAD (tags cm<sha7>{r,p,,s,pta}) in parallel in a cached worktree, captures sizes.tsv from
 them and regenerates hooks.tsv, the cards and the reports; commit the result. Other stale derived files get a
-`codemap --write` hint.
+`codemap --write` hint. The asm offsets in sizes.tsv (`@asm` and every asm symbol after the build-tag string) depend on
+the length of BUILD_TAG: they describe a `cm<sha7>` build (plus the flavour suffix), so a capture
+from builds with a tag of another length moves them without any code change (048h: a `t57c` capture became `cm<sha7>`).
 
 ## The architecture checks
 
