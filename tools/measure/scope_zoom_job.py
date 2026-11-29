@@ -877,7 +877,7 @@ def main(argv=None, make_rig=None, hw_mod=None):
         tok = hw.acquire('pm', task='206 scope zoom check', ttl=7200); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
         os.environ['HW_OWNER'], os.environ['HW_TOKEN'] = 'pm', t; hw.OWNER, hw.TOKEN = 'pm', t
         deadline = time.time() + a.budget
-        if getattr(hw, 'JOB', False): hw.DEADLINE = deadline + 900
+        if getattr(hw, 'JOB', False): hw.DEADLINE = min(deadline + 900, hw.JOB_SOFT or 1e18)
         box = {'hw': hw}
         try: box.update(method=tuple(jload(os.path.join(out_dir, 'method.json')).values()) if os.path.isfile(os.path.join(out_dir, 'method.json')) else None, scene_done=None)
         except (OSError, ValueError): box.update(method=None, scene_done=None)

@@ -52,8 +52,9 @@ def main():
             mx = max(mx, U32(pa(0x2E3594, 4))); pres |= pa(0x2E3591, 1)[0]; done |= pa(0x2E3592, 1)[0]; g28 |= pa(0x2E3528, 1)[0]; time.sleep(0.03)
         return {'max_count': mx, 'present': pres, 'done': done, 'g2E3528': g28}
     def ctr():
-        return {'mm': [int.from_bytes(pe('OCC_mm_st', 0x7C)[i:i + 4], 'little') for i in range(0, 0x7C, 4)], 'shb': [int.from_bytes(pe('OCC_shb_st', 0x54)[i:i + 4], 'little') for i in range(0, 0x54, 4)],
-                'gown': [int.from_bytes(pe('OCC_gown_ck', 0x60)[i:i + 4], 'little') for i in range(0, 0x60, 4)]}
+        r = [(k, hw._resolve(s)[0], n) for k, s, n in (('mm', 'OCC_mm_st', 0x7C), ('shb', 'OCC_shb_st', 0x54), ('gown', 'OCC_gown_ck', 0x60))]   # #71: ONE batched read
+        g = rig.con._call(rig.hw._peek_many, [(a, n) for _, a, n in r], 1024, True)                                                            # (was a peek per u32: 76 calls)
+        return {k: list(struct.unpack('<%dI' % (n // 4), g[a])) for k, a, n in r}
     try:
         sc_all = O.jload(GA.SCENES); sc = dict(sc_all.get('defaults', {}), **(sc_all['scenes'].get(a.scene) or {}))
         rd, _ = GA.route_hrec(sc_all['paths'], 'pan_only'.split(','), a.tick / 30.0 + 1.0)
