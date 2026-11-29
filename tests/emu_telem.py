@@ -295,11 +295,14 @@ w = wpoke(CODE_VA, bytes.fromhex('c20400')); check('W into read-only code: refus
 E.mu.hook_del(h_store)
 ro_stores = []
 def _ro_store(uc, access, addr, size, value, ud): ro_stores.append(addr)
+def ro_wpoke(a, n):
+    """a plain W of n (<= 4) bytes at a, with a write hook on exactly a .. a + 3 for that one request"""
+    del ro_stores[:]; h = E.mu.hook_add(UC_HOOK_MEM_WRITE, _ro_store, begin=a, end=a + 3)
+    try: return wpoke(a, b'\x5A' * n), list(ro_stores)
+    finally: E.mu.hook_del(h)
 for lo, hi, nm in ((0x1D6620, 0x1F1250, '.rdata'), (0x3A5FA0, 0x3ACD38, 'DOLBY')):     # read-only data (XBE flags 0x6): a plain W is refused like code
-    hs = [E.mu.hook_add(UC_HOOK_MEM_WRITE, _ro_store, begin=lo, end=hi - 1)]; del ro_stores[:]
-    rs = [wpoke(a, b'\x5A' * n) for a, n in ((lo, 1), (lo - 1, 2), (hi - 1, 1), ((lo + hi) // 2 & ~3, 4))]
-    check('W into %s (0x%X..0x%X, edges and middle): refused (empty reply), no store reached it' % (nm, lo, hi), all(r is not None and len(r) == 9 for r in rs) and not ro_stores, ([r and r.hex() for r in rs], [hex(a) for a in ro_stores]))
-    for h in hs: E.mu.hook_del(h)
+    rs = [ro_wpoke(a, n) for a, n in ((lo, 1), (lo - 1, 2), (hi - 1, 1), ((lo + hi) // 2 & ~3, 4))]
+    check('W into %s (0x%X..0x%X, edges and middle): refused (empty reply), no store reached it' % (nm, lo, hi), all(r is not None and len(r) == 9 and not st for r, st in rs), [(r and r.hex(), [hex(a) for a in st]) for r, st in rs])
 w = wpoke(0x1D661C, b'\x11\x22\x33\x44'); check('W just below .rdata (0x1D661C, 4 bytes): unchanged behaviour (written, read back)', w is not None and w[9:13] == b'\x11\x22\x33\x44', w and w.hex())
 w = wpoke(S['g_slow_pm'], struct.pack('<I', 555)); check('W outside the code: unchanged behaviour (written, read back)', E.r32(S['g_slow_pm']) == 555 and w is not None and w[9:13] == struct.pack('<I', 555))
 E.w32(S['g_slow_pm'], 1234)
