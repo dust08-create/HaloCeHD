@@ -21,9 +21,9 @@
               "text": "kernel_init:"
             },
             {
-              "file": "tools/build.py",
-              "line": 32,
-              "text": "HOOK_VA, HOOK_ORIG = 0x15CB1, bytes.fromhex('e8aa0c0400')   # CALL 0x56960"
+              "file": "gate/crates/build/src/flavour.rs",
+              "line": 11,
+              "text": "/// `CALL 0x56960` at 0x15CB1, redirected to the cave."
             }
           ]
         },

@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-import build                                                   # CAVE_SIZES, c_defines, flavour (the one table)
+import build                                                   # build.info(): the Rust build's tables
 
 FLAVOURS = [  # key, name, build.py flags, tag suffix
     ('r', 'release', [], 'r'), ('p', 'playtest', ['--playtest'], 'p'), ('t', 'telem', ['--telem'], ''),
@@ -53,8 +53,7 @@ def parse(out):
 
 def from_manifest(js, flags):
     """numbers for a reused build of THIS tree (same commit: this tree's OCC_OFF applies)"""
-    import build_c
-    occ = build_c.occ_off(build.c_defines('--telem' in flags, '--playtest' in flags, '--agent' in flags, '--study' in flags))
+    occ = build.info(*flags)['occ_off']
     return dict(cave_used=js['cave_used'], cave_size=js['cave_size'], asm_used=js['asm_used'], occ_off=occ,
                 asm_free=occ - js['asm_used'], c_used=js['occ_size'], c_free=js['cave_size'] - occ - js['occ_size'])
 
@@ -75,7 +74,7 @@ def branch_flavour(key, name, flags, tag, head, force, opt=None):
     if os.path.exists(os.path.join(ROOT, 'builds', tag + '.xbe')) and os.path.exists(js_path) and not force:
         with open(js_path) as stream: js = json.load(stream)
         if (js.get('commit') == head and not js.get('dirty') and js.get('flags', {}).get('flavour') == name
-                and js.get('flags', {}).get('opt', 'O2') == build.optimization(opt)
+                and js.get('flags', {}).get('opt', 'O2') == build.info(*(['--opt', opt] if opt else []))['opt']
                 and bool(js.get('flags', {}).get('owner_test')) == ('--owner-test' in flags)):
             return from_manifest(js, flags), 'reused'
         return None, 'builds/%s.xbe has different commit / flavour / optimization (new TAG or --force)' % tag
@@ -113,7 +112,7 @@ def base_numbers(ref, sha, want, jobs, tag):
                 out = os.path.join(cdir, btag + '.xbe')
                 nums, txt = run_build(wt, btag, flags, out=out, force=True)
                 if nums: return ck(f), nums, ''
-                cs = build.CAVE_SIZES[name]                     # e.g. main's stale ptagent default: use this tree's
+                cs = build.info()['cave_sizes'][name]          # e.g. main's stale ptagent default: use this tree's
                 nums, txt2 = run_build(wt, btag, flags, out=out, force=True, extra=['--cave-size', hex(cs)])
                 return ck(f), nums, ('base default failed (%s); built with --cave-size 0x%x' % (last_err(txt), cs) if nums else last_err(txt2))
             with ThreadPoolExecutor(jobs) as ex:
@@ -134,9 +133,9 @@ def main():
     ap.add_argument('-j', type=int, default=2, help='parallel builds (default 2)')
     a = ap.parse_args()
     try:
-        opt = build.optimization(a.opt)
+        I = build.info('--tag', a.tag, *(['--opt', a.opt] if a.opt else []))
+        opt, table_tag = I['opt'], I['tag']
         tagged_opt = opt if a.opt is not None or opt != 'O2' else None
-        table_tag = build.opt_tag(a.tag, tagged_opt)
         # Accept an already suffixed TAG, but put the flavour before that suffix.
         tag_root = a.tag[:-len('-' + opt.lower())] if tagged_opt and a.tag.endswith('-' + opt.lower()) else a.tag
     except ValueError as e: ap.error(str(e))
@@ -157,7 +156,7 @@ def main():
     with ThreadPoolExecutor(max(1, a.j)) as ex:
         futs = []
         for f in want:
-            tag = build.opt_tag(tag_root + f[3], tagged_opt)
+            tag = build.info('--tag', tag_root + f[3], *(['--opt', tagged_opt] if tagged_opt else []))['tag']
             flags = f[2] + (['--owner-test'] if a.owner_test else [])
             futs.append((f, tag, ex.submit(branch_flavour, f[0], f[1], flags, tag, head, a.force, tagged_opt)))
         res = [(f, tag, *fu.result()) for f, tag, fu in futs]
@@ -178,10 +177,9 @@ def main():
             '0x%x/0x%x' % (nums['c_used'], nums['c_free']), d('cave_used'), d('asm_used'), d('c_used'), note))
         if name == 'release' and bn and nums['cave_used'] > bn['cave_used']:
             notes.append('RELEASE GREW by %d bytes vs %s (release must stay as tight as possible: justify or fix)' % (nums['cave_used'] - bn['cave_used'], a.base))
-        end = build.ORG + nums['cave_size']
+        end = I['org'] + nums['cave_size']; hw = I['hw_image_end']
         notes.append('%s image end 0x%x vs HW-checked 0x%x (%+d bytes)%s' %
-                     (name, end, build.HW_IMAGE_END, end - build.HW_IMAGE_END,
-                      '; WARNING: task-008 page-table check required' if end > build.HW_IMAGE_END else ''))
+                     (name, end, hw, end - hw, '; WARNING: task-008 page-table check required' if end > hw else ''))
     rows += notes + ['%d flavour(s) built, %d failed' % (len(res) - failed, failed)]
     table = '\n'.join(rows)
     print(table)

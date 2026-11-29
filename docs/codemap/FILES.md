@@ -300,7 +300,7 @@
   observe, packets, restore
 - `tests/test_aa_eval.py` (1800 lines): !/usr/bin/env python3
   tf_ref, Encoder, Simulator, Metrics, SeamMask, MissedEdges113, HwcapSeam, BurstScoring, CostModel, G0Register, SeamSweep, SeamSweepValidity, Seam068Colour, SweepValidity099, SweepLean108, SweepInplace109
-- `tests/test_build.py` (117 lines): Targeted compiler-level, tag isolation and manifest regression tests (no hardware).
+- `tests/test_build.py` (67 lines): build_all reuse / level forwarding and the CLIs' level check (no hardware). The build.py and build_c.py cases are
   BuildTests
 - `tests/test_crashlog.py` (127 lines): Host tests for slot parsing and PC archival; no console access.
   history, CrashlogTests
@@ -330,12 +330,12 @@
   val, map_sym, dump, main
 - `tools/bug040_trap.py` (77 lines): !/usr/bin/env python3
   symbols, name, annotate, main
-- `tools/build.py` (216 lines): !/usr/bin/env python3
-  cave_size, optimization, opt_tag, isa_flags, flavour, c_defines, emu_stub_area, git, first_line, main
-- `tools/build_all.py` (193 lines): !/usr/bin/env python3
+- `tools/build.py` (20 lines): !/usr/bin/env python3
+  ask, info, isa_flags
+- `tools/build_all.py` (191 lines): !/usr/bin/env python3
   git, hexint, parse, from_manifest, run_build, branch_flavour, last_err, base_tag, base_numbers, main
-- `tools/build_c.py` (95 lines): !/usr/bin/env python3
-  occ_off, cflags, layer_flags, layer_objects, build
+- `tools/build_c.py` (20 lines): !/usr/bin/env python3
+  _ask, occ_off, cflags, layer_flags, build
 - `tools/capture_cap.py` (222 lines): capture_cap.py - size caps for the PC's capture folders (task #60, owner D-proc-80). stdlib only.
   _read_json, load_caps, running_outdirs, _recent, _is_link, _root_ok, _under, prune, enforce, agent_log_writer, running_jobs
 - `tools/check_isa.py` (74 lines): !/usr/bin/env python3
@@ -346,7 +346,7 @@
   validate, query_box, audit, main
 - `tools/ctx/codemap.py` (749 lines): !/usr/bin/env python3
   masked, split_args, close_at, summary, conditions, location, symbol_key, symbol, c_scan, asm_scan, resolve, accesses, lifetime, asm_calls, asm_arguments, allocation_sites, source_paths, source_text, design_sections, doc_resources, build_index, add_phases, stem, normalized_body, md, listing, module_entry, resource_entry, category, write_utf8, description_inventory, read_descriptions, main
-- `tools/ctx/codemap_html.py` (451 lines): !/usr/bin/env python3
+- `tools/ctx/codemap_html.py` (447 lines): !/usr/bin/env python3
   expression, build_badges, validate_flow, source_script, page_data, render, MapParser, data_script, read_data, verify_html, main
 - `tools/ctx/commentdiff.py` (106 lines): !/usr/bin/env python3
   strip_comments, source_tokens, WithoutDocstrings, python_ast, sources, compare, main
@@ -356,10 +356,6 @@
   terms, query_terms, numbered, leading, file_header, read_text, file_brief, py_defs, c_defs, md_defs, brief_for, resolve, repo_files, ops_sections, build_pack, main
 - `tools/ctx/rules_gate.py` (129 lines): !/usr/bin/env python3
   row, rd, strip_comments
-- `tools/fr_guards.py` (27 lines): Task 053 GUARD linker layout: bracket EVERY writable C object, including function statics.
-  linker
-- `tools/fr_imports.py` (12 lines): Task 053 kernel imports, resolved from xboxkrnl's PE exports (as kx_export / resolve_kernel_exports).
-  generate
 - `tools/fr_log.py` (68 lines): Task 053 flight recorder disk envelope: <u64 receive UTC ns, u32 bytes>, HTLMR v1 packet.
   valid, Recorder, records
 - `tools/fr_view.py` (110 lines): !/usr/bin/env python3
@@ -396,8 +392,6 @@
   parser, Runner, main
 - `tools/telem_parse.py` (167 lines): !/usr/bin/env python3
   parse, pct, summary, dump_windows, dump_events, jsummary, csv
-- `tools/xbe_add_section.py` (125 lines): !/usr/bin/env python3
-  u32, p32, align, parse_sections, add_section, main
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
 - `tools/xbox_agent.py` (1065 lines): !/usr/bin/env python3

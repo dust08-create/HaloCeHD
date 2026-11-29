@@ -43,7 +43,7 @@ pub fn show(dir: &Path, rev: &str, path: &str) -> Option<String> {
 }
 
 /// Product code: anything outside tools/, tests/, docs/, gate/ that is not Markdown, plus the build pipeline under
-/// tools/ (`pipeline`: tools/build.py and the tools modules it imports). Dotfiles at the root (.gitignore ...) are not
+/// tools/ and the Rust build crate (`pipeline`: tools/build.py, the tools modules it imports, gate/crates/build). Dotfiles at the root (.gitignore ...) are not
 /// product (owner-PM decision, #48).
 #[must_use]
 pub fn is_product(path: &str, pipeline: &BTreeSet<String>) -> bool {

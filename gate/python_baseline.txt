@@ -41,7 +41,6 @@ tests/fake_console.py
 tests/fatx_sim.py
 tests/gate_equiv.py
 tests/gate_prof.py
-tests/host/test_build_folders.py
 tests/host/test_capture_cap.py
 tests/host/test_checkout_name.py
 tests/host/test_code_poke.py
@@ -110,8 +109,6 @@ tools/ctx/views/model.py
 tools/ctx/views/paint.py
 tools/ctx/views/shape.py
 tools/ctx/views/units.py
-tools/fr_guards.py
-tools/fr_imports.py
 tools/fr_log.py
 tools/fr_view.py
 tools/halomap.py
@@ -193,6 +190,5 @@ tools/seam_gen.py
 tools/seam_slog.py
 tools/soak.py
 tools/telem_parse.py
-tools/xbe_add_section.py
 tools/xbe_info.py
 tools/xbox_agent.py
