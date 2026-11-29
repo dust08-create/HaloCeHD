@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""run_all.py - the automated test gate in one command: tools/check_isa.py (release + --telem) and every
-tests/emu_*.py suite against the build flavour(s) it supports, in parallel, with one summary table.
+"""run_all.py - the emulator tier, weekly / on demand (the merge gate is `cargo run --release -p gate` in gate/,
+D-proc-78 / D-proc-79): tools/check_isa.py (release + --telem) and every tests/emu_*.py suite against the build
+flavour(s) it supports, in parallel, with one summary table.
 
 usage: python3 tests/run_all.py --release v2.15-gov11b --telem v2.15-telem96 [--study v2.15-study96] [--playtest v2.15-play1] [--ptagent v2.15-pta1]
                                 [-j 4] [--timeout 1200] [--suites fps,perf,...] [--log-dir DIR]
@@ -23,8 +24,7 @@ run there). emu_res needs the v2.2 static-720p reference build (--res-ref, or au
 emu_menu needs re/maps/ui.map. Missing inputs -> SKIP with the reason, never FAIL.
 --known [FILE] (task 098): compare the FAILs with tests/known_failures.txt (the box baseline): exit 1 only on NEW fails.
 A tests/emu_*.py that is not in SUITES is reported as FAIL (add it with the flavours it supports).
-check_hotpath (task 048c) and test_check_hotpath run once, need no build: a hook_add with a Python callback on a hot range
-that is not in tests/hotpath_allow.txt fails the gate (see tests/check_hotpath.py).
+The architecture checks (alloc, stack, hotpath; formerly tests/check_*.py) are in the Rust gate (gate/crates/archcheck).
 check_isa (run here and inside emu_perf) builds the C module in its own temp dir, so all jobs can run at once."""
 import json
 import argparse, glob, os, re, signal, subprocess, sys, time
@@ -83,13 +83,9 @@ SUITES = {
     'wcreadshots': ((REL,), 'allok', 120, ('shots', {'EMU_WCREAD': '1'})),   # task 044b: emu_shots with the eager trap (take_screenshot reads the WC shot_gpu_copy temp: baselined)
     'seamtime': ((REL, TEL, STU, PT, PA), 'allok', 3, ('gpu', {'EMU_GPU_ONLY': 'seam', 'EMU_SEAM_ONLY': '134'})),  # tasks 134 / 185: same-frame timing, release erasure
 }
-# fast jobs: one run each, no build needed (task 048c: the hot-path hook check and its unit tests)
-FAST_JOBS = {'check_hotpath': 'tests/check_hotpath.py', 'test_check_hotpath': 'tests/test_check_hotpath.py', 'test_uc_prof64': 'tests/test_uc_prof64.py'}
-FAST_JOBS['check_alloc'] = 'tests/check_alloc.py'           # task 044a (#44 rule 1): direct contiguous allocs outside the memory module
-FAST_JOBS['test_check_alloc'] = 'tests/test_check_alloc.py'
+# fast jobs: one run each, no build needed (the alloc / stack / hotpath checks moved to the Rust gate, task 048d)
+FAST_JOBS = {'test_uc_prof64': 'tests/test_uc_prof64.py'}
 FAST_JOBS['test_uc_wcread'] = 'tests/test_uc_wcread.py'      # task 044b (#44 rule 4): the guest-read trap on write-combined memory (C hook)
-FAST_JOBS['check_stack'] = 'tests/check_stack.py'           # task 044a (#44 rule 2b): asm sub esp above 4096
-FAST_JOBS['test_check_stack'] = 'tests/test_check_stack.py'
 # --tier quick (task 048c, pre-merge): release + telem only; a HEAVY suite (one run over ~300 s in the 048a gate logs)
 # runs on HEAVY_FLAVOUR only. The default 'full' tier is the nightly matrix, unchanged.
 HEAVY = {'gpu', 'contrast', 'seammodel', 'geaa_stress'}

@@ -1,0 +1,355 @@
+//! pipeline - the build pipeline under tools/: tools/build.py and every tools module it imports, transitively. These
+//! files set the release bytes and the C flags, so the gate treats a change to any of them as product code.
+//!
+//! Imports are read with `pylex` (`import a, b.c as d`, `from a.b import c`, at any nesting: build.py imports
+//! build_c inside main()). build.py puts tools/ first on sys.path, so a dotted module resolves against tools/ and
+//! against the repository root (`from tools import x`): every prefix `a`, `a.b` gives `a.py` and `a/__init__.py`,
+//! and `from a import x` also tries the submodule `a.x`. Only files under tools/ that exist are pipeline files;
+//! anything else (the standard library) is not.
+//!
+//! Fail closed: imports the tokens cannot follow make the whole of tools/ product. A pipeline file that names
+//! `importlib`, `__import__` or `runpy`, calls `exec(`, passes a `.py` path literal inside a `subprocess.<f>(...)`
+//! call, or holds a `tools/....py` path literal widens the product set to all of tools/, with the reasons printed;
+//! so does a pipeline file the tokenizer rejects. Every `.py` path literal (a string with no whitespace ending in
+//! `.py`) also makes any changed file ending in that path product: build.py reads tests/emu_res.py through
+//! `os.path.join(ROOT, 'tests', 'emu_res.py')`.
+
+use std::collections::BTreeSet;
+
+use crate::pylex::{Lexed, Tk, lex};
+
+pub const ENTRY: &str = "tools/build.py";
+
+/// What one file contributes: the dotted modules it imports, the dynamic-import triggers (`line: what`), and the
+/// `.py` path string literals.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Scan {
+    pub imports: Vec<String>,
+    pub triggers: Vec<String>,
+    pub py_literals: Vec<String>,
+}
+
+/// The pipeline of a tree.
+#[derive(Debug, Default)]
+pub struct Pipeline {
+    /// pipeline files, repository-relative
+    pub files: BTreeSet<String>,
+    /// why all of tools/ counts as product (empty: only `files`)
+    pub wide: Vec<String>,
+    /// `.py` path literals in pipeline files: a changed file ending in one of them is product
+    pub py_literals: BTreeSet<String>,
+}
+
+impl Pipeline {
+    /// Whether a changed tools/ (or other non-product) path is product because of the pipeline.
+    #[must_use]
+    pub fn covers(&self, path: &str) -> bool {
+        self.files.contains(path)
+            || (!self.wide.is_empty() && path.starts_with("tools/"))
+            || self.py_literals.iter().any(|l| path == l || path.ends_with(&format!("/{l}")))
+    }
+}
+
+/// A string value that is a whole `.py` path: no whitespace, ends in `.py`.
+fn is_py_path(s: &str) -> bool {
+    s.len() > 3 && std::path::Path::new(s).extension().is_some_and(|e| e.eq_ignore_ascii_case("py")) && !s.chars().any(char::is_whitespace)
+}
+
+/// The imports, dynamic-import triggers and `.py` literals of one Python source.
+#[must_use]
+pub fn scan(src: &str) -> Scan {
+    let l = match lex(src) {
+        Ok(l) => l,
+        Err(e) => return Scan { triggers: vec![format!("{}: not tokenizable ({})", e.line, e.msg)], ..Scan::default() },
+    };
+    let t = &l.toks;
+    let name = |k: usize| match t.get(k).map(|x| &x.tk) {
+        Some(Tk::Name(n)) => Some(n.as_str()),
+        _ => None,
+    };
+    let op = |k: usize| match t.get(k).map(|x| &x.tk) {
+        Some(Tk::Op(o)) => Some(*o),
+        _ => None,
+    };
+    let end = |k: usize| k >= t.len() || t[k].tk == Tk::Newline || op(k) == Some(";");
+    // a dotted name starting at k: (name, index after it)
+    let dotted = |mut k: usize| {
+        let mut s = name(k)?.to_owned();
+        k += 1;
+        while op(k) == Some(".")
+            && let Some(n) = name(k + 1)
+        {
+            s.push('.');
+            s.push_str(n);
+            k += 2;
+        }
+        Some((s, k))
+    };
+    let mut out = Scan::default();
+    triggers(&l, &mut out);
+    let mut k = 0;
+    while k < t.len() {
+        match name(k) {
+            Some("from") => {
+                // relative imports (from . import x) are not tools-level modules
+                let module = if op(k + 1) == Some(".") || op(k + 1) == Some("...") { None } else { dotted(k + 1) };
+                while !end(k) && name(k) != Some("import") {
+                    k += 1;
+                }
+                if let Some((m, _)) = module {
+                    out.imports.push(m.clone());
+                    // `from a import x`: x may be the submodule a.x
+                    let mut expect = true;
+                    k += 1;
+                    while !end(k) {
+                        match (name(k), op(k)) {
+                            (Some(n), _) if expect => {
+                                out.imports.push(format!("{m}.{n}"));
+                                expect = false;
+                            }
+                            (_, Some(",")) => expect = true,
+                            _ => {}
+                        }
+                        k += 1;
+                    }
+                }
+                while !end(k) {
+                    k += 1;
+                }
+            }
+            Some("import") => {
+                k += 1;
+                let mut expect = true;
+                while !end(k) {
+                    if expect && let Some((m, next)) = dotted(k) {
+                        out.imports.push(m);
+                        expect = false;
+                        k = next;
+                        continue;
+                    }
+                    if op(k) == Some(",") {
+                        expect = true;
+                    }
+                    k += 1;
+                }
+            }
+            _ => k += 1,
+        }
+    }
+    out
+}
+
+/// The fail-closed triggers and the `.py` path literals of a token stream.
+fn triggers(l: &Lexed, out: &mut Scan) {
+    const DYNAMIC: [&str; 3] = ["importlib", "__import__", "runpy"];
+    let t = &l.toks;
+    let name = |k: usize| match t.get(k).map(|x| &x.tk) {
+        Some(Tk::Name(n)) => Some(n.as_str()),
+        _ => None,
+    };
+    let op = |k: usize| match t.get(k).map(|x| &x.tk) {
+        Some(Tk::Op(o)) => Some(*o),
+        _ => None,
+    };
+    // tokens inside the argument list of a `subprocess.<f>(...)` call
+    let mut in_subprocess = vec![false; t.len()];
+    for k in 0..t.len() {
+        if name(k) == Some("subprocess") && op(k + 1) == Some(".") && name(k + 2).is_some() && op(k + 3) == Some("(") {
+            let close = l.partner.get(k + 3).copied().filter(|&c| c != usize::MAX && c < t.len()).unwrap_or(t.len() - 1);
+            in_subprocess[k + 3..=close].iter_mut().for_each(|b| *b = true);
+        }
+    }
+    for (k, tok) in t.iter().enumerate() {
+        match &tok.tk {
+            Tk::Name(n) if DYNAMIC.contains(&n.as_str()) => out.triggers.push(format!("{}: {n}", tok.line)),
+            Tk::Name(n) if n == "exec" && op(k + 1) == Some("(") => out.triggers.push(format!("{}: exec(", tok.line)),
+            Tk::Str { value, .. } if DYNAMIC.contains(&value.as_str()) => out.triggers.push(format!("{}: '{value}'", tok.line)),
+            Tk::Str { value, .. } if is_py_path(value) => {
+                if in_subprocess[k] {
+                    out.triggers.push(format!("{}: subprocess runs '{value}'", tok.line));
+                } else if value.starts_with("tools/") || value.contains("/tools/") {
+                    out.triggers.push(format!("{}: tools path literal '{value}'", tok.line));
+                }
+                out.py_literals.push(value.trim_start_matches("./").to_owned());
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The files a dotted module can be, under tools/ (resolved against tools/ and against the repository root).
+fn candidates(module: &str) -> Vec<String> {
+    let segs: Vec<&str> = module.split('.').collect();
+    let mut out = Vec::new();
+    for base in ["tools/", ""] {
+        for n in 1..=segs.len() {
+            let p = format!("{base}{}", segs[..n].join("/"));
+            for c in [format!("{p}.py"), format!("{p}/__init__.py")] {
+                if c.starts_with("tools/") && !out.contains(&c) {
+                    out.push(c);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The pipeline (repository-relative files), read through `read(path) -> contents` so it works on a checkout or on
+/// a commit (`git show`).
+pub fn files(read: &dyn Fn(&str) -> Option<String>) -> Pipeline {
+    let mut p = Pipeline::default();
+    let mut todo = vec![ENTRY.to_owned()];
+    while let Some(f) = todo.pop() {
+        let Some(src) = read(&f) else { continue };
+        if !p.files.insert(f.clone()) {
+            continue;
+        }
+        let s = scan(&src);
+        p.wide.extend(s.triggers.iter().map(|w| format!("{f}:{w}")));
+        p.py_literals.extend(s.py_literals);
+        for m in s.imports {
+            for cand in candidates(&m) {
+                if !p.files.contains(&cand) && read(&cand).is_some() {
+                    todo.push(cand);
+                }
+            }
+        }
+    }
+    p
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::util::testutil::repo_root;
+    use std::collections::BTreeMap;
+
+    fn pipe(tree: &[(&str, &str)]) -> Pipeline {
+        let tree: BTreeMap<&str, &str> = tree.iter().copied().collect();
+        files(&|p: &str| tree.get(p).map(|s| (*s).to_owned()))
+    }
+
+    #[test]
+    fn import_forms() {
+        let src = "import os, build_c as B, a.b\nfrom xbe_add_section import add_section, x\nif t:\n    from fr_imports import IMPORTS\nfrom . import rel\nimport re; import json\n";
+        assert_eq!(
+            scan(src).imports,
+            [
+                "os",
+                "build_c",
+                "a.b",
+                "xbe_add_section",
+                "xbe_add_section.add_section",
+                "xbe_add_section.x",
+                "fr_imports",
+                "fr_imports.IMPORTS",
+                "re",
+                "json"
+            ]
+        );
+    }
+
+    #[test]
+    fn transitive_and_stdlib_excluded() {
+        let got = pipe(&[
+            ("tools/build.py", "import os, re\nimport build_c\n"),
+            ("tools/build_c.py", "from helper import f\n"),
+            ("tools/helper.py", "import build_c\n"),
+            ("tools/unrelated.py", ""),
+        ]);
+        assert_eq!(got.files.into_iter().collect::<Vec<_>>(), ["tools/build.py", "tools/build_c.py", "tools/helper.py"]);
+        assert_eq!(got.wide, Vec::<String>::new());
+    }
+
+    // the reviewer's seven cases (048d re-review, #48)
+
+    fn wide_because(src: &str, why: &str) {
+        let p = pipe(&[("tools/build.py", src), ("tools/x.py", "")]);
+        assert!(p.wide.iter().any(|w| w.contains(why)), "{why} not in {:?}", p.wide);
+        assert!(p.covers("tools/x.py") && p.covers("tools/anything.py"));
+    }
+
+    #[test]
+    fn case_importlib_widens() {
+        wide_because("import importlib\nm = importlib.import_module('x')\n", "importlib");
+    }
+
+    #[test]
+    fn case_dunder_import_widens() {
+        wide_because("m = __import__('x')\n", "__import__");
+    }
+
+    #[test]
+    fn case_exec_open_widens() {
+        wide_because("exec(open(os.path.join(HERE, 'x.py')).read())\n", "exec(");
+    }
+
+    #[test]
+    fn case_subprocess_script_widens() {
+        wide_because("import subprocess\nsubprocess.check_call([sys.executable, os.path.join(HERE, 'x.py')])\n", "subprocess runs 'x.py'");
+    }
+
+    #[test]
+    fn case_tools_path_literal_widens() {
+        wide_because("SCRIPT = 'tools/x.py'\n", "tools path literal 'tools/x.py'");
+    }
+
+    #[test]
+    fn case_from_tools_import_resolves() {
+        let p = pipe(&[("tools/build.py", "from tools import x\n"), ("tools/x.py", ""), ("tools/y.py", "")]);
+        assert!(p.wide.is_empty(), "{:?}", p.wide);
+        assert!(p.covers("tools/x.py"));
+        assert!(!p.covers("tools/y.py"));
+    }
+
+    #[test]
+    fn case_dotted_package_resolves() {
+        let p = pipe(&[
+            ("tools/build.py", "import pkg.sub\n"),
+            ("tools/pkg/__init__.py", ""),
+            ("tools/pkg/sub.py", "from pkg import leaf\n"),
+            ("tools/pkg/leaf.py", ""),
+            ("tools/pkg/other.py", ""),
+        ]);
+        let got: Vec<&str> = p.files.iter().map(String::as_str).collect();
+        assert_eq!(got, ["tools/build.py", "tools/pkg/__init__.py", "tools/pkg/leaf.py", "tools/pkg/sub.py"]);
+        assert!(!p.covers("tools/pkg/other.py"));
+    }
+
+    #[test]
+    fn case_static_stays_narrow() {
+        // docstrings and messages that mention paths or the trigger words are not triggers
+        let p = pipe(&[
+            (
+                "tools/build.py",
+                "\"\"\"usage: python3 tools/build.py; see importlib docs\"\"\"\nimport subprocess\nimport x\nsubprocess.run(['nasm', '-f', 'bin'])\n",
+            ),
+            ("tools/x.py", ""),
+            ("tools/hw.py", ""),
+        ]);
+        assert!(p.wide.is_empty(), "{:?}", p.wide);
+        assert!(p.covers("tools/x.py"));
+        assert!(!p.covers("tools/hw.py"));
+    }
+
+    #[test]
+    fn py_literal_covers_the_file_it_names() {
+        let p = pipe(&[("tools/build.py", "open(os.path.join(ROOT, 'tests', 'emu_res.py'))\n"), ("tools/x.py", "")]);
+        assert!(p.wide.is_empty(), "{:?}", p.wide);
+        assert!(!p.covers("tools/x.py"));
+        assert!(p.covers("tests/emu_res.py"));
+        assert!(!p.covers("tests/emu_other.py"));
+    }
+
+    #[test]
+    fn real_pipeline_holds_the_known_modules() {
+        let root = repo_root();
+        let got = files(&|p: &str| std::fs::read_to_string(root.join(p)).ok());
+        for f in ["tools/build.py", "tools/build_c.py", "tools/xbe_add_section.py", "tools/fr_imports.py"] {
+            assert!(got.files.contains(f), "{f} missing from {:?}", got.files);
+        }
+        // today's pipeline stays narrow; build.py reads tests/emu_res.py by a literal path, so that file is product
+        assert!(got.wide.is_empty(), "{:?}", got.wide);
+        assert!(got.covers("tests/emu_res.py"), "{:?}", got.py_literals);
+    }
+}
