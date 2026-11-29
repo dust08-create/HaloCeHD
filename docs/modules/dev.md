@@ -12,7 +12,7 @@ Telemetry/profiler/flight-recorder/burst/T0d files and shared stats/debug assemb
 Record buffers, profiler histogram and GPU report slots belong to their producers (`tl_ring`, `prof.c`, `burst.c`, `t0d.c`).
 Profiler uses the kernel sampling interrupt context; telemetry assembly wires stock imports and frame hooks (`prof_isr`, `src/dev/62_telem.asm`). Exact hook addresses per diagnostic are in the patch table; a consolidated address manifest is not documented.
 
-Files: `src/asm/60_debug_tools.asm`, `src/asm/61_stats.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/dev/burst.c`, `src/dev/fr.c`, `src/fr_state.c`, `src/dev/prof.c`, `src/dev/t0d.c`, `src/dev/telem.c`.
+Files: `src/asm/60_debug_tools.asm`, `src/asm/61_stats.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/dev/burst.c`, `src/dev/camo.c`, `src/dev/fr.c`, `src/fr_state.c`, `src/dev/prof.c`, `src/dev/t0d.c`, `src/dev/telem.c`.
 
 ## Does NOT own
 
@@ -24,6 +24,7 @@ Shared stats/ini/screenshot assembly is included under its actual build conditio
 `occ.c` conditionally includes telemetry, burst, T0d and profiler support; assembly calls `tl_*`/`telem_*` frame/command entries.
 `fr_enter/exit`, `fr_frame` and `fr_load` publish breadcrumbs without GPU/disk work in the heartbeat (`src/dev/fr.c`).
 `prof_isr` samples instruction addresses; host `tools/prof_attr.py` and `tools/fr_view.py` interpret captures.
+`cm_frame` (TELEM) runs once per Present from `present_hook` after D3D Present; `popts_hotkey` (`src/asm/41_clear.asm`, gpu module) sets `cm_req` on BACK + L3 and `st_tags_dbg` (`src/asm/61_stats.asm`) shows `cm_on` (`src/dev/camo.c`).
 
 ## Budgets
 

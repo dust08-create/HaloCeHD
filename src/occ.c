@@ -332,6 +332,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #endif
 #if defined(TELEM)
 #include "dev/telem.c"                      /* debug builds only (-DTELEM) */
+#include "dev/camo.c"                       /* BACK+L3 active-camo test switch (#51; debug builds) */
 #endif
 #include "seam.c"                       /* SEAM (every flavour; the AA menu entry SEAM, ) */
 #ifdef TELEM
