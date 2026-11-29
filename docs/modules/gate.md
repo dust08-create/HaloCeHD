@@ -8,7 +8,7 @@ Keep all host tooling in Rust from here on; console code stays C and assembly (`
 
 ## Owns
 
-The Rust workspace under `gate/`: the runner (`gate/crates/gate`), the architecture checks (`gate/crates/archcheck`), the code map generator and check (`gate/crates/codemap`), the repository checks refcheck, seamtab, re lint and fragcheck (`gate/crates/checks`, 048g), `gate/python_baseline.txt`, `gate/deny.toml` and the emulator suite table `gate/emu_suites.toml` (which suites the gate runs, on which modules and flavours).
+The Rust workspace under `gate/`: the runner (`gate/crates/gate`), the architecture checks (`gate/crates/archcheck`), the code map generator and check (`gate/crates/codemap`), the repository checks refcheck, seamtab, re lint and fragcheck (`gate/crates/checks`, 048g), `gate/python_baseline.txt`, `gate/deny.toml` and the emulator suite table `gate/emu_suites.toml` (which suites the gate runs, on which modules and flavours), and `gate/emu_loads_baseline.txt` (the dynamic-load hits the emulator helper scan allows, by file and kind; only shrinks).
 No runtime buffers or stock game hooks.
 
 ## Does NOT own
