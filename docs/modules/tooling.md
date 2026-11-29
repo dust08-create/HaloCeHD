@@ -33,6 +33,7 @@ Release cave bytes: zero; these are host tools. Per-frame GPU work: no runtime p
 - D-proc-31: keep invariants concise, living module documents current and generated maps synchronized; clean and verify the repository before pushing. [no check yet]
 - D-proc-36 / D-proc-37: the code map is a bespoke tool (call graph, frame flow, memory, shape page); agents get the same data as text cards; paths into stock code are facts (addresses, names, preserved registers), never decompiled code. Keep engineering overviews at most 320 characters and distinct from contracts; preserve complete description coverage and fresh offline artifacts. [check: gate codemap]
 - Keep generated seam tables and code maps synchronized and authored file references resolvable. [check: gate seamtab, refcheck, re lint, codemap]
+- D-proc-88 (#71): 30 console minutes per ticket, summed over all its jobs (slicing a test does not help). A job id starts with its issue number (`071-link` = #71; HTTP jobs send `ticket`). A job with no ticket, or on a spent ticket, is refused NOT SENT, with the minutes used and left. A job is stopped at what its ticket has left (`HW_JOB_END`). Owner waivers and the standing default build are lines in `docs/console_budget.tsv`. Housekeeping (`hk-…`: ensure_build of that default, health, state, release) is logged and charged to nobody (`tools/hw.py budget_gate`, `tools/hw_bridge.py run_one`). [check: tests/host/test_console_budget.py]
 
 ## Design
 

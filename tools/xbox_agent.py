@@ -287,12 +287,29 @@ def c_peek_many(a):
     if not 1 <= len(reqs) <= 128: raise ValueError('peek_many: 1..128 reads')
     if any(not 0x10000 <= addr <= 0xFFFFFFFF or not 1 <= n <= 1024 or addr + n > 0x100000000 for addr, n in reqs):
         raise ValueError('peek_many: valid addresses and 1..1024 bytes per read')
-    out = []
-    for addr, n in reqs:
-        d = peek_bytes(addr, n, a.get('timeout', 3))
-        if len(d) != n: raise RuntimeError('short peek reply at %x: %d / %d' % (addr, len(d), n))
-        out.append({'addr': hex(addr), 'hex': d.hex()})
-    return {'reads': out}
+    # #71: pipelined, `window` M requests in flight (the console answers <= 8 datagrams per Present, telem.c tl_poll): one Present
+    # for a whole small batch instead of one Present per read. A read without a reply is sent again (read only), twice at most.
+    timeout, win = float(a.get('timeout', 3)), max(1, min(6, int(a.get('window', 6))))
+    got, fly, nxt = {}, {}, 0
+    def arm(i):
+        addr, n = reqs[i]; ev = threading.Event(); box = []
+        with NET.lock: NET.waiters.append(('peek', lambda d, addr=addr, n=n: d[0] == addr and len(d[1]) == n, ev, box))
+        NET.send(b'M' + struct.pack('<II', addr, n)); return ev, box
+    def unarm(ev):
+        with NET.lock: NET.waiters = [w for w in NET.waiters if w[2] is not ev]
+    try:
+        while len(got) < len(reqs):
+            while nxt < len(reqs) and len(fly) < win: fly[nxt] = list(arm(nxt)) + [time.time(), 1]; nxt += 1
+            first = min(fly); fly[first][0].wait(0.05)
+            for i, w in list(fly.items()):
+                if w[0].is_set(): got[i] = w[1][0][1]; unarm(w[0]); del fly[i]
+                elif time.time() - w[2] > timeout:
+                    unarm(w[0]); del fly[i]
+                    if w[3] >= 3: raise RuntimeError('no reply to the peek at %x (3 tries)' % reqs[i][0])
+                    fly[i] = list(arm(i)) + [time.time(), w[3] + 1]
+    finally:
+        for w in fly.values(): unarm(w[0])
+    return {'reads': [{'addr': hex(addr), 'hex': got[i].hex()} for i, (addr, n) in enumerate(reqs)]}
 
 def c_poke(a):
     addr = int(str(a['addr']), 0); data = bytes.fromhex(a['hex'])
@@ -410,7 +427,11 @@ def c_reload_config(a):
 
 
 # ---- telem11: everything over the telemetry link (no dashboard) ----
-def upload(local, name, window=4, chunk=1024, log_every=512 * 1024):
+# #71 (HW 11-29, t006a on the ui map, job 071-link2): KB in flight sets the rate (the console answers in tl_poll, once or twice a Present):
+# upload 1 MB window 4 / 8 / 12 = 108 / 180 / 230 KB/s, screenshot 3.6 MB window 8 / 16 / 24 = 179 / 219 / 254 KB/s, no loss. An upload
+# window stays under the console's 16 KB socket receive buffer (XNet default cfgSockDefaultRecvBufsizeInK); 'G' requests are ~40 B each.
+UP_WINDOW, GET_WINDOW = 12, 24
+def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
     data = open(local, 'rb').read(); crc = zlib.crc32(data) & 0xFFFFFFFF
     def ack(op, timeout):
         t0 = time.time()
@@ -450,7 +471,7 @@ def upload(local, name, window=4, chunk=1024, log_every=512 * 1024):
     dt = time.time() - t0
     return {'name': name, 'bytes': len(data), 'crc32': hex(crc), 'seconds': round(dt, 1), 'kb_s': round(len(data) / 1024 / max(dt, 0.01))}
 def c_upload(a):
-    need_console(); return upload(ppath(a['local']), a['name'], int(a.get('window', 4)))
+    need_console(); return upload(ppath(a['local']), a['name'], int(a.get('window', UP_WINDOW)))
 def c_scene_copy(a):
     """task 014 (telem / pta builds): {'op': 'load'|'save', 'name': 'b30_battle'} - the console copies D:\\scene_<name>.bin ->
     d:\\core\\core.bin (load) or d:\\core\\core.bin -> D:\\scene_<name>.bin (save) through a temp file + size check + rename
@@ -486,7 +507,7 @@ def c_deploy_net(a):
     # overwritten only after the new build answered and stayed up 'promote_after' s. A build that hangs at launch
     # leaves dev.xbe = the last good build, so a power cycle comes back. 'name': 'dev.xbe' = the old direct path.
     xbe = a['xbe']; tag = os.path.splitext(os.path.basename(xbe))[0]; name = a.get('name', 'test.xbe'); steps = []
-    steps.append(('upload', upload(ppath(xbe), name, int(a.get('window', 4)))))
+    steps.append(('upload', upload(ppath(xbe), name, int(a.get('window', UP_WINDOW)))))
     NET.send(b'X' + name.encode() + b'\0'); steps.append('launch ' + name)
     wait_until(lambda: not NET.online(2), 15, 0.3)
     t0 = time.time(); p = None
@@ -507,7 +528,7 @@ def c_deploy_net(a):
         # (src/dev/hang.c). A rename on the console ('F' 'G', tl_scene): no third upload; the fallback is a DIFFERENT build from the new
         # dev.xbe (a copy of the new build would hang the same way). Missing dev.xbe / an older build without 'G': logged, not fatal.
         steps.append(('keep old dev.xbe as good.xbe', keep_good('dev.xbe')))
-        steps.append(('promote dev.xbe', upload(ppath(xbe), 'dev.xbe', int(a.get('window', 4)))))
+        steps.append(('promote dev.xbe', upload(ppath(xbe), 'dev.xbe', int(a.get('window', UP_WINDOW)))))
     open(os.path.join(AG, 'deployed.txt'), 'a').write('%s %s\n' % (datetime.datetime.now().isoformat(), xbe))
     if a.get('map'): steps.append(('map', c_load_map({'map': a['map']})))
     return {'steps': steps}
@@ -544,11 +565,11 @@ def c_play(a):
     elif a.get('file'): NET.send(b'Y' + a['file'].encode() + b'\0')
     else: NET.cmd(9, 1)
     time.sleep(0.5); return pong(2)
-def download(name, local, window=8):
+def download(name, local, window=GET_WINDOW):
     """console file -> PC. telem17: size may be unknown (0xFFFFFFFF): the end is the first chunk shorter than 1 KB."""
     while not NET.getq.empty(): NET.getq.get_nowait()
-    size = None; got = {}; asked = set(); t0 = time.time(); top = [0]
-    def req(off): asked.add(off); top[0] = max(top[0], off); NET.send(b'G' + struct.pack('<I', off) + name.encode() + b'\0')
+    size = None; got = {}; fly = set(); t0 = time.time(); top = [0]          # #71: fly = asked and not got (was asked - set(got) per reply: O(n^2))
+    def req(off): fly.add(off); top[0] = max(top[0], off); NET.send(b'G' + struct.pack('<I', off) + name.encode() + b'\0')
     def missing(): return [o for o in range(0, size if size is not None else top[0] + 1024, 1024) if o not in got]
     for o in range(0, 1024 * window, 1024): req(o)
     while time.time() - t0 < 600:
@@ -559,16 +580,17 @@ def download(name, local, window=8):
         if st < 0 or sz == 0: raise RuntimeError('console cannot read %s (status 0x%x)' % (name, st & 0xFFFFFFFF))
         if sz != 0xFFFFFFFF: size = sz
         elif len(d) < 1024 and (size is None or off + len(d) < size): size = off + len(d)
-        got[off] = d
-        if size is not None and not missing(): break
-        inflight = len(asked - set(got))
+        got[off] = d; fly.discard(off)
+        if size is not None and len(got) >= -(-size // 1024) and not missing(): break     # (the full scan only once every chunk could be in)
+        inflight = len(fly)
         nxt = top[0] + 1024
         while inflight < window and (size is None or nxt < size):
             req(nxt); nxt += 1024; inflight += 1
     if size is None or missing(): raise RuntimeError('download %s incomplete' % name)
     data = b''.join(got[o] for o in range(0, size, 1024))[:size]
     os.makedirs(os.path.dirname(local), exist_ok=True); open(local, 'wb').write(data)
-    return {'name': name, 'local': local, 'bytes': len(data), 'seconds': round(time.time() - t0, 1)}
+    dt = time.time() - t0
+    return {'name': name, 'local': local, 'bytes': len(data), 'seconds': round(dt, 1), 'kb_s': round(len(data) / 1024 / max(dt, 0.01)), 'window': window}
 def c_dir(a):
     """{'path': '\\Device\\Harddisk0\\Partition1\\Games'} (or relative to the game folder): directory listing"""
     need_console(); NET.send(b'Z' + a.get('path', '').encode('latin-1') + b'\0')
@@ -578,7 +600,7 @@ def c_dir(a):
     return {'status': hex(st & 0xFFFFFFFF), 'entries': [l.split('\t') for l in txt.split('\n') if l]}
 def c_get(a):
     """{'name': 'rec0000.inp', 'local': 'mod/recordings/rec0000.inp'} file from the console's game folder"""
-    need_console(); return download(a['name'], ppath(a.get('local', 'mod/telemetry/' + a['name'])))
+    need_console(); return download(a['name'], ppath(a.get('local', 'mod/telemetry/' + a['name'])), int(a.get('window', GET_WINDOW)))
 def c_bench(a):
     """{'map': 'a10', 'rec': 'rec0000.inp', 'max_seconds': 600, 'settle': 3}: load the map, start a capture,
     play the recording, stop the capture when the playback ends -> capture file"""
@@ -995,10 +1017,14 @@ def fail_inflight():
 def mailbox():
     while True:
         for p in sorted(glob.glob(os.path.join(INBOX, '*.json'))):
-            try:
-                time.sleep(0.2); a = json.load(open(p))
-            except Exception as e:
-                log('bad command file', p, e); a = None
+            a = None
+            for i in range(20):                      # #71: writers rename a finished .tmp in; a parse retry (<= 1 s) replaces the fixed 0.2 s read delay
+                try:
+                    with open(p) as f: a = json.load(f)
+                    break
+                except Exception as e:
+                    if i == 19: log('bad command file', p, e)
+                    time.sleep(0.05)
             cid = (a or {}).get('id') or os.path.splitext(os.path.basename(p))[0]
             try: os.replace(p, os.path.join(DONE, cid + '.cmd.json'))
             except OSError: pass
@@ -1020,7 +1046,7 @@ def mailbox():
             try: os.remove(INFLIGHT)
             except OSError: pass
             log('done', cid, 'ok' if res['ok'] else res['error'])
-        time.sleep(0.5)
+        time.sleep(0.03)                             # #71: was 0.5 s (with the read delay ~0.7 s of every peek, 16 of 006-base's 29 min)
 
 def keys():
     """typed commands for a human: c (capture on/off) | ping | shot | reboot | slow <pct> | ab <slot> <0|1> | status |

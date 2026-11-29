@@ -78,7 +78,8 @@ MAILBOX_S = float(os.environ.get('HW_MAILBOX_S', 5.0))                          
 PROBE_EVERY = 60.0                                 # latched: one read-only state / health per this many s (all agents)
 DRY = None                                         # a Sim: --dry-run (agent commands printed, not sent)
 CALLS = []                                         # dry-run: the agent_cmd.py lines
-DEADLINE = None                                    # CLI: wall clock end of this invocation
+JOB_END = float(os.environ['HW_JOB_END']) if os.environ.get('HW_JOB_END') else None   # #71: the bridge job's budget end (never passed)
+DEADLINE = JOB_END                                 # CLI: wall clock end of this invocation
 JOB = os.environ.get('HW_JOB') == '1'              # task 164: a hw-bridge job / job runner (no ~170 s shell call around it): long
                                                    # steps carry their own deadline (_step_deadline), --budget up to JOB_BUDGET_MAX
 JOB_BUDGET_MAX = 900.0
@@ -238,7 +239,7 @@ def _step_deadline(real_s, what):
     The lease still bounds every command (need()). Returns a note for the result, or None."""
     global DEADLINE
     if not (JOB and DEADLINE): return None
-    new = time.time() + real_s
+    new = min(time.time() + real_s, JOB_END or 1e18)
     if new <= DEADLINE: return None
     old = DEADLINE; DEADLINE = new
     return '%s: own deadline (job mode) %.0f s, the call had %.0f s left' % (what, new - time.time(), max(0.0, old - time.time()))
@@ -290,6 +291,83 @@ def log_tail(nbytes=400000, only=None):
         try: out.append(json.loads(l))
         except ValueError: pass
     return out
+
+
+# ------------------------------------------------------------------------------------------------ console time budget (#71, D-proc-88)
+# Every hw-bridge job is charged to the GitHub ticket its id starts with ("006-base" -> #6, "071b-link" -> #71: 1-4 digits, an optional
+# letter, then '-' or '_'; HTTP jobs name it in a "ticket" field). A ticket gets BUDGET_MIN of console wall time in total, summed over ALL
+# its jobs from the 'job' lines of hw_log.jsonl (so slicing one test into short jobs does not help), plus the owner's waivers in
+# docs/console_budget.tsv ("waiver<TAB>ticket<TAB>minutes<TAB>note", one line per grant, they add up). A job without a ticket, or on a
+# spent ticket, is NOT SENT; a job's own wall time is capped at what its ticket has left (the bridge stops it there; job-mode hw.py
+# calls never run past HW_JOB_END). Housekeeping (id "hk-...": only ensure_build of the standing default build from that file,
+# health / state / release) is logged as ticket "hk" and charged to nobody.
+BUDGET_MIN, HK_MIN = 30.0, 15.0
+BUDGET_FILE = os.path.join(MOD, 'docs', 'console_budget.tsv')
+TICKET_ID = re.compile(r'(\d{1,4})[a-z]?[-_]')
+HK_CMDS = ('health', 'state', 'release', 'keep', 'inflight')
+
+
+def budget_config(path=None):
+    """(waiver minutes by ticket, the standing default build) from docs/console_budget.tsv"""
+    w, default = {}, None
+    try:
+        with open(path or BUDGET_FILE, encoding='utf-8') as f: rows = [l.rstrip('\n').split('\t') for l in f if l.strip() and not l.startswith('#')]
+    except OSError: rows = []
+    for r in rows:
+        if r[0] == 'waiver' and len(r) >= 3: w[int(r[1].lstrip('#'))] = w.get(int(r[1].lstrip('#')), 0.0) + float(r[2])
+        elif r[0] == 'default' and len(r) >= 2: default = r[1].strip()
+    return w, default
+
+
+def job_ticket(job, data=None, default=None):
+    """'hk' (housekeeping), the ticket number, or a NotSent naming what is wrong"""
+    if job.startswith('hk-'):
+        args = (data or {}).get('args') or []; cmds, cur = [], []
+        for x in args + [';;']:
+            if x == ';;':
+                if cur: cmds.append(cur); cur = []
+            else: cur.append(x)
+        ok = (data or {}).get('script') == 'tools/measure/hw_cmds_job.py' and cmds and all(
+            c[0] in HK_CMDS or (c[0] == 'ensure_build' and default and c[1:2] == [default] and set(c[2:]) <= {'--require-deployed'}) for c in cmds)
+        if not ok: raise NotSent('not sent: housekeeping job %s may only run hw_cmds_job.py ensure_build %s / %s' % (job, default, ' / '.join(HK_CMDS)))
+        return 'hk'
+    m = TICKET_ID.match(job)
+    if not m: raise NotSent('not sent: job %s names no ticket (id must start with the issue number, e.g. 071-link; D-proc-88)' % job)
+    return int(m.group(1))
+
+
+def budget_used(ticket, now=None, path=None):
+    """console s ticket `ticket` used: the 'job' lines of hw_log.jsonl (end: its seconds; a start without an end: up to its cap)"""
+    now = now or time.time(); starts, used = {}, 0.0; key = b'"kind": "job"'
+    try: f = open(path or P('hw_log.jsonl'), 'rb')
+    except OSError: return 0.0
+    with f:
+        rest = b''
+        while True:
+            blk = f.read(1 << 24)
+            if not blk: break
+            blk = rest + blk; cut = blk.rfind(b'\n') + 1; rest = blk[cut:]; i = blk.find(key, 0, cut)
+            while i >= 0:
+                a = blk.rfind(b'\n', 0, i) + 1; b = blk.find(b'\n', i)
+                try: e = json.loads(blk[a:b])
+                except ValueError: e = {}
+                g = e.get('args') or {}
+                if g.get('ticket') == ticket:
+                    if e.get('cmd') == 'start': starts[g.get('job')] = e
+                    elif e.get('cmd') == 'end': starts.pop(g.get('job'), None); used += float(e.get('seconds') or 0)
+                i = blk.find(key, b, cut)
+    for e in starts.values(): used += max(0.0, min(now - e['ts'], float((e.get('args') or {}).get('cap') or 0)))
+    return used
+
+
+def budget_gate(job, data=None, now=None, log_path=None, cfg_path=None):
+    """before a job runs: {'ticket', 'used_s', 'allowed_s', 'cap_s'} or NotSent with the time used / left"""
+    w, default = budget_config(cfg_path); t = job_ticket(job, data, default)
+    if t == 'hk': return {'ticket': 'hk', 'used_s': 0.0, 'allowed_s': HK_MIN * 60, 'cap_s': HK_MIN * 60}
+    allowed = (BUDGET_MIN + w.get(t, 0.0)) * 60; used = budget_used(t, now, log_path); left = allowed - used
+    if left <= 0: raise NotSent('not sent: ticket #%d used %.1f of %.0f console min (%.1f left; D-proc-88). A waiver is an owner line in docs/console_budget.tsv'
+                                % (t, used / 60, allowed / 60, max(0.0, left) / 60))
+    return {'ticket': t, 'used_s': round(used, 1), 'allowed_s': allowed, 'cap_s': round(left, 1)}
 
 
 def read_json(path, wait=3.0):
@@ -800,7 +878,7 @@ def wait_result(cid, end):
         if os.path.exists(res):
             try: return read_json(res)              # the agent writes it in place: may be empty / half written
             except (OSError, ValueError): pass
-        time.sleep(max(0.005, 0.25 * TS))
+        time.sleep(max(0.005, 0.02 * TS))         # #71: was 0.25 s
     raise _Timeout()
 
 
@@ -1028,14 +1106,26 @@ def _resolve(a):
     for ext in ('.map', '.syms'):
         p = os.path.join(MOD, 'builds', tag + ext)
         if not os.path.exists(p): continue
-        with open(p, errors='replace') as f: lines = f.read().splitlines()
-        for l in lines:
-            w = l.split()
-            if len(w) == 3 and w[1] == 'equ' and w[0] in (a, 'OCC_' + a): return int(w[2], 16), a
-            if len(w) >= 2 and w[-1] in (a, 'OCC_' + a):
-                try: return int(w[0], 16), a
-                except ValueError: pass
+        t = _symtab(p); hit = min((t[k] for k in (a, 'OCC_' + a) if k in t), default=None)
+        if hit: return hit[1], a
     raise HwError('symbol %s not in builds/%s.map/.syms' % (a, tag))
+
+
+_SYMTAB = {}
+def _symtab(p):
+    """#71: a build's .map / .syms parsed once (per file + mtime): name -> (first line, address); was a full read per symbol"""
+    k = (p, os.path.getmtime(p))
+    if k not in _SYMTAB:
+        t = {}
+        with open(p, errors='replace') as f: lines = f.read().splitlines()
+        for i, l in enumerate(lines):
+            w = l.split()
+            try:
+                if len(w) == 3 and w[1] == 'equ': t.setdefault(w[0], (i, int(w[2], 16)))
+                elif len(w) >= 2: t.setdefault(w[-1], (i, int(w[0], 16)))
+            except ValueError: pass
+        _SYMTAB.clear(); _SYMTAB[k] = t
+    return _SYMTAB[k]
 
 
 def peek(addr, n=4):
@@ -3315,7 +3405,34 @@ def trap(op, v=None, cl=None):
 
 def frame(op):
     if op != 'attribution': raise HwError('frame attribution')
-    need(); out = fa_decode(_ar_u32s); log('hw', 'frame', {'op': op}, out); return out
+    need(); out = batched_u32s(fa_decode); log('hw', 'frame', {'op': op}, out); return out
+
+
+def batched_u32s(decode, rounds=6):
+    """#71: decode(rd) with rd(sym, n) -> n u32s served from one peek_many per round (was one mailbox peek per rd: ~40 for the
+    frame attribution). A round's misses read as zeros and are fetched together; sizes read in one round (fa_nbk, lr_ntab) size the
+    next. A symbol the build lacks raises HwError inside rd as _ar_u32s did. Done when a round asks for nothing new."""
+    cache = {}
+    for _ in range(rounds):
+        miss = set()
+        def rd(sym, n):
+            if not n: return ()
+            v = cache.get((sym, n))
+            if isinstance(v, HwError): raise v
+            if v is None: miss.add((sym, n)); return (0,) * n
+            return v
+        try: out = decode(rd)
+        except Exception:
+            if not miss: raise
+        if not miss: return out
+        want = {}
+        for k in miss:
+            try: a = _resolve(k[0])[0]; want[a] = max(want.get(a, 0), 4 * k[1]); cache[k] = a
+            except HwError as e: cache[k] = e
+        got = _peek_many(list(want.items()), batch=True) if want else {}
+        for k in miss:
+            if not isinstance(cache[k], HwError): cache[k] = struct.unpack('<%dI' % k[1], got[cache[k]][:4 * k[1]])
+    raise HwError('batched read: still asking for new reads after %d rounds' % rounds)
 
 
 # task 071 (d): the GPU cost of the SEAM pass per line source, by A / B on the live scene. Spans exist for the whole pass ('chain'), its state
@@ -3873,7 +3990,7 @@ def run_agent(args):
     global OWNER, TOKEN, AG, LEASE, DEADLINE
     OWNER, TOKEN = os.environ.get('HW_OWNER'), os.environ.get('HW_TOKEN')
     AG = os.environ.get('HW_AGENT_DIR') or AG; LEASE = os.environ.get('HW_LEASE') or LEASE
-    DEADLINE = float(os.environ['HW_DEADLINE']) if os.environ.get('HW_DEADLINE') else DEADLINE
+    DEADLINE = min(float(os.environ['HW_DEADLINE']), JOB_END or 1e18) if os.environ.get('HW_DEADLINE') else DEADLINE
     def val(v):
         if v in ('true', 'false'): return v == 'true'
         for f in (lambda x: int(x, 0), float):
@@ -4463,7 +4580,7 @@ def main(argv=None):
     OWNER = flags.get('--owner') or OWNER; TOKEN = flags.get('--token') or TOKEN
     AG = flags.get('--agent-dir') or AG; LEASE = flags.get('--lease') or LEASE
     ALLOW_GUARDED = flags.get('--allow-guarded', False); START_PAUSE = flags.get('--start-pause', False)
-    DEADLINE = time.time() + BUDGET
+    DEADLINE = min(time.time() + BUDGET, JOB_END or 1e18)
     try:
         if flags.get('--dry-run'):
             if 'HW_TIME_SCALE' not in os.environ: TS = 0.01

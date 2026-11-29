@@ -61,11 +61,18 @@ class Bridge:
         self.processes = set()
         self.threads = []
         # A prior process may have sent writes. Never replay an interrupted job.
+        hw.AG = str(self.agent)
         for path in self.jobs.glob('*.status.json'):
             status = read(path)
             if status.get('state') == 'running':
                 status.update(state='failed', rc=None, finished=now(), error='bridge restarted; outcome unknown; inspect hw inflight/state')
                 write(path, status)
+                if status.get('budget'):                 # #71: charge it up to its log's last write
+                    log = self.jobs / (status['id'] + '.log')
+                    end = log.stat().st_mtime if log.exists() else time.time()
+                    start = datetime.fromisoformat(status['started']).timestamp() if status.get('started') else end
+                    hw.log('job', 'end', {'job': status['id'], 'ticket': status['budget']['ticket']}, {'rc': None, 'bridge_restart': True},
+                           seconds=round(max(0.0, end - start), 1))
         # Recover a crash between claiming a file and publishing queued status.
         # A running job always has its status persisted before it is spawned.
         for path in self.old.glob('*.json'):
@@ -193,7 +200,10 @@ class Bridge:
 
     def submit(self, data):
         self.validate(data)
-        job = uuid.uuid4().hex
+        ticket = data.get('ticket')                      # #71: an HTTP job names its ticket; the id carries it like a file job's
+        if isinstance(ticket, bool) or not isinstance(ticket, int) or not 0 < ticket < 10000:
+            raise ValueError('ticket: the GitHub issue number this job is charged to (D-proc-88)')
+        job = '%03d-%s' % (ticket, uuid.uuid4().hex)
         with self.lock:
             write(self.jobs / (job + '.json'), data)
             status = self.queued(job, data['owner'])
@@ -240,14 +250,31 @@ class Bridge:
             job = status['id']
             data = read(self.old / (job + '.json'))
             path, args = self.validate(data, local=True)
-            status.update(state='running', started=now())
+            try:
+                budget = hw.budget_gate(job, data)       # #71 (D-proc-88): the ticket's console minutes
+            except hw.HwError as e:
+                hw.log('job', 'refused', {'job': job}, str(e))
+                status.update(state='failed', finished=now(), error=str(e), budget='refused')
+                write(self.status_path(job), status)
+                return
+            status.update(state='running', started=now(), budget=budget)
             write(self.status_path(job), status)
-        p = None
+        p = None; t0 = time.time(); cap = budget['cap_s']
+        hw.log('job', 'start', {'job': job, 'ticket': budget['ticket'], 'cap': cap}, budget)
         try:
             with (self.jobs / (job + '.log')).open('a', encoding='utf-8') as f:
-                p = self.spawn([sys.executable, str(path)] + args, env=self.env(data['owner']),
-                               stdout=f, stderr=subprocess.STDOUT)
-                rc = p.wait()
+                env = dict(self.env(data['owner']), HW_JOB_ID=job, HW_JOB_END='%.3f' % (t0 + cap))
+                p = self.spawn([sys.executable, str(path)] + args, env=env, stdout=f, stderr=subprocess.STDOUT)
+                try:
+                    rc = p.wait(timeout=cap)
+                except subprocess.TimeoutExpired:
+                    p.terminate()
+                    try:
+                        p.wait(timeout=30)
+                    except subprocess.TimeoutExpired:
+                        p.kill(); p.wait()
+                    rc = None
+                    status['error'] = 'stopped at the ticket budget (%.0f s left of #%s); check hw inflight / state' % (cap, budget['ticket'])
             status.update(state='done' if rc == 0 else 'failed', rc=rc)
         except Exception as e:
             status.update(state='failed', error=str(e))
@@ -255,6 +282,7 @@ class Bridge:
             if p is not None:
                 self.forget(p)
             status['finished'] = now()
+            hw.log('job', 'end', {'job': job, 'ticket': budget['ticket']}, {'rc': status.get('rc')}, seconds=round(time.time() - t0, 1))
             with self.lock:
                 write(self.status_path(job), status)
 
