@@ -12,11 +12,11 @@ inputs. [Architecture](../docs/ARCHITECTURE.md) describes module ownership.
 | `python3 tests/run_all.py --help` | Emulator gate and flavour selection |
 | `python3 -m unittest discover -s tests/host -p 'test_*.py'` | Offline Python host checks |
 | `gate check refs` (gate/README.md) | Check authored references; nonzero on missing targets |
-| `python3 tools/ctx/rules_gate.py` | Check migrated layers; print unfinished checks explicitly |
+| `gate rules` | Check migrated layers; print unfinished checks explicitly |
 | `gate frag BASE [HEAD]` (gate/README.md) | Endpoint comparison for new duplication/resources/GPU ownership findings |
-| `python3 tools/ctx/pack.py ISSUE --max-tokens 6000` | Cited context from a local issue/brief file |
-| `tools/ctx/codemap.py`, `tools/ctx/codemap_html.py` | Source index library; clickable offline owner view (the reports, cards and their check: `gate codemap`, gate/README.md) |
-| `tools/ctx/ask.py` | Citation-checked query; `--haiku` prints a prompt offline |
+| `gate pack ISSUE --max-tokens 6000` | Cited context from a local issue/brief file |
+| `gate map` | Clickable offline owner view (the reports, cards and their check: `gate codemap`, gate/README.md) |
+| `gate ask` | Citation-checked query; `--haiku` prints a prompt offline |
 | `tools/re/re.py` | Query an ignored local export using committed trust-labelled knowledge |
 | `tools/re/import_names.py`, `tools/re/migrate_trust.py`, `tools/re/audit_jumptables.py` | Maintain/validate RE ledger inputs; [RE details](re/README.md) |
 | `tools/re/GhidraApplyKnowledge.java`, `tools/re/GhidraApplyNames.java`, `tools/re/GhidraExport.java`, `tools/re/box_apply_export.sh` | Apply reviewed knowledge and produce a local export |

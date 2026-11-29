@@ -342,20 +342,6 @@
   not_p3
 - `tools/crashlog.py` (107 lines): !/usr/bin/env python3
   read_reports, render_report, save_reports
-- `tools/ctx/ask.py` (121 lines): !/usr/bin/env python3
-  validate, query_box, audit, main
-- `tools/ctx/codemap.py` (749 lines): !/usr/bin/env python3
-  masked, split_args, close_at, summary, conditions, location, symbol_key, symbol, c_scan, asm_scan, resolve, accesses, lifetime, asm_calls, asm_arguments, allocation_sites, source_paths, source_text, design_sections, doc_resources, build_index, add_phases, stem, normalized_body, md, listing, module_entry, resource_entry, category, write_utf8, description_inventory, read_descriptions, main
-- `tools/ctx/codemap_html.py` (447 lines): !/usr/bin/env python3
-  expression, build_badges, validate_flow, source_script, page_data, render, MapParser, data_script, read_data, verify_html, main
-- `tools/ctx/commentdiff.py` (106 lines): !/usr/bin/env python3
-  strip_comments, source_tokens, WithoutDocstrings, python_ast, sources, compare, main
-- `tools/ctx/fragcheck.py` (145 lines): !/usr/bin/env python3
-  Sizes
-- `tools/ctx/pack.py` (313 lines): !/usr/bin/env python3
-  terms, query_terms, numbered, leading, file_header, read_text, file_brief, py_defs, c_defs, md_defs, brief_for, resolve, repo_files, ops_sections, build_pack, main
-- `tools/ctx/rules_gate.py` (129 lines): !/usr/bin/env python3
-  row, rd, strip_comments
 - `tools/fr_log.py` (68 lines): Task 053 flight recorder disk envelope: <u64 receive UTC ns, u32 bytes>, HTLMR v1 packet.
   valid, Recorder, records
 - `tools/fr_view.py` (110 lines): !/usr/bin/env python3

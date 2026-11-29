@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/gate", "crates/archcheck", "crates/build", "crates/checks", "crates/codemap"]
+members = ["crates/gate", "crates/archcheck", "crates/build", "crates/checks", "crates/codemap", "crates/ctx"]
 
 [workspace.package]
 edition = "2024"
@@ -17,6 +17,7 @@ archcheck = { path = "crates/archcheck" }
 build = { path = "crates/build" }
 codemap = { path = "crates/codemap" }
 checks = { path = "crates/checks" }
+ctx = { path = "crates/ctx" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

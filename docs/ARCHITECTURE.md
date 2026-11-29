@@ -84,7 +84,7 @@ explicitly; unimplemented checks remain obligations, not claimed passes.
 
 | Rule | Contract | Present enforcement / limitation |
 |---|---|---|
-| L | L0 stock addresses/layouts/thunks; L1 HAL; L2 scheduler/governor; L3 features; include own interface and lower layers only | `tools/ctx/rules_gate.py:inc_graph` checks current stock/HAL/features; L2 is not physically migrated |
+| L | L0 stock addresses/layouts/thunks; L1 HAL; L2 scheduler/governor; L3 features; include own interface and lower layers only | `gate rules` (gate/crates/ctx/src/rules.rs) `inc_graph` checks current stock/HAL/features; L2 is not physically migrated |
 | T1 | Read real stock/D3D state through one accessor; do not mirror it | shadow manifest accessor coverage check; semantic mirror detection is review |
 | T2 | Distinct handles, addresses and rectangle spaces; explicit conversions | `stock_ptr_t`, `rect_ndc_t`, `rect_fb_t`, `rect_rt_t`, strict conversion flags |
 | T3 | Enum state machines with exhaustive switches and no default | `-Wswitch-enum`, gate `no_default` for new layers |

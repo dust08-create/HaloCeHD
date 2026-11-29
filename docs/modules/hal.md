@@ -42,5 +42,5 @@ The scissor writer declares `GOR_SCIS` and `GO_SCIS`; telemetry checks compare l
 
 ## Open questions
 
-Routing legacy light, sky and culler writers through this interface remains incomplete (`rules_gate.py:KNOWN`).
+Routing legacy light, sky and culler writers through this interface remains incomplete (`gate rules`, gate/crates/ctx/src/rules.rs `known`).
 Full formal-verifier coverage beyond the existing harness is not documented.

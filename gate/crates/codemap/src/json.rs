@@ -5,8 +5,9 @@ use std::fmt::Write as _;
 
 use crate::py;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum Value {
+    #[default]
     Null,
     Bool(bool),
     Int(i128),
@@ -137,6 +138,177 @@ impl Value {
                 }
                 s.push('}');
             }
+        }
+    }
+}
+
+impl From<&str> for Value {
+    fn from(s: &str) -> Self {
+        Value::Str(s.to_owned())
+    }
+}
+
+impl From<String> for Value {
+    fn from(s: String) -> Self {
+        Value::Str(s)
+    }
+}
+
+impl From<&String> for Value {
+    fn from(s: &String) -> Self {
+        Value::Str(s.clone())
+    }
+}
+
+impl From<bool> for Value {
+    fn from(b: bool) -> Self {
+        Value::Bool(b)
+    }
+}
+
+impl From<usize> for Value {
+    fn from(n: usize) -> Self {
+        Value::Int(i128::try_from(n).unwrap_or(i128::MAX))
+    }
+}
+
+impl From<i128> for Value {
+    fn from(n: i128) -> Self {
+        Value::Int(n)
+    }
+}
+
+impl<T: Into<Value>> From<Option<T>> for Value {
+    fn from(o: Option<T>) -> Self {
+        o.map_or(Value::Null, Into::into)
+    }
+}
+
+impl<T: Into<Value>> From<Vec<T>> for Value {
+    fn from(v: Vec<T>) -> Self {
+        Value::Arr(v.into_iter().map(Into::into).collect())
+    }
+}
+
+/// A JSON object from (key, value) pairs, in that order.
+#[must_use]
+pub fn obj(pairs: Vec<(&str, Value)>) -> Value {
+    Value::Obj(pairs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
+}
+
+/// A list of strings.
+#[must_use]
+pub fn strs<S: AsRef<str>>(v: &[S]) -> Value {
+    Value::Arr(v.iter().map(|s| Value::Str(s.as_ref().to_owned())).collect())
+}
+
+/// How `json.dumps` writes: `sort_keys`, `ensure_ascii`, compact `(',', ':')` or default `(', ', ': ')` separators,
+/// or an `indent` (whose item separator is `,`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Dumps {
+    pub sort_keys: bool,
+    pub ensure_ascii: bool,
+    pub compact: bool,
+    pub indent: Option<usize>,
+}
+
+/// `json.dumps(value, ...)`.
+#[must_use]
+pub fn dumps(v: &Value, o: Dumps) -> String {
+    let mut s = String::new();
+    dump_into(v, o, 0, &mut s);
+    s
+}
+
+fn dump_str(t: &str, ascii: bool, s: &mut String) {
+    s.push('"');
+    for c in t.chars() {
+        match c {
+            '"' => s.push_str("\\\""),
+            '\\' => s.push_str("\\\\"),
+            '\n' => s.push_str("\\n"),
+            '\r' => s.push_str("\\r"),
+            '\t' => s.push_str("\\t"),
+            '\u{8}' => s.push_str("\\b"),
+            '\u{c}' => s.push_str("\\f"),
+            c if (c as u32) < 0x20 || (ascii && (c as u32) > 0x7e) => {
+                let mut buf = [0u16; 2];
+                for u in c.encode_utf16(&mut buf) {
+                    let _ = write!(s, "\\u{u:04x}");
+                }
+            }
+            c => s.push(c),
+        }
+    }
+    s.push('"');
+}
+
+fn dump_into(v: &Value, o: Dumps, depth: usize, s: &mut String) {
+    let (item, key) = match (o.indent, o.compact) {
+        (Some(_), _) => (",", ": "),
+        (None, true) => (",", ":"),
+        (None, false) => (", ", ": "),
+    };
+    let newline = |s: &mut String, d: usize| {
+        if let Some(n) = o.indent {
+            s.push('\n');
+            s.push_str(&" ".repeat(n * d));
+        }
+    };
+    match v {
+        Value::Null => s.push_str("null"),
+        Value::Bool(true) => s.push_str("true"),
+        Value::Bool(false) => s.push_str("false"),
+        Value::Int(i) => {
+            let _ = write!(s, "{i}");
+        }
+        Value::Float(f) => {
+            if f.is_nan() {
+                s.push_str("NaN");
+            } else if f.is_infinite() {
+                s.push_str(if *f > 0.0 { "Infinity" } else { "-Infinity" });
+            } else {
+                s.push_str(&py::float_repr(*f));
+            }
+        }
+        Value::Str(t) => dump_str(t, o.ensure_ascii, s),
+        Value::Arr(a) => {
+            if a.is_empty() {
+                s.push_str("[]");
+                return;
+            }
+            s.push('[');
+            for (i, x) in a.iter().enumerate() {
+                if i > 0 {
+                    s.push_str(item);
+                }
+                newline(s, depth + 1);
+                dump_into(x, o, depth + 1, s);
+            }
+            newline(s, depth);
+            s.push(']');
+        }
+        Value::Obj(m) => {
+            if m.is_empty() {
+                s.push_str("{}");
+                return;
+            }
+            let mut pairs: Vec<&(String, Value)> = m.iter().collect();
+            if o.sort_keys {
+                pairs.sort_by(|a, b| a.0.cmp(&b.0));
+            }
+            s.push('{');
+            for (i, (k, x)) in pairs.into_iter().enumerate() {
+                if i > 0 {
+                    s.push_str(item);
+                }
+                newline(s, depth + 1);
+                dump_str(k, o.ensure_ascii, s);
+                s.push_str(key);
+                dump_into(x, o, depth + 1, s);
+            }
+            newline(s, depth);
+            s.push('}');
         }
     }
 }
@@ -371,5 +543,16 @@ mod tests {
         assert_eq!(v.get("u").str(), "Ã©ðŸ˜€");
         assert_eq!(v.repr(), "{'b': 2, 'a': [True, None, 1.5, \"x'y\"], 'u': 'Ã©ðŸ˜€'}");
         assert!(parse("[1,]").is_err());
+    }
+
+    #[test]
+    fn dumps_as_python() {
+        let v = parse(r#"{"b": [1, 2.5, null, true], "a": "x\"é\n\u0001", "c": {}}"#).unwrap();
+        let compact = Dumps { sort_keys: true, compact: true, ..Dumps::default() };
+        assert_eq!(dumps(&v, compact), "{\"a\":\"x\\\"\u{e9}\\n\\u0001\",\"b\":[1,2.5,null,true],\"c\":{}}");
+        let ascii = Dumps { ensure_ascii: true, ..Dumps::default() };
+        assert_eq!(dumps(&v, ascii), "{\"b\": [1, 2.5, null, true], \"a\": \"x\\\"\\u00e9\\n\\u0001\", \"c\": {}}");
+        let indent = Dumps { indent: Some(2), ..Dumps::default() };
+        assert_eq!(dumps(&parse("{\"a\": [1], \"b\": []}").unwrap(), indent), "{\n  \"a\": [\n    1\n  ],\n  \"b\": []\n}");
     }
 }

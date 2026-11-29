@@ -10,8 +10,8 @@
       "citations": [
         {
           "file": "gate/crates/gate/src/main.rs",
-          "line": 32,
-          "text": "const WALL_SECS: u64 = 20 * 60;"
+          "line": 1,
+          "text": "//! gate - the Halo720 merge gate (D-proc-78, D-proc-79): architecture compliance on the changed code, every check a"
         }
       ]
     }

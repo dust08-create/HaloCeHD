@@ -168,7 +168,7 @@ python3 -m unittest discover -s tests/host -p test_re_tools.py -v
 exported decompilation. The export's old name remains an alias until re-export.
 `--knowledge DIR` selects the git metadata (default: the export's parent, or this
 checkout's `re/` for the default export). No provenance is inferred from Ghidra's
-`source` column. `tools/ctx/ask.py` currently retrieves code/design context rather
+`source` column. `gate ask` currently retrieves code/design context rather
 than querying the RE export; use `re.py` for these deterministic RE answers.
 
 `fn` accepts a function entry VA (with or without `0x`), an exact name, a qualified
