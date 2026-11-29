@@ -9,7 +9,7 @@ Keep host checks and reference checks runnable without a console (`gate/crates/c
 ## Owns
 
 Existing host tool files under the module-map globs; `tools/README.md` is the tool inventory.
-No runtime buffers or stock game hooks. Tools consume local builds/captures and committed ledgers (`gate/crates/build`, `tools/re/re.py`). The image build is Rust (`h720-build`, D-proc-81, #48); `tools/build.py` and `tools/build_c.py` are shims over it. Host scripts are shrink-only (D-proc-81, `gate lang`): a change that needs a new or longer shell script, Makefile or CI run step is written in Rust under gate/ instead.
+No runtime buffers or stock game hooks. Tools consume local builds/captures and committed ledgers (`gate/crates/build`, `tools/re/re.py`). The image build is Rust (`h720-build`, #48 048h); `tools/build.py` and `tools/build_c.py` are shims over it. No language rule applies to host tooling (D-proc-86): pick what removes the bottleneck.
 
 ## Does NOT own
 
@@ -46,4 +46,4 @@ The AA evaluator separates colour/linear-luma/depth/edge-mask inputs (`tools/aa_
 ## Open questions
 
 Description semantics and frame-order evidence require review beyond mechanical coverage/freshness checks; hardware transport dependency separation remains incomplete.
-No complete runtime-module manifest gate exists beyond the current layers/shadow checks (`gate rules`, gate/crates/ctx/src/rules.rs). The context tools are Rust subcommands of the one `gate` binary (D-proc-81, D-proc-82, #63 063a): `gate map`, `gate pack`, `gate ask`, `gate commentdiff`, `gate rules`, `gate paint` (gate/crates/ctx).
+No complete runtime-module manifest gate exists beyond the current layers/shadow checks (`gate rules`, gate/crates/ctx/src/rules.rs). The context tools are Rust subcommands of the one `gate` binary (#63 063a): `gate map`, `gate pack`, `gate ask`, `gate commentdiff`, `gate rules`, `gate paint` (gate/crates/ctx).
