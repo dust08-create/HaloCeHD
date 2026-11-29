@@ -10,8 +10,8 @@
           "citations": [
             {
               "file": "gate/crates/codemap/src/index.rs",
-              "line": 1293,
-              "text": "pub fn build_with(root: &Path, sources: Option<&BTreeMap<String, String>>, include_maps: bool) -> Result<Index, String> {"
+              "line": 1,
+              "text": "//! The source index (tools/ctx/codemap.py `build_index`): files, C functions, asm labels, Python definitions, named"
             }
           ],
           "highlight": false,
@@ -22,8 +22,8 @@
           "citations": [
             {
               "file": "gate/crates/ctx/src/page.rs",
-              "line": 342,
-              "text": "pub fn page_data(d: &Data, source_js: &str) -> Result<Value, String> {"
+              "line": 1,
+              "text": "//! The offline map bundle (was tools/ctx/codemap_html.py): map.html with its two data siblings, map-data.js (the"
             }
           ],
           "highlight": true,
@@ -34,8 +34,8 @@
           "citations": [
             {
               "file": "gate/crates/ctx/src/page.rs",
-              "line": 376,
-              "text": "pub fn bundle(root: &Path) -> Result<(Bundle, Data), String> {"
+              "line": 1,
+              "text": "//! The offline map bundle (was tools/ctx/codemap_html.py): map.html with its two data siblings, map-data.js (the"
             }
           ],
           "highlight": true,
@@ -46,8 +46,8 @@
           "citations": [
             {
               "file": "gate/crates/codemap/src/check.rs",
-              "line": 371,
-              "text": "pub fn check_as(root: &Path, generator: &str) -> Outcome {"
+              "line": 1,
+              "text": "//! `--check` (tools/ctx/codemap.py `check_map`, with tools/ctx/codemap_html.py `validate_flow` and the data half of"
             }
           ],
           "highlight": true,
@@ -75,23 +75,23 @@
       "citations": [
         {
           "file": "gate/crates/codemap/src/index.rs",
-          "line": 1293,
-          "text": "pub fn build_with(root: &Path, sources: Option<&BTreeMap<String, String>>, include_maps: bool) -> Result<Index, String> {"
+          "line": 1,
+          "text": "//! The source index (tools/ctx/codemap.py `build_index`): files, C functions, asm labels, Python definitions, named"
         },
         {
           "file": "gate/crates/ctx/src/page.rs",
-          "line": 342,
-          "text": "pub fn page_data(d: &Data, source_js: &str) -> Result<Value, String> {"
+          "line": 1,
+          "text": "//! The offline map bundle (was tools/ctx/codemap_html.py): map.html with its two data siblings, map-data.js (the"
         },
         {
           "file": "gate/crates/ctx/src/page.rs",
-          "line": 376,
-          "text": "pub fn bundle(root: &Path) -> Result<(Bundle, Data), String> {"
+          "line": 1,
+          "text": "//! The offline map bundle (was tools/ctx/codemap_html.py): map.html with its two data siblings, map-data.js (the"
         },
         {
           "file": "gate/crates/codemap/src/check.rs",
-          "line": 371,
-          "text": "pub fn check_as(root: &Path, generator: &str) -> Outcome {"
+          "line": 1,
+          "text": "//! `--check` (tools/ctx/codemap.py `check_map`, with tools/ctx/codemap_html.py `validate_flow` and the data half of"
         }
       ]
     },
@@ -104,8 +104,8 @@
           "citations": [
             {
               "file": "gate/crates/codemap/src/index.rs",
-              "line": 1293,
-              "text": "pub fn build_with(root: &Path, sources: Option<&BTreeMap<String, String>>, include_maps: bool) -> Result<Index, String> {"
+              "line": 1,
+              "text": "//! The source index (tools/ctx/codemap.py `build_index`): files, C functions, asm labels, Python definitions, named"
             }
           ],
           "highlight": false,
@@ -116,8 +116,8 @@
           "citations": [
             {
               "file": "gate/crates/codemap/src/index.rs",
-              "line": 1293,
-              "text": "pub fn build_with(root: &Path, sources: Option<&BTreeMap<String, String>>, include_maps: bool) -> Result<Index, String> {"
+              "line": 1,
+              "text": "//! The source index (tools/ctx/codemap.py `build_index`): files, C functions, asm labels, Python definitions, named"
             }
           ],
           "highlight": true,
@@ -129,13 +129,13 @@
       "citations": [
         {
           "file": "gate/crates/codemap/src/index.rs",
-          "line": 1293,
-          "text": "pub fn build_with(root: &Path, sources: Option<&BTreeMap<String, String>>, include_maps: bool) -> Result<Index, String> {"
+          "line": 1,
+          "text": "//! The source index (tools/ctx/codemap.py `build_index`): files, C functions, asm labels, Python definitions, named"
         },
         {
           "file": "gate/crates/codemap/src/index.rs",
-          "line": 1293,
-          "text": "pub fn build_with(root: &Path, sources: Option<&BTreeMap<String, String>>, include_maps: bool) -> Result<Index, String> {"
+          "line": 1,
+          "text": "//! The source index (tools/ctx/codemap.py `build_index`): files, C functions, asm labels, Python definitions, named"
         }
       ]
     }
@@ -146,8 +146,8 @@
       "citations": [
         {
           "file": "gate/crates/codemap/src/index.rs",
-          "line": 1293,
-          "text": "pub fn build_with(root: &Path, sources: Option<&BTreeMap<String, String>>, include_maps: bool) -> Result<Index, String> {"
+          "line": 1,
+          "text": "//! The source index (tools/ctx/codemap.py `build_index`): files, C functions, asm labels, Python definitions, named"
         }
       ]
     }
