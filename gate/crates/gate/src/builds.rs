@@ -40,9 +40,8 @@ pub fn prepare(repo: &Path, cache: &Path, label: &'static str, sha: &str, reuse:
     if FLAVOURS.iter().all(|(f, ..)| xbe(&out, f).is_file()) {
         return Ok(Side { label, sha: sha.to_owned(), out, wt: None, owned: false });
     }
-    let stock = repo.join(STOCK);
-    if !stock.is_file() {
-        return Err(format!("{} missing (the stock xbe every build patches)", stock.display()));
+    if !repo.join(STOCK).is_file() {
+        return Err(format!("{} missing (the stock xbe every build patches)", repo.join(STOCK).display()));
     }
     let (wt, owned) = if let Some(r) = reuse {
         (r.to_path_buf(), false)
@@ -52,11 +51,25 @@ pub fn prepare(repo: &Path, cache: &Path, label: &'static str, sha: &str, reuse:
         worktree_add(repo, &wt, sha)?;
         (wt, true)
     };
-    fs::create_dir_all(wt.join("base")).map_err(|e| e.to_string())?;
-    if !wt.join(STOCK).is_file() {
-        fs::copy(&stock, wt.join(STOCK)).map_err(|e| format!("copy {STOCK}: {e}"))?;
-    }
+    copy_stock(repo, &wt)?;
     Ok(Side { label, sha: sha.to_owned(), out, wt: Some(wt), owned })
+}
+
+/// Copies the git-ignored stock base/defaultHaloCE.xbe of `repo` into the worktree `wt` (builds and host tests need
+/// it; a copy, never a link: build.py refuses a dirty tree).
+///
+/// # Errors
+/// The stock file is missing or cannot be copied.
+pub fn copy_stock(repo: &Path, wt: &Path) -> Result<(), String> {
+    let stock = repo.join(STOCK);
+    if wt.join(STOCK).is_file() {
+        return Ok(());
+    }
+    if !stock.is_file() {
+        return Err(format!("{} missing", stock.display()));
+    }
+    fs::create_dir_all(wt.join("base")).map_err(|e| e.to_string())?;
+    fs::copy(&stock, wt.join(STOCK)).map(|_| ()).map_err(|e| format!("copy {STOCK}: {e}"))
 }
 
 /// The build jobs of one side (none when cached).
