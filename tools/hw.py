@@ -1999,7 +1999,9 @@ def get(name, local=None, overwrite=False):
     need(); n = _cname(name); base = n.split('\\')[-1]
     if local is None: local = ('mod/screenshots/' if n.lower().startswith('screenshots\\') else 'mod/telemetry/console/') + base
     rel, here = _local(local)
-    if os.path.exists(here) and not overwrite: raise HwError('%s exists: overwrite=true or another local=' % here)
+    is_shot = n.lower().startswith('screenshots\\') and base.lower().endswith('.bmp')          # task #60: stored as PNG beside the name
+    png_here = os.path.splitext(here)[0] + '.png'
+    if (os.path.exists(here) or (is_shot and os.path.exists(png_here))) and not overwrite: raise HwError('%s exists: overwrite=true or another local=' % here)
     size = None
     if not n.startswith('\\'):
         parent = n.rsplit('\\', 1)[0] if '\\' in n else ''
@@ -2012,6 +2014,10 @@ def get(name, local=None, overwrite=False):
     if size is not None and r.get('bytes') != size: raise HwError('get %s: %s bytes, the listing said %d' % (n, r.get('bytes'), size))
     out = {'name': n, 'local': here, 'bytes': r.get('bytes'), 'seconds': r.get('seconds'),
            'kb_s': round(r.get('bytes', 0) / 1024.0 / max(r.get('seconds') or 0.01, 0.01))}
+    if is_shot and DRY is None and os.path.isfile(here):             # lossless PNG, stdlib; an unreadable BMP stays as it is. 'bytes' stays the transfer size
+        import pngio
+        out['local'], png_bytes = pngio.shot_to_png(here)
+        if png_bytes: out['png_bytes'] = png_bytes
     if n.lower() == CORE_FILE and DRY is None:
         meta = {'file': 'd:\\' + CORE_FILE, 'fetched': iso(time.time()), 'by': OWNER, 'build_now': (status().get('pong') or {}).get('build'),
                 'slot_record': core_slot(), 'note': 'single console slot: valid for the slot record only if nobody saved since'}
