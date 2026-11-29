@@ -346,7 +346,7 @@
   validate, query_box, audit, main
 - `tools/ctx/codemap.py` (749 lines): !/usr/bin/env python3
   masked, split_args, close_at, summary, conditions, location, symbol_key, symbol, c_scan, asm_scan, resolve, accesses, lifetime, asm_calls, asm_arguments, allocation_sites, source_paths, source_text, design_sections, doc_resources, build_index, add_phases, stem, normalized_body, md, listing, module_entry, resource_entry, category, write_utf8, description_inventory, read_descriptions, main
-- `tools/ctx/codemap_html.py` (451 lines): !/usr/bin/env python3
+- `tools/ctx/codemap_html.py` (447 lines): !/usr/bin/env python3
   expression, build_badges, validate_flow, source_script, page_data, render, MapParser, data_script, read_data, verify_html, main
 - `tools/ctx/commentdiff.py` (106 lines): !/usr/bin/env python3
   strip_comments, source_tokens, WithoutDocstrings, python_ast, sources, compare, main
