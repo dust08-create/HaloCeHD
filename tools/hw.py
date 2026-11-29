@@ -78,8 +78,9 @@ MAILBOX_S = float(os.environ.get('HW_MAILBOX_S', 5.0))                          
 PROBE_EVERY = 60.0                                 # latched: one read-only state / health per this many s (all agents)
 DRY = None                                         # a Sim: --dry-run (agent commands printed, not sent)
 CALLS = []                                         # dry-run: the agent_cmd.py lines
-JOB_END = float(os.environ['HW_JOB_END']) if os.environ.get('HW_JOB_END') else None   # #71: the bridge job's budget end (never passed)
-DEADLINE = JOB_END                                 # CLI: wall clock end of this invocation
+JOB_END = float(os.environ['HW_JOB_END']) if os.environ.get('HW_JOB_END') else None   # #71: the bridge job's hard end: no command is sent past it
+JOB_SOFT = float(os.environ['HW_JOB_SOFT']) if os.environ.get('HW_JOB_SOFT') else JOB_END   # (S6) work deadlines stop here; restores fit before JOB_END
+DEADLINE = JOB_SOFT                                # CLI: wall clock end of this invocation
 JOB = os.environ.get('HW_JOB') == '1'              # task 164: a hw-bridge job / job runner (no ~170 s shell call around it): long
                                                    # steps carry their own deadline (_step_deadline), --budget up to JOB_BUDGET_MAX
 JOB_BUDGET_MAX = 900.0
@@ -239,7 +240,7 @@ def _step_deadline(real_s, what):
     The lease still bounds every command (need()). Returns a note for the result, or None."""
     global DEADLINE
     if not (JOB and DEADLINE): return None
-    new = min(time.time() + real_s, JOB_END or 1e18)
+    new = min(time.time() + real_s, JOB_SOFT or 1e18)
     if new <= DEADLINE: return None
     old = DEADLINE; DEADLINE = new
     return '%s: own deadline (job mode) %.0f s, the call had %.0f s left' % (what, new - time.time(), max(0.0, old - time.time()))
@@ -307,15 +308,27 @@ TICKET_ID = re.compile(r'(\d{1,4})[a-z]?[-_]')
 HK_CMDS = ('health', 'state', 'release', 'keep', 'inflight')
 
 
+BANNED_DEFAULTS = {'t215p'}                        # #71 M1: builds that must never be the standing default (t215p: pre-migration, boot-looped 11-29, #72)
+
+
 def budget_config(path=None):
-    """(waiver minutes by ticket, the standing default build) from docs/console_budget.tsv"""
-    w, default = {}, None
+    """(waiver minutes by ticket, the standing default build) from docs/console_budget.tsv. A line it cannot read or a banned default
+    is a NotSent (#71 S4: the job is refused with the reason, the queue goes on)"""
+    w, default = {}, None; path = path or BUDGET_FILE
     try:
-        with open(path or BUDGET_FILE, encoding='utf-8') as f: rows = [l.rstrip('\n').split('\t') for l in f if l.strip() and not l.startswith('#')]
+        with open(path, encoding='utf-8') as f: rows = [(i + 1, l.rstrip('\r\n').split('\t')) for i, l in enumerate(f)]
     except OSError: rows = []
-    for r in rows:
-        if r[0] == 'waiver' and len(r) >= 3: w[int(r[1].lstrip('#'))] = w.get(int(r[1].lstrip('#')), 0.0) + float(r[2])
-        elif r[0] == 'default' and len(r) >= 2: default = r[1].strip()
+    for n, r in rows:
+        if not r[0].strip() or r[0].startswith('#'): continue
+        try:
+            if r[0] == 'waiver' and len(r) >= 3:
+                t, m = int(r[1].lstrip('#')), float(r[2])
+                if not (0 < t < 10000 and math.isfinite(m) and m > 0): raise ValueError('ticket 1..9999, minutes > 0')
+                w[t] = w.get(t, 0.0) + m
+            elif r[0] == 'default' and len(r) >= 2 and r[1].strip(): default = r[1].strip()
+            else: raise ValueError('not a waiver or default line')
+        except ValueError as e: raise NotSent('not sent: %s line %d %r: %s' % (os.path.basename(path), n, '\t'.join(r)[:80], e))
+    if default in BANNED_DEFAULTS: raise NotSent('not sent: %s names %s as the default build, which is banned (%s)' % (os.path.basename(path), default, ', '.join(sorted(BANNED_DEFAULTS))))
     return w, default
 
 
@@ -354,7 +367,7 @@ def budget_used(ticket, now=None, path=None):
                 g = e.get('args') or {}
                 if g.get('ticket') == ticket:
                     if e.get('cmd') == 'start': starts[g.get('job')] = e
-                    elif e.get('cmd') == 'end': starts.pop(g.get('job'), None); used += float(e.get('seconds') or 0)
+                    elif e.get('cmd') == 'end': starts.pop(g.get('job'), None); used += max(0.0, float(e.get('seconds') or 0))   # (S7)
                 i = blk.find(key, b, cut)
     for e in starts.values(): used += max(0.0, min(now - e['ts'], float((e.get('args') or {}).get('cap') or 0)))
     return used
@@ -865,6 +878,7 @@ _KEEP = [0.0]
 def keep():
     """inside long waits: out of budget -> stop; every 20 s re-check (and renew) the lease"""
     if DEADLINE and time.time() > DEADLINE: raise HwError('out of this call\'s budget (nothing in flight)')
+    if JOB_END and time.time() > JOB_END: raise HwError('out of the job\'s ticket budget (nothing in flight; D-proc-88)')
     if time.time() - _KEEP[0] > 20: need(); _KEEP[0] = time.time()
 
 
@@ -942,6 +956,8 @@ def _agent1(cmd, wait=30, resumable=False, io_s=0.0, **a):
         need((wait * TS + io_s) / TS)
         if not resumable and DEADLINE and time.time() + allow > DEADLINE:
             raise NotSent('not sent: %s may take %.1f s, %.1f s left in this call (--budget)' % (cmd, allow, DEADLINE - time.time()))
+        if JOB_END and time.time() + allow > JOB_END:   # #71 S6: whatever a script set DEADLINE to, the job's budget end holds
+            raise NotSent('not sent: %s may take %.1f s, the job has %.1f s of its ticket budget left (D-proc-88)' % (cmd, allow, JOB_END - time.time()))
         q = _own_queue_wait(allow)
         if q: raise NotSent('not sent: the agent is busy %s' % q)
         cid = '%s_%s_hw%s' % (time.strftime('%H%M%S'), cmd, uuid.uuid4().hex[:6])
@@ -3990,7 +4006,7 @@ def run_agent(args):
     global OWNER, TOKEN, AG, LEASE, DEADLINE
     OWNER, TOKEN = os.environ.get('HW_OWNER'), os.environ.get('HW_TOKEN')
     AG = os.environ.get('HW_AGENT_DIR') or AG; LEASE = os.environ.get('HW_LEASE') or LEASE
-    DEADLINE = min(float(os.environ['HW_DEADLINE']), JOB_END or 1e18) if os.environ.get('HW_DEADLINE') else DEADLINE
+    DEADLINE = min(float(os.environ['HW_DEADLINE']), JOB_SOFT or 1e18) if os.environ.get('HW_DEADLINE') else DEADLINE
     def val(v):
         if v in ('true', 'false'): return v == 'true'
         for f in (lambda x: int(x, 0), float):
@@ -4580,7 +4596,7 @@ def main(argv=None):
     OWNER = flags.get('--owner') or OWNER; TOKEN = flags.get('--token') or TOKEN
     AG = flags.get('--agent-dir') or AG; LEASE = flags.get('--lease') or LEASE
     ALLOW_GUARDED = flags.get('--allow-guarded', False); START_PAUSE = flags.get('--start-pause', False)
-    DEADLINE = min(time.time() + BUDGET, JOB_END or 1e18)
+    DEADLINE = min(time.time() + BUDGET, JOB_SOFT or 1e18)
     try:
         if flags.get('--dry-run'):
             if 'HW_TIME_SCALE' not in os.environ: TS = 0.01
