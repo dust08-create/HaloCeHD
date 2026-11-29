@@ -1,6 +1,6 @@
 # build
 
-Compile and link mod code into the cave (`tools/build_c.py:build`). Install the initial entry and runtime patch table (`kernel_init`, `patch_table`); Select release and development build variants from shared source (`c_defines`).
+Compile and link mod code into the cave (`gate/crates/build/src/cmod.rs:build`). Install the initial entry and runtime patch table (`kernel_init`, `patch_table`); Select release and development build variants from shared source (`c_defines`).
 
 State: default-on in release. verification not recorded.
 Release cave: <span title="14011 bytes">13.7 KB</span> (includes alignment).

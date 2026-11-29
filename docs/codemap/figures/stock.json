@@ -11,7 +11,7 @@
         {
           "file": "docs/modules/stock.md",
           "line": 31,
-          "text": "Header-only release object: zero separate bytes; inline accessors are charged to callers (`tools/build_c.py`). Per-frame GPU work: no independently owned pass."
+          "text": "Header-only release object: zero separate bytes; inline accessors are charged to callers (`gate/crates/build`, cmod.rs). Per-frame GPU work: no independently owned pass."
         }
       ]
     }

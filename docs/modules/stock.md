@@ -28,7 +28,7 @@ HAL and shadows call `stk_*` accessors and stock-call wrappers.
 
 
 
-Header-only release object: zero separate bytes; inline accessors are charged to callers (`tools/build_c.py`). Per-frame GPU work: no independently owned pass.
+Header-only release object: zero separate bytes; inline accessors are charged to callers (`gate/crates/build`, cmod.rs). Per-frame GPU work: no independently owned pass.
 
 ## Rules
 

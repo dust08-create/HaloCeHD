@@ -1,6 +1,6 @@
 //! stack - task 044a (issue #44 rule 2b): an asm routine reserves at most `STACK_MAX` bytes of stack.
 //!
-//! The C module's frames are checked by the compiler (tools/build_c.py: -Werror=frame-larger-than=4096). This check
+//! The C module's frames are checked by the compiler (gate/crates/build cmod.rs: -Werror=frame-larger-than=4096). This check
 //! covers src/ asm (.asm .inc; comments removed). It finds every instruction that reserves stack and takes its size:
 //!   `sub esp, X`          reserves X
 //!   `add esp, -X`         reserves X (a positive add releases and is not judged)
@@ -383,7 +383,7 @@ pub fn run(root: &Path) -> Report {
 #[cfg(test)]
 mod tests {
     //! Ported from tests/test_check_stack.py: literals, reservation kinds, scans of temp trees, the whole check on temp
-    //! trees and on the real tree, and the C frame flag of tools/build_c.py on a compiled snippet.
+    //! trees and on the real tree, and the C frame flag of the build (gate/crates/build) on a compiled snippet.
     use super::*;
     use crate::util::testutil::{TempTree, repo_root};
     use std::process::Command;
@@ -570,23 +570,12 @@ mod tests {
         strict: Vec<String>,
     }
 
-    /// The real C compiler and flags of tools/build_c.py (`CC`, `CFLAGS`, `cflags()`, `STRICT`), read from that
-    /// module itself.
-    fn build_c_flags() -> Option<BuildC> {
-        let root = repo_root();
-        let out = Command::new("python3")
-            .current_dir(root.join("tools"))
-            .args([
-                "-c",
-                "import build_c as B; print(B.CC); print('\\t'.join(B.CFLAGS)); print('\\t'.join(B.cflags())); print('\\t'.join(B.STRICT))",
-            ])
-            .output()
-            .ok()?;
-        let text = String::from_utf8(out.stdout).ok()?;
-        let mut l = text.lines();
-        let split = |s: Option<&str>| s.unwrap_or("").split('\t').map(str::to_owned).collect::<Vec<_>>();
-        let cc = l.next()?.to_owned();
-        Some(BuildC { cc, base: split(l.next()), flags: split(l.next()), strict: split(l.next()) })
+    /// The real C compiler and flags of the build (gate/crates/build `cmod`, was tools/build_c.py: `CC`, `CFLAGS`,
+    /// `cflags()`, `STRICT`), from the build crate itself.
+    fn build_c_flags() -> BuildC {
+        let tc = build::cmod::Toolchain::from_env();
+        let own = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        BuildC { cc: tc.cc.clone(), base: own(&build::cmod::CFLAGS), flags: tc.cflags(None), strict: own(&build::cmod::STRICT) }
     }
 
     fn compile(cc: &str, body: &str, flags: &[String]) -> std::process::Output {
@@ -600,7 +589,7 @@ mod tests {
 
     #[test]
     fn c_frame_flag_is_in_the_real_flags_and_fires() {
-        let BuildC { cc, base, flags, strict } = build_c_flags().expect("tools/build_c.py readable by python3");
+        let BuildC { cc, base, flags, strict } = build_c_flags();
         let flag = "-Werror=frame-larger-than=4096".to_string();
         assert!(base.contains(&flag));
         assert!(flags.contains(&flag));

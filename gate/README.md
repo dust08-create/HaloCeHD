@@ -42,13 +42,16 @@ checkout when head is its HEAD (uncommitted changes are noted), else a temporary
 | emu table | gate/emu_suites.toml loads: every tests/emu_*.py classified once, modules in modules.json, flavours built here, each KEEP suite's helpers derivable | always |
 | emu NAME FLAVOUR | a KEEP emulator suite on the head build (`gate emu-run`), cached by product fingerprint (see below) | its modules, its file or a helper changed, or the pipeline, an unowned product file or the table |
 
-Product code is the build pipeline (tools/build.py and every tools module it imports, transitively, dotted and
+Product code is the build pipeline (the Rust build crate gate/crates/build: its Cargo.toml and every .rs file its
+`mod` declarations reach, plus tools/build.py and every tools module it imports, transitively, dotted and
 `from tools import x` forms resolved, read at the merge base and at head) plus anything outside tools/, tests/,
 docs/, gate/ that is not `*.md` or a root dotfile; any other change skips the builds. The pipeline fails closed: a
 pipeline file that names `importlib`, `__import__` or `runpy`, calls `exec(`, runs a `.py` path through
 `subprocess`, or holds a `tools/....py` literal makes all of tools/ product (the reasons are printed), and a changed
-file ending in any `.py` path literal of the pipeline is product (build.py reads tests/emu_res.py that way). Builds call `python3 tools/build.py <tag> [--telem | --playtest --agent] --force` (porting build.py is a
-later slice) in a worktree per commit under `$GATE_CACHE` (default `~/.cache/halo720-gate`), with the stock
+file ending in any `.py` path literal of the pipeline is product (the build reads tests/emu_res.py that way; a crate file using `#[path`, `include!`/`include_str!`/`include_bytes!`
+or a `mod` with no file widens the same way). Builds call the tree's own Rust build, `cargo run --release -p build
+--bin h720-build -- --root WT <tag> [--telem | --playtest --agent] --force` (target dir WT/gate/target; a base
+without the crate falls back to `python3 tools/build.py`), in a worktree per commit under `$GATE_CACHE` (default `~/.cache/halo720-gate`), with the stock
 base/defaultHaloCE.xbe copied from this checkout. The base side is the merge base. Outputs are cached by commit plus a sha256 of
 the pipeline files and the stock xbe (`<cache>/<sha12>-<key>/<flavour>.xbe`), so a base is built once. Both sides use the same tags (gate-rel, gate-tel, gate-pta)
 and the tag bytes are masked before counting, so a difference confined to the build tag is no change. The byte rows

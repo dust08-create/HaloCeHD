@@ -1,4 +1,5 @@
-"""Targeted compiler-level, tag isolation and manifest regression tests (no hardware)."""
+"""build_all reuse / level forwarding and the CLIs' level check (no hardware). The build.py and build_c.py cases are
+Rust since 048h (gate/crates/build: flavour.rs, cmod.rs, cli.rs tests)."""
 import json
 from pathlib import Path
 import subprocess
@@ -9,61 +10,10 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
-import build
 import build_all
-import build_c
 
 
 class BuildTests(unittest.TestCase):
-    def test_default_compiler_flags_unchanged(self):
-        with patch.object(build_c, 'COPT', '-O2'), patch.object(build_c, 'CEXTRA', []):
-            self.assertEqual(build_c.cflags(), build_c.CFLAGS)
-            self.assertEqual(build.optimization(), 'O2')
-            self.assertEqual(build.opt_tag('t125', None), 't125')
-
-    def test_explicit_level_wins_and_keeps_p3_flags(self):
-        with patch.object(build_c, 'COPT', '-Os'), patch.object(build_c, 'CEXTRA', ['-O1', '-g']):
-            for opt in build.OPT_LEVELS:
-                flags = build_c.cflags(opt)
-                self.assertEqual([f for f in flags if f.startswith('-O')], ['-' + opt])
-                for flag in ('-march=pentium3', '-mtune=pentium3', '-msse', '-mno-sse2', '-g'):
-                    self.assertIn(flag, flags)
-                self.assertEqual(build.optimization(opt), opt)
-
-    def test_legacy_environment_level_is_resolved(self):
-        with patch.object(build_c, 'COPT', '-O3'):
-            self.assertEqual(build.optimization(), 'O3')
-
-    def test_tags_are_unique_idempotent_and_keep_pta(self):
-        for opt in build.OPT_LEVELS:
-            tag = build.opt_tag('t125pta', opt)
-            self.assertEqual(tag, 't125pta-' + opt.lower())
-            self.assertEqual(build.opt_tag(tag, opt), tag)
-        for opt in (None, 'O2', 'Os'):
-            with self.assertRaises(ValueError): build.opt_tag('t125-o3', opt)
-
-    def test_caves_only_grow_at_o3_and_release_fits_checked_limit(self):
-        for name, size in build.CAVE_SIZES.items():
-            self.assertEqual(build.cave_size(name, 'O2'), size)
-            self.assertEqual(build.cave_size(name, 'Os'), size)
-            self.assertGreater(build.cave_size(name, 'O3'), size)
-            self.assertEqual(build.cave_size(name, 'O3') % 4096, 0)
-        self.assertLessEqual(build.ORG + build.cave_size('release', 'O3'), build.HW_IMAGE_END)
-
-    def test_manifest_isa_flags_include_level_and_flavour(self):
-        manifest = {'cave_size': 0xB1000, 'flags': {'telem': True, 'study': True, 'opt': 'O3'}}
-        self.assertEqual(build.isa_flags(manifest), ['--telem', '--study', '--opt', 'O3', '--cave-size', '0xb1000'])
-        self.assertEqual(build.isa_flags({'cave_size': 0x66000}), ['--opt', 'O2', '--cave-size', '0x66000'])
-
-    def test_owner_test_flag_and_tags(self):
-        # task 215 F6: the owner pad switches only in owner-test builds (a dev flavour, tag ending in 'o' before the flavour suffix)
-        manifest = {'cave_size': 0x77000, 'flags': {'playtest': True, 'owner_test': True}}
-        self.assertEqual(build.isa_flags(manifest), ['--playtest', '--owner-test', '--opt', 'O2', '--cave-size', '0x77000'])
-        for tag in ('t215co', 't215cop', 't215cos', 't215copta', 't215co-o3'):
-            self.assertTrue(build.OWNER_TAG.search(tag), tag)
-        for tag in ('t215c', 't215cp', 't215cr', 't215cpta', 't215c-os', 't215cp-o2'):
-            self.assertFalse(build.OWNER_TAG.search(tag), tag)
-
     def test_reuse_refuses_different_optimization(self):
         with tempfile.TemporaryDirectory() as t, patch.object(build_all, 'ROOT', t):
             directory = Path(t) / 'builds'; directory.mkdir()
@@ -78,7 +28,7 @@ class BuildTests(unittest.TestCase):
 
     def test_reuse_accepts_same_level_and_legacy_o2(self):
         for opt in (None, 'O2', 'Os', 'O3'):
-            with self.subTest(opt=opt), tempfile.TemporaryDirectory() as t, patch.object(build_all, 'ROOT', t), patch.object(build_c, 'COPT', '-O2'):
+            with self.subTest(opt=opt), tempfile.TemporaryDirectory() as t, patch.object(build_all, 'ROOT', t):
                 directory = Path(t) / 'builds'; directory.mkdir()
                 (directory / 't125.xbe').touch()
                 flags = {'flavour': 'release'}

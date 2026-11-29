@@ -2,11 +2,13 @@
 //! from the builder's -D sets and the guarded textual includes, with the build guards evaluated as Python does after
 //! its `defined()` / name / `&&` / `||` / `!` rewrite.
 //!
-//! The -D sets, the strict standalone C sources and the cave capacities are read from tools/build.py and
-//! tools/build_c.py text; a change to the shape of those definitions fails the check until this file follows it.
+//! The -D sets, the strict standalone C sources and the cave capacities are the build's own (the Rust build crate,
+//! gate/crates/build, since 048h: `flavour::c_defines`, `cmod::layer_src`, `flavour::CAVE_SIZES`), not a mirror of them.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
+
+use build::flavour::{CAVE_SIZES, Flags, c_defines};
 
 use crate::index::{Index, join, normpath, re};
 use crate::py;
@@ -14,12 +16,14 @@ use crate::py;
 pub const ORDER: [&str; 5] = ["release", "playtest", "dev:telem", "dev:study", "dev:ptagent"];
 pub const ALL: u8 = 0b1_1111;
 
-/// tools/build.py `c_defines`, as this port mirrors it.
-pub const C_DEFINES: &str = "def c_defines(telem, playtest=False, agent=False, study=False):\n    \"\"\"the C module's -D list per flavour (release: none). ptagent = PLAYTEST + TELEM + PTAGENT .\n    \"\"\"\n    defs = ('TELEM', 'PLAYTEST', 'PTAGENT') if playtest and agent else ('TELEM', 'FLIGHTREC') if telem else ('PLAYTEST',) if playtest else ()\n    return defs + (('TICKSTUDY',) if study else ())\n";
-
-/// The -D set of each badge: `c_defines(*args)` for the badge's argument tuple.
-const DEFINES: [&[&str]; 5] =
-    [&[], &["PLAYTEST"], &["TELEM", "FLIGHTREC"], &["TELEM", "FLIGHTREC", "TICKSTUDY"], &["TELEM", "PLAYTEST", "PTAGENT"]];
+/// The build flags of each badge, in [`ORDER`].
+const BADGE_FLAGS: [Flags; 5] = [
+    Flags { telem: false, guard: false, study: false, playtest: false, agent: false, owner_test: false },
+    Flags { telem: false, guard: false, study: false, playtest: true, agent: false, owner_test: false },
+    Flags { telem: true, guard: false, study: false, playtest: false, agent: false, owner_test: false },
+    Flags { telem: true, guard: false, study: true, playtest: false, agent: false, owner_test: false },
+    Flags { telem: false, guard: false, study: false, playtest: true, agent: true, owner_test: false },
+];
 
 /// Badge masks of the alphabetical names (`sorted(availability.get(..))`).
 #[must_use]
@@ -57,47 +61,22 @@ impl Badges {
     }
 }
 
-/// The builder facts the port reads from tools/build.py and tools/build_c.py.
+/// The builder facts: the strict standalone C sources and the default cave of each flavour.
 #[derive(Debug, Clone)]
 pub struct Builder {
     pub layer_src: Vec<String>,
     pub cave_sizes: BTreeMap<String, i128>,
 }
 
-fn quoted(list: &str) -> Vec<String> {
-    re!(r"'([^']*)'").captures_iter(list).map(|c| c[1].to_owned()).collect()
-}
-
-/// Reads and pins the builder facts.
+/// The builder facts, from the build crate (the same code that builds; `root` is unused since 048h).
 ///
 /// # Errors
-/// A file is missing or a definition no longer has the shape this port mirrors.
-pub fn builder(root: &Path) -> Result<Builder, String> {
-    let build = py::read_text(&root.join("tools/build.py"))?;
-    let hint = "gate/crates/codemap/src/badges.rs mirrors it; update both";
-    if !build.contains(C_DEFINES) {
-        return Err(format!("tools/build.py c_defines changed; {hint}"));
-    }
-    let caves = re!(r"(?m)^CAVE_SIZES = \{([^}]*)\}")
-        .captures(&build)
-        .ok_or_else(|| format!("tools/build.py CAVE_SIZES literal not found; {hint}"))?;
-    let mut cave_sizes = BTreeMap::new();
-    for c in re!(r"'(\w+)':\s*(0x[0-9A-Fa-f]+|\d+)").captures_iter(&caves[1]) {
-        let v = c[2].strip_prefix("0x").map_or_else(|| c[2].parse().ok(), |h| i128::from_str_radix(h, 16).ok());
-        cave_sizes.insert(c[1].to_owned(), v.ok_or_else(|| format!("bad CAVE_SIZES value {}", &c[2]))?);
-    }
-    let bc = py::read_text(&root.join("tools/build_c.py"))?;
-    let list = |name: &str| {
-        let pat = format!(r"(?m)^{name} = \[([^\]]*)\]$");
-        regex::Regex::new(&pat).ok().and_then(|r| r.captures(&bc).map(|c| quoted(&c[1])))
-    };
-    let (Some(feature), Some(hal)) = (list("FEATURE_SRC"), list("HAL_SRC")) else {
-        return Err(format!("tools/build_c.py FEATURE_SRC / HAL_SRC list literals not found; {hint}"));
-    };
-    if !re!(r"(?m)^LAYER_SRC = FEATURE_SRC \+ HAL_SRC$").is_match(&bc) {
-        return Err(format!("tools/build_c.py LAYER_SRC changed; {hint}"));
-    }
-    Ok(Builder { layer_src: feature.into_iter().chain(hal).collect(), cave_sizes })
+/// None today (kept for the callers' shape).
+pub fn builder(_root: &Path) -> Result<Builder, String> {
+    Ok(Builder {
+        layer_src: build::cmod::layer_src().iter().map(|s| (*s).to_owned()).collect(),
+        cave_sizes: CAVE_SIZES.iter().map(|(n, s)| ((*n).to_owned(), i128::from(*s))).collect(),
+    })
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -505,9 +484,9 @@ fn py_int0(s: &str) -> Option<i128> {
 /// A build guard Python cannot evaluate.
 pub fn build(ix: &Index, b: &Builder) -> Result<Badges, String> {
     let mut out = Badges::default();
-    for (bi, defs) in DEFINES.iter().enumerate() {
+    for (bi, flags) in BADGE_FLAGS.iter().enumerate() {
         let bit = 1u8 << bi;
-        let mut macros: HashMap<String, i128> = defs.iter().map(|d| ((*d).to_owned(), 1)).collect();
+        let mut macros: HashMap<String, i128> = c_defines(flags).iter().map(|d| ((*d).to_owned(), 1)).collect();
         macros.insert("all".into(), 1);
         let mut w = Walk { ix, bit, out: &mut out };
         w.walk("src/occ.c", &mut macros.clone(), &mut vec![])?;
@@ -529,6 +508,16 @@ pub fn build(ix: &Index, b: &Builder) -> Result<Badges, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The badge -D sets are the build's (the sets the port mirrored before 048h).
+    #[test]
+    fn badge_defines_are_the_builds() {
+        let got: Vec<Vec<&str>> = BADGE_FLAGS.iter().map(c_defines).collect();
+        let want: [&[&str]; 5] =
+            [&[], &["PLAYTEST"], &["TELEM", "FLIGHTREC"], &["TELEM", "FLIGHTREC", "TICKSTUDY"], &["TELEM", "PLAYTEST", "PTAGENT"]];
+        assert_eq!(got, want);
+        assert_eq!(BADGE_FLAGS.map(|f| f.flavour()), ["release", "playtest", "telem", "study", "ptagent"]);
+    }
 
     #[test]
     fn build_guard_alternatives() {

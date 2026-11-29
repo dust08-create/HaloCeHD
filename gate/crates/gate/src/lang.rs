@@ -321,7 +321,7 @@ fn glob_matches_interpreter(w: &str) -> bool {
 /// substituted); any other expansion (`$(...)`, backquotes, `${X:-y}`, `$@`, `$1` ...) fails. On the de-quoted,
 /// expanded line, a Python-family name anywhere fails unless every one is an interpreter word that runs a baselined
 /// .py given literally; any other interpreter call fails as [`interpreter_calls`] finds it.
-fn judge_line(line: &str, file: &str, baseline: &BTreeSet<String>) -> Vec<String> {
+fn judge_line(line: &str, file: &str, baseline: &BTreeSet<String>, ran: &dyn Fn(&str) -> bool) -> Vec<String> {
     static VAR: std::sync::LazyLock<regex::Regex> =
         std::sync::LazyLock::new(|| regex::Regex::new(r"^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))").expect("static regex"));
     let code = shell_code(line);
@@ -381,6 +381,93 @@ fn judge_line(line: &str, file: &str, baseline: &BTreeSet<String>) -> Vec<String
     }
     if PY_FAMILY.find_iter(&flat).count() > py_ok {
         why.push("names a Python interpreter other than as running a baselined .py".to_owned());
+    }
+    why.extend(made_runs(&raw, ran));
+    why
+}
+
+/// The command word of a shell command's words: after a YAML list item / key, assignments and wrappers (`timeout 5`,
+/// `env X=1`, `sudo -u me` ...) and their options; its index.
+fn command_word(words: &[String]) -> Option<usize> {
+    let is_assignment = |w: &str| {
+        w.split_once('=').is_some_and(|(name, _)| {
+            !name.is_empty()
+                && name.chars().all(|c| c == '_' || c.is_ascii_alphanumeric())
+                && !name.starts_with(|c: char| c.is_ascii_digit())
+        })
+    };
+    let mut at = 0;
+    while words.get(at).is_some_and(|w| w == "-" || (w.ends_with(':') && !w.contains('='))) {
+        at += 1;
+    }
+    while at < words.len() {
+        let w = words[at].as_str();
+        let option = at > 0 && WRAPPERS.contains(&words[at - 1].as_str()) && (w.starts_with('-') || w.parse::<f64>().is_ok());
+        if !(is_assignment(w) || option || WRAPPERS.contains(&w)) {
+            break;
+        }
+        at += 1;
+    }
+    (at < words.len()).then_some(at)
+}
+
+/// 048g review follow-up (a): a line that makes something it then runs. Refused: `chmod` setting an execute bit, a
+/// `\x` / `\u` / octal escape (`printf` and `echo -e` spell any command with one, `\x70ython3`), and running a path
+/// that is not a tracked file of the tree (`ran`): a command word with a `/` (`/tmp/x`, `./out/run`) or the script of
+/// `sh` / `bash` / `dash` / `zsh` / `ksh` / `source` / `.`.
+fn made_runs(raw: &str, ran: &dyn Fn(&str) -> bool) -> Vec<String> {
+    static ESCAPE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"\\(?:x[0-9A-Fa-f]|u[0-9A-Fa-f]|U[0-9A-Fa-f]|0[0-7]|[1-7][0-7]{2})").expect("static regex")
+    });
+    let mut why = Vec::new();
+    if let Some(m) = ESCAPE.find(raw) {
+        why.push(format!("holds the escape {} (printf / echo -e can spell a command with it)", m.as_str()));
+    }
+    let last = |w: &str| w.rsplit('/').next().unwrap_or(w).to_owned();
+    // the commands, cut at `;` `|` `&` `(` `)` and backquotes outside quotes (a sed `\(a\)` is one word)
+    let (mut commands, mut cur, mut quote, mut escaped) = (Vec::new(), String::new(), None::<char>, false);
+    for c in shell_code(raw).chars() {
+        if escaped {
+            escaped = false;
+        } else if c == '\\' && quote != Some('\'') {
+            escaped = true;
+        } else if let Some(q) = quote {
+            if c == q {
+                quote = None;
+            }
+        } else if c == '\'' || c == '"' {
+            quote = Some(c);
+        } else if ";|&()`".contains(c) {
+            commands.push(std::mem::take(&mut cur));
+            continue;
+        }
+        cur.push(c);
+    }
+    commands.push(cur);
+    for command in &commands {
+        let words = shell_words(command);
+        if let Some(i) = words.iter().position(|w| last(w) == "chmod") {
+            // the mode: the first word after the options; octal with an odd digit, or a symbolic `+x` / `=x`
+            let exec = words[i + 1..].iter().find(|w| !w.starts_with('-')).is_some_and(|m| {
+                let octal = !m.is_empty() && m.bytes().all(|b| (b'0'..=b'7').contains(&b));
+                if octal { m.bytes().any(|b| (b - b'0') % 2 == 1) } else { m.split(',').any(|c| c.contains(['+', '=']) && c.contains('x')) }
+            });
+            if exec {
+                why.push(format!("marks a file executable ({})", words[i..].join(" ")));
+            }
+        }
+        let Some(at) = command_word(&words) else { continue };
+        let cw = words[at].as_str();
+        let script = if matches!(last(cw).as_str(), "sh" | "bash" | "dash" | "zsh" | "ksh" | "source" | ".") {
+            words[at + 1..].iter().find(|w| !w.starts_with('-')).filter(|_| !words[at + 1..].iter().any(|w| w == "-c")).map(String::as_str)
+        } else {
+            None
+        };
+        for target in [Some(cw).filter(|w| w.contains('/')), script].into_iter().flatten() {
+            if !ran(target) {
+                why.push(format!("runs {target}, a path that is not a tracked file"));
+            }
+        }
     }
     why
 }
@@ -468,7 +555,7 @@ fn interpreter_calls(line: &str) -> Vec<(String, Result<String, &'static str>)> 
     calls
 }
 /// The console source roots: the first path segment of every C or assembly path literal in the build pipeline
-/// (tools/build.py and `tools/build_c.py`: `'src/hal/rt.c'`, `'src/halo720.asm'` ...), so a new source tree the build
+/// (the Rust build crate since 048h: `"src/hal/rt.c"`, `"src/halo720.asm"` ...), so a new source tree the build
 /// starts to compile is covered too. The check adds [`PINNED_ROOTS`] and fails when this no longer holds `src`.
 #[must_use]
 pub fn console_roots(pipeline: &[Option<String>]) -> BTreeSet<String> {
@@ -667,11 +754,17 @@ pub fn violations(f: &Facts) -> Vec<String> {
         // added line is judged by `judge_line` (lines already there are not re-judged, so existing ones may only go)
         if class.shell() || matches!(class, Class::Script(_)) || runs_commands(p) {
             let fresh = added_lines(old.as_deref().unwrap_or(""), &text);
+            // a path a line runs: a tracked file, from the root or from the file's directory
+            let dir = p.rfind('/').map_or("", |i| &p[..i]);
+            let ran = |t: &str| {
+                let t = t.trim_start_matches("./");
+                !t.starts_with('/') && (f.tracked.contains(t) || f.tracked.contains(&format!("{dir}/{t}")))
+            };
             for (i, l, added) in logical_lines(&text, &fresh) {
                 if !added {
                     continue;
                 }
-                for why in judge_line(&l, &text, &baseline) {
+                for why in judge_line(&l, &text, &baseline, &ran) {
                     out.push(format!("{p}:{}: shell line {why}: {}", i + 1, l.trim()));
                 }
             }
@@ -1203,6 +1296,33 @@ mod tests {
 
     fn sh_fails(l: &str) {
         fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line");
+    }
+
+    /// 048g review follow-up (a): a line that writes a file and then marks it executable or runs it by a path that is
+    /// not tracked, or spells a command with an escape, fails.
+    #[test]
+    fn a_file_made_executable_or_run_by_an_untracked_path_fails() {
+        let fails_with = |l: &str, why: &str| fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), why);
+        fails_with(
+            "printf '#!/usr/bin/env pyt' > /tmp/x; printf 'hon3\\nprint(1)\\n' >> /tmp/x; chmod +x /tmp/x; /tmp/x",
+            "marks a file executable (chmod +x /tmp/x)",
+        );
+        fails_with("printf '#!/bin/sh' > /tmp/x; chmod +x /tmp/x; /tmp/x", "runs /tmp/x, a path that is not a tracked file");
+        for l in ["chmod 755 tools/x", "chmod u+rx,go-w tools/x", "chmod -R a=rx out", "sudo chmod 0711 x"] {
+            fails_with(l, "marks a file executable");
+        }
+        for l in ["/tmp/x", "./out/run --fast", "timeout 5 /opt/t", "sh /tmp/x", "bash out/gen.sh", "source /tmp/env", ". ./x.sh"] {
+            fails_with(l, "a path that is not a tracked file");
+        }
+        for l in ["printf '\\x70ython3 -c 1' > f", "echo -e '\\0160ython3'", "printf '\\160ython3'", "echo $'\\u0070ython3'"] {
+            fails_with(l, "holds the escape");
+        }
+        // tracked scripts (from the root or beside the file), modes without an execute bit, a sed backreference
+        let r = range().existing("tools/other.sh", "echo\n").existing("gate/run.sh", "echo\n");
+        passes(&r.add(
+            "tools/new.sh",
+            "./tools/other.sh\nbash other.sh\nsh gate/run.sh\nchmod 644 docs/x\nchmod a-x x\nsed 's/\\(a\\)/\\1/' f\n",
+        ));
     }
 
     /// review round 2 item 1: an interpreter inside another shell's `-c` string is still seen.

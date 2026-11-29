@@ -648,7 +648,7 @@ pub fn synthesize(ix: &Index, items: &Items, recs: &Records, av: &Badges, views:
     for (b, data) in &measured.builds {
         let cap = builder.cave_sizes.get(b).ok_or_else(|| format!("'{b}'"))?;
         if data.num("capacity") != *cap {
-            errors.push(format!("measured cave capacity disagrees with tools/build.py: {b}"));
+            errors.push(format!("measured cave capacity disagrees with the build (gate/crates/build CAVE_SIZES): {b}"));
         }
     }
     if measured.source_sha256 != source_digest(ix) {

@@ -369,7 +369,6 @@ fn fix_codemap(o: &Opts) -> Result<bool, String> {
 fn host_est(stem: &str) -> u32 {
     match stem {
         "test_ctx_tools" => 31,
-        "test_build_folders" => 18,
         "test_re_tools" => 12,
         _ => 5,
     }
