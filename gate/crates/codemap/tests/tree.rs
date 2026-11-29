@@ -417,7 +417,7 @@ fn rust_figure_citations_survive_an_inserted_line() {
 fn collect_rust_files(v: &Value, out: &mut BTreeSet<String>) {
     match v {
         Value::Obj(o) => {
-            if let Some(f) = v.get("file").as_str().filter(|f| f.ends_with(".rs")) {
+            if let Some(f) = v.get("file").as_str().filter(|f| Path::new(f).extension().is_some_and(|e| e == "rs")) {
                 out.insert(f.to_owned());
             }
             for (_, x) in o {
