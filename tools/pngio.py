@@ -101,19 +101,23 @@ def read_rgb(path):
 
 
 def shot_to_png(path):
-    """BMP file -> PNG with the same stem; the BMP is removed once the PNG is on disk. (path, None) when it is not a BMP we can read."""
-    try:
-        with open(path, 'rb') as f: d = f.read()
-        w, h, rgb = decode_bmp(d)
-        png = encode_png(w, h, rgb)
-    except (OSError, ValueError, struct.error, zlib.error): return path, None
+    """BMP file -> PNG with the same stem; the BMP is removed only after the PNG on disk was read back and equals the BMP's pixels.
+    (path, None) when it is not a BMP we can read or anything fails (the .tmp is then removed)."""
     dst = os.path.splitext(path)[0] + '.png'; tmp = dst + '.tmp'
-    with open(tmp, 'wb') as f: f.write(png)
-    try: os.replace(tmp, dst)
-    except OSError:
-        try: os.remove(tmp)
-        except OSError: pass
-        return path, None
+    try:
+        try:
+            with open(path, 'rb') as f: d = f.read()
+            w, h, rgb = decode_bmp(d)
+            png = encode_png(w, h, rgb)
+            with open(tmp, 'wb') as f: f.write(png)
+            with open(tmp, 'rb') as f: back = decode_png(f.read())
+            if back != (w, h, rgb): raise ValueError('PNG does not match the BMP')
+            os.replace(tmp, dst)
+        except BaseException:
+            try: os.remove(tmp)
+            except OSError: pass
+            raise
+    except (OSError, ValueError, struct.error, zlib.error): return path, None
     if os.path.normcase(dst) != os.path.normcase(path):
         try: os.remove(path)
         except OSError:

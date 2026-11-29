@@ -23,7 +23,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `_Finder` — _Finder: walks a test&#x27;s syntax tree to find emulator hook registrations and their address ranges (tests/check_hotpath.py:90)
 - `_const` — _const: an int literal (with + - * &lt;&lt; | &amp; and unary -) or None (tests/check_hotpath.py:43)
 - `_hook_names` — _hook_names: the names in a hook-type expression: UC_HOOK_CODE, e[&#x27;UC_HOOK_CODE&#x27;], uc.UC_HOOK_CODE, a | b (tests/check_hotpath.py:27)
-- 1429 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- 1431 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 
