@@ -11,9 +11,10 @@ use crate::badges::{Badges, Builder};
 use crate::descr::{Items, Raw, owner};
 use crate::hooks;
 use crate::index::{Index, re};
-use crate::json::{self, Value};
-use crate::model::{Records, Views};
+use crate::json::{self, Value, obj, strs};
+use crate::model::{self, Records, Views};
 use crate::py;
+use crate::sizes::Sizes;
 
 pub const CAVE: i128 = 0x3B_5000;
 pub const SIZES: &str = "docs/codemap/sizes.tsv";
@@ -420,6 +421,29 @@ pub struct Knob {
     pub file: String,
     pub line: usize,
     pub module: Option<String>,
+    /// the declaration's note, else the first gate's text
+    pub gates: String,
+    /// (file, line, text) of every gate line naming it
+    pub uses: Vec<(String, usize, String)>,
+    pub badges: Vec<String>,
+}
+
+impl Knob {
+    /// The knob as the page data holds it.
+    #[must_use]
+    pub fn json(&self) -> Value {
+        let uses = self.uses.iter().map(|(f, l, t)| obj(vec![("file", f.into()), ("line", (*l).into()), ("text", t.into())])).collect();
+        obj(vec![
+            ("name", (&self.name).into()),
+            ("value", (&self.value).into()),
+            ("file", (&self.file).into()),
+            ("line", self.line.into()),
+            ("module", self.module.clone().into()),
+            ("gates", (&self.gates).into()),
+            ("uses", Value::Arr(uses)),
+            ("badges", strs(&self.badges)),
+        ])
+    }
 }
 
 const EXPLICIT: [&str; 13] = [
@@ -482,19 +506,19 @@ const EXCLUDED: &[&str] = &[
 /// `controls(index, records, availability, modules)`.
 #[must_use]
 pub fn controls(ix: &Index, av: &Badges, modules: &[(String, Vec<String>)]) -> Vec<Knob> {
-    let mut uses: HashMap<String, Vec<String>> = HashMap::new();
+    let mut uses: HashMap<String, Vec<(String, usize, String)>> = HashMap::new();
     let gate_re = re!(r"\b(?:if|cmp|test|ifdef|ifndef)\b");
     let word_re = re!(r"\b[A-Za-z_]\w*\b");
     for (file, f) in &ix.files {
         if !file.starts_with("src/") {
             continue;
         }
-        for text in py::splitlines(&f.text) {
+        for (i, text) in py::splitlines(&f.text).iter().enumerate() {
             if gate_re.is_match(text) {
                 let names: BTreeSet<&str> = word_re.find_iter(text).map(|m| m.as_str()).collect();
                 let t = py::head(py::strip(text), 180).to_owned();
                 for n in names {
-                    uses.entry(n.to_owned()).or_default().push(t.clone());
+                    uses.entry(n.to_owned()).or_default().push((file.clone(), i + 1, t.clone()));
                 }
             }
         }
@@ -533,7 +557,7 @@ pub fn controls(ix: &Index, av: &Badges, modules: &[(String, Vec<String>)]) -> V
             .ok()
             .and_then(|r| r.captures(&code).map(|c| c.get(1).or_else(|| c.get(2)).map_or("0", |x| x.as_str()).to_owned()))
             .unwrap_or_else(|| "0 (C zero initialization)".into());
-        let gates: Vec<String> = uses
+        let gates: Vec<(String, usize, String)> = uses
             .get(&g.name)
             .cloned()
             .unwrap_or_default()
@@ -545,18 +569,41 @@ pub fn controls(ix: &Index, av: &Badges, modules: &[(String, Vec<String>)]) -> V
         }
         seen.insert(g.name.clone());
         let module = owner(&g.file, modules).map(str::to_owned);
+        let gate =
+            if note.is_empty() { gates.first().map_or_else(|| "gate not derived".to_owned(), |x| x.2.clone()) } else { note.clone() };
+        let badges = av.at(&g.file, g.line);
         rows.push((
-            Knob { name: g.name.clone(), value: py::strip(&value).to_owned(), file: g.file.clone(), line: g.line, module },
-            av.at(&g.file, g.line),
+            Knob {
+                name: g.name.clone(),
+                value: py::strip(&value).to_owned(),
+                file: g.file.clone(),
+                line: g.line,
+                module,
+                gates: gate,
+                uses: gates,
+                badges: badges.clone(),
+            },
+            badges,
         ));
     }
     if let Some(f) = ix.files.get("src/features/shadows.c") {
         for (i, text) in py::splitlines(&f.text).iter().enumerate() {
             if let Some(m) = re!(r"^#define (SHD_RCV_SCIS|SHD_RCV_SKIP|SHD_BLUR_MAX_PX)\s+(\w+)").captures(text) {
                 let file = "src/features/shadows.c".to_owned();
+                let used = uses.get(&m[1]).cloned().unwrap_or_default();
+                let badges = av.at(&file, i + 1);
                 rows.push((
-                    Knob { name: m[1].to_owned(), value: m[2].to_owned(), file: file.clone(), line: i + 1, module: Some("shadows".into()) },
-                    av.at(&file, i + 1),
+                    Knob {
+                        name: m[1].to_owned(),
+                        value: m[2].to_owned(),
+                        file: file.clone(),
+                        line: i + 1,
+                        module: Some("shadows".into()),
+                        gates: used.first().map_or_else(|| "padded window-pixel larger side threshold".to_owned(), |x| x.2.clone()),
+                        uses: used,
+                        badges: badges.clone(),
+                    },
+                    badges,
                 ));
             }
         }
@@ -605,6 +652,51 @@ pub struct Brief {
 pub struct Shape {
     pub modules: Vec<(String, Brief)>,
     pub measured: Measured,
+    /// the whole synthesis as the page data holds it (`synthesize`'s dict)
+    pub json: Value,
+}
+
+/// The measured partition as `read_sizes` returns it.
+#[must_use]
+pub fn measured_json(m: &Measured) -> Value {
+    let mut builds = Vec::new();
+    for (name, b) in &m.builds {
+        let spans = b
+            .spans
+            .iter()
+            .map(|s| {
+                obj(vec![
+                    ("name", (&s.name).into()),
+                    ("address", s.address.into()),
+                    ("bytes", s.bytes.into()),
+                    ("file", s.file.clone().into()),
+                    ("module", (&s.module).into()),
+                    ("evidence", SIZES.into()),
+                    ("line", s.line.into()),
+                ])
+            })
+            .collect();
+        let mut o =
+            vec![("spans".to_owned(), Value::Arr(spans)), ("evidence".to_owned(), SIZES.into()), ("line".to_owned(), b.line.into())];
+        o.extend(b.nums.iter().map(|(k, v)| (k.clone(), Value::Int(*v))));
+        o.extend(b.texts.iter().map(|(k, v)| (k.clone(), v.into())));
+        builds.push((name.clone(), Value::Obj(o)));
+    }
+    obj(vec![("source_sha256", (&m.source_sha256).into()), ("builds", Value::Obj(builds))])
+}
+
+/// `Counter(items).most_common(n)`: by count, ties in first-seen order.
+fn most_common(items: &[String], n: usize) -> Value {
+    let mut counts: Vec<(String, i128)> = Vec::new();
+    for x in items {
+        if let Some(slot) = counts.iter_mut().find(|(k, _)| k == x) {
+            slot.1 += 1;
+        } else {
+            counts.push((x.clone(), 1));
+        }
+    }
+    counts.sort_by_key(|c| std::cmp::Reverse(c.1));
+    Value::Arr(counts.into_iter().take(n).map(|(k, c)| Value::Arr(vec![k.into(), c.into()])).collect())
 }
 
 fn verification(doc: &str) -> &'static str {
@@ -627,7 +719,15 @@ fn verification(doc: &str) -> &'static str {
 ///
 /// # Errors
 /// Any gate error (stale figures, attribution, capacity, digest, coverage), joined as Python's ValueError.
-pub fn synthesize(ix: &Index, items: &Items, recs: &Records, av: &Badges, views: &Views, builder: &Builder) -> Result<Shape, String> {
+pub fn synthesize(
+    ix: &Index,
+    items: &Items,
+    recs: &Records,
+    av: &Badges,
+    flow: &Value,
+    views: &Views,
+    builder: &Builder,
+) -> Result<Shape, String> {
     let root = &ix.root;
     let modules = crate::descr::modules(root)?;
     let names: Vec<String> = modules.iter().map(|(m, _)| m.clone()).collect();
@@ -672,6 +772,51 @@ pub fn synthesize(ix: &Index, items: &Items, recs: &Records, av: &Badges, views:
         }
     }
     let hook_facts = hooks::read_hooks(root)?;
+    let evaluator = Sizes::new(ix);
+    let mut ledger: HashMap<i128, String> = HashMap::new();
+    for (a, row) in model::ledger(root)? {
+        ledger.insert(a, row.get("name").cloned().unwrap_or_default());
+    }
+    let mut adjacency: HashMap<&str, BTreeSet<&str>> = HashMap::new();
+    for e in &views.edges {
+        if e.kind == "call" {
+            adjacency.entry(e.source.as_str()).or_default().insert(e.target.as_str());
+        }
+    }
+    let mut phase_modules: Vec<(String, BTreeSet<String>)> = Vec::new();
+    let phase_set = |k: &str, mods: BTreeSet<String>, phase_modules: &mut Vec<(String, BTreeSet<String>)>, replace: bool| {
+        if let Some(slot) = phase_modules.iter_mut().find(|(p, _)| p == k) {
+            if replace {
+                slot.1 = mods;
+            } else {
+                slot.1.extend(mods);
+            }
+        } else {
+            phase_modules.push((k.to_owned(), mods));
+        }
+    };
+    for p in flow.get("phases").arr() {
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut todo: Vec<&str> = p.get("entries").arr().iter().map(|e| e.get("id").str()).collect();
+        while let Some(k) = todo.pop() {
+            if !seen.insert(k) {
+                continue;
+            }
+            if let Some(n) = adjacency.get(k) {
+                todo.extend(n.iter().filter(|x| !seen.contains(**x)));
+            }
+        }
+        let mut mods = BTreeSet::new();
+        for k in seen {
+            mods.insert(recs.get(k).ok_or_else(|| format!("'{k}'"))?.module.clone().unwrap_or_default());
+        }
+        phase_set(p.get("id").str(), mods, &mut phase_modules, true);
+    }
+    for n in nodes.arr() {
+        for a in n.get("interventions").arr() {
+            phase_set(n.get("id").str(), [a.get("module").str().to_owned()].into(), &mut phase_modules, false);
+        }
+    }
     let mut release_bytes: HashMap<(&str, &str), i128> = HashMap::new();
     for s in &release.spans {
         let Some(f) = s.file.as_deref() else { continue };
@@ -681,6 +826,7 @@ pub fn synthesize(ix: &Index, items: &Items, recs: &Records, av: &Badges, views:
         }
     }
     let mut result = Vec::new();
+    let mut full_modules: Vec<(String, Value)> = Vec::new();
     for (module, fig) in &figures {
         let doc = py::read_text(&root.join(format!("docs/modules/{module}.md")))?;
         let parts = sections(&doc);
@@ -745,7 +891,7 @@ pub fn synthesize(ix: &Index, items: &Items, recs: &Records, av: &Badges, views:
         } else if built.iter().any(|b| b.starts_with("dev:")) {
             "dev-only".into()
         } else if module == "stock" {
-            "header-only Â· inlined into release callers".into()
+            "header-only · inlined into release callers".into()
         } else {
             "host-only".into()
         };
@@ -754,6 +900,7 @@ pub fn synthesize(ix: &Index, items: &Items, recs: &Records, av: &Badges, views:
             .map(|r| py::splitlines(r).iter().filter(|l| l.starts_with("- ")).map(|l| l[2..].to_owned()).collect())
             .unwrap_or_default();
         let mut flags = Vec::new();
+        let mut flag_json: Vec<Value> = Vec::new();
         let mut longest = functions.clone();
         longest
             .sort_by_key(|(_, si)| -(i64::try_from(ix.symbols[*si].end).unwrap_or(0) - i64::try_from(ix.symbols[*si].line).unwrap_or(0)));
@@ -770,26 +917,39 @@ pub fn synthesize(ix: &Index, items: &Items, recs: &Records, av: &Badges, views:
             let branches = views.branch_count(k);
             let lines = i64::try_from(s.end).unwrap_or(0) - i64::try_from(s.line).unwrap_or(0) + 1;
             if lines > 120 || branches > 20 {
-                flags.push(format!("{}: {lines} lines, {branches} branches (threshold 120 lines / 20 branches)", s.name));
+                let text = format!("{}: {lines} lines, {branches} branches (threshold 120 lines / 20 branches)", s.name);
+                flag_json.push(obj(vec![("text", (&text).into()), ("id", k.into())]));
+                flags.push(text);
             }
         }
         let unknown = buffers.iter().filter(|r| r.bytes.is_none()).count();
         if unknown > 0 {
-            flags.push(format!("{unknown} buffers with unknown size"));
+            let text = format!("{unknown} buffers with unknown size");
+            let ids: Vec<&str> = buffers.iter().filter(|r| r.bytes.is_none()).map(|r| r.id.as_str()).collect();
+            flag_json.push(obj(vec![("text", (&text).into()), ("ids", strs(&ids))]));
+            flags.push(text);
         }
         let unnamed = hook_facts
             .iter()
             .filter(|h| h.get("module").map(String::as_str) == Some(module) && h.get("stock_name").map(String::as_str) == Some("unnamed"))
             .count();
         if unnamed > 0 {
-            flags.push(format!("{unnamed} hooks without named containing stock functions"));
+            let text = format!("{unnamed} hooks without named containing stock functions");
+            flag_json.push(obj(vec![("text", (&text).into()), ("file", "docs/codemap/hooks.tsv".into()), ("line", 2usize.into())]));
+            flags.push(text);
         }
         let unchecked = rules.iter().filter(|r| r.contains("[no check yet]") || !r.contains("[check:")).count();
         if unchecked > 0 {
-            if !py::splitlines(&doc).contains(&"## Rules") {
+            let Some(at) = py::splitlines(&doc).iter().position(|l| *l == "## Rules") else {
                 return Err("'## Rules' is not in list".into());
-            }
-            flags.push(format!("{unchecked} rules with no check"));
+            };
+            let text = format!("{unchecked} rules with no check");
+            flag_json.push(obj(vec![
+                ("text", (&text).into()),
+                ("file", format!("docs/modules/{module}.md").into()),
+                ("line", (at + 1).into()),
+            ]));
+            flags.push(text);
         }
         let purpose_text = parts.get("purpose").cloned().unwrap_or_default();
         let pl = py::splitlines(&purpose_text);
@@ -800,6 +960,151 @@ pub fn synthesize(ix: &Index, items: &Items, recs: &Records, av: &Badges, views:
             let t = recs.get(k).map_or("", |r| r.owner_text.as_str());
             t.split(". ").next().unwrap_or("").split(';').next().unwrap_or("").trim_end_matches('.').to_owned()
         };
+        let mut hooks_json: Vec<Value> = Vec::new();
+        let mut release_hooks = 0usize;
+        for e in &views.edges {
+            if e.kind != "hook" || recs.module(&e.target) != Some(module.as_str()) {
+                continue;
+            }
+            let file = e.file.clone().unwrap_or_default();
+            let line = e.line.unwrap_or(0);
+            let site = evaluator.value(e.site.as_deref().unwrap_or(""), &file);
+            let text = ix.files.get(&file).and_then(|f| py::splitlines(&f.text).get(line.wrapping_sub(1)).map(|s| (*s).to_owned()));
+            let text = text.ok_or("list index out of range")?;
+            let patch = re!(r"PATCH_D32\s+[^,]+,\s*(0x[0-9a-fA-F]+)\s*-\s*\((0x[0-9a-fA-F]+)\s*\+\s*5\)").captures(&text);
+            let callee = patch.as_ref().and_then(|c| hex(&c[1][2..]));
+            let instruction = patch.as_ref().map_or_else(|| e.site.clone().unwrap_or_default(), |c| c[2].to_owned());
+            let name = site.and_then(|s| ledger.get(&s)).filter(|n| !n.is_empty()).cloned().unwrap_or_else(|| {
+                callee.and_then(|c| ledger.get(&c).map(|n| format!("{n} at 0x{c:X}"))).unwrap_or_else(|| "unnamed stock symbol".to_owned())
+            });
+            if e.badges.iter().any(|b| b == "release") {
+                release_hooks += 1;
+            }
+            let Value::Obj(mut o) = e.json() else { unreachable!("an edge is an object") };
+            o.push(("name".into(), name.into()));
+            o.push(("instruction".into(), instruction.into()));
+            o.push(("stock_target".into(), callee.into()));
+            hooks_json.push(Value::Obj(o));
+        }
+        let alloc: Vec<&&crate::model::MemRow> = buffers
+            .iter()
+            .filter(|r| {
+                r.lifetime != "static in the cave"
+                    && !r.excluded
+                    && !r.accounting.starts_with("documented")
+                    && r.badges.iter().any(|b| b == "release")
+            })
+            .collect();
+        let lives: BTreeSet<&str> = alloc.iter().map(|r| r.lifetime.as_str()).collect();
+        let permanent = Value::Obj(
+            lives
+                .iter()
+                .map(|life| {
+                    let of: Vec<&&&crate::model::MemRow> = alloc.iter().filter(|r| r.lifetime == *life).collect();
+                    (
+                        (*life).to_owned(),
+                        obj(vec![
+                            ("bytes", of.iter().map(|r| r.bytes.unwrap_or(0)).sum::<i128>().into()),
+                            ("unknown", of.iter().filter(|r| r.bytes.is_none()).count().into()),
+                            ("conditional_bytes", of.iter().filter(|r| r.optional).map(|r| r.bytes.unwrap_or(0)).sum::<i128>().into()),
+                            ("ids", strs(&of.iter().map(|r| r.id.as_str()).collect::<Vec<_>>())),
+                        ]),
+                    )
+                })
+                .collect(),
+        );
+        let incoming: Vec<String> = views
+            .edges
+            .iter()
+            .filter(|e| e.kind == "call" && ids.contains(e.target.as_str()) && !ids.contains(e.source.as_str()))
+            .map(|e| recs.module(&e.source).unwrap_or("").to_owned())
+            .collect();
+        let outgoing: Vec<String> = views
+            .edges
+            .iter()
+            .filter(|e| e.kind == "call" && ids.contains(e.source.as_str()) && !ids.contains(e.target.as_str()))
+            .map(|e| recs.module(&e.target).unwrap_or("").to_owned())
+            .collect();
+        let phase_ids: Vec<&str> = phase_modules
+            .iter()
+            .filter(|(_, m)| m.contains(module.as_str()))
+            .map(|(p, _)| p.as_str())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let stock_paths: Vec<Value> = hook_facts
+            .iter()
+            .enumerate()
+            .filter(|(_, h)| h.get("module").map(String::as_str) == Some(module))
+            .map(|(i, h)| {
+                let mut o: Vec<(String, Value)> =
+                    hooks::FIELDS.iter().map(|k| ((*k).to_owned(), h.get(*k).cloned().unwrap_or_default().into())).collect();
+                o.push(("line".into(), (i + 2).into()));
+                Value::Obj(o)
+            })
+            .collect();
+        let routines: Vec<Value> = ordered
+            .iter()
+            .take(5)
+            .map(|(k, si)| {
+                obj(vec![
+                    ("id", (*k).into()),
+                    ("bytes", size_of(*si).into()),
+                    ("fanin", fan.get(k).copied().unwrap_or(0).into()),
+                    ("clause", clause(k).into()),
+                ])
+            })
+            .collect();
+        let state_json: Vec<Value> = state_buffers
+            .iter()
+            .map(|b| {
+                obj(vec![
+                    ("name", (&b.name).into()),
+                    ("bytes", b.bytes.into()),
+                    ("lifetime", "static in the cave".into()),
+                    ("file", (&b.file).into()),
+                    ("line", b.line.into()),
+                ])
+            })
+            .collect();
+        let default_costs = Value::Arr(vec!["GPU work: not derived. CPU iteration domain: not derived.".into()]);
+        let full = obj(vec![
+            ("name", module.into()),
+            ("purpose", (&purpose).into()),
+            ("routines", Value::Arr(routines)),
+            ("helpers", strs(&ordered.iter().skip(5).map(|(k, _)| *k).collect::<Vec<_>>())),
+            ("stock_paths", Value::Arr(stock_paths)),
+            ("state_buffers", Value::Arr(state_json)),
+            ("hooks", Value::Arr(hooks_json)),
+            ("release_hooks", release_hooks.into()),
+            ("permanent", permanent),
+            ("buffers", strs(&buffers.iter().map(|r| r.id.as_str()).collect::<Vec<_>>())),
+            ("knobs", Value::Arr(own.iter().map(Knob::json).collect())),
+            ("built", strs(&built.iter().collect::<Vec<_>>())),
+            ("state", (&state).into()),
+            ("state_evidence", if fig.has("state") { evidence.clone() } else { Value::Obj(vec![]) }),
+            ("verification", verification(&doc).into()),
+            ("rules", strs(&rules)),
+            ("questions", parts.get("open questions").cloned().unwrap_or_default().into()),
+            ("flags", Value::Arr(flag_json)),
+            ("incoming", obj(vec![("count", incoming.len().into()), ("top", most_common(&incoming, 3))])),
+            ("outgoing", obj(vec![("count", outgoing.len().into()), ("top", most_common(&outgoing, 3))])),
+            ("touches", if fig.has("touches") { fig.get("touches").clone() } else { "Render targets / D3D state: not derived.".into() }),
+            ("costs", if fig.has("costs") { fig.get("costs").clone() } else { default_costs }),
+            ("phases", strs(&phase_ids)),
+            (
+                "bytes",
+                Value::Obj(
+                    measured
+                        .builds
+                        .iter()
+                        .map(|(b, d)| (b.clone(), d.spans.iter().filter(|s| s.module == *module).map(|s| s.bytes).sum::<i128>().into()))
+                        .collect(),
+                ),
+            ),
+            ("figures", fig.clone()),
+        ]);
+        full_modules.push((module.clone(), full));
         result.push((
             module.clone(),
             Brief {
@@ -822,7 +1127,31 @@ pub fn synthesize(ix: &Index, items: &Items, recs: &Records, av: &Badges, views:
     if !errors.is_empty() {
         return Err(errors.join("; "));
     }
-    Ok(Shape { modules: result, measured })
+    let mut unattributed: Vec<&Span> = release.spans.iter().filter(|s| s.module == "unattributed").collect();
+    unattributed.sort_by_key(|s| std::cmp::Reverse(s.bytes));
+    let span_json = |s: &Span| {
+        obj(vec![
+            ("name", (&s.name).into()),
+            ("address", s.address.into()),
+            ("bytes", s.bytes.into()),
+            ("file", s.file.clone().into()),
+            ("module", (&s.module).into()),
+            ("evidence", SIZES.into()),
+            ("line", s.line.into()),
+        ])
+    };
+    let hooks_all: Vec<&model::Edge> = views.edges.iter().filter(|e| e.kind == "hook").collect();
+    let json = obj(vec![
+        ("modules", Value::Obj(full_modules)),
+        ("overview", overview.clone()),
+        ("measured", measured_json(&measured)),
+        ("coverage", Value::Float(coverage)),
+        ("knob_count", knobs.len().into()),
+        ("hook_count", hooks_all.iter().filter(|e| e.badges.iter().any(|b| b == "release")).count().into()),
+        ("all_hook_count", hooks_all.len().into()),
+        ("unattributed", Value::Arr(unattributed.into_iter().map(span_json).collect())),
+    ]);
+    Ok(Shape { modules: result, measured, json })
 }
 
 pub const STALE_DIGEST: &str = "size evidence source digest changed; rebuild and capture sizes";

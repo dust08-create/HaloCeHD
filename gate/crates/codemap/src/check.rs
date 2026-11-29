@@ -50,7 +50,7 @@ fn page_data(ix: Index, items: Items, descs: Vec<Desc>, desc_at: HashMap<String,
             links.push(("overview".into(), r.id.clone()));
         }
     }
-    let shape = shape::synthesize(&ix, &items, &recs, &av, &views, &builder)?;
+    let shape = shape::synthesize(&ix, &items, &recs, &av, &flow, &views, &builder)?;
     Ok(Data { ix, items, descs, desc_at, flow, builder, badges: av, recs, links, views, shape })
 }
 
@@ -206,6 +206,16 @@ fn page_links(flow: &Value, modules: &[(String, Vec<String>)]) -> (Vec<String>, 
 /// The first failure, with Python's message.
 pub fn verify(d: &Data) -> Result<usize, String> {
     let modules = descr::modules(&d.ix.root)?;
+    let (hrefs, ids) = page_links(&d.flow, &modules);
+    verify_links(d, &hrefs, &ids.into_iter().collect::<HashSet<_>>())
+}
+
+/// [`verify`] with the page's own links and element ids (the map page's `verify_html`, gate/crates/ctx page.rs).
+///
+/// # Errors
+/// The first failure, with Python's message.
+pub fn verify_links<S: std::hash::BuildHasher>(d: &Data, hrefs: &[String], ids: &HashSet<String, S>) -> Result<usize, String> {
+    let modules = descr::modules(&d.ix.root)?;
     let sources = |f: &str| d.ix.files.get(f).map(|x| x.text.as_str());
     let expected: BTreeSet<&str> = d.recs.list.iter().filter(|r| r.kind == "module").filter_map(|r| r.module.as_deref()).collect();
     let shaped: BTreeSet<&str> = d.shape.modules.iter().map(|(m, _)| m.as_str()).collect();
@@ -233,11 +243,10 @@ pub fn verify(d: &Data) -> Result<usize, String> {
     if !errors.is_empty() {
         return Err(errors.join("; "));
     }
-    let (hrefs, ids) = page_links(&d.flow, &modules);
     let mut targets: HashSet<&str> = ids.iter().map(String::as_str).collect();
     targets.extend(d.recs.list.iter().map(|r| r.id.as_str()));
     targets.insert("overview");
-    let mut links: Vec<String> = hrefs;
+    let mut links: Vec<String> = hrefs.to_vec();
     for (a, b) in &d.links {
         links.push(a.clone());
         links.push(b.clone());

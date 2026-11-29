@@ -18,8 +18,8 @@ Generated `docs/codemap` artifacts derive from source plus authored descriptions
 
 ## Entry points and who calls them
 
-Use `tools/build_all.py`, `tests/run_all.py`, host unittest discovery, `tools/ctx/pack.py` and `tools/re/re.py` as documented in the tools readme.
-`codemap_html.py` reads module globs and source/document summaries; `pack.py` retrieves current architecture/modules instead of removed operations material.
+Use `tools/build_all.py`, `tests/run_all.py`, host unittest discovery, `gate pack` and `tools/re/re.py` as documented in the tools readme.
+`gate map` reads module globs and source/document summaries; `gate pack` retrieves current architecture/modules instead of removed operations material.
 
 ## Budgets
 
@@ -45,4 +45,4 @@ The AA evaluator separates colour/linear-luma/depth/edge-mask inputs (`tools/aa_
 ## Open questions
 
 Description semantics and frame-order evidence require review beyond mechanical coverage/freshness checks; hardware transport dependency separation remains incomplete.
-No complete runtime-module manifest gate exists beyond the current layers/shadow checks (`tools/ctx/rules_gate.py`).
+No complete runtime-module manifest gate exists beyond the current layers/shadow checks (`gate rules`, gate/crates/ctx/src/rules.rs). The context tools are Rust subcommands of the one `gate` binary (D-proc-81, D-proc-82, #63 063a): `gate map`, `gate pack`, `gate ask`, `gate commentdiff`, `gate rules`, `gate paint` (gate/crates/ctx).

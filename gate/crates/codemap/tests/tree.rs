@@ -147,7 +147,7 @@ fn each_view_rejects_missing_symbols() {
                 badges: vec![],
             }),
             "operation" => v.operations[0].buffers.push("missing-symbol".into()),
-            "unknown" => v.unknown[0] = "missing-symbol".into(),
+            "unknown" => v.unknown[0].symbol = "missing-symbol".into(),
             _ => v.charts.iter_mut().find(|(c, _)| c == "frame").expect("frame chart").1[0][0] = "missing-symbol".into(),
         }
         let e = verify_err(&d);
@@ -386,6 +386,46 @@ fn deleted_symbol_or_address_in_a_figure_fails() {
             o.push((key.to_owned(), Value::Str(value.to_owned())));
         }
         assert!(!shape::validate_figures(&DATA.ix, &figs).expect("validate").is_empty(), "{key}");
+    }
+}
+
+/// The Rust citations of the tooling and gate figures survive an ordinary edit: with a line inserted below each
+/// cited file's module doc (above every function the figures describe) the figures still validate.
+#[test]
+fn rust_figure_citations_survive_an_inserted_line() {
+    let figs: Vec<(String, Value)> = figures().into_iter().filter(|(m, _)| m == "tooling" || m == "gate").collect();
+    assert_eq!(figs.len(), 2);
+    let mut cited = BTreeSet::new();
+    for (_, spec) in &figs {
+        collect_rust_files(spec, &mut cited);
+    }
+    assert!(cited.contains("gate/crates/ctx/src/page.rs"), "{cited:?}");
+    let t = tmp("rust-anchors");
+    for rel in &cited {
+        let text = std::fs::read_to_string(root().join(rel)).expect("cited file");
+        let (first, rest) = text.split_once('\n').expect("more than one line");
+        let dest = t.join(rel);
+        std::fs::create_dir_all(dest.parent().expect("parent")).expect("mkdir");
+        std::fs::write(dest, format!("{first}\n//! (an inserted line)\n{rest}")).expect("write");
+    }
+    let mut ix = DATA.ix.clone();
+    ix.root.clone_from(&t);
+    assert_eq!(shape::validate_figures(&ix, &figs).expect("validate"), Vec::<String>::new());
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+fn collect_rust_files(v: &Value, out: &mut BTreeSet<String>) {
+    match v {
+        Value::Obj(o) => {
+            if let Some(f) = v.get("file").as_str().filter(|f| Path::new(f).extension().is_some_and(|e| e == "rs")) {
+                out.insert(f.to_owned());
+            }
+            for (_, x) in o {
+                collect_rust_files(x, out);
+            }
+        }
+        Value::Arr(a) => a.iter().for_each(|x| collect_rust_files(x, out)),
+        _ => {}
     }
 }
 
