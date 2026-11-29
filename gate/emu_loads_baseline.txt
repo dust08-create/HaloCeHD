@@ -1,4 +1,0 @@
-# Dynamic-load hits the emulator helper scan allows (gate/crates/gate/src/emu.rs dynamic_loads), by file and kind:
-# path<TAB>mention|getattr|case|spawn<TAB>reason. It may only shrink (gate lang); a line that matches nothing fails.
-tests/emu_d3d_rt.py	getattr	unicorn.x86_const register constants by name ('UC_X86_REG_FP%d' % j), no code loaded
-tests/uc_native.py	spawn	builds the native helper with the C compiler ([cc, '-O2', ...]); runs no Python
