@@ -64,6 +64,13 @@ typedef struct H720PlayerGlobals {
     unsigned int child_handle;               /* 0xc8 */
     unsigned int parent_handle;              /* 0xcc */
 } H720Object;
+// RE_TYPE H720UnitCamo	provisional	issue #51: cheat_active_camouflage_body 0x109A80 (capstone 0x109AB7..0x109AD5); task 210d off path (clears the same bits); prefix view of a unit object, other fields opaque
+typedef struct H720UnitCamo {
+    unsigned char unknown_000[0x1b4];
+    unsigned int flags;                      /* 0x1b4: 0x10 active camo (cheat), 0x20 set by a cheat call while 0x10 is set */
+    unsigned char unknown_1b8[0x174];
+    float camo_amount;                       /* 0x32c: 1.0 = full (the cheat), 0 = none */
+} H720UnitCamo;
 // RE_TYPE H720ObserverCamera	reviewed	RE.md section 2d: debug_camera_save 0x11F7B0, stride 0x29c
  typedef struct H720ObserverCamera {
     H720Vector3 position;
