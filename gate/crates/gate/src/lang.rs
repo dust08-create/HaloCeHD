@@ -10,9 +10,14 @@
 //! - a modified host script must not grow, per file. The one exception: lines added to a Python file under
 //!   tests/host/ that appear word for word (whitespace aside) in a Python file deleted in the same range (moved tests);
 //!   anything else needs an owner waiver on the ticket;
-//! - any shell file over 20 lines fails, added or modified; a line added to a shell file that runs an interpreter
-//!   (python, node, perl, ruby, `$PY` ...) fails unless its target is a baselined .py (inline code, `-c`, `-e`, `-`,
-//!   a heredoc or piped stdin always fails);
+//! - any shell file over 20 lines fails, added or modified; an added line of a shell file, Makefile, `*.mk`, YAML,
+//!   justfile, `CMake` file or package.json is judged bluntly, fail closed ([`judge_line`]): a backquote, or any
+//!   expansion other than a plain `$VAR` the file assigns once to a clean literal, fails; after substitution and with
+//!   quotes and backslashes removed, a python / pypy / ipython / jython substring anywhere on the line fails unless
+//!   each is a call running a baselined .py given literally, and any interpreter call on anything else fails (inline
+//!   code, `-c`, `-e`, `-`, a heredoc or piped stdin always fails); prose lines that name one fail too; so do any
+//!   `<<`, a glob in a command word or one that could match an interpreter, and a comment naming an interpreter or an
+//!   expansion; backslash-continued lines are joined and judged as one when any of them is added;
 //! - every Python file in the tree is named in `gate/python_baseline.txt`, every name there still exists, and the
 //!   baseline only shrinks: a name the merge-base baseline (or, before there was one, the merge-base tree's Python)
 //!   lacks fails;
@@ -110,29 +115,336 @@ fn code_line(text: &str) -> Option<(usize, &str)> {
     text.lines().enumerate().find(|(_, l)| RE.is_match(l)).map(|(i, l)| (i + 1, l))
 }
 
+/// The code of a shell line: a `#` that starts a word outside quotes ends it (`echo "a #b"` keeps its `#b`).
+fn shell_code(line: &str) -> &str {
+    let (mut quote, mut escaped, mut prev_space) = (None::<char>, false, true);
+    for (i, c) in line.char_indices() {
+        if escaped {
+            escaped = false;
+        } else if let Some(q) = quote {
+            if c == q {
+                quote = None;
+            } else if c == '\\' && q == '"' {
+                escaped = true;
+            }
+        } else if c == '\\' {
+            escaped = true;
+        } else if c == '\'' || c == '"' {
+            quote = Some(c);
+        } else if c == '#' && prev_space {
+            return &line[..i];
+        }
+        prev_space = c.is_whitespace() && quote.is_none();
+    }
+    line
+}
+
+/// Interpreter names: Python (python3, pypy3, ipython, jython, `$PY`, `${PYTHON}`, make's `$(PYTHON)` ...) and the
+/// other script languages.
+static INTERP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+    regex::Regex::new(
+        r"(?i)^(?:python[0-9.]*|pypy[0-9.]*|ipython[0-9.]*|jython[0-9.]*|py|node|nodejs|perl|ruby|php|lua|luajit|deno|bun|pwsh|powershell|tclsh|\$[{(]?py[a-z0-9_]*[})]?|\$[{(]?python[a-z0-9_]*[})]?)$",
+    )
+    .expect("static regex")
+});
+
+/// Whether a word names an interpreter (a path's last part counts: `/usr/bin/python3`; make's `@` / `-` / `+`
+/// recipe prefixes do not hide it).
+fn is_interpreter(w: &str) -> bool {
+    let w = w.trim_start_matches(['@', '+']);
+    INTERP.is_match(w.rsplit('/').next().unwrap_or(w))
+}
+
+/// The words of a shell command as the shell sees them: split at unquoted whitespace, quotes and backslashes removed
+/// inside a word (`"python"3`, `py\thon3` and `pyth''on3` are all `python3`).
+fn shell_words(command: &str) -> Vec<String> {
+    let (mut words, mut cur, mut quote, mut escaped, mut any) = (Vec::new(), String::new(), None::<char>, false, false);
+    for c in command.chars() {
+        if escaped {
+            cur.push(c);
+            escaped = false;
+        } else if c == '\\' && quote != Some('\'') {
+            escaped = true;
+            any = true;
+        } else if let Some(q) = quote {
+            if c == q {
+                quote = None;
+            } else {
+                cur.push(c);
+            }
+        } else if c == '\'' || c == '"' {
+            quote = Some(c);
+            any = true;
+        } else if c.is_whitespace() {
+            if any || !cur.is_empty() {
+                words.push(std::mem::take(&mut cur));
+            }
+            any = false;
+        } else {
+            cur.push(c);
+        }
+    }
+    if any || !cur.is_empty() {
+        words.push(cur);
+    }
+    words
+}
+
+/// Commands that run the command after them (their options and, for `env`, assignments skipped).
+const WRAPPERS: [&str; 12] = ["timeout", "nohup", "env", "xargs", "exec", "time", "nice", "sudo", "command", "builtin", "stdbuf", "ionice"];
+
+/// Whether a file runs command lines although it is no shell script: a Makefile (`Makefile`, `GNUmakefile`, `*.mk`),
+/// a CI / YAML file (`*.yml`, `*.yaml`), a justfile, `CMakeLists.txt` / `*.cmake` or a `package.json`.
+fn runs_commands(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    matches!(name, "Makefile" | "makefile" | "GNUmakefile" | "justfile" | "Justfile" | ".justfile" | "CMakeLists.txt" | "package.json")
+        || matches!(ext(path).as_str(), "mk" | "yml" | "yaml" | "just" | "cmake")
+}
+
+/// Python-family interpreter names, matched anywhere in a de-quoted line (`bash -c 'python3 -c 1'`, `shell: python
+/// {0}`, `["python3", "-c"]`).
+static PY_FAMILY: std::sync::LazyLock<regex::Regex> =
+    std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)(?:i?python|pypy|jython)").expect("static regex"));
+
+/// A line with its quotes and backslashes removed (an escaped character kept).
+fn flatten(line: &str) -> String {
+    let (mut out, mut escaped) = (String::new(), false);
+    for c in line.chars() {
+        if escaped {
+            out.push(c);
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c != '\'' && c != '"' {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// The literal value of `NAME` when the file assigns it exactly once (`NAME=v`, `export` / `local` / `readonly` /
+/// `declare` allowed), with no expansion in it and no interpreter in it; None otherwise.
+fn literal_value(file: &str, name: &str) -> Option<String> {
+    let values: Vec<String> = file
+        .lines()
+        .map(|l| flatten(shell_code(l)))
+        .filter_map(|l| {
+            let mut t = l.trim();
+            for kw in ["export ", "local ", "readonly ", "declare "] {
+                t = t.strip_prefix(kw).map_or(t, str::trim_start);
+            }
+            t.strip_prefix(name)?.strip_prefix('=').map(|v| v.split([' ', '\t', ';']).next().unwrap_or("").to_owned())
+        })
+        .collect();
+    let [v] = values.as_slice() else { return None };
+    let clean = !v.contains(['$', '`']) && !PY_FAMILY.is_match(v) && !v.split(['/', ':']).any(is_interpreter);
+    clean.then(|| v.clone())
+}
+
+/// The logical lines of a command file: a physical line whose code ends in an unescaped backslash continues on the
+/// next (the backslash and newline dropped, as the shell does). Each is (first line index, joined text, whether any
+/// physical line of it is in `fresh`).
+fn logical_lines(text: &str, fresh: &[&str]) -> Vec<(usize, String, bool)> {
+    let mut out: Vec<(usize, String, bool)> = Vec::new();
+    let mut open = false;
+    for (i, l) in text.lines().enumerate() {
+        let code = shell_code(l);
+        let cont = (code.len() - code.trim_end_matches('\\').len()) % 2 == 1;
+        let piece = if cont { &code[..code.len() - 1] } else { l };
+        let added = fresh.contains(&l);
+        match out.last_mut() {
+            Some(last) if open => {
+                last.1.push_str(piece);
+                last.2 |= added;
+            }
+            _ => out.push((i, piece.to_owned(), added)),
+        }
+        open = cont;
+    }
+    out
+}
+
+/// Whether a word holds a shell glob (`?`, `*`, `[`, or a brace list `{a,b}` / `{1..3}`).
+fn has_glob(w: &str) -> bool {
+    w.contains(['?', '*', '[']) || (w.contains('{') && (w.contains(',') || w.contains("..")))
+}
+
+/// Whether a glob word's last path part could expand to an interpreter name (`pyth?n3`, `py*`, `n[o]de`, `*`).
+fn glob_matches_interpreter(w: &str) -> bool {
+    const NAMES: [&str; 22] = [
+        "python",
+        "python2",
+        "python3",
+        "python3.12",
+        "pypy",
+        "pypy3",
+        "ipython",
+        "ipython3",
+        "jython",
+        "py",
+        "node",
+        "nodejs",
+        "perl",
+        "ruby",
+        "php",
+        "lua",
+        "luajit",
+        "deno",
+        "bun",
+        "pwsh",
+        "powershell",
+        "tclsh",
+    ];
+    let last = w.rsplit('/').next().unwrap_or(w);
+    let (mut re, mut chars) = (String::from("(?i)^"), last.chars());
+    while let Some(c) = chars.next() {
+        match c {
+            '*' => re.push_str(".*"),
+            '?' => re.push('.'),
+            '[' => {
+                chars.by_ref().find(|&c| c == ']');
+                re.push('.');
+            }
+            '{' => {
+                chars.by_ref().find(|&c| c == '}');
+                re.push_str(".*");
+            }
+            c => re.push_str(&regex::escape(&c.to_string())),
+        }
+    }
+    re.push('$');
+    regex::Regex::new(&re).map_or(true, |r| NAMES.iter().any(|n| r.is_match(n)))
+}
+
+/// D-proc-81, blunt and fail closed: why an added command line (shell, other host script, Makefile, YAML ...) is
+/// refused, or nothing. Every `$NAME` / `${NAME}` must be a name the file assigns once to a literal that passes (it is
+/// substituted); any other expansion (`$(...)`, backquotes, `${X:-y}`, `$@`, `$1` ...) fails. On the de-quoted,
+/// expanded line, a Python-family name anywhere fails unless every one is an interpreter word that runs a baselined
+/// .py given literally; any other interpreter call fails as [`interpreter_calls`] finds it.
+fn judge_line(line: &str, file: &str, baseline: &BTreeSet<String>) -> Vec<String> {
+    static VAR: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))").expect("static regex"));
+    let code = shell_code(line);
+    let mut why = Vec::new();
+    if code.contains('`') {
+        why.push("a backquote command substitution".to_owned());
+    }
+    if line.contains("<<") {
+        why.push("a heredoc or here-string (<<)".to_owned());
+    }
+    // a `#` may sit inside a string that spans lines, so a comment gets no cover either
+    let comment = &line[code.len()..];
+    if comment.contains(['$', '`'])
+        || PY_FAMILY.is_match(comment)
+        || comment.split(|c: char| !(c.is_alphanumeric() || c == '.')).any(is_interpreter)
+    {
+        why.push("a comment that names an interpreter or an expansion".to_owned());
+    }
+    let mut flat = flatten(code);
+    let mut raw = code.to_owned();
+    let mut seen = BTreeSet::new();
+    for (i, _) in flat.match_indices('$') {
+        match VAR.captures(&flat[i..]) {
+            Some(c) => {
+                let name = c.get(1).or_else(|| c.get(2)).map_or("", |m| m.as_str()).to_owned();
+                if literal_value(file, &name).is_none() {
+                    why.push(format!("${name} is not a name the file assigns once to a plain literal"));
+                }
+                seen.insert(name);
+            }
+            None => why.push(format!("an expansion ({}) that could form a command", flat[i..].chars().take(4).collect::<String>())),
+        }
+    }
+    for name in &seen {
+        if let Some(v) = literal_value(file, name) {
+            for form in [format!("${{{name}}}"), format!("${name}")] {
+                flat = flat.replace(&form, &v);
+                raw = raw.replace(&form, &v);
+            }
+        }
+    }
+    if let Some(w) =
+        flat.split(|c: char| c.is_whitespace() || "=:;|&()<>,".contains(c)).find(|w| has_glob(w) && glob_matches_interpreter(w))
+    {
+        why.push(format!("a glob ({w}) that could expand to an interpreter"));
+    }
+    let calls = interpreter_calls(&raw);
+    let mut py_ok = 0;
+    for (word, call) in &calls {
+        match call {
+            Err(e) => why.push(format!("runs an interpreter on {e}")),
+            Ok(t) if !(Path::new(t).extension().is_some_and(|e| e.eq_ignore_ascii_case("py")) && baseline.contains(t)) => {
+                why.push(format!("runs an interpreter on {t}, not a baselined .py"));
+            }
+            Ok(_) => py_ok += usize::from(PY_FAMILY.is_match(word)),
+        }
+    }
+    if PY_FAMILY.find_iter(&flat).count() > py_ok {
+        why.push("names a Python interpreter other than as running a baselined .py".to_owned());
+    }
+    why
+}
+
 /// Every interpreter call on a shell line: `Ok(target)` (a script file) or `Err(why)` (inline code, stdin, a module, no
-/// target). The line is cut into commands at `;`, `|`, `&`, `(`, `)` and backquotes, and an interpreter word anywhere
-/// in a command is a call, whatever precedes it (`timeout 5`, `nohup`, `xargs`, `env X=1` ...). Only a command that
-/// starts with `echo` / `printf` prints its words instead of running them; a `#` word ends the line.
-fn interpreter_calls(line: &str) -> Vec<Result<String, &'static str>> {
-    static WORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(
-            r"(?i)^(?:python[0-9.]*|py|node|nodejs|perl|ruby|php|lua|luajit|deno|bun|pwsh|powershell|tclsh|\$\{?py[a-z0-9_]*\}?|\$\{?python[a-z0-9_]*\}?)$",
-        )
-        .expect("static regex")
-    });
-    let line = line.split(" #").next().unwrap_or(line);
-    let line = if line.trim_start().starts_with('#') { "" } else { line };
+/// target, an interpreter stored in a variable). The line is cut into commands at `;`, `|`, `&`, `(`, `)` and
+/// backquotes, and an interpreter word anywhere in a command is a call, whatever precedes it (`timeout 5`, `nohup`,
+/// `xargs`, `env X=1` ...); so is `NAME=python3` (the variable runs it later). Only a command that starts with `echo` /
+/// `printf` prints its words instead of running them; a `#` word outside quotes ends the line.
+fn interpreter_calls(line: &str) -> Vec<(String, Result<String, &'static str>)> {
+    let line = shell_code(line);
     let mut calls = Vec::new();
     for command in line.split([';', '|', '&', '(', ')', '`']) {
-        let words: Vec<&str> = command.split_whitespace().map(|w| w.trim_matches(|c| c == '"' || c == '\'')).collect();
-        if words.first().is_some_and(|w| matches!(*w, "echo" | "printf")) {
+        let owned = shell_words(command);
+        let mut words: Vec<&str> = owned.iter().map(String::as_str).collect();
+        // a YAML list item or key (`- run: python3 ...`) is no command word
+        while words.first().is_some_and(|w| *w == "-" || (w.ends_with(':') && !w.contains('='))) {
+            words.remove(0);
+        }
+        let is_assignment = |w: &str| {
+            w.split_once('=').is_some_and(|(name, _)| {
+                !name.is_empty()
+                    && name.chars().all(|c| c == '_' || c.is_ascii_alphanumeric())
+                    && !name.starts_with(|c: char| c.is_ascii_digit())
+            })
+        };
+        // the command word: after assignments and wrappers (`timeout 5`, `env X=1`, `nohup` ...) and their options
+        let mut at = 0;
+        while at < words.len() {
+            let w = words[at];
+            let option = at > 0 && WRAPPERS.contains(&words[at - 1]) && (w.starts_with('-') || w.parse::<f64>().is_ok());
+            if !(is_assignment(w) || option || WRAPPERS.contains(&w)) {
+                break;
+            }
+            at += 1;
+        }
+        let command_word = words.get(at).copied();
+        // a word that starts with `[` is the test command or a YAML / JSON list (`judge_line` still matches its glob against interpreters)
+        if command_word.is_some_and(|w| has_glob(w) && !w.starts_with('[')) {
+            calls.push((String::new(), Err("a glob in the command word (it may expand to one)")));
+        }
+        if command_word.is_some_and(|w| matches!(w, "echo" | "printf")) {
             continue;
         }
-        let Some(at) = words.iter().position(|w| WORD.is_match(w.rsplit('/').next().unwrap_or(w))) else { continue };
+        // a command named through an expansion (`${P}on3`, `$(which python3)`, `"$X"`) cannot be resolved here
+        if command_word.is_some_and(|w| w.contains('$') && !is_interpreter(w)) {
+            calls.push((String::new(), Err("a command named through a variable or substitution")));
+        }
+        let assigned = |w: &&str| {
+            w.split_once('=').is_some_and(|(_, value)| {
+                is_assignment(w)
+                    && (is_interpreter(value)
+                        || value
+                            .split(|c: char| !(c.is_alphanumeric() || matches!(c, '.' | '_' | '/')))
+                            .any(|p| !p.is_empty() && is_interpreter(p)))
+            })
+        };
+        if words.iter().any(assigned) {
+            calls.push((String::new(), Err("a variable (NAME=interpreter)")));
+        }
+        let Some(at) = words.iter().position(|w| is_interpreter(w)) else { continue };
         let rest = &words[at + 1..];
         if rest.iter().any(|w| w.starts_with("<<") || w.starts_with("<(")) {
-            calls.push(Err("heredoc or process substitution"));
+            calls.push((words[at].to_owned(), Err("heredoc or process substitution")));
             continue;
         }
         let mut call = Err("no script target (stdin)");
@@ -151,7 +463,7 @@ fn interpreter_calls(line: &str) -> Vec<Result<String, &'static str>> {
             }
             break;
         }
-        calls.push(call);
+        calls.push((words[at].to_owned(), call));
     }
     calls
 }
@@ -348,23 +660,19 @@ pub fn violations(f: &Facts) -> Vec<String> {
                 ));
             }
         }
-        if class.shell() {
-            if lines > SH_LINES {
-                out.push(format!("shell file {p}: {lines} lines, over the {SH_LINES}-line wrapper cap (host tooling is Rust under gate/)"));
-            }
+        if class.shell() && lines > SH_LINES {
+            out.push(format!("shell file {p}: {lines} lines, over the {SH_LINES}-line wrapper cap (host tooling is Rust under gate/)"));
+        }
+        // shell files, other non-Python host scripts, Makefiles, YAML, justfiles, CMake and package.json: every
+        // added line is judged by `judge_line` (lines already there are not re-judged, so existing ones may only go)
+        if class.shell() || matches!(class, Class::Script(_)) || runs_commands(p) {
             let fresh = added_lines(old.as_deref().unwrap_or(""), &text);
-            for (i, l) in text.lines().enumerate() {
-                if !fresh.contains(&l) {
+            for (i, l, added) in logical_lines(&text, &fresh) {
+                if !added {
                     continue;
                 }
-                for call in interpreter_calls(l) {
-                    match call {
-                        Err(why) => out.push(format!("{p}:{}: shell line runs an interpreter on {why}: {}", i + 1, l.trim())),
-                        Ok(t) if !(Path::new(&t).extension().is_some_and(|e| e.eq_ignore_ascii_case("py")) && baseline.contains(&t)) => {
-                            out.push(format!("{p}:{}: shell line runs an interpreter on {t}, not a baselined .py: {}", i + 1, l.trim()));
-                        }
-                        Ok(_) => {}
-                    }
+                for why in judge_line(&l, &text, &baseline) {
+                    out.push(format!("{p}:{}: shell line {why}: {}", i + 1, l.trim()));
                 }
             }
         }
@@ -830,7 +1138,178 @@ mod tests {
         old.base = vec![("tools/run.sh", "python3 -c 1\n".into()), (BASELINE, BASE_LIST.into())];
         passes(&old.modify("tools/run.sh", "python3 -c 1\n"));
         passes(&range().modify("tools/run.sh", "cargo run -p gate -- check\npython3 tools/build.py x --force\necho node is ready\n"));
-        passes(&range().modify("tools/run.sh", "$PY tools/hw.py --check\n"));
+        // review round 2: an expansion passes only as a once-assigned plain literal, and no literal can hold an
+        // interpreter, so `$PY` never runs anything any more
+        fails(&range().modify("tools/run.sh", "$PY tools/hw.py --check\n"), "$PY is not a name the file assigns once");
+    }
+
+    /// 048g follow-up: a ` #` inside quotes is not a comment, so the interpreter after it is still seen.
+    #[test]
+    fn a_hash_inside_quotes_does_not_end_the_line() {
+        for l in ["echo \"a #b\"; python3 -c 1", "X='x #y' python3 -c 1", "printf 'a #b' | python3 -", "echo \\# ; node -e 1"] {
+            fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line runs an interpreter");
+        }
+        // review round 3: a comment no longer covers an interpreter (a `#` may sit inside a multi-line string)
+        for l in ["echo ok # python3 -c 1", "  # python3 -c 2", "ls #node -e 1"] {
+            sh_fails(l);
+        }
+        passes(&range().modify("tools/run.sh", "echo ok # done\n  # build first\nls #list\n"));
+        assert_eq!(shell_code("a \"b #c\" # d"), "a \"b #c\" ");
+        assert_eq!(shell_code("echo ${#x} #y"), "echo ${#x} ");
+    }
+
+    /// 048g follow-up: an interpreter stored in a variable on an added line fails (the variable runs it later).
+    #[test]
+    fn an_interpreter_assigned_to_a_variable_fails() {
+        for l in ["P=python3", "export PY=/usr/bin/python3.12", "PY=\"pypy3\"", "local I=${PYTHON:-python3}", "J=jython; echo"] {
+            fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "a variable (NAME=interpreter)");
+        }
+        passes(&range().modify("tools/run.sh", "P=cargo\nFOO=1 cargo run -p gate\nX=\"cargo build\"\n"));
+    }
+
+    /// 048g follow-up: pypy*, ipython and jython are interpreters.
+    #[test]
+    fn pypy_ipython_and_jython_are_interpreters() {
+        for l in
+            ["pypy3 -c 1", "pypy tools/x.py", "ipython -c 1", "ipython3 tools/x.py", "jython tools/x.py", "/opt/pypy3.10/bin/pypy3.10 -m x"]
+        {
+            fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line runs an interpreter");
+        }
+        passes(&range().modify("tools/run.sh", "pypy3 tools/build.py\nipython tools/hw.py\n"));
+    }
+
+    /// 048g review: quotes and backslashes inside a word do not hide an interpreter.
+    #[test]
+    fn quoted_or_escaped_interpreter_names_are_seen() {
+        for l in ["\"python\"3 -c 1", "py\\thon3 -c 1", "pyth''on3 -c 1", "'python3' -c 1", "p\"y\"thon3 -c 1", "n\\ode -e 1"] {
+            fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line runs an interpreter");
+        }
+        assert_eq!(shell_words("\"python\"3 -c 'a b'"), ["python3", "-c", "a b"]);
+        assert_eq!(shell_words("py\\thon3 pyth''on3 ''"), ["python3", "python3", ""]);
+    }
+
+    /// 048g review: a command named through an expansion cannot be resolved, so it fails closed.
+    #[test]
+    fn a_command_named_through_an_expansion_fails() {
+        for l in ["P=pyth; ${P}on3 -c 1", "${X}on3 -c 1", "$(which python3) -c 1", "\"$RUN\" -c 1", "timeout 5 $TOOL x", "env A=1 ${T} y"] {
+            fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line runs an interpreter");
+        }
+        // review round 2: blunt, every expansion but a once-assigned plain literal fails, wherever it stands
+        for l in ["cargo run -p gate -- \"$@\"", "echo \"$X\"", "ls \"$DIR\"", "ls $1", "x=$(date)", "echo ${A:-b}", "echo $$"] {
+            fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line");
+        }
+        passes(&range().modify("tools/run.sh", "D=build\nls \"$D\" ${D}/x\ncargo run -p gate -- check\n"));
+    }
+
+    fn sh_fails(l: &str) {
+        fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line");
+    }
+
+    /// review round 2 item 1: an interpreter inside another shell's `-c` string is still seen.
+    #[test]
+    fn an_interpreter_inside_a_c_string_is_seen() {
+        sh_fails("bash -c 'python3 -c 1'");
+        sh_fails("sh -c \"python3 -c 1\"");
+        sh_fails("bash -c 'python3 tools/build.py'");
+        fails(&range().add(".github/workflows/ci.yml", "jobs:\n  - run: bash -c 'python3 -c 1'\n"), "names a Python interpreter");
+    }
+
+    /// review round 2 item 2: wrapper options with values do not hide an expanded command.
+    #[test]
+    fn wrappers_with_option_values_do_not_hide_an_expansion() {
+        for l in [
+            "sudo -u root ${X}on3 -c 1",
+            "timeout -s KILL 5 ${X}on3 -c 1",
+            "env -u VAR ${X}on3 -c 1",
+            "xargs -I {} ${X}on3 -c 1",
+            "flock /tmp/l ${X}on3 -c 1",
+            "eval \"\\${X}on3 -c 1\"",
+        ] {
+            fails(&range().modify("tools/run.sh", format!("X=pyth\n{l}\n")), "shell line");
+            sh_fails(l);
+        }
+    }
+
+    /// review round 2 item 3: YAML shell keys and flow lists, justfiles, `CMake` and package.json.
+    #[test]
+    fn yaml_shells_flow_lists_and_other_command_files() {
+        for (p, l) in [
+            (".github/workflows/ci.yml", "    shell: 'python {0}'"),
+            (".github/workflows/ci.yml", "    script: [\"python3\", \"-c\", \"1\"]"),
+            ("justfile", "test:\n    python3 -c 1"),
+            ("CMakeLists.txt", "execute_process(COMMAND python3 -c 1)"),
+            ("tools/web/package.json", "  \"scripts\": {\"t\": \"python3 -c 1\"}"),
+            ("build/x.cmake", "add_custom_command(COMMAND ${PY} gen.py)"),
+        ] {
+            fails(&range().add(p, format!("{l}\n")), "shell line");
+        }
+        passes(
+            &range().add("justfile", "test:\n    cargo test\n").add("tools/web/package.json", "{\"scripts\": {\"t\": \"cargo test\"}}\n"),
+        );
+    }
+
+    /// review round 3 item 1: a glob in a command word, or one that could expand to an interpreter, fails.
+    #[test]
+    fn globs_cannot_name_an_interpreter() {
+        for l in [
+            "/usr/bin/pyth?n3 -c 1",
+            "/usr/bin/py*3 -c 1",
+            "/usr/bin/pyth[o]n3 -c 1",
+            "/usr/bin/n?de -e 1",
+            "/usr/bin/pyth{o,}n3 -c 1",
+            "sudo -u root /usr/bin/n?de -e 1",
+            "bash -c '/usr/bin/n[o]de -e 1'",
+            "ls; ./tool* x",
+        ] {
+            sh_fails(l);
+        }
+        passes(&range().modify("tools/run.sh", format!("{}ls src/*.c\n[ -f x ] && ls\n", lines(3))));
+        passes(&range().add(".github/workflows/ci.yml", "on:\n  push:\n    branches: [main]\n"));
+    }
+
+    /// review round 3 item 2: backslash-continued lines are joined before judging.
+    #[test]
+    fn continued_lines_are_judged_joined() {
+        fails(&range().modify("tools/run.sh", format!("{}echo hi; pyt\\\nhon3 -c 'print(1)'\n", lines(3))), "shell line");
+        fails(&range().modify("tools/run.sh", format!("{}no\\\nde -e 1\n", lines(3))), "shell line");
+        passes(&range().modify("tools/run.sh", format!("{}cargo build \\\n  --release\n", lines(3))));
+    }
+
+    /// review round 3 item 3: any `<<` on an added line fails (a heredoc can write and run a script), and a comment
+    /// gets no cover (a `#` may sit inside a string that spans lines).
+    #[test]
+    fn heredocs_and_comments_naming_an_interpreter_fail() {
+        let body = "cat > /tmp/x <<'EOF'\n#!/usr/bin/env python3\nprint(1)\nEOF\nchmod +x /tmp/x; /tmp/x\n";
+        fails(&range().modify("tools/run.sh", format!("{}{body}", lines(3))), "heredoc");
+        sh_fails("cat <<< x");
+        sh_fails("echo \"a\n#\"; node -e 1");
+        sh_fails("ls # then node -e 1");
+        sh_fails("ls # $(x)");
+        passes(&range().modify("tools/run.sh", format!("{}ls # list the build\n", lines(3))));
+    }
+
+    /// 048g review: Makefiles and CI / YAML files are command lines too.
+    #[test]
+    fn makefiles_and_yaml_run_commands() {
+        for (p, l) in [
+            ("Makefile", "\tpython3 -c 1"),
+            ("GNUmakefile", "\t@python3 -c 'x'"),
+            ("build/rules.mk", "\t$(PYTHON) -c x"),
+            (".github/workflows/ci.yml", "      - run: python3 -c 1"),
+            ("ci/job.yaml", "    script: node -e 1"),
+            ("ci/job.yaml", "  - python3 -"),
+        ] {
+            fails(&range().add(p, format!("x:\n{l}\n")), "runs an interpreter");
+        }
+        passes(&range().add("Makefile", "all:\n\tcargo build\n").add(".github/workflows/ci.yml", "jobs:\n  - run: cargo test\n"));
+        // an existing line is not judged again; an added one is
+        let old = || {
+            let mut r = range();
+            r.base = vec![("Makefile", "t:\n\tpython3 -c 1\n".into()), (BASELINE, BASE_LIST.into())];
+            r
+        };
+        passes(&old().modify("Makefile", "t:\n\tpython3 -c 1\n"));
+        fails(&old().modify("Makefile", "t:\n\tpython3 -c 2\n"), "runs an interpreter");
     }
 
     #[test]

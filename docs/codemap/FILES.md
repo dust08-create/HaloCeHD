@@ -350,12 +350,10 @@
   expression, build_badges, validate_flow, source_script, page_data, render, MapParser, data_script, read_data, verify_html, main
 - `tools/ctx/commentdiff.py` (106 lines): !/usr/bin/env python3
   strip_comments, source_tokens, WithoutDocstrings, python_ast, sources, compare, main
-- `tools/ctx/fragcheck.py` (426 lines): !/usr/bin/env python3
-  git, tree, added_notes, living_doc_findings, Sizes, identity, body_hash, param_types, same_params, new_items, resource_key, gate_resources, resource_kind, gpu_sites, compare, report, main
+- `tools/ctx/fragcheck.py` (145 lines): !/usr/bin/env python3
+  Sizes
 - `tools/ctx/pack.py` (313 lines): !/usr/bin/env python3
   terms, query_terms, numbered, leading, file_header, read_text, file_brief, py_defs, c_defs, md_defs, brief_for, resolve, repo_files, ops_sections, build_pack, main
-- `tools/ctx/refcheck.py` (149 lines): !/usr/bin/env python3
-  authored_files, fixture_paths, prose_text, references, check, main
 - `tools/ctx/rules_gate.py` (129 lines): !/usr/bin/env python3
   row, rd, strip_comments
 - `tools/fr_guards.py` (27 lines): Task 053 GUARD linker layout: bracket EVERY writable C object, including function statics.
@@ -390,8 +388,8 @@
   S, agent, peek, r32, w32, state, main
 - `tools/seam_count.py` (431 lines): !/usr/bin/env python3
   Blob, bsp_entries, shader_info, parse_bsp, partition, build_model, sizes, count_bsp, scripts, triggers, mapres, fmt, graph, summarize
-- `tools/seam_gen.py` (550 lines): !/usr/bin/env python3
-  vsh, p1_words, carr, generate, main
+- `tools/seam_gen.py` (102 lines): !/usr/bin/env python3
+  vsh, p1_words, carr, generate
 - `tools/seam_slog.py` (18 lines): !/usr/bin/env python3
 
 - `tools/soak.py` (302 lines): !/usr/bin/env python3

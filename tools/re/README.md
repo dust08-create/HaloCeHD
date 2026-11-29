@@ -41,10 +41,10 @@ defaults to reviewed with source evidence (q_ stays provisional). The Java consu
 accepts the same formats and skips provisional rows. The authored ledger must pass:
 
 ```sh
-python3 tools/re/re.py lint
+(cd gate && cargo run --release -p gate -- check relint)   # or python3 tools/re/re.py lint, which runs it
 ```
 
-Lint needs no Ghidra export. It rejects duplicate addresses, names reused across
+Lint (Rust since 048g, gate/crates/checks/src/relint.rs) needs no Ghidra export. It rejects duplicate addresses, names reused across
 addresses, invalid trust/kind, empty evidence, and addresses without exactly eight
 hex digits (optional `0x`). Every named absolute address macro in `src/stock/stock.h`
 must have a ledger row; member offsets do not count. New header-only findings start

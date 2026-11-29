@@ -6,7 +6,7 @@ flavour(s) it supports, in parallel, with one summary table.
 usage: python3 tests/run_all.py --release v2.15-gov11b --telem v2.15-telem96 [--study v2.15-study96] [--playtest v2.15-play1] [--ptagent v2.15-pta1]
                                 [-j 4] [--timeout 1200] [--suites fps,perf,...] [--log-dir DIR]
                                 [--res-ref builds/old/.../v2.2-xxx.xbe] [--ui-map re/maps/ui.map]
-                                [--tier full|quick] [--list]   (--tier quick: pre-merge subset, see HEAVY; --list: print the pairs and exit)
+                                [--tier full|quick] [--list]   (--tier quick: fast subset, see HEAVY; --list: print the pairs and exit)
 
 A build is a tag (builds/<tag>.xbe + .map + .syms) or a path to an .xbe. Each run's full output goes to
 <log dir>/<suite>.<flavour>.log; scratch files a suite writes (EMU_OUT) go to <suite>.<flavour>.out/.
@@ -86,7 +86,7 @@ SUITES = {
 # fast jobs: one run each, no build needed (the alloc / stack / hotpath checks moved to the Rust gate, task 048d)
 FAST_JOBS = {'test_uc_prof64': 'tests/test_uc_prof64.py'}
 FAST_JOBS['test_uc_wcread'] = 'tests/test_uc_wcread.py'      # task 044b (#44 rule 4): the guest-read trap on write-combined memory (C hook)
-# --tier quick (task 048c, pre-merge): release + telem only; a HEAVY suite (one run over ~300 s in the 048a gate logs)
+# --tier quick (task 048c, fast): release + telem only; a HEAVY suite (one run over ~300 s in the 048a gate logs)
 # runs on HEAVY_FLAVOUR only. The default 'full' tier is the nightly matrix, unchanged.
 HEAVY = {'gpu', 'contrast', 'seammodel', 'geaa_stress'}
 HEAVY_FLAVOUR = TEL
@@ -178,7 +178,7 @@ def main():
                     help='compare FAILs with a known-failures file (default tests/known_failures.txt): exit 1 only on NEW fails; '
                          'lists known ones that now pass')
     ap.add_argument('--tier', choices=('full', 'quick'), default='full',
-                    help='full (default, nightly): every suite on every flavour it supports. quick (pre-merge): release + telem '
+                    help='full (default, nightly): every suite on every flavour it supports. quick (fast): release + telem '
                          'only, the heavy suites (%s) on telem only' % ', '.join(sorted(HEAVY)))
     ap.add_argument('--list', action='store_true', help='print the suite / flavour pairs --tier would run, then exit (no builds needed)')
     a = ap.parse_args()

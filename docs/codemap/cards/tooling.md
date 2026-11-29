@@ -1,6 +1,6 @@
 # tooling
 
-Build images and inspect source, tests, captures and retail knowledge (`tools/README.md`). Provide deterministic code maps and cited context (`codemap.build_index`, `pack.build_pack`); Keep host checks and reference checks runnable without a console (`refcheck.check`).
+Build images and inspect source, tests, captures and retail knowledge (`tools/README.md`). Provide deterministic code maps and cited context (`codemap.build_index`, `pack.build_pack`); Keep host checks and reference checks runnable without a console (`gate/crates/checks/src/refcheck.rs`).
 
 State: host-only. verification not recorded.
 Release cave: <span title="0 bytes">0 B</span> (includes alignment).
@@ -25,7 +25,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `rt_globals_arena` — rt_globals_arena: checks that all render-target globals point to the expected arena headers (tests/emu_arena.py:296)
 - `run_wb` — run_wb: runs the emulated render-stage wrapper up to its common path and reads the result flag (tests/emu_arena.py:218)
 - `slots` — slots: reads the arena&#x27;s slot offsets, sizes and live-phase masks (tests/emu_arena.py:125)
-- 1380 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- 1357 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 

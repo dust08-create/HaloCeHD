@@ -170,7 +170,8 @@ pub fn load(tree: &Path) -> Result<(Table, Modules), String> {
     let text = fs::read_to_string(tree.join(TABLE)).map_err(|e| format!("{TABLE}: {e}"))?;
     let t = parse(&text)?;
     let modules = codemap::descr::modules(tree).map_err(|e| format!("{MODULES}: {e}"))?;
-    let bad = validate(&t, &on_disk(tree)?, &modules);
+    let mut bad = validate(&t, &on_disk(tree)?, &modules);
+    bad.extend(loads_stale(tree, LOAD_SITES));
     if bad.is_empty() { Ok((t, modules)) } else { Err(bad.join("; ")) }
 }
 
@@ -183,17 +184,45 @@ static FROM: LazyLock<Regex> =
 static JOIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"os\.path\.join\(").expect("join"));
 static SLASH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"[\w)\]]\s*((?:/\s*['"][\w.-]+['"]\s*)+)"#).expect("slash"));
 static PIECE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^\s*['"]([\w./-]+)['"]\s*$"#).expect("piece"));
-static COMPILE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|[^\w.])(?:exec|compile)\(").expect("compile"));
-/// Loaders the scan cannot follow: any use fails closed.
-const OPAQUE: [&str; 5] = ["__import__(", "runpy", "spec_from_file_location", "SourceFileLoader", "load_source"];
+/// Every exec / compile / eval word, quoted, an attribute or a name.
+static EXEC_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:exec|compile|eval)\b").expect("exec word"));
+/// Loaders the scan cannot follow: any mention fails closed (`__import__` spelled any way, `getattr(builtins,
+/// '__import__')` included).
+const OPAQUE: [&str; 11] = [
+    "__import__",
+    "runpy",
+    "spec_from_file_location",
+    "SourceFileLoader",
+    "load_source",
+    "module_from_spec",
+    "exec_module",
+    "load_module",
+    "InteractiveInterpreter",
+    "InteractiveConsole",
+    "pythonapi",
+];
 
-/// The text inside the parentheses that open at `open` (the byte after `(`), balanced; None when unbalanced.
+/// The text inside the parentheses that open at `open` (the byte after `(`), balanced, brackets inside quoted
+/// strings not counted; None when unbalanced.
 fn call_args(text: &str, open: usize) -> Option<&str> {
     let mut depth = 1usize;
+    let mut quote: Option<char> = None;
+    let mut esc = false;
     for (i, ch) in text[open..].char_indices() {
+        if let Some(q) = quote {
+            match ch {
+                _ if esc => esc = false,
+                '\\' => esc = true,
+                '\n' => return None,
+                _ if ch == q => quote = None,
+                _ => {}
+            }
+            continue;
+        }
         match ch {
-            '(' | '[' => depth += 1,
-            ')' | ']' => {
+            '\'' | '"' => quote = Some(ch),
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => {
                 depth -= 1;
                 if depth == 0 {
                     return Some(&text[open..open + i]);
@@ -205,6 +234,115 @@ fn call_args(text: &str, open: usize) -> Option<&str> {
     None
 }
 
+/// The top-level comma-separated arguments of a call's argument text (commas inside brackets or strings kept).
+fn split_args(args: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let (mut depth, mut start) = (0i32, 0usize);
+    let mut quote: Option<char> = None;
+    let mut esc = false;
+    for (i, ch) in args.char_indices() {
+        if let Some(q) = quote {
+            match ch {
+                _ if esc => esc = false,
+                '\\' => esc = true,
+                _ if ch == q => quote = None,
+                _ => {}
+            }
+            continue;
+        }
+        match ch {
+            '\'' | '"' => quote = Some(ch),
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            ',' if depth == 0 => {
+                out.push(&args[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&args[start..]);
+    out
+}
+
+static IDENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z_]\w*$").expect("ident"));
+
+/// The right-hand sides of the plain assignments `NAME = ...` in `text` (one line each), the ones that derive the
+/// name from itself (`src = src.replace(...)`) left out; None when the name is never assigned from anything else.
+fn assignments<'a>(text: &'a str, name: &str) -> Option<Vec<&'a str>> {
+    let lhs = Regex::new(&format!(r"(?m)(?:^|;)[ \t]*{name}[ \t]*=([^=\n][^\n]*)")).ok()?;
+    let own = Regex::new(&format!(r"\b{name}\b")).ok()?;
+    let rhs: Vec<&str> = lhs.captures_iter(text).filter_map(|c| c.get(1)).map(|g| g.as_str().trim()).filter(|r| !own.is_match(r)).collect();
+    (!rhs.is_empty()).then_some(rhs)
+}
+
+/// The one literal `.py` path an expression names: a name resolved through its assignments, a literal join or a
+/// quoted literal (`with_name('x.py')` included). None when it names none, several, or a computed one.
+fn py_path(text: &str, e: &str, depth: u8) -> Option<String> {
+    let e = e.trim();
+    if depth > 4 {
+        return None;
+    }
+    if IDENT.is_match(e) {
+        let found: BTreeSet<Option<String>> = assignments(text, e)?.into_iter().map(|r| py_path(text, r, depth + 1)).collect();
+        return if found.len() == 1 { found.into_iter().next().flatten() } else { None };
+    }
+    let joins: Vec<String> = literal_joins(e).into_iter().filter(|l| is_py(l)).collect();
+    let lits: BTreeSet<String> = if joins.is_empty() {
+        FILE_LIT.captures_iter(e).map(|c| c[1].to_owned()).filter(|l| is_py(l)).collect()
+    } else {
+        joins.into_iter().collect()
+    };
+    if lits.len() == 1 { lits.into_iter().next() } else { None }
+}
+
+/// The literal `.py` file whose source an `exec(` / `compile(` first argument is: `open(P).read()...`,
+/// `Path(...).with_name('x.py').read_text()...`, `compile(<one of these>, ...)`, or a name assigned one of these
+/// (and otherwise only derived from itself). None for anything else.
+fn exec_source(text: &str, e: &str, depth: u8) -> Option<String> {
+    let e = e.trim();
+    if depth > 4 {
+        return None;
+    }
+    if let Some(rest) = e.strip_prefix("compile(") {
+        return exec_source(text, split_args(call_args(rest, 0)?)[0], depth + 1);
+    }
+    if IDENT.is_match(e) {
+        let found: BTreeSet<Option<String>> = assignments(text, e)?.into_iter().map(|r| exec_source(text, r, depth + 1)).collect();
+        return if found.len() == 1 { found.into_iter().next().flatten() } else { None };
+    }
+    if let Some(rest) = e.strip_prefix("open(") {
+        return py_path(text, split_args(call_args(rest, 0)?)[0], depth + 1);
+    }
+    if e.starts_with("Path(") {
+        return py_path(text, &e[..e.find(".read_text(")?], depth + 1);
+    }
+    None
+}
+
+/// The data paths `X + '/a/b.json'` built with `+` and literal pieces (a computed tail is not listed), each with
+/// whether it is the path of an `open(..., 'w')` the file writes.
+fn plus_paths(text: &str) -> Vec<(String, bool)> {
+    let mut out = Vec::new();
+    for c in PLUS.captures_iter(text) {
+        let whole = c.get(1).expect("group");
+        let after = &text[whole.end()..];
+        if after.trim_start().starts_with('+') {
+            continue;
+        }
+        let joined: String = STR_LIT.captures_iter(whole.as_str()).filter_map(|x| x.get(1)).map(|g| g.as_str()).collect();
+        if !joined.contains('/') || !DATA_PATH.is_match(joined.trim_start_matches('/')) {
+            continue;
+        }
+        out.push((joined.trim_start_matches('/').to_owned(), WRITE_MODE.is_match(after)));
+    }
+    out
+}
+static PLUS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"[\w)\]]\s*((?:\+\s*['"][\w./-]+['"]\s*)+)"#).expect("plus"));
+static DATA_PATH: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?:[\w.-]+/)*[\w.-]+\.(?:py|json|tsv|txt|csv|c|h|inc|asm|bin|ini)$").expect("data"));
+static WRITE_MODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^\s*,\s*['"][wax]"#).expect("mode"));
+
 /// The literal path pieces of each `os.path.join(...)` and `Path(...) / 'a' / 'b'` in `text`, joined: only the
 /// literal arguments, in order (the base expression, `__file__` or a root variable, is not literal). A join with a
 /// computed last argument is not listed.
@@ -212,21 +350,7 @@ fn literal_joins(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     for m in JOIN.find_iter(text) {
         let Some(args) = call_args(text, m.end()) else { continue };
-        let mut pieces = Vec::new();
-        let mut depth = 0i32;
-        let mut cur = String::new();
-        for ch in args.chars().chain(std::iter::once(',')) {
-            match ch {
-                '(' | '[' => depth += 1,
-                ')' | ']' => depth -= 1,
-                ',' if depth == 0 => {
-                    pieces.push(std::mem::take(&mut cur));
-                    continue;
-                }
-                _ => {}
-            }
-            cur.push(ch);
-        }
+        let pieces = split_args(args);
         let lits: Vec<Option<String>> = pieces.iter().map(|p| PIECE.captures(p).map(|c| c[1].to_owned())).collect();
         if lits.last().is_some_and(Option::is_some) {
             out.push(lits.into_iter().flatten().collect::<Vec<_>>().join("/"));
@@ -238,8 +362,8 @@ fn literal_joins(text: &str) -> Vec<String> {
     }
     out
 }
-static IMPORT_MODULE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"import_module\(").expect("import_module"));
-static IMPORT_MODULE_LIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"import_module\(\s*['"]([\w.]+)['"]\s*\)"#).expect("lit"));
+static IMPORT_MODULE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bimport_module\b").expect("import_module"));
+static IMPORT_MODULE_LIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"\bimport_module\(\s*['"]([\w.]+)['"]\s*\)"#).expect("lit"));
 static FILE_LIT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"['"]((?:[\w.-]+/)*[\w.-]+\.(?:py|json|tsv|txt|csv|c|h|inc|asm|bin|ini))['"]"#).expect("file"));
 static PATH_INSERT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"sys\.path\.insert\([^\n;]*").expect("path"));
@@ -261,18 +385,345 @@ fn normal(p: &Path) -> Option<String> {
     Some(out.join("/"))
 }
 
+/// Fails (with the rest of a `{file}...` message) when `text` loads code the scan cannot follow: an opaque loader,
+/// `import_module` other than a call with a literal name, `exec` / `compile` named but not called (`f = exec`), or an
+/// `exec(` / `compile(` whose code is not a literal `.py` file `resolve` finds in the tree.
+fn followable(text: &str, resolve: &dyn Fn(&str) -> Option<String>, path: &str, sites: &[Site]) -> Result<(), String> {
+    let line = |at: usize| text[..at].matches('\n').count() + 1;
+    if let Some(t) = OPAQUE.iter().find(|t| text.contains(*t)) {
+        return Err(format!(" loads code through {t}, which the helper scan cannot follow"));
+    }
+    if IMPORT_MODULE.find_iter(text).count() != IMPORT_MODULE_LIT.find_iter(text).count() {
+        return Err(" uses import_module other than as a call with a literal name, which the helper scan cannot follow".into());
+    }
+    let refuse = |at: usize, w: &str| {
+        Err(format!(":{} uses {w} other than as a call on a literal .py file of the tree, which the helper scan cannot follow", line(at)))
+    };
+    if let Some((at, _, why)) = dynamic_loads(text).into_iter().find(|&(at, kind, _)| !pinned(sites, path, kind, line_at(text, at))) {
+        return Err(format!(":{} {why}, which the helper scan cannot follow (or a reviewed site in emu.rs LOAD_SITES)", line(at)));
+    }
+    // calls first: the only quoted use allowed is a validated compile( call's third argument, exactly 'exec',
+    // 'eval' or 'single' (its byte span, quotes included)
+    let mut modes: Vec<(usize, usize)> = Vec::new();
+    let mut quoted = Vec::new();
+    for m in EXEC_WORD.find_iter(text) {
+        let before = text[..m.start()].chars().next_back();
+        let after = text[m.end()..].chars().next();
+        if matches!(before, Some('\'' | '"')) && before == after {
+            quoted.push(m);
+            continue;
+        }
+        if before == Some('.') {
+            // re.compile is a regex, not code; any other attribute (builtins.exec, x.eval) fails closed
+            let recv = text[..m.start() - 1].rsplit(|c: char| !(c.is_alphanumeric() || c == '_')).next().unwrap_or("");
+            if m.as_str() == "compile" && recv == "re" {
+                continue;
+            }
+            return refuse(m.start(), m.as_str());
+        }
+        let rest = &text[m.end()..];
+        let gap = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+        if !rest[gap..].starts_with('(') {
+            return refuse(m.start(), m.as_str());
+        }
+        let open = m.end() + gap + 1;
+        let Some(args) = call_args(text, open) else { return refuse(m.start(), m.as_str()) };
+        match exec_source(text, split_args(args)[0], 0) {
+            Some(lit) if resolve(&lit).is_some() => {}
+            Some(lit) => return Err(format!(" names {lit}, which is not a file of the tree")),
+            None => return refuse(m.start(), m.as_str()),
+        }
+        if m.as_str() == "compile"
+            && let Some(mode) = split_args(args).get(2)
+        {
+            let lead = mode.len() - mode.trim_start().len();
+            let t = mode.trim();
+            if matches!(t, "'exec'" | "\"exec\"" | "'eval'" | "\"eval\"" | "'single'" | "\"single\"") {
+                // the argument's offset in text: split_args returns sub-slices of args, a sub-slice of text
+                let start = open + (mode.as_ptr() as usize - args.as_ptr() as usize) + lead;
+                modes.push((start, start + t.len()));
+            }
+        }
+    }
+    for m in quoted {
+        if !modes.iter().any(|&(a, b)| a + 1 == m.start() && m.end() + 1 == b) {
+            return refuse(m.start(), m.as_str());
+        }
+    }
+    Ok(())
+}
+
+/// Ways to reach a loader the word scan cannot see, each failing closed, every site reported (kind, then what):
+/// - `mention`: `builtins` / `__builtins__`, `zipimport`, `pickle` / `marshal` / `dill` loads, `Unpickler`;
+/// - `getattr`: a `getattr(` whose name is not one plain string literal, or a literal naming a loader (`'system'`);
+/// - `case`: a loader name built with `.lower()` / `.upper()`;
+/// - `spawn`: a process function (`subprocess.*`, `os.system` / `popen` / `exec*` / `spawn*`) named without a call,
+///   or called with any argument that is not literal (a string, or a list / tuple of strings), with `sys.executable`
+///   or a literal naming an interpreter or shell, or with a keyword outside [`SPAWN_KW`];
+/// - `module`: a loader module ([`LOADER_MOD`]) imported under another name, a loader name or `*` imported from one
+///   (`from os import system`, `from pickle import loads`), one of its dunder attributes, or the module used bare
+///   (`m = subprocess`, `sys.modules['os']`).
+///
+/// Returns (byte offset, kind, what).
+fn dynamic_loads(text: &str) -> Vec<(usize, &'static str, String)> {
+    let mut out = Vec::new();
+    for word in ["builtins", "zipimport", "pickle.load", "marshal.load", "cPickle", "dill.load", "Unpickler"] {
+        out.extend(text.match_indices(word).map(|(at, _)| (at, "mention", format!("mentions {word}"))));
+    }
+    for m in GETATTR.find_iter(text) {
+        let name = call_args(text, m.end()).map(split_args).and_then(|a| a.get(1).map(|s| s.trim().to_owned()));
+        match name {
+            Some(n) if PLAIN_STR.is_match(&n) => {
+                if LOADER_NAME.is_match(&n[1..n.len() - 1]) {
+                    out.push((m.start(), "getattr", format!("calls getattr( with the loader name {n}")));
+                }
+            }
+            _ => out.push((m.start(), "getattr", "calls getattr( with a computed name".into())),
+        }
+    }
+    let mut at = 0;
+    for l in text.split_inclusive('\n') {
+        if (l.contains(".lower()") || l.contains(".upper()")) && CASE_LOADER.is_match(l) {
+            out.push((at, "case", "builds a loader name with .lower() / .upper()".into()));
+        }
+        at += l.len();
+    }
+    for m in SPAWN.find_iter(text) {
+        let rest = &text[m.end()..];
+        let gap = rest.len() - rest.trim_start_matches([' ', '\t']).len();
+        let why = if rest[gap..].starts_with('(') {
+            call_args(text, m.end() + gap + 1).map_or(Some("an unbalanced call"), spawn_args)
+        } else {
+            Some("no call (the function is passed around or replaced)")
+        };
+        if let Some(why) = why {
+            out.push((m.start(), "spawn", format!("starts a process ({}) with {why}", m.as_str())));
+        }
+    }
+    out.extend(module_uses(text));
+    out
+}
+
+/// Why a process call's arguments are not plainly literal, or None: every positional argument is a string literal or a
+/// list / tuple of them, none names an interpreter or shell (or `-c` code through one), no `sys.executable`, and
+/// keywords only from [`SPAWN_KW`].
+fn spawn_args(args: &str) -> Option<&'static str> {
+    if PY_WORD.is_match(args) {
+        return Some("sys.executable or a literal naming a Python interpreter");
+    }
+    for a in split_args(args).into_iter().map(str::trim).filter(|a| !a.is_empty()) {
+        if let Some(c) = KEYWORD.captures(a) {
+            if !SPAWN_KW.contains(&&c[1]) {
+                return Some("a keyword argument outside the plain ones (executable=, shell=, env= ...)");
+            }
+            continue;
+        }
+        let items: Vec<&str> = match (a.as_bytes()[0], a.as_bytes()[a.len() - 1]) {
+            (b'[', b']') | (b'(', b')') if a.len() >= 2 => {
+                split_args(&a[1..a.len() - 1]).into_iter().map(str::trim).filter(|s| !s.is_empty()).collect()
+            }
+            _ => vec![a],
+        };
+        if !items.iter().all(|s| PLAIN_STR.is_match(s)) {
+            return Some("an argument that is not literal");
+        }
+        if items.iter().any(|s| s[1..s.len() - 1].split_whitespace().any(|w| SPAWN_INTERP.is_match(w.rsplit('/').next().unwrap_or(w)))) {
+            return Some("a literal naming an interpreter or shell");
+        }
+    }
+    None
+}
+
+/// The `module` hits of [`dynamic_loads`]: each use of a [`LOADER_MOD`] name must be an attribute (`os.path`, not a
+/// dunder) or a plain `import m` / `from m import name` statement; an alias, a loader name or `*` from it, a bare use
+/// fails.
+fn module_uses(text: &str) -> Vec<(usize, &'static str, String)> {
+    let mut out = Vec::new();
+    for m in LOADER_MOD.find_iter(text) {
+        let (s, e, name) = (m.start(), m.end(), m.as_str());
+        if text[..s].ends_with('.') {
+            continue; // an attribute of something else (`x.os`)
+        }
+        if let Some(attr) = text[e..].strip_prefix('.') {
+            if attr.starts_with("__") {
+                out.push((s, "module", format!("reaches a dunder attribute of {name}")));
+            }
+            continue;
+        }
+        let ls = text[..s].rfind(['\n', ';']).map_or(0, |i| i + 1);
+        let le = text[e..].find(['\n', ';']).map_or(text.len(), |i| e + i);
+        let stmt = text[ls..le].trim();
+        let why = if let Some(items) = stmt.strip_prefix("import ") {
+            items
+                .split(',')
+                .map(str::split_whitespace)
+                .any(|mut w| w.next() == Some(name) && w.next().is_some())
+                .then(|| format!("imports {name} under another name"))
+        } else if let Some((from, names)) = stmt.strip_prefix("from ").and_then(|r| r.split_once(" import ")) {
+            let from = from.trim();
+            if from != name && !from.starts_with(&format!("{name}.")) {
+                Some(format!("imports a name {name} from {from}"))
+            } else {
+                let bad = names
+                    .split(',')
+                    .filter_map(|n| n.trim_matches(|c: char| c == '(' || c == ')' || c.is_whitespace()).split_whitespace().next())
+                    .find(|n| *n == "*" || LOADER_NAME.is_match(n) || (name != "os" && name != "importlib" && !SAFE_FROM.contains(n)));
+                bad.map(|n| format!("imports the loader name {n} from {from}"))
+            }
+        } else {
+            Some(format!("uses the module {name} bare (an alias, an argument, a string)"))
+        };
+        if let Some(why) = why {
+            out.push((s, "module", why));
+        }
+    }
+    out
+}
+
+/// A dynamic-load site the scan allows after review: (path, kind, the hit's line trimmed, why). Any hit not pinned
+/// here fails; an entry that matches no hit fails the emu table (stale). Being Rust, a new entry is reviewed code.
+pub type Site = (&'static str, &'static str, &'static str, &'static str);
+
+/// The reviewed sites (048g).
+pub const LOAD_SITES: &[Site] = &[
+    (
+        "tests/emu_d3d_rt.py",
+        "getattr",
+        "lhfp = [UC_X86_REG_FPCW, UC_X86_REG_FPSW, UC_X86_REG_FPTAG] + [getattr(sys.modules['unicorn.x86_const'], 'UC_X86_REG_FP%d' % j) for j in range(8)]",
+        "unicorn register constants by name; loads no code",
+    ),
+    (
+        "tests/uc_native.py",
+        "spawn",
+        "try: p = subprocess.run([cc, '-O2', '-shared', '-fPIC', '-o', tmp, src], capture_output=True, text=True)",
+        "builds the native helper with the C compiler; runs no Python",
+    ),
+];
+
+/// The trimmed line of `text` holding byte `at`.
+fn line_at(text: &str, at: usize) -> &str {
+    let s = text[..at].rfind('\n').map_or(0, |i| i + 1);
+    let e = text[at..].find('\n').map_or(text.len(), |i| at + i);
+    text[s..e].trim()
+}
+
+/// Whether a hit of `kind` on `line` of `path` is a pinned site.
+fn pinned(sites: &[Site], path: &str, kind: &str, line: &str) -> bool {
+    sites.iter().any(|s| s.0 == path && s.1 == kind && s.2 == line)
+}
+
+/// Every site still matches a hit (the list cannot keep a stale allowance).
+fn loads_stale(tree: &Path, sites: &[Site]) -> Vec<String> {
+    sites
+        .iter()
+        .filter(|s| {
+            !fs::read_to_string(tree.join(s.0))
+                .is_ok_and(|t| dynamic_loads(&t).iter().any(|&(at, kind, _)| kind == s.1 && line_at(&t, at) == s.2))
+        })
+        .map(|s| format!("emu.rs LOAD_SITES: {} {} matches no hit: drop the entry", s.0, s.1))
+        .collect()
+}
+static GETATTR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bgetattr\s*\(").expect("getattr"));
+static PLAIN_STR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^(?:'[^'\\]*'|"[^"\\]*")$"#).expect("plain str"));
+static CASE_LOADER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\b(?:getattr|import|__import__|exec|eval|compile|import_module|loader|globals|locals|vars)\b").expect("case")
+});
+static SPAWN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"\b(?:subprocess\.(?:run|call|check_call|check_output|Popen|getoutput|getstatusoutput)|os\.(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*|startfile))\b",
+    )
+    .expect("spawn")
+});
+/// Names that load code or start a process, as a `getattr` literal or a from-import name.
+static LOADER_NAME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^(?:exec\w*|eval|compile|__import__|import_module|reload|system|popen|spawn\w*|posix_spawn\w*|startfile|run|call|check_call|check_output|Popen|getoutput|getstatusoutput|load|loads|Unpickler|run_path|run_module|load_module|module_from_spec|spec_from_file_location)$",
+    )
+    .expect("loader name")
+});
+/// Modules whose uses [`module_uses`] checks.
+static LOADER_MOD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\b(?:subprocess|os|pickle|cPickle|marshal|dill|shelve|importlib|runpy|zipimport|builtins|__builtin__)\b")
+        .expect("loader mod")
+});
+/// What a non-`os`, non-`importlib` loader module may give by a from-import: subprocess's constants and exceptions.
+const SAFE_FROM: [&str; 7] = ["PIPE", "DEVNULL", "STDOUT", "CalledProcessError", "TimeoutExpired", "CompletedProcess", "SubprocessError"];
+/// Process-call keywords that cannot change what runs.
+const SPAWN_KW: [&str; 14] = [
+    "check",
+    "cwd",
+    "capture_output",
+    "text",
+    "stdout",
+    "stderr",
+    "stdin",
+    "timeout",
+    "input",
+    "encoding",
+    "errors",
+    "universal_newlines",
+    "close_fds",
+    "bufsize",
+];
+static KEYWORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([A-Za-z_]\w*)\s*=[^=]").expect("keyword"));
+static PY_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)python|pypy|jython|sys\.executable").expect("py word"));
+/// Interpreters, shells and command runners a literal argv must not name.
+static SPAWN_INTERP: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:py|node|nodejs|perl|ruby|php|lua|luajit|deno|bun|pwsh|powershell|tclsh|sh|bash|dash|zsh|ksh|csh|tcsh|fish|cmd|cmd\.exe|env|xargs|sudo|nohup|timeout|eval|exec)$")
+        .expect("spawn interp")
+});
+
 /// The repository files a suite loads, itself included: Python modules it imports that exist in the tree (searched
 /// in the importing file's directory, tests/, tools/, the root and the directories its `sys.path.insert` lines name;
 /// `from P import x` also tries the module P.x, relative imports search the package), every quoted path literal and
 /// every `os.path.join(...)` / `Path / 'a' / 'b'` with literal pieces that names an existing file (the
 /// `exec(open(os.path.join(..., 'emu_res.py')))` harness, fixtures), and so on transitively through each Python file
-/// found. Third-party and standard modules are not in the tree and are not followed.
+/// found, and every `X + '/a/b.json'` data path. Third-party and standard modules are not in the tree and are not
+/// followed.
 ///
 /// # Errors
-/// A file of the closure cannot be read, a `.py` literal or literal join names no file, or a file loads code in a way
-/// the scan cannot follow: `__import__`, `runpy`, `spec_from_file_location`, `SourceFileLoader`, `load_source`,
-/// `import_module` of a computed name, `exec(` / `compile(` in a file that names no `.py` file of the tree.
+/// The modules a file imports, as (module path, search dirs): absolute imports search `dirs`, relative ones
+/// (`from . import x`) the package.
+fn module_refs(text: &str, dir: &Path, dirs: &[PathBuf]) -> Vec<(String, Vec<PathBuf>)> {
+    let mut mods: Vec<(String, Vec<PathBuf>)> = Vec::new();
+    for c in IMPORT.captures_iter(text) {
+        mods.extend(c[1].split(',').filter_map(|p| p.split_whitespace().next()).map(|m| (m.to_owned(), dirs.to_vec())));
+    }
+    for c in FROM.captures_iter(text) {
+        let (pkg, names) = (&c[1], &c[2]);
+        let dots = pkg.len() - pkg.trim_start_matches('.').len();
+        let search = if dots == 0 {
+            dirs.to_vec()
+        } else {
+            let mut d = dir.to_path_buf();
+            for _ in 1..dots {
+                d.push("..");
+            }
+            vec![d]
+        };
+        let pkg = pkg.trim_start_matches('.');
+        if !pkg.is_empty() {
+            mods.push((pkg.to_owned(), search.clone()));
+        }
+        // `from tools import x`: x may be a module of the package
+        for n in names.split(',').filter_map(|p| p.split_whitespace().next()).filter(|n| *n != "*") {
+            mods.push((if pkg.is_empty() { n.to_owned() } else { format!("{pkg}.{n}") }, search.clone()));
+        }
+    }
+    mods.extend(IMPORT_MODULE_LIT.captures_iter(text).map(|c| (c[1].to_owned(), dirs.to_vec())));
+    mods
+}
+
+/// A file of the closure cannot be read, a `.py` literal or literal join names no file, a `+` data path is neither a
+/// file of the tree nor one the file writes (`open(..., 'w')`), or a file loads code in a way the scan cannot follow:
+/// `__import__`, `runpy`, `spec_from_file_location`, `SourceFileLoader`, `load_source`, any `import_module` that is
+/// not a call with a literal name, an `exec(` / `compile(` whose code is not a literal `.py` file of the tree.
 pub fn closure(tree: &Path, suite: &str) -> Result<BTreeSet<String>, String> {
+    closure_with(tree, suite, LOAD_SITES)
+}
+
+/// [`closure`] with the given reviewed dynamic-load sites.
+fn closure_with(tree: &Path, suite: &str, sites: &[Site]) -> Result<BTreeSet<String>, String> {
     let mut done = BTreeSet::new();
     let mut todo = vec![suite.to_owned()];
     while let Some(f) = todo.pop() {
@@ -298,34 +749,7 @@ pub fn closure(tree: &Path, suite: &str) -> Result<BTreeSet<String>, String> {
                 }
             }
         }
-        // (module path, search dirs): absolute imports search `dirs`, relative ones (`from . import x`) the package
-        let mut mods: Vec<(String, Vec<PathBuf>)> = Vec::new();
-        for c in IMPORT.captures_iter(&text) {
-            mods.extend(c[1].split(',').filter_map(|p| p.split_whitespace().next()).map(|m| (m.to_owned(), dirs.clone())));
-        }
-        for c in FROM.captures_iter(&text) {
-            let (pkg, names) = (&c[1], &c[2]);
-            let dots = pkg.len() - pkg.trim_start_matches('.').len();
-            let search = if dots == 0 {
-                dirs.clone()
-            } else {
-                let mut d = dir.clone();
-                for _ in 1..dots {
-                    d.push("..");
-                }
-                vec![d]
-            };
-            let pkg = pkg.trim_start_matches('.');
-            if !pkg.is_empty() {
-                mods.push((pkg.to_owned(), search.clone()));
-            }
-            // `from tools import x`: x may be a module of the package
-            for n in names.split(',').filter_map(|p| p.split_whitespace().next()).filter(|n| *n != "*") {
-                mods.push((if pkg.is_empty() { n.to_owned() } else { format!("{pkg}.{n}") }, search.clone()));
-            }
-        }
-        mods.extend(IMPORT_MODULE_LIT.captures_iter(&text).map(|c| (c[1].to_owned(), dirs.clone())));
-        for (m, search) in &mods {
+        for (m, search) in &module_refs(&text, &dir, &dirs) {
             let rel: PathBuf = m.split('.').collect();
             let hit = search.iter().find_map(|d| {
                 [d.join(&rel).with_extension("py"), d.join(&rel).join("__init__.py")]
@@ -337,7 +761,13 @@ pub fn closure(tree: &Path, suite: &str) -> Result<BTreeSet<String>, String> {
                 todo.push(p);
             }
         }
-        let mut py_lits = 0;
+        let resolve = |lit: &str| {
+            let mut cands: Vec<PathBuf> = vec![dir.join(lit), PathBuf::from(lit)];
+            if !lit.contains('/') {
+                cands.extend(dirs.iter().map(|d| d.join(lit)));
+            }
+            cands.iter().filter_map(|p| normal(p)).find(|p| tree.join(p).is_file())
+        };
         // joins first: the last piece of a join that resolves is not also a bare literal to resolve
         let lits: Vec<String> = literal_joins(&text).into_iter().chain(FILE_LIT.captures_iter(&text).map(|c| c[1].to_owned())).collect();
         let mut joined_last: BTreeSet<String> = BTreeSet::new();
@@ -345,13 +775,8 @@ pub fn closure(tree: &Path, suite: &str) -> Result<BTreeSet<String>, String> {
             if joined_last.contains(lit) {
                 continue;
             }
-            let mut cands: Vec<PathBuf> = vec![dir.join(lit), PathBuf::from(lit)];
-            if !lit.contains('/') {
-                cands.extend(dirs.iter().map(|d| d.join(lit)));
-            }
-            match cands.iter().filter_map(|p| normal(p)).find(|p| tree.join(p).is_file()) {
+            match resolve(lit) {
                 Some(p) => {
-                    py_lits += usize::from(is_py(lit));
                     if let Some((_, last)) = lit.rsplit_once('/') {
                         joined_last.insert(last.to_owned());
                     }
@@ -361,17 +786,19 @@ pub fn closure(tree: &Path, suite: &str) -> Result<BTreeSet<String>, String> {
                 None => {} // a directory, an output name or a path on the console
             }
         }
-        if let Some(t) = OPAQUE.iter().find(|t| text.contains(*t)) {
-            return Err(format!("{suite}: {f} loads code through {t}, which the helper scan cannot follow"));
+        // `X + '/a/b.json'`: resolved, or a file this one writes; anything else fails closed
+        let plus = plus_paths(&text);
+        let written: BTreeSet<&str> = plus.iter().filter(|(_, w)| *w).map(|(p, _)| p.as_str()).collect();
+        for (p, _) in &plus {
+            match resolve(p) {
+                Some(hit) => todo.push(hit),
+                None if written.contains(p.as_str()) => {}
+                None => {
+                    return Err(format!("{suite}: {f} builds the path {p} with +, which is not a file of the tree nor a file it writes"));
+                }
+            }
         }
-        if IMPORT_MODULE.find_iter(&text).count() != IMPORT_MODULE_LIT.find_iter(&text).count() {
-            return Err(format!("{suite}: {f} calls import_module with a computed name, which the helper scan cannot follow"));
-        }
-        if COMPILE.is_match(&text) && py_lits == 0 {
-            return Err(format!(
-                "{suite}: {f} calls exec( / compile( without naming a .py file of the tree, which the helper scan cannot follow"
-            ));
-        }
+        followable(&text, &resolve, &f, sites).map_err(|e| format!("{suite}: {f}{e}"))?;
     }
     Ok(done)
 }
@@ -604,16 +1031,27 @@ fn probe(dir: &Path, argv: &[&str]) -> String {
         .map_or_else(|| "none".to_owned(), |o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
 }
 
-/// The host side a suite result depends on: the Python version, the unicorn and capstone packages (name, version,
-/// location from `pip show`), the C compiler `uc_native` picks (`$CC`, cc, gcc: its first `--version` line) and the
+/// What the interpreter the suites run under imports: each package's version and file, one line each.
+const PKGS: &str = "import sys, unicorn, capstone; print(sys.version.split()[0]); \
+    print('unicorn', unicorn.__version__, unicorn.__file__); print('capstone', capstone.__version__, capstone.__file__)";
+
+/// The unicorn and capstone the suites import, read from the interpreter itself (`python3 -c "import unicorn,
+/// capstone"`); an error when it cannot say, so a run is never keyed on an unknown emulator.
+fn packages(tree: &Path, python: &str) -> Result<String, String> {
+    let out = probe(tree, &[python, "-c", PKGS]);
+    let ok = out.lines().count() == 3 && out.lines().skip(1).all(|l| l.split(' ').count() >= 3);
+    if ok { Ok(out) } else { Err(format!("cannot read the unicorn and capstone versions through {python} (got {out:?})")) }
+}
+
+/// The host side a suite result depends on: the Python version, the unicorn and capstone versions and files the
+/// interpreter imports, the C compiler `uc_native` picks (`$CC`, cc, gcc: its first `--version` line) and the
 /// `EMU_NATIVE` / `CC` settings. One line per item.
-fn toolchain(tree: &Path) -> String {
-    let py = probe(tree, &["python3", "--version"]);
-    let pkgs: Vec<String> = probe(tree, &["python3", "-m", "pip", "show", "unicorn", "capstone"])
-        .lines()
-        .filter(|l| l.starts_with("Name:") || l.starts_with("Version:") || l.starts_with("Location:"))
-        .map(str::to_owned)
-        .collect();
+///
+/// # Errors
+/// The interpreter cannot import unicorn and capstone, or does not report their versions.
+fn toolchain(tree: &Path, python: &str) -> Result<String, String> {
+    let py = probe(tree, &[python, "--version"]);
+    let pkgs = packages(tree, python)?;
     let cc_env = std::env::var("CC").unwrap_or_default();
     let cc = [cc_env.as_str(), "cc", "gcc"]
         .iter()
@@ -622,7 +1060,7 @@ fn toolchain(tree: &Path) -> String {
         .find(|v| v != "none")
         .map_or_else(|| "none".to_owned(), |v| v.lines().next().unwrap_or("").to_owned());
     let native = std::env::var("EMU_NATIVE").unwrap_or_else(|_| "1".into());
-    format!("{py}\n{}\ncc {cc}\nCC={cc_env}\nEMU_NATIVE={native}\n", pkgs.join("\n"))
+    Ok(format!("{py}\n{pkgs}\ncc {cc}\nCC={cc_env}\nEMU_NATIVE={native}\n"))
 }
 
 /// The fingerprint of a run: reads the image, its symbols and map, the stock xbe, the toolchain and the closure.
@@ -631,7 +1069,7 @@ fn run_key(r: &RunArgs, tag: &str) -> Result<String, String> {
     let files: Vec<(String, Vec<u8>)> =
         closure(&r.tree, &file)?.into_iter().map(|p| read(&r.tree.join(&p)).map(|b| (p, b))).collect::<Result<_, _>>()?;
     let (xbe, syms, map, stock) = (read(&r.xbe)?, read(&r.map.with_extension("syms"))?, read(&r.map)?, read(&r.tree.join(STOCK))?);
-    let tc = toolchain(&r.tree);
+    let tc = toolchain(&r.tree, "python3")?;
     Ok(fingerprint(&r.suite, &r.flavour, tag, &Inputs { xbe: &xbe, syms: &syms, map: &map, stock: &stock, toolchain: &tc }, &files))
 }
 
@@ -881,9 +1319,9 @@ gpu = "visual"
         t.write("tests/emu_c.py", "exec(open('emu_gone.py').read())\n");
         assert!(closure(&t.0, "tests/emu_c.py").unwrap_err().contains("emu_gone.py"));
         t.write("tests/emu_d.py", "exec(compile(src, 'x', 'exec'))\n");
-        assert!(closure(&t.0, "tests/emu_d.py").unwrap_err().contains("exec("));
+        assert!(closure(&t.0, "tests/emu_d.py").unwrap_err().contains("uses exec"));
         t.write("tests/emu_e.py", "import importlib\nm = importlib.import_module(name)\n");
-        assert!(closure(&t.0, "tests/emu_e.py").unwrap_err().contains("computed name"));
+        assert!(closure(&t.0, "tests/emu_e.py").unwrap_err().contains("literal name"));
         t.write("tests/emu_f.py", "m = __import__('x')\n");
         assert!(closure(&t.0, "tests/emu_f.py").is_err());
         t.write("tests/emu_g.py", "import importlib\nhw = importlib.import_module('fatx_sim')\n");
@@ -913,8 +1351,8 @@ gpu = "visual"
         assert!(c.contains("tools/re/names.tsv"), "{c:?}");
         // a joined .py that names no file, and exec / compile of something the scan cannot name, fail
         assert!(ok("emu_j4", "exec(open(os.path.join(HERE, 'tools', 'gone.py')).read())\n").unwrap_err().contains("tools/gone.py"));
-        assert!(ok("emu_j5", "exec(open(os.path.join(HERE, name)).read())\n").unwrap_err().contains("exec("));
-        assert!(ok("emu_j6", "code = compile(text, fn, 'exec')\n").unwrap_err().contains("compile("));
+        assert!(ok("emu_j5", "exec(open(os.path.join(HERE, name)).read())\n").unwrap_err().contains("uses exec"));
+        assert!(ok("emu_j6", "code = compile(text, fn, 'exec')\n").unwrap_err().contains("uses compile"));
         // re.compile is not code loading
         assert!(ok("emu_j7", "import re\nR = re.compile(r'x')\n").is_ok());
         // package imports: from tools import x, from pkg import sub, relative imports
@@ -935,6 +1373,251 @@ gpu = "visual"
         ] {
             assert!(ok("emu_o", body).is_err(), "{body}");
         }
+    }
+
+    #[test]
+    fn import_module_only_as_a_literal_call() {
+        let t = Tree::new("impmod");
+        t.write("tests/fatx_sim.py", "import struct\n");
+        let ok = |name: &str, body: &str| {
+            t.write(&format!("tests/{name}.py"), body);
+            closure(&t.0, &format!("tests/{name}.py"))
+        };
+        assert!(ok("emu_i1", "import importlib\nm = importlib.import_module('fatx_sim')\n").unwrap().contains("tests/fatx_sim.py"));
+        // the token anywhere else (imported by name, aliased, passed around) fails closed
+        for body in [
+            "from importlib import import_module\nm = import_module('fatx_sim')\n",
+            "import importlib\nim = importlib.import_module\nm = im('fatx_sim')\n",
+            "import importlib\nm = getattr(importlib, 'import_module')('fatx_sim')\n",
+            "import importlib\nm = list(map(importlib.import_module, ['fatx_sim']))\n",
+            "import importlib\nm = importlib.import_module ('fatx_sim')\n",
+            "import importlib\nm = getattr(importlib, \"import_module\")('fatx_sim')\n",
+            "import importlib\nm = importlib.import_module(name)\n",
+        ] {
+            assert!(ok("emu_i2", body).unwrap_err().contains("import_module other than"), "{body}");
+        }
+    }
+
+    /// review round 3 item 4: a real suite's dynamic load passes only as a site pinned in Rust by path, kind and exact
+    /// line; a new hit in the same file and kind fails, and an entry with no hit is stale.
+    #[test]
+    fn load_sites_are_pinned_per_line_and_fail_stale() {
+        let t = Tree::new("loads");
+        let sites: &[Site] = &[("tests/emu_l.py", "spawn", "subprocess.run([cc, 'x'])", "the C compiler")];
+        t.write("tests/emu_l.py", "import subprocess\nsubprocess.run([cc, 'x'])\n");
+        assert!(closure(&t.0, "tests/emu_l.py").unwrap_err().contains("starts a process"));
+        assert!(closure_with(&t.0, "tests/emu_l.py", sites).is_ok());
+        assert_eq!(loads_stale(&t.0, sites), Vec::<String>::new());
+        // the same file and kind, another line: fails
+        for extra in ["subprocess.run([sys.executable, '-c', code])\n", "subprocess.run([cc, 'y'])\n"] {
+            t.write("tests/emu_l.py", &format!("import subprocess\nsubprocess.run([cc, 'x'])\n{extra}"));
+            assert!(closure_with(&t.0, "tests/emu_l.py", sites).unwrap_err().contains(":3 "), "{extra}");
+        }
+        t.write("tests/emu_g.py", "getattr(importlib, 'import_'+'module')('evil')\n");
+        let g: &[Site] = &[("tests/emu_g.py", "getattr", "v = getattr(sys.modules['m'], 'R%d' % j)", "")];
+        assert!(closure_with(&t.0, "tests/emu_g.py", g).is_err());
+        // stale: the pinned line is gone, or the kind differs
+        t.write("tests/emu_l.py", "import subprocess\nsubprocess.run([cc, 'z'])\n");
+        assert_eq!(loads_stale(&t.0, sites).len(), 1, "an entry with no hit is stale");
+        let other: &[Site] = &[("tests/emu_l.py", "getattr", "subprocess.run([cc, 'z'])", "")];
+        assert_eq!(loads_stale(&t.0, other).len(), 1);
+        // the real list holds only live sites (checked against this repository by the emu table, not here)
+        assert!(LOAD_SITES.iter().all(|s| !s.2.is_empty() && !s.3.is_empty()));
+    }
+
+    /// review round 3 item 5: every argv element is checked, and from-imports / aliases of loader names fail.
+    #[test]
+    fn spawn_argv_and_loader_imports_fail_closed() {
+        let t = Tree::new("argv");
+        let ok = |name: &str, body: &str| {
+            t.write(&format!("tests/{name}.py"), body);
+            closure(&t.0, &format!("tests/{name}.py"))
+        };
+        for body in [
+            "import os\nos.execvp('python3', ['python3', '-c', code])\n",
+            "import os\nos.execvp('nasm', ['nasm', code])\n",
+            "import subprocess\nsubprocess.run(['python3', '-c', 'print(1)'])\n",
+            "import subprocess\nsubprocess.run(['sh', '-c', 'x'])\n",
+            "import subprocess\nsubprocess.run('node -e 1', shell=True)\n",
+            "import subprocess\nsubprocess.run(['ls'], executable=p)\n",
+            "import subprocess\nsubprocess.run(['nasm'], env=e)\n",
+            "import subprocess\nreal = subprocess.run\n",
+            "import os\nf = os.system\n",
+            "from subprocess import run\nrun(['python3', '-c', c])\n",
+            "from os import system\nsystem(c)\n",
+            "from os import execv, path\n",
+            "from os import *\n",
+            "from pickle import loads\n",
+            "from marshal import loads\n",
+            "from importlib import import_module\n",
+            "from importlib import reload\n",
+            "from builtins import exec as e\n",
+            "import subprocess as sp\nsp.run(c)\n",
+            "import json, os as o\no.system(c)\n",
+            "import subprocess\nsp = subprocess\nsp.run(c)\n",
+            "import sys\nm = sys.modules['os']\n",
+            "import os\nd = os.__dict__\n",
+            "x = getattr(mod, 'system')\n",
+            "from importlib import util\nm = util.module_from_spec(s)\n",
+        ] {
+            assert!(ok("emu_y1", body).is_err(), "{body}");
+        }
+        for body in [
+            "import os, sys\nfrom os import path\nfrom os.path import join\np = os.path.join('a', 'b')\n",
+            "import subprocess\nfrom subprocess import PIPE, CalledProcessError\nsubprocess.run(['nasm', '-v'], check=True, capture_output=True)\n",
+            "import os\nos.execvp('nasm', ['nasm', '-v'])\n",
+        ] {
+            assert!(ok("emu_y2", body).is_ok(), "{body}: {:?}", ok("emu_y2", body));
+        }
+    }
+
+    #[test]
+    fn exec_loads_only_a_literal_py_file() {
+        let t = Tree::new("exec");
+        t.write("tests/emu_res.py", "x = 1\n");
+        t.write("tests/emu_gpu.py", "x = 1\n");
+        t.write("tests/data.txt", "x = 1\n");
+        let ok = |name: &str, body: &str| {
+            t.write(&format!("tests/{name}.py"), body);
+            closure(&t.0, &format!("tests/{name}.py"))
+        };
+        // the harness forms of the tree: directly, through a name (derived only from itself), with_name, compile
+        for body in [
+            "exec(open(os.path.join(os.path.dirname(__file__), 'emu_res.py')).read().split(\"E = Emu(sys.argv[1]\")[0])\n",
+            "src = open(os.path.join(os.path.dirname(__file__), 'emu_res.py')).read().split('E = Emu(sys.argv[1]')[0]\nexec(src)\n",
+            "_src = open(os.path.join(HERE, 'emu_res.py')).read()\n_src = _src[:_src.index('x')]\nif 1:\n    exec(_src)\n",
+            "exec(Path(__file__).with_name('emu_res.py').read_text().split('E = Emu(sys.argv[1]')[0])\n",
+            "G = os.path.join(HERE, 'emu_gpu.py')\nsrc = open(G).read()\nsrc = src.replace('a', 'b')\nexec(compile(src, G, 'exec'), ns)\n",
+            "exec(compile(open(os.path.join(T, 'emu_gpu.py')).read().split('\\ndef run_all(')[0], os.path.join(T, 'emu_gpu.py'), 'exec'))\n",
+        ] {
+            assert!(ok("emu_x1", body).is_ok(), "{body}");
+        }
+        // anything else fails: a string, a name with no file behind it, a computed path, a non-.py file, two files
+        for body in [
+            "exec('x = 1')\n",
+            "src = 'x = 1'\nexec(src)\n",
+            "exec(open(os.path.join(HERE, name)).read())\n",
+            "exec(open('data.txt').read())\n",
+            "src = open('emu_res.py').read()\nsrc = open('emu_gpu.py').read()\nexec(src)\n",
+            "exec(open(p).read())\n",
+            "f = exec\nexec(sys.stdin.read())\n",
+            "c = compile(tree, '<x>', 'eval')\n",
+            // review 048g round 1: spacing, attribute and getattr spellings of exec / compile / eval fail closed
+            "exec (open(p).read())\n",
+            "exec\t(src)\n",
+            "import builtins\nbuiltins.exec(src)\n",
+            "getattr(builtins, 'exec')(src)\n",
+            "getattr(builtins, \"exec\")(src)\n",
+            "builtins.compile(src, 'x', 'exec')\n",
+            "getattr(builtins, 'compile')(src, 'x', 'exec')\n",
+            "eval(src)\n",
+            "eval (src)\n",
+            "x = builtins.eval(src)\n",
+            "getattr(builtins, 'eval')(src)\n",
+            "e = eval\ne(src)\n",
+            "exec(open(os.path.join(HERE, 'emu_res.py')).read(), {'how': 'exec'})\n",
+        ] {
+            let e = ok("emu_x2", body).unwrap_err();
+            assert!(e.contains("literal .py file") || e.contains("mentions builtins"), "{body}: {e}");
+        }
+        // with the literal file behind them, the spaced and eval forms are followed
+        for body in [
+            "exec (open(os.path.join(HERE, 'emu_res.py')).read())\n",
+            "eval(open(os.path.join(HERE, 'emu_res.py')).read())\n",
+            "import re\nR = re.compile(r'x+')\n",
+        ] {
+            assert!(ok("emu_x4", body).unwrap().contains("tests/emu_res.py") || body.contains("re.compile"), "{body}");
+        }
+        // review round 2: the quoted exemption is only a validated compile( call's third argument, exactly the mode
+        for body in [
+            "import re\nR = re.compile(r'exec')\n",
+            "import re\nR = re.compile(getattr(builtins, 'exec')(src) or 'x')\n",
+            "import re\nR = re.compile(f('exec') or 'x')\n",
+            "c = compile(open(os.path.join(HERE, 'emu_res.py')).read(), f('exec') or 'x', 'exec')\n",
+            "c = compile(open(os.path.join(HERE, 'emu_res.py')).read(), 'x', 'exec' if 1 else 'eval')\n",
+        ] {
+            assert!(ok("emu_x6", body).is_err(), "{body}");
+        }
+        for body in [
+            "c = compile(open(os.path.join(HERE, 'emu_res.py')).read(), 'x', 'exec')\n",
+            "c = compile(open(os.path.join(HERE, 'emu_res.py')).read(), 'x', \"single\")\n",
+        ] {
+            assert!(ok("emu_x7", body).is_ok(), "{body}");
+        }
+        // review round 2: the other ways to a loader fail closed
+        for (body, why) in [
+            ("import builtins\n", "builtins"),
+            ("f = __builtins__['ev' + 'al']\n", "builtins"),
+            ("f = getattr(mod, 'ex' + 'ec')\n", "getattr"),
+            ("f = getattr(mod, name)\n", "getattr"),
+            ("f = getattr(mod, 'EXEC'.lower())\n", "getattr"),
+            ("n = 'EXEC'.lower(); f = vars(mod)[n]\n", ".lower()"),
+            ("import zipimport\n", "zipimport"),
+            ("import pickle\nx = pickle.loads(b)\n", "pickle.load"),
+            ("import marshal\nc = marshal.load(f)\n", "marshal.load"),
+            ("import subprocess, sys\nsubprocess.run([sys.executable, 'emu_res.py'])\n", "sys.executable"),
+            ("import subprocess\nsubprocess.run(cmd)\n", "not literal"),
+            ("import subprocess\nsubprocess.check_call(['python3', p])\n", "starts a process"),
+            ("import os\nos.system('python3 ' + p)\n", "starts a process"),
+            ("import os\nos.system('nasm ' + p)\n", "not literal"),
+            ("import os, sys\nos.execv(sys.executable, [sys.executable, 'x'])\n", "starts a process"),
+        ] {
+            let e = ok("emu_x8", body).unwrap_err();
+            assert!(e.contains(why), "{body}: {e}");
+        }
+        assert!(ok("emu_x9", "import subprocess\nsubprocess.run(['nasm', '-v'])\nv = getattr(mod, 'x', None)\n").is_ok());
+        // __import__ in any spelling is opaque
+        for body in ["m = __import__ ('x')\n", "m = getattr(builtins, '__import__')('x')\n", "m = builtins.__import__('x')\n"] {
+            assert!(ok("emu_x5", body).unwrap_err().contains("__import__"), "{body}");
+        }
+        // a literal .py that is not in the tree names the file
+        assert!(ok("emu_x3", "src = open(os.path.join(HERE, 'emu_nope.py')).read()\nexec(src)\n").unwrap_err().contains("emu_nope.py"));
+    }
+
+    #[test]
+    fn plus_built_data_paths_resolve_or_fail() {
+        let t = Tree::new("plus");
+        t.write("tools/re/names.tsv", "a\tb\n");
+        let ok = |name: &str, body: &str| {
+            t.write(&format!("tests/{name}.py"), body);
+            closure(&t.0, &format!("tests/{name}.py"))
+        };
+        let c = ok("emu_s1", "rows = open(ROOT + '/tools/re/names.tsv').read()\n").unwrap();
+        assert!(c.contains("tools/re/names.tsv"), "{c:?}");
+        let c = ok("emu_s2", "rows = open(ROOT + '/tools' + '/re/names.tsv').read()\n").unwrap();
+        assert!(c.contains("tools/re/names.tsv"), "{c:?}");
+        // a file the suite writes, then reads back, is an output
+        assert!(ok("emu_s3", "open(_OUT + '/occ.bin', 'wb').write(b)\nrun([tool, _OUT + '/occ.bin'])\n").is_ok());
+        // an extension suffix, a bare directory and a computed tail are not paths
+        assert!(ok("emu_s4", "p = name + '.json'\nq = d + '/'\nr = d + '/' + leaf\n").is_ok());
+        // a data path that is not in the tree and not written fails closed
+        let e = ok("emu_s5", "rows = open(ROOT + '/tests/data/gone.json').read()\n").unwrap_err();
+        assert!(e.contains("tests/data/gone.json") && e.contains("with +"), "{e}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_fingerprint_reads_the_imported_packages_and_fails_closed() {
+        use std::os::unix::fs::PermissionsExt;
+        let t = Tree::new("pkgs");
+        let fake = |name: &str, body: &str| {
+            t.write(name, &format!("#!/bin/sh\n{body}\n"));
+            fs::set_permissions(t.0.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+            t.0.join(name).display().to_string()
+        };
+        let good = fake(
+            "py_ok",
+            "[ \"$1\" = --version ] && { echo 'Python 3.12.3'; exit 0; }\ncase \"$2\" in *'import sys, unicorn, capstone'*) ;; *) exit 9;; esac\n\
+             echo 3.12.3; echo 'unicorn 2.1.4 /u/__init__.py'; echo 'capstone 5.0.6 /c/__init__.py'",
+        );
+        let tc = toolchain(&t.0, &good).unwrap();
+        assert!(tc.starts_with("Python 3.12.3\n3.12.3\nunicorn 2.1.4 /u/__init__.py\ncapstone 5.0.6 /c/__init__.py\ncc "), "{tc}");
+        // no unicorn (the import fails), a missing interpreter, or output that is not three version lines: no key
+        let no_uc = fake("py_nouc", "[ \"$1\" = --version ] && { echo 'Python 3.12.3'; exit 0; }\necho 'ModuleNotFoundError' >&2; exit 1");
+        assert!(toolchain(&t.0, &no_uc).unwrap_err().contains("unicorn and capstone"));
+        assert!(toolchain(&t.0, &t.0.join("nosuch").display().to_string()).is_err());
+        let short = fake("py_short", "echo 3.12.3; echo 'unicorn 2.1.4'");
+        assert!(toolchain(&t.0, &short).is_err());
     }
 
     #[test]
