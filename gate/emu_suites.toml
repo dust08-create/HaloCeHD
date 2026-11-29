@@ -1,0 +1,92 @@
+# The emulator suites in the gate (D-proc-78, #48 slice 048f; gate/crates/gate/src/emu.rs).
+#
+# Every tests/emu_*.py is classified here exactly once; an unclassified suite, a stale name, a module that is not in
+# docs/modules/modules.json or a flavour the gate does not build (release, telem, ptagent) fails the gate.
+#
+# KEEP (the gate runs it): it guards something the telemetry build cannot recover from or report on hardware: a hang
+# or crash before telemetry is up, a boot failure, a GPU lock-up, memory or arena corruption that bricks the run, the
+# telemetry link itself. `why` names that concrete failure. A KEEP suite runs only when the change touches one of
+# its `modules`, its own file or a helper it loads (derived by the gate), the build pipeline, an unowned product file,
+# this table or modules.json; only on its `flavours`; and its result is cached by the product fingerprint (image and
+# symbols with the build tag masked, the stock xbe, the suite and its helpers). `est` = measured seconds of one run.
+#
+# STRIP (the default): the behaviour is proven better on the console (telemetry, pictures, the playtest); the suite
+# stays runnable in the weekly / on-demand tier, tests/run_all.py.
+
+[keep.arena]
+modules = ["memory", "gpu", "stock", "build"]
+flavours = ["release", "telem"]
+why = "the offscreen arena overlays live render targets: an overlap or leak corrupts D3D surfaces or exhausts contiguous memory at the first mode switch, a GPU fault or lock-up with no telemetry out"
+est = 12
+
+[keep.d3d_rt]
+modules = ["gpu", "stock", "build"]
+flavours = ["release", "telem"]
+why = "D3D releasing the swap-chain front to 0 frees the frame buffer: a hard lock (HW 10-23), nothing reaches the PC"
+est = 6
+
+[keep.fs]
+modules = ["filesystem", "dev", "crash", "stock", "build"]
+flavours = ["release", "telem"]
+why = "the ini is parsed at boot before telemetry: a cut or garbage D:\\halo_hd.ini must never fault (a boot loop), and a crash-log write in the crash path must never fault or eat the drive"
+est = 40
+
+[keep.hang]
+modules = ["crash", "filesystem", "dev", "stock", "build"]
+flavours = ["telem", "ptagent"]
+why = "the boot-attempt guard and watchdog are the recovery when a build hangs or crashes before telemetry: if they break, a bad build boot-loops and the console needs hands"
+est = 15
+
+[keep.mem64]
+modules = ["memory", "stock", "build"]
+flavours = ["telem"]
+why = "the stock 64 MB wall: boot-time pools (m64_boot, fb_pool_init) that overrun it fail allocation at boot, before telemetry is up"
+est = 30
+
+[keep.pbc]
+modules = ["gpu", "governor", "stock", "build"]
+flavours = ["release", "telem"]
+why = "a push-buffer JUMP replayed before GET has passed the previous use corrupts the push buffer: a GPU lock-up, the console cannot report it"
+est = 12
+
+[keep.telem]
+modules = ["dev", "crash", "stock", "build"]
+flavours = ["telem", "ptagent"]
+why = "the telemetry protocol is the console's only report and the agent's upload path: if it breaks, nothing is reported and no new build reaches the console"
+est = 15
+
+[keep.xnet]
+modules = ["dev", "stock", "build"]
+flavours = ["telem", "ptagent"]
+why = "the telemetry frame on the wire through Halo's real XNet (telem1-9 sent an encrypted broadcast): if it breaks, the PC hears nothing, so the console cannot report it"
+est = 10
+
+[strip]
+bug042 = "tick batch stop and colour-only clear dev probes; a wrong stop or clear shows in telemetry and on screen"
+cbsp = "SSE collision BSP equals stock x87; a divergence is a gameplay difference the console shows"
+dbg = "v2.7 values to review (exit status only), no checks; the ini path is guarded by emu_fs"
+dev = "dev CPU ledger and release erasure; telemetry reports the ledger and the byte rows show erasure"
+fa = "frame-time attribution buckets; telemetry reports them"
+fps = "frame rate and vsync pacing; measured on the console"
+fr = "flight recorder contents (telem); the console reports a missing or wrong record"
+game_helpers = "memmove ABI and ip_copy bits; a fault is caught and reported by the crash catcher with telemetry up"
+geaa_stress = "GEAA pool / convert / spike class: performance and visual, the owner's playtest and telemetry prove it (fails on main)"
+gov = "governor resolution steps and estimates; telemetry and the console measure them"
+gown = "D3D ownership re-arm and CHECK scan; the telem CHECK mode and the PGRAPH error hook report on hardware"
+gpu = "gpu_ctx save / restore and the SEAM / model sections (with the contrast, seambudget, seammodel, seamtime and wcread jobs of run_all): state shows as pictures on the console"
+hyb = "culler hybrid V1, dev flavours only and off by default (hyb_on 0); telemetry counts late and unsafe texels"
+interp = "frame interpolation; visual, proven on the console"
+menu = "menu widget trees on ui.map; visual, needs re/maps/ui.map"
+nmx = "node-matrix skip correctness; visual and telemetry-measured"
+perf = "CPU occlusion and cost checks; measured on the console"
+playtest = "playtest snapshots and crash folders; the owner's playtest shows them"
+prof = "stock-code sampling histogram (telem); telemetry reports it"
+rangekey = "env cull range-cache key; visual and telemetry-measured"
+res = "resolution machinery against the v2.2 reference; visual, needs the reference build"
+shadows = "shadow module equivalence with the recorded old module; visual"
+shb = "MEM v0 batch policy and shadow batch rounds; visual, and the telem lifetime checks report on hardware (arena layout corruption stays guarded by emu_arena)"
+shots = "screenshots and bug snapshots on FATX (with run_all's wcreadshots job); user-triggered, failures are visible"
+t0d = "telem-only measurement probes; telemetry reports them"
+t0d2tools = "PC-side bench tools against the dry-run console; host tooling, not the product"
+trap = "BUG-046 camera-cluster trap (telem); a diagnostic the console reports through telemetry"
+tt = "tick-study thunks (study builds only); telemetry reports them"
