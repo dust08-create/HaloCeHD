@@ -136,7 +136,7 @@ fn interpreter_call(line: &str) -> Option<Result<String, &'static str>> {
             }
             t if t.starts_with("-m") => return Some(Err("a module")),
             t if t.starts_with('-') => {}
-            t if matches!(t, "|" | ";" | "&&" | "||" | ">" | ">>" | "2>&1") => break,
+            "|" | ";" | "&&" | "||" | ">" | ">>" | "2>&1" => break,
             t => return Some(Ok(t.trim_start_matches("./").to_owned())),
         }
     }
@@ -305,20 +305,19 @@ pub fn violations(f: &Facts) -> Vec<String> {
                 out.push(format!("new console file {p} is not C, assembly or a header ({})", ext(p)));
             }
         }
-        if class.host_script() {
-            if let Some(before) = old.as_deref() {
-                let (b, n) = (count(before), lines);
-                if n > b {
-                    let moved = class == Class::Python
-                        && p.starts_with("tests/host/")
-                        && added_lines(before, &text).iter().all(|l| deleted_python.contains(&squash(l)));
-                    if !moved {
-                        out.push(format!(
-                            "host script {p} grew from {b} to {n} lines (existing scripts only shrink; moved tests under tests/host/ \
-                             must match a deleted Python file word for word; else an owner waiver)"
-                        ));
-                    }
-                }
+        if class.host_script()
+            && let Some(before) = old.as_deref()
+            && count(before) < lines
+        {
+            let moved = class == Class::Python
+                && p.starts_with("tests/host/")
+                && added_lines(before, &text).iter().all(|l| deleted_python.contains(&squash(l)));
+            if !moved {
+                out.push(format!(
+                    "host script {p} grew from {} to {lines} lines (existing scripts only shrink; moved tests under tests/host/ \
+                     must match a deleted Python file word for word; else an owner waiver)",
+                    count(before)
+                ));
             }
         }
         if class.shell() {
