@@ -79,7 +79,7 @@ PROBE_EVERY = 60.0                                 # latched: one read-only stat
 DRY = None                                         # a Sim: --dry-run (agent commands printed, not sent)
 CALLS = []                                         # dry-run: the agent_cmd.py lines
 JOB_END = float(os.environ['HW_JOB_END']) if os.environ.get('HW_JOB_END') else None   # #71: the bridge job's hard end: no command is sent past it
-JOB_SOFT = float(os.environ['HW_JOB_SOFT']) if os.environ.get('HW_JOB_SOFT') else JOB_END   # (S6) work deadlines stop here; restores fit before JOB_END
+JOB_SOFT = float(os.environ['HW_JOB_SOFT']) if os.environ.get('HW_JOB_SOFT') else JOB_END   # (S6) work deadlines stop here; a script that lifts DEADLINE for its restore has until JOB_END
 DEADLINE = JOB_SOFT                                # CLI: wall clock end of this invocation
 JOB = os.environ.get('HW_JOB') == '1'              # task 164: a hw-bridge job / job runner (no ~170 s shell call around it): long
                                                    # steps carry their own deadline (_step_deadline), --budget up to JOB_BUDGET_MAX

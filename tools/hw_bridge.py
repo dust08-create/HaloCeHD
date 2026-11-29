@@ -24,8 +24,10 @@ import hw
 MOD = Path(__file__).resolve().parent.parent
 ID = re.compile(r'[A-Za-z0-9_-]{1,100}')
 MAX_BODY = 65536
-JOB_MARGIN_S = 60.0         # #71 S6: HW_JOB_SOFT = the hard end minus this (at most a quarter of the cap): hw.py work stops there, restores fit after
+JOB_MARGIN_S = 60.0         # #71 S6: HW_JOB_SOFT = the hard end minus this (at most a quarter of the cap): hw.py deadlines stop there; only scripts that lift hw.DEADLINE for a restore use the rest
 GROUP = dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == 'nt' else dict(start_new_session=True)   # a job is a tree kill_tree ends
+KILL_WAIT_S = 30.0          # a killed job that has not exited by then is reported and left; the queue goes on
+HOLD_MAX_S = 600.0          # the hold after a budget kill / an unclean start: past this, each next job is refused naming the queue
 
 
 def now():
@@ -61,7 +63,7 @@ class Bridge:
         self.stopping = threading.Event()
         self.processes = set()
         self.threads = []
-        self.hold = None                                 # #71 S6: set by a budget kill until hw.queue() is empty
+        self.hold = None                                 # #71 S6: {since, why} from a budget kill (or start-up) until hw.queue() is empty
         # A prior process may have sent writes. Never replay an interrupted job.
         hw.AG = str(self.agent)
         for path in self.jobs.glob('*.status.json'):
@@ -87,6 +89,14 @@ class Bridge:
                 except (OSError, ValueError, hw.HwError) as e:
                     status.update(state='failed', finished=now(), error=str(e))
                 write(self.status_path(job), status)
+        # The in-memory hold dies with a restart: a console command left unanswered by the last process holds the queue again.
+        try:
+            q = hw.queue()
+        except (OSError, ValueError, hw.HwError) as e:
+            q = ['hw queue unreadable: %s' % e]
+        if q:
+            self.hold = dict(since=time.monotonic(), why='bridge start-up')
+            self.log(front='hold', event='start-up', queue=q)
 
     def log(self, **data):
         with self.lock, (self.agent / 'bridge.log').open('a', encoding='utf-8') as f:
@@ -156,16 +166,26 @@ class Bridge:
     # (#71 review S1: the uncharged POST /hw endpoint is gone; its one client, the retired Box, last used it on 11-09. Console work is a job.)
 
     def kill_tree(self, p):
-        """#71 S6: the job and every process it started (hw.py children): taskkill /T on Windows, the process group elsewhere"""
-        if os.name == 'nt':
-            subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
-        else:
-            import signal
+        """#71 S6: the job and every process it started (hw.py children): taskkill /T on Windows, the process group elsewhere.
+        A failed tree kill falls back to killing the job process; one that has not exited after KILL_WAIT_S is left.
+        Returns what went wrong ('' when the tree is gone), never blocks past KILL_WAIT_S."""
+        cmd = ['taskkill', '/T', '/F', '/PID', str(p.pid)] if os.name == 'nt' else ['kill', '-KILL', '--', '-%d' % p.pid]
+        try:
+            rc = subprocess.run(cmd, capture_output=True, timeout=KILL_WAIT_S).returncode
+        except (OSError, subprocess.TimeoutExpired) as e:
+            rc = str(e)
+        notes = []
+        if rc != 0:
+            notes.append('tree kill failed (%s); killed the job process only, its children may live' % rc)
             try:
-                os.killpg(p.pid, signal.SIGKILL)
+                p.kill()
             except OSError:
                 pass
-        p.wait()
+        try:
+            p.wait(timeout=KILL_WAIT_S)
+        except subprocess.TimeoutExpired:
+            notes.append('job process %d still running %.0f s after the kill; left behind, queue continues' % (p.pid, KILL_WAIT_S))
+        return '; '.join(notes)
 
     def status_path(self, job):
         if not ID.fullmatch(job):
@@ -232,14 +252,27 @@ class Bridge:
                     break
             if not pending or self.stopping.is_set():
                 return
+            status = pending[0]
+            job = status['id']
             if self.hold:                                # #71 S6: after a budget kill, nothing new until its commands are answered
                 q = hw.queue()
                 if q:
-                    self.hold = q
+                    waited = time.monotonic() - self.hold['since']
+                    why = 'held after %s: console commands still unanswered: %s' % (self.hold['why'], ', '.join(q))
+                    if waited < HOLD_MAX_S:
+                        if status.get('held') != why:    # (status + bridge.log once per change, not every poll)
+                            status['held'] = why
+                            write(self.status_path(job), status)
+                            self.log(front='hold', job=job, queue=q, waited_s=round(waited))
+                        return
+                    error = 'refused: %s; held %.0f min, the cap; clear hw queue (inbox / inflight) to release' % (why, waited / 60)
+                    hw.log('job', 'refused', {'job': job}, error)
+                    self.log(front='hold', job=job, queue=q, refused=True, waited_s=round(waited))
+                    status.update(state='failed', finished=now(), error=error, budget='refused')
+                    write(self.status_path(job), status)
                     return
                 self.hold = None
-            status = pending[0]
-            job = status['id']
+                self.log(front='hold', event='released', job=job)
             data = read(self.old / (job + '.json'))
             path, args = self.validate(data, local=True)
             try:
@@ -261,8 +294,12 @@ class Bridge:
                 try:
                     rc = p.wait(timeout=cap)
                 except subprocess.TimeoutExpired:
-                    self.kill_tree(p); rc = None; self.hold = True
+                    trouble = self.kill_tree(p); rc = None
+                    self.hold = dict(since=time.monotonic(), why='the budget kill of ' + job)
                     status['error'] = 'stopped at the ticket budget (%.0f s of #%s), with every process it started; the next job waits for hw inflight / queue to clear' % (cap, budget['ticket'])
+                    if trouble:
+                        status['error'] += '; ' + trouble
+                    self.log(front='job', job=job, killed=True, error=status['error'])
             status.update(state='done' if rc == 0 else 'failed', rc=rc)
         except Exception as e:
             status.update(state='failed', error=str(e))

@@ -175,6 +175,66 @@ class BridgeBudget(unittest.TestCase):
         (self.ag / 'inbox' / 'x_peek_hw1.json').unlink(); self.b.run_one()
         self.assertNotEqual(hw_bridge.read(self.ag / 'jobs' / 'hk-r.status.json')['state'], 'queued')   # (refused: NAP is no housekeeping)
 
+    def bridge_log(self):
+        p = self.ag / 'bridge.log'
+        return [json.loads(l) for l in p.read_text().splitlines()] if p.exists() else []
+
+    def capped_nap(self, job, left=1.5):
+        """a 30 s nap with `left` s of #71 budget: the bridge kills it at the cap"""
+        with open(self.ag / 'hw_log.jsonl', 'a') as f: f.write(line('end', '071-old', 71, 1, seconds=30 * MIN - left))
+        t0 = time.time(); s = self.run_job(job, 30)
+        self.assertLess(time.time() - t0, 15, 'run_one blocked'); return s
+
+    def test_failed_tree_kill_falls_back_to_the_job_process(self):
+        """the tree kill command fails (only its return code is faked): the job process is still killed, the failure is reported"""
+        import subprocess
+        with mock.patch.object(hw_bridge.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1)):
+            s = self.capped_nap('071-a')
+        self.assertEqual((s['state'], s['rc']), ('failed', None))
+        self.assertIn('tree kill failed (1); killed the job process only', s['error'])
+        self.assertTrue(any(e.get('killed') and 'tree kill failed' in e['error'] for e in self.bridge_log()))
+
+    def test_stuck_kill_is_reported_and_the_queue_goes_on(self):
+        """the killed job never exits (only the post-kill wait's timeout is faked): run_one returns, says so, and the next job runs"""
+        import subprocess
+        real = subprocess.Popen.wait
+        def wait(p, timeout=None):
+            if timeout == hw_bridge.KILL_WAIT_S: raise subprocess.TimeoutExpired(p.args, timeout)
+            return real(p, timeout)
+        with mock.patch.object(subprocess.Popen, 'wait', wait):
+            s = self.capped_nap('071-a')
+        self.assertIn('still running 30 s after the kill; left behind, queue continues', s['error'])
+        self.assertTrue(any(e.get('killed') and 'left behind' in e['error'] for e in self.bridge_log()))
+        self.assertEqual(self.run_job('072-b', 0)['state'], 'done')             # (nothing in the mailbox: the hold releases)
+
+    def test_hold_reason_goes_to_status_and_log_then_refuses_at_the_cap(self):
+        (self.ag / 'inbox').mkdir(); (self.ag / 'inbox' / 'x_peek_hw1.json').write_text('{}')
+        self.b.hold = dict(since=time.monotonic(), why='the budget kill of 071-a')
+        s = self.run_job('072-a', 0)
+        self.assertEqual(s['state'], 'queued')
+        self.assertIn('held after the budget kill of 071-a: console commands still unanswered: inbox: x_peek_hw1.json', s['held'])
+        self.b.run_one()
+        held = [e for e in self.bridge_log() if e.get('front') == 'hold' and e.get('job') == '072-a']
+        self.assertEqual(len(held), 1); self.assertEqual(held[0]['queue'], ['inbox: x_peek_hw1.json'])   # logged once, not per poll
+        self.b.hold['since'] -= hw_bridge.HOLD_MAX_S                              # ten minutes on
+        self.b.run_one(); s = hw_bridge.read(self.ag / 'jobs' / '072-a.status.json')
+        self.assertEqual((s['state'], s['budget']), ('failed', 'refused'))
+        self.assertIn('inbox: x_peek_hw1.json', s['error']); self.assertIn('held 10 min, the cap', s['error'])
+        self.assertEqual(self.run_job('072-b', 0)['budget'], 'refused')           # still unanswered: the next one too
+        (self.ag / 'inbox' / 'x_peek_hw1.json').unlink()
+        self.assertEqual(self.run_job('072-c', 0)['state'], 'done')
+        self.assertIsNone(self.b.hold)
+
+    def test_start_up_holds_on_a_left_over_queue(self):
+        self.assertIsNone(self.b.hold)                                            # (setUp: empty mailbox)
+        (self.ag / 'inbox').mkdir(); (self.ag / 'inbox' / 'x_poke_hw2.json').write_text('{}')
+        b = hw_bridge.Bridge(self.ag, self.mod)
+        self.assertEqual(b.hold['why'], 'bridge start-up')
+        self.assertTrue(any(e.get('event') == 'start-up' and e['queue'] == ['inbox: x_poke_hw2.json'] for e in self.bridge_log()))
+        hw_bridge.write(self.ag / 'jobs' / '072-a.json', {'owner': 'pm', 'script': NAP, 'args': ['0']})
+        b.scan(); b.run_one()
+        self.assertIn('held after bridge start-up', hw_bridge.read(self.ag / 'jobs' / '072-a.status.json')['held'])
+
     def test_negative_seconds_never_reduce_use(self):
         with open(self.ag / 'hw_log.jsonl', 'a') as f: f.write(line('end', '071-x', 71, 1, seconds=-500.0)); f.write(line('end', '071-y', 71, 2, seconds=60.0))
         self.assertEqual(hw.budget_used(71), 60.0)
