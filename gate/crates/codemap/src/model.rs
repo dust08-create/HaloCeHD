@@ -1258,6 +1258,37 @@ mod tests {
         }
     }
 
+    /// test_codemap_views.py `test_same_named_private_storage_does_not_borrow_another_files_free`: a `free(buf)` in
+    /// a.c frees a.c's private `buf`, never b.c's same-named one.
+    #[test]
+    fn same_named_private_storage_does_not_borrow_another_files_free() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let sources: BTreeMap<String, String> =
+            [("src/a.c", "static u8 buf[8];\nvoid drop(void) { free(buf); }"), ("src/b.c", "static u8 buf[32];")]
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+                .collect();
+        let ix = crate::index::build(&root, Some(&sources)).expect("fixture index");
+        let mut items = Items::default();
+        let mut recs = Records::default();
+        let mut add = |id: String, kind: &'static str, raw: Raw| {
+            items.at.insert(id.clone(), items.list.len());
+            items.list.push(crate::descr::Item { id: id.clone(), kind, name: String::new(), raw, module: "gpu".into() });
+            recs.insert(Rec { id, kind: kind.into(), badges: Some(vec!["release".into()]), ..Rec::default() });
+        };
+        for (i, s) in ix.symbols.iter().enumerate() {
+            add(format!("function:{}:{}", s.file, s.name), "function", Raw::Func(i));
+        }
+        for (i, r) in ix.resources.iter().enumerate() {
+            add(format!("buffer:{}:{}", r.file, r.name), "buffer", Raw::Buf(i));
+        }
+        let sizes = Sizes::new(&ix);
+        let rows = memory_rows(&ix, &items, &mut recs, &sizes, &Badges::default()).expect("memory rows");
+        let row = |f: &str| rows.iter().find(|r| r.file == f).unwrap_or_else(|| panic!("no row for {f}"));
+        assert_eq!(row("src/a.c").freed.len(), 1);
+        assert!(row("src/b.c").freed.is_empty());
+    }
+
     fn branch(body: &str, kind: Kind, sites: &[Site]) -> Vec<Branch> {
         decisions(&sym(body, kind), "routine", sites, &Badges::default())
     }

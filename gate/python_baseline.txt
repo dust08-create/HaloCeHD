@@ -1,6 +1,6 @@
-# D-proc-81: the Python files that predate the Rust rule, from main 5bec44fd (git ls-tree -r --name-only, *.py).
-# The gate's lang check fails on a .py not listed here and on a listed file that no longer exists: delete a line
-# when you port or remove its file; never add one.
+# D-proc-81: the Python files that predate the Rust rule, from main 5bec44fd (*.py*, any case, and extensionless
+# files whose #! names python). The gate's lang check fails on a Python file not listed here and on a listed file
+# that no longer exists: delete a line when you port or remove its file; never add one.
 tests/emu_arena.py
 tests/emu_bug042.py
 tests/emu_cbsp.py
@@ -91,6 +91,7 @@ tools/aa_eval/sweep_console.py
 tools/aa_eval/synth.py
 tools/aa_eval/temporal.py
 tools/agent_cmd.py
+tools/agent_supervisor.pyw
 tools/bug040_trap.py
 tools/build.py
 tools/build_all.py
