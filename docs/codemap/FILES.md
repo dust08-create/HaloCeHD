@@ -250,7 +250,7 @@
   check, set_get, _alloc, walk, draw, ok_draw
 - `tests/emu_perf.py` (2884 lines): import os
   OST, check, _sp, endvis, getvis, frame, us_adv, fh_body, oc_body, lim_body2, mk, pframe, run_frames, tier_txt, clr, pad, padd, proj, light, spot_tag, entry, stock_sphere, spot, lit_points, contains, area, opts_line, opts_lines, _call_to, lpass, samples, holds, lit30, lvs, gframes, reset_gov, _dsl, dyn_on, H, rg ...
-- `tests/emu_playtest.py` (593 lines): !/usr/bin/env python3
+- `tests/emu_playtest.py` (595 lines): !/usr/bin/env python3
   check, priv, ntcreate, ntwrite, ntread, ntclose, ntqdir, ntqvol, ntsetinfo, exalloc, valid, bc_lines, _call, press, release, core_save, main_loop_core_save, nxt, snap_at, count, crash_case, rdtsc_hook, invalid, entry, count, cost
 - `tests/emu_prof.py` (146 lines): !/usr/bin/env python3
   check, rd, wr, alloc, service, gate, _cnt, tick, hist, nz
@@ -268,7 +268,7 @@
   check, rd_hook, ptimer, vent, visentry, makespace, fhook, st, clear, on, win, desc0, publish, burn_add, frame, land, spin_rd, arm_spin, ost, fA, stepon, waits, kick_land, noland, fh_col, capture, ctx, qframe, stamp, ef, ocf, gf, cst, cv_on, pc, gen, scope, setw, mark, gpu
 - `tests/emu_t0d2tools.py` (467 lines): !/usr/bin/env python3
   check, ConSim, _scene_stub, new_sim, bench
-- `tests/emu_telem.py` (1186 lines): !/usr/bin/env python3
+- `tests/emu_telem.py` (1190 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc, rd ...
 - `tests/emu_trap.py` (227 lines): !/usr/bin/env python3
   check, stock, target, mkbsp, fxlog, run, ccu, window, cl, st, stock_state, arm, newframe, writer
@@ -320,8 +320,8 @@
   check, prog, machine, run, section
 - `tests/uc_cache64.py` (365 lines): !/usr/bin/env python3
   _build, available, Handle, PyModel, install, _EipF, MemInCode, mem_in_code
-- `tests/uc_native.py` (340 lines): !/usr/bin/env python3
-  _RuleT, _FilterT, private_dir, build_so, _build, _load, native, _add, Counter, Filter, _Watched, WatchSet, WatchDict, _selftest
+- `tests/uc_native.py` (418 lines): !/usr/bin/env python3
+  _RuleT, _FilterT, private_dir, build_so, _build, _load, native, _add, Counter, Filter, _ItscT, IntrTsc, _Watched, WatchSet, WatchDict, _selftest
 - `tests/uc_prof64.py` (149 lines): !/usr/bin/env python3
   _build, available, Handle, PyModel, install
 - `tests/uc_wcread.py` (335 lines): !/usr/bin/env python3

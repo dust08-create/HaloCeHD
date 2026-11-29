@@ -1,8 +1,9 @@
 # gate
 
-The merge gate (D-proc-78, D-proc-79): architecture compliance on the changed code, every check a child process, all
-in parallel, one summary table, exit 1 on any FAIL, a hard 20 min wall limit. Behaviour is proven on hardware, not
-here. Rust only; the workspace forbids unsafe code and every crate inherits it.
+The merge gate (D-proc-78, D-proc-79, D-proc-86): architecture compliance on the changed code, every check a child
+process, all in parallel, one summary table, exit 1 on any FAIL, a hard 10 min wall limit (D-proc-86). Behaviour is
+proven on hardware, not here. The gate is Rust; the workspace forbids unsafe code and every crate inherits it. No
+language rule applies to the rest of the host tooling (D-proc-86 superseded D-proc-81 / D-proc-82 / D-proc-85).
 
 ```sh
 cd gate
@@ -22,7 +23,9 @@ cargo run --release -p gate -- rules [--root DIR]                            # t
 cargo run --release -p gate -- paint --browser CHROME --out DIR [--root DIR] # optional offline paint proof
 ```
 
-`--wall` can only lower the 1200 s limit. Each child leads its own process group; at the limit every running group (and any descendant) is killed and FAILs,
+`--wall` can only lower the 600 s limit. Plain `cargo run --release` in gate/ runs this binary (`default-run`). Jobs
+start critical path first: a job's estimate plus the largest priority among the jobs that need it (a build the long
+emulator suite waits for goes before `gate tests`). Each child leads its own process group; at the limit every running group (and any descendant) is killed and FAILs,
 and checks not yet started FAIL. Logs: `gate/target/gate-logs/<time>-<pid>/<check>.log` and `summary.txt`.
 
 ## What runs
@@ -36,7 +39,6 @@ checkout when head is its HEAD (uncommitted changes are noted), else a temporary
 | stack | asm stack reservations above 4096 bytes or not constant (tests/stack_baseline.txt) | always |
 | hotpath | Python unicorn hooks on hot or unbounded ranges (tests/hotpath_allow.txt) | always |
 | selfcheck | gate/Cargo.toml (TOML) sets workspace `unsafe_code = "forbid"`; every `cargo metadata` member has `[lints] workspace = true`; every `[package]` under gate/ is a member; every target src_path starts with `#![forbid(unsafe_code)]`; no path package outside the workspace and no git source that deny.toml `[sources] allow-git` does not list (`cargo metadata` with dependencies) | always |
-| lang | D-proc-81 on `git diff --name-status --no-renames base...head`, extensions case-insensitive: an added file is deny-by-default (Rust `.rs`/`.toml`, C/asm/headers or a listed data or document type; `.py*`, shell and other scripts, other languages, unknown types and extensionless `#!` files fail), and an added data or extensionless file outside docs/ and tests/fixtures/ that reads as code fails; tests/fixtures/ takes data of any type but no Python, script or executable; a modified file must not newly gain the executable bit; a modified host script must not grow, per file (one exception: lines added to a tests/host/ Python file that appear word for word in a Python file the range deletes; otherwise an owner waiver); host scripts are shrink-only (048h, D-proc-81: shell is host tooling too): any added line, backslash-continued lines joined, of a shell file or other script, a Makefile (`Makefile`, `GNUmakefile`, `*.mk`), a justfile, a CMake file, a package.json `scripts` entry or a YAML `run` / `script` / `command` value fails with "D-proc-81: host scripts may only shrink; write it in Rust (gate/)" (a new one fails the same way; deleting lines passes); every tracked Python file is in gate/python_baseline.txt, every name there exists, and the baseline only shrinks (no name the merge-base baseline, or before it the merge-base Python, lacks); an added file under the console roots (pinned `src`, `src/asm`, plus the pipeline's) is C/asm/header/data, and the pipeline must still name `src`; a file it cannot read fails the check | always |
 | codemap | `gate codemap --check` (D-arch-2, crates/codemap): descriptions, flow, figures, sizes partition, hooks.tsv, cards, the seven reports, every map link | always |
 | seamtab, refcheck, re lint | `gate check seamtab` (src/seam_tab.h equals what tools/seam_progs.toml and the seam2 submission assemble to), `gate check refs` (authored file references resolve), `gate check relint` (re/names.tsv rows and its coverage of the named src/stock/stock.h symbols); crates/checks, Rust since 048g (were seam_gen.py --check, refcheck.py, re.py lint) | always |
 | fragcheck | `gate check frag` on merge-base..head (crates/checks frag, was tools/ctx/fragcheck.py): duplicate bodies, helper stems, new or grown resources without notes, GPU pushes outside an ownership region, stale living docs; a FAIL finding fails, WARN findings pass and are listed | always |
@@ -172,7 +174,7 @@ writes the derived files through this crate first.
 
 ## The context tools
 
-crates/ctx (#63 063a, D-proc-81, D-proc-82) is the rest of tools/ctx as subcommands of this one binary: `map` (was
+crates/ctx (#63 063a) is the rest of tools/ctx as subcommands of this one binary: `map` (was
 codemap_html.py with views/model.py, memory_facts.py, shape.py, hooks.py, units.py), `pack` (pack.py), `ask` (ask.py),
 `commentdiff` (commentdiff.py), `rules` (rules_gate.py) and `paint` (views/paint.py); codemap.py and fragcheck.py
 `Sizes` were already in crates/codemap. Same arguments and outputs; argparse errors name `gate NAME` instead of the
@@ -225,7 +227,7 @@ and integers beyond 128 bits are not constants.
 
 | crate | why |
 |---|---|
-| regex | the stack check's instruction patterns (Python `re` semantics: leftmost-first, lazy groups, no lookaround needed); the code map's scanners; the lang check's pipeline literals |
+| regex | the stack check's instruction patterns (Python `re` semantics: leftmost-first, lazy groups, no lookaround needed); the code map's scanners |
 | serde_json | docs/modules/modules.json (the memory module's files, fragcheck's living docs); the seam2 combiner submission |
 | glob | Python `glob.glob` file sets: the memory module patterns, tests/*.py and tools/**/*.py |
 | toml | the selfcheck reads the workspace and member manifests; the gate reads emu_suites.toml and tools/seam_progs.toml (already in the lock, no new crate) |
@@ -243,7 +245,7 @@ names) and `doc_markdown` (the docs quote repository paths as prose). codemap al
 `case_sensitive_file_extension_comparisons` (Python `str.endswith` is case-sensitive and the bytes depend on it) and
 `missing_panics_doc` (input errors are `Err` values; the remaining `expect`s state invariants), plus item-level
 `cast_*` allows at the four integer/float conversions that reproduce Python arithmetic and one `too_many_arguments`;
-the gate crate allows `too_many_lines` on `lang::violations` (one rule list, read top to bottom). checks allows
+checks allows
 `many_single_char_names`, `too_many_lines`, `doc_markdown`, `case_sensitive_file_extension_comparisons` and
 `missing_panics_doc`, for codemap's reasons (lib.rs). ctx allows `doc_markdown`, `many_single_char_names`,
 `similar_names`, `too_many_lines`, `case_sensitive_file_extension_comparisons` and `missing_panics_doc`, for codemap's

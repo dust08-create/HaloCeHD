@@ -1,7 +1,8 @@
 [package]
 name = "gate"
 version = "0.1.0"
-description = "Halo720 merge gate: architecture compliance on changed code, 20 min wall limit (D-proc-78, D-proc-79)"
+description = "Halo720 merge gate: architecture compliance on changed code, 10 min wall limit (D-proc-86, D-proc-79)"
+default-run = "gate"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true

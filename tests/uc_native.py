@@ -17,7 +17,10 @@ compiler, loaded with ctypes; no dependency beyond cc and the unicorn the suites
                                            f.add(a) / f.discard(a) / f.set(iterable) change the set at any time, also
                                            from inside cb. WatchSet / WatchDict are a set / dict whose keys stay in a
                                            filter automatically (for hooks that arm addresses while running).
-  both: .handle is a normal unicorn hook handle: mu.hook_del(x.handle) or x.remove() takes the hook out.
+  t = intr_tsc(mu, cb, no, step, t0)      048i: a UC_HOOK_INTR hook: INT `no` (an RDTSC a suite patched to INT no) sets
+                                           EDX:EAX = t.t and adds step, in C; cb(uc, intno, None) runs for any other
+                                           interrupt. t.t is readable / writable from Python at any time.
+  all: .handle is a normal unicorn hook handle: mu.hook_del(x.handle) or x.remove() takes the hook out.
 
 What stays exactly as with a Python hook (so a suite's output cannot change):
   - the hook is still a unicorn code hook over the same range, registered at the same point: unicorn translates the
@@ -57,6 +60,24 @@ static void h720_rule_hit(h720_filter_t *f, void *uc, uint64_t addr, uint32_t si
 }
 
 void h720_count(void *uc, uint64_t addr, uint32_t size, void *ud) { (void)uc; (void)addr; (void)size; ++*(uint64_t *)ud; }
+
+/* 048i: an interrupt hook whose interrupt `no` is a virtual TSC read: EDX:EAX = t, t += step; any other interrupt goes to py */
+typedef struct {
+    uint64_t t, step;
+    uint32_t no, pad;
+    void (*py)(void *uc, uint32_t intno, void *ud);
+    int (*regw)(void *uc, int regid, const void *value);
+    int r_eax, r_edx;
+} h720_itsc_t;
+
+void h720_intr_tsc(void *uc, uint32_t intno, void *ud)
+{
+    h720_itsc_t *f = (h720_itsc_t *)ud;
+    if (intno == f->no) {
+        uint32_t a = (uint32_t)f->t, d = (uint32_t)(f->t >> 32);
+        f->regw(uc, f->r_eax, &a); f->regw(uc, f->r_edx, &d); f->t += f->step;
+    } else f->py(uc, intno, 0);
+}
 
 void h720_filter(void *uc, uint64_t addr, uint32_t size, void *ud)
 {
@@ -148,9 +169,9 @@ def native():
     return _load() is not None
 
 
-def _add(mu, cfn, ud, begin, end, keep):
+def _add(mu, cfn, ud, begin, end, keep, htype=UC_HOOK_CODE):
     h = _hook_h()
-    st = _uclib.uc_hook_add(mu._uch, ctypes.byref(h), UC_HOOK_CODE, ctypes.cast(cfn, ctypes.c_void_p), ud, ctypes.c_uint64(begin), ctypes.c_uint64(end))
+    st = _uclib.uc_hook_add(mu._uch, ctypes.byref(h), htype, ctypes.cast(cfn, ctypes.c_void_p), ud, ctypes.c_uint64(begin), ctypes.c_uint64(end))
     if st: raise RuntimeError('uc_hook_add: %d' % st)
     mu._callbacks[h.value] = keep           # as Uc.hook_add: keeps our objects alive, and mu.hook_del(handle) works
     return h.value
@@ -257,7 +278,47 @@ class Filter:
     def remove(self): self.mu.hook_del(self.handle)
 
 
-counter, code_filter = Counter, Filter
+class _ItscT(ctypes.Structure):
+    _fields_ = [('t', ctypes.c_uint64), ('step', ctypes.c_uint64), ('no', ctypes.c_uint32), ('pad', ctypes.c_uint32), ('py', ctypes.c_void_p),
+                ('regw', ctypes.c_void_p), ('r_eax', ctypes.c_int), ('r_edx', ctypes.c_int)]
+
+
+class IntrTsc:
+    def __init__(self, mu, cb, no, step, t=0):
+        """048i: a UC_HOOK_INTR hook for code whose RDTSC was patched to INT `no`: EDX:EAX = .t, then .t += step, done in C;
+        cb(uc, intno, None) runs (in Python) for every other interrupt. .t is readable / writable from Python at any time"""
+        self.mu = mu; self.cb = cb; self.no = no; self.step = step
+        if _load():
+            from unicorn.unicorn_py3.unicorn import HOOK_INTR_CFUNC
+            from unicorn import UC_HOOK_INTR
+            from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EDX
+            self._f = _ItscT(); self._f.t = t; self._f.step = step; self._f.no = no
+            self._f.regw = ctypes.cast(_uclib.uc_reg_write, ctypes.c_void_p).value; self._f.r_eax = UC_X86_REG_EAX; self._f.r_edx = UC_X86_REG_EDX
+            self._fp = _uccallback(mu, HOOK_INTR_CFUNC)(lambda uc, intno, key: cb(uc, intno, None))
+            self._f.py = ctypes.cast(self._fp, ctypes.c_void_p).value
+            self.handle = _add(mu, _lib.h720_intr_tsc, ctypes.cast(ctypes.byref(self._f), ctypes.c_void_p), 1, 0, self, UC_HOOK_INTR)
+        else:
+            from unicorn import UC_HOOK_INTR
+            self._f = None; self._t = t
+            self.handle = mu.hook_add(UC_HOOK_INTR, self._py)
+
+    def _py(self, uc, intno, ud):
+        if intno != self.no: return self.cb(uc, intno, None)
+        from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EDX
+        uc.reg_write(UC_X86_REG_EAX, self._t & 0xffffffff); uc.reg_write(UC_X86_REG_EDX, (self._t >> 32) & 0xffffffff); self._t += self.step
+
+    @property
+    def t(self): return self._f.t if self._f is not None else self._t
+
+    @t.setter
+    def t(self, v):
+        if self._f is not None: self._f.t = v
+        else: self._t = v
+
+    def remove(self): self.mu.hook_del(self.handle)
+
+
+counter, code_filter, intr_tsc = Counter, Filter, IntrTsc
 
 
 class _Watched:
@@ -328,10 +389,27 @@ def _selftest():
         mu.hook_del(g.handle); f.remove(); mu.hook_del(plain); n = len(log); mu.emu_start(BASE, END); out += [len(log) - n, c0.n]
         return out, (not force_py and native())
 
+    def run_intr(force_py):          # 048i: intr_tsc: INT 0x80 = the virtual TSC in C, INT 0x81 reaches cb, .t read / written between runs
+        global _lib, WHY_PYTHON
+        from unicorn.x86_const import UC_X86_REG_EBX, UC_X86_REG_EDX, UC_X86_REG_ESI
+        _lib = None; WHY_PYTHON = 'self-test' if force_py else None
+        # mov ecx,300; xor ebx,ebx; xor esi,esi; L: int 0x80; add ebx,eax; add esi,edx; dec ecx; jnz L; int 0x81; hlt
+        icode = bytes.fromhex('b92c010000' '31db' '31f6' 'cd80' '01c3' '01d6' '49' '75f7' 'cd81' 'f4')
+        mu = unicorn.Uc(unicorn.UC_ARCH_X86, unicorn.UC_MODE_32); mu.mem_map(BASE, 0x1000); mu.mem_write(BASE, icode)
+        seen = []
+        tsc = intr_tsc(mu, lambda uc, n, ud: seen.append((n, uc.reg_read(UC_X86_REG_ECX))), 0x80, 50, (1 << 32) - 7000)
+        mu.emu_start(BASE, BASE + len(icode) - 1); out = [tsc.t, mu.reg_read(UC_X86_REG_EBX), mu.reg_read(UC_X86_REG_ESI), list(seen)]
+        tsc.t = 5; mu.emu_start(BASE, BASE + len(icode) - 1); out += [tsc.t, mu.reg_read(UC_X86_REG_EBX), mu.reg_read(UC_X86_REG_EDX)]
+        tsc.remove(); return out
+
     a, was_native = run(False); b, _ = run(True)
+    ia, ib = run_intr(False), run_intr(True)
     globals().update(_lib=None, WHY_PYTHON=None)
-    print('native %s' % a); print('python %s' % b)
+    print('native %s' % a); print('python %s' % b); print('intr native %s' % ia); print('intr python %s' % ib)
+    t0 = (1 << 32) - 7000
+    want_ebx = sum((t0 + 50 * i) & 0xffffffff for i in range(300)) & 0xffffffff
     ok = a == b and a[0] == 1 + 4 * 256 + 1 and a[1] == 512 and a[-1] == a[6] * 3
+    ok = ok and ia == ib and ia[:3] == [t0 + 300 * 50, want_ebx, sum((t0 + 50 * i) >> 32 for i in range(300))] and ia[3] == [(0x81, 0)] * 1 and ia[4] == 5 + 300 * 50
     print('uc_native self-test: %s (%s)' % ('ALL OK' if ok else 'FAILED', 'C callbacks' if was_native else 'NO C COMPILER: Python path only'))
     return 0 if ok and was_native else 1
 
