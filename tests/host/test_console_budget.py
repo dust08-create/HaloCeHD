@@ -27,7 +27,7 @@ def line(cmd, job, ticket, ts, **kw):
 class Budget(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp(); self.log = os.path.join(self.d, 'hw_log.jsonl'); self.cfg = os.path.join(self.d, 'budget.tsv')
-        with open(self.cfg, 'w') as f: f.write('# c\ndefault\tt215p\n')
+        with open(self.cfg, 'w') as f: f.write('# c\ndefault\ttdflt\n')
 
     def write(self, *lines):
         with open(self.log, 'a') as f:
@@ -41,11 +41,11 @@ class Budget(unittest.TestCase):
             with self.assertRaises(hw.NotSent, msg=bad): hw.job_ticket(bad)
 
     def test_housekeeping_only_restores_the_default(self):
-        ok = {'script': 'tools/measure/hw_cmds_job.py', 'args': ['ensure_build', 't215p', ';;', 'health']}
-        self.assertEqual(hw.job_ticket('hk-restore', ok, 't215p'), 'hk')
-        for args in (['ensure_build', 't006a'], ['poke', 'g_gov_en', '00'], ['ensure_build', 't215p', ';;', 'scene-load', 'battle1'], []):
-            with self.assertRaises(hw.NotSent, msg=args): hw.job_ticket('hk-x', dict(ok, args=args), 't215p')
-        with self.assertRaises(hw.NotSent): hw.job_ticket('hk-x', dict(ok, script=NAP), 't215p')
+        ok = {'script': 'tools/measure/hw_cmds_job.py', 'args': ['ensure_build', 'tdflt', ';;', 'health']}
+        self.assertEqual(hw.job_ticket('hk-restore', ok, 'tdflt'), 'hk')
+        for args in (['ensure_build', 't006a'], ['poke', 'g_gov_en', '00'], ['ensure_build', 'tdflt', ';;', 'scene-load', 'battle1'], []):
+            with self.assertRaises(hw.NotSent, msg=args): hw.job_ticket('hk-x', dict(ok, args=args), 'tdflt')
+        with self.assertRaises(hw.NotSent): hw.job_ticket('hk-x', dict(ok, script=NAP), 'tdflt')
         with self.assertRaises(hw.NotSent): hw.job_ticket('hk-x', ok, None)          # no default build configured: nothing is housekeeping
 
     def test_slices_add_up(self):
@@ -79,7 +79,7 @@ class Budget(unittest.TestCase):
             f.write(pad); f.write(line('start', 'hk-r', 'hk', 5, args={'cap': 900})); f.write(line('end', 'hk-r', 'hk', 900, seconds=895.0))
             f.write(pad); f.write(line('end', '071-a', 71, 9, seconds=42.5))
         self.assertEqual(hw.budget_used(71, 1000, self.log), 42.5)
-        hk = {'script': 'tools/measure/hw_cmds_job.py', 'args': ['ensure_build', 't215p']}
+        hk = {'script': 'tools/measure/hw_cmds_job.py', 'args': ['ensure_build', 'tdflt']}
         self.assertEqual(hw.budget_gate('hk-r2', hk, now=1000, log_path=self.log, cfg_path=self.cfg)['ticket'], 'hk')
 
 
@@ -124,6 +124,61 @@ class BridgeBudget(unittest.TestCase):
         s = self.run_job('071-c', 0)
         self.assertEqual(s['budget'], 'refused'); self.assertIn('#71 used 30.0 of 30', s['error'])
 
+    def submit(self, job, script, args):
+        hw_bridge.write(self.ag / 'jobs' / (job + '.json'), {'owner': 'pm', 'script': script, 'args': args})
+        self.b.scan(); self.b.run_one()
+        return hw_bridge.read(self.ag / 'jobs' / (job + '.status.json'))
+
+    def test_bad_config_line_refuses_the_job_and_the_queue_goes_on(self):
+        cfg = self.mod / 'docs' / 'console_budget.tsv'
+        cfg.write_text('default\ttdflt\nwaiver\tabc\t10\n')
+        s = self.run_job('071-a', 0)
+        self.assertEqual((s['state'], s['budget']), ('failed', 'refused')); self.assertIn('line 2', s['error'])
+        cfg.write_text('default\ttdflt\n')
+        self.assertEqual(self.run_job('071-b', 0)['state'], 'done')
+
+    def test_unwritable_start_line_refuses_the_job(self):
+        (self.ag / 'hw_log.jsonl').mkdir()                    # S3: the append fails for real
+        s = self.run_job('071-a', 0)
+        self.assertEqual((s['state'], s['budget']), ('failed', 'refused')); self.assertIn('could not be written', s['error'])
+        self.assertFalse((self.ag / 'jobs' / '071-a.log').exists())      # the script never ran
+
+    def test_restart_charges_up_to_the_restart_and_the_cap(self):
+        from datetime import datetime, timezone
+        ago = lambda s: datetime.fromtimestamp(time.time() - s, timezone.utc).isoformat(timespec='seconds')
+        for job, start, cap in (('071-long', 100, 30.0), ('071-short', 10, 1800.0)):
+            hw_bridge.write(self.ag / 'jobs' / (job + '.status.json'), {'id': job, 'owner': 'pm', 'state': 'running', 'rc': None, 'started': ago(start),
+                                                                       'finished': None, 'budget': {'ticket': 71, 'cap_s': cap}})
+        (self.ag / 'jobs' / '071-short.log').write_text('x')        # an old log mtime must not matter
+        os.utime(self.ag / 'jobs' / '071-short.log', (time.time() - 10, time.time() - 10))
+        hw_bridge.Bridge(self.ag, self.mod)
+        got = {e['args']['job']: e['seconds'] for e in self.jobs_logged() if e['cmd'] == 'end'}
+        self.assertEqual(got['071-long'], 30.0)
+        self.assertAlmostEqual(got['071-short'], 10.0, delta=2.0)
+        self.assertAlmostEqual(hw.budget_used(71), got['071-long'] + got['071-short'], delta=0.01)
+
+    def test_cap_kills_the_tree_and_holds_the_queue_until_inflight_clears(self):
+        tree = '/'.join(('tools', 'measure', 'tree.py')); flag = self.t / 'grandchild_alive'
+        (self.mod / 'tools' / 'measure' / 'tree.py').write_text(
+            'import subprocess, sys, time\n'
+            'subprocess.Popen([sys.executable, "-c", "import sys, time; time.sleep(3); open(sys.argv[1], \'w\').write(\'alive\')", sys.argv[1]])\n'
+            'time.sleep(30)\n')
+        with open(self.ag / 'hw_log.jsonl', 'a') as f: f.write(line('end', '071-old', 71, 1, seconds=30 * MIN - 1.5))
+        s = self.submit('071-a', tree, [str(flag)])
+        self.assertIn('stopped at the ticket budget', s['error'])
+        (self.ag / 'inbox').mkdir(exist_ok=True); (self.ag / 'inbox' / 'x_peek_hw1.json').write_text('{}')   # a command still in the mailbox
+        hw_bridge.write(self.ag / 'jobs' / 'hk-r.json', {'owner': 'pm', 'script': NAP, 'args': ['0']})
+        time.sleep(4)
+        self.assertFalse(flag.exists(), 'the grandchild outlived the budget kill')
+        self.b.scan(); self.b.run_one()
+        self.assertEqual(hw_bridge.read(self.ag / 'jobs' / 'hk-r.status.json')['state'], 'queued')      # held
+        (self.ag / 'inbox' / 'x_peek_hw1.json').unlink(); self.b.run_one()
+        self.assertNotEqual(hw_bridge.read(self.ag / 'jobs' / 'hk-r.status.json')['state'], 'queued')   # (refused: NAP is no housekeeping)
+
+    def test_negative_seconds_never_reduce_use(self):
+        with open(self.ag / 'hw_log.jsonl', 'a') as f: f.write(line('end', '071-x', 71, 1, seconds=-500.0)); f.write(line('end', '071-y', 71, 2, seconds=60.0))
+        self.assertEqual(hw.budget_used(71), 60.0)
+
     def test_http_job_must_name_a_ticket(self):
         with self.assertRaises(ValueError): self.b.submit({'owner': 'w1', 'script': NAP, 'args': ['0']})
         s = self.b.submit({'owner': 'w1', 'script': NAP, 'args': ['0'], 'ticket': 71})
@@ -131,10 +186,61 @@ class BridgeBudget(unittest.TestCase):
 
 
 class JobEnd(unittest.TestCase):
-    def test_step_deadline_never_passes_the_job_end(self):
+    def test_step_deadline_never_passes_the_soft_end(self):
         now = time.time()
-        with mock.patch.object(hw, 'JOB', True), mock.patch.object(hw, 'JOB_END', now + 50), mock.patch.object(hw, 'DEADLINE', now + 10):
+        with mock.patch.object(hw, 'JOB', True), mock.patch.object(hw, 'JOB_SOFT', now + 50), mock.patch.object(hw, 'DEADLINE', now + 10):
             hw._step_deadline(600, 'to_game'); self.assertAlmostEqual(hw.DEADLINE, now + 50, delta=0.01)
+
+    def test_hard_end_holds_whatever_a_script_did_to_deadline(self):
+        """S6: probe_job / scope_zoom_job set hw.DEADLINE = None for their restores; a command that cannot finish by HW_JOB_END is still not sent"""
+        d = tempfile.mkdtemp(); os.makedirs(os.path.join(d, 'inbox'))
+        with mock.patch.object(hw, 'AG', d), mock.patch.object(hw, 'DEADLINE', None), mock.patch.object(hw, 'JOB_END', time.time() + 3), \
+                mock.patch.object(hw, 'need', lambda *a: None):
+            with self.assertRaises(hw.NotSent) as c: hw.agent('peek', 10, addr='0x2f8ca0', len=4)
+            self.assertIn('ticket budget', str(c.exception))
+            self.assertEqual(os.listdir(os.path.join(d, 'inbox')), [])        # nothing written to the mailbox
+            with mock.patch.object(hw, 'JOB_END', time.time() - 1):
+                with self.assertRaises(hw.HwError): hw.keep()
+
+    def test_job_env_sets_hard_and_soft_ends(self):
+        """the real import path: a job's hw.py reads HW_JOB_END / HW_JOB_SOFT and starts with DEADLINE at the soft end"""
+        import subprocess
+        env = dict(os.environ, HW_JOB_END='2000000000.5', HW_JOB_SOFT='1999999940.5')
+        out = subprocess.run([sys.executable, '-c', 'import hw; print(hw.JOB_END, hw.JOB_SOFT, hw.DEADLINE)'], cwd=str(ROOT / 'tools'), env=env,
+                             capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual([float(x) for x in out], [2000000000.5, 1999999940.5, 1999999940.5])
+
+    def test_measure_scripts_clamp_their_deadline_extension(self):
+        for f in ('probe_job.py', 'scope_zoom_job.py', 'visual_check_job.py'):
+            src = (ROOT / 'tools' / 'measure' / f).read_text(encoding='utf-8')
+            self.assertNotIn('hw.DEADLINE = deadline + 900\n', src, f)
+            self.assertIn('hw.DEADLINE = min(deadline + 900, hw.JOB_SOFT or 1e18)', src, f)
+
+
+class Config(unittest.TestCase):
+    """M1 / S4: docs/console_budget.tsv as the bridge reads it"""
+    def cfg(self, text):
+        p = os.path.join(tempfile.mkdtemp(), 'console_budget.tsv')
+        with open(p, 'w') as f: f.write(text)
+        return p
+
+    def test_banned_default_refused(self):
+        with self.assertRaises(hw.NotSent) as c: hw.budget_config(self.cfg('default\tt215p\n'))
+        self.assertIn('banned', str(c.exception))
+        hk = {'script': 'tools/measure/hw_cmds_job.py', 'args': ['ensure_build', 't215p']}
+        with self.assertRaises(hw.NotSent): hw.budget_gate('hk-x', hk, log_path=os.devnull, cfg_path=self.cfg('default\tt215p\n'))
+
+    def test_bad_line_is_a_refusal_naming_it(self):
+        for bad in ('waiver\tabc\t10\n', 'waiver\t6\tten\n', 'waiver\t6\t-5\n', 'defualt\ttdflt\n'):
+            with self.assertRaises(hw.NotSent, msg=bad) as c: hw.budget_config(self.cfg('# ok\ndefault\ttdflt\n' + bad))
+            self.assertIn('line 3', str(c.exception))
+
+    def test_the_committed_file(self):
+        """the REAL docs/console_budget.tsv: it parses, its default is not banned, and (where builds/ exists, i.e. the PC) the build is there"""
+        w, default = hw.budget_config(str(ROOT / 'docs' / 'console_budget.tsv'))
+        self.assertTrue(default); self.assertNotIn(default, hw.BANNED_DEFAULTS)
+        if not (ROOT / 'builds').is_dir(): self.skipTest('no builds/ in this checkout (WSL): the .xbe check runs on the PC mirror')
+        self.assertTrue((ROOT / 'builds' / (default + '.xbe')).is_file(), 'builds/%s.xbe missing' % default)
 
 
 class Batched(unittest.TestCase):

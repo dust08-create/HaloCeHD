@@ -10,7 +10,6 @@ from datetime import datetime, timezone
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -25,6 +24,8 @@ import hw
 MOD = Path(__file__).resolve().parent.parent
 ID = re.compile(r'[A-Za-z0-9_-]{1,100}')
 MAX_BODY = 65536
+JOB_MARGIN_S = 60.0         # #71 S6: HW_JOB_SOFT = the hard end minus this (at most a quarter of the cap): hw.py work stops there, restores fit after
+GROUP = dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == 'nt' else dict(start_new_session=True)   # a job is a tree kill_tree ends
 
 
 def now():
@@ -60,6 +61,7 @@ class Bridge:
         self.stopping = threading.Event()
         self.processes = set()
         self.threads = []
+        self.hold = None                                 # #71 S6: set by a budget kill until hw.queue() is empty
         # A prior process may have sent writes. Never replay an interrupted job.
         hw.AG = str(self.agent)
         for path in self.jobs.glob('*.status.json'):
@@ -67,12 +69,11 @@ class Bridge:
             if status.get('state') == 'running':
                 status.update(state='failed', rc=None, finished=now(), error='bridge restarted; outcome unknown; inspect hw inflight/state')
                 write(path, status)
-                if status.get('budget'):                 # #71: charge it up to its log's last write
-                    log = self.jobs / (status['id'] + '.log')
-                    end = log.stat().st_mtime if log.exists() else time.time()
-                    start = datetime.fromisoformat(status['started']).timestamp() if status.get('started') else end
-                    hw.log('job', 'end', {'job': status['id'], 'ticket': status['budget']['ticket']}, {'rc': None, 'bridge_restart': True},
-                           seconds=round(max(0.0, end - start), 1))
+                b = status.get('budget')
+                if isinstance(b, dict):                  # #71 S5: it ran until this restart at most, and never past its cap
+                    start = datetime.fromisoformat(status['started']).timestamp() if status.get('started') else time.time()
+                    secs = max(0.0, min(time.time() - start, float(b.get('cap_s') or 0)))
+                    hw.log('job', 'end', {'job': status['id'], 'ticket': b['ticket']}, {'rc': None, 'bridge_restart': True}, seconds=round(secs, 1))
         # Recover a crash between claiming a file and publishing queued status.
         # A running job always has its status persisted before it is spawned.
         for path in self.old.glob('*.json'):
@@ -102,7 +103,7 @@ class Bridge:
             raise ValueError('script not allowed')
         return path
 
-    def validate(self, data, local=False, hw_request=False):
+    def validate(self, data, local=False):
         if not isinstance(data, dict):
             raise ValueError('JSON object required')
         owner = data.get('owner')
@@ -113,12 +114,12 @@ class Bridge:
             raise ValueError('args must be an array of strings')
         # Ownership and mailbox paths are supplied by the bridge, never by argv.
         forbidden = ('--owner', '--agent-dir', '--lease')
-        if hw_request or data.get('script') != 'tools/hw.py':
+        if data.get('script') != 'tools/hw.py':
             forbidden += ('--token',)
         if any(a.startswith('--') and a != '--' and
                any(option.startswith(a.split('=', 1)[0]) for option in forbidden) for a in args):
             raise ValueError('owner/token/mailbox overrides are not allowed in args')
-        script = 'tools/hw.py' if hw_request else data.get('script')
+        script = data.get('script')
         path = self.script(script)
         if script == 'tools/hw.py':
             base = args[:args.index('--')] if '--' in args else args
@@ -152,34 +153,19 @@ class Bridge:
         with self.lock:
             self.processes.discard(p)
 
-    def hw(self, data):
-        path, args = self.validate(data, hw_request=True)
-        budget = data.get('budget', 150)
-        if isinstance(budget, bool) or not isinstance(budget, (float, int)) or not math.isfinite(budget) or not 0 < budget <= 160:
-            raise ValueError('budget must be 0 < seconds <= 160')
-        token = data.get('token', '')
-        if not isinstance(token, str):
-            raise ValueError('token must be a lease token string')
-        # The request budget is the single authority for the subprocess timeout.
-        if '--budget' in args:
-            raise ValueError('supply budget as the request budget field')
-        env = self.env(data['owner'])
-        env['HW_TOKEN'] = token
-        p = self.spawn([sys.executable, str(path), '--budget', str(budget)] + args,
-                       env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        try:
+    # (#71 review S1: the uncharged POST /hw endpoint is gone; its one client, the retired Box, last used it on 11-09. Console work is a job.)
+
+    def kill_tree(self, p):
+        """#71 S6: the job and every process it started (hw.py children): taskkill /T on Windows, the process group elsewhere"""
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/T', '/F', '/PID', str(p.pid)], capture_output=True)
+        else:
+            import signal
             try:
-                out, _ = p.communicate(timeout=budget + 10)
-            except subprocess.TimeoutExpired:
-                p.kill()
-                p.communicate()
-                return dict(ok=False, rc=p.returncode, sent=True, outcome='unknown', error='hw timed out; inspect inflight/state before retrying')
-            result = json.loads(out)
-            if not isinstance(result, dict):
-                raise ValueError('hw returned a non-object')
-            return dict(result, rc=p.returncode)
-        finally:
-            self.forget(p)
+                os.killpg(p.pid, signal.SIGKILL)
+            except OSError:
+                pass
+        p.wait()
 
     def status_path(self, job):
         if not ID.fullmatch(job):
@@ -246,35 +232,37 @@ class Bridge:
                     break
             if not pending or self.stopping.is_set():
                 return
+            if self.hold:                                # #71 S6: after a budget kill, nothing new until its commands are answered
+                q = hw.queue()
+                if q:
+                    self.hold = q
+                    return
+                self.hold = None
             status = pending[0]
             job = status['id']
             data = read(self.old / (job + '.json'))
             path, args = self.validate(data, local=True)
             try:
                 budget = hw.budget_gate(job, data)       # #71 (D-proc-88): the ticket's console minutes
-            except hw.HwError as e:
+                cap = budget['cap_s']                    # S3: the start line is a precondition (must: NotSent when it cannot be written)
+                hw.log('job', 'start', {'job': job, 'ticket': budget['ticket'], 'cap': cap}, budget, must=True)
+            except (hw.HwError, ValueError, OSError) as e:
                 hw.log('job', 'refused', {'job': job}, str(e))
                 status.update(state='failed', finished=now(), error=str(e), budget='refused')
                 write(self.status_path(job), status)
                 return
             status.update(state='running', started=now(), budget=budget)
             write(self.status_path(job), status)
-        p = None; t0 = time.time(); cap = budget['cap_s']
-        hw.log('job', 'start', {'job': job, 'ticket': budget['ticket'], 'cap': cap}, budget)
+        p = None; t0 = time.monotonic(); end = time.time() + cap; soft = end - min(JOB_MARGIN_S, cap / 4.0)
         try:
             with (self.jobs / (job + '.log')).open('a', encoding='utf-8') as f:
-                env = dict(self.env(data['owner']), HW_JOB_ID=job, HW_JOB_END='%.3f' % (t0 + cap))
-                p = self.spawn([sys.executable, str(path)] + args, env=env, stdout=f, stderr=subprocess.STDOUT)
+                env = dict(self.env(data['owner']), HW_JOB_ID=job, HW_JOB_END='%.3f' % end, HW_JOB_SOFT='%.3f' % soft)
+                p = self.spawn([sys.executable, str(path)] + args, env=env, stdout=f, stderr=subprocess.STDOUT, **GROUP)
                 try:
                     rc = p.wait(timeout=cap)
                 except subprocess.TimeoutExpired:
-                    p.terminate()
-                    try:
-                        p.wait(timeout=30)
-                    except subprocess.TimeoutExpired:
-                        p.kill(); p.wait()
-                    rc = None
-                    status['error'] = 'stopped at the ticket budget (%.0f s left of #%s); check hw inflight / state' % (cap, budget['ticket'])
+                    self.kill_tree(p); rc = None; self.hold = True
+                    status['error'] = 'stopped at the ticket budget (%.0f s of #%s), with every process it started; the next job waits for hw inflight / queue to clear' % (cap, budget['ticket'])
             status.update(state='done' if rc == 0 else 'failed', rc=rc)
         except Exception as e:
             status.update(state='failed', error=str(e))
@@ -282,7 +270,7 @@ class Bridge:
             if p is not None:
                 self.forget(p)
             status['finished'] = now()
-            hw.log('job', 'end', {'job': job, 'ticket': budget['ticket']}, {'rc': status.get('rc')}, seconds=round(time.time() - t0, 1))
+            hw.log('job', 'end', {'job': job, 'ticket': budget['ticket']}, {'rc': status.get('rc')}, seconds=round(max(0.0, time.monotonic() - t0), 1))
             with self.lock:
                 write(self.status_path(job), status)
 
@@ -340,13 +328,13 @@ def handler(bridge):
                 elif self.command == 'GET' and self.path.startswith('/job/'):
                     result = bridge.status(self.path[len('/job/'):])
                     code = 200
-                elif self.command == 'POST' and self.path in ('/hw', '/job'):
+                elif self.command == 'POST' and self.path == '/job':
                     length = int(self.headers.get('Content-Length', '0'))
                     if not 0 < length <= MAX_BODY:
                         raise ValueError('body size must be 1..65536 bytes')
                     data = json.loads(self.rfile.read(length))
-                    result = bridge.hw(data) if self.path == '/hw' else bridge.submit(data)
-                    code = 200 if self.path == '/hw' else 202
+                    result = bridge.submit(data)
+                    code = 202
                 else:
                     code, result = 404, {'ok': False, 'error': 'unknown endpoint'}
             except FileNotFoundError:
