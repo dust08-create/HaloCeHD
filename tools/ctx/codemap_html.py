@@ -427,7 +427,6 @@ def main():
     parser.add_argument('--capture-sizes', metavar='TAG', help='capture the five completed local build variants before rendering')
     args = parser.parse_args()
     import subprocess
-    # The reports, cards, hooks.tsv and sizes.tsv are the gate's (gate/crates/codemap, D-proc-79); this page reads them.
     gate = ['cargo', 'run', '--release', '-q', '--manifest-path', str(ROOT/'gate/Cargo.toml'), '-p', 'gate', '--', 'codemap', '--root', str(ROOT)]
     if args.capture_sizes: subprocess.run(gate+['--sizes', args.capture_sizes], check=True)
     subprocess.run(gate+['--write'], check=True)
