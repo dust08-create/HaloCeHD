@@ -14,7 +14,7 @@ from pathlib import Path
 
 import codemap
 from views.model import build_views, view_references
-from views.shape import synthesize, validate_figures, capture
+from views.shape import synthesize, validate_figures
 
 ROOT = codemap.ROOT
 
@@ -424,17 +424,17 @@ window.addEventListener('hashchange',()=>{const next=readState(),same=['view','i
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--capture-sizes', metavar='TAG', help='capture the five completed local build variants before rendering')
-    args = parser.parse_args()
+    parser.add_argument('--capture-sizes',help='TAG: capture build sizes first')
+    a=parser.parse_args()
+    import subprocess
+    g=lambda*x:subprocess.run(['cargo','run','-rq','--','codemap','--root',str(ROOT),*x],cwd=ROOT/'gate',check=True)
+    if a.capture_sizes:g('--sizes',a.capture_sizes)
+    g('--write')
     index = codemap.build_index(include_maps=False)
-    if args.capture_sizes: capture(index, args.capture_sizes)
-    codemap.write_reports(index)
     page = render(index)
     source_js = source_script(index)
     data = page_data(index, codemap.description_inventory(index), codemap.read_descriptions(index['root']), json.loads((ROOT/'docs/codemap/flow.json').read_text()))
     page_js = data_script(data)
-    from views.cards import write_cards
-    write_cards(ROOT, data)
     links = verify_html(page, source_js, page_js)
     (ROOT/'docs/codemap/map-data.js').write_text(page_js, encoding='utf-8')
     sibling = ROOT/'docs/codemap/source-data.js'

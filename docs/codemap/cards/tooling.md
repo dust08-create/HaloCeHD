@@ -25,7 +25,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `rt_globals_arena` — rt_globals_arena: checks that all render-target globals point to the expected arena headers (tests/emu_arena.py:296)
 - `run_wb` — run_wb: runs the emulated render-stage wrapper up to its common path and reads the result flag (tests/emu_arena.py:218)
 - `slots` — slots: reads the arena&#x27;s slot offsets, sizes and live-phase masks (tests/emu_arena.py:125)
-- 1385 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- 1380 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 
@@ -50,7 +50,7 @@ No explicit knobs derived.
 
 - D-proc-29: use HaloCeHD and its Issues as the repository source of truth; keep owner journals local and README blank until public V2. [no check yet]
 - D-proc-31: keep invariants concise, living module documents current and generated maps synchronized; clean and verify the repository before pushing. [no check yet]
-- D-proc-36 / D-proc-37: the code map is a bespoke tool (call graph, frame flow, memory, shape page); agents get the same data as text cards; paths into stock code are facts (addresses, names, preserved registers), never decompiled code. Keep engineering overviews at most 320 characters and distinct from contracts; preserve complete description coverage and fresh offline artifacts. [check: tools/ctx/codemap.py --check]
+- D-proc-36 / D-proc-37: the code map is a bespoke tool (call graph, frame flow, memory, shape page); agents get the same data as text cards; paths into stock code are facts (addresses, names, preserved registers), never decompiled code. Keep engineering overviews at most 320 characters and distinct from contracts; preserve complete description coverage and fresh offline artifacts. [check: gate codemap]
 More: [All module rules](../../../docs/modules/tooling.md).
 
 ## Mechanical flags

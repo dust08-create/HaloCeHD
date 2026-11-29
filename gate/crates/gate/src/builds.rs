@@ -15,6 +15,26 @@ use crate::runner::{Job, Row, Verdict};
 pub const FLAVOURS: [(&str, &str, &[&str]); 3] =
     [("release", "gate-rel", &[]), ("telem", "gate-tel", &["--telem"]), ("ptagent", "gate-pta", &["--playtest", "--agent"])];
 
+/// The five flavours the code map measures (docs/codemap/sizes.tsv): (tag suffix, build.py flags). The `pta` suffix
+/// is the one build.py reserves for `--playtest --agent`.
+pub const MEASURED: [(&str, &[&str]); 5] =
+    [("r", &[]), ("p", &["--playtest"]), ("", &["--telem"]), ("s", &["--telem", "--study"]), ("pta", &["--playtest", "--agent"])];
+
+/// The build jobs of `gate --fix-codemap`: builds/TAG{r,p,,s,pta} in the worktree `wt`.
+#[must_use]
+pub fn measured_jobs(wt: &Path, tag: &str) -> Vec<Job> {
+    MEASURED
+        .iter()
+        .map(|(suffix, flags)| {
+            let t = format!("{tag}{suffix}");
+            let mut argv = vec!["python3", "tools/build.py", t.as_str()];
+            argv.extend_from_slice(flags);
+            argv.push("--force");
+            Job::new(format!("build {t}"), &argv, wt, 20)
+        })
+        .collect()
+}
+
 const STOCK: &str = "base/defaultHaloCE.xbe";
 
 /// One side (base or head) of the comparison.

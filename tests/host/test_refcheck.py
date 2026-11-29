@@ -16,6 +16,7 @@ REFCHECK_FIXTURES = {
     'docs/codemap/snapshot.md', 'tools/sample.py', 'fixtures/made.md',
     'docs/not-a-fixture.md', 'src/absent.c', 'odd/nested/missing.md',
 }
+REFCHECK_FIXTURES = {'src/fixture.c', 'docs/guide.md', 'codemap/map-typo.html', 'codemap/map.html'}
 
 
 class ReferenceCheck(unittest.TestCase):
@@ -77,6 +78,11 @@ class ReferenceCheck(unittest.TestCase):
         self.assertIn('README.md:1: docs/missing.md', output.getvalue())
         self.assertTrue(output.getvalue().endswith('1 dangling references\n'))
 
+    def test_refcheck_allows_only_the_known_generated_bundle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'docs').mkdir()
+            (root/'docs/guide.md').write_text('[map](codemap/map.html)\n[typo](codemap/map-typo.html)\n')
+            self.assertEqual(refcheck.check(root),[('docs/guide.md',2,'codemap/map-typo.html')])
 
 if __name__ == '__main__':
     unittest.main()
