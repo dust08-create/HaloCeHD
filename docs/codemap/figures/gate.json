@@ -10,7 +10,7 @@
       "citations": [
         {
           "file": "gate/crates/gate/src/main.rs",
-          "line": 29,
+          "line": 32,
           "text": "const WALL_SECS: u64 = 20 * 60;"
         }
       ]

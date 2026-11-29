@@ -68,10 +68,11 @@ retain its confidence labels; their documented rows are evidence locations, not 
 
 ## gate usage
 
-Run it from the branch checkout before a merge:
+The gate runs it on merge-base..head (`gate check frag`; Rust since 048g, gate/crates/checks/src/frag.rs; this file
+keeps only the `Sizes` evaluator tools/ctx/views imports). By hand:
 
 ```sh
-python3 tools/ctx/fragcheck.py "$BASE_REF" HEAD
+(cd gate && cargo run --release -p gate -- frag "$BASE_REF" HEAD)
 ```
 
 `BASE_REF` must be the branch's starting commit (or the intended merge base). The optional second revision defaults to `HEAD`.
@@ -80,14 +81,9 @@ worktrees, reuses fresh codemap indexes in memory, and writes no reports, tempor
 so additions subsequently removed are absent.
 
 Exit codes: **0 OK**, **1 WARN** (PM reviews reuse candidates), **2 FAIL** (gate blocks). A template that continues on warnings must
-explicitly handle status 1; an ordinary fail-on-nonzero gate will also stop for PM review. `--json` emits the full report with the
-same exit status; text output is capped at 40 lines and points to JSON when findings are omitted. Invalid refs/Git errors fail with 2.
-
-```sh
-python3 tools/ctx/fragcheck.py main~10 main
-python3 tools/ctx/fragcheck.py main HEAD --json
-python3 -B -m unittest discover -s tests/host -p test_fragcheck.py -v
-```
+explicitly handle status 1; the gate itself passes WARN and fails FAIL. Text output is capped at 40 lines (the omitted count is
+printed; its pointer to `--json` is the Python's wording, kept for parity). Invalid refs/Git errors fail with 2. The cases of
+the retired test_fragcheck.py are Rust unit tests (`cargo test -p checks frag`).
 
 Findings cover:
 
@@ -130,7 +126,7 @@ heading. Cards are the agent rendering and are committed for GitHub and briefs.
 python3 tools/ctx/codemap_html.py
 (cd gate && cargo run --release -p gate -- codemap --check)
 python3 -m unittest discover -s tests/host
-python3 tools/ctx/refcheck.py
+(cd gate && cargo run --release -p gate -- check refs)
 ```
 
 The check regenerates expected facts in memory and fails for stale reports,

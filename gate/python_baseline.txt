@@ -47,10 +47,8 @@ tests/host/test_checkout_name.py
 tests/host/test_code_poke.py
 tests/host/test_commentdiff.py
 tests/host/test_ctx_tools.py
-tests/host/test_fragcheck.py
 tests/host/test_push_hook.py
 tests/host/test_re_tools.py
-tests/host/test_refcheck.py
 tests/host/test_routing.py
 tests/hw_run_fixture.py
 tests/light_scissor_cases.py
@@ -105,7 +103,6 @@ tools/ctx/codemap_html.py
 tools/ctx/commentdiff.py
 tools/ctx/fragcheck.py
 tools/ctx/pack.py
-tools/ctx/refcheck.py
 tools/ctx/rules_gate.py
 tools/ctx/views/hooks.py
 tools/ctx/views/memory_facts.py

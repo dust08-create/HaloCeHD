@@ -3,7 +3,10 @@
 //!
 //! usage: cargo run --release -p gate -- [--base origin/main] [--head HEAD] [-j N] [--wall SECS] [--no-builds]
 //!        gate --fix-codemap [-j N]
-//!        gate check alloc|stack|hotpath|selfcheck [--root DIR] [--dump]
+//!        gate check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]
+//!        gate check frag --base REF --head REF [--root DIR]
+//!        gate frag BASE [HEAD] [--root DIR]
+//!        gate seamtab --write|--print [--root DIR]
 //!        gate codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]
 //!        gate emu-list [--root DIR]
 //!        gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR
@@ -24,7 +27,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use runner::{Job, Row, Verdict};
 
-const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck [--root DIR] [--dump]\n       gate codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR";
+const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR";
 /// D-proc-78: 20 min hard wall limit.
 const WALL_SECS: u64 = 20 * 60;
 
@@ -79,10 +82,13 @@ fn check(args: &[String]) -> ExitCode {
     };
     let mut root = None;
     let mut dump = false;
+    let (mut base, mut head) = (None, None);
     let mut it = args[1..].iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--root" => root = it.next().map(PathBuf::from),
+            "--base" => base = it.next().cloned(),
+            "--head" => head = it.next().cloned(),
             "--dump" => dump = true,
             _ => {
                 eprintln!("gate check: unknown argument {a}\n{USAGE}");
@@ -112,6 +118,39 @@ fn check(args: &[String]) -> ExitCode {
         }
         return ExitCode::SUCCESS;
     }
+    // the checks ported from Python (048g): their own report formats
+    let lines = |ok: bool, lines: &[String]| {
+        for l in lines {
+            println!("{l}");
+        }
+        if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+    };
+    match name.as_str() {
+        "refs" => {
+            let (ok, out) = checks::refcheck::report(&root);
+            return lines(ok, &out);
+        }
+        "seamtab" => {
+            let (ok, out) = checks::seamtab::check(&root);
+            return lines(ok, &[out]);
+        }
+        "relint" => {
+            let (ok, out) = checks::relint::check(&root);
+            return lines(ok, &[out]);
+        }
+        "frag" => {
+            let (Some(b), Some(h)) = (base, head) else {
+                eprintln!("gate check frag needs --base REF --head REF\n{USAGE}");
+                return ExitCode::from(2);
+            };
+            // the gate's row: WARN findings pass, a FAIL fails
+            return match checks::frag::run(&root, &b, &h) {
+                Ok(o) => lines(o.code() < 2, &[o.report()]),
+                Err(e) => lines(false, &[checks::frag::fail_line(&e)]),
+            };
+        }
+        _ => {}
+    }
     let report = match name.as_str() {
         "alloc" => archcheck::alloc::run(&root),
         "stack" => archcheck::stack::run(&root),
@@ -124,6 +163,91 @@ fn check(args: &[String]) -> ExitCode {
     };
     print!("{}", report.text());
     if report.ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
+
+/// `--root DIR` among `args` (else the repository of the working directory), and the other arguments.
+fn root_and_rest(args: &[String]) -> Result<(PathBuf, Vec<String>), String> {
+    let mut root = None;
+    let mut rest = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        if a == "--root" {
+            root = Some(PathBuf::from(it.next().ok_or("--root needs a value")?));
+        } else {
+            rest.push(a.clone());
+        }
+    }
+    Ok((root.map_or_else(repo_root, Ok)?, rest))
+}
+
+/// `gate frag BASE [HEAD] [--root DIR]`: fragcheck as `tools/ctx/fragcheck.py` ran it (exit 0 OK, 1 WARN, 2 FAIL).
+fn frag_cmd(args: &[String]) -> ExitCode {
+    let (root, rest) = match root_and_rest(args) {
+        Ok(x) => x,
+        Err(e) => {
+            println!("{}", checks::frag::fail_line(&e));
+            return ExitCode::from(2);
+        }
+    };
+    let (base, head) = match rest.as_slice() {
+        [b] => (b.as_str(), "HEAD"),
+        [b, h] => (b.as_str(), h.as_str()),
+        _ => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match checks::frag::run(&root, base, head) {
+        Ok(o) => {
+            println!("{}", o.report());
+            ExitCode::from(o.code())
+        }
+        Err(e) => {
+            println!("{}", checks::frag::fail_line(&e));
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// `gate seamtab --write|--print [--root DIR]`: generates `src/seam_tab.h` from `tools/seam_progs.toml`.
+fn seamtab_cmd(args: &[String]) -> ExitCode {
+    let (root, rest) = match root_and_rest(args) {
+        Ok(x) => x,
+        Err(e) => {
+            eprintln!("gate seamtab: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let text = match checks::seamtab::generate(&root) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("gate seamtab: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match rest.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["--print"] => {
+            print!("{text}");
+            ExitCode::SUCCESS
+        }
+        ["--write"] => {
+            let out = root.join(checks::seamtab::OUT);
+            match std::fs::write(&out, &text) {
+                Ok(()) => {
+                    println!("wrote {} {} bytes", out.display(), text.len());
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("gate seamtab: {}: {e}", out.display());
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        _ => {
+            eprintln!("{USAGE}");
+            ExitCode::from(2)
+        }
+    }
 }
 
 /// `gate codemap`: the code map (D-arch-2) of a tree, in this process.
@@ -246,12 +370,13 @@ fn host_est(stem: &str) -> u32 {
     match stem {
         "test_ctx_tools" => 31,
         "test_build_folders" => 18,
-        "test_fragcheck" | "test_re_tools" => 12,
+        "test_re_tools" => 12,
         _ => 5,
     }
 }
 
-fn host_jobs(tree: &Path) -> Vec<Job> {
+/// One job per tests/host module; `H720_GATE` names this gate binary (`tools/re/re.py lint` runs its relint).
+fn host_jobs(tree: &Path, exe: &str) -> Vec<Job> {
     let mut names: Vec<String> = std::fs::read_dir(tree.join("tests/host"))
         .map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
         .unwrap_or_default();
@@ -262,6 +387,7 @@ fn host_jobs(tree: &Path) -> Vec<Job> {
         .map(|n| {
             let stem = n.trim_end_matches(".py");
             Job::new(format!("host {stem}"), &["python3", "-m", "unittest", "discover", "-s", "tests/host", "-p", n], tree, host_est(stem))
+                .env("H720_GATE", exe)
         })
         .collect()
 }
@@ -288,15 +414,12 @@ fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec
         jobs.push(Job::new(c, &[&exe, "check", c, "--root", &tree_s], tree, 1));
     }
     jobs.push(Job::new("codemap", &[&exe, "codemap", "--check", "--root", &tree_s], tree, 4));
-    // generated files and link checks in sync with the tree (was tests/host/test_generated_in_sync.py)
-    for (name, argv, est) in [
-        ("seam_gen", ["python3", "tools/seam_gen.py", "--check"].as_slice(), 2),
-        ("refcheck", &["python3", "tools/ctx/refcheck.py"], 8),
-        ("re lint", &["python3", "tools/re/re.py", "lint"], 3),
-    ] {
-        jobs.push(Job::new(name, argv, tree, est));
+    // generated files and link checks in sync with the tree, in Rust since 048g (were seam_gen.py --check, refcheck.py,
+    // re.py lint)
+    for (name, check, est) in [("seamtab", "seamtab", 1), ("refcheck", "refs", 2), ("re lint", "relint", 1)] {
+        jobs.push(Job::new(name, &[&exe, "check", check, "--root", &tree_s], tree, est));
     }
-    jobs.extend(host_jobs(tree));
+    jobs.extend(host_jobs(tree, &exe));
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let manifest = tree.join("gate/Cargo.toml").to_string_lossy().into_owned();
     let target = |sub: &str| tree.join("gate/target").join(sub).to_string_lossy().into_owned();
@@ -515,6 +638,10 @@ fn gate(o: &Opts) -> Result<bool, String> {
 
     let mut rows: Vec<Row> = Vec::new();
     let mut jobs = tree_jobs(&tree, &changed, &mut rows)?;
+    // fragcheck of the range (was tools/ctx/fragcheck.py): WARN findings pass, a FAIL fails
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let (exe_s, root_s) = (exe.to_string_lossy().into_owned(), root.to_string_lossy().into_owned());
+    jobs.push(Job::new("fragcheck", &[&exe_s, "check", "frag", "--base", &mb, "--head", &head, "--root", &root_s], &tree, 6));
 
     // the build pipeline of either side counts as product (a change that also drops an import is still caught)
     let pipe_of = |rev: &str| archcheck::pipeline::files(&|p: &str| git::show(&root, rev, p));
@@ -584,6 +711,12 @@ fn main() -> ExitCode {
     }
     if args.first().map(String::as_str) == Some("codemap") {
         return codemap_cmd(&args[1..]);
+    }
+    if args.first().map(String::as_str) == Some("frag") {
+        return frag_cmd(&args[1..]);
+    }
+    if args.first().map(String::as_str) == Some("seamtab") {
+        return seamtab_cmd(&args[1..]);
     }
     if args.first().map(String::as_str) == Some("emu-run") {
         return emu::run_cmd(&args[1..]);

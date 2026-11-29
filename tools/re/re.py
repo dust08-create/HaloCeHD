@@ -8,10 +8,12 @@ if __name__ == '__main__':
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from knowledge import lint_names, read_names
+from knowledge import read_names
 
 DEFAULT_EXPORT = Path(__file__).resolve().parents[2] / 're/export'
 
@@ -131,18 +133,13 @@ class Database:
                         break
                     yield line.rstrip('\r\n').replace('\r', '\\r')
             return
-        seen = set()
+        if command != 'xrefs':
+            yield from self.neighbours(entry, command)
+            return
         for x in self.read('xrefs.tsv'):
-            if command == 'xrefs':
-                if entry in (address(x['from_addr']), address(x['to_addr']),
-                             address(x['from_func']), address(x['to_func'])):
-                    yield (f"{x['type']} {self.label(x['from_func'])} @{x['from_addr']} -> "
-                           f"{self.label(x['to_func'])} @{x['to_addr']} [edge trust=provisional evidence=Ghidra export: xrefs.tsv]")
-            elif x['type'] == 'call':
-                field, other = ('to_func', 'from_func') if command == 'callers' else ('from_func', 'to_func')
-                if address(x[field]) == entry and x[other] and x[other] not in seen:
-                    seen.add(x[other])
-                    yield self.label(x[other]) + ' [edge trust=provisional evidence=Ghidra export: xrefs.tsv]'
+            if entry in (address(x['from_addr']), address(x['to_addr']), address(x['from_func']), address(x['to_func'])):
+                yield (f"{x['type']} {self.label(x['from_func'])} @{x['from_addr']} -> "
+                       f"{self.label(x['to_func'])} @{x['to_addr']} [edge trust=provisional evidence=Ghidra export: xrefs.tsv]")
 
 
 def main(argv=None):
@@ -158,18 +155,19 @@ def main(argv=None):
         p = sub.add_parser(command, parents=[common])
         if command != 'stats':
             p.add_argument('target')
-    p = sub.add_parser('lint', parents=[common], help='validate ledger and stock header coverage; no export needed')
-    p.add_argument('--stock-header', type=Path, default=DEFAULT_EXPORT.parent.parent / 'src/stock/stock.h')
+    sub.add_parser('lint', parents=[common], help='runs gate check relint')
     args = ap.parse_args(argv)
     lines = getattr(args, 'lines', None if getattr(args, 'full', False) else 40)
     if lines is not None and lines < 0:
         ap.error('--lines must be nonnegative')
     try:
         if args.command == 'lint':
-            source = getattr(args, 'knowledge', DEFAULT_EXPORT.parent)
-            count, stock = lint_names(source / 'names.tsv', args.stock_header)
-            print(f'RE names OK: {count} rows; {stock} named stock symbols covered')
-            return 0
+            root = Path(getattr(args, 'knowledge', DEFAULT_EXPORT.parent)).resolve().parent
+            gate = Path(os.environ.get('H720_GATE') or root / 'gate/target/release/gate')
+            new = 'H720_GATE' not in os.environ and max(p.stat().st_mtime for p in root.glob('gate/crates/**/*.rs'))
+            if not gate.is_file() or new and gate.stat().st_mtime < new:
+                sys.exit('re: no gate binary, or older than gate/crates; build it: cargo build --release -p gate --manifest-path gate/Cargo.toml')
+            return subprocess.call([str(gate), 'check', 'relint', '--root', str(root)])
         db = Database(getattr(args, 'export', DEFAULT_EXPORT), getattr(args, 'knowledge', None))
         result = iter(db.query(args.command, getattr(args, 'target', ''), lines))
         if getattr(args, 'full', False):
