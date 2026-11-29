@@ -143,6 +143,7 @@ clone	salloc
 clr_fix	gown_clrfix
 clr_fix	occ_xrest
 clr_fix	occ_xsave
+cm_frame	cm_unit
 cold_boot_handler	smc_reset_polled
 cold_boot_handler	telem_fatal_trap
 crash_filter	bc_add
@@ -1296,6 +1297,7 @@ popts_hotkey	pad_held_mask
 popts_hotkey	popts_update
 popts_hotkey	stats_tier
 present_hook	aa1x_present
+present_hook	cm_frame
 present_hook	cv0_p0
 present_hook	dbg_overlay_late
 present_hook	dbg_present_tick
