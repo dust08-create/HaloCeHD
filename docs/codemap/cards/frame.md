@@ -7,11 +7,11 @@ Release cave: <span title="19454 bytes">19 KB</span> (includes alignment).
 
 ## Routines
 
-- `ip_render_wrap` — ip_render_wrap at 0xBD977 brackets stock render 0xBCB30 with ip_begin/ip_end interpolation and restores simulation transforms afterward (src/asm/31_present_pacing.asm:430)
-- `thr_wrap` — thr_wrap: measures actual elapsed time for uncapped frames so the game does not speed up above sixty frames per second (src/asm/31_present_pacing.asm:356)
+- `ip_render_wrap` — ip_render_wrap at 0xBD977 brackets stock render 0xBCB30 with ip_begin/ip_end interpolation and restores simulation transforms afterward (src/asm/31_present_pacing.asm:431)
+- `thr_wrap` — thr_wrap: measures actual elapsed time for uncapped frames so the game does not speed up above sixty frames per second (src/asm/31_present_pacing.asm:357)
 - `present_hook` — present_hook (GM_PRESENT=25) completes overlay/late_upscale and AA output, applies vsync, then calls D3D_PRESENT (src/asm/31_present_pacing.asm:17)
-- `vbl_hook` — vbl_hook: records the time of each vblank so soft synchronization can estimate when a tear would be near the top of the frame (src/asm/31_present_pacing.asm:327)
-- `ip_tick_wrap` — ip_tick_wrap at 0xFAB11 snapshots object/camera transforms through ip_tick before stock simulation tick 0x109760 (src/asm/31_present_pacing.asm:408)
+- `vbl_hook` — vbl_hook: records the time of each vblank so soft synchronization can estimate when a tear would be near the top of the frame (src/asm/31_present_pacing.asm:328)
+- `ip_tick_wrap` — ip_tick_wrap at 0xFAB11 snapshots object/camera transforms through ip_tick before stock simulation tick 0x109760 (src/asm/31_present_pacing.asm:409)
 - `createdevice_hook` — createdevice_hook saves stock D3D presentation parameters at CREATEDEVICE_CALL before device creation (src/asm/31_present_pacing.asm:1)
 - `ip_tag` — ip_tag: finds an object’s definition in stock tag table while preparing render interpolation (src/interp.c:74)
 - `nmx_pre` — nmx_pre: checks whether an object’s animation matrices can be reused instead of recalculated for this call (src/tick.c:331)
@@ -38,7 +38,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (3), culler (6), dev (4), gpu (16), memory (3), playtest (1), shadows (1).
+Calls: build (3), culler (6), dev (5), gpu (16), memory (3), playtest (1), shadows (1).
 Called by: dev (2), geaa (2), governor (11).
 
 ## Buffers and lifetime

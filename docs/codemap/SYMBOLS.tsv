@@ -62,13 +62,13 @@ res_request_for_map	label	src/asm/30_res_modes.asm	817	res_request_for_map: pick
 aa_copy_hook	label	src/asm/30_res_modes.asm	901	to the whole front buffer (= SetBackBufferScale of later XDKs).
 createdevice_hook	label	src/asm/31_present_pacing.asm	1	-
 present_hook	label	src/asm/31_present_pacing.asm	17	Present call hook (0x7EF85): present, then apply a pending mode switch
-dbg_overlay_late	label	src/asm/31_present_pacing.asm	127	UI bounds; HD modes: 854x480 layout on the full 16:9 viewport.
-late_upscale	label	src/asm/31_present_pacing.asm	166	logical image to the full screen once, here, right before presenting.
-vsync_apply	label	src/asm/31_present_pacing.asm	198	IMMEDIATE), OFF = IMMEDIATE.
-vbl_hook	label	src/asm/31_present_pacing.asm	327	Keeps the TSC of the last vblank + the refresh period (for TEAR TOP 10%).
-thr_wrap	label	src/asm/31_present_pacing.asm	356	0x2E3688 untouched).
-ip_tick_wrap	label	src/asm/31_present_pacing.asm	408	snapshot the state the tick replaces.
-ip_render_wrap	label	src/asm/31_present_pacing.asm	430	CALL 0xBCB30 @0xBD977 (render frame, stdcall: double dt): blend -> render -> restore.
+dbg_overlay_late	label	src/asm/31_present_pacing.asm	128	UI bounds; HD modes: 854x480 layout on the full 16:9 viewport.
+late_upscale	label	src/asm/31_present_pacing.asm	167	logical image to the full screen once, here, right before presenting.
+vsync_apply	label	src/asm/31_present_pacing.asm	199	IMMEDIATE), OFF = IMMEDIATE.
+vbl_hook	label	src/asm/31_present_pacing.asm	328	Keeps the TSC of the last vblank + the refresh period (for TEAR TOP 10%).
+thr_wrap	label	src/asm/31_present_pacing.asm	357	0x2E3688 untouched).
+ip_tick_wrap	label	src/asm/31_present_pacing.asm	409	snapshot the state the tick replaces.
+ip_render_wrap	label	src/asm/31_present_pacing.asm	431	CALL 0xBCB30 @0xBD977 (render frame, stdcall: double dt): blend -> render -> restore.
 res_switch	label	src/asm/32_res_switch.asm	3	res_switch: EAX = effective mode
 res_gpu_idle	label	src/asm/32_res_switch.asm	256	flush + wait until the GPU fetched everything (Put == GET); EAX / ECX / EDX clobbered
 res_halo_apply	label	src/asm/32_res_switch.asm	280	g_halo_noq) and the resolution site table for the current g_res_* state.
@@ -289,17 +289,17 @@ st_tag_unc	label	src/asm/61_stats.asm	52	' TEARS n' (late frames flipped at once
 st_tag_tears	label	src/asm/61_stats.asm	58	-
 st_ms10	label	src/asm/61_stats.asm	67	-
 st_tags_dbg	label	src/asm/61_stats.asm	90	st_tags_dbg (FULL, last line): active A/B slots, IPK, NET and build tag.
-stats_build	label	src/asm/61_stats.asm	193	3 FULL   the LIGHT lines (L3 + VSYNC / FLARE / FRAME), then stats_gpu_lines, stats_opts_line, st_tags_dbg
-stats_seam_line	label	src/asm/61_stats.asm	389	-
-st_wrap	label	src/asm/61_stats.asm	464	-
-stats_gpu_lines	label	src/asm/61_stats.asm	560	CPU phases exclude the waits, the limiter, the culler (CULL) and the upscale (UPSC).
-put_tenths_w	label	src/asm/61_stats.asm	741	-
-stats_opts_line	label	src/asm/61_stats.asm	779	-
-nv2a_mhz	label	src/asm/61_stats.asm	1037	N [15:8], P [18:16]; f = 16.6667 MHz * N / (M << P) (stock 233). EAX = MHz, keeps the rest.
-put_us_ms_w	label	src/asm/61_stats.asm	1063	-
-put_mb_w	label	src/asm/61_stats.asm	1081	-
-put_hex_w	label	src/asm/61_stats.asm	1101	-
-dbg_draw_overlay	label	src/asm/61_stats.asm	1122	dbg_draw_overlay: called right after widget_render_all (UI coordinate space)
+stats_build	label	src/asm/61_stats.asm	200	3 FULL   the LIGHT lines (L3 + VSYNC / FLARE / FRAME), then stats_gpu_lines, stats_opts_line, st_tags_dbg
+stats_seam_line	label	src/asm/61_stats.asm	396	-
+st_wrap	label	src/asm/61_stats.asm	471	-
+stats_gpu_lines	label	src/asm/61_stats.asm	567	CPU phases exclude the waits, the limiter, the culler (CULL) and the upscale (UPSC).
+put_tenths_w	label	src/asm/61_stats.asm	748	-
+stats_opts_line	label	src/asm/61_stats.asm	786	-
+nv2a_mhz	label	src/asm/61_stats.asm	1044	N [15:8], P [18:16]; f = 16.6667 MHz * N / (M << P) (stock 233). EAX = MHz, keeps the rest.
+put_us_ms_w	label	src/asm/61_stats.asm	1070	-
+put_mb_w	label	src/asm/61_stats.asm	1088	-
+put_hex_w	label	src/asm/61_stats.asm	1108	-
+dbg_draw_overlay	label	src/asm/61_stats.asm	1129	dbg_draw_overlay: called right after widget_render_all (UI coordinate space)
 crash_init	label	src/asm/70_crash.asm	61	crash_filter as XAPI's top-level exception filter.
 kexport	label	src/asm/70_crash.asm	77	kexport: ECX = kernel ordinal -> EAX = address (0 if out of range)
 bc_add	label	src/asm/70_crash.asm	99	bc_add: EAX = code, EDX = v1, ECX = v2 (all preserved)
@@ -373,6 +373,8 @@ bu_scan	func	src/dev/burst.c	398	probe every old folder; FILE_CREATE below stays
 bu_rm_step	func	src/dev/burst.c	412	RM: delete D:\burst\NNNN (hNN, fNN, burst.json, then the folder), 8 names per Present; a missing name is fine
 bu_write_step	func	src/dev/burst.c	429	one WRITE step per Present: 0 = folders, then one raw file per frame and source, then the JSON
 burst_frame	func	src/dev/burst.c	471	fence wait, writing
+cm_unit	func	src/dev/camo.c	23	the unit of the first player that has one (0x1099A0's walk), or 0
+cm_frame	func	src/dev/camo.c	39	present_hook, after D3D Present (pushad context, cld): apply a pending toggle, refresh cm_on
 cv_book	func	src/dev/cv0.c	87	-
 cv_enter	func	src/dev/cv0.c	98	-
 cv_leave	func	src/dev/cv0.c	108	-

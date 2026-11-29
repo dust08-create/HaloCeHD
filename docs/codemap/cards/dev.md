@@ -12,9 +12,8 @@ Release cave: <span title="30536 bytes">29.8 KB</span> (includes alignment).
 - `f_open` — f_open: opens a synchronous file for screenshots, logs or settings using the resolved kernel file HUD (src/asm/60_debug_tools.asm:58)
 - `put_hex8_a` — put_hex8_a: writes an eight-digit hexadecimal value into an ASCII diagnostic string (src/asm/60_debug_tools.asm:996)
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
-- `f_close` — f_close: closes a nonzero file handle while marking synchronous file work as busy (src/asm/60_debug_tools.asm:147)
-- `tl_zero` — tl_zero: clears development recorder pool capacity (src/dev/telem.c:220)
-- 241 more supporting routines; request `--card dev --routine NAME` for a contract.
+- `put_str_w` — put_str_w: converts and appends an ASCII label to screen-space text (src/asm/60_debug_tools.asm:1567)
+- 244 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
@@ -32,7 +31,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 ## Neighbours
 
 Calls: build (57), crash (13), culler (23), filesystem (10), frame (2), geaa (3), governor (6), gpu (25), memory (15), playtest (5).
-Called by: build (5), crash (17), culler (9), frame (4), geaa (5), governor (7), gpu (7), memory (4), playtest (26).
+Called by: build (5), crash (17), culler (9), frame (5), geaa (5), governor (7), gpu (7), memory (4), playtest (26).
 
 ## Buffers and lifetime
 
@@ -52,14 +51,16 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 ## Knobs (source defaults)
 
 - `g_slow_pm=1000` (src/dev/62_telem.asm:741)
+- `cm_n_off=0 (C zero initialization)` (src/dev/camo.c:20)
+- `cm_n_on=0 (C zero initialization)` (src/dev/camo.c:20)
+- `cm_on=0 (C zero initialization)` (src/dev/camo.c:20)
+- `cm_req=0 (C zero initialization)` (src/dev/camo.c:20)
 - `t0d_on=0 (C zero initialization)` (src/dev/t0d.c:136)
 - `t0d_reset=0 (C zero initialization)` (src/dev/t0d.c:140)
 - `t0d_clk_req=0 (C zero initialization)` (src/dev/t0d.c:145)
 - `t0d_snap_req=0 (C zero initialization)` (src/dev/t0d.c:147)
 - `telem_apply_req=0 (C zero initialization)` (src/dev/telem.c:168)
-- `telem_bugcheck_req=0 (C zero initialization)` (src/dev/telem.c:189)
-- `telem_play_on=0 (C zero initialization)` (src/dev/telem.c:193)
-- `telem_rec_on=0 (C zero initialization)` (src/dev/telem.c:193)
+More: [Module controls and context](../../../docs/modules/dev.md).
 
 ## Rules and check status
 

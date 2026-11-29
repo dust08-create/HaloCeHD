@@ -141,9 +141,9 @@ popts_hotkey:
 .nb:mov     ebx, eax                          ; BACK+DOWN cycles marker sets
     and     ebx, 0x2200
     cmp     ebx, 0x2200
-    jne     .n2
+    jne     .nc
     test    edx, 0x2200
-    jz      .n2
+    jz      .nc
     movzx   eax, byte [set_stats]             ; BACK+DOWN cycles the stats
     inc     eax                               ; overlay OFF / FPS / LIGHT / FULL (saved)
     cmp     eax, 4
@@ -153,6 +153,16 @@ popts_hotkey:
     mov     dword [g_ini_dirty], 1
     call    stats_tier
     jmp     .x
+.nc:
+%ifdef TELEM
+    and     eax, 0x6000                       ; BACK+L3: active-camo toggle at the next Present (#51, src/dev/camo.c cm_frame)
+    cmp     eax, 0x6000
+    jne     .n2
+    test    edx, 0x4000
+    jz      .n2
+    mov     dword [OCC_cm_req], 1
+    jmp     .x
+%endif
 .n2:inc     ecx
     cmp     ecx, 4
     jb      .p
