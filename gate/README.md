@@ -119,8 +119,11 @@ a computed name or `exec(` without a `.py` literal, a missing image or `.syms`, 
 | trap | STRIP | 0.2-0.4 | BUG-046 diagnostic; telemetry |
 | tt | STRIP | study 0.4 | tick-study thunks; telemetry |
 
-The KEEP set costs about 250 s of suite time cold (emu_telem 2 x 110 s is the critical path; everything else is
-under 12 s) against about 2,900 s of wall for the whole matrix at -j 6; a warm run is a cache hit per pair.
+The whole matrix took 2,931 s of wall at -j 6 (times above are under that load). In the gate on an otherwise idle
+WSL the 15 KEEP pairs cost about 125 s of suite time cold, emu_telem (about 50 s per flavour) the critical path and
+every other pair under 8 s; a warm run is a 0.1 s cache hit per pair. Gate walls (task 048f): the branch against
+main, all 8 suites selected by the table change, 73 s cold / 54 s warm; a comment in src/dev/hang.c (module crash:
+fs, hang, telem) 97 s cold / 15 s warm; a tools/README.md change 57 s with no suite and no build.
 
 ## The code map
 
