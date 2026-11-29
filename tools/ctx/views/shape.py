@@ -122,10 +122,10 @@ def synthesize(index, items, records, availability, flow, views):
     figures={m:json.loads((root/('docs/codemap/figures/'+m+'.json')).read_text()) for m in modules}
     overview=json.loads((root/'docs/codemap/overview.json').read_text())
     errors=validate_figures(index,dict(figures,overview=overview))+attribution_errors(measured,modules)
-    builder=ast.parse((root/'tools/build.py').read_text())
-    capacities=next(ast.literal_eval(node.value) for node in builder.body if isinstance(node,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='CAVE_SIZES' for t in node.targets))
+    import sys; sys.path.insert(0,str(root/'tools')); import build as builder
+    capacities=builder.info()['cave_sizes']
     for build,b in measured['builds'].items():
-        if b['capacity']!=capacities[build]: errors.append('measured cave capacity disagrees with tools/build.py: '+build)
+        if b['capacity']!=capacities[build]: errors.append('measured cave capacity disagrees with the build: '+build)
     if measured['source_sha256']!=source_digest(index): errors.append('size evidence source digest changed; rebuild and capture sizes')
     release=measured['builds']['release']
     attributed=sum(s['bytes'] for s in release['spans'] if s['module']!='unattributed')
