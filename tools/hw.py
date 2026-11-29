@@ -14,7 +14,10 @@ Run from mod/ in the PC's Linux VM (stdlib only, Python 3.10). Every command pri
                           (sticks -32768..32767; ly > 0 forward, rx > 0 turns right (yaw falls), ry > 0 lowers the pitch
                           (invert off, W3); port 0..3, default 0; --sample is port 0 only)
   python3 tools/hw.py ... vpad ports=0,3 [exclusive=3] | vpad off | pads       virtual pads on empty ports (task 023; telem / pta builds)
-  python3 tools/hw.py ... peek ADDR|SYM [LEN] | poke ADDR|SYM HEX [--no-verify] [--allow-guarded]
+  python3 tools/hw.py ... peek ADDR|SYM [LEN] | poke ADDR|SYM HEX [--no-verify] [--allow-guarded] [--code]
+                          (--code = GAME CODE: the agent writes with CR0.WP cleared; without it a poke into the read-only image code
+                           0x11000..0x180E40 / 0x1AF3E0..0x1CF4E0 or read-only data (.rdata, DOLBY) is refused here, it would fault
+                           the console; telem / study / ptagent builds)
   python3 tools/hw.py ... player | core-save | core-load [expect=X,Y,Z] [tol=0.01]   (one core slot per console!)
   python3 tools/hw.py ... ls [PATH] | get NAME [local=mod/...] [overwrite=true] | put LOCAL NAME [overwrite=true]
   python3 tools/hw.py ... scene-put NAME [local=mod/telemetry/scenes/NAME.bin] [overwrite=true]   PC -> D:\\scene_NAME.bin (telem builds)
@@ -82,6 +85,12 @@ JOB_BUDGET_MAX = 900.0
 DEATHLESS = 0x2FAB50                               # u8 1 = the player takes no damage (sweep jobs since task 067; task 164: scene-load sets it)
 ALLOW_GUARDED = START_PAUSE = False
 GUARD = (0x2E40C0, 0x2E4300)                       # player settings + pointers: never poke wholesale (HW crash 10-24)
+# the stock image's READ-ONLY code (XBE section flags without 'writable': .text 0x16, XNET 0x26, BINK* 0x36 / 0x16 / 0x6; re/names.tsv
+# xbe_text_section / xbe_xnet_section). A plain `poke` into it FAULTS the console (HW 11-23: write fault at 0x71D00 inside the agent's poke
+# handler; CR0.WP is set); `poke ADDR HEX --code` is the agent's code poke (K packet). The read-only data sections .rdata and DOLBY
+# (flags 0x6; xbe_rdata_section / xbe_dolby_section) are refused the same way (src/dev/telem.c tl_ro has the same four ranges).
+CODE_RANGES = ((0x11000, 0x180E40), (0x1AF3E0, 0x1CF4E0), (0x1D6620, 0x1F1250), (0x3A5FA0, 0x3ACD38))
+CODE_MAX = 0x1F1260                                # the console's code poke accepts [0x10000, CODE_MAX) (telem.c TL_CODE_LO / TL_CODE_HI)
 REQ, GAME_GLOBALS, GAME_TIME = 0x2E36CC, 0x27629C, 0x2F8CA0           # the retail RE notes 2c / 2d
 PLAYERS_G, PLAYERS, OBJECTS, PCONTROL = 0x2FAD20, 0x2FAD28, 0x2FC6AC, 0x276794   # the retail RE notes 2d player chain
 CINE, BSP, CAMERA = 0x2F9138, 0x1F845C, 0x271550                        # [[CINE]+9] cutscene, word BSP, observer cam 0
@@ -1037,6 +1046,17 @@ def peek(addr, n=4):
 def guarded(a, n): return a <= GUARD[1] and a + n > GUARD[0]       # both ends inclusive
 
 
+def in_code(a, n): return any(a < hi and a + n > lo for lo, hi in CODE_RANGES)
+
+
+def _code_refusal(what, a, n):
+    if a >= CODE_MAX:                              # DOLBY: read-only data above .data, outside the code poke's range too
+        return HwError('%s %#x+%d lies in a read-only section of the game image (DOLBY, XBE flags 0x6, CR0.WP set): a plain poke would fault the console; '
+                       'the code poke (--code) covers only 0x10000..%#x' % (what, a, n, CODE_MAX))
+    return HwError('%s %#x+%d lies in the game CODE or read-only data (XBE section flags without writable, CR0.WP set): a plain poke would fault the console (HW 11-23 at 0x71D00). Use `poke ADDR HEX --code` '
+                   '(the agent\'s code poke: write protect cleared, interrupts off, read back; telem / study / ptagent builds that answer the K packet)' % (what, a, n))
+
+
 def poke_many(writes, checks=()):
     """Sweep transaction: validate ALL writes, batch old bytes + baseline checks, then W/reply per write.
     Returns old bytes by address (including baseline checks). Caller verifies once AFTER settling with _peek_many(batch=True).
@@ -1046,6 +1066,7 @@ def poke_many(writes, checks=()):
         a, name = _resolve(sym); d = bytes.fromhex(hx)
         if not d: raise HwError('poke_many: no bytes')
         if guarded(a, len(d)) and not ALLOW_GUARDED: raise HwError('poke_many overlaps guarded pointers: %s' % sym)
+        if in_code(a, len(d)): raise _code_refusal('poke_many', a, len(d))
         enc.append((a, name, d))
     old = _peek_many([(a, len(d)) for a, _, d in enc] + list(checks), batch=True)
     for a, name, d in enc:
@@ -1056,19 +1077,24 @@ def poke_many(writes, checks=()):
     return old
 
 
-def poke(addr, hx, verify=True, allow_guarded=None):
+def poke(addr, hx, verify=True, allow_guarded=None, code=False):
     """write hex at addr|sym (51-byte pieces). Refuses 0x2E40C0..0x2E4300 unless allowed. Always reads the old
-    bytes first; verify: also check the agent's read-back."""
+    bytes first; verify: also check the agent's read-back. A poke into the game's read-only CODE (CODE_RANGES) is refused here
+    (it would fault the console) unless code=True (`--code`), which sends the agent's code poke (cpoke: write protect cleared, interrupts
+    off); code=True is accepted anywhere in the image below .data (0x10000..CODE_MAX: the D3D section's code too), refused outside it."""
     need(); a, sym = _resolve(addr); data = bytes.fromhex(hx)
     if not data: raise HwError('poke: no bytes')
     if guarded(a, len(data)) and not (ALLOW_GUARDED if allow_guarded is None else allow_guarded):
         raise HwError('poke %s+%d overlaps the guarded 0x%X..0x%X (pointers; HW crash 10-24): --allow-guarded to force'
                       % (hex(a), len(data), GUARD[0], GUARD[1]))
+    if code:
+        if not (0x10000 <= a and a + len(data) <= CODE_MAX): raise HwError('poke --code %#x+%d: outside the image 0x10000..%#x (the code poke is for game code only)' % (a, len(data), CODE_MAX))
+    elif in_code(a, len(data)): raise _code_refusal('poke', a, len(data))
     old = _peek(a, len(data)).hex(); rb = b''
     for i in range(0, len(data), 51):
-        rb += bytes.fromhex(agent('poke', 10, addr=hex(a + i), hex=data[i:i + 51].hex())['readback'])
-    out = {'addr': hex(a), 'sym': sym, 'old': old, 'new': data.hex(), 'readback': rb.hex()}
-    log('hw', 'poke', {'addr': addr, 'hex': hx}, out)
+        rb += bytes.fromhex(agent('cpoke' if code else 'poke', 10, addr=hex(a + i), hex=data[i:i + 51].hex())['readback'])
+    out = {'addr': hex(a), 'sym': sym, 'old': old, 'new': data.hex(), 'readback': rb.hex(), 'code': bool(code)}
+    log('hw', 'cpoke' if code else 'poke', {'addr': addr, 'hex': hx}, out)
     if verify and rb[:len(data)] != data: raise HwError('poke %s: read back %s, wanted %s' % (hex(a), rb.hex(), data.hex()))
     return out
 
@@ -4103,8 +4129,15 @@ class Sim:
     def c_peek_many(s, c):
         return {'reads': [s.c_peek(q) for q in c['reads']]}
 
+    def c_cpoke(s, c):                             # src/dev/telem.c tl_codepoke (K packet): the write goes through, statuses as the console's
+        s.alive(); a = int(str(c['addr']), 0); d = bytes.fromhex(str(c['hex']))
+        if not d or len(d) > 51: raise RuntimeError('code poke %#x refused by the console: status 3 bad length (1..51 bytes)' % a)
+        if a < 0x10000 or a + len(d) > CODE_MAX: raise RuntimeError('code poke %#x refused by the console: status 1 outside the image range' % a)
+        s.w(a, d); return {'addr': hex(a), 'readback': d.hex()}
+
     def c_poke(s, c):
         s.alive(); a = int(str(c['addr']), 0); d = bytes.fromhex(str(c['hex']))
+        if in_code(a, len(d)): return {'addr': hex(a), 'readback': ''}      # the console's 'W' refuses read-only code (empty reply, nothing written)
         if s.noreply_poke: s.noreply_poke -= 1; s.w(a, d); raise RuntimeError('no reply')      # (written, reply lost)
         if a == s.SPEED and s.screen == 'game':
             s.update(); s.speed = struct.unpack('<f', d[:4])[0]; s.drain_until = s.now() + s.drain   # (tests: accumulator drain)
@@ -4290,7 +4323,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'lease': [('op', 'status'), ('task', ''), ('ttl', None)], 'console-up': [],
 }
 VALUE_FLAGS = ('--owner', '--token', '--budget', '--assume', '--agent-dir', '--lease', '--note', '--sample', '--expect')
-FLAG_SUBS = {'--force': ('lease',), '--allow-reset': ('recover',), '--allow-guarded': ('poke',), '--no-verify': ('poke',),
+FLAG_SUBS = {'--force': ('lease',), '--allow-reset': ('recover',), '--allow-guarded': ('poke',), '--no-verify': ('poke',), '--code': ('poke',),
              '--start-pause': ('pause', 'resume', 'to_game', 'recover'), '--dry-run': None, '--require-deployed': ('ensure_build',), '--confirm-owner-reset': ('console-up',), '--self-recovered': ('console-up',)}
 
 
@@ -4369,7 +4402,7 @@ def run(sub, a, flags):
     if sub == 'look': return look(int(a['rx']), int(a['ry']), int(a['ticks']), a['port'])
     if sub == 'buttons': return buttons(a['names'], int(a['frames']), a['port'])
     if sub == 'peek': return peek(a['addr'], int(a['len'], 0))
-    if sub == 'poke': return poke(a['addr'], a['hex'], not flags.get('--no-verify'))
+    if sub == 'poke': return poke(a['addr'], a['hex'], not flags.get('--no-verify'), code=bool(flags.get('--code')))
     if sub == 'screenshot': return screenshot(_b(a['fetch']))
     if sub == 'shots': return shots(a['op'], a['keep'])
     if sub == 'run':
