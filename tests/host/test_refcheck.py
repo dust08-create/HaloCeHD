@@ -15,6 +15,7 @@ REFCHECK_FIXTURES = {
     'parts/ok.h', 'decoder.md', 'docs/sub/note.md', '../guide.md', 'missing.md',
     'docs/codemap/snapshot.md', 'tools/sample.py', 'fixtures/made.md',
     'docs/not-a-fixture.md', 'src/absent.c', 'odd/nested/missing.md',
+    'codemap/map-typo.html', 'codemap/map.html',
 }
 
 
@@ -76,6 +77,12 @@ class ReferenceCheck(unittest.TestCase):
             self.assertEqual(refcheck.main([str(self.root)]), 1)
         self.assertIn('README.md:1: docs/missing.md', output.getvalue())
         self.assertTrue(output.getvalue().endswith('1 dangling references\n'))
+
+    def test_refcheck_allows_only_the_known_generated_bundle(self):
+        # moved from the retired test_codemap_agents.py: the git-ignored offline map bundle is the one allowance
+        (self.root/'docs').mkdir()
+        (self.root/'docs/guide.md').write_text('[map](codemap/map.html)\n[typo](codemap/map-typo.html)\n')
+        self.assertEqual(refcheck.check(self.root), [('docs/guide.md', 2, 'codemap/map-typo.html')])
 
 
 if __name__ == '__main__':

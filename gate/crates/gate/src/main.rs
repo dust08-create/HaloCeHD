@@ -2,13 +2,16 @@
 //! child process, all in parallel, one summary table, exit 1 on any FAIL, a hard 20 min wall limit.
 //!
 //! usage: cargo run --release -p gate -- [--base origin/main] [--head HEAD] [-j N] [--wall SECS] [--no-builds]
+//!        gate --fix-codemap [-j N]
 //!        gate check alloc|stack|hotpath|selfcheck [--root DIR] [--dump]
+//!        gate codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]
 //!
 //! See gate/README.md for the checks and when each runs.
 #![forbid(unsafe_code)]
 
 mod builds;
 mod git;
+mod lang;
 mod runner;
 
 use std::path::{Path, PathBuf};
@@ -17,7 +20,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use runner::{Job, Row, Verdict};
 
-const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate check alloc|stack|hotpath|selfcheck [--root DIR] [--dump]";
+const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck [--root DIR] [--dump]\n       gate codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]";
 /// D-proc-78: 20 min hard wall limit.
 const WALL_SECS: u64 = 20 * 60;
 
@@ -27,6 +30,7 @@ struct Opts {
     jobs: usize,
     wall: u64,
     builds: bool,
+    fix_codemap: bool,
 }
 
 fn parse(args: &[String]) -> Result<Opts, String> {
@@ -36,6 +40,7 @@ fn parse(args: &[String]) -> Result<Opts, String> {
         jobs: std::thread::available_parallelism().map_or(4, std::num::NonZero::get),
         wall: WALL_SECS,
         builds: true,
+        fix_codemap: false,
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -46,6 +51,7 @@ fn parse(args: &[String]) -> Result<Opts, String> {
             "-j" => o.jobs = val()?.parse().map_err(|_| "-j needs a number".to_owned())?,
             "--wall" => o.wall = val()?.parse().map_err(|_| "--wall needs seconds".to_owned())?,
             "--no-builds" => o.builds = false,
+            "--fix-codemap" => o.fix_codemap = true,
             "-h" | "--help" => return Err(String::new()),
             _ => return Err(format!("unknown argument {a}")),
         }
@@ -116,15 +122,127 @@ fn check(args: &[String]) -> ExitCode {
     if report.ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
+/// `gate codemap`: the code map (D-arch-2) of a tree, in this process.
+fn codemap_cmd(args: &[String]) -> ExitCode {
+    let mut root = None;
+    let (mut mode, mut tag, mut builds, mut module, mut routine) = (None, None, None, None, None);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--root" => root = it.next().map(PathBuf::from),
+            "--builds" => builds = it.next().map(PathBuf::from),
+            "--routine" => routine = it.next().cloned(),
+            "--check" | "--write" | "--hooks" => mode = Some(a.clone()),
+            "--sizes" => {
+                mode = Some(a.clone());
+                tag = it.next().cloned();
+            }
+            "--card" => {
+                mode = Some(a.clone());
+                module = it.next().cloned();
+            }
+            _ => mode = Some(format!("?{a}")),
+        }
+    }
+    let root = match root.map_or_else(repo_root, Ok) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("gate codemap: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let done = |r: Result<Vec<String>, String>| match r {
+        Ok(wrote) => {
+            for w in &wrote {
+                println!("wrote {w}");
+            }
+            println!("codemap: {} file(s) changed", wrote.len());
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("gate codemap: {e}");
+            ExitCode::FAILURE
+        }
+    };
+    match (mode.as_deref(), tag, module) {
+        (Some("--check"), ..) => {
+            let o = codemap::check::check(&root);
+            for l in &o.lines {
+                println!("{l}");
+            }
+            if o.ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+        }
+        (Some("--write"), ..) => done(codemap::check::write_all(&root)),
+        (Some("--hooks"), ..) => done(codemap::check::write_hooks(&root)),
+        (Some("--sizes"), Some(tag), _) => done(codemap::check::write_sizes(&root, &tag, builds.as_deref())),
+        (Some("--card"), _, Some(m)) => match codemap::check::load(&root).and_then(|d| codemap::check::card(&d, &m, routine.as_deref())) {
+            Ok(text) => {
+                print!("{text}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("gate codemap: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        _ => {
+            eprintln!("{USAGE}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// `gate --fix-codemap`: refreshes the size evidence and everything derived from it. Builds the five measured
+/// flavours of HEAD in a cached worktree (in parallel), captures sizes.tsv from them, then regenerates hooks.tsv, the
+/// cards and the reports in this checkout. Refuses uncommitted product source (the evidence binds to HEAD's src/).
+fn fix_codemap(o: &Opts) -> Result<bool, String> {
+    let t0 = Instant::now();
+    let root = repo_root()?;
+    let dirty = git::git(&root, &["status", "--porcelain", "--", "src"])?;
+    if !dirty.is_empty() {
+        return Err(format!("uncommitted changes under src/ (commit them first: the size evidence binds to HEAD):\n{dirty}"));
+    }
+    let head = git::commit(&root, "HEAD")?;
+    let cache = cache_dir();
+    let wt = cache.join("wt").join(format!("fix-{}-{}", short(&head), std::process::id()));
+    std::fs::create_dir_all(cache.join("wt")).map_err(|e| e.to_string())?;
+    git::worktree_add(&root, &wt, &head)?;
+    let result = (|| {
+        builds::copy_stock(&root, &wt)?;
+        let tag = format!("cm{}", &head[..7]);
+        let logdir = root.join("gate/target/gate-logs").join(format!("fix-codemap-{}", std::process::id()));
+        std::fs::create_dir_all(&logdir).map_err(|e| format!("{}: {e}", logdir.display()))?;
+        println!("fix-codemap: building {} flavour(s) of {} as {tag}* in {}", builds::MEASURED.len(), short(&head), wt.display());
+        let deadline = t0 + Duration::from_secs(WALL_SECS);
+        let rows = runner::run(builds::measured_jobs(&wt, &tag), o.jobs, deadline, &wall_text(WALL_SECS), &logdir);
+        let failed: Vec<&Row> = rows.iter().filter(|r| r.verdict != Verdict::Pass).collect();
+        if !failed.is_empty() {
+            print!("{}", runner::table(&rows));
+            return Err(format!("{} build(s) failed; logs in {}", failed.len(), logdir.display()));
+        }
+        let mut wrote = codemap::check::write_sizes(&root, &tag, Some(&wt.join("builds")))?;
+        wrote.extend(codemap::check::write_all(&root)?);
+        Ok(wrote)
+    })();
+    git::worktree_remove(&root, &wt);
+    let wrote = result?;
+    for w in &wrote {
+        println!("wrote {w}");
+    }
+    let o = codemap::check::check(&root);
+    for l in &o.lines {
+        println!("{l}");
+    }
+    println!("fix-codemap: {} file(s) changed in {:.0} s; commit them", wrote.len(), t0.elapsed().as_secs_f64());
+    Ok(o.ok)
+}
+
 /// Rough seconds alone of each host test module (measured on the 6-core WSL), for longest-first ordering only.
 fn host_est(stem: &str) -> u32 {
     match stem {
-        "test_codemap" => 190,
-        "test_shape" => 80,
-        "test_generated_in_sync" => 70,
-        "test_codemap_agents" => 50,
+        "test_ctx_tools" => 31,
         "test_build_folders" => 18,
-        "test_fragcheck" | "test_re_tools" | "test_ctx_tools" => 12,
+        "test_fragcheck" | "test_re_tools" => 12,
         _ => 5,
     }
 }
@@ -165,13 +283,21 @@ fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec
     for c in ["alloc", "stack", "hotpath", "selfcheck"] {
         jobs.push(Job::new(c, &[&exe, "check", c, "--root", &tree_s], tree, 1));
     }
-    jobs.push(Job::new("codemap", &["python3", "tools/ctx/codemap.py", "--check"], tree, 45));
+    jobs.push(Job::new("codemap", &[&exe, "codemap", "--check", "--root", &tree_s], tree, 4));
+    // generated files and link checks in sync with the tree (was tests/host/test_generated_in_sync.py)
+    for (name, argv, est) in [
+        ("seam_gen", ["python3", "tools/seam_gen.py", "--check"].as_slice(), 2),
+        ("refcheck", &["python3", "tools/ctx/refcheck.py"], 8),
+        ("re lint", &["python3", "tools/re/re.py", "lint"], 3),
+    ] {
+        jobs.push(Job::new(name, argv, tree, est));
+    }
     jobs.extend(host_jobs(tree));
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let manifest = tree.join("gate/Cargo.toml").to_string_lossy().into_owned();
     let target = |sub: &str| tree.join("gate/target").join(sub).to_string_lossy().into_owned();
     jobs.push(
-        Job::new("gate tests", &[&cargo, "test", "--workspace", "--manifest-path", &manifest], tree, 40)
+        Job::new("gate tests", &[&cargo, "test", "--workspace", "--manifest-path", &manifest], tree, 50)
             .env("CARGO_TARGET_DIR", &target("selftest")),
     );
     if !changed.iter().any(|f| f.starts_with("gate/")) {
@@ -256,6 +382,16 @@ fn gate(o: &Opts) -> Result<bool, String> {
         py_literals: pb.py_literals.into_iter().chain(ph.py_literals).collect(),
     };
     let pipeline = &pipe.files;
+    let head_pipeline: Vec<Option<String>> = pipeline.iter().map(|p| git::show(&root, &head, p)).collect();
+    match lang::run(&root, &base, &head, &head_pipeline) {
+        Ok((ok, note, all)) => {
+            for v in all.iter().skip(1) {
+                println!("lang: {v}");
+            }
+            rows.push(Row::new("lang", if ok { Verdict::Pass } else { Verdict::Fail }, note));
+        }
+        Err(e) => rows.push(Row::new("lang", Verdict::Fail, format!("{e} ({})", lang::WHY))),
+    }
     println!("build pipeline (product): {}", pipeline.iter().cloned().collect::<Vec<_>>().join(", "));
     if !pipe.wide.is_empty() {
         println!("build pipeline fails closed, all of tools/ is product: {}", pipe.wide.join("; "));
@@ -306,6 +442,9 @@ fn main() -> ExitCode {
     if args.first().map(String::as_str) == Some("check") {
         return check(&args[1..]);
     }
+    if args.first().map(String::as_str) == Some("codemap") {
+        return codemap_cmd(&args[1..]);
+    }
     let o = match parse(&args) {
         Ok(o) => o,
         Err(e) => {
@@ -316,7 +455,7 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    match gate(&o) {
+    match if o.fix_codemap { fix_codemap(&o) } else { gate(&o) } {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
         Err(e) => {

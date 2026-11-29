@@ -14,7 +14,7 @@ from pathlib import Path
 
 import codemap
 from views.model import build_views, view_references
-from views.shape import synthesize, validate_figures, capture
+from views.shape import synthesize, validate_figures
 
 ROOT = codemap.ROOT
 
@@ -426,15 +426,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--capture-sizes', metavar='TAG', help='capture the five completed local build variants before rendering')
     args = parser.parse_args()
+    import subprocess
+    # The reports, cards, hooks.tsv and sizes.tsv are the gate's (gate/crates/codemap, D-proc-79); this page reads them.
+    gate = ['cargo', 'run', '--release', '-q', '--manifest-path', str(ROOT/'gate/Cargo.toml'), '-p', 'gate', '--', 'codemap', '--root', str(ROOT)]
+    if args.capture_sizes: subprocess.run(gate+['--sizes', args.capture_sizes], check=True)
+    subprocess.run(gate+['--write'], check=True)
     index = codemap.build_index(include_maps=False)
-    if args.capture_sizes: capture(index, args.capture_sizes)
-    codemap.write_reports(index)
     page = render(index)
     source_js = source_script(index)
     data = page_data(index, codemap.description_inventory(index), codemap.read_descriptions(index['root']), json.loads((ROOT/'docs/codemap/flow.json').read_text()))
     page_js = data_script(data)
-    from views.cards import write_cards
-    write_cards(ROOT, data)
     links = verify_html(page, source_js, page_js)
     (ROOT/'docs/codemap/map-data.js').write_text(page_js, encoding='utf-8')
     sibling = ROOT/'docs/codemap/source-data.js'

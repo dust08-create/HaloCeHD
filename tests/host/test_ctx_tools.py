@@ -201,32 +201,14 @@ surface_alloc:
         self.assertTrue(any('gm_post' in r for r in ring['readers']))
         self.assertFalse(any('gm_post' in r for r in spare['readers']))
 
-    def test_duplicates_preserve_literals(self):
-        groups = codemap.duplicates(self.index)
-        bodies = [{s['name'] for s in group} for why,group in groups if why.startswith('identical')]
-        self.assertTrue(any({'one','two'}<=g for g in bodies))
-        self.assertFalse(any({'text_a','text_b'}<=g for g in bodies))
+    # The report generator (duplicates, the seven reports) is the gate's: gate/crates/codemap/tests/tree.rs
+    # reports_deterministic_and_small_diagrams and duplicates_preserve_literals run on this same synthetic tree.
 
     def test_phase_and_region_are_separate(self):
         beta = self.sym('beta','src/helper.c')
         self.assertIn('GM_POST',beta['phases'])
         self.assertEqual(beta['regions'],['GOR_SEAM'])
         self.assertEqual(self.index['hooks'][0]['site'],'0x12345')
-
-    def test_reports_deterministic_and_small_diagrams(self):
-        out = codemap.write_reports(self.index)
-        first = {p.name:p.read_bytes() for p in out.iterdir()}
-        codemap.write_reports(codemap.build_index(self.root))
-        self.assertEqual(first,{p.name:p.read_bytes() for p in out.iterdir()})
-        self.assertEqual(len(first),7)
-        self.assertIn(b'caller\tcallee',first['CALLS.tsv'])
-        self.assertIn(b'src/helper.c',first['MODULES.md'])
-        for report in ('MODULES.md','PIPELINE.md'):
-            for diagram in first[report].decode().split('```mermaid')[1:]:
-                content = diagram.split('```')[0]
-                self.assertLessEqual(content.count('["'),25)
-        for title in ('render','SEAM/GEAA','culler','telemetry','governor'):
-            self.assertIn(('## '+title).encode(),first['PIPELINE.md'])
 
     def test_pack_budget_citations_and_one_hop(self):
         text = pack.build_pack('alpha', self.root,6000,index=self.index)
@@ -330,6 +312,16 @@ class RealRepoPack(unittest.TestCase):
         self.assertIn('## ops — docs/ARCHITECTURE.md:', text)
         self.assertLessEqual(len(text), 4*6000)
 
+    def test_module_pack_keeps_cards_and_invariants_without_legacy_excerpts(self):
+        # moved from the retired test_codemap_agents.py
+        text = pack.build_pack('Review shadows.', module_names=['shadows', 'shadows'])
+        self.assertIn((self.root/'docs/INVARIANTS.md').read_text(), text)
+        self.assertIn((self.root/'docs/codemap/cards/shadows.md').read_text(), text)
+        self.assertEqual(text.count('# shadows\n'), 1)
+        self.assertNotIn('HELPERS /', text)
+        with self.assertRaisesRegex(ValueError, 'budget'):
+            pack.build_pack('Review shadows.', max_tokens=20, module_names=['shadows'])
+
     def test_c_pack_keeps_c_helpers_and_module_design(self):
         text = pack.build_pack('Explain sem_psched grouping of disjoint screen boxes in src/seam_model.c.',
                                self.root, 6000, index=self.index)
@@ -337,6 +329,44 @@ class RealRepoPack(unittest.TestCase):
         self.assertIn('## code — ', text)
         self.assertIn('docs/modules/geaa.md:', text)
         self.assertLessEqual(len(text), 4*6000)
+
+
+class OfflineMapPage(unittest.TestCase):
+    """The offline map bundle (codemap_html.py, git-ignored output); moved from the retired test_codemap.py and
+    test_shape.py. The code map data and its check are the gate's (gate/crates/codemap)."""
+    @classmethod
+    def setUpClass(cls):
+        import codemap_html
+        cls.html = codemap_html
+        cls.index = codemap.build_index(include_maps=False)
+        root = codemap.ROOT
+        data = codemap_html.page_data(cls.index, codemap.description_inventory(cls.index), codemap.read_descriptions(root),
+                                      json.loads((root/'docs/codemap/flow.json').read_text()))
+        cls.page_js = codemap_html.data_script(data)
+        cls.page = codemap_html.render(cls.index)
+        cls.source_js = codemap_html.source_script(cls.index)
+        cls.records = data['records']
+
+    def test_page_links_verify_and_payload_is_external_and_digest_checked(self):
+        self.assertGreater(self.html.verify_html(self.page, self.source_js, self.page_js), len(self.records))
+        parser = self.html.MapParser(); parser.feed(self.page)
+        self.assertLess(len(self.page.encode()), 1_000_000)
+        self.assertEqual(json.loads(parser.blob)['external'], 'map-data.js')
+        with self.assertRaisesRegex(ValueError, 'digest'):
+            self.html.read_data(parser.blob, 'window.CODEMAP_DATA={};\n')
+
+    def test_overview_and_contract_are_record_sections_not_buttons(self):
+        self.assertNotIn('>OVERVIEW</button>', self.page)
+        self.assertNotIn('>CONTRACT</button>', self.page)
+        self.assertIn("E('h3','Contract')", self.page)
+        self.assertIn('h.append(link(id,r.title))', self.page)
+        self.assertNotIn('Read this routine', self.page)
+
+    def test_source_serialization_is_independent_of_directory_order(self):
+        original = Path.glob
+        def reverse(path, pattern): return iter(reversed(list(original(path, pattern))))
+        with mock.patch.object(Path, 'glob', reverse):
+            self.assertEqual(self.html.source_script(self.index), self.source_js)
 
 
 if __name__ == '__main__':

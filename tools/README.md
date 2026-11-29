@@ -15,7 +15,7 @@ inputs. [Architecture](../docs/ARCHITECTURE.md) describes module ownership.
 | `python3 tools/ctx/rules_gate.py` | Check migrated layers; print unfinished checks explicitly |
 | `python3 tools/ctx/fragcheck.py BASE HEAD` | Endpoint comparison for new duplication/resources/GPU ownership findings |
 | `python3 tools/ctx/pack.py ISSUE --max-tokens 6000` | Cited context from a local issue/brief file |
-| `tools/ctx/codemap.py`, `tools/ctx/codemap_html.py` | Generate reports and clickable owner view |
+| `tools/ctx/codemap.py`, `tools/ctx/codemap_html.py` | Source index library; clickable offline owner view (the reports, cards and their check: `gate codemap`, gate/README.md) |
 | `tools/ctx/ask.py` | Citation-checked query; `--haiku` prints a prompt offline |
 | `tools/re/re.py` | Query an ignored local export using committed trust-labelled knowledge |
 | `tools/re/import_names.py`, `tools/re/migrate_trust.py`, `tools/re/audit_jumptables.py` | Maintain/validate RE ledger inputs; [RE details](re/README.md) |
