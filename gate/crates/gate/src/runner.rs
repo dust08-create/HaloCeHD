@@ -19,15 +19,29 @@ pub struct Job {
     pub env: Vec<(String, String)>,
     /// rough seconds alone, for longest-first ordering
     pub est: u32,
+    /// jobs (by name) that must PASS before this one starts; a need that FAILs or is not a job FAILs this one
+    pub needs: Vec<String>,
 }
 
 impl Job {
     pub fn new(name: impl Into<String>, argv: &[&str], cwd: &Path, est: u32) -> Self {
-        Job { name: name.into(), argv: argv.iter().map(|s| (*s).to_owned()).collect(), cwd: cwd.to_path_buf(), env: vec![], est }
+        Job {
+            name: name.into(),
+            argv: argv.iter().map(|s| (*s).to_owned()).collect(),
+            cwd: cwd.to_path_buf(),
+            env: vec![],
+            est,
+            needs: vec![],
+        }
     }
     #[must_use]
     pub fn env(mut self, k: &str, v: &str) -> Self {
         self.env.push((k.to_owned(), v.to_owned()));
+        self
+    }
+    #[must_use]
+    pub fn needs(mut self, job: &str) -> Self {
+        self.needs.push(job.to_owned());
         self
     }
 }
@@ -162,22 +176,63 @@ fn spawn(job: &Job, logdir: &Path) -> Result<Running, String> {
     Ok(Running { job: job.clone(), child, t0: Instant::now(), log })
 }
 
-/// Runs every job; returns one row per job, in completion order.
+/// Whether a pending job can start: `Some(Ok)` all its needs passed, `Some(Err(why))` one failed or can never run,
+/// None while a need is still pending or running.
+fn ready(job: &Job, rows: &[Row], names: &std::collections::BTreeSet<&str>) -> Option<Result<(), String>> {
+    for n in &job.needs {
+        if !names.contains(n.as_str()) {
+            return Some(Err(format!("needs {n}, which is not a job of this run")));
+        }
+        match rows.iter().find(|r| &r.name == n).map(|r| r.verdict) {
+            Some(Verdict::Pass) => {}
+            Some(_) => return Some(Err(format!("needs {n}, which did not pass"))),
+            None => return None,
+        }
+    }
+    Some(Ok(()))
+}
+
+/// Runs every job (a job with `needs` starts once they all passed); returns one row per job, in completion order.
 #[must_use]
 pub fn run(mut jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &str, logdir: &Path) -> Vec<Row> {
     jobs.sort_by_key(|j| std::cmp::Reverse(j.est));
-    let mut pending: std::collections::VecDeque<Job> = jobs.into();
+    let all: Vec<String> = jobs.iter().map(|j| j.name.clone()).collect();
+    let names: std::collections::BTreeSet<&str> = all.iter().map(String::as_str).collect();
+    let mut pending: Vec<Job> = jobs;
     let mut running: Vec<Running> = Vec::new();
     let mut rows = Vec::new();
     loop {
         while running.len() < parallel.max(1) && Instant::now() < deadline {
-            let Some(job) = pending.pop_front() else { break };
+            let mut pick = None;
+            let mut k = 0;
+            while k < pending.len() {
+                match ready(&pending[k], &rows, &names) {
+                    Some(Ok(())) => {
+                        pick = Some(pending.remove(k));
+                        break;
+                    }
+                    Some(Err(why)) => {
+                        let j = pending.remove(k);
+                        println!("  FAIL {:<34} {why}", j.name);
+                        rows.push(Row::new(j.name, Verdict::Fail, why));
+                    }
+                    None => k += 1,
+                }
+            }
+            let Some(job) = pick else { break };
             match spawn(&job, logdir) {
                 Ok(r) => running.push(r),
                 Err(e) => rows.push(Row::new(job.name, Verdict::Fail, e)),
             }
         }
         if running.is_empty() && pending.is_empty() {
+            break;
+        }
+        if running.is_empty() && Instant::now() < deadline {
+            // nothing runs and nothing pending can start: the needs form a cycle
+            for j in pending.drain(..) {
+                rows.push(Row::new(j.name, Verdict::Fail, "its needs wait on each other (a cycle)"));
+            }
             break;
         }
         sleep(Duration::from_millis(100));
@@ -257,6 +312,32 @@ mod tests {
         let bad = rows.iter().find(|r| r.name == "bad").unwrap();
         assert_eq!((ok.verdict, ok.note.as_str()), (Verdict::Pass, "two"));
         assert_eq!((bad.verdict, bad.note.as_str()), (Verdict::Fail, "exit 3: oops"));
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn needs_wait_for_a_pass_and_fail_closed() {
+        let d = logdir("needs");
+        let order = d.join("order");
+        let o = order.display().to_string();
+        let jobs = vec![
+            // the dependent job has the larger estimate, so plain longest-first would start it first
+            Job::new("suite", &["sh", "-c", &format!("echo suite >> {o}")], &d, 9).needs("build"),
+            Job::new("build", &["sh", "-c", &format!("sleep 0.3; echo build >> {o}")], &d, 1),
+            Job::new("after bad", &["true"], &d, 5).needs("bad"),
+            Job::new("bad", &["false"], &d, 1),
+            Job::new("orphan", &["true"], &d, 1).needs("no such job"),
+            Job::new("loop a", &["true"], &d, 1).needs("loop b"),
+            Job::new("loop b", &["true"], &d, 1).needs("loop a"),
+        ];
+        let rows = run(jobs, 4, Instant::now() + Duration::from_secs(60), "60 s", &d);
+        let get = |n: &str| rows.iter().find(|r| r.name == n).unwrap();
+        assert_eq!(fs::read_to_string(&order).unwrap(), "build\nsuite\n");
+        assert_eq!(get("suite").verdict, Verdict::Pass);
+        assert_eq!((get("after bad").verdict, get("after bad").note.as_str()), (Verdict::Fail, "needs bad, which did not pass"));
+        assert!(get("orphan").note.contains("not a job"), "{rows:?}");
+        assert!(get("loop a").note.contains("cycle") && get("loop b").verdict == Verdict::Fail, "{rows:?}");
+        assert_eq!(rows.len(), 7);
         let _ = fs::remove_dir_all(d);
     }
 

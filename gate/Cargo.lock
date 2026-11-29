@@ -88,6 +88,7 @@ dependencies = [
  "codemap",
  "regex",
  "sha2",
+ "toml",
 ]
 
 [[package]]
