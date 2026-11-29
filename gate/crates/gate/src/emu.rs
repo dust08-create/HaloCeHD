@@ -178,7 +178,66 @@ static IMPORT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?m)(?:^|;)[ \t]*import[ \t]+([\w.]+(?:[ \t]+as[ \t]+\w+)?(?:[ \t]*,[ \t]*[\w.]+(?:[ \t]+as[ \t]+\w+)?)*)")
         .expect("import")
 });
-static FROM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)(?:^|;)[ \t]*from[ \t]+([\w.]+)[ \t]+import\b").expect("from"));
+static FROM: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)(?:^|;)[ \t]*from[ \t]+(\.*[\w.]*)[ \t]+import[ \t]+\(?([\w \t,]*)").expect("from"));
+static JOIN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"os\.path\.join\(").expect("join"));
+static SLASH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"[\w)\]]\s*((?:/\s*['"][\w.-]+['"]\s*)+)"#).expect("slash"));
+static PIECE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^\s*['"]([\w./-]+)['"]\s*$"#).expect("piece"));
+static COMPILE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:^|[^\w.])(?:exec|compile)\(").expect("compile"));
+/// Loaders the scan cannot follow: any use fails closed.
+const OPAQUE: [&str; 5] = ["__import__(", "runpy", "spec_from_file_location", "SourceFileLoader", "load_source"];
+
+/// The text inside the parentheses that open at `open` (the byte after `(`), balanced; None when unbalanced.
+fn call_args(text: &str, open: usize) -> Option<&str> {
+    let mut depth = 1usize;
+    for (i, ch) in text[open..].char_indices() {
+        match ch {
+            '(' | '[' => depth += 1,
+            ')' | ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(&text[open..open + i]);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The literal path pieces of each `os.path.join(...)` and `Path(...) / 'a' / 'b'` in `text`, joined: only the
+/// literal arguments, in order (the base expression, `__file__` or a root variable, is not literal). A join with a
+/// computed last argument is not listed.
+fn literal_joins(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for m in JOIN.find_iter(text) {
+        let Some(args) = call_args(text, m.end()) else { continue };
+        let mut pieces = Vec::new();
+        let mut depth = 0i32;
+        let mut cur = String::new();
+        for ch in args.chars().chain(std::iter::once(',')) {
+            match ch {
+                '(' | '[' => depth += 1,
+                ')' | ']' => depth -= 1,
+                ',' if depth == 0 => {
+                    pieces.push(std::mem::take(&mut cur));
+                    continue;
+                }
+                _ => {}
+            }
+            cur.push(ch);
+        }
+        let lits: Vec<Option<String>> = pieces.iter().map(|p| PIECE.captures(p).map(|c| c[1].to_owned())).collect();
+        if lits.last().is_some_and(Option::is_some) {
+            out.push(lits.into_iter().flatten().collect::<Vec<_>>().join("/"));
+        }
+    }
+    for c in SLASH.captures_iter(text) {
+        let pieces: Vec<&str> = STR_LIT.captures_iter(&c[1]).filter_map(|x| x.get(1)).map(|g| g.as_str()).collect();
+        out.push(pieces.join("/"));
+    }
+    out
+}
 static IMPORT_MODULE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"import_module\(").expect("import_module"));
 static IMPORT_MODULE_LIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"import_module\(\s*['"]([\w.]+)['"]\s*\)"#).expect("lit"));
 static FILE_LIT: LazyLock<Regex> =
@@ -203,14 +262,16 @@ fn normal(p: &Path) -> Option<String> {
 }
 
 /// The repository files a suite loads, itself included: Python modules it imports that exist in the tree (searched
-/// in the importing file's directory, tests/, tools/ and the directories its `sys.path.insert` lines name), every
-/// quoted path literal that names an existing file (the `exec(open('emu_res.py'))` harness, fixtures), and so on
-/// transitively through each Python file found. Third-party and standard modules are not in the tree and are not
-/// followed.
+/// in the importing file's directory, tests/, tools/, the root and the directories its `sys.path.insert` lines name;
+/// `from P import x` also tries the module P.x, relative imports search the package), every quoted path literal and
+/// every `os.path.join(...)` / `Path / 'a' / 'b'` with literal pieces that names an existing file (the
+/// `exec(open(os.path.join(..., 'emu_res.py')))` harness, fixtures), and so on transitively through each Python file
+/// found. Third-party and standard modules are not in the tree and are not followed.
 ///
 /// # Errors
-/// A file of the closure cannot be read, a `.py` literal names no file, or a file loads code in a way the scan
-/// cannot follow (`__import__`, `runpy`, `import_module` of a computed name, `exec(` without a `.py` literal).
+/// A file of the closure cannot be read, a `.py` literal or literal join names no file, or a file loads code in a way
+/// the scan cannot follow: `__import__`, `runpy`, `spec_from_file_location`, `SourceFileLoader`, `load_source`,
+/// `import_module` of a computed name, `exec(` / `compile(` in a file that names no `.py` file of the tree.
 pub fn closure(tree: &Path, suite: &str) -> Result<BTreeSet<String>, String> {
     let mut done = BTreeSet::new();
     let mut todo = vec![suite.to_owned()];
@@ -226,7 +287,8 @@ pub fn closure(tree: &Path, suite: &str) -> Result<BTreeSet<String>, String> {
         }
         let text = fs::read_to_string(tree.join(&f)).map_err(|e| format!("{suite}: {f}: {e}"))?;
         let dir = Path::new(&f).parent().unwrap_or_else(|| Path::new("")).to_path_buf();
-        let mut dirs = vec![dir.clone(), PathBuf::from("tests"), PathBuf::from("tools")];
+        // the root too, so `from tools import x` resolves whether or not the suite puts the root on sys.path
+        let mut dirs = vec![dir.clone(), PathBuf::from("tests"), PathBuf::from("tools"), PathBuf::new()];
         for m in PATH_INSERT.find_iter(&text) {
             let parts: Vec<&str> = STR_LIT.captures_iter(m.as_str()).filter_map(|c| c.get(1)).map(|g| g.as_str()).collect();
             let rel: PathBuf = parts.iter().collect();
@@ -236,15 +298,36 @@ pub fn closure(tree: &Path, suite: &str) -> Result<BTreeSet<String>, String> {
                 }
             }
         }
-        let mut mods: Vec<String> = Vec::new();
+        // (module path, search dirs): absolute imports search `dirs`, relative ones (`from . import x`) the package
+        let mut mods: Vec<(String, Vec<PathBuf>)> = Vec::new();
         for c in IMPORT.captures_iter(&text) {
-            mods.extend(c[1].split(',').filter_map(|p| p.split_whitespace().next()).map(str::to_owned));
+            mods.extend(c[1].split(',').filter_map(|p| p.split_whitespace().next()).map(|m| (m.to_owned(), dirs.clone())));
         }
-        mods.extend(FROM.captures_iter(&text).map(|c| c[1].to_owned()));
-        mods.extend(IMPORT_MODULE_LIT.captures_iter(&text).map(|c| c[1].to_owned()));
-        for m in &mods {
+        for c in FROM.captures_iter(&text) {
+            let (pkg, names) = (&c[1], &c[2]);
+            let dots = pkg.len() - pkg.trim_start_matches('.').len();
+            let search = if dots == 0 {
+                dirs.clone()
+            } else {
+                let mut d = dir.clone();
+                for _ in 1..dots {
+                    d.push("..");
+                }
+                vec![d]
+            };
+            let pkg = pkg.trim_start_matches('.');
+            if !pkg.is_empty() {
+                mods.push((pkg.to_owned(), search.clone()));
+            }
+            // `from tools import x`: x may be a module of the package
+            for n in names.split(',').filter_map(|p| p.split_whitespace().next()).filter(|n| *n != "*") {
+                mods.push((if pkg.is_empty() { n.to_owned() } else { format!("{pkg}.{n}") }, search.clone()));
+            }
+        }
+        mods.extend(IMPORT_MODULE_LIT.captures_iter(&text).map(|c| (c[1].to_owned(), dirs.clone())));
+        for (m, search) in &mods {
             let rel: PathBuf = m.split('.').collect();
-            let hit = dirs.iter().find_map(|d| {
+            let hit = search.iter().find_map(|d| {
                 [d.join(&rel).with_extension("py"), d.join(&rel).join("__init__.py")]
                     .into_iter()
                     .filter_map(|p| normal(&p))
@@ -255,31 +338,39 @@ pub fn closure(tree: &Path, suite: &str) -> Result<BTreeSet<String>, String> {
             }
         }
         let mut py_lits = 0;
-        for c in FILE_LIT.captures_iter(&text) {
-            let lit = &c[1];
-            let hit = [dir.join(lit), PathBuf::from(lit)].iter().filter_map(|p| normal(p)).find(|p| tree.join(p).is_file());
-            match hit {
+        // joins first: the last piece of a join that resolves is not also a bare literal to resolve
+        let lits: Vec<String> = literal_joins(&text).into_iter().chain(FILE_LIT.captures_iter(&text).map(|c| c[1].to_owned())).collect();
+        let mut joined_last: BTreeSet<String> = BTreeSet::new();
+        for lit in &lits {
+            if joined_last.contains(lit) {
+                continue;
+            }
+            let mut cands: Vec<PathBuf> = vec![dir.join(lit), PathBuf::from(lit)];
+            if !lit.contains('/') {
+                cands.extend(dirs.iter().map(|d| d.join(lit)));
+            }
+            match cands.iter().filter_map(|p| normal(p)).find(|p| tree.join(p).is_file()) {
                 Some(p) => {
                     py_lits += usize::from(is_py(lit));
+                    if let Some((_, last)) = lit.rsplit_once('/') {
+                        joined_last.insert(last.to_owned());
+                    }
                     todo.push(p);
                 }
-                None if is_py(lit) && !lit.contains('/') && dirs.iter().any(|d| tree.join(d).join(lit).is_file()) => {
-                    let p = dirs.iter().find_map(|d| normal(&d.join(lit)).filter(|p| tree.join(p).is_file()));
-                    py_lits += 1;
-                    todo.extend(p);
-                }
                 None if is_py(lit) => return Err(format!("{suite}: {f} names {lit}, which is not a file of the tree")),
-                None => {} // an output name or a path on the console
+                None => {} // a directory, an output name or a path on the console
             }
         }
-        if text.contains("__import__(") || text.contains("runpy") {
-            return Err(format!("{suite}: {f} loads code through __import__ / runpy, which the helper scan cannot follow"));
+        if let Some(t) = OPAQUE.iter().find(|t| text.contains(*t)) {
+            return Err(format!("{suite}: {f} loads code through {t}, which the helper scan cannot follow"));
         }
         if IMPORT_MODULE.find_iter(&text).count() != IMPORT_MODULE_LIT.find_iter(&text).count() {
             return Err(format!("{suite}: {f} calls import_module with a computed name, which the helper scan cannot follow"));
         }
-        if text.contains("exec(") && py_lits == 0 {
-            return Err(format!("{suite}: {f} calls exec( without naming a .py file, which the helper scan cannot follow"));
+        if COMPILE.is_match(&text) && py_lits == 0 {
+            return Err(format!(
+                "{suite}: {f} calls exec( / compile( without naming a .py file of the tree, which the helper scan cannot follow"
+            ));
         }
     }
     Ok(done)
@@ -331,23 +422,48 @@ pub fn select(
     out
 }
 
-/// The product fingerprint of one suite run: sha256 over the suite and flavour, the image and its symbols with every
-/// occurrence of the build tag masked (`builds::mask`, as the byte comparison does), the stock xbe and each closure file
-/// (path and bytes). The map is not hashed: its header names a random temporary directory; the symbols carry the
-/// addresses.
+/// What one suite run reads besides its own files: the build (image, symbols, map), the stock xbe and the host
+/// toolchain line (`toolchain()`).
+#[derive(Debug, Clone, Copy)]
+pub struct Inputs<'a> {
+    pub xbe: &'a [u8],
+    pub syms: &'a [u8],
+    pub map: &'a [u8],
+    pub stock: &'a [u8],
+    pub toolchain: &'a str,
+}
+
+/// The map without its NASM header lines `Source file:` / `Output file:`, which name the build's random temporary
+/// directory; every other line (labels, `_SLOT0` equates the suites load as symbols) stays.
 #[must_use]
-pub fn fingerprint(suite: &str, flavour: &str, tag: &str, xbe: &[u8], syms: &[u8], stock: &[u8], files: &[(String, Vec<u8>)]) -> String {
+pub fn map_body(map: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(map.len());
+    for line in map.split_inclusive(|b| *b == b'\n') {
+        if !(line.starts_with(b"Source file:") || line.starts_with(b"Output file:")) {
+            out.extend_from_slice(line);
+        }
+    }
+    out
+}
+
+/// The product fingerprint of one suite run: sha256 over the suite and flavour, the image, its symbols and its map
+/// with every occurrence of the build tag masked (`builds::mask`, as the byte comparison does; the map without its
+/// temporary-path header, `map_body`), the stock xbe, the toolchain line and each closure file (path and bytes).
+#[must_use]
+pub fn fingerprint(suite: &str, flavour: &str, tag: &str, inp: &Inputs, files: &[(String, Vec<u8>)]) -> String {
     let mut h = Sha256::new();
     let mut part = |b: &[u8]| {
         h.update((b.len() as u64).to_le_bytes());
         h.update(b);
     };
-    part(b"gate-emu-v1");
+    part(b"gate-emu-v2");
     part(suite.as_bytes());
     part(flavour.as_bytes());
-    part(&builds::mask(xbe, &[tag.as_bytes()]));
-    part(&builds::mask(syms, &[tag.as_bytes()]));
-    part(stock);
+    part(&builds::mask(inp.xbe, &[tag.as_bytes()]));
+    part(&builds::mask(inp.syms, &[tag.as_bytes()]));
+    part(&builds::mask(&map_body(inp.map), &[tag.as_bytes()]));
+    part(inp.stock);
+    part(inp.toolchain.as_bytes());
     for (p, b) in files {
         part(p.as_bytes());
         part(b);
@@ -475,13 +591,48 @@ fn read(p: &Path) -> Result<Vec<u8>, String> {
     fs::read(p).map_err(|e| format!("{}: {e}", p.display()))
 }
 
-/// The fingerprint of a run: reads the image, its symbols, the stock xbe and the closure.
+/// stdout of a command, or `none` when it cannot run.
+fn probe(dir: &Path, argv: &[&str]) -> String {
+    Command::new(argv[0])
+        .args(&argv[1..])
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map_or_else(|| "none".to_owned(), |o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
+}
+
+/// The host side a suite result depends on: the Python version, the unicorn and capstone packages (name, version,
+/// location from `pip show`), the C compiler `uc_native` picks (`$CC`, cc, gcc: its first `--version` line) and the
+/// `EMU_NATIVE` / `CC` settings. One line per item.
+fn toolchain(tree: &Path) -> String {
+    let py = probe(tree, &["python3", "--version"]);
+    let pkgs: Vec<String> = probe(tree, &["python3", "-m", "pip", "show", "unicorn", "capstone"])
+        .lines()
+        .filter(|l| l.starts_with("Name:") || l.starts_with("Version:") || l.starts_with("Location:"))
+        .map(str::to_owned)
+        .collect();
+    let cc_env = std::env::var("CC").unwrap_or_default();
+    let cc = [cc_env.as_str(), "cc", "gcc"]
+        .iter()
+        .filter(|c| !c.is_empty())
+        .map(|c| probe(tree, &[c, "--version"]))
+        .find(|v| v != "none")
+        .map_or_else(|| "none".to_owned(), |v| v.lines().next().unwrap_or("").to_owned());
+    let native = std::env::var("EMU_NATIVE").unwrap_or_else(|_| "1".into());
+    format!("{py}\n{}\ncc {cc}\nCC={cc_env}\nEMU_NATIVE={native}\n", pkgs.join("\n"))
+}
+
+/// The fingerprint of a run: reads the image, its symbols and map, the stock xbe, the toolchain and the closure.
 fn run_key(r: &RunArgs, tag: &str) -> Result<String, String> {
     let file = suite_file(&r.suite);
     let files: Vec<(String, Vec<u8>)> =
         closure(&r.tree, &file)?.into_iter().map(|p| read(&r.tree.join(&p)).map(|b| (p, b))).collect::<Result<_, _>>()?;
-    let syms = read(&r.map.with_extension("syms"))?;
-    Ok(fingerprint(&r.suite, &r.flavour, tag, &read(&r.xbe)?, &syms, &read(&r.tree.join(STOCK))?, &files))
+    let (xbe, syms, map, stock) = (read(&r.xbe)?, read(&r.map.with_extension("syms"))?, read(&r.map)?, read(&r.tree.join(STOCK))?);
+    let tc = toolchain(&r.tree);
+    Ok(fingerprint(&r.suite, &r.flavour, tag, &Inputs { xbe: &xbe, syms: &syms, map: &map, stock: &stock, toolchain: &tc }, &files))
 }
 
 /// `gate emu-run`: one KEEP suite on one build, through the cache. Prints the suite's output and, last, the verdict.
@@ -636,20 +787,31 @@ gpu = "visual"
 
     #[test]
     fn fingerprint_hits_on_equal_product_and_misses_on_change() {
+        let map: &[u8] =
+            b"\n- NASM Map file -\nSource file:  /tmp/h720-aa/wrap.asm\nOutput file:  /tmp/h720-aa/cave.bin\n3CC8C0 3CC8C0 hg_tick\n";
         let files = vec![("tests/emu_hang.py".to_owned(), b"print('ALL OK')".to_vec())];
-        let k = |xbe: &[u8], syms: &[u8], stock: &[u8], files: &[(String, Vec<u8>)]| {
-            fingerprint("hang", "telem", "gate-tel", xbe, syms, stock, files)
-        };
-        let base = k(b"AAAAgate-telBB", b"s", b"stock", &files);
+        let inp = Inputs { xbe: b"AAAAgate-telBB", syms: b"s", map, stock: b"stock", toolchain: "Python 3.12.3\nunicorn 2.1.4" };
+        let k = |i: &Inputs, files: &[(String, Vec<u8>)]| fingerprint("hang", "telem", "gate-tel", i, files);
+        let base = k(&inp, &files);
         assert_eq!(base.len(), 32);
-        assert_eq!(base, k(b"AAAAgate-telBB", b"s", b"stock", &files));
-        assert_ne!(base, k(b"AAAAgate-telBC", b"s", b"stock", &files));
-        assert_ne!(base, k(b"AAAAgate-telBB", b"t", b"stock", &files));
-        assert_ne!(base, k(b"AAAAgate-telBB", b"s", b"stock2", &files));
-        assert_ne!(base, k(b"AAAAgate-telBB", b"s", b"stock", &[("tests/emu_hang.py".to_owned(), b"print('x')".to_vec())]));
-        assert_ne!(base, fingerprint("hang", "ptagent", "gate-tel", b"AAAAgate-telBB", b"s", b"stock", &files));
+        assert_eq!(base, k(&inp, &files));
+        assert_ne!(base, k(&Inputs { xbe: b"AAAAgate-telBC", ..inp }, &files));
+        assert_ne!(base, k(&Inputs { syms: b"t", ..inp }, &files));
+        assert_ne!(base, k(&Inputs { stock: b"stock2", ..inp }, &files));
+        assert_ne!(base, k(&Inputs { toolchain: "Python 3.12.3\nunicorn 2.1.5", ..inp }, &files), "a unicorn upgrade is a miss");
+        assert_ne!(base, k(&inp, &[("tests/emu_hang.py".to_owned(), b"print('x')".to_vec())]));
+        assert_ne!(base, fingerprint("hang", "ptagent", "gate-tel", &inp, &files));
+        // the map: a moved label or a new _SLOT0 equate is a miss; only the temporary-path header is not product
+        let moved =
+            b"\n- NASM Map file -\nSource file:  /tmp/h720-aa/wrap.asm\nOutput file:  /tmp/h720-aa/cave.bin\n3CC8C4 3CC8C4 hg_tick\n";
+        assert_ne!(base, k(&Inputs { map: moved, ..inp }, &files), "a map-only change is a miss");
+        let slot = b"\n- NASM Map file -\nSource file:  /tmp/h720-aa/wrap.asm\nOutput file:  /tmp/h720-aa/cave.bin\n3CC8C0 3CC8C0 hg_tick\n732 T0D_SLOT0\n";
+        assert_ne!(base, k(&Inputs { map: slot, ..inp }, &files));
+        let other_tmp =
+            b"\n- NASM Map file -\nSource file:  /tmp/h720-zz/wrap.asm\nOutput file:  /tmp/h720-zz/cave.bin\n3CC8C0 3CC8C0 hg_tick\n";
+        assert_eq!(base, k(&Inputs { map: other_tmp, ..inp }, &files), "a header-path-only change is a hit");
         // the tag bytes are masked: an image that differs only where the tag sits is the same product
-        assert_eq!(k(b"AAAAgate-telBB", b"s", b"stock", &files), k(b"AAAA\0\0\0\0\0\0\0\0BB", b"s", b"stock", &files));
+        assert_eq!(base, k(&Inputs { xbe: b"AAAA\0\0\0\0\0\0\0\0BB", ..inp }, &files));
 
         let dir = std::env::temp_dir().join(format!("gate-emu-cache-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -657,7 +819,7 @@ gpu = "visual"
         assert_eq!(cache.hit(&base), None);
         cache.store(&base, "hang telem passed").unwrap();
         assert_eq!(cache.hit(&base).as_deref(), Some("hang telem passed"));
-        assert_eq!(cache.hit(&k(b"AAAAgate-telBC", b"s", b"stock", &files)), None);
+        assert_eq!(cache.hit(&k(&Inputs { map: moved, ..inp }, &files)), None);
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -729,6 +891,53 @@ gpu = "visual"
     }
 
     #[test]
+    fn closure_resolves_joins_and_packages_and_refuses_opaque_loaders() {
+        let t = Tree::new("closure2");
+        t.write("tests/fatx_sim.py", "import struct\n");
+        t.write("tools/hw.py", "x = 1\n");
+        t.write("tools/measure/t0d_read.py", "x = 1\n");
+        t.write("tools/re/names.tsv", "a\tb\n");
+        t.write("tools/pkg/__init__.py", "");
+        t.write("tools/pkg/sub.py", "x = 1\n");
+        t.write("tests/sibling.py", "x = 1\n");
+        let ok = |name: &str, body: &str| {
+            t.write(&format!("tests/{name}.py"), body);
+            closure(&t.0, &format!("tests/{name}.py"))
+        };
+        // os.path.join with literal pieces, relative to the file and to the root; Path / 'a' / 'b'
+        let c = ok("emu_j1", "src = open(os.path.join(os.path.dirname(__file__), '..', 'tools', 'hw.py')).read()\nexec(src)\n").unwrap();
+        assert!(c.contains("tools/hw.py"), "{c:?}");
+        let c = ok("emu_j2", "exec(compile(open(os.path.join(ROOT, 'tools', 'measure', 't0d_read.py')).read(), 'x', 'exec'))\n").unwrap();
+        assert!(c.contains("tools/measure/t0d_read.py"), "{c:?}");
+        let c = ok("emu_j3", "p = Path(__file__).resolve().parents[1] / 'tools' / 're' / 'names.tsv'\n").unwrap();
+        assert!(c.contains("tools/re/names.tsv"), "{c:?}");
+        // a joined .py that names no file, and exec / compile of something the scan cannot name, fail
+        assert!(ok("emu_j4", "exec(open(os.path.join(HERE, 'tools', 'gone.py')).read())\n").unwrap_err().contains("tools/gone.py"));
+        assert!(ok("emu_j5", "exec(open(os.path.join(HERE, name)).read())\n").unwrap_err().contains("exec("));
+        assert!(ok("emu_j6", "code = compile(text, fn, 'exec')\n").unwrap_err().contains("compile("));
+        // re.compile is not code loading
+        assert!(ok("emu_j7", "import re\nR = re.compile(r'x')\n").is_ok());
+        // package imports: from tools import x, from pkg import sub, relative imports
+        let c = ok("emu_p1", "sys.path.insert(0, ROOT)\nfrom tools import hw\nfrom pkg import sub\nfrom . import sibling\n").unwrap();
+        for f in ["tools/hw.py", "tools/pkg/__init__.py", "tools/pkg/sub.py", "tests/sibling.py"] {
+            assert!(c.contains(f), "{f}: {c:?}");
+        }
+        let c = ok("emu_p2", "from tools import (hw,\n    xbe_gone)\n").unwrap();
+        assert!(c.contains("tools/hw.py"), "{c:?}");
+        // loaders the scan cannot follow fail closed, whatever their argument
+        for body in [
+            "import importlib.util\ns = importlib.util.spec_from_file_location('m', 'tests/fatx_sim.py')\n",
+            "from importlib.machinery import SourceFileLoader\nm = SourceFileLoader('m', p).load_module()\n",
+            "import imp\nm = imp.load_source('m', 'tests/fatx_sim.py')\n",
+            "m = importlib.import_module('x' + n)\n",
+            "m = __import__(name)\n",
+            "import runpy\nrunpy.run_path(p)\n",
+        ] {
+            assert!(ok("emu_o", body).is_err(), "{body}");
+        }
+    }
+
+    #[test]
     fn emu_run_caches_a_pass_and_reruns_a_changed_product() {
         let t = Tree::new("run");
         let counter = t.0.join("runs");
@@ -739,7 +948,7 @@ gpu = "visual"
         t.write("base/defaultHaloCE.xbe", "stock");
         t.write("b/telem.xbe", "image gate-tel 1");
         t.write("b/telem.syms", "SYM equ 1\n");
-        t.write("b/telem.map", "- NASM Map file - /tmp/random\n");
+        t.write("b/telem.map", "- NASM Map file -\nSource file:  /tmp/h720-a/wrap.asm\n3CC8C0 3CC8C0 hg_tick\n");
         let cache = t.0.join("cache").display().to_string();
         let args = |xbe: &str| -> Vec<String> {
             [
@@ -767,12 +976,15 @@ gpu = "visual"
         assert_eq!(runs(), 1);
         assert_eq!(run_cmd(&args("b/telem.xbe")), ExitCode::SUCCESS);
         assert_eq!(runs(), 1, "an equal fingerprint is a cache hit");
-        t.write("b/telem.map", "- NASM Map file - /tmp/other\n");
+        t.write("b/telem.map", "- NASM Map file -\nSource file:  /tmp/h720-b/wrap.asm\n3CC8C0 3CC8C0 hg_tick\n");
         assert_eq!(run_cmd(&args("b/telem.xbe")), ExitCode::SUCCESS);
         assert_eq!(runs(), 1, "the map header (a temporary path) is not product");
+        t.write("b/telem.map", "- NASM Map file -\nSource file:  /tmp/h720-b/wrap.asm\n3CC8C4 3CC8C4 hg_tick\n");
+        assert_eq!(run_cmd(&args("b/telem.xbe")), ExitCode::SUCCESS);
+        assert_eq!(runs(), 2, "a map-only change (a moved label) is a miss");
         t.write("b/telem.xbe", "image gate-tel 2");
         assert_eq!(run_cmd(&args("b/telem.xbe")), ExitCode::SUCCESS);
-        assert_eq!(runs(), 2, "a changed image is a miss");
+        assert_eq!(runs(), 3, "a changed image is a miss");
         // fail closed: no symbols beside the map, a missing image, an unknown flavour, a failing suite is never cached
         fs::remove_file(t.0.join("b/telem.syms")).unwrap();
         assert_eq!(run_cmd(&args("b/telem.xbe")), ExitCode::FAILURE);
@@ -784,6 +996,6 @@ gpu = "visual"
         t.write("tests/emu_ok.py", &format!("open({:?}, 'a').write('x')\nprint('FAILED 1')\n", counter.display().to_string()));
         assert_eq!(run_cmd(&args("b/telem.xbe")), ExitCode::FAILURE);
         assert_eq!(run_cmd(&args("b/telem.xbe")), ExitCode::FAILURE);
-        assert_eq!(runs(), 4, "a failure reruns");
+        assert_eq!(runs(), 5, "a failure reruns");
     }
 }
