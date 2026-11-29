@@ -9,6 +9,10 @@
 //!    `#![forbid(unsafe_code)]` before its first item; comments, including nested block comments, are skipped as
 //!    rustc skips them.
 //!
+//! 5. `cargo metadata` with dependencies: every package outside the workspace with no source (a path or local
+//!    package, which the workspace lints and `-F unsafe_code` do not reach) FAILS; so does a git source that
+//!    gate/deny.toml `[sources] allow-git` does not list. Registry packages are left to `cargo deny`.
+//!
 //! The gate's clippy job also passes `-F unsafe_code`.
 
 use std::collections::BTreeSet;
@@ -122,11 +126,46 @@ struct Package {
     roots: Vec<PathBuf>,
 }
 
-/// The workspace members and their target roots, from `cargo metadata --no-deps`.
-fn metadata(workspace: &Path) -> Result<Vec<Package>, String> {
+/// A git source (`git+URL?query#sha`) is allowed when deny.toml's `[sources] allow-git` lists its URL.
+fn git_allowed(source: &str, deny: Option<&toml::Table>) -> bool {
+    let norm = |u: &str| u.trim_end_matches('/').trim_end_matches(".git").to_owned();
+    let Some(url) = source.strip_prefix("git+") else { return false };
+    let url = norm(url.split(['?', '#']).next().unwrap_or_default());
+    let allowed = deny.and_then(|d| d.get("sources")).and_then(|s| s.get("allow-git")).and_then(toml::Value::as_array);
+    allowed.into_iter().flatten().filter_map(toml::Value::as_str).any(|a| norm(a) == url)
+}
+
+/// The packages outside the workspace that the lints and `-F unsafe_code` do not reach: a non-member with no source
+/// (a path or local package) always, a git source unless deny.toml allows it. Registry packages are cargo deny's.
+fn outsiders(v: &serde_json::Value, members: &BTreeSet<&str>, deny: Option<&toml::Table>) -> Vec<String> {
+    let mut out = Vec::new();
+    for p in v["packages"].as_array().into_iter().flatten() {
+        if p["id"].as_str().is_some_and(|id| members.contains(id)) {
+            continue;
+        }
+        let what = format!(
+            "{} {} ({})",
+            p["name"].as_str().unwrap_or("?"),
+            p["version"].as_str().unwrap_or("?"),
+            p["manifest_path"].as_str().unwrap_or("?")
+        );
+        match p["source"].as_str() {
+            None => out.push(format!("{what}: a path dependency outside the workspace (its unsafe code is not forbidden)")),
+            Some(s) if s.starts_with("git+") && !git_allowed(s, deny) => {
+                out.push(format!("{what}: git source {s} not allowed in gate/deny.toml [sources] allow-git"));
+            }
+            Some(_) => {}
+        }
+    }
+    out
+}
+
+/// The workspace members and their target roots, and the dependencies outside the lints' reach, from
+/// `cargo metadata` (with dependencies, offline: Cargo.lock decides).
+fn metadata(workspace: &Path, deny: Option<&toml::Table>) -> Result<(Vec<Package>, Vec<String>), String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let out = Command::new(&cargo)
-        .args(["metadata", "--format-version", "1", "--no-deps", "--offline", "--manifest-path"])
+        .args(["metadata", "--format-version", "1", "--offline", "--manifest-path"])
         .arg(workspace)
         .output()
         .map_err(|e| format!("{cargo} metadata: {e}"))?;
@@ -145,7 +184,7 @@ fn metadata(workspace: &Path) -> Result<Vec<Package>, String> {
         let roots = p["targets"].as_array().into_iter().flatten().filter_map(|t| t["src_path"].as_str()).map(PathBuf::from).collect();
         pkgs.push(Package { manifest, roots });
     }
-    Ok(pkgs)
+    Ok((pkgs, outsiders(&v, &members, deny)))
 }
 
 fn canon(p: &Path) -> PathBuf {
@@ -164,7 +203,19 @@ pub fn run(root: &Path) -> Report {
         Ok(_) => fail(&mut r, "gate/Cargo.toml: [workspace.lints.rust] unsafe_code is not \"forbid\"".into()),
         Err(e) => fail(&mut r, e),
     }
-    let pkgs = match metadata(&ws_path) {
+    let deny_path = root.join("gate/deny.toml");
+    let deny = if deny_path.is_file() {
+        match parse_toml(&deny_path) {
+            Ok(t) => Some(t),
+            Err(e) => {
+                fail(&mut r, e);
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let (pkgs, outside) = match metadata(&ws_path, deny.as_ref()) {
         Ok(p) => p,
         Err(e) => {
             fail(&mut r, e);
@@ -172,6 +223,9 @@ pub fn run(root: &Path) -> Report {
             return r;
         }
     };
+    for o in outside {
+        fail(&mut r, o);
+    }
     let member_manifests: BTreeSet<PathBuf> = pkgs.iter().map(|p| canon(&p.manifest)).collect();
     let mut roots = 0;
     for p in &pkgs {
@@ -205,7 +259,7 @@ pub fn run(root: &Path) -> Report {
     }
     if r.lines.is_empty() {
         r.lines.push(format!(
-            "selfcheck: {} crate(s), {roots} target root(s): workspace forbids unsafe_code, every member inherits it, every root {ATTR}",
+            "selfcheck: {} crate(s), {roots} target root(s): workspace forbids unsafe_code, every member inherits it, every root {ATTR}, no path or unallowed git package outside",
             pkgs.len()
         ));
         r.ok = true;
@@ -272,6 +326,34 @@ mod tests {
         t.write("gate/a/Cargo.toml", &format!("{PKG_A}\n[lib]\npath=\"other/x.rs\"\n"));
         t.write("gate/a/other/x.rs", "pub fn f() {}\n");
         fails_with(&t, "gate/a/other/x.rs: crate root without");
+    }
+
+    #[test]
+    fn bypass_path_dependency_outside_gate_fails() {
+        let t = good_tree();
+        t.write("gate/a/Cargo.toml", &format!("{PKG_A}\n[dependencies]\next = {{ path = \"../../ext\" }}\n"));
+        t.write("ext/Cargo.toml", "[package]\nname = \"ext\"\nversion = \"0.1.0\"\nedition = \"2024\"\n");
+        t.write("ext/src/lib.rs", "pub fn r(x: u8) -> u8 { unsafe { *(&raw const x) } }\n");
+        fails_with(&t, "ext 0.1.0");
+        fails_with(&t, "a path dependency outside the workspace");
+    }
+
+    #[test]
+    fn git_sources_need_deny_allow() {
+        let deny: toml::Table = "[sources]\nallow-git = [\"https://github.com/o/r\"]\n".parse().unwrap();
+        assert!(git_allowed("git+https://github.com/o/r?rev=1#abc", Some(&deny)));
+        assert!(git_allowed("git+https://github.com/o/r.git#abc", Some(&deny)));
+        assert!(!git_allowed("git+https://github.com/o/other#abc", Some(&deny)));
+        assert!(!git_allowed("git+https://github.com/o/r#abc", None));
+        let v = serde_json::json!({"packages": [
+            {"id": "m", "name": "m", "version": "1", "source": null},
+            {"id": "g", "name": "g", "version": "1", "source": "git+https://github.com/o/x#1"},
+            {"id": "ok", "name": "ok", "version": "1", "source": "git+https://github.com/o/r#1"},
+            {"id": "reg", "name": "reg", "version": "1", "source": "registry+https://github.com/rust-lang/crates.io-index"}
+        ]});
+        let got = outsiders(&v, &BTreeSet::from(["m"]), Some(&deny));
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].starts_with("g 1"), "{got:?}");
     }
 
     #[test]

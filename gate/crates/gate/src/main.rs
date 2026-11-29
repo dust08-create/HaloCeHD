@@ -249,9 +249,22 @@ fn gate(o: &Opts) -> Result<bool, String> {
 
     // the build pipeline of either side counts as product (a change that also drops an import is still caught)
     let pipe_of = |rev: &str| archcheck::pipeline::files(&|p: &str| git::show(&root, rev, p));
-    let pipeline: std::collections::BTreeSet<String> = pipe_of(&mb).into_iter().chain(pipe_of(&head)).collect();
+    let (pb, ph) = (pipe_of(&mb), pipe_of(&head));
+    let pipe = archcheck::pipeline::Pipeline {
+        files: pb.files.into_iter().chain(ph.files).collect(),
+        wide: pb.wide.into_iter().chain(ph.wide).collect::<std::collections::BTreeSet<_>>().into_iter().collect(),
+        py_literals: pb.py_literals.into_iter().chain(ph.py_literals).collect(),
+    };
+    let pipeline = &pipe.files;
     println!("build pipeline (product): {}", pipeline.iter().cloned().collect::<Vec<_>>().join(", "));
-    let product: Vec<&String> = changed.iter().filter(|f| git::is_product(f, &pipeline)).collect();
+    if !pipe.wide.is_empty() {
+        println!("build pipeline fails closed, all of tools/ is product: {}", pipe.wide.join("; "));
+    }
+    if !pipe.py_literals.is_empty() {
+        let lits: Vec<&str> = pipe.py_literals.iter().map(String::as_str).collect();
+        println!("build pipeline .py path literals (a changed file ending in one is product): {}", lits.join(", "));
+    }
+    let product: Vec<&String> = changed.iter().filter(|f| pipe.covers(f) || git::is_product(f, pipeline)).collect();
     let mut sides = Vec::new();
     if !o.builds {
         rows.push(Row::new("builds", Verdict::Skip, format!("--no-builds ({} product file(s) changed)", product.len())));
@@ -264,7 +277,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     } else {
         println!("product code changed ({} file(s)): building release, telem, playtest+agent of base and head", product.len());
         for (label, sha, reuse) in [("base", mb.as_str(), None), ("head", head.as_str(), head_wt.as_deref())] {
-            match builds::prepare(&root, &cache, label, sha, &pipeline, reuse) {
+            match builds::prepare(&root, &cache, label, sha, pipeline, reuse) {
                 Ok(side) => {
                     jobs.extend(builds::jobs(&side));
                     sides.push(side);
