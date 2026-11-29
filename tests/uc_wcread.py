@@ -234,7 +234,7 @@ class Trap:
             if st: raise RuntimeError('uc_hook_add: %d' % st)
             self.mu._callbacks[h.value] = self
             return h.value
-        bounds = (max(lo - 15, 0), hi - 1)               # a Python hook, bounded to the cluster of WC ranges (check_hotpath: bounds are not constants here)
+        bounds = (max(lo - 15, 0), hi - 1)               # a Python hook, bounded to the cluster of WC ranges (gate hotpath check: bounds are not constants here)
         return self.mu.hook_add(UC_HOOK_MEM_READ, self._py, None, *bounds)
 
     def _py(self, uc, acc, ad, sz, val, ud):
