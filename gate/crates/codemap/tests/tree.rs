@@ -138,7 +138,7 @@ fn each_view_rejects_missing_symbols() {
         match kind {
             "call" => v.edges[0].target = "missing-symbol".into(),
             "branch" => {
-                v.branches.iter_mut().find(|(_, rows)| !rows.is_empty()).expect("a branch").1[0].taken.push("missing-symbol".into())
+                v.branches.iter_mut().find(|(_, rows)| !rows.is_empty()).expect("a branch").1[0].taken.push("missing-symbol".into());
             }
             "memory" => v.memory[0].allocated.push(codemap::model::MemSite {
                 symbol: "missing-symbol".into(),
