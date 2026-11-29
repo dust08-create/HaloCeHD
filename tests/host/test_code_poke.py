@@ -130,7 +130,8 @@ class ConsoleSource(unittest.TestCase):
         # every non-writable section of the stock image that a poke can reach is in CODE_RANGES (merged where sections touch), and nothing else
         p = os.path.join(ROOT, 'base', 'defaultHaloCE.xbe')
         if not os.path.exists(p): s.skipTest('base/defaultHaloCE.xbe is local-only')
-        d = open(p, 'rb').read(); base = struct.unpack_from('<I', d, 0x104)[0]; n, hdr = struct.unpack_from('<II', d, 0x11C)
+        with open(p, 'rb') as f: d = f.read()
+        base = struct.unpack_from('<I', d, 0x104)[0]; n, hdr = struct.unpack_from('<II', d, 0x11C)
         secs = []
         for i in range(n):
             fl, va, vs = struct.unpack_from('<III', d, hdr - base + 56 * i)
