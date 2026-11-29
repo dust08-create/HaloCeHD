@@ -26,7 +26,7 @@ checkout when head is its HEAD (uncommitted changes are noted), else a temporary
 | stack | asm stack reservations above 4096 bytes or not constant (tests/stack_baseline.txt) | always |
 | hotpath | Python unicorn hooks on hot or unbounded ranges (tests/hotpath_allow.txt) | always |
 | selfcheck | gate/Cargo.toml (TOML) sets workspace `unsafe_code = "forbid"`; every `cargo metadata` member has `[lints] workspace = true`; every `[package]` under gate/ is a member; every target src_path starts with `#![forbid(unsafe_code)]`; no path package outside the workspace and no git source that deny.toml `[sources] allow-git` does not list (`cargo metadata` with dependencies) | always |
-| lang | D-proc-81 on `git diff --name-status --no-renames base...head`: no added .py, no added .ps1/.js/.ts/.rb/.pl or .sh over 20 lines (tests/fixtures/ exempt), every tracked .py named in gate/python_baseline.txt and every name there still present, an added file under the console source roots (first path segment of the build pipeline's .c/.asm/.h literals: src/) is C, assembly, a header or data | always |
+| lang | D-proc-81 on `git diff --name-status --no-renames base...head`, extensions case-insensitive: an added file is deny-by-default (Rust `.rs`/`.toml`, C/asm/headers, a listed data or document type, or a shell wrapper of at most 20 lines; `.py*`, other scripts, other languages, unknown types and extensionless `#!` files fail); tests/fixtures/ takes data of any type but no Python, script or executable; a modified host script must not grow, any shell file over 20 lines fails, and an added `.sh` line running inline interpreter code (`python3 - <<`, `python -c`, `node -e` ...) fails; a Python file may grow only while the range's Python shrinks overall (moved tests); every tracked Python file is in gate/python_baseline.txt and every name there exists; an added file under the console roots (pinned `src`, `src/asm`, plus the pipeline's) is C/asm/header/data, and the pipeline must still name `src`; a file it cannot read fails the check | always |
 | codemap | `gate codemap --check` (D-arch-2, crates/codemap): descriptions, flow, figures, sizes partition, hooks.tsv, cards, the seven reports, every map link | always |
 | seam_gen, refcheck, re lint | `python3 tools/seam_gen.py --check`, `python3 tools/ctx/refcheck.py`, `python3 tools/re/re.py lint` (were tests/host/test_generated_in_sync.py) | always |
 | host test_* | each tests/host/test_*.py module as its own job (`python3 -m unittest discover -s tests/host -p <file>`) | always |
@@ -96,7 +96,8 @@ names) and `doc_markdown` (the docs quote repository paths as prose). codemap al
 `too_many_lines` (the port keeps the Python's paired names and each function whole, to read side by side),
 `case_sensitive_file_extension_comparisons` (Python `str.endswith` is case-sensitive and the bytes depend on it) and
 `missing_panics_doc` (input errors are `Err` values; the remaining `expect`s state invariants), plus item-level
-`cast_*` allows at the four integer/float conversions that reproduce Python arithmetic and one `too_many_arguments`.
+`cast_*` allows at the four integer/float conversions that reproduce Python arithmetic and one `too_many_arguments`;
+the gate crate allows `too_many_lines` on `lang::violations` (one rule list, read top to bottom).
 No other allow anywhere. The test profile is optimised (`[profile.dev] opt-level = 1`, dependencies at 3): the code map
 tests index the whole tree.
 

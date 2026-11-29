@@ -383,7 +383,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     };
     let pipeline = &pipe.files;
     let head_pipeline: Vec<Option<String>> = pipeline.iter().map(|p| git::show(&root, &head, p)).collect();
-    match lang::run(&root, &base, &head, &head_pipeline) {
+    match lang::run(&root, &mb, &head, &head_pipeline) {
         Ok((ok, note, all)) => {
             for v in all.iter().skip(1) {
                 println!("lang: {v}");

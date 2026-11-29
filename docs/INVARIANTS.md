@@ -20,5 +20,5 @@ An ID names the owner decision a rule comes from.
 - D-proc-24: probe new console sequences with inspected before/after captures and validate comparison automation with a base-versus-base control. [no check yet]
 - D-proc-25: use a test scene that visibly contains the effect and invalidate comparisons when toggling the effect changes no pixels. [no check yet]
 - D-proc-70: hot paths in tests and tools are written in C; a Python emulator hook over a hot or unbounded range fails the gate unless it goes through `tests/uc_native.py` or is allowlisted with a reason. [check: gate/crates/archcheck/src/hotpath.rs]
-- D-proc-81: host tooling is written in Rust under gate/ and console code in C or assembly; a new .py, a new host script (.ps1, .js, .ts, .rb, .pl, or a .sh over 20 lines) or a console source file in another language fails the gate, and gate/python_baseline.txt only shrinks. [check: gate lang, gate/crates/gate/src/lang.rs]
+- D-proc-81: host tooling is written in Rust under gate/ and console code in C or assembly; an added file outside Rust, C/asm, data or a 20-line shell wrapper fails the gate (any `.py*`, any other script or language), existing host scripts do not grow, and gate/python_baseline.txt only shrinks. [check: gate lang, gate/crates/gate/src/lang.rs]
 - Implement and merge work only within the owner-authorized focus. [no check yet]

@@ -226,7 +226,16 @@ fn measured_partition_and_coverage() {
     assert_eq!(shape::attribution_errors(&m, &names), Vec::<String>::new());
     let b = m.build("release").expect("release");
     assert_eq!(b.spans.iter().map(|s| s.bytes).sum::<i128>(), b.num("used"));
-    assert!(b.num("capacity") >= b.num("used"));
+    // the committed release evidence, pinned as test_shape.py pinned it
+    assert_eq!(b.spans.iter().map(|s| s.bytes).sum::<i128>(), 448_992);
+    assert_eq!(b.num("capacity"), 450_560);
+    // every span's evidence (the page links docs/codemap/sizes.tsv#L<line>) exists and names that span
+    let evidence = r.join(shape::SIZES);
+    assert!(evidence.is_file(), "{}", evidence.display());
+    let rows: Vec<String> = py::read_text(&evidence).expect("sizes.tsv").lines().map(str::to_owned).collect();
+    for s in &b.spans {
+        assert!(rows.get(s.line - 1).is_some_and(|l| l.contains(&s.name)), "evidence line {} for {}", s.line, s.name);
+    }
     let mut low = m.clone();
     for (n, b) in &mut low.builds {
         if n == "release" {
