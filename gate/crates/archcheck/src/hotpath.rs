@@ -22,7 +22,7 @@ use std::path::Path;
 
 use crate::Report;
 use crate::pyexpr::{Arg, Expr, call_args, hook_names, is_keyword, lin, unparse};
-use crate::pylex::{LexError, Tk, Token, lex};
+use crate::pylex::{LexError, Tk, Token, UNDECODED, lex};
 use crate::util::{load_allow, py_glob, read_text, rel_of};
 
 pub const ALLOW: &str = "tests/hotpath_allow.txt";
@@ -36,8 +36,10 @@ pub struct HotCall {
     pub why: Option<String>,
 }
 
+/// A hot hook type; a name holding an escape the decoder could not name (`UNDECODED`) counts as hot, so the check is
+/// never laxer than Python's.
 fn is_hot(e: &Expr) -> bool {
-    hook_names(e).iter().any(|n| n == "UC_HOOK_CODE" || n.starts_with("UC_HOOK_MEM_"))
+    hook_names(e).iter().any(|n| n == "UC_HOOK_CODE" || n.starts_with("UC_HOOK_MEM_") || n.contains(UNDECODED))
 }
 
 /// Python's `'%x' % v`.
@@ -103,14 +105,7 @@ fn primary_start(toks: &[Token], partner: &[usize], mut q: usize) -> usize {
                 if o == usize::MAX {
                     return q;
                 }
-                let trailer = matches!(toks[o].tk, Tk::Op("(" | "["))
-                    && o > 0
-                    && match &toks[o - 1].tk {
-                        Tk::Name(n) => !is_keyword(n),
-                        Tk::Str { .. } | Tk::Op(")" | "]" | "}") => true,
-                        _ => false,
-                    };
-                if trailer {
+                if is_trailer(toks, o) {
                     q = o - 1;
                 } else if o >= 2 && op_at(toks, o - 1) == Some(".") {
                     q = o - 2;
@@ -125,6 +120,39 @@ fn primary_start(toks: &[Token], partner: &[usize], mut q: usize) -> usize {
                     return q;
                 }
             }
+        }
+    }
+}
+
+/// Whether the bracket opening at `o` is a trailer (a call or subscript of what precedes it), not an atom.
+fn is_trailer(toks: &[Token], o: usize) -> bool {
+    matches!(toks[o].tk, Tk::Op("(" | "["))
+        && o > 0
+        && match &toks[o - 1].tk {
+            Tk::Name(n) => !is_keyword(n),
+            Tk::Str { .. } | Tk::Op(")" | "]" | "}") => true,
+            _ => false,
+        }
+}
+
+/// For the `hook_add` name at token `i` that is called as `x.hook_add(...)`, `hook_add(...)` or through
+/// parentheses (`(mu.hook_add)(...)`, `((hook_add))(...)`: Python's Call func is still the Attribute / Name):
+/// (the `(` of the argument list, the first token of the call expression). None when it is not called.
+fn call_paren(toks: &[Token], partner: &[usize], i: usize) -> Option<(usize, usize)> {
+    let mut start = if i >= 2 && op_at(toks, i - 1) == Some(".") { primary_start(toks, partner, i - 2) } else { i };
+    let mut j = i + 1;
+    loop {
+        match op_at(toks, j) {
+            Some("(") => return Some((j, start)),
+            Some(")") => {
+                let o = partner[j];
+                if o == usize::MAX || o + 1 != start || is_trailer(toks, o) {
+                    return None; // `f(mu.hook_add)(...)` calls f's result, not hook_add
+                }
+                start = o;
+                j += 1;
+            }
+            _ => return None,
         }
     }
 }
@@ -182,18 +210,19 @@ pub fn hot_calls(src: &str) -> Result<Vec<HotCall>, LexError> {
     let toks = &l.toks;
     let owner = functions(toks);
     let mut out = Vec::new();
-    for i in 0..toks.len() {
-        if name_at(toks, i) != Some("hook_add") || op_at(toks, i + 1) != Some("(") {
+    for (i, func) in owner.iter().enumerate() {
+        if name_at(toks, i) != Some("hook_add") {
             continue;
         }
         if i > 0 && matches!(name_at(toks, i - 1), Some("def" | "class")) {
             continue;
         }
-        let close = l.partner[i + 1];
+        let Some((open, start)) = call_paren(toks, &l.partner, i) else { continue };
+        let close = l.partner[open];
         if close == usize::MAX {
             continue;
         }
-        let args = call_args(toks, &l.partner, i + 1, close);
+        let args = call_args(toks, &l.partner, open, close);
         let htype = args.iter().find_map(|a| match a {
             Arg::Pos(e) => Some(Some(e)),
             Arg::Star(_) => Some(None),
@@ -206,8 +235,7 @@ pub fn hot_calls(src: &str) -> Result<Vec<HotCall>, LexError> {
         if !htype.is_some_and(is_hot) {
             continue;
         }
-        let start = if i >= 2 && op_at(toks, i - 1) == Some(".") { primary_start(toks, &l.partner, i - 2) } else { i };
-        out.push(HotCall { line: toks[start].line, func: owner[i].clone(), why: scope_problem(&args) });
+        out.push(HotCall { line: toks[start].line, func: func.clone(), why: scope_problem(&args) });
     }
     Ok(out)
 }
@@ -409,6 +437,28 @@ mod tests {
         assert_eq!(n("mu.hook_add(UC_HOOK_INTR, cb)"), 0);
         assert_eq!(n("mu.hook_add(UC_HOOK_INSN, cb, None, 1, 0, UC_X86_INS_IN)"), 0);
         assert_eq!(n("mu.hook_add(htype, cb)"), 0); // the type is a variable: not judged
+    }
+
+    #[test]
+    fn escaped_hook_names_are_decoded() {
+        // review 048d: Python decodes these to UC_HOOK_CODE and flags the hook
+        assert_eq!(n(r#"mu.hook_add(e["UC_HOOK_\103ODE"], cb)"#), 1); // octal
+        assert_eq!(n(r#"mu.hook_add(e["UC_HOOK_\x43ODE"], cb)"#), 1);
+        assert_eq!(n(r#"mu.hook_add(e["UC_HOOK_\N{LATIN CAPITAL LETTER C}ODE"], cb)"#), 1);
+        assert_eq!(n(r#"mu.hook_add(e["UC\N{low line}HOOK_CODE"], cb)"#), 1);
+        // a name this decoder cannot resolve is treated as hot (stricter than Python, never laxer)
+        assert_eq!(n(r#"mu.hook_add(e["UC_HOOK_\N{FULLWIDTH LATIN CAPITAL LETTER C}ODE"], cb)"#), 1);
+        // decoded but not hot
+        assert_eq!(n(r#"mu.hook_add(e["UC_HOOK_\111NTR"], cb)"#), 0);
+    }
+
+    #[test]
+    fn parenthesised_callee_is_a_hook_add() {
+        assert_eq!(n("(mu.hook_add)(UC_HOOK_CODE, cb)"), 1);
+        assert_eq!(n("((hook_add))(UC_HOOK_CODE, cb)"), 1);
+        assert_eq!(n("(mu.hook_add)(UC_HOOK_CODE, cb, begin=0x10, end=0x20)"), 0);
+        assert_eq!(n("f(mu.hook_add)(UC_HOOK_CODE, cb)"), 0); // calls f's result
+        assert_eq!(n("x = (mu.hook_add)\n"), 0); // not called
     }
 
     #[test]

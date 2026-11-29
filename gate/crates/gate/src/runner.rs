@@ -1,8 +1,10 @@
 //! The job runner: child processes in parallel (at most `jobs` at once, longest first), each with its own log, under
-//! one wall-clock deadline. At the deadline every running child and its descendants are killed and FAIL.
+//! one wall-clock deadline. Each job leads its own process group; at the deadline every running job's group (orphans
+//! included) and its descendants are killed and FAIL. A finished job's group is killed too, so nothing outlives it.
 
 use std::fmt::Write as _;
 use std::fs::{self, File};
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
@@ -119,8 +121,15 @@ fn descendants(pid: u32) -> Vec<u32> {
     out
 }
 
+/// SIGKILL to a whole process group (each job leads its own, so orphans re-parented away from the job are in it too).
+fn kill_group(pgid: u32) {
+    let _ = Command::new("kill").args(["-KILL", "--", &format!("-{pgid}")]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+}
+
+/// Kills a job at the wall limit: its process group, then any descendant that left the group, then the child.
 fn kill_tree(child: &mut Child) {
     let pids = descendants(child.id());
+    kill_group(child.id());
     if !pids.is_empty() {
         let mut cmd = Command::new("kill");
         cmd.arg("-KILL");
@@ -147,6 +156,7 @@ fn spawn(job: &Job, logdir: &Path) -> Result<Running, String> {
         .stdin(Stdio::null())
         .stdout(fh)
         .stderr(err)
+        .process_group(0)
         .spawn()
         .map_err(|e| format!("cannot start {}: {e}", job.argv[0]))?;
     Ok(Running { job: job.clone(), child, t0: Instant::now(), log })
@@ -177,6 +187,7 @@ pub fn run(mut jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &s
                 Ok(None) => k += 1,
                 done => {
                     let r = running.swap_remove(k);
+                    kill_group(r.child.id()); // leftovers of a finished job (background processes) die with it
                     let secs = r.t0.elapsed().as_secs_f64();
                     let line = last_line(&r.log);
                     let (verdict, note) = match done {
@@ -271,6 +282,36 @@ mod tests {
         assert!(rows[0].note.contains("killed"));
         sleep(Duration::from_secs(4));
         assert!(!marker.exists(), "a grandchild outlived the wall limit");
+        let _ = fs::remove_dir_all(d);
+    }
+
+    /// Processes whose argv is exactly `sleep <secs>`.
+    fn sleepers(secs: &str) -> Vec<u32> {
+        let want = format!("sleep\0{secs}\0");
+        fs::read_dir("/proc")
+            .map(|rd| {
+                rd.flatten()
+                    .filter_map(|e| {
+                        let pid = e.file_name().to_str()?.parse::<u32>().ok()?;
+                        let cmd = fs::read(e.path().join("cmdline")).ok()?;
+                        (cmd == want.as_bytes()).then_some(pid)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn wall_limit_kills_orphans_of_the_job() {
+        // `(sleep &)` re-parents the sleep away from the job's tree: only the process group still holds it
+        let d = logdir("orphan");
+        let secs = "6007";
+        let script = format!("(sleep {secs} &); sleep {secs}");
+        let rows =
+            run(vec![Job::new("orphans", &["sh", "-c", &script], &d, 1)], 1, Instant::now() + Duration::from_millis(700), "0.7 s", &d);
+        assert_eq!(rows[0].verdict, Verdict::Fail);
+        sleep(Duration::from_millis(300));
+        assert_eq!(sleepers(secs), Vec::<u32>::new(), "a sleep outlived the wall limit");
         let _ = fs::remove_dir_all(d);
     }
 }

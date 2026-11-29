@@ -1,10 +1,14 @@
 //! Builds of base and head (release, telem, playtest+agent) through tools/build.py, each in its own worktree, cached
-//! by commit; and the byte delta between them.
+//! by commit plus a hash of the build pipeline files and the stock base xbe; and the byte delta between them.
 
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::git::{worktree_add, worktree_remove};
+use sha2::{Digest, Sha256};
+
+use crate::git::{show, worktree_add, worktree_remove};
 use crate::runner::{Job, Row, Verdict};
 
 /// (flavour, tag, build.py flags). The same tag on both sides, so the tag bytes never differ; they are masked anyway.
@@ -30,18 +34,45 @@ fn xbe(out: &Path, flavour: &str) -> PathBuf {
     out.join(format!("{flavour}.xbe"))
 }
 
+/// The cache key of one side: sha256 over the commit, each build pipeline file at that commit (path and bytes) and
+/// the stock base xbe, so a different stock image or pipeline never reuses a build.
+#[must_use]
+pub fn cache_key(commit: &str, pipeline: &[(String, Option<String>)], stock: &[u8]) -> String {
+    let mut h = Sha256::new();
+    h.update(commit.as_bytes());
+    for (path, text) in pipeline {
+        h.update([0u8]);
+        h.update(path.as_bytes());
+        h.update([0u8]);
+        h.update(text.as_deref().unwrap_or("\u{0}absent").as_bytes());
+    }
+    h.update([1u8]);
+    h.update(stock);
+    h.finalize().iter().take(8).fold(String::new(), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
 /// Prepares one side: nothing when cached, else a worktree with the stock base file (or `reuse`, a worktree of the
 /// same commit made by the caller).
 ///
 /// # Errors
 /// The worktree cannot be made or the stock base file is missing.
-pub fn prepare(repo: &Path, cache: &Path, label: &'static str, sha: &str, reuse: Option<&Path>) -> Result<Side, String> {
-    let out = cache.join(sha);
+pub fn prepare(
+    repo: &Path,
+    cache: &Path,
+    label: &'static str,
+    sha: &str,
+    pipeline: &BTreeSet<String>,
+    reuse: Option<&Path>,
+) -> Result<Side, String> {
+    let stock =
+        fs::read(repo.join(STOCK)).map_err(|e| format!("{}: {e} (the stock xbe every build patches)", repo.join(STOCK).display()))?;
+    let files: Vec<(String, Option<String>)> = pipeline.iter().map(|p| (p.clone(), show(repo, sha, p))).collect();
+    let out = cache.join(format!("{}-{}", &sha[..12.min(sha.len())], cache_key(sha, &files, &stock)));
     if FLAVOURS.iter().all(|(f, ..)| xbe(&out, f).is_file()) {
         return Ok(Side { label, sha: sha.to_owned(), out, wt: None, owned: false });
-    }
-    if !repo.join(STOCK).is_file() {
-        return Err(format!("{} missing (the stock xbe every build patches)", repo.join(STOCK).display()));
     }
     let (wt, owned) = if let Some(r) = reuse {
         (r.to_path_buf(), false)
@@ -164,6 +195,17 @@ pub fn compare(base: &Side, head: &Side) -> Vec<Row> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cache_key_covers_pipeline_and_stock() {
+        let pipe = vec![("tools/build.py".to_string(), Some("a".to_string()))];
+        let k = cache_key("c0ffee", &pipe, b"stock");
+        assert_eq!(k.len(), 16);
+        assert_eq!(k, cache_key("c0ffee", &pipe, b"stock"));
+        assert_ne!(k, cache_key("c0ffee", &pipe, b"stock2"));
+        assert_ne!(k, cache_key("c0ffee", &[("tools/build.py".to_string(), Some("b".to_string()))], b"stock"));
+        assert_ne!(k, cache_key("c0ffef", &pipe, b"stock"));
+    }
 
     #[test]
     fn tag_only_difference_is_no_change() {
