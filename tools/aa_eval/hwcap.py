@@ -188,14 +188,21 @@ def shoot(scene, tag, sub, meter=None):
         sleep(3.0); r = hw.get(name, local=loc, overwrite=True)          # a read: the file was still being written
         if r.get('bytes') != BMP_BYTES: raise hw.HwError('%s: %s bytes, want %d' % (name, r.get('bytes'), BMP_BYTES))
     out = ensure(root(scene, sub)); png = os.path.join(out, tag + '.png')
-    if Image is None:
-        import shutil; shutil.copyfile(os.path.join(hw.proj(), *loc.split('/')), png)
+    src = os.path.join(hw.proj(), *loc.split('/'))
+    if r.get('local') and os.path.isfile(r['local']): src = r['local']        # task #60: hw.get stores a screenshot as a PNG (stdlib) and removes the BMP
+    if src.lower().endswith('.png'):
+        import pngio, shutil
+        w, h, _ = pngio.read_rgb(src)
+        if (w, h) != (1280, 720): raise hw.HwError('%s is %dx%d, want 1280x720' % (name, w, h))
+        shutil.copyfile(src, png)
+    elif Image is None:
+        import shutil; shutil.copyfile(src, png)
     else:
-        im = Image.open(os.path.join(hw.proj(), *loc.split('/'))).convert('RGB')
+        im = Image.open(src).convert('RGB')
         if im.size != (1280, 720): raise hw.HwError('%s is %s, want 1280x720' % (name, im.size))
         im.save(png)
     if meter: meter.seconds['transfer'] += max(0.0, time.monotonic() - transfer - (meter.seconds['gaps'] - gap0))
-    return dict(bmp=name, local=loc, png=os.path.relpath(png, root()), bytes=r['bytes'], seconds=r.get('seconds'))
+    return dict(bmp=name, local=os.path.relpath(src, hw.proj()).replace(os.sep, '/'), png=os.path.relpath(png, root()), bytes=r['bytes'], seconds=r.get('seconds'))
 
 
 def log_capture(rec):

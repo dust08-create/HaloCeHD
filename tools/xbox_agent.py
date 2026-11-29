@@ -362,10 +362,13 @@ def c_fetch_shots(a):
     f = ftp(); rd = CFG['halo_dir'].rstrip('/') + '/screenshots'; names = []
     try: names = [n.split('/')[-1] for n in f.nlst(rd)]
     except ftplib.error_perm: pass
-    out = os.path.join(PROJ, 'screenshots'); got = []
+    out = os.path.join(MOD, 'screenshots'); os.makedirs(out, exist_ok=True); got = []                  # the capped folder (task #60)
     for n in names:
         if not n.lower().endswith(('.bmp', '.bin')) or os.path.exists(os.path.join(out, n)): continue
+        if n.lower().endswith('.bmp') and os.path.exists(os.path.join(out, os.path.splitext(n)[0] + '.png')): continue
         with open(os.path.join(out, n), 'wb') as o: f.retrbinary('RETR %s/%s' % (rd, n), o.write)
+        if n.lower().endswith('.bmp'):                                      # task #60: stored as lossless PNG (stdlib), the BMP removed
+            import pngio; n = os.path.basename(pngio.shot_to_png(os.path.join(out, n))[0])
         got.append(n)
     f.quit(); return {'fetched': got, 'dir': out}
 def c_deploy_ftp(a):
@@ -935,7 +938,6 @@ def status_dict():
             'adapters': st['tx_ips'], 'config': CFG, 'guard': {'state': GUARD['state'], 'events': GUARD['events'][-5:]}}
 
 BUSY = {'cmd': None, 'since': None}
-TELEM_CAP = 1 << 30                         # mod\telemetry: captures beyond 1 GB -> oldest telem_*.bin deleted
 DONE_DAYS = 1                               # agent\done: command / result files older than this deleted (task 197q: was 7; a soak writes ~2 files per peek)
 DONE_PRUNE_MAX = 5000                       # task 197q: at most this many deletions per housekeeping pass (bounded, os.scandir, no glob + getmtime of the whole folder)
 def housekeeping():
@@ -945,12 +947,7 @@ def housekeeping():
         try:
             if os.path.getsize(lp) > cap: os.replace(lp, lp + '.1')
         except OSError: pass
-    try:
-        caps = sorted(glob.glob(os.path.join(TELEM_DIR, 'telem_*.bin')), key=os.path.getmtime)
-        total = sum(os.path.getsize(f) for f in caps)
-        while caps and total > TELEM_CAP:
-            f = caps.pop(0); total -= os.path.getsize(f); os.remove(f); log('housekeeping: removed', os.path.basename(f))
-    except OSError: pass
+    # telemetry / screenshots size caps: task #60, tools/capture_cap.py run by agent_supervisor.pyw (the old 1 GB telem_*.bin rule is gone)
     old = time.time() - DONE_DAYS * 86400; n = 0
     try:
         with os.scandir(DONE) as it:
