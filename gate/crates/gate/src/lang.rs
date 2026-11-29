@@ -10,12 +10,13 @@
 //! - a modified host script must not grow, per file. The one exception: lines added to a Python file under
 //!   tests/host/ that appear word for word (whitespace aside) in a Python file deleted in the same range (moved tests);
 //!   anything else needs an owner waiver on the ticket;
-//! - any shell file over 20 lines fails, added or modified; a line added to a shell file that runs an interpreter
-//!   (python, pypy, ipython, jython, node, perl, ruby, `$PY` ...; a `#` inside quotes starts no comment) fails unless
-//!   its target is a baselined .py (inline code, `-c`, `-e`, `-`, a heredoc or piped stdin always fails), and so does
-//!   one that assigns an interpreter to a variable (`P=python3`) or names its command through an expansion
-//!   (`${P}on3`); words are read as the shell reads them (quotes and backslashes removed inside a word), and the
-//!   added lines of a Makefile or a CI / YAML file are judged the same way;
+//! - any shell file over 20 lines fails, added or modified; an added line of a shell file, Makefile, `*.mk`, YAML,
+//!   justfile, `CMake` file or package.json is judged bluntly, fail closed ([`judge_line`]): a backquote, or any
+//!   expansion other than a plain `$VAR` the file assigns once to a clean literal, fails; after substitution and with
+//!   quotes and backslashes removed, a python / pypy / ipython / jython substring anywhere on the line fails unless
+//!   each is a call running a baselined .py given literally, and any interpreter call on anything else fails (inline
+//!   code, `-c`, `-e`, `-`, a heredoc or piped stdin always fails); prose lines that name one fail too;
+//! - `gate/emu_loads_baseline.txt` (the emulator dynamic-load allowances) only shrinks;
 //! - every Python file in the tree is named in `gate/python_baseline.txt`, every name there still exists, and the
 //!   baseline only shrinks: a name the merge-base baseline (or, before there was one, the merge-base tree's Python)
 //!   lacks fails;
@@ -191,11 +192,105 @@ fn shell_words(command: &str) -> Vec<String> {
 /// Commands that run the command after them (their options and, for `env`, assignments skipped).
 const WRAPPERS: [&str; 12] = ["timeout", "nohup", "env", "xargs", "exec", "time", "nice", "sudo", "command", "builtin", "stdbuf", "ionice"];
 
-/// Whether a file runs shell command lines although it is no shell script: a Makefile (`Makefile`, `GNUmakefile`,
-/// `*.mk`) or a CI / YAML file (`*.yml`, `*.yaml`).
+/// Whether a file runs command lines although it is no shell script: a Makefile (`Makefile`, `GNUmakefile`, `*.mk`),
+/// a CI / YAML file (`*.yml`, `*.yaml`), a justfile, `CMakeLists.txt` / `*.cmake` or a `package.json`.
 fn runs_commands(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
-    matches!(name, "Makefile" | "makefile" | "GNUmakefile") || matches!(ext(path).as_str(), "mk" | "yml" | "yaml")
+    matches!(name, "Makefile" | "makefile" | "GNUmakefile" | "justfile" | "Justfile" | ".justfile" | "CMakeLists.txt" | "package.json")
+        || matches!(ext(path).as_str(), "mk" | "yml" | "yaml" | "just" | "cmake")
+}
+
+/// Python-family interpreter names, matched anywhere in a de-quoted line (`bash -c 'python3 -c 1'`, `shell: python
+/// {0}`, `["python3", "-c"]`).
+static PY_FAMILY: std::sync::LazyLock<regex::Regex> =
+    std::sync::LazyLock::new(|| regex::Regex::new(r"(?i)(?:i?python|pypy|jython)").expect("static regex"));
+
+/// A line with its quotes and backslashes removed (an escaped character kept).
+fn flatten(line: &str) -> String {
+    let (mut out, mut escaped) = (String::new(), false);
+    for c in line.chars() {
+        if escaped {
+            out.push(c);
+            escaped = false;
+        } else if c == '\\' {
+            escaped = true;
+        } else if c != '\'' && c != '"' {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// The literal value of `NAME` when the file assigns it exactly once (`NAME=v`, `export` / `local` / `readonly` /
+/// `declare` allowed), with no expansion in it and no interpreter in it; None otherwise.
+fn literal_value(file: &str, name: &str) -> Option<String> {
+    let values: Vec<String> = file
+        .lines()
+        .map(|l| flatten(shell_code(l)))
+        .filter_map(|l| {
+            let mut t = l.trim();
+            for kw in ["export ", "local ", "readonly ", "declare "] {
+                t = t.strip_prefix(kw).map_or(t, str::trim_start);
+            }
+            t.strip_prefix(name)?.strip_prefix('=').map(|v| v.split([' ', '\t', ';']).next().unwrap_or("").to_owned())
+        })
+        .collect();
+    let [v] = values.as_slice() else { return None };
+    let clean = !v.contains(['$', '`']) && !PY_FAMILY.is_match(v) && !v.split(['/', ':']).any(is_interpreter);
+    clean.then(|| v.clone())
+}
+
+/// D-proc-81, blunt and fail closed: why an added command line (shell, other host script, Makefile, YAML ...) is
+/// refused, or nothing. Every `$NAME` / `${NAME}` must be a name the file assigns once to a literal that passes (it is
+/// substituted); any other expansion (`$(...)`, backquotes, `${X:-y}`, `$@`, `$1` ...) fails. On the de-quoted,
+/// expanded line, a Python-family name anywhere fails unless every one is an interpreter word that runs a baselined
+/// .py given literally; any other interpreter call fails as [`interpreter_calls`] finds it.
+fn judge_line(line: &str, file: &str, baseline: &BTreeSet<String>) -> Vec<String> {
+    static VAR: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))").expect("static regex"));
+    let code = shell_code(line);
+    let mut why = Vec::new();
+    if code.contains('`') {
+        why.push("a backquote command substitution".to_owned());
+    }
+    let mut flat = flatten(code);
+    let mut raw = code.to_owned();
+    let mut seen = BTreeSet::new();
+    for (i, _) in flat.match_indices('$') {
+        match VAR.captures(&flat[i..]) {
+            Some(c) => {
+                let name = c.get(1).or_else(|| c.get(2)).map_or("", |m| m.as_str()).to_owned();
+                if literal_value(file, &name).is_none() {
+                    why.push(format!("${name} is not a name the file assigns once to a plain literal"));
+                }
+                seen.insert(name);
+            }
+            None => why.push(format!("an expansion ({}) that could form a command", flat[i..].chars().take(4).collect::<String>())),
+        }
+    }
+    for name in &seen {
+        if let Some(v) = literal_value(file, name) {
+            for form in [format!("${{{name}}}"), format!("${name}")] {
+                flat = flat.replace(&form, &v);
+                raw = raw.replace(&form, &v);
+            }
+        }
+    }
+    let calls = interpreter_calls(&raw);
+    let mut py_ok = 0;
+    for (word, call) in &calls {
+        match call {
+            Err(e) => why.push(format!("runs an interpreter on {e}")),
+            Ok(t) if !(Path::new(t).extension().is_some_and(|e| e.eq_ignore_ascii_case("py")) && baseline.contains(t)) => {
+                why.push(format!("runs an interpreter on {t}, not a baselined .py"));
+            }
+            Ok(_) => py_ok += usize::from(PY_FAMILY.is_match(word)),
+        }
+    }
+    if PY_FAMILY.find_iter(&flat).count() > py_ok {
+        why.push("names a Python interpreter other than as running a baselined .py".to_owned());
+    }
+    why
 }
 
 /// Every interpreter call on a shell line: `Ok(target)` (a script file) or `Err(why)` (inline code, stdin, a module, no
@@ -203,7 +298,7 @@ fn runs_commands(path: &str) -> bool {
 /// backquotes, and an interpreter word anywhere in a command is a call, whatever precedes it (`timeout 5`, `nohup`,
 /// `xargs`, `env X=1` ...); so is `NAME=python3` (the variable runs it later). Only a command that starts with `echo` /
 /// `printf` prints its words instead of running them; a `#` word outside quotes ends the line.
-fn interpreter_calls(line: &str) -> Vec<Result<String, &'static str>> {
+fn interpreter_calls(line: &str) -> Vec<(String, Result<String, &'static str>)> {
     let line = shell_code(line);
     let mut calls = Vec::new();
     for command in line.split([';', '|', '&', '(', ')', '`']) {
@@ -236,7 +331,7 @@ fn interpreter_calls(line: &str) -> Vec<Result<String, &'static str>> {
         }
         // a command named through an expansion (`${P}on3`, `$(which python3)`, `"$X"`) cannot be resolved here
         if command_word.is_some_and(|w| w.contains('$') && !is_interpreter(w)) {
-            calls.push(Err("a command named through a variable or substitution"));
+            calls.push((String::new(), Err("a command named through a variable or substitution")));
         }
         let assigned = |w: &&str| {
             w.split_once('=').is_some_and(|(_, value)| {
@@ -248,12 +343,12 @@ fn interpreter_calls(line: &str) -> Vec<Result<String, &'static str>> {
             })
         };
         if words.iter().any(assigned) {
-            calls.push(Err("a variable (NAME=interpreter)"));
+            calls.push((String::new(), Err("a variable (NAME=interpreter)")));
         }
         let Some(at) = words.iter().position(|w| is_interpreter(w)) else { continue };
         let rest = &words[at + 1..];
         if rest.iter().any(|w| w.starts_with("<<") || w.starts_with("<(")) {
-            calls.push(Err("heredoc or process substitution"));
+            calls.push((words[at].to_owned(), Err("heredoc or process substitution")));
             continue;
         }
         let mut call = Err("no script target (stdin)");
@@ -272,7 +367,7 @@ fn interpreter_calls(line: &str) -> Vec<Result<String, &'static str>> {
             }
             break;
         }
-        calls.push(call);
+        calls.push((words[at].to_owned(), call));
     }
     calls
 }
@@ -377,6 +472,17 @@ pub fn violations(f: &Facts) -> Vec<String> {
             }
         }
     }
+    // the emulator scan's dynamic-load allowances only shrink too
+    if let (Ok(head), Some(old)) = ((f.head)(crate::emu::LOADS), (f.base)(crate::emu::LOADS)) {
+        match (crate::emu::loads_baseline(&head), crate::emu::loads_baseline(&old)) {
+            (Ok(h), Ok(o)) => {
+                for (p, k) in h.difference(&o) {
+                    out.push(format!("{} gained {p} {k}: the allowances only shrink", crate::emu::LOADS));
+                }
+            }
+            (Err(e), _) | (_, Err(e)) => out.push(e),
+        }
+    }
     let roots: BTreeSet<&str> = f.derived_roots.iter().map(String::as_str).chain(PINNED_ROOTS).collect();
     let under_root = |p: &str| roots.iter().any(|r| p.starts_with(&format!("{r}/")));
     let read = |p: &str, out: &mut Vec<String>| -> Option<String> {
@@ -472,22 +578,16 @@ pub fn violations(f: &Facts) -> Vec<String> {
         if class.shell() && lines > SH_LINES {
             out.push(format!("shell file {p}: {lines} lines, over the {SH_LINES}-line wrapper cap (host tooling is Rust under gate/)"));
         }
-        // shell files, Makefiles and CI / YAML files: an added command line that runs an interpreter fails (lines
-        // already there are not re-judged, so existing ones may only go)
-        if class.shell() || runs_commands(p) {
+        // shell files, other non-Python host scripts, Makefiles, YAML, justfiles, CMake and package.json: every
+        // added line is judged by `judge_line` (lines already there are not re-judged, so existing ones may only go)
+        if class.shell() || matches!(class, Class::Script(_)) || runs_commands(p) {
             let fresh = added_lines(old.as_deref().unwrap_or(""), &text);
             for (i, l) in text.lines().enumerate() {
                 if !fresh.contains(&l) {
                     continue;
                 }
-                for call in interpreter_calls(l) {
-                    match call {
-                        Err(why) => out.push(format!("{p}:{}: shell line runs an interpreter on {why}: {}", i + 1, l.trim())),
-                        Ok(t) if !(Path::new(&t).extension().is_some_and(|e| e.eq_ignore_ascii_case("py")) && baseline.contains(&t)) => {
-                            out.push(format!("{p}:{}: shell line runs an interpreter on {t}, not a baselined .py: {}", i + 1, l.trim()));
-                        }
-                        Ok(_) => {}
-                    }
+                for why in judge_line(l, &text, &baseline) {
+                    out.push(format!("{p}:{}: shell line {why}: {}", i + 1, l.trim()));
                 }
             }
         }
@@ -953,7 +1053,9 @@ mod tests {
         old.base = vec![("tools/run.sh", "python3 -c 1\n".into()), (BASELINE, BASE_LIST.into())];
         passes(&old.modify("tools/run.sh", "python3 -c 1\n"));
         passes(&range().modify("tools/run.sh", "cargo run -p gate -- check\npython3 tools/build.py x --force\necho node is ready\n"));
-        passes(&range().modify("tools/run.sh", "$PY tools/hw.py --check\n"));
+        // review round 2: an expansion passes only as a once-assigned plain literal, and no literal can hold an
+        // interpreter, so `$PY` never runs anything any more
+        fails(&range().modify("tools/run.sh", "$PY tools/hw.py --check\n"), "$PY is not a name the file assigns once");
     }
 
     /// 048g follow-up: a ` #` inside quotes is not a comment, so the interpreter after it is still seen.
@@ -1003,7 +1105,58 @@ mod tests {
         for l in ["P=pyth; ${P}on3 -c 1", "${X}on3 -c 1", "$(which python3) -c 1", "\"$RUN\" -c 1", "timeout 5 $TOOL x", "env A=1 ${T} y"] {
             fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line runs an interpreter");
         }
-        passes(&range().modify("tools/run.sh", "cargo run -p gate -- \"$@\"\necho \"$X\"\nls \"$DIR\"\n"));
+        // review round 2: blunt, every expansion but a once-assigned plain literal fails, wherever it stands
+        for l in ["cargo run -p gate -- \"$@\"", "echo \"$X\"", "ls \"$DIR\"", "ls $1", "x=$(date)", "echo ${A:-b}", "echo $$"] {
+            fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line");
+        }
+        passes(&range().modify("tools/run.sh", "D=build\nls \"$D\" ${D}/x\ncargo run -p gate -- check\n"));
+    }
+
+    fn sh_fails(l: &str) {
+        fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line");
+    }
+
+    /// review round 2 item 1: an interpreter inside another shell's `-c` string is still seen.
+    #[test]
+    fn an_interpreter_inside_a_c_string_is_seen() {
+        sh_fails("bash -c 'python3 -c 1'");
+        sh_fails("sh -c \"python3 -c 1\"");
+        sh_fails("bash -c 'python3 tools/build.py'");
+        fails(&range().add(".github/workflows/ci.yml", "jobs:\n  - run: bash -c 'python3 -c 1'\n"), "names a Python interpreter");
+    }
+
+    /// review round 2 item 2: wrapper options with values do not hide an expanded command.
+    #[test]
+    fn wrappers_with_option_values_do_not_hide_an_expansion() {
+        for l in [
+            "sudo -u root ${X}on3 -c 1",
+            "timeout -s KILL 5 ${X}on3 -c 1",
+            "env -u VAR ${X}on3 -c 1",
+            "xargs -I {} ${X}on3 -c 1",
+            "flock /tmp/l ${X}on3 -c 1",
+            "eval \"\\${X}on3 -c 1\"",
+        ] {
+            fails(&range().modify("tools/run.sh", format!("X=pyth\n{l}\n")), "shell line");
+            sh_fails(l);
+        }
+    }
+
+    /// review round 2 item 3: YAML shell keys and flow lists, justfiles, `CMake` and package.json.
+    #[test]
+    fn yaml_shells_flow_lists_and_other_command_files() {
+        for (p, l) in [
+            (".github/workflows/ci.yml", "    shell: 'python {0}'"),
+            (".github/workflows/ci.yml", "    script: [\"python3\", \"-c\", \"1\"]"),
+            ("justfile", "test:\n    python3 -c 1"),
+            ("CMakeLists.txt", "execute_process(COMMAND python3 -c 1)"),
+            ("tools/web/package.json", "  \"scripts\": {\"t\": \"python3 -c 1\"}"),
+            ("build/x.cmake", "add_custom_command(COMMAND ${PY} gen.py)"),
+        ] {
+            fails(&range().add(p, format!("{l}\n")), "shell line");
+        }
+        passes(
+            &range().add("justfile", "test:\n    cargo test\n").add("tools/web/package.json", "{\"scripts\": {\"t\": \"cargo test\"}}\n"),
+        );
     }
 
     /// 048g review: Makefiles and CI / YAML files are command lines too.
