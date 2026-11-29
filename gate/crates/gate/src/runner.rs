@@ -192,10 +192,42 @@ fn ready(job: &Job, rows: &[Row], names: &std::collections::BTreeSet<&str>) -> O
     Some(Ok(()))
 }
 
-/// Runs every job (a job with `needs` starts once they all passed); returns one row per job, in completion order.
+/// Each job's start priority (048i): its own estimate plus the largest priority among the jobs that need it, so a build
+/// that the longest emulator suite waits for starts before a job that is longer alone but ends nothing (critical path
+/// first). A need cycle is cut (its jobs fail anyway).
+fn priorities(jobs: &[Job]) -> Vec<u64> {
+    fn walk(i: usize, jobs: &[Job], memo: &mut [Option<u64>], on: &mut [bool]) -> u64 {
+        if let Some(p) = memo[i] {
+            return p;
+        }
+        if on[i] {
+            return 0;
+        }
+        on[i] = true;
+        let mut tail = 0;
+        for (k, j) in jobs.iter().enumerate() {
+            if j.needs.iter().any(|n| *n == jobs[i].name) {
+                tail = tail.max(walk(k, jobs, memo, on));
+            }
+        }
+        on[i] = false;
+        let p = u64::from(jobs[i].est) + tail;
+        memo[i] = Some(p);
+        p
+    }
+    let mut memo = vec![None; jobs.len()];
+    let mut on = vec![false; jobs.len()];
+    (0..jobs.len()).map(|i| walk(i, jobs, &mut memo, &mut on)).collect()
+}
+
+/// Runs every job (a job with `needs` starts once they all passed), highest [`priorities`] first; returns one row per
+/// job, in completion order.
 #[must_use]
-pub fn run(mut jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &str, logdir: &Path) -> Vec<Row> {
-    jobs.sort_by_key(|j| std::cmp::Reverse(j.est));
+pub fn run(jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &str, logdir: &Path) -> Vec<Row> {
+    let prio = priorities(&jobs);
+    let mut ranked: Vec<(u64, Job)> = prio.into_iter().zip(jobs).collect();
+    ranked.sort_by_key(|(p, _)| std::cmp::Reverse(*p));
+    let jobs: Vec<Job> = ranked.into_iter().map(|(_, j)| j).collect();
     let all: Vec<String> = jobs.iter().map(|j| j.name.clone()).collect();
     let names: std::collections::BTreeSet<&str> = all.iter().map(String::as_str).collect();
     let mut pending: Vec<Job> = jobs;
@@ -338,6 +370,34 @@ mod tests {
         assert!(get("orphan").note.contains("not a job"), "{rows:?}");
         assert!(get("loop a").note.contains("cycle") && get("loop b").verdict == Verdict::Fail, "{rows:?}");
         assert_eq!(rows.len(), 7);
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn critical_path_first() {
+        let d = logdir("prio");
+        let jobs = vec![
+            Job::new("tests", &["true"], &d, 50),
+            Job::new("build a", &["true"], &d, 25),
+            Job::new("build b", &["true"], &d, 25),
+            Job::new("suite b", &["true"], &d, 360).needs("build b"),
+            Job::new("suite a2", &["true"], &d, 1).needs("build a"),
+            Job::new("loop", &["true"], &d, 3).needs("loop"),
+        ];
+        assert_eq!(priorities(&jobs), [50, 26, 385, 360, 1, 3]);
+        // one slot: the build the long suite waits for runs first, then the suite, before the longer-alone tests
+        let order = d.join("order");
+        let o = order.display().to_string();
+        let mk = |n: &str, est| Job::new(n, &["sh", "-c", &format!("echo {n} >> {o}")], &d, est);
+        let rows = run(
+            vec![mk("tests", 50), mk("build", 25), mk("suite", 360).needs("build")],
+            1,
+            Instant::now() + Duration::from_secs(60),
+            "60 s",
+            &d,
+        );
+        assert_eq!(rows.len(), 3);
+        assert_eq!(fs::read_to_string(&order).unwrap(), "build\nsuite\ntests\n");
         let _ = fs::remove_dir_all(d);
     }
 
