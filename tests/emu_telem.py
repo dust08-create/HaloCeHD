@@ -32,7 +32,11 @@ def _intr(uc, n, ud):
         v = E.PMC[uc.reg_read(UC_X86_REG_ECX) & 1]; uc.reg_write(UC_X86_REG_EAX, v & 0xffffffff); uc.reg_write(UC_X86_REG_EDX, v >> 32); return
     assert n == 0x80, (n, hex(uc.reg_read(UC_X86_REG_EIP)))
     uc.reg_write(UC_X86_REG_EAX, E.T & 0xffffffff); uc.reg_write(UC_X86_REG_EDX, E.T >> 32); E.T += 50
-E.virt_tsc = _virt_tsc; E.mu.hook_add(UC_HOOK_INTR, _intr)
+# 048i: INT 0x80 is done in C (tests/uc_native.py intr_tsc: exactly the 0x80 branch above, was 6.4M Python calls); _intr
+# still gets every other interrupt. E.T is the C counter (a property, read and written as before).
+_tsc = uc_native.intr_tsc(E.mu, _intr, 0x80, 50, E.T); del E.T
+type(E).T = property(lambda s: _tsc.t, lambda s, v: setattr(_tsc, 't', v))
+E.virt_tsc = _virt_tsc
 _syms = os.path.splitext(sys.argv[2])[0] + '.syms'                 # the build's own C symbols (build.py writes it next to the .map)
 if not os.path.exists(_syms): sys.exit('emu_telem: %s missing: the build\'s C symbols are required (tools/build.py writes <tag>.syms next to <tag>.map)' % _syms)
 for _l in open(_syms):

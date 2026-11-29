@@ -60,13 +60,13 @@ est = 1
 modules = ["playtest", "crash", "filesystem", "stock", "build"]
 flavours = ["ptagent"]
 why = "pt_boot installs the #UD IDT gate and the XAPI crash filter writes the crash folders: a broken gate or filter turns a crash into a triple fault or a lost report (BUG-003); the suite has no section filter, so it runs whole, on ptagent only"
-est = 360
+est = 40
 
 [keep.telem]
 modules = ["dev", "crash", "stock", "build"]
 flavours = ["telem", "ptagent"]
 why = "the telemetry protocol is the console's only report and the agent's upload path: if it breaks, nothing is reported and no new build reaches the console"
-est = 110
+est = 30
 
 [keep.xnet]
 modules = ["dev", "stock", "build"]

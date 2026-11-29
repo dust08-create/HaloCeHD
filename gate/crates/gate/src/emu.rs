@@ -30,7 +30,7 @@ const STOCK: &str = "base/defaultHaloCE.xbe";
 /// docs/modules/modules.json: module -> globs, in file order.
 pub type Modules = Vec<(String, Vec<String>)>;
 
-/// A Python file by its extension (any case, as the lang check reads extensions).
+/// A Python file by its extension (any case).
 fn is_py(p: &str) -> bool {
     Path::new(p).extension().is_some_and(|e| e.eq_ignore_ascii_case("py"))
 }
