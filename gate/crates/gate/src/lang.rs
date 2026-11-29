@@ -3,15 +3,22 @@
 //!
 //! - an added file is deny-by-default: Rust (.rs, .toml), C / assembly / headers, a shell wrapper of at most 20 lines,
 //!   or a listed data / document type; anything else fails (Python `.py*`, scripts, other languages, an
-//!   extensionless file with a `#!` line, an unknown type);
+//!   extensionless file with a `#!` line, an unknown type); an added data or extensionless file outside docs/ and
+//!   tests/fixtures/ whose lines read as code (`import `, `from x import`, `def `, `#!`, `function `) fails;
 //! - tests/fixtures/ may hold data of any type, but not Python, a script or an executable file;
-//! - a modified host script must not grow, and any shell file over 20 lines fails, added or modified; a line added
-//!   to a .sh that feeds an interpreter inline (`python3 - <<`, `python -c`, `node -e` ...) fails;
-//! - a Python file may grow only while the range's Python as a whole shrinks (lines moved out of retired files);
-//! - every Python file in the tree is named in `gate/python_baseline.txt` and every name there still exists;
-//! - an added file under the console source roots (`src`, pinned, plus those the build pipeline names) is C,
-//!   assembly, a header or data, and the pipeline must still name `src`;
-//! - a file the check cannot read at head fails the check (never a count of 0).
+//! - a modified file must not newly gain the executable bit;
+//! - a modified host script must not grow, per file. The one exception: lines added to a Python file under
+//!   tests/host/ that appear word for word (whitespace aside) in a Python file deleted in the same range (moved tests);
+//!   anything else needs an owner waiver on the ticket;
+//! - any shell file over 20 lines fails, added or modified; a line added to a shell file that runs an interpreter
+//!   (python, node, perl, ruby, `$PY` ...) fails unless its target is a baselined .py (inline code, `-c`, `-e`, `-`,
+//!   a heredoc or piped stdin always fails);
+//! - every Python file in the tree is named in `gate/python_baseline.txt`, every name there still exists, and the
+//!   baseline only shrinks: a name the merge-base baseline (or, before there was one, the merge-base tree's Python)
+//!   lacks fails;
+//! - an added file under the console source roots (`src`, `src/asm`, pinned, plus those the build pipeline names) is
+//!   C, assembly, a header or data, and the pipeline must still name `src`;
+//! - a file the check cannot read fails the check (never a count of 0).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -70,6 +77,9 @@ impl Class {
     fn host_script(&self) -> bool {
         matches!(self, Class::Python | Class::Shell | Class::Script(_))
     }
+    fn shell(&self) -> bool {
+        *self == Class::Shell || matches!(self, Class::Script(w) if w.starts_with('`') && w.contains("sh"))
+    }
 }
 
 fn classify(path: &str, text: &str) -> Class {
@@ -92,15 +102,45 @@ fn classify(path: &str, text: &str) -> Class {
     }
 }
 
-/// An added .sh line that runs an interpreter on inline code.
-fn inline_interpreter(line: &str) -> bool {
+/// The first line of a data file that reads as code, if any.
+fn code_line(text: &str) -> Option<(usize, &str)> {
+    static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"^\s*(?:import\s+\S|from\s+\S+\s+import\s|def\s+\w+\s*\(|#!|function\s+\w)").expect("static regex")
+    });
+    text.lines().enumerate().find(|(_, l)| RE.is_match(l)).map(|(i, l)| (i + 1, l))
+}
+
+/// How a shell line runs an interpreter: None (it does not), `Ok(target)` (a script file) or `Err(why)` (inline code,
+/// stdin, a module, no target).
+fn interpreter_call(line: &str) -> Option<Result<String, &'static str>> {
     static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(
-            r"(?i)\b(?:python[0-9.]*|node|perl|ruby|php|lua|deno|bun|pwsh|powershell)\b[^|;&]*?(?:\s-\s*<<|<<|\s-[ce]\b|\s-command\b)",
+            r#"(?i)(?:^|[;|&(`]|\$\()\s*(?:(?:exec|env|time|sudo|nice|command)\s+(?:-\S+\s+|\w+=\S*\s+)*)?["']?(?:\S*/)?(?P<i>python[0-9.]*|py|node|nodejs|perl|ruby|php|lua|luajit|deno|bun|pwsh|powershell|tclsh|\$\{?py[a-z0-9_]*\}?|\$\{?python[a-z0-9_]*\}?)["']?(?:\s|$|<)"#,
         )
         .expect("static regex")
     });
-    RE.is_match(line)
+    let g = RE.captures(line)?.name("i")?;
+    let rest = &line[g.end()..];
+    let piped = line[..g.start()].contains('|');
+    if rest.contains("<<") || rest.contains("<(") {
+        return Some(Err("heredoc or process substitution"));
+    }
+    for tok in rest.split_whitespace() {
+        let tok = tok.trim_matches(|c| c == '"' || c == '\'');
+        match tok {
+            "" => {}
+            "-" => return Some(Err("stdin")),
+            t if t.starts_with('<') => return Some(Err("stdin redirect")),
+            t if t.starts_with("-c") || t.starts_with("-e") || t.starts_with("-E") || t.eq_ignore_ascii_case("-command") => {
+                return Some(Err("inline code"));
+            }
+            t if t.starts_with("-m") => return Some(Err("a module")),
+            t if t.starts_with('-') => {}
+            t if matches!(t, "|" | ";" | "&&" | "||" | ">" | ">>" | "2>&1") => break,
+            t => return Some(Ok(t.trim_start_matches("./").to_owned())),
+        }
+    }
+    Some(Err(if piped { "piped stdin" } else { "no script target" }))
 }
 
 /// The console source roots: the first path segment of every C or assembly path literal in the build pipeline
@@ -125,6 +165,10 @@ pub struct Facts<'a> {
     pub tracked: &'a BTreeSet<String>,
     /// the files tracked at head with the executable bit
     pub exec: &'a BTreeSet<String>,
+    /// every file tracked at the merge base
+    pub base_tracked: &'a BTreeSet<String>,
+    /// the files tracked at the merge base with the executable bit
+    pub base_exec: &'a BTreeSet<String>,
     /// `gate/python_baseline.txt` at head (None: missing)
     pub baseline: Option<&'a str>,
     /// a file's text at head; an error fails the check
@@ -145,6 +189,29 @@ fn count(text: &str) -> usize {
     text.lines().count()
 }
 
+/// A line with all whitespace removed (the "word for word" comparison of moved test lines).
+fn squash(l: &str) -> String {
+    l.split_whitespace().collect()
+}
+
+/// The lines of `new` that `old` does not account for (multiset difference), blank lines skipped.
+fn added_lines<'t>(old: &str, new: &'t str) -> Vec<&'t str> {
+    let mut have: BTreeMap<&str, usize> = BTreeMap::new();
+    for l in old.lines() {
+        *have.entry(l).or_default() += 1;
+    }
+    new.lines()
+        .filter(|l| {
+            if let Some(n) = have.get_mut(*l).filter(|n| **n > 0) {
+                *n -= 1;
+                false
+            } else {
+                !l.trim().is_empty()
+            }
+        })
+        .collect()
+}
+
 /// Every violation, one line each.
 #[must_use]
 #[allow(clippy::too_many_lines)]
@@ -156,9 +223,24 @@ pub fn violations(f: &Facts) -> Vec<String> {
     if !f.derived_roots.contains("src") {
         out.push("the build pipeline no longer names src/ as console source: the console roots cannot be derived".into());
     }
+    // the baseline only shrinks
+    match (f.base)(BASELINE) {
+        Some(old) => {
+            let old = baseline_names(&old);
+            for p in baseline.iter().filter(|p| !old.contains(*p)) {
+                out.push(format!("{BASELINE} gained {p}: the baseline only shrinks (port the file to Rust instead)"));
+            }
+        }
+        None => {
+            for p in
+                baseline.iter().filter(|p| !f.base_tracked.contains(*p) || (f.base)(p).is_none_or(|t| classify(p, &t) != Class::Python))
+            {
+                out.push(format!("{BASELINE} names {p}, which was no Python file at the merge base: the baseline only shrinks"));
+            }
+        }
+    }
     let roots: BTreeSet<&str> = f.derived_roots.iter().map(String::as_str).chain(PINNED_ROOTS).collect();
     let under_root = |p: &str| roots.iter().any(|r| p.starts_with(&format!("{r}/")));
-    let mut texts: BTreeMap<&str, String> = BTreeMap::new();
     let read = |p: &str, out: &mut Vec<String>| -> Option<String> {
         match (f.head)(p) {
             Ok(t) => Some(t),
@@ -168,14 +250,19 @@ pub fn violations(f: &Facts) -> Vec<String> {
             }
         }
     };
-    let mut python_delta: i64 = 0;
-    let mut python_grown: Vec<String> = Vec::new();
+    // the lines of Python files this range deletes (moved tests may reappear under tests/host/)
+    let mut deleted_python: BTreeSet<String> = BTreeSet::new();
+    for (status, path) in f.changes.iter().filter(|(s, _)| *s == 'D') {
+        match (f.base)(path) {
+            Some(old) if classify(path, &old) == Class::Python => deleted_python.extend(old.lines().map(squash)),
+            Some(_) => {}
+            None => out.push(format!("cannot read {path} at the merge base ({status})")),
+        }
+    }
+    let mut texts: BTreeMap<&str, String> = BTreeMap::new();
     for (status, path) in f.changes {
         let p = path.as_str();
         if *status == 'D' {
-            if let Some(old) = (f.base)(p).filter(|t| classify(p, t) == Class::Python) {
-                python_delta -= i64::try_from(count(&old)).unwrap_or(i64::MAX);
-            }
             continue;
         }
         let Some(text) = read(p, &mut out) else { continue };
@@ -186,19 +273,27 @@ pub fn violations(f: &Facts) -> Vec<String> {
         if *status != 'A' && old.is_none() {
             out.push(format!("cannot read {p} at the merge base ({status})"));
         }
+        if *status != 'A' && exec && !f.base_exec.contains(p) {
+            out.push(format!("{p} newly gained the executable bit"));
+        }
         if *status == 'A' {
             if is_fixture(p) {
-                if (class.host_script() || exec) && !(class == Class::Python && baseline.contains(p)) {
+                if class.host_script() || exec {
                     out.push(format!("fixture {p} is a script or executable, not data (tests/fixtures holds data only)"));
                 }
             } else {
                 match &class {
-                    Class::Python if !baseline.contains(p) => out.push(format!("new Python file {p} (port it to Rust under gate/)")),
+                    Class::Python => out.push(format!("new Python file {p} (port it to Rust under gate/)")),
                     Class::Script(what) => out.push(format!("new host script {p} ({what}; host tooling is Rust under gate/)")),
                     Class::Other(what) => {
                         out.push(format!(
                             "new file {p} of an unlisted type ({what}): host tooling is Rust, add a data type to lang.rs DATA"
                         ));
+                    }
+                    Class::Data if !p.starts_with("docs/") => {
+                        if let Some((n, l)) = code_line(&text) {
+                            out.push(format!("new data file {p}:{n} reads as code ({}): host tooling is Rust", l.trim()));
+                        }
                     }
                     _ => {}
                 }
@@ -211,34 +306,40 @@ pub fn violations(f: &Facts) -> Vec<String> {
             }
         }
         if class.host_script() {
-            let before = old.as_deref().map_or(0, count);
-            if class == Class::Python {
-                python_delta += i64::try_from(lines).unwrap_or(i64::MAX) - i64::try_from(before).unwrap_or(0);
-                if old.is_some() && lines > before {
-                    python_grown.push(format!("{p} {before} -> {lines}"));
+            if let Some(before) = old.as_deref() {
+                let (b, n) = (count(before), lines);
+                if n > b {
+                    let moved = class == Class::Python
+                        && p.starts_with("tests/host/")
+                        && added_lines(before, &text).iter().all(|l| deleted_python.contains(&squash(l)));
+                    if !moved {
+                        out.push(format!(
+                            "host script {p} grew from {b} to {n} lines (existing scripts only shrink; moved tests under tests/host/ \
+                             must match a deleted Python file word for word; else an owner waiver)"
+                        ));
+                    }
                 }
-            } else if old.is_some() && lines > before {
-                out.push(format!("host script {p} grew from {before} to {lines} lines (existing scripts only shrink)"));
             }
         }
-        if class == Class::Shell || matches!(&class, Class::Script(w) if w.starts_with('`') && (w.contains("sh") || w.contains("bash"))) {
+        if class.shell() {
             if lines > SH_LINES {
                 out.push(format!("shell file {p}: {lines} lines, over the {SH_LINES}-line wrapper cap (host tooling is Rust under gate/)"));
             }
-            let had: BTreeSet<&str> = old.as_deref().map(|t| t.lines().collect()).unwrap_or_default();
+            let fresh = added_lines(old.as_deref().unwrap_or(""), &text);
             for (i, l) in text.lines().enumerate() {
-                if !had.contains(l) && inline_interpreter(l) {
-                    out.push(format!("{p}:{}: inline interpreter code in a shell file: {}", i + 1, l.trim()));
+                if !fresh.contains(&l) {
+                    continue;
+                }
+                match interpreter_call(l) {
+                    Some(Err(why)) => out.push(format!("{p}:{}: shell line runs an interpreter on {why}: {}", i + 1, l.trim())),
+                    Some(Ok(t)) if !(Path::new(&t).extension().is_some_and(|e| e.eq_ignore_ascii_case("py")) && baseline.contains(&t)) => {
+                        out.push(format!("{p}:{}: shell line runs an interpreter on {t}, not a baselined .py: {}", i + 1, l.trim()));
+                    }
+                    _ => {}
                 }
             }
         }
         texts.insert(p, text);
-    }
-    if !python_grown.is_empty() && python_delta >= 0 {
-        out.push(format!(
-            "Python grew: {} (the range adds {python_delta} Python lines; Python may only grow by lines moved out of retired Python files)",
-            python_grown.join(", ")
-        ));
     }
     // every Python file in the tree (by extension, or an extensionless file whose #! names python)
     let mut head_py: BTreeSet<&str> = BTreeSet::new();
@@ -267,6 +368,20 @@ pub fn violations(f: &Facts) -> Vec<String> {
     out
 }
 
+fn ls_tree(root: &Path, rev: &str) -> Result<(BTreeSet<String>, BTreeSet<String>), String> {
+    let listing = git::git(root, &["ls-tree", "-r", rev])?;
+    let mut tracked = BTreeSet::new();
+    let mut exec = BTreeSet::new();
+    for l in listing.lines() {
+        let Some((meta, path)) = l.split_once('\t') else { return Err(format!("git ls-tree {rev}: unexpected line {l}")) };
+        if meta.starts_with("100755") {
+            exec.insert(path.to_owned());
+        }
+        tracked.insert(path.to_owned());
+    }
+    Ok((tracked, exec))
+}
+
 /// The `lang` check on `merge_base...head`: (ok, one-line note, the violations).
 ///
 /// # Errors
@@ -275,16 +390,8 @@ pub fn run(root: &Path, merge_base: &str, head: &str, pipeline: &[Option<String>
     let diff = git::git(root, &["diff", "--name-status", "--no-renames", &format!("{merge_base}...{head}")])?;
     let changes: Vec<(char, String)> =
         diff.lines().filter_map(|l| l.split_once('\t').map(|(s, p)| (s.chars().next().unwrap_or(' '), p.to_owned()))).collect();
-    let listing = git::git(root, &["ls-tree", "-r", head])?;
-    let mut tracked = BTreeSet::new();
-    let mut exec = BTreeSet::new();
-    for l in listing.lines() {
-        let Some((meta, path)) = l.split_once('\t') else { return Err(format!("git ls-tree: unexpected line {l}")) };
-        if meta.starts_with("100755") {
-            exec.insert(path.to_owned());
-        }
-        tracked.insert(path.to_owned());
-    }
+    let (tracked, exec) = ls_tree(root, head)?;
+    let (base_tracked, base_exec) = ls_tree(root, merge_base)?;
     let baseline = git::show(root, head, BASELINE);
     let at_head = |p: &str| git::show(root, head, p).ok_or_else(|| format!("git show {head}:{p} failed"));
     let at_base = |p: &str| git::show(root, merge_base, p);
@@ -293,6 +400,8 @@ pub fn run(root: &Path, merge_base: &str, head: &str, pipeline: &[Option<String>
         changes: &changes,
         tracked: &tracked,
         exec: &exec,
+        base_tracked: &base_tracked,
+        base_exec: &base_exec,
         baseline: baseline.as_deref(),
         head: &at_head,
         base: &at_base,
@@ -308,7 +417,6 @@ pub fn run(root: &Path, merge_base: &str, head: &str, pipeline: &[Option<String>
     };
     Ok((v.is_empty(), note, v))
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,6 +427,7 @@ mod tests {
         base: Vec<(&'static str, String)>,
         changes: Vec<(char, &'static str)>,
         exec: Vec<&'static str>,
+        base_exec: Vec<&'static str>,
         baseline: String,
         pipeline: String,
         unreadable: Vec<&'static str>,
@@ -333,14 +442,20 @@ mod tests {
         })
     }
 
-    /// The tree every test starts from: two baselined Python files and a short wrapper.
+    const BASE_LIST: &str = "tools/build.py\ntools/hw.py\n";
+
+    /// The tree every test starts from: two baselined Python files, a short wrapper and the baseline itself.
     fn range() -> Range {
+        let files = || vec![("tools/build.py", lines(10)), ("tools/hw.py", lines(10)), ("tools/run.sh", lines(5))];
+        let mut base = files();
+        base.push((BASELINE, BASE_LIST.into()));
         Range {
-            head: vec![("tools/build.py", lines(10)), ("tools/hw.py", lines(10)), ("tools/run.sh", lines(5))],
-            base: vec![("tools/build.py", lines(10)), ("tools/hw.py", lines(10)), ("tools/run.sh", lines(5))],
+            head: files(),
+            base,
             changes: vec![],
             exec: vec![],
-            baseline: "tools/build.py\ntools/hw.py\n".into(),
+            base_exec: vec![],
+            baseline: BASE_LIST.into(),
             pipeline: "LAYER_SRC = ['src/hal/rt.c']\n# nasm 'src/halo720.asm'".into(),
             unreadable: vec![],
         }
@@ -364,10 +479,17 @@ mod tests {
             self.changes.push(('D', path));
             self
         }
+        fn existing(mut self, path: &'static str, text: impl Into<String>) -> Self {
+            let t = text.into();
+            self.base.push((path, t.clone()));
+            self.head.push((path, t));
+            self
+        }
         fn check(&self) -> Vec<String> {
+            let set = |v: &[&'static str]| v.iter().map(|p| (*p).to_owned()).collect::<BTreeSet<String>>();
             let changes: Vec<(char, String)> = self.changes.iter().map(|(s, p)| (*s, (*p).to_owned())).collect();
             let tracked: BTreeSet<String> = self.head.iter().map(|(p, _)| (*p).to_owned()).collect();
-            let exec: BTreeSet<String> = self.exec.iter().map(|p| (*p).to_owned()).collect();
+            let base_tracked: BTreeSet<String> = self.base.iter().map(|(p, _)| (*p).to_owned()).collect();
             let head = |p: &str| {
                 if self.unreadable.contains(&p) {
                     return Err("git show failed".to_owned());
@@ -379,7 +501,9 @@ mod tests {
             violations(&Facts {
                 changes: &changes,
                 tracked: &tracked,
-                exec: &exec,
+                exec: &set(&self.exec),
+                base_tracked: &base_tracked,
+                base_exec: &set(&self.base_exec),
                 baseline: Some(&self.baseline),
                 head: &head,
                 base: &base,
@@ -414,7 +538,8 @@ mod tests {
                 .add("src/x.h", "")
                 .add("gate/crates/x/src/lib.rs", "")
                 .add("gate/crates/x/Cargo.toml", "")
-                .add("docs/x.md", "")
+                .add("docs/x.md", "```py\nimport os\n```\n")
+                .add("tools/notes.txt", "important: no code here\n")
                 .add("LICENSE", "MIT\n"),
         );
     }
@@ -427,14 +552,53 @@ mod tests {
     }
 
     #[test]
+    fn a_new_python_file_fails_even_when_the_baseline_gains_it() {
+        for p in ["tools/new.py", "tests/fixtures/t.py"] {
+            let mut r = range().add(p, "x = 1\n");
+            r.baseline.push_str(p);
+            r.baseline.push('\n');
+            fails(&r, &format!("{BASELINE} gained {p}"));
+            assert!(
+                r.check().iter().any(|l| l.contains(&format!("{p} is a script")) || l.starts_with(&format!("new Python file {p}"))),
+                "{p}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_introduced_baseline_may_only_name_merge_base_python() {
+        let mut r = range();
+        r.base.retain(|(p, _)| *p != BASELINE);
+        passes(&r);
+        let mut grown = range().add("tools/new.py", "x\n");
+        grown.base.retain(|(p, _)| *p != BASELINE);
+        grown.baseline.push_str("tools/new.py\n");
+        fails(&grown, "names tools/new.py, which was no Python file at the merge base");
+    }
+
+    #[test]
     fn extensionless_shebang_files_are_scripts() {
         fails(&range().add("tools/newtool", "#!/usr/bin/env python3\nprint(1)\n"), "new Python file tools/newtool");
         fails(&range().add("tools/newtool", "#!/bin/bash\necho\n"), "new host script tools/newtool");
         fails(&range().add("tools/newtool", "#!/usr/bin/env node\n"), "new host script tools/newtool");
-        // an existing extensionless Python file must be baselined too
         let mut r = range();
         r.head.push(("tools/legacy", "#!/usr/bin/python\n".into()));
         fails(&r, "Python file tools/legacy is not in");
+    }
+
+    #[test]
+    fn data_or_extensionless_files_that_read_as_code_fail() {
+        for (p, t) in [
+            ("tools/helper.txt", "\nimport os\nos.system('x')\n"),
+            ("tools/x.json", "from os import path\n"),
+            ("tools/run", "data\ndef main():\n    pass\n"),
+            ("tools/y.md", "function go() {}\n"),
+            ("tools/z.csv", "a,b\n#!/bin/sh\n"),
+        ] {
+            fails(&range().add(p, t), &format!("new data file {p}"));
+        }
+        // docs/ and fixtures may quote code
+        passes(&range().add("docs/howto.md", "import os\n").add("tests/fixtures/sample.txt", "def f():\n"));
     }
 
     #[test]
@@ -494,45 +658,100 @@ mod tests {
         let mut ex = range().add("tests/fixtures/blob.bin", "x");
         ex.exec.push("tests/fixtures/blob.bin");
         fails(&ex, "fixture tests/fixtures/blob.bin is a script or executable");
-        let mut listed = range().add("tests/fixtures/y.py", "x\n");
-        listed.baseline.push_str("tests/fixtures/y.py\n");
-        passes(&listed);
+    }
+
+    #[test]
+    fn a_modified_file_that_gains_the_executable_bit_fails() {
+        let mut r = range().existing("tools/data.json", "{}").modify("tools/data.json", "{}");
+        r.exec.push("tools/data.json");
+        fails(&r, "tools/data.json newly gained the executable bit");
+        r.base_exec.push("tools/data.json");
+        passes(&r);
     }
 
     #[test]
     fn existing_scripts_must_not_grow_and_wrappers_stay_short() {
         passes(&range().modify("tools/run.sh", lines(4)));
         fails(&range().modify("tools/run.sh", lines(6)), "host script tools/run.sh grew from 5 to 6");
-        let mut long = range();
-        long.base.push(("tools/old.sh", lines(40)));
-        long.head.push(("tools/old.sh", lines(40)));
-        let long = long.modify("tools/old.sh", lines(39));
+        let long = range().existing("tools/old.sh", lines(40)).modify("tools/old.sh", lines(39));
         fails(&long, "tools/old.sh: 39 lines, over the 20-line wrapper cap");
-        let mut ps = range();
-        ps.base.push(("tools/x.ps1", lines(3)));
-        fails(&ps.modify("tools/x.ps1", lines(4)), "host script tools/x.ps1 grew");
+        let ps = range().existing("tools/x.ps1", lines(3)).modify("tools/x.ps1", lines(4));
+        fails(&ps, "host script tools/x.ps1 grew");
     }
 
     #[test]
-    fn python_grows_only_by_lines_moved_out_of_retired_files() {
-        fails(&range().modify("tools/hw.py", lines(12)), "Python grew: tools/hw.py 10 -> 12");
-        let mut moved = range();
-        moved.base.push(("tests/host/test_old.py", lines(30)));
-        passes(&moved.modify("tools/hw.py", lines(12)).delete("tests/host/test_old.py"));
+    fn python_grows_strictly_per_file() {
+        fails(&range().modify("tools/hw.py", lines(12)), "host script tools/hw.py grew from 10 to 12");
+        // no net-shrink credit: deleting 1000 lines elsewhere does not pay for 900 new ones
+        let mut big = range().existing("tools/old_tool.py", lines(1000)).delete("tools/old_tool.py").modify("tools/hw.py", lines(910));
+        big.baseline = "tools/build.py\ntools/hw.py\n".into();
+        fails(&big, "host script tools/hw.py grew from 10 to 910");
     }
 
     #[test]
-    fn inline_interpreter_lines_in_shell_fail() {
-        for l in
-            ["python3 - <<'EOF'", "python -c 'print(1)'", "  python3.12 -c \"x\"", "node -e 'x'", "perl -e 1", "cat x | python3 - << EOF"]
-        {
-            fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "inline interpreter code");
+    fn moved_tests_may_grow_a_tests_host_file_word_for_word() {
+        let old_test = "class T:\n    def test_x(self):\n        self.assertEqual(f(1),2)\n";
+        let mut moved = range()
+            .existing("tests/host/test_a.py", "import unittest\n")
+            .existing("tests/host/test_old.py", old_test)
+            .delete("tests/host/test_old.py")
+            .modify("tests/host/test_a.py", "import unittest\n\nclass T:\n  def test_x(self):\n    self.assertEqual(f(1), 2)\n");
+        moved.baseline.push_str("tests/host/test_a.py\n");
+        moved.base.iter_mut().for_each(|(p, t)| {
+            if *p == BASELINE {
+                t.push_str("tests/host/test_a.py\ntests/host/test_old.py\n");
+            }
+        });
+        passes(&moved);
+        // one line that is not in the deleted file breaks the exception
+        let mut edited = range()
+            .existing("tests/host/test_a.py", "import unittest\n")
+            .existing("tests/host/test_old.py", old_test)
+            .delete("tests/host/test_old.py")
+            .modify("tests/host/test_a.py", "import unittest\nclass T:\n    def test_x(self):\n        self.assertEqual(f(1),3)\n");
+        edited.baseline = moved.baseline.clone();
+        edited.base = moved.base.clone();
+        fails(&edited, "host script tests/host/test_a.py grew");
+        // outside tests/host/ the exception does not apply
+        let mut tool = range()
+            .existing("tests/host/test_old.py", old_test)
+            .delete("tests/host/test_old.py")
+            .modify("tools/hw.py", format!("{}{old_test}", lines(10)));
+        tool.base.iter_mut().for_each(|(p, t)| {
+            if *p == BASELINE {
+                t.push_str("tests/host/test_old.py\n");
+            }
+        });
+        fails(&tool, "host script tools/hw.py grew");
+    }
+
+    #[test]
+    fn shell_lines_that_run_an_interpreter_fail_unless_on_a_baselined_py() {
+        for l in [
+            "python3 - <<'EOF'",
+            "python -c 'print(1)'",
+            "  python3.12 -c \"x\"",
+            "node -e 'x'",
+            "perl -e 1",
+            "cat x | python3 - << EOF",
+            "cat script | python3",
+            "cat script | python3 -",
+            "$PY -c 'x'",
+            "\"${PYTHON}\" -c x",
+            "python3 -m http.server",
+            "python3 tools/unlisted.py",
+            "node tools/x.js",
+            "x=$(python3 tools/new.py)",
+            "env FOO=1 python3 tools/new.py",
+            "/usr/bin/python3 tools/new.py",
+        ] {
+            fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line runs an interpreter");
         }
-        // a line already there is not new
         let mut old = range();
-        old.base = vec![("tools/run.sh", "python3 -c 1\n".into())];
+        old.base = vec![("tools/run.sh", "python3 -c 1\n".into()), (BASELINE, BASE_LIST.into())];
         passes(&old.modify("tools/run.sh", "python3 -c 1\n"));
-        passes(&range().modify("tools/run.sh", "cargo run -p gate -- check\npython3 tools/build.py x --force\n"));
+        passes(&range().modify("tools/run.sh", "cargo run -p gate -- check\npython3 tools/build.py x --force\necho node is ready\n"));
+        passes(&range().modify("tools/run.sh", "$PY tools/hw.py --check\n"));
     }
 
     #[test]
@@ -548,7 +767,6 @@ mod tests {
         let mut r = range();
         r.pipeline = "nothing compiled here".into();
         fails(&r, "no longer names src/");
-        // pinned: still a console root without the pipeline naming it
         fails(&r.add("src/hal/fast.go", "x"), "new console file src/hal/fast.go");
     }
 
@@ -571,6 +789,8 @@ mod tests {
             changes: &[],
             tracked: &BTreeSet::new(),
             exec: &BTreeSet::new(),
+            base_tracked: &BTreeSet::new(),
+            base_exec: &BTreeSet::new(),
             baseline: None,
             head: &|_| Ok(String::new()),
             base: &|_| None,
