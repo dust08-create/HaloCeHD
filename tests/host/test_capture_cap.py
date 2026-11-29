@@ -149,6 +149,28 @@ class TestPrune(Tree):
         s.run_enforce(); s.assertEqual(sorted(os.listdir(out)), ['v%d.bin' % i for i in range(4)])
         s.assertFalse((s.mod / 'telemetry' / 'old.bin').exists())
 
+    def _root_link_case(s, make):
+        out = s.top / 'OUTSIDE'; out.mkdir()
+        for i in range(4): p = out / ('v%d.bin' % i); p.write_bytes(b'x' * 6 * MB); os.utime(p, (s.now - 99 * DAY,) * 2)
+        s.caps(10, 10); import shutil; shutil.rmtree(s.mod / 'telemetry'); make(str(s.mod / 'telemetry'), str(out))
+        s.run_enforce(); s.run_enforce()
+        s.assertEqual(sorted(os.listdir(out)), ['v%d.bin' % i for i in range(4)])
+        s.assertEqual(len([l for l in s.lines if 'link or resolves outside' in l]), 1, s.lines)          # logged once, not every round
+
+    def test_symlinked_root_is_skipped(s):
+        def make(link, tgt):
+            try: os.symlink(tgt, link, target_is_directory=True)
+            except (OSError, NotImplementedError): s.skipTest('no symlinks here')
+        s._root_link_case(make)
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows directory junctions')
+    def test_junction_root_is_skipped(s):
+        import subprocess
+        def make(link, tgt):
+            r = subprocess.run(['cmd', '/c', 'mklink', '/J', link, tgt], capture_output=True, text=True)
+            if r.returncode: s.skipTest('mklink /J failed: ' + r.stderr)
+        s._root_link_case(make)
+
     def test_never_deletes_outside_the_root(s):
         """belt and braces: even if the walk hands over a path that resolves outside the folder (a link it missed), it is not deleted"""
         out = s.top / 'OUTSIDE'; out.mkdir(); v = out / 'v.bin'; v.write_bytes(b'x' * 12 * MB); os.utime(v, (s.now - 99 * DAY,) * 2)

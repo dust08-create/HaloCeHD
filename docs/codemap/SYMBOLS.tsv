@@ -2433,11 +2433,12 @@ load_caps	py	tools/capture_cap.py	53	-
 running_outdirs	py	tools/capture_cap.py	73	-
 _recent	py	tools/capture_cap.py	103	-
 _is_link	py	tools/capture_cap.py	109	-
-_under	py	tools/capture_cap.py	117	-
-prune	py	tools/capture_cap.py	121	-
-enforce	py	tools/capture_cap.py	163	-
-agent_log_writer	py	tools/capture_cap.py	191	-
-running_jobs	py	tools/capture_cap.py	202	-
+_root_ok	py	tools/capture_cap.py	117	-
+_under	py	tools/capture_cap.py	128	-
+prune	py	tools/capture_cap.py	132	-
+enforce	py	tools/capture_cap.py	174	-
+agent_log_writer	py	tools/capture_cap.py	203	-
+running_jobs	py	tools/capture_cap.py	214	-
 not_p3	py	tools/check_isa.py	37	-
 read_reports	py	tools/crashlog.py	17	-
 render_report	py	tools/crashlog.py	53	-
