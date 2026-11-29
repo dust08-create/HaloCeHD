@@ -1,0 +1,242 @@
+"""#72: console deploy safety. tools/xbox_agent.py (the real upload / deploy_net / good_tag / set_good code) runs against a
+fake console that speaks the console's real UDP wire format (src/dev/telem.c: 'U' 'O' / 'D' / 'C' upload, 'G' reads, 'F' 'G' rename,
+'X' launch, 'P' pong with the upload counters) on loopback. Nothing in tools/ is stubbed: a console that lies or truncates must
+make the agent refuse BEFORE the 'X' launch; a fallback that is the same, unknown or banned build must refuse BEFORE the upload."""
+import hashlib
+import importlib.util
+import json
+import os
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import zlib
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools'))
+import deploy_safety as DS
+
+MAGIC = b'HTLM'
+
+
+def xbe(tag, size=40000):
+    """a stand-in build: the first line names its tag (what the fake console reports after launching it), the rest is tag-specific filler"""
+    head = b'TAG:' + tag.encode() + b'\n'
+    return head + hashlib.sha256(tag.encode()).digest() * ((size - len(head)) // 32 + 1)
+
+
+def free_port():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(('127.0.0.1', 0)); p = s.getsockname()[1]; s.close(); return p
+
+
+class Fake(threading.Thread):
+    """the console: telem.c's upload rules (sequential chunks, status 2 + next offset when out of order, size then CRC at close), 'G' reads,
+    'F' 'G' rename over good.xbe, 'X' = launch a file (silent 3 s, then the pong carries that file's tag), the pong's upload counters.
+    Knobs make it an older / broken console: drop_tail (acks the last chunk, stores nothing of it), lie_status (close says ok whatever it holds),
+    lie_crc (close says ok and echoes the PC's crc), no_counters (a pong without the upload counters)."""
+    def __init__(s, port, pc_port, files, tag='t100a', **knobs):
+        super().__init__(daemon=True)
+        s.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sock.bind(('127.0.0.2', port)); s.sock.settimeout(0.05)
+        s.pc, s.files, s.tag, s.knobs = ('127.0.0.1', pc_port), dict(files), tag, knobs
+        s.ops, s.up, s.last_up, s.silent_until, s.run_ok = [], None, None, 0.0, True
+
+    def send(s, b): s.sock.sendto(MAGIC + b, s.pc)
+
+    def pong(s):
+        u = s.up or s.last_up or {}
+        rep = b'p' + struct.pack('<4I', 0, 0x0100007F, 0, 0) + struct.pack('<I', 1000 << 8)
+        rep += b'levels\\ui\\ui'.ljust(32, b'\0') + struct.pack('<HH', 2, 3) + s.tag.encode().ljust(24, b'\0')
+        rep += struct.pack('<5I', 100, len(u.get('data', b'')), u.get('size', 0), 0, 0) + struct.pack('<BBHIIIII', 0, 0, 0, 0, 0, 0, 0, 0)
+        s.send(rep[:60] if s.knobs.get('no_counters') else rep)
+
+    def stop(s): s.run_ok = False; s.join(2); s.sock.close()
+
+    def run(s):
+        while s.run_ok:
+            try: d, frm = s.sock.recvfrom(4096)
+            except socket.timeout: continue
+            except OSError: return
+            if time.time() < s.silent_until or d[:4] != MAGIC or len(d) < 5: continue
+            k = d[4:5]
+            if k in (b'P', b'H'): s.pong()
+            elif k == b'U': s.upload(d)
+            elif k == b'G':
+                off = struct.unpack_from('<I', d, 5)[0]; f = s.files.get(d[9:].split(b'\0')[0].decode())
+                s.send(b'g' + struct.pack('<IIi', off, 0, -1) if f is None else b'g' + struct.pack('<IIi', off, len(f), 0) + f[off:off + 1024])
+            elif k == b'F' and d[5:6] == b'G':
+                s.ops.append('FG ' + d[6:].split(b'\0')[0].decode()); nm = d[6:].split(b'\0')[0].decode()
+                ok = nm in s.files
+                if ok: s.files['good.xbe'] = s.files.pop(nm)
+                s.send(b'f' + struct.pack('<BBxII', ord('G'), 0, 0 if ok else 7, 0))
+            elif k == b'X':
+                nm = d[5:].split(b'\0')[0].decode(); s.ops.append('X ' + nm); f = s.files.get(nm, b'')
+                s.tag = f[4:f.index(b'\n')].decode() if f.startswith(b'TAG:') else 'unknown'; s.silent_until = time.time() + 3.0
+
+    def upload(s, d):
+        op = d[5:6]; s.ops.append('U' + op.decode())
+        rep = lambda st, val: s.send(b'u' + op + b'\0\0' + struct.pack('<II', st, val))
+        if op == b'O':
+            size, crc = struct.unpack_from('<II', d, 6)
+            s.up = dict(name=d[14:].split(b'\0')[0].decode(), size=size, crc=crc, data=bytearray()); rep(0, 0)
+        elif op == b'D':
+            u = s.up
+            if not u: return rep(5, 0)
+            off = struct.unpack_from('<I', d, 6)[0]
+            if off != len(u['data']) + u.get('hole', 0): return rep(2, len(u['data']) + u.get('hole', 0))
+            if s.knobs.get('drop_tail') and off + len(d) - 10 >= u['size']: u['hole'] = len(d) - 10     # acked, never stored
+            else: u['data'] += d[10:]
+            rep(0, len(u['data']) + u.get('hole', 0))
+        elif op == b'C':
+            u = s.up
+            if not u: return rep(5, 0)
+            crc = zlib.crc32(bytes(u['data'])) & 0xFFFFFFFF
+            st = 4 if len(u['data']) != u['size'] else 3 if crc != u['crc'] else 0
+            if s.knobs.get('lie_status'): st = 0
+            if s.knobs.get('lie_crc'): st, crc = 0, u['crc']
+            s.files[u['name']] = bytes(u['data'])                                       # (telem.c writes what it got whatever it then says)
+            s.last_up, s.up = u, None; rep(st, crc)
+
+
+class Wire(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix='ds72_'); cls.pc, cls.cport = free_port(), free_port()
+        ag = os.path.join(cls.tmp, 'agent'); os.makedirs(ag)
+        with open(os.path.join(ag, 'config.json'), 'w') as f:
+            json.dump({'console_ip': '127.0.0.2', 'bcast': '127.0.0.2', 'console_port': cls.cport, 'bind': '127.0.0.1'}, f)
+        with mock.patch.dict(os.environ, {'HW_AGENT_DIR': ag, 'HW_AGENT_PORT': str(cls.pc), 'HW_AGENT_TELEM': os.path.join(cls.tmp, 'telemetry')}):
+            spec = importlib.util.spec_from_file_location('xbox_agent_ds72', str(ROOT / 'tools' / 'xbox_agent.py'))
+            cls.ag = importlib.util.module_from_spec(spec); spec.loader.exec_module(cls.ag)
+        a = cls.ag; a.PROJ, a.MOD, a.MODREL = cls.tmp, os.path.join(cls.tmp, 'mod'), 'mod'
+        cls.builds = os.path.join(a.MOD, 'builds'); os.makedirs(cls.builds)
+        a.NET = a.Net(); a.QUIET = True
+        threading.Thread(target=a.NET.loop, daemon=True).start()
+
+    def setUp(self):
+        self.known = {}
+        for t in ('t100a', 't200b', 't215p', 't300c'): self.build(t)
+        self.fake = None
+        with open(os.path.join(self.ag.AG, 'deployed.txt'), 'w') as f: f.write('2026-11-29T10:00:00 mod/builds/t100a.xbe\n')
+
+    def tearDown(self):
+        if self.fake: self.fake.stop()
+
+    def build(self, tag):
+        with open(os.path.join(self.builds, tag + '.xbe'), 'wb') as f: f.write(xbe(tag))
+        with open(os.path.join(self.builds, tag + '.json'), 'w') as f: json.dump({'tag': tag}, f)
+
+    def console(self, good, dev='t100a', **knobs):
+        files = {'dev.xbe': xbe(dev) if dev else b''}
+        if good is not None: files['good.xbe'] = good
+        if not dev: del files['dev.xbe']
+        self.fake = Fake(self.cport, self.pc, files, tag=dev or 'none', **knobs); self.fake.start()
+        t0 = time.time()
+        while not self.ag.NET.online(2) and time.time() - t0 < 8: time.sleep(0.1)
+        self.assertTrue(self.ag.NET.online(2), 'the fake console is not heard')
+
+    def deploy(self, tag='t200b'):
+        return self.ag.c_deploy_net({'xbe': 'mod/builds/%s.xbe' % tag, 'wait_boot': 20, 'promote_after': 1})
+
+    # ---- 1: the console must confirm the bytes before the launch -------------------------------------------------
+    def test_full_upload_is_confirmed_by_the_console_and_launches(self):
+        self.console(xbe('t300c'))
+        out = self.deploy()
+        self.assertEqual([s[0] if isinstance(s, tuple) else s for s in out['steps']][:2], ['fallback', 'upload'])
+        up = out['steps'][1][1]; self.assertEqual(up['verified'], 'console crc + byte count'); self.assertEqual(up['bytes'], len(xbe('t200b')))
+        self.assertIn('X test.xbe', self.fake.ops); self.assertEqual(self.fake.files['dev.xbe'], xbe('t200b'))
+        self.assertEqual(self.fake.files['good.xbe'], xbe('t100a'))                     # the old dev.xbe became the fallback
+
+    def refused_before_launch(self, **knobs):
+        self.console(xbe('t300c'), **knobs)
+        with self.assertRaises(DS.Unsafe) as e: self.deploy()
+        self.assertIn('UC', self.fake.ops); self.assertFalse([o for o in self.fake.ops if o.startswith('X')], 'the console was told to launch')
+        return str(e.exception)
+
+    def test_older_console_that_acks_a_short_file_and_says_ok_is_not_launched(self):
+        m = self.refused_before_launch(drop_tail=True, lie_status=True)               # status 0, but its crc is of the short file
+        self.assertRegex(m, "console's crc 0x[0-9a-f]+ is not the PC's")
+
+    def test_console_that_echoes_the_pc_crc_but_counts_a_short_file_is_not_launched(self):
+        m = self.refused_before_launch(drop_tail=True, lie_crc=True)                  # only the pong's byte counters tell
+        self.assertRegex(m, r'counts \d+ of \d+ B')
+        self.assertLess(int(m.split('counts ')[1].split(' of')[0]), len(xbe('t200b')))
+
+    def test_console_that_cannot_report_its_upload_counters_is_not_launched(self):
+        self.assertIn('no upload counters', self.refused_before_launch(no_counters=True))
+
+    def test_honest_console_short_file_is_refused_by_its_own_size_check(self):
+        self.console(xbe('t300c'), drop_tail=True)
+        with self.assertRaisesRegex(RuntimeError, 'upload close: status 4'): self.deploy()
+        self.assertFalse([o for o in self.fake.ops if o.startswith('X')])
+
+    # ---- 2: a different, known-good fallback ---------------------------------------------------------------------
+    def refused_before_upload(self, good, pattern, tag='t200b', **kw):
+        self.console(good, **kw)
+        with self.assertRaisesRegex(DS.Unsafe, pattern): self.deploy(tag)
+        self.assertEqual([o for o in self.fake.ops if o[0] in 'UX'], [], 'something was uploaded or launched')
+
+    def test_same_build_as_fallback_is_refused_before_anything_is_sent(self):
+        self.refused_before_upload(xbe('t200b'), 'holds t200b, the build being deployed')       # the 11-29 incident
+
+    def test_unknown_fallback_is_refused(self):
+        self.refused_before_upload(b'not any build of ours' * 500, 'not any known build')
+
+    def test_missing_fallback_is_refused(self):
+        self.refused_before_upload(None, 'unreadable on the console')
+
+    def test_banned_fallback_is_refused(self):
+        self.refused_before_upload(xbe('t215p'), 'banned build')
+
+    def test_redeploying_the_installed_dev_build_keeps_the_fallback(self):
+        self.console(xbe('t300c'))
+        out = self.deploy('t100a')                                                      # dev.xbe already is t100a: copying it over good.xbe would make them the same
+        self.assertNotIn('FG dev.xbe', self.fake.ops); self.assertEqual(self.fake.files['good.xbe'], xbe('t300c'))
+        self.assertTrue(any(isinstance(s, str) and s.startswith('kept good.xbe') for s in out['steps']))
+
+    def test_good_tag_reads_the_console_file_and_set_good_repairs_a_refusal(self):
+        self.console(xbe('t215p'))
+        self.assertEqual(self.ag.c_good_tag({})['tag'], 't215p')
+        with self.assertRaisesRegex(DS.Unsafe, 'banned'): self.deploy()
+        with self.assertRaisesRegex(DS.Unsafe, 'banned'): self.ag.c_set_good({'xbe': 'mod/builds/t215p.xbe'})
+        out = self.ag.c_set_good({'xbe': 'mod/builds/t300c.xbe'}); self.assertEqual(out['good.xbe'], 't300c')
+        self.assertEqual(self.ag.c_good_tag({})['tag'], 't300c')
+        self.assertEqual(self.deploy()['steps'][0][1]['good.xbe'], 't300c')
+
+
+class Pure(unittest.TestCase):
+    def test_fallback_problem(self):
+        self.assertIsNone(DS.fallback_problem('t2', 't1'))
+        for good, pat in (('t2', 'build being deployed'), ('t215p', 'banned'), (None, 'known build')): self.assertRegex(DS.fallback_problem('t2', good), pat)
+
+    def test_boot_record_parse(self):
+        b = struct.pack('<II40s40s', DS.BG_MAGIC, 1, b'test.xbe|t215p', b'dev.xbe|t215p')
+        self.assertEqual(DS.parse_boot_flg(b), {'magic_ok': True, 'state': 1, 'state_text': DS.BG_STATES[1], 'attempt': 'test.xbe|t215p', 'known_bad': 'dev.xbe|t215p'})
+        self.assertIn('torn', DS.parse_boot_flg(b[:30])['note']); self.assertFalse(DS.parse_boot_flg(b'\0' * 88)['magic_ok'])
+
+    def test_default_build_is_a_fresh_build_of_main_or_the_installed_one(self):
+        d = tempfile.mkdtemp(prefix='ds72g_'); self.addCleanup(shutil.rmtree, d, True)
+        git = lambda *a: subprocess.run(('git', '-c', 'user.name=t', '-c', 'user.email=t@t') + a, cwd=d, check=True, capture_output=True, text=True).stdout.strip()
+        git('init', '-q', '-b', 'main'); open(os.path.join(d, 'a'), 'w').write('1'); git('add', 'a'); git('commit', '-qm', 'one'); on_main = git('rev-parse', 'HEAD')
+        git('update-ref', 'refs/remotes/origin/main', on_main)
+        git('checkout', '-qb', 'side'); open(os.path.join(d, 'a'), 'w').write('2'); git('commit', '-qam', 'two'); off_main = git('rev-parse', 'HEAD')
+        os.makedirs(os.path.join(d, 'builds'))
+        def side(tag, **kw):
+            with open(os.path.join(d, 'builds', tag + '.json'), 'w') as f: json.dump(kw, f)
+        side('fresh', commit=on_main, dirty=False); side('dated', commit=off_main, dirty=False); side('dirty', commit=on_main, dirty=True); side('nocommit', dirty=False)
+        p = lambda tag, dev=None: DS.default_build_problem(tag, os.path.join(d, 'builds'), d, dev)
+        self.assertIsNone(p('fresh'))
+        self.assertIn('not on origin/main', p('dated')); self.assertIn('dirty', p('dirty')); self.assertIn('no commit', p('nocommit'))
+        self.assertIn('missing', p('nosidecar')); self.assertIn('banned', p('t215p', 't215p'))
+        self.assertIsNone(p('dated', 'dated'))                                         # the build now installed as dev.xbe is a valid restore
+        self.assertIn('not on origin/main', DS.default_build_problem('dated', os.path.join(d, 'builds'), d, 'fresh'))   # ...but only that one
+
+
+if __name__ == '__main__':
+    unittest.main()

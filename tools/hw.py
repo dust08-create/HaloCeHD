@@ -7,6 +7,9 @@ Run from mod/ in the PC's Linux VM (stdlib only, Python 3.10). Every command pri
   python3 tools/hw.py --owner w5 --token T lease renew [ttl=600] | release | status
   python3 tools/hw.py --owner w5 --token T state | inflight | log [N] | assumptions
   python3 tools/hw.py --owner w5 --token T ensure_build v2.15-telem96 [retry=true]   deploy only if the build differs
+                          (#72: the agent refuses, nothing uploaded, when D:\\good.xbe is the same build, unknown or banned; refuses to launch an
+                          upload whose crc / byte count the console does not confirm; a failed deploy logs D:\\h720boot.flg. good_build = what
+                          good.xbe is; set_good TAG = install a known build as the fallback; the default build must be a fresh build of main)
   python3 tools/hw.py --owner w5 --token T to_game b30 [easy] [fresh=true] [via=auto|menu|pc]   any state -> the map, ticking
                           (task 164: via=auto everywhere = the real menus from the ui map / title, a PC load_map inside a level)
   python3 tools/hw.py --owner w5 --token T pause | resume       game_speed 0 / 1 (no menu); --start-pause: START menu
@@ -61,6 +64,8 @@ the latched boot = crash + reboot (exit 4); another boot without one, or anythin
 Console-behaviour assumptions: ASSUMPTIONS below (`assumptions` prints them). Lease design: tools/README.md.
 """
 import glob, hashlib, json, math, os, re, shutil, socket, struct, sys, threading, time, uuid, zlib
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import deploy_safety as DS                          # #72: the pure deploy checks (fallback, default build, boot record)
 
 MOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AG = os.environ.get('HW_AGENT_DIR') or os.path.join(os.path.dirname(MOD), 'agent')
@@ -308,7 +313,7 @@ TICKET_ID = re.compile(r'(\d{1,4})[a-z]?[-_]')
 HK_CMDS = ('health', 'state', 'release', 'keep', 'inflight')
 
 
-BANNED_DEFAULTS = {'t215p'}                        # #71 M1: builds that must never be the standing default (t215p: pre-migration, boot-looped 11-29, #72)
+BANNED_DEFAULTS = DS.BANNED_BUILDS                 # #71 M1: builds that must never be the standing default (t215p: pre-migration, boot-looped 11-29, #72)
 
 
 def budget_config(path=None):
@@ -1769,12 +1774,45 @@ def reset_build():
     except (OSError, ValueError, IndexError): return None
 
 
+def _boot_record(why):
+    """#72: after a failed deploy, read D:\\h720boot.flg (the console boot guard's record, src/dev/hang.c) and log it. A string for the
+    error: what the guard says was attempted / known bad, or why it could not be read (a looping console does not answer)."""
+    rel = 'mod/telemetry/console/h720boot_%s.flg' % time.strftime('%Y%m%d_%H%M%S')
+    try:
+        rel, here = _local(rel); agent('get', 30, name=DS.BOOT_FLG, local=rel)
+        with open(here, 'rb') as f: rec = DS.parse_boot_flg(f.read())
+        rec['file'] = here
+    except (HwError, OSError) as e: rec = {'unreadable': '%s: %s' % (type(e).__name__, str(e)[:200])}
+    try: log('hw', 'boot_record', {'after': why}, rec)
+    except (HwError, OSError): pass
+    return json.dumps(rec, sort_keys=True)
+
+
+def good_build():
+    """what D:\\good.xbe (the boot guard's fallback) is: {tag (None = unknown), crc32, why}. Reads the file back (3 MB, ~20 s)."""
+    need(); r = agent('good_tag', 150); log('hw', 'good_build', {}, r); return r
+
+
+def set_good(tag):
+    """install builds/<tag>.xbe as D:\\good.xbe (the repair after a deploy was refused for its fallback; verified upload, then a rename)"""
+    need()
+    if tag in BANNED_DEFAULTS: raise NotSent('not sent: %s is banned as a fallback' % tag)
+    if not os.path.isfile(os.path.join(MOD, 'builds', tag + '.xbe')) or not os.path.isfile(os.path.join(MOD, 'builds', tag + '.json')):
+        raise NotSent('not sent: builds/%s.xbe and builds/%s.json must both exist' % (tag, tag))
+    r = agent('set_good', 150, xbe='mod/builds/%s.xbe' % tag); log('hw', 'set_good', {'tag': tag}, r); return r
+
+
 def ensure_build(tag, retry=False, require_deployed=False):
     """deploy_net builds/<tag>.xbe only if the console reports another build. The one resumable command: a deploy
     already queued / running is attached to (never a second one); a recent failed deploy of tag needs retry=True.
     After a deploy the console sits on the title (to_game handles it). require_deployed also promotes a
     running test/RAM image when the recorded HDD reset build differs (or is unknown)."""
     need(); xbe = 'mod/builds/%s.xbe' % tag; attached = None          # the agent maps mod/ onto the checkout
+    try: dflt = budget_config()[1]
+    except HwError: dflt = None
+    if dflt and tag == dflt:                                           # #72: "restore default" = a fresh build of main or the installed dev.xbe, never a dated file
+        bad = DS.default_build_problem(tag, os.path.join(MOD, 'builds'), MOD, reset_build())
+        if bad: raise NotSent('not sent: restoring the default build refused: %s' % bad)
     n, cur = _top(); want = DEPLOY_WAIT * TS + MAILBOX_S + MARGIN
     if cur and cur.get('ttl', TTL) < want:
         raise NotSent('not sent: a deploy can take %d s but the lease ttl is %d s: lease renew ttl=%d first' % (want, cur['ttl'], max(600, want + 60)))
@@ -1787,7 +1825,7 @@ def ensure_build(tag, retry=False, require_deployed=False):
         try: r = wait_result(cid, end)
         except _Timeout: raise Pending('deploy %s still running; run ensure_build %s again to attach' % (cid, tag))
         del _VPAD[:]
-        if not r.get('ok'): raise HwError('deploy %s failed: %s' % (cid, r.get('error')))
+        if not r.get('ok'): raise HwError('deploy %s failed: %s; boot record: %s' % (cid, r.get('error'), _boot_record('deploy %s' % cid)))
         log('hw', 'ensure_build', {'tag': tag}, {'attached': cid}); attached = cid
     v = _snap()
     default = reset_build()
@@ -1806,7 +1844,12 @@ def ensure_build(tag, retry=False, require_deployed=False):
     except (OSError, ValueError): fl = None
     if fl is not None and not (fl.get('telem') or fl.get('agent')):    # 11-14: b85b was built as release -> no net agent -> looked like a hard lock
         raise HwError('builds/%s is a %s build: no network agent (needs --telem or --playtest --agent); not deploying' % (tag, fl.get('flavour')))
-    try: r = agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe)
+    try:
+        try: r = agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe)
+        except (Pending, NotSent): raise                                         # still running / never sent: no failed boot to read
+        except HwError as e:                                                     # #72: why did it fail? the console's own boot record
+            if e.args: e.args = ('%s; boot record: %s' % (e.args[0], _boot_record('deploy %s' % tag)),) + e.args[1:]
+            raise
     finally: del _VPAD[:]                                                       # the reboot clears vpad
     default = reset_build()
     out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'was': v['build'], 'steps': r.get('steps')}
@@ -4419,6 +4462,10 @@ class Sim:
         s.screen, s.map, s.menu, s.speed, s.presents, s.ticks, s.vp = 'title', 'ui', False, 1.0, 0, 0, bytearray(VP_SIZE)
         s.unspawn(); return {'steps': ['sim deploy']}
 
+    def c_good_tag(s, c): s.alive(); return {'tag': getattr(s, 'good', None), 'crc32': None, 'why': None if getattr(s, 'good', None) else 'sim: not set'}
+
+    def c_set_good(s, c): s.alive(); s.good = os.path.splitext(os.path.basename(c['xbe']))[0]; return {'good.xbe': s.good}
+
 
 def sim_from(assume):
     """dry-run console: --assume, else the live status.json (read only), else the title screen"""
@@ -4446,6 +4493,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'relaunch': [('name', 'dev.xbe'), ('timeout', '90')],
     'get': [('name', R), ('local', None), ('overwrite', 'false')], 'run': [], 'put': [('local', R), ('name', R), ('overwrite', 'false')],
     'ensure_build': [('tag', R), ('retry', 'false')],
+    'good_build': [], 'set_good': [('tag', R)],
     'to_game': [('map', R), ('difficulty', 'easy'), ('fresh', 'false'), ('players', '1'), ('ports', ''), ('via', 'auto'), ('allow_unverified', 'false')], 'to_menu': [],
     'move': [('lx', R), ('ly', R), ('ticks', R), ('port', '0')], 'look': [('rx', R), ('ry', R), ('ticks', R), ('port', '0')],
     'buttons': [('names', R), ('frames', '6'), ('port', '0')], 'vpad': [('ports', R), ('exclusive', '')], 'pads': [], 'peek': [('addr', R), ('len', '4')], 'poke': [('addr', R), ('hex', R)],
@@ -4526,6 +4574,8 @@ def run(sub, a, flags):
     if sub == 'inflight': return {'queue': queue(), 'inflight': inflight()}
     if sub == 'log': return log_tail()[-int(a['n']):]
     if sub == 'state': return state()
+    if sub == 'good_build': return good_build()
+    if sub == 'set_good': return set_good(a['tag'])
     if sub == 'ensure_build': return ensure_build(a['tag'], _b(a['retry']), flags.get('--require-deployed', False))
     if sub == 'to_menu': return to_menu()
     if sub == 'to_game': return to_game(a['map'], a['difficulty'], _b(a['fresh']), players=a['players'], ports=a['ports'], via=a['via'], allow_unverified=_b(a['allow_unverified']))

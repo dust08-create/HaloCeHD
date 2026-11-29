@@ -36,12 +36,14 @@ def ppath(rel):
     if not os.path.realpath(out).startswith(os.path.realpath(PROJ) + os.sep):           # also a symlink out of PROJ
         raise ValueError('path %r: resolves outside %s' % (rel, PROJ))
     return out
-AG = os.path.join(PROJ, 'agent')
+AG = os.environ.get('HW_AGENT_DIR') or os.path.join(PROJ, 'agent')           # (HW_AGENT_DIR / HW_AGENT_PORT: isolated tests, tests/host/test_deploy_safety.py)
 INBOX, DONE = os.path.join(AG, 'inbox'), os.path.join(AG, 'done')
-TELEM_DIR = os.path.join(MOD, 'telemetry')
+TELEM_DIR = os.environ.get('HW_AGENT_TELEM') or os.path.join(MOD, 'telemetry')
 for d in (AG, INBOX, DONE, TELEM_DIR): os.makedirs(d, exist_ok=True)
-PORT, MAGIC = 7720, b'HTLM'
-VERSION = 'agent-28'
+PORT, MAGIC = int(os.environ.get('HW_AGENT_PORT') or 7720), b'HTLM'
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import deploy_safety as DS
+VERSION = 'agent-29'
 QUIET = '--quiet' in sys.argv or os.path.basename(sys.executable).lower().startswith('pythonw')   # no console: log file only
 
 DEFAULT_CFG = {
@@ -468,8 +470,22 @@ def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
         if r: break
     if not r: raise RuntimeError('upload close: no answer')
     if r[1]: raise RuntimeError('upload close: status %d (3 CRC, 4 size, 6 write) crc 0x%x want 0x%x' % (r[1], r[2], crc))
+    verify_upload(name, len(data), crc, r[2])
     dt = time.time() - t0
-    return {'name': name, 'bytes': len(data), 'crc32': hex(crc), 'seconds': round(dt, 1), 'kb_s': round(len(data) / 1024 / max(dt, 0.01))}
+    return {'name': name, 'bytes': len(data), 'crc32': hex(crc), 'seconds': round(dt, 1), 'kb_s': round(len(data) / 1024 / max(dt, 0.01)), 'verified': 'console crc + byte count'}
+def verify_upload(name, size, crc, closed_crc):
+    """#72: never trust the close status alone (11-29: a build 7,168 B short was launched). The console must say, itself, that it holds
+    exactly the PC's bytes: the crc it computed at close (the close reply's value) is the PC's, and a fresh pong's upload counters
+    (telem_up_got / telem_up_size) are both the file size. A console that cannot say (a pong without the counters) is a refusal too."""
+    if closed_crc != crc: raise DS.Unsafe('upload %s: the console\'s crc 0x%x is not the PC\'s 0x%x: not launching' % (name, closed_crc, crc))
+    seen = None
+    for _ in range(3):
+        p = pong(3)
+        if p and p.get('up_got') is not None:
+            seen = (p['up_got'], p['up_size'])
+            if seen == (size, size): return
+        time.sleep(0.3)
+    raise DS.Unsafe('upload %s: the console counts %s of %d B (got / size): %s; not launching' % (name, seen[0] if seen else '?', size, 'size differs' if seen else 'its pong has no upload counters'))
 def c_upload(a):
     need_console(); return upload(ppath(a['local']), a['name'], int(a.get('window', UP_WINDOW)))
 def c_scene_copy(a):
@@ -499,6 +515,40 @@ def c_launch_net(a):
     return {'console_went_silent': gone}
 def pong(timeout=3):
     NET.send(b'P'); return NET.wait('pong', lambda d: True, timeout)
+def last_deployed_tag():
+    """the build promoted to dev.xbe last (agent/deployed.txt), None when unknown"""
+    try: line = open(os.path.join(AG, 'deployed.txt')).read().splitlines()[-1]
+    except (OSError, IndexError): return None
+    return os.path.splitext(os.path.basename(line.split()[-1].replace('\\', '/')))[0] if line.strip() else None
+def good_identity():
+    """(tag or None, crc or None, why): what D:\\good.xbe holds, found by reading it back and matching its crc to a known build"""
+    local = os.path.join(AG, 'good_probe.xbe')
+    try:
+        try: download('good.xbe', local, limit=120)
+        except RuntimeError as e: return None, None, 'unreadable on the console (%s)' % e
+        crc = DS.crc32_file(local)
+    finally:
+        try: os.remove(local)
+        except OSError: pass
+    tag = DS.known_builds(os.path.join(MOD, 'builds')).get(crc)
+    return tag, crc, None if tag else 'not any known build (crc 0x%08x)' % crc
+def check_fallback(tag):
+    """#72: a deploy of `tag` needs a DIFFERENT, known-good build as D:\\good.xbe, or the boot guard has nothing to fall back to"""
+    good, crc, why = good_identity(); bad = DS.fallback_problem(tag, good, why)
+    if bad: raise DS.Unsafe('deploy of %s refused, nothing uploaded: %s' % (tag, bad))
+    return {'good.xbe': good, 'crc32': hex(crc)}
+def c_good_tag(a):
+    """what D:\\good.xbe is: {tag (None = unknown), crc32, why}"""
+    need_console(); tag, crc, why = good_identity(); return {'tag': tag, 'crc32': hex(crc) if crc is not None else None, 'why': why}
+def c_set_good(a):
+    """{'xbe': 'mod/builds/<tag>.xbe'}: install a known build as D:\\good.xbe (upload verified, then renamed over it by the console).
+    The repair when a deploy was refused for its fallback."""
+    need_console(); xbe = a['xbe']; tag = os.path.splitext(os.path.basename(xbe))[0]
+    if tag in DS.BANNED_BUILDS: raise DS.Unsafe('%s is banned as a fallback' % tag)
+    if tag not in DS.known_builds(os.path.join(MOD, 'builds')).values(): raise DS.Unsafe('%s is not a known build (builds/%s.xbe with its .json)' % (tag, tag))
+    up = upload(ppath(xbe), 'good_new.xbe'); r = keep_good('good_new.xbe')
+    if not (r.get('reply') and r.get('status') == 0): raise RuntimeError('set_good: the console did not rename good_new.xbe over good.xbe: %s' % r)
+    return {'good.xbe': tag, 'upload': up, 'rename': r}
 def c_deploy_net(a):
     """{'xbe': 'mod/builds/<tag>.xbe', 'name': 'dev.xbe', 'map': optional} upload over the link -> kexec ->
     wait for the new build to answer (pong build tag == <tag>) -> optional map load"""
@@ -507,6 +557,8 @@ def c_deploy_net(a):
     # overwritten only after the new build answered and stayed up 'promote_after' s. A build that hangs at launch
     # leaves dev.xbe = the last good build, so a power cycle comes back. 'name': 'dev.xbe' = the old direct path.
     xbe = a['xbe']; tag = os.path.splitext(os.path.basename(xbe))[0]; name = a.get('name', 'test.xbe'); steps = []
+    guarded = name.lower() != 'dev.xbe'
+    if guarded: steps.append(('fallback', check_fallback(tag)))                # #72: before anything is uploaded or launched
     steps.append(('upload', upload(ppath(xbe), name, int(a.get('window', UP_WINDOW)))))
     NET.send(b'X' + name.encode() + b'\0'); steps.append('launch ' + name)
     wait_until(lambda: not NET.online(2), 15, 0.3)
@@ -527,7 +579,8 @@ def c_deploy_net(a):
         # task 093: the old dev.xbe (the last build that ran as the autoboot) becomes good.xbe, the console boot guard's fallback
         # (src/dev/hang.c). A rename on the console ('F' 'G', tl_scene): no third upload; the fallback is a DIFFERENT build from the new
         # dev.xbe (a copy of the new build would hang the same way). Missing dev.xbe / an older build without 'G': logged, not fatal.
-        steps.append(('keep old dev.xbe as good.xbe', keep_good('dev.xbe')))
+        if last_deployed_tag() == tag: steps.append('kept good.xbe: dev.xbe already is %s (copying it would make the fallback the same build, #72)' % tag)
+        else: steps.append(('keep old dev.xbe as good.xbe', keep_good('dev.xbe')))
         steps.append(('promote dev.xbe', upload(ppath(xbe), 'dev.xbe', int(a.get('window', UP_WINDOW)))))
     open(os.path.join(AG, 'deployed.txt'), 'a').write('%s %s\n' % (datetime.datetime.now().isoformat(), xbe))
     if a.get('map'): steps.append(('map', c_load_map({'map': a['map']})))
@@ -565,14 +618,14 @@ def c_play(a):
     elif a.get('file'): NET.send(b'Y' + a['file'].encode() + b'\0')
     else: NET.cmd(9, 1)
     time.sleep(0.5); return pong(2)
-def download(name, local, window=GET_WINDOW):
+def download(name, local, window=GET_WINDOW, limit=600):
     """console file -> PC. telem17: size may be unknown (0xFFFFFFFF): the end is the first chunk shorter than 1 KB."""
     while not NET.getq.empty(): NET.getq.get_nowait()
     size = None; got = {}; fly = set(); t0 = time.time(); top = [0]          # #71: fly = asked and not got (was asked - set(got) per reply: O(n^2))
     def req(off): fly.add(off); top[0] = max(top[0], off); NET.send(b'G' + struct.pack('<I', off) + name.encode() + b'\0')
     def missing(): return [o for o in range(0, size if size is not None else top[0] + 1024, 1024) if o not in got]
     for o in range(0, 1024 * window, 1024): req(o)
-    while time.time() - t0 < 600:
+    while time.time() - t0 < limit:
         try: (off, sz, st), d = NET.getq.get(timeout=0.5)
         except queue.Empty:
             for o in missing()[:window]: req(o)
