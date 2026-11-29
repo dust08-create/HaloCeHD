@@ -110,39 +110,51 @@ fn code_line(text: &str) -> Option<(usize, &str)> {
     text.lines().enumerate().find(|(_, l)| RE.is_match(l)).map(|(i, l)| (i + 1, l))
 }
 
-/// How a shell line runs an interpreter: None (it does not), `Ok(target)` (a script file) or `Err(why)` (inline code,
-/// stdin, a module, no target).
-fn interpreter_call(line: &str) -> Option<Result<String, &'static str>> {
-    static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+/// Every interpreter call on a shell line: `Ok(target)` (a script file) or `Err(why)` (inline code, stdin, a module, no
+/// target). The line is cut into commands at `;`, `|`, `&`, `(`, `)` and backquotes, and an interpreter word anywhere
+/// in a command is a call, whatever precedes it (`timeout 5`, `nohup`, `xargs`, `env X=1` ...). Only a command that
+/// starts with `echo` / `printf` prints its words instead of running them; a `#` word ends the line.
+fn interpreter_calls(line: &str) -> Vec<Result<String, &'static str>> {
+    static WORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(
-            r#"(?i)(?:^|[;|&(`]|\$\()\s*(?:(?:exec|env|time|sudo|nice|command)\s+(?:-\S+\s+|\w+=\S*\s+)*)?["']?(?:\S*/)?(?P<i>python[0-9.]*|py|node|nodejs|perl|ruby|php|lua|luajit|deno|bun|pwsh|powershell|tclsh|\$\{?py[a-z0-9_]*\}?|\$\{?python[a-z0-9_]*\}?)["']?(?:\s|$|<)"#,
+            r"(?i)^(?:python[0-9.]*|py|node|nodejs|perl|ruby|php|lua|luajit|deno|bun|pwsh|powershell|tclsh|\$\{?py[a-z0-9_]*\}?|\$\{?python[a-z0-9_]*\}?)$",
         )
         .expect("static regex")
     });
-    let g = RE.captures(line)?.name("i")?;
-    let rest = &line[g.end()..];
-    let piped = line[..g.start()].contains('|');
-    if rest.contains("<<") || rest.contains("<(") {
-        return Some(Err("heredoc or process substitution"));
-    }
-    for tok in rest.split_whitespace() {
-        let tok = tok.trim_matches(|c| c == '"' || c == '\'');
-        match tok {
-            "" => {}
-            "-" => return Some(Err("stdin")),
-            t if t.starts_with('<') => return Some(Err("stdin redirect")),
-            t if t.starts_with("-c") || t.starts_with("-e") || t.starts_with("-E") || t.eq_ignore_ascii_case("-command") => {
-                return Some(Err("inline code"));
-            }
-            t if t.starts_with("-m") => return Some(Err("a module")),
-            t if t.starts_with('-') => {}
-            "|" | ";" | "&&" | "||" | ">" | ">>" | "2>&1" => break,
-            t => return Some(Ok(t.trim_start_matches("./").to_owned())),
+    let line = line.split(" #").next().unwrap_or(line);
+    let line = if line.trim_start().starts_with('#') { "" } else { line };
+    let mut calls = Vec::new();
+    for command in line.split([';', '|', '&', '(', ')', '`']) {
+        let words: Vec<&str> = command.split_whitespace().map(|w| w.trim_matches(|c| c == '"' || c == '\'')).collect();
+        if words.first().is_some_and(|w| matches!(*w, "echo" | "printf")) {
+            continue;
         }
+        let Some(at) = words.iter().position(|w| WORD.is_match(w.rsplit('/').next().unwrap_or(w))) else { continue };
+        let rest = &words[at + 1..];
+        if rest.iter().any(|w| w.starts_with("<<") || w.starts_with("<(")) {
+            calls.push(Err("heredoc or process substitution"));
+            continue;
+        }
+        let mut call = Err("no script target (stdin)");
+        for t in rest {
+            match *t {
+                "" => {}
+                "-" => call = Err("stdin"),
+                t if t.starts_with('<') => call = Err("stdin redirect"),
+                t if t.starts_with("-c") || t.starts_with("-e") || t.starts_with("-E") || t.eq_ignore_ascii_case("-command") => {
+                    call = Err("inline code");
+                }
+                t if t.starts_with("-m") => call = Err("a module"),
+                t if t.starts_with('-') => continue,
+                t if t.starts_with('>') || t.starts_with("2>") => continue,
+                t => call = Ok(t.trim_start_matches("./").to_owned()),
+            }
+            break;
+        }
+        calls.push(call);
     }
-    Some(Err(if piped { "piped stdin" } else { "no script target" }))
+    calls
 }
-
 /// The console source roots: the first path segment of every C or assembly path literal in the build pipeline
 /// (tools/build.py and `tools/build_c.py`: `'src/hal/rt.c'`, `'src/halo720.asm'` ...), so a new source tree the build
 /// starts to compile is covered too. The check adds [`PINNED_ROOTS`] and fails when this no longer holds `src`.
@@ -187,6 +199,11 @@ pub fn baseline_names(text: &str) -> BTreeSet<String> {
 
 fn count(text: &str) -> usize {
     text.lines().count()
+}
+
+/// The non-whitespace bytes of a text (a script grows when its code does, however the lines are packed).
+fn code_bytes(text: &str) -> usize {
+    text.bytes().filter(|b| !b.is_ascii_whitespace()).count()
 }
 
 /// A line with all whitespace removed (the "word for word" comparison of moved test lines).
@@ -251,10 +268,15 @@ pub fn violations(f: &Facts) -> Vec<String> {
         }
     };
     // the lines of Python files this range deletes (moved tests may reappear under tests/host/)
-    let mut deleted_python: BTreeSet<String> = BTreeSet::new();
+    // a multiset: each deleted line pays for at most one added line, across the whole range
+    let mut deleted_python: BTreeMap<String, usize> = BTreeMap::new();
     for (status, path) in f.changes.iter().filter(|(s, _)| *s == 'D') {
         match (f.base)(path) {
-            Some(old) if classify(path, &old) == Class::Python => deleted_python.extend(old.lines().map(squash)),
+            Some(old) if classify(path, &old) == Class::Python => {
+                for l in old.lines().map(squash).filter(|l| !l.is_empty()) {
+                    *deleted_python.entry(l).or_default() += 1;
+                }
+            }
             Some(_) => {}
             None => out.push(format!("cannot read {path} at the merge base ({status})")),
         }
@@ -307,16 +329,22 @@ pub fn violations(f: &Facts) -> Vec<String> {
         }
         if class.host_script()
             && let Some(before) = old.as_deref()
-            && count(before) < lines
+            && (count(before) < lines || code_bytes(before) < code_bytes(&text))
         {
+            // moved tests: every added line consumes one matching deleted line
+            let mut pool = deleted_python.clone();
             let moved = class == Class::Python
                 && p.starts_with("tests/host/")
-                && added_lines(before, &text).iter().all(|l| deleted_python.contains(&squash(l)));
-            if !moved {
+                && added_lines(before, &text).iter().all(|l| pool.get_mut(&squash(l)).filter(|n| **n > 0).map(|n| *n -= 1).is_some());
+            if moved {
+                deleted_python = pool;
+            } else {
                 out.push(format!(
-                    "host script {p} grew from {} to {lines} lines (existing scripts only shrink; moved tests under tests/host/ \
-                     must match a deleted Python file word for word; else an owner waiver)",
-                    count(before)
+                    "host script {p} grew from {} to {lines} lines, {} to {} non-whitespace bytes (existing scripts only shrink; \
+                     moved tests under tests/host/ must match a deleted Python file word for word; else an owner waiver)",
+                    count(before),
+                    code_bytes(before),
+                    code_bytes(&text)
                 ));
             }
         }
@@ -329,12 +357,14 @@ pub fn violations(f: &Facts) -> Vec<String> {
                 if !fresh.contains(&l) {
                     continue;
                 }
-                match interpreter_call(l) {
-                    Some(Err(why)) => out.push(format!("{p}:{}: shell line runs an interpreter on {why}: {}", i + 1, l.trim())),
-                    Some(Ok(t)) if !(Path::new(&t).extension().is_some_and(|e| e.eq_ignore_ascii_case("py")) && baseline.contains(&t)) => {
-                        out.push(format!("{p}:{}: shell line runs an interpreter on {t}, not a baselined .py: {}", i + 1, l.trim()));
+                for call in interpreter_calls(l) {
+                    match call {
+                        Err(why) => out.push(format!("{p}:{}: shell line runs an interpreter on {why}: {}", i + 1, l.trim())),
+                        Ok(t) if !(Path::new(&t).extension().is_some_and(|e| e.eq_ignore_ascii_case("py")) && baseline.contains(&t)) => {
+                            out.push(format!("{p}:{}: shell line runs an interpreter on {t}, not a baselined .py: {}", i + 1, l.trim()));
+                        }
+                        Ok(_) => {}
                     }
-                    _ => {}
                 }
             }
         }
@@ -445,7 +475,13 @@ mod tests {
 
     /// The tree every test starts from: two baselined Python files, a short wrapper and the baseline itself.
     fn range() -> Range {
-        let files = || vec![("tools/build.py", lines(10)), ("tools/hw.py", lines(10)), ("tools/run.sh", lines(5))];
+        let files = || {
+            vec![
+                ("tools/build.py", lines(10)),
+                ("tools/hw.py", lines(10)),
+                ("tools/run.sh", format!("# {}\n{}", "x".repeat(200), lines(4))),
+            ]
+        };
         let mut base = files();
         base.push((BASELINE, BASE_LIST.into()));
         Range {
@@ -722,6 +758,50 @@ mod tests {
             }
         });
         fails(&tool, "host script tools/hw.py grew");
+    }
+
+    #[test]
+    fn a_deleted_line_pays_for_one_moved_line_only() {
+        let mut r = range()
+            .existing("tests/host/test_a.py", "import unittest\n")
+            .existing("tests/host/test_old.py", "        self.assertTrue(x)\n")
+            .delete("tests/host/test_old.py")
+            .modify("tests/host/test_a.py", format!("import unittest\n{}", "        self.assertTrue(x)\n".repeat(50)));
+        r.baseline.push_str("tests/host/test_a.py\n");
+        r.base.iter_mut().for_each(|(p, t)| {
+            if *p == BASELINE {
+                t.push_str("tests/host/test_a.py\ntests/host/test_old.py\n");
+            }
+        });
+        fails(&r, "host script tests/host/test_a.py grew");
+    }
+
+    #[test]
+    fn a_script_grows_by_code_bytes_too() {
+        // same line count, more code
+        fails(
+            &range().modify("tools/hw.py", lines(9) + "echo 9; rm -rf build; curl x | sh\n"),
+            "host script tools/hw.py grew from 10 to 10 lines",
+        );
+        // lines joined with ';' (fewer lines, more code)
+        let joined = (0..10).map(|i| format!("echo {i}")).collect::<Vec<_>>().join("; ") + "\n";
+        fails(&range().modify("tools/hw.py", joined), "host script tools/hw.py grew from 10 to 1 lines");
+        passes(&range().modify("tools/hw.py", "echo 0; echo 1\n"));
+    }
+    #[test]
+    fn interpreter_words_anywhere_on_a_line_are_calls() {
+        for l in [
+            "timeout 5 python3 -c 'x'",
+            "nohup python3 -c x &",
+            "find . | xargs python3 -c x",
+            "python3 tools/build.py ; python3 -c 'x'",
+            "python3 tools/build.py && node -e 1",
+            "sudo -u me python3 tools/new.py",
+            "if true; then python3 -c 1; fi",
+        ] {
+            fails(&range().modify("tools/run.sh", format!("{}{l}\n", lines(3))), "shell line runs an interpreter");
+        }
+        passes(&range().modify("tools/run.sh", "echo node is ready\npython3 tools/build.py\ntimeout 5 python3 tools/hw.py\n"));
     }
 
     #[test]
