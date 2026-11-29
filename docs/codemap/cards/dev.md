@@ -14,7 +14,7 @@ Release cave: <span title="30532 bytes">29.8 KB</span> (includes alignment).
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
 - `f_close` — f_close: closes a nonzero file handle while marking synchronous file work as busy (src/asm/60_debug_tools.asm:147)
 - `tl_zero` — tl_zero: clears development recorder pool capacity (src/dev/telem.c:220)
-- 238 more supporting routines; request `--card dev --routine NAME` for a contract.
+- 241 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
@@ -36,13 +36,13 @@ Called by: build (5), crash (17), culler (9), frame (4), geaa (5), governor (7),
 
 ## Buffers and lifetime
 
-- `buf`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:592)
+- `buf`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:648)
 - `telem_vp`: <span title="84 bytes">84 B</span>; static in the cave (src/dev/telem.c:204)
 - `tl_cur`: <span title="1040 bytes">1.02 KB</span>; static in the cave (src/dev/telem.c:215)
 - `tl_ring`: <span title="1040 bytes">1.02 KB</span>; static in the cave (src/dev/telem.c:216)
-- `tl_recb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:548)
-- `tl_playb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:548)
-- `tl_hdr`: <span title="64 bytes">64 B</span>; static in the cave (src/dev/telem.c:550)
+- `tl_recb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:604)
+- `tl_playb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:604)
+- `tl_hdr`: <span title="64 bytes">64 B</span>; static in the cave (src/dev/telem.c:606)
 - `buf`: <span title="1048560 bytes">1020 KB</span>; unknown
 - `tl_recb`: <span title="1048560 bytes">1020 KB</span>; unknown
 - `va`: <span title="77824 bytes">76 KB</span>; per frame
@@ -72,7 +72,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - take_screenshot: 257 lines, 30 branches (threshold 120 lines / 20 branches)
 - stats_opts_line: 229 lines, 13 branches (threshold 120 lines / 20 branches)
 - stats_build: 196 lines, 17 branches (threshold 120 lines / 20 branches)
-- tl_poll: 98 lines, 70 branches (threshold 120 lines / 20 branches)
+- tl_poll: 105 lines, 72 branches (threshold 120 lines / 20 branches)
 - ini_extra_load: 186 lines, 39 branches (threshold 120 lines / 20 branches)
 - telem_frame: 59 lines, 38 branches (threshold 120 lines / 20 branches)
 - 19 buffers with unknown size

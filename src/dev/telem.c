@@ -332,6 +332,49 @@ static void tl_scene(u8 *buf, s32 n, struct ws_sockaddr_in *to);
 static void tl_dir(u8 *buf, s32 n, struct ws_sockaddr_in *to);
 static u32 tl_readable(u32 addr, u32 len);
 static void tl_send(const void *b, u32 n, struct ws_sockaddr_in *to);
+/* ---- Code poke. The stock image's code is read-only: .text VA 0x11000..0x180E40 (XBE flags 0x16 = executable, not writable) and
+ * XNET..BINK32M 0x1AF3E0..0x1CF4E0 (re/names.tsv xbe_text_section / xbe_xnet_section); a plain store into it faults (CR0.WP is set).
+ * So do the read-only data sections .rdata 0x1D6620..0x1F1250 and DOLBY 0x3A5FA0..0x3ACD38 (flags 0x6; xbe_rdata_section /
+ * xbe_dolby_section): a plain 'W' refuses all four (tl_ro).
+ * Like the mod's own patches (10_core_hooks.asm install_mem_handler_patch, tl_kbc_patch below): interrupts off, CR0.WP (bit 16) cleared
+ * around the store, CR0 and EFLAGS back. Never faults: out of range or a page MmIsAddressValid refuses = an error status, nothing written.
+ * 'K' u32 addr, u32 len (1..51), bytes -> 'k' u32 addr, u8 status, bytes read back (empty unless the write was made). status 0 ok,
+ * 1 outside [TL_CODE_LO, TL_CODE_HI) (the image below .data), 2 page not present, 3 bad length, 4 read-back differs. */
+#define TL_CODE_LO 0x10000u
+#define TL_CODE_HI 0x1F1260u
+#define TL_TEXT_LO 0x11000u
+#define TL_TEXT_HI 0x180E40u
+#define TL_LIB_LO 0x1AF3E0u                  /* XNET + BINK* sections: executable, not writable either (the PC's CODE_RANGES in tools/hw.py) */
+#define TL_LIB_HI 0x1CF4E0u
+#define TL_RDATA_LO 0x1D6620u                /* .rdata and DOLBY: read-only data (flags 0x6) */
+#define TL_RDATA_HI 0x1F1250u
+#define TL_DOLBY_LO 0x3A5FA0u
+#define TL_DOLBY_HI 0x3ACD38u
+static u32 tl_overlaps(u32 a, u32 l, u32 lo, u32 hi) { return l && a < hi && (a >= lo || l > lo - a); }   /* [a, a + l) meets [lo, hi), no u32 wrap */
+static u32 tl_ro(u32 a, u32 l)                /* [a, a + l) touches a read-only section of the image (the PC's CODE_RANGES in tools/hw.py) */
+{
+    return tl_overlaps(a, l, TL_TEXT_LO, TL_TEXT_HI) || tl_overlaps(a, l, TL_LIB_LO, TL_LIB_HI) ||
+           tl_overlaps(a, l, TL_RDATA_LO, TL_RDATA_HI) || tl_overlaps(a, l, TL_DOLBY_LO, TL_DOLBY_HI);
+}
+static void tl_codepoke(u8 *buf, s32 n, struct ws_sockaddr_in *from)
+{
+    u32 addr = *(u32 *)(buf + 5), len = *(u32 *)(buf + 9), st = 0, i, cr0, fl;
+    volatile u8 *p = (volatile u8 *)addr;
+    if (!tl_rep) tl_rep = EXALLOC(9 + 1024 + 16);
+    if (!tl_rep) return;
+    if (!len || len > 51u || len > (u32)n - 13u) st = 3;
+    else if (addr < TL_CODE_LO || addr >= TL_CODE_HI || len > TL_CODE_HI - addr) st = 1;   /* the end is computed without u32 overflow */
+    else if (!tl_readable(addr, len)) st = 2;
+    if (!st) {
+        __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
+        __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
+        for (i = 0; i < len; i++) p[i] = buf[13 + i];
+        __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
+        for (i = 0; i < len; i++) { tl_rep[10 + i] = p[i]; if (p[i] != buf[13 + i]) st = 4; }
+    }
+    *(u32 *)tl_rep = TL_MAGIC; tl_rep[4] = 'k'; *(u32 *)(tl_rep + 5) = addr; tl_rep[9] = (u8)st;
+    tl_send(tl_rep, 10u + ((st == 0 || st == 4) ? len : 0u), from);
+}
 static void tl_poll(void)
 {
     u8 sbuf[64], *buf = tl_rx ? tl_rx : sbuf; s32 bufn = tl_rx ? TL_RXN : (s32)sizeof sbuf;
@@ -412,13 +455,20 @@ static void tl_poll(void)
         } else if (buf[4] == 'X' && n >= 6) {    /* launch D:\<name> (kexec: LaunchDataPage + quick reboot) */
             char nm[48]; u32 i; for (i = 0; i < 47u && (s32)(5 + i) < n && buf[5 + i]; i++) nm[i] = (char)buf[5 + i];
             nm[i] = 0; if (i) tl_launch_prep(nm);
+        } else if (buf[4] == 'K' && n >= 13) {   /* code poke: write game code with CR0.WP cleared -> 'k' */
+            tl_codepoke(buf, n, &from);
         } else if ((buf[4] == 'M' || buf[4] == 'W') && n >= 13) {
             /* peek / poke (debug build): 'M' u32 addr, u32 len -> 'm' u32 addr + bytes (<= 1024);
              * 'W' u32 addr, u32 len, bytes (<= 51: the receive buffer is 64 bytes) -> 'w' u32 addr + bytes
-             * read back. The PC takes addresses from the build's .map; a bad address faults the console. */
+             * read back. The PC takes addresses from the build's .map; a bad address faults the console.
+             * 'W' is a plain store, so a 'W' into the read-only code or data (tl_ro) would fault in the tl_copy below (hardware 11-23: a poke at
+             * 0x71D00 raised C0000005, write, EIP in this loop). Such a 'W' is refused with the empty reply, nothing written;
+             * game code goes through 'K' (tl_codepoke). */
             u32 addr = *(u32 *)(buf + 5), len = *(u32 *)(buf + 9);
+            u32 wl = len > (u32)n - 13u ? (u32)n - 13u : len;   /* the bytes a 'W' would store */
+            u32 ro = buf[4] == 'W' && tl_ro(addr, wl);
             if (!tl_rep) tl_rep = EXALLOC(9 + 1024 + 16);
-            if (addr >= 0x10000u && tl_rep && tl_readable(addr, len > 1024u ? 1024u : len)) {
+            if (!ro && addr >= 0x10000u && tl_rep && tl_readable(addr, len > 1024u ? 1024u : len)) {
                 if (buf[4] == 'W') { if (len > (u32)n - 13u) len = (u32)n - 13u; tl_copy((void *)addr, buf + 13, len); }
                 if (len > 1024u) len = 1024u;
                 *(u32 *)tl_rep = TL_MAGIC; tl_rep[4] = buf[4] == 'W' ? 'w' : 'm'; *(u32 *)(tl_rep + 5) = addr; tl_copy(tl_rep + 9, (void *)addr, len);
@@ -440,8 +490,14 @@ typedef u8 (KS *k_valid_t)(void *);
 static u32 tl_readable(u32 addr, u32 len)
 {
     k_valid_t v = (k_valid_t)kx_export(174); u32 p;
+    u32 last;
     if (!len) return 1;
-    for (p = addr & ~0xFFFu; p < addr + len; p += 0x1000u) if (!v((void *)p)) return 0;
+    last = addr + len - 1u;
+    if (last < addr) return 0;                             /* the range wraps around 32 bits: not readable */
+    for (p = addr & ~0xFFFu; ; p += 0x1000u) {             /* up to the page of the LAST byte, without the page step wrapping at the top of the address space */
+        if (!v((void *)p)) return 0;
+        if (p >= (last & ~0xFFFu)) break;
+    }
     return 1;
 }
 struct tl_astr { u16 len, max; char *buf; };

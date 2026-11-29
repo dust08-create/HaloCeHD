@@ -553,6 +553,44 @@ class Console(unittest.TestCase):
     def test_pause_not_in_game(s):
         s.start('menu'); s.assertRaisesRegex(hw.HwError, 'not in game', hw.pause)
 
+    def test_poke_into_read_only_data_is_refused(s):
+        # .rdata 0x1D6620..0x1F1250 and DOLBY 0x3A5FA0..0x3ACD38 (XBE flags 0x6, not writable): a plain poke would fault like one into code
+        s.start('game', 'b30')
+        for a, hx in ((0x1D6620, '00'), (0x1D661F, '0000'), (0x1F124F, '00'), (0x1E0000, '01020304')):
+            s.assertRaisesRegex(hw.HwError, 'game CODE or read-only data.*--code', hw.poke, a, hx)
+        for a, hx in ((0x3A5FA0, '00'), (0x3A5F9F, '0000'), (0x3ACD37, '00')):
+            s.assertRaisesRegex(hw.HwError, 'DOLBY.*covers only', hw.poke, a, hx)
+            s.assertRaisesRegex(hw.HwError, 'outside the image', hw.poke, a, hx, code=True)          # nor can the code poke reach DOLBY
+        s.assertRaisesRegex(hw.HwError, 'read-only', hw.poke_many, [(0x3B5000, '01'), (0x1E0000, '00')])  # all-or-nothing: nothing sent
+        s.assertFalse(s.cmds('poke')); s.assertFalse(s.cmds('cpoke'))
+        hw.poke(0x1D661F, '01'); hw.poke(0x1F1250, '02'); hw.poke(0x3A5F9F, '03'); hw.poke(0x3ACD38, '04')   # the bytes just outside
+        s.assertEqual(len(s.cmds('poke')), 4)
+        r = hw.poke(0x1E0000, 'aa', code=True); s.assertEqual(r['readback'], 'aa')                        # .rdata lies inside the code poke's range
+
+    def test_poke_into_code_needs_the_code_flag(s):
+        # HW 11-23 (0x71D00): a plain poke into the game's read-only code faults the console: refused on the PC side, nothing sent; `--code` sends the agent's code poke
+        s.start('game', 'b30')
+        for a, hx in ((0x64F90, 'c20400'), (0x71D00, 'c3'), (0xDA1E0, 'c20400'), (0x11000, '00'), (0x180E3F, '00'), (0x180E3F, '0000'), (0x10FFF, '0000'), (0x1AF3E0, '00')):
+            s.assertRaisesRegex(hw.HwError, 'game CODE.*--code', hw.poke, a, hx)
+        s.assertRaisesRegex(hw.HwError, 'game CODE', hw.poke_many, [(0x64F90, 'c20400')])
+        n0 = len(s.sim.log); s.assertFalse(s.cmds('poke')); s.assertFalse(s.cmds('cpoke'))                 # refused before anything was sent
+        hw.poke(0x180E40, '01'); hw.poke(0x10FFF, '02'); hw.poke(0x3B5000, '03')                          # just outside the code ranges: plain pokes still fine
+        n = len(s.cmds('poke')); r = hw.poke(0x64F90, 'c20400', code=True)
+        s.assertEqual((r['readback'], r['code']), ('c20400', True)); s.assertEqual(len(s.cmds('cpoke')), 1); s.assertEqual(len(s.cmds('poke')), n)
+        s.assertEqual(hw.peek(0x64F90, 3)['hex'], 'c20400')
+        r = hw.poke(0x71D00, 'c3' + '90' * 60, code=True); s.assertEqual(len(s.cmds('cpoke')), 3)          # 51-byte pieces
+        s.assertRaisesRegex(hw.HwError, 'outside the image', hw.poke, 0x1F1260, '00', code=True); s.assertRaisesRegex(hw.HwError, 'outside the image', hw.poke, 0xFFFF, '00', code=True)
+        s.assertRaisesRegex(hw.HwError, 'outside the image', hw.poke, 0x1F125F, '0000', code=True)
+        hw.poke(0x181000, '90', code=True)                                                                 # D3D section code (the mod patches it too): allowed with the flag
+        s.sim.c_cpoke = lambda c: {'addr': c['addr'], 'readback': '00'}
+        s.assertRaisesRegex(hw.HwError, 'read back', hw.poke, 0x64F90, 'c20400', code=True)                # a read-back that differs is an error as for any poke
+
+    def test_poke_code_flag_on_the_command_line(s):
+        sub, a, fl = hw.parse(['poke', '0x64F90', 'c20400', '--code']); s.assertEqual((sub, a['addr'], a['hex'], fl.get('--code')), ('poke', '0x64F90', 'c20400', True))
+        s.assertRaisesRegex(hw.HwError, '--code does not apply', hw.parse, ['peek', '0x64F90', '--code'])
+        sub, a, fl = hw.parse(['poke', '0x3B5000', '01']); s.assertFalse(fl.get('--code'))
+        s.assertIn('--code', hw.__doc__)
+
     def test_poke_guard(s):
         s.start('game', 'b30')
         for a, n in ((0x2E40C0, 1), (0x2E4100, 28), (0x2E40BF, 2), (0x2E4300, 1), (0x2E4000, 0x400)):
