@@ -32,6 +32,12 @@ flavours = ["release", "telem"]
 why = "the ini is parsed at boot before telemetry: a cut or garbage D:\\halo_hd.ini must never fault (a boot loop), and a crash-log write in the crash path must never fault or eat the drive"
 est = 12
 
+[keep.gown]
+modules = ["gpu", "stock", "build"]
+flavours = ["release", "telem"]
+why = "the D3D ownership layer must never push inside a D3D draw (a PGRAPH error locks the GPU), and on telem its PGRAPH error-path hook at 0x18A630 is the report path for that lock-up: if the hook breaks, the console cannot report it"
+est = 1
+
 [keep.hang]
 modules = ["crash", "filesystem", "dev", "stock", "build"]
 flavours = ["telem", "ptagent"]
@@ -49,6 +55,12 @@ modules = ["gpu", "governor", "stock", "build"]
 flavours = ["release", "telem"]
 why = "a push-buffer JUMP replayed before GET has passed the previous use corrupts the push buffer: a GPU lock-up, the console cannot report it"
 est = 1
+
+[keep.playtest]
+modules = ["playtest", "crash", "filesystem", "stock", "build"]
+flavours = ["ptagent"]
+why = "pt_boot installs the #UD IDT gate and the XAPI crash filter writes the crash folders: a broken gate or filter turns a crash into a triple fault or a lost report (BUG-003); the suite has no section filter, so it runs whole, on ptagent only"
+est = 360
 
 [keep.telem]
 modules = ["dev", "crash", "stock", "build"]
@@ -73,17 +85,15 @@ fr = "flight recorder contents (telem); the console reports a missing or wrong r
 game_helpers = "memmove ABI and ip_copy bits; a fault is caught and reported by the crash catcher with telemetry up"
 geaa_stress = "GEAA pool / convert / spike class: performance and visual, the owner's playtest and telemetry prove it (fails on main)"
 gov = "governor resolution steps and estimates; telemetry and the console measure them"
-gown = "D3D ownership re-arm and CHECK scan; the telem CHECK mode and the PGRAPH error hook report on hardware"
 gpu = "gpu_ctx save / restore and the SEAM / model sections (with the contrast, seambudget, seammodel, seamtime and wcread jobs of run_all): state shows as pictures on the console"
 hyb = "culler hybrid V1, dev flavours only and off by default (hyb_on 0); telemetry counts late and unsafe texels"
 interp = "frame interpolation; visual, proven on the console"
 menu = "menu widget trees on ui.map; visual, needs re/maps/ui.map"
 nmx = "node-matrix skip correctness; visual and telemetry-measured"
 perf = "CPU occlusion and cost checks; measured on the console"
-playtest = "playtest snapshots and crash folders; the owner's playtest shows them"
 prof = "stock-code sampling histogram (telem); telemetry reports it"
 rangekey = "env cull range-cache key; visual and telemetry-measured"
-res = "resolution machinery against the v2.2 reference; visual, needs the reference build"
+res = "resolution machinery; visual (it runs without the v2.2 reference and then skips only the two v2.2 comparisons); the boot code it touches is guarded by emu_arena, emu_fs, emu_hang and emu_mem64"
 shadows = "shadow module equivalence with the recorded old module; visual"
 shb = "MEM v0 batch policy and shadow batch rounds; visual, and the telem lifetime checks report on hardware (arena layout corruption stays guarded by emu_arena)"
 shots = "screenshots and bug snapshots on FATX (with run_all's wcreadshots job); user-triggered, failures are visible"
