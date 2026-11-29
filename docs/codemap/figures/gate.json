@@ -6,12 +6,12 @@
   "touches": "Reads the tree, git history and local builds; writes only docs/codemap derived files, its own logs and the emulator result cache under gate/target.",
   "costs": [
     {
-      "text": "Host only: zero cave bytes, no per-frame GPU work; a hard 20 min wall per run (D-proc-78).",
+      "text": "Host only: zero cave bytes, no per-frame GPU work; a hard 10 min wall per run (D-proc-86).",
       "citations": [
         {
           "file": "gate/crates/gate/src/main.rs",
           "line": 1,
-          "text": "//! gate - the Halo720 merge gate (D-proc-78, D-proc-79): architecture compliance on the changed code, every check a"
+          "text": "//! gate - the Halo720 merge gate (D-proc-78, D-proc-79), a hard 10 min wall limit (D-proc-86): architecture"
         }
       ]
     }

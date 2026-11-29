@@ -1,5 +1,5 @@
-//! gate - the Halo720 merge gate (D-proc-78, D-proc-79): architecture compliance on the changed code, every check a
-//! child process, all in parallel, one summary table, exit 1 on any FAIL, a hard 20 min wall limit.
+//! gate - the Halo720 merge gate (D-proc-78, D-proc-79), a hard 10 min wall limit (D-proc-86): architecture
+//! compliance on the changed code, every check a child process, all in parallel, one summary table, exit 1 on any FAIL.
 //!
 //! usage: cargo run --release -p gate -- [--base origin/main] [--head HEAD] [-j N] [--wall SECS] [--no-builds]
 //!        gate --fix-codemap [-j N]
@@ -17,7 +17,6 @@
 mod builds;
 mod emu;
 mod git;
-mod lang;
 mod runner;
 
 use std::collections::BTreeSet;
@@ -28,8 +27,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use runner::{Job, Row, Verdict};
 
 const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
-/// D-proc-78: 20 min hard wall limit.
-const WALL_SECS: u64 = 20 * 60;
+/// D-proc-86 (was D-proc-78's 20 min): 10 min hard wall limit.
+const WALL_SECS: u64 = 10 * 60;
 
 struct Opts {
     base: String,
@@ -64,7 +63,7 @@ fn parse(args: &[String]) -> Result<Opts, String> {
         }
     }
     if o.wall > WALL_SECS {
-        return Err(format!("--wall above the {WALL_SECS} s limit (D-proc-78)"));
+        return Err(format!("--wall above the {WALL_SECS} s limit (D-proc-86)"));
     }
     Ok(o)
 }
@@ -421,9 +420,14 @@ fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let manifest = tree.join("gate/Cargo.toml").to_string_lossy().into_owned();
     let target = |sub: &str| tree.join("gate/target").join(sub).to_string_lossy().into_owned();
+    // 048i: the longest job of every gate run (about 110 s of compile from cold, 40 s of tests, alone), so it starts
+    // first; a fresh target dir gains nothing from incremental state or debug info (cold compile 136 -> 110 s, 1.5 GB ->
+    // 134 MB on disk)
     jobs.push(
-        Job::new("gate tests", &[&cargo, "test", "--workspace", "--manifest-path", &manifest], tree, 50)
-            .env("CARGO_TARGET_DIR", &target("selftest")),
+        Job::new("gate tests", &[&cargo, "test", "--workspace", "--manifest-path", &manifest], tree, 200)
+            .env("CARGO_TARGET_DIR", &target("selftest"))
+            .env("CARGO_INCREMENTAL", "0")
+            .env("CARGO_PROFILE_DEV_DEBUG", "0"),
     );
     if !changed.iter().any(|f| f.starts_with("gate/")) {
         rows.push(Row::new("gate clippy", Verdict::Skip, "nothing under gate/ changed"));
@@ -431,7 +435,7 @@ fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec
     }
     let clippy =
         [&cargo, "clippy", "--workspace", "--all-targets", "--manifest-path", &manifest, "--", "-D", "warnings", "-F", "unsafe_code"];
-    jobs.push(Job::new("gate clippy", &clippy, tree, 40).env("CARGO_TARGET_DIR", &target("clippy")));
+    jobs.push(Job::new("gate clippy", &clippy, tree, 60).env("CARGO_TARGET_DIR", &target("clippy")).env("CARGO_INCREMENTAL", "0"));
     let deps = |f: &String| f.ends_with("Cargo.toml") || f.ends_with("Cargo.lock") || f.ends_with("deny.toml");
     if changed.iter().any(|f| f.starts_with("gate/") && deps(f)) {
         let deny = [&cargo, "deny", "--manifest-path", &manifest, "check", "bans", "licenses", "sources"];
@@ -501,19 +505,6 @@ fn emu_plan(
         }
     }
     out
-}
-
-/// The lang row (D-proc-81) of the range; its extra lines are printed.
-fn lang_row(root: &Path, mb: &str, head: &str, head_pipeline: &[Option<String>]) -> Row {
-    match lang::run(root, mb, head, head_pipeline) {
-        Ok((ok, note, all)) => {
-            for v in all.iter().skip(1) {
-                println!("lang: {v}");
-            }
-            Row::new("lang", if ok { Verdict::Pass } else { Verdict::Fail }, note)
-        }
-        Err(e) => Row::new("lang", Verdict::Fail, format!("{e} ({})", lang::WHY)),
-    }
 }
 
 fn print_pipeline(pipe: &archcheck::pipeline::Pipeline) {
@@ -594,7 +585,7 @@ fn report(rows: &mut [Row], o: &Opts, t0: Instant, logdir: &Path) -> bool {
     nf == 0
 }
 
-/// The wall limit as people say it: "20 min", "90 s".
+/// The wall limit as people say it: "10 min", "90 s".
 fn wall_text(secs: u64) -> String {
     if secs >= 60 && secs.is_multiple_of(60) { format!("{} min", secs / 60) } else { format!("{secs} s") }
 }
@@ -650,8 +641,6 @@ fn gate(o: &Opts) -> Result<bool, String> {
         py_literals: pb.py_literals.into_iter().chain(ph.py_literals).collect(),
     };
     let pipeline = &pipe.files;
-    let head_pipeline: Vec<Option<String>> = pipeline.iter().map(|p| git::show(&root, &head, p)).collect();
-    rows.push(lang_row(&root, &mb, &head, &head_pipeline));
     print_pipeline(&pipe);
     let is_product = |f: &str| pipe.covers(f) || git::is_product(f, pipeline);
     let product: Vec<&String> = changed.iter().filter(|f| is_product(f)).collect();
@@ -765,8 +754,10 @@ mod tests {
         let a = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
         let o = parse(&a(&["--base", "main~1", "--head", "main", "-j", "3", "--no-builds"])).unwrap();
         assert_eq!((o.base.as_str(), o.head.as_str(), o.jobs, o.builds, o.wall), ("main~1", "main", 3, false, WALL_SECS));
-        assert!(parse(&a(&["--wall", "1201"])).is_err());
+        assert_eq!(WALL_SECS, 600, "D-proc-86: the gate wall limit is 10 min");
+        assert!(parse(&a(&["--wall", "601"])).is_err());
+        assert_eq!(parse(&a(&["--wall", "600"])).unwrap().wall, 600);
         assert!(parse(&a(&["--bogus"])).is_err());
-        assert_eq!((wall_text(1200), wall_text(30), wall_text(90)), ("20 min".into(), "30 s".into(), "90 s".into()));
+        assert_eq!((wall_text(600), wall_text(30), wall_text(90)), ("10 min".into(), "30 s".into(), "90 s".into()));
     }
 }
