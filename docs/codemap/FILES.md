@@ -10,7 +10,7 @@
   mod_menu_boot_init, ui_map_load_hook, salloc, clone, streq, wbytes, set_refl, tagid, build_ustr, child_ref, mod_ui_inject, build_page, row_label, page_of_menu, root_live_apply, aa_menu_skip, row_spinner, mod_opts_init, mod_opts_save, gdi2_dispatch, mod_help_update, mod_edit_list_update
 - `src/asm/30_res_modes.asm` (972 lines): PART 3  DISPLAY & RENDER
   res_site_table, res_compute, aa_ok, res_site_value, res_apply_sites, res_boot_init, res_request_for_map, aa_copy_hook
-- `src/asm/31_present_pacing.asm` (512 lines): createdevice_hook:
+- `src/asm/31_present_pacing.asm` (513 lines): createdevice_hook:
   createdevice_hook, present_hook, dbg_overlay_late, late_upscale, vsync_apply, vbl_hook, thr_wrap, ip_tick_wrap, ip_render_wrap
 - `src/asm/32_res_switch.asm` (458 lines): res_switch: EAX = effective mode
   res_switch, res_gpu_idle, res_halo_apply
@@ -24,7 +24,7 @@
   tex_filter_hook, tf_eligible, settex_hook
 - `src/asm/40_gpu_timing.asm` (551 lines): GPU TIMING (PERF STATS overlay)
   t0d_rw, t0d_pr, cv0_p0, hyb_p0, gm_wb, gm_sky, gm_prep, gm_obj, gm_bsp1, gm_bsp1e, gm_lgt, gm_dc1, gm_shd, gm_dc2, gm_spl, gm_lmap, gm_p2, gm_p3, gm_p4, gm_trs, gm_p6, gm_bspe, gm_tr1, gm_wat, gm_tr2, gm_fog, gm_post, gm_common, scope_wrap, vsm_hook, nup_hook
-- `src/asm/41_clear.asm` (161 lines): A3: drop the redundant COLOUR clear of the main target at window
+- `src/asm/41_clear.asm` (171 lines): A3: drop the redundant COLOUR clear of the main target at window
   clr_hook, clr_fix, popts_hotkey
 - `src/asm/42_gov_glue_ab.asm` (363 lines): GOVERNOR (PERF OPTIMIZATIONS on): per-frame CPU time from the TSC.
   gov_tick, gov_step, stats_tier, stats_rec_free, popts_update
@@ -50,7 +50,7 @@
   ptl_new_wrap, rm_lod_wrap, div_hook, pbj_getfix, pf_loop, nmx_wrap, ptl_upd_wrap, aip_wrap, att_wrap, obi_wrap
 - `src/asm/60_debug_tools.asm` (1597 lines): PART 4  DEBUG TOOLS
   f_open, f_write, f_read, f_close, gpu_idle, dbg_present_tick, pad_held_mask, shot_combo_mask, shot_opt_saved, input_update_hook, cap_build_text, take_screenshot, shot_fail, cap_line, ini_fail, occ_dump_write, shot_gpu_copy, put_dec4_a, put_hex8_a, ini_save, ini_load, ini_extra_load, ini_num_key, str_copy, put_dec_a, put_dec_w, put_str_w, dev_boot
-- `src/asm/61_stats.asm` (1390 lines): ---------------------------------------------------------------------------
+- `src/asm/61_stats.asm` (1400 lines): ---------------------------------------------------------------------------
   stats_tick, mem_query, st_tag_unc, st_tag_tears, st_ms10, st_tags_dbg, stats_build, stats_seam_line, st_wrap, stats_gpu_lines, put_tenths_w, stats_opts_line, nv2a_mhz, put_us_ms_w, put_mb_w, put_hex_w, dbg_draw_overlay
 - `src/asm/70_crash.asm` (580 lines): PART 5  CRASH LOG
   crash_init, kexport, bc_add, crash_filter, dump_dwords, addr_ok, crlf, put_kv, put_mod_state, put_breadcrumbs, debug_log_write, write_buf_file
@@ -62,6 +62,8 @@
   tu_wrap
 - `src/dev/burst.c` (554 lines): burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; telem, study
   bu_rdtsc, bu_free_all, bu_end, bu_arm, bu_copy, bu_g0snap, bu_org, burst_post, bu_spans, bu_dec, bu_sdec, bu_fix6, bu_kv, bu_us, bu_name, bu_wr, bu_json, bu_exists, bu_scan, bu_rm_step, bu_write_step, burst_frame
+- `src/dev/camo.c` (51 lines): camo.c - the active-camo test switch (issue #51, D-proc-75). TELEM builds only (telem / study / ptagent): #included by occ.c
+  cm_unit, cm_frame
 - `src/dev/cv0.c` (353 lines): cv0.c - culler v2 stage V0 (docs/modules/culler.md V0 / decision D11). TELEM builds only (telem / study
   cv_book, cv_enter, cv_leave, cv0_walk, cv_us16, cv_hist, cv_split_frame, cv_tl, cv_lin_w, cv_ts, cv_ok, cv_rec, cv_report, cv_put_at, cv_resolve, cv_poll, cv_age, cv_frame_hit, cv_ranges_hit, cv0_mark, cv0_pt_p0, cv0_pt_p1, cv0_pt_e, cv_frame_reset, cv_clear, cv0_frame
 - `src/dev/ea_skin.c` (109 lines): ea_skin.c - : HARDWARE EDGE AA for skinned characters, a dev-only EXPERIMENT. TELEM builds only (telem
@@ -150,7 +152,7 @@
   rdtsc32, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, sse_sqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (502 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   ip_tag, ip_nodes, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (360 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (361 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (228 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges
