@@ -1,5 +1,6 @@
-//! Builds of base and head (release, telem, playtest+agent) through tools/build.py, each in its own worktree, cached
-//! by commit plus a hash of the build pipeline files and the stock base xbe; and the byte delta between them.
+//! Builds of base and head (release, telem, playtest+agent), each in its own worktree with that tree's own build (the
+//! Rust `h720-build` of gate/crates/build since 048h, run through cargo), cached by commit plus a hash of the build
+//! pipeline files and the stock base xbe; and the byte delta between them.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -11,14 +12,48 @@ use sha2::{Digest, Sha256};
 use crate::git::{show, worktree_add, worktree_remove};
 use crate::runner::{Job, Row, Verdict};
 
-/// (flavour, tag, build.py flags). The same tag on both sides, so the tag bytes never differ; they are masked anyway.
+/// (flavour, tag, build flags). The same tag on both sides, so the tag bytes never differ; they are masked anyway.
 pub const FLAVOURS: [(&str, &str, &[&str]); 3] =
     [("release", "gate-rel", &[]), ("telem", "gate-tel", &["--telem"]), ("ptagent", "gate-pta", &["--playtest", "--agent"])];
 
-/// The five flavours the code map measures (docs/codemap/sizes.tsv): (tag suffix, build.py flags). The `pta` suffix
-/// is the one build.py reserves for `--playtest --agent`.
+/// The five flavours the code map measures (docs/codemap/sizes.tsv): (tag suffix, build flags). The `pta` suffix is
+/// the one the build reserves for `--playtest --agent`.
 pub const MEASURED: [(&str, &[&str]); 5] =
     [("r", &[]), ("p", &["--playtest"]), ("", &["--telem"]), ("s", &["--telem", "--study"]), ("pta", &["--playtest", "--agent"])];
+
+/// Where a tree's Rust build lives (048h); a tree without it predates the port.
+pub const BUILD_CRATE: &str = "gate/crates/build/Cargo.toml";
+
+/// The argv (and environment) of one `--force` build of `tag` in the worktree `wt`: its own Rust build, `cargo run -q
+/// --release -p build --bin h720-build -- --root WT TAG FLAGS --force` with the worktree's own target dir (never a
+/// shared one: two trees' binaries would race for one path); a tree from before 048h (a merge base without the crate)
+/// runs its own `python3 tools/build.py`.
+#[must_use]
+pub fn build_argv(wt: &Path, tag: &str, flags: &[&str]) -> (Vec<String>, Vec<(String, String)>) {
+    let s = |p: &Path| p.to_string_lossy().into_owned();
+    let (mut argv, env) = if wt.join(BUILD_CRATE).is_file() {
+        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+        let manifest = s(&wt.join("gate/Cargo.toml"));
+        let argv = [cargo.as_str(), "run", "-q", "--release", "--manifest-path", &manifest, "-p", "build", "--bin", "h720-build", "--"]
+            .iter()
+            .map(|a| (*a).to_owned())
+            .chain(["--root".to_owned(), s(wt)])
+            .collect();
+        (argv, vec![("CARGO_TARGET_DIR".to_owned(), s(&wt.join("gate/target")))])
+    } else {
+        (vec!["python3".to_owned(), "tools/build.py".to_owned()], vec![])
+    };
+    argv.push(tag.to_owned());
+    argv.extend(flags.iter().map(|f| (*f).to_owned()));
+    argv.push("--force".to_owned());
+    (argv, env)
+}
+
+fn build_job(name: String, wt: &Path, tag: &str, flags: &[&str]) -> Job {
+    let (argv, env) = build_argv(wt, tag, flags);
+    let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+    env.iter().fold(Job::new(name, &refs, wt, 25), |j, (k, v)| j.env(k, v))
+}
 
 /// The build jobs of `gate --fix-codemap`: builds/TAG{r,p,,s,pta} in the worktree `wt`.
 #[must_use]
@@ -27,10 +62,7 @@ pub fn measured_jobs(wt: &Path, tag: &str) -> Vec<Job> {
         .iter()
         .map(|(suffix, flags)| {
             let t = format!("{tag}{suffix}");
-            let mut argv = vec!["python3", "tools/build.py", t.as_str()];
-            argv.extend_from_slice(flags);
-            argv.push("--force");
-            Job::new(format!("build {t}"), &argv, wt, 20)
+            build_job(format!("build {t}"), wt, &t, flags)
         })
         .collect()
 }
@@ -151,15 +183,7 @@ pub fn copy_stock(repo: &Path, wt: &Path) -> Result<(), String> {
 #[must_use]
 pub fn jobs(side: &Side) -> Vec<Job> {
     let Some(wt) = &side.wt else { return vec![] };
-    FLAVOURS
-        .iter()
-        .map(|(f, tag, flags)| {
-            let mut argv = vec!["python3", "tools/build.py", tag];
-            argv.extend_from_slice(flags);
-            argv.push("--force");
-            Job::new(format!("build {} {f}", side.label), &argv, wt, 20)
-        })
-        .collect()
+    FLAVOURS.iter().map(|(f, tag, flags)| build_job(format!("build {} {f}", side.label), wt, tag, flags)).collect()
 }
 
 /// After the jobs: copies each passed build into the cache, removes an owned worktree; one row per cached side.
@@ -256,6 +280,27 @@ mod tests {
         assert_ne!(k, cache_key("c0ffee", &pipe, b"stock2"));
         assert_ne!(k, cache_key("c0ffee", &[("tools/build.py".to_string(), Some("b".to_string()))], b"stock"));
         assert_ne!(k, cache_key("c0ffef", &pipe, b"stock"));
+    }
+
+    #[test]
+    fn a_tree_builds_with_its_own_build() {
+        let t = std::env::temp_dir().join(format!("gate-build-argv-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&t);
+        fs::create_dir_all(t.join("gate/crates/build")).unwrap();
+        let (old, env) = build_argv(&t, "gate-rel", &["--telem"]);
+        assert_eq!(old, ["python3", "tools/build.py", "gate-rel", "--telem", "--force"]);
+        assert_eq!(env.len(), 0, "{env:?}");
+        fs::write(t.join(BUILD_CRATE), "").unwrap();
+        let (new, env) = build_argv(&t, "gate-pta", &["--playtest", "--agent"]);
+        let ts = t.to_string_lossy();
+        assert!(!new.iter().any(|a| a.contains("python")), "{new:?}");
+        assert_eq!(
+            new[1..11],
+            ["run", "-q", "--release", "--manifest-path", &format!("{ts}/gate/Cargo.toml"), "-p", "build", "--bin", "h720-build", "--"]
+        );
+        assert_eq!(new[11..], ["--root", &*ts, "gate-pta", "--playtest", "--agent", "--force"]);
+        assert_eq!(env, [("CARGO_TARGET_DIR".to_owned(), format!("{ts}/gate/target"))]);
+        let _ = fs::remove_dir_all(&t);
     }
 
     #[test]

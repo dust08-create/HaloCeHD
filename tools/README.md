@@ -6,9 +6,9 @@ inputs. [Architecture](../docs/ARCHITECTURE.md) describes module ownership.
 | Entry point | Purpose |
 |---|---|
 | `python3 tools/build_all.py TAG --base HEAD` | All five flavours and cave/assembly/C size table; clean committed tree required |
-| `python3 tools/build.py TAG` | One image and manifest; `--help` lists flags |
-| `tools/build_c.py`, `tools/check_isa.py` | Pentium III compiler/linker support and ISA validation |
-| `tools/xbe_info.py`, `tools/xbe_add_section.py` | Inspect an image and prepare a local cave section |
+| `python3 tools/build.py TAG` | One image and manifest; `--help` lists flags (a shim: the build is Rust, `gate/crates/build`, `h720-build`) |
+| `tools/build_c.py`, `tools/check_isa.py` | Pentium III compiler/linker support (a shim over the Rust build) and ISA validation |
+| `tools/xbe_info.py`, `h720-build --add-section` | Inspect an image and prepare a local cave section |
 | `python3 tests/run_all.py --help` | Emulator gate and flavour selection |
 | `python3 -m unittest discover -s tests/host -p 'test_*.py'` | Offline Python host checks |
 | `gate check refs` (gate/README.md) | Check authored references; nonzero on missing targets |
@@ -27,7 +27,6 @@ inputs. [Architecture](../docs/ARCHITECTURE.md) describes module ownership.
 | `tools/crashlog.py`, `tools/bug040_trap.py` | Decode crash/PGRAPH evidence |
 | `tools/telem_parse.py`, `tools/prof_attr.py`, `tools/prof_run.py` | Read telemetry/profiles; capture needs local transport configuration |
 | `tools/fr_log.py`, `tools/fr_view.py` | Read flight-recorder logs |
-| `tools/fr_imports.py`, `tools/fr_guards.py` | Builder support for instrumented imports/memory guards |
 | `tools/packet_make.py`, `tools/packet_check.py`, `tools/packet_runner.py` | Prepare, validate and run bounded implementation packets |
 | `tools/aa_eval/selftest.py` | Evaluator self-tests; scoring/temporal/registration helpers are in the same folder |
 | `tools/aa_eval/seam_eval.py`, `tools/aa_eval/seam_step.py`, `tools/aa_eval/seam_sweep.py`, `tools/aa_eval/sweep_console.py`, `tools/aa_eval/hwcap.py` | Retained AA sweep/capture clients; example configurations are in the adjacent examples folder |

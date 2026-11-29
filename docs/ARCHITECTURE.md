@@ -13,7 +13,7 @@ check. Each of the 101 files under `src` has exactly one owner. The previous
 broad GPU/tooling groups are split along responsibilities already present in code;
 no scheduler implementation is invented. Most legacy C is still included into
 `src/occ.c`; only the new feature/HAL objects are separately compiled
-(`tools/build_c.py:FEATURE_SRC`, `HAL_SRC`).
+(`gate/crates/build/src/cmod.rs:FEATURE_SRC`, `HAL_SRC`).
 
 | Module | Responsibility | Main interfaces |
 |---|---|---|
@@ -101,7 +101,7 @@ explicitly; unimplemented checks remain obligations, not claimed passes.
 | S4 | Branch-light/table-driven hot code is guidance, measured cost decides | review and measured regressions |
 | S5 | Flag hot paths automatically from measured frame share, missed-vectorization reports and loop evidence | full candidate-ranking/calibration pipeline is not documented as complete |
 
-Compiler flags live once in `tools/build_c.py`: `STRICT` applies C11, Wall,
+Compiler flags live once in `gate/crates/build/src/cmod.rs`: `STRICT` applies C11, Wall,
 Wextra, Werror, Wconversion, Wswitch-enum, Wshadow and Wstrict-prototypes to the
 new layer objects. They do not yet apply to all legacy code.
 
@@ -135,7 +135,7 @@ to the stated tag length.
 
 Per-module budgets report an **attributable C-symbol subset**, not an invented
 whole-module total. Method: rebuild the identical release C ELF with
-`tools/build_c.py:build`, read `nm -S`, join each symbol's address to its
+`gate/crates/build/src/cmod.rs:build` (`h720-build --c-module`), read `nm -S`, join each symbol's address to its
 `OCC_` equate in the release `.map`, and assign only names with a unique module
 from `codemap.build_index` function/global declarations and `modules.json`.
 Sum each retained symbol size once. Inlining is charged to its surviving caller;

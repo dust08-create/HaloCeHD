@@ -454,7 +454,9 @@ fn followable(text: &str, resolve: &dyn Fn(&str) -> Option<String>, path: &str, 
 }
 
 /// Ways to reach a loader the word scan cannot see, each failing closed, every site reported (kind, then what):
-/// - `mention`: `builtins` / `__builtins__`, `zipimport`, `pickle` / `marshal` / `dill` loads, `Unpickler`;
+/// - `mention`: `builtins` / `__builtins__`, `zipimport`, `pickle` / `marshal` / `dill` loads, `Unpickler`; and
+///   (048h) the words `ctypes`, `pty`, `multiprocessing` and `os.fork*` (native code, a terminal or a new process
+///   the scan cannot follow);
 /// - `getattr`: a `getattr(` whose name is not one plain string literal, or a literal naming a loader (`'system'`);
 /// - `case`: a loader name built with `.lower()` / `.upper()`;
 /// - `spawn`: a process function (`subprocess.*`, `os.system` / `popen` / `exec*` / `spawn*`) named without a call,
@@ -470,6 +472,10 @@ fn dynamic_loads(text: &str) -> Vec<(usize, &'static str, String)> {
     for word in ["builtins", "zipimport", "pickle.load", "marshal.load", "cPickle", "dill.load", "Unpickler"] {
         out.extend(text.match_indices(word).map(|(at, _)| (at, "mention", format!("mentions {word}"))));
     }
+    out.extend(PROCESS_MENTION.find_iter(text).map(|m| {
+        let what = m.as_str().split_whitespace().last().unwrap_or("").trim_end_matches(',');
+        (m.start(), "mention", format!("mentions {what}"))
+    }));
     for m in GETATTR.find_iter(text) {
         let name = call_args(text, m.end()).map(split_args).and_then(|a| a.get(1).map(|s| s.trim().to_owned()));
         match name {
@@ -527,8 +533,13 @@ fn spawn_args(args: &str) -> Option<&'static str> {
         if !items.iter().all(|s| PLAIN_STR.is_match(s)) {
             return Some("an argument that is not literal");
         }
-        if items.iter().any(|s| s[1..s.len() - 1].split_whitespace().any(|w| SPAWN_INTERP.is_match(w.rsplit('/').next().unwrap_or(w)))) {
-            return Some("a literal naming an interpreter or shell");
+        let words: Vec<&str> =
+            items.iter().flat_map(|s| s[1..s.len() - 1].split_whitespace()).map(|w| w.rsplit('/').next().unwrap_or(w)).collect();
+        if words.iter().any(|w| SPAWN_INTERP.is_match(w)) {
+            return Some("a literal naming an interpreter, shell or command runner");
+        }
+        if words.contains(&"find") && words.iter().any(|w| matches!(*w, "-exec" | "-execdir" | "-ok" | "-okdir")) {
+            return Some("find with -exec (it runs a command of its own)");
         }
     }
     None
@@ -597,6 +608,12 @@ pub const LOAD_SITES: &[Site] = &[
         "spawn",
         "try: p = subprocess.run([cc, '-O2', '-shared', '-fPIC', '-o', tmp, src], capture_output=True, text=True)",
         "builds the native helper with the C compiler; runs no Python",
+    ),
+    (
+        "tests/uc_native.py",
+        "mention",
+        "import ctypes, hashlib, os, shutil, stat, subprocess, sys, tempfile",
+        "loads that native helper (built from this file's own C source) and unicorn's C hook API with ctypes; loads no Python (048h)",
     ),
 ];
 
@@ -667,10 +684,17 @@ const SPAWN_KW: [&str; 14] = [
 ];
 static KEYWORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([A-Za-z_]\w*)\s*=[^=]").expect("keyword"));
 static PY_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)python|pypy|jython|sys\.executable").expect("py word"));
-/// Interpreters, shells and command runners a literal argv must not name.
+/// Interpreters, shells and command runners a literal argv must not name (048h: awk and its kin, make, git, ssh and
+/// busybox run code or commands of their own too).
 static SPAWN_INTERP: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(?:py|node|nodejs|perl|ruby|php|lua|luajit|deno|bun|pwsh|powershell|tclsh|sh|bash|dash|zsh|ksh|csh|tcsh|fish|cmd|cmd\.exe|env|xargs|sudo|nohup|timeout|eval|exec)$")
+    Regex::new(r"(?i)^(?:py|node|nodejs|perl|ruby|php|lua|luajit|deno|bun|pwsh|powershell|tclsh|sh|bash|dash|zsh|ksh|csh|tcsh|fish|cmd|cmd\.exe|env|xargs|sudo|nohup|timeout|eval|exec|awk|gawk|mawk|nawk|busybox|make|gmake|git|ssh)$")
         .expect("spawn interp")
+});
+/// Modules and calls that run native code, a terminal or a new process the scan cannot follow (048h): an import of
+/// `ctypes` / `_ctypes`, `pty` or `multiprocessing` (`import a, ctypes`, `from pty import spawn`), any `os.fork*`.
+static PROCESS_MENTION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\bimport[ \t]+[^\n#;]*\b(?:_?ctypes|pty|multiprocessing)\b|\bfrom[ \t]+(?:_?ctypes|pty|multiprocessing)\b|\bos\.fork\w*")
+        .expect("process mention")
 });
 
 /// The repository files a suite loads, itself included: Python modules it imports that exist in the tree (searched
@@ -1063,11 +1087,23 @@ fn toolchain(tree: &Path, python: &str) -> Result<String, String> {
     Ok(format!("{py}\n{pkgs}\ncc {cc}\nCC={cc_env}\nEMU_NATIVE={native}\n"))
 }
 
-/// The fingerprint of a run: reads the image, its symbols and map, the stock xbe, the toolchain and the closure.
+/// The build tool of a tree, path (marked `build-tool:`) and bytes: the build pipeline (tools/build.py and the Rust
+/// build crate's manifest and sources, 048h), so a run is keyed on the tool that made its image as well as on the image.
+///
+/// # Errors
+/// A pipeline file cannot be read.
+pub fn build_tool(tree: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let p = archcheck::pipeline::files(&|f: &str| fs::read_to_string(tree.join(f)).ok());
+    p.files.into_iter().map(|f| read(&tree.join(&f)).map(|b| (format!("build-tool:{f}"), b))).collect()
+}
+
+/// The fingerprint of a run: reads the image, its symbols and map, the stock xbe, the toolchain, the closure and the
+/// build tool.
 fn run_key(r: &RunArgs, tag: &str) -> Result<String, String> {
     let file = suite_file(&r.suite);
-    let files: Vec<(String, Vec<u8>)> =
+    let mut files: Vec<(String, Vec<u8>)> =
         closure(&r.tree, &file)?.into_iter().map(|p| read(&r.tree.join(&p)).map(|b| (p, b))).collect::<Result<_, _>>()?;
+    files.extend(build_tool(&r.tree)?);
     let (xbe, syms, map, stock) = (read(&r.xbe)?, read(&r.map.with_extension("syms"))?, read(&r.map)?, read(&r.tree.join(STOCK))?);
     let tc = toolchain(&r.tree, "python3")?;
     Ok(fingerprint(&r.suite, &r.flavour, tag, &Inputs { xbe: &xbe, syms: &syms, map: &map, stock: &stock, toolchain: &tc }, &files))
@@ -1296,7 +1332,7 @@ gpu = "visual"
         let t = Tree::new("closure");
         t.write("tests/emu_a.py", "import sys, os\nsrc = open(os.path.join(os.path.dirname(__file__), 'emu_res.py')).read()\nexec(src)\nfrom fatx_sim import Fatx\nimport numpy\n");
         t.write("tests/emu_res.py", "import uc_native\nfrom xbe_info import parse\nimport json\nopen('tests/fixtures/f.json')\n");
-        t.write("tests/uc_native.py", "import ctypes\n");
+        t.write("tests/uc_native.py", "import ctypes, hashlib, os, shutil, stat, subprocess, sys, tempfile\n");
         t.write("tests/fatx_sim.py", "import struct\n");
         t.write("tests/fixtures/f.json", "{}");
         t.write("tools/xbe_info.py", "import struct\n");
@@ -1469,6 +1505,74 @@ gpu = "visual"
         ] {
             assert!(ok("emu_y2", body).is_ok(), "{body}: {:?}", ok("emu_y2", body));
         }
+    }
+
+    /// 048g review follow-up (b): command runners and process modules the scan cannot follow fail.
+    #[test]
+    fn command_runners_and_process_modules_fail_closed() {
+        let t = Tree::new("runners");
+        let ok = |body: &str| {
+            t.write("tests/emu_y3.py", body);
+            closure(&t.0, "tests/emu_y3.py")
+        };
+        for tool in ["awk", "gawk", "mawk", "make", "git", "ssh", "busybox", "perl", "ruby", "node", "lua", "/usr/bin/gawk"] {
+            let body = format!("import subprocess\nsubprocess.run(['{tool}', 'x'])\n");
+            let e = ok(&body).unwrap_err();
+            assert!(e.contains("interpreter, shell or command runner"), "{tool}: {e}");
+        }
+        for body in [
+            "import subprocess\nsubprocess.run(['find', '.', '-name', 'x', '-exec', 'rm', '{}', ';'])\n",
+            "import subprocess\nsubprocess.run(['find', '.', '-execdir', 'x', '+'])\n",
+            "import subprocess\nsubprocess.check_call('find . -ok x ;')\n",
+        ] {
+            assert!(ok(body).unwrap_err().contains("find with -exec"), "{body}");
+        }
+        for body in [
+            "import ctypes\nlib = ctypes.CDLL(p)\n",
+            "from ctypes import CDLL\n",
+            "import pty\npty.spawn(['x'])\n",
+            "import multiprocessing\n",
+            "from multiprocessing import Process\n",
+            "import os\npid = os.fork()\n",
+            "import os\npid, fd = os.forkpty()\n",
+        ] {
+            assert!(ok(body).unwrap_err().contains("mentions"), "{body}");
+        }
+        // words that only contain them pass: empty, a find without -exec, a make-believe variable
+        for body in [
+            "x = 'empty'\n# no ptys, no ctypes_x; a helper loaded with ctypes (prose)\n",
+            "import subprocess\nsubprocess.run(['find', '.', '-name', 'x'])\n",
+            "make_db = 1\ngitlab = 2\n",
+        ] {
+            assert!(ok(body).is_ok(), "{body}: {:?}", ok(body));
+        }
+    }
+
+    /// The build tool is in a run's key: a changed build crate source is a miss even for the same image (048h).
+    #[test]
+    fn the_build_tool_is_in_the_key() {
+        let t = Tree::new("tool");
+        t.write("tools/build.py", "import os\n");
+        t.write("gate/crates/build/Cargo.toml", "[package]\n");
+        t.write("gate/crates/build/src/lib.rs", "pub mod image;\n");
+        t.write("gate/crates/build/src/main.rs", "fn main() {}\n");
+        t.write("gate/crates/build/src/image.rs", "pub fn build() {}\n");
+        let tool = build_tool(&t.0).unwrap();
+        let names: Vec<&str> = tool.iter().map(|(p, _)| p.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "build-tool:gate/crates/build/Cargo.toml",
+                "build-tool:gate/crates/build/src/image.rs",
+                "build-tool:gate/crates/build/src/lib.rs",
+                "build-tool:gate/crates/build/src/main.rs",
+                "build-tool:tools/build.py"
+            ]
+        );
+        let inp = Inputs { xbe: b"x", syms: b"s", map: b"m", stock: b"stock", toolchain: "Python 3.12.3" };
+        let before = fingerprint("hang", "telem", "gate-tel", &inp, &tool);
+        t.write("gate/crates/build/src/image.rs", "pub fn build() { /* changed */ }\n");
+        assert_ne!(before, fingerprint("hang", "telem", "gate-tel", &inp, &build_tool(&t.0).unwrap()));
     }
 
     #[test]

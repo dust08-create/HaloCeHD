@@ -13,7 +13,7 @@ No runtime buffers or stock game hooks.
 
 ## Does NOT own
 
-The checks it runs that live elsewhere: the host test modules under `tests/host`, the KEEP emulator suites `tests/emu_*.py` (their modules own what they test; the weekly tier `tests/run_all.py` runs all of them) and the product builds through `tools/build.py` (tooling and build own them). The data the repository checks read stays with its owners: the seam programs `tools/seam_progs.toml` (tooling; `src/seam_tab.h` is generated from it), the RE ledger `re/names.tsv`, the module docs fragcheck compares.
+The checks it runs that live elsewhere: the host test modules under `tests/host`, the KEEP emulator suites `tests/emu_*.py` (their modules own what they test; the weekly tier `tests/run_all.py` runs all of them) and the product builds through the Rust build `gate/crates/build` (`h720-build`; build owns it). The data the repository checks read stays with its owners: the seam programs `tools/seam_progs.toml` (tooling; `src/seam_tab.h` is generated from it), the RE ledger `re/names.tsv`, the module docs fragcheck compares.
 The offline map page (`tools/ctx/codemap_html.py`, git-ignored output) reads what the gate generates.
 
 ## Entry points and who calls them

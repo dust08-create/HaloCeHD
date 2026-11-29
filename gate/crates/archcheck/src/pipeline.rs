@@ -11,14 +11,21 @@
 //! `importlib`, `__import__` or `runpy`, calls `exec(`, passes a `.py` path literal inside a `subprocess.<f>(...)`
 //! call, or holds a `tools/....py` path literal widens the product set to all of tools/, with the reasons printed;
 //! so does a pipeline file the tokenizer rejects. Every `.py` path literal (a string with no whitespace ending in
-//! `.py`) also makes any changed file ending in that path product: build.py reads tests/emu_res.py through
-//! `os.path.join(ROOT, 'tests', 'emu_res.py')`.
+//! `.py`) also makes any changed file ending in that path product.
+//!
+//! Since 048h the build itself is Rust (`tools/build.py` and `tools/build_c.py` are shims): the crate
+//! [`RUST_CRATE`] is pipeline too, every file under it product ([`Pipeline::covers`]), and its pipeline files (the
+//! cache key of a build) are its manifest and each source its `mod` declarations reach from src/lib.rs and
+//! src/main.rs. A crate file that uses `#[path`, `include!`, `include_str!` or `include_bytes!` fails closed like a
+//! dynamic Python import; a `.py` string literal in it (the build reads tests/emu_res.py) makes that file product.
 
 use std::collections::BTreeSet;
 
 use crate::pylex::{Lexed, Tk, lex};
 
 pub const ENTRY: &str = "tools/build.py";
+/// The Rust build (048h).
+pub const RUST_CRATE: &str = "gate/crates/build";
 
 /// What one file contributes: the dotted modules it imports, the dynamic-import triggers (`line: what`), and the
 /// `.py` path string literals.
@@ -45,6 +52,7 @@ impl Pipeline {
     #[must_use]
     pub fn covers(&self, path: &str) -> bool {
         self.files.contains(path)
+            || path.strip_prefix(RUST_CRATE).is_some_and(|r| r.starts_with('/'))
             || (!self.wide.is_empty() && path.starts_with("tools/"))
             || self.py_literals.iter().any(|l| path == l || path.ends_with(&format!("/{l}")))
     }
@@ -194,10 +202,74 @@ fn candidates(module: &str) -> Vec<String> {
     out
 }
 
+/// The `mod name;` declarations of a Rust source (`pub`, `pub(crate)` allowed; inline `mod x { }` blocks are not
+/// files), and the fail-closed triggers (`#[path`, `include!` and friends) as `line: what`.
+fn rust_scan(src: &str) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let (mut mods, mut triggers, mut lits) = (Vec::new(), Vec::new(), Vec::new());
+    for (i, line) in src.lines().enumerate() {
+        let code = line.split("//").next().unwrap_or("");
+        for t in ["#[path", "include!", "include_str!", "include_bytes!"] {
+            if code.contains(t) {
+                triggers.push(format!("{}: {t}", i + 1));
+            }
+        }
+        let mut rest = code.trim_start();
+        if let Some(r) = rest.strip_prefix("pub") {
+            rest = r.trim_start();
+            if rest.starts_with('(') {
+                rest = rest.find(')').map_or("", |e| rest[e + 1..].trim_start());
+            }
+        }
+        if let Some(name) = rest.strip_prefix("mod ").and_then(|r| r.trim().strip_suffix(';')) {
+            let name = name.trim();
+            if !name.is_empty() && name.chars().all(|c| c == '_' || c.is_ascii_alphanumeric()) {
+                mods.push(name.to_owned());
+            }
+        }
+        // `.py` string literals: "tests/emu_res.py"
+        for piece in code.split('"').skip(1).step_by(2) {
+            if is_py_path(piece) && !piece.contains('\\') {
+                lits.push(piece.trim_start_matches("./").to_owned());
+            }
+        }
+    }
+    (mods, triggers, lits)
+}
+
+/// The Rust build crate's pipeline files: its manifest, src/lib.rs, src/main.rs and the sources their `mod`
+/// declarations reach (`a.rs` declares `b` in `a/b.rs` or `a/b/mod.rs`).
+fn rust_files(read: &dyn Fn(&str) -> Option<String>, p: &mut Pipeline) {
+    let manifest = format!("{RUST_CRATE}/Cargo.toml");
+    if read(&manifest).is_none() {
+        return;
+    }
+    p.files.insert(manifest);
+    let mut todo = vec![format!("{RUST_CRATE}/src/lib.rs"), format!("{RUST_CRATE}/src/main.rs")];
+    while let Some(f) = todo.pop() {
+        let Some(src) = read(&f) else { continue };
+        if !p.files.insert(f.clone()) {
+            continue;
+        }
+        let (mods, triggers, lits) = rust_scan(&src);
+        p.wide.extend(triggers.iter().map(|w| format!("{f}:{w}")));
+        p.py_literals.extend(lits);
+        let (dir, stem) = f.rsplit_once('/').map_or(("", f.as_str()), |(d, s)| (d, s.trim_end_matches(".rs")));
+        let base = if matches!(stem, "lib" | "main" | "mod") { dir.to_owned() } else { format!("{dir}/{stem}") };
+        for m in mods {
+            let cands = [format!("{base}/{m}.rs"), format!("{base}/{m}/mod.rs")];
+            match cands.iter().find(|c| read(c).is_some()) {
+                Some(c) => todo.push(c.clone()),
+                None => p.wide.push(format!("{f}: mod {m} has no file")),
+            }
+        }
+    }
+}
+
 /// The pipeline (repository-relative files), read through `read(path) -> contents` so it works on a checkout or on
 /// a commit (`git show`).
 pub fn files(read: &dyn Fn(&str) -> Option<String>) -> Pipeline {
     let mut p = Pipeline::default();
+    rust_files(read, &mut p);
     let mut todo = vec![ENTRY.to_owned()];
     while let Some(f) = todo.pop() {
         let Some(src) = read(&f) else { continue };
@@ -342,29 +414,73 @@ mod tests {
     }
 
     #[test]
+    fn rust_crate_follows_mod_declarations() {
+        let c = |f: &str| format!("{RUST_CRATE}/{f}");
+        let tree: Vec<(String, &str)> = vec![
+            (c("Cargo.toml"), "[package]\n"),
+            (c("src/lib.rs"), "pub mod a;\npub(crate) mod b;\n#[cfg(test)]\nmod tests {\n}\n// mod commented;\n"),
+            (c("src/main.rs"), "fn main() {}\n"),
+            (c("src/a.rs"), "mod inner;\nconst P: &str = \"tests/emu_res.py\";\n"),
+            (c("src/a/inner.rs"), ""),
+            (c("src/b/mod.rs"), ""),
+            (c("src/unused.rs"), ""),
+            ("tools/build.py".into(), "import os\n"),
+        ];
+        let map: BTreeMap<String, &str> = tree.into_iter().collect();
+        let p = files(&|f: &str| map.get(f).map(|s| (*s).to_owned()));
+        let got: Vec<&str> = p.files.iter().map(String::as_str).collect();
+        assert_eq!(
+            got,
+            [
+                c("Cargo.toml"),
+                c("src/a.rs"),
+                c("src/a/inner.rs"),
+                c("src/b/mod.rs"),
+                c("src/lib.rs"),
+                c("src/main.rs"),
+                "tools/build.py".into()
+            ]
+        );
+        assert!(p.wide.is_empty(), "{:?}", p.wide);
+        assert!(p.covers("tests/emu_res.py"));
+        // every file of the crate is product, reached or not (its tests, a new file)
+        assert!(p.covers(&c("src/unused.rs")) && p.covers(&c("tests/folders.rs")));
+        assert!(!p.covers("gate/crates/buildx/src/lib.rs") && !p.covers("gate/crates/gate/src/main.rs"));
+        let m2: BTreeMap<String, &str> =
+            [(c("Cargo.toml"), ""), (c("src/lib.rs"), "mod gone;\nconst T: &str = include_str!(\"../../x.txt\");\n")].into_iter().collect();
+        let p = files(&|f: &str| m2.get(f).map(|s| (*s).to_owned()));
+        assert!(
+            p.wide.iter().any(|w| w.contains("include_str!")) && p.wide.iter().any(|w| w.contains("mod gone has no file")),
+            "{:?}",
+            p.wide
+        );
+    }
+
+    #[test]
     fn real_pipeline_holds_the_known_modules() {
         let root = repo_root();
         let got = files(&|p: &str| std::fs::read_to_string(root.join(p)).ok());
-        for f in ["tools/build.py", "tools/build_c.py", "tools/xbe_add_section.py", "tools/fr_imports.py"] {
+        for f in ["tools/build.py", "gate/crates/build/Cargo.toml", "gate/crates/build/src/lib.rs", "gate/crates/build/src/image.rs"] {
             assert!(got.files.contains(f), "{f} missing from {:?}", got.files);
         }
-        // today's pipeline stays narrow; build.py reads tests/emu_res.py by a literal path, so that file is product
+        // today's pipeline stays narrow; the build reads tests/emu_res.py by a literal path, so that file is product
         assert!(got.wide.is_empty(), "{:?}", got.wide);
         assert!(got.covers("tests/emu_res.py"), "{:?}", got.py_literals);
     }
 
     /// Pins the derived pipeline of the tree exactly: a new import into the build (or a dropped one) must update this
-    /// list on purpose, so a change to what counts as product is visible in review (048d follow-up).
+    /// list on purpose, so a change to what counts as product is visible in review (048d follow-up; the Rust build
+    /// since 048h, the shim tools/build.py imports no tools module).
     #[test]
     fn real_pipeline_is_pinned() {
         let root = repo_root();
         let got = files(&|p: &str| std::fs::read_to_string(root.join(p)).ok());
-        let want: BTreeSet<String> =
-            ["tools/build.py", "tools/build_c.py", "tools/fr_guards.py", "tools/fr_imports.py", "tools/xbe_add_section.py"]
-                .map(String::from)
-                .into();
+        let mut want: BTreeSet<String> = ["tools/build.py".to_owned(), format!("{RUST_CRATE}/Cargo.toml")].into();
+        for m in ["cli", "cmod", "flavour", "fr", "image", "json", "lib", "main", "proc", "xbe"] {
+            want.insert(format!("{RUST_CRATE}/src/{m}.rs"));
+        }
         assert_eq!(got.files, want);
-        assert_eq!(got.py_literals, BTreeSet::from(["emu_res.py".to_owned()]));
+        assert_eq!(got.py_literals, BTreeSet::from(["tests/emu_res.py".to_owned()]));
         assert!(got.wide.is_empty(), "{:?}", got.wide);
     }
 }
