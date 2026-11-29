@@ -17,73 +17,6 @@ def sections(text):
     return {m[1].lower(): m[2].strip() for m in re.finditer(r'^## ([^\n]+)\n(.*?)(?=^## |\Z)', text, re.M | re.S)}
 
 
-def capture(index, tag):
-    """Freeze measured map/nm ranges; padding follows its preceding symbol.
-
-    nm is address-only in this builder, so these are spans INCLUDING alignment,
-    not ELF st_size. Ambiguous private names remain unattributed. No proportional
-    assignment, anonymous-data guessing, or source-line byte estimates.
-    """
-    root = index['root']
-    modules = json.loads((root/'docs/modules/modules.json').read_text())
-    symbols = defaultdict(set)
-    for raw in index['symbols'] + index['globals']:
-        symbols[raw['name']].add(raw['file'])
-    builds = {}
-    for suffix in ('r', 'p', '', 's', 'pta'):
-        stem = tag + suffix
-        manifest = json.loads((root/('builds/'+stem+'.json')).read_text())
-        manifest['flags'] = {k:v for k,v in manifest['flags'].items() if k not in ('src','out')}
-        mapped = (root/('builds/'+stem+'.map')).read_text()
-        off = int(re.search(r'^([0-9A-F]+)  OCC_OFF$', mapped, re.M)[1], 16)
-        start = 0x3B5000
-        spans = []
-        def add_ranges(entries, end, domain):
-            addresses = sorted(entries)
-            for i, address in enumerate(addresses):
-                stop = addresses[i+1] if i+1 < len(addresses) else end
-                if stop <= address: continue
-                names = entries[address]
-                files = set()
-                for name, _ in names:
-                    base = re.sub(r'\.(?:constprop|isra|part|cold)\b.*', '', name)
-                    if domain == 'asm': base = base.split('.')[0]
-                    files.update(symbols.get(base, ()))
-                # Several aliases are safe only when they agree on one file.
-                file = next(iter(files)) if len(files) == 1 else None
-                module = owner(file, modules) if file else None
-                spans.append(dict(name=' / '.join(n for n,_ in names), address=address, bytes=stop-address,
-                                  file=file, module=module or 'unattributed', domain=domain,
-                                  evidence='docs/codemap/sizes.tsv',
-                                  line=names[0][1]))
-        entries = defaultdict(list)
-        for line, text in enumerate((root/('builds/'+stem+'.nm')).read_text().splitlines(), 1):
-            m = re.fullmatch(r'([0-9a-fA-F]+) [TtDdBbRr] ([\w.]+)', text)
-            if m and start+off <= int(m[1],16) < start+manifest['cave_used']:
-                entries[int(m[1],16)].append((m[2],line))
-        add_ranges(entries, start+manifest['cave_used'], 'C')
-        entries = defaultdict(list)
-        in_text = False
-        for line, text in enumerate(mapped.splitlines(), 1):
-            if 'Section .text' in text: in_text = True
-            if not in_text: continue
-            m = re.fullmatch(r'\s*([0-9A-Fa-f]+)\s+([0-9A-Fa-f]+)\s+([\w.]+)',text)
-            if m and start <= int(m[2],16) < start+manifest['asm_used']:
-                entries[int(m[2],16)].append((m[3],line))
-        add_ranges(entries, start+manifest['asm_used'], 'asm')
-        assigned = sum(s['bytes'] for s in spans)
-        spans.append(dict(name='alignment / reserved gap', address=start+manifest['asm_used'],
-                          bytes=manifest['cave_used']-assigned, file=None,module='unattributed',domain='gap',
-                          evidence='docs/codemap/sizes.tsv',line=1))
-        builds[manifest['flags']['flavour']] = dict(tag=stem, used=manifest['cave_used'],capacity=manifest['cave_size'],
-                            asm=manifest['asm_used'],offset=off,c=manifest['occ_size'],spans=spans,
-                            evidence='docs/codemap/sizes.tsv',commit=manifest['commit'])
-    result = dict(method='Address spans include inter-symbol alignment; ambiguous names and reserved gaps remain unattributed.',
-                  source_sha256=source_digest(index), builds=builds)
-    write_sizes(root, result)
-    return read_sizes(root)
-
-
 def source_digest(index):
     return hashlib.sha256(''.join(p+'\0'+f['text']+'\0' for p,f in sorted(index['files'].items()) if p.startswith('src/')).encode()).hexdigest()
 
@@ -287,22 +220,6 @@ def synthesize(index, items, records, availability, flow, views):
     if errors: raise ValueError('; '.join(errors))
     return dict(modules=result,overview=overview,measured=measured,coverage=coverage,knob_count=len(knobs),hook_count=len([e for e in views['edges'] if e['kind']=='hook' and 'release' in e['badges']]),all_hook_count=len([e for e in views['edges'] if e['kind']=='hook']),
                 unattributed=sorted([s for s in release['spans'] if s['module']=='unattributed'],key=lambda s:-s['bytes']))
-
-
-def write_sizes(root, measured):
-    """One compact, exact table; metadata rows share the six-column schema."""
-    path = root/'docs/codemap/sizes.tsv'
-    with path.open('w', newline='', encoding='utf-8') as stream:
-        writer = csv.writer(stream, delimiter='\t', lineterminator='\n')
-        writer.writerow(['build', 'symbol', 'start', 'bytes', 'file', 'module'])
-        writer.writerow(['meta', 'source_sha256', '', '', measured['source_sha256'], ''])
-        for build, data in measured['builds'].items():
-            for key in ('used', 'capacity', 'asm', 'offset', 'c'):
-                writer.writerow([build, '@'+key, '', data[key], '', ''])
-            for key in ('tag', 'commit'):
-                writer.writerow([build, '@'+key, '', '', data[key], ''])
-            for span in sorted(data['spans'], key=lambda s:(s['address'], s['name'])):
-                writer.writerow([build, span['name'], '0x%08X'%span['address'], span['bytes'], span['file'] or '', span['module']])
 
 
 def read_sizes(root):

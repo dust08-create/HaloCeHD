@@ -48,10 +48,9 @@
           "label": "Freshness / links / evidence checks",
           "citations": [
             {
-              "file": "tools/ctx/codemap.py",
-              "line": 879,
-              "text": "def check_map(index):",
-              "symbol": "check_map"
+              "file": "gate/crates/codemap/src/check.rs",
+              "line": 362,
+              "text": "pub fn check_as(root: &Path, generator: &str) -> Outcome {"
             }
           ],
           "highlight": true,
@@ -96,10 +95,9 @@
           "symbol": "render"
         },
         {
-          "file": "tools/ctx/codemap.py",
-          "line": 879,
-          "text": "def check_map(index):",
-          "symbol": "check_map"
+          "file": "gate/crates/codemap/src/check.rs",
+          "line": 362,
+          "text": "pub fn check_as(root: &Path, generator: &str) -> Outcome {"
         }
       ]
     },

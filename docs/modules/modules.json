@@ -115,5 +115,8 @@
     "tools/re/doom3/*",
     "tools/aa_eval/*",
     "tools/measure/*"
+  ],
+  "gate": [
+    "gate/*"
   ]
 }

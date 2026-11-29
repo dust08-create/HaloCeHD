@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 """Deterministic, conservative source index. Python 3 stdlib; no compiler or LLM.
 
-Usage: codemap.py [REPO]. Generates SYMBOLS.tsv, CALLS.tsv, FILES.md,
-MODULES.md, RESOURCES.md, HELPERS.md and PIPELINE.md. Import build_index() for
-fresh retrieval without trusting stale generated reports. See README.md here.
+A library: pack, ask, fragcheck and codemap_html import build_index() for fresh
+retrieval without trusting stale generated reports. The code map itself (the seven
+docs/codemap reports, cards, hooks.tsv, sizes.tsv and their --check) is generated
+and checked by the gate: cd gate && cargo run --release -p gate -- codemap --check
+(gate/crates/codemap, D-proc-79). See README.md here.
 """
-import argparse
 import ast
 import bisect
 import csv
-import hashlib
 import json
 from collections import defaultdict
 from pathlib import Path
 import re
 import fnmatch
 import posixpath
-import tempfile
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 IDENT = r'[A-Za-z_]\w*'
@@ -615,22 +615,6 @@ def stem(name):
     return re.sub(r'(?:_?(?:impl|wrap|hook|v?\d+))+$', '', value)
 
 
-def duplicates(index):
-    stems, bodies = defaultdict(list), defaultdict(list)
-    for s in index['symbols']:
-        if s['kind'] != 'func': continue
-        stems[stem(s['name'])].append(s)
-        body = normalized_body(s)
-        if 8 <= len(body) <= 600:
-            bodies[hashlib.sha256(body.encode()).hexdigest()[:12]].append(s)
-    out = []
-    for reason, groups in (('identical small body hash', bodies), ('normalized name stem', stems)):
-        for key, group in sorted(groups.items()):
-            if len(group) > 1 and len({s['name'] for s in group}) > 1:
-                out.append((reason+' '+key, group))
-    return out
-
-
 def normalized_body(s):
     """Lexical body tokens, preserving literals and dropping comments/spacing."""
     raw = s.get('raw_body', s['body'])
@@ -704,107 +688,9 @@ def category(s):
     return next((group for group, pattern in groups if re.search(pattern, text)), 'subsystem helpers')
 
 
-def pipeline(index):
-    lines = ['# Frame pipeline', '', 'Generated from the hook table, GM markers, gown regions and docs/modules/memory.md.',
-             'Arrows follow numeric frame markers. Entries sharing a marker are unordered unless the source/doc states order.',
-             'Conditional / mirror windows may repeat or skip stages. GOR ids identify ownership, never time.', '']
-    for title, pattern in [('render', r'.*'), ('SEAM/GEAA', r'^(?:seam_|se_|sem_|sc_|seh_|sep_|sems_)'), ('culler', r'^(?:occ_|gocc_|cull_|box_|tri_)'),
-                           ('telemetry', r'^(?:telem_|t0d_|burst_|fr_|gspan_)'), ('governor', r'^gov|^gr_|^gu_|^gl_|^gb_|^gcs_')]:
-        lines += ['## '+title, '', '```mermaid', 'flowchart LR']
-        phases = sorted(index['phases'], key=lambda p: index['phases'][p]['number'])
-        matched = [s for s in index['symbols'] if re.search(pattern,s['name']) and s['kind'] != 'py']
-        active = {p for s in matched for p in s['phases']}
-        visible_phases = phases if title=='render' else [p for p in phases if p in active or p in ('GM_WB','GM_PRESENT')]
-        width = 2 if len(visible_phases)>20 else 1
-        buckets = [visible_phases[i:i+width] for i in range(0,len(visible_phases),width)]
-        hook_names = {h['name'] for h in index['hooks']}
-        nodes = []
-        documented = '\n'.join(d['text'] for d in index['docs'] if d['file'].endswith('/docs/modules/memory.md'))
-        # The render-targets contract documents ordering WITHIN POST, unlike the generic call graph.
-        detail_post = title=='render' and 'sun glow 0x606B0' in documented and 'seam_post' in index['by_name']
-        if detail_post:
-            buckets = [bucket for bucket in buckets if not set(bucket)&{'GM_POST','GM_SCOPEA','GM_SCOPEB','GM_PRESENT'}]
-        for bucket in buckets:
-            entries = [s for s in matched if set(s['phases']) & set(bucket)]
-            entries.sort(key=lambda s:(s['name'] not in hook_names, not s['regions'], not s['exported'], s['name']))
-            names = list(dict.fromkeys(s['name'] for s in entries))
-            label = ' / '.join(p.replace('GM_', '') for p in bucket)
-            label += ': '+', '.join(names[:4]) if names else ': no static entry found'
-            nodes.append(label)
-        if detail_post:
-            nodes += ['POST 22: gm_post; gocc_post / gpass_run if telem',
-                      '22: stock sun glow 0x606B0', '22: seam_post / sc_post (GEAA + contrast)',
-                      '22: burst_post if telem (last)', 'SCOPEA 23: screen effects; RT7 aliases depth',
-                      'SCOPEB 24: HUD / hy_upscale', 'PRESENT 25: present_hook / aa1x / Present']
-        for i,label in enumerate(nodes):
-            lines.append('  p%d["%s"]' % (i,label))
-            if i: lines.append('  p%d --> p%d' % (i-1,i))
-        lines += ['```', '']
-        relevant = [s for s in index['symbols'] if re.search(pattern, s['name']) and (s['regions'] or any(h['target']==symbol_key(s) for h in index['hooks']))]
-        relevant.sort(key=lambda s:(not s['phases'],location(s)))
-        for s in relevant[:20]:
-            lines.append('- `%s` — `%s`; phases: %s; regions: %s' % (s['name'], location(s), listing(s['phases']), listing(s['regions'])))
-        if len(relevant)>20: lines.append('- Additional entry points: see MODULES.md.')
-    lines += ['', '## Ordering evidence', '']
-    for h in index['hooks']:
-        lines.append('- `%s` @ `%s` → `%s` (%s)' % (h['name'], h['site'], h['target'].rsplit(':',1)[0], location(h)))
-    for d in index['docs']:
-        if d['file'].endswith('/docs/modules/memory.md') and d['name'].startswith('1.'):
-            lines += ['', '### Stock / mod order and reuse constraints', '%s\n\n%s' % (location(d), d['text'])]
-    return '\n'.join(lines)+'\n'
-
-
 def write_utf8(path, text):
     with Path(path).open('w',encoding='utf-8',newline='\n') as f:
         f.write('\n'.join(line.rstrip() for line in text.split('\n')))
-
-
-def write_reports(index, out=None):
-    out = Path(out) if out else index['root']/'docs/codemap'; out.mkdir(parents=True, exist_ok=True)
-    syms = index['symbols']; by_loc = {symbol_key(s): s for s in syms}
-    for filename, header, rows in (
-        ('SYMBOLS.tsv', ['name','kind','file','line','summary'], [[s[k] if k!='summary' else (s[k] or '-') for k in ('name','kind','file','line','summary')] for s in syms]),
-        ('CALLS.tsv', ['caller','callee'], sorted({(by_loc[a]['name'],by_loc[b]['name']) for a,b in index['calls']}))):
-        with (out/filename).open('w', encoding='utf-8', newline='') as f:
-            w = csv.writer(f, delimiter='\t', lineterminator='\n'); w.writerow(header); w.writerows(rows)
-    files = ['# Code map (generated by tools/ctx/codemap.py; do not edit)', '']
-    for rel, f in sorted(index['files'].items()):
-        names = [s['name'] for s in syms if s['file']==rel]
-        files += ['- `%s` (%d lines): %s\n  %s' % (rel, f['lines'], f['purpose'], ', '.join(names[:40])+(' ...' if len(names)>40 else ''))]
-    write_utf8(out/'FILES.md','\n'.join(files)+'\n')
-    modules = ['# Modules (generated; source candidates, not a compiler proof)', '',
-               'Reads/writes are lexical candidates; pointer arguments conservatively count as writes. Indirect calls, macros,',
-               'local shadowing and aliases can hide accesses.',
-               ('Machine-local linker maps intentionally excluded for reproducibility.' if not index.get('include_maps', True) else
-                'Map inputs: '+', '.join(index['maps']) if index['maps'] else 'No map files found.'), '']
-    modules += [module_entry(index, rel) for rel in sorted(index['files']) if rel.endswith(('.c','.asm'))]
-    write_utf8(out/'MODULES.md','\n\n'.join(modules)+'\n')
-    res = ['# Resource registry (generated; reuse before adding)', '',
-           'Source candidates include arrays, surface headers, pools and allocation calls. Documented targets retain H/M/G',
-           'confidence labels. Entries may alias or describe the same allocation; do not sum their sizes. Unknown != unused.',
-           'Lifetimes marked hint need free/reset-path review; static storage persists from boot. Pointer access is conservative.', '']
-    for owner in sorted({r['owner'] for r in index['resources']}):
-        res += ['## '+owner, '']+[resource_entry(r) for r in index['resources'] if r['owner']==owner]+['']
-    res += ['## No observed readers (review candidates, not proof of unused memory)', '']
-    for r in index['resources']:
-        if not r['readers'] and r['kind'] in ('array','asm data'):
-            res.append('- `%s` at `%s` (%s)' % (r['name'], location(r), r['size']))
-    write_utf8(out/'RESOURCES.md','\n'.join(res)+'\n')
-    helpers = ['# Helpers (generated)', '', 'All C functions are included, including static helpers; purpose groups are name/comment heuristics.', '']
-    for group in sorted({category(s) for s in syms if s['kind']=='func'}):
-        helpers += ['## '+group, '']
-        for s in syms:
-            if s['kind']=='func' and category(s)==group:
-                helpers.append('- `%s` — `%s`; %s; flavour: %s' % (s['signature'], location(s), s['summary'], s['flavour']))
-    helpers += ['', '## Likely duplicates', '', 'Candidates only: same stems / small-body hashes do not imply equivalent contracts or safe merging.', '']
-    for reason, group in duplicates(index):
-        helpers.append('- %s: %s' % (reason, ', '.join('`%s` (%s)' % (s['name'], location(s)) for s in group)))
-    write_utf8(out/'HELPERS.md','\n'.join(helpers)+'\n')
-    write_utf8(out/'PIPELINE.md',pipeline(index))
-    from views.units import markdown_sizes
-    for path in out.glob('*.md'):
-        write_utf8(path, markdown_sizes(path.read_text()))
-    return out
 
 
 def description_inventory(index):
@@ -851,135 +737,12 @@ def read_descriptions(root):
     return {r['id']: r for r in rows}
 
 
-def description_errors(descriptions):
-    """Reject oversized overviews, unread placeholders, repeated prose and unresolved routines."""
-    placeholders = (
-        'The specific effect and calling restrictions of this routine are not established.',
-        'The meaning and update timing of this stored value or allocation are not established.',
-    )
-    errors = []
-    functions = unresolved = 0
-    for key, row in descriptions.items():
-        owner, agent = (str(row.get(k) or '').strip() for k in ('owner_text', 'agent_text'))
-        if len(str(row.get('owner_text') or '')) > 320:
-            errors.append('owner_text exceeds 320 characters: '+key)
-        normalized = [' '.join(text.split()).casefold() for text in (owner, agent)]
-        if any(sentence.casefold() in text for sentence in placeholders for text in normalized):
-            errors.append('placeholder description: '+key)
-        if normalized[0] and normalized[0] in normalized[1]:
-            errors.append('agent repeats owner description: '+key)
-        if row.get('kind') == 'function':
-            functions += 1
-            unresolved += any(text.startswith('unclear:') for text in normalized)
-    if unresolved * 100 > functions * 3:
-        errors.append('unclear function descriptions exceed 3%%: %d/%d' % (unresolved, functions))
-    return errors
-
-
-def check_map(index):
-    """Read-only gate. Reports are regenerated in an isolated temporary directory."""
-    errors = []
-    root = index['root']
-    try:
-        items = description_inventory(index)
-        descriptions = read_descriptions(root)
-        errors.extend(description_errors(descriptions))
-        for key in sorted(items.keys() - descriptions.keys()):
-            errors.append('missing description: '+key)
-        for key in sorted(descriptions.keys() - items.keys()):
-            errors.append('obsolete description: '+key)
-        for key in items.keys() & descriptions.keys():
-            row = descriptions[key]
-            if row['kind'] != items[key]['kind'] or not all((row.get(k) or '').strip() for k in ('owner_text', 'agent_text')):
-                errors.append('invalid/empty description: '+key)
-        from codemap_html import render, source_script, verify_html, validate_flow, page_data, data_script
-        flow = json.loads((root / 'docs/codemap/flow.json').read_text())
-        errors.extend(validate_flow(index, items, flow))
-        if not errors:
-            expected = render(index, items, descriptions, flow)
-            page = root / 'docs/codemap/map.html'
-            if page.exists() and page.read_text() != expected:
-                errors.append('stale map.html (run codemap_html.py)')
-            source_js = source_script(index)
-            sibling = root / 'docs/codemap/source-data.js'
-            if sibling.exists() and sibling.read_text(encoding='utf-8') != source_js:
-                errors.append('stale source-data.js (run codemap_html.py)')
-            data = page_data(index, items, descriptions, flow)
-            page_js = data_script(data)
-            from views.cards import markdown_card
-            from views.hooks import derive, table
-            hook_path = root/'docs/codemap/hooks.tsv'
-            if not hook_path.exists() or hook_path.read_text() != table(derive(index, data)):
-                errors.append('stale hooks.tsv (run codemap.py --hooks)')
-            for module in data['shape']['modules']:
-                card = root/('docs/codemap/cards/'+module+'.md')
-                if not card.exists() or card.read_text() != markdown_card(data, module):
-                    errors.append('stale card: '+module+' (run codemap.py --card all)')
-            sibling = root / 'docs/codemap/map-data.js'
-            if sibling.exists() and sibling.read_text() != page_js:
-                errors.append('stale map-data.js (run codemap_html.py)')
-            links = verify_html(expected, source_js, page_js)
-        else:
-            links = 0
-        with tempfile.TemporaryDirectory(prefix='codemap-check-') as tmp:
-            for path in write_reports(index, tmp).iterdir():
-                current = root / 'docs/codemap' / path.name
-                if not current.exists() or current.read_bytes() != path.read_bytes():
-                    errors.append('stale '+path.name+' (run codemap.py)')
-        counts = {kind: sum(i['kind'] == kind for i in items.values()) for kind in ('module','file','function','buffer')}
-        counts['function'] -= sum(s['kind'] == 'label' for s in index['symbols'])
-        counts['src_files'] = sum(p.startswith('src/') for p in index['files'])
-        counts['labels'] = sum(s['kind'] == 'label' for s in index['symbols'])
-        counts['unclear'] = sum(any((r.get(k) or '').lower().startswith('unclear:') for k in ('owner_text','agent_text')) for r in descriptions.values())
-        print('codemap %s: %s; links=%d; errors=%d' % ('FAIL' if errors else 'OK', ', '.join('%s=%d' % v for v in counts.items()), links, len(errors)))
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        errors.append(str(exc))
-        print('codemap FAIL: '+str(exc))
-    for error in errors[:30]:
-        print('  '+error)
-    if len(errors) > 30:
-        print('  ... %d more errors' % (len(errors)-30))
-    return int(bool(errors))
-
-
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('repo', nargs='?', type=Path, default=ROOT)
-    parser.add_argument('--check', action='store_true', help='fail on stale reports, page, or incomplete description/flow data')
-    parser.add_argument('--sizes', metavar='TAG', help='refresh compact size evidence from builds/TAG*')
-    parser.add_argument('--hooks', action='store_true', help='refresh hook boundary facts; optionally use local export call edges')
-    parser.add_argument('--card', metavar='MODULE', help='print a Markdown module card; all writes committed cards')
-    parser.add_argument('--routine', metavar='NAME', help='add a routine contract to --card MODULE')
-    args = parser.parse_args(argv)
-    index = build_index(args.repo, include_maps=False)
-    if args.sizes:
-        from views.shape import capture
-        capture(index, args.sizes)
-        return 0
-    if args.card:
-        from codemap_html import page_data
-        from views.cards import markdown_card, write_cards
-        data = page_data(index, description_inventory(index), read_descriptions(index['root']), json.loads((index['root']/'docs/codemap/flow.json').read_text()))
-        if args.card == 'all':
-            write_cards(index['root'], data)
-        elif args.card not in data['shape']['modules']:
-            parser.error('unknown module: '+args.card)
-        else:
-            print(markdown_card(data, args.card, args.routine), end='')
-        return 0
-    if args.hooks:
-        from codemap_html import page_data
-        from views.hooks import derive, table, summary
-        data = page_data(index, description_inventory(index), read_descriptions(index['root']), json.loads((index['root']/'docs/codemap/flow.json').read_text()))
-        rows = derive(index, data, use_export=True)
-        (index['root']/'docs/codemap/hooks.tsv').write_text(table(rows))
-        print(summary(rows))
-        return 0
-    if args.check:
-        return check_map(index)
-    out = write_reports(index)
-    print(json.dumps(dict(symbols=len(index['symbols']), calls=len(index['calls']), files=len(index['files']),
-                          resources=len(index['resources']), maps=len(index['maps']), out=str(out)), sort_keys=True))
+    """The generator, --check, --sizes, --hooks and --card are the gate's (gate/crates/codemap; D-proc-79, D-proc-81)."""
+    print('codemap.py is the indexing library of pack, ask, fragcheck and codemap_html; the code map itself is\n'
+          '  cd gate && cargo run --release -p gate -- codemap --check | --write | --sizes TAG | --hooks | --card MODULE',
+          file=sys.stderr)
+    return 2
 
 
 if __name__ == '__main__':

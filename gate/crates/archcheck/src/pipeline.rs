@@ -352,4 +352,19 @@ mod tests {
         assert!(got.wide.is_empty(), "{:?}", got.wide);
         assert!(got.covers("tests/emu_res.py"), "{:?}", got.py_literals);
     }
+
+    /// Pins the derived pipeline of the tree exactly: a new import into the build (or a dropped one) must update this
+    /// list on purpose, so a change to what counts as product is visible in review (048d follow-up).
+    #[test]
+    fn real_pipeline_is_pinned() {
+        let root = repo_root();
+        let got = files(&|p: &str| std::fs::read_to_string(root.join(p)).ok());
+        let want: BTreeSet<String> =
+            ["tools/build.py", "tools/build_c.py", "tools/fr_guards.py", "tools/fr_imports.py", "tools/xbe_add_section.py"]
+                .map(String::from)
+                .into();
+        assert_eq!(got.files, want);
+        assert_eq!(got.py_literals, BTreeSet::from(["emu_res.py".to_owned()]));
+        assert!(got.wide.is_empty(), "{:?}", got.wide);
+    }
 }

@@ -4,8 +4,8 @@ Run from any directory with Python 3 (stdlib only). No compiler, parser package 
 All generated maps are UTF-8, sorted deterministically and omit timestamps. Nothing commits or changes runtime code.
 
 ```sh
-python3 tools/ctx/codemap.py                    # regenerate the seven docs/codemap reports
-python3 tools/ctx/codemap.py /path/to/repo
+(cd gate && cargo run --release -p gate -- codemap --write)        # regenerate the docs/codemap reports, cards, hooks.tsv (Rust, gate/crates/codemap)
+(cd gate && cargo run --release -p gate -- codemap --root /path/to/repo --check)
 python3 tools/ctx/pack.py docs/modules/geaa.md --max-tokens 6000 -o /tmp/context.md
 python3 tools/ctx/ask.py 'Can the contrast pass reuse the quarter target?' --box 192.168.12.135
 python3 tools/ctx/ask.py 'Where is se_kalloc used?' --haiku
@@ -128,7 +128,7 @@ heading. Cards are the agent rendering and are committed for GitHub and briefs.
 
 ```sh
 python3 tools/ctx/codemap_html.py
-python3 tools/ctx/codemap.py --check
+(cd gate && cargo run --release -p gate -- codemap --check)
 python3 -m unittest discover -s tests/host
 python3 tools/ctx/refcheck.py
 ```
@@ -150,7 +150,8 @@ checks those anchors and referenced symbols, not diagram semantics.
 Refresh measured sizes only after the PM/gate builds all five variants:
 
 ```sh
-python3 tools/ctx/codemap.py --sizes TAG
+(cd gate && cargo run --release -p gate -- codemap --sizes TAG)
+(cd gate && cargo run --release -p gate -- --fix-codemap)    # or: build the five flavours of HEAD, capture, regenerate
 ```
 
 This reads builds/TAG{r,p,,s,pta}.{json,map,nm} and writes only sizes.tsv.
@@ -171,19 +172,19 @@ Call graphs show conservative lexical edges, separately distinguishing incoming
 hooks, outgoing retail calls and unresolved indirect dispatch. Frame diagrams
 show phase order and source branches; boxes within a phase are not a serial
 order, and split screen/mirrors may repeat windows. Numeric sorts use exact data.
-The Node verifier exercises the offline scripts using a dependency-free DOM;
-the Python parser separately checks local dependencies, links and source ranges.
+The Node verifier (`node tools/ctx/views/verify.js DIR`, manual) exercises the offline scripts using a dependency-free
+DOM; the Python parser separately checks local dependencies, links and source ranges.
 
-Use `python3 tools/ctx/codemap.py --card shadows` for a brief, or add
+Use `gate codemap --card shadows` (from gate/: `cargo run --release -p gate -- codemap --card shadows`) for a brief, or add
 `--routine shd_walk_begin` for its contract, source location, callers and callees.
-`--card all` writes all committed cards. Large sections have a short selection
+`codemap --write` writes all committed cards. Large sections have a short selection
 and an explicit link to the complete inventory; cards target 6,000 characters.
 Use `python3 tools/ctx/pack.py TICKET --module shadows` to include the complete
 card plus INVARIANTS instead of the older helper/module/resource excerpts.
 Multiple modules can follow --module, and the option can be repeated. The pack
 rejects an insufficient budget instead of truncating a card or invariant.
 
-`python3 tools/ctx/codemap.py --hooks` refreshes hooks.tsv. It reads only
+`gate codemap --hooks` refreshes hooks.tsv. It reads only
 functions.tsv entry/size and call xrefs.tsv when the local ignored re/export is
 present. It never reads decomp/. Containment uses the exported entry/size range;
 gaps stay unresolved. Without the export, committed containment and root paths

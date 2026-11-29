@@ -1,0 +1,404 @@
+//! The code map on the real tree and on fixtures: the checks of the retired `tests/host/test_codemap.py`,
+//! `test_codemap_agents.py` and `test_shape.py` (and the two report tests of `test_ctx_tools.py`), against the Rust
+//! port itself (nothing stubbed: each test runs the generator or the check on real or fixture input and mutates only
+//! that input).
+#![forbid(unsafe_code)]
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use codemap::check::{self, Data};
+use codemap::json::{self, Value};
+use codemap::{cards, descr, hooks, index, py, reports, shape};
+
+/// The synthetic checkout of `tests/host/test_ctx_tools.py` (a frame render module, a helper, timing hooks, a patch
+/// table, a map and the memory document).
+fn synthetic_tree(name: &str) -> PathBuf {
+    let d = tmp(name);
+    let put = |rel: &str, text: &str| {
+        let p = d.join(rel);
+        std::fs::create_dir_all(p.parent().expect("parent")).expect("dir");
+        std::fs::write(p, text).expect("write");
+    };
+    put(
+        "src/main.c",
+        "/* Synthetic frame render module. */\n#define HIDDEN static\nstatic unsigned char ring[16], spare[32];\nstatic unsigned char staging[64] __attribute__((aligned(8)));\nstruct header { unsigned data; };\n#ifdef TELEM\nstatic int alpha(int x)\n{\n    static unsigned char local_cache[4] = {0,1,2,3};\n    ring[0] = (unsigned char)x;\n    spare[0] += ring[1];\n    return beta(x);\n}\n#else\nstatic int alpha(int x) { return x; }\n#endif\nvoid parent(void) { alpha(3); }\nvoid alloc_boot(void)\n{\n    void *arena;\n    arena = MmAllocateContiguousMemoryEx(4096 * 2, 0, 0xffff, 4096, 4);\n}\nstatic int one(int x) { return x + 1; }\nstatic int two(int x) { return x + 1; }\nstatic int text_a(void) { return consume(\"abcd\"); }\nstatic int text_b(void) { return consume(\"efgh\"); }\nHIDDEN int hidden(void) { return 0; }\n#ifdef TELEM\n#include \"helper.c\"\n#endif\n",
+    );
+    put(
+        "src/helper.c",
+        "/* GPU push helper module. */\n#define GOR_SEAM 4\nstatic int beta(int x) { gown_begin(GOR_SEAM); return grandchild(x); }\nstatic int grandchild(int x) { return x * 2; }\n",
+    );
+    put("src/other.c", "static int beta(int x) { return x - 3; }\n");
+    put(
+        "src/asm/40_gpu_timing.asm",
+        "; Frame timing and hook entries\nGM_WB equ 0\nGM_POST equ 22\nGM_SCOPEA equ 23\nGM_SCOPEB equ 24\nGM_PRESENT equ 25\ngm_post:\n    push dword GM_POST\n    mov eax, [OCC_ring]\n    mov [OCC_spare], eax\n    inc dword [asm_ring]\n    lea ecx, [staging]\n    call OCC_parent\n    mov eax, [map_pool]\n    ret\nGM_THUNK gm_wb, GM_WB, 0x800e0\nasm_ring: times 8 dd 0\nasm_header:\n    dd 0, 0\n    dd 0, 0\nbare_ring resb 128\n",
+    );
+    put("src/asm/11_patch_table.asm", "; Runtime hooks\n    PATCH_D32 0x12345, 0, gm_post - (0x12344 + 5)\n");
+    put("builds/test.map", "-- Symbols\n00000000 00400000 OCC_ring\n00000010 00400010 OCC_parent\n00000020 00400020 map_pool\n");
+    put(
+        "docs/modules/memory.md",
+        "# Render target reuse\n\n## 1. The machinery\nAt POST `gm_post` executes, with `alpha`, `parent` and `seam_post` before HUD.\nThe scene view aliases the live backbuffer. Never sum aliased memory.\n\n## 2. The map\n| id / case | globals | size | memory | written | read | valid | active |\n|---|---|---|---|---|---|---|---|\n| quarter | target | 320x180 | 230 KB | POST | parent | POST to HUD | all |\n\n## 3. Reuse verdicts\nReuse quarter as contrast target only after its last reader.\n",
+    );
+    d
+}
+
+#[test]
+fn reports_deterministic_and_small_diagrams() {
+    let d = synthetic_tree("reports");
+    let first = reports::reports(&index::build(&d, None).expect("index"), check::GENERATOR).expect("reports");
+    let again = reports::reports(&index::build(&d, None).expect("index"), check::GENERATOR).expect("reports");
+    assert_eq!(first, again);
+    assert_eq!(first.len(), 7);
+    assert!(first["CALLS.tsv"].contains("caller\tcallee"));
+    assert!(first["MODULES.md"].contains("src/helper.c"));
+    for report in ["MODULES.md", "PIPELINE.md"] {
+        for diagram in first[report].split("```mermaid").skip(1) {
+            let content = diagram.split("```").next().unwrap_or("");
+            assert!(content.matches("[\"").count() <= 25, "{report}");
+        }
+    }
+    for title in ["render", "SEAM/GEAA", "culler", "telemetry", "governor"] {
+        assert!(first["PIPELINE.md"].contains(&format!("## {title}")), "{title}");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn duplicates_preserve_literals() {
+    let d = synthetic_tree("duplicates");
+    let helpers = &reports::reports(&index::build(&d, None).expect("index"), check::GENERATOR).expect("reports")["HELPERS.md"];
+    let dup = helpers.split("## Likely duplicates").nth(1).expect("duplicates section");
+    let groups: Vec<&str> = dup.lines().filter(|l| l.starts_with("- identical")).collect();
+    assert!(groups.iter().any(|g| g.contains("`one`") && g.contains("`two`")), "{dup}");
+    assert!(!groups.iter().any(|g| g.contains("`text_a`") && g.contains("`text_b`")), "{dup}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().expect("repository root")
+}
+
+/// The page data of the tree, built once per test binary.
+static DATA: LazyLock<Data> = LazyLock::new(|| check::load(&root()).expect("the tree's code map loads"));
+
+fn data() -> Data {
+    DATA.clone()
+}
+
+fn tmp(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("codemap-test-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).expect("temp dir");
+    d
+}
+
+fn verify_err(d: &Data) -> String {
+    match check::verify(d) {
+        Ok(n) => panic!("verify passed ({n} links) on mutated data"),
+        Err(e) => e,
+    }
+}
+
+#[test]
+fn fresh_complete_map() {
+    let o = check::check(&root());
+    assert!(o.ok, "{}", o.lines.join("\n"));
+    assert!(o.lines[0].starts_with("codemap OK:"), "{}", o.lines[0]);
+    assert!(!o.stale_sizes);
+}
+
+#[test]
+fn artifact_links_and_embedded_code() {
+    let d = &*DATA;
+    let links = check::verify(d).expect("verify");
+    assert!(links > d.recs.list.len(), "{links} links for {} records", d.recs.list.len());
+    for r in d.recs.list.iter().filter(|r| r.kind == "function") {
+        let f = r.file.as_deref().expect("function file");
+        let source = py::splitlines(&d.ix.files[f].text);
+        assert!(r.line >= 1 && r.end <= source.len() && r.line <= r.end, "{}", r.id);
+        assert!(!source[r.line - 1..r.end].is_empty(), "{}", r.id);
+    }
+}
+
+#[test]
+fn dead_data_arrow_is_rejected() {
+    let mut d = data();
+    let to = d.flow.get_mut("edges").and_then(|e| e.idx_mut(0)).and_then(|e| e.get_mut("to")).expect("a flow edge");
+    *to = Value::Str("missing-phase".into());
+    let e = verify_err(&d);
+    assert!(e.contains("dead map links") && e.contains("phase:missing-phase"), "{e}");
+}
+
+#[test]
+fn each_view_rejects_missing_symbols() {
+    for kind in ["call", "branch", "memory", "operation", "unknown", "chart"] {
+        let mut d = data();
+        let v = &mut d.views;
+        match kind {
+            "call" => v.edges[0].target = "missing-symbol".into(),
+            "branch" => {
+                v.branches.iter_mut().find(|(_, rows)| !rows.is_empty()).expect("a branch").1[0].taken.push("missing-symbol".into());
+            }
+            "memory" => v.memory[0].allocated.push(codemap::model::MemSite {
+                symbol: "missing-symbol".into(),
+                file: String::new(),
+                line: 0,
+                badges: vec![],
+            }),
+            "operation" => v.operations[0].buffers.push("missing-symbol".into()),
+            "unknown" => v.unknown[0] = "missing-symbol".into(),
+            _ => v.charts.iter_mut().find(|(c, _)| c == "frame").expect("frame chart").1[0][0] = "missing-symbol".into(),
+        }
+        let e = verify_err(&d);
+        assert!(e.contains("dead map links") && e.contains("missing-symbol"), "{kind}: {e}");
+    }
+}
+
+#[test]
+fn truncated_function_source_is_rejected() {
+    let mut d = data();
+    let r = d.recs.list.iter_mut().find(|r| r.kind == "function").expect("a function");
+    r.end = py::splitlines(&DATA.ix.files[r.file.as_deref().expect("file")].text).len() + 1;
+    assert!(verify_err(&d).contains("missing/truncated source"));
+}
+
+#[test]
+fn missing_module_shape_fails() {
+    let mut d = data();
+    d.shape.modules.retain(|(m, _)| m != "shadows");
+    assert!(verify_err(&d).contains("no shape data"));
+}
+
+fn fixture_index(sources: &[(&str, &str)]) -> index::Index {
+    let s: BTreeMap<String, String> = sources.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+    index::build(&root(), Some(&s)).expect("fixture index")
+}
+
+#[test]
+fn buffers_are_named_storage_not_registers_temporaries_or_calls() {
+    let ix = fixture_index(&[
+        (
+            "src/map_fixture.c",
+            "static void *saved;\nstatic void *buffer_ptr;\nvoid allocate(void) {\n    void *temporary = malloc(16);\n    malloc(32);\n    saved = malloc(64);\n    saved = malloc(128);\n    buffer_ptr = malloc(256);\n}\nvoid other_scope(void) { void *scratch = malloc(8); }\n",
+        ),
+        ("src/map_other.c", "void unrelated(void) {\n    static char scratch[16];\n}\n"),
+        (
+            "src/map_fixture.asm",
+            "named: dd 0\nstart:\n    call salloc\n    mov edi, eax\n    call salloc\n    mov [edi], eax\n    call salloc\n    mov [named], eax\n    call salloc\n    mov [named], eax\n    ret\n",
+        ),
+    ]);
+    let res: Vec<(&str, &str)> = ix.resources.iter().map(|r| (r.file.as_str(), r.name.as_str())).collect();
+    let set: BTreeSet<(&str, &str)> = res.iter().copied().collect();
+    let want = BTreeSet::from([
+        ("src/map_fixture.c", "saved"),
+        ("src/map_fixture.c", "buffer_ptr"),
+        ("src/map_other.c", "scratch"),
+        ("src/map_fixture.asm", "named"),
+    ]);
+    assert_eq!(set, want);
+    assert_eq!(res.len(), set.len());
+    let mut alloc: Vec<&str> = ix.resources.iter().filter(|r| r.kind.starts_with("allocation")).map(|r| r.name.as_str()).collect();
+    alloc.sort_unstable();
+    assert_eq!(alloc, ["named", "saved"]);
+}
+
+#[test]
+fn allocation_result_cannot_cross_call_branch_or_return_register_overwrite() {
+    for barrier in ["call unrelated", "jmp elsewhere", "mov eax, 0", "ret"] {
+        let asm = format!("start:\n    call salloc\n    {barrier}\n    mov [OCC_saved], eax\n");
+        let ix = fixture_index(&[("src/map_fixture.c", "static void *saved;\n"), ("src/map_fixture.asm", &asm)]);
+        assert!(!ix.resources.iter().any(|r| r.kind.starts_with("allocation")), "{barrier}");
+    }
+    // the same shape without a barrier is an allocation (the fixture can fail)
+    let ix = fixture_index(&[
+        ("src/map_fixture.c", "static void *saved;\n"),
+        ("src/map_fixture.asm", "start:\n    call salloc\n    mov [OCC_saved], eax\n"),
+    ]);
+    assert!(ix.resources.iter().any(|r| r.kind.starts_with("allocation")));
+}
+
+#[test]
+fn measured_partition_and_coverage() {
+    let r = root();
+    let m = shape::read_sizes(&r).expect("sizes.tsv");
+    let names: Vec<String> = descr::modules(&r).expect("modules").into_iter().map(|(m, _)| m).collect();
+    assert_eq!(shape::attribution_errors(&m, &names), Vec::<String>::new());
+    let b = m.build("release").expect("release");
+    assert_eq!(b.spans.iter().map(|s| s.bytes).sum::<i128>(), b.num("used"));
+    // the committed release evidence, pinned as test_shape.py pinned it
+    assert_eq!(b.spans.iter().map(|s| s.bytes).sum::<i128>(), 448_992);
+    assert_eq!(b.num("capacity"), 450_560);
+    // every span's evidence (the page links docs/codemap/sizes.tsv#L<line>) exists and names that span
+    let evidence = r.join(shape::SIZES);
+    assert!(evidence.is_file(), "{}", evidence.display());
+    let rows: Vec<String> = py::read_text(&evidence).expect("sizes.tsv").lines().map(str::to_owned).collect();
+    for s in &b.spans {
+        assert!(rows.get(s.line - 1).is_some_and(|l| l.contains(&s.name)), "evidence line {} for {}", s.line, s.name);
+    }
+    let mut low = m.clone();
+    for (n, b) in &mut low.builds {
+        if n == "release" {
+            for s in &mut b.spans {
+                if s.module == "culler" {
+                    s.module = "unattributed".into();
+                }
+            }
+        }
+    }
+    assert!(shape::attribution_errors(&low, &names).contains(&"release attribution coverage below 90%".to_owned()));
+    let mut gap = m.clone();
+    gap.builds.iter_mut().find(|(n, _)| n == "release").expect("release").1.spans[0].bytes += 1;
+    assert!(shape::attribution_errors(&gap, &names).iter().any(|e| e.contains("partition")));
+}
+
+#[test]
+fn size_table_round_trip_keeps_partitions_and_row_links() {
+    let m = shape::read_sizes(&root()).expect("sizes.tsv");
+    let d = tmp("sizes");
+    std::fs::create_dir_all(d.join("docs/codemap")).expect("dir");
+    let text = shape::sizes_text(&m);
+    std::fs::write(d.join(shape::SIZES), &text).expect("write");
+    let again = shape::read_sizes(&d).expect("re-read");
+    assert_eq!(m, again);
+    let rows: Vec<&str> = text.lines().collect();
+    for (_, b) in &again.builds {
+        assert_eq!(b.spans.iter().map(|s| s.bytes).sum::<i128>(), b.num("used"));
+        for s in &b.spans {
+            assert!(rows[s.line - 1].contains(&s.name), "{} not on line {}", s.name, s.line);
+        }
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn capture_reads_builds_and_writes_only_compact_input() {
+    let d = tmp("capture");
+    for sub in ["builds", "docs/modules", "docs/codemap"] {
+        std::fs::create_dir_all(d.join(sub)).expect("dir");
+    }
+    std::fs::write(d.join("docs/modules/modules.json"), r#"{"fixture": ["src/fixture.*"]}"#).expect("modules");
+    std::fs::create_dir_all(d.join("src")).expect("src");
+    std::fs::write(d.join("src/fixture.c"), "void unit(void) {}\n").expect("source");
+    for (suffix, flavour) in [("r", "release"), ("p", "playtest"), ("", "telem"), ("s", "study"), ("pta", "ptagent")] {
+        let stem = d.join(format!("builds/test{suffix}"));
+        let manifest = format!(
+            r#"{{"flags": {{"flavour": "{flavour}"}}, "cave_used": 32, "cave_size": 64, "asm_used": 8, "occ_size": 16, "commit": "fixture"}}"#
+        );
+        std::fs::write(stem.with_extension("json"), manifest).expect("json");
+        std::fs::write(stem.with_extension("map"), "00000010  OCC_OFF\nSection .text\n00000000 003B5000 unit\n").expect("map");
+        std::fs::write(stem.with_extension("nm"), "003b5010 T unit\n").expect("nm");
+    }
+    let wrote = check::write_sizes(&d, "test", None).expect("capture");
+    assert_eq!(wrote.len(), 1);
+    let m = shape::read_sizes(&d).expect("read back");
+    let builds: BTreeSet<&str> = m.builds.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(builds, BTreeSet::from(["release", "playtest", "telem", "study", "ptagent"]));
+    let listed: Vec<PathBuf> = std::fs::read_dir(d.join("docs/codemap")).expect("ls").flatten().map(|e| e.path()).collect();
+    assert_eq!(listed, [d.join(shape::SIZES)]);
+    assert_eq!(m.build("release").expect("release").spans.iter().map(|s| s.bytes).sum::<i128>(), 32);
+    // a separate builds directory (the --fix-codemap worktree) reads the same files
+    let elsewhere = tmp("capture-builds");
+    std::fs::rename(d.join("builds"), elsewhere.join("b")).expect("move builds");
+    std::fs::remove_file(d.join(shape::SIZES)).expect("rm");
+    check::write_sizes(&d, "test", Some(&elsewhere.join("b"))).expect("capture from a builds dir");
+    assert_eq!(shape::read_sizes(&d).expect("read"), m);
+    let _ = std::fs::remove_dir_all(&d);
+    let _ = std::fs::remove_dir_all(&elsewhere);
+}
+
+#[test]
+fn cards_are_small_complete_renderings_and_can_add_contract() {
+    let d = &*DATA;
+    for (m, text) in check::all_cards(d).expect("cards") {
+        assert!(py::len(&text) < 6000, "{m}");
+        let committed = py::read_text(&root().join(format!("docs/codemap/cards/{m}.md"))).expect("committed card");
+        assert_eq!(text, committed, "{m}");
+    }
+    let text = cards::card(&d.recs, &d.views, &d.shape, "shadows", Some("shd_walk_begin")).expect("contract");
+    for marker in ["## Contract: shd_walk_begin", "- Callers:", "- Callees:", "shd_S", "64 B"] {
+        assert!(text.contains(marker), "{marker}");
+    }
+    assert_ne!(text, cards::card(&d.recs, &d.views, &d.shape, "shadows", None).expect("card"));
+}
+
+#[test]
+fn offline_hooks_keep_paths_and_detect_tree_change() {
+    let d = &*DATA;
+    let committed = hooks::read_hooks(&d.ix.root).expect("hooks.tsv");
+    // offline (use_export false): the derivation never reads re/export, and still reproduces the committed table
+    let (text, _) = check::hooks_text(d, false).expect("derive");
+    assert_eq!(text, hooks::table(&committed));
+    let mut changed = data();
+    let id = changed.flow.get_mut("phases").and_then(|p| p.idx_mut(0)).and_then(|p| p.get_mut("id")).expect("a phase");
+    *id = Value::Str("new-setup".into());
+    assert_ne!(check::hooks_text(&changed, false).expect("derive").0, text);
+    let path = |r: &hooks::Row| r.get("stock_path").cloned().unwrap_or_default();
+    assert!(committed.iter().any(|r| !path(r).is_empty()));
+    assert!(committed.iter().all(|r| path(r).split(" -> ").count() <= 4));
+    assert_eq!(committed.iter().filter(|r| r.get("module").map(String::as_str) == Some("shadows")).count(), 9);
+}
+
+fn figures() -> Vec<(String, Value)> {
+    let r = root();
+    descr::modules(&r)
+        .expect("modules")
+        .into_iter()
+        .map(|(m, _)| {
+            let v = json::parse(&py::read_text(&r.join(format!("docs/codemap/figures/{m}.json"))).expect("figure")).expect("json");
+            (m, v)
+        })
+        .collect()
+}
+
+fn figure_mut<'a>(figs: &'a mut [(String, Value)], module: &str) -> &'a mut Value {
+    &mut figs.iter_mut().find(|(m, _)| m == module).expect("module figure").1
+}
+
+#[test]
+fn all_figure_claims_have_current_source_anchors() {
+    let figs = figures();
+    assert_eq!(shape::validate_figures(&DATA.ix, &figs).expect("validate"), Vec::<String>::new());
+    for (m, spec) in &figs {
+        if spec.get("skip").truthy() {
+            assert!(["stock", "hal", "gate"].contains(&m.as_str()), "{m} skips its figure");
+        } else {
+            let kinds: Vec<&str> = spec.get("figures").arr().iter().map(|f| f.get("kind").str()).collect();
+            assert!(kinds.contains(&"pipeline") && kinds.contains(&"comparison"), "{m}");
+        }
+    }
+}
+
+#[test]
+fn deleted_symbol_or_address_in_a_figure_fails() {
+    for (key, value) in [("symbol", "not_a_real_shape_symbol"), ("address", "0xDEADBEEF")] {
+        let mut figs = figures();
+        let c = figure_mut(&mut figs, "shadows")
+            .get_mut("figures")
+            .and_then(|f| f.idx_mut(0))
+            .and_then(|f| f.get_mut("nodes"))
+            .and_then(|n| n.idx_mut(0))
+            .and_then(|n| n.get_mut("citations"))
+            .and_then(|c| c.idx_mut(0))
+            .expect("a node citation");
+        if let Value::Obj(o) = c {
+            o.retain(|(k, _)| k != key);
+            o.push((key.to_owned(), Value::Str(value.to_owned())));
+        }
+        assert!(!shape::validate_figures(&DATA.ix, &figs).expect("validate").is_empty(), "{key}");
+    }
+}
+
+#[test]
+fn changed_caption_evidence_fails() {
+    let mut figs = figures();
+    let t = figure_mut(&mut figs, "memory")
+        .get_mut("figures")
+        .and_then(|f| f.idx_mut(0))
+        .and_then(|f| f.get_mut("citations"))
+        .and_then(|c| c.idx_mut(0))
+        .and_then(|c| c.get_mut("text"))
+        .expect("a caption citation");
+    *t = Value::Str("a deleted source line".into());
+    assert_ne!(shape::validate_figures(&DATA.ix, &figs).expect("validate"), [] as [std::string::String; 0]);
+}

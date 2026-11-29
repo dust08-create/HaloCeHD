@@ -14,7 +14,7 @@ No runtime buffers or stock game hooks. Tools consume local builds/captures and 
 ## Does NOT own
 
 Console bridge/worker runtime and owner journals are local infrastructure.
-Generated `docs/codemap` artifacts derive from source plus authored descriptions/flow; regenerate them rather than editing snapshots.
+Generated `docs/codemap` artifacts derive from source plus authored descriptions/flow; the gate module generates and checks them (`gate codemap --write`), never edit the snapshots.
 
 ## Entry points and who calls them
 
@@ -31,8 +31,8 @@ Release cave bytes: zero; these are host tools. Per-frame GPU work: no runtime p
 
 - D-proc-29: use HaloCeHD and its Issues as the repository source of truth; keep owner journals local and README blank until public V2. [no check yet]
 - D-proc-31: keep invariants concise, living module documents current and generated maps synchronized; clean and verify the repository before pushing. [no check yet]
-- D-proc-36 / D-proc-37: the code map is a bespoke tool (call graph, frame flow, memory, shape page); agents get the same data as text cards; paths into stock code are facts (addresses, names, preserved registers), never decompiled code. Keep engineering overviews at most 320 characters and distinct from contracts; preserve complete description coverage and fresh offline artifacts. [check: tools/ctx/codemap.py --check]
-- Keep generated seam tables and code maps synchronized and authored file references resolvable. [check: tests/host/test_generated_in_sync.py]
+- D-proc-36 / D-proc-37: the code map is a bespoke tool (call graph, frame flow, memory, shape page); agents get the same data as text cards; paths into stock code are facts (addresses, names, preserved registers), never decompiled code. Keep engineering overviews at most 320 characters and distinct from contracts; preserve complete description coverage and fresh offline artifacts. [check: gate codemap]
+- Keep generated seam tables and code maps synchronized and authored file references resolvable. [check: gate seam_gen, refcheck, re lint, codemap]
 
 ## Design
 
