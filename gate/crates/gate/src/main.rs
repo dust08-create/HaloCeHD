@@ -585,7 +585,7 @@ fn report(rows: &mut [Row], o: &Opts, t0: Instant, logdir: &Path) -> bool {
     nf == 0
 }
 
-/// The wall limit as people say it: "20 min", "90 s".
+/// The wall limit as people say it: "10 min", "90 s".
 fn wall_text(secs: u64) -> String {
     if secs >= 60 && secs.is_multiple_of(60) { format!("{} min", secs / 60) } else { format!("{secs} s") }
 }
