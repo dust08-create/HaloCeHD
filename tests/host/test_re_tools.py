@@ -266,6 +266,10 @@ class NameLedgerTests(unittest.TestCase):
         result = run(QUERY, 'lint')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('named stock symbols covered', result.stdout)
+        with mock.patch.dict(os.environ, H720_GATE=str(self.root/'absent')):
+            result = run(QUERY, 'lint')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('build it: cargo build --release -p gate', result.stderr)
 
     def test_diagnostic_readers_use_canonical_names_and_kinds(self):
         rows = [self.row, dict(self.row, addr='0x00185200', name='interior', kind='label'),

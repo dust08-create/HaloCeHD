@@ -72,6 +72,8 @@ fn unquote(s: &str) -> String {
     while i < b.len() {
         if b[i] == b'%'
             && i + 2 < b.len()
+            && b[i + 1].is_ascii_hexdigit()
+            && b[i + 2].is_ascii_hexdigit()
             && let Some(v) = std::str::from_utf8(&b[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok())
         {
             out.push(v);
@@ -652,6 +654,18 @@ mod tests {
 
     fn f(s: &str, l: usize, t: &str) -> (String, usize, String) {
         (s.to_owned(), l, t.to_owned())
+    }
+
+    /// `urllib.parse.unquote`: only two hex digits decode; `%+1`, `%-1`, `% 1` stay literal (048g review).
+    #[test]
+    fn unquote_decodes_only_two_hex_digits() {
+        assert_eq!(unquote("ga%74e.md"), "gate.md");
+        assert_eq!(unquote("a%2Fb"), "a/b");
+        for s in ["%+1x", "%-1x", "% 1x", "%g1", "%1", "%"] {
+            assert_eq!(unquote(s), s);
+        }
+        assert_eq!(unquote("%e2%82%acx"), "\u{20ac}x");
+        assert_eq!(unquote("%ffx"), "\u{fffd}x");
     }
 
     #[test]
