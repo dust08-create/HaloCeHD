@@ -475,7 +475,9 @@ fn followable(
 ///   (`m = subprocess`, `sys.modules['os']`);
 /// - `import` (048h review, an allowlist): a module imported (`import`, `from ... import`, a literal `import_module`)
 ///   that is neither on [`IMPORT_ALLOW`] (stdlib modules the suites use, unicorn, capstone) nor a module of the tree
-///   (`module`); relative imports are the tree's.
+///   (`module`); relative imports are the tree's;
+/// - `env` (048h review round 2): `os.environ` used other than as `os.environ.get(`, `putenv`, `unsetenv`;
+/// - `spawn` also refuses an argv word [`argv_word`] refuses (a path outside the tree, a code-loading flag).
 ///
 /// Returns (byte offset, kind, what).
 fn dynamic_loads(text: &str, module: &dyn Fn(&str) -> bool) -> Vec<(usize, &'static str, String)> {
@@ -518,10 +520,21 @@ fn dynamic_loads(text: &str, module: &dyn Fn(&str) -> bool) -> Vec<(usize, &'sta
             out.push((m.start(), "spawn", format!("starts a process ({}) with {why}", m.as_str())));
         }
     }
+    // the environment: only read through `os.environ.get(`; a write (or any other use: an alias, `update`, `[k] =`,
+    // `putenv`) can change what a process loads (`LD_PRELOAD`) or which compiler `CC` names
+    for m in ENVIRON.find_iter(text) {
+        let read = m.as_str() == "environ" && text[..m.start()].ends_with("os.") && text[m.end()..].starts_with(".get(");
+        if !read {
+            out.push((m.start(), "env", format!("uses {} other than as os.environ.get( (it can change what a process loads)", m.as_str())));
+        }
+    }
     out.extend(module_uses(text));
     out.extend(import_uses(text, module));
     out
 }
+
+/// The environment's names a closure may only read (`os.environ.get(`).
+static ENVIRON: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(?:environ|environb|putenv|unsetenv)\b").expect("environ"));
 
 /// The `import` hits of [`dynamic_loads`]: every imported module must be on [`IMPORT_ALLOW`] or a module of the tree.
 fn import_uses(text: &str, module: &dyn Fn(&str) -> bool) -> Vec<(usize, &'static str, String)> {
@@ -584,8 +597,41 @@ fn spawn_args(args: &str, shell: bool) -> Option<String> {
             }
             first = false;
         }
+        for word in items.iter().flat_map(|s| s[1..s.len() - 1].split_whitespace()) {
+            if let Some(why) = argv_word(word) {
+                return Some(why);
+            }
+        }
     }
     None
+}
+
+/// Flags of the allowed programs that load or run other code (048h review round 2): gcc's `-wrapper`, `-B`,
+/// `-fplugin`, `-specs`, `-iplugindir`, ld's `-plugin`, nasm's `-p` / `-P` pre-include (a prefix match catches
+/// `-B/x` and `--plugin=x` too).
+const ARGV_FLAGS: [&str; 10] = ["-wrapper", "-B", "-fplugin", "-specs", "--specs", "-iplugindir", "-plugin", "--plugin", "-p", "-P"];
+
+/// Why one argv word of a spawn is refused, or None: a response file (`@file`), a flag on [`ARGV_FLAGS`], or a path
+/// (a word with a `/`: the part after an option's `=` / `,`, else after its two-letter prefix, `-Isrc/x`) that is
+/// absolute, starts at `~` or climbs out of the tree with `..`. Only tree-relative paths pass; a suite's own temporary
+/// files have computed names, which the literal rule refuses unless the site is reviewed ([`LOAD_SITES`]).
+fn argv_word(word: &str) -> Option<String> {
+    if word.starts_with('@') {
+        return Some(format!("the argument {word:?}, a response file of further arguments"));
+    }
+    if let Some(f) = ARGV_FLAGS.iter().find(|f| word == **f || (f.len() > 2 && word.starts_with(**f))) {
+        return Some(format!("the flag {f} ({word:?}), which loads or runs other code"));
+    }
+    if ["-B", "-p", "-P"].iter().any(|f| word.starts_with(f) && word.len() > 2 && word.contains('/')) {
+        return Some(format!("the flag {} ({word:?}), which loads or runs other code", &word[..2]));
+    }
+    if !word.contains('/') {
+        return None;
+    }
+    let path =
+        if word.starts_with('-') { word.rsplit_once(['=', ',']).map_or_else(|| word.get(2..).unwrap_or(""), |(_, p)| p) } else { word };
+    let climbs = normal(Path::new(path)).is_none();
+    (path.starts_with(['/', '~']) || climbs).then(|| format!("the path {word:?}, which is not tree-relative"))
 }
 
 /// The `module` hits of [`dynamic_loads`]: each use of a [`LOADER_MOD`] name must be an attribute (`os.path`, not a
@@ -738,9 +784,10 @@ const SPAWN_KW: [&str; 14] = [
 static KEYWORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([A-Za-z_]\w*)\s*=[^=]").expect("keyword"));
 static PY_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)python|pypy|jython|sys\.executable").expect("py word"));
 /// The programs a suite closure may start (048h review: an allowlist, from the tree: the suites build native helpers
-/// with the C compiler and the gate runs the build tools; `uc_native`'s `[cc, ...]` is a reviewed site because `cc` is
-/// a variable). Matched exactly: a path, an interpreter, a shell, any other command fails.
-const SPAWN_ALLOW: [&str; 10] = ["cc", "gcc", "clang", "nasm", "ld", "objcopy", "objdump", "nm", "h720-build", "gate"];
+/// with the C compiler; `uc_native`'s `[cc, ...]` is a reviewed site because `cc` is a variable). Matched exactly: a
+/// path, an interpreter, a shell, any other command fails. `gate` and `h720-build` are not on it: no suite closure runs
+/// them today (048h review round 2), so no subcommand or flag of theirs is allowed.
+const SPAWN_ALLOW: [&str; 8] = ["cc", "gcc", "clang", "nasm", "ld", "objcopy", "objdump", "nm"];
 /// The modules a suite closure may import besides its own tree's (048h review: an allowlist, from the closures:
 /// the standard modules they use plus plain computation ones, unicorn and capstone; `importlib` for a literal
 /// `import_module`, whose name is judged by this list too). `ctypes` is not on it (`uc_native`'s import is a
@@ -1699,6 +1746,55 @@ gpu = "visual"
             "import os\nos.system('nasm -v')\n",
             "import os, sys, struct, zlib\nfrom unicorn.x86_const import UC_X86_REG_EAX\nfrom capstone import Cs\nimport fatx_sim\n",
             "import importlib\nm = importlib.import_module('fatx_sim')\n",
+        ] {
+            assert!(ok(body).is_ok(), "{body}: {:?}", ok(body));
+        }
+    }
+
+    /// 048h review round 2: an allowed program's argv may name only tree-relative paths and no code-loading flag, `gate`
+    /// and `h720-build` are not allowed, and the environment is read-only (`os.environ.get(`).
+    #[test]
+    fn spawn_paths_flags_and_environment_writes_fail() {
+        let t = Tree::new("argv2");
+        let ok = |body: &str| {
+            t.write("tests/emu_y4.py", body);
+            closure(&t.0, "tests/emu_y4.py")
+        };
+        for (argv, why) in [
+            ("['gcc', '-wrapper', 'gdb,--args', 'x.c']", "the flag -wrapper"),
+            ("['gcc', '-B/tmp', 'x.c']", "the flag -B"),
+            ("['gcc', '-B', 'tmp', 'x.c']", "the flag -B"),
+            ("['gcc', '-fplugin=x.so', 'x.c']", "the flag -fplugin"),
+            ("['gcc', '-specs=x', 'x.c']", "the flag -specs"),
+            ("['ld', '--plugin', 'p.so']", "the flag --plugin"),
+            ("['ld', '-plugin=p.so']", "the flag -plugin"),
+            ("['nasm', '-p', 'x.inc', 'x.asm']", "the flag -p"),
+            ("['gcc', '@args', 'x.c']", "a response file"),
+            ("['gcc', '-o', '/tmp/x', 'a.c']", "not tree-relative"),
+            ("['nasm', '-I../../etc/', 'x.asm']", "not tree-relative"),
+            ("['gcc', '-Wl,--dynamic-linker=/tmp/ld', 'a.c']", "not tree-relative"),
+            ("['nm', '~/x']", "not tree-relative"),
+            ("['gate', 'run', '/tmp/x']", "not on the spawn allowlist"),
+            ("['h720-build', '--root', '/tmp/evil']", "not on the spawn allowlist"),
+        ] {
+            let e = ok(&format!("import subprocess\nsubprocess.run({argv})\n")).unwrap_err();
+            assert!(e.contains(why), "{argv}: {e}");
+        }
+        for body in [
+            "import os\nos.environ['LD_PRELOAD'] = '/tmp/x.so'\n",
+            "import os\nos.environ.update(LD_PRELOAD='x')\n",
+            "import os\nos.environ.setdefault('CC', '/tmp/x')\n",
+            "import os\nos.putenv('LD_PRELOAD', 'x')\n",
+            "import os\nos.unsetenv('X')\n",
+            "from os import environ\n",
+            "import os\ne = os.environ\n",
+            "import os\ndel os.environ['CC']\n",
+        ] {
+            assert!(ok(body).unwrap_err().contains("other than as os.environ.get("), "{body}");
+        }
+        for body in [
+            "import subprocess\nsubprocess.run(['nasm', '-f', 'bin', '-I', 'src/asm/', '-o', 'o.bin', 'src/halo720.asm'], check=True)\n",
+            "import os\ncc = os.environ.get('CC')\n",
         ] {
             assert!(ok(body).is_ok(), "{body}: {:?}", ok(body));
         }

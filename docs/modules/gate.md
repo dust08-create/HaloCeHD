@@ -30,7 +30,7 @@ Release cave bytes: zero; host tool. Per-frame GPU work: no runtime pass. Wall: 
 
 - D-proc-78: the gate checks architecture compliance on the changed code within a 20 min wall; behaviour is proven on hardware. [check: gate wall limit]
 - D-proc-79: the gate is Rust, no new Python, nothing bypasses the borrow checker (`forbid(unsafe_code)`, clippy pedantic). [check: gate selfcheck]
-- D-proc-81: host tooling is Rust, console code is C or assembly; no new Python or host script, the Python baseline only shrinks. [check: gate lang]
+- D-proc-81: host tooling is Rust, console code is C or assembly; no new Python or host script, host scripts (Python, shell, Makefiles, CI run values) only shrink, the Python baseline only shrinks. [check: gate lang]
 - D-arch-2: every source file has one module owner and the code map stays fresh. [check: gate codemap]
 - D-proc-78 (#48, 048f): an emulator suite runs in the gate only when it guards what the console cannot recover from or report; every `tests/emu_*.py` is classified KEEP or STRIP once, KEEP runs on its modules' changes, cached by product fingerprint, and anything unclassified or underivable fails closed. [check: gate emu table, gate/crates/gate/src/emu.rs]
 - D-proc-81 (#48, 048g): a ported check keeps the Python's verdicts, messages and counts, proven on main and on injected faults before the Python is deleted. [check: gate tests, gate/crates/checks]
