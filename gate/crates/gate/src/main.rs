@@ -254,7 +254,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     let product: Vec<&String> = changed.iter().filter(|f| git::is_product(f, &pipeline)).collect();
     let mut sides = Vec::new();
     if !o.builds {
-        rows.push(Row::new("builds", Verdict::Skip, "--no-builds"));
+        rows.push(Row::new("builds", Verdict::Skip, format!("--no-builds ({} product file(s) changed)", product.len())));
     } else if product.is_empty() {
         rows.push(Row::new(
             "builds",
