@@ -5,22 +5,26 @@
 //!        gate --fix-codemap [-j N]
 //!        gate check alloc|stack|hotpath|selfcheck [--root DIR] [--dump]
 //!        gate codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]
+//!        gate emu-list [--root DIR]
+//!        gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR
 //!
 //! See gate/README.md for the checks and when each runs.
 #![forbid(unsafe_code)]
 
 mod builds;
+mod emu;
 mod git;
 mod lang;
 mod runner;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use runner::{Job, Row, Verdict};
 
-const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck [--root DIR] [--dump]\n       gate codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]";
+const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck [--root DIR] [--dump]\n       gate codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR";
 /// D-proc-78: 20 min hard wall limit.
 const WALL_SECS: u64 = 20 * 60;
 
@@ -317,6 +321,145 @@ fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec
     Ok(jobs)
 }
 
+/// The emulator suites this change runs (`gate/emu_suites.toml`, `crate::emu`), each with the file that selected it. A
+/// table that does not load, or a suite whose helpers cannot be derived, is a FAIL row (fail closed); a KEEP suite
+/// the change does not touch is a SKIP row; the STRIP suites are one SKIP row (they run in `tests/run_all.py`).
+fn emu_plan(
+    tree: &Path,
+    changed: &[String],
+    product: &dyn Fn(&str) -> bool,
+    pipeline: &dyn Fn(&str) -> bool,
+    rows: &mut Vec<Row>,
+) -> Vec<(emu::Suite, String)> {
+    let (table, modules) = match emu::load(tree) {
+        Ok(x) => x,
+        Err(e) => {
+            rows.push(Row::new("emu table", Verdict::Fail, e));
+            return vec![];
+        }
+    };
+    let mut closures = Vec::new();
+    let mut broken = BTreeSet::new();
+    for s in &table.keep {
+        match emu::closure(tree, &s.file()) {
+            Ok(c) => closures.push(c),
+            Err(e) => {
+                rows.push(Row::new(format!("emu {}", s.name), Verdict::Fail, e));
+                broken.insert(s.name.clone());
+                closures.push(BTreeSet::new());
+            }
+        }
+    }
+    rows.push(Row::new(
+        "emu strip",
+        Verdict::Skip,
+        format!("{} suite(s) in the weekly tier, tests/run_all.py ({TABLE})", table.strip.len(), TABLE = emu::TABLE),
+    ));
+    let picked = emu::select(&table, &modules, &closures, changed, product, pipeline);
+    let n = picked.iter().filter(|p| p.is_some()).count();
+    rows.push(Row::new(
+        "emu table",
+        Verdict::Pass,
+        format!("{} KEEP, {} STRIP, every tests/emu_*.py classified; {n} KEEP suite(s) selected", table.keep.len(), table.strip.len()),
+    ));
+    let mut out = Vec::new();
+    for (s, why) in table.keep.into_iter().zip(picked) {
+        if broken.contains(&s.name) {
+            continue;
+        }
+        match why {
+            Some(w) => {
+                println!("emu {}: selected by {w}; flavours {}", s.name, s.flavours.join(", "));
+                out.push((s, w));
+            }
+            None => rows.push(Row::new(
+                format!("emu {}", s.name),
+                Verdict::Skip,
+                format!("no change to modules {} or its helpers", s.modules.join(", ")),
+            )),
+        }
+    }
+    out
+}
+
+/// The lang row (D-proc-81) of the range; its extra lines are printed.
+fn lang_row(root: &Path, mb: &str, head: &str, head_pipeline: &[Option<String>]) -> Row {
+    match lang::run(root, mb, head, head_pipeline) {
+        Ok((ok, note, all)) => {
+            for v in all.iter().skip(1) {
+                println!("lang: {v}");
+            }
+            Row::new("lang", if ok { Verdict::Pass } else { Verdict::Fail }, note)
+        }
+        Err(e) => Row::new("lang", Verdict::Fail, format!("{e} ({})", lang::WHY)),
+    }
+}
+
+fn print_pipeline(pipe: &archcheck::pipeline::Pipeline) {
+    println!("build pipeline (product): {}", pipe.files.iter().cloned().collect::<Vec<_>>().join(", "));
+    if !pipe.wide.is_empty() {
+        println!("build pipeline fails closed, all of tools/ is product: {}", pipe.wide.join("; "));
+    }
+    if !pipe.py_literals.is_empty() {
+        let lits: Vec<&str> = pipe.py_literals.iter().map(String::as_str).collect();
+        println!("build pipeline .py path literals (a changed file ending in one is product): {}", lits.join(", "));
+    }
+}
+
+/// One `gate emu-run` job per selected suite and flavour, on the head build (waiting for its build job when it is
+/// being built). Without a head side (`--no-builds`) the suites SKIP; a flavour with no head build FAILs.
+fn emu_jobs(
+    suites: &[(emu::Suite, String)],
+    head: Option<&builds::Side>,
+    tree: &Path,
+    logdir: &Path,
+    cache: &Path,
+    rows: &mut Vec<Row>,
+) -> Result<Vec<Job>, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let mut jobs = Vec::new();
+    for (s, why) in suites {
+        for f in &s.flavours {
+            let name = format!("emu {} {f}", s.name);
+            let Some(h) = head else {
+                rows.push(Row::new(name, Verdict::Skip, format!("--no-builds (selected by {why})")));
+                continue;
+            };
+            let Some((xbe, map, need)) = builds::image(h, f) else {
+                rows.push(Row::new(name, Verdict::Fail, format!("no head {f} build (selected by {why})")));
+                continue;
+            };
+            let out = logdir.join(format!("emu_{}.{f}.out", s.name));
+            let paths = [exe.as_path(), tree, &xbe, &map, cache, &out].map(|p| p.to_string_lossy().into_owned());
+            let [exe_s, tree_s, xbe_s, map_s, cache_s, out_s] = &paths;
+            let argv = [
+                exe_s.as_str(),
+                "emu-run",
+                "--tree",
+                tree_s,
+                "--suite",
+                &s.name,
+                "--flavour",
+                f,
+                "--xbe",
+                xbe_s,
+                "--map",
+                map_s,
+                "--cache",
+                cache_s,
+                "--out",
+                out_s,
+            ];
+            let mut job = Job::new(name, &argv, tree, s.est);
+            if let Some(n) = need {
+                job = job.needs(&n);
+            }
+            jobs.push(job);
+        }
+    }
+    Ok(jobs)
+}
+
 /// Prints the table and the totals (also written to the log dir); true when nothing failed.
 fn report(rows: &mut [Row], o: &Opts, t0: Instant, logdir: &Path) -> bool {
     rows.sort_by(|a, b| a.name.cmp(&b.name));
@@ -383,36 +526,31 @@ fn gate(o: &Opts) -> Result<bool, String> {
     };
     let pipeline = &pipe.files;
     let head_pipeline: Vec<Option<String>> = pipeline.iter().map(|p| git::show(&root, &head, p)).collect();
-    match lang::run(&root, &mb, &head, &head_pipeline) {
-        Ok((ok, note, all)) => {
-            for v in all.iter().skip(1) {
-                println!("lang: {v}");
-            }
-            rows.push(Row::new("lang", if ok { Verdict::Pass } else { Verdict::Fail }, note));
-        }
-        Err(e) => rows.push(Row::new("lang", Verdict::Fail, format!("{e} ({})", lang::WHY))),
-    }
-    println!("build pipeline (product): {}", pipeline.iter().cloned().collect::<Vec<_>>().join(", "));
-    if !pipe.wide.is_empty() {
-        println!("build pipeline fails closed, all of tools/ is product: {}", pipe.wide.join("; "));
-    }
-    if !pipe.py_literals.is_empty() {
-        let lits: Vec<&str> = pipe.py_literals.iter().map(String::as_str).collect();
-        println!("build pipeline .py path literals (a changed file ending in one is product): {}", lits.join(", "));
-    }
-    let product: Vec<&String> = changed.iter().filter(|f| pipe.covers(f) || git::is_product(f, pipeline)).collect();
+    rows.push(lang_row(&root, &mb, &head, &head_pipeline));
+    print_pipeline(&pipe);
+    let is_product = |f: &str| pipe.covers(f) || git::is_product(f, pipeline);
+    let product: Vec<&String> = changed.iter().filter(|f| is_product(f)).collect();
+    let suites = emu_plan(&tree, &changed, &is_product, &|f: &str| pipe.covers(f), &mut rows);
     let mut sides = Vec::new();
     if !o.builds {
         rows.push(Row::new("builds", Verdict::Skip, format!("--no-builds ({} product file(s) changed)", product.len())));
-    } else if product.is_empty() {
+    } else if product.is_empty() && suites.is_empty() {
         rows.push(Row::new(
             "builds",
             Verdict::Skip,
-            "no product code changed (tools/ outside the build pipeline, tests/, docs/, gate/, *.md, root dotfiles)",
+            "no product code changed (tools/ outside the build pipeline, tests/, docs/, gate/, *.md, root dotfiles) and no emulator suite selected",
         ));
     } else {
-        println!("product code changed ({} file(s)): building release, telem, playtest+agent of base and head", product.len());
-        for (label, sha, reuse) in [("base", mb.as_str(), None), ("head", head.as_str(), head_wt.as_deref())] {
+        let both = !product.is_empty();
+        if both {
+            println!("product code changed ({} file(s)): building release, telem, playtest+agent of base and head", product.len());
+        } else {
+            println!("no product code changed; building head for the selected emulator suite(s)");
+            rows.push(Row::new("build base", Verdict::Skip, "no product code changed (head is built for the emulator suites only)"));
+        }
+        let wanted: &[(&'static str, &str, Option<&Path>)] =
+            &[("base", mb.as_str(), None), ("head", head.as_str(), head_wt.as_deref())][usize::from(!both)..];
+        for &(label, sha, reuse) in wanted {
             match builds::prepare(&root, &cache, label, sha, pipeline, reuse) {
                 Ok(side) => {
                     jobs.extend(builds::jobs(&side));
@@ -422,6 +560,8 @@ fn gate(o: &Opts) -> Result<bool, String> {
             }
         }
     }
+    let head_side = if o.builds { sides.iter().find(|s| s.label == "head") } else { None };
+    jobs.extend(emu_jobs(&suites, head_side, &tree, &logdir, &root.join("gate/target/emu-cache"), &mut rows)?);
 
     let wall_text = wall_text(o.wall);
     println!("running {} check(s), -j {}, wall limit {} s; logs in {}", jobs.len(), o.jobs, o.wall, logdir.display());
@@ -444,6 +584,23 @@ fn main() -> ExitCode {
     }
     if args.first().map(String::as_str) == Some("codemap") {
         return codemap_cmd(&args[1..]);
+    }
+    if args.first().map(String::as_str) == Some("emu-run") {
+        return emu::run_cmd(&args[1..]);
+    }
+    if args.first().map(String::as_str) == Some("emu-list") {
+        let root = match args.get(1..3) {
+            Some([flag, dir]) if flag == "--root" => Ok(PathBuf::from(dir)),
+            Some(_) => Err("gate emu-list: unknown argument".to_owned()),
+            None => repo_root(),
+        };
+        return match root {
+            Ok(r) => emu::list_cmd(&r),
+            Err(e) => {
+                eprintln!("{e}\n{USAGE}");
+                ExitCode::from(2)
+            }
+        };
     }
     let o = match parse(&args) {
         Ok(o) => o,

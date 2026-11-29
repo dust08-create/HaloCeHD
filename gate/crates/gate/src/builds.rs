@@ -54,6 +54,30 @@ fn xbe(out: &Path, flavour: &str) -> PathBuf {
     out.join(format!("{flavour}.xbe"))
 }
 
+/// What one build leaves and the cache keeps: the image, and the map, symbols and build record the emulator suites
+/// read beside it (a suite opens `<map stem>.syms` and `<xbe stem>.json`).
+const OUTPUTS: [&str; 4] = ["xbe", "map", "syms", "json"];
+
+/// The tag a flavour is built with.
+#[must_use]
+pub fn tag(flavour: &str) -> Option<&'static str> {
+    FLAVOURS.iter().find(|(f, ..)| *f == flavour).map(|(_, t, _)| *t)
+}
+
+/// Where a side's `flavour` build is for the emulator suites: (xbe, map, the build job to wait for). A side being
+/// built points into its worktree (the job writes there); a cached side points into the cache.
+#[must_use]
+pub fn image(side: &Side, flavour: &str) -> Option<(PathBuf, PathBuf, Option<String>)> {
+    let t = tag(flavour)?;
+    Some(match &side.wt {
+        Some(wt) => {
+            let b = wt.join("builds");
+            (b.join(format!("{t}.xbe")), b.join(format!("{t}.map")), Some(format!("build {} {flavour}", side.label)))
+        }
+        None => (xbe(&side.out, flavour), side.out.join(format!("{flavour}.map")), None),
+    })
+}
+
 /// The cache key of one side: sha256 over the commit, each build pipeline file at that commit (path and bytes) and
 /// the stock base xbe, so a different stock image or pipeline never reuses a build.
 #[must_use]
@@ -91,7 +115,7 @@ pub fn prepare(
         fs::read(repo.join(STOCK)).map_err(|e| format!("{}: {e} (the stock xbe every build patches)", repo.join(STOCK).display()))?;
     let files: Vec<(String, Option<String>)> = pipeline.iter().map(|p| (p.clone(), show(repo, sha, p))).collect();
     let out = cache.join(format!("{}-{}", &sha[..12.min(sha.len())], cache_key(sha, &files, &stock)));
-    if FLAVOURS.iter().all(|(f, ..)| xbe(&out, f).is_file()) {
+    if FLAVOURS.iter().all(|(f, ..)| OUTPUTS.iter().all(|x| out.join(format!("{f}.{x}")).is_file())) {
         return Ok(Side { label, sha: sha.to_owned(), out, wt: None, owned: false });
     }
     let (wt, owned) = if let Some(r) = reuse {
@@ -146,11 +170,15 @@ pub fn collect(repo: &Path, side: &Side, rows: &[Row]) -> Option<Row> {
     let _ = fs::create_dir_all(&side.out);
     for (f, tag, _) in FLAVOURS {
         let passed = rows.iter().any(|r| r.name == format!("build {} {f}", side.label) && r.verdict == Verdict::Pass);
-        let built = wt.join("builds").join(format!("{tag}.xbe"));
-        if passed && built.is_file() {
-            let tmp = side.out.join(format!("{f}.xbe.{}.part", std::process::id()));
-            if fs::copy(&built, &tmp).is_ok() {
-                let _ = fs::rename(&tmp, xbe(&side.out, f));
+        if !passed {
+            continue;
+        }
+        // the image last, so a complete xbe never sits beside a missing map (prepare checks all four anyway)
+        for x in OUTPUTS.iter().rev() {
+            let built = wt.join("builds").join(format!("{tag}.{x}"));
+            let tmp = side.out.join(format!("{f}.{x}.{}.part", std::process::id()));
+            if built.is_file() && fs::copy(&built, &tmp).is_ok() {
+                let _ = fs::rename(&tmp, side.out.join(format!("{f}.{x}")));
             }
         }
     }
@@ -160,26 +188,29 @@ pub fn collect(repo: &Path, side: &Side, rows: &[Row]) -> Option<Row> {
     None
 }
 
+/// A copy of `img` with every occurrence of each tag zeroed (the build tag is not product content).
+#[must_use]
+pub fn mask(img: &[u8], tags: &[&[u8]]) -> Vec<u8> {
+    let mut v = img.to_vec();
+    for tag in tags.iter().filter(|t| !t.is_empty()) {
+        let mut i = 0;
+        while i + tag.len() <= v.len() {
+            if &v[i..i + tag.len()] == *tag {
+                v[i..i + tag.len()].fill(0);
+                i += tag.len();
+            } else {
+                i += 1;
+            }
+        }
+    }
+    v
+}
+
 /// Bytes that differ between two images: positions past the shorter one count, and every occurrence of `tag` is
 /// masked in both images (a difference confined to the build tag is no change).
 #[must_use]
 pub fn differing(old: &[u8], new: &[u8], tags: &[&[u8]]) -> usize {
-    let mask = |img: &[u8]| {
-        let mut v = img.to_vec();
-        for tag in tags.iter().filter(|t| !t.is_empty()) {
-            let mut i = 0;
-            while i + tag.len() <= v.len() {
-                if &v[i..i + tag.len()] == *tag {
-                    v[i..i + tag.len()].fill(0);
-                    i += tag.len();
-                } else {
-                    i += 1;
-                }
-            }
-        }
-        v
-    };
-    let (old, new) = (mask(old), mask(new));
+    let (old, new) = (mask(old, tags), mask(new, tags));
     let common = old.iter().zip(&new).filter(|(x, y)| x != y).count();
     common + old.len().abs_diff(new.len())
 }

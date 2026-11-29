@@ -10,6 +10,7 @@ cargo run --release -p gate -- [--base origin/main] [--head HEAD] [-j N] [--wall
 cargo run --release -p gate -- check alloc|stack|hotpath|selfcheck [--root DIR] [--dump]
 cargo run --release -p gate -- codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]
 cargo run --release -p gate -- --fix-codemap [-j N]
+cargo run --release -p gate -- emu-list [--root DIR]     # the emulator suite table and each KEEP suite's helpers
 ```
 
 `--wall` can only lower the 1200 s limit. Each child leads its own process group; at the limit every running group (and any descendant) is killed and FAILs,
@@ -33,7 +34,9 @@ checkout when head is its HEAD (uncommitted changes are noted), else a temporary
 | gate tests | `cargo test --workspace` of this workspace (the checks' unit tests) | always |
 | gate clippy | `cargo clippy --workspace --all-targets -- -D warnings -F unsafe_code` (pedantic) | a gate/ file changed |
 | gate deny | `cargo deny check bans licenses sources` | a gate/ Cargo.toml, Cargo.lock or deny.toml changed |
-| build / bytes | release, telem and playtest+agent of base and head; size and differing bytes per flavour | product code changed |
+| build / bytes | release, telem and playtest+agent of base and head; size and differing bytes per flavour | product code changed (head alone when only a KEEP emulator suite needs it) |
+| emu table | gate/emu_suites.toml loads: every tests/emu_*.py classified once, modules in modules.json, flavours built here, each KEEP suite's helpers derivable | always |
+| emu NAME FLAVOUR | a KEEP emulator suite on the head build (`gate emu-run`), cached by product fingerprint (see below) | its modules, its file or a helper changed, or the pipeline, an unowned product file or the table |
 
 Product code is the build pipeline (tools/build.py and every tools module it imports, transitively, dotted and
 `from tools import x` forms resolved, read at the merge base and at head) plus anything outside tools/, tests/,
@@ -46,6 +49,90 @@ base/defaultHaloCE.xbe copied from this checkout. The base side is the merge bas
 the pipeline files and the stock xbe (`<cache>/<sha12>-<key>/<flavour>.xbe`), so a base is built once. Both sides use the same tags (gate-rel, gate-tel, gate-pta)
 and the tag bytes are masked before counting, so a difference confined to the build tag is no change. The byte rows
 report; they do not fail (release bytes have no limit, D-arch-13).
+
+## Emulator suites
+
+D-proc-78 keeps behaviour on hardware, so the gate runs only the emulator suites that guard what the console
+cannot recover from or report: a hang or crash before telemetry is up, a boot failure, a GPU lock-up, memory or
+arena corruption that bricks the run, the telemetry link itself. `emu_suites.toml` classifies every
+`tests/emu_*.py` once, KEEP (with the modules it covers, the flavours it runs on and the concrete reason) or STRIP
+(the default, with a one-line reason); STRIP suites stay runnable in the weekly / on-demand tier,
+`python3 tests/run_all.py`. `gate emu-list` prints the table and each KEEP suite's helpers.
+
+Selection: a KEEP suite runs when a changed file is a product file owned (docs/modules/modules.json, the code map's
+first-match fnmatch) by one of its modules, its own file or a helper it loads, a build pipeline file, a product file
+no module owns, `emu_suites.toml` or `modules.json`. The helpers are derived, transitively, from the suite's imports
+that resolve in the tree (the importing file's directory, tests/, tools/, the root and its `sys.path.insert`
+directories; `from P import x` also tries the module P.x, relative imports search the package), every quoted path
+literal and every `os.path.join(...)` / `Path / 'a' / 'b'` with literal pieces naming a tree file (the
+`exec(open(os.path.join(..., 'emu_res.py')))` harness, fixtures); on main the derived
+set equals the files each KEEP suite opens at run time (checked with an audit hook, task 048f). Docs, other tests
+and tools outside the closures and the pipeline select nothing. When no product changed but a suite is selected,
+only head is built.
+
+Each run is `gate emu-run` (a child job that waits for the head build of its flavour through the runner's `needs`):
+it computes the product fingerprint, sha256 over the suite and flavour, the image, its `.syms` and its `.map` with
+the build tag masked (`builds::mask`, the byte comparison's masking; the map without its `Source file:` / `Output
+file:` header lines, which name a random temporary directory, so a moved label or a `_SLOT0` equate is a miss), the
+stock xbe, the host toolchain (`python3 --version`, `pip show unicorn capstone` name / version / location, the first
+`--version` line of `$CC`, cc or gcc, and the `CC` and `EMU_NATIVE` settings) and every helper file; a hit in
+`gate/target/emu-cache/<key>.pass` is a PASS without running; otherwise `python3 tests/emu_NAME.py xbe map` runs in
+the head tree and is judged as tests/run_all.py's `allok` (exit 0, no check line printing FAIL, at least one
+verdict line, all `ALL OK`), and only a pass is cached. The build cache keeps `.map`, `.syms` and `.json` beside
+each image for this.
+
+Fail closed: an unclassified suite, a table name with no file, a module not in modules.json, a flavour the gate does
+not build, a helper that cannot be read, a `.py` literal or literal join naming no file, any `__import__`, `runpy`,
+`spec_from_file_location`, `SourceFileLoader` or `load_source`, `import_module` of a computed name, `exec(` /
+`compile(` in a file that names no `.py` file of the tree, a missing image, `.map` or `.syms`, or a failed build it
+needs: FAIL.
+
+| suite | class | flavours (s per run, run_all -j 6 on main 157296e3) | reason |
+|---|---|---|---|
+| arena | KEEP | release 0.4, telem 1.0 | the offscreen arena overlays live render targets: an overlap or leak corrupts D3D surfaces or exhausts contiguous memory, a GPU fault with no telemetry out |
+| d3d_rt | KEEP | release 1.0, telem 0.8 | D3D releasing the swap-chain front frees the frame buffer: a hard lock (HW 10-23) |
+| fs | KEEP | release 9.2, telem 11.2 | the ini is parsed at boot before telemetry: a cut or garbage file must never fault (a boot loop); the crash-log write must never fault |
+| gown | KEEP | release 0.4, telem 0.4 | never push inside a D3D draw (a PGRAPH error locks the GPU); on telem the PGRAPH error-path hook 0x18A630 is the report path for that lock-up |
+| hang | KEEP | telem 5.0, ptagent 5.0 | the boot guard and watchdog are the recovery from a build that hangs or crashes before telemetry |
+| mem64 | KEEP | telem 0.8 | boot-time pools over the stock 64 MB wall fail at boot, before telemetry |
+| pbc | KEEP | release 0.6, telem 0.8 | a push-buffer JUMP replayed before GET passed corrupts the push buffer: a GPU lock-up |
+| playtest | KEEP | ptagent 360 (145 in an idle gate) | pt_boot installs the #UD IDT gate and the XAPI crash filter writes the crash folders: a broken gate or filter turns a crash into a triple fault or a lost report (BUG-003); no section filter exists, so the whole suite runs, on ptagent only |
+| telem | KEEP | telem 110, ptagent 107 | the telemetry protocol is the only report and the agent's upload path |
+| xnet | KEEP | telem 0.4, ptagent 0.4 | the telemetry frame through Halo's real XNet: if it breaks, the PC hears nothing |
+| bug042 | STRIP | telem 0.2, study 0.2, ptagent 0.4 | dev probes; telemetry and the screen show a wrong stop or clear |
+| cbsp | STRIP | release 4.6, telem 10.6, playtest 4.8, ptagent 5.4 | collision BSP equivalence; gameplay the console shows |
+| dbg | STRIP | release 1.4, telem 1.8 | values to review, no checks; the ini path is in emu_fs |
+| dev | STRIP | release 0.2, telem 3.8, study 3.4, playtest 0.4, ptagent 3.2 | dev CPU ledger and erasure; telemetry and the byte rows |
+| fa | STRIP | release 1.0, telem 28.6, study 29.3, playtest 0.8, ptagent 29.3 | frame-time buckets; telemetry reports them |
+| fps | STRIP | 0.6-0.8 on release, telem, playtest, ptagent | pacing; measured on the console |
+| fr | STRIP | telem 0.4 | flight recorder contents; the console reports a bad record |
+| game_helpers | STRIP | 0.4-0.6 on all five | memmove / ip_copy; a fault is caught by the crash catcher with telemetry up |
+| geaa_stress | STRIP | telem 665 (FAIL on main) | performance and visual; playtest and telemetry |
+| gov | STRIP | release 37, telem 58, playtest 41, ptagent 52 | governor steps; telemetry |
+| gpu | STRIP | 770-900 per flavour (ptagent timed out at 900) | gpu_ctx and SEAM / model state; pictures on the console. Its run_all jobs: contrast 337-900, seammodel 596-900, seambudget 9-15, seamtime 2-3, wcread 900 (timeout) |
+| hyb | STRIP | release 0.2, telem 4.4, playtest 0.2, ptagent 4.8 | culler hybrid, dev-only and off by default; telemetry |
+| interp | STRIP | 0.6-1.0 | interpolation; visual |
+| menu | STRIP | SKIP (needs re/maps/ui.map) | menu trees; visual |
+| nmx | STRIP | 0.4-0.6 | node-matrix skip; visual, telemetry |
+| perf | STRIP | release 90, telem 289, playtest 82, ptagent 330 | occlusion and costs; measured on the console |
+| prof | STRIP | telem 2.4, study 2.6 | sampling histogram; telemetry |
+| rangekey | STRIP | release 14, telem 204, playtest 18, ptagent 186 | cull range key; visual, telemetry |
+| res | STRIP | SKIP in that run (run_all skips it without the v2.2 reference; the suite itself runs and skips only the two v2.2 comparisons) | resolution machinery; visual; the boot code it touches is guarded by arena, fs, hang and mem64 |
+| shadows | STRIP | 0.4-0.8 | shadow equivalence; visual |
+| shb | STRIP | 26-40 per flavour | batch policy; visual, telem lifetime checks (layout corruption stays in emu_arena) |
+| shots | STRIP | release 30, telem 27, playtest 308, ptagent 349 (wcreadshots release 42) | screenshots; user-triggered, visible |
+| t0d | STRIP | release 0.4, telem 7.5, playtest 0.2, ptagent 6.0 | measurement probes; telemetry |
+| t0d2tools | STRIP | telem 19, ptagent 17 | PC-side bench tools, not product |
+| trap | STRIP | 0.2-0.4 | BUG-046 diagnostic; telemetry |
+| tt | STRIP | study 0.4 | tick-study thunks; telemetry |
+
+The whole matrix took 2,931 s of wall at -j 6 (times above are under that load). In the gate on an otherwise idle
+WSL the 18 KEEP pairs cost about 320 s of suite time cold: emu_playtest on ptagent (145 s) is the critical path,
+emu_telem about 63 s per flavour, every other pair under 9 s (each run includes about 1 s of toolchain probing); a
+warm run is a cache hit per pair. Gate walls (task 048f): the branch against main, all 10 suites selected by the
+table change, 166 s cold; with the first 8 suites, 73 s cold / 54 s warm; a comment in src/dev/hang.c (module
+crash: then fs, hang, telem; now also playtest) 97 s cold / 15 s warm; a tools/README.md change 57 s with no suite
+and no build.
 
 ## The code map
 
@@ -82,8 +169,8 @@ and integers beyond 128 bits are not constants.
 | regex | the stack check's instruction patterns (Python `re` semantics: leftmost-first, lazy groups, no lookaround needed); the code map's scanners; the lang check's pipeline literals |
 | serde_json | docs/modules/modules.json (the memory module's files) |
 | glob | Python `glob.glob` file sets: the memory module patterns, tests/*.py and tools/**/*.py |
-| toml | the selfcheck reads the workspace and member manifests |
-| sha2 | the build cache key; the code map's source digest (sizes.tsv `source_sha256`) |
+| toml | the selfcheck reads the workspace and member manifests; the gate reads emu_suites.toml (already in the lock, no new crate) |
+| sha2 | the build cache key; the code map's source digest (sizes.tsv `source_sha256`); the emulator suite fingerprint |
 
 Threads, processes, timing and the parallel runner are std only. `cargo deny check` (deny.toml) allows MIT and
 Apache-2.0 licenses, crates.io only, no duplicate versions, no wildcards.
