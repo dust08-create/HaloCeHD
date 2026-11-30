@@ -3,7 +3,7 @@
 //! Every function and asm label of the code map index (`ix.symbols`, the index `own` shares; Python tools excluded)
 //! that has a body is hashed by `codemap::reports::normalized_body` (comments and spacing dropped, string and char
 //! literals kept whole: `"hello world"` and `"helloworld"` differ). A body shorter than `MIN_BODY` normalised bytes
-//! is a stub (`return 0;`, a getter) and is not compared: two of those are not the same logic, just the same
+//! is a stub (`return 0;`, a getter) and is not compared; the parameter types are part of the hash: two of those are not the same logic, just the same
 //! one-liner. The rest are grouped by hash; a group of two or more distinct `path:name` members is the key
 //! `dup <hash8> <path:name>,<path:name>,...` (members sorted, no line numbers, so a shifted line is not a finding).
 //! This is the rule that was frag's `exact_duplicate` (#115 folded it here): it now covers the whole tree and is
