@@ -33,10 +33,12 @@ fn with_lock(lock: &Path, script: &str) -> std::process::Child {
         .expect("start gate with-lock")
 }
 
-/// Polls until the lock file names its holder (the holder writes it right after taking the lock).
-fn wait_holder(lock: &Path) {
+/// Polls until the lock file names THIS holder (the holder writes its pid right after taking the lock; an earlier holder's note
+/// stays in the file after it exits, so any ", pid " would be a stale one: #73).
+fn wait_holder(lock: &Path, holder: u32) {
     let t0 = Instant::now();
-    while !std::fs::read_to_string(lock).is_ok_and(|t| t.contains(", pid ")) {
+    let want = format!(", pid {holder},");
+    while !std::fs::read_to_string(lock).is_ok_and(|t| t.contains(&want)) {
         assert!(t0.elapsed() < Duration::from_secs(10), "no holder named in {}", lock.display());
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -66,7 +68,7 @@ fn two_gate_processes_run_one_after_the_other() {
     assert!(waited[0].contains("with-lock, pid"), "the waiter names the holder: {}", waited[0]);
     let second = waited[0].lines().find(|l| l.contains("lock wait ")).expect("the wait line");
     let secs: f64 = second.rsplit("lock wait ").next().and_then(|s| s.trim_end_matches(" s").parse().ok()).expect("seconds");
-    assert!((0.7..4.0).contains(&secs), "{second}");
+    assert!((0.7..120.0).contains(&secs), "{second}");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -74,14 +76,14 @@ fn two_gate_processes_run_one_after_the_other() {
 fn a_killed_holder_frees_the_lock() {
     let d = tmp("kill");
     let lock = d.join("gate.lock");
-    let mut holder = with_lock(&lock, "sleep 30");
-    wait_holder(&lock);
+    let mut holder = with_lock(&lock, "sleep 300");
+    wait_holder(&lock, holder.id());
     holder.kill().expect("kill the gate, not its command");
     let _ = holder.wait();
     let t0 = Instant::now();
     let out = with_lock(&lock, "true").wait_with_output().expect("second");
     assert!(out.status.success(), "{}", text(&out.stderr));
-    assert!(t0.elapsed() < Duration::from_secs(5), "waited on a dead holder: {:?}", t0.elapsed());
+    assert!(t0.elapsed() < Duration::from_secs(60), "waited on a dead holder: {:?}", t0.elapsed()); // the dead holder's command sleeps 300 s
     kill_group(&holder); // the orphaned command (it may outlive the lock; see gate/README.md)
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -94,7 +96,7 @@ fn a_gate_started_under_with_lock_does_not_wait_on_its_parent() {
     let t0 = Instant::now();
     let out = with_lock(&lock, &script).wait_with_output().expect("nested");
     assert!(out.status.success(), "{}", text(&out.stderr));
-    assert!(t0.elapsed() < Duration::from_secs(5), "deadlocked on its own ancestor: {:?}", t0.elapsed());
+    assert!(t0.elapsed() < Duration::from_secs(60), "deadlocked on its own ancestor: {:?}", t0.elapsed()); // a deadlock never ends
     let err = text(&out.stderr);
     assert!(err.contains("lock inherited from pid "), "{err}");
     assert!(!err.contains("ignored"), "{err}");
@@ -136,7 +138,7 @@ fn a_missing_base_fails_before_the_lock_and_any_job() {
     assert!(se.contains("base/ missing: cp -a /home/claude/ref/base base"), "{se}");
     assert!(!so.contains("running"), "a job was planned: {so}");
     assert!(!lock.exists(), "the lock was taken before the base/ check");
-    assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+    assert!(t0.elapsed() < Duration::from_secs(60), "{:?}", t0.elapsed());
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -144,8 +146,8 @@ fn a_missing_base_fails_before_the_lock_and_any_job() {
 fn a_gate_run_waits_for_the_lock_and_its_wall_starts_after_it() {
     let d = repo("wait", true);
     let lock = d.join("gate.lock");
-    let holder = with_lock(&lock, "sleep 2");
-    wait_holder(&lock);
+    let holder = with_lock(&lock, "sleep 8"); // long enough that the gate run (its startup, not its wall) is far shorter than the wait, however loaded the PC
+    wait_holder(&lock, holder.id());
     let out = Command::new(GATE)
         .args(["--no-builds", "--base", "HEAD", "--head", "HEAD"])
         .current_dir(&d)
@@ -160,7 +162,7 @@ fn a_gate_run_waits_for_the_lock_and_its_wall_starts_after_it() {
         .find_map(|l| l.strip_prefix("gate: lock wait "))
         .and_then(|l| l.split(' ').next()?.parse().ok())
         .expect("lock wait line");
-    assert!((1.0..4.0).contains(&waited), "{waited}\n{so}");
+    assert!((2.0..120.0).contains(&waited), "{waited}\n{so}");
     // the summary reports the wall from the lock and the wait apart; the wall does not include the 2 s wait
     let summary = so.lines().find(|l| l.contains("from the lock (limit")).expect("summary line");
     let wall: f64 = summary.split("wall ").nth(1).and_then(|s| s.split(' ').next()?.parse().ok()).expect("wall");
@@ -170,16 +172,15 @@ fn a_gate_run_waits_for_the_lock_and_its_wall_starts_after_it() {
 }
 
 /// Starts `gate with-lock -- true` with `GATE_LOCK_HELD=held` (the lock is held by someone else).
-fn stray(lock: &Path, held: &str) -> (Instant, std::process::Child) {
-    let child = Command::new(GATE)
+fn stray(lock: &Path, held: &str, err: &Path) -> std::process::Child {
+    Command::new(GATE)
         .args(["with-lock", "--", "true"])
         .env("GATE_LOCK", lock)
         .env("GATE_LOCK_HELD", held)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(std::fs::File::create(err).expect("stray stderr file"))
         .spawn()
-        .expect("stray");
-    (Instant::now(), child)
+        .expect("stray")
 }
 
 #[test]
@@ -195,9 +196,10 @@ fn a_stray_held_value_waits_on_a_held_lock() {
     let _ = creator.wait_with_output();
     let mut other = Command::new("sleep").arg("30").spawn().expect("sleep"); // live, not an ancestor
     let c = canon(&lock);
-    // one holder for about 3 s; every stray starts while it holds
-    let holder = with_lock(&lock, "sleep 3");
-    wait_holder(&lock);
+    // #73: one holder that lets go only when told to (a fixed sleep a loaded PC can overrun would let a stray in unwaited)
+    let release = lock.with_file_name("release");
+    let holder = with_lock(&lock, &format!("while [ ! -e {} ]; do sleep 0.05; done", release.display()));
+    wait_holder(&lock, holder.id());
     let me = std::process::id();
     let cases = [
         ("dead pid", format!("{dead_pid}:{c}")),
@@ -205,16 +207,36 @@ fn a_stray_held_value_waits_on_a_held_lock() {
         ("other path", format!("{me}:/nonexistent/other.lock")), // an ancestor, another lock
         ("legacy 1", "1".to_owned()),
     ];
-    let runs: Vec<_> = cases.iter().map(|(name, v)| (*name, stray(&lock, v))).collect();
-    for (case, (t0, child)) in runs {
-        let out = child.wait_with_output().expect("stray");
-        let took = t0.elapsed().as_secs_f64();
-        let err = text(&out.stderr);
-        assert!(out.status.success(), "{case}: {err}");
+    let mut runs: Vec<_> = cases
+        .iter()
+        .enumerate()
+        .map(|(i, (name, v))| {
+            let err = d.join(format!("stray{i}.err"));
+            (*name, stray(&lock, v, &err), err)
+        })
+        .collect();
+    // every stray says it is waiting, and none has finished, while the holder still holds
+    let t0 = Instant::now();
+    for (case, child, err) in &mut runs {
+        while !std::fs::read_to_string(&*err).is_ok_and(|t| t.contains("waiting for the gate lock")) {
+            assert!(
+                child.try_wait().expect("try_wait").is_none(),
+                "{case}: bypassed the held lock: {}",
+                std::fs::read_to_string(&*err).unwrap_or_default()
+            );
+            assert!(t0.elapsed() < Duration::from_secs(120), "{case}: never said it waits");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(child.try_wait().expect("try_wait").is_none(), "{case}: bypassed the held lock");
+    }
+    std::fs::write(&release, "go").expect("release");
+    for (case, mut child, err) in runs {
+        let status = child.wait().expect("stray");
+        let err = std::fs::read_to_string(&err).expect("stray stderr");
+        assert!(status.success(), "{case}: {err}");
         assert!(err.contains("GATE_LOCK_HELD ignored (stale/foreign)"), "{case}: {err}");
         assert!(!err.contains("lock inherited"), "{case}: {err}");
         assert!(err.contains("waiting for the gate lock"), "{case}: {err}");
-        assert!(took >= 1.0, "{case}: bypassed the held lock ({took:.2} s): {err}");
     }
     let _ = holder.wait_with_output();
     let _ = other.kill();

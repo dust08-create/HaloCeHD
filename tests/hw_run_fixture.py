@@ -3,7 +3,8 @@
 measure tools, then sleeps (SLEEP_S >= 0) or peeks in a loop until interrupted (SLEEP_S = loop, like ocs_ab's
 sampling, so SIGINT lands mid-command), restores in `finally` (the SIGINT path), exits with the given code.
     python3 tools/hw.py run -- tests/hw_run_fixture.py ADDR [SLEEP_S|loop] [EXIT]"""
-import os, sys, time
+import os, signal, sys, time
+signal.signal(signal.SIGINT, signal.default_int_handler)   # #73: under nohup / setsid SIGINT is inherited as ignored; the tests need KeyboardInterrupt
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools'))
 import prof_run as PR
 addr = int(sys.argv[1], 0); sleep = sys.argv[2] if len(sys.argv) > 2 else '0'; rc = int(sys.argv[3]) if len(sys.argv) > 3 else 0
