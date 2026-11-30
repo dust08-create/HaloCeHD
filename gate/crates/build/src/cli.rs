@@ -483,6 +483,10 @@ fn gc_analysis(root: &str, args: &[String]) -> Result<String, crate::proc::Fail>
     let defs = out.strip_suffix(".gc.txt").map_or_else(|| format!("{out}.defs"), |p| format!("{p}.defs.txt"));
     std::fs::write(&defs, lines(&compiled)).map_err(|e| crate::proc::Fail::os(&e, &defs))?;
     std::fs::write(out, lines(&syms)).map_err(|e| crate::proc::Fail::os(&e, out))?;
+    // #121: the per-function byte hashes of the analysis objects (`x.gc.txt` -> `x.fnhash.txt`), input of `dupbin`
+    let fnh = out.strip_suffix(".gc.txt").map_or_else(|| format!("{out}.fnhash"), |p| format!("{p}.fnhash.txt"));
+    let hashes = crate::elfhash::dir_hashes(&cmod::join(&t.path(), "gen"))?;
+    std::fs::write(&fnh, lines(&hashes)).map_err(|e| crate::proc::Fail::os(&e, &fnh))?;
     // the analysis objects and link script, so a human can see why a symbol was discarded (`x.gc.txt` -> `x.obj/`)
     if let Some(stem) = out.strip_suffix(".gc.txt") {
         let keep = format!("{stem}.obj");
