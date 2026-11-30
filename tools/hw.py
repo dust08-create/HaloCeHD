@@ -1062,10 +1062,21 @@ def _live_snap():
     return v
 
 
+PEEK_MIN = 0x10000                                # below it: the null page, no game memory (#81)
+
+
 def _peek(addr, n):
+    """n bytes of console memory, in pieces of <= 1024. #81: an address below PEEK_MIN is NotSent (nothing goes out); a piece the
+    agent answers with fewer bytes than asked (it answers ok with an empty hex for an unreadable address, e.g. 0) raises at once:
+    the loop used to ask for the same piece forever (job 079-camoon, a peek of 0, 12 min). Each piece is at most 1 + 2 retries."""
+    if addr < PEEK_MIN:
+        raise NotSent('not sent: peek %#x is below %#x (the null page, no game memory): a null or small pointer was read as an address' % (addr, PEEK_MIN))
     out = b''
     while len(out) < n:
-        k = min(1024, n - len(out)); out += bytes.fromhex(agent('peek', 10, retries=2, addr=hex(addr + len(out)), len=k)['hex'])
+        k = min(1024, n - len(out)); a = addr + len(out)
+        d = bytes.fromhex(agent('peek', 10, retries=2, addr=hex(a), len=k)['hex'])
+        if len(d) != k: raise HwError('peek %#x len %d: the agent returned %d bytes (unreadable address?); not asked again' % (a, k, len(d)))
+        out += d
     return out
 
 
@@ -4127,6 +4138,7 @@ class Sim:
         s.pong, s.pong_t, s.lock = None, -9, threading.RLock()
         s.release, s.deploy_gate, s.speed_ignored = threading.Event(), None, False   # speed_ignored: tests, a failed pause
         s.noreply = s.noreply_poke = 0                 # tests: the next n peeks / pokes get the agent's "no reply"
+        s.unreadable = set()                           # tests (#81): a peek starting here is answered ok with an empty hex, as the console agent does for address 0
         s.files = {}; s.proj = None; s.play = None; s.core_stuck = False; s.players = 1; s.in_vehicle = False
         s.shot_no = 0; s.drain = 0.0; s.drain_until = 0.0  # drain: s the ticks run on after a game_speed write (HW 003)
         # task 164: the ui map's menus (task 044 recipe), the pause menu, the attract timer
@@ -4318,6 +4330,7 @@ class Sim:
             s.burst_pend -= 1
             if not s.burst_pend: s.burst_cmd()
         if s.noreply: s.noreply -= 1; raise RuntimeError('no reply')
+        if a < PEEK_MIN or a in s.unreadable: return {'addr': hex(a), 'hex': ''}
         d = (sp[a] + bytes(n))[:n] if a in sp else bytes(s.mem.get(a + i, 0) for i in range(n))
         return {'addr': hex(a), 'hex': d.hex()}
 
