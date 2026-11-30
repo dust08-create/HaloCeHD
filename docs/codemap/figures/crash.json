@@ -36,7 +36,7 @@
           "citations": [
             {
               "file": "src/dev/hang.c",
-              "line": 133,
+              "line": 134,
               "text": "void hg_tick(void)",
               "symbol": "hg_tick"
             }
@@ -49,7 +49,7 @@
           "citations": [
             {
               "file": "src/dev/hang.c",
-              "line": 145,
+              "line": 153,
               "text": "void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2)",
               "symbol": "hg_dpc_entry"
             }
@@ -86,13 +86,13 @@
         },
         {
           "file": "src/dev/hang.c",
-          "line": 133,
+          "line": 134,
           "text": "void hg_tick(void)",
           "symbol": "hg_tick"
         },
         {
           "file": "src/dev/hang.c",
-          "line": 145,
+          "line": 153,
           "text": "void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2)",
           "symbol": "hg_dpc_entry"
         }
@@ -153,7 +153,7 @@
       "citations": [
         {
           "file": "src/dev/hang.c",
-          "line": 145,
+          "line": 153,
           "text": "void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2)",
           "symbol": "hg_dpc_entry"
         },
