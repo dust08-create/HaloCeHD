@@ -70,7 +70,8 @@ pub struct Row {
     pub name: String,
     pub verdict: Verdict,
     pub secs: Option<f64>,
-    /// seconds from the runner's start to the job's start, and the CPU seconds (user+system, its process tree) it used
+    /// seconds from the runner's start to the job's start, and its CPU seconds (user+system over its process group,
+    /// sampled every 100 ms from /proc, so a lower bound: the last 100 ms and anything shorter are missed)
     pub start: Option<f64>,
     pub cpu: Option<f64>,
     pub note: String,
@@ -87,16 +88,30 @@ struct Running {
     child: Child,
     t0: Instant,
     log: PathBuf,
-    /// last CPU seconds read from /proc/<pid>/stat (the job plus the descendants it has already waited for)
+    /// largest CPU seconds seen for the job's process group (see [`group_cpu`]): a 100 ms sample, a lower bound
     cpu: f64,
 }
 
-/// CPU seconds (user+system, own and waited-for children) of `pid` from /proc; None once it is gone. `USER_HZ` is 100.
-fn cpu_secs(pid: u32) -> Option<f64> {
-    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    let rest = stat.rsplit_once(')')?.1;
-    let f: Vec<f64> = rest.split_whitespace().skip(11).take(4).filter_map(|s| s.parse().ok()).collect();
-    (f.len() == 4).then(|| f.iter().sum::<f64>() / 100.0)
+/// CPU seconds (user+system+waited-for children) of the live members of each process group in `pgids`, from one scan
+/// of /proc (`USER_HZ` is 100). A live member's time is not in its parent's waited-for time until it is reaped, so
+/// nothing is counted twice; time of members that already exited and were reaped sits in their live parent's.
+fn group_cpu(pgids: &[u32]) -> Vec<f64> {
+    let mut sums = vec![0.0; pgids.len()];
+    let Ok(rd) = fs::read_dir("/proc") else { return sums };
+    for e in rd.flatten() {
+        if !e.file_name().to_str().is_some_and(|s| s.bytes().all(|b| b.is_ascii_digit())) {
+            continue;
+        }
+        let Ok(stat) = fs::read_to_string(e.path().join("stat")) else { continue };
+        let Some(rest) = stat.rsplit_once(')').map(|(_, r)| r) else { continue };
+        // after `pid (comm)`: state ppid pgrp session tty tpgid flags minflt cminflt majflt cmajflt utime stime cutime cstime
+        let f: Vec<&str> = rest.split_whitespace().collect();
+        let Some(i) = f.get(2).and_then(|s| s.parse::<u32>().ok()).and_then(|g| pgids.iter().position(|p| *p == g)) else { continue };
+        if f.len() > 14 {
+            sums[i] += f[11..15].iter().filter_map(|s| s.parse::<f64>().ok()).sum::<f64>() / 100.0;
+        }
+    }
+    sums
 }
 
 /// The note of a log: the cargo test totals when it has `test result:` lines, else its last non-empty line, shortened.
@@ -291,15 +306,14 @@ pub fn run(jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &str, 
             break;
         }
         sleep(Duration::from_millis(100));
+        let pgids: Vec<u32> = running.iter().map(|r| r.child.id()).collect();
+        for (r, c) in running.iter_mut().zip(group_cpu(&pgids)) {
+            r.cpu = r.cpu.max(c);
+        }
         let mut k = 0;
         while k < running.len() {
             match running[k].child.try_wait() {
-                Ok(None) => {
-                    if let Some(c) = cpu_secs(running[k].child.id()) {
-                        running[k].cpu = c;
-                    }
-                    k += 1;
-                }
+                Ok(None) => k += 1,
                 done => {
                     let r = running.swap_remove(k);
                     kill_group(r.child.id()); // leftovers of a finished job (background processes) die with it
@@ -430,6 +444,18 @@ mod tests {
         );
         assert_eq!(rows.len(), 3);
         assert_eq!(fs::read_to_string(&order).unwrap(), "build\nsuite\ntests\n");
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn cpu_counts_the_work_of_descendants() {
+        let d = logdir("cpu");
+        // the work is in a child of the job's shell, which stays alive meanwhile
+        let script = "python3 -c 'import time\nwhile time.process_time() < 1.0: pass'; sleep 0.3";
+        let rows = run(vec![Job::new("busy", &["sh", "-c", script], &d, 1)], 1, Instant::now() + Duration::from_secs(120), "120 s", &d);
+        let (secs, cpu) = (rows[0].secs.unwrap(), rows[0].cpu.unwrap());
+        assert_eq!(rows[0].verdict, Verdict::Pass, "{rows:?}");
+        assert!(cpu >= 0.5, "cpu {cpu} s of {secs} s wall: the child's work was not counted");
         let _ = fs::remove_dir_all(d);
     }
 
