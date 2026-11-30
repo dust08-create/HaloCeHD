@@ -571,6 +571,11 @@ class BridgeRef(unittest.TestCase):
         self.assertEqual(list((self.ag / 'jobs').glob('071-*')), [])                            # nothing queued
         self.assertEqual(self.b.submit({'owner': 'w1', 'script': '/'.join(('tools', 'measure', 'nap.py')), 'args': [], 'ticket': 71})['state'], 'queued')
 
+    def test_start_up_deletes_leftover_job_refs(self):
+        self.git(self.mod, 'update-ref', 'refs/jobs/071-old', 'origin/main'); self.git(self.mod, 'update-ref', 'refs/jobs/072-old', 'origin/main')
+        hw_bridge.Bridge(self.ag, self.mod)
+        self.assertEqual(self.git(self.mod, 'for-each-ref', 'refs/jobs'), '')
+
     def test_prune_at_start_forgets_a_worktree_whose_directory_is_gone(self):
         wt = self.ag / 'wt' / '071-gone'; self.git(self.mod, 'worktree', 'add', '--detach', str(wt), 'origin/main')
         shutil.rmtree(wt); self.assertEqual(len(self.worktrees()), 2)                           # (the dir deleted by hand: git still lists it)

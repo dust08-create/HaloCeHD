@@ -2681,8 +2681,8 @@ now	py	tools/hw_bridge.py	48	-
 read	py	tools/hw_bridge.py	52	-
 write	py	tools/hw_bridge.py	57	-
 Bridge	py	tools/hw_bridge.py	64	-
-handler	py	tools/hw_bridge.py	427	-
-main	py	tools/hw_bridge.py	480	-
+handler	py	tools/hw_bridge.py	435	-
+main	py	tools/hw_bridge.py	488	-
 shader_opaque	py	tools/occ_proxy.py	33	-
 dec_normal	py	tools/occ_proxy.py	52	-
 load_models	py	tools/occ_proxy.py	58	-
