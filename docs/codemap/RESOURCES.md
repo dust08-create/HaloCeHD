@@ -2724,25 +2724,55 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/dev/mem64.c
 
 - **slot** — array;
-  - Allocation / declaration / doc: `src/dev/mem64.c:155`; owner: `src/dev/mem64.c`; size/formula: `(4) * sizeof(const u32)`
+  - Allocation / declaration / doc: `src/dev/mem64.c:270`; owner: `src/dev/mem64.c`; size/formula: `(7) * sizeof(const u32)`
   - Flavour: ((defined(FLIGHTREC))) && ((defined(FLIGHTREC))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/mem64.c:153 m64_hook_slots`
-  - Writers (candidate): `src/dev/mem64.c:153 m64_hook_slots`
+  - Readers (candidate): `src/dev/mem64.c:268 m64_hook_slots`
+  - Writers (candidate): `src/dev/mem64.c:268 m64_hook_slots`
 - **m64_st** — array;
-  - Allocation / declaration / doc: `src/dev/mem64.c:40`; owner: `src/dev/mem64.c`; size/formula: `(M64_NST) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/dev/mem64.c:45`; owner: `src/dev/mem64.c`; size/formula: `(M64_NST) * sizeof(u32)`
   - Flavour: ((defined(FLIGHTREC))) && ((defined(FLIGHTREC))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/mem64.c:120 m64_failed`, `src/dev/mem64.c:123 m64_fail`, `src/dev/mem64.c:165 m64_largest`, `src/dev/mem64.c:176 m64_sample`, `src/dev/mem64.c:208 m64_total_pages`, `src/dev/mem64.c:213 m64_boot`, `src/dev/mem64.c:68 m64_target`, `src/dev/mem64.c:82 m64_publish`, `src/dev/mem64.c:99 m64_balance`
-  - Writers (candidate): `src/dev/mem64.c:120 m64_failed`, `src/dev/mem64.c:123 m64_fail`, `src/dev/mem64.c:165 m64_largest`, `src/dev/mem64.c:176 m64_sample`, `src/dev/mem64.c:208 m64_total_pages`, `src/dev/mem64.c:213 m64_boot`, `src/dev/mem64.c:68 m64_target`, `src/dev/mem64.c:82 m64_publish`, `src/dev/mem64.c:99 m64_balance`
+  - Readers (candidate): `src/dev/mem64.c:105 m64_balance`, `src/dev/mem64.c:126 m64_failed`, `src/dev/mem64.c:129 m64_fail`, `src/dev/mem64.c:190 m64_lowwater`, `src/dev/mem64.c:282 m64_largest`, `src/dev/mem64.c:293 m64_sample`, `src/dev/mem64.c:325 m64_total_pages`, `src/dev/mem64.c:337 m64_boot_wall`, `src/dev/mem64.c:74 m64_target`, `src/dev/mem64.c:88 m64_publish`
+  - Writers (candidate): `src/dev/mem64.c:105 m64_balance`, `src/dev/mem64.c:126 m64_failed`, `src/dev/mem64.c:129 m64_fail`, `src/dev/mem64.c:190 m64_lowwater`, `src/dev/mem64.c:282 m64_largest`, `src/dev/mem64.c:293 m64_sample`, `src/dev/mem64.c:325 m64_total_pages`, `src/dev/mem64.c:337 m64_boot_wall`, `src/dev/mem64.c:74 m64_target`, `src/dev/mem64.c:88 m64_publish`
 - **m64_chunk** — array;
-  - Allocation / declaration / doc: `src/dev/mem64.c:46`; owner: `src/dev/mem64.c`; size/formula: `(M64_MAXC) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/dev/mem64.c:51`; owner: `src/dev/mem64.c`; size/formula: `(M64_MAXC) * sizeof(u32)`
   - Flavour: ((defined(FLIGHTREC))) && ((defined(FLIGHTREC))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/mem64.c:198 m64_kbc`, `src/dev/mem64.c:82 m64_publish`, `src/dev/mem64.c:99 m64_balance`
-  - Writers (candidate): `src/dev/mem64.c:198 m64_kbc`, `src/dev/mem64.c:82 m64_publish`, `src/dev/mem64.c:99 m64_balance`
+  - Readers (candidate): `src/dev/mem64.c:105 m64_balance`, `src/dev/mem64.c:315 m64_kbc`, `src/dev/mem64.c:88 m64_publish`
+  - Writers (candidate): `src/dev/mem64.c:105 m64_balance`, `src/dev/mem64.c:315 m64_kbc`, `src/dev/mem64.c:88 m64_publish`
 - **m64_orig** — array;
-  - Allocation / declaration / doc: `src/dev/mem64.c:49`; owner: `src/dev/mem64.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/dev/mem64.c:54`; owner: `src/dev/mem64.c`; size/formula: `(7) * sizeof(u32)`
   - Flavour: ((defined(FLIGHTREC))) && ((defined(FLIGHTREC))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/mem64.c:129 m64_w_cex`, `src/dev/mem64.c:135 m64_w_contig`, `src/dev/mem64.c:141 m64_w_pool`, `src/dev/mem64.c:147 m64_w_vm`, `src/dev/mem64.c:54 m64_cex`
-  - Writers (candidate): `src/dev/mem64.c:153 m64_hook_slots`, `src/dev/mem64.c:213 m64_boot`
+  - Readers (candidate): `src/dev/mem64.c:197 m64_w_cex`, `src/dev/mem64.c:204 m64_w_contig`, `src/dev/mem64.c:211 m64_w_pool`, `src/dev/mem64.c:224 m64_w_vm`, `src/dev/mem64.c:245 m64_w_free_contig`, `src/dev/mem64.c:246 m64_w_free_pool`, `src/dev/mem64.c:247 m64_w_free_vm`, `src/dev/mem64.c:59 m64_cex`, `src/dev/mem64.c:64 m64_kfree`
+  - Writers (candidate): `src/dev/mem64.c:268 m64_hook_slots`, `src/dev/mem64.c:64 m64_kfree`
+- **m64_lg** — array;
+  - Allocation / declaration / doc: `src/dev/mem64.c:143`; owner: `src/dev/mem64.c`; size/formula: `(LG_N) * sizeof(u32)`
+  - Flavour: ((defined(FLIGHTREC))) && ((defined(FLIGHTREC))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/mem64.c:151 m64_led`, `src/dev/mem64.c:162 m64_track`, `src/dev/mem64.c:177 m64_untrack`, `src/dev/mem64.c:224 m64_w_vm`, `src/dev/mem64.c:245 m64_w_free_contig`, `src/dev/mem64.c:246 m64_w_free_pool`, `src/dev/mem64.c:247 m64_w_free_vm`
+  - Writers (candidate): `src/dev/mem64.c:151 m64_led`, `src/dev/mem64.c:162 m64_track`, `src/dev/mem64.c:177 m64_untrack`, `src/dev/mem64.c:224 m64_w_vm`, `src/dev/mem64.c:245 m64_w_free_contig`, `src/dev/mem64.c:246 m64_w_free_pool`, `src/dev/mem64.c:247 m64_w_free_vm`
+- **m64_tb_va** — array;
+  - Allocation / declaration / doc: `src/dev/mem64.c:145`; owner: `src/dev/mem64.c`; size/formula: `(M64_TB) * sizeof(u32)`
+  - Flavour: ((defined(FLIGHTREC))) && ((defined(FLIGHTREC))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/mem64.c:162 m64_track`, `src/dev/mem64.c:177 m64_untrack`
+  - Writers (candidate): `src/dev/mem64.c:162 m64_track`, `src/dev/mem64.c:177 m64_untrack`
+- **m64_tb_sz** — array;
+  - Allocation / declaration / doc: `src/dev/mem64.c:145`; owner: `src/dev/mem64.c`; size/formula: `(M64_TB) * sizeof(u32)`
+  - Flavour: ((defined(FLIGHTREC))) && ((defined(FLIGHTREC))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/mem64.c:162 m64_track`, `src/dev/mem64.c:177 m64_untrack`
+  - Writers (candidate): `src/dev/mem64.c:162 m64_track`
+- **m64_vr_base** — array;
+  - Allocation / declaration / doc: `src/dev/mem64.c:146`; owner: `src/dev/mem64.c`; size/formula: `(M64_VMR) * sizeof(u32)`
+  - Flavour: ((defined(FLIGHTREC))) && ((defined(FLIGHTREC))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/mem64.c:218 m64_vr_find`, `src/dev/mem64.c:224 m64_w_vm`, `src/dev/mem64.c:247 m64_w_free_vm`
+  - Writers (candidate): `src/dev/mem64.c:218 m64_vr_find`, `src/dev/mem64.c:224 m64_w_vm`, `src/dev/mem64.c:247 m64_w_free_vm`
+- **m64_vr_size** — array;
+  - Allocation / declaration / doc: `src/dev/mem64.c:146`; owner: `src/dev/mem64.c`; size/formula: `(M64_VMR) * sizeof(u32)`
+  - Flavour: ((defined(FLIGHTREC))) && ((defined(FLIGHTREC))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/mem64.c:218 m64_vr_find`, `src/dev/mem64.c:247 m64_w_free_vm`
+  - Writers (candidate): `src/dev/mem64.c:224 m64_w_vm`, `src/dev/mem64.c:247 m64_w_free_vm`
+- **m64_vr_com** — array;
+  - Allocation / declaration / doc: `src/dev/mem64.c:146`; owner: `src/dev/mem64.c`; size/formula: `(M64_VMR) * sizeof(u32)`
+  - Flavour: ((defined(FLIGHTREC))) && ((defined(FLIGHTREC))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/mem64.c:224 m64_w_vm`, `src/dev/mem64.c:247 m64_w_free_vm`
+  - Writers (candidate): `src/dev/mem64.c:224 m64_w_vm`, `src/dev/mem64.c:247 m64_w_free_vm`
 
 ## src/dev/occ_hyb.c
 
