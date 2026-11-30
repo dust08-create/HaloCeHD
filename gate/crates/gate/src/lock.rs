@@ -10,12 +10,17 @@ use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// The lock file on the box (the PM's WSL checkout and every worktree share /home/claude).
 pub const BOX_LOCK: &str = "/home/claude/.gate.lock";
-/// Set by `gate with-lock` for its command: the lock is held by an ancestor, so a nested gate or with-lock skips it.
+/// Set by `gate with-lock` for its command as `<its pid>:<canonical lock path>`: the lock is held by that ancestor, so a
+/// nested gate or with-lock skips it. Honoured only when the pid is alive, an ancestor of this process, and the path is
+/// the lock about to be taken (#85); a stray or inherited value is ignored and the flock is waited on as normal.
 const HELD_ENV: &str = "GATE_LOCK_HELD";
+/// A derived-file temp (`write_if` in the code map writes `<file>.gate-tmp`, then renames) older than this before the
+/// lock was taken belongs to a dead writer; a younger one may be a live writer's.
+const TMP_GRACE: Duration = Duration::from_secs(10);
 /// A waiter repeats "still waiting" this often.
 const REPORT_EVERY: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(200);
@@ -53,11 +58,6 @@ fn holder(file: &mut File) -> String {
 /// # Errors
 /// The lock file cannot be opened or locked.
 pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held, String> {
-    // a command run by `gate with-lock` already holds the lock for the whole tree below it: a gate started inside it
-    // must not wait on its own ancestor (it would deadlock)
-    if std::env::var_os(HELD_ENV).is_some() {
-        return Ok(Held { _file: None, waited: Duration::ZERO });
-    }
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
@@ -69,6 +69,16 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
         .mode(0o666)
         .open(path)
         .map_err(|e| format!("cannot open the gate lock {}: {e}", path.display()))?;
+    // a command run by `gate with-lock` already holds the lock for the whole tree below it: a gate started inside it
+    // must not wait on its own ancestor (it would deadlock). Anything else in the variable is not a holder.
+    if let Some(v) = std::env::var_os(HELD_ENV) {
+        let canon = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+        if let Some(pid) = inherited_from(&v.to_string_lossy(), &canon, std::process::id()) {
+            say(&format!("lock inherited from pid {pid}"));
+            return Ok(Held { _file: None, waited: Duration::ZERO });
+        }
+        say("GATE_LOCK_HELD ignored (stale/foreign)");
+    }
     let t0 = Instant::now();
     let mut last_report: Option<Instant> = None;
     loop {
@@ -94,6 +104,7 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
         }
     }
     let waited = t0.elapsed();
+    clean_stale_tmp(SystemTime::now().checked_sub(TMP_GRACE), say);
     // the lock is ours: say who we are for the next waiter (best effort; the lock, not this text, is the truth)
     let note = format!(
         "{who}, pid {}, since unix {}",
@@ -104,6 +115,60 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
         let _ = file.write_all(note.as_bytes());
     }
     Ok(Held { _file: Some(file), waited })
+}
+
+/// The parent of `pid` from `/proc/<pid>/stat` (the field after the `)` that closes the command name); None when the
+/// process is gone.
+fn parent_of(pid: u32) -> Option<u32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// The pid named by a `GATE_LOCK_HELD` value when it is honoured: `<pid>:<path>` with that pid alive, an ancestor of
+/// `me`, and the path equal to `canon` (the lock this process would take). None for anything else.
+fn inherited_from(value: &str, canon: &Path, me: u32) -> Option<u32> {
+    let (pid, held_path) = value.split_once(':')?;
+    let pid: u32 = pid.parse().ok().filter(|p| *p > 1)?;
+    if Path::new(held_path) != canon {
+        return None;
+    }
+    // walk up from us: the claimed holder must be on the chain (a dead pid has no /proc entry, so it never is; a
+    // recycled pid is not our ancestor)
+    let mut cur = me;
+    for _ in 0..4096 {
+        cur = parent_of(cur).filter(|p| *p > 0)?;
+        if cur == pid {
+            return Some(pid);
+        }
+    }
+    None
+}
+
+/// Removes `*.gate-tmp` files (a derived-file write that died before its rename) last modified before `cutoff`, under
+/// the current directory and its `docs/` tree, where the code map writes them. Called with the lock held, so no other
+/// gate is writing; a file newer than the cutoff may be a direct (unlocked) writer's and is left.
+fn clean_stale_tmp(cutoff: Option<SystemTime>, say: &mut dyn FnMut(&str)) {
+    let (Some(cutoff), Ok(cwd)) = (cutoff, std::env::current_dir()) else { return };
+    let mut dirs = vec![(cwd.clone(), 0u8)];
+    while let Some((dir, depth)) = dirs.pop() {
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let p = e.path();
+            let Ok(ty) = e.file_type() else { continue };
+            if ty.is_dir() {
+                // below the root only docs/ is searched
+                if depth < 6 && (depth > 0 || e.file_name() == "docs") {
+                    dirs.push((p, depth + 1));
+                }
+            } else if ty.is_file()
+                && p.extension().is_some_and(|x| x == "gate-tmp")
+                && e.metadata().and_then(|m| m.modified()).is_ok_and(|m| m < cutoff)
+                && std::fs::remove_file(&p).is_ok()
+            {
+                say(&format!("removed stale {}", p.strip_prefix(&cwd).unwrap_or(&p).display()));
+            }
+        }
+    }
 }
 
 /// `gate with-lock [--] CMD ARGS...`: runs a command under the gate lock, for scripts that time gate jobs (a timing taken
@@ -122,7 +187,9 @@ pub fn with_lock_cmd(args: &[String], fallback_dir: &Path) -> std::process::Exit
         }
     };
     eprintln!("gate with-lock: lock wait {:.1} s", held.waited.as_secs_f64());
-    match std::process::Command::new(prog).args(rest).env(HELD_ENV, "1").status() {
+    let canon = path(fallback_dir).canonicalize().unwrap_or_else(|_| path(fallback_dir));
+    let tag = format!("{}:{}", std::process::id(), canon.display());
+    match std::process::Command::new(prog).args(rest).env(HELD_ENV, tag).status() {
         Ok(st) => std::process::ExitCode::from(u8::try_from(st.code().unwrap_or(1)).unwrap_or(1)),
         Err(e) => {
             eprintln!("gate with-lock: cannot start {prog}: {e}");

@@ -25,6 +25,7 @@ fn with_lock(lock: &Path, script: &str) -> std::process::Child {
     Command::new(GATE)
         .args(["with-lock", "--", "sh", "-c", script])
         .env("GATE_LOCK", lock)
+        .env_remove("GATE_LOCK_HELD") // a gate that runs these tests under with-lock must not leak its own
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .process_group(0)
@@ -94,6 +95,9 @@ fn a_gate_started_under_with_lock_does_not_wait_on_its_parent() {
     let out = with_lock(&lock, &script).wait_with_output().expect("nested");
     assert!(out.status.success(), "{}", text(&out.stderr));
     assert!(t0.elapsed() < Duration::from_secs(5), "deadlocked on its own ancestor: {:?}", t0.elapsed());
+    let err = text(&out.stderr);
+    assert!(err.contains("lock inherited from pid "), "{err}");
+    assert!(!err.contains("ignored"), "{err}");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -162,5 +166,82 @@ fn a_gate_run_waits_for_the_lock_and_its_wall_starts_after_it() {
     let wall: f64 = summary.split("wall ").nth(1).and_then(|s| s.split(' ').next()?.parse().ok()).expect("wall");
     assert!(wall < waited, "wall {wall} counts the wait {waited}: {summary}");
     assert!(summary.contains("lock wait "), "{summary}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A `gate with-lock -- true` that starts with `GATE_LOCK_HELD=held` while another with-lock holds `lock` for ~2 s:
+/// returns (seconds it took, its stderr).
+fn stray(lock: &Path, held: &str) -> (f64, String) {
+    let holder = with_lock(lock, "sleep 2");
+    wait_holder(lock);
+    let t0 = Instant::now();
+    let out =
+        Command::new(GATE).args(["with-lock", "--", "true"]).env("GATE_LOCK", lock).env("GATE_LOCK_HELD", held).output().expect("stray");
+    let took = t0.elapsed().as_secs_f64();
+    let _ = holder.wait_with_output();
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    (took, text(&out.stderr))
+}
+
+fn assert_waited(case: &str, (took, err): (f64, String)) {
+    assert!(err.contains("GATE_LOCK_HELD ignored (stale/foreign)"), "{case}: {err}");
+    assert!(!err.contains("lock inherited"), "{case}: {err}");
+    assert!(err.contains("waiting for the gate lock"), "{case}: {err}");
+    assert!(took >= 1.0, "{case}: bypassed the held lock ({took:.2} s): {err}");
+}
+
+#[test]
+fn a_stray_held_value_waits_on_a_held_lock() {
+    let d = tmp("stray");
+    let lock = d.join("gate.lock");
+    let canon = |l: &Path| l.canonicalize().expect("lock exists").display().to_string();
+    // a dead pid
+    let mut dead = Command::new("true").spawn().expect("true");
+    let dead_pid = dead.id();
+    dead.wait().expect("wait");
+    let holder = with_lock(&lock, "sleep 0"); // creates the lock file so it can be canonicalised
+    let _ = holder.wait_with_output();
+    assert_waited("dead pid", stray(&lock, &format!("{dead_pid}:{}", canon(&lock))));
+    // a live pid that is not an ancestor of the gate
+    let mut other = Command::new("sleep").arg("30").spawn().expect("sleep");
+    assert_waited("live non-ancestor", stray(&lock, &format!("{}:{}", other.id(), canon(&lock))));
+    let _ = other.kill();
+    let _ = other.wait();
+    // an ancestor (this test process) but another lock path
+    assert_waited("other path", stray(&lock, &format!("{}:/nonexistent/other.lock", std::process::id())));
+    // the old bare marker and garbage
+    assert_waited("legacy 1", stray(&lock, "1"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+fn age(p: &Path, secs: u64) {
+    let f = std::fs::File::options().write(true).open(p).expect("open tmp");
+    f.set_modified(std::time::SystemTime::now() - Duration::from_secs(secs)).expect("set mtime");
+}
+
+#[test]
+fn a_stale_gate_tmp_is_cleaned_and_a_live_writers_is_not() {
+    let d = tmp("tmpclean");
+    let docs = d.join("docs/codemap");
+    std::fs::create_dir_all(&docs).expect("docs");
+    let (stale, live) = (docs.join("hooks.tsv.gate-tmp"), docs.join("cards.md.gate-tmp"));
+    let other = docs.join("keep.txt");
+    for f in [&stale, &live, &other] {
+        std::fs::write(f, "x").expect("write");
+    }
+    age(&stale, 3600);
+    age(&other, 3600);
+    let out = Command::new(GATE)
+        .args(["with-lock", "--", "true"])
+        .env("GATE_LOCK", d.join("gate.lock"))
+        .env_remove("GATE_LOCK_HELD")
+        .current_dir(&d)
+        .output()
+        .expect("gate");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(!stale.exists(), "the stale tmp stayed");
+    assert!(live.exists(), "a live writer's tmp was deleted");
+    assert!(other.exists(), "a file that is not a tmp was deleted");
+    assert!(text(&out.stderr).contains("removed stale docs/codemap/hooks.tsv.gate-tmp"), "{}", text(&out.stderr));
     let _ = std::fs::remove_dir_all(&d);
 }
