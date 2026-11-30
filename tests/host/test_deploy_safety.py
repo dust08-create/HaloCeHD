@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import socket
 import struct
@@ -170,10 +171,29 @@ class Wire(unittest.TestCase):
 
     # ---- #150: an image past the hardware-checked range is not deployed unless the caller says it is getting the proof ----------
     def test_image_past_the_hw_checked_end_is_refused_before_anything_is_sent(self):
-        self.build('t140b', image_end=0x46A000)                                         # 11-30: t140b, 0x46A000 over 0x425000
+        self.build('t140b', image_end=0x46A000)                                         # 11-30: t140b, 0x46A000 over the checked 0x465000
         self.console(xbe('t100a'))
-        with self.assertRaisesRegex(DS.Unsafe, r'image_end 0x46a000 is 282624 B past the hardware-checked end 0x425000'): self.deploy('t140b')
+        with self.assertRaisesRegex(DS.Unsafe, r'image_end 0x46a000 is 20480 B past the hardware-checked end 0x465000'): self.deploy('t140b')
         self.assertEqual([o for o in self.fake.ops if o[0] in 'UX'], [], 'something was uploaded or launched')
+
+    def test_known_good_builds_ending_at_0x465000_deploy_even_with_an_old_sidecar_limit(self):
+        """t139hw / t086a / t071m end at 0x465000 and carry hw_checked_image_end 0x425000 from before the raise: not refused"""
+        self.build('t139h', image_end=0x465000)
+        self.console(xbe('t100a'))
+        r = self.deploy('t139h'); self.assertTrue([o for o in self.fake.ops if o[0] == 'X']); self.assertEqual(r['steps'][0][0], 'fallback')
+
+    def test_set_good_applies_the_same_image_range_check(self):
+        self.build('t140b', image_end=0x46A000); self.build('t139h', image_end=0x465000)
+        self.console(xbe('t100a'))
+        with self.assertRaisesRegex(DS.Unsafe, r'set_good of t140b refused.*20480 B past'): self.ag.c_set_good({'xbe': 'mod/builds/t140b.xbe'})
+        self.assertEqual([o for o in self.fake.ops if o[0] == 'U'], [], 'something was uploaded')
+        self.assertEqual(self.ag.c_set_good({'xbe': 'mod/builds/t139h.xbe'})['good.xbe'], 't139h')
+        self.assertEqual(self.ag.c_set_good({'xbe': 'mod/builds/t140b.xbe', 'image_range_proof': True})['good.xbe'], 't140b')
+
+    def test_hw_image_end_floor_equals_the_build_tool_constant(self):
+        src = (ROOT / 'gate' / 'crates' / 'build' / 'src' / 'flavour.rs').read_text()
+        m = re.search(r'HW_IMAGE_END: i64 = (0x[0-9A-Fa-f_]+)', src); self.assertTrue(m)
+        self.assertEqual(int(m.group(1).replace('_', ''), 16), DS.HW_IMAGE_END_FLOOR)
 
     def test_image_past_the_end_deploys_with_the_explicit_proof_flag(self):
         self.build('t140b', image_end=0x46A000)
@@ -457,7 +477,9 @@ class Pure(unittest.TestCase):
             return os.path.join(d, tag + '.xbe')
         self.assertIsNone(DS.image_range_problem(put('in', image_end=0x425000, hw_checked_image_end=0x425000)))
         self.assertIsNone(DS.image_range_problem(put('hexstr', image_end='0x400000', hw_checked_image_end='0x425000')))
-        self.assertIn('4096 B past', DS.image_range_problem(put('out', image_end=0x426000, hw_checked_image_end=0x425000)))
+        self.assertIsNone(DS.image_range_problem(put('floor', image_end=0x465000, hw_checked_image_end=0x425000)))      # #150: the raised end applies to old sidecars
+        self.assertIn('4096 B past', DS.image_range_problem(put('out', image_end=0x466000, hw_checked_image_end=0x425000)))
+        self.assertIn('4096 B past', DS.image_range_problem(put('out2', image_end=0x486000, hw_checked_image_end=0x485000)))   # a sidecar limit above the floor still rules
         self.assertIn('cannot tell', DS.image_range_problem(put('nolim', image_end=0x400000)))
         self.assertIn('cannot tell', DS.image_range_problem(os.path.join(d, 'nofile.xbe')))
 

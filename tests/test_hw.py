@@ -493,6 +493,21 @@ class Console(unittest.TestCase):
         hw.ensure_build('v2.15-telem96', require_deployed=True)
         s.assertEqual(len(s.cmds('deploy_net')), 2)
 
+    def test_ensure_build_passes_image_range_proof_to_the_deploy(s):
+        """#150: through the real mailbox: the deploy_net command carries image_range_proof only when the caller gave it"""
+        mod = tmpdir(); s.addCleanup(shutil.rmtree, mod, True)
+        os.makedirs(os.path.join(mod, 'builds'))
+        for tag in ('v2.15-plain', 'v2.15-proof'):
+            for ext in ('.xbe', '.map', '.syms', '.nm', '.json'):
+                with open(os.path.join(mod, 'builds', tag + ext), 'w') as f:
+                    f.write('{"flags": {"telem": true}}' if ext == '.json' else '')
+        hw.MOD = mod; s.start('game', 'b30')
+        hw.ensure_build('v2.15-plain')
+        hw.ensure_build('v2.15-proof', image_range_proof=True)
+        c = {x['xbe']: x for x in s.cmds('deploy_net')}
+        s.assertNotIn('image_range_proof', c['mod/builds/v2.15-plain.xbe'])
+        s.assertIs(c['mod/builds/v2.15-proof.xbe'].get('image_range_proof'), True)
+
     def test_ensure_build_does_not_trust_pong_or_success_without_marker(s):
         s.start('game', 'b30')
         with mock.patch.object(hw, '_deploys', return_value=[]), mock.patch.object(hw, '_last_deploy', return_value=None), \

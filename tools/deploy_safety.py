@@ -11,7 +11,8 @@ import zlib
 
 BANNED_BUILDS = {'t215p'}                          # never the fallback or the standing default (pre-migration; boot-looped 11-29, #72)
 BG_MAGIC = 0x47423748                              # src/dev/hang.c struct bg_rec: u32 magic, u32 state, char cur[40], char bad[40]
-BG_STATES = {0: 'clear (the last boot was healthy or reset)', 1: 'pending (an attempt that never reached healthy)', 2: 'planned relaunch'}
+BG_STATES = {0: 'clear (the last boot was healthy or reset)', 1: 'pending (an attempt that never reached healthy)', 2: 'planned relaunch', 3: 'crash after healthy (a strike at the next boot)'}
+HW_IMAGE_END_FLOOR = 0x465000                      # = gate/crates/build/src/flavour.rs HW_IMAGE_END (a test keeps them equal); sidecars of builds made before the raise still say 0x425000
 BOOT_FLG = 'h720boot.flg'
 
 
@@ -72,7 +73,7 @@ def fallback_problem(new_crc, good_crc, banned, why=None, good_tag=None, new_tag
 def image_range_problem(xbe_path):
     """#150: None when the build's image fits the range proven on hardware, else why not. The build tool's sidecar (<xbe>.json, next to
     the .xbe) holds image_end and hw_checked_image_end; an image past the checked end has unverified pages (11-30: t140b, image_end
-    0x46A000 over 0x425000, was deployed as the first step of a PTE job and the console crash-looped). Fail closed: a sidecar that
+    0x46A000 over the checked 0x465000, was deployed as the first step of a PTE job and the console crash-looped). Fail closed: a sidecar that
     cannot say is a refusal too. The caller's explicit `image_range_proof` argument skips this (the run that obtains the proof)."""
     side = os.path.splitext(xbe_path)[0] + '.json'; name = os.path.basename(side)
     try:
@@ -80,6 +81,7 @@ def image_range_problem(xbe_path):
         end, lim = [int(meta[k], 0) if isinstance(meta[k], str) else int(meta[k]) for k in ('image_end', 'hw_checked_image_end')]
     except (OSError, ValueError, KeyError, TypeError):
         return '%s is missing or has no image_end / hw_checked_image_end: cannot tell that the image lies in the range checked on hardware' % name
+    lim = max(lim, HW_IMAGE_END_FLOOR)                                             # 11-30: t139hw (0x465000) ran healthy for hours; older sidecars carry the old 0x425000
     if end > lim:
         return ('%s: image_end %#x is %d B past the hardware-checked end %#x: pages in that range were never proven on the console; deploy only with '
                 'image_range_proof (the PTE job)' % (name, end, end - lim, lim))
