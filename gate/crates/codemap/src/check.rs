@@ -386,9 +386,9 @@ pub struct Outcome {
 #[must_use]
 pub fn fix_drift(root: &Path) -> Outcome {
     // cited lines of flow.json and the figures first: they feed the derived files and fail --check on their own
-    let (moved, moved_err) = match cites::reanchor(root) {
-        Ok(m) => (m, None),
-        Err(e) => (Vec::new(), Some(e)),
+    let (moved, ambiguous, moved_err) = match cites::reanchor(root) {
+        Ok(r) => (r.moved, r.ambiguous, None),
+        Err(e) => (Vec::new(), Vec::new(), Some(e)),
     };
     let first = check(root);
     let mut o = if first.ok || !first.drift_only {
@@ -420,6 +420,11 @@ pub fn fix_drift(root: &Path) -> Outcome {
         lines.append(&mut o.lines);
         o.lines = lines;
         o.regenerated += moved.len();
+    }
+    if !ambiguous.is_empty() {
+        o.ok = false;
+        o.lines.push("codemap: citations not moved (the text is on several lines; set the line by hand):".to_owned());
+        o.lines.extend(ambiguous.iter().map(|a| format!("  {a}")));
     }
     if let Some(e) = moved_err {
         o.lines.push(format!("codemap: re-anchoring citations failed: {e}"));
