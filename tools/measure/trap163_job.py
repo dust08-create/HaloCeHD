@@ -51,7 +51,7 @@ HEALTH_BUDGET = 240          # > hw.NONET_GRACE (180 s): a silent console is pro
 def run(*c, budget=150, must=True):
     env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=T['token'], HW_JOB='1')         # task 164: job mode (long steps: own deadline)
     p = subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py'), '--budget', str(budget)] + list(c), cwd=MOD, env=env,
-                       capture_output=True, text=True)
+                       capture_output=True, text=True, creationflags=hw.DS.win_flags())
     try: j = json.loads(p.stdout)
     except ValueError: j = {'ok': False, 'error': (p.stdout[-300:] + p.stderr[-300:])}
     out('>>', ' '.join(c), 'rc', p.returncode, '' if j.get('ok') else str(j)[:300])

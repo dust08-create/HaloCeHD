@@ -6,6 +6,7 @@
   python3 tools/prof_run.py builds/v2.15-telem57.syms state
 """
 import sys, os, json, re, subprocess, struct, time
+import deploy_safety as DS
 
 def S(path):
     d = {}
@@ -28,7 +29,7 @@ def agent(*args):
     command = os.environ.get('H720_AGENT_CMD')
     if not command:
         raise SystemExit('HW_DIRECT requires H720_AGENT_CMD pointing to the local console command script')
-    r = subprocess.run([sys.executable, command] + list(args), capture_output=True, text=True)
+    r = subprocess.run([sys.executable, command] + list(args), capture_output=True, text=True, creationflags=DS.win_flags())
     i = r.stdout.find('{')
     j = json.loads(r.stdout[i:]) if i >= 0 else {'ok': False, 'error': r.stdout + r.stderr}
     if not j.get('ok'): raise RuntimeError(str(j.get('error'))[:400])

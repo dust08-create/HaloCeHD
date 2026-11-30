@@ -8,10 +8,11 @@ a half turn left (~25 s at 30 fps). Load the scene's map at ITS difficulty first
 agent/hw_scenes.json): a core of another difficulty is skipped silently (player not moved). Every pass starts from the saved scene 'beach' (b30) only in `warm`."""
 import json, os, subprocess, sys, time
 MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(MOD, 'tools')); import deploy_safety as DS
 ROUTE = [('look', '20000', '0', '360'), ('move', '0', '20000', '150'), ('move', '0', '-20000', '150'), ('look', '-20000', '0', '180')]   # (11-10: 4 commands, not 7: BUG-040 locks came under heavy command traffic)
 
 def hw(*a):
-    p = subprocess.run([sys.executable, os.path.join(MOD, 'tools/hw.py')] + list(a), capture_output=True, text=True, cwd=MOD)
+    p = subprocess.run([sys.executable, os.path.join(MOD, 'tools/hw.py')] + list(a), capture_output=True, text=True, cwd=MOD, creationflags=DS.win_flags())
     try: d = json.loads(p.stdout)
     except ValueError: d = {'ok': False, 'error': p.stdout[-300:] + p.stderr[-300:]}
     if not d.get('ok'): raise SystemExit('hw %s failed: %s' % (' '.join(a), d.get('error')))

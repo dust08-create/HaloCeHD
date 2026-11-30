@@ -11,7 +11,7 @@ nk = max(k for k, n in gok.items() if n != 'N') + 1 if gok else 24
 tok = hw.acquire('pm', task='gown_report', ttl=600); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
 env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t)
 def peek(sym, n):
-    o = subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py'), 'peek', sym, str(n)], cwd=MOD, env=env, capture_output=True, text=True).stdout
+    o = subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py'), 'peek', sym, str(n)], cwd=MOD, env=env, capture_output=True, text=True, creationflags=hw.DS.win_flags()).stdout
     m = re.search(r'"hex":\s*"([0-9a-f]+)"', o); return bytes.fromhex(m.group(1)) if m else None
 try:
     chk = peek('gown_chk', 4); ck = peek('gown_ck', 4 * nk); first = peek('gown_first', 32); seg = peek('pbj_segbad', 4)
