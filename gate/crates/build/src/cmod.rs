@@ -352,11 +352,12 @@ pub fn gc_symbols(ld_text: &str) -> BTreeSet<String> {
 /// flavour's `%if` branch uses stays a root: the list can only miss dead code, never name live code. No entry
 /// symbol: the real link has none either.
 ///
-/// Returns the sorted symbols whose sections were discarded.
+/// Returns the sorted symbols whose sections were discarded, and the sorted symbols the flavour compiles at all (every
+/// defined symbol, by name and by section name: #120, the `dead` check tells "reached here" from "not compiled here").
 ///
 /// # Errors
 /// A tool fails or the assembly cannot be read.
-pub fn analysis(tc: &Toolchain, root: &str, gdir: &str, defines: &[String], opt: Option<&str>) -> Res<Vec<String>> {
+pub fn analysis(tc: &Toolchain, root: &str, gdir: &str, defines: &[String], opt: Option<&str>) -> Res<(Vec<String>, Vec<String>)> {
     std::fs::create_dir_all(gdir).map_err(|e| Fail::os(&e, gdir))?;
     if defines.iter().any(|d| d == "FLIGHTREC") {
         write(&join(gdir, "fr_imports.h"), &fr::imports_header())?;
@@ -415,7 +416,9 @@ pub fn analysis(tc: &Toolchain, root: &str, gdir: &str, defines: &[String], opt:
     if !out.status.success() {
         return Err(Fail::exit(format!("analysis link failed ({}): {}", out.status, text.trim())));
     }
-    Ok(gc_symbols(&text).into_iter().collect())
+    let compiled: BTreeSet<String> =
+        defs.iter().flat_map(|(name, _, section)| [Some(name.clone()), section_symbol(section)]).flatten().collect();
+    Ok((gc_symbols(&text).into_iter().collect(), compiled.into_iter().collect()))
 }
 
 #[cfg(test)]
