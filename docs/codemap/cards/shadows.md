@@ -3,7 +3,7 @@
 Reduce shadow blur work when the shadow occupies little of the window (`shd_walk_begin`). Select the matching caster or blurred texture for receivers (`shd_tex_index`); Keep receiver scissoring isolated behind typed projection and target helpers (`shd_scis_life`); Draw every shadow of a window into one bound atlas grant, in rounds, instead of one target switch per shadow (`shb_frame_walk`, knob `shb_on`, default 0).
 
 State: default-on in release · SHD_RCV_SCIS=0 / SHD_RCV_SKIP=0. verification not recorded.
-Release cave: <span title="5943 bytes">5.8 KB</span> (includes alignment).
+Release cave: <span title="5927 bytes">5.79 KB</span> (includes alignment).
 
 ## Routines
 
@@ -36,12 +36,12 @@ Release cave: <span title="5943 bytes">5.8 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: culler (1), gpu (7), hal (21), memory (10), stock (14).
+Calls: culler (1), gpu (7), hal (17), memory (10), stock (14).
 Called by: frame (1).
 
 ## Buffers and lifetime
 
-- `shd_S`: <span title="64 bytes">64 B</span>; static in the cave (src/features/shadows.c:42)
+- `shd_S`: <span title="64 bytes">64 B</span>; static in the cave (src/features/shadows.c:43)
 - `shb_obj`: <span title="1024 bytes">1 KB</span>; static in the cave
 - `shb_ltext`: <span title="160 bytes">160 B</span>; static in the cave
 - `shb_st`: <span title="84 bytes">84 B</span>; static in the cave
@@ -54,9 +54,9 @@ Called by: frame (1).
 
 ## Knobs (source defaults)
 
-- `SHD_RCV_SCIS=0` (src/features/shadows.c:12)
-- `SHD_RCV_SKIP=0` (src/features/shadows.c:14)
-- `SHD_BLUR_MAX_PX=150` (src/features/shadows.c:25)
+- `SHD_RCV_SCIS=0` (src/features/shadows.c:13)
+- `SHD_RCV_SKIP=0` (src/features/shadows.c:15)
+- `SHD_BLUR_MAX_PX=150` (src/features/shadows.c:26)
 - `shb_f1=0 (C zero initialization)` (src/shd_batch.c:77)
 
 ## Rules and check status

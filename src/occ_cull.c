@@ -2,6 +2,7 @@
  * Part of the C module: #included by src/occ.c (one translation unit; the shared types, globals and
  * helpers are declared there and in the files included before this one). */
 #include "helpers.h"
+#include "fctx.c"                    /* the window context fc_w, filled at window start (occ_restore_win) */
 /* ------------------------------------------------------------------------------------
  * CULLING
  *   occ_bsp_range  early occluder pass (asm walks BSP1's surface lists with 0x54010 at the
@@ -62,6 +63,13 @@ void occ_restore(void)
     hyb_snap();                           /* the window's occluder ranges (Halo's lists restored) for the next frame's GPU pass */
 #endif
     nrng = 0;
+}
+/* window start (occ_collect, asm): the window context first (stock 0x800E0 has copied the window params), then the undo of the last
+ * window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill. */
+void occ_restore_win(void)
+{
+    fc_window();
+    occ_restore();
 }
 
 /* exact triangle test, for level triangles whose BOX was not hidden (long thin ones

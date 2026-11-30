@@ -1,7 +1,8 @@
 /* L3 shadow blur skip and receiver clipping. Design: docs/modules/shadows.md.
- * D-arch-8: always on, with no release switch. Includes only hal/ and stock/;
+ * D-arch-8: always on, with no release switch. Includes only hal/ and stock/ (reads the window context hal/fctx.h, filled by src/fctx.c);
  * shd_S owns all mutable module state. Manifest: shadows.json. */
 #include "shadows.h"
+#include "../hal/fctx.h"
 #include "../hal/cpu.h"
 #include "../hal/proj.h"
 #include "../hal/rt.h"
@@ -58,8 +59,8 @@ static void shd_scis_life(enum shd_life_ev ev, const rect_ndc_t *r)
     case SLE_RDRAW_BEFORE:
 #if SHD_RCV_SCIS
         {
-            proj_view_t pv; rt_desc_t t; rect_fb_t fb; rect_rt_t rr;
-            if (r && proj_view(&pv) && rt_current(&t) && rect_fb_from_ndc(r, &pv.vp, &fb) >= 0 &&
+            rt_desc_t t; rect_fb_t fb; rect_rt_t rr;
+            if (r && fc_w.ok && rt_current(&t) && rect_fb_from_ndc(r, &fc_w.pv.vp, &fb) >= 0 &&
                 rect_rt_from_fb(&fb, &t, &rr)) (void)scis_set(&rr, 1u);
         }
 #endif
@@ -76,16 +77,16 @@ static void shd_scis_life(enum shd_life_ev ev, const rect_ndc_t *r)
 void shd_walk_begin(uint32_t shadow)
 {
     struct stock_shadow s;
-    proj_view_t pv;
     rect_fb_t fb;
     int32_t pm, w, h;
 #ifdef TELEM
     scis_verify(SCS_WALK_IN, 1u);
 #endif
+    FC_USE();
     shd_S.phase = SHD_WALK; shd_S.cur = stk_ptr(shadow); shd_S.vol_valid = 0u; shd_S.blur_skip = 0u;
-    if (shadow && proj_view(&pv)) {
+    if (shadow && fc_w.ok) {
         stk_shadow(shd_S.cur, &s);
-        if (proj_obb(&pv, &s, &shd_S.vol) == PROJ_RECT && (pm = rect_fb_from_ndc(&shd_S.vol, &pv.vp, &fb)) >= 0 && pm < 1000) {
+        if (proj_obb(&fc_w.pv, &s, &shd_S.vol) == PROJ_RECT && (pm = rect_fb_from_ndc(&shd_S.vol, &fc_w.pv.vp, &fb)) >= 0 && pm < 1000) {
             shd_S.vol_valid = 1u;
             shd_S.st[SST_VOL_PM] += (uint32_t)pm; shd_S.st[SST_VOL_N]++;
             w = fb.x1 - fb.x0; h = fb.y1 - fb.y0;
@@ -102,13 +103,14 @@ void shd_walk_begin(uint32_t shadow)
 uint32_t shd_rank(uint32_t shadow)
 {
     struct stock_shadow s;
-    proj_view_t pv;
     rect_ndc_t r;
     rect_fb_t fb;
     int32_t pm, w, h, m;
-    if (!shadow || !proj_view(&pv)) return 0xFFFFu;
+    if (!shadow) return 0xFFFFu;
+    FC_USE();
+    if (!fc_w.ok) return 0xFFFFu;
     stk_shadow(stk_ptr(shadow), &s);
-    if (proj_obb(&pv, &s, &r) != PROJ_RECT || (pm = rect_fb_from_ndc(&r, &pv.vp, &fb)) < 0 || pm >= 1000) return 0xFFFFu;
+    if (proj_obb(&fc_w.pv, &s, &r) != PROJ_RECT || (pm = rect_fb_from_ndc(&r, &fc_w.pv.vp, &fb)) < 0 || pm >= 1000) return 0xFFFFu;
     w = fb.x1 - fb.x0; h = fb.y1 - fb.y0; m = w > h ? w : h;
     if (m < 0) m = 0;
     if (m > 0xFFFE) m = 0xFFFE;
@@ -185,7 +187,6 @@ uint32_t shd_rdraw(uint32_t tris, uint32_t list, uint32_t first, uint32_t desc)
     return 1u;
 #else
     struct stock_shadow s;
-    proj_view_t pv;
     rect_ndc_t r;
     rect_fb_t fb;
     stock_ptr_t idx, vb;
@@ -199,14 +200,14 @@ uint32_t shd_rdraw(uint32_t tris, uint32_t list, uint32_t first, uint32_t desc)
     shd_S.phase = SHD_RCV;
     if ((f = stk_frame()) != shd_S.frame) { shd_S.frame = f; shd_S.clip_cyc = 0u; }
     if (SHD_RCV_SKIP && !(SHD_AB() & 2u) && shd_S.cur.va && shd_tri_inputs(tris, list, first, desc, &idx, &vb, &stride)) {
-        if (proj_view(&pv)) {
+        if (fc_w.ok) {
             t0 = cpu_tsc();
             stk_shadow(shd_S.cur, &s);
-            res = proj_tris(&pv, &s, idx, tris, vb, stride, &r);
+            res = proj_tris(&fc_w.pv, &s, idx, tris, vb, stride, &r);
             t0 = cpu_tsc() - t0;
             shd_S.clip_cyc += t0; shd_S.st[SST_CLIP_CYC] += t0;
             if (res == PROJ_EMPTY) { shd_S.st[SST_RCV_SKIP]++; draw = 0u; }
-            else if (res == PROJ_RECT && (pm = rect_fb_from_ndc(&r, &pv.vp, &fb)) >= 0) {
+            else if (res == PROJ_RECT && (pm = rect_fb_from_ndc(&r, &fc_w.pv.vp, &fb)) >= 0) {
                 shd_S.st[SST_RCV_CLIP]++; shd_S.st[SST_RCV_PM] += (uint32_t)pm;
             }
         }

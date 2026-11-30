@@ -90,11 +90,15 @@
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
 - `src/fa.c` (305 lines): fa.c - FRAME-TIME ATTRIBUTION (#included by occ.c before gov.c; docs/modules/dev.md).
   fa_gov_end, fa_gov_begin, fa_clear, fa_frame, fa_window, fa_put, fa_ms, fa_stats_line
-- `src/features/shadows.c` (218 lines): L3 shadow blur skip and receiver clipping. Design: docs/modules/shadows.md.
+- `src/fctx.c` (58 lines): fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
+  fc_half_tan, fc_window
+- `src/fctx.h` (9 lines): fctx.h - the filler of the window context (#139, parent #135): fc_window() computes fc_w ONCE per window; fc_w itself (struct,
+
+- `src/features/shadows.c` (219 lines): L3 shadow blur skip and receiver clipping. Design: docs/modules/shadows.md.
   shd_scis_life, shd_walk_begin, shd_rank, shd_walk_end, shd_in_walk, shd_blur_wanted, shd_tex_index, shd_tri_inputs, shd_rdraw
 - `src/features/shadows.h` (26 lines): L3 features/shadows: the object-shadow cost reduction (design docs/modules/shadows.md; manifest shadows.json).
 
-- `src/features/shadows.json` (43 lines): module": "shadows",
+- `src/features/shadows.json` (41 lines): module": "shadows",
 
 - `src/fr_state.c` (33 lines): no resident bytes or instructions outside --telem. Included after the basic types.
   fr_scope_end
@@ -104,7 +108,7 @@
 
 - `src/gov.c` (1533 lines): gov.c - UNIFIED GOVERNOR / SCHEDULER (#included by occ.c; design notes: docs/modules/governor.md).
   gb_step, gov_gpu_busy, gov_gpu_evidence, gcs_apply, cl_est_ft, cl_est, lr_own, lr_start, lr_put, lr_judge, lr_pv, gov_sig, gov_room, lr_eff, gov_wins, gov_phase_us, gl_radf, gov_gpu_est, gl_pred, gov_can_rest, gov_omni_us, gov_aqf, gov_can_shed, gov_sb_can, gov_gpu_lever_left, gr_on, gr_p, gr_hy, gr_scene, gr_predict, gr_predict_s, gr_lvnow, gr_hpush, gr_med, gr_set, gr_judge, gu_frame, gr_cut_n, gr_cut_to, gr_down ...
-- `src/gpu_arena.c` (591 lines): gpu_arena.c - the OFFSCREEN ARENA, stage S2 (design docs/modules/memory.md; owner
+- `src/gpu_arena.c` (592 lines): gpu_arena.c - the OFFSCREEN ARENA, stage S2 (design docs/modules/memory.md; owner
   ar_page, ar_hb, ar_place, ar_pitch, ar_hdr, ar_stock_ok, ar_globals, ar_take, ar_give, ar_switch, arena_switch, mm_th, mm_q_live, mm_mode, mm_isz, mm_hdr, mm_build, mm_vp, mm_tex, mm_draw, mm_check, mm_check_bind, mm_frame, mm_window, mm_sort, mm_mark, mm_pack, mm_span, mm_batch_ok, mm_batch_get, mm_put, ar_close, ar_verify, arena_bind
 - `src/gpu_ctx.c` (266 lines): gpu_ctx.c - (1): save / restore of Halo's D3D state around a mod GPU pass (#included by occ.c, both
   gpu_ctx_save, gc_vs_reselect, gpu_ctx_vs_restore, gpu_vs_keep, gpu_vs_fix, gpu_ps_program, gpu_ctx_restore
@@ -122,6 +126,8 @@
   gs_bpp, gsurf_perm_alloc, gsurf_mode_alloc, gsurf_mode_free, gsurf_mode_free_all, gsurf_hdr, gsurf_view, gsurf_depth16
 - `src/hal/cpu.h` (10 lines): L1 CPU primitives; src/helpers.h provides rdtsc32 for the occ.c translation unit.
   cpu_tsc
+- `src/hal/fctx.h` (29 lines): hal/fctx.h - the READ side of the window context (#139, parent #135): what the current render window looks like. fc_w is defined and
+
 - `src/hal/fmath.h` (8 lines): Scalar float helpers shared by layers and occ.c. Match SSE minss/maxss:
   minf, maxf
 - `src/hal/gown.h` (10 lines): L1 D3D-ownership interface, implemented by src/gpu_own.c. That translation
@@ -154,14 +160,14 @@
   ip_tag, ip_nodes, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
 - `src/occ.c` (361 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
-- `src/occ_cull.c` (228 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
-  occ_bsp_range, occ_restore, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges
+- `src/occ_cull.c` (236 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
+  occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges
 - `src/occ_draw.c` (190 lines): occ_draw.c - SSE projection + view-space vertex cache, raster_clip, occ_draw, occ_objects.
   proj_setup, vproj_miss, vproj, raster_clip, occ_draw, occ_objects
 - `src/occ_level.c` (468 lines): occ_level.c - early env cull: range bounds + chunk boxes cache, compact index lists (occ_sub / occ_sub3).
   hslot, tv_reset, range_copy, range_aux, range_sid, range_fp, rk_fullhash, range_slot, range_hidbytes, range_box, range_class, cull_early_impl, occ_cull_early, occ_sub, occ_sub3
-- `src/occ_objects.c` (366 lines): occ_objects.c - shadow test, objects front to back, transparent entries, per-part culling, transparent model parts.
-  occ_shadow, half_tan, hy_zoomed, shd_lod_skip, occ_shadow_gate, shadow0, sort_range, occ_obj_sort, occ_fx, part_info, occ_part, part0, occ_fx_submit
+- `src/occ_objects.c` (356 lines): occ_objects.c - shadow test, objects front to back, transparent entries, per-part culling, transparent model parts.
+  occ_shadow, hy_zoomed, shd_lod_skip, occ_shadow_gate, shadow0, sort_range, occ_obj_sort, occ_fx, part_info, occ_part, part0, occ_fx_submit
 - `src/occ_pbj.c` (232 lines): occ_pbj.c - governor push-buffer index cache (JUMP replay).
   pbj_lin, pbj_track, pbj_seen, pbj_gpos_at, pbj_gpos, pbj_glin, pbj_free, pbj_new, pbj_gen_flush, pbj_init, pbj_seg_ok, pbj_pick, pbj_commit
 - `src/occ_raster.c` (406 lines): occ_raster.c - triangle raster into the depth buffer (span4 / raster), tile hi-Z, the test recorder, box_hidden.
@@ -260,7 +266,7 @@
   build_env, check, Cull, flat, cost, release_cost, surf_tris, lists_for, misses, sid_counts, sid_suite, occ_st_now
 - `tests/emu_res.py` (792 lines): !/usr/bin/env python3
   load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, present_tail, kalloc2, ifb, frames, model, model60
-- `tests/emu_shadows.py` (287 lines): !/usr/bin/env python3
+- `tests/emu_shadows.py` (321 lines): !/usr/bin/env python3
   check, vp_set, scissors, draw, scene, rt2_bound, rot, gen_cases, load_case, run_case, rel, st, table_draws, subseq, setregs, regs_kept, esp_ok, df0, flags_kept, setfl, patch_code
 - `tests/emu_shb.py` (1141 lines): !/usr/bin/env python3
   check, k_alloc, k_free, h_alloc, put, get, apply, ar_va, ar_bytes, slot, page, mirror, hdr, draw_of, tex_of, world, S_, tex, reg, snap, cdraw, vsc, rdraw, _h4a0, frame_walk, knob, shst, batch, mmput, vp_of, off_of, model, shadow_chip_legal, run_case, qlive, batch_state, round_memory, batch_checks, diffs, short ...
