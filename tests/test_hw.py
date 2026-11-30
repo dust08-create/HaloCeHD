@@ -1998,7 +1998,7 @@ class Trap163Job(unittest.TestCase):
         """trap163_job.py against a fake hw.py: every call recorded with its env; trap status reports a forced OOR capture"""
         import runpy
         calls, caps = [], {'n': 0}
-        def fake(cmd, cwd=None, env=None, capture_output=True, text=True):
+        def fake(cmd, cwd=None, env=None, capture_output=True, text=True, creationflags=0):     # #151: trap163_job passes creationflags=hw.DS.win_flags()
             c = cmd[cmd.index('--budget') + 2:]; calls.append((c, env.get('HW_JOB')))
             res = {}
             if c[:2] == ['trap', 'force']: caps['n'] += 1
