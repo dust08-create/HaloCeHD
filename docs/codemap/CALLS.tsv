@@ -1027,10 +1027,12 @@ m64_track	m64_h
 m64_track	m64_irq_off
 m64_track	m64_irq_on
 m64_track	m64_led
+m64_track	m64_probed
 m64_untrack	m64_h
 m64_untrack	m64_irq_off
 m64_untrack	m64_irq_on
 m64_untrack	m64_led
+m64_untrack	m64_probed
 m64_w_cex	m64_cls
 m64_w_cex	m64_fail
 m64_w_cex	m64_lowwater
@@ -1041,6 +1043,7 @@ m64_w_contig	m64_lowwater
 m64_w_contig	m64_track
 m64_w_free_contig	m64_free_note
 m64_w_free_pool	m64_free_note
+m64_w_free_sys	m64_free_note
 m64_w_free_vm	m64_irq_off
 m64_w_free_vm	m64_irq_on
 m64_w_free_vm	m64_led
@@ -1050,6 +1053,15 @@ m64_w_pool	m64_fail
 m64_w_pool	m64_lowwater
 m64_w_pool	m64_round
 m64_w_pool	m64_track
+m64_w_pool_tag	m64_cls
+m64_w_pool_tag	m64_fail
+m64_w_pool_tag	m64_lowwater
+m64_w_pool_tag	m64_round
+m64_w_pool_tag	m64_track
+m64_w_sys	m64_cls
+m64_w_sys	m64_fail
+m64_w_sys	m64_lowwater
+m64_w_sys	m64_track
 m64_w_vm	m64_cls
 m64_w_vm	m64_fail
 m64_w_vm	m64_irq_off
