@@ -27,13 +27,13 @@ if phase == 'warm':
         hw('scene-load', scene, 'tol=%s' % os.environ.get('SCENE_TOL', '0.01'))   # (deathless: scene-load sets it, task 164)
     hw('seam', 'on'); hw('seam', 'set', 'mode=pkb', 'v=%d' % cap)
     time.sleep(5); route(); g = hw('seam', 'status')['pool']
-    os.makedirs(os.path.join(MOD, 'telemetry/task067'), exist_ok=True)
-    json.dump(g, open(os.path.join(MOD, 'telemetry/task067/warm_%s_%d.json' % (scene, cap)), 'w'))   # (reset zeroes the pool gauges)
+    os.makedirs(os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'telemetry/task067'), exist_ok=True)
+    json.dump(g, open(os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'telemetry/task067/warm_%s_%d.json' % (scene, cap)), 'w'))   # (reset zeroes the pool gauges)
     hw('seam', 'cmd', 'mode=reset'); print(json.dumps({'cap': cap, 'warm_used_kb': g['used_kb'], 'warm_peak_kb': g['peak_kb'], 'warm_evict': g['evict']}))
 else:
     route(); time.sleep(1); s = hw('seam', 'status')
-    os.makedirs(os.path.join(MOD, 'telemetry/task067'), exist_ok=True)
-    json.dump(s, open(os.path.join(MOD, 'telemetry/task067/pool_%s_%d.json' % (scene, cap)), 'w'), indent=1)
+    os.makedirs(os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'telemetry/task067'), exist_ok=True)
+    json.dump(s, open(os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'telemetry/task067/pool_%s_%d.json' % (scene, cap)), 'w'), indent=1)
     r, k, p = s['rigid'], s['skin'], s['pool']; f = max(r['frames'], 1)
     print(json.dumps({'scene': scene, 'cap': cap, 'frames': r['frames'], 'used_kb': p['used_kb'], 'peak_kb': p['peak_kb'], 'pool_kb': p['pool_kb'],
         'rig_us': r['cpu_mean_us'], 'skin_us': k['cpu_mean_us'], 'rig_usmax': r['usmax'], 'skin_usmax': k['usmax'],

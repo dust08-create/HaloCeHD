@@ -254,7 +254,7 @@ def main(argv=None, make_rig=None, hw_mod=None):
         if not getattr(a, 'capture_only', False): print('setup: numpy / PIL missing (%s); --capture-only shoots without the comparison' % e); return 2
         print('capture-only: numpy / PIL missing: shots only, the compare will exit rc 2; run --analyse RUN_DIR afterwards')
     if not a.analyse and run_dir is None:
-        out_dir = os.path.join(MOD, 'telemetry', 'visual_check', '%s_%s' % (a.tag or '%s_vs_%s' % (a.base, a.branch), time.strftime('%Y%m%d-%H%M%S')))
+        out_dir = os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'telemetry', 'visual_check', '%s_%s' % (a.tag or '%s_vs_%s' % (a.base, a.branch), time.strftime('%Y%m%d-%H%M%S')))
     os.makedirs(out_dir, exist_ok=True)
     jdump({k: getattr(a, k) for k in ('base', 'branch', 'scenes', 'ticks', 'route', 'seconds', 'warmup', 'slow', 'max_loads', 'thr', 'regions', 'budget', 'tag')}, os.path.join(out_dir, 'job.json'))
     status = {}

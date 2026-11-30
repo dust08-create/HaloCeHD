@@ -2238,7 +2238,7 @@ def proj():
 def modrel():
     """this checkout relative to proj() ('mod', 'HaloCeHD', ...): a local= path written as mod/... means this checkout.
     Computed per call (tests and HW_AGENT_DIR move proj()); 'mod' when the checkout is not inside proj()."""
-    try: r = os.path.relpath(MOD, proj()).replace('\\', '/')
+    try: r = os.path.relpath(data_dir(), proj()).replace('\\', '/')       # #111: data_dir(), not MOD: a ref job's worktree is deleted after the job, so mod/... means the mirror
     except ValueError: r = '..'                                        # another drive
     if r == '.' or r.startswith('../') or r == '..' or os.path.isabs(r):
         global _MODREL_WARNED
