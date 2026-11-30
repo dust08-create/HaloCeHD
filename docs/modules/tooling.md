@@ -20,6 +20,7 @@ Generated `docs/codemap` artifacts derive from source plus authored descriptions
 
 Use `tools/build_all.py`, `tests/run_all.py`, host unittest discovery, `gate pack` and `tools/re/re.py` as documented in the tools readme.
 `gate map` reads module globs and source/document summaries; `gate pack` retrieves current architecture/modules instead of removed operations material.
+`tools/measure/crash_test_job.py` (#160): the planted-crash test polls with ping only; silence is a HANG (exit 3, latch left set, never cleared by the job); `--recover NAME` after the owner's power cycle and the PM's console-up first fetches `h720boot.flg` to `telemetry/console/NAME.flg`.
 
 ## Budgets
 

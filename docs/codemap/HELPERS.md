@@ -1172,7 +1172,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static void bu_rdtsc(u32 *lo, u32 *hi)` — `src/dev/burst.c:128`; Capture timestamps need both TSC halves from one read; rdtsc32 discards the high half.; flavour: ((defined(TELEM))) && (all)
 - `void fr_timer_start(void)` — `src/dev/fr.c:322`; ; flavour: ((defined(FLIGHTREC))) && ((defined(FLIGHTREC)))
 - `void fr_timer_stop(void)` — `src/dev/fr.c:334`; ; flavour: ((defined(FLIGHTREC))) && ((defined(FLIGHTREC)))
-- `void hg_stop(void)` — `src/dev/hang.c:168`; asm telem_kexec (before a quick reboot: the kernel survives it, the timer object in this image does not); flavour: ((defined(TELEM) || defined(PLAYTEST))) && ((defined(PLAYTEST) || defined(TELEM)))
+- `void hg_stop(void)` — `src/dev/hang.c:169`; asm telem_kexec (before a quick reboot: the kernel survives it, the timer object in this image does not); flavour: ((defined(TELEM) || defined(PLAYTEST))) && ((defined(PLAYTEST) || defined(TELEM)))
 - `static u32 t0d_isready(const struct t0de *p)` — `src/dev/t0d.c:307`; after; its latency is the report stamp minus the NV2A timer at submit. A slot whose report never landed is not re-armed.; flavour: ((defined(TELEM))) && (all)
 - `static u32 t0d_spinland(volatile const u32 *r, u32 k)` — `src/dev/t0d.c:517`; report at an idle GPU between two timer reads: g0 <= its stamp <= g1 iff reports are stamped with PTIMER; flavour: ((defined(TELEM))) && (all)
 - `static void t0d_clear(void)` — `src/dev/t0d.c:542`; F2: sums, minima, maxima, histograms, consumers (not the rdtsc overhead calibration); flavour: ((defined(TELEM))) && (all)

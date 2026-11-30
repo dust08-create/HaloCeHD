@@ -459,7 +459,7 @@ bg_end	func	src/dev/hang.c	139	-
 hg_planned	func	src/dev/hang.c	141	asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread)
 hg_crashed	func	src/dev/hang.c	148	Skipped with a mod file call in flight (a write there could hang). The watchdog DPC cannot (DISPATCH: no file call; its reset ends at the dashboard, no loop)
 hg_dpc_entry	func	src/dev/hang.c	153	KDPC DeferredRoutine (DISPATCH level), once a second
-hg_stop	func	src/dev/hang.c	168	asm telem_kexec (before a quick reboot: the kernel survives it, the timer object in this image does not)
+hg_stop	func	src/dev/hang.c	169	asm telem_kexec (before a quick reboot: the kernel survives it, the timer object in this image does not)
 m64_kb_of	func	src/dev/mem64.c	60	-
 m64_round	func	src/dev/mem64.c	61	-
 m64_cex	func	src/dev/mem64.c	62	-
