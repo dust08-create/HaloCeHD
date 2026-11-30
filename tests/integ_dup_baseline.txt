@@ -1,0 +1,2 @@
+# duplicates (#115, D-arch-18 check 2, #56): `dup <hash8> <path:name>,...` is a group of functions or asm labels whose normalised bodies (comments and spacing dropped, literals kept) are identical and at least 20 bytes long.
+# A baseline only shrinks: share the code (one copy, the others call it), then delete the row.
