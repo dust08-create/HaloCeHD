@@ -231,6 +231,19 @@ def _end(sec):                                     # wall end of a console wait,
     return min(e, DEADLINE) if DEADLINE else e
 
 
+STALL_S = 2.0                                     # #107: a real-s step this long between two polls of a TS-scaled test window is a host stall (the WSL VM freezes ~4.7 s every ~82 s)
+
+
+class _Win:
+    """#107: a wait window `while w.open():` that a host stall does not eat. Only when TS < 1 (tests, dry-run: console waits shrunk to well under a stall); at
+    TS 1 (production) it is a plain `time.time() < end`. A gap of more than STALL_S between two polls extends the end by that gap (never past DEADLINE)."""
+    def __init__(s, end): s.end = end; s.t = time.time()
+    def open(s):
+        now = time.time(); gap = now - s.t; s.t = now
+        if TS < 1 and gap > STALL_S: s.end = min(s.end + gap, DEADLINE) if DEADLINE else s.end + gap
+        return now < s.end
+
+
 def cmd_s(wait=10):
     """real s one mailbox command may take (its wait x TS + MAILBOX_S): the unit of the write-back reserves"""
     return wait * TS + MAILBOX_S
@@ -1635,7 +1648,8 @@ def _difficulty():
 
 
 def _wait_map(want, end):
-    while time.time() < end:
+    w = _Win(end)
+    while w.open():
         keep(); v = _view(status(), status(), True)
         if v['console_heard'] and v['map'] == want: return True
         nap(1.0)
@@ -1643,7 +1657,8 @@ def _wait_map(want, end):
 
 
 def _wait_ticking(end):
-    while time.time() < end:
+    w = _Win(end)
+    while w.open():
         keep(); v = _snap()
         if v['ticks_advancing'] or v['paused']: return v
     return None
@@ -1764,7 +1779,8 @@ def to_menu(timeout=40):
         if v['paused']: break
         press('START', 6, 6); nap(MENU_NAP['START']); v = _snap()
     for b in ('UP', 'A'): press(b, 6, 6); nap(MENU_NAP[b])
-    while time.time() < end:
+    w = _Win(end)
+    while w.open():
         v = _snap()
         if v['screen'] == 'menu': nap(1.5); out = dict(screen='menu', left=True); log('hw', 'to_menu', {}, out); return out
         nap(1.0)
@@ -1818,7 +1834,8 @@ def _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done):
 
 
 def _wait_game(end):
-    while time.time() < end:
+    w = _Win(end)
+    while w.open():
         v = _snap()
         if v['screen'] == 'game': return True
         nap(1.5)
@@ -4244,7 +4261,7 @@ class Sim:
     TW = 0x3F8000                                   # BUG-025: telem_where +0, telem_where_p +4, telem_rxlog_i +8, telem_rxlog +0x10
 
     def __init__(s, screen='menu', map='ui', build='v2.15-telem96', paused=False, load_s=8.0, split=(), diff=0):
-        s.t = time.time(); s.last = 0; s.screen, s.map, s.build = screen, map, build
+        s.t = s.seen = time.time(); s.last = 0; s.screen, s.map, s.build = screen, map, build
         s.menu, s.speed = paused == 'menu', 0.0 if paused in (True, 'speed') else 1.0
         s.presents = s.ticks = 1000.0; s.req = 0; s.req_map = None; s.split = list(split); s.diff_new = s.diff = diff
         s.load_s, s.load_to, s.load_end, s.mem, s.log = load_s, None, 0, {}, []
@@ -4272,7 +4289,13 @@ class Sim:
         if screen == 'game': s.spawn()
         s.update()
 
-    def now(s): return (time.time() - s.t) / TS
+    def now(s):
+        """console s since the start. #107: a host stall (no call for more than STALL_S real s, TS < 1) is not console time: the attract timer, loads and
+        the tick counter do not jump over it (the sim is polled every few ms, so a gap that long is the VM, not the test)"""
+        t = time.time()
+        if TS < 1 and t - s.seen > STALL_S: s.t += t - s.seen
+        s.seen = t
+        return (t - s.t) / TS
 
     def update(s):
         with s.lock: s._update()
