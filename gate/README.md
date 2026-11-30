@@ -40,8 +40,13 @@ and checks not yet started FAIL. Logs: `gate/target/gate-logs/<time>-<pid>/<chec
   `gate with-lock -- CMD ARGS...` (a measurement taken while another gate runs measures that gate). The lock covers the
   gate process only: after a hard kill (SIGKILL) of a gate, its job children are not killed with it, and the command of a
   killed `with-lock` likewise, so either may outlive the lock and load the box. A command run by `with-lock` gets
-  `GATE_LOCK_HELD=1`, which makes a gate or `with-lock` started inside it skip the lock (so `with-lock -- gate` does
-  not deadlock on its own ancestor).
+  `GATE_LOCK_HELD=<with-lock pid>:<canonical lock path>`; a gate or `with-lock` started inside it skips the lock (so
+  `with-lock -- gate` does not deadlock on its own ancestor) only when that pid is alive, an ancestor of the process and
+  the path is the lock it would take, and says `lock inherited from pid N`. Any other value is ignored
+  (`GATE_LOCK_HELD ignored (stale/foreign)`) and the gate waits on the flock as normal; a daemonized or reparented child
+  therefore waits instead of inheriting. Once the lock is taken, `*.gate-tmp` files (an interrupted derived-file write)
+  more than 10 s older than that moment are removed from the current directory and its `docs/` tree, so run the gate from
+  the worktree root.
 - **base/.** Before the lock and any job the gate checks `base/defaultHaloCE.xbe` and fails with
   `base/ missing: cp -a /home/claude/ref/base base` (`tools/wt_setup.sh` copies it into a worktree).
 - **Code map drift.** The code map check runs first, in the gate process, alongside the setup. When its only errors are
