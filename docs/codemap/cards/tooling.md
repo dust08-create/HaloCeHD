@@ -58,7 +58,7 @@ More: [All module rules](../../../docs/modules/tooling.md).
 - Hw2: 705 lines, 0 branches (threshold 120 lines / 20 branches)
 - Console: 578 lines, 0 branches (threshold 120 lines / 20 branches)
 - Sim: 393 lines, 0 branches (threshold 120 lines / 20 branches)
-- 3 rules with no check
+- 4 rules with no check
 
 ## Technique
 
