@@ -5,6 +5,7 @@
 //!        gate --fix-codemap [-j N]
 //!        gate check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]
 //!        gate check frag --base REF --head REF [--root DIR]
+//!        gate check integ --base MB [--write-baseline] [--root DIR]
 //!        gate frag BASE [HEAD] [--root DIR]
 //!        gate seamtab --write|--print [--root DIR]
 //!        gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]
@@ -28,7 +29,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use runner::{Job, Row, Verdict};
 
-const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
+const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate check integ --base MB [--write-baseline] [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
 /// D-proc-86 (was D-proc-78's 20 min): 10 min hard wall limit.
 const WALL_SECS: u64 = 10 * 60;
 
@@ -82,7 +83,7 @@ fn check(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     };
     let mut root = None;
-    let mut dump = false;
+    let (mut dump, mut write_baseline) = (false, false);
     let (mut base, mut head) = (None, None);
     let mut it = args[1..].iter();
     while let Some(a) = it.next() {
@@ -91,6 +92,7 @@ fn check(args: &[String]) -> ExitCode {
             "--base" => base = it.next().cloned(),
             "--head" => head = it.next().cloned(),
             "--dump" => dump = true,
+            "--write-baseline" => write_baseline = true,
             _ => {
                 eprintln!("gate check: unknown argument {a}\n{USAGE}");
                 return ExitCode::from(2);
@@ -138,6 +140,14 @@ fn check(args: &[String]) -> ExitCode {
         "relint" => {
             let (ok, out) = checks::relint::check(&root);
             return lines(ok, &[out]);
+        }
+        "integ" => {
+            let Some(b) = base else {
+                eprintln!("gate check integ needs --base MB\n{USAGE}");
+                return ExitCode::from(2);
+            };
+            let (ok, out) = checks::integ::run(&root, &b, write_baseline);
+            return lines(ok, &out);
         }
         "frag" => {
             let (Some(b), Some(h)) = (base, head) else {
@@ -715,6 +725,11 @@ fn merged_pipeline(root: &Path, mb: &str, head: &str) -> archcheck::pipeline::Pi
     }
 }
 
+/// The integration checks (#84): one job, the code map index built once inside it, baselines measured against `mb`.
+fn integ_job(exe: &str, tree: &Path, mb: &str) -> Job {
+    Job::new("integ", &[exe, "check", "integ", "--base", mb, "--root", &tree.to_string_lossy()], tree, 2)
+}
+
 fn gate(o: &Opts) -> Result<bool, String> {
     let root = repo_root()?;
     check_base(&root)?;
@@ -763,6 +778,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     // fragcheck of the range (was tools/ctx/fragcheck.py): WARN findings pass, a FAIL fails
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let (exe_s, root_s) = (exe.to_string_lossy().into_owned(), root.to_string_lossy().into_owned());
+    jobs.push(integ_job(&exe_s, &tree, &mb));
     jobs.push(Job::new("fragcheck", &[&exe_s, "check", "frag", "--base", &mb, "--head", &head, "--root", &root_s], &tree, 6));
 
     // the build pipeline of either side counts as product (a change that also drops an import is still caught)
