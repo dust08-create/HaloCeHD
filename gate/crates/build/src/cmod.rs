@@ -344,6 +344,24 @@ pub fn gc_symbols(ld_text: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// The compile flags of the analysis objects that keep every function whole (see [`analysis`]); `-fno-ipa-icf` because
+/// identical-code folding would merge two functions into one symbol. With inlining off the compiler can see that a
+/// small callee writes nothing and drop the code after the call (a shadow batch path was cut after `shb_x_walk`), so the
+/// interprocedural reference, purity and mod/ref analyses are off too: the objects hold every call the source has.
+const NO_FOLD: [&str; 11] = [
+    "-fno-ipa-reference",
+    "-fno-ipa-pure-const",
+    "-fno-ipa-modref",
+    "-fno-inline",
+    "-fno-inline-functions",
+    "-fno-inline-small-functions",
+    "-fno-inline-functions-called-once",
+    "-fno-partial-inlining",
+    "-fno-ipa-sra",
+    "-fno-ipa-cp",
+    "-fno-ipa-icf",
+];
+
 /// The analysis link (#116, #56 S4), never shipped: the code of one flavour linked as [`build`] links it, but compiled
 /// with `-ffunction-sections -fdata-sections` and linked with `--gc-sections --print-gc-sections`, to list what no
 /// root reaches. Roots are every C symbol whose name the assembly mentions, bare or as `OCC_<x>` ([`asm_refs`]; the
@@ -352,17 +370,21 @@ pub fn gc_symbols(ld_text: &str) -> BTreeSet<String> {
 /// flavour's `%if` branch uses stays a root: the list can only miss dead code, never name live code. No entry
 /// symbol: the real link has none either.
 ///
-/// Returns the sorted symbols whose sections were discarded.
+/// Returns the sorted symbols whose sections were discarded, and the sorted symbols the flavour compiles at all (every
+/// defined symbol, by name and by section name: #120, the `dead` check tells "reached here" from "not compiled here").
 ///
 /// # Errors
 /// A tool fails or the assembly cannot be read.
-pub fn analysis(tc: &Toolchain, root: &str, gdir: &str, defines: &[String], opt: Option<&str>) -> Res<Vec<String>> {
+pub fn analysis(tc: &Toolchain, root: &str, gdir: &str, defines: &[String], opt: Option<&str>) -> Res<(Vec<String>, Vec<String>)> {
     std::fs::create_dir_all(gdir).map_err(|e| Fail::os(&e, gdir))?;
     if defines.iter().any(|d| d == "FLIGHTREC") {
         write(&join(gdir, "fr_imports.h"), &fr::imports_header())?;
     }
     let mut tc = tc.clone();
     tc.cextra.extend(["-ffunction-sections".to_owned(), "-fdata-sections".to_owned()]);
+    // #120: no inlining and no IPA cloning, so a function the compiler folded into its caller (or cloned as `.part.N`) keeps
+    // its own section and a call edge, and is not listed as dead; analysis objects only, the shipped link is unchanged
+    tc.cextra.extend(NO_FOLD.iter().map(|f| (*f).to_owned()));
     let (o, elf) = (join(gdir, "occ.o"), join(gdir, "occ.elf"));
     let mut cc = vec![tc.cc.clone()];
     cc.extend(tc.cflags(opt));
@@ -415,7 +437,44 @@ pub fn analysis(tc: &Toolchain, root: &str, gdir: &str, defines: &[String], opt:
     if !out.status.success() {
         return Err(Fail::exit(format!("analysis link failed ({}): {}", out.status, text.trim())));
     }
-    Ok(gc_symbols(&text).into_iter().collect())
+    let compiled: BTreeSet<String> =
+        defs.iter().flat_map(|(name, _, section)| [Some(name.clone()), section_symbol(section)]).flatten().collect();
+    // a name several objects define (a `static inline` helper of a header, compiled into each user with inlining off) is
+    // dead only when every copy was discarded: one live copy keeps the name out of the list
+    let mut copies: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for (_, _, section) in &defs {
+        if let Some(s) = section_symbol(section) {
+            *copies.entry(s).or_default() += 1;
+        }
+    }
+    let gc: BTreeSet<String> =
+        gc_counts(&text).into_iter().filter(|(s, n)| *n >= copies.get(s).copied().unwrap_or(0)).map(|(s, _)| s).collect();
+    let gc = gc.iter().filter(|x| !clone_kept(x, &compiled, &gc)).cloned().collect();
+    Ok((gc, compiled.into_iter().collect()))
+}
+
+/// How many discarded sections name each symbol (`ld --print-gc-sections` text).
+fn gc_counts(ld_text: &str) -> std::collections::BTreeMap<String, usize> {
+    let mut out = std::collections::BTreeMap::new();
+    for l in ld_text.lines() {
+        if let Some(s) =
+            l.split_once("removing unused section '").and_then(|(_, r)| r.split_once('\'')).and_then(|(s, _)| section_symbol(s))
+        {
+            *out.entry(s).or_default() += 1;
+        }
+    }
+    out
+}
+
+/// Whether a compiler clone of `x` (`x.part.N`, `x.isra.N`, `x.constprop.N`, `x.cold`) is linked: the wrapper `x` was
+/// discarded but the code is reached through its clone, so `x` is not dead (#120 safety net; the analysis objects are
+/// built with cloning off, so this should not fire).
+fn clone_kept(x: &str, compiled: &BTreeSet<String>, gc: &BTreeSet<String>) -> bool {
+    let p = format!("{x}.");
+    compiled.range(p.clone()..).take_while(|c| c.starts_with(&p)).any(|c| {
+        let r = &c[p.len()..];
+        ["part.", "isra.", "constprop."].iter().any(|k| r.starts_with(k)) || r == "cold"
+    } && !gc.contains(c.as_str()))
 }
 
 #[cfg(test)]
@@ -434,6 +493,18 @@ mod tests {
         assert_eq!(section_symbol(".rodata.str1x").as_deref(), Some("str1x"));
         let ld = "ld: removing unused section '.text.dead_fn' in file 'occ.o'\nld: removing unused section '.rodata.str1.1' in file 'occ.o'\nld: removing unused section '.data.old' in file 'libhal.a(rt.o)'\nld: warning: cannot find entry symbol _start\n";
         assert_eq!(gc_symbols(ld).into_iter().collect::<Vec<_>>(), ["dead_fn", "old"]);
+    }
+
+    #[test]
+    fn a_kept_clone_means_the_wrapper_is_reached() {
+        let set = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<BTreeSet<_>>();
+        let compiled = set(&["f", "f.part.0", "g", "g.cold", "h", "h.part.1", "fx", "fx.part.2"]);
+        let gc = set(&["f", "g", "h", "h.part.1", "k"]);
+        assert!(clone_kept("f", &compiled, &gc), "f.part.0 is linked");
+        assert!(clone_kept("g", &compiled, &gc), "g.cold is linked");
+        assert!(!clone_kept("h", &compiled, &gc), "h.part.1 was discarded too");
+        assert!(!clone_kept("k", &compiled, &gc), "no clone at all");
+        assert!(!clone_kept("fx.", &compiled, &gc) && !clone_kept("f.part", &compiled, &gc), "whole names only");
     }
 
     #[test]

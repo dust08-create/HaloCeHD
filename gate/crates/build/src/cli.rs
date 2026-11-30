@@ -468,15 +468,33 @@ fn gc_analysis(root: &str, args: &[String]) -> Result<String, crate::proc::Fail>
     let tc = toolchain(&kv);
     let opt = flavour::optimization(opt_arg, &tc.copt).map_err(bad)?;
     let t = crate::image::TempDir::new("h720-gc-")?;
-    let syms = cmod::analysis(&tc, root, &cmod::join(&t.path(), "gen"), &f.defines(), Some(&opt))?;
-    let mut text = syms.join("\n");
-    if !text.is_empty() {
-        text.push('\n');
-    }
+    let (syms, compiled) = cmod::analysis(&tc, root, &cmod::join(&t.path(), "gen"), &f.defines(), Some(&opt))?;
+    let lines = |v: &[String]| {
+        let mut text = v.join("\n");
+        if !text.is_empty() {
+            text.push('\n');
+        }
+        text
+    };
     if let Some(dir) = std::path::Path::new(out).parent() {
         std::fs::create_dir_all(dir).map_err(|e| crate::proc::Fail::os(&e, &dir.to_string_lossy()))?;
     }
-    std::fs::write(out, text).map_err(|e| crate::proc::Fail::os(&e, out))?;
+    // #120: the symbols this flavour compiles, next to the list (`x.gc.txt` -> `x.defs.txt`)
+    let defs = out.strip_suffix(".gc.txt").map_or_else(|| format!("{out}.defs"), |p| format!("{p}.defs.txt"));
+    std::fs::write(&defs, lines(&compiled)).map_err(|e| crate::proc::Fail::os(&e, &defs))?;
+    std::fs::write(out, lines(&syms)).map_err(|e| crate::proc::Fail::os(&e, out))?;
+    // the analysis objects and link script, so a human can see why a symbol was discarded (`x.gc.txt` -> `x.obj/`)
+    if let Some(stem) = out.strip_suffix(".gc.txt") {
+        let keep = format!("{stem}.obj");
+        let _ = std::fs::remove_dir_all(&keep);
+        if std::fs::create_dir_all(&keep).is_ok() {
+            for e in std::fs::read_dir(cmod::join(&t.path(), "gen")).into_iter().flatten().flatten() {
+                if e.path().extension().is_some_and(|x| x == "o" || x == "ld") {
+                    let _ = std::fs::copy(e.path(), std::path::Path::new(&keep).join(e.file_name()));
+                }
+            }
+        }
+    }
     Ok(format!("{}: {} discarded symbol(s) -> {out}\n", f.flavour(), syms.len()))
 }
 

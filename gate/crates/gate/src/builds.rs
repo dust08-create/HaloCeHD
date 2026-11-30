@@ -69,6 +69,12 @@ pub fn analysis_argv(wt: &Path, flavour: &str, flags: &[&str]) -> (Vec<String>, 
 /// for them and they start after every job that does.
 #[must_use]
 pub fn analysis(tree: &Path, run: Option<&str>) -> (Vec<Job>, Vec<Row>) {
+    // #120: a list of an earlier run never outlives this decision, so the `dead` check reads this run's or none
+    for (f, ..) in FLAVOURS {
+        for ext in ["gc.txt", "defs.txt"] {
+            let _ = fs::remove_file(tree.join(ANALYSIS_DIR).join(format!("{f}.{ext}")));
+        }
+    }
     let why = match run {
         Some(w) => Some(w.to_owned()),
         None if !tree.join(BUILD_CRATE).is_file() => Some("this tree has no build crate".to_owned()),
@@ -347,8 +353,15 @@ mod tests {
         let t = std::env::temp_dir().join(format!("gate-analysis-rows-{}", std::process::id()));
         let _ = fs::remove_dir_all(&t);
         fs::create_dir_all(t.join("gate/crates/build")).unwrap();
+        // the `dead` check reads these names (#120)
+        assert_eq!(checks::integ::dead::ANALYSIS_DIR, ANALYSIS_DIR);
+        assert_eq!(checks::integ::dead::FLAVOURS, FLAVOURS.map(|(f, ..)| f));
+        // an old list is deleted whatever the run decides
+        fs::create_dir_all(t.join(ANALYSIS_DIR)).unwrap();
+        fs::write(t.join(ANALYSIS_DIR).join("telem.gc.txt"), "old\n").unwrap();
         // no product change: one SKIP row per flavour, no job
         let (jobs, rows) = analysis(&t, Some("no product code changed"));
+        assert!(!t.join(ANALYSIS_DIR).join("telem.gc.txt").exists(), "stale list must go");
         assert!(jobs.is_empty());
         let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(names, ["analysis release", "analysis telem", "analysis ptagent"]);
