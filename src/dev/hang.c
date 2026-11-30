@@ -143,7 +143,7 @@ void hg_planned(void)
     if (bg_on - 1u > 1u) return;                                   /* no attempt of mine on record. After healthy too (#150): state 2 tells the next boot this was no crash */
     bg_end(BG_PLANNED, 0);
 }
-/* asm crash_filter, right before the crash relaunch (game thread, PASSIVE): after the healthy mark, record the crash so the next boot takes a strike.
+/* telem_relaunch_arm, when the crash catcher (asm crash_filter, game thread, PASSIVE) relaunches: after the healthy mark, record the crash so the next boot takes a strike.
  * Skipped with a mod file call in flight (a write there could hang). The watchdog DPC cannot (DISPATCH: no file call; its reset ends at the dashboard, no loop) */
 void hg_crashed(void)
 {
