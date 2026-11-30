@@ -749,7 +749,7 @@ class Console(unittest.TestCase):
         with open(os.path.join(s.ag, 'agent.log'), 'w') as f:
             f.write('12:00:00 pong\n12:00:30 GUARD game thread hung (presents stuck at 4) -> E X relaunch\n')
         s.sim.screen = 'dead'
-        with quiet(): s.assertRaises(hw.ConsoleDown, hw.health)
+        s.assertRaises(hw.ConsoleDown, hw.health)
         s.assertEqual(hw.latched()['evidence']['agent_guard'], ['12:00:30 GUARD game thread hung (presents stuck at 4) -> E X relaunch'])
 
     @slow
