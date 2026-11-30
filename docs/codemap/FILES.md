@@ -308,7 +308,7 @@
   history, CrashlogTests
 - `tests/test_fr.py` (70 lines): Flight recorder PC envelope, rotation, viewer and console-down soak integration.
   packet, FlightRecorderTests
-- `tests/test_hw.py` (2264 lines): !/usr/bin/env python3
+- `tests/test_hw.py` (2268 lines): !/usr/bin/env python3
   _measure_latency, _slowed, tmpdir, MockAgent, readlog, reset_hw, cli, CrashHuntJobs, _race, _slow, _gate, Lease, Cli, Console, MenuPlan, Hw2, Launch164, Trap163Job, Latch, NonetGrace, AgentRetry, DryRun, _in, _flat
 - `tests/test_packet_runner.py` (160 lines): !/usr/bin/env python3
   check, Stub, serve, run, main
@@ -352,7 +352,7 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (4695 lines): !/usr/bin/env python3
+- `tools/hw.py` (4698 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, short, iso, sid, _end, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top, _change, _compact, _rv, _ttl, _mine, inflight, queue, acquire, _renew, renew ...
 - `tools/hw_bridge.py` (428 lines): !/usr/bin/env python3
   now, read, write, Bridge, handler, main

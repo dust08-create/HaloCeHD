@@ -431,7 +431,10 @@ mod tests {
         let d = logdir("wall");
         let marker = d.join("survived");
         // #73: the grandchild is found by its argv (not by a marker it would write after a fixed delay a loaded PC can overrun)
-        let script = format!("(sleep 6008; touch {}) & sleep 6009", marker.display());
+        // (a sleep length no other test process uses: two gate test runs at once must not see each other's sleeps)
+        let grand = (7_000_000 + 2 * std::process::id()).to_string();
+        let child = (7_000_001 + 2 * std::process::id()).to_string();
+        let script = format!("(sleep {grand}; touch {}) & sleep {child}", marker.display());
         let t0 = Instant::now();
         let jobs = vec![Job::new("slow", &["sh", "-c", &script], &d, 1), Job::new("queued", &["true"], &d, 0)];
         let rows = run(jobs, 1, Instant::now() + Duration::from_secs(2), "2 s", &d);
@@ -439,10 +442,10 @@ mod tests {
         assert!(rows.iter().all(|r| r.verdict == Verdict::Fail), "{rows:?}");
         assert!(rows[0].note.contains("killed"), "{rows:?}");
         let end = Instant::now() + Duration::from_secs(30);
-        while !sleepers("6008").is_empty() && Instant::now() < end {
+        while !sleepers(&grand).is_empty() && Instant::now() < end {
             sleep(Duration::from_millis(50));
         }
-        assert_eq!(sleepers("6008"), Vec::<u32>::new(), "a grandchild outlived the wall limit");
+        assert_eq!(sleepers(&grand), Vec::<u32>::new(), "a grandchild outlived the wall limit");
         assert!(!marker.exists());
         let _ = fs::remove_dir_all(d);
     }
@@ -467,7 +470,8 @@ mod tests {
     fn wall_limit_kills_orphans_of_the_job() {
         // `(sleep &)` re-parents the sleep away from the job's tree: only the process group still holds it
         let d = logdir("orphan");
-        let secs = "6007";
+        let secs = (8_000_000 + std::process::id()).to_string(); // (unique to this test process, see above)
+        let secs = secs.as_str();
         let script = format!("(sleep {secs} &); sleep {secs}");
         let rows = run(vec![Job::new("orphans", &["sh", "-c", &script], &d, 1)], 1, Instant::now() + Duration::from_secs(2), "2 s", &d);
         assert_eq!(rows[0].verdict, Verdict::Fail);
