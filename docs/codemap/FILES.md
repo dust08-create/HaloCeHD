@@ -354,8 +354,8 @@
   HaloMap
 - `tools/hw.py` (4824 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top, _change, _compact ...
-- `tools/hw_bridge.py` (548 lines): !/usr/bin/env python3
-  to_wsl, from_wsl, git_argv, check_ref, _rm_readonly, now, read, write, Bridge, handler, main
+- `tools/hw_bridge.py` (554 lines): !/usr/bin/env python3
+  to_wsl, from_wsl, git_argv, git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main
 - `tools/occ_proxy.py` (520 lines): !/usr/bin/env python3
   shader_opaque, dec_normal, load_models, node_surfaces, odd_edges, tri_box_overlap, ray_hits, fib_dirs, solid_voxels, best_box, frames, verify_box, build, box_tris, zbuf, coverage, _quad, box_mesh, synthetic, run_set, main
 - `tools/occ_view.py` (72 lines): !/usr/bin/env python3

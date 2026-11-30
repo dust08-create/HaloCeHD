@@ -635,7 +635,7 @@ class BridgeRefWsl(BridgeRef):
     `wsl.exe -d <distro> -- git ...`. wsl.exe here is a shim that logs its arguments and execs git (the real one is the same program in the distro)"""
     def extra_patches(self):
         shim = self.t / 'wsl.exe'; self.wsl_log = self.t / 'wsl_calls.log'
-        shim.write_text('#!/bin/bash\necho "$@" >> %s\n[ "$1 $2 $3" = "-d %s --" ] || exit 97\nshift 3\nexec "$@"\n' % (self.wsl_log, hw_bridge.WSL_DISTRO)); shim.chmod(0o755)
+        shim.write_text('#!/bin/bash\necho "$@" >> %s\n[ "$1 $2 $3 $4" = "-d %s --exec git" ] || exit 97\nshift 3\nexec "$@"\n' % (self.wsl_log, hw_bridge.WSL_DISTRO)); shim.chmod(0o755)
         return [mock.patch('shutil.which', lambda n, *a, **k: str(shim) if n == 'wsl.exe' else None)]
 
     def test_every_git_call_went_through_wsl(self):
@@ -643,8 +643,20 @@ class BridgeRefWsl(BridgeRef):
         calls = self.wsl_log.read_text().splitlines()
         for verb in ('fetch', 'worktree add', 'worktree remove', 'worktree prune', 'update-ref -d refs/jobs/071-w', 'for-each-ref'):
             self.assertTrue(any(verb in c for c in calls), (verb, calls))
-        self.assertTrue(all(' -C ' in c and 'safe.directory=*' in c for c in calls))
+        self.assertTrue(all(c.startswith('-d %s --exec git -C ' % hw_bridge.WSL_DISTRO) and 'safe.directory' not in c for c in calls), calls)
         self.assertFalse((self.ag / 'wt' / '071-w').exists())
+
+    def test_a_worktree_path_with_a_space_and_a_semicolon_reaches_git_literally(self):
+        """`wsl.exe -- cmd` runs the command through the shell ($HOME expands, `;` splits); --exec passes every argument as it is"""
+        self.b.git('update-ref', 'refs/jobs/x', 'origin/main')
+        odd = self.t / 'a b;c $HOME'
+        r = self.b.git('worktree', 'add', '--detach', str(odd), 'refs/jobs/x'); self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((odd / 'docs' / 'x.txt').exists()); self.assertFalse((self.t / 'a b').exists())
+        self.b.drop_worktree(odd); self.assertFalse(odd.exists())
+
+    def test_the_wsl_translate_noise_is_not_in_the_refusal_text(self):
+        r = subprocess.CompletedProcess([], 128, '', "wsl: Failed to translate 'E:\\New folder\\folder\\bin'\nfatal: couldn't find remote ref refs/heads/nope\n")
+        self.assertEqual(hw_bridge.git_err(r), "fatal: couldn't find remote ref refs/heads/nope")
 
     def test_no_git_and_no_wsl_refuses_the_ref_job_with_the_reason(self):
         with mock.patch('shutil.which', lambda *a, **k: None):
