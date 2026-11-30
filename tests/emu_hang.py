@@ -12,7 +12,7 @@ Watchdog (hg_dpc_entry called directly): fires only after hang_s seconds without
 hg_hold / fx_busy / core_save / core_load / precache bytes -> the HG_HOLDX longer limit; hang_s=0 -> off; fire = the catcher's record
 (telem: 'HANG', the KBC page format) then the reset address; timer armed at boot with a 1 s period, cancelled by hg_stop.
 usage: emu_hang.py build.xbe build.map"""
-import sys, struct, os, re
+import sys, struct, os, re, json
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools')); sys.path.insert(0, os.path.dirname(__file__))
 src = open(os.path.join(os.path.dirname(__file__), 'emu_res.py')).read().split("E = Emu(sys.argv[1]")[0]
 exec(src)
@@ -121,6 +121,10 @@ check('power cycle after a healthy run: a normal (pending) boot, no launch', b.r
 
 print('== #150: healthy at 60 s, then the end decides: only a crash-marked end (hg_crashed, the crash catcher before its relaunch) takes a strike')
 HAVE_RELAUNCH = 'OCC_telem_relaunch_arm' in _syms
+try: _flv = json.load(open(os.path.splitext(MAP)[0] + '.json'))['flags']['flavour']         # build.py's manifest: the flavour the build was made as
+except Exception: _flv = None
+EXPECT_RELAUNCH = _flv != 'playtest'                                                       # #164: every dev flavour but plain playtest compiles TELEM, hence the relaunch (unknown flavour: expect it)
+check('the crash relaunch (OCC_telem_relaunch_arm) is built exactly where the flavour has TELEM (flavour %s)' % _flv, HAVE_RELAUNCH == EXPECT_RELAUNCH, (_flv, HAVE_RELAUNCH))
 def mark_crash(b):
     """what the crash catcher's relaunch does: the real telem_relaunch_arm at PASSIVE (it calls the real hg_crashed, the real file layer).
     #164: plain playtest (no TELEM) has no relaunch: asm 70_crash.asm calls OCC_telem_relaunch_arm only under %ifdef TELEM, so hg_crashed is never called
