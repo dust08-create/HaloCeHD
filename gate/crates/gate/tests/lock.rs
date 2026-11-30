@@ -169,25 +169,17 @@ fn a_gate_run_waits_for_the_lock_and_its_wall_starts_after_it() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// A `gate with-lock -- true` that starts with `GATE_LOCK_HELD=held` while another with-lock holds `lock` for ~2 s:
-/// returns (seconds it took, its stderr).
-fn stray(lock: &Path, held: &str) -> (f64, String) {
-    let holder = with_lock(lock, "sleep 2");
-    wait_holder(lock);
-    let t0 = Instant::now();
-    let out =
-        Command::new(GATE).args(["with-lock", "--", "true"]).env("GATE_LOCK", lock).env("GATE_LOCK_HELD", held).output().expect("stray");
-    let took = t0.elapsed().as_secs_f64();
-    let _ = holder.wait_with_output();
-    assert!(out.status.success(), "{}", text(&out.stderr));
-    (took, text(&out.stderr))
-}
-
-fn assert_waited(case: &str, (took, err): (f64, String)) {
-    assert!(err.contains("GATE_LOCK_HELD ignored (stale/foreign)"), "{case}: {err}");
-    assert!(!err.contains("lock inherited"), "{case}: {err}");
-    assert!(err.contains("waiting for the gate lock"), "{case}: {err}");
-    assert!(took >= 1.0, "{case}: bypassed the held lock ({took:.2} s): {err}");
+/// Starts `gate with-lock -- true` with `GATE_LOCK_HELD=held` (the lock is held by someone else).
+fn stray(lock: &Path, held: &str) -> (Instant, std::process::Child) {
+    let child = Command::new(GATE)
+        .args(["with-lock", "--", "true"])
+        .env("GATE_LOCK", lock)
+        .env("GATE_LOCK_HELD", held)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("stray");
+    (Instant::now(), child)
 }
 
 #[test]
@@ -199,18 +191,34 @@ fn a_stray_held_value_waits_on_a_held_lock() {
     let mut dead = Command::new("true").spawn().expect("true");
     let dead_pid = dead.id();
     dead.wait().expect("wait");
-    let holder = with_lock(&lock, "sleep 0"); // creates the lock file so it can be canonicalised
+    let creator = with_lock(&lock, "true"); // creates the lock file so it can be canonicalised
+    let _ = creator.wait_with_output();
+    let mut other = Command::new("sleep").arg("30").spawn().expect("sleep"); // live, not an ancestor
+    let c = canon(&lock);
+    // one holder for about 3 s; every stray starts while it holds
+    let holder = with_lock(&lock, "sleep 3");
+    wait_holder(&lock);
+    let me = std::process::id();
+    let cases = [
+        ("dead pid", format!("{dead_pid}:{c}")),
+        ("live non-ancestor", format!("{}:{c}", other.id())),
+        ("other path", format!("{me}:/nonexistent/other.lock")), // an ancestor, another lock
+        ("legacy 1", "1".to_owned()),
+    ];
+    let runs: Vec<_> = cases.iter().map(|(name, v)| (*name, stray(&lock, v))).collect();
+    for (case, (t0, child)) in runs {
+        let out = child.wait_with_output().expect("stray");
+        let took = t0.elapsed().as_secs_f64();
+        let err = text(&out.stderr);
+        assert!(out.status.success(), "{case}: {err}");
+        assert!(err.contains("GATE_LOCK_HELD ignored (stale/foreign)"), "{case}: {err}");
+        assert!(!err.contains("lock inherited"), "{case}: {err}");
+        assert!(err.contains("waiting for the gate lock"), "{case}: {err}");
+        assert!(took >= 1.0, "{case}: bypassed the held lock ({took:.2} s): {err}");
+    }
     let _ = holder.wait_with_output();
-    assert_waited("dead pid", stray(&lock, &format!("{dead_pid}:{}", canon(&lock))));
-    // a live pid that is not an ancestor of the gate
-    let mut other = Command::new("sleep").arg("30").spawn().expect("sleep");
-    assert_waited("live non-ancestor", stray(&lock, &format!("{}:{}", other.id(), canon(&lock))));
     let _ = other.kill();
     let _ = other.wait();
-    // an ancestor (this test process) but another lock path
-    assert_waited("other path", stray(&lock, &format!("{}:/nonexistent/other.lock", std::process::id())));
-    // the old bare marker and garbage
-    assert_waited("legacy 1", stray(&lock, "1"));
     let _ = std::fs::remove_dir_all(&d);
 }
 
