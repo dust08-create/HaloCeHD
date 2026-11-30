@@ -3,7 +3,7 @@
 Preserve useful fault context (`crash_filter`). Detect failed development boots and stalled frame progress (`hg_boot`, `hg_dpc_entry`); Capture a focused camera-cluster failure record (`t163_*`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="2519 bytes">2.46 KB</span> (includes alignment).
+Release cave: <span title="2507 bytes">2.45 KB</span> (includes alignment).
 
 ## Routines
 
@@ -32,7 +32,7 @@ Release cave: <span title="2519 bytes">2.46 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: build (6), culler (2), dev (17), filesystem (10), playtest (2).
-Called by: build (1), dev (13), gpu (3), memory (2), playtest (13).
+Called by: build (1), dev (13), gpu (3), memory (3), playtest (13).
 
 ## Buffers and lifetime
 
