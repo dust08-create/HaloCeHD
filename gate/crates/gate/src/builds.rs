@@ -87,6 +87,7 @@ pub fn analysis(tree: &Path, run: Option<&str>) -> (Vec<Job>, Vec<Row>) {
         .collect();
     (jobs, vec![])
 }
+
 fn build_job(name: String, wt: &Path, tag: &str, flags: &[&str]) -> Job {
     let (argv, env) = build_argv(wt, tag, flags);
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();

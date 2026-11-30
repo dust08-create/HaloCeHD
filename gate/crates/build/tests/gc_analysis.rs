@@ -1,6 +1,6 @@
 //! The analysis link (#116, #56 S4) on a temp tree with the real gcc and ld: a function nothing references is listed
-//! in the discarded symbols, a function the assembly reaches only through an `OCC_` symbol (a global, a local, and a
-//! data object) and what that function calls are not, and a HAL function nothing calls is listed (the archive is
+//! in the discarded symbols, a function the assembly reaches only through an `OCC_` symbol (a global, a local, a data
+//! object, and a bare name passed to a macro that builds `OCC_%2`) and what that function calls are not, and a HAL function nothing calls is listed (the archive is
 //! linked whole). Nothing is stubbed: the tree is compiled and linked by `h720-build --gc-analysis`.
 #![forbid(unsafe_code)]
 
@@ -24,6 +24,7 @@ fn tree(tag: &str) -> PathBuf {
          __attribute__((used)) static int local_for_asm(void) { return 7; }\n\
          int reached_by_asm(void) { return called_by_c(); }\n\
          int unreferenced_fn(void) { return 2; }\n\
+         int bare_macro_only(void) { return 3; }\n\
          #ifdef TELEM\nint telem_only_dead(void) { return 9; }\n#endif\n",
     );
     put(&root, "src/features/shadows.c", "int shadow_dead(void) { return 1; }\n");
@@ -34,7 +35,7 @@ fn tree(tag: &str) -> PathBuf {
     put(
         &root,
         "src/halo720.asm",
-        "call OCC_reached_by_asm\nmov eax, [OCC_g_used_by_asm]\ncall OCC_local_for_asm\n; OCC_unreferenced_fn only in a comment\nOCC_OFF\n",
+        "%macro KCALL 2\ncall OCC_%2\n%endmacro\ncall OCC_reached_by_asm\nmov eax, [OCC_g_used_by_asm]\ncall OCC_local_for_asm\nKCALL call, bare_macro_only\n; OCC_unreferenced_fn only in a comment\nOCC_OFF\n",
     );
     root
 }
@@ -59,7 +60,7 @@ fn unreferenced_is_listed_and_asm_reached_is_not() {
     for dead in ["unreferenced_fn", "g_dead", "shadow_dead", "hal_rt_dead", "hal_scis_dead", "hal_proj_dead", "hal_proj_tri_dead"] {
         assert!(list.iter().any(|s| s == dead), "{dead} missing from {list:?}");
     }
-    for live in ["reached_by_asm", "called_by_c", "g_used_by_asm", "local_for_asm"] {
+    for live in ["reached_by_asm", "called_by_c", "g_used_by_asm", "local_for_asm", "bare_macro_only"] {
         assert!(!list.iter().any(|s| s == live), "{live} is reached from the assembly but listed: {list:?}");
     }
     assert!(!list.iter().any(|s| s == "telem_only_dead"), "{list:?}");

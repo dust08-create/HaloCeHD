@@ -240,8 +240,10 @@ pub fn build(tc: &Toolchain, root: &str, gdir: &str, defines: &[String], max_siz
     Ok((binf, blob))
 }
 
-/// The `OCC_<x>` names the assembly under `<root>/src` references (comments cut at `;`; `src/gen` skipped): the roots
-/// of [`analysis`]. Names that are no C symbol (`OCC_OFF`, `OCC_VA` ...) are dropped there.
+/// Every identifier the assembly under `<root>/src` mentions (`*.asm`, `*.inc`; comments cut at `;`; `src/gen`
+/// skipped), plus `x` for each `OCC_x`: the roots of [`analysis`]. A bare name counts because a macro argument reaches
+/// the symbol through `OCC_%N` (`FR_KCALL call, KIMP_X, fr_pool_free`). Names that are no C symbol are dropped there.
+/// An over-approximation by design: it can miss dead code, never name code the assembly reaches.
 ///
 /// # Errors
 /// A directory or file cannot be read.
@@ -260,16 +262,11 @@ pub fn asm_refs(root: &str) -> Res<BTreeSet<String>> {
                 let text = std::fs::read_to_string(&p).map_err(|e| Fail::os(&e, &p.to_string_lossy()))?;
                 for line in text.lines() {
                     let code = line.split(';').next().unwrap_or("");
-                    let b = code.as_bytes();
-                    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
-                    let mut from = 0;
-                    while let Some(i) = code[from..].find("OCC_") {
-                        let at = from + i;
-                        let end = at + 4 + b[at + 4..].iter().take_while(|c| word(**c)).count();
-                        if (at == 0 || !word(b[at - 1])) && end > at + 4 {
-                            out.insert(code[at + 4..end].to_owned());
+                    for w in code.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).filter(|w| !w.is_empty()) {
+                        out.insert(w.to_owned());
+                        if let Some(x) = w.strip_prefix("OCC_").filter(|x| !x.is_empty()) {
+                            out.insert(x.to_owned());
                         }
-                        from = end.max(at + 4);
                     }
                 }
             }
@@ -280,7 +277,6 @@ pub fn asm_refs(root: &str) -> Res<BTreeSet<String>> {
     walk(&Path::new(root).join("src"), &mut out)?;
     Ok(out)
 }
-
 /// One defined symbol of an object: (name, global, input section).
 type Def = (String, bool, String);
 
@@ -350,8 +346,8 @@ pub fn gc_symbols(ld_text: &str) -> BTreeSet<String> {
 
 /// The analysis link (#116, #56 S4), never shipped: the code of one flavour linked as [`build`] links it, but compiled
 /// with `-ffunction-sections -fdata-sections` and linked with `--gc-sections --print-gc-sections`, to list what no
-/// root reaches. Roots are every `OCC_<x>` symbol the assembly references (the equates are invisible to ld): a global
-/// is a `-u x`, a local is a `KEEP` of its section in the script. The HAL archive is linked whole, so a function of
+/// root reaches. Roots are every C symbol whose name the assembly mentions, bare or as `OCC_<x>` ([`asm_refs`]; the
+/// equates are invisible to ld): a global is a `-u x`, a local is a `KEEP` of its section in the script. The HAL archive is linked whole, so a function of
 /// a HAL object nothing calls is listed too. The assembly is read for every flavour, so a symbol that only another
 /// flavour's `%if` branch uses stays a root: the list can only miss dead code, never name live code. No entry
 /// symbol: the real link has none either.
@@ -451,11 +447,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&t);
         std::fs::create_dir_all(t.join("src/asm")).unwrap();
         std::fs::create_dir_all(t.join("src/gen")).unwrap();
-        std::fs::write(t.join("src/asm/a.asm"), "call OCC_alpha\nmov eax, [OCC_beta + 4] ; OCC_in_comment\nxOCC_nope\nOCC_ \n").unwrap();
+        std::fs::write(t.join("src/asm/a.asm"), "call OCC_alpha\nmov eax, [OCC_beta + 4] ; OCC_in_comment\nFR_KCALL call, KIMP_X, gamma ; in_comment\n").unwrap();
         std::fs::write(t.join("src/gen/occ_syms.inc"), "OCC_generated equ 1\n").unwrap();
         let refs = asm_refs(&t.to_string_lossy()).unwrap();
         let _ = std::fs::remove_dir_all(&t);
-        assert_eq!(refs.into_iter().collect::<Vec<_>>(), ["alpha", "beta"]);
+        for yes in ["alpha", "beta", "OCC_alpha", "gamma"] {
+            assert!(refs.contains(yes), "{yes}");
+        }
+        for no in ["in_comment", "OCC_in_comment", "generated", "nope"] {
+            assert!(!refs.contains(no), "{no}");
+        }
     }
 
     fn tc(copt: &str, cextra: &[&str]) -> Toolchain {
