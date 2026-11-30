@@ -79,7 +79,7 @@ def main(argv):
         except hw.ConsoleDown as e: print('RESULT STILL LATCHED:', str(e)[:300], flush=True); return EXIT_HANG
     wait = float(argv[0]) if argv else 75
     def run(*c, env=None):
-        return subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(c), cwd=MOD, env=env, capture_output=True, text=True).stdout
+        return subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(c), cwd=MOD, env=env, capture_output=True, text=True, creationflags=DS.win_flags()).stdout
     tok = hw.acquire('pm', task='crash_test', ttl=900); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
     env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t)
     b0 = re.search(r'"build":\s*"([^"]+)"', run('health', env=env)); print('before', b0 and b0.group(1), flush=True)
