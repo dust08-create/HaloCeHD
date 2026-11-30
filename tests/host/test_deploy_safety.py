@@ -50,7 +50,7 @@ class Fake(threading.Thread):
         super().__init__(daemon=True)
         s.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sock.bind(('127.0.0.2', port)); s.sock.settimeout(0.05)
         s.pc, s.files, s.tag, s.knobs = ('127.0.0.1', pc_port), dict(files), tag, knobs
-        s.ops, s.up, s.last_up, s.silent_until, s.run_ok, s.gh = [], None, None, 0.0, True, None     # gh: the name tl_gh has open for reading (None = no handle)
+        s.ops, s.up, s.last_up, s.silent_until, s.run_ok, s.gh = [], None, None, 0.0, True, None; s.booting = False   # gh: the name tl_gh has open for reading (None = no handle)
 
     def send(s, b): s.sock.sendto(MAGIC + b, s.pc)
 
@@ -65,6 +65,7 @@ class Fake(threading.Thread):
 
     def run(s):
         while s.run_ok:
+            if s.booting and time.time() >= s.silent_until: s.booting = False; s.pong()     # #127: the launched build says hello as it comes up (the agent's next 1 s hello tick is not waited for)
             try: d, frm = s.sock.recvfrom(4096)
             except socket.timeout: continue
             except OSError: return
@@ -93,7 +94,7 @@ class Fake(threading.Thread):
                 s.send(b'f' + struct.pack('<BBxII', ord('G'), via, 0 if ok else 7, 0))
             elif k == b'X':
                 nm = d[5:].split(b'\0')[0].decode(); s.ops.append('X ' + nm); f = s.files.get(nm, b'')
-                s.tag = f[4:f.index(b'\n')].decode() if f.startswith(b'TAG:') else 'unknown'; s.silent_until = time.time() + 3.0
+                s.tag = f[4:f.index(b'\n')].decode() if f.startswith(b'TAG:') else 'unknown'; s.silent_until = time.time() + 0.4; s.booting = True     # (the console's silent 3 s, shortened with BOOT_SILENCE: #127)
 
     def upload(s, d):
         op = d[5:6]; s.ops.append('U' + op.decode())
@@ -138,6 +139,11 @@ class Wire(unittest.TestCase):
         cls.builds = os.path.join(a.MOD, 'builds'); os.makedirs(cls.builds)
         a.NET = a.Net(); a.QUIET = True
         threading.Thread(target=a.NET.loop, daemon=True).start()
+        # #127: c_deploy_net's pacing, the same code with shorter waits (production: 2 s of silence = offline, 1 s boot poll, 3 s hold poll). The fake's
+        # silence after an 'X' (Fake.run, 0.4 s) must outlast BOOT_SILENCE or the agent never sees the console go away. Nothing here is a limit a pause can flip:
+        # wait_boot stays 20 s and a longer silence only delays the 'back' poll.
+        cls.addClassCleanup(setattr, a, 'BOOT_SILENCE', a.BOOT_SILENCE); cls.addClassCleanup(setattr, a, 'BOOT_POLL', a.BOOT_POLL); cls.addClassCleanup(setattr, a, 'HOLD_POLL', a.HOLD_POLL)
+        a.BOOT_SILENCE, a.BOOT_POLL, a.HOLD_POLL = 0.2, 0.05, 0.05
 
     def setUp(self):
         for t in ('t100a', 't200b', 't215p', 't300c'): self.build(t)
@@ -162,12 +168,13 @@ class Wire(unittest.TestCase):
         if good is not None: files['good.xbe'] = good
         if not dev: del files['dev.xbe']
         self.fake = Fake(self.cport, self.pc, files, tag=dev or 'none', **knobs); self.fake.start()
+        self.ag.NET.hello()                                                             # #127: the real hello, now, not at the loop's next 1 s tick
         t0 = time.time()
-        while not self.ag.NET.online(2) and time.time() - t0 < 8: time.sleep(0.1)
+        while not self.ag.NET.online(2) and time.time() - t0 < 8: time.sleep(0.01)
         self.assertTrue(self.ag.NET.online(2), 'the fake console is not heard')
 
     def deploy(self, tag='t200b'):
-        return self.ag.c_deploy_net({'xbe': 'mod/builds/%s.xbe' % tag, 'wait_boot': 20, 'promote_after': 1})
+        return self.ag.c_deploy_net({'xbe': 'mod/builds/%s.xbe' % tag, 'wait_boot': 20, 'promote_after': 0.05})
 
     # ---- 1: the console must confirm the bytes before the launch -------------------------------------------------
     def test_full_upload_is_confirmed_by_the_console_and_launches(self):
@@ -220,7 +227,7 @@ class Wire(unittest.TestCase):
     def test_get_takes_a_limit_so_a_silent_console_does_not_hold_the_agent(self):
         self.console(xbe('t300c')); self.fake.silent_until = time.time() + 30
         t0 = time.time()
-        with self.assertRaisesRegex(RuntimeError, 'incomplete'): self.ag.c_get({'name': 'h720boot.flg', 'local': 'mod/telemetry/x.flg', 'limit': 2})
+        with self.assertRaisesRegex(RuntimeError, 'incomplete'): self.ag.c_get({'name': 'h720boot.flg', 'local': 'mod/telemetry/x.flg', 'limit': 0.5})
         self.assertLess(time.time() - t0, 8)
 
     # ---- 2: a different, known-good fallback ---------------------------------------------------------------------
@@ -328,12 +335,12 @@ class Wire(unittest.TestCase):
 
     def test_probe_without_an_answer_to_the_last_chunk_leaves_no_read_handle(self):
         self.put('x.bin', 3000, g_dead=(2048, 4096))                                     # the read at 0 opens the handle; the last chunk's request is lost
-        with mock.patch.object(self.ag, 'GET1_TIMEOUT', 0.3), self.assertRaisesRegex(RuntimeError, 'last chunk'): self.ag.console_probe('x.bin')
+        with mock.patch.object(self.ag, 'GET1_TIMEOUT', 0.15), self.assertRaisesRegex(RuntimeError, 'last chunk'): self.ag.console_probe('x.bin')
         self.assert_name_free('x.bin')
 
     def test_probe_whose_closing_read_fails_checks_it_and_leaves_no_read_handle(self):
         self.put('x.bin', 3072, g_dead=(3072, 3073))                                     # a full last chunk: the read at the end (which closes the handle) is lost
-        with mock.patch.object(self.ag, 'GET1_TIMEOUT', 0.3), self.assertRaisesRegex(RuntimeError, 'closing read'): self.ag.console_probe('x.bin')
+        with mock.patch.object(self.ag, 'GET1_TIMEOUT', 0.15), self.assertRaisesRegex(RuntimeError, 'closing read'): self.ag.console_probe('x.bin')
         self.assert_name_free('x.bin')
 
     def test_probe_of_a_file_the_console_cannot_read_leaves_no_read_handle(self):
@@ -344,13 +351,13 @@ class Wire(unittest.TestCase):
     def test_unknown_size_then_a_failed_whole_read_leaves_no_read_handle(self):
         """size 0xFFFFFFFF: the probe leaves the handle for the whole-file read, which then fails partway"""
         self.put('x.bin', 6000, size_unknown=True, g_dead=(2048, 0xFFFF0000, 'x.bin'))
-        with mock.patch.object(self.ag, 'READBACK_LIMIT', 1.5):
+        with mock.patch.object(self.ag, 'READBACK_LIMIT', 0.5):
             crc, tag, why = self.ag.console_identity('x.bin'); self.assertIsNone(crc); self.assertIn('unreadable on the console', why)
         self.assert_name_free('x.bin')
 
     def test_deploy_whose_readback_fails_leaves_no_read_handle_on_the_uploaded_name(self):
         self.console(xbe('t300c'), size_unknown=True, g_dead=(2048, 0xFFFF0000, 'test.xbe'))
-        with mock.patch.object(self.ag, 'READBACK_LIMIT', 1.5), self.assertRaisesRegex(DS.Unsafe, 'cannot be read back whole'): self.deploy()
+        with mock.patch.object(self.ag, 'READBACK_LIMIT', 0.5), self.assertRaisesRegex(DS.Unsafe, 'cannot be read back whole'): self.deploy()
         self.assertFalse([o for o in self.fake.ops if o.startswith('X')]); self.assert_name_free('test.xbe')
 
     # same size, different bytes: a size alone does not make a known build
