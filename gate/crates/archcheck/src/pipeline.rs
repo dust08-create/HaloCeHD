@@ -476,7 +476,7 @@ mod tests {
         let root = repo_root();
         let got = files(&|p: &str| std::fs::read_to_string(root.join(p)).ok());
         let mut want: BTreeSet<String> = ["tools/build.py".to_owned(), format!("{RUST_CRATE}/Cargo.toml")].into();
-        for m in ["cli", "cmod", "flavour", "fr", "image", "json", "lib", "main", "proc", "xbe"] {
+        for m in ["cli", "cmod", "elfhash", "flavour", "fr", "image", "json", "lib", "main", "proc", "xbe"] {
             want.insert(format!("{RUST_CRATE}/src/{m}.rs"));
         }
         assert_eq!(got.files, want);
