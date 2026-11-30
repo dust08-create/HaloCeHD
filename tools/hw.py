@@ -10,6 +10,7 @@ Run from mod/ in the PC's Linux VM (stdlib only, Python 3.10). Every command pri
                           (#72: the agent refuses, nothing uploaded, when D:\\good.xbe is the same build, unknown or banned; refuses to launch an
                           upload whose crc / byte count the console does not confirm; a failed deploy logs D:\\h720boot.flg. good_build = what
                           good.xbe is; set_good TAG = install a known build as the fallback; the default build must be a fresh build of main)
+  python3 tools/hw.py --owner w5 --token T deploy_fault TAG [fault=tail|short]   (#86, hw-bridge jobs only: a damaged upload as D:\\fault_test.xbe that must be refused)
   python3 tools/hw.py --owner w5 --token T to_game b30 [easy] [fresh=true] [via=auto|menu|pc]   any state -> the map, ticking
                           (task 164: via=auto everywhere = the real menus from the ui map / title, a PC load_map inside a level)
   python3 tools/hw.py --owner w5 --token T pause | resume       game_speed 0 / 1 (no menu); --start-pause: START menu
@@ -1800,6 +1801,18 @@ def set_good(tag):
     if not os.path.isfile(os.path.join(MOD, 'builds', tag + '.xbe')) or not os.path.isfile(os.path.join(MOD, 'builds', tag + '.json')):
         raise NotSent('not sent: builds/%s.xbe and builds/%s.json must both exist' % (tag, tag))
     r = agent('set_good', 150, xbe='mod/builds/%s.xbe' % tag); log('hw', 'set_good', {'tag': tag}, r); return r
+
+
+def deploy_fault(tag, fault='tail'):
+    """#86 hardware arm, jobs only (HW_JOB=1): leave a DAMAGED copy of builds/<tag>.xbe on the console as D:\\fault_test.xbe (never dev / test /
+    good) and show that the upload check refuses it (DS.Unsafe) with no launch. fault = tail (same size, last byte flipped) | short (7,168 B short)."""
+    if not JOB: raise NotSent('not sent: deploy_fault is a fault hook: only from a hw-bridge job (HW_JOB=1)')
+    need()
+    if fault not in ('tail', 'short'): raise NotSent('not sent: fault = tail | short')
+    if tag in BANNED_DEFAULTS: raise NotSent('not sent: %s is banned' % tag)
+    if not os.path.isfile(os.path.join(MOD, 'builds', tag + '.xbe')) or not os.path.isfile(os.path.join(MOD, 'builds', tag + '.json')):
+        raise NotSent('not sent: builds/%s.xbe and builds/%s.json must both exist' % (tag, tag))
+    r = agent('deploy_fault', 150, xbe='mod/builds/%s.xbe' % tag, fault=fault); log('hw', 'deploy_fault', {'tag': tag, 'fault': fault}, r); return r
 
 
 def ensure_build(tag, retry=False, require_deployed=False):
@@ -4493,7 +4506,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'relaunch': [('name', 'dev.xbe'), ('timeout', '90')],
     'get': [('name', R), ('local', None), ('overwrite', 'false')], 'run': [], 'put': [('local', R), ('name', R), ('overwrite', 'false')],
     'ensure_build': [('tag', R), ('retry', 'false')],
-    'good_build': [], 'set_good': [('tag', R)],
+    'good_build': [], 'set_good': [('tag', R)], 'deploy_fault': [('tag', R), ('fault', 'tail')],
     'to_game': [('map', R), ('difficulty', 'easy'), ('fresh', 'false'), ('players', '1'), ('ports', ''), ('via', 'auto'), ('allow_unverified', 'false')], 'to_menu': [],
     'move': [('lx', R), ('ly', R), ('ticks', R), ('port', '0')], 'look': [('rx', R), ('ry', R), ('ticks', R), ('port', '0')],
     'buttons': [('names', R), ('frames', '6'), ('port', '0')], 'vpad': [('ports', R), ('exclusive', '')], 'pads': [], 'peek': [('addr', R), ('len', '4')], 'poke': [('addr', R), ('hex', R)],
@@ -4576,6 +4589,7 @@ def run(sub, a, flags):
     if sub == 'state': return state()
     if sub == 'good_build': return good_build()
     if sub == 'set_good': return set_good(a['tag'])
+    if sub == 'deploy_fault': return deploy_fault(a['tag'], a['fault'])
     if sub == 'ensure_build': return ensure_build(a['tag'], _b(a['retry']), flags.get('--require-deployed', False))
     if sub == 'to_menu': return to_menu()
     if sub == 'to_game': return to_game(a['map'], a['difficulty'], _b(a['fresh']), players=a['players'], ports=a['ports'], via=a['via'], allow_unverified=_b(a['allow_unverified']))
