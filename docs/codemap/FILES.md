@@ -76,8 +76,8 @@
   gpass_run
 - `src/dev/hang.c` (169 lines): Included by playtest, ptagent, telem and study builds.
   bg_tick, bg_key, bg_eq, bg_fb, bg_write, bg_launch, hg_arm, hg_boot, hg_tick, hg_planned, hg_dpc_entry, hg_stop
-- `src/dev/mem64.c` (244 lines): stock <span title="67108864 bytes">64 MB</span> memory simulation on the <span title="134217728 bytes">128 MB</span> dev console (FLIGHTREC builds only = telem / study; release, playtest and
-  m64_kb_of, m64_round, m64_cex, m64_kfree, m64_query, m64_target, m64_take, m64_publish, m64_balance, m64_is_dev, m64_account, m64_failed, m64_fail, m64_w_cex, m64_w_contig, m64_w_pool, m64_w_vm, m64_hook_slots, m64_largest, m64_sample, m64_frame, m64_kbc, m64_kbc_done, m64_total_pages, m64_boot, m64_ini_put
+- `src/dev/mem64.c` (388 lines): stock <span title="67108864 bytes">64 MB</span> memory simulation on the <span title="134217728 bytes">128 MB</span> dev console (FLIGHTREC builds only = telem / study; release, playtest and
+  m64_kb_of, m64_round, m64_cex, m64_kfree, m64_query, m64_target, m64_take, m64_publish, m64_balance, m64_is_dev, m64_account, m64_failed, m64_fail, m64_irq_off, m64_irq_on, m64_cls, m64_led, m64_h, m64_probed, m64_track, m64_untrack, m64_lowwater, m64_w_cex, m64_w_contig, m64_w_pool, m64_vr_find, m64_w_vm, m64_free_note, m64_w_free_contig, m64_w_free_pool, m64_w_free_vm, m64_w_pool_tag, m64_w_sys, m64_w_free_sys, m64_hook_slots, m64_largest, m64_sample, m64_frame, m64_kbc, m64_kbc_done ...
 - `src/dev/occ_hyb.c` (621 lines): occ_hyb.c - culler v2 HYBRID V1 (docs/modules/culler.md). #included by occ.c under
   hs_glin, hs_record, hs_fill, hs_gmap, hs_slotword, hy_cam_from, hy_feq, hy_cam_match, hy_cam_e, hy_rows_of, hy_use, hy_ix, hy_nt, hyb_snap, hy_qbytes, hy_alloc, hy_body_alloc, hy_elig, hy_select, hy_state, hy_submit_head, hy_body, hy_code, hy_pop, hyb_e, hyb_slot_arm, hyb_present, hy_fetch, hy_herode, hy_row, hy_lat, hy_which, hyb_collect, hyb_verify, hyb_late_poll, hyb_frame
 - `src/dev/prof.c` (164 lines): Included by telem / study / ptagent (TELEM) builds.
@@ -248,8 +248,8 @@
   _ic, halo_cur, wb, sv, gv, st, st_clear, hp, kalloc, kick_stub, entry_va, land, put_vb, quad, mk_ranges, cam_write, frustum, norm, camera, window_cam, cpu_window, end_frame, desc0, q16, wordwalk, NV, raster_draws, run_clears, check_absent_push, halo_state, frame_prev, compare, sel_frame, gmove, hk_e, rw_stub, walk_stub
 - `tests/emu_interp.py` (342 lines): !/usr/bin/env python3
   load_syms, Emu, check, alloc, render, tag, mkobj, node, setobj, gtime, cam, render_frame, wheel, render2, render3, setwheel, kill, render5
-- `tests/emu_mem64.py` (181 lines): !/usr/bin/env python3
-  check, Kernel, slot, vm, mmq, rd, wr, cfn, boot, st, held_pages, game_seen
+- `tests/emu_mem64.py` (297 lines): !/usr/bin/env python3
+  check, Kernel, slot, vm, mmq, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_menu.py` (336 lines): !/usr/bin/env python3
   w32, r32, r16, hk, kx_hk, call, tag, cstr, ustr, dump, screen_menu, inst, u16s, aa_page, eff_valid
 - `tests/emu_nmx.py` (380 lines): !/usr/bin/env python3
