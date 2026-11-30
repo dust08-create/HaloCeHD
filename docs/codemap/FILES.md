@@ -90,7 +90,7 @@
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
 - `src/fa.c` (305 lines): fa.c - FRAME-TIME ATTRIBUTION (#included by occ.c before gov.c; docs/modules/dev.md).
   fa_gov_end, fa_gov_begin, fa_clear, fa_frame, fa_window, fa_put, fa_ms, fa_stats_line
-- `src/fctx.c` (59 lines): fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
+- `src/fctx.c` (58 lines): fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
   fc_half_tan, fc_window
 - `src/fctx.h` (33 lines): fctx.h - the window context of the frame module (#139, parent #135): what the current render window looks like, computed ONCE
 

@@ -1701,9 +1701,9 @@ fctx.c - fc_window(): the window context, filled once per window (#139). Part of
 
 - Exports / asm entry labels (source candidates): `fc_window`
 - Exported data (source candidates): `fc_fills`, `fc_stale`, `fc_w`, `fc_wnd`
-- Calls modules: `src/hal/fmath.h`, `src/hal/proj.c`, `src/stock/stock.h`
+- Calls modules: `src/hal/proj.c`
 - Called by modules: `src/occ_cull.c`
-- Reads (candidate): `fc_fills`, `fc_w`, `fc_wnd`, `struct`
+- Reads (candidate): `fc_fills`, `fc_w`, `fc_wnd`
 - Writes (candidate, includes pointer arguments): `fc_fills`, `fc_w`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_SKY`
@@ -1714,14 +1714,10 @@ fctx.c - fc_window(): the window context, filled once per window (#139). Part of
 ```mermaid
 flowchart LR
   n0["src/fctx.c"]
-  n1["src/hal/fmath.h"]
+  n1["src/hal/proj.c"]
   n0 --> n1
-  n2["src/hal/proj.c"]
-  n0 --> n2
-  n3["src/occ_cull.c"]
-  n3 --> n0
-  n4["src/stock/stock.h"]
-  n0 --> n4
+  n2["src/occ_cull.c"]
+  n2 --> n0
 ```
 
 ## src/features/shadows.c
