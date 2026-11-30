@@ -293,6 +293,10 @@ fa_window	fa_clear
 fb_pool_alloc	fr_fb_note
 fb_pool_free	fr_contig_free
 fb_pool_free	fr_fb_poison
+fc_half_tan	maxf
+fc_window	fc_half_tan
+fc_window	proj_view
+fc_window	stk_cam
 fp_wpn	fp_fwd
 fr_arena_peaks	fr_peak
 fr_arena_peaks	fr_read_asm
@@ -734,8 +738,6 @@ gv_go	lr_start
 gv_pick	lr_can
 gv_reach	lr_left
 gwhy_push	gw16
-half_tan	fabsf_
-half_tan	maxf
 hg_arm	kx_export
 hg_arm	kx_has
 hg_boot	bg_eq
@@ -803,7 +805,6 @@ hy_upscale	aa1x_begin
 hy_upscale	aa1x_use
 hy_upscale	hy_gmark
 hy_upscale	hy_rtt_end
-hy_zoomed	half_tan
 hyb_collect	hy_cam_match
 hyb_collect	hy_code
 hyb_collect	hy_lat
@@ -1132,7 +1133,7 @@ occ_collect	gocc_frame_read
 occ_collect	gocc_frame_read2
 occ_collect	occ_active
 occ_collect	occ_frame
-occ_collect	occ_restore
+occ_collect	occ_restore_win
 occ_collect	occ_xrest
 occ_collect	occ_xsave
 occ_cull	occ_cull_ranges
@@ -1229,6 +1230,8 @@ occ_publish	hyb_frame
 occ_publish	memset
 occ_publish	t0d_frame
 occ_restore	hyb_snap
+occ_restore_win	fc_window
+occ_restore_win	occ_restore
 occ_scen_begin	sc_same
 occ_scen_part	dec_normal
 occ_scen_part	ea_sel
@@ -2680,18 +2683,15 @@ shb_walk_start	shb_seek
 shd_blur_wanted	scis_verify
 shd_blur_wanted	shd_in_walk
 shd_blur_wanted	shd_scis_life
-shd_lod_skip	half_tan
 shd_pre	occ_shadow_gate
 shd_pre	occ_xrest
 shd_pre	occ_xsave
 shd_rank	proj_obb
-shd_rank	proj_view
 shd_rank	rect_fb_from_ndc
 shd_rank	stk_ptr
 shd_rank	stk_shadow
 shd_rdraw	cpu_tsc
 shd_rdraw	proj_tris
-shd_rdraw	proj_view
 shd_rdraw	rect_fb_from_ndc
 shd_rdraw	scis_verify
 shd_rdraw	shd_in_walk
@@ -2699,7 +2699,6 @@ shd_rdraw	shd_scis_life
 shd_rdraw	shd_tri_inputs
 shd_rdraw	stk_frame
 shd_rdraw	stk_shadow
-shd_scis_life	proj_view
 shd_scis_life	rect_fb_from_ndc
 shd_scis_life	rect_rt_from_fb
 shd_scis_life	rt_current
@@ -2720,7 +2719,6 @@ shd_tri_inputs	stk_rd32
 shd_tri_inputs	stk_slot_base
 shd_tri_inputs	stk_vtype_stride
 shd_walk_begin	proj_obb
-shd_walk_begin	proj_view
 shd_walk_begin	rect_fb_from_ndc
 shd_walk_begin	scis_verify
 shd_walk_begin	shd_scis_life
