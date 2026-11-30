@@ -491,7 +491,7 @@ fn self_test_jobs(tree: &Path, cargo: &str, manifest: &str, target: &str) -> Vec
     if specs.is_empty() {
         return whole();
     }
-    let build_name = "gate tests build";
+    let build_name = "gate tests compile";
     let mut jobs = vec![env(Job::new(build_name, &[cargo, "test", "--workspace", "--no-run", "--manifest-path", manifest], tree, 120))];
     for (name, args) in specs {
         let mut argv = vec![cargo.to_owned(), "test".to_owned(), "--manifest-path".to_owned(), manifest.to_owned()];
@@ -987,7 +987,7 @@ mod tests {
         let tree = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let jobs = self_test_jobs(&tree, "cargo", "gate/Cargo.toml", "t");
         let has = |n: &str| jobs.iter().any(|j| j.name == n);
-        assert!(has("gate tests build") && has("gate tests doc") && has("gate tests codemap/tree") && has("gate tests gate"));
+        assert!(has("gate tests compile") && has("gate tests doc") && has("gate tests codemap/tree") && has("gate tests gate"));
         let files: usize = std::fs::read_dir(tree.join("gate/crates"))
             .unwrap()
             .flatten()
@@ -998,7 +998,7 @@ mod tests {
             .sum();
         let per_file = jobs.iter().filter(|j| j.argv.iter().any(|a| a == "--test")).count();
         assert_eq!(per_file, files);
-        assert!(jobs.iter().filter(|j| j.name != "gate tests build").all(|j| j.needs == ["gate tests build"]));
+        assert!(jobs.iter().filter(|j| j.name != "gate tests compile").all(|j| j.needs == ["gate tests compile"]));
     }
 
     /// #74: a drift-only code map is regenerated in place but the run FAILs (the committed tree is what merges).
