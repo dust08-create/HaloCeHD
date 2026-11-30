@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
+use build::flavour::CAVE_SIZES;
 use codemap::check::{self, Data};
 use codemap::json::{self, Value};
 use codemap::{cards, descr, hooks, index, py, reports, shape};
@@ -228,7 +229,8 @@ fn measured_partition_and_coverage() {
     assert_eq!(b.spans.iter().map(|s| s.bytes).sum::<i128>(), b.num("used"));
     // size-independent: release bytes have no limit (D-arch-13), so no literal pins
     assert!(b.num("used") <= b.num("capacity"));
-    assert!(b.num("capacity") > 0);
+    let cave = CAVE_SIZES.iter().find(|(f, _)| *f == "release").expect("release cave").1;
+    assert_eq!(b.num("capacity"), i128::from(cave));
     // every span's evidence (the page links docs/codemap/sizes.tsv#L<line>) exists and names that span
     let evidence = r.join(shape::SIZES);
     assert!(evidence.is_file(), "{}", evidence.display());
