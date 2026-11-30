@@ -12,14 +12,14 @@ Release cave: <span title="8326 bytes">8.13 KB</span> (includes alignment).
 - `mm_tex` — mm_tex: returns the texture header of one slot (128 map or 64 quadrant) in a batch grant (src/gpu_arena.c:355)
 - `ar_hb` — ar_hb: finds the first stored frame header for one stock offscreen target (src/gpu_arena.c:79)
 - `arena_switch` — arena_switch applies the optional S2 offscreen layout during GPU-idle res_halo_apply (src/gpu_arena.c:241)
-- `mm_batch_get` — mm_batch_get: grants one shadow atlas per window from the largest free arena span and places every kept shadow in a slot and round (src/gpu_arena.c:477)
+- `mm_batch_get` — mm_batch_get: grants one shadow atlas per window from the largest free arena span and places every kept shadow in a slot and round (src/gpu_arena.c:478)
 - `mm_vp` — mm_vp: the slot&#x27;s viewport in the draw header (x, y, w, h) (src/gpu_arena.c:349)
 - `fb_pool_init` — fb_pool_init reserves contiguous framebuffer backing from kernel_init before stock D3D creation (src/asm/51_fb_pool.asm:18)
-- `mm_batch_ok` — mm_batch_ok: would a batch request be granted now (arena on, one 128 block free)? The client asks BEFORE its probe walk, so a refusal costs no second gate run (src/gpu_arena.c:472)
+- `mm_batch_ok` — mm_batch_ok: would a batch request be granted now (arena on, one 128 block free)? The client asks BEFORE its probe walk, so a refusal costs no second gate run (src/gpu_arena.c:473)
 - `sync_screen_alias` — sync_screen_alias: points the game’s screen texture at the frame it will draw or resolve this frame, keeping screen effects attached to the correct buffer (src/asm/51_fb_pool.asm:146)
 - `loading_override_present` — loading_override_present: tracks loading frames after presentation and requests the gameplay display mode once loading frames stop (src/asm/51_fb_pool.asm:209)
 - `loading_override_tick` — loading_override_tick: requests the loading-screen display mode when loading starts so the enlarged gameplay buffers do not consume loading memory (src/asm/51_fb_pool.asm:181)
-- `mm_put` — mm_put: returns a batch grant at the end of the shadow walk (src/gpu_arena.c:533)
+- `mm_put` — mm_put: returns a batch grant at the end of the shadow walk (src/gpu_arena.c:534)
 - `mm_q_live` — mm_q_live: reports whether the quarter target holds a live mirror image at this window&#x27;s shadow pass, read from Halo&#x27;s own window data (src/gpu_arena.c:312)
 - 53 more supporting routines; request `--card memory --routine NAME` for a contract.
 

@@ -1696,6 +1696,34 @@ flowchart LR
   n0 --> n3
 ```
 
+## src/fctx.c
+fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
+
+- Exports / asm entry labels (source candidates): `fc_window`
+- Exported data (source candidates): `fc_fills`, `fc_stale`, `fc_w`, `fc_wnd`
+- Calls modules: `src/hal/fmath.h`, `src/hal/proj.c`, `src/stock/stock.h`
+- Called by modules: `src/occ_cull.c`
+- Reads (candidate): `fc_fills`, `fc_w`, `fc_wnd`, `struct`
+- Writes (candidate, includes pointer arguments): `fc_fills`, `fc_w`
+- Address references (indirect access unknown): none observed
+- Frame phases (call reachability, conditional): `GM_SKY`
+- Ownership regions (ids do not imply order): none observed
+- Map evidence: none observed
+  - `GM_SKY` marker: src/asm/40_gpu_timing.asm:30
+
+```mermaid
+flowchart LR
+  n0["src/fctx.c"]
+  n1["src/hal/fmath.h"]
+  n0 --> n1
+  n2["src/hal/proj.c"]
+  n0 --> n2
+  n3["src/occ_cull.c"]
+  n3 --> n0
+  n4["src/stock/stock.h"]
+  n0 --> n4
+```
+
 ## src/features/shadows.c
 L3 shadow blur skip and receiver clipping. Design: docs/modules/shadows.md.
 
@@ -1703,8 +1731,8 @@ L3 shadow blur skip and receiver clipping. Design: docs/modules/shadows.md.
 - Exported data (source candidates): none observed
 - Calls modules: `src/hal/cpu.h`, `src/hal/proj.c`, `src/hal/proj_tri.c`, `src/hal/rt.c`, `src/hal/scis.c`, `src/stock/stock.h`
 - Called by modules: `src/shd_batch.c`
-- Reads (candidate): `shd_S`, `struct`
-- Writes (candidate, includes pointer arguments): `shd_S`
+- Reads (candidate): `fc_w`, `shd_S`, `struct`
+- Writes (candidate, includes pointer arguments): `fc_w`, `shd_S`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): unknown / outside indexed frame paths
 - Ownership regions (ids do not imply order): none observed
@@ -1833,8 +1861,8 @@ gpu_arena.c - the OFFSCREEN ARENA, stage S2 (design docs/modules/memory.md; owne
 - Exported data (source candidates): `ar_qbpp`, `arena_act`, `arena_app`, `arena_on`, `arena_st`, `mm_hmax`, `mm_st`
 - Calls modules: `src/gpu_surf.c`, `src/occ.c`
 - Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`, `src/asm/40_gpu_timing.asm`, `src/dev/62_telem.asm`, `src/shd_batch.c`
-- Reads (candidate): `ar_bytes`, `ar_h`, `ar_hslot`, `ar_lay`, `ar_lrel`, `ar_qbpp`, `ar_rt`, `ar_s`, `ar_touch`, `ar_va`, `arena_act`, `arena_on`, `arena_st`, `mm_gen`, `mm_hmax`, `mm_ix`, `mm_lbytes`, `mm_live_gen`, `mm_loff`, `mm_lva`, `mm_s`, `mm_st`, `struct`
-- Writes (candidate, includes pointer arguments): `ar_bytes`, `ar_h`, `ar_lay`, `ar_lrel`, `ar_rt`, `ar_s`, `ar_touch`, `ar_va`, `arena_act`, `arena_app`, `arena_st`, `mm_gen`, `mm_ix`, `mm_lbytes`, `mm_live_gen`, `mm_loff`, `mm_lva`, `mm_s`, `mm_st`
+- Reads (candidate): `ar_bytes`, `ar_h`, `ar_hslot`, `ar_lay`, `ar_lrel`, `ar_qbpp`, `ar_rt`, `ar_s`, `ar_touch`, `ar_va`, `arena_act`, `arena_on`, `arena_st`, `fc_wnd`, `mm_gen`, `mm_hmax`, `mm_ix`, `mm_lbytes`, `mm_live_gen`, `mm_loff`, `mm_lva`, `mm_s`, `mm_st`, `struct`
+- Writes (candidate, includes pointer arguments): `ar_bytes`, `ar_h`, `ar_lay`, `ar_lrel`, `ar_rt`, `ar_s`, `ar_touch`, `ar_va`, `arena_act`, `arena_app`, `arena_st`, `fc_wnd`, `mm_gen`, `mm_ix`, `mm_lbytes`, `mm_live_gen`, `mm_loff`, `mm_lva`, `mm_s`, `mm_st`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`, `GM_WB`
 - Ownership regions (ids do not imply order): none observed
@@ -2178,23 +2206,26 @@ Shadow projection preserves the assembly float-operation order (scalar SSE,
 - Exports / asm entry labels (source candidates): `proj_obb`, `proj_view`, `rect_fb_from_ndc`
 - Exported data (source candidates): none observed
 - Calls modules: `src/hal/proj_int.h`, `src/stock/stock.h`
-- Called by modules: `src/features/shadows.c`
+- Called by modules: `src/fctx.c`, `src/features/shadows.c`
 - Reads (candidate): `pj_box_edges`, `struct`, `tx0`, `ty1`
 - Writes (candidate, includes pointer arguments): `pj_box_edges`, `tx0`, `ty1`
 - Address references (indirect access unknown): none observed
-- Frame phases (call reachability, conditional): unknown / outside indexed frame paths
+- Frame phases (call reachability, conditional): `GM_SKY`
 - Ownership regions (ids do not imply order): none observed
 - Map evidence: none observed
+  - `GM_SKY` marker: src/asm/40_gpu_timing.asm:30
 
 ```mermaid
 flowchart LR
   n0["src/hal/proj.c"]
-  n1["src/features/shadows.c"]
+  n1["src/fctx.c"]
   n1 --> n0
-  n2["src/hal/proj_int.h"]
-  n0 --> n2
-  n3["src/stock/stock.h"]
+  n2["src/features/shadows.c"]
+  n2 --> n0
+  n3["src/hal/proj_int.h"]
   n0 --> n3
+  n4["src/stock/stock.h"]
+  n0 --> n4
 ```
 
 ## src/hal/proj_tri.c
@@ -2329,10 +2360,9 @@ occ.c - CPU occlusion buffer (MEASUREMENT prototype).
 - Reads (candidate): `cF`, `cP`, `cR`, `cU`, `front`, `occ_bf_skip`, `occ_frame_no`, `occ_mism`, `occ_pdbg_n`, `occ_st`, `occ_tiny_skip`, `occ_win_id`, `occ_wneg`, `occ_wpos`, `occ_zb`, `sxk`, `syk`, `tx0`, `ty1`, `zb_clr`, `zx0`, `zx1`
 - Writes (candidate, includes pointer arguments): `cF`, `cP`, `cR`, `cU`, `front`, `hiz_ok`, `hy_primary`, `hyb_used`, `occ_bf_skip`, `occ_frame_no`, `occ_last`, `occ_mism0`, `occ_pdbg_n`, `occ_rec_n`, `occ_st`, `occ_tiny_skip`, `occ_valid`, `occ_win_id`, `occ_wneg`, `occ_wpos`, `sxk`, `syk`, `tx0`, `ty1`, `zb_clr`, `zx0`, `zx1`
 - Address references (indirect access unknown): none observed
-- Frame phases (call reachability, conditional): `GM_FLR`, `GM_POST`, `GM_PRESENT`, `GM_SKY`, `GM_WB`
+- Frame phases (call reachability, conditional): `GM_FLR`, `GM_POST`, `GM_PRESENT`, `GM_SKY`
 - Ownership regions (ids do not imply order): none observed
 - Map evidence: none observed
-  - `GM_WB` marker: src/asm/40_gpu_timing.asm:29
   - `GM_SKY` marker: src/asm/40_gpu_timing.asm:30
   - `GM_FLR` marker: src/asm/40_gpu_timing.asm:34
   - `GM_POST` marker: src/asm/40_gpu_timing.asm:51
@@ -2396,9 +2426,9 @@ flowchart LR
 ## src/occ_cull.c
 occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
 
-- Exports / asm entry labels (source candidates): `occ_bsp_range`, `occ_cull_ranges`, `occ_restore`
+- Exports / asm entry labels (source candidates): `occ_bsp_range`, `occ_cull_ranges`, `occ_restore`, `occ_restore_win`
 - Exported data (source candidates): `occ_early`, `occ_log`, `occ_log_cap`, `occ_log_n`, `occ_restore_drop`, `occ_tri_exact`
-- Calls modules: `src/dev/occ_hyb.c`, `src/hal/fmath.h`, `src/helpers.h`, `src/occ.c`, `src/occ_draw.c`, `src/occ_level.c`, `src/occ_raster.c`
+- Calls modules: `src/dev/occ_hyb.c`, `src/fctx.c`, `src/hal/fmath.h`, `src/helpers.h`, `src/occ.c`, `src/occ_draw.c`, `src/occ_level.c`, `src/occ_raster.c`
 - Called by modules: `src/asm/45_occ_glue.asm`, `src/occ_level.c`
 - Reads (candidate): `hiz`, `hiz_ok`, `hizx`, `log_ib`, `nrng`, `occ_chk_i`, `occ_early`, `occ_log`, `occ_log_cap`, `occ_log_n`, `occ_mism`, `occ_mism0`, `occ_rec_on`, `occ_restore_drop`, `occ_st`, `occ_tri_exact`, `occ_valid`, `occ_vcount`, `occ_zb`, `ocs`, `rng`, `vc_cur`
 - Writes (candidate, includes pointer arguments): `d_osk`, `hiz`, `hiz_ok`, `log_ib`, `nrng`, `occ_chk_i`, `occ_early`, `occ_log`, `occ_log_n`, `occ_mism`, `occ_rec_on`, `occ_restore_drop`, `occ_rng_alpha`, `occ_st`, `occ_tri_exact`, `ocs`, `ocs_ph`, `rng`, `rtype`, `t0d_ra`, `vc_cur`
@@ -2417,19 +2447,21 @@ flowchart LR
   n1 --> n0
   n2["src/dev/occ_hyb.c"]
   n0 --> n2
-  n3["src/hal/fmath.h"]
+  n3["src/fctx.c"]
   n0 --> n3
-  n4["src/helpers.h"]
+  n4["src/hal/fmath.h"]
   n0 --> n4
-  n5["src/occ.c"]
+  n5["src/helpers.h"]
   n0 --> n5
-  n6["src/occ_draw.c"]
+  n6["src/occ.c"]
   n0 --> n6
-  n7["src/occ_level.c"]
+  n7["src/occ_draw.c"]
   n0 --> n7
-  n7 --> n0
-  n8["src/occ_raster.c"]
+  n8["src/occ_level.c"]
   n0 --> n8
+  n8 --> n0
+  n9["src/occ_raster.c"]
+  n0 --> n9
 ```
 
 ## src/occ_draw.c
@@ -2510,8 +2542,8 @@ occ_objects.c - shadow test, objects front to back, transparent entries, per-par
 - Exported data (source candidates): `hy_zoom_n`, `hy_zoom_ref`, `hy_zoom_t`, `occ_pcache`, `occ_pdbg`, `occ_pdbg_n`, `occ_sorted`
 - Calls modules: `src/dev/ea_skin.c`, `src/dev/t0d.c`, `src/hal/fmath.h`, `src/helpers.h`, `src/occ.c`, `src/occ_raster.c`, `src/occ_tests.c`
 - Called by modules: `src/asm/35_hybrid_480w.asm`, `src/asm/45_occ_glue.asm`
-- Reads (candidate): `fxs`, `fxs_stamp`, `gov_ph`, `gov_shd_lv`, `hy_zoom_n`, `hy_zoom_ref`, `occ_pcache`, `occ_pdbg_n`, `occ_sorted`, `occ_st`, `occ_valid`, `occ_win_id`, `ps_c`, `ps_mode`, `ps_r`, `sc`, `shd_lod_k`, `sort_key`, `struct`
-- Writes (candidate, includes pointer arguments): `fxs`, `fxs_stamp`, `hy_zoom_n`, `hy_zoom_ref`, `hy_zoom_t`, `occ_pdbg`, `occ_pdbg_n`, `occ_sorted`, `occ_st`, `occ_valid`, `ps_c`, `ps_mode`, `ps_r`, `rtype`, `rtype_sph`, `sc`, `sort_key`
+- Reads (candidate): `fc_w`, `fxs`, `fxs_stamp`, `gov_ph`, `gov_shd_lv`, `hy_zoom_n`, `hy_zoom_ref`, `occ_pcache`, `occ_pdbg_n`, `occ_sorted`, `occ_st`, `occ_valid`, `occ_win_id`, `ps_c`, `ps_mode`, `ps_r`, `sc`, `shd_lod_k`, `sort_key`, `struct`
+- Writes (candidate, includes pointer arguments): `fc_w`, `fxs`, `fxs_stamp`, `hy_zoom_n`, `hy_zoom_ref`, `hy_zoom_t`, `occ_pdbg`, `occ_pdbg_n`, `occ_sorted`, `occ_st`, `occ_valid`, `ps_c`, `ps_mode`, `ps_r`, `rtype`, `rtype_sph`, `sc`, `sort_key`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_WB`
 - Ownership regions (ids do not imply order): none observed
