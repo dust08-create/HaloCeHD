@@ -84,7 +84,7 @@
   prof_check, prof_set, prof_hzero, prof_hcfg, prof_service
 - `src/dev/t0d.c` (663 lines): t0d.c - governor stage T0d measurements (docs/modules/culler.md).
   t0d_k, t0d_us, t0d_nat, t0d_hist, t0d_wait, t0d_sdhist, t0d_cut, t0d_ev, t0d_refresh_us, t0d_hrb, t0d_qsubmit, t0d_verdict, t0d_qframe, t0d_report, t0d_fence, t0d_landed, t0d_collect, t0d_close, t0d_isready, t0d_eof_lat, t0d_eof_arm, t0d_eof_check, t0d_oc, t0d_pt_b, t0d_pt_wb, t0d_pt_a, t0d_pt_gp, t0d_pt_pr, t0d_pt_fh, t0d_pt_obj, t0d_chunk, t0d_test, t0d_xf1, t0d_xform, t0d_spinland, t0d_clkbound, t0d_clear, t0d_snapshot, t0d_gframe, t0d_msp_begin ...
-- `src/dev/telem.c` (1561 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
+- `src/dev/telem.c` (1562 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
   tl_dev_alloc, tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_codepoke, tl_poll, tl_readable, tl_crc_upd, tl_up_flush, tl_up_reply, tl_upload, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_dir, tl_get, tl_rename, tl_unlink, tl_rename_over, tl_scene_copy, tl_scene, tl_pong, telem_dpc_cmd ...
 - `src/dev/trap163.c` (193 lines): Camera-cluster trap (FLIGHTREC: telem/study), armed by t163_on.
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
@@ -242,7 +242,7 @@
   check, gd, gw, f2u, ret, set_get, _alloc, draw, seg, gcur, emit, surf_words, st, _save, _setup, _restore, _quad, _setrt, ck_, nviol, ring_last, path, _endprim, _endvis
 - `tests/emu_gpu.py` (10096 lines): !/usr/bin/env python3
   check, stub, mut_hook, _host_tsc, call, surf, res, nblock, ptab, GPU, clear_binding, walk, which, select, stencil_mode, rs_set, tss_set, vp_set, vsc_set, view_set, psdef, nofc, snapshot, setup_surfaces, halo_state, gpass_pass, mod_pass, verify, run_all, xstub, fmt_code, hdr, dec_size, _rng, vsfix_hook, verify_vs, _ic, run_site, cost_ceiling
-- `tests/emu_hang.py` (311 lines): !/usr/bin/env python3
+- `tests/emu_hang.py` (323 lines): !/usr/bin/env python3
   check, Boot, mark_crash, flag_writes, kx_run, st
 - `tests/emu_hyb.py` (559 lines): !/usr/bin/env python3
   _ic, halo_cur, wb, sv, gv, st, st_clear, hp, kalloc, kick_stub, entry_va, land, put_vb, quad, mk_ranges, cam_write, frustum, norm, camera, window_cam, cpu_window, end_frame, desc0, q16, wordwalk, NV, raster_draws, run_clears, check_absent_push, halo_state, frame_prev, compare, sel_frame, gmove, hk_e, rw_stub, walk_stub
@@ -258,7 +258,7 @@
   check, set_get, _alloc, walk, draw, ok_draw
 - `tests/emu_perf.py` (2884 lines): import os
   OST, check, _sp, endvis, getvis, frame, us_adv, fh_body, oc_body, lim_body2, mk, pframe, run_frames, tier_txt, clr, pad, padd, proj, light, spot_tag, entry, stock_sphere, spot, lit_points, contains, area, opts_line, opts_lines, _call_to, lpass, samples, holds, lit30, lvs, gframes, reset_gov, _dsl, dyn_on, H, rg ...
-- `tests/emu_playtest.py` (598 lines): !/usr/bin/env python3
+- `tests/emu_playtest.py` (595 lines): !/usr/bin/env python3
   check, priv, ntcreate, ntwrite, ntread, ntclose, ntqdir, ntqvol, ntsetinfo, exalloc, valid, bc_lines, _call, press, release, core_save, main_loop_core_save, nxt, snap_at, count, crash_case, rdtsc_hook, invalid, entry, count, cost
 - `tests/emu_prof.py` (146 lines): !/usr/bin/env python3
   check, rd, wr, alloc, service, gate, _cnt, tick, hist, nz
