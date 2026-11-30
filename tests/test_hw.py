@@ -1997,8 +1997,10 @@ class Trap163Job(unittest.TestCase):
     def run_job(s, *args):
         """trap163_job.py against a fake hw.py: every call recorded with its env; trap status reports a forced OOR capture"""
         import runpy
-        calls, caps = [], {'n': 0}
-        def fake(cmd, cwd=None, env=None, capture_output=True, text=True):
+        calls, caps, flags = [], {'n': 0}, []
+        WF = 0x08000000                                                                          # win_flags() is 0 on POSIX: patch it to a non-zero marker so a dropped kwarg cannot pass
+        def fake(cmd, cwd=None, env=None, capture_output=True, text=True, creationflags=None):  # #151: trap163_job passes creationflags=hw.DS.win_flags()
+            flags.append(creationflags)                                                          # None = the caller dropped it (#167)
             c = cmd[cmd.index('--budget') + 2:]; calls.append((c, env.get('HW_JOB')))
             res = {}
             if c[:2] == ['trap', 'force']: caps['n'] += 1
@@ -2011,6 +2013,7 @@ class Trap163Job(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 0, json.dumps({'ok': True, 'result': res}), '')
         job = os.path.join(ROOT, 'tools', 'measure', 'trap163_job.py')
         with mock.patch.object(hw, 'acquire', return_value={'token': 'fake'}), mock.patch.object(hw, 'release'), \
+             mock.patch.object(hw.DS, 'win_flags', return_value=WF), \
              mock.patch('subprocess.run', side_effect=fake), mock.patch('time.sleep'), mock.patch('sys.stdout'), \
              mock.patch('sys.argv', ['trap163_job.py', 'v-test'] + list(args)):
             sp = os.path.join(ROOT, 'telemetry', 'trap163_state.json'); bak = sp + '.t164bak'
@@ -2026,6 +2029,8 @@ class Trap163Job(unittest.TestCase):
                 finally:
                     if os.path.exists(sp): os.remove(sp)
                     if os.path.exists(bak): os.replace(bak, sp)
+        s.assertTrue(flags, 'the job spawned nothing')
+        s.assertEqual(set(flags), {WF}, 'every hw.py spawn must pass creationflags=hw.DS.win_flags() (#151)')
         return rc, calls, st
 
     def test_selftest_oor_and_relaunch_mode(s):
