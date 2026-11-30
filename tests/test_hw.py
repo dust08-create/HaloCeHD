@@ -1777,6 +1777,35 @@ class Launch164(unittest.TestCase):
         n = len(s.cmds('load_map')); r = hw.to_game('c40', 'easy'); s.assertEqual(r['via'], 'menu'); s.in_game('c40')
         s.assertEqual(len(s.cmds('load_map')), n + (1 if any('PC load_map inside' in x for x in r['notes']) else 0))
 
+    def fault_build(s, tag='t111'):
+        """a data dir with builds/<tag>.xbe + .json (the local-only files deploy_fault needs); the mock console answers deploy_fault like the agent's c_deploy_fault"""
+        data = tmpdir(); os.makedirs(os.path.join(data, 'builds'))
+        for ext in ('.xbe', '.json'):
+            with open(os.path.join(data, 'builds', tag + ext), 'wb') as f: f.write(b'x')
+        s.start('game', 'b30'); s.sim.c_deploy_fault = lambda c: {'fault': c['fault'], 'refused': True, 'launched': False, 'xbe': c['xbe']}
+        s.addCleanup(shutil.rmtree, data, True); return data
+
+    def test_deploy_fault_carries_its_own_job_deadline(s):
+        """#111 item 3: deploy_fault waits up to 150 console s (155 s with the mailbox), more than the default 150 s call budget: in job mode the step
+        gets its own deadline (_step_deadline); an interactive call is still refused up front, before anything is written"""
+        data = s.fault_build(); hw.MOD = data
+        hw.JOB = True; hw.DEADLINE = time.time() + 1.0                                         # (far less than the step needs: 150 x TS + MAILBOX_S)
+        r = hw.deploy_fault('t111')
+        s.assertTrue(r['refused']); s.assertIn('own deadline (job mode)', r['deadline_note']); s.assertEqual(len(s.cmds('deploy_fault')), 1)
+        hw.JOB = True; hw.JOB_SOFT = time.time() + 1.0; hw.DEADLINE = time.time() + 1.0         # the soft end of the job still caps it: not sent
+        try: s.assertRaisesRegex(hw.NotSent, 'may take', hw.deploy_fault, 't111')
+        finally: hw.JOB_SOFT = None
+        s.assertEqual(len(s.cmds('deploy_fault')), 1)
+
+    def test_cli_deploy_fault_runs_without_budget_in_a_job(s):
+        """#111 item 3, the real CLI: no --budget (the default 150 s call budget), time scale 1: the 155 s the command may take no longer refuses it"""
+        data = s.fault_build(); tok = hw.TOKEN
+        r, out = cli('--owner', 'A', '--token', tok, '--agent-dir', s.ag, 'deploy_fault', 't111', HW_JOB='1', HW_DATA_DIR=data, HW_TIME_SCALE='1', HW_MAILBOX_S=str(MAILBOX_S))
+        s.assertEqual(r, 0, out); s.assertTrue(out['result']['refused']); s.assertIn('own deadline (job mode)', out['result']['deadline_note'])
+        r, out = cli('--owner', 'A', '--token', tok, '--agent-dir', s.ag, 'deploy_fault', 't111', HW_TIME_SCALE='1', HW_MAILBOX_S=str(MAILBOX_S))   # not a job: refused
+        s.assertEqual((r, out['sent']), (1, False)); s.assertIn('only from a hw-bridge job', out['error'])
+        s.assertEqual(len(s.cmds('deploy_fault')), 1)
+
     def test_cli_budget_cap_job_mode(s):
         r, out = cli('--budget', '300', 'assumptions'); s.assertEqual(r, 1); s.assertIn('HW_JOB=1', out['error'])
         r, out = cli('--budget', '300', 'assumptions', HW_JOB='1'); s.assertEqual(r, 0, out)
