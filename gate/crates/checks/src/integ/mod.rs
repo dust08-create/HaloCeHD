@@ -235,12 +235,12 @@ mod tests {
         t.put("docs/modules/entries.toml", "");
         let (ok, lines) = run(&t.0, "HEAD", false);
         assert!(ok, "{lines:?}");
-        assert_eq!(lines.iter().filter(|l| l.starts_with("SKIP ")).count(), 4, "{lines:?}");
-        assert_eq!(lines.last().unwrap(), "integ: 2 PASS, 0 FAIL, 4 SKIP (base HEAD)");
-        // asm (#109) and own (#113) are built: nothing under src/ here, so they pass; every other stub still skips
+        assert_eq!(lines.iter().filter(|l| l.starts_with("SKIP ")).count(), 3, "{lines:?}");
+        assert_eq!(lines.last().unwrap(), "integ: 3 PASS, 0 FAIL, 3 SKIP (base HEAD)");
+        // asm (#109), own (#113) and dup (#115) are built: nothing under src/ here, so they pass; every other stub still skips
         assert!(CHECKS
             .iter()
-            .filter(|(n, _)| *n != asm::NAME && *n != own::NAME)
+            .filter(|(n, _)| *n != asm::NAME && *n != own::NAME && *n != dup::NAME)
             .all(|(n, _)| lines.iter().any(|l| l.starts_with(&format!("SKIP {n}: ")))));
     }
 
