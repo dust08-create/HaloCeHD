@@ -74,6 +74,8 @@ checkout when head is its HEAD (uncommitted changes are noted), else a temporary
 | codemap | `gate codemap --check` (D-arch-2, crates/codemap): descriptions, flow, figures, sizes partition, hooks.tsv, cards, the seven reports, every map link | always |
 | seamtab, refcheck, re lint | `gate check seamtab` (src/seam_tab.h equals what tools/seam_progs.toml and the seam2 submission assemble to), `gate check refs` (authored file references resolve), `gate check relint` (re/names.tsv rows and its coverage of the named src/stock/stock.h symbols); crates/checks, Rust since 048g (were seam_gen.py --check, refcheck.py, re.py lint) | always |
 | fragcheck | `gate check frag` on merge-base..head (crates/checks frag, was tools/ctx/fragcheck.py): duplicate bodies, helper stems, new or grown resources without notes, GPU pushes outside an ownership region, stale living docs; a FAIL finding fails, WARN findings pass and are listed | always |
+| integ | `gate check integ --base MB` (crates/checks integ, #84): the integration checks asm, own, dup, dead, lever, reuse on one shared code map index; SKIP stubs until their slices of #56 land | always |
+| integ | `gate check integ --base MB` (crates/checks integ, #84): the integration checks asm, own, dup, dead, lever, reuse on one shared code map index; SKIP stubs until their slices of #56 land | always |
 | host test_* | each tests/host/test_*.py module as its own job (`python3 -m unittest discover -s tests/host -p <file>`) | always |
 | gate tests | `cargo test --workspace` of this workspace (the checks' unit tests), with `CARGO_INCREMENTAL=0` and `CARGO_PROFILE_DEV_DEBUG=0` (a fresh target dir: cold compile 136 -> 110 s alone, 048i) | always |
 | gate clippy | `cargo clippy --workspace --all-targets -- -D warnings -F unsafe_code` (pedantic) | a gate/ file changed |
@@ -243,6 +245,38 @@ them and regenerates hooks.tsv, the cards and the reports; commit the result. Ot
 the length of BUILD_TAG: they describe a `cm<sha7>` build (plus the flavour suffix), so a capture
 from builds with a tag of another length moves them without any code change (048h: a `t57c` capture became `cm<sha7>`).
 
+## The integration checks
+
+`gate check integ --base MB [--write-baseline] [--root DIR]` is one gate job (row `integ`; the gate passes the merge base). It builds the code map index
+once, on the first check that asks for it (`Ctx::index`), and runs the six checks asm, own, dup, dead, lever and reuse, each one file
+under crates/checks/src/integ/ (a slice of #56 replaces only its file). Until then a check reports `SKIP name: reason`; the last line is
+`integ: N PASS, N FAIL, N SKIP`, and any FAIL fails the job.
+
+A check judges its findings with `Ctx::judge_set` (key to reason) or `Ctx::judge_counts` (key to N) against `tests/integ_<check>_baseline.txt`:
+`#` comment lines, then `key<TAB>reason` or `key<TAB>N` (N above 0). The file only shrinks:
+
+- a finding with no line (new key) FAILs; a line with no finding (stale key) FAILs: delete it;
+- a key the merge-base copy (`git show MB:path`) does not list FAILs; a file that does not exist at the merge base is a new baseline and has no copy to be measured against;
+- a count above its baseline FAILs, and so does one below it (lower the line); a baseline count above the merge-base count FAILs.
+
+`--write-baseline` writes the file only when none exists, or when the new one is a subset of it (keys dropped, counts lowered; kept keys keep
+their reason); a superset is refused with the extra keys named.
+## The integration checks
+
+`gate check integ --base MB [--write-baseline] [--root DIR]` is one gate job (row `integ`; the gate passes the merge base). It builds the code map index
+once, on the first check that asks for it (`Ctx::index`), and runs the six checks asm, own, dup, dead, lever and reuse, each one file
+under crates/checks/src/integ/ (a slice of #56 replaces only its file). Until then a check reports `SKIP name: reason`; the last line is
+`integ: N PASS, N FAIL, N SKIP`, and any FAIL fails the job.
+
+A check judges its findings with `Ctx::judge_set` (key to reason) or `Ctx::judge_counts` (key to N) against `tests/integ_<check>_baseline.txt`:
+`#` comment lines, then `key<TAB>reason` or `key<TAB>N` (N above 0). The file only shrinks:
+
+- a finding with no line (new key) FAILs; a line with no finding (stale key) FAILs: delete it;
+- a key the merge-base copy (`git show MB:path`) does not list FAILs; a file that does not exist at the merge base is a new baseline and has no copy to be measured against;
+- a count above its baseline FAILs, and so does one below it (lower the line); a baseline count above the merge-base count FAILs.
+
+`--write-baseline` writes the file only when none exists, or when the new one is a subset of it (keys dropped, counts lowered; kept keys keep
+their reason); a superset is refused with the extra keys named.
 ## The architecture checks
 
 crates/archcheck ports tests/check_alloc.py, check_stack.py and check_hotpath.py with identical behaviour: same
