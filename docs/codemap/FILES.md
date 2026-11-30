@@ -92,13 +92,13 @@
   fa_gov_end, fa_gov_begin, fa_clear, fa_frame, fa_window, fa_put, fa_ms, fa_stats_line
 - `src/fctx.c` (58 lines): fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
   fc_half_tan, fc_window
-- `src/fctx.h` (33 lines): fctx.h - the window context of the frame module (#139, parent #135): what the current render window looks like, computed ONCE
+- `src/fctx.h` (9 lines): fctx.h - the filler of the window context (#139, parent #135): fc_window() computes fc_w ONCE per window; fc_w itself (struct,
 
 - `src/features/shadows.c` (219 lines): L3 shadow blur skip and receiver clipping. Design: docs/modules/shadows.md.
   shd_scis_life, shd_walk_begin, shd_rank, shd_walk_end, shd_in_walk, shd_blur_wanted, shd_tex_index, shd_tri_inputs, shd_rdraw
 - `src/features/shadows.h` (26 lines): L3 features/shadows: the object-shadow cost reduction (design docs/modules/shadows.md; manifest shadows.json).
 
-- `src/features/shadows.json` (43 lines): module": "shadows",
+- `src/features/shadows.json` (41 lines): module": "shadows",
 
 - `src/fr_state.c` (33 lines): no resident bytes or instructions outside --telem. Included after the basic types.
   fr_scope_end
@@ -126,6 +126,8 @@
   gs_bpp, gsurf_perm_alloc, gsurf_mode_alloc, gsurf_mode_free, gsurf_mode_free_all, gsurf_hdr, gsurf_view, gsurf_depth16
 - `src/hal/cpu.h` (10 lines): L1 CPU primitives; src/helpers.h provides rdtsc32 for the occ.c translation unit.
   cpu_tsc
+- `src/hal/fctx.h` (29 lines): hal/fctx.h - the READ side of the window context (#139, parent #135): what the current render window looks like. fc_w is defined and
+
 - `src/hal/fmath.h` (8 lines): Scalar float helpers shared by layers and occ.c. Match SSE minss/maxss:
   minf, maxf
 - `src/hal/gown.h` (10 lines): L1 D3D-ownership interface, implemented by src/gpu_own.c. That translation
