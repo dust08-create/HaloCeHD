@@ -1750,10 +1750,10 @@ run_site	py	tests/emu_gpu.py	1321	-
 cost_ceiling	py	tests/emu_gpu.py	1360	-
 check	py	tests/emu_hang.py	23	-
 Boot	py	tests/emu_hang.py	36	-
-mark_crash	py	tests/emu_hang.py	123	-
-flag_writes	py	tests/emu_hang.py	137	-
-kx_run	py	tests/emu_hang.py	215	-
-st	py	tests/emu_hang.py	281	-
+mark_crash	py	tests/emu_hang.py	124	-
+flag_writes	py	tests/emu_hang.py	140	-
+kx_run	py	tests/emu_hang.py	225	-
+st	py	tests/emu_hang.py	291	-
 _ic	py	tests/emu_hyb.py	43	-
 halo_cur	py	tests/emu_hyb.py	44	-
 wb	py	tests/emu_hyb.py	51	-
