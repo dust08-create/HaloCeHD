@@ -1371,10 +1371,10 @@ flowchart LR
 ## src/dev/hang.c
 Included by playtest, ptagent, telem and study builds.
 
-- Exports / asm entry labels (source candidates): `hg_boot`, `hg_dpc_entry`, `hg_planned`, `hg_stop`, `hg_tick`
+- Exports / asm entry labels (source candidates): `hg_boot`, `hg_crashed`, `hg_dpc_entry`, `hg_planned`, `hg_stop`, `hg_tick`
 - Exported data (source candidates): `bg_on`, `bg_st`, `hg_armed`, `hg_beat`, `hg_coreld`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_last`, `hg_limit`, `hg_reset`
 - Calls modules: `src/dev/telem.c`, `src/fsx.c`, `src/helpers.h`
-- Called by modules: `src/asm/60_debug_tools.asm`, `src/dev/62_telem.asm`, `src/dev/mem64.c`
+- Called by modules: `src/asm/60_debug_tools.asm`, `src/dev/62_telem.asm`, `src/dev/mem64.c`, `src/dev/telem.c`
 - Reads (candidate): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_t0`, `fx_busy`, `fx_dmap_state`, `hg_armed`, `hg_beat`, `hg_coreld`, `hg_dpco`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_last`, `hg_limit`, `hg_reset`, `hg_timer`, `pbc_mapgen`, `struct`
 - Writes (candidate, includes pointer arguments): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_st`, `bg_t0`, `hg_armed`, `hg_beat`, `hg_dpco`, `hg_fired`, `hg_idle`, `hg_last`, `hg_limit`, `hg_reset`, `hg_timer`, `pbc_mapgen`, `struct`
 - Address references (indirect access unknown): none observed
@@ -1394,6 +1394,7 @@ flowchart LR
   n3 --> n0
   n4["src/dev/telem.c"]
   n0 --> n4
+  n4 --> n0
   n5["src/fsx.c"]
   n0 --> n5
   n6["src/helpers.h"]
@@ -1577,7 +1578,7 @@ telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TE
 
 - Exports / asm entry labels (source candidates): `cbsp_selftest`, `nm_acc`, `nm_racc`, `telem_crash_send`, `telem_dpc_cmd`, `telem_fatal_trap`, `telem_hang_rec`, `telem_input`, `telem_kbc`, `telem_kbc_unhook`, `telem_net_tick`, `telem_relaunch_arm`, `tu_acc`
 - Exported data (source candidates): `cbsp_a_bf`, `cbsp_a_bsp`, `cbsp_a_fl`, `cbsp_a_p`, `cbsp_a_v`, `cbsp_bad_frac`, `cbsp_bad_other`, `cbsp_bad_ret`, `cbsp_cyc`, `cbsp_err`, `cbsp_first`, `cbsp_flags`, `cbsp_fn_s`, `cbsp_n`, `cbsp_req`, `cbsp_rng`, `cbsp_sph_bad`, `cbsp_sph_cyc`, `cbsp_sph_n`, `nm_cyc`, `nm_n`, `nm_rc`, `nm_rn`, `nm_tc`, `nm_tn`, `telem_applied`, `telem_apply_req`, `telem_autorecover`, `telem_bugcheck_req`, `telem_fatal_n`, `telem_fatal_spin`, `telem_flush_req`, `telem_hang_req`, `telem_kbc_entry`, `telem_kbc_fn`, `telem_kbc_mode`, `telem_kbc_n`, `telem_kbc_nest`, `telem_kbc_orig`, `telem_kbc_page`, `telem_kbc_prev`, `telem_kbc_state`, `telem_kexec_addr`, `telem_launch_req`, `telem_map_go`, `telem_map_req`, `telem_mbench`, `telem_mbench_va`, `telem_my_ip`, `telem_net_state` (+38; see source)
-- Calls modules: `src/dev/burst.c`, `src/dev/fr.c`, `src/dev/mem64.c`, `src/dev/prof.c`, `src/dev/trap163.c`, `src/fsx.c`, `src/gpu_own.c`, `src/helpers.h`, `src/interp.c`, `src/seam.c`, `src/shotfs.c`
+- Calls modules: `src/dev/burst.c`, `src/dev/fr.c`, `src/dev/hang.c`, `src/dev/mem64.c`, `src/dev/prof.c`, `src/dev/trap163.c`, `src/fsx.c`, `src/gpu_own.c`, `src/helpers.h`, `src/interp.c`, `src/seam.c`, `src/shotfs.c`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/dev/burst.c`, `src/dev/cv0.c`, `src/dev/fr.c`, `src/dev/hang.c`, `src/dev/trap163.c`, `src/gov.c`, `src/seam.c`, `src/seam_ctr.c`, `src/seam_model.c`
 - Reads (candidate): `buf`, `cbsp_a_bf`, `cbsp_a_bsp`, `cbsp_a_fl`, `cbsp_bad_frac`, `cbsp_bad_other`, `cbsp_bad_ret`, `cbsp_cyc`, `cbsp_first`, `cbsp_flags`, `cbsp_n`, `cbsp_req`, `cbsp_res`, `cbsp_rng`, `cbsp_sph_bad`, `cbsp_sph_cyc`, `cbsp_sph_n`, `cbsp_sres`, `cbsp_sse`, `dbuf`, `ff`, `fr_current`, `fr_depth`, `fr_game_ticks`, `fr_ids`, `fr_ring_i`, `gov_allow`, `gov_cs_lv`, `gov_gpu_busy_last`, `gov_gpu_meas`, `gov_gpu_span_last`, `gov_hy_us`, `gov_kept`, `gov_last_bn`, `gov_last_cpu`, `gov_last_gpu`, `gov_last_lever`, `gov_last_lim`, `gov_last_met`, `gov_last_se`, `gov_last_state`, `gov_last_target`, `gov_lv`, `gov_meter`, `gov_policy`, `gov_pp_us`, `gov_probes`, `gov_res_F`, `gov_res_changes`, `gov_res_maxH`, `gov_res_steps`, `gown_chk`, `gown_ck`, `gown_cur`, `gown_dpc`, `gown_fatal`, `gown_fatal_ring`, `gown_first`, `gown_gen_all`, `gown_ri` (+109; see source)
 - Writes (candidate, includes pointer arguments): `buf`, `cbsp_a_bf`, `cbsp_a_bsp`, `cbsp_a_fl`, `cbsp_a_p`, `cbsp_a_v`, `cbsp_bad_frac`, `cbsp_bad_other`, `cbsp_bad_ret`, `cbsp_cyc`, `cbsp_err`, `cbsp_first`, `cbsp_n`, `cbsp_req`, `cbsp_res`, `cbsp_rng`, `cbsp_sph_bad`, `cbsp_sph_cyc`, `cbsp_sph_n`, `cbsp_sres`, `cbsp_sse`, `dbuf`, `ff`, `fr_current`, `fr_depth`, `fr_game_ticks`, `fr_ids`, `fr_ring_i`, `gov_allow`, `gov_cs_lv`, `gov_gpu_busy_last`, `gov_gpu_span_last`, `gov_hy_us`, `gov_last_bn`, `gov_lv`, `gov_policy`, `gov_pp_us`, `gov_res_maxH`, `gown_chk`, `gown_ck`, `gown_cur`, `gown_dpc`, `gown_fatal`, `gown_first`, `gown_gen_all`, `gown_ri`, `gown_tcen`, `gown_tlast`, `gown_unbound`, `gph_avg`, `gr`, `gw_under`, `hg_hold`, `kbc_phys`, `m64_dev`, `nm_cyc`, `nm_n`, `nm_rc`, `nm_rn`, `nm_tc` (+97; see source)
@@ -1609,6 +1610,7 @@ flowchart LR
   n0 --> n7
   n7 --> n0
   n8["src/dev/hang.c"]
+  n0 --> n8
   n8 --> n0
   n9["src/dev/mem64.c"]
   n0 --> n9

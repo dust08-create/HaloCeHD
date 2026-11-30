@@ -11,13 +11,14 @@ pub const STOCK_SHA: &str = "ed3a8e962351ad6c4b3b620768fb6a0bda658963390252439ea
 /// `CALL 0x56960` at 0x15CB1, redirected to the cave.
 pub const HOOK_VA: i64 = 0x1_5CB1;
 pub const HOOK_ORIG: [u8; 5] = [0xe8, 0xaa, 0x0c, 0x04, 0x00];
-/// The HW-checked page-table limit.
-pub const HW_IMAGE_END: i64 = 0x42_5000;
+/// The HW-checked page-table limit. 0x465000 (#150): t139hw, t086a and t071m end there; t139hw ran healthy on hardware for hours
+/// (11-30). Builds above it still need a page-table proof (the PTE job, `image_range_proof`).
+pub const HW_IMAGE_END: i64 = 0x46_5000;
 pub const OPT_LEVELS: [&str; 3] = ["O2", "Os", "O3"];
 /// Default cave size by flavour (image end = ORG + size, validated against [`HW_IMAGE_END`]; caves grow as features
 /// require). MEM v0 + the shadow round batch (every flavour; release C about +0x2C00 with about 7 KB BSS-in-image).
 pub const CAVE_SIZES: [(&str, i64); 5] =
-    [("release", 0x6_E000), ("telem", 0xB_5000), ("study", 0xB_6000), ("playtest", 0x7_7000), ("ptagent", 0xA_8000)];
+    [("release", 0x6_E000), ("telem", 0xB_5000), ("study", 0xB_7000), ("playtest", 0x7_7000), ("ptagent", 0xA_8000)];
 /// O3: the same page growth as O2, unmeasured at O3.
 pub const CAVE_SIZES_O3: [(&str, i64); 5] =
     [("release", 0x7_8000), ("playtest", 0x8_2000), ("telem", 0xC_9000), ("study", 0xC_B000), ("ptagent", 0xB_D000)];
@@ -238,11 +239,9 @@ mod tests {
         assert!(image_end("release", "O2").unwrap() <= HW_IMAGE_END);
     }
 
-    /// The other half: release at O3 inside the HW-checked limit. It fails on main b6c59243 too (0x42d000 > 0x425000,
-    /// the O3 release cave outgrew the limit and the build prints its page-table WARNING); ignored, not hidden, until
-    /// #39 settles it (`cargo test -- --ignored` runs it).
+    /// The other half: release at O3 inside the HW-checked limit. It failed on main b6c59243 (0x42d000 > the old 0x425000);
+    /// the limit is now 0x465000 (#150), so it runs.
     #[test]
-    #[ignore = "#39: O3 release cave exceeds HW_IMAGE_END"]
     fn release_fits_checked_limit_at_o3() {
         assert!(image_end("release", "O3").unwrap() <= HW_IMAGE_END, "{:#x}", image_end("release", "O3").unwrap());
     }

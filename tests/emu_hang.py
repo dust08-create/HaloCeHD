@@ -7,6 +7,7 @@ good.xbe; good.xbe pending (the fallback failed too) -> dashboard by the cold re
 the same; task 096: a planned relaunch (PC 'X' / cmd 5, through the real asm sites) before healthy -> the next boot is normal, the crash
 relaunch (telem_kexec alone) still falls back, Halo's core_load goes through the counting hook; another
 image's pending attempt (test.xbe) or a new tag is a fresh attempt; boot_guard=0 / D: unusable / unwritable -> no guard, no launch.
+#150: after healthy only a crash-marked end (hg_crashed, called by the crash catcher before its relaunch) takes a strike, 2 in a row = bad, good.xbe too (-> dashboard); power-off / exit takes none.
 Watchdog (hg_dpc_entry called directly): fires only after hang_s seconds without a heartbeat; no beat yet / beat advancing -> never;
 hg_hold / fx_busy / core_save / core_load / precache bytes -> the HG_HOLDX longer limit; hang_s=0 -> off; fire = the catcher's record
 (telem: 'HANG', the KBC page format) then the reset address; timer armed at boot with a 1 s period, cancelled by hg_stop.
@@ -35,6 +36,7 @@ RESET = EMU_STUB + 0xF900
 class Boot:
     """one power-on: a fresh emulator; disk = {lower path: bytes} carried from the previous boot"""
     def __init__(s, disk, leaf=b'dev.xbe', tag=None, ini=b'', ro=False, timers=True, nowrite=False):
+        s.irql = 2                                                                    # KeGetCurrentIrql: DISPATCH (the DPC); the crash catcher's test sets 0
         s.E = E = Emu(XBE, MAP); s.S = S = E.S; S.update(_syms)
         E.call(S['apply_static_patches'])
         s.fs = fs = Fatx(E); fs.hook_asm(S)
@@ -59,7 +61,7 @@ class Boot:
             s.ldp_hdr = struct.unpack('<II', E.mem(ldp, 8)) if ldp else None
             return 0                                                                  # (the emulator returns: hang.c boots on)
         kx(165, 'MmAllocateContiguousMemory', 1, contig); kx(178, 'MmPersistContiguousMemory', 3, lambda a: s.calls.append('persist'))
-        kx(49, 'HalReturnToFirmware', 1, hrtf); kx(174, 'MmIsAddressValid', 1, lambda a: 1 if 0x500000 <= a[0] < 0x510000 else 0); kx(103, 'KeGetCurrentIrql', 0, lambda a: 2)
+        kx(49, 'HalReturnToFirmware', 1, hrtf); kx(174, 'MmIsAddressValid', 1, lambda a: 1 if 0x500000 <= a[0] < 0x510000 else 0); kx(103, 'KeGetCurrentIrql', 0, lambda a: s.irql)
         if timers:
             kx(113, 'KeInitializeTimerEx', 2, lambda a: s.calls.append(('timer', a[1])))
             kx(107, 'KeInitializeDpc', 3, lambda a: s.calls.append(('dpc', a[1])))
@@ -85,7 +87,8 @@ class Boot:
     def rec(s):
         d = s.fs.files.get(FLG); d = bytes(d[1]) if d else None
         if not d or len(d) < 88: return None
-        m, st = struct.unpack('<II', d[:8]); return (m == 0x47423748, st, d[8:48].split(b'\0')[0], d[48:88].split(b'\0')[0])
+        m, st = struct.unpack('<II', d[:8]); strikes = struct.unpack('<I', d[88:92])[0] if len(d) >= 92 else 0
+        return (m == 0x47423748, st, d[8:48].split(b'\0')[0], d[48:88].split(b'\0')[0], strikes)
     def disk(s): return {v[0]: bytes(v[1]) for k, v in s.fs.files.items()}
     def present(s, n, ms=None, mapgen=None):
         if mapgen is not None: s.E.w32(s.S['OCC_pbc_mapgen'], mapgen)
@@ -115,6 +118,60 @@ check('... no more flag writes after healthy', len([x for x in b.fs.log if x[0] 
 healthy_disk = b.disk()
 b = Boot(healthy_disk)
 check('power cycle after a healthy run: a normal (pending) boot, no launch', b.rec()[1] == 1 and b.launched is None)
+
+print('== #150: healthy at 60 s, then the end decides: only a crash-marked end (hg_crashed, the crash catcher before its relaunch) takes a strike')
+def mark_crash(b):
+    """what the crash catcher's relaunch does: the real telem_relaunch_arm at PASSIVE (it calls the real hg_crashed, the real file layer); a flavour without it calls hg_crashed"""
+    S_, E_ = b.S, b.E
+    if 'OCC_telem_relaunch_arm' not in S_: return E_.call(S_['OCC_hg_crashed'])
+    E_.w32(S_['OCC_telem_presents'], 1500); E_.w32(S_['OCC_telem_kexec_addr'], 0x1000); E_.w32(S_.get('OCC_tl_self_ldp') or S_['tl_self_ldp'], 0x80E10000)
+    b.irql = 0; E_.call(S_['OCC_telem_relaunch_arm']); b.irql = 2
+    assert E_.mu.reg_read(UC_X86_REG_EAX) & 0xFF == 1, 'telem_relaunch_arm refused: the test setup is wrong'
+crash = mark_crash
+hb = Boot({}); hb.present(600, ms=70000, mapgen=2); hd = hb.disk(); hd[GOOD] = b'GOODXBE'
+po = Boot(hd); po.present(600, ms=70000, mapgen=2)                                         # owner playtest 1 ends: power-off / dashboard exit (no mark)
+po2 = Boot(po.disk()); po2.present(600, ms=70000, mapgen=2)                                # playtest 2, the same
+po3 = Boot(po2.disk())
+check('power-off / dashboard exit sequence after healthy: no strike at any boot, never a fallback (3 boots)',
+      all(x.launched is None and x.rec()[4] == 0 for x in (po, po2, po3)) and po.rec()[1] == po2.rec()[1] == 0 and po3.rec()[1] == 1, [x.rec() for x in (po, po2, po3)])
+def flag_writes(b): return len([x for x in b.fs.log if x[0] == 'open' and x[1].lower() == FLG])
+hp = Boot({}); n = flag_writes(hp); crash(hp)
+check('crash catcher before healthy is a no-op for the guard (state stays pending 1, no write)', hp.rec()[1] == 1 and flag_writes(hp) == n, hp.rec())
+hq = Boot({}); hq.present(600, ms=70000, mapgen=2); n = flag_writes(hq); hq.E.w32(hq.S['OCC_fx_busy'], 1); crash(hq); hq.E.w32(hq.S['OCC_fx_busy'], 0)
+check('crash catcher with a mod file call in flight (fx_busy): no flag write (a write there could hang)', flag_writes(hq) == n and hq.rec()[1] == 0, hq.rec())
+if 'OCC_telem_relaunch_arm' in hq.S:
+    hx = Boot({}); hx.present(600, ms=70000, mapgen=2); n = flag_writes(hx)
+    hx.E.w32(hx.S['OCC_telem_presents'], 1500); hx.E.w32(hx.S['OCC_telem_kexec_addr'], 0x1000); hx.E.w32(hx.S.get('OCC_tl_self_ldp') or hx.S['tl_self_ldp'], 0x80E10000)
+    hx.E.call(hx.S['OCC_telem_relaunch_arm']); r = hx.E.mu.reg_read(UC_X86_REG_EAX)   # irql 2: the 'E' 'X' relaunch from the XNet DPC
+    check("emergency 'E' 'X' relaunch (DPC, DISPATCH): relaunches but writes no crash mark (no file call there): no strike later", r & 0xFF == 1 and flag_writes(hx) == n and hx.rec()[1] == 0, hx.rec())
+c1 = Boot(hd); c1.present(600, ms=70000, mapgen=2); crash(c1); cr1 = c1.disk()
+check('crash after healthy: the catcher writes the crash mark (state 3), strikes unchanged', c1.rec()[1] == 3 and c1.rec()[4] == 0 and c1.u32('OCC_bg_on') == 3, c1.rec())
+c2 = Boot(cr1)
+check('1st crash-marked end after healthy: boots as itself (strike 1 of 2), pending', c2.launched is None and c2.rec()[1] == 1 and c2.rec()[4] == 1, (c2.launched, c2.rec()))
+c2.present(600, ms=70000, mapgen=2); c2d = c2.disk()
+check('... it reaches the menu again (healthy, state 0), the strike stays (not stable yet)', c2.rec()[1] == 0 and c2.rec()[4] == 1, c2.rec())
+npo = Boot(c2d)
+check('... a power-off / exit now (no mark) adds no strike', npo.launched is None and npo.rec()[1] == 1 and npo.rec()[4] == 1, (npo.launched, npo.rec()))
+crash(c2); c3 = Boot(c2.disk())
+check('2nd crash-marked end in a row (crash loop with a healthy minute each): falls back to good.xbe', c3.launched == DIR + b';good.xbe' and c3.rec()[3] == b'dev.xbe|' + TAG,(c3.launched, c3.rec()))
+cb = Boot(cr1); cb.present(600, ms=70000, mapgen=2); cb.present(1, ms=400000)               # a second run from the same crash-marked record, strike 1, healthy, then 300 s up
+check('stable run (300 s up): the strikes are forgiven', cb.rec()[4] == 0, cb.rec())
+crash(cb); fs1 = Boot(cb.disk())
+check('... so one more crash-marked end is strike 1 again, not the fallback', fs1.launched is None and fs1.rec()[4] == 1, fs1.rec())
+c4 = Boot(hd); c4.present(600, ms=70000, mapgen=2); crash(c4); c4.E.call(c4.S['OCC_hg_planned'])
+check('hg_planned after the crash mark does not overwrite it (the attempt already ended)', c4.rec()[1] == 3, c4.rec())
+cp = Boot(cr1); cp.present(600, ms=70000, mapgen=2); cp.E.call(cp.S['OCC_hg_planned']); pd = cp.disk()
+check('planned relaunch AFTER healthy: written as planned (state 2), strikes 0; the next boot is no strike',
+      cp.rec()[1] == 2 and cp.rec()[4] == 0 and Boot(pd).launched is None and Boot(pd).rec()[1] == 1 and Boot(pd).rec()[4] == 0, cp.rec())
+print('== #150: good.xbe takes strikes too: two crash-marked ends after healthy -> the dashboard')
+g0 = Boot({}, leaf=b'good.xbe'); g0.present(600, ms=70000, mapgen=2); gpo = Boot(g0.disk(), leaf=b'good.xbe')
+check('good.xbe: a power-off / exit after healthy takes no strike', gpo.launched is None and gpo.rec()[4] == 0 and 'RESET' not in gpo.calls, gpo.rec())
+gpo.present(600, ms=70000, mapgen=2); crash(gpo); g1 = Boot(gpo.disk(), leaf=b'good.xbe')
+check('good.xbe: 1st crash-marked end after healthy: strike 1, boots as itself', g1.launched is None and 'RESET' not in g1.calls and g1.rec()[1] == 1 and g1.rec()[4] == 1, (g1.launched, g1.rec()))
+g1.present(600, ms=70000, mapgen=2); crash(g1); g2 = Boot(g1.disk(), leaf=b'good.xbe')
+check('good.xbe: 2nd crash-marked end in a row: dashboard by the cold reset, no launch, record cleared',
+      'RESET' in g2.calls and g2.launched is None and ('HalReturnToFirmware', 2) not in g2.calls and g2.rec()[1] == 0 and not g2.rec()[2] and not g2.rec()[3] and g2.u32('OCC_bg_st') == 5,
+      (g2.launched, g2.calls[-3:], g2.rec()))
 
 print('== boot guard: the hanging build')
 b = Boot({}); hung = b.disk()                                                          # boot never reaches healthy (power cycle)
@@ -159,7 +216,6 @@ def kx_run(b, label):
     """run an asm path that ends in a reboot (never returns on HW): the emulator stops at the instruction limit / a fault"""
     try: b.E.call(b.S[label])
     except Exception: pass
-def flag_writes(b): return len([x for x in b.fs.log if x[0] == 'open' and x[1].lower() == FLG])
 b = Boot({}); HAVE_TELEM = 'telem_file_tick.nm' in b.S
 if HAVE_TELEM:
     b.present(300, ms=30000, mapgen=2)                                                  # 30 s, 300 Presents: not healthy yet
@@ -181,7 +237,7 @@ if HAVE_TELEM:
           b.rec()[1] == 2 and Boot(dict(b.disk(), **{GOOD: b'G'})).launched is None, b.rec())
     b = Boot({}); b.present(600, ms=70000, mapgen=2); w0 = flag_writes(b)
     b.E.call(b.S['OCC_hg_planned'])
-    check('planned relaunch after healthy: no extra flag write, state stays 0', flag_writes(b) == w0 and b.rec()[1] == 0)
+    check('planned relaunch after healthy (#150): one flag write, state 2 (the next boot is no crash strike)', flag_writes(b) == w0 + 1 and b.rec()[1] == 2)
     b = Boot({}); b.present(300, ms=30000, mapgen=2)
     kx_run(b, 'telem_kexec')                                                            # the crash catcher / emergency 'E' 'X' relaunch
     cr = b.disk(); cr[GOOD] = b'GOODXBE'
