@@ -426,7 +426,7 @@ def main(argv=None):
     if not 1000 <= a.slow <= 4000: ap.error('--slow: per mille 1000..4000')
     import hw
     rel = 'mod/telemetry/edgeaa/%s_%s' % (a.tag or a.build, time.strftime('%Y%m%d-%H%M%S'))
-    out_dir = os.path.join(MOD, *rel.split('/')[1:]); os.makedirs(out_dir, exist_ok=True)
+    out_dir = os.path.join((os.environ.get('HW_DATA_DIR') or MOD), *rel.split('/')[1:]); os.makedirs(out_dir, exist_ok=True)
     tok = hw.acquire('pm', task='156 edge aa (%s)' % a.mode, ttl=3600); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
     os.environ['HW_OWNER'], os.environ['HW_TOKEN'] = 'pm', t; hw.OWNER, hw.TOKEN = 'pm', t
     rc = 2

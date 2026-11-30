@@ -94,6 +94,11 @@ class Bridge:
         self.wt_root = self.agent / 'wt'                 # #111: scratch worktrees of jobs with a "ref"; one left by a dead bridge is dropped here
         for path in (self.wt_root.iterdir() if self.wt_root.is_dir() else []):
             self.drop_worktree(path)
+        try:                                             # no job runs at start, so every refs/jobs/* is a leftover (a crash between the fetch and the cleanup)
+            for line in self.git('for-each-ref', '--format=%(refname)', 'refs/jobs').stdout.split():
+                self.git('update-ref', '-d', line)
+        except (OSError, subprocess.SubprocessError):
+            pass
         try:
             self.git('worktree', 'prune')                # unconditionally: an admin entry whose directory is gone (the dir deleted by hand, a crash) must not pile up
         except (OSError, subprocess.SubprocessError):
@@ -173,6 +178,9 @@ class Bridge:
                 self.log(front='worktree', error='could not remove %s: %s' % (wt, e))
         try:
             self.git('worktree', 'prune')
+        except (OSError, subprocess.SubprocessError):
+            pass
+        try:
             self.git('update-ref', '-d', 'refs/jobs/' + Path(wt).name)
         except (OSError, subprocess.SubprocessError):
             pass
