@@ -1786,20 +1786,20 @@ def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports=''
     with _Sent('to_game %s' % m, lambda: bool(sent) or bool(started) or any('resumed' in n for n in notes)): return _to_game_loop(m, want, dv, difficulty, fresh, end, notes, sent, started, done, players, seats)
 
 
-LEVELS = ['a10', 'a30', 'a50', 'b30', 'b40', 'c10', 'c20', 'c40', 'd20', 'd40']   # the campaign carousel, left to right (wraps)
+LEVELS = ['a10', 'a30', 'a50', 'b30', 'b40', 'c10', 'c20', 'c40', 'd20', 'd40']   # the campaign carousel, left to right (does not wrap: owner 11-30, #156)
 MENU_DIFF_START = 1          # the difficulty list opens on the profile's saved difficulty (normal = 1); the list wraps
 MENU_NAP = dict(START=2.0, A=2.5, B=1.5, LEFT=1.0, RIGHT=1.0, UP=0.5, DOWN=0.5)
 
 
-def menu_plan(last, want, dv, start_diff=MENU_DIFF_START):
+def menu_plan(want, dv, start_diff=MENU_DIFF_START):
     """pure: the button sequence [(button, nap_s)] from the title / attract video / main menu to map `want` at difficulty dv
-    (task 044 recipe, HW 2026-11-08): START (title / attract -> main menu; harmless on the main menu), A = Campaign, A = the first
-    profile, the level carousel opens on the LAST PLAYED level `last` and wraps (LEFT / RIGHT the short way), A, the difficulty
-    list opens on the profile difficulty (UP / DOWN, wraps), A."""
+    (task 044 recipe, HW 2026-11-08; #156, owner 11-30): START (title / attract -> main menu; harmless on the main menu), A = Campaign,
+    A = the first profile, the level carousel does NOT wrap and opens on a level we cannot know: LEFT len(LEVELS) times (stops at the
+    first level, whatever it opened on), then RIGHT LEVELS.index(want) times, A, the difficulty list opens on the profile difficulty
+    (UP / DOWN, wraps), A."""
     if want not in LEVELS: raise HwError('via=menu: %s is not a campaign level (%s)' % (want, ' '.join(LEVELS)))
-    n = len(LEVELS); d = (LEVELS.index(want) - LEVELS.index(last if last in LEVELS else want)) % n
     seq = [('START', None), ('A', None), ('A', None)]
-    seq += [('RIGHT', None)] * d if d <= n // 2 else [('LEFT', None)] * (n - d)
+    seq += [('LEFT', None)] * len(LEVELS) + [('RIGHT', None)] * LEVELS.index(want)
     seq.append(('A', None))
     k = (dv - start_diff) % 4
     seq += [('DOWN', None)] * k if k <= 2 else [('UP', None)]
@@ -1822,9 +1822,6 @@ def menu_room(plan, leave=False):
 def _menu_rec():
     try: return read_json(P('hw_menu_last.json'), 0.5)
     except (OSError, ValueError): return {}
-
-
-def _menu_last(): return _menu_rec().get('last')
 
 
 _KEEP_DIFF = object()
@@ -1879,13 +1876,13 @@ def _unsplit_menu(notes):
 def _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done):
     """task 044: from the ui map drive the real menus (menu_plan); never load_map from the menu (the attract timer bounce).
     Inside a level it first leaves with to_menu. Wrong level / difficulty afterwards (the carousel start is only a guess:
-    the last level this tool started): fixed by a PC load_map INSIDE the level, which has no attract timer."""
+    carousel is walked LEFT to the first level, then RIGHT to `want`, #156): fixed by a PC load_map INSIDE the level, which has no attract timer."""
     for attempt in range(1, 4):
         keep(); v = _live_snap()
         if v['screen'] == 'game' and v['map'] == want and not fresh and _difficulty() == dv: return done(False, attempt)
         if attempt == 1:                                         # task 164: refuse BEFORE the first press when the whole sequence cannot fit
             sd = _menu_rec().get('diff')
-            pl = menu_plan(v['map'] if v['screen'] == 'game' and v['map'] in LEVELS else _menu_last(), want, dv, MENU_DIFF_START if sd is None else sd)
+            pl = menu_plan(want, dv, MENU_DIFF_START if sd is None else sd)
             _room(menu_room(pl, v['screen'] == 'game'), 'to_game %s via menu (%d presses%s + the load start)'
                   % (m, len(pl), ' + leaving the level' if v['screen'] == 'game' else ''))
         _vpad()
@@ -1894,8 +1891,8 @@ def _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done):
             to_menu(); notes.append('left the level via the pause menu')
         if _snap()['screen'] != 'menu': raise HwError('via=menu: console screen is not the menu')
         if _unsplit_menu(notes): _vpad()                         # (the relaunch cleared the virtual pads)
-        last = _menu_last(); sd = _menu_rec().get('diff'); plan = menu_plan(last, want, dv, MENU_DIFF_START if sd is None else sd); sent.append(attempt)
-        notes.append('menu plan (last=%s diff=%s): %s' % (last, sd, ' '.join(b for b, _ in plan)))
+        sd = _menu_rec().get('diff'); plan = menu_plan(want, dv, MENU_DIFF_START if sd is None else sd); sent.append(attempt)
+        notes.append('menu plan (diff=%s): %s' % (sd, ' '.join(b for b, _ in plan)))
         if attempt > 1:
             for b in ('B', 'B', 'B'): press(b, 6, 6); nap(MENU_NAP['B'])          # a half-way menu from the failed attempt
         for b, t in plan: press(b, 6, 6); nap(t)
@@ -4372,7 +4369,7 @@ class Sim:
         s.files = {}; s.proj = None; s.play = None; s.core_stuck = False; s.players = 1; s.in_vehicle = False
         s.shot_no = 0; s.drain = 0.0; s.drain_until = 0.0  # drain: s the ticks run on after a game_speed write (HW 003)
         # task 164: the ui map's menus (task 044 recipe), the pause menu, the attract timer
-        s.mstate = None; s.car = 'b30'; s.mdiff = 1; s.mpos = s.dpos = 0; s.pm_sel = 0   # carousel opens on car, the difficulty list on mdiff
+        s.mstate = None; s.car = 'b30'; s.car_start = None; s.mdiff = 1; s.mpos = s.dpos = 0; s.pm_sel = 0   # carousel opens on car, the difficulty list on mdiff
         s.attract_s = None; s.attract_at = None; s.bounces = 0                     # attract_s (tests): a PC load from the ui map bounces back after it
         if screen == 'game': s.spawn()
         s.update()
@@ -4517,11 +4514,11 @@ class Sim:
             st = s.mstate or 'main'
             if A:
                 if st == 'main': s.mstate = 'profile'
-                elif st == 'profile': s.mstate = 'carousel'; s.mpos = LEVELS.index(s.car)
+                elif st == 'profile': s.mstate = 'carousel'; s.mpos = LEVELS.index(s.car_start or LEVELS[(LEVELS.index(s.car) + 3) % len(LEVELS)])   # #156: the opening level is not knowable: default = NOT the last played, tests may pin it (car_start)
                 elif st == 'carousel': s.mstate = 'diff'; s.dpos = s.mdiff
                 else: s.mdiff = s.diff_new = s.dpos; s.attract_at = None; s.load(LEVELS[s.mpos])   # a menu start: no attract timer
             elif B: s.mstate = {'diff': 'carousel', 'carousel': 'profile', 'profile': None}.get(st)
-            elif st == 'carousel' and btn & 0xC: s.mpos = (s.mpos + (1 if btn & 8 else -1)) % len(LEVELS)
+            elif st == 'carousel' and btn & 0xC: s.mpos = min(len(LEVELS) - 1, max(0, s.mpos + (1 if btn & 8 else -1)))   # #156: the carousel does not wrap
             elif st == 'diff' and btn & 3: s.dpos = (s.dpos + (1 if btn & 2 else -1)) % 4
         elif s.screen == 'game' and s.menu:                                        # the pause menu: RESUME / SAVE AND QUIT (UP wraps)
             if btn & 3: s.pm_sel = 1 - s.pm_sel
