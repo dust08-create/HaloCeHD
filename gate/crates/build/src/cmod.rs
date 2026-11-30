@@ -9,6 +9,7 @@
 //! always link (the asm uses `OCC_` equates invisible to ld); the HAL objects form an archive, costing bytes only when
 //! called.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -239,9 +240,223 @@ pub fn build(tc: &Toolchain, root: &str, gdir: &str, defines: &[String], max_siz
     Ok((binf, blob))
 }
 
+/// The `OCC_<x>` names the assembly under `<root>/src` references (comments cut at `;`; `src/gen` skipped): the roots
+/// of [`analysis`]. Names that are no C symbol (`OCC_OFF`, `OCC_VA` ...) are dropped there.
+///
+/// # Errors
+/// A directory or file cannot be read.
+pub fn asm_refs(root: &str) -> Res<BTreeSet<String>> {
+    fn walk(dir: &Path, out: &mut BTreeSet<String>) -> Res<()> {
+        let rd = std::fs::read_dir(dir).map_err(|e| Fail::os(&e, &dir.to_string_lossy()))?;
+        let mut ents: Vec<_> = rd.flatten().collect();
+        ents.sort_by_key(std::fs::DirEntry::file_name);
+        for e in ents {
+            let p = e.path();
+            if p.is_dir() {
+                if e.file_name() != "gen" {
+                    walk(&p, out)?;
+                }
+            } else if matches!(p.extension().and_then(|x| x.to_str()), Some("asm" | "inc")) {
+                let text = std::fs::read_to_string(&p).map_err(|e| Fail::os(&e, &p.to_string_lossy()))?;
+                for line in text.lines() {
+                    let code = line.split(';').next().unwrap_or("");
+                    let b = code.as_bytes();
+                    let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+                    let mut from = 0;
+                    while let Some(i) = code[from..].find("OCC_") {
+                        let at = from + i;
+                        let end = at + 4 + b[at + 4..].iter().take_while(|c| word(**c)).count();
+                        if (at == 0 || !word(b[at - 1])) && end > at + 4 {
+                            out.insert(code[at + 4..end].to_owned());
+                        }
+                        from = end.max(at + 4);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    let mut out = BTreeSet::new();
+    walk(&Path::new(root).join("src"), &mut out)?;
+    Ok(out)
+}
+
+/// One defined symbol of an object: (name, global, input section).
+type Def = (String, bool, String);
+
+/// The defined symbols of `nm -f sysv` text (`name |value|class|type|size|line|section`): functions, objects and
+/// untyped labels, not section or file symbols.
+#[must_use]
+pub fn defined_symbols(nm: &str) -> Vec<Def> {
+    let mut out = Vec::new();
+    for l in nm.lines() {
+        let f: Vec<&str> = l.split('|').map(str::trim).collect();
+        let [name, _, class, kind, _, _, section] = f[..] else { continue };
+        if name.is_empty() || name.starts_with('.') || matches!(kind, "SECTION" | "FILE") || section.is_empty() || section.starts_with('*')
+        {
+            continue;
+        }
+        let c = class.chars().next().unwrap_or('?');
+        if "TDBRWVtdbrwv".contains(c) {
+            out.push((name.to_owned(), c.is_ascii_uppercase(), section.to_owned()));
+        }
+    }
+    out
+}
+
+/// The symbol a discarded input section `.text.foo` / `.data.rel.local.foo` / `.bss.foo.0` held (`foo`), None for
+/// a section that names no symbol (`.text`, `.rodata.str1.1`, `.rodata.cst16`).
+#[must_use]
+pub fn section_symbol(section: &str) -> Option<String> {
+    let s = section.strip_prefix('.')?;
+    let kinds = [
+        "text.unlikely.",
+        "text.startup.",
+        "text.hot.",
+        "text.exit.",
+        "text.",
+        "rodata.",
+        "data.rel.ro.local.",
+        "data.rel.ro.",
+        "data.rel.local.",
+        "data.rel.",
+        "data.",
+        "bss.",
+    ];
+    let rest = kinds.iter().find_map(|p| s.strip_prefix(p))?;
+    let pool = |x: &str| {
+        ["str", "cst"].iter().any(|p| {
+            x.strip_prefix(p).is_some_and(|d| {
+                let mut it = d.split('.');
+                it.next().is_some_and(|a| !a.is_empty() && a.bytes().all(|c| c.is_ascii_digit()))
+                    && it.all(|a| a.bytes().all(|c| c.is_ascii_digit()))
+            })
+        })
+    };
+    (!rest.is_empty() && !pool(rest)).then(|| rest.to_owned())
+}
+
+/// The symbols behind each `removing unused section '<name>' in file '<file>'` line of `ld --print-gc-sections`.
+#[must_use]
+pub fn gc_symbols(ld_text: &str) -> BTreeSet<String> {
+    ld_text
+        .lines()
+        .filter_map(|l| {
+            let r = l.split_once("removing unused section '")?.1;
+            section_symbol(r.split_once('\'')?.0)
+        })
+        .collect()
+}
+
+/// The analysis link (#116, #56 S4), never shipped: the code of one flavour linked as [`build`] links it, but compiled
+/// with `-ffunction-sections -fdata-sections` and linked with `--gc-sections --print-gc-sections`, to list what no
+/// root reaches. Roots are every `OCC_<x>` symbol the assembly references (the equates are invisible to ld): a global
+/// is a `-u x`, a local is a `KEEP` of its section in the script. The HAL archive is linked whole, so a function of
+/// a HAL object nothing calls is listed too. The assembly is read for every flavour, so a symbol that only another
+/// flavour's `%if` branch uses stays a root: the list can only miss dead code, never name live code. No entry
+/// symbol: the real link has none either.
+///
+/// Returns the sorted symbols whose sections were discarded.
+///
+/// # Errors
+/// A tool fails or the assembly cannot be read.
+pub fn analysis(tc: &Toolchain, root: &str, gdir: &str, defines: &[String], opt: Option<&str>) -> Res<Vec<String>> {
+    std::fs::create_dir_all(gdir).map_err(|e| Fail::os(&e, gdir))?;
+    if defines.iter().any(|d| d == "FLIGHTREC") {
+        write(&join(gdir, "fr_imports.h"), &fr::imports_header())?;
+    }
+    let mut tc = tc.clone();
+    tc.cextra.extend(["-ffunction-sections".to_owned(), "-fdata-sections".to_owned()]);
+    let (o, elf) = (join(gdir, "occ.o"), join(gdir, "occ.elf"));
+    let mut cc = vec![tc.cc.clone()];
+    cc.extend(tc.cflags(opt));
+    cc.extend(defines.iter().map(|d| format!("-D{d}")));
+    cc.extend(["-I".to_owned(), gdir.to_owned(), "-c".to_owned(), join(root, OCC_SRC), "-o".to_owned(), o.clone()]);
+    check_call(&cc, None)?;
+    let mut lay = layer_objects(&tc, root, gdir, defines, opt)?;
+    let lib = lay.pop().unwrap_or_default();
+    let mut nm = argv(&["nm", "-f", "sysv", "--defined-only", &o, &lib]);
+    nm.extend(lay.iter().cloned());
+    let defs = defined_symbols(&check_output(&nm)?);
+    let refs = asm_refs(root)?;
+    let (mut globals, mut keep) = (BTreeSet::new(), BTreeSet::new());
+    for (name, global, section) in &defs {
+        if refs.contains(name) {
+            if *global {
+                globals.insert(name.clone());
+            } else {
+                keep.insert(section.clone());
+            }
+        }
+    }
+    let ld = join(gdir, "occ.ld");
+    let kept = keep.iter().fold(String::new(), |mut k, s| {
+        let _ = write!(k, "KEEP(*({s})) ");
+        k
+    });
+    let va = ORG + occ_off(defines);
+    write(
+        &ld,
+        &format!(
+            "SECTIONS {{ . = 0x{}; .all : {{ {kept}*(.text*) *(.rodata*) *(.data*) *(.bss*) *(COMMON) }} /DISCARD/ : {{ *(.comment) *(.note*) *(.eh_frame*) }} }}\n",
+            hx(va)
+        ),
+    )?;
+    let mut link = argv(&["ld", "-m", "elf_i386", "--gc-sections", "--print-gc-sections"]);
+    link.extend(tc.ldextra.iter().cloned());
+    for g in &globals {
+        link.extend(["-u".to_owned(), g.clone()]);
+    }
+    link.extend(["-T".to_owned(), ld, "-o".to_owned(), elf, o]);
+    link.extend(lay);
+    link.extend(["--whole-archive".to_owned(), lib, "--no-whole-archive".to_owned()]);
+    let out = std::process::Command::new(&link[0])
+        .args(&link[1..])
+        .stdin(std::process::Stdio::null())
+        .output()
+        .map_err(|e| Fail::os(&e, &link[0]))?;
+    let text = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    if !out.status.success() {
+        return Err(Fail::exit(format!("analysis link failed ({}): {}", out.status, text.trim())));
+    }
+    Ok(gc_symbols(&text).into_iter().collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gc_section_names() {
+        assert_eq!(section_symbol(".text.foo").as_deref(), Some("foo"));
+        assert_eq!(section_symbol(".text.unlikely.foo.cold").as_deref(), Some("foo.cold"));
+        assert_eq!(section_symbol(".data.rel.local.tab").as_deref(), Some("tab"));
+        assert_eq!(section_symbol(".bss.g_x.0").as_deref(), Some("g_x.0"));
+        for none in [".text", ".rodata", ".rodata.str1.1", ".rodata.cst16", ".rodata.cst4", ".comment", "text.x"] {
+            assert_eq!(section_symbol(none), None, "{none}");
+        }
+        assert_eq!(section_symbol(".rodata.str1x").as_deref(), Some("str1x"));
+        let ld = "ld: removing unused section '.text.dead_fn' in file 'occ.o'\nld: removing unused section '.rodata.str1.1' in file 'occ.o'\nld: removing unused section '.data.old' in file 'libhal.a(rt.o)'\nld: warning: cannot find entry symbol _start\n";
+        assert_eq!(gc_symbols(ld).into_iter().collect::<Vec<_>>(), ["dead_fn", "old"]);
+    }
+
+    #[test]
+    fn nm_defs_and_asm_refs() {
+        let nm = "Symbols from occ.o:\nName                  Value   Class        Type         Size     Line  Section\n\nfoo                 |00000000|   T  |            FUNC|00000010|     |.text.foo\nloc                 |00000000|   t  |            FUNC|00000004|     |.text.loc\ng_x                 |00000000|   B  |          OBJECT|00000004|     |.bss.g_x\n.text               |00000000|   t  |         SECTION|        |     |.text\next                 |        |   U  |            NOTYPE|        |     |*UND*\n";
+        assert_eq!(
+            defined_symbols(nm),
+            [("foo".into(), true, ".text.foo".into()), ("loc".into(), false, ".text.loc".into()), ("g_x".into(), true, ".bss.g_x".into())]
+        );
+        let t = std::env::temp_dir().join(format!("asm-refs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&t);
+        std::fs::create_dir_all(t.join("src/asm")).unwrap();
+        std::fs::create_dir_all(t.join("src/gen")).unwrap();
+        std::fs::write(t.join("src/asm/a.asm"), "call OCC_alpha\nmov eax, [OCC_beta + 4] ; OCC_in_comment\nxOCC_nope\nOCC_ \n").unwrap();
+        std::fs::write(t.join("src/gen/occ_syms.inc"), "OCC_generated equ 1\n").unwrap();
+        let refs = asm_refs(&t.to_string_lossy()).unwrap();
+        let _ = std::fs::remove_dir_all(&t);
+        assert_eq!(refs.into_iter().collect::<Vec<_>>(), ["alpha", "beta"]);
+    }
 
     fn tc(copt: &str, cextra: &[&str]) -> Toolchain {
         Toolchain { cc: "gcc".into(), copt: copt.into(), cextra: argv(cextra), ldextra: vec![] }
