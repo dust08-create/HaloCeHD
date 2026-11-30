@@ -83,12 +83,18 @@ pub fn analysis(tree: &Path, run: Option<&str>) -> (Vec<Job>, Vec<Row>) {
     if let Some(w) = why {
         return (vec![], FLAVOURS.iter().map(|(f, ..)| Row::new(format!("analysis {f}"), Verdict::Skip, w.clone())).collect());
     }
+    // #126: one after the other (each needs the previous), so the analysis links hold one slot, not three, beside `gate tests`
+    let mut prev: Option<String> = None;
     let jobs = FLAVOURS
         .iter()
         .map(|(f, _, flags)| {
             let (argv, env) = analysis_argv(tree, f, flags);
             let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
-            env.iter().fold(Job::new(format!("analysis {f}"), &refs, tree, 1), |j, (k, v)| j.env(k, v))
+            let mut job = env.iter().fold(Job::new(format!("analysis {f}"), &refs, tree, 1), |j, (k, v)| j.env(k, v));
+            if let Some(p) = prev.replace(job.name.clone()) {
+                job = job.needs(&p);
+            }
+            job
         })
         .collect();
     (jobs, vec![])
@@ -373,8 +379,13 @@ mod tests {
         let (jobs, rows) = analysis(&t, None);
         assert!(rows.is_empty());
         assert_eq!(
-            jobs.iter().map(|j| (j.name.as_str(), j.est, j.needs.len())).collect::<Vec<_>>(),
-            [("analysis release", 1, 0), ("analysis telem", 1, 0), ("analysis ptagent", 1, 0)]
+            jobs.iter().map(|j| (j.name.as_str(), j.est, j.needs.as_slice())).collect::<Vec<_>>(),
+            [
+                ("analysis release", 1, &[][..]),
+                ("analysis telem", 1, &["analysis release".to_owned()][..]),
+                ("analysis ptagent", 1, &["analysis telem".to_owned()][..])
+            ],
+            "#126: the analysis links run one at a time"
         );
         let ts = t.to_string_lossy();
         let pta = &jobs[2].argv;
