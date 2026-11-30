@@ -733,9 +733,9 @@ All C functions are included, including static helpers; purpose groups are name/
 - `void occ_obj_sort(u32 n1)` — `src/occ_objects.c:107`; ; flavour: all
 - `u32 occ_fx(const u8 *e)` — `src/occ_objects.c:151`; ; flavour: all
 - `static struct pinfo *part_info(const u8 *part, u32 nn)` — `src/occ_objects.c:192`; ; flavour: all
-- `u32 occ_part(const u32 *ctx, const u8 *part)` — `src/occ_objects.c:250`; ; flavour: all
-- `static u32 part0(const u32 *ctx, const u8 *part)` — `src/occ_objects.c:271`; ; flavour: all
-- `void occ_fx_submit(const u32 *ctx, const u8 *partp44, u32 entry)` — `src/occ_objects.c:340`; a hidden sphere skips it. Entries without a stored sphere (other effects) are not culled.; flavour: all
+- `u32 occ_part(const u32 *ctx, const u8 *part)` — `src/occ_objects.c:246`; ; flavour: all
+- `static u32 part0(const u32 *ctx, const u8 *part)` — `src/occ_objects.c:267`; ; flavour: all
+- `void occ_fx_submit(const u32 *ctx, const u8 *partp44, u32 entry)` — `src/occ_objects.c:336`; a hidden sphere skips it. Entries without a stored sphere (other effects) are not culled.; flavour: all
 - `static inline u32 pbj_lin(const u32 *dev, u32 va)` — `src/occ_pbj.c:49`; linear position of a ring VA the CPU has written (this lap or the last one): shared by cv0.c and occ_hyb.c's slots; flavour: all
 - `PBJ_GR static void pbj_track(const u32 *dev)` — `src/occ_pbj.c:51`; ; flavour: all
 - `PBJ_GR static void pbj_seen(const u32 *dev, u32 g)` — `src/occ_pbj.c:58`; linear position of a ring VA the GPU has reached (it is at most one lap behind the CPU's write pointer); monotonic; flavour: all
@@ -1271,7 +1271,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem ok: `cv_ok` (src/dev/cv0.c:162), `pt_ok` (src/playtest/playtest.c:32)
 - normalized name stem open: `fx_open` (src/fsx.c:145), `ss_open` (src/shotfs.c:59)
 - normalized name stem p: `gr_p` (src/gov.c:599), `p10` (src/playtest/playtest.c:55), `pv3` (src/playtest/playtest.c:57)
-- normalized name stem part: `occ_part` (src/occ_objects.c:250), `part0` (src/occ_objects.c:271)
+- normalized name stem part: `occ_part` (src/occ_objects.c:246), `part0` (src/occ_objects.c:267)
 - normalized name stem pc: `pc` (src/playtest/playtest.c:40), `sems_pc` (src/seam_skin.c:24)
 - normalized name stem pf: `pf` (src/playtest/playtest.c:45), `sem_pf` (src/seam_pf.c:156)
 - normalized name stem pfree: `se_pfree` (src/seam.c:529), `sem_pfree` (src/seam_model.c:500)
