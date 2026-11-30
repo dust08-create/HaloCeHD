@@ -1199,11 +1199,22 @@ class Hw2(unittest.TestCase):
                 with open(os.path.join(s.ag, 'inbox', 'x_peek_%s_%s.json' % (owner, tok)), 'w') as f: json.dump({'cmd': 'peek'}, f)
                 hw.OWNER, hw.TOKEN = saved; t0 = time.time()
                 s.assertRaisesRegex(hw.NotSent, 'busy .*x_peek_%s' % owner, hw.agent, 'poke', 10, addr='0x3b5000', hex='00')
+                s.assertLess(time.time() - t0, hw.MAILBOX_S)                                     # at once, not after a wait (6 s: above the 4.7 s host stall)
                 # #73: "at once, not after a wait" is the decision (NotSent: nothing written, so no wait for a reply that never comes), not an elapsed time
                 os.rename(os.path.join(s.ag, 'inbox', 'x_peek_%s_%s.json' % (owner, tok)), os.path.join(s.ag, 'x_%s.json' % tok))
                 with open(os.path.join(s.ag, 'done', 'x_peek_%s_%s.result.json' % (owner, tok)), 'w') as f: json.dump({'ok': True}, f)
             s.assertEqual(hw.inflight('A', hw.TOKEN), [])
         finally: del os.environ['HW_RUN']; s.mock = None
+
+    def test_wait_window_survives_a_host_stall(s):
+        """#107: a TS-scaled wait window is extended by a host stall (a gap of more than STALL_S between two polls) and by nothing else; at TS 1 it is plain"""
+        saved = hw.TS
+        try:
+            hw.TS = 0.02; w = hw._Win(time.time() + 0.5); w.t -= 5.0; s.assertTrue(w.open()); s.assertGreater(w.end, time.time() + 4)   # 5 s stall: still open
+            w = hw._Win(time.time() - 0.1); s.assertFalse(w.open())                                                             # a window that really ran out
+            hw.DEADLINE = time.time() + 1; w = hw._Win(time.time() + 0.5); w.t -= 5.0; w.open(); s.assertLessEqual(w.end, hw.DEADLINE)   # never past the call's deadline
+            hw.DEADLINE = None; hw.TS = 1.0; w = hw._Win(time.time() + 0.5); w.t -= 5.0; w.open(); s.assertLess(w.end, time.time() + 1)  # production: unchanged
+        finally: hw.TS = saved; hw.DEADLINE = None
 
     def test_run_restore_mid_command(s):
         """B1 (r2 review): SIGINT lands while a peek of the tool is in flight; the restore poke waits for it"""
