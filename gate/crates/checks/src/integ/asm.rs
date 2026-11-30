@@ -132,9 +132,9 @@ mod tests {
     #[test]
     fn new_label_fails() {
         let t = repo("asm-label");
-        t.put("src/asm/10_a.asm", &format!("{SRC}baz:\n"));
+        t.put("src/asm/10_a.asm", &format!("{SRC}qux:\n"));
         let Outcome::Fail(f) = judge(&t) else { panic!("a new label must FAIL") };
-        assert!(f.iter().any(|l| l.contains("new key label baz")), "{f:?}");
+        assert!(f.iter().any(|l| l.contains("new key label qux")), "{f:?}");
     }
 
     #[test]
