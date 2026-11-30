@@ -161,8 +161,9 @@ def load_case(cs):
         desc = {'ok': DESC, 'type12': D_TYPE12, 'novb': D_NOVB, 'null': 0}[d['desc']]
         tab += struct.pack('<4I', d['n'], d['list'], d['first'], desc)
     E.mu.mem_write(TAB, tab + struct.pack('<4I', 0xFFFFFFFF, 0, 0, 0))
-def run_case(cs):
+def run_case(cs, fill=True):
     scene(); load_case(cs); rt2_bound()
+    if fill and 'OCC_fc_window' in S: E.call(S['OCC_fc_window'])      # the window context (fctx.c) the walk reads, as occ_restore_win fills it at window start
     calls.update(scis=0, blur=0, draws=[]); E.w32(REC, 0xDEAD)
     E.mu.reg_write(UC_X86_REG_EBX, SHD + 0x34)
     n0 = E.vt_n
@@ -256,6 +257,39 @@ setfl(); E.call(S['shd_t_walk'], args=(0, 0), ecx=6)
 patch_code(0x54430, drv)
 check('shd_t_walk keeps EBX ESI EDI EBP + xmm0-7, ESP (ret 8) and EFLAGS around the stock walk', regs_kept() and esp_ok() and flags_kept(),
       '(regs %s, ESP 0x%x, EFLAGS 0x%x)' % (regs_kept(), E.mu.reg_read(UC_X86_REG_ESP), E.mu.reg_read(UC_X86_REG_EFLAGS)))
+
+# ---- #139 the window context (fctx.c): one fill per window and no stale read over a split-screen + mirror run (TELEM counters)
+if TEL and 'OCC_fc_window' in S:
+    def fcn(): return E.r32(S['OCC_fc_fills']), E.r32(S['OCC_fc_stale']), E.r32(S['OCC_fc_wnd'])
+    PLB = REC + 0x1000
+    E.w32(0x2FAD20, PLB); E.mu.mem_write(PLB + 0x24, struct.pack('<H', 2))                    # two local players: split screen
+    E.w32(S['OCC_gov_shd_lv'], 2)                                                              # the shadow LOD reads fc_w.htan
+    cs0 = fx['cases'][0]
+    def gm_window(kind, idx, frame, fill=True):          # gm_wb (mm_window), 0x800E0 copies the params, occ_collect (occ_restore_win), then the consumers
+        E.w32(0x1F8C70, frame); E.mu.mem_write(0x2FC6C0, struct.pack('<HH', kind, idx))
+        E.call(S['OCC_mm_window'], args=(0x2FC6C0,))
+        E.call(S['OCC_hy_zoomed'])                         # asks at window begin, BEFORE this window's fill
+        zt = E.r32(S['OCC_hy_zoom_t'])
+        scene(); load_case(cs0); rt2_bound(); E.mu.mem_write(0x2FC6EC, bytes([kind]))
+        if kind: E.mu.mem_write(0x2FC7FC, b''.join(f(*q) for q in [(0, 0, 0)] + [(10, a * 10 * th * 3, b * 10 * tv * 3) for a in (-1, 1) for b in (-1, 1)]))   # a wider mirror camera
+        if fill: E.call(S['OCC_occ_restore_win'])
+        run_case(cs0, fill=False)                          # shd_walk_begin through the thunk
+        E.call(S['OCC_shd_rank'], args=(SHD,))
+        E.call(S['OCC_occ_shadow_gate'], args=(SHD, struct.unpack('<I', struct.pack('<f', 2.0))[0]))   # shd_lod_skip
+        return zt
+    f0, s0_, w0_ = fcn()
+    zts = [gm_window(kind, idx, fr) for fr in (10, 11) for kind, idx in ((0, 0), (0, 1), (1, 0))]
+    f1, s1_, w1_ = fcn()
+    check('fc_window fills exactly once per window (3 windows x 2 frames: screen 0, screen 1, mirror)', (f1 - f0, w1_ - w0_) == (6, 6), '(fills +%d, windows +%d)' % (f1 - f0, w1_ - w0_))
+    check('no stale fc_w read (fc_stale == 0) over the split-screen + mirror run: walk, rank and LOD all read this window\'s fill', s1_ - s0_ == 0, '(stale +%d)' % (s1_ - s0_))
+    E.call(S['OCC_occ_restore'])                           # the Present call (occ_pub): restores only
+    check('the Present-time occ_restore does not fill', fcn()[0] == f1)
+    check('fc_w.seq is the current window serial', E.r32(S['OCC_fc_w']) == w1_, '(%d / %d)' % (E.r32(S['OCC_fc_w']), w1_))
+    check('hy_zoomed reads htan_scr (the last non-mirror window 0, 700), never the wider mirror camera (2100) of the previous window', all(z == int(th * 1000) for z in zts), str(zts))
+    check('split screen flag set from the player count', E.mem(S['OCC_fc_w'] + 13, 1) == b'\x01')
+    gm_window(0, 0, 12, fill=False)                        # negative control: a window begins and its consumers run before any fill
+    check('the stale-read counter sees a read before the window\'s fill (negative control)', fcn()[1] - s1_ >= 3, '(stale +%d)' % (fcn()[1] - s1_))
+    E.w32(S['OCC_gov_shd_lv'], 0); E.w32(0x2FAD20, 0)
 
 # ---- B5 cost: instructions per hook entry (emulator; virtual TSC = 2 x instructions), recorded inputs
 hook = {'walk_begin': [], 'blur': [], 'texsel': [], 'rdraw': [], 'rdraw_skip': [], 'walk_end': []}

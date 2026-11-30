@@ -399,6 +399,7 @@ MM_GR void mm_window(u32 params)
 {
     u32 kind = params ? *(volatile const u16 *)params : 0;
     mm_st[MM_CK_WSEQ]++; mm_st[MM_CK_KIND] = kind;
+    fc_wnd++;                                                      /* fctx.c: the window serial the stale-read check compares (TELEM) */
     if (kind == 1u) { mm_st[MM_CK_MIRW]++; mm_st[MM_CK_FMIRW]++; }
 }
 #endif

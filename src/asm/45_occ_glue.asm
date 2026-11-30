@@ -85,7 +85,7 @@ occ_fhook:
     ret
 occ_collect:                                  ; -> ZF = 0 when this window has a depth buffer to fill (occ_valid)
     call    occ_xsave
-    call    OCC_occ_restore
+    call    OCC_occ_restore_win               ; the window context (fctx.c) + the undo
     call    occ_xrest
     mov     dword [OCC_occ_valid], 0
     call    occ_active.pre                    ; (BSP1 flag not known yet)

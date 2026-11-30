@@ -61,6 +61,8 @@
     "src/tick.c",
     "src/interp.c",
     "src/fa.c",
+    "src/fctx.c",
+    "src/fctx.h",
     "src/asm/31_present_pacing.asm"
   ],
   "dev": [
