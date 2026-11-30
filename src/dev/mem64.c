@@ -20,7 +20,10 @@
  * Telemetry: m64_st[] (peek block), refreshed every 30 frames, at every map / core load
  * (fr_load) and on demand; the largest-free-block probe (alloc / free, binary search) every m64_probe frames (0 = off) and at loads.
  * Failure counting: with the wall on, the kernel import slots MmAllocateContiguousMemory(Ex), ExAllocatePool and
- * NtAllocateVirtualMemory (commits) go through counting wrappers: failures by the caller (stock code vs our cave). */
+ * NtAllocateVirtualMemory (commits) go through counting wrappers: failures by the caller (stock code vs our cave).
+ * Allocation ledger (task 141, D-arch-35): the same wrappers, plus the three free imports (MmFreeContiguousMemory, ExFreePool,
+ * NtFreeVirtualMemory), are installed by ini m64_count (default 1) with the wall DOWN as well: live / peak bytes per import and
+ * caller class (stock / mod / dev) in m64_lg[], and AvailablePages sampled after every allocation (m64_st[M64_AVAIL_MIN_KB]). */
 #ifdef FLIGHTREC
 #define M64_ORG       0x3B5000u                  /* the cave (build.py ORG): a caller below it is stock code */
 #define M64_CHUNK     0x10000u
@@ -32,6 +35,8 @@
 #define M64_SLOT_POOL       0x1D66A0u
 #define M64_SLOT_VM         0x1D6688u
 #define M64_SLOT_FREE_CONTIG 0x1D66DCu
+#define M64_SLOT_FREE_POOL   0x1D677Cu                  /* ExFreePool (ordinal 17) */
+#define M64_SLOT_FREE_VM     0x1D668Cu                  /* NtFreeVirtualMemory (ordinal 199; thunk table read from base/defaultHaloCE.xbe) */
 /* m64_st[] word indices (M64_NAMES: same order) */
 enum { M64_STATE, M64_TOTAL_P, M64_BUDGET_P, M64_AVAIL_P, M64_WALL_KB, M64_WALL_UP_KB, M64_DEV_KB, M64_DEV_PEAK_KB,
        M64_MOD_KB, M64_MOD_PEAK_KB, M64_FREE_MAX_KB, M64_AVAIL_MIN_KB, M64_FAIL_CONTIG, M64_FAIL_POOL, M64_FAIL_VM, M64_FAIL_MOD,
@@ -46,7 +51,7 @@ u32 m64_dev_bytes, m64_mod_bytes;                /* live dev / mod-workload byte
 u32 m64_chunk[M64_MAXC], m64_held;               /* the wall's chunk VAs, in allocation order */
 u32 m64_kbc_hole;                                /* VA of a chunk handed back for the KBC page (0 = none) */
 static u32 m64_busy, m64_frames;
-static u32 m64_orig[4];                          /* the original import targets: contigEx, contig, pool, vm */
+static u32 m64_orig[7];                          /* the original import targets: contigEx, contig, pool, vm, free contig / pool / vm */
 typedef u32 (WS_STDCALL *m64_cex_t)(u32, u32, u32, u32, u32);
 
 static u32 m64_kb_of(u32 bytes) { return (bytes + 1023u) >> 10; }
@@ -56,7 +61,8 @@ static u32 m64_cex(u32 n, u32 lo, u32 hi, u32 align, u32 prot)     /* the kernel
     u32 f = m64_orig[0] ? m64_orig[0] : *(u32 *)M64_SLOT_CONTIG_EX;
     return ((m64_cex_t)f)(n, lo, hi, align, prot);
 }
-static void m64_kfree(u32 va) { (*(void (WS_STDCALL **)(u32))M64_SLOT_FREE_CONTIG)(va); }
+static void m64_kfree(u32 va)                    /* the kernel's own free (never counted: the wall's chunks and the probe) */
+{ ((void (WS_STDCALL *)(u32))(m64_orig[4] ? m64_orig[4] : *(u32 *)M64_SLOT_FREE_CONTIG))(va); }
 static u32 m64_query(u32 *mm)                    /* MmQueryStatistics: mm[1] total pages, mm[2] available pages; 0 = failed */
 {
     u32 i;
@@ -119,45 +125,156 @@ void m64_account(u32 dev, s32 bytes, u32 pool)
 }
 void m64_failed(u32 dev) { if (m64_on) m64_st[dev ? M64_FAIL_DEV : M64_FAIL_MOD]++; }
 
-/* ---- counting import wrappers (installed only with the wall up) ---- */
+/* ---- counting import wrappers (the wall up, or m64_count: the allocation ledger) ---- */
 static void m64_fail(u32 k, u32 size, u32 ra)
 {
     m64_st[k]++; m64_st[M64_LAST_FAIL_SZ] = size; m64_st[M64_LAST_FAIL_RA] = ra;
     if (ra < M64_ORG) m64_st[M64_FAIL_STOCK]++;
 }
 #define M64_RA() ((u32)__builtin_return_address(0))
+/* the ledger (task 141): live and peak bytes per import (contiguous, pool, VM commit) and caller class (stock code, mod, dev), charged
+ * on allocation and credited on free. m64_lg[(imp*3 + cls)*2] = live, +1 = peak; the totals and the health counters follow.
+ * Contiguous and pool blocks are tracked per VA in a hash table (the free imports carry no size); VM by reserved region (commits
+ * charged by the size the kernel returns, a decommit / release credits what the region still holds). A free of a block the table does
+ * not know (allocated before the hooks, or the table was full) is only counted (LG_UNK), never credited. */
+enum { LG_ALLOCS = 18, LG_FREES, LG_UNK, LG_OVF, LG_LIVE_N, LG_TOT_LIVE, LG_TOT_PEAK, LG_VM_OVF, LG_FR_CONTIG, LG_FR_POOL, LG_FR_BAD, LG_N = 32 };   /* LG_FR_BAD: a contiguous free of a pointer that is not page aligned */
+#define M64_TB   2048u                                  /* hash slots: 2 x 8 KB */
+#define M64_VMR  192u                                   /* VM regions tracked */
+u32 m64_lg[LG_N];
+u32 m64_count;                                          /* ini m64_count (default 1): the ledger on with the wall down */
+static u32 m64_tb_va[M64_TB], m64_tb_sz[M64_TB];        /* va (0 free, 1 deleted) -> bytes | imp << 30 | cls << 28 */
+static u32 m64_vr_base[M64_VMR], m64_vr_size[M64_VMR], m64_vr_com[M64_VMR];   /* base (0 = free), reserved bytes, committed bytes | cls << 28 */
+static u32 m64_hooked;
+static u32 m64_irq_off(void) { u32 fl; __asm__ volatile("pushfl; popl %0; cli" : "=r"(fl) :: "memory"); return fl; }
+static void m64_irq_on(u32 fl) { __asm__ volatile("pushl %0; popfl" :: "r"(fl) : "memory", "cc"); }
+static u32 m64_cls(u32 ra) { return ra < M64_ORG ? 0u : m64_is_dev() ? 2u : 1u; }
+static void m64_led(u32 imp, u32 cls, s32 d)             /* interrupts off */
+{
+    u32 i = (imp * 3u + cls) * 2u, n = d < 0 ? (u32)-d : (u32)d;
+    if (d < 0) {
+        m64_lg[i] = m64_lg[i] > n ? m64_lg[i] - n : 0; m64_lg[LG_TOT_LIVE] = m64_lg[LG_TOT_LIVE] > n ? m64_lg[LG_TOT_LIVE] - n : 0;
+    } else {
+        m64_lg[i] += n; if (m64_lg[i] > m64_lg[i + 1]) m64_lg[i + 1] = m64_lg[i];
+        m64_lg[LG_TOT_LIVE] += n; if (m64_lg[LG_TOT_LIVE] > m64_lg[LG_TOT_PEAK]) m64_lg[LG_TOT_PEAK] = m64_lg[LG_TOT_LIVE];
+    }
+}
+static u32 m64_h(u32 va) { return ((va >> 4) * 2654435761u) >> 21; }   /* 11 bits = M64_TB */
+static void m64_track(u32 va, u32 imp, u32 cls, u32 n)
+{
+    u32 fl = m64_irq_off(), i = m64_h(va), k, at = M64_TB;
+    if (n >= 0x10000000u) n = 0x0FFFFFFFu;
+    for (k = 0; k < M64_TB; k++, i = (i + 1u) & (M64_TB - 1u)) {
+        if (m64_tb_va[i] == va) { at = i; break; }       /* a stale entry for this VA: replace it (a free we never saw) */
+        if (m64_tb_va[i] <= 1u) { if (at == M64_TB) at = i; if (!m64_tb_va[i]) break; }
+    }
+    if (at == M64_TB) { m64_lg[LG_OVF]++; m64_irq_on(fl); return; }
+    if (m64_tb_va[at] == va) m64_led(m64_tb_sz[at] >> 30, (m64_tb_sz[at] >> 28) & 3u, -(s32)(m64_tb_sz[at] & 0x0FFFFFFFu));
+    else m64_lg[LG_LIVE_N]++;
+    m64_tb_va[at] = va; m64_tb_sz[at] = n | imp << 30 | cls << 28;
+    m64_led(imp, cls, (s32)n); m64_lg[LG_ALLOCS]++;
+    m64_irq_on(fl);
+}
+static void m64_untrack(u32 va)                           /* before the kernel free: the VA cannot be reused yet */
+{
+    u32 fl = m64_irq_off(), i = m64_h(va), k, z;
+    for (k = 0; k < M64_TB; k++, i = (i + 1u) & (M64_TB - 1u)) {
+        if (m64_tb_va[i] == va) {
+            z = m64_tb_sz[i]; m64_led(z >> 30, (z >> 28) & 3u, -(s32)(z & 0x0FFFFFFFu));
+            m64_tb_va[i] = 1u; m64_lg[LG_LIVE_N]--; m64_lg[LG_FREES]++; m64_irq_on(fl); return;
+        }
+        if (!m64_tb_va[i]) break;
+    }
+    m64_lg[LG_UNK]++; m64_irq_on(fl);
+}
+/* the low-water: AvailablePages after every allocation (the wall's 30-frame sample keeps running beside it) */
+static void m64_lowwater(void)
+{
+    u32 mm[9], kb;
+    if (!m64_query(mm)) return;
+    m64_st[M64_AVAIL_P] = mm[2]; kb = mm[2] * 4u;
+    if (!m64_st[M64_AVAIL_MIN_KB] || kb < m64_st[M64_AVAIL_MIN_KB]) m64_st[M64_AVAIL_MIN_KB] = kb;
+}
 u32 WS_STDCALL m64_w_cex(u32 n, u32 lo, u32 hi, u32 align, u32 prot)
 {
-    u32 va = ((m64_cex_t)m64_orig[0])(n, lo, hi, align, prot);
-    if (!va) m64_fail(M64_FAIL_CONTIG, n, M64_RA());
+    u32 ra = M64_RA(), va = ((m64_cex_t)m64_orig[0])(n, lo, hi, align, prot);
+    if (!va) m64_fail(M64_FAIL_CONTIG, n, ra); else m64_track(va, 0, m64_cls(ra), (n + 0xFFFu) & ~0xFFFu);
+    m64_lowwater();
     return va;
 }
 u32 WS_STDCALL m64_w_contig(u32 n)
 {
-    u32 va = ((u32 (WS_STDCALL *)(u32))m64_orig[1])(n);
-    if (!va) m64_fail(M64_FAIL_CONTIG, n, M64_RA());
+    u32 ra = M64_RA(), va = ((u32 (WS_STDCALL *)(u32))m64_orig[1])(n);
+    if (!va) m64_fail(M64_FAIL_CONTIG, n, ra); else m64_track(va, 0, m64_cls(ra), (n + 0xFFFu) & ~0xFFFu);
+    m64_lowwater();
     return va;
 }
 u32 WS_STDCALL m64_w_pool(u32 n)
 {
-    u32 va = ((u32 (WS_STDCALL *)(u32))m64_orig[2])(n);
-    if (!va) m64_fail(M64_FAIL_POOL, n, M64_RA());
+    u32 ra = M64_RA(), va = ((u32 (WS_STDCALL *)(u32))m64_orig[2])(n);
+    if (!va) m64_fail(M64_FAIL_POOL, n, ra); else m64_track(va, 1, m64_cls(ra), m64_round(n));
+    m64_lowwater();
     return va;
+}
+static u32 m64_vr_find(u32 a)                             /* the region holding address a, or M64_VMR */
+{
+    u32 i;
+    for (i = 0; i < M64_VMR; i++) if (m64_vr_base[i] && a - m64_vr_base[i] < m64_vr_size[i]) return i;
+    return M64_VMR;
 }
 s32 WS_STDCALL m64_w_vm(u32 *base, u32 zero, u32 *size, u32 type, u32 prot)
 {
+    u32 ra = M64_RA(), b, sz, fl, i;
     s32 st = ((s32 (WS_STDCALL *)(u32 *, u32, u32 *, u32, u32))m64_orig[3])(base, zero, size, type, prot);
-    if (st < 0 && (type & 0x1000u)) m64_fail(M64_FAIL_VM, size ? *size : 0, M64_RA());   /* MEM_COMMIT only: a reserve is address space */
+    if (st < 0 && (type & 0x1000u)) m64_fail(M64_FAIL_VM, size ? *size : 0, ra);   /* MEM_COMMIT only: a reserve is address space */
+    if (st >= 0 && base && size && (type & 0x3000u)) {
+        b = *base; sz = *size; fl = m64_irq_off(); i = m64_vr_find(b);
+        if (i == M64_VMR) {                              /* a new region (a reserve, or a commit into a region reserved before the hooks) */
+            for (i = 0; i < M64_VMR && m64_vr_base[i]; i++) {}
+            if (i == M64_VMR) m64_lg[LG_VM_OVF]++;
+            else { m64_vr_base[i] = b; m64_vr_size[i] = sz; m64_vr_com[i] = m64_cls(ra) << 28; }
+        }
+        if (i != M64_VMR && (type & 0x1000u)) {
+            m64_vr_com[i] += sz; m64_led(2u, m64_vr_com[i] >> 28, (s32)sz); m64_lg[LG_ALLOCS]++;
+        }
+        m64_irq_on(fl);
+    }
+    m64_lowwater();
     return st;
 }
+static void m64_free_note(u32 va) { if (va) m64_untrack(va); }
+void WS_STDCALL m64_w_free_contig(u32 va) { m64_lg[LG_FR_CONTIG]++; if (va & 0xFFFu) m64_lg[LG_FR_BAD]++; m64_free_note(va); ((void (WS_STDCALL *)(u32))m64_orig[4])(va); }
+void WS_STDCALL m64_w_free_pool(u32 va) { m64_lg[LG_FR_POOL]++; m64_free_note(va); ((void (WS_STDCALL *)(u32))m64_orig[5])(va); }
+s32 WS_STDCALL m64_w_free_vm(u32 *base, u32 *size, u32 type)
+{
+    u32 b = base ? *base : 0, sz = size ? *size : 0, fl, i, c, d;
+    s32 st = ((s32 (WS_STDCALL *)(u32 *, u32 *, u32))m64_orig[6])(base, size, type);
+    if (st >= 0 && b && (type & 0xC000u)) {              /* MEM_DECOMMIT 0x4000 / MEM_RELEASE 0x8000: credit what the region holds */
+        fl = m64_irq_off(); i = m64_vr_find(b);
+        if (i == M64_VMR) m64_lg[LG_UNK]++;
+        else {
+            c = m64_vr_com[i] & 0x0FFFFFFFu;
+            if (type & 0x8000u) d = c;
+            else if (!sz) d = m64_vr_base[i] + m64_vr_size[i] - b;
+            else d = (sz + (b & 0xFFFu) + 0xFFFu) & ~0xFFFu;
+            if (d > c) d = c;
+            m64_led(2u, m64_vr_com[i] >> 28, -(s32)d); m64_vr_com[i] -= d; m64_lg[LG_FREES]++;
+            if (type & 0x8000u) { m64_vr_base[i] = 0; m64_vr_size[i] = 0; m64_vr_com[i] = 0; }
+        }
+        m64_irq_on(fl);
+    }
+    return st;
+}
+/* one pass, idempotent: m64_orig[] = the kernel's targets (0: contigEx, 1: contig, 2: pool, 3: vm, 4/5/6: the frees) */
 static void m64_hook_slots(void)
 {
-    static const u32 slot[4] = { M64_SLOT_CONTIG_EX, M64_SLOT_CONTIG, M64_SLOT_POOL, M64_SLOT_VM };
-    u32 w[4] = { (u32)m64_w_cex, (u32)m64_w_contig, (u32)m64_w_pool, (u32)m64_w_vm }, i, cr0, fl;
+    static const u32 slot[7] = { M64_SLOT_CONTIG_EX, M64_SLOT_CONTIG, M64_SLOT_POOL, M64_SLOT_VM, M64_SLOT_FREE_CONTIG, M64_SLOT_FREE_POOL, M64_SLOT_FREE_VM };
+    u32 w[7] = { (u32)m64_w_cex, (u32)m64_w_contig, (u32)m64_w_pool, (u32)m64_w_vm, (u32)m64_w_free_contig, (u32)m64_w_free_pool, (u32)m64_w_free_vm }, i, cr0, fl;
+    if (m64_hooked) return;
     __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
     __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
-    for (i = 0; i < 4u; i++) { m64_orig[i] = *(u32 *)slot[i]; *(u32 *)slot[i] = w[i]; }
+    for (i = 0; i < 7u; i++) { m64_orig[i] = *(u32 *)slot[i]; *(u32 *)slot[i] = w[i]; }
     __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
+    m64_hooked = 1;
 }
 
 /* ---- sampling ---- */
@@ -189,7 +306,7 @@ void m64_sample(u32 probe)
 /* fr_frame (every Present): rebalance (a skipped one catches up) + a sample every 30 frames, the probe every m64_probe */
 void m64_frame(void)
 {
-    if (!m64_on) return;
+    if (!m64_on) { if (m64_hooked && !(++m64_frames % 30u)) { DEV_WORK(m64_lowwater()); } return; }   /* ledger only: the 30-frame low-water sample */
     m64_frames++;
     if (m64_held != m64_target()) { DEV_WORK(m64_balance()); }
     if (!(m64_frames % 30u)) m64_sample(m64_probe && !(m64_frames % m64_probe));
@@ -210,7 +327,14 @@ u32 m64_total_pages(u32 real) { return m64_on && m64_st[M64_BUDGET_P] < real ? m
 /* ---- boot ---- */
 /* asm kernel_init after patch_mem_limit_signature: ini = the cleaned ini text, dev_img = CAVE_SIZE - the release cave (bytes).
  * Returns the FB pool size to reserve under mem64 (bytes; 0 = no pool) or 0xFFFFFFFF = mem64 off (the normal FB_POOL_HUGE). */
+static u32 m64_boot_wall(const u8 *ini, u32 dev_img);
 u32 m64_boot(const u8 *ini, u32 dev_img)
+{
+    m64_count = bg_key(ini, "m64_count=", 1u);     /* the ledger hooks go in first (before the wall's own allocations, which never count) */
+    if (m64_count) m64_hook_slots();
+    return m64_boot_wall(ini, dev_img);
+}
+static u32 m64_boot_wall(const u8 *ini, u32 dev_img)
 {
     u32 mm[9];
     m64_req = bg_key(ini, "mem64=", 0u);
@@ -223,7 +347,6 @@ u32 m64_boot(const u8 *ini, u32 dev_img)
     m64_st[M64_BUDGET_P] = m64_kb >> 2; m64_st[M64_DEV_IMG_KB] = dev_img >> 10;
     m64_st[M64_FB_KB] = m64_fbkb;
     if (mm[1] <= m64_st[M64_BUDGET_P]) { m64_st[M64_STATE] = 2u; return 0xFFFFFFFFu; }   /* already a stock-RAM console */
-    m64_orig[0] = *(u32 *)M64_SLOT_CONTIG_EX;
     m64_on = 1; m64_st[M64_STATE] = 1u;
     m64_balance();
     m64_hook_slots();
