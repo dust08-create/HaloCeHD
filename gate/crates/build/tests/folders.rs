@@ -24,6 +24,10 @@ fn copy_tree(from: &Path, to: &Path, skip: &[&str]) {
 #[test]
 fn release_without_optional_folders() {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap();
+    if !repo.join("base/defaultHaloCE.xbe").is_file() {
+        eprintln!("skipped: base/defaultHaloCE.xbe is not in this checkout (gitignored; the PC mirror and the gate worktree have it)");
+        return;
+    }
     let root = std::env::temp_dir().join(format!("release-folders-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     copy_tree(&repo.join("src"), &root.join("src"), &["dev", "playtest", "gen"]);
