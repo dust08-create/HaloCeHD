@@ -25,6 +25,8 @@ fn tree(tag: &str) -> PathBuf {
          int reached_by_asm(void) { return called_by_c(); }\n\
          int unreferenced_fn(void) { return 2; }\n\
          int bare_macro_only(void) { return 3; }\n\
+         int inl_callee(int x) { return x * 3 + 1; }\n\
+         int inl_caller(int x) { return inl_callee(x) + inl_callee(x + 1); }\n\
          #ifdef TELEM\nint telem_only_dead(void) { return 9; }\n#endif\n",
     );
     put(&root, "src/features/shadows.c", "int shadow_dead(void) { return 1; }\n");
@@ -35,7 +37,7 @@ fn tree(tag: &str) -> PathBuf {
     put(
         &root,
         "src/halo720.asm",
-        "%macro KCALL 2\ncall OCC_%2\n%endmacro\ncall OCC_reached_by_asm\nmov eax, [OCC_g_used_by_asm]\ncall OCC_local_for_asm\nKCALL call, bare_macro_only\n; OCC_unreferenced_fn only in a comment\nOCC_OFF\n",
+        "%macro KCALL 2\ncall OCC_%2\n%endmacro\ncall OCC_reached_by_asm\ncall OCC_inl_caller\nmov eax, [OCC_g_used_by_asm]\ncall OCC_local_for_asm\nKCALL call, bare_macro_only\n; OCC_unreferenced_fn only in a comment\nOCC_OFF\n",
     );
     root
 }
@@ -60,7 +62,9 @@ fn unreferenced_is_listed_and_asm_reached_is_not() {
     for dead in ["unreferenced_fn", "g_dead", "shadow_dead", "hal_rt_dead", "hal_scis_dead", "hal_proj_dead", "hal_proj_tri_dead"] {
         assert!(list.iter().any(|s| s == dead), "{dead} missing from {list:?}");
     }
-    for live in ["reached_by_asm", "called_by_c", "g_used_by_asm", "local_for_asm", "bare_macro_only"] {
+    // #120: a function the compiler inlined into its live caller is reached, not dead (the analysis objects are built
+    // with inlining and cloning off), and the defs list names what the flavour compiles
+    for live in ["inl_caller", "inl_callee", "reached_by_asm", "called_by_c", "g_used_by_asm", "local_for_asm", "bare_macro_only"] {
         assert!(!list.iter().any(|s| s == live), "{live} is reached from the assembly but listed: {list:?}");
     }
     assert!(!list.iter().any(|s| s == "telem_only_dead"), "{list:?}");
