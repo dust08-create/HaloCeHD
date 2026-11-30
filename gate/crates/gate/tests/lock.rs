@@ -2,6 +2,7 @@
 //! stubs the lock), and once inside a throwaway git repository.
 #![forbid(unsafe_code)]
 
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -26,8 +27,23 @@ fn with_lock(lock: &Path, script: &str) -> std::process::Child {
         .env("GATE_LOCK", lock)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        .process_group(0)
         .spawn()
         .expect("start gate with-lock")
+}
+
+/// Polls until the lock file names its holder (the holder writes it right after taking the lock).
+fn wait_holder(lock: &Path) {
+    let t0 = Instant::now();
+    while !std::fs::read_to_string(lock).is_ok_and(|t| t.contains(", pid ")) {
+        assert!(t0.elapsed() < Duration::from_secs(10), "no holder named in {}", lock.display());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// SIGKILL to the child's whole process group (the gate and the command under it).
+fn kill_group(child: &std::process::Child) {
+    let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).status();
 }
 
 #[test]
@@ -58,14 +74,26 @@ fn a_killed_holder_frees_the_lock() {
     let d = tmp("kill");
     let lock = d.join("gate.lock");
     let mut holder = with_lock(&lock, "sleep 30");
-    std::thread::sleep(Duration::from_millis(500));
-    holder.kill().expect("kill the holder");
+    wait_holder(&lock);
+    holder.kill().expect("kill the gate, not its command");
     let _ = holder.wait();
     let t0 = Instant::now();
     let out = with_lock(&lock, "true").wait_with_output().expect("second");
     assert!(out.status.success(), "{}", text(&out.stderr));
     assert!(t0.elapsed() < Duration::from_secs(5), "waited on a dead holder: {:?}", t0.elapsed());
-    let _ = Command::new("pkill").args(["-f", "sleep 30"]).status();
+    kill_group(&holder); // the orphaned command (it may outlive the lock; see gate/README.md)
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_gate_started_under_with_lock_does_not_wait_on_its_parent() {
+    let d = tmp("nested");
+    let lock = d.join("gate.lock");
+    let script = format!("{GATE} with-lock -- true");
+    let t0 = Instant::now();
+    let out = with_lock(&lock, &script).wait_with_output().expect("nested");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(t0.elapsed() < Duration::from_secs(5), "deadlocked on its own ancestor: {:?}", t0.elapsed());
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -113,7 +141,7 @@ fn a_gate_run_waits_for_the_lock_and_its_wall_starts_after_it() {
     let d = repo("wait", true);
     let lock = d.join("gate.lock");
     let holder = with_lock(&lock, "sleep 2");
-    std::thread::sleep(Duration::from_millis(400));
+    wait_holder(&lock);
     let out = Command::new(GATE)
         .args(["--no-builds", "--base", "HEAD", "--head", "HEAD"])
         .current_dir(&d)
