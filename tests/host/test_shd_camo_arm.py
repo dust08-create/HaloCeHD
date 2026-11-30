@@ -2,7 +2,7 @@
 """test_shd_camo_arm.py - tools/measure/shd_camo_arm_job_082.py (#82) without a console: argparse (the exact job args; the 079-camoon2 run died on an unknown
 --quick), --dry-run, the camo grant logic and the arm flow against a FakeConsole, the verdict rules, partial results after a failure, and the picture analysis on
 synthetic images. The fake draws camo ONLY after a cm_req (a field write never gives camo, D-proc-75) and decays the amount inside waitp while the game ticks. Plain unittest."""
-import io, json, os, shutil, struct, sys, tempfile, unittest, unittest.mock
+import io, json, os, shutil, struct, sys, tempfile, types, unittest, unittest.mock
 from contextlib import redirect_stdout
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, 'tools', 'measure'))
@@ -14,17 +14,17 @@ try:
 except ImportError:
     np = None
 J.SAMPLE_NAP = 0
-JOB_ARGS = ['t086a', '--tag', 'camoarm2', '--scene', 'b30_battle']        # the shape of agent/jobs/082-camoarm2.json (reps 4: the first pair is the frame-time warm-up)
+JOB_ARGS = ['t086a', '--tag', 'camoarm2']        # the shape of agent/jobs/082-camoarm2.json (reps 4: the first pair is the frame-time warm-up)
 
 
 class FakeConsole:
     """memory + the cm_req switch. engaged = set by a cm_req that turns the camo on, cleared by one that turns it off. Drawn (g_camo_*) = engaged and flags 0x10 and
     amount > 0.5. poke_addr (a direct field write) is recorded in field_writes and never engages. While panning waitp decays the amount."""
     PL, OB, PT, OT, UNIT = 0x400000, 0x410000, 0x420000, 0x430000, 0x440000
-    def __init__(s, decay=False, never_present=False, batch_dem=0, ft_batch=10.0, unit_after=0, fail_at=None, crashes=(), ft_warm=None, dead_toggle=False, pause_fails=False):
+    def __init__(s, decay=False, never_present=False, batch_dem=0, ft_batch=10.0, unit_after=0, fail_at=None, crashes=(), ft_warm=None, dead_toggle=False, pause_fails=False, ft_windows=3, diff=5000):
         s.m = {}; s.cm_on = 0; s.engaged = False; s.cfgname = 'stock'; s.presents = 0; s.shots = []; s.log = []; s.decay = decay; s.never_present = never_present
         s.batch_dem, s.ft_batch, s.unit_after, s.fail_at, s.crashes = batch_dem, ft_batch, unit_after, fail_at, list(crashes); s.mm = [0] * 31; s.shb = [0] * 21
-        s.panning = False; s.field_writes = []; s.finished = False; s.ft_warm, s.dead_toggle, s.pause_fails, s.paused, s.n_stock = ft_warm, dead_toggle, pause_fails, False, 0
+        s.panning = False; s.field_writes = []; s.finished = False; s.ft_warm, s.dead_toggle, s.pause_fails, s.paused, s.n_stock, s.ft_windows, s.diff = ft_warm, dead_toggle, pause_fails, False, 0, ft_windows, diff
         s.w32(J.A_PLAYERS, s.PL); s.w32(J.A_OBJECTS, s.OB); s.w32(s.PL + 0x34, s.PT); s.w32(s.OB + 0x34, s.OT); s.m[s.PT] = 1; s.w32(s.OT + 3 * 12 + 8, s.UNIT)
         s.w32(s.PT + 0x34, 0x00010003 if not unit_after else 0xFFFFFFFF)
     def w32(s, a, v): s.m.update({a + i: b for i, b in enumerate(struct.pack('<I', v))})
@@ -63,11 +63,11 @@ class FakeConsole:
     def frame_time(s, sec):
         ms = s.ft_batch if s.cfgname == 'batch' else 10.0
         if s.cfgname == 'stock' and s.ft_warm and s.n_stock == 0: ms = s.ft_warm
-        s.n_stock += s.cfgname == 'stock'; return {'ms': ms, 'ms_per_present': ms, 'ms_src': 'fake'}
+        s.n_stock += s.cfgname == 'stock'; return {'ms': ms if s.ft_windows >= 3 else None, 'fa_windows': s.ft_windows, 'ms_src': 'fake'}
     def shot(s, name):
         if name == s.fail_at: raise RuntimeError('shot failed (fake)')
         s.shots.append(name); return 'shots/%s.png' % name
-    def diff_px(s, ra, rb, mask_top=0): return 5000
+    def diff_px(s, ra, rb, mask_top=0): return s.diff
     def finish(s, cm_wait): s.finished = True; return {'crashes': s.crashes}
 
 
@@ -79,7 +79,7 @@ def args(*extra): return J.build_parser().parse_args(JOB_ARGS + list(extra))
 
 class Parse(unittest.TestCase):
     def test_job_args_parse(s):
-        a = args(); s.assertEqual((a.build, a.tag, a.scene, a.reps, a.ft_skip), ('t086a', 'camoarm2', 'b30_battle', 4, 1)); s.assertFalse(a.dry_run)
+        a = args(); s.assertEqual((a.build, a.tag, a.scene, a.reps, a.ft_skip, a.ft_min_windows), ('t086a', 'camoarm2', 'battle1', 4, 1, 3)); s.assertFalse(a.dry_run)
     def test_unknown_flag_is_an_error_not_a_hang(s):
         with s.assertRaises(SystemExit) as c, redirect_stdout(io.StringIO()), unittest.mock.patch('sys.stderr', io.StringIO()): J.build_parser().parse_args(['t086a', '--quick'])
         s.assertEqual(c.exception.code, 2)
@@ -87,7 +87,7 @@ class Parse(unittest.TestCase):
         o = io.StringIO()
         with redirect_stdout(o): rc = J.main(JOB_ARGS + ['--dry-run'])
         s.assertEqual(rc, 0); t = o.getvalue()
-        for n in ('ref_off', 'stock_3', 'batch_3', 'paused'): s.assertIn(n, t)
+        for n in ('ref_off', 'stock_3', 'batch_3', 'paused', 'PREFLIGHT'): s.assertIn(n, t)
         s.assertNotIn('hw', [m for m in sys.modules if m == 'hw'])
     def test_plan_interleaves_and_has_a_camo_off_reference(s):
         p = J.plan(args()); s.assertEqual(p[0], ('ref_off', 'stock', False)); s.assertEqual([x[0] for x in p[2:4]], ['stock_0', 'batch_0']); s.assertEqual(len(p), 10)
@@ -134,6 +134,8 @@ class Flow(unittest.TestCase):
         f, a, top, rc = s.run_flow(batch_dem=1); s.assertEqual(J.verdict(top, a)[0][0], J.RC_BATCH)
     def test_warm_up_pair_is_excluded_from_the_frame_time(s):
         f, a, top, rc = s.run_flow(ft_warm=60.0); s.assertEqual(J.verdict(top, a), []); s.assertEqual(top['ft_summary']['skipped_warmup'], 1); s.assertEqual(len(top['ft_summary']['stock_used']), 3)
+    def test_an_arm_with_too_few_fa_windows_fails_loudly_with_its_own_rc(s):
+        f, a, top, rc = s.run_flow(ft_windows=2); r = J.verdict(top, a); s.assertEqual([c for c, _ in r], [J.RC_FTSRC]); s.assertIn('no fallback', r[0][1]); s.assertIn('note', top['ft_summary'])
     def test_empty_footprint_is_its_own_failure_not_a_silent_iou_zero(s):
         f, a, top, rc = s.run_flow(); top['fp_px'] = {'stock_0': 3, 'stock_1': 0, 'batch_0': 0}; top['iou'] = {'control': 0.0, 'test': 0.0}
         r = J.verdict(top, a); s.assertEqual([c for c, _ in r], [J.RC_GATE]); s.assertIn('footprint empty', r[0][1])
@@ -169,6 +171,11 @@ class Main(unittest.TestCase):
     def test_failure_plus_a_crash_file_does_not_lose_the_result(s):
         f, rc, r = s.go(fail_at='ref_off', crashes=['crash_9.txt'])
         s.assertEqual(rc, J.RC_EXC); s.assertEqual(r['crashes'], ['crash_9.txt']); s.assertIn('ref_off', r['rows']); s.assertNotIn('verdict_error', r)
+    def test_preflight_stops_before_any_arm_when_the_pose_has_no_shadows(s):
+        f, rc, r = s.go(diff=10); s.assertEqual(rc, J.RC_GATE); s.assertEqual(r['rows'], {}); s.assertEqual(r['preflight_px'], 10)
+        s.assertEqual(f.shots, ['pre_pan_camo_off', 'pre_pan_camo_on', 'pre_off', 'pre_stock']); s.assertTrue(f.finished)
+    def test_preflight_passes_into_the_arms(s):
+        f, rc, r = s.go(); s.assertEqual(rc, 0, r.get('failures')); s.assertEqual(r['preflight_px'], 5000); s.assertEqual(f.shots[2:4], ['pre_off', 'pre_stock']); s.assertEqual(f.shots[4], 'ref_off')
     def test_the_game_is_paused_before_the_first_picture(s):
         f, rc, r = s.go(); s.assertEqual(rc, 0, r.get('failures')); s.assertTrue(f.paused); s.assertEqual(f.pause_at, 0); s.assertIs(r['pre_pan_paused'], True)
     def test_a_failed_pause_is_recorded_and_the_run_goes_on(s):
@@ -182,6 +189,22 @@ class Main(unittest.TestCase):
 
 @unittest.skipIf(np is None, 'numpy / Pillow missing')
 class Pics(unittest.TestCase):
+    def test_diff_px_ignores_the_rows_above_mask_top(s):
+        m = np.zeros((720, 1280), bool); m[10:100] = True; m[400:410] = True                    # telemetry text rows + a real change
+        c = J.Console.__new__(J.Console); c.out = ''; c.O = types.SimpleNamespace(load_diff=lambda out, ra, rb: (None, None, None, None, m))
+        s.assertEqual(c.diff_px({}, {}, 300), 10 * 1280); s.assertEqual(c.diff_px({}, {}, 0), 90 * 1280 + 10 * 1280)
+    def test_fp_thr_decides_the_footprint_and_an_empty_one_is_rc4(s):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, 'shots')); rows = {}
+            def img(name, dark):
+                x = np.full((100, 100), 200, 'uint8'); x[40:60, 20:40] = 200 - dark
+                Image.fromarray(x).save(os.path.join(d, 'shots', name + '.png')); rows[name] = {'shot': 'shots/%s.png' % name, 'camo': True}
+            img('ref_off', 0); rows['ref_off']['camo'] = False; img('off', 0)
+            for i in range(2): img('stock_%d' % i, 8); img('batch_%d' % i, 8)                    # shadows darken by 8 / 255 = 0.031
+            a = args('--mask-top', '10', '--gate-px', '100'); top = J.analyse(d, {'rows': dict(rows)}, a)
+            s.assertEqual(top['fp_px']['stock_0'], 0); r = J.verdict(top, a); s.assertIn(J.RC_GATE, [c for c, _ in r]); s.assertIn('footprint empty', ' '.join(w for _, w in r))
+            a = args('--mask-top', '10', '--gate-px', '100', '--fp-thr', '0.02'); top = J.analyse(d, {'rows': dict(rows)}, a)
+            s.assertGreater(top['fp_px']['stock_0'], 300); s.assertNotIn(J.RC_GATE, [c for c, _ in J.verdict(top, a)])
     def test_analyse_iou_camo_mask_per_arm_and_pre_pan(s):
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(os.path.join(d, 'shots')); a = args('--mask-top', '10'); rows = {}

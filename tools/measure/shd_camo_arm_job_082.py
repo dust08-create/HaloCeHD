@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""shd_camo_arm_job_082.py BUILD [--scene b30_battle] [--tick 45] [--reps 3] [--dry-run] - issue #82 (child of #6, follows #79): the 16-bit SHADOW BATCH (shb_on = 1)
+"""shd_camo_arm_job_082.py BUILD [--scene battle1] [--tick 45] [--reps 3] [--dry-run] - issue #82 (child of #6, follows #79): the 16-bit SHADOW BATCH (shb_on = 1)
 and Halo's ACTIVE-CAMO snapshot coexist on hardware. Rig = outcome_check_job's frozen pan pose (game paused, frames still drawn).
 Camo (#51 recipe, D-proc-75, docs/modules/dev.md): poke cm_req = 1 -> at the next Present Halo's own cheat body 0x109A80 runs (amount 1.0, flags 0x10). It is
 granted BEFORE the pan with the game PAUSED (game_speed 0: nothing ticks, so the marines stay near the player; hardware 11-29: the toggle and pictures ran ticking and most had walked off; --no-pause / --no-grant-first), TRACED (cm_on, flags + amount, g_camo_* sample) after the toggle, after the pan stop and after the
@@ -9,13 +9,14 @@ the state after a refresh is not flag 0x10 + amount > 0.9, the grant is redone o
 (cm_req is dropped without one). Before the pan: pictures camo off / on; engaged = state flag 0x10 + amount > 0.9 AND >= --camo-px pixels differ, else rc 5.
 CAMO IS PROVEN BY STATE + SEE-THROUGH PIXELS ONLY: g_camo_present / snapshot_done / snapshot_count (0x2E3591/92/94) stayed 0 on hardware while the weapon was visibly see-through,
 so they are logged per arm ('not a draw signal') and never judged.
-Arms (all on one pose; each arm: cfg -> refresh camo -> counters over 8 Presents -> frame time over --ft-sec -> camo sampling -> screenshot):
+Arms (all on one pose; each arm: cfg -> refresh camo -> counters over 8 Presents -> frame time (Halo fa windows, >= 3) -> camo sampling -> screenshot).
+PREFLIGHT (after the freeze + settle, before the arms): one shadows-off vs one stock shot below --mask-top rows must differ >= --gate-px, else rc 4 at once:
   ref_off   stock shadows, camo OFF (the see-through reference)        off       shadows OFF, camo on (the footprint base)
   stock_i   stock shadows, camo on  } i = 0 .. reps-1, interleaved      batch_i   batch (shb_on 1, shb_f1 --f1), camo on  }  (drift cancels)
 Effect gate after stock_0: shadows OFF vs stock must differ >= --gate-px, else the scene is invalid (rc 4).
 Verdict (rc): 0 ok | 3 exception | 4 gate (shadows off vs stock < --gate-px below --mask-top rows, or an empty footprint) | 5 camo not drawn (state not flag 0x10 + amount > 0.9, or see-through px < --camo-px for the pre-pan pair or any arm vs ref_off) | 6 batch counters
   (REQ > 0 and REQ == RND, DEM 0, DROP 0, batched windows > 0 in every batch arm) | 7 crash file | 8 footprint IoU batch-vs-stock below the stock-vs-stock control
-  minus --iou-tol | 9 frame time above stock (Presents / wall per arm, the first --ft-skip stock and batch arms dropped as warm-up, mean of the rest, tolerance max(--ft-tol, the stock spread)). rc = the first failing class; all failures are in result.json.
+  minus --iou-tol | 10 frame time source short (an arm with fewer than --ft-min-windows Halo fa windows; no fallback) | 9 frame time above stock (median fa_frame_us of >= 3 windows per arm, the first --ft-skip stock and batch arms dropped as warm-up, mean of the rest, tolerance max(--ft-tol, the stock spread)). rc = the first failing class; all failures are in result.json.
 Output telemetry/outcome/shb082_<tag>_<time>/: result.json, shots/*, pics/{stock_camo_off,stock_camo_on,batch_camo_on,camo_mask,footprint_off_minus_stock_x4}.png.
 --dry-run: parse + print the arm plan and the cited addresses, touch nothing (no console, no imports of hw / numpy). Every poke is undone in a finally."""
 import argparse, glob, json, os, struct, sys, time
@@ -26,20 +27,21 @@ for _p in ('tools', os.path.join('tools', 'aa_eval'), os.path.join('tools', 'mea
 A_PLAYERS, A_OBJECTS = 0x2FAD28, 0x2FC6AC
 A_CAMO = 0x2E3591                       # g_camo_present (u8), +1 g_camo_snapshot_done (u8), +3 = 0x2E3594 g_camo_snapshot_count (u32)
 U_FLAGS, U_AMOUNT = 0x1B4, 0x32C
-RC_OK, RC_EXC, RC_GATE, RC_CAMO, RC_BATCH, RC_CRASH, RC_IOU, RC_FT = 0, 3, 4, 5, 6, 7, 8, 9
+RC_OK, RC_EXC, RC_GATE, RC_CAMO, RC_BATCH, RC_CRASH, RC_IOU, RC_FT, RC_FTSRC = 0, 3, 4, 5, 6, 7, 8, 9, 10
 U32 = lambda b: struct.unpack('<I', bytes(b)[:4])[0]
 
 
 def build_parser():
     ap = argparse.ArgumentParser(prog='shd_camo_arm_job_082.py', description=__doc__.split('\n')[0])
-    ap.add_argument('build'); ap.add_argument('--scene', default='b30_battle', help='must show character shadows (plain b30 "beach" has none, owner 11-29): b30_battle = the b30 beach-landing fight, or battle1'); ap.add_argument('--tick', type=int, default=45)
+    ap.add_argument('build'); ap.add_argument('--scene', default='battle1', help='must show character shadows: battle1 (footprint 2,602-2,652 px at tick 45, #79 run 174938); b30_battle had 3-9 px at tick 45 (11-29); plain b30 beach has none'); ap.add_argument('--tick', type=int, default=45)
     ap.add_argument('--reps', type=int, default=4, help='stock / batch captures each; --ft-skip of them are warm-up for the frame time, >= 3 must remain')
     ap.add_argument('--ft-skip', type=int, default=1, help='first N stock and batch arms are excluded from the frame-time mean (warm-up)')
     ap.add_argument('--fp-thr', type=float, default=0.04, help='footprint = pixels darker than the shadows-off picture by more than this (0..1, median 5)')
     ap.add_argument('--no-pause', action='store_true', help='do not pause the game before the pre-pan toggle and pictures')
     ap.add_argument('--f1', type=int, default=0, help='shb_f1 mitigation for the batch arm'); ap.add_argument('--tag', default='x')
     ap.add_argument('--gate-px', type=int, default=200); ap.add_argument('--camo-px', type=int, default=5000, help='min see-through px, camo-off vs camo-on stock')
-    ap.add_argument('--iou-tol', type=float, default=0.05); ap.add_argument('--ft-tol', type=float, default=0.02); ap.add_argument('--ft-sec', type=float, default=8.0)
+    ap.add_argument('--iou-tol', type=float, default=0.05); ap.add_argument('--ft-tol', type=float, default=0.02); ap.add_argument('--ft-sec', type=float, default=14.0, help='minimum frame-time window per arm; it runs on until >= --ft-min-windows Halo windows closed (cap --ft-max)')
+    ap.add_argument('--ft-min-windows', type=int, default=3); ap.add_argument('--ft-max', type=float, default=40.0)
     ap.add_argument('--camo-n', type=int, default=20, help='g_camo_* samples per arm (logged only: NOT a draw signal, hardware 11-29)'); ap.add_argument('--cm-wait', type=int, default=12, help='Presents after a cm_req (>= 10)')
     ap.add_argument('--mask-top', type=int, default=300, help='footprint rows above this are ignored (sky / HUD)'); ap.add_argument('--no-escalate', action='store_true')
     ap.add_argument('--no-grant-first', action='store_true', help='skip the grant and the pictures before the pan (the trace then starts at after_pan)')
@@ -114,6 +116,18 @@ def ensure_camo_off(be, a):
 
 
 # ------------------------------------------------------------------------------------------------ the arms
+def preflight(be, a, top, log=print):
+    """right after the freeze + settle, before any arm: ONE shadows-off shot vs ONE stock shot, below --mask-top rows; under --gate-px -> rc 4 now (console minutes are scarce)"""
+    pf = top['preflight'] = {}
+    for name, cfg in (('pre_off', 'off'), ('pre_stock', 'stock')):
+        pf[name] = {'cfg': cfg}; be.cfg(cfg, a); be.waitp(14); pf[name]['shot'] = be.shot(name)
+    top['preflight_px'] = px = be.diff_px(pf['pre_off'], pf['pre_stock'], a.mask_top)
+    log('PREFLIGHT shadows off vs stock px (rows >= %d)' % a.mask_top, px, flush=True)
+    if px is None or px < a.gate_px:
+        log('PREFLIGHT FAIL: %s px < %d: too few shadows in this pose, stopping before the arms (try --tick / --scene)' % (px, a.gate_px), flush=True); return RC_GATE
+    return RC_OK
+
+
 def counters_delta(c0, c1):
     d = lambda k, i: (c1[k][i] - c0[k][i]) & 0xFFFFFFFF
     return {'mm_req': d('mm', 0), 'mm_kept': d('mm', 1), 'mm_dem': d('mm', 2), 'mm_drop': d('mm', 3), 'mm_rnd': d('mm', 8), 'rndmax': c1['mm'][9], 'H': c1['mm'][7],
@@ -136,7 +150,7 @@ def capture_arm(be, a, name, cfg, camo, log=print, row=None):
         row['camo_sample'] = camo_sample(be, a.camo_n)                            # logged only, not a draw signal
     row['shot'] = be.shot(name)
     row['camo_post'] = camo_state(be)
-    log(name, json.dumps({k: row[k] for k in ('grant', 'camo_pre', 'camo_sample', 'd') if k in row}, default=str), 'ft', row['ft'].get('ms_per_present'), flush=True)
+    log(name, json.dumps({k: row[k] for k in ('grant', 'camo_pre', 'camo_sample', 'd') if k in row}, default=str), 'ft_ms', row['ft'].get('ms'), 'windows', row['ft'].get('fa_windows'), flush=True)
     return row
 
 
@@ -179,8 +193,11 @@ def verdict(top, a, crashes=()):
     if sfp and max(sfp) < a.gate_px: f.append((RC_GATE, 'footprint empty: stock shadows darken only %s px vs shadows off (< %d): too few shadows in frame, IoU not judged' % (sorted(sfp), a.gate_px)))
     elif iou and iou.get('control') is not None and iou.get('test') is not None and iou['test'] < iou['control'] - a.iou_tol:
         f.append((RC_IOU, 'footprint IoU batch-vs-stock %.3f below the stock-vs-stock control %.3f - %.2f' % (iou['test'], iou['control'], a.iou_tol)))
+    short = [n for n, r in R.items() if n.startswith(('stock_', 'batch_')) and 'ft' in r and (r['ft'].get('ms') is None or r['ft'].get('fa_windows', a.ft_min_windows) < a.ft_min_windows)]
+    if short: f.append((RC_FTSRC, 'frame time: fewer than %d Halo fa windows (no fallback) in %s: %s' % (a.ft_min_windows, short, {n: R[n]['ft'].get('fa_windows') for n in short})))
     st = [R[n]['ft'].get('ms') for n in R if n.startswith('stock_') and 'ft' in R[n]][a.ft_skip:]; bt = [R[n]['ft'].get('ms') for n in R if n.startswith('batch_') and 'ft' in R[n]][a.ft_skip:]
-    if None not in st + bt and len(st) >= 3 and len(bt) >= 3:
+    if short: top['ft_summary'] = {'note': 'frame time not judged: arms without enough windows', 'short': short}
+    elif None not in st + bt and len(st) >= 3 and len(bt) >= 3:
         ms, mb = mean(st), mean(bt); tol = max(a.ft_tol, (max(st) - min(st)) / ms)
         top['ft_summary'] = {'stock_ms': round(ms, 3), 'batch_ms': round(mb, 3), 'tol': round(tol, 4), 'stock_used': st, 'batch_used': bt, 'skipped_warmup': a.ft_skip}
         if mb > ms * (1 + tol): f.append((RC_FT, 'frame time batch %.2f ms > stock %.2f ms (tol %.1f %%)' % (mb, ms, tol * 100)))
@@ -260,11 +277,15 @@ class Console:
         g = s.rig.con._call(s.rig.hw._peek_many, [(ad, n) for _, ad, n in r], 1024, True)
         return {k: list(struct.unpack('<%dI' % (n // 4), g[ad])) for k, ad, n in r}
     def frame_time(s, sec):
-        """Presents / wall (always) + Halo-side window frame_us from the fa counters (when the build has them; hw.fa_decode as edgeaa_job.time_phase)"""
-        rig, p0, t0, ws, err = s.rig, s.rig.con.presents(), time.monotonic(), [], None
+        """Halo-side frame time: the fa window counters (hw.fa_decode, as edgeaa_job.time_phase). Polls for --ft-sec and on until --ft-min-windows windows closed (cap --ft-max).
+        ms = median window frame_us / 1000, None when too few windows (the verdict fails loudly, no fallback). Presents / wall is LOGGED ONLY: the console is paced (~38 ms)
+        against a 27.5 ms Halo frame, so it hides cost."""
+        rig, a, p0, t0, ws, err = s.rig, s.a, s.rig.con.presents(), time.monotonic(), [], None
         try: last = rig.u32('fa_win')
         except Exception as e: last, err = None, repr(e)
-        while time.monotonic() - t0 < sec:
+        while True:
+            el = time.monotonic() - t0
+            if el >= a.ft_max or (el >= sec and len(ws) >= a.ft_min_windows) or (last is None and el >= sec): break
             time.sleep(0.25)
             if last is None: continue
             try:
@@ -272,10 +293,9 @@ class Console:
                 if wn != last: last = wn; ws.append(rig.hw.fa_decode(lambda sym, n: rig.con.u32s(sym, n))['window']['frame_us'])
             except Exception as e: err = repr(e); last = None
         n, wall = rig.con.presents() - p0, time.monotonic() - t0
-        r = {'presents': n, 'wall_s': round(wall, 3), 'ms_per_present': round(1000 * wall / n, 3) if n else None, 'fa_frame_us': ws, 'fa_err': err}
-        ws = sorted(x for x in ws if x)
-        r['fa_ms_median'] = round(ws[len(ws) // 2] / 1000.0, 3) if len(ws) >= 2 else None          # logged; the verdict uses ONE source for every arm (hardware 11-29 mixed the two: 27 vs 39 ms)
-        r['ms'] = r['ms_per_present']; r['ms_src'] = 'presents / wall'
+        r = {'presents': n, 'wall_s': round(wall, 3), 'ms_per_present_logged_only': round(1000 * wall / n, 3) if n else None, 'fa_frame_us': ws, 'fa_windows': len(ws), 'fa_err': err}
+        w = sorted(x for x in ws if x)
+        r['ms'] = round(w[len(w) // 2] / 1000.0, 3) if len(w) >= a.ft_min_windows else None; r['ms_src'] = 'fa_frame_us median'
         return r
     def shot(s, name): return s.O.shot_copy(s.rig, s.out, name)
     def diff_px(s, ra, rb, mask_top=0):
@@ -303,6 +323,7 @@ def main(argv=None, console=None, do_analyse=True):
     if a.dry_run:
         print('DRY RUN (no console): build %s scene %s tick %d reps %d' % (a.build, a.scene, a.tick, a.reps))
         for n, cfg, camo in plan(a): print('  arm %-8s shadows=%-5s camo=%s' % (n, cfg, 'on (refreshed before capture)' if camo else 'off'))
+        print('  then PREFLIGHT: shadows off vs stock below row %d must differ >= %d px, else rc 4 before any arm' % (a.mask_top, a.gate_px))
         print('  first step (unless --no-grant-first): game paused (unless --no-pause), picture camo off, toggle, camo field + g_camo_* trace (logged only), picture camo on, BEFORE the pan / freeze')
         print('  addresses: players %#x objects %#x g_camo_present %#x (+1 done, +3 count); unit +%#x flags +%#x amount; symbols OCC_cm_req OCC_cm_on OCC_mm_st OCC_shb_st OCC_shb_on OCC_shb_f1' % (A_PLAYERS, A_OBJECTS, A_CAMO, U_FLAGS, U_AMOUNT))
         return 0
@@ -319,8 +340,9 @@ def main(argv=None, console=None, do_analyse=True):
             wait_unit(be); snap('before_toggle'); top['pre_pan_shot_off'] = be.shot('pre_pan_camo_off')          # owner 11-29: the very first evidence, before any pan / freeze
             top['grant_first'] = grant(be, a)[0]; be.waitp(8); snap('after_toggle'); top['pre_pan_shot_on'] = be.shot('pre_pan_camo_on')
             top['pre_pan_camo_state'] = trace[-1]['state']; top['pre_pan_engaged'] = bool(trace[-1]['state'].get('good'))
-            print('PRE-PAN camo engaged:', top['pre_pan_engaged'], flush=True)                # ticking, as #79 did: where does the amount fall? (toggle -> pan -> settle -> each arm)
-        top['setup'] = be.setup({'pre_pan': pre_pan, 'post_pan': lambda: snap('after_pan'), 'post_settle': lambda: snap('after_settle')}); _, rc = run_arms(be, a, top=top)
+            print('PRE-PAN camo engaged:', top['pre_pan_engaged'], flush=True)                # the game is paused here; the trace then shows where the amount falls (pan -> settle -> each arm)
+        top['setup'] = be.setup({'pre_pan': pre_pan, 'post_pan': lambda: snap('after_pan'), 'post_settle': lambda: snap('after_settle')}); rc = preflight(be, a, top)
+        if rc == RC_OK: _, rc = run_arms(be, a, top=top)
     except Exception as e:
         import traceback; traceback.print_exc(); top['error'] = repr(e); rc = RC_EXC
     finally:
