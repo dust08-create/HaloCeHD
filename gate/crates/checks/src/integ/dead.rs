@@ -6,11 +6,15 @@
 //! rows were skipped (no product code changed, `--no-builds`) has no list, and the check SKIPs (the gate deletes old
 //! lists before it decides, so a stale one is never read). Some lists but not all is a FAIL, never a pass.
 //!
-//! A symbol discarded in any flavour is a finding (its bytes are in the shipped link of nothing it reaches), keyed by
-//! name; the reason lists the flavours. Symbols that only a tool reads (`tools/hw.py` reading the `.syms` file) are
+//! A symbol is dead when it is discarded in EVERY flavour that compiles it (#120 rule); a symbol discarded in one flavour
+//! but reached in another may be flavour-gated, so it is reported as info only in the PASS note, never a finding.
+//! "Compiles it" = defined in that flavour's analysis objects: the analysis row writes `<flavour>.defs.txt` (every
+//! defined symbol, by name and by section name) next to the gc list; a symbol absent from a flavour's gc list is reached
+//! there when its defs list has it, and not compiled there otherwise. Findings are keyed by name; the reason lists the
+//! flavours. Symbols that only a tool reads (`tools/hw.py` reading the `.syms` file) are
 //! live although the link cannot see it: `tests/integ_dead_allow.txt` lists them as `symbol<TAB>file<TAB>why`, and the
-//! check verifies the file exists and still names the symbol, and that the symbol is still discarded, so an allow whose
-//! reader went away or whose symbol is reached now is a FAIL (delete the row). Everything else goes through
+//! check verifies the file exists and still names the symbol, and that some flavour still discards it (a stale allow is
+//! a symbol listed in no flavour at all, or a reader that no longer names it: FAIL, delete the row). Everything else goes through
 //! `ctx.judge_set` into `tests/integ_dead_baseline.txt`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -39,14 +43,24 @@ fn list_path(root: &Path, flavour: &str) -> std::path::PathBuf {
     root.join(ANALYSIS_DIR).join(format!("{flavour}.gc.txt"))
 }
 
-/// Every flavour's discarded symbols; `Ok(None)` when no list exists at all (the analysis rows did not run).
-fn lists(root: &Path) -> Result<Option<BTreeMap<&'static str, BTreeSet<String>>>, String> {
+/// One flavour's analysis output: (discarded symbols, symbols the flavour compiles).
+type Flavour = (BTreeSet<String>, BTreeSet<String>);
+
+fn set_of(text: &str) -> BTreeSet<String> {
+    text.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect()
+}
+
+/// Every flavour's lists; `Ok(None)` when none exists at all (the analysis rows did not run).
+fn lists(root: &Path) -> Result<Option<BTreeMap<&'static str, Flavour>>, String> {
     let mut out = BTreeMap::new();
     let mut missing = Vec::new();
     for f in FLAVOURS {
         match std::fs::read_to_string(list_path(root, f)) {
             Ok(t) => {
-                out.insert(f, t.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect());
+                let defs = root.join(ANALYSIS_DIR).join(format!("{f}.defs.txt"));
+                let d = std::fs::read_to_string(&defs)
+                    .map_err(|e| format!("{ANALYSIS_DIR}/{f}.defs.txt: {e} (written next to the gc list by the analysis row)"))?;
+                out.insert(f, (set_of(&t), set_of(&d)));
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => missing.push(f),
             Err(e) => return Err(format!("{ANALYSIS_DIR}/{f}.gc.txt: {e}")),
@@ -122,22 +136,43 @@ pub fn run(ctx: &Ctx) -> Outcome {
         Ok(a) => a,
         Err(e) => return Outcome::Fail(vec![e]),
     };
-    let mut by_sym: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for (f, syms) in &lists {
-        for s in syms {
-            by_sym.entry(s.as_str()).or_default().push(f);
-        }
-    }
-    let bad = stale(ctx.root(), &allow, &by_sym.keys().copied().collect());
+    let (dead, gated) = classify(&lists);
+    let listed: BTreeSet<&str> = lists.values().flat_map(|(gc, _)| gc.iter().map(String::as_str)).collect();
+    let bad = stale(ctx.root(), &allow, &listed);
     if !bad.is_empty() {
         return Outcome::Fail(bad);
     }
-    let cur: BTreeMap<String, String> = by_sym
+    let cur: BTreeMap<String, String> = dead
         .into_iter()
-        .filter(|(s, _)| !allow.contains_key(*s))
-        .map(|(s, fl)| (s.to_owned(), format!("unreached in {} (grandfathered, #120)", fl.join(","))))
+        .filter(|(s, _)| !allow.contains_key(s))
+        .map(|(s, fl)| (s, format!("unreached in {} (grandfathered, #120)", fl.join(","))))
         .collect();
-    ctx.judge_set(NAME, HEADER, &cur)
+    let info = gated.iter().filter(|s| !allow.contains_key(*s)).count();
+    match ctx.judge_set(NAME, HEADER, &cur) {
+        Outcome::Pass(n) if info > 0 => {
+            Outcome::Pass(format!("{n}; info only: {info} symbol(s) discarded in some flavours but reached in another"))
+        }
+        o => o,
+    }
+}
+
+/// (dead: symbol to the flavours naming it, gated: symbols discarded in some flavour that compiles them but reached in
+/// another that compiles them). A symbol is dead when every flavour that compiles it discards it (#120); a flavour that
+/// does not compile it says nothing (the symbol is absent from its defined set).
+fn classify(lists: &BTreeMap<&'static str, Flavour>) -> (BTreeMap<String, Vec<&'static str>>, BTreeSet<String>) {
+    let (mut dead, mut gated) = (BTreeMap::new(), BTreeSet::new());
+    let listed: BTreeSet<&String> = lists.values().flat_map(|(gc, _)| gc.iter()).collect();
+    for s in listed {
+        let compiles: Vec<&&'static str> =
+            lists.iter().filter(|(_, (gc, defs))| defs.contains(s) || gc.contains(s)).map(|(f, _)| f).collect();
+        let named: Vec<&'static str> = lists.iter().filter(|(_, (gc, _))| gc.contains(s)).map(|(f, _)| *f).collect();
+        if named.len() == compiles.len() {
+            dead.insert(s.clone(), named);
+        } else {
+            gated.insert(s.clone());
+        }
+    }
+    (dead, gated)
 }
 
 #[cfg(test)]
@@ -158,10 +193,50 @@ mod tests {
         assert!(st.success(), "git {args:?}");
     }
 
+    /// The three gc lists; every flavour compiles every symbol named in any of them (see `defs_put` to change that).
     fn lists_put(t: &Tmp, rel: &str, tel: &str, pta: &str) {
         t.put("builds/analysis/release.gc.txt", rel);
         t.put("builds/analysis/telem.gc.txt", tel);
         t.put("builds/analysis/ptagent.gc.txt", pta);
+        for (f, s) in FLAVOURS.iter().zip([rel, tel, pta]) {
+            t.put(&format!("builds/analysis/{f}.defs.txt"), s);
+        }
+    }
+
+    fn defs_put(t: &Tmp, flavour: &str, defs: &str) {
+        t.put(&format!("builds/analysis/{flavour}.defs.txt"), defs);
+    }
+
+    #[test]
+    fn dead_only_when_every_compiling_flavour_discards_it() {
+        let t = Tmp::new("dead-rule");
+        // x: discarded in release, reached in telem (compiled there): gated, info only. y: discarded in release only and
+        // not compiled elsewhere: dead. z: discarded in all three: dead.
+        lists_put(&t, "x\ny\nz\n", "z\n", "z\n");
+        defs_put(&t, "release", "x\ny\nz\n");
+        defs_put(&t, "telem", "x\nz\n");
+        defs_put(&t, "ptagent", "z\n");
+        let l = lists(&t.0).unwrap().unwrap();
+        let (dead, gated) = classify(&l);
+        assert_eq!(dead.keys().map(String::as_str).collect::<Vec<_>>(), ["y", "z"]);
+        assert_eq!(dead["z"], ["ptagent", "release", "telem"]);
+        assert_eq!(gated.iter().map(String::as_str).collect::<Vec<_>>(), ["x"]);
+    }
+
+    #[test]
+    fn gated_symbols_are_info_and_missing_defs_fail() {
+        let t = repo("dead-defs");
+        // a is now compiled by ptagent too and reached there: no longer dead, so its baseline row is stale
+        defs_put(&t, "ptagent", "a\nb\n");
+        let Outcome::Fail(f) = judge(&t) else { panic!("a symbol reached in one flavour is not dead") };
+        assert!(f.iter().any(|l| l.contains('a')), "{f:?}");
+        // an allow row for a symbol that is gated (listed in some flavour) is not stale
+        t.put(ALLOW, "a\ttools/hw.py\tx\n");
+        std::fs::write(t.0.join("tools/hw.py"), "a\n").unwrap();
+        let Outcome::Fail(f) = judge(&t) else { panic!("b is still dead and baselined, a is gone from the baseline") };
+        assert!(f.iter().all(|l| !l.contains("not discarded")), "{f:?}");
+        std::fs::remove_file(t.0.join("builds/analysis/telem.defs.txt")).unwrap();
+        assert!(matches!(judge(&t), Outcome::Fail(_)), "a gc list without its defs list must FAIL");
     }
 
     /// A repository with lists (a dead in release and telem, b dead in ptagent only), baseline written and committed.
@@ -186,6 +261,7 @@ mod tests {
         let t = Tmp::new("dead-none");
         assert!(matches!(run(&Ctx::new(&t.0, "HEAD", false)), Outcome::Skip(_)), "no list: the rows did not run");
         t.put("builds/analysis/telem.gc.txt", "a\n");
+        t.put("builds/analysis/telem.defs.txt", "a\n");
         let Outcome::Fail(f) = run(&Ctx::new(&t.0, "HEAD", false)) else { panic!("a partial set must not skip or pass") };
         assert!(f[0].contains("no list for release, ptagent"), "{f:?}");
     }
