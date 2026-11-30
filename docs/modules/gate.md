@@ -37,6 +37,7 @@ Release cave bytes: zero; host tool. Per-frame GPU work: no runtime pass. Wall: 
 - D-proc-78 (#48, 048f): an emulator suite runs in the gate only when it guards what the console cannot recover from or report; every `tests/emu_*.py` is classified KEEP or STRIP once, KEEP runs on its modules' changes, cached by product fingerprint, and anything unclassified or underivable fails closed. [check: gate emu table, gate/crates/gate/src/emu.rs]
 - #48 048g: a ported check keeps the Python's verdicts, messages and counts, proven on main and on injected faults before the Python is deleted. [check: gate tests, gate/crates/checks]
 - #84: an integration-check baseline only shrinks (new key, stale key, line added vs merge base, count up or down all FAIL). [check: gate integ]
+- #126: the summary prints each job's start offset (seconds from the runner's start) and CPU seconds (user+system of the job and the children it had waited for, sampled from `/proc` every 100 ms) beside its wall, so contention shows as wall far above CPU. The three `analysis <flavour>` rows run one after the other (each needs the previous), so the analysis links take one slot beside `gate tests`; `integ` still needs all three. [check: gate tests, gate/crates/gate/src/runner.rs]
 
 ## Design
 

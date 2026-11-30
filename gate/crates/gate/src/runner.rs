@@ -70,12 +70,15 @@ pub struct Row {
     pub name: String,
     pub verdict: Verdict,
     pub secs: Option<f64>,
+    /// seconds from the runner's start to the job's start, and the CPU seconds (user+system, its process tree) it used
+    pub start: Option<f64>,
+    pub cpu: Option<f64>,
     pub note: String,
 }
 
 impl Row {
     pub fn new(name: impl Into<String>, verdict: Verdict, note: impl Into<String>) -> Self {
-        Row { name: name.into(), verdict, secs: None, note: note.into() }
+        Row { name: name.into(), verdict, secs: None, start: None, cpu: None, note: note.into() }
     }
 }
 
@@ -84,6 +87,16 @@ struct Running {
     child: Child,
     t0: Instant,
     log: PathBuf,
+    /// last CPU seconds read from /proc/<pid>/stat (the job plus the descendants it has already waited for)
+    cpu: f64,
+}
+
+/// CPU seconds (user+system, own and waited-for children) of `pid` from /proc; None once it is gone. `USER_HZ` is 100.
+fn cpu_secs(pid: u32) -> Option<f64> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let rest = stat.rsplit_once(')')?.1;
+    let f: Vec<f64> = rest.split_whitespace().skip(11).take(4).filter_map(|s| s.parse().ok()).collect();
+    (f.len() == 4).then(|| f.iter().sum::<f64>() / 100.0)
 }
 
 /// The note of a log: the cargo test totals when it has `test result:` lines, else its last non-empty line, shortened.
@@ -182,7 +195,7 @@ fn spawn(job: &Job, logdir: &Path) -> Result<Running, String> {
         .process_group(0)
         .spawn()
         .map_err(|e| format!("cannot start {}: {e}", job.argv[0]))?;
-    Ok(Running { job: job.clone(), child, t0: Instant::now(), log })
+    Ok(Running { job: job.clone(), child, t0: Instant::now(), log, cpu: 0.0 })
 }
 
 /// Whether a pending job can start: `Some(Ok)` all its needs passed, `Some(Err(why))` one failed or can never run,
@@ -242,6 +255,7 @@ pub fn run(jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &str, 
     let mut pending: Vec<Job> = jobs;
     let mut running: Vec<Running> = Vec::new();
     let mut rows = Vec::new();
+    let began = Instant::now();
     loop {
         while running.len() < parallel.max(1) && Instant::now() < deadline {
             let mut pick = None;
@@ -280,7 +294,12 @@ pub fn run(jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &str, 
         let mut k = 0;
         while k < running.len() {
             match running[k].child.try_wait() {
-                Ok(None) => k += 1,
+                Ok(None) => {
+                    if let Some(c) = cpu_secs(running[k].child.id()) {
+                        running[k].cpu = c;
+                    }
+                    k += 1;
+                }
                 done => {
                     let r = running.swap_remove(k);
                     kill_group(r.child.id()); // leftovers of a finished job (background processes) die with it
@@ -293,8 +312,9 @@ pub fn run(jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &str, 
                         }
                         _ => (Verdict::Fail, "lost the child process".into()),
                     };
-                    println!("  {:<4} {:<34} {secs:7.1}s", verdict.text(), r.job.name);
-                    rows.push(Row { name: r.job.name, verdict, secs: Some(secs), note });
+                    let start = r.t0.duration_since(began).as_secs_f64();
+                    println!("  {:<4} {:<34} {secs:7.1}s (start {start:.0}s, cpu {:.0}s)", verdict.text(), r.job.name, r.cpu);
+                    rows.push(Row { name: r.job.name, verdict, secs: Some(secs), start: Some(start), cpu: Some(r.cpu), note });
                 }
             }
         }
@@ -307,6 +327,8 @@ pub fn run(jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &str, 
                     name: r.job.name,
                     verdict: Verdict::Fail,
                     secs: Some(secs),
+                    start: Some(r.t0.duration_since(began).as_secs_f64()),
+                    cpu: Some(r.cpu),
                     note: format!("killed at the {wall_text} wall limit"),
                 });
             }
@@ -323,10 +345,11 @@ pub fn run(jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &str, 
 #[must_use]
 pub fn table(rows: &[Row]) -> String {
     let w = rows.iter().map(|r| r.name.len()).max().unwrap_or(5).max(5);
-    let mut s = format!("{:<w$}  {:<6} {:>8}  note\n", "check", "result", "seconds");
+    let mut s = format!("{:<w$}  {:<6} {:>8} {:>7} {:>7}  note\n", "check", "result", "seconds", "start", "cpu");
     for r in rows {
         let secs = r.secs.map_or_else(|| "-".to_owned(), |x| format!("{x:.1}"));
-        let _ = writeln!(s, "{:<w$}  {:<6} {secs:>8}  {}", r.name, r.verdict.text(), r.note);
+        let num = |x: Option<f64>| x.map_or_else(|| "-".to_owned(), |x| format!("{x:.1}"));
+        let _ = writeln!(s, "{:<w$}  {:<6} {secs:>8} {:>7} {:>7}  {}", r.name, r.verdict.text(), num(r.start), num(r.cpu), r.note);
     }
     s
 }
