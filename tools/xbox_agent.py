@@ -580,7 +580,7 @@ def keep_good(name, timeout=30):
     return {'reply': True, 'status': st, 'value': '0x%x' % val, 'via': via}
 def c_launch_net(a):
     need_console(); NET.send(b'X' + a.get('name', 'dev.xbe').encode() + b'\0')
-    gone = wait_until(lambda: not NET.online(2), 15, 0.3)
+    gone = wait_until(lambda: not NET.online(BOOT_SILENCE), 15, 0.3)
     return {'console_went_silent': gone}
 def pong(timeout=3):
     NET.send(b'P'); return NET.wait('pong', lambda d: True, timeout)
@@ -656,6 +656,7 @@ def c_deploy_fault(a):
         try: os.remove(alt)
         except OSError: pass
     raise RuntimeError('FAULT NOT CAUGHT: verify_upload accepted a %s upload of %s (%s)' % (fault, FAULT_NAME, how))
+BOOT_SILENCE, BOOT_POLL, HOLD_POLL = 2, 1, 3      # #127: c_deploy_net's pacing (s); module constants only so tests/host can shorten the waits, production values as ever
 def c_deploy_net(a):
     """{'xbe': 'mod/builds/<tag>.xbe', 'name': 'dev.xbe', 'map': optional} upload over the link -> kexec ->
     wait for the new build to answer (pong build tag == <tag>) -> optional map load"""
@@ -670,19 +671,19 @@ def c_deploy_net(a):
     if guarded: steps.append(('fallback', check_fallback(tag, new_crc)))       # #72: before anything is uploaded or launched
     steps.append(('upload', upload(ppath(xbe), name, int(a.get('window', UP_WINDOW)))))
     NET.send(b'X' + name.encode() + b'\0'); steps.append('launch ' + name)
-    wait_until(lambda: not NET.online(2), 15, 0.3)
+    wait_until(lambda: not NET.online(BOOT_SILENCE), 15, 0.3)
     t0 = time.time(); p = None
     while time.time() - t0 < float(a.get('wait_boot', 120)):
-        if NET.online(2):
+        if NET.online(BOOT_SILENCE):
             p = pong(2)
             if p and p.get('build') == tag: break
-        time.sleep(1)
+        time.sleep(BOOT_POLL)
     if not p or p.get('build') != tag: raise RuntimeError('new build did not come back (last pong %s); steps %s' % (p, steps))
     steps.append('back as %s after %.0f s (map %s)' % (tag, time.time() - t0, p.get('map')))
     if name.lower() != 'dev.xbe':
         t1 = time.time(); hold = float(a.get('promote_after', 30))
         while time.time() - t1 < hold:
-            time.sleep(3)
+            time.sleep(HOLD_POLL)
             q = pong(3)
             if not q or q.get('build') != tag: raise RuntimeError('new build stopped answering %.0f s after boot: NOT promoted, dev.xbe unchanged; steps %s' % (time.time() - t1, steps))
         # task 093: the old dev.xbe (the last build that ran as the autoboot) becomes good.xbe, the console boot guard's fallback
