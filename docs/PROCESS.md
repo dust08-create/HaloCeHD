@@ -20,6 +20,16 @@ How work reaches this repository. Product rules are in [INVARIANTS](INVARIANTS.m
 - D-proc-86 (owner 11-29, supersedes D-proc-81 / D-proc-82 / D-proc-85): the gate wall limit is 10 min; no language rules for host tooling (pick what removes the bottleneck); console code is C/asm. The objective is to find and reduce process bottlenecks. [check: gate wall limit]
 - D-proc-68 / D-proc-63: each ticket carries a route block; `tools/pm/routing/route.py` picks the cheapest agent proven on that ticket class (3 of the last 4 passed; demoted on 2 of the last 3 failed) and trials a cheaper one every third ticket; outcomes are recorded only through `route.py record`. Anthropic models only: push Haiku and Sonnet as far as they go, Opus where they fail. D-proc-62 / D-proc-64: work for the small-piece lane is handed out as located pieces (sites found first, a checker per piece) of at most 2 files and 800 lines read; the router enforces the limit (piece_lines, files). [check: tests/host/test_routing.py]
 
+## Author pre-check (#155)
+
+Each mechanical gate failure should cost an author one round. In the worktree root, with `~/.cargo/bin` on PATH. Below, `gate` means `cargo run --release -p gate --manifest-path gate/Cargo.toml --` run from the worktree root.
+
+- New worktree: `tools/wt_setup.sh task/N-name /home/claude/wt/N` (creates it and copies the git-ignored `base/` and `re/maps/`). Without `base/` the gate stops at once and prints the `cp -a /home/claude/ref/base base` fix.
+- Fast integration pre-check (seconds, not the 3-minute full gate): `gate check integ --base $(git merge-base origin/main HEAD)`. Run it before every full gate. It holds the `asm` baseline (the count of non-blank, non-comment lines of each file under `src/asm/` may only shrink, for example `70_crash.asm` stays at or under 514; a new global label, a name ending in `:`, also fails as a new `label <name>` row in `tests/integ_asm_baseline.txt`; move code out, never raise the baseline), the `own` rule (a call from one module into another must name a symbol listed for the callee in `docs/modules/entries.toml`; add the entry or call an existing one), and `dup`, `dead`, `lever`, `reuse`.
+- After any `src/` edit run `gate codemap --fix-drift` first (works on an uncommitted tree): it renumbers the cited lines of `docs/codemap/flow.json` and `figures/*.json` from their quoted text, then regenerates hooks.tsv, cards and reports. Commit `docs/codemap`. A citation whose text no longer exists is a real error and is left for you; one whose text is on several other lines (a prototype and its definition) is not guessed: the gate prints "ambiguous: N candidates at lines ..." and you set the line.
+- A missing `descriptions.tsv` row: `gate codemap --check` prints the exact tab-separated row to append; replace its two texts.
+- `gate --fix-codemap` (size evidence: builds five flavours of HEAD) needs `src/` committed and says so before doing anything. A cave overflow shows only there, so commit and run it once after the last `src/` change.
+
 ## Machines
 
 - D-proc-66: the worker box is retired; tests and gates run in WSL on the laptop. No local-model work.
