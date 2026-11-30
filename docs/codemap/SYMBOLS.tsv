@@ -655,8 +655,8 @@ fa_window	func	src/fa.c	259	the governor's window closed (gov_frame_core): publi
 fa_put	func	src/fa.c	279	Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).
 fa_ms	func	src/fa.c	280	-
 fa_stats_line	func	src/fa.c	289	-
-fc_half_tan	func	src/fctx.c	22	retired half_tan of occ_objects.c (the host test compares bits)
-fc_window	func	src/fctx.c	39	-
+fc_half_tan	func	src/fctx.c	24	retired half_tan of occ_objects.c (the host test compares bits)
+fc_window	func	src/fctx.c	41	-
 shd_scis_life	func	src/features/shadows.c	52	Every event leaves scissoring unset while receiver clipping is disabled.
 shd_walk_begin	func	src/features/shadows.c	77	-
 shd_rank	func	src/features/shadows.c	103	blur is skipped (the rule of shd_walk_begin / shd_blur_wanted: rect valid and < SHD_BLUR_MAX_PX). No state change.

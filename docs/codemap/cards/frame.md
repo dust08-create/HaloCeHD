@@ -3,7 +3,7 @@
 Interpolate rendering between simulation ticks (`ip_begin` / `ip_end`). Avoid unnecessary object/node work while preserving state (`nmx_pre`, `obi_pre`); Attribute frame cost and maintain present pacing (`fa_frame`, `present_hook`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="20230 bytes">19.8 KB</span> (includes alignment).
+Release cave: <span title="19910 bytes">19.4 KB</span> (includes alignment).
 
 ## Routines
 
@@ -15,9 +15,9 @@ Release cave: <span title="20230 bytes">19.8 KB</span> (includes alignment).
 - `createdevice_hook` — createdevice_hook saves stock D3D presentation parameters at CREATEDEVICE_CALL before device creation (src/asm/31_present_pacing.asm:1)
 - `ip_tag` — ip_tag: finds an object’s definition in stock tag table while preparing render interpolation (src/interp.c:74)
 - `nmx_pre` — nmx_pre: checks whether an object’s animation matrices can be reused instead of recalculated for this call (src/tick.c:331)
-- `fc_window` — fc_window: fills the window context once at window start from the stock camera: view, half-width tangent, window words, player split (src/fctx.c:39)
 - `obi_pre` — obi_pre: checks whether selected object-update work can be reused and prepares comparison data when verification is enabled (src/tick.c:485)
-- `fa_window` — fa_window: publishes average and maximum costs when a group of measured frames closes (src/fa.c:259)
+- `att_pre` — att_pre: decides whether this object needs its attachment update on the current tick according to the workload setting and group priority (src/tick.c:434)
+- `fa_frame` — fa_frame: collects the latest frame’s simulation-tick, visibility and edge costs for the governor (src/fa.c:225)
 - 55 more supporting routines; request `--card frame --routine NAME` for a contract.
 
 ## Hooks
@@ -38,7 +38,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (3), culler (6), dev (5), gpu (16), hal (2), memory (3), playtest (1), shadows (1), stock (1).
+Calls: build (3), culler (6), dev (5), gpu (16), hal (1), memory (3), playtest (1), shadows (1).
 Called by: culler (1), dev (2), geaa (2), governor (11).
 
 ## Buffers and lifetime
