@@ -68,7 +68,7 @@ for c in cmds:
         if why: print('GUARD FAIL: ' + '; '.join(why), flush=True); rc = 3; break
         print('GUARD ok: same boot / build, presents +%d' % (now['presents'] - snap['presents']), flush=True); continue
     if c[0] == 'scene-load': c = ['scene-prepare'] + c[1:]
-    rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT)
+    rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=hw.DS.win_flags())
     print('<< rc', rc, flush=True)
     if rc: break
 if not (cmds and cmds[-1][:1] == ['keep']):

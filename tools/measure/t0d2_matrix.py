@@ -15,6 +15,7 @@ import sys, os, json, subprocess, time, argparse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import t0d2_bench as B
+sys.path.insert(0, os.path.dirname(HERE)); import deploy_safety as DS
 
 RESOLUTIONS = ('r720aa2', 'r720', 'r540', 'r432')
 EST_S = 70                                          # per run: scene load ~15 s + settle + window + reads (docs: task file)
@@ -50,7 +51,7 @@ def hw_runner(hw_path, owner, token, syms, out_dir, scene, input_spec, extra, bu
         cmd = [sys.executable, hw_path, '--owner', owner, '--token', token, '--budget', str(budget), '--expect', str(expect), 'run', '--',
                os.path.join(HERE, 't0d2_bench.py'), syms, name, '--rep', str(rep), '--out', out_dir, '--input', input_spec] + list(extra)
         if scene: cmd += ['--scene', scene]
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=budget + 20)
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=budget + 20, creationflags=DS.win_flags())
         try: j = json.loads(p.stdout)
         except ValueError: j = {}
         return p.returncode, j, p.stdout + p.stderr
@@ -132,7 +133,7 @@ def main(argv=None):
     def restore():
         cmd = [sys.executable, hw_path, '--owner', a.owner, '--token', a.token, '--budget', '100', '--expect', '60', 'run', '--',
                os.path.join(HERE, 't0d2_bench.py'), a.syms, '--restore', a.out]
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=130)
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=130, creationflags=DS.win_flags())
         return 'restore rc %d: %s' % (p.returncode, (p.stdout.strip().splitlines() or [''])[-1][:200])
     r = drive(run, a.out, a.reps, a.vsync_ab, a.only, restore=None if a.no_restore else restore)
     if r.get('restore'): print(r['restore'])

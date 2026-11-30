@@ -9,6 +9,12 @@ import struct
 import subprocess
 import zlib
 
+
+def win_flags(extra=0):
+    """#151: subprocess creationflags for a PC-side spawn: CREATE_NO_WINDOW (0x08000000) on Windows, so no console window pops up on the
+    owner's screen while jobs run; `extra` (e.g. CREATE_NEW_PROCESS_GROUP) is OR'ed in. 0 elsewhere (POSIX Popen takes creationflags=0)."""
+    return (extra | 0x08000000) if os.name == 'nt' else 0
+
 BANNED_BUILDS = {'t215p'}                          # never the fallback or the standing default (pre-migration; boot-looped 11-29, #72)
 BG_MAGIC = 0x47423748                              # src/dev/hang.c struct bg_rec: u32 magic, u32 state, char cur[40], char bad[40]
 BG_STATES = {0: 'clear (the last boot was healthy or reset)', 1: 'pending (an attempt that never reached healthy)', 2: 'planned relaunch', 3: 'crash after healthy (a strike at the next boot)'}
@@ -110,7 +116,7 @@ def default_build_problem(tag, builds_dir, repo, dev_tag=None):
     c = meta.get('commit')
     if meta.get('dirty') or not isinstance(c, str) or len(c) < 7 or not all(x in '0123456789abcdef' for x in c):
         return 'builds/%s.json: a dirty tree or no commit: not a build of main' % tag
-    try: rc = subprocess.run(['git', 'merge-base', '--is-ancestor', c, 'origin/main'], cwd=repo, capture_output=True, timeout=20).returncode
+    try: rc = subprocess.run(['git', 'merge-base', '--is-ancestor', c, 'origin/main'], cwd=repo, capture_output=True, timeout=20, creationflags=win_flags()).returncode
     except (OSError, subprocess.SubprocessError): return 'git cannot be run here: cannot tell that %s (commit %s) is on origin/main' % (tag, c[:8])
     if rc == 0: return None
     return '%s (commit %s) is %s: the default must be a fresh build of main, or the build installed as dev.xbe (%s)' % (

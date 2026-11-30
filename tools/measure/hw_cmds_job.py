@@ -34,7 +34,7 @@ for c in cmds:
     if c[0] == 'keep': continue
     if crash_hunt and c[0] == 'ensure_build' and '--require-deployed' not in c: c = c + ['--require-deployed']
     if c[0] == 'scene-load': c = ['scene-prepare'] + c[1:]
-    rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT)
+    rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=hw.DS.win_flags())
     print('<< rc', rc, flush=True)
     if rc: break
 if not (cmds and cmds[-1][:1] == ['keep']):                             # release the lease unless the last command is 'keep'
