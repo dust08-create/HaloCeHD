@@ -166,7 +166,7 @@
   proj_setup, vproj_miss, vproj, raster_clip, occ_draw, occ_objects
 - `src/occ_level.c` (468 lines): occ_level.c - early env cull: range bounds + chunk boxes cache, compact index lists (occ_sub / occ_sub3).
   hslot, tv_reset, range_copy, range_aux, range_sid, range_fp, rk_fullhash, range_slot, range_hidbytes, range_box, range_class, cull_early_impl, occ_cull_early, occ_sub, occ_sub3
-- `src/occ_objects.c` (356 lines): occ_objects.c - shadow test, objects front to back, transparent entries, per-part culling, transparent model parts.
+- `src/occ_objects.c` (352 lines): occ_objects.c - shadow test, objects front to back, transparent entries, per-part culling, transparent model parts.
   occ_shadow, hy_zoomed, shd_lod_skip, occ_shadow_gate, shadow0, sort_range, occ_obj_sort, occ_fx, part_info, occ_part, part0, occ_fx_submit
 - `src/occ_pbj.c` (232 lines): occ_pbj.c - governor push-buffer index cache (JUMP replay).
   pbj_lin, pbj_track, pbj_seen, pbj_gpos_at, pbj_gpos, pbj_glin, pbj_free, pbj_new, pbj_gen_flush, pbj_init, pbj_seg_ok, pbj_pick, pbj_commit
@@ -254,6 +254,8 @@
   w32, r32, r16, hk, kx_hk, call, tag, cstr, ustr, dump, screen_menu, inst, u16s, aa_page, eff_valid
 - `tests/emu_nmx.py` (380 lines): !/usr/bin/env python3
   check, settag, mkobj, node_mats, upd, settick, mkanim, setcam, npos, node_mats_w, mkgrp, link, run_grp, bearing, dirdeg, poserr, fr_case, cam_at
+- `tests/emu_occsqrt.py` (173 lines): !/usr/bin/env python3
+  check, ordered, ulp, build_env, Occ, old_sqrt, old_radius, new_radius, r2_of, scene
 - `tests/emu_pbc.py` (199 lines): !/usr/bin/env python3
   check, set_get, _alloc, walk, draw, ok_draw
 - `tests/emu_perf.py` (2884 lines): import os
@@ -298,7 +300,7 @@
   run
 - `tests/measure_occproxy.py` (147 lines): task 147f prototype (dev measurement, NOT a gate suite): box occluder proxies vs the real triangles, through the real CPU raster.
   orient_out, orient_vn, rotz, frame_raster, probes, call_sphere, front, truth
-- `tests/run_all.py` (330 lines): !/usr/bin/env python3
+- `tests/run_all.py` (331 lines): !/usr/bin/env python3
   tier_flavours, in_tier, list_pairs, resolve, find_res_ref, kill, judge, main, loop, report, load_known
 - `tests/seam_coverage.py` (210 lines): BUG-043: compiled first-person crease draws, shader outputs and software coverage A/B.
   vertex, run159

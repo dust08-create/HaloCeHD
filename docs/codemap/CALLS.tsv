@@ -1314,6 +1314,7 @@ p10	pc
 p10	pd
 part0	occ_sphere
 part0	part_info
+part_info	sse_sqrt
 part_wrap	ea_post
 part_wrap	ea_pre
 part_wrap	occ_part
