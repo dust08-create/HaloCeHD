@@ -12,7 +12,9 @@ Attribute frame cost and maintain present pacing (`fa_frame`, `present_hook`).
 Tick hook 0xFAB11 calls stock 0x109760 through `ip_tick_wrap`; render hook 0xBD977 wraps 0xBCB30 (`src/asm/11_patch_table.asm`).
 Node matrix call 0x8FC07 wraps 0x8DDF0; AI update 0x109793 and object update 0x1097E9 use attribution stubs (patch table).
 
-Files: `src/asm/31_present_pacing.asm`, `src/fa.c`, `src/interp.c`, `src/tick.c`.
+Window context: `src/fctx.c` / `src/fctx.h` (`fc_w`, `fc_window`, #139), see Design.
+
+Files: `src/asm/31_present_pacing.asm`, `src/fa.c`, `src/fctx.c`, `src/fctx.h`, `src/interp.c`, `src/tick.c`.
 
 ## Does NOT own
 
@@ -25,6 +27,7 @@ Frame attribution reports cost rather than deciding all governor quality policy.
 `nmx_pre/post`, `att_pre/post`, `aip_pre/post` and `obi_pre/post` wrap stock object/AI work.
 `present_hook` maintains presentation flow; `fa_s_*` stubs bracket stock calls and publish attribution (`src/fa.c`).
 present_hook calls cm_frame (TELEM, dev; #51)
+`fc_window` is called once per window by `occ_restore_win` (the first call of `occ_collect`, window start, after stock 0x800E0 copied the window params); the Present-time `occ_restore` does not fill. The culler calls it (entries.toml, frame -> culler).
 
 ## Budgets
 
@@ -41,6 +44,12 @@ Per-frame GPU work: not documented.
 
 Rendering must not leak interpolated transforms into the simulation; snapshot/apply/restore has explicit call boundaries (`src/interp.c`, `tests/emu_interp.py`). Tick detail and scenery node-matrix skips depend on object type, movement and visibility checks (`src/tick.c`, `tests/emu_nmx.py`). Attribution separates waits and dev overhead from useful CPU work so the governor can compare costs (`fa_frame`, `fa_window`).
 The required scheduler remains separate from governor and must not use stale frame data as an AA fallback. Pacing must preserve triple buffering across soft/adaptive modes (`present_hook`).
+
+## Window context (fctx, #139)
+
+`struct fc_win fc_w` (128 B, permanent static) holds what the current render window looks like: `pv` (the hal `proj_view_t`: camera basis, tangent box, screen bounds; valid when `ok`), `htan` (tangent of the half screen width from the frustum corners, 0 = bad), `htan_scr` (`htan` of the last non-mirror window 0, so `hy_zoomed`, which asks at window begin before the new fill, still reads a screen window), `mirror` / `idx` (the 0x2FC6C0 / 0x2FC6C2 window words), `split` (local player count at [0x2FAD20] + 0x24 above 1), `frame` (g_frame_count at the fill), `seq` (window serial).
+`fc_window()` is the only caller of `proj_view` and the only place `half_tan` is computed (it was recomputed about 2N + 2 times per window). Consumers read `fc_w` directly: `shd_walk_begin`, `shd_rank`, `shd_lod_skip` (after its `gov_shd_lv` test), `hy_zoomed`. A mirror camera gives `ok` 0 (as `proj_view` always did) but still `htan` and `pv.pos` / `pv.fwd` for the shadow LOD.
+Check (TELEM): `fc_wnd` counts windows begun (gm_wb, `mm_window`), `fc_fills` the fills, `fc_stale` the consumer reads whose `fc_w.seq` is not the current window (must stay 0). [check: tests/emu_shadows.py (one fill per window, 0 stale over a split-screen + mirror run), tests/host/test_fctx.py (pv and htan bit-identical to the old proj_view and half_tan)]
 
 ## Open questions
 
