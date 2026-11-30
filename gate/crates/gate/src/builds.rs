@@ -71,7 +71,7 @@ pub fn analysis_argv(wt: &Path, flavour: &str, flags: &[&str]) -> (Vec<String>, 
 pub fn analysis(tree: &Path, run: Option<&str>) -> (Vec<Job>, Vec<Row>) {
     // #120: a list of an earlier run never outlives this decision, so the `dead` check reads this run's or none
     for (f, ..) in FLAVOURS {
-        for ext in ["gc.txt", "defs.txt"] {
+        for ext in ["gc.txt", "defs.txt", "fnhash.txt"] {
             let _ = fs::remove_file(tree.join(ANALYSIS_DIR).join(format!("{f}.{ext}")));
         }
     }
