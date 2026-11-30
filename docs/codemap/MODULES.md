@@ -1403,12 +1403,12 @@ flowchart LR
 ## src/dev/mem64.c
 stock <span title="67108864 bytes">64 MB</span> memory simulation on the <span title="134217728 bytes">128 MB</span> dev console (FLIGHTREC builds only = telem / study; release, playtest and
 
-- Exports / asm entry labels (source candidates): `m64_account`, `m64_boot`, `m64_failed`, `m64_frame`, `m64_ini_put`, `m64_is_dev`, `m64_kbc`, `m64_kbc_done`, `m64_sample`, `m64_total_pages`, `m64_w_cex`, `m64_w_contig`, `m64_w_pool`, `m64_w_vm`
-- Exported data (source candidates): `m64_chunk`, `m64_dev`, `m64_dev_bytes`, `m64_fbkb`, `m64_held`, `m64_kb`, `m64_kbc_hole`, `m64_mod_bytes`, `m64_on`, `m64_probe`, `m64_req`, `m64_st`
+- Exports / asm entry labels (source candidates): `m64_account`, `m64_boot`, `m64_failed`, `m64_frame`, `m64_ini_put`, `m64_is_dev`, `m64_kbc`, `m64_kbc_done`, `m64_sample`, `m64_total_pages`, `m64_w_cex`, `m64_w_contig`, `m64_w_free_contig`, `m64_w_free_pool`, `m64_w_free_sys`, `m64_w_free_vm`, `m64_w_pool`, `m64_w_pool_tag`, `m64_w_sys`, `m64_w_vm`
+- Exported data (source candidates): `m64_chunk`, `m64_count`, `m64_dev`, `m64_dev_bytes`, `m64_fbkb`, `m64_held`, `m64_kb`, `m64_kbc_hole`, `m64_lg`, `m64_mod_bytes`, `m64_on`, `m64_probe`, `m64_req`, `m64_st`
 - Calls modules: `src/dev/burst.c`, `src/dev/hang.c`, `src/helpers.h`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/60_debug_tools.asm`, `src/dev/fr.c`, `src/dev/telem.c`
-- Reads (candidate): `dev_depth`, `m64_busy`, `m64_chunk`, `m64_dev`, `m64_dev_bytes`, `m64_fbkb`, `m64_frames`, `m64_held`, `m64_kb`, `m64_mod_bytes`, `m64_on`, `m64_orig`, `m64_probe`, `m64_req`, `m64_st`, `slot`
-- Writes (candidate, includes pointer arguments): `m64_busy`, `m64_chunk`, `m64_dev_bytes`, `m64_fbkb`, `m64_frames`, `m64_held`, `m64_kb`, `m64_kbc_hole`, `m64_mod_bytes`, `m64_on`, `m64_orig`, `m64_probe`, `m64_req`, `m64_st`, `slot`
+- Reads (candidate): `dev_depth`, `m64_busy`, `m64_chunk`, `m64_count`, `m64_dev`, `m64_dev_bytes`, `m64_fbkb`, `m64_frames`, `m64_held`, `m64_hooked`, `m64_kb`, `m64_lg`, `m64_mod_bytes`, `m64_on`, `m64_orig`, `m64_probe`, `m64_req`, `m64_st`, `m64_tb_sz`, `m64_tb_va`, `m64_vr_base`, `m64_vr_com`, `m64_vr_size`, `slot`
+- Writes (candidate, includes pointer arguments): `m64_busy`, `m64_chunk`, `m64_count`, `m64_dev_bytes`, `m64_fbkb`, `m64_frames`, `m64_held`, `m64_hooked`, `m64_kb`, `m64_kbc_hole`, `m64_lg`, `m64_mod_bytes`, `m64_on`, `m64_orig`, `m64_probe`, `m64_req`, `m64_st`, `m64_tb_sz`, `m64_tb_va`, `m64_vr_base`, `m64_vr_com`, `m64_vr_size`, `slot`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`, `GM_SKY`
 - Ownership regions (ids do not imply order): none observed
