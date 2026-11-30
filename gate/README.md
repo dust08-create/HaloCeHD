@@ -14,6 +14,8 @@ cargo run --release -p gate -- frag BASE [HEAD] [--root DIR]          # fragchec
 cargo run --release -p gate -- seamtab --write|--print [--root DIR]   # src/seam_tab.h from tools/seam_progs.toml
 cargo run --release -p gate -- codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]
 cargo run --release -p gate -- --fix-codemap [-j N]
+cargo run --release -p gate -- codemap [--root DIR] --fix-drift                # --check, then --write when only derived files drifted
+cargo run --release -p gate -- with-lock [--] CMD [ARGS...]                    # CMD under the box-wide gate lock (below)
 cargo run --release -p gate -- emu-list [--root DIR]     # the emulator suite table and each KEEP suite's helpers
 cargo run --release -p gate -- map [--root DIR] [--capture-sizes TAG]        # the offline map bundle (docs/codemap/map.html + data)
 cargo run --release -p gate -- pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]   # cited context pack
@@ -27,6 +29,31 @@ cargo run --release -p gate -- paint --browser CHROME --out DIR [--root DIR] # o
 start critical path first: a job's estimate plus the largest priority among the jobs that need it (a build the long
 emulator suite waits for goes before `gate tests`). Each child leads its own process group; at the limit every running group (and any descendant) is killed and FAILs,
 and checks not yet started FAIL. Logs: `gate/target/gate-logs/<time>-<pid>/<check>.log` and `summary.txt`.
+
+## One gate at a time, base/, code map drift (#74)
+
+- **Lock.** The gate (and `--fix-codemap`) takes an exclusive `flock` on `/home/claude/.gate.lock` (`GATE_LOCK` overrides
+  the path; without /home/claude it is `gate.lock` in the gate cache) before it starts any job. A second gate waits, says
+  who holds the lock, and prints `gate: lock wait N s` once it has it. The 600 s wall counts from the moment the lock is
+  taken; the summary shows `wall N s from the lock ...; lock wait M s, not in the wall`. A killed gate frees the lock
+  (it is released with the process; children do not inherit it). Anything that times gate jobs runs under the same lock:
+  `gate with-lock -- CMD ARGS...` (a measurement taken while another gate runs measures that gate). The lock covers the
+  gate process only: after a hard kill (SIGKILL) of a gate, its job children are not killed with it, and the command of a
+  killed `with-lock` likewise, so either may outlive the lock and load the box. A command run by `with-lock` gets
+  `GATE_LOCK_HELD=1`, which makes a gate or `with-lock` started inside it skip the lock (so `with-lock -- gate` does
+  not deadlock on its own ancestor).
+- **base/.** Before the lock and any job the gate checks `base/defaultHaloCE.xbe` and fails with
+  `base/ missing: cp -a /home/claude/ref/base base` (`tools/wt_setup.sh` copies it into a worktree).
+- **Code map drift.** The code map check runs first, in the gate process, alongside the setup. When its only errors are
+  derived files out of date (hooks.tsv, cards, the seven reports: line numbers moved) and head is the checkout being
+  worked in (head is the checkout's own HEAD, a detached worktree the gate is run from included), it regenerates them
+  (`codemap --write`) in place and the row still FAILs ("regenerated N derived file(s): commit docs/codemap and rerun"),
+  because what is committed is what merges. A rerun without committing FAILs too: when the gate reads the working
+  checkout, any uncommitted change under docs/codemap fails the row. A checkout on `main` is never rewritten, and any
+  other head fails and prints the one-line fix. The check runs in a thread whose file writes are atomic (rename); the
+  gate joins it on every exit path and bounds its wait by the wall. A missing or obsolete description, flow or figure citation, or stale
+  size evidence is never drift. `codemap --check` still never writes; `gate codemap --fix-drift` is the same
+  step by hand, and `--write` now lists every missing description, as `--check` does.
 
 ## What runs
 
