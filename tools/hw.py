@@ -314,7 +314,76 @@ TICKET_ID = re.compile(r'(\d{1,4})[a-z]?[-_]')
 HK_CMDS = ('health', 'state', 'release', 'keep', 'inflight')
 
 
-BANNED_DEFAULTS = DS.BANNED_BUILDS                 # #71 M1: builds that must never be the standing default (t215p: pre-migration, boot-looped 11-29, #72)
+OPEN_FILE, OPEN_MAX_AGE = 'open_tickets.txt', 3 * 86400.0   # #110 S8: agent/open_tickets.txt, written by the PM: "# written <ISO time>", then one open issue number per line
+MOCK_MARK = 'hw_mock_agent'                                  # #110 S2: the tests' mock agent dirs carry this file (MockAgent / tmpdir() write it)
+REAL_AGENT_FILES = ('config.json', 'bridge_token.txt', 'supervisor.lock')   # files only the real PC agent / bridge dir has: a dir with one is never a mock
+OUTSIDE_OK = ('assumptions', 'log', 'inflight', 'lease', 'console-up')   # #110 S2: read-only status / lease-file commands that run outside a job (state and health send mailbox commands: job only)
+_JOBOK = {}                                                  # (agent dir, job id) -> time it was last seen running
+
+
+def mock_agent_dir():
+    """#110 S2: True for a test's mock agent dir: the marker file is there AND none of the real agent's own files are. The real dir (config.json,
+    bridge_token.txt, supervisor.lock) can therefore never be one, whatever is written into it; a dir someone makes up has no agent behind it."""
+    return os.path.isfile(P(MOCK_MARK)) and not any(os.path.exists(P(f)) for f in REAL_AGENT_FILES)
+
+
+def in_bridge_job(now=None):
+    """#110 S2: this process runs inside a job the bridge started: HW_JOB_ID + HW_JOB_END in the env, the end not passed, and the bridge's own status file
+    jobs/<id>.status.json says 'running' (the bridge writes it before it spawns the job): setting the two variables by hand is not enough"""
+    jid, end = os.environ.get('HW_JOB_ID'), os.environ.get('HW_JOB_END')
+    now = now or time.time()
+    if not jid or not end or not re.fullmatch(r'[A-Za-z0-9._-]+', jid): return False
+    try:
+        if float(end) <= now: return False
+    except ValueError: return False
+    if now - _JOBOK.get((AG, jid), -1e9) < 20: return True
+    try: st = read_json(P('jobs', jid + '.status.json'), 0.3)
+    except (OSError, ValueError): return False
+    if not (isinstance(st, dict) and st.get('state') == 'running'): return False
+    _JOBOK[(AG, jid)] = now; return True
+
+
+def need_job(what):
+    """#110 S2: NotSent unless a bridge job runs this (or the dir is a test's mock agent): console time is only spent in jobs, which are charged to a ticket"""
+    if mock_agent_dir() or in_bridge_job(): return
+    raise NotSent('not sent: %s touches the console outside a bridge job (D-proc-88, #110): write agent/jobs/<ticket>-<name>.json (see tools/measure/hw_cmds_job.py); '
+                  'only %s run outside one' % (what, ' / '.join(OUTSIDE_OK)))
+
+
+def open_tickets(path=None, now=None):
+    """#110 S8: the set of open issue numbers from agent/open_tickets.txt; NotSent when it is missing, unreadable, has no "# written <ISO time>" first
+    line, is older than 3 days (by that line) or dated in the future: the PM refreshes it"""
+    path, now = path or P(OPEN_FILE), now or time.time(); fix = 'the PM must refresh %s (`gh issue list --state open`: "# written <ISO time>", then one number per line)' % OPEN_FILE
+    try:
+        with open(path, encoding='utf-8') as f: lines = f.read().splitlines()
+    except OSError as e: raise NotSent('not sent: %s is missing or unreadable (%s): %s' % (OPEN_FILE, e.__class__.__name__, fix))
+    m = re.fullmatch(r'#\s*written\s+(\S+)\s*', lines[0]) if lines else None
+    try:
+        from datetime import datetime
+        dt = datetime.fromisoformat(m.group(1).replace('Z', '+00:00'))
+        t = dt.timestamp()
+    except (AttributeError, ValueError): raise NotSent('not sent: %s has no "# written <ISO time>" first line: %s' % (OPEN_FILE, fix))
+    if dt.tzinfo is None: raise NotSent('not sent: %s header time %r has no Z or UTC offset (e.g. 2026-11-30T04:46:27-06:00 or ...Z): %s' % (OPEN_FILE, m.group(1), fix))
+    if t > now + 3600: raise NotSent('not sent: %s is dated in the future (%s): %s' % (OPEN_FILE, m.group(1), fix))
+    if now - t > OPEN_MAX_AGE: raise NotSent('not sent: %s was written %.1f days ago (more than 3): %s' % (OPEN_FILE, (now - t) / 86400, fix))
+    out = set()
+    for n, l in enumerate(lines[1:], 2):
+        l = l.strip()
+        if not l or l.startswith('#'): continue
+        if not re.fullmatch(r'\d{1,5}', l): raise NotSent('not sent: %s line %d %r is not an issue number' % (OPEN_FILE, n, l[:40]))
+        out.add(int(l))
+    return out
+
+
+def ticket_gate(ticket, path=None, now=None):
+    """#110 S8: a job's ticket ('hk' excepted: its own rule is job_ticket) must be a real, open issue: not 0, not a number the list does not have"""
+    if ticket == 'hk': return
+    if not isinstance(ticket, int) or isinstance(ticket, bool) or ticket < 1: raise NotSent('not sent: ticket %r is not an issue number (D-proc-88, #110)' % (ticket,))
+    if ticket not in open_tickets(path, now):
+        raise NotSent('not sent: #%d is not in the open-issue list %s (D-proc-88, #110): a job is charged to an open issue; the PM refreshes the list when one is opened' % (ticket, OPEN_FILE))
+
+
+BANNED_DEFAULTS = DS.BANNED_BUILDS                # #71 M1: builds that must never be the standing default (t215p: pre-migration, boot-looped 11-29, #72)
 
 
 def budget_config(path=None):
@@ -961,6 +1030,7 @@ def _agent1(cmd, wait=30, resumable=False, io_s=0.0, **a):
     if DRY is not None:
         CALLS.append(line); print('DRY ' + line, file=sys.stderr); r = DRY.cmd(dict(a, cmd=cmd))
     else:
+        need_job('agent ' + cmd)                        # #110 S2: the one place a command is written to the mailbox
         allow = wait * TS + MAILBOX_S + io_s
         need((wait * TS + io_s) / TS)
         if not resumable and DEADLINE and time.time() + allow > DEADLINE:
@@ -4681,6 +4751,7 @@ def main(argv=None):
         if flags.get('--dry-run'):
             if 'HW_TIME_SCALE' not in os.environ: TS = 0.01
             DRY = sim_from(flags.get('--assume'))
+        elif sub not in OUTSIDE_OK: need_job(sub)         # #110 S2: refused before anything else (the mailbox write checks again)
         out = {'ok': True, 'result': run(sub, a, flags)}
     except ConsoleDown as e: out = {'ok': False, 'console_down': True, 'error': str(e)}
     except Pending as e: out = {'ok': False, 'pending': True, 'sent': True, 'error': str(e)}
