@@ -214,17 +214,28 @@ mod tests {
         let d = tmp("wait");
         let p = d.join("sub/gate.lock");
         let first = acquire(&p, "first", &mut |_| {}).unwrap();
-        assert!(first.waited < Duration::from_secs(1));
+        assert!(first.waited < Duration::from_secs(30), "an uncontended take waited: {:?}", first.waited);
         let p2 = p.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let dropped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = dropped.clone();
         let th = std::thread::spawn(move || {
             let mut said = Vec::new();
-            let held = acquire(&p2, "second", &mut |l| said.push(l.to_owned())).unwrap();
-            (held.waited, said)
+            let held = acquire(&p2, "second", &mut |l| {
+                said.push(l.to_owned());
+                let _ = tx.send(());
+            })
+            .unwrap();
+            (held.waited, said, flag.load(std::sync::atomic::Ordering::SeqCst))
         });
-        sleep(Duration::from_millis(700));
+        // #73: release only once the second taker has said it is waiting (not after a fixed sleep a loaded PC can overrun), and
+        // judge the decision (it took the lock only after the drop), not an elapsed time
+        rx.recv_timeout(Duration::from_secs(60)).expect("the second taker never reported waiting");
+        dropped.store(true, std::sync::atomic::Ordering::SeqCst);
         drop(first);
-        let (waited, said) = th.join().unwrap();
-        assert!(waited >= Duration::from_millis(600), "{waited:?}");
+        let (waited, said, after_drop) = th.join().unwrap();
+        assert!(after_drop, "the second taker had the lock before the first dropped");
+        assert!(!waited.is_zero(), "{waited:?}");
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(said[0].contains("first, pid"), "the waiter names the holder: {said:?}");
         let _ = std::fs::remove_dir_all(d);
