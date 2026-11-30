@@ -77,7 +77,7 @@ More: [Module controls and context](../../../docs/modules/dev.md).
 - ini_extra_load: 186 lines, 39 branches (threshold 120 lines / 20 branches)
 - telem_frame: 59 lines, 38 branches (threshold 120 lines / 20 branches)
 - 19 buffers with unknown size
-- 28 hooks without named containing stock functions
+- 20 hooks without named containing stock functions
 - 3 rules with no check
 
 ## Technique
