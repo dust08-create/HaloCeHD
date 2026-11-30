@@ -21,7 +21,7 @@ Shared stats/ini/screenshot assembly is included under its actual build conditio
 
 ## Entry points and who calls them
 
-`occ.c` conditionally includes telemetry, burst, T0d and profiler support; assembly calls `tl_*`/`telem_*` frame/command entries.
+`occ.c` conditionally includes telemetry, burst, T0d and profiler support; assembly calls `tl_*`/`telem_*` frame/command entries. `telem_relaunch_arm` (the crash catcher's relaunch) leaves the boot guard's crash mark through `hg_crashed` when it runs at PASSIVE (#150; the `E X` DPC path does not).
 `fr_enter/exit`, `fr_frame` and `fr_load` publish breadcrumbs without GPU/disk work in the heartbeat (`src/dev/fr.c`).
 `prof_isr` samples instruction addresses; host `tools/prof_attr.py` and `tools/fr_view.py` interpret captures.
 `cm_frame` (TELEM) runs once per Present from `present_hook` after D3D Present; `popts_hotkey` (`src/asm/41_clear.asm`, gpu module) sets `cm_req` on BACK + L3 and `st_tags_dbg` (`src/asm/61_stats.asm`) shows `cm_on` (`src/dev/camo.c`).

@@ -3078,6 +3078,7 @@ telem_net_tick	tl_recplay_update
 telem_net_tick	tl_self_prep
 telem_net_tick	tl_socket_open
 telem_net_tick	tl_ticks
+telem_relaunch_arm	hg_crashed
 telem_relaunch_arm	kx_export
 telem_window	tl_rec
 tex_filter_hook	tf_eligible

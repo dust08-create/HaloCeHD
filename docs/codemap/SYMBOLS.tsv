@@ -648,17 +648,17 @@ tl_kbc_arm	func	src/dev/telem.c	1227	-
 tl_kbc_tick	func	src/dev/telem.c	1259	a 'K' report once the PC is heard; the record is cleared when both are done
 tl_self_prep	func	src/dev/telem.c	1298	-
 telem_relaunch_arm	func	src/dev/telem.c	1303	1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off)
-cbsp_call	func	src/dev/telem.c	1318	-
-cbsp_scall	func	src/dev/telem.c	1327	-
-cbsp_rnd	func	src/dev/telem.c	1335	-
-cbsp_selftest	func	src/dev/telem.c	1336	-
-telem_net_tick	func	src/dev/telem.c	1389	-
-telem_frame	func	src/dev/telem.c	1439	per frame, from gov_frame (same arguments)
-telem_window	func	src/dev/telem.c	1500	at a window close, after gov_frame decided (called from the gov_frame wrapper)
-nm_bucket	func	src/dev/telem.c	1524	-
-nm_acc	func	src/dev/telem.c	1540	-
-nm_racc	func	src/dev/telem.c	1546	-
-tu_acc	func	src/dev/telem.c	1554	-
+cbsp_call	func	src/dev/telem.c	1319	-
+cbsp_scall	func	src/dev/telem.c	1328	-
+cbsp_rnd	func	src/dev/telem.c	1336	-
+cbsp_selftest	func	src/dev/telem.c	1337	-
+telem_net_tick	func	src/dev/telem.c	1390	-
+telem_frame	func	src/dev/telem.c	1440	per frame, from gov_frame (same arguments)
+telem_window	func	src/dev/telem.c	1501	at a window close, after gov_frame decided (called from the gov_frame wrapper)
+nm_bucket	func	src/dev/telem.c	1525	-
+nm_acc	func	src/dev/telem.c	1541	-
+nm_racc	func	src/dev/telem.c	1547	-
+tu_acc	func	src/dev/telem.c	1555	-
 t163_wlog	func	src/dev/trap163.c	52	-
 t163_newest	func	src/dev/trap163.c	59	the newest logged write among sites [lo, hi] (and 7, the forced cluster, for the cluster sites): its site, 0 = none
 t163_count	func	src/dev/trap163.c	66	-
@@ -1750,10 +1750,10 @@ run_site	py	tests/emu_gpu.py	1321	-
 cost_ceiling	py	tests/emu_gpu.py	1360	-
 check	py	tests/emu_hang.py	23	-
 Boot	py	tests/emu_hang.py	36	-
-mark_crash	py	tests/emu_hang.py	122	-
-flag_writes	py	tests/emu_hang.py	130	-
-kx_run	py	tests/emu_hang.py	203	-
-st	py	tests/emu_hang.py	269	-
+mark_crash	py	tests/emu_hang.py	123	-
+flag_writes	py	tests/emu_hang.py	137	-
+kx_run	py	tests/emu_hang.py	215	-
+st	py	tests/emu_hang.py	281	-
 _ic	py	tests/emu_hyb.py	43	-
 halo_cur	py	tests/emu_hyb.py	44	-
 wb	py	tests/emu_hyb.py	51	-
@@ -1998,8 +1998,8 @@ crash_case	py	tests/emu_playtest.py	387	-
 rdtsc_hook	py	tests/emu_playtest.py	399	-
 invalid	py	tests/emu_playtest.py	416	-
 entry	py	tests/emu_playtest.py	422	-
-count	py	tests/emu_playtest.py	531	-
-cost	py	tests/emu_playtest.py	532	-
+count	py	tests/emu_playtest.py	528	-
+cost	py	tests/emu_playtest.py	529	-
 check	py	tests/emu_prof.py	16	-
 rd	py	tests/emu_prof.py	22	-
 wr	py	tests/emu_prof.py	23	-
