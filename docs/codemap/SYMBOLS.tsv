@@ -458,46 +458,50 @@ hg_tick	func	src/dev/hang.c	133	asm dbg_present_tick (game thread, every Present
 hg_planned	func	src/dev/hang.c	139	asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread)
 hg_dpc_entry	func	src/dev/hang.c	145	KDPC DeferredRoutine (DISPATCH level), once a second
 hg_stop	func	src/dev/hang.c	160	asm telem_kexec (before a quick reboot: the kernel survives it, the timer object in this image does not)
-m64_kb_of	func	src/dev/mem64.c	57	-
-m64_round	func	src/dev/mem64.c	58	-
-m64_cex	func	src/dev/mem64.c	59	-
-m64_kfree	func	src/dev/mem64.c	64	-
-m64_query	func	src/dev/mem64.c	66	-
-m64_target	func	src/dev/mem64.c	74	the wall target in chunks: (total - budget) pages minus the dev pages, rounded UP (the game never sees more than the budget)
-m64_take	func	src/dev/mem64.c	82	-
-m64_publish	func	src/dev/mem64.c	88	-
-m64_balance	func	src/dev/mem64.c	105	bring the wall to its target; never re-entered (a DPC-level allocation during a balance just waits for the next one)
-m64_is_dev	func	src/dev/mem64.c	117	fr_*_alloc: is the allocation being made now dev memory? (sampled before the wrapper's own dev scope opens)
-m64_account	func	src/dev/mem64.c	119	fr_*_alloc / fr_*_free: dev bytes about to be allocated (+) or just freed (-), workload bytes for the counters
-m64_failed	func	src/dev/mem64.c	126	-
-m64_fail	func	src/dev/mem64.c	129	counting import wrappers (the wall up, or m64_count: the allocation ledger)
-m64_irq_off	func	src/dev/mem64.c	148	-
-m64_irq_on	func	src/dev/mem64.c	149	-
-m64_cls	func	src/dev/mem64.c	150	-
-m64_led	func	src/dev/mem64.c	151	-
-m64_h	func	src/dev/mem64.c	161	-
-m64_track	func	src/dev/mem64.c	162	-
-m64_untrack	func	src/dev/mem64.c	177	-
-m64_lowwater	func	src/dev/mem64.c	190	the low-water: AvailablePages after every allocation (the wall's 30-frame sample keeps running beside it)
-m64_w_cex	func	src/dev/mem64.c	197	-
-m64_w_contig	func	src/dev/mem64.c	204	-
-m64_w_pool	func	src/dev/mem64.c	211	-
-m64_vr_find	func	src/dev/mem64.c	218	-
-m64_w_vm	func	src/dev/mem64.c	224	-
-m64_free_note	func	src/dev/mem64.c	244	-
-m64_w_free_contig	func	src/dev/mem64.c	245	-
-m64_w_free_pool	func	src/dev/mem64.c	246	-
-m64_w_free_vm	func	src/dev/mem64.c	247	-
-m64_hook_slots	func	src/dev/mem64.c	268	one pass, idempotent: m64_orig[] = the kernel's targets (0: contigEx, 1: contig, 2: pool, 3: vm, 4/5/6: the frees)
-m64_largest	func	src/dev/mem64.c	282	the largest contiguous block a caller could get now (binary search to 64 KB, each try freed at once); dev CPU
-m64_sample	func	src/dev/mem64.c	293	-
-m64_frame	func	src/dev/mem64.c	307	fr_frame (every Present): rebalance (a skipped one catches up) + a sample every 30 frames, the probe every m64_probe
-m64_kbc	func	src/dev/mem64.c	315	tl_kbc_arm: the KBC page wants a fixed physical page that may be in the wall: hand that chunk back (the 4 KB page is dev)
-m64_kbc_done	func	src/dev/mem64.c	323	-
-m64_total_pages	func	src/dev/mem64.c	325	seam.c se_budget and every other RAM-size decision: the budget's pages while the wall is up
-m64_boot	func	src/dev/mem64.c	331	-
-m64_boot_wall	func	src/dev/mem64.c	337	-
-m64_ini_put	func	src/dev/mem64.c	357	ini save (asm ini_save, TELEM + FLIGHTREC): the mem64 lines while the request stands; returns the bytes written
+m64_kb_of	func	src/dev/mem64.c	60	-
+m64_round	func	src/dev/mem64.c	61	-
+m64_cex	func	src/dev/mem64.c	62	-
+m64_kfree	func	src/dev/mem64.c	67	-
+m64_query	func	src/dev/mem64.c	69	-
+m64_target	func	src/dev/mem64.c	77	the wall target in chunks: (total - budget) pages minus the dev pages, rounded UP (the game never sees more than the budget)
+m64_take	func	src/dev/mem64.c	85	-
+m64_publish	func	src/dev/mem64.c	91	-
+m64_balance	func	src/dev/mem64.c	108	bring the wall to its target; never re-entered (a DPC-level allocation during a balance just waits for the next one)
+m64_is_dev	func	src/dev/mem64.c	120	fr_*_alloc: is the allocation being made now dev memory? (sampled before the wrapper's own dev scope opens)
+m64_account	func	src/dev/mem64.c	122	fr_*_alloc / fr_*_free: dev bytes about to be allocated (+) or just freed (-), workload bytes for the counters
+m64_failed	func	src/dev/mem64.c	129	-
+m64_fail	func	src/dev/mem64.c	132	counting import wrappers (the wall up, or m64_count: the allocation ledger)
+m64_irq_off	func	src/dev/mem64.c	151	-
+m64_irq_on	func	src/dev/mem64.c	152	-
+m64_cls	func	src/dev/mem64.c	153	-
+m64_led	func	src/dev/mem64.c	154	-
+m64_h	func	src/dev/mem64.c	164	-
+m64_probed	func	src/dev/mem64.c	165	-
+m64_track	func	src/dev/mem64.c	166	-
+m64_untrack	func	src/dev/mem64.c	179	-
+m64_lowwater	func	src/dev/mem64.c	196	the low-water: AvailablePages after every allocation (the wall's 30-frame sample keeps running beside it)
+m64_w_cex	func	src/dev/mem64.c	203	-
+m64_w_contig	func	src/dev/mem64.c	210	-
+m64_w_pool	func	src/dev/mem64.c	217	-
+m64_vr_find	func	src/dev/mem64.c	224	-
+m64_w_vm	func	src/dev/mem64.c	230	-
+m64_free_note	func	src/dev/mem64.c	250	-
+m64_w_free_contig	func	src/dev/mem64.c	251	-
+m64_w_free_pool	func	src/dev/mem64.c	252	-
+m64_w_free_vm	func	src/dev/mem64.c	253	-
+m64_w_pool_tag	func	src/dev/mem64.c	273	-
+m64_w_sys	func	src/dev/mem64.c	280	-
+m64_w_free_sys	func	src/dev/mem64.c	287	-
+m64_hook_slots	func	src/dev/mem64.c	289	one pass, idempotent: m64_orig[] = the kernel's targets (0: contigEx, 1: contig, 2: pool, 3: vm, 4/5/6: the frees)
+m64_largest	func	src/dev/mem64.c	303	the largest contiguous block a caller could get now (binary search to 64 KB, each try freed at once); dev CPU
+m64_sample	func	src/dev/mem64.c	314	-
+m64_frame	func	src/dev/mem64.c	328	fr_frame (every Present): rebalance (a skipped one catches up) + a sample every 30 frames, the probe every m64_probe
+m64_kbc	func	src/dev/mem64.c	336	tl_kbc_arm: the KBC page wants a fixed physical page that may be in the wall: hand that chunk back (the 4 KB page is dev)
+m64_kbc_done	func	src/dev/mem64.c	344	-
+m64_total_pages	func	src/dev/mem64.c	346	seam.c se_budget and every other RAM-size decision: the budget's pages while the wall is up
+m64_boot	func	src/dev/mem64.c	352	-
+m64_boot_wall	func	src/dev/mem64.c	358	-
+m64_ini_put	func	src/dev/mem64.c	378	ini save (asm ini_save, TELEM + FLIGHTREC): the mem64 lines while the request stands; returns the bytes written
 hs_glin	func	src/dev/occ_hyb.c	86	-
 hs_record	func	src/dev/occ_hyb.c	97	-
 hs_fill	func	src/dev/occ_hyb.c	106	2 = patched but GET reached the margin meanwhile (the race may be lost: the caller submits elsewhere too)
@@ -1806,20 +1810,20 @@ check	py	tests/emu_mem64.py	16	-
 Kernel	py	tests/emu_mem64.py	25	-
 slot	py	tests/emu_mem64.py	56	-
 vm	py	tests/emu_mem64.py	65	-
-mmq	py	tests/emu_mem64.py	69	-
-rd	py	tests/emu_mem64.py	73	-
-wr	py	tests/emu_mem64.py	74	-
-cfn	py	tests/emu_mem64.py	75	-
-boot	py	tests/emu_mem64.py	77	-
-st	py	tests/emu_mem64.py	83	-
-held_pages	py	tests/emu_mem64.py	84	-
-game_seen	py	tests/emu_mem64.py	85	-
-lg	py	tests/emu_mem64.py	103	-
-live	py	tests/emu_mem64.py	104	-
-peak	py	tests/emu_mem64.py	105	-
-stock_call	py	tests/emu_mem64.py	107	-
-vmcall	py	tests/emu_mem64.py	142	-
-setvm	py	tests/emu_mem64.py	143	-
+mmq	py	tests/emu_mem64.py	73	-
+rd	py	tests/emu_mem64.py	77	-
+wr	py	tests/emu_mem64.py	78	-
+cfn	py	tests/emu_mem64.py	79	-
+boot	py	tests/emu_mem64.py	81	-
+st	py	tests/emu_mem64.py	87	-
+held_pages	py	tests/emu_mem64.py	88	-
+game_seen	py	tests/emu_mem64.py	89	-
+lg	py	tests/emu_mem64.py	107	-
+live	py	tests/emu_mem64.py	108	-
+peak	py	tests/emu_mem64.py	109	-
+stock_call	py	tests/emu_mem64.py	111	-
+vmcall	py	tests/emu_mem64.py	146	-
+setvm	py	tests/emu_mem64.py	147	-
 w32	py	tests/emu_menu.py	30	-
 r32	py	tests/emu_menu.py	31	-
 r16	py	tests/emu_menu.py	32	-

@@ -21,7 +21,7 @@ Release cave: <span title="8326 bytes">8.13 KB</span> (includes alignment).
 - `loading_override_tick` — loading_override_tick: requests the loading-screen display mode when loading starts so the enlarged gameplay buffers do not consume loading memory (src/asm/51_fb_pool.asm:181)
 - `mm_put` — mm_put: returns a batch grant at the end of the shadow walk (src/gpu_arena.c:534)
 - `mm_q_live` — mm_q_live: reports whether the quarter target holds a live mirror image at this window&#x27;s shadow pass, read from Halo&#x27;s own window data (src/gpu_arena.c:312)
-- 67 more supporting routines; request `--card memory --routine NAME` for a contract.
+- 71 more supporting routines; request `--card memory --routine NAME` for a contract.
 
 ## Hooks
 
@@ -47,7 +47,7 @@ Called by: build (3), culler (1), dev (15), frame (3), gpu (10), shadows (10).
 - `m64_vr_com`: <span title="768 bytes">768 B</span>; static in the cave
 - `m64_vr_size`: <span title="768 bytes">768 B</span>; static in the cave
 - `mm_ix`: <span title="512 bytes">512 B</span>; static in the cave
-- `m64_lg`: <span title="128 bytes">128 B</span>; static in the cave
+- `m64_lg`: <span title="160 bytes">160 B</span>; static in the cave
 - `m64_st`: <span title="128 bytes">128 B</span>; static in the cave
 - `mm_st`: <span title="124 bytes">124 B</span>; static in the cave
 - `ar_lay`: <span title="60 bytes">60 B</span>; static in the cave
@@ -56,9 +56,9 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 ## Knobs (source defaults)
 
 - `arena_on=0 (C zero initialization)` (src/gpu_arena.c:68)
-- `m64_fbkb=0 (C zero initialization)` (src/dev/mem64.c:48)
-- `m64_kb=65536u` (src/dev/mem64.c:48)
-- `m64_probe=600u` (src/dev/mem64.c:48)
+- `m64_fbkb=0 (C zero initialization)` (src/dev/mem64.c:51)
+- `m64_kb=65536u` (src/dev/mem64.c:51)
+- `m64_probe=600u` (src/dev/mem64.c:51)
 
 ## Rules and check status
 
