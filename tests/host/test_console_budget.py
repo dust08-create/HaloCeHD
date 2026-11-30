@@ -287,6 +287,59 @@ class BridgeBudget(unittest.TestCase):
         self.assertTrue(s['id'].startswith('071-')); self.assertEqual(hw.job_ticket(s['id']), 71)
 
 
+class BridgeCleanLease(unittest.TestCase):
+    """D-proc-97 (#145): the bridge's own release. A job that ends holding the lease (it failed, it was killed, it forgot) is released by the bridge through
+    the real `hw.py release_job` into the same clean hand-back: the console (the real hw.Sim behind MiniAgent) is on the ui map with one player, the pads
+    off; a console that cannot be cleaned sets status['clean_failed'] (the PM hook's field) whatever rc says. The job is a real process, the bridge is real."""
+    LEAK = '/'.join(('tools', 'measure', 'leak.py'))
+
+    def setUp(self):
+        self.t = Path(tempfile.mkdtemp()); self.ag = self.t / 'agent'; self.mod = self.t / 'mod'
+        for d in ('jobs', 'inbox', 'done'): (self.ag / d).mkdir(parents=True)
+        (self.mod / 'tools' / 'measure').mkdir(parents=True); (self.mod / 'docs').mkdir()
+        for f in ('hw.py', 'deploy_safety.py'): shutil.copy(ROOT / 'tools' / f, self.mod / 'tools' / f)
+        (self.ag / 'bridge_token.txt').write_text('tok')
+        from datetime import datetime
+        (self.ag / hw.OPEN_FILE).write_text('# written %s\n71\n' % datetime.now().astimezone().isoformat(timespec='seconds'))
+        (self.mod / 'tools' / 'measure' / 'leak.py').write_text(
+            'import os, sys\nsys.path.insert(0, %r)\nimport hw\nhw.acquire("pm", "leak", ttl=600)\nprint("job: lease taken, exiting without a release", flush=True)\nsys.exit(int(sys.argv[1]))\n'
+            % str(self.mod / 'tools'))
+        self.p = [mock.patch.object(hw, 'AG', str(self.ag)), mock.patch.object(hw, 'BUDGET_FILE', str(self.mod / 'docs' / 'console_budget.tsv')),
+                  mock.patch.object(hw, 'TS', 0.02), mock.patch.object(hw, 'MAILBOX_S', 3.0),
+                  mock.patch.dict(os.environ, {'HW_TIME_SCALE': '0.02', 'HW_MAILBOX_S': '3', 'HW_SYMS': 'telem_vp=0x3F1000'})]   # (HW_SYMS: the Sim's symbol, for the release_job child)
+        for p in self.p: p.start()
+        self.b = hw_bridge.Bridge(self.ag, self.mod)
+        self.agent = MiniAgent(str(self.ag)); self.addCleanup(setattr, self.agent, 'stop', True)
+
+    def tearDown(self):
+        self.b.close()
+        for p in self.p: p.stop()
+
+    def run_job(self, job, rc):
+        hw_bridge.write(self.ag / 'jobs' / (job + '.json'), {'owner': 'pm', 'script': self.LEAK, 'args': [str(rc)]})
+        self.b.scan(); self.b.run_one()
+        return hw_bridge.read(self.ag / 'jobs' / (job + '.status.json'))
+
+    def test_a_failed_job_that_kept_the_lease_is_released_clean_by_the_bridge(self):
+        s = self.run_job('071-a', 1)
+        self.assertEqual((s['state'], s['rc']), ('failed', 1)); self.assertNotIn('clean_failed', s, s)
+        self.assertTrue(hw.lease_status()['free'])                                                 # the bridge released it
+        self.assertEqual((self.agent.sim.screen, self.agent.sim.map, self.agent.sim.players), ('menu', 'ui', 1))
+        self.assertIn('load_map', self.agent.seen); self.assertIn('release_job', (self.ag / 'jobs' / '071-a.log').read_text())
+
+    def test_a_clean_console_costs_the_bridge_only_the_lease_check(self):
+        self.agent.sim.screen = 'menu'; self.agent.sim.map = 'ui'; self.agent.sim.unspawn()
+        s = self.run_job('071-b', 0)
+        self.assertNotIn('clean_failed', s); self.assertTrue(hw.lease_status()['free']); self.assertNotIn('load_map', self.agent.seen)
+
+    def test_a_console_that_cannot_be_cleaned_sets_clean_failed_even_at_rc_0(self):
+        self.agent.sim.load_refused = True
+        s = self.run_job('071-c', 0)
+        self.assertEqual((s['state'], s['rc']), ('done', 0)); self.assertIn('CLEAN_FAILED', s['clean_failed'])
+        self.assertTrue(hw.lease_status()['free']); self.assertIn('CLEAN_FAILED', (self.ag / 'jobs' / '071-c.log').read_text())
+        self.assertTrue(any(l.get('CLEAN_FAILED') for l in (json.loads(x) for x in (self.ag / 'bridge.log').read_text().splitlines())))
+
+
 class MiniAgent:
     """the PC agent's side of the mailbox for the CLI tests: status.json and one answer per inbox command, the console being the real hw.Sim.
     `seen` lists the commands that reached the mailbox, in order."""
