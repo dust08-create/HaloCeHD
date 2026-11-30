@@ -70,7 +70,12 @@ fn a_killed_holder_frees_the_lock() {
 }
 
 fn git(dir: &Path, args: &[&str]) {
-    let st = Command::new("git").args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]).args(args).current_dir(dir).status().expect("git");
+    let st = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .expect("git");
     assert!(st.success(), "git {args:?}");
 }
 
@@ -109,11 +114,20 @@ fn a_gate_run_waits_for_the_lock_and_its_wall_starts_after_it() {
     let lock = d.join("gate.lock");
     let holder = with_lock(&lock, "sleep 2");
     std::thread::sleep(Duration::from_millis(400));
-    let out = Command::new(GATE).args(["--no-builds", "--base", "HEAD", "--head", "HEAD"]).current_dir(&d).env("GATE_LOCK", &lock).output().expect("gate");
+    let out = Command::new(GATE)
+        .args(["--no-builds", "--base", "HEAD", "--head", "HEAD"])
+        .current_dir(&d)
+        .env("GATE_LOCK", &lock)
+        .output()
+        .expect("gate");
     let _ = holder.wait_with_output();
     let so = text(&out.stdout);
     assert!(so.contains("waiting for the gate lock"), "{so}");
-    let waited: f64 = so.lines().find_map(|l| l.strip_prefix("gate: lock wait ")).and_then(|l| l.split(' ').next()?.parse().ok()).expect("lock wait line");
+    let waited: f64 = so
+        .lines()
+        .find_map(|l| l.strip_prefix("gate: lock wait "))
+        .and_then(|l| l.split(' ').next()?.parse().ok())
+        .expect("lock wait line");
     assert!((1.0..4.0).contains(&waited), "{waited}\n{so}");
     // the summary reports the wall from the lock and the wait apart; the wall does not include the 2 s wait
     let summary = so.lines().find(|l| l.contains("from the lock (limit")).expect("summary line");

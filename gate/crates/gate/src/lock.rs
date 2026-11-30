@@ -69,10 +69,17 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
             Ok(()) => break,
             Err(TryLockError::WouldBlock) => {
                 if last_report.is_none_or(|t| t.elapsed() >= REPORT_EVERY) {
+                    // the holder writes its name just after taking the lock: give it a moment before naming "someone"
                     let h = holder(&mut file);
-                    let by = if h.is_empty() { "another gate run".to_owned() } else { h };
-                    say(&format!("waiting for the gate lock {} ({by}); waited {:.0} s so far", path.display(), t0.elapsed().as_secs_f64()));
-                    last_report = Some(Instant::now());
+                    if !h.is_empty() || t0.elapsed() >= Duration::from_millis(500) {
+                        let by = if h.is_empty() { "another gate run".to_owned() } else { h };
+                        say(&format!(
+                            "waiting for the gate lock {} ({by}); waited {:.0} s so far",
+                            path.display(),
+                            t0.elapsed().as_secs_f64()
+                        ));
+                        last_report = Some(Instant::now());
+                    }
                 }
                 sleep(POLL);
             }
@@ -81,7 +88,11 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
     }
     let waited = t0.elapsed();
     // the lock is ours: say who we are for the next waiter (best effort; the lock, not this text, is the truth)
-    let note = format!("{who}, pid {}, since unix {}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
+    let note = format!(
+        "{who}, pid {}, since unix {}",
+        std::process::id(),
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+    );
     if file.set_len(0).is_ok() && file.seek(SeekFrom::Start(0)).is_ok() {
         let _ = file.write_all(note.as_bytes());
     }
@@ -90,7 +101,6 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
 
 /// `gate with-lock [--] CMD ARGS...`: runs a command under the gate lock, for scripts that time gate jobs (a timing taken
 /// while a gate runs measures the gate). Prints the wait on stderr, exits with the command's status.
-#[must_use]
 pub fn with_lock_cmd(args: &[String], fallback_dir: &Path) -> std::process::ExitCode {
     let cmd = args.strip_prefix(&["--".to_owned()]).unwrap_or(args);
     let Some((prog, rest)) = cmd.split_first() else {

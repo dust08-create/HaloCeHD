@@ -63,7 +63,8 @@ pub fn load(root: &Path) -> Result<Data, String> {
     let items = descr::inventory(&ix)?;
     let (descs, at) = descr::read(root)?;
     // every missing description at once (page_data stops at the first), as `--check` lists them
-    let missing: Vec<String> = items.list.iter().filter(|i| !at.contains_key(&i.id)).map(|i| format!("missing description: {}", i.id)).collect();
+    let missing: Vec<String> =
+        items.list.iter().filter(|i| !at.contains_key(&i.id)).map(|i| format!("missing description: {}", i.id)).collect();
     if !missing.is_empty() {
         return Err(format!("{} description(s) missing from docs/codemap/descriptions.tsv:\n  {}", missing.len(), missing.join("\n  ")));
     }
@@ -370,7 +371,10 @@ pub fn fix_drift(root: &Path) -> Outcome {
     match write_all(root) {
         Ok(wrote) => {
             let mut o = check(root);
-            let mut lines = vec![format!("codemap: derived files were out of date (line numbers moved); regenerated {} file(s), commit them:", wrote.len())];
+            let mut lines = vec![format!(
+                "codemap: derived files were out of date (line numbers moved); regenerated {} file(s), commit them:",
+                wrote.len()
+            )];
             lines.extend(wrote.iter().map(|w| format!("  wrote {w}")));
             lines.append(&mut o.lines);
             o.lines = lines;
