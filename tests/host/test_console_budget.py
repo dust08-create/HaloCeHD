@@ -2,9 +2,12 @@
 tools/hw.py batched_u32s. A fake hw_log.jsonl and agent folder in a temp dir; no console, no agent."""
 import json
 import os
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -12,8 +15,10 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hw
 import hw_bridge
+import test_deploy_safety as tds                     # (its fake console and agent wiring, for the #111 release test; module alias: its tests are not collected here)
 
 MIN = 60.0
 NAP = '/'.join(('tools', 'measure', 'nap.py'))              # (a temp mod's script, built so refcheck does not read it as a tree path)
@@ -282,16 +287,44 @@ class BridgeBudget(unittest.TestCase):
         self.assertTrue(s['id'].startswith('071-')); self.assertEqual(hw.job_ticket(s['id']), 71)
 
 
-class OutsideJob(unittest.TestCase):
-    """#110 S2: console commands only inside a bridge job. Real paths: the real hw.agent mailbox write and the real hw.py CLI against a dir that
-    looks like the real agent dir (bridge_token.txt); nothing is stubbed but the lease check after the gate (need) and the clock limits"""
+class MiniAgent:
+    """the PC agent's side of the mailbox for the CLI tests: status.json and one answer per inbox command, the console being the real hw.Sim.
+    `seen` lists the commands that reached the mailbox, in order."""
+    def __init__(self, ag):
+        self.ag, self.seen, self.stop = ag, [], False
+        self.sim = hw.Sim('game', 'b30')
+        for f in (self.publish, self.answer): threading.Thread(target=f, daemon=True).start()
+        end = time.time() + 5
+        while not os.path.exists(os.path.join(ag, 'status.json')) and time.time() < end: time.sleep(0.01)
+
+    def publish(self):
+        st = os.path.join(self.ag, 'status.json')
+        while not self.stop:
+            with open(st + '.tmp', 'w') as f: json.dump(dict(self.sim.status(), busy={'cmd': None}), f)
+            os.replace(st + '.tmp', st); time.sleep(0.02)
+
+    def answer(self):
+        while not self.stop:
+            for n in sorted(os.listdir(os.path.join(self.ag, 'inbox'))):
+                if not n.endswith('.json'): continue
+                with open(os.path.join(self.ag, 'inbox', n)) as f: c = json.load(f)
+                self.seen.append(c['cmd']); os.replace(os.path.join(self.ag, 'inbox', n), os.path.join(self.ag, 'done', c['id'] + '.cmd.json'))
+                r = self.sim.cmd(c); r['id'] = c['id']
+                with open(os.path.join(self.ag, 'done', c['id'] + '.result.json'), 'w') as f: json.dump(r, f)
+            time.sleep(0.01)
+
+
+class JobDir(unittest.TestCase):
+    """a dir that looks like the real agent dir (bridge_token.txt) with the bridge's jobs/<id>.status.json files, and the real hw.py CLI against it;
+    nothing is stubbed but the lease check after the gate (need) and the clock limits"""
     def setUp(self):
         self.d = tempfile.mkdtemp()
         for sub in ('inbox', 'done', 'jobs'): os.makedirs(os.path.join(self.d, sub))
         with open(os.path.join(self.d, 'bridge_token.txt'), 'w') as f: f.write('tok')
         hw._JOBOK.clear()
         self.p = [mock.patch.object(hw, 'AG', self.d), mock.patch.object(hw, 'need', lambda *a: None), mock.patch.object(hw, 'DEADLINE', None),
-                  mock.patch.object(hw, 'MAILBOX_S', 0.3), mock.patch.object(hw, 'TS', 0.01), mock.patch.dict(os.environ, clear=False)]
+                  mock.patch.object(hw, 'MAILBOX_S', 0.3), mock.patch.object(hw, 'TS', 0.01), mock.patch.object(hw, 'READ_JSON_S', 0.3),
+                  mock.patch.dict(os.environ, clear=False)]
         for p in self.p: p.start()
         for k in ('HW_JOB_ID', 'HW_JOB_END'): os.environ.pop(k, None)
 
@@ -303,6 +336,16 @@ class OutsideJob(unittest.TestCase):
     def status(self, job, state):
         with open(os.path.join(self.d, 'jobs', job + '.status.json'), 'w') as f: json.dump({'id': job, 'state': state}, f)
 
+    def cli(self, *args, **env):
+        import subprocess
+        e = {k: v for k, v in os.environ.items() if k not in ('HW_JOB_ID', 'HW_JOB_END')}; e.update(env)
+        r = subprocess.run([sys.executable, str(ROOT / 'tools' / 'hw.py'), '--agent-dir', self.d] + list(args), capture_output=True, text=True, env=e)
+        return r.returncode, json.loads(r.stdout)
+
+
+class OutsideJob(JobDir):
+    """#110 S2: console commands only inside a bridge job. Real paths: the real hw.agent mailbox write and the real hw.py CLI against a dir that
+    looks like the real agent dir (bridge_token.txt); nothing is stubbed but the lease check after the gate (need) and the clock limits"""
     def peek(self): return hw.agent('peek', 1, addr='0x11000', len=4)
 
     def test_direct_mailbox_write_outside_a_job_is_refused(self):
@@ -337,12 +380,6 @@ class OutsideJob(unittest.TestCase):
         with self.assertRaises(hw.Unknown): self.peek()
         self.assertEqual(len(self.inbox()), 1)
 
-    def cli(self, *args, **env):
-        import subprocess
-        e = {k: v for k, v in os.environ.items() if k not in ('HW_JOB_ID', 'HW_JOB_END')}; e.update(env)
-        r = subprocess.run([sys.executable, str(ROOT / 'tools' / 'hw.py'), '--agent-dir', self.d] + list(args), capture_output=True, text=True, env=e)
-        return r.returncode, json.loads(r.stdout)
-
     def test_cli_refuses_console_commands_but_not_status_ones(self):
         for args in (('peek', '0x11000'), ('poke', '0x11000', '00'), ('screenshot',), ('to_menu',), ('run', '--', 'tools/measure/hw_cmds_job.py', 'state')):
             rc, out = self.cli('--owner', 'A', '--token', 'x', *args)
@@ -362,15 +399,233 @@ class OutsideJob(unittest.TestCase):
         self.assertNotIn('state', hw.OUTSIDE_OK); self.assertNotIn('health', hw.OUTSIDE_OK)
 
     def test_cli_state_and_health_are_not_refused_inside_a_running_job(self):
-        self.status('071-x', 'running'); env = dict(HW_JOB_ID='071-x', HW_JOB_END='%.3f' % (time.time() + 600))
-        for args in (('state',), ('health',)):
-            rc, out = self.cli(*args, **env)
-            self.assertNotIn('outside a bridge job', json.dumps(out), args)
+        """#111 (the #110 round-1 nit): not only 'no refusal text': the command is answered and its mailbox files were written"""
+        self.status('071-x', 'running'); env = dict(HW_JOB_ID='071-x', HW_JOB_END='%.3f' % (time.time() + 600), HW_MAILBOX_S='2', HW_TIME_SCALE='0.02')
+        with mock.patch.object(hw, 'AG', self.d), mock.patch.object(hw, 'DEADLINE', None): tok = hw.acquire('A', 't')['token']
+        self.agent = MiniAgent(self.d); self.addCleanup(setattr, self.agent, 'stop', True)
+        for args, cmd in ((('state',), 'peek'), (('health',), 'ping')):
+            n = len(self.agent.seen)
+            rc, out = self.cli('--owner', 'A', '--token', tok, *args, **env)
+            self.assertEqual((rc, out['ok']), (0, True), (args, out)); self.assertNotIn('outside a bridge job', json.dumps(out), args)
+            self.assertIn(cmd, self.agent.seen[n:], args)                          # the mailbox file was written (and the agent answered it)
+        self.assertEqual(self.inbox(), [])                                         # (all answered)
 
     def test_cli_passes_the_gate_inside_a_running_job(self):
         self.status('071-x', 'running')
         rc, out = self.cli('--owner', 'A', '--token', 'x', 'peek', '0x11000', HW_JOB_ID='071-x', HW_JOB_END='%.3f' % (time.time() + 600))
         self.assertNotIn('outside a bridge job', json.dumps(out))                # (it goes on to the lease check and fails there: no lease in this dir)
+
+
+class ReleaseStale(JobDir):
+    """#111 item 2: `hw.py release_stale`, the bridge job that frees a stale lease of the SAME ticket without its token. The real CLI against the
+    agent-dir shape above; the lease is taken the real way (hw.acquire inside a running job), only the holder's job then ends"""
+    def env(self, job):
+        self.status(job, 'running'); return dict(HW_JOB_ID=job, HW_JOB_END='%.3f' % (time.time() + 600))
+
+    def take(self, job, owner='pm'):
+        """hw.acquire as a job's own hw_cmds_job does it (records the job and its ticket); the job then ends without releasing (a killed job, a `keep`)"""
+        with mock.patch.dict(os.environ, self.env(job)):
+            hw._JOBOK.clear(); r = hw.acquire(owner, 'hwcmds', ttl=600)
+        hw._JOBOK.clear(); return r
+
+    def free(self): return hw.lease_status()['free']
+
+    def test_the_same_ticket_releases_a_stale_lease(self):
+        self.take('071-a'); self.assertEqual((hw.lease_status()['job'], hw.lease_status()['ticket']), ('071-a', 71))
+        self.status('071-a', 'done')
+        rc, out = self.cli('release_stale', **self.env('071-b'))
+        self.assertEqual((rc, out['ok']), (0, True), out); self.assertTrue(out['result']['released'])
+        self.assertEqual(out['result']['stale'], {'holder': 'pm', 'job': '071-a', 'ticket': 71, 'released_by_job': '071-b'})
+        self.assertTrue(self.free()); self.assertEqual(hw.lease_status()['n'], 2)
+        self.assertTrue(any(e['cmd'] == 'release_stale' for e in hw.log_tail()))      # logged
+        rc, out = self.cli('release_stale', **self.env('071-c')); self.assertEqual(out['result']['released'], False)    # nothing to release now
+
+    def test_another_tickets_lease_is_refused(self):
+        self.take('071-a'); self.status('071-a', 'failed')
+        rc, out = self.cli('release_stale', **self.env('072-a'))
+        self.assertEqual((rc, out['sent']), (1, False)); self.assertIn('belongs to ticket #71, this job is #72', out['error'])
+        s = hw.lease_status(); self.assertEqual((s['free'], s['owner'], s['n']), (False, 'pm', 1))      # untouched
+
+    def test_a_lease_that_is_not_provably_stale_or_not_the_tickets_is_refused(self):
+        self.take('071-a')
+        rc, out = self.cli('release_stale', **self.env('071-b'))                              # its job still runs
+        self.assertIn('still runs', out['error']); self.assertFalse(self.free())
+        rc, out = self.cli('release_stale', **self.env('071-a'))                              # the holder job itself
+        self.assertIn('use release', out['error']); self.assertFalse(self.free())
+        rc, out = self.cli('release_stale', **self.env('hk-r'))                               # an hk job has no ticket
+        self.assertIn('ticket number', out['error']); self.assertFalse(self.free())
+        rc, out = self.cli('release_stale'); self.assertIn('outside a bridge job', out['error']); self.assertFalse(self.free())
+        os.environ.pop('HW_JOB_ID', None); self.status('071-a', 'done')
+        rc, out = self.cli('release_stale', HW_JOB_ID='071-z', HW_JOB_END='%.3f' % (time.time() + 600))     # forged job env: no running status file
+        self.assertIn('outside a bridge job', out['error']); self.assertFalse(self.free())
+
+    def test_a_lease_taken_outside_a_job_records_no_ticket_and_is_refused(self):
+        hw._JOBOK.clear(); hw.acquire('pm', 'by hand', ttl=600)                               # (no job env: the CLI's lease acquire, a person's)
+        self.assertIsNone(hw.lease_status()['ticket'])
+        rc, out = self.cli('release_stale', **self.env('071-b'))
+        self.assertEqual((rc, out['sent']), (1, False)); self.assertIn('records no ticket', out['error']); self.assertFalse(self.free())
+
+    def test_an_expired_stale_lease_is_released_too(self):
+        self.take('071-a'); self.status('071-a', 'done'); hw._change(lambda c, now: dict(c, expires=now - 5))
+        self.assertTrue(hw.lease_status()['expired'])
+        rc, out = self.cli('release_stale', **self.env('071-b'))
+        self.assertEqual((rc, out['ok']), (0, True), out); self.assertTrue(self.free())
+
+
+class BridgeRef(unittest.TestCase):
+    """#111 item 1: a job's "ref" (a branch on origin) runs the job from a scratch worktree. Real git: a bare origin, a mirror cloned from it (the
+    bridge's mod), a branch with a script the mirror does not have; the real bridge runs the job"""
+    def git(self, cwd, *a):
+        r = subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t'] + list(a), cwd=str(cwd), capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, (a, r.stderr)); return r.stdout.strip()
+
+    def setUp(self):
+        self.t = Path(tempfile.mkdtemp()); self.ag = self.t / 'agent'; self.mod = self.t / 'mod'; origin = self.t / 'origin.git'; seed = self.t / 'seed'
+        (self.ag / 'jobs').mkdir(parents=True); (self.ag / 'bridge_token.txt').write_text('tok')
+        self.git(self.t, 'init', '-q', '--bare', '-b', 'main', str(origin)); self.git(self.t, 'init', '-q', '-b', 'main', str(seed))
+        (seed / 'tools' / 'measure').mkdir(parents=True); (seed / 'docs').mkdir()
+        (seed / 'tools' / 'measure' / 'nap.py').write_text('print("nap")\n'); (seed / 'docs' / 'x.txt').write_text('main\n')
+        self.git(seed, 'add', '-A'); self.git(seed, 'commit', '-q', '-m', 'main'); self.git(seed, 'remote', 'add', 'origin', str(origin)); self.git(seed, 'push', '-q', 'origin', 'main')
+        self.git(seed, 'checkout', '-q', '-b', 'task/ref-a')
+        (seed / 'tools' / 'measure' / 'refonly.py').write_text(
+            'import os, sys\nprint("REFONLY", os.getcwd(), os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), os.environ.get("HW_DATA_DIR"), flush=True)\n'
+            'sys.exit(int(sys.argv[1]) if len(sys.argv) > 1 else 0)\n')
+        self.git(seed, 'add', '-A'); self.git(seed, 'commit', '-q', '-m', 'branch'); self.git(seed, 'push', '-q', 'origin', 'task/ref-a')
+        self.sha = self.git(seed, 'rev-parse', 'HEAD'); self.git(seed, 'tag', 'v1'); self.git(seed, 'push', '-q', 'origin', 'v1')
+        self.git(self.t, 'clone', '-q', str(origin), str(self.mod)); self.git(self.mod, 'branch', 'only-here')       # (the mirror: on main, has no task/ref-a yet)
+        (self.ag / hw.OPEN_FILE).write_text('# written %s\n71\n' % __import__('datetime').datetime.now().astimezone().isoformat(timespec='seconds'))
+        self.p = [mock.patch.object(hw, 'AG', str(self.ag)), mock.patch.object(hw, 'BUDGET_FILE', str(self.mod / 'docs' / 'console_budget.tsv'))]
+        for p in self.p: p.start()
+        self.b = hw_bridge.Bridge(self.ag, self.mod)
+
+    def tearDown(self):
+        self.b.close()
+        for p in self.p: p.stop()
+
+    def mirror(self):
+        """everything that makes the PC mirror what it is: HEAD, the branch list, git's view of the files, and the bytes of every file in the tree"""
+        import hashlib
+        h = hashlib.sha256()
+        for root, dirs, files in os.walk(self.mod):
+            dirs[:] = sorted(d for d in dirs if d != '.git')
+            for n in sorted(files): h.update(os.path.join(root, n).encode()); h.update((Path(root) / n).read_bytes())
+        return (self.git(self.mod, 'rev-parse', 'HEAD'), self.git(self.mod, 'symbolic-ref', 'HEAD'), self.git(self.mod, 'status', '--porcelain'),
+                self.git(self.mod, 'for-each-ref'), h.hexdigest())          # (every ref: branches, origin/*, tags, and anything else)
+
+    def run_job(self, job, script, ref, *args):
+        data = {'owner': 'pm', 'script': script, 'args': list(args)}
+        if ref is not None: data['ref'] = ref
+        hw_bridge.write(self.ag / 'jobs' / (job + '.json'), data)
+        self.b.scan(); self.b.run_one()
+        return hw_bridge.read(self.ag / 'jobs' / (job + '.status.json'))
+
+    def log(self, job): return (self.ag / 'jobs' / (job + '.log')).read_text()
+
+    def worktrees(self): return [l for l in self.git(self.mod, 'worktree', 'list').splitlines() if l]
+
+    REFONLY = '/'.join(('tools', 'measure', 'refonly.py'))
+
+    def test_a_branch_script_runs_from_a_worktree_and_the_mirror_does_not_change(self):
+        before = self.mirror(); self.assertFalse((self.mod / self.REFONLY).exists())
+        s = self.run_job('071-ref', self.REFONLY, 'task/ref-a')
+        self.assertEqual((s['state'], s['rc']), ('done', 0), s)
+        line = [l for l in self.log('071-ref').splitlines() if l.startswith('REFONLY')][0].split()
+        wt = self.ag / 'wt' / '071-ref'
+        self.assertEqual((line[1], line[2], line[3]), (str(wt), str(wt), str(self.mod)))       # cwd and code root = the worktree, data = the mirror
+        self.assertEqual(s['budget']['ticket'], 71)                                          # charged to the job's own ticket
+        self.assertEqual([e['cmd'] for e in self.jobs_logged()][-2:], ['start', 'end'])
+        self.assertFalse(wt.exists()); self.assertEqual(len(self.worktrees()), 1)               # removed after the job, git forgot it too
+        self.assertEqual(self.mirror(), before)                                                # HEAD, status, branches, every file: as they were
+        self.assertFalse((self.mod / self.REFONLY).exists())
+
+    def jobs_logged(self):
+        with open(self.ag / 'hw_log.jsonl') as f: return [json.loads(l) for l in f if '"kind": "job"' in l]
+
+    def test_a_failing_branch_job_and_a_stale_worktree_are_cleaned_up(self):
+        s = self.run_job('071-bad', self.REFONLY, 'task/ref-a', '3')
+        self.assertEqual((s['state'], s['rc']), ('failed', 3)); self.assertFalse((self.ag / 'wt' / '071-bad').exists()); self.assertEqual(len(self.worktrees()), 1)
+        self.git(self.mod, 'worktree', 'add', '--detach', str(self.ag / 'wt' / '071-left'), 'origin/main')       # a dead bridge's leftover
+        self.assertEqual(len(self.worktrees()), 2)
+        hw_bridge.Bridge(self.ag, self.mod)
+        self.assertFalse((self.ag / 'wt' / '071-left').exists()); self.assertEqual(len(self.worktrees()), 1)
+
+    def test_only_an_existing_origin_branch_is_accepted(self):
+        before = self.mirror()
+        for n, (ref, why) in enumerate((('v1', 'no such branch on origin'), (self.sha, 'no such branch on origin'), ('no-such-branch', 'no such branch on origin'),
+                                        ('only-here', 'no such branch on origin'), ('main^{commit}', 'must be the name of a branch'), ('../x', 'must be the name of a branch'),
+                                        ('-x', 'must be the name of a branch'), ('task/ref-a/', 'must be the name of a branch'), ('', 'must be the name of a branch'),
+                                        ('HEAD', 'must be the name of a branch'))):
+            s = self.run_job('071-r%d' % n, self.REFONLY, ref)
+            self.assertEqual(s['state'], 'failed', ref); self.assertIn(why, s['error'], ref)
+            self.assertFalse((self.ag / 'jobs' / ('071-r%d.log' % n)).exists(), ref + ': the script ran')
+            self.assertFalse((self.ag / 'wt' / ('071-r%d' % n)).exists())
+        self.assertEqual(len(self.worktrees()), 1)
+        self.assertEqual(self.mirror(), before)                                                 # not even a ref is left
+        self.assertEqual(self.run_job('071-ok', self.REFONLY, 'task/ref-a')['state'], 'done')
+        self.assertEqual(self.mirror(), before)
+
+    def test_ref_is_refused_over_http(self):
+        """no owner decision lets an agent run branch code on the PC: only the PM's job file may carry a ref"""
+        with self.assertRaisesRegex(ValueError, 'file-front-door only'):
+            self.b.submit({'owner': 'w1', 'script': self.REFONLY, 'args': [], 'ticket': 71, 'ref': 'task/ref-a'})
+        self.assertEqual(list((self.ag / 'jobs').glob('071-*')), [])                            # nothing queued
+        self.assertEqual(self.b.submit({'owner': 'w1', 'script': '/'.join(('tools', 'measure', 'nap.py')), 'args': [], 'ticket': 71})['state'], 'queued')
+
+    def test_start_up_deletes_leftover_job_refs(self):
+        self.git(self.mod, 'update-ref', 'refs/jobs/071-old', 'origin/main'); self.git(self.mod, 'update-ref', 'refs/jobs/072-old', 'origin/main')
+        hw_bridge.Bridge(self.ag, self.mod)
+        self.assertEqual(self.git(self.mod, 'for-each-ref', 'refs/jobs'), '')
+
+    def test_prune_at_start_forgets_a_worktree_whose_directory_is_gone(self):
+        wt = self.ag / 'wt' / '071-gone'; self.git(self.mod, 'worktree', 'add', '--detach', str(wt), 'origin/main')
+        shutil.rmtree(wt); self.assertEqual(len(self.worktrees()), 2)                           # (the dir deleted by hand: git still lists it)
+        hw_bridge.Bridge(self.ag, self.mod); self.assertEqual(len(self.worktrees()), 1)
+
+    def test_the_branch_script_must_exist_and_be_allowlisted_there(self):
+        s = self.run_job('071-m', '/'.join(('tools', 'measure', 'nothere.py')), 'task/ref-a')
+        self.assertEqual((s['state'], s['budget']), ('failed', 'refused')); self.assertIn('script not allowed', s['error']); self.assertEqual(len(self.worktrees()), 1)
+        s = self.run_job('071-e', '/'.join(('tools', 'evil.py')), 'task/ref-a'); self.assertIn('script not allowed', s['error'])
+        self.assertFalse((self.ag / 'wt' / '071-m').exists())
+
+    def test_a_ref_job_still_pays_the_ticket_gate_first(self):
+        s = self.run_job('073-ref', self.REFONLY, 'task/ref-a')                                 # #73 is not an open issue
+        self.assertEqual((s['state'], s['budget']), ('failed', 'refused')); self.assertIn('not in the open-issue list', s['error'])
+        self.assertFalse((self.ag / 'wt' / '073-ref').exists())
+
+    def test_a_job_without_ref_runs_from_the_mirror_as_before(self):
+        s = self.run_job('071-plain', '/'.join(('tools', 'measure', 'nap.py')), None)
+        self.assertEqual(s['state'], 'done'); self.assertFalse((self.ag / 'wt').exists() and list((self.ag / 'wt').iterdir()))
+
+
+class WholeFileRelease(unittest.TestCase):
+    """#111 item 4 (the #86 review's should-item 2): after a whole-file download the console's read handle is closed AGAIN, so a late duplicate 'G' of a
+    full chunk (a retransmit that arrives after the download ended) cannot leave tl_gh open on the file. The real xbox_agent over UDP against the
+    test_deploy_safety fake console (telem.c's one 'G' handle); only the late duplicate is injected, right after the real download returns."""
+    setUpClass = classmethod(lambda cls: tds.Wire.setUpClass.__func__(cls))
+    setUp, tearDown, console, build, put, assert_name_free = (tds.Wire.setUp, tds.Wire.tearDown, tds.Wire.console, tds.Wire.build, tds.Wire.put,
+                                                              tds.Wire.assert_name_free)
+
+    def late_duplicate(self, at):
+        """the real download_or_release, then a duplicate of its read at offset `at` (a full chunk) reaches the console: tl_gh opens again"""
+        real = self.ag.download_or_release
+        def download(name, local, limit):
+            r = real(name, local, limit); self.assertIsNone(self.fake.gh); self.ag.console_get1(name, at)
+            self.assertEqual(self.fake.gh, name, 'the duplicate did not reopen the handle: the test proves nothing'); return r
+        return mock.patch.object(self.ag, 'download_or_release', download)
+
+    def test_console_identity_closes_the_handle_after_the_whole_file_read(self):
+        self.put('x.bin', 6000, size_unknown=True)                                          # size unknown: the whole file is read back
+        with self.late_duplicate(1024): crc, tag, why = self.ag.console_identity('x.bin')
+        self.assertEqual(why, 'not any known build (crc 0x%08x)' % crc)
+        self.assertIsNone(self.fake.gh, 'console ops %s' % self.fake.ops[-4:]); self.assertEqual(self.fake.ops[-1], 'G x.bin %d' % self.ag.RELEASE_OFF)
+        self.assert_name_free('x.bin')
+
+    def test_verify_upload_closes_the_handle_after_the_whole_file_read(self):
+        self.console(tds.xbe('t300c'))
+        with self.late_duplicate(2048): up = self.ag.upload(os.path.join(self.builds, 't100a.xbe'), 'dev.xbe')       # dev.xbe is read back whole
+        self.assertIn('whole file crc', up['verified'])
+        self.assertIsNone(self.fake.gh, 'console ops %s' % self.fake.ops[-4:]); self.assertEqual(self.fake.ops[-1], 'G dev.xbe %d' % self.ag.RELEASE_OFF)
+        self.assert_name_free('dev.xbe')
 
 
 class JobEnd(unittest.TestCase):

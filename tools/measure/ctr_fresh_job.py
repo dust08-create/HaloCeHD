@@ -229,7 +229,7 @@ def main(argv=None):
     if any(s not in config['scenes'] for s in scenes): ap.error('unknown scene')
     import hw
     rel = 'mod/telemetry/ctr_fresh/%s_%s' % (a.tag or a.build, time.strftime('%Y%m%d-%H%M%S'))
-    directory = os.path.join(MOD, *rel.split('/')[1:]); os.makedirs(directory, exist_ok=True)
+    directory = os.path.join((os.environ.get('HW_DATA_DIR') or MOD), *rel.split('/')[1:]); os.makedirs(directory, exist_ok=True)
     top = dict(build=a.build, options=vars(a), takes={}, calibration={}, complete=False)
     token = hw.acquire('pm', task='144 contrast freshness', ttl=3600)
     token = token['token'] if isinstance(token, dict) else hw.TOKEN

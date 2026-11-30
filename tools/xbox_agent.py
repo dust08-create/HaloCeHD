@@ -500,6 +500,7 @@ def verify_upload(name, data, crc, closed_crc):
         try:
             try: download_or_release(name, local, READBACK_LIMIT)
             except RuntimeError as e: raise DS.Unsafe('upload %s: D:\\%s cannot be read back whole (%s); not launching' % (name, name, e))
+            console_release(name)                            # #111: a late duplicate 'G' of a full last chunk would reopen tl_gh on the file after the download ended it
             with open(local, 'rb') as f: got = zlib.crc32(f.read()) & 0xFFFFFFFF
         finally:
             try: os.remove(local)
@@ -603,6 +604,7 @@ def console_identity(name, new_crc=None):
     try:
         try: download_or_release(name, local, READBACK_LIMIT)
         except RuntimeError as e: return None, None, 'unreadable on the console (%s)' % e
+        console_release(name)                                # #111: same late-duplicate 'G' guard as verify_upload
         crc = DS.crc32_file(local)
     finally:
         try: os.remove(local)

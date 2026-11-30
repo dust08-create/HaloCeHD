@@ -1,0 +1,1 @@
+{"owner": "pm", "script": "tools/measure/hw_cmds_job.py", "ref": "task/111-job-tooling", "args": ["state", ";;", "deploy_fault", "t071m", "fault=tail", ";;", "state"]}

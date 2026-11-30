@@ -52,7 +52,7 @@ def parser():
 class Runner:
     def __init__(self, args):
         self.args = args
-        self.root = Path(hw.MOD) / 'telemetry' / args.task
+        self.root = Path(hw.data_dir()) / 'telemetry' / args.task
         self.root.mkdir(parents=True, exist_ok=True)
         self.rows = []
         self.elapsed = 0.0
