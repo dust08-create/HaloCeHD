@@ -8,20 +8,20 @@ Release cave: <span title="2519 bytes">2.46 KB</span> (includes alignment).
 ## Routines
 
 - `bc_add` — bc_add: records a small event with two values in the recent-execution history so a later crash report can show what happened first (src/asm/70_crash.asm:99)
-- `crlf` — crlf: adds a line break while building a crash or diagnostic report (src/asm/70_crash.asm:338)
-- `put_mod_state` — put_mod_state: adds current mod settings and drawing-state values to a crash or diagnostic report (src/asm/70_crash.asm:351)
+- `crlf` — crlf: adds a line break while building a crash or diagnostic report (src/asm/70_crash.asm:344)
+- `put_mod_state` — put_mod_state: adds current mod settings and drawing-state values to a crash or diagnostic report (src/asm/70_crash.asm:357)
 - `crash_filter` — crash_filter: builds a report of the exception, registers, readable memory and recent events when the game crashes (src/asm/70_crash.asm:119)
 - `crash_init` — crash_init: prepares the crash buffer and installs the exception handler during startup so later faults can leave a report (src/asm/70_crash.asm:61)
-- `put_breadcrumbs` — put_breadcrumbs: adds recent recorded events in oldest-first order to a crash or diagnostic report (src/asm/70_crash.asm:407)
+- `put_breadcrumbs` — put_breadcrumbs: adds recent recorded events in oldest-first order to a crash or diagnostic report (src/asm/70_crash.asm:413)
 - `kexport` — kexport: finds a console-kernel service by its export number when the crash helpers need a system operation (src/asm/70_crash.asm:77)
-- `debug_log_write` — debug_log_write: builds and saves a requested diagnostic report containing mod state and recent events (src/asm/70_crash.asm:451)
-- `addr_ok` — addr_ok: checks that a requested memory word is readable before a crash report follows that location (src/asm/70_crash.asm:306)
-- `write_buf_file` — write_buf_file: saves a prepared crash or diagnostic report through the checked rotating-log writer, avoiding file access if an operation was already active (src/asm/70_crash.asm:470)
-- `put_kv` — put_kv: adds a named numeric value to a crash or diagnostic report (src/asm/70_crash.asm:344)
-- `dump_dwords` — dump_dwords: adds readable memory words to a crash report while avoiding pages the kernel says cannot be read (src/asm/70_crash.asm:271)
-- `bg_key` — bg_key: reads a numeric boot-recovery setting from cleaned settings text and uses the default when the key is absent (src/dev/hang.c:55)
-- `hg_boot` — hg_boot: reads boot-guard settings after settings load and records this development launch before normal gameplay starts (src/dev/hang.c:95)
-- 18 more supporting routines; request `--card crash --routine NAME` for a contract.
+- `debug_log_write` — debug_log_write: builds and saves a requested diagnostic report containing mod state and recent events (src/asm/70_crash.asm:457)
+- `addr_ok` — addr_ok: checks that a requested memory word is readable before a crash report follows that location (src/asm/70_crash.asm:312)
+- `write_buf_file` — write_buf_file: saves a prepared crash or diagnostic report through the checked rotating-log writer, avoiding file access if an operation was already active (src/asm/70_crash.asm:476)
+- `put_kv` — put_kv: adds a named numeric value to a crash or diagnostic report (src/asm/70_crash.asm:350)
+- `dump_dwords` — dump_dwords: adds readable memory words to a crash report while avoiding pages the kernel says cannot be read (src/asm/70_crash.asm:277)
+- `bg_key` — bg_key: reads a numeric boot-recovery setting from cleaned settings text and uses the default when the key is absent (src/dev/hang.c:56)
+- `hg_boot` — hg_boot: reads boot-guard settings after settings load and records this development launch before normal gameplay starts (src/dev/hang.c:96)
+- 20 more supporting routines; request `--card crash --routine NAME` for a contract.
 
 ## Hooks
 
@@ -63,7 +63,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Mechanical flags
 
-- crash_filter: 152 lines, 17 branches (threshold 120 lines / 20 branches)
+- crash_filter: 158 lines, 19 branches (threshold 120 lines / 20 branches)
 - 3 buffers with unknown size
 - 1 rules with no check
 

@@ -42,6 +42,7 @@ att_wrap	occ_xsave
 b42_clear	gown_begin
 b42_clear	gown_end
 bc_add	debug_log_write
+bg_end	bg_write
 bg_launch	fx_ldp
 bg_launch	kx_export
 bg_tick	kx_export
@@ -149,6 +150,7 @@ cold_boot_handler	telem_fatal_trap
 crash_filter	bc_add
 crash_filter	crlf
 crash_filter	dump_dwords
+crash_filter	hg_crashed
 crash_filter	pt_crash_write
 crash_filter	put_breadcrumbs
 crash_filter	put_hex8_a
@@ -749,8 +751,9 @@ hg_boot	fx_open
 hg_boot	fx_rd
 hg_boot	hg_arm
 hg_boot	kx_export
+hg_crashed	bg_end
 hg_dpc_entry	telem_hang_rec
-hg_planned	bg_write
+hg_planned	bg_end
 hg_stop	kx_export
 hg_tick	bg_tick
 hg_tick	bg_write
