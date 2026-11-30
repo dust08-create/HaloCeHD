@@ -1,6 +1,6 @@
 //! Integration checks (#84, slice S0 of #56): `gate check integ --base MB`. One job builds the codemap index once
 //! (lazily: a run whose checks are all SKIP never reads the tree) and runs every registered check on it; each check is
-//! one file under integ/ (asm, own, dup, dead, lever, reuse), SKIP stubs until its slice lands. A check judges its
+//! one file under integ/ (asm, own, dup, dead, lever, reuse), SKIP stubs until its slice lands (asm is built, #109). A check judges its
 //! findings against its baseline with [`Ctx::judge_set`] or [`Ctx::judge_counts`] (rules in [`baseline`]); with
 //! `--write-baseline` the same call writes the baseline instead (a first write, or a shrink: never a growth).
 
@@ -233,9 +233,10 @@ mod tests {
         let t = repo("integ-stubs", "");
         let (ok, lines) = run(&t.0, "HEAD", false);
         assert!(ok, "{lines:?}");
-        assert_eq!(lines.iter().filter(|l| l.starts_with("SKIP ")).count(), 6, "{lines:?}");
-        assert_eq!(lines.last().unwrap(), "integ: 0 PASS, 0 FAIL, 6 SKIP (base HEAD)");
-        assert!(CHECKS.iter().all(|(n, _)| lines.iter().any(|l| l.starts_with(&format!("SKIP {n}: ")))));
+        assert_eq!(lines.iter().filter(|l| l.starts_with("SKIP ")).count(), 5, "{lines:?}");
+        assert_eq!(lines.last().unwrap(), "integ: 1 PASS, 0 FAIL, 5 SKIP (base HEAD)");
+        // asm is built (#109): no src/asm here, so it passes; every other stub still skips
+        assert!(CHECKS.iter().filter(|(n, _)| *n != asm::NAME).all(|(n, _)| lines.iter().any(|l| l.starts_with(&format!("SKIP {n}: ")))));
     }
 
     #[test]
