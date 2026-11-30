@@ -653,7 +653,7 @@ fn codemap_row(o: &codemap::check::Outcome, secs: f64, logdir: &Path, dirty: &st
     } else {
         (Verdict::Pass, first.to_owned())
     };
-    Row { name: "codemap".into(), verdict, secs: Some(secs), note }
+    Row { name: "codemap".into(), verdict, secs: Some(secs), start: None, cpu: None, note }
 }
 
 /// Regenerate derived files in place only in a checkout that is not on `main` (the PM's own checkout stays untouched).
