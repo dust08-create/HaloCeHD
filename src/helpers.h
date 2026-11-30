@@ -113,6 +113,15 @@ static inline __attribute__((always_inline)) float sse_sqrt(float x)
     return r;
 }
 
+/* 1/sqrt(x), rsqrtss + one Newton step (#174, D-arch-31): relative error <= 2^-22. x = 0 gives inf and a denormal x gives
+ * inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites. */
+static inline __attribute__((always_inline)) float sse_rsqrt(float x)
+{
+    float r;
+    __asm__("rsqrtss %1, %0" : "=x"(r) : "x"(x));
+    return r * (1.5f - 0.5f * x * r * r);
+}
+
 static inline u32 fbits(float f) { union { float f; u32 u; } x; x.f = f; return x.u; }
 
 /* The file layer's cold helpers retain its size-oriented compilation. */
