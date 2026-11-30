@@ -21,7 +21,7 @@
  *        menu load already counts as a map load). A new tag (every deploy) is never "known bad".
  *      - hg_planned (asm telem_file_tick before an INTENDED reboot: PC 'X' = agent launch_net / deploy_net, PC cmd 5
  *        reboot): my attempt ends as BG_PLANNED (state 2, not pending), so a relaunch before healthy is not a failed boot. The
- *        unplanned ones keep counting: crash-catcher relaunch, the emergency 'E' 'X' / 'E' 'B', the watchdog reset, a power cycle. #150: state 0 + my id at boot = restarted unplanned after healthy: a strike, 2 in a row (forgiven after 300 s up) = bad; hg_planned after healthy writes state 2: no strike.
+ *        unplanned ones keep counting: crash-catcher relaunch, the emergency 'E' 'X' / 'E' 'B', the watchdog reset, a power cycle. #150: after healthy only a CRASH-MARKED end strikes (hg_crashed: the crash catcher writes state 3 before its relaunch): 2 in a row (forgiven after 300 s up) = bad, good.xbe too (-> dashboard). Power-off, dashboard exit, the 'E' 'X' relaunch and the watchdog reset (DPC: no file write; it ends at the dashboard) carry no mark: no strike. hg_planned after healthy writes state 2.
  *    D: unusable / file unwritable / ini boot_guard=0 -> no guard at all.
  * 2. Watchdog (hg_dpc, a 1 s periodic kernel timer DPC armed here): hg_beat (every Present, hg_tick) must advance. While a known long
  *    stall runs (hg_hold: map_load, the dev core-slot copy; fx_busy: a mod file call; Halo's core_save / core_load / precache bytes)
@@ -38,6 +38,7 @@
 #define BG_MAGIC  0x47423748u              /* 'H7BG' */
 #define BG_ID     40u
 #define BG_PLANNED 2u                      /* the attempt ended in a planned relaunch (hg_planned): not pending */
+#define BG_CRASH  3u                       /* healthy, then the crash catcher relaunched (hg_crashed): the only end that takes a strike */
 struct bg_rec { u32 magic, state; char cur[BG_ID], bad[BG_ID]; u32 strikes; };   /* 92 B; an older 88 B record reads as torn = cleared once */
 u32 hg_beat, hg_hold, hg_limit, hg_idle, hg_last, hg_fired, hg_armed, hg_reset;   /* hg_reset = asm smc_reset_polled */
 u32 bg_on, bg_st;                          /* bg_on: 1 pending written (hg_tick clears it), 2 healthy written, 3 planned written; bg_st: last boot decision (tests) */
@@ -111,7 +112,7 @@ void hg_boot(const u8 *ini, const char *tag, u32 reset)
     bg_r.cur[BG_ID - 1u] = 0; bg_r.bad[BG_ID - 1u] = 0;
     fl = bg_fb(bg_r.cur); same = bg_eq(bg_r.cur, bg_me); if (!same) bg_r.strikes = 0;
     if (bg_r.state == 1u && same) for (i = 0; i < BG_ID; i++) bg_r.bad[i] = bg_me[i];      /* my attempt never got healthy */
-    else if (bg_r.state == 1u && fl && !mine) { bg_st = 4; goto dash; }                                   /* the fallback failed too */ else if (bg_r.state == 0u && same && !mine && ++bg_r.strikes >= 2u) for (i = 0; i < BG_ID; i++) bg_r.bad[i] = bg_me[i];   /* #150: a crash loop after the healthy mark */
+    else if (bg_r.state == 1u && fl && !mine) { bg_st = 4; goto dash; }                                   /* the fallback failed too */ else if (bg_r.state == BG_CRASH && same && ++bg_r.strikes >= 2u) for (i = 0; i < BG_ID; i++) bg_r.bad[i] = bg_me[i];   /* #150: a crash-marked end after healthy (good.xbe too): 2 in a row = bad */
     if (bg_eq(bg_r.bad, bg_me)) {
         if (!mine && fx_open(bg_good, sizeof bg_good - 1u, &h, 0x80100000u, 1, 0x60, 0x80) >= 0) { fx_close(h); good = 1; }
         if (good) {
@@ -140,6 +141,13 @@ void hg_planned(void)
 {
     if (bg_on - 1u > 1u) return;                                   /* no attempt of mine on record. After healthy too (#150): state 2 tells the next boot this was no crash */
     bg_on = 3; bg_r.state = BG_PLANNED; bg_r.strikes = 0; bg_write();
+}
+/* asm crash_filter, right before the crash relaunch (game thread, PASSIVE): after the healthy mark, record the crash so the next boot takes a strike.
+ * Skipped with a mod file call in flight (a write there could hang). The watchdog DPC cannot (DISPATCH: no file call; its reset ends at the dashboard, no loop) */
+void hg_crashed(void)
+{
+    if (bg_on != 2u || fx_busy) return;
+    bg_on = 3; bg_r.state = BG_CRASH; bg_write();
 }
 /* KDPC DeferredRoutine (DISPATCH level), once a second */
 void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2)

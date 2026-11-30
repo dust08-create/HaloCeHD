@@ -229,6 +229,9 @@ crash_filter:
     call    OCC_telem_relaunch_arm            ; below has hung before); else write the file first
     test    eax, eax
     jz      .nopc
+%ifdef HANGG
+    call    OCC_hg_crashed                    ; #150: the boot guard's crash mark (a strike only for this end)
+%endif
     HOOK_EXIT crash_filter
     jmp     telem_kexec
 .nopc:
@@ -256,6 +259,9 @@ crash_filter:
     call    OCC_telem_relaunch_arm            ; relaunch this .xbe (not within 1200 Presents of boot)
     test    eax, eax
     jz      .norl
+%ifdef HANGG
+    call    OCC_hg_crashed
+%endif
     HOOK_EXIT crash_filter
     jmp     telem_kexec
 .norl:

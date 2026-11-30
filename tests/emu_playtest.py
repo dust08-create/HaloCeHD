@@ -462,13 +462,15 @@ if FLAVOUR == 'ptagent':
     def stop(): E.w32(mu.reg_read(UC_X86_REG_ESP), EMU_RET)
     E.stubs[S['OCC_telem_crash_send']] = ('crash_send', 0, lambda a: ev.append(('send', folder_state()[0], E.r32(mu.reg_read(UC_X86_REG_ESP) + 8) > 0)))   # cdecl: the caller pops the args
     E.stubs[S['OCC_telem_relaunch_arm']] = ('relaunch_arm', 0, lambda a: ev.append(('arm', folder_state())) or 1)
+    crashed = []                                                   # #150: the boot guard's crash mark; the asm site is what is checked here (hg_crashed itself runs for real in emu_hang.py)
+    E.stubs[S['OCC_hg_crashed']] = ('hg_crashed', 0, lambda a: crashed.append(len(ev)))
     E.stubs[HRTF] = ('HalReturnToFirmware', 1, lambda a: ev.append(('kexec', folder_state(), idt_gate(), a[0])))
     E.stubs[S['cold_boot_handler']] = ('cold_boot_handler', 0, lambda a: stop())
     E.w32(S['OCC_telem_pc_mac_ok'] & ~3, E.r32(S['OCC_telem_pc_mac_ok'] & ~3)); mu.mem_write(S['OCC_telem_pc_mac_ok'], b'\x01')   # hw.py connected
     E.w32(S['OCC_telem_presents'], 5000); orig = E.r32(S['g_pt_ud_orig'])
     def agent_crash(kind):
         global n_base
-        ev.clear(); n_base = set(dirs); E.w32(S['g_in_crash'], 0); mu.reg_write(UC_X86_REG_ESP, 0x50F000)
+        ev.clear(); crashed.clear(); n_base = set(dirs); E.w32(S['g_in_crash'], 0); mu.reg_write(UC_X86_REG_ESP, 0x50F000)
         if kind == 'av': E.call(S['crash_filter'], args=(PTRS,))
         else:
             h = mu.hook_add(UC_HOOK_INSN_INVALID, invalid); mu.reg_write(UC_X86_REG_ESP, 0x50F000)
@@ -476,6 +478,7 @@ if FLAVOUR == 'ptagent':
         return list(ev)
     r = agent_crash('av'); k = [e[0] for e in r]
     check('access violation, PC connected: send -> arm -> kexec, each once, in that order', k == ['send', 'arm', 'kexec'], str(k))
+    check('#150: hg_crashed (the boot guard crash mark) is called once, after send + arm and before the kexec', crashed == [2], str(crashed))
     check('... the report went out BEFORE the folder exists, the relaunch only AFTER crash.txt + state.txt + screen.bmp',
           r[0][1] is False and r[1][1][:2] == (True, True) and r[2][1][:2] == (True, True), str(r))
     check('... no D:\\crash.log (the folder replaced it); kexec with ReturnFirmwareQuickReboot (2)', r[2][1][2] is False and r[2][3] == 2)
@@ -500,7 +503,7 @@ if FLAVOUR == 'ptagent':
     files.pop('\\??\\D:\\crash.log', None)
     mu.mem_write(S['OCC_telem_pc_mac_ok'], b'\0'); r = agent_crash('av'); k = [e[0] for e in r]
     check('PC not connected: folder first, then arm -> kexec (the console still recovers)', k == ['send', 'arm', 'kexec'] and r[1][1][:2] == (True, True), str(r))
-    for a in (S['OCC_telem_crash_send'], S['OCC_telem_relaunch_arm'], HRTF, S['cold_boot_handler']): del E.stubs[a]
+    for a in (S['OCC_telem_crash_send'], S['OCC_telem_relaunch_arm'], S['OCC_hg_crashed'], HRTF, S['cold_boot_handler']): del E.stubs[a]
     E.w32(S['g_in_crash'], 0); E.w32(S['OCC_telem_presents'], 0)
     E.w32(S['g_pt_ud_orig'], 0); E.call(S['pt_idt_hook'])      # kexec put the kernel entry back: hook it again for the rest
 

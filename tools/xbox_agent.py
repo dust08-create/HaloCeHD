@@ -621,11 +621,14 @@ def c_good_tag(a):
     """what D:\\good.xbe is: {tag (None = unknown), crc32, why}"""
     need_console(); crc, tag, why = console_identity('good.xbe'); return {'tag': tag, 'crc32': hex(crc) if crc is not None else None, 'why': why}
 def c_set_good(a):
-    """{'xbe': 'mod/builds/<tag>.xbe'}: install a known build as D:\\good.xbe (upload verified, then renamed over it by the console).
-    The repair when a deploy was refused for its fallback."""
+    """{'xbe': 'mod/builds/<tag>.xbe', 'image_range_proof': true to allow an image past the hardware-checked end (#150)}: install a known build as
+    D:\\good.xbe (upload verified, then renamed over it by the console). The repair when a deploy was refused for its fallback."""
     need_console(); xbe = a['xbe']; tag = os.path.splitext(os.path.basename(xbe))[0]
     if tag in DS.BANNED_BUILDS: raise DS.Unsafe('%s is banned as a fallback' % tag)
     if tag not in DS.known_crcs(os.path.join(MOD, 'builds')).values(): raise DS.Unsafe('%s is not a known build (builds/%s.xbe with its .json)' % (tag, tag))
+    if not a.get('image_range_proof'):                                            # #150: the fallback is the build most trusted: no image past the hardware-checked range
+        bad = DS.image_range_problem(ppath(xbe))
+        if bad: raise DS.Unsafe('set_good of %s refused, nothing uploaded: %s' % (tag, bad))
     up = upload(ppath(xbe), 'good_new.xbe'); r = keep_good('good_new.xbe')
     if r.get('reply') and r.get('status') == 7 and r.get('via') == 1:           # telem.c tl_rename_over: the replace was refused, the old good.xbe deleted, then the rename failed
         raise RuntimeError('set_good: the console deleted the old D:\\good.xbe and then could not rename good_new.xbe to it (%s): good.xbe may be MISSING; '

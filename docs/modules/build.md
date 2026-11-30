@@ -45,7 +45,7 @@ Baseline O2 release cave used/capacity: 0x6B4E0/0x6C000; assembly 0x1774C, C blo
 
 Static edits are limited to cave mapping and the initial hook. All other modifications belong to one runtime table or a declared live-toggle mechanism (`src/asm/11_patch_table.asm`, `gate/crates/build/src/image.rs`). A preimage mismatch is diagnostic evidence; an arbitrary extra static hex edit violates the ownership contract.
 Target is Pentium III, MMX/SSE1, no SSE2 (`gate/crates/build/src/cmod.rs:CFLAGS`, `tools/check_isa.py`). New stock/HAL/features objects use strict C11 and conversion/exhaustive-switch warnings; the legacy combined translation unit does not yet have those flags (`STRICT`, `LAYER_SRC`).
-Cave growth is per feature as needed with module size reporting and page-table proof per flavour; a build warning above `HW_IMAGE_END` is not proof of hardware verification (`gate/crates/build/src/flavour.rs`, `tools/build_all.py`). Tags embed literal text and must have equal lengths for neutral-byte comparisons.
+Cave growth is per feature as needed with module size reporting and page-table proof per flavour; `HW_IMAGE_END` is 0x465000 (#150, was 0x425000): t139hw, t086a and t071m end there and t139hw ran healthy on hardware for hours (11-30); a build above it still needs a page-table proof (the PTE job), and a build warning above it is not proof of hardware verification (`gate/crates/build/src/flavour.rs`, `tools/build_all.py`). Tags embed literal text and must have equal lengths for neutral-byte comparisons.
 Release delivery is a .jmp-style PatchHub patch plus manual XboxImageXploder cave and HxD instructions. The exporter is not implemented; current builders produce development images.
 
 ## Open questions
