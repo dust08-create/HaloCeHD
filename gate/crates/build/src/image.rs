@@ -107,10 +107,10 @@ pub fn emu_stub_area(root: &str) -> Option<(i64, i64)> {
 }
 
 /// A per-run temp dir `h720-XXXXXXXX` (tempfile's shape), removed when dropped.
-struct TempDir(PathBuf);
+pub(crate) struct TempDir(PathBuf);
 
 impl TempDir {
-    fn new(prefix: &str) -> Res<Self> {
+    pub(crate) fn new(prefix: &str) -> Res<Self> {
         const CHARS: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789_";
         let base = std::env::temp_dir();
         let mut seed = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos()) ^ u128::from(std::process::id()) << 64;
@@ -127,7 +127,7 @@ impl TempDir {
         }
         Err(Fail::raised("FileExistsError", "No usable temporary directory name found"))
     }
-    fn path(&self) -> String {
+    pub(crate) fn path(&self) -> String {
         self.0.to_string_lossy().into_owned()
     }
 }

@@ -9,6 +9,8 @@
 //!   tag is `{"error": ...}`.
 //! - `--c-module GEN [--defines A,B] [--max-size N] [--opt L] [--cc CC] [--copt -OX]`: the C module alone
 //!   (`build_c.build`) into GEN; `{"bin": ..., "size": ...}`.
+//! - `--gc-analysis OUT [flavour flags] [--opt L]`: the analysis link of one flavour (#116): the symbols `ld --gc-sections`
+//!   discards, sorted, one per line, into OUT. Never shipped.
 //! - `--isa-flags MANIFEST_JSON`: `build.py`'s `isa_flags`; `{"flags": [...]}` or `{"error": ...}`.
 //! - `--add-section IN OUT [...]`: `tools/xbe_add_section.py`'s command line.
 //!
@@ -443,6 +445,41 @@ fn c_module(root: &str, args: &[String]) -> Result<String, crate::proc::Fail> {
     Ok(Value::Obj(vec![("bin".into(), Value::Str(bin)), ("size".into(), Value::Int(size))]).dumps(None) + "\n")
 }
 
+/// `--gc-analysis OUT [flavour flags] [--opt L] [--cc CC] [--copt -OX]`: the analysis link of one flavour (`cmod::analysis`,
+/// #116) in a per-run temp dir; writes the sorted discarded symbols, one per line, to OUT. Builds nothing that ships.
+fn gc_analysis(root: &str, args: &[String]) -> Result<String, crate::proc::Fail> {
+    let bad = |m: String| crate::proc::Fail { code: 2, msg: m };
+    let (kv, pos) = pairs(args, &FLAVOUR_SWITCHES).map_err(bad)?;
+    let [out] = pos.as_slice() else {
+        return Err(bad("usage: h720-build --gc-analysis OUT [--telem] [--playtest] [--agent] [--study] [--opt L]".into()));
+    };
+    let (mut f, mut opt_arg) = (Flags::default(), None);
+    for (k, v) in &kv {
+        match *k {
+            "--telem" => f.telem = true,
+            "--study" => f.study = true,
+            "--playtest" => f.playtest = true,
+            "--agent" => f.agent = true,
+            "--opt" => opt_arg = Some(*v),
+            "--cc" | "--copt" => {}
+            _ => return Err(bad(format!("--gc-analysis: unknown {k}"))),
+        }
+    }
+    let tc = toolchain(&kv);
+    let opt = flavour::optimization(opt_arg, &tc.copt).map_err(bad)?;
+    let t = crate::image::TempDir::new("h720-gc-")?;
+    let syms = cmod::analysis(&tc, root, &cmod::join(&t.path(), "gen"), &f.defines(), Some(&opt))?;
+    let mut text = syms.join("\n");
+    if !text.is_empty() {
+        text.push('\n');
+    }
+    if let Some(dir) = std::path::Path::new(out).parent() {
+        std::fs::create_dir_all(dir).map_err(|e| crate::proc::Fail::os(&e, &dir.to_string_lossy()))?;
+    }
+    std::fs::write(out, text).map_err(|e| crate::proc::Fail::os(&e, out))?;
+    Ok(format!("{}: {} discarded symbol(s) -> {out}\n", f.flavour(), syms.len()))
+}
+
 /// `--isa-flags MANIFEST_JSON`.
 fn isa(args: &[String]) -> Result<String, String> {
     let [m] = args else { return Err("usage: h720-build --isa-flags MANIFEST_JSON".into()) };
@@ -468,6 +505,13 @@ pub fn main(args: &[String]) -> (i32, String) {
         Some("--info") => info(&root, &rest[1..]).map_or_else(usage_err, |o| (0, o)),
         Some("--isa-flags") => isa(&rest[1..]).map_or_else(usage_err, |o| (0, o)),
         Some("--c-module") => match c_module(&root, &rest[1..]) {
+            Ok(o) => (0, o),
+            Err(f) => {
+                eprintln!("{}", f.msg);
+                (f.code, String::new())
+            }
+        },
+        Some("--gc-analysis") => match gc_analysis(&root, &rest[1..]) {
             Ok(o) => (0, o),
             Err(f) => {
                 eprintln!("{}", f.msg);

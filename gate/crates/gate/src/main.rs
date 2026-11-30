@@ -730,6 +730,7 @@ fn integ_job(exe: &str, tree: &Path, mb: &str) -> Job {
     Job::new("integ", &[exe, "check", "integ", "--base", mb, "--root", &tree.to_string_lossy()], tree, 2)
 }
 
+#[allow(clippy::too_many_lines)]
 fn gate(o: &Opts) -> Result<bool, String> {
     let root = repo_root()?;
     check_base(&root)?;
@@ -789,6 +790,16 @@ fn gate(o: &Opts) -> Result<bool, String> {
     let product: Vec<&String> = changed.iter().filter(|f| is_product(f)).collect();
     let suites = emu_plan(&tree, &changed, &is_product, &|f: &str| pipe.covers(f), &mut rows);
     let mut sides = Vec::new();
+    let skip = if !o.builds {
+        Some("--no-builds")
+    } else if product.is_empty() {
+        Some("no product code changed")
+    } else {
+        None
+    };
+    let (an_jobs, an_rows) = builds::analysis(&tree, skip); // #116: off the critical path
+    jobs.extend(an_jobs);
+    rows.extend(an_rows);
     if !o.builds {
         rows.push(Row::new("builds", Verdict::Skip, format!("--no-builds ({} product file(s) changed)", product.len())));
     } else if product.is_empty() && suites.is_empty() {
