@@ -102,7 +102,7 @@ class BridgeBudget(unittest.TestCase):
     def open_list(self, nums, written=None):
         """#110 S8: agent/open_tickets.txt as the PM writes it"""
         from datetime import datetime
-        w = written or datetime.now().isoformat(timespec='seconds')
+        w = written or datetime.now().astimezone().isoformat(timespec='seconds')
         (self.ag / hw.OPEN_FILE).write_text('# written %s\n%s' % (w, ''.join('%d\n' % n for n in nums)))
 
     def test_ticket_zero_unknown_stale_or_missing_list_refused(self):
@@ -113,11 +113,11 @@ class BridgeBudget(unittest.TestCase):
             self.assertEqual((s['state'], s['budget']), ('failed', 'refused'), job); self.assertIn(why, s['error'])
             self.assertFalse((self.ag / 'jobs' / (job + '.log')).exists(), job + ': the script ran')
         self.assertEqual(self.run_job('071-a', 0)['state'], 'done')                              # an open ticket still runs
-        self.open_list([71], written=(datetime.now() - timedelta(days=3, minutes=1)).isoformat(timespec='seconds'))
+        self.open_list([71], written=(datetime.now().astimezone() - timedelta(days=3, minutes=1)).isoformat(timespec='seconds'))
         s = self.run_job('071-b', 0); self.assertEqual(s['budget'], 'refused'); self.assertIn('PM must refresh', s['error'])
         (self.ag / hw.OPEN_FILE).unlink()
         s = self.run_job('071-c', 0); self.assertEqual(s['budget'], 'refused'); self.assertIn('PM must refresh', s['error'])
-        self.open_list([71], written=(datetime.now() - timedelta(days=2, hours=23)).isoformat(timespec='seconds'))
+        self.open_list([71], written=(datetime.now().astimezone() - timedelta(days=2, hours=23)).isoformat(timespec='seconds'))
         self.assertEqual(self.run_job('071-d', 0)['state'], 'done')                              # 3 days is the limit
 
     def test_hk_job_is_not_checked_against_the_list(self):
@@ -125,12 +125,15 @@ class BridgeBudget(unittest.TestCase):
 
     def test_open_list_parsing(self):
         for text, why in (('', 'no "# written'), ('71\n', 'no "# written'), ('# written yesterday\n71\n', 'no "# written'),
-                          ('# written 2999-01-01T00:00:00\n71\n', 'future'), ('# written %s\n71\nabc\n' % hw.iso(time.time())[:19], 'not an issue number')):
+                          ('# written 2999-01-01T00:00:00Z\n71\n', 'future'), ('# written %sZ\n71\nabc\n' % hw.iso(time.time())[:19], 'not an issue number'),
+                          ('# written 2026-11-30T04:46:27\n71\n', 'no Z or UTC offset'), ('# written 2026-11-30\n71\n', 'no Z or UTC offset')):
             p = self.ag / 'ot.txt'; p.write_text(text)
             with self.assertRaises(hw.NotSent, msg=text) as c: hw.open_tickets(str(p))
             self.assertIn(why, str(c.exception))
         p.write_text('# written 2026-11-30T10:00:00Z\n# note\n\n71\n 72 \n')
         self.assertEqual(hw.open_tickets(str(p), now=1796040000.0), {71, 72})
+        p.write_text('# written 2026-11-30T04:46:27-06:00\n71\n')                          # an offset is as good as Z
+        self.assertEqual(hw.open_tickets(str(p), now=1796040000.0), {71})
 
     def run_job(self, job, secs):
         hw_bridge.write(self.ag / 'jobs' / (job + '.json'), {'owner': 'pm', 'script': NAP, 'args': [str(secs)]})
@@ -348,6 +351,21 @@ class OutsideJob(unittest.TestCase):
         for args in (('assumptions',), ('lease', 'status'), ('inflight',), ('log', '3')):
             rc, out = self.cli(*args); self.assertEqual(rc, 0, (args, out))
         rc, out = self.cli('--dry-run', '--assume', 'game:b30', 'pause'); self.assertEqual(rc, 0, out)      # the simulator touches no console
+
+    def test_cli_refuses_state_and_health_outside_a_job(self):
+        """they send mailbox commands (peek / ping), so they are job-only: refused up front, never a fake 'agent-busy'"""
+        for args in (('state',), ('health',)):
+            rc, out = self.cli(*args)
+            self.assertEqual((rc, out['sent']), (1, False), args); self.assertIn('outside a bridge job', out['error'], args)
+            self.assertNotIn('agent-busy', json.dumps(out), args)
+        self.assertEqual(self.inbox(), [])
+        self.assertNotIn('state', hw.OUTSIDE_OK); self.assertNotIn('health', hw.OUTSIDE_OK)
+
+    def test_cli_state_and_health_are_not_refused_inside_a_running_job(self):
+        self.status('071-x', 'running'); env = dict(HW_JOB_ID='071-x', HW_JOB_END='%.3f' % (time.time() + 600))
+        for args in (('state',), ('health',)):
+            rc, out = self.cli(*args, **env)
+            self.assertNotIn('outside a bridge job', json.dumps(out), args)
 
     def test_cli_passes_the_gate_inside_a_running_job(self):
         self.status('071-x', 'running')
