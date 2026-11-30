@@ -25,7 +25,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `rt_globals_arena` — rt_globals_arena: checks that all render-target globals point to the expected arena headers (tests/emu_arena.py:296)
 - `run_wb` — run_wb: runs the emulated render-stage wrapper up to its common path and reads the result flag (tests/emu_arena.py:218)
 - `slots` — slots: reads the arena&#x27;s slot offsets, sizes and live-phase masks (tests/emu_arena.py:125)
-- 1321 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- 1327 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 
@@ -56,8 +56,8 @@ More: [All module rules](../../../docs/modules/tooling.md).
 ## Mechanical flags
 
 - Hw2: 705 lines, 0 branches (threshold 120 lines / 20 branches)
-- Console: 578 lines, 0 branches (threshold 120 lines / 20 branches)
-- Sim: 393 lines, 0 branches (threshold 120 lines / 20 branches)
+- Console: 654 lines, 0 branches (threshold 120 lines / 20 branches)
+- Bridge: 424 lines, 0 branches (threshold 120 lines / 20 branches)
 - 4 rules with no check
 
 ## Technique

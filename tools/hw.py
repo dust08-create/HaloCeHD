@@ -645,9 +645,9 @@ def acquire(owner, task='', ttl=TTL, force=False, token=None):
     globals().update(OWNER=owner, TOKEN=rec['token'])
     out = dict(_rv(rec, time.time()), token=rec['token'], **ev)
     if prev_dirty:                                            # task 023: the last holder never handed back (the console watchdog is blind while its agent says hello)
-        try: out['vpad_handback'] = _vpad_handback()
+        try: out['vpad_handback'] = _loud(_vpad_handback())
         except HwError as e: out['vpad_handback'] = {'error': str(e)[:160]}
-        dl = _deathless_handback()                            # task 164: the last holder's deathless (it never released)
+        dl = _deathless_handback()                            # task 164: the last holder's deathless (it never released); AFTER the clean hand-back left the level (still in one: it stays on)
         if dl is not None: out['deathless_handback'] = dl
     log('lease', 'takeover' if ev else 'acquire', {'owner': owner, 'task': task, 'ttl': ttl, 'force': force}, dict(out, token='<%s>' % sid(rec['token'])))
     return out
@@ -665,6 +665,15 @@ def _renew(owner, token, ttl=None):
 def renew(owner=None, token=None, ttl=None): return _rv(_renew(owner or OWNER, token or TOKEN, ttl), time.time())
 
 
+def _loud(hand):
+    """D-proc-97: a hand-back that left the console unclean says so on stderr (a bridge job's log) and in hw_log: one CLEAN_FAILED line, which the bridge
+    turns into the `clean_failed` field of the job's status; the hand-back itself is returned unchanged"""
+    if isinstance(hand, dict) and hand.get('CLEAN_FAILED'):
+        sys.stderr.write('CLEAN_FAILED: %s\n' % hand['CLEAN_FAILED']); sys.stderr.flush()
+        log('lease', 'CLEAN_FAILED', {}, hand)
+    return hand
+
+
 def release(owner=None, token=None, wait=30):
     """give the lease back; waits (bounded) while your own mailbox commands are still in flight, then refuses"""
     owner, token = owner or OWNER, token or TOKEN
@@ -676,8 +685,8 @@ def release(owner=None, token=None, wait=30):
     while inflight(owner, token) and time.time() < end: time.sleep(0.25)
     f = inflight(owner, token)
     if f: raise HwError('not released: your commands are still in flight %s; release again when they are done' % f)
-    dl = _deathless_handback()                                # task 164: scene-load's deathless goes back to its old value
-    hand = _vpad_handback()                                   # task 023: no virtual pad / mask / press survives the lease
+    hand = _loud(_vpad_handback())                            # task 023 / D-proc-97: no virtual pad survives the lease, the console is left clean on the main menu
+    dl = _deathless_handback()                                # task 164: scene-load's deathless goes back to its old value: on the menu now (a level the clean hand-back could not leave keeps it on)
     def decide(cur, now):
         if not cur or not cur.get('owner'): return None
         if not _mine(cur, owner, token): raise HwError('not your lease (holder: %s)' % cur['owner'])
@@ -713,6 +722,24 @@ def release_stale():
     finally: OWNER, TOKEN = prev
     out['stale'] = {'holder': cur['owner'], 'job': lj, 'ticket': lt, 'released_by_job': jid}
     return out
+
+
+def release_job():
+    """D-proc-97 (#145): the bridge's own release, run (as a child with HW_JOB_ID = the ended job) after a job that failed, was killed at its budget or
+    simply forgot: a lease still held by THIS job id is released the way its holder would (in-flight commands bounded by the deadline, then the clean
+    hand-back: main menu, one player, virtual pads off). Another job's lease, or none, is left alone."""
+    global OWNER, TOKEN
+    jid, tk = job_identity()
+    if jid is None: raise NotSent('not sent: release_job runs only in a bridge job (the bridge runs it for the job that ended)')
+    n, cur = _top()
+    if not cur or not cur.get('owner'): return {'released': False, 'note': 'already free'}
+    if cur.get('job') != jid: return {'released': False, 'note': 'the lease (holder %s) is not this job\'s' % cur['owner']}
+    log('lease', 'release_job', {'job': jid, 'holder': cur['owner']}, 'releasing')
+    prev = OWNER, TOKEN; OWNER, TOKEN = cur['owner'], cur['token']
+    try:
+        if cur['expires'] <= time.time(): _renew(OWNER, TOKEN)
+        return dict(release(OWNER, TOKEN), by_bridge_for=jid)
+    finally: OWNER, TOKEN = prev
 
 
 def lease_status():
@@ -1511,10 +1538,30 @@ def vpad_off():
     log('hw', 'vpad_off', {}, out); return out
 
 
+CLEAN_WAIT_S = 30                                 # D-proc-97 (#145): the most one attempt of a lease release waits for the console to reach a clean menu
+
+
+def _clean_view():
+    """what a clean hand-back checks: the screen / map (status), the local player count word [[0x2FAD20]+0x24] (None: no player table, e.g. before
+    the first game) and the PC path's request count (s16 0x207700, read by the NEXT load: a count above 1 makes the ui map come up split)"""
+    v = _snap()
+    try: n, _ = _players()
+    except HwError: n = None
+    req = struct.unpack('<h', _peek(PLAYER_COUNT, 2))[0]
+    return {'screen': v['screen'], 'map': v['map'], 'players': n, 'request_count': req}
+
+
+def _is_clean(c): return c['screen'] == 'menu' and c['map'] == 'ui' and c['players'] in (None, 1) and c['request_count'] <= 1
+
+
 def _vpad_handback():
-    """lease release: nothing taken over stays taken over (task 023). Quiet when the console is not heard or runs a build
-    without virtual pads (the console watchdog clears everything 120 s after the PC goes quiet). A split-screen game on a
-    virtual port is left first (load_map ui), then vpad off, then the PC path's player count / join list are restored."""
+    """lease release (task 023, D-proc-97 / #145): the console is left on the main menu (ui map, never in a game or a cutscene), ONE local
+    player with the menu not split, the virtual pads off, whatever the lease did. The order: the PC request globals back to one player FIRST
+    (the ui load reads them: a split menu came from resetting them only afterwards), then load_map ui (a game, or a menu that came up split), then
+    vpad off (after the game is left: no reconnect-controller pause), then a peek check (map, local players, request count, pads) logged in the
+    result: `verified`. Failure: CLEAN_FAILED (and LEAVE_GAME_FAILED when the leave failed). Quiet when already clean: peeks only, nothing sent
+    that changes anything. Quiet and `skipped` when the console is not heard or runs a build without virtual pads (its watchdog clears the pads
+    120 s after the PC goes quiet). Every wait ends at the job deadline (_end). Idempotent: a second call finds it clean."""
     if DRY is not None: return {'skipped': 'dry run'}
     try:
         sj = P('status.json')
@@ -1529,21 +1576,49 @@ def _vpad_handback():
     except HwError as e: return {'skipped': str(e)[:160]}
     out = {}
     try:
-        busy = pk['mask'] or pk['exclusive'] or pk['virtual'] or any(o['press_n'] for o in pk['ports'])
-        if not busy: return {'vpad': 'already off'}
-        n, _ = _players()
-        try:
-            if v['screen'] == 'game' and n and n >= 1 and set(_seat_ports(n)) & set(pk['virtual']):    # any local player on a fake port
-                agent('load_map', 25, map='ui', timeout=15); out['left_game'] = _wait_map('ui', _end(40))
-                if not out['left_game']: out['LEAVE_GAME_FAILED'] = 'the game did not reach the menu: vpad off ran anyway (reconnect-controller pause expected)'
-        except HwError as e:
-            out['LEAVE_GAME_FAILED'] = 'leaving the game failed (%s): vpad off ran anyway (reconnect-controller pause expected)' % str(e)[:160]
-        finally:
-            out['off'] = vpad_off()                           # always, whatever happened above
-        if _snap()['screen'] != 'game' and (_u16(PLAYER_COUNT) or 0) > 1: out['split_globals'] = _reset_split()
-    except HwError as e: out['error'] = str(e)[:200]
+        busy = bool(pk['mask'] or pk['exclusive'] or pk['virtual'] or any(o['press_n'] for o in pk['ports']))
+        c = _clean_view()
+        if _is_clean(c) and not busy: return {'vpad': 'already off', 'clean': True, 'verified': c}
+        if c['request_count'] > 1 or (c['players'] or 0) > 1: out['split_globals'] = _reset_split()      # BEFORE the ui load
+        for attempt in range(2):
+            if _is_clean(c): break
+            if attempt and DEADLINE and time.time() > DEADLINE - 5 * TS: break                              # no second try past the deadline
+            try:
+                agent('load_map', 25, map='ui', timeout=15)
+                w = _Win(_end(CLEAN_WAIT_S)); stuck = 0
+                while w.open():
+                    c = _clean_view()
+                    if _is_clean(c): break
+                    stuck += c['screen'] == 'menu' and c['map'] == 'ui'                                   # on the ui map and still not clean: the load is over, the word sticks
+                    if stuck >= 3: break
+                    nap(1.0)
+                out['left_game'] = _is_clean(c)
+                if not out['left_game']: out['LEAVE_GAME_FAILED'] = 'after load_map ui the console shows %s' % c
+            except HwError as e:
+                out['LEAVE_GAME_FAILED'] = 'leaving the game failed (%s): vpad off ran anyway (reconnect-controller pause expected)' % str(e)[:160]
+            if not _is_clean(c) and c['request_count'] > 1: out['split_globals'] = _reset_split()
+            if _is_clean(c): out.pop('LEAVE_GAME_FAILED', None)
+            if c['screen'] == 'menu' and c['map'] == 'ui' and (c['players'] or 0) > 1: break              # a reload does not help: relaunch below
+        if c['screen'] == 'menu' and c['map'] == 'ui' and (c['players'] or 0) > 1:
+            # HW 139: after a 2-player game the live local-player word [[0x2FAD20]+0x24] stays 2 on the ui map (a split menu) and a poke of 1 does not
+            # hold, the game rewrites it. The way out is a kexec relaunch of dev.xbe to the title (no deploy), then the check again.
+            try:
+                out['relaunch'] = relaunch(); w = _Win(_end(15))
+                while w.open():
+                    c = _clean_view()
+                    if _is_clean(c): break
+                    nap(1.0)
+                if _is_clean(c): out.pop('LEAVE_GAME_FAILED', None)                                       # (kept as the diagnostic when the relaunch did not reach clean)
+            except HwError as e: out['RELAUNCH_FAILED'] = str(e)[:200]
+        if busy:
+            try: out['off'] = vpad_off()                      # always, whatever happened above
+            except HwError as e: out['VPAD_OFF_FAILED'] = str(e)[:160]
+        c = _clean_view(); pk = pads()
+        pads_off = not (pk['mask'] or pk['exclusive'] or pk['virtual'])
+        out['verified'] = dict(c, pads_off=pads_off); out['clean'] = _is_clean(c) and pads_off
+        if not out['clean']: out['CLEAN_FAILED'] = 'the console is not clean after the lease: %s (want screen menu, map ui, 1 local player, request count <= 1, virtual pads off)' % out['verified']
+    except HwError as e: out['CLEAN_FAILED'] = 'clean hand-back stopped: %s' % str(e)[:200]
     return out
-
 
 def _reset_split():
     """the PC fast path's request globals back to a one-player start (count 1, join list {0, -1, -1, -1}); ASSUMPTIONS split_pc_path"""
@@ -1790,6 +1865,17 @@ def to_menu(timeout=40):
     raise HwError('to_menu: still %s after START / UP / A (screenshot %s)' % (v['screen'], shot))
 
 
+def _unsplit_menu(notes):
+    """HW 139 (#145): a ui map whose live local-player word [[0x2FAD20]+0x24] is above 1 renders split and the menu plan's presses go wrong (3 attempts, no
+    level). A poke of 1 does not hold (the game rewrites it): reset the request globals, relaunch once (kexec to the title), check again. True when it relaunched."""
+    n, _ = _players()
+    if n is None or n <= 1: return False
+    _reset_split(); r = relaunch(); notes.append('the menu was split (%d local players): request globals reset, relaunched to the title (%s s)' % (n, r.get('seconds')))
+    n, _ = _players()
+    if n is not None and n > 1: raise HwError('the menu is still split (%d local players) after a relaunch' % n)
+    return True
+
+
 def _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done):
     """task 044: from the ui map drive the real menus (menu_plan); never load_map from the menu (the attract timer bounce).
     Inside a level it first leaves with to_menu. Wrong level / difficulty afterwards (the carousel start is only a guess:
@@ -1807,6 +1893,7 @@ def _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done):
             _menu_last_set(v['map'])                             # the carousel opens on the level last played (the difficulty list: unchanged)
             to_menu(); notes.append('left the level via the pause menu')
         if _snap()['screen'] != 'menu': raise HwError('via=menu: console screen is not the menu')
+        if _unsplit_menu(notes): _vpad()                         # (the relaunch cleared the virtual pads)
         last = _menu_last(); sd = _menu_rec().get('diff'); plan = menu_plan(last, want, dv, MENU_DIFF_START if sd is None else sd); sent.append(attempt)
         notes.append('menu plan (last=%s diff=%s): %s' % (last, sd, ' '.join(b for b, _ in plan)))
         if attempt > 1:
@@ -4314,6 +4401,7 @@ class Sim:
             if s.map in LEVELS: s.car = s.map                                       # the carousel opens on the last level played (any load)
             cnt = struct.unpack('<h', bytes(s.mem.get(PLAYER_COUNT + i, 0) for i in range(2)))[0]     # the PC path's request global (stale until rewritten)
             s.diff = s.diff_new; s.players = s.split.pop(0) if s.split else cnt if cnt > 0 else 1; s.play = None
+            if s.map == 'ui' and getattr(s, 'sticky_split', 0): s.players = s.sticky_split        # tests, HW 139: the live player word stays up on the ui map until a relaunch
             if s.screen == 'game': s.spawn()
             else: s.unspawn()
         if s.screen not in ('hung', 'dead') and n - s.pong_t >= 2: s.pong, s.pong_t = s.pong_now(), n
@@ -4336,6 +4424,7 @@ class Sim:
 
     def unspawn(s):
         for a in (PLAYERS_G, PLAYERS, OBJECTS, PCONTROL, CINE): s.w(a, bytes(4))
+        if s.players > 1: s.w(PLAYERS_G, struct.pack('<I', s.PG)); s.w(s.PG + 0x24, struct.pack('<H', s.players)); s.w(s.PG + 0x29, b'\0')   # a ui map loaded with a stale count comes up split (HW 139-a)
 
     def sync(s):
         p = s.pl; f = [math.cos(p['yaw']) * math.cos(p['pitch']), math.sin(p['yaw']) * math.cos(p['pitch']), math.sin(p['pitch'])]
@@ -4460,7 +4549,9 @@ class Sim:
     def c_vpad(s, c): s.vp[0:2] = bytes([1 if c.get('on', True) else 0, 0]); return {'sent': True}     # PC cmd 13: val 1 = port 0
 
     def c_load_map(s, c):
-        s.alive(); s.diff_new = DIFFS.index(c['difficulty']) if 'difficulty' in c else s.diff_new
+        s.alive()
+        if getattr(s, 'load_refused', False): raise RuntimeError('load_map not taken (tests: load_refused)')
+        s.diff_new = DIFFS.index(c['difficulty']) if 'difficulty' in c else s.diff_new
         s.req = 1                                  # main_map_change sets it; nothing in a PC load clears it (W3)
         from_ui = s.screen in ('title', 'menu')
         if s.screen == 'title': s.req_map = c['map']                       # not taken on the title (title_load)
@@ -4627,7 +4718,7 @@ class Sim:
         s.alive(); time.sleep(3 * TS)
         s.screen, s.map, s.menu, s.speed, s.presents, s.ticks, s.vp = 'title', 'ui', False, 1.0, 0, 0, bytearray(VP_SIZE)
         s.mem.pop(DEATHLESS, None); s.attract_at = None; s.mstate = None; s.relaunches = getattr(s, 'relaunches', 0) + 1
-        s.unspawn(); return {'console_went_silent': True}
+        s.sticky_split = 0; s.players = 1; s.unspawn(); return {'console_went_silent': True}
 
     def c_deploy_net(s, c):
         s.alive(); time.sleep(30 * TS)
@@ -4681,7 +4772,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'hyb': [('op', R), ('v', None)],
     'trap': [('op', R), ('v', None), ('cl', None)],
     'vsm': [], 'hang-test': [('confirm', 'false')], 'guard': [('on', None)],
-    'lease': [('op', 'status'), ('task', ''), ('ttl', None)], 'console-up': [], 'release_stale': [],
+    'lease': [('op', 'status'), ('task', ''), ('ttl', None)], 'console-up': [], 'release_stale': [], 'release_job': [],
 }
 VALUE_FLAGS = ('--owner', '--token', '--budget', '--assume', '--agent-dir', '--lease', '--note', '--sample', '--expect')
 FLAG_SUBS = {'--force': ('lease',), '--allow-reset': ('recover',), '--allow-guarded': ('poke',), '--no-verify': ('poke',), '--code': ('poke',),
@@ -4733,6 +4824,12 @@ def _b(v):
     return v in ('1', 'true', 'yes', 'on')
 
 
+def _exit5(r):
+    """D-proc-97: a release that left the console unclean exits 5 (the CLI's result carries CLEAN_FAILED)"""
+    if isinstance(r, dict) and isinstance(r.get('vpad'), dict) and r['vpad'].get('CLEAN_FAILED'): r['exit_code'] = 5
+    return r
+
+
 def run(sub, a, flags):
     if sub == 'lease':
         op = a['op']
@@ -4740,13 +4837,16 @@ def run(sub, a, flags):
         if op == 'acquire': return acquire(OWNER, a['task'], a['ttl'] if a['ttl'] is not None else TTL, flags.get('--force', False))
         if a['task'] or (a['ttl'] is not None and op != 'renew'): raise HwError('lease %s takes no task= / ttl=' % op)
         if op == 'renew': return renew(OWNER, TOKEN, a['ttl'])
-        if op == 'release': return release(OWNER, TOKEN)
+        if op == 'release': return _exit5(release(OWNER, TOKEN))
         if op == 'status': return lease_status()
         raise HwError('lease acquire|renew|release|status')
     if sub == 'assumptions': return ASSUMPTIONS
     if sub == 'release_stale':
         if DRY is not None: return {'dry_run': 'release_stale not done', 'status': lease_status()}
-        return release_stale()
+        return _exit5(release_stale())
+    if sub == 'release_job':
+        if DRY is not None: return {'dry_run': 'release_job not done', 'status': lease_status()}
+        return _exit5(release_job())
     if sub == 'console-up': return console_up(OWNER, flags.get('--note'), flags.get('--confirm-owner-reset', False), flags.get('--self-recovered', False))
     if sub == 'inflight': return {'queue': queue(), 'inflight': inflight()}
     if sub == 'log': return log_tail()[-int(a['n']):]
