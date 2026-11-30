@@ -1,0 +1,2 @@
+# lever knobs (#133, D-arch-18 check 4, D-proc-96, #56): `unlisted K` has no row in docs/modules/knobs.tsv; `class K` has a class other than lever / fixed or a lever id that does not match it; `lever K` names an id that is not in the LR_* enum of src/gov.c or has no lr_ord row; `write K path:fn` writes a lever knob outside src/gov.c and the knob's owning module.
+# A baseline only shrinks: fix the table or move the write, then delete the row.
