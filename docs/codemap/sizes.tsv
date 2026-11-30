@@ -1,12 +1,12 @@
 build	symbol	start	bytes	file	module
-meta	source_sha256			2b6e4fc67d11fda33713b7775a0436737e6833c27bf36c8430effef364099646	
+meta	source_sha256			a5a37006f3ff6cdb9680349c6a4798ffbc4163a63270d3eb2d75178f64b2af80	
 release	@used		449120		
 release	@capacity		450560		
 release	@asm		96448		
 release	@offset		96448		
 release	@c		352672		
-release	@tag			cm8fa1cc1r	
-release	@commit			8fa1cc1972e2dc32fca2b462df1f65878847025d	
+release	@tag			cm462b010r	
+release	@commit			462b0104bffabbedf9c2c8d0fe0b9981fa1655e9	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -3935,13 +3935,13 @@ release	cF	0x004229F4	12	src/occ.c	culler
 release	cU	0x00422A00	12	src/occ.c	culler
 release	cR	0x00422A0C	20	src/occ.c	culler
 release	shd_S	0x00422A20	64	src/features/shadows.c	shadows
-playtest	@used		484864		
+playtest	@used		484896		
 playtest	@capacity		487424		
 playtest	@asm		103616		
 playtest	@offset		106496		
-playtest	@c		378368		
-playtest	@tag			cm8fa1cc1p	
-playtest	@commit			8fa1cc1972e2dc32fca2b462df1f65878847025d	
+playtest	@c		378400		
+playtest	@tag			cm462b010p	
+playtest	@commit			462b0104bffabbedf9c2c8d0fe0b9981fa1655e9	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5078	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B5124	45	src/asm/10_core_hooks.asm	build
@@ -7029,1177 +7029,1177 @@ playtest	ss_bug_new	0x003FD9A8	368	src/shotfs.c	filesystem
 playtest	hg_boot	0x003FDB18	1118	src/dev/hang.c	crash
 playtest	hg_tick	0x003FDF76	179	src/dev/hang.c	crash
 playtest	hg_planned	0x003FE029	44	src/dev/hang.c	crash
-playtest	hg_crashed	0x003FE055	44	src/dev/hang.c	crash
-playtest	hg_stop	0x003FE081	80	src/dev/hang.c	crash
-playtest	seam_ctr_read	0x003FE0D1	50	src/seam_ctr.c	geaa
-playtest	seam_ctr_mode	0x003FE103	1	src/seam_ctr.c	geaa
-playtest	seam_contrast	0x003FE104	36	src/seam_ctr.c	geaa
-playtest	sem_symbols	0x003FE128	1	src/seam_model.c	geaa
-playtest	c36_hook	0x003FE129	157	src/seam_model.c	geaa
-playtest	seam_ini	0x003FE1C6	138	src/seam_hyb.c	geaa
-playtest	sem_pfok	0x003FE250	185	src/seam_pf.c	geaa
-playtest	sem_find	0x003FE309	1592	src/seam_model.c	geaa
-playtest	sem_record	0x003FE941	2401	src/seam_model.c	geaa
-playtest	seam_rec_part	0x003FF2A2	126	src/seam_model.c	geaa
-playtest	occ_scen_part	0x003FF320	1712	src/occ_scenery.c	culler
-playtest	seam_rec_tr	0x003FF9D0	185	src/seam_model.c	geaa
-playtest	seam_rec_fp	0x003FFA89	137	src/seam_model.c	geaa
-playtest	sem_bqrun	0x003FFB12	219	src/seam_model.c	geaa
-playtest	sem_pfrows	0x003FFBED	99	src/seam_pf.c	geaa
-playtest	sem_pflod	0x003FFC50	157	src/seam_pf.c	geaa
-playtest	sem_pfpart	0x003FFCED	216	src/seam_pf.c	geaa
-playtest	sem_pfmdl	0x003FFDC5	30	src/seam_pf.c	geaa
-playtest	sem_pfobj	0x003FFDE3	381	src/seam_pf.c	geaa
-playtest	sem_pfq	0x003FFF60	93	src/seam_pf.c	geaa
-playtest	sem_pf	0x003FFFBD	1959	src/seam_pf.c	geaa
-playtest	sem_draw.isra.0	0x00400764	4350	src/seam_model.c	geaa
-playtest	seam_bsp_loaded	0x00401862	364	src/seam.c	geaa
-playtest	seam_frame_begin	0x004019CE	130	src/seam.c	geaa
-playtest	occ_frame	0x00401A50	1488	src/occ.c	culler
-playtest	seam_post	0x00402020	3936	src/seam.c	geaa
-playtest	pt_frame	0x00402F80	208	src/playtest/playtest.c	playtest
-playtest	gov_frame	0x00403050	11424	src/gov.c	governor
-playtest	pt_state_fmt	0x00405CF0	4016	src/playtest/playtest.c	playtest
-playtest	shd_walk_begin	0x00406CA0	224	src/features/shadows.c	shadows
-playtest	shd_rank	0x00406D80	224	src/features/shadows.c	shadows
-playtest	shd_walk_end	0x00406E60	32	src/features/shadows.c	shadows
-playtest	shd_blur_wanted	0x00406E80	48	src/features/shadows.c	shadows
-playtest	shd_tex_index	0x00406EB0	48	src/features/shadows.c	shadows
-playtest	shd_rdraw	0x00406EE0	32	src/features/shadows.c	shadows
-playtest	proj_view	0x00406F00	864	src/hal/proj.c	hal
-playtest	proj_obb	0x00407260	864	src/hal/proj.c	hal
-playtest	rect_fb_from_ndc	0x004075C0	1600	src/hal/proj.c	hal
-playtest	rngc.0	0x00407C00	64		unattributed
-playtest	rngk.1	0x00407C40	64		unattributed
-playtest	old.2	0x00407C80	12		unattributed
-playtest	k.3	0x00407C8C	12		unattributed
-playtest	fl.4	0x00407C98	12		unattributed
-playtest	hm.5	0x00407CA4	28		unattributed
-playtest	cx.7	0x00407CC0	4		unattributed
-playtest	cy.8	0x00407CC4	28		unattributed
-playtest	pm0.9	0x00407CE0	32		unattributed
-playtest	nm.10	0x00407D00	24		unattributed
-playtest	k8000.11	0x00407D18	8		unattributed
-playtest	kx.12	0x00407D20	8		unattributed
-playtest	pt_diff_names	0x00407D28	24	src/playtest/playtest.c	playtest
-playtest	pt_lever_names	0x00407D40	32	src/playtest/playtest.c	playtest
-playtest	sem_dir	0x00407D60	12	src/seam_model_cache.c	geaa
-playtest	semh_vsd	0x00407D6C	24	src/seam_hyb.c	geaa
-playtest	semk_decl	0x00407D84	28	src/seam_hyb.c	geaa
-playtest	semh_decl1	0x00407DA0	24	src/seam_hyb.c	geaa
-playtest	semh_decl2	0x00407DB8	24	src/seam_hyb.c	geaa
-playtest	sems_nob	0x00407DD0	16	src/seam_skin.c	geaa
-playtest	sem_o3	0x00407DE0	12	src/seam_model.c	geaa
-playtest	sc_off	0x00407DEC	8	src/seam_ctr.c	geaa
-playtest	sc_dh	0x00407DF4	4	src/seam_ctr.c	geaa
-playtest	sc_dw	0x00407DF8	4	src/seam_ctr.c	geaa
-playtest	se_decl_r	0x00407DFC	12	src/seam.c	geaa
-playtest	se_k	0x00407E08	12	src/seam.c	geaa
-playtest	sb_bpen	0x00407E14	12	src/seam.c	geaa
-playtest	se_vs_hs	0x00407E20	1440	src/seam_tab.h	geaa
-playtest	se_vs_h1	0x004083C0	864	src/seam_tab.h	geaa
-playtest	se_vs_h2	0x00408720	896	src/seam_tab.h	geaa
-playtest	se_vs_lvs	0x00408AA0	544	src/seam_tab.h	geaa
-playtest	se_vs_lvr	0x00408CC0	260	src/seam_tab.h	geaa
-playtest	bg_good	0x00408DC4	16	src/dev/hang.c	crash
-playtest	bg_path	0x00408DD4	20	src/dev/hang.c	crash
-playtest	fx_ini_path	0x00408DE8	24	src/fsx.c	filesystem
-playtest	fz_slots	0x00408E00	56		unattributed
-playtest	fz_dir	0x00408E38	20	src/fsx.c	filesystem
-playtest	fz_home	0x00408E4C	12	src/fsx.c	filesystem
-playtest	fz_root	0x00408E58	8	src/fsx.c	filesystem
-playtest	ar_lay	0x00408E60	64	src/gpu_arena.c	memory
-playtest	ar_rt	0x00408EA0	40	src/gpu_arena.c	memory
-playtest	lr_cl	0x00408EC8	4	src/gov.c	governor
-playtest	lr_gl	0x00408ECC	20	src/gov.c	governor
-playtest	lr_tab	0x00408EE0	192	src/gov.c	governor
-playtest	cl_keep	0x00408FA0	20	src/gov.c	governor
-playtest	cl_vc	0x00408FB4	4		unattributed
-playtest	cl_max	0x00408FB8	4	src/gov.c	governor
-playtest	gov_lod_tab	0x00408FBC	20	src/gov.c	governor
-playtest	tkd_div	0x00408FD0	28	src/tick.c	frame
-playtest	dec_lod_k	0x00408FEC	20	src/occ_scenery.c	culler
-playtest	shd_lod_k	0x00409000	32	src/occ_objects.c	culler
-playtest	popc8	0x00409020	256	src/occ_tests.c	culler
-playtest	bh_k8000	0x00409120	8	src/occ_raster.c	culler
-playtest	bh_k7fff	0x00409128	8	src/occ_raster.c	culler
-playtest	bh_rmask	0x00409130	128	src/occ_raster.c	culler
-playtest	bh_lmask	0x004091B0	960	src/occ_raster.c	culler
-playtest	pj_box_edges	0x00409570	48	src/hal/proj.c	hal
-playtest	lnk.6	0x004095A0	8		unattributed
-playtest	seam_pf_on	0x004095A8	4	src/seam_pf.c	geaa
-playtest	sb_tq	0x004095AC	4	src/seam_model.c	geaa
-playtest	sb_kcur	0x004095B0	4	src/seam_model.c	geaa
-playtest	sb_since	0x004095B4	4	src/seam_model.c	geaa
-playtest	sb_back	0x004095B8	4	src/seam_model.c	geaa
-playtest	sem_agefr	0x004095BC	4	src/seam_model.c	geaa
-playtest	sem_brate	0x004095C0	4	src/seam_model.c	geaa
-playtest	sem_tcgen	0x004095C4	4	src/seam_model.c	geaa
-playtest	semh_mine	0x004095C8	4	src/seam_hyb.h	geaa
-playtest	semh_rfr	0x004095CC	4	src/seam_hyb.h	geaa
-playtest	semh_lr	0x004095D0	4	src/seam_hyb.h	geaa
-playtest	semh_kn	0x004095D4	4	src/seam_hyb.h	geaa
-playtest	semh_kc	0x004095D8	4	src/seam_hyb.h	geaa
-playtest	semh_brate	0x004095DC	4	src/seam_hyb.h	geaa
-playtest	semh_dfr	0x004095E0	4	src/seam_hyb.h	geaa
-playtest	se_lneed	0x004095E4	4	src/seam.c	geaa
-playtest	se_srcmask	0x004095E8	24	src/seam.c	geaa
-playtest	se_ps_ctrg	0x00409600	256	src/seam_tab.h	geaa
-playtest	se_ps_mask	0x00409700	256	src/seam_tab.h	geaa
-playtest	se_ps_p1	0x00409800	256	src/seam_tab.h	geaa
-playtest	ss_st	0x00409900	64	src/shotfs.c	filesystem
-playtest	ss_prune_keep	0x00409940	4	src/shotfs.c	filesystem
-playtest	ss_bug_max	0x00409944	4	src/shotfs.c	filesystem
-playtest	ss_shot_max	0x00409948	4	src/shotfs.c	filesystem
-playtest	shb_rmax_m	0x0040994C	1	src/shd_batch.c	shadows
-playtest	shb_rmax	0x0040994D	1	src/shd_batch.c	shadows
-playtest	mm_gen	0x0040994E	18	src/gpu_arena.c	memory
-playtest	mm_s	0x00409960	88	src/gpu_arena.c	memory
-playtest	mm_hmax	0x004099B8	2	src/gpu_arena.c	memory
-playtest	ar_qbpp	0x004099BA	6	src/gpu_arena.c	memory
-playtest	gov_gf_trig	0x004099C0	4	src/gov.c	governor
-playtest	gov_fast	0x004099C4	4	src/gov.c	governor
-playtest	lr_ord	0x004099C8	12	src/gov.c	governor
-playtest	gr_hyf	0x004099D4	12	src/gov.c	governor
-playtest	glr	0x004099E0	32	src/gov.c	governor
-playtest	gov_last_lr	0x00409A00	4	src/gov.c	governor
-playtest	gov_jg_vd	0x00409A04	4	src/gov.c	governor
-playtest	gov_jg_lever	0x00409A08	4	src/gov.c	governor
-playtest	lr_vd	0x00409A0C	4	src/gov.c	governor
-playtest	lr_vid	0x00409A10	4	src/gov.c	governor
-playtest	lr_cur	0x00409A14	4	src/gov.c	governor
-playtest	lr_ntab	0x00409A18	4	src/gov.c	governor
-playtest	gcs_k	0x00409A1C	4	src/gov.c	governor
-playtest	gcs_hold	0x00409A20	4	src/gov.c	governor
-playtest	gov_sig_def	0x00409A24	4	src/gov.c	governor
-playtest	gov_sig_pct	0x00409A28	4	src/gov.c	governor
-playtest	gov_tsc_us	0x00409A2C	4	src/gov.c	governor
-playtest	gov_cs_en	0x00409A30	4	src/gov.c	governor
-playtest	gov_last_lever	0x00409A34	4	src/gov.c	governor
-playtest	gp_lever	0x00409A38	4	src/gov.c	governor
-playtest	gw_last_lim	0x00409A3C	4	src/gov.c	governor
-playtest	gov_hist_head	0x00409A40	4	src/gov.c	governor
-playtest	gov_policy	0x00409A44	4	src/gov.c	governor
-playtest	gov_pf_gage	0x00409A48	4	src/gov.c	governor
-playtest	gr_since	0x00409A4C	4	src/gov.c	governor
-playtest	gr_F	0x00409A50	4	src/gov.c	governor
-playtest	gov_res_up	0x00409A54	4	src/gov.c	governor
-playtest	gov_res_aim	0x00409A58	4	src/gov.c	governor
-playtest	gov_res_maxH	0x00409A5C	4	src/gov.c	governor
-playtest	gov_gpu_meas	0x00409A60	4	src/gov.c	governor
-playtest	gov_lod_k	0x00409A64	28	src/gov.c	governor
-playtest	gl	0x00409A80	256	src/gov.c	governor
-playtest	fa_wait	0x00409B80	4	src/fa.c	frame
-playtest	fa_nsite	0x00409B84	4	src/fa.c	frame
-playtest	fa_nbk	0x00409B88	4	src/fa.c	frame
-playtest	obi_on	0x00409B8C	4	src/tick.c	frame
-playtest	att_cur	0x00409B90	4	src/tick.c	frame
-playtest	aip_cur	0x00409B94	4	src/tick.c	frame
-playtest	tkg_ctick	0x00409B98	4	src/tick.c	frame
-playtest	tkd_cur	0x00409B9C	4	src/tick.c	frame
-playtest	nmx_on	0x00409BA0	4	src/tick.c	frame
-playtest	ip_seen_on	0x00409BA4	4	src/interp.c	frame
-playtest	ip_frame	0x00409BA8	4	src/interp.c	frame
-playtest	ip_lazy_n	0x00409BAC	4	src/interp.c	frame
-playtest	ip_pffix	0x00409BB0	4	src/interp.c	frame
-playtest	cbsp_sse	0x00409BB4	4	src/occ.c	culler
-playtest	pbj_tint	0x00409BB8	4	src/occ_pbj.c	gpu
-playtest	pbj_k	0x00409BBC	4	src/occ_pbj.c	gpu
-playtest	pbc_min	0x00409BC0	4	src/occ_pbj.c	gpu
-playtest	pbc_hi	0x00409BC4	4	src/occ_pbj.c	gpu
-playtest	pbc_lo	0x00409BC8	4	src/occ_pbj.c	gpu
-playtest	pbc_on	0x00409BCC	4	src/occ_pbj.c	gpu
-playtest	dec_gstamp	0x00409BD0	4	src/occ_scenery.c	culler
-playtest	occ_osk_on	0x00409BD4	4	src/occ_level.c	culler
-playtest	occ_ch_on	0x00409BD8	4	src/occ_level.c	culler
-playtest	occ_tc_on	0x00409BDC	4	src/occ_level.c	culler
-playtest	cht_cur	0x00409BE0	4	src/occ_level.c	culler
-playtest	occ_chmin	0x00409BE4	4	src/occ_level.c	culler
-playtest	occ_cht	0x00409BE8	4	src/occ_level.c	culler
-playtest	rtype_sph	0x00409BEC	4	src/occ_tests.c	culler
-playtest	occ_vt_force	0x00409BF0	4	src/occ_tests.c	culler
-playtest	occ_vt_on	0x00409BF4	4	src/occ_tests.c	culler
-playtest	occ_pf	0x00409BF8	4	src/occ_draw.c	culler
-playtest	rt_stride	0x00409BFC	4	src/occ_raster.c	culler
-playtest	rt_y1	0x00409C00	4	src/occ_raster.c	culler
-playtest	rt_x1	0x00409C04	4	src/occ_raster.c	culler
-playtest	occ_tiny_bsp	0x00409C08	4	src/occ_raster.c	culler
-playtest	occ_tiny_min	0x00409C0C	4	src/occ_raster.c	culler
-playtest	front	0x00409C10	16		unattributed
-playtest	pt_ft_n	0x00409C20	32	src/playtest/playtest.c	playtest
-playtest	pt_ft	0x00409C40	6144	src/playtest/playtest.c	playtest
-playtest	seam_sbl	0x0040B440	4	src/seam_model.c	geaa
-playtest	seam_sbud	0x0040B444	4	src/seam_model.c	geaa
-playtest	seam_hoff	0x0040B448	4	src/seam_model.c	geaa
-playtest	seam_tcoff	0x0040B44C	4	src/seam_model.c	geaa
-playtest	g_c36	0x0040B450	8	src/seam_model.c	geaa
-playtest	seam_hyb_pend	0x0040B458	4	src/seam_hyb.h	geaa
-playtest	seam_hyb	0x0040B45C	4	src/seam_hyb.h	geaa
-playtest	seam_hyc	0x0040B460	132	src/seam_hyb.h	geaa
-playtest	seam_skin_n	0x0040B4E4	4	src/seam_model.c	geaa
-playtest	seam_skin_us	0x0040B4E8	24	src/seam_model.c	geaa
-playtest	seam_kst / seam_kv_REC	0x0040B500	4	src/seam_model.c	geaa
-playtest	seam_kv_FP	0x0040B504	24		unattributed
-playtest	seam_kv_PARTS	0x0040B51C	16		unattributed
-playtest	seam_kv_TEST	0x0040B52C	4		unattributed
-playtest	seam_kv_DRAW	0x0040B530	112		unattributed
-playtest	seam_rst / seam_rv_REC	0x0040B5A0	4	src/seam_model.c	geaa
-playtest	seam_rv_CAP	0x0040B5A4	4		unattributed
-playtest	seam_rv_SKIN	0x0040B5A8	4		unattributed
-playtest	seam_rv_MOVED	0x0040B5AC	4		unattributed
-playtest	seam_rv_ALPHA	0x0040B5B0	4		unattributed
-playtest	seam_rv_BAD	0x0040B5B4	4		unattributed
-playtest	seam_rv_TEST	0x0040B5B8	4		unattributed
-playtest	seam_rv_DRAW	0x0040B5BC	16		unattributed
-playtest	seam_rv_USED	0x0040B5CC	4		unattributed
-playtest	seam_rv_PEAK	0x0040B5D0	4		unattributed
-playtest	seam_rv_HIT	0x0040B5D4	4		unattributed
-playtest	seam_rv_MISS	0x0040B5D8	12		unattributed
-playtest	seam_rv_NCAP	0x0040B5E4	388		unattributed
-playtest	seam_rigid_n	0x0040B768	4	src/seam_model.c	geaa
-playtest	seam_rigid_us	0x0040B76C	4	src/seam_model.c	geaa
-playtest	seam_mcoff	0x0040B770	4	src/seam_model.c	geaa
-playtest	g_nup	0x0040B774	44	src/seam_model.c	geaa
-playtest	seam_cfresh	0x0040B7A0	176	src/seam_ctr.c	geaa
-playtest	seam_ctrref	0x0040B850	4	src/seam_ctr.c	geaa
-playtest	seam_ctrmotion	0x0040B854	4	src/seam_ctr.c	geaa
-playtest	seam_ctrreproj	0x0040B858	4	src/seam_ctr.c	geaa
-playtest	seam_ctrrpf	0x0040B85C	4	src/seam_ctr.c	geaa
-playtest	seam_ctrevery	0x0040B860	4	src/seam_ctr.c	geaa
-playtest	se_vis	0x0040B864	4	src/seam.c	geaa
-playtest	seam_res	0x0040B868	24	src/seam.c	geaa
-playtest	seam_fv	0x0040B880	96	src/seam.c	geaa
-playtest	seam_bst	0x0040B8E0	320	src/seam.c	geaa
-playtest	seam_st	0x0040BA20	216	src/seam.c	geaa
-playtest	seam_gpu_n	0x0040BAF8	4	src/seam.c	geaa
-playtest	seam_gpu_us	0x0040BAFC	4	src/seam.c	geaa
-playtest	seam_cpu_n	0x0040BB00	4	src/seam.c	geaa
-playtest	seam_cpu_us	0x0040BB04	4	src/seam.c	geaa
-playtest	seam_runs	0x0040BB08	4	src/seam.c	geaa
-playtest	seam_part	0x0040BB0C	1	src/seam.c	geaa
-playtest	g_seam_on	0x0040BB0D	1	src/seam.c	geaa
-playtest	g_seam_menu	0x0040BB0E	2	src/seam.c	geaa
-playtest	seam_dbg	0x0040BB10	4	src/seam.c	geaa
-playtest	hg_coreld	0x0040BB14	4	src/dev/hang.c	crash
-playtest	bg_st	0x0040BB18	4	src/dev/hang.c	crash
-playtest	bg_on	0x0040BB1C	4	src/dev/hang.c	crash
-playtest	hg_reset	0x0040BB20	4	src/dev/hang.c	crash
-playtest	hg_armed	0x0040BB24	4	src/dev/hang.c	crash
-playtest	hg_fired	0x0040BB28	4	src/dev/hang.c	crash
-playtest	hg_last	0x0040BB2C	4	src/dev/hang.c	crash
-playtest	hg_idle	0x0040BB30	4	src/dev/hang.c	crash
-playtest	hg_limit	0x0040BB34	4	src/dev/hang.c	crash
-playtest	hg_hold	0x0040BB38	4	src/dev/hang.c	crash
-playtest	hg_beat	0x0040BB3C	4	src/dev/hang.c	crash
-playtest	ss_prune_done	0x0040BB40	4	src/shotfs.c	filesystem
-playtest	ss_scans	0x0040BB44	4	src/shotfs.c	filesystem
-playtest	ss_nent1	0x0040BB48	4	src/shotfs.c	filesystem
-playtest	ss_nent0	0x0040BB4C	4	src/shotfs.c	filesystem
-playtest	ss_cur	0x0040BB50	4	src/shotfs.c	filesystem
-playtest	ss_next0	0x0040BB54	4	src/shotfs.c	filesystem
-playtest	ss_ndel	0x0040BB58	4	src/shotfs.c	filesystem
-playtest	ss_del	0x0040BB5C	4	src/shotfs.c	filesystem
-playtest	ss_err	0x0040BB60	4	src/shotfs.c	filesystem
-playtest	fz_aa_del	0x0040BB64	4	src/fsx.c	filesystem
-playtest	fz_evict	0x0040BB68	4	src/fsx.c	filesystem
-playtest	fz_n	0x0040BB6C	4	src/fsx.c	filesystem
-playtest	fz_total	0x0040BB70	4	src/fsx.c	filesystem
-playtest	fz_state	0x0040BB74	4	src/fsx.c	filesystem
-playtest	fx_dmap_status	0x0040BB78	4	src/fsx.c	filesystem
-playtest	fx_dmap_state	0x0040BB7C	4	src/fsx.c	filesystem
-playtest	fx_ini_status	0x0040BB80	4	src/fsx.c	filesystem
-playtest	fx_ini_fail	0x0040BB84	4	src/fsx.c	filesystem
-playtest	fx_ini_saves	0x0040BB88	4	src/fsx.c	filesystem
-playtest	fx_ini_state	0x0040BB8C	4	src/fsx.c	filesystem
-playtest	fx_logskip	0x0040BB90	4	src/fsx.c	filesystem
-playtest	fx_logfail	0x0040BB94	4	src/fsx.c	filesystem
-playtest	fx_logs	0x0040BB98	4	src/fsx.c	filesystem
-playtest	fx_last	0x0040BB9C	4	src/fsx.c	filesystem
-playtest	fx_info	0x0040BBA0	4	src/fsx.c	filesystem
-playtest	fx_corrupt	0x0040BBA4	4	src/fsx.c	filesystem
-playtest	fx_busy	0x0040BBA8	4	src/fsx.c	filesystem
-playtest	gspan_frames	0x0040BBAC	4	src/gpu_span.c	gpu
-playtest	gspan_miss	0x0040BBB0	4	src/gpu_span.c	gpu
-playtest	gspan_valid	0x0040BBB4	12	src/gpu_span.c	gpu
-playtest	gspan_us	0x0040BBC0	64	src/gpu_span.c	gpu
-playtest	shb_nexth	0x0040BC00	4	src/shd_batch.c	shadows
-playtest	shb_walk	0x0040BC04	1	src/shd_batch.c	shadows
-playtest	shb_f1	0x0040BC05	1	src/shd_batch.c	shadows
-playtest	shb_on	0x0040BC06	2	src/shd_batch.c	shadows
-playtest	gown_unbound	0x0040BC08	4	src/gpu_own.c	gpu
-playtest	gown_clrfix_n	0x0040BC0C	20	src/gpu_own.c	gpu
-playtest	gown_ck	0x0040BC20	96	src/gpu_own.c	gpu
-playtest	gown_vp	0x0040BC80	24	src/gpu_own.c	gpu
-playtest	gown_put0	0x0040BC98	4	src/gpu_own.c	gpu
-playtest	gown_cur	0x0040BC9C	4	src/gpu_own.c	gpu
-playtest	gown_gen_all	0x0040BCA0	4	src/gpu_own.c	gpu
-playtest	gown_gen	0x0040BCA4	16	src/gpu_own.c	gpu
-playtest	push_dwords	0x0040BCB4	4	src/gpu_push.c	gpu
-playtest	push_groups	0x0040BCB8	4	src/gpu_push.c	gpu
-playtest	push_err	0x0040BCBC	4	src/gpu_push.c	gpu
-playtest	arena_st	0x0040BCC0	36	src/gpu_arena.c	memory
-playtest	arena_app	0x0040BCE4	1	src/gpu_arena.c	memory
-playtest	arena_act	0x0040BCE5	1	src/gpu_arena.c	memory
-playtest	arena_on	0x0040BCE6	2	src/gpu_arena.c	memory
-playtest	gsurf_mode_gen	0x0040BCE8	24	src/gpu_surf.c	gpu
-playtest	gsurf_mode_va	0x0040BD00	32	src/gpu_surf.c	gpu
-playtest	gsurf_perm_fail	0x0040BD20	4	src/gpu_surf.c	gpu
-playtest	gsurf_perm_bytes	0x0040BD24	4	src/gpu_surf.c	gpu
-playtest	gsurf_fbp_free	0x0040BD28	4	src/gpu_surf.c	gpu
-playtest	gsurf_fbp_alloc	0x0040BD2C	4	src/gpu_surf.c	gpu
-playtest	g_vsm_inf	0x0040BD30	16	src/gpu_ctx.c	gpu
-playtest	g_vsm_win	0x0040BD40	128	src/gpu_ctx.c	gpu
-playtest	g_vsm	0x0040BDC0	128	src/gpu_ctx.c	gpu
-playtest	gov_gf_ord	0x0040BE40	8	src/gov.c	governor
-playtest	gov_gf_n	0x0040BE48	4	src/gov.c	governor
-playtest	gov_gf_rev	0x0040BE4C	4	src/gov.c	governor
-playtest	gov_gf_kept	0x0040BE50	4	src/gov.c	governor
-playtest	gov_gf_steps	0x0040BE54	4	src/gov.c	governor
-playtest	gov_gf_plans	0x0040BE58	4	src/gov.c	governor
-playtest	gov_reach_g	0x0040BE5C	4	src/gov.c	governor
-playtest	gov_reach_c	0x0040BE60	4	src/gov.c	governor
-playtest	gov_reach	0x0040BE64	4	src/gov.c	governor
-playtest	gov_unr_n	0x0040BE68	4	src/gov.c	governor
-playtest	gov_sb_steps	0x0040BE6C	4	src/gov.c	governor
-playtest	gov_seam_path	0x0040BE70	4	src/gov.c	governor
-playtest	gov_seam_hyf	0x0040BE74	4	src/gov.c	governor
-playtest	gov_seam_hyw	0x0040BE78	4	src/gov.c	governor
-playtest	gov_sb_memn	0x0040BE7C	4	src/gov.c	governor
-playtest	gov_sb_fn	0x0040BE80	4	src/gov.c	governor
-playtest	gov_sb_left	0x0040BE84	4	src/gov.c	governor
-playtest	seam_sbgx	0x0040BE88	4	src/gov.c	governor
-playtest	seam_sbgo	0x0040BE8C	4	src/gov.c	governor
-playtest	seam_sbgl	0x0040BE90	4	src/gov.c	governor
-playtest	gov_sarea	0x0040BE94	4	src/gov.c	governor
-playtest	gov_oarea	0x0040BE98	4	src/gov.c	governor
-playtest	gov_omni	0x0040BE9C	4	src/gov.c	governor
-playtest	gov_jg_gain	0x0040BEA0	4	src/gov.c	governor
-playtest	gov_jg_nz	0x0040BEA4	4	src/gov.c	governor
-playtest	gov_jg_lim	0x0040BEA8	4	src/gov.c	governor
-playtest	gov_jg_band	0x0040BEAC	4	src/gov.c	governor
-playtest	gov_jg_own	0x0040BEB0	4	src/gov.c	governor
-playtest	gov_unr	0x0040BEB4	4	src/gov.c	governor
-playtest	lr_njudge	0x0040BEB8	4	src/gov.c	governor
-playtest	lr_nstart	0x0040BEBC	4	src/gov.c	governor
-playtest	lr_gain	0x0040BEC0	192	src/gov.c	governor
-playtest	gov_cs_held	0x0040BF80	4	src/gov.c	governor
-playtest	gov_cs_undone	0x0040BF84	4	src/gov.c	governor
-playtest	gov_cs_kept	0x0040BF88	4	src/gov.c	governor
-playtest	gov_declined	0x0040BF8C	4	src/gov.c	governor
-playtest	gov_sig_last	0x0040BF90	4	src/gov.c	governor
-playtest	gov_cyc_ptl	0x0040BF94	4	src/gov.c	governor
-playtest	gov_cyc_ip	0x0040BF98	4	src/gov.c	governor
-playtest	gov_cl_est	0x0040BF9C	16	src/gov.c	governor
-playtest	gov_cl_lv	0x0040BFAC	16	src/gov.c	governor
-playtest	gov_cs_changes	0x0040BFBC	4	src/gov.c	governor
-playtest	gov_cs_ptl	0x0040BFC0	4	src/gov.c	governor
-playtest	gov_cs_lv	0x0040BFC4	4	src/gov.c	governor
-playtest	gov_last_se	0x0040BFC8	24	src/gov.c	governor
-playtest	gov_last_met	0x0040BFE0	32	src/gov.c	governor
-playtest	gov_kept	0x0040C000	4	src/gov.c	governor
-playtest	gov_probes	0x0040C004	4	src/gov.c	governor
-playtest	gov_last_state	0x0040C008	4	src/gov.c	governor
-playtest	gov_last_bn	0x0040C00C	4	src/gov.c	governor
-playtest	gov_last_target	0x0040C010	4	src/gov.c	governor
-playtest	gov_last_lim	0x0040C014	4	src/gov.c	governor
-playtest	gov_last_gpu	0x0040C018	4	src/gov.c	governor
-playtest	gov_last_cpu	0x0040C01C	4	src/gov.c	governor
-playtest	gov_res_changes	0x0040C020	4	src/gov.c	governor
-playtest	gov_res_F	0x0040C024	4	src/gov.c	governor
-playtest	gov_res_H	0x0040C028	4	src/gov.c	governor
-playtest	gov_res_cut_ok	0x0040C02C	4	src/gov.c	governor
-playtest	gov_gpu_med	0x0040C030	4	src/gov.c	governor
-playtest	gov_fr_us	0x0040C034	4	src/gov.c	governor
-playtest	gov_gw_us	0x0040C038	4	src/gov.c	governor
-playtest	gov_slack_us	0x0040C03C	4	src/gov.c	governor
-playtest	gov_pf_n	0x0040C040	4	src/gov.c	governor
-playtest	gov_pf_tgt	0x0040C044	4	src/gov.c	governor
-playtest	gov_pf_gpu	0x0040C048	4	src/gov.c	governor
-playtest	gov_pf_cpu	0x0040C04C	4	src/gov.c	governor
-playtest	gov_pf_fr	0x0040C050	4	src/gov.c	governor
-playtest	gov_gpu_why	0x0040C054	4	src/gov.c	governor
-playtest	gov_gpu_lim	0x0040C058	4	src/gov.c	governor
-playtest	gov_res_steps	0x0040C05C	4	src/gov.c	governor
-playtest	gov_gi_seq	0x0040C060	4	src/gov.c	governor
-playtest	gov_gi_wk	0x0040C064	4	src/gov.c	governor
-playtest	gov_gi_wg	0x0040C068	4	src/gov.c	governor
-playtest	gov_gi_span	0x0040C06C	4	src/gov.c	governor
-playtest	gov_gi_pace	0x0040C070	4	src/gov.c	governor
-playtest	gov_gi_starve	0x0040C074	4	src/gov.c	governor
-playtest	gov_busy_pp	0x0040C078	4	src/gov.c	governor
-playtest	gov_ovl_us	0x0040C07C	4	src/gov.c	governor
-playtest	gov_lm_ok	0x0040C080	4	src/gov.c	governor
-playtest	gov_lm_c	0x0040C084	4	src/gov.c	governor
-playtest	gov_lm_g	0x0040C088	4	src/gov.c	governor
-playtest	gov_pp_us	0x0040C08C	4	src/gov.c	governor
-playtest	gov_hy_us	0x0040C090	4	src/gov.c	governor
-playtest	gov_gpu_span_last	0x0040C094	4	src/gov.c	governor
-playtest	gov_gpu_busy_last	0x0040C098	4	src/gov.c	governor
-playtest	gov_gm_mask	0x0040C09C	4	src/gov.c	governor
-playtest	gov_gm_c	0x0040C0A0	128	src/gov.c	governor
-playtest	gov_gm_g	0x0040C120	104	src/gov.c	governor
-playtest	gov_ph_new	0x0040C188	24	src/gov.c	governor
-playtest	gov_ph	0x0040C1A0	100	src/gov.c	governor
-playtest	gov_occ_path	0x0040C204	28	src/gov.c	governor
-playtest	gov_meter	0x0040C220	32	src/gov.c	governor
-playtest	gov_allow	0x0040C240	4	src/gov.c	governor
-playtest	gov_odt_en	0x0040C244	4	src/gov.c	governor
-playtest	gov_shd_lv	0x0040C248	4	src/gov.c	governor
-playtest	gov_shd_en	0x0040C24C	20	src/gov.c	governor
-playtest	gov_lv	0x0040C260	32	src/gov.c	governor
-playtest	fa_gi_busy	0x0040C280	4	src/fa.c	frame
-playtest	fa_gi_wk	0x0040C284	4	src/fa.c	frame
-playtest	fa_gi_n	0x0040C288	4	src/fa.c	frame
-playtest	fa_gi_max	0x0040C28C	12	src/fa.c	frame
-playtest	fa_gi_mean	0x0040C298	12	src/fa.c	frame
-playtest	fa_jit	0x0040C2A4	20	src/fa.c	frame
-playtest	fa_win	0x0040C2B8	4	src/fa.c	frame
-playtest	fa_gw	0x0040C2BC	4	src/fa.c	frame
-playtest	fa_cpu	0x0040C2C0	4	src/fa.c	frame
-playtest	fa_fr	0x0040C2C4	4	src/fa.c	frame
-playtest	fa_n	0x0040C2C8	24	src/fa.c	frame
-playtest	fa_max	0x0040C2E0	64	src/fa.c	frame
-playtest	fa_mean	0x0040C320	64	src/fa.c	frame
-playtest	fa_last	0x0040C360	40	src/fa.c	frame
-playtest	fa_tmp	0x0040C388	12	src/fa.c	frame
-playtest	fa_ret	0x0040C394	20	src/fa.c	frame
-playtest	fa_w0	0x0040C3A8	20	src/fa.c	frame
-playtest	fa_t0	0x0040C3BC	20	src/fa.c	frame
-playtest	fa_cyc	0x0040C3D0	20	src/fa.c	frame
-playtest	obi_bad_ty	0x0040C3E4	4	src/tick.c	frame
-playtest	obi_bad_off	0x0040C3E8	4	src/tick.c	frame
-playtest	obi_bad	0x0040C3EC	4	src/tick.c	frame
-playtest	obi_ver	0x0040C3F0	16	src/tick.c	frame
-playtest	obi_rej	0x0040C400	48	src/tick.c	frame
-playtest	obi_skip	0x0040C430	4	src/tick.c	frame
-playtest	obi_cand	0x0040C434	12	src/tick.c	frame
-playtest	att_ty	0x0040C440	32	src/tick.c	frame
-playtest	att_static	0x0040C460	4	src/tick.c	frame
-playtest	att_mov	0x0040C464	4	src/tick.c	frame
-playtest	att_skips	0x0040C468	4	src/tick.c	frame
-playtest	att_full	0x0040C46C	24	src/tick.c	frame
-playtest	aip_skips	0x0040C484	4	src/tick.c	frame
-playtest	aip_full	0x0040C488	24	src/tick.c	frame
-playtest	gov_ai_lv	0x0040C4A0	4	src/tick.c	frame
-playtest	tkd_moves	0x0040C4A4	4	src/tick.c	frame
-playtest	tkd_skips	0x0040C4A8	4	src/tick.c	frame
-playtest	tkd_full	0x0040C4AC	24	src/tick.c	frame
-playtest	gov_tl_lv	0x0040C4C4	4	src/tick.c	frame
-playtest	nmx_ext	0x0040C4C8	4	src/tick.c	frame
-playtest	nmx_extc	0x0040C4CC	4	src/tick.c	frame
-playtest	nmx_pend	0x0040C4D0	4	src/tick.c	frame
-playtest	nmx_bad	0x0040C4D4	4	src/tick.c	frame
-playtest	nmx_ver	0x0040C4D8	4	src/tick.c	frame
-playtest	nmx_skip	0x0040C4DC	4	src/tick.c	frame
-playtest	nmx_elig	0x0040C4E0	4	src/tick.c	frame
-playtest	nmx_calls	0x0040C4E4	4	src/tick.c	frame
-playtest	ip_huge_peak	0x0040C4E8	4	src/interp.c	frame
-playtest	ip_big_peak	0x0040C4EC	4	src/interp.c	frame
-playtest	ip_huge	0x0040C4F0	4	src/interp.c	frame
-playtest	ip_big	0x0040C4F4	4	src/interp.c	frame
-playtest	ip_unseen_pk	0x0040C4F8	4	src/interp.c	frame
-playtest	ip_unseen	0x0040C4FC	4	src/interp.c	frame
-playtest	ip_seen	0x0040C500	4	src/interp.c	frame
-playtest	ip_lazy_frames	0x0040C504	4	src/interp.c	frame
-playtest	ip_lazy	0x0040C508	4	src/interp.c	frame
-playtest	ip_quiet	0x0040C50C	4	src/interp.c	frame
-playtest	ip_st	0x0040C510	16		unattributed
-playtest	ip_fmax	0x0040C520	4	src/interp.c	frame
-playtest	ip_w_nodes_pk	0x0040C524	4	src/interp.c	frame
-playtest	ip_w_obj_pk	0x0040C528	4	src/interp.c	frame
-playtest	ip_pf_nodes_pk	0x0040C52C	4	src/interp.c	frame
-playtest	ip_pf_obj_pk	0x0040C530	4	src/interp.c	frame
-playtest	ip_w_nodes	0x0040C534	4	src/interp.c	frame
-playtest	ip_w_obj	0x0040C538	4	src/interp.c	frame
-playtest	ip_pf_nodes	0x0040C53C	4	src/interp.c	frame
-playtest	ip_pf_obj	0x0040C540	4	src/interp.c	frame
-playtest	ip_pfd	0x0040C544	4	src/interp.c	frame
-playtest	ip_pfm	0x0040C548	4	src/interp.c	frame
-playtest	ip_bhash	0x0040C54C	4	src/interp.c	frame
-playtest	ip_pfh	0x0040C550	4	src/interp.c	frame
-playtest	ip_hash	0x0040C554	4	src/interp.c	frame
-playtest	ip_aux	0x0040C558	4	src/interp.c	frame
-playtest	ip_peak	0x0040C55C	4	src/interp.c	frame
-playtest	ip_alpha1000	0x0040C560	4	src/interp.c	frame
-playtest	ip_alpha	0x0040C564	4	src/interp.c	frame
-playtest	ip_nsv	0x0040C568	4	src/interp.c	frame
-playtest	ip_nticks	0x0040C56C	4	src/interp.c	frame
-playtest	ip_ticked	0x0040C570	4	src/interp.c	frame
-playtest	ip_ready	0x0040C574	4	src/interp.c	frame
-playtest	ip_low	0x0040C578	4	src/interp.c	frame
-playtest	ip_on	0x0040C57C	4	src/interp.c	frame
-playtest	ip_save_n	0x0040C580	4	src/interp.c	frame
-playtest	ip_save	0x0040C584	4	src/interp.c	frame
-playtest	ip_svl	0x0040C588	4	src/interp.c	frame
-playtest	ip_pool_n	0x0040C58C	4	src/interp.c	frame
-playtest	ip_pool	0x0040C590	4	src/interp.c	frame
-playtest	ip_prev	0x0040C594	4	src/interp.c	frame
-playtest	pbj_cov	0x0040C598	16	src/occ_pbj.c	gpu
-playtest	pbj_segbad	0x0040C5A8	4	src/occ_pbj.c	gpu
-playtest	pbj_flushes	0x0040C5AC	4	src/occ_pbj.c	gpu
-playtest	pbj_flush_lin	0x0040C5B0	4	src/occ_pbj.c	gpu
-playtest	pbj_flush_req	0x0040C5B4	4	src/occ_pbj.c	gpu
-playtest	pbj_reads	0x0040C5B8	4	src/occ_pbj.c	gpu
-playtest	pbj_tlast	0x0040C5BC	4	src/occ_pbj.c	gpu
-playtest	pbj_plast	0x0040C5C0	4	src/occ_pbj.c	gpu
-playtest	pbj_lapprev	0x0040C5C4	4	src/occ_pbj.c	gpu
-playtest	pbj_lap	0x0040C5C8	4	src/occ_pbj.c	gpu
-playtest	pbj_wlast	0x0040C5CC	4	src/occ_pbj.c	gpu
-playtest	pbj_t5n	0x0040C5D0	16	src/occ_pbj.c	gpu
-playtest	pbj_t5	0x0040C5E0	32	src/occ_pbj.c	gpu
-playtest	pbj_wraps	0x0040C600	4	src/occ_pbj.c	gpu
-playtest	pbj_gout	0x0040C604	4	src/occ_pbj.c	gpu
-playtest	pbj_gin	0x0040C608	4	src/occ_pbj.c	gpu
-playtest	pbj_busy	0x0040C60C	4	src/occ_pbj.c	gpu
-playtest	pbj_cur	0x0040C610	4	src/occ_pbj.c	gpu
-playtest	pbj_nc	0x0040C614	4	src/occ_pbj.c	gpu
-playtest	pbc_saved	0x0040C618	4	src/occ_pbj.c	gpu
-playtest	pbc_full	0x0040C61C	4	src/occ_pbj.c	gpu
-playtest	pbc_rerec	0x0040C620	4	src/occ_pbj.c	gpu
-playtest	pbc_miss	0x0040C624	4	src/occ_pbj.c	gpu
-playtest	pbc_hits	0x0040C628	4	src/occ_pbj.c	gpu
-playtest	pbc_gen_seen	0x0040C62C	4	src/occ_pbj.c	gpu
-playtest	pbc_mapgen	0x0040C630	4	src/occ_pbj.c	gpu
-playtest	pbc_used	0x0040C634	4	src/occ_pbj.c	gpu
-playtest	pbc_pool_sz	0x0040C638	4	src/occ_pbj.c	gpu
-playtest	pbc_pool	0x0040C63C	4	src/occ_pbj.c	gpu
-playtest	dch_off	0x0040C640	4	src/occ_scenery.c	culler
-playtest	dch_miss	0x0040C644	4	src/occ_scenery.c	culler
-playtest	dch_hit	0x0040C648	4	src/occ_scenery.c	culler
-playtest	occ_declod	0x0040C64C	4	src/occ_scenery.c	culler
-playtest	dec_goff	0x0040C650	16	src/occ_scenery.c	culler
-playtest	occ_dumphdr	0x0040C660	200	src/occ_scenery.c	culler
-playtest	g_sem_datum	0x0040C728	4	src/occ_scenery.c	culler
-playtest	so_dbgblk	0x0040C72C	4	src/occ_scenery.c	culler
-playtest	so_dbgdata	0x0040C730	4	src/occ_scenery.c	culler
-playtest	so_dbgfmt	0x0040C734	4	src/occ_scenery.c	culler
-playtest	occ_sctri	0x0040C738	4	src/occ_scenery.c	culler
-playtest	occ_pdbg_n	0x0040C73C	4	src/occ_objects.c	culler
-playtest	occ_pdbg	0x0040C740	32	src/occ_objects.c	culler
-playtest	occ_pcache	0x0040C760	4	src/occ_objects.c	culler
-playtest	occ_sorted	0x0040C764	4	src/occ_objects.c	culler
-playtest	hy_zoom_n	0x0040C768	4	src/occ_objects.c	culler
-playtest	hy_zoom_ref	0x0040C76C	4	src/occ_objects.c	culler
-playtest	hy_zoom_t	0x0040C770	4	src/occ_objects.c	culler
-playtest	occ_rbc	0x0040C774	4	src/occ_level.c	culler
-playtest	occ_sub_ptr	0x0040C778	4	src/occ_level.c	culler
-playtest	occ_cbuf	0x0040C77C	4	src/occ_level.c	culler
-playtest	occ_mism	0x0040C780	4	src/occ_tests.c	culler
-playtest	occ_chk_i	0x0040C784	4	src/occ_tests.c	culler
-playtest	occ_tri_exact	0x0040C788	4	src/occ_cull.c	culler
-playtest	occ_early	0x0040C78C	4	src/occ_cull.c	culler
-playtest	occ_restore_drop	0x0040C790	4	src/occ_cull.c	culler
-playtest	occ_log_n	0x0040C794	4	src/occ_cull.c	culler
-playtest	occ_log_cap	0x0040C798	4	src/occ_cull.c	culler
-playtest	occ_log	0x0040C79C	4	src/occ_cull.c	culler
-playtest	fc_w	0x0040C7A0	104	src/fctx.c	frame
-playtest	occ_bsp_cyc	0x0040C808	4	src/occ_draw.c	culler
-playtest	occ_rast_cyc	0x0040C80C	4	src/occ_draw.c	culler
-playtest	occ_nclip	0x0040C810	4	src/occ_draw.c	culler
-playtest	occ_rec_on	0x0040C814	4	src/occ_raster.c	culler
-playtest	occ_rec_n	0x0040C818	4	src/occ_raster.c	culler
-playtest	occ_rec	0x0040C81C	4	src/occ_raster.c	culler
-playtest	occ_twosided	0x0040C820	4	src/occ_raster.c	culler
-playtest	occ_wneg	0x0040C824	4	src/occ_raster.c	culler
-playtest	occ_wpos	0x0040C828	4	src/occ_raster.c	culler
-playtest	occ_tiny_skip	0x0040C82C	4	src/occ_raster.c	culler
-playtest	occ_bf_skip	0x0040C830	4	src/occ_raster.c	culler
-playtest	occ_frame_no	0x0040C834	4	src/occ.c	culler
-playtest	occ_vcount	0x0040C838	4	src/occ.c	culler
-playtest	occ_win_id	0x0040C83C	4	src/occ.c	culler
-playtest	occ_valid	0x0040C840	4	src/occ.c	culler
-playtest	occ_zb	0x0040C844	28	src/occ.c	culler
-playtest	occ_last	0x0040C860	16	src/occ.c	culler
-playtest	ovf_otests	0x0040C870	4		unattributed
-playtest	ovf_occl	0x0040C874	12		unattributed
-playtest	ovf_ptris	0x0040C880	4		unattributed
-playtest	ovf_ptocc	0x0040C884	4		unattributed
-playtest	ovf_cyc_r	0x0040C888	4		unattributed
-playtest	ovf_cyc_t	0x0040C88C	20		unattributed
-playtest	ovf_sky_n	0x0040C8A0	4		unattributed
-playtest	ovf_sky_keep	0x0040C8A4	16		unattributed
-playtest	ovf_shdocc	0x0040C8B4	16		unattributed
-playtest	ovf_ptest	0x0040C8C4	4		unattributed
-playtest	ovf_pocc	0x0040C8C8	56		unattributed
-playtest	ovf_fxpart	0x0040C900	4		unattributed
-playtest	ovf_fxcull	0x0040C904	4		unattributed
-playtest	ovf_decn	0x0040C908	4		unattributed
-playtest	ovf_decocc	0x0040C90C	4		unattributed
-playtest	ovf_decstack	0x0040C910	16		unattributed
-playtest	ovf_ptln	0x0040C920	4		unattributed
-playtest	ovf_ptlocc	0x0040C924	16		unattributed
-playtest	ovf_c_bsp	0x0040C934	4		unattributed
-playtest	ovf_c_scn	0x0040C938	12		unattributed
-playtest	ovf_c_env	0x0040C944	56		unattributed
-playtest	ovf_ltest	0x0040C97C	4		unattributed
-playtest	ovf_lhid	0x0040C980	4		unattributed
-playtest	ovf_shdlod	0x0040C984	4		unattributed
-playtest	ovf_flrn	0x0040C988	4		unattributed
-playtest	ovf_flrhid	0x0040C98C	20		unattributed
-playtest	occ_st	0x0040C9A0	304	src/occ.c	culler
-playtest	dev_max_us	0x0040CAD0	4	src/helpers.h	build
-playtest	dev_n	0x0040CAD4	4	src/helpers.h	build
-playtest	dev_sum_us	0x0040CAD8	4	src/helpers.h	build
-playtest	dev_overhead_us	0x0040CADC	4	src/helpers.h	build
-playtest	dev_last	0x0040CAE0	4	src/helpers.h	build
-playtest	dev_depth	0x0040CAE4	4	src/helpers.h	build
-playtest	dev_total	0x0040CAE8	4	src/helpers.h	build
-playtest	dev_tsc_us	0x0040CAEC	4	src/helpers.h	build
-playtest	dev_wait_run	0x0040CAF0	4	src/helpers.h	build
-playtest	dev_pw_wait	0x0040CAF4	4	src/helpers.h	build
-playtest	dev_wait_all	0x0040CAF8	4	src/helpers.h	build
-playtest	prev.13	0x0040CAFC	4		unattributed
-playtest	pt_valid	0x0040CB00	4	src/playtest/playtest.c	playtest
-playtest	pt_end	0x0040CB04	4	src/playtest/playtest.c	playtest
-playtest	pt_p	0x0040CB08	24	src/playtest/playtest.c	playtest
-playtest	se_sw	0x0040CB20	96	src/seam.c	geaa
-playtest	sem_lru	0x0040CB80	512	src/seam_model_cache.c	geaa
-playtest	sem_rhe	0x0040CD80	4	src/seam_model_cache.c	geaa
-playtest	sem_ah	0x0040CD84	4	src/seam_model_cache.c	geaa
-playtest	sem_rh	0x0040CD88	4	src/seam_model_cache.c	geaa
-playtest	sem_wfr	0x0040CD8C	4	src/seam_model_cache.c	geaa
-playtest	sem_clock	0x0040CD90	4	src/seam_model_cache.c	geaa
-playtest	sem_diskoff	0x0040CD94	4	src/seam_model_cache.c	geaa
-playtest	sem_c	0x0040CD98	40	src/seam_model_cache.c	geaa
-playtest	sem_w	0x0040CDC0	92	src/seam_model_cache.c	geaa
-playtest	sem_pfwn	0x0040CE1C	4	src/seam_pf.c	geaa
-playtest	sem_pfsalt	0x0040CE20	4	src/seam_pf.c	geaa
-playtest	sem_pfi	0x0040CE24	4	src/seam_pf.c	geaa
-playtest	sem_pff	0x0040CE28	24	src/seam_pf.c	geaa
-playtest	sem_pfr	0x0040CE40	64	src/seam_pf.c	geaa
-playtest	sdb_hcr	0x0040CE80	4	src/seam_hyb.c	geaa
-playtest	sems_stamp	0x0040CE84	4	src/seam_skin.c	geaa
-playtest	sems_nd	0x0040CE88	4	src/seam_skin.c	geaa
-playtest	sem_lnone	0x0040CE8C	4	src/seam_model.c	geaa
-playtest	sem_fsil	0x0040CE90	4	src/seam_model.c	geaa
-playtest	sem_lq	0x0040CE94	4	src/seam_model.c	geaa
-playtest	sem_lsil	0x0040CE98	4	src/seam_model.c	geaa
-playtest	sem_ppu	0x0040CE9C	4	src/seam_model.c	geaa
-playtest	sem_ltg	0x0040CEA0	4	src/seam_model.c	geaa
-playtest	sem_lbytes	0x0040CEA4	4	src/seam_model.c	geaa
-playtest	sem_lcap	0x0040CEA8	4	src/seam_model.c	geaa
-playtest	sem_lout	0x0040CEAC	4	src/seam_model.c	geaa
-playtest	sem_lab	0x0040CEB0	4	src/seam_model.c	geaa
-playtest	sem_tr	0x0040CEB4	4	src/seam_model.c	geaa
-playtest	sem_stamp	0x0040CEB8	4	src/seam_model.c	geaa
-playtest	sems_cyd	0x0040CEBC	4	src/seam_model.c	geaa
-playtest	sems_cys	0x0040CEC0	4	src/seam_model.c	geaa
-playtest	sem_cyd	0x0040CEC4	4	src/seam_model.c	geaa
-playtest	sem_cys	0x0040CEC8	4	src/seam_model.c	geaa
-playtest	sem_bat	0x0040CECC	4	src/seam_model.c	geaa
-playtest	sb_elg	0x0040CED0	16	src/seam_model.c	geaa
-playtest	sb_glv	0x0040CEE0	64	src/seam_model.c	geaa
-playtest	sb_gt	0x0040CF20	4	src/seam_model.c	geaa
-playtest	sb_gl	0x0040CF24	4	src/seam_model.c	geaa
-playtest	sb_rbe	0x0040CF28	4	src/seam_model.c	geaa
-playtest	sb_scur	0x0040CF2C	4	src/seam_model.c	geaa
-playtest	sb_fcur	0x0040CF30	4	src/seam_model.c	geaa
-playtest	sb_acur	0x0040CF34	4	src/seam_model.c	geaa
-playtest	sb_quiet	0x0040CF38	4	src/seam_model.c	geaa
-playtest	sb_under	0x0040CF3C	4	src/seam_model.c	geaa
-playtest	sb_hold	0x0040CF40	4	src/seam_model.c	geaa
-playtest	sb_eg	0x0040CF44	4	src/seam_model.c	geaa
-playtest	sb_ec	0x0040CF48	4	src/seam_model.c	geaa
-playtest	sb_es	0x0040CF4C	4	src/seam_model.c	geaa
-playtest	sb_ef	0x0040CF50	4	src/seam_model.c	geaa
-playtest	sb_pfn	0x0040CF54	4	src/seam_model.c	geaa
-playtest	sem_lastp	0x0040CF58	4	src/seam_model.c	geaa
-playtest	sem_bpen	0x0040CF5C	4	src/seam_model.c	geaa
-playtest	sem_bpri	0x0040CF60	32	src/seam_model.c	geaa
-playtest	sem_bq	0x0040CF80	608	src/seam_model.c	geaa
-playtest	sem_bctx	0x0040D1E0	4	src/seam_model.c	geaa
-playtest	sem_bsh	0x0040D1E4	4	src/seam_model.c	geaa
-playtest	sem_bsmall	0x0040D1E8	4	src/seam_model.c	geaa
-playtest	sem_bamap	0x0040D1EC	4	src/seam_model.c	geaa
-playtest	sem_cq	0x0040D1F0	4	src/seam_model.c	geaa
-playtest	sem_vin	0x0040D1F4	4	src/seam_model.c	geaa
-playtest	sem_gfr	0x0040D1F8	4	src/seam_model.c	geaa
-playtest	sem_abuf	0x0040D1FC	4	src/seam_model.c	geaa
-playtest	sem_aq	0x0040D200	160	src/seam_model.c	geaa
-playtest	sem_wurg	0x0040D2A0	4	src/seam_model.c	geaa
-playtest	sem_epoch	0x0040D2A4	4	src/seam_model.c	geaa
-playtest	sem_tcmu	0x0040D2A8	4	src/seam_model.c	geaa
-playtest	sem_tcwf	0x0040D2AC	4	src/seam_model.c	geaa
-playtest	sem_tcoo	0x0040D2B0	4	src/seam_model.c	geaa
-playtest	sem_tcbg	0x0040D2B4	4	src/seam_model.c	geaa
-playtest	sem_tcb	0x0040D2B8	4	src/seam_model.c	geaa
-playtest	sem_tcl	0x0040D2BC	4	src/seam_model.c	geaa
-playtest	sem_tc	0x0040D2C0	4	src/seam_model.c	geaa
-playtest	sem_bqdefer	0x0040D2C4	4	src/seam_model.c	geaa
-playtest	sem_bqoff	0x0040D2C8	4	src/seam_model.c	geaa
-playtest	sem_bqn	0x0040D2CC	4	src/seam_model.c	geaa
-playtest	sem_fx	0x0040D2D0	4	src/seam_model.c	geaa
-playtest	sem_fsb	0x0040D2D4	4	src/seam_model.c	geaa
-playtest	sem_fsn	0x0040D2D8	4	src/seam_model.c	geaa
-playtest	sem_fs	0x0040D2DC	4	src/seam_model.c	geaa
-playtest	sem_pfwg	0x0040D2E0	4	src/seam_model.c	geaa
-playtest	sem_pfw	0x0040D2E4	4	src/seam_model.c	geaa
-playtest	sem_pfres	0x0040D2E8	4	src/seam_model.c	geaa
-playtest	sem_pfm	0x0040D2EC	4	src/seam_model.c	geaa
-playtest	sem_loaded	0x0040D2F0	4	src/seam_model.c	geaa
-playtest	sem_evlim	0x0040D2F4	4	src/seam_model.c	geaa
-playtest	sem_evf	0x0040D2F8	4	src/seam_model.c	geaa
-playtest	sem_fsum	0x0040D2FC	4	src/seam_model.c	geaa
-playtest	sem_wnl	0x0040D300	4	src/seam_model.c	geaa
-playtest	sem_wn	0x0040D304	4	src/seam_model.c	geaa
-playtest	sem_buildus	0x0040D308	4	src/seam_model.c	geaa
-playtest	sem_dirty	0x0040D30C	4	src/seam_model.c	geaa
-playtest	sem_serial	0x0040D310	4	src/seam_model.c	geaa
-playtest	sem_count	0x0040D314	4	src/seam_model.c	geaa
-playtest	sem_sum	0x0040D318	4	src/seam_model.c	geaa
-playtest	sem_gen	0x0040D31C	4	src/seam_model.c	geaa
-playtest	sem_all	0x0040D320	4	src/seam_model.c	geaa
-playtest	sem_heads	0x0040D324	4	src/seam_model.c	geaa
-playtest	sem_live	0x0040D328	4	src/seam_model.c	geaa
-playtest	sem_tblk	0x0040D32C	4	src/seam_model.c	geaa
-playtest	sem_nblk	0x0040D330	16	src/seam_model.c	geaa
-playtest	sem_blk	0x0040D340	1280	src/seam_model.c	geaa
-playtest	sem_dpool	0x0040D840	96	src/seam_model.c	geaa
-playtest	sem_c36r	0x0040D8A0	1984	src/seam_model.c	geaa
-playtest	semk_rw	0x0040E060	4	src/seam_hyb.h	geaa
-playtest	semh_ec	0x0040E064	28	src/seam_hyb.h	geaa
-playtest	semh_fc	0x0040E080	28	src/seam_hyb.h	geaa
-playtest	semh_wblk	0x0040E09C	4	src/seam_hyb.h	geaa
-playtest	semh_relk	0x0040E0A0	4	src/seam_hyb.h	geaa
-playtest	semh_mfr	0x0040E0A4	4	src/seam_hyb.h	geaa
-playtest	semh_rfree	0x0040E0A8	4	src/seam_hyb.h	geaa
-playtest	semh_rneed	0x0040E0AC	4	src/seam_hyb.h	geaa
-playtest	semh_ld	0x0040E0B0	4	src/seam_hyb.h	geaa
-playtest	semh_vbh	0x0040E0B4	24	src/seam_hyb.h	geaa
-playtest	semh_fn	0x0040E0CC	4	src/seam_hyb.h	geaa
-playtest	semh_lock	0x0040E0D0	4	src/seam_hyb.h	geaa
-playtest	semh_hold	0x0040E0D4	4	src/seam_hyb.h	geaa
-playtest	semh_vbi	0x0040E0D8	4	src/seam_hyb.h	geaa
-playtest	semh_ndead	0x0040E0DC	4	src/seam_hyb.h	geaa
-playtest	semh_bad	0x0040E0E0	4	src/seam_hyb.h	geaa
-playtest	semh_vs	0x0040E0E4	12	src/seam_hyb.h	geaa
-playtest	semh_want	0x0040E0F0	4	src/seam_hyb.h	geaa
-playtest	sem_lists	0x0040E0F4	4	src/seam_model.c	geaa
-playtest	sem_frame_no	0x0040E0F8	4	src/seam_model.c	geaa
-playtest	sem_slot	0x0040E0FC	4	src/seam_model.c	geaa
-playtest	sem_pdd	0x0040E100	4	src/seam_model.c	geaa
-playtest	sem_pbp	0x0040E104	4	src/seam_model.c	geaa
-playtest	sem_pk	0x0040E108	20	src/seam_model.c	geaa
-playtest	sem_cseq	0x0040E11C	4	src/seam_model.c	geaa
-playtest	sem_nseq0	0x0040E120	4	src/seam_model.c	geaa
-playtest	sem_frame	0x0040E124	4	src/seam_model.c	geaa
-playtest	sem_frames	0x0040E128	4	src/seam_model.c	geaa
-playtest	sc_lcol	0x0040E12C	4	src/seam_ctr.c	geaa
-playtest	sc_li	0x0040E130	4	src/seam_ctr.c	geaa
-playtest	sc_hdst	0x0040E134	24	src/seam_ctr.c	geaa
-playtest	sc_hva	0x0040E14C	4	src/seam_ctr.c	geaa
-playtest	sc_hfe	0x0040E150	4	src/seam_ctr.c	geaa
-playtest	sc_hwt	0x0040E154	4	src/seam_ctr.c	geaa
-playtest	sc_hout	0x0040E158	4	src/seam_ctr.c	geaa
-playtest	sc_hpn	0x0040E15C	4	src/seam_ctr.c	geaa
-playtest	sc_hcf	0x0040E160	4	src/seam_ctr.c	geaa
-playtest	sc_hcn	0x0040E164	28	src/seam_ctr.c	geaa
-playtest	sc_refs	0x0040E180	2688	src/seam_ctr.c	geaa
-playtest	sc_refquery	0x0040EC00	4	src/seam_ctr.c	geaa
-playtest	sc_refseen	0x0040EC04	4	src/seam_ctr.c	geaa
-playtest	sc_refn	0x0040EC08	4	src/seam_ctr.c	geaa
-playtest	sc_refpending	0x0040EC0C	4	src/seam_ctr.c	geaa
-playtest	sc_srcf	0x0040EC10	4	src/seam_ctr.c	geaa
-playtest	sc_gpos	0x0040EC14	12	src/seam_ctr.c	geaa
-playtest	sc_ipos	0x0040EC20	12	src/seam_ctr.c	geaa
-playtest	sc_fast	0x0040EC2C	4	src/seam_ctr.c	geaa
-playtest	sc_fwd	0x0040EC30	12	src/seam_ctr.c	geaa
-playtest	sc_grn	0x0040EC3C	8	src/seam_ctr.c	geaa
-playtest	sc_irn	0x0040EC44	28	src/seam_ctr.c	geaa
-playtest	sc_grow	0x0040EC60	64	src/seam_ctr.c	geaa
-playtest	sc_irow	0x0040ECA0	48	src/seam_ctr.c	geaa
-playtest	sc_rn	0x0040ECD0	16	src/seam_ctr.c	geaa
-playtest	sc_gt	0x0040ECE0	256	src/seam_ctr.c	geaa
-playtest	sc_rdacc	0x0040EDE0	4	src/seam_ctr.c	geaa
-playtest	sc_rdcy	0x0040EDE4	4	src/seam_ctr.c	geaa
-playtest	sc_cpy	0x0040EDE8	4	src/seam_ctr.c	geaa
-playtest	sem_rec_cycles	0x0040EDEC	4		unattributed
-playtest	sc_dst	0x0040EDF0	24	src/seam_ctr.c	geaa
-playtest	sc_cpf	0x0040EE08	4	src/seam_ctr.c	geaa
-playtest	sc_row	0x0040EE0C	4	src/seam_ctr.c	geaa
-playtest	sc_ok	0x0040EE10	4	src/seam_ctr.c	geaa
-playtest	sc_rdf	0x0040EE14	4	src/seam_ctr.c	geaa
-playtest	sc_isf	0x0040EE18	4	src/seam_ctr.c	geaa
-playtest	sc_wt	0x0040EE1C	4	src/seam_ctr.c	geaa
-playtest	sc_out	0x0040EE20	4	src/seam_ctr.c	geaa
-playtest	sc_fe	0x0040EE24	4	src/seam_ctr.c	geaa
-playtest	sc_bad	0x0040EE28	4	src/seam_ctr.c	geaa
-playtest	sc_cb	0x0040EE2C	4	src/seam_ctr.c	geaa
-playtest	sc_vab	0x0040EE30	4	src/seam_ctr.c	geaa
-playtest	sc_va	0x0040EE34	4	src/seam_ctr.c	geaa
-playtest	se_noread	0x0040EE38	4	src/seam.c	geaa
-playtest	se_reload	0x0040EE3C	4	src/seam.c	geaa
-playtest	se_bootnc	0x0040EE40	4	src/seam.c	geaa
-playtest	se_nbad	0x0040EE44	4	src/seam.c	geaa
-playtest	se_migrated	0x0040EE48	4	src/seam.c	geaa
-playtest	se_dirty	0x0040EE4C	20	src/seam.c	geaa
-playtest	se_w	0x0040EE60	96	src/seam.c	geaa
-playtest	se_bx	0x0040EEC0	288	src/seam.c	geaa
-playtest	se_sp	0x0040EFE0	96	src/seam.c	geaa
-playtest	se_bs	0x0040F040	1800	src/seam.c	geaa
-playtest	se_dc2	0x0040F748	4	src/seam.c	geaa
-playtest	se_dc1	0x0040F74C	4	src/seam.c	geaa
-playtest	sems_T	0x0040F750	16	src/seam.c	geaa
-playtest	se_aleak	0x0040F760	4	src/seam.c	geaa
-playtest	se_nodebytes	0x0040F764	4	src/seam.c	geaa
-playtest	se_model_bytes	0x0040F768	4	src/seam.c	geaa
-playtest	se_abud	0x0040F76C	4	src/seam.c	geaa
-playtest	se_logh	0x0040F770	4	src/seam.c	geaa
-playtest	se_seen	0x0040F774	4	src/seam.c	geaa
-playtest	se_mlast	0x0040F778	12	src/seam.c	geaa
-playtest	se_mref	0x0040F784	12	src/seam.c	geaa
-playtest	se_mH	0x0040F790	4	src/seam.c	geaa
-playtest	se_mser	0x0040F794	12	src/seam.c	geaa
-playtest	se_mpg	0x0040F7A0	256	src/seam.c	geaa
-playtest	se_cand	0x0040F8A0	4	src/seam.c	geaa
-playtest	se_cbk	0x0040F8A4	4	src/seam.c	geaa
-playtest	se_cbp	0x0040F8A8	24	src/seam.c	geaa
-playtest	se_cl	0x0040F8C0	32	src/seam.c	geaa
-playtest	se_cvbh	0x0040F8E0	48	src/seam.c	geaa
-playtest	se_cmn	0x0040F910	4	src/seam.c	geaa
-playtest	se_cbn	0x0040F914	12	src/seam.c	geaa
-playtest	se_ccn	0x0040F920	32	src/seam.c	geaa
-playtest	se_cok	0x0040F940	4	src/seam.c	geaa
-playtest	se_chead	0x0040F944	4	src/seam.c	geaa
-playtest	se_csl	0x0040F948	4	src/seam.c	geaa
-playtest	se_cfa	0x0040F94C	16	src/seam.c	geaa
-playtest	se_cfe	0x0040F95C	16	src/seam.c	geaa
-playtest	se_crbad	0x0040F96C	4	src/seam.c	geaa
-playtest	se_crb	0x0040F970	16	src/seam.c	geaa
-playtest	se_list	0x0040F980	32	src/seam.c	geaa
-playtest	se_cam	0x0040F9A0	32	src/seam.c	geaa
-playtest	se_rows	0x0040F9C0	128	src/seam.c	geaa
-playtest	se_lf	0x0040FA40	88	src/seam.c	geaa
-playtest	se_rk	0x0040FA98	4	src/seam.c	geaa
-playtest	se_rtb	0x0040FA9C	4	src/seam.c	geaa
-playtest	se_rnid	0x0040FAA0	4	src/seam.c	geaa
-playtest	se_rid	0x0040FAA4	4	src/seam.c	geaa
-playtest	se_logb	0x0040FAA8	4	src/seam.c	geaa
-playtest	se_rlg	0x0040FAAC	4	src/seam.c	geaa
-playtest	se_rrg	0x0040FAB0	16	src/seam.c	geaa
-playtest	se_rf	0x0040FAC0	88	src/seam.c	geaa
-playtest	se_rln	0x0040FB18	4	src/seam.c	geaa
-playtest	se_rnr	0x0040FB1C	4	src/seam.c	geaa
-playtest	se_rcap	0x0040FB20	4	src/seam.c	geaa
-playtest	se_rgen	0x0040FB24	4	src/seam.c	geaa
-playtest	se_rser	0x0040FB28	4	src/seam.c	geaa
-playtest	se_rok	0x0040FB2C	4	src/seam.c	geaa
-playtest	se_nser	0x0040FB30	4	src/seam.c	geaa
-playtest	se_rbl	0x0040FB34	4	src/seam.c	geaa
-playtest	se_mgd	0x0040FB38	4	src/seam.c	geaa
-playtest	se_lcomp	0x0040FB3C	4	src/seam.c	geaa
-playtest	se_stopgen	0x0040FB40	4	src/seam.c	geaa
-playtest	se_stop	0x0040FB44	4	src/seam.c	geaa
-playtest	se_leaks	0x0040FB48	4	src/seam.c	geaa
-playtest	se_fwt	0x0040FB4C	4	src/seam.c	geaa
-playtest	se_merged	0x0040FB50	4	src/seam.c	geaa
-playtest	se_lbuilt	0x0040FB54	12	src/seam.c	geaa
-playtest	se_cnt2	0x0040FB60	32	src/seam.c	geaa
-playtest	se_cnt	0x0040FB80	32	src/seam.c	geaa
-playtest	se_logn	0x0040FBA0	4	src/seam.c	geaa
-playtest	se_ncand	0x0040FBA4	4	src/seam.c	geaa
-playtest	se_fdrawn	0x0040FBA8	4	src/seam.c	geaa
-playtest	se_fene	0x0040FBAC	4	src/seam.c	geaa
-playtest	se_fen	0x0040FBB0	4	src/seam.c	geaa
-playtest	se_snapf	0x0040FBB4	4	src/seam.c	geaa
-playtest	se_fs	0x0040FBB8	4	src/seam.c	geaa
-playtest	se_lutsig	0x0040FBBC	4	src/seam.c	geaa
-playtest	se_mlut	0x0040FBC0	4	src/seam.c	geaa
-playtest	se_glob	0x0040FBC4	4	src/seam.c	geaa
-playtest	se_strm	0x0040FBC8	4	src/seam.c	geaa
-playtest	se_rows_n	0x0040FBCC	4	src/seam.c	geaa
-playtest	se_lvsrows	0x0040FBD0	4	src/seam.c	geaa
-playtest	se_lvs	0x0040FBD4	4	src/seam.c	geaa
-playtest	se_hs	0x0040FBD8	4	src/seam.c	geaa
-playtest	se_hr	0x0040FBDC	4	src/seam.c	geaa
-playtest	sb_rbus	0x0040FBE0	4	src/seam.c	geaa
-playtest	sb_bgen	0x0040FBE4	4	src/seam.c	geaa
-playtest	sb_bvalid	0x0040FBE8	24	src/seam.c	geaa
-playtest	sb_bcl	0x0040FC00	224	src/seam.c	geaa
-playtest	sb_b	0x0040FCE0	80	src/seam.c	geaa
-playtest	se_tim	0x0040FD30	16	src/seam.c	geaa
-playtest	se_lut	0x0040FD40	48	src/seam.c	geaa
-playtest	se_sc	0x0040FD70	24	src/seam.c	geaa
-playtest	se_mc	0x0040FD88	24	src/seam.c	geaa
-playtest	se_old	0x0040FDA0	1824	src/seam.c	geaa
-playtest	se_cur	0x004104C0	1824	src/seam.c	geaa
-playtest	hg_dpco	0x00410BE0	32	src/dev/hang.c	crash
-playtest	hg_timer	0x00410C00	64	src/dev/hang.c	crash
-playtest	bg_me	0x00410C40	64	src/dev/hang.c	crash
-playtest	bg_r	0x00410C80	92	src/dev/hang.c	crash
-playtest	bg_t0	0x00410CDC	4	src/dev/hang.c	crash
-playtest	ss_nsk	0x00410CE0	4	src/shotfs.c	filesystem
-playtest	ss_sk	0x00410CE4	28	src/shotfs.c	filesystem
-playtest	ss_p	0x00410D00	96	src/shotfs.c	filesystem
-playtest	ss_pool	0x00410D60	32	src/shotfs.c	filesystem
-playtest	fz_c	0x00410D80	2824	src/fsx.c	filesystem
-playtest	fz_clock	0x00411888	24	src/fsx.c	filesystem
-playtest	fz_tab	0x004118A0	3584	src/fsx.c	filesystem
-playtest	fx_dm_dir	0x004126A0	256	src/fsx.c	filesystem
-playtest	fx_dbuf	0x004127A0	2048	src/fsx.c	filesystem
-playtest	fx_pb	0x00412FA0	96	src/fsx.c	filesystem
-playtest	tf_ctx	0x00413000	1376	src/gpu_rs.c	gpu
-playtest	gs_ent	0x00413560	384	src/gpu_span.c	gpu
-playtest	gs_iss	0x004136E0	12	src/gpu_span.c	gpu
-playtest	gs_set	0x004136EC	4	src/gpu_span.c	gpu
-playtest	shb_b	0x004136F0	48	src/shd_batch.c	shadows
-playtest	shb_it	0x00413720	1536	src/shd_batch.c	shadows
-playtest	shb_obj	0x00413D20	1024	src/shd_batch.c	shadows
-playtest	shb_cbi	0x00414120	2	src/shd_batch.c	shadows
-playtest	shb_cur	0x00414122	2	src/shd_batch.c	shadows
-playtest	shb_k	0x00414124	2	src/shd_batch.c	shadows
-playtest	shb_n	0x00414126	2	src/shd_batch.c	shadows
-playtest	shb_nblur	0x00414128	1	src/shd_batch.c	shadows
-playtest	shb_scr	0x00414129	1	src/shd_batch.c	shadows
-playtest	shb_hit	0x0041412A	1	src/shd_batch.c	shadows
-playtest	shb_round	0x0041412B	1	src/shd_batch.c	shadows
-playtest	shb_cur_out	0x0041412C	1	src/shd_batch.c	shadows
-playtest	shb_bound	0x0041412D	1	src/shd_batch.c	shadows
-playtest	shb_units	0x0041412E	2	src/shd_batch.c	shadows
-playtest	gown_res_ms	0x00414130	16	src/gpu_own.c	gpu
-playtest	gown_rc	0x00414140	128	src/gpu_own.c	gpu
-playtest	pe_bad	0x004141C0	4	src/gpu_push.c	gpu
-playtest	pe_open	0x004141C4	4	src/gpu_push.c	gpu
-playtest	pe_start	0x004141C8	4	src/gpu_push.c	gpu
-playtest	pe_lim	0x004141CC	4	src/gpu_push.c	gpu
-playtest	pe_p	0x004141D0	16	src/gpu_push.c	gpu
-playtest	mm_ix	0x004141E0	512	src/gpu_arena.c	memory
-playtest	mm_live_gen	0x004143E0	32	src/gpu_arena.c	memory
-playtest	mm_t1	0x00414400	256	src/gpu_arena.c	memory
-playtest	mm_t0	0x00414500	1920	src/gpu_arena.c	memory
-playtest	ar_lrel	0x00414C80	64	src/gpu_arena.c	memory
-playtest	ar_h	0x00414CC0	384	src/gpu_arena.c	memory
-playtest	ar_s	0x00414E40	96	src/gpu_arena.c	memory
-playtest	ar_bytes	0x00414EA0	4		unattributed
-playtest	ar_va	0x00414EA4	4		unattributed
-playtest	gf_cont	0x00414EA8	4	src/gov.c	governor
-playtest	gf_ok	0x00414EAC	4	src/gov.c	governor
-playtest	gf_cool	0x00414EB0	4	src/gov.c	governor
-playtest	gf_c0	0x00414EB4	4	src/gov.c	governor
-playtest	gf_g0	0x00414EB8	4	src/gov.c	governor
-playtest	gf_gn	0x00414EBC	4	src/gov.c	governor
-playtest	gf_gs	0x00414EC0	4	src/gov.c	governor
-playtest	gf_i	0x00414EC4	4	src/gov.c	governor
-playtest	gf_g	0x00414EC8	12	src/gov.c	governor
-playtest	gf_c	0x00414ED4	12	src/gov.c	governor
-playtest	gf_l	0x00414EE0	32	src/gov.c	governor
-playtest	gf_ph	0x00414F00	100	src/gov.c	governor
-playtest	gf_phn	0x00414F64	4	src/gov.c	governor
-playtest	gf_age	0x00414F68	4	src/gov.c	governor
-playtest	gf_pend	0x00414F6C	4	src/gov.c	governor
-playtest	gf_ne	0x00414F70	4	src/gov.c	governor
-playtest	gf_n	0x00414F74	12	src/gov.c	governor
-playtest	gf_e	0x00414F80	64	src/gov.c	governor
-playtest	gv_r0	0x00414FC0	4	src/gov.c	governor
-playtest	gf_mask	0x00414FC4	4	src/gov.c	governor
-playtest	gv_kl	0x00414FC8	4	src/gov.c	governor
-playtest	gv_any	0x00414FCC	4	src/gov.c	governor
-playtest	gv_cnt	0x00414FD0	4	src/gov.c	governor
-playtest	gr_lvlast	0x00414FD4	4	src/gov.c	governor
-playtest	gr_hynow	0x00414FD8	4	src/gov.c	governor
-playtest	gw_nlast	0x00414FDC	4	src/gov.c	governor
-playtest	gp_aqf	0x00414FE0	4	src/gov.c	governor
-playtest	gw_sarea	0x00414FE4	4	src/gov.c	governor
-playtest	gw_oarea	0x00414FE8	4	src/gov.c	governor
-playtest	gw_omni	0x00414FEC	4	src/gov.c	governor
-playtest	gl_nog	0x00414FF0	16	src/gov.c	governor
-playtest	gl_svd	0x00415000	128	src/gov.c	governor
-playtest	gp_est0	0x00415080	4	src/gov.c	governor
-playtest	lr_se0	0x00415084	4	src/gov.c	governor
-playtest	lr_nz0	0x00415088	4	src/gov.c	governor
-playtest	lr_lim0	0x0041508C	4	src/gov.c	governor
-playtest	lr_bd	0x00415090	4	src/gov.c	governor
-playtest	lr_k	0x00415094	4	src/gov.c	governor
-playtest	lr_bn	0x00415098	4	src/gov.c	governor
-playtest	lr_b0	0x0041509C	12	src/gov.c	governor
-playtest	gv_sig	0x004150A8	4	src/gov.c	governor
-playtest	gv_llast	0x004150AC	4	src/gov.c	governor
-playtest	gv_ljit	0x004150B0	4	src/gov.c	governor
-playtest	gph_fresh	0x004150B4	12	src/gov.c	governor
-playtest	gph_jit	0x004150C0	52	src/gov.c	governor
-playtest	gcs_se0	0x004150F4	4	src/gov.c	governor
-playtest	gcs_since	0x004150F8	4	src/gov.c	governor
-playtest	gcs_shold	0x004150FC	4	src/gov.c	governor
-playtest	gcs_cpu0	0x00415100	4	src/gov.c	governor
-playtest	gcs_judge	0x00415104	4	src/gov.c	governor
-playtest	gcs_room	0x00415108	4	src/gov.c	governor
-playtest	gcs_lever	0x0041510C	4	src/gov.c	governor
-playtest	gcs_rest	0x00415110	4	src/gov.c	governor
-playtest	ai_prev	0x00415114	24	src/gov.c	governor
-playtest	cm_ai	0x0041512C	24	src/gov.c	governor
-playtest	cm_tl	0x00415144	24	src/gov.c	governor
-playtest	cm_ptl	0x0041515C	4	src/gov.c	governor
-playtest	tl_prev	0x00415160	24	src/gov.c	governor
-playtest	gw_cptl	0x00415178	8	src/gov.c	governor
-playtest	cl_saved	0x00415180	64	src/gov.c	governor
-playtest	gp_gpu0	0x004151C0	4	src/gov.c	governor
-playtest	gp_cpu0	0x004151C4	4	src/gov.c	governor
-playtest	gp_rmode	0x004151C8	4	src/gov.c	governor
-playtest	gp_start	0x004151CC	4	src/gov.c	governor
-playtest	gp_base	0x004151D0	4	src/gov.c	governor
-playtest	gp_shed	0x004151D4	4	src/gov.c	governor
-playtest	gw_rlv	0x004151D8	4	src/gov.c	governor
-playtest	gw_rhold	0x004151DC	4	src/gov.c	governor
-playtest	gw_gema	0x004151E0	4	src/gov.c	governor
-playtest	gw_under	0x004151E4	4	src/gov.c	governor
-playtest	gph_have	0x004151E8	24	src/gov.c	governor
-playtest	gph_avg	0x00415200	100	src/gov.c	governor
-playtest	gw_phn	0x00415264	28	src/gov.c	governor
-playtest	gw_ph	0x00415280	128	src/gov.c	governor
-playtest	gw_met	0x00415300	32	src/gov.c	governor
-playtest	gp_se	0x00415320	4	src/gov.c	governor
-playtest	gw_se	0x00415324	4	src/gov.c	governor
-playtest	gw_lq	0x00415328	4	src/gov.c	governor
-playtest	gw_ls	0x0041532C	4	src/gov.c	governor
-playtest	gw_hyn	0x00415330	4	src/gov.c	governor
-playtest	gw_hy	0x00415334	4	src/gov.c	governor
-playtest	gw_fr	0x00415338	4	src/gov.c	governor
-playtest	gw_gpun	0x0041533C	4	src/gov.c	governor
-playtest	gw_gw	0x00415340	4	src/gov.c	governor
-playtest	gw_gpu	0x00415344	4	src/gov.c	governor
-playtest	gw_cpu	0x00415348	4	src/gov.c	governor
-playtest	gw_n	0x0041534C	4	src/gov.c	governor
-playtest	gw_t	0x00415350	4	src/gov.c	governor
-playtest	gu_since	0x00415354	4	src/gov.c	governor
-playtest	gu_over	0x00415358	4	src/gov.c	governor
-playtest	gu_i	0x0041535C	4	src/gov.c	governor
-playtest	gu_n	0x00415360	32	src/gov.c	governor
-playtest	gu_h	0x00415380	64	src/gov.c	governor
-playtest	gr_lv0	0x004153C0	4	src/gov.c	governor
-playtest	gr_bn0	0x004153C4	4	src/gov.c	governor
-playtest	gr_g0	0x004153C8	4	src/gov.c	governor
-playtest	gr_dir	0x004153CC	4	src/gov.c	governor
-playtest	gr_hn	0x004153D0	4	src/gov.c	governor
-playtest	gr_hl	0x004153D4	12	src/gov.c	governor
-playtest	gr_hs	0x004153E0	12	src/gov.c	governor
-playtest	gb_lmdone	0x004153EC	4	src/gov.c	governor
-playtest	gb_off	0x004153F0	4	src/gov.c	governor
-playtest	gb_busy	0x004153F4	4	src/gov.c	governor
-playtest	gb_prev	0x004153F8	4	src/gov.c	governor
-playtest	fa_gb	0x004153FC	4	src/fa.c	frame
-playtest	fa_gwg	0x00415400	4	src/fa.c	frame
-playtest	fa_gwk	0x00415404	4	src/fa.c	frame
-playtest	fa_gn	0x00415408	4	src/fa.c	frame
-playtest	fa_gm	0x0041540C	12	src/fa.c	frame
-playtest	fa_gs	0x00415418	12	src/fa.c	frame
-playtest	fa_gseq	0x00415424	4	src/fa.c	frame
-playtest	fa_gcyc	0x00415428	4	src/fa.c	frame
-playtest	fa_jskip	0x0041542C	4	src/fa.c	frame
-playtest	fa_wgw	0x00415430	4	src/fa.c	frame
-playtest	fa_wcpu	0x00415434	4	src/fa.c	frame
-playtest	fa_wfr	0x00415438	4	src/fa.c	frame
-playtest	fa_wn	0x0041543C	4	src/fa.c	frame
-playtest	fa_wm	0x00415440	64	src/fa.c	frame
-playtest	fa_ws	0x00415480	40	src/fa.c	frame
-playtest	fa_prev	0x004154A8	20	src/fa.c	frame
-playtest	fa_zero	0x004154BC	4	src/fa.c	frame
-playtest	obi_vo	0x004154C0	4	src/tick.c	frame
-playtest	obi_vn	0x004154C4	28	src/tick.c	frame
-playtest	obi_vb	0x004154E0	424	src/tick.c	frame
-playtest	nmx_sk_h	0x00415688	4	src/tick.c	frame
-playtest	tkg_ncam	0x0041568C	4	src/tick.c	frame
-playtest	tkg_have	0x00415690	4	src/tick.c	frame
-playtest	tkg_mv	0x00415694	16	src/tick.c	frame
-playtest	tkg_th	0x004156A4	28	src/tick.c	frame
-playtest	tkg_lp	0x004156C0	64	src/tick.c	frame
-playtest	tkg_lf	0x00415700	64	src/tick.c	frame
-playtest	tkg_c	0x00415740	160	src/tick.c	frame
-playtest	tkd_rth	0x004157E0	4	src/tick.c	frame
-playtest	tkd_rt	0x004157E4	4	src/tick.c	frame
-playtest	tkd_st	0x004157E8	4	src/tick.c	frame
-playtest	nmx_vf	0x004157EC	4	src/tick.c	frame
-playtest	nmx_nn	0x004157F0	4	src/tick.c	frame
-playtest	nmx_fck	0x004157F4	4	src/tick.c	frame
-playtest	nmx_t	0x004157F8	4	src/tick.c	frame
-playtest	ip_cam_cut	0x004157FC	4	src/interp.c	frame
-playtest	ip_cam_have	0x00415800	32	src/interp.c	frame
-playtest	ip_cam_save	0x00415820	224	src/interp.c	frame
-playtest	ip_cam_prev	0x00415900	224	src/interp.c	frame
-playtest	ip_cam_last	0x004159E0	208	src/interp.c	frame
-playtest	ip_fhold	0x00415AB0	4	src/interp.c	frame
-playtest	ip_hvalid	0x00415AB4	4	src/interp.c	frame
-playtest	pbj_c	0x00415AB8	4	src/occ_pbj.c	gpu
-playtest	pbc_t	0x00415ABC	4	src/occ_pbj.c	gpu
-playtest	dch_t	0x00415AC0	4	src/occ_scenery.c	culler
-playtest	dec_win	0x00415AC4	4	src/occ_scenery.c	culler
-playtest	dec_n	0x00415AC8	24	src/occ_scenery.c	culler
-playtest	dec_tag	0x00415AE0	2048	src/occ_scenery.c	culler
-playtest	dec_gst	0x004162E0	4	src/occ_scenery.c	culler
-playtest	dec_gnext	0x004162E4	4	src/occ_scenery.c	culler
-playtest	dec_ghead	0x004162E8	24	src/occ_scenery.c	culler
-playtest	dec_c	0x00416300	8192	src/occ_scenery.c	culler
-playtest	so_res	0x00418300	128	src/occ_scenery.c	culler
-playtest	so_sh	0x00418380	512	src/occ_scenery.c	culler
-playtest	sh_cnt	0x00418580	4	src/occ_scenery.c	culler
-playtest	sc_cur_nv	0x00418584	4	src/occ_scenery.c	culler
-playtest	sc_cur_v0	0x00418588	4	src/occ_scenery.c	culler
-playtest	sc_cur_ok	0x0041858C	4	src/occ_scenery.c	culler
-playtest	sc_cur_n	0x00418590	4	src/occ_scenery.c	culler
-playtest	sc_cur_tri0	0x00418594	4	src/occ_scenery.c	culler
-playtest	sc_cur_build	0x00418598	4	src/occ_scenery.c	culler
-playtest	sc_cur_sig	0x0041859C	4	src/occ_scenery.c	culler
-playtest	sc_cur	0x004185A0	4	src/occ_scenery.c	culler
-playtest	sv_used	0x004185A4	4	src/occ_scenery.c	culler
-playtest	sc_used	0x004185A8	24	src/occ_scenery.c	culler
-playtest	sc	0x004185C0	3328	src/occ_scenery.c	culler
-playtest	ps_r	0x004192C0	4	src/occ_objects.c	culler
-playtest	ps_c	0x004192C4	12	src/occ_objects.c	culler
-playtest	ps_mode	0x004192D0	16	src/occ_objects.c	culler
-playtest	fxs_stamp	0x004192E0	1536	src/occ_objects.c	culler
-playtest	fxs	0x004198E0	6144	src/occ_objects.c	culler
-playtest	sort_key	0x0041B0E0	1024	src/occ_objects.c	culler
-playtest	tv_used	0x0041B4E0	4	src/occ_level.c	culler
-playtest	rbc_ib	0x0041B4E4	28	src/occ_level.c	culler
-playtest	htab	0x0041B500	8192	src/occ_level.c	culler
-playtest	cpos	0x0041D500	32	src/occ_level.c	culler
-playtest	sky_hi	0x0041D520	288	src/occ_tests.c	culler
-playtest	sky_lo	0x0041D640	288	src/occ_tests.c	culler
-playtest	sky_open	0x0041D760	4608	src/occ_tests.c	culler
-playtest	log_ib	0x0041E960	32	src/occ_cull.c	culler
-playtest	occ_rng_alpha	0x0041E980	1024	src/occ_cull.c	culler
-playtest	nrng	0x0041ED80	32	src/occ_cull.c	culler
-playtest	rng	0x0041EDA0	28672	src/occ_cull.c	culler
-playtest	d_osk	0x00425DA0	4	src/occ_draw.c	culler
-playtest	vc_cur	0x00425DA4	28	src/occ_draw.c	culler
-playtest	vc_stamp	0x00425DC0	2048	src/occ_draw.c	culler
-playtest	vc_i	0x004265C0	1024	src/occ_draw.c	culler
-playtest	b8k	0x004269C0	208	src/occ_draw.c	culler
-playtest	pv_o	0x00426A90	16	src/occ_draw.c	culler
-playtest	pv_kq	0x00426AA0	16	src/occ_draw.c	culler
-playtest	pv_k	0x00426AB0	16	src/occ_draw.c	culler
-playtest	pv_t	0x00426AC0	16	src/occ_draw.c	culler
-playtest	pv_c2	0x00426AD0	16	src/occ_draw.c	culler
-playtest	pv_c1	0x00426AE0	16	src/occ_draw.c	culler
-playtest	pv_c0	0x00426AF0	16	src/occ_draw.c	culler
-playtest	vc_s	0x00426B00	16384	src/occ_draw.c	culler
-playtest	rtype	0x0042AB00	32	src/occ_raster.c	culler
-playtest	hizx	0x0042AB20	1152	src/occ_raster.c	culler
-playtest	hiz	0x0042AFA0	1152	src/occ_raster.c	culler
-playtest	rt_y0	0x0042B420	4	src/occ_raster.c	culler
-playtest	rt_x0	0x0042B424	4	src/occ_raster.c	culler
-playtest	rt_wind	0x0042B428	4	src/occ_raster.c	culler
-playtest	rt_buf	0x0042B42C	4	src/occ_raster.c	culler
-playtest	zb_clr	0x0042B430	16	src/occ.c	culler
-playtest	zx1	0x0042B440	160	src/occ.c	culler
-playtest	zx0	0x0042B4E0	144	src/occ.c	culler
-playtest	occ_mism0	0x0042B570	4	src/occ.c	culler
-playtest	hiz_ok	0x0042B574	4	src/occ.c	culler
-playtest	syk	0x0042B578	4	src/occ.c	culler
-playtest	sxk	0x0042B57C	4	src/occ.c	culler
-playtest	ty1	0x0042B580	4	src/occ.c	culler
-playtest	tx0	0x0042B584	4	src/occ.c	culler
-playtest	cP	0x0042B588	12	src/occ.c	culler
-playtest	cF	0x0042B594	12	src/occ.c	culler
-playtest	cU	0x0042B5A0	12	src/occ.c	culler
-playtest	cR	0x0042B5AC	20	src/occ.c	culler
-playtest	shd_S	0x0042B5C0	64	src/features/shadows.c	shadows
+playtest	hg_crashed	0x003FE055	69	src/dev/hang.c	crash
+playtest	hg_stop	0x003FE09A	80	src/dev/hang.c	crash
+playtest	seam_ctr_read	0x003FE0EA	50	src/seam_ctr.c	geaa
+playtest	seam_ctr_mode	0x003FE11C	1	src/seam_ctr.c	geaa
+playtest	seam_contrast	0x003FE11D	36	src/seam_ctr.c	geaa
+playtest	sem_symbols	0x003FE141	1	src/seam_model.c	geaa
+playtest	c36_hook	0x003FE142	157	src/seam_model.c	geaa
+playtest	seam_ini	0x003FE1DF	138	src/seam_hyb.c	geaa
+playtest	sem_pfok	0x003FE269	185	src/seam_pf.c	geaa
+playtest	sem_find	0x003FE322	1592	src/seam_model.c	geaa
+playtest	sem_record	0x003FE95A	2401	src/seam_model.c	geaa
+playtest	seam_rec_part	0x003FF2BB	133	src/seam_model.c	geaa
+playtest	occ_scen_part	0x003FF340	1712	src/occ_scenery.c	culler
+playtest	seam_rec_tr	0x003FF9F0	185	src/seam_model.c	geaa
+playtest	seam_rec_fp	0x003FFAA9	137	src/seam_model.c	geaa
+playtest	sem_bqrun	0x003FFB32	219	src/seam_model.c	geaa
+playtest	sem_pfrows	0x003FFC0D	99	src/seam_pf.c	geaa
+playtest	sem_pflod	0x003FFC70	157	src/seam_pf.c	geaa
+playtest	sem_pfpart	0x003FFD0D	216	src/seam_pf.c	geaa
+playtest	sem_pfmdl	0x003FFDE5	30	src/seam_pf.c	geaa
+playtest	sem_pfobj	0x003FFE03	381	src/seam_pf.c	geaa
+playtest	sem_pfq	0x003FFF80	93	src/seam_pf.c	geaa
+playtest	sem_pf	0x003FFFDD	1959	src/seam_pf.c	geaa
+playtest	sem_draw.isra.0	0x00400784	4350	src/seam_model.c	geaa
+playtest	seam_bsp_loaded	0x00401882	364	src/seam.c	geaa
+playtest	seam_frame_begin	0x004019EE	130	src/seam.c	geaa
+playtest	occ_frame	0x00401A70	1488	src/occ.c	culler
+playtest	seam_post	0x00402040	3936	src/seam.c	geaa
+playtest	pt_frame	0x00402FA0	208	src/playtest/playtest.c	playtest
+playtest	gov_frame	0x00403070	11424	src/gov.c	governor
+playtest	pt_state_fmt	0x00405D10	4016	src/playtest/playtest.c	playtest
+playtest	shd_walk_begin	0x00406CC0	224	src/features/shadows.c	shadows
+playtest	shd_rank	0x00406DA0	224	src/features/shadows.c	shadows
+playtest	shd_walk_end	0x00406E80	32	src/features/shadows.c	shadows
+playtest	shd_blur_wanted	0x00406EA0	48	src/features/shadows.c	shadows
+playtest	shd_tex_index	0x00406ED0	48	src/features/shadows.c	shadows
+playtest	shd_rdraw	0x00406F00	32	src/features/shadows.c	shadows
+playtest	proj_view	0x00406F20	864	src/hal/proj.c	hal
+playtest	proj_obb	0x00407280	864	src/hal/proj.c	hal
+playtest	rect_fb_from_ndc	0x004075E0	1600	src/hal/proj.c	hal
+playtest	rngc.0	0x00407C20	64		unattributed
+playtest	rngk.1	0x00407C60	64		unattributed
+playtest	old.2	0x00407CA0	12		unattributed
+playtest	k.3	0x00407CAC	12		unattributed
+playtest	fl.4	0x00407CB8	12		unattributed
+playtest	hm.5	0x00407CC4	28		unattributed
+playtest	cx.7	0x00407CE0	4		unattributed
+playtest	cy.8	0x00407CE4	28		unattributed
+playtest	pm0.9	0x00407D00	32		unattributed
+playtest	nm.10	0x00407D20	24		unattributed
+playtest	k8000.11	0x00407D38	8		unattributed
+playtest	kx.12	0x00407D40	8		unattributed
+playtest	pt_diff_names	0x00407D48	24	src/playtest/playtest.c	playtest
+playtest	pt_lever_names	0x00407D60	32	src/playtest/playtest.c	playtest
+playtest	sem_dir	0x00407D80	12	src/seam_model_cache.c	geaa
+playtest	semh_vsd	0x00407D8C	24	src/seam_hyb.c	geaa
+playtest	semk_decl	0x00407DA4	28	src/seam_hyb.c	geaa
+playtest	semh_decl1	0x00407DC0	24	src/seam_hyb.c	geaa
+playtest	semh_decl2	0x00407DD8	24	src/seam_hyb.c	geaa
+playtest	sems_nob	0x00407DF0	16	src/seam_skin.c	geaa
+playtest	sem_o3	0x00407E00	12	src/seam_model.c	geaa
+playtest	sc_off	0x00407E0C	8	src/seam_ctr.c	geaa
+playtest	sc_dh	0x00407E14	4	src/seam_ctr.c	geaa
+playtest	sc_dw	0x00407E18	4	src/seam_ctr.c	geaa
+playtest	se_decl_r	0x00407E1C	12	src/seam.c	geaa
+playtest	se_k	0x00407E28	12	src/seam.c	geaa
+playtest	sb_bpen	0x00407E34	12	src/seam.c	geaa
+playtest	se_vs_hs	0x00407E40	1440	src/seam_tab.h	geaa
+playtest	se_vs_h1	0x004083E0	864	src/seam_tab.h	geaa
+playtest	se_vs_h2	0x00408740	896	src/seam_tab.h	geaa
+playtest	se_vs_lvs	0x00408AC0	544	src/seam_tab.h	geaa
+playtest	se_vs_lvr	0x00408CE0	260	src/seam_tab.h	geaa
+playtest	bg_good	0x00408DE4	16	src/dev/hang.c	crash
+playtest	bg_path	0x00408DF4	20	src/dev/hang.c	crash
+playtest	fx_ini_path	0x00408E08	24	src/fsx.c	filesystem
+playtest	fz_slots	0x00408E20	56		unattributed
+playtest	fz_dir	0x00408E58	20	src/fsx.c	filesystem
+playtest	fz_home	0x00408E6C	12	src/fsx.c	filesystem
+playtest	fz_root	0x00408E78	8	src/fsx.c	filesystem
+playtest	ar_lay	0x00408E80	64	src/gpu_arena.c	memory
+playtest	ar_rt	0x00408EC0	40	src/gpu_arena.c	memory
+playtest	lr_cl	0x00408EE8	4	src/gov.c	governor
+playtest	lr_gl	0x00408EEC	20	src/gov.c	governor
+playtest	lr_tab	0x00408F00	192	src/gov.c	governor
+playtest	cl_keep	0x00408FC0	20	src/gov.c	governor
+playtest	cl_vc	0x00408FD4	4		unattributed
+playtest	cl_max	0x00408FD8	4	src/gov.c	governor
+playtest	gov_lod_tab	0x00408FDC	20	src/gov.c	governor
+playtest	tkd_div	0x00408FF0	28	src/tick.c	frame
+playtest	dec_lod_k	0x0040900C	20	src/occ_scenery.c	culler
+playtest	shd_lod_k	0x00409020	32	src/occ_objects.c	culler
+playtest	popc8	0x00409040	256	src/occ_tests.c	culler
+playtest	bh_k8000	0x00409140	8	src/occ_raster.c	culler
+playtest	bh_k7fff	0x00409148	8	src/occ_raster.c	culler
+playtest	bh_rmask	0x00409150	128	src/occ_raster.c	culler
+playtest	bh_lmask	0x004091D0	960	src/occ_raster.c	culler
+playtest	pj_box_edges	0x00409590	48	src/hal/proj.c	hal
+playtest	lnk.6	0x004095C0	8		unattributed
+playtest	seam_pf_on	0x004095C8	4	src/seam_pf.c	geaa
+playtest	sb_tq	0x004095CC	4	src/seam_model.c	geaa
+playtest	sb_kcur	0x004095D0	4	src/seam_model.c	geaa
+playtest	sb_since	0x004095D4	4	src/seam_model.c	geaa
+playtest	sb_back	0x004095D8	4	src/seam_model.c	geaa
+playtest	sem_agefr	0x004095DC	4	src/seam_model.c	geaa
+playtest	sem_brate	0x004095E0	4	src/seam_model.c	geaa
+playtest	sem_tcgen	0x004095E4	4	src/seam_model.c	geaa
+playtest	semh_mine	0x004095E8	4	src/seam_hyb.h	geaa
+playtest	semh_rfr	0x004095EC	4	src/seam_hyb.h	geaa
+playtest	semh_lr	0x004095F0	4	src/seam_hyb.h	geaa
+playtest	semh_kn	0x004095F4	4	src/seam_hyb.h	geaa
+playtest	semh_kc	0x004095F8	4	src/seam_hyb.h	geaa
+playtest	semh_brate	0x004095FC	4	src/seam_hyb.h	geaa
+playtest	semh_dfr	0x00409600	4	src/seam_hyb.h	geaa
+playtest	se_lneed	0x00409604	4	src/seam.c	geaa
+playtest	se_srcmask	0x00409608	24	src/seam.c	geaa
+playtest	se_ps_ctrg	0x00409620	256	src/seam_tab.h	geaa
+playtest	se_ps_mask	0x00409720	256	src/seam_tab.h	geaa
+playtest	se_ps_p1	0x00409820	256	src/seam_tab.h	geaa
+playtest	ss_st	0x00409920	64	src/shotfs.c	filesystem
+playtest	ss_prune_keep	0x00409960	4	src/shotfs.c	filesystem
+playtest	ss_bug_max	0x00409964	4	src/shotfs.c	filesystem
+playtest	ss_shot_max	0x00409968	4	src/shotfs.c	filesystem
+playtest	shb_rmax_m	0x0040996C	1	src/shd_batch.c	shadows
+playtest	shb_rmax	0x0040996D	1	src/shd_batch.c	shadows
+playtest	mm_gen	0x0040996E	18	src/gpu_arena.c	memory
+playtest	mm_s	0x00409980	88	src/gpu_arena.c	memory
+playtest	mm_hmax	0x004099D8	2	src/gpu_arena.c	memory
+playtest	ar_qbpp	0x004099DA	6	src/gpu_arena.c	memory
+playtest	gov_gf_trig	0x004099E0	4	src/gov.c	governor
+playtest	gov_fast	0x004099E4	4	src/gov.c	governor
+playtest	lr_ord	0x004099E8	12	src/gov.c	governor
+playtest	gr_hyf	0x004099F4	12	src/gov.c	governor
+playtest	glr	0x00409A00	32	src/gov.c	governor
+playtest	gov_last_lr	0x00409A20	4	src/gov.c	governor
+playtest	gov_jg_vd	0x00409A24	4	src/gov.c	governor
+playtest	gov_jg_lever	0x00409A28	4	src/gov.c	governor
+playtest	lr_vd	0x00409A2C	4	src/gov.c	governor
+playtest	lr_vid	0x00409A30	4	src/gov.c	governor
+playtest	lr_cur	0x00409A34	4	src/gov.c	governor
+playtest	lr_ntab	0x00409A38	4	src/gov.c	governor
+playtest	gcs_k	0x00409A3C	4	src/gov.c	governor
+playtest	gcs_hold	0x00409A40	4	src/gov.c	governor
+playtest	gov_sig_def	0x00409A44	4	src/gov.c	governor
+playtest	gov_sig_pct	0x00409A48	4	src/gov.c	governor
+playtest	gov_tsc_us	0x00409A4C	4	src/gov.c	governor
+playtest	gov_cs_en	0x00409A50	4	src/gov.c	governor
+playtest	gov_last_lever	0x00409A54	4	src/gov.c	governor
+playtest	gp_lever	0x00409A58	4	src/gov.c	governor
+playtest	gw_last_lim	0x00409A5C	4	src/gov.c	governor
+playtest	gov_hist_head	0x00409A60	4	src/gov.c	governor
+playtest	gov_policy	0x00409A64	4	src/gov.c	governor
+playtest	gov_pf_gage	0x00409A68	4	src/gov.c	governor
+playtest	gr_since	0x00409A6C	4	src/gov.c	governor
+playtest	gr_F	0x00409A70	4	src/gov.c	governor
+playtest	gov_res_up	0x00409A74	4	src/gov.c	governor
+playtest	gov_res_aim	0x00409A78	4	src/gov.c	governor
+playtest	gov_res_maxH	0x00409A7C	4	src/gov.c	governor
+playtest	gov_gpu_meas	0x00409A80	4	src/gov.c	governor
+playtest	gov_lod_k	0x00409A84	28	src/gov.c	governor
+playtest	gl	0x00409AA0	256	src/gov.c	governor
+playtest	fa_wait	0x00409BA0	4	src/fa.c	frame
+playtest	fa_nsite	0x00409BA4	4	src/fa.c	frame
+playtest	fa_nbk	0x00409BA8	4	src/fa.c	frame
+playtest	obi_on	0x00409BAC	4	src/tick.c	frame
+playtest	att_cur	0x00409BB0	4	src/tick.c	frame
+playtest	aip_cur	0x00409BB4	4	src/tick.c	frame
+playtest	tkg_ctick	0x00409BB8	4	src/tick.c	frame
+playtest	tkd_cur	0x00409BBC	4	src/tick.c	frame
+playtest	nmx_on	0x00409BC0	4	src/tick.c	frame
+playtest	ip_seen_on	0x00409BC4	4	src/interp.c	frame
+playtest	ip_frame	0x00409BC8	4	src/interp.c	frame
+playtest	ip_lazy_n	0x00409BCC	4	src/interp.c	frame
+playtest	ip_pffix	0x00409BD0	4	src/interp.c	frame
+playtest	cbsp_sse	0x00409BD4	4	src/occ.c	culler
+playtest	pbj_tint	0x00409BD8	4	src/occ_pbj.c	gpu
+playtest	pbj_k	0x00409BDC	4	src/occ_pbj.c	gpu
+playtest	pbc_min	0x00409BE0	4	src/occ_pbj.c	gpu
+playtest	pbc_hi	0x00409BE4	4	src/occ_pbj.c	gpu
+playtest	pbc_lo	0x00409BE8	4	src/occ_pbj.c	gpu
+playtest	pbc_on	0x00409BEC	4	src/occ_pbj.c	gpu
+playtest	dec_gstamp	0x00409BF0	4	src/occ_scenery.c	culler
+playtest	occ_osk_on	0x00409BF4	4	src/occ_level.c	culler
+playtest	occ_ch_on	0x00409BF8	4	src/occ_level.c	culler
+playtest	occ_tc_on	0x00409BFC	4	src/occ_level.c	culler
+playtest	cht_cur	0x00409C00	4	src/occ_level.c	culler
+playtest	occ_chmin	0x00409C04	4	src/occ_level.c	culler
+playtest	occ_cht	0x00409C08	4	src/occ_level.c	culler
+playtest	rtype_sph	0x00409C0C	4	src/occ_tests.c	culler
+playtest	occ_vt_force	0x00409C10	4	src/occ_tests.c	culler
+playtest	occ_vt_on	0x00409C14	4	src/occ_tests.c	culler
+playtest	occ_pf	0x00409C18	4	src/occ_draw.c	culler
+playtest	rt_stride	0x00409C1C	4	src/occ_raster.c	culler
+playtest	rt_y1	0x00409C20	4	src/occ_raster.c	culler
+playtest	rt_x1	0x00409C24	4	src/occ_raster.c	culler
+playtest	occ_tiny_bsp	0x00409C28	4	src/occ_raster.c	culler
+playtest	occ_tiny_min	0x00409C2C	4	src/occ_raster.c	culler
+playtest	front	0x00409C30	16		unattributed
+playtest	pt_ft_n	0x00409C40	32	src/playtest/playtest.c	playtest
+playtest	pt_ft	0x00409C60	6144	src/playtest/playtest.c	playtest
+playtest	seam_sbl	0x0040B460	4	src/seam_model.c	geaa
+playtest	seam_sbud	0x0040B464	4	src/seam_model.c	geaa
+playtest	seam_hoff	0x0040B468	4	src/seam_model.c	geaa
+playtest	seam_tcoff	0x0040B46C	4	src/seam_model.c	geaa
+playtest	g_c36	0x0040B470	8	src/seam_model.c	geaa
+playtest	seam_hyb_pend	0x0040B478	4	src/seam_hyb.h	geaa
+playtest	seam_hyb	0x0040B47C	4	src/seam_hyb.h	geaa
+playtest	seam_hyc	0x0040B480	132	src/seam_hyb.h	geaa
+playtest	seam_skin_n	0x0040B504	4	src/seam_model.c	geaa
+playtest	seam_skin_us	0x0040B508	24	src/seam_model.c	geaa
+playtest	seam_kst / seam_kv_REC	0x0040B520	4	src/seam_model.c	geaa
+playtest	seam_kv_FP	0x0040B524	24		unattributed
+playtest	seam_kv_PARTS	0x0040B53C	16		unattributed
+playtest	seam_kv_TEST	0x0040B54C	4		unattributed
+playtest	seam_kv_DRAW	0x0040B550	112		unattributed
+playtest	seam_rst / seam_rv_REC	0x0040B5C0	4	src/seam_model.c	geaa
+playtest	seam_rv_CAP	0x0040B5C4	4		unattributed
+playtest	seam_rv_SKIN	0x0040B5C8	4		unattributed
+playtest	seam_rv_MOVED	0x0040B5CC	4		unattributed
+playtest	seam_rv_ALPHA	0x0040B5D0	4		unattributed
+playtest	seam_rv_BAD	0x0040B5D4	4		unattributed
+playtest	seam_rv_TEST	0x0040B5D8	4		unattributed
+playtest	seam_rv_DRAW	0x0040B5DC	16		unattributed
+playtest	seam_rv_USED	0x0040B5EC	4		unattributed
+playtest	seam_rv_PEAK	0x0040B5F0	4		unattributed
+playtest	seam_rv_HIT	0x0040B5F4	4		unattributed
+playtest	seam_rv_MISS	0x0040B5F8	12		unattributed
+playtest	seam_rv_NCAP	0x0040B604	388		unattributed
+playtest	seam_rigid_n	0x0040B788	4	src/seam_model.c	geaa
+playtest	seam_rigid_us	0x0040B78C	4	src/seam_model.c	geaa
+playtest	seam_mcoff	0x0040B790	4	src/seam_model.c	geaa
+playtest	g_nup	0x0040B794	44	src/seam_model.c	geaa
+playtest	seam_cfresh	0x0040B7C0	176	src/seam_ctr.c	geaa
+playtest	seam_ctrref	0x0040B870	4	src/seam_ctr.c	geaa
+playtest	seam_ctrmotion	0x0040B874	4	src/seam_ctr.c	geaa
+playtest	seam_ctrreproj	0x0040B878	4	src/seam_ctr.c	geaa
+playtest	seam_ctrrpf	0x0040B87C	4	src/seam_ctr.c	geaa
+playtest	seam_ctrevery	0x0040B880	4	src/seam_ctr.c	geaa
+playtest	se_vis	0x0040B884	4	src/seam.c	geaa
+playtest	seam_res	0x0040B888	24	src/seam.c	geaa
+playtest	seam_fv	0x0040B8A0	96	src/seam.c	geaa
+playtest	seam_bst	0x0040B900	320	src/seam.c	geaa
+playtest	seam_st	0x0040BA40	216	src/seam.c	geaa
+playtest	seam_gpu_n	0x0040BB18	4	src/seam.c	geaa
+playtest	seam_gpu_us	0x0040BB1C	4	src/seam.c	geaa
+playtest	seam_cpu_n	0x0040BB20	4	src/seam.c	geaa
+playtest	seam_cpu_us	0x0040BB24	4	src/seam.c	geaa
+playtest	seam_runs	0x0040BB28	4	src/seam.c	geaa
+playtest	seam_part	0x0040BB2C	1	src/seam.c	geaa
+playtest	g_seam_on	0x0040BB2D	1	src/seam.c	geaa
+playtest	g_seam_menu	0x0040BB2E	2	src/seam.c	geaa
+playtest	seam_dbg	0x0040BB30	4	src/seam.c	geaa
+playtest	hg_coreld	0x0040BB34	4	src/dev/hang.c	crash
+playtest	bg_st	0x0040BB38	4	src/dev/hang.c	crash
+playtest	bg_on	0x0040BB3C	4	src/dev/hang.c	crash
+playtest	hg_reset	0x0040BB40	4	src/dev/hang.c	crash
+playtest	hg_armed	0x0040BB44	4	src/dev/hang.c	crash
+playtest	hg_fired	0x0040BB48	4	src/dev/hang.c	crash
+playtest	hg_last	0x0040BB4C	4	src/dev/hang.c	crash
+playtest	hg_idle	0x0040BB50	4	src/dev/hang.c	crash
+playtest	hg_limit	0x0040BB54	4	src/dev/hang.c	crash
+playtest	hg_hold	0x0040BB58	4	src/dev/hang.c	crash
+playtest	hg_beat	0x0040BB5C	4	src/dev/hang.c	crash
+playtest	ss_prune_done	0x0040BB60	4	src/shotfs.c	filesystem
+playtest	ss_scans	0x0040BB64	4	src/shotfs.c	filesystem
+playtest	ss_nent1	0x0040BB68	4	src/shotfs.c	filesystem
+playtest	ss_nent0	0x0040BB6C	4	src/shotfs.c	filesystem
+playtest	ss_cur	0x0040BB70	4	src/shotfs.c	filesystem
+playtest	ss_next0	0x0040BB74	4	src/shotfs.c	filesystem
+playtest	ss_ndel	0x0040BB78	4	src/shotfs.c	filesystem
+playtest	ss_del	0x0040BB7C	4	src/shotfs.c	filesystem
+playtest	ss_err	0x0040BB80	4	src/shotfs.c	filesystem
+playtest	fz_aa_del	0x0040BB84	4	src/fsx.c	filesystem
+playtest	fz_evict	0x0040BB88	4	src/fsx.c	filesystem
+playtest	fz_n	0x0040BB8C	4	src/fsx.c	filesystem
+playtest	fz_total	0x0040BB90	4	src/fsx.c	filesystem
+playtest	fz_state	0x0040BB94	4	src/fsx.c	filesystem
+playtest	fx_dmap_status	0x0040BB98	4	src/fsx.c	filesystem
+playtest	fx_dmap_state	0x0040BB9C	4	src/fsx.c	filesystem
+playtest	fx_ini_status	0x0040BBA0	4	src/fsx.c	filesystem
+playtest	fx_ini_fail	0x0040BBA4	4	src/fsx.c	filesystem
+playtest	fx_ini_saves	0x0040BBA8	4	src/fsx.c	filesystem
+playtest	fx_ini_state	0x0040BBAC	4	src/fsx.c	filesystem
+playtest	fx_logskip	0x0040BBB0	4	src/fsx.c	filesystem
+playtest	fx_logfail	0x0040BBB4	4	src/fsx.c	filesystem
+playtest	fx_logs	0x0040BBB8	4	src/fsx.c	filesystem
+playtest	fx_last	0x0040BBBC	4	src/fsx.c	filesystem
+playtest	fx_info	0x0040BBC0	4	src/fsx.c	filesystem
+playtest	fx_corrupt	0x0040BBC4	4	src/fsx.c	filesystem
+playtest	fx_busy	0x0040BBC8	4	src/fsx.c	filesystem
+playtest	gspan_frames	0x0040BBCC	4	src/gpu_span.c	gpu
+playtest	gspan_miss	0x0040BBD0	4	src/gpu_span.c	gpu
+playtest	gspan_valid	0x0040BBD4	12	src/gpu_span.c	gpu
+playtest	gspan_us	0x0040BBE0	64	src/gpu_span.c	gpu
+playtest	shb_nexth	0x0040BC20	4	src/shd_batch.c	shadows
+playtest	shb_walk	0x0040BC24	1	src/shd_batch.c	shadows
+playtest	shb_f1	0x0040BC25	1	src/shd_batch.c	shadows
+playtest	shb_on	0x0040BC26	2	src/shd_batch.c	shadows
+playtest	gown_unbound	0x0040BC28	4	src/gpu_own.c	gpu
+playtest	gown_clrfix_n	0x0040BC2C	20	src/gpu_own.c	gpu
+playtest	gown_ck	0x0040BC40	96	src/gpu_own.c	gpu
+playtest	gown_vp	0x0040BCA0	24	src/gpu_own.c	gpu
+playtest	gown_put0	0x0040BCB8	4	src/gpu_own.c	gpu
+playtest	gown_cur	0x0040BCBC	4	src/gpu_own.c	gpu
+playtest	gown_gen_all	0x0040BCC0	4	src/gpu_own.c	gpu
+playtest	gown_gen	0x0040BCC4	16	src/gpu_own.c	gpu
+playtest	push_dwords	0x0040BCD4	4	src/gpu_push.c	gpu
+playtest	push_groups	0x0040BCD8	4	src/gpu_push.c	gpu
+playtest	push_err	0x0040BCDC	4	src/gpu_push.c	gpu
+playtest	arena_st	0x0040BCE0	36	src/gpu_arena.c	memory
+playtest	arena_app	0x0040BD04	1	src/gpu_arena.c	memory
+playtest	arena_act	0x0040BD05	1	src/gpu_arena.c	memory
+playtest	arena_on	0x0040BD06	2	src/gpu_arena.c	memory
+playtest	gsurf_mode_gen	0x0040BD08	24	src/gpu_surf.c	gpu
+playtest	gsurf_mode_va	0x0040BD20	32	src/gpu_surf.c	gpu
+playtest	gsurf_perm_fail	0x0040BD40	4	src/gpu_surf.c	gpu
+playtest	gsurf_perm_bytes	0x0040BD44	4	src/gpu_surf.c	gpu
+playtest	gsurf_fbp_free	0x0040BD48	4	src/gpu_surf.c	gpu
+playtest	gsurf_fbp_alloc	0x0040BD4C	4	src/gpu_surf.c	gpu
+playtest	g_vsm_inf	0x0040BD50	16	src/gpu_ctx.c	gpu
+playtest	g_vsm_win	0x0040BD60	128	src/gpu_ctx.c	gpu
+playtest	g_vsm	0x0040BDE0	128	src/gpu_ctx.c	gpu
+playtest	gov_gf_ord	0x0040BE60	8	src/gov.c	governor
+playtest	gov_gf_n	0x0040BE68	4	src/gov.c	governor
+playtest	gov_gf_rev	0x0040BE6C	4	src/gov.c	governor
+playtest	gov_gf_kept	0x0040BE70	4	src/gov.c	governor
+playtest	gov_gf_steps	0x0040BE74	4	src/gov.c	governor
+playtest	gov_gf_plans	0x0040BE78	4	src/gov.c	governor
+playtest	gov_reach_g	0x0040BE7C	4	src/gov.c	governor
+playtest	gov_reach_c	0x0040BE80	4	src/gov.c	governor
+playtest	gov_reach	0x0040BE84	4	src/gov.c	governor
+playtest	gov_unr_n	0x0040BE88	4	src/gov.c	governor
+playtest	gov_sb_steps	0x0040BE8C	4	src/gov.c	governor
+playtest	gov_seam_path	0x0040BE90	4	src/gov.c	governor
+playtest	gov_seam_hyf	0x0040BE94	4	src/gov.c	governor
+playtest	gov_seam_hyw	0x0040BE98	4	src/gov.c	governor
+playtest	gov_sb_memn	0x0040BE9C	4	src/gov.c	governor
+playtest	gov_sb_fn	0x0040BEA0	4	src/gov.c	governor
+playtest	gov_sb_left	0x0040BEA4	4	src/gov.c	governor
+playtest	seam_sbgx	0x0040BEA8	4	src/gov.c	governor
+playtest	seam_sbgo	0x0040BEAC	4	src/gov.c	governor
+playtest	seam_sbgl	0x0040BEB0	4	src/gov.c	governor
+playtest	gov_sarea	0x0040BEB4	4	src/gov.c	governor
+playtest	gov_oarea	0x0040BEB8	4	src/gov.c	governor
+playtest	gov_omni	0x0040BEBC	4	src/gov.c	governor
+playtest	gov_jg_gain	0x0040BEC0	4	src/gov.c	governor
+playtest	gov_jg_nz	0x0040BEC4	4	src/gov.c	governor
+playtest	gov_jg_lim	0x0040BEC8	4	src/gov.c	governor
+playtest	gov_jg_band	0x0040BECC	4	src/gov.c	governor
+playtest	gov_jg_own	0x0040BED0	4	src/gov.c	governor
+playtest	gov_unr	0x0040BED4	4	src/gov.c	governor
+playtest	lr_njudge	0x0040BED8	4	src/gov.c	governor
+playtest	lr_nstart	0x0040BEDC	4	src/gov.c	governor
+playtest	lr_gain	0x0040BEE0	192	src/gov.c	governor
+playtest	gov_cs_held	0x0040BFA0	4	src/gov.c	governor
+playtest	gov_cs_undone	0x0040BFA4	4	src/gov.c	governor
+playtest	gov_cs_kept	0x0040BFA8	4	src/gov.c	governor
+playtest	gov_declined	0x0040BFAC	4	src/gov.c	governor
+playtest	gov_sig_last	0x0040BFB0	4	src/gov.c	governor
+playtest	gov_cyc_ptl	0x0040BFB4	4	src/gov.c	governor
+playtest	gov_cyc_ip	0x0040BFB8	4	src/gov.c	governor
+playtest	gov_cl_est	0x0040BFBC	16	src/gov.c	governor
+playtest	gov_cl_lv	0x0040BFCC	16	src/gov.c	governor
+playtest	gov_cs_changes	0x0040BFDC	4	src/gov.c	governor
+playtest	gov_cs_ptl	0x0040BFE0	4	src/gov.c	governor
+playtest	gov_cs_lv	0x0040BFE4	4	src/gov.c	governor
+playtest	gov_last_se	0x0040BFE8	24	src/gov.c	governor
+playtest	gov_last_met	0x0040C000	32	src/gov.c	governor
+playtest	gov_kept	0x0040C020	4	src/gov.c	governor
+playtest	gov_probes	0x0040C024	4	src/gov.c	governor
+playtest	gov_last_state	0x0040C028	4	src/gov.c	governor
+playtest	gov_last_bn	0x0040C02C	4	src/gov.c	governor
+playtest	gov_last_target	0x0040C030	4	src/gov.c	governor
+playtest	gov_last_lim	0x0040C034	4	src/gov.c	governor
+playtest	gov_last_gpu	0x0040C038	4	src/gov.c	governor
+playtest	gov_last_cpu	0x0040C03C	4	src/gov.c	governor
+playtest	gov_res_changes	0x0040C040	4	src/gov.c	governor
+playtest	gov_res_F	0x0040C044	4	src/gov.c	governor
+playtest	gov_res_H	0x0040C048	4	src/gov.c	governor
+playtest	gov_res_cut_ok	0x0040C04C	4	src/gov.c	governor
+playtest	gov_gpu_med	0x0040C050	4	src/gov.c	governor
+playtest	gov_fr_us	0x0040C054	4	src/gov.c	governor
+playtest	gov_gw_us	0x0040C058	4	src/gov.c	governor
+playtest	gov_slack_us	0x0040C05C	4	src/gov.c	governor
+playtest	gov_pf_n	0x0040C060	4	src/gov.c	governor
+playtest	gov_pf_tgt	0x0040C064	4	src/gov.c	governor
+playtest	gov_pf_gpu	0x0040C068	4	src/gov.c	governor
+playtest	gov_pf_cpu	0x0040C06C	4	src/gov.c	governor
+playtest	gov_pf_fr	0x0040C070	4	src/gov.c	governor
+playtest	gov_gpu_why	0x0040C074	4	src/gov.c	governor
+playtest	gov_gpu_lim	0x0040C078	4	src/gov.c	governor
+playtest	gov_res_steps	0x0040C07C	4	src/gov.c	governor
+playtest	gov_gi_seq	0x0040C080	4	src/gov.c	governor
+playtest	gov_gi_wk	0x0040C084	4	src/gov.c	governor
+playtest	gov_gi_wg	0x0040C088	4	src/gov.c	governor
+playtest	gov_gi_span	0x0040C08C	4	src/gov.c	governor
+playtest	gov_gi_pace	0x0040C090	4	src/gov.c	governor
+playtest	gov_gi_starve	0x0040C094	4	src/gov.c	governor
+playtest	gov_busy_pp	0x0040C098	4	src/gov.c	governor
+playtest	gov_ovl_us	0x0040C09C	4	src/gov.c	governor
+playtest	gov_lm_ok	0x0040C0A0	4	src/gov.c	governor
+playtest	gov_lm_c	0x0040C0A4	4	src/gov.c	governor
+playtest	gov_lm_g	0x0040C0A8	4	src/gov.c	governor
+playtest	gov_pp_us	0x0040C0AC	4	src/gov.c	governor
+playtest	gov_hy_us	0x0040C0B0	4	src/gov.c	governor
+playtest	gov_gpu_span_last	0x0040C0B4	4	src/gov.c	governor
+playtest	gov_gpu_busy_last	0x0040C0B8	4	src/gov.c	governor
+playtest	gov_gm_mask	0x0040C0BC	4	src/gov.c	governor
+playtest	gov_gm_c	0x0040C0C0	128	src/gov.c	governor
+playtest	gov_gm_g	0x0040C140	104	src/gov.c	governor
+playtest	gov_ph_new	0x0040C1A8	24	src/gov.c	governor
+playtest	gov_ph	0x0040C1C0	100	src/gov.c	governor
+playtest	gov_occ_path	0x0040C224	28	src/gov.c	governor
+playtest	gov_meter	0x0040C240	32	src/gov.c	governor
+playtest	gov_allow	0x0040C260	4	src/gov.c	governor
+playtest	gov_odt_en	0x0040C264	4	src/gov.c	governor
+playtest	gov_shd_lv	0x0040C268	4	src/gov.c	governor
+playtest	gov_shd_en	0x0040C26C	20	src/gov.c	governor
+playtest	gov_lv	0x0040C280	32	src/gov.c	governor
+playtest	fa_gi_busy	0x0040C2A0	4	src/fa.c	frame
+playtest	fa_gi_wk	0x0040C2A4	4	src/fa.c	frame
+playtest	fa_gi_n	0x0040C2A8	4	src/fa.c	frame
+playtest	fa_gi_max	0x0040C2AC	12	src/fa.c	frame
+playtest	fa_gi_mean	0x0040C2B8	12	src/fa.c	frame
+playtest	fa_jit	0x0040C2C4	20	src/fa.c	frame
+playtest	fa_win	0x0040C2D8	4	src/fa.c	frame
+playtest	fa_gw	0x0040C2DC	4	src/fa.c	frame
+playtest	fa_cpu	0x0040C2E0	4	src/fa.c	frame
+playtest	fa_fr	0x0040C2E4	4	src/fa.c	frame
+playtest	fa_n	0x0040C2E8	24	src/fa.c	frame
+playtest	fa_max	0x0040C300	64	src/fa.c	frame
+playtest	fa_mean	0x0040C340	64	src/fa.c	frame
+playtest	fa_last	0x0040C380	40	src/fa.c	frame
+playtest	fa_tmp	0x0040C3A8	12	src/fa.c	frame
+playtest	fa_ret	0x0040C3B4	20	src/fa.c	frame
+playtest	fa_w0	0x0040C3C8	20	src/fa.c	frame
+playtest	fa_t0	0x0040C3DC	20	src/fa.c	frame
+playtest	fa_cyc	0x0040C3F0	20	src/fa.c	frame
+playtest	obi_bad_ty	0x0040C404	4	src/tick.c	frame
+playtest	obi_bad_off	0x0040C408	4	src/tick.c	frame
+playtest	obi_bad	0x0040C40C	4	src/tick.c	frame
+playtest	obi_ver	0x0040C410	16	src/tick.c	frame
+playtest	obi_rej	0x0040C420	48	src/tick.c	frame
+playtest	obi_skip	0x0040C450	4	src/tick.c	frame
+playtest	obi_cand	0x0040C454	12	src/tick.c	frame
+playtest	att_ty	0x0040C460	32	src/tick.c	frame
+playtest	att_static	0x0040C480	4	src/tick.c	frame
+playtest	att_mov	0x0040C484	4	src/tick.c	frame
+playtest	att_skips	0x0040C488	4	src/tick.c	frame
+playtest	att_full	0x0040C48C	24	src/tick.c	frame
+playtest	aip_skips	0x0040C4A4	4	src/tick.c	frame
+playtest	aip_full	0x0040C4A8	24	src/tick.c	frame
+playtest	gov_ai_lv	0x0040C4C0	4	src/tick.c	frame
+playtest	tkd_moves	0x0040C4C4	4	src/tick.c	frame
+playtest	tkd_skips	0x0040C4C8	4	src/tick.c	frame
+playtest	tkd_full	0x0040C4CC	24	src/tick.c	frame
+playtest	gov_tl_lv	0x0040C4E4	4	src/tick.c	frame
+playtest	nmx_ext	0x0040C4E8	4	src/tick.c	frame
+playtest	nmx_extc	0x0040C4EC	4	src/tick.c	frame
+playtest	nmx_pend	0x0040C4F0	4	src/tick.c	frame
+playtest	nmx_bad	0x0040C4F4	4	src/tick.c	frame
+playtest	nmx_ver	0x0040C4F8	4	src/tick.c	frame
+playtest	nmx_skip	0x0040C4FC	4	src/tick.c	frame
+playtest	nmx_elig	0x0040C500	4	src/tick.c	frame
+playtest	nmx_calls	0x0040C504	4	src/tick.c	frame
+playtest	ip_huge_peak	0x0040C508	4	src/interp.c	frame
+playtest	ip_big_peak	0x0040C50C	4	src/interp.c	frame
+playtest	ip_huge	0x0040C510	4	src/interp.c	frame
+playtest	ip_big	0x0040C514	4	src/interp.c	frame
+playtest	ip_unseen_pk	0x0040C518	4	src/interp.c	frame
+playtest	ip_unseen	0x0040C51C	4	src/interp.c	frame
+playtest	ip_seen	0x0040C520	4	src/interp.c	frame
+playtest	ip_lazy_frames	0x0040C524	4	src/interp.c	frame
+playtest	ip_lazy	0x0040C528	4	src/interp.c	frame
+playtest	ip_quiet	0x0040C52C	4	src/interp.c	frame
+playtest	ip_st	0x0040C530	16		unattributed
+playtest	ip_fmax	0x0040C540	4	src/interp.c	frame
+playtest	ip_w_nodes_pk	0x0040C544	4	src/interp.c	frame
+playtest	ip_w_obj_pk	0x0040C548	4	src/interp.c	frame
+playtest	ip_pf_nodes_pk	0x0040C54C	4	src/interp.c	frame
+playtest	ip_pf_obj_pk	0x0040C550	4	src/interp.c	frame
+playtest	ip_w_nodes	0x0040C554	4	src/interp.c	frame
+playtest	ip_w_obj	0x0040C558	4	src/interp.c	frame
+playtest	ip_pf_nodes	0x0040C55C	4	src/interp.c	frame
+playtest	ip_pf_obj	0x0040C560	4	src/interp.c	frame
+playtest	ip_pfd	0x0040C564	4	src/interp.c	frame
+playtest	ip_pfm	0x0040C568	4	src/interp.c	frame
+playtest	ip_bhash	0x0040C56C	4	src/interp.c	frame
+playtest	ip_pfh	0x0040C570	4	src/interp.c	frame
+playtest	ip_hash	0x0040C574	4	src/interp.c	frame
+playtest	ip_aux	0x0040C578	4	src/interp.c	frame
+playtest	ip_peak	0x0040C57C	4	src/interp.c	frame
+playtest	ip_alpha1000	0x0040C580	4	src/interp.c	frame
+playtest	ip_alpha	0x0040C584	4	src/interp.c	frame
+playtest	ip_nsv	0x0040C588	4	src/interp.c	frame
+playtest	ip_nticks	0x0040C58C	4	src/interp.c	frame
+playtest	ip_ticked	0x0040C590	4	src/interp.c	frame
+playtest	ip_ready	0x0040C594	4	src/interp.c	frame
+playtest	ip_low	0x0040C598	4	src/interp.c	frame
+playtest	ip_on	0x0040C59C	4	src/interp.c	frame
+playtest	ip_save_n	0x0040C5A0	4	src/interp.c	frame
+playtest	ip_save	0x0040C5A4	4	src/interp.c	frame
+playtest	ip_svl	0x0040C5A8	4	src/interp.c	frame
+playtest	ip_pool_n	0x0040C5AC	4	src/interp.c	frame
+playtest	ip_pool	0x0040C5B0	4	src/interp.c	frame
+playtest	ip_prev	0x0040C5B4	4	src/interp.c	frame
+playtest	pbj_cov	0x0040C5B8	16	src/occ_pbj.c	gpu
+playtest	pbj_segbad	0x0040C5C8	4	src/occ_pbj.c	gpu
+playtest	pbj_flushes	0x0040C5CC	4	src/occ_pbj.c	gpu
+playtest	pbj_flush_lin	0x0040C5D0	4	src/occ_pbj.c	gpu
+playtest	pbj_flush_req	0x0040C5D4	4	src/occ_pbj.c	gpu
+playtest	pbj_reads	0x0040C5D8	4	src/occ_pbj.c	gpu
+playtest	pbj_tlast	0x0040C5DC	4	src/occ_pbj.c	gpu
+playtest	pbj_plast	0x0040C5E0	4	src/occ_pbj.c	gpu
+playtest	pbj_lapprev	0x0040C5E4	4	src/occ_pbj.c	gpu
+playtest	pbj_lap	0x0040C5E8	4	src/occ_pbj.c	gpu
+playtest	pbj_wlast	0x0040C5EC	4	src/occ_pbj.c	gpu
+playtest	pbj_t5n	0x0040C5F0	16	src/occ_pbj.c	gpu
+playtest	pbj_t5	0x0040C600	32	src/occ_pbj.c	gpu
+playtest	pbj_wraps	0x0040C620	4	src/occ_pbj.c	gpu
+playtest	pbj_gout	0x0040C624	4	src/occ_pbj.c	gpu
+playtest	pbj_gin	0x0040C628	4	src/occ_pbj.c	gpu
+playtest	pbj_busy	0x0040C62C	4	src/occ_pbj.c	gpu
+playtest	pbj_cur	0x0040C630	4	src/occ_pbj.c	gpu
+playtest	pbj_nc	0x0040C634	4	src/occ_pbj.c	gpu
+playtest	pbc_saved	0x0040C638	4	src/occ_pbj.c	gpu
+playtest	pbc_full	0x0040C63C	4	src/occ_pbj.c	gpu
+playtest	pbc_rerec	0x0040C640	4	src/occ_pbj.c	gpu
+playtest	pbc_miss	0x0040C644	4	src/occ_pbj.c	gpu
+playtest	pbc_hits	0x0040C648	4	src/occ_pbj.c	gpu
+playtest	pbc_gen_seen	0x0040C64C	4	src/occ_pbj.c	gpu
+playtest	pbc_mapgen	0x0040C650	4	src/occ_pbj.c	gpu
+playtest	pbc_used	0x0040C654	4	src/occ_pbj.c	gpu
+playtest	pbc_pool_sz	0x0040C658	4	src/occ_pbj.c	gpu
+playtest	pbc_pool	0x0040C65C	4	src/occ_pbj.c	gpu
+playtest	dch_off	0x0040C660	4	src/occ_scenery.c	culler
+playtest	dch_miss	0x0040C664	4	src/occ_scenery.c	culler
+playtest	dch_hit	0x0040C668	4	src/occ_scenery.c	culler
+playtest	occ_declod	0x0040C66C	4	src/occ_scenery.c	culler
+playtest	dec_goff	0x0040C670	16	src/occ_scenery.c	culler
+playtest	occ_dumphdr	0x0040C680	200	src/occ_scenery.c	culler
+playtest	g_sem_datum	0x0040C748	4	src/occ_scenery.c	culler
+playtest	so_dbgblk	0x0040C74C	4	src/occ_scenery.c	culler
+playtest	so_dbgdata	0x0040C750	4	src/occ_scenery.c	culler
+playtest	so_dbgfmt	0x0040C754	4	src/occ_scenery.c	culler
+playtest	occ_sctri	0x0040C758	4	src/occ_scenery.c	culler
+playtest	occ_pdbg_n	0x0040C75C	4	src/occ_objects.c	culler
+playtest	occ_pdbg	0x0040C760	32	src/occ_objects.c	culler
+playtest	occ_pcache	0x0040C780	4	src/occ_objects.c	culler
+playtest	occ_sorted	0x0040C784	4	src/occ_objects.c	culler
+playtest	hy_zoom_n	0x0040C788	4	src/occ_objects.c	culler
+playtest	hy_zoom_ref	0x0040C78C	4	src/occ_objects.c	culler
+playtest	hy_zoom_t	0x0040C790	4	src/occ_objects.c	culler
+playtest	occ_rbc	0x0040C794	4	src/occ_level.c	culler
+playtest	occ_sub_ptr	0x0040C798	4	src/occ_level.c	culler
+playtest	occ_cbuf	0x0040C79C	4	src/occ_level.c	culler
+playtest	occ_mism	0x0040C7A0	4	src/occ_tests.c	culler
+playtest	occ_chk_i	0x0040C7A4	4	src/occ_tests.c	culler
+playtest	occ_tri_exact	0x0040C7A8	4	src/occ_cull.c	culler
+playtest	occ_early	0x0040C7AC	4	src/occ_cull.c	culler
+playtest	occ_restore_drop	0x0040C7B0	4	src/occ_cull.c	culler
+playtest	occ_log_n	0x0040C7B4	4	src/occ_cull.c	culler
+playtest	occ_log_cap	0x0040C7B8	4	src/occ_cull.c	culler
+playtest	occ_log	0x0040C7BC	4	src/occ_cull.c	culler
+playtest	fc_w	0x0040C7C0	104	src/fctx.c	frame
+playtest	occ_bsp_cyc	0x0040C828	4	src/occ_draw.c	culler
+playtest	occ_rast_cyc	0x0040C82C	4	src/occ_draw.c	culler
+playtest	occ_nclip	0x0040C830	4	src/occ_draw.c	culler
+playtest	occ_rec_on	0x0040C834	4	src/occ_raster.c	culler
+playtest	occ_rec_n	0x0040C838	4	src/occ_raster.c	culler
+playtest	occ_rec	0x0040C83C	4	src/occ_raster.c	culler
+playtest	occ_twosided	0x0040C840	4	src/occ_raster.c	culler
+playtest	occ_wneg	0x0040C844	4	src/occ_raster.c	culler
+playtest	occ_wpos	0x0040C848	4	src/occ_raster.c	culler
+playtest	occ_tiny_skip	0x0040C84C	4	src/occ_raster.c	culler
+playtest	occ_bf_skip	0x0040C850	4	src/occ_raster.c	culler
+playtest	occ_frame_no	0x0040C854	4	src/occ.c	culler
+playtest	occ_vcount	0x0040C858	4	src/occ.c	culler
+playtest	occ_win_id	0x0040C85C	4	src/occ.c	culler
+playtest	occ_valid	0x0040C860	4	src/occ.c	culler
+playtest	occ_zb	0x0040C864	28	src/occ.c	culler
+playtest	occ_last	0x0040C880	16	src/occ.c	culler
+playtest	ovf_otests	0x0040C890	4		unattributed
+playtest	ovf_occl	0x0040C894	12		unattributed
+playtest	ovf_ptris	0x0040C8A0	4		unattributed
+playtest	ovf_ptocc	0x0040C8A4	4		unattributed
+playtest	ovf_cyc_r	0x0040C8A8	4		unattributed
+playtest	ovf_cyc_t	0x0040C8AC	20		unattributed
+playtest	ovf_sky_n	0x0040C8C0	4		unattributed
+playtest	ovf_sky_keep	0x0040C8C4	16		unattributed
+playtest	ovf_shdocc	0x0040C8D4	16		unattributed
+playtest	ovf_ptest	0x0040C8E4	4		unattributed
+playtest	ovf_pocc	0x0040C8E8	56		unattributed
+playtest	ovf_fxpart	0x0040C920	4		unattributed
+playtest	ovf_fxcull	0x0040C924	4		unattributed
+playtest	ovf_decn	0x0040C928	4		unattributed
+playtest	ovf_decocc	0x0040C92C	4		unattributed
+playtest	ovf_decstack	0x0040C930	16		unattributed
+playtest	ovf_ptln	0x0040C940	4		unattributed
+playtest	ovf_ptlocc	0x0040C944	16		unattributed
+playtest	ovf_c_bsp	0x0040C954	4		unattributed
+playtest	ovf_c_scn	0x0040C958	12		unattributed
+playtest	ovf_c_env	0x0040C964	56		unattributed
+playtest	ovf_ltest	0x0040C99C	4		unattributed
+playtest	ovf_lhid	0x0040C9A0	4		unattributed
+playtest	ovf_shdlod	0x0040C9A4	4		unattributed
+playtest	ovf_flrn	0x0040C9A8	4		unattributed
+playtest	ovf_flrhid	0x0040C9AC	20		unattributed
+playtest	occ_st	0x0040C9C0	304	src/occ.c	culler
+playtest	dev_max_us	0x0040CAF0	4	src/helpers.h	build
+playtest	dev_n	0x0040CAF4	4	src/helpers.h	build
+playtest	dev_sum_us	0x0040CAF8	4	src/helpers.h	build
+playtest	dev_overhead_us	0x0040CAFC	4	src/helpers.h	build
+playtest	dev_last	0x0040CB00	4	src/helpers.h	build
+playtest	dev_depth	0x0040CB04	4	src/helpers.h	build
+playtest	dev_total	0x0040CB08	4	src/helpers.h	build
+playtest	dev_tsc_us	0x0040CB0C	4	src/helpers.h	build
+playtest	dev_wait_run	0x0040CB10	4	src/helpers.h	build
+playtest	dev_pw_wait	0x0040CB14	4	src/helpers.h	build
+playtest	dev_wait_all	0x0040CB18	4	src/helpers.h	build
+playtest	prev.13	0x0040CB1C	4		unattributed
+playtest	pt_valid	0x0040CB20	4	src/playtest/playtest.c	playtest
+playtest	pt_end	0x0040CB24	4	src/playtest/playtest.c	playtest
+playtest	pt_p	0x0040CB28	24	src/playtest/playtest.c	playtest
+playtest	se_sw	0x0040CB40	96	src/seam.c	geaa
+playtest	sem_lru	0x0040CBA0	512	src/seam_model_cache.c	geaa
+playtest	sem_rhe	0x0040CDA0	4	src/seam_model_cache.c	geaa
+playtest	sem_ah	0x0040CDA4	4	src/seam_model_cache.c	geaa
+playtest	sem_rh	0x0040CDA8	4	src/seam_model_cache.c	geaa
+playtest	sem_wfr	0x0040CDAC	4	src/seam_model_cache.c	geaa
+playtest	sem_clock	0x0040CDB0	4	src/seam_model_cache.c	geaa
+playtest	sem_diskoff	0x0040CDB4	4	src/seam_model_cache.c	geaa
+playtest	sem_c	0x0040CDB8	40	src/seam_model_cache.c	geaa
+playtest	sem_w	0x0040CDE0	92	src/seam_model_cache.c	geaa
+playtest	sem_pfwn	0x0040CE3C	4	src/seam_pf.c	geaa
+playtest	sem_pfsalt	0x0040CE40	4	src/seam_pf.c	geaa
+playtest	sem_pfi	0x0040CE44	4	src/seam_pf.c	geaa
+playtest	sem_pff	0x0040CE48	24	src/seam_pf.c	geaa
+playtest	sem_pfr	0x0040CE60	64	src/seam_pf.c	geaa
+playtest	sdb_hcr	0x0040CEA0	4	src/seam_hyb.c	geaa
+playtest	sems_stamp	0x0040CEA4	4	src/seam_skin.c	geaa
+playtest	sems_nd	0x0040CEA8	4	src/seam_skin.c	geaa
+playtest	sem_lnone	0x0040CEAC	4	src/seam_model.c	geaa
+playtest	sem_fsil	0x0040CEB0	4	src/seam_model.c	geaa
+playtest	sem_lq	0x0040CEB4	4	src/seam_model.c	geaa
+playtest	sem_lsil	0x0040CEB8	4	src/seam_model.c	geaa
+playtest	sem_ppu	0x0040CEBC	4	src/seam_model.c	geaa
+playtest	sem_ltg	0x0040CEC0	4	src/seam_model.c	geaa
+playtest	sem_lbytes	0x0040CEC4	4	src/seam_model.c	geaa
+playtest	sem_lcap	0x0040CEC8	4	src/seam_model.c	geaa
+playtest	sem_lout	0x0040CECC	4	src/seam_model.c	geaa
+playtest	sem_lab	0x0040CED0	4	src/seam_model.c	geaa
+playtest	sem_tr	0x0040CED4	4	src/seam_model.c	geaa
+playtest	sem_stamp	0x0040CED8	4	src/seam_model.c	geaa
+playtest	sems_cyd	0x0040CEDC	4	src/seam_model.c	geaa
+playtest	sems_cys	0x0040CEE0	4	src/seam_model.c	geaa
+playtest	sem_cyd	0x0040CEE4	4	src/seam_model.c	geaa
+playtest	sem_cys	0x0040CEE8	4	src/seam_model.c	geaa
+playtest	sem_bat	0x0040CEEC	4	src/seam_model.c	geaa
+playtest	sb_elg	0x0040CEF0	16	src/seam_model.c	geaa
+playtest	sb_glv	0x0040CF00	64	src/seam_model.c	geaa
+playtest	sb_gt	0x0040CF40	4	src/seam_model.c	geaa
+playtest	sb_gl	0x0040CF44	4	src/seam_model.c	geaa
+playtest	sb_rbe	0x0040CF48	4	src/seam_model.c	geaa
+playtest	sb_scur	0x0040CF4C	4	src/seam_model.c	geaa
+playtest	sb_fcur	0x0040CF50	4	src/seam_model.c	geaa
+playtest	sb_acur	0x0040CF54	4	src/seam_model.c	geaa
+playtest	sb_quiet	0x0040CF58	4	src/seam_model.c	geaa
+playtest	sb_under	0x0040CF5C	4	src/seam_model.c	geaa
+playtest	sb_hold	0x0040CF60	4	src/seam_model.c	geaa
+playtest	sb_eg	0x0040CF64	4	src/seam_model.c	geaa
+playtest	sb_ec	0x0040CF68	4	src/seam_model.c	geaa
+playtest	sb_es	0x0040CF6C	4	src/seam_model.c	geaa
+playtest	sb_ef	0x0040CF70	4	src/seam_model.c	geaa
+playtest	sb_pfn	0x0040CF74	4	src/seam_model.c	geaa
+playtest	sem_lastp	0x0040CF78	4	src/seam_model.c	geaa
+playtest	sem_bpen	0x0040CF7C	4	src/seam_model.c	geaa
+playtest	sem_bpri	0x0040CF80	32	src/seam_model.c	geaa
+playtest	sem_bq	0x0040CFA0	608	src/seam_model.c	geaa
+playtest	sem_bctx	0x0040D200	4	src/seam_model.c	geaa
+playtest	sem_bsh	0x0040D204	4	src/seam_model.c	geaa
+playtest	sem_bsmall	0x0040D208	4	src/seam_model.c	geaa
+playtest	sem_bamap	0x0040D20C	4	src/seam_model.c	geaa
+playtest	sem_cq	0x0040D210	4	src/seam_model.c	geaa
+playtest	sem_vin	0x0040D214	4	src/seam_model.c	geaa
+playtest	sem_gfr	0x0040D218	4	src/seam_model.c	geaa
+playtest	sem_abuf	0x0040D21C	4	src/seam_model.c	geaa
+playtest	sem_aq	0x0040D220	160	src/seam_model.c	geaa
+playtest	sem_wurg	0x0040D2C0	4	src/seam_model.c	geaa
+playtest	sem_epoch	0x0040D2C4	4	src/seam_model.c	geaa
+playtest	sem_tcmu	0x0040D2C8	4	src/seam_model.c	geaa
+playtest	sem_tcwf	0x0040D2CC	4	src/seam_model.c	geaa
+playtest	sem_tcoo	0x0040D2D0	4	src/seam_model.c	geaa
+playtest	sem_tcbg	0x0040D2D4	4	src/seam_model.c	geaa
+playtest	sem_tcb	0x0040D2D8	4	src/seam_model.c	geaa
+playtest	sem_tcl	0x0040D2DC	4	src/seam_model.c	geaa
+playtest	sem_tc	0x0040D2E0	4	src/seam_model.c	geaa
+playtest	sem_bqdefer	0x0040D2E4	4	src/seam_model.c	geaa
+playtest	sem_bqoff	0x0040D2E8	4	src/seam_model.c	geaa
+playtest	sem_bqn	0x0040D2EC	4	src/seam_model.c	geaa
+playtest	sem_fx	0x0040D2F0	4	src/seam_model.c	geaa
+playtest	sem_fsb	0x0040D2F4	4	src/seam_model.c	geaa
+playtest	sem_fsn	0x0040D2F8	4	src/seam_model.c	geaa
+playtest	sem_fs	0x0040D2FC	4	src/seam_model.c	geaa
+playtest	sem_pfwg	0x0040D300	4	src/seam_model.c	geaa
+playtest	sem_pfw	0x0040D304	4	src/seam_model.c	geaa
+playtest	sem_pfres	0x0040D308	4	src/seam_model.c	geaa
+playtest	sem_pfm	0x0040D30C	4	src/seam_model.c	geaa
+playtest	sem_loaded	0x0040D310	4	src/seam_model.c	geaa
+playtest	sem_evlim	0x0040D314	4	src/seam_model.c	geaa
+playtest	sem_evf	0x0040D318	4	src/seam_model.c	geaa
+playtest	sem_fsum	0x0040D31C	4	src/seam_model.c	geaa
+playtest	sem_wnl	0x0040D320	4	src/seam_model.c	geaa
+playtest	sem_wn	0x0040D324	4	src/seam_model.c	geaa
+playtest	sem_buildus	0x0040D328	4	src/seam_model.c	geaa
+playtest	sem_dirty	0x0040D32C	4	src/seam_model.c	geaa
+playtest	sem_serial	0x0040D330	4	src/seam_model.c	geaa
+playtest	sem_count	0x0040D334	4	src/seam_model.c	geaa
+playtest	sem_sum	0x0040D338	4	src/seam_model.c	geaa
+playtest	sem_gen	0x0040D33C	4	src/seam_model.c	geaa
+playtest	sem_all	0x0040D340	4	src/seam_model.c	geaa
+playtest	sem_heads	0x0040D344	4	src/seam_model.c	geaa
+playtest	sem_live	0x0040D348	4	src/seam_model.c	geaa
+playtest	sem_tblk	0x0040D34C	4	src/seam_model.c	geaa
+playtest	sem_nblk	0x0040D350	16	src/seam_model.c	geaa
+playtest	sem_blk	0x0040D360	1280	src/seam_model.c	geaa
+playtest	sem_dpool	0x0040D860	96	src/seam_model.c	geaa
+playtest	sem_c36r	0x0040D8C0	1984	src/seam_model.c	geaa
+playtest	semk_rw	0x0040E080	4	src/seam_hyb.h	geaa
+playtest	semh_ec	0x0040E084	28	src/seam_hyb.h	geaa
+playtest	semh_fc	0x0040E0A0	28	src/seam_hyb.h	geaa
+playtest	semh_wblk	0x0040E0BC	4	src/seam_hyb.h	geaa
+playtest	semh_relk	0x0040E0C0	4	src/seam_hyb.h	geaa
+playtest	semh_mfr	0x0040E0C4	4	src/seam_hyb.h	geaa
+playtest	semh_rfree	0x0040E0C8	4	src/seam_hyb.h	geaa
+playtest	semh_rneed	0x0040E0CC	4	src/seam_hyb.h	geaa
+playtest	semh_ld	0x0040E0D0	4	src/seam_hyb.h	geaa
+playtest	semh_vbh	0x0040E0D4	24	src/seam_hyb.h	geaa
+playtest	semh_fn	0x0040E0EC	4	src/seam_hyb.h	geaa
+playtest	semh_lock	0x0040E0F0	4	src/seam_hyb.h	geaa
+playtest	semh_hold	0x0040E0F4	4	src/seam_hyb.h	geaa
+playtest	semh_vbi	0x0040E0F8	4	src/seam_hyb.h	geaa
+playtest	semh_ndead	0x0040E0FC	4	src/seam_hyb.h	geaa
+playtest	semh_bad	0x0040E100	4	src/seam_hyb.h	geaa
+playtest	semh_vs	0x0040E104	12	src/seam_hyb.h	geaa
+playtest	semh_want	0x0040E110	4	src/seam_hyb.h	geaa
+playtest	sem_lists	0x0040E114	4	src/seam_model.c	geaa
+playtest	sem_frame_no	0x0040E118	4	src/seam_model.c	geaa
+playtest	sem_slot	0x0040E11C	4	src/seam_model.c	geaa
+playtest	sem_pdd	0x0040E120	4	src/seam_model.c	geaa
+playtest	sem_pbp	0x0040E124	4	src/seam_model.c	geaa
+playtest	sem_pk	0x0040E128	20	src/seam_model.c	geaa
+playtest	sem_cseq	0x0040E13C	4	src/seam_model.c	geaa
+playtest	sem_nseq0	0x0040E140	4	src/seam_model.c	geaa
+playtest	sem_frame	0x0040E144	4	src/seam_model.c	geaa
+playtest	sem_frames	0x0040E148	4	src/seam_model.c	geaa
+playtest	sc_lcol	0x0040E14C	4	src/seam_ctr.c	geaa
+playtest	sc_li	0x0040E150	4	src/seam_ctr.c	geaa
+playtest	sc_hdst	0x0040E154	24	src/seam_ctr.c	geaa
+playtest	sc_hva	0x0040E16C	4	src/seam_ctr.c	geaa
+playtest	sc_hfe	0x0040E170	4	src/seam_ctr.c	geaa
+playtest	sc_hwt	0x0040E174	4	src/seam_ctr.c	geaa
+playtest	sc_hout	0x0040E178	4	src/seam_ctr.c	geaa
+playtest	sc_hpn	0x0040E17C	4	src/seam_ctr.c	geaa
+playtest	sc_hcf	0x0040E180	4	src/seam_ctr.c	geaa
+playtest	sc_hcn	0x0040E184	28	src/seam_ctr.c	geaa
+playtest	sc_refs	0x0040E1A0	2688	src/seam_ctr.c	geaa
+playtest	sc_refquery	0x0040EC20	4	src/seam_ctr.c	geaa
+playtest	sc_refseen	0x0040EC24	4	src/seam_ctr.c	geaa
+playtest	sc_refn	0x0040EC28	4	src/seam_ctr.c	geaa
+playtest	sc_refpending	0x0040EC2C	4	src/seam_ctr.c	geaa
+playtest	sc_srcf	0x0040EC30	4	src/seam_ctr.c	geaa
+playtest	sc_gpos	0x0040EC34	12	src/seam_ctr.c	geaa
+playtest	sc_ipos	0x0040EC40	12	src/seam_ctr.c	geaa
+playtest	sc_fast	0x0040EC4C	4	src/seam_ctr.c	geaa
+playtest	sc_fwd	0x0040EC50	12	src/seam_ctr.c	geaa
+playtest	sc_grn	0x0040EC5C	8	src/seam_ctr.c	geaa
+playtest	sc_irn	0x0040EC64	28	src/seam_ctr.c	geaa
+playtest	sc_grow	0x0040EC80	64	src/seam_ctr.c	geaa
+playtest	sc_irow	0x0040ECC0	48	src/seam_ctr.c	geaa
+playtest	sc_rn	0x0040ECF0	16	src/seam_ctr.c	geaa
+playtest	sc_gt	0x0040ED00	256	src/seam_ctr.c	geaa
+playtest	sc_rdacc	0x0040EE00	4	src/seam_ctr.c	geaa
+playtest	sc_rdcy	0x0040EE04	4	src/seam_ctr.c	geaa
+playtest	sc_cpy	0x0040EE08	4	src/seam_ctr.c	geaa
+playtest	sem_rec_cycles	0x0040EE0C	4		unattributed
+playtest	sc_dst	0x0040EE10	24	src/seam_ctr.c	geaa
+playtest	sc_cpf	0x0040EE28	4	src/seam_ctr.c	geaa
+playtest	sc_row	0x0040EE2C	4	src/seam_ctr.c	geaa
+playtest	sc_ok	0x0040EE30	4	src/seam_ctr.c	geaa
+playtest	sc_rdf	0x0040EE34	4	src/seam_ctr.c	geaa
+playtest	sc_isf	0x0040EE38	4	src/seam_ctr.c	geaa
+playtest	sc_wt	0x0040EE3C	4	src/seam_ctr.c	geaa
+playtest	sc_out	0x0040EE40	4	src/seam_ctr.c	geaa
+playtest	sc_fe	0x0040EE44	4	src/seam_ctr.c	geaa
+playtest	sc_bad	0x0040EE48	4	src/seam_ctr.c	geaa
+playtest	sc_cb	0x0040EE4C	4	src/seam_ctr.c	geaa
+playtest	sc_vab	0x0040EE50	4	src/seam_ctr.c	geaa
+playtest	sc_va	0x0040EE54	4	src/seam_ctr.c	geaa
+playtest	se_noread	0x0040EE58	4	src/seam.c	geaa
+playtest	se_reload	0x0040EE5C	4	src/seam.c	geaa
+playtest	se_bootnc	0x0040EE60	4	src/seam.c	geaa
+playtest	se_nbad	0x0040EE64	4	src/seam.c	geaa
+playtest	se_migrated	0x0040EE68	4	src/seam.c	geaa
+playtest	se_dirty	0x0040EE6C	20	src/seam.c	geaa
+playtest	se_w	0x0040EE80	96	src/seam.c	geaa
+playtest	se_bx	0x0040EEE0	288	src/seam.c	geaa
+playtest	se_sp	0x0040F000	96	src/seam.c	geaa
+playtest	se_bs	0x0040F060	1800	src/seam.c	geaa
+playtest	se_dc2	0x0040F768	4	src/seam.c	geaa
+playtest	se_dc1	0x0040F76C	4	src/seam.c	geaa
+playtest	sems_T	0x0040F770	16	src/seam.c	geaa
+playtest	se_aleak	0x0040F780	4	src/seam.c	geaa
+playtest	se_nodebytes	0x0040F784	4	src/seam.c	geaa
+playtest	se_model_bytes	0x0040F788	4	src/seam.c	geaa
+playtest	se_abud	0x0040F78C	4	src/seam.c	geaa
+playtest	se_logh	0x0040F790	4	src/seam.c	geaa
+playtest	se_seen	0x0040F794	4	src/seam.c	geaa
+playtest	se_mlast	0x0040F798	12	src/seam.c	geaa
+playtest	se_mref	0x0040F7A4	12	src/seam.c	geaa
+playtest	se_mH	0x0040F7B0	4	src/seam.c	geaa
+playtest	se_mser	0x0040F7B4	12	src/seam.c	geaa
+playtest	se_mpg	0x0040F7C0	256	src/seam.c	geaa
+playtest	se_cand	0x0040F8C0	4	src/seam.c	geaa
+playtest	se_cbk	0x0040F8C4	4	src/seam.c	geaa
+playtest	se_cbp	0x0040F8C8	24	src/seam.c	geaa
+playtest	se_cl	0x0040F8E0	32	src/seam.c	geaa
+playtest	se_cvbh	0x0040F900	48	src/seam.c	geaa
+playtest	se_cmn	0x0040F930	4	src/seam.c	geaa
+playtest	se_cbn	0x0040F934	12	src/seam.c	geaa
+playtest	se_ccn	0x0040F940	32	src/seam.c	geaa
+playtest	se_cok	0x0040F960	4	src/seam.c	geaa
+playtest	se_chead	0x0040F964	4	src/seam.c	geaa
+playtest	se_csl	0x0040F968	4	src/seam.c	geaa
+playtest	se_cfa	0x0040F96C	16	src/seam.c	geaa
+playtest	se_cfe	0x0040F97C	16	src/seam.c	geaa
+playtest	se_crbad	0x0040F98C	4	src/seam.c	geaa
+playtest	se_crb	0x0040F990	16	src/seam.c	geaa
+playtest	se_list	0x0040F9A0	32	src/seam.c	geaa
+playtest	se_cam	0x0040F9C0	32	src/seam.c	geaa
+playtest	se_rows	0x0040F9E0	128	src/seam.c	geaa
+playtest	se_lf	0x0040FA60	88	src/seam.c	geaa
+playtest	se_rk	0x0040FAB8	4	src/seam.c	geaa
+playtest	se_rtb	0x0040FABC	4	src/seam.c	geaa
+playtest	se_rnid	0x0040FAC0	4	src/seam.c	geaa
+playtest	se_rid	0x0040FAC4	4	src/seam.c	geaa
+playtest	se_logb	0x0040FAC8	4	src/seam.c	geaa
+playtest	se_rlg	0x0040FACC	4	src/seam.c	geaa
+playtest	se_rrg	0x0040FAD0	16	src/seam.c	geaa
+playtest	se_rf	0x0040FAE0	88	src/seam.c	geaa
+playtest	se_rln	0x0040FB38	4	src/seam.c	geaa
+playtest	se_rnr	0x0040FB3C	4	src/seam.c	geaa
+playtest	se_rcap	0x0040FB40	4	src/seam.c	geaa
+playtest	se_rgen	0x0040FB44	4	src/seam.c	geaa
+playtest	se_rser	0x0040FB48	4	src/seam.c	geaa
+playtest	se_rok	0x0040FB4C	4	src/seam.c	geaa
+playtest	se_nser	0x0040FB50	4	src/seam.c	geaa
+playtest	se_rbl	0x0040FB54	4	src/seam.c	geaa
+playtest	se_mgd	0x0040FB58	4	src/seam.c	geaa
+playtest	se_lcomp	0x0040FB5C	4	src/seam.c	geaa
+playtest	se_stopgen	0x0040FB60	4	src/seam.c	geaa
+playtest	se_stop	0x0040FB64	4	src/seam.c	geaa
+playtest	se_leaks	0x0040FB68	4	src/seam.c	geaa
+playtest	se_fwt	0x0040FB6C	4	src/seam.c	geaa
+playtest	se_merged	0x0040FB70	4	src/seam.c	geaa
+playtest	se_lbuilt	0x0040FB74	12	src/seam.c	geaa
+playtest	se_cnt2	0x0040FB80	32	src/seam.c	geaa
+playtest	se_cnt	0x0040FBA0	32	src/seam.c	geaa
+playtest	se_logn	0x0040FBC0	4	src/seam.c	geaa
+playtest	se_ncand	0x0040FBC4	4	src/seam.c	geaa
+playtest	se_fdrawn	0x0040FBC8	4	src/seam.c	geaa
+playtest	se_fene	0x0040FBCC	4	src/seam.c	geaa
+playtest	se_fen	0x0040FBD0	4	src/seam.c	geaa
+playtest	se_snapf	0x0040FBD4	4	src/seam.c	geaa
+playtest	se_fs	0x0040FBD8	4	src/seam.c	geaa
+playtest	se_lutsig	0x0040FBDC	4	src/seam.c	geaa
+playtest	se_mlut	0x0040FBE0	4	src/seam.c	geaa
+playtest	se_glob	0x0040FBE4	4	src/seam.c	geaa
+playtest	se_strm	0x0040FBE8	4	src/seam.c	geaa
+playtest	se_rows_n	0x0040FBEC	4	src/seam.c	geaa
+playtest	se_lvsrows	0x0040FBF0	4	src/seam.c	geaa
+playtest	se_lvs	0x0040FBF4	4	src/seam.c	geaa
+playtest	se_hs	0x0040FBF8	4	src/seam.c	geaa
+playtest	se_hr	0x0040FBFC	4	src/seam.c	geaa
+playtest	sb_rbus	0x0040FC00	4	src/seam.c	geaa
+playtest	sb_bgen	0x0040FC04	4	src/seam.c	geaa
+playtest	sb_bvalid	0x0040FC08	24	src/seam.c	geaa
+playtest	sb_bcl	0x0040FC20	224	src/seam.c	geaa
+playtest	sb_b	0x0040FD00	80	src/seam.c	geaa
+playtest	se_tim	0x0040FD50	16	src/seam.c	geaa
+playtest	se_lut	0x0040FD60	48	src/seam.c	geaa
+playtest	se_sc	0x0040FD90	24	src/seam.c	geaa
+playtest	se_mc	0x0040FDA8	24	src/seam.c	geaa
+playtest	se_old	0x0040FDC0	1824	src/seam.c	geaa
+playtest	se_cur	0x004104E0	1824	src/seam.c	geaa
+playtest	hg_dpco	0x00410C00	32	src/dev/hang.c	crash
+playtest	hg_timer	0x00410C20	64	src/dev/hang.c	crash
+playtest	bg_me	0x00410C60	64	src/dev/hang.c	crash
+playtest	bg_r	0x00410CA0	92	src/dev/hang.c	crash
+playtest	bg_t0	0x00410CFC	4	src/dev/hang.c	crash
+playtest	ss_nsk	0x00410D00	4	src/shotfs.c	filesystem
+playtest	ss_sk	0x00410D04	28	src/shotfs.c	filesystem
+playtest	ss_p	0x00410D20	96	src/shotfs.c	filesystem
+playtest	ss_pool	0x00410D80	32	src/shotfs.c	filesystem
+playtest	fz_c	0x00410DA0	2824	src/fsx.c	filesystem
+playtest	fz_clock	0x004118A8	24	src/fsx.c	filesystem
+playtest	fz_tab	0x004118C0	3584	src/fsx.c	filesystem
+playtest	fx_dm_dir	0x004126C0	256	src/fsx.c	filesystem
+playtest	fx_dbuf	0x004127C0	2048	src/fsx.c	filesystem
+playtest	fx_pb	0x00412FC0	96	src/fsx.c	filesystem
+playtest	tf_ctx	0x00413020	1376	src/gpu_rs.c	gpu
+playtest	gs_ent	0x00413580	384	src/gpu_span.c	gpu
+playtest	gs_iss	0x00413700	12	src/gpu_span.c	gpu
+playtest	gs_set	0x0041370C	4	src/gpu_span.c	gpu
+playtest	shb_b	0x00413710	48	src/shd_batch.c	shadows
+playtest	shb_it	0x00413740	1536	src/shd_batch.c	shadows
+playtest	shb_obj	0x00413D40	1024	src/shd_batch.c	shadows
+playtest	shb_cbi	0x00414140	2	src/shd_batch.c	shadows
+playtest	shb_cur	0x00414142	2	src/shd_batch.c	shadows
+playtest	shb_k	0x00414144	2	src/shd_batch.c	shadows
+playtest	shb_n	0x00414146	2	src/shd_batch.c	shadows
+playtest	shb_nblur	0x00414148	1	src/shd_batch.c	shadows
+playtest	shb_scr	0x00414149	1	src/shd_batch.c	shadows
+playtest	shb_hit	0x0041414A	1	src/shd_batch.c	shadows
+playtest	shb_round	0x0041414B	1	src/shd_batch.c	shadows
+playtest	shb_cur_out	0x0041414C	1	src/shd_batch.c	shadows
+playtest	shb_bound	0x0041414D	1	src/shd_batch.c	shadows
+playtest	shb_units	0x0041414E	2	src/shd_batch.c	shadows
+playtest	gown_res_ms	0x00414150	16	src/gpu_own.c	gpu
+playtest	gown_rc	0x00414160	128	src/gpu_own.c	gpu
+playtest	pe_bad	0x004141E0	4	src/gpu_push.c	gpu
+playtest	pe_open	0x004141E4	4	src/gpu_push.c	gpu
+playtest	pe_start	0x004141E8	4	src/gpu_push.c	gpu
+playtest	pe_lim	0x004141EC	4	src/gpu_push.c	gpu
+playtest	pe_p	0x004141F0	16	src/gpu_push.c	gpu
+playtest	mm_ix	0x00414200	512	src/gpu_arena.c	memory
+playtest	mm_live_gen	0x00414400	32	src/gpu_arena.c	memory
+playtest	mm_t1	0x00414420	256	src/gpu_arena.c	memory
+playtest	mm_t0	0x00414520	1920	src/gpu_arena.c	memory
+playtest	ar_lrel	0x00414CA0	64	src/gpu_arena.c	memory
+playtest	ar_h	0x00414CE0	384	src/gpu_arena.c	memory
+playtest	ar_s	0x00414E60	96	src/gpu_arena.c	memory
+playtest	ar_bytes	0x00414EC0	4		unattributed
+playtest	ar_va	0x00414EC4	4		unattributed
+playtest	gf_cont	0x00414EC8	4	src/gov.c	governor
+playtest	gf_ok	0x00414ECC	4	src/gov.c	governor
+playtest	gf_cool	0x00414ED0	4	src/gov.c	governor
+playtest	gf_c0	0x00414ED4	4	src/gov.c	governor
+playtest	gf_g0	0x00414ED8	4	src/gov.c	governor
+playtest	gf_gn	0x00414EDC	4	src/gov.c	governor
+playtest	gf_gs	0x00414EE0	4	src/gov.c	governor
+playtest	gf_i	0x00414EE4	4	src/gov.c	governor
+playtest	gf_g	0x00414EE8	12	src/gov.c	governor
+playtest	gf_c	0x00414EF4	12	src/gov.c	governor
+playtest	gf_l	0x00414F00	32	src/gov.c	governor
+playtest	gf_ph	0x00414F20	100	src/gov.c	governor
+playtest	gf_phn	0x00414F84	4	src/gov.c	governor
+playtest	gf_age	0x00414F88	4	src/gov.c	governor
+playtest	gf_pend	0x00414F8C	4	src/gov.c	governor
+playtest	gf_ne	0x00414F90	4	src/gov.c	governor
+playtest	gf_n	0x00414F94	12	src/gov.c	governor
+playtest	gf_e	0x00414FA0	64	src/gov.c	governor
+playtest	gv_r0	0x00414FE0	4	src/gov.c	governor
+playtest	gf_mask	0x00414FE4	4	src/gov.c	governor
+playtest	gv_kl	0x00414FE8	4	src/gov.c	governor
+playtest	gv_any	0x00414FEC	4	src/gov.c	governor
+playtest	gv_cnt	0x00414FF0	4	src/gov.c	governor
+playtest	gr_lvlast	0x00414FF4	4	src/gov.c	governor
+playtest	gr_hynow	0x00414FF8	4	src/gov.c	governor
+playtest	gw_nlast	0x00414FFC	4	src/gov.c	governor
+playtest	gp_aqf	0x00415000	4	src/gov.c	governor
+playtest	gw_sarea	0x00415004	4	src/gov.c	governor
+playtest	gw_oarea	0x00415008	4	src/gov.c	governor
+playtest	gw_omni	0x0041500C	4	src/gov.c	governor
+playtest	gl_nog	0x00415010	16	src/gov.c	governor
+playtest	gl_svd	0x00415020	128	src/gov.c	governor
+playtest	gp_est0	0x004150A0	4	src/gov.c	governor
+playtest	lr_se0	0x004150A4	4	src/gov.c	governor
+playtest	lr_nz0	0x004150A8	4	src/gov.c	governor
+playtest	lr_lim0	0x004150AC	4	src/gov.c	governor
+playtest	lr_bd	0x004150B0	4	src/gov.c	governor
+playtest	lr_k	0x004150B4	4	src/gov.c	governor
+playtest	lr_bn	0x004150B8	4	src/gov.c	governor
+playtest	lr_b0	0x004150BC	12	src/gov.c	governor
+playtest	gv_sig	0x004150C8	4	src/gov.c	governor
+playtest	gv_llast	0x004150CC	4	src/gov.c	governor
+playtest	gv_ljit	0x004150D0	4	src/gov.c	governor
+playtest	gph_fresh	0x004150D4	12	src/gov.c	governor
+playtest	gph_jit	0x004150E0	52	src/gov.c	governor
+playtest	gcs_se0	0x00415114	4	src/gov.c	governor
+playtest	gcs_since	0x00415118	4	src/gov.c	governor
+playtest	gcs_shold	0x0041511C	4	src/gov.c	governor
+playtest	gcs_cpu0	0x00415120	4	src/gov.c	governor
+playtest	gcs_judge	0x00415124	4	src/gov.c	governor
+playtest	gcs_room	0x00415128	4	src/gov.c	governor
+playtest	gcs_lever	0x0041512C	4	src/gov.c	governor
+playtest	gcs_rest	0x00415130	4	src/gov.c	governor
+playtest	ai_prev	0x00415134	24	src/gov.c	governor
+playtest	cm_ai	0x0041514C	24	src/gov.c	governor
+playtest	cm_tl	0x00415164	24	src/gov.c	governor
+playtest	cm_ptl	0x0041517C	4	src/gov.c	governor
+playtest	tl_prev	0x00415180	24	src/gov.c	governor
+playtest	gw_cptl	0x00415198	8	src/gov.c	governor
+playtest	cl_saved	0x004151A0	64	src/gov.c	governor
+playtest	gp_gpu0	0x004151E0	4	src/gov.c	governor
+playtest	gp_cpu0	0x004151E4	4	src/gov.c	governor
+playtest	gp_rmode	0x004151E8	4	src/gov.c	governor
+playtest	gp_start	0x004151EC	4	src/gov.c	governor
+playtest	gp_base	0x004151F0	4	src/gov.c	governor
+playtest	gp_shed	0x004151F4	4	src/gov.c	governor
+playtest	gw_rlv	0x004151F8	4	src/gov.c	governor
+playtest	gw_rhold	0x004151FC	4	src/gov.c	governor
+playtest	gw_gema	0x00415200	4	src/gov.c	governor
+playtest	gw_under	0x00415204	4	src/gov.c	governor
+playtest	gph_have	0x00415208	24	src/gov.c	governor
+playtest	gph_avg	0x00415220	100	src/gov.c	governor
+playtest	gw_phn	0x00415284	28	src/gov.c	governor
+playtest	gw_ph	0x004152A0	128	src/gov.c	governor
+playtest	gw_met	0x00415320	32	src/gov.c	governor
+playtest	gp_se	0x00415340	4	src/gov.c	governor
+playtest	gw_se	0x00415344	4	src/gov.c	governor
+playtest	gw_lq	0x00415348	4	src/gov.c	governor
+playtest	gw_ls	0x0041534C	4	src/gov.c	governor
+playtest	gw_hyn	0x00415350	4	src/gov.c	governor
+playtest	gw_hy	0x00415354	4	src/gov.c	governor
+playtest	gw_fr	0x00415358	4	src/gov.c	governor
+playtest	gw_gpun	0x0041535C	4	src/gov.c	governor
+playtest	gw_gw	0x00415360	4	src/gov.c	governor
+playtest	gw_gpu	0x00415364	4	src/gov.c	governor
+playtest	gw_cpu	0x00415368	4	src/gov.c	governor
+playtest	gw_n	0x0041536C	4	src/gov.c	governor
+playtest	gw_t	0x00415370	4	src/gov.c	governor
+playtest	gu_since	0x00415374	4	src/gov.c	governor
+playtest	gu_over	0x00415378	4	src/gov.c	governor
+playtest	gu_i	0x0041537C	4	src/gov.c	governor
+playtest	gu_n	0x00415380	32	src/gov.c	governor
+playtest	gu_h	0x004153A0	64	src/gov.c	governor
+playtest	gr_lv0	0x004153E0	4	src/gov.c	governor
+playtest	gr_bn0	0x004153E4	4	src/gov.c	governor
+playtest	gr_g0	0x004153E8	4	src/gov.c	governor
+playtest	gr_dir	0x004153EC	4	src/gov.c	governor
+playtest	gr_hn	0x004153F0	4	src/gov.c	governor
+playtest	gr_hl	0x004153F4	12	src/gov.c	governor
+playtest	gr_hs	0x00415400	12	src/gov.c	governor
+playtest	gb_lmdone	0x0041540C	4	src/gov.c	governor
+playtest	gb_off	0x00415410	4	src/gov.c	governor
+playtest	gb_busy	0x00415414	4	src/gov.c	governor
+playtest	gb_prev	0x00415418	4	src/gov.c	governor
+playtest	fa_gb	0x0041541C	4	src/fa.c	frame
+playtest	fa_gwg	0x00415420	4	src/fa.c	frame
+playtest	fa_gwk	0x00415424	4	src/fa.c	frame
+playtest	fa_gn	0x00415428	4	src/fa.c	frame
+playtest	fa_gm	0x0041542C	12	src/fa.c	frame
+playtest	fa_gs	0x00415438	12	src/fa.c	frame
+playtest	fa_gseq	0x00415444	4	src/fa.c	frame
+playtest	fa_gcyc	0x00415448	4	src/fa.c	frame
+playtest	fa_jskip	0x0041544C	4	src/fa.c	frame
+playtest	fa_wgw	0x00415450	4	src/fa.c	frame
+playtest	fa_wcpu	0x00415454	4	src/fa.c	frame
+playtest	fa_wfr	0x00415458	4	src/fa.c	frame
+playtest	fa_wn	0x0041545C	4	src/fa.c	frame
+playtest	fa_wm	0x00415460	64	src/fa.c	frame
+playtest	fa_ws	0x004154A0	40	src/fa.c	frame
+playtest	fa_prev	0x004154C8	20	src/fa.c	frame
+playtest	fa_zero	0x004154DC	4	src/fa.c	frame
+playtest	obi_vo	0x004154E0	4	src/tick.c	frame
+playtest	obi_vn	0x004154E4	28	src/tick.c	frame
+playtest	obi_vb	0x00415500	424	src/tick.c	frame
+playtest	nmx_sk_h	0x004156A8	4	src/tick.c	frame
+playtest	tkg_ncam	0x004156AC	4	src/tick.c	frame
+playtest	tkg_have	0x004156B0	4	src/tick.c	frame
+playtest	tkg_mv	0x004156B4	16	src/tick.c	frame
+playtest	tkg_th	0x004156C4	28	src/tick.c	frame
+playtest	tkg_lp	0x004156E0	64	src/tick.c	frame
+playtest	tkg_lf	0x00415720	64	src/tick.c	frame
+playtest	tkg_c	0x00415760	160	src/tick.c	frame
+playtest	tkd_rth	0x00415800	4	src/tick.c	frame
+playtest	tkd_rt	0x00415804	4	src/tick.c	frame
+playtest	tkd_st	0x00415808	4	src/tick.c	frame
+playtest	nmx_vf	0x0041580C	4	src/tick.c	frame
+playtest	nmx_nn	0x00415810	4	src/tick.c	frame
+playtest	nmx_fck	0x00415814	4	src/tick.c	frame
+playtest	nmx_t	0x00415818	4	src/tick.c	frame
+playtest	ip_cam_cut	0x0041581C	4	src/interp.c	frame
+playtest	ip_cam_have	0x00415820	32	src/interp.c	frame
+playtest	ip_cam_save	0x00415840	224	src/interp.c	frame
+playtest	ip_cam_prev	0x00415920	224	src/interp.c	frame
+playtest	ip_cam_last	0x00415A00	208	src/interp.c	frame
+playtest	ip_fhold	0x00415AD0	4	src/interp.c	frame
+playtest	ip_hvalid	0x00415AD4	4	src/interp.c	frame
+playtest	pbj_c	0x00415AD8	4	src/occ_pbj.c	gpu
+playtest	pbc_t	0x00415ADC	4	src/occ_pbj.c	gpu
+playtest	dch_t	0x00415AE0	4	src/occ_scenery.c	culler
+playtest	dec_win	0x00415AE4	4	src/occ_scenery.c	culler
+playtest	dec_n	0x00415AE8	24	src/occ_scenery.c	culler
+playtest	dec_tag	0x00415B00	2048	src/occ_scenery.c	culler
+playtest	dec_gst	0x00416300	4	src/occ_scenery.c	culler
+playtest	dec_gnext	0x00416304	4	src/occ_scenery.c	culler
+playtest	dec_ghead	0x00416308	24	src/occ_scenery.c	culler
+playtest	dec_c	0x00416320	8192	src/occ_scenery.c	culler
+playtest	so_res	0x00418320	128	src/occ_scenery.c	culler
+playtest	so_sh	0x004183A0	512	src/occ_scenery.c	culler
+playtest	sh_cnt	0x004185A0	4	src/occ_scenery.c	culler
+playtest	sc_cur_nv	0x004185A4	4	src/occ_scenery.c	culler
+playtest	sc_cur_v0	0x004185A8	4	src/occ_scenery.c	culler
+playtest	sc_cur_ok	0x004185AC	4	src/occ_scenery.c	culler
+playtest	sc_cur_n	0x004185B0	4	src/occ_scenery.c	culler
+playtest	sc_cur_tri0	0x004185B4	4	src/occ_scenery.c	culler
+playtest	sc_cur_build	0x004185B8	4	src/occ_scenery.c	culler
+playtest	sc_cur_sig	0x004185BC	4	src/occ_scenery.c	culler
+playtest	sc_cur	0x004185C0	4	src/occ_scenery.c	culler
+playtest	sv_used	0x004185C4	4	src/occ_scenery.c	culler
+playtest	sc_used	0x004185C8	24	src/occ_scenery.c	culler
+playtest	sc	0x004185E0	3328	src/occ_scenery.c	culler
+playtest	ps_r	0x004192E0	4	src/occ_objects.c	culler
+playtest	ps_c	0x004192E4	12	src/occ_objects.c	culler
+playtest	ps_mode	0x004192F0	16	src/occ_objects.c	culler
+playtest	fxs_stamp	0x00419300	1536	src/occ_objects.c	culler
+playtest	fxs	0x00419900	6144	src/occ_objects.c	culler
+playtest	sort_key	0x0041B100	1024	src/occ_objects.c	culler
+playtest	tv_used	0x0041B500	4	src/occ_level.c	culler
+playtest	rbc_ib	0x0041B504	28	src/occ_level.c	culler
+playtest	htab	0x0041B520	8192	src/occ_level.c	culler
+playtest	cpos	0x0041D520	32	src/occ_level.c	culler
+playtest	sky_hi	0x0041D540	288	src/occ_tests.c	culler
+playtest	sky_lo	0x0041D660	288	src/occ_tests.c	culler
+playtest	sky_open	0x0041D780	4608	src/occ_tests.c	culler
+playtest	log_ib	0x0041E980	32	src/occ_cull.c	culler
+playtest	occ_rng_alpha	0x0041E9A0	1024	src/occ_cull.c	culler
+playtest	nrng	0x0041EDA0	32	src/occ_cull.c	culler
+playtest	rng	0x0041EDC0	28672	src/occ_cull.c	culler
+playtest	d_osk	0x00425DC0	4	src/occ_draw.c	culler
+playtest	vc_cur	0x00425DC4	28	src/occ_draw.c	culler
+playtest	vc_stamp	0x00425DE0	2048	src/occ_draw.c	culler
+playtest	vc_i	0x004265E0	1024	src/occ_draw.c	culler
+playtest	b8k	0x004269E0	208	src/occ_draw.c	culler
+playtest	pv_o	0x00426AB0	16	src/occ_draw.c	culler
+playtest	pv_kq	0x00426AC0	16	src/occ_draw.c	culler
+playtest	pv_k	0x00426AD0	16	src/occ_draw.c	culler
+playtest	pv_t	0x00426AE0	16	src/occ_draw.c	culler
+playtest	pv_c2	0x00426AF0	16	src/occ_draw.c	culler
+playtest	pv_c1	0x00426B00	16	src/occ_draw.c	culler
+playtest	pv_c0	0x00426B10	16	src/occ_draw.c	culler
+playtest	vc_s	0x00426B20	16384	src/occ_draw.c	culler
+playtest	rtype	0x0042AB20	32	src/occ_raster.c	culler
+playtest	hizx	0x0042AB40	1152	src/occ_raster.c	culler
+playtest	hiz	0x0042AFC0	1152	src/occ_raster.c	culler
+playtest	rt_y0	0x0042B440	4	src/occ_raster.c	culler
+playtest	rt_x0	0x0042B444	4	src/occ_raster.c	culler
+playtest	rt_wind	0x0042B448	4	src/occ_raster.c	culler
+playtest	rt_buf	0x0042B44C	4	src/occ_raster.c	culler
+playtest	zb_clr	0x0042B450	16	src/occ.c	culler
+playtest	zx1	0x0042B460	160	src/occ.c	culler
+playtest	zx0	0x0042B500	144	src/occ.c	culler
+playtest	occ_mism0	0x0042B590	4	src/occ.c	culler
+playtest	hiz_ok	0x0042B594	4	src/occ.c	culler
+playtest	syk	0x0042B598	4	src/occ.c	culler
+playtest	sxk	0x0042B59C	4	src/occ.c	culler
+playtest	ty1	0x0042B5A0	4	src/occ.c	culler
+playtest	tx0	0x0042B5A4	4	src/occ.c	culler
+playtest	cP	0x0042B5A8	12	src/occ.c	culler
+playtest	cF	0x0042B5B4	12	src/occ.c	culler
+playtest	cU	0x0042B5C0	12	src/occ.c	culler
+playtest	cR	0x0042B5CC	20	src/occ.c	culler
+playtest	shd_S	0x0042B5E0	64	src/features/shadows.c	shadows
 telem	@used		738640		
 telem	@capacity		741376		
-telem	@asm		115984		
+telem	@asm		115976		
 telem	@offset		118784		
 telem	@c		619856		
-telem	@tag			cm8fa1cc1	
-telem	@commit			8fa1cc1972e2dc32fca2b462df1f65878847025d	
+telem	@tag			cm462b010	
+telem	@commit			462b0104bffabbedf9c2c8d0fe0b9981fa1655e9	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -10639,164 +10639,164 @@ telem	crash_filter	0x003D07B3	102	src/asm/70_crash.asm	crash
 telem	crash_filter.nsk	0x003D0819	133	src/asm/70_crash.asm	crash
 telem	crash_filter.game	0x003D089E	10	src/asm/70_crash.asm	crash
 telem	crash_filter.regs	0x003D08A8	5	src/asm/70_crash.asm	crash
-telem	crash_filter.r	0x003D08AD	223	src/asm/70_crash.asm	crash
-telem	crash_filter.nopc	0x003D098C	1	src/asm/70_crash.asm	crash
-telem	crash_filter.wr	0x003D098D	15	src/asm/70_crash.asm	crash
-telem	crash_filter.rl	0x003D099C	38	src/asm/70_crash.asm	crash
-telem	crash_filter.norl	0x003D09C2	1	src/asm/70_crash.asm	crash
-telem	crash_filter.x	0x003D09C3	24	src/asm/70_crash.asm	crash
-telem	dump_dwords	0x003D09DB	3	src/asm/70_crash.asm	crash
-telem	dump_dwords.l	0x003D09DE	27	src/asm/70_crash.asm	crash
-telem	dump_dwords.nol	0x003D09F9	23	src/asm/70_crash.asm	crash
-telem	dump_dwords.bad	0x003D0A10	7	src/asm/70_crash.asm	crash
-telem	dump_dwords.n	0x003D0A17	6	src/asm/70_crash.asm	crash
-telem	dump_dwords.d	0x003D0A1D	2	src/asm/70_crash.asm	crash
-telem	addr_ok	0x003D0A1F	46	src/asm/70_crash.asm	crash
-telem	addr_ok.ok	0x003D0A4D	5	src/asm/70_crash.asm	crash
-telem	addr_ok.no	0x003D0A52	5	src/asm/70_crash.asm	crash
-telem	crlf	0x003D0A57	7	src/asm/70_crash.asm	crash
-telem	put_kv	0x003D0A5E	11	src/asm/70_crash.asm	crash
-telem	put_mod_state	0x003D0A69	265	src/asm/70_crash.asm	crash
-telem	put_breadcrumbs	0x003D0B72	27	src/asm/70_crash.asm	crash
-telem	put_breadcrumbs.full	0x003D0B8D	2	src/asm/70_crash.asm	crash
-telem	put_breadcrumbs.l	0x003D0B8F	41	src/asm/70_crash.asm	crash
-telem	put_breadcrumbs.nm	0x003D0BB8	51	src/asm/70_crash.asm	crash
-telem	put_breadcrumbs.x	0x003D0BEB	1	src/asm/70_crash.asm	crash
-telem	debug_log_write	0x003D0BEC	55	src/asm/70_crash.asm	crash
-telem	debug_log_write.x	0x003D0C23	2	src/asm/70_crash.asm	crash
-telem	write_buf_file	0x003D0C25	28	src/asm/70_crash.asm	crash
-telem	write_buf_file.nf	0x003D0C41	31	src/asm/70_crash.asm	crash
-telem	ptr_MmIsAddressValid	0x003D0C60	4	src/asm/70_crash.asm	crash
-telem	g_crash_buf	0x003D0C64	4	src/asm/70_crash.asm	crash
-telem	g_in_crash	0x003D0C68	4	src/asm/70_crash.asm	crash
-telem	g_debug_log	0x003D0C6C	4	src/asm/70_crash.asm	crash
-telem	g_cr_rec	0x003D0C70	4	src/asm/70_crash.asm	crash
-telem	g_cr_ctx	0x003D0C74	4	src/asm/70_crash.asm	crash
-telem	g_bc_next	0x003D0C78	4	src/asm/70_crash.asm	crash
-telem	g_bc	0x003D0C7C	512	src/asm/70_crash.asm	crash
-telem	cr_regnames	0x003D0E7C	48	src/asm/70_crash.asm	crash
-telem	bc_names	0x003D0EAC	44	src/asm/70_crash.asm	crash
-telem	s_bct163	0x003D0ED8	26	src/asm/70_crash.asm	crash
-telem	s_bcfs	0x003D0EF2	25	src/asm/70_crash.asm	crash
-telem	s_bcdm	0x003D0F0B	42	src/asm/70_crash.asm	crash
-telem	s_bcini	0x003D0F35	36	src/asm/70_crash.asm	crash
-telem	s_bc0	0x003D0F59	2	src/asm/70_crash.asm	crash
-telem	s_bc1	0x003D0F5B	21	src/asm/70_crash.asm	crash
-telem	s_bc2	0x003D0F70	21	src/asm/70_crash.asm	crash
-telem	s_bc3	0x003D0F85	23	src/asm/70_crash.asm	crash
-telem	s_bc4	0x003D0F9C	19	src/asm/70_crash.asm	crash
-telem	s_bc5	0x003D0FAF	16	src/asm/70_crash.asm	crash
-telem	s_bc6	0x003D0FBF	18	src/asm/70_crash.asm	crash
-telem	s_r_edi	0x003D0FD1	5	src/asm/70_crash.asm	crash
-telem	s_r_esi	0x003D0FD6	6	src/asm/70_crash.asm	crash
-telem	s_r_ebx	0x003D0FDC	6	src/asm/70_crash.asm	crash
-telem	s_r_edx	0x003D0FE2	6	src/asm/70_crash.asm	crash
-telem	s_r_ecx	0x003D0FE8	6	src/asm/70_crash.asm	crash
-telem	s_r_eax	0x003D0FEE	6	src/asm/70_crash.asm	crash
-telem	s_r_ebp	0x003D0FF4	7	src/asm/70_crash.asm	crash
-telem	s_r_eip	0x003D0FFB	6	src/asm/70_crash.asm	crash
-telem	s_r_cs	0x003D1001	5	src/asm/70_crash.asm	crash
-telem	s_r_efl	0x003D1006	6	src/asm/70_crash.asm	crash
-telem	s_r_esp	0x003D100C	6	src/asm/70_crash.asm	crash
-telem	s_r_ss	0x003D1012	5	src/asm/70_crash.asm	crash
-telem	s_cr_head	0x003D1017	32	src/asm/70_crash.asm	crash
-telem	s_dbg_head	0x003D1037	32	src/asm/70_crash.asm	crash
-telem	s_cr_code	0x003D1057	11	src/asm/70_crash.asm	crash
-telem	s_cr_addr	0x003D1062	10	src/asm/70_crash.asm	crash
-telem	s_cr_info	0x003D106C	7	src/asm/70_crash.asm	crash
-telem	s_cr_inmod	0x003D1073	53	src/asm/70_crash.asm	crash
-telem	s_cr_ingame	0x003D10A8	22	src/asm/70_crash.asm	crash
-telem	s_cr_codeb	0x003D10BE	14	src/asm/70_crash.asm	crash
-telem	s_cr_stack	0x003D10CC	7	src/asm/70_crash.asm	crash
-telem	s_cr_ctx	0x003D10D3	13	src/asm/70_crash.asm	crash
-telem	s_cr_state	0x003D10E0	13	src/asm/70_crash.asm	crash
-telem	s_cr_bc	0x003D10ED	40	src/asm/70_crash.asm	crash
-telem	s_k_mode	0x003D1115	6	src/asm/70_crash.asm	crash
-telem	s_k_ms	0x003D111B	5	src/asm/70_crash.asm	crash
-telem	s_k_seam	0x003D1120	7	src/asm/70_crash.asm	crash
-telem	s_k_bb	0x003D1127	5	src/asm/70_crash.asm	crash
-telem	s_k_phys	0x003D112C	9	src/asm/70_crash.asm	crash
-telem	s_k_pool	0x003D1135	12	src/asm/70_crash.asm	crash
-telem	s_k_live	0x003D1141	7	src/asm/70_crash.asm	crash
-telem	s_k_kern	0x003D1148	14	src/asm/70_crash.asm	crash
-telem	s_k_resolve	0x003D1156	12	src/asm/70_crash.asm	crash
-telem	s_k_resolves	0x003D1162	11	src/asm/70_crash.asm	crash
-telem	s_k_map	0x003D116D	11	src/asm/70_crash.asm	crash
-telem	s_k_frame	0x003D1178	8	src/asm/70_crash.asm	crash
-telem	s_k_switches	0x003D1180	11	src/asm/70_crash.asm	crash
-telem	s_k_hr	0x003D118B	10	src/asm/70_crash.asm	crash
-telem	s_k_loading	0x003D1195	10	src/asm/70_crash.asm	crash
-telem	s_crash_path	0x003D119F	17	src/asm/70_crash.asm	crash
-telem	s_debug_path	0x003D11B0	20	src/asm/70_crash.asm	crash
-telem	ptr_HalWriteSMBusValue	0x003D11C4	4	src/asm/80_data.asm	build
-telem	ptr_MmAllocateContiguous	0x003D11C8	4	src/asm/80_data.asm	build
-telem	ptr_HalReturnToFirmware	0x003D11CC	4	src/asm/80_data.asm	build
-telem	ptr_MmQueryStatistics	0x003D11D0	4	src/asm/80_data.asm	build
-telem	static_patch_mismatches	0x003D11D4	4	src/asm/80_data.asm	build
-telem	saved_bounds_0	0x003D11D8	4	src/asm/80_data.asm	build
-telem	saved_bounds_1	0x003D11DC	4	src/asm/80_data.asm	build
-telem	postgame_saved_bounds_0	0x003D11E0	4	src/asm/80_data.asm	build
-telem	postgame_saved_bounds_1	0x003D11E4	4	src/asm/80_data.asm	build
-telem	element_saved_bounds_0	0x003D11E8	4	src/asm/80_data.asm	build
-telem	element_saved_bounds_1	0x003D11EC	4	src/asm/80_data.asm	build
-telem	element_return_addr	0x003D11F0	4	src/asm/80_data.asm	build
-telem	element_return_value	0x003D11F4	4	src/asm/80_data.asm	build
-telem	meter_saved_bounds_0	0x003D11F8	4	src/asm/80_data.asm	build
-telem	meter_saved_bounds_1	0x003D11FC	4	src/asm/80_data.asm	build
-telem	meter_return_addr	0x003D1200	4	src/asm/80_data.asm	build
-telem	meter_return_value	0x003D1204	4	src/asm/80_data.asm	build
-telem	loading_wrapper_ret	0x003D1208	4	src/asm/80_data.asm	build
-telem	loading_saved_bounds_0	0x003D120C	4	src/asm/80_data.asm	build
-telem	loading_saved_bounds_1	0x003D1210	4	src/asm/80_data.asm	build
-telem	scale_factor	0x003D1214	4	src/asm/80_data.asm	build
-telem	scale_x	0x003D1218	4	src/asm/80_data.asm	build
-telem	x_offset	0x003D121C	4	src/asm/80_data.asm	build
-telem	scaled_title_bounds	0x003D1220	8	src/asm/80_data.asm	build
-telem	loading_scale	0x003D1228	4	src/asm/80_data.asm	build
-telem	loading_x_off	0x003D122C	4	src/asm/80_data.asm	build
-telem	viewport_scaled	0x003D1230	24	src/asm/80_data.asm	build
-telem	viewport_sniper	0x003D1248	24	src/asm/80_data.asm	build
-telem	viewport_sniper_numbers	0x003D1260	24	src/asm/80_data.asm	build
-telem	viewport_loading	0x003D1278	24	src/asm/80_data.asm	build
-telem	viewport_full	0x003D1290	24	src/asm/80_data.asm	build
-telem	install_geometry_wrapper	0x003D12A8	42	src/asm/80_data.asm	build
-telem	geom_conditional	0x003D12D2	62	src/asm/80_data.asm	build
-telem	geom_conditional.hd / geom_conditional.hd343	0x003D1310	33	src/asm/80_data.asm	build
-telem	geom_conditional.post_geom	0x003D1331	31	src/asm/80_data.asm	build
-telem	geom_conditional.skip_override	0x003D1350	24	src/asm/80_data.asm	build
-telem	saved_ret_geom	0x003D1368	4	src/asm/80_data.asm	build
-telem	saved_param1	0x003D136C	4	src/asm/80_data.asm	build
-telem	constants_vec23_2x	0x003D1370	32	src/asm/80_data.asm	build
-telem	install_render_skip_hook	0x003D1390	57	src/asm/80_data.asm	build
-telem	render_skip_gate	0x003D13C9	76	src/asm/80_data.asm	build
-telem	render_skip_gate.no_reset	0x003D1415	15	src/asm/80_data.asm	build
-telem	render_skip_gate.render	0x003D1424	23	src/asm/80_data.asm	build
-telem	render_skip_gate.skip	0x003D143B	25	src/asm/80_data.asm	build
-telem	render_skip_counter	0x003D1454	4	src/asm/80_data.asm	build
-telem	dev_overlay	0x003D1458	8		unattributed
-telem	vis_devwait	0x003D1460	8		unattributed
-telem	ld_bot_devwait	0x003D1468	8		unattributed
-telem	w3_devwait	0x003D1470	8		unattributed
-telem	w10_devwait	0x003D1478	8		unattributed
-telem	ld_vbl_devwait	0x003D1480	8		unattributed
-telem	lim_devwait	0x003D1488	8		unattributed
-telem	ld_slp_devwait	0x003D1490	8		unattributed
-telem	dev_present	0x003D1498	8		unattributed
-telem	dev_input	0x003D14A0	8		unattributed
-telem	tl_ipout_dev	0x003D14A8	8		unattributed
-telem	tl_udpin_dev	0x003D14B0	8		unattributed
-telem	tl_dc_dip_dev	0x003D14B8	8		unattributed
-telem	tl_dc_dv_dev	0x003D14C0	8		unattributed
-telem	nm_wrap_pre	0x003D14C8	8		unattributed
-telem	nm_wrap_post	0x003D14D0	8		unattributed
-telem	nm_rwrap_pre	0x003D14D8	8		unattributed
-telem	nm_rwrap_post	0x003D14E0	8		unattributed
-telem	rt74_frame_dev	0x003D14E8	8		unattributed
-telem	rt74_site_dev	0x003D14F0	8		unattributed
-telem	rt74_rt_dev	0x003D14F8	8		unattributed
-telem	rt74_tex_dev	0x003D1500	8		unattributed
-telem	rt74_srt_dev	0x003D1508	8		unattributed
-telem	alignment / reserved gap	0x003D1510	2800		unattributed
+telem	crash_filter.r	0x003D08AD	218	src/asm/70_crash.asm	crash
+telem	crash_filter.nopc	0x003D0987	1	src/asm/70_crash.asm	crash
+telem	crash_filter.wr	0x003D0988	15	src/asm/70_crash.asm	crash
+telem	crash_filter.rl	0x003D0997	33	src/asm/70_crash.asm	crash
+telem	crash_filter.norl	0x003D09B8	1	src/asm/70_crash.asm	crash
+telem	crash_filter.x	0x003D09B9	24	src/asm/70_crash.asm	crash
+telem	dump_dwords	0x003D09D1	3	src/asm/70_crash.asm	crash
+telem	dump_dwords.l	0x003D09D4	27	src/asm/70_crash.asm	crash
+telem	dump_dwords.nol	0x003D09EF	23	src/asm/70_crash.asm	crash
+telem	dump_dwords.bad	0x003D0A06	7	src/asm/70_crash.asm	crash
+telem	dump_dwords.n	0x003D0A0D	6	src/asm/70_crash.asm	crash
+telem	dump_dwords.d	0x003D0A13	2	src/asm/70_crash.asm	crash
+telem	addr_ok	0x003D0A15	46	src/asm/70_crash.asm	crash
+telem	addr_ok.ok	0x003D0A43	5	src/asm/70_crash.asm	crash
+telem	addr_ok.no	0x003D0A48	5	src/asm/70_crash.asm	crash
+telem	crlf	0x003D0A4D	7	src/asm/70_crash.asm	crash
+telem	put_kv	0x003D0A54	11	src/asm/70_crash.asm	crash
+telem	put_mod_state	0x003D0A5F	265	src/asm/70_crash.asm	crash
+telem	put_breadcrumbs	0x003D0B68	27	src/asm/70_crash.asm	crash
+telem	put_breadcrumbs.full	0x003D0B83	2	src/asm/70_crash.asm	crash
+telem	put_breadcrumbs.l	0x003D0B85	41	src/asm/70_crash.asm	crash
+telem	put_breadcrumbs.nm	0x003D0BAE	51	src/asm/70_crash.asm	crash
+telem	put_breadcrumbs.x	0x003D0BE1	1	src/asm/70_crash.asm	crash
+telem	debug_log_write	0x003D0BE2	55	src/asm/70_crash.asm	crash
+telem	debug_log_write.x	0x003D0C19	2	src/asm/70_crash.asm	crash
+telem	write_buf_file	0x003D0C1B	28	src/asm/70_crash.asm	crash
+telem	write_buf_file.nf	0x003D0C37	33	src/asm/70_crash.asm	crash
+telem	ptr_MmIsAddressValid	0x003D0C58	4	src/asm/70_crash.asm	crash
+telem	g_crash_buf	0x003D0C5C	4	src/asm/70_crash.asm	crash
+telem	g_in_crash	0x003D0C60	4	src/asm/70_crash.asm	crash
+telem	g_debug_log	0x003D0C64	4	src/asm/70_crash.asm	crash
+telem	g_cr_rec	0x003D0C68	4	src/asm/70_crash.asm	crash
+telem	g_cr_ctx	0x003D0C6C	4	src/asm/70_crash.asm	crash
+telem	g_bc_next	0x003D0C70	4	src/asm/70_crash.asm	crash
+telem	g_bc	0x003D0C74	512	src/asm/70_crash.asm	crash
+telem	cr_regnames	0x003D0E74	48	src/asm/70_crash.asm	crash
+telem	bc_names	0x003D0EA4	44	src/asm/70_crash.asm	crash
+telem	s_bct163	0x003D0ED0	26	src/asm/70_crash.asm	crash
+telem	s_bcfs	0x003D0EEA	25	src/asm/70_crash.asm	crash
+telem	s_bcdm	0x003D0F03	42	src/asm/70_crash.asm	crash
+telem	s_bcini	0x003D0F2D	36	src/asm/70_crash.asm	crash
+telem	s_bc0	0x003D0F51	2	src/asm/70_crash.asm	crash
+telem	s_bc1	0x003D0F53	21	src/asm/70_crash.asm	crash
+telem	s_bc2	0x003D0F68	21	src/asm/70_crash.asm	crash
+telem	s_bc3	0x003D0F7D	23	src/asm/70_crash.asm	crash
+telem	s_bc4	0x003D0F94	19	src/asm/70_crash.asm	crash
+telem	s_bc5	0x003D0FA7	16	src/asm/70_crash.asm	crash
+telem	s_bc6	0x003D0FB7	18	src/asm/70_crash.asm	crash
+telem	s_r_edi	0x003D0FC9	5	src/asm/70_crash.asm	crash
+telem	s_r_esi	0x003D0FCE	6	src/asm/70_crash.asm	crash
+telem	s_r_ebx	0x003D0FD4	6	src/asm/70_crash.asm	crash
+telem	s_r_edx	0x003D0FDA	6	src/asm/70_crash.asm	crash
+telem	s_r_ecx	0x003D0FE0	6	src/asm/70_crash.asm	crash
+telem	s_r_eax	0x003D0FE6	6	src/asm/70_crash.asm	crash
+telem	s_r_ebp	0x003D0FEC	7	src/asm/70_crash.asm	crash
+telem	s_r_eip	0x003D0FF3	6	src/asm/70_crash.asm	crash
+telem	s_r_cs	0x003D0FF9	5	src/asm/70_crash.asm	crash
+telem	s_r_efl	0x003D0FFE	6	src/asm/70_crash.asm	crash
+telem	s_r_esp	0x003D1004	6	src/asm/70_crash.asm	crash
+telem	s_r_ss	0x003D100A	5	src/asm/70_crash.asm	crash
+telem	s_cr_head	0x003D100F	32	src/asm/70_crash.asm	crash
+telem	s_dbg_head	0x003D102F	32	src/asm/70_crash.asm	crash
+telem	s_cr_code	0x003D104F	11	src/asm/70_crash.asm	crash
+telem	s_cr_addr	0x003D105A	10	src/asm/70_crash.asm	crash
+telem	s_cr_info	0x003D1064	7	src/asm/70_crash.asm	crash
+telem	s_cr_inmod	0x003D106B	53	src/asm/70_crash.asm	crash
+telem	s_cr_ingame	0x003D10A0	22	src/asm/70_crash.asm	crash
+telem	s_cr_codeb	0x003D10B6	14	src/asm/70_crash.asm	crash
+telem	s_cr_stack	0x003D10C4	7	src/asm/70_crash.asm	crash
+telem	s_cr_ctx	0x003D10CB	13	src/asm/70_crash.asm	crash
+telem	s_cr_state	0x003D10D8	13	src/asm/70_crash.asm	crash
+telem	s_cr_bc	0x003D10E5	40	src/asm/70_crash.asm	crash
+telem	s_k_mode	0x003D110D	6	src/asm/70_crash.asm	crash
+telem	s_k_ms	0x003D1113	5	src/asm/70_crash.asm	crash
+telem	s_k_seam	0x003D1118	7	src/asm/70_crash.asm	crash
+telem	s_k_bb	0x003D111F	5	src/asm/70_crash.asm	crash
+telem	s_k_phys	0x003D1124	9	src/asm/70_crash.asm	crash
+telem	s_k_pool	0x003D112D	12	src/asm/70_crash.asm	crash
+telem	s_k_live	0x003D1139	7	src/asm/70_crash.asm	crash
+telem	s_k_kern	0x003D1140	14	src/asm/70_crash.asm	crash
+telem	s_k_resolve	0x003D114E	12	src/asm/70_crash.asm	crash
+telem	s_k_resolves	0x003D115A	11	src/asm/70_crash.asm	crash
+telem	s_k_map	0x003D1165	11	src/asm/70_crash.asm	crash
+telem	s_k_frame	0x003D1170	8	src/asm/70_crash.asm	crash
+telem	s_k_switches	0x003D1178	11	src/asm/70_crash.asm	crash
+telem	s_k_hr	0x003D1183	10	src/asm/70_crash.asm	crash
+telem	s_k_loading	0x003D118D	10	src/asm/70_crash.asm	crash
+telem	s_crash_path	0x003D1197	17	src/asm/70_crash.asm	crash
+telem	s_debug_path	0x003D11A8	20	src/asm/70_crash.asm	crash
+telem	ptr_HalWriteSMBusValue	0x003D11BC	4	src/asm/80_data.asm	build
+telem	ptr_MmAllocateContiguous	0x003D11C0	4	src/asm/80_data.asm	build
+telem	ptr_HalReturnToFirmware	0x003D11C4	4	src/asm/80_data.asm	build
+telem	ptr_MmQueryStatistics	0x003D11C8	4	src/asm/80_data.asm	build
+telem	static_patch_mismatches	0x003D11CC	4	src/asm/80_data.asm	build
+telem	saved_bounds_0	0x003D11D0	4	src/asm/80_data.asm	build
+telem	saved_bounds_1	0x003D11D4	4	src/asm/80_data.asm	build
+telem	postgame_saved_bounds_0	0x003D11D8	4	src/asm/80_data.asm	build
+telem	postgame_saved_bounds_1	0x003D11DC	4	src/asm/80_data.asm	build
+telem	element_saved_bounds_0	0x003D11E0	4	src/asm/80_data.asm	build
+telem	element_saved_bounds_1	0x003D11E4	4	src/asm/80_data.asm	build
+telem	element_return_addr	0x003D11E8	4	src/asm/80_data.asm	build
+telem	element_return_value	0x003D11EC	4	src/asm/80_data.asm	build
+telem	meter_saved_bounds_0	0x003D11F0	4	src/asm/80_data.asm	build
+telem	meter_saved_bounds_1	0x003D11F4	4	src/asm/80_data.asm	build
+telem	meter_return_addr	0x003D11F8	4	src/asm/80_data.asm	build
+telem	meter_return_value	0x003D11FC	4	src/asm/80_data.asm	build
+telem	loading_wrapper_ret	0x003D1200	4	src/asm/80_data.asm	build
+telem	loading_saved_bounds_0	0x003D1204	4	src/asm/80_data.asm	build
+telem	loading_saved_bounds_1	0x003D1208	4	src/asm/80_data.asm	build
+telem	scale_factor	0x003D120C	4	src/asm/80_data.asm	build
+telem	scale_x	0x003D1210	4	src/asm/80_data.asm	build
+telem	x_offset	0x003D1214	4	src/asm/80_data.asm	build
+telem	scaled_title_bounds	0x003D1218	8	src/asm/80_data.asm	build
+telem	loading_scale	0x003D1220	4	src/asm/80_data.asm	build
+telem	loading_x_off	0x003D1224	4	src/asm/80_data.asm	build
+telem	viewport_scaled	0x003D1228	24	src/asm/80_data.asm	build
+telem	viewport_sniper	0x003D1240	24	src/asm/80_data.asm	build
+telem	viewport_sniper_numbers	0x003D1258	24	src/asm/80_data.asm	build
+telem	viewport_loading	0x003D1270	24	src/asm/80_data.asm	build
+telem	viewport_full	0x003D1288	24	src/asm/80_data.asm	build
+telem	install_geometry_wrapper	0x003D12A0	42	src/asm/80_data.asm	build
+telem	geom_conditional	0x003D12CA	62	src/asm/80_data.asm	build
+telem	geom_conditional.hd / geom_conditional.hd343	0x003D1308	33	src/asm/80_data.asm	build
+telem	geom_conditional.post_geom	0x003D1329	31	src/asm/80_data.asm	build
+telem	geom_conditional.skip_override	0x003D1348	24	src/asm/80_data.asm	build
+telem	saved_ret_geom	0x003D1360	4	src/asm/80_data.asm	build
+telem	saved_param1	0x003D1364	4	src/asm/80_data.asm	build
+telem	constants_vec23_2x	0x003D1368	32	src/asm/80_data.asm	build
+telem	install_render_skip_hook	0x003D1388	57	src/asm/80_data.asm	build
+telem	render_skip_gate	0x003D13C1	76	src/asm/80_data.asm	build
+telem	render_skip_gate.no_reset	0x003D140D	15	src/asm/80_data.asm	build
+telem	render_skip_gate.render	0x003D141C	23	src/asm/80_data.asm	build
+telem	render_skip_gate.skip	0x003D1433	25	src/asm/80_data.asm	build
+telem	render_skip_counter	0x003D144C	4	src/asm/80_data.asm	build
+telem	dev_overlay	0x003D1450	8		unattributed
+telem	vis_devwait	0x003D1458	8		unattributed
+telem	ld_bot_devwait	0x003D1460	8		unattributed
+telem	w3_devwait	0x003D1468	8		unattributed
+telem	w10_devwait	0x003D1470	8		unattributed
+telem	ld_vbl_devwait	0x003D1478	8		unattributed
+telem	lim_devwait	0x003D1480	8		unattributed
+telem	ld_slp_devwait	0x003D1488	8		unattributed
+telem	dev_present	0x003D1490	8		unattributed
+telem	dev_input	0x003D1498	8		unattributed
+telem	tl_ipout_dev	0x003D14A0	8		unattributed
+telem	tl_udpin_dev	0x003D14A8	8		unattributed
+telem	tl_dc_dip_dev	0x003D14B0	8		unattributed
+telem	tl_dc_dv_dev	0x003D14B8	8		unattributed
+telem	nm_wrap_pre	0x003D14C0	8		unattributed
+telem	nm_wrap_post	0x003D14C8	8		unattributed
+telem	nm_rwrap_pre	0x003D14D0	8		unattributed
+telem	nm_rwrap_post	0x003D14D8	8		unattributed
+telem	rt74_frame_dev	0x003D14E0	8		unattributed
+telem	rt74_site_dev	0x003D14E8	8		unattributed
+telem	rt74_rt_dev	0x003D14F0	8		unattributed
+telem	rt74_tex_dev	0x003D14F8	8		unattributed
+telem	rt74_srt_dev	0x003D1500	8		unattributed
+telem	alignment / reserved gap	0x003D1508	2808		unattributed
 telem	slw_nop	0x003D2000	1		unattributed
 telem	fa_pre	0x003D2001	90		unattributed
 telem	fa_post	0x003D205B	95		unattributed
@@ -11415,27 +11415,27 @@ telem	t163_tick	0x00407670	1697	src/dev/trap163.c	crash
 telem	bg_write	0x00407D11	115	src/dev/hang.c	crash
 telem	hg_tick	0x00407D84	177	src/dev/hang.c	crash
 telem	hg_planned	0x00407E35	44	src/dev/hang.c	crash
-telem	hg_crashed	0x00407E61	47	src/dev/hang.c	crash
-telem	telem_relaunch_arm	0x00407E90	119	src/dev/telem.c	dev
-telem	hg_boot	0x00407F07	1126	src/dev/hang.c	crash
-telem	se_migrate	0x0040836D	232	src/seam.c	geaa
-telem	sem_wbegin.constprop.0	0x00408455	379	src/seam_model_cache.c	geaa
+telem	hg_crashed	0x00407E61	79	src/dev/hang.c	crash
+telem	telem_relaunch_arm	0x00407EB0	91	src/dev/telem.c	dev
+telem	hg_boot	0x00407F0B	1126	src/dev/hang.c	crash
+telem	se_migrate	0x00408371	232	src/seam.c	geaa
+telem	sem_wbegin.constprop.0	0x00408459	375	src/seam_model_cache.c	geaa
 telem	fr_timer_start	0x004085D0	320	src/dev/fr.c	dev
 telem	fr_timer_stop	0x00408710	96	src/dev/fr.c	dev
 telem	m64_is_dev	0x00408770	32	src/dev/mem64.c	memory
 telem	m64_account	0x00408790	192	src/dev/mem64.c	memory
-telem	fr_pool_free	0x00408850	160	src/dev/fr.c	dev
-telem	fr_contig_free	0x004088F0	150	src/dev/fr.c	dev
-telem	ar_give	0x00408986	413	src/gpu_arena.c	memory
-telem	sem_bfree	0x00408B23	114	src/seam_model.c	geaa
-telem	sem_lfree	0x00408B95	67	src/seam_model.c	geaa
-telem	se_pfree	0x00408BD8	52	src/seam.c	geaa
-telem	se_bdone	0x00408C0C	93	src/seam.c	geaa
-telem	se_wend	0x00408C69	386	src/seam.c	geaa
-telem	sc_cmpread	0x00408DEB	256	src/seam_ctr.c	geaa
-telem	sc_poll	0x00408EEB	603	src/seam_ctr.c	geaa
-telem	sc_begin	0x00409146	618	src/seam_ctr.c	geaa
-telem	bu_free_all	0x004093B0	176	src/dev/burst.c	dev
+telem	fr_contig_free	0x00408850	150	src/dev/fr.c	dev
+telem	ar_give	0x004088E6	413	src/gpu_arena.c	memory
+telem	sem_bfree	0x00408A83	114	src/seam_model.c	geaa
+telem	sem_lfree	0x00408AF5	67	src/seam_model.c	geaa
+telem	se_pfree	0x00408B38	52	src/seam.c	geaa
+telem	se_bdone	0x00408B6C	93	src/seam.c	geaa
+telem	se_wend	0x00408BC9	386	src/seam.c	geaa
+telem	sc_cmpread	0x00408D4B	256	src/seam_ctr.c	geaa
+telem	sc_poll	0x00408E4B	603	src/seam_ctr.c	geaa
+telem	sc_begin	0x004090A6	618	src/seam_ctr.c	geaa
+telem	bu_free_all	0x00409310	176	src/dev/burst.c	dev
+telem	fr_pool_free	0x004093C0	160	src/dev/fr.c	dev
 telem	m64_failed	0x00409460	32	src/dev/mem64.c	memory
 telem	fr_pool_alloc	0x00409480	256	src/dev/fr.c	dev
 telem	occ_decal	0x00409580	4032	src/occ_scenery.c	culler
@@ -13437,11 +13437,11 @@ telem	shd_S	0x004694A0	64	src/features/shadows.c	shadows
 telem	scis_C	0x004694E0	112	src/hal/scis.c	hal
 study	@used		745552		
 study	@capacity		749568		
-study	@asm		121908		
+study	@asm		121896		
 study	@offset		125696		
 study	@c		619856		
-study	@tag			cm8fa1cc1s	
-study	@commit			8fa1cc1972e2dc32fca2b462df1f65878847025d	
+study	@tag			cm462b010s	
+study	@commit			462b0104bffabbedf9c2c8d0fe0b9981fa1655e9	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -15956,211 +15956,211 @@ study	crash_filter	0x003D1D5E	102	src/asm/70_crash.asm	crash
 study	crash_filter.nsk	0x003D1DC4	133	src/asm/70_crash.asm	crash
 study	crash_filter.game	0x003D1E49	10	src/asm/70_crash.asm	crash
 study	crash_filter.regs	0x003D1E53	5	src/asm/70_crash.asm	crash
-study	crash_filter.r	0x003D1E58	223	src/asm/70_crash.asm	crash
-study	crash_filter.nopc	0x003D1F37	1	src/asm/70_crash.asm	crash
-study	crash_filter.wr	0x003D1F38	15	src/asm/70_crash.asm	crash
-study	crash_filter.rl	0x003D1F47	38	src/asm/70_crash.asm	crash
-study	crash_filter.norl	0x003D1F6D	1	src/asm/70_crash.asm	crash
-study	crash_filter.x	0x003D1F6E	24	src/asm/70_crash.asm	crash
-study	dump_dwords	0x003D1F86	3	src/asm/70_crash.asm	crash
-study	dump_dwords.l	0x003D1F89	27	src/asm/70_crash.asm	crash
-study	dump_dwords.nol	0x003D1FA4	23	src/asm/70_crash.asm	crash
-study	dump_dwords.bad	0x003D1FBB	7	src/asm/70_crash.asm	crash
-study	dump_dwords.n	0x003D1FC2	6	src/asm/70_crash.asm	crash
-study	dump_dwords.d	0x003D1FC8	2	src/asm/70_crash.asm	crash
-study	addr_ok	0x003D1FCA	46	src/asm/70_crash.asm	crash
-study	addr_ok.ok	0x003D1FF8	5	src/asm/70_crash.asm	crash
-study	addr_ok.no	0x003D1FFD	5	src/asm/70_crash.asm	crash
-study	crlf	0x003D2002	7	src/asm/70_crash.asm	crash
-study	put_kv	0x003D2009	11	src/asm/70_crash.asm	crash
-study	put_mod_state	0x003D2014	265	src/asm/70_crash.asm	crash
-study	put_breadcrumbs	0x003D211D	27	src/asm/70_crash.asm	crash
-study	put_breadcrumbs.full	0x003D2138	2	src/asm/70_crash.asm	crash
-study	put_breadcrumbs.l	0x003D213A	41	src/asm/70_crash.asm	crash
-study	put_breadcrumbs.nm	0x003D2163	51	src/asm/70_crash.asm	crash
-study	put_breadcrumbs.x	0x003D2196	1	src/asm/70_crash.asm	crash
-study	debug_log_write	0x003D2197	55	src/asm/70_crash.asm	crash
-study	debug_log_write.x	0x003D21CE	2	src/asm/70_crash.asm	crash
-study	write_buf_file	0x003D21D0	28	src/asm/70_crash.asm	crash
-study	write_buf_file.nf	0x003D21EC	32	src/asm/70_crash.asm	crash
-study	ptr_MmIsAddressValid	0x003D220C	4	src/asm/70_crash.asm	crash
-study	g_crash_buf	0x003D2210	4	src/asm/70_crash.asm	crash
-study	g_in_crash	0x003D2214	4	src/asm/70_crash.asm	crash
-study	g_debug_log	0x003D2218	4	src/asm/70_crash.asm	crash
-study	g_cr_rec	0x003D221C	4	src/asm/70_crash.asm	crash
-study	g_cr_ctx	0x003D2220	4	src/asm/70_crash.asm	crash
-study	g_bc_next	0x003D2224	4	src/asm/70_crash.asm	crash
-study	g_bc	0x003D2228	512	src/asm/70_crash.asm	crash
-study	cr_regnames	0x003D2428	48	src/asm/70_crash.asm	crash
-study	bc_names	0x003D2458	44	src/asm/70_crash.asm	crash
-study	s_bct163	0x003D2484	26	src/asm/70_crash.asm	crash
-study	s_bcfs	0x003D249E	25	src/asm/70_crash.asm	crash
-study	s_bcdm	0x003D24B7	42	src/asm/70_crash.asm	crash
-study	s_bcini	0x003D24E1	36	src/asm/70_crash.asm	crash
-study	s_bc0	0x003D2505	2	src/asm/70_crash.asm	crash
-study	s_bc1	0x003D2507	21	src/asm/70_crash.asm	crash
-study	s_bc2	0x003D251C	21	src/asm/70_crash.asm	crash
-study	s_bc3	0x003D2531	23	src/asm/70_crash.asm	crash
-study	s_bc4	0x003D2548	19	src/asm/70_crash.asm	crash
-study	s_bc5	0x003D255B	16	src/asm/70_crash.asm	crash
-study	s_bc6	0x003D256B	18	src/asm/70_crash.asm	crash
-study	s_r_edi	0x003D257D	5	src/asm/70_crash.asm	crash
-study	s_r_esi	0x003D2582	6	src/asm/70_crash.asm	crash
-study	s_r_ebx	0x003D2588	6	src/asm/70_crash.asm	crash
-study	s_r_edx	0x003D258E	6	src/asm/70_crash.asm	crash
-study	s_r_ecx	0x003D2594	6	src/asm/70_crash.asm	crash
-study	s_r_eax	0x003D259A	6	src/asm/70_crash.asm	crash
-study	s_r_ebp	0x003D25A0	7	src/asm/70_crash.asm	crash
-study	s_r_eip	0x003D25A7	6	src/asm/70_crash.asm	crash
-study	s_r_cs	0x003D25AD	5	src/asm/70_crash.asm	crash
-study	s_r_efl	0x003D25B2	6	src/asm/70_crash.asm	crash
-study	s_r_esp	0x003D25B8	6	src/asm/70_crash.asm	crash
-study	s_r_ss	0x003D25BE	5	src/asm/70_crash.asm	crash
-study	s_cr_head	0x003D25C3	33	src/asm/70_crash.asm	crash
-study	s_dbg_head	0x003D25E4	33	src/asm/70_crash.asm	crash
-study	s_cr_code	0x003D2605	11	src/asm/70_crash.asm	crash
-study	s_cr_addr	0x003D2610	10	src/asm/70_crash.asm	crash
-study	s_cr_info	0x003D261A	7	src/asm/70_crash.asm	crash
-study	s_cr_inmod	0x003D2621	53	src/asm/70_crash.asm	crash
-study	s_cr_ingame	0x003D2656	22	src/asm/70_crash.asm	crash
-study	s_cr_codeb	0x003D266C	14	src/asm/70_crash.asm	crash
-study	s_cr_stack	0x003D267A	7	src/asm/70_crash.asm	crash
-study	s_cr_ctx	0x003D2681	13	src/asm/70_crash.asm	crash
-study	s_cr_state	0x003D268E	13	src/asm/70_crash.asm	crash
-study	s_cr_bc	0x003D269B	40	src/asm/70_crash.asm	crash
-study	s_k_mode	0x003D26C3	6	src/asm/70_crash.asm	crash
-study	s_k_ms	0x003D26C9	5	src/asm/70_crash.asm	crash
-study	s_k_seam	0x003D26CE	7	src/asm/70_crash.asm	crash
-study	s_k_bb	0x003D26D5	5	src/asm/70_crash.asm	crash
-study	s_k_phys	0x003D26DA	9	src/asm/70_crash.asm	crash
-study	s_k_pool	0x003D26E3	12	src/asm/70_crash.asm	crash
-study	s_k_live	0x003D26EF	7	src/asm/70_crash.asm	crash
-study	s_k_kern	0x003D26F6	14	src/asm/70_crash.asm	crash
-study	s_k_resolve	0x003D2704	12	src/asm/70_crash.asm	crash
-study	s_k_resolves	0x003D2710	11	src/asm/70_crash.asm	crash
-study	s_k_map	0x003D271B	11	src/asm/70_crash.asm	crash
-study	s_k_frame	0x003D2726	8	src/asm/70_crash.asm	crash
-study	s_k_switches	0x003D272E	11	src/asm/70_crash.asm	crash
-study	s_k_hr	0x003D2739	10	src/asm/70_crash.asm	crash
-study	s_k_loading	0x003D2743	10	src/asm/70_crash.asm	crash
-study	s_crash_path	0x003D274D	17	src/asm/70_crash.asm	crash
-study	s_debug_path	0x003D275E	18	src/asm/70_crash.asm	crash
-study	ptr_HalWriteSMBusValue	0x003D2770	4	src/asm/80_data.asm	build
-study	ptr_MmAllocateContiguous	0x003D2774	4	src/asm/80_data.asm	build
-study	ptr_HalReturnToFirmware	0x003D2778	4	src/asm/80_data.asm	build
-study	ptr_MmQueryStatistics	0x003D277C	4	src/asm/80_data.asm	build
-study	static_patch_mismatches	0x003D2780	4	src/asm/80_data.asm	build
-study	saved_bounds_0	0x003D2784	4	src/asm/80_data.asm	build
-study	saved_bounds_1	0x003D2788	4	src/asm/80_data.asm	build
-study	postgame_saved_bounds_0	0x003D278C	4	src/asm/80_data.asm	build
-study	postgame_saved_bounds_1	0x003D2790	4	src/asm/80_data.asm	build
-study	element_saved_bounds_0	0x003D2794	4	src/asm/80_data.asm	build
-study	element_saved_bounds_1	0x003D2798	4	src/asm/80_data.asm	build
-study	element_return_addr	0x003D279C	4	src/asm/80_data.asm	build
-study	element_return_value	0x003D27A0	4	src/asm/80_data.asm	build
-study	meter_saved_bounds_0	0x003D27A4	4	src/asm/80_data.asm	build
-study	meter_saved_bounds_1	0x003D27A8	4	src/asm/80_data.asm	build
-study	meter_return_addr	0x003D27AC	4	src/asm/80_data.asm	build
-study	meter_return_value	0x003D27B0	4	src/asm/80_data.asm	build
-study	loading_wrapper_ret	0x003D27B4	4	src/asm/80_data.asm	build
-study	loading_saved_bounds_0	0x003D27B8	4	src/asm/80_data.asm	build
-study	loading_saved_bounds_1	0x003D27BC	4	src/asm/80_data.asm	build
-study	scale_factor	0x003D27C0	4	src/asm/80_data.asm	build
-study	scale_x	0x003D27C4	4	src/asm/80_data.asm	build
-study	x_offset	0x003D27C8	4	src/asm/80_data.asm	build
-study	scaled_title_bounds	0x003D27CC	8	src/asm/80_data.asm	build
-study	loading_scale	0x003D27D4	4	src/asm/80_data.asm	build
-study	loading_x_off	0x003D27D8	4	src/asm/80_data.asm	build
-study	viewport_scaled	0x003D27DC	24	src/asm/80_data.asm	build
-study	viewport_sniper	0x003D27F4	24	src/asm/80_data.asm	build
-study	viewport_sniper_numbers	0x003D280C	24	src/asm/80_data.asm	build
-study	viewport_loading	0x003D2824	24	src/asm/80_data.asm	build
-study	viewport_full	0x003D283C	24	src/asm/80_data.asm	build
-study	install_geometry_wrapper	0x003D2854	42	src/asm/80_data.asm	build
-study	geom_conditional	0x003D287E	62	src/asm/80_data.asm	build
-study	geom_conditional.hd / geom_conditional.hd343	0x003D28BC	33	src/asm/80_data.asm	build
-study	geom_conditional.post_geom	0x003D28DD	31	src/asm/80_data.asm	build
-study	geom_conditional.skip_override	0x003D28FC	24	src/asm/80_data.asm	build
-study	saved_ret_geom	0x003D2914	4	src/asm/80_data.asm	build
-study	saved_param1	0x003D2918	4	src/asm/80_data.asm	build
-study	constants_vec23_2x	0x003D291C	32	src/asm/80_data.asm	build
-study	install_render_skip_hook	0x003D293C	57	src/asm/80_data.asm	build
-study	render_skip_gate	0x003D2975	76	src/asm/80_data.asm	build
-study	render_skip_gate.no_reset	0x003D29C1	15	src/asm/80_data.asm	build
-study	render_skip_gate.render	0x003D29D0	23	src/asm/80_data.asm	build
-study	render_skip_gate.skip	0x003D29E7	25	src/asm/80_data.asm	build
-study	render_skip_counter	0x003D2A00	4	src/asm/80_data.asm	build
-study	dev_overlay	0x003D2A04	8		unattributed
-study	vis_devwait	0x003D2A0C	8		unattributed
-study	ld_bot_devwait	0x003D2A14	8		unattributed
-study	w3_devwait	0x003D2A1C	8		unattributed
-study	w10_devwait	0x003D2A24	8		unattributed
-study	ld_vbl_devwait	0x003D2A2C	8		unattributed
-study	lim_devwait	0x003D2A34	8		unattributed
-study	ld_slp_devwait	0x003D2A3C	8		unattributed
-study	dev_present	0x003D2A44	8		unattributed
-study	dev_input	0x003D2A4C	8		unattributed
-study	tl_ipout_dev	0x003D2A54	8		unattributed
-study	tl_udpin_dev	0x003D2A5C	8		unattributed
-study	tl_dc_dip_dev	0x003D2A64	8		unattributed
-study	tl_dc_dv_dev	0x003D2A6C	8		unattributed
-study	nm_wrap_pre	0x003D2A74	8		unattributed
-study	nm_wrap_post	0x003D2A7C	8		unattributed
-study	nm_rwrap_pre	0x003D2A84	8		unattributed
-study	nm_rwrap_post	0x003D2A8C	8		unattributed
-study	rt74_frame_dev	0x003D2A94	8		unattributed
-study	rt74_site_dev	0x003D2A9C	8		unattributed
-study	rt74_rt_dev	0x003D2AA4	8		unattributed
-study	rt74_tex_dev	0x003D2AAC	8		unattributed
-study	rt74_srt_dev	0x003D2AB4	8		unattributed
-study	ai_actor_dev_pre	0x003D2ABC	8		unattributed
-study	ai_actor_dev_post	0x003D2AC4	8		unattributed
-study	ai_14d340_dev_pre	0x003D2ACC	8		unattributed
-study	ai_14d340_dev_post	0x003D2AD4	8		unattributed
-study	ai_14a500_dev_pre	0x003D2ADC	8		unattributed
-study	ai_14a500_dev_post	0x003D2AE4	8		unattributed
-study	ai_14c260_dev_pre	0x003D2AEC	8		unattributed
-study	ai_14c260_dev_post	0x003D2AF4	8		unattributed
-study	ai_perception_dev_pre	0x003D2AFC	8		unattributed
-study	ai_perception_dev_post	0x003D2B04	8		unattributed
-study	ai_152a00_dev_pre	0x003D2B0C	8		unattributed
-study	ai_152a00_dev_post	0x003D2B14	8		unattributed
-study	ai_1560e0_dev_pre	0x003D2B1C	8		unattributed
-study	ai_1560e0_dev_post	0x003D2B24	8		unattributed
-study	ai_14b230_dev_pre	0x003D2B2C	8		unattributed
-study	ai_14b230_dev_post	0x003D2B34	8		unattributed
-study	ai_14a460_dev_pre	0x003D2B3C	8		unattributed
-study	ai_14a460_dev_post	0x003D2B44	8		unattributed
-study	ai_164090_dev_pre	0x003D2B4C	8		unattributed
-study	ai_164090_dev_post	0x003D2B54	8		unattributed
-study	ai_143240_dev_pre	0x003D2B5C	8		unattributed
-study	ai_143240_dev_post	0x003D2B64	8		unattributed
-study	ai_16eae0_dev_pre	0x003D2B6C	8		unattributed
-study	ai_16eae0_dev_post	0x003D2B74	8		unattributed
-study	ai_15abc0_dev_pre	0x003D2B7C	8		unattributed
-study	ai_15abc0_dev_post	0x003D2B84	8		unattributed
-study	ai_15c820_dev_pre	0x003D2B8C	8		unattributed
-study	ai_15c820_dev_post	0x003D2B94	8		unattributed
-study	ai_15af50_dev_pre	0x003D2B9C	8		unattributed
-study	ai_15af50_dev_post	0x003D2BA4	8		unattributed
-study	ai_15ce90_dev_pre	0x003D2BAC	8		unattributed
-study	ai_15ce90_dev_post	0x003D2BB4	8		unattributed
-study	ai_162a90_dev_pre	0x003D2BBC	8		unattributed
-study	ai_162a90_dev_post	0x003D2BC4	8		unattributed
-study	ob_typeupd_dev_pre	0x003D2BCC	8		unattributed
-study	ob_typeupd_dev_post	0x003D2BD4	8		unattributed
-study	ob_96430_dev_pre	0x003D2BDC	8		unattributed
-study	ob_96430_dev_post	0x003D2BE4	8		unattributed
-study	ob_90900_dev_pre	0x003D2BEC	8		unattributed
-study	ob_90900_dev_post	0x003D2BF4	8		unattributed
-study	ob_8bd50_dev_pre	0x003D2BFC	8		unattributed
-study	ob_8bd50_dev_post	0x003D2C04	8		unattributed
-study	ob_8c0f0_dev_pre	0x003D2C0C	8		unattributed
-study	ob_8c0f0_dev_post	0x003D2C14	8		unattributed
-study	ob_8c570_dev_pre	0x003D2C1C	8		unattributed
-study	ob_8c570_dev_post	0x003D2C24	8		unattributed
-study	tu_dev	0x003D2C2C	8		unattributed
-study	alignment / reserved gap	0x003D2C34	3788		unattributed
+study	crash_filter.r	0x003D1E58	218	src/asm/70_crash.asm	crash
+study	crash_filter.nopc	0x003D1F32	1	src/asm/70_crash.asm	crash
+study	crash_filter.wr	0x003D1F33	15	src/asm/70_crash.asm	crash
+study	crash_filter.rl	0x003D1F42	33	src/asm/70_crash.asm	crash
+study	crash_filter.norl	0x003D1F63	1	src/asm/70_crash.asm	crash
+study	crash_filter.x	0x003D1F64	24	src/asm/70_crash.asm	crash
+study	dump_dwords	0x003D1F7C	3	src/asm/70_crash.asm	crash
+study	dump_dwords.l	0x003D1F7F	27	src/asm/70_crash.asm	crash
+study	dump_dwords.nol	0x003D1F9A	23	src/asm/70_crash.asm	crash
+study	dump_dwords.bad	0x003D1FB1	7	src/asm/70_crash.asm	crash
+study	dump_dwords.n	0x003D1FB8	6	src/asm/70_crash.asm	crash
+study	dump_dwords.d	0x003D1FBE	2	src/asm/70_crash.asm	crash
+study	addr_ok	0x003D1FC0	46	src/asm/70_crash.asm	crash
+study	addr_ok.ok	0x003D1FEE	5	src/asm/70_crash.asm	crash
+study	addr_ok.no	0x003D1FF3	5	src/asm/70_crash.asm	crash
+study	crlf	0x003D1FF8	7	src/asm/70_crash.asm	crash
+study	put_kv	0x003D1FFF	11	src/asm/70_crash.asm	crash
+study	put_mod_state	0x003D200A	265	src/asm/70_crash.asm	crash
+study	put_breadcrumbs	0x003D2113	27	src/asm/70_crash.asm	crash
+study	put_breadcrumbs.full	0x003D212E	2	src/asm/70_crash.asm	crash
+study	put_breadcrumbs.l	0x003D2130	41	src/asm/70_crash.asm	crash
+study	put_breadcrumbs.nm	0x003D2159	51	src/asm/70_crash.asm	crash
+study	put_breadcrumbs.x	0x003D218C	1	src/asm/70_crash.asm	crash
+study	debug_log_write	0x003D218D	55	src/asm/70_crash.asm	crash
+study	debug_log_write.x	0x003D21C4	2	src/asm/70_crash.asm	crash
+study	write_buf_file	0x003D21C6	28	src/asm/70_crash.asm	crash
+study	write_buf_file.nf	0x003D21E2	30	src/asm/70_crash.asm	crash
+study	ptr_MmIsAddressValid	0x003D2200	4	src/asm/70_crash.asm	crash
+study	g_crash_buf	0x003D2204	4	src/asm/70_crash.asm	crash
+study	g_in_crash	0x003D2208	4	src/asm/70_crash.asm	crash
+study	g_debug_log	0x003D220C	4	src/asm/70_crash.asm	crash
+study	g_cr_rec	0x003D2210	4	src/asm/70_crash.asm	crash
+study	g_cr_ctx	0x003D2214	4	src/asm/70_crash.asm	crash
+study	g_bc_next	0x003D2218	4	src/asm/70_crash.asm	crash
+study	g_bc	0x003D221C	512	src/asm/70_crash.asm	crash
+study	cr_regnames	0x003D241C	48	src/asm/70_crash.asm	crash
+study	bc_names	0x003D244C	44	src/asm/70_crash.asm	crash
+study	s_bct163	0x003D2478	26	src/asm/70_crash.asm	crash
+study	s_bcfs	0x003D2492	25	src/asm/70_crash.asm	crash
+study	s_bcdm	0x003D24AB	42	src/asm/70_crash.asm	crash
+study	s_bcini	0x003D24D5	36	src/asm/70_crash.asm	crash
+study	s_bc0	0x003D24F9	2	src/asm/70_crash.asm	crash
+study	s_bc1	0x003D24FB	21	src/asm/70_crash.asm	crash
+study	s_bc2	0x003D2510	21	src/asm/70_crash.asm	crash
+study	s_bc3	0x003D2525	23	src/asm/70_crash.asm	crash
+study	s_bc4	0x003D253C	19	src/asm/70_crash.asm	crash
+study	s_bc5	0x003D254F	16	src/asm/70_crash.asm	crash
+study	s_bc6	0x003D255F	18	src/asm/70_crash.asm	crash
+study	s_r_edi	0x003D2571	5	src/asm/70_crash.asm	crash
+study	s_r_esi	0x003D2576	6	src/asm/70_crash.asm	crash
+study	s_r_ebx	0x003D257C	6	src/asm/70_crash.asm	crash
+study	s_r_edx	0x003D2582	6	src/asm/70_crash.asm	crash
+study	s_r_ecx	0x003D2588	6	src/asm/70_crash.asm	crash
+study	s_r_eax	0x003D258E	6	src/asm/70_crash.asm	crash
+study	s_r_ebp	0x003D2594	7	src/asm/70_crash.asm	crash
+study	s_r_eip	0x003D259B	6	src/asm/70_crash.asm	crash
+study	s_r_cs	0x003D25A1	5	src/asm/70_crash.asm	crash
+study	s_r_efl	0x003D25A6	6	src/asm/70_crash.asm	crash
+study	s_r_esp	0x003D25AC	6	src/asm/70_crash.asm	crash
+study	s_r_ss	0x003D25B2	5	src/asm/70_crash.asm	crash
+study	s_cr_head	0x003D25B7	33	src/asm/70_crash.asm	crash
+study	s_dbg_head	0x003D25D8	33	src/asm/70_crash.asm	crash
+study	s_cr_code	0x003D25F9	11	src/asm/70_crash.asm	crash
+study	s_cr_addr	0x003D2604	10	src/asm/70_crash.asm	crash
+study	s_cr_info	0x003D260E	7	src/asm/70_crash.asm	crash
+study	s_cr_inmod	0x003D2615	53	src/asm/70_crash.asm	crash
+study	s_cr_ingame	0x003D264A	22	src/asm/70_crash.asm	crash
+study	s_cr_codeb	0x003D2660	14	src/asm/70_crash.asm	crash
+study	s_cr_stack	0x003D266E	7	src/asm/70_crash.asm	crash
+study	s_cr_ctx	0x003D2675	13	src/asm/70_crash.asm	crash
+study	s_cr_state	0x003D2682	13	src/asm/70_crash.asm	crash
+study	s_cr_bc	0x003D268F	40	src/asm/70_crash.asm	crash
+study	s_k_mode	0x003D26B7	6	src/asm/70_crash.asm	crash
+study	s_k_ms	0x003D26BD	5	src/asm/70_crash.asm	crash
+study	s_k_seam	0x003D26C2	7	src/asm/70_crash.asm	crash
+study	s_k_bb	0x003D26C9	5	src/asm/70_crash.asm	crash
+study	s_k_phys	0x003D26CE	9	src/asm/70_crash.asm	crash
+study	s_k_pool	0x003D26D7	12	src/asm/70_crash.asm	crash
+study	s_k_live	0x003D26E3	7	src/asm/70_crash.asm	crash
+study	s_k_kern	0x003D26EA	14	src/asm/70_crash.asm	crash
+study	s_k_resolve	0x003D26F8	12	src/asm/70_crash.asm	crash
+study	s_k_resolves	0x003D2704	11	src/asm/70_crash.asm	crash
+study	s_k_map	0x003D270F	11	src/asm/70_crash.asm	crash
+study	s_k_frame	0x003D271A	8	src/asm/70_crash.asm	crash
+study	s_k_switches	0x003D2722	11	src/asm/70_crash.asm	crash
+study	s_k_hr	0x003D272D	10	src/asm/70_crash.asm	crash
+study	s_k_loading	0x003D2737	10	src/asm/70_crash.asm	crash
+study	s_crash_path	0x003D2741	17	src/asm/70_crash.asm	crash
+study	s_debug_path	0x003D2752	18	src/asm/70_crash.asm	crash
+study	ptr_HalWriteSMBusValue	0x003D2764	4	src/asm/80_data.asm	build
+study	ptr_MmAllocateContiguous	0x003D2768	4	src/asm/80_data.asm	build
+study	ptr_HalReturnToFirmware	0x003D276C	4	src/asm/80_data.asm	build
+study	ptr_MmQueryStatistics	0x003D2770	4	src/asm/80_data.asm	build
+study	static_patch_mismatches	0x003D2774	4	src/asm/80_data.asm	build
+study	saved_bounds_0	0x003D2778	4	src/asm/80_data.asm	build
+study	saved_bounds_1	0x003D277C	4	src/asm/80_data.asm	build
+study	postgame_saved_bounds_0	0x003D2780	4	src/asm/80_data.asm	build
+study	postgame_saved_bounds_1	0x003D2784	4	src/asm/80_data.asm	build
+study	element_saved_bounds_0	0x003D2788	4	src/asm/80_data.asm	build
+study	element_saved_bounds_1	0x003D278C	4	src/asm/80_data.asm	build
+study	element_return_addr	0x003D2790	4	src/asm/80_data.asm	build
+study	element_return_value	0x003D2794	4	src/asm/80_data.asm	build
+study	meter_saved_bounds_0	0x003D2798	4	src/asm/80_data.asm	build
+study	meter_saved_bounds_1	0x003D279C	4	src/asm/80_data.asm	build
+study	meter_return_addr	0x003D27A0	4	src/asm/80_data.asm	build
+study	meter_return_value	0x003D27A4	4	src/asm/80_data.asm	build
+study	loading_wrapper_ret	0x003D27A8	4	src/asm/80_data.asm	build
+study	loading_saved_bounds_0	0x003D27AC	4	src/asm/80_data.asm	build
+study	loading_saved_bounds_1	0x003D27B0	4	src/asm/80_data.asm	build
+study	scale_factor	0x003D27B4	4	src/asm/80_data.asm	build
+study	scale_x	0x003D27B8	4	src/asm/80_data.asm	build
+study	x_offset	0x003D27BC	4	src/asm/80_data.asm	build
+study	scaled_title_bounds	0x003D27C0	8	src/asm/80_data.asm	build
+study	loading_scale	0x003D27C8	4	src/asm/80_data.asm	build
+study	loading_x_off	0x003D27CC	4	src/asm/80_data.asm	build
+study	viewport_scaled	0x003D27D0	24	src/asm/80_data.asm	build
+study	viewport_sniper	0x003D27E8	24	src/asm/80_data.asm	build
+study	viewport_sniper_numbers	0x003D2800	24	src/asm/80_data.asm	build
+study	viewport_loading	0x003D2818	24	src/asm/80_data.asm	build
+study	viewport_full	0x003D2830	24	src/asm/80_data.asm	build
+study	install_geometry_wrapper	0x003D2848	42	src/asm/80_data.asm	build
+study	geom_conditional	0x003D2872	62	src/asm/80_data.asm	build
+study	geom_conditional.hd / geom_conditional.hd343	0x003D28B0	33	src/asm/80_data.asm	build
+study	geom_conditional.post_geom	0x003D28D1	31	src/asm/80_data.asm	build
+study	geom_conditional.skip_override	0x003D28F0	24	src/asm/80_data.asm	build
+study	saved_ret_geom	0x003D2908	4	src/asm/80_data.asm	build
+study	saved_param1	0x003D290C	4	src/asm/80_data.asm	build
+study	constants_vec23_2x	0x003D2910	32	src/asm/80_data.asm	build
+study	install_render_skip_hook	0x003D2930	57	src/asm/80_data.asm	build
+study	render_skip_gate	0x003D2969	76	src/asm/80_data.asm	build
+study	render_skip_gate.no_reset	0x003D29B5	15	src/asm/80_data.asm	build
+study	render_skip_gate.render	0x003D29C4	23	src/asm/80_data.asm	build
+study	render_skip_gate.skip	0x003D29DB	25	src/asm/80_data.asm	build
+study	render_skip_counter	0x003D29F4	4	src/asm/80_data.asm	build
+study	dev_overlay	0x003D29F8	8		unattributed
+study	vis_devwait	0x003D2A00	8		unattributed
+study	ld_bot_devwait	0x003D2A08	8		unattributed
+study	w3_devwait	0x003D2A10	8		unattributed
+study	w10_devwait	0x003D2A18	8		unattributed
+study	ld_vbl_devwait	0x003D2A20	8		unattributed
+study	lim_devwait	0x003D2A28	8		unattributed
+study	ld_slp_devwait	0x003D2A30	8		unattributed
+study	dev_present	0x003D2A38	8		unattributed
+study	dev_input	0x003D2A40	8		unattributed
+study	tl_ipout_dev	0x003D2A48	8		unattributed
+study	tl_udpin_dev	0x003D2A50	8		unattributed
+study	tl_dc_dip_dev	0x003D2A58	8		unattributed
+study	tl_dc_dv_dev	0x003D2A60	8		unattributed
+study	nm_wrap_pre	0x003D2A68	8		unattributed
+study	nm_wrap_post	0x003D2A70	8		unattributed
+study	nm_rwrap_pre	0x003D2A78	8		unattributed
+study	nm_rwrap_post	0x003D2A80	8		unattributed
+study	rt74_frame_dev	0x003D2A88	8		unattributed
+study	rt74_site_dev	0x003D2A90	8		unattributed
+study	rt74_rt_dev	0x003D2A98	8		unattributed
+study	rt74_tex_dev	0x003D2AA0	8		unattributed
+study	rt74_srt_dev	0x003D2AA8	8		unattributed
+study	ai_actor_dev_pre	0x003D2AB0	8		unattributed
+study	ai_actor_dev_post	0x003D2AB8	8		unattributed
+study	ai_14d340_dev_pre	0x003D2AC0	8		unattributed
+study	ai_14d340_dev_post	0x003D2AC8	8		unattributed
+study	ai_14a500_dev_pre	0x003D2AD0	8		unattributed
+study	ai_14a500_dev_post	0x003D2AD8	8		unattributed
+study	ai_14c260_dev_pre	0x003D2AE0	8		unattributed
+study	ai_14c260_dev_post	0x003D2AE8	8		unattributed
+study	ai_perception_dev_pre	0x003D2AF0	8		unattributed
+study	ai_perception_dev_post	0x003D2AF8	8		unattributed
+study	ai_152a00_dev_pre	0x003D2B00	8		unattributed
+study	ai_152a00_dev_post	0x003D2B08	8		unattributed
+study	ai_1560e0_dev_pre	0x003D2B10	8		unattributed
+study	ai_1560e0_dev_post	0x003D2B18	8		unattributed
+study	ai_14b230_dev_pre	0x003D2B20	8		unattributed
+study	ai_14b230_dev_post	0x003D2B28	8		unattributed
+study	ai_14a460_dev_pre	0x003D2B30	8		unattributed
+study	ai_14a460_dev_post	0x003D2B38	8		unattributed
+study	ai_164090_dev_pre	0x003D2B40	8		unattributed
+study	ai_164090_dev_post	0x003D2B48	8		unattributed
+study	ai_143240_dev_pre	0x003D2B50	8		unattributed
+study	ai_143240_dev_post	0x003D2B58	8		unattributed
+study	ai_16eae0_dev_pre	0x003D2B60	8		unattributed
+study	ai_16eae0_dev_post	0x003D2B68	8		unattributed
+study	ai_15abc0_dev_pre	0x003D2B70	8		unattributed
+study	ai_15abc0_dev_post	0x003D2B78	8		unattributed
+study	ai_15c820_dev_pre	0x003D2B80	8		unattributed
+study	ai_15c820_dev_post	0x003D2B88	8		unattributed
+study	ai_15af50_dev_pre	0x003D2B90	8		unattributed
+study	ai_15af50_dev_post	0x003D2B98	8		unattributed
+study	ai_15ce90_dev_pre	0x003D2BA0	8		unattributed
+study	ai_15ce90_dev_post	0x003D2BA8	8		unattributed
+study	ai_162a90_dev_pre	0x003D2BB0	8		unattributed
+study	ai_162a90_dev_post	0x003D2BB8	8		unattributed
+study	ob_typeupd_dev_pre	0x003D2BC0	8		unattributed
+study	ob_typeupd_dev_post	0x003D2BC8	8		unattributed
+study	ob_96430_dev_pre	0x003D2BD0	8		unattributed
+study	ob_96430_dev_post	0x003D2BD8	8		unattributed
+study	ob_90900_dev_pre	0x003D2BE0	8		unattributed
+study	ob_90900_dev_post	0x003D2BE8	8		unattributed
+study	ob_8bd50_dev_pre	0x003D2BF0	8		unattributed
+study	ob_8bd50_dev_post	0x003D2BF8	8		unattributed
+study	ob_8c0f0_dev_pre	0x003D2C00	8		unattributed
+study	ob_8c0f0_dev_post	0x003D2C08	8		unattributed
+study	ob_8c570_dev_pre	0x003D2C10	8		unattributed
+study	ob_8c570_dev_post	0x003D2C18	8		unattributed
+study	tu_dev	0x003D2C20	8		unattributed
+study	alignment / reserved gap	0x003D2C28	3800		unattributed
 study	slw_nop	0x003D3B00	1		unattributed
 study	fa_pre	0x003D3B01	90		unattributed
 study	fa_post	0x003D3B5B	95		unattributed
@@ -16779,27 +16779,27 @@ study	t163_tick	0x00409170	1697	src/dev/trap163.c	crash
 study	bg_write	0x00409811	115	src/dev/hang.c	crash
 study	hg_tick	0x00409884	177	src/dev/hang.c	crash
 study	hg_planned	0x00409935	44	src/dev/hang.c	crash
-study	hg_crashed	0x00409961	47	src/dev/hang.c	crash
-study	telem_relaunch_arm	0x00409990	119	src/dev/telem.c	dev
-study	hg_boot	0x00409A07	1126	src/dev/hang.c	crash
-study	se_migrate	0x00409E6D	232	src/seam.c	geaa
-study	sem_wbegin.constprop.0	0x00409F55	379	src/seam_model_cache.c	geaa
+study	hg_crashed	0x00409961	79	src/dev/hang.c	crash
+study	telem_relaunch_arm	0x004099B0	91	src/dev/telem.c	dev
+study	hg_boot	0x00409A0B	1126	src/dev/hang.c	crash
+study	se_migrate	0x00409E71	232	src/seam.c	geaa
+study	sem_wbegin.constprop.0	0x00409F59	375	src/seam_model_cache.c	geaa
 study	fr_timer_start	0x0040A0D0	320	src/dev/fr.c	dev
 study	fr_timer_stop	0x0040A210	96	src/dev/fr.c	dev
 study	m64_is_dev	0x0040A270	32	src/dev/mem64.c	memory
 study	m64_account	0x0040A290	192	src/dev/mem64.c	memory
-study	fr_pool_free	0x0040A350	160	src/dev/fr.c	dev
-study	fr_contig_free	0x0040A3F0	150	src/dev/fr.c	dev
-study	ar_give	0x0040A486	413	src/gpu_arena.c	memory
-study	sem_bfree	0x0040A623	114	src/seam_model.c	geaa
-study	sem_lfree	0x0040A695	67	src/seam_model.c	geaa
-study	se_pfree	0x0040A6D8	52	src/seam.c	geaa
-study	se_bdone	0x0040A70C	93	src/seam.c	geaa
-study	se_wend	0x0040A769	386	src/seam.c	geaa
-study	sc_cmpread	0x0040A8EB	256	src/seam_ctr.c	geaa
-study	sc_poll	0x0040A9EB	603	src/seam_ctr.c	geaa
-study	sc_begin	0x0040AC46	618	src/seam_ctr.c	geaa
-study	bu_free_all	0x0040AEB0	176	src/dev/burst.c	dev
+study	fr_contig_free	0x0040A350	150	src/dev/fr.c	dev
+study	ar_give	0x0040A3E6	413	src/gpu_arena.c	memory
+study	sem_bfree	0x0040A583	114	src/seam_model.c	geaa
+study	sem_lfree	0x0040A5F5	67	src/seam_model.c	geaa
+study	se_pfree	0x0040A638	52	src/seam.c	geaa
+study	se_bdone	0x0040A66C	93	src/seam.c	geaa
+study	se_wend	0x0040A6C9	386	src/seam.c	geaa
+study	sc_cmpread	0x0040A84B	256	src/seam_ctr.c	geaa
+study	sc_poll	0x0040A94B	603	src/seam_ctr.c	geaa
+study	sc_begin	0x0040ABA6	618	src/seam_ctr.c	geaa
+study	bu_free_all	0x0040AE10	176	src/dev/burst.c	dev
+study	fr_pool_free	0x0040AEC0	160	src/dev/fr.c	dev
 study	m64_failed	0x0040AF60	32	src/dev/mem64.c	memory
 study	fr_pool_alloc	0x0040AF80	256	src/dev/fr.c	dev
 study	occ_decal	0x0040B080	4032	src/occ_scenery.c	culler
@@ -18801,11 +18801,11 @@ study	shd_S	0x0046AFA0	64	src/features/shadows.c	shadows
 study	scis_C	0x0046AFE0	112	src/hal/scis.c	hal
 ptagent	@used		686320		
 ptagent	@capacity		688128		
-ptagent	@asm		115000		
+ptagent	@asm		114996		
 ptagent	@offset		118784		
 ptagent	@c		567536		
-ptagent	@tag			cm8fa1cc1pta	
-ptagent	@commit			8fa1cc1972e2dc32fca2b462df1f65878847025d	
+ptagent	@tag			cm462b010pta	
+ptagent	@commit			462b0104bffabbedf9c2c8d0fe0b9981fa1655e9	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B507D	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5129	45	src/asm/10_core_hooks.asm	build
@@ -21436,166 +21436,166 @@ ptagent	crash_filter.game	0x003D0509	10	src/asm/70_crash.asm	crash
 ptagent	crash_filter.regs	0x003D0513	5	src/asm/70_crash.asm	crash
 ptagent	crash_filter.r	0x003D0518	194	src/asm/70_crash.asm	crash
 ptagent	crash_filter.wr	0x003D05DA	15	src/asm/70_crash.asm	crash
-ptagent	crash_filter.rl	0x003D05E9	20	src/asm/70_crash.asm	crash
-ptagent	crash_filter.norl	0x003D05FD	1	src/asm/70_crash.asm	crash
-ptagent	crash_filter.x	0x003D05FE	6	src/asm/70_crash.asm	crash
-ptagent	dump_dwords	0x003D0604	3	src/asm/70_crash.asm	crash
-ptagent	dump_dwords.l	0x003D0607	27	src/asm/70_crash.asm	crash
-ptagent	dump_dwords.nol	0x003D0622	23	src/asm/70_crash.asm	crash
-ptagent	dump_dwords.bad	0x003D0639	7	src/asm/70_crash.asm	crash
-ptagent	dump_dwords.n	0x003D0640	6	src/asm/70_crash.asm	crash
-ptagent	dump_dwords.d	0x003D0646	2	src/asm/70_crash.asm	crash
-ptagent	addr_ok	0x003D0648	46	src/asm/70_crash.asm	crash
-ptagent	addr_ok.ok	0x003D0676	5	src/asm/70_crash.asm	crash
-ptagent	addr_ok.no	0x003D067B	5	src/asm/70_crash.asm	crash
-ptagent	crlf	0x003D0680	7	src/asm/70_crash.asm	crash
-ptagent	put_kv	0x003D0687	11	src/asm/70_crash.asm	crash
-ptagent	put_mod_state	0x003D0692	265	src/asm/70_crash.asm	crash
-ptagent	put_breadcrumbs	0x003D079B	27	src/asm/70_crash.asm	crash
-ptagent	put_breadcrumbs.full	0x003D07B6	2	src/asm/70_crash.asm	crash
-ptagent	put_breadcrumbs.l	0x003D07B8	41	src/asm/70_crash.asm	crash
-ptagent	put_breadcrumbs.nm	0x003D07E1	51	src/asm/70_crash.asm	crash
-ptagent	put_breadcrumbs.x	0x003D0814	1	src/asm/70_crash.asm	crash
-ptagent	debug_log_write	0x003D0815	55	src/asm/70_crash.asm	crash
-ptagent	debug_log_write.x	0x003D084C	2	src/asm/70_crash.asm	crash
-ptagent	write_buf_file	0x003D084E	28	src/asm/70_crash.asm	crash
-ptagent	write_buf_file.nf	0x003D086A	30	src/asm/70_crash.asm	crash
-ptagent	ptr_MmIsAddressValid	0x003D0888	4	src/asm/70_crash.asm	crash
-ptagent	g_crash_buf	0x003D088C	4	src/asm/70_crash.asm	crash
-ptagent	g_in_crash	0x003D0890	4	src/asm/70_crash.asm	crash
-ptagent	g_debug_log	0x003D0894	4	src/asm/70_crash.asm	crash
-ptagent	g_cr_rec	0x003D0898	4	src/asm/70_crash.asm	crash
-ptagent	g_cr_ctx	0x003D089C	4	src/asm/70_crash.asm	crash
-ptagent	g_bc_next	0x003D08A0	4	src/asm/70_crash.asm	crash
-ptagent	g_bc	0x003D08A4	512	src/asm/70_crash.asm	crash
-ptagent	cr_regnames	0x003D0AA4	48	src/asm/70_crash.asm	crash
-ptagent	bc_names	0x003D0AD4	64	src/asm/70_crash.asm	crash
-ptagent	s_bc7	0x003D0B14	16	src/asm/70_crash.asm	crash
-ptagent	s_bc8	0x003D0B24	7	src/asm/70_crash.asm	crash
-ptagent	s_bc9	0x003D0B2B	16	src/asm/70_crash.asm	crash
-ptagent	s_bc10	0x003D0B3B	16	src/asm/70_crash.asm	crash
-ptagent	s_bc11	0x003D0B4B	15	src/asm/70_crash.asm	crash
-ptagent	s_bc12	0x003D0B5A	39	src/asm/70_crash.asm	crash
-ptagent	s_bcfs	0x003D0B81	25	src/asm/70_crash.asm	crash
-ptagent	s_bcdm	0x003D0B9A	42	src/asm/70_crash.asm	crash
-ptagent	s_bcini	0x003D0BC4	36	src/asm/70_crash.asm	crash
-ptagent	s_bc0	0x003D0BE8	2	src/asm/70_crash.asm	crash
-ptagent	s_bc1	0x003D0BEA	21	src/asm/70_crash.asm	crash
-ptagent	s_bc2	0x003D0BFF	21	src/asm/70_crash.asm	crash
-ptagent	s_bc3	0x003D0C14	23	src/asm/70_crash.asm	crash
-ptagent	s_bc4	0x003D0C2B	19	src/asm/70_crash.asm	crash
-ptagent	s_bc5	0x003D0C3E	16	src/asm/70_crash.asm	crash
-ptagent	s_bc6	0x003D0C4E	18	src/asm/70_crash.asm	crash
-ptagent	s_r_edi	0x003D0C60	5	src/asm/70_crash.asm	crash
-ptagent	s_r_esi	0x003D0C65	6	src/asm/70_crash.asm	crash
-ptagent	s_r_ebx	0x003D0C6B	6	src/asm/70_crash.asm	crash
-ptagent	s_r_edx	0x003D0C71	6	src/asm/70_crash.asm	crash
-ptagent	s_r_ecx	0x003D0C77	6	src/asm/70_crash.asm	crash
-ptagent	s_r_eax	0x003D0C7D	6	src/asm/70_crash.asm	crash
-ptagent	s_r_ebp	0x003D0C83	7	src/asm/70_crash.asm	crash
-ptagent	s_r_eip	0x003D0C8A	6	src/asm/70_crash.asm	crash
-ptagent	s_r_cs	0x003D0C90	5	src/asm/70_crash.asm	crash
-ptagent	s_r_efl	0x003D0C95	6	src/asm/70_crash.asm	crash
-ptagent	s_r_esp	0x003D0C9B	6	src/asm/70_crash.asm	crash
-ptagent	s_r_ss	0x003D0CA1	5	src/asm/70_crash.asm	crash
-ptagent	s_cr_head	0x003D0CA6	35	src/asm/70_crash.asm	crash
-ptagent	s_dbg_head	0x003D0CC9	35	src/asm/70_crash.asm	crash
-ptagent	s_cr_code	0x003D0CEC	11	src/asm/70_crash.asm	crash
-ptagent	s_cr_addr	0x003D0CF7	10	src/asm/70_crash.asm	crash
-ptagent	s_cr_info	0x003D0D01	7	src/asm/70_crash.asm	crash
-ptagent	s_cr_inmod	0x003D0D08	53	src/asm/70_crash.asm	crash
-ptagent	s_cr_ingame	0x003D0D3D	22	src/asm/70_crash.asm	crash
-ptagent	s_cr_codeb	0x003D0D53	14	src/asm/70_crash.asm	crash
-ptagent	s_cr_stack	0x003D0D61	7	src/asm/70_crash.asm	crash
-ptagent	s_cr_ctx	0x003D0D68	13	src/asm/70_crash.asm	crash
-ptagent	s_cr_state	0x003D0D75	13	src/asm/70_crash.asm	crash
-ptagent	s_cr_bc	0x003D0D82	40	src/asm/70_crash.asm	crash
-ptagent	s_k_mode	0x003D0DAA	6	src/asm/70_crash.asm	crash
-ptagent	s_k_ms	0x003D0DB0	5	src/asm/70_crash.asm	crash
-ptagent	s_k_seam	0x003D0DB5	7	src/asm/70_crash.asm	crash
-ptagent	s_k_bb	0x003D0DBC	5	src/asm/70_crash.asm	crash
-ptagent	s_k_phys	0x003D0DC1	9	src/asm/70_crash.asm	crash
-ptagent	s_k_pool	0x003D0DCA	12	src/asm/70_crash.asm	crash
-ptagent	s_k_live	0x003D0DD6	7	src/asm/70_crash.asm	crash
-ptagent	s_k_kern	0x003D0DDD	14	src/asm/70_crash.asm	crash
-ptagent	s_k_resolve	0x003D0DEB	12	src/asm/70_crash.asm	crash
-ptagent	s_k_resolves	0x003D0DF7	11	src/asm/70_crash.asm	crash
-ptagent	s_k_map	0x003D0E02	11	src/asm/70_crash.asm	crash
-ptagent	s_k_frame	0x003D0E0D	8	src/asm/70_crash.asm	crash
-ptagent	s_k_switches	0x003D0E15	11	src/asm/70_crash.asm	crash
-ptagent	s_k_hr	0x003D0E20	10	src/asm/70_crash.asm	crash
-ptagent	s_k_loading	0x003D0E2A	10	src/asm/70_crash.asm	crash
-ptagent	s_crash_path	0x003D0E34	17	src/asm/70_crash.asm	crash
-ptagent	s_debug_path	0x003D0E45	19	src/asm/70_crash.asm	crash
-ptagent	ptr_HalWriteSMBusValue	0x003D0E58	4	src/asm/80_data.asm	build
-ptagent	ptr_MmAllocateContiguous	0x003D0E5C	4	src/asm/80_data.asm	build
-ptagent	ptr_HalReturnToFirmware	0x003D0E60	4	src/asm/80_data.asm	build
-ptagent	ptr_MmQueryStatistics	0x003D0E64	4	src/asm/80_data.asm	build
-ptagent	static_patch_mismatches	0x003D0E68	4	src/asm/80_data.asm	build
-ptagent	saved_bounds_0	0x003D0E6C	4	src/asm/80_data.asm	build
-ptagent	saved_bounds_1	0x003D0E70	4	src/asm/80_data.asm	build
-ptagent	postgame_saved_bounds_0	0x003D0E74	4	src/asm/80_data.asm	build
-ptagent	postgame_saved_bounds_1	0x003D0E78	4	src/asm/80_data.asm	build
-ptagent	element_saved_bounds_0	0x003D0E7C	4	src/asm/80_data.asm	build
-ptagent	element_saved_bounds_1	0x003D0E80	4	src/asm/80_data.asm	build
-ptagent	element_return_addr	0x003D0E84	4	src/asm/80_data.asm	build
-ptagent	element_return_value	0x003D0E88	4	src/asm/80_data.asm	build
-ptagent	meter_saved_bounds_0	0x003D0E8C	4	src/asm/80_data.asm	build
-ptagent	meter_saved_bounds_1	0x003D0E90	4	src/asm/80_data.asm	build
-ptagent	meter_return_addr	0x003D0E94	4	src/asm/80_data.asm	build
-ptagent	meter_return_value	0x003D0E98	4	src/asm/80_data.asm	build
-ptagent	loading_wrapper_ret	0x003D0E9C	4	src/asm/80_data.asm	build
-ptagent	loading_saved_bounds_0	0x003D0EA0	4	src/asm/80_data.asm	build
-ptagent	loading_saved_bounds_1	0x003D0EA4	4	src/asm/80_data.asm	build
-ptagent	scale_factor	0x003D0EA8	4	src/asm/80_data.asm	build
-ptagent	scale_x	0x003D0EAC	4	src/asm/80_data.asm	build
-ptagent	x_offset	0x003D0EB0	4	src/asm/80_data.asm	build
-ptagent	scaled_title_bounds	0x003D0EB4	8	src/asm/80_data.asm	build
-ptagent	loading_scale	0x003D0EBC	4	src/asm/80_data.asm	build
-ptagent	loading_x_off	0x003D0EC0	4	src/asm/80_data.asm	build
-ptagent	viewport_scaled	0x003D0EC4	24	src/asm/80_data.asm	build
-ptagent	viewport_sniper	0x003D0EDC	24	src/asm/80_data.asm	build
-ptagent	viewport_sniper_numbers	0x003D0EF4	24	src/asm/80_data.asm	build
-ptagent	viewport_loading	0x003D0F0C	24	src/asm/80_data.asm	build
-ptagent	viewport_full	0x003D0F24	24	src/asm/80_data.asm	build
-ptagent	install_geometry_wrapper	0x003D0F3C	42	src/asm/80_data.asm	build
-ptagent	geom_conditional	0x003D0F66	26	src/asm/80_data.asm	build
-ptagent	geom_conditional.hd / geom_conditional.hd343	0x003D0F80	33	src/asm/80_data.asm	build
-ptagent	geom_conditional.post_geom	0x003D0FA1	31	src/asm/80_data.asm	build
-ptagent	geom_conditional.skip_override	0x003D0FC0	8	src/asm/80_data.asm	build
-ptagent	saved_ret_geom	0x003D0FC8	4	src/asm/80_data.asm	build
-ptagent	saved_param1	0x003D0FCC	4	src/asm/80_data.asm	build
-ptagent	constants_vec23_2x	0x003D0FD0	32	src/asm/80_data.asm	build
-ptagent	install_render_skip_hook	0x003D0FF0	57	src/asm/80_data.asm	build
-ptagent	render_skip_gate	0x003D1029	58	src/asm/80_data.asm	build
-ptagent	render_skip_gate.no_reset	0x003D1063	15	src/asm/80_data.asm	build
-ptagent	render_skip_gate.render	0x003D1072	5	src/asm/80_data.asm	build
-ptagent	render_skip_gate.skip	0x003D1077	5	src/asm/80_data.asm	build
-ptagent	render_skip_counter	0x003D107C	4	src/asm/80_data.asm	build
-ptagent	dev_overlay	0x003D1080	8		unattributed
-ptagent	vis_devwait	0x003D1088	8		unattributed
-ptagent	ld_bot_devwait	0x003D1090	8		unattributed
-ptagent	w3_devwait	0x003D1098	8		unattributed
-ptagent	w10_devwait	0x003D10A0	8		unattributed
-ptagent	ld_vbl_devwait	0x003D10A8	8		unattributed
-ptagent	lim_devwait	0x003D10B0	8		unattributed
-ptagent	ld_slp_devwait	0x003D10B8	8		unattributed
-ptagent	dev_present	0x003D10C0	8		unattributed
-ptagent	dev_input	0x003D10C8	8		unattributed
-ptagent	tl_ipout_dev	0x003D10D0	8		unattributed
-ptagent	tl_udpin_dev	0x003D10D8	8		unattributed
-ptagent	tl_dc_dip_dev	0x003D10E0	8		unattributed
-ptagent	tl_dc_dv_dev	0x003D10E8	8		unattributed
-ptagent	nm_wrap_pre	0x003D10F0	8		unattributed
-ptagent	nm_wrap_post	0x003D10F8	8		unattributed
-ptagent	nm_rwrap_pre	0x003D1100	8		unattributed
-ptagent	nm_rwrap_post	0x003D1108	8		unattributed
-ptagent	rt74_frame_dev	0x003D1110	8		unattributed
-ptagent	rt74_site_dev	0x003D1118	8		unattributed
-ptagent	rt74_rt_dev	0x003D1120	8		unattributed
-ptagent	rt74_tex_dev	0x003D1128	8		unattributed
-ptagent	rt74_srt_dev	0x003D1130	8		unattributed
-ptagent	alignment / reserved gap	0x003D1138	3784		unattributed
+ptagent	crash_filter.rl	0x003D05E9	15	src/asm/70_crash.asm	crash
+ptagent	crash_filter.norl	0x003D05F8	1	src/asm/70_crash.asm	crash
+ptagent	crash_filter.x	0x003D05F9	6	src/asm/70_crash.asm	crash
+ptagent	dump_dwords	0x003D05FF	3	src/asm/70_crash.asm	crash
+ptagent	dump_dwords.l	0x003D0602	27	src/asm/70_crash.asm	crash
+ptagent	dump_dwords.nol	0x003D061D	23	src/asm/70_crash.asm	crash
+ptagent	dump_dwords.bad	0x003D0634	7	src/asm/70_crash.asm	crash
+ptagent	dump_dwords.n	0x003D063B	6	src/asm/70_crash.asm	crash
+ptagent	dump_dwords.d	0x003D0641	2	src/asm/70_crash.asm	crash
+ptagent	addr_ok	0x003D0643	46	src/asm/70_crash.asm	crash
+ptagent	addr_ok.ok	0x003D0671	5	src/asm/70_crash.asm	crash
+ptagent	addr_ok.no	0x003D0676	5	src/asm/70_crash.asm	crash
+ptagent	crlf	0x003D067B	7	src/asm/70_crash.asm	crash
+ptagent	put_kv	0x003D0682	11	src/asm/70_crash.asm	crash
+ptagent	put_mod_state	0x003D068D	265	src/asm/70_crash.asm	crash
+ptagent	put_breadcrumbs	0x003D0796	27	src/asm/70_crash.asm	crash
+ptagent	put_breadcrumbs.full	0x003D07B1	2	src/asm/70_crash.asm	crash
+ptagent	put_breadcrumbs.l	0x003D07B3	41	src/asm/70_crash.asm	crash
+ptagent	put_breadcrumbs.nm	0x003D07DC	51	src/asm/70_crash.asm	crash
+ptagent	put_breadcrumbs.x	0x003D080F	1	src/asm/70_crash.asm	crash
+ptagent	debug_log_write	0x003D0810	55	src/asm/70_crash.asm	crash
+ptagent	debug_log_write.x	0x003D0847	2	src/asm/70_crash.asm	crash
+ptagent	write_buf_file	0x003D0849	28	src/asm/70_crash.asm	crash
+ptagent	write_buf_file.nf	0x003D0865	31	src/asm/70_crash.asm	crash
+ptagent	ptr_MmIsAddressValid	0x003D0884	4	src/asm/70_crash.asm	crash
+ptagent	g_crash_buf	0x003D0888	4	src/asm/70_crash.asm	crash
+ptagent	g_in_crash	0x003D088C	4	src/asm/70_crash.asm	crash
+ptagent	g_debug_log	0x003D0890	4	src/asm/70_crash.asm	crash
+ptagent	g_cr_rec	0x003D0894	4	src/asm/70_crash.asm	crash
+ptagent	g_cr_ctx	0x003D0898	4	src/asm/70_crash.asm	crash
+ptagent	g_bc_next	0x003D089C	4	src/asm/70_crash.asm	crash
+ptagent	g_bc	0x003D08A0	512	src/asm/70_crash.asm	crash
+ptagent	cr_regnames	0x003D0AA0	48	src/asm/70_crash.asm	crash
+ptagent	bc_names	0x003D0AD0	64	src/asm/70_crash.asm	crash
+ptagent	s_bc7	0x003D0B10	16	src/asm/70_crash.asm	crash
+ptagent	s_bc8	0x003D0B20	7	src/asm/70_crash.asm	crash
+ptagent	s_bc9	0x003D0B27	16	src/asm/70_crash.asm	crash
+ptagent	s_bc10	0x003D0B37	16	src/asm/70_crash.asm	crash
+ptagent	s_bc11	0x003D0B47	15	src/asm/70_crash.asm	crash
+ptagent	s_bc12	0x003D0B56	39	src/asm/70_crash.asm	crash
+ptagent	s_bcfs	0x003D0B7D	25	src/asm/70_crash.asm	crash
+ptagent	s_bcdm	0x003D0B96	42	src/asm/70_crash.asm	crash
+ptagent	s_bcini	0x003D0BC0	36	src/asm/70_crash.asm	crash
+ptagent	s_bc0	0x003D0BE4	2	src/asm/70_crash.asm	crash
+ptagent	s_bc1	0x003D0BE6	21	src/asm/70_crash.asm	crash
+ptagent	s_bc2	0x003D0BFB	21	src/asm/70_crash.asm	crash
+ptagent	s_bc3	0x003D0C10	23	src/asm/70_crash.asm	crash
+ptagent	s_bc4	0x003D0C27	19	src/asm/70_crash.asm	crash
+ptagent	s_bc5	0x003D0C3A	16	src/asm/70_crash.asm	crash
+ptagent	s_bc6	0x003D0C4A	18	src/asm/70_crash.asm	crash
+ptagent	s_r_edi	0x003D0C5C	5	src/asm/70_crash.asm	crash
+ptagent	s_r_esi	0x003D0C61	6	src/asm/70_crash.asm	crash
+ptagent	s_r_ebx	0x003D0C67	6	src/asm/70_crash.asm	crash
+ptagent	s_r_edx	0x003D0C6D	6	src/asm/70_crash.asm	crash
+ptagent	s_r_ecx	0x003D0C73	6	src/asm/70_crash.asm	crash
+ptagent	s_r_eax	0x003D0C79	6	src/asm/70_crash.asm	crash
+ptagent	s_r_ebp	0x003D0C7F	7	src/asm/70_crash.asm	crash
+ptagent	s_r_eip	0x003D0C86	6	src/asm/70_crash.asm	crash
+ptagent	s_r_cs	0x003D0C8C	5	src/asm/70_crash.asm	crash
+ptagent	s_r_efl	0x003D0C91	6	src/asm/70_crash.asm	crash
+ptagent	s_r_esp	0x003D0C97	6	src/asm/70_crash.asm	crash
+ptagent	s_r_ss	0x003D0C9D	5	src/asm/70_crash.asm	crash
+ptagent	s_cr_head	0x003D0CA2	35	src/asm/70_crash.asm	crash
+ptagent	s_dbg_head	0x003D0CC5	35	src/asm/70_crash.asm	crash
+ptagent	s_cr_code	0x003D0CE8	11	src/asm/70_crash.asm	crash
+ptagent	s_cr_addr	0x003D0CF3	10	src/asm/70_crash.asm	crash
+ptagent	s_cr_info	0x003D0CFD	7	src/asm/70_crash.asm	crash
+ptagent	s_cr_inmod	0x003D0D04	53	src/asm/70_crash.asm	crash
+ptagent	s_cr_ingame	0x003D0D39	22	src/asm/70_crash.asm	crash
+ptagent	s_cr_codeb	0x003D0D4F	14	src/asm/70_crash.asm	crash
+ptagent	s_cr_stack	0x003D0D5D	7	src/asm/70_crash.asm	crash
+ptagent	s_cr_ctx	0x003D0D64	13	src/asm/70_crash.asm	crash
+ptagent	s_cr_state	0x003D0D71	13	src/asm/70_crash.asm	crash
+ptagent	s_cr_bc	0x003D0D7E	40	src/asm/70_crash.asm	crash
+ptagent	s_k_mode	0x003D0DA6	6	src/asm/70_crash.asm	crash
+ptagent	s_k_ms	0x003D0DAC	5	src/asm/70_crash.asm	crash
+ptagent	s_k_seam	0x003D0DB1	7	src/asm/70_crash.asm	crash
+ptagent	s_k_bb	0x003D0DB8	5	src/asm/70_crash.asm	crash
+ptagent	s_k_phys	0x003D0DBD	9	src/asm/70_crash.asm	crash
+ptagent	s_k_pool	0x003D0DC6	12	src/asm/70_crash.asm	crash
+ptagent	s_k_live	0x003D0DD2	7	src/asm/70_crash.asm	crash
+ptagent	s_k_kern	0x003D0DD9	14	src/asm/70_crash.asm	crash
+ptagent	s_k_resolve	0x003D0DE7	12	src/asm/70_crash.asm	crash
+ptagent	s_k_resolves	0x003D0DF3	11	src/asm/70_crash.asm	crash
+ptagent	s_k_map	0x003D0DFE	11	src/asm/70_crash.asm	crash
+ptagent	s_k_frame	0x003D0E09	8	src/asm/70_crash.asm	crash
+ptagent	s_k_switches	0x003D0E11	11	src/asm/70_crash.asm	crash
+ptagent	s_k_hr	0x003D0E1C	10	src/asm/70_crash.asm	crash
+ptagent	s_k_loading	0x003D0E26	10	src/asm/70_crash.asm	crash
+ptagent	s_crash_path	0x003D0E30	17	src/asm/70_crash.asm	crash
+ptagent	s_debug_path	0x003D0E41	19	src/asm/70_crash.asm	crash
+ptagent	ptr_HalWriteSMBusValue	0x003D0E54	4	src/asm/80_data.asm	build
+ptagent	ptr_MmAllocateContiguous	0x003D0E58	4	src/asm/80_data.asm	build
+ptagent	ptr_HalReturnToFirmware	0x003D0E5C	4	src/asm/80_data.asm	build
+ptagent	ptr_MmQueryStatistics	0x003D0E60	4	src/asm/80_data.asm	build
+ptagent	static_patch_mismatches	0x003D0E64	4	src/asm/80_data.asm	build
+ptagent	saved_bounds_0	0x003D0E68	4	src/asm/80_data.asm	build
+ptagent	saved_bounds_1	0x003D0E6C	4	src/asm/80_data.asm	build
+ptagent	postgame_saved_bounds_0	0x003D0E70	4	src/asm/80_data.asm	build
+ptagent	postgame_saved_bounds_1	0x003D0E74	4	src/asm/80_data.asm	build
+ptagent	element_saved_bounds_0	0x003D0E78	4	src/asm/80_data.asm	build
+ptagent	element_saved_bounds_1	0x003D0E7C	4	src/asm/80_data.asm	build
+ptagent	element_return_addr	0x003D0E80	4	src/asm/80_data.asm	build
+ptagent	element_return_value	0x003D0E84	4	src/asm/80_data.asm	build
+ptagent	meter_saved_bounds_0	0x003D0E88	4	src/asm/80_data.asm	build
+ptagent	meter_saved_bounds_1	0x003D0E8C	4	src/asm/80_data.asm	build
+ptagent	meter_return_addr	0x003D0E90	4	src/asm/80_data.asm	build
+ptagent	meter_return_value	0x003D0E94	4	src/asm/80_data.asm	build
+ptagent	loading_wrapper_ret	0x003D0E98	4	src/asm/80_data.asm	build
+ptagent	loading_saved_bounds_0	0x003D0E9C	4	src/asm/80_data.asm	build
+ptagent	loading_saved_bounds_1	0x003D0EA0	4	src/asm/80_data.asm	build
+ptagent	scale_factor	0x003D0EA4	4	src/asm/80_data.asm	build
+ptagent	scale_x	0x003D0EA8	4	src/asm/80_data.asm	build
+ptagent	x_offset	0x003D0EAC	4	src/asm/80_data.asm	build
+ptagent	scaled_title_bounds	0x003D0EB0	8	src/asm/80_data.asm	build
+ptagent	loading_scale	0x003D0EB8	4	src/asm/80_data.asm	build
+ptagent	loading_x_off	0x003D0EBC	4	src/asm/80_data.asm	build
+ptagent	viewport_scaled	0x003D0EC0	24	src/asm/80_data.asm	build
+ptagent	viewport_sniper	0x003D0ED8	24	src/asm/80_data.asm	build
+ptagent	viewport_sniper_numbers	0x003D0EF0	24	src/asm/80_data.asm	build
+ptagent	viewport_loading	0x003D0F08	24	src/asm/80_data.asm	build
+ptagent	viewport_full	0x003D0F20	24	src/asm/80_data.asm	build
+ptagent	install_geometry_wrapper	0x003D0F38	42	src/asm/80_data.asm	build
+ptagent	geom_conditional	0x003D0F62	26	src/asm/80_data.asm	build
+ptagent	geom_conditional.hd / geom_conditional.hd343	0x003D0F7C	33	src/asm/80_data.asm	build
+ptagent	geom_conditional.post_geom	0x003D0F9D	31	src/asm/80_data.asm	build
+ptagent	geom_conditional.skip_override	0x003D0FBC	8	src/asm/80_data.asm	build
+ptagent	saved_ret_geom	0x003D0FC4	4	src/asm/80_data.asm	build
+ptagent	saved_param1	0x003D0FC8	4	src/asm/80_data.asm	build
+ptagent	constants_vec23_2x	0x003D0FCC	32	src/asm/80_data.asm	build
+ptagent	install_render_skip_hook	0x003D0FEC	57	src/asm/80_data.asm	build
+ptagent	render_skip_gate	0x003D1025	58	src/asm/80_data.asm	build
+ptagent	render_skip_gate.no_reset	0x003D105F	15	src/asm/80_data.asm	build
+ptagent	render_skip_gate.render	0x003D106E	5	src/asm/80_data.asm	build
+ptagent	render_skip_gate.skip	0x003D1073	5	src/asm/80_data.asm	build
+ptagent	render_skip_counter	0x003D1078	4	src/asm/80_data.asm	build
+ptagent	dev_overlay	0x003D107C	8		unattributed
+ptagent	vis_devwait	0x003D1084	8		unattributed
+ptagent	ld_bot_devwait	0x003D108C	8		unattributed
+ptagent	w3_devwait	0x003D1094	8		unattributed
+ptagent	w10_devwait	0x003D109C	8		unattributed
+ptagent	ld_vbl_devwait	0x003D10A4	8		unattributed
+ptagent	lim_devwait	0x003D10AC	8		unattributed
+ptagent	ld_slp_devwait	0x003D10B4	8		unattributed
+ptagent	dev_present	0x003D10BC	8		unattributed
+ptagent	dev_input	0x003D10C4	8		unattributed
+ptagent	tl_ipout_dev	0x003D10CC	8		unattributed
+ptagent	tl_udpin_dev	0x003D10D4	8		unattributed
+ptagent	tl_dc_dip_dev	0x003D10DC	8		unattributed
+ptagent	tl_dc_dv_dev	0x003D10E4	8		unattributed
+ptagent	nm_wrap_pre	0x003D10EC	8		unattributed
+ptagent	nm_wrap_post	0x003D10F4	8		unattributed
+ptagent	nm_rwrap_pre	0x003D10FC	8		unattributed
+ptagent	nm_rwrap_post	0x003D1104	8		unattributed
+ptagent	rt74_frame_dev	0x003D110C	8		unattributed
+ptagent	rt74_site_dev	0x003D1114	8		unattributed
+ptagent	rt74_rt_dev	0x003D111C	8		unattributed
+ptagent	rt74_tex_dev	0x003D1124	8		unattributed
+ptagent	rt74_srt_dev	0x003D112C	8		unattributed
+ptagent	alignment / reserved gap	0x003D1134	3788		unattributed
 ptagent	slw_nop	0x003D2000	1		unattributed
 ptagent	fa_pre	0x003D2001	90		unattributed
 ptagent	fa_post	0x003D205B	95		unattributed
@@ -22182,11 +22182,11 @@ ptagent	ss_poll	0x00409444	180	src/shotfs.c	filesystem
 ptagent	hg_boot	0x004094F8	1125	src/dev/hang.c	crash
 ptagent	hg_tick	0x0040995D	179	src/dev/hang.c	crash
 ptagent	hg_planned	0x00409A10	44	src/dev/hang.c	crash
-ptagent	hg_crashed	0x00409A3C	44	src/dev/hang.c	crash
-ptagent	hg_stop	0x00409A68	88	src/dev/hang.c	crash
-ptagent	telem_input	0x00409AC0	784	src/dev/telem.c	dev
-ptagent	telem_crash_send	0x00409DD0	352	src/dev/telem.c	dev
-ptagent	telem_relaunch_arm	0x00409F30	128	src/dev/telem.c	dev
+ptagent	hg_crashed	0x00409A3C	69	src/dev/hang.c	crash
+ptagent	hg_stop	0x00409A81	95	src/dev/hang.c	crash
+ptagent	telem_input	0x00409AE0	784	src/dev/telem.c	dev
+ptagent	telem_crash_send	0x00409DF0	352	src/dev/telem.c	dev
+ptagent	telem_relaunch_arm	0x00409F50	96	src/dev/telem.c	dev
 ptagent	telem_dpc_cmd	0x00409FB0	448	src/dev/telem.c	dev
 ptagent	cbsp_selftest	0x0040A170	1360	src/dev/telem.c	dev
 ptagent	nm_acc	0x0040A6C0	112	src/dev/telem.c	dev

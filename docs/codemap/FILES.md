@@ -52,7 +52,7 @@
   f_open, f_write, f_read, f_close, gpu_idle, dbg_present_tick, pad_held_mask, shot_combo_mask, shot_opt_saved, input_update_hook, cap_build_text, take_screenshot, shot_fail, cap_line, ini_fail, occ_dump_write, shot_gpu_copy, put_dec4_a, put_hex8_a, ini_save, ini_load, ini_extra_load, ini_num_key, str_copy, put_dec_a, put_dec_w, put_str_w, dev_boot
 - `src/asm/61_stats.asm` (1400 lines): ---------------------------------------------------------------------------
   stats_tick, mem_query, st_tag_unc, st_tag_tears, st_ms10, st_tags_dbg, stats_build, stats_seam_line, st_wrap, stats_gpu_lines, put_tenths_w, stats_opts_line, nv2a_mhz, put_us_ms_w, put_mb_w, put_hex_w, dbg_draw_overlay
-- `src/asm/70_crash.asm` (586 lines): PART 5  CRASH LOG
+- `src/asm/70_crash.asm` (580 lines): PART 5  CRASH LOG
   crash_init, kexport, bc_add, crash_filter, dump_dwords, addr_ok, crlf, put_kv, put_mod_state, put_breadcrumbs, debug_log_write, write_buf_file
 - `src/asm/80_data.asm` (322 lines): PART 6  DATA
   install_geometry_wrapper, geom_conditional, install_render_skip_hook, render_skip_gate, fr_asm_guards_end

@@ -304,14 +304,14 @@ crash_init	label	src/asm/70_crash.asm	61	crash_filter as XAPI's top-level except
 kexport	label	src/asm/70_crash.asm	77	kexport: ECX = kernel ordinal -> EAX = address (0 if out of range)
 bc_add	label	src/asm/70_crash.asm	99	bc_add: EAX = code, EDX = v1, ECX = v2 (all preserved)
 crash_filter	label	src/asm/70_crash.asm	119	crash_filter(EXCEPTION_POINTERS *p) stdcall -> 0 (continue search)
-dump_dwords	label	src/asm/70_crash.asm	277	for readable pages (MmIsAddressValid)
-addr_ok	label	src/asm/70_crash.asm	312	addr_ok: ESI = address -> CF=1 if the dword is not readable
-crlf	label	src/asm/70_crash.asm	344	Append CR LF at EDI.
-put_kv	label	src/asm/70_crash.asm	350	"one ""name=value"" pair: ESI name, EAX value (hex)"
-put_mod_state	label	src/asm/70_crash.asm	357	state as name=value pairs.
-put_breadcrumbs	label	src/asm/70_crash.asm	413	Crash log section: the breadcrumb ring, oldest first.
-debug_log_write	label	src/asm/70_crash.asm	457	debug_log_write: D:\debug.log = mod state + breadcrumbs (four-slot history)
-write_buf_file	label	src/asm/70_crash.asm	476	log in place (no truncation, marker line INCOMPLETE -> OK len crc, padded to EDX) and does no file call when one was in flight.
+dump_dwords	label	src/asm/70_crash.asm	271	for readable pages (MmIsAddressValid)
+addr_ok	label	src/asm/70_crash.asm	306	addr_ok: ESI = address -> CF=1 if the dword is not readable
+crlf	label	src/asm/70_crash.asm	338	Append CR LF at EDI.
+put_kv	label	src/asm/70_crash.asm	344	"one ""name=value"" pair: ESI name, EAX value (hex)"
+put_mod_state	label	src/asm/70_crash.asm	351	state as name=value pairs.
+put_breadcrumbs	label	src/asm/70_crash.asm	407	Crash log section: the breadcrumb ring, oldest first.
+debug_log_write	label	src/asm/70_crash.asm	451	debug_log_write: D:\debug.log = mod state + breadcrumbs (four-slot history)
+write_buf_file	label	src/asm/70_crash.asm	470	log in place (no truncation, marker line INCOMPLETE -> OK len crc, padded to EDX) and does no file call when one was in flight.
 install_geometry_wrapper	label	src/asm/80_data.asm	136	Installer
 geom_conditional	label	src/asm/80_data.asm	162	Wrapper
 install_render_skip_hook	label	src/asm/80_data.asm	229	(the scope text overlay) in split screen.
