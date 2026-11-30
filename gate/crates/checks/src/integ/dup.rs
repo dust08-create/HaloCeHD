@@ -12,8 +12,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use codemap::index::{Index, Kind, Sym};
-use sha2::{Digest, Sha256};
 use codemap::reports::normalized_body;
+use sha2::{Digest, Sha256};
 
 use super::{Ctx, Outcome};
 
@@ -161,7 +161,10 @@ mod tests {
 
     #[test]
     fn same_body_over_other_parameter_types_is_not_a_duplicate() {
-        let t = repo("dup-types", "static float minf(float a, float b) { return a < b ? a : b; }\nstatic unsigned min_u(unsigned a, unsigned b) { return a < b ? a : b; }\n");
+        let t = repo(
+            "dup-types",
+            "static float minf(float a, float b) { return a < b ? a : b; }\nstatic unsigned min_u(unsigned a, unsigned b) { return a < b ? a : b; }\n",
+        );
         assert_eq!(rows(&t).len(), 0, "{:?}", rows(&t));
         t.put("src/core.c", "static unsigned min_a(unsigned a, unsigned b) { return a < b ? a : b; }\nstatic unsigned min_b(unsigned lo, unsigned hi) { return lo < hi ? lo : hi; }\nstatic unsigned min_c(unsigned a, unsigned b) { return a < b ? a : b; }\n");
         let Outcome::Fail(f) = judge(&t) else { panic!("the same types and body must FAIL") };
