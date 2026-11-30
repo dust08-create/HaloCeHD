@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """test_shd_camo_arm.py - tools/measure/shd_camo_arm_job_082.py (#82) without a console: argparse (the exact job args; the 079-camoon2 run died on an unknown
---quick), --dry-run, the camo grant / refresh logic and the arm flow against a FakeConsole whose memory holds a player table, a unit and the g_camo_* bytes,
-the verdict rules, and the picture analysis on synthetic images. Plain unittest."""
-import io, json, os, struct, sys, tempfile, unittest, unittest.mock
+--quick), --dry-run, the camo grant logic and the arm flow against a FakeConsole, the verdict rules, partial results after a failure, and the picture analysis on
+synthetic images. The fake draws camo ONLY after a cm_req (a field write never gives camo, D-proc-75) and decays the amount inside waitp while the game ticks. Plain unittest."""
+import io, json, os, shutil, struct, sys, tempfile, unittest, unittest.mock
 from contextlib import redirect_stdout
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, 'tools', 'measure'))
@@ -14,47 +14,54 @@ try:
 except ImportError:
     np = None
 J.SAMPLE_NAP = 0
-JOB_ARGS =['t086a', '--tag', 'camoarm', '--scene', 'b30_battle', '--reps', '3']        # the shape of agent/jobs/082-*.json
+JOB_ARGS = ['t086a', '--tag', 'camoarm', '--scene', 'b30_battle', '--reps', '3']        # the shape of agent/jobs/082-*.json
 
 
 class FakeConsole:
-    """memory + the cm_req switch; stock arms and batch arms both 'draw' camo while the unit fields are set and the amount is > 0"""
+    """memory + the cm_req switch. engaged = set by a cm_req that turns the camo on, cleared by one that turns it off. Drawn (g_camo_*) = engaged and flags 0x10 and
+    amount > 0.5. poke_addr (a direct field write) is recorded in field_writes and never engages. While panning waitp decays the amount."""
     PL, OB, PT, OT, UNIT = 0x400000, 0x410000, 0x420000, 0x430000, 0x440000
-    def __init__(s, decay=False, never_present=False, batch_dem=0, ft_batch=10.0):
-        s.m = {}; s.cm_on = 0; s.cfgname = 'stock'; s.presents = 0; s.shots = []; s.log = []; s.decay = decay; s.never_present = never_present
-        s.batch_dem, s.ft_batch = batch_dem, ft_batch; s.mm = [0] * 31; s.shb = [0] * 21; s.stale_on = False
-        s.w32(s.PL, 0); s.w32(s.PL, s.PT); s.w32(s.OB, s.OT)
-        s.w32(J.A_PLAYERS, s.PL); s.w32(J.A_OBJECTS, s.OB); s.w32(s.PL + 0x34, s.PT); s.w32(s.OB + 0x34, s.OT)
-        s.m[s.PT] = 1; s.w32(s.PT + 0x34, 0x00010003); s.w32(s.OT + 3 * 12 + 8, s.UNIT)
+    def __init__(s, decay=False, never_present=False, batch_dem=0, ft_batch=10.0, unit_after=0, fail_at=None, crashes=()):
+        s.m = {}; s.cm_on = 0; s.engaged = False; s.cfgname = 'stock'; s.presents = 0; s.shots = []; s.log = []; s.decay = decay; s.never_present = never_present
+        s.batch_dem, s.ft_batch, s.unit_after, s.fail_at, s.crashes = batch_dem, ft_batch, unit_after, fail_at, list(crashes); s.mm = [0] * 31; s.shb = [0] * 21
+        s.panning = False; s.field_writes = []; s.finished = False
+        s.w32(J.A_PLAYERS, s.PL); s.w32(J.A_OBJECTS, s.OB); s.w32(s.PL + 0x34, s.PT); s.w32(s.OB + 0x34, s.OT); s.m[s.PT] = 1; s.w32(s.OT + 3 * 12 + 8, s.UNIT)
+        s.w32(s.PT + 0x34, 0x00010003 if not unit_after else 0xFFFFFFFF)
     def w32(s, a, v): s.m.update({a + i: b for i, b in enumerate(struct.pack('<I', v))})
+    def r32(s, a): return int.from_bytes(bytes(s.m.get(a + i, 0) for i in range(4)), 'little')
+    def amount(s): return struct.unpack('<f', struct.pack('<I', s.r32(s.UNIT + J.U_AMOUNT)))[0]
+    def setf(s, v): s.w32(s.UNIT + J.U_AMOUNT, struct.unpack('<I', struct.pack('<f', v))[0])
     def setup(s, hooks=None):
         h = hooks or {}; h['pre_pan']()
-        if s.decay and s.cm_on: s.poke_addr(s.UNIT + J.U_AMOUNT, struct.pack('<f', 0.05).hex())          # what #79 saw across the pan
+        s.panning = True; s.waitp(45); s.panning = False                            # the pan: the game ticks, a decay (if the fake has one) happens here
         h['post_pan'](); h['post_settle'](); return {'fake': True}
     def peek(s, a, n):
-        if a == J.A_CAMO: return s.camo_bytes()
+        if a == J.A_CAMO:
+            drawn = s.engaged and bool(s.r32(s.UNIT + J.U_FLAGS) & 0x10) and s.amount() > 0.5 and not s.never_present
+            return bytes([int(drawn), int(drawn), 0]) + struct.pack('<I', 1 if drawn else 0)
         return bytes(s.m.get(a + i, 0) for i in range(n))
-    def camo_bytes(s):
-        fl = int.from_bytes(bytes(s.m.get(s.UNIT + J.U_FLAGS + i, 0) for i in range(4)), 'little'); am = struct.unpack('<f', bytes(s.m.get(s.UNIT + J.U_AMOUNT + i, 0) for i in range(4)))[0]
-        drawn = bool(fl & 0x10) and am > 0.5 and not s.never_present
-        return bytes([int(drawn), int(drawn), 0]) + struct.pack('<I', 1 if drawn else 0)
     def peek_sym(s, sym, n): return struct.pack('<I', s.cm_on)
     def poke_addr(s, a, hx):
+        s.field_writes.append(a)
         for i, b in enumerate(bytes.fromhex(hx)): s.m[a + i] = b
     def poke(s, sym, hx):
         s.log.append((sym, hx))
         if sym == 'OCC_cm_req':
-            s.cm_on ^= 1; s.w32(s.UNIT + J.U_FLAGS, 0x851 if s.cm_on else 0x841); s.poke_addr(s.UNIT + J.U_AMOUNT, struct.pack('<f', 1.0 if s.cm_on else 0.0).hex())
-            if s.stale_on and False: pass
+            if s.r32(s.PT + 0x34) == 0xFFFFFFFF: return                              # no unit: Halo's cm_frame drops the request
+            s.cm_on ^= 1; s.engaged = bool(s.cm_on); s.w32(s.UNIT + J.U_FLAGS, 0x851 if s.cm_on else 0x841); s.setf(1.0 if s.cm_on else 0.0)
     def waitp(s, n):
         s.presents += n; b = s.cfgname == 'batch'
+        if s.unit_after and s.presents >= s.unit_after: s.w32(s.PT + 0x34, 0x00010003)
+        if s.decay and s.panning and s.engaged: s.setf(0.05)
         s.mm[0] += n * b; s.mm[8] += n * b; s.mm[2] += s.batch_dem * b; s.shb[0] += n * b; s.shb[1] += n * (not b); return n
     def cfg(s, kind, a): s.cfgname = kind
     def ctr(s): return {'mm': list(s.mm), 'shb': list(s.shb)}
     def frame_time(s, sec): ms = s.ft_batch if s.cfgname == 'batch' else 10.0; return {'ms': ms, 'ms_per_present': ms, 'ms_src': 'fake'}
-    def shot(s, name): s.shots.append(name); return 'shots/%s.png' % name
+    def shot(s, name):
+        if name == s.fail_at: raise RuntimeError('shot failed (fake)')
+        s.shots.append(name); return 'shots/%s.png' % name
     def diff_px(s, ra, rb): return 5000
-    def finish(s, cm_wait): return {'crashes': []}
+    def finish(s, cm_wait): s.finished = True; return {'crashes': s.crashes}
 
 
 def args(*extra): return J.build_parser().parse_args(JOB_ARGS + list(extra))
@@ -78,17 +85,26 @@ class Parse(unittest.TestCase):
 
 
 class Camo(unittest.TestCase):
-    def test_unit_found_and_grant_by_toggle(s):
+    def test_unit_found_and_grant_by_toggle_only(s):
         f = FakeConsole(); a = args(); s.assertEqual(J.unit_addr(f), f.UNIT); s.assertFalse(J.camo_state(f)['on'])
-        how, st = J.grant(f, a); s.assertEqual(how, 'toggle_on'); s.assertTrue(st['on']); s.assertEqual(f.cm_on, 1)
-    def test_refresh_rewrites_a_decayed_amount_and_keeps_a_good_one(s):
-        f = FakeConsole(); a = args(); J.grant(f, a); s.assertEqual(J.grant(f, a)[0], 'kept')
-        f.poke_addr(f.UNIT + J.U_AMOUNT, struct.pack('<f', 0.05).hex()); how, st = J.grant(f, a); s.assertEqual(how, 'amount'); s.assertAlmostEqual(st['amount'], 1.0)
+        how, st = J.grant(f, a); s.assertEqual(how, 'toggle_on'); s.assertTrue(st['on']); s.assertEqual(f.cm_on, 1); s.assertEqual(f.field_writes, [])
+    def test_a_good_amount_is_kept(s):
+        f = FakeConsole(); a = args(); J.grant(f, a); s.assertEqual(J.grant(f, a)[0], 'kept'); s.assertEqual(f.field_writes, [])
+    def test_a_decayed_amount_is_flagged_and_retoggled_never_written(s):
+        f = FakeConsole(decay=True); a = args(); J.grant(f, a); f.panning = True; f.waitp(5); f.panning = False      # decays inside waitp while the pan ticks: flags on, amount 0.05, not drawn
+        s.assertAlmostEqual(f.amount(), 0.05, places=3); s.assertFalse(J.camo_seen(J.camo_sample(f, 2)))
+        n = len(f.log); how, st = J.grant(f, a)
+        s.assertEqual(how, 'decayed'); s.assertAlmostEqual(st['amount'], 1.0); s.assertEqual(f.field_writes, [])
+        s.assertEqual(len([x for x in f.log[n:] if x[0] == 'OCC_cm_req']), 2); s.assertTrue(J.camo_seen(J.camo_sample(f, 2)))
+    def test_a_field_write_alone_never_draws(s):
+        f = FakeConsole(); f.w32(f.UNIT + J.U_FLAGS, 0x851); f.setf(1.0)
+        s.assertTrue(J.camo_state(f)['on']); s.assertFalse(J.camo_seen(J.camo_sample(f, 2)))
     def test_stale_switch_with_cleared_fields_toggles_off_then_on(s):
         f = FakeConsole(); a = args(); f.cm_on = 1                                  # switch says on, the unit has no camo (a reloaded pose)
         how, st = J.grant(f, a); s.assertEqual(how, 'toggle_off_on'); s.assertTrue(st['on'])
-    def test_sample_sees_the_draw(s):
-        f = FakeConsole(); J.grant(f, args()); sm = J.camo_sample(f, 3, 0); s.assertTrue(J.camo_seen(sm)); s.assertEqual(sm['max_count'], 1)
+    def test_wait_unit_waits_then_raises(s):
+        f = FakeConsole(unit_after=9); J.wait_unit(f); s.assertTrue(J.camo_state(f).get('unit'))
+        with s.assertRaises(RuntimeError): J.wait_unit(FakeConsole(unit_after=10 ** 9), tries=3)
 
 
 class Flow(unittest.TestCase):
@@ -97,7 +113,8 @@ class Flow(unittest.TestCase):
     def test_clean_run_passes_the_verdict(s):
         f, a, top, rc = s.run_flow(); s.assertEqual(rc, 0); s.assertEqual(len(top['rows']), 8)
         s.assertEqual(J.verdict(top, a), []); s.assertEqual(top['rows']['batch_0']['d']['mm_req'], top['rows']['batch_0']['d']['mm_rnd']); s.assertGreater(top['rows']['batch_0']['d']['mm_req'], 0)
-        s.assertFalse(top['rows']['ref_off']['camo_pre']['on'])
+        s.assertFalse(top['rows']['ref_off']['camo_pre']['on']); s.assertEqual(f.field_writes, [])
+        for r in top['rows'].values(): s.assertIn('camo_raw', r)
     def test_camo_never_queued_is_rc5_even_after_escalation(s):
         f, a, top, rc = s.run_flow(never_present=True); s.assertIn(J.RC_CAMO, [c for c, _ in J.verdict(top, a)]); s.assertIn('escalated', top['rows']['stock_0']['grant'])
     def test_demoted_batch_is_rc6(s):
@@ -108,38 +125,57 @@ class Flow(unittest.TestCase):
         f = FakeConsole(); f.diff_px = lambda ra, rb: 10; top, rc = J.run_arms(f, args(), log=lambda *x, **k: None); s.assertEqual(rc, J.RC_GATE); s.assertNotIn('batch_0', top['rows'])
     def test_crash_is_rc7(s):
         f, a, top, rc = s.run_flow(); s.assertEqual(J.verdict(top, a, ['crash_1.txt'])[0][0], J.RC_CRASH)
-    def test_main_traces_the_amount_through_toggle_pan_settle_and_passes(s):
-        import shutil
-        f = FakeConsole(decay=True)
-        with redirect_stdout(io.StringIO()) as o: rc = J.main(JOB_ARGS + ['--tag', 'unittest'], console=f, do_analyse=False)
+    def test_per_arm_see_through_below_the_floor_is_rc5(s):
+        f, a, top, rc = s.run_flow(); top['camo_px_arm'] = {'stock_0': 9000, 'batch_1': 10}; r = J.verdict(top, a); s.assertEqual([c for c, _ in r], [J.RC_CAMO]); s.assertIn('batch_1', r[0][1])
+    def test_pre_pan_not_engaged_is_rc5(s):
+        f, a, top, rc = s.run_flow(); top['pre_pan_engaged'] = False; s.assertEqual(J.verdict(top, a)[0][0], J.RC_CAMO)
+        top['pre_pan_engaged'] = True; top['pre_pan_camo_px'] = 3; s.assertEqual(J.verdict(top, a)[0][0], J.RC_CAMO)
+
+
+class Main(unittest.TestCase):
+    def go(s, *extra, **kw):
+        f = FakeConsole(**kw)
+        with redirect_stdout(io.StringIO()) as o: rc = J.main(JOB_ARGS + ['--tag', 'unittest'] + list(extra), console=f, do_analyse=False)
         out = [l for l in o.getvalue().splitlines() if l.startswith('out ')][0][4:]
-        try:
-            r = json.load(open(os.path.join(out, 'result.json'), encoding='utf-8'))
-            s.assertEqual(rc, 0, r.get('failures')); s.assertEqual([t['label'] for t in r['trace']], ['before_toggle', 'after_toggle', 'after_pan', 'after_settle'])
-            s.assertTrue(r['pre_pan_engaged']); s.assertEqual(f.shots[:2], ['pre_pan_camo_off', 'pre_pan_camo_on'])
-            s.assertAlmostEqual(r['trace'][1]['state']['amount'], 1.0); s.assertLess(r['trace'][2]['state']['amount'], 0.1)     # the fake decays during the pan: the trace shows where
-            s.assertTrue(all(row['camo_pre']['on'] for n, row in r['rows'].items() if row['camo']))
-        finally: shutil.rmtree(out, ignore_errors=True)
-    def test_decay_with_the_grant_refreshed_still_draws(s):
-        f, a, top, rc = s.run_flow(decay=True); s.assertEqual(J.verdict(top, a), [])
+        s.addCleanup(shutil.rmtree, out, True)
+        with open(os.path.join(out, 'result.json'), encoding='utf-8') as fh: return f, rc, json.load(fh)
+    def test_decay_during_the_pan_is_traced_and_the_arms_refresh_by_toggle(s):
+        f, rc, r = s.go(decay=True)
+        s.assertEqual(rc, 0, r.get('failures')); s.assertEqual([t['label'] for t in r['trace']], ['before_toggle', 'after_toggle', 'after_pan', 'after_settle'])
+        s.assertTrue(r['pre_pan_engaged']); s.assertEqual(f.shots[:2], ['pre_pan_camo_off', 'pre_pan_camo_on'])
+        s.assertAlmostEqual(r['trace'][1]['state']['amount'], 1.0, places=3); s.assertLess(r['trace'][2]['state']['amount'], 0.1)      # the fake decays during the pan: the trace shows where
+        s.assertEqual(f.field_writes, []); s.assertTrue(all(row['camo_pre']['on'] for row in r['rows'].values() if row['camo']))
+    def test_a_failure_mid_run_keeps_the_rows_and_the_result_file(s):
+        f, rc, r = s.go(fail_at='batch_0')
+        s.assertEqual(rc, J.RC_EXC); s.assertIn('stock_0', r['rows']); s.assertIn('batch_0', r['rows']); s.assertTrue(f.finished); s.assertIn('error', r)
+    def test_failure_plus_a_crash_file_does_not_lose_the_result(s):
+        f, rc, r = s.go(fail_at='ref_off', crashes=['crash_9.txt'])
+        s.assertEqual(rc, J.RC_EXC); s.assertEqual(r['crashes'], ['crash_9.txt']); s.assertIn('ref_off', r['rows']); s.assertNotIn('verdict_error', r)
+    def test_late_unit_is_waited_for_before_the_first_toggle(s):
+        f, rc, r = s.go(unit_after=6); s.assertEqual(rc, 0, r.get('failures')); s.assertTrue(r['pre_pan_engaged'])
 
 
 @unittest.skipIf(np is None, 'numpy / Pillow missing')
 class Pics(unittest.TestCase):
-    def test_analyse_iou_and_camo_mask(s):
+    def test_analyse_iou_camo_mask_per_arm_and_pre_pan(s):
         with tempfile.TemporaryDirectory() as d:
             os.makedirs(os.path.join(d, 'shots')); a = args('--mask-top', '10'); rows = {}
-            def img(name, shadow=None, camo=False):
+            def img(name, shadow=None, camo=False, row=True):
                 x = np.full((100, 100), 200, 'uint8')
                 if shadow: x[40:60, shadow:shadow + 20] = 100
                 if camo: x[70:100, 0:50] = 30
-                Image.fromarray(x).save(os.path.join(d, 'shots', name + '.png')); rows[name] = {'shot': 'shots/%s.png' % name, 'camo': True}
+                Image.fromarray(x).save(os.path.join(d, 'shots', name + '.png'))
+                if row: rows[name] = {'shot': 'shots/%s.png' % name, 'camo': True}
             img('ref_off'); rows['ref_off']['camo'] = False; img('off', None, True)
             for i in range(3): img('stock_%d' % i, 20, True); img('batch_%d' % i, 20, True)
-            top = J.analyse(d, {'rows': rows}, a)
-            s.assertEqual(top['iou']['control'], 1.0); s.assertEqual(top['iou']['test'], 1.0); s.assertGreater(top['camo_px'], 1000)
+            img('pre_pan_camo_off', row=False); img('pre_pan_camo_on', camo=True, row=False)
+            t = {'rows': rows, 'pre_pan_shot_off': 'shots/pre_pan_camo_off.png', 'pre_pan_shot_on': 'shots/pre_pan_camo_on.png'}
+            top = J.analyse(d, t, a)
+            s.assertEqual(top['iou']['control'], 1.0); s.assertEqual(top['iou']['test'], 1.0); s.assertGreater(top['camo_px'], 1000); s.assertGreater(top['pre_pan_camo_px'], 1000)
+            s.assertEqual(sorted(top['camo_px_arm']), ['batch_0', 'batch_1', 'batch_2', 'stock_0', 'stock_1', 'stock_2']); s.assertTrue(all(v > 1000 for v in top['camo_px_arm'].values()))
             s.assertTrue(os.path.isfile(os.path.join(d, 'pics', 'batch_camo_on.png')))
-            img('batch_1', 60, True); top = J.analyse(d, {'rows': rows}, a); s.assertLess(top['iou']['test'], 0.5)
+            img('batch_1', 60, True); top = J.analyse(d, t, a); s.assertLess(top['iou']['test'], 0.5)
+            img('batch_2', 20, False); top = J.analyse(d, t, a); s.assertLess(top['camo_px_arm']['batch_2'], 1000)
 
 
 if __name__ == '__main__': unittest.main()
