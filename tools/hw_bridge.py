@@ -21,6 +21,7 @@ import threading
 import time
 import uuid
 
+import deploy_safety as DS
 import hw
 
 MOD = Path(__file__).resolve().parent.parent
@@ -182,7 +183,8 @@ class Bridge:
         argv, wsl = git_argv(self.mod)
         if wsl:
             args = [to_wsl(a) for a in args]                 # (the worktree path; refs and options pass through)
-        return subprocess.run(argv + list(args), capture_output=True, text=True, errors='replace', timeout=GIT_S + (WSL_START_S if wsl else 0))
+        return subprocess.run(argv + list(args), capture_output=True, text=True, errors='replace', timeout=GIT_S + (WSL_START_S if wsl else 0),
+                              creationflags=DS.win_flags())
 
     def make_worktree(self, job, ref):
         """a detached worktree of origin's branch `ref` at agent/wt/<job>, made from the mirror's .git. Refuses (ValueError) anything that is not a
@@ -270,7 +272,7 @@ class Bridge:
         with self.lock:
             if self.stopping.is_set():
                 raise RuntimeError('bridge is stopping')
-            p = subprocess.Popen(command, cwd=cwd or self.mod, **kwargs)
+            p = subprocess.Popen(command, cwd=cwd or self.mod, creationflags=DS.win_flags(kwargs.pop('creationflags', 0)), **kwargs)
             self.processes.add(p)
             return p
 
@@ -286,7 +288,7 @@ class Bridge:
         Returns what went wrong ('' when the tree is gone), never blocks past KILL_WAIT_S."""
         cmd = ['taskkill', '/T', '/F', '/PID', str(p.pid)] if os.name == 'nt' else ['kill', '-KILL', '--', '-%d' % p.pid]
         try:
-            rc = subprocess.run(cmd, capture_output=True, timeout=KILL_WAIT_S).returncode
+            rc = subprocess.run(cmd, capture_output=True, timeout=KILL_WAIT_S, creationflags=DS.win_flags()).returncode
         except (OSError, subprocess.TimeoutExpired) as e:
             rc = str(e)
         notes = []

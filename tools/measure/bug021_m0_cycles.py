@@ -2,6 +2,7 @@
 # BUG-021 verification on M0 (Cell M condition). usage: b21n.py BUDGET_S ; env HW_OWNER/HW_TOKEN. State ~/b21n_state.json, log ~/b21n_log.txt
 import subprocess, sys, time, json, os
 MOD=os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))); os.chdir(MOD)   # this checkout
+sys.path.insert(0, os.path.join(MOD, 'tools')); import deploy_safety as DS
 SP=os.path.expanduser('~/b21n_state.json'); LP=os.path.expanduser('~/b21n_log.txt')
 IDLE,RELOAD,SAMPLE,CYCLES,TAIL=360,180,60,3,120
 t_start=time.time(); budget=float(sys.argv[1])
@@ -10,7 +11,7 @@ def out(s):
     print(s,flush=True)
     with open(LP,'a') as f: f.write(s+'\n')
 def hw(*a,to=40):
-    p=subprocess.run(['python3','tools/hw.py','--budget',str(to)]+list(a),capture_output=True,text=True)
+    p=subprocess.run(['python3','tools/hw.py','--budget',str(to)]+list(a),capture_output=True,text=True,creationflags=DS.win_flags())
     try: j=json.loads(p.stdout)
     except Exception: j={'ok':False,'error':(p.stdout[-200:]+p.stderr[-200:])}
     return p.returncode,j
