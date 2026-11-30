@@ -78,7 +78,14 @@ def quiet():
     finally: hw.MAILBOX_S, hw.SNAP_IO_S = m, n
 
 
-def tmpdir(): return tempfile.mkdtemp(prefix='hwt_', dir=os.environ.get('HW_TEST_DIR'))
+def mark_mock(ag):
+    """#110: a mock agent dir carries hw.MOCK_MARK, which is how hw.py tells it from the real agent's (it refuses the mailbox outside a bridge job otherwise)"""
+    os.makedirs(ag, exist_ok=True)
+    with open(os.path.join(ag, hw.MOCK_MARK), 'w') as f: f.write('mock\n')
+    return ag
+
+
+def tmpdir(): return mark_mock(tempfile.mkdtemp(prefix='hwt_', dir=os.environ.get('HW_TEST_DIR')))
 
 
 class MockAgent:
@@ -87,6 +94,7 @@ class MockAgent:
     def __init__(s, ag, sim):
         s.ag, s.sim, s.stop, s.freeze, s.busy, s.pub = ag, sim, False, False, None, 0
         sim.proj = os.path.dirname(os.path.abspath(ag))                 # the agent's local= root (Halo720Project)
+        mark_mock(ag)
         for d in ('inbox', 'done'): os.makedirs(os.path.join(ag, d), exist_ok=True)
         s.th = [threading.Thread(target=f, daemon=True) for f in (s.status_loop, s.mailbox)]
         for t in s.th: t.start()
@@ -961,7 +969,7 @@ class Hw2(unittest.TestCase):
     """task 010: retries, player, core slot, files, hold + sample, pause drain, run. The agent dir sits in its own
     root here (the agent's local= paths resolve against its parent)."""
     def setUp(s):
-        s.root = tmpdir(); s.ag = os.path.join(s.root, 'agent'); os.makedirs(s.ag); reset_hw(s.ag)
+        s.root = tmpdir(); s.ag = mark_mock(os.path.join(s.root, 'agent')); reset_hw(s.ag)
         hw.acquire('A', 'test'); s.mock = None
 
     def tearDown(s):
@@ -1657,7 +1665,7 @@ class Launch164(unittest.TestCase):
     """task 164: the launch path. via=auto by default (menus from the ui map / title, PC load_map inside a level), the attract
     timer, the menu difficulty bookkeeping, deathless in scene-load (restored on release), job-mode step deadlines, relaunch."""
     def setUp(s):
-        s.root = tmpdir(); s.ag = os.path.join(s.root, 'agent'); os.makedirs(s.ag); reset_hw(s.ag); hw.JOB = False
+        s.root = tmpdir(); s.ag = mark_mock(os.path.join(s.root, 'agent')); reset_hw(s.ag); hw.JOB = False
         hw.acquire('A', 'test'); s.mock = None
 
     def tearDown(s):
@@ -2234,7 +2242,7 @@ class DryRun(unittest.TestCase):
         s.assertTrue([c for c in calls if 'load_map map=a10 difficulty=easy' in c])
         s.assertTrue(any('poke addr=0x3f1000 hex=0100' in c for c in calls))                  # the mask: port 0 auto
         s.assertTrue(any('poke addr=0x3f1004 hex=04001000' in c for c in calls))              # START: n = 4 reads on port 0
-        s.assertEqual(os.listdir(ag), [])                                                    # no inbox, lease or log
+        s.assertEqual(os.listdir(ag), [hw.MOCK_MARK])                                              # no inbox, lease or log
         rc, out = cli('--dry-run', '--assume', 'game:b30', '--agent-dir', ag, 'pause')
         s.assertEqual(rc, 0, out); s.assertTrue(any('poke addr=0x80400018 hex=00000000' in c for c in out['dry_run_calls']))
         shutil.rmtree(ag, ignore_errors=True)
