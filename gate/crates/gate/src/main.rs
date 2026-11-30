@@ -7,7 +7,8 @@
 //!        gate check frag --base REF --head REF [--root DIR]
 //!        gate frag BASE [HEAD] [--root DIR]
 //!        gate seamtab --write|--print [--root DIR]
-//!        gate codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]
+//!        gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]
+//!        gate with-lock [--] CMD [ARGS...]      (CMD under the box-wide gate lock, #74)
 //!        gate emu-list [--root DIR]
 //!        gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR
 //!        gate map|pack|ask|commentdiff|rules|paint ...   (the context tools, crates/ctx; was tools/ctx/*.py)
@@ -17,6 +18,7 @@
 mod builds;
 mod emu;
 mod git;
+mod lock;
 mod runner;
 
 use std::collections::BTreeSet;
@@ -26,7 +28,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use runner::{Job, Row, Verdict};
 
-const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
+const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
 /// D-proc-86 (was D-proc-78's 20 min): 10 min hard wall limit.
 const WALL_SECS: u64 = 10 * 60;
 
@@ -259,7 +261,7 @@ fn codemap_cmd(args: &[String]) -> ExitCode {
             "--root" => root = it.next().map(PathBuf::from),
             "--builds" => builds = it.next().map(PathBuf::from),
             "--routine" => routine = it.next().cloned(),
-            "--check" | "--write" | "--hooks" => mode = Some(a.clone()),
+            "--check" | "--fix-drift" | "--write" | "--hooks" => mode = Some(a.clone()),
             "--sizes" => {
                 mode = Some(a.clone());
                 tag = it.next().cloned();
@@ -292,8 +294,8 @@ fn codemap_cmd(args: &[String]) -> ExitCode {
         }
     };
     match (mode.as_deref(), tag, module) {
-        (Some("--check"), ..) => {
-            let o = codemap::check::check(&root);
+        (Some(m @ ("--check" | "--fix-drift")), ..) => {
+            let o = if m == "--check" { codemap::check::check(&root) } else { codemap::check::fix_drift(&root) };
             for l in &o.lines {
                 println!("{l}");
             }
@@ -323,8 +325,10 @@ fn codemap_cmd(args: &[String]) -> ExitCode {
 /// flavours of HEAD in a cached worktree (in parallel), captures sizes.tsv from them, then regenerates hooks.tsv, the
 /// cards and the reports in this checkout. Refuses uncommitted product source (the evidence binds to HEAD's src/).
 fn fix_codemap(o: &Opts) -> Result<bool, String> {
-    let t0 = Instant::now();
     let root = repo_root()?;
+    check_base(&root)?;
+    let _lock = take_lock()?;
+    let t0 = Instant::now();
     let dirty = git::git(&root, &["status", "--porcelain", "--", "src"])?;
     if !dirty.is_empty() {
         return Err(format!("uncommitted changes under src/ (commit them first: the size evidence binds to HEAD):\n{dirty}"));
@@ -389,6 +393,26 @@ fn host_jobs(tree: &Path, exe: &str) -> Vec<Job> {
         .collect()
 }
 
+/// What a missing `base/` needs (the stock xbe the builds and host tests read; `tools/wt_setup.sh` copies it too).
+const BASE_FIX: &str = "cp -a /home/claude/ref/base base";
+
+/// Fails fast, before the lock and any job: a checkout without `base/defaultHaloCE.xbe` fails its builds and host tests
+/// minutes into the run.
+fn check_base(root: &Path) -> Result<(), String> {
+    if root.join("base/defaultHaloCE.xbe").is_file() {
+        Ok(())
+    } else {
+        Err(format!("base/ missing: {BASE_FIX}   (run it in {})", root.display()))
+    }
+}
+
+/// The box-wide lock (#74), with the wait reported; the wall of a run counts from the moment this returns.
+fn take_lock() -> Result<lock::Held, String> {
+    let held = lock::acquire(&lock::path(&cache_dir()), "a gate run", &mut |l| println!("gate: {l}"))?;
+    println!("gate: lock wait {:.1} s (the wall below counts from the lock)", held.waited.as_secs_f64());
+    Ok(held)
+}
+
 fn cache_dir() -> PathBuf {
     if let Some(c) = std::env::var_os("GATE_CACHE") {
         return PathBuf::from(c);
@@ -410,7 +434,7 @@ fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec
     for c in ["alloc", "stack", "hotpath", "selfcheck"] {
         jobs.push(Job::new(c, &[&exe, "check", c, "--root", &tree_s], tree, 1));
     }
-    jobs.push(Job::new("codemap", &[&exe, "codemap", "--check", "--root", &tree_s], tree, 4));
+    // (the codemap check is not a job: it runs first, in `gate`, because it may regenerate files other jobs read)
     // generated files and link checks in sync with the tree, in Rust since 048g (were seam_gen.py --check, refcheck.py,
     // re.py lint)
     for (name, check, est) in [("seamtab", "seamtab", 1), ("refcheck", "refs", 2), ("re lint", "relint", 1)] {
@@ -573,12 +597,17 @@ fn emu_jobs(
 }
 
 /// Prints the table and the totals (also written to the log dir); true when nothing failed.
-fn report(rows: &mut [Row], o: &Opts, t0: Instant, logdir: &Path) -> bool {
+fn report(rows: &mut [Row], o: &Opts, t0: Instant, waited: Duration, logdir: &Path) -> bool {
     rows.sort_by(|a, b| a.name.cmp(&b.name));
     let wall = t0.elapsed().as_secs_f64();
     let count = |v: Verdict| rows.iter().filter(|r| r.verdict == v).count();
     let (np, nf, ns) = (count(Verdict::Pass), count(Verdict::Fail), count(Verdict::Skip));
-    let summary = format!("{np} PASS, {nf} FAIL, {ns} SKIP; wall {wall:.0} s (limit {} s, -j {})", o.wall, o.jobs);
+    let summary = format!(
+        "{np} PASS, {nf} FAIL, {ns} SKIP; wall {wall:.0} s from the lock (limit {} s, -j {}); lock wait {:.0} s, not in the wall",
+        o.wall,
+        o.jobs,
+        waited.as_secs_f64()
+    );
     let table = runner::table(rows);
     println!("\n{table}{summary}\nlogs: {}", logdir.display());
     let _ = std::fs::write(logdir.join("summary.txt"), format!("{table}{summary}\n"));
@@ -590,10 +619,109 @@ fn wall_text(secs: u64) -> String {
     if secs >= 60 && secs.is_multiple_of(60) { format!("{} min", secs / 60) } else { format!("{secs} s") }
 }
 
+/// The codemap check as a table row (its output goes to `codemap.log`; a failing one is printed too). `dirty` is
+/// `git status --porcelain -- docs/codemap` of the checkout the check read (empty when it read a clean worktree): the
+/// gate judges what is committed, so a map that only passes on uncommitted files FAILs.
+fn codemap_row(o: &codemap::check::Outcome, secs: f64, logdir: &Path, dirty: &str) -> Row {
+    let text = o.lines.join("\n");
+    let _ = std::fs::write(logdir.join("codemap.log"), format!("{text}\n"));
+    let first = o.lines.first().map_or("(no output)", String::as_str);
+    let (verdict, note) = if o.regenerated > 0 {
+        // the committed code map was stale: fixed in place, but what is committed is what merges, so this run FAILs
+        println!("{text}");
+        (Verdict::Fail, format!("regenerated {} derived file(s): commit docs/codemap and rerun", o.regenerated))
+    } else if !o.ok {
+        println!("{text}");
+        let fix = o.lines.iter().find(|l| l.starts_with("fix:")).map_or(String::new(), |f| format!(" | {f}"));
+        (Verdict::Fail, format!("{first}{fix}"))
+    } else if !dirty.is_empty() {
+        println!("uncommitted under docs/codemap:\n{dirty}");
+        (
+            Verdict::Fail,
+            "docs/codemap has uncommitted changes (the gate judges what is committed): commit docs/codemap and rerun".to_owned(),
+        )
+    } else {
+        (Verdict::Pass, first.to_owned())
+    };
+    Row { name: "codemap".into(), verdict, secs: Some(secs), note }
+}
+
+/// Regenerate derived files in place only in a checkout that is not on `main` (the PM's own checkout stays untouched).
+fn may_regenerate(root: &Path) -> bool {
+    git::git(root, &["rev-parse", "--abbrev-ref", "HEAD"]).is_ok_and(|b| b != "main")
+}
+
+/// The code map check in a thread, started before the setup and finished before any job (it may rewrite files the
+/// jobs read). Writes are atomic (rename), and dropping it joins the thread, so no exit path of `gate` leaves a derived
+/// file half written.
+struct CodemapRun {
+    rx: std::sync::mpsc::Receiver<(codemap::check::Outcome, f64)>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl CodemapRun {
+    /// `fix`: regenerate derived files when they alone drifted ([`codemap::check::fix_drift`]).
+    fn start(tree: &Path, fix: bool) -> Self {
+        let tree = tree.to_path_buf();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            let t = Instant::now();
+            let out = if fix { codemap::check::fix_drift(&tree) } else { codemap::check::check(&tree) };
+            let _ = tx.send((out, t.elapsed().as_secs_f64()));
+        });
+        CodemapRun { rx, handle: Some(handle) }
+    }
+
+    /// Waits for the check until the wall `deadline`, adds its row; returns how many derived files it regenerated.
+    /// `read` is the checkout it read, when that is the working checkout (its docs/codemap must be committed).
+    fn finish(mut self, rows: &mut Vec<Row>, logdir: &Path, deadline: Instant, read: Option<&Path>) -> usize {
+        match self.rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok((out, secs)) => {
+                let dirty =
+                    read.map_or(String::new(), |r| git::git(r, &["status", "--porcelain", "--", "docs/codemap"]).unwrap_or_default());
+                rows.push(codemap_row(&out, secs, logdir, &dirty));
+                out.regenerated
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                // detach: its writes are atomic, and the gate ends at the wall
+                self.handle = None;
+                rows.push(Row::new("codemap", Verdict::Fail, "the code map check did not finish before the wall limit"));
+                0
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                rows.push(Row::new("codemap", Verdict::Fail, "the code map check panicked"));
+                0
+            }
+        }
+    }
+}
+
+impl Drop for CodemapRun {
+    fn drop(&mut self) {
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+/// The build pipeline of either side counts as product (a change that also drops an import is still caught).
+fn merged_pipeline(root: &Path, mb: &str, head: &str) -> archcheck::pipeline::Pipeline {
+    let pipe_of = |rev: &str| archcheck::pipeline::files(&|p: &str| git::show(root, rev, p));
+    let (pb, ph) = (pipe_of(mb), pipe_of(head));
+    archcheck::pipeline::Pipeline {
+        files: pb.files.into_iter().chain(ph.files).collect(),
+        wide: pb.wide.into_iter().chain(ph.wide).collect::<BTreeSet<_>>().into_iter().collect(),
+        py_literals: pb.py_literals.into_iter().chain(ph.py_literals).collect(),
+    }
+}
+
 fn gate(o: &Opts) -> Result<bool, String> {
+    let root = repo_root()?;
+    check_base(&root)?;
+    let lock = take_lock()?;
+    // the wall counts from the lock (#74), not from when the command was typed
     let t0 = Instant::now();
     let deadline = t0 + Duration::from_secs(o.wall);
-    let root = repo_root()?;
     let base = git::commit(&root, &o.base)?;
     let head = git::commit(&root, &o.head)?;
     let mb = git::git(&root, &["merge-base", &base, &head])?;
@@ -625,6 +753,11 @@ fn gate(o: &Opts) -> Result<bool, String> {
     let logdir = root.join("gate/target/gate-logs").join(format!("{stamp}-{}", std::process::id()));
     std::fs::create_dir_all(&logdir).map_err(|e| format!("{}: {e}", logdir.display()))?;
 
+    // the code map check, alongside the setup below and finished before any job starts: when the only errors are derived
+    // files out of date (line numbers moved) and the tree is the checkout being worked in, it regenerates them, so
+    // the author does not need a second round for drift alone
+    let in_place = tree == root;
+    let codemap_run = CodemapRun::start(&tree, in_place && may_regenerate(&root));
     let mut rows: Vec<Row> = Vec::new();
     let mut jobs = tree_jobs(&tree, &changed, &mut rows)?;
     // fragcheck of the range (was tools/ctx/fragcheck.py): WARN findings pass, a FAIL fails
@@ -633,13 +766,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     jobs.push(Job::new("fragcheck", &[&exe_s, "check", "frag", "--base", &mb, "--head", &head, "--root", &root_s], &tree, 6));
 
     // the build pipeline of either side counts as product (a change that also drops an import is still caught)
-    let pipe_of = |rev: &str| archcheck::pipeline::files(&|p: &str| git::show(&root, rev, p));
-    let (pb, ph) = (pipe_of(&mb), pipe_of(&head));
-    let pipe = archcheck::pipeline::Pipeline {
-        files: pb.files.into_iter().chain(ph.files).collect(),
-        wide: pb.wide.into_iter().chain(ph.wide).collect::<std::collections::BTreeSet<_>>().into_iter().collect(),
-        py_literals: pb.py_literals.into_iter().chain(ph.py_literals).collect(),
-    };
+    let pipe = merged_pipeline(&root, &mb, &head);
     let pipeline = &pipe.files;
     print_pipeline(&pipe);
     let is_product = |f: &str| pipe.covers(f) || git::is_product(f, pipeline);
@@ -677,6 +804,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     let head_side = if o.builds { sides.iter().find(|s| s.label == "head") } else { None };
     jobs.extend(emu_jobs(&suites, head_side, &tree, &logdir, &root.join("gate/target/emu-cache"), &mut rows)?);
 
+    let regenerated = codemap_run.finish(&mut rows, &logdir, deadline, in_place.then_some(root.as_path()));
     let wall_text = wall_text(o.wall);
     println!("running {} check(s), -j {}, wall limit {} s; logs in {}", jobs.len(), o.jobs, o.wall, logdir.display());
     rows.extend(runner::run(jobs, o.jobs, deadline, &wall_text, &logdir));
@@ -688,7 +816,14 @@ fn gate(o: &Opts) -> Result<bool, String> {
     if let Some(wt) = &head_wt {
         git::worktree_remove(&root, wt);
     }
-    Ok(report(&mut rows, o, t0, &logdir))
+    let ok = report(&mut rows, o, t0, lock.waited, &logdir);
+    if regenerated > 0 {
+        println!(
+            "gate: FAIL the committed code map was stale; regenerated {regenerated} file(s) in {}: git add docs/codemap, commit, rerun",
+            root.display()
+        );
+    }
+    Ok(ok)
 }
 
 fn main() -> ExitCode {
@@ -707,6 +842,9 @@ fn main() -> ExitCode {
     }
     if args.first().map(String::as_str) == Some("seamtab") {
         return seamtab_cmd(&args[1..]);
+    }
+    if args.first().map(String::as_str) == Some("with-lock") {
+        return lock::with_lock_cmd(&args[1..], &cache_dir());
     }
     if args.first().map(String::as_str) == Some("emu-run") {
         return emu::run_cmd(&args[1..]);
@@ -748,6 +886,25 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #74: a drift-only code map is regenerated in place but the run FAILs (the committed tree is what merges).
+    #[test]
+    fn regenerated_drift_fails_the_run() {
+        let d = std::env::temp_dir().join(format!("gate-cm-row-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let drift = codemap::check::Outcome { ok: true, lines: vec!["codemap OK: x".into()], regenerated: 3, ..Default::default() };
+        let row = codemap_row(&drift, 1.0, &d, "");
+        assert_eq!(row.verdict, Verdict::Fail);
+        assert_eq!(row.note, "regenerated 3 derived file(s): commit docs/codemap and rerun");
+        let clean = codemap::check::Outcome { ok: true, lines: vec!["codemap OK: x".into()], ..Default::default() };
+        assert_eq!(codemap_row(&clean, 1.0, &d, "").verdict, Verdict::Pass);
+        let dirty = codemap_row(&clean, 1.0, &d, " M docs/codemap/SYMBOLS.tsv");
+        assert_eq!(dirty.verdict, Verdict::Fail, "a rerun on uncommitted regenerated files must not pass");
+        assert!(dirty.note.contains("commit docs/codemap"), "{}", dirty.note);
+        let o = Opts { base: "a".into(), head: "b".into(), jobs: 1, wall: 1, builds: false, fix_codemap: false };
+        assert!(!report(&mut [row], &o, Instant::now(), Duration::ZERO, &d), "the gate exits non-zero");
+        let _ = std::fs::remove_dir_all(d);
+    }
 
     #[test]
     fn options() {

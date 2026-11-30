@@ -429,6 +429,66 @@ fn collect_rust_files(v: &Value, out: &mut BTreeSet<String>) {
     }
 }
 
+/// A copy of the tree's files (tracked and new, not ignored) to mutate.
+fn copy_tree(name: &str) -> PathBuf {
+    let t = tmp(name);
+    let out = std::process::Command::new("git")
+        .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+        .current_dir(root())
+        .output()
+        .expect("git ls-files");
+    for rel in String::from_utf8(out.stdout).expect("utf8 paths").split('\0').filter(|r| !r.is_empty()) {
+        let (from, to) = (root().join(rel), t.join(rel));
+        if from.is_file() {
+            std::fs::create_dir_all(to.parent().expect("parent")).expect("dir");
+            std::fs::copy(&from, &to).expect("copy");
+        }
+    }
+    t
+}
+
+/// #74: derived files that fell behind the tree are line-number drift: `--check` says so, `fix_drift` regenerates them
+/// and the map is clean again, byte-identical to the committed one.
+#[test]
+fn drift_only_is_regenerated() {
+    let t = copy_tree("drift");
+    let sym = t.join("docs/codemap/SYMBOLS.tsv");
+    let good = std::fs::read(&sym).expect("SYMBOLS.tsv");
+    let mut bad = good.clone();
+    bad.extend_from_slice(b"a stale row\n");
+    std::fs::write(&sym, &bad).expect("write");
+    let o = check::check(&t);
+    assert!(!o.ok && o.drift_only && !o.stale_sizes, "{}", o.lines.join("\n"));
+    assert!(o.lines.iter().any(|l| l.starts_with("fix:") && l.contains("codemap --write")), "{:?}", o.lines);
+    let fixed = check::fix_drift(&t);
+    assert!(fixed.ok && fixed.regenerated >= 1, "{}", fixed.lines.join("\n"));
+    assert_eq!(std::fs::read(&sym).expect("SYMBOLS.tsv"), good);
+    // a clean map is left alone
+    assert_eq!(check::fix_drift(&t).regenerated, 0);
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+/// #74: a missing description is not drift (it needs an author), `--check` lists every one, and so does `--write`
+/// (it used to name only the first).
+#[test]
+fn missing_descriptions_are_not_drift_and_all_listed() {
+    let t = copy_tree("missing");
+    let p = t.join("docs/codemap/descriptions.tsv");
+    let text = std::fs::read_to_string(&p).expect("descriptions.tsv");
+    let mut lines: Vec<&str> = text.lines().collect();
+    assert!(lines.len() > 4);
+    let (r1, r2) = (lines.remove(2), lines.remove(2));
+    std::fs::write(&p, lines.join("\n") + "\n").expect("write");
+    let o = check::check(&t);
+    assert!(!o.ok && !o.drift_only, "{}", o.lines.join("\n"));
+    let missing = o.lines.iter().filter(|l| l.contains("missing description:")).count();
+    assert!(missing >= 2, "{}", o.lines.join("\n"));
+    assert!(!check::fix_drift(&t).ok, "a missing description must not be papered over");
+    let e = check::write_all(&t).expect_err("write must fail");
+    assert_eq!(e.matches("missing description:").count(), missing, "write lists all, check lists {missing}: {e} (rows {r1:?} {r2:?})");
+    let _ = std::fs::remove_dir_all(&t);
+}
+
 #[test]
 fn changed_caption_evidence_fails() {
     let mut figs = figures();
