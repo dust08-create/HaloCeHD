@@ -35,7 +35,7 @@ pub const FLAVOURS: [&str; 3] = ["release", "telem", "ptagent"];
 pub const ALLOW: &str = "tests/integ_dead_allow.txt";
 
 const HEADER: &str = "dead code (#120, D-arch-18 check 3, #56): a symbol the analysis link (`gate` row `analysis <flavour>`, ld --gc-sections with the assembly's names as roots) discarded in the flavours named. \
-Nothing in the linked code or the assembly reaches it: delete it, or reach it. A symbol only a tool reads goes in tests/integ_dead_allow.txt (symbol, reader file, why).\n\
+No linked code or assembly reaches it (the objects are built with inlining and cloning off; host-side C, tests and tools are not scanned): check for a host or test reader, then delete it or move it to the host tool. A symbol a tool reads by name goes in tests/integ_dead_allow.txt (symbol, reader file, why).\n\
 A baseline only shrinks: delete the symbol (or make it live), then delete the row.";
 
 /// `<tree>/builds/analysis/<flavour>.gc.txt`.
@@ -60,7 +60,13 @@ fn lists(root: &Path) -> Result<Option<BTreeMap<&'static str, Flavour>>, String>
                 let defs = root.join(ANALYSIS_DIR).join(format!("{f}.defs.txt"));
                 let d = std::fs::read_to_string(&defs)
                     .map_err(|e| format!("{ANALYSIS_DIR}/{f}.defs.txt: {e} (written next to the gc list by the analysis row)"))?;
-                out.insert(f, (set_of(&t), set_of(&d)));
+                let (gc, defs) = (set_of(&t), set_of(&d));
+                if let Some(x) = gc.iter().find(|s| !defs.contains(*s)) {
+                    return Err(format!(
+                        "{ANALYSIS_DIR}/{f}: {x} is in the gc list but not in the defs list (an empty or wrong defs list): the analysis row is broken"
+                    ));
+                }
+                out.insert(f, (gc, defs));
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => missing.push(f),
             Err(e) => return Err(format!("{ANALYSIS_DIR}/{f}.gc.txt: {e}")),
@@ -145,7 +151,7 @@ pub fn run(ctx: &Ctx) -> Outcome {
     let cur: BTreeMap<String, String> = dead
         .into_iter()
         .filter(|(s, _)| !allow.contains_key(s))
-        .map(|(s, fl)| (s, format!("unreached in {} (grandfathered, #120)", fl.join(","))))
+        .map(|(s, fl)| (s, format!("unreached in {} (host and test readers not scanned; grandfathered, #120)", fl.join(","))))
         .collect();
     let info = gated.iter().filter(|s| !allow.contains_key(*s)).count();
     match ctx.judge_set(NAME, HEADER, &cur) {
