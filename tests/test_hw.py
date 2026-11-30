@@ -1029,30 +1029,29 @@ class MenuPlan(unittest.TestCase):
     """task 044: the pure button sequence of to_game via=menu"""
     def seq(s, *a): return [b for b, _ in hw.menu_plan(*a)]
 
-    def test_same_level_normal(s): s.assertEqual(s.seq('b30', 'b30', 1), ['START', 'A', 'A', 'A', 'A'])
-
-    def test_right_and_left_short_way(s):
-        s.assertEqual(s.seq('a10', 'b30', 1)[3:6], ['RIGHT'] * 3)
-        s.assertEqual(s.seq('b30', 'a10', 1)[3:6], ['LEFT'] * 3)
-        s.assertEqual(s.seq('a10', 'd40', 1)[3:4], ['LEFT'])           # wraps: one step left of the first level
-        s.assertEqual(s.seq('d40', 'a10', 1)[3:4], ['RIGHT'])
+    def test_left_ten_then_right_to_the_level(s):
+        """#156 (owner 11-30): the carousel does not wrap and opens on an unknown level: LEFT len(LEVELS), RIGHT index(want)"""
+        s.assertEqual(len(hw.LEVELS), 10)
+        s.assertEqual(s.seq('a10', 1), ['START', 'A', 'A'] + ['LEFT'] * 10 + ['A', 'A'])
+        s.assertEqual(s.seq('c40', 1), ['START', 'A', 'A'] + ['LEFT'] * 10 + ['RIGHT'] * 7 + ['A', 'A'])
 
     def test_difficulty_wraps(s):
         for start in range(4):
             for dv in range(4):
-                q = s.seq('a10', 'a10', dv, start)[4:-1]; pos = start
+                q = s.seq('a10', dv, start)[14:-1]; pos = start
                 for b in q: pos = (pos + (1 if b == 'DOWN' else -1)) % 4
                 s.assertEqual(pos, dv); s.assertLessEqual(len(q), 2)
 
-    def test_unknown_last_and_bad_map(s):
-        s.assertEqual(s.seq(None, 'b30', 1), ['START', 'A', 'A', 'A', 'A'])
-        s.assertRaises(hw.HwError, hw.menu_plan, 'a10', 'a99', 1)
+    def test_bad_map(s):
+        s.assertRaises(hw.HwError, hw.menu_plan, 'a99', 1)
 
-    def test_every_level_pair_lands_on_target(s):
-        for a in hw.LEVELS:
+    def test_every_start_level_lands_on_target(s):
+        """a non-wrapping carousel (clamped at both ends), opened on ANY level, ends on the target"""
+        n = len(hw.LEVELS)
+        for a in range(n):
             for b in hw.LEVELS:
-                q = s.seq(a, b, 1)[3:-2] if True else []; pos = hw.LEVELS.index(a)
-                for x in q: pos = (pos + (1 if x == 'RIGHT' else -1)) % len(hw.LEVELS)
+                q = s.seq(b, 1)[3:-2]; pos = a
+                for x in q: pos = min(n - 1, max(0, pos + (1 if x == 'RIGHT' else -1)))
                 s.assertEqual(hw.LEVELS[pos], b)
 
 
@@ -1794,6 +1793,18 @@ class Launch164(unittest.TestCase):
                 s.assertFalse(s.cmds('load_map'))                                                   # never a PC load from the ui map
                 s.assertEqual(s.menu_rec()['diff'], 1)
 
+    def test_menu_start_ignores_the_remembered_level_and_the_carousel_opening(s):
+        """#156: the carousel opens on a level that is not the remembered one (stale record, non-wrapping mock): every target is reached with no PC fix-up"""
+        hw.TS = max(TS, 0.1)
+        for opened in ('d40', 'a10', 'c20'):
+            for want in ('c40', 'a10', 'd40'):
+                with s.subTest(opened=opened, want=want):
+                    if s.mock: s.mock.close()
+                    s.start('menu'); s.sim.car_start = opened
+                    with open(os.path.join(s.ag, 'hw_menu_last.json'), 'w') as f: json.dump({'last': 'b30', 'diff': 1}, f)   # stale
+                    r = hw.to_game(want, 'normal', via='menu'); s.in_game(want)
+                    s.assertFalse(s.cmds('load_map')); s.assertFalse(any('PC load_map inside' in n for n in r['notes']), r['notes'])
+
     def test_auto_inside_a_level_is_a_pc_load(s):
         s.start('game', 'a30'); r = hw.to_game('c40', 'heroic')
         s.assertEqual(r['via'], 'pc'); s.in_game('c40'); s.assertEqual(len(s.cmds('load_map')), 1); s.assertEqual(s.sim.diff, 2)
@@ -1831,7 +1842,7 @@ class Launch164(unittest.TestCase):
     def test_menu_refused_up_front_when_it_cannot_fit(s):
         """interactive call: the whole sequence is checked before the first press: NotSent, nothing pressed (trap163 11-17
         ran out half-way: outcome unknown)"""
-        s.start('title'); hw.DEADLINE = time.time() + hw.menu_room(hw.menu_plan(None, 'c40', 0)) / 3
+        s.start('title'); hw.DEADLINE = time.time() + hw.menu_room(hw.menu_plan('c40', 0)) / 3
         s.assertRaisesRegex(hw.NotSent, 'via menu', hw.to_game, 'c40')
         s.assertFalse([p for p in s.sim.presses if p['n']]); s.assertFalse(s.cmds('load_map'))
 
@@ -1866,7 +1877,7 @@ class Launch164(unittest.TestCase):
         """hw_cmds_job 11-17 (h46c/d): scene-prepare after other commands: 'needs 130 s, 102 s left'. Job mode: each step
         (to_game via the menus, scene-load) gets its own deadline; outside job mode it is still refused before any write."""
         s.start('title'); s.scene()
-        room = hw.menu_room(hw.menu_plan(None, 'b30', 0)); s.assertGreater(room, 4.0)               # (test time scale)
+        room = hw.menu_room(hw.menu_plan('b30', 0)); s.assertGreater(room, 4.0)               # (test time scale)
         half = room / 2                                                                           # #73: half of what the step needs, not a fixed 3 s (the need scales with MAILBOX_S)
         hw.DEADLINE = time.time() + half
         s.assertRaisesRegex(hw.NotSent, 'via menu', hw.scene_prepare, 'b30_battle'); s.assertFalse([p for p in s.sim.presses if p['n']])
