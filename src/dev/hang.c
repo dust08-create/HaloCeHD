@@ -21,7 +21,7 @@
  *        menu load already counts as a map load). A new tag (every deploy) is never "known bad".
  *      - hg_planned (asm telem_file_tick before an INTENDED reboot: PC 'X' = agent launch_net / deploy_net, PC cmd 5
  *        reboot): my attempt ends as BG_PLANNED (state 2, not pending), so a relaunch before healthy is not a failed boot. The
- *        unplanned ones keep counting: crash-catcher relaunch, the emergency 'E' 'X' / 'E' 'B', the watchdog reset, a power cycle.
+ *        unplanned ones keep counting: crash-catcher relaunch, the emergency 'E' 'X' / 'E' 'B', the watchdog reset, a power cycle. #150: state 0 + my id at boot = restarted unplanned after healthy: a strike, 2 in a row (forgiven after 300 s up) = bad; hg_planned after healthy writes state 2: no strike.
  *    D: unusable / file unwritable / ini boot_guard=0 -> no guard at all.
  * 2. Watchdog (hg_dpc, a 1 s periodic kernel timer DPC armed here): hg_beat (every Present, hg_tick) must advance. While a known long
  *    stall runs (hg_hold: map_load, the dev core-slot copy; fx_busy: a mod file call; Halo's core_save / core_load / precache bytes)
@@ -38,7 +38,7 @@
 #define BG_MAGIC  0x47423748u              /* 'H7BG' */
 #define BG_ID     40u
 #define BG_PLANNED 2u                      /* the attempt ended in a planned relaunch (hg_planned): not pending */
-struct bg_rec { u32 magic, state; char cur[BG_ID], bad[BG_ID]; };
+struct bg_rec { u32 magic, state; char cur[BG_ID], bad[BG_ID]; u32 strikes; };   /* 92 B; an older 88 B record reads as torn = cleared once */
 u32 hg_beat, hg_hold, hg_limit, hg_idle, hg_last, hg_fired, hg_armed, hg_reset;   /* hg_reset = asm smc_reset_polled */
 u32 bg_on, bg_st;                          /* bg_on: 1 pending written (hg_tick clears it), 2 healthy written, 3 planned written; bg_st: last boot decision (tests) */
 u32 hg_coreld;                             /* Halo core_load calls this boot (asm core_load hooks) */
@@ -94,7 +94,7 @@ static void hg_arm(void)
 /* asm ini_load (kernel_init, once): ini = the cleaned ini text, tag = BUILD_TAG (ends at ')' or NUL), reset = smc_reset_polled */
 void hg_boot(const u8 *ini, const char *tag, u32 reset)
 {
-    struct fx_astr *img = (struct fx_astr *)kx_export(326); u32 i, k = 0, cut = 0, mine, good = 0, fl;
+    struct fx_astr *img = (struct fx_astr *)kx_export(326); u32 i, k = 0, cut = 0, mine, good = 0, fl, same;
     void *h;
     if (hg_reset) return;
     hg_reset = reset; bg_t0 = bg_tick();
@@ -109,13 +109,13 @@ void hg_boot(const u8 *ini, const char *tag, u32 reset)
     if (fx_open(bg_path, sizeof bg_path - 1u, &h, 0x80100000u, 1, 0x60, 0x80) >= 0) { if (fx_rd(h, &bg_r, sizeof bg_r) != sizeof bg_r) bg_r.magic = 0; fx_close(h); }
     if (bg_r.magic != BG_MAGIC) for (i = 0; i < sizeof bg_r; i++) ((u8 *)&bg_r)[i] = 0;
     bg_r.cur[BG_ID - 1u] = 0; bg_r.bad[BG_ID - 1u] = 0;
-    fl = bg_fb(bg_r.cur);
-    if (bg_r.state == 1u && bg_eq(bg_r.cur, bg_me)) for (i = 0; i < BG_ID; i++) bg_r.bad[i] = bg_me[i];      /* my attempt never got healthy */
-    else if (bg_r.state == 1u && fl && !mine) { bg_st = 4; goto dash; }                                   /* the fallback failed too */
+    fl = bg_fb(bg_r.cur); same = bg_eq(bg_r.cur, bg_me); if (!same) bg_r.strikes = 0;
+    if (bg_r.state == 1u && same) for (i = 0; i < BG_ID; i++) bg_r.bad[i] = bg_me[i];      /* my attempt never got healthy */
+    else if (bg_r.state == 1u && fl && !mine) { bg_st = 4; goto dash; }                                   /* the fallback failed too */ else if (bg_r.state == 0u && same && !mine && ++bg_r.strikes >= 2u) for (i = 0; i < BG_ID; i++) bg_r.bad[i] = bg_me[i];   /* #150: a crash loop after the healthy mark */
     if (bg_eq(bg_r.bad, bg_me)) {
         if (!mine && fx_open(bg_good, sizeof bg_good - 1u, &h, 0x80100000u, 1, 0x60, 0x80) >= 0) { fx_close(h); good = 1; }
         if (good) {
-            bg_r.state = 0; bg_r.cur[0] = 0; bg_st = 3;
+            bg_r.state = 0; bg_r.cur[0] = 0; bg_r.strikes = 0; bg_st = 3;
             if (bg_write()) bg_launch("good.xbe");
             goto arm;                                                         /* (not written / returned: boot on, unguarded) */
         }
@@ -133,13 +133,13 @@ arm:
 void hg_tick(void)
 { DEV_SCOPE();
     hg_beat++;
-    if (bg_on == 1u && hg_beat >= 600u && (pbc_mapgen >= 2u || hg_coreld) && bg_tick() - bg_t0 >= 60000u) { bg_on = 2; bg_r.state = 0; bg_write(); }
+    if (bg_on == 1u && hg_beat >= 600u && (pbc_mapgen >= 2u || hg_coreld) && bg_tick() - bg_t0 >= 60000u) { bg_on = 2; bg_r.state = 0; bg_write(); } else if (bg_on == 2u && bg_r.strikes && bg_tick() - bg_t0 >= 300000u) { bg_r.strikes = 0; bg_write(); }   /* stable: forgiven */
 }
 /* asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread) */
 void hg_planned(void)
 {
-    if (bg_on != 1u) return;                                                  /* healthy already / no attempt of mine on record */
-    bg_on = 3; bg_r.state = BG_PLANNED; bg_write();
+    if (bg_on != 1u && bg_on != 2u) return;                                   /* no attempt of mine on record. After healthy too (#150): state 2 tells the next boot this was no crash */
+    bg_on = 3; bg_r.state = BG_PLANNED; bg_r.strikes = 0; bg_write();
 }
 /* KDPC DeferredRoutine (DISPATCH level), once a second */
 void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2)

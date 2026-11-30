@@ -658,7 +658,7 @@ def c_deploy_fault(a):
     raise RuntimeError('FAULT NOT CAUGHT: verify_upload accepted a %s upload of %s (%s)' % (fault, FAULT_NAME, how))
 BOOT_SILENCE, BOOT_POLL, HOLD_POLL = 2, 1, 3      # #127: c_deploy_net's pacing (s); module constants only so tests/host can shorten the waits, production values as ever
 def c_deploy_net(a):
-    """{'xbe': 'mod/builds/<tag>.xbe', 'name': 'dev.xbe', 'map': optional} upload over the link -> kexec ->
+    """{'xbe': 'mod/builds/<tag>.xbe', 'name': 'dev.xbe', 'map': optional, 'image_range_proof': true to deploy an image past the hardware-checked end (#150)} upload over the link -> kexec ->
     wait for the new build to answer (pong build tag == <tag>) -> optional map load"""
     need_console()
     # 11-14 boot-loop guard: a new build uploads as test.xbe and launches from there; dev.xbe (the autoboot) is
@@ -668,6 +668,9 @@ def c_deploy_net(a):
     guarded = name.lower() != 'dev.xbe'
     if not guarded and not a.get('unguarded'): raise DS.Unsafe("name='dev.xbe' overwrites the autoboot with no guard and no fallback check (a bad upload boot-loops the console); pass unguarded=true to do it anyway")
     new_crc = DS.crc32_file(ppath(xbe))
+    if not a.get('image_range_proof'):                                            # #150: an image past the hardware-checked range is never the first thing deployed
+        bad = DS.image_range_problem(ppath(xbe))
+        if bad: raise DS.Unsafe('deploy of %s refused, nothing uploaded: %s' % (tag, bad))
     if guarded: steps.append(('fallback', check_fallback(tag, new_crc)))       # #72: before anything is uploaded or launched
     steps.append(('upload', upload(ppath(xbe), name, int(a.get('window', UP_WINDOW)))))
     NET.send(b'X' + name.encode() + b'\0'); steps.append('launch ' + name)
