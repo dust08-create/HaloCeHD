@@ -36,12 +36,14 @@ def ppath(rel):
     if not os.path.realpath(out).startswith(os.path.realpath(PROJ) + os.sep):           # also a symlink out of PROJ
         raise ValueError('path %r: resolves outside %s' % (rel, PROJ))
     return out
-AG = os.path.join(PROJ, 'agent')
+AG = os.environ.get('HW_AGENT_DIR') or os.path.join(PROJ, 'agent')           # (HW_AGENT_DIR / HW_AGENT_PORT: isolated tests, tests/host/test_deploy_safety.py)
 INBOX, DONE = os.path.join(AG, 'inbox'), os.path.join(AG, 'done')
-TELEM_DIR = os.path.join(MOD, 'telemetry')
+TELEM_DIR = os.environ.get('HW_AGENT_TELEM') or os.path.join(MOD, 'telemetry')
 for d in (AG, INBOX, DONE, TELEM_DIR): os.makedirs(d, exist_ok=True)
-PORT, MAGIC = 7720, b'HTLM'
-VERSION = 'agent-28'
+PORT, MAGIC = int(os.environ.get('HW_AGENT_PORT') or 7720), b'HTLM'
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import deploy_safety as DS
+VERSION = 'agent-29'
 QUIET = '--quiet' in sys.argv or os.path.basename(sys.executable).lower().startswith('pythonw')   # no console: log file only
 
 DEFAULT_CFG = {
@@ -411,7 +413,7 @@ def c_deploy_ftp(a):
         with open(ppath(a['ini']), 'rb') as i: f.storbinary('STOR %s/halo_hd.ini' % d, i)
         steps.append('ini uploaded')
     f.quit()
-    open(os.path.join(AG, 'deployed.txt'), 'w').write('%s %s\n' % (datetime.datetime.now().isoformat(), a['xbe']))
+    with open(os.path.join(AG, 'deployed.txt'), 'w') as f: f.write('%s %s\n' % (datetime.datetime.now().isoformat(), a['xbe']))
     if a.get('launch', True):
         steps.append('launch: ' + json.dumps(c_launch({})))
         ok = wait_until(lambda: NET.online(3), float(a.get('wait_game', 180)), 2.0)
@@ -432,7 +434,8 @@ def c_reload_config(a):
 # window stays under the console's 16 KB socket receive buffer (XNet default cfgSockDefaultRecvBufsizeInK); 'G' requests are ~40 B each.
 UP_WINDOW, GET_WINDOW = 12, 24
 def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
-    data = open(local, 'rb').read(); crc = zlib.crc32(data) & 0xFFFFFFFF
+    with open(local, 'rb') as f: data = f.read()
+    crc = zlib.crc32(data) & 0xFFFFFFFF
     def ack(op, timeout):
         t0 = time.time()
         while time.time() - t0 < timeout:
@@ -468,8 +471,68 @@ def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
         if r: break
     if not r: raise RuntimeError('upload close: no answer')
     if r[1]: raise RuntimeError('upload close: status %d (3 CRC, 4 size, 6 write) crc 0x%x want 0x%x' % (r[1], r[2], crc))
+    how = verify_upload(name, data, crc, r[2])
     dt = time.time() - t0
-    return {'name': name, 'bytes': len(data), 'crc32': hex(crc), 'seconds': round(dt, 1), 'kb_s': round(len(data) / 1024 / max(dt, 0.01))}
+    return {'name': name, 'bytes': len(data), 'crc32': hex(crc), 'seconds': round(dt, 1), 'kb_s': round(len(data) / 1024 / max(dt, 0.01)), 'verified': how}
+def verify_upload(name, data, crc, closed_crc):
+    """#72: never trust the close status alone (11-29: a build 7,168 B short was launched). The console's own counters (the crc it computed at
+    close, the pong's telem_up_got / telem_up_size) only mirror what it received, not what reached D:, and its write path ignores a short
+    write. So the file on D: is asked for: its size ('G' at 0, the size field of the reply) must be len(data) and its last chunk must be the
+    PC's last bytes; the final dev.xbe (and a console that cannot give a size) is read back whole and its crc compared. Returns what was checked."""
+    size = len(data)
+    if closed_crc != crc: raise DS.Unsafe('upload %s: the console\'s crc 0x%x is not the PC\'s 0x%x: not launching' % (name, closed_crc, crc))
+    seen = None
+    for _ in range(3):
+        p = pong(3)
+        if p and p.get('up_got') is not None:
+            seen = (p['up_got'], p['up_size'])
+            if seen == (size, size): break
+        time.sleep(0.3)
+    else: raise DS.Unsafe('upload %s: the console counts %s of %d B (got / size): %s; not launching' % (name, seen[0] if seen else '?', size, 'size differs' if seen else 'its pong has no upload counters'))
+    try: sz, off, tail = console_probe(name)
+    except RuntimeError as e: raise DS.Unsafe('upload %s: D:\\%s cannot be read back to check its size (%s); not launching' % (name, name, e))
+    full = name.lower() == 'dev.xbe' or sz == UNKNOWN_SIZE
+    if sz != UNKNOWN_SIZE:
+        if sz != size: raise DS.Unsafe('upload %s: D:\\%s holds %d B on the console, the PC sent %d (%d short): not launching' % (name, name, sz, size, size - sz))
+        if tail != data[off:]: raise DS.Unsafe('upload %s: the last bytes of D:\\%s (from %d) are not the PC\'s: not launching' % (name, name, off))
+    if full:
+        local = os.path.join(AG, 'upload_probe.bin')
+        try:
+            try: download(name, local, limit=120)
+            except RuntimeError as e: raise DS.Unsafe('upload %s: D:\\%s cannot be read back whole (%s); not launching' % (name, name, e))
+            with open(local, 'rb') as f: got = zlib.crc32(f.read()) & 0xFFFFFFFF
+        finally:
+            try: os.remove(local)
+            except OSError: pass
+        if got != crc: raise DS.Unsafe('upload %s: D:\\%s read back has crc 0x%08x, the PC\'s is 0x%08x: not launching' % (name, name, got, crc))
+    return 'console crc + byte count + size on D:%s' % (' + whole file crc' if full else ' + last chunk')
+UNKNOWN_SIZE = 0xFFFFFFFF
+def console_get1(name, off, timeout=3.0, tries=3):
+    """one 'G' read: (size field, status, bytes) or None (no answer). Asked again when it is lost."""
+    for _ in range(tries):
+        while not NET.getq.empty(): NET.getq.get_nowait()
+        NET.send(b'G' + struct.pack('<I', off) + name.encode() + b'\0'); t0 = time.time()
+        while time.time() - t0 < timeout:
+            try: (o, sz, st), d = NET.getq.get(timeout=0.3)
+            except queue.Empty: continue
+            if o == off: return sz, st, d
+    return None
+def console_probe(name):
+    """(size, offset of the last chunk, the last chunk) of D:\\name from the console's own file size; two 'G' reads, however large. The last
+    read also makes the console close its read handle (telem.c tl_get keeps a file open after a full chunk), which would block a later
+    write of that name. Size UNKNOWN_SIZE (the console cannot say) has no chunk. Raises RuntimeError when it cannot be read."""
+    r = console_get1(name, 0)
+    if r is None: raise RuntimeError('no answer to a read of %s' % name)
+    sz, st, d = r
+    if st < 0 or sz == 0: raise RuntimeError('console cannot read %s (status 0x%x)' % (name, st & 0xFFFFFFFF))
+    if sz == UNKNOWN_SIZE: return sz, 0, None
+    off = (sz - 1) // 1024 * 1024
+    if off:
+        r = console_get1(name, off)
+        if r is None: raise RuntimeError('no answer to a read of the last chunk of %s' % name)
+        d = r[2]
+    if sz % 1024 == 0: console_get1(name, sz)               # a full last chunk leaves the handle open: a read at the end closes it
+    return sz, off, d
 def c_upload(a):
     need_console(); return upload(ppath(a['local']), a['name'], int(a.get('window', UP_WINDOW)))
 def c_scene_copy(a):
@@ -499,6 +562,48 @@ def c_launch_net(a):
     return {'console_went_silent': gone}
 def pong(timeout=3):
     NET.send(b'P'); return NET.wait('pong', lambda d: True, timeout)
+def console_identity(name, new_crc=None):
+    """(crc, tag, why): what D:\\name on the console holds, matched to the known builds. By size first (two 'G' reads, any file size): one
+    known build of that size and it is not the build being deployed = that build. The whole file is read back (~20 s) only when the size
+    cannot say: several known builds of that size, the new build among them, or a console that cannot report a size. why = None when known."""
+    builds = os.path.join(MOD, 'builds')
+    try: sz, _, _ = console_probe(name)
+    except RuntimeError as e: return None, None, 'unreadable on the console (%s)' % e
+    if sz != UNKNOWN_SIZE:
+        cand = DS.known_crcs(builds, sz)
+        if not cand: return None, None, 'not any known build (%d B)' % sz
+        if len(cand) == 1 and new_crc not in cand: crc, tag = next(iter(cand.items())); return crc, tag, None
+    local = os.path.join(AG, 'good_probe.xbe')
+    try:
+        try: download(name, local, limit=120)
+        except RuntimeError as e: return None, None, 'unreadable on the console (%s)' % e
+        crc = DS.crc32_file(local)
+    finally:
+        try: os.remove(local)
+        except OSError: pass
+    tag = DS.known_crcs(builds).get(crc)
+    return crc, tag, None if tag else 'not any known build (crc 0x%08x)' % crc
+def check_fallback(tag, new_crc):
+    """#72: a deploy of `tag` needs a DIFFERENT, known-good build as D:\\good.xbe, or the boot guard has nothing to fall back to (compared by crc)"""
+    crc, good, why = console_identity('good.xbe', new_crc)
+    bad = DS.fallback_problem(new_crc, crc, DS.banned_crcs(os.path.join(MOD, 'builds')), why, good, tag)
+    if bad: raise DS.Unsafe('deploy of %s refused, nothing uploaded: %s' % (tag, bad))
+    return {'good.xbe': good, 'crc32': hex(crc)}
+def c_good_tag(a):
+    """what D:\\good.xbe is: {tag (None = unknown), crc32, why}"""
+    need_console(); crc, tag, why = console_identity('good.xbe'); return {'tag': tag, 'crc32': hex(crc) if crc is not None else None, 'why': why}
+def c_set_good(a):
+    """{'xbe': 'mod/builds/<tag>.xbe'}: install a known build as D:\\good.xbe (upload verified, then renamed over it by the console).
+    The repair when a deploy was refused for its fallback."""
+    need_console(); xbe = a['xbe']; tag = os.path.splitext(os.path.basename(xbe))[0]
+    if tag in DS.BANNED_BUILDS: raise DS.Unsafe('%s is banned as a fallback' % tag)
+    if tag not in DS.known_crcs(os.path.join(MOD, 'builds')).values(): raise DS.Unsafe('%s is not a known build (builds/%s.xbe with its .json)' % (tag, tag))
+    up = upload(ppath(xbe), 'good_new.xbe'); r = keep_good('good_new.xbe')
+    if r.get('reply') and r.get('status') == 7 and r.get('via') == 1:           # telem.c tl_rename_over: the replace was refused, the old good.xbe deleted, then the rename failed
+        raise RuntimeError('set_good: the console deleted the old D:\\good.xbe and then could not rename good_new.xbe to it (%s): good.xbe may be MISSING; '
+                           'D:\\good_new.xbe is the complete, verified copy; run set_good again to recover (it uploads and renames again)' % r)
+    if not (r.get('reply') and r.get('status') == 0): raise RuntimeError('set_good: the console did not rename good_new.xbe over good.xbe: %s' % r)
+    return {'good.xbe': tag, 'upload': up, 'rename': r}
 def c_deploy_net(a):
     """{'xbe': 'mod/builds/<tag>.xbe', 'name': 'dev.xbe', 'map': optional} upload over the link -> kexec ->
     wait for the new build to answer (pong build tag == <tag>) -> optional map load"""
@@ -507,6 +612,10 @@ def c_deploy_net(a):
     # overwritten only after the new build answered and stayed up 'promote_after' s. A build that hangs at launch
     # leaves dev.xbe = the last good build, so a power cycle comes back. 'name': 'dev.xbe' = the old direct path.
     xbe = a['xbe']; tag = os.path.splitext(os.path.basename(xbe))[0]; name = a.get('name', 'test.xbe'); steps = []
+    guarded = name.lower() != 'dev.xbe'
+    if not guarded and not a.get('unguarded'): raise DS.Unsafe("name='dev.xbe' overwrites the autoboot with no guard and no fallback check (a bad upload boot-loops the console); pass unguarded=true to do it anyway")
+    new_crc = DS.crc32_file(ppath(xbe))
+    if guarded: steps.append(('fallback', check_fallback(tag, new_crc)))       # #72: before anything is uploaded or launched
     steps.append(('upload', upload(ppath(xbe), name, int(a.get('window', UP_WINDOW)))))
     NET.send(b'X' + name.encode() + b'\0'); steps.append('launch ' + name)
     wait_until(lambda: not NET.online(2), 15, 0.3)
@@ -527,9 +636,14 @@ def c_deploy_net(a):
         # task 093: the old dev.xbe (the last build that ran as the autoboot) becomes good.xbe, the console boot guard's fallback
         # (src/dev/hang.c). A rename on the console ('F' 'G', tl_scene): no third upload; the fallback is a DIFFERENT build from the new
         # dev.xbe (a copy of the new build would hang the same way). Missing dev.xbe / an older build without 'G': logged, not fatal.
-        steps.append(('keep old dev.xbe as good.xbe', keep_good('dev.xbe')))
+        # #72: the old dev.xbe is identified on the console (size / crc), not from the PC's deployed.txt: it only becomes the fallback when it is
+        # a known, not banned build that differs from the new one.
+        crc, old, why = console_identity('dev.xbe', new_crc)
+        bad = DS.fallback_problem(new_crc, crc, DS.banned_crcs(os.path.join(MOD, 'builds')), why, old, tag, who='the old dev.xbe')
+        if bad: steps.append('kept good.xbe: not replaced by the old dev.xbe (#72): %s' % bad); log('keep_good skipped: ' + bad)
+        else: steps.append(('keep old dev.xbe as good.xbe', keep_good('dev.xbe')))
         steps.append(('promote dev.xbe', upload(ppath(xbe), 'dev.xbe', int(a.get('window', UP_WINDOW)))))
-    open(os.path.join(AG, 'deployed.txt'), 'a').write('%s %s\n' % (datetime.datetime.now().isoformat(), xbe))
+    with open(os.path.join(AG, 'deployed.txt'), 'a') as f: f.write('%s %s\n' % (datetime.datetime.now().isoformat(), xbe))
     if a.get('map'): steps.append(('map', c_load_map({'map': a['map']})))
     return {'steps': steps}
 CAMPAIGN = {'a10', 'a30', 'a50', 'b30', 'b40', 'c10', 'c20', 'c40', 'd20', 'd40'}
@@ -565,14 +679,14 @@ def c_play(a):
     elif a.get('file'): NET.send(b'Y' + a['file'].encode() + b'\0')
     else: NET.cmd(9, 1)
     time.sleep(0.5); return pong(2)
-def download(name, local, window=GET_WINDOW):
+def download(name, local, window=GET_WINDOW, limit=600):
     """console file -> PC. telem17: size may be unknown (0xFFFFFFFF): the end is the first chunk shorter than 1 KB."""
     while not NET.getq.empty(): NET.getq.get_nowait()
     size = None; got = {}; fly = set(); t0 = time.time(); top = [0]          # #71: fly = asked and not got (was asked - set(got) per reply: O(n^2))
     def req(off): fly.add(off); top[0] = max(top[0], off); NET.send(b'G' + struct.pack('<I', off) + name.encode() + b'\0')
     def missing(): return [o for o in range(0, size if size is not None else top[0] + 1024, 1024) if o not in got]
     for o in range(0, 1024 * window, 1024): req(o)
-    while time.time() - t0 < 600:
+    while time.time() - t0 < limit:
         try: (off, sz, st), d = NET.getq.get(timeout=0.5)
         except queue.Empty:
             for o in missing()[:window]: req(o)
@@ -588,7 +702,8 @@ def download(name, local, window=GET_WINDOW):
             req(nxt); nxt += 1024; inflight += 1
     if size is None or missing(): raise RuntimeError('download %s incomplete' % name)
     data = b''.join(got[o] for o in range(0, size, 1024))[:size]
-    os.makedirs(os.path.dirname(local), exist_ok=True); open(local, 'wb').write(data)
+    os.makedirs(os.path.dirname(local), exist_ok=True)
+    with open(local, 'wb') as f: f.write(data)
     dt = time.time() - t0
     return {'name': name, 'local': local, 'bytes': len(data), 'seconds': round(dt, 1), 'kb_s': round(len(data) / 1024 / max(dt, 0.01)), 'window': window}
 def c_dir(a):
@@ -600,7 +715,7 @@ def c_dir(a):
     return {'status': hex(st & 0xFFFFFFFF), 'entries': [l.split('\t') for l in txt.split('\n') if l]}
 def c_get(a):
     """{'name': 'rec0000.inp', 'local': 'mod/recordings/rec0000.inp'} file from the console's game folder"""
-    need_console(); return download(a['name'], ppath(a.get('local', 'mod/telemetry/' + a['name'])), int(a.get('window', GET_WINDOW)))
+    need_console(); return download(a['name'], ppath(a.get('local', 'mod/telemetry/' + a['name'])), int(a.get('window', GET_WINDOW)), float(a.get('limit', 600)))
 def c_bench(a):
     """{'map': 'a10', 'rec': 'rec0000.inp', 'max_seconds': 600, 'settle': 3}: load the map, start a capture,
     play the recording, stop the capture when the playback ends -> capture file"""
