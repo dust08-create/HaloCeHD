@@ -2055,11 +2055,12 @@ def deploy_fault(tag, fault='tail'):
     return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
 
 
-def ensure_build(tag, retry=False, require_deployed=False):
+def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=None):
     """deploy_net builds/<tag>.xbe only if the console reports another build. The one resumable command: a deploy
     already queued / running is attached to (never a second one); a recent failed deploy of tag needs retry=True.
     After a deploy the console sits on the title (to_game handles it). require_deployed also promotes a
-    running test/RAM image when the recorded HDD reset build differs (or is unknown)."""
+    running test/RAM image when the recorded HDD reset build differs (or is unknown). image_range_proof (#150) goes to the deploy:
+    True deploys an image past the hardware-checked end (only a run that obtains the page-table proof passes it)."""
     need(); xbe = 'mod/builds/%s.xbe' % tag; attached = None          # the agent maps mod/ onto the checkout
     if tag in BANNED_DEFAULTS: raise NotSent('not sent: %s is banned (%s): never deployed' % (tag, ', '.join(sorted(BANNED_DEFAULTS))))
     dflt = budget_config()[1]                                          # a malformed docs/console_budget.tsv is a NotSent: it must not skip the default-build check
@@ -2098,7 +2099,7 @@ def ensure_build(tag, retry=False, require_deployed=False):
     if fl is not None and not (fl.get('telem') or fl.get('agent')):    # 11-14: b85b was built as release -> no net agent -> looked like a hard lock
         raise HwError('builds/%s is a %s build: no network agent (needs --telem or --playtest --agent); not deploying' % (tag, fl.get('flavour')))
     try:
-        try: r = agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe)
+        try: r = agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe, **({'image_range_proof': image_range_proof} if image_range_proof is not None else {}))
         except (Pending, NotSent): raise                                         # still running / never sent: no failed boot to read
         except HwError as e:                                                     # #72: why did it fail? the console's own boot record
             if e.args: e.args = ('%s; boot record: %s' % (e.args[0], _boot_record('deploy %s' % tag)),) + e.args[1:]

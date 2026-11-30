@@ -42,6 +42,7 @@ att_wrap	occ_xsave
 b42_clear	gown_begin
 b42_clear	gown_end
 bc_add	debug_log_write
+bg_end	bg_write
 bg_launch	fx_ldp
 bg_launch	kx_export
 bg_tick	kx_export
@@ -749,8 +750,10 @@ hg_boot	fx_open
 hg_boot	fx_rd
 hg_boot	hg_arm
 hg_boot	kx_export
+hg_crashed	bg_end
+hg_crashed	kx_export
 hg_dpc_entry	telem_hang_rec
-hg_planned	bg_write
+hg_planned	bg_end
 hg_stop	kx_export
 hg_tick	bg_tick
 hg_tick	bg_write
@@ -3075,6 +3078,7 @@ telem_net_tick	tl_recplay_update
 telem_net_tick	tl_self_prep
 telem_net_tick	tl_socket_open
 telem_net_tick	tl_ticks
+telem_relaunch_arm	hg_crashed
 telem_relaunch_arm	kx_export
 telem_window	tl_rec
 tex_filter_hook	tf_eligible
