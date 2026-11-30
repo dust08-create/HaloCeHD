@@ -1,8 +1,8 @@
 /* L3 shadow blur skip and receiver clipping. Design: docs/modules/shadows.md.
- * D-arch-8: always on, with no release switch. Includes only hal/ and stock/;
+ * D-arch-8: always on, with no release switch. Includes only hal/ and stock/ (reads the window context hal/fctx.h, filled by src/fctx.c);
  * shd_S owns all mutable module state. Manifest: shadows.json. */
 #include "shadows.h"
-#include "../fctx.h"
+#include "../hal/fctx.h"
 #include "../hal/cpu.h"
 #include "../hal/proj.h"
 #include "../hal/rt.h"

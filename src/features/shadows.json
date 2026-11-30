@@ -4,7 +4,7 @@
  "design": "docs/modules/shadows.md",
  "layer": "features",
  "files": ["src/features/shadows.c", "src/features/shadows.h", "src/stock/thunks_shadows.asm"],
- "uses": ["hal/proj", "hal/rt", "hal/scis", "hal/cpu", "stock"],
+ "uses": ["hal/fctx", "hal/proj", "hal/rt", "hal/scis", "hal/cpu", "stock"],
  "hooks": [
   {"site": "0x5B151", "stock": "CALL 0x54430 (receiver walk)", "thunk": "shd_t_walk", "entry": ["shd_walk_begin", "shd_walk_end"], "context": "render thread", "simd": "allowed (xmm0-7 saved by shd_ccall)"},
   {"site": "0x6AB70", "stock": "CALL 0x6A630 (shadow blur RT 2 -> RT 3)", "thunk": "shd_t_blur", "entry": ["shd_blur_wanted"], "context": "render thread", "simd": "allowed"},
@@ -20,9 +20,7 @@
  "not_owned": [{"site": "0x5A98E", "owner": "culler", "why": "D4: caster cull + LOD verdict live with the culler"}],
  "reads": [
   {"what": "shadow struct (axes u v w, centre, r)", "addr": "EBX - 0x34 at 0x5B151", "via": "stock/stock.h stk_shadow", "asserted": true},
-  {"what": "rasterizer camera pos / fwd / up / mirrored", "addr": "0x2FC6C8 / 0x2FC6D4 / 0x2FC6E0 / 0x2FC6EC", "via": "stk_cam"},
-  {"what": "frustum world vertices [5]", "addr": "0x2FC7FC", "via": "stk_cam"},
-  {"what": "window screen bounds (s16 y0 x0 y1 x1)", "addr": "0x2FC6F4", "via": "stk_cam"},
+  {"what": "window context fc_w (camera view pv, tangent box, screen bounds, ok; read-only, filled once per window by fc_window)", "addr": "fc_w (src/fctx.c, permanent static); sources 0x2FC6C0.. / 0x2FC6F4 / 0x2FC7FC read by fc_window only", "via": "hal/fctx.h (fc_w)"},
   {"what": "g_frame_count", "addr": "0x1F8C70", "via": "stk_frame"},
   {"what": "BSP index buffer / slot table / stride table", "addr": "[0x27FBB0]+4 / 0x27CBA8 / 0x1E0AB4", "via": "stk_bsp_ib, stk_slot_base, stk_vtype_stride"},
   {"what": "receiver VB descriptor (type, D3D VB -> Data)", "addr": "arg 3 of 0x7A3D0", "via": "stk_rd16 / stk_rd32"},
