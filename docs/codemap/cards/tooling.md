@@ -56,7 +56,7 @@ More: [All module rules](../../../docs/modules/tooling.md).
 ## Mechanical flags
 
 - Hw2: 705 lines, 0 branches (threshold 120 lines / 20 branches)
-- Console: 693 lines, 0 branches (threshold 120 lines / 20 branches)
+- Console: 698 lines, 0 branches (threshold 120 lines / 20 branches)
 - Bridge: 425 lines, 0 branches (threshold 120 lines / 20 branches)
 - 4 rules with no check
 
