@@ -202,8 +202,9 @@ check('a size-0 decommit credits everything committed from its base (0x4000), no
 setvm(R, 0); vmcall('m64_w_free_vm', P, P + 4, 0x8000)
 check('the region releases cleanly afterwards (live 0)', live(VM, MOD) == 0 and lg(LG_TOT_LIVE) == 0)
 # the hash table under churn: backward-shift deletion keeps every probe short and loses nothing
+E.w32(S['OCC_m64_lg'] + 4 * LG_MAXPROBE, 0); E.w32(S['OCC_m64_st'] + 4 * NAMES.index('fail_vm'), 0)     # the saturation test above probed the whole table; the VM failures above are counted already
 import random
-rnd = random.Random(141); pool_ = [stock_call(0x1D66D4, 0x1000) for _ in range(1200)]; base_probe = lg(LG_MAXPROBE); unk0 = lg(LG_UNK)
+rnd = random.Random(141); pool_ = [stock_call(0x1D66D4, 0x1000) for _ in range(1200)]; unk0 = lg(LG_UNK)
 for _ in range(6000):
     i = rnd.randrange(len(pool_)); stock_call(0x1D66DC, pool_[i]); pool_[i] = stock_call(0x1D66D4, 0x1000 * rnd.choice((1, 1, 2, 3)))
 check('6000 free / alloc cycles on 1200 live blocks: nothing lost (no unknown free), balance exact', all(pool_) and lg(LG_UNK) == unk0 and lg(LG_LIVE_N) == 1200)
