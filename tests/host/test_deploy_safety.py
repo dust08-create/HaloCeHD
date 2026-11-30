@@ -26,9 +26,12 @@ import deploy_safety as DS
 MAGIC = b'HTLM'
 
 
-def xbe(tag, size=40000):
+SIZES = {'t300c': 41000}                                  # one build of a size of its own (the size alone names it); the others share 40000
+
+
+def xbe(tag, size=None):
     """a stand-in build: the first line names its tag (what the fake console reports after launching it), the rest is tag-specific filler"""
-    head = b'TAG:' + tag.encode() + b'\n'
+    size = size or SIZES.get(tag, 40000); head = b'TAG:' + tag.encode() + b'\n'
     return head + hashlib.sha256(tag.encode()).digest() * ((size - len(head)) // 32 + 1)
 
 
@@ -40,7 +43,9 @@ class Fake(threading.Thread):
     """the console: telem.c's upload rules (sequential chunks, status 2 + next offset when out of order, size then CRC at close), 'G' reads,
     'F' 'G' rename over good.xbe, 'X' = launch a file (silent 3 s, then the pong carries that file's tag), the pong's upload counters.
     Knobs make it an older / broken console: drop_tail (acks the last chunk, stores nothing of it), lie_status (close says ok whatever it holds),
-    lie_crc (close says ok and echoes the PC's crc), no_counters (a pong without the upload counters)."""
+    lie_crc (close says ok and echoes the PC's crc), no_counters (a pong without the upload counters),
+    disk_short=N (the file on D: is N B shorter than the data the counters and the crc cover), corrupt_mid=NAME (that upload is stored with one
+    middle byte changed), size_unknown ('G' says 0xFFFFFFFF), rename_fail='delete_then_fail' ('F' 'G': good.xbe deleted, the rename then fails: status 7 via 1)."""
     def __init__(s, port, pc_port, files, tag='t100a', **knobs):
         super().__init__(daemon=True)
         s.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sock.bind(('127.0.0.2', port)); s.sock.settimeout(0.05)
@@ -69,12 +74,14 @@ class Fake(threading.Thread):
             elif k == b'U': s.upload(d)
             elif k == b'G':
                 off = struct.unpack_from('<I', d, 5)[0]; f = s.files.get(d[9:].split(b'\0')[0].decode())
-                s.send(b'g' + struct.pack('<IIi', off, 0, -1) if f is None else b'g' + struct.pack('<IIi', off, len(f), 0) + f[off:off + 1024])
+                s.ops.append('G %s %d' % (d[9:].split(b'\0')[0].decode(), off))
+                s.send(b'g' + struct.pack('<IIi', off, 0, -1) if f is None else b'g' + struct.pack('<IIi', off, 0xFFFFFFFF if s.knobs.get('size_unknown') else len(f), 0) + f[off:off + 1024])
             elif k == b'F' and d[5:6] == b'G':
                 s.ops.append('FG ' + d[6:].split(b'\0')[0].decode()); nm = d[6:].split(b'\0')[0].decode()
-                ok = nm in s.files
-                if ok: s.files['good.xbe'] = s.files.pop(nm)
-                s.send(b'f' + struct.pack('<BBxII', ord('G'), 0, 0 if ok else 7, 0))
+                ok = nm in s.files; via = 0
+                if ok and s.knobs.get('rename_fail') == 'delete_then_fail': s.files.pop('good.xbe', None); ok, via = False, 1
+                elif ok: s.files['good.xbe'] = s.files.pop(nm)
+                s.send(b'f' + struct.pack('<BBxII', ord('G'), via, 0 if ok else 7, 0))
             elif k == b'X':
                 nm = d[5:].split(b'\0')[0].decode(); s.ops.append('X ' + nm); f = s.files.get(nm, b'')
                 s.tag = f[4:f.index(b'\n')].decode() if f.startswith(b'TAG:') else 'unknown'; s.silent_until = time.time() + 3.0
@@ -100,14 +107,17 @@ class Fake(threading.Thread):
             st = 4 if len(u['data']) != u['size'] else 3 if crc != u['crc'] else 0
             if s.knobs.get('lie_status'): st = 0
             if s.knobs.get('lie_crc'): st, crc = 0, u['crc']
-            s.files[u['name']] = bytes(u['data'])                                       # (telem.c writes what it got whatever it then says)
+            data = bytes(u['data'])
+            if s.knobs.get('disk_short'): data = data[:-s.knobs['disk_short']]          # (telem.c's write path ignores a short NtWriteFile count)
+            if s.knobs.get('corrupt_mid') == u['name']: m = len(data) // 2; data = data[:m] + bytes([data[m] ^ 0xFF]) + data[m + 1:]
+            s.files[u['name']] = data                                                   # (telem.c writes what it got whatever it then says)
             s.last_up, s.up = u, None; rep(st, crc)
 
 
 class Wire(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.mkdtemp(prefix='ds72_'); cls.pc, cls.cport = free_port(), free_port()
+        cls.tmp = tempfile.mkdtemp(prefix='ds72_'); cls.addClassCleanup(shutil.rmtree, cls.tmp, True); cls.pc, cls.cport = free_port(), free_port()
         ag = os.path.join(cls.tmp, 'agent'); os.makedirs(ag)
         with open(os.path.join(ag, 'config.json'), 'w') as f:
             json.dump({'console_ip': '127.0.0.2', 'bcast': '127.0.0.2', 'console_port': cls.cport, 'bind': '127.0.0.1'}, f)
@@ -120,13 +130,18 @@ class Wire(unittest.TestCase):
         threading.Thread(target=a.NET.loop, daemon=True).start()
 
     def setUp(self):
-        self.known = {}
         for t in ('t100a', 't200b', 't215p', 't300c'): self.build(t)
         self.fake = None
-        with open(os.path.join(self.ag.AG, 'deployed.txt'), 'w') as f: f.write('2026-11-29T10:00:00 mod/builds/t100a.xbe\n')
+        try: os.remove(os.path.join(self.ag.AG, 'deployed.txt'))                       # a fresh mirror: the PC-local text file knows nothing
+        except OSError: pass
 
     def tearDown(self):
         if self.fake: self.fake.stop()
+        for n in os.listdir(self.builds): os.remove(os.path.join(self.builds, n))
+
+    def copy_build(self, tag, of):
+        shutil.copy(os.path.join(self.builds, of + '.xbe'), os.path.join(self.builds, tag + '.xbe'))
+        with open(os.path.join(self.builds, tag + '.json'), 'w') as f: json.dump({'tag': tag}, f)
 
     def build(self, tag):
         with open(os.path.join(self.builds, tag + '.xbe'), 'wb') as f: f.write(xbe(tag))
@@ -149,7 +164,7 @@ class Wire(unittest.TestCase):
         self.console(xbe('t300c'))
         out = self.deploy()
         self.assertEqual([s[0] if isinstance(s, tuple) else s for s in out['steps']][:2], ['fallback', 'upload'])
-        up = out['steps'][1][1]; self.assertEqual(up['verified'], 'console crc + byte count'); self.assertEqual(up['bytes'], len(xbe('t200b')))
+        up = out['steps'][1][1]; self.assertIn('size on D:', up['verified']); self.assertEqual(up['bytes'], len(xbe('t200b')))
         self.assertIn('X test.xbe', self.fake.ops); self.assertEqual(self.fake.files['dev.xbe'], xbe('t200b'))
         self.assertEqual(self.fake.files['good.xbe'], xbe('t100a'))                     # the old dev.xbe became the fallback
 
@@ -176,6 +191,28 @@ class Wire(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'upload close: status 4'): self.deploy()
         self.assertFalse([o for o in self.fake.ops if o.startswith('X')])
 
+    def test_file_short_on_disk_while_the_console_counts_and_crc_say_ok_is_not_launched(self):
+        """#72 round 2: the counters and the close crc mirror what was received, not what reached D:; the 11-29 file was 7,168 B short"""
+        m = self.refused_before_launch(disk_short=7168)
+        self.assertIn('holds %d B on the console, the PC sent %d (7168 short)' % (len(xbe('t200b')) - 7168, len(xbe('t200b'))), m)
+
+    def test_console_that_cannot_give_a_size_gets_the_whole_file_read_back(self):
+        self.console(xbe('t300c'), size_unknown=True)
+        self.assertIn('whole file crc', self.deploy()['steps'][1][1]['verified'])
+        self.fake.stop(); self.console(xbe('t300c'), size_unknown=True, disk_short=1024)
+        with self.assertRaises(DS.Unsafe) as e: self.deploy()
+        self.assertFalse([o for o in self.fake.ops if o.startswith('X')]); self.assertIn('crc', str(e.exception))
+
+    def test_final_dev_xbe_is_read_back_whole(self):
+        self.console(xbe('t300c'), corrupt_mid='dev.xbe')                               # the promote upload lands with a wrong middle byte
+        with self.assertRaisesRegex(DS.Unsafe, 'read back has crc'): self.deploy()
+
+    def test_get_takes_a_limit_so_a_silent_console_does_not_hold_the_agent(self):
+        self.console(xbe('t300c')); self.fake.silent_until = time.time() + 30
+        t0 = time.time()
+        with self.assertRaisesRegex(RuntimeError, 'incomplete'): self.ag.c_get({'name': 'h720boot.flg', 'local': 'mod/telemetry/x.flg', 'limit': 2})
+        self.assertLess(time.time() - t0, 8)
+
     # ---- 2: a different, known-good fallback ---------------------------------------------------------------------
     def refused_before_upload(self, good, pattern, tag='t200b', **kw):
         self.console(good, **kw)
@@ -193,6 +230,52 @@ class Wire(unittest.TestCase):
 
     def test_banned_fallback_is_refused(self):
         self.refused_before_upload(xbe('t215p'), 'banned build')
+
+    def test_same_bytes_under_another_tag_is_the_same_build(self):
+        """#72 round 2: compare crcs, not tag names (a build copied to a new tag, or the first tag by name, is still the same file)"""
+        self.copy_build('t200b2', 't200b')
+        self.refused_before_upload(xbe('t200b'), 'holds the same bytes|holds t200b2', 't200b2')
+
+    def test_banned_bytes_under_another_tag_stay_banned(self):
+        self.copy_build('t0copy', 't215p')                                              # sorts before t215p: it is the tag a crc lookup would name
+        self.refused_before_upload(xbe('t215p'), 'banned build')
+
+    def test_fallback_known_by_size_alone_reads_two_chunks_not_the_file(self):
+        self.console(xbe('t300c')); out = self.deploy()                                 # t300c is the only build of its size
+        self.assertEqual(out['steps'][0][1]['good.xbe'], 't300c')
+        self.assertEqual([o for o in self.fake.ops if o.startswith('G good.xbe')], ['G good.xbe 0', 'G good.xbe %d' % ((len(xbe('t300c')) - 1) // 1024 * 1024)])
+
+    def test_fallback_of_the_new_builds_size_is_read_back_whole(self):
+        self.console(xbe('t100a')); out = self.deploy()                                 # same size as t200b, t215p...: only the crc can say (t100a, a different build)
+        self.assertEqual(out['steps'][0][1]['good.xbe'], 't100a')
+        self.assertGreater(len([o for o in self.fake.ops if o.startswith('G good.xbe')]), 30)
+
+    def test_old_dev_xbe_that_is_banned_or_unknown_is_not_kept_as_the_fallback(self):
+        for old in (xbe('t215p'), b'some other build' * 3000):
+            self.console(xbe('t300c'), dev=None); self.fake.files['dev.xbe'] = old
+            out = self.deploy()
+            self.assertNotIn('FG dev.xbe', self.fake.ops); self.assertEqual(self.fake.files['good.xbe'], xbe('t300c'))
+            self.assertTrue(any(isinstance(s, str) and s.startswith('kept good.xbe: not replaced') for s in out['steps']), out['steps'])
+            self.fake.stop()
+
+    def test_dev_xbe_is_kept_as_the_fallback_on_a_fresh_mirror_without_deployed_txt(self):
+        self.console(xbe('t300c')); self.assertFalse(os.path.exists(os.path.join(self.ag.AG, 'deployed.txt')))
+        self.deploy(); self.assertIn('FG dev.xbe', self.fake.ops); self.assertEqual(self.fake.files['good.xbe'], xbe('t100a'))
+
+    def test_direct_dev_xbe_deploy_is_refused_unless_unguarded(self):
+        self.console(xbe('t300c'))
+        with self.assertRaisesRegex(DS.Unsafe, 'unguarded=true'): self.ag.c_deploy_net({'xbe': 'mod/builds/t200b.xbe', 'name': 'dev.xbe', 'wait_boot': 20})
+        self.assertEqual([o for o in self.fake.ops if o[0] in 'UXF'], [])
+        self.ag.c_deploy_net({'xbe': 'mod/builds/t200b.xbe', 'name': 'dev.xbe', 'wait_boot': 20, 'unguarded': True})
+        self.assertIn('X dev.xbe', self.fake.ops)
+
+    def test_set_good_after_the_console_deleted_good_xbe_and_failed_the_rename_says_so_and_recovers(self):
+        self.console(xbe('t100a'), rename_fail='delete_then_fail')
+        with self.assertRaisesRegex(RuntimeError, r'good\.xbe may be MISSING.*good_new\.xbe is the complete.*run set_good again') as e: self.ag.c_set_good({'xbe': 'mod/builds/t300c.xbe'})
+        self.assertNotIn('good.xbe', self.fake.files); self.assertEqual(self.fake.files['good_new.xbe'], xbe('t300c'))
+        self.fake.knobs.pop('rename_fail')
+        self.assertEqual(self.ag.c_set_good({'xbe': 'mod/builds/t300c.xbe'})['good.xbe'], 't300c')
+        self.assertEqual(self.fake.files['good.xbe'], xbe('t300c'))
 
     def test_redeploying_the_installed_dev_build_keeps_the_fallback(self):
         self.console(xbe('t300c'))
@@ -212,8 +295,10 @@ class Wire(unittest.TestCase):
 
 class Pure(unittest.TestCase):
     def test_fallback_problem(self):
-        self.assertIsNone(DS.fallback_problem('t2', 't1'))
-        for good, pat in (('t2', 'build being deployed'), ('t215p', 'banned'), (None, 'known build')): self.assertRegex(DS.fallback_problem('t2', good), pat)
+        ban = {7: 't215p'}
+        self.assertIsNone(DS.fallback_problem(2, 1, ban))
+        for good, why, pat in ((2, None, 'build being deployed'), (7, None, 'banned'), (None, 'unreadable', 'known build'), (9, 'not any known build', 'known build')):
+            self.assertRegex(DS.fallback_problem(2, good, ban, why), pat)
 
     def test_boot_record_parse(self):
         b = struct.pack('<II40s40s', DS.BG_MAGIC, 1, b'test.xbe|t215p', b'dev.xbe|t215p')
