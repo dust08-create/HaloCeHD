@@ -726,8 +726,11 @@ fn merged_pipeline(root: &Path, mb: &str, head: &str) -> archcheck::pipeline::Pi
 }
 
 /// The integration checks (#84): one job, the code map index built once inside it, baselines measured against `mb`.
-fn integ_job(exe: &str, tree: &Path, mb: &str) -> Job {
-    Job::new("integ", &[exe, "check", "integ", "--base", mb, "--root", &tree.to_string_lossy()], tree, 2)
+/// It waits for the analysis jobs (#120: the `dead` check reads their lists; one that fails keeps `integ` from running,
+/// never from failing open).
+fn integ_job(exe: &str, tree: &Path, mb: &str, analysis: &[Job]) -> Job {
+    let job = Job::new("integ", &[exe, "check", "integ", "--base", mb, "--root", &tree.to_string_lossy()], tree, 2);
+    analysis.iter().fold(job, |j, a| j.needs(&a.name))
 }
 
 #[allow(clippy::too_many_lines)]
@@ -779,7 +782,6 @@ fn gate(o: &Opts) -> Result<bool, String> {
     // fragcheck of the range (was tools/ctx/fragcheck.py): WARN findings pass, a FAIL fails
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let (exe_s, root_s) = (exe.to_string_lossy().into_owned(), root.to_string_lossy().into_owned());
-    jobs.push(integ_job(&exe_s, &tree, &mb));
     jobs.push(Job::new("fragcheck", &[&exe_s, "check", "frag", "--base", &mb, "--head", &head, "--root", &root_s], &tree, 6));
 
     // the build pipeline of either side counts as product (a change that also drops an import is still caught)
@@ -798,6 +800,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
         None
     };
     let (an_jobs, an_rows) = builds::analysis(&tree, skip); // #116: off the critical path
+    jobs.push(integ_job(&exe_s, &tree, &mb, &an_jobs)); // #120: after the analysis rows
     jobs.extend(an_jobs);
     rows.extend(an_rows);
     if !o.builds {

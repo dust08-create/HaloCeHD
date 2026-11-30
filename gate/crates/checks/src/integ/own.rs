@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use codemap::descr;
-use codemap::index::{fnmatch, Index, Kind};
+use codemap::index::{Index, Kind, fnmatch};
 
 use super::{Ctx, Outcome};
 
