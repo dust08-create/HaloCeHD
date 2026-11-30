@@ -1554,6 +1554,36 @@ def _clean_view():
 def _is_clean(c): return c['screen'] == 'menu' and c['map'] == 'ui' and c['players'] in (None, 1) and c['request_count'] <= 1
 
 
+DRAWN_MIN_US = 1000                               # #157: SKY + OBJ GPU us (gph_avg) at or above this = a frame is being drawn (black screen: both 0; the drawn menu: ~13000 + ~4500)
+DRAWN_WAIT_S = 8                                  # #157: the most the drawn check waits (the governor's window is 0.5 s; a relaunch brings the title up in a few s)
+
+
+def _drawn_view():
+    """#157: the console's last GPU phase window (gov.c gph_avg, us per phase; the overlay's SKY / OBJ lines): {sky_us, obj_us}, None when the build has
+    no gph_avg symbol (cannot be told: an older build). A black screen with the game globals saying menu draws no sky and no object (SKY 0.0, OBJ 0.0)."""
+    try: a = _resolve('gph_avg')[0]
+    except HwError as e:
+        if 'not in builds' in str(e) or 'no pong build tag' in str(e): return None
+        raise
+    ph = struct.unpack('<%dI' % len(GM_NAMES), _peek(a, 4 * len(GM_NAMES)))
+    return {'sky_us': ph[GM_NAMES.index('SKY')], 'obj_us': ph[GM_NAMES.index('OBJ')]}
+
+
+def _is_drawn(d): return d['sky_us'] + d['obj_us'] >= DRAWN_MIN_US
+
+
+def _wait_drawn(secs=DRAWN_WAIT_S):
+    """#157: poll until two reads 1 s apart both show a drawn frame (one read could be the previous scene's window). {'drawn': True / False, sky_us, obj_us,
+    'reads': n}; {'drawn': None, 'note'} on a build that cannot tell (no gph_avg: the check does not fail it). Ends at the job deadline (_end)."""
+    w = _Win(_end(secs)); ok = n = 0
+    while True:
+        d = _drawn_view(); n += 1
+        if d is None: return {'drawn': None, 'note': 'this build has no gph_avg: the drawn check cannot run'}
+        ok = ok + 1 if _is_drawn(d) else 0
+        if ok >= 2 or not w.open(): return dict(d, drawn=ok >= 2, reads=n)
+        nap(1.0)
+
+
 def _vpad_handback():
     """lease release (task 023, D-proc-97 / #145): the console is left on the main menu (ui map, never in a game or a cutscene), ONE local
     player with the menu not split, the virtual pads off, whatever the lease did. The order: the PC request globals back to one player FIRST
@@ -1578,7 +1608,10 @@ def _vpad_handback():
     try:
         busy = bool(pk['mask'] or pk['exclusive'] or pk['virtual'] or any(o['press_n'] for o in pk['ports']))
         c = _clean_view()
-        if _is_clean(c) and not busy: return {'vpad': 'already off', 'clean': True, 'verified': c}
+        d = None                                              # #157: the drawn check (the globals can say menu on a black screen)
+        if _is_clean(c) and not busy:
+            d = _wait_drawn()
+            if d['drawn'] is not False: return {'vpad': 'already off', 'clean': True, 'verified': c, 'drawn': d}
         if c['request_count'] > 1 or (c['players'] or 0) > 1: out['split_globals'] = _reset_split()      # BEFORE the ui load
         for attempt in range(2):
             if _is_clean(c): break
@@ -1610,13 +1643,27 @@ def _vpad_handback():
                     nap(1.0)
                 if _is_clean(c): out.pop('LEAVE_GAME_FAILED', None)                                       # (kept as the diagnostic when the relaunch did not reach clean)
             except HwError as e: out['RELAUNCH_FAILED'] = str(e)[:200]
+        if d is None and _is_clean(c): d = _wait_drawn()
+        if d is not None and d['drawn'] is False:
+            # #157: the globals say menu but nothing is drawn (the owner's black screen). One kexec relaunch of dev.xbe to the title, then the check again.
+            out['black_screen'] = d
+            try:
+                out['relaunch_drawn'] = relaunch(); w = _Win(_end(15))
+                while w.open():
+                    c = _clean_view()
+                    if _is_clean(c): break
+                    nap(1.0)
+                d = _wait_drawn() if _is_clean(c) else dict(d, note='not clean after the relaunch')
+            except HwError as e: out['RELAUNCH_FAILED'] = str(e)[:200]
+        if d is not None: out['drawn'] = d
         if busy:
             try: out['off'] = vpad_off()                      # always, whatever happened above
             except HwError as e: out['VPAD_OFF_FAILED'] = str(e)[:160]
         c = _clean_view(); pk = pads()
         pads_off = not (pk['mask'] or pk['exclusive'] or pk['virtual'])
-        out['verified'] = dict(c, pads_off=pads_off); out['clean'] = _is_clean(c) and pads_off
-        if not out['clean']: out['CLEAN_FAILED'] = 'the console is not clean after the lease: %s (want screen menu, map ui, 1 local player, request count <= 1, virtual pads off)' % out['verified']
+        out['verified'] = dict(c, pads_off=pads_off); out['clean'] = _is_clean(c) and pads_off and (d is None or d['drawn'] is not False)
+        if not out['clean']: out['CLEAN_FAILED'] = ('the console is not clean after the lease: %s (want screen menu, map ui, 1 local player, request count <= 1, virtual pads off, '
+                                                    'the menu drawn: SKY + OBJ GPU >= %d us) drawn: %s' % (out['verified'], DRAWN_MIN_US, d))
     except HwError as e: out['CLEAN_FAILED'] = 'clean hand-back stopped: %s' % str(e)[:200]
     return out
 
@@ -4343,7 +4390,8 @@ class Sim:
     BCFG, BST = 0x3F2000, 0x3F2100                  # task 024: burst_cfg / burst_st in the Sim
     SM = 0x3F7000                                   # task 031: seam_* / g_seam_on (the Sim's layout; tests/test_hw.py also scatters them)
     SS = 0x3F9000                                   # task 033a: g_shot_count +0, g_shot_last +4, ss_err +8, ss_prune_keep +0xC, ss_prune_done +0x10, ss_del +0x14, g_shot_next +0x18
-    TW = 0x3F8000                                   # BUG-025: telem_where +0, telem_where_p +4, telem_rxlog_i +8, telem_rxlog +0x10
+    GP = 0x3FC000                                   # #157: gph_avg (25 u32: GPU us per phase, gov.c)
+    TW = 0x3F8000                                # BUG-025: telem_where +0, telem_where_p +4, telem_rxlog_i +8, telem_rxlog +0x10
 
     def __init__(s, screen='menu', map='ui', build='v2.15-telem96', paused=False, load_s=8.0, split=(), diff=0):
         s.t = s.seen = time.time(); s.last = 0; s.screen, s.map, s.build = screen, map, build
@@ -4359,7 +4407,8 @@ class Sim:
         for n, o in (('occ_cls_off', 0x400), ('occ_rk_mode', 0x404), ('rk_look', 0x408), ('rk_hit', 0x40C), ('rk_false', 0x410), ('rk_fallback', 0x414)): SYMS[n] = s.SM + o   # BUG-029
         for n, o in (('where', 0), ('where_p', 4), ('rxlog_i', 8), ('rxlog', 0x10)): SYMS['telem_' + n] = s.TW + o
         for n, o in (('g_shot_count', 0), ('g_shot_last', 4), ('ss_err', 8), ('ss_prune_keep', 0xC), ('ss_prune_done', 0x10), ('ss_del', 0x14), ('g_shot_next', 0x18)): SYMS[n] = s.SS + o
-        s.w(s.SS + 0xC, b'\xff' * 4); s.shot_refuse = 0                # shot_refuse (tests): the console refuses the next shots with this ss_err
+        SYMS['gph_avg'] = s.GP; s.black = s.black_sticky = False; s._gp = None     # #157: the GPU phase window (us per phase); black (tests): the menu is not drawn, black_sticky: a relaunch does not help
+        s.w(s.SS + 0xC, b'\xff' * 4); s.shot_refuse = 0               # shot_refuse (tests): the console refuses the next shots with this ss_err
         s.bst = [0] * 16; s.burst_cfg = None; s.burst_fail = 0; s.burst_lag = 0; s.burst_pend = 0   # task 024; burst_fail: tests, the console's error code on the next ARM
         s.vp, s.vp_t, s.real_pads, s.presses = bytearray(VP_SIZE), [0.0] * 4, set(), []   # task 023: telem_vp, real pads plugged in (ports), mailbox writes seen
         s.pong, s.pong_t, s.lock = None, -9, threading.RLock()
@@ -4403,6 +4452,8 @@ class Sim:
             if s.screen == 'game': s.spawn()
             else: s.unspawn()
         if s.screen not in ('hung', 'dead') and n - s.pong_t >= 2: s.pong, s.pong_t = s.pong_now(), n
+        g = bytes(100) if s.black or s.screen in ('hung', 'dead', 'loading') else struct.pack('<25I', *(13200 if i == 1 else 4500 if i == 3 else 800 for i in range(25)))   # #157: SKY 13.2 ms, OBJ 4.5 ms drawn; all 0 black
+        if g != s._gp: s._gp = g; s.w(s.GP, g)
 
     # -- the player (the retail RE notes 2d layout) --
     def w(s, a, b):
@@ -4716,7 +4767,7 @@ class Sim:
         s.alive(); time.sleep(3 * TS)
         s.screen, s.map, s.menu, s.speed, s.presents, s.ticks, s.vp = 'title', 'ui', False, 1.0, 0, 0, bytearray(VP_SIZE)
         s.mem.pop(DEATHLESS, None); s.attract_at = None; s.mstate = None; s.relaunches = getattr(s, 'relaunches', 0) + 1
-        s.sticky_split = 0; s.players = 1; s.unspawn(); return {'console_went_silent': True}
+        s.black = s.black_sticky; s.sticky_split = 0; s.players = 1; s.unspawn(); return {'console_went_silent': True}
 
     def c_deploy_net(s, c):
         s.alive(); time.sleep(30 * TS)
