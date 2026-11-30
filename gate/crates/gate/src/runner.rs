@@ -98,7 +98,16 @@ fn last_line(log: &Path) -> String {
                 .filter_map(|p| p.trim().strip_suffix(word)?.split_whitespace().last()?.parse::<u64>().ok())
                 .sum()
         };
-        return format!("cargo test: {} passed, {} failed in {} test binaries", count("passed"), count("failed"), results.len());
+        let mut note = format!("cargo test: {} passed, {} failed in {} test binaries", count("passed"), count("failed"), results.len());
+        // #73: name the failing tests (`test path::name ... FAILED`), so the summary says which, not only how many
+        let mut names: Vec<&str> = text.lines().filter_map(|l| l.trim().strip_prefix("test ")?.strip_suffix(" ... FAILED")).collect();
+        names.dedup();
+        if !names.is_empty() {
+            let shown = names.iter().take(6).copied().collect::<Vec<_>>().join(", ");
+            let more = if names.len() > 6 { format!(" (+{} more)", names.len() - 6) } else { String::new() };
+            note = format!("{note}; FAILED: {shown}{more}");
+        }
+        return note;
     }
     let l = text.lines().rev().map(str::trim).find(|l| !l.is_empty()).unwrap_or("(no output)");
     let mut s: String = l.chars().take(110).collect();
@@ -407,6 +416,13 @@ mod tests {
         let log = d.join("t.log");
         fs::write(&log, "test result: ok. 83 passed; 0 failed; 0 ignored\nx\ntest result: ok. 5 passed; 1 failed; 0 ignored\n").unwrap();
         assert_eq!(last_line(&log), "cargo test: 88 passed, 1 failed in 2 test binaries");
+        // the failing tests are named (#73), and the passing ones are not
+        fs::write(
+            &log,
+            "test a::ok ... ok\ntest lock::a_stray ... FAILED\ntest b::bad ... FAILED\ntest result: FAILED. 1 passed; 2 failed; 0 ignored\n",
+        )
+        .unwrap();
+        assert_eq!(last_line(&log), "cargo test: 1 passed, 2 failed in 1 test binaries; FAILED: lock::a_stray, b::bad");
         let _ = fs::remove_dir_all(d);
     }
 
@@ -414,15 +430,20 @@ mod tests {
     fn wall_limit_kills_the_child_and_its_descendants() {
         let d = logdir("wall");
         let marker = d.join("survived");
-        let script = format!("(sleep 3; touch {}) & sleep 30", marker.display());
+        // #73: the grandchild is found by its argv (not by a marker it would write after a fixed delay a loaded PC can overrun)
+        let script = format!("(sleep 6008; touch {}) & sleep 6009", marker.display());
         let t0 = Instant::now();
         let jobs = vec![Job::new("slow", &["sh", "-c", &script], &d, 1), Job::new("queued", &["true"], &d, 0)];
-        let rows = run(jobs, 1, Instant::now() + Duration::from_millis(500), "0.5 s", &d);
-        assert!(t0.elapsed() < Duration::from_secs(5));
+        let rows = run(jobs, 1, Instant::now() + Duration::from_secs(2), "2 s", &d);
+        assert!(t0.elapsed() < Duration::from_secs(60), "the wall limit did not end the run");
         assert!(rows.iter().all(|r| r.verdict == Verdict::Fail), "{rows:?}");
-        assert!(rows[0].note.contains("killed"));
-        sleep(Duration::from_secs(4));
-        assert!(!marker.exists(), "a grandchild outlived the wall limit");
+        assert!(rows[0].note.contains("killed"), "{rows:?}");
+        let end = Instant::now() + Duration::from_secs(30);
+        while !sleepers("6008").is_empty() && Instant::now() < end {
+            sleep(Duration::from_millis(50));
+        }
+        assert_eq!(sleepers("6008"), Vec::<u32>::new(), "a grandchild outlived the wall limit");
+        assert!(!marker.exists());
         let _ = fs::remove_dir_all(d);
     }
 
@@ -448,10 +469,12 @@ mod tests {
         let d = logdir("orphan");
         let secs = "6007";
         let script = format!("(sleep {secs} &); sleep {secs}");
-        let rows =
-            run(vec![Job::new("orphans", &["sh", "-c", &script], &d, 1)], 1, Instant::now() + Duration::from_millis(700), "0.7 s", &d);
+        let rows = run(vec![Job::new("orphans", &["sh", "-c", &script], &d, 1)], 1, Instant::now() + Duration::from_secs(2), "2 s", &d);
         assert_eq!(rows[0].verdict, Verdict::Fail);
-        sleep(Duration::from_millis(300));
+        let end = Instant::now() + Duration::from_secs(30);
+        while !sleepers(secs).is_empty() && Instant::now() < end {
+            sleep(Duration::from_millis(50));
+        }
         assert_eq!(sleepers(secs), Vec::<u32>::new(), "a sleep outlived the wall limit");
         let _ = fs::remove_dir_all(d);
     }
