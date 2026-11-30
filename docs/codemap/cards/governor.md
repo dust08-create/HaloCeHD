@@ -26,13 +26,12 @@ Release cave: <span title="31492 bytes">30.8 KB</span> (includes alignment).
 | 0x0005B3AC / 0x0005B190 q_object_shadow_caster_draw | `rm_lod_wrap` | draws the object and its attachments (+0xC8 child, +0xC4 sibling, recursive @0x5B47D) through render_model 0xA26B0 |
 | 0x0005B420 / 0x0005B190 q_object_shadow_caster_draw | `rm_lod_wrap` | draws the object and its attachments (+0xC8 child, +0xC4 sibling, recursive @0x5B47D) through render_model 0xA26B0 |
 | 0x0008A152 / 0x00089080 unnamed | `ptl_new_wrap` | description not established |
-| 0x0008FC07 / 0x0008FB70 unnamed | `nmx_wrap` | description not established |
-| 0x0008FC46 / 0x0008FB70 unnamed | `att_wrap` | description not established |
+| 0x0008FC07 / 0x0008FB70 object_update | `nmx_wrap` | per-object update, called from the objects loop (0x900E0 |
+| 0x0008FC46 / 0x0008FB70 object_update | `att_wrap` | per-object update, called from the objects loop (0x900E0 |
 | 0x00090294 / 0x000900E0 q_objects_update | `obi_wrap` | per tick: walks the objects, calls object_update 0x8FB70 (RE.md object_update order, H) |
 | 0x000BCA56 / 0x000BCA20 unnamed | `lim_wrap` | description not established |
 | 0x000BD983 / 0x000BD420 q_main_loop | `lim_wrap` | Halo main loop (called by main_game 0x56960 @0x56973) |
 | 0x00108FFC / 0x00108FD0 q_effects_frame_update | `ptl_upd_wrap` | game_time_update @0xFAB5D after the ticks, real dt: effects / particles per frame (contains particles_update 0x10E7A0) |
-| 0x00109293 / 0x00109220 unnamed | `lim_wrap` | description not established |
 More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.tsv).
 
 ## Neighbours
@@ -85,7 +84,7 @@ More: [Module controls and context](../../../docs/modules/governor.md).
 - stats_load_line: 122 lines, 15 branches (threshold 120 lines / 20 branches)
 - lr_can: 43 lines, 21 branches (threshold 120 lines / 20 branches)
 - 6 buffers with unknown size
-- 9 hooks without named containing stock functions
+- 7 hooks without named containing stock functions
 - 1 rules with no check
 
 ## Technique
