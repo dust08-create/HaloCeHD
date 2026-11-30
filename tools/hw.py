@@ -4268,7 +4268,7 @@ def run_tool(argv, expect=None):
                HW_DEADLINE='%.3f' % (DEADLINE or time.time() + BUDGET), HW_TIME_SCALE=str(TS),
                HW_MAILBOX_S=str(MAILBOX_S))
     p = subprocess.Popen([sys.executable, path] + list(argv[1:]), cwd=MOD, env=env, stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT, text=True, start_new_session=True)     # its own process group
+                         stderr=subprocess.STDOUT, text=True, start_new_session=True, creationflags=DS.win_flags())     # its own process group
     stopped = False
     def sig(n):
         try:

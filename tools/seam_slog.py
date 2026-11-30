@@ -4,9 +4,10 @@ SEAM skipped, with the reason, shader type / flags, object type and the base map
 `hw.py seam slog [clear]` (the batched peeks live there; this tool used to peek per entry and was too slow).
 Run from mod/ under a held lease (env HW_OWNER / HW_TOKEN or --owner / --token)."""
 import json, os, subprocess, sys
+import deploy_safety as DS
 args = [a for a in sys.argv[1:] if a != 'clear']
 p = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), 'hw.py')] + args + ['seam', 'slog'] + (['clear'] if 'clear' in sys.argv[1:] else []),
-                   capture_output=True, text=True)
+                   capture_output=True, text=True, creationflags=DS.win_flags())
 j = json.loads(p.stdout)
 if not j.get('ok'): raise SystemExit(j.get('error'))
 res = j['result']

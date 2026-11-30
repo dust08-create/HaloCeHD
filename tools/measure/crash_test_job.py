@@ -7,7 +7,7 @@ MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(MOD, 'tools')); import hw
 wait = float(sys.argv[1]) if len(sys.argv) > 1 else 75
 def run(*c, env=None):
-    return subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(c), cwd=MOD, env=env, capture_output=True, text=True).stdout
+    return subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(c), cwd=MOD, env=env, capture_output=True, text=True, creationflags=hw.DS.win_flags()).stdout
 tok = hw.acquire('pm', task='crash_test', ttl=900); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
 env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t)
 b0 = re.search(r'"build":\s*"([^"]+)"', run('health', env=env)); print('before', b0 and b0.group(1), flush=True)
@@ -19,7 +19,7 @@ except Exception: pass
 back = None
 while time.time() - t0 < 240:
     time.sleep(10)
-    subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py'), 'console-up', '--confirm-owner-reset', '--owner', 'pm', '--note', 'crash_test_job planned crash'], cwd=MOD, capture_output=True)
+    subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py'), 'console-up', '--confirm-owner-reset', '--owner', 'pm', '--note', 'crash_test_job planned crash'], cwd=MOD, capture_output=True, creationflags=hw.DS.win_flags())
     try:
         tk = hw.acquire('pm', task='crash_test_poll', ttl=600); tt = tk['token'] if isinstance(tk, dict) else hw.TOKEN
         h = run('health', env=dict(os.environ, HW_OWNER='pm', HW_TOKEN=tt)); hw.OWNER, hw.TOKEN = 'pm', tt; hw.release('pm', tt)
