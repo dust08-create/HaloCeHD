@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """test_hw.py - tools/hw.py against a mock xbox_agent (mailbox + status.json around hw.Sim). Plain unittest,
-no console, no unicorn; ~70 s; --quick (the lease, mount and core cases; for the PC mount) ~25 s.   python3 tests/test_hw.py [--quick] [-k pattern]
+no console, no unicorn; measured on WSL (6 cores): ~330 s idle (#73), --quick (the lease, mount and core cases; for the PC mount) not re-measured.   python3 tests/test_hw.py [--quick] [-k pattern]
 HW_TEST_DIR=<dir> puts the scratch dirs there, e.g. ../agent/hw_test on the PC mount: the lease race tests then
 check O_CREAT|O_EXCL on that file system (nothing there is deleted afterwards; the VM cannot delete).
 On the PC mount run it in chunks (each < ~90 s there): --quick --group lease | misc | console1 | console2 | console3 | console5 | console6 .. console15
@@ -67,6 +67,15 @@ if IODELAY or JITTER:                                # hw.py and the mock both p
     import builtins
     builtins.open = _slowed(builtins.open)
     for _n in ('listdir', 'replace', 'rename', 'remove', 'makedirs', 'open', 'stat', 'utime'): setattr(os, _n, _slowed(getattr(os, _n)))
+
+
+@contextlib.contextmanager
+def quiet():
+    """#73: cases that expect NO reply / no heartbeat (a dead or hung console, a frozen agent). A host freeze only makes a wait longer, it
+    cannot make an answer appear, so a short limit cannot false-fail here; the 6 s floors are for the cases that expect an answer."""
+    m, n = hw.MAILBOX_S, hw.SNAP_IO_S; hw.MAILBOX_S, hw.SNAP_IO_S = 0.5, 0.3
+    try: yield
+    finally: hw.MAILBOX_S, hw.SNAP_IO_S = m, n
 
 
 def tmpdir(): return tempfile.mkdtemp(prefix='hwt_', dir=os.environ.get('HW_TEST_DIR'))
@@ -691,8 +700,9 @@ class Console(unittest.TestCase):
     def test_stale_agent(s):
         s.start('game', 'b30'); s.assertFalse(hw.state()['stale'])
         s.mock.freeze = True; time.sleep(3 * TS)                                            # agent stops writing status.json
-        v = hw.state(); s.assertTrue(v['stale']); s.assertFalse(v['agent_ok'])
-        s.assertEqual(hw.health()['health'], 'agent-down')
+        with quiet():
+            v = hw.state(); s.assertTrue(v['stale']); s.assertFalse(v['agent_ok'])
+            s.assertEqual(hw.health()['health'], 'agent-down')
 
     def test_status_hazard_never_raises(s):
         """the mock deletes / truncates status.json on every rewrite: reads never fail"""
@@ -701,18 +711,21 @@ class Console(unittest.TestCase):
 
     @slow
     def test_status_missing_for_good(s):
-        t0 = time.time()
+        t0 = time.time(); hw.READ_JSON_S = 3.0                                              # #73: no status.json will ever appear: the production window, a stall only lengthens it
         s.assertRaisesRegex(hw.HwError, 'for 3 s: is xbox_agent.py running', hw.status); s.assertGreater(time.time() - t0, 2.9)
 
     def test_stale_console(s):
         s.start('game', 'b30'); s.sim.screen = 'dead'; s.mock.settle(7 * TS)
-        v = hw.state(); s.assertEqual((v['stale'], v['console_heard'], v['agent_ok'], v['screen']), (True, False, True, 'offline'))
-        s.assertRaisesRegex(hw.ConsoleDown, '^CONSOLE DOWN: needs the owner', hw.health)
+        with quiet():
+            v = hw.state(); s.assertEqual((v['stale'], v['console_heard'], v['agent_ok'], v['screen']), (True, False, True, 'offline'))
+            s.assertRaisesRegex(hw.ConsoleDown, '^CONSOLE DOWN: needs the owner', hw.health)
 
     def test_health_hung_and_recover_latches(s):
         s.start('game', 'b30'); s.assertEqual(hw.health()['health'], 'alive')
-        s.sim.screen = 'hung'; s.assertEqual(hw.health()['health'], 'hung'); s.assertIsNone(hw.latched())
-        s.assertRaisesRegex(hw.ConsoleDown, 'hung', hw.recover); s.assertFalse(s.cmds('ereset'))
+        s.sim.screen = 'hung'
+        with quiet():
+            s.assertEqual(hw.health()['health'], 'hung'); s.assertIsNone(hw.latched())
+            s.assertRaisesRegex(hw.ConsoleDown, 'hung', hw.recover); s.assertFalse(s.cmds('ereset'))
         s.assertIn('hung', hw.latched()['reason'])
 
     def test_bug025_hang_test_and_where(s):
@@ -736,7 +749,7 @@ class Console(unittest.TestCase):
         with open(os.path.join(s.ag, 'agent.log'), 'w') as f:
             f.write('12:00:00 pong\n12:00:30 GUARD game thread hung (presents stuck at 4) -> E X relaunch\n')
         s.sim.screen = 'dead'
-        s.assertRaises(hw.ConsoleDown, hw.health)
+        with quiet(): s.assertRaises(hw.ConsoleDown, hw.health)
         s.assertEqual(hw.latched()['evidence']['agent_guard'], ['12:00:30 GUARD game thread hung (presents stuck at 4) -> E X relaunch'])
 
     @slow
@@ -1844,7 +1857,7 @@ class Latch(unittest.TestCase):
     def tearDown(s): s.mock.close(); shutil.rmtree(s.ag, ignore_errors=True); shutil.rmtree(s.mod, ignore_errors=True)
 
     def down(s):
-        with s.assertRaisesRegex(hw.ConsoleDown, '^CONSOLE DOWN: needs the owner'): hw.health()
+        with quiet(), s.assertRaisesRegex(hw.ConsoleDown, '^CONSOLE DOWN: needs the owner'): hw.health()
 
     def test_latch_set_on_hard_lock(s):
         s.down(); rec = hw.latched()
