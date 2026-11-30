@@ -434,7 +434,7 @@ def main(argv=None, make_rig=None, hw_mod=None):
     if bad: ap.error('unknown scene %s' % bad)
     try: import numpy, common   # noqa
     except ImportError as e: print('setup: numpy / PIL missing (%s)' % e); return 2
-    out_dir = os.path.join(MOD, 'telemetry', 'outcome', '%s_%s_%s' % (a.module, a.tag or a.build, time.strftime('%Y%m%d-%H%M%S'))); os.makedirs(out_dir, exist_ok=True)
+    out_dir = os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'telemetry', 'outcome', '%s_%s_%s' % (a.module, a.tag or a.build, time.strftime('%Y%m%d-%H%M%S'))); os.makedirs(out_dir, exist_ok=True)
     hw = hw_mod or __import__('hw'); rel = 'mod/telemetry/outcome/%s' % os.path.basename(out_dir)
     if make_rig is None:
         def make_rig(build): return JobRig(rel, out_dir, build)

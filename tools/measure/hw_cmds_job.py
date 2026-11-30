@@ -25,7 +25,7 @@ try:
     print('lease {"token": "%s"}' % t, flush=True)                     # (a later job can reuse it with @THISJOB)
 except hw.HwError:
     if not at: raise
-    t = re.search(r'"token": "([0-9a-f]+)"', open(os.path.join(MOD, '..', 'agent', 'jobs', at + '.log')).read()).group(1)
+    t = re.search(r'"token": "([0-9a-f]+)"', open(os.path.join(hw.AG, 'jobs', at + '.log')).read()).group(1)
 env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t, HW_JOB='1')                 # task 164: job mode
 rc = 0
 for c in cmds:

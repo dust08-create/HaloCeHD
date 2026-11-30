@@ -314,7 +314,7 @@ class Console:
         except Exception as e: log('restore failed', e, flush=True)
         try: time.sleep(8); log('release', s.hw.release('pm', s.tok), flush=True)
         except Exception as e: log('release failed', e, flush=True)
-        top['crashes'] = [os.path.basename(c) for c in glob.glob(os.path.join(MOD, 'telemetry', 'crash_*.txt')) if os.path.getmtime(c) > s.t0]
+        top['crashes'] = [os.path.basename(c) for c in glob.glob(os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'telemetry', 'crash_*.txt')) if os.path.getmtime(c) > s.t0]
         return top
 
 
@@ -327,7 +327,7 @@ def main(argv=None, console=None, do_analyse=True):
         print('  first step (unless --no-grant-first): game paused (unless --no-pause), picture camo off, toggle, camo field + g_camo_* trace (logged only), picture camo on, BEFORE the pan / freeze')
         print('  addresses: players %#x objects %#x g_camo_present %#x (+1 done, +3 count); unit +%#x flags +%#x amount; symbols OCC_cm_req OCC_cm_on OCC_mm_st OCC_shb_st OCC_shb_on OCC_shb_f1' % (A_PLAYERS, A_OBJECTS, A_CAMO, U_FLAGS, U_AMOUNT))
         return 0
-    out = os.path.join(MOD, 'telemetry', 'outcome', 'shb082_%s_%s' % (a.tag, time.strftime('%Y%m%d-%H%M%S'))); os.makedirs(out, exist_ok=True)
+    out = os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'telemetry', 'outcome', 'shb082_%s_%s' % (a.tag, time.strftime('%Y%m%d-%H%M%S'))); os.makedirs(out, exist_ok=True)
     be = console or Console(a, out); top = {'build': a.build, 'args': vars(a), 'rows': {}}; rc = RC_OK; fin = {}
     try:
         top['trace'] = trace = []

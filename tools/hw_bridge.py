@@ -36,7 +36,7 @@ GIT_S = 120.0               # a git call of the ref worktree (fetch, worktree ad
 
 def check_ref(ref):
     """#111: the job field "ref" must be a plain branch name (no sha, no revision syntax: only refs/heads/<ref> of origin is ever fetched)"""
-    if not isinstance(ref, str) or not REF.fullmatch(ref) or '..' in ref or '//' in ref or ref.endswith(('/', '.', '.lock')) or '/.' in ref:
+    if not isinstance(ref, str) or not REF.fullmatch(ref) or '..' in ref or '//' in ref or ref.endswith(('/', '.', '.lock')) or '/.' in ref or ref == 'HEAD':
         raise ValueError('ref %r: must be the name of a branch on origin (letters, digits, . _ - /)' % (ref if isinstance(ref, str) else type(ref).__name__))
     return ref
 
@@ -94,6 +94,10 @@ class Bridge:
         self.wt_root = self.agent / 'wt'                 # #111: scratch worktrees of jobs with a "ref"; one left by a dead bridge is dropped here
         for path in (self.wt_root.iterdir() if self.wt_root.is_dir() else []):
             self.drop_worktree(path)
+        try:
+            self.git('worktree', 'prune')                # unconditionally: an admin entry whose directory is gone (the dir deleted by hand, a crash) must not pile up
+        except (OSError, subprocess.SubprocessError):
+            pass                                         # (not a git checkout: only the tests' fake mod)
         # Recover a crash between claiming a file and publishing queued status.
         # A running job always has its status persisted before it is spawned.
         for path in self.old.glob('*.json'):
@@ -140,17 +144,17 @@ class Bridge:
 
     def make_worktree(self, job, ref):
         """a detached worktree of origin's branch `ref` at agent/wt/<job>, made from the mirror's .git. Refuses (ValueError) anything that is not a
-        branch on origin: a tag, a sha, a branch only the mirror has. The only thing written to the mirror's repo is that branch's
-        remote-tracking ref (refs/remotes/origin/<ref>) and the worktree's admin entry, which drop_worktree removes; HEAD and the files stay."""
+        branch on origin: a tag, a sha, a branch only the mirror has. The only things written to the mirror's repo are a private ref
+        refs/jobs/<job> and the worktree's admin entry, both removed by drop_worktree; HEAD, branches, origin/* and the files stay."""
         check_ref(ref)
-        r = self.git('fetch', '--no-tags', 'origin', '+refs/heads/%s:refs/remotes/origin/%s' % (ref, ref))
+        r = self.git('fetch', '--no-tags', 'origin', '+refs/heads/%s:refs/jobs/%s' % (ref, job))    # a private ref per job: the mirror's origin/* refs are not touched
         if r.returncode:
             raise ValueError('ref %s: no such branch on origin (tags, shas and local-only branches are refused): %s' % (ref, (r.stderr or r.stdout).strip()[-200:]))
         wt = self.wt_root / job
         if wt.exists():
             raise ValueError('worktree %s already exists' % wt)
         self.wt_root.mkdir(parents=True, exist_ok=True)
-        r = self.git('worktree', 'add', '--detach', str(wt), 'refs/remotes/origin/' + ref)
+        r = self.git('worktree', 'add', '--detach', str(wt), 'refs/jobs/' + job)
         if r.returncode:
             self.drop_worktree(wt)
             raise ValueError('ref %s: worktree failed: %s' % (ref, (r.stderr or r.stdout).strip()[-200:]))
@@ -169,6 +173,7 @@ class Bridge:
                 self.log(front='worktree', error='could not remove %s: %s' % (wt, e))
         try:
             self.git('worktree', 'prune')
+            self.git('update-ref', '-d', 'refs/jobs/' + Path(wt).name)
         except (OSError, subprocess.SubprocessError):
             pass
 
@@ -177,6 +182,8 @@ class Bridge:
             raise ValueError('JSON object required')
         ref = data.get('ref')
         if ref is not None:
+            if not local:
+                raise ValueError('ref is file-front-door only: a job that runs branch code on the PC is written to agent/jobs by the PM, never submitted over HTTP')
             check_ref(ref)
         defer = ref is not None and root is None            # (a ref job's files are in its worktree, made at run time)
         owner = data.get('owner')
