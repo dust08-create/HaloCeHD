@@ -1,0 +1,125 @@
+# docs/modules/knobs.tsv (D-proc-96, #133): one row per knob of the code map (`gate codemap`, the Knobs list of the module cards).
+# knob<TAB>class<TAB>lever id or -<TAB>why. class: lever = changes frame cost (trades some quality); fixed = no frame-cost effect (debug, correctness, owner settings).
+# A lever row names its LR_* id (src/gov.c enum) and that id must have an lr_ord row (the visibility rank lives only there). Only src/gov.c or the knob's owning module may write a lever knob.
+# The owner keeps this file. Rows whose why starts "unclassified: owner" are proposals the owner has not decided; they are fixed until he says otherwise (#133).
+SHD_BLUR_MAX_PX	fixed	-	unclassified: owner - shadow constant, saves GPU work without a stated quality trade
+SHD_RCV_SCIS	fixed	-	unclassified: owner - shadow constant, saves GPU work without a stated quality trade
+SHD_RCV_SKIP	fixed	-	unclassified: owner - shadow constant, saves GPU work without a stated quality trade
+arena_on	fixed	-	memory sizing or enable, no per-frame work change
+cm_n_off	fixed	-	debug / telemetry / test poke (dev flavours)
+cm_n_on	fixed	-	debug / telemetry / test poke (dev flavours)
+cm_on	fixed	-	debug / telemetry / test poke (dev flavours)
+cm_req	fixed	-	debug / telemetry / test poke (dev flavours)
+cv0_hold	fixed	-	debug / telemetry / test poke (dev flavours)
+cv0_on	fixed	-	debug / telemetry / test poke (dev flavours)
+cv0_reset	fixed	-	debug / telemetry / test poke (dev flavours)
+dch_off	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
+dec_goff	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
+g_aa1p	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
+g_aa1x_en	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
+g_fx_exp	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
+g_gm_cheap_set	fixed	-	governor measurement / on-off A/B, no cost trade
+g_gm_kick	fixed	-	governor measurement / on-off A/B, no cost trade
+g_gov_en	fixed	-	governor measurement / on-off A/B, no cost trade
+g_hy_direct	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
+g_hy_exp	fixed	-	measurement or diagnostic switch (counters, spans, tests)
+g_hy_rtt	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
+g_hy_swz	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
+g_ip_en	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule); option or internal always-on
+g_lgt_live	fixed	-	governor measurement / on-off A/B, no cost trade
+g_occ_on	fixed	-	culler enable derived from the owner setting set_occ
+g_pf_dist	fixed	-	HW A/B showed no difference; kept stock
+g_slow_pm	fixed	-	debug / telemetry / test poke (dev flavours)
+g_tile_tmp	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
+gcs_hold	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
+gocc_K_fixed	fixed	-	debug / telemetry / test poke (dev flavours)
+gocc_stage	fixed	-	debug / telemetry / test poke (dev flavours)
+gov_fast	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
+gov_gf_trig	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
+gov_hist_head	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
+gov_res_aim	lever	LR_RES	gov.c: % of the target the resolution step aims the GPU at
+gov_res_up	lever	LR_RES	gov.c: % of the target a resolution step up must be predicted under
+gov_shd_en	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
+gov_sig_def	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
+gov_sig_pct	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
+gpass_on	fixed	-	debug / telemetry / test poke (dev flavours)
+hyb_on	fixed	-	debug / telemetry / test poke (dev flavours)
+ip_lazy_n	fixed	-	unclassified: owner - interpolation lazy-frame count, changes CPU cost, LR_IP is not shed
+ip_low	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule); option or internal always-on
+ip_on	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule); option or internal always-on
+ip_pffix	fixed	-	correctness: per-frame nodes follow the blended root
+m64_fbkb	fixed	-	memory sizing or enable, no per-frame work change
+m64_kb	fixed	-	memory sizing or enable, no per-frame work change
+m64_probe	fixed	-	memory sizing or enable, no per-frame work change
+nmx_on	lever	LR_OPATH	object path choice: skips object updates that would write the same bits (0 = stock, 1 = verify)
+obi_on	lever	LR_OPATH	object path choice: skips object updates that would write the same bits (0 = stock, 1 = verify)
+occ_ch_on	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
+occ_osk_on	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
+occ_tc_on	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
+occ_tiny_bsp	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
+occ_vt_on	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
+pbc_min	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
+seam_arkb	fixed	-	memory sizing or enable, no per-frame work change
+seam_ctr	fixed	-	measurement or diagnostic switch (counters, spans, tests)
+seam_hyf	lever	LR_SPATH	GEAA path choice: S-HYB eligibility (skinned parts, F1 size-class mask)
+seam_hyk	lever	LR_SPATH	GEAA path choice: S-HYB eligibility (skinned parts, F1 size-class mask)
+seam_hysp	fixed	-	measurement or diagnostic switch (counters, spans, tests)
+seam_hyv	fixed	-	measurement or diagnostic switch (counters, spans, tests)
+seam_lodcv	lever	LR_GEAA	GEAA node LOD under this many px of screen radius (telem tuning poke): cost for edge quality
+seam_lodd	lever	LR_GEAA	GEAA node LOD under this many px of screen radius (telem tuning poke): cost for edge quality
+seam_mbat	lever	LR_SPATH	GEAA path choice: rigid world lines batched (fewer draws, exact)
+seam_mbud	lever	LR_GEAA	GEAA model path CPU budget per frame in us (sheds work above it)
+seam_nopf	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
+seam_pf_on	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
+seam_pgoff	fixed	-	measurement or diagnostic switch (counters, spans, tests)
+seam_pkb	fixed	-	memory sizing or enable, no per-frame work change
+seam_pmc	fixed	-	measurement or diagnostic switch (counters, spans, tests)
+seam_pmc1	fixed	-	measurement or diagnostic switch (counters, spans, tests)
+seam_pre	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
+seam_reuse	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
+seam_sbgl	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
+seam_sbgo	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
+seam_sbgx	lever	LR_GEAA	gov_frame caps the GEAA lever max level (gl[GL_SEAM].max)
+seam_src	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
+seam_tca	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
+seam_tcfd	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
+seam_tcoff	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
+seam_wmode	fixed	-	unclassified: owner - GEAA source mask or CPU-cost A/B, changes cost, no LR id
+set_dyn_max	fixed	-	owner setting (mod menu / ini)
+set_dyn_min	fixed	-	owner setting (mod menu / ini)
+set_dyn_mp	fixed	-	owner setting (mod menu / ini)
+set_dyn_sp	fixed	-	owner setting (mod menu / ini)
+set_filter	fixed	-	owner setting (mod menu / ini)
+set_fps_menu	fixed	-	owner setting (mod menu / ini)
+set_fps_mp	fixed	-	owner setting (mod menu / ini)
+set_fps_sp	fixed	-	owner setting (mod menu / ini)
+set_msaa_menu	fixed	-	owner setting (mod menu / ini)
+set_msaa_mp	fixed	-	owner setting (mod menu / ini)
+set_msaa_sp	fixed	-	owner setting (mod menu / ini)
+set_occ	fixed	-	owner setting (mod menu / ini)
+set_popts	fixed	-	owner setting (mod menu / ini)
+set_pstats	fixed	-	owner setting (mod menu / ini)
+set_res_menu	fixed	-	owner setting (mod menu / ini)
+set_res_mp	fixed	-	owner setting (mod menu / ini)
+set_res_sp	fixed	-	owner setting (mod menu / ini)
+set_shot	fixed	-	owner setting (mod menu / ini)
+set_stats	fixed	-	owner setting (mod menu / ini)
+set_texf_menu	fixed	-	owner setting (mod menu / ini)
+set_texf_mp	fixed	-	owner setting (mod menu / ini)
+set_texf_sp	fixed	-	owner setting (mod menu / ini)
+set_vsync_menu	fixed	-	owner setting (mod menu / ini)
+set_vsync_mp	fixed	-	owner setting (mod menu / ini)
+set_vsync_sp	fixed	-	owner setting (mod menu / ini)
+set_wideui	fixed	-	owner setting (mod menu / ini)
+shb_f1	fixed	-	unclassified: owner - shadow constant, saves GPU work without a stated quality trade
+t0d_clk_req	fixed	-	debug / telemetry / test poke (dev flavours)
+t0d_on	fixed	-	debug / telemetry / test poke (dev flavours)
+t0d_reset	fixed	-	debug / telemetry / test poke (dev flavours)
+t0d_snap_req	fixed	-	debug / telemetry / test poke (dev flavours)
+t163_force	fixed	-	debug / telemetry / test poke (dev flavours)
+t163_force_cl	fixed	-	debug / telemetry / test poke (dev flavours)
+t163_on	fixed	-	debug / telemetry / test poke (dev flavours)
+telem_apply_req	fixed	-	debug / telemetry / test poke (dev flavours)
+telem_bugcheck_req	fixed	-	debug / telemetry / test poke (dev flavours)
+telem_play_on	fixed	-	debug / telemetry / test poke (dev flavours)
+telem_rec_on	fixed	-	debug / telemetry / test poke (dev flavours)
