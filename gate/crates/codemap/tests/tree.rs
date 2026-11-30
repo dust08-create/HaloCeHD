@@ -468,6 +468,67 @@ fn drift_only_is_regenerated() {
     let _ = std::fs::remove_dir_all(&t);
 }
 
+/// Shifts the first cited line of `rel` (a docs/codemap json file) by `by`, as an edit above the cited text would.
+fn shift_first_citation(t: &Path, rel: &str, by: usize) -> Vec<u8> {
+    let p = t.join(rel);
+    let good = std::fs::read(&p).expect("json");
+    let text = String::from_utf8(good.clone()).expect("utf8");
+    let at = text.find("\"line\": ").expect("a citation") + 8;
+    let end = at + text[at..].find(|c: char| !c.is_ascii_digit()).expect("digits");
+    let n: usize = text[at..end].parse().expect("line number");
+    std::fs::write(&p, format!("{}{}{}", &text[..at], n + by, &text[end..])).expect("write");
+    good
+}
+
+/// #155: cited lines in flow.json and the figures that went stale are renumbered by `fix_drift` from their text, on
+/// an uncommitted tree (this copy has no git at all), and `--check` names that command.
+#[test]
+fn stale_figure_and_flow_citations_are_renumbered() {
+    let t = copy_tree("cites");
+    let fig = std::fs::read_dir(t.join("docs/codemap/figures"))
+        .expect("figures")
+        .flatten()
+        .map(|e| format!("docs/codemap/figures/{}", e.file_name().to_string_lossy()))
+        .find(|f| std::fs::read_to_string(t.join(f)).is_ok_and(|s| s.contains("\"line\": ")))
+        .expect("a figure with a citation");
+    let good_fig = shift_first_citation(&t, &fig, 7);
+    let good_flow = shift_first_citation(&t, "docs/codemap/flow.json", 5);
+    let o = check::check(&t);
+    assert!(!o.ok && !o.drift_only, "{}", o.lines.join("\n"));
+    assert!(o.lines.iter().any(|l| l.starts_with("fix:") && l.contains("--fix-drift")), "{:?}", o.lines);
+    let fixed = check::fix_drift(&t);
+    assert!(fixed.ok, "{}", fixed.lines.join("\n"));
+    assert_eq!(fixed.regenerated, 2, "{}", fixed.lines.join("\n"));
+    assert_eq!(std::fs::read(t.join(&fig)).expect("fig"), good_fig);
+    assert_eq!(std::fs::read(t.join("docs/codemap/flow.json")).expect("flow"), good_flow);
+    // a citation whose text is gone is not drift: left alone, still an error
+    let p = t.join("docs/codemap/flow.json");
+    let text = std::fs::read_to_string(&p).expect("flow");
+    let gone = text.replacen("\"text\": \"", "\"text\": \"no such line in the file: ", 1);
+    std::fs::write(&p, gone).expect("write");
+    assert!(!check::fix_drift(&t).ok);
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+/// #155: a missing description is reported with the exact tab-separated row to add.
+#[test]
+fn missing_description_prints_the_row_to_add() {
+    let t = copy_tree("missing_row");
+    let p = t.join("docs/codemap/descriptions.tsv");
+    let text = std::fs::read_to_string(&p).expect("descriptions.tsv");
+    let mut lines: Vec<&str> = text.lines().collect();
+    let gone = lines.remove(2);
+    let id = gone.split('\t').next().expect("id");
+    let kind = gone.split('\t').nth(1).expect("kind");
+    std::fs::write(&p, lines.join("\n") + "\n").expect("write");
+    let o = check::check(&t);
+    assert!(o.lines.iter().any(|l| l.contains("descriptions.tsv") && l.contains("add these rows")), "{}", o.lines.join("\n"));
+    assert!(o.lines.iter().any(|l| l.trim_start().starts_with(&format!("{id}\t{kind}\t"))), "{}", o.lines.join("\n"));
+    let e = check::write_all(&t).expect_err("write must fail");
+    assert!(e.contains(&format!("{id}\t{kind}\t")), "{e}");
+    let _ = std::fs::remove_dir_all(&t);
+}
+
 /// #74: a missing description is not drift (it needs an author), `--check` lists every one, and so does `--write`
 /// (it used to name only the first).
 #[test]

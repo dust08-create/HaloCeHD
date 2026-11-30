@@ -16,6 +16,7 @@
 pub mod badges;
 pub mod cards;
 pub mod check;
+pub mod cites;
 pub mod descr;
 pub mod hooks;
 pub mod index;

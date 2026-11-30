@@ -336,13 +336,11 @@ fn codemap_cmd(args: &[String]) -> ExitCode {
 /// cards and the reports in this checkout. Refuses uncommitted product source (the evidence binds to HEAD's src/).
 fn fix_codemap(o: &Opts) -> Result<bool, String> {
     let root = repo_root()?;
+    // first, before the base check and the lock wait: the one thing the author must know is to commit src/ (#155)
+    uncommitted_src(&root)?;
     check_base(&root)?;
     let _lock = take_lock()?;
     let t0 = Instant::now();
-    let dirty = git::git(&root, &["status", "--porcelain", "--", "src"])?;
-    if !dirty.is_empty() {
-        return Err(format!("uncommitted changes under src/ (commit them first: the size evidence binds to HEAD):\n{dirty}"));
-    }
     let head = git::commit(&root, "HEAD")?;
     let cache = cache_dir();
     let wt = cache.join("wt").join(format!("fix-{}-{}", short(&head), std::process::id()));
@@ -403,8 +401,24 @@ fn host_jobs(tree: &Path, exe: &str) -> Vec<Job> {
         .collect()
 }
 
-/// What a missing `base/` needs (the stock xbe the builds and host tests read; `tools/wt_setup.sh` copies it too).
-const BASE_FIX: &str = "cp -a /home/claude/ref/base base";
+/// `--fix-codemap` measures the builds of HEAD, so product source (src/) must be committed; says what to do.
+///
+/// # Errors
+/// git fails, or src/ has uncommitted changes.
+fn uncommitted_src(root: &Path) -> Result<(), String> {
+    let dirty = git::git(root, &["status", "--porcelain", "--", "src"])?;
+    if dirty.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "--fix-codemap needs src/ committed first (the size evidence binds to HEAD); run `git add -A src && git commit`, then re-run. \
+         For line-number drift alone (no size change) `gate codemap --fix-drift` works on an uncommitted tree. Uncommitted:\n{dirty}"
+    ))
+}
+
+/// What a missing `base/` needs (the stock xbe the builds and host tests read). A new worktree is best made with
+/// `tools/wt_setup.sh BRANCH DIR`, which creates it and copies base/ and re/maps/.
+const BASE_FIX: &str = "cp -a /home/claude/ref/base base   (or make worktrees with tools/wt_setup.sh BRANCH DIR)";
 
 /// Fails fast, before the lock and any job: a checkout without `base/defaultHaloCE.xbe` fails its builds and host tests
 /// minutes into the run.
@@ -1017,6 +1031,36 @@ mod tests {
         assert!(dirty.note.contains("commit docs/codemap"), "{}", dirty.note);
         let o = Opts { base: "a".into(), head: "b".into(), jobs: 1, wall: 1, builds: false, fix_codemap: false };
         assert!(!report(&mut [row], &o, Instant::now(), Duration::ZERO, &d), "the gate exits non-zero");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// #155: `--fix-codemap` on uncommitted src/ names the cure (commit, or `--fix-drift` for drift alone), and a
+    /// missing base/ names the worktree helper.
+    #[test]
+    fn author_traps_name_their_fix() {
+        let d = std::env::temp_dir().join(format!("gate-fixcm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("src")).unwrap();
+        std::fs::write(d.join("src/a.c"), "int a;\n").unwrap();
+        let g = |args: &[&str]| {
+            let o = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&d)
+                .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(o.status.success(), "{args:?}");
+        };
+        g(&["init", "-q"]);
+        g(&["add", "-A"]);
+        g(&["commit", "-q", "-m", "x"]);
+        assert!(uncommitted_src(&d).is_ok());
+        std::fs::write(d.join("src/a.c"), "int a, b;\n").unwrap();
+        let e = uncommitted_src(&d).unwrap_err();
+        assert!(e.contains("git commit") && e.contains("--fix-drift") && e.contains("src/a.c"), "{e}");
+        let e = check_base(&d).unwrap_err();
+        assert!(e.contains("wt_setup.sh") && e.contains("cp -a"), "{e}");
         let _ = std::fs::remove_dir_all(d);
     }
 
