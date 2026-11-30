@@ -960,7 +960,7 @@ PART 5  CRASH LOG
 
 - Exports / asm entry labels (source candidates): `addr_ok`, `bc_add`, `crash_filter`, `crash_init`, `crlf`, `debug_log_write`, `dump_dwords`, `kexport`, `put_breadcrumbs`, `put_kv`, `put_mod_state`, `write_buf_file`
 - Exported data (source candidates): `bc_names`, `cr_regnames`, `g_bc`, `g_bc_next`, `g_cr_ctx`, `g_cr_rec`, `g_crash_buf`, `g_debug_log`, `g_in_crash`, `ptr_MmIsAddressValid`, `s_bc0`, `s_bc1`, `s_bc10`, `s_bc11`, `s_bc12`, `s_bc2`, `s_bc3`, `s_bc4`, `s_bc5`, `s_bc6`, `s_bc7`, `s_bc8`, `s_bc9`, `s_bcdm`, `s_bcfs`, `s_bcini`, `s_bct163`, `s_cr_addr`, `s_cr_bc`, `s_cr_code`, `s_cr_codeb`, `s_cr_ctx`, `s_cr_head`, `s_cr_info`, `s_cr_ingame`, `s_cr_inmod`, `s_cr_stack`, `s_cr_state`, `s_crash_path`, `s_dbg_head`, `s_debug_path`, `s_k_bb`, `s_k_frame`, `s_k_hr`, `s_k_kern`, `s_k_live`, `s_k_loading`, `s_k_map`, `s_k_mode`, `s_k_ms` (+18; see source)
-- Calls modules: `src/asm/45_occ_glue.asm`, `src/asm/60_debug_tools.asm`, `src/dev/62_telem.asm`, `src/dev/hang.c`, `src/dev/telem.c`, `src/fsx.c`, `src/playtest/64_playtest.asm`
+- Calls modules: `src/asm/45_occ_glue.asm`, `src/asm/60_debug_tools.asm`, `src/dev/62_telem.asm`, `src/dev/telem.c`, `src/fsx.c`, `src/playtest/64_playtest.asm`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/30_res_modes.asm`, `src/asm/32_res_switch.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/51_fb_pool.asm`, `src/asm/60_debug_tools.asm`, `src/dev/62_telem.asm`, `src/playtest/64_playtest.asm`
 - Reads (candidate): `bc_names`, `cr_regnames`, `fx_busy`, `g_bc`, `g_bc_next`, `g_cr_ctx`, `g_cr_rec`, `g_crash_buf`, `g_cur_bbcount`, `g_cur_ms`, `g_cur_physH`, `g_cur_physW`, `g_debug_log`, `g_fbpool_base`, `g_fbpool_bump`, `g_fbpool_kernel`, `g_fbpool_live`, `g_in_crash`, `g_loading_override`, `g_res_cur`, `g_res_last_hr`, `g_res_switches`, `g_resolve_count`, `g_resolve_va`, `g_seam_on`, `ptr_MmIsAddressValid`, `telem_pc_mac_ok`
 - Writes (candidate, includes pointer arguments): `g_bc`, `g_bc_next`, `g_cr_ctx`, `g_cr_rec`, `g_crash_buf`, `g_in_crash`, `ptr_MmIsAddressValid`
@@ -991,15 +991,13 @@ flowchart LR
   n8["src/dev/62_telem.asm"]
   n0 --> n8
   n8 --> n0
-  n9["src/dev/hang.c"]
+  n9["src/dev/telem.c"]
   n0 --> n9
-  n10["src/dev/telem.c"]
+  n10["src/fsx.c"]
   n0 --> n10
-  n11["src/fsx.c"]
+  n11["src/playtest/64_playtest.asm"]
   n0 --> n11
-  n12["src/playtest/64_playtest.asm"]
-  n0 --> n12
-  n12 --> n0
+  n11 --> n0
 ```
 
 ## src/asm/80_data.asm
@@ -1376,7 +1374,7 @@ Included by playtest, ptagent, telem and study builds.
 - Exports / asm entry labels (source candidates): `hg_boot`, `hg_crashed`, `hg_dpc_entry`, `hg_planned`, `hg_stop`, `hg_tick`
 - Exported data (source candidates): `bg_on`, `bg_st`, `hg_armed`, `hg_beat`, `hg_coreld`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_last`, `hg_limit`, `hg_reset`
 - Calls modules: `src/dev/telem.c`, `src/fsx.c`, `src/helpers.h`
-- Called by modules: `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/mem64.c`, `src/dev/telem.c`
+- Called by modules: `src/asm/60_debug_tools.asm`, `src/dev/62_telem.asm`, `src/dev/mem64.c`, `src/dev/telem.c`
 - Reads (candidate): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_t0`, `fx_busy`, `fx_dmap_state`, `hg_armed`, `hg_beat`, `hg_coreld`, `hg_dpco`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_last`, `hg_limit`, `hg_reset`, `hg_timer`, `pbc_mapgen`, `struct`
 - Writes (candidate, includes pointer arguments): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_st`, `bg_t0`, `hg_armed`, `hg_beat`, `hg_dpco`, `hg_fired`, `hg_idle`, `hg_last`, `hg_limit`, `hg_reset`, `hg_timer`, `pbc_mapgen`, `struct`
 - Address references (indirect access unknown): none observed
@@ -1390,19 +1388,17 @@ flowchart LR
   n0["src/dev/hang.c"]
   n1["src/asm/60_debug_tools.asm"]
   n1 --> n0
-  n2["src/asm/70_crash.asm"]
+  n2["src/dev/62_telem.asm"]
   n2 --> n0
-  n3["src/dev/62_telem.asm"]
+  n3["src/dev/mem64.c"]
   n3 --> n0
-  n4["src/dev/mem64.c"]
+  n4["src/dev/telem.c"]
+  n0 --> n4
   n4 --> n0
-  n5["src/dev/telem.c"]
+  n5["src/fsx.c"]
   n0 --> n5
-  n5 --> n0
-  n6["src/fsx.c"]
+  n6["src/helpers.h"]
   n0 --> n6
-  n7["src/helpers.h"]
-  n0 --> n7
 ```
 
 ## src/dev/mem64.c

@@ -150,7 +150,6 @@ cold_boot_handler	telem_fatal_trap
 crash_filter	bc_add
 crash_filter	crlf
 crash_filter	dump_dwords
-crash_filter	hg_crashed
 crash_filter	pt_crash_write
 crash_filter	put_breadcrumbs
 crash_filter	put_hex8_a
@@ -752,6 +751,7 @@ hg_boot	fx_rd
 hg_boot	hg_arm
 hg_boot	kx_export
 hg_crashed	bg_end
+hg_crashed	kx_export
 hg_dpc_entry	telem_hang_rec
 hg_planned	bg_end
 hg_stop	kx_export

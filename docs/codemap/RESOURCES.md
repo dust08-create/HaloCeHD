@@ -1058,12 +1058,12 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **g_fbpool_base** — asm data;
   - Allocation / declaration / doc: `src/asm/51_fb_pool.asm:126`; owner: `src/asm/51_fb_pool.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/51_fb_pool.asm:50 fb_pool_alloc`, `src/asm/51_fb_pool.asm:94 fb_pool_free`, `src/asm/70_crash.asm:357 put_mod_state`, `src/dev/62_telem.asm:19 telem_boot (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/51_fb_pool.asm:50 fb_pool_alloc`, `src/asm/51_fb_pool.asm:94 fb_pool_free`, `src/asm/70_crash.asm:351 put_mod_state`, `src/dev/62_telem.asm:19 telem_boot (address; indirect access unknown)`
   - Writers (candidate): `src/asm/51_fb_pool.asm:18 fb_pool_init`, `src/dev/62_telem.asm:19 telem_boot (address; indirect access unknown)`
 - **g_fbpool_bump** — asm data;
   - Allocation / declaration / doc: `src/asm/51_fb_pool.asm:127`; owner: `src/asm/51_fb_pool.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/51_fb_pool.asm:50 fb_pool_alloc`, `src/asm/70_crash.asm:357 put_mod_state`, `src/dev/62_telem.asm:19 telem_boot (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/51_fb_pool.asm:50 fb_pool_alloc`, `src/asm/70_crash.asm:351 put_mod_state`, `src/dev/62_telem.asm:19 telem_boot (address; indirect access unknown)`
   - Writers (candidate): `src/asm/51_fb_pool.asm:18 fb_pool_init`, `src/asm/51_fb_pool.asm:50 fb_pool_alloc`, `src/asm/51_fb_pool.asm:94 fb_pool_free`, `src/dev/62_telem.asm:19 telem_boot (address; indirect access unknown)`
 - **g_fbpool_end** — asm data;
   - Allocation / declaration / doc: `src/asm/51_fb_pool.asm:128`; owner: `src/asm/51_fb_pool.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span></code>
@@ -1073,12 +1073,12 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **g_fbpool_live** — asm data;
   - Allocation / declaration / doc: `src/asm/51_fb_pool.asm:129`; owner: `src/asm/51_fb_pool.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/51_fb_pool.asm:50 fb_pool_alloc`, `src/asm/51_fb_pool.asm:94 fb_pool_free`, `src/asm/70_crash.asm:357 put_mod_state`
+  - Readers (candidate): `src/asm/51_fb_pool.asm:50 fb_pool_alloc`, `src/asm/51_fb_pool.asm:94 fb_pool_free`, `src/asm/70_crash.asm:351 put_mod_state`
   - Writers (candidate): `src/asm/51_fb_pool.asm:50 fb_pool_alloc`
 - **g_fbpool_kernel** — asm data;
   - Allocation / declaration / doc: `src/asm/51_fb_pool.asm:130`; owner: `src/asm/51_fb_pool.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/51_fb_pool.asm:50 fb_pool_alloc`, `src/asm/70_crash.asm:357 put_mod_state`
+  - Readers (candidate): `src/asm/51_fb_pool.asm:50 fb_pool_alloc`, `src/asm/70_crash.asm:351 put_mod_state`
   - Writers (candidate): `src/asm/51_fb_pool.asm:50 fb_pool_alloc`
 - **g_fbpool_last** — asm data;
   - Allocation / declaration / doc: `src/asm/51_fb_pool.asm:131`; owner: `src/asm/51_fb_pool.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span></code>
@@ -2036,314 +2036,314 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/asm/70_crash.asm
 
 - **g_bc** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:506`; owner: `src/asm/70_crash.asm`; size/formula: <code>(BC_COUNT * 4) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:500`; owner: `src/asm/70_crash.asm`; size/formula: <code>(BC_COUNT * 4) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:413 put_breadcrumbs`
+  - Readers (candidate): `src/asm/70_crash.asm:407 put_breadcrumbs`
   - Writers (candidate): `src/asm/70_crash.asm:99 bc_add`
 - **cr_regnames** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:509`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (6) * <span title="4 bytes">4 B</span> + (1) * (6) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:503`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (6) * <span title="4 bytes">4 B</span> + (1) * (6) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/70_crash.asm:119 crash_filter`
   - Writers (candidate): none observed
 - **bc_names** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:513`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (7) * <span title="4 bytes">4 B</span> + (1) * (6) * <span title="4 bytes">4 B</span> + (1) * (3) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:507`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (7) * <span title="4 bytes">4 B</span> + (1) * (6) * <span title="4 bytes">4 B</span> + (1) * (3) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:413 put_breadcrumbs`
+  - Readers (candidate): `src/asm/70_crash.asm:407 put_breadcrumbs`
   - Writers (candidate): none observed
 - **s_bct163** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:521`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;T163_TRAP    kind/cluster&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:515`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;T163_TRAP    kind/cluster&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: (defined(FLIGHTREC)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bc7** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:524`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;CHECKPOINT   ok&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:518`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;CHECKPOINT   ok&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: (defined(PLAYTEST)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bc8** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:525`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;REVERT&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:519`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;REVERT&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: (defined(PLAYTEST)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bc9** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:526`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;CORE_SAVE    us&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:520`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;CORE_SAVE    us&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: (defined(PLAYTEST)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bc10** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:527`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;CORE_LOAD    ok&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:521`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;CORE_LOAD    ok&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: (defined(PLAYTEST)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bc11** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:528`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;BUG_SNAPSHOT n&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:522`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;BUG_SNAPSHOT n&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: (defined(PLAYTEST)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bc12** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:529`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;TEST_CRASH   mode (returned: no fault)&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:523`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;TEST_CRASH   mode (returned: no fault)&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: (defined(PLAYTEST)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bcfs** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:531`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;FILE_IO_SKIPPED eip/busy&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:525`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;FILE_IO_SKIPPED eip/busy&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bcdm** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:532`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;D_MAP        1ok/2remapped/3FAILED status&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:526`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;D_MAP        1ok/2remapped/3FAILED status&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bcini** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:533`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;INI_LOAD     state status(0=opened)&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:527`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;INI_LOAD     state status(0=opened)&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bc0** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:534`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;?&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:528`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;?&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bc1** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:535`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;SWITCH_BEGIN mode/ms&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:529`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;SWITCH_BEGIN mode/ms&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bc2** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:536`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;SWITCH_END   mode/hr&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:530`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;SWITCH_END   mode/hr&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bc3** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:537`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;MAP_LOAD     type/mode&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:531`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;MAP_LOAD     type/mode&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bc4** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:538`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;RESOLVE      va/ms&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:532`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;RESOLVE      va/ms&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bc5** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:539`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;LOADING      on&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:533`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;LOADING      on&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_bc6** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:540`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;SCREENSHOT   n/ok&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:534`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;SCREENSHOT   n/ok&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_r_edi** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:541`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;edi=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:535`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;edi=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_r_esi** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:542`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; esi=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:536`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; esi=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_r_ebx** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:543`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; ebx=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:537`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; ebx=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_r_edx** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:544`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; edx=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:538`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; edx=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_r_ecx** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:545`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; ecx=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:539`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; ecx=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_r_eax** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:546`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; eax=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:540`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; eax=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_r_ebp** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:547`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(13, 10, &#x27;ebp=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:541`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(13, 10, &#x27;ebp=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_r_eip** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:548`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; eip=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:542`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; eip=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_r_cs** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:549`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; cs=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:543`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; cs=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_r_efl** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:550`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; efl=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:544`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; efl=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_r_esp** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:551`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; esp=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:545`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; esp=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_r_ss** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:552`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; ss=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:546`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; ss=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_cr_head** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:553`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;HALO HD CRASH LOG (&#x27;, BUILD_TAG, &#x27;)&#x27;, 13, 10, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:547`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;HALO HD CRASH LOG (&#x27;, BUILD_TAG, &#x27;)&#x27;, 13, 10, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/60_debug_tools.asm:1156 ini_load (address; indirect access unknown)`, `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
   - Writers (candidate): `src/asm/60_debug_tools.asm:1156 ini_load (address; indirect access unknown)`, `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
 - **s_dbg_head** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:554`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;HALO HD DEBUG LOG (&#x27;, BUILD_TAG, &#x27;)&#x27;, 13, 10, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:548`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;HALO HD DEBUG LOG (&#x27;, BUILD_TAG, &#x27;)&#x27;, 13, 10, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:457 debug_log_write (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:457 debug_log_write (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:451 debug_log_write (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:451 debug_log_write (address; indirect access unknown)`
 - **s_cr_code** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:555`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;exception=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:549`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;exception=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
   - Writers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
 - **s_cr_addr** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:556`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; address=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:550`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; address=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
   - Writers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
 - **s_cr_info** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:557`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; info=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:551`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; info=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
   - Writers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
 - **s_cr_inmod** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:558`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;in MOD code (cave 0x3B5000+, see builds\&lt;tag&gt;.map)&#x27;, 13, 10, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:552`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;in MOD code (cave 0x3B5000+, see builds\&lt;tag&gt;.map)&#x27;, 13, 10, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
   - Writers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
 - **s_cr_ingame** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:559`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;in GAME/kernel code&#x27;, 13, 10, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:553`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;in GAME/kernel code&#x27;, 13, 10, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
   - Writers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
 - **s_cr_codeb** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:560`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;code @eip-16:&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:554`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;code @eip-16:&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
   - Writers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
 - **s_cr_stack** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:561`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;stack:&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:555`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;stack:&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
   - Writers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
 - **s_cr_ctx** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:562`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;raw CONTEXT:&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:556`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;raw CONTEXT:&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
   - Writers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
 - **s_cr_state** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:563`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;mod state:&#x27;, 13, 10, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:557`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;mod state:&#x27;, 13, 10, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_cr_bc** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:564`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;recent mod events (frame code v1 v2):&#x27;, 13, 10, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:558`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;recent mod events (frame code v1 v2):&#x27;, 13, 10, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:413 put_breadcrumbs (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:413 put_breadcrumbs (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:407 put_breadcrumbs (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:407 put_breadcrumbs (address; indirect access unknown)`
 - **s_k_mode** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:565`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;mode=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:559`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;mode=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_k_ms** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:566`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; ms=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:560`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; ms=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_k_seam** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:567`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; geaa=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:561`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; geaa=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_k_bb** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:568`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; bb=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:562`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; bb=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_k_phys** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:569`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; physWH=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:563`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; physWH=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_k_pool** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:570`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; pool_used=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:564`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; pool_used=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_k_live** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:571`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; live=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:565`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; live=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_k_kern** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:572`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; kern_allocs=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:566`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; kern_allocs=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_k_resolve** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:573`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;resolve_va=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:567`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;resolve_va=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_k_resolves** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:574`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; resolves=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:568`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; resolves=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_k_map** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:575`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; map_type=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:569`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; map_type=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_k_frame** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:576`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; frame=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:570`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; frame=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_k_switches** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:577`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; switches=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:571`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; switches=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_k_hr** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:578`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; last_hr=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:572`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; last_hr=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_k_loading** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:579`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; loading=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:573`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27; loading=&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:357 put_mod_state (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:351 put_mod_state (address; indirect access unknown)`
 - **s_crash_path** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:580`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;\??\D:\crash.log&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:574`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;\??\D:\crash.log&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
   - Writers (candidate): `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
 - **s_debug_path** — asm data;
-  - Allocation / declaration / doc: `src/asm/70_crash.asm:581`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;\??\D:\debug.log&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/70_crash.asm:575`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;\??\D:\debug.log&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/70_crash.asm:457 debug_log_write (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/70_crash.asm:457 debug_log_write (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/70_crash.asm:451 debug_log_write (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/70_crash.asm:451 debug_log_write (address; indirect access unknown)`
 - **g_crash_buf** — allocation via KIMP_EXALLOCATEPOOL;
   - Allocation / declaration / doc: `src/asm/70_crash.asm:64`; owner: `src/asm/70_crash.asm`; size/formula: `CRASH_BUF_SIZE`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/asm/70_crash.asm:119 crash_filter`, `src/asm/70_crash.asm:457 debug_log_write`, `src/asm/70_crash.asm:476 write_buf_file`, `src/playtest/64_playtest.asm:967 pt_crash_write`
+  - Readers (candidate): `src/asm/70_crash.asm:119 crash_filter`, `src/asm/70_crash.asm:451 debug_log_write`, `src/asm/70_crash.asm:470 write_buf_file`, `src/playtest/64_playtest.asm:967 pt_crash_write`
   - Writers (candidate): `src/asm/70_crash.asm:61 crash_init`
 
 ## src/asm/80_data.asm
@@ -5589,35 +5589,35 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `s_gt6` at `src/asm/61_stats.asm:1385` ((1) * (bytes('  GLOW ', 0)) * <span title="1 bytes">1 B</span>)
 - `s_gt8` at `src/asm/61_stats.asm:1386` ((1) * (bytes('  SCOPE ', 0)) * <span title="1 bytes">1 B</span>)
 - `s_gt9` at `src/asm/61_stats.asm:1387` ((1) * (bytes('  HUD ', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bct163` at `src/asm/70_crash.asm:521` ((1) * (bytes('T163_TRAP    kind/cluster', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bc7` at `src/asm/70_crash.asm:524` ((1) * (bytes('CHECKPOINT   ok', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bc8` at `src/asm/70_crash.asm:525` ((1) * (bytes('REVERT', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bc9` at `src/asm/70_crash.asm:526` ((1) * (bytes('CORE_SAVE    us', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bc10` at `src/asm/70_crash.asm:527` ((1) * (bytes('CORE_LOAD    ok', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bc11` at `src/asm/70_crash.asm:528` ((1) * (bytes('BUG_SNAPSHOT n', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bc12` at `src/asm/70_crash.asm:529` ((1) * (bytes('TEST_CRASH   mode (returned: no fault)', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bcfs` at `src/asm/70_crash.asm:531` ((1) * (bytes('FILE_IO_SKIPPED eip/busy', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bcdm` at `src/asm/70_crash.asm:532` ((1) * (bytes('D_MAP        1ok/2remapped/3FAILED status', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bcini` at `src/asm/70_crash.asm:533` ((1) * (bytes('INI_LOAD     state status(0=opened)', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bc0` at `src/asm/70_crash.asm:534` ((1) * (bytes('?', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bc1` at `src/asm/70_crash.asm:535` ((1) * (bytes('SWITCH_BEGIN mode/ms', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bc2` at `src/asm/70_crash.asm:536` ((1) * (bytes('SWITCH_END   mode/hr', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bc3` at `src/asm/70_crash.asm:537` ((1) * (bytes('MAP_LOAD     type/mode', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bc4` at `src/asm/70_crash.asm:538` ((1) * (bytes('RESOLVE      va/ms', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bc5` at `src/asm/70_crash.asm:539` ((1) * (bytes('LOADING      on', 0)) * <span title="1 bytes">1 B</span>)
-- `s_bc6` at `src/asm/70_crash.asm:540` ((1) * (bytes('SCREENSHOT   n/ok', 0)) * <span title="1 bytes">1 B</span>)
-- `s_r_edi` at `src/asm/70_crash.asm:541` ((1) * (bytes('edi=', 0)) * <span title="1 bytes">1 B</span>)
-- `s_r_esi` at `src/asm/70_crash.asm:542` ((1) * (bytes(' esi=', 0)) * <span title="1 bytes">1 B</span>)
-- `s_r_ebx` at `src/asm/70_crash.asm:543` ((1) * (bytes(' ebx=', 0)) * <span title="1 bytes">1 B</span>)
-- `s_r_edx` at `src/asm/70_crash.asm:544` ((1) * (bytes(' edx=', 0)) * <span title="1 bytes">1 B</span>)
-- `s_r_ecx` at `src/asm/70_crash.asm:545` ((1) * (bytes(' ecx=', 0)) * <span title="1 bytes">1 B</span>)
-- `s_r_eax` at `src/asm/70_crash.asm:546` ((1) * (bytes(' eax=', 0)) * <span title="1 bytes">1 B</span>)
-- `s_r_ebp` at `src/asm/70_crash.asm:547` ((1) * (bytes(13, 10, 'ebp=', 0)) * <span title="1 bytes">1 B</span>)
-- `s_r_eip` at `src/asm/70_crash.asm:548` ((1) * (bytes(' eip=', 0)) * <span title="1 bytes">1 B</span>)
-- `s_r_cs` at `src/asm/70_crash.asm:549` ((1) * (bytes(' cs=', 0)) * <span title="1 bytes">1 B</span>)
-- `s_r_efl` at `src/asm/70_crash.asm:550` ((1) * (bytes(' efl=', 0)) * <span title="1 bytes">1 B</span>)
-- `s_r_esp` at `src/asm/70_crash.asm:551` ((1) * (bytes(' esp=', 0)) * <span title="1 bytes">1 B</span>)
-- `s_r_ss` at `src/asm/70_crash.asm:552` ((1) * (bytes(' ss=', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bct163` at `src/asm/70_crash.asm:515` ((1) * (bytes('T163_TRAP    kind/cluster', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bc7` at `src/asm/70_crash.asm:518` ((1) * (bytes('CHECKPOINT   ok', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bc8` at `src/asm/70_crash.asm:519` ((1) * (bytes('REVERT', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bc9` at `src/asm/70_crash.asm:520` ((1) * (bytes('CORE_SAVE    us', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bc10` at `src/asm/70_crash.asm:521` ((1) * (bytes('CORE_LOAD    ok', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bc11` at `src/asm/70_crash.asm:522` ((1) * (bytes('BUG_SNAPSHOT n', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bc12` at `src/asm/70_crash.asm:523` ((1) * (bytes('TEST_CRASH   mode (returned: no fault)', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bcfs` at `src/asm/70_crash.asm:525` ((1) * (bytes('FILE_IO_SKIPPED eip/busy', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bcdm` at `src/asm/70_crash.asm:526` ((1) * (bytes('D_MAP        1ok/2remapped/3FAILED status', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bcini` at `src/asm/70_crash.asm:527` ((1) * (bytes('INI_LOAD     state status(0=opened)', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bc0` at `src/asm/70_crash.asm:528` ((1) * (bytes('?', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bc1` at `src/asm/70_crash.asm:529` ((1) * (bytes('SWITCH_BEGIN mode/ms', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bc2` at `src/asm/70_crash.asm:530` ((1) * (bytes('SWITCH_END   mode/hr', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bc3` at `src/asm/70_crash.asm:531` ((1) * (bytes('MAP_LOAD     type/mode', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bc4` at `src/asm/70_crash.asm:532` ((1) * (bytes('RESOLVE      va/ms', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bc5` at `src/asm/70_crash.asm:533` ((1) * (bytes('LOADING      on', 0)) * <span title="1 bytes">1 B</span>)
+- `s_bc6` at `src/asm/70_crash.asm:534` ((1) * (bytes('SCREENSHOT   n/ok', 0)) * <span title="1 bytes">1 B</span>)
+- `s_r_edi` at `src/asm/70_crash.asm:535` ((1) * (bytes('edi=', 0)) * <span title="1 bytes">1 B</span>)
+- `s_r_esi` at `src/asm/70_crash.asm:536` ((1) * (bytes(' esi=', 0)) * <span title="1 bytes">1 B</span>)
+- `s_r_ebx` at `src/asm/70_crash.asm:537` ((1) * (bytes(' ebx=', 0)) * <span title="1 bytes">1 B</span>)
+- `s_r_edx` at `src/asm/70_crash.asm:538` ((1) * (bytes(' edx=', 0)) * <span title="1 bytes">1 B</span>)
+- `s_r_ecx` at `src/asm/70_crash.asm:539` ((1) * (bytes(' ecx=', 0)) * <span title="1 bytes">1 B</span>)
+- `s_r_eax` at `src/asm/70_crash.asm:540` ((1) * (bytes(' eax=', 0)) * <span title="1 bytes">1 B</span>)
+- `s_r_ebp` at `src/asm/70_crash.asm:541` ((1) * (bytes(13, 10, 'ebp=', 0)) * <span title="1 bytes">1 B</span>)
+- `s_r_eip` at `src/asm/70_crash.asm:542` ((1) * (bytes(' eip=', 0)) * <span title="1 bytes">1 B</span>)
+- `s_r_cs` at `src/asm/70_crash.asm:543` ((1) * (bytes(' cs=', 0)) * <span title="1 bytes">1 B</span>)
+- `s_r_efl` at `src/asm/70_crash.asm:544` ((1) * (bytes(' efl=', 0)) * <span title="1 bytes">1 B</span>)
+- `s_r_esp` at `src/asm/70_crash.asm:545` ((1) * (bytes(' esp=', 0)) * <span title="1 bytes">1 B</span>)
+- `s_r_ss` at `src/asm/70_crash.asm:546` ((1) * (bytes(' ss=', 0)) * <span title="1 bytes">1 B</span>)
 - `asm_end` at `src/asm/80_data.asm:320` ((OCC_OFF - ($ - $$)) * (1) * <span title="1 bytes">1 B</span>)
 - `tl_dc_ring` at `src/dev/62_telem.asm:892` ((256 * 3) * (1) * <span title="4 bytes">4 B</span>)
 - `rt74_arm` at `src/dev/62_telem.asm:1135` ((255) * (1) * <span title="4 bytes">4 B</span>)
