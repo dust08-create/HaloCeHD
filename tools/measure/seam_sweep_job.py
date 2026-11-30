@@ -18,7 +18,7 @@ def main():
             hw.OWNER, hw.TOKEN = 'pm', env['HW_TOKEN']
             print('ensure_build', hw.ensure_build(build), flush=True)
             d = json.load(open(mx)); d['build'] = build
-            fd, mx2 = tempfile.mkstemp(suffix='.json', dir=os.path.join(MOD, 'telemetry')); os.write(fd, json.dumps(d, indent=1).encode()); os.close(fd)
+            fd, mx2 = tempfile.mkstemp(suffix='.json', dir=os.path.join(hw.data_dir(), 'telemetry')); os.write(fd, json.dumps(d, indent=1).encode()); os.close(fd)
             mx = mx2
         sys.stdout.flush(); rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'aa_eval', 'seam_sweep.py'), 'run', mx] + sys.argv[3:], cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT); print('sweep exit', rc, 'python', sys.executable, flush=True)
     finally:

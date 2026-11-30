@@ -2,6 +2,7 @@
 tools/hw.py batched_u32s. A fake hw_log.jsonl and agent folder in a temp dir; no console, no agent."""
 import json
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -509,7 +510,7 @@ class BridgeRef(unittest.TestCase):
             dirs[:] = sorted(d for d in dirs if d != '.git')
             for n in sorted(files): h.update(os.path.join(root, n).encode()); h.update((Path(root) / n).read_bytes())
         return (self.git(self.mod, 'rev-parse', 'HEAD'), self.git(self.mod, 'symbolic-ref', 'HEAD'), self.git(self.mod, 'status', '--porcelain'),
-                self.git(self.mod, 'branch', '--list'), h.hexdigest())
+                self.git(self.mod, 'for-each-ref'), h.hexdigest())          # (every ref: branches, origin/*, tags, and anything else)
 
     def run_job(self, job, script, ref, *args):
         data = {'owner': 'pm', 'script': script, 'args': list(args)}
@@ -552,14 +553,28 @@ class BridgeRef(unittest.TestCase):
         before = self.mirror()
         for n, (ref, why) in enumerate((('v1', 'no such branch on origin'), (self.sha, 'no such branch on origin'), ('no-such-branch', 'no such branch on origin'),
                                         ('only-here', 'no such branch on origin'), ('main^{commit}', 'must be the name of a branch'), ('../x', 'must be the name of a branch'),
-                                        ('-x', 'must be the name of a branch'), ('task/ref-a/', 'must be the name of a branch'), ('', 'must be the name of a branch'))):
+                                        ('-x', 'must be the name of a branch'), ('task/ref-a/', 'must be the name of a branch'), ('', 'must be the name of a branch'),
+                                        ('HEAD', 'must be the name of a branch'))):
             s = self.run_job('071-r%d' % n, self.REFONLY, ref)
             self.assertEqual(s['state'], 'failed', ref); self.assertIn(why, s['error'], ref)
             self.assertFalse((self.ag / 'jobs' / ('071-r%d.log' % n)).exists(), ref + ': the script ran')
             self.assertFalse((self.ag / 'wt' / ('071-r%d' % n)).exists())
         self.assertEqual(len(self.worktrees()), 1)
-        self.assertEqual(self.mirror()[:4], before[:4])                                         # (refs/remotes may gain the fetched branch; HEAD, files and branches not)
+        self.assertEqual(self.mirror(), before)                                                 # not even a ref is left
         self.assertEqual(self.run_job('071-ok', self.REFONLY, 'task/ref-a')['state'], 'done')
+        self.assertEqual(self.mirror(), before)
+
+    def test_ref_is_refused_over_http(self):
+        """no owner decision lets an agent run branch code on the PC: only the PM's job file may carry a ref"""
+        with self.assertRaisesRegex(ValueError, 'file-front-door only'):
+            self.b.submit({'owner': 'w1', 'script': self.REFONLY, 'args': [], 'ticket': 71, 'ref': 'task/ref-a'})
+        self.assertEqual(list((self.ag / 'jobs').glob('071-*')), [])                            # nothing queued
+        self.assertEqual(self.b.submit({'owner': 'w1', 'script': '/'.join(('tools', 'measure', 'nap.py')), 'args': [], 'ticket': 71})['state'], 'queued')
+
+    def test_prune_at_start_forgets_a_worktree_whose_directory_is_gone(self):
+        wt = self.ag / 'wt' / '071-gone'; self.git(self.mod, 'worktree', 'add', '--detach', str(wt), 'origin/main')
+        shutil.rmtree(wt); self.assertEqual(len(self.worktrees()), 2)                           # (the dir deleted by hand: git still lists it)
+        hw_bridge.Bridge(self.ag, self.mod); self.assertEqual(len(self.worktrees()), 1)
 
     def test_the_branch_script_must_exist_and_be_allowlisted_there(self):
         s = self.run_job('071-m', '/'.join(('tools', 'measure', 'nothere.py')), 'task/ref-a')

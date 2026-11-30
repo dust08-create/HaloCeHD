@@ -858,7 +858,7 @@ def main(argv=None, make_rig=None, hw_mod=None):
         if not getattr(a, 'capture_only', False): print('setup: numpy / PIL missing (%s); --capture-only --method hrec|press --swap yes|no shoots without analysis' % e); return 2
         if a.method == 'auto' or a.swap == 'auto': print('setup: --capture-only without numpy needs a fixed --method and --swap'); return 2
         print('capture-only: numpy / PIL missing, NO engage check in this run; run --analyse %s afterwards' % (out_dir or 'RUN_DIR'))
-    if out_dir is None: out_dir = os.path.join(MOD, 'telemetry', 'scope_zoom', '%s_%s' % (a.tag or '%s_vs_%s' % (a.base, a.branch), time.strftime('%Y%m%d-%H%M%S')))
+    if out_dir is None: out_dir = os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'telemetry', 'scope_zoom', '%s_%s' % (a.tag or '%s_vs_%s' % (a.base, a.branch), time.strftime('%Y%m%d-%H%M%S')))
     os.makedirs(out_dir, exist_ok=True)
     if a.weapon == 'rocket' and not (a.map and a.scene != 'zoom_rocket'):
         print('ROCKET LAUNCHER: owner check (not reachable from a job): %s' % ROCKET_REASON)

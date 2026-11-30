@@ -1806,6 +1806,17 @@ class Launch164(unittest.TestCase):
         s.assertEqual((r, out['sent']), (1, False)); s.assertIn('only from a hw-bridge job', out['error'])
         s.assertEqual(len(s.cmds('deploy_fault')), 1)
 
+    def test_default_local_paths_land_in_the_mirror_for_a_ref_job(s):
+        """#111 review 1: a ref job's code is a scratch worktree the bridge deletes after the job; `mod/...` (every default local=: get, burst, scene-put,
+        seam fetch, screenshots) must keep meaning the PC mirror, which HW_DATA_DIR names"""
+        mirror = os.path.join(s.root, 'mod'); wt = os.path.join(s.ag, 'wt', '071-x'); os.makedirs(mirror); os.makedirs(wt)
+        hw.MOD = wt
+        s.assertEqual(hw._local('mod/telemetry/console/a.bin')[0], os.path.relpath(wt, s.root).replace(os.sep, '/') + '/telemetry/console/a.bin')   # no data dir: next to the code, as before
+        with mock.patch.dict(os.environ, HW_DATA_DIR=mirror):
+            rel, here = hw._local('mod/telemetry/console/a.bin')
+            s.assertEqual((rel, here), ('mod/telemetry/console/a.bin', os.path.join(mirror, 'telemetry', 'console', 'a.bin')))
+            s.assertEqual(hw.modrel(), 'mod'); s.assertEqual(hw.data_dir(), mirror)
+
     def test_cli_budget_cap_job_mode(s):
         r, out = cli('--budget', '300', 'assumptions'); s.assertEqual(r, 1); s.assertIn('HW_JOB=1', out['error'])
         r, out = cli('--budget', '300', 'assumptions', HW_JOB='1'); s.assertEqual(r, 0, out)
