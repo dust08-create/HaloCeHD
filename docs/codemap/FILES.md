@@ -286,7 +286,7 @@
   norm, times, main
 - `tests/gate_prof.py` (65 lines): !/usr/bin/env python3
   tname, hook_add, report, main
-- `tests/hw_run_fixture.py` (17 lines): !/usr/bin/env python3
+- `tests/hw_run_fixture.py` (18 lines): !/usr/bin/env python3
 
 - `tests/light_scissor_cases.py` (150 lines): BUG-044: real light/receiver wrappers, synthetic additive point-light scene.
   run
@@ -308,7 +308,7 @@
   history, CrashlogTests
 - `tests/test_fr.py` (70 lines): Flight recorder PC envelope, rotation, viewer and console-down soak integration.
   packet, FlightRecorderTests
-- `tests/test_hw.py` (2239 lines): !/usr/bin/env python3
+- `tests/test_hw.py` (2264 lines): !/usr/bin/env python3
   _measure_latency, _slowed, tmpdir, MockAgent, readlog, reset_hw, cli, CrashHuntJobs, _race, _slow, _gate, Lease, Cli, Console, MenuPlan, Hw2, Launch164, Trap163Job, Latch, NonetGrace, AgentRetry, DryRun, _in, _flat
 - `tests/test_packet_runner.py` (160 lines): !/usr/bin/env python3
   check, Stub, serve, run, main
