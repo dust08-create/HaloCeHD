@@ -399,7 +399,11 @@ const BASE_FIX: &str = "cp -a /home/claude/ref/base base";
 /// Fails fast, before the lock and any job: a checkout without `base/defaultHaloCE.xbe` fails its builds and host tests
 /// minutes into the run.
 fn check_base(root: &Path) -> Result<(), String> {
-    if root.join("base/defaultHaloCE.xbe").is_file() { Ok(()) } else { Err(format!("base/ missing: {BASE_FIX}   (run it in {})", root.display())) }
+    if root.join("base/defaultHaloCE.xbe").is_file() {
+        Ok(())
+    } else {
+        Err(format!("base/ missing: {BASE_FIX}   (run it in {})", root.display()))
+    }
 }
 
 /// The box-wide lock (#74), with the wait reported; the wall of a run counts from the moment this returns.
@@ -632,11 +636,44 @@ fn codemap_row(o: &codemap::check::Outcome, secs: f64, logdir: &Path) -> Row {
     Row { name: "codemap".into(), verdict, secs: Some(secs), note }
 }
 
+type CodemapRun = std::thread::JoinHandle<(codemap::check::Outcome, f64)>;
+
+/// The code map check in a thread (`fix`: regenerate derived files when they alone drifted, [`codemap::check::fix_drift`]).
+fn start_codemap(tree: &Path, fix: bool) -> CodemapRun {
+    let tree = tree.to_path_buf();
+    std::thread::spawn(move || {
+        let t = Instant::now();
+        let out = if fix { codemap::check::fix_drift(&tree) } else { codemap::check::check(&tree) };
+        (out, t.elapsed().as_secs_f64())
+    })
+}
+
+/// Waits for the code map check, adds its row; returns how many derived files it regenerated.
+fn finish_codemap(run: CodemapRun, rows: &mut Vec<Row>, logdir: &Path) -> usize {
+    if let Ok((out, secs)) = run.join() {
+        rows.push(codemap_row(&out, secs, logdir));
+        out.regenerated
+    } else {
+        rows.push(Row::new("codemap", Verdict::Fail, "the code map check panicked"));
+        0
+    }
+}
+
+/// The build pipeline of either side counts as product (a change that also drops an import is still caught).
+fn merged_pipeline(root: &Path, mb: &str, head: &str) -> archcheck::pipeline::Pipeline {
+    let pipe_of = |rev: &str| archcheck::pipeline::files(&|p: &str| git::show(root, rev, p));
+    let (pb, ph) = (pipe_of(mb), pipe_of(head));
+    archcheck::pipeline::Pipeline {
+        files: pb.files.into_iter().chain(ph.files).collect(),
+        wide: pb.wide.into_iter().chain(ph.wide).collect::<BTreeSet<_>>().into_iter().collect(),
+        py_literals: pb.py_literals.into_iter().chain(ph.py_literals).collect(),
+    }
+}
+
 fn gate(o: &Opts) -> Result<bool, String> {
     let root = repo_root()?;
     check_base(&root)?;
     let lock = take_lock()?;
-    let waited = lock.waited;
     // the wall counts from the lock (#74), not from when the command was typed
     let t0 = Instant::now();
     let deadline = t0 + Duration::from_secs(o.wall);
@@ -674,14 +711,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     // the code map check, alongside the setup below and finished before any job starts: when the only errors are derived
     // files out of date (line numbers moved) and the tree is the checkout being worked in, it regenerates them, so
     // the author does not need a second round for drift alone
-    let codemap_run = {
-        let (tree, fix) = (tree.clone(), tree == root);
-        std::thread::spawn(move || {
-            let t = Instant::now();
-            let out = if fix { codemap::check::fix_drift(&tree) } else { codemap::check::check(&tree) };
-            (out, t.elapsed().as_secs_f64())
-        })
-    };
+    let codemap_run = start_codemap(&tree, tree == root);
     let mut rows: Vec<Row> = Vec::new();
     let mut jobs = tree_jobs(&tree, &changed, &mut rows)?;
     // fragcheck of the range (was tools/ctx/fragcheck.py): WARN findings pass, a FAIL fails
@@ -690,13 +720,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     jobs.push(Job::new("fragcheck", &[&exe_s, "check", "frag", "--base", &mb, "--head", &head, "--root", &root_s], &tree, 6));
 
     // the build pipeline of either side counts as product (a change that also drops an import is still caught)
-    let pipe_of = |rev: &str| archcheck::pipeline::files(&|p: &str| git::show(&root, rev, p));
-    let (pb, ph) = (pipe_of(&mb), pipe_of(&head));
-    let pipe = archcheck::pipeline::Pipeline {
-        files: pb.files.into_iter().chain(ph.files).collect(),
-        wide: pb.wide.into_iter().chain(ph.wide).collect::<std::collections::BTreeSet<_>>().into_iter().collect(),
-        py_literals: pb.py_literals.into_iter().chain(ph.py_literals).collect(),
-    };
+    let pipe = merged_pipeline(&root, &mb, &head);
     let pipeline = &pipe.files;
     print_pipeline(&pipe);
     let is_product = |f: &str| pipe.covers(f) || git::is_product(f, pipeline);
@@ -734,16 +758,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     let head_side = if o.builds { sides.iter().find(|s| s.label == "head") } else { None };
     jobs.extend(emu_jobs(&suites, head_side, &tree, &logdir, &root.join("gate/target/emu-cache"), &mut rows)?);
 
-    let regenerated = match codemap_run.join() {
-        Ok((out, secs)) => {
-            rows.push(codemap_row(&out, secs, &logdir));
-            out.regenerated
-        }
-        Err(_) => {
-            rows.push(Row::new("codemap", Verdict::Fail, "the code map check panicked"));
-            0
-        }
-    };
+    let regenerated = finish_codemap(codemap_run, &mut rows, &logdir);
     let wall_text = wall_text(o.wall);
     println!("running {} check(s), -j {}, wall limit {} s; logs in {}", jobs.len(), o.jobs, o.wall, logdir.display());
     rows.extend(runner::run(jobs, o.jobs, deadline, &wall_text, &logdir));
@@ -755,11 +770,13 @@ fn gate(o: &Opts) -> Result<bool, String> {
     if let Some(wt) = &head_wt {
         git::worktree_remove(&root, wt);
     }
-    let ok = report(&mut rows, o, t0, waited, &logdir);
+    let ok = report(&mut rows, o, t0, lock.waited, &logdir);
     if regenerated > 0 {
-        println!("gate: the code map was regenerated in {} ({regenerated} file(s)); this run passed on them: git add docs/codemap and commit before handing back", root.display());
+        println!(
+            "gate: the code map was regenerated in {} ({regenerated} file(s)); this run passed on them: git add docs/codemap and commit before handing back",
+            root.display()
+        );
     }
-    drop(lock);
     Ok(ok)
 }
 
