@@ -447,7 +447,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&t);
         std::fs::create_dir_all(t.join("src/asm")).unwrap();
         std::fs::create_dir_all(t.join("src/gen")).unwrap();
-        std::fs::write(t.join("src/asm/a.asm"), "call OCC_alpha\nmov eax, [OCC_beta + 4] ; OCC_in_comment\nFR_KCALL call, KIMP_X, gamma ; in_comment\n").unwrap();
+        std::fs::write(
+            t.join("src/asm/a.asm"),
+            "call OCC_alpha\nmov eax, [OCC_beta + 4] ; OCC_in_comment\nFR_KCALL call, KIMP_X, gamma ; in_comment\n",
+        )
+        .unwrap();
         std::fs::write(t.join("src/gen/occ_syms.inc"), "OCC_generated equ 1\n").unwrap();
         let refs = asm_refs(&t.to_string_lossy()).unwrap();
         let _ = std::fs::remove_dir_all(&t);
