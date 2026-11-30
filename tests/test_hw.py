@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """test_hw.py - tools/hw.py against a mock xbox_agent (mailbox + status.json around hw.Sim). Plain unittest,
-no console, no unicorn; ~70 s; --quick (the lease, mount and core cases; for the PC mount) ~25 s.   python3 tests/test_hw.py [--quick] [-k pattern]
+no console, no unicorn; measured on WSL (6 cores): ~330 s idle (#73), --quick (the lease, mount and core cases; for the PC mount) not re-measured.   python3 tests/test_hw.py [--quick] [-k pattern]
 HW_TEST_DIR=<dir> puts the scratch dirs there, e.g. ../agent/hw_test on the PC mount: the lease race tests then
 check O_CREAT|O_EXCL on that file system (nothing there is deleted afterwards; the VM cannot delete).
 On the PC mount run it in chunks (each < ~90 s there): --quick --group lease | misc | console1 | console2 | console3 | console5 | console6 .. console15
@@ -8,7 +8,9 @@ On the PC mount run it in chunks (each < ~90 s there): --quick --group lease | m
 (0..J s more per operation, 1 in 20 a 5 x J burst; the PC-mount reproduction: IODELAY=0.15 JITTER=0.05); with it the
 full suite needs HW_TEST_TS=0.06 (the --quick groups pass at the default). The allowances (mailbox, snapshot, speed
 verify, get / put file I/O) scale with the WORST measured operation and the measured s per MB. HW_TEST_TS=<scale> (default 0.02): console time per logical second; raise it if a slow mount makes tests flaky."""
-import contextlib, glob, io, json, math, multiprocessing, os, random, re, shutil, struct, subprocess, sys, tempfile, threading, time, unittest
+import contextlib, glob, io, json, math, multiprocessing, os, random, re, shutil, signal, struct, subprocess, sys, tempfile, threading, time, unittest
+if threading.current_thread() is threading.main_thread():
+    signal.signal(signal.SIGINT, signal.default_int_handler)   # #73: under nohup / setsid SIGINT is inherited as ignored; the `run` tests send it to their tool
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import hw
@@ -43,7 +45,12 @@ def _measure_latency():
 
 _W, _PER_MB = _measure_latency()
 LAT = IODELAY + JITTER * 1.5 + _W                    # s per file op, simulated + real worst: the allowances scale with it
-MAILBOX_S = max(0.5, 25 * LAT)                       # hw.MAILBOX_S here (production 5 s): the mock's round trip in real s
+# #73: the real-clock allowances are sized so that PC load cannot flip a result. Measured (WSL, 6 cores, 36 busy loops + 2 cargo test
+# loops + 5 suites at once): sleep overshoot <= 6 ms, a process spawn p99 100 ms; and, idle or loaded alike, the whole WSL VM freezes for 4.66 s every ~82 s
+# (gap probe: 01:39:28, 01:40:50, 01:42:13): every real-clock wait shorter than ~5 s that spans one expires although nothing was slow.
+# A reply or a heartbeat arrives as soon as it is written (a passing case does not wait for the allowance); only the cases that expect NO
+# reply pay it in full, so the floor costs wall time only there. Floors: MAILBOX 6 s (production 5 s), SNAP_IO 6 s (production 2 s): above the 4.7 s VM stall measured above.
+MAILBOX_S = max(6.0, 25 * LAT)                       # hw.MAILBOX_S here (production 5 s): the mock's round trip in real s
 MOUNT_S_PER_MB = 3 * _PER_MB + 0.5                   # hw.MOUNT_S_PER_MB: the mock writes / reads get / put files there
 os.environ['HW_MOUNT_S_PER_MB'] = str(MOUNT_S_PER_MB)  # (CLI and `run` children too)
 
@@ -62,6 +69,15 @@ if IODELAY or JITTER:                                # hw.py and the mock both p
     for _n in ('listdir', 'replace', 'rename', 'remove', 'makedirs', 'open', 'stat', 'utime'): setattr(os, _n, _slowed(getattr(os, _n)))
 
 
+@contextlib.contextmanager
+def quiet():
+    """#73: cases that expect NO reply / no heartbeat (a dead or hung console, a frozen agent). A host freeze only makes a wait longer, it
+    cannot make an answer appear, so a short limit cannot false-fail here; the 6 s floors are for the cases that expect an answer."""
+    m, n = hw.MAILBOX_S, hw.SNAP_IO_S; hw.MAILBOX_S, hw.SNAP_IO_S = 0.5, 0.3
+    try: yield
+    finally: hw.MAILBOX_S, hw.SNAP_IO_S = m, n
+
+
 def tmpdir(): return tempfile.mkdtemp(prefix='hwt_', dir=os.environ.get('HW_TEST_DIR'))
 
 
@@ -69,7 +85,7 @@ class MockAgent:
     """xbox_agent.py's mailbox and status.json, the console is a hw.Sim. Reproduces the PC mount: status.json
     rewrites look like delete + gap (+ sometimes a truncated file) + write; results are written partially first."""
     def __init__(s, ag, sim):
-        s.ag, s.sim, s.stop, s.freeze, s.busy = ag, sim, False, False, None
+        s.ag, s.sim, s.stop, s.freeze, s.busy, s.pub = ag, sim, False, False, None, 0
         sim.proj = os.path.dirname(os.path.abspath(ag))                 # the agent's local= root (Halo720Project)
         for d in ('inbox', 'done'): os.makedirs(os.path.join(ag, d), exist_ok=True)
         s.th = [threading.Thread(target=f, daemon=True) for f in (s.status_loop, s.mailbox)]
@@ -86,13 +102,21 @@ class MockAgent:
                     with open(st, 'w') as f: f.write(d[:random.randrange(len(d))])
                     time.sleep(0.003)
                 with open(st + '.tmp', 'w') as f: f.write(d)
-                os.replace(st + '.tmp', st)
+                os.replace(st + '.tmp', st); s.pub += 1
             time.sleep(TS)
+
+    def settle(s, min_s=0.0, n=2, limit=60.0):
+        """#73: status.json shows the sim's present state: at least `min_s` real s (console time that must pass) AND `n` complete
+        publishes after this call, however long a loaded PC takes (a fixed sleep of a few 20 ms steps raced the publisher thread)"""
+        end = time.time() + limit; want = s.pub + n; time.sleep(min_s)
+        while not s.freeze and s.pub < want and time.time() < end: time.sleep(0.005)
 
     def mailbox(s):
         while not s.stop:
             for p in sorted(glob.glob(os.path.join(s.ag, 'inbox', '*.json'))):
-                with open(p) as f: c = json.load(f)
+                try:
+                    with open(p) as f: c = json.load(f)
+                except (ValueError, OSError): continue                  # #73: a command file still being written (empty / partial) or already taken: next poll
                 os.replace(p, os.path.join(s.ag, 'done', c['id'] + '.cmd.json'))
                 s.busy = c['id']; r = s.sim.cmd(c); r['id'] = c['id']
                 if c['cmd'] == 'deploy_net' and r.get('ok'):
@@ -116,8 +140,11 @@ def readlog(ag):
 def reset_hw(ag):
     hw.AG, hw.LEASE, hw.TS, hw.DRY, hw.DEADLINE, hw.MOD = ag, None, TS, None, None, ROOT
     hw.ALLOW_GUARDED = hw.START_PAUSE = False; hw.OWNER = hw.TOKEN = None
+    # #73: BUDGET / MARGIN stay small only as lease bounds (ttl >= 2 x BUDGET lets the short-lease cases use ttl 5-20 s): the in-process
+    # tests run with DEADLINE None, so BUDGET is no wall limit here; the wall limits are the MAILBOX_S / SNAP_IO_S / READ_JSON_S floors below
     hw.BUDGET, hw.MARGIN, hw.VOID_AGE, hw.PROBE_EVERY = 0.5, 0.1, 10.0, 60.0
-    hw.MAILBOX_S, hw.SNAP_IO_S, hw.MOUNT_S_PER_MB = MAILBOX_S, 10 * LAT, MOUNT_S_PER_MB
+    hw.MAILBOX_S, hw.SNAP_IO_S, hw.MOUNT_S_PER_MB = MAILBOX_S, max(6.0, 10 * LAT), MOUNT_S_PER_MB
+    hw.READ_JSON_S = 12.0                            # the mock rewrites status.json as delete + gap + write; a host stall inside the gap is 4.7 s
     del hw._VPAD[:]; del hw._LCACHE[:]; hw._KEEP[0] = 0.0; hw.COMPACT = 50
 
 
@@ -147,15 +174,16 @@ def _race(lease, owner, barrier, q):
     except hw.HwError: q.put(None)
 
 
-def _slow(stall, delay, q):
-    """acquire after `delay`; with stall > 0 the lease record's write stalls after its O_EXCL create"""
+def _slow(stall, ev, q):
+    """with stall > 0: the lease record's write stalls after its O_EXCL create (and says so on `ev`); without: acquire once `ev` is set.
+    #73: the second acquirer starts on the event, not after a fixed delay a loaded PC can overrun"""
     if stall:
         real = json.dumps
         def slow(o, *a, **k):
-            if isinstance(o, dict) and 'nonce' in o: time.sleep(stall)
+            if isinstance(o, dict) and 'nonce' in o: ev.set(); time.sleep(stall)
             return real(o, *a, **k)
         hw.json.dumps = slow
-    time.sleep(delay)
+    else: ev.wait(60)
     try: hw.acquire('S%g' % stall, 't'); q.put(('S%g' % stall, True))
     except hw.HwError as e: q.put(('S%g' % stall, str(e)[:60]))
 
@@ -188,32 +216,33 @@ class Lease(unittest.TestCase):
 
     def slow_writer(s, stall, void_age):
         hw.VOID_AGE = void_age; ctx = multiprocessing.get_context('fork'); q = ctx.Queue()
-        ps = [ctx.Process(target=_slow, args=(stall, 0, q)), ctx.Process(target=_slow, args=(0, 0.3, q))]
+        ev = ctx.Event(); ps = [ctx.Process(target=_slow, args=(stall, ev, q)), ctx.Process(target=_slow, args=(0, ev, q))]
         for p in ps: p.start()
         for p in ps: p.join(30)
         return dict(q.get(timeout=5) for _ in ps)
 
     def test_slow_writer_no_false_acquire(s):
-        r = s.slow_writer(1.0, 10.0)                       # B finds A's record still empty: waits, then sees A
-        s.assertEqual(r['S1'], True); s.assertIn('held by S1', r['S0'])
-        s.assertEqual(hw.lease_status()['owner'], 'S1')
+        r = s.slow_writer(5.0, 60.0)                       # B finds A's record still empty: waits, then sees A (#73: stall 5 s, void age 60 s: both far from a PC stall)
+        s.assertEqual(r['S5'], True); s.assertIn('held by S5', r['S0'])
+        s.assertEqual(hw.lease_status()['owner'], 'S5')
 
     def test_slow_writer_overtaken(s):
-        r = s.slow_writer(1.5, 0.5)                        # A's write stalls past VOID_AGE: B wins, A finds out
-        s.assertEqual(r['S0'], True); s.assertIn('overtaken', r['S1.5'])
+        r = s.slow_writer(8.0, 0.5)                        # A's write stalls past VOID_AGE: B wins, A finds out (#73: B has 7.5 s to arrive before A writes)
+        s.assertEqual(r['S0'], True); s.assertIn('overtaken', r['S8'])
         s.assertEqual(hw.lease_status()['owner'], 'S0')
 
     def test_old_void_record_is_fast(s):
         hw.acquire('A', 't'); n = hw.lease_status()['n']
         p = os.path.join(os.path.splitext(hw.lease_path())[0] + '.d', '%08d.json' % (n + 1))
         open(p, 'w').close(); os.utime(p, (time.time() - 60, time.time() - 60))     # its writer died long ago
-        t0 = time.time(); s.assertEqual(hw.lease_status()['owner'], 'A'); hw.need(); s.assertLess(time.time() - t0, 3)   # not VOID_AGE (10 s)
+        hw.VOID_AGE = 40.0                                                                # #73: the slow path would wait this long; 20 s is far above any stall, far below it
+        t0 = time.time(); s.assertEqual(hw.lease_status()['owner'], 'A'); hw.need(); s.assertLess(time.time() - t0, 20)   # not VOID_AGE
         s.assertEqual(hw.renew()['n'], n + 2)
 
     def test_ttl_validation(s):
         hw.BUDGET = 150
         for t in (0, -5, 299, 'x'): s.assertRaisesRegex(hw.HwError, 'ttl', hw.acquire, 'A', 't', t)
-        s.assertEqual(hw.acquire('A', 't', 300)['remaining_s'], 300)
+        s.assertAlmostEqual(hw.acquire('A', 't', 300)['remaining_s'], 300, delta=60)         # #73: the ttl, minus however long the call took on a loaded PC
         s.assertRaisesRegex(hw.HwError, 'ttl', hw.renew, None, None, 10)
         rc, out = cli('--owner', 'B', '--agent-dir', s.ag, 'lease', 'acquire', 'ttl=-5'); s.assertEqual(rc, 1); s.assertIn('ttl', out['error'])
 
@@ -249,7 +278,7 @@ class Lease(unittest.TestCase):
         s.assertIn('lease not held by B', json.dumps(readlog(s.ag)))    # refusals are logged too
 
     def test_expiry_takeover(s):
-        ttl = max(1, 40 * LAT); ta = hw.acquire('A', 't', ttl=ttl)['token']           # outlives slow lease I/O
+        ttl = max(5, 40 * LAT); ta = hw.acquire('A', 't', ttl=ttl)['token']           # outlives slow lease I/O and a PC stall (#73: 5 s, was 1)
         s.assertRaisesRegex(hw.HwError, 'held by A', hw.acquire, 'B', 't')
         time.sleep(ttl + 0.2)
         s.assertRaisesRegex(hw.HwError, 'expired .* --force', hw.acquire, 'B', 't')
@@ -261,10 +290,11 @@ class Lease(unittest.TestCase):
 
     @slow
     def test_renew_and_auto_renew(s):
-        a = hw.acquire('A', 't', ttl=2); time.sleep(1.1)
+        ttl = 20                                                                              # #73: > MAILBOX_S + MARGIN + a stall (9.5 s); the renew flips at ttl / 2 and only a later need() can see it
+        a = hw.acquire('A', 't', ttl=ttl); time.sleep(ttl / 2 + 0.5)
         hw.need()                                                                             # < half left: renewed
         b = hw.lease_status(); s.assertGreater(b['n'], a['n']); s.assertGreaterEqual(b['remaining_s'], 1)
-        s.assertEqual(hw.renew(ttl=100)['remaining_s'], 100)
+        s.assertAlmostEqual(hw.renew(ttl=100)['remaining_s'], 100, delta=30)                 # #73: a full new ttl, not the old lease's rest (<= 10 s)
 
     def test_never_deletes_or_overwrites(s):
         """the VM cannot delete on the mount: the lease must work with only exclusive creates + renames to new names"""
@@ -285,7 +315,7 @@ class Lease(unittest.TestCase):
 class Cli(unittest.TestCase):
     def setUp(s):
         s.ag = tmpdir(); reset_hw(s.ag); s.tok = hw.acquire('A', 't')['token']
-        s.sim = hw.Sim('game', 'b30'); s.mock = MockAgent(s.ag, s.sim); time.sleep(5 * TS)
+        s.sim = hw.Sim('game', 'b30'); s.mock = MockAgent(s.ag, s.sim); s.mock.settle(5 * TS)
 
     def tearDown(s): s.mock.close(); shutil.rmtree(s.ag, ignore_errors=True)
 
@@ -322,7 +352,7 @@ class Console(unittest.TestCase):
         shutil.rmtree(s.ag, ignore_errors=True)
 
     def start(s, *a, **k):
-        s.sim = hw.Sim(*a, **k); s.mock = MockAgent(s.ag, s.sim); time.sleep(5 * TS); return s.sim
+        s.sim = hw.Sim(*a, **k); s.mock = MockAgent(s.ag, s.sim); s.mock.settle(5 * TS); return s.sim
 
     def cmds(s, name=None): return [c for c in s.sim.log if name is None or c['cmd'] == name]
 
@@ -403,7 +433,7 @@ class Console(unittest.TestCase):
         finally: os.replace = real
 
     def test_lease_too_short_not_sent(s):
-        s.start('game', 'b30'); hw.acquire('A', 't', ttl=2)
+        s.start('game', 'b30'); hw.acquire('A', 't', ttl=5)                                   # #73: 5 s, was 2: below capture's need (9 s) and above a stall
         s.assertRaisesRegex(hw.NotSent, 'lease ttl', hw.agent, 'capture', 300, seconds=1); s.assertFalse(s.cmds('capture'))
 
     def test_unknown_outcome_is_not_pending(s):
@@ -670,8 +700,9 @@ class Console(unittest.TestCase):
     def test_stale_agent(s):
         s.start('game', 'b30'); s.assertFalse(hw.state()['stale'])
         s.mock.freeze = True; time.sleep(3 * TS)                                            # agent stops writing status.json
-        v = hw.state(); s.assertTrue(v['stale']); s.assertFalse(v['agent_ok'])
-        s.assertEqual(hw.health()['health'], 'agent-down')
+        with quiet():
+            v = hw.state(); s.assertTrue(v['stale']); s.assertFalse(v['agent_ok'])
+            s.assertEqual(hw.health()['health'], 'agent-down')
 
     def test_status_hazard_never_raises(s):
         """the mock deletes / truncates status.json on every rewrite: reads never fail"""
@@ -680,18 +711,21 @@ class Console(unittest.TestCase):
 
     @slow
     def test_status_missing_for_good(s):
-        t0 = time.time()
+        t0 = time.time(); hw.READ_JSON_S = 3.0                                              # #73: no status.json will ever appear: the production window, a stall only lengthens it
         s.assertRaisesRegex(hw.HwError, 'for 3 s: is xbox_agent.py running', hw.status); s.assertGreater(time.time() - t0, 2.9)
 
     def test_stale_console(s):
-        s.start('game', 'b30'); s.sim.screen = 'dead'; time.sleep(7 * TS)
-        v = hw.state(); s.assertEqual((v['stale'], v['console_heard'], v['agent_ok'], v['screen']), (True, False, True, 'offline'))
-        s.assertRaisesRegex(hw.ConsoleDown, '^CONSOLE DOWN: needs the owner', hw.health)
+        s.start('game', 'b30'); s.sim.screen = 'dead'; s.mock.settle(7 * TS)
+        with quiet():
+            v = hw.state(); s.assertEqual((v['stale'], v['console_heard'], v['agent_ok'], v['screen']), (True, False, True, 'offline'))
+            s.assertRaisesRegex(hw.ConsoleDown, '^CONSOLE DOWN: needs the owner', hw.health)
 
     def test_health_hung_and_recover_latches(s):
         s.start('game', 'b30'); s.assertEqual(hw.health()['health'], 'alive')
-        s.sim.screen = 'hung'; s.assertEqual(hw.health()['health'], 'hung'); s.assertIsNone(hw.latched())
-        s.assertRaisesRegex(hw.ConsoleDown, 'hung', hw.recover); s.assertFalse(s.cmds('ereset'))
+        s.sim.screen = 'hung'
+        with quiet():
+            s.assertEqual(hw.health()['health'], 'hung'); s.assertIsNone(hw.latched())
+            s.assertRaisesRegex(hw.ConsoleDown, 'hung', hw.recover); s.assertFalse(s.cmds('ereset'))
         s.assertIn('hung', hw.latched()['reason'])
 
     def test_bug025_hang_test_and_where(s):
@@ -750,7 +784,7 @@ class Console(unittest.TestCase):
         mask_writes = lambda: [c for c in s.cmds('poke') if c['addr'] == hex(s.sim.VP)]
         n = len(mask_writes()); hw.buttons('A'); hw._VPAD[1] = time.time() + 1e6             # (the 60 s refresh is tested below,
         hw.buttons('A'); hw.buttons('A'); s.assertEqual(len(mask_writes()), n)               #  not by wall time: slow mounts)
-        s.sim.presents = 0; s.sim.vp[0:2] = bytes(2); time.sleep(4 * TS); hw.buttons('A')   # relaunch seen: the mask is sent again
+        s.sim.presents = 0; s.sim.vp[0:2] = bytes(2); s.mock.settle(4 * TS); hw.buttons('A')   # relaunch seen: the mask is sent again
         s.assertEqual(s.sim.vp[0], 1); s.assertEqual(len(mask_writes()), n + 1)
         s.sim.vp[0:2] = bytes(2); hw._VPAD[1] = time.time() - 61 * TS; hw.buttons('A')      # 60 s refresh: re-read, sent again if gone
         s.assertEqual(s.sim.vp[0], 1)
@@ -976,10 +1010,10 @@ class Hw2(unittest.TestCase):
         s.assertAlmostEqual(p['camera'][2] - p['pos'][2], 0.62, 4); s.assertEqual((p['health'], p['shield'], p['bsp']), (1.0, 1.0, 0))
         s.assertAlmostEqual(math.atan2(p['aim'][1], p['aim'][0]) % (2 * math.pi), p['yaw'], 4)
         v = hw.state(); s.assertEqual((v['local_players'], v['cutscene'], v['input_disabled'], v['game_speed']), (1, False, False, 1.0))
-        s.sim.in_vehicle = True; time.sleep(3 * TS); s.assertEqual(hw.player()['parent']['type'], 'vehicle')
+        s.sim.in_vehicle = True; s.mock.settle(3 * TS); s.assertEqual(hw.player()['parent']['type'], 'vehicle')
         s.sim.w(s.sim.PD, struct.pack('<H', 0x1234))                                       # stale player datum
         s.assertRaisesRegex(hw.HwError, 'salt 0x1234', hw.player)
-        s.sim.screen, s.sim.map = 'menu', 'ui'; s.sim.unspawn(); time.sleep(5 * TS)
+        s.sim.screen, s.sim.map = 'menu', 'ui'; s.sim.unspawn(); s.mock.settle(5 * TS)
         s.assertRaisesRegex(hw.HwError, 'not in game', hw.player)
 
     def test_core_save_load(s):
@@ -1064,7 +1098,7 @@ class Hw2(unittest.TestCase):
         with open(hw.slot_path(), 'w') as f: json.dump({'map': 'b30', 'pos': [1.0, 2.0, 3.0], 't': 'earlier'}, f)
         L = hw.core_load()                                                                  # another map: skipped by the game
         s.assertEqual((L['moved'], L['expect']), (0, None)); s.assertIn('the game skips a core of another map', L['notes'][0])
-        s.sim.screen, s.sim.map = 'menu', 'ui'; time.sleep(5 * TS); s.assertRaisesRegex(hw.HwError, 'not in game', hw.core_save)
+        s.sim.screen, s.sim.map = 'menu', 'ui'; s.mock.settle(5 * TS); s.assertRaisesRegex(hw.HwError, 'not in game', hw.core_save)
 
     def test_files_get_put_ls_screenshot(s):
         s.start('game', 'b30'); r = hw.screenshot(fetch=True)
@@ -1157,7 +1191,7 @@ class Hw2(unittest.TestCase):
                 with open(os.path.join(s.ag, 'inbox', 'x_peek_%s_%s.json' % (owner, tok)), 'w') as f: json.dump({'cmd': 'peek'}, f)
                 hw.OWNER, hw.TOKEN = saved; t0 = time.time()
                 s.assertRaisesRegex(hw.NotSent, 'busy .*x_peek_%s' % owner, hw.agent, 'poke', 10, addr='0x3b5000', hex='00')
-                s.assertLess(time.time() - t0, 2 * hw.cmd_s())                                 # at once, not after a wait
+                # #73: "at once, not after a wait" is the decision (NotSent: nothing written, so no wait for a reply that never comes), not an elapsed time
                 os.rename(os.path.join(s.ag, 'inbox', 'x_peek_%s_%s.json' % (owner, tok)), os.path.join(s.ag, 'x_%s.json' % tok))
                 with open(os.path.join(s.ag, 'done', 'x_peek_%s_%s.result.json' % (owner, tok)), 'w') as f: json.dump({'ok': True}, f)
             s.assertEqual(hw.inflight('A', hw.TOKEN), [])
@@ -1239,7 +1273,7 @@ class Hw2(unittest.TestCase):
         s.sim.mem[hw.CORE_LOAD] = 0; s.sim.core_stuck = False
         s.assertRaisesRegex(hw.HwError, 'overwrite=true', hw.scene_save, 'exists')
         s.assertEqual([c['cmd'] for c in s.sim.log[n:] if c['cmd'] in ('scene_copy', 'upload', 'poke')], [])      # nothing was written
-        s.sim.screen, s.sim.map = 'menu', 'ui'; time.sleep(5 * TS)
+        s.sim.screen, s.sim.map = 'menu', 'ui'; s.mock.settle(5 * TS)
         for f in (hw.scene_load, hw.scene_save): s.assertRaisesRegex(hw.HwError, 'not in game', f, 'exists')
 
     def test_scene_console_refusal_changes_nothing_but_says_so(s):
@@ -1660,11 +1694,11 @@ class Launch164(unittest.TestCase):
         """task 044 / BUG-046 suspicion: a PC load_map from the ui map leaves the attract timer armed (the Sim bounces the level
         back to the menu after attract_s); a menu start and a PC load inside a level do not"""
         s.start('menu'); s.sim.attract_s = 40
-        hw.to_game('b30', via='pc'); time.sleep(60 * TS); v = hw.state(False)
+        hw.to_game('b30', via='pc'); s.mock.settle(60 * TS); v = hw.state(False)
         s.assertEqual((s.sim.bounces, v['screen']), (1, 'menu'))
-        r = hw.to_game('b30'); s.assertEqual(r['via'], 'menu'); time.sleep(60 * TS)
+        r = hw.to_game('b30'); s.assertEqual(r['via'], 'menu'); s.mock.settle(60 * TS)
         s.assertEqual(s.sim.bounces, 1); s.in_game('b30')
-        r = hw.to_game('c40'); s.assertEqual(r['via'], 'pc'); time.sleep(60 * TS)                  # inside a level: no timer
+        r = hw.to_game('c40'); s.assertEqual(r['via'], 'pc'); s.mock.settle(60 * TS)                  # inside a level: no timer
         s.assertEqual(s.sim.bounces, 1); s.in_game('c40')
 
     def test_auto_non_campaign_map_from_ui_is_noted(s):
@@ -1674,7 +1708,7 @@ class Launch164(unittest.TestCase):
     def test_menu_difficulty_follows_the_menu_not_pc_loads(s):
         """HW 11-11..11-17: the difficulty list opens on the last difficulty CHOSEN IN THE MENUS; a PC fix-up load must not
         overwrite it. One wrong guess self-corrects; the next menu start (c40, from inside a level) is exact."""
-        s.start('menu'); s.sim.mdiff = 3                                                            # the profile is on legendary
+        hw.TS = max(TS, 0.1); s.start('menu'); s.sim.mdiff = 3                                     # #73: to_menu's window is 40 x TS from its first press; 4 s, not 0.8 (before the Sim: its clock uses TS)
         with open(os.path.join(s.ag, 'hw_menu_last.json'), 'w') as f: json.dump({'last': 'b30', 'diff': 2}, f)   # a stale guess
         r = hw.to_game('a10', 'easy'); s.in_game('a10'); s.assertEqual(s.sim.diff, 0)
         s.assertTrue(any('PC load_map inside the level' in n for n in r['notes']), r['notes'])     # menu gave legendary + 2 = normal
@@ -1715,10 +1749,14 @@ class Launch164(unittest.TestCase):
         (to_game via the menus, scene-load) gets its own deadline; outside job mode it is still refused before any write."""
         s.start('title'); s.scene()
         room = hw.menu_room(hw.menu_plan(None, 'b30', 0)); s.assertGreater(room, 4.0)               # (test time scale)
-        hw.DEADLINE = time.time() + 3.0
+        half = room / 2                                                                           # #73: half of what the step needs, not a fixed 3 s (the need scales with MAILBOX_S)
+        hw.DEADLINE = time.time() + half
         s.assertRaisesRegex(hw.NotSent, 'via menu', hw.scene_prepare, 'b30_battle'); s.assertFalse([p for p in s.sim.presses if p['n']])
-        hw.JOB = True; hw.DEADLINE = time.time() + 3.0
-        r = hw.scene_prepare('b30_battle'); s.assertEqual(r['map'], 'b30'); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 1)
+        hw.JOB = True; hw.DEADLINE = time.time() + half; real_tg = hw.to_game
+        def spend(*a, **k):                                                                       # the real to_game, then the call's budget is nearly gone (the h46c/d case)
+            r = real_tg(*a, **k); hw.DEADLINE = time.time() + 0.5; return r
+        with mock.patch.object(hw, 'to_game', spend): r = hw.scene_prepare('b30_battle')
+        s.assertEqual(r['map'], 'b30'); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 1)
         s.assertTrue(any('own deadline' in n for n in r['load']['notes']), r['load']['notes'])
         hw.JOB = False; d = hw.DEADLINE = time.time() + 0.2; s.assertIsNone(hw._step_deadline(100, 'x')); s.assertEqual(hw.DEADLINE, d)
         hw.JOB = True; hw.DEADLINE = None; s.assertIsNone(hw._step_deadline(100, 'x')); s.assertIsNone(hw.DEADLINE)   # library: unbounded stays
@@ -1743,7 +1781,7 @@ class Trap163Job(unittest.TestCase):
     """task 164 item 4: trap force forces an OUT-OF-RANGE cluster; trap163_job runs every hw.py in job mode, via=auto, and
     mode relaunch replays last night's sequence (relaunch -> ui -> the next scene) with the trap re-armed."""
     def test_trap_force_pokes_an_out_of_range_cluster(s):
-        ag = tmpdir(); reset_hw(ag); hw.acquire('A', 'test'); sim = hw.Sim('game', 'b30'); mock_ = MockAgent(ag, sim); time.sleep(5 * TS)
+        ag = tmpdir(); reset_hw(ag); hw.acquire('A', 'test'); sim = hw.Sim('game', 'b30'); mock_ = MockAgent(ag, sim); mock_.settle(5 * TS)
         try:
             for i, n in enumerate(('t163_on', 't163_force', 't163_force_cl')): hw.SYMS[n] = 0x3FA000 + 4 * i
             sim.w(0x3FA000, struct.pack('<I', 1))                                                   # armed
@@ -1777,14 +1815,18 @@ class Trap163Job(unittest.TestCase):
              mock.patch('subprocess.run', side_effect=fake), mock.patch('time.sleep'), mock.patch('sys.stdout'), \
              mock.patch('sys.argv', ['trap163_job.py', 'v-test'] + list(args)):
             sp = os.path.join(ROOT, 'telemetry', 'trap163_state.json'); bak = sp + '.t164bak'
-            if os.path.exists(sp): os.replace(sp, bak)
-            try:
-                try: runpy.run_path(job, run_name='__main__'); rc = 0
-                except SystemExit as e: rc = e.code
-                with open(sp) as f: st = json.load(f)
-            finally:
-                if os.path.exists(sp): os.remove(sp)
-                if os.path.exists(bak): os.replace(bak, sp)
+            # #73: the job's state file is one path in the checkout: a second test_hw run (another agent, a load run) must wait for this one
+            import fcntl, hashlib
+            with open(os.path.join(tempfile.gettempdir(), 'hwt_trap163_%s.lock' % hashlib.sha1(ROOT.encode()).hexdigest()[:10]), 'w') as lk:
+                fcntl.flock(lk, fcntl.LOCK_EX)
+                if os.path.exists(sp): os.replace(sp, bak)
+                try:
+                    try: runpy.run_path(job, run_name='__main__'); rc = 0
+                    except SystemExit as e: rc = e.code
+                    with open(sp) as f: st = json.load(f)
+                finally:
+                    if os.path.exists(sp): os.remove(sp)
+                    if os.path.exists(bak): os.replace(bak, sp)
         return rc, calls, st
 
     def test_selftest_oor_and_relaunch_mode(s):
@@ -1809,13 +1851,13 @@ class Latch(unittest.TestCase):
         s.ag = tmpdir(); s.mod = tmpdir(); reset_hw(s.ag); hw.MOD = s.mod; s.tok = hw.acquire('A', 'test')['token']
         os.makedirs(os.path.join(s.mod, 'telemetry'))
         with open(os.path.join(s.mod, 'telemetry', 'crash_20261025_120000.txt'), 'w') as f: f.write('EXCEPTION c0000005 at 0x196E8')
-        s.sim = hw.Sim('game', 'b30'); s.mock = MockAgent(s.ag, s.sim); time.sleep(5 * TS)
-        s.sim.screen = 'dead'; time.sleep(7 * TS)
+        s.sim = hw.Sim('game', 'b30'); s.mock = MockAgent(s.ag, s.sim); s.mock.settle(5 * TS)
+        s.sim.screen = 'dead'; s.mock.settle(7 * TS)
 
     def tearDown(s): s.mock.close(); shutil.rmtree(s.ag, ignore_errors=True); shutil.rmtree(s.mod, ignore_errors=True)
 
     def down(s):
-        with s.assertRaisesRegex(hw.ConsoleDown, '^CONSOLE DOWN: needs the owner'): hw.health()
+        with quiet(), s.assertRaisesRegex(hw.ConsoleDown, '^CONSOLE DOWN: needs the owner'): hw.health()
 
     def test_latch_set_on_hard_lock(s):
         s.down(); rec = hw.latched()
@@ -1841,7 +1883,7 @@ class Latch(unittest.TestCase):
         with open(hw.latch_path(), 'w') as f: json.dump(rec, f)
 
     def test_probe_rate_limit(s):
-        s.down(); s.sim.screen = 'game'; time.sleep(4 * TS)
+        s.down(); s.sim.screen = 'game'; s.mock.settle(4 * TS)
         s.assertRaisesRegex(hw.ConsoleDown, 'next probe allowed', hw.state)                # latched just now
         s.age_latch(120); hw.OWNER = hw.TOKEN = None                                        # probes need no lease
         v = hw.state(); s.assertEqual(v['screen'], 'game'); s.assertIn('CONSOLE DOWN', v['console_down'])
@@ -1879,7 +1921,7 @@ class Latch(unittest.TestCase):
         moved = glob.glob(os.path.join(s.ag, 'old', 'hw_console_down_*.json')); s.assertEqual(len(moved), 1)
         with open(moved[0]) as f: rec = json.load(f)
         s.assertEqual(rec['cleared']['note'], 'power cycled 12:40'); s.assertIn('no-network', rec['reason'])
-        s.sim.screen = 'game'; time.sleep(4 * TS); hw.peek(0x11000)                          # works again
+        s.sim.screen = 'game'; s.mock.settle(4 * TS); hw.peek(0x11000)                          # works again
 
     # ---- 194b / 194c: console-up --self-recovered = live proof + BOOT ID (the simulated console runs the real code)
     GAP = 30.0                                              # console s since the last answer in these tests
@@ -1907,7 +1949,7 @@ class Latch(unittest.TestCase):
         s.down(); s.alive(); s.sim.boot = s.B_NEW; s.base(build=s.OLD_BUILD, presents=900000, boot=s.B_OLD); s.sim.presents = 500
 
     def alive(s):
-        s.sim.screen = 'game'; time.sleep(4 * TS); s.sim.update(); return int(s.sim.presents)
+        s.sim.screen = 'game'; s.mock.settle(4 * TS); s.sim.update(); return int(s.sim.presents)
 
     def up(s, *flags, budget='100'):
         buf = io.StringIO()
@@ -1928,7 +1970,7 @@ class Latch(unittest.TestCase):
         s.assertEqual([hw._boot_id(v) for v in (None, True, -1, 1 << 32, 'zz', '', '123456789', 1.5, [1])], [None] * 9)
 
     def test_latch_records_the_boot_of_the_last_answer(s):
-        s.sim.screen = 'game'; time.sleep(4 * TS); s.sim.boot = s.B_OLD; time.sleep(3 * TS); s.sim.update(); s.sim.screen = 'dead'; time.sleep(7 * TS)
+        s.sim.screen = 'game'; s.mock.settle(4 * TS); s.sim.boot = s.B_OLD; s.mock.settle(3 * TS); s.sim.update(); s.sim.screen = 'dead'; s.mock.settle(7 * TS)
         s.down(); s.assertEqual(hw.latched()['evidence']['last_answer']['boot'], s.B_OLD)
 
     def test_self_recovered_link_gap_same_boot_clears(s):
@@ -2052,7 +2094,7 @@ class Latch(unittest.TestCase):
         s.assertRaisesRegex(hw.HwError, 'choose', hw.console_up, 'pm', 'both', True, True); s.assertIsNotNone(hw.latched())
 
     def test_health_recovered_is_advisory_and_writes_no_result_file(s):
-        s.down(); s.age_latch(120); s.sim.screen = 'game'; time.sleep(4 * TS)
+        s.down(); s.age_latch(120); s.sim.screen = 'game'; s.mock.settle(4 * TS)
         with open(hw.latch_path()) as f: original = f.read()
         h = hw.health(); s.assertEqual(h['health'], 'recovered'); s.assertTrue(hw._pongs_advance(*h['pongs']))
         s.assertEqual(glob.glob(os.path.join(s.ag, 'hw_console_down.probes', '*.result.json')), [])
