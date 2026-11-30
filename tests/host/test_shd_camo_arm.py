@@ -14,17 +14,17 @@ try:
 except ImportError:
     np = None
 J.SAMPLE_NAP = 0
-JOB_ARGS = ['t086a', '--tag', 'camoarm', '--scene', 'b30_battle', '--reps', '3']        # the shape of agent/jobs/082-*.json
+JOB_ARGS = ['t086a', '--tag', 'camoarm2', '--scene', 'b30_battle']        # the shape of agent/jobs/082-camoarm2.json (reps 4: the first pair is the frame-time warm-up)
 
 
 class FakeConsole:
     """memory + the cm_req switch. engaged = set by a cm_req that turns the camo on, cleared by one that turns it off. Drawn (g_camo_*) = engaged and flags 0x10 and
     amount > 0.5. poke_addr (a direct field write) is recorded in field_writes and never engages. While panning waitp decays the amount."""
     PL, OB, PT, OT, UNIT = 0x400000, 0x410000, 0x420000, 0x430000, 0x440000
-    def __init__(s, decay=False, never_present=False, batch_dem=0, ft_batch=10.0, unit_after=0, fail_at=None, crashes=()):
+    def __init__(s, decay=False, never_present=False, batch_dem=0, ft_batch=10.0, unit_after=0, fail_at=None, crashes=(), ft_warm=None, dead_toggle=False, pause_fails=False):
         s.m = {}; s.cm_on = 0; s.engaged = False; s.cfgname = 'stock'; s.presents = 0; s.shots = []; s.log = []; s.decay = decay; s.never_present = never_present
         s.batch_dem, s.ft_batch, s.unit_after, s.fail_at, s.crashes = batch_dem, ft_batch, unit_after, fail_at, list(crashes); s.mm = [0] * 31; s.shb = [0] * 21
-        s.panning = False; s.field_writes = []; s.finished = False
+        s.panning = False; s.field_writes = []; s.finished = False; s.ft_warm, s.dead_toggle, s.pause_fails, s.paused, s.n_stock = ft_warm, dead_toggle, pause_fails, False, 0
         s.w32(J.A_PLAYERS, s.PL); s.w32(J.A_OBJECTS, s.OB); s.w32(s.PL + 0x34, s.PT); s.w32(s.OB + 0x34, s.OT); s.m[s.PT] = 1; s.w32(s.OT + 3 * 12 + 8, s.UNIT)
         s.w32(s.PT + 0x34, 0x00010003 if not unit_after else 0xFFFFFFFF)
     def w32(s, a, v): s.m.update({a + i: b for i, b in enumerate(struct.pack('<I', v))})
@@ -48,6 +48,7 @@ class FakeConsole:
         s.log.append((sym, hx))
         if sym == 'OCC_cm_req':
             if s.r32(s.PT + 0x34) == 0xFFFFFFFF: return                              # no unit: Halo's cm_frame drops the request
+            if s.dead_toggle: return
             s.cm_on ^= 1; s.engaged = bool(s.cm_on); s.w32(s.UNIT + J.U_FLAGS, 0x851 if s.cm_on else 0x841); s.setf(1.0 if s.cm_on else 0.0)
     def waitp(s, n):
         s.presents += n; b = s.cfgname == 'batch'
@@ -56,12 +57,21 @@ class FakeConsole:
         s.mm[0] += n * b; s.mm[8] += n * b; s.mm[2] += s.batch_dem * b; s.shb[0] += n * b; s.shb[1] += n * (not b); return n
     def cfg(s, kind, a): s.cfgname = kind
     def ctr(s): return {'mm': list(s.mm), 'shb': list(s.shb)}
-    def frame_time(s, sec): ms = s.ft_batch if s.cfgname == 'batch' else 10.0; return {'ms': ms, 'ms_per_present': ms, 'ms_src': 'fake'}
+    def pause_game(s):
+        if s.pause_fails: raise RuntimeError('pause failed (fake)')
+        s.paused = True; s.pause_at = len(s.shots)
+    def frame_time(s, sec):
+        ms = s.ft_batch if s.cfgname == 'batch' else 10.0
+        if s.cfgname == 'stock' and s.ft_warm and s.n_stock == 0: ms = s.ft_warm
+        s.n_stock += s.cfgname == 'stock'; return {'ms': ms, 'ms_per_present': ms, 'ms_src': 'fake'}
     def shot(s, name):
         if name == s.fail_at: raise RuntimeError('shot failed (fake)')
         s.shots.append(name); return 'shots/%s.png' % name
-    def diff_px(s, ra, rb): return 5000
+    def diff_px(s, ra, rb, mask_top=0): return 5000
     def finish(s, cm_wait): s.finished = True; return {'crashes': s.crashes}
+
+
+def drawn(sm): return bool(sm['max_count'] > 0 or sm['present'])        # the FAKE's counters; the job never judges them
 
 
 def args(*extra): return J.build_parser().parse_args(JOB_ARGS + list(extra))
@@ -69,7 +79,7 @@ def args(*extra): return J.build_parser().parse_args(JOB_ARGS + list(extra))
 
 class Parse(unittest.TestCase):
     def test_job_args_parse(s):
-        a = args(); s.assertEqual((a.build, a.tag, a.scene, a.reps), ('t086a', 'camoarm', 'b30_battle', 3)); s.assertFalse(a.dry_run)
+        a = args(); s.assertEqual((a.build, a.tag, a.scene, a.reps, a.ft_skip), ('t086a', 'camoarm2', 'b30_battle', 4, 1)); s.assertFalse(a.dry_run)
     def test_unknown_flag_is_an_error_not_a_hang(s):
         with s.assertRaises(SystemExit) as c, redirect_stdout(io.StringIO()), unittest.mock.patch('sys.stderr', io.StringIO()): J.build_parser().parse_args(['t086a', '--quick'])
         s.assertEqual(c.exception.code, 2)
@@ -77,10 +87,10 @@ class Parse(unittest.TestCase):
         o = io.StringIO()
         with redirect_stdout(o): rc = J.main(JOB_ARGS + ['--dry-run'])
         s.assertEqual(rc, 0); t = o.getvalue()
-        for n in ('ref_off', 'stock_2', 'batch_2'): s.assertIn(n, t)
+        for n in ('ref_off', 'stock_3', 'batch_3', 'paused'): s.assertIn(n, t)
         s.assertNotIn('hw', [m for m in sys.modules if m == 'hw'])
     def test_plan_interleaves_and_has_a_camo_off_reference(s):
-        p = J.plan(args()); s.assertEqual(p[0], ('ref_off', 'stock', False)); s.assertEqual([x[0] for x in p[2:]], ['stock_0', 'batch_0', 'stock_1', 'batch_1', 'stock_2', 'batch_2'])
+        p = J.plan(args()); s.assertEqual(p[0], ('ref_off', 'stock', False)); s.assertEqual([x[0] for x in p[2:4]], ['stock_0', 'batch_0']); s.assertEqual(len(p), 10)
         s.assertTrue(all(c for _, _, c in p[1:]))
 
 
@@ -92,13 +102,13 @@ class Camo(unittest.TestCase):
         f = FakeConsole(); a = args(); J.grant(f, a); s.assertEqual(J.grant(f, a)[0], 'kept'); s.assertEqual(f.field_writes, [])
     def test_a_decayed_amount_is_flagged_and_retoggled_never_written(s):
         f = FakeConsole(decay=True); a = args(); J.grant(f, a); f.panning = True; f.waitp(5); f.panning = False      # decays inside waitp while the pan ticks: flags on, amount 0.05, not drawn
-        s.assertAlmostEqual(f.amount(), 0.05, places=3); s.assertFalse(J.camo_seen(J.camo_sample(f, 2)))
+        s.assertAlmostEqual(f.amount(), 0.05, places=3); s.assertFalse(drawn(J.camo_sample(f, 2)))
         n = len(f.log); how, st = J.grant(f, a)
         s.assertEqual(how, 'decayed'); s.assertAlmostEqual(st['amount'], 1.0); s.assertEqual(f.field_writes, [])
-        s.assertEqual(len([x for x in f.log[n:] if x[0] == 'OCC_cm_req']), 2); s.assertTrue(J.camo_seen(J.camo_sample(f, 2)))
+        s.assertEqual(len([x for x in f.log[n:] if x[0] == 'OCC_cm_req']), 2); s.assertTrue(drawn(J.camo_sample(f, 2)))
     def test_a_field_write_alone_never_draws(s):
         f = FakeConsole(); f.w32(f.UNIT + J.U_FLAGS, 0x851); f.setf(1.0)
-        s.assertTrue(J.camo_state(f)['on']); s.assertFalse(J.camo_seen(J.camo_sample(f, 2)))
+        s.assertTrue(J.camo_state(f)['on']); s.assertFalse(drawn(J.camo_sample(f, 2)))
     def test_stale_switch_with_cleared_fields_toggles_off_then_on(s):
         f = FakeConsole(); a = args(); f.cm_on = 1                                  # switch says on, the unit has no camo (a reloaded pose)
         how, st = J.grant(f, a); s.assertEqual(how, 'toggle_off_on'); s.assertTrue(st['on'])
@@ -111,18 +121,26 @@ class Flow(unittest.TestCase):
     def run_flow(s, **kw):
         f = FakeConsole(**kw); a = args(); top, rc = J.run_arms(f, a, log=lambda *x, **k: None); return f, a, top, rc
     def test_clean_run_passes_the_verdict(s):
-        f, a, top, rc = s.run_flow(); s.assertEqual(rc, 0); s.assertEqual(len(top['rows']), 8)
+        f, a, top, rc = s.run_flow(); s.assertEqual(rc, 0); s.assertEqual(len(top['rows']), 10)
         s.assertEqual(J.verdict(top, a), []); s.assertEqual(top['rows']['batch_0']['d']['mm_req'], top['rows']['batch_0']['d']['mm_rnd']); s.assertGreater(top['rows']['batch_0']['d']['mm_req'], 0)
         s.assertFalse(top['rows']['ref_off']['camo_pre']['on']); s.assertEqual(f.field_writes, [])
         for r in top['rows'].values(): s.assertIn('camo_raw', r)
-    def test_camo_never_queued_is_rc5_even_after_escalation(s):
-        f, a, top, rc = s.run_flow(never_present=True); s.assertIn(J.RC_CAMO, [c for c, _ in J.verdict(top, a)]); s.assertIn('escalated', top['rows']['stock_0']['grant'])
+    def test_g_camo_counters_are_logged_not_judged(s):
+        f, a, top, rc = s.run_flow(never_present=True)                                  # hardware 11-29: counters 0 while the weapon was see-through
+        s.assertEqual(top['rows']['stock_0']['camo_sample']['max_count'], 0); s.assertEqual(J.verdict(top, a), [])
+    def test_toggle_that_never_engages_is_rc5_after_one_escalation(s):
+        f, a, top, rc = s.run_flow(dead_toggle=True); r = J.verdict(top, a); s.assertEqual(r[0][0], J.RC_CAMO); s.assertIn('escalated', top['rows']['stock_0']['grant'])
     def test_demoted_batch_is_rc6(s):
         f, a, top, rc = s.run_flow(batch_dem=1); s.assertEqual(J.verdict(top, a)[0][0], J.RC_BATCH)
+    def test_warm_up_pair_is_excluded_from_the_frame_time(s):
+        f, a, top, rc = s.run_flow(ft_warm=60.0); s.assertEqual(J.verdict(top, a), []); s.assertEqual(top['ft_summary']['skipped_warmup'], 1); s.assertEqual(len(top['ft_summary']['stock_used']), 3)
+    def test_empty_footprint_is_its_own_failure_not_a_silent_iou_zero(s):
+        f, a, top, rc = s.run_flow(); top['fp_px'] = {'stock_0': 3, 'stock_1': 0, 'batch_0': 0}; top['iou'] = {'control': 0.0, 'test': 0.0}
+        r = J.verdict(top, a); s.assertEqual([c for c, _ in r], [J.RC_GATE]); s.assertIn('footprint empty', r[0][1])
     def test_slower_batch_is_rc9(s):
         f, a, top, rc = s.run_flow(ft_batch=12.0); s.assertEqual([c for c, _ in J.verdict(top, a)], [J.RC_FT]); s.assertGreater(top['ft_summary']['batch_ms'], top['ft_summary']['stock_ms'])
     def test_gate_stops_early(s):
-        f = FakeConsole(); f.diff_px = lambda ra, rb: 10; top, rc = J.run_arms(f, args(), log=lambda *x, **k: None); s.assertEqual(rc, J.RC_GATE); s.assertNotIn('batch_0', top['rows'])
+        f = FakeConsole(); f.diff_px = lambda ra, rb, m=0: 10; top, rc = J.run_arms(f, args(), log=lambda *x, **k: None); s.assertEqual(rc, J.RC_GATE); s.assertNotIn('batch_0', top['rows'])
     def test_crash_is_rc7(s):
         f, a, top, rc = s.run_flow(); s.assertEqual(J.verdict(top, a, ['crash_1.txt'])[0][0], J.RC_CRASH)
     def test_per_arm_see_through_below_the_floor_is_rc5(s):
@@ -151,6 +169,13 @@ class Main(unittest.TestCase):
     def test_failure_plus_a_crash_file_does_not_lose_the_result(s):
         f, rc, r = s.go(fail_at='ref_off', crashes=['crash_9.txt'])
         s.assertEqual(rc, J.RC_EXC); s.assertEqual(r['crashes'], ['crash_9.txt']); s.assertIn('ref_off', r['rows']); s.assertNotIn('verdict_error', r)
+    def test_the_game_is_paused_before_the_first_picture(s):
+        f, rc, r = s.go(); s.assertEqual(rc, 0, r.get('failures')); s.assertTrue(f.paused); s.assertEqual(f.pause_at, 0); s.assertIs(r['pre_pan_paused'], True)
+    def test_a_failed_pause_is_recorded_and_the_run_goes_on(s):
+        f, rc, r = s.go(pause_fails=True); s.assertTrue(str(r['pre_pan_paused']).startswith('FAILED')); s.assertEqual(rc, 0, r.get('failures'))
+    def test_a_raising_verdict_is_rc3(s):
+        with unittest.mock.patch.object(J, 'verdict', side_effect=ValueError('boom')): f, rc, r = s.go()
+        s.assertEqual(rc, J.RC_EXC); s.assertIn('verdict_error', r)
     def test_late_unit_is_waited_for_before_the_first_toggle(s):
         f, rc, r = s.go(unit_after=6); s.assertEqual(rc, 0, r.get('failures')); s.assertTrue(r['pre_pan_engaged'])
 
