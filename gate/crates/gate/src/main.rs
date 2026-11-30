@@ -435,6 +435,75 @@ fn short(sha: &str) -> &str {
     &sha[..12.min(sha.len())]
 }
 
+/// Rough seconds alone of each gate test binary (measured on the 6-core WSL), for longest-first ordering only.
+fn self_test_est(name: &str) -> u32 {
+    match name {
+        "codemap/tree" => 47,
+        "build/folders" => 25,
+        "ctx/ctx" => 20,
+        "gate/lock" => 9,
+        _ => 5,
+    }
+}
+
+/// #131: the gate's own tests as one build job and one job per test binary that needs it, so the binaries run side by
+/// side (`cargo test` runs them one after the other: ~75 s of the old 187 s job). The binaries come from the crates'
+/// files (`src/lib.rs`, `src/main.rs` or `src/bin`, `tests/*.rs`, `tests/*/main.rs`), so a new test file is a new job;
+/// a manifest with a `[[test]]` or `[lib]` section or a `path` other than `src/main.rs`, or a crate that cannot be read, falls back to the
+/// one `cargo test --workspace` job (fail safe: nothing goes unrun). Doc tests run as their own job.
+fn self_test_jobs(tree: &Path, cargo: &str, manifest: &str, target: &str) -> Vec<Job> {
+    let env = |j: Job| j.env("CARGO_TARGET_DIR", target).env("CARGO_INCREMENTAL", "0").env("CARGO_PROFILE_DEV_DEBUG", "0");
+    let whole = || vec![env(Job::new("gate tests", &[cargo, "test", "--workspace", "--manifest-path", manifest], tree, 200))];
+    let names = |dir: &Path| -> Option<Vec<String>> {
+        let mut v: Vec<String> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        v.sort();
+        Some(v)
+    };
+    let Some(crates) = names(&tree.join("gate/crates")) else { return whole() };
+    let mut specs: Vec<(String, Vec<String>)> = Vec::new();
+    for c in &crates {
+        let dir = tree.join("gate/crates").join(c);
+        let Ok(toml) = std::fs::read_to_string(dir.join("Cargo.toml")) else { return whole() };
+        let odd_path = toml.lines().any(|l| l.trim_start().starts_with("path") && l.replace(' ', "") != "path=\"src/main.rs\"");
+        if ["[[test]]", "[lib]"].iter().any(|k| toml.contains(k)) || odd_path {
+            return whole();
+        }
+        let mut unit = Vec::new();
+        if dir.join("src/lib.rs").is_file() {
+            unit.push("--lib".to_owned());
+        }
+        if dir.join("src/main.rs").is_file() || dir.join("src/bin").is_dir() {
+            unit.push("--bins".to_owned());
+        }
+        if !unit.is_empty() {
+            specs.push((c.clone(), [vec!["-p".to_owned(), c.clone()], unit].concat()));
+        }
+        for t in names(&dir.join("tests")).unwrap_or_default() {
+            let stem = t
+                .strip_suffix(".rs")
+                .map(str::to_owned)
+                .or_else(|| dir.join("tests").join(&t).join("main.rs").is_file().then(|| t.clone()));
+            if let Some(stem) = stem {
+                specs.push((format!("{c}/{stem}"), vec!["-p".to_owned(), c.clone(), "--test".to_owned(), stem]));
+            }
+        }
+    }
+    if specs.is_empty() {
+        return whole();
+    }
+    let build_name = "gate tests compile";
+    let mut jobs = vec![env(Job::new(build_name, &[cargo, "test", "--workspace", "--no-run", "--manifest-path", manifest], tree, 120))];
+    for (name, args) in specs {
+        let mut argv = vec![cargo.to_owned(), "test".to_owned(), "--manifest-path".to_owned(), manifest.to_owned()];
+        argv.extend(args);
+        let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+        jobs.push(env(Job::new(format!("gate tests {name}"), &argv, tree, self_test_est(&name))).needs(build_name));
+    }
+    let doc = [cargo, "test", "--workspace", "--doc", "--manifest-path", manifest];
+    jobs.push(env(Job::new("gate tests doc", &doc, tree, 5)).needs(build_name));
+    jobs
+}
+
 /// The checks that run on the head tree, and SKIP rows for those the change does not need.
 fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec<Job>, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -454,15 +523,9 @@ fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let manifest = tree.join("gate/Cargo.toml").to_string_lossy().into_owned();
     let target = |sub: &str| tree.join("gate/target").join(sub).to_string_lossy().into_owned();
-    // 048i: the longest job of every gate run (about 110 s of compile from cold, 40 s of tests, alone), so it starts
-    // first; a fresh target dir gains nothing from incremental state or debug info (cold compile 136 -> 110 s, 1.5 GB ->
-    // 134 MB on disk)
-    jobs.push(
-        Job::new("gate tests", &[&cargo, "test", "--workspace", "--manifest-path", &manifest], tree, 200)
-            .env("CARGO_TARGET_DIR", &target("selftest"))
-            .env("CARGO_INCREMENTAL", "0")
-            .env("CARGO_PROFILE_DEV_DEBUG", "0"),
-    );
+    // 048i: the longest job of every gate run (about 110 s of compile from cold), so it starts first; a fresh target dir
+    // gains nothing from incremental state or debug info (cold compile 136 -> 110 s, 1.5 GB -> 134 MB on disk)
+    jobs.extend(self_test_jobs(tree, &cargo, &manifest, &target("selftest")));
     if !changed.iter().any(|f| f.starts_with("gate/")) {
         rows.push(Row::new("gate clippy", Verdict::Skip, "nothing under gate/ changed"));
         return Ok(jobs);
@@ -916,6 +979,27 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #131: every test file of the gate crates is a job of its own after one build, plus the unit tests and doc tests
+    /// of each crate; nothing is left to a job that does not exist.
+    #[test]
+    fn self_test_jobs_cover_every_test_file() {
+        let tree = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let jobs = self_test_jobs(&tree, "cargo", "gate/Cargo.toml", "t");
+        let has = |n: &str| jobs.iter().any(|j| j.name == n);
+        assert!(has("gate tests compile") && has("gate tests doc") && has("gate tests codemap/tree") && has("gate tests gate"));
+        let files: usize = std::fs::read_dir(tree.join("gate/crates"))
+            .unwrap()
+            .flatten()
+            .map(|c| {
+                std::fs::read_dir(c.path().join("tests"))
+                    .map_or(0, |d| d.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "rs")).count())
+            })
+            .sum();
+        let per_file = jobs.iter().filter(|j| j.argv.iter().any(|a| a == "--test")).count();
+        assert_eq!(per_file, files);
+        assert!(jobs.iter().filter(|j| j.name != "gate tests compile").all(|j| j.needs == ["gate tests compile"]));
+    }
 
     /// #74: a drift-only code map is regenerated in place but the run FAILs (the committed tree is what merges).
     #[test]
