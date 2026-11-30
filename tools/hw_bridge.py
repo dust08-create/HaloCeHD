@@ -32,6 +32,33 @@ KILL_WAIT_S = 30.0          # a killed job that has not exited by then is report
 HOLD_MAX_S = 600.0          # the hold after a budget kill / an unclean start: past this, each next job is refused naming the queue
 REF = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,99}')    # #111: a job's "ref" = the name of a branch on origin
 GIT_S = 120.0               # a git call of the ref worktree (fetch, worktree add / remove)
+WSL_DISTRO = 'Ubuntu-24.04'  # #123: the PC has no git.exe, only wsl.exe: the repo work runs in this distro on /mnt/c
+WSL_START_S = 30.0          # added to a WSL git call's timeout: a cold VM start, and the ~4.66 s VM freeze every ~82 s measured in #73
+WIN_PATH = re.compile(r'([A-Za-z]):[\\/](.*)', re.S)
+WSL_PATH = re.compile(r'/mnt/([a-z])(?:/(.*))?', re.S)
+
+
+def to_wsl(p):
+    """C:\\a\\b -> /mnt/c/a/b; anything that is not a drive path (a ref name, /tmp/x, a relative path) is returned as it is"""
+    m = WIN_PATH.fullmatch(str(p))
+    return '/mnt/%s/%s' % (m.group(1).lower(), m.group(2).replace('\\', '/')) if m else str(p)
+
+
+def from_wsl(p):
+    """/mnt/c/a/b -> C:\\a\\b (the inverse of to_wsl); other paths are returned as they are"""
+    m = WSL_PATH.fullmatch(str(p))
+    return '%s:\\%s' % (m.group(1).upper(), (m.group(2) or '').replace('/', '\\')) if m else str(p)
+
+
+def git_argv(mod):
+    """#123: (argv prefix, is_wsl). Native git when it is on PATH, else wsl.exe running git in WSL_DISTRO on the mirror as /mnt/c/... (the PC as it is)"""
+    g = shutil.which('git')
+    if g:
+        return [g, '-C', str(mod)], False
+    w = shutil.which('wsl.exe') or shutil.which('wsl')
+    if w:
+        return [w, '-d', WSL_DISTRO, '--', 'git', '-c', 'safe.directory=*', '-C', to_wsl(mod)], True
+    raise OSError('no git and no wsl.exe on PATH: the ref worktree needs one of them')
 
 
 def check_ref(ref):
@@ -145,7 +172,10 @@ class Bridge:
 
     # ---- #111: a job with "ref" runs from a scratch worktree of that origin branch; the PC mirror itself never changes
     def git(self, *args):
-        return subprocess.run(['git', '-C', str(self.mod)] + list(args), capture_output=True, text=True, timeout=GIT_S)
+        argv, wsl = git_argv(self.mod)
+        if wsl:
+            args = [to_wsl(a) for a in args]                 # (the worktree path; refs and options pass through)
+        return subprocess.run(argv + list(args), capture_output=True, text=True, errors='replace', timeout=GIT_S + (WSL_START_S if wsl else 0))
 
     def make_worktree(self, job, ref):
         """a detached worktree of origin's branch `ref` at agent/wt/<job>, made from the mirror's .git. Refuses (ValueError) anything that is not a
