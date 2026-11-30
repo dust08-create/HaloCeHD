@@ -1305,6 +1305,7 @@ u32 telem_relaunch_arm(void)
     if (!telem_autorecover || !tl_self_ldp || telem_presents < 1200u || !telem_kexec_addr) return 0;
     *(u8 **)kx_export(164) = tl_self_ldp;
     telem_relaunches++;
+    if (!((u8 (*)(void))kx_export(103))()) hg_crashed();             /* #150: the crash catcher (PASSIVE) leaves the boot guard's crash mark; the 'E' 'X' DPC cannot write a file */
     return 1;
 }
 
