@@ -55,9 +55,9 @@ More: [All module rules](../../../docs/modules/tooling.md).
 
 ## Mechanical flags
 
-- Hw2: 679 lines, 0 branches (threshold 120 lines / 20 branches)
+- Hw2: 694 lines, 0 branches (threshold 120 lines / 20 branches)
 - Console: 574 lines, 0 branches (threshold 120 lines / 20 branches)
-- Sim: 385 lines, 0 branches (threshold 120 lines / 20 branches)
+- Sim: 387 lines, 0 branches (threshold 120 lines / 20 branches)
 - 2 rules with no check
 
 ## Technique

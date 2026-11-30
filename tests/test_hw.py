@@ -411,11 +411,11 @@ class Console(unittest.TestCase):
         with s.assertRaisesRegex(hw.Unknown, 'outcome unknown. Do NOT re-run'):
             hw.agent('hold', 5)                                                              # runs until released
         s.assertEqual([e['cmd'] for e in hw.inflight()], ['hold'])
-        s.assertRaisesRegex(hw.NotSent, 'busy', hw.peek, 0x1000)                           # the agent is still on it
+        s.assertRaisesRegex(hw.NotSent, 'busy', hw.peek, 0x11000)                           # the agent is still on it
         s.assertFalse(s.cmds('peek'))
         s.sim.release.set()
         while hw.inflight(): time.sleep(0.05)
-        time.sleep(3 * TS); hw.peek(0x1000)
+        time.sleep(3 * TS); hw.peek(0x11000)
 
     def test_deploy_attach_never_twice(s):
         mod = tmpdir(); os.makedirs(os.path.join(mod, 'builds'))
@@ -425,7 +425,7 @@ class Console(unittest.TestCase):
         hw.MOD = mod; s.start('game', 'b30'); s.sim.deploy_gate = threading.Event()             # the deploy runs until opened
         hw.DEADLINE = time.time() + 0.3
         s.assertRaisesRegex(hw.Pending, 'run ensure_build', hw.ensure_build, 'v2.15-new')
-        hw.DEADLINE = None; s.assertRaisesRegex(hw.NotSent, 'busy', hw.peek, 0x1000)       # nothing else meanwhile
+        hw.DEADLINE = None; s.assertRaisesRegex(hw.NotSent, 'busy', hw.peek, 0x11000)       # nothing else meanwhile
         hw.DEADLINE = time.time() + 0.5
         s.assertRaises(hw.Pending, hw.ensure_build, 'v2.15-new')                          # attaches, still running
         hw.DEADLINE = None; s.sim.deploy_gate.set()
@@ -544,17 +544,17 @@ class Console(unittest.TestCase):
         s.assertEqual(res, [{'held': True}]); s.assertGreater(time.time(), t_open[0]); s.assertTrue(hw.lease_status()['free'])
 
     def test_send_not_logged_is_not_sent(s):
-        s.start('game', 'b30'); hw.peek(0x1000)
+        s.start('game', 'b30'); hw.peek(0x11000)
         lg = os.path.join(s.ag, 'hw_log.jsonl'); os.rename(lg, lg + '.x'); os.mkdir(lg)          # the log cannot be written
         n = len(s.cmds())
-        s.assertRaisesRegex(hw.NotSent, 'send line could not be written', hw.peek, 0x1000)
+        s.assertRaisesRegex(hw.NotSent, 'send line could not be written', hw.peek, 0x11000)
         time.sleep(5 * TS); s.assertEqual(len(s.cmds()), n); s.assertEqual(os.listdir(os.path.join(s.ag, 'inbox')), [])
 
     def test_lease_cache_sees_release_by_other_process(s):
-        s.start('game', 'b30'); hw.peek(0x1000); tok = hw.TOKEN; warm = list(hw._LCACHE)       # cache warm
+        s.start('game', 'b30'); hw.peek(0x11000); tok = hw.TOKEN; warm = list(hw._LCACHE)       # cache warm
         hw.release('A', tok); hw.acquire('B', 'other')                                        # "another process"
         hw._LCACHE[:] = warm; hw.OWNER, hw.TOKEN = 'A', tok; n = len(s.cmds())
-        s.assertRaisesRegex(hw.HwError, 'lease not held by A', hw.peek, 0x1000); s.assertEqual(len(s.cmds()), n)
+        s.assertRaisesRegex(hw.HwError, 'lease not held by A', hw.peek, 0x11000); s.assertEqual(len(s.cmds()), n)
 
     def test_pause_only_from_speed_one(s):
         s.start('game', 'b30'); s.sim.speed = 0.5
@@ -883,7 +883,7 @@ class Console(unittest.TestCase):
         s.assertEqual([c['seconds'] for c in s.cmds('capture')], [110.0, 110.0, 30.0]); s.assertEqual(len(r['captures']), 3)
 
     def test_log_send_before_result(s):
-        s.start('game', 'b30'); hw.peek(0x1000, 4)
+        s.start('game', 'b30'); hw.peek(0x11000, 4)
         log = readlog(s.ag)
         s.assertTrue(all(set(e) >= {'t', 'owner', 'sid', 'kind', 'cmd', 'args', 'result'} for e in log))
         s.assertEqual([(e['kind'], e['cmd']) for e in log[-3:]], [('send', 'peek'), ('result', 'peek'), ('hw', 'peek')])
@@ -953,6 +953,21 @@ class Hw2(unittest.TestCase):
         try: s.assertRaisesRegex(hw.NoReply, r'no reply \(retry 1 not sent: not sent: no budget', hw.peek, 0x3B5000, 1)
         finally: hw._agent1 = real
         s.assertEqual(calls, ['peek', 'peek'])
+
+    def test_peek_bounded_and_low_address(s):
+        """#81 (job 079-camoon: a peek of 0 looped 12 min): the real agent answers ok with an empty hex for an unreadable address"""
+        s.start('game', 'b30'); n = len(s.cmds('peek'))
+        for a in (0, 4, 0xFFFF):                                                            # below 0x10000: refused before it is sent
+            s.assertRaisesRegex(hw.NotSent, 'null page', hw.peek, a, 4)
+            s.assertRaisesRegex(hw.NotSent, 'null page', hw._peek, a, 2048)
+        s.assertEqual(len(s.cmds('peek')), n)
+        s.sim.mem[0x10000] = 7; s.assertEqual(hw.peek(0x10000, 1)['hex'], '07')              # the first allowed address
+        n = len(s.cmds('peek')); s.sim.unreadable = {0x3B5000}                              # an empty reply: one send, then an error
+        s.assertRaisesRegex(hw.HwError, 'returned 0 bytes', hw.peek, 0x3B5000, 4); s.assertEqual(len(s.cmds('peek')), n + 1)
+        n = len(s.cmds('peek')); s.sim.unreadable = {0x3B5400}                              # the 2nd 1024-B piece of 3000 bytes
+        s.assertRaisesRegex(hw.HwError, 'returned 0 bytes', hw._peek, 0x3B5000, 3000); s.assertEqual(len(s.cmds('peek')), n + 2)
+        n = len(s.cmds('peek')); s.sim.unreadable = set(); s.sim.noreply = 99               # no reply at all: 1 + 2 retries, then NoReply
+        s.assertRaisesRegex(hw.NoReply, 'no reply', hw.peek, 0x3B5000, 4); s.assertEqual(len(s.cmds('peek')), n + 3)
 
     def test_player_and_state_detail(s):
         s.start('game', 'b30'); p = hw.player()
@@ -1810,12 +1825,12 @@ class Latch(unittest.TestCase):
 
     def test_everything_refused_while_latched(s):
         s.down(); s.sim.screen = 'game'; n = len(s.sim.log)
-        for f in (lambda: hw.peek(0x1000), lambda: hw.poke(0x3B5000, '00'), lambda: hw.to_game('a10'), hw.pause, hw.resume,
+        for f in (lambda: hw.peek(0x11000), lambda: hw.poke(0x3B5000, '00'), lambda: hw.to_game('a10'), hw.pause, hw.resume,
                   lambda: hw.buttons('A'), lambda: hw.ensure_build('x'), hw.screenshot, lambda: hw.capture(5),
                   hw.recover, lambda: hw.agent('ping'), hw.state, hw.health, lambda: hw.acquire('B', 't'),
                   lambda: hw.acquire('B', 't', force=True)):
             s.assertRaisesRegex(hw.ConsoleDown, '^CONSOLE DOWN', f)
-        rc, out = cli('--owner', 'A', '--token', s.tok, '--agent-dir', s.ag, 'peek', '0x1000'); s.assertEqual(rc, 3); s.assertTrue(out['console_down'])
+        rc, out = cli('--owner', 'A', '--token', s.tok, '--agent-dir', s.ag, 'peek', '0x11000'); s.assertEqual(rc, 3); s.assertTrue(out['console_down'])
         rc, out = cli('--owner', 'B', '--agent-dir', s.ag, 'lease', 'acquire'); s.assertEqual(rc, 3)
         time.sleep(0.2); s.assertEqual(len(s.sim.log), n)                                    # nothing reached the agent
         s.assertTrue(hw.lease_status()['owner'])                                             # lease commands still work
@@ -1852,7 +1867,7 @@ class Latch(unittest.TestCase):
         s.down()
         rc, out = cli('--owner', 'agent7', '--agent-dir', s.ag, 'console-up', '--note', 'x', '--confirm-owner-reset')
         s.assertEqual(rc, 1); s.assertIn('PM only', out['error']); s.assertIsNotNone(hw.latched())
-        with s.assertRaisesRegex(hw.ConsoleDown, 'the PM clears this after the owner power-cycles it'): hw.peek(0x1000)
+        with s.assertRaisesRegex(hw.ConsoleDown, 'the PM clears this after the owner power-cycles it'): hw.peek(0x11000)
 
     def test_console_up_needs_flag_and_moves_record(s):
         s.down()
@@ -1864,7 +1879,7 @@ class Latch(unittest.TestCase):
         moved = glob.glob(os.path.join(s.ag, 'old', 'hw_console_down_*.json')); s.assertEqual(len(moved), 1)
         with open(moved[0]) as f: rec = json.load(f)
         s.assertEqual(rec['cleared']['note'], 'power cycled 12:40'); s.assertIn('no-network', rec['reason'])
-        s.sim.screen = 'game'; time.sleep(4 * TS); hw.peek(0x1000)                          # works again
+        s.sim.screen = 'game'; time.sleep(4 * TS); hw.peek(0x11000)                          # works again
 
     # ---- 194b / 194c: console-up --self-recovered = live proof + BOOT ID (the simulated console runs the real code)
     GAP = 30.0                                              # console s since the last answer in these tests
@@ -1921,7 +1936,7 @@ class Latch(unittest.TestCase):
         s.assertIsNotNone(hw.latched())
         rc, out = s.up('--self-recovered'); r = out['result']
         s.assertEqual(rc, 0, out); s.assertTrue(r['cleared']); s.assertEqual(r['class'], 'link-gap'); s.assertTrue(r['event'].startswith('self-recovered: link gap '))
-        s.assertIsNone(hw.latched()); hw.OWNER, hw.TOKEN = 'A', s.tok; hw.peek(0x1000)      # commands work again
+        s.assertIsNone(hw.latched()); hw.OWNER, hw.TOKEN = 'A', s.tok; hw.peek(0x11000)      # commands work again
         a = s.audit(); s.assertEqual(len(a), 1); s.assertEqual((a[0]['class'], a[0]['boot_before'], a[0]['boot_now']), ('link-gap', s.B_OLD, s.B_OLD)); s.assertIsNone(a[0]['crash_file'])
         ev = [e for e in readlog(s.ag) if e.get('cmd') == 'console_up']; s.assertTrue(ev[-1]['result'].startswith('self-recovered: link gap'))
         with open(glob.glob(os.path.join(s.ag, 'old', 'hw_console_down_*.json'))[0]) as f: s.assertEqual(json.load(f)['cleared']['method'], 'self-recovered:link-gap')
@@ -1951,7 +1966,7 @@ class Latch(unittest.TestCase):
                    dict(build_line=False),                                                   # no build field
                    dict(extra='boot %08X\n' % s.B_NEW)):                                     # names two boots
             p = s.crash(**kw); s.refused('REBOOTED'); os.remove(p)                           # (the file's mtime is newer than anything)
-        s.assertRaises(hw.ConsoleDown, hw.peek, 0x1000)
+        s.assertRaises(hw.ConsoleDown, hw.peek, 0x11000)
         rc, out = s.up('--confirm-owner-reset'); s.assertEqual(rc, 0, out); s.assertIsNone(hw.latched())    # the owner path is unchanged
         s.assertEqual(s.audit(), [])                                                         # (and is not a self-clear)
 
@@ -2006,7 +2021,7 @@ class Latch(unittest.TestCase):
             with open(os.path.join(d, '%s_%06d.result.json' % (rec['id'], k)), 'w') as f: json.dump(forged, f)
         old = os.path.join(d, '%s_000002.result.json' % rec['id']); os.utime(old, (1, 1))
         s.refused('no live proof')
-        s.assertRaises(hw.ConsoleDown, hw.peek, 0x1000)
+        s.assertRaises(hw.ConsoleDown, hw.peek, 0x11000)
 
     def test_self_recovered_forged_file_cannot_turn_a_reboot_into_a_clear(s):
         s.reboot_latch(); rec = hw.latched()
@@ -2042,7 +2057,7 @@ class Latch(unittest.TestCase):
         h = hw.health(); s.assertEqual(h['health'], 'recovered'); s.assertTrue(hw._pongs_advance(*h['pongs']))
         s.assertEqual(glob.glob(os.path.join(s.ag, 'hw_console_down.probes', '*.result.json')), [])
         with open(hw.latch_path()) as f: s.assertEqual(f.read(), original)
-        s.assertRaises(hw.ConsoleDown, hw.peek, 0x1000)
+        s.assertRaises(hw.ConsoleDown, hw.peek, 0x11000)
         p = {'build': 'same', 'presents': 200}
         s.assertFalse(hw._pongs_advance(p, dict(p, build='other', presents=300))); s.assertFalse(hw._pongs_advance(p, dict(p, presents=1)))
         s.assertFalse(hw._pongs_advance(p, {'build': 'same'})); s.assertTrue(hw._pongs_advance(dict(p, presents=0xffffffff), dict(p, presents=10)))
