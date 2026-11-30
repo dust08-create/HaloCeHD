@@ -28,6 +28,7 @@ ID = re.compile(r'[A-Za-z0-9_-]{1,100}')
 MAX_BODY = 65536
 JOB_MARGIN_S = 60.0         # #71 S6: HW_JOB_SOFT = the hard end minus this (at most a quarter of the cap): hw.py deadlines stop there; only scripts that lift hw.DEADLINE for a restore use the rest
 GROUP = dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == 'nt' else dict(start_new_session=True)   # a job is a tree kill_tree ends
+CLEAN_S = 90.0              # D-proc-97 (#145): the most the bridge's own lease release (the clean hand-back) of an ended job may take
 KILL_WAIT_S = 30.0          # a killed job that has not exited by then is reported and left; the queue goes on
 HOLD_MAX_S = 600.0          # the hold after a budget kill / an unclean start: past this, each next job is refused naming the queue
 REF = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,99}')    # #111: a job's "ref" = the name of a branch on origin
@@ -431,12 +432,64 @@ class Bridge:
         finally:
             if p is not None:
                 self.forget(p)
+                self.clean_lease(job, data, wt, status)      # D-proc-97: a lease the job still holds, and any CLEAN_FAILED in its log
             if wt is not None:
                 self.drop_worktree(wt)
             status['finished'] = now()
             hw.log('job', 'end', {'job': job, 'ticket': budget['ticket']}, {'rc': status.get('rc')}, seconds=round(max(0.0, time.monotonic() - t0), 1))
             with self.lock:
                 write(self.status_path(job), status)
+
+    def clean_lease(self, job, data, wt, status):
+        """D-proc-97 (#145): whatever ended the job (rc 0, a failure, the budget kill), a lease it still holds is released here, through the same clean
+        hand-back as a script's own release (main menu, one local player, virtual pads off). It runs as `hw.py release_job` under the job's own id while
+        its status still says running, bounded by CLEAN_S; its console time is part of the job's. A CLEAN_FAILED line anywhere in the job's log (its own
+        release, or this one) becomes status['clean_failed'], whatever rc says; never raises."""
+        try:
+            try:
+                cur = hw._top()[1]
+            except (OSError, ValueError, hw.HwError) as e:
+                cur = None
+                status['clean_failed'] = 'lease record unreadable after the job (%s): the console was not checked' % e
+            if cur and cur.get('owner') and cur.get('job') == job:
+                end = time.time() + CLEAN_S
+                env = dict(self.env(data['owner']), HW_JOB_ID=job, HW_JOB_END='%.3f' % end, HW_JOB_SOFT='%.3f' % (end - 10.0), HW_JOB='1')
+                root = self.mod
+                if wt is not None:
+                    env['HW_DATA_DIR'] = str(self.mod)
+                    root = Path(wt)
+                self.log(front='clean', job=job, holder=cur['owner'], event='lease still held after the job: releasing')
+                with (self.jobs / (job + '.log')).open('a', encoding='utf-8') as f:
+                    f.write('bridge: the job ended holding the lease (%s): release_job\n' % cur['owner']); f.flush()
+                    q = self.spawn([sys.executable, str(root / 'tools' / 'hw.py'), 'release_job'], cwd=wt, env=env, stdout=f, stderr=subprocess.STDOUT, **GROUP)
+                    try:
+                        rc = q.wait(timeout=CLEAN_S + 10.0)
+                    except subprocess.TimeoutExpired:
+                        self.kill_tree(q); rc = None
+                    finally:
+                        self.forget(q)
+                if rc != 0:
+                    status['clean_failed'] = 'the bridge\'s release of the lease of %s ended rc=%s: the console was not verified clean' % (job, rc)
+            line = self.clean_failed_line(job)
+            if line:
+                status['clean_failed'] = line
+            if status.get('clean_failed'):
+                self.log(front='clean', job=job, CLEAN_FAILED=status['clean_failed'])
+        except Exception as e:
+            status['clean_failed'] = 'clean-up of the lease failed in the bridge: %s: %s' % (type(e).__name__, e)
+
+    def clean_failed_line(self, job):
+        """the last `CLEAN_FAILED: ...` line of the job's log (the tail only), or ''"""
+        path = self.jobs / (job + '.log')
+        try:
+            with path.open('rb') as f:
+                f.seek(0, 2)
+                f.seek(max(0, f.tell() - 200000))
+                text = f.read().decode('utf-8', 'replace')
+        except OSError:
+            return ''
+        lines = [l.strip() for l in text.splitlines() if l.startswith('CLEAN_FAILED')]
+        return lines[-1][:300] if lines else ''
 
     def start(self):
         def loop(action):
