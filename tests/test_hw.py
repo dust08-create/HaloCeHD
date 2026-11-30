@@ -1826,7 +1826,7 @@ class Launch164(unittest.TestCase):
         s.assertEqual(r['map'], 'b30'); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 1); s.assertFalse(s.cmds('load_map'))
         s.assertEqual((r['load']['deathless']['on'], r['load']['deathless']['was']), (True, '00'))
         hw.scene_load('b30_battle'); s.assertEqual(hw.read_json(hw.deathless_path())['was'], '00')   # a second set keeps the first old value
-        out = hw.release(); s.assertIn('kept', out['deathless']); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 1)   # owner 11-17: in a level it stays on
+        out = hw.release(); s.assertEqual(out['deathless'], {'on': False, 'restored': '00'}); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 0)   # D-proc-97: the release left the level first, so it is restored on the menu
 
     def test_scene_load_deathless_opt_out_and_owner_value_kept(s):
         s.start('game', 'b30'); s.scene(); s.sim.mem[hw.DEATHLESS] = 1                             # already on (someone's poke)
@@ -1836,8 +1836,16 @@ class Launch164(unittest.TestCase):
     def test_takeover_restores_deathless(s):
         s.start('game', 'b30'); s.scene(); s.sim.mem[hw.DEATHLESS] = 0; hw.scene_load('b30_battle')
         n, cur = hw._top(); hw._change(lambda c, now: dict(c, expires=now - 1))                  # the holder died without releasing
-        out = hw.acquire('B', 'next', force=True); s.assertIn('kept', out['deathless_handback'])   # owner 11-17: in a level it stays on
-        s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 1)
+        out = hw.acquire('B', 'next', force=True)
+        s.assertEqual(out['deathless_handback'], {'on': False, 'restored': '00'})                  # D-proc-97 (#145): the takeover's clean hand-back left the level first, so the flag is restored on the menu
+        s.assertEqual((s.sim.screen, s.sim.map), ('menu', 'ui')); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 0)
+
+    def test_deathless_stays_on_when_the_level_cannot_be_left(s):
+        """owner 11-17: a level the clean hand-back could not leave keeps deathless on (the player died in a loop); the record stays for the next release"""
+        s.start('game', 'b30'); s.scene(); s.sim.mem[hw.DEATHLESS] = 0; hw.scene_load('b30_battle'); s.sim.load_refused = True
+        hw._change(lambda c, now: dict(c, expires=now - 1)); err = io.StringIO()
+        with contextlib.redirect_stderr(err): out = hw.acquire('B', 'next', force=True)
+        s.assertIn('kept', out['deathless_handback']); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 1); s.assertIn('CLEAN_FAILED', out['vpad_handback'])
 
     def test_job_mode_steps_carry_their_own_deadline(s):
         """hw_cmds_job 11-17 (h46c/d): scene-prepare after other commands: 'needs 130 s, 102 s left'. Job mode: each step
