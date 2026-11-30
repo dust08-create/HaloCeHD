@@ -1004,6 +1004,11 @@ class Console(unittest.TestCase):
         s.assertEqual(s.sim.relaunches, 1); s.assertIn('CLEAN_FAILED: the console is not clean', err.getvalue()); s.assertIn('SKY + OBJ', err.getvalue())
         s.assertTrue(any(e['cmd'] == 'CLEAN_FAILED' for e in hw.log_tail())); s.assertEqual(hw._exit5(r)['exit_code'], 5)
 
+    def test_release_does_not_trust_one_drawn_read_that_was_a_stale_window(s):
+        """#157: the first gph_avg read is a stale drawn window, the next one is black: one drawn read is NOT drawn, so the release relaunches"""
+        s.start('menu'); s.sim.stale_first = True; r = hw.release(); v = r['vpad']
+        s.assertEqual(s.sim.relaunches, 1); s.assertIs(v['black_screen']['drawn'], False); s.assertIs(v['drawn']['drawn'], True); s.assertTrue(v['clean'], v)
+
     def test_release_on_a_drawn_menu_does_not_relaunch(s):
         """#157: a drawn menu is left alone: peeks only, drawn reported"""
         s.start('menu'); n0 = len(s.cmds()); r = hw.release(); v = r['vpad']

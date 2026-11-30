@@ -4620,6 +4620,8 @@ class Sim:
         if s.noreply: s.noreply -= 1; raise RuntimeError('no reply')
         if a < PEEK_MIN or a in s.unreadable: return {'addr': hex(a), 'hex': ''}
         d = (sp[a] + bytes(n))[:n] if a in sp else bytes(s.mem.get(a + i, 0) for i in range(n))
+        if a == s.GP and getattr(s, 'stale_first', False):         # tests (#157): the first read of gph_avg is a stale drawn window, the screen is black from then on
+            s.stale_first = False; s.black = True; s._gp = bytes(100); s.w(s.GP, s._gp)
         return {'addr': hex(a), 'hex': d.hex()}
 
     def c_peek_many(s, c):
