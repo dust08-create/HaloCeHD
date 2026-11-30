@@ -30,26 +30,44 @@ def crc32_file(path):
     return crc
 
 
-def known_builds(builds_dir):
-    """{crc32: tag} of every builds/<tag>.xbe that has its builds/<tag>.json sidecar (a build the build tool made)"""
-    out = {}
+def _builds(builds_dir):
+    """(tag, path) of every builds/<tag>.xbe that has its builds/<tag>.json sidecar (a build the build tool made), plus every banned tag's xbe"""
     try: names = sorted(os.listdir(builds_dir))
-    except OSError: return out
+    except OSError: return
     for n in names:
-        if n.endswith('.xbe') and os.path.isfile(os.path.join(builds_dir, n[:-4] + '.json')):
-            try: out.setdefault(crc32_file(os.path.join(builds_dir, n)), n[:-4])
+        tag = n[:-4]
+        if n.endswith('.xbe') and (tag in BANNED_BUILDS or os.path.isfile(os.path.join(builds_dir, tag + '.json'))): yield tag, os.path.join(builds_dir, n)
+
+
+def known_crcs(builds_dir, size=None):
+    """{crc32: tag} of the known builds (the first tag by name when two are byte-identical). size narrows it by file size first, so only
+    the builds that could match are read (the crc of an unchanged file is cached)."""
+    out = {}
+    for tag, p in _builds(builds_dir):
+        try:
+            if size is None or os.path.getsize(p) == size: out.setdefault(crc32_file(p), tag)
+        except OSError: pass
+    return out
+
+
+def banned_crcs(builds_dir):
+    """{crc32: tag} of the banned builds' files: a ban holds for every build with the same bytes, whatever it is named"""
+    out = {}
+    for tag, p in _builds(builds_dir):
+        if tag in BANNED_BUILDS:
+            try: out.setdefault(crc32_file(p), tag)
             except OSError: pass
     return out
 
 
-def fallback_problem(new_tag, good_tag, why=None):
-    """None when D:\\good.xbe may stay the boot guard's fallback for a deploy of new_tag, else the reason. good_tag None = unknown
-    (not on the console, or not any known build); why says which."""
-    if good_tag is None: return 'good.xbe is %s: the fallback must be a known build (builds/<tag>.xbe with its .json); run set_good first' % (why or 'unknown')
-    if good_tag == new_tag: return 'good.xbe holds %s, the build being deployed: the boot guard would have no different fallback; run set_good with another known-good build' % new_tag
-    if good_tag in BANNED_BUILDS: return 'good.xbe holds %s, a banned build (%s): run set_good with a known-good build' % (good_tag, ', '.join(sorted(BANNED_BUILDS)))
+def fallback_problem(new_crc, good_crc, banned, why=None, good_tag=None, new_tag=None, who='good.xbe'):
+    """None when D:\\good.xbe may stay the boot guard's fallback for a deploy of the build with crc new_crc, else the reason. Compares
+    crcs, not names. good_crc None = unreadable; why says what is wrong with an unknown one. banned = {crc: tag} (banned_crcs)."""
+    if good_crc is None: return '%s is %s: the fallback must be a known build (builds/<tag>.xbe with its .json); run set_good first' % (who, why or 'unreadable')
+    if good_crc == new_crc: return '%s holds %s, the build being deployed: the boot guard would have no different fallback; run set_good with another known-good build' % (who, new_tag or 'the same bytes')
+    if good_crc in banned: return '%s holds %s, a banned build (%s): run set_good with a known-good build' % (who, banned[good_crc], ', '.join(sorted(BANNED_BUILDS)))
+    if why: return '%s is %s: the fallback must be a known build (builds/<tag>.xbe with its .json); run set_good first' % (who, why)
     return None
-
 
 def parse_boot_flg(b):
     """D:\\h720boot.flg -> {state, cur, bad, ...}; torn / foreign contents say so"""

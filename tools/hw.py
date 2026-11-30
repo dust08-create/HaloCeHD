@@ -1779,7 +1779,7 @@ def _boot_record(why):
     error: what the guard says was attempted / known bad, or why it could not be read (a looping console does not answer)."""
     rel = 'mod/telemetry/console/h720boot_%s.flg' % time.strftime('%Y%m%d_%H%M%S')
     try:
-        rel, here = _local(rel); agent('get', 30, name=DS.BOOT_FLG, local=rel)
+        rel, here = _local(rel); agent('get', 30, name=DS.BOOT_FLG, local=rel, limit=25)       # limit: a silent console must not keep the agent in download() for its default 600 s
         with open(here, 'rb') as f: rec = DS.parse_boot_flg(f.read())
         rec['file'] = here
     except (HwError, OSError) as e: rec = {'unreadable': '%s: %s' % (type(e).__name__, str(e)[:200])}
@@ -1808,9 +1808,9 @@ def ensure_build(tag, retry=False, require_deployed=False):
     After a deploy the console sits on the title (to_game handles it). require_deployed also promotes a
     running test/RAM image when the recorded HDD reset build differs (or is unknown)."""
     need(); xbe = 'mod/builds/%s.xbe' % tag; attached = None          # the agent maps mod/ onto the checkout
-    try: dflt = budget_config()[1]
-    except HwError: dflt = None
-    if dflt and tag == dflt:                                           # #72: "restore default" = a fresh build of main or the installed dev.xbe, never a dated file
+    if tag in BANNED_DEFAULTS: raise NotSent('not sent: %s is banned (%s): never deployed' % (tag, ', '.join(sorted(BANNED_DEFAULTS))))
+    dflt = budget_config()[1]                                          # a malformed docs/console_budget.tsv is a NotSent: it must not skip the default-build check
+    if dflt and tag == dflt:                                         # #72: "restore default" = a fresh build of main or the installed dev.xbe, never a dated file
         bad = DS.default_build_problem(tag, os.path.join(MOD, 'builds'), MOD, reset_build())
         if bad: raise NotSent('not sent: restoring the default build refused: %s' % bad)
     n, cur = _top(); want = DEPLOY_WAIT * TS + MAILBOX_S + MARGIN
