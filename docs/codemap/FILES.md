@@ -242,7 +242,7 @@
   check, gd, gw, f2u, ret, set_get, _alloc, draw, seg, gcur, emit, surf_words, st, _save, _setup, _restore, _quad, _setrt, ck_, nviol, ring_last, path, _endprim, _endvis
 - `tests/emu_gpu.py` (10096 lines): !/usr/bin/env python3
   check, stub, mut_hook, _host_tsc, call, surf, res, nblock, ptab, GPU, clear_binding, walk, which, select, stencil_mode, rs_set, tss_set, vp_set, vsc_set, view_set, psdef, nofc, snapshot, setup_surfaces, halo_state, gpass_pass, mod_pass, verify, run_all, xstub, fmt_code, hdr, dec_size, _rng, vsfix_hook, verify_vs, _ic, run_site, cost_ceiling
-- `tests/emu_hang.py` (267 lines): !/usr/bin/env python3
+- `tests/emu_hang.py` (285 lines): !/usr/bin/env python3
   check, Boot, kx_run, flag_writes, st
 - `tests/emu_hyb.py` (559 lines): !/usr/bin/env python3
   _ic, halo_cur, wb, sv, gv, st, st_clear, hp, kalloc, kick_stub, entry_va, land, put_vb, quad, mk_ranges, cam_write, frustum, norm, camera, window_cam, cpu_window, end_frame, desc0, q16, wordwalk, NV, raster_draws, run_clears, check_absent_push, halo_state, frame_prev, compare, sel_frame, gmove, hk_e, rw_stub, walk_stub
@@ -350,8 +350,8 @@
   not_p3
 - `tools/crashlog.py` (107 lines): !/usr/bin/env python3
   read_reports, render_report, save_reports
-- `tools/deploy_safety.py` (97 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
-  Unsafe, crc32_file, _builds, known_crcs, banned_crcs, fallback_problem, parse_boot_flg, default_build_problem
+- `tools/deploy_safety.py` (115 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
+  Unsafe, crc32_file, _builds, known_crcs, banned_crcs, fallback_problem, image_range_problem, parse_boot_flg, default_build_problem
 - `tools/fr_log.py` (68 lines): Task 053 flight recorder disk envelope: <u64 receive UTC ns, u32 bytes>, HTLMR v1 packet.
   valid, Recorder, records
 - `tools/fr_view.py` (110 lines): !/usr/bin/env python3
@@ -390,5 +390,5 @@
   parse, pct, summary, dump_windows, dump_events, jsummary, csv
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
-- `tools/xbox_agent.py` (1259 lines): !/usr/bin/env python3
+- `tools/xbox_agent.py` (1262 lines): !/usr/bin/env python3
   ppath, load_cfg, log, ip_bytes, local_ipv4s, prefix_len, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, c_deploy_ftp, c_restart, c_reload_config, upload, verify_upload, console_release, download_or_release, console_get1, console_probe, c_upload ...
