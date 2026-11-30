@@ -293,10 +293,8 @@ fa_window	fa_clear
 fb_pool_alloc	fr_fb_note
 fb_pool_free	fr_contig_free
 fb_pool_free	fr_fb_poison
-fc_half_tan	maxf
 fc_window	fc_half_tan
 fc_window	proj_view
-fc_window	stk_cam
 fp_wpn	fp_fwd
 fr_arena_peaks	fr_peak
 fr_arena_peaks	fr_read_asm

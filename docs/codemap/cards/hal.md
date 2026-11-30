@@ -34,7 +34,7 @@ Release cave: <span title="2832 bytes">2.77 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: gpu (2), stock (22).
-Called by: culler (20), frame (2), geaa (2), shadows (17).
+Called by: culler (20), frame (1), geaa (2), shadows (17).
 
 ## Buffers and lifetime
 

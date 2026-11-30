@@ -532,8 +532,8 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static u16 *fa_put(u16 *d, const char *s)` — `src/fa.c:279`; Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).; flavour: (defined(TELEM) || defined(PLAYTEST))
 - `static u16 *fa_ms(u16 *d, u32 us)` — `src/fa.c:280`; ; flavour: (defined(TELEM) || defined(PLAYTEST))
 - `u16 *fa_stats_line(u16 *d)` — `src/fa.c:289`; ; flavour: (defined(TELEM) || defined(PLAYTEST))
-- `static float fc_half_tan(const struct stock_cam *c)` — `src/fctx.c:22`; retired half_tan of occ_objects.c (the host test compares bits); flavour: all
-- `void fc_window(void)` — `src/fctx.c:39`; ; flavour: all
+- `static float fc_half_tan(void)` — `src/fctx.c:24`; retired half_tan of occ_objects.c (the host test compares bits); flavour: all
+- `void fc_window(void)` — `src/fctx.c:41`; ; flavour: all
 - `static void shd_scis_life(enum shd_life_ev ev, const rect_ndc_t *r)` — `src/features/shadows.c:52`; Every event leaves scissoring unset while receiver clipping is disabled.; flavour: all
 - `void shd_walk_begin(uint32_t shadow)` — `src/features/shadows.c:77`; ; flavour: all
 - `uint32_t shd_rank(uint32_t shadow)` — `src/features/shadows.c:103`; blur is skipped (the rule of shd_walk_begin / shd_blur_wanted: rect valid and < SHD_BLUR_MAX_PX). No state change.; flavour: all
@@ -1314,7 +1314,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem w: `sls_w` (src/seam_ls.c:44), `sem_w3` (src/seam_model.c:2252)
 - normalized name stem wbegin: `fz_wbegin` (src/fsx.c:408), `sem_wbegin` (src/seam_model_cache.c:99)
 - normalized name stem wend: `fz_wend` (src/fsx.c:443), `se_wend` (src/seam.c:1926), `sem_wend` (src/seam_model_cache.c:117)
-- normalized name stem window: `telem_window` (src/dev/telem.c:1500), `fa_window` (src/fa.c:259), `fc_window` (src/fctx.c:39), `mm_window` (src/gpu_arena.c:398)
+- normalized name stem window: `telem_window` (src/dev/telem.c:1500), `fa_window` (src/fa.c:259), `fc_window` (src/fctx.c:41), `mm_window` (src/gpu_arena.c:398)
 - normalized name stem write: `bg_write` (src/dev/hang.c:68), `scis_write` (src/hal/scis.c:21)
 - normalized name stem wstep: `se_wstep` (src/seam.c:1935), `sem_wstep` (src/seam_model_cache.c:349)
 - normalized name stem xf: `t0d_xf1` (src/dev/t0d.c:476), `se_xf` (src/seam.c:443)
