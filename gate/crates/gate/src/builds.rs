@@ -49,6 +49,45 @@ pub fn build_argv(wt: &Path, tag: &str, flags: &[&str]) -> (Vec<String>, Vec<(St
     (argv, env)
 }
 
+/// Where a tree's analysis link lists land: `<tree>/builds/analysis/<flavour>.gc.txt` (#116, #56 S4).
+pub const ANALYSIS_DIR: &str = "builds/analysis";
+
+/// The argv (and environment) of one analysis link of `flavour`'s build flags in `wt`: `h720-build --gc-analysis OUT
+/// FLAGS` through the tree's own build crate, in the same target dir the builds use (cargo's lock serialises the compile).
+#[must_use]
+pub fn analysis_argv(wt: &Path, flavour: &str, flags: &[&str]) -> (Vec<String>, Vec<(String, String)>) {
+    let (mut argv, env) = build_argv(wt, "", &[]);
+    argv.truncate(argv.len() - 2); // the empty tag and `--force`
+    argv.extend(["--gc-analysis".to_owned(), wt.join(ANALYSIS_DIR).join(format!("{flavour}.gc.txt")).to_string_lossy().into_owned()]);
+    argv.extend(flags.iter().map(|f| (*f).to_owned()));
+    (argv, env)
+}
+
+/// The analysis rows of a gate run (#116): one `analysis <flavour>` job per flavour in `tree` when product code changed
+/// (the list is the discarded symbols of an `--gc-sections` link, never shipped); otherwise one SKIP row per flavour
+/// saying why. A tree without the Rust build crate cannot run it. The jobs carry the smallest estimate, so no job waits
+/// for them and they start after every job that does.
+#[must_use]
+pub fn analysis(tree: &Path, run: Option<&str>) -> (Vec<Job>, Vec<Row>) {
+    let why = match run {
+        Some(w) => Some(w.to_owned()),
+        None if !tree.join(BUILD_CRATE).is_file() => Some("this tree has no build crate".to_owned()),
+        None => None,
+    };
+    if let Some(w) = why {
+        return (vec![], FLAVOURS.iter().map(|(f, ..)| Row::new(format!("analysis {f}"), Verdict::Skip, w.clone())).collect());
+    }
+    let jobs = FLAVOURS
+        .iter()
+        .map(|(f, _, flags)| {
+            let (argv, env) = analysis_argv(tree, f, flags);
+            let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+            env.iter().fold(Job::new(format!("analysis {f}"), &refs, tree, 1), |j, (k, v)| j.env(k, v))
+        })
+        .collect();
+    (jobs, vec![])
+}
+
 fn build_job(name: String, wt: &Path, tag: &str, flags: &[&str]) -> Job {
     let (argv, env) = build_argv(wt, tag, flags);
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
@@ -300,6 +339,35 @@ mod tests {
         );
         assert_eq!(new[11..], ["--root", &*ts, "gate-pta", "--playtest", "--agent", "--force"]);
         assert_eq!(env, [("CARGO_TARGET_DIR".to_owned(), format!("{ts}/gate/target"))]);
+        let _ = fs::remove_dir_all(&t);
+    }
+
+    #[test]
+    fn analysis_rows_and_argv() {
+        let t = std::env::temp_dir().join(format!("gate-analysis-rows-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&t);
+        fs::create_dir_all(t.join("gate/crates/build")).unwrap();
+        // no product change: one SKIP row per flavour, no job
+        let (jobs, rows) = analysis(&t, Some("no product code changed"));
+        assert!(jobs.is_empty());
+        let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["analysis release", "analysis telem", "analysis ptagent"]);
+        assert!(rows.iter().all(|r| r.verdict == Verdict::Skip));
+        // a tree without the build crate cannot run it
+        let (jobs, rows) = analysis(&t, None);
+        assert!(jobs.is_empty() && rows.len() == 3 && rows[0].note.contains("no build crate"));
+        fs::write(t.join(BUILD_CRATE), "").unwrap();
+        let (jobs, rows) = analysis(&t, None);
+        assert!(rows.is_empty());
+        assert_eq!(
+            jobs.iter().map(|j| (j.name.as_str(), j.est, j.needs.len())).collect::<Vec<_>>(),
+            [("analysis release", 1, 0), ("analysis telem", 1, 0), ("analysis ptagent", 1, 0)]
+        );
+        let ts = t.to_string_lossy();
+        let pta = &jobs[2].argv;
+        assert_eq!(pta[11..], ["--root", &*ts, "--gc-analysis", &format!("{ts}/builds/analysis/ptagent.gc.txt"), "--playtest", "--agent"]);
+        assert!(!pta.iter().any(|a| a == "--force" || a == "gate-pta"), "{pta:?}");
+        assert_eq!(jobs[2].env, [("CARGO_TARGET_DIR".to_owned(), format!("{ts}/gate/target"))]);
         let _ = fs::remove_dir_all(&t);
     }
 
