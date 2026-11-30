@@ -14,6 +14,7 @@ HARNESS = r'''
 #include <math.h>
 uint16_t h16(uint32_t a);
 uint32_t h32(uint32_t a);
+const float *hf(uint32_t a);
 #include "fctx.c"                 /* the product file under test (fc_window, fc_w) */
 #include "hal/proj.c"             /* the product proj_view: the reference for pv */
 
@@ -21,7 +22,13 @@ static struct stock_cam G;                          /* the test camera */
 static uint16_t W0, W1; static uint32_t PG, NPL, FRM;
 void stk_cam(struct stock_cam *o) { *o = G; }
 uint16_t h16(uint32_t a) { return a == 0x2FC6C0u ? W0 : a == 0x2FC6C2u ? W1 : a == PG + 0x24u ? (uint16_t)NPL : 0xDEADu; }
-uint32_t h32(uint32_t a) { return a == 0x2FAD20u ? PG : a == 0x1F8C70u ? FRM : 0xDEADBEEFu; }
+static struct { float pos[3], fwd[3], up[3]; } CAMB;
+const float *hf(uint32_t a)
+{
+    if (a == 0x2FC6C8u) { memcpy(CAMB.pos, G.pos, 12); memcpy(CAMB.fwd, G.fwd, 12); memcpy(CAMB.up, G.up, 12); return CAMB.pos; }
+    return &G.frv[0][0];
+}
+uint32_t h32(uint32_t a) { return a == 0x2FC6C0u ? (uint32_t)W0 | (uint32_t)W1 << 16 : a == 0x2FAD20u ? PG : a == 0x1F8C70u ? FRM : 0xDEADBEEFu; }
 
 /* half_tan of occ_objects.c before #139, verbatim (CAM_* / FR_VERTS read the test camera) */
 #define CAM_POS G.pos
@@ -99,8 +106,8 @@ static void one(int kind, int i)
     if (G.mirrored) {
         nmir++;
         if (fc_w.ok) fail("mirror ok", i);
-        if (!same(fc_w.pv.pos, G.pos, 12) || !same(fc_w.pv.fwd, G.fwd, 12)) fail("mirror pos/fwd", i);
-    } else if (!same(&fc_w.pv, &old, sizeof old)) fail("pv", i);
+    }
+    if (!same(&fc_w.pv, &old, sizeof old)) fail("pv", i);
     if (oldok) nok++; else nbad++;
     if (oh == 0.0f) nz++;
     if (fc_w.frame != (uint32_t)i) fail("frame", i);
@@ -138,7 +145,7 @@ class FctxBitExact(unittest.TestCase):
             with open(c, 'w') as fh: fh.write(HARNESS)
             src = os.path.join(ROOT, 'src')
             args = [cc, '-O2', '-std=gnu11', '-msse2', '-mfpmath=sse', '-ffp-contract=off', '-fno-fast-math', '-DSTOCK_MODEL',
-                    '-DFC_RD16=h16', '-DFC_RD32=h32', '-I', src, '-I', os.path.join(src, 'hal'), c, '-o', exe, '-lm']
+                    '-DFC_RD16=h16', '-DFC_RD32=h32', '-DFC_F=hf', '-I', src, '-I', os.path.join(src, 'hal'), c, '-o', exe, '-lm']
             r = subprocess.run(args + ['-m32'], capture_output=True, text=True)
             if r.returncode: r = subprocess.run(args, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)

@@ -7,14 +7,14 @@
 #include "hal/proj.h"
 
 struct fc_win {
-    uint32_t seq;            /* window serial (TELEM: the window-begin count at fill; release: fill count, never 0 once filled); 0 = never filled */
+    uint32_t seq;            /* window serial (TELEM: the window-begin count at the fill; release: the fill count, unread); 0 = never filled */
     uint32_t frame;          /* g_frame_count at the fill */
     uint16_t mirror;         /* g_rasterizer_window +0 (0x2FC6C0): 1 = mirror window, 0 = screen */
     uint16_t idx;            /* render_window_index (0x2FC6C2): 0 = first screen, 1.. = split-screen players */
     uint8_t ok;              /* proj_view's verdict: 0 = mirror camera / < 4 frustum corners in front / degenerate view (pv is not usable) */
     uint8_t split;           /* the local player count (players_globals +0x24) is above 1 */
     uint16_t pad;
-    proj_view_t pv;          /* the window's view (camera, basis, tangent box, screen bounds); valid when ok. pos / fwd also on a mirror camera */
+    proj_view_t pv;          /* the window's view (camera, basis, tangent box, screen bounds); valid when ok */
     float htan;              /* tangent of the half screen width from the frustum corners; 0 = bad */
     float htan_scr;          /* htan of the last non-mirror window 0 (hy_zoomed asks at window begin, before this window's fill) */
 };
