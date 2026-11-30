@@ -57,8 +57,14 @@ def git_argv(mod):
         return [g, '-C', str(mod)], False
     w = shutil.which('wsl.exe') or shutil.which('wsl')
     if w:
-        return [w, '-d', WSL_DISTRO, '--', 'git', '-c', 'safe.directory=*', '-C', to_wsl(mod)], True
+        return [w, '-d', WSL_DISTRO, '--exec', 'git', '-C', to_wsl(mod)], True       # --exec: every argument literal (`--` alone runs them through the shell: $HOME expands, `;` splits)
     raise OSError('no git and no wsl.exe on PATH: the ref worktree needs one of them')
+
+
+def git_err(r):
+    """the tail of a failed git call's message, without the `wsl: Failed to translate ...` lines every wsl.exe call prints on stderr"""
+    text = r.stderr or r.stdout or ''
+    return '\n'.join(l for l in text.splitlines() if not l.startswith('wsl: Failed to translate')).strip()[-200:]
 
 
 def check_ref(ref):
@@ -184,15 +190,15 @@ class Bridge:
         check_ref(ref)
         r = self.git('fetch', '--no-tags', 'origin', '+refs/heads/%s:refs/jobs/%s' % (ref, job))    # a private ref per job: the mirror's origin/* refs are not touched
         if r.returncode:
-            raise ValueError('ref %s: no such branch on origin (tags, shas and local-only branches are refused): %s' % (ref, (r.stderr or r.stdout).strip()[-200:]))
-        wt = self.wt_root / job
+            raise ValueError('ref %s: no such branch on origin (tags, shas and local-only branches are refused): %s' % (ref, git_err(r)))
+        wt =self.wt_root / job
         if wt.exists():
             raise ValueError('worktree %s already exists' % wt)
         self.wt_root.mkdir(parents=True, exist_ok=True)
         r = self.git('worktree', 'add', '--detach', str(wt), 'refs/jobs/' + job)
         if r.returncode:
             self.drop_worktree(wt)
-            raise ValueError('ref %s: worktree failed: %s' % (ref, (r.stderr or r.stdout).strip()[-200:]))
+            raise ValueError('ref %s: worktree failed: %s' % (ref, git_err(r)))
         return wt
 
     def drop_worktree(self, wt):
