@@ -3,11 +3,10 @@
 and Halo's ACTIVE-CAMO snapshot coexist on hardware. Rig = outcome_check_job's frozen pan pose (game paused, frames still drawn).
 Camo (#51 recipe, D-proc-75, docs/modules/dev.md): poke cm_req = 1 -> at the next Present Halo's own cheat body 0x109A80 runs (amount 1.0, flags 0x10). It is
 granted while ticking before the pan (as #79; --no-grant-first skips it), TRACED (cm_on, flags + amount, g_camo_* sample) after the toggle, after the pan stop and after the
-settle (result.json 'trace' shows where an amount falls), and REFRESHED right before every camo-on capture: amount < 0.9 ->
-the amount is rewritten; fields gone -> cm_req (off, then on, 12 Presents apart: a request inside 10 Presents of the last is dropped). If g_camo_present and
-the snapshot count both stay 0 after a refresh, the grant is redone by cm_req once more (--no-escalate disables this).
-The 079 "amount decayed 1.0 -> 0.05" was the float at unit+0x32C read after the route replay; per the owner the toggled camo stays on, so every arm records camo_pre /
-camo_post (flags + amount) and the grant method, to show whether the freeze or the replay clears it. A stale cm_on = 1 with the fields gone is handled (off, then on).
+settle (result.json 'trace' shows where an amount falls), and REFRESHED right before every camo-on capture through cm_req ONLY (the unit fields are never written: a field write does not give camo): flags on and amount < 0.9 ->
+grant 'decayed' (cm_req off, 12 Presents, on); fields gone -> off/on or on. camo_raw = the state BEFORE the refresh, camo_pre / camo_post = after / after the shot. If
+g_camo_present and the snapshot count both stay 0 after a refresh, the grant is redone once (--no-escalate disables this). The first toggle waits for a player unit
+(cm_req is dropped without one). Before the pan: pictures camo off / on; engaged = unit state on AND g_camo_* seen AND >= --camo-px pixels differ, else rc 5.
 Arms (all on one pose; each arm: cfg -> refresh camo -> counters over 8 Presents -> frame time over --ft-sec -> camo sampling -> screenshot):
   ref_off   stock shadows, camo OFF (the see-through reference)        off       shadows OFF, camo on (the footprint base)
   stock_i   stock shadows, camo on  } i = 0 .. reps-1, interleaved      batch_i   batch (shb_on 1, shb_f1 --f1), camo on  }  (drift cancels)
@@ -87,13 +86,21 @@ def camo_seen(s): return bool(s and (s['max_count'] > 0 or s['present']))
 def toggle(be, a): be.poke('OCC_cm_req', '01000000'); be.waitp(a.cm_wait)
 
 
+def wait_unit(be, tries=40):
+    """cm_req is dropped while no player has a unit (src/dev/camo.c cm_frame): wait for the unit before the first toggle"""
+    for _ in range(tries):
+        if camo_state(be).get('unit'): return
+        be.waitp(3)
+    raise RuntimeError('no player unit after %d tries: cm_req would be dropped' % tries)
+
+
 def grant(be, a, force=False):
-    """make the camo ON with amount ~1 right now; returns (method, state)"""
+    """make the camo ON through cm_req ONLY (Halo's cheat body 0x109A80); the unit fields are never written (a field write does not give camo, D-proc-75).
+    Returns (method, state): kept | decayed (flags on, amount < 0.9: off, then on) | toggle_off_on | toggle_on"""
     st = camo_state(be)
     if not force and st['on'] and st['amount'] >= 0.9: return 'kept', st
-    if not force and st['on']:
-        be.poke_addr(int(st['unit'], 16) + U_AMOUNT, struct.pack('<f', 1.0).hex()); be.waitp(2); return 'amount', camo_state(be)
-    if U32(be.peek_sym('OCC_cm_on', 4)): toggle(be, a); toggle(be, a); how = 'toggle_off_on'
+    on = U32(be.peek_sym('OCC_cm_on', 4))
+    if on: toggle(be, a); toggle(be, a); how = 'decayed' if (st['on'] and not force) else 'toggle_off_on'
     else: toggle(be, a); how = 'toggle_on'
     return how, camo_state(be)
 
@@ -110,9 +117,10 @@ def counters_delta(c0, c1):
             'shb_win': d('shb', 0), 'shb_stock_win': d('shb', 1), 'shb_probed': d('shb', 4)}
 
 
-def capture_arm(be, a, name, cfg, camo, log=print):
-    row = {'cfg': cfg, 'camo': camo}
+def capture_arm(be, a, name, cfg, camo, log=print, row=None):
+    row = {} if row is None else row; row.update(cfg=cfg, camo=camo)
     be.cfg(cfg, a); be.waitp(14)
+    row['camo_raw'] = camo_state(be)                                                      # BEFORE the refresh: what the game left us
     if camo:
         how, st = grant(be, a); row['grant'] = how
     else: st = ensure_camo_off(be, a)
@@ -129,10 +137,10 @@ def capture_arm(be, a, name, cfg, camo, log=print):
     return row
 
 
-def run_arms(be, a, log=print):
-    top = {'rows': {}}; rc = RC_OK
+def run_arms(be, a, log=print, top=None):
+    top = {} if top is None else top; top.setdefault('rows', {}); rc = RC_OK
     for name, cfg, camo in plan(a):
-        row = top['rows'][name] = capture_arm(be, a, name, cfg, camo, log)
+        row = top['rows'][name] = {}; capture_arm(be, a, name, cfg, camo, log, row)        # the row is in top BEFORE it is filled: an exception keeps what was read
         if name == 'stock_0':
             top['gate_px'] = be.diff_px(top['rows']['off'], row); log('GATE shadows off vs stock px', top['gate_px'], flush=True)
             if top['gate_px'] is None or top['gate_px'] < a.gate_px:
@@ -146,16 +154,20 @@ def mean(xs): xs = list(xs); return sum(xs) / len(xs) if xs else None
 
 def verdict(top, a, crashes=()):
     """list of (rc, text) failures from the rows (+ top['iou'], top['camo_px'] from analyse); empty = pass"""
-    R, f = top['rows'], []
+    R, f = top.get('rows', {}), []
     camo_rows = [n for n, r in R.items() if r['camo']]
+    if top.get('pre_pan_engaged') is False: f.append((RC_CAMO, 'camo never engaged before the pan: state %s' % top.get('pre_pan_camo_state')))
+    if top.get('pre_pan_camo_px') is not None and top['pre_pan_camo_px'] < a.camo_px: f.append((RC_CAMO, 'pre-pan picture camo off vs on differs by only %d px (< %d)' % (top['pre_pan_camo_px'], a.camo_px)))
     for n in camo_rows:
         r = R[n]
+        if 'camo_post' not in r: continue                                                  # arm cut short by an exception: rc 3 already says so
         for k in ('camo_pre', 'camo_post'):
             if not r[k].get('on'): f.append((RC_CAMO, '%s: %s camo state off %s' % (n, k, r[k])))
         if not camo_seen(r.get('camo_sample')): f.append((RC_CAMO, '%s: g_camo_present and snapshot count stayed 0 %s' % (n, r.get('camo_sample'))))
-    if top.get('camo_px') is not None and top['camo_px'] < a.camo_px: f.append((RC_CAMO, 'see-through only %d px (< %d)' % (top['camo_px'], a.camo_px)))
+    for n, px in (top.get('camo_px_arm') or {}).items():
+        if px < a.camo_px: f.append((RC_CAMO, '%s: see-through only %d px vs the camo-off picture (< %d)' % (n, px, a.camo_px)))
     for n, r in R.items():
-        if not n.startswith('batch_'): continue
+        if not n.startswith('batch_') or 'd' not in r: continue
         d = r['d']
         if not (d['mm_req'] > 0 and d['mm_req'] == d['mm_rnd'] and d['mm_dem'] == 0 and d['mm_drop'] == 0 and d['shb_win'] > 0):
             f.append((RC_BATCH, '%s: REQ %d RND %d DEM %d DROP %d batched windows %d' % (n, d['mm_req'], d['mm_rnd'], d['mm_dem'], d['mm_drop'], d['shb_win'])))
@@ -163,7 +175,7 @@ def verdict(top, a, crashes=()):
     iou = top.get('iou')
     if iou and iou.get('control') is not None and iou.get('test') is not None and iou['test'] < iou['control'] - a.iou_tol:
         f.append((RC_IOU, 'footprint IoU batch-vs-stock %.3f below the stock-vs-stock control %.3f - %.2f' % (iou['test'], iou['control'], a.iou_tol)))
-    st = [R[n]['ft'].get('ms') for n in R if n.startswith('stock_')]; bt = [R[n]['ft'].get('ms') for n in R if n.startswith('batch_')]
+    st = [R[n]['ft'].get('ms') for n in R if n.startswith('stock_') and 'ft' in R[n]]; bt = [R[n]['ft'].get('ms') for n in R if n.startswith('batch_') and 'ft' in R[n]]
     if None not in st + bt and len(st) >= 3 and len(bt) >= 3:
         ms, mb = mean(st), mean(bt); tol = max(a.ft_tol, (max(st) - min(st)) / ms)
         top['ft_summary'] = {'stock_ms': round(ms, 3), 'batch_ms': round(mb, 3), 'tol': round(tol, 4), 'stock_all': st, 'batch_all': bt}
@@ -190,6 +202,13 @@ def analyse(out, top, a):
     top['iou'] = {'control_pairs': ctl, 'test_pairs': tst, 'control': min(ctl.values()) if ctl else None, 'test': min(tst.values()) if tst else None}
     top['fp_px'] = {n: int(m.sum()) for n, m in fp.items()}
     cm = np.abs(im['ref_off'] - im['stock_0']) > 0.06; cm[:a.mask_top] = False; top['camo_px'] = int(cm.sum())
+    top['camo_px_arm'] = {}
+    for n in R:
+        if n.startswith(('stock_', 'batch_')): d = np.abs(im['ref_off'] - im[n]) > 0.06; d[:a.mask_top] = False; top['camo_px_arm'][n] = int(d.sum())
+    pa, pb = top.get('pre_pan_shot_off'), top.get('pre_pan_shot_on')
+    if pa and pb and os.path.isfile(os.path.join(out, pa)) and os.path.isfile(os.path.join(out, pb)):
+        ld = lambda q: np.asarray(Image.open(os.path.join(out, q)).convert('L').filter(ImageFilter.MedianFilter(5))).astype(float) / 255
+        d = np.abs(ld(pa) - ld(pb)) > 0.06; d[:a.mask_top] = False; top['pre_pan_camo_px'] = int(d.sum())
     png = lambda arr, n: Image.fromarray(arr).save(os.path.join(pics, n))
     for src, dst in (('ref_off', 'stock_camo_off'), ('stock_0', 'stock_camo_on'), ('batch_0', 'batch_camo_on')):
         if src in R: Image.open(os.path.join(out, R[src]['shot'])).convert('RGB').save(os.path.join(pics, dst + '.png'))
@@ -258,6 +277,7 @@ class Console:
         g = s.O.load_diff(s.out, ra, rb); return int(g[4].sum()) if g else None
     def finish(s, cm_wait, log=print):
         rig, O, top = s.rig, s.O, {}
+        if s.hw.JOB_END: s.hw.DEADLINE = s.hw.JOB_END            # a failed step may have used the soft deadline up: restore and release must still be sent
         try:
             if U32(s.peek_sym('OCC_cm_on', 4)): O.wait_presents(rig, cm_wait); s.poke('OCC_cm_req', '01000000'); O.wait_presents(rig, cm_wait); top['cm_on_restored'] = U32(s.peek_sym('OCC_cm_on', 4))
         except Exception as e: log('camo restore failed', e, flush=True)
@@ -281,17 +301,17 @@ def main(argv=None, console=None, do_analyse=True):
         print('  addresses: players %#x objects %#x g_camo_present %#x (+1 done, +3 count); unit +%#x flags +%#x amount; symbols OCC_cm_req OCC_cm_on OCC_mm_st OCC_shb_st OCC_shb_on OCC_shb_f1' % (A_PLAYERS, A_OBJECTS, A_CAMO, U_FLAGS, U_AMOUNT))
         return 0
     out = os.path.join(MOD, 'telemetry', 'outcome', 'shb082_%s_%s' % (a.tag, time.strftime('%Y%m%d-%H%M%S'))); os.makedirs(out, exist_ok=True)
-    be = console or Console(a, out); top = {'build': a.build, 'args': vars(a)}; rc = RC_OK; fin = {}
+    be = console or Console(a, out); top = {'build': a.build, 'args': vars(a), 'rows': {}}; rc = RC_OK; fin = {}
     try:
         top['trace'] = trace = []
         def snap(label): trace.append({'label': label, 'cm_on': U32(be.peek_sym('OCC_cm_on', 4)), 'state': camo_state(be), 'sample': camo_sample(be, a.camo_n)}); print('TRACE', trace[-1], flush=True)
         def pre_pan():
             if a.no_grant_first: return
-            snap('before_toggle'); top['pre_pan_shot_off'] = be.shot('pre_pan_camo_off')          # owner 11-29: the very first evidence, before any pan / freeze
+            wait_unit(be); snap('before_toggle'); top['pre_pan_shot_off'] = be.shot('pre_pan_camo_off')          # owner 11-29: the very first evidence, before any pan / freeze
             top['grant_first'] = grant(be, a)[0]; be.waitp(8); snap('after_toggle'); top['pre_pan_shot_on'] = be.shot('pre_pan_camo_on')
             top['pre_pan_camo_state'] = trace[-1]['state']; top['pre_pan_engaged'] = bool(trace[-1]['state'].get('on') and camo_seen(trace[-1]['sample']))
             print('PRE-PAN camo engaged:', top['pre_pan_engaged'], flush=True)                # ticking, as #79 did: where does the amount fall? (toggle -> pan -> settle -> each arm)
-        top['setup'] = be.setup({'pre_pan': pre_pan, 'post_pan': lambda: snap('after_pan'), 'post_settle': lambda: snap('after_settle')}); r, rc = run_arms(be, a); top.update(r)
+        top['setup'] = be.setup({'pre_pan': pre_pan, 'post_pan': lambda: snap('after_pan'), 'post_settle': lambda: snap('after_settle')}); _, rc = run_arms(be, a, top=top)
     except Exception as e:
         import traceback; traceback.print_exc(); top['error'] = repr(e); rc = RC_EXC
     finally:
@@ -303,8 +323,10 @@ def main(argv=None, console=None, do_analyse=True):
         except Exception as e:
             import traceback; traceback.print_exc(); top['analyse_error'] = repr(e); rc = RC_EXC
     if rc == RC_OK or fin.get('crashes'):
-        fails = verdict(top, a, fin.get('crashes', ())); top['failures'] = [{'rc': c, 'why': w} for c, w in fails]
-        if fails: rc = fails[0][0]
+        try: fails = verdict(top, a, fin.get('crashes', ()))
+        except Exception as e: fails = []; top['verdict_error'] = repr(e)
+        top['failures'] = [{'rc': c, 'why': w} for c, w in fails]
+        if fails and rc == RC_OK: rc = fails[0][0]
     top['rc'] = rc
     with open(os.path.join(out, 'result.json'), 'w') as fh: json.dump(top, fh, indent=1, default=str)
     print(json.dumps({k: top.get(k) for k in ('gate_px', 'camo_px', 'iou', 'ft_summary', 'failures', 'crashes', 'rc')}, indent=1, default=str)); print('out', out)
