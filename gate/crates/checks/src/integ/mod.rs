@@ -58,18 +58,42 @@ impl Ctx {
         self.index.get_or_init(|| codemap::index::build(&self.root, None)).as_ref().map_err(String::as_str)
     }
 
-    /// The baseline text of `check` at head (None: no file).
-    fn head_text(&self, check: &str) -> Option<String> {
-        std::fs::read_to_string(self.root.join(baseline::path(check))).ok()
+    /// The baseline text of `check` at head: None when the file does not exist, an error for anything else (a file
+    /// that cannot be read must not look absent: `--write-baseline` would overwrite it).
+    fn head_text(&self, check: &str) -> Result<Option<String>, String> {
+        let file = baseline::path(check);
+        match std::fs::read_to_string(self.root.join(&file)) {
+            Ok(t) => Ok(Some(t)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(format!("{file}: {e}")),
+        }
     }
 
-    /// The baseline text of `check` at the merge base (None: no file there).
-    fn base_text(&self, check: &str) -> Option<String> {
-        let spec = format!("{}:{}", self.base, baseline::path(check));
-        let out = Command::new("git").arg("-C").arg(&self.root).args(["show", &spec]).stdin(Stdio::null()).output().ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    /// `git args` in the tree: stdout, or the error text.
+    fn git(&self, args: &[&str]) -> Result<Vec<u8>, String> {
+        let o = Command::new("git").arg("-C").arg(&self.root).args(args).stdin(Stdio::null()).output().map_err(|e| format!("git: {e}"))?;
+        if o.status.success() {
+            Ok(o.stdout)
+        } else {
+            Err(format!("git {}: {}", args.join(" "), String::from_utf8_lossy(&o.stderr).trim()))
+        }
     }
 
+    /// The baseline text of `check` at the merge base: None when the file is not in that commit (`git ls-tree`), an
+    /// error when git fails (a failure must not turn the merge-base rules off).
+    fn base_text(&self, check: &str) -> Result<Option<String>, String> {
+        let file = baseline::path(check);
+        if self.git(&["ls-tree", "--name-only", &self.base, "--", &file])?.is_empty() {
+            return Ok(None);
+        }
+        let out = self.git(&["show", &format!("{}:{file}", self.base)])?;
+        Ok(Some(String::from_utf8_lossy(&out).into_owned()))
+    }
+
+    /// Head and merge-base texts of the baseline.
+    fn texts(&self, check: &str) -> Result<(Option<String>, Option<String>), String> {
+        Ok((self.head_text(check)?, self.base_text(check)?))
+    }
     fn write_file(&self, check: &str, text: Result<String, String>, was: Option<&str>) -> Outcome {
         let file = baseline::path(check);
         match text {
@@ -85,28 +109,50 @@ impl Ctx {
     /// Judges a set check: `current` is key to reason. In write mode it writes the baseline instead.
     #[must_use]
     pub fn judge_set(&self, check: &str, header: &str, current: &BTreeMap<String, String>) -> Outcome {
-        let head = self.head_text(check);
         if self.write {
-            return self.write_file(check, baseline::write_set(head.as_deref(), header, current), head.as_deref());
+            return match self.head_text(check) {
+                Ok(head) => self.write_file(check, baseline::write_set(head.as_deref(), header, current), head.as_deref()),
+                Err(e) => Outcome::Fail(vec![e]),
+            };
         }
-        let fails = baseline::check_set(&baseline::path(check), current, head.as_deref(), self.base_text(check).as_deref());
-        verdict(fails, format!("{} finding(s), all baselined", current.len()))
+        match self.texts(check) {
+            Ok((head, mb)) => {
+                let fails = baseline::check_set(&baseline::path(check), current, head.as_deref(), mb.as_deref());
+                verdict(fails, format!("{} finding(s), all baselined", current.len()), head.as_deref(), mb.as_deref())
+            }
+            Err(e) => Outcome::Fail(vec![e]),
+        }
     }
 
     /// Judges a count check: `current` is key to count. In write mode it writes the baseline instead.
     #[must_use]
     pub fn judge_counts(&self, check: &str, header: &str, current: &BTreeMap<String, u64>) -> Outcome {
-        let head = self.head_text(check);
         if self.write {
-            return self.write_file(check, baseline::write_counts(head.as_deref(), header, current), head.as_deref());
+            return match self.head_text(check) {
+                Ok(head) => self.write_file(check, baseline::write_counts(head.as_deref(), header, current), head.as_deref()),
+                Err(e) => Outcome::Fail(vec![e]),
+            };
         }
-        let fails = baseline::check_counts(&baseline::path(check), current, head.as_deref(), self.base_text(check).as_deref());
-        verdict(fails, format!("{} key(s) within baseline", current.len()))
+        match self.texts(check) {
+            Ok((head, mb)) => {
+                let fails = baseline::check_counts(&baseline::path(check), current, head.as_deref(), mb.as_deref());
+                verdict(fails, format!("{} key(s) within baseline", current.len()), head.as_deref(), mb.as_deref())
+            }
+            Err(e) => Outcome::Fail(vec![e]),
+        }
     }
 }
 
-fn verdict(fails: Vec<String>, pass: String) -> Outcome {
-    if fails.is_empty() { Outcome::Pass(pass) } else { Outcome::Fail(fails) }
+/// PASS or FAIL; a baseline file with no merge-base copy says so in its PASS note (a slice that grandfathers findings
+/// shows up in the gate summary).
+fn verdict(fails: Vec<String>, pass: String, head: Option<&str>, mb: Option<&str>) -> Outcome {
+    if !fails.is_empty() {
+        return Outcome::Fail(fails);
+    }
+    match (head, mb) {
+        (Some(h), None) => Outcome::Pass(format!("new baseline, {} line(s), no merge-base copy; {pass}", baseline::data_lines(h))),
+        _ => Outcome::Pass(pass),
+    }
 }
 
 type Run = fn(&Ctx) -> Outcome;
@@ -125,6 +171,9 @@ pub const CHECKS: [(&str, Run); 6] = [
 #[must_use]
 pub fn run(root: &Path, base: &str, write: bool) -> (bool, Vec<String>) {
     let ctx = Ctx::new(root, base, write);
+    if let Err(e) = ctx.git(&["rev-parse", "--verify", "--quiet", "--end-of-options", &format!("{base}^{{commit}}")]) {
+        return (false, vec![format!("FAIL integ: base {base} is not a commit ({e})")]);
+    }
     let mut lines = Vec::new();
     let (mut np, mut nf, mut ns) = (0, 0, 0);
     for (name, f) in CHECKS {
@@ -231,6 +280,48 @@ mod tests {
         let o = ctx.judge_set("y", "first", &set(&[("k", "why")]));
         assert_eq!(o, Outcome::Pass("wrote tests/integ_y_baseline.txt".into()));
         assert_eq!(std::fs::read_to_string(t.0.join("tests/integ_y_baseline.txt")).unwrap(), "# first\nk\twhy\n");
+    }
+
+    #[test]
+    fn bad_base_fails_the_job_and_the_check() {
+        let t = repo("integ-badbase", "a\told\n");
+        let (ok, lines) = run(&t.0, "nosuchrev", false);
+        assert!(!ok, "{lines:?}");
+        assert!(lines[0].starts_with("FAIL integ: base nosuchrev is not a commit"), "{lines:?}");
+        // the judge itself fails (no silent "absent at the merge base")
+        let ctx = Ctx::new(&t.0, "nosuchrev", false);
+        assert!(matches!(ctx.judge_set("x", "h", &set(&[("a", "x")])), Outcome::Fail(_)));
+    }
+
+    #[test]
+    fn absent_at_merge_base_is_a_first_write_with_a_note() {
+        let t = repo("integ-absent", "");
+        t.put("tests/integ_new_baseline.txt", "k\tgrandfathered\n");
+        let ctx = Ctx::new(&t.0, "HEAD", false);
+        assert_eq!(
+            ctx.judge_set("new", "h", &set(&[("k", "x")])),
+            Outcome::Pass("new baseline, 1 line(s), no merge-base copy; 1 finding(s), all baselined".into())
+        );
+        // no file anywhere, nothing found: plain pass
+        assert!(matches!(ctx.judge_set("none", "h", &set(&[])), Outcome::Pass(n) if !n.contains("new baseline")));
+    }
+
+    #[test]
+    fn count_shrink_goes_through_git() {
+        let t = repo("integ-shrink", "a\t5\nb\t2\n");
+        t.put("tests/integ_x_baseline.txt", "a\t4\n");
+        let ctx = Ctx::new(&t.0, "HEAD", false);
+        let cur: BTreeMap<String, u64> = [("a".to_owned(), 4)].into();
+        assert!(matches!(ctx.judge_counts("x", "h", &cur), Outcome::Pass(_)), "dropping b and lowering a is a shrink");
+    }
+
+    #[test]
+    fn unreadable_head_baseline_is_not_absent() {
+        let t = repo("integ-unread", "a\told\n");
+        std::fs::write(t.0.join("tests/integ_x_baseline.txt"), [0xff, 0xfe, 0x00]).unwrap();
+        let ctx = Ctx::new(&t.0, "HEAD", true);
+        assert!(matches!(ctx.judge_set("x", "h", &set(&[])), Outcome::Fail(_)), "write must not overwrite a file it cannot read");
+        assert_eq!(std::fs::read(t.0.join("tests/integ_x_baseline.txt")).unwrap(), [0xff, 0xfe, 0x00]);
     }
 
     #[test]
