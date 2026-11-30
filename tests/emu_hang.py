@@ -119,18 +119,19 @@ b = Boot(healthy_disk)
 check('power cycle after a healthy run: a normal (pending) boot, no launch', b.rec()[1] == 1 and b.launched is None)
 
 print('== #150: healthy at 60 s, then the end decides: only a crash-marked end (hg_crashed, the crash catcher before its relaunch) takes a strike')
-def crash(b): b.E.call(b.S['OCC_hg_crashed'])                                              # the real function, the real file layer
+def mark_crash(b): b.E.call(b.S['OCC_hg_crashed'])                                         # the real function, the real file layer
+crash = mark_crash
 hb = Boot({}); hb.present(600, ms=70000, mapgen=2); hd = hb.disk(); hd[GOOD] = b'GOODXBE'
 po = Boot(hd); po.present(600, ms=70000, mapgen=2)                                         # owner playtest 1 ends: power-off / dashboard exit (no mark)
 po2 = Boot(po.disk()); po2.present(600, ms=70000, mapgen=2)                                # playtest 2, the same
 po3 = Boot(po2.disk())
 check('power-off / dashboard exit sequence after healthy: no strike at any boot, never a fallback (3 boots)',
       all(x.launched is None and x.rec()[1] == 1 and x.rec()[4] == 0 for x in (po, po2, po3)) and po2.rec()[4] == 0, [x.rec() for x in (po, po2, po3)])
-def fw(b): return len([y for y in b.fs.log if y[0] == 'open' and y[1].lower() == FLG])
-hp = Boot({}); n = fw(hp); crash(hp)
-check('crash catcher before healthy is a no-op for the guard (state stays pending 1, no write)', hp.rec()[1] == 1 and fw(hp) == n, hp.rec())
-hq = Boot({}); hq.present(600, ms=70000, mapgen=2); n = fw(hq); hq.E.w32(hq.S['OCC_fx_busy'], 1); crash(hq); hq.E.w32(hq.S['OCC_fx_busy'], 0)
-check('crash catcher with a mod file call in flight (fx_busy): no flag write (a write there could hang)', fw(hq) == n and hq.rec()[1] == 0, hq.rec())
+def flag_writes(b): return len([x for x in b.fs.log if x[0] == 'open' and x[1].lower() == FLG])
+hp = Boot({}); n = flag_writes(hp); crash(hp)
+check('crash catcher before healthy is a no-op for the guard (state stays pending 1, no write)', hp.rec()[1] == 1 and flag_writes(hp) == n, hp.rec())
+hq = Boot({}); hq.present(600, ms=70000, mapgen=2); n = flag_writes(hq); hq.E.w32(hq.S['OCC_fx_busy'], 1); crash(hq); hq.E.w32(hq.S['OCC_fx_busy'], 0)
+check('crash catcher with a mod file call in flight (fx_busy): no flag write (a write there could hang)', flag_writes(hq) == n and hq.rec()[1] == 0, hq.rec())
 c1 = Boot(hd); c1.present(600, ms=70000, mapgen=2); crash(c1); cr1 = c1.disk()
 check('crash after healthy: the catcher writes the crash mark (state 3), strikes unchanged', c1.rec()[1] == 3 and c1.rec()[4] == 0 and c1.u32('OCC_bg_on') == 3, c1.rec())
 c2 = Boot(cr1)
@@ -203,7 +204,6 @@ def kx_run(b, label):
     """run an asm path that ends in a reboot (never returns on HW): the emulator stops at the instruction limit / a fault"""
     try: b.E.call(b.S[label])
     except Exception: pass
-def flag_writes(b): return len([x for x in b.fs.log if x[0] == 'open' and x[1].lower() == FLG])
 b = Boot({}); HAVE_TELEM = 'telem_file_tick.nm' in b.S
 if HAVE_TELEM:
     b.present(300, ms=30000, mapgen=2)                                                  # 30 s, 300 Presents: not healthy yet

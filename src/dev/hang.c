@@ -136,18 +136,18 @@ void hg_tick(void)
     hg_beat++;
     if (bg_on == 1u && hg_beat >= 600u && (pbc_mapgen >= 2u || hg_coreld) && bg_tick() - bg_t0 >= 60000u) { bg_on = 2; bg_r.state = 0; bg_write(); } else if (bg_on == 2u && bg_r.strikes && bg_tick() - bg_t0 >= 300000u) { bg_r.strikes = 0; bg_write(); }   /* stable: forgiven */
 }
+static void bg_end(u32 st, u32 strikes) { bg_on = 3; bg_r.state = st; bg_r.strikes = strikes; bg_write(); }   /* this attempt's last record */
 /* asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread) */
 void hg_planned(void)
 {
     if (bg_on - 1u > 1u) return;                                   /* no attempt of mine on record. After healthy too (#150): state 2 tells the next boot this was no crash */
-    bg_on = 3; bg_r.state = BG_PLANNED; bg_r.strikes = 0; bg_write();
+    bg_end(BG_PLANNED, 0);
 }
 /* asm crash_filter, right before the crash relaunch (game thread, PASSIVE): after the healthy mark, record the crash so the next boot takes a strike.
  * Skipped with a mod file call in flight (a write there could hang). The watchdog DPC cannot (DISPATCH: no file call; its reset ends at the dashboard, no loop) */
 void hg_crashed(void)
 {
-    if (bg_on != 2u || fx_busy) return;
-    bg_on = 3; bg_r.state = BG_CRASH; bg_write();
+    if (bg_on == 2u && !fx_busy) bg_end(BG_CRASH, bg_r.strikes);
 }
 /* KDPC DeferredRoutine (DISPATCH level), once a second */
 void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2)

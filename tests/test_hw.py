@@ -872,7 +872,7 @@ class Console(unittest.TestCase):
         n0 = len(s.cmds())
         r = hw.release(); s.assertTrue(r['released']); s.assertEqual(r['vpad']['off']['mask'], 0)
         s.assertEqual(bytes(s.sim.vp), bytes(84)); s.assertTrue([c for c in s.cmds()[n0:] if c['cmd'] == 'load_map'])   # single player on fake port 0: the game is left too (n >= 1)
-        hw.acquire('A', 't'); r = hw.release(); s.assertEqual(r['vpad'], {'vpad': 'already off'})
+        hw.acquire('A', 't'); r = hw.release(); s.assertEqual(r['vpad']['vpad'], 'already off'); s.assertTrue(r['vpad']['clean'])      # (the first release left the game: the second finds it clean)
 
     def test_to_game_players_needs_override(s):
         s.start('menu'); s.assertRaisesRegex(hw.HwError, 'split_pc_path is unverified', hw.to_game, 'a10', players=2, ports='0,3')
@@ -909,6 +909,82 @@ class Console(unittest.TestCase):
         s.assertEqual(s.sim.screen, 'menu'); s.assertEqual(r['vpad']['split_globals'], {'count': 1, 'join_list': [0, -1, -1, -1]})
         s.assertEqual(struct.unpack('<h', bytes(s.sim.mem[PC_ + i] for i in range(2)))[0], 1)
         s.assertEqual(struct.unpack('<4h', bytes(s.sim.mem[JL_ + i] for i in range(8))), (0, -1, -1, -1))
+
+    def addr_i(s, after, addr):
+        """index (in the commands after `after`) of the first poke of `addr`, or None"""
+        for i, c in enumerate(s.cmds()[after:]):
+            if c['cmd'] == 'poke' and int(c['addr'], 0) == addr: return i
+
+    def test_release_from_a_game_without_virtual_pads_ends_on_the_menu(s):
+        """D-proc-97 (#145) case 1: a lease that ends in a game with no virtual pad (a real pad, one player): the release still leaves to the ui map"""
+        s.start('game', 'b30'); s.sim.real_pads = {0}; s.assertEqual(hw.pads()['virtual'], [])
+        n0 = len(s.cmds()); r = hw.release(); v = r['vpad']
+        s.assertTrue(r['released']); s.assertTrue(v['clean'], v); s.assertNotIn('CLEAN_FAILED', v); s.assertTrue(v['left_game'])
+        s.assertEqual((s.sim.screen, s.sim.map, s.sim.players), ('menu', 'ui', 1)); s.assertEqual(len([c for c in s.cmds()[n0:] if c['cmd'] == 'load_map']), 1)
+        s.assertEqual((v['verified']['screen'], v['verified']['map'], v['verified']['pads_off']), ('menu', 'ui', True)); s.assertIn(v['verified']['players'], (None, 1))
+        s.assertLessEqual(v['verified']['request_count'], 1)
+
+    def test_release_after_a_split_game_on_virtual_ports_leaves_a_menu_that_is_not_split(s):
+        """case 2, the 139-a sequence: a 2-player game on virtual ports, then the release. The request globals are reset BEFORE the ui load (the load reads
+        the count: resetting them afterwards left the menu split), the virtual pads go off after the game is left, and the peek check passes"""
+        s.start('menu', split=[]); s.sim.real_pads = {0}; hw.vpad('3')
+        s.assertEqual(hw.to_game('a10', players=2, ports='0,3', allow_unverified=True)['players'], 2)
+        n0 = len(s.cmds()); r = hw.release(); v = r['vpad']
+        s.assertTrue(v['clean'], v); s.assertNotIn('CLEAN_FAILED', v)
+        after = [c['cmd'] for c in s.cmds()[n0:]]; reset, load = s.addr_i(n0, PC_), after.index('load_map')
+        s.assertIsNotNone(reset); s.assertLess(reset, load)                                           # globals first, then the ui load
+        s.assertEqual((s.sim.screen, s.sim.map, s.sim.players), ('menu', 'ui', 1))                   # the menu came up with ONE player
+        s.assertIn(v['verified']['players'], (None, 1)); s.assertEqual(v['verified']['request_count'], 1); s.assertEqual(bytes(s.sim.vp), bytes(84))
+
+    def test_release_rebuilds_a_menu_that_stayed_split(s):
+        """the state the owner saw on the TV: the console already on the ui map but split (count 2), the lease ending there: the globals are reset and
+        the ui map is loaded again"""
+        s.start('menu'); hw._set_split(2, [0, 1]); s.sim.players = 2; s.sim.unspawn()
+        s.assertEqual(hw._players()[0], 2); n0 = len(s.cmds()); r = hw.release(); v = r['vpad']
+        s.assertTrue(v['clean'], v); s.assertEqual(len([c for c in s.cmds()[n0:] if c['cmd'] == 'load_map']), 1)
+        s.assertLess(s.addr_i(n0, PC_), [c['cmd'] for c in s.cmds()[n0:]].index('load_map'))
+        s.assertEqual((s.sim.screen, s.sim.map, s.sim.players), ('menu', 'ui', 1)); s.assertIn(v['verified']['players'], (None, 1))
+
+    def test_release_on_a_clean_menu_sends_nothing_that_changes_anything(s):
+        """case 3: already on the menu, one player, no virtual pad: peeks only (no poke, no load, no pad write), and the same again"""
+        s.start('menu'); n0 = len(s.cmds()); r = hw.release()
+        s.assertEqual((r['vpad']['vpad'], r['vpad']['clean']), ('already off', True)); s.assertEqual(r['vpad']['verified']['map'], 'ui')
+        s.assertLessEqual({c['cmd'] for c in s.cmds()[n0:]}, {'peek', 'ping'}); s.assertEqual(s.sim.screen, 'menu')
+        hw.acquire('A', 't'); n1 = len(s.cmds()); r = hw.release(); s.assertTrue(r['vpad']['clean']); s.assertLessEqual({c['cmd'] for c in s.cmds()[n1:]}, {'peek', 'ping'})
+
+    def test_release_with_the_console_not_heard_sends_nothing_and_does_not_claim_clean(s):
+        """case 4: the console is silent (its own watchdog clears the pads): the lease is still released, no command is sent, the result says skipped"""
+        s.start('game', 'b30'); s.sim.screen = 'dead'; s.mock.settle(7 * TS)
+        with quiet():
+            n0 = len(s.cmds()); r = hw.release()
+        s.assertTrue(r['released']); s.assertIn('console not heard', r['vpad']['skipped']); s.assertNotIn('clean', r['vpad']); s.assertNotIn('CLEAN_FAILED', r['vpad'])
+        s.assertEqual(len(s.cmds()), n0)
+
+    def test_release_relaunches_when_the_player_word_sticks_on_the_menu(s):
+        """HW 139: after the 2-player game the live local-player word stays 2 on the ui map (the game rewrites it, a poke does not hold): the release
+        verifies it, relaunches to the title once, and the second check passes"""
+        s.start('menu', split=[]); s.sim.real_pads = {0}; hw.vpad('3'); s.sim.sticky_split = 2
+        hw.to_game('a10', players=2, ports='0,3', allow_unverified=True)
+        n0 = len(s.cmds()); r = hw.release(); v = r['vpad']
+        s.assertTrue(v['clean'], v); s.assertIn('relaunched', v['relaunch']); s.assertEqual(s.sim.relaunches, 1); s.assertEqual(s.cmds()[n0:].count(None), 0)
+        s.assertEqual([c['cmd'] for c in s.cmds()[n0:]].count('load_map'), 1)                        # one reload (it did not help), then the relaunch, not a second reload
+        s.assertEqual((s.sim.screen, s.sim.map, s.sim.players), ('title', 'ui', 1)); s.assertNotIn('CLEAN_FAILED', v)
+
+    def test_to_game_from_a_split_menu_relaunches_before_the_menu_plan(s):
+        """HW 139: scene-load / to_game from a ui map whose player word is above 1: the menu plan went wrong 3 times; now reset, relaunch, check, then the plan"""
+        s.start('menu'); s.sim.sticky_split = 2; s.sim.players = 2; s.sim.unspawn(); s.assertEqual(hw._players()[0], 2)
+        r = hw.to_game('a10', 'heroic', via='menu'); s.assertTrue(r['loaded'])
+        s.assertEqual(s.sim.relaunches, 1); s.assertTrue([n for n in r['notes'] if 'the menu was split' in n]); s.in_game('a10')
+        s.assertEqual(s.sim.players, 1)
+
+    def test_release_that_cannot_reach_the_menu_says_clean_failed_loudly(s):
+        """the console never takes the ui load: the lease is released anyway, vpad off still ran, one CLEAN_FAILED line on stderr and in the result, CLI exit 5"""
+        s.start('game', 'b30'); hw.vpad('0'); s.sim.load_refused = True; err = io.StringIO()
+        with contextlib.redirect_stderr(err): r = hw.release()
+        v = r['vpad']; s.assertTrue(r['released']); s.assertFalse(v['clean']); s.assertIn('CLEAN_FAILED', v); s.assertIn('LEAVE_GAME_FAILED', v)
+        s.assertEqual(bytes(s.sim.vp), bytes(84)); s.assertIn('CLEAN_FAILED: the console is not clean', err.getvalue()); s.assertEqual(s.sim.screen, 'game')
+        s.assertTrue(any(e['cmd'] == 'CLEAN_FAILED' for e in hw.log_tail()))
+        s.assertEqual(hw._exit5(r)['exit_code'], 5)
 
     def test_release_without_a_live_console_is_quiet(s):
         r = hw.release(); s.assertEqual(r['released'], True); s.assertIn('skipped', r['vpad'])    # no agent: no commands, no wait
@@ -1765,7 +1841,7 @@ class Launch164(unittest.TestCase):
         s.assertEqual(r['map'], 'b30'); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 1); s.assertFalse(s.cmds('load_map'))
         s.assertEqual((r['load']['deathless']['on'], r['load']['deathless']['was']), (True, '00'))
         hw.scene_load('b30_battle'); s.assertEqual(hw.read_json(hw.deathless_path())['was'], '00')   # a second set keeps the first old value
-        out = hw.release(); s.assertIn('kept', out['deathless']); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 1)   # owner 11-17: in a level it stays on
+        out = hw.release(); s.assertEqual(out['deathless'], {'on': False, 'restored': '00'}); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 0)   # D-proc-97: the release left the level first, so it is restored on the menu
 
     def test_scene_load_deathless_opt_out_and_owner_value_kept(s):
         s.start('game', 'b30'); s.scene(); s.sim.mem[hw.DEATHLESS] = 1                             # already on (someone's poke)
@@ -1775,8 +1851,16 @@ class Launch164(unittest.TestCase):
     def test_takeover_restores_deathless(s):
         s.start('game', 'b30'); s.scene(); s.sim.mem[hw.DEATHLESS] = 0; hw.scene_load('b30_battle')
         n, cur = hw._top(); hw._change(lambda c, now: dict(c, expires=now - 1))                  # the holder died without releasing
-        out = hw.acquire('B', 'next', force=True); s.assertIn('kept', out['deathless_handback'])   # owner 11-17: in a level it stays on
-        s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 1)
+        out = hw.acquire('B', 'next', force=True)
+        s.assertEqual(out['deathless_handback'], {'on': False, 'restored': '00'})                  # D-proc-97 (#145): the takeover's clean hand-back left the level first, so the flag is restored on the menu
+        s.assertEqual((s.sim.screen, s.sim.map), ('menu', 'ui')); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 0)
+
+    def test_deathless_stays_on_when_the_level_cannot_be_left(s):
+        """owner 11-17: a level the clean hand-back could not leave keeps deathless on (the player died in a loop); the record stays for the next release"""
+        s.start('game', 'b30'); s.scene(); s.sim.mem[hw.DEATHLESS] = 0; hw.scene_load('b30_battle'); s.sim.load_refused = True
+        hw._change(lambda c, now: dict(c, expires=now - 1)); err = io.StringIO()
+        with contextlib.redirect_stderr(err): out = hw.acquire('B', 'next', force=True)
+        s.assertIn('kept', out['deathless_handback']); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 1); s.assertIn('CLEAN_FAILED', out['vpad_handback'])
 
     def test_job_mode_steps_carry_their_own_deadline(s):
         """hw_cmds_job 11-17 (h46c/d): scene-prepare after other commands: 'needs 130 s, 102 s left'. Job mode: each step
