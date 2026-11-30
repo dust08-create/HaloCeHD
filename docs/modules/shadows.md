@@ -12,7 +12,7 @@ Draw every shadow of a window into one bound atlas grant, in rounds, instead of 
 `src/features/shadows.c`, its header/manifest, `src/stock/thunks_shadows.asm` and the batch adapter `src/shd_batch.c`; one 64 B state object `shd_S`.
 Four patch-table sites for the module: 0x5B151 receiver walk, 0x6AB70 blur, 0x6AB78 texture selection, 0x6B04B receiver draw (`src/features/shadows.json`).
 Five batch sites: 0x5D512 walk call, 0x6AAD2 caster RT 2 bind, 0x6A886 blur RT 3 bind, 0x5B60C caster draw, 0x5B72C one walk object, plus the culler chain shd_pre -> `shb_t_setup` -> 0x6A910.
-Reads shadow volume at EBX−0x34 and camera/window data through `stk_shadow` and `stk_cam`. Stock RT 2/3 globals are 0x2E35BC/0x2E35C4 (`src/gpu_arena.c`, `src/stock/stock.h`).
+Reads shadow volume at EBX−0x34 through `stk_shadow`, and the camera view and window bounds from the window context `fc_w` (`src/hal/fctx.h`, read-only; filled once per window by `fc_window` in `src/fctx.c`, see docs/modules/frame.md). Stock RT 2/3 globals are 0x2E35BC/0x2E35C4 (`src/gpu_arena.c`, `src/stock/stock.h`).
 
 Files: `src/features/shadows.c`, `src/features/shadows.h`, `src/features/shadows.json`, `src/stock/thunks_shadows.asm`, `src/shd_batch.c`.
 
