@@ -352,7 +352,7 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (4767 lines): !/usr/bin/env python3
+- `tools/hw.py` (4769 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, short, iso, sid, _end, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, mock_agent_dir, in_bridge_job, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top, _change, _compact, _rv, _ttl, _mine ...
 - `tools/hw_bridge.py` (429 lines): !/usr/bin/env python3
   now, read, write, Bridge, handler, main
