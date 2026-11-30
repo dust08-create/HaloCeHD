@@ -195,6 +195,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `proj_res_t proj_tris(const proj_view_t *pv, const struct stock_shadow *s, stock_ptr_t idx, uint32_t n, stock_ptr_t vb, uint32_t stride, rect_ndc_t *out)` — `src/hal/proj_tri.c:38`; ; flavour: all
 - `static int32_t rt_clamp(int32_t v, int32_t lo, int32_t hi)` — `src/hal/rt.c:31`; ; flavour: all
 - `static inline __attribute__((always_inline)) float sse_sqrt(float x)` — `src/helpers.h:109`; ; flavour: (!defined(H720_HELPERS_H))
+- `static inline __attribute__((always_inline)) float sse_rsqrt(float x)` — `src/helpers.h:118`; inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites.; flavour: (!defined(H720_HELPERS_H))
 - `static inline u32 ip_tag(u32 handle)` — `src/interp.c:74`; pace6; the real fix is blending before the director / observer, ROADMAP section 2.); flavour: all
 - `static inline int ip_blendable(const u8 *o)` — `src/interp.c:98`; ; flavour: all
 - `static inline float ip_rsq(float x) /* 1/sqrt, one Newton step */` — `src/interp.c:183`; ; flavour: all
@@ -339,7 +340,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static u32 bu_name(char c, u32 i) /* bu_path = "burst\NNNN\cII.raw" */` — `src/dev/burst.c:320`; ; flavour: ((defined(TELEM))) && (all)
 - `static u32 tl_fstr(u8 *d, u32 cap, u32 k, const char *s)` — `src/dev/telem.c:964`; ; flavour: ((defined(TELEM))) && ((defined(TELEM)) && (defined(FLIGHTREC)))
 - `static void ar_verify(void)` — `src/gpu_arena.c:573`; (rasterizer_initialize re-run / a stray store would orphan them); violations counted, nothing changed; flavour: (defined(TELEM))
-- `static u32 str_cat(char *d, u32 k, const char *s)` — `src/helpers.h:128`; ; flavour: (!defined(H720_HELPERS_H))
+- `static u32 str_cat(char *d, u32 k, const char *s)` — `src/helpers.h:137`; ; flavour: (!defined(H720_HELPERS_H))
 - `PBJ_GR u32 pbj_pick(u32 count, const u16 *idx)` — `src/occ_pbj.c:165`; > JUMP word to a free copy of this draw's index stream (pbj_cur = the copy), 0 = draw stock; flavour: all
 - `SE_NI void se_zero32(u32 *d, u32 n)` — `src/seam.c:468`; n words of zeros (the module's memset is a byte loop: a <span title="65536 bytes">64 KB</span> page cost ~0.3M instructions on the frame that grew); flavour: all
 - `SE_AI void se_cp4r(float (*d)[4], const float (*q)[4], u32 n)` — `src/seam.c:1234`; memcpy would consume ~900 instructions per rigid node in the uploads.; flavour: all
@@ -680,9 +681,9 @@ All C functions are included, including static helpers; purpose groups are name/
 - `DEV_GR u32 dev_clock(void)` — `src/helpers.h:52`; GPU waits and cpu_slow burns remain in the section that incurred them.; flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM) || defined(PLAYTEST))
 - `DEV_GR u32 dev_frame(void)` — `src/helpers.h:60`; intentional). The burn points already subtract the booked waits.; flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM) || defined(PLAYTEST))
 - `static inline __attribute__((always_inline)) void dev_cond_end(struct dev_cond_scope *s)` — `src/helpers.h:72`; ; flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM) || defined(PLAYTEST))
-- `static inline u32 fbits(float f)` — `src/helpers.h:116`; ; flavour: (!defined(H720_HELPERS_H))
-- `static void *kx_export(u32 ord) /* xboxkrnl export by ordinal (PE export table at 0x80010000) */` — `src/helpers.h:121`; ; flavour: (!defined(H720_HELPERS_H))
-- `static u32 kx_has(u32 ord)` — `src/helpers.h:127`; ; flavour: (!defined(H720_HELPERS_H))
+- `static inline u32 fbits(float f)` — `src/helpers.h:125`; ; flavour: (!defined(H720_HELPERS_H))
+- `static void *kx_export(u32 ord) /* xboxkrnl export by ordinal (PE export table at 0x80010000) */` — `src/helpers.h:130`; ; flavour: (!defined(H720_HELPERS_H))
+- `static u32 kx_has(u32 ord)` — `src/helpers.h:136`; ; flavour: (!defined(H720_HELPERS_H))
 - `static float *ip_nodes(const u8 *o, u32 *n)` — `src/interp.c:82`; node matrices / count of a datum (0 = none); flavour: all
 - `static inline void ip_copy(float *d, const float *s, u32 n)` — `src/interp.c:104`; ; flavour: all
 - `static int ip_was_seen(const u8 *o, u32 hdr, u32 max)` — `src/interp.c:125`; ; flavour: all
@@ -1210,7 +1211,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem build: `mm_build` (src/gpu_arena.c:334), `sc_build` (src/seam_ctr.c:371), `semh_build` (src/seam_hyb.c:157), `semk_build` (src/seam_hyb.c:342), `sem_build` (src/seam_model.c:908), `sems_build` (src/seam_skin.c:106)
 - normalized name stem bump: `gown_bump` (src/gpu_own.c:123), `seh_bump` (src/seam_model.c:2221)
 - normalized name stem cams: `ip_cams` (src/interp.c:334), `tkg_cams` (src/tick.c:183)
-- normalized name stem cat: `str_cat` (src/helpers.h:128), `ss_cat` (src/shotfs.c:51)
+- normalized name stem cat: `str_cat` (src/helpers.h:137), `ss_cat` (src/shotfs.c:51)
 - normalized name stem check: `prof_check` (src/dev/prof.c:87), `t163_check` (src/dev/trap163.c:98), `mm_check` (src/gpu_arena.c:376)
 - normalized name stem clamp: `pj_clamp2` (src/hal/proj.c:57), `rt_clamp` (src/hal/rt.c:31)
 - normalized name stem clear: `cv_clear` (src/dev/cv0.c:311), `t0d_clear` (src/dev/t0d.c:542), `fa_clear` (src/fa.c:216), `gown_clear` (src/gpu_own.c:263), `b42_clear` (src/gpu_own.c:303), `sh_clear` (src/occ_scenery.c:44)

@@ -154,8 +154,8 @@
 
 - `src/halo720.asm` (65 lines): HALO 720  -  Halo: Combat Evolved (Xbox, NTSC 1.0) HD / mod-menu XBE
 
-- `src/helpers.h` (134 lines): Shared helpers for the single C translation unit built from occ.c.
-  rdtsc32, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, sse_sqrt, fbits, kx_export, kx_has, str_cat
+- `src/helpers.h` (143 lines): Shared helpers for the single C translation unit built from occ.c.
+  rdtsc32, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, sse_sqrt, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (502 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   ip_tag, ip_nodes, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
 - `src/occ.c` (361 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
@@ -268,6 +268,8 @@
   build_env, check, Cull, flat, cost, release_cost, surf_tris, lists_for, misses, sid_counts, sid_suite, occ_st_now
 - `tests/emu_res.py` (792 lines): !/usr/bin/env python3
   load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, present_tail, kalloc2, ifb, frames, model, model60
+- `tests/emu_rsqrt.py` (100 lines): !/usr/bin/env python3
+  check, plane
 - `tests/emu_shadows.py` (321 lines): !/usr/bin/env python3
   check, vp_set, scissors, draw, scene, rt2_bound, rot, gen_cases, load_case, run_case, rel, st, table_draws, subseq, setregs, regs_kept, esp_ok, df0, flags_kept, setfl, patch_code
 - `tests/emu_shb.py` (1141 lines): !/usr/bin/env python3
@@ -300,7 +302,7 @@
   run
 - `tests/measure_occproxy.py` (147 lines): task 147f prototype (dev measurement, NOT a gate suite): box occluder proxies vs the real triangles, through the real CPU raster.
   orient_out, orient_vn, rotz, frame_raster, probes, call_sphere, front, truth
-- `tests/run_all.py` (331 lines): !/usr/bin/env python3
+- `tests/run_all.py` (332 lines): !/usr/bin/env python3
   tier_flavours, in_tier, list_pairs, resolve, find_res_ref, kill, judge, main, loop, report, load_known
 - `tests/seam_coverage.py` (210 lines): BUG-043: compiled first-person crease draws, shader outputs and software coverage A/B.
   vertex, run159
