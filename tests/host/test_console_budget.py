@@ -89,6 +89,7 @@ class BridgeBudget(unittest.TestCase):
         self.t = Path(tempfile.mkdtemp()); self.ag = self.t / 'agent'; self.mod = self.t / 'mod'
         (self.ag / 'jobs').mkdir(parents=True); (self.mod / 'tools' / 'measure').mkdir(parents=True); (self.mod / 'docs').mkdir()
         (self.ag / 'bridge_token.txt').write_text('tok')
+        self.open_list([71, 72])
         (self.mod / 'tools' / 'measure' / 'nap.py').write_text('import sys, time\nprint("nap", flush=True)\ntime.sleep(float(sys.argv[1]))\n')
         self.p = [mock.patch.object(hw, 'AG', str(self.ag)), mock.patch.object(hw, 'BUDGET_FILE', str(self.mod / 'docs' / 'console_budget.tsv'))]
         for p in self.p: p.start()
@@ -97,6 +98,39 @@ class BridgeBudget(unittest.TestCase):
     def tearDown(self):
         self.b.close()
         for p in self.p: p.stop()
+
+    def open_list(self, nums, written=None):
+        """#110 S8: agent/open_tickets.txt as the PM writes it"""
+        from datetime import datetime
+        w = written or datetime.now().isoformat(timespec='seconds')
+        (self.ag / hw.OPEN_FILE).write_text('# written %s\n%s' % (w, ''.join('%d\n' % n for n in nums)))
+
+    def test_ticket_zero_unknown_stale_or_missing_list_refused(self):
+        """#110 S8 through the real bridge: a job whose ticket is 0, 999 or not in the list is refused and its script never runs"""
+        from datetime import datetime, timedelta
+        for job, why in (('000-a', 'not an issue number'), ('999-a', '#999 is not in the open-issue list'), ('073-a', '#73 is not in the open-issue list')):
+            s = self.run_job(job, 0)
+            self.assertEqual((s['state'], s['budget']), ('failed', 'refused'), job); self.assertIn(why, s['error'])
+            self.assertFalse((self.ag / 'jobs' / (job + '.log')).exists(), job + ': the script ran')
+        self.assertEqual(self.run_job('071-a', 0)['state'], 'done')                              # an open ticket still runs
+        self.open_list([71], written=(datetime.now() - timedelta(days=3, minutes=1)).isoformat(timespec='seconds'))
+        s = self.run_job('071-b', 0); self.assertEqual(s['budget'], 'refused'); self.assertIn('PM must refresh', s['error'])
+        (self.ag / hw.OPEN_FILE).unlink()
+        s = self.run_job('071-c', 0); self.assertEqual(s['budget'], 'refused'); self.assertIn('PM must refresh', s['error'])
+        self.open_list([71], written=(datetime.now() - timedelta(days=2, hours=23)).isoformat(timespec='seconds'))
+        self.assertEqual(self.run_job('071-d', 0)['state'], 'done')                              # 3 days is the limit
+
+    def test_hk_job_is_not_checked_against_the_list(self):
+        self.assertEqual(hw.ticket_gate('hk'), None)
+
+    def test_open_list_parsing(self):
+        for text, why in (('', 'no "# written'), ('71\n', 'no "# written'), ('# written yesterday\n71\n', 'no "# written'),
+                          ('# written 2999-01-01T00:00:00\n71\n', 'future'), ('# written %s\n71\nabc\n' % hw.iso(time.time())[:19], 'not an issue number')):
+            p = self.ag / 'ot.txt'; p.write_text(text)
+            with self.assertRaises(hw.NotSent, msg=text) as c: hw.open_tickets(str(p))
+            self.assertIn(why, str(c.exception))
+        p.write_text('# written 2026-11-30T10:00:00Z\n# note\n\n71\n 72 \n')
+        self.assertEqual(hw.open_tickets(str(p), now=1796040000.0), {71, 72})
 
     def run_job(self, job, secs):
         hw_bridge.write(self.ag / 'jobs' / (job + '.json'), {'owner': 'pm', 'script': NAP, 'args': [str(secs)]})
@@ -245,6 +279,82 @@ class BridgeBudget(unittest.TestCase):
         self.assertTrue(s['id'].startswith('071-')); self.assertEqual(hw.job_ticket(s['id']), 71)
 
 
+class OutsideJob(unittest.TestCase):
+    """#110 S2: console commands only inside a bridge job. Real paths: the real hw.agent mailbox write and the real hw.py CLI against a dir that
+    looks like the real agent dir (bridge_token.txt); nothing is stubbed but the lease check after the gate (need) and the clock limits"""
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        for sub in ('inbox', 'done', 'jobs'): os.makedirs(os.path.join(self.d, sub))
+        with open(os.path.join(self.d, 'bridge_token.txt'), 'w') as f: f.write('tok')
+        hw._JOBOK.clear()
+        self.p = [mock.patch.object(hw, 'AG', self.d), mock.patch.object(hw, 'need', lambda *a: None), mock.patch.object(hw, 'DEADLINE', None),
+                  mock.patch.object(hw, 'MAILBOX_S', 0.3), mock.patch.object(hw, 'TS', 0.01), mock.patch.dict(os.environ, clear=False)]
+        for p in self.p: p.start()
+        for k in ('HW_JOB_ID', 'HW_JOB_END'): os.environ.pop(k, None)
+
+    def tearDown(self):
+        for p in self.p: p.stop()
+
+    def inbox(self): return os.listdir(os.path.join(self.d, 'inbox'))
+
+    def status(self, job, state):
+        with open(os.path.join(self.d, 'jobs', job + '.status.json'), 'w') as f: json.dump({'id': job, 'state': state}, f)
+
+    def peek(self): return hw.agent('peek', 1, addr='0x11000', len=4)
+
+    def test_direct_mailbox_write_outside_a_job_is_refused(self):
+        with self.assertRaises(hw.NotSent) as c: self.peek()
+        self.assertIn('outside a bridge job', str(c.exception)); self.assertEqual(self.inbox(), [])
+
+    def test_forged_job_env_is_not_a_job(self):
+        far = '%.3f' % (time.time() + 600)
+        os.environ.update(HW_JOB_ID='071-x', HW_JOB_END=far)
+        with self.assertRaises(hw.NotSent): self.peek()                          # no status file
+        self.status('071-x', 'queued')
+        with self.assertRaises(hw.NotSent): self.peek()                          # the bridge has not started it
+        self.status('071-x', 'done')
+        with self.assertRaises(hw.NotSent): self.peek()                          # it is over
+        self.status('071-x', 'running'); os.environ['HW_JOB_END'] = '%.3f' % (time.time() - 1)
+        with self.assertRaises(hw.NotSent): self.peek()                          # its end has passed
+        os.environ.update(HW_JOB_ID='../071-x', HW_JOB_END=far)
+        with self.assertRaises(hw.NotSent): self.peek()                          # not an id
+        self.assertEqual(self.inbox(), [])
+
+    def test_running_job_reaches_the_mailbox(self):
+        self.status('071-x', 'running'); os.environ.update(HW_JOB_ID='071-x', HW_JOB_END='%.3f' % (time.time() + 600))
+        with self.assertRaises(hw.Unknown): self.peek()                          # sent (nobody answers in this dir)
+        self.assertEqual(len(self.inbox()), 1)
+
+    def test_a_marker_in_the_real_dir_is_no_bypass(self):
+        open(os.path.join(self.d, hw.MOCK_MARK), 'w').close()                    # bridge_token.txt is there: it is the real dir
+        self.assertFalse(hw.mock_agent_dir())
+        with self.assertRaises(hw.NotSent): self.peek()
+        os.remove(os.path.join(self.d, 'bridge_token.txt'))                      # a made-up dir with the marker is a mock
+        self.assertTrue(hw.mock_agent_dir())
+        with self.assertRaises(hw.Unknown): self.peek()
+        self.assertEqual(len(self.inbox()), 1)
+
+    def cli(self, *args, **env):
+        import subprocess
+        e = {k: v for k, v in os.environ.items() if k not in ('HW_JOB_ID', 'HW_JOB_END')}; e.update(env)
+        r = subprocess.run([sys.executable, str(ROOT / 'tools' / 'hw.py'), '--agent-dir', self.d] + list(args), capture_output=True, text=True, env=e)
+        return r.returncode, json.loads(r.stdout)
+
+    def test_cli_refuses_console_commands_but_not_status_ones(self):
+        for args in (('peek', '0x11000'), ('poke', '0x11000', '00'), ('screenshot',), ('to_menu',), ('run', '--', 'tools/measure/hw_cmds_job.py', 'state')):
+            rc, out = self.cli('--owner', 'A', '--token', 'x', *args)
+            self.assertEqual((rc, out['sent']), (1, False), args); self.assertIn('outside a bridge job', out['error'], args)
+        self.assertEqual(self.inbox(), [])
+        for args in (('assumptions',), ('lease', 'status'), ('inflight',), ('log', '3')):
+            rc, out = self.cli(*args); self.assertEqual(rc, 0, (args, out))
+        rc, out = self.cli('--dry-run', '--assume', 'game:b30', 'pause'); self.assertEqual(rc, 0, out)      # the simulator touches no console
+
+    def test_cli_passes_the_gate_inside_a_running_job(self):
+        self.status('071-x', 'running')
+        rc, out = self.cli('--owner', 'A', '--token', 'x', 'peek', '0x11000', HW_JOB_ID='071-x', HW_JOB_END='%.3f' % (time.time() + 600))
+        self.assertNotIn('outside a bridge job', json.dumps(out))                # (it goes on to the lease check and fails there: no lease in this dir)
+
+
 class JobEnd(unittest.TestCase):
     def test_step_deadline_never_passes_the_soft_end(self):
         now = time.time()
@@ -253,7 +363,7 @@ class JobEnd(unittest.TestCase):
 
     def test_hard_end_holds_whatever_a_script_did_to_deadline(self):
         """S6: probe_job / scope_zoom_job set hw.DEADLINE = None for their restores; a command that cannot finish by HW_JOB_END is still not sent"""
-        d = tempfile.mkdtemp(); os.makedirs(os.path.join(d, 'inbox'))
+        d = tempfile.mkdtemp(); os.makedirs(os.path.join(d, 'inbox')); open(os.path.join(d, hw.MOCK_MARK), 'w').close()
         with mock.patch.object(hw, 'AG', d), mock.patch.object(hw, 'DEADLINE', None), mock.patch.object(hw, 'JOB_END', time.time() + 3), \
                 mock.patch.object(hw, 'need', lambda *a: None):
             with self.assertRaises(hw.NotSent) as c: hw.agent('peek', 10, addr='0x2f8ca0', len=4)
