@@ -494,9 +494,11 @@ class BridgeRef(unittest.TestCase):
         self.sha = self.git(seed, 'rev-parse', 'HEAD'); self.git(seed, 'tag', 'v1'); self.git(seed, 'push', '-q', 'origin', 'v1')
         self.git(self.t, 'clone', '-q', str(origin), str(self.mod)); self.git(self.mod, 'branch', 'only-here')       # (the mirror: on main, has no task/ref-a yet)
         (self.ag / hw.OPEN_FILE).write_text('# written %s\n71\n' % __import__('datetime').datetime.now().astimezone().isoformat(timespec='seconds'))
-        self.p = [mock.patch.object(hw, 'AG', str(self.ag)), mock.patch.object(hw, 'BUDGET_FILE', str(self.mod / 'docs' / 'console_budget.tsv'))]
+        self.p = [mock.patch.object(hw, 'AG', str(self.ag)), mock.patch.object(hw, 'BUDGET_FILE', str(self.mod / 'docs' / 'console_budget.tsv'))] + self.extra_patches()
         for p in self.p: p.start()
         self.b = hw_bridge.Bridge(self.ag, self.mod)
+
+    def extra_patches(self): return []
 
     def tearDown(self):
         self.b.close()
@@ -626,6 +628,38 @@ class WholeFileRelease(unittest.TestCase):
         self.assertIn('whole file crc', up['verified'])
         self.assertIsNone(self.fake.gh, 'console ops %s' % self.fake.ops[-4:]); self.assertEqual(self.fake.ops[-1], 'G dev.xbe %d' % self.ag.RELEASE_OFF)
         self.assert_name_free('dev.xbe')
+
+
+class BridgeRefWsl(BridgeRef):
+    """#123: the PC has no git.exe, only wsl.exe. Every BridgeRef case again with no git on PATH: the bridge must run all its git calls through
+    `wsl.exe -d <distro> -- git ...`. wsl.exe here is a shim that logs its arguments and execs git (the real one is the same program in the distro)"""
+    def extra_patches(self):
+        shim = self.t / 'wsl.exe'; self.wsl_log = self.t / 'wsl_calls.log'
+        shim.write_text('#!/bin/bash\necho "$@" >> %s\n[ "$1 $2 $3" = "-d %s --" ] || exit 97\nshift 3\nexec "$@"\n' % (self.wsl_log, hw_bridge.WSL_DISTRO)); shim.chmod(0o755)
+        return [mock.patch('shutil.which', lambda n, *a, **k: str(shim) if n == 'wsl.exe' else None)]
+
+    def test_every_git_call_went_through_wsl(self):
+        s = self.run_job('071-w', self.REFONLY, 'task/ref-a'); self.assertEqual(s['state'], 'done', s)
+        calls = self.wsl_log.read_text().splitlines()
+        for verb in ('fetch', 'worktree add', 'worktree remove', 'worktree prune', 'update-ref -d refs/jobs/071-w', 'for-each-ref'):
+            self.assertTrue(any(verb in c for c in calls), (verb, calls))
+        self.assertTrue(all(' -C ' in c and 'safe.directory=*' in c for c in calls))
+        self.assertFalse((self.ag / 'wt' / '071-w').exists())
+
+    def test_no_git_and_no_wsl_refuses_the_ref_job_with_the_reason(self):
+        with mock.patch('shutil.which', lambda *a, **k: None):
+            s = self.run_job('071-n', self.REFONLY, 'task/ref-a')
+        self.assertEqual((s['state'], s['budget']), ('failed', 'refused')); self.assertIn('no git and no wsl.exe', s['error'])
+
+    def test_path_conversion_and_a_windows_worktree_path_reaches_git_as_a_mnt_path(self):
+        self.assertEqual(hw_bridge.to_wsl('C:\\Users\\w\\Halo720Project\\agent\\wt\\123-smoke'), '/mnt/c/Users/w/Halo720Project/agent/wt/123-smoke')
+        self.assertEqual(hw_bridge.to_wsl('D:/x'), '/mnt/d/x')
+        for p in ('task/111-job-tooling', '/tmp/x', 'refs/jobs/123-smoke', '--detach', 'rel\\path'): self.assertEqual(hw_bridge.to_wsl(p), p)
+        self.assertEqual(hw_bridge.from_wsl('/mnt/c/Users/w/x'), 'C:\\Users\\w\\x'); self.assertEqual(hw_bridge.from_wsl('/mnt/c'), 'C:\\')
+        self.assertEqual(hw_bridge.from_wsl(hw_bridge.to_wsl('E:\\a b\\c')), 'E:\\a b\\c'); self.assertEqual(hw_bridge.from_wsl('/tmp/x'), '/tmp/x')
+        self.b.git('rev-parse', 'C:\\no\\such\\path')                                          # (git fails; the shim logged what it was handed)
+        self.assertIn('/mnt/c/no/such/path', self.wsl_log.read_text())
+        self.assertEqual(hw.job_ticket('123-smoke'), 123)
 
 
 class JobEnd(unittest.TestCase):
