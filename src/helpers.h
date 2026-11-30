@@ -119,7 +119,7 @@ static inline __attribute__((always_inline)) float sse_rsqrt(float x)
 {
     float r;
     __asm__("rsqrtss %1, %0" : "=x"(r) : "x"(x));
-    return r * (1.5f - 0.5f * x * r * r);
+    return r + (0.5f * r) * (1.0f - x * r * r);
 }
 
 static inline u32 fbits(float f) { union { float f; u32 u; } x; x.f = f; return x.u; }
