@@ -1,0 +1,9 @@
+/* fctx.h - the filler of the window context (#139, parent #135): fc_window() computes fc_w ONCE per window; fc_w itself (struct,
+ * extern, FC_USE) is the read-only view in hal/fctx.h, which every consumer reads. fc_window() is the only caller of hal proj_view. */
+#ifndef H720_FCTX_H
+#define H720_FCTX_H
+#include "hal/fctx.h"
+
+/* once per window, at window start (occ_restore_win, after stock 0x800E0 has copied the window params) */
+void fc_window(void);
+#endif

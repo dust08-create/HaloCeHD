@@ -11,7 +11,7 @@ Centralize safe scissor operations for migrated clients (`scis_set`).
 All `src/hal` files: rectangle/projection math, CPU contract helpers, target and scissor accessors and shared ownership IDs.
 D3D target/viewport/scissor access is through stock accessors; SetScissors 0x181D50, SetRenderTarget 0x1812C0 and SetViewport 0x1817F0 are declared in `src/stock/stock.h`.
 
-Files: `src/hal/cpu.h`, `src/hal/fmath.h`, `src/hal/gown.h`, `src/hal/gown_ids.h`, `src/hal/proj.c`, `src/hal/proj.h`, `src/hal/proj_int.h`, `src/hal/proj_tri.c`, `src/hal/rect.h`, `src/hal/rt.c`, `src/hal/rt.h`, `src/hal/scis.c`, `src/hal/scis.h`.
+Files: `src/hal/cpu.h`, `src/hal/fctx.h`, `src/hal/fmath.h`, `src/hal/gown.h`, `src/hal/gown_ids.h`, `src/hal/proj.c`, `src/hal/proj.h`, `src/hal/proj_int.h`, `src/hal/proj_tri.c`, `src/hal/rect.h`, `src/hal/rt.c`, `src/hal/rt.h`, `src/hal/scis.c`, `src/hal/scis.h`.
 
 ## Does NOT own
 
@@ -23,6 +23,8 @@ HAL is not the separate offscreen allocation manager.
 `shd_walk_begin` uses `proj_view`/`proj_obb`; disabled receiver work uses `proj_tris`.
 `rect_fb_from_ndc` and `rect_rt_from_fb` convert explicitly; `scis_set/reset` call stock through `GOR_SCIS`.
 `rt_bind` resets scissors, changes target and sets its full viewport; no current mod path calls it (`src/hal/rt.h`).
+
+`src/hal/fctx.h` is the read-only view of the window context `fc_w` (struct, extern, TELEM stale-read check `FC_USE`); it holds no state of its own. The definition and the once-per-window fill are `src/fctx.c` (docs/modules/frame.md), so L3 features read the camera view without including a frame-module header (#139).
 
 ## Budgets
 
