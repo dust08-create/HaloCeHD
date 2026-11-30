@@ -619,8 +619,10 @@ fn wall_text(secs: u64) -> String {
     if secs >= 60 && secs.is_multiple_of(60) { format!("{} min", secs / 60) } else { format!("{secs} s") }
 }
 
-/// The codemap check as a table row (its output goes to `codemap.log`; a failing one is printed too).
-fn codemap_row(o: &codemap::check::Outcome, secs: f64, logdir: &Path) -> Row {
+/// The codemap check as a table row (its output goes to `codemap.log`; a failing one is printed too). `dirty` is
+/// `git status --porcelain -- docs/codemap` of the checkout the check read (empty when it read a clean worktree): the
+/// gate judges what is committed, so a map that only passes on uncommitted files FAILs.
+fn codemap_row(o: &codemap::check::Outcome, secs: f64, logdir: &Path, dirty: &str) -> Row {
     let text = o.lines.join("\n");
     let _ = std::fs::write(logdir.join("codemap.log"), format!("{text}\n"));
     let first = o.lines.first().map_or("(no output)", String::as_str);
@@ -632,32 +634,73 @@ fn codemap_row(o: &codemap::check::Outcome, secs: f64, logdir: &Path) -> Row {
         println!("{text}");
         let fix = o.lines.iter().find(|l| l.starts_with("fix:")).map_or(String::new(), |f| format!(" | {f}"));
         (Verdict::Fail, format!("{first}{fix}"))
+    } else if !dirty.is_empty() {
+        println!("uncommitted under docs/codemap:\n{dirty}");
+        (
+            Verdict::Fail,
+            "docs/codemap has uncommitted changes (the gate judges what is committed): commit docs/codemap and rerun".to_owned(),
+        )
     } else {
         (Verdict::Pass, first.to_owned())
     };
     Row { name: "codemap".into(), verdict, secs: Some(secs), note }
 }
 
-type CodemapRun = std::thread::JoinHandle<(codemap::check::Outcome, f64)>;
-
-/// The code map check in a thread (`fix`: regenerate derived files when they alone drifted, [`codemap::check::fix_drift`]).
-fn start_codemap(tree: &Path, fix: bool) -> CodemapRun {
-    let tree = tree.to_path_buf();
-    std::thread::spawn(move || {
-        let t = Instant::now();
-        let out = if fix { codemap::check::fix_drift(&tree) } else { codemap::check::check(&tree) };
-        (out, t.elapsed().as_secs_f64())
-    })
+/// Regenerate derived files in place only in a checkout that is not on `main` (the PM's own checkout stays untouched).
+fn may_regenerate(root: &Path) -> bool {
+    git::git(root, &["rev-parse", "--abbrev-ref", "HEAD"]).is_ok_and(|b| b != "main")
 }
 
-/// Waits for the code map check, adds its row; returns how many derived files it regenerated.
-fn finish_codemap(run: CodemapRun, rows: &mut Vec<Row>, logdir: &Path) -> usize {
-    if let Ok((out, secs)) = run.join() {
-        rows.push(codemap_row(&out, secs, logdir));
-        out.regenerated
-    } else {
-        rows.push(Row::new("codemap", Verdict::Fail, "the code map check panicked"));
-        0
+/// The code map check in a thread, started before the setup and finished before any job (it may rewrite files the
+/// jobs read). Writes are atomic (rename), and dropping it joins the thread, so no exit path of `gate` leaves a derived
+/// file half written.
+struct CodemapRun {
+    rx: std::sync::mpsc::Receiver<(codemap::check::Outcome, f64)>,
+    handle: Option<std::thread::JoinHandle<()>>,
+}
+
+impl CodemapRun {
+    /// `fix`: regenerate derived files when they alone drifted ([`codemap::check::fix_drift`]).
+    fn start(tree: &Path, fix: bool) -> Self {
+        let tree = tree.to_path_buf();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let handle = std::thread::spawn(move || {
+            let t = Instant::now();
+            let out = if fix { codemap::check::fix_drift(&tree) } else { codemap::check::check(&tree) };
+            let _ = tx.send((out, t.elapsed().as_secs_f64()));
+        });
+        CodemapRun { rx, handle: Some(handle) }
+    }
+
+    /// Waits for the check until the wall `deadline`, adds its row; returns how many derived files it regenerated.
+    /// `read` is the checkout it read, when that is the working checkout (its docs/codemap must be committed).
+    fn finish(mut self, rows: &mut Vec<Row>, logdir: &Path, deadline: Instant, read: Option<&Path>) -> usize {
+        match self.rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+            Ok((out, secs)) => {
+                let dirty =
+                    read.map_or(String::new(), |r| git::git(r, &["status", "--porcelain", "--", "docs/codemap"]).unwrap_or_default());
+                rows.push(codemap_row(&out, secs, logdir, &dirty));
+                out.regenerated
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                // detach: its writes are atomic, and the gate ends at the wall
+                self.handle = None;
+                rows.push(Row::new("codemap", Verdict::Fail, "the code map check did not finish before the wall limit"));
+                0
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                rows.push(Row::new("codemap", Verdict::Fail, "the code map check panicked"));
+                0
+            }
+        }
+    }
+}
+
+impl Drop for CodemapRun {
+    fn drop(&mut self) {
+        if let Some(h) = self.handle.take() {
+            let _ = h.join();
+        }
     }
 }
 
@@ -713,7 +756,8 @@ fn gate(o: &Opts) -> Result<bool, String> {
     // the code map check, alongside the setup below and finished before any job starts: when the only errors are derived
     // files out of date (line numbers moved) and the tree is the checkout being worked in, it regenerates them, so
     // the author does not need a second round for drift alone
-    let codemap_run = start_codemap(&tree, tree == root);
+    let in_place = tree == root;
+    let codemap_run = CodemapRun::start(&tree, in_place && may_regenerate(&root));
     let mut rows: Vec<Row> = Vec::new();
     let mut jobs = tree_jobs(&tree, &changed, &mut rows)?;
     // fragcheck of the range (was tools/ctx/fragcheck.py): WARN findings pass, a FAIL fails
@@ -760,7 +804,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     let head_side = if o.builds { sides.iter().find(|s| s.label == "head") } else { None };
     jobs.extend(emu_jobs(&suites, head_side, &tree, &logdir, &root.join("gate/target/emu-cache"), &mut rows)?);
 
-    let regenerated = finish_codemap(codemap_run, &mut rows, &logdir);
+    let regenerated = codemap_run.finish(&mut rows, &logdir, deadline, in_place.then_some(root.as_path()));
     let wall_text = wall_text(o.wall);
     println!("running {} check(s), -j {}, wall limit {} s; logs in {}", jobs.len(), o.jobs, o.wall, logdir.display());
     rows.extend(runner::run(jobs, o.jobs, deadline, &wall_text, &logdir));
@@ -849,11 +893,14 @@ mod tests {
         let d = std::env::temp_dir().join(format!("gate-cm-row-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let drift = codemap::check::Outcome { ok: true, lines: vec!["codemap OK: x".into()], regenerated: 3, ..Default::default() };
-        let row = codemap_row(&drift, 1.0, &d);
+        let row = codemap_row(&drift, 1.0, &d, "");
         assert_eq!(row.verdict, Verdict::Fail);
         assert_eq!(row.note, "regenerated 3 derived file(s): commit docs/codemap and rerun");
         let clean = codemap::check::Outcome { ok: true, lines: vec!["codemap OK: x".into()], ..Default::default() };
-        assert_eq!(codemap_row(&clean, 1.0, &d).verdict, Verdict::Pass);
+        assert_eq!(codemap_row(&clean, 1.0, &d, "").verdict, Verdict::Pass);
+        let dirty = codemap_row(&clean, 1.0, &d, " M docs/codemap/SYMBOLS.tsv");
+        assert_eq!(dirty.verdict, Verdict::Fail, "a rerun on uncommitted regenerated files must not pass");
+        assert!(dirty.note.contains("commit docs/codemap"), "{}", dirty.note);
         let o = Opts { base: "a".into(), head: "b".into(), jobs: 1, wall: 1, builds: false, fix_codemap: false };
         assert!(!report(&mut [row], &o, Instant::now(), Duration::ZERO, &d), "the gate exits non-zero");
         let _ = std::fs::remove_dir_all(d);

@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 
 /// The lock file on the box (the PM's WSL checkout and every worktree share /home/claude).
 pub const BOX_LOCK: &str = "/home/claude/.gate.lock";
+/// Set by `gate with-lock` for its command: the lock is held by an ancestor, so a nested gate or with-lock skips it.
+const HELD_ENV: &str = "GATE_LOCK_HELD";
 /// A waiter repeats "still waiting" this often.
 const REPORT_EVERY: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(200);
@@ -31,7 +33,7 @@ pub fn path(fallback_dir: &Path) -> PathBuf {
 /// The held lock: released when dropped or when the process ends.
 #[derive(Debug)]
 pub struct Held {
-    _file: File,
+    _file: Option<File>,
     /// how long [`acquire`] waited
     pub waited: Duration,
 }
@@ -51,6 +53,11 @@ fn holder(file: &mut File) -> String {
 /// # Errors
 /// The lock file cannot be opened or locked.
 pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held, String> {
+    // a command run by `gate with-lock` already holds the lock for the whole tree below it: a gate started inside it
+    // must not wait on its own ancestor (it would deadlock)
+    if std::env::var_os(HELD_ENV).is_some() {
+        return Ok(Held { _file: None, waited: Duration::ZERO });
+    }
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
@@ -96,7 +103,7 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
     if file.set_len(0).is_ok() && file.seek(SeekFrom::Start(0)).is_ok() {
         let _ = file.write_all(note.as_bytes());
     }
-    Ok(Held { _file: file, waited })
+    Ok(Held { _file: Some(file), waited })
 }
 
 /// `gate with-lock [--] CMD ARGS...`: runs a command under the gate lock, for scripts that time gate jobs (a timing taken
@@ -115,7 +122,7 @@ pub fn with_lock_cmd(args: &[String], fallback_dir: &Path) -> std::process::Exit
         }
     };
     eprintln!("gate with-lock: lock wait {:.1} s", held.waited.as_secs_f64());
-    match std::process::Command::new(prog).args(rest).status() {
+    match std::process::Command::new(prog).args(rest).env(HELD_ENV, "1").status() {
         Ok(st) => std::process::ExitCode::from(u8::try_from(st.code().unwrap_or(1)).unwrap_or(1)),
         Err(e) => {
             eprintln!("gate with-lock: cannot start {prog}: {e}");

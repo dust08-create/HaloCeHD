@@ -504,7 +504,12 @@ fn write_if(path: &Path, text: &str, wrote: &mut Vec<String>) -> Result<(), Stri
     if let Some(p) = path.parent() {
         std::fs::create_dir_all(p).map_err(|e| py::io_msg(&e, p))?;
     }
-    std::fs::write(path, text).map_err(|e| py::io_msg(&e, path))?;
+    // atomic (write beside, rename over): an interrupted run never leaves a truncated derived file (#74)
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".gate-tmp");
+    let tmp = std::path::PathBuf::from(tmp);
+    std::fs::write(&tmp, text).map_err(|e| py::io_msg(&e, &tmp))?;
+    std::fs::rename(&tmp, path).map_err(|e| py::io_msg(&e, path))?;
     wrote.push(path.display().to_string());
     Ok(())
 }
