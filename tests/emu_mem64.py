@@ -65,7 +65,11 @@ vm_calls = []
 def vm(a):
     vm_calls.append(a); return 0xC0000017 if a[3] & 0x1000 and K.fail_over is not None else 0
 slot(0x1D6688, 'NtAllocateVirtualMemory', 5, vm)
-slot(0x1D668C, 'NtFreeVirtualMemory', 3, lambda a: 0)
+vfree_fail = [False]
+slot(0x1D668C, 'NtFreeVirtualMemory', 3, lambda a: 0xC0000018 if vfree_fail[0] else 0)
+slot(0x1D67DC, 'ExAllocatePoolWithTag', 2, lambda a: K.contig(a[0], 0, 0x07FFAFFF))
+slot(0x1D6704, 'MmAllocateSystemMemory', 2, lambda a: K.contig(a[0], 0, 0x07FFAFFF))
+slot(0x1D66FC, 'MmFreeSystemMemory', 2, lambda a: (K.free(a[0]), 0)[1])
 def mmq(a):
     E.mu.mem_write(a[0] + 4, struct.pack('<2I', K.total, K.free_pages())); return 0
 E.kx(181, 'MmQueryStatistics', 1, mmq)
@@ -98,8 +102,8 @@ check('mem64=1 on a 64 MB console: state 2 (already stock), no wall, -1', r == 0
 K = K64
 
 # 2b. task 141: the allocation ledger with the wall DOWN (ini m64_count, default on): charge on allocation, credit on free
-LG_ALLOCS, LG_FREES, LG_UNK, LG_OVF, LG_LIVE_N, LG_TOT_LIVE, LG_TOT_PEAK, LG_VM_OVF = range(18, 26)
-CONTIG, POOL, VM, STOCK, MOD, DEV = 0, 1, 2, 0, 1, 2
+LG_ALLOCS, LG_FREES, LG_UNK, LG_OVF, LG_LIVE_N, LG_TOT_LIVE, LG_TOT_PEAK, LG_VM_OVF, LG_FR_CONTIG, LG_FR_POOL, LG_FR_BAD, LG_MAXPROBE = range(24, 36)
+CONTIG, POOL, VM, SYS, STOCK, MOD, DEV = 0, 1, 2, 3, 0, 1, 2
 def lg(i): return E.r32(S['OCC_m64_lg'] + 4 * i)
 def live(imp, cls): return lg((imp * 3 + cls) * 2)
 def peak(imp, cls): return lg((imp * 3 + cls) * 2 + 1)
@@ -112,9 +116,9 @@ def stock_call(slot_addr, *args):          # stock code (below the cave): a fixe
     E.call(_stubs[key], args=args); return E.mu.reg_read(UC_X86_REG_EAX)
 check('before any hook: ledger and low-water are empty', lg(LG_ALLOCS) == 0 and st()['avail_min_kb'] == 0 and rd('m64_count') == 0)
 r = boot('hang_s=10\r\n')                  # m64_count defaults to 1; no mem64 key: no wall
-check('m64_count default on, no wall: boot returns -1, wall off, the seven import slots -> wrappers', r == 0xFFFFFFFF and rd('m64_on') == 0 and rd('m64_count') == 1 and
-      [E.r32(a) for a in (0x1D6728, 0x1D66D4, 0x1D66A0, 0x1D6688, 0x1D66DC, 0x1D677C, 0x1D668C)] ==
-      [S['OCC_' + n] for n in ('m64_w_cex', 'm64_w_contig', 'm64_w_pool', 'm64_w_vm', 'm64_w_free_contig', 'm64_w_free_pool', 'm64_w_free_vm')])
+check('m64_count default on, no wall: boot returns -1, wall off, the ten import slots -> wrappers', r == 0xFFFFFFFF and rd('m64_on') == 0 and rd('m64_count') == 1 and
+      [E.r32(a) for a in (0x1D6728, 0x1D66D4, 0x1D66A0, 0x1D6688, 0x1D66DC, 0x1D677C, 0x1D668C, 0x1D67DC, 0x1D6704, 0x1D66FC)] ==
+      [S['OCC_' + n] for n in ('m64_w_cex', 'm64_w_contig', 'm64_w_pool', 'm64_w_vm', 'm64_w_free_contig', 'm64_w_free_pool', 'm64_w_free_vm', 'm64_w_pool_tag', 'm64_w_sys', 'm64_w_free_sys')])
 f0 = K.free_pages()
 va = stock_call(0x1D66D4, 0x5000)
 check('stock MmAllocateContiguousMemory 0x5000: contiguous / stock live = peak = 0x5000, others 0',
@@ -153,16 +157,59 @@ setvm(0x10000000, 0); vmcall('m64_w_free_vm', P, P + 4, 0x8000)
 check('a release of a region the table does not know: unknown, nothing credited', lg(LG_UNK) == 2 and lg(LG_TOT_LIVE) == 0)
 # the table: 2048 slots; blocks past that are not tracked (counted), their frees are unknown, and the balance still returns to 0
 vas = [stock_call(0x1D66D4, 0x1000) for _ in range(2060)]
-check('2060 live blocks: 2048 tracked (live 2048 pages), 12 overflow counted', all(vas) and lg(LG_OVF) == 12 and live(CONTIG, STOCK) == 2048 * 0x1000 and lg(LG_LIVE_N) == 2048)
+check('2060 live blocks: 2047 tracked (one slot stays empty so every probe ends), 13 overflow counted', all(vas) and lg(LG_OVF) == 13 and live(CONTIG, STOCK) == 2047 * 0x1000 and lg(LG_LIVE_N) == 2047)
 unk0 = lg(LG_UNK)
 for v in reversed(vas): stock_call(0x1D66DC, v)
-check('freeing them all: live 0, table empty, 12 more unknown frees', live(CONTIG, STOCK) == 0 and lg(LG_LIVE_N) == 0 and lg(LG_UNK) == unk0 + 12 and K.pg.count(1) == EARLY_USED)
+check('freeing them all: live 0, table empty, 13 more unknown frees', live(CONTIG, STOCK) == 0 and lg(LG_LIVE_N) == 0 and lg(LG_UNK) == unk0 + 13 and K.pg.count(1) == EARLY_USED)
 vas = [stock_call(0x1D66D4, 0x1000) for _ in range(300)]                          # tombstones are reused
 for v in vas[::2]: stock_call(0x1D66DC, v)
 vas2 = [stock_call(0x1D66D4, 0x1000) for _ in range(150)]
 check('free / re-allocate with tombstones in the table: still exact', live(CONTIG, STOCK) == 300 * 0x1000 and lg(LG_LIVE_N) == 300)
 for v in vas[1::2] + vas2: stock_call(0x1D66DC, v)
 check('and back to 0 again', live(CONTIG, STOCK) == 0 and lg(LG_LIVE_N) == 0 and lg(LG_TOT_LIVE) == 0 and K.pg.count(1) == EARLY_USED)
+
+# ExAllocatePoolWithTag / MmAllocateSystemMemory / MmFreeSystemMemory: no allocator hides in LG_UNK
+unk0 = lg(LG_UNK)
+vt = stock_call(0x1D67DC, 100, 0x74736574)
+check('ExAllocatePoolWithTag 100 B from stock code: pool / stock 112 B', vt and live(POOL, STOCK) == 112)
+stock_call(0x1D677C, vt)
+vs_ = cfn('m64_w_sys', 0x6000, 4)
+check('MmAllocateSystemMemory 0x6000 from the cave (mod): its own cell (import 3 / mod) 0x6000', vs_ and live(SYS, MOD) == 0x6000 and peak(SYS, MOD) == 0x6000)
+stock_call(0x1D66FC, vs_, 0x6000)
+check('MmFreeSystemMemory credits it: 0; pool back to 0; nothing counted unknown', live(SYS, MOD) == 0 and live(POOL, STOCK) == 0 and lg(LG_UNK) == unk0 and lg(LG_TOT_LIVE) == 0 and K.pg.count(1) == EARLY_USED)
+# VM failure paths and the size-0 decommit (the mutants: a failed commit charged, a failed free credited, a size-0 decommit crediting 0)
+R = 0x20000000
+setvm(R, 0x100000); vmcall('m64_w_vm', P, 0, P + 4, 0x2000, 4)
+setvm(R + 0x10000, 0x4000); vmcall('m64_w_vm', P, 0, P + 4, 0x1000, 4)
+a0, v0 = lg(LG_ALLOCS), live(VM, MOD)
+K.fail_over = 0x100000; fv = st()['fail_vm']
+setvm(R + 0x20000, 0x2000); vmcall('m64_w_vm', P, 0, P + 4, 0x1000, 4)            # a commit the kernel refuses
+check('a FAILED NtAllocateVirtualMemory commit is not charged (live and the alloc count unchanged), the failure is counted',
+      v0 == 0x4000 and live(VM, MOD) == v0 and lg(LG_ALLOCS) == a0 and st()['fail_vm'] == fv + 1 and lg(LG_TOT_LIVE) == v0)
+setvm(0x30000000, 0x3000); vmcall('m64_w_vm', P, 0, P + 4, 0x3000, 4)            # a refused reserve+commit of a NEW region: no region may appear
+K.fail_over = None
+setvm(0x30000000, 0); u0 = lg(LG_UNK); vmcall('m64_w_free_vm', P, P + 4, 0x8000)
+check('... and a failed commit creates no region (a release of that base is unknown)', lg(LG_UNK) == u0 + 1 and live(VM, MOD) == v0)
+vfree_fail[0] = True
+setvm(R + 0x10000, 0x1000); vmcall('m64_w_free_vm', P, P + 4, 0x4000)            # a decommit the kernel refuses
+f0_ = lg(LG_FREES)
+check('a FAILED NtFreeVirtualMemory decommit is not credited', live(VM, MOD) == v0 and lg(LG_FREES) == f0_ and lg(LG_TOT_LIVE) == v0)
+setvm(R, 0); vmcall('m64_w_free_vm', P, P + 4, 0x8000)                           # a release the kernel refuses
+check('a FAILED NtFreeVirtualMemory release is not credited and the region stays', live(VM, MOD) == v0 and lg(LG_FREES) == f0_)
+vfree_fail[0] = False
+setvm(R + 0x10000, 0); vmcall('m64_w_free_vm', P, P + 4, 0x4000)                 # size 0: from the base to the end of the region
+check('a size-0 decommit credits everything committed from its base (0x4000), not 0', live(VM, MOD) == 0 and lg(LG_TOT_LIVE) == 0)
+setvm(R, 0); vmcall('m64_w_free_vm', P, P + 4, 0x8000)
+check('the region releases cleanly afterwards (live 0)', live(VM, MOD) == 0 and lg(LG_TOT_LIVE) == 0)
+# the hash table under churn: backward-shift deletion keeps every probe short and loses nothing
+import random
+rnd = random.Random(141); pool_ = [stock_call(0x1D66D4, 0x1000) for _ in range(1200)]; base_probe = lg(LG_MAXPROBE); unk0 = lg(LG_UNK)
+for _ in range(6000):
+    i = rnd.randrange(len(pool_)); stock_call(0x1D66DC, pool_[i]); pool_[i] = stock_call(0x1D66D4, 0x1000 * rnd.choice((1, 1, 2, 3)))
+check('6000 free / alloc cycles on 1200 live blocks: nothing lost (no unknown free), balance exact', all(pool_) and lg(LG_UNK) == unk0 and lg(LG_LIVE_N) == 1200)
+check('the longest probe stayed short (no tombstone build-up: <= 40 slots at load 0.59)', lg(LG_MAXPROBE) <= 40, 'max probe %d' % lg(LG_MAXPROBE))
+for v in pool_: stock_call(0x1D66DC, v)
+check('and every block frees (live 0, table empty, unknown unchanged)', lg(LG_LIVE_N) == 0 and live(CONTIG, STOCK) == 0 and lg(LG_UNK) == unk0 and K.pg.count(1) == EARLY_USED)
 # 3. the wall on the 128 MB console
 r = boot('mem64=1\r\nm64_fbkb=0\r\n')
 s = st()
