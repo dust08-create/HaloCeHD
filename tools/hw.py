@@ -1554,34 +1554,43 @@ def _clean_view():
 def _is_clean(c): return c['screen'] == 'menu' and c['map'] == 'ui' and c['players'] in (None, 1) and c['request_count'] <= 1
 
 
-DRAWN_MIN_US = 1000                               # #157: SKY + OBJ GPU us (gph_avg) at or above this = a frame is being drawn (black screen: both 0; the drawn menu: ~13000 + ~4500)
-DRAWN_WAIT_S = 8                                  # #157: the most the drawn check waits (the governor's window is 0.5 s; a relaunch brings the title up in a few s)
+DRAWN_MIN_PCT = 50                                # #157: GPU EST % (busy estimate / frame period, the overlay's line) at or above this = the menu is drawn (owner: black 25 %, drawn 82 %)
+DRAWN_WAIT_S = 8                                  # #157: the most the drawn check waits (one view takes ~2.4 s; a relaunch brings the title up in a few s)
+DRAWN_READS, DRAWN_GAP_S = 6, 0.4                 # #157: busy-estimate reads per view (their mean is judged: one frame is noisy), console s between them
 
 
 def _drawn_view():
-    """#157: the console's last GPU phase window (gov.c gph_avg, us per phase; the overlay's SKY / OBJ lines): {sky_us, obj_us}, None when the build has
-    no gph_avg symbol (cannot be told: an older build). A black screen with the game globals saying menu draws no sky and no object (SKY 0.0, OBJ 0.0)."""
-    try: a = _resolve('gph_avg')[0]
+    """#157: the overlay's GPU EST over ~2 s from two console globals, peeks only, no console code: gov_gpu_busy_last (gov.c: GPU busy us of the last
+    sampled frame, set by gov_gpu_busy every presented frame, also on the ui map: 49_gpu_markers.asm gpu_frame) read DRAWN_READS times, and gov_gi_seq
+    (gov.c: +1 per gov_gpu_busy = per presented frame) before / after: frames, period_us = elapsed / frames, est_pct = mean busy / period. A hung console
+    shows no frames; a black menu presents frames but its busy estimate is a fraction of the period. None when the build has no such symbol (cannot
+    be told). gph_avg is NOT usable: the phase window is only filled in a level (HW 157-h1 / d2: 0 on a real menu)."""
+    try: ab, aq = _resolve('gov_gpu_busy_last')[0], _resolve('gov_gi_seq')[0]
     except HwError as e:
         if 'not in builds' in str(e) or 'no pong build tag' in str(e): return None
         raise
-    ph = struct.unpack('<%dI' % len(GM_NAMES), _peek(a, 4 * len(GM_NAMES)))
-    return {'sky_us': ph[GM_NAMES.index('SKY')], 'obj_us': ph[GM_NAMES.index('OBJ')]}
+    t0 = time.time(); q0 = _u32(aq); busy = []
+    for i in range(DRAWN_READS):
+        busy.append(_u32(ab))
+        if i < DRAWN_READS - 1: nap(DRAWN_GAP_S)
+    q1 = _u32(aq); dt = max(time.time() - t0, 1e-3) / TS
+    fr = (q1 - q0) & 0xFFFFFFFF
+    if fr > 1 << 31: fr = 0                                   # the counter went back (a relaunch inside the view)
+    mean = sum(busy) / len(busy); per = dt * 1e6 / fr if fr else None
+    return {'frames': fr, 'busy_us': round(mean), 'period_us': round(per) if per else None, 'est_pct': round(100.0 * mean / per, 1) if per else 0.0, 'busy_reads': busy}
 
 
-def _is_drawn(d): return d['sky_us'] + d['obj_us'] >= DRAWN_MIN_US
+def _is_drawn(d): return d['frames'] > 0 and d['est_pct'] >= DRAWN_MIN_PCT
 
 
 def _wait_drawn(secs=DRAWN_WAIT_S):
-    """#157: poll until two reads 1 s apart both show a drawn frame (one read could be the previous scene's window). {'drawn': True / False, sky_us, obj_us,
-    'reads': n}; {'drawn': None, 'note'} on a build that cannot tell (no gph_avg: the check does not fail it). Ends at the job deadline (_end)."""
-    w = _Win(_end(secs)); ok = n = 0
+    """#157: view until one passes (the mean of 6 busy reads over ~2 s: a stale first read cannot carry it) or the window ends. {'drawn': True / False,
+    frames, busy_us, period_us, est_pct, 'reads': views}; {'drawn': None, 'note'} on a build that cannot tell (the check does not fail it). Ends at the job deadline (_end)."""
+    w = _Win(_end(secs)); n = 0
     while True:
         d = _drawn_view(); n += 1
-        if d is None: return {'drawn': None, 'note': 'this build has no gph_avg: the drawn check cannot run'}
-        ok = ok + 1 if _is_drawn(d) else 0
-        if ok >= 2 or not w.open(): return dict(d, drawn=ok >= 2, reads=n)
-        nap(1.0)
+        if d is None: return {'drawn': None, 'note': 'this build has no gov_gpu_busy_last / gov_gi_seq: the drawn check cannot run'}
+        if _is_drawn(d) or not w.open(): return dict(d, drawn=_is_drawn(d), reads=n)
 
 
 def _vpad_handback():
@@ -1663,7 +1672,7 @@ def _vpad_handback():
         pads_off = not (pk['mask'] or pk['exclusive'] or pk['virtual'])
         out['verified'] = dict(c, pads_off=pads_off); out['clean'] = _is_clean(c) and pads_off and (d is None or d['drawn'] is not False)
         if not out['clean']: out['CLEAN_FAILED'] = ('the console is not clean after the lease: %s (want screen menu, map ui, 1 local player, request count <= 1, virtual pads off, '
-                                                    'the menu drawn: SKY + OBJ GPU >= %d us) drawn: %s' % (out['verified'], DRAWN_MIN_US, d))
+                                                    'the menu drawn: GPU EST >= %d %%) drawn: %s' % (out['verified'], DRAWN_MIN_PCT, d))
     except HwError as e: out['CLEAN_FAILED'] = 'clean hand-back stopped: %s' % str(e)[:200]
     return out
 
@@ -4390,7 +4399,7 @@ class Sim:
     BCFG, BST = 0x3F2000, 0x3F2100                  # task 024: burst_cfg / burst_st in the Sim
     SM = 0x3F7000                                   # task 031: seam_* / g_seam_on (the Sim's layout; tests/test_hw.py also scatters them)
     SS = 0x3F9000                                   # task 033a: g_shot_count +0, g_shot_last +4, ss_err +8, ss_prune_keep +0xC, ss_prune_done +0x10, ss_del +0x14, g_shot_next +0x18
-    GP = 0x3FC000                                   # #157: gph_avg (25 u32: GPU us per phase, gov.c)
+    GP = 0x3FC000                                   # #157: gov_gpu_busy_last +0, gov_gi_seq +4 (gov.c)
     TW = 0x3F8000                                # BUG-025: telem_where +0, telem_where_p +4, telem_rxlog_i +8, telem_rxlog +0x10
 
     def __init__(s, screen='menu', map='ui', build='v2.15-telem96', paused=False, load_s=8.0, split=(), diff=0):
@@ -4407,7 +4416,7 @@ class Sim:
         for n, o in (('occ_cls_off', 0x400), ('occ_rk_mode', 0x404), ('rk_look', 0x408), ('rk_hit', 0x40C), ('rk_false', 0x410), ('rk_fallback', 0x414)): SYMS[n] = s.SM + o   # BUG-029
         for n, o in (('where', 0), ('where_p', 4), ('rxlog_i', 8), ('rxlog', 0x10)): SYMS['telem_' + n] = s.TW + o
         for n, o in (('g_shot_count', 0), ('g_shot_last', 4), ('ss_err', 8), ('ss_prune_keep', 0xC), ('ss_prune_done', 0x10), ('ss_del', 0x14), ('g_shot_next', 0x18)): SYMS[n] = s.SS + o
-        SYMS['gph_avg'] = s.GP; s.black = s.black_sticky = False; s._gp = None     # #157: the GPU phase window (us per phase); black (tests): the menu is not drawn, black_sticky: a relaunch does not help
+        SYMS['gov_gpu_busy_last'], SYMS['gov_gi_seq'] = s.GP, s.GP + 4; s.black = s.black_sticky = False; s._gp = None   # #157: black (tests): the menu presents frames but draws little, black_sticky: a relaunch does not help
         s.w(s.SS + 0xC, b'\xff' * 4); s.shot_refuse = 0               # shot_refuse (tests): the console refuses the next shots with this ss_err
         s.bst = [0] * 16; s.burst_cfg = None; s.burst_fail = 0; s.burst_lag = 0; s.burst_pend = 0   # task 024; burst_fail: tests, the console's error code on the next ARM
         s.vp, s.vp_t, s.real_pads, s.presses = bytearray(VP_SIZE), [0.0] * 4, set(), []   # task 023: telem_vp, real pads plugged in (ports), mailbox writes seen
@@ -4452,8 +4461,7 @@ class Sim:
             if s.screen == 'game': s.spawn()
             else: s.unspawn()
         if s.screen not in ('hung', 'dead') and n - s.pong_t >= 2: s.pong, s.pong_t = s.pong_now(), n
-        g = bytes(100) if s.black or s.screen in ('hung', 'dead', 'loading') else struct.pack('<25I', *(13200 if i == 1 else 4500 if i == 3 else 800 for i in range(25)))   # #157: SKY 13.2 ms, OBJ 4.5 ms drawn; all 0 black
-        if g != s._gp: s._gp = g; s.w(s.GP, g)
+        s.w(s.GP, struct.pack('<II', 8000 if s.black else 27000, int(s.presents / 2) & 0xFFFFFFFF))   # #157: busy 8 ms black (25 % of the 33.3 ms period) / 27 ms drawn (82 %); gov_gi_seq +30 / s
 
     # -- the player (the retail RE notes 2d layout) --
     def w(s, a, b):
@@ -4620,8 +4628,8 @@ class Sim:
         if s.noreply: s.noreply -= 1; raise RuntimeError('no reply')
         if a < PEEK_MIN or a in s.unreadable: return {'addr': hex(a), 'hex': ''}
         d = (sp[a] + bytes(n))[:n] if a in sp else bytes(s.mem.get(a + i, 0) for i in range(n))
-        if a == s.GP and getattr(s, 'stale_first', False):         # tests (#157): the first read of gph_avg is a stale drawn window, the screen is black from then on
-            s.stale_first = False; s.black = True; s._gp = bytes(100); s.w(s.GP, s._gp)
+        if a == s.GP and getattr(s, 'stale_first', False):         # tests (#157): the first read of the busy estimate is a stale drawn value, the screen is black from then on
+            s.stale_first = False; s.black = True; s.w(s.GP, struct.pack('<I', 8000))
         return {'addr': hex(a), 'hex': d.hex()}
 
     def c_peek_many(s, c):

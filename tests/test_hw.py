@@ -987,13 +987,14 @@ class Console(unittest.TestCase):
         s.assertEqual(hw._exit5(r)['exit_code'], 5)
 
     def test_release_on_a_black_menu_relaunches_and_verifies_the_menu_is_drawn(s):
-        """#157: the globals say menu / ui / one player but nothing is drawn (SKY 0, OBJ 0: the owner's black screen). The real check reads the console's
-        gph_avg, relaunches dev.xbe once, reads it again: drawn, clean, no CLEAN_FAILED. Only the console (Sim) is injected."""
+        """#157: the globals say menu / ui / one player but nothing is drawn (the owner's black screen: frames are presented, GPU EST 25 %). The real check reads
+        the console's gov_gpu_busy_last / gov_gi_seq, relaunches dev.xbe once, reads it again: drawn, clean, no CLEAN_FAILED. Only the console (Sim) is injected."""
         s.start('menu'); s.sim.black = True; s.assertTrue(hw._is_clean(hw._clean_view())); n0 = len(s.cmds())
         r = hw.release(); v = r['vpad']
         s.assertTrue(r['released']); s.assertTrue(v['clean'], v); s.assertNotIn('CLEAN_FAILED', v)
         s.assertEqual(s.sim.relaunches, 1); s.assertIn('relaunched', v['relaunch_drawn']); s.assertIs(v['black_screen']['drawn'], False)
-        s.assertEqual((v['black_screen']['sky_us'], v['black_screen']['obj_us']), (0, 0)); s.assertIs(v['drawn']['drawn'], True); s.assertGreater(v['drawn']['sky_us'], 0)
+        s.assertLess(v['black_screen']['est_pct'], 40); s.assertGreater(v['black_screen']['frames'], 0)
+        s.assertIs(v['drawn']['drawn'], True); s.assertGreaterEqual(v['drawn']['est_pct'], hw.DRAWN_MIN_PCT)
         s.assertEqual([c['cmd'] for c in s.cmds()[n0:]].count('launch_net'), 1)
 
     def test_release_on_a_menu_that_stays_black_after_the_relaunch_says_clean_failed(s):
@@ -1001,11 +1002,11 @@ class Console(unittest.TestCase):
         s.start('menu'); s.sim.black = s.sim.black_sticky = True; err = io.StringIO()
         with contextlib.redirect_stderr(err): r = hw.release()
         v = r['vpad']; s.assertTrue(r['released']); s.assertFalse(v['clean']); s.assertIn('CLEAN_FAILED', v); s.assertIs(v['drawn']['drawn'], False)
-        s.assertEqual(s.sim.relaunches, 1); s.assertIn('CLEAN_FAILED: the console is not clean', err.getvalue()); s.assertIn('SKY + OBJ', err.getvalue())
+        s.assertEqual(s.sim.relaunches, 1); s.assertIn('CLEAN_FAILED: the console is not clean', err.getvalue()); s.assertIn('GPU EST >= 50', err.getvalue())
         s.assertTrue(any(e['cmd'] == 'CLEAN_FAILED' for e in hw.log_tail())); s.assertEqual(hw._exit5(r)['exit_code'], 5)
 
     def test_release_does_not_trust_one_drawn_read_that_was_a_stale_window(s):
-        """#157: the first gph_avg read is a stale drawn window, the next one is black: one drawn read is NOT drawn, so the release relaunches"""
+        """#157: the first busy read is a stale drawn value, the next ones are black: one drawn read is NOT drawn (the view judges the mean), so the release relaunches"""
         s.start('menu'); s.sim.stale_first = True; r = hw.release(); v = r['vpad']
         s.assertEqual(s.sim.relaunches, 1); s.assertIs(v['black_screen']['drawn'], False); s.assertIs(v['drawn']['drawn'], True); s.assertTrue(v['clean'], v)
 
