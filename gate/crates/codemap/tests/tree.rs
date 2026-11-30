@@ -226,9 +226,9 @@ fn measured_partition_and_coverage() {
     assert_eq!(shape::attribution_errors(&m, &names), Vec::<String>::new());
     let b = m.build("release").expect("release");
     assert_eq!(b.spans.iter().map(|s| s.bytes).sum::<i128>(), b.num("used"));
-    // the committed release evidence, pinned as test_shape.py pinned it
-    assert_eq!(b.spans.iter().map(|s| s.bytes).sum::<i128>(), 449_088);
-    assert_eq!(b.num("capacity"), 450_560);
+    // size-independent: release bytes have no limit (D-arch-13), so no literal pins
+    assert!(b.num("used") <= b.num("capacity"));
+    assert!(b.num("capacity") > 0);
     // every span's evidence (the page links docs/codemap/sizes.tsv#L<line>) exists and names that span
     let evidence = r.join(shape::SIZES);
     assert!(evidence.is_file(), "{}", evidence.display());
