@@ -18,6 +18,7 @@
 
 pub mod difflib;
 pub mod frag;
+pub mod integ;
 pub mod rc;
 pub mod refcheck;
 pub mod relint;
