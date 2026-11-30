@@ -1003,9 +1003,9 @@ sort_range	func	src/occ_objects.c	97	-
 occ_obj_sort	func	src/occ_objects.c	107	-
 occ_fx	func	src/occ_objects.c	151	-
 part_info	func	src/occ_objects.c	192	-
-occ_part	func	src/occ_objects.c	250	-
-part0	func	src/occ_objects.c	271	-
-occ_fx_submit	func	src/occ_objects.c	340	a hidden sphere skips it. Entries without a stored sphere (other effects) are not culled.
+occ_part	func	src/occ_objects.c	246	-
+part0	func	src/occ_objects.c	267	-
+occ_fx_submit	func	src/occ_objects.c	336	a hidden sphere skips it. Entries without a stored sphere (other effects) are not culled.
 pbj_lin	func	src/occ_pbj.c	49	linear position of a ring VA the CPU has written (this lap or the last one): shared by cv0.c and occ_hyb.c's slots
 pbj_track	func	src/occ_pbj.c	51	-
 pbj_seen	func	src/occ_pbj.c	58	linear position of a ring VA the GPU has reached (it is at most one lap behind the CPU's write pointer); monotonic
@@ -1860,6 +1860,16 @@ dirdeg	py	tests/emu_nmx.py	323	-
 poserr	py	tests/emu_nmx.py	342	-
 fr_case	py	tests/emu_nmx.py	344	-
 cam_at	py	tests/emu_nmx.py	353	-
+check	py	tests/emu_occsqrt.py	21	-
+ordered	py	tests/emu_occsqrt.py	27	-
+ulp	py	tests/emu_occsqrt.py	28	-
+build_env	py	tests/emu_occsqrt.py	34	-
+Occ	py	tests/emu_occsqrt.py	45	-
+old_sqrt	py	tests/emu_occsqrt.py	95	-
+old_radius	py	tests/emu_occsqrt.py	100	-
+new_radius	py	tests/emu_occsqrt.py	101	-
+r2_of	py	tests/emu_occsqrt.py	102	-
+scene	py	tests/emu_occsqrt.py	153	-
 check	py	tests/emu_pbc.py	18	-
 set_get	py	tests/emu_pbc.py	33	-
 _alloc	py	tests/emu_pbc.py	42	-
@@ -2246,17 +2256,17 @@ probes	py	tests/measure_occproxy.py	70	-
 call_sphere	py	tests/measure_occproxy.py	81	-
 front	py	tests/measure_occproxy.py	86	-
 truth	py	tests/measure_occproxy.py	92	-
-tier_flavours	py	tests/run_all.py	97	-
-in_tier	py	tests/run_all.py	104	-
-list_pairs	py	tests/run_all.py	111	-
-resolve	py	tests/run_all.py	131	-
-find_res_ref	py	tests/run_all.py	140	-
-kill	py	tests/run_all.py	146	-
-judge	py	tests/run_all.py	152	-
-main	py	tests/run_all.py	164	-
-loop	py	tests/run_all.py	270	-
-report	py	tests/run_all.py	295	-
-load_known	py	tests/run_all.py	320	-
+tier_flavours	py	tests/run_all.py	98	-
+in_tier	py	tests/run_all.py	105	-
+list_pairs	py	tests/run_all.py	112	-
+resolve	py	tests/run_all.py	132	-
+find_res_ref	py	tests/run_all.py	141	-
+kill	py	tests/run_all.py	147	-
+judge	py	tests/run_all.py	153	-
+main	py	tests/run_all.py	165	-
+loop	py	tests/run_all.py	271	-
+report	py	tests/run_all.py	296	-
+load_known	py	tests/run_all.py	321	-
 vertex	py	tests/seam_coverage.py	13	-
 run159	py	tests/seam_coverage.py	51	-
 _compile	py	tests/seam_pgrp.py	22	-

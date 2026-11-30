@@ -4006,22 +4006,22 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Allocation / declaration / doc: `src/occ_objects.c:149`; owner: `src/occ_objects.c`; size/formula: `(FX_N) * (4) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/occ_objects.c:151 occ_fx`
-  - Writers (candidate): `src/occ_objects.c:151 occ_fx`, `src/occ_objects.c:340 occ_fx_submit`
+  - Writers (candidate): `src/occ_objects.c:151 occ_fx`, `src/occ_objects.c:336 occ_fx_submit`
 - **fxs_stamp** — array;
   - Allocation / declaration / doc: `src/occ_objects.c:150`; owner: `src/occ_objects.c`; size/formula: `(FX_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/occ_objects.c:151 occ_fx`
-  - Writers (candidate): `src/occ_objects.c:151 occ_fx`, `src/occ_objects.c:340 occ_fx_submit`
+  - Writers (candidate): `src/occ_objects.c:151 occ_fx`, `src/occ_objects.c:336 occ_fx_submit`
 - **occ_pdbg** — array;
-  - Allocation / declaration / doc: `src/occ_objects.c:245`; owner: `src/occ_objects.c`; size/formula: `(8) * sizeof(s32)`
+  - Allocation / declaration / doc: `src/occ_objects.c:241`; owner: `src/occ_objects.c`; size/formula: `(8) * sizeof(s32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
-  - Writers (candidate): `src/occ_objects.c:271 part0`
+  - Writers (candidate): `src/occ_objects.c:267 part0`
 - **ps_c** — array;
-  - Allocation / declaration / doc: `src/occ_objects.c:248`; owner: `src/occ_objects.c`; size/formula: `(3) * sizeof(float)`
+  - Allocation / declaration / doc: `src/occ_objects.c:244`; owner: `src/occ_objects.c`; size/formula: `(3) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ_objects.c:340 occ_fx_submit`
-  - Writers (candidate): `src/occ_objects.c:271 part0`
+  - Readers (candidate): `src/occ_objects.c:336 occ_fx_submit`
+  - Writers (candidate): `src/occ_objects.c:267 part0`
 
 ## src/occ_pbj.c
 
@@ -4104,8 +4104,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **sc** — array;
   - Allocation / declaration / doc: `src/occ_scenery.c:33`; owner: `src/occ_scenery.c`; size/formula: `(SC_N) * sizeof(struct scen)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/t0d.c:488 t0d_xform`, `src/dev/telem.c:833 tl_scene`, `src/gov.c:926 gv_pick`, `src/occ_objects.c:271 part0`, `src/occ_scenery.c:104 occ_scen_begin`, `src/occ_scenery.c:259 occ_scen_raster`, `src/seam.c:1760 se_dkey`, `src/seam_model.c:1193 sem_bqrun`, `src/seam_model.c:859 sem_ckey`, `src/seam_model_cache.c:99 sem_wbegin`, `src/seam_pf.c:70 sem_pfpart`
-  - Writers (candidate): `src/dev/t0d.c:488 t0d_xform`, `src/dev/telem.c:833 tl_scene`, `src/gov.c:926 gv_pick`, `src/occ_objects.c:271 part0`, `src/occ_scenery.c:104 occ_scen_begin`, `src/occ_scenery.c:259 occ_scen_raster`, `src/seam.c:1760 se_dkey`, `src/seam_model.c:1047 sem_bqoffer`, `src/seam_model_cache.c:99 sem_wbegin`
+  - Readers (candidate): `src/dev/t0d.c:488 t0d_xform`, `src/dev/telem.c:833 tl_scene`, `src/gov.c:926 gv_pick`, `src/occ_objects.c:267 part0`, `src/occ_scenery.c:104 occ_scen_begin`, `src/occ_scenery.c:259 occ_scen_raster`, `src/seam.c:1760 se_dkey`, `src/seam_model.c:1193 sem_bqrun`, `src/seam_model.c:859 sem_ckey`, `src/seam_model_cache.c:99 sem_wbegin`, `src/seam_pf.c:70 sem_pfpart`
+  - Writers (candidate): `src/dev/t0d.c:488 t0d_xform`, `src/dev/telem.c:833 tl_scene`, `src/gov.c:926 gv_pick`, `src/occ_objects.c:267 part0`, `src/occ_scenery.c:104 occ_scen_begin`, `src/occ_scenery.c:259 occ_scen_raster`, `src/seam.c:1760 se_dkey`, `src/seam_model.c:1047 sem_bqoffer`, `src/seam_model_cache.c:99 sem_wbegin`
 - **so_sh** — array;
   - Allocation / declaration / doc: `src/occ_scenery.c:61`; owner: `src/occ_scenery.c`; size/formula: `(128) * sizeof(const u8*)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -5640,7 +5640,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `mm_t0` at `src/gpu_arena.c:305` ((5u * MM_NB) * sizeof(struct gsurf))
 - `mm_t1` at `src/gpu_arena.c:305` ((5u * MM_NBM) * sizeof(struct gsurf))
 - `gown_cov` at `src/gpu_own.c:540` ((4) * sizeof(u32))
-- `occ_pdbg` at `src/occ_objects.c:245` ((8) * sizeof(s32))
+- `occ_pdbg` at `src/occ_objects.c:241` ((8) * sizeof(s32))
 - `pt_ud_rec` at `src/playtest/64_playtest.asm:1139` ((0x50) * (1) * <span title="1 bytes">1 B</span>)
 - `pt_ud_ctx` at `src/playtest/64_playtest.asm:1142` ((0x240) * (1) * <span title="1 bytes">1 B</span>)
 - `seam_ctr_lbl` at `src/seam_ctr.c:115` ((16) * sizeof(char))
