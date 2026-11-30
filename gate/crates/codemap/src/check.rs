@@ -11,12 +11,14 @@ use crate::json::{self, Value};
 use crate::model::{self, Records, Views};
 use crate::shape::{self, STALE_DIGEST, Shape};
 use crate::sizes::Sizes;
-use crate::{cards, hooks, py, reports};
+use crate::{cards, cites, hooks, py, reports};
 
 /// The generator named in FILES.md.
 pub const GENERATOR: &str = "gate/crates/codemap";
 /// What to run to regenerate everything derivable from the tree.
 pub const FIX_WRITE: &str = "cd gate && cargo run --release -p gate -- codemap --write";
+/// What to run first after any src edit (renumbers cited lines, regenerates derived files; no commit needed).
+pub const FIX_DRIFT: &str = "cd gate && cargo run --release -p gate -- codemap --fix-drift";
 /// What to run when the size evidence is stale (builds the five flavours, captures, regenerates).
 pub const FIX_SIZES: &str = "cd gate && cargo run --release -p gate -- --fix-codemap";
 
@@ -66,10 +68,29 @@ pub fn load(root: &Path) -> Result<Data, String> {
     let missing: Vec<String> =
         items.list.iter().filter(|i| !at.contains_key(&i.id)).map(|i| format!("missing description: {}", i.id)).collect();
     if !missing.is_empty() {
-        return Err(format!("{} description(s) missing from docs/codemap/descriptions.tsv:\n  {}", missing.len(), missing.join("\n  ")));
+        let rows = missing_rows(&items, &at);
+        return Err(format!(
+            "{} description(s) missing from docs/codemap/descriptions.tsv:\n  {}\n{}",
+            missing.len(),
+            missing.join("\n  "),
+            rows.join("\n")
+        ));
     }
     let flow = json::parse(&py::read_text(&root.join("docs/codemap/flow.json"))?)?;
     page_data(ix, items, descs, at, flow)
+}
+
+/// The exact rows to append to docs/codemap/descriptions.tsv for the items that have none (tab separated:
+/// id, kind, owner_text, agent_text; the owner text is at most 320 characters, the agent text must not repeat it).
+fn missing_rows(items: &Items, at: &HashMap<String, usize>) -> Vec<String> {
+    let mut rows = vec!["add these rows to docs/codemap/descriptions.tsv (tab separated), then replace the two texts:".to_owned()];
+    rows.extend(items.list.iter().filter(|i| !at.contains_key(&i.id)).map(|i| {
+        format!(
+            "  {}\t{}\t{}: what it does, for the owner.\t{}: contract, callers, what it reads and writes.",
+            i.id, i.kind, i.name, i.name
+        )
+    }));
+    rows
 }
 
 fn key_of(ix: &Index, items: &Items, k: &str) -> Result<String, String> {
@@ -364,29 +385,46 @@ pub struct Outcome {
 /// (`--write`) and check again, so the author does not need a second round for drift alone. The files stay uncommitted.
 #[must_use]
 pub fn fix_drift(root: &Path) -> Outcome {
+    // cited lines of flow.json and the figures first: they feed the derived files and fail --check on their own
+    let (moved, moved_err) = match cites::reanchor(root) {
+        Ok(m) => (m, None),
+        Err(e) => (Vec::new(), Some(e)),
+    };
     let first = check(root);
-    if first.ok || !first.drift_only {
-        return first;
-    }
-    match write_all(root) {
-        Ok(wrote) => {
-            let mut o = check(root);
-            let mut lines = vec![format!(
-                "codemap: derived files were out of date (line numbers moved); regenerated {} file(s), commit them:",
-                wrote.len()
-            )];
-            lines.extend(wrote.iter().map(|w| format!("  wrote {w}")));
-            lines.append(&mut o.lines);
-            o.lines = lines;
-            o.regenerated = wrote.len();
-            o
+    let mut o = if first.ok || !first.drift_only {
+        first
+    } else {
+        match write_all(root) {
+            Ok(wrote) => {
+                let mut o = check(root);
+                let mut lines = vec![format!(
+                    "codemap: derived files were out of date (line numbers moved); regenerated {} file(s), commit them:",
+                    wrote.len()
+                )];
+                lines.extend(wrote.iter().map(|w| format!("  wrote {w}")));
+                lines.append(&mut o.lines);
+                o.lines = lines;
+                o.regenerated = wrote.len();
+                o
+            }
+            Err(e) => {
+                let mut o = first;
+                o.lines.push(format!("codemap: regenerating failed: {e}"));
+                o
+            }
         }
-        Err(e) => {
-            let mut o = first;
-            o.lines.push(format!("codemap: regenerating failed: {e}"));
-            o
-        }
+    };
+    if !moved.is_empty() {
+        let mut lines = vec!["codemap: cited lines moved; re-anchored by their text, commit them:".to_owned()];
+        lines.extend(moved.iter().map(|m| format!("  {m}")));
+        lines.append(&mut o.lines);
+        o.lines = lines;
+        o.regenerated += moved.len();
     }
+    if let Some(e) = moved_err {
+        o.lines.push(format!("codemap: re-anchoring citations failed: {e}"));
+    }
+    o
 }
 
 fn stale_report_files(ix: &Index, root: &Path, generator: &str) -> Result<Vec<String>, String> {
@@ -412,10 +450,14 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
     let mut errors: Vec<String> = Vec::new();
     let mut lines = Vec::new();
     let mut stale_sizes = false;
-    let run = |errors: &mut Vec<String>, lines: &mut Vec<String>, stale_sizes: &mut bool| -> Result<(), String> {
+    let mut hints: Vec<String> = Vec::new();
+    let run = |errors: &mut Vec<String>, lines: &mut Vec<String>, stale_sizes: &mut bool, hints: &mut Vec<String>| -> Result<(), String> {
         let ix = index::build(root, None)?;
         let items = descr::inventory(&ix)?;
         let (descs, desc_at) = descr::read(root)?;
+        if items.list.iter().any(|i| !desc_at.contains_key(&i.id)) {
+            *hints = missing_rows(&items, &desc_at);
+        }
         errors.extend(descr::errors(&descs));
         let have: BTreeSet<&str> = descs.iter().map(|d| d.id.as_str()).collect();
         let want: BTreeSet<&str> = items.list.iter().map(|i| i.id.as_str()).collect();
@@ -478,7 +520,7 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
         lines.push(format!("codemap {verdict}: {summary}; links={links}; errors={}", errors.len()));
         Ok(())
     };
-    if let Err(e) = run(&mut errors, &mut lines, &mut stale_sizes) {
+    if let Err(e) = run(&mut errors, &mut lines, &mut stale_sizes, &mut hints) {
         lines.push(format!("codemap FAIL: {e}"));
         errors.push(e);
     }
@@ -488,8 +530,19 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
     if errors.len() > 30 {
         lines.push(format!("  ... {} more errors", errors.len() - 30));
     }
+    lines.extend(hints);
+    if errors
+        .iter()
+        .any(|e| e.starts_with("stale figure citation") || e.starts_with("stale shape evidence") || e.starts_with("stale flow evidence"))
+    {
+        lines.push(format!(
+            "fix: cited lines moved; run: {FIX_DRIFT} (re-anchors figure and flow citations by their text; works on an uncommitted tree)"
+        ));
+    }
     if stale_sizes {
-        lines.push(format!("fix: the size evidence predates this src/ tree (sizes.tsv source_sha256); run: {FIX_SIZES}"));
+        lines.push(format!(
+            "fix: the size evidence predates this src/ tree (sizes.tsv source_sha256); commit src/ first (the evidence binds to HEAD), then run: {FIX_SIZES}"
+        ));
     } else if !errors.is_empty() && errors.iter().any(|e| e.contains(FIX_WRITE)) {
         lines.push(format!("fix: regenerate the derived docs/codemap files; run: {FIX_WRITE}"));
     }
@@ -497,7 +550,7 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
     Outcome { ok: errors.is_empty(), lines, stale_sizes, drift_only, regenerated: 0 }
 }
 
-fn write_if(path: &Path, text: &str, wrote: &mut Vec<String>) -> Result<(), String> {
+pub(crate) fn write_if(path: &Path, text: &str, wrote: &mut Vec<String>) -> Result<(), String> {
     if std::fs::read(path).ok().as_deref() == Some(text.as_bytes()) {
         return Ok(());
     }
