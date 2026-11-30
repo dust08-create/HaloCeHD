@@ -17,8 +17,7 @@ Release cave: <span title="19910 bytes">19.4 KB</span> (includes alignment).
 - `nmx_pre` — nmx_pre: checks whether an object’s animation matrices can be reused instead of recalculated for this call (src/tick.c:331)
 - `obi_pre` — obi_pre: checks whether selected object-update work can be reused and prepares comparison data when verification is enabled (src/tick.c:485)
 - `att_pre` — att_pre: decides whether this object needs its attachment update on the current tick according to the workload setting and group priority (src/tick.c:434)
-- `fa_frame` — fa_frame: collects the latest frame’s simulation-tick, visibility and edge costs for the governor (src/fa.c:225)
-- 55 more supporting routines; request `--card frame --routine NAME` for a contract.
+- 56 more supporting routines; request `--card frame --routine NAME` for a contract.
 
 ## Hooks
 
@@ -26,7 +25,7 @@ Release cave: <span title="19910 bytes">19.4 KB</span> (includes alignment).
 |---|---|---|
 | 0x0007EF85 / 0x0007EDF0 rasterizer_present | `present_hook` | optional screenshot copy (GetBackBuffer 0 + LockRect 0xC0) then Present, frame++ |
 | 0x0007FB7A / 0x0007FA10 rasterizer_initialize | `createdevice_hook` | CreateDevice(pp@esp+18) + halo surfaces/textures |
-| 0x0008FBE6 / 0x0008FB70 unnamed | `OCC_fa_s_otyp` | description not established |
+| 0x0008FBE6 / 0x0008FB70 object_update | `OCC_fa_s_otyp` | per-object update, called from the objects loop (0x900E0 |
 | 0x000BB4E0 / ? unnamed | `vbl_hook` | description not established |
 | 0x000BC88C / 0x000BC550 present_path_2 | `present_hook` | second D3DDevice_Present caller @0xBC88C (attract/bink?) - v2.4 hooked too |
 | 0x000BC8E5 / 0x000BC8E0 q_render_frame_nogame | `OCC_fa_s_snd` | main-loop else-path when game time is not running: sound update 0x28320 @0xBC8E5 (the 106a SND stub site), layout 0xBBA00, 0x5D260 |
@@ -77,7 +76,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - vsync_apply: 129 lines, 22 branches (threshold 120 lines / 20 branches)
 - ip_begin: 108 lines, 36 branches (threshold 120 lines / 20 branches)
 - 22 buffers with unknown size
-- 2 hooks without named containing stock functions
+- 1 hooks without named containing stock functions
 - 1 rules with no check
 
 ## Technique

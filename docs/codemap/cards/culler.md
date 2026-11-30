@@ -79,7 +79,7 @@ More: [Module controls and context](../../../docs/modules/culler.md).
 - cull_early_impl: 142 lines, 55 branches (threshold 120 lines / 20 branches)
 - occ_decal: 99 lines, 38 branches (threshold 120 lines / 20 branches)
 - 12 buffers with unknown size
-- 17 hooks without named containing stock functions
+- 15 hooks without named containing stock functions
 - 1 rules with no check
 
 ## Technique
