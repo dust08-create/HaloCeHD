@@ -655,15 +655,17 @@ fa_window	func	src/fa.c	259	the governor's window closed (gov_frame_core): publi
 fa_put	func	src/fa.c	279	Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).
 fa_ms	func	src/fa.c	280	-
 fa_stats_line	func	src/fa.c	289	-
-shd_scis_life	func	src/features/shadows.c	51	Every event leaves scissoring unset while receiver clipping is disabled.
-shd_walk_begin	func	src/features/shadows.c	76	-
-shd_rank	func	src/features/shadows.c	102	blur is skipped (the rule of shd_walk_begin / shd_blur_wanted: rect valid and < SHD_BLUR_MAX_PX). No state change.
-shd_walk_end	func	src/features/shadows.c	118	-
-shd_in_walk	func	src/features/shadows.c	127	-
-shd_blur_wanted	func	src/features/shadows.c	137	-
-shd_tex_index	func	src/features/shadows.c	148	-
-shd_tri_inputs	func	src/features/shadows.c	152	the triangle clip's inputs for this draw (old st_rdraw .clip): 0 = not clipped (drawn as stock)
-shd_rdraw	func	src/features/shadows.c	176	-
+fc_half_tan	func	src/fctx.c	22	retired half_tan of occ_objects.c (the host test compares bits)
+fc_window	func	src/fctx.c	39	-
+shd_scis_life	func	src/features/shadows.c	52	Every event leaves scissoring unset while receiver clipping is disabled.
+shd_walk_begin	func	src/features/shadows.c	77	-
+shd_rank	func	src/features/shadows.c	103	blur is skipped (the rule of shd_walk_begin / shd_blur_wanted: rect valid and < SHD_BLUR_MAX_PX). No state change.
+shd_walk_end	func	src/features/shadows.c	120	-
+shd_in_walk	func	src/features/shadows.c	129	-
+shd_blur_wanted	func	src/features/shadows.c	139	-
+shd_tex_index	func	src/features/shadows.c	150	-
+shd_tri_inputs	func	src/features/shadows.c	154	the triangle clip's inputs for this draw (old st_rdraw .clip): 0 = not clipped (drawn as stock)
+shd_rdraw	func	src/features/shadows.c	178	-
 fr_scope_end	func	src/fr_state.c	28	-
 fx_note	func	src/fsx.c	67	-
 fx_len	func	src/fsx.c	68	-
@@ -798,16 +800,16 @@ mm_check	func	src/gpu_arena.c	376	-
 mm_check_bind	func	src/gpu_arena.c	386	-
 mm_frame	func	src/gpu_arena.c	393	-
 mm_window	func	src/gpu_arena.c	398	-
-mm_sort	func	src/gpu_arena.c	407	shell sort of item indices by (rank, index)
-mm_mark	func	src/gpu_arena.c	421	sizes from the sorted positions: the d smallest at 64, of them the x smallest dropped (work bits 0x80 drop, 0x40 at 64)
-mm_pack	func	src/gpu_arena.c	428	next-fit rounds in item order -> rounds used (MM_RMAXC + 1 = more than the cap); with place: rounds / scratch / slots written
-mm_span	func	src/gpu_arena.c	461	(headers built) -> H, 0 = not one 128 x 128 block (E_FULL)
-mm_batch_ok	func	src/gpu_arena.c	472	second gate run (review t215 F9: MM_E_FULL after the probe ran the culler's shadow gate twice). Builds the headers like a grant.
-mm_batch_get	func	src/gpu_arena.c	477	-
-mm_put	func	src/gpu_arena.c	533	-
-ar_close	func	src/gpu_arena.c	553	-
-ar_verify	func	src/gpu_arena.c	572	(rasterizer_initialize re-run / a stray store would orphan them); violations counted, nothing changed
-arena_bind	func	src/gpu_arena.c	581	rt74_srt (62_telem.asm, entry of D3D SetRenderTarget) while arena_act: s = the surface argument
+mm_sort	func	src/gpu_arena.c	408	shell sort of item indices by (rank, index)
+mm_mark	func	src/gpu_arena.c	422	sizes from the sorted positions: the d smallest at 64, of them the x smallest dropped (work bits 0x80 drop, 0x40 at 64)
+mm_pack	func	src/gpu_arena.c	429	next-fit rounds in item order -> rounds used (MM_RMAXC + 1 = more than the cap); with place: rounds / scratch / slots written
+mm_span	func	src/gpu_arena.c	462	(headers built) -> H, 0 = not one 128 x 128 block (E_FULL)
+mm_batch_ok	func	src/gpu_arena.c	473	second gate run (review t215 F9: MM_E_FULL after the probe ran the culler's shadow gate twice). Builds the headers like a grant.
+mm_batch_get	func	src/gpu_arena.c	478	-
+mm_put	func	src/gpu_arena.c	534	-
+ar_close	func	src/gpu_arena.c	554	-
+ar_verify	func	src/gpu_arena.c	573	(rasterizer_initialize re-run / a stray store would orphan them); violations counted, nothing changed
+arena_bind	func	src/gpu_arena.c	582	rt74_srt (62_telem.asm, entry of D3D SetRenderTarget) while arena_act: s = the surface argument
 gpu_ctx_save	func	src/gpu_ctx.c	111	-
 gc_vs_reselect	func	src/gpu_ctx.c	143	and the program the GPU runs agree again.
 gpu_ctx_vs_restore	func	src/gpu_ctx.c	175	-
@@ -944,12 +946,13 @@ proj	func	src/occ.c	173	view -> screen x, y (buffer pixels) and q
 zspan	func	src/occ.c	194	-
 occ_frame	func	src/occ.c	209	-
 occ_publish	func	src/occ.c	276	-
-occ_bsp_range	func	src/occ_cull.c	26	-
-occ_restore	func	src/occ_cull.c	49	-
-tri_exact	func	src/occ_cull.c	74	-
-tri_hidden	func	src/occ_cull.c	139	-
-tri_hidden0	func	src/occ_cull.c	150	-
-occ_cull_ranges	func	src/occ_cull.c	196	-
+occ_bsp_range	func	src/occ_cull.c	27	-
+occ_restore	func	src/occ_cull.c	50	-
+occ_restore_win	func	src/occ_cull.c	69	window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.
+tri_exact	func	src/occ_cull.c	82	-
+tri_hidden	func	src/occ_cull.c	147	-
+tri_hidden0	func	src/occ_cull.c	158	-
+occ_cull_ranges	func	src/occ_cull.c	204	-
 proj_setup	func	src/occ_draw.c	14	-
 vproj_miss	func	src/occ_draw.c	27	-
 vproj	func	src/occ_draw.c	48	-
@@ -972,18 +975,17 @@ occ_cull_early	func	src/occ_level.c	431	-
 occ_sub	func	src/occ_level.c	434	a draw of (idx, ntri): -1 = not ours (draw as is), else visible count; occ_sub_ptr = copy
 occ_sub3	func	src/occ_level.c	458	left them on the full list with degenerate triangles (vertex + setup cost each).
 occ_shadow	func	src/occ_objects.c	10	-
-half_tan	func	src/occ_objects.c	26	-
-hy_zoomed	func	src/occ_objects.c	43	-
-shd_lod_skip	func	src/occ_objects.c	53	-
-occ_shadow_gate	func	src/occ_objects.c	69	-
-shadow0	func	src/occ_objects.c	76	-
-sort_range	func	src/occ_objects.c	107	-
-occ_obj_sort	func	src/occ_objects.c	117	-
-occ_fx	func	src/occ_objects.c	161	-
-part_info	func	src/occ_objects.c	202	-
-occ_part	func	src/occ_objects.c	260	-
-part0	func	src/occ_objects.c	281	-
-occ_fx_submit	func	src/occ_objects.c	350	a hidden sphere skips it. Entries without a stored sphere (other effects) are not culled.
+hy_zoomed	func	src/occ_objects.c	31	-
+shd_lod_skip	func	src/occ_objects.c	41	-
+occ_shadow_gate	func	src/occ_objects.c	59	-
+shadow0	func	src/occ_objects.c	66	-
+sort_range	func	src/occ_objects.c	97	-
+occ_obj_sort	func	src/occ_objects.c	107	-
+occ_fx	func	src/occ_objects.c	151	-
+part_info	func	src/occ_objects.c	192	-
+occ_part	func	src/occ_objects.c	250	-
+part0	func	src/occ_objects.c	271	-
+occ_fx_submit	func	src/occ_objects.c	340	a hidden sphere skips it. Entries without a stored sphere (other effects) are not culled.
 pbj_lin	func	src/occ_pbj.c	49	linear position of a ring VA the CPU has written (this lap or the last one): shared by cv0.c and occ_hyb.c's slots
 pbj_track	func	src/occ_pbj.c	51	-
 pbj_seen	func	src/occ_pbj.c	58	linear position of a ring VA the GPU has reached (it is at most one lap behind the CPU's write pointer); monotonic
@@ -2017,17 +2019,17 @@ rot	py	tests/emu_shadows.py	108	-
 gen_cases	py	tests/emu_shadows.py	112	-
 load_case	py	tests/emu_shadows.py	148	-
 run_case	py	tests/emu_shadows.py	164	-
-rel	py	tests/emu_shadows.py	187	-
-st	py	tests/emu_shadows.py	191	-
-table_draws	py	tests/emu_shadows.py	197	-
-subseq	py	tests/emu_shadows.py	200	-
-setregs	py	tests/emu_shadows.py	232	-
-regs_kept	py	tests/emu_shadows.py	235	-
-esp_ok	py	tests/emu_shadows.py	240	-
-df0	py	tests/emu_shadows.py	241	-
-flags_kept	py	tests/emu_shadows.py	242	-
-setfl	py	tests/emu_shadows.py	243	-
-patch_code	py	tests/emu_shadows.py	253	-
+rel	py	tests/emu_shadows.py	188	-
+st	py	tests/emu_shadows.py	192	-
+table_draws	py	tests/emu_shadows.py	198	-
+subseq	py	tests/emu_shadows.py	201	-
+setregs	py	tests/emu_shadows.py	233	-
+regs_kept	py	tests/emu_shadows.py	236	-
+esp_ok	py	tests/emu_shadows.py	241	-
+df0	py	tests/emu_shadows.py	242	-
+flags_kept	py	tests/emu_shadows.py	243	-
+setfl	py	tests/emu_shadows.py	244	-
+patch_code	py	tests/emu_shadows.py	254	-
 check	py	tests/emu_shb.py	53	-
 k_alloc	py	tests/emu_shb.py	68	-
 k_free	py	tests/emu_shb.py	77	-
