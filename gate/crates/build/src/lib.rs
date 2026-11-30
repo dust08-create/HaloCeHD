@@ -18,6 +18,7 @@
 
 pub mod cli;
 pub mod cmod;
+pub mod elfhash;
 pub mod flavour;
 pub mod fr;
 pub mod image;

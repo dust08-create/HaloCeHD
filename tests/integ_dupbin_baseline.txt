@@ -1,0 +1,7 @@
+# duplicate function bytes (#121, D-arch-18 check 2, #56): `dupbin <name>,<name>,...` is a group of functions whose compiled bytes are identical in the analysis objects (relocations zeroed, string and float constants kept, at least 14 bytes), in a pair the source-level `dup` does not already name.
+# Share the code (one copy, the others call it), then delete the row. A baseline only shrinks.
+dupbin aip_post,att_post	2 functions of 63 identical bytes in release,telem,ptagent: share it (grandfathered, #121)
+dupbin clampi,rt_clamp	2 functions of 18 identical bytes in release,telem,ptagent: share it (grandfathered, #121)
+dupbin floori,flr	2 functions of 22 identical bytes in release,telem,ptagent: share it (grandfathered, #121)
+dupbin gocc_kick,push_kick	2 functions of 15 identical bytes in telem,ptagent: share it (grandfathered, #121)
+dupbin se_cpy32,sem_move32	2 functions of 15 identical bytes in release,telem,ptagent: share it (grandfathered, #121)
