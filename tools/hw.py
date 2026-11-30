@@ -645,9 +645,9 @@ def acquire(owner, task='', ttl=TTL, force=False, token=None):
     globals().update(OWNER=owner, TOKEN=rec['token'])
     out = dict(_rv(rec, time.time()), token=rec['token'], **ev)
     if prev_dirty:                                            # task 023: the last holder never handed back (the console watchdog is blind while its agent says hello)
-        dl = _deathless_handback()                            # task 164: the last holder's deathless (it never released); BEFORE the clean hand-back leaves the level (in a level it stays on)
         try: out['vpad_handback'] = _loud(_vpad_handback())
         except HwError as e: out['vpad_handback'] = {'error': str(e)[:160]}
+        dl = _deathless_handback()                            # task 164: the last holder's deathless (it never released); AFTER the clean hand-back left the level (still in one: it stays on)
         if dl is not None: out['deathless_handback'] = dl
     log('lease', 'takeover' if ev else 'acquire', {'owner': owner, 'task': task, 'ttl': ttl, 'force': force}, dict(out, token='<%s>' % sid(rec['token'])))
     return out
@@ -685,8 +685,8 @@ def release(owner=None, token=None, wait=30):
     while inflight(owner, token) and time.time() < end: time.sleep(0.25)
     f = inflight(owner, token)
     if f: raise HwError('not released: your commands are still in flight %s; release again when they are done' % f)
-    dl = _deathless_handback()                                # task 164: scene-load's deathless goes back to its old value
     hand = _loud(_vpad_handback())                            # task 023 / D-proc-97: no virtual pad survives the lease, the console is left clean on the main menu
+    dl = _deathless_handback()                                # task 164: scene-load's deathless goes back to its old value: on the menu now (a level the clean hand-back could not leave keeps it on)
     def decide(cur, now):
         if not cur or not cur.get('owner'): return None
         if not _mine(cur, owner, token): raise HwError('not your lease (holder: %s)' % cur['owner'])
@@ -1608,7 +1608,7 @@ def _vpad_handback():
                     c = _clean_view()
                     if _is_clean(c): break
                     nap(1.0)
-                out.pop('LEAVE_GAME_FAILED', None)
+                if _is_clean(c): out.pop('LEAVE_GAME_FAILED', None)                                       # (kept as the diagnostic when the relaunch did not reach clean)
             except HwError as e: out['RELAUNCH_FAILED'] = str(e)[:200]
         if busy:
             try: out['off'] = vpad_off()                      # always, whatever happened above
