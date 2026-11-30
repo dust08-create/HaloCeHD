@@ -70,10 +70,7 @@ fn lever_ids(root: &std::path::Path) -> (BTreeSet<String>, BTreeSet<String>) {
         .captures(&text)
         .map(|c| c[1].split(',').map(str::trim).filter(|s| s.starts_with("LR_") && *s != "LR_N").map(str::to_owned).collect())
         .unwrap_or_default();
-    let ord = ord_re
-        .captures(&text)
-        .map(|c| rk_re.captures_iter(&c[1]).map(|m| m[1].to_owned()).collect())
-        .unwrap_or_default();
+    let ord = ord_re.captures(&text).map(|c| rk_re.captures_iter(&c[1]).map(|m| m[1].to_owned()).collect()).unwrap_or_default();
     (ids, ord)
 }
 
