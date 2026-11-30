@@ -19,22 +19,10 @@ static u32 occ_shadow(const float *e, float r)
 }
 /* governor SHADOW LOD (governor GPU lever GL_SHD, ADAPTIVE QUALITY; works with the culler off too): an object shadow
  * whose radius covers less than k[lv] of the half screen width is skipped (shd_pre: 0x6A910 not called -> no caster,
- * blur or receivers). Zoom-aware: the half-width tangent comes from Halo's frustum points each frame. Level 4 = all. */
+ * blur or receivers). Zoom-aware: the half-width tangent comes from Halo's frustum points, once per window (fctx.c). Level 4 = all. */
 extern u32 gov_lv[];
 extern u32 gov_shd_lv;                    /* governor (gov.c) */
 static const float shd_lod_k[5] = { 0.0f, 0.015f, 0.03f, 0.06f, 1e9f };   /* ~10 / 19 / 38 px radius at 720p */
-static float half_tan(void)                       /* tangent of the half screen width (Halo's frustum points; 0 = bad) */
-{
-    float f[3], u[3], rt[3], tmax = 0.0f; u32 k;
-    for (k = 0; k < 3; k++) { f[k] = CAM_FWD[k]; u[k] = CAM_UP[k]; }
-    rt[0] = f[1] * u[2] - f[2] * u[1]; rt[1] = f[2] * u[0] - f[0] * u[2]; rt[2] = f[0] * u[1] - f[1] * u[0];
-    for (k = 1; k < 5; k++) {                         /* far-plane corners (0 = the apex) */
-        float a = 0.0f, b = 0.0f; u32 j;
-        for (j = 0; j < 3; j++) { float v = FR_VERTS[3 * k + j] - CAM_POS[j]; a += v * f[j]; b += v * rt[j]; }
-        if (a > 0.0001f) tmax = maxf(tmax, fabsf_(b) / a);
-    }
-    return (tmax > 0.01f && tmax < 100.0f) ? tmax : 0.0f;
-}
 /* governor render-to-temp breaks the zoom (scope convolution 0x6C460 reads the back buffer, not the temp - Hardware: pistol
  * 2x: ghosted last frame + offset circle). hy_rtt_begin asks this at window begin: zoomed = the half-width tangent
  * < 85% of the widest seen lately, or the scope pass had GPU work in the last sample. Debug: t / ref x 1000. */
@@ -42,7 +30,7 @@ u32 hy_zoom_t, hy_zoom_ref, hy_zoom_n;
 extern u32 gov_ph[];
 u32 hy_zoomed(void)
 {
-    u32 t = (u32)(half_tan() * 1000.0f), z;
+    u32 t = (u32)(fc_w.htan_scr * 1000.0f), z;
     hy_zoom_t = t;
     if (t > hy_zoom_ref) hy_zoom_ref = t;
     else if (hy_zoom_ref) hy_zoom_ref -= (hy_zoom_ref - t + 1023u) >> 10;   /* slow decay (FOV / aspect changes) */
@@ -53,10 +41,12 @@ u32 hy_zoomed(void)
 static u32 shd_lod_skip(const float *e, float r)
 {
     u32 lv = gov_shd_lv, k;
-    float f[3], tmax = half_tan(), d[3], z, dd;
+    float f[3], tmax, d[3], z, dd;
     if (!lv || !e) return 0;
     if (lv >= 4u) return 1;
     if (!(r > 0.0f && r < 1000.0f)) return 0;
+    FC_USE();
+    tmax = fc_w.htan;
     for (k = 0; k < 3; k++) f[k] = CAM_FWD[k];
     if (tmax == 0.0f) return 0;
     for (k = 0; k < 3; k++) d[k] = e[0x34 / 4 + k] - CAM_POS[k];

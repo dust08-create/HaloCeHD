@@ -10,8 +10,8 @@ Release cave: <span title="2832 bytes">2.77 KB</span> (includes alignment).
 - `maxf` — maxf: chooses the larger of two numbers during projection calculations (src/hal/fmath.h:7)
 - `minf` — minf: chooses the smaller of two numbers during projection calculations (src/hal/fmath.h:6)
 - `rect_fb_from_ndc` — rect_fb_from_ndc: converts a projected shadow rectangle into padded screen pixels and reports how much of the view it covers (src/hal/proj.c:65)
-- `proj_view` — proj_view: reads the current camera and view bounds to prepare shadow projection calculations (src/hal/proj.c:6)
 - `proj_obb` — proj_obb: projects a shadow’s oriented box into the camera view to estimate the area it can affect (src/hal/proj.c:34)
+- `proj_view` — proj_view: reads the current camera and view bounds to prepare shadow projection calculations (src/hal/proj.c:6)
 - `cpu_tsc` — cpu_tsc: reads the low part of the processor clock when a helper needs a short timing measurement (src/hal/cpu.h:6)
 - `proj_tris` — proj_tris: clips receiver triangles to a shadow volume and finds the screen area they can affect (src/hal/proj_tri.c:38)
 - `rect_rt_from_fb` — rect_rt_from_fb: converts a screen rectangle into a rectangle tied to the current render target (src/hal/rt.c:33)
@@ -34,7 +34,7 @@ Release cave: <span title="2832 bytes">2.77 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: gpu (2), stock (22).
-Called by: culler (21), geaa (2), shadows (21).
+Called by: culler (20), frame (1), geaa (2), shadows (17).
 
 ## Buffers and lifetime
 

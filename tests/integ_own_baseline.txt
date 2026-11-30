@@ -376,7 +376,6 @@ call shadows->gpu:gown_idle	shadows calls gpu's undeclared gown_idle (grandfathe
 call shadows->hal:cpu_tsc	shadows calls hal's undeclared cpu_tsc (grandfathered, #113)
 call shadows->hal:proj_obb	shadows calls hal's undeclared proj_obb (grandfathered, #113)
 call shadows->hal:proj_tris	shadows calls hal's undeclared proj_tris (grandfathered, #113)
-call shadows->hal:proj_view	shadows calls hal's undeclared proj_view (grandfathered, #113)
 call shadows->hal:rect_fb_from_ndc	shadows calls hal's undeclared rect_fb_from_ndc (grandfathered, #113)
 call shadows->hal:rect_rt_from_fb	shadows calls hal's undeclared rect_rt_from_fb (grandfathered, #113)
 call shadows->hal:rt_current	shadows calls hal's undeclared rt_current (grandfathered, #113)

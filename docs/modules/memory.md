@@ -83,6 +83,7 @@ Buffer inventory (720p, release unless T = dev only; sizes in bytes):
 | SEAM pool / arena (`se_budget`) | geaa | <= 6,291,456 (12,582,912 TELEM; 2,097,152 on 64 MB) | load + LRU |
 | push-buffer cache pool (53_cpu_levers.asm), below 64 MB | governor | 1,048,576 | per map |
 | interpolation pools + `ip_seen` | frame | 689,552 + 16,384 | once |
+| `fc_w` (fctx.c; +12 B TELEM counters) | frame | 128 | permanent static |
 | culler `occ_zb`, `occ_log`, `pbc_t`/`pbj_c`, decal cache | culler | 73,728 + 393,216 + 245,760 + 64,512 | once |
 | menu scratch, fsx page, contrast `sc_va`/`sc_cb`/`sc_hva` | tooling / geaa | 196,608 + 4,096 + 36,864 | boot / per mode |
 | T: gocc, gpass, hybrid culler, burst blocks, profiler, mem64 wall, crash page | dev | 589,824; 147,456; 278,528; <= 12 MiB; ~453 KB; <= 64 MiB; 4,096 | dev only |
