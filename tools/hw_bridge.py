@@ -278,6 +278,7 @@ class Bridge:
             path, args = self.validate(data, local=True)
             try:
                 budget = hw.budget_gate(job, data)       # #71 (D-proc-88): the ticket's console minutes
+                hw.ticket_gate(budget['ticket'])         # #110 S8: a real, open issue (agent/open_tickets.txt, written by the PM)
                 cap = budget['cap_s']                    # S3: the start line is a precondition (must: NotSent when it cannot be written)
                 hw.log('job', 'start', {'job': job, 'ticket': budget['ticket'], 'cap': cap}, budget, must=True)
             except (hw.HwError, ValueError, OSError) as e:
