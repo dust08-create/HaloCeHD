@@ -23,7 +23,7 @@
  *        reboot): my attempt ends as BG_PLANNED (state 2, not pending), so a relaunch before healthy is not a failed boot. The
  *        unplanned ones keep counting: crash-catcher relaunch, the emergency 'E' 'X' / 'E' 'B', the watchdog reset, a power cycle. #150: after healthy only a CRASH-MARKED end strikes (hg_crashed: the crash catcher writes state 3 before its relaunch): 2 in a row (forgiven after 300 s up) = bad, good.xbe too (-> dashboard). Power-off, dashboard exit, the 'E' 'X' relaunch and the watchdog reset (DPC: no file write; it ends at the dashboard) carry no mark: no strike. hg_planned after healthy writes state 2.
  *    D: unusable / file unwritable / ini boot_guard=0 -> no guard at all.
- * 2. Watchdog (hg_dpc, a 1 s periodic kernel timer DPC armed here): hg_beat (every Present, hg_tick) must advance. While a known long
+ * 2. Watchdog (hg_dpc, a 1 s periodic kernel timer DPC armed here): hg_beat (every Present, hg_tick) must advance; before the first Present it counts from arm time with hg_limit * HG_PREX (#160: a stall in early boot resets too). While a known long
  *    stall runs (hg_hold: map_load, the dev core-slot copy; fx_busy: a mod file call; Halo's core_save / core_load / precache bytes)
  *    the limit is HG_HOLDX times longer. Not advanced for hg_limit s (ini hang_s, default 10, 0 = off): the catcher's record
  *    (FLIGHTREC: telem_hang_rec, code HANG) and the catcher's polled SMC reset. The DPC reads memory only: no D3D / game / file call.
@@ -35,6 +35,7 @@
 #pragma GCC optimize("no-tree-vectorize")
 #define HG_KS     __attribute__((stdcall))
 #define HG_HOLDX  6u
+#define HG_PREX   12u                      /* #160: limit multiple before the first Present (default 120 s from arm) */
 #define BG_MAGIC  0x47423748u              /* 'H7BG' */
 #define BG_ID     40u
 #define BG_PLANNED 2u                      /* the attempt ended in a planned relaunch (hg_planned): not pending */
@@ -152,12 +153,13 @@ void hg_crashed(void)
 /* KDPC DeferredRoutine (DISPATCH level), once a second */
 void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2)
 { DEV_SCOPE();
-    u32 b = hg_beat, held;
+    u32 b = hg_beat, lim;
     (void)dpc; (void)ctx; (void)a1; (void)a2;
     if (!hg_limit) return;
-    if (!b || b != hg_last) { hg_last = b; hg_idle = 0; return; }
-    held = hg_hold || fx_busy || *(volatile u8 *)0x2E36B5 || *(volatile u8 *)0x2E36B6 || *(volatile u8 *)0x2E2CE0;   /* core_save / core_load / precache */
-    if (++hg_idle < (held ? hg_limit * HG_HOLDX : hg_limit)) return;
+    if (b != hg_last) { hg_last = b; hg_idle = 0; return; }
+    lim = hg_limit * HG_PREX;                                       /* #160: before the first Present it counts from arm time, with the long limit */
+    if (b) lim = (hg_hold || fx_busy || *(volatile u8 *)0x2E36B5 || *(volatile u8 *)0x2E36B6 || *(volatile u8 *)0x2E2CE0) ? hg_limit * HG_HOLDX : hg_limit;   /* held: core_save / core_load / precache */
+    if (++hg_idle < lim) return;
     hg_fired++;
 #ifdef FLIGHTREC
     telem_hang_rec(b, hg_idle);

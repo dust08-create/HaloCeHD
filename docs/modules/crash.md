@@ -39,7 +39,7 @@ Release hang/trap C bytes: zero (`TELEM`/`PLAYTEST` and `FLIGHTREC` guards). Cra
 ## Design
 
 Crash handling records context and breadcrumbs without normal per-frame exception work (`crash_filter`, `bc_add`). Development boot guard distinguishes pending, healthy and planned launches and permits only one fallback hop (`bg_rec`, `BG_PLANNED`, `hg_boot`). Healthy requires time, Presents and a load; a new build tag is a different attempt (`hg_tick`). A cold reset rather than a quick reboot clears inherited kernel expansion on failed fallback (`smc_reset_polled`).
-The heartbeat watchdog extends known-long-stall limits; its DPC reads memory and uses the polled reset path, never game/D3D/file calls (`HG_HOLDX`, `hg_dpc_entry`). Crash handlers must not reuse ordinary game-thread helper contracts (`src/game_helpers.h`).
+The heartbeat watchdog also counts before the first Present (#160): `hg_beat == 0` is measured from arm time with `hg_limit * HG_PREX` (12, default 120 s; the held-stall rules do not apply there), so an early-boot stall resets like a later one. Known gaps: `telem_kexec` stops the timer first (the old image's DPC cannot survive a quick reboot), so the stretch from that call to the new image's `hg_boot` arm is unguarded; an interrupts-off spin starves the DPC. The heartbeat watchdog extends known-long-stall limits; its DPC reads memory and uses the polled reset path, never game/D3D/file calls (`HG_HOLDX`, `hg_dpc_entry`). Crash handlers must not reuse ordinary game-thread helper contracts (`src/game_helpers.h`).
 The recovery net described in Rules is not implemented in this source snapshot.
 
 ## Open questions
