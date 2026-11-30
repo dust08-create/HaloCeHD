@@ -231,12 +231,17 @@ mod tests {
     #[test]
     fn stubs_skip_and_the_job_passes() {
         let t = repo("integ-stubs", "");
+        t.put("docs/modules/modules.json", "{}");
+        t.put("docs/modules/entries.toml", "");
         let (ok, lines) = run(&t.0, "HEAD", false);
         assert!(ok, "{lines:?}");
-        assert_eq!(lines.iter().filter(|l| l.starts_with("SKIP ")).count(), 5, "{lines:?}");
-        assert_eq!(lines.last().unwrap(), "integ: 1 PASS, 0 FAIL, 5 SKIP (base HEAD)");
-        // asm is built (#109): no src/asm here, so it passes; every other stub still skips
-        assert!(CHECKS.iter().filter(|(n, _)| *n != asm::NAME).all(|(n, _)| lines.iter().any(|l| l.starts_with(&format!("SKIP {n}: ")))));
+        assert_eq!(lines.iter().filter(|l| l.starts_with("SKIP ")).count(), 4, "{lines:?}");
+        assert_eq!(lines.last().unwrap(), "integ: 2 PASS, 0 FAIL, 4 SKIP (base HEAD)");
+        // asm (#109) and own (#113) are built: nothing under src/ here, so they pass; every other stub still skips
+        assert!(CHECKS
+            .iter()
+            .filter(|(n, _)| *n != asm::NAME && *n != own::NAME)
+            .all(|(n, _)| lines.iter().any(|l| l.starts_with(&format!("SKIP {n}: ")))));
     }
 
     #[test]
