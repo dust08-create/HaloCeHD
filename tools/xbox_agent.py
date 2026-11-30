@@ -498,7 +498,7 @@ def verify_upload(name, data, crc, closed_crc):
     if full:
         local = os.path.join(AG, 'upload_probe.bin')
         try:
-            try: download(name, local, limit=120)
+            try: download_or_release(name, local, READBACK_LIMIT)
             except RuntimeError as e: raise DS.Unsafe('upload %s: D:\\%s cannot be read back whole (%s); not launching' % (name, name, e))
             with open(local, 'rb') as f: got = zlib.crc32(f.read()) & 0xFFFFFFFF
         finally:
@@ -507,9 +507,24 @@ def verify_upload(name, data, crc, closed_crc):
         if got != crc: raise DS.Unsafe('upload %s: D:\\%s read back has crc 0x%08x, the PC\'s is 0x%08x: not launching' % (name, name, got, crc))
     return 'console crc + byte count + size on D:%s' % (' + whole file crc' if full else ' + last chunk')
 UNKNOWN_SIZE = 0xFFFFFFFF
-def console_get1(name, off, timeout=3.0, tries=3):
+READBACK_LIMIT = 120                                        # s: a whole-file read back of a file on D: (verify_upload, console_identity)
+GET1_TIMEOUT, GET1_TRIES = 3.0, 3                           # one 'G' read: seconds per try, tries
+RELEASE_OFF = 0xFFFFFF00                                    # a read this far past any end of file
+def console_release(name):
+    """#86: close the console's 'G' read handle on `name`. telem.c tl_get keeps the file it last read open (share-read) until a read that
+    returns under 1024 B, and an upload open of that name (FILE_OVERWRITE_IF) is then refused. A read at an offset past the end returns
+    0 B, which closes it (tl_get: `got < 1024`); with no handle open it opens the file and closes it again. Best effort, never raises."""
+    try: console_get1(name, RELEASE_OFF, tries=2)
+    except Exception: pass
+def download_or_release(name, local, limit):
+    """download() that closes the console's read handle when it fails (a read that stops partway leaves the file open on the console)"""
+    try: return download(name, local, limit=limit)
+    except BaseException:
+        console_release(name); raise
+def console_get1(name, off, timeout=None, tries=None):
     """one 'G' read: (size field, status, bytes) or None (no answer). Asked again when it is lost."""
-    for _ in range(tries):
+    timeout = GET1_TIMEOUT if timeout is None else timeout
+    for _ in range(GET1_TRIES if tries is None else tries):
         while not NET.getq.empty(): NET.getq.get_nowait()
         NET.send(b'G' + struct.pack('<I', off) + name.encode() + b'\0'); t0 = time.time()
         while time.time() - t0 < timeout:
@@ -520,19 +535,25 @@ def console_get1(name, off, timeout=3.0, tries=3):
 def console_probe(name):
     """(size, offset of the last chunk, the last chunk) of D:\\name from the console's own file size; two 'G' reads, however large. The last
     read also makes the console close its read handle (telem.c tl_get keeps a file open after a full chunk), which would block a later
-    write of that name. Size UNKNOWN_SIZE (the console cannot say) has no chunk. Raises RuntimeError when it cannot be read."""
-    r = console_get1(name, 0)
-    if r is None: raise RuntimeError('no answer to a read of %s' % name)
-    sz, st, d = r
-    if st < 0 or sz == 0: raise RuntimeError('console cannot read %s (status 0x%x)' % (name, st & 0xFFFFFFFF))
-    if sz == UNKNOWN_SIZE: return sz, 0, None
-    off = (sz - 1) // 1024 * 1024
-    if off:
-        r = console_get1(name, off)
-        if r is None: raise RuntimeError('no answer to a read of the last chunk of %s' % name)
-        d = r[2]
-    if sz % 1024 == 0: console_get1(name, sz)               # a full last chunk leaves the handle open: a read at the end closes it
-    return sz, off, d
+    write of that name. Size UNKNOWN_SIZE (the console cannot say) has no chunk and leaves the handle for the whole-file read that follows
+    (callers use download_or_release). Raises RuntimeError when it cannot be read; #86: whatever fails, the handle is closed first."""
+    ok = False
+    try:
+        r = console_get1(name, 0)
+        if r is None: raise RuntimeError('no answer to a read of %s' % name)
+        sz, st, d = r
+        if st < 0 or sz == 0: raise RuntimeError('console cannot read %s (status 0x%x)' % (name, st & 0xFFFFFFFF))
+        if sz == UNKNOWN_SIZE: ok = True; return sz, 0, None
+        off = (sz - 1) // 1024 * 1024
+        if off:
+            r = console_get1(name, off)
+            if r is None: raise RuntimeError('no answer to a read of the last chunk of %s' % name)
+            d = r[2]
+        if sz % 1024 == 0 and console_get1(name, sz) is None:      # a full last chunk leaves the handle open: a read at the end closes it
+            raise RuntimeError('no answer to the closing read of %s' % name)
+        ok = True; return sz, off, d
+    finally:
+        if not ok: console_release(name)
 def c_upload(a):
     need_console(); return upload(ppath(a['local']), a['name'], int(a.get('window', UP_WINDOW)))
 def c_scene_copy(a):
@@ -567,15 +588,20 @@ def console_identity(name, new_crc=None):
     known build of that size and it is not the build being deployed = that build. The whole file is read back (~20 s) only when the size
     cannot say: several known builds of that size, the new build among them, or a console that cannot report a size. why = None when known."""
     builds = os.path.join(MOD, 'builds')
-    try: sz, _, _ = console_probe(name)
+    try: sz, off, tail = console_probe(name)
     except RuntimeError as e: return None, None, 'unreadable on the console (%s)' % e
     if sz != UNKNOWN_SIZE:
         cand = DS.known_crcs(builds, sz)
         if not cand: return None, None, 'not any known build (%d B)' % sz
-        if len(cand) == 1 and new_crc not in cand: crc, tag = next(iter(cand.items())); return crc, tag, None
+        if len(cand) == 1 and new_crc not in cand:
+            crc, tag = next(iter(cand.items()))
+            try:
+                with open(os.path.join(builds, tag + '.xbe'), 'rb') as f: known = f.read()
+            except OSError: known = None
+            if known is not None and known[off:] == tail: return crc, tag, None      # #86: the size AND the last chunk (already read) agree; else the whole file says
     local = os.path.join(AG, 'good_probe.xbe')
     try:
-        try: download(name, local, limit=120)
+        try: download_or_release(name, local, READBACK_LIMIT)
         except RuntimeError as e: return None, None, 'unreadable on the console (%s)' % e
         crc = DS.crc32_file(local)
     finally:
@@ -604,6 +630,30 @@ def c_set_good(a):
                            'D:\\good_new.xbe is the complete, verified copy; run set_good again to recover (it uploads and renames again)' % r)
     if not (r.get('reply') and r.get('status') == 0): raise RuntimeError('set_good: the console did not rename good_new.xbe over good.xbe: %s' % r)
     return {'good.xbe': tag, 'upload': up, 'rename': r}
+FAULT_NAME = 'fault_test.xbe'                               # never dev.xbe / test.xbe / good.xbe: nothing here can reach the boot path
+def c_deploy_fault(a):
+    """#86 hardware arm: {'xbe': 'mod/builds/<tag>.xbe', 'fault': 'short' | 'tail'}. A deliberately bad upload that verify_upload must refuse.
+    The build is uploaded as D:\\fault_test.xbe the way a deploy does it, except that the console is left holding a DAMAGED copy under that
+    name (short: 7,168 B missing, the 11-29 incident; tail: same size, the last byte flipped), and verify_upload is then asked to vouch
+    for the INTACT file. It must raise DS.Unsafe; this command never sends 'X' (no launch exists in it), and returns the refusal text.
+    If verify_upload accepts the damaged file this raises RuntimeError. hw.py only sends it from a job (hw.py deploy_fault)."""
+    need_console(); fault = a.get('fault', 'tail')
+    if fault not in ('short', 'tail'): raise ValueError("fault: 'short' or 'tail'")
+    src = ppath(a['xbe'])
+    if not os.path.normcase(os.path.abspath(src)).startswith(os.path.normcase(os.path.abspath(os.path.join(MOD, 'builds'))) + os.sep): raise ValueError('xbe: a file in mod/builds')
+    with open(src, 'rb') as f: data = f.read()
+    crc = zlib.crc32(data) & 0xFFFFFFFF
+    bad = data[:-7168] if fault == 'short' else data[:-1] + bytes([data[-1] ^ 0xFF])
+    alt = os.path.join(AG, 'fault_alt.xbe')
+    with open(alt, 'wb') as f: f.write(bad)
+    try:
+        up = upload(alt, FAULT_NAME)                        # the damaged copy goes up and is, by itself, a clean upload of what it is
+        try: how = verify_upload(FAULT_NAME, data, crc, crc)    # ...but the PC meant to send `data`
+        except DS.Unsafe as e: return {'fault': fault, 'refused': True, 'launched': False, 'refusal': str(e), 'damaged_upload': up, 'intact_bytes': len(data), 'damaged_bytes': len(bad)}
+    finally:
+        try: os.remove(alt)
+        except OSError: pass
+    raise RuntimeError('FAULT NOT CAUGHT: verify_upload accepted a %s upload of %s (%s)' % (fault, FAULT_NAME, how))
 def c_deploy_net(a):
     """{'xbe': 'mod/builds/<tag>.xbe', 'name': 'dev.xbe', 'map': optional} upload over the link -> kexec ->
     wait for the new build to answer (pong build tag == <tag>) -> optional map load"""

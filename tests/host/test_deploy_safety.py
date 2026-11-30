@@ -45,12 +45,12 @@ class Fake(threading.Thread):
     Knobs make it an older / broken console: drop_tail (acks the last chunk, stores nothing of it), lie_status (close says ok whatever it holds),
     lie_crc (close says ok and echoes the PC's crc), no_counters (a pong without the upload counters),
     disk_short=N (the file on D: is N B shorter than the data the counters and the crc cover), corrupt_mid=NAME (that upload is stored with one
-    middle byte changed), size_unknown ('G' says 0xFFFFFFFF), rename_fail='delete_then_fail' ('F' 'G': good.xbe deleted, the rename then fails: status 7 via 1)."""
+    middle byte changed), g_dead=(lo, hi) ('G' requests at offsets lo <= off < hi are lost), size_unknown ('G' says 0xFFFFFFFF), rename_fail='delete_then_fail' ('F' 'G': good.xbe deleted, the rename then fails: status 7 via 1)."""
     def __init__(s, port, pc_port, files, tag='t100a', **knobs):
         super().__init__(daemon=True)
         s.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sock.bind(('127.0.0.2', port)); s.sock.settimeout(0.05)
         s.pc, s.files, s.tag, s.knobs = ('127.0.0.1', pc_port), dict(files), tag, knobs
-        s.ops, s.up, s.last_up, s.silent_until, s.run_ok = [], None, None, 0.0, True
+        s.ops, s.up, s.last_up, s.silent_until, s.run_ok, s.gh = [], None, None, 0.0, True, None     # gh: the name tl_gh has open for reading (None = no handle)
 
     def send(s, b): s.sock.sendto(MAGIC + b, s.pc)
 
@@ -73,10 +73,19 @@ class Fake(threading.Thread):
             if k in (b'P', b'H'): s.pong()
             elif k == b'U': s.upload(d)
             elif k == b'G':
-                off = struct.unpack_from('<I', d, 5)[0]; f = s.files.get(d[9:].split(b'\0')[0].decode())
-                s.ops.append('G %s %d' % (d[9:].split(b'\0')[0].decode(), off))
-                s.send(b'g' + struct.pack('<IIi', off, 0, -1) if f is None else b'g' + struct.pack('<IIi', off, 0xFFFFFFFF if s.knobs.get('size_unknown') else len(f), 0) + f[off:off + 1024])
+                off = struct.unpack_from('<I', d, 5)[0]; nm = d[9:].split(b'\0')[0].decode(); f = s.files.get(nm)
+                lo, hi, *only = s.knobs.get('g_dead', (1, 0))                           # requests for offsets lo <= off < hi (of the file `only`, if given) never arrive
+                if lo <= off < hi and (not only or only[0] == nm): continue
+                s.ops.append('G %s %d' % (nm, off))
+                # telem.c tl_get: ONE read handle (tl_gh), kept open after a full chunk, closed by a read of < 1024 B (EOF, a short chunk) or a read of another name
+                if s.gh is not None and s.gh != nm: s.gh = None
+                if s.gh is None and f is not None: s.gh = nm
+                if s.gh is None: s.send(b'g' + struct.pack('<IIi', off, 0, -1)); continue
+                got = f[off:off + 1024] if off < len(f) else b''
+                if len(got) < 1024: s.gh = None                                         # (before the reply: a test reads s.gh as soon as the PC has the answer)
+                s.send(b'g' + struct.pack('<IIi', off, 0xFFFFFFFF if s.knobs.get('size_unknown') else len(f), 0) + got)
             elif k == b'F' and d[5:6] == b'G':
+                s.gh = None                                                             # tl_scene closes tl_gh first
                 s.ops.append('FG ' + d[6:].split(b'\0')[0].decode()); nm = d[6:].split(b'\0')[0].decode()
                 ok = nm in s.files; via = 0
                 if ok and s.knobs.get('rename_fail') == 'delete_then_fail': s.files.pop('good.xbe', None); ok, via = False, 1
@@ -90,8 +99,9 @@ class Fake(threading.Thread):
         op = d[5:6]; s.ops.append('U' + op.decode())
         rep = lambda st, val: s.send(b'u' + op + b'\0\0' + struct.pack('<II', st, val))
         if op == b'O':
-            size, crc = struct.unpack_from('<II', d, 6)
-            s.up = dict(name=d[14:].split(b'\0')[0].decode(), size=size, crc=crc, data=bytearray()); rep(0, 0)
+            size, crc = struct.unpack_from('<II', d, 6); nm = d[14:].split(b'\0')[0].decode()
+            if s.gh == nm: s.up = None; return rep(1, 0xC0000043)                       # telem.c does not close tl_gh: the write open meets the share-read handle (sharing violation)
+            s.up = dict(name=nm, size=size, crc=crc, data=bytearray()); rep(0, 0)
         elif op == b'D':
             u = s.up
             if not u: return rep(5, 0)
@@ -291,6 +301,97 @@ class Wire(unittest.TestCase):
         out = self.ag.c_set_good({'xbe': 'mod/builds/t300c.xbe'}); self.assertEqual(out['good.xbe'], 't300c')
         self.assertEqual(self.ag.c_good_tag({})['tag'], 't300c')
         self.assertEqual(self.deploy()['steps'][0][1]['good.xbe'], 't300c')
+
+
+    # ---- #86: the console's one 'G' read handle (tl_gh) must not stay open on an error path ------------------------------------
+    def put(self, name, size, **kw):
+        self.console(xbe('t300c'), **kw); self.fake.files[name] = bytes((i * 7 + 3) & 0xFF for i in range(size))
+
+    def assert_name_free(self, name):
+        """no read handle on the console, and an upload of `name` is accepted (what telem.c refuses while tl_gh holds the file)"""
+        self.assertIsNone(self.fake.gh, 'a read handle is open; console ops %s' % self.fake.ops[-6:])
+        for k in ('g_dead', 'size_unknown'): self.fake.knobs.pop(k, None)               # (the upload's own read-back must work)
+        p = os.path.join(self.tmp, 'free.bin')
+        with open(p, 'wb') as f: f.write(b'x' * 2048)
+        self.ag.upload(p, name)
+
+    def test_the_fake_blocks_an_upload_while_a_read_handle_is_open(self):
+        self.put('x.bin', 3072); self.ag.console_get1('x.bin', 0)                        # a full chunk: the handle stays open, as in telem.c
+        self.assertEqual(self.fake.gh, 'x.bin')
+        with self.assertRaisesRegex(RuntimeError, 'upload open failed: status 1 value 0xc0000043'): self.ag.upload(os.path.join(self.builds, 't100a.xbe'), 'x.bin')
+        self.ag.console_release('x.bin'); self.assert_name_free('x.bin')
+
+    def test_probe_leaves_no_read_handle_for_any_file_size(self):
+        for size in (1, 500, 1023, 1024, 1025, 2048, 3000, 3072):
+            self.put('x.bin', size); self.addCleanup(self.fake.stop)
+            self.assertEqual(self.ag.console_probe('x.bin')[0], size, size); self.assert_name_free('x.bin'); self.fake.stop()
+
+    def test_probe_without_an_answer_to_the_last_chunk_leaves_no_read_handle(self):
+        self.put('x.bin', 3000, g_dead=(2048, 4096))                                     # the read at 0 opens the handle; the last chunk's request is lost
+        with mock.patch.object(self.ag, 'GET1_TIMEOUT', 0.3), self.assertRaisesRegex(RuntimeError, 'last chunk'): self.ag.console_probe('x.bin')
+        self.assert_name_free('x.bin')
+
+    def test_probe_whose_closing_read_fails_checks_it_and_leaves_no_read_handle(self):
+        self.put('x.bin', 3072, g_dead=(3072, 3073))                                     # a full last chunk: the read at the end (which closes the handle) is lost
+        with mock.patch.object(self.ag, 'GET1_TIMEOUT', 0.3), self.assertRaisesRegex(RuntimeError, 'closing read'): self.ag.console_probe('x.bin')
+        self.assert_name_free('x.bin')
+
+    def test_probe_of_a_file_the_console_cannot_read_leaves_no_read_handle(self):
+        self.console(xbe('t300c'))
+        with self.assertRaisesRegex(RuntimeError, 'cannot read'): self.ag.console_probe('nothing.bin')
+        self.assert_name_free('nothing.bin')
+
+    def test_unknown_size_then_a_failed_whole_read_leaves_no_read_handle(self):
+        """size 0xFFFFFFFF: the probe leaves the handle for the whole-file read, which then fails partway"""
+        self.put('x.bin', 6000, size_unknown=True, g_dead=(2048, 0xFFFF0000, 'x.bin'))
+        with mock.patch.object(self.ag, 'READBACK_LIMIT', 1.5):
+            crc, tag, why = self.ag.console_identity('x.bin'); self.assertIsNone(crc); self.assertIn('unreadable on the console', why)
+        self.assert_name_free('x.bin')
+
+    def test_deploy_whose_readback_fails_leaves_no_read_handle_on_the_uploaded_name(self):
+        self.console(xbe('t300c'), size_unknown=True, g_dead=(2048, 0xFFFF0000, 'test.xbe'))
+        with mock.patch.object(self.ag, 'READBACK_LIMIT', 1.5), self.assertRaisesRegex(DS.Unsafe, 'cannot be read back whole'): self.deploy()
+        self.assertFalse([o for o in self.fake.ops if o.startswith('X')]); self.assert_name_free('test.xbe')
+
+    # same size, different bytes: a size alone does not make a known build
+    def test_same_size_fallback_with_a_different_last_chunk_is_not_known(self):
+        good = xbe('t300c'); self.console(good[:-1] + bytes([good[-1] ^ 0xFF]))            # t300c is the only build of 41000 B; its last byte differs
+        self.assertEqual(self.ag.console_identity('good.xbe', DS.crc32_file(os.path.join(self.builds, 't200b.xbe')))[1], None)
+        self.assertGreater(len([o for o in self.fake.ops if o.startswith('G good.xbe')]), 30)   # the size and the tail disagreed: the whole file was read to say
+        self.assertIsNone(self.fake.gh); self.fake.ops.clear()
+        with self.assertRaisesRegex(DS.Unsafe, 'not any known build'): self.deploy()
+        self.assertEqual([o for o in self.fake.ops if o[0] in 'UX'], [], 'something was uploaded or launched'); self.assertIsNone(self.fake.gh)
+
+    def test_same_size_fallback_that_matches_in_the_last_chunk_is_known_by_two_chunks(self):
+        self.console(xbe('t300c'))
+        crc, tag, why = self.ag.console_identity('good.xbe', 1); self.assertEqual((tag, why), ('t300c', None))
+        self.assertEqual(len([o for o in self.fake.ops if o.startswith('G good.xbe')]), 2)
+
+    # ---- #86 hardware arm 2: the fault hook ------------------------------------------------------------------------------------
+    def test_deliberately_bad_uploads_are_refused_before_any_launch(self):
+        self.console(xbe('t300c'))
+        for fault, pat, missing in (('tail', 'last bytes of D:.*not the PC', 0), ('short', r'counts \d+ of \d+ B', 7168), ('tail', 'last bytes', 0)):     # (the same name three times: no handle is left behind)
+            r = self.ag.c_deploy_fault({'xbe': 'mod/builds/t200b.xbe', 'fault': fault})
+            self.assertTrue(r['refused']); self.assertFalse(r['launched']); self.assertRegex(r['refusal'], pat); self.assertEqual(r['intact_bytes'] - r['damaged_bytes'], missing)
+            self.assertIsNone(self.fake.gh)
+        self.assertFalse([o for o in self.fake.ops if o.startswith('X')], 'a launch was sent')
+        self.assertEqual(self.fake.files['dev.xbe'], xbe('t100a')); self.assertEqual(self.fake.files['good.xbe'], xbe('t300c'))      # the boot path files were not touched
+        self.assertEqual(self.fake.files['fault_test.xbe'][-1], xbe('t200b')[-1] ^ 0xFF)
+
+    def test_fault_hook_refuses_unknown_faults_and_files_outside_builds(self):
+        self.console(xbe('t300c'))
+        with self.assertRaises(ValueError): self.ag.c_deploy_fault({'xbe': 'mod/builds/t200b.xbe', 'fault': 'x'})
+        with self.assertRaises(ValueError): self.ag.c_deploy_fault({'xbe': '/'.join(('mod', 'tools', 'xbox_agent.py')), 'fault': 'tail'})   # (not built as one literal: refcheck reads tree paths)
+        self.assertEqual([o for o in self.fake.ops if o[0] in 'UXF'], [])
+
+    def test_fault_hook_that_the_check_does_not_catch_is_an_error(self):
+        self.console(xbe('t300c'))
+        with mock.patch.object(self.ag, 'verify_upload', return_value='checked nothing'), self.assertRaisesRegex(RuntimeError, 'FAULT NOT CAUGHT'):
+            self.ag.c_deploy_fault({'xbe': 'mod/builds/t200b.xbe', 'fault': 'tail'})
+
+    def test_hw_sends_the_fault_hook_only_from_a_job(self):
+        import hw
+        with mock.patch.object(hw, 'JOB', False), self.assertRaisesRegex(hw.NotSent, 'only from a hw-bridge job'): hw.deploy_fault('t200b')
 
 
 class Pure(unittest.TestCase):
