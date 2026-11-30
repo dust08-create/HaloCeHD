@@ -46,10 +46,11 @@ def _measure_latency():
 _W, _PER_MB = _measure_latency()
 LAT = IODELAY + JITTER * 1.5 + _W                    # s per file op, simulated + real worst: the allowances scale with it
 # #73: the real-clock allowances are sized so that PC load cannot flip a result. Measured (WSL, 6 cores, 36 busy loops + 2 cargo test
-# loops + 5 suites at once): sleep overshoot <= 6 ms, a process spawn p99 100 ms but stalls of 2.6 s seen, a mock reply thread stalled > 0.7 s.
+# loops + 5 suites at once): sleep overshoot <= 6 ms, a process spawn p99 100 ms; and, idle or loaded alike, the whole WSL VM freezes for 4.66 s every ~82 s
+# (gap probe: 01:39:28, 01:40:50, 01:42:13): every real-clock wait shorter than ~5 s that spans one expires although nothing was slow.
 # A reply or a heartbeat arrives as soon as it is written (a passing case does not wait for the allowance); only the cases that expect NO
-# reply pay it in full, so the floor costs wall time only there. Floors: MAILBOX 3 s (production 5 s), SNAP_IO 2 s (production 2 s).
-MAILBOX_S = max(3.0, 25 * LAT)                       # hw.MAILBOX_S here (production 5 s): the mock's round trip in real s
+# reply pay it in full, so the floor costs wall time only there. Floors: MAILBOX 6 s (production 5 s), SNAP_IO 6 s (production 2 s): above the 4.7 s VM stall measured above.
+MAILBOX_S = max(6.0, 25 * LAT)                       # hw.MAILBOX_S here (production 5 s): the mock's round trip in real s
 MOUNT_S_PER_MB = 3 * _PER_MB + 0.5                   # hw.MOUNT_S_PER_MB: the mock writes / reads get / put files there
 os.environ['HW_MOUNT_S_PER_MB'] = str(MOUNT_S_PER_MB)  # (CLI and `run` children too)
 
@@ -130,8 +131,11 @@ def readlog(ag):
 def reset_hw(ag):
     hw.AG, hw.LEASE, hw.TS, hw.DRY, hw.DEADLINE, hw.MOD = ag, None, TS, None, None, ROOT
     hw.ALLOW_GUARDED = hw.START_PAUSE = False; hw.OWNER = hw.TOKEN = None
+    # #73: BUDGET / MARGIN stay small only as lease bounds (ttl >= 2 x BUDGET lets the short-lease cases use ttl 5-20 s): the in-process
+    # tests run with DEADLINE None, so BUDGET is no wall limit here; the wall limits are the MAILBOX_S / SNAP_IO_S / READ_JSON_S floors below
     hw.BUDGET, hw.MARGIN, hw.VOID_AGE, hw.PROBE_EVERY = 0.5, 0.1, 10.0, 60.0
-    hw.MAILBOX_S, hw.SNAP_IO_S, hw.MOUNT_S_PER_MB = MAILBOX_S, max(2.0, 10 * LAT), MOUNT_S_PER_MB
+    hw.MAILBOX_S, hw.SNAP_IO_S, hw.MOUNT_S_PER_MB = MAILBOX_S, max(6.0, 10 * LAT), MOUNT_S_PER_MB
+    hw.READ_JSON_S = 12.0                            # the mock rewrites status.json as delete + gap + write; a host stall inside the gap is 4.7 s
     del hw._VPAD[:]; del hw._LCACHE[:]; hw._KEEP[0] = 0.0; hw.COMPACT = 50
 
 

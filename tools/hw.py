@@ -389,10 +389,13 @@ def budget_gate(job, data=None, now=None, log_path=None, cfg_path=None):
     return {'ticket': t, 'used_s': round(used, 1), 'allowed_s': allowed, 'cap_s': round(left, 1)}
 
 
-def read_json(path, wait=3.0):
+READ_JSON_S = 3.0                                  # read_json's default retry window, real s (a parameter so the tests can size it above a host stall, #73)
+
+
+def read_json(path, wait=None):
     """a JSON file another process writes. Through the VM mount a replace can show no file, and an in-place write
     an empty or truncated one, for a moment: retry for up to `wait` s (real time), then re-raise the last error."""
-    end = time.time() + wait
+    end = time.time() + (READ_JSON_S if wait is None else wait)
     while True:
         try:
             with open(path) as f: return json.load(f)
@@ -4153,7 +4156,7 @@ class Sim:
         with s.lock: s._update()
 
     def _update(s):
-        n = s.now(); dt = n - s.last; s.last = n
+        n = s.now(); dt = max(0.0, n - s.last); s.last = n                          # #73: a wall clock step back (WSL time sync) must not run ticks / presents negative ('I' format error in a peek)
         if s.screen not in ('hung', 'dead'): s.presents += 60 * dt
         t0 = s.ticks
         running = s.speed > 0 or s.speed_ignored or n < s.drain_until                 # drain: ticks run on at speed 0

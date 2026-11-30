@@ -33,10 +33,12 @@ fn with_lock(lock: &Path, script: &str) -> std::process::Child {
         .expect("start gate with-lock")
 }
 
-/// Polls until the lock file names its holder (the holder writes it right after taking the lock).
-fn wait_holder(lock: &Path) {
+/// Polls until the lock file names THIS holder (the holder writes its pid right after taking the lock; an earlier holder's note
+/// stays in the file after it exits, so any ", pid " would be a stale one: #73).
+fn wait_holder(lock: &Path, holder: u32) {
     let t0 = Instant::now();
-    while !std::fs::read_to_string(lock).is_ok_and(|t| t.contains(", pid ")) {
+    let want = format!(", pid {holder},");
+    while !std::fs::read_to_string(lock).is_ok_and(|t| t.contains(&want)) {
         assert!(t0.elapsed() < Duration::from_secs(10), "no holder named in {}", lock.display());
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -75,7 +77,7 @@ fn a_killed_holder_frees_the_lock() {
     let d = tmp("kill");
     let lock = d.join("gate.lock");
     let mut holder = with_lock(&lock, "sleep 300");
-    wait_holder(&lock);
+    wait_holder(&lock, holder.id());
     holder.kill().expect("kill the gate, not its command");
     let _ = holder.wait();
     let t0 = Instant::now();
@@ -145,7 +147,7 @@ fn a_gate_run_waits_for_the_lock_and_its_wall_starts_after_it() {
     let d = repo("wait", true);
     let lock = d.join("gate.lock");
     let holder = with_lock(&lock, "sleep 8"); // long enough that the gate run (its startup, not its wall) is far shorter than the wait, however loaded the PC
-    wait_holder(&lock);
+    wait_holder(&lock, holder.id());
     let out = Command::new(GATE)
         .args(["--no-builds", "--base", "HEAD", "--head", "HEAD"])
         .current_dir(&d)
@@ -197,7 +199,7 @@ fn a_stray_held_value_waits_on_a_held_lock() {
     // #73: one holder that lets go only when told to (a fixed sleep a loaded PC can overrun would let a stray in unwaited)
     let release = lock.with_file_name("release");
     let holder = with_lock(&lock, &format!("while [ ! -e {} ]; do sleep 0.05; done", release.display()));
-    wait_holder(&lock);
+    wait_holder(&lock, holder.id());
     let me = std::process::id();
     let cases = [
         ("dead pid", format!("{dead_pid}:{c}")),
