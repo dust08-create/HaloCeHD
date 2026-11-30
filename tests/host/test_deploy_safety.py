@@ -35,6 +35,11 @@ def xbe(tag, size=None):
     return head + hashlib.sha256(tag.encode()).digest() * ((size - len(head)) // 32 + 1)
 
 
+def write_sidecar(builds, tag, **kw):
+    meta = {'tag': tag, 'image_end': 0x400000, 'hw_checked_image_end': 0x425000}; meta.update(kw)       # #150: inside the checked range unless a test says otherwise
+    with open(os.path.join(builds, tag + '.json'), 'w') as f: json.dump(meta, f)
+
+
 def free_port():
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(('127.0.0.1', 0)); p = s.getsockname()[1]; s.close(); return p
 
@@ -155,17 +160,13 @@ class Wire(unittest.TestCase):
         if self.fake: self.fake.stop()
         for n in os.listdir(self.builds): os.remove(os.path.join(self.builds, n))
 
-    def sidecar(self, tag, **kw):
-        meta = {'tag': tag, 'image_end': 0x400000, 'hw_checked_image_end': 0x425000}; meta.update(kw)       # #150: inside the checked range unless a test says otherwise
-        with open(os.path.join(self.builds, tag + '.json'), 'w') as f: json.dump(meta, f)
-
     def copy_build(self, tag, of):
         shutil.copy(os.path.join(self.builds, of + '.xbe'), os.path.join(self.builds, tag + '.xbe'))
-        self.sidecar(tag)
+        write_sidecar(self.builds, tag)
 
     def build(self, tag, **kw):
         with open(os.path.join(self.builds, tag + '.xbe'), 'wb') as f: f.write(xbe(tag))
-        self.sidecar(tag, **kw)
+        write_sidecar(self.builds, tag, **kw)
 
     # ---- #150: an image past the hardware-checked range is not deployed unless the caller says it is getting the proof ----------
     def test_image_past_the_hw_checked_end_is_refused_before_anything_is_sent(self):
@@ -181,7 +182,7 @@ class Wire(unittest.TestCase):
         self.assertTrue([o for o in self.fake.ops if o[0] == 'X']); self.assertEqual(r['steps'][0][0], 'fallback')
 
     def test_sidecar_without_the_range_fields_is_refused_too(self):
-        self.build('t140c'); self.sidecar('t140c', image_end=None)
+        self.build('t140c'); write_sidecar(self.builds, 't140c', image_end=None)
         self.console(xbe('t100a'))
         with self.assertRaisesRegex(DS.Unsafe, 'cannot tell'): self.deploy('t140c')
         self.assertEqual([o for o in self.fake.ops if o[0] in 'UX'], [])

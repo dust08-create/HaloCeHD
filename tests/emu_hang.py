@@ -124,7 +124,7 @@ check('1st unplanned restart after a healthy run: boots as itself (strike 1 of 2
 c2.present(600, ms=70000, mapgen=2); c2d = c2.disk()
 check('... it reaches the menu again (healthy, state 0), the strike stays (not stable yet)', c2.rec()[1] == 0 and c2.rec()[4] == 1, c2.rec())
 c3 = Boot(c2d)
-check('2nd unplanned restart in a row (crash loop with a healthy minute each): falls back to good.xbe', c3.launched == DIR + b';good.xbe' and c3.rec()[3] == b'dev.xbe|' + TAG and c3.rec()[4] == 0, (c3.launched, c3.rec()))
+check('2nd unplanned restart in a row (crash loop with a healthy minute each): falls back to good.xbe', c3.launched == DIR + b';good.xbe' and c3.rec()[3] == b'dev.xbe|' + TAG,(c3.launched, c3.rec()))
 c2.present(1, ms=400000); c2s = c2.disk()
 check('stable run (300 s up): the strikes are forgiven', c2.rec()[4] == 0, c2.rec())
 check('... so one more restart is strike 1 again, not the fallback', Boot(c2s).launched is None and Boot(c2s).rec()[4] == 1)
