@@ -112,7 +112,7 @@ fn findings(
             out.insert(format!("lever {}", k.name), format!("lever id {} {why} (grandfathered, #133)", row.id));
         }
         let Some(owner) = k.module.as_deref() else { continue };
-        for s in ix.symbols.iter().filter(|s| s.kind != Kind::Py && s.writes.iter().any(|w| *w == k.name)) {
+        for s in ix.symbols.iter().filter(|s| s.kind != Kind::Py && s.writes.contains(&k.name)) {
             if s.file != GOV && descr::owner(&s.file, modules) != Some(owner) {
                 out.insert(
                     format!("write {} {}:{}", k.name, s.file, s.name),
