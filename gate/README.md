@@ -42,8 +42,9 @@ and checks not yet started FAIL. Logs: `gate/target/gate-logs/<time>-<pid>/<chec
   `base/ missing: cp -a /home/claude/ref/base base` (`tools/wt_setup.sh` copies it into a worktree).
 - **Code map drift.** The code map check runs first, in the gate process, alongside the setup. When its only errors are
   derived files out of date (hooks.tsv, cards, the seven reports: line numbers moved) and head is the checkout being
-  worked in, it regenerates them (`codemap --write`) and passes with a note and a closing line to commit them; for a head
-  worktree it fails and prints the one-line fix. A missing or obsolete description, flow or figure citation, or stale
+  worked in (head is the checkout's own HEAD, a detached worktree the gate is run from included), it regenerates them
+  (`codemap --write`) in place and the row still FAILs ("regenerated N derived file(s): commit docs/codemap and rerun"),
+  because what is committed is what merges; for any other head it fails and prints the one-line fix. A missing or obsolete description, flow or figure citation, or stale
   size evidence is never drift. `codemap --check` still never writes; `gate codemap --fix-drift` is the same
   step by hand, and `--write` now lists every missing description, as `--check` does.
 
