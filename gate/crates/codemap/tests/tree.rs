@@ -227,7 +227,7 @@ fn measured_partition_and_coverage() {
     let b = m.build("release").expect("release");
     assert_eq!(b.spans.iter().map(|s| s.bytes).sum::<i128>(), b.num("used"));
     // the committed release evidence, pinned as test_shape.py pinned it
-    assert_eq!(b.spans.iter().map(|s| s.bytes).sum::<i128>(), 449_120);
+    assert_eq!(b.spans.iter().map(|s| s.bytes).sum::<i128>(), 449_088);
     assert_eq!(b.num("capacity"), 450_560);
     // every span's evidence (the page links docs/codemap/sizes.tsv#L<line>) exists and names that span
     let evidence = r.join(shape::SIZES);

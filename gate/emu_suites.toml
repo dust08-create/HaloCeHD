@@ -90,6 +90,7 @@ hyb = "culler hybrid V1, dev flavours only and off by default (hyb_on 0); teleme
 interp = "frame interpolation; visual, proven on the console"
 menu = "menu widget trees on ui.map; visual, needs re/maps/ui.map"
 nmx = "node-matrix skip correctness; visual and telemetry-measured"
+occsqrt = "#170 occ part-cache radius: one sqrtss vs the old 30-step loop, a correctness proof of a bound the console only shows as a culling count"
 perf = "CPU occlusion and cost checks; measured on the console"
 prof = "stock-code sampling histogram (telem); telemetry reports it"
 rangekey = "env cull range-cache key; visual and telemetry-measured"

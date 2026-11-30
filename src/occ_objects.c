@@ -231,12 +231,8 @@ static struct pinfo *part_info(const u8 *part, u32 nn)
             float dx = p[0] - e->c[0], dy = p[1] - e->c[1], dz = p[2] - e->c[2], d2 = dx * dx + dy * dy + dz * dz;
             if (d2 > r2) r2 = d2;
         }
-        e->r = r2;                                        /* squared for now */
-        {   /* sqrt without libm: Newton from a rough start */
-            float x = r2 > 1.0f ? r2 : 1.0f; int it;
-            for (it = 0; it < 30; it++) x = 0.5f * (x + r2 / x);
-            e->r = x * 1.001f + 0.001f;
-        }
+        /* one sqrtss (was a 30-step Newton loop, ~30 divss): this runs inside occ_part's xmm save (D-arch-31) */
+        e->r = sse_sqrt(r2) * 1.001f + 0.001f;
         e->ok = 1;
     }
     return e;
