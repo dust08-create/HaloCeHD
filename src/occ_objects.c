@@ -47,9 +47,9 @@ static u32 shd_lod_skip(const float *e, float r)
     if (!(r > 0.0f && r < 1000.0f)) return 0;
     FC_USE();
     tmax = fc_w.htan;
-    for (k = 0; k < 3; k++) f[k] = fc_w.pv.fwd[k];
+    for (k = 0; k < 3; k++) f[k] = CAM_FWD[k];
     if (tmax == 0.0f) return 0;
-    for (k = 0; k < 3; k++) d[k] = e[0x34 / 4 + k] - fc_w.pv.pos[k];
+    for (k = 0; k < 3; k++) d[k] = e[0x34 / 4 + k] - CAM_POS[k];
     z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
     dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
     if (z < r) return 0;                              /* near / around the camera: keep */
