@@ -317,7 +317,7 @@ HK_CMDS = ('health', 'state', 'release', 'keep', 'inflight')
 OPEN_FILE, OPEN_MAX_AGE = 'open_tickets.txt', 3 * 86400.0   # #110 S8: agent/open_tickets.txt, written by the PM: "# written <ISO time>", then one open issue number per line
 MOCK_MARK = 'hw_mock_agent'                                  # #110 S2: the tests' mock agent dirs carry this file (MockAgent / tmpdir() write it)
 REAL_AGENT_FILES = ('config.json', 'bridge_token.txt', 'supervisor.lock')   # files only the real PC agent / bridge dir has: a dir with one is never a mock
-OUTSIDE_OK = ('assumptions', 'log', 'inflight', 'lease', 'console-up', 'state', 'health')   # #110 S2: read-only status / lease-file commands that run outside a job
+OUTSIDE_OK = ('assumptions', 'log', 'inflight', 'lease', 'console-up')   # #110 S2: read-only status / lease-file commands that run outside a job (state and health send mailbox commands: job only)
 _JOBOK = {}                                                  # (agent dir, job id) -> time it was last seen running
 
 
@@ -360,8 +360,10 @@ def open_tickets(path=None, now=None):
     m = re.fullmatch(r'#\s*written\s+(\S+)\s*', lines[0]) if lines else None
     try:
         from datetime import datetime
-        t = datetime.fromisoformat(m.group(1).replace('Z', '+00:00')).timestamp()
+        dt = datetime.fromisoformat(m.group(1).replace('Z', '+00:00'))
+        t = dt.timestamp()
     except (AttributeError, ValueError): raise NotSent('not sent: %s has no "# written <ISO time>" first line: %s' % (OPEN_FILE, fix))
+    if dt.tzinfo is None: raise NotSent('not sent: %s header time %r has no Z or UTC offset (e.g. 2026-11-30T04:46:27-06:00 or ...Z): %s' % (OPEN_FILE, m.group(1), fix))
     if t > now + 3600: raise NotSent('not sent: %s is dated in the future (%s): %s' % (OPEN_FILE, m.group(1), fix))
     if now - t > OPEN_MAX_AGE: raise NotSent('not sent: %s was written %.1f days ago (more than 3): %s' % (OPEN_FILE, (now - t) / 86400, fix))
     out = set()
