@@ -80,3 +80,34 @@ fn the_flavour_selects_the_code() {
     assert!(list.iter().any(|s| s == "telem_only_dead"), "{list:?}");
     assert!(list.iter().any(|s| s == "unreferenced_fn"), "{list:?}");
 }
+
+/// #121: the analysis row also writes `x.fnhash.txt`, the byte hash of every function; two functions of the same code
+/// that call other targets share a hash, a function of other code does not.
+#[test]
+fn function_byte_hashes_are_written() {
+    let root = tree("fnhash");
+    let occ = root.join("src/occ.c");
+    let mut src = std::fs::read_to_string(&occ).unwrap();
+    src.push_str(
+        "extern int ext_one(int); extern int ext_two(int);\n\
+         int twin_a(int x) { int y = ext_one(x + 1); return y * 3 + x + 11; }\n\
+         int twin_b(int x) { int y = ext_two(x + 1); return y * 3 + x + 11; }\n\
+         int other_c(int x) { int y = ext_one(x + 1); return y * 7 + x + 11; }\n",
+    );
+    std::fs::write(&occ, src).unwrap();
+    let out = root.join("x.gc.txt");
+    let run = Command::new(env!("CARGO_BIN_EXE_h720-build"))
+        .args(["--root", root.to_str().unwrap(), "--gc-analysis", out.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    let text = std::fs::read_to_string(root.join("x.fnhash.txt")).unwrap();
+    let _ = std::fs::remove_dir_all(&root);
+    let hash = |n: &str| {
+        let l = text.lines().find(|l| l.split_whitespace().nth(2) == Some(n)).unwrap_or_else(|| panic!("{n} missing:\n{text}"));
+        l.split_whitespace().next().unwrap().to_owned()
+    };
+    assert_eq!(hash("twin_a"), hash("twin_b"));
+    assert_ne!(hash("twin_a"), hash("other_c"));
+    assert!(text.lines().any(|l| l.ends_with(" reached_by_asm")), "{text}");
+}
