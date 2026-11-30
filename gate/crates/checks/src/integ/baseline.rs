@@ -129,13 +129,20 @@ pub fn check_counts(file: &str, current: &BTreeMap<String, u64>, baseline: Optio
     fails
 }
 
+/// The number of data lines (not blank, not #) of a baseline text.
+#[must_use]
+pub fn data_lines(text: &str) -> usize {
+    text.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')).count()
+}
+
 /// The comment lines of an existing file, else `header` (one `#` line per line of it).
 fn comments(existing: Option<&str>, header: &str) -> String {
     let (lines, prefix) = existing.map_or((header, "# "), |t| (t, ""));
     let mut out = String::new();
     for l in lines.lines().filter(|l| existing.is_none() || l.starts_with('#')) {
         let _ = writeln!(out, "{prefix}{l}");
-    }    out
+    }
+    out
 }
 
 /// The text `--write-baseline` writes for a set check. `existing` is the file now (None: none); with a file, every
