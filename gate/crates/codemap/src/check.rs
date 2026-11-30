@@ -62,6 +62,11 @@ pub fn load(root: &Path) -> Result<Data, String> {
     let ix = index::build(root, None)?;
     let items = descr::inventory(&ix)?;
     let (descs, at) = descr::read(root)?;
+    // every missing description at once (page_data stops at the first), as `--check` lists them
+    let missing: Vec<String> = items.list.iter().filter(|i| !at.contains_key(&i.id)).map(|i| format!("missing description: {}", i.id)).collect();
+    if !missing.is_empty() {
+        return Err(format!("{} description(s) missing from docs/codemap/descriptions.tsv:\n  {}", missing.len(), missing.join("\n  ")));
+    }
     let flow = json::parse(&py::read_text(&root.join("docs/codemap/flow.json"))?)?;
     page_data(ix, items, descs, at, flow)
 }
@@ -347,6 +352,37 @@ pub struct Outcome {
     pub lines: Vec<String>,
     pub ok: bool,
     pub stale_sizes: bool,
+    /// the only errors are derived files (hooks.tsv, cards, reports) out of date with the tree, as line numbers move:
+    /// `codemap --write` fixes them (a description, flow, figure or size-evidence error is never drift)
+    pub drift_only: bool,
+    /// files [`fix_drift`] rewrote
+    pub regenerated: usize,
+}
+
+/// `--check`, and when the only errors are derived files out of date ([`Outcome::drift_only`]) regenerate them
+/// (`--write`) and check again, so the author does not need a second round for drift alone. The files stay uncommitted.
+#[must_use]
+pub fn fix_drift(root: &Path) -> Outcome {
+    let first = check(root);
+    if first.ok || !first.drift_only {
+        return first;
+    }
+    match write_all(root) {
+        Ok(wrote) => {
+            let mut o = check(root);
+            let mut lines = vec![format!("codemap: derived files were out of date (line numbers moved); regenerated {} file(s), commit them:", wrote.len())];
+            lines.extend(wrote.iter().map(|w| format!("  wrote {w}")));
+            lines.append(&mut o.lines);
+            o.lines = lines;
+            o.regenerated = wrote.len();
+            o
+        }
+        Err(e) => {
+            let mut o = first;
+            o.lines.push(format!("codemap: regenerating failed: {e}"));
+            o
+        }
+    }
 }
 
 fn stale_report_files(ix: &Index, root: &Path, generator: &str) -> Result<Vec<String>, String> {
@@ -453,7 +489,8 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
     } else if !errors.is_empty() && errors.iter().any(|e| e.contains(FIX_WRITE)) {
         lines.push(format!("fix: regenerate the derived docs/codemap files; run: {FIX_WRITE}"));
     }
-    Outcome { ok: errors.is_empty(), lines, stale_sizes }
+    let drift_only = !errors.is_empty() && !stale_sizes && errors.iter().all(|e| e.contains(FIX_WRITE));
+    Outcome { ok: errors.is_empty(), lines, stale_sizes, drift_only, regenerated: 0 }
 }
 
 fn write_if(path: &Path, text: &str, wrote: &mut Vec<String>) -> Result<(), String> {
