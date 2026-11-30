@@ -1376,7 +1376,7 @@ Included by playtest, ptagent, telem and study builds.
 - Calls modules: `src/dev/telem.c`, `src/fsx.c`, `src/helpers.h`
 - Called by modules: `src/asm/60_debug_tools.asm`, `src/dev/62_telem.asm`, `src/dev/mem64.c`, `src/dev/telem.c`
 - Reads (candidate): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_t0`, `fx_busy`, `fx_dmap_state`, `hg_armed`, `hg_beat`, `hg_coreld`, `hg_dpco`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_last`, `hg_limit`, `hg_reset`, `hg_timer`, `pbc_mapgen`, `struct`
-- Writes (candidate, includes pointer arguments): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_st`, `bg_t0`, `hg_armed`, `hg_beat`, `hg_dpco`, `hg_fired`, `hg_idle`, `hg_last`, `hg_limit`, `hg_reset`, `hg_timer`, `pbc_mapgen`, `struct`
+- Writes (candidate, includes pointer arguments): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_st`, `bg_t0`, `hg_armed`, `hg_beat`, `hg_dpco`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_last`, `hg_limit`, `hg_reset`, `hg_timer`, `pbc_mapgen`, `struct`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed

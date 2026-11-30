@@ -2703,13 +2703,13 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **hg_timer** — array;
   - Allocation / declaration / doc: `src/dev/hang.c:49`; owner: `src/dev/hang.c`; size/formula: `(10) * sizeof(u32)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:168 hg_stop`, `src/dev/hang.c:87 hg_arm`
-  - Writers (candidate): `src/dev/hang.c:168 hg_stop`, `src/dev/hang.c:87 hg_arm`
+  - Readers (candidate): `src/dev/hang.c:169 hg_stop`, `src/dev/hang.c:87 hg_arm`
+  - Writers (candidate): `src/dev/hang.c:169 hg_stop`, `src/dev/hang.c:87 hg_arm`
 - **hg_dpco** — array;
   - Allocation / declaration / doc: `src/dev/hang.c:49`; owner: `src/dev/hang.c`; size/formula: `(8) * sizeof(u32)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:168 hg_stop`, `src/dev/hang.c:87 hg_arm`
-  - Writers (candidate): `src/dev/hang.c:168 hg_stop`, `src/dev/hang.c:87 hg_arm`
+  - Readers (candidate): `src/dev/hang.c:169 hg_stop`, `src/dev/hang.c:87 hg_arm`
+  - Writers (candidate): `src/dev/hang.c:169 hg_stop`, `src/dev/hang.c:87 hg_arm`
 - **bg_path** — array;
   - Allocation / declaration / doc: `src/dev/hang.c:50`; owner: `src/dev/hang.c`; size/formula: `sizeof(bg_path) (inferred array bounds)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
