@@ -9,6 +9,7 @@ import time
 
 MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(MOD, 'tools'))
+import deploy_safety as DS
 
 CAVE_START = 0x3B5000
 PAGE = 0x1000
@@ -64,8 +65,26 @@ def wait_healthy(hw, build, timeout=180):
     raise hw.HwError('no healthy advancing pong from %s within %d s' % (build, timeout))
 
 
-def run(hw, build, end):
-    print('ensure_build', hw.ensure_build(build), flush=True)
+def range_refusal(builds_dir, build, proof):
+    """#150: (refusal text or None, proof_needed). The first step of this job puts the build on the console, so an image past the
+    hardware-checked end (sidecar image_end > hw_checked_image_end) is refused here, before the console is touched, unless the PM
+    passes --image-range-proof (this run IS the proof). Then the deploy carries image_range_proof to the agent."""
+    bad = DS.image_range_problem(os.path.join(builds_dir, build + '.xbe'))
+    if not bad: return None, False
+    if proof: return None, True
+    return 'refused, nothing sent to the console: %s (pass --image-range-proof to deploy it for the PTE check)' % bad, False
+
+
+def deploy(hw, build, proof):
+    if not proof: return hw.ensure_build(build)
+    p = (hw.health().get('pong') or {})
+    if p.get('build') == build: return {'already running': build}
+    try: return hw.agent('deploy_net', hw.DEPLOY_WAIT, resumable=True, xbe='mod/builds/%s.xbe' % build, image_range_proof=True)
+    finally: del hw._VPAD[:]                                                   # the reboot clears vpad (as ensure_build)
+
+
+def run(hw, build, end, proof=False):
+    print('ensure_build', deploy(hw, build, proof), flush=True)
     print('healthy pong', wait_healthy(hw, build), flush=True)
     data = bytearray()
     for addr, size in peek_ranges(end):
@@ -85,13 +104,17 @@ def run(hw, build, end):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('build')
+    ap.add_argument('--image-range-proof', action='store_true', help='deploy a build whose image_end is past the hardware-checked end (this run obtains the proof)')
     a = ap.parse_args(argv)
+    builds = os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'builds')
+    refusal, proof = range_refusal(builds, a.build, a.image_range_proof)        # static, before hw is even imported: no lease, no console traffic
+    if refusal: print('PTE check ' + refusal, flush=True); return 2
     import hw
     try:
-        with open(os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'builds', a.build + '.json')) as f: end = image_end(json.load(f))
+        with open(os.path.join(builds, a.build + '.json')) as f: end = image_end(json.load(f))
         token = hw.acquire('pm', task='008 PTE read', ttl=1800)['token']
         hw.OWNER, hw.TOKEN = 'pm', token
-        try: return run(hw, a.build, end)
+        try: return run(hw, a.build, end, proof)
         finally:
             try: print('release', hw.release('pm', token), flush=True)
             except hw.HwError as e: print('release failed:', e, flush=True)

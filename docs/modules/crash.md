@@ -23,7 +23,8 @@ No diagnostic is permission to recover arbitrary hardware faults.
 
 `kernel_init` installs `crash_init`; the exception callback is `crash_filter` (`src/asm/10_core_hooks.asm`, `src/asm/70_crash.asm`).
 `hg_boot` runs after ini load; Presents advance `hg_tick`; a periodic kernel DPC invokes `hg_dpc_entry`.
-`hg_planned` marks intentional development reboots; `hg_stop` cancels the image-owned timer before relaunch (`src/dev/hang.c`).
+`hg_planned` marks intentional development reboots (before or after the healthy mark: state 2, strikes 0); `hg_stop` cancels the image-owned timer before relaunch (`src/dev/hang.c`).
+Boot guard (#150): `h720boot.flg` is 92 B (`struct bg_rec`, `strikes` last; an 88 B record from an older build reads as torn = cleared once). Healthy at 60 s only says the menu came up, so an image restarted unplanned after that (state 0, same id) takes a strike; 2 in a row marks it bad and the next boot launches `good.xbe` (the dashboard when that fails too). `hg_tick` forgives the strikes after 300 s up. `good.xbe` is never struck. Deploys: `tools/deploy_safety.py image_range_problem` refuses a build whose sidecar `image_end` exceeds `hw_checked_image_end` unless `image_range_proof` is passed (the PTE job, `--image-range-proof`).
 
 ## Budgets
 

@@ -85,7 +85,8 @@ class Boot:
     def rec(s):
         d = s.fs.files.get(FLG); d = bytes(d[1]) if d else None
         if not d or len(d) < 88: return None
-        m, st = struct.unpack('<II', d[:8]); return (m == 0x47423748, st, d[8:48].split(b'\0')[0], d[48:88].split(b'\0')[0])
+        m, st = struct.unpack('<II', d[:8]); strikes = struct.unpack('<I', d[88:92])[0] if len(d) >= 92 else 0
+        return (m == 0x47423748, st, d[8:48].split(b'\0')[0], d[48:88].split(b'\0')[0], strikes)
     def disk(s): return {v[0]: bytes(v[1]) for k, v in s.fs.files.items()}
     def present(s, n, ms=None, mapgen=None):
         if mapgen is not None: s.E.w32(s.S['OCC_pbc_mapgen'], mapgen)
@@ -115,6 +116,23 @@ check('... no more flag writes after healthy', len([x for x in b.fs.log if x[0] 
 healthy_disk = b.disk()
 b = Boot(healthy_disk)
 check('power cycle after a healthy run: a normal (pending) boot, no launch', b.rec()[1] == 1 and b.launched is None)
+
+print('== #150: a build that reaches the menu (healthy at 60 s), then dies and is restarted unplanned, again and again')
+hb = Boot({}); hb.present(600, ms=70000, mapgen=2); hd = hb.disk(); hd[GOOD] = b'GOODXBE'
+c2 = Boot(hd)
+check('1st unplanned restart after a healthy run: boots as itself (strike 1 of 2), pending', c2.launched is None and c2.rec()[1] == 1 and c2.rec()[4] == 1, (c2.launched, c2.rec()))
+c2.present(600, ms=70000, mapgen=2); c2d = c2.disk()
+check('... it reaches the menu again (healthy, state 0), the strike stays (not stable yet)', c2.rec()[1] == 0 and c2.rec()[4] == 1, c2.rec())
+c3 = Boot(c2d)
+check('2nd unplanned restart in a row (crash loop with a healthy minute each): falls back to good.xbe', c3.launched == DIR + b';good.xbe' and c3.rec()[3] == b'dev.xbe|' + TAG and c3.rec()[4] == 0, (c3.launched, c3.rec()))
+c2.present(1, ms=400000); c2s = c2.disk()
+check('stable run (300 s up): the strikes are forgiven', c2.rec()[4] == 0, c2.rec())
+check('... so one more restart is strike 1 again, not the fallback', Boot(c2s).launched is None and Boot(c2s).rec()[4] == 1)
+c2.E.call(c2.S['OCC_hg_planned']); pd = c2.disk()
+check('planned relaunch AFTER healthy: written as planned (state 2), strikes 0; the next boot is no strike',
+      c2.rec()[1] == 2 and c2.rec()[4] == 0 and Boot(pd).launched is None and Boot(pd).rec()[1] == 1 and Boot(pd).rec()[4] == 0, c2.rec())
+gk = Boot(c2d, leaf=b'good.xbe', tag=None); gk.present(600, ms=70000, mapgen=2)
+check('good.xbe itself is never struck (healthy then restarted: boots as itself)', Boot(gk.disk(), leaf=b'good.xbe').launched is None)
 
 print('== boot guard: the hanging build')
 b = Boot({}); hung = b.disk()                                                          # boot never reaches healthy (power cycle)
@@ -181,7 +199,7 @@ if HAVE_TELEM:
           b.rec()[1] == 2 and Boot(dict(b.disk(), **{GOOD: b'G'})).launched is None, b.rec())
     b = Boot({}); b.present(600, ms=70000, mapgen=2); w0 = flag_writes(b)
     b.E.call(b.S['OCC_hg_planned'])
-    check('planned relaunch after healthy: no extra flag write, state stays 0', flag_writes(b) == w0 and b.rec()[1] == 0)
+    check('planned relaunch after healthy (#150): one flag write, state 2 (the next boot is no crash strike)', flag_writes(b) == w0 + 1 and b.rec()[1] == 2)
     b = Boot({}); b.present(300, ms=30000, mapgen=2)
     kx_run(b, 'telem_kexec')                                                            # the crash catcher / emergency 'E' 'X' relaunch
     cr = b.disk(); cr[GOOD] = b'GOODXBE'

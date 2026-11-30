@@ -69,12 +69,30 @@ def fallback_problem(new_crc, good_crc, banned, why=None, good_tag=None, new_tag
     if why: return '%s is %s: the fallback must be a known build (builds/<tag>.xbe with its .json); run set_good first' % (who, why)
     return None
 
+def image_range_problem(xbe_path):
+    """#150: None when the build's image fits the range proven on hardware, else why not. The build tool's sidecar (<xbe>.json, next to
+    the .xbe) holds image_end and hw_checked_image_end; an image past the checked end has unverified pages (11-30: t140b, image_end
+    0x46A000 over 0x425000, was deployed as the first step of a PTE job and the console crash-looped). Fail closed: a sidecar that
+    cannot say is a refusal too. The caller's explicit `image_range_proof` argument skips this (the run that obtains the proof)."""
+    side = os.path.splitext(xbe_path)[0] + '.json'; name = os.path.basename(side)
+    try:
+        with open(side) as f: meta = json.load(f)
+        end, lim = [int(meta[k], 0) if isinstance(meta[k], str) else int(meta[k]) for k in ('image_end', 'hw_checked_image_end')]
+    except (OSError, ValueError, KeyError, TypeError):
+        return '%s is missing or has no image_end / hw_checked_image_end: cannot tell that the image lies in the range checked on hardware' % name
+    if end > lim:
+        return ('%s: image_end %#x is %d B past the hardware-checked end %#x: pages in that range were never proven on the console; deploy only with '
+                'image_range_proof (the PTE job)' % (name, end, end - lim, lim))
+    return None
+
+
 def parse_boot_flg(b):
-    """D:\\h720boot.flg -> {state, cur, bad, ...}; torn / foreign contents say so"""
+    """D:\\h720boot.flg -> {state, cur, bad, ...}; torn / foreign contents say so. 88 B = the record before #150, 92 B adds strikes"""
     if len(b) < 88: return {'raw_len': len(b), 'note': 'short (%d B of 88): torn or not a boot record' % len(b), 'hex': b.hex()}
     magic, state, cur, bad = struct.unpack_from('<II40s40s', b, 0)
     s = lambda x: x.split(b'\0')[0].decode('latin-1')
     out = {'magic_ok': magic == BG_MAGIC, 'state': state, 'state_text': BG_STATES.get(state, 'unknown'), 'attempt': s(cur), 'known_bad': s(bad)}
+    if len(b) >= 92: out['strikes'] = struct.unpack_from('<I', b, 88)[0]
     if magic != BG_MAGIC: out['hex'] = b[:88].hex()
     return out
 
