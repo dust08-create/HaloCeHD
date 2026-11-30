@@ -1,6 +1,6 @@
 //! fragcheck (was `tools/ctx/fragcheck.py`): the read-only fragmentation gate between two committed trees. On the
-//! code map index (`codemap::index`) of each side it reports a new function whose normalized body equals another's
-//! (FAIL `exact_duplicate`), a new helper whose name stem or purpose group matches an existing one (WARN
+//! code map index (`codemap::index`) of each side it reports (an identical body is the `dup` integ check's, #115) a
+//! new helper whose name stem or purpose group matches an existing one (WARN
 //! `helper_reimplementation`), a new or grown static buffer / allocation / render target (WARN `new_resource`; FAIL
 //! above 64 KB unless newly added docs text names it), a GPU push or report outside a `gown_begin/end` region of
 //! src/gpu_own.c or a raw report (FAIL `gpu_own`), and a module whose files changed while its living doc did not
@@ -190,39 +190,6 @@ fn body_hash(s: &Sym) -> String {
         let _ = write!(o, "{b:02x}");
         o
     })
-}
-
-/// `param_types(s)`: 'u32 a, u32 b' -> 'u32,u32'; None when the signature has no parentheses.
-fn param_types(s: &Sym) -> Option<String> {
-    let sig = &s.signature;
-    let (open, close) = (sig.find('(')?, sig.rfind(')')?);
-    if close < open + 1 {
-        // Python slices an empty / reversed range to ''
-        return Some(String::new());
-    }
-    let inner = &sig[open + 1..close];
-    if py::strip(inner).is_empty() {
-        return Some(String::new());
-    }
-    let tail = re!(r"\s*\b\w+\s*$");
-    Some(
-        inner
-            .split(',')
-            .map(|p| {
-                let p = py::strip(p);
-                let t = tail.replace(p, "").replace(' ', "");
-                if t.is_empty() { p.to_owned() } else { t }
-            })
-            .collect::<Vec<_>>()
-            .join(","),
-    )
-}
-
-fn same_params(a: &Sym, b: &Sym) -> bool {
-    match (param_types(a), param_types(b)) {
-        (Some(x), Some(y)) => x == y,
-        _ => true,
-    }
 }
 
 /// `new_items(base, head, key)`: the head items a multiset subtraction of the base leaves, in head order.
@@ -450,10 +417,6 @@ pub fn compare(base: &Index, head: &Index, notes: &[(String, usize, String)], ex
     let funcs: Vec<&Sym> = head.symbols.iter().filter(|s| s.kind == Kind::Func).collect();
     let fh: Vec<String> = funcs.iter().map(|s| body_hash(s)).collect();
     let oh: Vec<String> = old.iter().map(|s| body_hash(s)).collect();
-    let mut hashes: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (i, h) in fh.iter().enumerate() {
-        hashes.entry(h.as_str()).or_default().push(i);
-    }
     // new_items over head indices (head order, object identity kept)
     let new_by = |key: &dyn Fn(&Sym, &str) -> String| -> Vec<usize> {
         let mut remaining: HashMap<String, usize> = HashMap::new();
@@ -470,24 +433,6 @@ pub fn compare(base: &Index, head: &Index, notes: &[(String, usize, String)], ex
         out
     };
     let id_key = |s: &Sym| format!("{}\u{0}{}\u{0}{}", s.file, s.name, s.flavour);
-    for i in new_by(&|s, h| format!("{}\u{0}{h}", id_key(s))) {
-        let s = funcs[i];
-        let peer = hashes[fh[i].as_str()].iter().map(|&j| funcs[j]).find(|p| {
-            !std::ptr::eq(*p, s) && (p.file.as_str(), p.name.as_str()) != (s.file.as_str(), s.name.as_str()) && same_params(p, s)
-        });
-        if let Some(p) = peer {
-            findings.push(Finding {
-                level: "FAIL",
-                rule: "exact_duplicate",
-                file: s.file.clone(),
-                line: s.line,
-                name: s.name.clone(),
-                message: "same normalized body hash".into(),
-                existing: peer_of(p),
-                size_bytes: None,
-            });
-        }
-    }
     let old_ids: BTreeSet<String> = old.iter().map(|o| id_key(o)).collect();
     let existing: Vec<&Sym> = funcs.iter().filter(|s| old_ids.contains(&id_key(s))).copied().collect();
     let ex_stem: Vec<String> = existing.iter().map(|p| stem(&p.name)).collect();
@@ -785,37 +730,6 @@ mod tests {
         let before = list();
         assert_eq!(r.run().status(), "OK");
         assert_eq!(before, list());
-    }
-
-    #[test]
-    fn duplicates_fail_across_comments_spacing_and_long_bodies() {
-        let mut r = Repo::new("dup");
-        let long: Vec<String> = (0..150).map(|i| format!("x += {i};")).collect();
-        let long = long.join(" ");
-        r.rebase(format!("{SOURCE}int old_long(int x) {{ {long} return x; }}\n"));
-        r.change(&format!("int new_plus(int x) {{ /* copy */ return x+1; }}\nint new_long(int x) {{ {long} return x; }}\n"));
-        let o = r.run();
-        assert_eq!(o.code(), 2);
-        let names: BTreeSet<&str> = rule(&o, "exact_duplicate").iter().map(|f| f.name.as_str()).collect();
-        assert_eq!(names, BTreeSet::from(["new_plus", "new_long"]));
-        // a changed existing function can introduce a duplicate
-        let r = Repo::new("dup2");
-        r.put("src/core.c", &SOURCE.replace("x < 0 ? 0 : x", "x + 1"));
-        r.commit();
-        assert_ne!(rule(&r.run(), "exact_duplicate"), NONE);
-    }
-
-    #[test]
-    fn literals_stay_distinct_and_old_duplicates_are_not_repeated() {
-        let mut r = Repo::new("lit");
-        r.change("int first(void) { return consume(\"hello world\"); }\nint second(void) { return consume(\"helloworld\"); }\n");
-        assert_eq!(r.run().status(), "OK");
-        r.change("int first(void) { return consume(\"hello world\"); }\nint second(void) { return consume(\"hello world\"); }\n");
-        assert_eq!(r.run().code(), 2);
-        r.rebase(format!("{SOURCE}int copied(int x) {{ return x + 1; }}\n"));
-        r.put("src/core.c", &format!("\n\n/* Shift only. */\n{}", r.source));
-        r.commit();
-        assert_eq!(r.run().status(), "OK");
     }
 
     #[test]
