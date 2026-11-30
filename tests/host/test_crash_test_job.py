@@ -1,0 +1,86 @@
+"""#160: tools/measure/crash_test_job.py. The real poll (wait_back), the real hang verdict, the real hw latch (set_latch / latched /
+console_up code in tools/hw.py on a scratch agent dir) and the real deploy_safety.parse_boot_flg run; only the console's answer (the
+ping callable and the get transfer) is supplied, because there is no console here. A silent console must leave the latch SET and
+never call console_up; the recovery step must write the file and parse it."""
+import os
+import struct
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools')); sys.path.insert(0, str(ROOT / 'tools' / 'measure'))
+import hw
+import deploy_safety as DS
+import crash_test_job as C
+
+
+class Clock:
+    def __init__(self): self.t = 0.0
+    def now(self): return self.t
+    def sleep(self, s): self.t += s
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix='ctj_'); self.ag = os.path.join(self.d, 'agent'); os.makedirs(self.ag)
+        self.mod = os.path.join(self.d, 'mod'); os.makedirs(self.mod)
+        self.saved = (hw.AG, hw.OWNER, os.environ.get('HW_DATA_DIR'))
+        hw.AG, hw.OWNER = self.ag, 'pm'; os.environ['HW_DATA_DIR'] = self.mod
+
+    def tearDown(self):
+        hw.AG, hw.OWNER = self.saved[0], self.saved[1]
+        if self.saved[2] is None: os.environ.pop('HW_DATA_DIR', None)
+        else: os.environ['HW_DATA_DIR'] = self.saved[2]
+
+    def test_answer_returns_build(self):
+        c = Clock(); n = [0]
+        def ping():
+            n[0] += 1
+            if n[0] < 3: raise hw.HwError('ping: no reply')
+            return 't160a'
+        r = C.wait_back(ping, 240, 10, c.sleep, c.now)
+        self.assertEqual(r['back'], 't160a'); self.assertEqual(len(r['errors']), 2)
+
+    def test_silence_is_hang_and_latch_stays(self):
+        c = Clock(); calls = []
+        def ping(): calls.append(1); raise hw.HwError('ping: no reply')
+        with mock.patch.object(hw, 'console_up', side_effect=AssertionError('the job must never clear the latch')) as cu:
+            r = C.wait_back(ping, 240, 10, c.sleep, c.now)
+            self.assertIsNone(r['back']); self.assertEqual(len(calls), 24)
+            self.assertIsNone(hw.latched())
+            self.assertEqual(C.hang(r), C.EXIT_HANG)               # the real verdict -> the real hw.set_latch
+            cu.assert_not_called()
+        rec = hw.latched()
+        self.assertIsNotNone(rec); self.assertIn('hang', rec['reason'])
+        with self.assertRaises(hw.ConsoleDown): hw.acquire('pm', task='x')      # and the latch really blocks the next job
+        self.assertEqual(C.hang(r), C.EXIT_HANG); self.assertEqual(hw.latched()['id'], rec['id'])   # a second verdict keeps the first record
+
+    def test_agent_latch_ends_wait_and_is_kept(self):
+        c = Clock()
+        with self.assertRaises(hw.ConsoleDown):
+            try: hw.set_latch('agent guard: hard lock')
+            except hw.ConsoleDown: raise
+        rec = hw.latched()
+        def ping(): hw.acquire('pm', task='p')                     # the real refusal a latched console gives
+        r = C.wait_back(ping, 240, 10, c.sleep, c.now)
+        self.assertTrue(r.get('latched')); self.assertLessEqual(r['seconds'], 10)
+        self.assertEqual(C.hang(r), C.EXIT_HANG)
+        self.assertEqual(hw.latched()['id'], rec['id']); self.assertEqual(hw.latched()['reason'], 'agent guard: hard lock')
+
+    def test_recovery_writes_and_parses_boot_record(self):
+        body = struct.pack('<II40s40sI', DS.BG_MAGIC, 3, b'dev.xbe|t160a', b'', 1)
+        def get(name, local):
+            self.assertEqual(name, 'h720boot.flg')
+            _, here = hw._local(local); os.makedirs(os.path.dirname(here), exist_ok=True)
+            with open(here, 'wb') as f: f.write(body)
+        rec = C.fetch_boot_flg(get, 't160a_after_hang')
+        self.assertTrue(rec['magic_ok']); self.assertEqual(rec['state'], 3); self.assertEqual(rec['strikes'], 1)
+        self.assertEqual(rec['attempt'], 'dev.xbe|t160a')
+        self.assertTrue(os.path.isfile(os.path.join(self.mod, 'telemetry', 'console', 't160a_after_hang.flg')))
+        with self.assertRaises(ValueError): C.fetch_boot_flg(get, '../x')
+
+
+if __name__ == '__main__': unittest.main()
