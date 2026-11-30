@@ -140,7 +140,7 @@ def main(argv=None):
         print('mem64_job: ATTENDED RUN ONLY (a mem64 boot can lock the console): pass --attended with the owner present', file=sys.stderr); return 2
     import hw, geaa_accept_job as GA
     rel = 'mod/telemetry/mem64/%s_%s' % (a.tag or a.build, time.strftime('%Y%m%d-%H%M%S'))
-    out_dir = os.path.join(MOD, *rel.split('/')[1:]); os.makedirs(out_dir, exist_ok=True)
+    out_dir = os.path.join((os.environ.get('HW_DATA_DIR') or MOD), *rel.split('/')[1:]); os.makedirs(out_dir, exist_ok=True)
     tok = hw.acquire('pm', task='107 mem64', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
     os.environ['HW_OWNER'], os.environ['HW_TOKEN'] = 'pm', t; hw.OWNER, hw.TOKEN = 'pm', t
     top = {'build': a.build, 'kb': a.kb, 'fbkb': a.fbkb, 'time': time.strftime('%Y-%m-%d %H:%M:%S'), 'scenes': {}}
