@@ -115,7 +115,7 @@ void hg_boot(const u8 *ini, const char *tag, u32 reset)
     if (bg_eq(bg_r.bad, bg_me)) {
         if (!mine && fx_open(bg_good, sizeof bg_good - 1u, &h, 0x80100000u, 1, 0x60, 0x80) >= 0) { fx_close(h); good = 1; }
         if (good) {
-            bg_r.state = 0; bg_r.cur[0] = 0; bg_r.strikes = 0; bg_st = 3;
+            bg_r.state = 0; bg_r.cur[0] = 0; bg_st = 3;
             if (bg_write()) bg_launch("good.xbe");
             goto arm;                                                         /* (not written / returned: boot on, unguarded) */
         }
@@ -138,7 +138,7 @@ void hg_tick(void)
 /* asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread) */
 void hg_planned(void)
 {
-    if (bg_on != 1u && bg_on != 2u) return;                                   /* no attempt of mine on record. After healthy too (#150): state 2 tells the next boot this was no crash */
+    if (bg_on - 1u > 1u) return;                                   /* no attempt of mine on record. After healthy too (#150): state 2 tells the next boot this was no crash */
     bg_on = 3; bg_r.state = BG_PLANNED; bg_r.strikes = 0; bg_write();
 }
 /* KDPC DeferredRoutine (DISPATCH level), once a second */
