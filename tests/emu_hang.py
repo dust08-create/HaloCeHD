@@ -8,7 +8,7 @@ the same; task 096: a planned relaunch (PC 'X' / cmd 5, through the real asm sit
 relaunch (telem_kexec alone) still falls back, Halo's core_load goes through the counting hook; another
 image's pending attempt (test.xbe) or a new tag is a fresh attempt; boot_guard=0 / D: unusable / unwritable -> no guard, no launch.
 #150: after healthy only a crash-marked end (hg_crashed, called by the crash catcher before its relaunch) takes a strike, 2 in a row = bad, good.xbe too (-> dashboard); power-off / exit takes none.
-Watchdog (hg_dpc_entry called directly): fires only after hang_s seconds without a heartbeat; no beat yet / beat advancing -> never;
+Watchdog (hg_dpc_entry called directly): fires only after hang_s seconds without a heartbeat; beat advancing -> never; #160: before the first Present it counts from arm time and fires after hang_s x12 (120 s), holds do not extend it;
 hg_hold / fx_busy / core_save / core_load / precache bytes -> the HG_HOLDX longer limit; hang_s=0 -> off; fire = the catcher's record
 (telem: 'HANG', the KBC page format) then the reset address; timer armed at boot with a 1 s period, cancelled by hg_stop.
 usage: emu_hang.py build.xbe build.map"""
@@ -280,7 +280,24 @@ print('== watchdog: suspend rules')
 b = Boot({}); W = b.S; E = b.E
 def st(): return 'RESET' in b.calls
 b.dpc(30)
-check('no heartbeat yet (before the first Present: Halo init, ui.map load): never fires', not st())
+check('no heartbeat yet (before the first Present: Halo init, ui.map load): not within 30 s', not st())
+pp = Boot({}); pp.dpc(119)
+check('#160 pre-Present stall (hg_beat == 0), 119 s from arm: not yet (limit hang_s x12 = 120 s)', 'RESET' not in pp.calls, pp.calls[-3:])
+pp.dpc(1)
+check('#160 pre-Present stall: 120 s from arm fires once (the existing reset path, hg_fired 1)', 'RESET' in pp.calls and pp.u32('OCC_hg_fired') == 1, pp.calls[-3:])
+pp = Boot({}); pp.E.w32(pp.S['OCC_hg_hold'], 1); pp.E.w32(pp.S['OCC_fx_busy'], 1); pp.dpc(119)
+ok119 = 'RESET' not in pp.calls; pp.dpc(1)
+check('#160 pre-Present with hg_hold + fx_busy set: still the 120 s limit (holds do not extend it)', ok119 and 'RESET' in pp.calls, pp.calls[-3:])
+pp = Boot({}); pp.dpc(100); pp.present(1); pp.dpc(10)
+ok10 = 'RESET' not in pp.calls; pp.dpc(1)
+check('#160 the first Present at 100 s ends the pre-Present count: the idle restarts and the normal 10 s limit applies from there', ok10 and 'RESET' in pp.calls, pp.calls[-3:])
+pp = Boot({}, ini=b'hang_s=3\r\n'); pp.dpc(35)
+ok35 = 'RESET' not in pp.calls; pp.dpc(1)
+check('#160 hang_s=3: the pre-Present limit scales (36 s)', ok35 and 'RESET' in pp.calls)
+pp = Boot({}, ini=b'hang_s=0\r\n'); pp.dpc(500)
+check('#160 hang_s=0: pre-Present stall never fires (watchdog off)', 'RESET' not in pp.calls)
+pp = Boot({}); pp.dpc(60); n0 = pp.u32('OCC_hg_idle')
+check('#160 the idle count runs from arm time with beat 0 (hg_idle == 60 after 60 DPCs)', n0 == 60, n0)
 b.present(1); b.dpc(9)
 check('9 s without a Present: not yet', not st())
 b.present(1); b.dpc(9); b.present(1); b.dpc(9)
