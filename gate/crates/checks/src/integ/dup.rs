@@ -15,10 +15,21 @@ use codemap::index::{Index, Kind, Sym};
 use codemap::reports::normalized_body;
 use sha2::{Digest, Sha256};
 
-use super::{Ctx, Outcome};
+use super::{Ctx, Outcome, dead};
 
 /// The check's name (its baseline file and its row).
 pub const NAME: &str = "dup";
+
+/// The object-byte half (#121) judges against its own baseline, `tests/integ_dupbin_baseline.txt`: the source-level
+/// baseline already exists at the merge base, and a baseline never grows, so a second class of rows needs a file of its
+/// own (a new file is a first write). Same check, same row, one `dup` finding list to read.
+pub const BIN_NAME: &str = "dupbin";
+
+/// Smallest function (bytes of its `.text.<name>` section) the object-byte half compares. Measured on main (#121,
+/// release analysis objects, relocations zeroed): the equal-byte groups are 1, 5 and 12 bytes (`ret`, a one-load getter, an
+/// unlink of another list: same bytes, other data) and then 15, 18, 22 and 63; 14 drops the stubs and keeps every group
+/// that is code.
+pub const MIN_FN: usize = 14;
 
 /// Smallest normalised body (bytes of `normalized_body`, braces included) that is compared. 20 skips `{ }`,
 /// `{ return 0 ; }` and one-token getters but keeps a one-line `min` / `max` / clamp (25-30); measured on main (#115),
@@ -59,29 +70,105 @@ fn hash(s: &Sym) -> Option<[u8; 32]> {
     (body.len() >= MIN_BODY).then(|| Sha256::digest(format!("{}\n{body}", param_types(&s.signature)).as_bytes()).into())
 }
 
-/// All findings, key to reason: one per group of two or more distinct members with the same body.
-fn findings(ix: &Index) -> BTreeMap<String, String> {
+/// All findings, key to reason: one per group of two or more distinct members with the same body; and the function
+/// names of each group (what the object-byte half leaves out: the same code is reported once).
+fn findings(ix: &Index) -> (BTreeMap<String, String>, Vec<BTreeSet<String>>) {
     let mut groups: BTreeMap<[u8; 32], BTreeSet<String>> = BTreeMap::new();
     for s in ix.symbols.iter().filter(|s| s.kind != Kind::Py) {
         if let Some(h) = hash(s) {
             groups.entry(h).or_default().insert(format!("{}:{}", s.file, s.name));
         }
     }
-    groups
+    let dups: Vec<([u8; 32], BTreeSet<String>)> = groups.into_iter().filter(|(_, m)| m.len() > 1).collect();
+    let names = dups.iter().map(|(_, m)| m.iter().map(|k| k.rsplit_once(':').map_or(k.as_str(), |x| x.1).to_owned()).collect()).collect();
+    let rows = dups
         .into_iter()
-        .filter(|(_, m)| m.len() > 1)
         .map(|(h, m)| {
             let why = format!("{} copies of one body: share it (grandfathered, #115)", m.len());
             (format!("dup {:02x}{:02x}{:02x}{:02x} {}", h[0], h[1], h[2], h[3], m.into_iter().collect::<Vec<_>>().join(",")), why)
         })
-        .collect()
+        .collect();
+    (rows, names)
+}
+
+fn bin_header() -> String {
+    format!(
+        "duplicate function bytes (#121, D-arch-18 check 2, #56): `dupbin <name>,<name>,...` is a group of functions whose compiled bytes are identical in the analysis objects (relocations zeroed, string and float constants kept, at least {MIN_FN} bytes), in a pair the source-level `dup` does not already name.\n\
+Share the code (one copy, the others call it), then delete the row. A baseline only shrinks."
+    )
+}
+
+/// One flavour's `hash bytes name` lines: hash to (bytes, names), the groups of two or more distinct names only.
+fn bin_groups(text: &str) -> Result<BTreeMap<String, (usize, BTreeSet<String>)>, String> {
+    let mut by: BTreeMap<String, (usize, BTreeSet<String>)> = BTreeMap::new();
+    for l in text.lines().filter(|l| !l.trim().is_empty()) {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        let [h, n, name] = f[..] else { return Err(format!("bad line {l:?}: want `hash bytes name`")) };
+        let n: usize = n.parse().map_err(|_| format!("bad size in {l:?}"))?;
+        if n >= MIN_FN {
+            by.entry(h.to_owned()).or_insert((n, BTreeSet::new())).1.insert(name.to_owned());
+        }
+    }
+    by.retain(|_, (_, m)| m.len() > 1);
+    Ok(by)
+}
+
+/// The object-byte findings of the three `builds/analysis/<flavour>.fnhash.txt` lists, key to reason; `Ok(None)` when
+/// none exists (the analysis rows did not run). A group whose names all belong to one source-level group is left out.
+fn bin_findings(root: &std::path::Path, covered: &[BTreeSet<String>]) -> Result<Option<BTreeMap<String, String>>, String> {
+    let mut groups: BTreeMap<BTreeSet<String>, (usize, Vec<&str>)> = BTreeMap::new();
+    let mut missing = Vec::new();
+    for f in dead::FLAVOURS {
+        let p = root.join(dead::ANALYSIS_DIR).join(format!("{f}.fnhash.txt"));
+        match std::fs::read_to_string(&p) {
+            Ok(t) => {
+                for (_, (n, names)) in bin_groups(&t).map_err(|e| format!("{}: {e}", p.display()))? {
+                    groups.entry(names).or_insert((n, Vec::new())).1.push(f);
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => missing.push(f),
+            Err(e) => return Err(format!("{}: {e}", p.display())),
+        }
+    }
+    match missing.len() {
+        0 => {}
+        n if n == dead::FLAVOURS.len() => return Ok(None),
+        _ => return Err(format!("{}: no fnhash list for {} (the analysis row did not run)", dead::ANALYSIS_DIR, missing.join(", "))),
+    }
+    Ok(Some(
+        groups
+            .into_iter()
+            .filter(|(names, _)| !covered.iter().any(|c| names.is_subset(c)))
+            .map(|(names, (n, fl))| {
+                let why = format!("{} functions of {n} identical bytes in {}: share it (grandfathered, #121)", names.len(), fl.join(","));
+                (format!("{BIN_NAME} {}", names.into_iter().collect::<Vec<_>>().join(",")), why)
+            })
+            .collect(),
+    ))
 }
 
 /// Judges the duplicates of the tree against the baseline.
 #[must_use]
 pub fn run(ctx: &Ctx) -> Outcome {
     match ctx.index() {
-        Ok(ix) => ctx.judge_set(NAME, &header(), &findings(ix)),
+        Ok(ix) => {
+            let (rows, covered) = findings(ix);
+            let src = ctx.judge_set(NAME, &header(), &rows);
+            let bin = match bin_findings(ctx.root(), &covered) {
+                Ok(Some(b)) => ctx.judge_set(BIN_NAME, &bin_header(), &b),
+                Ok(None) => Outcome::Pass("dupbin not judged: no analysis lists (the analysis rows did not run)".to_owned()),
+                Err(e) => Outcome::Fail(vec![e]),
+            };
+            match (src, bin) {
+                (Outcome::Pass(a), Outcome::Pass(b)) => Outcome::Pass(format!("{a}; {b}")),
+                (Outcome::Fail(mut a), Outcome::Fail(b)) => {
+                    a.extend(b);
+                    Outcome::Fail(a)
+                }
+                (Outcome::Fail(a), _) | (_, Outcome::Fail(a)) => Outcome::Fail(a),
+                (o, _) => o,
+            }
+        }
         Err(e) => Outcome::Fail(vec![format!("code map index: {e}")]),
     }
 }
@@ -221,5 +308,92 @@ mod tests {
         t.put("src/x.asm", &format!("la:\n{body}lb:\n{body}"));
         let Outcome::Fail(f) = judge(&t) else { panic!("duplicate asm labels must FAIL") };
         assert!(f.iter().any(|m| m.contains("src/x.asm:la,src/x.asm:lb")), "{f:?}");
+    }
+
+    /// The `fnhash` lists of a tree built from real objects: `src` compiled with the build's flags, the same list
+    /// written for the three flavours (the analysis row writes one per flavour).
+    fn put_hashes(t: &Tmp, tag: &str, src: &str) {
+        let dir = std::env::temp_dir().join(format!("dupbin-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("t.c"), src).unwrap();
+        let tc = build::cmod::Toolchain::from_env();
+        let out = Command::new(&tc.cc)
+            .args(tc.cflags(None))
+            .args(["-ffunction-sections", "-fno-inline", "-fno-ipa-icf", "-fno-ipa-cp", "-c"])
+            .arg(dir.join("t.c"))
+            .arg("-o")
+            .arg(dir.join("t.o"))
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let lines = build::elfhash::dir_hashes(&dir.to_string_lossy()).unwrap().join("\n");
+        let _ = std::fs::remove_dir_all(&dir);
+        for f in dead::FLAVOURS {
+            t.put(&format!("builds/analysis/{f}.fnhash.txt"), &format!("{lines}\n"));
+        }
+    }
+
+    fn bin_rows(t: &Tmp) -> Vec<String> {
+        let b = std::fs::read_to_string(t.0.join("tests/integ_dupbin_baseline.txt")).unwrap();
+        b.lines().filter(|l| !l.starts_with('#')).map(str::to_owned).collect()
+    }
+
+    /// Two functions of other source and the same bytes (calls to other targets), and an odd one out.
+    const CALLS: &str = "extern int foo(int); extern int bar(int);\n\
+        int a_one(int x) { int y = foo(x + 1); return y * 3 + x + 5; }\n\
+        int b_two(int x) { int y = bar(x + 1); return y * 3 + x + 5; }\n\
+        int c_odd(int x) { int y = foo(x + 1); return y * 9 + x + 5; }\n";
+
+    #[test]
+    fn same_object_bytes_are_a_finding_baselined_and_gone_when_fixed() {
+        let t = Tmp::new("dupbin-obj");
+        git(&t, &["init", "-q"]);
+        t.put("src/core.c", CALLS);
+        t.put("tests/.keep", "");
+        put_hashes(&t, "a", CALLS);
+        let Outcome::Pass(_) = run(&Ctx::new(&t.0, "HEAD", true)) else { panic!("first write") };
+        let r = bin_rows(&t);
+        assert_eq!(r.len(), 1, "{r:?}");
+        assert!(r[0].starts_with("dupbin a_one,b_two\t"), "{r:?}");
+        assert!(r[0].contains("in release,telem,ptagent"), "{r:?}");
+        git(&t, &["add", "-A"]);
+        git(&t, &["commit", "-q", "-m", "base"]);
+        assert!(matches!(judge(&t), Outcome::Pass(_)));
+        // a third copy is a new key
+        let more = format!("{CALLS}int d_three(int x) {{ int y = foo(x + 1); return y * 3 + x + 5; }}\n");
+        put_hashes(&t, "b", &more);
+        let Outcome::Fail(f) = judge(&t) else { panic!("a bigger group is a new key") };
+        assert!(f.iter().any(|m| m.contains("new key dupbin a_one,b_two,d_three")), "{f:?}");
+        // fixed: the row is stale until deleted
+        put_hashes(&t, "c", "int a_one(int x) { return x; }\n");
+        let Outcome::Fail(f) = judge(&t) else { panic!("a fixed duplicate leaves a stale key") };
+        assert!(f.iter().any(|m| m.contains("stale key dupbin a_one,b_two")), "{f:?}");
+    }
+
+    #[test]
+    fn a_pair_the_source_check_names_is_reported_once_and_stubs_are_skipped() {
+        let l = long();
+        let body = format!(
+            "int a(int x) {{ {l} return x; }}\nint b(int x) {{ {l} return x; }}\nint s1(void) {{ return 7; }}\nint s2(void) {{ return 7; }}\n"
+        );
+        let t = Tmp::new("dupbin-cover");
+        git(&t, &["init", "-q"]);
+        t.put("src/core.c", &body);
+        t.put("tests/.keep", "");
+        put_hashes(&t, "d", &body);
+        let Outcome::Pass(_) = run(&Ctx::new(&t.0, "HEAD", true)) else { panic!("first write") };
+        assert_eq!(rows(&t).len(), 1, "the source-level group");
+        assert!(!t.0.join("tests/integ_dupbin_baseline.txt").exists() || bin_rows(&t).is_empty(), "{:?}", bin_rows(&t));
+    }
+
+    #[test]
+    fn no_analysis_lists_leaves_the_object_half_unjudged_and_a_partial_set_fails() {
+        let t = repo("dupbin-none", OLD);
+        let Outcome::Pass(n) = judge(&t) else { panic!("no lists is not a failure") };
+        assert!(n.contains("dupbin not judged"), "{n}");
+        t.put("builds/analysis/release.fnhash.txt", "0123456789abcdef 20 f\n");
+        let Outcome::Fail(f) = judge(&t) else { panic!("some lists but not all must FAIL") };
+        assert!(f.iter().any(|m| m.contains("no fnhash list for telem, ptagent")), "{f:?}");
     }
 }
