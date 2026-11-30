@@ -624,12 +624,14 @@ fn codemap_row(o: &codemap::check::Outcome, secs: f64, logdir: &Path) -> Row {
     let text = o.lines.join("\n");
     let _ = std::fs::write(logdir.join("codemap.log"), format!("{text}\n"));
     let first = o.lines.first().map_or("(no output)", String::as_str);
-    let (verdict, note) = if !o.ok {
+    let (verdict, note) = if o.regenerated > 0 {
+        // the committed code map was stale: fixed in place, but what is committed is what merges, so this run FAILs
+        println!("{text}");
+        (Verdict::Fail, format!("regenerated {} derived file(s): commit docs/codemap and rerun", o.regenerated))
+    } else if !o.ok {
         println!("{text}");
         let fix = o.lines.iter().find(|l| l.starts_with("fix:")).map_or(String::new(), |f| format!(" | {f}"));
         (Verdict::Fail, format!("{first}{fix}"))
-    } else if o.regenerated > 0 {
-        (Verdict::Pass, format!("line-number drift only: regenerated {} derived file(s) in this checkout, commit them", o.regenerated))
     } else {
         (Verdict::Pass, first.to_owned())
     };
@@ -773,7 +775,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     let ok = report(&mut rows, o, t0, lock.waited, &logdir);
     if regenerated > 0 {
         println!(
-            "gate: the code map was regenerated in {} ({regenerated} file(s)); this run passed on them: git add docs/codemap and commit before handing back",
+            "gate: FAIL the committed code map was stale; regenerated {regenerated} file(s) in {}: git add docs/codemap, commit, rerun",
             root.display()
         );
     }
@@ -840,6 +842,22 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #74: a drift-only code map is regenerated in place but the run FAILs (the committed tree is what merges).
+    #[test]
+    fn regenerated_drift_fails_the_run() {
+        let d = std::env::temp_dir().join(format!("gate-cm-row-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let drift = codemap::check::Outcome { ok: true, lines: vec!["codemap OK: x".into()], regenerated: 3, ..Default::default() };
+        let row = codemap_row(&drift, 1.0, &d);
+        assert_eq!(row.verdict, Verdict::Fail);
+        assert_eq!(row.note, "regenerated 3 derived file(s): commit docs/codemap and rerun");
+        let clean = codemap::check::Outcome { ok: true, lines: vec!["codemap OK: x".into()], ..Default::default() };
+        assert_eq!(codemap_row(&clean, 1.0, &d).verdict, Verdict::Pass);
+        let o = Opts { base: "a".into(), head: "b".into(), jobs: 1, wall: 1, builds: false, fix_codemap: false };
+        assert!(!report(&mut [row], &o, Instant::now(), Duration::ZERO, &d), "the gate exits non-zero");
+        let _ = std::fs::remove_dir_all(d);
+    }
 
     #[test]
     fn options() {
