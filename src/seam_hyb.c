@@ -104,7 +104,7 @@ SE_NI u32 *semh_emit(u32 *vo, const struct semh_n *hn, float iR, const float *pa
     if (op && !hn->fmt) {                                     /* F2 open edge: n2 = its direction (the axis), d2 unused */
         float l;
         for (kk = 0; kk < 3u; kk++) n2v[kk] = qb[kk] - qa[kk];
-        l = se_dot3(n2v, n2v); l = l > 0.0f ? 1.0f / sse_sqrt(l) : 0.0f;
+        l = se_dot3(n2v, n2v); l = l > 1e-30f ? sse_rsqrt(l) : 0.0f;
         for (kk = 0; kk < 3u; kk++) n2v[kk] *= l;
         d2 = 0.0f;
     }
@@ -387,7 +387,7 @@ SEMK_CO u32 semk_build(struct sem_part *p)
             if (op) {                                                 /* open: n2 = the edge's direction (the axis), only face 1 counts */
                 float l;
                 for (k = 0; k < 3u; k++) n2[k] = q[1][k] - q[0][k];
-                l = se_dot3(n2, n2); l = l > 0.0f ? 1.0f / sse_sqrt(l) : 0.0f;
+                l = se_dot3(n2, n2); l = l > 1e-30f ? sse_rsqrt(l) : 0.0f;
                 for (k = 0; k < 3u; k++) n2[k] *= l;
                 d2 = 0.0f;
             }
