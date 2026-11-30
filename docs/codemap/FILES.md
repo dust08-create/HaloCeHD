@@ -308,7 +308,7 @@
   history, CrashlogTests
 - `tests/test_fr.py` (70 lines): Flight recorder PC envelope, rotation, viewer and console-down soak integration.
   packet, FlightRecorderTests
-- `tests/test_hw.py` (2289 lines): !/usr/bin/env python3
+- `tests/test_hw.py` (2329 lines): !/usr/bin/env python3
   _measure_latency, _slowed, quiet, mark_mock, tmpdir, MockAgent, readlog, reset_hw, cli, CrashHuntJobs, _race, _slow, _gate, Lease, Cli, Console, MenuPlan, Hw2, Launch164, Trap163Job, Latch, NonetGrace, AgentRetry, DryRun, _in, _flat
 - `tests/test_packet_runner.py` (160 lines): !/usr/bin/env python3
   check, Stub, serve, run, main
@@ -352,10 +352,10 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (4769 lines): !/usr/bin/env python3
-  _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, short, iso, sid, _end, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, mock_agent_dir, in_bridge_job, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top, _change, _compact, _rv, _ttl, _mine ...
-- `tools/hw_bridge.py` (429 lines): !/usr/bin/env python3
-  now, read, write, Bridge, handler, main
+- `tools/hw.py` (4824 lines): !/usr/bin/env python3
+  _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top, _change, _compact ...
+- `tools/hw_bridge.py` (518 lines): !/usr/bin/env python3
+  check_ref, _rm_readonly, now, read, write, Bridge, handler, main
 - `tools/occ_proxy.py` (520 lines): !/usr/bin/env python3
   shader_opaque, dec_normal, load_models, node_surfaces, odd_edges, tri_box_overlap, ray_hits, fib_dirs, solid_voxels, best_box, frames, verify_box, build, box_tris, zbuf, coverage, _quad, box_mesh, synthetic, run_set, main
 - `tools/occ_view.py` (72 lines): !/usr/bin/env python3
@@ -384,5 +384,5 @@
   parse, pct, summary, dump_windows, dump_events, jsummary, csv
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
-- `tools/xbox_agent.py` (1256 lines): !/usr/bin/env python3
+- `tools/xbox_agent.py` (1258 lines): !/usr/bin/env python3
   ppath, load_cfg, log, ip_bytes, local_ipv4s, prefix_len, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, c_deploy_ftp, c_restart, c_reload_config, upload, verify_upload, console_release, download_or_release, console_get1, console_probe, c_upload ...

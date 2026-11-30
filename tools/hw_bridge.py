@@ -13,6 +13,8 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import stat
 import subprocess
 import sys
 import threading
@@ -28,6 +30,19 @@ JOB_MARGIN_S = 60.0         # #71 S6: HW_JOB_SOFT = the hard end minus this (at 
 GROUP = dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == 'nt' else dict(start_new_session=True)   # a job is a tree kill_tree ends
 KILL_WAIT_S = 30.0          # a killed job that has not exited by then is reported and left; the queue goes on
 HOLD_MAX_S = 600.0          # the hold after a budget kill / an unclean start: past this, each next job is refused naming the queue
+REF = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,99}')    # #111: a job's "ref" = the name of a branch on origin
+GIT_S = 120.0               # a git call of the ref worktree (fetch, worktree add / remove)
+
+
+def check_ref(ref):
+    """#111: the job field "ref" must be a plain branch name (no sha, no revision syntax: only refs/heads/<ref> of origin is ever fetched)"""
+    if not isinstance(ref, str) or not REF.fullmatch(ref) or '..' in ref or '//' in ref or ref.endswith(('/', '.', '.lock')) or '/.' in ref or ref == 'HEAD':
+        raise ValueError('ref %r: must be the name of a branch on origin (letters, digits, . _ - /)' % (ref if isinstance(ref, str) else type(ref).__name__))
+    return ref
+
+
+def _rm_readonly(func, path, _exc):
+    os.chmod(path, stat.S_IWRITE); func(path)
 
 
 def now():
@@ -76,6 +91,18 @@ class Bridge:
                     start = datetime.fromisoformat(status['started']).timestamp() if status.get('started') else time.time()
                     secs = max(0.0, min(time.time() - start, float(b.get('cap_s') or 0)))
                     hw.log('job', 'end', {'job': status['id'], 'ticket': b['ticket']}, {'rc': None, 'bridge_restart': True}, seconds=round(secs, 1))
+        self.wt_root = self.agent / 'wt'                 # #111: scratch worktrees of jobs with a "ref"; one left by a dead bridge is dropped here
+        for path in (self.wt_root.iterdir() if self.wt_root.is_dir() else []):
+            self.drop_worktree(path)
+        try:                                             # no job runs at start, so every refs/jobs/* is a leftover (a crash between the fetch and the cleanup)
+            for line in self.git('for-each-ref', '--format=%(refname)', 'refs/jobs').stdout.split():
+                self.git('update-ref', '-d', line)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        try:
+            self.git('worktree', 'prune')                # unconditionally: an admin entry whose directory is gone (the dir deleted by hand, a crash) must not pile up
+        except (OSError, subprocess.SubprocessError):
+            pass                                         # (not a git checkout: only the tests' fake mod)
         # Recover a crash between claiming a file and publishing queued status.
         # A running job always has its status persisted before it is spawned.
         for path in self.old.glob('*.json'):
@@ -102,20 +129,71 @@ class Bridge:
         with self.lock, (self.agent / 'bridge.log').open('a', encoding='utf-8') as f:
             f.write(json.dumps(dict(time=now(), **data)) + '\n')
 
-    def script(self, name):
+    def script(self, name, root=None, defer=False):
+        """the allowlisted script `name` under `root` (the mirror, or a job's ref worktree). defer: the file need not exist yet (a ref job's script
+        is checked again, for real, in its worktree)"""
         if not isinstance(name, str) or '\\' in name:
             raise ValueError('script not allowed')
-        path = (self.mod / name).resolve()
-        measure = self.mod / 'tools' / 'measure'
+        root = Path(root) if root else self.mod
+        path = (root / name).resolve()
+        measure = root.resolve() / 'tools' / 'measure'
         allowed = name in ('tools/soak.py', 'tools/hw.py') or (
             name.startswith('tools/measure/') and path.parent == measure and path.suffix == '.py')
-        if not allowed or not path.is_file() or not path.is_relative_to(self.mod / 'tools'):
+        if not allowed or not (defer or path.is_file()) or not path.is_relative_to(root.resolve() / 'tools'):
             raise ValueError('script not allowed')
         return path
 
-    def validate(self, data, local=False):
+    # ---- #111: a job with "ref" runs from a scratch worktree of that origin branch; the PC mirror itself never changes
+    def git(self, *args):
+        return subprocess.run(['git', '-C', str(self.mod)] + list(args), capture_output=True, text=True, timeout=GIT_S)
+
+    def make_worktree(self, job, ref):
+        """a detached worktree of origin's branch `ref` at agent/wt/<job>, made from the mirror's .git. Refuses (ValueError) anything that is not a
+        branch on origin: a tag, a sha, a branch only the mirror has. The only things written to the mirror's repo are a private ref
+        refs/jobs/<job> and the worktree's admin entry, both removed by drop_worktree; HEAD, branches, origin/* and the files stay."""
+        check_ref(ref)
+        r = self.git('fetch', '--no-tags', 'origin', '+refs/heads/%s:refs/jobs/%s' % (ref, job))    # a private ref per job: the mirror's origin/* refs are not touched
+        if r.returncode:
+            raise ValueError('ref %s: no such branch on origin (tags, shas and local-only branches are refused): %s' % (ref, (r.stderr or r.stdout).strip()[-200:]))
+        wt = self.wt_root / job
+        if wt.exists():
+            raise ValueError('worktree %s already exists' % wt)
+        self.wt_root.mkdir(parents=True, exist_ok=True)
+        r = self.git('worktree', 'add', '--detach', str(wt), 'refs/jobs/' + job)
+        if r.returncode:
+            self.drop_worktree(wt)
+            raise ValueError('ref %s: worktree failed: %s' % (ref, (r.stderr or r.stdout).strip()[-200:]))
+        return wt
+
+    def drop_worktree(self, wt):
+        """remove a job's scratch worktree and its admin entry; never raises"""
+        try:
+            self.git('worktree', 'remove', '--force', str(wt))
+        except (OSError, subprocess.SubprocessError):
+            pass
+        if Path(wt).exists():
+            try:
+                shutil.rmtree(wt, onerror=_rm_readonly)
+            except OSError as e:
+                self.log(front='worktree', error='could not remove %s: %s' % (wt, e))
+        try:
+            self.git('worktree', 'prune')
+        except (OSError, subprocess.SubprocessError):
+            pass
+        try:
+            self.git('update-ref', '-d', 'refs/jobs/' + Path(wt).name)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    def validate(self, data, local=False, root=None):
         if not isinstance(data, dict):
             raise ValueError('JSON object required')
+        ref = data.get('ref')
+        if ref is not None:
+            if not local:
+                raise ValueError('ref is file-front-door only: a job that runs branch code on the PC is written to agent/jobs by the PM, never submitted over HTTP')
+            check_ref(ref)
+        defer = ref is not None and root is None            # (a ref job's files are in its worktree, made at run time)
         owner = data.get('owner')
         if not isinstance(owner, str) or not ID.fullmatch(owner) or (owner.casefold() == 'pm' and not local):
             raise ValueError('invalid owner (pm is file-front-door only)')
@@ -130,7 +208,7 @@ class Bridge:
                any(option.startswith(a.split('=', 1)[0]) for option in forbidden) for a in args):
             raise ValueError('owner/token/mailbox overrides are not allowed in args')
         script = data.get('script')
-        path = self.script(script)
+        path = self.script(script, root, defer)
         if script == 'tools/hw.py':
             base = args[:args.index('--')] if '--' in args else args
             sub, _, _ = hw.parse(base)
@@ -142,7 +220,7 @@ class Bridge:
                 nested = args[args.index('--') + 1]
                 if not nested.startswith('tools/measure/'):
                     raise ValueError('run requires an allowlisted measure script')
-                self.script(nested)
+                self.script(nested, root, defer)
         return path, args
 
     def env(self, owner):
@@ -151,11 +229,11 @@ class Bridge:
             env.pop(key, None)
         return env
 
-    def spawn(self, command, **kwargs):
+    def spawn(self, command, cwd=None, **kwargs):
         with self.lock:
             if self.stopping.is_set():
                 raise RuntimeError('bridge is stopping')
-            p = subprocess.Popen(command, cwd=self.mod, **kwargs)
+            p = subprocess.Popen(command, cwd=cwd or self.mod, **kwargs)
             self.processes.add(p)
             return p
 
@@ -276,12 +354,18 @@ class Bridge:
                 self.log(front='hold', event='released', job=job)
             data = read(self.old / (job + '.json'))
             path, args = self.validate(data, local=True)
+            wt = None
             try:
                 budget = hw.budget_gate(job, data)       # #71 (D-proc-88): the ticket's console minutes
                 hw.ticket_gate(budget['ticket'])         # #110 S8: a real, open issue (agent/open_tickets.txt, written by the PM)
+                if data.get('ref') is not None:          # #111: run from a scratch worktree of that origin branch, charged to the same ticket
+                    wt = self.make_worktree(job, data['ref'])
+                    path, args = self.validate(data, local=True, root=wt)
                 cap = budget['cap_s']                    # S3: the start line is a precondition (must: NotSent when it cannot be written)
                 hw.log('job', 'start', {'job': job, 'ticket': budget['ticket'], 'cap': cap}, budget, must=True)
-            except (hw.HwError, ValueError, OSError) as e:
+            except (hw.HwError, ValueError, OSError, subprocess.SubprocessError) as e:
+                if wt is not None:
+                    self.drop_worktree(wt)
                 hw.log('job', 'refused', {'job': job}, str(e))
                 status.update(state='failed', finished=now(), error=str(e), budget='refused')
                 write(self.status_path(job), status)
@@ -292,7 +376,10 @@ class Bridge:
         try:
             with (self.jobs / (job + '.log')).open('a', encoding='utf-8') as f:
                 env = dict(self.env(data['owner']), HW_JOB_ID=job, HW_JOB_END='%.3f' % end, HW_JOB_SOFT='%.3f' % soft)
-                p = self.spawn([sys.executable, str(path)] + args, env=env, stdout=f, stderr=subprocess.STDOUT, **GROUP)
+                if wt is not None:
+                    env['HW_DATA_DIR'] = str(self.mod)   # builds/ and telemetry/ are local-only: they stay in the mirror, the code comes from the branch
+                    f.write('ref %s: running from %s\n' % (data['ref'], wt)); f.flush()
+                p = self.spawn([sys.executable, str(path)] + args, cwd=wt, env=env, stdout=f, stderr=subprocess.STDOUT, **GROUP)
                 try:
                     rc = p.wait(timeout=cap)
                 except subprocess.TimeoutExpired:
@@ -308,6 +395,8 @@ class Bridge:
         finally:
             if p is not None:
                 self.forget(p)
+            if wt is not None:
+                self.drop_worktree(wt)
             status['finished'] = now()
             hw.log('job', 'end', {'job': job, 'ticket': budget['ticket']}, {'rc': status.get('rc')}, seconds=round(max(0.0, time.monotonic() - t0), 1))
             with self.lock:

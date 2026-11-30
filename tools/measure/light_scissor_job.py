@@ -94,7 +94,7 @@ def main(argv=None):
     if any(p not in scenes['paths'] for p in a.route.split(',')): ap.error('unknown route: %s' % a.route)
     import hw
     rel = 'mod/telemetry/light_scissor/%s_%s' % (a.tag or a.build, time.strftime('%Y%m%d-%H%M%S'))
-    out = os.path.join(MOD, *rel.split('/')[1:]); os.makedirs(out, exist_ok=True)
+    out = os.path.join((os.environ.get('HW_DATA_DIR') or MOD), *rel.split('/')[1:]); os.makedirs(out, exist_ok=True)
     tok = hw.acquire('pm', task='161 light scissor', ttl=3600); token = tok['token'] if isinstance(tok, dict) else hw.TOKEN
     os.environ['HW_OWNER'], os.environ['HW_TOKEN'] = 'pm', token; hw.OWNER, hw.TOKEN = 'pm', token
     try:

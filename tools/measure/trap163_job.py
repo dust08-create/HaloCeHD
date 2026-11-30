@@ -35,7 +35,7 @@ for a in sys.argv[2:]:
 CYCLES, MODE, MAP, SCENE, NEXT_VIA = int(ARGS['cycles']), ARGS['mode'], ARGS['map'], ARGS['scene'], ARGS['next_via']
 if MODE not in ('direct', 'handback', 'both', 'relaunch'): sys.exit('mode=direct|handback|both|relaunch')
 if NEXT_VIA not in ('pc', 'auto', 'menu'): sys.exit('next_via=pc|auto|menu')
-SP = os.path.join(MOD, 'telemetry', 'trap163_state.json')
+SP = os.path.join(hw.data_dir(), 'telemetry', 'trap163_state.json')
 os.makedirs(os.path.dirname(SP), exist_ok=True)
 T = {'token': None}
 

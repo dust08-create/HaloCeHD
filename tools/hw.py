@@ -11,6 +11,7 @@ Run from mod/ in the PC's Linux VM (stdlib only, Python 3.10). Every command pri
                           upload whose crc / byte count the console does not confirm; a failed deploy logs D:\\h720boot.flg. good_build = what
                           good.xbe is; set_good TAG = install a known build as the fallback; the default build must be a fresh build of main)
   python3 tools/hw.py --owner w5 --token T deploy_fault TAG [fault=tail|short]   (#86, hw-bridge jobs only: a damaged upload as D:\\fault_test.xbe that must be refused)
+  python3 tools/hw.py release_stale   (#111, bridge jobs only, no token: release a lease whose holder job ended, if that lease was taken by a job of this job's ticket)
   python3 tools/hw.py --owner w5 --token T to_game b30 [easy] [fresh=true] [via=auto|menu|pc]   any state -> the map, ticking
                           (task 164: via=auto everywhere = the real menus from the ui map / title, a PC load_map inside a level)
   python3 tools/hw.py --owner w5 --token T pause | resume       game_speed 0 / 1 (no menu); --start-pause: START menu
@@ -218,6 +219,10 @@ def nap(s): time.sleep(s * TS)
 def P(*a): return os.path.join(AG, *a)
 def lease_path(): return LEASE or P('hw_lease.json')
 def lease_dir(): return os.path.splitext(lease_path())[0] + '.d'
+def data_dir():
+    """#111: where the local-only data (builds/, telemetry/) lives. A job the bridge runs from a branch worktree (job field "ref") has the branch's code
+    but none of that data, so the bridge sets HW_DATA_DIR to the PC mirror; everything else reads it next to the code (MOD)."""
+    return os.environ.get('HW_DATA_DIR') or MOD
 def short(m): return (m or '').replace('/', '\\').split('\\')[-1].lower()
 def iso(t): return time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(t))
 def sid(tok): return hashlib.sha1(tok.encode()).hexdigest()[:8] if tok else None
@@ -341,6 +346,22 @@ def in_bridge_job(now=None):
     except (OSError, ValueError): return False
     if not (isinstance(st, dict) and st.get('state') == 'running'): return False
     _JOBOK[(AG, jid)] = now; return True
+
+
+def job_identity():
+    """#111: (job id, ticket) of the bridge job this process runs in, ticket None for an hk job; (None, None) outside a job"""
+    if not in_bridge_job(): return None, None
+    jid = os.environ['HW_JOB_ID']; m = TICKET_ID.match(jid)
+    return jid, int(m.group(1)) if m else None
+
+
+def job_running(jid):
+    """#111: the bridge's own status file says job `jid` runs; a job with no status file is not running"""
+    if not isinstance(jid, str) or not re.fullmatch(r'[A-Za-z0-9._-]+', jid): raise NotSent('not sent: %r is not a job id' % (jid,))
+    try: st = read_json(P('jobs', jid + '.status.json'), 0.3)
+    except FileNotFoundError: return False
+    except (OSError, ValueError) as e: raise NotSent('not sent: the status of job %s cannot be read (%s)' % (jid, e))
+    return isinstance(st, dict) and st.get('state') == 'running'
 
 
 def need_job(what):
@@ -543,7 +564,7 @@ def _compact(n):
             except OSError: pass
 
 
-def _rv(rec, now): return {'n': rec.get('n'), 'owner': rec.get('owner'), 'task': rec.get('task'), 'acquired': iso(rec['acquired']) if rec.get('acquired') else None,
+def _rv(rec, now): return {'n': rec.get('n'), 'owner': rec.get('owner'), 'task': rec.get('task'), 'job': rec.get('job'), 'ticket': rec.get('ticket'), 'acquired': iso(rec['acquired']) if rec.get('acquired') else None,
                            'expires': iso(rec['expires']) if rec.get('expires') else None, 'remaining_s': round(rec['expires'] - now) if rec.get('owner') else None}
 
 
@@ -595,6 +616,7 @@ def acquire(owner, task='', ttl=TTL, force=False, token=None):
         q = queue()
         if q: raise HwError('the agent still has work queued or running, not taking the lease: %s' % q)
     ev = {}; prev_dirty = bool(cur and cur.get('owner') and not _mine(cur, owner, token))     # held / expired record, not a clean release
+    jid, jticket = job_identity()                             # #111: which job (and ticket) took the lease: release_stale lets that ticket's later jobs release it
     def decide(cur, now):
         ev.clear(); mine = _mine(cur, owner, token)
         if cur and cur.get('owner') and not mine:
@@ -604,7 +626,8 @@ def acquire(owner, task='', ttl=TTL, force=False, token=None):
             ev.update(takeover=cur['owner'], expired_s_ago=round(now - cur['expires']))
         live = mine and cur['expires'] > now
         return {'owner': owner, 'token': cur['token'] if mine else uuid.uuid4().hex[:16], 'task': task or (cur.get('task', '') if mine else ''),
-                'ttl': ttl, 'acquired': cur['acquired'] if live else now, 'expires': now + ttl, 'by': 'takeover' if ev else 'acquire'}
+                'ttl': ttl, 'acquired': cur['acquired'] if live else now, 'expires': now + ttl, 'by': 'takeover' if ev else 'acquire',
+                'job': cur.get('job') if mine else jid, 'ticket': cur.get('ticket') if mine else jticket}
     rec = _change(decide)
     globals().update(OWNER=owner, TOKEN=rec['token'])
     out = dict(_rv(rec, time.time()), token=rec['token'], **ev)
@@ -649,6 +672,33 @@ def release(owner=None, token=None, wait=30):
     _change(decide); log('lease', 'release', {'owner': owner}, 'ok')
     out = {'released': True, 'vpad': hand}
     if dl is not None: out['deathless'] = dl
+    return out
+
+
+def release_stale():
+    """#111 (item 2): release a lease whose holder job is gone, from a later job of the SAME ticket, without its token (an agent used to fake a lease
+    line to get it from the job log). Only a lease that records a ticket (acquire inside a bridge job) and that ticket equal to this job's: another
+    ticket's lease, one taken outside a job and one this job holds itself are refused, and so is one whose holder job still runs. The release is
+    the holder's own (release(): its in-flight commands, vpad / deathless handback), made with the holder's owner and token read from the record;
+    an expired record is renewed first so that handback can still talk to the console."""
+    global OWNER, TOKEN
+    jid, tk = job_identity()
+    if jid is None or tk is None:
+        raise NotSent('not sent: release_stale runs only in a bridge job whose id starts with a ticket number (D-proc-88): it releases a lease of that ticket only')
+    n, cur = _top()
+    if not cur or not cur.get('owner'): return {'released': False, 'note': 'already free'}
+    lt, lj = cur.get('ticket'), cur.get('job')
+    if lt is None or not lj: raise NotSent('not sent: the lease (holder %s, task %s) records no ticket (taken outside a bridge job, or before #111): it is not provably ticket #%d\'s' % (cur['owner'], cur.get('task'), tk))
+    if lt != tk: raise NotSent('not sent: the lease (holder %s, task %s) belongs to ticket #%s, this job is #%d: only that ticket\'s jobs may release it' % (cur['owner'], cur.get('task'), lt, tk))
+    if lj == jid: raise NotSent('not sent: this job took the lease itself (%s): use release' % jid)
+    if job_running(lj): raise NotSent('not sent: the holder job %s still runs: the lease is not stale' % lj)
+    log('lease', 'release_stale', {'job': jid, 'ticket': tk, 'holder': cur['owner'], 'holder_job': lj}, 'releasing')
+    prev = OWNER, TOKEN; OWNER, TOKEN = cur['owner'], cur['token']
+    try:
+        if cur['expires'] <= time.time(): _renew(OWNER, TOKEN)
+        out = release(OWNER, TOKEN)
+    finally: OWNER, TOKEN = prev
+    out['stale'] = {'holder': cur['owner'], 'job': lj, 'ticket': lt, 'released_by_job': jid}
     return out
 
 
@@ -700,7 +750,7 @@ def _evidence(extra):
     except HwError: pass
     try: since = os.path.getmtime(P('deployed.txt'))
     except OSError: since = 0
-    crashes = [c for c in glob.glob(os.path.join(MOD, 'telemetry', 'crash_*.txt')) if os.path.getmtime(c) > since]
+    crashes = [c for c in glob.glob(os.path.join(data_dir(), 'telemetry', 'crash_*.txt')) if os.path.getmtime(c) > since]
     if crashes:
         c = max(crashes, key=os.path.getmtime)
         with open(c, errors='replace') as f: ev['crash'] = {'file': c, 'text': f.read(3000)}
@@ -834,7 +884,7 @@ def _record_names(path, boot, build):
 def _crash_record(boot, build, extra=()):
     """a crash record (agent-delivered mod/telemetry/crash_*.txt, or pulled from the console: `extra`) whose content names
     boot + build; None if none does"""
-    paths = sorted(set(glob.glob(os.path.join(MOD, 'telemetry', 'crash_*.txt'))) | set(extra))
+    paths = sorted(set(glob.glob(os.path.join(data_dir(), 'telemetry', 'crash_*.txt'))) | set(extra))
     return next((p for p in paths if _record_names(p, boot, build)), None)
 
 
@@ -1210,7 +1260,7 @@ def _resolve(a):
     tag = (status().get('pong') or {}).get('build') or ''
     if not tag: raise HwError('symbol %s: no pong build tag' % a)
     for ext in ('.map', '.syms'):
-        p = os.path.join(MOD, 'builds', tag + ext)
+        p = os.path.join(data_dir(), 'builds', tag + ext)
         if not os.path.exists(p): continue
         t = _symtab(p); hit = min((t[k] for k in (a, 'OCC_' + a) if k in t), default=None)
         if hit: return hit[1], a
@@ -1882,7 +1932,7 @@ def set_good(tag):
     """install builds/<tag>.xbe as D:\\good.xbe (the repair after a deploy was refused for its fallback; verified upload, then a rename)"""
     need()
     if tag in BANNED_DEFAULTS: raise NotSent('not sent: %s is banned as a fallback' % tag)
-    if not os.path.isfile(os.path.join(MOD, 'builds', tag + '.xbe')) or not os.path.isfile(os.path.join(MOD, 'builds', tag + '.json')):
+    if not os.path.isfile(os.path.join(data_dir(), 'builds', tag + '.xbe')) or not os.path.isfile(os.path.join(data_dir(), 'builds', tag + '.json')):
         raise NotSent('not sent: builds/%s.xbe and builds/%s.json must both exist' % (tag, tag))
     r = agent('set_good', 150, xbe='mod/builds/%s.xbe' % tag); log('hw', 'set_good', {'tag': tag}, r); return r
 
@@ -1894,9 +1944,11 @@ def deploy_fault(tag, fault='tail'):
     need()
     if fault not in ('tail', 'short'): raise NotSent('not sent: fault = tail | short')
     if tag in BANNED_DEFAULTS: raise NotSent('not sent: %s is banned' % tag)
-    if not os.path.isfile(os.path.join(MOD, 'builds', tag + '.xbe')) or not os.path.isfile(os.path.join(MOD, 'builds', tag + '.json')):
+    if not os.path.isfile(os.path.join(data_dir(), 'builds', tag + '.xbe')) or not os.path.isfile(os.path.join(data_dir(), 'builds', tag + '.json')):
         raise NotSent('not sent: builds/%s.xbe and builds/%s.json must both exist' % (tag, tag))
-    r = agent('deploy_fault', 150, xbe='mod/builds/%s.xbe' % tag, fault=fault); log('hw', 'deploy_fault', {'tag': tag, 'fault': fault}, r); return r
+    note = _step_deadline(cmd_s(150) + 10, 'deploy_fault')      # #111: ~155 s of console time: its own job-mode deadline, the default 150 s call budget cannot hold it
+    r = agent('deploy_fault', 150, xbe='mod/builds/%s.xbe' % tag, fault=fault); log('hw', 'deploy_fault', {'tag': tag, 'fault': fault}, r)
+    return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
 
 
 def ensure_build(tag, retry=False, require_deployed=False):
@@ -1908,7 +1960,7 @@ def ensure_build(tag, retry=False, require_deployed=False):
     if tag in BANNED_DEFAULTS: raise NotSent('not sent: %s is banned (%s): never deployed' % (tag, ', '.join(sorted(BANNED_DEFAULTS))))
     dflt = budget_config()[1]                                          # a malformed docs/console_budget.tsv is a NotSent: it must not skip the default-build check
     if dflt and tag == dflt:                                         # #72: "restore default" = a fresh build of main or the installed dev.xbe, never a dated file
-        bad = DS.default_build_problem(tag, os.path.join(MOD, 'builds'), MOD, reset_build())
+        bad = DS.default_build_problem(tag, os.path.join(data_dir(), 'builds'), MOD, reset_build())
         if bad: raise NotSent('not sent: restoring the default build refused: %s' % bad)
     n, cur = _top(); want = DEPLOY_WAIT * TS + MAILBOX_S + MARGIN
     if cur and cur.get('ttl', TTL) < want:
@@ -1934,10 +1986,10 @@ def ensure_build(tag, retry=False, require_deployed=False):
     if last and not last[1].get('ok') and not retry:
         raise HwError('the last deploy of %s (%s) failed: %s; retry=true to deploy again' % (tag, last[0], str(last[1].get('error'))[:200]))
     missing = ['builds/%s%s' % (tag, ext) for ext in ('.xbe', '.map', '.syms', '.nm', '.json')
-               if not os.path.isfile(os.path.join(MOD, 'builds', tag + ext))]
+               if not os.path.isfile(os.path.join(data_dir(), 'builds', tag + ext))]
     if missing: raise HwError('ensure_build: required build files not found: %s; copy the .xbe and ALL sidecars before deploying' % ', '.join(missing))
     try:
-        with open(os.path.join(MOD, 'builds', tag + '.json')) as f: fl = json.load(f).get('flags', {})
+        with open(os.path.join(data_dir(), 'builds', tag + '.json')) as f: fl = json.load(f).get('flags', {})
     except (OSError, ValueError): fl = None
     if fl is not None and not (fl.get('telem') or fl.get('agent')):    # 11-14: b85b was built as release -> no net agent -> looked like a hard lock
         raise HwError('builds/%s is a %s build: no network agent (needs --telem or --playtest --agent); not deploying' % (tag, fl.get('flavour')))
@@ -2186,7 +2238,7 @@ def proj():
 def modrel():
     """this checkout relative to proj() ('mod', 'HaloCeHD', ...): a local= path written as mod/... means this checkout.
     Computed per call (tests and HW_AGENT_DIR move proj()); 'mod' when the checkout is not inside proj()."""
-    try: r = os.path.relpath(MOD, proj()).replace('\\', '/')
+    try: r = os.path.relpath(data_dir(), proj()).replace('\\', '/')       # #111: data_dir(), not MOD: a ref job's worktree is deleted after the job, so mod/... means the mirror
     except ValueError: r = '..'                                        # another drive
     if r == '.' or r.startswith('../') or r == '..' or os.path.isabs(r):
         global _MODREL_WARNED
@@ -2274,7 +2326,7 @@ def get(name, local=None, overwrite=False):
     if base.lower() in ('crash.log', 'debug.log') and DRY is None:
         from crashlog import save_reports
         with open(here, 'rb') as f:
-            out['reports'] = save_reports(f.read(), os.path.join(MOD, 'telemetry'))
+            out['reports'] = save_reports(f.read(), os.path.join(data_dir(), 'telemetry'))
     log('hw', 'get', {'name': name, 'local': rel}, out); return out
 
 
@@ -3698,7 +3750,7 @@ def seam_fetch(what, local=None):
         out = dict(kind='sweep', state=SM_PROBE_STATE.get(st['sweep']), all=w_[0], counts=list(w_[1:7]), k=[round(_u2f(x), 4) for x in w_[9:15]])
     else: raise HwError('seam fetch mode=probe|sweep')
     out['status'] = {k: st[k] for k in ('runs', 'lines', 'sil', 'probe_n', 'probe_cand')}
-    path = local or os.path.join(MOD, 'telemetry', 'seam', '%s_%s.json' % (what, time.strftime('%Y%m%d-%H%M%S')))
+    path = local or os.path.join(data_dir(), 'telemetry', 'seam', '%s_%s.json' % (what, time.strftime('%Y%m%d-%H%M%S')))
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, 'w') as f: json.dump(out, f, indent=1)
     log('hw', 'seam', {'op': 'fetch', 'what': what}, {'local': path}); return {'local': path, 'n': len(out.get('records', out.get('counts', [])))}
@@ -4606,7 +4658,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'hyb': [('op', R), ('v', None)],
     'trap': [('op', R), ('v', None), ('cl', None)],
     'vsm': [], 'hang-test': [('confirm', 'false')], 'guard': [('on', None)],
-    'lease': [('op', 'status'), ('task', ''), ('ttl', None)], 'console-up': [],
+    'lease': [('op', 'status'), ('task', ''), ('ttl', None)], 'console-up': [], 'release_stale': [],
 }
 VALUE_FLAGS = ('--owner', '--token', '--budget', '--assume', '--agent-dir', '--lease', '--note', '--sample', '--expect')
 FLAG_SUBS = {'--force': ('lease',), '--allow-reset': ('recover',), '--allow-guarded': ('poke',), '--no-verify': ('poke',), '--code': ('poke',),
@@ -4669,6 +4721,9 @@ def run(sub, a, flags):
         if op == 'status': return lease_status()
         raise HwError('lease acquire|renew|release|status')
     if sub == 'assumptions': return ASSUMPTIONS
+    if sub == 'release_stale':
+        if DRY is not None: return {'dry_run': 'release_stale not done', 'status': lease_status()}
+        return release_stale()
     if sub == 'console-up': return console_up(OWNER, flags.get('--note'), flags.get('--confirm-owner-reset', False), flags.get('--self-recovered', False))
     if sub == 'inflight': return {'queue': queue(), 'inflight': inflight()}
     if sub == 'log': return log_tail()[-int(a['n']):]

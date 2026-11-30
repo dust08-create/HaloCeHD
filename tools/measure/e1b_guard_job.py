@@ -30,7 +30,7 @@ def ping():
 
 
 def crashes_after(t0):
-    return sorted(c for c in glob.glob(os.path.join(MOD, 'telemetry', 'crash_*.txt')) if os.path.getmtime(c) > t0)
+    return sorted(c for c in glob.glob(os.path.join(hw.data_dir(), 'telemetry', 'crash_*.txt')) if os.path.getmtime(c) > t0)
 
 
 def check(snap, now, need):
