@@ -494,6 +494,7 @@ class Console(unittest.TestCase):
         mod = s._builds('v2.15-new'); hw.MOD = mod; s.start('game', 'b30'); s.sim.c_deploy_net = lambda c: 1 / 0
         s.sim.files['h720boot.flg'] = struct.pack('<II40s40s', 0x47423748, 1, b'test.xbe|v2.15-new', b'dev.xbe|t215p')
         with s.assertRaisesRegex(hw.HwError, r'ZeroDivision.*boot record: .*"attempt": "test.xbe\|v2.15-new"') as e: hw.ensure_build('v2.15-new')
+        s.assertEqual(s.cmds('get')[0].get('limit'), 25)                                     # a silent console must not hold the agent for download()'s default 600 s
         s.assertRaises(hw.HwError, hw.ensure_build, 'v2.15-new', True)
         rec = [x for x in readlog(s.ag) if x.get('cmd') == 'boot_record']
         r0 = json.loads(rec[0]['result']); s.assertEqual((len(rec), r0['state'], r0['known_bad']), (2, 1, 'dev.xbe|t215p'))
@@ -511,6 +512,19 @@ class Console(unittest.TestCase):
             s.assertFalse(s.cmds('deploy_net'))
             with open(os.path.join(s.ag, 'deployed.txt'), 'w') as f: f.write('2026-11-29T10:00:00 mod/builds/t_dated.xbe\n')    # ...unless it is the installed dev.xbe
             hw.ensure_build('t_dated', False, True)
+        shutil.rmtree(mod, ignore_errors=True)
+
+    def test_malformed_budget_file_or_banned_tag_stops_ensure_build_before_anything_is_sent(s):
+        """#72 round 2: the default-build check must not be skipped when docs/console_budget.tsv is malformed (NotSent is a HwError); a banned build is never deployed"""
+        mod = s._builds('t_dated', commit='1' * 40, dirty=False); hw.MOD = mod; s.start('game', 'b30')
+        cfg = os.path.join(mod, 'budget.tsv')
+        with mock.patch.object(hw, 'BUDGET_FILE', cfg):
+            for bad, why in (('default\tt_dated\nwaiver\tnot-a-ticket\t5\n', 'waiver'), ('default\tt215p\n', 'banned')):
+                with open(cfg, 'w') as f: f.write(bad)
+                with s.assertRaisesRegex(hw.NotSent, why): hw.ensure_build('t_dated')
+            with open(cfg, 'w') as f: f.write('default\tt_dated\n')
+            s.assertRaisesRegex(hw.NotSent, 'banned', hw.ensure_build, 't215p')
+        s.assertFalse(s.cmds('deploy_net'))
         shutil.rmtree(mod, ignore_errors=True)
 
     def test_inflight_blocks_takeover_and_release(s):
