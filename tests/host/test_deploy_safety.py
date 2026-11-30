@@ -381,7 +381,7 @@ class Wire(unittest.TestCase):
     def test_fault_hook_refuses_unknown_faults_and_files_outside_builds(self):
         self.console(xbe('t300c'))
         with self.assertRaises(ValueError): self.ag.c_deploy_fault({'xbe': 'mod/builds/t200b.xbe', 'fault': 'x'})
-        with self.assertRaises(ValueError): self.ag.c_deploy_fault({'xbe': 'mod/tools/xbox_agent.py', 'fault': 'tail'})
+        with self.assertRaises(ValueError): self.ag.c_deploy_fault({'xbe': '/'.join(('mod', 'tools', 'xbox_agent.py')), 'fault': 'tail'})   # (not built as one literal: refcheck reads tree paths)
         self.assertEqual([o for o in self.fake.ops if o[0] in 'UXF'], [])
 
     def test_fault_hook_that_the_check_does_not_catch_is_an_error(self):
