@@ -15,7 +15,11 @@ if [ -e "$DIR" ] && [ -n "$(ls -A "$DIR" 2>/dev/null)" ]; then
   git -C "$DIR" rev-parse --git-dir >/dev/null 2>&1 || { echo "wt_setup: $DIR exists and is not a worktree" >&2; exit 1; }
   echo "wt_setup: $DIR already a worktree ($(git -C "$DIR" branch --show-current)); refreshing assets only"
 elif git -C "$REPO" show-ref --verify -q "refs/heads/$BR"; then
-  git -C "$REPO" worktree add -q "$DIR" "$BR"; echo "wt_setup: attached existing branch $BR at $DIR"
+  if git -C "$REPO" worktree add -q "$DIR" "$BR" 2>/dev/null; then echo "wt_setup: attached existing branch $BR at $DIR"
+  else  # the branch is checked out in another worktree: git refuses a second checkout of it
+    git -C "$REPO" worktree add -q --detach "$DIR" "$BR"
+    echo "wt_setup: $BR is checked out in another worktree; $DIR is DETACHED at its tip ($(git -C "$REPO" rev-parse --short "$BR")); commit there, then 'git push origin HEAD:$BR'"
+  fi
 else
   git -C "$REPO" worktree add -q -b "$BR" "$DIR" "$FROM"; echo "wt_setup: new branch $BR from $FROM ($(git -C "$REPO" rev-parse --short "$FROM")) at $DIR"
 fi

@@ -510,6 +510,28 @@ fn stale_figure_and_flow_citations_are_renumbered() {
     let _ = std::fs::remove_dir_all(&t);
 }
 
+/// #155 review: a citation whose text is on several other lines (a prototype and its definition) is never moved to
+/// the nearest one; `reanchor` names the candidates and leaves the file alone. A text on exactly one line still moves.
+#[test]
+fn duplicate_text_citations_are_not_guessed() {
+    let t = tmp("cites_dup");
+    let put = |rel: &str, text: &str| {
+        let p = t.join(rel);
+        std::fs::create_dir_all(p.parent().expect("parent")).expect("dir");
+        std::fs::write(p, text).expect("write");
+    };
+    put("src/x.c", "void f(void);\nint a;\nint b;\nint c;\nint d;\nint e;\nvoid f(void) {}\nint only_here;\n");
+    let cite = |line: u32, text: &str| format!("{{\"file\": \"src/x.c\", \"line\": {line}, \"text\": \"{text}\"}}");
+    let flow = format!("[{}, {}, {}]\n", cite(3, "void f(void)"), cite(3, "only_here"), cite(1, "void f(void)"));
+    put("docs/codemap/flow.json", &flow);
+    let r = codemap::cites::reanchor(&t).expect("reanchor");
+    assert_eq!(r.ambiguous.len(), 1, "{r:?}");
+    assert!(r.ambiguous[0].contains("ambiguous: 2 candidates at lines 1, 7"), "{r:?}");
+    let after = std::fs::read_to_string(t.join("docs/codemap/flow.json")).expect("flow");
+    assert_eq!(after, flow.replacen("\"line\": 3, \"text\": \"only_here\"", "\"line\": 8, \"text\": \"only_here\"", 1));
+    let _ = std::fs::remove_dir_all(&t);
+}
+
 /// #155: a missing description is reported with the exact tab-separated row to add.
 #[test]
 fn missing_description_prints_the_row_to_add() {
