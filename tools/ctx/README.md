@@ -145,6 +145,15 @@ check rejects placeholders, repeated owner prose and more than 3% unresolved
 routines. Flow entries and figure stages cite current source lines; validation
 checks those anchors and referenced symbols, not diagram semantics.
 
+Figure citation rules for Rust files (gate/crates/..., #74; the test `rust_figure_citations_survive_an_inserted_line`
+in gate/crates/codemap/tests/tree.rs enforces them): a figure citation into a Rust file is at line 1 (the `//!` module
+doc, quoted exactly in `text`) or names the function or type with `symbol` (found by name in the index, wherever it
+moves); a citation with a bare mid-file line number is not allowed, because the next inserted line moves it and fails the
+code map for drift nobody changed on purpose. To point at a routine, cite line 1 and add `"symbol": "name"`. The same
+test covers every Rust file the `tooling` and `gate` figures cite. When only the derived files (cards, reports,
+hooks.tsv) drift, the gate regenerates them itself (gate/README.md), but figure and flow citations are authored and are
+never regenerated.
+
 Refresh measured sizes only after the PM/gate builds all five variants:
 
 ```sh

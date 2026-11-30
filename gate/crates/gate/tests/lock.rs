@@ -1,0 +1,166 @@
+//! The gate lock and the fail-fast base/ check (#74), on real processes: the built `gate` binary is started twice (nothing
+//! stubs the lock), and once inside a throwaway git repository.
+#![forbid(unsafe_code)]
+
+use std::os::unix::process::CommandExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+const GATE: &str = env!("CARGO_BIN_EXE_gate");
+
+fn tmp(tag: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("gate-lock-it-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).expect("temp dir");
+    d
+}
+
+fn text(b: &[u8]) -> String {
+    String::from_utf8_lossy(b).into_owned()
+}
+
+/// A `gate with-lock -- sh -c SCRIPT` child on `lock`.
+fn with_lock(lock: &Path, script: &str) -> std::process::Child {
+    Command::new(GATE)
+        .args(["with-lock", "--", "sh", "-c", script])
+        .env("GATE_LOCK", lock)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .expect("start gate with-lock")
+}
+
+/// Polls until the lock file names its holder (the holder writes it right after taking the lock).
+fn wait_holder(lock: &Path) {
+    let t0 = Instant::now();
+    while !std::fs::read_to_string(lock).is_ok_and(|t| t.contains(", pid ")) {
+        assert!(t0.elapsed() < Duration::from_secs(10), "no holder named in {}", lock.display());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// SIGKILL to the child's whole process group (the gate and the command under it).
+fn kill_group(child: &std::process::Child) {
+    let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).status();
+}
+
+#[test]
+fn two_gate_processes_run_one_after_the_other() {
+    let d = tmp("two");
+    let (lock, log) = (d.join("gate.lock"), d.join("order"));
+    let script = format!("echo start >> {l}; sleep 1; echo end >> {l}", l = log.display());
+    let t0 = Instant::now();
+    // both started together: whichever takes the lock first runs, the other waits for it
+    let (a, b) = (with_lock(&lock, &script), with_lock(&lock, &script));
+    let (a, b): (Output, Output) = (a.wait_with_output().expect("a"), b.wait_with_output().expect("b"));
+    assert!(a.status.success() && b.status.success(), "{} / {}", text(&a.stderr), text(&b.stderr));
+    assert_eq!(std::fs::read_to_string(&log).expect("order log"), "start\nend\nstart\nend\n", "the two runs overlapped");
+    assert!(t0.elapsed() >= Duration::from_millis(1900), "{:?}", t0.elapsed());
+    // exactly one of them waited, said so, and reported the wait on its own line
+    let (ea, eb) = (text(&a.stderr), text(&b.stderr));
+    let waited: Vec<&String> = [&ea, &eb].into_iter().filter(|e| e.contains("waiting for the gate lock")).collect();
+    assert_eq!(waited.len(), 1, "A: {ea}\nB: {eb}");
+    assert!(waited[0].contains("with-lock, pid"), "the waiter names the holder: {}", waited[0]);
+    let second = waited[0].lines().find(|l| l.contains("lock wait ")).expect("the wait line");
+    let secs: f64 = second.rsplit("lock wait ").next().and_then(|s| s.trim_end_matches(" s").parse().ok()).expect("seconds");
+    assert!((0.7..4.0).contains(&secs), "{second}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_killed_holder_frees_the_lock() {
+    let d = tmp("kill");
+    let lock = d.join("gate.lock");
+    let mut holder = with_lock(&lock, "sleep 30");
+    wait_holder(&lock);
+    holder.kill().expect("kill the gate, not its command");
+    let _ = holder.wait();
+    let t0 = Instant::now();
+    let out = with_lock(&lock, "true").wait_with_output().expect("second");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(t0.elapsed() < Duration::from_secs(5), "waited on a dead holder: {:?}", t0.elapsed());
+    kill_group(&holder); // the orphaned command (it may outlive the lock; see gate/README.md)
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_gate_started_under_with_lock_does_not_wait_on_its_parent() {
+    let d = tmp("nested");
+    let lock = d.join("gate.lock");
+    let script = format!("{GATE} with-lock -- true");
+    let t0 = Instant::now();
+    let out = with_lock(&lock, &script).wait_with_output().expect("nested");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(t0.elapsed() < Duration::from_secs(5), "deadlocked on its own ancestor: {:?}", t0.elapsed());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+fn git(dir: &Path, args: &[&str]) {
+    let st = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(dir)
+        .status()
+        .expect("git");
+    assert!(st.success(), "git {args:?}");
+}
+
+/// A one-commit repository, with or without the stock xbe under `base/`.
+fn repo(tag: &str, with_base: bool) -> PathBuf {
+    let d = tmp(tag);
+    git(&d, &["init", "-q", "-b", "main"]);
+    std::fs::write(d.join("README.md"), "x\n").expect("write");
+    git(&d, &["add", "."]);
+    git(&d, &["commit", "-q", "-m", "one"]);
+    if with_base {
+        std::fs::create_dir_all(d.join("base")).expect("base dir");
+        std::fs::write(d.join("base/defaultHaloCE.xbe"), "xbe").expect("xbe");
+    }
+    d
+}
+
+#[test]
+fn a_missing_base_fails_before_the_lock_and_any_job() {
+    let d = repo("nobase", false);
+    let lock = d.join("gate.lock");
+    let t0 = Instant::now();
+    let out = Command::new(GATE).args(["--base", "HEAD", "--head", "HEAD"]).current_dir(&d).env("GATE_LOCK", &lock).output().expect("gate");
+    assert_eq!(out.status.code(), Some(1));
+    let (so, se) = (text(&out.stdout), text(&out.stderr));
+    assert!(se.contains("base/ missing: cp -a /home/claude/ref/base base"), "{se}");
+    assert!(!so.contains("running"), "a job was planned: {so}");
+    assert!(!lock.exists(), "the lock was taken before the base/ check");
+    assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_gate_run_waits_for_the_lock_and_its_wall_starts_after_it() {
+    let d = repo("wait", true);
+    let lock = d.join("gate.lock");
+    let holder = with_lock(&lock, "sleep 2");
+    wait_holder(&lock);
+    let out = Command::new(GATE)
+        .args(["--no-builds", "--base", "HEAD", "--head", "HEAD"])
+        .current_dir(&d)
+        .env("GATE_LOCK", &lock)
+        .output()
+        .expect("gate");
+    let _ = holder.wait_with_output();
+    let so = text(&out.stdout);
+    assert!(so.contains("waiting for the gate lock"), "{so}");
+    let waited: f64 = so
+        .lines()
+        .find_map(|l| l.strip_prefix("gate: lock wait "))
+        .and_then(|l| l.split(' ').next()?.parse().ok())
+        .expect("lock wait line");
+    assert!((1.0..4.0).contains(&waited), "{waited}\n{so}");
+    // the summary reports the wall from the lock and the wait apart; the wall does not include the 2 s wait
+    let summary = so.lines().find(|l| l.contains("from the lock (limit")).expect("summary line");
+    let wall: f64 = summary.split("wall ").nth(1).and_then(|s| s.split(' ').next()?.parse().ok()).expect("wall");
+    assert!(wall < waited, "wall {wall} counts the wait {waited}: {summary}");
+    assert!(summary.contains("lock wait "), "{summary}");
+    let _ = std::fs::remove_dir_all(&d);
+}
