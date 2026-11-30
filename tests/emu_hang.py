@@ -125,8 +125,8 @@ def mark_crash(b):
     S_, E_ = b.S, b.E
     if 'OCC_telem_relaunch_arm' not in S_: return E_.call(S_['OCC_hg_crashed'])
     E_.w32(S_['OCC_telem_presents'], 1500); E_.w32(S_['OCC_telem_kexec_addr'], 0x1000); E_.w32(S_.get('OCC_tl_self_ldp') or S_['tl_self_ldp'], 0x80E10000)
-    b.irql = 0; r = E_.call(S_['OCC_telem_relaunch_arm']); b.irql = 2
-    assert r & 0xFF == 1, 'telem_relaunch_arm refused: the test setup is wrong'
+    b.irql = 0; E_.call(S_['OCC_telem_relaunch_arm']); b.irql = 2
+    assert E_.mu.reg_read(UC_X86_REG_EAX) & 0xFF == 1, 'telem_relaunch_arm refused: the test setup is wrong'
 crash = mark_crash
 hb = Boot({}); hb.present(600, ms=70000, mapgen=2); hd = hb.disk(); hd[GOOD] = b'GOODXBE'
 po = Boot(hd); po.present(600, ms=70000, mapgen=2)                                         # owner playtest 1 ends: power-off / dashboard exit (no mark)
@@ -142,7 +142,7 @@ check('crash catcher with a mod file call in flight (fx_busy): no flag write (a 
 if 'OCC_telem_relaunch_arm' in hq.S:
     hx = Boot({}); hx.present(600, ms=70000, mapgen=2); n = flag_writes(hx)
     hx.E.w32(hx.S['OCC_telem_presents'], 1500); hx.E.w32(hx.S['OCC_telem_kexec_addr'], 0x1000); hx.E.w32(hx.S.get('OCC_tl_self_ldp') or hx.S['tl_self_ldp'], 0x80E10000)
-    r = hx.E.call(hx.S['OCC_telem_relaunch_arm'])                                  # irql 2: the 'E' 'X' relaunch from the XNet DPC
+    hx.E.call(hx.S['OCC_telem_relaunch_arm']); r = hx.E.mu.reg_read(UC_X86_REG_EAX)   # irql 2: the 'E' 'X' relaunch from the XNet DPC
     check("emergency 'E' 'X' relaunch (DPC, DISPATCH): relaunches but writes no crash mark (no file call there): no strike later", r & 0xFF == 1 and flag_writes(hx) == n and hx.rec()[1] == 0, hx.rec())
 c1 = Boot(hd); c1.present(600, ms=70000, mapgen=2); crash(c1); cr1 = c1.disk()
 check('crash after healthy: the catcher writes the crash mark (state 3), strikes unchanged', c1.rec()[1] == 3 and c1.rec()[4] == 0 and c1.u32('OCC_bg_on') == 3, c1.rec())

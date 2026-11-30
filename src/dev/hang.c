@@ -147,7 +147,7 @@ void hg_planned(void)
  * Skipped with a mod file call in flight (a write there could hang). The watchdog DPC cannot (DISPATCH: no file call; its reset ends at the dashboard, no loop) */
 void hg_crashed(void)
 {
-    if (bg_on == 2u && !fx_busy) bg_end(BG_CRASH, bg_r.strikes);
+    if (bg_on == 2u && !fx_busy && !((u8 (*)(void))kx_export(103))()) bg_end(BG_CRASH, bg_r.strikes);   /* (103 = KeGetCurrentIrql: only at PASSIVE) */
 }
 /* KDPC DeferredRoutine (DISPATCH level), once a second */
 void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2)
