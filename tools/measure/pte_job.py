@@ -88,7 +88,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     import hw
     try:
-        with open(os.path.join(MOD, 'builds', a.build + '.json')) as f: end = image_end(json.load(f))
+        with open(os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'builds', a.build + '.json')) as f: end = image_end(json.load(f))
         token = hw.acquire('pm', task='008 PTE read', ttl=1800)['token']
         hw.OWNER, hw.TOKEN = 'pm', token
         try: return run(hw, a.build, end)

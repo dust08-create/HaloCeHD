@@ -273,7 +273,7 @@ def main(argv=None):
     if not 1 <= a.reps <= 10: ap.error('--reps 1..10')
     import hw
     rel = 'mod/telemetry/culler_v0/%s_%s' % (a.tag or a.build, time.strftime('%Y%m%d-%H%M%S'))
-    out_dir = os.path.join(MOD, *rel.split('/')[1:]); os.makedirs(out_dir, exist_ok=True)
+    out_dir = os.path.join((os.environ.get('HW_DATA_DIR') or MOD), *rel.split('/')[1:]); os.makedirs(out_dir, exist_ok=True)
     tok = hw.acquire('pm', task='147b culler v0', ttl=3600); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
     os.environ['HW_OWNER'], os.environ['HW_TOKEN'] = 'pm', t; hw.OWNER, hw.TOKEN = 'pm', t
     rc = 2

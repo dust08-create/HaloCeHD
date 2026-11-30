@@ -339,7 +339,7 @@ def main(argv=None, make_rig=None, hw_mod=None):
         for i, s in enumerate(steps, 1): print('%02d %s' % (i, json.dumps({k: v for k, v in s.items() if k != 'text'})))
         return 0
     tag = re.sub(r'[^A-Za-z0-9_.-]', '_', a.tag or a.build)
-    out_dir = os.path.join(MOD, 'telemetry', 'probe', '%s_%s' % (tag, time.strftime('%Y%m%d-%H%M%S')))
+    out_dir = os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'telemetry', 'probe', '%s_%s' % (tag, time.strftime('%Y%m%d-%H%M%S')))
     os.makedirs(os.path.join(out_dir, 'shots'), exist_ok=True)
     log = lambda s: print(s, flush=True)
     top = {'tag': tag, 'build': a.build, 'steps_arg': a.steps, 'budget': a.budget, 'freeze_shots': a.freeze_shots, 'no_stats': a.no_stats, 'started': time.strftime('%Y-%m-%d %H:%M:%S'),

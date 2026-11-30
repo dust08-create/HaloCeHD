@@ -29,7 +29,7 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument('build'); ap.add_argument('--tick', type=int, default=45); ap.add_argument('--scene', default='battle1')
     ap.add_argument('--gate-px', type=int, default=200); a = ap.parse_args()
     import geaa_accept_job as GA, hw
-    out = os.path.join(MOD, 'telemetry', 'outcome', 'shb220h_%s' % time.strftime('%Y%m%d-%H%M%S')); os.makedirs(out, exist_ok=True)
+    out = os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'telemetry', 'outcome', 'shb220h_%s' % time.strftime('%Y%m%d-%H%M%S')); os.makedirs(out, exist_ok=True)
     rel = 'mod/telemetry/outcome/%s' % os.path.basename(out)
     tok = hw.acquire('pm', task='220h pictures', ttl=3600); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
     os.environ['HW_OWNER'], os.environ['HW_TOKEN'] = 'pm', t; hw.OWNER, hw.TOKEN = 'pm', t
@@ -81,7 +81,7 @@ def main():
             except Exception as e: print('restore', s, 'failed', e, flush=True)
         try: top['restore'] = O.restore(rig, orig, extra, print)
         except Exception as e: print('restore failed', e, flush=True)
-        top['crashes'] = [os.path.basename(c) for c in glob.glob(os.path.join(MOD, 'telemetry', 'crash_*.txt')) if os.path.getmtime(c) > t_start]
+        top['crashes'] = [os.path.basename(c) for c in glob.glob(os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'telemetry', 'crash_*.txt')) if os.path.getmtime(c) > t_start]
         print('crashes', top['crashes'], flush=True)
         try: time.sleep(8); print('release', hw.release('pm', t), flush=True)
         except Exception as e: print('release failed', e, flush=True)
