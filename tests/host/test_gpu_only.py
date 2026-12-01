@@ -1,4 +1,4 @@
-"""#212: EMU_GPU_ONLY parsing (tests/emu_sel.py), and that tests/emu_gpu.py lists every section name the selector knows."""
+"""#212: EMU_GPU_ONLY parsing (tests/gpu_only.py), and that tests/emu_gpu.py lists every section name the selector knows."""
 import re
 import sys
 import unittest
@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
-from emu_sel import parse_only  # noqa: E402
+from gpu_only import parse_only  # noqa: E402
 
 KNOWN = ("aa1", "seam", "030", "156")
 
