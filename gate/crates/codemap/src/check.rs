@@ -486,7 +486,7 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
         }
         let flow = json::parse(&py::read_text(&root.join("docs/codemap/flow.json"))?)?;
         errors.extend(validate_flow(&ix, &items, &flow)?);
-        errors.extend(crate::lanes::errors(root, &items));
+        errors.extend(crate::lanes::errors(root, &items, &ix));
         let mut links = 0;
         let counts = |ix: &Index, items: &Items, descs: &[Desc]| {
             let n = |k: &str| items.list.iter().filter(|i| i.kind == k).count();

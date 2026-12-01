@@ -1,0 +1,13 @@
+lifetime	symbol
+allocated at boot	kernel_init
+allocated at boot	fb_pool_init
+allocated at boot	mod_menu_boot_init
+allocated at boot	createdevice_hook
+per mode change	res_switch
+per map	seam_bsp_stub
+per frame	present_hook
+per frame	gm_wb
+per frame	gm_sky
+per frame	occ_frame
+per frame	seam_post
+per frame	shot_gpu_copy
