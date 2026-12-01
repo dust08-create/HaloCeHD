@@ -111,4 +111,24 @@ class T(unittest.TestCase):
             self.assertEqual(C.main(['0']), 0); cl.assert_called_once()
 
 
+    def test_clean_after_return_acquire_fails(self):
+        out = []
+        with mock.patch.object(hw, 'acquire', side_effect=hw.HwError('busy')), mock.patch.object(hw, 'release') as rel, \
+             mock.patch.object(C.subprocess, 'run') as sr, mock.patch('builtins.print', side_effect=lambda *a, **k: out.append(' '.join(map(str, a)))):
+            self.assertEqual(C.clean_after_return(), C.EXIT_CLEANUP)
+        rel.assert_not_called(); sr.assert_not_called()
+        self.assertTrue(any(l.startswith('RESULT CLEANUP FAILED acquire: busy') for l in out))
+
+    def test_clean_after_return_runs_steps_then_releases_in_job_mode(self):
+        order = []; envs = []
+        def run(cmd, **k):
+            order.append(cmd[2]); envs.append(k['env']); return mock.Mock(returncode=0, stdout='ok', stderr='')
+        with mock.patch.object(hw, 'acquire', return_value={'token': 'tk'}), \
+             mock.patch.object(hw, 'release', side_effect=lambda o, t: order.append('release')), \
+             mock.patch.object(C.subprocess, 'run', side_effect=run):
+            self.assertEqual(C.clean_after_return(), 0)
+        self.assertEqual(order, ['scene-prepare', 'to_menu', 'release'])
+        for e in envs: self.assertEqual(e['HW_JOB'], '1'); self.assertEqual(e['HW_TOKEN'], 'tk')
+
+
 if __name__ == '__main__': unittest.main()

@@ -112,7 +112,9 @@ def main(argv):
 
 def clean_after_return():
     """success path only: hold a lease in job mode (long steps carry their own deadline), cleanup(), release. -> exit code"""
-    tk = hw.acquire('pm', task='crash_test_cleanup', ttl=1800); t = tk['token'] if isinstance(tk, dict) else hw.TOKEN
+    try: tk = hw.acquire('pm', task='crash_test_cleanup', ttl=1800); t = tk['token'] if isinstance(tk, dict) else hw.TOKEN
+    except Exception as e:
+        print('RESULT CLEANUP FAILED acquire: %s' % str(e)[:200], flush=True); return EXIT_CLEANUP
     env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t, HW_JOB='1')
     def run_hw(*c):
         r = subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(c), cwd=MOD, env=env, capture_output=True, text=True, creationflags=DS.win_flags())
