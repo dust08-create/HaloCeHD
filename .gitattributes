@@ -1,0 +1,16 @@
+# Generated code map files (#217). `gate codemap --write` / `gate --fix-codemap` rewrite every one of these whole, so
+# whatever a merge leaves in them is replaced; `union` (built in, needs no git config) keeps both sides' lines and
+# never conflicts. After a merge run tools/merge_main.sh, which regenerates them and commits the result.
+docs/codemap/sizes.tsv merge=union
+docs/codemap/hooks.tsv merge=union
+docs/codemap/cards/*.md merge=union
+docs/codemap/SYMBOLS.tsv merge=union
+docs/codemap/CALLS.tsv merge=union
+docs/codemap/FILES.md merge=union
+docs/codemap/MODULES.md merge=union
+docs/codemap/RESOURCES.md merge=union
+docs/codemap/HELPERS.md merge=union
+docs/codemap/PIPELINE.md merge=union
+# Hand-written: one row per item id, rows differ line by line, so two branches adding or editing different rows merge
+# cleanly and no row is lost (a row both sides edited differently stays twice: the codemap check then fails with "duplicate description ids").
+docs/codemap/descriptions.tsv merge=union
