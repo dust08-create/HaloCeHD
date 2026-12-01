@@ -165,7 +165,7 @@ SE_AI float semh_rr(const struct sem_f *F, u32 j0, u32 j1, const float *s)
  * backs off. */
 SE_NI u32 semh_build(struct sem_part *p)
 {
-    u32 k, i, ne = 0, vbb = 0, hb, m = SEMH_F1M, *ix, t0 = se_tsc(), fm[2] = { 0, 0 };
+    u32 k, i, ne = 0, vbb = 0, hb, m = SEMH_F1M, *ix, t0 = se_tsc(); float rr[64];
     if (!p->tab || p->kind || !p->ne || !p->nn || p->nn > 64u || !sem_lfit(p->ne)) return 0;
     {   /* sizes: per node the stored edges x 48 / 72 B */
         const u16 *er = sem_er(p), *fr = sem_fr(p); const struct sem_e *E = sem_ea(p); const struct sem_f *F = sem_fa(p); const float *sp = sem_sp(p);
@@ -173,10 +173,8 @@ SE_NI u32 semh_build(struct sem_part *p)
             u32 c = 0;
             for (i = er[k]; i < er[k + 1u]; i++) c += semh_rg(E[i].fw) < 4u;
             ne += c;
-            if (c && sp[4u * k + 3u] > 0.0f) {                        /* (a node with no sphere emits nothing: no bytes) */
-                if (((m >> 8) & 1u) || (m >> semh_cls(semh_rr(F, fr[k], fr[k + 1u], sp + 4u * k)) & 1u)) { fm[k >> 5] |= 1u << (k & 31u); vbb += 72u * c; }
-                else vbb += 48u * c;
-            }
+            rr[k] = sp[4u * k + 3u] > 0.0f && er[k] != er[k + 1u] ? semh_rr(F, fr[k], fr[k + 1u], sp + 4u * k) : 0.0f;   /* (0: no sphere / NaN / no edges: emits nothing, no bytes) */
+            if (rr[k] > 0.0f) vbb += c * (((m >> 8) & 1u) || (m >> semh_cls(rr[k]) & 1u) ? 72u : 48u);
         }
     }
     if (!ne) { semh_us(t0); return 0; }
@@ -199,12 +197,12 @@ SE_NI u32 semh_build(struct sem_part *p)
             float c[3], R = sp[4u * k + 3u], iR; u32 n0 = er[k], n1 = er[k + 1u], j, at;
             se_zero32((u32 *)hn, 12u);
             hn->eb = (u16)eb; hn->vo = vob;
-            if (R <= 0.0f || n0 == n1) continue;
+            if (!(rr[k] > 0.0f)) continue;                                  /* (NaN too: as sized above) */
             se_cp3(c, sp + 4u * k);
-            R = semh_rr(F, fr[k], fr[k + 1u], c); iR = 1.0f / R;      /* (as sized above) */
+            R = rr[k]; iR = 1.0f / R;                                       /* (the radius the size pass used) */
             se_cp3(hn->sp, sp + 4u * k); hn->sp[3] = sp[4u * k + 3u];
             se_cp3(hn->q, c); hn->q[3] = R;
-            hn->cls = (u8)semh_cls(R); hn->fmt = (u8)(fm[k >> 5] >> (k & 31u) & 1u);
+            hn->cls = (u8)semh_cls(R); hn->fmt = (u8)(((m >> 8) & 1u) || (m >> hn->cls & 1u));    /* (same function of the same rr: the sized format) */
             seam_hyc[hn->fmt ? SH_N1 : SH_N2]++;
             at = semh_sort(E, el, n0, n1, ix, hn->rc);
             for (j = 0; j < at; j++) {
