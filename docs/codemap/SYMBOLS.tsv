@@ -719,21 +719,21 @@ fz_sfx	func	src/fsx.c	297	-
 fz_scan_cb	func	src/fsx.c	302	-
 fz_del_list	func	src/fsx.c	322	delete the collected names of folder dir (n chars): each one that goes counts into *cnt
 fz_clear_dir	func	src/fsx.c	331	every file of a folder in passes of <= FZ_NTAB names (a bounded number of passes), then the folder itself when it is empty
-fz_root_cb	func	src/fsx.c	345	-
-fz_init	func	src/fsx.c	356	the cache files already there (table, leftovers deleted). 1 = Z: usable. A missing Z: / folder is the normal case, never an error.
-fz_evict_one	func	src/fsx.c	373	the least recently used file other than keep: deleted and dropped from the table. 0 = none left
-fz_ropen	func	src/fsx.c	385	open the cache file leaf for reading. 0 = miss; *why 1: not tried (Halo's precache is running, or Halo's slots were missing)
-fz_rbad	func	src/fsx.c	397	a cache file that failed validation: deleted, dropped from the table
-fz_wipe	func	src/fsx.c	404	every cache file of the mod (two bad files in a boot: the file system is not to be trusted)
-fz_wbegin	func	src/fsx.c	408	5 Halo's slots were missing (the mod's files are gone, Z: stays off: counted as a yield)
-fz_wend	func	src/fsx.c	443	bytes = the file size. Closes h. 1 = the cache file is in place.
-fx_ini_clean	func	src/fsx.c	467	or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap)
-fx_ini_load	func	src/fsx.c	489	-
-fx_ini_load0	func	src/fsx.c	490	-
-fx_ini_save	func	src/fsx.c	514	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
-fx_log_mark	func	src/fsx.c	543	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
-fx_slot_write	func	src/fsx.c	552	-
-fx_log_write	func	src/fsx.c	570	-
+fz_root_cb	func	src/fsx.c	349	-
+fz_init	func	src/fsx.c	360	the cache files already there (table, leftovers deleted). 1 = Z: usable. A missing Z: / folder is the normal case, never an error.
+fz_evict_one	func	src/fsx.c	377	the least recently used file other than keep: deleted and dropped from the table. 0 = none left
+fz_ropen	func	src/fsx.c	389	open the cache file leaf for reading. 0 = miss; *why 1: not tried (Halo's precache is running, or Halo's slots were missing)
+fz_rbad	func	src/fsx.c	401	a cache file that failed validation: deleted, dropped from the table
+fz_wipe	func	src/fsx.c	408	every cache file of the mod (two bad files in a boot: the file system is not to be trusted)
+fz_wbegin	func	src/fsx.c	412	5 Halo's slots were missing (the mod's files are gone, Z: stays off: counted as a yield)
+fz_wend	func	src/fsx.c	447	bytes = the file size. Closes h. 1 = the cache file is in place.
+fx_ini_clean	func	src/fsx.c	471	or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap)
+fx_ini_load	func	src/fsx.c	493	-
+fx_ini_load0	func	src/fsx.c	494	-
+fx_ini_save	func	src/fsx.c	518	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
+fx_log_mark	func	src/fsx.c	547	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
+fx_slot_write	func	src/fsx.c	556	-
+fx_log_write	func	src/fsx.c	574	-
 gb_step	func	src/gov.c	149	-
 gov_gpu_busy	func	src/gov.c	161	-
 gov_gpu_evidence	func	src/gov.c	229	dyn_tick, not gov_lv[GL_RES]
@@ -2255,11 +2255,13 @@ imp	py	tests/emu_xnet.py	39	-
 send	py	tests/emu_xnet.py	63	-
 parse	py	tests/emu_xnet.py	80	-
 rx	py	tests/emu_xnet.py	107	-
+check	py	tests/emu_zslots.py	14	-
+table	py	tests/emu_zslots.py	23	-
 send	py	tests/fake_console.py	21	-
 pong	py	tests/fake_console.py	22	-
 batch	py	tests/fake_console.py	29	-
-Sparse	py	tests/fatx_sim.py	17	-
-Fatx	py	tests/fatx_sim.py	26	-
+Sparse	py	tests/fatx_sim.py	24	-
+Fatx	py	tests/fatx_sim.py	33	-
 norm	py	tests/gate_equiv.py	20	-
 times	py	tests/gate_equiv.py	32	-
 main	py	tests/gate_equiv.py	42	-
@@ -2277,17 +2279,17 @@ probes	py	tests/measure_occproxy.py	70	-
 call_sphere	py	tests/measure_occproxy.py	81	-
 front	py	tests/measure_occproxy.py	86	-
 truth	py	tests/measure_occproxy.py	92	-
-tier_flavours	py	tests/run_all.py	100	-
-in_tier	py	tests/run_all.py	107	-
-list_pairs	py	tests/run_all.py	114	-
-resolve	py	tests/run_all.py	134	-
-find_res_ref	py	tests/run_all.py	143	-
-kill	py	tests/run_all.py	149	-
-judge	py	tests/run_all.py	155	-
-main	py	tests/run_all.py	167	-
-loop	py	tests/run_all.py	273	-
-report	py	tests/run_all.py	298	-
-load_known	py	tests/run_all.py	323	-
+tier_flavours	py	tests/run_all.py	101	-
+in_tier	py	tests/run_all.py	108	-
+list_pairs	py	tests/run_all.py	115	-
+resolve	py	tests/run_all.py	135	-
+find_res_ref	py	tests/run_all.py	144	-
+kill	py	tests/run_all.py	150	-
+judge	py	tests/run_all.py	156	-
+main	py	tests/run_all.py	168	-
+loop	py	tests/run_all.py	274	-
+report	py	tests/run_all.py	299	-
+load_known	py	tests/run_all.py	324	-
 vertex	py	tests/seam_coverage.py	13	-
 run159	py	tests/seam_coverage.py	51	-
 _compile	py	tests/seam_pgrp.py	22	-
