@@ -415,7 +415,7 @@ class Console(unittest.TestCase):
     @slow
     def test_to_game_gives_up(s):
         hw.TS = TS if IODELAY else TS / 5; s.start('menu', load_s=1e6)                    # (before the Sim: its clock uses it)
-        s.assertRaisesRegex(hw.HwError, 'failed after 3 attempts', hw.to_game, 'a10', timeout=200)
+        s.assertRaisesRegex(hw.HwError, 'failed on attempt 1 of 3', hw.to_game, 'a10', timeout=200)       # #225: a failed menu sequence is not repeated
 
     def test_nothing_sent_after_the_deadline(s):
         """the safety property only: every command file hw.py writes to the inbox is written before the deadline
@@ -871,8 +871,9 @@ class Console(unittest.TestCase):
         s.start('game', 'b30'); hw.vpad('0,2', '2'); hw.press('A', 30, port=2)
         n0 = len(s.cmds())
         r = hw.release(); s.assertTrue(r['released']); s.assertEqual(r['vpad']['off']['mask'], 0)
-        s.assertEqual(bytes(s.sim.vp), bytes(84)); s.assertTrue([c for c in s.cmds()[n0:] if c['cmd'] == 'load_map'])   # single player on fake port 0: the game is left too (n >= 1)
-        hw.acquire('A', 't'); r = hw.release(); s.assertEqual(r['vpad']['vpad'], 'already off'); s.assertTrue(r['vpad']['clean'])      # (the first release left the game: the second finds it clean)
+        s.assertEqual(bytes(s.sim.vp), bytes(84)); s.assertFalse([c for c in s.cmds()[n0:] if c['cmd'] == 'load_map']); s.assertEqual(r['vpad']['exit'], 'cold_reboot')   # D-proc-102: every release reboots, in a game too
+        s.assertEqual(s.sim.relaunches, 1)
+        hw.acquire('A', 't'); r = hw.release(); s.assertEqual(r['vpad']['exit'], 'cold_reboot'); s.assertTrue(r['vpad']['clean']); s.assertEqual(s.sim.relaunches, 2)      # (even a clean menu is rebooted: no decision)
 
     def test_to_game_players_needs_override(s):
         s.start('menu'); s.assertRaisesRegex(hw.HwError, 'split_pc_path is unverified', hw.to_game, 'a10', players=2, ports='0,3')
@@ -880,7 +881,7 @@ class Console(unittest.TestCase):
     def test_release_vpad_off_runs_when_leaving_fails(s):
         s.start('game', 'b30'); hw.vpad('0'); orig = hw.agent
         def bad(cmd, *a, **k):
-            if cmd == 'load_map': raise hw.HwError('boom')
+            if cmd == 'launch_net': raise hw.HwError('boom')                                  # (the cold reboot fails)
             return orig(cmd, *a, **k)
         hw.agent = bad
         try: r = hw.release()
@@ -903,12 +904,10 @@ class Console(unittest.TestCase):
         s.assertEqual(struct.unpack('<h', bytes(s.sim.mem[PC_ + i] for i in range(2)))[0], 2)
         n0 = len(s.cmds()); r = hw.release()
         after = [c['cmd'] for c in s.cmds()[n0:]]
-        s.assertEqual(r['vpad'].get('left_game'), True, r); s.assertEqual(r['vpad']['off']['mask'], 0)
-        vp_pokes = [i for i, c in enumerate(s.cmds()[n0:]) if c['cmd'] == 'poke' and c['addr'].startswith('0x3f10')]
-        s.assertTrue(vp_pokes and min(vp_pokes) > after.index('load_map'))                    # menu first, then vpad off
-        s.assertEqual(s.sim.screen, 'menu'); s.assertEqual(r['vpad']['split_globals'], {'count': 1, 'join_list': [0, -1, -1, -1]})
-        s.assertEqual(struct.unpack('<h', bytes(s.sim.mem[PC_ + i] for i in range(2)))[0], 1)
-        s.assertEqual(struct.unpack('<4h', bytes(s.sim.mem[JL_ + i] for i in range(8))), (0, -1, -1, -1))
+        s.assertTrue(r['vpad']['clean'], r); s.assertEqual(r['vpad']['off']['mask'], 0)
+        s.assertNotIn('load_map', after); s.assertEqual(r['vpad']['exit'], 'cold_reboot'); s.assertEqual(s.sim.relaunches, 1)      # D-proc-102: a split screen is rebooted, no load_map ui
+        s.assertEqual((s.sim.screen, s.sim.players), ('title', 1)); s.assertEqual(r['vpad']['verified']['request_count'], 1)
+        s.assertEqual(r['vpad']['split_globals'], {'count': 1, 'join_list': [0, -1, -1, -1]})
 
     def addr_i(s, after, addr):
         """index (in the commands after `after`) of the first poke of `addr`, or None"""
@@ -919,8 +918,8 @@ class Console(unittest.TestCase):
         """D-proc-97 (#145) case 1: a lease that ends in a game with no virtual pad (a real pad, one player): the release still leaves to the ui map"""
         s.start('game', 'b30'); s.sim.real_pads = {0}; s.assertEqual(hw.pads()['virtual'], [])
         n0 = len(s.cmds()); r = hw.release(); v = r['vpad']
-        s.assertTrue(r['released']); s.assertTrue(v['clean'], v); s.assertNotIn('CLEAN_FAILED', v); s.assertTrue(v['left_game'])
-        s.assertEqual((s.sim.screen, s.sim.map, s.sim.players), ('menu', 'ui', 1)); s.assertEqual(len([c for c in s.cmds()[n0:] if c['cmd'] == 'load_map']), 1)
+        s.assertTrue(r['released']); s.assertTrue(v['clean'], v); s.assertNotIn('CLEAN_FAILED', v)
+        s.assertEqual((s.sim.screen, s.sim.map, s.sim.players), ('title', 'ui', 1)); s.assertEqual(len([c for c in s.cmds()[n0:] if c['cmd'] == 'load_map']), 0); s.assertEqual(v['exit'], 'cold_reboot')
         s.assertEqual((v['verified']['screen'], v['verified']['map'], v['verified']['pads_off']), ('menu', 'ui', True)); s.assertIn(v['verified']['players'], (None, 1))
         s.assertLessEqual(v['verified']['request_count'], 1)
 
@@ -931,26 +930,25 @@ class Console(unittest.TestCase):
         s.assertEqual(hw.to_game('a10', players=2, ports='0,3', allow_unverified=True)['players'], 2)
         n0 = len(s.cmds()); r = hw.release(); v = r['vpad']
         s.assertTrue(v['clean'], v); s.assertNotIn('CLEAN_FAILED', v)
-        after = [c['cmd'] for c in s.cmds()[n0:]]; reset, load = s.addr_i(n0, PC_), after.index('load_map')
-        s.assertIsNotNone(reset); s.assertLess(reset, load)                                           # globals first, then the ui load
-        s.assertEqual((s.sim.screen, s.sim.map, s.sim.players), ('menu', 'ui', 1))                   # the menu came up with ONE player
+        s.assertEqual(v['exit'], 'cold_reboot'); s.assertFalse([c for c in s.cmds()[n0:] if c['cmd'] == 'load_map'])                    # the reboot resets the request globals, no load_map ui (D-proc-102)
+        s.assertEqual((s.sim.screen, s.sim.map, s.sim.players), ('title', 'ui', 1))                  # the title came up with ONE player
         s.assertIn(v['verified']['players'], (None, 1)); s.assertEqual(v['verified']['request_count'], 1); s.assertEqual(bytes(s.sim.vp), bytes(84))
 
     def test_release_rebuilds_a_menu_that_stayed_split(s):
-        """the state the owner saw on the TV: the console already on the ui map but split (count 2), the lease ending there: the globals are reset and
-        the ui map is loaded again"""
+        """the state the owner saw on the TV: the console already on the ui map but split (count 2), the lease ending there: the cold reboot (D-proc-102)"""
         s.start('menu'); hw._set_split(2, [0, 1]); s.sim.players = 2; s.sim.unspawn()
         s.assertEqual(hw._players()[0], 2); n0 = len(s.cmds()); r = hw.release(); v = r['vpad']
-        s.assertTrue(v['clean'], v); s.assertEqual(len([c for c in s.cmds()[n0:] if c['cmd'] == 'load_map']), 1)
-        s.assertLess(s.addr_i(n0, PC_), [c['cmd'] for c in s.cmds()[n0:]].index('load_map'))
-        s.assertEqual((s.sim.screen, s.sim.map, s.sim.players), ('menu', 'ui', 1)); s.assertIn(v['verified']['players'], (None, 1))
+        s.assertTrue(v['clean'], v); s.assertEqual(len([c for c in s.cmds()[n0:] if c['cmd'] == 'load_map']), 0)      # a split menu is a cold reboot, never load_map ui
+        s.assertEqual(v['exit'], 'cold_reboot'); s.assertEqual(s.sim.relaunches, 1)
+        s.assertEqual((s.sim.screen, s.sim.map, s.sim.players), ('title', 'ui', 1)); s.assertIn(v['verified']['players'], (None, 1))
 
-    def test_release_on_a_clean_menu_sends_nothing_that_changes_anything(s):
-        """case 3: already on the menu, one player, no virtual pad: peeks only (no poke, no load, no pad write), and the same again"""
-        s.start('menu'); n0 = len(s.cmds()); r = hw.release()
-        s.assertEqual((r['vpad']['vpad'], r['vpad']['clean']), ('already off', True)); s.assertEqual(r['vpad']['verified']['map'], 'ui')
-        s.assertLessEqual({c['cmd'] for c in s.cmds()[n0:]}, {'peek', 'ping'}); s.assertEqual(s.sim.screen, 'menu')
-        hw.acquire('A', 't'); n1 = len(s.cmds()); r = hw.release(); s.assertTrue(r['vpad']['clean']); s.assertLessEqual({c['cmd'] for c in s.cmds()[n1:]}, {'peek', 'ping'})
+    def test_release_on_a_clean_menu_still_cold_reboots(s):
+        """case 3 (D-proc-102): already on the clean menu, one player, no virtual pad: no decision, the release still relaunches once, no load_map, no
+        screenshot (no widget check); the same again on the next release"""
+        s.start('menu'); n0 = len(s.cmds()); r = hw.release(); v = r['vpad']
+        s.assertEqual((v['exit'], v['clean']), ('cold_reboot', True)); s.assertEqual(v['verified']['map'], 'ui'); s.assertEqual(s.sim.relaunches, 1)
+        s.assertFalse([c for c in s.cmds()[n0:] if c['cmd'] in ('load_map', 'screenshot')]); s.assertEqual(s.sim.screen, 'title')
+        hw.acquire('A', 't'); r = hw.release(); s.assertEqual(r['vpad']['exit'], 'cold_reboot'); s.assertTrue(r['vpad']['clean']); s.assertEqual(s.sim.relaunches, 2)
 
     def test_release_with_the_console_not_heard_sends_nothing_and_does_not_claim_clean(s):
         """case 4: the console is silent (its own watchdog clears the pads): the lease is still released, no command is sent, the result says skipped"""
@@ -967,7 +965,7 @@ class Console(unittest.TestCase):
         hw.to_game('a10', players=2, ports='0,3', allow_unverified=True)
         n0 = len(s.cmds()); r = hw.release(); v = r['vpad']
         s.assertTrue(v['clean'], v); s.assertIn('relaunched', v['relaunch']); s.assertEqual(s.sim.relaunches, 1); s.assertEqual(s.cmds()[n0:].count(None), 0)
-        s.assertEqual([c['cmd'] for c in s.cmds()[n0:]].count('load_map'), 1)                        # one reload (it did not help), then the relaunch, not a second reload
+        s.assertEqual([c['cmd'] for c in s.cmds()[n0:]].count('load_map'), 0)                        # pause-menu exit (the word sticks), then the cold reboot; never load_map ui (D-proc-99)
         s.assertEqual((s.sim.screen, s.sim.map, s.sim.players), ('title', 'ui', 1)); s.assertNotIn('CLEAN_FAILED', v)
 
     def test_to_game_from_a_split_menu_relaunches_before_the_menu_plan(s):
@@ -979,7 +977,7 @@ class Console(unittest.TestCase):
 
     def test_release_that_cannot_reach_the_menu_says_clean_failed_loudly(s):
         """the console never takes the ui load: the lease is released anyway, vpad off still ran, one CLEAN_FAILED line on stderr and in the result, CLI exit 5"""
-        s.start('game', 'b30'); hw.vpad('0'); s.sim.load_refused = True; err = io.StringIO()
+        s.start('game', 'b30'); hw.vpad('0'); s.sim.quit_refused = s.sim.relaunch_refused = True; err = io.StringIO()      # (neither the pause-menu quit nor the cold reboot works)
         with contextlib.redirect_stderr(err): r = hw.release()
         v = r['vpad']; s.assertTrue(r['released']); s.assertFalse(v['clean']); s.assertIn('CLEAN_FAILED', v); s.assertIn('LEAVE_GAME_FAILED', v)
         s.assertEqual(bytes(s.sim.vp), bytes(84)); s.assertIn('CLEAN_FAILED: the console is not clean', err.getvalue()); s.assertEqual(s.sim.screen, 'game')
@@ -992,29 +990,54 @@ class Console(unittest.TestCase):
         s.start('menu'); s.sim.black = True; s.assertTrue(hw._is_clean(hw._clean_view())); n0 = len(s.cmds())
         r = hw.release(); v = r['vpad']
         s.assertTrue(r['released']); s.assertTrue(v['clean'], v); s.assertNotIn('CLEAN_FAILED', v)
-        s.assertEqual(s.sim.relaunches, 1); s.assertIn('relaunched', v['relaunch_drawn']); s.assertIs(v['black_screen']['drawn'], False)
-        s.assertLess(v['black_screen']['est_pct'], 40); s.assertGreater(v['black_screen']['frames'], 0)
+        s.assertEqual(s.sim.relaunches, 1); s.assertNotIn('black_screen', v)                       # D-proc-102: the release's own reboot already brought the picture back
         s.assertIs(v['drawn']['drawn'], True); s.assertGreaterEqual(v['drawn']['est_pct'], hw.DRAWN_MIN_PCT)
         s.assertEqual([c['cmd'] for c in s.cmds()[n0:]].count('launch_net'), 1)
 
+    def test_release_whose_reboot_comes_up_black_relaunches_once_more(s):
+        """#157 kept: the release reboot itself comes up black (frames presented, GPU EST 25 %): one more relaunch, then drawn and clean"""
+        s.start('menu'); s.sim.black = s.sim.black_sticky = True; orig = hw.agent; seen = []
+        def agent(cmd, *a, **k):
+            if cmd == 'launch_net' and seen: s.sim.black_sticky = False                       # (the second relaunch brings the picture)
+            if cmd == 'launch_net': seen.append(1)
+            return orig(cmd, *a, **k)
+        hw.agent = agent
+        try: v = hw.release()['vpad']
+        finally: hw.agent = orig
+        s.assertTrue(v['clean'], v); s.assertEqual(s.sim.relaunches, 2); s.assertIn('relaunched', v['relaunch_drawn']); s.assertIs(v['black_screen']['drawn'], False)
+        s.assertLess(v['black_screen']['est_pct'], 40); s.assertGreater(v['black_screen']['frames'], 0); s.assertIs(v['drawn']['drawn'], True)
+
     def test_release_on_a_menu_that_stays_black_after_the_relaunch_says_clean_failed(s):
-        """#157: the relaunch does not bring the picture back: one relaunch only, then CLEAN_FAILED on stderr, in the result and in the log, CLI exit 5"""
+        """#157: the relaunches do not bring the picture back: the reboot and ONE more (two in all), then CLEAN_FAILED on stderr, in the result and in the log, CLI exit 5"""
         s.start('menu'); s.sim.black = s.sim.black_sticky = True; err = io.StringIO()
         with contextlib.redirect_stderr(err): r = hw.release()
         v = r['vpad']; s.assertTrue(r['released']); s.assertFalse(v['clean']); s.assertIn('CLEAN_FAILED', v); s.assertIs(v['drawn']['drawn'], False)
-        s.assertEqual(s.sim.relaunches, 1); s.assertIn('CLEAN_FAILED: the console is not clean', err.getvalue()); s.assertIn('GPU EST >= 50', err.getvalue())
+        s.assertEqual(s.sim.relaunches, 2); s.assertIn('CLEAN_FAILED: the console is not clean', err.getvalue()); s.assertIn('GPU EST >= 50', err.getvalue())
         s.assertTrue(any(e['cmd'] == 'CLEAN_FAILED' for e in hw.log_tail())); s.assertEqual(hw._exit5(r)['exit_code'], 5)
 
     def test_release_does_not_trust_one_drawn_read_that_was_a_stale_window(s):
         """#157: the first busy read is a stale drawn value, the next ones are black: one drawn read is NOT drawn (the view judges the mean), so the release relaunches"""
         s.start('menu'); s.sim.stale_first = True; r = hw.release(); v = r['vpad']
-        s.assertEqual(s.sim.relaunches, 1); s.assertIs(v['black_screen']['drawn'], False); s.assertIs(v['drawn']['drawn'], True); s.assertTrue(v['clean'], v)
+        s.assertEqual(s.sim.relaunches, 2); s.assertIs(v['black_screen']['drawn'], False); s.assertIs(v['drawn']['drawn'], True); s.assertTrue(v['clean'], v)   # (the release reboot + the #157 one)
 
-    def test_release_on_a_drawn_menu_does_not_relaunch(s):
-        """#157: a drawn menu is left alone: peeks only, drawn reported"""
+    def test_release_on_a_drawn_menu_relaunches_once(s):
+        """D-proc-102: a drawn menu is rebooted too (once, no second #157 relaunch), drawn reported"""
         s.start('menu'); n0 = len(s.cmds()); r = hw.release(); v = r['vpad']
-        s.assertTrue(v['clean']); s.assertIs(v['drawn']['drawn'], True); s.assertEqual(getattr(s.sim, 'relaunches', 0), 0)
-        s.assertLessEqual({c['cmd'] for c in s.cmds()[n0:]}, {'peek', 'ping'})
+        s.assertTrue(v['clean']); s.assertIs(v['drawn']['drawn'], True); s.assertEqual(s.sim.relaunches, 1); s.assertNotIn('black_screen', v)
+        s.assertEqual([c['cmd'] for c in s.cmds()[n0:]].count('launch_net'), 1)
+
+    def one_cold_reboot(s):
+        """D-proc-102 / #225: whatever the lease leaves, the release relaunches once, never quits through the pause menu, never loads ui, never takes a
+        widget screenshot, and ends clean on the title"""
+        n0 = len(s.cmds()); out = hw.release()['vpad']
+        s.assertEqual(out['exit'], 'cold_reboot'); s.assertTrue(out['clean'], out); s.assertEqual(s.sim.relaunches, 1)
+        s.assertFalse([c for c in s.cmds()[n0:] if c['cmd'] in ('load_map', 'screenshot')]); s.assertEqual((s.sim.screen, s.sim.vp[0]), ('title', 0))
+        s.assertNotIn('widget', out); s.assertNotIn('cold_reason', out)
+
+    def test_every_release_is_a_cold_reboot_from_a_level(s): s.start('game', 'b30'); s.one_cold_reboot()
+    def test_every_release_is_a_cold_reboot_from_a_bare_menu(s): s.start('menu'); s.sim.widget = False; s.one_cold_reboot()
+    def test_every_release_is_a_cold_reboot_from_a_clean_menu(s): s.start('menu'); s.one_cold_reboot()
+    def test_every_release_is_a_cold_reboot_from_a_busy_menu(s): s.start('menu'); hw.vpad('0'); s.one_cold_reboot()
 
     def test_release_without_a_live_console_is_quiet(s):
         r = hw.release(); s.assertEqual(r['released'], True); s.assertIn('skipped', r['vpad'])    # no agent: no commands, no wait
@@ -1230,7 +1253,7 @@ class Hw2(unittest.TestCase):
 
     def test_files_get_put_ls_screenshot(s):
         s.start('game', 'b30'); r = hw.screenshot(fetch=True)
-        s.assertEqual(r['file'], 'screenshots\\shot0001.bmp'); s.assertTrue(os.path.isfile(os.path.join(s.root, 'mod', 'screenshots', 'shot0001.bmp')))
+        s.assertEqual(r['file'], 'screenshots\\shot0001.bmp'); s.assertTrue(os.path.isfile(os.path.join(s.root, 'mod', 'screenshots', 'shot0001.png')))   # (a readable BMP is stored as PNG, task #60)
         s.assertEqual([e[0] for e in hw.ls('screenshots')['entries']], ['shot0001.bmp'])
         hw.core_save(); g = hw.get('d:/core/core.bin')
         s.assertEqual((g['bytes'], g['local']), (hw.CORE_SIZE, os.path.join(s.root, 'mod', 'telemetry', 'console', 'core.bin')))
@@ -1894,11 +1917,11 @@ class Launch164(unittest.TestCase):
         n, cur = hw._top(); hw._change(lambda c, now: dict(c, expires=now - 1))                  # the holder died without releasing
         out = hw.acquire('B', 'next', force=True)
         s.assertEqual(out['deathless_handback'], {'on': False, 'restored': '00'})                  # D-proc-97 (#145): the takeover's clean hand-back left the level first, so the flag is restored on the menu
-        s.assertEqual((s.sim.screen, s.sim.map), ('menu', 'ui')); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 0)
+        s.assertEqual((s.sim.screen, s.sim.map), ('title', 'ui')); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 0)      # (D-proc-102: the takeover's hand-back reboots to the title)
 
     def test_deathless_stays_on_when_the_level_cannot_be_left(s):
         """owner 11-17: a level the clean hand-back could not leave keeps deathless on (the player died in a loop); the record stays for the next release"""
-        s.start('game', 'b30'); s.scene(); s.sim.mem[hw.DEATHLESS] = 0; hw.scene_load('b30_battle'); s.sim.load_refused = True
+        s.start('game', 'b30'); s.scene(); s.sim.mem[hw.DEATHLESS] = 0; hw.scene_load('b30_battle'); s.sim.quit_refused = s.sim.relaunch_refused = True
         hw._change(lambda c, now: dict(c, expires=now - 1)); err = io.StringIO()
         with contextlib.redirect_stderr(err): out = hw.acquire('B', 'next', force=True)
         s.assertIn('kept', out['deathless_handback']); s.assertEqual(s.sim.mem.get(hw.DEATHLESS), 1); s.assertIn('CLEAN_FAILED', out['vpad_handback'])
@@ -1919,6 +1942,44 @@ class Launch164(unittest.TestCase):
         s.assertTrue(any('own deadline' in n for n in r['load']['notes']), r['load']['notes'])
         hw.JOB = False; d = hw.DEADLINE = time.time() + 0.2; s.assertIsNone(hw._step_deadline(100, 'x')); s.assertEqual(hw.DEADLINE, d)
         hw.JOB = True; hw.DEADLINE = None; s.assertIsNone(hw._step_deadline(100, 'x')); s.assertIsNone(hw.DEADLINE)   # library: unbounded stays
+
+
+    def test_via_menu_step_deadline_covers_menu_room(s):
+        """#225 round 5: the job-mode step deadline the real to_game asks for (via menu) is at least what its own menu_room check needs (it counts the three relaunches a
+        pass can make); without them in the step the step refused itself. The real to_game runs on the sim; only the size of the step it asks for is recorded"""
+        s.start('menu'); hw.JOB = True; hw.DEADLINE = time.time() + 1000; asked = []; real = hw._step_deadline
+        def spy(real_s, what): asked.append((what, real_s)); return real(real_s, what)
+        try:
+            with mock.patch.object(hw, '_step_deadline', spy): hw.to_game('c40', 'normal', via='menu')
+        finally: hw.JOB = False
+        step = [r for w, r in asked if w == 'to_game']; s.assertEqual(len(step), 1, asked)
+        pl = hw.menu_plan('c40', 0); s.assertGreaterEqual(step[0], hw.menu_room(pl))                   # (the leave-a-level case: the production-scale host test)
+        s.assertLess(step[0] - hw.MENU_RELAUNCHES * hw.relaunch_s(), hw.menu_room(pl))            # (and the allowance is what makes it fit)
+
+    def test_menu_entry_from_a_bare_menu_stops_after_start(s):
+        """#225 (216-h7/h9): a bare menu background answers no button. The widget gate after START raises with the picture, after ONE press, not 3 attempts"""
+        s.start('menu'); s.sim.widget = False
+        with s.assertRaisesRegex(hw.HwError, 'no menu widget on screen after START') as cm: hw.to_game('c40', 'normal', via='menu')
+        s.assertNotIn('after 3 attempts', str(cm.exception)); s.assertEqual(len([p for p in s.sim.presses if p['n']]), 1); s.assertFalse(s.cmds('load_map'))
+
+    def test_menu_sequence_that_starts_no_level_is_not_repeated(s):
+        """#225: a plan that runs to the end and loads nothing fails after one attempt (it was three, ~6 min)"""
+        s.start('menu'); s.sim.menu_dead_end = True; plan = hw.menu_plan('c40', 1)
+        with s.assertRaisesRegex(hw.HwError, 'failed on attempt 1 of 3: the menu sequence loaded no level'): hw.to_game('c40', 'normal', via='menu')
+        s.assertEqual(len([p for p in s.sim.presses if p['n']]), len(plan))
+
+    def test_widget_fraction_reads_the_footer_rule(s):
+        """the pixel check on real bitmaps (the Sim draws the rule only while the widget is up) and on a PNG of it"""
+        import pngio
+        s.start('menu'); p = os.path.join(s.ag, 'w.bmp')
+        with open(p, 'wb') as f: f.write(s.sim.shot_bmp())
+        s.assertGreaterEqual(hw.widget_fraction(p), 0.9)
+        s.sim.widget = False
+        with open(p, 'wb') as f: f.write(s.sim.shot_bmp())
+        s.assertEqual(hw.widget_fraction(p), 0.0)
+        w, h, rgb = pngio.read_rgb(p); q = os.path.join(s.ag, 'w.png')
+        with open(q, 'wb') as f: f.write(pngio.encode_png(w, h, rgb))
+        s.assertEqual(hw.widget_fraction(q), 0.0)
 
     def test_relaunch_then_auto_uses_the_menus(s):
         """task 164 mode relaunch (KBC relaunch -> ui -> next scene): after the kexec relaunch the console is on the title;
