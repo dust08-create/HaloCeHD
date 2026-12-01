@@ -91,13 +91,7 @@ static u32 prof_check(u32 old)                     /* the clock vector still the
     if ((prof_gate & 0x9F00u) != 0x8E00u) return 3;
     return 0;
 }
-static void prof_set(u8 *e, u32 h)                  /* the gate's handler offset, interrupts off */
-{
-    u32 fl;
-    __asm__ volatile ("pushfl\n\tpopl %0\n\tcli" : "=r"(fl) :: "memory");
-    *(u16 *)e = (u16)h; *(u16 *)(e + 6) = (u16)(h >> 16);
-    __asm__ volatile ("pushl %0\n\tpopfl" :: "r"(fl) : "memory", "cc");
-}
+#define prof_set hg_set                             /* the gate's handler offset, interrupts off (hang.c: one writer for the clock gate) */
 #ifdef FLIGHTREC
 static void prof_hzero(void)                        /* prof_hon is 0 (the ISR does not touch the histogram) */
 {
