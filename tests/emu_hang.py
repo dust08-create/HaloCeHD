@@ -474,10 +474,11 @@ print('== #192: the boot path before the first Present: early arm, stage word, p
 def recx(b):                                                                          # the raw record: (len, stage, prev)
     d = b.fs.files.get(FLG); d = bytes(d[1]) if d else b''
     return (len(d),) + (struct.unpack('<II', d[92:100]) if len(d) >= 100 else (None, None))
+b = Boot({}, hangini=True); b.sec(20)                                               # (a) on any build: a hang inside fx_ini_load (the ini's open never returns: the first D: access of the boot)
+check('#192 (a) a hang inside fx_ini_load is reset within the default limit (20 s): the boot stopped there, the reset fired', b.hung and 'RESET' in b.calls, (b.hung, b.calls[-2:]))
 if 'OCC_hg_early' not in _syms:
     check('#192 hg_early exists (kernel_init arms the watchdog before any D: I/O)', False, 'no OCC_hg_early in this build')
 else:
-    # (a) a hang inside fx_ini_load (the ini's open never returns: the first D: access of the boot) is reset by the default limit, not after 120 s / never
     b = Boot({}, hangini=True)
     check('#192 (a) ini open never returns: the boot stopped inside fx_ini_load, the watchdog is already armed (limit 20, gate = hg_isr, stage 2), no hg_boot yet',
           b.hung and b.u32('OCC_hg_armed') == 1 and b.gate() == b.S['OCC_hg_isr'] and b.u32('OCC_hg_limit') == 20 and b.u32('OCC_hg_stage') == 2 and b.u32('OCC_hg_booted') == 0, (b.hung, b.u32('OCC_hg_stage')))
@@ -530,10 +531,11 @@ else:
     raw = bytes(n7.fs.files[FLG][1]); pr = _DS.parse_boot_flg(raw)
     check('#192 (c) tools/deploy_safety.parse_boot_flg (BOOT_RECORD of crash_test_job --recover): stage 3, prev_stage 7 ("first Present")', pr.get('stage') == 3 and pr.get('prev_stage') == 7 and 'first Present' in pr.get('prev_stage_text', ''), pr)
     # compatibility: a 92 B record (before #192) is read as it is (state / strikes honoured), the stage fields 0; an 88 B one is still torn
-    old = dict(hung); old[FLG] = old[FLG][:92]
+    fk = [k for k in hung if k.lower() == FLG][0]                                       # (the disk's key keeps the path's own case)
+    old = dict(hung); old[fk] = old[fk][:92]
     o = Boot(dict(old, **{GOOD: b'GOODXBE'}))
     check('#192 compat: a 92 B pending record of an older build is honoured (own attempt pending -> good.xbe), prev 0, rewritten at 100 B', o.launched == DIR + b';good.xbe' and recx(o) == (100, 3, 0), (o.launched, recx(o)))
-    old88 = dict(hung); old88[FLG] = old88[FLG][:88]; o = Boot(dict(old88, **{GOOD: b'GOODXBE'}))
+    old88 = dict(hung); old88[fk] = old88[fk][:88]; o = Boot(dict(old88, **{GOOD: b'GOODXBE'}))
     check('#192 compat: an 88 B record still reads as torn (cleared once: a normal boot)', o.launched is None and o.rec()[1] == 1, o.launched)
 print('\nALL OK' if not fails else 'FAILED: %d (%s)' % (len(fails), '; '.join(fails)))
 sys.exit(1 if fails else 0)
