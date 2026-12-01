@@ -3636,8 +3636,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **g_vsm** — array; the mirror pass (window begin 0x801C2); g_vsm_inf = {z0, z1 (float bits) of the last call, window words 0x2FC6C0, calls}.
   - Allocation / declaration / doc: `src/gpu_ctx.c:109`; owner: `src/gpu_ctx.c`; size/formula: `(8) * (4) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_ctx.c:111 gpu_ctx_save`, `src/gpu_ctx.c:191 gpu_vs_keep`, `src/seam_model.c:1614 sem_record`
-  - Writers (candidate): `src/gpu_ctx.c:111 gpu_ctx_save`, `src/seam_model.c:1614 sem_record`
+  - Readers (candidate): `src/gpu_ctx.c:111 gpu_ctx_save`, `src/gpu_ctx.c:191 gpu_vs_keep`, `src/seam_model.c:1613 sem_record`
+  - Writers (candidate): `src/gpu_ctx.c:111 gpu_ctx_save`, `src/seam_model.c:1613 sem_record`
 - **g_vsm_win** — array; the mirror pass (window begin 0x801C2); g_vsm_inf = {z0, z1 (float bits) of the last call, window words 0x2FC6C0, calls}.
   - Allocation / declaration / doc: `src/gpu_ctx.c:109`; owner: `src/gpu_ctx.c`; size/formula: `(8) * (4) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -3857,7 +3857,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **cull_time** — array;
   - Allocation / declaration / doc: `src/helpers.h:92`; owner: `src/helpers.h`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/cv0.c:318 cv0_frame`, `src/dev/cv0.c:87 cv_book`, `src/seam.c:2141 seam_post`, `src/seam_ctr.c:475 sc_begin`, `src/seam_model.c:1715 seam_rec_part`, `src/seam_model.c:1728 seam_rec_tr`, `src/seam_model.c:1741 seam_rec_fp`
+  - Readers (candidate): `src/dev/cv0.c:318 cv0_frame`, `src/dev/cv0.c:87 cv_book`, `src/seam.c:2141 seam_post`, `src/seam_ctr.c:475 sc_begin`, `src/seam_model.c:1714 seam_rec_part`, `src/seam_model.c:1727 seam_rec_tr`, `src/seam_model.c:1740 seam_rec_fp`
   - Writers (candidate): `src/dev/cv0.c:318 cv0_frame`, `src/dev/cv0.c:87 cv_book`, `src/seam.c:2141 seam_post`
 
 ## src/interp.c
@@ -4094,8 +4094,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **sc** — array;
   - Allocation / declaration / doc: `src/occ_scenery.c:33`; owner: `src/occ_scenery.c`; size/formula: `(SC_N) * sizeof(struct scen)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/t0d.c:488 t0d_xform`, `src/dev/telem.c:833 tl_scene`, `src/gov.c:926 gv_pick`, `src/occ_objects.c:267 part0`, `src/occ_scenery.c:104 occ_scen_begin`, `src/occ_scenery.c:259 occ_scen_raster`, `src/seam.c:1761 se_dkey`, `src/seam_model.c:1193 sem_bqrun`, `src/seam_model.c:859 sem_ckey`, `src/seam_model_cache.c:99 sem_wbegin`, `src/seam_pf.c:70 sem_pfpart`
-  - Writers (candidate): `src/dev/t0d.c:488 t0d_xform`, `src/dev/telem.c:833 tl_scene`, `src/gov.c:926 gv_pick`, `src/occ_objects.c:267 part0`, `src/occ_scenery.c:104 occ_scen_begin`, `src/occ_scenery.c:259 occ_scen_raster`, `src/seam.c:1761 se_dkey`, `src/seam_model.c:1047 sem_bqoffer`, `src/seam_model_cache.c:99 sem_wbegin`
+  - Readers (candidate): `src/dev/t0d.c:488 t0d_xform`, `src/dev/telem.c:833 tl_scene`, `src/gov.c:926 gv_pick`, `src/occ_objects.c:267 part0`, `src/occ_scenery.c:104 occ_scen_begin`, `src/occ_scenery.c:259 occ_scen_raster`, `src/seam.c:1761 se_dkey`, `src/seam_model.c:1192 sem_bqrun`, `src/seam_model.c:858 sem_ckey`, `src/seam_model_cache.c:99 sem_wbegin`, `src/seam_pf.c:70 sem_pfpart`
+  - Writers (candidate): `src/dev/t0d.c:488 t0d_xform`, `src/dev/telem.c:833 tl_scene`, `src/gov.c:926 gv_pick`, `src/occ_objects.c:267 part0`, `src/occ_scenery.c:104 occ_scen_begin`, `src/occ_scenery.c:259 occ_scen_raster`, `src/seam.c:1761 se_dkey`, `src/seam_model.c:1046 sem_bqoffer`, `src/seam_model_cache.c:99 sem_wbegin`
 - **so_sh** — array;
   - Allocation / declaration / doc: `src/occ_scenery.c:61`; owner: `src/occ_scenery.c`; size/formula: `(128) * sizeof(const u8*)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -4511,7 +4511,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **seam_st** — array;
   - Allocation / declaration / doc: `src/seam.c:293`; owner: `src/seam.c`; size/formula: `(SM_NST) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:1033 se_cput`, `src/seam.c:1044 se_cdraw`, `src/seam.c:1059 se_cbdraw`, `src/seam.c:1177 se_select`, `src/seam.c:1316 se_draw`, `src/seam.c:1350 se_lines`, `src/seam.c:1419 se_cand_probe`, `src/seam.c:2141 seam_post`, `src/seam.c:2406 seam_frame`, `src/seam.c:868 se_gather`, `src/seam_hyb.c:299 semh_node`, `src/seam_hyb.c:429 semk_draw`, `src/seam_model.c:2342 sem_draw`
+  - Readers (candidate): `src/seam.c:1033 se_cput`, `src/seam.c:1044 se_cdraw`, `src/seam.c:1059 se_cbdraw`, `src/seam.c:1177 se_select`, `src/seam.c:1316 se_draw`, `src/seam.c:1350 se_lines`, `src/seam.c:1419 se_cand_probe`, `src/seam.c:2141 seam_post`, `src/seam.c:2406 seam_frame`, `src/seam.c:868 se_gather`, `src/seam_hyb.c:299 semh_node`, `src/seam_hyb.c:429 semk_draw`, `src/seam_model.c:2341 sem_draw`
   - Writers (candidate): `src/seam.c:1033 se_cput`, `src/seam.c:1044 se_cdraw`, `src/seam.c:1059 se_cbdraw`, `src/seam.c:1177 se_select`, `src/seam.c:1316 se_draw`, `src/seam.c:1350 se_lines`, `src/seam.c:1419 se_cand_probe`, `src/seam.c:1452 se_probe`, `src/seam.c:1475 se_sweep`, `src/seam.c:2141 seam_post`, `src/seam.c:2406 seam_frame`, `src/seam.c:868 se_gather`, `src/seam_hyb.c:299 semh_node`, `src/seam_hyb.c:429 semk_draw`
 - **seam_bst** — array;
   - Allocation / declaration / doc: `src/seam.c:293`; owner: `src/seam.c`; size/formula: `(SB_NST) * sizeof(u32)`
@@ -4526,8 +4526,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **sem_rec_culler** — array;
   - Allocation / declaration / doc: `src/seam.c:296`; owner: `src/seam.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:2141 seam_post`, `src/seam_ctr.c:475 sc_begin`, `src/seam_model.c:1715 seam_rec_part`, `src/seam_model.c:1728 seam_rec_tr`, `src/seam_model.c:1741 seam_rec_fp`
-  - Writers (candidate): `src/seam_ctr.c:475 sc_begin`, `src/seam_model.c:1211 se_model_begin`, `src/seam_model.c:1715 seam_rec_part`, `src/seam_model.c:1728 seam_rec_tr`, `src/seam_model.c:1741 seam_rec_fp`
+  - Readers (candidate): `src/seam.c:2141 seam_post`, `src/seam_ctr.c:475 sc_begin`, `src/seam_model.c:1714 seam_rec_part`, `src/seam_model.c:1727 seam_rec_tr`, `src/seam_model.c:1740 seam_rec_fp`
+  - Writers (candidate): `src/seam_ctr.c:475 sc_begin`, `src/seam_model.c:1210 se_model_begin`, `src/seam_model.c:1714 seam_rec_part`, `src/seam_model.c:1727 seam_rec_tr`, `src/seam_model.c:1740 seam_rec_fp`
 - **seam_culler** — array; culler CPU/wait on the raw-max-hook frame. Culler wait is ALREADY in seam_wait.
   - Allocation / declaration / doc: `src/seam.c:300`; owner: `src/seam.c`; size/formula: `(15) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
@@ -4541,7 +4541,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **seam_cpu** — array;
   - Allocation / declaration / doc: `src/seam.c:301`; owner: `src/seam.c`; size/formula: `(9) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:2141 seam_post`, `src/seam.c:2406 seam_frame`, `src/seam_model.c:1759 rk_frame`
+  - Readers (candidate): `src/seam.c:2141 seam_post`, `src/seam.c:2406 seam_frame`, `src/seam_model.c:1758 rk_frame`
   - Writers (candidate): `src/seam.c:2141 seam_post`, `src/seam.c:2406 seam_frame`
 - **se_sc** — global;
   - Allocation / declaration / doc: `src/seam.c:336`; owner: `src/seam.c`; size/formula: `sizeof(struct gsurf)`
@@ -4566,13 +4566,13 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **se_cnt** — array;
   - Allocation / declaration / doc: `src/seam.c:386`; owner: `src/seam.c`; size/formula: `(SE_NL) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:1044 se_cdraw`, `src/seam.c:1108 se_sloop`, `src/seam.c:1177 se_select`, `src/seam.c:1350 se_lines`, `src/seam.c:1475 se_sweep`, `src/seam_model.c:1829 sem_lpack`, `src/seam_model.c:2257 sem_bflush`, `src/seam_model.c:2342 sem_draw`, `src/seam_skin.c:375 sems_select`
-  - Writers (candidate): `src/seam.c:1044 se_cdraw`, `src/seam.c:1108 se_sloop`, `src/seam.c:1177 se_select`, `src/seam.c:1475 se_sweep`, `src/seam_model.c:2023 sem_select`, `src/seam_model.c:2257 sem_bflush`, `src/seam_model.c:2342 sem_draw`, `src/seam_skin.c:375 sems_select`
+  - Readers (candidate): `src/seam.c:1044 se_cdraw`, `src/seam.c:1108 se_sloop`, `src/seam.c:1177 se_select`, `src/seam.c:1350 se_lines`, `src/seam.c:1475 se_sweep`, `src/seam_model.c:1828 sem_lpack`, `src/seam_model.c:2256 sem_bflush`, `src/seam_model.c:2341 sem_draw`, `src/seam_skin.c:375 sems_select`
+  - Writers (candidate): `src/seam.c:1044 se_cdraw`, `src/seam.c:1108 se_sloop`, `src/seam.c:1177 se_select`, `src/seam.c:1475 se_sweep`, `src/seam_model.c:2022 sem_select`, `src/seam_model.c:2256 sem_bflush`, `src/seam_model.c:2341 sem_draw`, `src/seam_skin.c:375 sems_select`
 - **se_cnt2** — array;
   - Allocation / declaration / doc: `src/seam.c:386`; owner: `src/seam.c`; size/formula: `(SE_NL) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:1044 se_cdraw`, `src/seam.c:1108 se_sloop`, `src/seam.c:1177 se_select`, `src/seam.c:1350 se_lines`, `src/seam.c:1475 se_sweep`, `src/seam_model.c:1829 sem_lpack`, `src/seam_model.c:2257 sem_bflush`, `src/seam_model.c:2342 sem_draw`, `src/seam_skin.c:375 sems_select`
-  - Writers (candidate): `src/seam.c:1044 se_cdraw`, `src/seam.c:1108 se_sloop`, `src/seam.c:1177 se_select`, `src/seam.c:1475 se_sweep`, `src/seam_model.c:2023 sem_select`, `src/seam_model.c:2257 sem_bflush`, `src/seam_model.c:2342 sem_draw`, `src/seam_skin.c:375 sems_select`
+  - Readers (candidate): `src/seam.c:1044 se_cdraw`, `src/seam.c:1108 se_sloop`, `src/seam.c:1177 se_select`, `src/seam.c:1350 se_lines`, `src/seam.c:1475 se_sweep`, `src/seam_model.c:1828 sem_lpack`, `src/seam_model.c:2256 sem_bflush`, `src/seam_model.c:2341 sem_draw`, `src/seam_skin.c:375 sems_select`
+  - Writers (candidate): `src/seam.c:1044 se_cdraw`, `src/seam.c:1108 se_sloop`, `src/seam.c:1177 se_select`, `src/seam.c:1475 se_sweep`, `src/seam_model.c:2022 sem_select`, `src/seam_model.c:2256 sem_bflush`, `src/seam_model.c:2341 sem_draw`, `src/seam_skin.c:375 sems_select`
 - **se_rf** — array;
   - Allocation / declaration / doc: `src/seam.c:390`; owner: `src/seam.c`; size/formula: `(22) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -4591,18 +4591,18 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **se_cam** — array;
   - Allocation / declaration / doc: `src/seam.c:392`; owner: `src/seam.c`; size/formula: `(3) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:2117 seam_frame_begin`, `src/seam.c:2141 seam_post`, `src/seam_ctr.c:185 sc_irows`, `src/seam_ctr.c:233 sc_fuse`, `src/seam_model.c:1614 sem_record`
+  - Readers (candidate): `src/seam.c:2117 seam_frame_begin`, `src/seam.c:2141 seam_post`, `src/seam_ctr.c:185 sc_irows`, `src/seam_ctr.c:233 sc_fuse`, `src/seam_model.c:1613 sem_record`
   - Writers (candidate): `src/seam.c:2117 seam_frame_begin`, `src/seam.c:2141 seam_post`, `src/seam_ctr.c:185 sc_irows`
 - **se_nw** — array;
   - Allocation / declaration / doc: `src/seam.c:393`; owner: `src/seam.c`; size/formula: `(2) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:1614 sem_record`
+  - Readers (candidate): `src/seam_model.c:1613 sem_record`
   - Writers (candidate): `src/seam.c:2117 seam_frame_begin`
 - **se_list** — array;
   - Allocation / declaration / doc: `src/seam.c:394`; owner: `src/seam.c`; size/formula: `(SE_NL) * sizeof(u16*)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:1044 se_cdraw`, `src/seam.c:1108 se_sloop`, `src/seam.c:1350 se_lines`, `src/seam.c:1475 se_sweep`, `src/seam_model.c:2257 sem_bflush`, `src/seam_model.c:2342 sem_draw`
-  - Writers (candidate): `src/seam.c:1044 se_cdraw`, `src/seam.c:1350 se_lines`, `src/seam.c:1475 se_sweep`, `src/seam.c:678 se_ginit`, `src/seam_model.c:1829 sem_lpack`, `src/seam_model.c:2257 sem_bflush`, `src/seam_model.c:2342 sem_draw`
+  - Readers (candidate): `src/seam.c:1044 se_cdraw`, `src/seam.c:1108 se_sloop`, `src/seam.c:1350 se_lines`, `src/seam.c:1475 se_sweep`, `src/seam_model.c:2256 sem_bflush`, `src/seam_model.c:2341 sem_draw`
+  - Writers (candidate): `src/seam.c:1044 se_cdraw`, `src/seam.c:1350 se_lines`, `src/seam.c:1475 se_sweep`, `src/seam.c:678 se_ginit`, `src/seam_model.c:1828 sem_lpack`, `src/seam_model.c:2256 sem_bflush`, `src/seam_model.c:2341 sem_draw`
 - **se_cfe** — array; the last selection (positions, list)
   - Allocation / declaration / doc: `src/seam.c:398`; owner: `src/seam.c`; size/formula: `(SE_CLN) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -4616,8 +4616,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **se_ccn** — array; the last selection (positions, list)
   - Allocation / declaration / doc: `src/seam.c:398`; owner: `src/seam.c`; size/formula: `(SE_NL) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:1033 se_cput`, `src/seam.c:1044 se_cdraw`, `src/seam_model.c:2342 sem_draw`
-  - Writers (candidate): `src/seam.c:1033 se_cput`, `src/seam.c:1044 se_cdraw`, `src/seam.c:1059 se_cbdraw`, `src/seam_hyb.c:614 sdb_box`, `src/seam_model.c:2023 sem_select`, `src/seam_model.c:2342 sem_draw`
+  - Readers (candidate): `src/seam.c:1033 se_cput`, `src/seam.c:1044 se_cdraw`, `src/seam_model.c:2341 sem_draw`
+  - Writers (candidate): `src/seam.c:1033 se_cput`, `src/seam.c:1044 se_cdraw`, `src/seam.c:1059 se_cbdraw`, `src/seam_hyb.c:614 sdb_box`, `src/seam_model.c:2022 sem_select`, `src/seam_model.c:2341 sem_draw`
 - **se_cvbh** — array;
   - Allocation / declaration / doc: `src/seam.c:399`; owner: `src/seam.c`; size/formula: `(SE_CLN) * sizeof(struct se_vbh)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -4686,8 +4686,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **se_crb** — allocation via se_kalloc;
   - Allocation / declaration / doc: `src/seam.c:1014`; owner: `src/seam.c`; size/formula: `SE_CLN * SE_CLV * 12u`
   - Flavour: all; lifetime: boot/persistent (hint)
-  - Readers (candidate): `src/seam.c:1008 se_cring`, `src/seam.c:1033 se_cput`, `src/seam_model.c:2342 sem_draw`
-  - Writers (candidate): `src/seam.c:1008 se_cring`, `src/seam.c:1033 se_cput`, `src/seam_model.c:2342 sem_draw`
+  - Readers (candidate): `src/seam.c:1008 se_cring`, `src/seam.c:1033 se_cput`, `src/seam_model.c:2341 sem_draw`
+  - Writers (candidate): `src/seam.c:1008 se_cring`, `src/seam.c:1033 se_cput`, `src/seam_model.c:2341 sem_draw`
 - **se_mpg[k]** — allocation via se_palloc;
   - Allocation / declaration / doc: `src/seam.c:1191`; owner: `src/seam.c`; size/formula: `2u << SE_ESH`
   - Flavour: all; lifetime: per-frame/transient (hint)
@@ -4721,8 +4721,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **se_w.buf** — allocation via se_kalloc;
   - Allocation / declaration / doc: `src/seam.c:1950`; owner: `src/seam.c`; size/formula: `0x10000u`
   - Flavour: all; lifetime: boot/persistent (hint)
-  - Readers (candidate): `src/seam.c:1832 se_cload`, `src/seam.c:1927 se_wend`, `src/seam.c:1936 se_wstep`, `src/seam.c:2003 se_retire`, `src/seam.c:2141 seam_post`, `src/seam_model.c:1211 se_model_begin`, `src/seam_model_cache.c:319 sem_apoll`, `src/seam_model_cache.c:335 sem_stream`, `src/seam_model_cache.c:349 sem_wstep`
-  - Writers (candidate): `src/seam.c:1832 se_cload`, `src/seam.c:1927 se_wend`, `src/seam.c:1936 se_wstep`, `src/seam.c:2003 se_retire`, `src/seam.c:2141 seam_post`, `src/seam_model.c:1211 se_model_begin`
+  - Readers (candidate): `src/seam.c:1832 se_cload`, `src/seam.c:1927 se_wend`, `src/seam.c:1936 se_wstep`, `src/seam.c:2003 se_retire`, `src/seam.c:2141 seam_post`, `src/seam_model.c:1210 se_model_begin`, `src/seam_model_cache.c:319 sem_apoll`, `src/seam_model_cache.c:335 sem_stream`, `src/seam_model_cache.c:349 sem_wstep`
+  - Writers (candidate): `src/seam.c:1832 se_cload`, `src/seam.c:1927 se_wend`, `src/seam.c:1936 se_wstep`, `src/seam.c:2003 se_retire`, `src/seam.c:2141 seam_post`, `src/seam_model.c:1210 se_model_begin`
 
 ## src/seam_ctr.c
 
@@ -4739,8 +4739,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **seam_cst** — array;
   - Allocation / declaration / doc: `src/seam_ctr.c:103`; owner: `src/seam_ctr.c`; size/formula: `(SC_NST) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_ctr.c:371 sc_build`, `src/seam_ctr.c:417 sc_poll`, `src/seam_ctr.c:475 sc_begin`, `src/seam_ctr.c:529 sc_target`, `src/seam_ctr.c:637 sc_cmppost`, `src/seam_ctr.c:661 sc_post`, `src/seam_ctr.c:698 sc_q`, `src/seam_ctr.c:758 sc_hread`, `src/seam_ctr.c:793 sc_hpost`, `src/seam_ctr.c:838 sc_inst`, `src/seam_ctr.c:937 sc_pen`, `src/seam_model.c:2342 sem_draw`, `src/seam_model.c:523 sem_evict_age`
-  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_ctr.c:371 sc_build`, `src/seam_ctr.c:417 sc_poll`, `src/seam_ctr.c:475 sc_begin`, `src/seam_ctr.c:529 sc_target`, `src/seam_ctr.c:637 sc_cmppost`, `src/seam_ctr.c:661 sc_post`, `src/seam_ctr.c:698 sc_q`, `src/seam_ctr.c:758 sc_hread`, `src/seam_ctr.c:793 sc_hpost`, `src/seam_ctr.c:838 sc_inst`, `src/seam_ctr.c:937 sc_pen`, `src/seam_model.c:2342 sem_draw`, `src/seam_model.c:523 sem_evict_age`
+  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_ctr.c:371 sc_build`, `src/seam_ctr.c:417 sc_poll`, `src/seam_ctr.c:475 sc_begin`, `src/seam_ctr.c:529 sc_target`, `src/seam_ctr.c:637 sc_cmppost`, `src/seam_ctr.c:661 sc_post`, `src/seam_ctr.c:698 sc_q`, `src/seam_ctr.c:758 sc_hread`, `src/seam_ctr.c:793 sc_hpost`, `src/seam_ctr.c:838 sc_inst`, `src/seam_ctr.c:937 sc_pen`, `src/seam_model.c:2341 sem_draw`, `src/seam_model.c:522 sem_evict_age`
+  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_ctr.c:371 sc_build`, `src/seam_ctr.c:417 sc_poll`, `src/seam_ctr.c:475 sc_begin`, `src/seam_ctr.c:529 sc_target`, `src/seam_ctr.c:637 sc_cmppost`, `src/seam_ctr.c:661 sc_post`, `src/seam_ctr.c:698 sc_q`, `src/seam_ctr.c:758 sc_hread`, `src/seam_ctr.c:793 sc_hpost`, `src/seam_ctr.c:838 sc_inst`, `src/seam_ctr.c:937 sc_pen`, `src/seam_model.c:2341 sem_draw`, `src/seam_model.c:522 sem_evict_age`
 - **seam_cdump** — array;
   - Allocation / declaration / doc: `src/seam_ctr.c:107`; owner: `src/seam_ctr.c`; size/formula: `(2u + 2u * SC_DN) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
@@ -4935,8 +4935,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **seam_hyc** — array; S-HYB is wanted (this frame; not in LEFT: the governor's pending flag waits for rigid conversions only), RROWS hw 60.. rows restored (cumulative).
   - Allocation / declaration / doc: `src/seam_hyb.h:24`; owner: `src/seam_hyb.h`; size/formula: `(SH_NST) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_hyb.c:166 semh_build`, `src/seam_hyb.c:232 semh_find`, `src/seam_hyb.c:299 semh_node`, `src/seam_hyb.c:352 semk_build`, `src/seam_hyb.c:429 semk_draw`, `src/seam_hyb.c:479 semk_rest`, `src/seam_hyb.c:491 semh_hyg`, `src/seam_hyb.c:509 semh_frame`, `src/seam_hyb.c:566 seam_hyb_path`, `src/seam_hyb.c:65 semh_drop`, `src/seam_model.c:2342 sem_draw`, `src/seam_model.c:523 sem_evict_age`, `src/seam_model.c:555 sem_trim`, `src/seam_model.c:618 sem_talk`
-  - Writers (candidate): `src/seam_hyb.c:166 semh_build`, `src/seam_hyb.c:232 semh_find`, `src/seam_hyb.c:299 semh_node`, `src/seam_hyb.c:352 semk_build`, `src/seam_hyb.c:429 semk_draw`, `src/seam_hyb.c:479 semk_rest`, `src/seam_hyb.c:491 semh_hyg`, `src/seam_hyb.c:509 semh_frame`, `src/seam_hyb.c:566 seam_hyb_path`, `src/seam_hyb.c:65 semh_drop`, `src/seam_model.c:2342 sem_draw`, `src/seam_model.c:523 sem_evict_age`, `src/seam_model.c:555 sem_trim`, `src/seam_model.c:618 sem_talk`, `src/seam_model.c:650 sem_reset`
+  - Readers (candidate): `src/seam_hyb.c:166 semh_build`, `src/seam_hyb.c:232 semh_find`, `src/seam_hyb.c:299 semh_node`, `src/seam_hyb.c:352 semk_build`, `src/seam_hyb.c:429 semk_draw`, `src/seam_hyb.c:479 semk_rest`, `src/seam_hyb.c:491 semh_hyg`, `src/seam_hyb.c:509 semh_frame`, `src/seam_hyb.c:566 seam_hyb_path`, `src/seam_hyb.c:65 semh_drop`, `src/seam_model.c:2341 sem_draw`, `src/seam_model.c:522 sem_evict_age`, `src/seam_model.c:554 sem_trim`, `src/seam_model.c:617 sem_talk`
+  - Writers (candidate): `src/seam_hyb.c:166 semh_build`, `src/seam_hyb.c:232 semh_find`, `src/seam_hyb.c:299 semh_node`, `src/seam_hyb.c:352 semk_build`, `src/seam_hyb.c:429 semk_draw`, `src/seam_hyb.c:479 semk_rest`, `src/seam_hyb.c:491 semh_hyg`, `src/seam_hyb.c:509 semh_frame`, `src/seam_hyb.c:566 seam_hyb_path`, `src/seam_hyb.c:65 semh_drop`, `src/seam_model.c:2341 sem_draw`, `src/seam_model.c:522 sem_evict_age`, `src/seam_model.c:554 sem_trim`, `src/seam_model.c:617 sem_talk`, `src/seam_model.c:649 sem_reset`
 - **semh_vs** — array;
   - Allocation / declaration / doc: `src/seam_hyb.h:41`; owner: `src/seam_hyb.h`; size/formula: `(3) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -4950,8 +4950,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **semh_fc** — array;
   - Allocation / declaration / doc: `src/seam_hyb.h:57`; owner: `src/seam_hyb.h`; size/formula: `(7) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_hyb.c:509 semh_frame`, `src/seam_model.c:2342 sem_draw`
-  - Writers (candidate): `src/seam_hyb.c:509 semh_frame`, `src/seam_model.c:2342 sem_draw`
+  - Readers (candidate): `src/seam_hyb.c:509 semh_frame`, `src/seam_model.c:2341 sem_draw`
+  - Writers (candidate): `src/seam_hyb.c:509 semh_frame`, `src/seam_model.c:2341 sem_draw`
 - **semh_ec** — array;
   - Allocation / declaration / doc: `src/seam_hyb.h:57`; owner: `src/seam_hyb.h`; size/formula: `(7) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -4971,173 +4971,173 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **g_nup** — array;
   - Allocation / declaration / doc: `src/seam_model.c:46`; owner: `src/seam_model.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/40_gpu_timing.asm:533 nup_hook`, `src/seam_model.c:1211 se_model_begin`, `src/seam_model.c:1260 sem_ncap`, `src/seam_model.c:1614 sem_record`
-  - Writers (candidate): `src/asm/40_gpu_timing.asm:533 nup_hook`, `src/seam_model.c:1260 sem_ncap`
-- **sem_pk** — array; se_rows once per key: were two se_dot3 pairs per record)
-  - Allocation / declaration / doc: `src/seam_model.c:52`; owner: `src/seam_model.c`; size/formula: `(5) * sizeof(u32)`
+  - Readers (candidate): `src/asm/40_gpu_timing.asm:533 nup_hook`, `src/seam_model.c:1210 se_model_begin`, `src/seam_model.c:1259 sem_ncap`, `src/seam_model.c:1613 sem_record`
+  - Writers (candidate): `src/asm/40_gpu_timing.asm:533 nup_hook`, `src/seam_model.c:1259 sem_ncap`
+- **sem_pk** — array; | 256 (the weighted branch: contrast + budget follow) | 512 (sem_bsmall), sem_pdd its squared distance (|row 0|^2 and |row 3|^2 of the window rows come from se_
+  - Allocation / declaration / doc: `src/seam_model.c:51`; owner: `src/seam_model.c`; size/formula: `(5) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:1614 sem_record`
-  - Writers (candidate): `src/seam_model.c:1211 se_model_begin`, `src/seam_model.c:1614 sem_record`
+  - Readers (candidate): `src/seam_model.c:1613 sem_record`
+  - Writers (candidate): `src/seam_model.c:1210 se_model_begin`, `src/seam_model.c:1613 sem_record`
 - **seam_rst** — array; LODS edges skipped by the length LOD (projected length under ~lodl px)
-  - Allocation / declaration / doc: `src/seam_model.c:114`; owner: `src/seam_model.c`; size/formula: `(SR_NST) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:113`; owner: `src/seam_model.c`; size/formula: `(SR_NST) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1095 sem_bok`, `src/seam_model.c:1105 sem_find`, `src/seam_model.c:1193 sem_bqrun`, `src/seam_model.c:1211 se_model_begin`, `src/seam_model.c:1265 sem_nfill`, `src/seam_model.c:1440 sb_frame`, `src/seam_model.c:1614 sem_record`, `src/seam_model.c:2000 sem_cpass`, `src/seam_model.c:2023 sem_select`, `src/seam_model.c:2211 seh_begin`, `src/seam_model.c:2222 seh_end`, `src/seam_model.c:2257 sem_bflush`, `src/seam_model.c:2342 sem_draw`, `src/seam_model.c:465 sem_charge`, `src/seam_model.c:506 sem_compact`, `src/seam_model.c:523 sem_evict_age`, `src/seam_model.c:555 sem_trim` (+11; see source)
-  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1095 sem_bok`, `src/seam_model.c:1105 sem_find`, `src/seam_model.c:1193 sem_bqrun`, `src/seam_model.c:1211 se_model_begin`, `src/seam_model.c:1265 sem_nfill`, `src/seam_model.c:1614 sem_record`, `src/seam_model.c:2000 sem_cpass`, `src/seam_model.c:2023 sem_select`, `src/seam_model.c:2211 seh_begin`, `src/seam_model.c:2257 sem_bflush`, `src/seam_model.c:2342 sem_draw`, `src/seam_model.c:465 sem_charge`, `src/seam_model.c:506 sem_compact`, `src/seam_model.c:523 sem_evict_age`, `src/seam_model.c:555 sem_trim`, `src/seam_model.c:618 sem_talk`, `src/seam_model.c:782 sem_afin` (+9; see source)
+  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1094 sem_bok`, `src/seam_model.c:1104 sem_find`, `src/seam_model.c:1192 sem_bqrun`, `src/seam_model.c:1210 se_model_begin`, `src/seam_model.c:1264 sem_nfill`, `src/seam_model.c:1439 sb_frame`, `src/seam_model.c:1613 sem_record`, `src/seam_model.c:1999 sem_cpass`, `src/seam_model.c:2022 sem_select`, `src/seam_model.c:2210 seh_begin`, `src/seam_model.c:2221 seh_end`, `src/seam_model.c:2256 sem_bflush`, `src/seam_model.c:2341 sem_draw`, `src/seam_model.c:464 sem_charge`, `src/seam_model.c:505 sem_compact`, `src/seam_model.c:522 sem_evict_age`, `src/seam_model.c:554 sem_trim` (+11; see source)
+  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1094 sem_bok`, `src/seam_model.c:1104 sem_find`, `src/seam_model.c:1192 sem_bqrun`, `src/seam_model.c:1210 se_model_begin`, `src/seam_model.c:1264 sem_nfill`, `src/seam_model.c:1613 sem_record`, `src/seam_model.c:1999 sem_cpass`, `src/seam_model.c:2022 sem_select`, `src/seam_model.c:2210 seh_begin`, `src/seam_model.c:2256 sem_bflush`, `src/seam_model.c:2341 sem_draw`, `src/seam_model.c:464 sem_charge`, `src/seam_model.c:505 sem_compact`, `src/seam_model.c:522 sem_evict_age`, `src/seam_model.c:554 sem_trim`, `src/seam_model.c:617 sem_talk`, `src/seam_model.c:781 sem_afin` (+9; see source)
 - **seam_kst** — array; exact facing tests run (deforming edges the bind planes agree on), DRAWS draw calls
-  - Allocation / declaration / doc: `src/seam_model.c:130`; owner: `src/seam_model.c`; size/formula: `(SK_NST) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:129`; owner: `src/seam_model.c`; size/formula: `(SK_NST) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:2211 seh_begin`, `src/seam_model.c:2222 seh_end`, `src/seam_model.c:2342 sem_draw`, `src/seam_skin.c:106 sems_build`, `src/seam_skin.c:375 sems_select`, `src/seam_skin.c:435 sems_draw`
-  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:2211 seh_begin`, `src/seam_model.c:2342 sem_draw`, `src/seam_skin.c:106 sems_build`, `src/seam_skin.c:375 sems_select`, `src/seam_skin.c:435 sems_draw`
+  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:2210 seh_begin`, `src/seam_model.c:2221 seh_end`, `src/seam_model.c:2341 sem_draw`, `src/seam_skin.c:106 sems_build`, `src/seam_skin.c:375 sems_select`, `src/seam_skin.c:435 sems_draw`
+  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:2210 seh_begin`, `src/seam_model.c:2341 sem_draw`, `src/seam_skin.c:106 sems_build`, `src/seam_skin.c:375 sems_select`, `src/seam_skin.c:435 sems_draw`
 - **seam_rbk** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:163`; owner: `src/seam_model.c`; size/formula: `(1u + 2u * (RK_N - 1u)) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:162`; owner: `src/seam_model.c`; size/formula: `(1u + 2u * (RK_N - 1u)) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1759 rk_frame`
-  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1759 rk_frame`
+  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1758 rk_frame`
+  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1758 rk_frame`
 - **seam_hmax** — array; then RK_REC..RK_OTHER us from that same frame. rest includes model recording.
-  - Allocation / declaration / doc: `src/seam_model.c:167`; owner: `src/seam_model.c`; size/formula: `(6u + RK_N - 1u) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:166`; owner: `src/seam_model.c`; size/formula: `(6u + RK_N - 1u) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:2141 seam_post`, `src/seam.c:2406 seam_frame`, `src/seam_model.c:1759 rk_frame`
-  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1759 rk_frame`
+  - Readers (candidate): `src/seam.c:2141 seam_post`, `src/seam.c:2406 seam_frame`, `src/seam_model.c:1758 rk_frame`
+  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1758 rk_frame`
 - **seam_wait** — array; Raw-hook and compute maxima can belong to DIFFERENT frames.
-  - Allocation / declaration / doc: `src/seam_model.c:172`; owner: `src/seam_model.c`; size/formula: `(9u + 2u * (RK_N + 1u)) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:171`; owner: `src/seam_model.c`; size/formula: `(9u + 2u * (RK_N + 1u)) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:2141 seam_post`, `src/seam.c:2406 seam_frame`, `src/seam_model.c:1759 rk_frame`
-  - Writers (candidate): `src/seam.c:2141 seam_post`, `src/seam.c:2406 seam_frame`, `src/seam_model.c:1759 rk_frame`
+  - Readers (candidate): `src/seam.c:2141 seam_post`, `src/seam.c:2406 seam_frame`, `src/seam_model.c:1758 rk_frame`
+  - Writers (candidate): `src/seam.c:2141 seam_post`, `src/seam.c:2406 seam_frame`, `src/seam_model.c:1758 rk_frame`
 - **rk_wc** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:173`; owner: `src/seam_model.c`; size/formula: `(RK_N) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:172`; owner: `src/seam_model.c`; size/formula: `(RK_N) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:1759 rk_frame`, `src/seam_model.c:181 rk_in`, `src/seam_model.c:182 rk_out`
-  - Writers (candidate): `src/seam_model.c:1759 rk_frame`, `src/seam_model.c:181 rk_in`, `src/seam_model.c:182 rk_out`
+  - Readers (candidate): `src/seam_model.c:1758 rk_frame`, `src/seam_model.c:180 rk_in`, `src/seam_model.c:181 rk_out`
+  - Writers (candidate): `src/seam_model.c:1758 rk_frame`, `src/seam_model.c:180 rk_in`, `src/seam_model.c:181 rk_out`
 - **seam_skt** — array; Records count calls after culling, even when no edges survive; timing includes setup and driver waits.
-  - Allocation / declaration / doc: `src/seam_model.c:178`; owner: `src/seam_model.c`; size/formula: `(27) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:177`; owner: `src/seam_model.c`; size/formula: `(27) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1759 rk_frame`
-  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1759 rk_frame`
+  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1758 rk_frame`
+  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1758 rk_frame`
 - **sem_skt** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:179`; owner: `src/seam_model.c`; size/formula: `(6) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:178`; owner: `src/seam_model.c`; size/formula: `(6) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1759 rk_frame`, `src/seam_model.c:2342 sem_draw`
-  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1759 rk_frame`, `src/seam_model.c:2342 sem_draw`
+  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1758 rk_frame`, `src/seam_model.c:2341 sem_draw`
+  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1758 rk_frame`, `src/seam_model.c:2341 sem_draw`
 - **rk_cy** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:180`; owner: `src/seam_model.c`; size/formula: `(RK_N) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:179`; owner: `src/seam_model.c`; size/formula: `(RK_N) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:1759 rk_frame`, `src/seam_model.c:181 rk_in`, `src/seam_model.c:182 rk_out`
-  - Writers (candidate): `src/seam_model.c:1759 rk_frame`, `src/seam_model.c:181 rk_in`, `src/seam_model.c:182 rk_out`
+  - Readers (candidate): `src/seam_model.c:1758 rk_frame`, `src/seam_model.c:180 rk_in`, `src/seam_model.c:181 rk_out`
+  - Writers (candidate): `src/seam_model.c:1758 rk_frame`, `src/seam_model.c:180 rk_in`, `src/seam_model.c:181 rk_out`
 - **g_c36** — array; r < g_c36[1] ? sem_c36r : 0x278258 (semk_rest). Only rows < 124 (hw 60..183) are kept: SEAM never writes 184.. (0x66D1E's c88).
-  - Allocation / declaration / doc: `src/seam_model.c:292`; owner: `src/seam_model.c`; size/formula: `(2) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:291`; owner: `src/seam_model.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/40_gpu_timing.asm:533 nup_hook`, `src/seam_hyb.c:479 semk_rest`, `src/seam_model.c:294 c36_hook`
-  - Writers (candidate): `src/asm/40_gpu_timing.asm:533 nup_hook`, `src/seam_model.c:294 c36_hook`
+  - Readers (candidate): `src/asm/40_gpu_timing.asm:533 nup_hook`, `src/seam_hyb.c:479 semk_rest`, `src/seam_model.c:293 c36_hook`
+  - Writers (candidate): `src/asm/40_gpu_timing.asm:533 nup_hook`, `src/seam_model.c:293 c36_hook`
 - **sem_c36r** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:293`; owner: `src/seam_model.c`; size/formula: `(4u * SEMK_NMAX) * (4) * sizeof(float)`
+  - Allocation / declaration / doc: `src/seam_model.c:292`; owner: `src/seam_model.c`; size/formula: `(4u * SEMK_NMAX) * (4) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_hyb.c:479 semk_rest`, `src/seam_model.c:294 c36_hook`
+  - Readers (candidate): `src/seam_hyb.c:479 semk_rest`, `src/seam_model.c:293 c36_hook`
   - Writers (candidate): `src/seam_hyb.c:479 semk_rest`
 - **sem_dpool** — global;
-  - Allocation / declaration / doc: `src/seam_model.c:308`; owner: `src/seam_model.c`; size/formula: `sizeof(struct se_pool)`
+  - Allocation / declaration / doc: `src/seam_model.c:307`; owner: `src/seam_model.c`; size/formula: `sizeof(struct se_pool)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:368 sem_any`, `src/seam_model.c:465 sem_charge`, `src/seam_model.c:473 sem_alloc`, `src/seam_model.c:650 sem_reset`
-  - Writers (candidate): `src/seam_model.c:473 sem_alloc`, `src/seam_model.c:650 sem_reset`
+  - Readers (candidate): `src/seam_model.c:367 sem_any`, `src/seam_model.c:464 sem_charge`, `src/seam_model.c:472 sem_alloc`, `src/seam_model.c:649 sem_reset`
+  - Writers (candidate): `src/seam_model.c:472 sem_alloc`, `src/seam_model.c:649 sem_reset`
 - **sem_blk** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:309`; owner: `src/seam_model.c`; size/formula: `(SEM_NBLK) * sizeof(struct)`
+  - Allocation / declaration / doc: `src/seam_model.c:308`; owner: `src/seam_model.c`; size/formula: `(SEM_NBLK) * sizeof(struct)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_hyb.c:127 semh_fit`, `src/seam_model.c:483 sem_bfree`, `src/seam_model.c:489 sem_tfree`, `src/seam_model.c:506 sem_compact`, `src/seam_model.c:555 sem_trim`, `src/seam_model.c:578 sem_hfit`, `src/seam_model.c:603 sem_cfits`, `src/seam_model.c:618 sem_talk`, `src/seam_model.c:650 sem_reset`
-  - Writers (candidate): `src/seam_model.c:483 sem_bfree`, `src/seam_model.c:489 sem_tfree`, `src/seam_model.c:506 sem_compact`, `src/seam_model.c:555 sem_trim`, `src/seam_model.c:578 sem_hfit`, `src/seam_model.c:603 sem_cfits`, `src/seam_model.c:618 sem_talk`, `src/seam_model.c:650 sem_reset`
+  - Readers (candidate): `src/seam_hyb.c:127 semh_fit`, `src/seam_model.c:482 sem_bfree`, `src/seam_model.c:488 sem_tfree`, `src/seam_model.c:505 sem_compact`, `src/seam_model.c:554 sem_trim`, `src/seam_model.c:577 sem_hfit`, `src/seam_model.c:602 sem_cfits`, `src/seam_model.c:617 sem_talk`, `src/seam_model.c:649 sem_reset`
+  - Writers (candidate): `src/seam_model.c:482 sem_bfree`, `src/seam_model.c:488 sem_tfree`, `src/seam_model.c:505 sem_compact`, `src/seam_model.c:554 sem_trim`, `src/seam_model.c:577 sem_hfit`, `src/seam_model.c:602 sem_cfits`, `src/seam_model.c:617 sem_talk`, `src/seam_model.c:649 sem_reset`
 - **seam_pfc** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:328`; owner: `src/seam_model.c`; size/formula: `(PF_N) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:327`; owner: `src/seam_model.c`; size/formula: `(PF_N) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:523 sem_evict_age`, `src/seam_pf.c:116 sem_pfdrop`, `src/seam_pf.c:124 sem_pfwarm`, `src/seam_pf.c:156 sem_pf`, `src/seam_pf.c:215 sem_pfnv`, `src/seam_pf.c:43 sem_pfok`, `src/seam_pf.c:70 sem_pfpart`
-  - Writers (candidate): `src/seam_model.c:523 sem_evict_age`, `src/seam_pf.c:116 sem_pfdrop`, `src/seam_pf.c:124 sem_pfwarm`, `src/seam_pf.c:156 sem_pf`, `src/seam_pf.c:215 sem_pfnv`, `src/seam_pf.c:43 sem_pfok`, `src/seam_pf.c:70 sem_pfpart`
+  - Readers (candidate): `src/seam_model.c:522 sem_evict_age`, `src/seam_pf.c:116 sem_pfdrop`, `src/seam_pf.c:124 sem_pfwarm`, `src/seam_pf.c:156 sem_pf`, `src/seam_pf.c:215 sem_pfnv`, `src/seam_pf.c:43 sem_pfok`, `src/seam_pf.c:70 sem_pfpart`
+  - Writers (candidate): `src/seam_model.c:522 sem_evict_age`, `src/seam_pf.c:116 sem_pfdrop`, `src/seam_pf.c:124 sem_pfwarm`, `src/seam_pf.c:156 sem_pf`, `src/seam_pf.c:215 sem_pfnv`, `src/seam_pf.c:43 sem_pfok`, `src/seam_pf.c:70 sem_pfpart`
 - **sem_pfru** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:334`; owner: `src/seam_model.c`; size/formula: `(SEM_PFRUN) * sizeof(struct)`
+  - Allocation / declaration / doc: `src/seam_model.c:333`; owner: `src/seam_model.c`; size/formula: `(SEM_PFRUN) * sizeof(struct)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:650 sem_reset`, `src/seam_pf.c:215 sem_pfnv`
+  - Readers (candidate): `src/seam_model.c:649 sem_reset`, `src/seam_pf.c:215 sem_pfnv`
   - Writers (candidate): `src/seam_pf.c:215 sem_pfnv`
 - **sem_aq** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:360`; owner: `src/seam_model.c`; size/formula: `(SEM_AQ) * sizeof(struct sem_ar)`
+  - Allocation / declaration / doc: `src/seam_model.c:359`; owner: `src/seam_model.c`; size/formula: `(SEM_AQ) * sizeof(struct sem_ar)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:363 sem_abusy`, `src/seam_model.c:650 sem_reset`, `src/seam_model_cache.c:282 sem_arun`, `src/seam_model_cache.c:319 sem_apoll`, `src/seam_model_cache.c:335 sem_stream`
-  - Writers (candidate): `src/seam_model.c:650 sem_reset`, `src/seam_model_cache.c:335 sem_stream`
+  - Readers (candidate): `src/seam_model.c:362 sem_abusy`, `src/seam_model.c:649 sem_reset`, `src/seam_model_cache.c:282 sem_arun`, `src/seam_model_cache.c:319 sem_apoll`, `src/seam_model_cache.c:335 sem_stream`
+  - Writers (candidate): `src/seam_model.c:649 sem_reset`, `src/seam_model_cache.c:335 sem_stream`
 - **sem_bq** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:703`; owner: `src/seam_model.c`; size/formula: `(SEM_BQN) * sizeof(struct sem_bq)`
+  - Allocation / declaration / doc: `src/seam_model.c:702`; owner: `src/seam_model.c`; size/formula: `(SEM_BQN) * sizeof(struct sem_bq)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:1047 sem_bqoffer`, `src/seam_model.c:1193 sem_bqrun`
-  - Writers (candidate): `src/seam_model.c:1047 sem_bqoffer`, `src/seam_model.c:1193 sem_bqrun`
+  - Readers (candidate): `src/seam_model.c:1046 sem_bqoffer`, `src/seam_model.c:1192 sem_bqrun`
+  - Writers (candidate): `src/seam_model.c:1046 sem_bqoffer`, `src/seam_model.c:1192 sem_bqrun`
 - **sem_o3** — array; as they are; cv also marks the non-manifold / inconsistent edges (cv = INTERIOR: the skinned batches store them last, sems_build).
-  - Allocation / declaration / doc: `src/seam_model.c:812`; owner: `src/seam_model.c`; size/formula: `(3) * sizeof(const float)`
+  - Allocation / declaration / doc: `src/seam_model.c:811`; owner: `src/seam_model.c`; size/formula: `(3) * sizeof(const float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:813 sem_cvx`
-  - Writers (candidate): `src/seam_model.c:813 sem_cvx`
+  - Readers (candidate): `src/seam_model.c:812 sem_cvx`
+  - Writers (candidate): `src/seam_model.c:812 sem_cvx`
 - **seam_slog** — array; build failed, 7 kind off.
-  - Allocation / declaration / doc: `src/seam_model.c:1300`; owner: `src/seam_model.c`; size/formula: `(64) * (4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:1299`; owner: `src/seam_model.c`; size/formula: `(64) * (4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1301 sem_slog`
-  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1301 sem_slog`
+  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1300 sem_slog`
+  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1300 sem_slog`
 - **seam_sbs** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:1401`; owner: `src/seam_model.c`; size/formula: `(SBS_N) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:1400`; owner: `src/seam_model.c`; size/formula: `(SBS_N) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1434 sb_bjoin`, `src/seam_model.c:1440 sb_frame`, `src/seam_model.c:1567 sb_obj`
-  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1434 sb_bjoin`, `src/seam_model.c:1440 sb_frame`, `src/seam_model.c:1567 sb_obj`
+  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1433 sb_bjoin`, `src/seam_model.c:1439 sb_frame`, `src/seam_model.c:1566 sb_obj`
+  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:1433 sb_bjoin`, `src/seam_model.c:1439 sb_frame`, `src/seam_model.c:1566 sb_obj`
 - **sb_glv** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:1418`; owner: `src/seam_model.c`; size/formula: `(16) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:1417`; owner: `src/seam_model.c`; size/formula: `(16) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:1440 sb_frame`
-  - Writers (candidate): `src/seam_model.c:1440 sb_frame`
+  - Readers (candidate): `src/seam_model.c:1439 sb_frame`
+  - Writers (candidate): `src/seam_model.c:1439 sb_frame`
 - **seam_pmv** — array; PMC1, [6] rigid select PMC0, [8] PMC1, [10] skinned select PMC0, [12] PMC1; [14] PMC1's event as programmed (0 = untouched).
-  - Allocation / declaration / doc: `src/seam_model.c:2161`; owner: `src/seam_model.c`; size/formula: `(16) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:2160`; owner: `src/seam_model.c`; size/formula: `(16) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:2164 sem_pmadd`
-  - Writers (candidate): `src/seam_model.c:2164 sem_pmadd`, `src/seam_model.c:2167 sem_pmframe`
+  - Readers (candidate): `src/seam_model.c:2163 sem_pmadd`
+  - Writers (candidate): `src/seam_model.c:2163 sem_pmadd`, `src/seam_model.c:2166 sem_pmframe`
 - **seam_hst** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:2208`; owner: `src/seam_model.c`; size/formula: `(SEH_NW) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:2207`; owner: `src/seam_model.c`; size/formula: `(SEH_NW) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:2221 seh_bump`, `src/seam_model.c:2222 seh_end`
-  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:2221 seh_bump`, `src/seam_model.c:2222 seh_end`
+  - Readers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:2220 seh_bump`, `src/seam_model.c:2221 seh_end`
+  - Writers (candidate): `src/seam.c:2406 seam_frame`, `src/seam_model.c:2220 seh_bump`, `src/seam_model.c:2221 seh_end`
 - **seh_f** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:2209`; owner: `src/seam_model.c`; size/formula: `(SW_N) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:2208`; owner: `src/seam_model.c`; size/formula: `(SW_N) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:2212 seh_seg`, `src/seam_model.c:2222 seh_end`, `src/seam_model.c:2342 sem_draw`, `src/seam_skin.c:435 sems_draw`
-  - Writers (candidate): `src/seam_model.c:2212 seh_seg`, `src/seam_model.c:2222 seh_end`, `src/seam_model.c:2342 sem_draw`, `src/seam_skin.c:435 sems_draw`
+  - Readers (candidate): `src/seam_model.c:2211 seh_seg`, `src/seam_model.c:2221 seh_end`, `src/seam_model.c:2341 sem_draw`, `src/seam_skin.c:435 sems_draw`
+  - Writers (candidate): `src/seam_model.c:2211 seh_seg`, `src/seam_model.c:2221 seh_end`, `src/seam_model.c:2341 sem_draw`, `src/seam_skin.c:435 sems_draw`
 - **seh_r0** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:2209`; owner: `src/seam_model.c`; size/formula: `(SR_NST) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:2208`; owner: `src/seam_model.c`; size/formula: `(SR_NST) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:2211 seh_begin`, `src/seam_model.c:2222 seh_end`
-  - Writers (candidate): `src/seam_model.c:2211 seh_begin`
+  - Readers (candidate): `src/seam_model.c:2210 seh_begin`, `src/seam_model.c:2221 seh_end`
+  - Writers (candidate): `src/seam_model.c:2210 seh_begin`
 - **seh_k0** — array;
-  - Allocation / declaration / doc: `src/seam_model.c:2209`; owner: `src/seam_model.c`; size/formula: `(SK_NST) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:2208`; owner: `src/seam_model.c`; size/formula: `(SK_NST) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:2211 seh_begin`, `src/seam_model.c:2222 seh_end`
-  - Writers (candidate): `src/seam_model.c:2211 seh_begin`
+  - Readers (candidate): `src/seam_model.c:2210 seh_begin`, `src/seam_model.c:2221 seh_end`
+  - Writers (candidate): `src/seam_model.c:2210 seh_begin`
 - **seam_vbp** — array; pass 2 (cycles), the VB's address, the table's, the frame}.
-  - Allocation / declaration / doc: `src/seam_model.c:2274`; owner: `src/seam_model.c`; size/formula: `(8) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/seam_model.c:2273`; owner: `src/seam_model.c`; size/formula: `(8) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/seam_model.c:2281 sem_vbprobe`
-  - Writers (candidate): `src/seam_model.c:2281 sem_vbprobe`
+  - Readers (candidate): `src/seam_model.c:2280 sem_vbprobe`
+  - Writers (candidate): `src/seam_model.c:2280 sem_vbprobe`
 - **p** — allocation via se_palloc;
-  - Allocation / declaration / doc: `src/seam_model.c:478`; owner: `src/seam_model.c`; size/formula: `n`
+  - Allocation / declaration / doc: `src/seam_model.c:477`; owner: `src/seam_model.c`; size/formula: `n`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
   - Readers (candidate): none observed
-  - Writers (candidate): `src/seam_model.c:473 sem_alloc`
+  - Writers (candidate): `src/seam_model.c:472 sem_alloc`
 - **scratch** — allocation via se_kalloc;
-  - Allocation / declaration / doc: `src/seam_model.c:925`; owner: `src/seam_model.c`; size/formula: `bytes`
+  - Allocation / declaration / doc: `src/seam_model.c:924`; owner: `src/seam_model.c`; size/formula: `bytes`
   - Flavour: all; lifetime: per-frame/transient (hint)
   - Readers (candidate): none observed
-  - Writers (candidate): `src/seam_model.c:908 sem_build`
+  - Writers (candidate): `src/seam_model.c:907 sem_build`
 - **sem_heads** — allocation via sem_alloc;
-  - Allocation / declaration / doc: `src/seam_model.c:1109`; owner: `src/seam_model.c`; size/formula: `256u * 4u`
+  - Allocation / declaration / doc: `src/seam_model.c:1108`; owner: `src/seam_model.c`; size/formula: `256u * 4u`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/seam_model.c:1105 sem_find`, `src/seam_model_cache.c:214 sem_load`
-  - Writers (candidate): `src/seam_model.c:1105 sem_find`, `src/seam_model.c:650 sem_reset`, `src/seam_model_cache.c:214 sem_load`
+  - Readers (candidate): `src/seam_model.c:1104 sem_find`, `src/seam_model_cache.c:214 sem_load`
+  - Writers (candidate): `src/seam_model.c:1104 sem_find`, `src/seam_model.c:649 sem_reset`, `src/seam_model_cache.c:214 sem_load`
 - **sem_frames** — allocation via se_kalloc;
-  - Allocation / declaration / doc: `src/seam_model.c:1248`; owner: `src/seam_model.c`; size/formula: `bytes`
+  - Allocation / declaration / doc: `src/seam_model.c:1247`; owner: `src/seam_model.c`; size/formula: `bytes`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/seam_model.c:1211 se_model_begin`
-  - Writers (candidate): `src/seam_model.c:1211 se_model_begin`
+  - Readers (candidate): `src/seam_model.c:1210 se_model_begin`
+  - Writers (candidate): `src/seam_model.c:1210 se_model_begin`
 - **sem_lists** — allocation via se_kalloc;
-  - Allocation / declaration / doc: `src/seam_model.c:2383`; owner: `src/seam_model.c`; size/formula: `bytes`
+  - Allocation / declaration / doc: `src/seam_model.c:2382`; owner: `src/seam_model.c`; size/formula: `bytes`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/seam_model.c:1211 se_model_begin`, `src/seam_model.c:2342 sem_draw`
-  - Writers (candidate): `src/seam_model.c:1211 se_model_begin`, `src/seam_model.c:2342 sem_draw`
+  - Readers (candidate): `src/seam_model.c:1210 se_model_begin`, `src/seam_model.c:2341 sem_draw`
+  - Writers (candidate): `src/seam_model.c:1210 se_model_begin`, `src/seam_model.c:2341 sem_draw`
 
 ## src/seam_model_cache.c
 
@@ -5154,8 +5154,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **sem_abuf** — allocation via se_kalloc;
   - Allocation / declaration / doc: `src/seam_model_cache.c:205`; owner: `src/seam_model_cache.c`; size/formula: `SEM_AQ * SEM_ABYTES`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/seam_model.c:1211 se_model_begin`, `src/seam_model.c:465 sem_charge`, `src/seam_model.c:650 sem_reset`, `src/seam_model_cache.c:203 sem_aalloc`, `src/seam_model_cache.c:214 sem_load`, `src/seam_model_cache.c:282 sem_arun`, `src/seam_model_cache.c:349 sem_wstep`
-  - Writers (candidate): `src/seam_model.c:1211 se_model_begin`, `src/seam_model.c:465 sem_charge`, `src/seam_model.c:650 sem_reset`, `src/seam_model_cache.c:203 sem_aalloc`, `src/seam_model_cache.c:214 sem_load`, `src/seam_model_cache.c:282 sem_arun`
+  - Readers (candidate): `src/seam_model.c:1210 se_model_begin`, `src/seam_model.c:464 sem_charge`, `src/seam_model.c:649 sem_reset`, `src/seam_model_cache.c:203 sem_aalloc`, `src/seam_model_cache.c:214 sem_load`, `src/seam_model_cache.c:282 sem_arun`, `src/seam_model_cache.c:349 sem_wstep`
+  - Writers (candidate): `src/seam_model.c:1210 se_model_begin`, `src/seam_model.c:464 sem_charge`, `src/seam_model.c:649 sem_reset`, `src/seam_model_cache.c:203 sem_aalloc`, `src/seam_model_cache.c:214 sem_load`, `src/seam_model_cache.c:282 sem_arun`
 
 ## src/seam_p2.c
 
