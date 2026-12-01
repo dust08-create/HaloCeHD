@@ -375,7 +375,7 @@ void fc_window(void)\n{\n    unsigned w = *(volatile unsigned *)FC_WIN_WORDS;\n 
         t.put("src/features/shadows.c", &format!("{FEAT}int render_help(void) {{ return fc_w.htan; }}\n"));
         let f = fails(&t);
         assert!(f.iter().any(|l| l.contains("new key tick fc_w src/features/shadows.c:render_help")), "{f:?}");
-        assert!(f.iter().any(|l| l.contains("new key tick fc_w src/features/shadows.c:shadow_ok")) == false, "unreached shadow_ok stays free: {f:?}");
+        assert!(!f.iter().any(|l| l.contains("new key tick fc_w src/features/shadows.c:shadow_ok")),"unreached shadow_ok stays free: {f:?}");
     }
 
     #[test]
