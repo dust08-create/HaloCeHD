@@ -207,10 +207,10 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static inline void ip_node(float *d, const float *p, const float *c, float a)` — `src/interp.c:232`; one node: d = blend(p, c); position / scale lerp; flavour: all
 - `static inline void ip_follow(float *d, const float *b0, const float *c0, const float *c)` — `src/interp.c:259`; node k follows the blended root: d = B0 * C0^-1 * C (rigid, with the root's scale ratio); flavour: all
 - `static inline int clampi(int v, int lo, int hi)` — `src/occ.c:151`; ; flavour: all
-- `static inline int floori(float v)` — `src/occ.c:155`; floor for |v| < 2^30 without libm; flavour: all
-- `static inline void dec_normal(u32 w, float *n)` — `src/occ.c:166`; compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed); flavour: all
-- `static inline void proj(const float *v, float *s)` — `src/occ.c:173`; view -> screen x, y (buffer pixels) and q; flavour: all
-- `static inline void zspan(int y, int xl, int xr)` — `src/occ.c:194`; ; flavour: all
+- `static inline int floori(float v)` — `src/occ.c:156`; floor for |v| < 2^30 without libm; flavour: all
+- `static inline void dec_normal(u32 w, float *n)` — `src/occ.c:167`; compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed); flavour: all
+- `static inline void proj(const float *v, float *s)` — `src/occ.c:174`; view -> screen x, y (buffer pixels) and q; flavour: all
+- `static inline void zspan(int y, int xl, int xr)` — `src/occ.c:195`; ; flavour: all
 - `static void proj_setup(void)` — `src/occ_draw.c:14`; ; flavour: all
 - `static __attribute__((noinline)) const float *vproj_miss(const u8 *vb, u32 stride, u16 ix, u32 k)` — `src/occ_draw.c:27`; ; flavour: all
 - `static inline __attribute__((always_inline)) const float *vproj(const u8 *vb, u32 stride, u16 ix)` — `src/occ_draw.c:48`; ; flavour: all
@@ -702,10 +702,10 @@ All C functions are included, including static helpers; purpose groups are name/
 - `void *memset(void *d, int c, u32 n)` — `src/occ.c:107`; ; flavour: all
 - `void *memcpy(void *d, const void *s, u32 n)` — `src/occ.c:108`; ; flavour: all
 - `static inline void cv_leave_i(u32 *p)` — `src/occ.c:137`; ; flavour: (defined(TELEM))
-- `static inline float fabsf_(float a)` — `src/occ.c:153`; ; flavour: all
-- `static inline void view(const float *w, float *o)` — `src/occ.c:157`; ; flavour: all
-- `u32 occ_frame(void)` — `src/occ.c:209`; ; flavour: all
-- `void occ_publish(void)` — `src/occ.c:276`; ; flavour: all
+- `static inline float fabsf_(float a)` — `src/occ.c:154`; ; flavour: all
+- `static inline void view(const float *w, float *o)` — `src/occ.c:158`; ; flavour: all
+- `u32 occ_frame(void)` — `src/occ.c:210`; ; flavour: all
+- `void occ_publish(void)` — `src/occ.c:275`; ; flavour: all
 - `void occ_bsp_range(u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 alpha)` — `src/occ_cull.c:27`; ; flavour: all
 - `void occ_restore(void)` — `src/occ_cull.c:50`; ; flavour: all
 - `void occ_restore_win(void)` — `src/occ_cull.c:69`; window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.; flavour: all
@@ -1200,7 +1200,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 
 - identical small body hash 127dcc4f85a0: `maxf` (src/hal/fmath.h:7), `sc_max` (src/seam_ctr.c:255)
 - identical small body hash 8c499f955c32: `minf` (src/hal/fmath.h:6), `sc_min` (src/seam_ctr.c:254)
-- normalized name stem : `fabsf_` (src/occ.c:153), `c36_hook` (src/seam_model.c:294)
+- normalized name stem : `fabsf_` (src/occ.c:154), `c36_hook` (src/seam_model.c:294)
 - normalized name stem acc: `nm_acc` (src/dev/telem.c:1546), `tu_acc` (src/dev/telem.c:1560)
 - normalized name stem account: `m64_account` (src/dev/mem64.c:122), `ss_account` (src/shotfs.c:111)
 - normalized name stem age: `cv_age` (src/dev/cv0.c:230), `sem_age` (src/seam_model_cache.c:62)
@@ -1242,7 +1242,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem find: `fz_find` (src/fsx.c:288), `semh_find` (src/seam_hyb.c:232), `sem_find` (src/seam_model.c:1105)
 - normalized name stem fopen: `tl_fopen` (src/dev/telem.c:611), `tl_fopen2` (src/dev/telem.c:612)
 - normalized name stem fp: `range_fp` (src/occ_level.c:150), `nmx_fp` (src/tick.c:68)
-- normalized name stem frame: `burst_frame` (src/dev/burst.c:471), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:318), `fr_frame` (src/dev/fr.c:67), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1445), `fa_frame` (src/fa.c:225), `gu_frame` (src/gov.c:691), `gf_frame` (src/gov.c:1118), `gov_frame` (src/gov.c:1145), `gov_frame` (src/gov.c:1487), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `dev_frame` (src/helpers.h:60), `occ_frame` (src/occ.c:209), `pt_frame` (src/playtest/playtest.c:20), `seam_frame` (src/seam.c:2403), `semh_frame` (src/seam_hyb.c:509), `sb_frame` (src/seam_model.c:1440), `rk_frame` (src/seam_model.c:1759), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:73)
+- normalized name stem frame: `burst_frame` (src/dev/burst.c:471), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:318), `fr_frame` (src/dev/fr.c:67), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1445), `fa_frame` (src/fa.c:225), `gu_frame` (src/gov.c:691), `gf_frame` (src/gov.c:1118), `gov_frame` (src/gov.c:1145), `gov_frame` (src/gov.c:1487), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `dev_frame` (src/helpers.h:60), `occ_frame` (src/occ.c:210), `pt_frame` (src/playtest/playtest.c:20), `seam_frame` (src/seam.c:2403), `semh_frame` (src/seam_hyb.c:509), `sb_frame` (src/seam_model.c:1440), `rk_frame` (src/seam_model.c:1759), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:73)
 - normalized name stem frame_read: `gocc_frame_read` (src/dev/gocc.c:79), `gocc_frame_read2` (src/dev/gocc.c:171)
 - normalized name stem free: `pbj_free` (src/occ_pbj.c:97), `se_free` (src/seam.c:535)
 - normalized name stem fsave: `tl_fsave` (src/dev/telem.c:1161), `sc_fsave` (src/seam_ctr.c:911)
@@ -1285,7 +1285,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem pre: `ea_pre` (src/dev/ea_skin.c:86), `sls_pre` (src/seam_ls.c:53), `tkd_pre` (src/tick.c:284), `nmx_pre` (src/tick.c:331), `aip_pre` (src/tick.c:400), `att_pre` (src/tick.c:434), `obi_pre` (src/tick.c:485)
 - normalized name stem projx: `se_projx` (src/seam.c:952), `sems_projx` (src/seam_skin.c:258)
 - normalized name stem pt_p: `cv0_pt_p0` (src/dev/cv0.c:253), `cv0_pt_p1` (src/dev/cv0.c:260)
-- normalized name stem publish: `m64_publish` (src/dev/mem64.c:91), `occ_publish` (src/occ.c:276)
+- normalized name stem publish: `m64_publish` (src/dev/mem64.c:91), `occ_publish` (src/occ.c:275)
 - normalized name stem put: `fa_put` (src/fa.c:279), `lr_put` (src/gov.c:413), `mm_put` (src/gpu_arena.c:534), `shb_put` (src/shd_batch.c:379)
 - normalized name stem q: `sc_q` (src/seam_ctr.c:698), `semh_q` (src/seam_hyb.c:57)
 - normalized name stem query: `m64_query` (src/dev/mem64.c:69), `scis_query` (src/hal/scis.c:59)
@@ -1336,7 +1336,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem us: `bu_us` (src/dev/burst.c:312), `cv_us16` (src/dev/cv0.c:122), `t0d_us` (src/dev/t0d.c:176), `tl_us` (src/dev/telem.c:222), `semh_us` (src/seam_hyb.c:142)
 - normalized name stem use: `hy_use` (src/dev/occ_hyb.c:220), `semh_use` (src/seam_hyb.c:266)
 - normalized name stem verify: `hyb_verify` (src/dev/occ_hyb.c:567), `ar_verify` (src/gpu_arena.c:573), `scis_verify` (src/hal/scis.c:80), `sem_verify` (src/seam_model_cache.c:146)
-- normalized name stem view: `gsurf_view` (src/gpu_surf.c:133), `proj_view` (src/hal/proj.c:6), `pj_view` (src/hal/proj_int.h:19), `view` (src/occ.c:157)
+- normalized name stem view: `gsurf_view` (src/gpu_surf.c:133), `proj_view` (src/hal/proj.c:6), `pj_view` (src/hal/proj_int.h:19), `view` (src/occ.c:158)
 - normalized name stem vp: `mm_vp` (src/gpu_arena.c:349), `sem_vp` (src/seam_model.c:429)
 - normalized name stem w: `sls_w` (src/seam_ls.c:44), `sem_w3` (src/seam_model.c:2252)
 - normalized name stem wbegin: `fz_wbegin` (src/fsx.c:408), `sem_wbegin` (src/seam_model_cache.c:99)

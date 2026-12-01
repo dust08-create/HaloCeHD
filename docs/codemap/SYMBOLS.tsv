@@ -961,14 +961,14 @@ memset	func	src/occ.c	107	-
 memcpy	func	src/occ.c	108	-
 cv_leave_i	func	src/occ.c	137	-
 clampi	func	src/occ.c	151	-
-fabsf_	func	src/occ.c	153	-
-floori	func	src/occ.c	155	floor for |v| < 2^30 without libm
-view	func	src/occ.c	157	-
-dec_normal	func	src/occ.c	166	compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed)
-proj	func	src/occ.c	173	view -> screen x, y (buffer pixels) and q
-zspan	func	src/occ.c	194	-
-occ_frame	func	src/occ.c	209	-
-occ_publish	func	src/occ.c	276	-
+fabsf_	func	src/occ.c	154	-
+floori	func	src/occ.c	156	floor for |v| < 2^30 without libm
+view	func	src/occ.c	158	-
+dec_normal	func	src/occ.c	167	compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed)
+proj	func	src/occ.c	174	view -> screen x, y (buffer pixels) and q
+zspan	func	src/occ.c	195	-
+occ_frame	func	src/occ.c	210	-
+occ_publish	func	src/occ.c	275	-
 occ_bsp_range	func	src/occ_cull.c	27	-
 occ_restore	func	src/occ_cull.c	50	-
 occ_restore_win	func	src/occ_cull.c	69	window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.
@@ -1869,6 +1869,10 @@ dirdeg	py	tests/emu_nmx.py	323	-
 poserr	py	tests/emu_nmx.py	342	-
 fr_case	py	tests/emu_nmx.py	344	-
 cam_at	py	tests/emu_nmx.py	353	-
+check	py	tests/emu_occframe.py	23	-
+Env	py	tests/emu_occframe.py	34	-
+rand_cam	py	tests/emu_occframe.py	104	-
+scenario	py	tests/emu_occframe.py	114	-
 check	py	tests/emu_occsqrt.py	21	-
 ordered	py	tests/emu_occsqrt.py	27	-
 ulp	py	tests/emu_occsqrt.py	28	-
