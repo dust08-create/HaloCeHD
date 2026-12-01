@@ -27,7 +27,6 @@ pub const NAME: &str = "dead";
 
 /// Where the analysis rows leave the lists, relative to the tree (the gate's `builds::ANALYSIS_DIR`; a test there pins it).
 pub const ANALYSIS_DIR: &str = "builds/analysis";
-
 /// The flavours of the lists (the gate's `builds::FLAVOURS`; a test there pins it).
 pub const FLAVOURS: [&str; 3] = ["release", "telem", "ptagent"];
 
@@ -129,6 +128,10 @@ fn stale(root: &Path, allow: &BTreeMap<String, (String, String)>, dead: &BTreeSe
 /// Judges the analysis lists of the tree against the allowlist and the baseline.
 #[must_use]
 pub fn run(ctx: &Ctx) -> Outcome {
+    // #202: `gate --static` has no analysis link, and a list left by an earlier full run is not this tree's
+    if ctx.analysis_off() {
+        return Outcome::Skip("--no-analysis (gate --static): the analysis link lists need a build, run the full gate");
+    }
     let lists = match lists(ctx.root()) {
         Ok(Some(l)) => l,
         Ok(None) => {
@@ -211,6 +214,16 @@ mod tests {
 
     fn defs_put(t: &Tmp, flavour: &str, defs: &str) {
         t.put(&format!("builds/analysis/{flavour}.defs.txt"), defs);
+    }
+
+    /// #202: `--no-analysis` SKIPs even over complete stale lists; without it the same tree is judged (here: a partial set FAILs).
+    #[test]
+    fn no_analysis_skips_over_stale_lists() {
+        let t = Tmp::new("dead-static");
+        t.put("builds/analysis/release.gc.txt", "x\n");
+        let on = Ctx::new(&t.0, "HEAD", false).no_analysis(true);
+        assert!(matches!(run(&on), Outcome::Skip(w) if w.contains("--no-analysis")));
+        assert!(matches!(run(&Ctx::new(&t.0, "HEAD", false)), Outcome::Fail(_)), "the normal path reads the partial list");
     }
 
     #[test]
