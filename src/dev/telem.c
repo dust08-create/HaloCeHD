@@ -1181,7 +1181,7 @@ static void tl_kbc_rec(const char *title, const char *vn, const u32 *v, u32 nv, 
         k = tl_fhex(d, KBC_TEXT, k, "caller=", sp[0]); d[k++] = '\n';
         tl_fsave(d, k);
     }
-    if ((telem_kbc_mode & 1u) || !telem_kbc_page) if (!(tl_kbc_nosend && telem_kbc_page)) tl_fsend(d, k);   /* (no page: the network is the only copy) */
+    if (!tl_kbc_nosend && ((telem_kbc_mode & 1u) || !telem_kbc_page)) tl_fsend(d, k);   /* (no page: the network is the only copy; #184: never from the clock ISR, IF=0 over a possible XNet send: no page = the record is lost, the reset still happens) */
 }
 void telem_kbc(const u32 *sp, u32 which, u32 eflags)
 {
@@ -1191,7 +1191,8 @@ void telem_kbc(const u32 *sp, u32 which, u32 eflags)
 }
 /* the heartbeat watchdog fired (hang.c hg_sec from the clock ISR, interrupts off, no SSE): the same record, code 'HANG'; the stack dump is the
  * interrupted stack (the ISR runs on it: the interrupted thread's frames). Next boot reports it like a bugcheck (D:\crash.log history + 'K').
- * No send (#184): the interrupt may sit on top of an XNet send at IRQL 2 (the HNG2 plant); the persistent page is the copy (no page: sent as before). */
+ * No send (#184): the interrupt may sit on top of an XNet send at IRQL 2 (the HNG2 plant) and runs with IF=0; the persistent page is the only copy (no page: the record is lost, the reset still happens).
+ * tl_kbc_nosend is set only around this one call and cleared after it, so the KeBugCheck hook path (telem_kbc) never inherits it. */
 void telem_hang_rec(u32 beat, u32 idle)
 {
     u32 v[4], sp, fl;
@@ -1199,6 +1200,7 @@ void telem_hang_rec(u32 beat, u32 idle)
     __asm__ volatile("movl %%esp, %0; pushfl; popl %1" : "=r"(sp), "=r"(fl));
     v[0] = 0x474E4148u; v[1] = beat; v[2] = idle; v[3] = hg_limit;
     tl_kbc_rec("HANG WATCHDOG (task 093)", "code beat idle_s limit_s", v, 4, (const u32 *)sp, fl);
+    tl_kbc_nosend = 0;
 }
 static void tl_kbc_patch(u32 i, u32 fn, u32 target)
 {
