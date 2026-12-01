@@ -1157,18 +1157,18 @@ ini_load:
     pushad
     cmp     dword [ptr_NtCreateFile], 0
     je      .x
+%ifdef HANGG
+    push    smc_reset_polled              ; (hang.c, #192): the clock-ISR watchdog armed with the default limit BEFORE the first D: I/O (the mount, the ini read)
+    push    s_cr_head + 19                ; BUILD_TAG (ends at ')'): kept for hg_ini
+    push    g_ini_buf
+    call    OCC_hg_boot                   ; (the boot guard itself runs at the end of fx_ini_load, hg_ini: it needs the ini text; it may quick-reboot into the fallback: nothing is patched yet)
+    add     esp, 12
+%endif
     call    occ_xsave
     push    4096
     push    g_ini_buf
     call    OCC_fx_ini_load               ; (fsx.c): read <= 4095 bytes, NUL terminated, every line made safe (a missing / corrupt file = defaults)
     add     esp, 8
-%ifdef HANGG
-    push    smc_reset_polled              ; (hang.c): boot guard (may quick-reboot into the fallback: nothing is patched yet), watchdog armed
-    push    s_cr_head + 19                ; BUILD_TAG (ends at ')')
-    push    g_ini_buf
-    call    OCC_hg_boot
-    add     esp, 12
-%endif
     call    occ_xrest
     mov     eax, BC_DMAP                  ; breadcrumbs (crash.log / debug.log): D: state and why, ini state and open status
     mov     edx, [OCC_fx_dmap_state]
