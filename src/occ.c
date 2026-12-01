@@ -150,6 +150,7 @@ extern u32 occ_pf;                       /* governor prefetch bits (below) */
 #endif
 static inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 #include "hal/fmath.h"                   /* minf / maxf (one body, shared with src/hal/proj.c) */
+#include "hal/fctx.h"                    /* fc_w: occ_frame reads the window's camera basis (#196) */
 static inline float fabsf_(float a) { return a < 0.0f ? -a : a; }
 /* floor for |v| < 2^30 without libm */
 static inline int floori(float v) { int i = (int)v; return (v < (float)i) ? i - 1 : i; }
@@ -231,10 +232,8 @@ u32 occ_frame(void)
 #ifdef TELEM
     { gocc_calib(); }   /* governor stage 3: last frame's CPU buffer vs the GPU depth */
 #endif
-    for (i = 0; i < 3; i++) { cP[i] = CAM_POS[i]; cF[i] = CAM_FWD[i]; cU[i] = CAM_UP[i]; }
-    cR[0] = cF[1] * cU[2] - cF[2] * cU[1];             /* right = forward x up (as the scissor) */
-    cR[1] = cF[2] * cU[0] - cF[0] * cU[2];
-    cR[2] = cF[0] * cU[1] - cF[1] * cU[0];
+    FC_USE();                                          /* fc_window (occ_restore_win) filled fc_w for this window; the basis is valid for mirrors too */
+    for (i = 0; i < 3; i++) { cP[i] = fc_w.pv.pos[i]; cF[i] = fc_w.pv.fwd[i]; cU[i] = fc_w.pv.up[i]; cR[i] = fc_w.pv.right[i]; }
     for (i = 0; i < 5; i++) {
         float v[3];
         view(FR_VERTS + 3 * i, v);
