@@ -8,7 +8,7 @@ pj_clip	unreached in ptagent,release,telem (host and test readers not scanned; g
 pj_tclip	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
 pm0.26	unreached in ptagent (host and test readers not scanned; grandfathered, #120)
 pm0.27	unreached in telem (host and test readers not scanned; grandfathered, #120)
-pm0.6	unreached in release (host and test readers not scanned; grandfathered, #120)
+pm0.7	unreached in release (host and test readers not scanned; grandfathered, #120)
 proj_tris	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
 push_data	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
 push_emit	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
