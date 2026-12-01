@@ -190,7 +190,7 @@
   semh_hv
 - `src/seam_ls.c` (83 lines): seam_ls.c - NV2A LINE SMOOTHING on GEAA's own edge lines, a dev-only HW EXPERIMENT. TELEM builds only (telem / study
   sls_key, sls_w, sls_lutdone, sls_pre, sls_mark, sls_post, sls_end
-- `src/seam_model.c` (2588 lines): , included by seam.c: all owned memory is CPU-only. Node matrices are
+- `src/seam_model.c` (2587 lines): , included by seam.c: all owned memory is CPU-only. Node matrices are
   sem_symbols, rk_in, rk_out, c36_hook, sem_pfls, sem_abusy, sem_paused, sem_any, sem_pcap, sem_pcap, sem_o_f, sem_o_e, sem_o_l, sem_o_v, sem_o_c, sem_pbytes, sem_cs, sem_ca, sem_er, sem_fr, sem_bn, sem_fa, sem_ea, sem_sp, sem_op, sem_el, sem_vp, sem_vcopy, sem_fd, sem_fpass, sem_fsfit, sem_charge, sem_alloc, sem_move32, sem_bfree, sem_tfree, sem_pfree, sem_compact, sem_evict_age, sem_evict ...
 - `src/seam_model_cache.c` (434 lines): new file kind: D:\aa\<map>.smm. P2b's checksum, <span title="4096 bytes">4 KB</span> header, <span title="32768 bytes">32 KB</span> slices, exact-size validation; the shared fx layer
   sem_wpart, sem_wbad, sem_age, sem_path, sem_name, sem_scan_cb, sem_wbegin, sem_rclose, sem_wend, sem_hash, sem_pb, sem_verify, sem_ropen, sem_aalloc, sem_hok, sem_load, sem_arun, sem_aus, sem_apoll, sem_stream, sem_wstep
