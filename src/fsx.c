@@ -483,7 +483,14 @@ static void fx_ini_clean(u8 *b, u32 n)
     }
 }
 /* read D:\halo_hd.ini into buf (cap bytes, NUL terminated, cleaned). The length; 0 when missing. fx_ini_state tells how clean it was. */
+#if defined(PLAYTEST) || defined(TELEM)
+void hg_ini(const u8 *ini);                                                  /* hang.c (#192): the ini's hang_s and the boot guard, once the ini is read */
+static u32 fx_ini_load0(u8 *buf, u32 cap);
+u32 fx_ini_load(u8 *buf, u32 cap) { u32 n = fx_ini_load0(buf, cap); hg_ini(buf); return n; }
+static u32 fx_ini_load0(u8 *buf, u32 cap)
+#else
 u32 fx_ini_load(u8 *buf, u32 cap)
+#endif
 {
     void *h; u32 n, i, k, sum = 0;
     fx_ini_state = 0; buf[0] = 0;
