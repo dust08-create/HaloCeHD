@@ -30,7 +30,7 @@ Boot guard (#150): `h720boot.flg` is 92 B (`struct bg_rec`, `strikes` last; an 8
 
 Release map-linked C symbol bytes: 0 B across 0 sized symbols; see the attribution method in [ARCHITECTURE](../ARCHITECTURE.md#size-evidence). This is an attributable subset, not a total module allocation; assembly, inlining and unassigned data are accounted separately. Full module release total: not documented.
 
-Release hang/trap C bytes: zero (`TELEM`/`PLAYTEST` and `FLIGHTREC` guards). Crash assembly and breadcrumbs remain. Per-frame GPU work: none in the watchdog/exception handlers (`hg_isr`, `hg_sec`, `crash_filter`). #184: dev bytes -32 (telem, playtest) / -64 (ptagent) against main (the timer / DPC objects and their kernel calls are gone, the ISR is a few dozen bytes); the ISR costs one counter increment and one tick compare per clock interrupt (about 1000 / s), `hg_sec` once a second.
+Release hang/trap C bytes: zero (`TELEM`/`PLAYTEST` and `FLIGHTREC` guards). Crash assembly and breadcrumbs remain. Per-frame GPU work: none in the watchdog/exception handlers (`hg_isr`, `hg_sec`, `crash_filter`). #184: dev bytes -32 (telem), -32 (playtest), -96 (ptagent) against main (the timer / DPC objects and their kernel calls are gone, the ISR is a few dozen bytes); the ISR costs one counter increment and one tick compare per clock interrupt (about 1000 / s), `hg_sec` once a second.
 
 ## Rules
 
