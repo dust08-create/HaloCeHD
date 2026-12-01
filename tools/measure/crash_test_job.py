@@ -14,6 +14,8 @@ sys.path.insert(0, os.path.join(MOD, 'tools')); import hw, deploy_safety as DS
 
 POLL_S, POLL_STEP = 240, 10
 EXIT_HANG = 3
+EXIT_CLEANUP = 4
+CLEANUP_SCENE = 'b30_battle'
 
 
 def wait_back(ping, timeout=POLL_S, step=POLL_STEP, sleep=time.sleep, clock=time.time):
@@ -69,6 +71,19 @@ def ping_build():
     return _leased(lambda: (hw.agent('ping', 10, timeout=3) or {}).get('build'))
 
 
+def cleanup(run, scene=CLEANUP_SCENE):
+    """#188: after a successful return the console may sit in the attract demo / gameplay, which fails the lease release's menu-drawn
+    check (CLEAN_FAILED, GPU est < 50 %). Bring it to a drawn menu the way hw_cmds_job does: scene-load SCENE (= scene-prepare) then
+    to_menu. run(*hw_args) -> (rc, text) (injectable). Stops at the first failing step. -> (ok, [(cmd, rc)])"""
+    steps = []
+    for c in (('scene-prepare', scene), ('to_menu',)):
+        rc, out = run(*c)
+        print('cleanup >>', ' '.join(c), '<< rc', rc, (out or '').strip()[-200:], flush=True)
+        steps.append((' '.join(c), rc))
+        if rc: return False, steps
+    return True, steps
+
+
 def main(argv):
     if argv[:1] == ['--recover']:
         if len(argv) != 2: sys.exit('usage: crash_test_job.py --recover NAME')
@@ -90,8 +105,24 @@ def main(argv):
     except Exception: pass
     res = wait_back(ping_build)
     for e in res['errors'][-5:]: print('poll', e, flush=True)
-    if res['back']: print('RESULT back as %s after %.0f s' % (res['back'], res['seconds'])); return 0
-    return hang(res)
+    if not res['back']: return hang(res)
+    print('RESULT back as %s after %.0f s' % (res['back'], res['seconds']), flush=True)
+    return clean_after_return()
+
+
+def clean_after_return():
+    """success path only: hold a lease in job mode (long steps carry their own deadline), cleanup(), release. -> exit code"""
+    tk = hw.acquire('pm', task='crash_test_cleanup', ttl=1800); t = tk['token'] if isinstance(tk, dict) else hw.TOKEN
+    env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t, HW_JOB='1')
+    def run_hw(*c):
+        r = subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(c), cwd=MOD, env=env, capture_output=True, text=True, creationflags=DS.win_flags())
+        return r.returncode, r.stdout + r.stderr
+    try: ok, steps = cleanup(run_hw)
+    finally:
+        try: hw.OWNER, hw.TOKEN = 'pm', t; hw.release('pm', t)
+        except Exception as e: print('cleanup release failed', e, flush=True)
+    print('RESULT CLEANUP %s %s' % ('ok' if ok else 'FAILED', steps), flush=True)
+    return 0 if ok else EXIT_CLEANUP
 
 
 if __name__ == '__main__': sys.exit(main(sys.argv[1:]))
