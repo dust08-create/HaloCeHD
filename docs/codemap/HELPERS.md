@@ -153,21 +153,21 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static u32 fz_scan_cb(const u8 *e, void *ctx)` — `src/fsx.c:302`; ; flavour: all
 - `static void fz_del_list(const char *dir, u32 *cnt)` — `src/fsx.c:322`; delete the collected names of folder dir (n chars): each one that goes counts into *cnt; flavour: all
 - `static void fz_clear_dir(const char *dir, u32 mode, u32 *cnt)` — `src/fsx.c:331`; every file of a folder in passes of <= FZ_NTAB names (a bounded number of passes), then the folder itself when it is empty; flavour: all
-- `static u32 fz_root_cb(const u8 *e, void *ctx)` — `src/fsx.c:345`; ; flavour: all
-- `static u32 fz_init(void)` — `src/fsx.c:356`; the cache files already there (table, leftovers deleted). 1 = Z: usable. A missing Z: / folder is the normal case, never an error.; flavour: all
-- `static u32 fz_evict_one(const char *keep)` — `src/fsx.c:373`; the least recently used file other than keep: deleted and dropped from the table. 0 = none left; flavour: all
-- `static __attribute__((unused)) void *fz_ropen(const char *leaf, u32 *why)` — `src/fsx.c:385`; open the cache file leaf for reading. 0 = miss; *why 1: not tried (Halo's precache is running, or Halo's slots were missing); flavour: all
-- `static __attribute__((unused)) void fz_rbad(const char *leaf)` — `src/fsx.c:397`; a cache file that failed validation: deleted, dropped from the table; flavour: all
-- `static __attribute__((unused)) void fz_wipe(void)` — `src/fsx.c:404`; every cache file of the mod (two bad files in a boot: the file system is not to be trusted); flavour: all
-- `static __attribute__((unused)) void *fz_wbegin(const char *leaf, u32 est, u32 *why)` — `src/fsx.c:408`; 5 Halo's slots were missing (the mod's files are gone, Z: stays off: counted as a yield); flavour: all
-- <code>static __attribute__((unused)) u32 fz_wend(void *h, const char *leaf, u32 ok, u32 bytes)</code> — `src/fsx.c:443`; bytes = the file size. Closes h. 1 = the cache file is in place.; flavour: all
-- `static void fx_ini_clean(u8 *b, u32 n)` — `src/fsx.c:467`; or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap); flavour: all
-- `u32 fx_ini_load(u8 *buf, u32 cap)` — `src/fsx.c:489`; ; flavour: (defined(PLAYTEST) || defined(TELEM))
-- `static u32 fx_ini_load0(u8 *buf, u32 cap) #else u32 fx_ini_load(u8 *buf, u32 cap) #endif` — `src/fsx.c:490`; ; flavour: (defined(PLAYTEST) || defined(TELEM))
-- `u32 fx_ini_save(u8 *buf, u32 len)` — `src/fsx.c:514`; 1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again); flavour: all
-- `static void fx_log_mark(u8 *mk, const char *txt, u32 dbg, u32 seq)` — `src/fsx.c:543`; 2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.; flavour: all
-- `static u32 fx_slot_write(void *h, u32 slot, u8 *buf, u32 len, u32 size, u32 seq, u32 dbg)` — `src/fsx.c:552`; ; flavour: all
-- `u32 fx_log_write(const char *path, u8 *buf, u32 len, u32 size, u32 eip)` — `src/fsx.c:570`; ; flavour: all
+- `static u32 fz_root_cb(const u8 *e, void *ctx)` — `src/fsx.c:349`; ; flavour: all
+- `static u32 fz_init(void)` — `src/fsx.c:360`; the cache files already there (table, leftovers deleted). 1 = Z: usable. A missing Z: / folder is the normal case, never an error.; flavour: all
+- `static u32 fz_evict_one(const char *keep)` — `src/fsx.c:377`; the least recently used file other than keep: deleted and dropped from the table. 0 = none left; flavour: all
+- `static __attribute__((unused)) void *fz_ropen(const char *leaf, u32 *why)` — `src/fsx.c:389`; open the cache file leaf for reading. 0 = miss; *why 1: not tried (Halo's precache is running, or Halo's slots were missing); flavour: all
+- `static __attribute__((unused)) void fz_rbad(const char *leaf)` — `src/fsx.c:401`; a cache file that failed validation: deleted, dropped from the table; flavour: all
+- `static __attribute__((unused)) void fz_wipe(void)` — `src/fsx.c:408`; every cache file of the mod (two bad files in a boot: the file system is not to be trusted); flavour: all
+- `static __attribute__((unused)) void *fz_wbegin(const char *leaf, u32 est, u32 *why)` — `src/fsx.c:412`; 5 Halo's slots were missing (the mod's files are gone, Z: stays off: counted as a yield); flavour: all
+- <code>static __attribute__((unused)) u32 fz_wend(void *h, const char *leaf, u32 ok, u32 bytes)</code> — `src/fsx.c:447`; bytes = the file size. Closes h. 1 = the cache file is in place.; flavour: all
+- `static void fx_ini_clean(u8 *b, u32 n)` — `src/fsx.c:471`; or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap); flavour: all
+- `u32 fx_ini_load(u8 *buf, u32 cap)` — `src/fsx.c:493`; ; flavour: (defined(PLAYTEST) || defined(TELEM))
+- `static u32 fx_ini_load0(u8 *buf, u32 cap) #else u32 fx_ini_load(u8 *buf, u32 cap) #endif` — `src/fsx.c:494`; ; flavour: (defined(PLAYTEST) || defined(TELEM))
+- `u32 fx_ini_save(u8 *buf, u32 len)` — `src/fsx.c:518`; 1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again); flavour: all
+- `static void fx_log_mark(u8 *mk, const char *txt, u32 dbg, u32 seq)` — `src/fsx.c:547`; 2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.; flavour: all
+- `static u32 fx_slot_write(void *h, u32 slot, u8 *buf, u32 len, u32 size, u32 seq, u32 dbg)` — `src/fsx.c:556`; ; flavour: all
+- `u32 fx_log_write(const char *path, u8 *buf, u32 len, u32 size, u32 eip)` — `src/fsx.c:574`; ; flavour: all
 - `static void scis_write(uint32_t n, const int32_t (*rects)[4])` — `src/hal/scis.c:21`; ; flavour: all
 - `PBJ_GR void pbj_gen_flush(void)` — `src/occ_pbj.c:116`; ; flavour: all
 - `SE_NI u32 se_readable(u32 a, u32 n)` — `src/seam.c:1550`; Bulk headers only: reject wraparound and check EVERY page of an array before traversing it, including holes between its ends.; flavour: all
@@ -1258,8 +1258,8 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem hist: `cv_hist` (src/dev/cv0.c:123), `t0d_hist` (src/dev/t0d.c:178)
 - normalized name stem idle: `gown_idle` (src/gpu_own.c:182), `shb_idle` (src/shd_batch.c:237)
 - normalized name stem ini: `hg_ini` (src/dev/hang.c:157), `seam_ini` (src/seam_hyb.c:638)
-- normalized name stem ini_load: `fx_ini_load` (src/fsx.c:489), `fx_ini_load0` (src/fsx.c:490)
-- normalized name stem init: `gocc_init` (src/dev/gocc.c:45), `fz_init` (src/fsx.c:356), `pbj_init` (src/occ_pbj.c:123)
+- normalized name stem ini_load: `fx_ini_load` (src/fsx.c:493), `fx_ini_load0` (src/fsx.c:494)
+- normalized name stem init: `gocc_init` (src/dev/gocc.c:45), `fz_init` (src/fsx.c:360), `pbj_init` (src/occ_pbj.c:123)
 - normalized name stem input: `tl_input0` (src/dev/telem.c:676), `telem_input` (src/dev/telem.c:702)
 - normalized name stem judge: `lr_judge` (src/gov.c:426), `gr_judge` (src/gov.c:662), `gf_judge` (src/gov.c:1090)
 - normalized name stem kbc: `m64_kbc` (src/dev/mem64.c:336), `telem_kbc` (src/dev/telem.c:1186)
@@ -1306,7 +1306,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem reset: `gov_reset` (src/gov.c:1502), `scis_reset` (src/hal/scis.c:47), `tv_reset` (src/occ_level.c:66), `rt_reset` (src/occ_raster.c:27), `sem_reset` (src/seam_model.c:649)
 - normalized name stem rm: `fx_rm` (src/fsx.c:214), `ss_rm` (src/shotfs.c:63)
 - normalized name stem room: `gov_room` (src/gov.c:451), `sem_room` (src/seam_model.c:609), `ss_room` (src/shotfs.c:231)
-- normalized name stem ropen: `fz_ropen` (src/fsx.c:385), `sem_ropen` (src/seam_model_cache.c:196)
+- normalized name stem ropen: `fz_ropen` (src/fsx.c:389), `sem_ropen` (src/seam_model_cache.c:196)
 - normalized name stem run: `gpass_run` (src/dev/gpu_pass.c:30), `sep_run` (src/seam_p2.c:115)
 - normalized name stem same: `scis_same` (src/hal/scis.c:11), `sc_same` (src/occ_scenery.c:46), `se_same` (src/seam.c:1999)
 - normalized name stem scan: `bu_scan` (src/dev/burst.c:398), `gown_scan` (src/gpu_own.c:472), `ss_scan` (src/shotfs.c:114)
@@ -1344,8 +1344,8 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem view: `gsurf_view` (src/gpu_surf.c:133), `proj_view` (src/hal/proj.c:6), `pj_view` (src/hal/proj_int.h:19), `view` (src/occ.c:158)
 - normalized name stem vp: `mm_vp` (src/gpu_arena.c:349), `sem_vp` (src/seam_model.c:428)
 - normalized name stem w: `sls_w` (src/seam_ls.c:44), `sem_w3` (src/seam_model.c:2251)
-- normalized name stem wbegin: `fz_wbegin` (src/fsx.c:408), `sem_wbegin` (src/seam_model_cache.c:99)
-- normalized name stem wend: `fz_wend` (src/fsx.c:443), `se_wend` (src/seam.c:1927), `sem_wend` (src/seam_model_cache.c:117)
+- normalized name stem wbegin: `fz_wbegin` (src/fsx.c:412), `sem_wbegin` (src/seam_model_cache.c:99)
+- normalized name stem wend: `fz_wend` (src/fsx.c:447), `se_wend` (src/seam.c:1927), `sem_wend` (src/seam_model_cache.c:117)
 - normalized name stem window: `telem_window` (src/dev/telem.c:1506), `fa_window` (src/fa.c:259), `fc_window` (src/fctx.c:41), `mm_window` (src/gpu_arena.c:398)
 - normalized name stem write: `bg_write` (src/dev/hang.c:88), `scis_write` (src/hal/scis.c:21)
 - normalized name stem wstep: `se_wstep` (src/seam.c:1936), `sem_wstep` (src/seam_model_cache.c:349)

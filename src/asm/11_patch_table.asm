@@ -132,6 +132,11 @@ static_patch_table:
     PATCH 0x188F2B, {0xFF, 0xAF, 0xFF, 0x03}, {0xFF, 0xAF, 0xFF, 0x07}
     PATCH 0x188FD0, {0xFF, 0xAF, 0xFF, 0x03}, {0xFF, 0xAF, 0xFF, 0x07}
     PATCH 0x18AEC2, {0xFF, 0xFF, 0xFF, 0x03}, {0xFF, 0xFF, 0xFF, 0x07}
+; --- Z: cache slots 6 -> 5 (D-arch-64, #244): cache005.map (47 MiB) is no longer created, the boot deletes it; the MP range becomes slots 3-4
+    PATCH 0x032F74, {0x05}, {0x04}      ; zcache_pick_slot: imm of mov ebp,5 @0x32F73 (MP range end)
+    PATCH 0x0330A0, {0x06}, {0x05}      ; zcache_find_slot: imm of cmp si,6 @0x3309D (name lookup over 5 slots)
+    PATCH 0x03376F, {0x06}, {0x05}      ; zcache_boot_create: imm of cmp di,6 @0x3376C (create loop over 5 slots)
+    PATCH 0x0335AB, {0x06}, {0x04}      ; zcache_boot_create: imm of mov eax,6 @0x335AA (boot delete now starts at cache005)
 
     ; --- MOD OPTIONS MENU  - see PART 2
     ; map_load call site: CALL 0x353B0 -> CALL ui_map_load_hook (rel32 at +1)

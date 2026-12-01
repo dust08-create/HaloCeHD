@@ -44,7 +44,8 @@ SUITES = {
     'pbc':    ((REL, TEL, PT, PA), 'allok', 12),
     'dev': ((REL, TEL, STU, PT, PA), 'allok', 3),  # task 103: dev CPU ledger / release erasure
     'gown':   ((REL, TEL, STU, PT, PA), 'allok', 15),   # task 079: gpu_own.c (D3D ownership layer, CHECK mode, PGRAPH hook)
-    'arena':  ((REL, TEL, PT, PA), 'allok', 10),        # task 211: offscreen arena S2 (gpu_arena.c) on Halo's real D3D: headers, layout, memory table, knob
+    'zslots': ((REL, TEL, PT, PA), 'allok', 2),         # #244: the four Z: cache slot patches (6 -> 5 slots) through the real apply_static_patches
+    'arena':  ((REL, TEL, PT, PA), 'allok', 10),       # task 211: offscreen arena S2 (gpu_arena.c) on Halo's real D3D: headers, layout, memory table, knob
     'shb':    ((REL, TEL, STU, PT, PA), 'allok', 25),   # task 215: MEM v0 policy + rounds, clock, lifetime checks, the S3 batch driver on Halo's real shadow walk, real SetRenderTarget words, owner pad switch (owner-test builds)
     'shadows': ((REL, TEL, STU, PT, PA), 'allok', 40),  # task 201: features/shadows + hal/proj / scis / rt vs the recorded old module (fixture), thunks, B5 counts
     'cbsp':   ((REL, TEL, PT, PA), 'allok', 12),
