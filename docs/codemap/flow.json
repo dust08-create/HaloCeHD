@@ -41,7 +41,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 372,
+              "line": 377,
               "text": "PATCH_D32 CREATEDEVICE_CALL + 1, D3D_CREATEDEVICE - (CREATEDEVICE_CALL + 5), createdevice_hook - (CREATEDEVICE_CALL + 5)"
             }
           ]
@@ -87,7 +87,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 174,
+              "line": 179,
               "text": "PATCH_D32 0x05D4C7, 0x0800E0 - (0x05D4C6 + 5), gm_wb - (0x05D4C6 + 5)"
             }
           ]
@@ -106,7 +106,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 164,
+              "line": 169,
               "text": "PATCH_D32 0x05D4DE, 0x17FCC0 - (0x05D4DD + 5), gm_sky - (0x05D4DD + 5)"
             }
           ]
@@ -152,7 +152,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 165,
+              "line": 170,
               "text": "PATCH_D32 0x05D4E3, 0x0D80C0 - (0x05D4E2 + 5), gm_prep - (0x05D4E2 + 5)"
             }
           ]
@@ -171,7 +171,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 166,
+              "line": 171,
               "text": "PATCH_D32 0x05D4ED, 0x05B760 - (0x05D4EC + 5), gm_obj - (0x05D4EC + 5)"
             }
           ]
@@ -198,7 +198,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 168,
+              "line": 173,
               "text": "PATCH_D32 0x05D4F7, 0x054740 - (0x05D4F6 + 5), gm_bsp1 - (0x05D4F6 + 5)"
             }
           ]
@@ -217,7 +217,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 169,
+              "line": 174,
               "text": "PATCH_D32 0x05D4FC, 0x060560 - (0x05D4FB + 5), gm_bsp1e - (0x05D4FB + 5)"
             }
           ]
@@ -244,7 +244,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 175,
+              "line": 180,
               "text": "PATCH_D32 0x05D518, 0x093C00 - (0x05D517 + 5), gm_lgt - (0x05D517 + 5)"
             }
           ]
@@ -263,7 +263,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 176,
+              "line": 181,
               "text": "PATCH_D32 0x05D522, 0x07C200 - (0x05D521 + 5), gm_dc1 - (0x05D521 + 5)"
             }
           ]
@@ -290,7 +290,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 177,
+              "line": 182,
               "text": "PATCH_D32 0x05D5CD, 0x0758E0 - (0x05D5CC + 5), gm_shd - (0x05D5CC + 5)"
             }
           ]
@@ -309,7 +309,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 248,
+              "line": 253,
               "text": "PATCH_D32 0x05B152, 0x054430 - (0x05B151 + 5), shd_t_walk - (0x05B151 + 5)     ; owner shadows"
             }
           ]
@@ -328,7 +328,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 249,
+              "line": 254,
               "text": "PATCH_D32 0x06AB71, 0x06A630 - (0x06AB70 + 5), shd_t_blur - (0x06AB70 + 5)     ; owner shadows"
             }
           ]
@@ -347,7 +347,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 251,
+              "line": 256,
               "text": "PATCH_D32 0x06AB79, 3, shd_t_texsel - (0x06AB78 + 5)                            ; owner shadows: CALL shd_t_texsel"
             }
           ]
@@ -366,7 +366,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 252,
+              "line": 257,
               "text": "PATCH_D32 0x06B04C, 0x07A3D0 - (0x06B04B + 5), shd_t_rdraw - (0x06B04B + 5)     ; owner shadows, next culler (o3_sub)"
             }
           ]
@@ -393,7 +393,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 178,
+              "line": 183,
               "text": "PATCH_D32 0x05D5FF, 0x07C200 - (0x05D5FE + 5), gm_dc2 - (0x05D5FE + 5)"
             }
           ]
@@ -412,7 +412,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 179,
+              "line": 184,
               "text": "PATCH_D32 0x05D694, 0x093DD0 - (0x05D693 + 5), gm_spl - (0x05D693 + 5)"
             }
           ]
@@ -431,7 +431,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 170,
+              "line": 175,
               "text": "PATCH_D32 0x05D6C8, 0x0769D0 - (0x05D6C7 + 5), gm_lmap - (0x05D6C7 + 5)"
             }
           ]
@@ -450,7 +450,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 180,
+              "line": 185,
               "text": "PATCH_D32 0x05D706, 0x075780 - (0x05D705 + 5), gm_p2 - (0x05D705 + 5)"
             }
           ]
@@ -469,7 +469,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 181,
+              "line": 186,
               "text": "PATCH_D32 0x05D755, 0x054010 - (0x05D754 + 5), gm_p3 - (0x05D754 + 5)"
             }
           ]
@@ -488,7 +488,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 182,
+              "line": 187,
               "text": "PATCH_D32 0x05D77B, 0x054010 - (0x05D77A + 5), gm_p4 - (0x05D77A + 5)"
             }
           ]
@@ -507,7 +507,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 183,
+              "line": 188,
               "text": "PATCH_D32 0x05D7AC, 0x054010 - (0x05D7AB + 5), gm_trs - (0x05D7AB + 5)"
             }
           ]
@@ -526,7 +526,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 184,
+              "line": 189,
               "text": "PATCH_D32 0x05D7B9, 0x074D10 - (0x05D7B8 + 5), gm_p6 - (0x05D7B8 + 5)"
             }
           ]
@@ -545,7 +545,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 171,
+              "line": 176,
               "text": "PATCH_D32 0x05D7EE, 0x10C300 - (0x05D7ED + 5), gm_bspe - (0x05D7ED + 5)"
             }
           ]
@@ -564,7 +564,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 185,
+              "line": 190,
               "text": "PATCH_D32 0x05D806, 0x05E270 - (0x05D805 + 5), gm_tr1 - (0x05D805 + 5)"
             }
           ]
@@ -583,7 +583,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 186,
+              "line": 191,
               "text": "PATCH_D32 0x05D854, 0x054C10 - (0x05D853 + 5), gm_wat - (0x05D853 + 5)"
             }
           ]
@@ -602,7 +602,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 187,
+              "line": 192,
               "text": "PATCH_D32 0x05D85B, 0x05E270 - (0x05D85A + 5), gm_tr2 - (0x05D85A + 5)"
             }
           ]
@@ -621,7 +621,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 188,
+              "line": 193,
               "text": "PATCH_D32 0x05D871, 0x073FD0 - (0x05D870 + 5), gm_fog - (0x05D870 + 5)"
             }
           ]
@@ -648,7 +648,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 172,
+              "line": 177,
               "text": "PATCH_D32 0x05D8C2, 0x0606B0 - (0x05D8C1 + 5), gm_post - (0x05D8C1 + 5)"
             }
           ]
@@ -786,7 +786,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 332,
+              "line": 337,
               "text": "PATCH_D32 0x06C461, 0x83042444, scope_wrap - (0x06C460 + 5)"
             }
           ]
@@ -805,7 +805,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 371,
+              "line": 376,
               "text": "PATCH_D32 HUD_DRAW_CALL + 1, HUD_DRAW - (HUD_DRAW_CALL + 5), hud_draw_hook - (HUD_DRAW_CALL + 5)"
             }
           ]
@@ -846,7 +846,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 147,
+              "line": 152,
               "text": "PATCH_D32 PRESENT_CALL + 1, D3D_PRESENT - (PRESENT_CALL + 5), present_hook - (PRESENT_CALL + 5)"
             }
           ]
