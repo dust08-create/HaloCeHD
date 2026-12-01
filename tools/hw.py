@@ -1846,7 +1846,7 @@ def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports=''
             if scr == 'menu': notes.append('auto: %s is not reachable through the one-player campaign menus: PC load_map from the ui map '
                                            '(the attract timer may bounce it back to the menu)' % (want if players == 1 else '%d players' % players))
     if timeout is None: timeout = 300 if via == 'menu' else 150
-    dn = _step_deadline(timeout * TS + 20 * MAILBOX_S, 'to_game')                     # (the whole to_game is bounded by timeout)
+    dn = _step_deadline(timeout * TS + 20 * MAILBOX_S + (MENU_RELAUNCHES * relaunch_s() if via == 'menu' else 0), 'to_game')   # (the whole to_game is bounded by timeout; via menu + the relaunches menu_room counts, #225 B3: else its own _room refuses the step it just sized)
     if dn: notes.append(dn)
     end = _end(timeout)
     if via == 'menu':
