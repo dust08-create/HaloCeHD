@@ -821,16 +821,19 @@ pub fn build_views(ix: &Index, items: &Items, recs: &mut Records, av: &Badges, f
         .filter(|p| !["setup", "diagnostics"].contains(&p.get("id").str()))
         .map(|p| ids_of(p.get("entries").arr(), &|_| true))
         .collect();
+    // the lanes are data (docs/codemap/lanes.tsv, #193), so a rename edits one row instead of this file
+    let crash_names = crate::lanes::symbols(&ix.root, "crash")?;
+    let mode_names = crate::lanes::symbols(&ix.root, "mode")?;
     let crash_ids: Vec<String> = items
         .list
         .iter()
-        .filter(|it| it.kind == "function" && ["crash_filter", "hg_boot", "hg_sec", "gown_dpc_hook"].contains(&it.name.as_str()))
+        .filter(|it| it.kind == "function" && crash_names.contains(&it.name))
         .map(|it| it.id.clone())
         .collect();
     let charts = vec![
         ("frame".to_owned(), frame),
-        ("boot".to_owned(), vec![ids_of(setup, &|e| e.get("symbol").str() != "res_switch")]),
-        ("mode".to_owned(), vec![ids_of(setup, &|e| e.get("symbol").str() == "res_switch")]),
+        ("boot".to_owned(), vec![ids_of(setup, &|e| !mode_names.iter().any(|m| m == e.get("symbol").str()))]),
+        ("mode".to_owned(), vec![ids_of(setup, &|e| mode_names.iter().any(|m| m == e.get("symbol").str()))]),
         ("crash".to_owned(), vec![crash_ids]),
         ("dev".to_owned(), vec![ids_of(diag, &|e| e.get("module").str() != "crash")]),
     ];
