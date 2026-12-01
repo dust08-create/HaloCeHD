@@ -21,17 +21,19 @@
  *        menu load already counts as a map load). A new tag (every deploy) is never "known bad".
  *      - hg_planned (asm telem_file_tick before an INTENDED reboot: PC 'X' = agent launch_net / deploy_net, PC cmd 5
  *        reboot): my attempt ends as BG_PLANNED (state 2, not pending), so a relaunch before healthy is not a failed boot. The
- *        unplanned ones keep counting: crash-catcher relaunch, the emergency 'E' 'X' / 'E' 'B', the watchdog reset, a power cycle. #150: after healthy only a CRASH-MARKED end strikes (hg_crashed: the crash catcher writes state 3 before its relaunch): 2 in a row (forgiven after 300 s up) = bad, good.xbe too (-> dashboard). Power-off, dashboard exit, the 'E' 'X' relaunch and the watchdog reset (DPC: no file write; it ends at the dashboard) carry no mark: no strike. hg_planned after healthy writes state 2.
+ *        unplanned ones keep counting: crash-catcher relaunch, the emergency 'E' 'X' / 'E' 'B', the watchdog reset, a power cycle. #150: after healthy only a CRASH-MARKED end strikes (hg_crashed: the crash catcher writes state 3 before its relaunch): 2 in a row (forgiven after 300 s up) = bad, good.xbe too (-> dashboard). Power-off, dashboard exit, the 'E' 'X' relaunch and the watchdog reset (clock ISR: no file write; it ends at the dashboard) carry no mark: no strike. hg_planned after healthy writes state 2.
  *    D: unusable / file unwritable / ini boot_guard=0 -> no guard at all.
- * 2. Watchdog (hg_dpc, a 1 s periodic kernel timer DPC armed here): hg_beat (every Present, hg_tick) must advance; before the first Present it counts from arm time with hg_limit * 12 (#160: a stall in early boot resets too). While a known long
+ * 2. Watchdog (#184, D-arch-44: hg_isr on the kernel clock interrupt, IDT 0x30 = IRQ0, 1 kHz; one mechanism, no timer / DPC any more): hg_isr counts KeTickCount and calls hg_sec once per 1000 ms, so a CPU stuck at DISPATCH_LEVEL (a DPC never returns, a spin at IRQL 2) still gets reset: a DPC could not run there. NOT covered (docs/modules/crash.md): a spin with interrupts off (IF=0), a CPU frozen on a bus / MMIO access to a wedged GPU, code that never drops below the clock IRQL.
+ *    hg_beat (every Present, hg_tick) must advance; before the first Present it counts from arm time with hg_limit * 12 (#160: a stall in early boot resets too). While a known long
  *    stall runs (hg_hold: map_load, the dev core-slot copy; fx_busy: a mod file call; Halo's core_save / core_load / precache bytes)
  *    the limit is HG_HOLDX times longer. Not advanced for hg_limit s (ini hang_s, default 10, 0 = off): the catcher's record
  *    (FLIGHTREC: telem_hang_rec, code HANG) and the catcher's polled SMC reset. The DPC reads memory only: no D3D / game / file call.
- *    The timer object lives in the image: hg_stop cancels it before any quick reboot (asm telem_kexec). */
+ *    hg_isr is image code the IDT gate points at: hg_stop puts the kernel handler back before any quick reboot (asm telem_kexec; bg_launch), after the profiler's hook is out (telem_kexec).
+ *    Chain: IDT -> [prof_isr when the profiler is installed: it takes the gate and chains to hg_isr, prof_check accepts that] -> hg_isr -> kernel handler (hg_kern). hg_isr sends no EOI and keeps interrupts as the CPU left them (off). */
 #if defined(PLAYTEST) || defined(TELEM)
 #pragma GCC push_options
 #pragma GCC optimize("Os")
-#pragma GCC target("no-sse,no-mmx")       /* the DPC and the boot path: integer only (no FPU state to save) */
+#pragma GCC target("no-sse,no-mmx")       /* the clock ISR and the boot path: integer only (no FPU state to save) */
 #pragma GCC optimize("no-tree-vectorize")
 #define HG_KS     __attribute__((stdcall))
 #define HG_HOLDX  6u
@@ -40,13 +42,14 @@
 #define BG_PLANNED 2u                      /* the attempt ended in a planned relaunch (hg_planned): not pending */
 #define BG_CRASH  3u                       /* healthy, then the crash catcher relaunched (hg_crashed): the only end that takes a strike */
 struct bg_rec { u32 magic, state; char cur[BG_ID], bad[BG_ID]; u32 strikes; };   /* 92 B; an older 88 B record reads as torn = cleared once */
+#define HG_VEC    0x30u                    /* the clock interrupt's IDT vector (prof_vec's too) */
 u32 hg_beat, hg_hold, hg_limit, hg_idle, hg_last, hg_fired, hg_armed, hg_reset;   /* hg_reset = asm smc_reset_polled */
+u32 hg_ints, hg_kern, hg_tp, hg_t;         /* hg_ints: clock interrupts seen (hardware check: rises ~1000 / s); hg_kern: the kernel's handler; hg_tp: &KeTickCount; hg_t: its value at the last hg_sec */
 u32 bg_on, bg_st;                          /* bg_on: 1 pending written (hg_tick clears it), 2 healthy written, 3 planned written; bg_st: last boot decision (tests) */
 u32 hg_coreld;                             /* Halo core_load calls this boot (asm core_load hooks) */
 static u32 bg_t0;
 static struct bg_rec bg_r;
 static char bg_me[BG_ID];
-static u32 hg_timer[10] __attribute__((aligned(8))), hg_dpco[8];
 static const char bg_path[] = "\\??\\D:\\h720boot.flg", bg_good[] = "\\??\\D:\\good.xbe";
 #ifdef FLIGHTREC
 void telem_hang_rec(u32 beat, u32 idle);
@@ -65,7 +68,7 @@ static u32 bg_key(const u8 *b, const char *key, u32 def)
 }
 static u32 bg_eq(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 static u32 bg_fb(const char *s) { const char *p = "good.xbe|"; while (*p) if (*s++ != *p++) return 0; return 1; }   /* the fallback's id */
-void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2);
+void hg_isr(void);
 static u32 bg_write(void)
 {
     void *h; u32 ok = 0;
@@ -83,18 +86,42 @@ static void bg_launch(const char *name)                                     /* D
     u8 *pg = fx_ldp(0, 0, name); u32 lim = hg_limit;
     if (!pg) return;
     *(u8 **)kx_export(164) = pg;                                              /* LaunchDataPage */
-    hg_stop();                                                                /* #183: no timer object of this image alive across the quick reboot */
+    hg_stop();                                                                /* #183: no hook of this image alive across the quick reboot (#184: the IDT gate back to the kernel) */
     ((void (HG_KS *)(u32))kx_export(49))(2);                                  /* HalReturnToFirmware(quick reboot): not trapped yet */
     *(u8 **)kx_export(164) = 0;                                               /* (returned: boot on) */
     hg_limit = lim; hg_arm();                                                 /* ... and guarded again */
 }
+struct hg_idtr { u16 lim; u32 base; } __attribute__((packed));
+static u8 *hg_gate(void)                                                    /* the clock vector's IDT entry, or 0 */
+{
+    struct hg_idtr r;
+    __asm__ volatile ("sidt %0" : "=m"(r));
+    return r.base ? (u8 *)r.base + HG_VEC * 8u : 0;
+}
+static void hg_set(u8 *e, u32 h)                                            /* the gate's handler offset, interrupts off (as prof_set) */
+{
+    u32 fl;
+    __asm__ volatile ("pushfl\n\tpopl %0\n\tcli" : "=r"(fl) :: "memory");
+    *(u16 *)e = (u16)h; *(u16 *)(e + 6) = (u16)(h >> 16);
+    __asm__ volatile ("pushl %0\n\tpopfl" :: "r"(fl) : "memory", "cc");
+}
+static u32 hg_cur(const u8 *e) { return (u32)*(const u16 *)e | ((u32)*(const u16 *)(e + 6) << 16); }
+/* The clock ISR (#184). Per interrupt: one counter, one tick compare; once per 1000 ms hg_sec (C: eax / ecx / edx saved here). The CPU
+ * entered with interrupts off and pushed EIP / CS / EFLAGS on the interrupted stack: nothing is touched, then the kernel's handler. */
+__asm__(".text\n.globl hg_isr\nhg_isr:\n"
+        "    incl hg_ints\n    pushl %eax\n"
+        "    movl hg_tp, %eax\n    movl (%eax), %eax\n    subl hg_t, %eax\n    cmpl $1000, %eax\n    jb 1f\n"
+        "    pushl %ecx\n    pushl %edx\n    call hg_sec\n    popl %edx\n    popl %ecx\n"
+        "1:  popl %eax\n    jmp *hg_kern\n");
 static void hg_arm(void)
 {
-    if (!hg_limit || hg_armed || !kx_has(113) || !kx_has(107) || !kx_has(150) || !kx_has(97) || !kx_has(137)) return;
-    ((void (HG_KS *)(void *, u32))kx_export(113))(hg_timer, 0);              /* KeInitializeTimerEx (notification) */
-    ((void (HG_KS *)(void *, void *, void *))kx_export(107))(hg_dpco, (void *)hg_dpc_entry, 0);   /* KeInitializeDpc */
+    u8 *e; u32 old;
+    if (!hg_limit || hg_armed || !(e = hg_gate())) return;
+    old = hg_cur(e);
+    if (old < 0x80010000u || old >= 0x80200000u || (*(u32 *)(e + 4) & 0x9F00u) != 0x8E00u) return;   /* not the kernel's present 32-bit interrupt gate: leave it alone */
+    hg_tp = (u32)kx_export(156); hg_t = bg_tick(); hg_kern = old;
     hg_armed = 1;
-    ((u8 (HG_KS *)(void *, long long, u32, void *))kx_export(150))(hg_timer, -10000000LL, 1000u, hg_dpco);   /* KeSetTimerEx: 1 s, every 1 s */
+    hg_set(e, (u32)hg_isr);
 }
 /* asm ini_load (kernel_init, once): ini = the cleaned ini text, tag = BUILD_TAG (ends at ')' or NUL), reset = smc_reset_polled */
 void hg_boot(const u8 *ini, const char *tag, u32 reset)
@@ -148,16 +175,16 @@ void hg_planned(void)
     bg_end(BG_PLANNED, 0);
 }
 /* telem_relaunch_arm, when the crash catcher (asm crash_filter, game thread, PASSIVE) relaunches: after the healthy mark, record the crash so the next boot takes a strike.
- * Skipped with a mod file call in flight (a write there could hang). The watchdog DPC cannot (DISPATCH: no file call; its reset ends at the dashboard, no loop) */
+ * Skipped with a mod file call in flight (a write there could hang). The watchdog ISR cannot (interrupt: no file call; its reset ends at the dashboard, no loop) */
 void hg_crashed(void)
 {
     if (bg_on == 2u && !fx_busy && !((u8 (*)(void))kx_export(103))()) bg_end(BG_CRASH, bg_r.strikes);   /* (103 = KeGetCurrentIrql: only at PASSIVE) */
 }
-/* KDPC DeferredRoutine (DISPATCH level), once a second */
-void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2)
+/* from hg_isr (clock interrupt, interrupts off), once per 1000 ms of KeTickCount. Memory only: no D3D / game / file / XNet call */
+void __attribute__((used)) hg_sec(void)
 { DEV_SCOPE();
     u32 b = hg_beat, lim;
-    (void)dpc; (void)ctx; (void)a1; (void)a2;
+    hg_t = bg_tick();
     if (!hg_limit) return;
     if (b != hg_last) { hg_last = b; hg_idle = 0; return; }
     lim = hg_limit * 12u;                                           /* #160: before the first Present it counts from arm time, limit x12 (default 120 s) */
@@ -169,14 +196,15 @@ void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2)
 #endif
     if (hg_reset) __asm__ volatile("cli; wbinvd; jmp *%0" :: "r"(hg_reset) : "memory");
 }
-/* asm telem_kexec (before a quick reboot: the kernel survives it, the timer object in this image does not) */
+/* asm telem_kexec / bg_launch (before a quick reboot: the kernel and its IDT survive it, hg_isr in this image does not): the kernel's handler back.
+ * Only if the gate still is hg_isr (the profiler's hook is out by then: telem_kexec takes it out first). Until then hg_isr stays a harmless pass-through. */
 void hg_stop(void)
 {
+    u8 *e;
     hg_limit = 0;
     if (!hg_armed) return;
     hg_armed = 0;
-    ((u8 (HG_KS *)(void *))kx_export(97))(hg_timer);                         /* KeCancelTimer */
-    ((u8 (HG_KS *)(void *))kx_export(137))(hg_dpco);                         /* KeRemoveQueueDpc */
+    if ((e = hg_gate()) && hg_cur(e) == (u32)hg_isr) hg_set(e, hg_kern);
 }
 #pragma GCC pop_options
 #endif

@@ -269,7 +269,7 @@ telem_kexec:
     call OCC_telem_kbc_unhook              ; KeBugCheckEx / KeBugCheck bytes back (the kernel survives a quick reboot)
 %endif
     cli
-    cmp     dword [OCC_prof_installed], 0     ; governor the profiler's clock-ISR hook out of the IDT first (the new
+    cmp     dword [OCC_prof_installed], 0     ; governor the profiler's clock-ISR hook out of the IDT first (prof_orig = hg_isr when the watchdog is on; hg_stop below; the new
     je      .np                               ; image reloads over prof_isr)
     mov     edx, [OCC_prof_idt]
     mov     ecx, [OCC_prof_vec]
@@ -295,8 +295,8 @@ telem_kexec:
     pop     eax
     mov     cr0, eax
     sti
-    call    OCC_hg_stop                       ; #183: LAST step before the reboot (the watchdog covers the whole gap; its timer lives in
-                                              ; this image, the kernel survives the quick reboot). Needs IF=1: KeCancelTimer / KeRemoveQueueDpc
+    call    OCC_hg_stop                       ; #183: LAST step before the reboot (the watchdog covers the whole gap; its ISR lives in
+                                              ; this image, the IDT survives the quick reboot: #184 puts the kernel's clock handler back, after prof_orig above)
     push    2                                 ; ReturnFirmwareQuickReboot
     call    [ptr_HalReturnToFirmware]
     jmp     cold_boot_handler                 ; (not reached)
