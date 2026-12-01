@@ -66,9 +66,14 @@ def _leased(f):
         except Exception: pass
 
 
+def ping_held():
+    """one ping under a lease the caller already holds (hw.OWNER / hw.TOKEN set): the build tag that answers; raises on silence"""
+    return (hw.agent('ping', 10, timeout=3) or {}).get('build')
+
+
 def ping_build():
-    """one ping, nothing else: the build tag that answers (None when the pong has none); raises on silence"""
-    return _leased(lambda: (hw.agent('ping', 10, timeout=3) or {}).get('build'))
+    """one ping under its own short lease (--recover): the build tag that answers (None when the pong has none); raises on silence"""
+    return _leased(ping_held)
 
 
 def cleanup(run, scene=CLEANUP_SCENE):
@@ -95,26 +100,28 @@ def main(argv):
     wait = float(argv[0]) if argv else 75
     def run(*c, env=None):
         return subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(c), cwd=MOD, env=env, capture_output=True, text=True, creationflags=DS.win_flags()).stdout
-    tok = hw.acquire('pm', task='crash_test', ttl=900); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
+    # #215: ONE lease for the whole job (poke, poll, cleanup). hw.release runs the clean check (menu drawn, GPU EST >= 50 %), so it
+    # happens once, at the very end and after the #188 cleanup; a release between polls hit the post-reboot attract demo (CLEAN_FAILED).
+    tok = hw.acquire('pm', task='crash_test', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
     env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t)
     b0 = re.search(r'"build":\s*"([^"]+)"', run('health', env=env)); print('before', b0 and b0.group(1), flush=True)
     time.sleep(wait)
     print('poke', run('poke', 'tl_crash_test', '01', '--no-verify', env=env)[:200], flush=True)
     hw.OWNER, hw.TOKEN = 'pm', t
-    try: hw.release('pm', t)
-    except Exception: pass
-    res = wait_back(ping_build)
+    res = wait_back(ping_held)
     for e in res['errors'][-5:]: print('poll', e, flush=True)
-    if not res['back']: return hang(res)
+    if not res['back']:
+        code = hang(res)
+        try: hw.release('pm', t)                              # console not heard: the hand-back skips, the latch stays
+        except Exception as e: print('release failed', e, flush=True)
+        return code
     print('RESULT back as %s after %.0f s' % (res['back'], res['seconds']), flush=True)
-    return clean_after_return()
+    return clean_after_return(t)
 
 
-def clean_after_return():
-    """success path only: hold a lease in job mode (long steps carry their own deadline), cleanup(), release. -> exit code"""
-    try: tk = hw.acquire('pm', task='crash_test_cleanup', ttl=1800); t = tk['token'] if isinstance(tk, dict) else hw.TOKEN
-    except Exception as e:
-        print('RESULT CLEANUP FAILED acquire: %s' % str(e)[:200], flush=True); return EXIT_CLEANUP
+def clean_after_return(t):
+    """success path only: on the lease `t` the job still holds, in job mode (long steps carry their own deadline): cleanup(), then the one
+    release (the full clean check). -> exit code"""
     env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t, HW_JOB='1')
     def run_hw(*c):
         r = subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(c), cwd=MOD, env=env, capture_output=True, text=True, creationflags=DS.win_flags())
