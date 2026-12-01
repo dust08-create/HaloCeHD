@@ -264,7 +264,6 @@ hg_coreload_hook:
 ; kexec: undo the cold-boot trap on HalReturnToFirmware (install_cold_boot_handler saved the 6 bytes)
 ; and quick-reboot: the kernel loads the xbe named in LaunchDataPage (telem.c tl_launch_prep). Never returns.
 telem_kexec:
-    call OCC_hg_stop                       ; the watchdog timer lives in this image (the kernel survives the quick reboot)
 %ifdef FLIGHTREC
     call OCC_fr_timer_stop                 ; no queued callback may survive image replacement
     call OCC_telem_kbc_unhook              ; KeBugCheckEx / KeBugCheck bytes back (the kernel survives a quick reboot)
@@ -296,6 +295,8 @@ telem_kexec:
     pop     eax
     mov     cr0, eax
     sti
+    call    OCC_hg_stop                       ; #183: LAST step before the reboot (the watchdog covers the whole gap; its timer lives in
+                                              ; this image, the kernel survives the quick reboot). Needs IF=1: KeCancelTimer / KeRemoveQueueDpc
     push    2                                 ; ReturnFirmwareQuickReboot
     call    [ptr_HalReturnToFirmware]
     jmp     cold_boot_handler                 ; (not reached)

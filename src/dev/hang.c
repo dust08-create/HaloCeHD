@@ -76,13 +76,17 @@ static u32 bg_write(void)
     }
     return ok;
 }
+void hg_stop(void);
 static void bg_launch(const char *name)                                     /* D:\<name>: a mod image (same memory setup) */
 {
     u8 *pg = fx_ldp(0, 0, name);
     if (!pg) return;
+    u32 lim = hg_limit;
     *(u8 **)kx_export(164) = pg;                                              /* LaunchDataPage */
+    hg_stop();                                                                /* #183: no timer object of this image alive across the quick reboot */
     ((void (HG_KS *)(u32))kx_export(49))(2);                                  /* HalReturnToFirmware(quick reboot): not trapped yet */
     *(u8 **)kx_export(164) = 0;                                               /* (returned: boot on) */
+    hg_limit = lim; hg_arm();                                                 /* ... and guarded again */
 }
 static void hg_arm(void)
 {
@@ -100,6 +104,7 @@ void hg_boot(const u8 *ini, const char *tag, u32 reset)
     if (hg_reset) return;
     hg_reset = reset; bg_t0 = bg_tick();
     hg_limit = bg_key(ini, "hang_s=", 10u); if (hg_limit > 600u) hg_limit = 600u;
+    hg_arm();                                                                 /* #183: armed before the flag-file I/O (a hung open / read / write is caught too) */
     if (!bg_key(ini, "boot_guard=", 1u) || fx_dmap_state == 3u || !img || !img->buf || !img->len) { bg_st = 1; goto arm; }
     for (i = 0; i < img->len; i++) if (img->buf[i] == '\\') cut = i + 1u;
     for (i = cut; i < img->len && k < BG_ID - 12u; i++) { char c = img->buf[i]; bg_me[k++] = c >= 'A' && c <= 'Z' ? (char)(c | 0x20) : c; }
@@ -127,8 +132,7 @@ dash:   for (i = 0; i < sizeof bg_r; i++) ((u8 *)&bg_r)[i] = 0;
     }
     bg_r.state = 1; for (i = 0; i < BG_ID; i++) bg_r.cur[i] = bg_me[i];
     if (bg_write()) { bg_on = 1; bg_st = 2; } else bg_st = 6;
-arm:
-    hg_arm();
+arm: ;
 }
 /* asm dbg_present_tick (game thread, every Present): the heartbeat; the healthy mark once */
 void hg_tick(void)
