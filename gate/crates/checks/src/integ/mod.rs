@@ -6,6 +6,7 @@
 
 pub mod asm;
 pub mod baseline;
+pub mod commit_emails;
 pub mod dead;
 pub mod dup;
 pub mod lever;
@@ -173,7 +174,8 @@ fn verdict(fails: Vec<String>, pass: String, head: Option<&str>, mb: Option<&str
 type Run = fn(&Ctx) -> Outcome;
 
 /// The registered checks, in report order.
-pub const CHECKS: [(&str, Run); 6] = [
+pub const CHECKS: [(&str, Run); 7] = [
+    (commit_emails::NAME, commit_emails::run),
     (asm::NAME, asm::run),
     (own::NAME, own::run),
     (dup::NAME, dup::run),
@@ -258,12 +260,12 @@ mod tests {
         let (ok, lines) = run(&t.0, "HEAD", false);
         assert!(ok, "{lines:?}");
         assert_eq!(lines.iter().filter(|l| l.starts_with("SKIP ")).count(), 2, "{lines:?}");
-        assert_eq!(lines.last().unwrap(), "integ: 4 PASS, 0 FAIL, 2 SKIP (base HEAD)");
+        assert_eq!(lines.last().unwrap(), "integ: 5 PASS, 0 FAIL, 2 SKIP (base HEAD)");
         // asm (#109), own (#113), dup (#115) and lever (#133) are built: nothing under src/ here, so they pass; dead (#120) skips with no analysis lists; every other stub still skips
         assert!(
             CHECKS
                 .iter()
-                .filter(|(n, _)| *n != asm::NAME && *n != own::NAME && *n != dup::NAME && *n != lever::NAME)
+                .filter(|(n, _)| *n != asm::NAME && *n != own::NAME && *n != dup::NAME && *n != lever::NAME && *n != commit_emails::NAME)
                 .all(|(n, _)| lines.iter().any(|l| l.starts_with(&format!("SKIP {n}: "))))
         );
     }
