@@ -1371,12 +1371,12 @@ flowchart LR
 ## src/dev/hang.c
 Included by playtest, ptagent, telem and study builds.
 
-- Exports / asm entry labels (source candidates): `hg_boot`, `hg_crashed`, `hg_planned`, `hg_sec`, `hg_stop`, `hg_tick`
-- Exported data (source candidates): `bg_on`, `bg_st`, `hg_armed`, `hg_beat`, `hg_coreld`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_ints`, `hg_kern`, `hg_last`, `hg_limit`, `hg_reset`, `hg_t`, `hg_tp`
+- Exports / asm entry labels (source candidates): `hg_boot`, `hg_crashed`, `hg_ini`, `hg_planned`, `hg_sec`, `hg_stop`, `hg_tick`
+- Exported data (source candidates): `bg_on`, `bg_st`, `hg_armed`, `hg_beat`, `hg_booted`, `hg_coreld`, `hg_early_ph`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_ints`, `hg_kern`, `hg_last`, `hg_limit`, `hg_prev`, `hg_reset`, `hg_stage`, `hg_t`, `hg_tp`
 - Calls modules: `src/dev/telem.c`, `src/fsx.c`, `src/helpers.h`
-- Called by modules: `src/asm/60_debug_tools.asm`, `src/dev/62_telem.asm`, `src/dev/mem64.c`, `src/dev/telem.c`
-- Reads (candidate): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_t0`, `fx_busy`, `fx_dmap_state`, `hg_armed`, `hg_beat`, `hg_coreld`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_kern`, `hg_last`, `hg_limit`, `hg_reset`, `pbc_mapgen`, `struct`
-- Writes (candidate, includes pointer arguments): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_st`, `bg_t0`, `hg_armed`, `hg_beat`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_kern`, `hg_last`, `hg_limit`, `hg_reset`, `hg_t`, `hg_tp`, `pbc_mapgen`, `struct`
+- Called by modules: `src/asm/60_debug_tools.asm`, `src/dev/62_telem.asm`, `src/dev/mem64.c`, `src/dev/telem.c`, `src/fsx.c`
+- Reads (candidate): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_t0`, `bg_tag`, `fx_busy`, `fx_dmap_state`, `hg_armed`, `hg_beat`, `hg_booted`, `hg_coreld`, `hg_early_ph`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_kern`, `hg_last`, `hg_limit`, `hg_prev`, `hg_reset`, `hg_stage`, `pbc_mapgen`, `struct`
+- Writes (candidate, includes pointer arguments): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_st`, `bg_t0`, `bg_tag`, `hg_armed`, `hg_beat`, `hg_booted`, `hg_early_ph`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_kern`, `hg_last`, `hg_limit`, `hg_prev`, `hg_reset`, `hg_stage`, `hg_t`, `hg_tp`, `pbc_mapgen`, `struct`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
@@ -1397,6 +1397,7 @@ flowchart LR
   n4 --> n0
   n5["src/fsx.c"]
   n0 --> n5
+  n5 --> n0
   n6["src/helpers.h"]
   n0 --> n6
 ```
@@ -1781,7 +1782,7 @@ fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z:
 
 - Exports / asm entry labels (source candidates): `fx_ini_load`, `fx_ini_save`, `fx_log_write`
 - Exported data (source candidates): `fx_busy`, `fx_corrupt`, `fx_dmap_state`, `fx_dmap_status`, `fx_info`, `fx_ini_fail`, `fx_ini_saves`, `fx_ini_state`, `fx_ini_status`, `fx_last`, `fx_logfail`, `fx_logs`, `fx_logskip`, `fz_aa_del`, `fz_evict`, `fz_n`, `fz_state`, `fz_total`
-- Calls modules: `src/helpers.h`
+- Calls modules: `src/dev/hang.c`, `src/helpers.h`
 - Called by modules: `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/dev/hang.c`, `src/dev/telem.c`, `src/dev/trap163.c`, `src/seam.c`, `src/seam_model.c`, `src/seam_model_cache.c`, `src/shotfs.c`
 - Reads (candidate): `fx_busy`, `fx_corrupt`, `fx_dbuf`, `fx_dm_dir`, `fx_dmap_state`, `fx_info`, `fx_ini_fail`, `fx_ini_path`, `fx_ini_saves`, `fx_ini_status`, `fx_last`, `fx_logfail`, `fx_logs`, `fx_logskip`, `fx_pb`, `fz_aa_del`, `fz_c`, `fz_clock`, `fz_dir`, `fz_evict`, `fz_home`, `fz_n`, `fz_root`, `fz_state`, `fz_tab`, `fz_total`, `hm`, `lnk`, `struct`
 - Writes (candidate, includes pointer arguments): `fx_busy`, `fx_corrupt`, `fx_dbuf`, `fx_dm_dir`, `fx_dmap_state`, `fx_dmap_status`, `fx_info`, `fx_ini_fail`, `fx_ini_path`, `fx_ini_saves`, `fx_ini_state`, `fx_ini_status`, `fx_last`, `fx_logfail`, `fx_logs`, `fx_logskip`, `fx_pb`, `fz_aa_del`, `fz_c`, `fz_clock`, `fz_dir`, `fz_evict`, `fz_home`, `fz_n`, `fz_root`, `fz_state`, `fz_tab`, `fz_total`, `hm`, `lnk`, `struct`
@@ -1800,6 +1801,7 @@ flowchart LR
   n2["src/asm/70_crash.asm"]
   n2 --> n0
   n3["src/dev/hang.c"]
+  n0 --> n3
   n3 --> n0
   n4["src/dev/telem.c"]
   n4 --> n0
@@ -2355,7 +2357,7 @@ occ.c - CPU occlusion buffer (MEASUREMENT prototype).
 - Exported data (source candidates): `cbsp_sse`, `front`, `occ_frame_no`, `occ_last`, `occ_st`, `occ_valid`, `occ_vcount`, `occ_win_id`, `occ_zb`, `ocs`, `ocs_ph`
 - Calls modules: `src/dev/cv0.c`, `src/dev/gocc.c`, `src/dev/occ_hyb.c`, `src/dev/t0d.c`, `src/hal/fmath.h`, `src/occ_draw.c`, `src/occ_raster.c`, `src/seam.c`
 - Called by modules: `src/asm/45_occ_glue.asm`, `src/dev/burst.c`, `src/dev/fr.c`, `src/dev/occ_hyb.c`, `src/gpu_arena.c`, `src/gpu_ctx.c`, `src/gpu_surf.c`, `src/occ_cull.c`, `src/occ_draw.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_raster.c`, `src/occ_scenery.c`, `src/occ_tests.c`, `src/seam.c`, `src/seam_hyb.c`, `src/seam_model.c`, `src/seam_model_cache.c`, `src/seam_skin.c`
-- Reads (candidate): `cF`, `cP`, `cR`, `cU`, `front`, `occ_bf_skip`, `occ_frame_no`, `occ_mism`, `occ_pdbg_n`, `occ_st`, `occ_tiny_skip`, `occ_win_id`, `occ_wneg`, `occ_wpos`, `occ_zb`, `sxk`, `syk`, `tx0`, `ty1`, `zb_clr`, `zx0`, `zx1`
+- Reads (candidate): `cF`, `cP`, `cR`, `cU`, `fc_w`, `front`, `occ_bf_skip`, `occ_frame_no`, `occ_mism`, `occ_pdbg_n`, `occ_st`, `occ_tiny_skip`, `occ_win_id`, `occ_wneg`, `occ_wpos`, `occ_zb`, `sxk`, `syk`, `tx0`, `ty1`, `zb_clr`, `zx0`, `zx1`
 - Writes (candidate, includes pointer arguments): `cF`, `cP`, `cR`, `cU`, `front`, `hiz_ok`, `hy_primary`, `hyb_used`, `occ_bf_skip`, `occ_frame_no`, `occ_last`, `occ_mism0`, `occ_pdbg_n`, `occ_rec_n`, `occ_st`, `occ_tiny_skip`, `occ_valid`, `occ_win_id`, `occ_wneg`, `occ_wpos`, `sxk`, `syk`, `tx0`, `ty1`, `zb_clr`, `zx0`, `zx1`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_FLR`, `GM_POST`, `GM_PRESENT`, `GM_SKY`
