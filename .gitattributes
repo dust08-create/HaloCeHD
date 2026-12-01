@@ -12,5 +12,5 @@ docs/codemap/RESOURCES.md merge=union
 docs/codemap/HELPERS.md merge=union
 docs/codemap/PIPELINE.md merge=union
 # Hand-written: one row per item id, rows differ line by line, so two branches adding or editing different rows merge
-# cleanly and no row is lost (a row both sides edited differently stays twice: the codemap check names the duplicate id).
+# cleanly and no row is lost (a row both sides edited differently stays twice: the codemap check then fails with "duplicate description ids").
 docs/codemap/descriptions.tsv merge=union

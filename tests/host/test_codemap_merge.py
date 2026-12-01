@@ -121,5 +121,86 @@ class CodemapMerge(unittest.TestCase):
             self.assertEqual(r.stdout.count("merge: union"), 3, r.stdout)
 
 
+STUB = """#!/usr/bin/env bash
+# stub gate: --fix-codemap exits 1 (citations moved) but rewrites sizes; --fix-drift rewrites the card and exits 1;
+# --check passes once the card is rewritten (never, when STUB_NEVER_OK is set).
+echo "$@" >> "$STUB_LOG"
+case "$1" in
+  --fix-codemap) echo "regenerated sizes" > docs/codemap/sizes.tsv; exit 1;;
+  codemap)
+    case "$2" in
+      --fix-drift) echo "regenerated card" > docs/codemap/cards/tooling.md; exit 1;;
+      --check) [ -z "${STUB_NEVER_OK:-}" ] && grep -q regenerated docs/codemap/cards/tooling.md && exit 0; exit 1;;
+    esac;;
+esac
+exit 0
+"""
+
+
+class MergeMainScript(unittest.TestCase):
+    """tools/merge_main.sh run for real against a real git repo; only the gate command is a stub."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="mm217-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.repo = os.path.join(self.tmp, "repo")
+        os.makedirs(os.path.join(self.repo, "tools"))
+        git(self.repo, "init", "-q")
+        shutil.copy(os.path.join(ROOT, ".gitattributes"), self.repo)
+        shutil.copy(os.path.join(ROOT, "tools", "merge_main.sh"), os.path.join(self.repo, "tools"))
+        write(self.repo, SIZES, BASE_SIZES)
+        write(self.repo, CARD, BASE_CARD)
+        write(self.repo, DESCR, BASE_DESCR)
+        self.commit("base")
+        git(self.repo, "branch", "feature")
+        write(self.repo, SIZES, BASE_SIZES.replace("aaaa", "bbbb"))
+        write(self.repo, CARD, BASE_CARD.replace("rows: 3", "rows: 4"))
+        self.commit("main")
+        git(self.repo, "checkout", "-q", "feature")
+        write(self.repo, SIZES, BASE_SIZES.replace("aaaa", "cccc"))
+        write(self.repo, CARD, BASE_CARD.replace("rows: 3", "rows: 5"))
+        self.commit("feature")
+        self.stub = os.path.join(self.tmp, "stubgate")
+        with open(self.stub, "w", newline="\n") as f:
+            f.write(STUB)
+        os.chmod(self.stub, 0o755)
+        self.log = os.path.join(self.tmp, "calls.log")
+
+    def commit(self, msg):
+        git(self.repo, "add", "-A")
+        self.assertEqual(git(self.repo, "commit", "-q", "-m", msg).returncode, 0)
+
+    def run_script(self, *args, never_ok=False):
+        env = dict(os.environ, GATE_CMD=self.stub, STUB_LOG=self.log, GIT_CONFIG_GLOBAL=os.devnull,
+                   GIT_CONFIG_SYSTEM=os.devnull, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
+                   GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
+        if never_ok:
+            env["STUB_NEVER_OK"] = "1"
+        return subprocess.run(["bash", "tools/merge_main.sh", *args], cwd=self.repo, env=env, capture_output=True, text=True)
+
+    def test_fix_steps_exiting_1_do_not_stop_the_script(self):
+        r = self.run_script("main")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        with open(self.log) as f:
+            calls = f.read().split("\n")
+        self.assertIn("--fix-codemap", calls)
+        self.assertIn("codemap --fix-drift", calls)
+        self.assertEqual(git(self.repo, "status", "--porcelain", "--untracked-files=no").stdout, "")
+        self.assertEqual(read(self.repo, CARD), "regenerated card\n")
+        self.assertIn("Regenerate code map after merging main", git(self.repo, "log", "-1", "--format=%s").stdout)
+        self.assertNotIn("Claude", git(self.repo, "log", "-1", "--format=%B").stdout)
+
+    def test_failing_final_check_exits_1_with_recovery_steps_and_staged_files(self):
+        r = self.run_script("main", never_ok=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("then: gate codemap --fix-drift", r.stderr)
+        self.assertIn("docs/codemap/", git(self.repo, "diff", "--cached", "--name-only").stdout)
+
+    def test_ref_starting_with_dash_is_refused(self):
+        r = self.run_script("--abort")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("must not start with '-'", r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
