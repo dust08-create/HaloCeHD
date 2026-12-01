@@ -591,12 +591,12 @@ GPU_MUTATION = os.environ.get('EMU_GPU_MUTATE')
 # EMU_GPU_ONLY=<name>[,<name>...] (#212; dev runs, the gate never sets it): only the named top-level sections run, after the shared setup above
 # (build load, device, call helpers); unset = everything; an unknown name exits at once. aa1 (task 018) = the burst, SEAM and 156 sections
 # (the SEAM mutation runs); seam (task 037) = SEAM and 156; 030 = the task 030 hw 0..7 mirror section; 156 = the task 156 ea_skin section.
+# 030 and 156 alone: the SEAM block's setup runs (the 030 / GEAA chain drives seam_frame_begin), its own tests do not (see "#@sec030" below).
 ONLY_SECTIONS = ('aa1', 'seam', '030', '156')
 try: ONLY_SEL = parse_only(os.environ.get('EMU_GPU_ONLY'), ONLY_SECTIONS)
 except ValueError as e_: sys.exit(str(e_))
 ONLY_A1 = bool(ONLY_SEL)                                                   # (the gpu_ctx / quad / empty pass / BUG-014 site runs: only in a full run)
 RUN_BURST = not ONLY_SEL or 'aa1' in ONLY_SEL
-RUN_SEAM = not ONLY_SEL or bool(ONLY_SEL & {'aa1', 'seam'})
 RUN_030 = not ONLY_SEL or '030' in ONLY_SEL
 RUN_156 = not ONLY_SEL or bool(ONLY_SEL & {'aa1', 'seam', '156'})
 # The build's functions by name from its .nm file (static ones too; '.constprop' suffixes dropped): shared setup, read by the SEAM and 030 sections.
@@ -1951,9 +1951,7 @@ elif RUN_BURST:
 #    changes (cache written, read back bit-identical, a corrupt file rebuilt, a read-only D:), the fence timeout (leaked, never
 #    freed), the soft LUT behind the fence, skips (nothing pushed), spans / probe / sweep readback (telem).
 # ======================================================================================================================
-if not RUN_SEAM:
-    print('==== SEAM stage 1 skipped (EMU_GPU_ONLY)')
-elif 'OCC_seam_post' in S:
+if 'OCC_seam_post' in S:
     print('==== SEAM stage 1 (seam.c): build / select against a model, every mode on Halo-like states, caps, rebuilds, map changes, cache')
     import json, math
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
@@ -8779,6 +8777,12 @@ elif 'OCC_seam_post' in S:
     def seam151d():
         from seam_pgrp import run151d                     # task 151d: S-HYB program grouping (needs 059's tube: after seam114e, before seam059_end)
         run151d(globals())
+    if ONLY_SEL and not ONLY_SEL & {'aa1', 'seam'}:           # (#212: only 030 / 156 asked for: this block was their setup (cameras, stubs, the seam helpers); its own tests below are skipped)
+        for n_ in ('030', '156'):
+            if n_ in ONLY_SEL:                                    # (the section's own text between its #@sec / #@end markers, run here instead of at its place below)
+                pre_, rest_ = open(os.path.abspath(__file__)).read().split('#@sec%s\n' % n_)
+                exec(compile('\n' * (pre_.count('\n') + 1) + rest_.split('#@end%s\n' % n_)[0], os.path.abspath(__file__), 'exec'), globals())
+        print('ALL OK' if not fails else 'FAILURES'); sys.exit(1 if fails else 0)
     if os.environ.get('EMU_SEAM_ONLY') == '159':
         seam159(); print('ALL OK' if not fails else 'FAILED: %d' % len(fails)); sys.exit(bool(fails))
     if os.environ.get('EMU_SEAM_ONLY') == '134':
@@ -9834,6 +9838,7 @@ else:
 # mirror, not zero, also for Halo's later draws; (d) the R-C free slots, decoded from the programs as D3D loads them. Negative
 # controls: the mirror cleared (= main reading the zero shadow), gpu_ctx's rs 0..56 logic without the PUREDEVICE case.
 # ======================================================================================================================
+#@sec030
 if VSM and not GPU_MUTATION and RUN_030:
     print('==== task 030: hw 0..7 mirror (vsm_hook), gpu_ctx / gpu_vs_fix from it, the PS-def shadow, PUREDEVICE without the patch')
     import math
@@ -10046,6 +10051,7 @@ if VSM and not GPU_MUTATION and RUN_030:
           all(not (RD[i_][0] & (set(range(0, 7)) | set(range(8, 13)))) for i_ in SCR) and [i_ for i_ in RD if not RD[i_][0] & {0, 1, 2, 3}] == list(SCR),
           {i_: sorted(RD[i_][0]) for i_ in SCR})
     w(DEV + 0xC, 0); SURF_MODE[0] = 'plain'; call(0x1812C0, *setup_surfaces('plain'))
+#@end030
 
 # ======================================================================================================================
 # task 156 (TELEM: telem / study / ptagent): ea_skin, hardware edge AA (rs 0x83 -> NV097 0x320 / 0x324) around Halo's far biped part draws.
@@ -10053,6 +10059,7 @@ if VSM and not GPU_MUTATION and RUN_030:
 # patched CALL targets (ea_blh @0x7039A, ea_ath @0x7040A), the restore by ea_post (edge AA back, blend / alpha test = D3D's shadow, on the
 # GPU too), and the real part_wrap .ea path with 0x70110 stubbed (arguments, registers, state inside the draw). Release / playtest: none of it.
 # ======================================================================================================================
+#@sec156
 if not GPU_MUTATION and RUN_156:
     print('==== task 156: ea_skin (hardware edge AA around far biped part draws)')
     EAP = ('OCC_ea_sel', 'OCC_ea_pre', 'OCC_ea_post', 'OCC_ea_key', 'ea_blh', 'ea_ath')
@@ -10183,5 +10190,6 @@ if not GPU_MUTATION and RUN_156:
         w(EA['skin'], 0); w(EA['cur'], 0); mu.mem_write(0x2FC6C8, cam0); mu.mem_write(EA['st'], bytes(4 * 18))
         for a_, o_ in ((0x7039B, o1), (0x7040B, o2)): mu.mem_write(a_, o_)
         G.scan()
+#@end156
 
 print('ALL OK' if not fails else 'FAILURES')
