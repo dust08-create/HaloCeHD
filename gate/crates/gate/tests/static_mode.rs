@@ -71,7 +71,7 @@ fn text(o: &Output) -> String {
 }
 
 fn names_the_skips(out: &str) {
-    for n in ["builds", "analysis", "emu suites", "host tests", "gate tests", "integ dead"] {
+    for n in ["builds", "emu suites", "host tests", "gate tests", "integ dead", "integ dupbin"] {
         assert!(out.contains(&format!("{n} ")) && out.contains("skipped (need a build or run only in the full gate)"), "{n}: {out}");
     }
     assert!(!out.contains("PASS builds") && !out.contains("FAIL builds"), "{out}");
@@ -107,6 +107,9 @@ fn undeclared_cross_module_entry_fails_fast() {
 #[test]
 fn every_finding_in_one_pass() {
     let d = fixture("both");
+    // lists of an earlier full run (a partial set): static must not judge them
+    put(&d, "builds/analysis/release.fnhash.txt", "0123456789abcdef 20 f\n");
+    put(&d, "builds/analysis/release.gc.txt", "x\n");
     put(&d, "src/asm/10_a.asm", &format!("{ASM}    nop\n"));
     put(&d, "src/a.c", &format!("{A}void b2(void);\nvoid a_two(void) {{ b2(); }}\n"));
     put(&d, "src/b.c", &format!("{B}void b2(void) {{ }}\n"));
@@ -116,6 +119,7 @@ fn every_finding_in_one_pass() {
     // both findings come from the one integ job's report: neither hides the other
     assert!(out.contains("FAIL asm: 1 finding(s)") && out.contains("FAIL own: 1 finding(s)"), "{out}");
     // no build ran: no build jobs, no lock taken, no build output
-    assert!(!d.join("builds").exists() && !out.contains("waiting for the gate lock"), "{out}");
+    assert!(!out.contains("waiting for the gate lock") && !out.contains("no fnhash list") && !out.contains("no list for"), "{out}");
+    assert!(out.contains("SKIP dead: --no-analysis") && out.contains("dupbin not judged: --no-analysis"), "{out}");
     let _ = std::fs::remove_dir_all(d);
 }

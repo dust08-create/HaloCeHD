@@ -36,13 +36,28 @@ pub struct Ctx {
     base: String,
     write: bool,
     index: OnceLock<Result<Index, String>>,
+    /// #202: `--no-analysis`, the checks that read the analysis link lists (dead, dupbin) are not judged
+    no_analysis: bool,
 }
 
 impl Ctx {
     /// `base` is the merge base (any revision `git show` takes); `write` is `--write-baseline`.
     #[must_use]
     pub fn new(root: &Path, base: &str, write: bool) -> Self {
-        Ctx { root: root.to_path_buf(), base: base.to_owned(), write, index: OnceLock::new() }
+        Ctx { root: root.to_path_buf(), base: base.to_owned(), write, index: OnceLock::new(), no_analysis: false }
+    }
+
+    /// With `no_analysis`, the checks that read `builds/analysis` lists (dead, dupbin) are not judged (#202).
+    #[must_use]
+    pub fn no_analysis(mut self, no_analysis: bool) -> Self {
+        self.no_analysis = no_analysis;
+        self
+    }
+
+    /// Whether the analysis lists are off limits (`--no-analysis`).
+    #[must_use]
+    pub fn analysis_off(&self) -> bool {
+        self.no_analysis
     }
 
     #[must_use]
@@ -170,7 +185,14 @@ pub const CHECKS: [(&str, Run); 6] = [
 /// Runs every check: (true when none FAILed, the report lines: `PASS|FAIL|SKIP name: ...` and a last totals line).
 #[must_use]
 pub fn run(root: &Path, base: &str, write: bool) -> (bool, Vec<String>) {
-    let ctx = Ctx::new(root, base, write);
+    run_with(root, base, write, false)
+}
+
+/// [`run`], with `no_analysis` (`gate check integ --no-analysis`, only `gate --static` passes it): dead and dupbin are
+/// not judged, whatever lists lie in `builds/analysis`.
+#[must_use]
+pub fn run_with(root: &Path, base: &str, write: bool, no_analysis: bool) -> (bool, Vec<String>) {
+    let ctx = Ctx::new(root, base, write).no_analysis(no_analysis);
     if let Err(e) = ctx.git(&["rev-parse", "--verify", "--quiet", "--end-of-options", &format!("{base}^{{commit}}")]) {
         return (false, vec![format!("FAIL integ: base {base} is not a commit ({e})")]);
     }
