@@ -4,6 +4,7 @@
 
 use std::fmt::Write as _;
 use std::fs::{self, File};
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -151,12 +152,27 @@ const TAIL_LINES: usize = 40;
 const TAIL_COLS: usize = 200;
 
 fn fail_tail(log: &Path) -> String {
-    let text = fs::read(log).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-    let lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+    // only the last 64 KiB is read; when the file is longer, the cut first line is dropped
+    let mut buf = Vec::new();
+    let mut cut = false;
+    if let Ok(mut f) = File::open(log) {
+        let len = f.metadata().map_or(0, |m| m.len());
+        let from = len.saturating_sub(64 * 1024);
+        cut = from > 0;
+        if f.seek(SeekFrom::Start(from)).is_ok() {
+            let _ = f.read_to_end(&mut buf);
+        }
+    }
+    let text = String::from_utf8_lossy(&buf).into_owned();
+    let mut it = text.lines();
+    if cut {
+        it.next();
+    }
+    let lines: Vec<&str> = it.map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
     let skip = lines.len().saturating_sub(TAIL_LINES);
     let mut s = String::new();
-    if skip > 0 {
-        let _ = writeln!(s, "       | ... ({skip} earlier lines in {})", log.display());
+    if skip > 0 || cut {
+        let _ = writeln!(s, "       | ... (at least {skip} earlier lines in {})", log.display());
     }
     for l in &lines[skip..] {
         let cut: String = l.chars().take(TAIL_COLS).collect();
@@ -431,7 +447,20 @@ mod tests {
         fs::write(&log, text).unwrap();
         let t = fail_tail(&log);
         assert!(t.contains("ERROR: test_x") && t.contains("AssertionError: boom"), "{t}");
-        assert!(!t.contains("noise 10\n") && t.contains("earlier lines"), "{t}");
+        assert!(!t.contains("noise 10\n") && t.contains("at least") && t.contains("earlier lines"), "{t}");
+        // a multi-byte char straddling column 200 is cut on a char boundary, not a panic
+        fs::write(&log, format!("{}\u{e9}z\n", "a".repeat(199))).unwrap();
+        assert!(fail_tail(&log).contains(&format!("{}\u{e9}\n", "a".repeat(199))));
+        // a log past 64 KiB: only its end is read, the cut first line is dropped
+        let mut big = String::new();
+        for i in 0..20000 {
+            let _ = writeln!(big, "{i}");
+        }
+        fs::write(&log, format!("{big}last line\n")).unwrap();
+        let t = fail_tail(&log);
+        assert!(t.contains("at least") && t.trim_end().ends_with("| last line"), "{t}");
+        // a missing log gives empty output
+        assert_eq!(fail_tail(&d.join("no such log")), "");
         assert!(t.lines().count() <= TAIL_LINES + 1 && t.lines().all(|l| l.chars().count() <= TAIL_COLS + 9), "{t}");
         let _ = fs::remove_dir_all(d);
     }
