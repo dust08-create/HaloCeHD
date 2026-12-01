@@ -372,11 +372,12 @@ class BridgeCleanLeaseBudget(unittest.TestCase):
     def test_a_release_that_cannot_fit_its_reboot_is_deferred_and_the_bridge_reboots(self):
         """#225 round 5: the job's own hw.release starts at the soft end (1 s left): relaunch() would be refused, so the release keeps the lease (`deferred`) and
         the bridge's release_job, in its own CLEAN_S window, reboots the console and frees it. Real bridge, real child processes, real Sim"""
-        (self.mod / 'tools' / 'measure' / 'relsoft.py').write_text(
+        job_py = self.mod / 'tools' / 'measure' / 'relsoft_job.py'                                 # (a throwaway of this test's temp mod, not a repo file)
+        job_py.write_text(
             'import sys, time\nsys.path.insert(0, %r)\nimport hw\nhw.acquire("pm", "soft", ttl=600)\nhw.DEADLINE = time.time() + 1.0\nprint("release:", hw.release(), flush=True)\n' % str(self.mod / 'tools'))
         os.environ['HW_SYMS'] += ',gov_gpu_busy_last=0x3FC000,gov_gi_seq=0x3FC004'
         with mock.patch.object(hw_bridge, 'CLEAN_S', hw.release_room() + 10.0):
-            hw_bridge.write(self.ag / 'jobs' / '071-e.json', {'owner': 'pm', 'script': 'tools/measure/relsoft.py', 'args': []})
+            hw_bridge.write(self.ag / 'jobs' / '071-e.json', {'owner': 'pm', 'script': job_py.relative_to(self.mod).as_posix(), 'args': []})
             self.b.scan(); self.b.run_one(); s = hw_bridge.read(self.ag / 'jobs' / '071-e.status.json')
         log = (self.ag / 'jobs' / '071-e.log').read_text()
         self.assertIn("'deferred'", log); self.assertIn('release_job', log); self.assertNotIn('clean_failed', s, s)
