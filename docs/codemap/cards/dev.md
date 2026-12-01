@@ -50,7 +50,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `g_slow_pm=1000` (src/dev/62_telem.asm:741)
+- `g_slow_pm=1000` (src/dev/62_telem.asm:742)
 - `cm_n_off=0 (C zero initialization)` (src/dev/camo.c:20)
 - `cm_n_on=0 (C zero initialization)` (src/dev/camo.c:20)
 - `cm_on=0 (C zero initialization)` (src/dev/camo.c:20)

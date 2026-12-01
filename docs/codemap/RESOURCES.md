@@ -2392,67 +2392,67 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/dev/62_telem.asm
 
 - **g_hrtf_orig** — asm data;
-  - Allocation / declaration / doc: `src/dev/62_telem.asm:739`; owner: `src/dev/62_telem.asm`; size/formula: <code>(8) * (1) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/dev/62_telem.asm:740`; owner: `src/dev/62_telem.asm`; size/formula: <code>(8) * (1) * <span title="1 bytes">1 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:266 telem_kexec (address; indirect access unknown)`, `src/dev/62_telem.asm:673 tl_udpin (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/10_core_hooks.asm:249 install_cold_boot_handler`, `src/dev/62_telem.asm:266 telem_kexec (address; indirect access unknown)`, `src/dev/62_telem.asm:673 tl_udpin (address; indirect access unknown)`
+  - Readers (candidate): `src/dev/62_telem.asm:266 telem_kexec (address; indirect access unknown)`, `src/dev/62_telem.asm:674 tl_udpin (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/10_core_hooks.asm:249 install_cold_boot_handler`, `src/dev/62_telem.asm:266 telem_kexec (address; indirect access unknown)`, `src/dev/62_telem.asm:674 tl_udpin (address; indirect access unknown)`
 - **s_tl_tag** — asm data;
-  - Allocation / declaration / doc: `src/dev/62_telem.asm:768`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (2) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/dev/62_telem.asm:769`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (2) * <span title="1 bytes">1 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/62_telem.asm:19 telem_boot (address; indirect access unknown)`
   - Writers (candidate): `src/dev/62_telem.asm:19 telem_boot (address; indirect access unknown)`
 - **s_st_tx** — asm data;
-  - Allocation / declaration / doc: `src/dev/62_telem.asm:769`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (bytes(&#x27; T&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/dev/62_telem.asm:770`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (bytes(&#x27; T&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg (address; indirect access unknown)`
 - **s_st_net** — asm data;
-  - Allocation / declaration / doc: `src/dev/62_telem.asm:770`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (bytes(&#x27; NET &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/dev/62_telem.asm:771`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (bytes(&#x27; NET &#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg (address; indirect access unknown)`
   - Writers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg (address; indirect access unknown)`
 - **s_tl_path** — asm data;
-  - Allocation / declaration / doc: `src/dev/62_telem.asm:772`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (bytes(&#x27;\??\D:\telem&#x27;)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/dev/62_telem.asm:773`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (bytes(&#x27;\??\D:\telem&#x27;)) * <span title="1 bytes">1 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:478 telem_file_tick (address; indirect access unknown)`
-  - Writers (candidate): `src/dev/62_telem.asm:478 telem_file_tick (address; indirect access unknown)`
+  - Readers (candidate): `src/dev/62_telem.asm:479 telem_file_tick (address; indirect access unknown)`
+  - Writers (candidate): `src/dev/62_telem.asm:479 telem_file_tick (address; indirect access unknown)`
 - **s_tl_num** — asm data;
-  - Allocation / declaration / doc: `src/dev/62_telem.asm:773`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (bytes(&#x27;0000&#x27;)) * <span title="1 bytes">1 B</span> + (1) * (bytes(&#x27;.bin&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/dev/62_telem.asm:774`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (bytes(&#x27;0000&#x27;)) * <span title="1 bytes">1 B</span> + (1) * (bytes(&#x27;.bin&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:478 telem_file_tick (address; indirect access unknown)`
-  - Writers (candidate): `src/dev/62_telem.asm:478 telem_file_tick (address; indirect access unknown)`
+  - Readers (candidate): `src/dev/62_telem.asm:479 telem_file_tick (address; indirect access unknown)`
+  - Writers (candidate): `src/dev/62_telem.asm:479 telem_file_tick (address; indirect access unknown)`
 - **k_cpu_slow** — asm data;
-  - Allocation / declaration / doc: `src/dev/62_telem.asm:777`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (bytes(&#x27;cpu_slow&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/dev/62_telem.asm:778`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (bytes(&#x27;cpu_slow&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
   - Writers (candidate): `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
 - **tl_dc_n** — asm data;
-  - Allocation / declaration / doc: `src/dev/62_telem.asm:881`; owner: `src/dev/62_telem.asm`; size/formula: <code>(26) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/dev/62_telem.asm:882`; owner: `src/dev/62_telem.asm`; size/formula: <code>(26) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:782 tl_dc_dip`
+  - Readers (candidate): `src/dev/62_telem.asm:783 tl_dc_dip`
   - Writers (candidate): none observed
 - **tl_dc_idx** — asm data;
-  - Allocation / declaration / doc: `src/dev/62_telem.asm:884`; owner: `src/dev/62_telem.asm`; size/formula: <code>(26) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/dev/62_telem.asm:885`; owner: `src/dev/62_telem.asm`; size/formula: <code>(26) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:782 tl_dc_dip`
-  - Writers (candidate): `src/dev/62_telem.asm:782 tl_dc_dip`
+  - Readers (candidate): `src/dev/62_telem.asm:783 tl_dc_dip`
+  - Writers (candidate): `src/dev/62_telem.asm:783 tl_dc_dip`
 - **tl_dc_vn** — asm data;
-  - Allocation / declaration / doc: `src/dev/62_telem.asm:887`; owner: `src/dev/62_telem.asm`; size/formula: <code>(26) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/dev/62_telem.asm:888`; owner: `src/dev/62_telem.asm`; size/formula: <code>(26) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:812 tl_dc_dv`
+  - Readers (candidate): `src/dev/62_telem.asm:813 tl_dc_dv`
   - Writers (candidate): none observed
 - **tl_dc_ring** — asm data;
-  - Allocation / declaration / doc: `src/dev/62_telem.asm:892`; owner: `src/dev/62_telem.asm`; size/formula: <code>(256 * 3) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/dev/62_telem.asm:893`; owner: `src/dev/62_telem.asm`; size/formula: <code>(256 * 3) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
-  - Writers (candidate): `src/dev/62_telem.asm:782 tl_dc_dip`
+  - Writers (candidate): `src/dev/62_telem.asm:783 tl_dc_dip`
 - **rt74_tptr** — asm data;
-  - Allocation / declaration / doc: `src/dev/62_telem.asm:1131`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (9) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/dev/62_telem.asm:1132`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (9) * <span title="4 bytes">4 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:916 rt74_frame (address; indirect access unknown)`
-  - Writers (candidate): `src/dev/62_telem.asm:916 rt74_frame (address; indirect access unknown)`
+  - Readers (candidate): `src/dev/62_telem.asm:917 rt74_frame (address; indirect access unknown)`
+  - Writers (candidate): `src/dev/62_telem.asm:917 rt74_frame (address; indirect access unknown)`
 - **rt74_arm** — asm data;
-  - Allocation / declaration / doc: `src/dev/62_telem.asm:1135`; owner: `src/dev/62_telem.asm`; size/formula: <code>(255) * (1) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/dev/62_telem.asm:1136`; owner: `src/dev/62_telem.asm`; size/formula: <code>(255) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
@@ -2698,28 +2698,28 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **bg_me** — array;
   - Allocation / declaration / doc: `src/dev/hang.c:48`; owner: `src/dev/hang.c`; size/formula: `(BG_ID) * sizeof(char)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:96 hg_boot`
-  - Writers (candidate): `src/dev/hang.c:96 hg_boot`
+  - Readers (candidate): `src/dev/hang.c:100 hg_boot`
+  - Writers (candidate): `src/dev/hang.c:100 hg_boot`
 - **hg_timer** — array;
   - Allocation / declaration / doc: `src/dev/hang.c:49`; owner: `src/dev/hang.c`; size/formula: `(10) * sizeof(u32)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:169 hg_stop`, `src/dev/hang.c:87 hg_arm`
-  - Writers (candidate): `src/dev/hang.c:169 hg_stop`, `src/dev/hang.c:87 hg_arm`
+  - Readers (candidate): `src/dev/hang.c:173 hg_stop`, `src/dev/hang.c:91 hg_arm`
+  - Writers (candidate): `src/dev/hang.c:173 hg_stop`, `src/dev/hang.c:91 hg_arm`
 - **hg_dpco** — array;
   - Allocation / declaration / doc: `src/dev/hang.c:49`; owner: `src/dev/hang.c`; size/formula: `(8) * sizeof(u32)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:169 hg_stop`, `src/dev/hang.c:87 hg_arm`
-  - Writers (candidate): `src/dev/hang.c:169 hg_stop`, `src/dev/hang.c:87 hg_arm`
+  - Readers (candidate): `src/dev/hang.c:173 hg_stop`, `src/dev/hang.c:91 hg_arm`
+  - Writers (candidate): `src/dev/hang.c:173 hg_stop`, `src/dev/hang.c:91 hg_arm`
 - **bg_path** — array;
   - Allocation / declaration / doc: `src/dev/hang.c:50`; owner: `src/dev/hang.c`; size/formula: `sizeof(bg_path) (inferred array bounds)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:69 bg_write`, `src/dev/hang.c:96 hg_boot`
-  - Writers (candidate): `src/dev/hang.c:69 bg_write`, `src/dev/hang.c:96 hg_boot`
+  - Readers (candidate): `src/dev/hang.c:100 hg_boot`, `src/dev/hang.c:69 bg_write`
+  - Writers (candidate): `src/dev/hang.c:100 hg_boot`, `src/dev/hang.c:69 bg_write`
 - **bg_good** — array;
   - Allocation / declaration / doc: `src/dev/hang.c:50`; owner: `src/dev/hang.c`; size/formula: `sizeof(bg_good) (inferred array bounds)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:96 hg_boot`
-  - Writers (candidate): `src/dev/hang.c:96 hg_boot`
+  - Readers (candidate): `src/dev/hang.c:100 hg_boot`
+  - Writers (candidate): `src/dev/hang.c:100 hg_boot`
 
 ## src/dev/mem64.c
 
@@ -2973,18 +2973,18 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **telem_ring_ptr** — global;
   - Allocation / declaration / doc: `src/dev/telem.c:137`; owner: `src/dev/telem.c`; size/formula: `sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:478 telem_file_tick`
+  - Readers (candidate): `src/dev/62_telem.asm:479 telem_file_tick`
   - Writers (candidate): `src/dev/telem.c:1440 telem_frame`
 - **telem_ring_head** — global;
   - Allocation / declaration / doc: `src/dev/telem.c:137`; owner: `src/dev/telem.c`; size/formula: `sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:478 telem_file_tick`, `src/dev/telem.c:272 tl_flush_batch`
+  - Readers (candidate): `src/dev/62_telem.asm:479 telem_file_tick`, `src/dev/telem.c:272 tl_flush_batch`
   - Writers (candidate): `src/dev/telem.c:1440 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
 - **telem_ring_n** — global;
   - Allocation / declaration / doc: `src/dev/telem.c:137`; owner: `src/dev/telem.c`; size/formula: `sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:478 telem_file_tick`, `src/dev/telem.c:1440 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
-  - Writers (candidate): `src/dev/62_telem.asm:478 telem_file_tick`, `src/dev/telem.c:1440 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
+  - Readers (candidate): `src/dev/62_telem.asm:479 telem_file_tick`, `src/dev/telem.c:1440 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
+  - Writers (candidate): `src/dev/62_telem.asm:479 telem_file_tick`, `src/dev/telem.c:1440 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
 - **telem_stat** — array;
   - Allocation / declaration / doc: `src/dev/telem.c:138`; owner: `src/dev/telem.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
@@ -2993,8 +2993,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **telem_pc_mac** — array;
   - Allocation / declaration / doc: `src/dev/telem.c:144`; owner: `src/dev/telem.c`; size/formula: `(8) * sizeof(u8)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:595 tl_ipout`, `src/dev/telem.c:241 tl_raw_send`, `src/dev/telem.c:966 tl_fatal_send`
-  - Writers (candidate): `src/dev/62_telem.asm:673 tl_udpin`, `src/dev/telem.c:241 tl_raw_send`
+  - Readers (candidate): `src/dev/62_telem.asm:596 tl_ipout`, `src/dev/telem.c:241 tl_raw_send`, `src/dev/telem.c:966 tl_fatal_send`
+  - Writers (candidate): `src/dev/62_telem.asm:674 tl_udpin`, `src/dev/telem.c:241 tl_raw_send`
 - **telem_mbench** — array; cacheable), [2] with PREFETCHNTA <span title="256 bytes">256 B</span> ahead (cold for a WC / UC region), [3] = region bytes, [4] runs. TSC cycles.
   - Allocation / declaration / doc: `src/dev/telem.c:155`; owner: `src/dev/telem.c`; size/formula: `(5) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
@@ -3166,13 +3166,13 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **t163_st** — array;
   - Allocation / declaration / doc: `src/dev/trap163.c:43`; owner: `src/dev/trap163.c`; size/formula: `(T163_ST_N) * sizeof(u32)`
   - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:1258 t163_rw`, `src/dev/trap163.c:124 t163_load`, `src/dev/trap163.c:144 t163_tick`, `src/dev/trap163.c:52 t163_wlog`, `src/dev/trap163.c:71 t163_capture`, `src/dev/trap163.c:89 t163_snapshot`, `src/dev/trap163.c:98 t163_check`
-  - Writers (candidate): `src/dev/62_telem.asm:1258 t163_rw`, `src/dev/trap163.c:124 t163_load`, `src/dev/trap163.c:144 t163_tick`, `src/dev/trap163.c:52 t163_wlog`, `src/dev/trap163.c:71 t163_capture`, `src/dev/trap163.c:89 t163_snapshot`, `src/dev/trap163.c:98 t163_check`
+  - Readers (candidate): `src/dev/62_telem.asm:1259 t163_rw`, `src/dev/trap163.c:124 t163_load`, `src/dev/trap163.c:144 t163_tick`, `src/dev/trap163.c:52 t163_wlog`, `src/dev/trap163.c:71 t163_capture`, `src/dev/trap163.c:89 t163_snapshot`, `src/dev/trap163.c:98 t163_check`
+  - Writers (candidate): `src/dev/62_telem.asm:1259 t163_rw`, `src/dev/trap163.c:124 t163_load`, `src/dev/trap163.c:144 t163_tick`, `src/dev/trap163.c:52 t163_wlog`, `src/dev/trap163.c:71 t163_capture`, `src/dev/trap163.c:89 t163_snapshot`, `src/dev/trap163.c:98 t163_check`
 - **t163_snap** — array;
   - Allocation / declaration / doc: `src/dev/trap163.c:44`; owner: `src/dev/trap163.c`; size/formula: `(8) * sizeof(u32)`
   - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/trap163.c:66 t163_count`, `src/dev/trap163.c:71 t163_capture`, `src/dev/trap163.c:98 t163_check`
-  - Writers (candidate): `src/dev/62_telem.asm:1258 t163_rw`, `src/dev/trap163.c:89 t163_snapshot`
+  - Writers (candidate): `src/dev/62_telem.asm:1259 t163_rw`, `src/dev/trap163.c:89 t163_snapshot`
 - **t163_cap** — array;
   - Allocation / declaration / doc: `src/dev/trap163.c:46`; owner: `src/dev/trap163.c`; size/formula: `(T163_CN) * (T163_CW) * sizeof(u32)`
   - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
@@ -5619,8 +5619,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `s_r_esp` at `src/asm/70_crash.asm:545` ((1) * (bytes(' esp=', 0)) * <span title="1 bytes">1 B</span>)
 - `s_r_ss` at `src/asm/70_crash.asm:546` ((1) * (bytes(' ss=', 0)) * <span title="1 bytes">1 B</span>)
 - `asm_end` at `src/asm/80_data.asm:320` ((OCC_OFF - ($ - $$)) * (1) * <span title="1 bytes">1 B</span>)
-- `tl_dc_ring` at `src/dev/62_telem.asm:892` ((256 * 3) * (1) * <span title="4 bytes">4 B</span>)
-- `rt74_arm` at `src/dev/62_telem.asm:1135` ((255) * (1) * <span title="4 bytes">4 B</span>)
+- `tl_dc_ring` at `src/dev/62_telem.asm:893` ((256 * 3) * (1) * <span title="4 bytes">4 B</span>)
+- `rt74_arm` at `src/dev/62_telem.asm:1136` ((255) * (1) * <span title="4 bytes">4 B</span>)
 - `tt_tab` at `src/dev/63_tick_study.asm:84` ((2 * TT_N) * (1) * <span title="4 bytes">4 B</span>)
 - `tt_names` at `src/dev/63_tick_study.asm:86` ((1) * (bytes("ai_actor ai_14d340 ai_14a500 ai_14c260 ai_perception ai_152a00 ai_1560e0 ai_14b230 ai_14a460 ai_164090 ai_143240 ai_16eae0 ai_15abc0 ai_15c820 ai_15af50 ai_15ce90 ai_162a90 ob_typeupd ob_96430 ob_90900 ob_8bd50 ob_8c0f0 ob_8c570", 0)) * <span title="1 bytes">1 B</span>)
 - `hyb_ring` at `src/dev/occ_hyb.c:76` ((64) * sizeof(u8))
