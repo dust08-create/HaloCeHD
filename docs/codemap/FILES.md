@@ -180,7 +180,7 @@
   pt_boot, pt_idt_hook, pt_idt_restore, pt_ud_trap, pt_mkbugs, pt_new_folder, pt_file_path, pt_fwrite, pt_flush, pt_fwrite_acc, pt_write, pt_state_build, pt_put_settings, pt_in_gameplay, pt_snapshot, pt_tick, pt_finish, pt_tsc_us, pt_notice, pt_tick_ms, pt_overlay_flags, pt_draw, pt_ckpt_hook, pt_revert_hook, pt_coresave_hook, pt_coreload_hook, pt_last_state, pt_crash_write, pt_crash_shot, pt_test_crash
 - `src/playtest/playtest.c` (130 lines): Included by playtest / ptagent (PLAYTEST) builds.
   pt_u16, pt_frame, pt_ok, pc, ps, pd, pi, px, pf, p10, nl, pv3, rd32, pt_player0, pt_state_fmt
-- `src/seam.c` (2470 lines): seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
+- `src/seam.c` (2473 lines): seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
   se_f, se_kc, se_u, se_c, se_ne32, se_cp3, se_dot3, se_xf, se_frnorms, se_zero32, se_kalloc, se_aused, se_budget, se_apeak, se_palloc, se_pfree, se_free, se_mkvb, se_create, se_repk, se_fence, se_expn, se_phi, se_lutfill, se_lutok, se_ginit, se_weld, se_edge, se_logfind, se_plane, se_vote, se_tri, se_cpy32, se_tsc, se_gather, se_projx, se_oc, se_clipl, se_cring, se_carm ...
 - `src/seam_ctr.c` (1039 lines): seam_ctr.c - the FRAME-CONTRAST SERVICE and the contrast weight of SEAM's model priority (#included by seam.c before
   sc_gmode, sc_pad, sc_full, sc_irows, sc_fus, sc_fus16, sc_reproject, sc_fuse, sc_min, sc_max, sc_pk, sc_dims, sc_vrow, sc_copy1, sc_copy, sc_bc, sc_bcls, sc_build, seam_ctr_read, seam_ctr_mode, sc_poll, sc_begin, sc_dbg, sc_target, sc_draw, sc_swap, sc_cmpread, sc_cmppost, sc_post, sc_q, seam_contrast, sc_hcand, sc_hread, sc_hpoll, sc_hpost, sc_inst, sc_x16, sc_step, sc_weight, sc_fref_eval ...
@@ -190,7 +190,7 @@
   semh_hv
 - `src/seam_ls.c` (83 lines): seam_ls.c - NV2A LINE SMOOTHING on GEAA's own edge lines, a dev-only HW EXPERIMENT. TELEM builds only (telem / study
   sls_key, sls_w, sls_lutdone, sls_pre, sls_mark, sls_post, sls_end
-- `src/seam_model.c` (2588 lines): , included by seam.c: all owned memory is CPU-only. Node matrices are
+- `src/seam_model.c` (2587 lines): , included by seam.c: all owned memory is CPU-only. Node matrices are
   sem_symbols, rk_in, rk_out, c36_hook, sem_pfls, sem_abusy, sem_paused, sem_any, sem_pcap, sem_pcap, sem_o_f, sem_o_e, sem_o_l, sem_o_v, sem_o_c, sem_pbytes, sem_cs, sem_ca, sem_er, sem_fr, sem_bn, sem_fa, sem_ea, sem_sp, sem_op, sem_el, sem_vp, sem_vcopy, sem_fd, sem_fpass, sem_fsfit, sem_charge, sem_alloc, sem_move32, sem_bfree, sem_tfree, sem_pfree, sem_compact, sem_evict_age, sem_evict ...
 - `src/seam_model_cache.c` (434 lines): new file kind: D:\aa\<map>.smm. P2b's checksum, <span title="4096 bytes">4 KB</span> header, <span title="32768 bytes">32 KB</span> slices, exact-size validation; the shared fx layer
   sem_wpart, sem_wbad, sem_age, sem_path, sem_name, sem_scan_cb, sem_wbegin, sem_rclose, sem_wend, sem_hash, sem_pb, sem_verify, sem_ropen, sem_aalloc, sem_hok, sem_load, sem_arun, sem_aus, sem_apoll, sem_stream, sem_wstep
@@ -240,7 +240,7 @@
   check, _dsl, H, dyn_on, hy_of, run, changes, steps, gaps, bounded, fps, windows_lim, jit, aq_on, lights, phase_feed, run_aq, rad_changes, seam_feed, seam_run, first, hyb, run106, nchg, feeds, phases, omni, ipmeter, ipn, clip_run, ptl_cpu, ph106f, gpu106f, first106, seam106, phases_lag, gpu106g, plan_log, busy, gv
 - `tests/emu_gown.py` (579 lines): !/usr/bin/env python3
   check, gd, gw, f2u, ret, set_get, _alloc, draw, seg, gcur, emit, surf_words, st, _save, _setup, _restore, _quad, _setrt, ck_, nviol, ring_last, path, _endprim, _endvis
-- `tests/emu_gpu.py` (10096 lines): !/usr/bin/env python3
+- `tests/emu_gpu.py` (10167 lines): !/usr/bin/env python3
   check, stub, mut_hook, _host_tsc, call, surf, res, nblock, ptab, GPU, clear_binding, walk, which, select, stencil_mode, rs_set, tss_set, vp_set, vsc_set, view_set, psdef, nofc, snapshot, setup_surfaces, halo_state, gpass_pass, mod_pass, verify, run_all, xstub, fmt_code, hdr, dec_size, _rng, vsfix_hook, verify_vs, _ic, run_site, cost_ceiling
 - `tests/emu_hang.py` (536 lines): !/usr/bin/env python3
   check, Boot, dispatch_loop, mark_crash, flag_writes, kx_run, st, recx
