@@ -13,8 +13,9 @@ struct fc_win {
     uint8_t ok;              /* proj_view's verdict: 0 = mirror camera / < 4 frustum corners in front / degenerate view (pv is not usable) */
     uint8_t split;           /* the local player count (players_globals +0x24) is above 1 */
     uint16_t pad;
-    proj_view_t pv;          /* pv.pos/fwd/up/right (the camera basis) are valid for EVERY window, mirror included (occ_frame, #196);
-                              * pv.tx0/ty1/tw/th/vp (tangent box, screen bounds) only when ok: test ok first, as shadows.c does */
+    proj_view_t pv;          /* pv.pos/fwd/up/right (the camera basis) are valid for every window whose camera is not mirrored, ok or not
+                              * (proj_view fills them before its n < 4 / degenerate returns; occ_frame, #196, only runs for such windows:
+                              * occ_active.pre skips CAM_MIRROR). pv.tx0/ty1/tw/th/vp (tangent box, screen bounds) only when ok: test ok first */
     float htan;              /* tangent of the half screen width from the frustum corners; 0 = bad */
     float htan_scr;          /* htan of the last non-mirror window 0 (hy_zoomed asks at window begin, before this window's fill) */
 };
