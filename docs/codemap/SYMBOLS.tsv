@@ -1258,21 +1258,22 @@ semh_emit	func	src/seam_hyb.c	96	one edge's two vertices into the VB (F2 / F1, h
 semh_fit	func	src/seam_hyb.c	127	compaction inside the GPU fence) or a new block under the cap; evicting tables would only leave holes in cached blocks. 1 = fits.
 semh_us	func	src/seam_hyb.c	142	a conversion's cost on the build budget's clock (failures too: )
 semh_sort	func	src/seam_hyb.c	145	rc[] += the range counts; returns how many (shared by the rigid and the skinned conversion)
-semh_build	func	src/seam_hyb.c	157	backs off.
-semh_find	func	src/seam_hyb.c	222	-
-semh_use	func	src/seam_hyb.c	256	-
-semh_vsok	func	src/seam_hyb.c	259	-
-semh_cut	func	src/seam_hyb.c	267	the edges of range rg with el >= lq (the length LOD: a prefix of the range, el descending)
-semh_crow	func	src/seam_hyb.c	275	the rows both S-HYB programs share, c45..c50 (o = &c45): the screen rows, the axis selects, the class thresholds, the pulls (one copy)
-semh_node	func	src/seam_hyb.c	289	the edges submitted.
-semk_build	func	src/seam_hyb.c	342	constant room 60..183), R >= 4 units (legacy format guard, retained; only changes endpoint storage).
-semk_draw	func	src/seam_hyb.c	419	has no usable rows (S-CPU's BSKIP rule)
-semk_rest	func	src/seam_hyb.c	469	shadow under PUREDEVICE: nothing to dirty)
-semh_hyg	func	src/seam_hyb.c	481	leaves, so a table build rarely has to evict inside its own frame (its build + the evictions were one spike)
-semh_frame	func	src/seam_hyb.c	499	the frame's meters (sem_draw's end): EMA x 16 of the per-frame sums; the learned rates while a path runs
-seam_hyb_path	func	src/seam_hyb.c	556	handles estimate noise near the coupled-span boundary.
-sdb_box	func	src/seam_hyb.c	604	the CYAN box (debug): the 12 edges of the cube around a record's world sphere s, through the clip ring with the world rows (LV-R)
-seam_ini	func	src/seam_hyb.c	628	Kept outside the geometric edge algorithm; ini_save writes only geaa_debug.
+semh_rr	func	src/seam_hyb.c	157	the stored radius alone can be < 4 while this one is >= 4 (class 5 = F1), which sized 48 B and wrote 72 B per edge.
+semh_build	func	src/seam_hyb.c	166	backs off.
+semh_find	func	src/seam_hyb.c	234	-
+semh_use	func	src/seam_hyb.c	268	-
+semh_vsok	func	src/seam_hyb.c	271	-
+semh_cut	func	src/seam_hyb.c	279	the edges of range rg with el >= lq (the length LOD: a prefix of the range, el descending)
+semh_crow	func	src/seam_hyb.c	287	the rows both S-HYB programs share, c45..c50 (o = &c45): the screen rows, the axis selects, the class thresholds, the pulls (one copy)
+semh_node	func	src/seam_hyb.c	301	the edges submitted.
+semk_build	func	src/seam_hyb.c	354	constant room 60..183), R >= 4 units (legacy format guard, retained; only changes endpoint storage).
+semk_draw	func	src/seam_hyb.c	431	has no usable rows (S-CPU's BSKIP rule)
+semk_rest	func	src/seam_hyb.c	481	shadow under PUREDEVICE: nothing to dirty)
+semh_hyg	func	src/seam_hyb.c	493	leaves, so a table build rarely has to evict inside its own frame (its build + the evictions were one spike)
+semh_frame	func	src/seam_hyb.c	511	the frame's meters (sem_draw's end): EMA x 16 of the per-frame sums; the learned rates while a path runs
+seam_hyb_path	func	src/seam_hyb.c	568	handles estimate noise near the coupled-span boundary.
+sdb_box	func	src/seam_hyb.c	616	the CYAN box (debug): the 12 edges of the cube around a record's world sphere s, through the clip ring with the world rows (LV-R)
+seam_ini	func	src/seam_hyb.c	640	Kept outside the geometric edge algorithm; ini_save writes only geaa_debug.
 semh_hv	func	src/seam_hyb.h	59	a part's S-HYB edge VB slot (0: none). Rigid parts always use h; a skinned part's h is its bind sphere bs unless kx (seam_model.c)
 sls_key	func	src/seam_ls.c	42	the LUT key: 0 = the normal LUT; NOLUT = 0x100 | the constant alpha
 sls_w	func	src/seam_ls.c	44	se_lutfill: w for this texel (the LUT's own w unless NOLUT); records the key it wrote
@@ -1792,6 +1793,10 @@ gmove	py	tests/emu_hyb.py	491	-
 hk_e	py	tests/emu_hyb.py	529	-
 rw_stub	py	tests/emu_hyb.py	532	-
 walk_stub	py	tests/emu_hyb.py	544	-
+check	py	tests/emu_hybvb.py	21	-
+_Done	py	tests/emu_hybvb.py	27	-
+body	py	tests/emu_hybvb.py	30	-
+main	py	tests/emu_hybvb.py	84	-
 load_syms	py	tests/emu_interp.py	13	-
 Emu	py	tests/emu_interp.py	22	-
 check	py	tests/emu_interp.py	65	-
@@ -2259,17 +2264,17 @@ probes	py	tests/measure_occproxy.py	70	-
 call_sphere	py	tests/measure_occproxy.py	81	-
 front	py	tests/measure_occproxy.py	86	-
 truth	py	tests/measure_occproxy.py	92	-
-tier_flavours	py	tests/run_all.py	99	-
-in_tier	py	tests/run_all.py	106	-
-list_pairs	py	tests/run_all.py	113	-
-resolve	py	tests/run_all.py	133	-
-find_res_ref	py	tests/run_all.py	142	-
-kill	py	tests/run_all.py	148	-
-judge	py	tests/run_all.py	154	-
-main	py	tests/run_all.py	166	-
-loop	py	tests/run_all.py	272	-
-report	py	tests/run_all.py	297	-
-load_known	py	tests/run_all.py	322	-
+tier_flavours	py	tests/run_all.py	100	-
+in_tier	py	tests/run_all.py	107	-
+list_pairs	py	tests/run_all.py	114	-
+resolve	py	tests/run_all.py	134	-
+find_res_ref	py	tests/run_all.py	143	-
+kill	py	tests/run_all.py	149	-
+judge	py	tests/run_all.py	155	-
+main	py	tests/run_all.py	167	-
+loop	py	tests/run_all.py	273	-
+report	py	tests/run_all.py	298	-
+load_known	py	tests/run_all.py	323	-
 vertex	py	tests/seam_coverage.py	13	-
 run159	py	tests/seam_coverage.py	51	-
 _compile	py	tests/seam_pgrp.py	22	-
