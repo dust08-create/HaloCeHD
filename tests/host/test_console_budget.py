@@ -358,6 +358,30 @@ class BridgeCleanLeaseBudget(unittest.TestCase):
             with mock.patch.object(hw, 'DEADLINE', time.time() + 90.0 - 10.0):                         # the old CLEAN_S 90: the reboot is refused
                 with self.assertRaises(hw.NotSent): hw._room(hw.cmd_s(30) + hw.RELAUNCH_S * hw.TS, 'relaunch')
 
+    def test_the_via_menu_step_deadline_fits_menu_room_at_production_scale(self):
+        """#225 round 5: to_game's job-mode step (to_game_step_s, the value the real to_game asks _step_deadline for) must cover menu_room, c40 from a menu (594 s) and
+        from a level (about 650 s); the 300 s + 20 mailbox trips it had before the relaunch allowance (400 s) did not"""
+        with mock.patch.object(hw, 'TS', 1.0), mock.patch.object(hw, 'MAILBOX_S', 5.0):
+            pl = hw.menu_plan('c40', 0); step = hw.to_game_step_s(300, 'menu')
+            self.assertGreaterEqual(step, hw.menu_room(pl)); self.assertGreaterEqual(step, hw.menu_room(pl, True))
+            self.assertGreater(hw.menu_room(pl, True), 600)
+            self.assertEqual(step - 300 - 20 * 5.0, hw.MENU_RELAUNCHES * hw.relaunch_s())              # (the allowance)
+            self.assertLess(300 + 20 * 5.0, hw.menu_room(pl))                                          # without it: refused
+            self.assertEqual(hw.to_game_step_s(150, 'load_map'), 150 + 20 * 5.0)                       # other routes unchanged
+
+    def test_a_release_that_cannot_fit_its_reboot_is_deferred_and_the_bridge_reboots(self):
+        """#225 round 5: the job's own hw.release starts at the soft end (1 s left): relaunch() would be refused, so the release keeps the lease (`deferred`) and
+        the bridge's release_job, in its own CLEAN_S window, reboots the console and frees it. Real bridge, real child processes, real Sim"""
+        (self.mod / 'tools' / 'measure' / 'relsoft.py').write_text(
+            'import sys, time\nsys.path.insert(0, %r)\nimport hw\nhw.acquire("pm", "soft", ttl=600)\nhw.DEADLINE = time.time() + 1.0\nprint("release:", hw.release(), flush=True)\n' % str(self.mod / 'tools'))
+        os.environ['HW_SYMS'] += ',gov_gpu_busy_last=0x3FC000,gov_gi_seq=0x3FC004'
+        with mock.patch.object(hw_bridge, 'CLEAN_S', hw.release_room() + 10.0):
+            hw_bridge.write(self.ag / 'jobs' / '071-e.json', {'owner': 'pm', 'script': 'tools/measure/relsoft.py', 'args': []})
+            self.b.scan(); self.b.run_one(); s = hw_bridge.read(self.ag / 'jobs' / '071-e.status.json')
+        log = (self.ag / 'jobs' / '071-e.log').read_text()
+        self.assertIn("'deferred'", log); self.assertIn('release_job', log); self.assertNotIn('clean_failed', s, s)
+        self.assertEqual(self.agent.sim.relaunches, 1); self.assertEqual((self.agent.sim.screen, self.agent.sim.map), ('title', 'ui')); self.assertTrue(hw.lease_status()['free'])   # (rebooted: the title)
+
     def test_menu_room_counts_the_three_relaunches_a_pass_can_make(self):
         with mock.patch.object(hw, 'TS', 1.0), mock.patch.object(hw, 'MAILBOX_S', 5.0):
             pl = hw.menu_plan('b30', 0); base = hw.menu_room(pl)
