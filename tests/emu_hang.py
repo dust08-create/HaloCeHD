@@ -206,7 +206,7 @@ check('... record written BEFORE the launch: state 0 (the fallback starts fresh)
 check('... the watchdog is still armed when the launch returns (boot on, unguarded: no new pending)', b.u32('OCC_bg_on') == 0 and any(isinstance(c, tuple) and c[0] == 'set' for c in b.calls))
 _ti = [i for i, c in enumerate(b.calls) if isinstance(c, tuple) and c[0] == 'timer'][0]; _hi = b.calls.index(('HalReturnToFirmware', 2))
 _si = [i for i, c in enumerate(b.calls) if isinstance(c, tuple) and c[0] == 'set']
-check('#183 ... armed first, stopped right before the launch (no timer alive across the quick reboot), re-armed when it returns', _ti < _si[0] < b.calls.index('cancel') < _hi < _si[-1] and len(_si) == 2 and b.u32('OCC_hg_armed') == 1 and b.u32('OCC_hg_limit') == 10, b.calls)
+check('#183 ... armed first, stopped right before the launch (no timer alive across the quick reboot), re-armed when it returns', _ti < _si[0] < (b.calls.index('cancel') if 'cancel' in b.calls else -1) < _hi < _si[-1] and len(_si) == 2 and 'cancel' in b.calls and b.u32('OCC_hg_armed') == 1 and b.u32('OCC_hg_limit') == 10, b.calls)
 fb = b.disk()
 g = Boot(fb, leaf=b'good.xbe')
 r = g.rec()
