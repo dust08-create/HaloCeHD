@@ -107,24 +107,25 @@ class Boot:
         for _ in range(n): s.E.call(s.S['OCC_hg_tick'])
     def gate(s):
         lo, sel, g, hi = struct.unpack('<HHHH', s.E.mem(IDT + HGV * 8, 8)); return hi << 16 | lo
-    def clk(s, n=1, step=1000, eip=0x3C1234, entry=None):
+    def clk(s, n=1, step=1000, eip=0x3C1234, entry=None, df=False):
         """n clock interrupts through the IDT gate (as the CPU: EIP / CS / EFLAGS pushed on the interrupted stack, the handler from the gate), each
         after step ms of KeTickCount; the run ends where the kernel's handler (KERN) would start. `entry`: enter this address instead (a stale ISR)"""
         E = s.E
         for _ in range(n):
             E.w32(0x80040F20, (E.r32(0x80040F20) + step) & 0xFFFFFFFF)
             E.w32(CSTK, eip); E.w32(CSTK + 4, 8); E.w32(CSTK + 8, 0x2); E.mu.reg_write(UC_X86_REG_ESP, CSTK)
+            E.mu.reg_write(UC_X86_REG_EFLAGS, 0x402 if df else 0x2)                  # DF as the interrupted code had it (a gate does not clear it)
             E.mu.emu_start(entry or s.gate(), KERN, count=2_000_000)
     def sec(s, n=1, **kw): s.clk(n, 1000, **kw)                                      # one interrupt per second of KeTickCount (the ISR's 1000 ms edge)
 
 print('== #184 (D-arch-44): the watchdog runs from the clock interrupt, not a DPC: a stall at DISPATCH_LEVEL is reset')
-def dispatch_loop(b, max_ms=30000):
+def dispatch_loop(b, max_ms=30000, df=False):
     """the game thread stuck in a loop at DISPATCH_LEVEL (IRQL 2: no thread, DPC or timer runs). The only thing that still happens is the 1 kHz clock
     interrupt, entered through the IDT gate, 1 ms of KeTickCount each. Modelled: the kernel's clock handler (the gate's original target) and the reset
     port I/O (RESET); everything else is the real image. Returns the ms from the last Present to the reset (None: never reset)."""
     b.present(1); t0 = b.E.r32(0x80040F20)
     for _ in range(max_ms):
-        b.clk(1, 1)
+        b.clk(1, 1, df=df)
         if 'RESET' in b.calls: return b.E.r32(0x80040F20) - t0
     return None
 b = Boot({}); ms = dispatch_loop(b)
@@ -151,6 +152,16 @@ if 'OCC_telem_hang_rec' in _syms:
     h = struct.unpack('<4I', b.E.mem(0x80F00000, 16)); txt = b.E.mem(0x80F00010, h[1]) if h[1] < 0xF00 else b''
     check('#184 the hang record from the clock ISR: written to the persistent page (HANG, irql 2, the interrupted stack), NO send (an XNet send at IRQL 2 may be what it interrupted)',
           ms is not None and b.u32('OCC_telem_tx_raw') == 0 and h[0] == 0x4B303442 and render_report(txt).startswith(b'HANG WATCHDOG') and b'irql=00000002' in txt, (ms, b.u32('OCC_telem_tx_raw'), hex(h[0])))
+    import zlib
+    b = Boot({}); send_rig(b); ms = dispatch_loop(b, df=True)
+    h = struct.unpack('<4I', b.E.mem(0x80F00000, 16)); txt = b.E.mem(0x80F00010, h[1]) if h[1] < 0xF00 else b''
+    check('#184 F1 interrupted with DF=1 (mid `std; rep movs`): the ISR clears it, the hang record is intact (page CRC, HANG text, idle_s 0a) and the reset fires',
+          ms is not None and h[0] == 0x4B303442 and zlib.crc32(txt) & 0xFFFFFFFF == h[2] and render_report(txt).startswith(b'HANG WATCHDOG') and b'idle_s=0000000a' in txt, (ms, hex(h[0])))
+    b = Boot({}); send_rig(b); b.E.w32(b.S['OCC_telem_kbc_page'], 0); b.E.mu.mem_write(0x508000, bytes(0x400)); b.E.call(b.S['OCC_telem_kbc'], args=(0x508000, 1, 0x202))
+    check('#184 F2 control: with NO page the bugcheck record sends (telem_tx_raw rises)', b.u32('OCC_telem_tx_raw') > 0, b.u32('OCC_telem_tx_raw'))
+    b = Boot({}); send_rig(b); b.E.w32(b.S['OCC_telem_kbc_page'], 0); ms = dispatch_loop(b)
+    check('#184 F2 no page (early boot): the clock ISR sends NOTHING (the record is lost) and the reset still fires; tl_kbc_nosend is cleared again',
+          ms is not None and 10000 <= ms <= 11010 and b.u32('OCC_telem_tx_raw') == 0 and b.u32('OCC_telem_kbc_n') == 1 and b.u32('OCC_tl_kbc_nosend') == 0, (ms, b.u32('OCC_telem_tx_raw')))
 if 'OCC_prof_isr' in _syms:
     print('== #184: the profiler chain with the watchdog on (IDT -> prof_isr -> hg_isr -> kernel handler)')
     ARENA = 0x600000

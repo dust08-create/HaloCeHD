@@ -107,11 +107,12 @@ static void hg_set(u8 *e, u32 h)                                            /* t
 }
 static u32 hg_cur(const u8 *e) { return (u32)*(const u16 *)e | ((u32)*(const u16 *)(e + 6) << 16); }
 /* The clock ISR (#184). Per interrupt: one counter, one tick compare; once per 1000 ms hg_sec (C: eax / ecx / edx saved here). The CPU
- * entered with interrupts off and pushed EIP / CS / EFLAGS on the interrupted stack: nothing is touched, then the kernel's handler. */
+ * entered with interrupts off and pushed EIP / CS / EFLAGS on the interrupted stack: nothing is touched, then the kernel's handler.
+ * `cld` before hg_sec: an interrupt gate does not clear DF (the interrupted code may be mid `std; rep movs`) and C string ops assume DF=0; iret restores it. */
 __asm__(".text\n.globl hg_isr\nhg_isr:\n"
         "    incl hg_ints\n    pushl %eax\n"
         "    movl hg_tp, %eax\n    movl (%eax), %eax\n    subl hg_t, %eax\n    cmpl $1000, %eax\n    jb 1f\n"
-        "    pushl %ecx\n    pushl %edx\n    call hg_sec\n    popl %edx\n    popl %ecx\n"
+        "    pushl %ecx\n    pushl %edx\n    cld\n    call hg_sec\n    popl %edx\n    popl %ecx\n"
         "1:  popl %eax\n    jmp *hg_kern\n");
 static void hg_arm(void)
 {
