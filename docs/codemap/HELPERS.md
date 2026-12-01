@@ -89,11 +89,11 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_NI void se_cring(void)` — `src/seam.c:1008`; none (se_cok 0: clipped lines are not drawn this frame, CLWAIT). The ring is allocated on the first use, once, never freed; flavour: all
 - `SE_NI u32 se_dsize(const struct se_set *s, u32 i)` — `src/seam.c:1784`; Exact resident page size / pointer slot of section i. Disk tables are checked against these, never trusted as allocations.; flavour: all
 - `SE_NI void semh_drop(struct sem_part *p)` — `src/seam_hyb.c:65`; the edge VB of p leaves the pool now (fence-aged) or is marked stale and swept later (semh_sweep); flavour: all
-- `SE_NI u32 sem_alloc(u32 n)` — `src/seam_model.c:473`; a zeroed record-pool allocation (never moves, freed by sem_reset); flavour: all
-- `SE_NI void sem_tfree(u32 *slot)` — `src/seam_model.c:489`; the chunk at *slot leaves the pool (a hole until its block is compacted, or the whole block when nothing else lives in it); flavour: all
-- `SE_NI u32 sem_bsize(u32 t)` — `src/seam_model.c:597`; Shared by admission and allocation: use the cap's remaining whole pages, including a final partial block.; flavour: all
-- `SE_NI u32 sem_talk(u32 *slot, u32 n, u32 wcf)` — `src/seam_model.c:618`; bit 1 : never evict (a conversion is optional: it must not push tables out of the pool - semh_fit checked it fits); flavour: all
-- `SE_NI u32 sem_talloc(u32 *slot, u32 n)` — `src/seam_model.c:649`; ; flavour: all
+- `SE_NI u32 sem_alloc(u32 n)` — `src/seam_model.c:472`; a zeroed record-pool allocation (never moves, freed by sem_reset); flavour: all
+- `SE_NI void sem_tfree(u32 *slot)` — `src/seam_model.c:488`; the chunk at *slot leaves the pool (a hole until its block is compacted, or the whole block when nothing else lives in it); flavour: all
+- `SE_NI u32 sem_bsize(u32 t)` — `src/seam_model.c:596`; Shared by admission and allocation: use the cap's remaining whole pages, including a final partial block.; flavour: all
+- `SE_NI u32 sem_talk(u32 *slot, u32 n, u32 wcf)` — `src/seam_model.c:617`; bit 1 : never evict (a conversion is optional: it must not push tables out of the pool - semh_fit checked it fits); flavour: all
+- `SE_NI u32 sem_talloc(u32 *slot, u32 n)` — `src/seam_model.c:648`; ; flavour: all
 - `SE_NI u32 sem_aalloc(void)` — `src/seam_model_cache.c:203`; ; flavour: all
 - `SE_NI u32 sems_build(struct sem_part *p, const struct sem_rec *r)` — `src/seam_skin.c:106`; build (first draw; the scratch is one transient allocation); flavour: all
 - `static void ss_pool_get(void)` — `src/shotfs.c:69`; ; flavour: all
@@ -174,7 +174,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `void seam_bsp_loaded(void)` — `src/seam.c:2014`; ; flavour: all
 - `void seam_ctr_read(void)` — `src/seam_ctr.c:412`; the whole target at once (exported for the tests; nothing pending afterwards); flavour: all
 - `void seam_ini(const u8 *b)` — `src/seam_hyb.c:638`; Kept outside the geometric edge algorithm; ini_save writes only geaa_debug.; flavour: (defined(PLAYTEST))
-- `SE_NI void sem_pfree(struct sem_part *p)` — `src/seam_model.c:500`; p's table is invalid (a rebuild, a failed stream): the chunk, the disk copy, its place in a file being written; flavour: all
+- `SE_NI void sem_pfree(struct sem_part *p)` — `src/seam_model.c:499`; p's table is invalid (a rebuild, a failed stream): the chunk, the disk copy, its place in a file being written; flavour: all
 - `static struct sem_part *sem_wpart(void)` — `src/seam_model_cache.c:59`; of another map generation is closed at the next use: sem_reset makes no file call; flavour: all
 - <code>SE_NI u32 sem_wbegin(const char *leaf, u32 bytes, u32 grow)</code> — `src/seam_model_cache.c:99`; room for this map's file growing by grow to bytes: the D:\\aa budget (other maps' files leave, oldest first) and the free-space floor; flavour: all
 - `SE_NI void sem_load(void)` — `src/seam_model_cache.c:214`; the header and the directory chain: every saved table becomes a part record in state 4 (an empty one: state 1); flavour: all
@@ -229,9 +229,9 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_NI void sc_begin(void)` — `src/seam_ctr.c:475`; seam_frame_begin: the world rows' norms for the projection, then the poll; flavour: all
 - `SE_NI u32 seam_hyb_path(u32 aq, u32 over, u32 under, u32 cpu, u32 gpu, u32 tgt, u32 nfr)` — `src/seam_hyb.c:566`; handles estimate noise near the coupled-span boundary.; flavour: all
 - `static u32 sls_key(void)` — `src/seam_ls.c:42`; the LUT key: 0 = the normal LUT; NOLUT = 0x100 | the constant alpha; flavour: ((defined(TELEM))) && (all)
-- `SE_AI s32 sem_floor(float x)` — `src/seam_model.c:765`; ; flavour: all
-- `SE_NI void sem_fq(struct sem_f *f, const struct sem_rf *r, const u8 *vd)` — `src/seam_model.c:793`; the stored face: the quantised normal, d through the face's first vertex in sem_fd's arithmetic; flavour: all
-- `SE_AI u32 sb_dcl(float dd)` — `src/seam_model.c:1421`; the distance class of a squared distance (world units^2): 0..8, 255 = near (the floor); flavour: all
+- `SE_AI s32 sem_floor(float x)` — `src/seam_model.c:764`; ; flavour: all
+- `SE_NI void sem_fq(struct sem_f *f, const struct sem_rf *r, const u8 *vd)` — `src/seam_model.c:792`; the stored face: the quantised normal, d through the face's first vertex in sem_fd's arithmetic; flavour: all
+- `SE_AI u32 sb_dcl(float dd)` — `src/seam_model.c:1420`; the distance class of a squared distance (world units^2): 0..8, 255 = near (the floor); flavour: all
 - `SE_NI void sep_pt(u32 fc, s32 a2, s32 b2, float *o)` — `src/seam_p2.c:47`; the cube-sphere: face fc (0..5), grid point (a, b) / g in [-1, 1]^2 (in halves: a2 = 2 a, so quad centres are odd), normalised; flavour: ((defined(TELEM))) && (all)
 - `SE_NI u32 sep_edge(u32 e, float *A, float *B, float *n1, float *n2)` — `src/seam_p2.c:55`; edge e: its ends, its two faces' normals (the quad centres' directions), crease flag; flavour: ((defined(TELEM))) && (all)
 - `SE_NI void sep_frame(void)` — `src/seam_p2.c:152`; seam_frame, after gspan_frame: the probe span of two frames ago; flavour: ((defined(TELEM))) && (all)
@@ -254,8 +254,8 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_NI u32 se_repk(u32 slot)` — `src/seam.c:574`; (no report page / push_packet refused) is retried every frame and those frames count toward SE_FENMAX too; flavour: all
 - `SE_NI u32 se_logfind(const u16 *ix, u16 *tri)` — `src/seam.c:769`; the culler's degenerate triangle at ix: its original indices from the undo log (hash built once per frame on first need); flavour: all
 - `SE_AI s32 semh_q(float x, float k)` — `src/seam_hyb.c:57`; the quantisers (shared with probe, seam_p2.c): round to nearest, NORMPACKED3 = 11 / 11 / 10 bits signed; flavour: all
-- `SE_NI s32 sem_node(const u8 *v)` — `src/seam_model.c:668`; skinned, even when it would look nearly rigid. Weight encoding is SHORTN.; flavour: all
-- `SE_HOT SE_NI void sem_lpack(u32 ns)` — `src/seam_model.c:1829`; ; flavour: all
+- `SE_NI s32 sem_node(const u8 *v)` — `src/seam_model.c:667`; skinned, even when it would look nearly rigid. Weight encoding is SHORTN.; flavour: all
+- `SE_HOT SE_NI void sem_lpack(u32 ns)` — `src/seam_model.c:1828`; ; flavour: all
 - `SE_NI u32 sem_hash(const struct sem_rec *r, u32 *out)` — `src/seam_model_cache.c:130`; ; flavour: all
 - `NMX_GR static int nmx_fp(const u8 *o, u32 hdr, u32 *f1, u32 *f2)` — `src/tick.c:68`; the inputs (object words + the parent's node matrix) -> two 32-bit hashes; 0 = parent not resolvable; flavour: all
 ## pokes / telemetry
@@ -350,10 +350,10 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_NI u32 se_bulk(struct se_set *s, const u32 *key)` — `src/seam.c:1625`; a COMPLETE set for this key from the current structure BSP; 0 = not possible (s left empty: the caller makes an incremental set); flavour: all
 - `SE_NI void se_name(char *leaf, u32 bsp)` — `src/seam.c:1773`; ; flavour: all
 - `SE_NI u32 se_sum(u32 sum, const u32 *p, u32 n)` — `src/seam.c:1803`; v3 checksum, streamed over words (all sections / chunks are word aligned).; flavour: all
-- `SE_NI void sem_vcopy(struct sem_part *p, const u8 *vd)` — `src/seam_model.c:431`; a new table's vertex copy from Halo's VB (stride 32); flavour: all
-- `SE_NI void sem_cbuild(struct sem_part *p, const u8 *vd)` — `src/seam_model.c:869`; a new rigid table's cluster records (their nf / ne / nc are set): the sphere and the cone (see struct sem_c); flavour: all
-- `SE_NI u32 sem_build(struct sem_part *p, const struct sem_rec *r)` — `src/seam_model.c:908`; so the plane front sign is +1, independent of the part's strip winding.; flavour: all
-- `SE_AI u32 sem_ccls(const struct sem_c *c, const float *cam, const float *sp, float q, float mu, float *s)` — `src/seam_model.c:1987`; (struct sem_c; mu widens the sphere: true for every eye within mu of cam); s = the sphere (the frustum test's); flavour: all
+- `SE_NI void sem_vcopy(struct sem_part *p, const u8 *vd)` — `src/seam_model.c:430`; a new table's vertex copy from Halo's VB (stride 32); flavour: all
+- `SE_NI void sem_cbuild(struct sem_part *p, const u8 *vd)` — `src/seam_model.c:868`; a new rigid table's cluster records (their nf / ne / nc are set): the sphere and the cone (see struct sem_c); flavour: all
+- `SE_NI u32 sem_build(struct sem_part *p, const struct sem_rec *r)` — `src/seam_model.c:907`; so the plane front sign is +1, independent of the part's strip winding.; flavour: all
+- `SE_AI u32 sem_ccls(const struct sem_c *c, const float *cam, const float *sp, float q, float mu, float *s)` — `src/seam_model.c:1986`; (struct sem_c; mu widens the sphere: true for every eye within mu of cam); s = the sphere (the frustum test's); flavour: all
 - `SE_NI void sem_name(char *leaf)` — `src/seam_model_cache.c:76`; ; flavour: all
 - `SE_NI u32 sem_stream(struct sem_part *p)` — `src/seam_model_cache.c:335`; frame's budget, a full set of slots or the pool leaves it on disk (tried again later).; flavour: all
 - `FA_CO u32 sem_pfpart(const u8 *part, const u8 *sh, u32 cl, const float *sc)` — `src/seam_pf.c:70`; one part of a candidate: 0 nothing to do, 1 built / streaming, 2 refused (budget / pool: stop); flavour: all
@@ -942,106 +942,106 @@ All C functions are included, including static helpers; purpose groups are name/
 - `void sls_mark(u32 ok)` — `src/seam_ls.c:63`; ; flavour: ((defined(TELEM))) && (all)
 - `u32 sls_post(void)` — `src/seam_ls.c:68`; ; flavour: ((defined(TELEM))) && (all)
 - `void sls_end(void)` — `src/seam_ls.c:77`; ; flavour: ((defined(TELEM))) && (all)
-- `void sem_symbols(void)` — `src/seam_model.c:134`; Stable assembly aliases: the overlay never duplicates enum byte offsets.; flavour: all
-- `SE_NI u32 rk_in(u32 c)` — `src/seam_model.c:181`; ; flavour: (defined(TELEM))
-- `SE_NI void rk_out(u32 o)` — `src/seam_model.c:182`; ; flavour: (defined(TELEM))
-- `void GC_STD c36_hook(s32 reg, const float *v, u32 n)` — `src/seam_model.c:294`; ; flavour: all
-- `SE_AI u32 sem_pfls(const struct sem_part *p)` — `src/seam_model.c:331`; ; flavour: (defined(TELEM))
-- `SE_NI u32 sem_abusy(void)` — `src/seam_model.c:363`; ; flavour: all
-- `SE_AI u32 sem_paused(void)` — `src/seam_model.c:364`; ; flavour: all
-- `SE_AI u32 sem_any(void)` — `src/seam_model.c:368`; ; flavour: all
-- `SE_NI u32 sem_pcap(void)` — `src/seam_model.c:373`; ; flavour: (defined(TELEM))
-- `SE_NI u32 sem_pcap(void)` — `src/seam_model.c:375`; ; flavour: (!(defined(TELEM)))
-- `SE_AI u32 sem_o_f(u32 kind, u32 nn)` — `src/seam_model.c:378`; payload offsets / size from the counts (kind 0 rigid: nn node slots; 1 skinned: nn batches); flavour: all
-- `SE_AI u32 sem_o_e(u32 kind, u32 nn, u32 nf)` — `src/seam_model.c:379`; ; flavour: all
-- `SE_AI u32 sem_o_l(u32 kind, u32 nn, u32 nf, u32 ne)` — `src/seam_model.c:380`; ; flavour: all
-- `SE_AI u32 sem_o_v(u32 kind, u32 nn, u32 nf, u32 ne)` — `src/seam_model.c:388`; ; flavour: all
-- `SE_AI u32 sem_o_c(u32 kind, u32 nn, u32 nf, u32 ne, u32 nv)` — `src/seam_model.c:417`; ; flavour: all
-- `SE_AI u32 sem_pbytes(u32 kind, u32 nn, u32 nf, u32 ne, u32 nv, u32 ncl)` — `src/seam_model.c:418`; ; flavour: all
-- `SE_AI u16 *sem_cs(const struct sem_part *p)` — `src/seam_model.c:419`; ; flavour: all
-- `SE_AI struct sem_c *sem_ca(const struct sem_part *p)` — `src/seam_model.c:420`; ; flavour: all
-- `SE_AI u16 *sem_er(const struct sem_part *p)` — `src/seam_model.c:421`; ; flavour: all
-- `SE_AI u16 *sem_fr(const struct sem_part *p)` — `src/seam_model.c:422`; ; flavour: all
-- `SE_AI u8 *sem_bn(const struct sem_part *p)` — `src/seam_model.c:423`; ; flavour: all
-- `SE_AI struct sem_f *sem_fa(const struct sem_part *p)` — `src/seam_model.c:424`; ; flavour: all
-- `SE_AI struct sem_e *sem_ea(const struct sem_part *p)` — `src/seam_model.c:425`; ; flavour: all
-- `SE_AI float *sem_sp(const struct sem_part *p)` — `src/seam_model.c:426`; ; flavour: all
-- `SE_AI u32 *sem_op(const struct sem_part *p)` — `src/seam_model.c:427`; ; flavour: all
-- `SE_AI u8 *sem_el(const struct sem_part *p)` — `src/seam_model.c:428`; ; flavour: all
-- `SE_AI u8 *sem_vp(const struct sem_part *p)` — `src/seam_model.c:429`; ; flavour: all
-- `SE_AI float sem_fd(const struct sem_f *f, const float *c)` — `src/seam_model.c:441`; the signed distance of c (the camera in the face's node space) to the face's plane; flavour: all
-- `SE_HOT SE_NI void sem_fpass(const struct sem_f *f, u32 lo, u32 hi, const float *c, float *fs)` — `src/seam_model.c:446`; faces lo .. hi - 1 against one camera: their distances into fs[lo ..]; flavour: all
-- `SE_NI u32 sem_fsfit(u32 nf)` — `src/seam_model.c:456`; with the line lists); flavour: all
-- `SE_NI void sem_charge(void)` — `src/seam_model.c:465`; ; flavour: all
-- `SE_NI void sem_move32(u32 *d, const u32 *s, u32 n)` — `src/seam_model.c:481`; ; flavour: all
-- `SE_NI void sem_bfree(u32 k)` — `src/seam_model.c:483`; block k back to the kernel when nothing lives in it (the next block may need another size); flavour: all
-- `SE_NI void sem_compact(u32 k)` — `src/seam_model.c:506`; ; flavour: all
-- `SE_NI u32 sem_evict_age(u32 minage)` — `src/seam_model.c:523`; (all recorded this / the previous frame, or the writer's part); flavour: all
-- `SE_NI u32 sem_evict(void)` — `src/seam_model.c:552`; ; flavour: all
-- `SE_NI void sem_trim(void)` — `src/seam_model.c:555`; it, then the emptiest block is drained into the other blocks' free space and returned to the kernel; flavour: all
-- `SE_NI u32 sem_hfit(u32 k, u32 t, u32 take)` — `src/seam_model.c:578`; S-HYB draws - when compaction of a wc block is not (the fence). Reads only the chunk heads (a few per <span title="65536 bytes">64 KB</span> block). 0 = none.; flavour: all
-- `SE_AI u32 sem_cfits(u32 t)` — `src/seam_model.c:603`; ; flavour: all
-- `SE_NI u32 sem_room(u32 n)` — `src/seam_model.c:610`; Room before computing a table, with the existing per-frame eviction limit.; flavour: all
-- `SE_NI void sem_reset(void)` — `src/seam_model.c:650`; ; flavour: all
-- `SE_NI const u8 *sem_amel(const u8 *sh)` — `src/seam_model.c:707`; the base map of a type-4 shader when its alpha can be sampled on the CPU (2D, power-of-two, DXT1 / 3 / 5 or a swizzled alpha format), else 0; flavour: all
-- `SE_NI u32 sem_asetup(const u8 *sh, struct sem_as *a)` — `src/seam_model.c:718`; the sampler of the base map (pixels resident now), 0 = not now; flavour: all
-- `SE_NI u32 sem_texel(const struct sem_as *a, u32 x, u32 y)` — `src/seam_model.c:743`; ; flavour: all
-- `SE_NI u32 sem_aedge(const struct sem_as *a, const u8 *vd, u32 x, u32 y)` — `src/seam_model.c:767`; SEM_AF when a sample along the face edge x-y (original vertices: their own UVs) fails the alpha test; flavour: all
-- `SE_NI void sem_afin(struct sem_re *raw, u32 ne)` — `src/seam_model.c:782`; ; flavour: all
-- `SE_NI u32 sem_fw(const struct sem_re *e, const struct sem_rf *rf)` — `src/seam_model.c:801`; the stored edge word of a raw edge (its faces' stored indices); flavour: all
-- `SE_NI void sem_cvx(struct sem_re *e, u32 ne, const struct sem_rf *rf, const u8 *vd)` — `src/seam_model.c:813`; ; flavour: all
-- `SE_NI void sem_elen(struct sem_part *p, const u8 *vd)` — `src/seam_model.c:824`; a new table's edge lengths (length LOD: el[i] = 255 x length / emax) from the bind positions; flavour: all
-- `SE_NI void sem_ebox(const struct sem_e *e, u32 n, const u8 *vd, float *o)` — `src/seam_model.c:840`; the sphere (centre, radius; node space) around the box of n edges' ends; no edge: r -1; flavour: all
-- `SE_NI void sem_sph(struct sem_part *p, const u8 *vd)` — `src/seam_model.c:852`; a new rigid table's node spheres (node space) of the nodes' kept edge endpoints (no edges: r -1, never drawn anyway); flavour: all
-- `SE_NI u32 sem_ckey(const float *n, const float *v, const float *lo, const float *sc)` — `src/seam_model.c:859`; box (4 bits per axis; lo, sc = 15.999 / the box's sides); flavour: all
-- `SE_NI void sem_bqoffer(struct sem_part *p, const struct sem_rec *r)` — `src/seam_model.c:1047`; the part of the draw being recorded needs a table and did not get one now: into the frame's best SEM_BQN by priority; flavour: all
-- `SE_NI u32 sem_bcap(void)` — `src/seam_model.c:1060`; paused frames can precompute up to one 30 Hz frame. Over-cap parts are admitted by age only (sem_aged); no first-arrival or map-grace exemption.; flavour: all
-- `SE_AI u32 sem_best(const struct sem_rec *r)` — `src/seam_model.c:1065`; ; flavour: all
-- `SE_AI u32 sem_aged(const struct sem_part *p)` — `src/seam_model.c:1078`; ; flavour: all
-- `SE_NI void sem_wmark(struct sem_part *p)` — `src/seam_model.c:1087`; ; flavour: all
-- `SE_NI u32 sem_bok(const struct sem_rec *r, u32 final)` — `src/seam_model.c:1095`; ; flavour: all
-- `SE_NI struct sem_part *sem_find(const struct sem_rec *r, u32 final)` — `src/seam_model.c:1105`; ; flavour: all
-- `SE_NI void sem_bqrun(void)` — `src/seam_model.c:1193`; this frame gets its table (it is drawn now). Offers left over = a backlog: the next frame defers everything to here.; flavour: all
-- `SE_NI void se_model_begin(void)` — `src/seam_model.c:1211`; ; flavour: all
-- `SE_AI u32 sem_ncap(const u32 *ctx, u32 nn)` — `src/seam_model.c:1260`; mirror / ctx+0x84 1 / 2 paths) or whose upload was not the last one converts its matrices instead.; flavour: all
-- `SE_NI void sem_nfill(float *o, const u32 *ctx, u32 nn, u32 cap)` — `src/seam_model.c:1265`; the draw's node blocks (above) into o: Halo's rows (cap) or sems_rows of the matrices, + the scale; flavour: all
-- `SE_NI u32 sem_nne(const float *b, const u32 *ctx, u32 nn, u32 cap)` — `src/seam_model.c:1280`; 0 = the stored blocks b are the draw's (same rows and scales), without writing anything; flavour: all
-- `SE_NI void sem_slog(u32 why, const u8 *part, const u8 *shader)` — `src/seam_model.c:1301`; ; flavour: (defined(TELEM))
-- `SE_NI void sb_bjoin(u32 gpub, u32 oav, u32 lv)` — `src/seam_model.c:1434`; the BSP stage joins (bn: 1 = GPU-bound - interleaved by key; 0 = CPU-bound - only after the objects, at the level lv); flavour: all
-- `SE_NI void sb_frame(void)` — `src/seam_model.c:1440`; ; flavour: all
-- `SE_NI u32 sb_obj(u32 sz, u32 pen, u32 dcl)` — `src/seam_model.c:1567`; ; flavour: all
-- `SE_NI u32 sem_shk(const u8 *shader, u32 fl, u32 *am)` — `src/seam_model.c:1601`; ~0 transparent: not checked); 1 alpha (logged), 2 a transparent pass of a type that has none, 3 the base map's pixels not resident; flavour: all
-- `SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)` — `src/seam_model.c:1614`; ; flavour: all
-- `void seam_rec_part(const u32 *ctx, const u8 *part, const u8 *shader)` — `src/seam_model.c:1715`; ; flavour: all
-- `void seam_rec_tr(const u32 *ctx, const u8 *part44, const u8 *shader, u32 w)` — `src/seam_model.c:1728`; first-person models only (render_model's other users: never); flavour: all
-- `void seam_rec_fp(const u32 *ctx, const u8 *part, const u8 *shader, u32 src)` — `src/seam_model.c:1741`; weapon, 2 the arms; flavour: all
-- `SE_NI void rk_frame(u32 rest, u32 hook, u32 gather, u32 select)` — `src/seam_model.c:1759`; seam_post's end (seam.c): this frame's causes -> the sums / maxima; rest = the hook's us minus the BSP gather / select (incl. recording); flavour: (defined(TELEM))
-- `SE_NI u32 sem_lfit(u32 n)` — `src/seam_model.c:1814`; ; flavour: all
-- `SE_NI void sem_lfree(void)` — `src/seam_model.c:1824`; ; flavour: all
-- `SE_AI u32 sem_oc(const struct se_fr *f, const u8 *vd, u32 id, u32 stamp, se_v4 *c)` — `src/seam_model.c:1839`; ; flavour: all
-- `SE_NI u32 sem_lvl(float px)` — `src/seam_model.c:1860`; ; flavour: all
-- `SE_NI void sem_lod(const struct sem_part *cp, float r, u32 key)` — `src/seam_model.c:1861`; ; flavour: all
-- `SE_NI u32 sem_tclook(const struct sem_part *p, const struct se_fr *f, u32 node, u32 objh, u32 fl, u32 lq, u32 cnt, struct sem_tc **out)` — `src/seam_model.c:1901`; 0 = the full pass, 1 = the full pass recording a list into *out, 2 = the list of *out; flavour: all
-- `SE_NI void sem_cpass(const struct sem_f *F, float *fs, u8 *fx, const struct sem_c *c, const struct sem_c *he, const float *cam, const float *sp, float mu)` — `src/seam_model.c:2000`; a node's clusters against the eye: the mixed ones' face distances are computed, the others' filled with +-1e30 (HFACE); flavour: all
-- `SE_NI float sem_fdx(const struct sem_f *f, const float *cam)` — `src/seam_model.c:2011`; a kept edge's face distances that are an all-front cluster's fill: computed now (the bias class); flavour: all
-- `SE_NI u32 sem_cvis(const struct se_fr *f, const struct sem_c *c, const float *sp)` — `src/seam_model.c:2013`; 0 = the cluster's sphere is outside the frustum; flavour: all
-- `SE_HOT SE_NI void sem_select(const struct sem_part *p, const struct se_fr *f, const u8 *vd, u32 node, struct sem_tc *tc, u32 mode)` — `src/seam_model.c:2023`; line; the vertex prefetch is gone - only the kept edges read a vertex). mode / tc: the test-list cache above.; flavour: all
-- `SE_AI float sem_len3(const float *r)` — `src/seam_model.c:2094`; ; flavour: all
-- `SE_NI u32 sem_vis(const struct se_fr *f, const float *s)` — `src/seam_model.c:2099`; exactly on the cull boundary may decide the other way - edges there are outside the frustum / under the size threshold anyway); flavour: all
-- `SE_NI u32 sem_compose(struct se_fr *f, const struct se_fr *world, const float *m, u32 full)` — `src/seam_model.c:2122`; is another one than f was last composed from (full: sem_draw); flavour: all
-- `static inline u32 se_rdpmc(u32 n)` — `src/seam_model.c:2163`; ; flavour: (defined(TELEM))
-- `SE_AI void sem_pmadd(u32 i, u32 d)` — `src/seam_model.c:2164`; ; flavour: (defined(TELEM))
-- `SE_NI void sem_pmframe(void)` — `src/seam_model.c:2167`; ; flavour: (defined(TELEM))
-- `SE_NI void seh_begin(void)` — `src/seam_model.c:2211`; ; flavour: (defined(TELEM))
-- `SE_NI void seh_seg(u32 kind, u32 cyc, u32 put0)` — `src/seam_model.c:2212`; ; flavour: (defined(TELEM))
-- `SE_NI void seh_bump(u32 h, u32 us)` — `src/seam_model.c:2221`; ; flavour: (defined(TELEM))
-- `SE_NI void seh_end(u32 us, u32 uk, u32 tus)` — `src/seam_model.c:2222`; ; flavour: (defined(TELEM))
-- `SE_AI void sem_w3(const float *m, const float *p, float *o)` — `src/seam_model.c:2252`; node as before; first-person records always are (their own rows).; flavour: all
-- `SE_NI u32 sem_bflush(const struct se_fr *world, u32 cap)` — `src/seam_model.c:2257`; ; flavour: all
-- `SE_NI u32 sem_rd32(const u8 *p, u32 n)` — `src/seam_model.c:2275`; ; flavour: (defined(TELEM))
-- `SE_NI void sem_vbprobe(void)` — `src/seam_model.c:2281`; ; flavour: (defined(TELEM))
-- `SEMK_CO void sem_psched(const struct se_fr *f, u8 *ord)` — `src/seam_model.c:2310`; ; flavour: all
-- `SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)` — `src/seam_model.c:2342`; (seam_skin.c); first-person records (either kind) with their own rows. The program switches only between kinds.; flavour: all
+- `void sem_symbols(void)` — `src/seam_model.c:133`; Stable assembly aliases: the overlay never duplicates enum byte offsets.; flavour: all
+- `SE_NI u32 rk_in(u32 c)` — `src/seam_model.c:180`; ; flavour: (defined(TELEM))
+- `SE_NI void rk_out(u32 o)` — `src/seam_model.c:181`; ; flavour: (defined(TELEM))
+- `void GC_STD c36_hook(s32 reg, const float *v, u32 n)` — `src/seam_model.c:293`; ; flavour: all
+- `SE_AI u32 sem_pfls(const struct sem_part *p)` — `src/seam_model.c:330`; ; flavour: (defined(TELEM))
+- `SE_NI u32 sem_abusy(void)` — `src/seam_model.c:362`; ; flavour: all
+- `SE_AI u32 sem_paused(void)` — `src/seam_model.c:363`; ; flavour: all
+- `SE_AI u32 sem_any(void)` — `src/seam_model.c:367`; ; flavour: all
+- `SE_NI u32 sem_pcap(void)` — `src/seam_model.c:372`; ; flavour: (defined(TELEM))
+- `SE_NI u32 sem_pcap(void)` — `src/seam_model.c:374`; ; flavour: (!(defined(TELEM)))
+- `SE_AI u32 sem_o_f(u32 kind, u32 nn)` — `src/seam_model.c:377`; payload offsets / size from the counts (kind 0 rigid: nn node slots; 1 skinned: nn batches); flavour: all
+- `SE_AI u32 sem_o_e(u32 kind, u32 nn, u32 nf)` — `src/seam_model.c:378`; ; flavour: all
+- `SE_AI u32 sem_o_l(u32 kind, u32 nn, u32 nf, u32 ne)` — `src/seam_model.c:379`; ; flavour: all
+- `SE_AI u32 sem_o_v(u32 kind, u32 nn, u32 nf, u32 ne)` — `src/seam_model.c:387`; ; flavour: all
+- `SE_AI u32 sem_o_c(u32 kind, u32 nn, u32 nf, u32 ne, u32 nv)` — `src/seam_model.c:416`; ; flavour: all
+- `SE_AI u32 sem_pbytes(u32 kind, u32 nn, u32 nf, u32 ne, u32 nv, u32 ncl)` — `src/seam_model.c:417`; ; flavour: all
+- `SE_AI u16 *sem_cs(const struct sem_part *p)` — `src/seam_model.c:418`; ; flavour: all
+- `SE_AI struct sem_c *sem_ca(const struct sem_part *p)` — `src/seam_model.c:419`; ; flavour: all
+- `SE_AI u16 *sem_er(const struct sem_part *p)` — `src/seam_model.c:420`; ; flavour: all
+- `SE_AI u16 *sem_fr(const struct sem_part *p)` — `src/seam_model.c:421`; ; flavour: all
+- `SE_AI u8 *sem_bn(const struct sem_part *p)` — `src/seam_model.c:422`; ; flavour: all
+- `SE_AI struct sem_f *sem_fa(const struct sem_part *p)` — `src/seam_model.c:423`; ; flavour: all
+- `SE_AI struct sem_e *sem_ea(const struct sem_part *p)` — `src/seam_model.c:424`; ; flavour: all
+- `SE_AI float *sem_sp(const struct sem_part *p)` — `src/seam_model.c:425`; ; flavour: all
+- `SE_AI u32 *sem_op(const struct sem_part *p)` — `src/seam_model.c:426`; ; flavour: all
+- `SE_AI u8 *sem_el(const struct sem_part *p)` — `src/seam_model.c:427`; ; flavour: all
+- `SE_AI u8 *sem_vp(const struct sem_part *p)` — `src/seam_model.c:428`; ; flavour: all
+- `SE_AI float sem_fd(const struct sem_f *f, const float *c)` — `src/seam_model.c:440`; the signed distance of c (the camera in the face's node space) to the face's plane; flavour: all
+- `SE_HOT SE_NI void sem_fpass(const struct sem_f *f, u32 lo, u32 hi, const float *c, float *fs)` — `src/seam_model.c:445`; faces lo .. hi - 1 against one camera: their distances into fs[lo ..]; flavour: all
+- `SE_NI u32 sem_fsfit(u32 nf)` — `src/seam_model.c:455`; with the line lists); flavour: all
+- `SE_NI void sem_charge(void)` — `src/seam_model.c:464`; ; flavour: all
+- `SE_NI void sem_move32(u32 *d, const u32 *s, u32 n)` — `src/seam_model.c:480`; ; flavour: all
+- `SE_NI void sem_bfree(u32 k)` — `src/seam_model.c:482`; block k back to the kernel when nothing lives in it (the next block may need another size); flavour: all
+- `SE_NI void sem_compact(u32 k)` — `src/seam_model.c:505`; ; flavour: all
+- `SE_NI u32 sem_evict_age(u32 minage)` — `src/seam_model.c:522`; (all recorded this / the previous frame, or the writer's part); flavour: all
+- `SE_NI u32 sem_evict(void)` — `src/seam_model.c:551`; ; flavour: all
+- `SE_NI void sem_trim(void)` — `src/seam_model.c:554`; it, then the emptiest block is drained into the other blocks' free space and returned to the kernel; flavour: all
+- `SE_NI u32 sem_hfit(u32 k, u32 t, u32 take)` — `src/seam_model.c:577`; S-HYB draws - when compaction of a wc block is not (the fence). Reads only the chunk heads (a few per <span title="65536 bytes">64 KB</span> block). 0 = none.; flavour: all
+- `SE_AI u32 sem_cfits(u32 t)` — `src/seam_model.c:602`; ; flavour: all
+- `SE_NI u32 sem_room(u32 n)` — `src/seam_model.c:609`; Room before computing a table, with the existing per-frame eviction limit.; flavour: all
+- `SE_NI void sem_reset(void)` — `src/seam_model.c:649`; ; flavour: all
+- `SE_NI const u8 *sem_amel(const u8 *sh)` — `src/seam_model.c:706`; the base map of a type-4 shader when its alpha can be sampled on the CPU (2D, power-of-two, DXT1 / 3 / 5 or a swizzled alpha format), else 0; flavour: all
+- `SE_NI u32 sem_asetup(const u8 *sh, struct sem_as *a)` — `src/seam_model.c:717`; the sampler of the base map (pixels resident now), 0 = not now; flavour: all
+- `SE_NI u32 sem_texel(const struct sem_as *a, u32 x, u32 y)` — `src/seam_model.c:742`; ; flavour: all
+- `SE_NI u32 sem_aedge(const struct sem_as *a, const u8 *vd, u32 x, u32 y)` — `src/seam_model.c:766`; SEM_AF when a sample along the face edge x-y (original vertices: their own UVs) fails the alpha test; flavour: all
+- `SE_NI void sem_afin(struct sem_re *raw, u32 ne)` — `src/seam_model.c:781`; ; flavour: all
+- `SE_NI u32 sem_fw(const struct sem_re *e, const struct sem_rf *rf)` — `src/seam_model.c:800`; the stored edge word of a raw edge (its faces' stored indices); flavour: all
+- `SE_NI void sem_cvx(struct sem_re *e, u32 ne, const struct sem_rf *rf, const u8 *vd)` — `src/seam_model.c:812`; ; flavour: all
+- `SE_NI void sem_elen(struct sem_part *p, const u8 *vd)` — `src/seam_model.c:823`; a new table's edge lengths (length LOD: el[i] = 255 x length / emax) from the bind positions; flavour: all
+- `SE_NI void sem_ebox(const struct sem_e *e, u32 n, const u8 *vd, float *o)` — `src/seam_model.c:839`; the sphere (centre, radius; node space) around the box of n edges' ends; no edge: r -1; flavour: all
+- `SE_NI void sem_sph(struct sem_part *p, const u8 *vd)` — `src/seam_model.c:851`; a new rigid table's node spheres (node space) of the nodes' kept edge endpoints (no edges: r -1, never drawn anyway); flavour: all
+- `SE_NI u32 sem_ckey(const float *n, const float *v, const float *lo, const float *sc)` — `src/seam_model.c:858`; box (4 bits per axis; lo, sc = 15.999 / the box's sides); flavour: all
+- `SE_NI void sem_bqoffer(struct sem_part *p, const struct sem_rec *r)` — `src/seam_model.c:1046`; the part of the draw being recorded needs a table and did not get one now: into the frame's best SEM_BQN by priority; flavour: all
+- `SE_NI u32 sem_bcap(void)` — `src/seam_model.c:1059`; paused frames can precompute up to one 30 Hz frame. Over-cap parts are admitted by age only (sem_aged); no first-arrival or map-grace exemption.; flavour: all
+- `SE_AI u32 sem_best(const struct sem_rec *r)` — `src/seam_model.c:1064`; ; flavour: all
+- `SE_AI u32 sem_aged(const struct sem_part *p)` — `src/seam_model.c:1077`; ; flavour: all
+- `SE_NI void sem_wmark(struct sem_part *p)` — `src/seam_model.c:1086`; ; flavour: all
+- `SE_NI u32 sem_bok(const struct sem_rec *r, u32 final)` — `src/seam_model.c:1094`; ; flavour: all
+- `SE_NI struct sem_part *sem_find(const struct sem_rec *r, u32 final)` — `src/seam_model.c:1104`; ; flavour: all
+- `SE_NI void sem_bqrun(void)` — `src/seam_model.c:1192`; this frame gets its table (it is drawn now). Offers left over = a backlog: the next frame defers everything to here.; flavour: all
+- `SE_NI void se_model_begin(void)` — `src/seam_model.c:1210`; ; flavour: all
+- `SE_AI u32 sem_ncap(const u32 *ctx, u32 nn)` — `src/seam_model.c:1259`; mirror / ctx+0x84 1 / 2 paths) or whose upload was not the last one converts its matrices instead.; flavour: all
+- `SE_NI void sem_nfill(float *o, const u32 *ctx, u32 nn, u32 cap)` — `src/seam_model.c:1264`; the draw's node blocks (above) into o: Halo's rows (cap) or sems_rows of the matrices, + the scale; flavour: all
+- `SE_NI u32 sem_nne(const float *b, const u32 *ctx, u32 nn, u32 cap)` — `src/seam_model.c:1279`; 0 = the stored blocks b are the draw's (same rows and scales), without writing anything; flavour: all
+- `SE_NI void sem_slog(u32 why, const u8 *part, const u8 *shader)` — `src/seam_model.c:1300`; ; flavour: (defined(TELEM))
+- `SE_NI void sb_bjoin(u32 gpub, u32 oav, u32 lv)` — `src/seam_model.c:1433`; the BSP stage joins (bn: 1 = GPU-bound - interleaved by key; 0 = CPU-bound - only after the objects, at the level lv); flavour: all
+- `SE_NI void sb_frame(void)` — `src/seam_model.c:1439`; ; flavour: all
+- `SE_NI u32 sb_obj(u32 sz, u32 pen, u32 dcl)` — `src/seam_model.c:1566`; ; flavour: all
+- `SE_NI u32 sem_shk(const u8 *shader, u32 fl, u32 *am)` — `src/seam_model.c:1600`; ~0 transparent: not checked); 1 alpha (logged), 2 a transparent pass of a type that has none, 3 the base map's pixels not resident; flavour: all
+- `SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)` — `src/seam_model.c:1613`; ; flavour: all
+- `void seam_rec_part(const u32 *ctx, const u8 *part, const u8 *shader)` — `src/seam_model.c:1714`; ; flavour: all
+- `void seam_rec_tr(const u32 *ctx, const u8 *part44, const u8 *shader, u32 w)` — `src/seam_model.c:1727`; first-person models only (render_model's other users: never); flavour: all
+- `void seam_rec_fp(const u32 *ctx, const u8 *part, const u8 *shader, u32 src)` — `src/seam_model.c:1740`; weapon, 2 the arms; flavour: all
+- `SE_NI void rk_frame(u32 rest, u32 hook, u32 gather, u32 select)` — `src/seam_model.c:1758`; seam_post's end (seam.c): this frame's causes -> the sums / maxima; rest = the hook's us minus the BSP gather / select (incl. recording); flavour: (defined(TELEM))
+- `SE_NI u32 sem_lfit(u32 n)` — `src/seam_model.c:1813`; ; flavour: all
+- `SE_NI void sem_lfree(void)` — `src/seam_model.c:1823`; ; flavour: all
+- `SE_AI u32 sem_oc(const struct se_fr *f, const u8 *vd, u32 id, u32 stamp, se_v4 *c)` — `src/seam_model.c:1838`; ; flavour: all
+- `SE_NI u32 sem_lvl(float px)` — `src/seam_model.c:1859`; ; flavour: all
+- `SE_NI void sem_lod(const struct sem_part *cp, float r, u32 key)` — `src/seam_model.c:1860`; ; flavour: all
+- `SE_NI u32 sem_tclook(const struct sem_part *p, const struct se_fr *f, u32 node, u32 objh, u32 fl, u32 lq, u32 cnt, struct sem_tc **out)` — `src/seam_model.c:1900`; 0 = the full pass, 1 = the full pass recording a list into *out, 2 = the list of *out; flavour: all
+- `SE_NI void sem_cpass(const struct sem_f *F, float *fs, u8 *fx, const struct sem_c *c, const struct sem_c *he, const float *cam, const float *sp, float mu)` — `src/seam_model.c:1999`; a node's clusters against the eye: the mixed ones' face distances are computed, the others' filled with +-1e30 (HFACE); flavour: all
+- `SE_NI float sem_fdx(const struct sem_f *f, const float *cam)` — `src/seam_model.c:2010`; a kept edge's face distances that are an all-front cluster's fill: computed now (the bias class); flavour: all
+- `SE_NI u32 sem_cvis(const struct se_fr *f, const struct sem_c *c, const float *sp)` — `src/seam_model.c:2012`; 0 = the cluster's sphere is outside the frustum; flavour: all
+- `SE_HOT SE_NI void sem_select(const struct sem_part *p, const struct se_fr *f, const u8 *vd, u32 node, struct sem_tc *tc, u32 mode)` — `src/seam_model.c:2022`; line; the vertex prefetch is gone - only the kept edges read a vertex). mode / tc: the test-list cache above.; flavour: all
+- `SE_AI float sem_len3(const float *r)` — `src/seam_model.c:2093`; ; flavour: all
+- `SE_NI u32 sem_vis(const struct se_fr *f, const float *s)` — `src/seam_model.c:2098`; exactly on the cull boundary may decide the other way - edges there are outside the frustum / under the size threshold anyway); flavour: all
+- `SE_NI u32 sem_compose(struct se_fr *f, const struct se_fr *world, const float *m, u32 full)` — `src/seam_model.c:2121`; is another one than f was last composed from (full: sem_draw); flavour: all
+- `static inline u32 se_rdpmc(u32 n)` — `src/seam_model.c:2162`; ; flavour: (defined(TELEM))
+- `SE_AI void sem_pmadd(u32 i, u32 d)` — `src/seam_model.c:2163`; ; flavour: (defined(TELEM))
+- `SE_NI void sem_pmframe(void)` — `src/seam_model.c:2166`; ; flavour: (defined(TELEM))
+- `SE_NI void seh_begin(void)` — `src/seam_model.c:2210`; ; flavour: (defined(TELEM))
+- `SE_NI void seh_seg(u32 kind, u32 cyc, u32 put0)` — `src/seam_model.c:2211`; ; flavour: (defined(TELEM))
+- `SE_NI void seh_bump(u32 h, u32 us)` — `src/seam_model.c:2220`; ; flavour: (defined(TELEM))
+- `SE_NI void seh_end(u32 us, u32 uk, u32 tus)` — `src/seam_model.c:2221`; ; flavour: (defined(TELEM))
+- `SE_AI void sem_w3(const float *m, const float *p, float *o)` — `src/seam_model.c:2251`; node as before; first-person records always are (their own rows).; flavour: all
+- `SE_NI u32 sem_bflush(const struct se_fr *world, u32 cap)` — `src/seam_model.c:2256`; ; flavour: all
+- `SE_NI u32 sem_rd32(const u8 *p, u32 n)` — `src/seam_model.c:2274`; ; flavour: (defined(TELEM))
+- `SE_NI void sem_vbprobe(void)` — `src/seam_model.c:2280`; ; flavour: (defined(TELEM))
+- `SEMK_CO void sem_psched(const struct se_fr *f, u8 *ord)` — `src/seam_model.c:2309`; ; flavour: all
+- `SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)` — `src/seam_model.c:2341`; (seam_skin.c); first-person records (either kind) with their own rows. The program switches only between kinds.; flavour: all
 - `static void sem_wbad(const struct sem_part *p)` — `src/seam_model_cache.c:60`; ; flavour: all
 - `SE_NI u32 sem_age(const char *leaf, u32 touch)` — `src/seam_model_cache.c:62`; ; flavour: all
 - `SE_NI u32 sem_path(const char *leaf)` — `src/seam_model_cache.c:72`; ; flavour: all
@@ -1201,19 +1201,19 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 
 - identical small body hash 127dcc4f85a0: `maxf` (src/hal/fmath.h:7), `sc_max` (src/seam_ctr.c:255)
 - identical small body hash 8c499f955c32: `minf` (src/hal/fmath.h:6), `sc_min` (src/seam_ctr.c:254)
-- normalized name stem : `fabsf_` (src/occ.c:153), `c36_hook` (src/seam_model.c:294)
+- normalized name stem : `fabsf_` (src/occ.c:153), `c36_hook` (src/seam_model.c:293)
 - normalized name stem acc: `nm_acc` (src/dev/telem.c:1546), `tu_acc` (src/dev/telem.c:1560)
 - normalized name stem account: `m64_account` (src/dev/mem64.c:122), `ss_account` (src/shotfs.c:111)
 - normalized name stem age: `cv_age` (src/dev/cv0.c:230), `sem_age` (src/seam_model_cache.c:62)
-- normalized name stem alloc: `hy_alloc` (src/dev/occ_hyb.c:256), `dch_alloc` (src/occ_scenery.c:396), `sem_alloc` (src/seam_model.c:473), `tkd_alloc` (src/tick.c:129)
+- normalized name stem alloc: `hy_alloc` (src/dev/occ_hyb.c:256), `dch_alloc` (src/occ_scenery.c:396), `sem_alloc` (src/seam_model.c:472), `tkd_alloc` (src/tick.c:129)
 - normalized name stem arm: `bu_arm` (src/dev/burst.c:150), `hg_arm` (src/dev/hang.c:117)
 - normalized name stem bc: `b8_bc` (src/occ_tests.c:78), `sc_bc` (src/seam_ctr.c:344)
-- normalized name stem begin: `gown_begin` (src/gpu_own.c:130), `push_begin` (src/gpu_push.c:44), `gspan_begin` (src/gpu_span.c:55), `dev_begin` (src/helpers.h:30), `ip_begin` (src/interp.c:365), `sc_begin` (src/seam_ctr.c:475), `seh_begin` (src/seam_model.c:2211)
+- normalized name stem begin: `gown_begin` (src/gpu_own.c:130), `push_begin` (src/gpu_push.c:44), `gspan_begin` (src/gpu_span.c:55), `dev_begin` (src/helpers.h:30), `ip_begin` (src/interp.c:365), `sc_begin` (src/seam_ctr.c:475), `seh_begin` (src/seam_model.c:2210)
 - normalized name stem bind: `arena_bind` (src/gpu_arena.c:582), `rt_bind` (src/hal/rt.c:43)
 - normalized name stem boot: `hg_boot` (src/dev/hang.c:128), `m64_boot` (src/dev/mem64.c:352), `ss_boot` (src/shotfs.c:79)
 - normalized name stem box: `range_box` (src/occ_level.c:239), `box8` (src/occ_tests.c:91), `sdb_box` (src/seam_hyb.c:614)
-- normalized name stem build: `mm_build` (src/gpu_arena.c:334), `sc_build` (src/seam_ctr.c:371), `semh_build` (src/seam_hyb.c:166), `semk_build` (src/seam_hyb.c:352), `sem_build` (src/seam_model.c:908), `sems_build` (src/seam_skin.c:106)
-- normalized name stem bump: `gown_bump` (src/gpu_own.c:123), `seh_bump` (src/seam_model.c:2221)
+- normalized name stem build: `mm_build` (src/gpu_arena.c:334), `sc_build` (src/seam_ctr.c:371), `semh_build` (src/seam_hyb.c:166), `semk_build` (src/seam_hyb.c:352), `sem_build` (src/seam_model.c:907), `sems_build` (src/seam_skin.c:106)
+- normalized name stem bump: `gown_bump` (src/gpu_own.c:123), `seh_bump` (src/seam_model.c:2220)
 - normalized name stem cams: `ip_cams` (src/interp.c:334), `tkg_cams` (src/tick.c:183)
 - normalized name stem cat: `str_cat` (src/helpers.h:137), `ss_cat` (src/shotfs.c:51)
 - normalized name stem check: `prof_check` (src/dev/prof.c:88), `t163_check` (src/dev/trap163.c:98), `mm_check` (src/gpu_arena.c:376)
@@ -1229,21 +1229,21 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem cut: `t0d_cut` (src/dev/t0d.c:181), `semh_cut` (src/seam_hyb.c:277)
 - normalized name stem dec: `bu_dec` (src/dev/burst.c:291), `ss_dec4` (src/shotfs.c:52)
 - normalized name stem dims: `rt_dims` (src/hal/rt.c:6), `sc_dims` (src/seam_ctr.c:269)
-- normalized name stem draw: `mm_draw` (src/gpu_arena.c:356), `gquad_draw` (src/gpu_quad.c:36), `occ_draw` (src/occ_draw.c:95), `se_draw` (src/seam.c:1316), `sc_draw` (src/seam_ctr.c:550), `semk_draw` (src/seam_hyb.c:429), `sem_draw` (src/seam_model.c:2342), `sems_draw` (src/seam_skin.c:435)
+- normalized name stem draw: `mm_draw` (src/gpu_arena.c:356), `gquad_draw` (src/gpu_quad.c:36), `occ_draw` (src/occ_draw.c:95), `se_draw` (src/seam.c:1316), `sc_draw` (src/seam_ctr.c:550), `semk_draw` (src/seam_hyb.c:429), `sem_draw` (src/seam_model.c:2341), `sems_draw` (src/seam_skin.c:435)
 - normalized name stem drop: `fz_drop` (src/fsx.c:289), `semh_drop` (src/seam_hyb.c:65)
 - normalized name stem edge: `se_edge` (src/seam.c:726), `sep_edge` (src/seam_p2.c:55)
-- normalized name stem el: `semh_el` (src/seam_hyb.c:62), `sem_el` (src/seam_model.c:428)
+- normalized name stem el: `semh_el` (src/seam_hyb.c:62), `sem_el` (src/seam_model.c:427)
 - normalized name stem emit: `push_emit` (src/gpu_push.c:56), `semh_emit` (src/seam_hyb.c:96)
-- normalized name stem end: `bu_end` (src/dev/burst.c:142), `bg_end` (src/dev/hang.c:171), `gown_end` (src/gpu_own.c:145), `push_end` (src/gpu_push.c:59), `gspan_end` (src/gpu_span.c:56), `dev_end` (src/helpers.h:36), `ip_end` (src/interp.c:476), `sls_end` (src/seam_ls.c:77), `seh_end` (src/seam_model.c:2222)
+- normalized name stem end: `bu_end` (src/dev/burst.c:142), `bg_end` (src/dev/hang.c:171), `gown_end` (src/gpu_own.c:145), `push_end` (src/gpu_push.c:59), `gspan_end` (src/gpu_span.c:56), `dev_end` (src/helpers.h:36), `ip_end` (src/interp.c:476), `sls_end` (src/seam_ls.c:77), `seh_end` (src/seam_model.c:2221)
 - normalized name stem enter: `cv_enter` (src/dev/cv0.c:98), `fr_enter` (src/dev/fr.c:19)
 - normalized name stem exact: `tri_exact` (src/occ_cull.c:82), `sems_exact` (src/seam_skin.c:326)
 - normalized name stem fail: `m64_fail` (src/dev/mem64.c:132), `ss_fail` (src/shotfs.c:253)
 - normalized name stem fence: `t0d_fence` (src/dev/t0d.c:249), `se_fence` (src/seam.c:580)
 - normalized name stem fill: `gocc_fill` (src/dev/gocc.c:261), `hs_fill` (src/dev/occ_hyb.c:106), `sep_fill` (src/seam_p2.c:65)
-- normalized name stem find: `fz_find` (src/fsx.c:288), `semh_find` (src/seam_hyb.c:232), `sem_find` (src/seam_model.c:1105)
+- normalized name stem find: `fz_find` (src/fsx.c:288), `semh_find` (src/seam_hyb.c:232), `sem_find` (src/seam_model.c:1104)
 - normalized name stem fopen: `tl_fopen` (src/dev/telem.c:611), `tl_fopen2` (src/dev/telem.c:612)
 - normalized name stem fp: `range_fp` (src/occ_level.c:150), `nmx_fp` (src/tick.c:68)
-- normalized name stem frame: `burst_frame` (src/dev/burst.c:471), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:318), `fr_frame` (src/dev/fr.c:67), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1445), `fa_frame` (src/fa.c:225), `gu_frame` (src/gov.c:691), `gf_frame` (src/gov.c:1118), `gov_frame` (src/gov.c:1145), `gov_frame` (src/gov.c:1487), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `dev_frame` (src/helpers.h:60), `occ_frame` (src/occ.c:209), `pt_frame` (src/playtest/playtest.c:20), `seam_frame` (src/seam.c:2406), `semh_frame` (src/seam_hyb.c:509), `sb_frame` (src/seam_model.c:1440), `rk_frame` (src/seam_model.c:1759), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:73)
+- normalized name stem frame: `burst_frame` (src/dev/burst.c:471), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:318), `fr_frame` (src/dev/fr.c:67), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1445), `fa_frame` (src/fa.c:225), `gu_frame` (src/gov.c:691), `gf_frame` (src/gov.c:1118), `gov_frame` (src/gov.c:1145), `gov_frame` (src/gov.c:1487), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `dev_frame` (src/helpers.h:60), `occ_frame` (src/occ.c:209), `pt_frame` (src/playtest/playtest.c:20), `seam_frame` (src/seam.c:2406), `semh_frame` (src/seam_hyb.c:509), `sb_frame` (src/seam_model.c:1439), `rk_frame` (src/seam_model.c:1758), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:73)
 - normalized name stem frame_read: `gocc_frame_read` (src/dev/gocc.c:79), `gocc_frame_read2` (src/dev/gocc.c:171)
 - normalized name stem free: `pbj_free` (src/occ_pbj.c:97), `se_free` (src/seam.c:536)
 - normalized name stem fsave: `tl_fsave` (src/dev/telem.c:1161), `sc_fsave` (src/seam_ctr.c:911)
@@ -1262,24 +1262,24 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem key: `ea_key` (src/dev/ea_skin.c:75), `bg_key` (src/dev/hang.c:59), `vt_key` (src/occ_tests.c:18), `se_key` (src/seam.c:1995), `sls_key` (src/seam_ls.c:42)
 - normalized name stem kick: `gocc_kick` (src/dev/gocc.c:34), `push_kick` (src/gpu_push.c:94)
 - normalized name stem landed: `t0d_landed` (src/dev/t0d.c:259), `gown_landed` (src/gpu_own.c:166)
-- normalized name stem len: `fx_len` (src/fsx.c:68), `sem_len3` (src/seam_model.c:2094)
+- normalized name stem len: `fx_len` (src/fsx.c:68), `sem_len3` (src/seam_model.c:2093)
 - normalized name stem lines: `se_lines` (src/seam.c:1350), `sc_lines` (src/seam_ctr.c:1031)
 - normalized name stem load: `fr_load` (src/dev/fr.c:258), `t163_load` (src/dev/trap163.c:124), `sem_load` (src/seam_model_cache.c:214)
 - normalized name stem mark: `cv0_mark` (src/dev/cv0.c:246), `mm_mark` (src/gpu_arena.c:422), `gspan_mark` (src/gpu_span.c:46), `vt_mark` (src/occ_tests.c:27), `sls_mark` (src/seam_ls.c:63)
 - normalized name stem max: `b8_max` (src/occ_tests.c:85), `sc_max` (src/seam_ctr.c:255)
 - normalized name stem min: `gf_min` (src/gov.c:982), `b8_min` (src/occ_tests.c:79), `sc_min` (src/seam_ctr.c:254)
 - normalized name stem name: `bu_name` (src/dev/burst.c:320), `se_name` (src/seam.c:1773), `sem_name` (src/seam_model_cache.c:76)
-- normalized name stem node: `ip_node` (src/interp.c:232), `semh_node` (src/seam_hyb.c:299), `sem_node` (src/seam_model.c:668)
+- normalized name stem node: `ip_node` (src/interp.c:232), `semh_node` (src/seam_hyb.c:299), `sem_node` (src/seam_model.c:667)
 - normalized name stem nodes: `ip_nodes` (src/interp.c:82), `nmx_nodes` (src/tick.c:47)
-- normalized name stem obj: `occ_obj` (src/occ_tests.c:124), `sb_obj` (src/seam_model.c:1567), `nmx_obj` (src/tick.c:28), `tkg_obj` (src/tick.c:139)
-- normalized name stem oc: `t0d_oc` (src/dev/t0d.c:345), `se_oc` (src/seam.c:966), `sem_oc` (src/seam_model.c:1839), `sems_oc` (src/seam_skin.c:279)
+- normalized name stem obj: `occ_obj` (src/occ_tests.c:124), `sb_obj` (src/seam_model.c:1566), `nmx_obj` (src/tick.c:28), `tkg_obj` (src/tick.c:139)
+- normalized name stem oc: `t0d_oc` (src/dev/t0d.c:345), `se_oc` (src/seam.c:966), `sem_oc` (src/seam_model.c:1838), `sems_oc` (src/seam_skin.c:279)
 - normalized name stem ok: `cv_ok` (src/dev/cv0.c:162), `pt_ok` (src/playtest/playtest.c:32)
 - normalized name stem open: `fx_open` (src/fsx.c:145), `ss_open` (src/shotfs.c:59)
 - normalized name stem p: `gr_p` (src/gov.c:599), `p10` (src/playtest/playtest.c:55), `pv3` (src/playtest/playtest.c:57)
 - normalized name stem part: `occ_part` (src/occ_objects.c:246), `part0` (src/occ_objects.c:267)
 - normalized name stem pc: `pc` (src/playtest/playtest.c:40), `sems_pc` (src/seam_skin.c:24)
 - normalized name stem pf: `pf` (src/playtest/playtest.c:45), `sem_pf` (src/seam_pf.c:156)
-- normalized name stem pfree: `se_pfree` (src/seam.c:530), `sem_pfree` (src/seam_model.c:500)
+- normalized name stem pfree: `se_pfree` (src/seam.c:530), `sem_pfree` (src/seam_model.c:499)
 - normalized name stem pick: `gv_pick` (src/gov.c:926), `pbj_pick` (src/occ_pbj.c:165), `ss_pick` (src/shotfs.c:246)
 - normalized name stem poll: `cv_poll` (src/dev/cv0.c:221), `tl_poll` (src/dev/telem.c:378), `sc_poll` (src/seam_ctr.c:417), `ss_poll` (src/shotfs.c:326)
 - normalized name stem post: `burst_post` (src/dev/burst.c:240), `ea_post` (src/dev/ea_skin.c:97), `gocc_post` (src/dev/gocc.c:128), `seam_post` (src/seam.c:2141), `sc_post` (src/seam_ctr.c:661), `sls_post` (src/seam_ls.c:68), `tkd_post` (src/tick.c:312), `nmx_post` (src/tick.c:375), `aip_post` (src/tick.c:419), `att_post` (src/tick.c:464), `obi_post` (src/tick.c:524)
@@ -1291,24 +1291,24 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem q: `sc_q` (src/seam_ctr.c:698), `semh_q` (src/seam_hyb.c:57)
 - normalized name stem query: `m64_query` (src/dev/mem64.c:69), `scis_query` (src/hal/scis.c:59)
 - normalized name stem rank: `shd_rank` (src/features/shadows.c:103), `lr_rank` (src/gov.c:1048)
-- normalized name stem rd: `fx_rd` (src/fsx.c:191), `rd32` (src/playtest/playtest.c:58), `sem_rd32` (src/seam_model.c:2275), `stk_rd32` (src/stock/stock.h:69), `stk_rd16` (src/stock/stock.h:70)
+- normalized name stem rd: `fx_rd` (src/fsx.c:191), `rd32` (src/playtest/playtest.c:58), `sem_rd32` (src/seam_model.c:2274), `stk_rd32` (src/stock/stock.h:69), `stk_rd16` (src/stock/stock.h:70)
 - normalized name stem rdraw: `shd_rdraw` (src/features/shadows.c:178), `shb_rdraw` (src/shd_batch.c:356)
 - normalized name stem rdtsc: `bu_rdtsc` (src/dev/burst.c:128), `rdtsc32` (src/helpers.h:6)
 - normalized name stem readable: `tl_readable` (src/dev/telem.c:490), `se_readable` (src/seam.c:1550)
 - normalized name stem rec: `cv_rec` (src/dev/cv0.c:168), `tl_rec` (src/dev/telem.c:290), `rec` (src/occ_raster.c:302)
-- normalized name stem record: `hs_record` (src/dev/occ_hyb.c:97), `sem_record` (src/seam_model.c:1614)
+- normalized name stem record: `hs_record` (src/dev/occ_hyb.c:97), `sem_record` (src/seam_model.c:1613)
 - normalized name stem rename: `tl_rename` (src/dev/telem.c:784), `fx_rename` (src/fsx.c:207)
 - normalized name stem report: `cv_report` (src/dev/cv0.c:181), `t0d_report` (src/dev/t0d.c:237), `gown_report` (src/gpu_own.c:174)
-- normalized name stem reset: `gov_reset` (src/gov.c:1502), `scis_reset` (src/hal/scis.c:47), `tv_reset` (src/occ_level.c:66), `rt_reset` (src/occ_raster.c:27), `sem_reset` (src/seam_model.c:650)
+- normalized name stem reset: `gov_reset` (src/gov.c:1502), `scis_reset` (src/hal/scis.c:47), `tv_reset` (src/occ_level.c:66), `rt_reset` (src/occ_raster.c:27), `sem_reset` (src/seam_model.c:649)
 - normalized name stem rm: `fx_rm` (src/fsx.c:214), `ss_rm` (src/shotfs.c:63)
-- normalized name stem room: `gov_room` (src/gov.c:451), `sem_room` (src/seam_model.c:610), `ss_room` (src/shotfs.c:231)
+- normalized name stem room: `gov_room` (src/gov.c:451), `sem_room` (src/seam_model.c:609), `ss_room` (src/shotfs.c:231)
 - normalized name stem ropen: `fz_ropen` (src/fsx.c:385), `sem_ropen` (src/seam_model_cache.c:196)
 - normalized name stem run: `gpass_run` (src/dev/gpu_pass.c:30), `sep_run` (src/seam_p2.c:115)
 - normalized name stem same: `scis_same` (src/hal/scis.c:11), `sc_same` (src/occ_scenery.c:46), `se_same` (src/seam.c:1999)
 - normalized name stem scan: `bu_scan` (src/dev/burst.c:398), `gown_scan` (src/gpu_own.c:472), `ss_scan` (src/shotfs.c:114)
 - normalized name stem scan_cb: `fz_scan_cb` (src/fsx.c:302), `sem_scan_cb` (src/seam_model_cache.c:87)
 - normalized name stem scene: `tl_scene` (src/dev/telem.c:833), `gr_scene` (src/gov.c:610)
-- normalized name stem select: `hy_select` (src/dev/occ_hyb.c:295), `se_select` (src/seam.c:1177), `sem_select` (src/seam_model.c:2023), `sems_select` (src/seam_skin.c:375)
+- normalized name stem select: `hy_select` (src/dev/occ_hyb.c:295), `se_select` (src/seam.c:1177), `sem_select` (src/seam_model.c:2022), `sems_select` (src/seam_skin.c:375)
 - normalized name stem send: `fr_send` (src/dev/fr.c:56), `tl_send` (src/dev/telem.c:267)
 - normalized name stem set: `hg_set` (src/dev/hang.c:101), `gr_set` (src/gov.c:654), `scis_set` (src/hal/scis.c:28), `ss_set` (src/shotfs.c:67)
 - normalized name stem setup: `proj_setup` (src/occ_draw.c:14), `shb_setup` (src/shd_batch.c:149)
@@ -1338,8 +1338,8 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem use: `hy_use` (src/dev/occ_hyb.c:220), `semh_use` (src/seam_hyb.c:266)
 - normalized name stem verify: `hyb_verify` (src/dev/occ_hyb.c:567), `ar_verify` (src/gpu_arena.c:573), `scis_verify` (src/hal/scis.c:80), `sem_verify` (src/seam_model_cache.c:146)
 - normalized name stem view: `gsurf_view` (src/gpu_surf.c:133), `proj_view` (src/hal/proj.c:6), `pj_view` (src/hal/proj_int.h:19), `view` (src/occ.c:157)
-- normalized name stem vp: `mm_vp` (src/gpu_arena.c:349), `sem_vp` (src/seam_model.c:429)
-- normalized name stem w: `sls_w` (src/seam_ls.c:44), `sem_w3` (src/seam_model.c:2252)
+- normalized name stem vp: `mm_vp` (src/gpu_arena.c:349), `sem_vp` (src/seam_model.c:428)
+- normalized name stem w: `sls_w` (src/seam_ls.c:44), `sem_w3` (src/seam_model.c:2251)
 - normalized name stem wbegin: `fz_wbegin` (src/fsx.c:408), `sem_wbegin` (src/seam_model_cache.c:99)
 - normalized name stem wend: `fz_wend` (src/fsx.c:443), `se_wend` (src/seam.c:1927), `sem_wend` (src/seam_model_cache.c:117)
 - normalized name stem window: `telem_window` (src/dev/telem.c:1506), `fa_window` (src/fa.c:259), `fc_window` (src/fctx.c:41), `mm_window` (src/gpu_arena.c:398)
