@@ -13,7 +13,7 @@ Release cave: <span title="30536 bytes">29.8 KB</span> (includes alignment).
 - `put_hex8_a` — put_hex8_a: writes an eight-digit hexadecimal value into an ASCII diagnostic string (src/asm/60_debug_tools.asm:996)
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
 - `put_str_w` — put_str_w: converts and appends an ASCII label to screen-space text (src/asm/60_debug_tools.asm:1567)
-- 244 more supporting routines; request `--card dev --routine NAME` for a contract.
+- 243 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
@@ -50,7 +50,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `g_slow_pm=1000` (src/dev/62_telem.asm:742)
+- `g_slow_pm=1000` (src/dev/62_telem.asm:743)
 - `cm_n_off=0 (C zero initialization)` (src/dev/camo.c:20)
 - `cm_n_on=0 (C zero initialization)` (src/dev/camo.c:20)
 - `cm_on=0 (C zero initialization)` (src/dev/camo.c:20)
@@ -73,7 +73,7 @@ More: [Module controls and context](../../../docs/modules/dev.md).
 - take_screenshot: 257 lines, 30 branches (threshold 120 lines / 20 branches)
 - stats_opts_line: 229 lines, 13 branches (threshold 120 lines / 20 branches)
 - stats_build: 196 lines, 17 branches (threshold 120 lines / 20 branches)
-- tl_poll: 105 lines, 72 branches (threshold 120 lines / 20 branches)
+- tl_poll: 105 lines, 73 branches (threshold 120 lines / 20 branches)
 - ini_extra_load: 186 lines, 39 branches (threshold 120 lines / 20 branches)
 - telem_frame: 59 lines, 38 branches (threshold 120 lines / 20 branches)
 - 19 buffers with unknown size
