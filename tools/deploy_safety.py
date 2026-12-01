@@ -5,9 +5,38 @@ Incident 11-29 14:25: a restore deployed builds/t215p.xbe as test.xbe, 7,168 B s
 console's boot guard (src/dev/hang.c) had no different fallback to fall back to, and the console looped."""
 import json
 import os
+import re
+import shutil
 import struct
 import subprocess
 import zlib
+
+WSL_DISTRO = 'Ubuntu-24.04'  # #123: the PC has no git.exe, only wsl.exe: the repo work runs in this distro on /mnt/c
+WIN_PATH = re.compile(r'([A-Za-z]):[\\/](.*)', re.S)
+WSL_PATH = re.compile(r'/mnt/([a-z])(?:/(.*))?', re.S)
+
+
+def to_wsl(p):
+    """C:\\a\\b -> /mnt/c/a/b; anything that is not a drive path (a ref name, /tmp/x, a relative path) is returned as it is"""
+    m = WIN_PATH.fullmatch(str(p))
+    return '/mnt/%s/%s' % (m.group(1).lower(), m.group(2).replace('\\', '/')) if m else str(p)
+
+
+def from_wsl(p):
+    """/mnt/c/a/b -> C:\\a\\b (the inverse of to_wsl); other paths are returned as they are"""
+    m = WSL_PATH.fullmatch(str(p))
+    return '%s:\\%s' % (m.group(1).upper(), (m.group(2) or '').replace('/', '\\')) if m else str(p)
+
+
+def git_argv(mod):
+    """#123/#146: (argv prefix, is_wsl), the one place that says how git is run. Native git when it is on PATH, else wsl.exe running git in WSL_DISTRO on the mirror as /mnt/c/... (the PC as it is)"""
+    g = shutil.which('git')
+    if g:
+        return [g, '-C', str(mod)], False
+    w = shutil.which('wsl.exe') or shutil.which('wsl')
+    if w:
+        return [w, '-d', WSL_DISTRO, '--exec', 'git', '-C', to_wsl(mod)], True       # --exec: every argument literal (`--` alone runs them through the shell: $HOME expands, `;` splits)
+    raise OSError('no git and no wsl.exe on PATH')
 
 
 def win_flags(extra=0):
@@ -116,7 +145,7 @@ def default_build_problem(tag, builds_dir, repo, dev_tag=None):
     c = meta.get('commit')
     if meta.get('dirty') or not isinstance(c, str) or len(c) < 7 or not all(x in '0123456789abcdef' for x in c):
         return 'builds/%s.json: a dirty tree or no commit: not a build of main' % tag
-    try: rc = subprocess.run(['git', 'merge-base', '--is-ancestor', c, 'origin/main'], cwd=repo, capture_output=True, timeout=20, creationflags=win_flags()).returncode
+    try: rc = subprocess.run(git_argv(repo)[0] + ['merge-base', '--is-ancestor', c, 'origin/main'], capture_output=True, timeout=50, creationflags=win_flags()).returncode   # 50 s: a cold WSL VM start (#123)
     except (OSError, subprocess.SubprocessError): return 'git cannot be run here: cannot tell that %s (commit %s) is on origin/main' % (tag, c[:8])
     if rc == 0: return None
     return '%s (commit %s) is %s: the default must be a fresh build of main, or the build installed as dev.xbe (%s)' % (
