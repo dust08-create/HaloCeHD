@@ -47,8 +47,7 @@ u32 g_nup[4], seam_mcoff;
 static u32 sem_nseq0, sem_cseq;               /* the upload sequence at this frame's se_model_begin; the previous record's captured upload (0: none) */
 /* the record's priority base is a function of its sphere, the FP / TR bits and the frame's window rows only: the parts of one
  * object (same sphere) compute it once. sem_pk = the last key (sphere words, FP | TR; [4] ~0: none this frame), sem_pbp = its priority
- * | 256 (the weighted branch: contrast + budget follow) | 512 (sem_bsmall), sem_pdd its squared distance (|row 0|^2 and |row 3|^2 of
- * se_rows once per key: were two se_dot3 pairs per record) */
+ * | 256 (the weighted branch: contrast + budget follow) | 512 (sem_bsmall), sem_pdd its squared distance (|row 0|^2 and |row 3|^2 of the window rows come from se_nw, set once per window in seam_frame_begin) */
 static u32 sem_pk[5], sem_pbp; static float sem_pdd;
 SE_NI void sems_rows(const float *m, float *o);
 static u32 sem_slot, sem_frame_no, sem_lists, sem_rec_cycles;
