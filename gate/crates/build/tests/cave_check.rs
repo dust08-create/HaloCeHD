@@ -59,3 +59,17 @@ fn an_overflow_fails_with_the_bytes_and_the_fix() {
     assert!(text.contains("grow the cave in flavour.rs"), "{text}");
     assert!(text.contains("D-arch-13"), "{text}");
 }
+
+/// `--study` alone is no flavour (the study build is telem + study): the check and the image build both refuse it.
+#[test]
+fn study_without_telem_is_refused_with_exit_2() {
+    let root = tree("study");
+    let (run, text) = check(&root, &["--study"]);
+    assert_eq!(run.status.code(), Some(2), "{text}");
+    assert!(text.contains("--study needs --telem"), "{text}");
+    let build = Command::new(env!("CARGO_BIN_EXE_h720-build")).args(["--root", root.to_str().unwrap(), "t1", "--study"]).output().unwrap();
+    let _ = std::fs::remove_dir_all(&root);
+    let text = String::from_utf8_lossy(&build.stderr);
+    assert_eq!(build.status.code(), Some(2), "{text}");
+    assert!(text.contains("--study needs --telem"), "{text}");
+}
