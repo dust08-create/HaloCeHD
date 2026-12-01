@@ -561,7 +561,7 @@ SE_NI void sem_trim(void)
     if (sem_blk[b].wc && occ_frame_no - semh_dfr < SEMH_AGE) { seam_hyc[SH_CSKIP]++; return; }   /* no VB moves inside the fence */
     for (q = sem_blk[b].va; q < sem_blk[b].bump; q += t) {
         h = (u32 *)q; t = h[0];
-        if (!t) return;
+        if (!t || (t & 7u) || t > sem_blk[b].bump - q) return;               /* (#179: a damaged head stops the walk, as sem_compact / sem_hfit) */
         if (!h[1]) continue;
         for (j = 0; j < sem_nblk; j++) if (j != b && sem_blk[j].wc == sem_blk[b].wc && sem_blk[j].end - sem_blk[j].bump + sem_blk[j].hole >= t) break;
         if (j == sem_nblk) return;
