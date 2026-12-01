@@ -25,13 +25,22 @@ BUG-014 sites: the mod's D3D save / restore sites (msaa_resolve, hy_direct, hy_u
 real around Halo on cached model shaders; mutations site_nofix / site_skip_reselect / site_skip_hw01 of gpu_vs_fix.
 Task 024 (telem / study / ptagent): the frame burst (src/dev/burst.c): the arm / capture / write / free cycle, its copy pass
 through the same restore walker, kernel allocation / file stubs; release / playtest: no burst symbols.
-usage: emu_gpu.py build.xbe build.map"""
+usage: emu_gpu.py build.xbe build.map
+
+Dev loop (#212): EMU_GPU_ONLY=030 (comma list: 030,156; names: aa1, seam, 030, 156 - see ONLY_SECTIONS) runs only those sections after the
+shared setup (a full run is ~6 min); an unknown name exits at once; unset = everything. The gate never sets it.
+Calling a C function of the build: `static` functions are compiled regparm(3): the first three integer / pointer arguments go in EAX, EDX,
+ECX (in that order), the rest on the stack (call() pushes the return address RET). Non-static ones follow the usual stack convention.
+Resolve a static function's address by name from the build's .nm file (NM32, shared setup; '.constprop' dropped) and
+call it as call(NM32['se_foo'], stack_arg4, stack_arg5, eax=arg1, edx=arg2, ecx=arg3); the result is call()'s return value (EAX).
+Example: call(NM32['se_lutfill'], eax=0)  (one register argument, nothing on the stack)."""
 import sys, os, struct, re
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
 from unicorn import *
 from unicorn.x86_const import *
 import uc_native, uc_cache64, uc_prof64, uc_wcread
 from xbe_info import parse
+from gpu_only import parse_only
 
 XBE, MAP = sys.argv[1], sys.argv[2]
 S = {}
@@ -579,11 +588,24 @@ gsave = lambda: call(S['OCC_gpu_ctx_save'], GCTX)
 grest = lambda: call(S['OCC_gpu_ctx_restore'], GCTX)
 # Keep the run selector separate from per-check expectations below (task 157).
 GPU_MUTATION = os.environ.get('EMU_GPU_MUTATE')
-# EMU_GPU_ONLY=aa1 (task 018; kept for the SEAM mutation runs): skips the long scenario runs; the gate always runs everything
-ONLY_A1 = os.environ.get('EMU_GPU_ONLY') == 'aa1'
-ONLY_SEAM = os.environ.get('EMU_GPU_ONLY') == 'seam'   # (task 037: dev runs of the SEAM section only; the gate always runs everything)
-if ONLY_SEAM: ONLY_A1 = True; print('*** EMU_GPU_ONLY=seam: everything before the SEAM section skipped (dev runs) ***')
-if ONLY_A1: print('*** EMU_GPU_ONLY=aa1: gpu_ctx / BUG-019 / quad / empty pass / BUG-014 site runs skipped (mutation runs) ***')
+# EMU_GPU_ONLY=<name>[,<name>...] (#212; dev runs, the gate never sets it): only the named top-level sections run, after the shared setup above
+# (build load, device, call helpers); unset = everything; an unknown name exits at once. aa1 (task 018) = the burst, SEAM and 156 sections
+# (the SEAM mutation runs); seam (task 037) = SEAM and 156; 030 = the task 030 hw 0..7 mirror section; 156 = the task 156 ea_skin section.
+# 030 and 156 alone: the SEAM block's setup runs (the 030 / GEAA chain drives seam_frame_begin), its own tests do not (see "#@sec030" below).
+ONLY_SECTIONS = ('aa1', 'seam', '030', '156')
+try: ONLY_SEL = parse_only(os.environ.get('EMU_GPU_ONLY'), ONLY_SECTIONS)
+except ValueError as e_: sys.exit(str(e_))
+ONLY_A1 = bool(ONLY_SEL)                                                   # (the gpu_ctx / quad / empty pass / BUG-014 site runs: only in a full run)
+RUN_BURST = not ONLY_SEL or 'aa1' in ONLY_SEL
+RUN_030 = not ONLY_SEL or '030' in ONLY_SEL
+RUN_156 = not ONLY_SEL or bool(ONLY_SEL & {'aa1', 'seam', '156'})
+# The build's functions by name from its .nm file (static ones too; '.constprop' suffixes dropped): shared setup, read by the SEAM and 030 sections.
+NM32 = {}
+if os.path.exists(os.path.splitext(MAP)[0] + '.nm'):
+    for l_ in open(os.path.splitext(MAP)[0] + '.nm'):
+        q_ = l_.split()
+        if len(q_) == 3 and q_[1] in 'tT': NM32.setdefault(q_[2].split('.')[0], int(q_[0], 16))
+if ONLY_SEL: print('*** EMU_GPU_ONLY=%s: only these sections run (gpu_ctx / BUG-019 / quad / empty pass / BUG-014 site runs skipped; dev runs) ***' % ','.join(sorted(ONLY_SEL)))
 if GPU_MUTATION:
     SITE_MUTS = ('site_nofix', 'site_skip_reselect', 'site_skip_hw01', 'vsk_no_edx', 'site_always_reload')   # (BUG-014 sites, below)
     if GPU_MUTATION not in MUT and GPU_MUTATION not in SITE_MUTS: sys.exit('EMU_GPU_MUTATE: one of %s' % ', '.join(list(MUT) + list(SITE_MUTS)))
@@ -1475,7 +1497,7 @@ if SITES and not ONLY_A1:
 #  - the files: D:\burst\NNNN\ (next number on a collision), hNN / fNN.raw = the ring bytes, burst.json (per frame present,
 #    tick, t_us / dt_us, yaw / pitch, region, crop, spans).
 # ======================================================================================================================
-if 'OCC_burst_post' in S and not ONLY_SEAM:
+if 'OCC_burst_post' in S and RUN_BURST:
     print('==== frame burst (burst.c): arm / capture / write / free cycle, the copy pass on Halo-like states')
     import json
     from capstone import Cs, CS_ARCH_X86, CS_MODE_32
@@ -1909,7 +1931,7 @@ if 'OCC_burst_post' in S and not ONLY_SEAM:
     XSTUB[KALLOC], XSTUB[KFREE] = xk0
     setup_surfaces = _bu_setup0; mod_pass = _bu_mod0
     SURF_MODE[0] = 'plain'; call(0x1812C0, *setup_surfaces('plain'))
-elif not ONLY_SEAM:
+elif RUN_BURST:
     check('no frame burst in this build (release / playtest: burst.c is telem-only)', 'OCC_burst_frame' not in S and 'OCC_burst_cfg' not in S)
 
 # ======================================================================================================================
@@ -2116,11 +2138,7 @@ if 'OCC_seam_post' in S:
     # task 032: the C module's functions by name (.nm: static ones too, '.constprop' suffixes dropped); the build cap's clock se_tsc
     # (rdtsc; ret) -> INT 0x80 = a virtual TSC: +50 per read (never trips the 250 us cap: the triangle budget decides, as before), or,
     # while VT32['on'], 2 cycles per executed instruction (counted by a code hook) for the cap test
-    NM32 = {}
-    if os.path.exists(os.path.splitext(MAP)[0] + '.nm'):
-        for l_ in open(os.path.splitext(MAP)[0] + '.nm'):
-            q_ = l_.split()
-            if len(q_) == 3 and q_[1] in 'tT': NM32.setdefault(q_[2].split('.')[0], int(q_[0], 16))
+    # (NM32 itself is built in the shared setup near the top: the task 030 section reads it too)
     NEW32 = 'se_rsame' in NM32                        # (the pre-032 build runs the task-032 section too, for its digests / profile)
     class _VT32(dict):
         """task 046: VT32['n'] (instructions executed while the virtual clock is on) is counted in C while a counter is
@@ -8759,6 +8777,12 @@ if 'OCC_seam_post' in S:
     def seam151d():
         from seam_pgrp import run151d                     # task 151d: S-HYB program grouping (needs 059's tube: after seam114e, before seam059_end)
         run151d(globals())
+    if ONLY_SEL and not ONLY_SEL & {'aa1', 'seam'}:           # (#212: only 030 / 156 asked for: this block was their setup (cameras, stubs, the seam helpers); its own tests below are skipped)
+        for n_ in ('030', '156'):
+            if n_ in ONLY_SEL:                                    # (the section's own text between its #@sec / #@end markers, run here instead of at its place below)
+                pre_, rest_ = open(os.path.abspath(__file__)).read().split('#@sec%s\n' % n_)
+                exec(compile('\n' * (pre_.count('\n') + 1) + rest_.split('#@end%s\n' % n_)[0], os.path.abspath(__file__), 'exec'), globals())
+        print('ALL OK' if not fails else 'FAILURES'); sys.exit(1 if fails else 0)
     if os.environ.get('EMU_SEAM_ONLY') == '159':
         seam159(); print('ALL OK' if not fails else 'FAILED: %d' % len(fails)); sys.exit(bool(fails))
     if os.environ.get('EMU_SEAM_ONLY') == '134':
@@ -9814,7 +9838,8 @@ else:
 # mirror, not zero, also for Halo's later draws; (d) the R-C free slots, decoded from the programs as D3D loads them. Negative
 # controls: the mirror cleared (= main reading the zero shadow), gpu_ctx's rs 0..56 logic without the PUREDEVICE case.
 # ======================================================================================================================
-if VSM and not GPU_MUTATION and not ONLY_A1:
+#@sec030
+if VSM and not GPU_MUTATION and RUN_030:
     print('==== task 030: hw 0..7 mirror (vsm_hook), gpu_ctx / gpu_vs_fix from it, the PS-def shadow, PUREDEVICE without the patch')
     import math
     GV, GW, GI = S['OCC_g_vsm'], S['OCC_g_vsm_win'], S['OCC_g_vsm_inf']
@@ -10026,6 +10051,7 @@ if VSM and not GPU_MUTATION and not ONLY_A1:
           all(not (RD[i_][0] & (set(range(0, 7)) | set(range(8, 13)))) for i_ in SCR) and [i_ for i_ in RD if not RD[i_][0] & {0, 1, 2, 3}] == list(SCR),
           {i_: sorted(RD[i_][0]) for i_ in SCR})
     w(DEV + 0xC, 0); SURF_MODE[0] = 'plain'; call(0x1812C0, *setup_surfaces('plain'))
+#@end030
 
 # ======================================================================================================================
 # task 156 (TELEM: telem / study / ptagent): ea_skin, hardware edge AA (rs 0x83 -> NV097 0x320 / 0x324) around Halo's far biped part draws.
@@ -10033,7 +10059,8 @@ if VSM and not GPU_MUTATION and not ONLY_A1:
 # patched CALL targets (ea_blh @0x7039A, ea_ath @0x7040A), the restore by ea_post (edge AA back, blend / alpha test = D3D's shadow, on the
 # GPU too), and the real part_wrap .ea path with 0x70110 stubbed (arguments, registers, state inside the draw). Release / playtest: none of it.
 # ======================================================================================================================
-if not GPU_MUTATION:
+#@sec156
+if not GPU_MUTATION and RUN_156:
     print('==== task 156: ea_skin (hardware edge AA around far biped part draws)')
     EAP = ('OCC_ea_sel', 'OCC_ea_pre', 'OCC_ea_post', 'OCC_ea_key', 'ea_blh', 'ea_ath')
     if 'OCC_ea_sel' not in S:
@@ -10163,5 +10190,6 @@ if not GPU_MUTATION:
         w(EA['skin'], 0); w(EA['cur'], 0); mu.mem_write(0x2FC6C8, cam0); mu.mem_write(EA['st'], bytes(4 * 18))
         for a_, o_ in ((0x7039B, o1), (0x7040B, o2)): mu.mem_write(a_, o_)
         G.scan()
+#@end156
 
 print('ALL OK' if not fails else 'FAILURES')
