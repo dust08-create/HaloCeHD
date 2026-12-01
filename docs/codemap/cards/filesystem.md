@@ -11,21 +11,21 @@ Release cave: <span title="17804 bytes">17.4 KB</span> (includes alignment).
 - `fx_io` — fx_io: reads or writes the requested bytes and reports success only when the complete transfer finishes (src/fsx.c:168)
 - `fx_close` — fx_close: closes a file handle after a settings, capture or report operation (src/fsx.c:159)
 - `fz_busy` — fz_busy: checks whether stock Halo is busy loading so mod cache access can wait instead of competing for the drive (src/fsx.c:291)
-- `fx_log_write` — fx_log_write: commits a crash or diagnostic report into a rotating four-slot history (src/fsx.c:563)
+- `fx_log_write` — fx_log_write: commits a crash or diagnostic report into a rotating four-slot history (src/fsx.c:570)
 - `fx_rm` — fx_rm: deletes a file or empty folder when storage cleanup is requested (src/fsx.c:214)
 - `fz_rbad` — fz_rbad: deletes a cache file that failed validation and removes its directory entry so it will be rebuilt (src/fsx.c:397)
 - `fx_flush` — fx_flush: requests that an open file’s data and metadata reach disk before a report or cache write is committed (src/fsx.c:200)
-- `fx_ini_load` — fx_ini_load: loads the player’s saved settings at startup, checks a saved checksum when present and cleans the text before parsing (src/fsx.c:486)
 - `ss_bug_new` — ss_bug_new: creates a new numbered problem-snapshot or crash-report folder (src/shotfs.c:300)
 - `ss_shot_begin` — ss_shot_begin: makes room and opens a temporary screenshot file (src/shotfs.c:257)
 - `fz_init` — fz_init: prepares the cache folder on first use and verifies stock reserved cache storage (src/fsx.c:356)
 - `ss_shot_end` — ss_shot_end: finishes a successful screenshot by renaming the temporary file to its final name (src/shotfs.c:277)
-- `fx_ini_save` — fx_ini_save: saves settings in a fixed-sized checked format without truncating the old file first (src/fsx.c:507)
+- `fx_ini_save` — fx_ini_save: saves settings in a fixed-sized checked format without truncating the old file first (src/fsx.c:514)
 - `fx_each` — fx_each: visits real entries in a folder with a bounded scan and lets a caller stop early (src/fsx.c:253)
 - `fx_avail` — fx_avail: queries free space on the drive containing an open file before storage helpers create more data (src/fsx.c:223)
 - `fx_ieq` — fx_ieq: compares file names without treating letter case as significant (src/fsx.c:76)
-- `fz_wipe` — fz_wipe: deletes the mod’s cache files when the cache must be reset (src/fsx.c:404)
-- 53 more supporting routines; request `--card filesystem --routine NAME` for a contract.
+- `fx_crc` — fx_crc: calculates a checksum so saved settings, caches or logs can be checked for incomplete or damaged data (src/fsx.c:70)
+- `fx_hex` — fx_hex: writes a number in hexadecimal when building a settings checksum or diagnostic report (src/fsx.c:69)
+- 54 more supporting routines; request `--card filesystem --routine NAME` for a contract.
 
 ## Hooks
 
@@ -35,7 +35,7 @@ Release cave: <span title="17804 bytes">17.4 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: build (14).
+Calls: build (14), crash (1).
 Called by: crash (10), dev (10), geaa (39), playtest (3).
 
 ## Buffers and lifetime
