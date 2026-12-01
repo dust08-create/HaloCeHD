@@ -1538,9 +1538,6 @@ def vpad_off():
     log('hw', 'vpad_off', {}, out); return out
 
 
-CLEAN_WAIT_S = 30                                 # D-proc-97 (#145): the most one attempt of a lease release waits for the console to reach a clean menu
-
-
 def _clean_view():
     """what a clean hand-back checks: the screen / map (status), the local player count word [[0x2FAD20]+0x24] (None: no player table, e.g. before
     the first game) and the PC path's request count (s16 0x207700, read by the NEXT load: a count above 1 makes the ui map come up split)"""
@@ -1593,14 +1590,66 @@ def _wait_drawn(secs=DRAWN_WAIT_S):
         if _is_drawn(d) or not w.open(): return dict(d, drawn=_is_drawn(d), reads=n)
 
 
+WIDGET_RULE_MIN = 0.5      # #225: share of the menu footer rule row (blue line above the =BACK / =SELECT bar, y 600..625 at 1280x720, x 170..1110) that must be blue
+WIDGET_RULE_X = (170, 1110)
+
+
+def widget_fraction(path):
+    """#225: the share of the menu panel's footer rule that is blue in the screenshot at `path` (PNG or BMP, any size: the 1280x720 coordinates are
+    scaled). Measured 12-01: 1.0 on the profile list and the level carousel (shot1546..1548), 0.0 on the bare menu background that load_map ui leaves
+    (shot1533 / 1539 / 1543: the globals say menu, the GPU is busy, no widget), on the attract video and in a level. ValueError / OSError: unreadable."""
+    import pngio
+    w, h, rgb = pngio.read_rgb(path)
+    sx, sy = w / 1280.0, h / 720.0
+    x0, x1 = int(WIDGET_RULE_X[0] * sx), int(WIDGET_RULE_X[1] * sx); step = max(1, (x1 - x0) // 470)
+    best = 0.0
+    for y in range(int(600 * sy), max(int(625 * sy), int(600 * sy) + 1)):
+        n = k = 0
+        for x in range(x0, x1, step):
+            o = (y * w + x) * 3; r, b = rgb[o], rgb[o + 2]
+            n += 1; k += b > 110 and b > r + 50
+        best = max(best, k / float(n or 1))
+    return best
+
+
+def menu_widget_view():
+    """#225: is the menu widget (profile list / carousel / main menu panel) drawn? A screenshot (about 12 s) and widget_fraction. {'widget': True / False,
+    'rule': share, 'shot': local png}; 'widget': None and a note when no readable picture came back (cannot tell). The GPU-busy check (#157) alone
+    cannot tell: a bare background and the attract video both keep the GPU busy."""
+    try:
+        r = screenshot(False)
+        loc = (get(r['file'], overwrite=True) or {}).get('local') if r.get('file') else None        # (a shot number can repeat after a reboot: the older local copy is replaced)
+    except HwError as e: return {'widget': None, 'note': 'screenshot failed: %s' % str(e)[:120]}
+    if not loc: return {'widget': None, 'note': 'no screenshot came back'}
+    try: f = widget_fraction(loc)
+    except (OSError, ValueError, IndexError, ImportError) as e: return {'widget': None, 'shot': loc, 'note': 'unreadable screenshot: %s' % str(e)[:100]}
+    return {'widget': f >= WIDGET_RULE_MIN, 'rule': round(f, 2), 'shot': loc}
+
+
+def _cold_reboot(out, key, why):
+    """D-proc-102 (owner 12-01: "reboot the console after every test, that's easier and will always be correct"): relaunch dev.xbe (kexec to the clean
+    title) and wait for a clean menu view (at most 15 s past the relaunch, bounded by the job deadline). Failure: out['RELAUNCH_FAILED']. Returns the
+    last clean view."""
+    out[key] = None
+    try:
+        out[key] = relaunch(); w = _Win(_end(15)); c = _clean_view()
+        while w.open():
+            c = _clean_view()
+            if _is_clean(c): break
+            nap(1.0)
+    except HwError as e:
+        out['RELAUNCH_FAILED'] = '%s: %s' % (why, str(e)[:200]); c = _clean_view()
+    return c
+
+
 def _vpad_handback():
-    """lease release (task 023, D-proc-97 / #145): the console is left on the main menu (ui map, never in a game or a cutscene), ONE local
-    player with the menu not split, the virtual pads off, whatever the lease did. The order: the PC request globals back to one player FIRST
-    (the ui load reads them: a split menu came from resetting them only afterwards), then load_map ui (a game, or a menu that came up split), then
-    vpad off (after the game is left: no reconnect-controller pause), then a peek check (map, local players, request count, pads) logged in the
-    result: `verified`. Failure: CLEAN_FAILED (and LEAVE_GAME_FAILED when the leave failed). Quiet when already clean: peeks only, nothing sent
-    that changes anything. Quiet and `skipped` when the console is not heard or runs a build without virtual pads (its watchdog clears the pads
-    120 s after the PC goes quiet). Every wait ends at the job deadline (_end). Idempotent: a second call finds it clean."""
+    """lease release (task 023, D-proc-97 / #145, D-proc-102 / #225): EVERY release cold reboots the console (`relaunch`: kexec of dev.xbe to the clean
+    title: ui map, ONE local player, nothing split, virtual pads and pokes gone), whatever state the lease left: clean menu, busy pads, a level, a split
+    screen. No decision, no pause-menu quit, no widget check (rounds 1-2 of #225 tried them; the owner chose the rule that is always correct).
+    out['exit'] = 'cold_reboot'. Then the #157 drawn check (a black screen after the relaunch is relaunched once more), vpad off when the pads were used,
+    and a peek check (map, local players, request count, pads) logged in the result: `verified`. Failure: CLEAN_FAILED (RELAUNCH_FAILED when the console
+    did not come back; LEAVE_GAME_FAILED when it is not on the clean menu). Quiet and `skipped` when the console is not heard or runs a build without
+    virtual pads (its watchdog clears the pads 120 s after the PC goes quiet). Every wait ends at the job deadline (_end). A second call reboots again."""
     if DRY is not None: return {'skipped': 'dry run'}
     try:
         sj = P('status.json')
@@ -1616,54 +1665,17 @@ def _vpad_handback():
     out = {}
     try:
         busy = bool(pk['mask'] or pk['exclusive'] or pk['virtual'] or any(o['press_n'] for o in pk['ports']))
+        out['exit'] = 'cold_reboot'
         c = _clean_view()
-        d = None                                              # #157: the drawn check (the globals can say menu on a black screen)
-        if _is_clean(c) and not busy:
-            d = _wait_drawn()
-            if d['drawn'] is not False: return {'vpad': 'already off', 'clean': True, 'verified': c, 'drawn': d}
-        if c['request_count'] > 1 or (c['players'] or 0) > 1: out['split_globals'] = _reset_split()      # BEFORE the ui load
-        for attempt in range(2):
-            if _is_clean(c): break
-            if attempt and DEADLINE and time.time() > DEADLINE - 5 * TS: break                              # no second try past the deadline
-            try:
-                agent('load_map', 25, map='ui', timeout=15)
-                w = _Win(_end(CLEAN_WAIT_S)); stuck = 0
-                while w.open():
-                    c = _clean_view()
-                    if _is_clean(c): break
-                    stuck += c['screen'] == 'menu' and c['map'] == 'ui'                                   # on the ui map and still not clean: the load is over, the word sticks
-                    if stuck >= 3: break
-                    nap(1.0)
-                out['left_game'] = _is_clean(c)
-                if not out['left_game']: out['LEAVE_GAME_FAILED'] = 'after load_map ui the console shows %s' % c
-            except HwError as e:
-                out['LEAVE_GAME_FAILED'] = 'leaving the game failed (%s): vpad off ran anyway (reconnect-controller pause expected)' % str(e)[:160]
-            if not _is_clean(c) and c['request_count'] > 1: out['split_globals'] = _reset_split()
-            if _is_clean(c): out.pop('LEAVE_GAME_FAILED', None)
-            if c['screen'] == 'menu' and c['map'] == 'ui' and (c['players'] or 0) > 1: break              # a reload does not help: relaunch below
-        if c['screen'] == 'menu' and c['map'] == 'ui' and (c['players'] or 0) > 1:
-            # HW 139: after a 2-player game the live local-player word [[0x2FAD20]+0x24] stays 2 on the ui map (a split menu) and a poke of 1 does not
-            # hold, the game rewrites it. The way out is a kexec relaunch of dev.xbe to the title (no deploy), then the check again.
-            try:
-                out['relaunch'] = relaunch(); w = _Win(_end(15))
-                while w.open():
-                    c = _clean_view()
-                    if _is_clean(c): break
-                    nap(1.0)
-                if _is_clean(c): out.pop('LEAVE_GAME_FAILED', None)                                       # (kept as the diagnostic when the relaunch did not reach clean)
-            except HwError as e: out['RELAUNCH_FAILED'] = str(e)[:200]
-        if d is None and _is_clean(c): d = _wait_drawn()
+        if c['request_count'] > 1 or (c['players'] or 0) > 1: out['split_globals'] = _reset_split()    # the same pre-reset as _unsplit_menu: the request globals back to one player BEFORE the reboot
+        c = _cold_reboot(out, 'relaunch', 'the release reboot')
+        if 'RELAUNCH_FAILED' in out or not _is_clean(c): out['LEAVE_GAME_FAILED'] = 'the console is not on the clean menu after the release reboot: %s' % c
+        d = _wait_drawn() if _is_clean(c) else None
         if d is not None and d['drawn'] is False:
-            # #157: the globals say menu but nothing is drawn (the owner's black screen). One kexec relaunch of dev.xbe to the title, then the check again.
+            # #157: the globals say menu but nothing is drawn (the owner's black screen). One more relaunch of dev.xbe to the title, then the check again.
             out['black_screen'] = d
-            try:
-                out['relaunch_drawn'] = relaunch(); w = _Win(_end(15))
-                while w.open():
-                    c = _clean_view()
-                    if _is_clean(c): break
-                    nap(1.0)
-                d = _wait_drawn() if _is_clean(c) else dict(d, note='not clean after the relaunch')
-            except HwError as e: out['RELAUNCH_FAILED'] = str(e)[:200]
+            c = _cold_reboot(out, 'relaunch_drawn', 'the black-screen relaunch')
+            d = _wait_drawn() if _is_clean(c) else dict(d, note='not clean after the relaunch')
         if d is not None: out['drawn'] = d
         if busy:
             try: out['off'] = vpad_off()                      # always, whatever happened above
@@ -1675,6 +1687,7 @@ def _vpad_handback():
                                                     'the menu drawn: GPU EST >= %d %%) drawn: %s' % (out['verified'], DRAWN_MIN_PCT, d))
     except HwError as e: out['CLEAN_FAILED'] = 'clean hand-back stopped: %s' % str(e)[:200]
     return out
+
 
 def _reset_split():
     """the PC fast path's request globals back to a one-player start (count 1, join list {0, -1, -1, -1}); ASSUMPTIONS split_pc_path"""
@@ -1864,15 +1877,36 @@ def menu_plan(want, dv, start_diff=MENU_DIFF_START):
 
 
 MENU_PRESS_K = 0.7           # one virtual press costs ~0.7 x MAILBOX_S real s (3.5 s in production; OPERATIONS task 044: ~3 s)
-TO_MENU_S = 30.0             # console s of to_menu after its presses (~10 s on HW) + slack
+MENU_LOAD_S = 75.0           # #225: the wait for the level after the last press (_wait_game(_end(75))); it was 30 here, so 216-h10 (--budget 200) passed the up-front check and ran dry after START was sent
+MENU_GATE_S = 14.0          # #225: the widget gate after START: one screenshot + fetch (~12 s on HW); a failed first look adds a second one before the abort
+TO_MENU_S = 30.0            # console s of to_menu after its presses (~10 s on HW) + slack
+
+
+RELEASE_REBOOTS = 2          # #225 (D-proc-102 + #157): one release = the cold reboot + at most ONE black-screen relaunch (_vpad_handback)
+MENU_RELAUNCHES = 1 + RELEASE_REBOOTS   # the real worst case of a menu pass: _unsplit_menu's relaunch (a split menu) + the release's two
+
+
+def relaunch_s():
+    """real s one relaunch may take: its command + its wait bound (what relaunch() itself refuses up front with _room): 125 s at TS 1, MAILBOX_S 5"""
+    return cmd_s(30) + RELAUNCH_S * TS
+
+
+def release_room():
+    """#225: real s the worst case of one `_vpad_handback` (the lease release, also the bridge's `release_job`) may take: its peeks / pokes before the reboot
+    (snap, pads, clean view, the split reset), RELEASE_REBOOTS x (relaunch + the 15 s clean-view wait + the drawn check and its views), the tail (vpad off,
+    clean view, pads). The bridge's CLEAN_S minus its 10 s soft margin must cover it, or the second relaunch is refused (B2, round 3 of #225)."""
+    pk = cmd_s(2)                                                       # one peek / poke
+    return 5 * pk + RELEASE_REBOOTS * (relaunch_s() + 15 * TS + (DRAWN_WAIT_S + 3) * TS + 2 * pk) + 6 * pk
 
 
 def menu_room(plan, leave=False):
     """real s to_game via=menu needs from its first press to the level load starting: every press + its nap, then 30 s
     (leave: + to_menu's START / UP / A and its wait). _room refuses the sequence up front when it does not fit (task 164:
-    trap163 ran out of budget half-way through the presses and the outcome was unknown)."""
+    trap163 ran out of budget half-way through the presses and the outcome was unknown). The pass can end with up to MENU_RELAUNCHES = 3 relaunches
+    (each relaunch_s(): its command + RELAUNCH_S): _unsplit_menu's, then the release's cold reboot and its #157 black-screen retry (D-proc-102). All
+    three are counted so a budget that cannot also pay for the worst case is refused before the first press."""
     k = len(plan) + (3 if leave else 0)
-    return k * MENU_PRESS_K * MAILBOX_S + 4 * MAILBOX_S + (sum(t for _, t in plan) + 30 + (TO_MENU_S + MENU_NAP['START'] + MENU_NAP['UP'] + MENU_NAP['A'] if leave else 0)) * TS
+    return k * MENU_PRESS_K * MAILBOX_S + 4 * MAILBOX_S + MENU_RELAUNCHES * relaunch_s() + (sum(t for _, t in plan) + MENU_LOAD_S + MENU_GATE_S + (TO_MENU_S + MENU_NAP['START'] + MENU_NAP['UP'] + MENU_NAP['A'] if leave else 0)) * TS
 
 
 def _menu_rec():
@@ -1929,6 +1963,22 @@ def _unsplit_menu(notes):
     return True
 
 
+MENU_GATE_RETRY_S = 3.0
+
+
+def _menu_widget_gate(notes):
+    """#225: after the first menu press (START) the menu widget must be on screen (menu_widget_view). Not there: one more look after MENU_GATE_RETRY_S
+    (it may be animating in), then HwError with the screenshot: the plan's other presses would go nowhere (216-h7..h9: 3 x 2.5 min of them, on a
+    bare menu background). A view that cannot tell (None) lets the plan go on."""
+    wv = menu_widget_view()
+    if wv['widget'] is False:
+        nap(MENU_GATE_RETRY_S); wv = menu_widget_view()
+    notes.append('menu widget after START: %s' % wv)
+    if wv['widget'] is False:
+        raise HwError('to_game via menu: no menu widget on screen after START (rule share %s, screenshot %s): the menu is a bare background or the attract video; '
+                      'cold reboot the console (relaunch) first. %s' % (wv.get('rule'), wv.get('shot'), notes))
+
+
 def _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done):
     """task 044: from the ui map drive the real menus (menu_plan); never load_map from the menu (the attract timer bounce).
     Inside a level it first leaves with to_menu. Wrong level / difficulty afterwards (the carousel start is only a guess:
@@ -1951,12 +2001,15 @@ def _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done):
         notes.append('menu plan (diff=%s): %s' % (sd, ' '.join(b for b, _ in plan)))
         if attempt > 1:
             for b in ('B', 'B', 'B'): press(b, 6, 6); nap(MENU_NAP['B'])          # a half-way menu from the failed attempt
-        for b, t in plan: press(b, 6, 6); nap(t)
+        for i, (b, t) in enumerate(plan):
+            press(b, 6, 6); nap(t)
+            if i == 0: _menu_widget_gate(notes)                      # #225: stage 1 (START) must bring the menu widget up, else stop now (about 30 s), not after 3 full attempts
         if not _wait_game(min(end, _end(75))):
             shot = None
             try: shot = screenshot(True).get('fetched', {}).get('local')
             except HwError: pass
-            notes.append('attempt %d: no level after the menu sequence (screenshot %s)' % (attempt, shot)); continue
+            notes.append('attempt %d: no level after the menu sequence (screenshot %s)' % (attempt, shot))
+            raise HwError('to_game %s via menu failed on attempt %d of 3: the menu sequence loaded no level, and such a sequence is not repeated (#225): %s' % (m, attempt, notes))
         v = _wait_ticking(min(end, _end(30)))
         if not v: notes.append('ticks not advancing after the load'); continue
         if v['paused']: resume(); notes.append('came up paused: resumed')
@@ -2166,7 +2219,10 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
     return out
 
 
-def relaunch(name='dev.xbe', timeout=90):
+RELAUNCH_S = 90.0           # the console wait of one relaunch (its timeout: the bound, the title is normally up in far less); a release reboots once per pass (D-proc-102), menu_room counts it
+
+
+def relaunch(name='dev.xbe', timeout=RELAUNCH_S):
     """task 164: relaunch D:\\NAME through the console's kexec ('X', agent launch_net: the quick-reboot path a BUG-040 KBC
     crash relaunch also takes). The game comes back on the title (the ui map: attract timer armed, vpad / pokes gone).
     Done when the console answers again with fewer presents than before (a new session) on the ui map."""
@@ -3688,8 +3744,8 @@ def hyb(op, v=None):
 # task 163a (BUG-046): the camera-cluster trap, src/dev/trap163.c (telem / study builds; default off). `trap arm` = t163_on 1: snapshot
 # at CALL 0x531B0 @0x5D9A8, compare + guard (cluster -> -1) at CALL 0x539C0 @0x5D4AB, the six stock writers logged, loads inside
 # render_windows caught. Captures also go to D:\debug.log (hw.py get debug.log). `trap force` = a test: the next v windows see
-# cluster t163_force_cl (11) -> one capture, clamped, the frame renders. `trap loadui` = the exact call _vpad_handback makes
-# (agent load_map ui): the suspected BUG-046 trigger.
+# cluster t163_force_cl (11) -> one capture, clamped, the frame renders. `trap loadui` = the call the lease release made before D-proc-102
+# (agent load_map ui, the suspected BUG-046 trigger); _vpad_handback now cold reboots instead and no longer makes it.
 T163_ST = ('windows', 'snapshots', 'captures', 'oor', 'bsp_changed', 'cluster_changed', 'mirror_windows', 'clamped', 'no_snapshot',
            'writer_logs', 'loads', 'loads_in_render', 'debug_log_reports', 'debug_log_skipped', 'armed_renders', 'forced')   # APPEND ONLY
 T163_CAP = ('magic', 'kind', 'presents', 'frame', 'ticks', 'window', 'caller', 'in_render', 'snap_valid', 'snap_presents', 'snap_frame',
@@ -4431,6 +4487,7 @@ class Sim:
         # task 164: the ui map's menus (task 044 recipe), the pause menu, the attract timer
         s.mstate = None; s.car = 'b30'; s.car_start = None; s.mdiff = 1; s.mpos = s.dpos = 0; s.pm_sel = 0   # carousel opens on car, the difficulty list on mdiff
         s.attract_s = None; s.attract_at = None; s.bounces = 0                     # attract_s (tests): a PC load from the ui map bounces back after it
+        s.widget = screen == 'menu'; s.load_widget = False                         # #225: the menu widget layer is drawn. HW 12-01: a load_map ui (the old lease release) leaves the bare background (False): the globals say menu, nothing answers the buttons; the game's own quit (pause menu) and a START on the title draw it
         if screen == 'game': s.spawn()
         s.update()
 
@@ -4453,9 +4510,11 @@ class Sim:
         if s.screen in ('title', 'menu') or (s.screen == 'game' and not s.menu and running): s.ticks += 30 * dt * max(s.speed, 1)
         if s.screen == 'game': s.game_tick(s.ticks - t0)
         if s.screen == 'game' and s.attract_at is not None and n >= s.attract_at:      # task 044: the attract video takes the game back to the menu
-            s.attract_at = None; s.bounces += 1; s.load('ui')
+            s.attract_at = None; s.bounces += 1; s.load('ui', widget=True)         # (the title after the video answers a button; only a load_map ui leaves the bare background)
         if s.screen == 'loading' and n >= s.load_end:
             s.map = s.load_to; s.screen = 'menu' if s.map == 'ui' else 'game'; s.menu = False; s.speed = 1.0; s.ticks = 0; s.mstate = None
+            if s.map == 'ui': s.widget = s.load_widget
+            s.load_widget = False
             if s.map in LEVELS: s.car = s.map                                       # the carousel opens on the last level played (any load)
             cnt = struct.unpack('<h', bytes(s.mem.get(PLAYER_COUNT + i, 0) for i in range(2)))[0]     # the PC path's request global (stale until rewritten)
             s.diff = s.diff_new; s.players = s.split.pop(0) if s.split else cnt if cnt > 0 else 1; s.play = None
@@ -4528,8 +4587,8 @@ class Sim:
         return {'agent': 'sim', 'time': round(n, 2), 'in_game': not silent or n - s.pong_t < 5,
                 'rx_age_s': round(n - s.pong_t, 1), 'pong': s.pong, 'pong_age_s': round(n - s.pong_t, 1), 'busy': {'cmd': None}}
 
-    def load(s, m):
-        s.load_to = short(m); s.screen = 'loading'; s.load_end = s.now() + s.load_s
+    def load(s, m, widget=False):
+        s.load_to = short(m); s.screen = 'loading'; s.load_end = s.now() + s.load_s; s.load_widget = widget
 
     def cmd(s, c):
         s.update(); s.log.append(dict(c, _t=time.time())); k = c['cmd']
@@ -4568,16 +4627,16 @@ class Sim:
         A, B = ana[0] > 0, ana[1] > 0
         if btn & 0x10:
             if s.screen == 'title':
-                s.screen = 'menu'
+                s.screen = 'menu'; s.widget = True
                 if s.req_map: s.load(s.req_map); s.req_map = None
             elif s.screen == 'game': s.menu = not s.menu; s.pm_sel = 0
-        elif s.screen == 'menu':                                                   # task 044: main -> profile -> carousel -> difficulty
+        elif s.screen == 'menu' and s.widget:                                      # task 044: main -> profile -> carousel -> difficulty (a bare menu background hears nothing, #225)
             st = s.mstate or 'main'
             if A:
                 if st == 'main': s.mstate = 'profile'
                 elif st == 'profile': s.mstate = 'carousel'; s.mpos = LEVELS.index(s.car_start or LEVELS[(LEVELS.index(s.car) + 3) % len(LEVELS)])   # #156: the opening level is not knowable: default = NOT the last played, tests may pin it (car_start)
                 elif st == 'carousel': s.mstate = 'diff'; s.dpos = s.mdiff
-                else: s.mdiff = s.diff_new = s.dpos; s.attract_at = None; s.load(LEVELS[s.mpos])   # a menu start: no attract timer
+                elif not getattr(s, 'menu_dead_end', False): s.mdiff = s.diff_new = s.dpos; s.attract_at = None; s.load(LEVELS[s.mpos])   # a menu start: no attract timer (tests, #225: menu_dead_end = the last A starts nothing)
             elif B: s.mstate = {'diff': 'carousel', 'carousel': 'profile', 'profile': None}.get(st)
             elif st == 'carousel' and btn & 0xC: s.mpos = min(len(LEVELS) - 1, max(0, s.mpos + (1 if btn & 8 else -1)))   # #156: the carousel does not wrap
             elif st == 'diff' and btn & 3: s.dpos = (s.dpos + (1 if btn & 2 else -1)) % 4
@@ -4585,7 +4644,7 @@ class Sim:
             if btn & 3: s.pm_sel = 1 - s.pm_sel
             elif A:
                 s.menu = False
-                if s.pm_sel: s.attract_at = None; s.load('ui')
+                if s.pm_sel and not getattr(s, 'quit_refused', False): s.attract_at = None; s.load('ui', widget=not getattr(s, 'quit_bare', False))   # the game's own quit draws the menu (tests, #225: quit_bare = it does not)
         if s.screen == 'game':
             with s.lock:
                 s.walk(lx, ly, n); s.pl['yaw'] = (s.pl['yaw'] - 0.0179 * rx / 32767.0 * n) % (2 * math.pi)
@@ -4713,10 +4772,19 @@ class Sim:
             s.screen = 'hung'; s.w(s.TW, struct.pack('<2I', 0xDEAD, int(s.presents)))
         return {'sent': True}
 
+    def shot_bmp(s):
+        """a real 320x180 24-bit BMP (the 1280x720 screen at a quarter): dark, plus the blue footer rule (y 150..157, x 42..277) while the menu widget is drawn (#225)"""
+        w, h = 320, 180; rows = []
+        for y in range(h - 1, -1, -1):                                              # bottom-up
+            blue = s.widget and s.screen == 'menu' and 150 <= y < 158
+            rows.append(bytes((20, 12, 10)) * 42 + bytes((200, 120, 30)) * 236 + bytes((20, 12, 10)) * 42 if blue else bytes((20, 12, 10)) * w)
+        px = b''.join(rows)
+        return b'BM' + struct.pack('<IHHI', 54 + len(px), 0, 0, 54) + struct.pack('<IiiHHIIiiII', 40, w, h, 1, 24, 0, len(px), 2835, 2835, 0, 0) + px
+
     def c_screenshot(s, c):
         s.alive()
         if s.shot_refuse: s.w(s.SS + 8, struct.pack('<I', s.shot_refuse)); return {'sent': True}          # a refused shot: ss_err, nothing written
-        s.shot_no += 1; s.files['screenshots\\shot%04d.bmp' % s.shot_no] = b'BM' + bytes(4000)
+        s.shot_no += 1; s.files['screenshots\\shot%04d.bmp' % s.shot_no] = s.shot_bmp()
         s.w(s.SS, struct.pack('<I', s.shot_no)); s.w(s.SS + 4, struct.pack('<I', s.shot_no)); s.w(s.SS + 0x18, struct.pack('<I', s.shot_no + 1)); return {'sent': True}
 
     def c_capture(s, c): s.alive(); time.sleep(float(c.get('seconds', 0)) * TS); return {'file': 'telem_sim.bin', 'seconds': c.get('seconds')}
@@ -4777,6 +4845,7 @@ class Sim:
 
     def c_launch_net(s, c):                       # task 164: kexec relaunch (the KBC crash relaunch path): back on the title
         s.alive(); time.sleep(3 * TS)
+        if getattr(s, 'relaunch_refused', False): raise RuntimeError('launch_net not taken (tests: relaunch_refused)')
         s.screen, s.map, s.menu, s.speed, s.presents, s.ticks, s.vp = 'title', 'ui', False, 1.0, 0, 0, bytearray(VP_SIZE)
         s.mem.pop(DEATHLESS, None); s.attract_at = None; s.mstate = None; s.relaunches = getattr(s, 'relaunches', 0) + 1
         s.black = s.black_sticky; s.sticky_split = 0; s.players = 1; s.unspawn(); return {'console_went_silent': True}

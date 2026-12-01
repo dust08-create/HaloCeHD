@@ -29,7 +29,7 @@ ID = re.compile(r'[A-Za-z0-9_-]{1,100}')
 MAX_BODY = 65536
 JOB_MARGIN_S = 60.0         # #71 S6: HW_JOB_SOFT = the hard end minus this (at most a quarter of the cap): hw.py deadlines stop there; only scripts that lift hw.DEADLINE for a restore use the rest
 GROUP = dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == 'nt' else dict(start_new_session=True)   # a job is a tree kill_tree ends
-CLEAN_S = 90.0              # D-proc-97 (#145): the most the bridge's own lease release (the clean hand-back) of an ended job may take
+CLEAN_S = 430.0             # D-proc-97 (#145) / #225: the most the bridge's own lease release of an ended job may take. D-proc-102: the release is a cold reboot (+ one black-screen retry); hw.release_room() = 407 s at TS 1 must fit in CLEAN_S - 10 (the soft end), or relaunch() refuses the reboot (it needs 125 s); a host test checks it
 KILL_WAIT_S = 30.0          # a killed job that has not exited by then is reported and left; the queue goes on
 HOLD_MAX_S = 600.0          # the hold after a budget kill / an unclean start: past this, each next job is refused naming the queue
 REF = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,99}')    # #111: a job's "ref" = the name of a branch on origin

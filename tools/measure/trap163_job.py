@@ -7,7 +7,7 @@ OWNER PRESENT ONLY (): the console may freeze if the trap misses. Runs as a hw-b
   ensure_build BUILD -> trap reset -> trap arm -> (selftest: to_game MAP, trap force v=1 with an OUT-OF-RANGE cluster (hw.py
   T163_FORCE_OOR; task 164: the build default 11 is valid on b30), the OOR capture must appear, clamped: proves the trap path on HW)
   -> CYCLES x { to_game MAP via=auto (from the ui map: the real menus, task 044) -> 10 s in game -> the ui load -> back }:
-    mode direct   = `hw.py trap loadui` (the exact load_map ui that _vpad_handback sends: the suspected trigger);
+    mode direct   = `hw.py trap loadui` (the load_map ui that _vpad_handback sent before #225: the suspected trigger; every release is now a cold reboot, D-proc-102);
     mode handback = `hw.py vpad 0` then the lease released and re-acquired (the real _vpad_handback path);
     mode both     = cycles alternate direct / handback;
     mode relaunch = task 164, last night's sequence (11-16/17: a crash relaunch, then the acceptance job's next phase loaded c40
@@ -111,7 +111,7 @@ try:
             run('trap', 'loadui')
         else:
             run('to_game', MAP, 'via=auto', budget=160); time.sleep(10)
-            run('vpad', '0'); release(); time.sleep(5); lease()        # lease release -> _vpad_handback: load_map ui + vpad off
+            run('vpad', '0'); release(); time.sleep(5); lease()        # lease release -> _vpad_handback: always a cold reboot (D-proc-102, #225) + vpad off
         run('health', budget=HEALTH_BUDGET)
         S['done'] = i; save()
         if i % 5 == 0 or i == CYCLES or how == 'relaunch':                   # (relaunch: every cycle, the next relaunch clears the ring)

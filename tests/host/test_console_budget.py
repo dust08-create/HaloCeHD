@@ -297,7 +297,7 @@ class BridgeCleanLease(unittest.TestCase):
         self.t = Path(tempfile.mkdtemp()); self.ag = self.t / 'agent'; self.mod = self.t / 'mod'
         for d in ('jobs', 'inbox', 'done'): (self.ag / d).mkdir(parents=True)
         (self.mod / 'tools' / 'measure').mkdir(parents=True); (self.mod / 'docs').mkdir()
-        for f in ('hw.py', 'deploy_safety.py'): shutil.copy(ROOT / 'tools' / f, self.mod / 'tools' / f)
+        for f in ('hw.py', 'deploy_safety.py', 'pngio.py'): shutil.copy(ROOT / 'tools' / f, self.mod / 'tools' / f)
         (self.ag / 'bridge_token.txt').write_text('tok')
         from datetime import datetime
         (self.ag / hw.OPEN_FILE).write_text('# written %s\n71\n' % datetime.now().astimezone().isoformat(timespec='seconds'))
@@ -324,8 +324,8 @@ class BridgeCleanLease(unittest.TestCase):
         s = self.run_job('071-a', 1)
         self.assertEqual((s['state'], s['rc']), ('failed', 1)); self.assertNotIn('clean_failed', s, s)
         self.assertTrue(hw.lease_status()['free'])                                                 # the bridge released it
-        self.assertEqual((self.agent.sim.screen, self.agent.sim.map, self.agent.sim.players), ('menu', 'ui', 1))
-        self.assertIn('load_map', self.agent.seen); self.assertIn('release_job', (self.ag / 'jobs' / '071-a.log').read_text())
+        self.assertEqual((self.agent.sim.screen, self.agent.sim.map, self.agent.sim.players), ('title', 'ui', 1))   # D-proc-102: every release cold reboots, so the console ends on the title
+        self.assertNotIn('load_map', self.agent.seen); self.assertIn('release_job', (self.ag / 'jobs' / '071-a.log').read_text())
 
     def test_a_clean_console_costs_the_bridge_only_the_lease_check(self):
         self.agent.sim.screen = 'menu'; self.agent.sim.map = 'ui'; self.agent.sim.unspawn()
@@ -333,11 +333,48 @@ class BridgeCleanLease(unittest.TestCase):
         self.assertNotIn('clean_failed', s); self.assertTrue(hw.lease_status()['free']); self.assertNotIn('load_map', self.agent.seen)
 
     def test_a_console_that_cannot_be_cleaned_sets_clean_failed_even_at_rc_0(self):
-        self.agent.sim.load_refused = True
+        self.agent.sim.quit_refused = self.agent.sim.relaunch_refused = True                       # D-proc-102: the cold reboot does not work
         s = self.run_job('071-c', 0)
         self.assertEqual((s['state'], s['rc']), ('done', 0)); self.assertIn('CLEAN_FAILED', s['clean_failed'])
         self.assertTrue(hw.lease_status()['free']); self.assertIn('CLEAN_FAILED', (self.ag / 'jobs' / '071-c.log').read_text())
         self.assertTrue(any(l.get('CLEAN_FAILED') for l in (json.loads(x) for x in (self.ag / 'bridge.log').read_text().splitlines())))
+
+
+class BridgeCleanLeaseBudget(unittest.TestCase):
+    """#225 round 3 (B2 / B3): the bridge's release window must pay for the cold reboot. relaunch() refuses up front (_room) when its command + wait
+    (125 s at production scale) does not fit before the job deadline; the bridge gave release_job CLEAN_S - 10 = 80 s, so every release was refused."""
+    LEAK, setUp, tearDown, run_job = BridgeCleanLease.LEAK, BridgeCleanLease.setUp, BridgeCleanLease.tearDown, BridgeCleanLease.run_job
+
+    def test_the_bridge_window_fits_every_relaunch_of_a_release_at_production_scale(self):
+        with mock.patch.object(hw, 'TS', 1.0), mock.patch.object(hw, 'MAILBOX_S', 5.0):
+            self.assertEqual(round(hw.relaunch_s()), 125)                                              # 30 s command + 5 s mailbox + RELAUNCH_S 90
+            soft = hw_bridge.CLEAN_S - 10.0                                                            # HW_JOB_SOFT of the bridge's release_job
+            self.assertGreaterEqual(soft, hw.release_room())
+            pk = hw.cmd_s(2); first = 5 * pk                                                           # where reboot 1 starts: after the preamble peeks
+            per = hw.relaunch_s() + 15 + (hw.DRAWN_WAIT_S + 3) + 2 * pk                                # one whole reboot at its worst
+            for i in range(hw.RELEASE_REBOOTS):                                                        # the real _room check relaunch() makes, at the worst start of each
+                with mock.patch.object(hw, 'DEADLINE', time.time() + soft - (first + i * per)):
+                    hw._room(hw.cmd_s(30) + hw.RELAUNCH_S * hw.TS, 'relaunch (reboot %d of the release)' % (i + 1))
+            with mock.patch.object(hw, 'DEADLINE', time.time() + 90.0 - 10.0):                         # the old CLEAN_S 90: the reboot is refused
+                with self.assertRaises(hw.NotSent): hw._room(hw.cmd_s(30) + hw.RELAUNCH_S * hw.TS, 'relaunch')
+
+    def test_menu_room_counts_the_three_relaunches_a_pass_can_make(self):
+        with mock.patch.object(hw, 'TS', 1.0), mock.patch.object(hw, 'MAILBOX_S', 5.0):
+            pl = hw.menu_plan('b30', 0); base = hw.menu_room(pl)
+            self.assertEqual(hw.MENU_RELAUNCHES, 3)                                                    # _unsplit_menu + the release reboot + its black-screen retry
+            self.assertGreater(base, 3 * hw.relaunch_s())
+            with mock.patch.object(hw, 'MENU_RELAUNCHES', 1): self.assertAlmostEqual(base - hw.menu_room(pl), 2 * hw.relaunch_s())
+
+    def test_a_release_that_needs_both_relaunches_is_not_refused_in_a_bridge_sized_window(self):
+        """the real bridge, the real `hw.py release_job` child, the real Sim: the first busy read is stale (drawn), the screen then black, so the release relaunches
+        twice (reboot + #157 retry). CLEAN_S is the production relation (release_room + the 10 s soft margin) at this test's scale: neither relaunch is refused"""
+        os.environ['HW_SYMS'] += ',gov_gpu_busy_last=0x3FC000,gov_gi_seq=0x3FC004'                # (the release_job child needs the drawn check's symbols; setUp's patch.dict restores the env)
+        self.agent.sim.stale_first = True; self.agent.sim.screen = 'menu'; self.agent.sim.map = 'ui'; self.agent.sim.unspawn()
+        with mock.patch.object(hw_bridge, 'CLEAN_S', hw.release_room() + 10.0):
+            s = self.run_job('071-d', 0)
+        log = (self.ag / 'jobs' / '071-d.log').read_text()
+        self.assertNotIn('clean_failed', s, s); self.assertNotIn('not sent', log); self.assertNotIn('RELAUNCH_FAILED', log)
+        self.assertEqual(self.agent.sim.relaunches, 2); self.assertTrue(hw.lease_status()['free'])
 
 
 class MiniAgent:
