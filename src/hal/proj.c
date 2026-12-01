@@ -9,11 +9,11 @@ uint32_t proj_view(proj_view_t *pv)
     float tx0 = PJ_FMAX, ty0 = PJ_FMAX, tx1 = -PJ_FMAX, ty1 = -PJ_FMAX, v[3];
     uint32_t i, n = 0;
     stk_cam(&c);
+    if (c.mirrored) return 0u;                                          /* reflection camera: no scissor */
     for (i = 0; i < 3u; i++) { pv->pos[i] = c.pos[i]; pv->fwd[i] = c.fwd[i]; pv->up[i] = c.up[i]; }
     pv->right[0] = c.fwd[1] * c.up[2] - c.fwd[2] * c.up[1];            /* right = forward x up */
-    pv->right[1] = c.fwd[2] * c.up[0] - c.fwd[0] * c.up[2];            /* (filled for a mirror camera too: occ_frame reads the basis) */
+    pv->right[1] = c.fwd[2] * c.up[0] - c.fwd[0] * c.up[2];
     pv->right[2] = c.fwd[0] * c.up[1] - c.fwd[1] * c.up[0];
-    if (c.mirrored) return 0u;                                          /* reflection camera: no scissor */
     for (i = 0; i < 5u; i++) {
         pj_view(pv, c.frv[i], v);
         if (!(v[2] >= PJ_EPS)) continue;                                /* apex / behind (comiss + jb: NaN skips too) */
