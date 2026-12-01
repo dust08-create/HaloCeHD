@@ -145,6 +145,26 @@ fn last_line(log: &Path) -> String {
     s
 }
 
+/// #189: the last [`TAIL_LINES`] non-empty lines of a failed job's log (each cut to [`TAIL_COLS`] characters), indented
+/// under its FAIL line, so the gate's own log keeps the test name and traceback, not only the exit code. Bounded.
+const TAIL_LINES: usize = 40;
+const TAIL_COLS: usize = 200;
+
+fn fail_tail(log: &Path) -> String {
+    let text = fs::read(log).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    let lines: Vec<&str> = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+    let skip = lines.len().saturating_sub(TAIL_LINES);
+    let mut s = String::new();
+    if skip > 0 {
+        let _ = writeln!(s, "       | ... ({skip} earlier lines in {})", log.display());
+    }
+    for l in &lines[skip..] {
+        let cut: String = l.chars().take(TAIL_COLS).collect();
+        let _ = writeln!(s, "       | {cut}");
+    }
+    s
+}
+
 /// The descendants of `pid` (children first found by scanning /proc/*/stat for parent ids).
 fn descendants(pid: u32) -> Vec<u32> {
     let mut parent_of = Vec::new();
@@ -328,6 +348,9 @@ pub fn run(jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &str, 
                     };
                     let start = r.t0.duration_since(began).as_secs_f64();
                     println!("  {:<4} {:<34} {secs:7.1}s (start {start:.0}s, cpu {:.0}s)", verdict.text(), r.job.name, r.cpu);
+                    if verdict == Verdict::Fail {
+                        print!("{}", fail_tail(&r.log));
+                    }
                     rows.push(Row { name: r.job.name, verdict, secs: Some(secs), start: Some(start), cpu: Some(r.cpu), note });
                 }
             }
@@ -390,6 +413,23 @@ mod tests {
         let bad = rows.iter().find(|r| r.name == "bad").unwrap();
         assert_eq!((ok.verdict, ok.note.as_str()), (Verdict::Pass, "two"));
         assert_eq!((bad.verdict, bad.note.as_str()), (Verdict::Fail, "exit 3: oops"));
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn failed_job_keeps_its_traceback_bounded() {
+        let d = logdir("tail");
+        let log = d.join("t.log");
+        // a unittest-shaped failure after 100 noise lines, with one over-long line
+        let mut text: String = (0..100).map(|i| format!("noise {i}\n")).collect();
+        text.push_str("ERROR: test_x (test_deploy_safety.T)\nTraceback (most recent call last):\n  File \"t.py\", line 9\nAssertionError: boom\n");
+        text.push_str(&"y".repeat(500));
+        text.push('\n');
+        fs::write(&log, text).unwrap();
+        let t = fail_tail(&log);
+        assert!(t.contains("ERROR: test_x") && t.contains("AssertionError: boom"), "{t}");
+        assert!(!t.contains("noise 10\n") && t.contains("earlier lines"), "{t}");
+        assert!(t.lines().count() <= TAIL_LINES + 1 && t.lines().all(|l| l.chars().count() <= TAIL_COLS + 9), "{t}");
         let _ = fs::remove_dir_all(d);
     }
 
