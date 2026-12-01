@@ -151,7 +151,13 @@ fn last_line(log: &Path) -> String {
 const TAIL_LINES: usize = 40;
 const TAIL_COLS: usize = 200;
 
+#[cfg(test)]
 fn fail_tail(log: &Path) -> String {
+    fail_tail_n(log, TAIL_LINES)
+}
+
+/// [`fail_tail`] with a line bound of `max_lines` (#202: `gate --static` shows a failed check's whole report).
+fn fail_tail_n(log: &Path, max_lines: usize) -> String {
     // only the last 64 KiB is read; when the file is longer, the cut first line is dropped
     let mut buf = Vec::new();
     let mut cut = false;
@@ -169,7 +175,7 @@ fn fail_tail(log: &Path) -> String {
         it.next();
     }
     let lines: Vec<&str> = it.map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
-    let skip = lines.len().saturating_sub(TAIL_LINES);
+    let skip = lines.len().saturating_sub(max_lines);
     let mut s = String::new();
     if skip > 0 || cut {
         let _ = writeln!(s, "       | ... (at least {skip} earlier lines in {})", log.display());
@@ -297,6 +303,12 @@ fn priorities(jobs: &[Job]) -> Vec<u64> {
 /// job, in completion order.
 #[must_use]
 pub fn run(jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &str, logdir: &Path) -> Vec<Row> {
+    run_tail(jobs, parallel, deadline, wall_text, logdir, TAIL_LINES)
+}
+
+/// [`run`] showing up to `tail_lines` lines of each failed job's log (the full gate keeps [`TAIL_LINES`]).
+#[must_use]
+pub fn run_tail(jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &str, logdir: &Path, tail_lines: usize) -> Vec<Row> {
     let prio = priorities(&jobs);
     let mut ranked: Vec<(u64, Job)> = prio.into_iter().zip(jobs).collect();
     ranked.sort_by_key(|(p, _)| std::cmp::Reverse(*p));
@@ -365,7 +377,7 @@ pub fn run(jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &str, 
                     let start = r.t0.duration_since(began).as_secs_f64();
                     println!("  {:<4} {:<34} {secs:7.1}s (start {start:.0}s, cpu {:.0}s)", verdict.text(), r.job.name, r.cpu);
                     if verdict == Verdict::Fail {
-                        print!("{}", fail_tail(&r.log));
+                        print!("{}", fail_tail_n(&r.log, tail_lines));
                     }
                     rows.push(Row { name: r.job.name, verdict, secs: Some(secs), start: Some(start), cpu: Some(r.cpu), note });
                 }
