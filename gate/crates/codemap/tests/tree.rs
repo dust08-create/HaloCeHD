@@ -616,3 +616,67 @@ fn changed_caption_evidence_fails() {
     *t = Value::Str("a deleted source line".into());
     assert_ne!(shape::validate_figures(&DATA.ix, &figs).expect("validate"), [] as [std::string::String; 0]);
 }
+
+/// Applies a source rename to every file under `dir`, as an editor's whole-word replace would (its own regex, not the
+/// code under test).
+fn rename_in_src(dir: &Path, old: &str, new: &str) -> usize {
+    let re = regex::Regex::new(&format!(r"\b{old}\b")).expect("regex");
+    let mut changed = 0;
+    for e in std::fs::read_dir(dir).expect("dir").flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            changed += rename_in_src(&p, old, new);
+        } else if let Ok(text) = std::fs::read_to_string(&p)
+            && re.is_match(&text)
+        {
+            std::fs::write(&p, re.replace_all(&text, new).as_bytes()).expect("write");
+            changed += 1;
+        }
+    }
+    changed
+}
+
+/// #193: a function renamed in src/ is one command for the code map. The tree is the real one; `hg_sec` is renamed in
+/// every src/ file and nothing else is edited by hand: `--check` first names the command (and the lane list it would
+/// otherwise silently lose the function from), then `rename` moves the descriptions, the flow, the figures, the lane
+/// and the derived files, and the map is clean and byte-stable again, with the size evidence carried over.
+#[test]
+fn rename_is_one_command() {
+    let t = copy_tree("rename");
+    let (old, new) = ("hg_sec", "hg_sec_renamed");
+    assert!(rename_in_src(&t.join("src"), old, new) >= 1);
+    let before = check::check(&t);
+    assert!(!before.ok, "{}", before.lines.join("\n"));
+    let text = before.lines.join("\n");
+    assert!(text.contains(&format!("--rename {old}={new}")), "{text}");
+    assert!(text.contains("lanes.tsv") && text.contains("not a function of the tree"), "{text}");
+    let rep = codemap::rename::rename(&t, &[(old.into(), new.into())]).expect("rename");
+    assert!(rep.notes.iter().any(|n| n.contains("size evidence carried over")), "{:?}", rep.notes);
+    let after = check::check(&t);
+    assert!(after.ok && !after.stale_sizes, "{}", after.lines.join("\n"));
+    for rel in ["descriptions.tsv", "flow.json", "lanes.tsv", "figures/crash.json", "sizes.tsv", "hooks.tsv", "SYMBOLS.tsv"] {
+        let text = std::fs::read_to_string(t.join("docs/codemap").join(rel)).expect("file");
+        assert!(!replace_old(&text, old), "{rel} still has {old}");
+    }
+    let d = check::load(&t).expect("the renamed map loads");
+    let crash = d.views.charts.iter().find(|(k, _)| k == "crash").expect("crash chart");
+    assert!(crash.1[0].iter().any(|id| id.ends_with(&format!(":{new}"))), "{:?}", crash.1);
+    assert_eq!(check::fix_drift(&t).regenerated, 0);
+    // the command is exact: an old name still in src/ or a new name that is not there is refused, nothing is written
+    assert!(codemap::rename::rename(&t, &[("hg_boot".into(), new.into())]).expect_err("old still in src").contains("still in src/"));
+    assert!(codemap::rename::rename(&t, &[(old.into(), "no_such_symbol_x".into())]).expect_err("new absent").contains("not in src/"));
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+fn replace_old(text: &str, old: &str) -> bool {
+    regex::Regex::new(&format!(r"\b{old}\b")).expect("regex").is_match(text)
+}
+
+#[test]
+fn rename_replaces_whole_words_and_not_paths() {
+    let (out, n) = codemap::rename::replace_word("hg_sec hg_sec_x x_hg_sec src/hg_sec.c hg_sec.c a/hg_sec src/hg_sec/b (`hg_sec`) hg_sec()", "hg_sec", "hg_set");
+    assert_eq!(out, "hg_set hg_sec_x x_hg_sec src/hg_sec.c hg_sec.c a/hg_set src/hg_sec/b (`hg_set`) hg_set()");
+    assert_eq!(n, 4);
+    assert_eq!(codemap::rename::parse_pair("a_b=c_d").expect("pair"), ("a_b".to_owned(), "c_d".to_owned()));
+    assert!(codemap::rename::parse_pair("a=a").is_err() && codemap::rename::parse_pair("a").is_err() && codemap::rename::parse_pair("1a=b").is_err());
+}
