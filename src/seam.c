@@ -792,7 +792,7 @@ SE_NI u32 se_plane(const float *A, const float *B, const float *C, float *n, flo
     n[0] = u[1] * w[2] - u[2] * w[1]; n[1] = u[2] * w[0] - u[0] * w[2]; n[2] = u[0] * w[1] - u[1] * w[0];
     l2 = se_dot3(n, n);
     if (!(l2 > 1e-12f)) return 0;                                     /* zero area: no plane */
-    inv = 1.0f / sse_sqrt(l2);
+    inv = sse_rsqrt(l2);
     for (k = 0; k < 3u; k++) n[k] *= inv;
     *pd = -se_dot3(n, A);
     return 1;

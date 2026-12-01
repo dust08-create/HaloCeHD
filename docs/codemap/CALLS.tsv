@@ -1714,7 +1714,7 @@ sc_q	sc_fuse
 sc_q	sc_max
 sc_q	sc_reproject
 sc_reproject	se_dot3
-sc_reproject	sse_sqrt
+sc_reproject	sse_rsqrt
 sc_step	sc_max
 sc_step	sc_min
 sc_step	sc_x16
@@ -1914,7 +1914,7 @@ se_pfree	memset
 se_phi	fabsf_
 se_phi	se_expn
 se_plane	se_dot3
-se_plane	sse_sqrt
+se_plane	sse_rsqrt
 se_probe	se_crows
 se_probe	se_ctex
 se_probe	se_draw
@@ -2521,7 +2521,7 @@ semh_emit	se_cp3
 semh_emit	se_dot3
 semh_emit	semh_np3
 semh_emit	semh_ns
-semh_emit	sse_sqrt
+semh_emit	sse_rsqrt
 semh_find	sem_bcap
 semh_find	semh_build
 semh_find	semh_drop
@@ -2580,7 +2580,7 @@ semk_build	semh_sort
 semk_build	semh_us
 semk_build	sems_bsph
 semk_build	sems_vsk
-semk_build	sse_sqrt
+semk_build	sse_rsqrt
 semk_draw	se_c
 semk_draw	se_cpy32
 semk_draw	se_dot3
@@ -2678,7 +2678,7 @@ sep_fill	se_cp3
 sep_fill	sep_edge
 sep_fill	sep_s4
 sep_pt	se_dot3
-sep_pt	sse_sqrt
+sep_pt	sse_rsqrt
 sep_run	gspan_begin
 sep_run	gspan_end
 sep_run	rdtsc32
