@@ -1106,100 +1106,101 @@ pv3	func	src/playtest/playtest.c	57	-
 rd32	func	src/playtest/playtest.c	58	-
 pt_player0	func	src/playtest/playtest.c	65	object table [0x2FC6AC] -> object data. Returns the unit object address or 0.
 pt_state_fmt	func	src/playtest/playtest.c	84	> bytes written at buf (no terminator). valid = MmIsAddressValid (stdcall) or 0. cdecl, called by the asm.
-se_f	func	src/seam.c	435	-
-se_kc	func	src/seam.c	436	-
-se_u	func	src/seam.c	437	-
-se_c	func	src/seam.c	438	-
-se_ne32	func	src/seam.c	439	-
-se_cp3	func	src/seam.c	441	-
-se_dot3	func	src/seam.c	442	-
-se_xf	func	src/seam.c	443	-
-se_frnorms	func	src/seam.c	450	Build them together for the hook and the predictive / widened prefetch frames.
-se_zero32	func	src/seam.c	468	n words of zeros (the module's memset is a byte loop: a 64 KB page cost ~0.3M instructions on the frame that grew)
-se_kalloc	func	src/seam.c	469	-
-se_aused	func	src/seam.c	479	-
-se_budget	func	src/seam.c	490	-
-se_apeak	func	src/seam.c	505	-
-se_palloc	func	src/seam.c	513	(want) rounded to 4 KB; 0 when the pool's block list is exhausted, the arena budget would be exceeded or the kernel refuses
-se_pfree	func	src/seam.c	529	-
-se_free	func	src/seam.c	535	-
-se_mkvb	func	src/seam.c	545	the set's WC line VB of n vertices (arena: refused over the budget), its header
-se_create	func	src/seam.c	556	(not charged: builder state), pages on demand from <= 8 1 MB arena blocks
-se_repk	func	src/seam.c	573	(no report page / push_packet refused) is retried every frame and those frames count toward SE_FENMAX too
-se_fence	func	src/seam.c	579	-
-se_expn	func	src/seam.c	605	+ minor side: d < 0)
-se_phi	func	src/seam.c	612	-
-se_lutfill	func	src/seam.c	620	-
-se_lutok	func	src/seam.c	656	1 = the LUT is current; a sigma change (telem) waits for the fence, so the GPU never reads a half-rewritten LUT
-se_ginit	func	src/seam.c	677	allocation succeeded (a probe never writes through a null seam_res)
-se_weld	func	src/seam.c	703	line VB, copied into it (the bulk scratch set has none). SE_BADI: a non-finite / huge position, SE_NONE: the set is full
-se_edge	func	src/seam.c	725	from the dihedral), else a new open edge
-se_logfind	func	src/seam.c	768	the culler's degenerate triangle at ix: its original indices from the undo log (hash built once per frame on first need)
-se_plane	func	src/seam.c	787	the unit plane n.p + d of triangle A B C (0: zero area). ONE function for the incremental and the bulk build: bit-identical planes
-se_vote	func	src/seam.c	802	votes, then the majority (> 3:1) or 0. A change of H bumps gen (the reuse); on a complete set it counts hflip (seed -1)
-se_tri	func	src/seam.c	819	(rec {0, 0, 0}: undecided)
-se_cpy32	func	src/seam.c	850	per frame: gather (build + candidates) and select
-se_tsc	func	src/seam.c	852	Keep the build-cap clock patchable independently of inline stats clocks (emu_gpu).
-se_gather	func	src/seam.c	867	count as misses; H votes use <= 256 visible Halo-VB triangles until SE_HVN.
-se_projx	func	src/seam.c	952	line guard fails (w >= 0.05, |x|, |y| <= 4 w, zlo <= z <= w: the pulled depth stays in range; NaN fails)
-se_oc	func	src/seam.c	965	clip position copied out (the other end may take the same slot)
-se_clipl	func	src/seam.c	978	their positions. 0 = no part of the line passes (or a clipped end still fails the exact guard: dropped, never drawn half-checked)
-se_cring	func	src/seam.c	1007	none (se_cok 0: clipped lines are not drawn this frame, CLWAIT). The ring is allocated on the first use, once, never freed
-se_carm	func	src/seam.c	1025	(push refused) is retried every frame and stays unusable meanwhile
-se_cput	func	src/seam.c	1032	one clipped line (positions p[0..5]) into the ring slice + clip list k; 0 = no room (counted)
-se_cdraw	func	src/seam.c	1043	the clip lists (se_cl / se_ccn) drawn from the slice with the P1 state already set (se_lines: the rows of f, the axis / class lists)
-se_cbdraw	func	src/seam.c	1058	the BSP's clipped lines (kept with the selection, so the exact reuse draws them again) into the slice, then drawn
-sb_line	func	src/seam.c	1078	goes at key < L + SB_IGAP, a silhouette at key < L.
-se_sloop	func	src/seam.c	1107	the select's candidate loop (specialised for the plane-side cache on / off: mc is a constant in each copy)
-se_select	func	src/seam.c	1176	-
-se_pull	func	src/seam.c	1231	while se_lvs (an LV-S batch), the same rows go to c51..c54
-se_cp4r	func	src/seam.c	1234	memcpy would consume ~900 instructions per rigid node in the uploads.
-se_crows	func	src/seam.c	1235	-
-se_cpull	func	src/seam.c	1245	frame's, sent by se_cfull at the selection's first draw): 1 constant row instead of 4
-se_ctexf	func	src/seam.c	1256	fills t[0..4] (LV-R) or t[0..2] (LV-S: c55 screen rows, c56 axis select, c57 ranks) without sending them
-se_ctex	func	src/seam.c	1270	-
-se_cfull	func	src/seam.c	1280	send only what changed (the axis: se_cax; the class pull: se_cpull)
-se_cax	func	src/seam.c	1290	an axis change: LV-S the one axis-select row c56; LV-R c44..c48 (three of the five rows change)
-se_state	func	src/seam.c	1297	-
-se_draw	func	src/seam.c	1315	-
-se_span	func	src/seam.c	1321	-
-se_cdrw	func	src/seam.c	1331	the class pull (se_cpull) when they change; the GPU holds the rest from the first upload (nothing of ours in between)
-se_lines	func	src/seam.c	1349	-
-se_stream	func	src/seam.c	1389	se_cdraw switches to the clip ring and resets it)
-se_zpb	func	src/seam.c	1398	probe-count reset only on a probe frame, results block layout unchanged for seam_eval.py)
-se_zpe	func	src/seam.c	1403	-
-se_occq	func	src/seam.c	1411	-
-se_cand_probe	func	src/seam.c	1418	records {A, B, I, L, O, class | len << 8, x0, y0, x1, y1, w, edge}
-se_probe	func	src/seam.c	1451	-
-se_sweep	func	src/seam.c	1474	-
-se_vsinit	func	src/seam.c	1496	-
-se_rfv	func	src/seam.c	1509	camera costs the compare and the draws only.
-se_rsame	func	src/seam.c	1510	-
-se_rrec	func	src/seam.c	1525	-
-se_readable	func	src/seam.c	1549	Bulk headers only: reject wraparound and check EVERY page of an array before traversing it, including holes between its ends.
-se_mat	func	src/seam.c	1562	-
-se_bedge	func	src/seam.c	1587	se_edge for the bulk scratch: the same flags from the same planes (the first face's plane is the face record's)
-se_bdone	func	src/seam.c	1611	-
-se_bfail	func	src/seam.c	1616	-
-se_bulk	func	src/seam.c	1624	a COMPLETE set for this key from the current structure BSP; 0 = not possible (s left empty: the caller makes an incremental set)
-se_dkey	func	src/seam.c	1760	-
-se_name	func	src/seam.c	1772	-
-se_dsize	func	src/seam.c	1783	Exact resident page size / pointer slot of section i. Disk tables are checked against these, never trusted as allocations.
-se_dptr	func	src/seam.c	1794	-
-se_sum	func	src/seam.c	1802	v3 checksum, streamed over words (all sections / chunks are word aligned).
-se_migrate	func	src/seam.c	1814	Once per boot, delete v3 only: a blanket .sm wipe on each boot would also discard every useful v4 revisit.
-se_cmiss	func	src/seam.c	1829	-
-se_cload	func	src/seam.c	1831	Failed reads leave s EMPTY, including on a late checksum failure. No fence is needed for memory never drawn.
-se_wend	func	src/seam.c	1926	-
-se_wstep	func	src/seam.c	1935	Retirement cancels by serial; cleanup waits for usable Z: (no precache / off / corrupt flag). No retired source pages are kept.
-se_key	func	src/seam.c	1994	without D3D / push-buffer calls. A drawn set stays in se_old; only seam_post may arm / poll its fence.
-se_same	func	src/seam.c	1998	-
-se_retire	func	src/seam.c	2002	-
-seam_bsp_loaded	func	src/seam.c	2013	-
-se_swstep	func	src/seam.c	2041	-
-seam_frame_begin	func	src/seam.c	2115	occ_frame (every window, before BSP1, culler on): window 0 outside the mirror pass: Halo's window-begin rows (mirror)
-seam_post	func	src/seam.c	2138	asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout)
-seam_frame	func	src/seam.c	2403	telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling
+se_f	func	src/seam.c	436	-
+se_kc	func	src/seam.c	437	-
+se_u	func	src/seam.c	438	-
+se_c	func	src/seam.c	439	-
+se_ne32	func	src/seam.c	440	-
+se_cp3	func	src/seam.c	442	-
+se_dot3	func	src/seam.c	443	-
+se_xf	func	src/seam.c	444	-
+se_frnorms	func	src/seam.c	451	Build them together for the hook and the predictive / widened prefetch frames.
+se_zero32	func	src/seam.c	469	n words of zeros (the module's memset is a byte loop: a 64 KB page cost ~0.3M instructions on the frame that grew)
+se_kalloc	func	src/seam.c	470	-
+se_aused	func	src/seam.c	480	-
+se_budget	func	src/seam.c	491	-
+se_apeak	func	src/seam.c	506	-
+se_palloc	func	src/seam.c	514	(want) rounded to 4 KB; 0 when the pool's block list is exhausted, the arena budget would be exceeded or the kernel refuses
+se_pfree	func	src/seam.c	530	-
+se_free	func	src/seam.c	536	-
+se_mkvb	func	src/seam.c	546	the set's WC line VB of n vertices (arena: refused over the budget), its header
+se_create	func	src/seam.c	557	(not charged: builder state), pages on demand from <= 8 1 MB arena blocks
+se_repk	func	src/seam.c	574	(no report page / push_packet refused) is retried every frame and those frames count toward SE_FENMAX too
+se_fence	func	src/seam.c	580	-
+se_expn	func	src/seam.c	606	+ minor side: d < 0)
+se_phi	func	src/seam.c	613	-
+se_lutfill	func	src/seam.c	621	-
+se_lutok	func	src/seam.c	657	1 = the LUT is current; a sigma change (telem) waits for the fence, so the GPU never reads a half-rewritten LUT
+se_ginit	func	src/seam.c	678	allocation succeeded (a probe never writes through a null seam_res)
+se_weld	func	src/seam.c	704	line VB, copied into it (the bulk scratch set has none). SE_BADI: a non-finite / huge position, SE_NONE: the set is full
+se_edge	func	src/seam.c	726	from the dihedral), else a new open edge
+se_logfind	func	src/seam.c	769	the culler's degenerate triangle at ix: its original indices from the undo log (hash built once per frame on first need)
+se_plane	func	src/seam.c	788	the unit plane n.p + d of triangle A B C (0: zero area). ONE function for the incremental and the bulk build: bit-identical planes
+se_vote	func	src/seam.c	803	votes, then the majority (> 3:1) or 0. A change of H bumps gen (the reuse); on a complete set it counts hflip (seed -1)
+se_tri	func	src/seam.c	820	(rec {0, 0, 0}: undecided)
+se_cpy32	func	src/seam.c	851	per frame: gather (build + candidates) and select
+se_tsc	func	src/seam.c	853	Keep the build-cap clock patchable independently of inline stats clocks (emu_gpu).
+se_gather	func	src/seam.c	868	count as misses; H votes use <= 256 visible Halo-VB triangles until SE_HVN.
+se_projx	func	src/seam.c	953	line guard fails (w >= 0.05, |x|, |y| <= 4 w, zlo <= z <= w: the pulled depth stays in range; NaN fails)
+se_oc	func	src/seam.c	966	clip position copied out (the other end may take the same slot)
+se_clipl	func	src/seam.c	979	their positions. 0 = no part of the line passes (or a clipped end still fails the exact guard: dropped, never drawn half-checked)
+se_cring	func	src/seam.c	1008	none (se_cok 0: clipped lines are not drawn this frame, CLWAIT). The ring is allocated on the first use, once, never freed
+se_carm	func	src/seam.c	1026	(push refused) is retried every frame and stays unusable meanwhile
+se_cput	func	src/seam.c	1033	one clipped line (positions p[0..5]) into the ring slice + clip list k; 0 = no room (counted)
+se_cdraw	func	src/seam.c	1044	the clip lists (se_cl / se_ccn) drawn from the slice with the P1 state already set (se_lines: the rows of f, the axis / class lists)
+se_cbdraw	func	src/seam.c	1059	the BSP's clipped lines (kept with the selection, so the exact reuse draws them again) into the slice, then drawn
+sb_line	func	src/seam.c	1079	goes at key < L + SB_IGAP, a silhouette at key < L.
+se_sloop	func	src/seam.c	1108	the select's candidate loop (specialised for the plane-side cache on / off: mc is a constant in each copy)
+se_select	func	src/seam.c	1177	-
+se_pull	func	src/seam.c	1232	while se_lvs (an LV-S batch), the same rows go to c51..c54
+se_cp4r	func	src/seam.c	1235	memcpy would consume ~900 instructions per rigid node in the uploads.
+se_crows	func	src/seam.c	1236	-
+se_cpull	func	src/seam.c	1246	frame's, sent by se_cfull at the selection's first draw): 1 constant row instead of 4
+se_ctexf	func	src/seam.c	1257	fills t[0..4] (LV-R) or t[0..2] (LV-S: c55 screen rows, c56 axis select, c57 ranks) without sending them
+se_ctex	func	src/seam.c	1271	-
+se_cfull	func	src/seam.c	1281	send only what changed (the axis: se_cax; the class pull: se_cpull)
+se_cax	func	src/seam.c	1291	an axis change: LV-S the one axis-select row c56; LV-R c44..c48 (three of the five rows change)
+se_state	func	src/seam.c	1298	-
+se_draw	func	src/seam.c	1316	-
+se_span	func	src/seam.c	1322	-
+se_cdrw	func	src/seam.c	1332	the class pull (se_cpull) when they change; the GPU holds the rest from the first upload (nothing of ours in between)
+se_lines	func	src/seam.c	1350	-
+se_stream	func	src/seam.c	1390	se_cdraw switches to the clip ring and resets it)
+se_zpb	func	src/seam.c	1399	probe-count reset only on a probe frame, results block layout unchanged for seam_eval.py)
+se_zpe	func	src/seam.c	1404	-
+se_occq	func	src/seam.c	1412	-
+se_cand_probe	func	src/seam.c	1419	records {A, B, I, L, O, class | len << 8, x0, y0, x1, y1, w, edge}
+se_probe	func	src/seam.c	1452	-
+se_sweep	func	src/seam.c	1475	-
+se_vsinit	func	src/seam.c	1497	-
+se_rfv	func	src/seam.c	1510	camera costs the compare and the draws only.
+se_rsame	func	src/seam.c	1511	-
+se_rrec	func	src/seam.c	1526	-
+se_readable	func	src/seam.c	1550	Bulk headers only: reject wraparound and check EVERY page of an array before traversing it, including holes between its ends.
+se_mat	func	src/seam.c	1563	-
+se_bedge	func	src/seam.c	1588	se_edge for the bulk scratch: the same flags from the same planes (the first face's plane is the face record's)
+se_bdone	func	src/seam.c	1612	-
+se_bfail	func	src/seam.c	1617	-
+se_bulk	func	src/seam.c	1625	a COMPLETE set for this key from the current structure BSP; 0 = not possible (s left empty: the caller makes an incremental set)
+se_dkey	func	src/seam.c	1761	-
+se_name	func	src/seam.c	1773	-
+se_dsize	func	src/seam.c	1784	Exact resident page size / pointer slot of section i. Disk tables are checked against these, never trusted as allocations.
+se_dptr	func	src/seam.c	1795	-
+se_sum	func	src/seam.c	1803	v3 checksum, streamed over words (all sections / chunks are word aligned).
+se_migrate	func	src/seam.c	1815	Once per boot, delete v3 only: a blanket .sm wipe on each boot would also discard every useful v4 revisit.
+se_cmiss	func	src/seam.c	1830	-
+se_cload	func	src/seam.c	1832	Failed reads leave s EMPTY, including on a late checksum failure. No fence is needed for memory never drawn.
+se_wend	func	src/seam.c	1927	-
+se_wstep	func	src/seam.c	1936	Retirement cancels by serial; cleanup waits for usable Z: (no precache / off / corrupt flag). No retired source pages are kept.
+se_key	func	src/seam.c	1995	without D3D / push-buffer calls. A drawn set stays in se_old; only seam_post may arm / poll its fence.
+se_same	func	src/seam.c	1999	-
+se_retire	func	src/seam.c	2003	-
+seam_bsp_loaded	func	src/seam.c	2014	-
+se_swstep	func	src/seam.c	2042	-
+se_nsq	func	src/seam.c	2114	-
+seam_frame_begin	func	src/seam.c	2117	occ_frame (every window, before BSP1, culler on): window 0 outside the mirror pass: Halo's window-begin rows (mirror)
+seam_post	func	src/seam.c	2141	asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout)
+seam_frame	func	src/seam.c	2406	telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling
 sc_gmode	func	src/seam_ctr.c	118	-
 sc_pad	func	src/seam_ctr.c	120	-
 sc_full	func	src/seam_ctr.c	169	-
