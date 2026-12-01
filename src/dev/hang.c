@@ -199,7 +199,7 @@ arm: hg_stage = HS_GUARD;
 /* asm dbg_present_tick (game thread, every Present): the heartbeat; the healthy mark once */
 void hg_tick(void)
 { DEV_SCOPE();
-    if (!hg_beat++ && hg_stage < HS_PRESENT) { hg_stage = HS_PRESENT; if (bg_on == 1u) bg_write(); }   /* #192: the first Present: one bounded record write (stage 7) while the attempt is pending */
+    if (!hg_beat++ && hg_stage < HS_PRESENT) { hg_stage = HS_PRESENT; if (bg_on == 1u) bg_write(); }   /* #192: the first Present: one bounded record write (stage 4, HS_PRESENT) while the attempt is pending */
     if (bg_on == 1u && hg_beat >= 600u && (pbc_mapgen >= 2u || hg_coreld) && bg_tick() - bg_t0 >= 60000u) { hg_stage = HS_HEALTHY; bg_on = 2; bg_r.state = 0; bg_write(); } else if (bg_on == 2u && bg_r.strikes && bg_tick() - bg_t0 >= 300000u) { bg_r.strikes = 0; bg_write(); }   /* stable: forgiven */
 }
 static void bg_end(u32 st, u32 strikes) { bg_on = 3; bg_r.state = st; bg_r.strikes = strikes; bg_write(); }   /* this attempt's last record */
