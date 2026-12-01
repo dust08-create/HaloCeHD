@@ -34,5 +34,17 @@ class ParseOnly(unittest.TestCase):
         self.assertEqual(tuple(re.findall(r"'([^']+)'", m.group(1))), KNOWN)
 
 
+    def test_section_markers_once_whole_line_in_order(self):
+        src = (ROOT / "tests" / "emu_gpu.py").read_text()
+        for name in ("030", "156"):
+            pos = []
+            for kind in ("sec", "end"):
+                hits = list(re.finditer(r"^#@%s%s$" % (kind, name), src, re.M))
+                self.assertEqual(len(hits), 1, "#@%s%s must appear exactly once as a whole line" % (kind, name))
+                pos.append(hits[0].start())
+            self.assertLess(pos[0], pos[1], "#@sec%s must come before #@end%s" % (name, name))
+        self.assertLess(src.index("#@end030\n"), src.index("#@sec156\n"), "sections must not overlap")
+
+
 if __name__ == "__main__":
     unittest.main()
