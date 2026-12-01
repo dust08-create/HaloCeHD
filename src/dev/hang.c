@@ -29,7 +29,10 @@
  *    the limit is HG_HOLDX times longer. Not advanced for hg_limit s (ini hang_s, default 10, 0 = off): the catcher's record
  *    (FLIGHTREC: telem_hang_rec, code HANG) and the catcher's polled SMC reset. The DPC reads memory only: no D3D / game / file call.
  *    hg_isr is image code the IDT gate points at: hg_stop puts the kernel handler back before any quick reboot (asm telem_kexec; bg_launch), after the profiler's hook is out (telem_kexec).
- *    Chain: IDT -> [prof_isr when the profiler is installed: it takes the gate and chains to hg_isr, prof_check accepts that] -> hg_isr -> kernel handler (hg_kern). hg_isr sends no EOI and keeps interrupts as the CPU left them (off). */
+ *    Chain: IDT -> [prof_isr when the profiler is installed: it takes the gate and chains to hg_isr, prof_check accepts that] -> hg_isr -> kernel handler (hg_kern). hg_isr sends no EOI and keeps interrupts as the CPU left them (off).
+ * 3. Boot path (#192): hg_boot (asm ini_load, first, before any D: I/O) arms the ISR with the flat default HG_BOOT_S (20 s, no x12), so a hang in the D: mount / ini read is reset;
+ *    hg_ini (end of fsx.c fx_ini_load, the old body of hg_boot) adopts the ini's hang_s (0 = disarm) and runs the boot guard. hg_stage = one word, a store at each step (HS_*); bg_write copies it
+ *    into the record (pending write, first Present, healthy, planned / crash end), hg_ini copies the old record's stage to bg_rec.prev: the next boot's report (crash_test_job --recover). */
 #if defined(PLAYTEST) || defined(TELEM)
 #pragma GCC push_options
 #pragma GCC optimize("Os")
@@ -41,13 +44,26 @@
 #define BG_ID     40u
 #define BG_PLANNED 2u                      /* the attempt ended in a planned relaunch (hg_planned): not pending */
 #define BG_CRASH  3u                       /* healthy, then the crash catcher relaunched (hg_crashed): the only end that takes a strike */
-struct bg_rec { u32 magic, state; char cur[BG_ID], bad[BG_ID]; u32 strikes; };   /* 92 B; an older 88 B record reads as torn = cleared once */
+/* 100 B (#192: + stage, prev). Older records stay readable: 92 B (no stage fields: read as 0) is taken as is; an 88 B record reads as torn = cleared once.
+ * stage = hg_stage at this record's last write; prev = the stage the PREVIOUS attempt's record held when this boot read it (what the last boot reached before it died) */
+struct bg_rec { u32 magic, state; char cur[BG_ID], bad[BG_ID]; u32 strikes, stage, prev; };
+#define BG_OLD    92u                      /* the record before #192: magic .. strikes */
+/* #192 boot stages (hg_stage, one word, a plain store at each step; the record keeps the value at its last write: the pending write (2), the first Present (4), healthy (5), a planned / crash end).
+ * No stores in kernel_init / telem_boot / crash_init: the asm-frozen check (integ asm, #109) forbids new asm lines there */
+#define HS_ARMED   1u                      /* ini_load entered, watchdog armed with the default limit (hg_boot) */
+#define HS_INI     2u                      /* the ini read, D: mapped (hg_ini entered): the ini's hang_s adopted; the pending record is written with this */
+#define HS_GUARD   3u                      /* hg_ini done: the boot guard has decided */
+#define HS_PRESENT 4u                      /* the first Present (hg_tick) */
+#define HS_HEALTHY 5u                      /* the healthy mark written */
+#define HG_BOOT_S  20u                     /* #192: the limit (s, flat: no pre-Present x12) from ini_load's arm until hg_ini adopts the ini's hang_s */
 #define HG_VEC    0x30u                    /* the clock interrupt's IDT vector (prof_vec's too) */
 u32 hg_beat, hg_hold, hg_limit, hg_idle, hg_last, hg_fired, hg_armed, hg_reset;   /* hg_reset = asm smc_reset_polled */
 u32 hg_ints, hg_kern, hg_tp, hg_t;         /* hg_ints: clock interrupts seen (hardware check: rises ~1000 / s); hg_kern: the kernel's handler; hg_tp: &KeTickCount; hg_t: its value at the last hg_sec */
 u32 bg_on, bg_st;                          /* bg_on: 1 pending written (hg_tick clears it), 2 healthy written, 3 planned written; bg_st: last boot decision (tests) */
 u32 hg_coreld;                             /* Halo core_load calls this boot (asm core_load hooks) */
+u32 hg_stage, hg_prev, hg_early_ph, hg_booted;   /* #192: boot stage word (HS_*); the previous attempt's recorded stage; nonzero until hg_ini takes the ini's limit over (flat HG_BOOT_S before); hg_boot ran */
 static u32 bg_t0;
+static const char *bg_tag;                 /* hg_boot's tag, for hg_ini */
 static struct bg_rec bg_r;
 static char bg_me[BG_ID];
 static const char bg_path[] = "\\??\\D:\\h720boot.flg", bg_good[] = "\\??\\D:\\good.xbe";
@@ -72,7 +88,7 @@ void hg_isr(void);
 static u32 bg_write(void)
 {
     void *h; u32 ok = 0;
-    bg_r.magic = BG_MAGIC;
+    bg_r.magic = BG_MAGIC; bg_r.stage = hg_stage;
     if (fx_open(bg_path, sizeof bg_path - 1u, &h, 0x40100000u, 5 /* FILE_OVERWRITE_IF */, 0x60, 0x80) >= 0) {
         ok = fx_io(h, 1, &bg_r, sizeof bg_r, 0) && fx_flush(h);
         fx_close(h);
@@ -124,15 +140,31 @@ static void hg_arm(void)
     hg_armed = 1;
     hg_set(e, (u32)hg_isr);
 }
-/* asm ini_load (kernel_init, once): ini = the cleaned ini text, tag = BUILD_TAG (ends at ')' or NUL), reset = smc_reset_polled */
+/* asm ini_load (kernel_init, once), FIRST, before any D: I/O (#192): arm the clock-ISR watchdog with the fixed default HG_BOOT_S (flat: no pre-Present x12)
+ * so a stall in the D: mount or the ini read is reset too. tag = BUILD_TAG (ends at ')' or NUL), reset = smc_reset_polled; ini is not read yet (ignored).
+ * Interrupts are as kernel_init got them; hg_arm only writes the IDT gate (interrupts off for the store). The boot guard is hg_ini. */
 void hg_boot(const u8 *ini, const char *tag, u32 reset)
 {
-    struct fx_astr *img = (struct fx_astr *)kx_export(326); u32 i, k = 0, cut = 0, mine, good = 0, fl, same;
+    (void)ini;
+    if (hg_booted) return;
+    hg_booted = 1; hg_reset = reset; bg_tag = tag; bg_t0 = bg_tick();
+    hg_limit = HG_BOOT_S; hg_early_ph = 1;
+    hg_arm();
+    hg_stage = HS_ARMED;
+}
+/* fsx.c fx_ini_load, at its end (#192; formerly the body of hg_boot): ini = the cleaned ini text. The ini's hang_s takes over from the default; the boot guard
+ * (may quick-reboot into the fallback: nothing is patched yet) */
+void hg_ini(const u8 *ini)
+{
+    struct fx_astr *img = (struct fx_astr *)kx_export(326); u32 i, k = 0, cut = 0, mine, good = 0, fl, same, n, lim;
+    const char *tag = bg_tag;
     void *h;
-    if (hg_reset) return;
-    hg_reset = reset; bg_t0 = bg_tick();
-    hg_limit = bg_key(ini, "hang_s=", 10u); if (hg_limit > 600u) hg_limit = 600u;
-    hg_arm();                                                                 /* #183: armed before the flag-file I/O (a hung open / read / write is caught too) */
+    if (!hg_early_ph) return;
+    hg_stage = HS_INI;
+    lim = bg_key(ini, "hang_s=", 10u); if (lim > 600u) lim = 600u;
+    hg_idle = 0; hg_limit = lim; hg_early_ph = 0;                             /* #192: the ini's limit takes over (idle first: an interrupt in between sees a fresh count); the pre-Present x12 counts from here */
+    if (!lim) hg_stop();                                                      /* hang_s=0: the gate back to the kernel, watchdog off as before */
+    hg_arm();                                                                 /* #183: armed before the flag-file I/O (a hung open / read / write is caught too); a no-op when hg_early did it */
     if (!bg_key(ini, "boot_guard=", 1u) || fx_dmap_state == 3u || !img || !img->buf || !img->len) { bg_st = 1; goto arm; }
     for (i = 0; i < img->len; i++) if (img->buf[i] == '\\') cut = i + 1u;
     for (i = cut; i < img->len && k < BG_ID - 12u; i++) { char c = img->buf[i]; bg_me[k++] = c >= 'A' && c <= 'Z' ? (char)(c | 0x20) : c; }
@@ -140,8 +172,9 @@ void hg_boot(const u8 *ini, const char *tag, u32 reset)
     for (i = 0; tag[i] && tag[i] != ')' && k < BG_ID - 1u; i++) bg_me[k++] = tag[i];
     bg_me[k] = 0;
     mine = bg_fb(bg_me);
-    if (fx_open(bg_path, sizeof bg_path - 1u, &h, 0x80100000u, 1, 0x60, 0x80) >= 0) { if (fx_rd(h, &bg_r, sizeof bg_r) != sizeof bg_r) bg_r.magic = 0; fx_close(h); }
+    if (fx_open(bg_path, sizeof bg_path - 1u, &h, 0x80100000u, 1, 0x60, 0x80) >= 0) { n = fx_rd(h, &bg_r, sizeof bg_r); if (n < BG_OLD) bg_r.magic = 0; else for (i = n; i < sizeof bg_r; i++) ((u8 *)&bg_r)[i] = 0; fx_close(h); }   /* a 92 B record (before #192): the stage fields read 0 */
     if (bg_r.magic != BG_MAGIC) for (i = 0; i < sizeof bg_r; i++) ((u8 *)&bg_r)[i] = 0;
+    hg_prev = bg_r.prev = bg_r.stage;                                         /* #192: what the previous attempt's record last said; this boot's own stage replaces it at the next write */
     bg_r.cur[BG_ID - 1u] = 0; bg_r.bad[BG_ID - 1u] = 0;
     fl = bg_fb(bg_r.cur); same = bg_eq(bg_r.cur, bg_me); if (!same) bg_r.strikes = 0;
     if (bg_r.state == 1u && same) for (i = 0; i < BG_ID; i++) bg_r.bad[i] = bg_me[i];      /* my attempt never got healthy */
@@ -155,18 +188,19 @@ void hg_boot(const u8 *ini, const char *tag, u32 reset)
         }
         bg_st = 5;
 dash:   for (i = 0; i < sizeof bg_r; i++) ((u8 *)&bg_r)[i] = 0;
+        bg_r.prev = hg_prev;
         if (bg_write() && hg_reset) ((void (*)(void))hg_reset)();           /* cold reset -> dashboard (never returns on HW) */
         goto arm;
     }
     bg_r.state = 1; for (i = 0; i < BG_ID; i++) bg_r.cur[i] = bg_me[i];
     if (bg_write()) { bg_on = 1; bg_st = 2; } else bg_st = 6;
-arm: ;
+arm: hg_stage = HS_GUARD;
 }
 /* asm dbg_present_tick (game thread, every Present): the heartbeat; the healthy mark once */
 void hg_tick(void)
 { DEV_SCOPE();
-    hg_beat++;
-    if (bg_on == 1u && hg_beat >= 600u && (pbc_mapgen >= 2u || hg_coreld) && bg_tick() - bg_t0 >= 60000u) { bg_on = 2; bg_r.state = 0; bg_write(); } else if (bg_on == 2u && bg_r.strikes && bg_tick() - bg_t0 >= 300000u) { bg_r.strikes = 0; bg_write(); }   /* stable: forgiven */
+    if (!hg_beat++ && hg_stage < HS_PRESENT) { hg_stage = HS_PRESENT; if (bg_on == 1u) bg_write(); }   /* #192: the first Present: one bounded record write (stage 4, HS_PRESENT) while the attempt is pending */
+    if (bg_on == 1u && hg_beat >= 600u && (pbc_mapgen >= 2u || hg_coreld) && bg_tick() - bg_t0 >= 60000u) { hg_stage = HS_HEALTHY; bg_on = 2; bg_r.state = 0; bg_write(); } else if (bg_on == 2u && bg_r.strikes && bg_tick() - bg_t0 >= 300000u) { bg_r.strikes = 0; bg_write(); }   /* stable: forgiven */
 }
 static void bg_end(u32 st, u32 strikes) { bg_on = 3; bg_r.state = st; bg_r.strikes = strikes; bg_write(); }   /* this attempt's last record */
 /* asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread) */
@@ -188,8 +222,8 @@ void __attribute__((used)) hg_sec(void)
     hg_t = bg_tick();
     if (!hg_limit) return;
     if (b != hg_last) { hg_last = b; hg_idle = 0; return; }
-    lim = hg_limit * 12u;                                           /* #160: before the first Present it counts from arm time, limit x12 (default 120 s) */
-    if (b) lim = (hg_hold || fx_busy || *(volatile u8 *)0x2E36B5 || *(volatile u8 *)0x2E36B6 || *(volatile u8 *)0x2E2CE0) ? hg_limit * HG_HOLDX : hg_limit;   /* held: core_save / core_load / precache */
+    lim = hg_early_ph ? hg_limit : hg_limit * 12u;                  /* #160: before the first Present it counts from arm time, limit x12 (default 120 s); #192: until the ini's hang_s is adopted, the flat default (HG_BOOT_S) */
+    if (b && !hg_early_ph) lim = (hg_hold || fx_busy || *(volatile u8 *)0x2E36B5 || *(volatile u8 *)0x2E36B6 || *(volatile u8 *)0x2E2CE0) ? hg_limit * HG_HOLDX : hg_limit;   /* held: core_save / core_load / precache */
     if (++hg_idle < lim) return;
     hg_fired++;
 #ifdef FLIGHTREC

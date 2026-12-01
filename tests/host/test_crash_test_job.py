@@ -82,6 +82,17 @@ class T(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.mod, 'telemetry', 'console', 't160a_after_hang.flg')))
         with self.assertRaises(ValueError): C.fetch_boot_flg(get, '../x')
 
+    def test_recovery_reports_previous_boot_stage(self):          # #192: the 100 B record's stage / prev_stage reach the BOOT_RECORD; a 92 B record has none
+        def mk(body):
+            def get(name, local):
+                _, here = hw._local(local); os.makedirs(os.path.dirname(here), exist_ok=True)
+                with open(here, 'wb') as f: f.write(body)
+            return get
+        rec = C.fetch_boot_flg(mk(struct.pack('<II40s40sIII', DS.BG_MAGIC, 1, b'dev.xbe|t192a', b'', 0, 2, 4)), 't192_new')
+        self.assertEqual((rec['stage'], rec['prev_stage']), (2, 4)); self.assertIn('first Present', rec['prev_stage_text'])
+        rec = C.fetch_boot_flg(mk(struct.pack('<II40s40sI', DS.BG_MAGIC, 1, b'dev.xbe|t160a', b'', 1)), 't192_old')
+        self.assertNotIn('prev_stage', rec); self.assertEqual(rec['strikes'], 1)
+
     def test_cleanup_goes_scene_then_menu(self):                  # #188: lease release needs a drawn menu after the return
         calls = []
         ok, steps = C.cleanup(lambda *c: (calls.append(c) or (0, 'ok')))
