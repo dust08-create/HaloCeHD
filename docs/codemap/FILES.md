@@ -126,7 +126,7 @@
   gs_bpp, gsurf_perm_alloc, gsurf_mode_alloc, gsurf_mode_free, gsurf_mode_free_all, gsurf_hdr, gsurf_view, gsurf_depth16
 - `src/hal/cpu.h` (10 lines): L1 CPU primitives; src/helpers.h provides rdtsc32 for the occ.c translation unit.
   cpu_tsc
-- `src/hal/fctx.h` (29 lines): hal/fctx.h - the READ side of the window context (#139, parent #135): what the current render window looks like. fc_w is defined and
+- `src/hal/fctx.h` (31 lines): hal/fctx.h - the READ side of the window context (#139, parent #135): what the current render window looks like. fc_w is defined and
 
 - `src/hal/fmath.h` (8 lines): Scalar float helpers shared by layers and occ.c. Match SSE minss/maxss:
   minf, maxf
@@ -158,7 +158,7 @@
   rdtsc32, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, sse_sqrt, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (502 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   ip_tag, ip_nodes, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (361 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (360 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (236 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges
@@ -256,6 +256,8 @@
   w32, r32, r16, hk, kx_hk, call, tag, cstr, ustr, dump, screen_menu, inst, u16s, aa_page, eff_valid
 - `tests/emu_nmx.py` (380 lines): !/usr/bin/env python3
   check, settag, mkobj, node_mats, upd, settick, mkanim, setcam, npos, node_mats_w, mkgrp, link, run_grp, bearing, dirdeg, poserr, fr_case, cam_at
+- `tests/emu_occframe.py` (164 lines): !/usr/bin/env python3
+  check, Env, rand_cam, scenario
 - `tests/emu_occsqrt.py` (173 lines): !/usr/bin/env python3
   check, ordered, ulp, build_env, Occ, old_sqrt, old_radius, new_radius, r2_of, scene
 - `tests/emu_pbc.py` (199 lines): !/usr/bin/env python3
