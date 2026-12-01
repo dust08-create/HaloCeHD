@@ -1,0 +1,9 @@
+phase	symbol
+GM_POST	seam_post
+GM_POST	gocc_post
+GM_POST	burst_post
+GM_POST	gm_post
+GM_SCOPEA	scope_wrap
+GM_SCOPEB	hud_draw_hook
+GM_SCOPEB	hy_upscale
+GM_PRESENT	present_hook
