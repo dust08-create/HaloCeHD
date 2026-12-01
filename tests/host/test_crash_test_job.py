@@ -82,5 +82,33 @@ class T(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.mod, 'telemetry', 'console', 't160a_after_hang.flg')))
         with self.assertRaises(ValueError): C.fetch_boot_flg(get, '../x')
 
+    def test_cleanup_goes_scene_then_menu(self):                  # #188: lease release needs a drawn menu after the return
+        calls = []
+        ok, steps = C.cleanup(lambda *c: (calls.append(c) or (0, 'ok')))
+        self.assertTrue(ok); self.assertEqual(calls, [('scene-prepare', 'b30_battle'), ('to_menu',)])
+
+    def test_cleanup_stops_at_first_failure(self):
+        calls = []
+        def run(*c): calls.append(c); return 1, 'boom'
+        ok, steps = C.cleanup(run)
+        self.assertFalse(ok); self.assertEqual(calls, [('scene-prepare', 'b30_battle')]); self.assertEqual(steps, [('scene-prepare b30_battle', 1)])
+
+    def test_cleanup_only_after_return_never_on_hang(self):
+        with mock.patch.object(C, 'wait_back', return_value={'back': None, 'seconds': 240.0, 'errors': []}), \
+             mock.patch.object(C, 'clean_after_return', side_effect=AssertionError('no cleanup on hang')) as cl, \
+             mock.patch.object(C, 'hang', return_value=C.EXIT_HANG), \
+             mock.patch.object(hw, 'acquire', return_value={'token': 'x'}), mock.patch.object(hw, 'release'), \
+             mock.patch.object(C.time, 'sleep'), \
+             mock.patch.object(C.subprocess, 'run', return_value=mock.Mock(stdout='', returncode=0)):
+            self.assertEqual(C.main(['0']), C.EXIT_HANG); cl.assert_not_called()
+
+    def test_main_runs_cleanup_after_return(self):
+        with mock.patch.object(C, 'wait_back', return_value={'back': 't1', 'seconds': 5.0, 'errors': []}), \
+             mock.patch.object(C, 'clean_after_return', return_value=0) as cl, \
+             mock.patch.object(hw, 'acquire', return_value={'token': 'x'}), mock.patch.object(hw, 'release'), \
+             mock.patch.object(C.time, 'sleep'), \
+             mock.patch.object(C.subprocess, 'run', return_value=mock.Mock(stdout='', returncode=0)):
+            self.assertEqual(C.main(['0']), 0); cl.assert_called_once()
+
 
 if __name__ == '__main__': unittest.main()
