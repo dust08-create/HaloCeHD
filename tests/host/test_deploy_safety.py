@@ -224,7 +224,12 @@ class Wire(unittest.TestCase):
         files = {'dev.xbe': xbe(dev) if dev else b''}
         if good is not None: files['good.xbe'] = good
         if not dev: del files['dev.xbe']
-        self.fake = Fake(self.cport, self.pc, files, tag=dev or 'none', sock=self.csock, **knobs); self.fake.start()
+        self.fake = Fake(self.cport, self.pc, files, tag=dev or 'none', sock=self.csock, **knobs)
+        self.csock.settimeout(0)                                                        # #189: the agent's hellos and retries queued in the shared socket between tests are not this test's
+        try:
+            while True: self.csock.recvfrom(4096)
+        except OSError: pass
+        self.csock.settimeout(0.05); self.fake.start()
         self.ag.NET.hello()                                                             # #127: the real hello, now, not at the loop's next 1 s tick
         t0 = time.time()
         while not self.ag.NET.online(2) and time.time() - t0 < 8: time.sleep(0.01)
