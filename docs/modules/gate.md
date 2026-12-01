@@ -9,7 +9,7 @@ Generate and check the code map in the same process family, with the bytes the P
 
 The Rust workspace under `gate/`: the runner (`gate/crates/gate`), the architecture checks (`gate/crates/archcheck`), the code map generator and check (`gate/crates/codemap`), the repository checks refcheck, seamtab, re lint and fragcheck (`gate/crates/checks`, 048g), `gate/deny.toml` and the emulator suite table `gate/emu_suites.toml` (which suites the gate runs, on which modules and flavours). The dynamic-load sites the emulator helper scan allows are a reviewed Rust constant, `LOAD_SITES` in `gate/crates/gate/src/emu.rs`, pinned by path, kind and exact line.
 No runtime buffers or stock game hooks.
-The integration checks asm, own, dup, dead, lever and reuse (`gate/crates/checks/src/integ`, #84; baselines `tests/integ_<check>_baseline.txt`).
+The integration checks asm, own, dup, dead, lever and reuse (`gate/crates/checks/src/integ`, #84; baselines `tests/integ_<check>_baseline.txt`), and `emails` (#245, D-proc-103): every commit in `--base..HEAD` must have author and committer emails on the allowlist `gate/crates/checks/src/integ/commit_emails.allow`, else FAIL naming the commit and email (no baseline).
 
 ## Does NOT own
 
