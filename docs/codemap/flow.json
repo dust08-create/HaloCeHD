@@ -856,8 +856,8 @@
     {
       "id": "diagnostics",
       "title": "Side path · TELEM / FLIGHTREC / PLAYTEST",
-      "owner_text": "telem_frame records measurements and experimental paths; fr_frame/hg_dpc_entry record progress and stalls under FLIGHTREC/watchdog guards. PLAYTEST pt_frame records tester state; TICKSTUDY instruments AI timing.",
-      "agent_text": "TELEM enables telemetry/experiments; FLIGHTREC adds recorder/watchdog diagnostics in telem/study. PLAYTEST enables tester state capture; TICKSTUDY adds AI timing. Watchdog DPC paths must never call game, drawing or ordinary file helpers.",
+      "owner_text": "telem_frame records measurements and experimental paths; fr_frame/hg_sec record progress and stalls under FLIGHTREC/watchdog guards. PLAYTEST pt_frame records tester state; TICKSTUDY instruments AI timing.",
+      "agent_text": "TELEM enables telemetry/experiments; FLIGHTREC adds recorder/watchdog diagnostics in telem/study. PLAYTEST enables tester state capture; TICKSTUDY adds AI timing. Watchdog clock-interrupt paths must never call game, drawing or ordinary file helpers.",
       "entries": [
         {
           "id": "function:src/dev/telem.c:telem_frame",
@@ -868,7 +868,7 @@
           "evidence": [
             {
               "file": "src/dev/telem.c",
-              "line": 1440,
+              "line": 1443,
               "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)"
             }
           ]
@@ -888,16 +888,16 @@
           ]
         },
         {
-          "id": "function:src/dev/hang.c:hg_dpc_entry",
-          "symbol": "hg_dpc_entry",
+          "id": "function:src/dev/hang.c:hg_sec",
+          "symbol": "hg_sec",
           "module": "crash",
           "conditional": true,
-          "gate": "developer or playtest build; watchdog timer armed",
+          "gate": "developer or playtest build; watchdog armed on the clock interrupt",
           "evidence": [
             {
               "file": "src/dev/hang.c",
-              "line": 157,
-              "text": "void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2)"
+              "line": 184,
+              "text": "void __attribute__((used)) hg_sec(void)"
             }
           ]
         },
@@ -1007,7 +1007,7 @@
       "from": "present",
       "to": "diagnostics",
       "conditional": true,
-      "owner_text": "Present feeds telem_frame/pt_frame under flavour guards; hg_dpc_entry is asynchronous kernel-timer work.",
+      "owner_text": "Present feeds telem_frame/pt_frame under flavour guards; hg_sec is asynchronous clock-interrupt work (once a second).",
       "agent_text": "present_hook: D3D_PRESENT then timing/mode update; watchdog is asynchronous, not an ordered render stage."
     },
     {
