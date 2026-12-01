@@ -36,7 +36,7 @@ IDT = 0x6E0000; HGV = 0x30; KERN = 0x80012340; CSTK = 0x6D0F00                  
 
 class Boot:
     """one power-on: a fresh emulator; disk = {lower path: bytes} carried from the previous boot"""
-    def __init__(s, disk, leaf=b'dev.xbe', tag=None, ini=b'', ro=False, gate=None, gtype=0x8E00, nowrite=False, hangio=False):
+    def __init__(s, disk, leaf=b'dev.xbe', tag=None, ini=b'', ro=False, gate=None, gtype=0x8E00, nowrite=False, hangio=False, hangini=False):
         s.irql = 2                                                                    # KeGetCurrentIrql: DISPATCH (the clock ISR sits on the interrupted IRQL); the crash catcher's test sets 0
         s.E = E = Emu(XBE, MAP); s.S = S = E.S; S.update(_syms)
         # #184: the watchdog is the clock-interrupt ISR: a real IDT in emulated memory, vector 0x30 = the kernel's handler (the one modelled kernel part:
@@ -49,10 +49,11 @@ class Boot:
         E.call(S['apply_static_patches'])
         s.fs = fs = Fatx(E); fs.hook_asm(S)
         s.hung = False
-        if hangio:                                                                    # #183: the flag file's open never returns (the emulator stops there, like a stalled device)
+        if hangio or hangini:                                                         # #183 / #192: the flag file's (hangio) or the ini's (hangini: fx_ini_load, the first D: read of a boot) open never returns (the emulator stops there, like a stalled device)
             _nm, _n, _fn = E.stubs[fs.addr['NtCreateFile']]
+            _what = 'halo_hd.ini' if hangini else 'h720boot.flg'
             def _hang(a):
-                if 'h720boot.flg' in fs._path(a[2]).lower(): s.hung = True; E.mu.emu_stop(); return 0
+                if _what in fs._path(a[2]).lower(): s.hung = True; E.mu.emu_stop(); return 0
                 return _fn(a)
             E.stubs[fs.addr['NtCreateFile']] = (_nm, _n, _hang)
         for k, v in disk.items(): fs.put(k, v)
@@ -92,6 +93,8 @@ class Boot:
         s.boot()
     def boot(s):
         E, S = s.E, s.S
+        # #192: kernel_init's order: hg_early (arm, default limit) first, then ini_load (its D: I/O, then hg_boot). A build without hg_early (the #184 base) goes straight to ini_load.
+        if 'OCC_hg_early' in S: E.call(S['OCC_hg_early'], args=(RESET,))
         E.call(S['ini_load'])
         E.w32(S['OCC_hg_reset'], RESET)
     def u32(s, n): return s.E.r32(s.S[n])
@@ -467,5 +470,70 @@ ok119 = 'RESET' not in b.calls; b.sec(1)
 check('#183 ... the clock ISR resets at the pre-Present limit (120 s); on main hg_arm sat behind the file I/O and was never reached', ok119 and 'RESET' in b.calls and b.u32('OCC_hg_fired') == 1, b.calls[-3:])
 b = Boot({}, hangio=True, ini=b'hang_s=0\r\n'); b.sec(500)
 check('#183 hang_s=0 with a hung flag open: still not armed (gate untouched), never resets', b.hung and b.gate() == KERN and 'RESET' not in b.calls, b.calls)
+print('== #192: the boot path before the first Present: early arm, stage word, previous boot\'s stage')
+def recx(b):                                                                          # the raw record: (len, stage, prev)
+    d = b.fs.files.get(FLG); d = bytes(d[1]) if d else b''
+    return (len(d),) + (struct.unpack('<II', d[92:100]) if len(d) >= 100 else (None, None))
+if 'OCC_hg_early' not in _syms:
+    check('#192 hg_early exists (kernel_init arms the watchdog before any D: I/O)', False, 'no OCC_hg_early in this build')
+else:
+    # (a) a hang inside fx_ini_load (the ini's open never returns: the first D: access of the boot) is reset by the default limit, not after 120 s / never
+    b = Boot({}, hangini=True)
+    check('#192 (a) ini open never returns: the boot stopped inside fx_ini_load, the watchdog is already armed (limit 20, gate = hg_isr, stage 2), no hg_boot yet',
+          b.hung and b.u32('OCC_hg_armed') == 1 and b.gate() == b.S['OCC_hg_isr'] and b.u32('OCC_hg_limit') == 20 and b.u32('OCC_hg_stage') == 2 and b.u32('OCC_hg_booted') == 0, (b.hung, b.u32('OCC_hg_stage')))
+    b.sec(19)
+    ok19 = 'RESET' not in b.calls; b.sec(1)
+    check('#192 (a) ... no reset at 19 s, the reset at 20 s (flat default HG_BOOT_S, not the pre-Present x12 = 240 s), once', ok19 and 'RESET' in b.calls and b.u32('OCC_hg_fired') == 1, (b.calls[-3:], b.u32('OCC_hg_fired')))
+    # the ini then read: its hang_s replaces the default
+    b = Boot({}, ini=b'hang_s=3\r\n')
+    check('#192 ini read: hang_s=3 adopted (limit 3, early phase over), still armed', b.u32('OCC_hg_limit') == 3 and b.u32('OCC_hg_early_ph') == 0 and b.u32('OCC_hg_armed') == 1)
+    b.sec(35); ok35 = 'RESET' not in b.calls; b.sec(1)
+    check('#192 ... the pre-Present x12 rule counts from the adoption: 36 s (not 20 s + 36)', ok35 and 'RESET' in b.calls)
+    b = Boot({}); b.sec(15)
+    ok15 = 'RESET' not in b.calls; b.sec(104); ok119 = 'RESET' not in b.calls; b.sec(1)
+    check('#192 ini adopted (hang_s 10): the idle count restarts there, the pre-Present limit is 120 s from it (hg_idle fresh)', ok15 and ok119 and 'RESET' in b.calls, b.calls[-3:])
+    b = Boot({}, ini=b'hang_s=0\r\n')
+    check('#192 hang_s=0 in the ini: the early arm is undone (gate back to the kernel, armed 0), never resets', b.gate() == KERN and b.u32('OCC_hg_armed') == 0 and b.sec(500) is None and 'RESET' not in b.calls)
+    # kernel_init's order, from its real bytes: stage 1 store, resolve_kernel_exports, hg_early, ..., ini_load, ..., stage 5 store, crash_init, stage 6 store
+    k = b.E.mem(b.S['kernel_init'], 0x140); ev = []
+    for i in range(len(k) - 10):
+        if k[i] == 0xE8:
+            t = (b.S['kernel_init'] + i + 5 + struct.unpack('<i', k[i + 1:i + 5])[0]) & 0xFFFFFFFF
+            for nm in ('resolve_kernel_exports', 'OCC_hg_early', 'ini_load', 'crash_init'):
+                if t == b.S[nm]: ev.append((i, nm))
+        if k[i:i + 2] == b'\xC7\x05' and struct.unpack('<I', k[i + 2:i + 6])[0] == b.S['OCC_hg_stage']: ev.append((i, 'stage%d' % struct.unpack('<I', k[i + 6:i + 10])[0]))
+    order = [n for _, n in sorted(ev)]
+    check('#192 kernel_init (real bytes): stage 1, resolve_kernel_exports, hg_early, ini_load, stage 5, crash_init, stage 6',
+          order == ['stage1', 'resolve_kernel_exports', 'OCC_hg_early', 'ini_load', 'stage5', 'crash_init', 'stage6'], order)
+    # (b) the stage word on a normal boot
+    b = Boot({})
+    check('#192 (b) after ini_load: stage 4 (hg_boot done); the pending record on D: carries 3 (written inside hg_boot), prev 0 (no earlier record); 100 B',
+          b.u32('OCC_hg_stage') == 4 and recx(b) == (100, 3, 0), (b.u32('OCC_hg_stage'), recx(b)))
+    w0 = flag_writes(b); b.present(1)
+    check('#192 (b) the first Present: stage 7, one record write carrying it (state stays pending)', b.u32('OCC_hg_stage') == 7 and recx(b) == (100, 7, 0) and b.rec()[1] == 1 and flag_writes(b) == w0 + 1, (recx(b), flag_writes(b) - w0))
+    b.present(5, ms=30000); w1 = flag_writes(b)
+    check('#192 (b) later Presents: no further write, stage stays 7', flag_writes(b) == w1 and b.u32('OCC_hg_stage') == 7)
+    b.present(600, ms=70000, mapgen=2)
+    check('#192 (b) healthy: stage 8, the record carries it (state 0)', b.u32('OCC_hg_stage') == 8 and recx(b) == (100, 8, 0) and b.rec()[1] == 0, recx(b))
+    # (c) the next boot reports where the previous one stopped
+    nxt = Boot(b.disk())
+    check('#192 (c) next boot after a healthy run: its record says prev 8 (healthy), its own stage 3', recx(nxt) == (100, 3, 8), recx(nxt))
+    s7 = Boot({}); s7.present(1); s7d = s7.disk()                                       # reached the first Present, then reset / power cycle
+    n7 = Boot(s7d); good7 = dict(s7d); good7[GOOD] = b'GOODXBE'; f7 = Boot(good7)
+    check('#192 (c) a boot that stopped after the first Present: the next boot reports prev 7 (also when it falls back to good.xbe: written before the launch)', recx(n7) == (100, 3, 7) and f7.launched == DIR + b';good.xbe' and recx(f7)[2] == 7, (recx(n7), recx(f7)))
+    s3 = Boot({}); n3 = Boot(s3.disk())
+    check('#192 (c) a boot that stopped before the first Present (record written at stage 3): prev 3', recx(n3) == (100, 3, 3), recx(n3))
+    dd = Boot(gp, leaf=b'good.xbe')
+    check('#192 (c) the dashboard path (the fallback hung too: cleared record, cold reset) still carries prev (3)', 'RESET' in dd.calls and recx(dd) == (100, 3, 3), (dd.calls[-2:], recx(dd)))
+    # the host side reads the same bytes
+    import deploy_safety as _DS
+    raw = bytes(n7.fs.files[FLG][1]); pr = _DS.parse_boot_flg(raw)
+    check('#192 (c) tools/deploy_safety.parse_boot_flg (BOOT_RECORD of crash_test_job --recover): stage 3, prev_stage 7 ("first Present")', pr.get('stage') == 3 and pr.get('prev_stage') == 7 and 'first Present' in pr.get('prev_stage_text', ''), pr)
+    # compatibility: a 92 B record (before #192) is read as it is (state / strikes honoured), the stage fields 0; an 88 B one is still torn
+    old = dict(hung); old[FLG] = old[FLG][:92]
+    o = Boot(dict(old, **{GOOD: b'GOODXBE'}))
+    check('#192 compat: a 92 B pending record of an older build is honoured (own attempt pending -> good.xbe), prev 0, rewritten at 100 B', o.launched == DIR + b';good.xbe' and recx(o) == (100, 3, 0), (o.launched, recx(o)))
+    old88 = dict(hung); old88[FLG] = old88[FLG][:88]; o = Boot(dict(old88, **{GOOD: b'GOODXBE'}))
+    check('#192 compat: an 88 B record still reads as torn (cleared once: a normal boot)', o.launched is None and o.rec()[1] == 1, o.launched)
 print('\nALL OK' if not fails else 'FAILED: %d (%s)' % (len(fails), '; '.join(fails)))
 sys.exit(1 if fails else 0)
