@@ -2111,6 +2111,7 @@ out:
     if (us > seam_bst[SB_SWMAX]) seam_bst[SB_SWMAX] = us;
 }
 
+SE_NI float se_nsq(const float *r) { return se_dot3(r, r); }   /* (out of line: two inline dot3s cost more here than the two per-key ones they replace) */
 /* ---- the hooks ---------------------------------------------------------------------------------------------------------------- */
 /* occ_frame (every window, before BSP1, culler on): window 0 outside the mirror pass: Halo's window-begin rows (mirror) */
 void seam_frame_begin(void)
@@ -2128,7 +2129,7 @@ void seam_frame_begin(void)
     sb_frame();                                                       /* the GEAA BUDGET's level for this frame (seam_model.c) */
     se_model_begin();
     memcpy(se_rows, g_vsm_win, sizeof se_rows); memcpy(se_cam, CAM_POS, 12); se_snapf = occ_frame_no + 1u;
-    { u32 i; for (i = 0; i < 2u; i++) se_nw[i] = se_dot3(se_rows[3u * i], se_rows[3u * i]); }   /* (the window's constants |row0|^2, |row3|^2: once, not per object key) */
+    se_nw[0] = se_nsq(se_rows[0]); se_nw[1] = se_nsq(se_rows[3]);   /* (the window's constants |row0|^2, |row3|^2: once, not per object key) */
     sc_begin();                                                      /* the contrast grid of the last downsample, if back */
 }
 
