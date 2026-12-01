@@ -107,6 +107,14 @@ static void one(int kind, int i)
         nmir++;
         if (fc_w.ok) fail("mirror ok", i);
     }
+    /* #196: for every non-mirrored camera (ok or not: < 4 corners, degenerate) the basis is valid: pos/fwd/up are the camera's, right = fwd x up
+     * (occ_frame reads it; it never runs for a mirrored camera) */
+    if (!G.mirrored) {
+        float r[3];
+        if (!same(fc_w.pv.pos, G.pos, 12) || !same(fc_w.pv.fwd, G.fwd, 12) || !same(fc_w.pv.up, G.up, 12)) fail("basis pos/fwd/up", i);
+        r[0] = G.fwd[1] * G.up[2] - G.fwd[2] * G.up[1]; r[1] = G.fwd[2] * G.up[0] - G.fwd[0] * G.up[2]; r[2] = G.fwd[0] * G.up[1] - G.fwd[1] * G.up[0];
+        if (!same(fc_w.pv.right, r, 12)) fail("basis right", i);
+    }
     if (!same(&fc_w.pv, &old, sizeof old)) fail("pv", i);
     if (oldok) nok++; else nbad++;
     if (oh == 0.0f) nz++;
