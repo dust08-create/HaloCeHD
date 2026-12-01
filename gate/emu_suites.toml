@@ -68,6 +68,12 @@ flavours = ["telem", "ptagent"]
 why = "the telemetry protocol is the console's only report and the agent's upload path: if it breaks, nothing is reported and no new build reaches the console"
 est = 30
 
+[keep.zslots]
+modules = ["filesystem", "stock", "build"]
+flavours = ["release", "telem"]
+why = "four byte patches in Halo's Z: cache boot and slot picker (5 slots, D-arch-64): a byte that lands wrong leaves a MP slot range with no candidate, the picker returns slot -1 and corrupts memory on the first map load, with no telemetry out"
+est = 1
+
 [keep.xnet]
 modules = ["dev", "stock", "build"]
 flavours = ["telem", "ptagent"]
