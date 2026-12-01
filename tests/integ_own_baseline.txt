@@ -17,7 +17,6 @@ call build->memory:loading_override_tick	build calls memory's undeclared loading
 call build->memory:m64_boot	build calls memory's undeclared m64_boot (grandfathered, #113)
 call build->playtest:pt_last_state	build calls playtest's undeclared pt_last_state (grandfathered, #113)
 call crash->build:kx_export	crash calls build's undeclared kx_export (grandfathered, #113)
-call crash->build:kx_has	crash calls build's undeclared kx_has (grandfathered, #113)
 call crash->culler:occ_xrest	crash calls culler's undeclared occ_xrest (grandfathered, #113)
 call crash->culler:occ_xsave	crash calls culler's undeclared occ_xsave (grandfathered, #113)
 call crash->dev:put_hex8_a	crash calls dev's undeclared put_hex8_a (grandfathered, #113)
