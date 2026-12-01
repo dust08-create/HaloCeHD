@@ -446,23 +446,24 @@ gc_val	func	src/dev/gocc.c	221	-
 gocc_calib	func	src/dev/gocc.c	222	-
 gocc_fill	func	src/dev/gocc.c	261	-
 gpass_run	func	src/dev/gpu_pass.c	30	-
-bg_tick	func	src/dev/hang.c	57	-
-bg_key	func	src/dev/hang.c	59	key=<digits> at a line start of the (cleaned) ini text; def when absent
-bg_eq	func	src/dev/hang.c	69	-
-bg_fb	func	src/dev/hang.c	70	-
-bg_write	func	src/dev/hang.c	72	-
-bg_launch	func	src/dev/hang.c	84	-
-hg_gate	func	src/dev/hang.c	95	-
-hg_set	func	src/dev/hang.c	101	-
-hg_cur	func	src/dev/hang.c	108	-
-hg_arm	func	src/dev/hang.c	117	-
-hg_boot	func	src/dev/hang.c	128	asm ini_load (kernel_init, once): ini = the cleaned ini text, tag = BUILD_TAG (ends at ')' or NUL), reset = smc_reset_polled
-hg_tick	func	src/dev/hang.c	166	asm dbg_present_tick (game thread, every Present): the heartbeat; the healthy mark once
-bg_end	func	src/dev/hang.c	171	-
-hg_planned	func	src/dev/hang.c	173	asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread)
-hg_crashed	func	src/dev/hang.c	180	Skipped with a mod file call in flight (a write there could hang). The watchdog ISR cannot (interrupt: no file call; its reset ends at the dashboard, no loop)
-hg_sec	func	src/dev/hang.c	185	from hg_isr (clock interrupt, interrupts off), once per 1000 ms of KeTickCount. Memory only: no D3D / game / file / XNet call
-hg_stop	func	src/dev/hang.c	202	Only if the gate still is hg_isr (the profiler's hook is out by then: telem_kexec takes it out first). Until then hg_isr stays a harmless pass-through.
+bg_tick	func	src/dev/hang.c	73	-
+bg_key	func	src/dev/hang.c	75	key=<digits> at a line start of the (cleaned) ini text; def when absent
+bg_eq	func	src/dev/hang.c	85	-
+bg_fb	func	src/dev/hang.c	86	-
+bg_write	func	src/dev/hang.c	88	-
+bg_launch	func	src/dev/hang.c	100	-
+hg_gate	func	src/dev/hang.c	111	-
+hg_set	func	src/dev/hang.c	117	-
+hg_cur	func	src/dev/hang.c	124	-
+hg_arm	func	src/dev/hang.c	133	-
+hg_boot	func	src/dev/hang.c	146	Interrupts are as kernel_init got them; hg_arm only writes the IDT gate (interrupts off for the store). The boot guard is hg_ini.
+hg_ini	func	src/dev/hang.c	157	(may quick-reboot into the fallback: nothing is patched yet)
+hg_tick	func	src/dev/hang.c	200	asm dbg_present_tick (game thread, every Present): the heartbeat; the healthy mark once
+bg_end	func	src/dev/hang.c	205	-
+hg_planned	func	src/dev/hang.c	207	asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread)
+hg_crashed	func	src/dev/hang.c	214	Skipped with a mod file call in flight (a write there could hang). The watchdog ISR cannot (interrupt: no file call; its reset ends at the dashboard, no loop)
+hg_sec	func	src/dev/hang.c	219	from hg_isr (clock interrupt, interrupts off), once per 1000 ms of KeTickCount. Memory only: no D3D / game / file / XNet call
+hg_stop	func	src/dev/hang.c	236	Only if the gate still is hg_isr (the profiler's hook is out by then: telem_kexec takes it out first). Until then hg_isr stays a harmless pass-through.
 m64_kb_of	func	src/dev/mem64.c	60	-
 m64_round	func	src/dev/mem64.c	61	-
 m64_cex	func	src/dev/mem64.c	62	-
@@ -727,11 +728,12 @@ fz_wipe	func	src/fsx.c	404	every cache file of the mod (two bad files in a boot:
 fz_wbegin	func	src/fsx.c	408	5 Halo's slots were missing (the mod's files are gone, Z: stays off: counted as a yield)
 fz_wend	func	src/fsx.c	443	bytes = the file size. Closes h. 1 = the cache file is in place.
 fx_ini_clean	func	src/fsx.c	467	or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap)
-fx_ini_load	func	src/fsx.c	486	read D:\halo_hd.ini into buf (cap bytes, NUL terminated, cleaned). The length; 0 when missing. fx_ini_state tells how clean it was.
-fx_ini_save	func	src/fsx.c	507	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
-fx_log_mark	func	src/fsx.c	536	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
-fx_slot_write	func	src/fsx.c	545	-
-fx_log_write	func	src/fsx.c	563	-
+fx_ini_load	func	src/fsx.c	489	-
+fx_ini_load0	func	src/fsx.c	490	-
+fx_ini_save	func	src/fsx.c	514	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
+fx_log_mark	func	src/fsx.c	543	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
+fx_slot_write	func	src/fsx.c	552	-
+fx_log_write	func	src/fsx.c	570	-
 gb_step	func	src/gov.c	149	-
 gov_gpu_busy	func	src/gov.c	161	-
 gov_gpu_evidence	func	src/gov.c	229	dyn_tick, not gov_lv[GL_RES]
@@ -1754,11 +1756,12 @@ run_site	py	tests/emu_gpu.py	1321	-
 cost_ceiling	py	tests/emu_gpu.py	1360	-
 check	py	tests/emu_hang.py	23	-
 Boot	py	tests/emu_hang.py	37	-
-dispatch_loop	py	tests/emu_hang.py	122	-
-mark_crash	py	tests/emu_hang.py	225	-
-flag_writes	py	tests/emu_hang.py	241	-
-kx_run	py	tests/emu_hang.py	327	-
-st	py	tests/emu_hang.py	395	-
+dispatch_loop	py	tests/emu_hang.py	123	-
+mark_crash	py	tests/emu_hang.py	226	-
+flag_writes	py	tests/emu_hang.py	242	-
+kx_run	py	tests/emu_hang.py	328	-
+st	py	tests/emu_hang.py	396	-
+recx	py	tests/emu_hang.py	472	-
 _ic	py	tests/emu_hyb.py	43	-
 halo_cur	py	tests/emu_hyb.py	44	-
 wb	py	tests/emu_hyb.py	51	-
@@ -2452,15 +2455,15 @@ to_wsl	py	tools/deploy_safety.py	19	-
 from_wsl	py	tools/deploy_safety.py	25	-
 git_argv	py	tools/deploy_safety.py	31	-
 win_flags	py	tools/deploy_safety.py	42	-
-Unsafe	py	tools/deploy_safety.py	54	-
-crc32_file	py	tools/deploy_safety.py	61	-
-_builds	py	tools/deploy_safety.py	69	-
-known_crcs	py	tools/deploy_safety.py	78	-
-banned_crcs	py	tools/deploy_safety.py	89	-
-fallback_problem	py	tools/deploy_safety.py	99	-
-image_range_problem	py	tools/deploy_safety.py	108	-
-parse_boot_flg	py	tools/deploy_safety.py	126	-
-default_build_problem	py	tools/deploy_safety.py	137	-
+Unsafe	py	tools/deploy_safety.py	56	-
+crc32_file	py	tools/deploy_safety.py	63	-
+_builds	py	tools/deploy_safety.py	71	-
+known_crcs	py	tools/deploy_safety.py	80	-
+banned_crcs	py	tools/deploy_safety.py	91	-
+fallback_problem	py	tools/deploy_safety.py	101	-
+image_range_problem	py	tools/deploy_safety.py	110	-
+parse_boot_flg	py	tools/deploy_safety.py	128	-
+default_build_problem	py	tools/deploy_safety.py	142	-
 valid	py	tools/fr_log.py	14	-
 Recorder	py	tools/fr_log.py	19	-
 records	py	tools/fr_log.py	52	-
