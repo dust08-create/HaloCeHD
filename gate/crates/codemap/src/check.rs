@@ -486,6 +486,7 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
         }
         let flow = json::parse(&py::read_text(&root.join("docs/codemap/flow.json"))?)?;
         errors.extend(validate_flow(&ix, &items, &flow)?);
+        errors.extend(crate::lanes::errors(root, &items, &ix));
         let mut links = 0;
         let counts = |ix: &Index, items: &Items, descs: &[Desc]| {
             let n = |k: &str| items.list.iter().filter(|i| i.kind == k).count();
@@ -544,6 +545,7 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
         lines.push(format!("  ... {} more errors", errors.len() - 30));
     }
     lines.extend(hints);
+    lines.extend(crate::rename::hints(&errors));
     if errors
         .iter()
         .any(|e| e.starts_with("stale figure citation") || e.starts_with("stale shape evidence") || e.starts_with("stale flow evidence"))

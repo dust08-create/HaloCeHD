@@ -9,7 +9,7 @@
 //!        gate check integ --base MB [--write-baseline] [--root DIR]
 //!        gate frag BASE [HEAD] [--root DIR]
 //!        gate seamtab --write|--print [--root DIR]
-//!        gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]
+//!        gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--rename OLD=NEW [--rename ...]|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]
 //!        gate with-lock [--] CMD [ARGS...]      (CMD under the box-wide gate lock, #74)
 //!        gate emu-list [--root DIR]
 //!        gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR
@@ -30,7 +30,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use runner::{Job, Row, Verdict};
 
-const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --static [--base REF] [-j N]      (the rule checks only, seconds, no builds; not a merge verdict)\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate check integ --base MB [--write-baseline] [--no-analysis] [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
+const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --static [--base REF] [-j N]      (the rule checks only, seconds, no builds; not a merge verdict)\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate check integ --base MB [--write-baseline] [--no-analysis] [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--rename OLD=NEW [--rename ...]|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
 /// D-proc-86 (was D-proc-78's 20 min): 10 min hard wall limit.
 const WALL_SECS: u64 = 10 * 60;
 
@@ -274,6 +274,7 @@ fn seamtab_cmd(args: &[String]) -> ExitCode {
 fn codemap_cmd(args: &[String]) -> ExitCode {
     let mut root = None;
     let (mut mode, mut tag, mut builds, mut module, mut routine) = (None, None, None, None, None);
+    let mut renames: Vec<String> = Vec::new();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -281,6 +282,10 @@ fn codemap_cmd(args: &[String]) -> ExitCode {
             "--builds" => builds = it.next().map(PathBuf::from),
             "--routine" => routine = it.next().cloned(),
             "--check" | "--fix-drift" | "--write" | "--hooks" => mode = Some(a.clone()),
+            "--rename" => {
+                mode = Some(a.clone());
+                renames.push(it.next().cloned().unwrap_or_default());
+            }
             "--sizes" => {
                 mode = Some(a.clone());
                 tag = it.next().cloned();
@@ -320,6 +325,13 @@ fn codemap_cmd(args: &[String]) -> ExitCode {
             }
             if o.ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
         }
+        (Some("--rename"), ..) => match renames.iter().map(|r| codemap::rename::parse_pair(r)).collect::<Result<Vec<_>, _>>() {
+            Ok(pairs) => done(codemap::rename::rename(&root, &pairs).map(|r| {
+                r.notes.iter().for_each(|n| println!("codemap: {n}"));
+                r.wrote
+            })),
+            Err(e) => done(Err(e)),
+        },
         (Some("--write"), ..) => done(codemap::check::write_all(&root)),
         (Some("--hooks"), ..) => done(codemap::check::write_hooks(&root)),
         (Some("--sizes"), Some(tag), _) => done(codemap::check::write_sizes(&root, &tag, builds.as_deref())),
