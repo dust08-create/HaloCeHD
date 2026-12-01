@@ -77,11 +77,11 @@ static u32 bg_write(void)
     return ok;
 }
 void hg_stop(void);
+static void hg_arm(void);
 static void bg_launch(const char *name)                                     /* D:\<name>: a mod image (same memory setup) */
 {
-    u8 *pg = fx_ldp(0, 0, name);
+    u8 *pg = fx_ldp(0, 0, name); u32 lim = hg_limit;
     if (!pg) return;
-    u32 lim = hg_limit;
     *(u8 **)kx_export(164) = pg;                                              /* LaunchDataPage */
     hg_stop();                                                                /* #183: no timer object of this image alive across the quick reboot */
     ((void (HG_KS *)(u32))kx_export(49))(2);                                  /* HalReturnToFirmware(quick reboot): not trapped yet */
