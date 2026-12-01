@@ -40,7 +40,7 @@ from unicorn import *
 from unicorn.x86_const import *
 import uc_native, uc_cache64, uc_prof64, uc_wcread
 from xbe_info import parse
-from emu_sel import parse_only
+from gpu_only import parse_only
 
 XBE, MAP = sys.argv[1], sys.argv[2]
 S = {}

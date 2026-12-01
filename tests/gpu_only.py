@@ -1,4 +1,4 @@
-"""emu_sel.py - #212: the EMU_GPU_ONLY section selector of tests/emu_gpu.py (a comma list of section names; empty / unset = every
+"""gpu_only.py - #212: the EMU_GPU_ONLY section selector of tests/emu_gpu.py (a comma list of section names; empty / unset = every
 section). Kept apart from emu_gpu.py so a host test can run it without booting the emulator."""
 
 
