@@ -11,6 +11,8 @@
 //!   (`build_c.build`) into GEN; `{"bin": ..., "size": ...}`.
 //! - `--gc-analysis OUT [flavour flags] [--opt L]`: the analysis link of one flavour (#116): the symbols `ld --gc-sections`
 //!   discards, sorted, one per line, into OUT. Never shipped.
+//! - `--cave-check [flavour flags] [--opt L] [--cave-size N]`: the C module of one flavour against its cave room (#159),
+//!   without the asm or the image; fails with the overflow in bytes and the D-arch-13 fix.
 //! - `--isa-flags MANIFEST_JSON`: `build.py`'s `isa_flags`; `{"flags": [...]}` or `{"error": ...}`.
 //! - `--add-section IN OUT [...]`: `tools/xbe_add_section.py`'s command line.
 //!
@@ -445,6 +447,60 @@ fn c_module(root: &str, args: &[String]) -> Result<String, crate::proc::Fail> {
     Ok(Value::Obj(vec![("bin".into(), Value::Str(bin)), ("size".into(), Value::Int(size))]).dumps(None) + "\n")
 }
 
+/// `--cave-check [flavour flags] [--opt L] [--cave-size N] [--cc CC] [--copt -OX]` (#159): does the C module of one flavour
+/// fit its cave? Compiles and links the C module alone (the step where `occ.bin too big` fires; no asm, no image) and
+/// compares it with `cave - OCC_OFF`. Fails with the overflow in bytes and the D-arch-13 fix.
+fn cave_check(root: &str, args: &[String]) -> Result<String, crate::proc::Fail> {
+    use crate::proc::hx;
+    let bad = |m: String| crate::proc::Fail { code: 2, msg: m };
+    let (kv, pos) = pairs(args, &FLAVOUR_SWITCHES).map_err(bad)?;
+    if !pos.is_empty() {
+        return Err(bad("usage: h720-build --cave-check [--telem] [--playtest] [--agent] [--study] [--opt L] [--cave-size N]".into()));
+    }
+    let (mut f, mut opt_arg, mut cave_arg) = (Flags::default(), None, None);
+    for (k, v) in &kv {
+        match *k {
+            "--telem" => f.telem = true,
+            "--study" => f.study = true,
+            "--playtest" => f.playtest = true,
+            "--agent" => f.agent = true,
+            "--opt" => opt_arg = Some(*v),
+            "--cave-size" => cave_arg = Some(py_int0(v).ok_or_else(|| bad(format!("--cave-size: invalid {v}")))?),
+            "--cc" | "--copt" => {}
+            _ => return Err(bad(format!("--cave-check: unknown {k}"))),
+        }
+    }
+    let tc = toolchain(&kv);
+    let opt = flavour::optimization(opt_arg, &tc.copt).map_err(bad)?;
+    let (name, defines) = (f.flavour(), f.defines());
+    let cave = cave_arg.unwrap_or_else(|| flavour::cave_size(name, &opt).unwrap_or(0));
+    let off = cmod::occ_off(&defines);
+    let t = crate::image::TempDir::new("h720-cave-")?;
+    let (_, size) = cmod::build(&tc, root, &cmod::join(&t.path(), "gen"), &defines, i64::MAX, Some(&opt))?;
+    let space = cave - off;
+    if size > space {
+        return Err(crate::proc::Fail::exit(format!(
+            "cave overflow ({name}, -{opt}): C module 0x{} > room 0x{} (cave 0x{} - C offset 0x{}), over by {} bytes (0x{}). \
+             Fix (D-arch-13): grow the cave in flavour.rs (CAVE_SIZES, page-aligned) by at least that much, then check the image end \
+             against HW_IMAGE_END",
+            hx(size),
+            hx(space),
+            hx(cave),
+            hx(off),
+            size - space,
+            hx(size - space)
+        )));
+    }
+    Ok(format!(
+        "cave ok ({name}, -{opt}): C module 0x{} of room 0x{} (cave 0x{} - C offset 0x{}), 0x{} free\n",
+        hx(size),
+        hx(space),
+        hx(cave),
+        hx(off),
+        hx(space - size)
+    ))
+}
+
 /// `--gc-analysis OUT [flavour flags] [--opt L] [--cc CC] [--copt -OX]`: the analysis link of one flavour (`cmod::analysis`,
 /// #116) in a per-run temp dir; writes the sorted discarded symbols, one per line, to OUT. Builds nothing that ships.
 fn gc_analysis(root: &str, args: &[String]) -> Result<String, crate::proc::Fail> {
@@ -527,6 +583,13 @@ pub fn main(args: &[String]) -> (i32, String) {
         Some("--info") => info(&root, &rest[1..]).map_or_else(usage_err, |o| (0, o)),
         Some("--isa-flags") => isa(&rest[1..]).map_or_else(usage_err, |o| (0, o)),
         Some("--c-module") => match c_module(&root, &rest[1..]) {
+            Ok(o) => (0, o),
+            Err(f) => {
+                eprintln!("{}", f.msg);
+                (f.code, String::new())
+            }
+        },
+        Some("--cave-check") => match cave_check(&root, &rest[1..]) {
             Ok(o) => (0, o),
             Err(f) => {
                 eprintln!("{}", f.msg);
