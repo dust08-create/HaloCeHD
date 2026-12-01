@@ -1,5 +1,5 @@
-//! Cited-line anchors of docs/codemap/flow.json and docs/codemap/figures/*.json (#155). Each citation is
-//! `file`, `line`, `text`: the text is the anchor and the line is derived. After any src edit the lines go stale;
+//! Cited-line anchors of docs/codemap/overview.json, flow.json and docs/codemap/figures/*.json (#155, #211). Each
+//! citation is `file`, `line`, an optional `symbol`, `text`: the text is the anchor and the line is derived. After any src edit the lines go stale;
 //! `gate codemap --fix-drift` moves each line to the nearest line of the file that holds the text. Works on an
 //! uncommitted tree (it reads the working files); a citation whose text no longer exists is left for the author.
 
@@ -10,7 +10,7 @@ use regex::{Captures, Regex};
 use crate::{json, py};
 
 fn citation_re() -> Regex {
-    Regex::new(r#"("file"\s*:\s*"([^"]+)"\s*,\s*"line"\s*:\s*)(\d+)(\s*,\s*"text"\s*:\s*)("(?:[^"\\]|\\.)*")"#).expect("static regex")
+    Regex::new(r#"("file"\s*:\s*"([^"]+)"\s*,\s*"line"\s*:\s*)(\d+)(\s*,\s*(?:"symbol"\s*:\s*"(?:[^"\\]|\\.)*"\s*,\s*)?"text"\s*:\s*)("(?:[^"\\]|\\.)*")"#).expect("static regex")
 }
 
 /// Where a citation of `text` at line `at` points after an edit.
