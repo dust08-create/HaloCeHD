@@ -390,6 +390,7 @@ static u32 se_mgd;                         /*  lists whose creases se_lines alre
 static u32 se_rbl, se_nser, se_rok, se_rser, se_rgen, se_rcap, se_rnr, se_rln, se_rf[22], *se_rrg, *se_rlg, se_logb, *se_rid, se_rnid, se_rtb, se_rk;   /* reuse record (se_rsame) */
 static u32 se_lf[22];                      /* the rows / camera / zlo of the last selecting frame (a record is taken only when they repeat) */
 static float se_rows[8][4], se_cam[3];
+static float se_n0, se_n3;                 /* window constants of se_rows (|row0|^2, |row3|^2), set once per window 0 in seam_frame_begin (#198; sem_record's priority key reads them) */
 static u16 *se_list[SE_NL];
 /* the clip ring (se_crb, never freed), its slices' vertex-buffer headers, fence entries (0 = free) and armed-pending flags, this
  * frame's slice / next position / usable flag; the clip lists (per list SE_CLL index pairs into the slice); the BSP's clipped lines of
@@ -2127,7 +2128,8 @@ void seam_frame_begin(void)
     sb_frame();                                                       /* the GEAA BUDGET's level for this frame (seam_model.c) */
     se_model_begin();
     memcpy(se_rows, g_vsm_win, sizeof se_rows); memcpy(se_cam, CAM_POS, 12); se_snapf = occ_frame_no + 1u;
-    sc_begin();                                                       /* the contrast grid of the last downsample, if back */
+    se_n0 = se_dot3(se_rows[0], se_rows[0]); se_n3 = se_dot3(se_rows[3], se_rows[3]);   /* (the window's constants: once, not per object key) */
+    sc_begin();                                                      /* the contrast grid of the last downsample, if back */
 }
 
 #ifdef TELEM

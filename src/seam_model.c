@@ -1647,7 +1647,7 @@ SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
     {   /* the build priority: screen radius ~ r / distance x cot(half fov) x half the width (640: the size class only) */
         u32 sz, sb, pk4 = fl & (SEM_FL_FP | SEM_FL_TR);
         if (sem_pk[4] != pk4 || sem_pk[0] != ctx[0xACu / 4u] || sem_pk[1] != ctx[0xB0u / 4u] || sem_pk[2] != ctx[0xB4u / 4u] || sem_pk[3] != ctx[0xB8u / 4u]) {
-            float d[3], dd, rr = r->sph[3], k = SE_LODA * (1.0f / 640.0f), n0 = se_dot3(se_rows[0], se_rows[0]), n3 = se_dot3(se_rows[3], se_rows[3]); u32 bp;   /* (computed once per sphere and FP / TR - the object's parts reuse it) */
+            float d[3], dd, rr = r->sph[3], k = SE_LODA * (1.0f / 640.0f), n0 = se_n0, n3 = se_n3; u32 bp;   /* (computed once per sphere and FP / TR - the object's parts reuse it) */
             d[0] = r->sph[0] - se_cam[0]; d[1] = r->sph[1] - se_cam[1]; d[2] = r->sph[2] - se_cam[2]; dd = se_dot3(d, d);
             if (fl & SEM_FL_FP) bp = 255u;                     /* the priority (see sem_bpri) */
             else if (!(rr > 0.0f)) bp = 200u;
