@@ -94,6 +94,7 @@ occsqrt = "#170 occ part-cache radius: one sqrtss vs the old 30-step loop, a cor
 perf = "CPU occlusion and cost checks; measured on the console"
 prof = "stock-code sampling histogram (telem); telemetry reports it"
 rsqrt = "#174 sse_rsqrt accuracy (<= 2^-22 vs 1/sqrt): a numeric proof the console only shows as a GEAA time delta"
+hybvb = "#179 the S-HYB conversion writes exactly the bytes it allocated: an overflow of the edge VB chunk is a hard lock the console cannot report"
 rangekey = "env cull range-cache key; visual and telemetry-measured"
 res = "resolution machinery; visual (it runs without the v2.2 reference and then skips only the two v2.2 comparisons); the boot code it touches is guarded by emu_arena, emu_fs, emu_hang and emu_mem64"
 shadows = "shadow module equivalence with the recorded old module; visual"

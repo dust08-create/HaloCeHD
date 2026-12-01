@@ -522,7 +522,7 @@ fn duplicate_text_citations_are_not_guessed() {
         std::fs::create_dir_all(p.parent().expect("parent")).expect("dir");
         std::fs::write(p, text).expect("write");
     };
-    put("src/x.c", "void f(void);\nint a;\nint b;\nint c;\nint d;\nint e;\nvoid f(void) {}\nint only_here;\n");
+    put("src/x.c", "void f(void) {}\nint a;\nint b;\nint c;\nint d;\nint e;\nvoid f(void) {}\nint only_here;\n");
     let cite = |line: u32, text: &str| format!("{{\"file\": \"src/x.c\", \"line\": {line}, \"text\": \"{text}\"}}");
     let flow = format!("[{}, {}, {}]\n", cite(3, "void f(void)"), cite(3, "only_here"), cite(1, "void f(void)"));
     put("docs/codemap/flow.json", &flow);
@@ -531,6 +531,35 @@ fn duplicate_text_citations_are_not_guessed() {
     assert!(r.ambiguous[0].contains("ambiguous: 2 candidates at lines 1, 7"), "{r:?}");
     let after = std::fs::read_to_string(t.join("docs/codemap/flow.json")).expect("flow");
     assert_eq!(after, flow.replacen("\"line\": 3, \"text\": \"only_here\"", "\"line\": 8, \"text\": \"only_here\"", 1));
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+/// #185: a figure citation whose text is on a forward prototype and on the definition moves to the definition; two
+/// definitions stay ambiguous. A moved function plus a new prototype is fixed in one run.
+#[test]
+fn prototype_and_definition_resolve_to_the_definition() {
+    let t = tmp("cites_proto");
+    let put = |rel: &str, text: &str| {
+        let p = t.join(rel);
+        std::fs::create_dir_all(p.parent().expect("parent")).expect("dir");
+        std::fs::write(p, text).expect("write");
+    };
+    // the function moved down (cited line 2 is now blank-ish) and a prototype of it was added at the top
+    put("src/hang.c", "static void dump(int a);\nint a;\nint b;\nint c;\nstatic void dump(int a) {\n    dump(1);\n}\n");
+    let cite = |line: u32, text: &str| format!("{{\"file\": \"src/hang.c\", \"line\": {line}, \"text\": \"{text}\"}}");
+    let fig = format!("[{}, {}]\n", cite(2, "static void dump(int a)"), cite(2, "    dump(1);"));
+    put("docs/codemap/figures/crash.json", &fig);
+    let r = codemap::cites::reanchor(&t).expect("reanchor");
+    assert!(r.ambiguous.is_empty(), "{r:?}");
+    let after = std::fs::read_to_string(t.join("docs/codemap/figures/crash.json")).expect("fig");
+    assert_eq!(
+        after,
+        fig.replacen("\"line\": 2, \"text\": \"static", "\"line\": 5, \"text\": \"static", 1).replacen(
+            "\"line\": 2, \"text\": \"    dump",
+            "\"line\": 6, \"text\": \"    dump",
+            1
+        )
+    );
     let _ = std::fs::remove_dir_all(&t);
 }
 

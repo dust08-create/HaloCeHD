@@ -184,8 +184,8 @@
   se_f, se_kc, se_u, se_c, se_ne32, se_cp3, se_dot3, se_xf, se_frnorms, se_zero32, se_kalloc, se_aused, se_budget, se_apeak, se_palloc, se_pfree, se_free, se_mkvb, se_create, se_repk, se_fence, se_expn, se_phi, se_lutfill, se_lutok, se_ginit, se_weld, se_edge, se_logfind, se_plane, se_vote, se_tri, se_cpy32, se_tsc, se_gather, se_projx, se_oc, se_clipl, se_cring, se_carm ...
 - `src/seam_ctr.c` (1039 lines): seam_ctr.c - the FRAME-CONTRAST SERVICE and the contrast weight of SEAM's model priority (#included by seam.c before
   sc_gmode, sc_pad, sc_full, sc_irows, sc_fus, sc_fus16, sc_reproject, sc_fuse, sc_min, sc_max, sc_pk, sc_dims, sc_vrow, sc_copy1, sc_copy, sc_bc, sc_bcls, sc_build, seam_ctr_read, seam_ctr_mode, sc_poll, sc_begin, sc_dbg, sc_target, sc_draw, sc_swap, sc_cmpread, sc_cmppost, sc_post, sc_q, seam_contrast, sc_hcand, sc_hread, sc_hpoll, sc_hpost, sc_inst, sc_x16, sc_step, sc_weight, sc_fref_eval ...
-- `src/seam_hyb.c` (640 lines): seam_hyb.c - S-HYB, the GEAA GPU HYBRID PATH (docs/modules/geaa.md
-  semh_q, semh_cl, semh_np3, semh_ns, semh_nd, semh_el, semh_live, semh_drop, semh_sweep, semh_rg, semh_skip, semh_cls, semh_emit, semh_fit, semh_us, semh_sort, semh_build, semh_find, semh_use, semh_vsok, semh_cut, semh_crow, semh_node, semk_build, semk_draw, semk_rest, semh_hyg, semh_frame, seam_hyb_path, sdb_box, seam_ini
+- `src/seam_hyb.c` (650 lines): seam_hyb.c - S-HYB, the GEAA GPU HYBRID PATH (docs/modules/geaa.md
+  semh_q, semh_cl, semh_np3, semh_ns, semh_nd, semh_el, semh_live, semh_drop, semh_sweep, semh_rg, semh_skip, semh_cls, semh_emit, semh_fit, semh_us, semh_sort, semh_rr, semh_build, semh_find, semh_use, semh_vsok, semh_cut, semh_crow, semh_node, semk_build, semk_draw, semk_rest, semh_hyg, semh_frame, seam_hyb_path, sdb_box, seam_ini
 - `src/seam_hyb.h` (72 lines): seam_hyb.h - S-HYB's declarations (seam_hyb.c has the description); #included by seam_model.c ahead of the pool
   semh_hv
 - `src/seam_ls.c` (83 lines): seam_ls.c - NV2A LINE SMOOTHING on GEAA's own edge lines, a dev-only HW EXPERIMENT. TELEM builds only (telem / study
@@ -246,6 +246,8 @@
   check, Boot, mark_crash, flag_writes, kx_run, st
 - `tests/emu_hyb.py` (559 lines): !/usr/bin/env python3
   _ic, halo_cur, wb, sv, gv, st, st_clear, hp, kalloc, kick_stub, entry_va, land, put_vb, quad, mk_ranges, cam_write, frustum, norm, camera, window_cam, cpu_window, end_frame, desc0, q16, wordwalk, NV, raster_draws, run_clears, check_absent_push, halo_state, frame_prev, compare, sel_frame, gmove, hk_e, rw_stub, walk_stub
+- `tests/emu_hybvb.py` (106 lines): !/usr/bin/env python3
+  check, _Done, body, main
 - `tests/emu_interp.py` (342 lines): !/usr/bin/env python3
   load_syms, Emu, check, alloc, render, tag, mkobj, node, setobj, gtime, cam, render_frame, wheel, render2, render3, setwheel, kill, render5
 - `tests/emu_mem64.py` (297 lines): !/usr/bin/env python3
@@ -302,7 +304,7 @@
   run
 - `tests/measure_occproxy.py` (147 lines): task 147f prototype (dev measurement, NOT a gate suite): box occluder proxies vs the real triangles, through the real CPU raster.
   orient_out, orient_vn, rotz, frame_raster, probes, call_sphere, front, truth
-- `tests/run_all.py` (332 lines): !/usr/bin/env python3
+- `tests/run_all.py` (333 lines): !/usr/bin/env python3
   tier_flavours, in_tier, list_pairs, resolve, find_res_ref, kill, judge, main, loop, report, load_known
 - `tests/seam_coverage.py` (210 lines): BUG-043: compiled first-person crease draws, shader outputs and software coverage A/B.
   vertex, run159

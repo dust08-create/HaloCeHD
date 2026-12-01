@@ -52,6 +52,8 @@ Required architecture: precompute where possible, make data available in the vis
 
 Per-element reciprocal square roots use `sse_rsqrt` (`src/helpers.h`: rsqrtss plus one Newton step, relative error <= 2^-22) instead of `1.0f / sse_sqrt(x)` (#174, D-arch-31; inline asm in a C header, D-arch-40: the assembly freeze does not cover inline-asm hot-path optimisations): `se_plane` (per triangle), `sc_reproject` (per contrast query), and the open-edge axes in `semh_emit` / `semk_build` (per edge). Per-frame setup (`sc_begin`, `sep_draws`) keeps the exact divide. `sse_rsqrt(0)` is not finite, so every site keeps its zero guard. The two hybrid guards changed from `l > 0` to `l > 1e-30f` (D-arch-41: small near-zero edges are skipped for speed; the silhouette path will take most of them over) because the estimate is not finite for a denormal: a degenerate open edge with a squared length in (0, 1e-30] now takes the else branch (zero axis scale, so a zero axis) where before it was scaled by 1/sqrt(l), a huge number (1e15 or more). Accuracy proof: `tests/emu_rsqrt.py`.
 
+The S-HYB rigid conversion (`semh_build`) decides each node's edge format (F2 48 B / F1 72 B) ONCE, in the size pass, from the node's radius enlarged to every face plane's distance (`semh_rr`, the same value the emit pass uses); a stored radius < 4 whose planes push R >= 4 was sized 48 B and written 72 B, a VB chunk overflow (#179; `tests/emu_hybvb.py`, telem counts a size mismatch in `SH_CFAIL`).
+
 ### Edge-source comparison
 
 These are carried-forward measurements or estimates, not a fresh console validation. Historical runs with fewer than three windows remain indicative. No candidate is accepted solely by these numbers.
