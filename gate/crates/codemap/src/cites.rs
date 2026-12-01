@@ -30,8 +30,22 @@ fn locate(lines: &[&str], at: usize, text: &str) -> Moved {
     match found.as_slice() {
         [] => Moved::Keep,
         [n] => Moved::To(*n),
-        _ => Moved::Ambiguous(found),
+        _ => {
+            // a forward declaration shares its leading text with the definition: the citation means the definition
+            let defs: Vec<usize> = found.iter().copied().filter(|&n| !is_prototype(lines[n - 1])).collect();
+            match defs.as_slice() {
+                [n] => Moved::To(*n),
+                _ => Moved::Ambiguous(found),
+            }
+        }
     }
+}
+
+/// An unindented declaration ending in `;` that has a parameter list: `void f(int a);`. Indented lines (calls,
+/// statements) are never prototypes.
+fn is_prototype(line: &str) -> bool {
+    let l = line.trim_end();
+    l.ends_with(';') && l.contains('(') && !l.starts_with([' ', '\t'])
 }
 
 /// Renumbers the citations of one JSON text; returns the new text, how many lines moved and the ambiguous ones.
@@ -68,8 +82,8 @@ pub struct Reanchored {
 }
 
 /// Re-anchors every citation of flow.json and the figures whose cited line lost its text and whose text is on exactly
-/// one other line. A citation whose text is on several other lines (a prototype and its definition) is not moved:
-/// the author picks the line.
+/// one other line, or on one definition and any number of prototypes (the definition wins). A citation whose text is
+/// on several definitions is not moved: the author picks the line.
 ///
 /// # Errors
 /// A figures directory or file that cannot be read or written.

@@ -429,6 +429,14 @@ pub fn fix_drift(root: &Path) -> Outcome {
     if let Some(e) = moved_err {
         o.lines.push(format!("codemap: re-anchoring citations failed: {e}"));
     }
+    let rows = o.lines.iter().any(|l| l.contains("descriptions.tsv"));
+    if !o.ok && (rows || o.stale_sizes) {
+        o.lines.push(format!(
+            "next (in this order): {}{}`git add -A src && git commit` (size evidence binds to HEAD), then `gate --fix-codemap`, then commit docs/codemap",
+            if rows { "1. append the descriptions.tsv rows printed above and replace their two texts; 2. " } else { "" },
+            if rows { "" } else { "1. " },
+        ));
+    }
     o
 }
 
