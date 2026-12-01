@@ -325,31 +325,31 @@ telem_frame_start	label	src/dev/62_telem.asm	218	frame start (vsync_apply, EBP =
 telem_burn	label	src/dev/62_telem.asm	245	-
 hg_coreload_hook	label	src/dev/62_telem.asm	256	guard's healthy mark (hang.c hg_tick): a sweep's live take restores a core after the relaunch.
 telem_kexec	label	src/dev/62_telem.asm	266	and quick-reboot: the kernel loads the xbe named in LaunchDataPage (telem.c tl_launch_prep). Never returns.
-tl_xin	label	src/dev/62_telem.asm	308	port makes no C call and no xsave). Any fake handle (TL_VPAD_H + port) gets a neutral pad, no XAPI call.
-tl_xgdc	label	src/dev/62_telem.asm	370	XInputOpen @0xE37C1, XInputClose @0xE37A4 / @0xE3647, XInputSetState @0xE36F7 / @0xE370B: a fake never reaches XAPI.
-tl_xopen	label	src/dev/62_telem.asm	427	-
-tl_xclose	label	src/dev/62_telem.asm	441	-
-tl_xset	label	src/dev/62_telem.asm	450	-
-telem_file_tick	label	src/dev/62_telem.asm	478	dbg_present_tick: ring -> file when the C side asks (capture stopped with no PC listening)
-tl_ipout	label	src/dev/62_telem.asm	595	Packet: [pkt] -> IP header (ethernet header room before it), word [pkt+4] IP length, word [pkt+6] flags.
-tl_udpin	label	src/dev/62_telem.asm	673	ethernet header sits right before the IP header in the RX buffer: source MAC at -8).
-tl_dc_dip	label	src/dev/62_telem.asm	782	marker): tl_dc_n[26] draws, tl_dc_idx[26] indices / vertices; the PC reads them twice and divides by frames.
-tl_dc_dv	label	src/dev/62_telem.asm	812	-
-nm_wrap	label	src/dev/62_telem.asm	829	handle, stdcall 2 args) calls timed with RDTSC -> OCC_nm_acc / OCC_nm_racc (buckets: seen x distance, type)
-nm_rwrap	label	src/dev/62_telem.asm	851	-
-rt74_frame	label	src/dev/62_telem.asm	916	rt74_frame: from gpu_mark at GM_PRESENT (pushad context, EAX free). Arms a window or counts one frame of it.
-rt74_site	label	src/dev/62_telem.asm	969	rt74_site: EAX = key without phase (case | stage << 8 | kind << 16, shifted below), EDX = caller. All registers kept.
-rt74_rt	label	src/dev/62_telem.asm	1007	entry JMP @0x7E8A0 (rasterizer_set_render_target): DI = case, AL = bind depth, [esp] = caller
-rt74_tex	label	src/dev/62_telem.asm	1032	from screen_tex_hook (0x7E790): CX = case, [esp + 4] = Halo's caller, [esp + 8] = stage. All registers kept.
-gown_dpc_stub	label	src/dev/62_telem.asm	1052	waits): gpu_own.c gown_dpc_hook snapshots INTR / NSOURCE / TRAPPED_* / PFIFO before D3D clears them, then the 5 displaced bytes.
-rt74_srt	label	src/dev/62_telem.asm	1063	entry JMP @0x1812C0 (D3DDevice_SetRenderTarget, stdcall (surface, zeta)): [esp] = caller
-kbc_entry_ex	label	src/dev/62_telem.asm	1142	address, then the arguments. Record (OCC_telem_kbc), write back the caches, full reset (0xCF9): never returns to the kernel.
-kbc_entry	label	src/dev/62_telem.asm	1152	-
-kbc_reset	label	src/dev/62_telem.asm	1161	-
-fr_timer_dpc	label	src/dev/62_telem.asm	1168	game thread may already be in occ_xsave. Preserve x87, MXCSR and all XMM regs.
-t163_ccu	label	src/dev/62_telem.asm	1218	CALL 0x531B0 @0x5D9A8 (render_player_window; register arguments edx / bl): armed -> call it, then t163_snapshot(bsp before)
-t163_vis	label	src/dev/62_telem.asm	1237	(t163_check already clamped the cluster to -1 when it could)
-t163_rw	label	src/dev/62_telem.asm	1258	t0d_rw tail (armed): render_windows (stdcall, 6 args) as a call between t163_inr = 1 / 0
+tl_xin	label	src/dev/62_telem.asm	309	port makes no C call and no xsave). Any fake handle (TL_VPAD_H + port) gets a neutral pad, no XAPI call.
+tl_xgdc	label	src/dev/62_telem.asm	371	XInputOpen @0xE37C1, XInputClose @0xE37A4 / @0xE3647, XInputSetState @0xE36F7 / @0xE370B: a fake never reaches XAPI.
+tl_xopen	label	src/dev/62_telem.asm	428	-
+tl_xclose	label	src/dev/62_telem.asm	442	-
+tl_xset	label	src/dev/62_telem.asm	451	-
+telem_file_tick	label	src/dev/62_telem.asm	479	dbg_present_tick: ring -> file when the C side asks (capture stopped with no PC listening)
+tl_ipout	label	src/dev/62_telem.asm	596	Packet: [pkt] -> IP header (ethernet header room before it), word [pkt+4] IP length, word [pkt+6] flags.
+tl_udpin	label	src/dev/62_telem.asm	674	ethernet header sits right before the IP header in the RX buffer: source MAC at -8).
+tl_dc_dip	label	src/dev/62_telem.asm	783	marker): tl_dc_n[26] draws, tl_dc_idx[26] indices / vertices; the PC reads them twice and divides by frames.
+tl_dc_dv	label	src/dev/62_telem.asm	813	-
+nm_wrap	label	src/dev/62_telem.asm	830	handle, stdcall 2 args) calls timed with RDTSC -> OCC_nm_acc / OCC_nm_racc (buckets: seen x distance, type)
+nm_rwrap	label	src/dev/62_telem.asm	852	-
+rt74_frame	label	src/dev/62_telem.asm	917	rt74_frame: from gpu_mark at GM_PRESENT (pushad context, EAX free). Arms a window or counts one frame of it.
+rt74_site	label	src/dev/62_telem.asm	970	rt74_site: EAX = key without phase (case | stage << 8 | kind << 16, shifted below), EDX = caller. All registers kept.
+rt74_rt	label	src/dev/62_telem.asm	1008	entry JMP @0x7E8A0 (rasterizer_set_render_target): DI = case, AL = bind depth, [esp] = caller
+rt74_tex	label	src/dev/62_telem.asm	1033	from screen_tex_hook (0x7E790): CX = case, [esp + 4] = Halo's caller, [esp + 8] = stage. All registers kept.
+gown_dpc_stub	label	src/dev/62_telem.asm	1053	waits): gpu_own.c gown_dpc_hook snapshots INTR / NSOURCE / TRAPPED_* / PFIFO before D3D clears them, then the 5 displaced bytes.
+rt74_srt	label	src/dev/62_telem.asm	1064	entry JMP @0x1812C0 (D3DDevice_SetRenderTarget, stdcall (surface, zeta)): [esp] = caller
+kbc_entry_ex	label	src/dev/62_telem.asm	1143	address, then the arguments. Record (OCC_telem_kbc), write back the caches, full reset (0xCF9): never returns to the kernel.
+kbc_entry	label	src/dev/62_telem.asm	1153	-
+kbc_reset	label	src/dev/62_telem.asm	1162	-
+fr_timer_dpc	label	src/dev/62_telem.asm	1169	game thread may already be in occ_xsave. Preserve x87, MXCSR and all XMM regs.
+t163_ccu	label	src/dev/62_telem.asm	1219	CALL 0x531B0 @0x5D9A8 (render_player_window; register arguments edx / bl): armed -> call it, then t163_snapshot(bsp before)
+t163_vis	label	src/dev/62_telem.asm	1238	(t163_check already clamped the cluster to -1 when it could)
+t163_rw	label	src/dev/62_telem.asm	1259	t0d_rw tail (armed): render_windows (stdcall, 6 args) as a call between t163_inr = 1 / 0
 tu_wrap	label	src/dev/63_tick_study.asm	88	type-update study: 0x90950 (object type update dispatcher, stdcall handle) cycles by type x drawn x far -> OCC_tu_acc
 bu_rdtsc	func	src/dev/burst.c	128	Capture timestamps need both TSC halves from one read; rdtsc32 discards the high half.
 bu_free_all	func	src/dev/burst.c	130	-
@@ -451,15 +451,15 @@ bg_key	func	src/dev/hang.c	56	key=<digits> at a line start of the (cleaned) ini 
 bg_eq	func	src/dev/hang.c	66	-
 bg_fb	func	src/dev/hang.c	67	-
 bg_write	func	src/dev/hang.c	69	-
-bg_launch	func	src/dev/hang.c	79	-
-hg_arm	func	src/dev/hang.c	87	-
-hg_boot	func	src/dev/hang.c	96	asm ini_load (kernel_init, once): ini = the cleaned ini text, tag = BUILD_TAG (ends at ')' or NUL), reset = smc_reset_polled
-hg_tick	func	src/dev/hang.c	134	asm dbg_present_tick (game thread, every Present): the heartbeat; the healthy mark once
-bg_end	func	src/dev/hang.c	139	-
-hg_planned	func	src/dev/hang.c	141	asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread)
-hg_crashed	func	src/dev/hang.c	148	Skipped with a mod file call in flight (a write there could hang). The watchdog DPC cannot (DISPATCH: no file call; its reset ends at the dashboard, no loop)
-hg_dpc_entry	func	src/dev/hang.c	153	KDPC DeferredRoutine (DISPATCH level), once a second
-hg_stop	func	src/dev/hang.c	169	asm telem_kexec (before a quick reboot: the kernel survives it, the timer object in this image does not)
+bg_launch	func	src/dev/hang.c	81	-
+hg_arm	func	src/dev/hang.c	91	-
+hg_boot	func	src/dev/hang.c	100	asm ini_load (kernel_init, once): ini = the cleaned ini text, tag = BUILD_TAG (ends at ')' or NUL), reset = smc_reset_polled
+hg_tick	func	src/dev/hang.c	138	asm dbg_present_tick (game thread, every Present): the heartbeat; the healthy mark once
+bg_end	func	src/dev/hang.c	143	-
+hg_planned	func	src/dev/hang.c	145	asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread)
+hg_crashed	func	src/dev/hang.c	152	Skipped with a mod file call in flight (a write there could hang). The watchdog DPC cannot (DISPATCH: no file call; its reset ends at the dashboard, no loop)
+hg_dpc_entry	func	src/dev/hang.c	157	KDPC DeferredRoutine (DISPATCH level), once a second
+hg_stop	func	src/dev/hang.c	173	asm telem_kexec (before a quick reboot: the kernel survives it, the timer object in this image does not)
 m64_kb_of	func	src/dev/mem64.c	60	-
 m64_round	func	src/dev/mem64.c	61	-
 m64_cex	func	src/dev/mem64.c	62	-
@@ -1752,10 +1752,10 @@ run_site	py	tests/emu_gpu.py	1321	-
 cost_ceiling	py	tests/emu_gpu.py	1360	-
 check	py	tests/emu_hang.py	23	-
 Boot	py	tests/emu_hang.py	36	-
-mark_crash	py	tests/emu_hang.py	128	-
-flag_writes	py	tests/emu_hang.py	144	-
-kx_run	py	tests/emu_hang.py	229	-
-st	py	tests/emu_hang.py	295	-
+mark_crash	py	tests/emu_hang.py	135	-
+flag_writes	py	tests/emu_hang.py	151	-
+kx_run	py	tests/emu_hang.py	238	-
+st	py	tests/emu_hang.py	304	-
 _ic	py	tests/emu_hyb.py	43	-
 halo_cur	py	tests/emu_hyb.py	44	-
 wb	py	tests/emu_hyb.py	51	-

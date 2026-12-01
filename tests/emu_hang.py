@@ -35,11 +35,18 @@ RESET = EMU_STUB + 0xF900
 
 class Boot:
     """one power-on: a fresh emulator; disk = {lower path: bytes} carried from the previous boot"""
-    def __init__(s, disk, leaf=b'dev.xbe', tag=None, ini=b'', ro=False, timers=True, nowrite=False):
+    def __init__(s, disk, leaf=b'dev.xbe', tag=None, ini=b'', ro=False, timers=True, nowrite=False, hangio=False):
         s.irql = 2                                                                    # KeGetCurrentIrql: DISPATCH (the DPC); the crash catcher's test sets 0
         s.E = E = Emu(XBE, MAP); s.S = S = E.S; S.update(_syms)
         E.call(S['apply_static_patches'])
         s.fs = fs = Fatx(E); fs.hook_asm(S)
+        s.hung = False
+        if hangio:                                                                    # #183: the flag file's open never returns (the emulator stops there, like a stalled device)
+            _nm, _n, _fn = E.stubs[fs.addr['NtCreateFile']]
+            def _hang(a):
+                if 'h720boot.flg' in fs._path(a[2]).lower(): s.hung = True; E.mu.emu_stop(); return 0
+                return _fn(a)
+            E.stubs[fs.addr['NtCreateFile']] = (_nm, _n, _hang)
         for k, v in disk.items(): fs.put(k, v)
         if ini: fs.put('\\??\\D:\\halo_hd.ini', ini)
         if ro: fs.ro.add('d')
@@ -197,7 +204,9 @@ check('my attempt still pending -> quick reboot (HalReturnToFirmware 2) into "<d
 r = b.rec()
 check('... record written BEFORE the launch: state 0 (the fallback starts fresh), bad = me', r[1] == 0 and r[3] == b'dev.xbe|' + TAG and not r[2], r)
 check('... the watchdog is still armed when the launch returns (boot on, unguarded: no new pending)', b.u32('OCC_bg_on') == 0 and any(isinstance(c, tuple) and c[0] == 'set' for c in b.calls))
-check('... the launch happened before the timer was armed (no timer alive across the quick reboot)', b.calls.index(('HalReturnToFirmware', 2)) < [i for i, c in enumerate(b.calls) if isinstance(c, tuple) and c[0] == 'timer'][0], b.calls)
+_ti = [i for i, c in enumerate(b.calls) if isinstance(c, tuple) and c[0] == 'timer'][0]; _hi = b.calls.index(('HalReturnToFirmware', 2))
+_si = [i for i, c in enumerate(b.calls) if isinstance(c, tuple) and c[0] == 'set']
+check('#183 ... armed first, stopped right before the launch (no timer alive across the quick reboot), re-armed when it returns', _ti < _si[0] < (b.calls.index('cancel') if 'cancel' in b.calls else -1) < _hi < _si[-1] and len(_si) == 2 and 'cancel' in b.calls and b.u32('OCC_hg_armed') == 1 and b.u32('OCC_hg_limit') == 10, b.calls)
 fb = b.disk()
 g = Boot(fb, leaf=b'good.xbe')
 r = g.rec()
@@ -213,8 +222,8 @@ b = Boot(gp)
 check('good.xbe never got healthy either -> dashboard by the COLD reset (task 096: no quick launch), record cleared first',
       'RESET' in b.calls and b.launched is None and ('HalReturnToFirmware', 2) not in b.calls and b.rec()[1] == 0 and not b.rec()[2] and not b.rec()[3]
       and b.u32('OCC_bg_st') == 4, (b.launched, b.calls[-3:], b.rec()))
-check('... the cold reset happens before the watchdog is armed (nothing of this image alive across it)',
-      not any(isinstance(c, tuple) and c[0] == 'timer' for c in b.calls), b.calls)
+check('#183 ... the watchdog was armed before the flag I/O (the cold reset ends everything: no stop needed)',
+      any(isinstance(c, tuple) and c[0] == 'timer' for c in b.calls) and 'cancel' not in b.calls, b.calls)
 b2 = Boot(b.disk())
 check('... a dashboard that autoboots dev.xbe gets a fresh try (no loop)', b2.launched is None and b2.rec()[1] == 1)
 g = Boot(gp, leaf=b'good.xbe')
@@ -349,6 +358,21 @@ if 'telem_kexec' in b.S:
     b = Boot({}); n = len(b.calls)
     try: b.E.call(b.S['telem_kexec'])
     except Exception: pass
-    check('telem_kexec stops the watchdog first', 'cancel' in b.calls[n:], b.calls[n:n + 4])
+    check('telem_kexec stops the watchdog', 'cancel' in b.calls[n:], b.calls[n:n + 4])
+    # #183: hg_stop is the LAST step: `sti; call hg_stop; push 2; call [ptr_HalReturnToFirmware]` (KeCancelTimer needs IF=1)
+    _k = b.E.mem(b.S['telem_kexec'], 0x200); _hs = b.S['OCC_hg_stop']; _e = None
+    for _i in range(len(_k) - 5):
+        if _k[_i] == 0xE8 and (b.S['telem_kexec'] + _i + 5 + struct.unpack('<i', _k[_i + 1:_i + 5])[0]) & 0xFFFFFFFF == _hs: _e = _i
+    check('#183 telem_kexec: hg_stop is the single call right after sti and right before push 2 / HalReturnToFirmware',
+          _e is not None and _k[_e - 1] == 0xFB and _k[_e + 5:_e + 9] == b'\x6A\x02\xFF\x15' and struct.unpack('<I', _k[_e + 9:_e + 13])[0] == b.S['ptr_HalReturnToFirmware'], _e)
+print('== #183: the watchdog covers the boot-guard file I/O (armed before it) ')
+b = Boot({}, hangio=True)
+check('#183 flag open never returns: the boot did stop there, the timer is already armed (limit 10, 1 s period)', b.hung and b.u32('OCC_hg_armed') == 1
+      and any(isinstance(c, tuple) and c[0] == 'set' and c[2] == 1000 for c in b.calls) and b.u32('OCC_bg_on') == 0, b.calls)
+b.E.w32(b.S['OCC_hg_reset'], RESET); b.dpc(119)
+ok119 = 'RESET' not in b.calls; b.dpc(1)
+check('#183 ... the DPC resets at the pre-Present limit (120 s); on main hg_arm sat behind the file I/O and was never reached', ok119 and 'RESET' in b.calls and b.u32('OCC_hg_fired') == 1, b.calls[-3:])
+b = Boot({}, hangio=True, ini=b'hang_s=0\r\n'); b.dpc(500)
+check('#183 hang_s=0 with a hung flag open: still no timer, never resets', b.hung and not any(isinstance(c, tuple) and c[0] == 'timer' for c in b.calls) and 'RESET' not in b.calls, b.calls)
 print('\nALL OK' if not fails else 'FAILED: %d (%s)' % (len(fails), '; '.join(fails)))
 sys.exit(1 if fails else 0)
