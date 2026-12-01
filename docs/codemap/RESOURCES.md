@@ -3290,15 +3290,15 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): `src/fsx.c:97 fx_dmap`
   - Writers (candidate): `src/fsx.c:97 fx_dmap`
 - **hm** — array;
-  - Allocation / declaration / doc: `src/fsx.c:589`; owner: `src/fsx.c`; size/formula: `sizeof(hm) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/fsx.c:593`; owner: `src/fsx.c`; size/formula: `sizeof(hm) (inferred array bounds)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/fsx.c:570 fx_log_write`
-  - Writers (candidate): `src/fsx.c:570 fx_log_write`
+  - Readers (candidate): `src/fsx.c:574 fx_log_write`
+  - Writers (candidate): `src/fsx.c:574 fx_log_write`
 - **fx_pb** — array;
   - Allocation / declaration / doc: `src/fsx.c:64`; owner: `src/fsx.c`; size/formula: `(96) * sizeof(char)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/fsx.c:282 fz_dirp`, `src/fsx.c:322 fz_del_list`, `src/fsx.c:373 fz_evict_one`, `src/fsx.c:385 fz_ropen`, `src/fsx.c:397 fz_rbad`, `src/fsx.c:408 fz_wbegin`, `src/fsx.c:443 fz_wend`, `src/seam.c:1815 se_migrate`, `src/seam_model_cache.c:196 sem_ropen`, `src/seam_model_cache.c:214 sem_load`, `src/seam_model_cache.c:335 sem_stream`, `src/seam_model_cache.c:349 sem_wstep`, `src/seam_model_cache.c:72 sem_path`, `src/seam_model_cache.c:99 sem_wbegin`
-  - Writers (candidate): `src/fsx.c:282 fz_dirp`, `src/fsx.c:322 fz_del_list`, `src/fsx.c:373 fz_evict_one`, `src/fsx.c:385 fz_ropen`, `src/fsx.c:397 fz_rbad`, `src/fsx.c:408 fz_wbegin`, `src/fsx.c:443 fz_wend`, `src/seam.c:1815 se_migrate`, `src/seam_model_cache.c:196 sem_ropen`, `src/seam_model_cache.c:214 sem_load`, `src/seam_model_cache.c:335 sem_stream`, `src/seam_model_cache.c:349 sem_wstep`, `src/seam_model_cache.c:72 sem_path`, `src/seam_model_cache.c:99 sem_wbegin`
+  - Readers (candidate): `src/fsx.c:282 fz_dirp`, `src/fsx.c:322 fz_del_list`, `src/fsx.c:377 fz_evict_one`, `src/fsx.c:389 fz_ropen`, `src/fsx.c:401 fz_rbad`, `src/fsx.c:412 fz_wbegin`, `src/fsx.c:447 fz_wend`, `src/seam.c:1815 se_migrate`, `src/seam_model_cache.c:196 sem_ropen`, `src/seam_model_cache.c:214 sem_load`, `src/seam_model_cache.c:335 sem_stream`, `src/seam_model_cache.c:349 sem_wstep`, `src/seam_model_cache.c:72 sem_path`, `src/seam_model_cache.c:99 sem_wbegin`
+  - Writers (candidate): `src/fsx.c:282 fz_dirp`, `src/fsx.c:322 fz_del_list`, `src/fsx.c:377 fz_evict_one`, `src/fsx.c:389 fz_ropen`, `src/fsx.c:401 fz_rbad`, `src/fsx.c:412 fz_wbegin`, `src/fsx.c:447 fz_wend`, `src/seam.c:1815 se_migrate`, `src/seam_model_cache.c:196 sem_ropen`, `src/seam_model_cache.c:214 sem_load`, `src/seam_model_cache.c:335 sem_stream`, `src/seam_model_cache.c:349 sem_wstep`, `src/seam_model_cache.c:72 sem_path`, `src/seam_model_cache.c:99 sem_wbegin`
 - **fx_dbuf** — array;
   - Allocation / declaration / doc: `src/fsx.c:65`; owner: `src/fsx.c`; size/formula: `(2048) * sizeof(u8)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -3312,28 +3312,28 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **fz_tab** — array;
   - Allocation / declaration / doc: `src/fsx.c:278`; owner: `src/fsx.c`; size/formula: `(FZ_NTAB) * sizeof(struct fz_ent)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/fsx.c:288 fz_find`, `src/fsx.c:289 fz_drop`, `src/fsx.c:302 fz_scan_cb`, `src/fsx.c:373 fz_evict_one`, `src/fsx.c:408 fz_wbegin`, `src/fsx.c:443 fz_wend`, `src/seam.c:1815 se_migrate`
-  - Writers (candidate): `src/fsx.c:288 fz_find`, `src/fsx.c:289 fz_drop`, `src/fsx.c:302 fz_scan_cb`, `src/fsx.c:373 fz_evict_one`, `src/fsx.c:385 fz_ropen`, `src/fsx.c:443 fz_wend`, `src/seam.c:1815 se_migrate`
+  - Readers (candidate): `src/fsx.c:288 fz_find`, `src/fsx.c:289 fz_drop`, `src/fsx.c:302 fz_scan_cb`, `src/fsx.c:377 fz_evict_one`, `src/fsx.c:412 fz_wbegin`, `src/fsx.c:447 fz_wend`, `src/seam.c:1815 se_migrate`
+  - Writers (candidate): `src/fsx.c:288 fz_find`, `src/fsx.c:289 fz_drop`, `src/fsx.c:302 fz_scan_cb`, `src/fsx.c:377 fz_evict_one`, `src/fsx.c:389 fz_ropen`, `src/fsx.c:447 fz_wend`, `src/seam.c:1815 se_migrate`
 - **fz_root** — array; P2b uses these entry points for v4 pages; unused attributes also permit cache-free experimental builds.
   - Allocation / declaration / doc: `src/fsx.c:281`; owner: `src/fsx.c`; size/formula: `sizeof(fz_root) (inferred array bounds)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/fsx.c:356 fz_init`, `src/fsx.c:408 fz_wbegin`
-  - Writers (candidate): `src/fsx.c:356 fz_init`, `src/fsx.c:408 fz_wbegin`
+  - Readers (candidate): `src/fsx.c:360 fz_init`, `src/fsx.c:412 fz_wbegin`
+  - Writers (candidate): `src/fsx.c:360 fz_init`, `src/fsx.c:412 fz_wbegin`
 - **fz_home** — array; P2b uses these entry points for v4 pages; unused attributes also permit cache-free experimental builds.
   - Allocation / declaration / doc: `src/fsx.c:281`; owner: `src/fsx.c`; size/formula: `sizeof(fz_home) (inferred array bounds)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/fsx.c:356 fz_init`, `src/fsx.c:408 fz_wbegin`
-  - Writers (candidate): `src/fsx.c:356 fz_init`, `src/fsx.c:408 fz_wbegin`
+  - Readers (candidate): `src/fsx.c:360 fz_init`, `src/fsx.c:412 fz_wbegin`
+  - Writers (candidate): `src/fsx.c:360 fz_init`, `src/fsx.c:412 fz_wbegin`
 - **fz_dir** — array; P2b uses these entry points for v4 pages; unused attributes also permit cache-free experimental builds.
   - Allocation / declaration / doc: `src/fsx.c:281`; owner: `src/fsx.c`; size/formula: `sizeof(fz_dir) (inferred array bounds)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/fsx.c:282 fz_dirp`, `src/fsx.c:356 fz_init`, `src/fsx.c:404 fz_wipe`, `src/fsx.c:408 fz_wbegin`
-  - Writers (candidate): `src/fsx.c:282 fz_dirp`, `src/fsx.c:356 fz_init`, `src/fsx.c:404 fz_wipe`, `src/fsx.c:408 fz_wbegin`
+  - Readers (candidate): `src/fsx.c:282 fz_dirp`, `src/fsx.c:360 fz_init`, `src/fsx.c:408 fz_wipe`, `src/fsx.c:412 fz_wbegin`
+  - Writers (candidate): `src/fsx.c:282 fz_dirp`, `src/fsx.c:360 fz_init`, `src/fsx.c:408 fz_wipe`, `src/fsx.c:412 fz_wbegin`
 - **fx_ini_path** — array; ====== the ini ===========================================================================================================
-  - Allocation / declaration / doc: `src/fsx.c:464`; owner: `src/fsx.c`; size/formula: `sizeof(fx_ini_path) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/fsx.c:468`; owner: `src/fsx.c`; size/formula: `sizeof(fx_ini_path) (inferred array bounds)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/fsx.c:490 fx_ini_load0`, `src/fsx.c:514 fx_ini_save`
-  - Writers (candidate): `src/fsx.c:490 fx_ini_load0`, `src/fsx.c:514 fx_ini_save`
+  - Readers (candidate): `src/fsx.c:494 fx_ini_load0`, `src/fsx.c:518 fx_ini_save`
+  - Writers (candidate): `src/fsx.c:494 fx_ini_load0`, `src/fsx.c:518 fx_ini_save`
 
 ## src/gov.c
 

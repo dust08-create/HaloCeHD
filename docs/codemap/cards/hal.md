@@ -3,7 +3,7 @@
 Give migrated features typed access to render targets and geometry (`rt_current`, `proj_view`). Keep rectangle coordinate spaces distinct (`rect_ndc_t`, `rect_fb_t`, `rect_rt_t`); Centralize safe scissor operations for migrated clients (`scis_set`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="2848 bytes">2.78 KB</span> (includes alignment).
+Release cave: <span title="2816 bytes">2.75 KB</span> (includes alignment).
 
 ## Routines
 

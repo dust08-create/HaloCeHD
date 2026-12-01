@@ -3,7 +3,7 @@
 Make ordinary mod file operations reusable (`fx_*`). Keep cache, ini, screenshot and bug-report writes recoverable (`sf_*`); Handle full disks and FATX directory limits predictably (`shotfs.c`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="17804 bytes">17.4 KB</span> (includes alignment).
+Release cave: <span title="17812 bytes">17.4 KB</span> (includes alignment).
 
 ## Routines
 
@@ -11,15 +11,15 @@ Release cave: <span title="17804 bytes">17.4 KB</span> (includes alignment).
 - `fx_io` — fx_io: reads or writes the requested bytes and reports success only when the complete transfer finishes (src/fsx.c:168)
 - `fx_close` — fx_close: closes a file handle after a settings, capture or report operation (src/fsx.c:159)
 - `fz_busy` — fz_busy: checks whether stock Halo is busy loading so mod cache access can wait instead of competing for the drive (src/fsx.c:291)
-- `fx_log_write` — fx_log_write: commits a crash or diagnostic report into a rotating four-slot history (src/fsx.c:570)
+- `fx_log_write` — fx_log_write: commits a crash or diagnostic report into a rotating four-slot history (src/fsx.c:574)
 - `fx_rm` — fx_rm: deletes a file or empty folder when storage cleanup is requested (src/fsx.c:214)
-- `fz_rbad` — fz_rbad: deletes a cache file that failed validation and removes its directory entry so it will be rebuilt (src/fsx.c:397)
+- `fz_rbad` — fz_rbad: deletes a cache file that failed validation and removes its directory entry so it will be rebuilt (src/fsx.c:401)
 - `fx_flush` — fx_flush: requests that an open file’s data and metadata reach disk before a report or cache write is committed (src/fsx.c:200)
 - `ss_bug_new` — ss_bug_new: creates a new numbered problem-snapshot or crash-report folder (src/shotfs.c:300)
 - `ss_shot_begin` — ss_shot_begin: makes room and opens a temporary screenshot file (src/shotfs.c:257)
-- `fz_init` — fz_init: prepares the cache folder on first use and verifies stock reserved cache storage (src/fsx.c:356)
+- `fz_init` — fz_init: prepares the cache folder on first use and verifies stock reserved cache storage (src/fsx.c:360)
 - `ss_shot_end` — ss_shot_end: finishes a successful screenshot by renaming the temporary file to its final name (src/shotfs.c:277)
-- `fx_ini_save` — fx_ini_save: saves settings in a fixed-sized checked format without truncating the old file first (src/fsx.c:514)
+- `fx_ini_save` — fx_ini_save: saves settings in a fixed-sized checked format without truncating the old file first (src/fsx.c:518)
 - `fx_each` — fx_each: visits real entries in a folder with a bounded scan and lets a caller stop early (src/fsx.c:253)
 - `fx_avail` — fx_avail: queries free space on the drive containing an open file before storage helpers create more data (src/fsx.c:223)
 - `fx_ieq` — fx_ieq: compares file names without treating letter case as significant (src/fsx.c:76)
