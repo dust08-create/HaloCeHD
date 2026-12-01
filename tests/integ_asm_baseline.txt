@@ -1550,7 +1550,7 @@ label zoom_mask_bind4	1
 label zoom_vsc_hook	1
 lines src/asm/00_header.asm	282
 lines src/asm/10_core_hooks.asm	934
-lines src/asm/11_patch_table.asm	379
+lines src/asm/11_patch_table.asm	383
 lines src/asm/20_menu.asm	1561
 lines src/asm/30_res_modes.asm	798
 lines src/asm/31_present_pacing.asm	460
