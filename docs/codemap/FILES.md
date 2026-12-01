@@ -354,8 +354,8 @@
   not_p3
 - `tools/crashlog.py` (107 lines): !/usr/bin/env python3
   read_reports, render_report, save_reports
-- `tools/deploy_safety.py` (123 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
-  win_flags, Unsafe, crc32_file, _builds, known_crcs, banned_crcs, fallback_problem, image_range_problem, parse_boot_flg, default_build_problem
+- `tools/deploy_safety.py` (152 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
+  to_wsl, from_wsl, git_argv, win_flags, Unsafe, crc32_file, _builds, known_crcs, banned_crcs, fallback_problem, image_range_problem, parse_boot_flg, default_build_problem
 - `tools/fr_log.py` (68 lines): Task 053 flight recorder disk envelope: <u64 receive UTC ns, u32 bytes>, HTLMR v1 packet.
   valid, Recorder, records
 - `tools/fr_view.py` (110 lines): !/usr/bin/env python3
@@ -364,8 +364,8 @@
   HaloMap
 - `tools/hw.py` (5006 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top, _change ...
-- `tools/hw_bridge.py` (609 lines): !/usr/bin/env python3
-  to_wsl, from_wsl, git_argv, git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main
+- `tools/hw_bridge.py` (584 lines): !/usr/bin/env python3
+  git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main
 - `tools/occ_proxy.py` (520 lines): !/usr/bin/env python3
   shader_opaque, dec_normal, load_models, node_surfaces, odd_edges, tri_box_overlap, ray_hits, fib_dirs, solid_voxels, best_box, frames, verify_box, build, box_tris, zbuf, coverage, _quad, box_mesh, synthetic, run_set, main
 - `tools/occ_view.py` (72 lines): !/usr/bin/env python3
