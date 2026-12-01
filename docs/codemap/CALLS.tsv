@@ -739,8 +739,11 @@ gv_go	lr_start
 gv_pick	lr_can
 gv_reach	lr_left
 gwhy_push	gw16
+hg_arm	bg_tick
+hg_arm	hg_cur
+hg_arm	hg_gate
+hg_arm	hg_set
 hg_arm	kx_export
-hg_arm	kx_has
 hg_boot	bg_eq
 hg_boot	bg_fb
 hg_boot	bg_key
@@ -754,9 +757,12 @@ hg_boot	hg_arm
 hg_boot	kx_export
 hg_crashed	bg_end
 hg_crashed	kx_export
-hg_dpc_entry	telem_hang_rec
 hg_planned	bg_end
-hg_stop	kx_export
+hg_sec	bg_tick
+hg_sec	telem_hang_rec
+hg_stop	hg_cur
+hg_stop	hg_gate
+hg_stop	hg_set
 hg_tick	bg_tick
 hg_tick	bg_write
 hs_fill	hs_glin
@@ -1382,7 +1388,6 @@ prof_hcfg	prof_hzero
 prof_service	prof_check
 prof_service	prof_hcfg
 prof_service	prof_hzero
-prof_service	prof_set
 proj_obb	pj_hull
 proj_obb	pj_ndc
 proj_obb	pj_view

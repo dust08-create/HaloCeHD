@@ -1,6 +1,6 @@
 # crash
 
-Preserve useful fault context (`crash_filter`). Detect failed development boots and stalled frame progress (`hg_boot`, `hg_dpc_entry`); Capture a focused camera-cluster failure record (`t163_*`).
+Preserve useful fault context (`crash_filter`). Detect failed development boots and stalled frame progress (`hg_boot`, `hg_isr`, `hg_sec`); Capture a focused camera-cluster failure record (`t163_*`).
 
 State: default-on in release. verification not recorded.
 Release cave: <span title="2519 bytes">2.46 KB</span> (includes alignment).
@@ -19,9 +19,10 @@ Release cave: <span title="2519 bytes">2.46 KB</span> (includes alignment).
 - `write_buf_file` — write_buf_file: saves a prepared crash or diagnostic report through the checked rotating-log writer, avoiding file access if an operation was already active (src/asm/70_crash.asm:470)
 - `put_kv` — put_kv: adds a named numeric value to a crash or diagnostic report (src/asm/70_crash.asm:344)
 - `dump_dwords` — dump_dwords: adds readable memory words to a crash report while avoiding pages the kernel says cannot be read (src/asm/70_crash.asm:271)
-- `bg_key` — bg_key: reads a numeric boot-recovery setting from cleaned settings text and uses the default when the key is absent (src/dev/hang.c:56)
-- `hg_boot` — hg_boot: reads boot-guard settings after settings load and records this development launch before normal gameplay starts (src/dev/hang.c:100)
-- 20 more supporting routines; request `--card crash --routine NAME` for a contract.
+- `bg_key` — bg_key: reads a numeric boot-recovery setting from cleaned settings text and uses the default when the key is absent (src/dev/hang.c:59)
+- `hg_boot` — hg_boot: reads boot-guard settings after settings load and records this development launch before normal gameplay starts (src/dev/hang.c:127)
+- `hg_cur` — hg_cur: reads the handler address of an IDT gate (src/dev/hang.c:108)
+- 22 more supporting routines; request `--card crash --routine NAME` for a contract.
 
 ## Hooks
 
@@ -31,7 +32,7 @@ Release cave: <span title="2519 bytes">2.46 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: build (7), culler (2), dev (17), filesystem (10), playtest (2).
+Calls: build (5), culler (2), dev (17), filesystem (10), playtest (2).
 Called by: build (1), dev (14), gpu (3), memory (3), playtest (13).
 
 ## Buffers and lifetime
@@ -47,8 +48,8 @@ Called by: build (1), dev (14), gpu (3), memory (3), playtest (13).
 - `cr_regnames`: <span title="48 bytes">48 B</span>; static in the cave
 - `s_bcdm`: <span title="42 bytes">42 B</span>; static in the cave
 - `bg_me`: <span title="40 bytes">40 B</span>; static in the cave
-- `hg_timer`: <span title="40 bytes">40 B</span>; static in the cave
 - `s_cr_bc`: <span title="40 bytes">40 B</span>; static in the cave
+- `s_bc12`: <span title="39 bytes">39 B</span>; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
@@ -73,7 +74,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
   Exception callback
   Crash context + breadcrumbs → log
   Presents advance watchdog heartbeat
-  Kernel DPC checks timeout → polled reset
+  Clock interrupt checks timeout → polled reset
 ```
 
 Facts are conservative static candidates; unknown means unresolved.
