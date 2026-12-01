@@ -56,7 +56,7 @@
   crash_init, kexport, bc_add, crash_filter, dump_dwords, addr_ok, crlf, put_kv, put_mod_state, put_breadcrumbs, debug_log_write, write_buf_file
 - `src/asm/80_data.asm` (322 lines): PART 6  DATA
   install_geometry_wrapper, geom_conditional, install_render_skip_hook, render_skip_gate, fr_asm_guards_end
-- `src/dev/62_telem.asm` (1269 lines): ---------------------------------------------------------------------------
+- `src/dev/62_telem.asm` (1270 lines): ---------------------------------------------------------------------------
   telem_boot, telem_pmc_init, slow_rpt, telem_burn_pt, telem_frame_start, telem_burn, hg_coreload_hook, telem_kexec, tl_xin, tl_xgdc, tl_xopen, tl_xclose, tl_xset, telem_file_tick, tl_ipout, tl_udpin, tl_dc_dip, tl_dc_dv, nm_wrap, nm_rwrap, rt74_frame, rt74_site, rt74_rt, rt74_tex, gown_dpc_stub, rt74_srt, kbc_entry_ex, kbc_entry, kbc_reset, fr_timer_dpc, t163_ccu, t163_vis, t163_rw
 - `src/dev/63_tick_study.asm` (109 lines): Included by study (TICKSTUDY) builds.
   tu_wrap
@@ -74,17 +74,17 @@
   gocc_kick, gocc_surf, gocc_init, gocc_frame_pass, gocc_frame_read, gocc_post, gocc_frame_read2, gc_bin, gc_val, gocc_calib, gocc_fill
 - `src/dev/gpu_pass.c` (50 lines): gpu_pass.c - (6): the EMPTY PASS (debug builds only: #included by occ.c under TELEM, after gocc.c), the
   gpass_run
-- `src/dev/hang.c` (182 lines): Included by playtest, ptagent, telem and study builds.
-  bg_tick, bg_key, bg_eq, bg_fb, bg_write, bg_launch, hg_arm, hg_boot, hg_tick, bg_end, hg_planned, hg_crashed, hg_dpc_entry, hg_stop
+- `src/dev/hang.c` (211 lines): Included by playtest, ptagent, telem and study builds.
+  bg_tick, bg_key, bg_eq, bg_fb, bg_write, bg_launch, hg_gate, hg_set, hg_cur, hg_arm, hg_boot, hg_tick, bg_end, hg_planned, hg_crashed, hg_sec, hg_stop
 - `src/dev/mem64.c` (388 lines): stock <span title="67108864 bytes">64 MB</span> memory simulation on the <span title="134217728 bytes">128 MB</span> dev console (FLIGHTREC builds only = telem / study; release, playtest and
   m64_kb_of, m64_round, m64_cex, m64_kfree, m64_query, m64_target, m64_take, m64_publish, m64_balance, m64_is_dev, m64_account, m64_failed, m64_fail, m64_irq_off, m64_irq_on, m64_cls, m64_led, m64_h, m64_probed, m64_track, m64_untrack, m64_lowwater, m64_w_cex, m64_w_contig, m64_w_pool, m64_vr_find, m64_w_vm, m64_free_note, m64_w_free_contig, m64_w_free_pool, m64_w_free_vm, m64_w_pool_tag, m64_w_sys, m64_w_free_sys, m64_hook_slots, m64_largest, m64_sample, m64_frame, m64_kbc, m64_kbc_done ...
 - `src/dev/occ_hyb.c` (621 lines): occ_hyb.c - culler v2 HYBRID V1 (docs/modules/culler.md). #included by occ.c under
   hs_glin, hs_record, hs_fill, hs_gmap, hs_slotword, hy_cam_from, hy_feq, hy_cam_match, hy_cam_e, hy_rows_of, hy_use, hy_ix, hy_nt, hyb_snap, hy_qbytes, hy_alloc, hy_body_alloc, hy_elig, hy_select, hy_state, hy_submit_head, hy_body, hy_code, hy_pop, hyb_e, hyb_slot_arm, hyb_present, hy_fetch, hy_herode, hy_row, hy_lat, hy_which, hyb_collect, hyb_verify, hyb_late_poll, hyb_frame
-- `src/dev/prof.c` (164 lines): Included by telem / study / ptagent (TELEM) builds.
-  prof_check, prof_set, prof_hzero, prof_hcfg, prof_service
+- `src/dev/prof.c` (159 lines): Included by telem / study / ptagent (TELEM) builds.
+  prof_check, prof_hzero, prof_hcfg, prof_service
 - `src/dev/t0d.c` (663 lines): t0d.c - governor stage T0d measurements (docs/modules/culler.md).
   t0d_k, t0d_us, t0d_nat, t0d_hist, t0d_wait, t0d_sdhist, t0d_cut, t0d_ev, t0d_refresh_us, t0d_hrb, t0d_qsubmit, t0d_verdict, t0d_qframe, t0d_report, t0d_fence, t0d_landed, t0d_collect, t0d_close, t0d_isready, t0d_eof_lat, t0d_eof_arm, t0d_eof_check, t0d_oc, t0d_pt_b, t0d_pt_wb, t0d_pt_a, t0d_pt_gp, t0d_pt_pr, t0d_pt_fh, t0d_pt_obj, t0d_chunk, t0d_test, t0d_xf1, t0d_xform, t0d_spinland, t0d_clkbound, t0d_clear, t0d_snapshot, t0d_gframe, t0d_msp_begin ...
-- `src/dev/telem.c` (1562 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
+- `src/dev/telem.c` (1567 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
   tl_dev_alloc, tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_codepoke, tl_poll, tl_readable, tl_crc_upd, tl_up_flush, tl_up_reply, tl_upload, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_dir, tl_get, tl_rename, tl_unlink, tl_rename_over, tl_scene_copy, tl_scene, tl_pong, telem_dpc_cmd ...
 - `src/dev/trap163.c` (193 lines): Camera-cluster trap (FLIGHTREC: telem/study), armed by t163_on.
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
@@ -242,8 +242,8 @@
   check, gd, gw, f2u, ret, set_get, _alloc, draw, seg, gcur, emit, surf_words, st, _save, _setup, _restore, _quad, _setrt, ck_, nviol, ring_last, path, _endprim, _endvis
 - `tests/emu_gpu.py` (10096 lines): !/usr/bin/env python3
   check, stub, mut_hook, _host_tsc, call, surf, res, nblock, ptab, GPU, clear_binding, walk, which, select, stencil_mode, rs_set, tss_set, vp_set, vsc_set, view_set, psdef, nofc, snapshot, setup_surfaces, halo_state, gpass_pass, mod_pass, verify, run_all, xstub, fmt_code, hdr, dec_size, _rng, vsfix_hook, verify_vs, _ic, run_site, cost_ceiling
-- `tests/emu_hang.py` (378 lines): !/usr/bin/env python3
-  check, Boot, mark_crash, flag_writes, kx_run, st
+- `tests/emu_hang.py` (471 lines): !/usr/bin/env python3
+  check, Boot, dispatch_loop, mark_crash, flag_writes, kx_run, st
 - `tests/emu_hyb.py` (559 lines): !/usr/bin/env python3
   _ic, halo_cur, wb, sv, gv, st, st_clear, hp, kalloc, kick_stub, entry_va, land, put_vb, quad, mk_ranges, cam_write, frustum, norm, camera, window_cam, cpu_window, end_frame, desc0, q16, wordwalk, NV, raster_draws, run_clears, check_absent_push, halo_state, frame_prev, compare, sel_frame, gmove, hk_e, rw_stub, walk_stub
 - `tests/emu_hybvb.py` (106 lines): !/usr/bin/env python3
@@ -264,7 +264,7 @@
   OST, check, _sp, endvis, getvis, frame, us_adv, fh_body, oc_body, lim_body2, mk, pframe, run_frames, tier_txt, clr, pad, padd, proj, light, spot_tag, entry, stock_sphere, spot, lit_points, contains, area, opts_line, opts_lines, _call_to, lpass, samples, holds, lit30, lvs, gframes, reset_gov, _dsl, dyn_on, H, rg ...
 - `tests/emu_playtest.py` (595 lines): !/usr/bin/env python3
   check, priv, ntcreate, ntwrite, ntread, ntclose, ntqdir, ntqvol, ntsetinfo, exalloc, valid, bc_lines, _call, press, release, core_save, main_loop_core_save, nxt, snap_at, count, crash_case, rdtsc_hook, invalid, entry, count, cost
-- `tests/emu_prof.py` (146 lines): !/usr/bin/env python3
+- `tests/emu_prof.py` (166 lines): !/usr/bin/env python3
   check, rd, wr, alloc, service, gate, _cnt, tick, hist, nz
 - `tests/emu_rangekey.py` (354 lines): !/usr/bin/env python3
   build_env, check, Cull, flat, cost, release_cost, surf_tris, lists_for, misses, sid_counts, sid_suite, occ_st_now
@@ -282,8 +282,8 @@
   check, rd_hook, ptimer, vent, visentry, makespace, fhook, st, clear, on, win, desc0, publish, burn_add, frame, land, spin_rd, arm_spin, ost, fA, stepon, waits, kick_land, noland, fh_col, capture, ctx, qframe, stamp, ef, ocf, gf, cst, cv_on, pc, gen, scope, setw, mark, gpu
 - `tests/emu_t0d2tools.py` (467 lines): !/usr/bin/env python3
   check, ConSim, _scene_stub, new_sim, bench
-- `tests/emu_telem.py` (1190 lines): !/usr/bin/env python3
-  _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc, rd ...
+- `tests/emu_telem.py` (1199 lines): !/usr/bin/env python3
+  _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc ...
 - `tests/emu_trap.py` (227 lines): !/usr/bin/env python3
   check, stock, target, mkbsp, fxlog, run, ccu, window, cl, st, stock_state, arm, newframe, writer
 - `tests/emu_tt.py` (37 lines): !/usr/bin/env python3
@@ -364,7 +364,7 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (5006 lines): !/usr/bin/env python3
+- `tools/hw.py` (5008 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top, _change ...
 - `tools/hw_bridge.py` (584 lines): !/usr/bin/env python3
   git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main
@@ -382,7 +382,7 @@
   decode_bmp, _chunk, encode_png, decode_png, read_rgb, shot_to_png
 - `tools/prof_attr.py` (119 lines): !/usr/bin/env python3
   load_xbe, func_starts, main
-- `tools/prof_run.py` (64 lines): !/usr/bin/env python3
+- `tools/prof_run.py` (65 lines): !/usr/bin/env python3
   S, agent, peek, r32, w32, state, main
 - `tools/seam_count.py` (431 lines): !/usr/bin/env python3
   Blob, bsp_entries, shader_info, parse_bsp, partition, build_model, sizes, count_bsp, scripts, triggers, mapres, fmt, graph, summarize

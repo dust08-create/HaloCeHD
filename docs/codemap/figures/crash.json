@@ -36,7 +36,7 @@
           "citations": [
             {
               "file": "src/dev/hang.c",
-              "line": 138,
+              "line": 166,
               "text": "void hg_tick(void)",
               "symbol": "hg_tick"
             }
@@ -45,13 +45,13 @@
           "id": "n2"
         },
         {
-          "label": "Kernel DPC checks timeout \u2192 polled reset",
+          "label": "Clock interrupt checks timeout \u2192 polled reset",
           "citations": [
             {
               "file": "src/dev/hang.c",
-              "line": 157,
-              "text": "void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2)",
-              "symbol": "hg_dpc_entry"
+              "line": 185,
+              "text": "void __attribute__((used)) hg_sec(void)",
+              "symbol": "hg_sec"
             }
           ],
           "highlight": true,
@@ -70,7 +70,7 @@
           "label": "heartbeat"
         }
       ],
-      "caption": "The watchdog DPC uses memory and polled reset, not game, file or D3D calls. Exception logging and watchdog timeout are distinct entry paths.",
+      "caption": "The watchdog clock-interrupt ISR uses memory and polled reset, not game, file or D3D calls. Exception logging and watchdog timeout are distinct entry paths.",
       "citations": [
         {
           "file": "src/asm/70_crash.asm",
@@ -86,15 +86,15 @@
         },
         {
           "file": "src/dev/hang.c",
-          "line": 138,
+          "line": 166,
           "text": "void hg_tick(void)",
           "symbol": "hg_tick"
         },
         {
           "file": "src/dev/hang.c",
-          "line": 157,
-          "text": "void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2)",
-          "symbol": "hg_dpc_entry"
+          "line": 185,
+          "text": "void __attribute__((used)) hg_sec(void)",
+          "symbol": "hg_sec"
         }
       ]
     },
@@ -149,13 +149,13 @@
   ],
   "costs": [
     {
-      "text": "CPU: hg_dpc_entry checks heartbeat/timeout state; crash_filter captures exception context. GPU commands: none in hg_dpc_entry; no per-frame exception-handler cadence.",
+      "text": "CPU: hg_sec checks heartbeat/timeout state once a second from hg_isr; crash_filter captures exception context. GPU commands: none in hg_sec; no per-frame exception-handler cadence.",
       "citations": [
         {
           "file": "src/dev/hang.c",
-          "line": 157,
-          "text": "void HG_KS hg_dpc_entry(void *dpc, void *ctx, void *a1, void *a2)",
-          "symbol": "hg_dpc_entry"
+          "line": 185,
+          "text": "void __attribute__((used)) hg_sec(void)",
+          "symbol": "hg_sec"
         },
         {
           "file": "src/asm/70_crash.asm",
