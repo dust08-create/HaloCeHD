@@ -3,12 +3,12 @@
 Find edges and soften them through a shared depth mask and resolve (`seam_post`). Support world, rigid and skinned geometry (`seam.c`, `seam_model.c`, `seam_skin.c`); Choose CPU or hybrid execution without changing the intended edge coverage (`seam_hyb_path`).
 
 State: present but off by default · set_msaa_sp/mp/menu=0 (GEAA is index 9). verification not recorded.
-Release cave: <span title="126602 bytes">124 KB</span> (includes alignment).
+Release cave: <span title="127066 bytes">124 KB</span> (includes alignment).
 
 ## Routines
 
 - `c36_hook` — c36_hook: mirrors model shader-constant uploads so edge rendering can restore the game’s current pose constants (src/seam_model.c:294)
-- `seam_hyb_path` — seam_hyb_path: chooses between processor-selected and NV2A-selected model edges using measured costs and switching margins (src/seam_hyb.c:556)
+- `seam_hyb_path` — seam_hyb_path: chooses between processor-selected and NV2A-selected model edges using measured costs and switching margins (src/seam_hyb.c:566)
 - `seam_bsp_loaded` — seam_bsp_loaded: prepares edge tables for newly loaded world geometry so the drawing pass can reuse precomputed information (src/seam.c:2013)
 - `seam_rec_tr` — seam_rec_tr: records eligible transparent model passes, including the special first-person path, for later edge processing (src/seam_model.c:1728)
 - `seam_frame_begin` — seam_frame_begin: captures the current view’s camera information for edge draws before the world is rendered (src/seam.c:2115)
@@ -18,7 +18,7 @@ Release cave: <span title="126602 bytes">124 KB</span> (includes alignment).
 - `sem_select` — sem_select: selects the model’s visible silhouettes and creases for the current camera and detail rules (src/seam_model.c:2023)
 - `se_select` — se_select: selects eligible visible world edges from the table using the current camera and edge priorities (src/seam.c:1176)
 - `sem_build` — sem_build: builds a rigid model’s faces and shared edges for silhouette and crease edge draws (src/seam_model.c:908)
-- 348 more supporting routines; request `--card geaa --routine NAME` for a contract.
+- 349 more supporting routines; request `--card geaa --routine NAME` for a contract.
 
 ## Hooks
 

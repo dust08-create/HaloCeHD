@@ -151,19 +151,30 @@ SE_NI u32 semh_sort(const struct sem_e *E, const u8 *el, u32 n0, u32 n1, u32 *ix
     for (i = n0; i < n1; i++) { rg = semh_rg(E[i].fw); if (rg < 4u) ix[cnt[rg << 8 | (255u - el[i])]++] = i; }
     return at;
 }
+/* #179: a node's S-HYB radius = its stored sphere enlarged to cover every face plane's distance from the centre (q, d' in [-1, 1]).
+ * The size pass and the emit pass of semh_build both take it from here, and the 72 / 48 B format is decided ONCE from it (fm[]):
+ * the stored radius alone can be < 4 while this one is >= 4 (class 5 = F1), which sized 48 B and wrote 72 B per edge. */
+SE_AI float semh_rr(const struct sem_f *F, u32 j0, u32 j1, const float *s)
+{
+    float R = s[3]; u32 j;
+    for (j = j0; j < j1; j++) { float dd = fabsf_(sem_fd(&F[j], s)); if (dd > R) R = dd; }
+    return R * 1.0001f + 1e-6f;
+}
 /* p's edge VB from its resident rigid table (state 1): header + VB chunks; 1 = built. the table STAYS (both kinds;
  * the LRU drops the unused one only when the pool needs room). 0 = not built: refused up front (CREF) or by the pool (CFAIL) - the caller
  * backs off. */
 SE_NI u32 semh_build(struct sem_part *p)
 {
-    u32 k, i, ne = 0, vbb = 0, hb, m = SEMH_F1M, *ix, t0 = se_tsc();
+    u32 k, i, ne = 0, vbb = 0, hb, m = SEMH_F1M, *ix, t0 = se_tsc(); float rr[64];
     if (!p->tab || p->kind || !p->ne || !p->nn || p->nn > 64u || !sem_lfit(p->ne)) return 0;
     {   /* sizes: per node the stored edges x 48 / 72 B */
-        const u16 *er = sem_er(p); const struct sem_e *E = sem_ea(p); const float *sp = sem_sp(p);
+        const u16 *er = sem_er(p), *fr = sem_fr(p); const struct sem_e *E = sem_ea(p); const struct sem_f *F = sem_fa(p); const float *sp = sem_sp(p);
         for (k = 0; k < p->nn; k++) {
             u32 c = 0;
             for (i = er[k]; i < er[k + 1u]; i++) c += semh_rg(E[i].fw) < 4u;
-            ne += c; vbb += c * (((m >> 8) & 1u) || (m >> semh_cls(sp[4u * k + 3u] > 0.0f ? sp[4u * k + 3u] : 0.0f) & 1u) ? 72u : 48u);
+            ne += c;
+            rr[k] = sp[4u * k + 3u] > 0.0f && er[k] != er[k + 1u] ? semh_rr(F, fr[k], fr[k + 1u], sp + 4u * k) : 0.0f;   /* (0: no sphere / NaN / no edges: emits nothing, no bytes) */
+            if (rr[k] > 0.0f) vbb += c * (((m >> 8) & 1u) || (m >> semh_cls(rr[k]) & 1u) ? 72u : 48u);
         }
     }
     if (!ne) { semh_us(t0); return 0; }
@@ -186,16 +197,12 @@ SE_NI u32 semh_build(struct sem_part *p)
             float c[3], R = sp[4u * k + 3u], iR; u32 n0 = er[k], n1 = er[k + 1u], j, at;
             se_zero32((u32 *)hn, 12u);
             hn->eb = (u16)eb; hn->vo = vob;
-            if (R <= 0.0f || n0 == n1) continue;
+            if (!(rr[k] > 0.0f)) continue;                                  /* (NaN too: as sized above) */
             se_cp3(c, sp + 4u * k);
-            for (j = fr[k]; j < fr[k + 1u]; j++) {                    /* R also bounds every plane's distance from c (q, d' in [-1, 1]) */
-                float dd = fabsf_(sem_fd(&F[j], c));
-                if (dd > R) R = dd;
-            }
-            R = R * 1.0001f + 1e-6f; iR = 1.0f / R;
+            R = rr[k]; iR = 1.0f / R;                                       /* (the radius the size pass used) */
             se_cp3(hn->sp, sp + 4u * k); hn->sp[3] = sp[4u * k + 3u];
             se_cp3(hn->q, c); hn->q[3] = R;
-            hn->cls = (u8)semh_cls(R); hn->fmt = (u8)(((m >> 8) & 1u) || (m >> hn->cls & 1u));
+            hn->cls = (u8)semh_cls(R); hn->fmt = (u8)(((m >> 8) & 1u) || (m >> hn->cls & 1u));    /* (same function of the same rr: the sized format) */
             seam_hyc[hn->fmt ? SH_N1 : SH_N2]++;
             at = semh_sort(E, el, n0, n1, ix, hn->rc);
             for (j = 0; j < at; j++) {
@@ -206,6 +213,9 @@ SE_NI u32 semh_build(struct sem_part *p)
             }
             eb += at; vob += at * (hn->fmt ? 72u : 48u);
         }
+#ifdef TELEM
+        if (vob != vbb) seam_hyc[SH_CFAIL]++;                     /* #179: written bytes must equal the allocation (never: counted if it ever does) */
+#endif
     }
     p->h.hbytes = vbb; p->h.hlast = occ_frame_no;
     seam_hyc[SH_CONV]++; seam_hyc[SH_VBB] += ((const u32 *)(p->h.hvb - 8u))[0]; seam_hyc[SH_HDB] += ((const u32 *)(p->h.hyb - 8u))[0];
