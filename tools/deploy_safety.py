@@ -49,6 +49,8 @@ BG_MAGIC = 0x47423748                              # src/dev/hang.c struct bg_re
 BG_STATES = {0: 'clear (the last boot was healthy or reset)', 1: 'pending (an attempt that never reached healthy)', 2: 'planned relaunch', 3: 'crash after healthy (a strike at the next boot)'}
 HW_IMAGE_END_FLOOR = 0x465000                      # = gate/crates/build/src/flavour.rs HW_IMAGE_END (a test keeps them equal); sidecars of builds made before the raise still say 0x425000
 BOOT_FLG = 'h720boot.flg'
+BG_STAGES = {0: 'none recorded (an older record, or nothing written)', 1: 'ini_load entered, watchdog armed', 2: 'ini read, boot-guard record written (stopped before the first Present)',
+             3: 'boot guard decided', 4: 'first Present reached (stopped before healthy)', 5: 'healthy (60 s, 600 Presents, a load)'}   # src/dev/hang.c HS_*
 
 
 class Unsafe(RuntimeError):
@@ -124,12 +126,15 @@ def image_range_problem(xbe_path):
 
 
 def parse_boot_flg(b):
-    """D:\\h720boot.flg -> {state, cur, bad, ...}; torn / foreign contents say so. 88 B = the record before #150, 92 B adds strikes"""
+    """D:\\h720boot.flg -> {state, cur, bad, ...}; torn / foreign contents say so. 88 B = the record before #150, 92 B adds strikes, 100 B (#192) adds stage, prev_stage"""
     if len(b) < 88: return {'raw_len': len(b), 'note': 'short (%d B of 88): torn or not a boot record' % len(b), 'hex': b.hex()}
     magic, state, cur, bad = struct.unpack_from('<II40s40s', b, 0)
     s = lambda x: x.split(b'\0')[0].decode('latin-1')
     out = {'magic_ok': magic == BG_MAGIC, 'state': state, 'state_text': BG_STATES.get(state, 'unknown'), 'attempt': s(cur), 'known_bad': s(bad)}
     if len(b) >= 92: out['strikes'] = struct.unpack_from('<I', b, 88)[0]
+    if len(b) >= 100:                                                  # #192: stage = the boot stage at this record's last write, prev_stage = what the previous boot's record held (where it stopped)
+        st, pv = struct.unpack_from('<II', b, 92)
+        out.update(stage=st, stage_text=BG_STAGES.get(st, 'unknown'), prev_stage=pv, prev_stage_text=BG_STAGES.get(pv, 'unknown'))
     if magic != BG_MAGIC: out['hex'] = b[:88].hex()
     return out
 

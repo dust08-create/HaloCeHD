@@ -297,7 +297,7 @@ telem_kexec:
     sti
     call    OCC_hg_stop                       ; #183: LAST step before the reboot: the watchdog covers the code up to here only. Its ISR lives in
                                               ; this image and the IDT survives the quick reboot, so #184 puts the kernel's clock handler back (after prof_orig above):
-                                              ; coverage ENDS here and stays off until the next image's hg_boot re-arms (that gap: #192)
+                                              ; coverage ENDS here and stays off until the next image's hg_boot re-arms (that gap is not covered: docs/modules/crash.md, #192; the gate stays hg_isr until this call)
     push    2                                 ; ReturnFirmwareQuickReboot
     call    [ptr_HalReturnToFirmware]
     jmp     cold_boot_handler                 ; (not reached)
