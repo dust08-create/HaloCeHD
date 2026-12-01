@@ -325,31 +325,31 @@ telem_frame_start	label	src/dev/62_telem.asm	218	frame start (vsync_apply, EBP =
 telem_burn	label	src/dev/62_telem.asm	245	-
 hg_coreload_hook	label	src/dev/62_telem.asm	256	guard's healthy mark (hang.c hg_tick): a sweep's live take restores a core after the relaunch.
 telem_kexec	label	src/dev/62_telem.asm	266	and quick-reboot: the kernel loads the xbe named in LaunchDataPage (telem.c tl_launch_prep). Never returns.
-tl_xin	label	src/dev/62_telem.asm	309	port makes no C call and no xsave). Any fake handle (TL_VPAD_H + port) gets a neutral pad, no XAPI call.
-tl_xgdc	label	src/dev/62_telem.asm	371	XInputOpen @0xE37C1, XInputClose @0xE37A4 / @0xE3647, XInputSetState @0xE36F7 / @0xE370B: a fake never reaches XAPI.
-tl_xopen	label	src/dev/62_telem.asm	428	-
-tl_xclose	label	src/dev/62_telem.asm	442	-
-tl_xset	label	src/dev/62_telem.asm	451	-
-telem_file_tick	label	src/dev/62_telem.asm	479	dbg_present_tick: ring -> file when the C side asks (capture stopped with no PC listening)
-tl_ipout	label	src/dev/62_telem.asm	596	Packet: [pkt] -> IP header (ethernet header room before it), word [pkt+4] IP length, word [pkt+6] flags.
-tl_udpin	label	src/dev/62_telem.asm	674	ethernet header sits right before the IP header in the RX buffer: source MAC at -8).
-tl_dc_dip	label	src/dev/62_telem.asm	783	marker): tl_dc_n[26] draws, tl_dc_idx[26] indices / vertices; the PC reads them twice and divides by frames.
-tl_dc_dv	label	src/dev/62_telem.asm	813	-
-nm_wrap	label	src/dev/62_telem.asm	830	handle, stdcall 2 args) calls timed with RDTSC -> OCC_nm_acc / OCC_nm_racc (buckets: seen x distance, type)
-nm_rwrap	label	src/dev/62_telem.asm	852	-
-rt74_frame	label	src/dev/62_telem.asm	917	rt74_frame: from gpu_mark at GM_PRESENT (pushad context, EAX free). Arms a window or counts one frame of it.
-rt74_site	label	src/dev/62_telem.asm	970	rt74_site: EAX = key without phase (case | stage << 8 | kind << 16, shifted below), EDX = caller. All registers kept.
-rt74_rt	label	src/dev/62_telem.asm	1008	entry JMP @0x7E8A0 (rasterizer_set_render_target): DI = case, AL = bind depth, [esp] = caller
-rt74_tex	label	src/dev/62_telem.asm	1033	from screen_tex_hook (0x7E790): CX = case, [esp + 4] = Halo's caller, [esp + 8] = stage. All registers kept.
-gown_dpc_stub	label	src/dev/62_telem.asm	1053	waits): gpu_own.c gown_dpc_hook snapshots INTR / NSOURCE / TRAPPED_* / PFIFO before D3D clears them, then the 5 displaced bytes.
-rt74_srt	label	src/dev/62_telem.asm	1064	entry JMP @0x1812C0 (D3DDevice_SetRenderTarget, stdcall (surface, zeta)): [esp] = caller
-kbc_entry_ex	label	src/dev/62_telem.asm	1143	address, then the arguments. Record (OCC_telem_kbc), write back the caches, full reset (0xCF9): never returns to the kernel.
-kbc_entry	label	src/dev/62_telem.asm	1153	-
-kbc_reset	label	src/dev/62_telem.asm	1162	-
-fr_timer_dpc	label	src/dev/62_telem.asm	1169	game thread may already be in occ_xsave. Preserve x87, MXCSR and all XMM regs.
-t163_ccu	label	src/dev/62_telem.asm	1219	CALL 0x531B0 @0x5D9A8 (render_player_window; register arguments edx / bl): armed -> call it, then t163_snapshot(bsp before)
-t163_vis	label	src/dev/62_telem.asm	1238	(t163_check already clamped the cluster to -1 when it could)
-t163_rw	label	src/dev/62_telem.asm	1259	t0d_rw tail (armed): render_windows (stdcall, 6 args) as a call between t163_inr = 1 / 0
+tl_xin	label	src/dev/62_telem.asm	310	port makes no C call and no xsave). Any fake handle (TL_VPAD_H + port) gets a neutral pad, no XAPI call.
+tl_xgdc	label	src/dev/62_telem.asm	372	XInputOpen @0xE37C1, XInputClose @0xE37A4 / @0xE3647, XInputSetState @0xE36F7 / @0xE370B: a fake never reaches XAPI.
+tl_xopen	label	src/dev/62_telem.asm	429	-
+tl_xclose	label	src/dev/62_telem.asm	443	-
+tl_xset	label	src/dev/62_telem.asm	452	-
+telem_file_tick	label	src/dev/62_telem.asm	480	dbg_present_tick: ring -> file when the C side asks (capture stopped with no PC listening)
+tl_ipout	label	src/dev/62_telem.asm	597	Packet: [pkt] -> IP header (ethernet header room before it), word [pkt+4] IP length, word [pkt+6] flags.
+tl_udpin	label	src/dev/62_telem.asm	675	ethernet header sits right before the IP header in the RX buffer: source MAC at -8).
+tl_dc_dip	label	src/dev/62_telem.asm	784	marker): tl_dc_n[26] draws, tl_dc_idx[26] indices / vertices; the PC reads them twice and divides by frames.
+tl_dc_dv	label	src/dev/62_telem.asm	814	-
+nm_wrap	label	src/dev/62_telem.asm	831	handle, stdcall 2 args) calls timed with RDTSC -> OCC_nm_acc / OCC_nm_racc (buckets: seen x distance, type)
+nm_rwrap	label	src/dev/62_telem.asm	853	-
+rt74_frame	label	src/dev/62_telem.asm	918	rt74_frame: from gpu_mark at GM_PRESENT (pushad context, EAX free). Arms a window or counts one frame of it.
+rt74_site	label	src/dev/62_telem.asm	971	rt74_site: EAX = key without phase (case | stage << 8 | kind << 16, shifted below), EDX = caller. All registers kept.
+rt74_rt	label	src/dev/62_telem.asm	1009	entry JMP @0x7E8A0 (rasterizer_set_render_target): DI = case, AL = bind depth, [esp] = caller
+rt74_tex	label	src/dev/62_telem.asm	1034	from screen_tex_hook (0x7E790): CX = case, [esp + 4] = Halo's caller, [esp + 8] = stage. All registers kept.
+gown_dpc_stub	label	src/dev/62_telem.asm	1054	waits): gpu_own.c gown_dpc_hook snapshots INTR / NSOURCE / TRAPPED_* / PFIFO before D3D clears them, then the 5 displaced bytes.
+rt74_srt	label	src/dev/62_telem.asm	1065	entry JMP @0x1812C0 (D3DDevice_SetRenderTarget, stdcall (surface, zeta)): [esp] = caller
+kbc_entry_ex	label	src/dev/62_telem.asm	1144	address, then the arguments. Record (OCC_telem_kbc), write back the caches, full reset (0xCF9): never returns to the kernel.
+kbc_entry	label	src/dev/62_telem.asm	1154	-
+kbc_reset	label	src/dev/62_telem.asm	1163	-
+fr_timer_dpc	label	src/dev/62_telem.asm	1170	game thread may already be in occ_xsave. Preserve x87, MXCSR and all XMM regs.
+t163_ccu	label	src/dev/62_telem.asm	1220	CALL 0x531B0 @0x5D9A8 (render_player_window; register arguments edx / bl): armed -> call it, then t163_snapshot(bsp before)
+t163_vis	label	src/dev/62_telem.asm	1239	(t163_check already clamped the cluster to -1 when it could)
+t163_rw	label	src/dev/62_telem.asm	1260	t0d_rw tail (armed): render_windows (stdcall, 6 args) as a call between t163_inr = 1 / 0
 tu_wrap	label	src/dev/63_tick_study.asm	88	type-update study: 0x90950 (object type update dispatcher, stdcall handle) cycles by type x drawn x far -> OCC_tu_acc
 bu_rdtsc	func	src/dev/burst.c	128	Capture timestamps need both TSC halves from one read; rdtsc32 discards the high half.
 bu_free_all	func	src/dev/burst.c	130	-
@@ -446,20 +446,23 @@ gc_val	func	src/dev/gocc.c	221	-
 gocc_calib	func	src/dev/gocc.c	222	-
 gocc_fill	func	src/dev/gocc.c	261	-
 gpass_run	func	src/dev/gpu_pass.c	30	-
-bg_tick	func	src/dev/hang.c	54	-
-bg_key	func	src/dev/hang.c	56	key=<digits> at a line start of the (cleaned) ini text; def when absent
-bg_eq	func	src/dev/hang.c	66	-
-bg_fb	func	src/dev/hang.c	67	-
-bg_write	func	src/dev/hang.c	69	-
-bg_launch	func	src/dev/hang.c	81	-
-hg_arm	func	src/dev/hang.c	91	-
-hg_boot	func	src/dev/hang.c	100	asm ini_load (kernel_init, once): ini = the cleaned ini text, tag = BUILD_TAG (ends at ')' or NUL), reset = smc_reset_polled
-hg_tick	func	src/dev/hang.c	138	asm dbg_present_tick (game thread, every Present): the heartbeat; the healthy mark once
-bg_end	func	src/dev/hang.c	143	-
-hg_planned	func	src/dev/hang.c	145	asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread)
-hg_crashed	func	src/dev/hang.c	152	Skipped with a mod file call in flight (a write there could hang). The watchdog DPC cannot (DISPATCH: no file call; its reset ends at the dashboard, no loop)
-hg_dpc_entry	func	src/dev/hang.c	157	KDPC DeferredRoutine (DISPATCH level), once a second
-hg_stop	func	src/dev/hang.c	173	asm telem_kexec (before a quick reboot: the kernel survives it, the timer object in this image does not)
+bg_tick	func	src/dev/hang.c	57	-
+bg_key	func	src/dev/hang.c	59	key=<digits> at a line start of the (cleaned) ini text; def when absent
+bg_eq	func	src/dev/hang.c	69	-
+bg_fb	func	src/dev/hang.c	70	-
+bg_write	func	src/dev/hang.c	72	-
+bg_launch	func	src/dev/hang.c	84	-
+hg_gate	func	src/dev/hang.c	95	-
+hg_set	func	src/dev/hang.c	101	-
+hg_cur	func	src/dev/hang.c	108	-
+hg_arm	func	src/dev/hang.c	117	-
+hg_boot	func	src/dev/hang.c	128	asm ini_load (kernel_init, once): ini = the cleaned ini text, tag = BUILD_TAG (ends at ')' or NUL), reset = smc_reset_polled
+hg_tick	func	src/dev/hang.c	166	asm dbg_present_tick (game thread, every Present): the heartbeat; the healthy mark once
+bg_end	func	src/dev/hang.c	171	-
+hg_planned	func	src/dev/hang.c	173	asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread)
+hg_crashed	func	src/dev/hang.c	180	Skipped with a mod file call in flight (a write there could hang). The watchdog ISR cannot (interrupt: no file call; its reset ends at the dashboard, no loop)
+hg_sec	func	src/dev/hang.c	185	from hg_isr (clock interrupt, interrupts off), once per 1000 ms of KeTickCount. Memory only: no D3D / game / file / XNet call
+hg_stop	func	src/dev/hang.c	202	Only if the gate still is hg_isr (the profiler's hook is out by then: telem_kexec takes it out first). Until then hg_isr stays a harmless pass-through.
 m64_kb_of	func	src/dev/mem64.c	60	-
 m64_round	func	src/dev/mem64.c	61	-
 m64_cex	func	src/dev/mem64.c	62	-
@@ -540,11 +543,10 @@ hyb_collect	func	src/dev/occ_hyb.c	540	the deadline (45_occ_glue.asm occ_depth, 
 hyb_verify	func	src/dev/occ_hyb.c	567	VERIFY (hyb_on 1), after the CPU raster + scenery + hi-Z of the same window: per texel GPU q vs CPU q (tolerance 1 + q / 64)
 hyb_late_poll	func	src/dev/occ_hyb.c	594	occ_cull_ranges (after BSP1): a late frame's fence landed by now? (sizes V3's progressive collection)
 hyb_frame	func	src/dev/occ_hyb.c	603	occ_publish (end of frame, before occ_last = occ_st): estimates, lateness window, the per-frame code
-prof_check	func	src/dev/prof.c	87	-
-prof_set	func	src/dev/prof.c	93	-
-prof_hzero	func	src/dev/prof.c	101	-
-prof_hcfg	func	src/dev/prof.c	107	-
-prof_service	func	src/dev/prof.c	119	-
+prof_check	func	src/dev/prof.c	88	-
+prof_hzero	func	src/dev/prof.c	96	-
+prof_hcfg	func	src/dev/prof.c	102	-
+prof_service	func	src/dev/prof.c	114	-
 t0d_k	func	src/dev/t0d.c	175	frustum-only chunks, per kind frustum hidden
 t0d_us	func	src/dev/t0d.c	176	-
 t0d_nat	func	src/dev/t0d.c	177	-
@@ -637,28 +639,28 @@ tl_fcapture	func	src/dev/telem.c	1006	-
 tl_freport	func	src/dev/telem.c	1030	flight-recorder state and nsp stack dwords from sp. Returns the length (always < cap).
 tl_fsend	func	src/dev/telem.c	1097	the report as 'K' crash-report parts, 3 times, no IRQL change (fatal context; XNet's TX DPC drained by hand)
 telem_fatal_trap	func	src/dev/telem.c	1114	sp = HalReturnToFirmware's entry ESP ([0] caller's return address, [1] routine), eflags = at the trap. 1 = fatal: skip SMBus
-tl_crc	func	src/dev/telem.c	1149	-
-tl_fsave	func	src/dev/telem.c	1160	Fatal contexts only write the existing persistent page; disk I/O waits for relaunch.
-tl_kbc_rec	func	src/dev/telem.c	1171	-
-telem_kbc	func	src/dev/telem.c	1185	-
-telem_hang_rec	func	src/dev/telem.c	1193	stack, which on the one CPU holds the interrupted thread's frames. Next boot reports it like a bugcheck (D:\crash.log history + 'K').
-tl_kbc_patch	func	src/dev/telem.c	1200	-
-telem_kbc_unhook	func	src/dev/telem.c	1212	asm telem_kexec (before the quick reboot): the original bytes back
-tl_kbc_arm	func	src/dev/telem.c	1227	-
-tl_kbc_tick	func	src/dev/telem.c	1259	a 'K' report once the PC is heard; the record is cleared when both are done
-tl_self_prep	func	src/dev/telem.c	1298	-
-telem_relaunch_arm	func	src/dev/telem.c	1303	1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off)
-cbsp_call	func	src/dev/telem.c	1319	-
-cbsp_scall	func	src/dev/telem.c	1328	-
-cbsp_rnd	func	src/dev/telem.c	1336	-
-cbsp_selftest	func	src/dev/telem.c	1337	-
-telem_net_tick	func	src/dev/telem.c	1390	-
-telem_frame	func	src/dev/telem.c	1440	per frame, from gov_frame (same arguments)
-telem_window	func	src/dev/telem.c	1501	at a window close, after gov_frame decided (called from the gov_frame wrapper)
-nm_bucket	func	src/dev/telem.c	1525	-
-nm_acc	func	src/dev/telem.c	1541	-
-nm_racc	func	src/dev/telem.c	1547	-
-tu_acc	func	src/dev/telem.c	1555	-
+tl_crc	func	src/dev/telem.c	1150	-
+tl_fsave	func	src/dev/telem.c	1161	Fatal contexts only write the existing persistent page; disk I/O waits for relaunch.
+tl_kbc_rec	func	src/dev/telem.c	1172	-
+telem_kbc	func	src/dev/telem.c	1186	-
+telem_hang_rec	func	src/dev/telem.c	1196	tl_kbc_nosend is set only around this one call and cleared after it, so the KeBugCheck hook path (telem_kbc) never inherits it.
+tl_kbc_patch	func	src/dev/telem.c	1205	-
+telem_kbc_unhook	func	src/dev/telem.c	1217	asm telem_kexec (before the quick reboot): the original bytes back
+tl_kbc_arm	func	src/dev/telem.c	1232	-
+tl_kbc_tick	func	src/dev/telem.c	1264	a 'K' report once the PC is heard; the record is cleared when both are done
+tl_self_prep	func	src/dev/telem.c	1303	-
+telem_relaunch_arm	func	src/dev/telem.c	1308	1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off)
+cbsp_call	func	src/dev/telem.c	1324	-
+cbsp_scall	func	src/dev/telem.c	1333	-
+cbsp_rnd	func	src/dev/telem.c	1341	-
+cbsp_selftest	func	src/dev/telem.c	1342	-
+telem_net_tick	func	src/dev/telem.c	1395	-
+telem_frame	func	src/dev/telem.c	1445	per frame, from gov_frame (same arguments)
+telem_window	func	src/dev/telem.c	1506	at a window close, after gov_frame decided (called from the gov_frame wrapper)
+nm_bucket	func	src/dev/telem.c	1530	-
+nm_acc	func	src/dev/telem.c	1546	-
+nm_racc	func	src/dev/telem.c	1552	-
+tu_acc	func	src/dev/telem.c	1560	-
 t163_wlog	func	src/dev/trap163.c	52	-
 t163_newest	func	src/dev/trap163.c	59	the newest logged write among sites [lo, hi] (and 7, the forced cluster, for the cluster sites): its site, 0 = none
 t163_count	func	src/dev/trap163.c	66	-
@@ -1751,11 +1753,12 @@ _ic	py	tests/emu_gpu.py	1320	-
 run_site	py	tests/emu_gpu.py	1321	-
 cost_ceiling	py	tests/emu_gpu.py	1360	-
 check	py	tests/emu_hang.py	23	-
-Boot	py	tests/emu_hang.py	36	-
-mark_crash	py	tests/emu_hang.py	135	-
-flag_writes	py	tests/emu_hang.py	151	-
-kx_run	py	tests/emu_hang.py	238	-
-st	py	tests/emu_hang.py	304	-
+Boot	py	tests/emu_hang.py	37	-
+dispatch_loop	py	tests/emu_hang.py	122	-
+mark_crash	py	tests/emu_hang.py	225	-
+flag_writes	py	tests/emu_hang.py	241	-
+kx_run	py	tests/emu_hang.py	327	-
+st	py	tests/emu_hang.py	395	-
 _ic	py	tests/emu_hyb.py	43	-
 halo_cur	py	tests/emu_hyb.py	44	-
 wb	py	tests/emu_hyb.py	51	-
@@ -2200,27 +2203,28 @@ k_qinfo	py	tests/emu_telem.py	371	-
 k_close	py	tests/emu_telem.py	373	-
 k_flush	py	tests/emu_telem.py	379	-
 k_setinfo	py	tests/emu_telem.py	380	-
-up	py	tests/emu_telem.py	435	-
-scene_p	py	tests/emu_telem.py	455	-
-scn	py	tests/emu_telem.py	457	-
-snap	py	tests/emu_telem.py	461	-
-untouched	py	tests/emu_telem.py	462	-
-stray	py	tests/emu_telem.py	463	-
-xstate	py	tests/emu_telem.py	670	-
-tick	py	tests/emu_telem.py	671	-
-inp	py	tests/emu_telem.py	672	-
-xget	py	tests/emu_telem.py	707	-
-vp_set	py	tests/emu_telem.py	720	-
-vp_want	py	tests/emu_telem.py	721	-
-vp_inj	py	tests/emu_telem.py	722	-
-vp_n	py	tests/emu_telem.py	723	-
-xgdc_stub	py	tests/emu_telem.py	729	-
-gdc	py	tests/emu_telem.py	731	-
-rd	py	tests/emu_telem.py	794	-
-ntcreate	py	tests/emu_telem.py	840	-
-ntwrite	py	tests/emu_telem.py	845	-
-bp_reset	py	tests/emu_telem.py	863	-
-point	py	tests/emu_telem.py	865	-
+hang_run	py	tests/emu_telem.py	433	-
+up	py	tests/emu_telem.py	444	-
+scene_p	py	tests/emu_telem.py	464	-
+scn	py	tests/emu_telem.py	466	-
+snap	py	tests/emu_telem.py	470	-
+untouched	py	tests/emu_telem.py	471	-
+stray	py	tests/emu_telem.py	472	-
+xstate	py	tests/emu_telem.py	679	-
+tick	py	tests/emu_telem.py	680	-
+inp	py	tests/emu_telem.py	681	-
+xget	py	tests/emu_telem.py	716	-
+vp_set	py	tests/emu_telem.py	729	-
+vp_want	py	tests/emu_telem.py	730	-
+vp_inj	py	tests/emu_telem.py	731	-
+vp_n	py	tests/emu_telem.py	732	-
+xgdc_stub	py	tests/emu_telem.py	738	-
+gdc	py	tests/emu_telem.py	740	-
+rd	py	tests/emu_telem.py	803	-
+ntcreate	py	tests/emu_telem.py	849	-
+ntwrite	py	tests/emu_telem.py	854	-
+bp_reset	py	tests/emu_telem.py	872	-
+point	py	tests/emu_telem.py	874	-
 check	py	tests/emu_trap.py	26	-
 stock	py	tests/emu_trap.py	32	-
 target	py	tests/emu_trap.py	47	-
@@ -2719,23 +2723,23 @@ _move_samples	py	tools/hw.py	4152	-
 capture	py	tools/hw.py	4161	-
 where_hung	py	tools/hw.py	4180	-
 hang_test	py	tools/hw.py	4196	-
-guard	py	tools/hw.py	4205	-
-health	py	tools/hw.py	4218	-
-_health	py	tools/hw.py	4224	-
-recover	py	tools/hw.py	4266	-
-_RunError	py	tools/hw.py	4286	-
-run_stop_s	py	tools/hw.py	4290	-
-run_tool	py	tools/hw.py	4296	-
-run_agent	py	tools/hw.py	4354	-
-sim_core_bytes	py	tools/hw.py	4378	-
-_sim_core_parse	py	tools/hw.py	4384	-
-Sim	py	tools/hw.py	4390	-
-sim_from	py	tools/hw.py	4794	-
-parse	py	tools/hw.py	4841	-
-_b	py	tools/hw.py	4880	-
-_exit5	py	tools/hw.py	4886	-
-run	py	tools/hw.py	4892	-
-main	py	tools/hw.py	4966	-
+guard	py	tools/hw.py	4207	-
+health	py	tools/hw.py	4220	-
+_health	py	tools/hw.py	4226	-
+recover	py	tools/hw.py	4268	-
+_RunError	py	tools/hw.py	4288	-
+run_stop_s	py	tools/hw.py	4292	-
+run_tool	py	tools/hw.py	4298	-
+run_agent	py	tools/hw.py	4356	-
+sim_core_bytes	py	tools/hw.py	4380	-
+_sim_core_parse	py	tools/hw.py	4386	-
+Sim	py	tools/hw.py	4392	-
+sim_from	py	tools/hw.py	4796	-
+parse	py	tools/hw.py	4843	-
+_b	py	tools/hw.py	4882	-
+_exit5	py	tools/hw.py	4888	-
+run	py	tools/hw.py	4894	-
+main	py	tools/hw.py	4968	-
 git_err	py	tools/hw_bridge.py	41	-
 check_ref	py	tools/hw_bridge.py	47	-
 _rm_readonly	py	tools/hw_bridge.py	54	-

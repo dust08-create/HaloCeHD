@@ -824,7 +824,7 @@ pub fn build_views(ix: &Index, items: &Items, recs: &mut Records, av: &Badges, f
     let crash_ids: Vec<String> = items
         .list
         .iter()
-        .filter(|it| it.kind == "function" && ["crash_filter", "hg_boot", "hg_dpc_entry", "gown_dpc_hook"].contains(&it.name.as_str()))
+        .filter(|it| it.kind == "function" && ["crash_filter", "hg_boot", "hg_sec", "gown_dpc_hook"].contains(&it.name.as_str()))
         .map(|it| it.id.clone())
         .collect();
     let charts = vec![
