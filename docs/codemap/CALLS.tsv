@@ -1910,6 +1910,7 @@ se_model_begin	sem_pcap
 se_model_begin	sem_reset
 se_model_begin	sem_trim
 se_name	fx_hex
+se_nsq	se_dot3
 se_oc	se_projx
 se_occq	clampi
 se_palloc	se_apeak
@@ -2025,6 +2026,7 @@ seam_frame_begin	memcpy
 seam_frame_begin	sb_frame
 seam_frame_begin	sc_begin
 seam_frame_begin	se_model_begin
+seam_frame_begin	se_nsq
 seam_post	fabsf_
 seam_post	gown_begin
 seam_post	gown_end
