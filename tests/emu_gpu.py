@@ -6511,8 +6511,8 @@ if 'OCC_seam_post' in S:
             scall(NM32['sem_reset']); b0 = sr('BUILD'); frame([0, 1, 2]); lc_ = frame([0, 1, 2, 3, 4]) + frame([4])
             check('067 segment chain: the one-segment file loads back, all five stream', sr('BUILD') == b0 and len(lc_) == len(ref) * 6, (sr('BUILD') - b0, len(lc_)))
             # the appended file would pass the Z: budget (FZ_BUDGET): dropped and started again from the resident tables
-            scall(NM32['sem_reset']); frame([0, 1]); frame([0, 1]); frame([5]); w(CS + 4, 0x600000 - 64); wf0 = sr('WFAIL'); okb_ = smm_flush(); g4 = bytes(FSX.files.get(path, ['', b''])[1]); D4 = smm_dir(g4) if g4 else []
-            check('067 file full (committed length at the 6 MiB budget): the file is deleted (WFAIL once) and written again as generation 1 with the resident tables (3); the on-disk-only parts rebuild when drawn',
+            scall(NM32['sem_reset']); frame([0, 1]); frame([0, 1]); frame([5]); w(CS + 4, 0x2F00000 - 64); wf0 = sr('WFAIL'); okb_ = smm_flush(); g4 = bytes(FSX.files.get(path, ['', b''])[1]); D4 = smm_dir(g4) if g4 else []
+            check('067 file full (committed length at the 47 MiB Z: budget, FZ_BUDGET): the file is deleted (WFAIL once) and written again as generation 1 with the resident tables (3); the on-disk-only parts rebuild when drawn',
                   okb_ and sr('WFAIL') == wf0 + 1 and len(D4) == 3 and smm_hdr(g4)['gen'] == 1 and len(g4) < 0x100000 and state(0) == 1 and T63(tab(P(0)))['disk'] >= 4096, (okb_, sr('WFAIL') - wf0, len(D4), len(g4)))
             w(0x2F8CA0, gt0); FSX.amode = 'inline'; del FSX.pending[:]; w(SMS('gov_slack_us'), 0)
             if TEL: pk(pkb=32)
