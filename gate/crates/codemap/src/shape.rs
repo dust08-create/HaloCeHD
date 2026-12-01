@@ -61,12 +61,18 @@ impl Measured {
 /// `source_digest(index)`: sha256 over every src/ file, path and text.
 #[must_use]
 pub fn source_digest(ix: &Index) -> String {
+    digest_of(ix.files.iter().map(|(p, f)| (p.as_str(), f.text.as_str())))
+}
+
+/// [`source_digest`] over `(path, text)` pairs in path order (the rename proof hashes edited texts).
+#[must_use]
+pub fn digest_of<'a>(files: impl Iterator<Item = (&'a str, &'a str)>) -> String {
     let mut h = Sha256::new();
-    for (p, f) in &ix.files {
+    for (p, text) in files {
         if p.starts_with("src/") {
             h.update(p.as_bytes());
             h.update([0]);
-            h.update(f.text.as_bytes());
+            h.update(text.as_bytes());
             h.update([0]);
         }
     }
