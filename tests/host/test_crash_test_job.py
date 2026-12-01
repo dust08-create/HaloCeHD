@@ -6,6 +6,7 @@ import os
 import struct
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -122,24 +123,53 @@ class T(unittest.TestCase):
             self.assertEqual(C.main(['0']), 0); cl.assert_called_once()
 
 
-    def test_clean_after_return_acquire_fails(self):
-        out = []
-        with mock.patch.object(hw, 'acquire', side_effect=hw.HwError('busy')), mock.patch.object(hw, 'release') as rel, \
-             mock.patch.object(C.subprocess, 'run') as sr, mock.patch('builtins.print', side_effect=lambda *a, **k: out.append(' '.join(map(str, a)))):
-            self.assertEqual(C.clean_after_return(), C.EXIT_CLEANUP)
-        rel.assert_not_called(); sr.assert_not_called()
-        self.assertTrue(any(l.startswith('RESULT CLEANUP FAILED acquire: busy') for l in out))
-
     def test_clean_after_return_runs_steps_then_releases_in_job_mode(self):
         order = []; envs = []
         def run(cmd, **k):
             order.append(cmd[2]); envs.append(k['env']); return mock.Mock(returncode=0, stdout='ok', stderr='')
-        with mock.patch.object(hw, 'acquire', return_value={'token': 'tk'}), \
-             mock.patch.object(hw, 'release', side_effect=lambda o, t: order.append('release')), \
+        with mock.patch.object(hw, 'release', side_effect=lambda o, t: order.append('release')), \
              mock.patch.object(C.subprocess, 'run', side_effect=run):
-            self.assertEqual(C.clean_after_return(), 0)
+            self.assertEqual(C.clean_after_return('tk'), 0)
         self.assertEqual(order, ['scene-prepare', 'to_menu', 'release'])
         for e in envs: self.assertEqual(e['HW_JOB'], '1'); self.assertEqual(e['HW_TOKEN'], 'tk')
+
+    def _run_main(self, pings, cleanup_rc=0):
+        """C.main through the real wait_back / ping_held / clean_after_return / cleanup; only the console is absent: hw.agent (the ping),
+        hw.acquire / hw.release (recorded, in order) and the subprocess (hw.py steps) are supplied. -> the ordered event list"""
+        ev = []; it = iter(pings); real_wait = C.wait_back
+        fast = lambda ping, *a, **k: real_wait(ping, 240, 10, lambda s: None, time.time)      # the real poll loop, no real sleeping
+        def agent(cmd, *a, **k):
+            ev.append('ping'); r = next(it)
+            if isinstance(r, Exception): raise r
+            return {'build': r}
+        def run(cmd, **k):
+            ev.append(cmd[2]); return mock.Mock(returncode=cleanup_rc if cmd[2] in ('scene-prepare', 'to_menu') else 0, stdout='', stderr='')
+        with mock.patch.object(hw, 'agent', side_effect=agent), \
+             mock.patch.object(hw, 'acquire', side_effect=lambda *a, **k: ev.append('acquire') or {'token': 'tk'}), \
+             mock.patch.object(hw, 'release', side_effect=lambda o, t: ev.append('release')), \
+             mock.patch.object(hw, 'set_latch'), mock.patch.object(C, 'wait_back', side_effect=fast), \
+             mock.patch.object(C.time, 'sleep'), mock.patch('builtins.print'), \
+             mock.patch.object(C.subprocess, 'run', side_effect=run):
+            code = C.main(['0'])
+        return code, ev
+
+    def test_poll_leases_do_not_release_only_final_cleanup_does(self):    # #215: a release = the clean check; once, after cleanup
+        code, ev = self._run_main([hw.HwError('ping: no reply'), hw.HwError('ping: no reply'), 't215a'])
+        self.assertEqual(code, 0)
+        self.assertEqual(ev.count('acquire'), 1); self.assertEqual(ev.count('release'), 1)
+        self.assertEqual(ev[-3:], ['scene-prepare', 'to_menu', 'release'])
+        self.assertEqual(ev.count('ping'), 3)
+        self.assertLess(max(i for i, e in enumerate(ev) if e == 'ping'), ev.index('scene-prepare'))
+        self.assertNotIn('release', ev[:-1])
+
+    def test_failed_cleanup_still_releases_once_at_the_end(self):
+        code, ev = self._run_main(['t215a'], cleanup_rc=1)
+        self.assertEqual(code, C.EXIT_CLEANUP); self.assertEqual(ev[-1], 'release'); self.assertEqual(ev.count('release'), 1)
+
+    def test_hang_releases_once_after_the_polls(self):
+        with mock.patch.object(C, 'wait_back', return_value={'back': None, 'seconds': 240.0, 'errors': []}):
+            code, ev = self._run_main([])
+        self.assertEqual(code, C.EXIT_HANG); self.assertEqual(ev.count('release'), 1); self.assertEqual(ev[-1], 'release')
 
 
 if __name__ == '__main__': unittest.main()
