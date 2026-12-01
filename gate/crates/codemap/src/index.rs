@@ -1713,7 +1713,7 @@ fn add_phases(ix: &mut Index) -> Result<(), String> {
         if doc_text.contains(name.as_str()) {
             for &si in ix.by_name.get(name.as_str()).map_or(&[][..], Vec::as_slice) {
                 let s = &mut ix.symbols[si];
-                if !s.phases.iter().any(|p| *p == phase) {
+                if !s.phases.contains(&phase) {
                     s.phases.push(phase.clone());
                     s.phases.sort();
                 }
