@@ -47,8 +47,7 @@ u32 g_nup[4], seam_mcoff;
 static u32 sem_nseq0, sem_cseq;               /* the upload sequence at this frame's se_model_begin; the previous record's captured upload (0: none) */
 /* the record's priority base is a function of its sphere, the FP / TR bits and the frame's window rows only: the parts of one
  * object (same sphere) compute it once. sem_pk = the last key (sphere words, FP | TR; [4] ~0: none this frame), sem_pbp = its priority
- * | 256 (the weighted branch: contrast + budget follow) | 512 (sem_bsmall), sem_pdd its squared distance (|row 0|^2 and |row 3|^2 of
- * se_rows once per key: were two se_dot3 pairs per record) */
+ * | 256 (the weighted branch: contrast + budget follow) | 512 (sem_bsmall), sem_pdd its squared distance (|row 0|^2 and |row 3|^2 of the window rows come from se_nw, set once per window in seam_frame_begin) */
 static u32 sem_pk[5], sem_pbp; static float sem_pdd;
 SE_NI void sems_rows(const float *m, float *o);
 static u32 sem_slot, sem_frame_no, sem_lists, sem_rec_cycles;
@@ -1647,7 +1646,7 @@ SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
     {   /* the build priority: screen radius ~ r / distance x cot(half fov) x half the width (640: the size class only) */
         u32 sz, sb, pk4 = fl & (SEM_FL_FP | SEM_FL_TR);
         if (sem_pk[4] != pk4 || sem_pk[0] != ctx[0xACu / 4u] || sem_pk[1] != ctx[0xB0u / 4u] || sem_pk[2] != ctx[0xB4u / 4u] || sem_pk[3] != ctx[0xB8u / 4u]) {
-            float d[3], dd, rr = r->sph[3], k = SE_LODA * (1.0f / 640.0f), n0 = se_dot3(se_rows[0], se_rows[0]), n3 = se_dot3(se_rows[3], se_rows[3]); u32 bp;   /* (computed once per sphere and FP / TR - the object's parts reuse it) */
+            float d[3], dd, rr = r->sph[3], k = SE_LODA * (1.0f / 640.0f), n0 = se_nw[0], n3 = se_nw[1]; u32 bp;   /* (computed once per sphere and FP / TR - the object's parts reuse it) */
             d[0] = r->sph[0] - se_cam[0]; d[1] = r->sph[1] - se_cam[1]; d[2] = r->sph[2] - se_cam[2]; dd = se_dot3(d, d);
             if (fl & SEM_FL_FP) bp = 255u;                     /* the priority (see sem_bpri) */
             else if (!(rr > 0.0f)) bp = 200u;

@@ -68,7 +68,7 @@ flowchart LR
 ```
 
 - `seam_bsp_stub` — `src/asm/45_occ_glue.asm:390`; phases: none observed; regions: none observed
-- `seam_post` — `src/seam.c:2138`; phases: none observed; regions: `GOR_SCPOST`, `GOR_SEAM`
+- `seam_post` — `src/seam.c:2141`; phases: none observed; regions: `GOR_SCPOST`, `GOR_SEAM`
 ## culler
 
 ```mermaid
@@ -258,7 +258,7 @@ flowchart LR
 - `zoom_vsc_hook` @ `0x06BC92` → `src/asm/50_zoom.asm:1` (src/asm/11_patch_table.asm:344)
 - `vsm_hook` @ `0x07E40C` → `src/asm/40_gpu_timing.asm:495` (src/asm/11_patch_table.asm:345)
 - `nup_hook` @ `0x07E5CA` → `src/asm/40_gpu_timing.asm:533` (src/asm/11_patch_table.asm:346)
-- `c36_hook` @ `0x07B743` → `src/seam_model.c:294` (src/asm/11_patch_table.asm:347)
+- `c36_hook` @ `0x07B743` → `src/seam_model.c:293` (src/asm/11_patch_table.asm:347)
 - `vp_halo_hook` @ `0x07E98D + 1` → `src/asm/35_hybrid_480w.asm:1083` (src/asm/11_patch_table.asm:348)
 - `aa1x_setup_hook` @ `0x18544C + 1` → `src/asm/34_msaa_resolve.asm:597` (src/asm/11_patch_table.asm:349)
 - `aa_copy_hook` @ `0x18546E + 1` → `src/asm/30_res_modes.asm:901` (src/asm/11_patch_table.asm:350)
