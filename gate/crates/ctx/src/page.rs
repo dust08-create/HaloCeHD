@@ -215,22 +215,25 @@ fn views_json(d: &Data) -> Result<Value, String> {
     let lane = |id: &str, title: &str, entries: Vec<Value>| {
         Value::Arr(vec![obj(vec![("id", id.into()), ("title", title.into()), ("entries", Value::Arr(entries))])])
     };
+    // the lanes are data (docs/codemap/lanes.tsv, #193): the same rows `build_views` reads
+    let crash_names = codemap::lanes::symbols(&d.ix.root, "crash")?;
+    let mode_names = codemap::lanes::symbols(&d.ix.root, "mode")?;
     let crash: Vec<Value> = d
         .items
         .list
         .iter()
-        .filter(|it| it.kind == "function" && ["crash_filter", "hg_boot", "hg_sec", "gown_dpc_hook"].contains(&it.name.as_str()))
+        .filter(|it| it.kind == "function" && crash_names.contains(&it.name))
         .map(|it| obj(vec![("id", (&it.id).into()), ("module", d.recs.module(&it.id).map(str::to_owned).into())]))
         .collect();
     let charts: Vec<(String, Value)> = vec![
         ("frame".into(), Value::Arr(phases.iter().filter(|p| !["setup", "diagnostics"].contains(&p.get("id").str())).cloned().collect())),
         (
             "boot".into(),
-            lane("boot", "Boot / install hooks", setup.iter().filter(|e| e.get("symbol").str() != "res_switch").cloned().collect()),
+            lane("boot", "Boot / install hooks", setup.iter().filter(|e| !mode_names.iter().any(|m| m == e.get("symbol").str())).cloned().collect()),
         ),
         (
             "mode".into(),
-            lane("mode", "Mode change · after Present", setup.iter().filter(|e| e.get("symbol").str() == "res_switch").cloned().collect()),
+            lane("mode", "Mode change · after Present", setup.iter().filter(|e| mode_names.iter().any(|m| m == e.get("symbol").str())).cloned().collect()),
         ),
         ("crash".into(), lane("crash", "Crash / hang callbacks · asynchronous", crash)),
         (

@@ -154,9 +154,13 @@ pub fn run(ctx: &Ctx) -> Outcome {
         Ok(ix) => {
             let (rows, covered) = findings(ix);
             let src = ctx.judge_set(NAME, &header(), &rows);
-            let bin = match bin_findings(ctx.root(), &covered) {
+            let bin = match if ctx.analysis_off() { Ok(None) } else { bin_findings(ctx.root(), &covered) } {
                 Ok(Some(b)) => ctx.judge_set(BIN_NAME, &bin_header(), &b),
-                Ok(None) => Outcome::Pass("dupbin not judged: no analysis lists (the analysis rows did not run)".to_owned()),
+                Ok(None) => Outcome::Pass(if ctx.analysis_off() {
+                    "dupbin not judged: --no-analysis (gate --static), the fnhash lists need a build".to_owned()
+                } else {
+                    "dupbin not judged: no analysis lists (the analysis rows did not run)".to_owned()
+                }),
                 Err(e) => Outcome::Fail(vec![e]),
             };
             match (src, bin) {
@@ -395,5 +399,22 @@ mod tests {
         t.put("builds/analysis/release.fnhash.txt", "0123456789abcdef 20 f\n");
         let Outcome::Fail(f) = judge(&t) else { panic!("some lists but not all must FAIL") };
         assert!(f.iter().any(|m| m.contains("no fnhash list for telem, ptagent")), "{f:?}");
+    }
+
+    /// #202: `--no-analysis` never reads a list: a stale partial set neither fails nor is judged, and a full stale set
+    /// that holds a duplicate group (which the normal path would FAIL on) passes as "not judged".
+    #[test]
+    fn no_analysis_ignores_stale_fnhash_lists() {
+        let t = repo("dupbin-static", OLD);
+        t.put("builds/analysis/release.fnhash.txt", "0123456789abcdef 20 f\n");
+        assert!(matches!(judge(&t), Outcome::Fail(_)), "the normal path judges the partial stale set");
+        let off = || run(&Ctx::new(&t.0, "HEAD", false).no_analysis(true));
+        let Outcome::Pass(n) = off() else { panic!("a stale partial list must not fail --no-analysis") };
+        assert!(n.contains("dupbin not judged: --no-analysis"), "{n}");
+        for f in dead::FLAVOURS {
+            t.put(&format!("builds/analysis/{f}.fnhash.txt"), "0123456789abcdef 20 f\n0123456789abcdef 20 g\n");
+        }
+        assert!(matches!(judge(&t), Outcome::Fail(_)), "the normal path judges the stale duplicate group");
+        assert!(matches!(off(), Outcome::Pass(n) if n.contains("not judged")), "--no-analysis does not read it");
     }
 }

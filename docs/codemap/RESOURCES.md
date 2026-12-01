@@ -2696,20 +2696,20 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/dev/hang.c
 
 - **bg_me** — array;
-  - Allocation / declaration / doc: `src/dev/hang.c:52`; owner: `src/dev/hang.c`; size/formula: `(BG_ID) * sizeof(char)`
+  - Allocation / declaration / doc: `src/dev/hang.c:68`; owner: `src/dev/hang.c`; size/formula: `(BG_ID) * sizeof(char)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:128 hg_boot`
-  - Writers (candidate): `src/dev/hang.c:128 hg_boot`
+  - Readers (candidate): `src/dev/hang.c:157 hg_ini`
+  - Writers (candidate): `src/dev/hang.c:157 hg_ini`
 - **bg_path** — array;
-  - Allocation / declaration / doc: `src/dev/hang.c:53`; owner: `src/dev/hang.c`; size/formula: `sizeof(bg_path) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/dev/hang.c:69`; owner: `src/dev/hang.c`; size/formula: `sizeof(bg_path) (inferred array bounds)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:128 hg_boot`, `src/dev/hang.c:72 bg_write`
-  - Writers (candidate): `src/dev/hang.c:128 hg_boot`, `src/dev/hang.c:72 bg_write`
+  - Readers (candidate): `src/dev/hang.c:157 hg_ini`, `src/dev/hang.c:88 bg_write`
+  - Writers (candidate): `src/dev/hang.c:157 hg_ini`, `src/dev/hang.c:88 bg_write`
 - **bg_good** — array;
-  - Allocation / declaration / doc: `src/dev/hang.c:53`; owner: `src/dev/hang.c`; size/formula: `sizeof(bg_good) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/dev/hang.c:69`; owner: `src/dev/hang.c`; size/formula: `sizeof(bg_good) (inferred array bounds)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:128 hg_boot`
-  - Writers (candidate): `src/dev/hang.c:128 hg_boot`
+  - Readers (candidate): `src/dev/hang.c:157 hg_ini`
+  - Writers (candidate): `src/dev/hang.c:157 hg_ini`
 
 ## src/dev/mem64.c
 
@@ -3290,10 +3290,10 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): `src/fsx.c:97 fx_dmap`
   - Writers (candidate): `src/fsx.c:97 fx_dmap`
 - **hm** — array;
-  - Allocation / declaration / doc: `src/fsx.c:582`; owner: `src/fsx.c`; size/formula: `sizeof(hm) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/fsx.c:589`; owner: `src/fsx.c`; size/formula: `sizeof(hm) (inferred array bounds)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/fsx.c:563 fx_log_write`
-  - Writers (candidate): `src/fsx.c:563 fx_log_write`
+  - Readers (candidate): `src/fsx.c:570 fx_log_write`
+  - Writers (candidate): `src/fsx.c:570 fx_log_write`
 - **fx_pb** — array;
   - Allocation / declaration / doc: `src/fsx.c:64`; owner: `src/fsx.c`; size/formula: `(96) * sizeof(char)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -3332,8 +3332,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **fx_ini_path** — array; ====== the ini ===========================================================================================================
   - Allocation / declaration / doc: `src/fsx.c:464`; owner: `src/fsx.c`; size/formula: `sizeof(fx_ini_path) (inferred array bounds)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/fsx.c:486 fx_ini_load`, `src/fsx.c:507 fx_ini_save`
-  - Writers (candidate): `src/fsx.c:486 fx_ini_load`, `src/fsx.c:507 fx_ini_save`
+  - Readers (candidate): `src/fsx.c:490 fx_ini_load0`, `src/fsx.c:514 fx_ini_save`
+  - Writers (candidate): `src/fsx.c:490 fx_ini_load0`, `src/fsx.c:514 fx_ini_save`
 
 ## src/gov.c
 

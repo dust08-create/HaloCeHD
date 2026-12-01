@@ -4,7 +4,8 @@
 //! `helper_reimplementation`), a new or grown static buffer / allocation / render target (WARN `new_resource`; FAIL
 //! above 64 KB unless newly added docs text names it), a GPU push or report outside a `gown_begin/end` region of
 //! src/gpu_own.c or a raw report (FAIL `gpu_own`), and a module whose files changed while its living doc did not
-//! (WARN `living_doc_stale`). Exit 0 OK, 1 WARN, 2 FAIL; nothing is written.
+//! (WARN `living_doc_stale`), and a changed text file holding an ASCII control byte other than tab, LF, CR (FAIL
+//! `control_char`, #209). Exit 0 OK, 1 WARN, 2 FAIL; nothing is written.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
@@ -183,6 +184,54 @@ fn living_doc(root: &Path, base: &str, head: &str, head_sources: &BTreeMap<Strin
         }
     }
     Ok(out)
+}
+
+/// Text suffixes the `control_char` rule reads (#209).
+const TEXT_SUFFIXES: [&str; 14] =
+    [".md", ".tsv", ".toml", ".json", ".txt", ".c", ".h", ".asm", ".inc", ".py", ".rs", ".sh", ".ld", ".yml"];
+
+/// `control_chars(text)`: (line, column, byte) of each ASCII control byte other than tab, LF and CR (1-based; a line
+/// ends at LF, columns count bytes).
+fn control_chars(text: &[u8]) -> Vec<(usize, usize, u8)> {
+    let (mut line, mut col, mut out) = (1usize, 0usize, Vec::new());
+    for &b in text {
+        col += 1;
+        if b == b'\n' {
+            line += 1;
+            col = 0;
+        } else if b < 0x20 && !matches!(b, b'\t' | b'\r') {
+            out.push((line, col, b));
+        }
+    }
+    out
+}
+
+/// `control_char_findings` (#209, FAIL `control_char`): each changed text file whose head version holds a control
+/// byte (0x00-0x08, 0x0B, 0x0C, 0x0E-0x1F), one finding per file naming the first byte and the count. Unchanged
+/// files are not read; a deleted file has no head version.
+fn control_char_findings(root: &Path, base: &str, head: &str) -> Vec<Finding> {
+    let changed = git(root, &["diff", "--name-only", "--no-renames", "--diff-filter=ACMT", "-z", base, head]).unwrap_or_default();
+    let mut out = Vec::new();
+    for rel in changed.split(|b| *b == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).into_owned()) {
+        if !TEXT_SUFFIXES.contains(&suffix(rel.rsplit('/').next().unwrap_or(&rel))) {
+            continue;
+        }
+        let Ok(body) = git(root, &["show", &format!("{head}:{rel}")]) else { continue };
+        let hits = control_chars(&body);
+        if let Some(&(line, col, b)) = hits.first() {
+            out.push(Finding {
+                level: "FAIL",
+                rule: "control_char",
+                file: rel,
+                line,
+                name: format!("0x{b:02x}"),
+                message: format!("{} control byte(s) other than tab, LF, CR; first 0x{b:02x} at line {line} column {col}", hits.len()),
+                existing: None,
+                size_bytes: None,
+            });
+        }
+    }
+    out
 }
 
 fn body_hash(s: &Sym) -> String {
@@ -644,7 +693,8 @@ pub fn run(root: &Path, base: &str, head: &str) -> Result<Outcome, String> {
     let (ho, hsrc) = tree(root, head)?;
     let bix = index::build(root, Some(&bsrc))?;
     let hix = index::build(root, Some(&hsrc))?;
-    let extra = living_doc(root, &bo, &ho, &hsrc)?;
+    let mut extra = living_doc(root, &bo, &ho, &hsrc)?;
+    extra.extend(control_char_findings(root, &bo, &ho));
     let findings = compare(&bix, &hix, &added_notes(&bsrc, &hsrc), extra);
     Ok(Outcome { base: bo, head: ho, findings })
 }
@@ -730,6 +780,33 @@ mod tests {
         let before = list();
         assert_eq!(r.run().status(), "OK");
         assert_eq!(before, list());
+    }
+
+    #[test]
+    fn control_chars_fail_only_in_changed_text_files() {
+        let mut r = Repo::new("ctrl");
+        r.put("docs/old.md", "legacy \u{7} bell\n");
+        r.base = r.commit();
+        // a BEL in a changed .md fails, with line, column and the byte
+        r.put("docs/new.md", "ok line\nbad \u{7}x\n");
+        // tab and CRLF pass
+        r.put("docs/fine.md", "a\tb\r\nc\r\n");
+        r.put("tools/fine.sh", "echo\t1\r\n");
+        // a non-text suffix is not read
+        r.put("data.bin", "\u{1}\u{2}");
+        r.commit();
+        let o = r.run();
+        let f = rule(&o, "control_char");
+        assert_eq!(f.len(), 1, "{f:?}");
+        assert_eq!((f[0].level, f[0].file.as_str(), f[0].line, f[0].name.as_str()), ("FAIL", "docs/new.md", 2, "0x07"));
+        assert!(f[0].message.contains("column 5"), "{}", f[0].message);
+        assert_eq!(o.code(), 2);
+        // the unchanged file holding a BEL (docs/old.md) is not flagged; touching it is
+        r.put("docs/old.md", "legacy \u{7} bell\nmore\n");
+        r.put("docs/new.md", "clean\n");
+        r.commit();
+        let f: Vec<String> = rule(&r.run(), "control_char").iter().map(|f| f.file.clone()).collect();
+        assert_eq!(f, ["docs/old.md"]);
     }
 
     #[test]
