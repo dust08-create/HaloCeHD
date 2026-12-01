@@ -522,13 +522,25 @@ fn overview_citations_are_reanchored() {
         std::fs::write(p, text).expect("write");
     };
     put("src/x.c", "int a;\nint b;\nint c;\nvoid seam_post(void) {}\n");
-    let ov = "{\"c\": {\"file\": \"src/x.c\", \"line\": 2, \"text\": \"void seam_post(void)\"}}\n";
+    let ov = "{\"c\": {\"file\": \"src/x.c\", \"line\": 2, \"symbol\": \"seam_post\", \"text\": \"void seam_post(void)\"}}\n";
     put("docs/codemap/overview.json", ov);
     let r = codemap::cites::reanchor(&t).expect("reanchor");
     assert!(r.ambiguous.is_empty(), "{r:?}");
     assert_eq!(r.moved.len(), 1, "{r:?}");
     let after = std::fs::read_to_string(t.join("docs/codemap/overview.json")).expect("overview");
     assert_eq!(after, ov.replacen("\"line\": 2", "\"line\": 4", 1));
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+/// #211 review: the real overview.json (citations carry a `symbol`) is re-anchored after a shifted citation.
+#[test]
+fn real_overview_citation_is_reanchored() {
+    let t = copy_tree("cites_real_overview");
+    let good = shift_first_citation(&t, "docs/codemap/overview.json", 5);
+    let r = codemap::cites::reanchor(&t).expect("reanchor");
+    assert!(r.ambiguous.is_empty(), "{r:?}");
+    assert_eq!(r.moved.len(), 1, "{r:?}");
+    assert_eq!(std::fs::read(t.join("docs/codemap/overview.json")).expect("overview"), good);
     let _ = std::fs::remove_dir_all(&t);
 }
 
