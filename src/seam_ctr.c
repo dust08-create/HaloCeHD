@@ -220,7 +220,7 @@ SE_NI u32 sc_reproject(float *rect)
     float fn = se_dot3(se_rows[3], se_rows[3]);
     u32 i, j;
     if (!(sc_rn[0] > 1e-6f && sc_rn[1] > 1e-6f && fn > 1e-12f)) return 0;
-    fn = 1.0f / sse_sqrt(fn);
+    fn = sse_rsqrt(fn);
     for (i = 0; i < 3u; i++) ray[i] = se_rows[3][i] * fn + u * se_rows[0][i] / (sc_rn[0] * sc_rn[0] * fn) + v * se_rows[1][i] / (sc_rn[1] * sc_rn[1] * fn);
     for (j = 0; j < 3u; j++) c[j] = se_dot3(sc_grow[j], ray);
     if (!(c[2] > 1e-6f)) return 0;

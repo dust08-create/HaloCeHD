@@ -70,6 +70,7 @@ SUITES = {
     'fs':     ((REL, TEL, PT, PA), 'allok', 40),      # task 033b: ini (in place, crc trailer, corrupt / partial / full drive), crash / debug log (one file, marker, no I/O when a file call was in flight), 033a follow-ups
     'rangekey': ((REL, TEL, PT, PA), 'allok', 110),   # BUG-029: env cull range-cache key (false hits, A/B poke, lookup cost); telem-only parts skip elsewhere
     'occsqrt': ((REL, TEL, PT, PA), 'allok', 20),     # #170: occ part-cache radius, one sqrtss vs the old 30-step Newton loop (<= 1 ulp, exact sqrt); counters vs --base when given
+    'rsqrt':  ((REL, TEL, PT, PA), 'allok', 30),      # #174: sse_rsqrt (rsqrtss + one Newton step): se_plane unit normals in the emulator, the helper text on host rsqrtss, <= 2^-22
     'playtest': ((PT, PA), 'allok', 20),
     'game_helpers': ((REL, TEL, STU, PT, PA), 'rc', 3),   # task 092: retail memmove ABI + ip_copy (asserts; prints 'ALL OK: <n> cases'; task 098 added it here)
     'geaa_stress': ((TEL,), 'allok', 600),   # task 105: the GEAA pool / convert / spike class without HW (emu_gpu's S-HYB world; FAILS on main before 102)

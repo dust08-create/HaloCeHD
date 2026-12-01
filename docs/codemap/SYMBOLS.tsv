@@ -930,10 +930,11 @@ dev_cond_end	func	src/helpers.h	72	-
 gpu_wait_clock	func	src/helpers.h	94	-
 rt_tsc	func	src/helpers.h	99	-
 sse_sqrt	func	src/helpers.h	109	-
-fbits	func	src/helpers.h	116	-
-kx_export	func	src/helpers.h	121	-
-kx_has	func	src/helpers.h	127	-
-str_cat	func	src/helpers.h	128	-
+sse_rsqrt	func	src/helpers.h	118	inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites.
+fbits	func	src/helpers.h	125	-
+kx_export	func	src/helpers.h	130	-
+kx_has	func	src/helpers.h	136	-
+str_cat	func	src/helpers.h	137	-
 ip_tag	func	src/interp.c	74	pace6; the real fix is blending before the director / observer, ROADMAP section 2.)
 ip_nodes	func	src/interp.c	82	node matrices / count of a datum (0 = none)
 ip_blendable	func	src/interp.c	98	-
@@ -2046,6 +2047,8 @@ ifb	py	tests/emu_res.py	525	-
 frames	py	tests/emu_res.py	589	-
 model	py	tests/emu_res.py	601	-
 model60	py	tests/emu_res.py	613	-
+check	py	tests/emu_rsqrt.py	17	-
+plane	py	tests/emu_rsqrt.py	33	-
 check	py	tests/emu_shadows.py	32	-
 vp_set	py	tests/emu_shadows.py	40	-
 scissors	py	tests/emu_shadows.py	41	-
@@ -2256,17 +2259,17 @@ probes	py	tests/measure_occproxy.py	70	-
 call_sphere	py	tests/measure_occproxy.py	81	-
 front	py	tests/measure_occproxy.py	86	-
 truth	py	tests/measure_occproxy.py	92	-
-tier_flavours	py	tests/run_all.py	98	-
-in_tier	py	tests/run_all.py	105	-
-list_pairs	py	tests/run_all.py	112	-
-resolve	py	tests/run_all.py	132	-
-find_res_ref	py	tests/run_all.py	141	-
-kill	py	tests/run_all.py	147	-
-judge	py	tests/run_all.py	153	-
-main	py	tests/run_all.py	165	-
-loop	py	tests/run_all.py	271	-
-report	py	tests/run_all.py	296	-
-load_known	py	tests/run_all.py	321	-
+tier_flavours	py	tests/run_all.py	99	-
+in_tier	py	tests/run_all.py	106	-
+list_pairs	py	tests/run_all.py	113	-
+resolve	py	tests/run_all.py	133	-
+find_res_ref	py	tests/run_all.py	142	-
+kill	py	tests/run_all.py	148	-
+judge	py	tests/run_all.py	154	-
+main	py	tests/run_all.py	166	-
+loop	py	tests/run_all.py	272	-
+report	py	tests/run_all.py	297	-
+load_known	py	tests/run_all.py	322	-
 vertex	py	tests/seam_coverage.py	13	-
 run159	py	tests/seam_coverage.py	51	-
 _compile	py	tests/seam_pgrp.py	22	-

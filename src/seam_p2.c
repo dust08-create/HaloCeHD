@@ -48,7 +48,7 @@ SE_NI void sep_pt(u32 fc, s32 a2, s32 b2, float *o)
 {
     u32 k = fc >> 1; float g2 = (float)(2u * sep.g), v[3], l;
     v[k] = (fc & 1u) ? -1.0f : 1.0f; v[(k + 1u) % 3u] = (float)a2 * 2.0f / g2 - 1.0f; v[(k + 2u) % 3u] = (float)b2 * 2.0f / g2 - 1.0f;
-    l = 1.0f / sse_sqrt(se_dot3(v, v));
+    l = sse_rsqrt(se_dot3(v, v));
     o[0] = v[0] * l; o[1] = v[1] * l; o[2] = v[2] * l;
 }
 /* edge e: its ends, its two faces' normals (the quad centres' directions), crease flag */

@@ -14,11 +14,10 @@ Release cave: <span title="14011 bytes">13.7 KB</span> (includes alignment).
 - `hud_draw_hook` — hud_draw_hook: switches from the main RT to the sharp HUD layout, enlarging the world first when the selected wide-frame path needs it (src/asm/10_core_hooks.asm:1145)
 - `gdi2_dispatch` — gdi2_dispatch: updates the help text for the focused mod option and its current selected value (src/asm/20_menu.asm:1672)
 - `rdtsc32` — rdtsc32: reads the low part of the processor clock when a helper needs a short timing measurement (src/helpers.h:6)
-- `kx_export` — kx_export: finds or checks a console-kernel export when shared helpers need a system service (src/helpers.h:121)
+- `kx_export` — kx_export: finds or checks a console-kernel export when shared helpers need a system service (src/helpers.h:130)
 - `sse_sqrt` — sse_sqrt: calculates a square root for geometric helpers using the console’s supported scalar floating-point instruction (src/helpers.h:109)
-- `str_cat` — str_cat: appends a terminated string to a caller-supplied text buffer while file paths or messages are assembled (src/helpers.h:128)
-- `kx_has` — kx_has: finds or checks a console-kernel export when shared helpers need a system service (src/helpers.h:127)
-- 62 more supporting routines; request `--card build --routine NAME` for a contract.
+- `str_cat` — str_cat: appends a terminated string to a caller-supplied text buffer while file paths or messages are assembled (src/helpers.h:137)
+- 64 more supporting routines; request `--card build --routine NAME` for a contract.
 
 ## Hooks
 
