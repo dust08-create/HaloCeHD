@@ -2355,7 +2355,7 @@ occ.c - CPU occlusion buffer (MEASUREMENT prototype).
 - Exported data (source candidates): `cbsp_sse`, `front`, `occ_frame_no`, `occ_last`, `occ_st`, `occ_valid`, `occ_vcount`, `occ_win_id`, `occ_zb`, `ocs`, `ocs_ph`
 - Calls modules: `src/dev/cv0.c`, `src/dev/gocc.c`, `src/dev/occ_hyb.c`, `src/dev/t0d.c`, `src/hal/fmath.h`, `src/occ_draw.c`, `src/occ_raster.c`, `src/seam.c`
 - Called by modules: `src/asm/45_occ_glue.asm`, `src/dev/burst.c`, `src/dev/fr.c`, `src/dev/occ_hyb.c`, `src/gpu_arena.c`, `src/gpu_ctx.c`, `src/gpu_surf.c`, `src/occ_cull.c`, `src/occ_draw.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_raster.c`, `src/occ_scenery.c`, `src/occ_tests.c`, `src/seam.c`, `src/seam_hyb.c`, `src/seam_model.c`, `src/seam_model_cache.c`, `src/seam_skin.c`
-- Reads (candidate): `cF`, `cP`, `cR`, `cU`, `front`, `occ_bf_skip`, `occ_frame_no`, `occ_mism`, `occ_pdbg_n`, `occ_st`, `occ_tiny_skip`, `occ_win_id`, `occ_wneg`, `occ_wpos`, `occ_zb`, `sxk`, `syk`, `tx0`, `ty1`, `zb_clr`, `zx0`, `zx1`
+- Reads (candidate): `cF`, `cP`, `cR`, `cU`, `fc_w`, `front`, `occ_bf_skip`, `occ_frame_no`, `occ_mism`, `occ_pdbg_n`, `occ_st`, `occ_tiny_skip`, `occ_win_id`, `occ_wneg`, `occ_wpos`, `occ_zb`, `sxk`, `syk`, `tx0`, `ty1`, `zb_clr`, `zx0`, `zx1`
 - Writes (candidate, includes pointer arguments): `cF`, `cP`, `cR`, `cU`, `front`, `hiz_ok`, `hy_primary`, `hyb_used`, `occ_bf_skip`, `occ_frame_no`, `occ_last`, `occ_mism0`, `occ_pdbg_n`, `occ_rec_n`, `occ_st`, `occ_tiny_skip`, `occ_valid`, `occ_win_id`, `occ_wneg`, `occ_wpos`, `sxk`, `syk`, `tx0`, `ty1`, `zb_clr`, `zx0`, `zx1`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_FLR`, `GM_POST`, `GM_PRESENT`, `GM_SKY`
