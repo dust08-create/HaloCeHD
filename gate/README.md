@@ -60,6 +60,14 @@ and checks not yet started FAIL. Logs: `gate/target/gate-logs/<time>-<pid>/<chec
   size evidence is never drift. `codemap --check` still never writes; `gate codemap --fix-drift` is the same
   step by hand, and `--write` now lists every missing description, as `--check` does.
 
+- **Merging main (#217).** `.gitattributes` marks the generated code map files (sizes.tsv, hooks.tsv, the cards, the
+  seven reports) and the hand-written descriptions.tsv `merge=union`: a built-in driver, no git config, so a branch
+  behind main merges them without a conflict and no description row from either side is dropped (a row both sides
+  edited differently stays twice and the check names the duplicate id). The generated files are then stale by
+  construction; `tools/merge_main.sh [REF]` merges, runs `gate --fix-codemap` (and `codemap --fix-drift`) when the check
+  fails, and commits docs/codemap. Run it instead of a bare `git merge origin/main`; tests/host/test_codemap_merge.py
+  is the repro.
+
 ## What runs
 
 The changed files are `git diff --name-only --no-renames base...head` (printed first; a move lists both paths). The tree checks run on head: the current
