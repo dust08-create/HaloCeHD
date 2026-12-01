@@ -1,5 +1,8 @@
-/* new file kind: D:\aa\<map>.smm. P2b's checksum, 4 KB header, 32 KB slices, exact-size validation; the shared fx layer
- * supplies checked I/O + flush/rename. No runtime pointers. D: has a separate 6 MiB LRU budget and 4 MiB free floor; Z: is unchanged.
+/* new file kind: Z:\h720\seam\<map>.smm (D-arch-64, #249: it was D:\aa; a release build writes nothing to D: but the screenshots and the ini).
+ * P2b's checksum, 4 KB header, 32 KB slices, exact-size validation; the shared fx layer supplies checked I/O + flush/rename. No runtime
+ * pointers. The Z: rules are fsx.c's (fz_mok / fz_mbegin): ONE budget for every mod cache file (.sm + .smm, FZ_BUDGET), one LRU, the
+ * 4 MiB free floor; the loaded map's file is PINNED (D-arch-63: never evicted, no 6 MiB cap of its own). D-arch-65: best effort, the
+ * module asks only for memory (the governor); it does not know the 64 / 128 MB distinction.
  * , builder 5 - a STREAMED file: header | the tables' payloads (the pool chunks verbatim, 4-aligned) | the directory (one 44 B
  * struct sem_dp per table: identity, counts, payload offset / bytes / checksum). The header names the directory (dir), the file size
  * (bytes) and the directory's checksum (sum).
@@ -41,13 +44,12 @@ struct sem_dh { u32 magic, ver, kind, builder, mapsum, count, bytes, sum, hdrsum
 struct sem_ds { u32 prev, prevn, prevsum, nseg; };   /* a segment's head: the older segment (offset, entries, checksum; 0 = none), the chain's length */
 struct sem_dp { u32 id, hash, nv, ne, nfnn, kind, amap, emax, bytes, off, sum; };
 typedef char sem_dp_size[(sizeof(struct sem_dp) == 44u) ? 1 : -1];
-static const char sem_dir[] = "\\??\\D:\\aa";
 /* the writer: ph 0 payloads / 1 directory / 2 flush / 3 header; off = bytes of part p gathered, psum their checksum, pos the file
  * position, dir / n / sum the segment being written (offset, entries, checksum), full = it holds every saved table, bad = the table
  * being written changed */
 static struct { u32 on, epoch, off, sum, pos, n, ph, psum, bad, full, dir; struct sem_part *p; char leaf[FZ_LEAF]; } sem_w;
 static struct { u32 gen, bytes, dir, n, sum, nseg; } sem_c;   /* the committed generation of this map's file (0 = none) */
-static u32 sem_diskoff, sem_clock, sem_wfr;
+static u32 sem_diskoff, sem_wfr;
 #ifdef TELEM
 u32 seam_wmode;                               /* (telem poke): 1 = writer steps in slack gameplay frames too (067's rule), for an A/B */
 #define SEM_WPLAY (seam_wmode == 1u && gov_slack_us >= SEM_WSLACK && sem_buildus < 250u)
@@ -58,21 +60,6 @@ static void *sem_rh, *sem_ah; static u32 sem_rhe;   /* the file, open for the lo
                                                * of another map generation is closed at the next use: sem_reset makes no file call */
 static struct sem_part *sem_wpart(void) { return sem_w.on && !sem_w.ph ? sem_w.p : 0; }
 static void sem_wbad(const struct sem_part *p) { if (sem_w.on && !sem_w.ph && sem_w.p == p && sem_w.off) sem_w.bad = 1; }
-static struct { u32 hash, age; } sem_lru[FZ_NTAB]; /* 512 B, eviction order only */
-SE_NI u32 sem_age(const char *leaf, u32 touch)
-{
-    u32 i, old = 0, key = fx_crc((const u8 *)leaf, fx_len(leaf));
-    for (i = 0; i < FZ_NTAB; i++) {
-        if (sem_lru[i].age && sem_lru[i].hash == key) { if (touch) sem_lru[i].age = ++sem_clock; return sem_lru[i].age; }
-        if (sem_lru[i].age < sem_lru[old].age) old = i;
-    }
-    if (touch) { sem_lru[old].hash = key; sem_lru[old].age = ++sem_clock; return sem_clock; }
-    return 0;
-}
-SE_NI u32 sem_path(const char *leaf)
-{
-    u32 k = str_cat(fx_pb, 0, sem_dir); fx_pb[k++] = '\\'; return str_cat(fx_pb, k, leaf);
-}
 SE_NI void sem_name(char *leaf)
 {
     u32 i;
@@ -81,46 +68,15 @@ SE_NI void sem_name(char *leaf)
     }
     str_cat(leaf, i, ".smm");
 }
-/* Scan only our model kind; leave legacy BSP caches, foreign names and folders
- * untouched. Refuse incomplete enumeration rather than undercount a budget. */
-struct sem_scan { u32 oldsize, n, age; unsigned long long bytes, stamp; char oldest[FZ_LEAF]; const char *keep; };
-SE_NI u32 sem_scan_cb(const u8 *e, void *ctx)
-{
-    struct sem_scan *c = ctx; u32 n = FXE_NLEN(e), age; char leaf[FZ_LEAF];
-    if ((FXE_ATTR(e) & 0x10u) || n >= FZ_LEAF || !fz_sfx(FXE_NAME(e), n, ".smm")) return 0;
-    memcpy(leaf, FXE_NAME(e), n); leaf[n] = 0;
-    c->bytes += FXE_SIZE(e);
-    c->n++; age = sem_age(leaf, 0);
-    if (fx_ieq(leaf, c->keep)) c->oldsize = FXE_SIZE(e);
-    else if (!c->oldest[0] || age < c->age || (age == c->age && FXE_TIME(e) < c->stamp)) { c->age = age; c->stamp = FXE_TIME(e); memcpy(c->oldest, leaf, n + 1u); }
-    return 0;
-}
-/* room for this map's file growing by grow to bytes: the D:\\aa budget (other maps' files leave, oldest first) and the free-space floor */
-SE_NI u32 sem_wbegin(const char *leaf, u32 bytes, u32 grow)
-{
-    struct sem_scan sc; void *h; u32 i, k, ok; unsigned long long avail;
-    if (bytes > FZ_BUDGET) return 0;
-    if (fx_open(sem_dir, sizeof(sem_dir) - 1u, &h, 0x00100001u, 3, 0x21, 0x10) < 0) return 0;
-    fx_close(h);
-    for (i = 0; i < FZ_NTAB; i++) {
-        memset(&sc, 0, sizeof sc); sc.keep = leaf;
-        if (fx_each(sem_dir, sizeof(sem_dir) - 1u, sem_scan_cb, &sc, 512u) >= 512u) return 0;
-        if (sc.n < FZ_NTAB && sc.bytes <= FZ_BUDGET && sc.bytes - sc.oldsize + bytes <= FZ_BUDGET) break;
-        if (!sc.oldest[0]) return 0;
-        k = sem_path(sc.oldest); if (fx_rm(fx_pb, k, 0)) return 0;
-    }
-    if (i == FZ_NTAB || fx_open("\\??\\D:\\", 7u, &h, 0x00100001u, 1, 0x21, 0x10) < 0) return 0;
-    ok = fx_avail(h, &avail); fx_close(h);
-    return ok && avail >= (unsigned long long)grow + FZ_FLOOR;
-}
 SE_NI void sem_rclose(void) { if (sem_rh) fx_close(sem_rh); if (sem_ah) fx_close(sem_ah); sem_rh = sem_ah = 0; }
 SE_NI void sem_wend(u32 ok)
 {
     struct sem_part *p;
     if (ok) {
         sem_c.gen++; sem_c.bytes = sem_w.pos; sem_c.dir = sem_w.dir; sem_c.n = sem_w.n; sem_c.sum = sem_w.sum; sem_c.nseg = sem_w.full ? 1u : sem_c.nseg + 1u;
-        sem_age(sem_w.leaf, 1); seam_rst[SR_WRITE]++; sem_wurg = 0;
+        seam_rst[SR_WRITE]++; sem_wurg = 0;
     } else { seam_rst[SR_WFAIL]++; if (sem_w.bad && sem_w.epoch == sem_epoch) sem_dirty = 1; }   /* (an I/O failure is not retried until the next build) */
+    if (sem_w.leaf[0] && sem_w.epoch == sem_epoch) fz_note(sem_w.leaf, sem_c.bytes);   /* the shared table follows the file: its committed size now (the reservation of fz_mbegin ends) */
     if (sem_w.epoch == sem_epoch) for (p = sem_all; p; p = p->all) if (p->wq) {   /* the appended payloads; a table evicted unsaved meanwhile is on disk now */
         if (ok && p->wq == 1u) { p->disk = p->ndisk; if (!p->state) p->state = 4; }
         p->wq = 0;
@@ -197,7 +153,10 @@ SE_NI void *sem_ropen(u32 create)
 {
     char leaf[FZ_LEAF]; u32 k;
     if (sem_rhe != sem_epoch) { if (sem_abusy()) return 0; sem_rclose(); }
-    if (!sem_rh && !fx_corrupt) { sem_name(leaf); k = sem_path(leaf); fx_open(fx_pb, k, &sem_rh, 0xC0100000u, create ? 3u : 1u, 0x60, 0x80); sem_rhe = sem_epoch; }
+    if (!sem_rh && !fx_corrupt) {
+        sem_name(leaf); sem_rhe = sem_epoch;
+        if (fz_mok(leaf)) { k = fz_dirp(leaf); fx_open(fx_pb, k, &sem_rh, 0xC0100000u, create ? 3u : 1u, 0x60, 0x80); }   /* (the file's folder is made by fz_mbegin before the writer's create) */
+    }
     return sem_rh;
 }
 SE_NI u32 sem_aalloc(void)
@@ -264,13 +223,13 @@ SE_NI void sem_load(void)
         dir = ds.prev; cnt = ds.prevn; ssum = ds.prevsum;
     }
     bad = 0; sem_c.gen = hd.gen; sem_c.bytes = hd.bytes; sem_c.dir = hd.dir; sem_c.n = hd.count; sem_c.sum = hd.sum; sem_c.nseg = nseg;
-    sem_name(leaf); sem_age(leaf, 1); seam_rst[SR_HIT]++;
+    seam_rst[SR_HIT]++;
 out:
     if (bad || !sem_c.gen) {
         seam_rst[SR_MISS]++;
         if (bad) {
             sem_rclose();
-            if (!nomem) { seam_rst[SR_VERIFY]++; if (!fx_corrupt) { sem_name(leaf); k = sem_path(leaf); fx_rm(fx_pb, k, 0); } }
+            if (!nomem) { seam_rst[SR_VERIFY]++; if (!fx_corrupt) { sem_name(leaf); fz_rbad(leaf); } }
             /* An incomplete directory is never published to a recording draw. */
             if (sem_any()) sem_reset();
         }
@@ -338,7 +297,7 @@ SE_NI u32 sem_stream(struct sem_part *p)
     for (k = 0; k < SEM_AQ && sem_aq[k].st; k++) ;
     if (k == SEM_AQ || fz_busy() || se_w.h || sem_buildus >= sem_bcap()) { seam_rst[SR_SWAIT]++; return 0; }
     rh = sem_ropen(0);
-    if (rh && !sem_ah) { sem_name(leaf); j = sem_path(leaf); fx_open(fx_pb, j, &sem_ah, 0x80100000u, 1, 0x48, 0x80); }   /* no FILE_SYNCHRONOUS_IO_*, FILE_NO_INTERMEDIATE_BUFFERING */
+    if (rh && !sem_ah) { sem_name(leaf); j = fz_dirp(leaf); fx_open(fx_pb, j, &sem_ah, 0x80100000u, 1, 0x48, 0x80); }   /* no FILE_SYNCHRONOUS_IO_*, FILE_NO_INTERMEDIATE_BUFFERING */
     if (!rh || !sem_ah || !sem_aalloc()) { sem_pfree(p); p->state = 0; p->had = 4; sem_dirty = 1; seam_rst[SR_SFAIL]++; return 0; }
     if (!sem_talloc(&p->tab, sem_pb(p))) { p->rfr = occ_frame_no + (sem_evlim ? 1u : SEM_RETRY); sem_evlim = 0; sem_aus(t0); return 0; }   /* (the pool: PFULL counted; later - next frame after the eviction cap; charged) */
     s = &sem_aq[k]; s->p = p; s->st = 2; s->off = 0; s->sum = 0; p->state = 5;
@@ -373,10 +332,10 @@ SE_NI void sem_wstep(void)
         if (sem_c.gen && sem_w.pos + n > FZ_BUDGET) {                    /* the appended file is full (superseded tables / segments are never reclaimed in
                                                                           * place): it is dropped and started again from the resident tables; the others rebuild */
             for (p = sem_all; p; p = p->all) { if (p->state == 4u) p->state = 0; p->disk = 0; p->wq = 0; }
-            sem_rclose(); k = sem_path(sem_w.leaf); fx_rm(fx_pb, k, 0); memset(&sem_c, 0, sizeof sem_c); sem_dirty = 1; seam_rst[SR_WFAIL]++;
+            sem_rclose(); fz_rbad(sem_w.leaf); memset(&sem_c, 0, sizeof sem_c); sem_dirty = 1; seam_rst[SR_WFAIL]++;
             goto done;
         }
-        if (!sem_aalloc() || !sem_wbegin(sem_w.leaf, sem_w.pos + n, n) || !sem_ropen(1)) { sem_diskoff = 1; sem_wend(0); goto done; }
+        if (!sem_aalloc() || !fz_mbegin(sem_w.leaf, sem_w.pos + n, n) || !sem_ropen(1)) { sem_diskoff = 1; sem_wend(0); goto done; }
         sem_w.on = 1; sem_w.p = sem_all;
         if (!sem_c.gen) {                                                /* a new file: no header until the first commit is complete */
             se_zero32((u32 *)sem_abuf, 0x400u);

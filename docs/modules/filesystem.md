@@ -32,10 +32,15 @@ Per-frame GPU work: not documented.
 ## Rules
 
 - Keep table-cache disk writes at load/pause and rebuild invalid entries; use temporary-file promotion for recoverable outputs. [no check yet]
+- D-arch-64: a release build writes to D: only `D:\screenshots` and `D:\halo_hd.ini`. `D:\crash.log`, `D:\debug.log`, `D:\bugs` and the old `D:\aa` cleanup are dev/playtest builds only (`FX_DEV` in `src/fsx.c`: in release `fx_log_write` opens nothing and the two names the asm crash filter passes are empty); crash recovery (the filter, the crumbs) still runs in release. The gate check is #238 slice 4. [no check yet]
+- D-arch-64 / D-arch-63: every mod cache file (the SEAM edge cache `.sm` and the GEAA model cache `.smm`) lives in `Z:\h720\seam\` under ONE budget (`FZ_BUDGET`, 47 MiB = the stock `cache005.map` slot the five-slot patch freed, #244), ONE table and ONE least-recently-used eviction, with a 4 MiB free-space floor (`FZ_FLOOR`) over the growth of a write. The loaded map's `.smm` is pinned (`fz_pin`, set by `fz_mok`): never evicted, no 6 MiB cap of its own; only the budget and the floor bound it. A `.sm` file keeps its own 6 MiB cap (`FZ_SMCAP`). [no check yet]
+- D-arch-65: the cache is best effort before the deadline; a refused or failed cache write only costs a rebuild. The mod's Z: files go and Z: stays off when Halo's own slots are missing (never starve Halo). [no check yet]
 
 ## Design
 
 Safe writes account for folder limits, name collisions, counter wrap and partial failure. Use temporary output and promotion rather than presenting a partial capture as complete (`src/shotfs.c`, `tests/fatx_sim.py`, `tests/emu_fs.py`). The cache root and ini/log writers share recovery behavior (`fx_*`, `fx_ldp`). Cache writes belong at load/pause; failed cache validation triggers a rebuild rather than session-wide disable (`seam_model_cache.c`).
+
+Z: budget (#249): `fz_admit` is the one admission for both kinds of file: the budget first (the other files leave, oldest use first, never the written file or the pinned map's file; refused when only those are left and over the budget), then the floor (the mod's own oldest go back before the volume is declared full; `FZ_FULL` stops retries for the boot). `fz_wbegin` / `fz_wend` (`.sm`, written as `.s~` and renamed) and `fz_mbegin` / `fz_note` (`.smm`, appended in place by GEAA, which reports its committed size) share it and the `fz_tab` table. Tests: `tests/emu_gpu.py` (section 249: budget, floor, eviction order, the pinned map; the SEAM section for `.sm`), `tests/emu_fs.py` (release writes no log).
 
 ## Open questions
 

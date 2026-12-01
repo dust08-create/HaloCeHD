@@ -1126,9 +1126,7 @@ label s_cr_ingame	1
 label s_cr_inmod	1
 label s_cr_stack	1
 label s_cr_state	1
-label s_crash_path	1
 label s_dbg_head	1
-label s_debug_path	1
 label s_dt_bspn	1
 label s_dt_fx	1
 label s_dt_lit	1
@@ -1574,7 +1572,7 @@ lines src/asm/52_cbsp.asm	156
 lines src/asm/53_cpu_levers.asm	297
 lines src/asm/60_debug_tools.asm	1451
 lines src/asm/61_stats.asm	1328
-lines src/asm/70_crash.asm	514
+lines src/asm/70_crash.asm	512
 lines src/asm/80_data.asm	209
 lines src/dev/62_telem.asm	1131
 lines src/dev/63_tick_study.asm	103

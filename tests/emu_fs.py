@@ -208,7 +208,7 @@ check('task 078: msaa_sp=11 (out of the 10 entries) is ignored, 9 reads as 9, a 
       b.val('set_msaa_sp') == 1 and b.val('set_msaa_menu') == 9 and b.val('set_shot') == 2, (b.val('set_msaa_sp'), b.val('set_msaa_menu'), b.val('set_shot')))
 for k_ in ('set_msaa_menu', 'set_msaa_sp', 'set_msaa_mp'): b.setv(k_, 0)
 
-if not PT:
+if not PT and TELEM:
     print('== crash log: one file, four-slot history')
     REC, CTX, PTRS, STK = 0x80E00000, 0x80E00100, 0x80E00400, 0x80E10000
 
@@ -379,6 +379,24 @@ if not PT:
     check('debug mid-write: previous newest and header survive', b.f(DEBUG)[2 * SLOT:3 * SLOT] == old[2 * SLOT:3 * SLOT]
           and b.f(DEBUG)[SLOT - 64:SLOT] == old[SLOT - 64:SLOT])
 
+elif not PT:
+    # D-arch-64 (#249): a release build writes no crash.log and no debug.log (D: is for the screenshots and the ini only); the filter still runs
+    print('== release: no crash.log, no debug.log, no file call from the crash filter')
+    REC, CTX, PTRS, STK = 0x80E00000, 0x80E00100, 0x80E00400, 0x80E10000
+    b = Boot(); fs = b.fs; E = b.E; n0 = len(fs.log)
+    E.w32(REC, 0xC0000005); E.w32(REC + 0xC, 0x3B6123); E.w32(REC + 0x14, 0); E.w32(REC + 0x18, 0xDEAD0000)
+    for i, r_ in enumerate([0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x3B6123, 0x8, 0x10246, STK, 0x10]): E.w32(CTX + 0x208 + 4 * i, r_)
+    for i in range(96): E.w32(STK + 4 * i, 0xAB000000 + i)
+    E.w32(PTRS, REC); E.w32(PTRS + 4, CTX)
+    E.mu.reg_write(UC_X86_REG_ECX, 1); E.mu.reg_write(UC_X86_REG_EDX, 3); E.call(b.S['bc_add'], eax=1)
+    E.call(b.S['crash_filter'], args=(PTRS,))
+    check('a crash in a release build: no file call at all, no crash.log, the filter returns (crash recovery is unchanged)', len(fs.log) == n0 and CRASH not in fs.files and not fs.files.keys() - {'\\??\\d:'}, len(fs.log) - n0)
+    b.E.w32(b.S['g_debug_log'], 1)
+    for i in range(3):
+        b.E.mu.reg_write(UC_X86_REG_ECX, i); b.E.mu.reg_write(UC_X86_REG_EDX, 1); b.E.call(b.S['bc_add'], eax=5)
+    check('debug_log=1 in the ini (release): the ring is filled, no debug.log is written', DEBUG not in fs.files and len(fs.log) == n0 and b.u32('g_bc_next') >= 4, (len(fs.log) - n0, b.u32('g_bc_next')))
+    check('no D: path of a log in a release build: the two names the filter passes are empty, the counters of the writer do not exist',
+          'OCC_fx_crash_path' in b.S and b.E.mem(b.S['OCC_fx_crash_path'], 1) == b'\0' and b.E.mem(b.S['OCC_fx_debug_path'], 1) == b'\0' and 'OCC_fx_logs' not in b.S)
 else:
     print('== crash log: playtest writes D:\\bugs\\crash_NNNN (emu_playtest / emu_shots); the single D:\\crash.log is the release / telem path: not run here')
 

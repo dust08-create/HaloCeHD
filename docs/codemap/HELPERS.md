@@ -94,9 +94,9 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_NI u32 sem_bsize(u32 t)` — `src/seam_model.c:596`; Shared by admission and allocation: use the cap's remaining whole pages, including a final partial block.; flavour: all
 - `SE_NI u32 sem_talk(u32 *slot, u32 n, u32 wcf)` — `src/seam_model.c:617`; bit 1 : never evict (a conversion is optional: it must not push tables out of the pool - semh_fit checked it fits); flavour: all
 - `SE_NI u32 sem_talloc(u32 *slot, u32 n)` — `src/seam_model.c:648`; ; flavour: all
-- `SE_NI u32 sem_aalloc(void)` — `src/seam_model_cache.c:203`; ; flavour: all
+- `SE_NI u32 sem_aalloc(void)` — `src/seam_model_cache.c:162`; ; flavour: all
 - `SE_NI u32 sems_build(struct sem_part *p, const struct sem_rec *r)` — `src/seam_skin.c:106`; build (first draw; the scratch is one transient allocation); flavour: all
-- `static void ss_pool_get(void)` — `src/shotfs.c:69`; ; flavour: all
+- `static void ss_pool_get(void)` — `src/shotfs.c:74`; ; flavour: all
 - `static int tkd_alloc(void)` — `src/tick.c:129`; ; flavour: all
 ## file IO
 
@@ -125,62 +125,66 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static void tl_rec_save(void)` — `src/dev/telem.c:620`; ; flavour: ((defined(TELEM))) && ((defined(TELEM)))
 - `static void tl_play_load(void)` — `src/dev/telem.c:638`; ; flavour: ((defined(TELEM))) && ((defined(TELEM)))
 - `void t163_load(u32 reason) /* fr_load: 1 map load (after map_load), 2 BSP switch (after the switch) */` — `src/dev/trap163.c:124`; ; flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all)
-- `static void fx_note(s32 st)` — `src/fsx.c:67`; ; flavour: all
-- `static u32 fx_len(const char *s)` — `src/fsx.c:68`; ; flavour: all
-- `static void fx_hex(u8 *d, u32 v)` — `src/fsx.c:69`; ; flavour: all
-- `static u32 fx_ieq(const char *a, const char *b) /* names equal, case-insensitive (FATX) */` — `src/fsx.c:76`; ; flavour: all
-- `static void fx_dmap(void)` — `src/fsx.c:97`; ; flavour: all
-- `static u8 *fx_ldp(u8 *pg, const char *dir, const char *name)` — `src/fsx.c:126`; file name. The page, or 0. Shared by telem.c (PC 'X', crash relaunch) and hang.c (boot-guard fallback).; flavour: (defined(PLAYTEST) || defined(TELEM))
-- `static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr)` — `src/fsx.c:145`; p (n chars) opened with the given access / disposition / options / attributes; flavour: all
-- `static void fx_close(void *h)` — `src/fsx.c:159`; ; flavour: all
-- `static s32 fx_setinfo(void *h, void *info, u32 len, u32 cls)` — `src/fsx.c:160`; ; flavour: all
-- `static void fx_unlink(void *h)` — `src/fsx.c:166`; ; flavour: all
-- `static u32 fx_io(void *h, u32 wr, void *p, u32 n, const u32 *at)` — `src/fsx.c:168`; n bytes at byte offset *at (a LARGE_INTEGER pointer) or the file position (at 0). 1 = all n moved.; flavour: all
-- `static s32 fx_aread(void *h, struct fx_iosb *io, void *p, u32 n, const u32 *at)` — `src/fsx.c:182`; the read completes (poll io->status; io and p must stay valid until then). Any other status: io holds the result now.; flavour: all
-- `static u32 fx_rd(void *h, void *p, u32 n)` — `src/fsx.c:191`; read up to n bytes: the count moved (0 on an error / EOF); flavour: all
-- `static u32 fx_flush(void *h)` — `src/fsx.c:200`; ; flavour: all
-- `static s32 fx_rename(void *h, const char *p, u32 n, u32 replace)` — `src/fsx.c:207`; rename the open file h to the full path p (n chars) over an existing file (replace) or not; the status; flavour: all
-- `static u32 fx_rm(const char *p, u32 n, u32 isdir)` — `src/fsx.c:214`; delete p (a file or an empty folder). 0 = gone (deleted or never there), 1 = could not be deleted (open elsewhere, folder not empty); flavour: all
-- `static u32 fx_avail(void *h, unsigned long long *av)` — `src/fsx.c:223`; free bytes of the volume of the open handle h: 1 and *av, or 0 when the query is refused; flavour: all
-- `static u32 fx_qdir(void *h, void *buf, u32 blen, u32 first)` — `src/fsx.c:236`; one NtQueryDirectoryFile call on the open folder h into buf; the bytes returned (0 = no more / error); flavour: all
-- `static u32 fx_each(const char *p, u32 n, fx_each_t cb, void *ctx, u32 maxent)` — `src/fsx.c:253`; the entries of folder p (n chars), cb for each real entry (not . / ..; cb returns 1 to stop): the count, or 0xFFFFFFFF when the folder cannot be opened; flavour: all
-- `static u32 fz_dirp(const char *leaf) /* fx_pb = Z:\h720\seam\<leaf> (or the folder alone: leaf 0) */` — `src/fsx.c:282`; ; flavour: all
-- `static u32 fz_find(const char *leaf)` — `src/fsx.c:288`; ; flavour: all
-- `static void fz_drop(u32 i)` — `src/fsx.c:289`; ; flavour: all
-- `static u32 fz_loading(void)` — `src/fsx.c:290`; ; flavour: all
-- `static u32 fz_busy(void)` — `src/fsx.c:291`; ; flavour: all
-- `static u32 fz_sfx(const char *s, u32 n, const char *x) /* the name (n chars) ends with x (case-insensitive) */` — `src/fsx.c:297`; ; flavour: all
-- `static u32 fz_scan_cb(const u8 *e, void *ctx)` — `src/fsx.c:302`; ; flavour: all
-- `static void fz_del_list(const char *dir, u32 *cnt)` — `src/fsx.c:322`; delete the collected names of folder dir (n chars): each one that goes counts into *cnt; flavour: all
-- `static void fz_clear_dir(const char *dir, u32 mode, u32 *cnt)` — `src/fsx.c:331`; every file of a folder in passes of <= FZ_NTAB names (a bounded number of passes), then the folder itself when it is empty; flavour: all
-- `static u32 fz_root_cb(const u8 *e, void *ctx)` — `src/fsx.c:349`; ; flavour: all
-- `static u32 fz_init(void)` — `src/fsx.c:360`; the cache files already there (table, leftovers deleted). 1 = Z: usable. A missing Z: / folder is the normal case, never an error.; flavour: all
-- `static u32 fz_evict_one(const char *keep)` — `src/fsx.c:377`; the least recently used file other than keep: deleted and dropped from the table. 0 = none left; flavour: all
-- `static __attribute__((unused)) void *fz_ropen(const char *leaf, u32 *why)` — `src/fsx.c:389`; open the cache file leaf for reading. 0 = miss; *why 1: not tried (Halo's precache is running, or Halo's slots were missing); flavour: all
-- `static __attribute__((unused)) void fz_rbad(const char *leaf)` — `src/fsx.c:401`; a cache file that failed validation: deleted, dropped from the table; flavour: all
-- `static __attribute__((unused)) void fz_wipe(void)` — `src/fsx.c:408`; every cache file of the mod (two bad files in a boot: the file system is not to be trusted); flavour: all
-- `static __attribute__((unused)) void *fz_wbegin(const char *leaf, u32 est, u32 *why)` — `src/fsx.c:412`; 5 Halo's slots were missing (the mod's files are gone, Z: stays off: counted as a yield); flavour: all
-- <code>static __attribute__((unused)) u32 fz_wend(void *h, const char *leaf, u32 ok, u32 bytes)</code> — `src/fsx.c:447`; bytes = the file size. Closes h. 1 = the cache file is in place.; flavour: all
-- `static void fx_ini_clean(u8 *b, u32 n)` — `src/fsx.c:471`; or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap); flavour: all
-- `u32 fx_ini_load(u8 *buf, u32 cap)` — `src/fsx.c:493`; ; flavour: (defined(PLAYTEST) || defined(TELEM))
-- `static u32 fx_ini_load0(u8 *buf, u32 cap) #else u32 fx_ini_load(u8 *buf, u32 cap) #endif` — `src/fsx.c:494`; ; flavour: (defined(PLAYTEST) || defined(TELEM))
-- `u32 fx_ini_save(u8 *buf, u32 len)` — `src/fsx.c:518`; 1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again); flavour: all
-- `static void fx_log_mark(u8 *mk, const char *txt, u32 dbg, u32 seq)` — `src/fsx.c:547`; 2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.; flavour: all
-- `static u32 fx_slot_write(void *h, u32 slot, u8 *buf, u32 len, u32 size, u32 seq, u32 dbg)` — `src/fsx.c:556`; ; flavour: all
-- `u32 fx_log_write(const char *path, u8 *buf, u32 len, u32 size, u32 eip)` — `src/fsx.c:574`; ; flavour: all
+- `static void fx_note(s32 st)` — `src/fsx.c:82`; ; flavour: all
+- `static u32 fx_len(const char *s)` — `src/fsx.c:83`; ; flavour: all
+- `static void fx_hex(u8 *d, u32 v)` — `src/fsx.c:84`; ; flavour: all
+- `static u32 fx_ieq(const char *a, const char *b) /* names equal, case-insensitive (FATX) */` — `src/fsx.c:91`; ; flavour: all
+- `static void fx_dmap(void)` — `src/fsx.c:112`; ; flavour: all
+- `static u8 *fx_ldp(u8 *pg, const char *dir, const char *name)` — `src/fsx.c:141`; file name. The page, or 0. Shared by telem.c (PC 'X', crash relaunch) and hang.c (boot-guard fallback).; flavour: (defined(PLAYTEST) || defined(TELEM))
+- `static s32 fx_open(const char *p, u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr)` — `src/fsx.c:160`; p (n chars) opened with the given access / disposition / options / attributes; flavour: all
+- `static void fx_close(void *h)` — `src/fsx.c:174`; ; flavour: all
+- `static s32 fx_setinfo(void *h, void *info, u32 len, u32 cls)` — `src/fsx.c:175`; ; flavour: all
+- `static void fx_unlink(void *h)` — `src/fsx.c:181`; ; flavour: all
+- `static u32 fx_io(void *h, u32 wr, void *p, u32 n, const u32 *at)` — `src/fsx.c:183`; n bytes at byte offset *at (a LARGE_INTEGER pointer) or the file position (at 0). 1 = all n moved.; flavour: all
+- `static s32 fx_aread(void *h, struct fx_iosb *io, void *p, u32 n, const u32 *at)` — `src/fsx.c:197`; the read completes (poll io->status; io and p must stay valid until then). Any other status: io holds the result now.; flavour: all
+- `static u32 fx_rd(void *h, void *p, u32 n)` — `src/fsx.c:206`; read up to n bytes: the count moved (0 on an error / EOF); flavour: all
+- `static u32 fx_flush(void *h)` — `src/fsx.c:215`; ; flavour: all
+- `static s32 fx_rename(void *h, const char *p, u32 n, u32 replace)` — `src/fsx.c:222`; rename the open file h to the full path p (n chars) over an existing file (replace) or not; the status; flavour: all
+- `static u32 fx_rm(const char *p, u32 n, u32 isdir)` — `src/fsx.c:229`; delete p (a file or an empty folder). 0 = gone (deleted or never there), 1 = could not be deleted (open elsewhere, folder not empty); flavour: all
+- `static u32 fx_avail(void *h, unsigned long long *av)` — `src/fsx.c:238`; free bytes of the volume of the open handle h: 1 and *av, or 0 when the query is refused; flavour: all
+- `static u32 fx_qdir(void *h, void *buf, u32 blen, u32 first)` — `src/fsx.c:251`; one NtQueryDirectoryFile call on the open folder h into buf; the bytes returned (0 = no more / error); flavour: all
+- `static u32 fx_each(const char *p, u32 n, fx_each_t cb, void *ctx, u32 maxent)` — `src/fsx.c:268`; the entries of folder p (n chars), cb for each real entry (not . / ..; cb returns 1 to stop): the count, or 0xFFFFFFFF when the folder cannot be opened; flavour: all
+- `static u32 fz_dirp(const char *leaf) /* fx_pb = Z:\h720\seam\<leaf> (or the folder alone: leaf 0) */` — `src/fsx.c:298`; ; flavour: all
+- `static u32 fz_find(const char *leaf)` — `src/fsx.c:304`; ; flavour: all
+- `static void fz_drop(u32 i)` — `src/fsx.c:305`; ; flavour: all
+- `static u32 fz_loading(void)` — `src/fsx.c:306`; ; flavour: all
+- `static u32 fz_busy(void)` — `src/fsx.c:307`; ; flavour: all
+- `static u32 fz_sfx(const char *s, u32 n, const char *x) /* the name (n chars) ends with x (case-insensitive) */` — `src/fsx.c:313`; ; flavour: all
+- `static u32 fz_scan_cb(const u8 *e, void *ctx)` — `src/fsx.c:318`; ; flavour: all
+- `static void fz_del_list(const char *dir, u32 *cnt)` — `src/fsx.c:338`; delete the collected names of folder dir (n chars): each one that goes counts into *cnt; flavour: all
+- `static void fz_clear_dir(const char *dir, u32 mode, u32 *cnt)` — `src/fsx.c:347`; every file of a folder in passes of <= FZ_NTAB names (a bounded number of passes), then the folder itself when it is empty; flavour: all
+- `static u32 fz_root_cb(const u8 *e, void *ctx)` — `src/fsx.c:365`; ; flavour: all
+- `static u32 fz_init(void)` — `src/fsx.c:376`; the cache files already there (table, leftovers deleted). 1 = Z: usable. A missing Z: / folder is the normal case, never an error.; flavour: all
+- `static u32 fz_evict_one(const char *keep)` — `src/fsx.c:395`; the least recently used file other than keep: deleted and dropped from the table. 0 = none left; flavour: all
+- `static __attribute__((unused)) void *fz_ropen(const char *leaf, u32 *why)` — `src/fsx.c:407`; open the cache file leaf for reading. 0 = miss; *why 1: not tried (Halo's precache is running, or Halo's slots were missing); flavour: all
+- `static __attribute__((unused)) void fz_rbad(const char *leaf)` — `src/fsx.c:419`; a cache file that failed validation: deleted, dropped from the table; flavour: all
+- `static __attribute__((unused)) void fz_wipe(void)` — `src/fsx.c:426`; every cache file of the mod (two bad files in a boot: the file system is not to be trusted); flavour: all
+- <code>static __attribute__((noinline, noclone)) void fz_note(const char *leaf, u32 bytes)</code> — `src/fsx.c:428`; leaf is bytes long now (0 = gone): the table's size and use time follow (a new file takes a free entry; none free: not tracked, the next boot's scan finds it); flavour: all
+- `static u32 fz_mkdirs(void)` — `src/fsx.c:440`; the folders Z:\h720 and Z:\h720\seam exist. 0 = could not be made (a full volume sets FZ_FULL); flavour: all
+- <code>static __attribute__((noinline, noclone)) u32 fz_admit(const char *leaf, u32 bytes, u32 grow)</code> — `src/fsx.c:451`; 0 = room; 1 = over the budget; 2 = the floor / volume full (FZ_FULL: no retry this boot); 3 = Z:\ does not open (FZ_OFF); flavour: all
+- `static __attribute__((unused, noinline, noclone)) u32 fz_mok(const char *leaf)` — `src/fsx.c:474`; and the file is the PINNED one from here on, marked used now. 1 = go on (the path is fz_dirp(leaf)); flavour: all
+- <code>static __attribute__((unused, noinline, noclone)) u32 fz_mbegin(const char *leaf, u32 bytes, u32 grow)</code> — `src/fsx.c:485`; whole budget (the others leave); a file larger than the budget, or a volume that is full, is refused.; flavour: all
+- `static __attribute__((unused)) void *fz_wbegin(const char *leaf, u32 est, u32 *why)` — `src/fsx.c:494`; 5 Halo's slots were missing (the mod's files are gone, Z: stays off: counted as a yield); flavour: all
+- <code>static __attribute__((unused)) u32 fz_wend(void *h, const char *leaf, u32 ok, u32 bytes)</code> — `src/fsx.c:513`; bytes = the file size. Closes h. 1 = the cache file is in place.; flavour: all
+- `static void fx_ini_clean(u8 *b, u32 n)` — `src/fsx.c:530`; or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap); flavour: all
+- `u32 fx_ini_load(u8 *buf, u32 cap)` — `src/fsx.c:552`; ; flavour: (defined(PLAYTEST) || defined(TELEM))
+- `static u32 fx_ini_load0(u8 *buf, u32 cap) #else u32 fx_ini_load(u8 *buf, u32 cap) #endif` — `src/fsx.c:553`; ; flavour: (defined(PLAYTEST) || defined(TELEM))
+- `u32 fx_ini_save(u8 *buf, u32 len)` — `src/fsx.c:577`; 1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again); flavour: all
+- `static void fx_log_mark(u8 *mk, const char *txt, u32 dbg, u32 seq)` — `src/fsx.c:614`; 2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.; flavour: (defined(FX_DEV))
+- `static u32 fx_slot_write(void *h, u32 slot, u8 *buf, u32 len, u32 size, u32 seq, u32 dbg)` — `src/fsx.c:623`; ; flavour: (defined(FX_DEV))
+- `u32 fx_log_write(const char *path, u8 *buf, u32 len, u32 size, u32 eip)` — `src/fsx.c:642`; ; flavour: all
 - `static void scis_write(uint32_t n, const int32_t (*rects)[4])` — `src/hal/scis.c:21`; ; flavour: all
 - `PBJ_GR void pbj_gen_flush(void)` — `src/occ_pbj.c:116`; ; flavour: all
 - `SE_NI u32 se_readable(u32 a, u32 n)` — `src/seam.c:1550`; Bulk headers only: reject wraparound and check EVERY page of an array before traversing it, including holes between its ends.; flavour: all
-- `void seam_bsp_loaded(void)` — `src/seam.c:2014`; ; flavour: all
+- `void seam_bsp_loaded(void)` — `src/seam.c:2016`; ; flavour: all
 - `void seam_ctr_read(void)` — `src/seam_ctr.c:412`; the whole target at once (exported for the tests; nothing pending afterwards); flavour: all
 - `void seam_ini(const u8 *b)` — `src/seam_hyb.c:638`; Kept outside the geometric edge algorithm; ini_save writes only geaa_debug.; flavour: (defined(PLAYTEST))
 - `SE_NI void sem_pfree(struct sem_part *p)` — `src/seam_model.c:499`; p's table is invalid (a rebuild, a failed stream): the chunk, the disk copy, its place in a file being written; flavour: all
-- `static struct sem_part *sem_wpart(void)` — `src/seam_model_cache.c:59`; of another map generation is closed at the next use: sem_reset makes no file call; flavour: all
-- <code>SE_NI u32 sem_wbegin(const char *leaf, u32 bytes, u32 grow)</code> — `src/seam_model_cache.c:99`; room for this map's file growing by grow to bytes: the D:\\aa budget (other maps' files leave, oldest first) and the free-space floor; flavour: all
-- `SE_NI void sem_load(void)` — `src/seam_model_cache.c:214`; the header and the directory chain: every saved table becomes a part record in state 4 (an empty one: state 1); flavour: all
-- `static s32 ss_open(u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr)` — `src/shotfs.c:59`; ss_p (length n) opened with the given access / disposition / options; flavour: all
-- `static u32 ss_del_item(u32 k, u32 n)` — `src/shotfs.c:192`; delete item n of store k (a shot with its occ dump, or a snapshot folder with its files). 1 = gone; flavour: all
-- `static u32 ss_pick(u32 k)` — `src/shotfs.c:246`; the next free number of store k (bits checked, FILE_CREATE is the authority); 10000 = none; flavour: all
+- `static struct sem_part *sem_wpart(void)` — `src/seam_model_cache.c:61`; of another map generation is closed at the next use: sem_reset makes no file call; flavour: all
+- `SE_NI void sem_load(void)` — `src/seam_model_cache.c:173`; the header and the directory chain: every saved table becomes a part record in state 4 (an empty one: state 1); flavour: all
+- `static s32 ss_open(u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr)` — `src/shotfs.c:64`; ss_p (length n) opened with the given access / disposition / options; flavour: all
+- `static u32 ss_del_item(u32 k, u32 n)` — `src/shotfs.c:197`; delete item n of store k (a shot with its occ dump, or a snapshot folder with its files). 1 = gone; flavour: all
+- `static u32 ss_pick(u32 k)` — `src/shotfs.c:251`; the next free number of store k (bits checked, FILE_CREATE is the authority); 10000 = none; flavour: all
 ## math
 
 - `static u32 bu_copy(const struct gsurf *rt, u32 rw, u32 rh, u32 pitch, u32 x, u32 y, u32 va, u32 sp)` — `src/dev/burst.c:186`; one crop copy: src view (texture) region rw x rh, crop at (x, y) -> ring block va; span id sp; 1 = done; flavour: ((defined(TELEM))) && (all)
@@ -223,7 +227,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_AI float se_dot3(const float *a, const float *b)` — `src/seam.c:443`; ; flavour: all
 - `SE_HOT SE_NI u32 se_projx(const struct se_fr *f, const float *p, struct se_mc *v, u32 id, u32 fs8)` — `src/seam.c:953`; line guard fails (w >= 0.05, |x|, |y| <= 4 w, zlo <= z <= w: the pulled depth stays in range; NaN fails); flavour: all
 - `SE_NI void se_span(u32 k, u32 end)` — `src/seam.c:1322`; ; flavour: (defined(TELEM))
-- `void seam_frame(void)` — `src/seam.c:2406`; telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling; flavour: (defined(TELEM))
+- `void seam_frame(void)` — `src/seam.c:2408`; telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling; flavour: (defined(TELEM))
 - `SE_NI u32 sc_reproject(float *rect)` — `src/seam_ctr.c:217`; A ray behind the source camera is neutral; translation/disocclusion cannot be recovered.; flavour: (defined(SC_FRESH))
 - `SE_NI void sc_vrow(u32 r)` — `src/seam_ctr.c:281`; L0 row r from the ring (rows r - 1 .. r + 1, clamped): the vertical 3 and hi - lo; flavour: all
 - `SE_NI void sc_begin(void)` — `src/seam_ctr.c:475`; seam_frame_begin: the world rows' norms for the projection, then the poll; flavour: all
@@ -236,14 +240,14 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_NI u32 sep_edge(u32 e, float *A, float *B, float *n1, float *n2)` — `src/seam_p2.c:55`; edge e: its ends, its two faces' normals (the quad centres' directions), crease flag; flavour: ((defined(TELEM))) && (all)
 - `SE_NI void sep_frame(void)` — `src/seam_p2.c:152`; seam_frame, after gspan_frame: the probe span of two frames ago; flavour: ((defined(TELEM))) && (all)
 - `SE_HOT SE_NI u32 sems_projx(const struct se_fr *f, const u8 *vd, u32 id, struct se_mc *mc, u32 key, u32 stamp)` — `src/seam_skin.c:258`; the axis, the bias class); the memo entry and the outcode as se_projx; flavour: all
-- `static u32 ss_space_ok(u32 k, u32 need, u32 floor)` — `src/shotfs.c:180`; free bytes on the volume of store k >= need + floor? A failing query counts as yes (the checked writes decide).; flavour: all
+- `static u32 ss_space_ok(u32 k, u32 need, u32 floor)` — `src/shotfs.c:185`; free bytes on the volume of store k >= need + floor? A failing query counts as yes (the checked writes decide).; flavour: all
 - `NMX_GR static u32 nmx_full(const u8 *o, u32 n)` — `src/tick.c:61`; full output checksum: bounds + every node matrix; flavour: all
 ## packing
 
 - `static inline void t0d_xf1(const float *w, u32 *wp)` — `src/dev/t0d.c:476`; CPU-transform cost (B5 option 2): this window's occluder set to XYZRHW with the §4.2 depth encoding; flavour: ((defined(TELEM))) && (all)
 - `static u32 tl_crc_upd(u32 c, const u8 *p, u32 n) /* CRC-32 (zlib), c starts at 0 */` — `src/dev/telem.c:510`; ; flavour: ((defined(TELEM))) && ((defined(TELEM)))
 - `static u32 tl_crc(const u8 *p, u32 n)` — `src/dev/telem.c:1150`; ; flavour: ((defined(TELEM))) && ((defined(TELEM)) && (defined(FLIGHTREC)))
-- `static u32 fx_crc(const u8 *p, u32 n)` — `src/fsx.c:70`; ; flavour: all
+- `static u32 fx_crc(const u8 *p, u32 n)` — `src/fsx.c:85`; ; flavour: all
 - `static u32 mm_pack(struct mm_batch *bt, u32 n, u32 units, u32 place)` — `src/gpu_arena.c:429`; next-fit rounds in item order -> rounds used (MM_RMAXC + 1 = more than the cap); with place: rounds / scratch / slots written; flavour: all
 - `GO_GR static void gown_scan(u32 region, u32 p, u32 end)` — `src/gpu_own.c:472`; as a replay and the scan goes on after it; anything else that is not a method packet is a violation and stops the scan; flavour: (defined(TELEM))
 - `int push_packet(u32 m, const u32 *data, u32 c)` — `src/gpu_push.c:68`; ; flavour: all
@@ -256,7 +260,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_AI s32 semh_q(float x, float k)` — `src/seam_hyb.c:57`; the quantisers (shared with probe, seam_p2.c): round to nearest, NORMPACKED3 = 11 / 11 / 10 bits signed; flavour: all
 - `SE_NI s32 sem_node(const u8 *v)` — `src/seam_model.c:667`; skinned, even when it would look nearly rigid. Weight encoding is SHORTN.; flavour: all
 - `SE_HOT SE_NI void sem_lpack(u32 ns)` — `src/seam_model.c:1828`; ; flavour: all
-- `SE_NI u32 sem_hash(const struct sem_rec *r, u32 *out)` — `src/seam_model_cache.c:130`; ; flavour: all
+- `SE_NI u32 sem_hash(const struct sem_rec *r, u32 *out)` — `src/seam_model_cache.c:86`; ; flavour: all
 - `NMX_GR static int nmx_fp(const u8 *o, u32 hdr, u32 *f1, u32 *f2)` — `src/tick.c:68`; the inputs (object words + the parent's node matrix) -> two 32-bit hashes; 0 = parent not resolvable; flavour: all
 ## pokes / telemetry
 
@@ -336,7 +340,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static void fr_scope_end(u32 *id)` — `src/fr_state.c:28`; ; flavour: (defined(FLIGHTREC))
 - `static inline u32 fr_lock(void)` — `src/helpers.h:16`; ; flavour: (!defined(H720_HELPERS_H)) && (defined(FLIGHTREC) || defined(TELEM) || defined(PLAYTEST))
 - `static inline void fr_unlock(u32 f)` — `src/helpers.h:17`; ; flavour: (!defined(H720_HELPERS_H)) && (defined(FLIGHTREC) || defined(TELEM) || defined(PLAYTEST))
-- `void ss_poll(void)` — `src/shotfs.c:326`; hw.py `shots prune keep=N`: poke ss_prune_keep = N; the console deletes the oldest shots down to N, a few per Present; flavour: (defined(TELEM))
+- `void ss_poll(void)` — `src/shotfs.c:331`; hw.py `shots prune keep=N`: poke ss_prune_keep = N; the console deletes the oldest shots down to N, a few per Present; flavour: (defined(TELEM))
 ## string
 
 - `static u32 bu_name(char c, u32 i) /* bu_path = "burst\NNNN\cII.raw" */` — `src/dev/burst.c:320`; ; flavour: ((defined(TELEM))) && (all)
@@ -354,10 +358,10 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_NI void sem_cbuild(struct sem_part *p, const u8 *vd)` — `src/seam_model.c:868`; a new rigid table's cluster records (their nf / ne / nc are set): the sphere and the cone (see struct sem_c); flavour: all
 - `SE_NI u32 sem_build(struct sem_part *p, const struct sem_rec *r)` — `src/seam_model.c:907`; so the plane front sign is +1, independent of the part's strip winding.; flavour: all
 - `SE_AI u32 sem_ccls(const struct sem_c *c, const float *cam, const float *sp, float q, float mu, float *s)` — `src/seam_model.c:1986`; (struct sem_c; mu widens the sphere: true for every eye within mu of cam); s = the sphere (the frustum test's); flavour: all
-- `SE_NI void sem_name(char *leaf)` — `src/seam_model_cache.c:76`; ; flavour: all
-- `SE_NI u32 sem_stream(struct sem_part *p)` — `src/seam_model_cache.c:335`; frame's budget, a full set of slots or the pool leaves it on disk (tried again later).; flavour: all
+- `SE_NI void sem_name(char *leaf)` — `src/seam_model_cache.c:63`; ; flavour: all
+- `SE_NI u32 sem_stream(struct sem_part *p)` — `src/seam_model_cache.c:294`; frame's budget, a full set of slots or the pool leaves it on disk (tried again later).; flavour: all
 - `FA_CO u32 sem_pfpart(const u8 *part, const u8 *sh, u32 cl, const float *sc)` — `src/seam_pf.c:70`; one part of a candidate: 0 nothing to do, 1 built / streaming, 2 refused (budget / pool: stop); flavour: all
-- `static u32 ss_cat(u32 k, const char *s)` — `src/shotfs.c:51`; Keep the implicit ss_p argument: str_cat's extra destination argument grows release .; flavour: all
+- `static u32 ss_cat(u32 k, const char *s)` — `src/shotfs.c:56`; Keep the implicit ss_p argument: str_cat's extra destination argument grows release .; flavour: all
 - `static inline int32_t stk_vtype_stride(uint32_t t)` — `src/stock/stock.h:99`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
 ## subsystem helpers
 
@@ -860,16 +864,16 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_NI u32 se_dkey(u32 *id, u32 *bsp)` — `src/seam.c:1761`; ; flavour: all
 - `SE_NI u32 *se_dptr(struct se_set *s, u32 i)` — `src/seam.c:1795`; ; flavour: all
 - `SE_NI void se_migrate(void)` — `src/seam.c:1815`; Once per boot, delete v3 only: a blanket .sm wipe on each boot would also discard every useful v4 revisit.; flavour: all
-- `SE_NI u32 se_cmiss(u32 why)` — `src/seam.c:1830`; ; flavour: all
-- `SE_NI u32 se_cload(struct se_set *s, const u32 *key)` — `src/seam.c:1832`; Failed reads leave s EMPTY, including on a late checksum failure. No fence is needed for memory never drawn.; flavour: all
-- `SE_NI void se_wend(u32 ok)` — `src/seam.c:1927`; ; flavour: all
-- `SE_NI void se_wstep(void)` — `src/seam.c:1936`; Retirement cancels by serial; cleanup waits for usable Z: (no precache / off / corrupt flag). No retired source pages are kept.; flavour: all
-- `SE_AI void se_key(u32 *key)` — `src/seam.c:1995`; without D3D / push-buffer calls. A drawn set stays in se_old; only seam_post may arm / poll its fence.; flavour: all
-- `SE_AI u32 se_same(const struct se_set *s, const u32 *key)` — `src/seam.c:1999`; ; flavour: all
-- `SE_NI u32 se_retire(struct se_set *s)` — `src/seam.c:2003`; ; flavour: all
-- `SE_NI void se_swstep(struct se_set *s, const struct se_fr *f)` — `src/seam.c:2042`; ; flavour: all
-- `void seam_frame_begin(void)` — `src/seam.c:2117`; occ_frame (every window, before BSP1, culler on): window 0 outside the mirror pass: Halo's window-begin rows (mirror); flavour: all
-- `void seam_post(u32 W, u32 H, u32 gcal, u32 vis)` — `src/seam.c:2141`; asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout); flavour: all
+- `SE_NI u32 se_cmiss(u32 why)` — `src/seam.c:1832`; ; flavour: all
+- `SE_NI u32 se_cload(struct se_set *s, const u32 *key)` — `src/seam.c:1834`; Failed reads leave s EMPTY, including on a late checksum failure. No fence is needed for memory never drawn.; flavour: all
+- `SE_NI void se_wend(u32 ok)` — `src/seam.c:1929`; ; flavour: all
+- `SE_NI void se_wstep(void)` — `src/seam.c:1938`; Retirement cancels by serial; cleanup waits for usable Z: (no precache / off / corrupt flag). No retired source pages are kept.; flavour: all
+- `SE_AI void se_key(u32 *key)` — `src/seam.c:1997`; without D3D / push-buffer calls. A drawn set stays in se_old; only seam_post may arm / poll its fence.; flavour: all
+- `SE_AI u32 se_same(const struct se_set *s, const u32 *key)` — `src/seam.c:2001`; ; flavour: all
+- `SE_NI u32 se_retire(struct se_set *s)` — `src/seam.c:2005`; ; flavour: all
+- `SE_NI void se_swstep(struct se_set *s, const struct se_fr *f)` — `src/seam.c:2044`; ; flavour: all
+- `void seam_frame_begin(void)` — `src/seam.c:2119`; occ_frame (every window, before BSP1, culler on): window 0 outside the mirror pass: Halo's window-begin rows (mirror); flavour: all
+- `void seam_post(u32 W, u32 H, u32 gcal, u32 vis)` — `src/seam.c:2143`; asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout); flavour: all
 - `SE_NI u32 sc_gmode(void)` — `src/seam_ctr.c:118`; ; flavour: (defined(TELEM))
 - `SE_NI void sc_pad(void)` — `src/seam_ctr.c:120`; ; flavour: (defined(TELEM))
 - `SE_NI u32 sc_full(void)` — `src/seam_ctr.c:169`; ; flavour: all
@@ -1044,20 +1048,17 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_NI void sem_vbprobe(void)` — `src/seam_model.c:2280`; ; flavour: (defined(TELEM))
 - `SEMK_CO void sem_psched(const struct se_fr *f, u8 *ord)` — `src/seam_model.c:2309`; ; flavour: all
 - `SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)` — `src/seam_model.c:2341`; (seam_skin.c); first-person records (either kind) with their own rows. The program switches only between kinds.; flavour: all
-- `static void sem_wbad(const struct sem_part *p)` — `src/seam_model_cache.c:60`; ; flavour: all
-- `SE_NI u32 sem_age(const char *leaf, u32 touch)` — `src/seam_model_cache.c:62`; ; flavour: all
-- `SE_NI u32 sem_path(const char *leaf)` — `src/seam_model_cache.c:72`; ; flavour: all
-- `SE_NI u32 sem_scan_cb(const u8 *e, void *ctx)` — `src/seam_model_cache.c:87`; ; flavour: all
-- `SE_NI void sem_rclose(void)` — `src/seam_model_cache.c:116`; ; flavour: all
-- `SE_NI void sem_wend(u32 ok)` — `src/seam_model_cache.c:117`; ; flavour: all
-- `SE_NI u32 sem_pb(const struct sem_part *p)` — `src/seam_model_cache.c:143`; a part's payload bytes (0: an empty table); flavour: all
-- `SE_NI u32 sem_verify(const struct sem_part *p)` — `src/seam_model_cache.c:146`; is in range, every float sane. 1 = usable.; flavour: all
-- `SE_NI void *sem_ropen(u32 create)` — `src/seam_model_cache.c:196`; ; flavour: all
-- `SE_AI u32 sem_hok(const struct sem_dh *h)` — `src/seam_model_cache.c:208`; ; flavour: all
-- `SE_NI u32 sem_arun(struct sem_ar *s)` — `src/seam_model_cache.c:282`; rebuilt from the mesh.; flavour: all
-- `SE_NI void sem_aus(u32 t0)` — `src/seam_model_cache.c:312`; ; flavour: all
-- `SE_NI void sem_apoll(void)` — `src/seam_model_cache.c:319`; every frame: the reads that completed; a slot whose part is gone (a map change) is free once its read is; flavour: all
-- `SE_NI void sem_wstep(void)` — `src/seam_model_cache.c:349`; ; flavour: all
+- `static void sem_wbad(const struct sem_part *p)` — `src/seam_model_cache.c:62`; ; flavour: all
+- `SE_NI void sem_rclose(void)` — `src/seam_model_cache.c:71`; ; flavour: all
+- `SE_NI void sem_wend(u32 ok)` — `src/seam_model_cache.c:72`; ; flavour: all
+- `SE_NI u32 sem_pb(const struct sem_part *p)` — `src/seam_model_cache.c:99`; a part's payload bytes (0: an empty table); flavour: all
+- `SE_NI u32 sem_verify(const struct sem_part *p)` — `src/seam_model_cache.c:102`; is in range, every float sane. 1 = usable.; flavour: all
+- `SE_NI void *sem_ropen(u32 create)` — `src/seam_model_cache.c:152`; ; flavour: all
+- `SE_AI u32 sem_hok(const struct sem_dh *h)` — `src/seam_model_cache.c:167`; ; flavour: all
+- `SE_NI u32 sem_arun(struct sem_ar *s)` — `src/seam_model_cache.c:241`; rebuilt from the mesh.; flavour: all
+- `SE_NI void sem_aus(u32 t0)` — `src/seam_model_cache.c:271`; ; flavour: all
+- `SE_NI void sem_apoll(void)` — `src/seam_model_cache.c:278`; every frame: the reads that completed; a slot whose part is gone (a map change) is free once its read is; flavour: all
+- `SE_NI void sem_wstep(void)` — `src/seam_model_cache.c:308`; ; flavour: all
 - `SE_AI void sep_s4(s16 *o, const float *p, u32 w)` — `src/seam_p2.c:64`; ; flavour: ((defined(TELEM))) && (all)
 - `SE_NI void sep_fill(u32 var)` — `src/seam_p2.c:65`; ; flavour: ((defined(TELEM))) && (all)
 - `SE_NI void sep_draws(const struct se_fr *f, u32 v)` — `src/seam_p2.c:84`; one measured frame of variant v: the constants and the draws (the CPU cycles of this are the submit cost); flavour: ((defined(TELEM))) && (all)
@@ -1112,27 +1113,27 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static u32 shb_put(u32 n, const char *s)` — `src/shd_batch.c:379`; ; flavour: (defined(OWNERTEST))
 - `static u32 shb_putd(u32 n, u32 v)` — `src/shd_batch.c:380`; ; flavour: (defined(OWNERTEST))
 - `DEV_GR u32 shb_tick(u32 *abs)` — `src/shd_batch.c:389`; ; flavour: (defined(OWNERTEST))
-- `static u32 ss_dec4(u32 k, u32 n)` — `src/shotfs.c:52`; ; flavour: all
-- `static void ss_close(void *h)` — `src/shotfs.c:60`; ; flavour: all
-- `void ss_unlink(void *h)` — `src/shotfs.c:61`; ; flavour: all
-- `static u32 ss_rm(u32 n, u32 isdir)` — `src/shotfs.c:63`; ss_p: delete it. 0 = gone (deleted or never there), 1 = could not be deleted (open elsewhere, folder not empty); flavour: all
-- `static u32 ss_bit(const u8 *m, u32 n)` — `src/shotfs.c:66`; the bitmaps; flavour: all
-- `static void ss_set(u8 *m, u32 n, u32 v)` — `src/shotfs.c:67`; ; flavour: all
-- `static u32 ss_used(u32 k, u32 n)` — `src/shotfs.c:68`; ; flavour: all
-- `void ss_boot(void)` — `src/shotfs.c:79`; ; flavour: all
-- `static u32 ss_gap(u32 k, u32 *next, u32 *oldest)` — `src/shotfs.c:83`; used number after it (= the oldest); flavour: all
-- `static u32 ss_num(const char *s, u32 n) /* n decimal digits -> value, or 10000 if one is not a digit */` — `src/shotfs.c:98`; ; flavour: all
-- `static u32 ss_pfx(const char *s, u32 nl, const char *p, u32 pl) /* the name starts with p (case-insensitive: the names are letters, digits, . _) */` — `src/shotfs.c:104`; ; flavour: all
-- `static void ss_account(u32 k)` — `src/shotfs.c:111`; ; flavour: all
-- `static u32 ss_scan(u32 k, u8 *buf, u32 blen)` — `src/shotfs.c:114`; the scan (see the header); buf / blen: the asm side's staging buffer. Returns 1 when the store is usable.; flavour: all
-- `u32 ss_space(u32 need, u32 floor)` — `src/shotfs.c:189`; ; flavour: all
-- `static u32 ss_del_oldest(u32 k, u32 *pos)` — `src/shotfs.c:217`; delete the oldest deletable item at or after *pos on the circle (crash folders are never candidates); 1 = deleted; flavour: all
-- `static u32 ss_room(u32 k, u32 need)` — `src/shotfs.c:231`; make room for one more item: 0 = ok, 1 = no free space, 2 = at the limit. need = bytes the item will use.; flavour: all
-- `static void ss_fail(u32 k, u32 why)` — `src/shotfs.c:253`; ; flavour: all
-- `void *ss_shot_begin(u8 *buf, u32 need)` — `src/shotfs.c:257`; a handle on D:\screenshots\shotNNNN.tmp (write + delete access) for a shot of 'need' bytes (+ its occ dump), or 0 with ss_err; flavour: all
-- `u32 ss_shot_end(void *h, u32 fail)` — `src/shotfs.c:277`; rename the .tmp of the number ss_cur to .bmp (fail = 0) or delete it; closes h. Returns ss_cur + 1 on success, 0 on failure.; flavour: all
-- `void ss_occ_note(u32 ok)` — `src/shotfs.c:291`; the occ dump of the shot just written was created (ok) or deleted again by the asm side (not ok); flavour: all
-- `u32 ss_bug_new(u8 *buf, u32 blen, u32 crash, u32 need)` — `src/shotfs.c:300`; room (limit, free space for 'need' bytes: oldest snapshots are deleted, crash folders never); a crash folder only needs a name.; flavour: all
+- `static u32 ss_dec4(u32 k, u32 n)` — `src/shotfs.c:57`; ; flavour: all
+- `static void ss_close(void *h)` — `src/shotfs.c:65`; ; flavour: all
+- `void ss_unlink(void *h)` — `src/shotfs.c:66`; ; flavour: all
+- `static u32 ss_rm(u32 n, u32 isdir)` — `src/shotfs.c:68`; ss_p: delete it. 0 = gone (deleted or never there), 1 = could not be deleted (open elsewhere, folder not empty); flavour: all
+- `static u32 ss_bit(const u8 *m, u32 n)` — `src/shotfs.c:71`; the bitmaps; flavour: all
+- `static void ss_set(u8 *m, u32 n, u32 v)` — `src/shotfs.c:72`; ; flavour: all
+- `static u32 ss_used(u32 k, u32 n)` — `src/shotfs.c:73`; ; flavour: all
+- `void ss_boot(void)` — `src/shotfs.c:84`; ; flavour: all
+- `static u32 ss_gap(u32 k, u32 *next, u32 *oldest)` — `src/shotfs.c:88`; used number after it (= the oldest); flavour: all
+- `static u32 ss_num(const char *s, u32 n) /* n decimal digits -> value, or 10000 if one is not a digit */` — `src/shotfs.c:103`; ; flavour: all
+- `static u32 ss_pfx(const char *s, u32 nl, const char *p, u32 pl) /* the name starts with p (case-insensitive: the names are letters, digits, . _) */` — `src/shotfs.c:109`; ; flavour: all
+- `static void ss_account(u32 k)` — `src/shotfs.c:116`; ; flavour: all
+- `static u32 ss_scan(u32 k, u8 *buf, u32 blen)` — `src/shotfs.c:119`; the scan (see the header); buf / blen: the asm side's staging buffer. Returns 1 when the store is usable.; flavour: all
+- `u32 ss_space(u32 need, u32 floor)` — `src/shotfs.c:194`; ; flavour: all
+- `static u32 ss_del_oldest(u32 k, u32 *pos)` — `src/shotfs.c:222`; delete the oldest deletable item at or after *pos on the circle (crash folders are never candidates); 1 = deleted; flavour: all
+- `static u32 ss_room(u32 k, u32 need)` — `src/shotfs.c:236`; make room for one more item: 0 = ok, 1 = no free space, 2 = at the limit. need = bytes the item will use.; flavour: all
+- `static void ss_fail(u32 k, u32 why)` — `src/shotfs.c:258`; ; flavour: all
+- `void *ss_shot_begin(u8 *buf, u32 need)` — `src/shotfs.c:262`; a handle on D:\screenshots\shotNNNN.tmp (write + delete access) for a shot of 'need' bytes (+ its occ dump), or 0 with ss_err; flavour: all
+- `u32 ss_shot_end(void *h, u32 fail)` — `src/shotfs.c:282`; rename the .tmp of the number ss_cur to .bmp (fail = 0) or delete it; closes h. Returns ss_cur + 1 on success, 0 on failure.; flavour: all
+- `void ss_occ_note(u32 ok)` — `src/shotfs.c:296`; the occ dump of the shot just written was created (ok) or deleted again by the asm side (not ok); flavour: all
+- `u32 ss_bug_new(u8 *buf, u32 blen, u32 crash, u32 need)` — `src/shotfs.c:305`; room (limit, free space for 'need' bytes: oldest snapshots are deleted, crash folders never); a crash folder only needs a name.; flavour: all
 - `static inline stock_ptr_t stk_ptr(uint32_t va)` — `src/stock/stock.h:14`; ; flavour: (!defined(H720_STOCK_H))
 - `static inline stock_ptr_t stk_off(stock_ptr_t p, uint32_t off)` — `src/stock/stock.h:15`; ; flavour: (!defined(H720_STOCK_H))
 - `static inline uint32_t stk_rd32(stock_ptr_t p)` — `src/stock/stock.h:69`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
@@ -1193,7 +1194,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static inline u32 rdtsc32(void)` — `src/helpers.h:6`; ; flavour: (!defined(H720_HELPERS_H))
 - `static inline __attribute__((always_inline)) u32 rt_tsc(void)` — `src/helpers.h:99`; ; flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM))
 - `SE_NI u32 se_tsc(void)` — `src/seam.c:853`; Keep the build-cap clock patchable independently of inline stats clocks (emu_gpu).; flavour: all
-- `SE_NI float se_nsq(const float *r)` — `src/seam.c:2114`; ; flavour: all
+- `SE_NI float se_nsq(const float *r)` — `src/seam.c:2116`; ; flavour: all
 - `SE_NI u32 semh_ns(float x)` — `src/seam_hyb.c:60`; ; flavour: all
 - `static u32 shb_tsc(void)` — `src/shd_batch.c:97`; ; flavour: (defined(TELEM))
 
@@ -1205,47 +1206,46 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - identical small body hash 8c499f955c32: `minf` (src/hal/fmath.h:6), `sc_min` (src/seam_ctr.c:254)
 - normalized name stem : `fabsf_` (src/occ.c:154), `c36_hook` (src/seam_model.c:293)
 - normalized name stem acc: `nm_acc` (src/dev/telem.c:1546), `tu_acc` (src/dev/telem.c:1560)
-- normalized name stem account: `m64_account` (src/dev/mem64.c:122), `ss_account` (src/shotfs.c:111)
-- normalized name stem age: `cv_age` (src/dev/cv0.c:230), `sem_age` (src/seam_model_cache.c:62)
+- normalized name stem account: `m64_account` (src/dev/mem64.c:122), `ss_account` (src/shotfs.c:116)
 - normalized name stem alloc: `hy_alloc` (src/dev/occ_hyb.c:256), `dch_alloc` (src/occ_scenery.c:396), `sem_alloc` (src/seam_model.c:472), `tkd_alloc` (src/tick.c:129)
 - normalized name stem arm: `bu_arm` (src/dev/burst.c:150), `hg_arm` (src/dev/hang.c:133)
 - normalized name stem bc: `b8_bc` (src/occ_tests.c:78), `sc_bc` (src/seam_ctr.c:344)
 - normalized name stem begin: `gown_begin` (src/gpu_own.c:130), `push_begin` (src/gpu_push.c:44), `gspan_begin` (src/gpu_span.c:55), `dev_begin` (src/helpers.h:30), `ip_begin` (src/interp.c:365), `sc_begin` (src/seam_ctr.c:475), `seh_begin` (src/seam_model.c:2210)
 - normalized name stem bind: `arena_bind` (src/gpu_arena.c:582), `rt_bind` (src/hal/rt.c:43)
-- normalized name stem boot: `hg_boot` (src/dev/hang.c:146), `m64_boot` (src/dev/mem64.c:352), `ss_boot` (src/shotfs.c:79)
+- normalized name stem boot: `hg_boot` (src/dev/hang.c:146), `m64_boot` (src/dev/mem64.c:352), `ss_boot` (src/shotfs.c:84)
 - normalized name stem box: `range_box` (src/occ_level.c:239), `box8` (src/occ_tests.c:91), `sdb_box` (src/seam_hyb.c:614)
 - normalized name stem build: `mm_build` (src/gpu_arena.c:334), `sc_build` (src/seam_ctr.c:371), `semh_build` (src/seam_hyb.c:166), `semk_build` (src/seam_hyb.c:352), `sem_build` (src/seam_model.c:907), `sems_build` (src/seam_skin.c:106)
 - normalized name stem bump: `gown_bump` (src/gpu_own.c:123), `seh_bump` (src/seam_model.c:2220)
 - normalized name stem cams: `ip_cams` (src/interp.c:334), `tkg_cams` (src/tick.c:183)
-- normalized name stem cat: `str_cat` (src/helpers.h:137), `ss_cat` (src/shotfs.c:51)
+- normalized name stem cat: `str_cat` (src/helpers.h:137), `ss_cat` (src/shotfs.c:56)
 - normalized name stem check: `prof_check` (src/dev/prof.c:88), `t163_check` (src/dev/trap163.c:98), `mm_check` (src/gpu_arena.c:376)
 - normalized name stem clamp: `pj_clamp2` (src/hal/proj.c:57), `rt_clamp` (src/hal/rt.c:31)
 - normalized name stem clear: `cv_clear` (src/dev/cv0.c:311), `t0d_clear` (src/dev/t0d.c:542), `fa_clear` (src/fa.c:216), `gown_clear` (src/gpu_own.c:263), `b42_clear` (src/gpu_own.c:303), `sh_clear` (src/occ_scenery.c:44)
 - normalized name stem clip: `pj_clip` (src/hal/proj_tri.c:6), `raster_clip` (src/occ_draw.c:61)
-- normalized name stem close: `t0d_close` (src/dev/t0d.c:293), `fx_close` (src/fsx.c:159), `ar_close` (src/gpu_arena.c:554), `ss_close` (src/shotfs.c:60)
+- normalized name stem close: `t0d_close` (src/dev/t0d.c:293), `fx_close` (src/fsx.c:174), `ar_close` (src/gpu_arena.c:554), `ss_close` (src/shotfs.c:65)
 - normalized name stem cls: `m64_cls` (src/dev/mem64.c:153), `semh_cls` (src/seam_hyb.c:94)
 - normalized name stem collect: `hyb_collect` (src/dev/occ_hyb.c:540), `t0d_collect` (src/dev/t0d.c:275)
 - normalized name stem copy: `bu_copy` (src/dev/burst.c:186), `tl_copy` (src/dev/telem.c:221), `ip_copy` (src/interp.c:104), `range_copy` (src/occ_level.c:78), `sc_copy1` (src/seam_ctr.c:295), `sc_copy` (src/seam_ctr.c:337)
 - normalized name stem count: `t163_count` (src/dev/trap163.c:66), `scis_count` (src/hal/scis.c:19)
-- normalized name stem crc: `tl_crc` (src/dev/telem.c:1150), `fx_crc` (src/fsx.c:70)
+- normalized name stem crc: `tl_crc` (src/dev/telem.c:1150), `fx_crc` (src/fsx.c:85)
 - normalized name stem cut: `t0d_cut` (src/dev/t0d.c:181), `semh_cut` (src/seam_hyb.c:277)
-- normalized name stem dec: `bu_dec` (src/dev/burst.c:291), `ss_dec4` (src/shotfs.c:52)
+- normalized name stem dec: `bu_dec` (src/dev/burst.c:291), `ss_dec4` (src/shotfs.c:57)
 - normalized name stem dims: `rt_dims` (src/hal/rt.c:6), `sc_dims` (src/seam_ctr.c:269)
 - normalized name stem draw: `mm_draw` (src/gpu_arena.c:356), `gquad_draw` (src/gpu_quad.c:36), `occ_draw` (src/occ_draw.c:95), `se_draw` (src/seam.c:1316), `sc_draw` (src/seam_ctr.c:550), `semk_draw` (src/seam_hyb.c:429), `sem_draw` (src/seam_model.c:2341), `sems_draw` (src/seam_skin.c:435)
-- normalized name stem drop: `fz_drop` (src/fsx.c:289), `semh_drop` (src/seam_hyb.c:65)
+- normalized name stem drop: `fz_drop` (src/fsx.c:305), `semh_drop` (src/seam_hyb.c:65)
 - normalized name stem edge: `se_edge` (src/seam.c:726), `sep_edge` (src/seam_p2.c:55)
 - normalized name stem el: `semh_el` (src/seam_hyb.c:62), `sem_el` (src/seam_model.c:427)
 - normalized name stem emit: `push_emit` (src/gpu_push.c:56), `semh_emit` (src/seam_hyb.c:96)
 - normalized name stem end: `bu_end` (src/dev/burst.c:142), `bg_end` (src/dev/hang.c:205), `gown_end` (src/gpu_own.c:145), `push_end` (src/gpu_push.c:59), `gspan_end` (src/gpu_span.c:56), `dev_end` (src/helpers.h:36), `ip_end` (src/interp.c:476), `sls_end` (src/seam_ls.c:77), `seh_end` (src/seam_model.c:2221)
 - normalized name stem enter: `cv_enter` (src/dev/cv0.c:98), `fr_enter` (src/dev/fr.c:19)
 - normalized name stem exact: `tri_exact` (src/occ_cull.c:82), `sems_exact` (src/seam_skin.c:326)
-- normalized name stem fail: `m64_fail` (src/dev/mem64.c:132), `ss_fail` (src/shotfs.c:253)
+- normalized name stem fail: `m64_fail` (src/dev/mem64.c:132), `ss_fail` (src/shotfs.c:258)
 - normalized name stem fence: `t0d_fence` (src/dev/t0d.c:249), `se_fence` (src/seam.c:580)
 - normalized name stem fill: `gocc_fill` (src/dev/gocc.c:261), `hs_fill` (src/dev/occ_hyb.c:106), `sep_fill` (src/seam_p2.c:65)
-- normalized name stem find: `fz_find` (src/fsx.c:288), `semh_find` (src/seam_hyb.c:232), `sem_find` (src/seam_model.c:1104)
+- normalized name stem find: `fz_find` (src/fsx.c:304), `semh_find` (src/seam_hyb.c:232), `sem_find` (src/seam_model.c:1104)
 - normalized name stem fopen: `tl_fopen` (src/dev/telem.c:611), `tl_fopen2` (src/dev/telem.c:612)
 - normalized name stem fp: `range_fp` (src/occ_level.c:150), `nmx_fp` (src/tick.c:68)
-- normalized name stem frame: `burst_frame` (src/dev/burst.c:471), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:318), `fr_frame` (src/dev/fr.c:67), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1445), `fa_frame` (src/fa.c:225), `gu_frame` (src/gov.c:691), `gf_frame` (src/gov.c:1118), `gov_frame` (src/gov.c:1145), `gov_frame` (src/gov.c:1487), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `dev_frame` (src/helpers.h:60), `occ_frame` (src/occ.c:210), `pt_frame` (src/playtest/playtest.c:20), `seam_frame` (src/seam.c:2406), `semh_frame` (src/seam_hyb.c:509), `sb_frame` (src/seam_model.c:1439), `rk_frame` (src/seam_model.c:1758), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:73)
+- normalized name stem frame: `burst_frame` (src/dev/burst.c:471), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:318), `fr_frame` (src/dev/fr.c:67), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1445), `fa_frame` (src/fa.c:225), `gu_frame` (src/gov.c:691), `gf_frame` (src/gov.c:1118), `gov_frame` (src/gov.c:1145), `gov_frame` (src/gov.c:1487), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `dev_frame` (src/helpers.h:60), `occ_frame` (src/occ.c:210), `pt_frame` (src/playtest/playtest.c:20), `seam_frame` (src/seam.c:2408), `semh_frame` (src/seam_hyb.c:509), `sb_frame` (src/seam_model.c:1439), `rk_frame` (src/seam_model.c:1758), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:73)
 - normalized name stem frame_read: `gocc_frame_read` (src/dev/gocc.c:79), `gocc_frame_read2` (src/dev/gocc.c:171)
 - normalized name stem free: `pbj_free` (src/occ_pbj.c:97), `se_free` (src/seam.c:536)
 - normalized name stem fsave: `tl_fsave` (src/dev/telem.c:1161), `sc_fsave` (src/seam_ctr.c:911)
@@ -1258,35 +1258,36 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem hist: `cv_hist` (src/dev/cv0.c:123), `t0d_hist` (src/dev/t0d.c:178)
 - normalized name stem idle: `gown_idle` (src/gpu_own.c:182), `shb_idle` (src/shd_batch.c:237)
 - normalized name stem ini: `hg_ini` (src/dev/hang.c:157), `seam_ini` (src/seam_hyb.c:638)
-- normalized name stem ini_load: `fx_ini_load` (src/fsx.c:493), `fx_ini_load0` (src/fsx.c:494)
-- normalized name stem init: `gocc_init` (src/dev/gocc.c:45), `fz_init` (src/fsx.c:360), `pbj_init` (src/occ_pbj.c:123)
+- normalized name stem ini_load: `fx_ini_load` (src/fsx.c:552), `fx_ini_load0` (src/fsx.c:553)
+- normalized name stem init: `gocc_init` (src/dev/gocc.c:45), `fz_init` (src/fsx.c:376), `pbj_init` (src/occ_pbj.c:123)
 - normalized name stem input: `tl_input0` (src/dev/telem.c:676), `telem_input` (src/dev/telem.c:702)
 - normalized name stem judge: `lr_judge` (src/gov.c:426), `gr_judge` (src/gov.c:662), `gf_judge` (src/gov.c:1090)
 - normalized name stem kbc: `m64_kbc` (src/dev/mem64.c:336), `telem_kbc` (src/dev/telem.c:1186)
-- normalized name stem key: `ea_key` (src/dev/ea_skin.c:75), `bg_key` (src/dev/hang.c:75), `vt_key` (src/occ_tests.c:18), `se_key` (src/seam.c:1995), `sls_key` (src/seam_ls.c:42)
+- normalized name stem key: `ea_key` (src/dev/ea_skin.c:75), `bg_key` (src/dev/hang.c:75), `vt_key` (src/occ_tests.c:18), `se_key` (src/seam.c:1997), `sls_key` (src/seam_ls.c:42)
 - normalized name stem kick: `gocc_kick` (src/dev/gocc.c:34), `push_kick` (src/gpu_push.c:94)
 - normalized name stem landed: `t0d_landed` (src/dev/t0d.c:259), `gown_landed` (src/gpu_own.c:166)
-- normalized name stem len: `fx_len` (src/fsx.c:68), `sem_len3` (src/seam_model.c:2093)
+- normalized name stem len: `fx_len` (src/fsx.c:83), `sem_len3` (src/seam_model.c:2093)
 - normalized name stem lines: `se_lines` (src/seam.c:1350), `sc_lines` (src/seam_ctr.c:1031)
-- normalized name stem load: `fr_load` (src/dev/fr.c:258), `t163_load` (src/dev/trap163.c:124), `sem_load` (src/seam_model_cache.c:214)
+- normalized name stem load: `fr_load` (src/dev/fr.c:258), `t163_load` (src/dev/trap163.c:124), `sem_load` (src/seam_model_cache.c:173)
 - normalized name stem mark: `cv0_mark` (src/dev/cv0.c:246), `mm_mark` (src/gpu_arena.c:422), `gspan_mark` (src/gpu_span.c:46), `vt_mark` (src/occ_tests.c:27), `sls_mark` (src/seam_ls.c:63)
 - normalized name stem max: `b8_max` (src/occ_tests.c:85), `sc_max` (src/seam_ctr.c:255)
 - normalized name stem min: `gf_min` (src/gov.c:982), `b8_min` (src/occ_tests.c:79), `sc_min` (src/seam_ctr.c:254)
-- normalized name stem name: `bu_name` (src/dev/burst.c:320), `se_name` (src/seam.c:1773), `sem_name` (src/seam_model_cache.c:76)
+- normalized name stem name: `bu_name` (src/dev/burst.c:320), `se_name` (src/seam.c:1773), `sem_name` (src/seam_model_cache.c:63)
 - normalized name stem node: `ip_node` (src/interp.c:232), `semh_node` (src/seam_hyb.c:299), `sem_node` (src/seam_model.c:667)
 - normalized name stem nodes: `ip_nodes` (src/interp.c:82), `nmx_nodes` (src/tick.c:47)
+- normalized name stem note: `fx_note` (src/fsx.c:82), `fz_note` (src/fsx.c:428)
 - normalized name stem obj: `occ_obj` (src/occ_tests.c:124), `sb_obj` (src/seam_model.c:1566), `nmx_obj` (src/tick.c:28), `tkg_obj` (src/tick.c:139)
 - normalized name stem oc: `t0d_oc` (src/dev/t0d.c:345), `se_oc` (src/seam.c:966), `sem_oc` (src/seam_model.c:1838), `sems_oc` (src/seam_skin.c:279)
 - normalized name stem ok: `cv_ok` (src/dev/cv0.c:162), `pt_ok` (src/playtest/playtest.c:32)
-- normalized name stem open: `fx_open` (src/fsx.c:145), `ss_open` (src/shotfs.c:59)
+- normalized name stem open: `fx_open` (src/fsx.c:160), `ss_open` (src/shotfs.c:64)
 - normalized name stem p: `gr_p` (src/gov.c:599), `p10` (src/playtest/playtest.c:55), `pv3` (src/playtest/playtest.c:57)
 - normalized name stem part: `occ_part` (src/occ_objects.c:246), `part0` (src/occ_objects.c:267)
 - normalized name stem pc: `pc` (src/playtest/playtest.c:40), `sems_pc` (src/seam_skin.c:24)
 - normalized name stem pf: `pf` (src/playtest/playtest.c:45), `sem_pf` (src/seam_pf.c:156)
 - normalized name stem pfree: `se_pfree` (src/seam.c:530), `sem_pfree` (src/seam_model.c:499)
-- normalized name stem pick: `gv_pick` (src/gov.c:926), `pbj_pick` (src/occ_pbj.c:165), `ss_pick` (src/shotfs.c:246)
-- normalized name stem poll: `cv_poll` (src/dev/cv0.c:221), `tl_poll` (src/dev/telem.c:378), `sc_poll` (src/seam_ctr.c:417), `ss_poll` (src/shotfs.c:326)
-- normalized name stem post: `burst_post` (src/dev/burst.c:240), `ea_post` (src/dev/ea_skin.c:97), `gocc_post` (src/dev/gocc.c:128), `seam_post` (src/seam.c:2141), `sc_post` (src/seam_ctr.c:661), `sls_post` (src/seam_ls.c:68), `tkd_post` (src/tick.c:312), `nmx_post` (src/tick.c:375), `aip_post` (src/tick.c:419), `att_post` (src/tick.c:464), `obi_post` (src/tick.c:524)
+- normalized name stem pick: `gv_pick` (src/gov.c:926), `pbj_pick` (src/occ_pbj.c:165), `ss_pick` (src/shotfs.c:251)
+- normalized name stem poll: `cv_poll` (src/dev/cv0.c:221), `tl_poll` (src/dev/telem.c:378), `sc_poll` (src/seam_ctr.c:417), `ss_poll` (src/shotfs.c:331)
+- normalized name stem post: `burst_post` (src/dev/burst.c:240), `ea_post` (src/dev/ea_skin.c:97), `gocc_post` (src/dev/gocc.c:128), `seam_post` (src/seam.c:2143), `sc_post` (src/seam_ctr.c:661), `sls_post` (src/seam_ls.c:68), `tkd_post` (src/tick.c:312), `nmx_post` (src/tick.c:375), `aip_post` (src/tick.c:419), `att_post` (src/tick.c:464), `obi_post` (src/tick.c:524)
 - normalized name stem pre: `ea_pre` (src/dev/ea_skin.c:86), `sls_pre` (src/seam_ls.c:53), `tkd_pre` (src/tick.c:284), `nmx_pre` (src/tick.c:331), `aip_pre` (src/tick.c:400), `att_pre` (src/tick.c:434), `obi_pre` (src/tick.c:485)
 - normalized name stem projx: `se_projx` (src/seam.c:953), `sems_projx` (src/seam_skin.c:258)
 - normalized name stem pt_p: `cv0_pt_p0` (src/dev/cv0.c:253), `cv0_pt_p1` (src/dev/cv0.c:260)
@@ -1295,26 +1296,25 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem q: `sc_q` (src/seam_ctr.c:698), `semh_q` (src/seam_hyb.c:57)
 - normalized name stem query: `m64_query` (src/dev/mem64.c:69), `scis_query` (src/hal/scis.c:59)
 - normalized name stem rank: `shd_rank` (src/features/shadows.c:103), `lr_rank` (src/gov.c:1048)
-- normalized name stem rd: `fx_rd` (src/fsx.c:191), `rd32` (src/playtest/playtest.c:58), `sem_rd32` (src/seam_model.c:2274), `stk_rd32` (src/stock/stock.h:69), `stk_rd16` (src/stock/stock.h:70)
+- normalized name stem rd: `fx_rd` (src/fsx.c:206), `rd32` (src/playtest/playtest.c:58), `sem_rd32` (src/seam_model.c:2274), `stk_rd32` (src/stock/stock.h:69), `stk_rd16` (src/stock/stock.h:70)
 - normalized name stem rdraw: `shd_rdraw` (src/features/shadows.c:178), `shb_rdraw` (src/shd_batch.c:356)
 - normalized name stem rdtsc: `bu_rdtsc` (src/dev/burst.c:128), `rdtsc32` (src/helpers.h:6)
 - normalized name stem readable: `tl_readable` (src/dev/telem.c:490), `se_readable` (src/seam.c:1550)
 - normalized name stem rec: `cv_rec` (src/dev/cv0.c:168), `tl_rec` (src/dev/telem.c:290), `rec` (src/occ_raster.c:302)
 - normalized name stem record: `hs_record` (src/dev/occ_hyb.c:97), `sem_record` (src/seam_model.c:1613)
-- normalized name stem rename: `tl_rename` (src/dev/telem.c:784), `fx_rename` (src/fsx.c:207)
+- normalized name stem rename: `tl_rename` (src/dev/telem.c:784), `fx_rename` (src/fsx.c:222)
 - normalized name stem report: `cv_report` (src/dev/cv0.c:181), `t0d_report` (src/dev/t0d.c:237), `gown_report` (src/gpu_own.c:174)
 - normalized name stem reset: `gov_reset` (src/gov.c:1502), `scis_reset` (src/hal/scis.c:47), `tv_reset` (src/occ_level.c:66), `rt_reset` (src/occ_raster.c:27), `sem_reset` (src/seam_model.c:649)
-- normalized name stem rm: `fx_rm` (src/fsx.c:214), `ss_rm` (src/shotfs.c:63)
-- normalized name stem room: `gov_room` (src/gov.c:451), `sem_room` (src/seam_model.c:609), `ss_room` (src/shotfs.c:231)
-- normalized name stem ropen: `fz_ropen` (src/fsx.c:389), `sem_ropen` (src/seam_model_cache.c:196)
+- normalized name stem rm: `fx_rm` (src/fsx.c:229), `ss_rm` (src/shotfs.c:68)
+- normalized name stem room: `gov_room` (src/gov.c:451), `sem_room` (src/seam_model.c:609), `ss_room` (src/shotfs.c:236)
+- normalized name stem ropen: `fz_ropen` (src/fsx.c:407), `sem_ropen` (src/seam_model_cache.c:152)
 - normalized name stem run: `gpass_run` (src/dev/gpu_pass.c:30), `sep_run` (src/seam_p2.c:115)
-- normalized name stem same: `scis_same` (src/hal/scis.c:11), `sc_same` (src/occ_scenery.c:46), `se_same` (src/seam.c:1999)
-- normalized name stem scan: `bu_scan` (src/dev/burst.c:398), `gown_scan` (src/gpu_own.c:472), `ss_scan` (src/shotfs.c:114)
-- normalized name stem scan_cb: `fz_scan_cb` (src/fsx.c:302), `sem_scan_cb` (src/seam_model_cache.c:87)
+- normalized name stem same: `scis_same` (src/hal/scis.c:11), `sc_same` (src/occ_scenery.c:46), `se_same` (src/seam.c:2001)
+- normalized name stem scan: `bu_scan` (src/dev/burst.c:398), `gown_scan` (src/gpu_own.c:472), `ss_scan` (src/shotfs.c:119)
 - normalized name stem scene: `tl_scene` (src/dev/telem.c:833), `gr_scene` (src/gov.c:610)
 - normalized name stem select: `hy_select` (src/dev/occ_hyb.c:295), `se_select` (src/seam.c:1177), `sem_select` (src/seam_model.c:2022), `sems_select` (src/seam_skin.c:375)
 - normalized name stem send: `fr_send` (src/dev/fr.c:56), `tl_send` (src/dev/telem.c:267)
-- normalized name stem set: `hg_set` (src/dev/hang.c:117), `gr_set` (src/gov.c:654), `scis_set` (src/hal/scis.c:28), `ss_set` (src/shotfs.c:67)
+- normalized name stem set: `hg_set` (src/dev/hang.c:117), `gr_set` (src/gov.c:654), `scis_set` (src/hal/scis.c:28), `ss_set` (src/shotfs.c:72)
 - normalized name stem setup: `proj_setup` (src/occ_draw.c:14), `shb_setup` (src/shd_batch.c:149)
 - normalized name stem shadow: `occ_shadow` (src/occ_objects.c:10), `shadow0` (src/occ_objects.c:66), `stk_shadow` (src/stock/stock.h:84)
 - normalized name stem slot: `gspan_slot` (src/gpu_span.c:41), `range_slot` (src/occ_level.c:178), `dch_slot` (src/occ_scenery.c:408)
@@ -1325,7 +1325,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem start: `lr_start` (src/gov.c:403), `gov_start` (src/gov.c:789)
 - normalized name stem state: `hy_state` (src/dev/occ_hyb.c:307), `se_state` (src/seam.c:1298)
 - normalized name stem step: `gb_step` (src/gov.c:149), `gf_step` (src/gov.c:1009), `sc_step` (src/seam_ctr.c:868)
-- normalized name stem stream: `se_stream` (src/seam.c:1390), `sem_stream` (src/seam_model_cache.c:335)
+- normalized name stem stream: `se_stream` (src/seam.c:1390), `sem_stream` (src/seam_model_cache.c:294)
 - normalized name stem sub: `occ_sub` (src/occ_level.c:434), `occ_sub3` (src/occ_level.c:458), `has_sub` (src/occ_scenery.c:63)
 - normalized name stem sum: `se_sum` (src/seam.c:1803), `nmx_sum` (src/tick.c:40)
 - normalized name stem sweep: `se_sweep` (src/seam.c:1475), `semh_sweep` (src/seam_hyb.c:77)
@@ -1336,18 +1336,17 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem track: `fr_track` (src/dev/fr.c:111), `m64_track` (src/dev/mem64.c:166), `pbj_track` (src/occ_pbj.c:51)
 - normalized name stem tsc: `cpu_tsc` (src/hal/cpu.h:6), `rt_tsc` (src/helpers.h:99), `se_tsc` (src/seam.c:853), `shb_tsc` (src/shd_batch.c:97)
 - normalized name stem u: `pt_u16` (src/playtest/playtest.c:19), `se_u` (src/seam.c:438)
-- normalized name stem unlink: `tl_unlink` (src/dev/telem.c:793), `fx_unlink` (src/fsx.c:166), `ss_unlink` (src/shotfs.c:61)
+- normalized name stem unlink: `tl_unlink` (src/dev/telem.c:793), `fx_unlink` (src/fsx.c:181), `ss_unlink` (src/shotfs.c:66)
 - normalized name stem untrack: `fr_untrack` (src/dev/fr.c:190), `m64_untrack` (src/dev/mem64.c:179)
 - normalized name stem us: `bu_us` (src/dev/burst.c:312), `cv_us16` (src/dev/cv0.c:122), `t0d_us` (src/dev/t0d.c:176), `tl_us` (src/dev/telem.c:222), `semh_us` (src/seam_hyb.c:142)
 - normalized name stem use: `hy_use` (src/dev/occ_hyb.c:220), `semh_use` (src/seam_hyb.c:266)
-- normalized name stem verify: `hyb_verify` (src/dev/occ_hyb.c:567), `ar_verify` (src/gpu_arena.c:573), `scis_verify` (src/hal/scis.c:80), `sem_verify` (src/seam_model_cache.c:146)
+- normalized name stem verify: `hyb_verify` (src/dev/occ_hyb.c:567), `ar_verify` (src/gpu_arena.c:573), `scis_verify` (src/hal/scis.c:80), `sem_verify` (src/seam_model_cache.c:102)
 - normalized name stem view: `gsurf_view` (src/gpu_surf.c:133), `proj_view` (src/hal/proj.c:6), `pj_view` (src/hal/proj_int.h:19), `view` (src/occ.c:158)
 - normalized name stem vp: `mm_vp` (src/gpu_arena.c:349), `sem_vp` (src/seam_model.c:428)
 - normalized name stem w: `sls_w` (src/seam_ls.c:44), `sem_w3` (src/seam_model.c:2251)
-- normalized name stem wbegin: `fz_wbegin` (src/fsx.c:412), `sem_wbegin` (src/seam_model_cache.c:99)
-- normalized name stem wend: `fz_wend` (src/fsx.c:447), `se_wend` (src/seam.c:1927), `sem_wend` (src/seam_model_cache.c:117)
+- normalized name stem wend: `fz_wend` (src/fsx.c:513), `se_wend` (src/seam.c:1929), `sem_wend` (src/seam_model_cache.c:72)
 - normalized name stem window: `telem_window` (src/dev/telem.c:1506), `fa_window` (src/fa.c:259), `fc_window` (src/fctx.c:41), `mm_window` (src/gpu_arena.c:398)
 - normalized name stem write: `bg_write` (src/dev/hang.c:88), `scis_write` (src/hal/scis.c:21)
-- normalized name stem wstep: `se_wstep` (src/seam.c:1936), `sem_wstep` (src/seam_model_cache.c:349)
+- normalized name stem wstep: `se_wstep` (src/seam.c:1938), `sem_wstep` (src/seam_model_cache.c:308)
 - normalized name stem xf: `t0d_xf1` (src/dev/t0d.c:476), `se_xf` (src/seam.c:444)
 - normalized name stem zero: `tl_zero` (src/dev/telem.c:220), `se_zero32` (src/seam.c:469)

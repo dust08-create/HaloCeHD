@@ -52,7 +52,7 @@
   f_open, f_write, f_read, f_close, gpu_idle, dbg_present_tick, pad_held_mask, shot_combo_mask, shot_opt_saved, input_update_hook, cap_build_text, take_screenshot, shot_fail, cap_line, ini_fail, occ_dump_write, shot_gpu_copy, put_dec4_a, put_hex8_a, ini_save, ini_load, ini_extra_load, ini_num_key, str_copy, put_dec_a, put_dec_w, put_str_w, dev_boot
 - `src/asm/61_stats.asm` (1400 lines): ---------------------------------------------------------------------------
   stats_tick, mem_query, st_tag_unc, st_tag_tears, st_ms10, st_tags_dbg, stats_build, stats_seam_line, st_wrap, stats_gpu_lines, put_tenths_w, stats_opts_line, nv2a_mhz, put_us_ms_w, put_mb_w, put_hex_w, dbg_draw_overlay
-- `src/asm/70_crash.asm` (580 lines): PART 5  CRASH LOG
+- `src/asm/70_crash.asm` (578 lines): PART 5  CRASH LOG
   crash_init, kexport, bc_add, crash_filter, dump_dwords, addr_ok, crlf, put_kv, put_mod_state, put_breadcrumbs, debug_log_write, write_buf_file
 - `src/asm/80_data.asm` (322 lines): PART 6  DATA
   install_geometry_wrapper, geom_conditional, install_render_skip_hook, render_skip_gate, fr_asm_guards_end
@@ -102,8 +102,8 @@
 
 - `src/fr_state.c` (33 lines): no resident bytes or instructions outside --telem. Included after the basic types.
   fr_scope_end
-- `src/fsx.c` (611 lines): fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, the ini and the crash / debug log.
-  fx_note, fx_len, fx_hex, fx_crc, fx_ieq, fx_dmap, fx_ldp, fx_open, fx_close, fx_setinfo, fx_unlink, fx_io, fx_aread, fx_rd, fx_flush, fx_rename, fx_rm, fx_avail, fx_qdir, fx_each, fz_dirp, fz_find, fz_drop, fz_loading, fz_busy, fz_sfx, fz_scan_cb, fz_del_list, fz_clear_dir, fz_root_cb, fz_init, fz_evict_one, fz_ropen, fz_rbad, fz_wipe, fz_wbegin, fz_wend, fx_ini_clean, fx_ini_load, fx_ini_load0 ...
+- `src/fsx.c` (685 lines): fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, the ini and the crash / debug log.
+  fx_note, fx_len, fx_hex, fx_crc, fx_ieq, fx_dmap, fx_ldp, fx_open, fx_close, fx_setinfo, fx_unlink, fx_io, fx_aread, fx_rd, fx_flush, fx_rename, fx_rm, fx_avail, fx_qdir, fx_each, fz_dirp, fz_find, fz_drop, fz_loading, fz_busy, fz_sfx, fz_scan_cb, fz_del_list, fz_clear_dir, fz_root_cb, fz_init, fz_evict_one, fz_ropen, fz_rbad, fz_wipe, fz_note, fz_mkdirs, fz_admit, fz_mok, fz_mbegin ...
 - `src/game_helpers.h` (8 lines): Retail NTSC 1.0 helpers; mirror the equates in asm/00_header.asm, like the D3D calls.
 
 - `src/gov.c` (1533 lines): gov.c - UNIFIED GOVERNOR / SCHEDULER (#included by occ.c; design notes: docs/modules/governor.md).
@@ -180,7 +180,7 @@
   pt_boot, pt_idt_hook, pt_idt_restore, pt_ud_trap, pt_mkbugs, pt_new_folder, pt_file_path, pt_fwrite, pt_flush, pt_fwrite_acc, pt_write, pt_state_build, pt_put_settings, pt_in_gameplay, pt_snapshot, pt_tick, pt_finish, pt_tsc_us, pt_notice, pt_tick_ms, pt_overlay_flags, pt_draw, pt_ckpt_hook, pt_revert_hook, pt_coresave_hook, pt_coreload_hook, pt_last_state, pt_crash_write, pt_crash_shot, pt_test_crash
 - `src/playtest/playtest.c` (130 lines): Included by playtest / ptagent (PLAYTEST) builds.
   pt_u16, pt_frame, pt_ok, pc, ps, pd, pi, px, pf, p10, nl, pv3, rd32, pt_player0, pt_state_fmt
-- `src/seam.c` (2473 lines): seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
+- `src/seam.c` (2475 lines): seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
   se_f, se_kc, se_u, se_c, se_ne32, se_cp3, se_dot3, se_xf, se_frnorms, se_zero32, se_kalloc, se_aused, se_budget, se_apeak, se_palloc, se_pfree, se_free, se_mkvb, se_create, se_repk, se_fence, se_expn, se_phi, se_lutfill, se_lutok, se_ginit, se_weld, se_edge, se_logfind, se_plane, se_vote, se_tri, se_cpy32, se_tsc, se_gather, se_projx, se_oc, se_clipl, se_cring, se_carm ...
 - `src/seam_ctr.c` (1039 lines): seam_ctr.c - the FRAME-CONTRAST SERVICE and the contrast weight of SEAM's model priority (#included by seam.c before
   sc_gmode, sc_pad, sc_full, sc_irows, sc_fus, sc_fus16, sc_reproject, sc_fuse, sc_min, sc_max, sc_pk, sc_dims, sc_vrow, sc_copy1, sc_copy, sc_bc, sc_bcls, sc_build, seam_ctr_read, seam_ctr_mode, sc_poll, sc_begin, sc_dbg, sc_target, sc_draw, sc_swap, sc_cmpread, sc_cmppost, sc_post, sc_q, seam_contrast, sc_hcand, sc_hread, sc_hpoll, sc_hpost, sc_inst, sc_x16, sc_step, sc_weight, sc_fref_eval ...
@@ -192,8 +192,8 @@
   sls_key, sls_w, sls_lutdone, sls_pre, sls_mark, sls_post, sls_end
 - `src/seam_model.c` (2587 lines): , included by seam.c: all owned memory is CPU-only. Node matrices are
   sem_symbols, rk_in, rk_out, c36_hook, sem_pfls, sem_abusy, sem_paused, sem_any, sem_pcap, sem_pcap, sem_o_f, sem_o_e, sem_o_l, sem_o_v, sem_o_c, sem_pbytes, sem_cs, sem_ca, sem_er, sem_fr, sem_bn, sem_fa, sem_ea, sem_sp, sem_op, sem_el, sem_vp, sem_vcopy, sem_fd, sem_fpass, sem_fsfit, sem_charge, sem_alloc, sem_move32, sem_bfree, sem_tfree, sem_pfree, sem_compact, sem_evict_age, sem_evict ...
-- `src/seam_model_cache.c` (434 lines): new file kind: D:\aa\<map>.smm. P2b's checksum, <span title="4096 bytes">4 KB</span> header, <span title="32768 bytes">32 KB</span> slices, exact-size validation; the shared fx layer
-  sem_wpart, sem_wbad, sem_age, sem_path, sem_name, sem_scan_cb, sem_wbegin, sem_rclose, sem_wend, sem_hash, sem_pb, sem_verify, sem_ropen, sem_aalloc, sem_hok, sem_load, sem_arun, sem_aus, sem_apoll, sem_stream, sem_wstep
+- `src/seam_model_cache.c` (393 lines): new file kind: Z:\h720\seam\<map>.smm (D-arch-64, #249: it was D:\aa; a release build writes nothing to D: but the screenshots and the ini).
+  sem_wpart, sem_wbad, sem_name, sem_rclose, sem_wend, sem_hash, sem_pb, sem_verify, sem_ropen, sem_aalloc, sem_hok, sem_load, sem_arun, sem_aus, sem_apoll, sem_stream, sem_wstep
 - `src/seam_p2.c` (161 lines): seam_p2.c - item 3: THE P2 PROBE, the gate of the SEAM GPU paths (docs/modules/geaa.md). TELEM builds only
   sep_pt, sep_edge, sep_s4, sep_fill, sep_draws, sep_run, sep_frame
 - `src/seam_pf.c` (237 lines): seam_pf.c - PREDICTIVE TABLE PREFETCH (#included by seam_model.c before sem_draw; every flavour, counters telem only).
@@ -204,7 +204,7 @@
 
 - `src/shd_batch.c` (421 lines): shd_batch.c - task 215: arena stage S3, the SHADOW BATCH (crash 197 fix, owner D-geaa-11 / D-geaa-12; design
   shb_tsc, shb_x_walk, shb_x_blur, shb_x_bindback, shb_texg, shb_texg_restore, shb_seek, shb_obj_hit, shb_walk_start, shb_setup, shb_blurs, shb_scratch, shb_tss, shb_cbind, shb_idle, shb_cast_walk, shb_frame_walk, shb_rdraw, shb_put, shb_putd, shb_tick
-- `src/shotfs.c` (338 lines): shotfs.c - stage A: screenshots (D:\screenshots) and playtest bug snapshots (D:\bugs) that survive a full drive,
+- `src/shotfs.c` (343 lines): shotfs.c - stage A: screenshots (D:\screenshots) and playtest bug snapshots (D:\bugs) that survive a full drive,
   ss_cat, ss_dec4, ss_open, ss_close, ss_unlink, ss_rm, ss_bit, ss_set, ss_used, ss_pool_get, ss_boot, ss_gap, ss_num, ss_pfx, ss_account, ss_scan, ss_space_ok, ss_space, ss_del_item, ss_del_oldest, ss_room, ss_pick, ss_fail, ss_shot_begin, ss_shot_end, ss_occ_note, ss_bug_new, ss_poll
 - `src/stock/stock.h` (117 lines): L0 owns stock addresses, layouts, integer/pointer casts and calling contracts.
   stk_ptr, stk_off, stk_rd32, stk_rd16, stk_rdf, stk_dev, stk_frame, stk_dev_scis, stk_dev_vp, stk_d3d_set_scissors, stk_d3d_set_rt, stk_d3d_set_vp, stk_shadow, stk_cam, stk_bsp_ib, stk_slot_base, stk_vtype_stride
@@ -230,7 +230,7 @@
   load_syms, Emu, check, frame, thr
 - `tests/emu_fr.py` (189 lines): !/usr/bin/env python3
   check, call, rd, wr, tx, mm, imp, ps
-- `tests/emu_fs.py` (485 lines): !/usr/bin/env python3
+- `tests/emu_fs.py` (503 lines): !/usr/bin/env python3
   check, Boot, prefix_ok, _spy, dmap_boot, crumbs
 - `tests/emu_game_helpers.py` (106 lines): !/usr/bin/env python3
   main
@@ -240,7 +240,7 @@
   check, _dsl, H, dyn_on, hy_of, run, changes, steps, gaps, bounded, fps, windows_lim, jit, aq_on, lights, phase_feed, run_aq, rad_changes, seam_feed, seam_run, first, hyb, run106, nchg, feeds, phases, omni, ipmeter, ipn, clip_run, ptl_cpu, ph106f, gpu106f, first106, seam106, phases_lag, gpu106g, plan_log, busy, gv
 - `tests/emu_gown.py` (579 lines): !/usr/bin/env python3
   check, gd, gw, f2u, ret, set_get, _alloc, draw, seg, gcur, emit, surf_words, st, _save, _setup, _restore, _quad, _setrt, ck_, nviol, ring_last, path, _endprim, _endvis
-- `tests/emu_gpu.py` (10222 lines): !/usr/bin/env python3
+- `tests/emu_gpu.py` (10290 lines): !/usr/bin/env python3
   check, stub, mut_hook, _host_tsc, call, surf, res, nblock, ptab, GPU, clear_binding, walk, which, select, stencil_mode, rs_set, tss_set, vp_set, vsc_set, view_set, psdef, nofc, snapshot, setup_surfaces, halo_state, gpass_pass, mod_pass, verify, run_all, xstub, fmt_code, hdr, dec_size, _rng, vsfix_hook, verify_vs, _ic, run_site, cost_ceiling
 - `tests/emu_hang.py` (536 lines): !/usr/bin/env python3
   check, Boot, dispatch_loop, mark_crash, flag_writes, kx_run, st, recx

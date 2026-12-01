@@ -247,7 +247,7 @@ crash_filter:
 %endif
     ; write
 .wr:
-    mov     esi, s_crash_path
+    mov     esi, OCC_fx_crash_path
     mov     edx, CRASH_BUF_SIZE
     call    write_buf_file
 %ifdef TELEM
@@ -459,7 +459,7 @@ debug_log_write:
     call    str_copy
     call    put_mod_state
     call    put_breadcrumbs
-    mov     esi, s_debug_path
+    mov     esi, OCC_fx_debug_path
     mov     edx, DEBUG_LOG_SIZE
     call    write_buf_file
 .x: popad
@@ -571,8 +571,6 @@ s_k_frame:   db ' frame=', 0
 s_k_switches: db ' switches=', 0
 s_k_hr:      db ' last_hr=', 0
 s_k_loading: db ' loading=', 0
-s_crash_path: db '\??\D:\crash.log', 0
-s_debug_path: db '\??\D:\debug.log', 0
 
 
 

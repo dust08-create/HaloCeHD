@@ -3,7 +3,7 @@
 Preserve useful fault context (`crash_filter`). Detect failed development boots and stalled frame progress (`hg_boot`, `hg_isr`, `hg_sec`); Capture a focused camera-cluster failure record (`t163_*`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="2519 bytes">2.46 KB</span> (includes alignment).
+Release cave: <span title="2483 bytes">2.42 KB</span> (includes alignment).
 
 ## Routines
 

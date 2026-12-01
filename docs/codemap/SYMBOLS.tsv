@@ -690,50 +690,55 @@ shd_tex_index	func	src/features/shadows.c	150	-
 shd_tri_inputs	func	src/features/shadows.c	154	the triangle clip's inputs for this draw (old st_rdraw .clip): 0 = not clipped (drawn as stock)
 shd_rdraw	func	src/features/shadows.c	178	-
 fr_scope_end	func	src/fr_state.c	28	-
-fx_note	func	src/fsx.c	67	-
-fx_len	func	src/fsx.c	68	-
-fx_hex	func	src/fsx.c	69	-
-fx_crc	func	src/fsx.c	70	-
-fx_ieq	func	src/fsx.c	76	-
-fx_dmap	func	src/fsx.c	97	-
-fx_ldp	func	src/fsx.c	126	file name. The page, or 0. Shared by telem.c (PC 'X', crash relaunch) and hang.c (boot-guard fallback).
-fx_open	func	src/fsx.c	145	p (n chars) opened with the given access / disposition / options / attributes
-fx_close	func	src/fsx.c	159	-
-fx_setinfo	func	src/fsx.c	160	-
-fx_unlink	func	src/fsx.c	166	-
-fx_io	func	src/fsx.c	168	n bytes at byte offset *at (a LARGE_INTEGER pointer) or the file position (at 0). 1 = all n moved.
-fx_aread	func	src/fsx.c	182	the read completes (poll io->status; io and p must stay valid until then). Any other status: io holds the result now.
-fx_rd	func	src/fsx.c	191	read up to n bytes: the count moved (0 on an error / EOF)
-fx_flush	func	src/fsx.c	200	-
-fx_rename	func	src/fsx.c	207	rename the open file h to the full path p (n chars) over an existing file (replace) or not; the status
-fx_rm	func	src/fsx.c	214	delete p (a file or an empty folder). 0 = gone (deleted or never there), 1 = could not be deleted (open elsewhere, folder not empty)
-fx_avail	func	src/fsx.c	223	free bytes of the volume of the open handle h: 1 and *av, or 0 when the query is refused
-fx_qdir	func	src/fsx.c	236	one NtQueryDirectoryFile call on the open folder h into buf; the bytes returned (0 = no more / error)
-fx_each	func	src/fsx.c	253	the entries of folder p (n chars), cb for each real entry (not . / ..; cb returns 1 to stop): the count, or 0xFFFFFFFF when the folder cannot be opened
-fz_dirp	func	src/fsx.c	282	-
-fz_find	func	src/fsx.c	288	-
-fz_drop	func	src/fsx.c	289	-
-fz_loading	func	src/fsx.c	290	-
-fz_busy	func	src/fsx.c	291	-
-fz_sfx	func	src/fsx.c	297	-
-fz_scan_cb	func	src/fsx.c	302	-
-fz_del_list	func	src/fsx.c	322	delete the collected names of folder dir (n chars): each one that goes counts into *cnt
-fz_clear_dir	func	src/fsx.c	331	every file of a folder in passes of <= FZ_NTAB names (a bounded number of passes), then the folder itself when it is empty
-fz_root_cb	func	src/fsx.c	349	-
-fz_init	func	src/fsx.c	360	the cache files already there (table, leftovers deleted). 1 = Z: usable. A missing Z: / folder is the normal case, never an error.
-fz_evict_one	func	src/fsx.c	377	the least recently used file other than keep: deleted and dropped from the table. 0 = none left
-fz_ropen	func	src/fsx.c	389	open the cache file leaf for reading. 0 = miss; *why 1: not tried (Halo's precache is running, or Halo's slots were missing)
-fz_rbad	func	src/fsx.c	401	a cache file that failed validation: deleted, dropped from the table
-fz_wipe	func	src/fsx.c	408	every cache file of the mod (two bad files in a boot: the file system is not to be trusted)
-fz_wbegin	func	src/fsx.c	412	5 Halo's slots were missing (the mod's files are gone, Z: stays off: counted as a yield)
-fz_wend	func	src/fsx.c	447	bytes = the file size. Closes h. 1 = the cache file is in place.
-fx_ini_clean	func	src/fsx.c	471	or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap)
-fx_ini_load	func	src/fsx.c	493	-
-fx_ini_load0	func	src/fsx.c	494	-
-fx_ini_save	func	src/fsx.c	518	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
-fx_log_mark	func	src/fsx.c	547	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
-fx_slot_write	func	src/fsx.c	556	-
-fx_log_write	func	src/fsx.c	574	-
+fx_note	func	src/fsx.c	82	-
+fx_len	func	src/fsx.c	83	-
+fx_hex	func	src/fsx.c	84	-
+fx_crc	func	src/fsx.c	85	-
+fx_ieq	func	src/fsx.c	91	-
+fx_dmap	func	src/fsx.c	112	-
+fx_ldp	func	src/fsx.c	141	file name. The page, or 0. Shared by telem.c (PC 'X', crash relaunch) and hang.c (boot-guard fallback).
+fx_open	func	src/fsx.c	160	p (n chars) opened with the given access / disposition / options / attributes
+fx_close	func	src/fsx.c	174	-
+fx_setinfo	func	src/fsx.c	175	-
+fx_unlink	func	src/fsx.c	181	-
+fx_io	func	src/fsx.c	183	n bytes at byte offset *at (a LARGE_INTEGER pointer) or the file position (at 0). 1 = all n moved.
+fx_aread	func	src/fsx.c	197	the read completes (poll io->status; io and p must stay valid until then). Any other status: io holds the result now.
+fx_rd	func	src/fsx.c	206	read up to n bytes: the count moved (0 on an error / EOF)
+fx_flush	func	src/fsx.c	215	-
+fx_rename	func	src/fsx.c	222	rename the open file h to the full path p (n chars) over an existing file (replace) or not; the status
+fx_rm	func	src/fsx.c	229	delete p (a file or an empty folder). 0 = gone (deleted or never there), 1 = could not be deleted (open elsewhere, folder not empty)
+fx_avail	func	src/fsx.c	238	free bytes of the volume of the open handle h: 1 and *av, or 0 when the query is refused
+fx_qdir	func	src/fsx.c	251	one NtQueryDirectoryFile call on the open folder h into buf; the bytes returned (0 = no more / error)
+fx_each	func	src/fsx.c	268	the entries of folder p (n chars), cb for each real entry (not . / ..; cb returns 1 to stop): the count, or 0xFFFFFFFF when the folder cannot be opened
+fz_dirp	func	src/fsx.c	298	-
+fz_find	func	src/fsx.c	304	-
+fz_drop	func	src/fsx.c	305	-
+fz_loading	func	src/fsx.c	306	-
+fz_busy	func	src/fsx.c	307	-
+fz_sfx	func	src/fsx.c	313	-
+fz_scan_cb	func	src/fsx.c	318	-
+fz_del_list	func	src/fsx.c	338	delete the collected names of folder dir (n chars): each one that goes counts into *cnt
+fz_clear_dir	func	src/fsx.c	347	every file of a folder in passes of <= FZ_NTAB names (a bounded number of passes), then the folder itself when it is empty
+fz_root_cb	func	src/fsx.c	365	-
+fz_init	func	src/fsx.c	376	the cache files already there (table, leftovers deleted). 1 = Z: usable. A missing Z: / folder is the normal case, never an error.
+fz_evict_one	func	src/fsx.c	395	the least recently used file other than keep: deleted and dropped from the table. 0 = none left
+fz_ropen	func	src/fsx.c	407	open the cache file leaf for reading. 0 = miss; *why 1: not tried (Halo's precache is running, or Halo's slots were missing)
+fz_rbad	func	src/fsx.c	419	a cache file that failed validation: deleted, dropped from the table
+fz_wipe	func	src/fsx.c	426	every cache file of the mod (two bad files in a boot: the file system is not to be trusted)
+fz_note	func	src/fsx.c	428	leaf is bytes long now (0 = gone): the table's size and use time follow (a new file takes a free entry; none free: not tracked, the next boot's scan finds it)
+fz_mkdirs	func	src/fsx.c	440	the folders Z:\h720 and Z:\h720\seam exist. 0 = could not be made (a full volume sets FZ_FULL)
+fz_admit	func	src/fsx.c	451	0 = room; 1 = over the budget; 2 = the floor / volume full (FZ_FULL: no retry this boot); 3 = Z:\ does not open (FZ_OFF)
+fz_mok	func	src/fsx.c	474	and the file is the PINNED one from here on, marked used now. 1 = go on (the path is fz_dirp(leaf))
+fz_mbegin	func	src/fsx.c	485	whole budget (the others leave); a file larger than the budget, or a volume that is full, is refused.
+fz_wbegin	func	src/fsx.c	494	5 Halo's slots were missing (the mod's files are gone, Z: stays off: counted as a yield)
+fz_wend	func	src/fsx.c	513	bytes = the file size. Closes h. 1 = the cache file is in place.
+fx_ini_clean	func	src/fsx.c	530	or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap)
+fx_ini_load	func	src/fsx.c	552	-
+fx_ini_load0	func	src/fsx.c	553	-
+fx_ini_save	func	src/fsx.c	577	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
+fx_log_mark	func	src/fsx.c	614	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
+fx_slot_write	func	src/fsx.c	623	-
+fx_log_write	func	src/fsx.c	642	-
 gb_step	func	src/gov.c	149	-
 gov_gpu_busy	func	src/gov.c	161	-
 gov_gpu_evidence	func	src/gov.c	229	dyn_tick, not gov_lv[GL_RES]
@@ -1190,19 +1195,19 @@ se_dsize	func	src/seam.c	1784	Exact resident page size / pointer slot of section
 se_dptr	func	src/seam.c	1795	-
 se_sum	func	src/seam.c	1803	v3 checksum, streamed over words (all sections / chunks are word aligned).
 se_migrate	func	src/seam.c	1815	Once per boot, delete v3 only: a blanket .sm wipe on each boot would also discard every useful v4 revisit.
-se_cmiss	func	src/seam.c	1830	-
-se_cload	func	src/seam.c	1832	Failed reads leave s EMPTY, including on a late checksum failure. No fence is needed for memory never drawn.
-se_wend	func	src/seam.c	1927	-
-se_wstep	func	src/seam.c	1936	Retirement cancels by serial; cleanup waits for usable Z: (no precache / off / corrupt flag). No retired source pages are kept.
-se_key	func	src/seam.c	1995	without D3D / push-buffer calls. A drawn set stays in se_old; only seam_post may arm / poll its fence.
-se_same	func	src/seam.c	1999	-
-se_retire	func	src/seam.c	2003	-
-seam_bsp_loaded	func	src/seam.c	2014	-
-se_swstep	func	src/seam.c	2042	-
-se_nsq	func	src/seam.c	2114	-
-seam_frame_begin	func	src/seam.c	2117	occ_frame (every window, before BSP1, culler on): window 0 outside the mirror pass: Halo's window-begin rows (mirror)
-seam_post	func	src/seam.c	2141	asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout)
-seam_frame	func	src/seam.c	2406	telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling
+se_cmiss	func	src/seam.c	1832	-
+se_cload	func	src/seam.c	1834	Failed reads leave s EMPTY, including on a late checksum failure. No fence is needed for memory never drawn.
+se_wend	func	src/seam.c	1929	-
+se_wstep	func	src/seam.c	1938	Retirement cancels by serial; cleanup waits for usable Z: (no precache / off / corrupt flag). No retired source pages are kept.
+se_key	func	src/seam.c	1997	without D3D / push-buffer calls. A drawn set stays in se_old; only seam_post may arm / poll its fence.
+se_same	func	src/seam.c	2001	-
+se_retire	func	src/seam.c	2005	-
+seam_bsp_loaded	func	src/seam.c	2016	-
+se_swstep	func	src/seam.c	2044	-
+se_nsq	func	src/seam.c	2116	-
+seam_frame_begin	func	src/seam.c	2119	occ_frame (every window, before BSP1, culler on): window 0 outside the mirror pass: Halo's window-begin rows (mirror)
+seam_post	func	src/seam.c	2143	asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout)
+seam_frame	func	src/seam.c	2408	telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling
 sc_gmode	func	src/seam_ctr.c	118	-
 sc_pad	func	src/seam_ctr.c	120	-
 sc_full	func	src/seam_ctr.c	169	-
@@ -1402,27 +1407,23 @@ sem_rd32	func	src/seam_model.c	2274	-
 sem_vbprobe	func	src/seam_model.c	2280	-
 sem_psched	func	src/seam_model.c	2309	-
 sem_draw	func	src/seam_model.c	2341	(seam_skin.c); first-person records (either kind) with their own rows. The program switches only between kinds.
-sem_wpart	func	src/seam_model_cache.c	59	of another map generation is closed at the next use: sem_reset makes no file call
-sem_wbad	func	src/seam_model_cache.c	60	-
-sem_age	func	src/seam_model_cache.c	62	-
-sem_path	func	src/seam_model_cache.c	72	-
-sem_name	func	src/seam_model_cache.c	76	-
-sem_scan_cb	func	src/seam_model_cache.c	87	-
-sem_wbegin	func	src/seam_model_cache.c	99	room for this map's file growing by grow to bytes: the D:\\aa budget (other maps' files leave, oldest first) and the free-space floor
-sem_rclose	func	src/seam_model_cache.c	116	-
-sem_wend	func	src/seam_model_cache.c	117	-
-sem_hash	func	src/seam_model_cache.c	130	-
-sem_pb	func	src/seam_model_cache.c	143	a part's payload bytes (0: an empty table)
-sem_verify	func	src/seam_model_cache.c	146	is in range, every float sane. 1 = usable.
-sem_ropen	func	src/seam_model_cache.c	196	-
-sem_aalloc	func	src/seam_model_cache.c	203	-
-sem_hok	func	src/seam_model_cache.c	208	-
-sem_load	func	src/seam_model_cache.c	214	the header and the directory chain: every saved table becomes a part record in state 4 (an empty one: state 1)
-sem_arun	func	src/seam_model_cache.c	282	rebuilt from the mesh.
-sem_aus	func	src/seam_model_cache.c	312	-
-sem_apoll	func	src/seam_model_cache.c	319	every frame: the reads that completed; a slot whose part is gone (a map change) is free once its read is
-sem_stream	func	src/seam_model_cache.c	335	frame's budget, a full set of slots or the pool leaves it on disk (tried again later).
-sem_wstep	func	src/seam_model_cache.c	349	-
+sem_wpart	func	src/seam_model_cache.c	61	of another map generation is closed at the next use: sem_reset makes no file call
+sem_wbad	func	src/seam_model_cache.c	62	-
+sem_name	func	src/seam_model_cache.c	63	-
+sem_rclose	func	src/seam_model_cache.c	71	-
+sem_wend	func	src/seam_model_cache.c	72	-
+sem_hash	func	src/seam_model_cache.c	86	-
+sem_pb	func	src/seam_model_cache.c	99	a part's payload bytes (0: an empty table)
+sem_verify	func	src/seam_model_cache.c	102	is in range, every float sane. 1 = usable.
+sem_ropen	func	src/seam_model_cache.c	152	-
+sem_aalloc	func	src/seam_model_cache.c	162	-
+sem_hok	func	src/seam_model_cache.c	167	-
+sem_load	func	src/seam_model_cache.c	173	the header and the directory chain: every saved table becomes a part record in state 4 (an empty one: state 1)
+sem_arun	func	src/seam_model_cache.c	241	rebuilt from the mesh.
+sem_aus	func	src/seam_model_cache.c	271	-
+sem_apoll	func	src/seam_model_cache.c	278	every frame: the reads that completed; a slot whose part is gone (a map change) is free once its read is
+sem_stream	func	src/seam_model_cache.c	294	frame's budget, a full set of slots or the pool leaves it on disk (tried again later).
+sem_wstep	func	src/seam_model_cache.c	308	-
 sep_pt	func	src/seam_p2.c	47	the cube-sphere: face fc (0..5), grid point (a, b) / g in [-1, 1]^2 (in halves: a2 = 2 a, so quad centres are odd), normalised
 sep_edge	func	src/seam_p2.c	55	edge e: its ends, its two faces' normals (the quad centres' directions), crease flag
 sep_s4	func	src/seam_p2.c	64	-
@@ -1484,34 +1485,34 @@ shb_rdraw	func	src/shd_batch.c	356	shd_t_rdraw while shb_walk == 3
 shb_put	func	src/shd_batch.c	379	-
 shb_putd	func	src/shd_batch.c	380	-
 shb_tick	func	src/shd_batch.c	389	-
-ss_cat	func	src/shotfs.c	51	Keep the implicit ss_p argument: str_cat's extra destination argument grows release .
-ss_dec4	func	src/shotfs.c	52	-
-ss_open	func	src/shotfs.c	59	ss_p (length n) opened with the given access / disposition / options
-ss_close	func	src/shotfs.c	60	-
-ss_unlink	func	src/shotfs.c	61	-
-ss_rm	func	src/shotfs.c	63	ss_p: delete it. 0 = gone (deleted or never there), 1 = could not be deleted (open elsewhere, folder not empty)
-ss_bit	func	src/shotfs.c	66	the bitmaps
-ss_set	func	src/shotfs.c	67	-
-ss_used	func	src/shotfs.c	68	-
-ss_pool_get	func	src/shotfs.c	69	-
-ss_boot	func	src/shotfs.c	79	-
-ss_gap	func	src/shotfs.c	83	used number after it (= the oldest)
-ss_num	func	src/shotfs.c	98	-
-ss_pfx	func	src/shotfs.c	104	-
-ss_account	func	src/shotfs.c	111	-
-ss_scan	func	src/shotfs.c	114	the scan (see the header); buf / blen: the asm side's staging buffer. Returns 1 when the store is usable.
-ss_space_ok	func	src/shotfs.c	180	free bytes on the volume of store k >= need + floor? A failing query counts as yes (the checked writes decide).
-ss_space	func	src/shotfs.c	189	-
-ss_del_item	func	src/shotfs.c	192	delete item n of store k (a shot with its occ dump, or a snapshot folder with its files). 1 = gone
-ss_del_oldest	func	src/shotfs.c	217	delete the oldest deletable item at or after *pos on the circle (crash folders are never candidates); 1 = deleted
-ss_room	func	src/shotfs.c	231	make room for one more item: 0 = ok, 1 = no free space, 2 = at the limit. need = bytes the item will use.
-ss_pick	func	src/shotfs.c	246	the next free number of store k (bits checked, FILE_CREATE is the authority); 10000 = none
-ss_fail	func	src/shotfs.c	253	-
-ss_shot_begin	func	src/shotfs.c	257	a handle on D:\screenshots\shotNNNN.tmp (write + delete access) for a shot of 'need' bytes (+ its occ dump), or 0 with ss_err
-ss_shot_end	func	src/shotfs.c	277	rename the .tmp of the number ss_cur to .bmp (fail = 0) or delete it; closes h. Returns ss_cur + 1 on success, 0 on failure.
-ss_occ_note	func	src/shotfs.c	291	the occ dump of the shot just written was created (ok) or deleted again by the asm side (not ok)
-ss_bug_new	func	src/shotfs.c	300	room (limit, free space for 'need' bytes: oldest snapshots are deleted, crash folders never); a crash folder only needs a name.
-ss_poll	func	src/shotfs.c	326	hw.py `shots prune keep=N`: poke ss_prune_keep = N; the console deletes the oldest shots down to N, a few per Present
+ss_cat	func	src/shotfs.c	56	Keep the implicit ss_p argument: str_cat's extra destination argument grows release .
+ss_dec4	func	src/shotfs.c	57	-
+ss_open	func	src/shotfs.c	64	ss_p (length n) opened with the given access / disposition / options
+ss_close	func	src/shotfs.c	65	-
+ss_unlink	func	src/shotfs.c	66	-
+ss_rm	func	src/shotfs.c	68	ss_p: delete it. 0 = gone (deleted or never there), 1 = could not be deleted (open elsewhere, folder not empty)
+ss_bit	func	src/shotfs.c	71	the bitmaps
+ss_set	func	src/shotfs.c	72	-
+ss_used	func	src/shotfs.c	73	-
+ss_pool_get	func	src/shotfs.c	74	-
+ss_boot	func	src/shotfs.c	84	-
+ss_gap	func	src/shotfs.c	88	used number after it (= the oldest)
+ss_num	func	src/shotfs.c	103	-
+ss_pfx	func	src/shotfs.c	109	-
+ss_account	func	src/shotfs.c	116	-
+ss_scan	func	src/shotfs.c	119	the scan (see the header); buf / blen: the asm side's staging buffer. Returns 1 when the store is usable.
+ss_space_ok	func	src/shotfs.c	185	free bytes on the volume of store k >= need + floor? A failing query counts as yes (the checked writes decide).
+ss_space	func	src/shotfs.c	194	-
+ss_del_item	func	src/shotfs.c	197	delete item n of store k (a shot with its occ dump, or a snapshot folder with its files). 1 = gone
+ss_del_oldest	func	src/shotfs.c	222	delete the oldest deletable item at or after *pos on the circle (crash folders are never candidates); 1 = deleted
+ss_room	func	src/shotfs.c	236	make room for one more item: 0 = ok, 1 = no free space, 2 = at the limit. need = bytes the item will use.
+ss_pick	func	src/shotfs.c	251	the next free number of store k (bits checked, FILE_CREATE is the authority); 10000 = none
+ss_fail	func	src/shotfs.c	258	-
+ss_shot_begin	func	src/shotfs.c	262	a handle on D:\screenshots\shotNNNN.tmp (write + delete access) for a shot of 'need' bytes (+ its occ dump), or 0 with ss_err
+ss_shot_end	func	src/shotfs.c	282	rename the .tmp of the number ss_cur to .bmp (fail = 0) or delete it; closes h. Returns ss_cur + 1 on success, 0 on failure.
+ss_occ_note	func	src/shotfs.c	296	the occ dump of the shot just written was created (ok) or deleted again by the asm side (not ok)
+ss_bug_new	func	src/shotfs.c	305	room (limit, free space for 'need' bytes: oldest snapshots are deleted, crash folders never); a crash folder only needs a name.
+ss_poll	func	src/shotfs.c	331	hw.py `shots prune keep=N`: poke ss_prune_keep = N; the console deletes the oldest shots down to N, a few per Present
 stk_ptr	func	src/stock/stock.h	14	-
 stk_off	func	src/stock/stock.h	15	-
 stk_rd32	func	src/stock/stock.h	69	-
@@ -1644,9 +1645,9 @@ ps	py	tests/emu_fr.py	137	-
 check	py	tests/emu_fs.py	25	-
 Boot	py	tests/emu_fs.py	37	-
 prefix_ok	py	tests/emu_fs.py	62	-
-_spy	py	tests/emu_fs.py	389	-
-dmap_boot	py	tests/emu_fs.py	439	-
-crumbs	py	tests/emu_fs.py	459	-
+_spy	py	tests/emu_fs.py	407	-
+dmap_boot	py	tests/emu_fs.py	457	-
+crumbs	py	tests/emu_fs.py	477	-
 main	py	tests/emu_game_helpers.py	21	-
 check	py	tests/emu_geaa_stress.py	33	-
 _Done	py	tests/emu_geaa_stress.py	39	-

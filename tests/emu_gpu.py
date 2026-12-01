@@ -3213,6 +3213,74 @@ if 'OCC_seam_post' in S:
         zslots(); drop4(); SFS['files'].pop(leaf4, None)
         for n_ in ('se_migrated', 'fz_state', 'fz_n', 'fz_total'): w(SMS(n_), 0)
         FSX.mkdir('\\??\\Z:\\h720'); FSX.mkdir('\\??\\Z:\\h720\\seam')
+        # #249 (D-arch-63 / 64 / 65): ONE Z: budget (FZ_BUDGET 47 MiB) for the .sm edge cache and the .smm model cache, a 4 MiB floor, LRU eviction, the loaded map's file pinned.
+        # fz_mbegin / fz_admit / fz_mok / fz_note are the real functions of the build (noinline), called on the simulated FATX volume with Halo's slots in place.
+        ZD, MIB, BUDGET = '\\??\\Z:\\h720\\seam\\', 1 << 20, 0x2F00000
+        def zcall(fn, *args):
+            ptrs_ = []
+            for i_, a_ in enumerate(args):
+                if isinstance(a_, str): mu.mem_write(STK + 0xA000 + 64 * i_, a_.encode() + b'\0'); ptrs_.append(STK + 0xA000 + 64 * i_)
+                else: ptrs_.append(a_)
+            for reg_, v_ in zip((UC_X86_REG_EAX, UC_X86_REG_EDX, UC_X86_REG_ECX), ptrs_): mu.reg_write(reg_, v_)      # (static functions: regparm(3), see the header)
+            scall(NM32[fn]); return mu.reg_read(UC_X86_REG_EAX)
+        def zfresh(files=(), zfree=None):
+            zslots(); FSX.zcap = 1 << 40
+            for k_ in [k_ for k_ in FSX.files if k_.startswith('\\??\\z:\\h720\\seam\\')]: FSX.files.pop(k_)
+            for n_ in ('se_migrated', 'fz_state', 'fz_n', 'fz_total'): w(SMS(n_), 0)
+            mu.mem_write(NM32['fz_pin'], bytes(44))
+            FSX.mkdir('\\??\\Z:\\h720'); FSX.mkdir('\\??\\Z:\\h720\\seam')
+            for n_, sz_ in files: FSX.put(ZD + n_, sz_)          # (oldest first: the table starts in the order of the last write times)
+            if zfree is not None: FSX.set_zfree(zfree)
+        zlive = lambda: sorted(k_[len(ZD):] for k_ in FSX.files if k_.startswith(ZD.lower()))
+        # (1) the budget: the table holds .sm and .smm files together; the oldest others leave until the new file fits
+        zfresh([('old1.smm', 20 * MIB), ('old2.smm', 20 * MIB), ('edge.sm', 3 * MIB), ('x.s~', 100)])
+        ev_ = r(SMS('fz_evict')); ok_ = zcall('fz_mbegin', 'cur.smm', 12 * MIB, 12 * MIB)
+        check('249 budget: .smm + .sm share one table (scan: 3 files, the .s~ leftover deleted); 43 MiB + a 12 MiB map file > 47 MiB: the OLDEST other (old1.smm) leaves, nothing else',
+              ok_ == 1 and zlive() == ['edge.sm', 'old2.smm'] and r(SMS('fz_evict')) == ev_ + 1 and r(SMS('fz_n')) == 3 and r(SMS('fz_total')) == (20 + 3 + 12) * MIB, (ok_, zlive(), r(SMS('fz_n')), r(SMS('fz_total')) // MIB))
+        check('249 the Z: folders exist, the file is the PINNED one and Halo\'s slots are untouched (nothing but the mod\'s files changed)',
+              '\\??\\z:\\h720\\seam' in FSX.dirs and mem(NM32['fz_pin'], 8) == b'cur.smm\0' and len(halo4()) == 6, (mem(NM32['fz_pin'], 8), halo4()))
+        # (2) the pinned map is never evicted, even by a SEAM edge cache write that needs the room (D-arch-63)
+        FSX.put(ZD + 'cur.smm', 12 * MIB)                       # (what the module's writer would have created)
+        ev_ = r(SMS('fz_evict'))
+        a_ = zcall('fz_admit', 'x.sm', 30 * MIB, 30 * MIB)
+        b_ = zcall('fz_admit', 'y.sm', 40 * MIB, 40 * MIB)
+        check('249 pin: a 30 MiB file takes old2.smm (LRU); a 40 MiB one would need the pinned cur.smm too: refused (1 = over the budget), edge.sm gone, cur.smm kept',
+              a_ == 0 and b_ == 1 and zlive() == ['cur.smm'] and r(SMS('fz_evict')) == ev_ + 2 and r(SMS('fz_total')) == 12 * MIB, (a_, b_, zlive(), r(SMS('fz_total')) // MIB))
+        # (3) a read counts as use: the file touched last survives, the older one goes
+        zfresh([('a.smm', 10 * MIB), ('b.smm', 10 * MIB)])
+        zcall('fz_mok', 'a.smm'); zcall('fz_mok', 'other.smm')            # (a is used after b; the pin moves on to other.smm)
+        c_ = zcall('fz_admit', 'x.sm', 35 * MIB, 35 * MIB)
+        check('249 LRU: a.smm was opened (used) after b.smm: b.smm is the one that leaves', c_ == 0 and zlive() == ['a.smm'], (c_, zlive()))
+        # (4) no 6 MiB cap on a model file: a map file as big as the whole budget is taken, every other file leaves; one byte more is refused
+        zfresh([('o1.sm', 4 * MIB), ('o2.smm', 8 * MIB)])
+        big_ = zcall('fz_mbegin', 'huge.smm', BUDGET, BUDGET); fz_ = r(SMS('fz_total'))
+        over_ = zcall('fz_mbegin', 'huge.smm', BUDGET + 1, 4096)
+        check('249 no 6 MiB cap (D-arch-63): a model file of the whole budget (47 MiB) is accepted, the others go; BUDGET + 1 byte is refused',
+              big_ == 1 and fz_ == BUDGET and zlive() == [] and over_ == 0, (big_, fz_ // MIB, zlive(), over_))
+        # (5) the floor: free space must cover the growth + 4 MiB; the mod's own oldest files go back first, the pinned file never
+        zfresh([('o1.smm', 6 * MIB), ('o2.smm', 6 * MIB), ('o3.sm', 1 * MIB)], zfree=2 * MIB)
+        fl_ = zcall('fz_mbegin', 'cur.smm', 8 * MIB, 8 * MIB)
+        check('249 floor: 2 MiB free, a write of 8 MiB needs 8 + 4 MiB: o1 and o2 (6 MiB each) go back oldest first, o3.sm stays (14 MiB free)',
+              fl_ == 1 and zlive() == ['o3.sm'] and r(SMS('fz_state')) & 2 == 0, (fl_, zlive(), r(SMS('fz_state'))))
+        zfresh([('cur.smm', 5 * MIB), ('o1.sm', 1 * MIB)], zfree=1 * MIB)
+        zcall('fz_mok', 'cur.smm')
+        fl_ = zcall('fz_mbegin', 'cur.smm', 20 * MIB, 15 * MIB); mk_ = len(FSX.log)
+        again_ = zcall('fz_mbegin', 'cur.smm', 20 * MIB, 15 * MIB)
+        check('249 floor: the volume cannot give 15 + 4 MiB even with every other file gone: refused, FZ_FULL set, the pinned file stays, the next try is quiet (no file call)',
+              fl_ == 0 and r(SMS('fz_state')) & 2 and zlive() == ['cur.smm'] and again_ == 0 and len(FSX.log) == mk_, (fl_, r(SMS('fz_state')), zlive(), again_, len(FSX.log) - mk_))
+        # (6) the table follows the committed size (fz_note): a failed commit gives the reservation back, a new file takes an entry
+        zfresh([('m.smm', 4 * MIB)]); zcall('fz_mok', 'm.smm'); t0_ = r(SMS('fz_total'))
+        zcall('fz_note', 'm.smm', 9 * MIB); t1_ = r(SMS('fz_total')); zcall('fz_note', 'new.smm', 2 * MIB); t2_ = r(SMS('fz_total')); n2_ = r(SMS('fz_n'))
+        zcall('fz_note', 'new.smm', 0); t3_ = r(SMS('fz_total'))
+        check('249 fz_note: size follows the file (4 -> 9 MiB), a new file is counted, size 0 drops its entry', (t0_, t1_, t2_, n2_, t3_) == (4 * MIB, 9 * MIB, 11 * MIB, 2, 9 * MIB), (t0_, t1_, t2_, n2_, t3_))
+        # (7) D: in a release build: nothing; the dev builds clean D:\aa once (O7)
+        zfresh([]); FSX.mkdir('\\??\\D:\\aa'); FSX.put('\\??\\D:\\aa\\old.smm', b'x' * 100); FSX.put('\\??\\D:\\aa\\old.sm', b'x' * 100); FSX.put('\\??\\D:\\aa\\keep.txt', b'x')
+        mk_ = len(FSX.log); zcall('fz_mok', 'q.smm'); aa_ = [x for x in FSX.log[mk_:] if '\\??\\d:\\aa' in str(x[1]).lower()]
+        if 'OCC_fz_aa_del' in S:
+            check('249 dev / playtest build: the one-time cleanup removes the old D:\\aa *.sm / *.smm (not foreign files)', r(SMS('fz_aa_del')) >= 2 and '\\??\\d:\\aa\\old.smm' not in FSX.files and '\\??\\d:\\aa\\keep.txt' in FSX.files)
+        else:
+            check('249 release build: no D:\\aa path is touched at all (D-arch-64: D: is for screenshots and the ini only)', not aa_ and '\\??\\d:\\aa\\old.smm' in FSX.files, aa_)
+        zfresh()
         # Memory refusal after a valid header is not a corrupt file (must remain available for another visit).
         drop4(); SFS['files'][leaf4] = good4; MMQ[0] = 0x4000; w(SMS('se_abud'), 0)
         # Simulate existing arena occupancy so the small fixture's exact read is over budget, as P2a's terrain refusal.
@@ -3830,7 +3898,7 @@ if 'OCC_seam_post' in S:
         def flush54():
             if not smm_flush(200): raise AssertionError('model writer did not finish')
         flush54()
-        path54 = '\\??\\d:\\aa\\b30.smm'; tmp54 = path54[:-1] + '~'
+        path54 = '\\??\\z:\\h720\\seam\\b30.smm'; tmp54 = path54[:-1] + '~'
         good54 = bytes(FSX.files.get(path54, ['', b''])[1])
         check('054 smm atomic write: v4 header, model kind, exact length, no temporary file',
               len(good54) >= 4096 and struct.unpack_from('<5I', good54) == (0x314D4553, 4, 0x4D4D53, BLD54, r(0x2DEA28))   # task 063: builder 5; task 064: 6 (+ the vertex copy)
@@ -3857,7 +3925,7 @@ if 'OCC_seam_post' in S:
                 b = bytearray(good54); struct.pack_into('<I', b, offset, value); corrupt54.append((label, smm_seal(b) if seal else bytes(b)))
             corrupt54 += [('short file', good54[:-4]), ('no valid header slot', bytes(512) + good54[512:])]
             for label, bad54 in corrupt54:
-                scall(NM32['sem_reset']); FSX.files[path54] = ['\\??\\D:\\aa\\b30.smm', bad54]; v54 = sr('VERIFY')
+                scall(NM32['sem_reset']); FSX.files[path54] = ['\\??\\Z:\\h720\\seam\\b30.smm', bad54]; v54 = sr('VERIFY')
                 scall(NM32['sem_load']); w(SMS('sem_loaded'), 1)
                 check('054 smm reject %s: counted, no partial model arena/binding, damaged file removed' % label,
                       sr('VERIFY') == v54 + 1 and not r(SMS('sem_all')) and not sr('USED') and path54 not in FSX.files)
@@ -3867,13 +3935,13 @@ if 'OCC_seam_post' in S:
             for label, offset, value, reseal in [('edge index', OE54, 0xFFFF0000, True), ('node ranges', 0, 0xFFFF0000, True), ('face index', OE54 + 4, 0x3FFF3FFF, True),
                                                  ('face normal', OF54, 0, True), ('payload bytes (checksum)', OE54, None, False)]:
                 b = bytearray(good54); struct.pack_into('<I', b, e54['pay'] + offset, value if value is not None else struct.unpack_from('<I', b, e54['pay'] + offset)[0] ^ 0x10000)
-                FSX.files[path54] = ['\\??\\D:\\aa\\b30.smm', smm_seal(b, e54) if reseal else bytes(b)]
+                FSX.files[path54] = ['\\??\\Z:\\h720\\seam\\b30.smm', smm_seal(b, e54) if reseal else bytes(b)]
                 scall(NM32['sem_reset']); h_, v_, f_, b_ = sr('HIT'), sr('VERIFY'), s63('SFAIL'), sr('BUILD'); scall(NM32['sem_load']); w(SMS('sem_loaded'), 1)
                 w(SMS('sem_diskoff'), 1); gs = se_frame(extra=props, **({'src': 2} if TEL else {})); gpu_done(); w(SMS('sem_diskoff'), 0)
                 check('054 / 063 smm damaged table (%s): the directory loads, the stream refuses the table (SFAIL), the part is rebuilt and draws the same lines, the file is kept' % label,
                       sr('HIT') == h_ + 1 and sr('VERIFY') == v_ and s63('SFAIL') == f_ + 1 and sr('BUILD') == b_ + 1 and path54 in FSX.files
                       and sig54([d for d in gs['draws'] if d['stride'] == 32]) == sig54([d for d in pg['draws'] if d['stride'] == 32]), (sr('HIT') - h_, s63('SFAIL') - f_, sr('BUILD') - b_))
-            FSX.files[path54] = ['\\??\\D:\\aa\\b30.smm', good54]
+            FSX.files[path54] = ['\\??\\Z:\\h720\\seam\\b30.smm', good54]
             scall(NM32['sem_reset']); scall(NM32['sem_load']); w(SMS('sem_loaded'), 1)
             # A same-address part with different geometry must rebuild on first bind.
             mu.mem_write(data + 4, struct.pack('<f', -1.25)); b54 = sr('BUILD')
@@ -3894,17 +3962,17 @@ if 'OCC_seam_post' in S:
                 check('054 / 067 smm failed %s: WFAIL, the committed generation is untouched (same header slots, same bytes up to its length), no temporary file' % failure54,
                       sr('WFAIL') == wf54 + 1 and now54[:hp54['bytes']] == previous54[:hp54['bytes']] and smm_hdr(now54) == hp54 and tmp54 not in FSX.files and len(smm_dir(now54)) == n54,
                       (sr('WFAIL') - wf54, len(now54), hp54))
-            FSX.files[path54] = ['\\??\\D:\\aa\\b30.smm', previous54]
+            FSX.files[path54] = ['\\??\\Z:\\h720\\seam\\b30.smm', previous54]
             unsaved54(); w(SMS('sem_dirty'), 1); smm_now(); scall(NM32['sem_wstep']); log54 = len(FSX.log); on54 = r(SMS('sem_w'))
             w(0x2E2CE0, 1); scall(NM32['sem_reset']); scall(NM32['sem_wstep'])
             check('054 smm busy + map retirement: no filesystem calls or stale source reads', on54 and len(FSX.log) == log54 and r(SMS('sem_w')))
             w(0x2E2CE0, 0); scall(NM32['sem_wstep'])
             check('054 / 067 smm commit abandoned after map retirement: no file call, the committed generation as before', not r(SMS('sem_w')) and len(FSX.log) == log54 and smm_hdr(bytes(FSX.files[path54][1])) == hp54)
             # trailing bytes after the committed length are an unfinished commit: ignored by the load, written over by the next commit
-            FSX.files[path54] = ['\\??\\D:\\aa\\b30.smm', previous54 + b'\xEE' * 5000]; h_, v_ = sr('HIT'), sr('VERIFY')
+            FSX.files[path54] = ['\\??\\Z:\\h720\\seam\\b30.smm', previous54 + b'\xEE' * 5000]; h_, v_ = sr('HIT'), sr('VERIFY')
             scall(NM32['sem_reset']); scall(NM32['sem_load']); w(SMS('sem_loaded'), 1)
             check('067 smm trailing bytes (an unfinished commit): the committed generation loads (HIT, no VERIFY), the file is kept', sr('HIT') == h_ + 1 and sr('VERIFY') == v_ and path54 in FSX.files)
-            FSX.files[path54] = ['\\??\\D:\\aa\\b30.smm', previous54]
+            FSX.files[path54] = ['\\??\\Z:\\h720\\seam\\b30.smm', previous54]
         unset_ranges(o54); scall(NM32['sem_reset'])
         if TEL: pk(src=oldsrc)
 
@@ -4238,7 +4306,7 @@ if 'OCC_seam_post' in S:
         mu.mem_write(ctx + 4, struct.pack('<H', NN))
         # the .smm round trip: a skinned record comes back (no rebuild) and draws the same lines
         smm_flush(200)
-        path = '\\??\\d:\\aa\\b30.smm'; good = bytes(FSX.files.get(path, ['', b''])[1])
+        path = '\\??\\z:\\h720\\seam\\b30.smm'; good = bytes(FSX.files.get(path, ['', b''])[1])
         hit0, b0 = r(SMS('seam_rst') + 4 * 13), sk('BUILD')
         scall(NM32['sem_reset']); scall(NM32['sem_load']); w(SMS('sem_loaded'), 1)
         pose(0.6); g = se_frame(extra=lambda: scall(SMS('occ_scen_part'), ctx, part, sh), **({'src': 4} if TEL else {})); gpu_done()
@@ -4251,10 +4319,10 @@ if 'OCC_seam_post' in S:
         bad59 = bytearray(good)
         if len(good) > 4096 + 36:
             struct.pack_into('<H', bad59, [e_ for e_ in smm_dir(good) if e_['kind'] == 1][0]['off'] + 18, 999)        # the skinned entry's batch count out of range
-            v0 = r(SMS('seam_rst') + 4 * 20); scall(NM32['sem_reset']); FSX.files[path] = ['\\??\\D:\\aa\\b30.smm', bytes(bad59)]
+            v0 = r(SMS('seam_rst') + 4 * 20); scall(NM32['sem_reset']); FSX.files[path] = ['\\??\\Z:\\h720\\seam\\b30.smm', bytes(bad59)]
             scall(NM32['sem_load']); w(SMS('sem_loaded'), 1)
             check('059 smm: a skinned record with a bad batch count is refused (VERIFY), nothing bound', r(SMS('seam_rst') + 4 * 20) == v0 + 1 and not r(SMS('sem_all')))
-            FSX.files[path] = ['\\??\\D:\\aa\\b30.smm', good]
+            FSX.files[path] = ['\\??\\Z:\\h720\\seam\\b30.smm', good]
         RES59.update(ctx=ctx, part=part, sh=sh, pose=pose, sk=sk, HS=HS, res=res, o59=o59, oldsrc=oldsrc, model=model, truesil=truesil)
     def seam151c():
         """task 151c (EMU_SEAM_ONLY=151c; also in `model` = the seammodel suite): the convex / concave split and the per-part screen-size levels
@@ -5837,7 +5905,7 @@ if 'OCC_seam_post' in S:
                     (SMS('pbc_mapgen'), 4), (0x2FC6AC, 4), (0x2E2D30, 4), (ctx + 0xBC, 8),
                     (SMS('seam_pf_on'), 4), (SMS('sem_diskoff'), 4))]
         stags135 = STAGS[0]; STAGS[0] = TAGS
-        paths135 = ('\\??\\d:\\aa\\c40.smm', '\\??\\d:\\aa\\b30.smm')
+        paths135 = ('\\??\\z:\\h720\\seam\\c40.smm', '\\??\\z:\\h720\\seam\\b30.smm')
         files135 = {p_: FSX.files.get(p_) for p_ in paths135}
         md, df, ar, hd, ob = [MOD + x_ for x_ in (0x24000, 0x24400, 0x25000, 0x25040, 0x25100)]
         warm = part + 0x68
@@ -5941,7 +6009,7 @@ if 'OCC_seam_post' in S:
         TID = 0xE0010003
         P_STATE, P_NE = 40, 20                                          # (sem_part; the rest through T63)
         oldsrc = r(SMS('seam_src')) if TEL else 15; oldbud = r(SMS('se_abud'))
-        FSX.files.pop('\\??\\d:\\aa\\b30.smm', None)             # (no table from an earlier section's cache file)
+        FSX.files.pop('\\??\\z:\\h720\\seam\\b30.smm', None)             # (no table from an earlier section's cache file)
         if TEL: pk(src=6, pkb=32)
         else: scall(NM32['sem_reset']); scall(NM32['se_apeak']); w(SMS('se_abud'), BST('ARUSED') + 0x70000)   # release (no poke): 448 KB of arena left - the arena budget stops the pool before its cap, as on a full stock console
         mu.mem_write(SMS('g_seam_on'), b'\1'); mu.mem_write(SMS('g_seam_menu'), b'\1'); w(SMS('se_vis'), 1)
@@ -6044,7 +6112,7 @@ if 'OCC_seam_post' in S:
             PS = PART + 0x8000
             mu.mem_write(PS, bytes(0x68)); mu.mem_write(PS + 0x44, struct.pack('<H', 1)); w(PS + 0x48, 4); w(PS + 0x50, ibs); w(PS + 0x54, 5); w(PS + 0x58, 6); w(PS + 0x64, vbs)
             mu.mem_write(mats + 52, struct.pack('<13f', 1., 1., 0., 0., 0., 1., 0., 0., 0., 1., 12., -1., 2.2)); mu.mem_write(ctx + 4, struct.pack('<H', 2))
-            scall(NM32['sem_reset']); FSX.files.pop('\\??\\d:\\aa\\b30.smm', None); w(SMS('sem_diskoff'), 0)
+            scall(NM32['sem_reset']); FSX.files.pop('\\??\\z:\\h720\\seam\\b30.smm', None); w(SMS('sem_diskoff'), 0)
             def fe(ks, skin=True):
                 return frame(ks, extra=(lambda: scall(SMS('occ_scen_part'), ctx, PS, sha)) if skin else None)
             fe([0]); t_ = tab(PS)
@@ -6055,7 +6123,7 @@ if 'OCC_seam_post' in S:
                 for k in range(1, N + 3): fe([k], skin=False)
                 check('063 eviction pressure leaves the empty table alone (still state 1, drawn without a fault), others evicted', t_ and r(t_ + P_STATE) == 1 and sr('EVICT') > e1 and fe([N + 2]) == ref)
             else: fe([N + 2], skin=False)
-            wr0 = sr('WRITE'); ok_ = smm_flush(); f63 = bytes(FSX.files.get('\\??\\d:\\aa\\b30.smm', ['', b''])[1])
+            wr0 = sr('WRITE'); ok_ = smm_flush(); f63 = bytes(FSX.files.get('\\??\\z:\\h720\\seam\\b30.smm', ['', b''])[1])
             check('063 the .smm writer handles the empty table (written, no fault)', ok_ and sr('WRITE') >= 1 and len(f63) > 4096, (ok_, sr('WRITE') - wr0, len(f63)))
             h0, b1, v0 = sr('HIT'), sr('BUILD'), sr('VERIFY'); scall(NM32['sem_reset']); scall(NM32['sem_load']); w(SMS('sem_loaded'), 1)
             l_e = fe([N + 2]); t_ = tab(PS)
@@ -6067,7 +6135,7 @@ if 'OCC_seam_post' in S:
         # (F) streaming: saved tables come back from the .smm instead of being rebuilt; the writer is not cancelled by builds
         w(SMS('sem_diskoff'), 0)
         if 'sem_wstep' in NM32:
-            path = '\\??\\d:\\aa\\b30.smm'; scall(NM32['sem_reset']); FSX.files.pop(path, None)
+            path = '\\??\\z:\\h720\\seam\\b30.smm'; scall(NM32['sem_reset']); FSX.files.pop(path, None)
             if TEL: pk(pkb=32)
             for k in (0, 1, 2): frame([k])
             ok_ = smm_flush(); f1 = bytes(FSX.files.get(path, ['', b''])[1]); D1 = smm_dir(f1) if f1 else []
@@ -6111,7 +6179,7 @@ if 'OCC_seam_post' in S:
         # ---- task 067: asynchronous table reads, appended commits, the deferred load, the build budget without exemptions ----
         if 'sem_apoll' in NM32:
             print('---- task 067: .smm asynchronous reads (4 slots x 8 KB), appended commits, deferred load, build budget')
-            path = '\\??\\d:\\aa\\b30.smm'; PUT = lambda b_: FSX.files.__setitem__(path, ['\\??\\D:\\aa\\b30.smm', bytes(b_)])
+            path = '\\??\\z:\\h720\\seam\\b30.smm'; PUT = lambda b_: FSX.files.__setitem__(path, ['\\??\\Z:\\h720\\seam\\b30.smm', bytes(b_)])
             AQ = SMS('sem_aq'); T = (lambda k_: sr(k_)) if TEL else (lambda k_: 0)
             old_ = lambda: w(SMS('sem_gfr'), (r(SMS('occ_frame_no')) - 5000) & 0xFFFFFFFF)       # the map start's grace is over
             EAX = lambda: mu.reg_read(UC_X86_REG_EAX)
@@ -6442,7 +6510,7 @@ if 'OCC_seam_post' in S:
                   ns_ == 2 and okc_ and len(S3) == 1 and S3[0]['n'] == 5 and S3[0]['prev'] == 0 and S3[0]['nseg'] == 1 and smm_hdr(g3)['gen'] == 3 and smm_hdr(g3)['at'] == 0 and len(smm_dir(g3)) == 5, (ns_, okc_, S3))
             scall(NM32['sem_reset']); b0 = sr('BUILD'); frame([0, 1, 2]); lc_ = frame([0, 1, 2, 3, 4]) + frame([4])
             check('067 segment chain: the one-segment file loads back, all five stream', sr('BUILD') == b0 and len(lc_) == len(ref) * 6, (sr('BUILD') - b0, len(lc_)))
-            # the appended file would pass the D:\\aa budget: dropped and started again from the resident tables
+            # the appended file would pass the Z: budget (FZ_BUDGET): dropped and started again from the resident tables
             scall(NM32['sem_reset']); frame([0, 1]); frame([0, 1]); frame([5]); w(CS + 4, 0x600000 - 64); wf0 = sr('WFAIL'); okb_ = smm_flush(); g4 = bytes(FSX.files.get(path, ['', b''])[1]); D4 = smm_dir(g4) if g4 else []
             check('067 file full (committed length at the 6 MiB budget): the file is deleted (WFAIL once) and written again as generation 1 with the resident tables (3); the on-disk-only parts rebuild when drawn',
                   okb_ and sr('WFAIL') == wf0 + 1 and len(D4) == 3 and smm_hdr(g4)['gen'] == 1 and len(g4) < 0x100000 and state(0) == 1 and T63(tab(P(0)))['disk'] >= 4096, (okb_, sr('WFAIL') - wf0, len(D4), len(g4)))
@@ -6503,7 +6571,7 @@ if 'OCC_seam_post' in S:
         oldsrc = r(SMS('seam_src')) if TEL else 15
         if TEL: pk(src=2)
         mu.mem_write(SMS('g_seam_on'), b'\1'); mu.mem_write(SMS('g_seam_menu'), b'\1'); w(SMS('se_vis'), 1)
-        FSX.files.pop('\\??\\d:\\aa\\b30.smm', None); scall(NM32['sem_reset']); scall(NM32['se_model_begin'])
+        FSX.files.pop('\\??\\z:\\h720\\seam\\b30.smm', None); scall(NM32['sem_reset']); scall(NM32['se_model_begin'])
         ROWS[0] = cam_rows(*CAM0); halo_state([31, 10, 9], 0, 0); o63 = set_ranges()
         sub = lambda a, b: [x - y for x, y in zip(a, b)]
         cr = lambda u, v: [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
@@ -7623,7 +7691,7 @@ if 'OCC_seam_post' in S:
         oldsrc = r(SMS('seam_src')) if TEL else 15
         if TEL: pk(src=2)
         mu.mem_write(SMS('g_seam_on'), b'\1'); mu.mem_write(SMS('g_seam_menu'), b'\1'); w(SMS('se_vis'), 1)
-        FSX.files.pop('\\??\\d:\\aa\\b30.smm', None); scall(NM32['sem_reset']); scall(NM32['se_model_begin'])
+        FSX.files.pop('\\??\\z:\\h720\\seam\\b30.smm', None); scall(NM32['sem_reset']); scall(NM32['se_model_begin'])
         ROWS[0] = cam_rows(*CAM0); halo_state([31, 10, 9], 0, 0); o64 = set_ranges()
         cr = lambda u, v: [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
         dt = lambda a, b: sum(x * y for x, y in zip(a, b))
@@ -7817,7 +7885,7 @@ if 'OCC_seam_post' in S:
             check('064 budget back to 0: the unbudgeted frame again, draw for draw', lines_of(gD) == L1 and sr('SHEDF') == shf0 + 1)
             print('  064 budget: %d objects in priority order (px %s ...); 150 us drew the first %d, shed %d records' % (len(SB), [round(PX[i_]) for i_ in SB[:6]], len(SC), dsh))
         # ---- item 2: the best-first build queue: 12 distinct parts, smallest recorded first, no tables; builds cost virtual time ----
-        scall(NM32['sem_reset']); FSX.files.pop('\\??\\d:\\aa\\b30.smm', None)
+        scall(NM32['sem_reset']); FSX.files.pop('\\??\\z:\\h720\\seam\\b30.smm', None)
         QM = [mesh(4 + k, 9, 6) for k in range(12)]
         QI = []
         for k in range(12):                                    # (record order = distance descending: the smallest on screen first)

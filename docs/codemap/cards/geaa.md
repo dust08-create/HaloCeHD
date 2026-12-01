@@ -3,14 +3,14 @@
 Find edges and soften them through a shared depth mask and resolve (`seam_post`). Support world, rigid and skinned geometry (`seam.c`, `seam_model.c`, `seam_skin.c`); Choose CPU or hybrid execution without changing the intended edge coverage (`seam_hyb_path`).
 
 State: present but off by default · set_msaa_sp/mp/menu=0 (GEAA is index 9). verification not recorded.
-Release cave: <span title="127050 bytes">124 KB</span> (includes alignment).
+Release cave: <span title="125204 bytes">122 KB</span> (includes alignment).
 
 ## Routines
 
 - `c36_hook` — c36_hook: mirrors model shader-constant uploads so edge rendering can restore the game’s current pose constants (src/seam_model.c:293)
 - `seam_hyb_path` — seam_hyb_path: chooses between processor-selected and NV2A-selected model edges using measured costs and switching margins (src/seam_hyb.c:566)
-- `seam_bsp_loaded` — seam_bsp_loaded: prepares edge tables for newly loaded world geometry so the drawing pass can reuse precomputed information (src/seam.c:2014)
-- `seam_frame_begin` — seam_frame_begin: captures the current view’s camera information for edge draws before the world is rendered (src/seam.c:2117)
+- `seam_bsp_loaded` — seam_bsp_loaded: prepares edge tables for newly loaded world geometry so the drawing pass can reuse precomputed information (src/seam.c:2016)
+- `seam_frame_begin` — seam_frame_begin: captures the current view’s camera information for edge draws before the world is rendered (src/seam.c:2119)
 - `seam_rec_tr` — seam_rec_tr: records eligible transparent model passes, including the special first-person path, for later edge processing (src/seam_model.c:1727)
 - `seam_rec_fp` — seam_rec_fp: records first-person weapon or arm parts with their own view and animation rows for protected edge draws (src/seam_model.c:1740)
 - `seam_rec_part` — seam_rec_part: records an ordinary model part’s geometry and transforms while the original model draw is being prepared (src/seam_model.c:1714)
@@ -18,7 +18,7 @@ Release cave: <span title="127050 bytes">124 KB</span> (includes alignment).
 - `sem_select` — sem_select: selects the model’s visible silhouettes and creases for the current camera and detail rules (src/seam_model.c:2022)
 - `se_select` — se_select: selects eligible visible world edges from the table using the current camera and edge priorities (src/seam.c:1177)
 - `sem_build` — sem_build: builds a rigid model’s faces and shared edges for silhouette and crease edge draws (src/seam_model.c:907)
-- 350 more supporting routines; request `--card geaa --routine NAME` for a contract.
+- 346 more supporting routines; request `--card geaa --routine NAME` for a contract.
 
 ## Hooks
 
@@ -28,7 +28,7 @@ Release cave: <span title="127050 bytes">124 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: build (57), culler (52), dev (5), filesystem (39), frame (2), gpu (50), hal (2).
+Calls: build (56), culler (50), dev (5), filesystem (37), frame (2), gpu (50), hal (2).
 Called by: culler (9), dev (3), governor (1).
 
 ## Buffers and lifetime
@@ -77,8 +77,8 @@ More: [All module rules](../../../docs/modules/geaa.md).
 - sem_draw: 245 lines, 112 branches (threshold 120 lines / 20 branches)
 - sems_build: 145 lines, 60 branches (threshold 120 lines / 20 branches)
 - sb_frame: 116 lines, 75 branches (threshold 120 lines / 20 branches)
-- 53 buffers with unknown size
-- 8 rules with no check
+- 52 buffers with unknown size
+- 10 rules with no check
 
 ## Technique
 
