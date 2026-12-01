@@ -28,6 +28,9 @@ pub const NAME: &str = "dead";
 /// Where the analysis rows leave the lists, relative to the tree (the gate's `builds::ANALYSIS_DIR`; a test there pins it).
 pub const ANALYSIS_DIR: &str = "builds/analysis";
 
+/// Set by `gate --static` on the `integ` job (#202): the check SKIPs instead of reading lists no build wrote.
+pub const STATIC_ENV: &str = "GATE_STATIC";
+
 /// The flavours of the lists (the gate's `builds::FLAVOURS`; a test there pins it).
 pub const FLAVOURS: [&str; 3] = ["release", "telem", "ptagent"];
 
@@ -129,6 +132,10 @@ fn stale(root: &Path, allow: &BTreeMap<String, (String, String)>, dead: &BTreeSe
 /// Judges the analysis lists of the tree against the allowlist and the baseline.
 #[must_use]
 pub fn run(ctx: &Ctx) -> Outcome {
+    // #202: `gate --static` has no analysis link, and a list left by an earlier full run is not this tree's
+    if std::env::var_os(STATIC_ENV).is_some() {
+        return Outcome::Skip("gate --static: the analysis link lists need a build (run the full gate)");
+    }
     let lists = match lists(ctx.root()) {
         Ok(Some(l)) => l,
         Ok(None) => {
