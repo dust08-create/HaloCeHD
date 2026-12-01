@@ -142,5 +142,25 @@ check('req 2: the kernel handler back, not installed, histogram stopped', gate()
 E.mu.mem_write(IDT + 0x30 * 8, struct.pack('<HHHH', 0x1234, 8, 0x8E00, 0x0040))
 service(5)
 check('req 5 with a clock handler outside the kernel -> refused (prof_err 1), not installed', rd('prof_err') == 1 and rd('prof_installed') == 0)
+
+print('== #184: the profiler on top of the dev watchdog (hg_isr owns the clock gate: IDT -> prof_isr -> hg_isr -> kernel handler)')
+E.mu.mem_write(IDT + 0x30 * 8, struct.pack('<HHHH', ORIG & 0xFFFF, 8, 0x8E00, ORIG >> 16)); wr('prof_err', 0)
+E.kx(1, 'x', 0)                                                          # (the PE export table kx_export reads) ...
+E.w32(0x80012000 + 4 * (156 - 1), 0x80040F20 - 0x80010000); E.w32(0x80040F20, 1000)   # ... with KeTickCount (ms) as export 156
+E.mu.mem_write(0x6D0100, b'boot_guard=0\nhang_s=10\n\0'); E.mu.mem_write(0x6D0200, b'tag\0')
+E.call(S['OCC_hg_boot'], args=(0x6D0100, 0x6D0200, 0))   # the real boot path, guard off: arms the watchdog
+HGI = S['OCC_hg_isr']
+check('hg_boot armed it: the clock gate = hg_isr, hg_kern = the kernel handler', gate()[0] == HGI and rd('hg_kern') == ORIG and rd('hg_armed') == 1, hex(gate()[0]))
+service(5)
+check('req 5 with the watchdog on: accepted (prof_err 0), gate = prof_isr, prof_orig = hg_isr, installed', gate()[0] == S['OCC_prof_isr'] and rd('prof_orig') == HGI and rd('prof_installed') == 1 and rd('prof_err') == 0, (hex(gate()[0]), rd('prof_err')))
+wr('prof_hon', 1)
+h0 = rd('hg_ints'); ok, n_chain = tick(0x14A162)
+check('a tick: the sample lands, hg_isr counted it, registers / stack transparent, the kernel handler reached (+%d instructions of hg_isr)' % (n_chain - n_on), ok and rd('hg_ints') == h0 + 1 and nz(hist()) == {(0x14A162 - 0x11000) >> 4: 1} and rd('prof_hn') == 1, (ok, rd('hg_ints') - h0, nz(hist())))
+i0 = rd('hg_idle'); E.w32(0x80040F20, E.r32(0x80040F20) + 1000); ok, n_sec = tick(0x14A162)
+check('the 1000 ms tick runs hg_sec through the chain (hg_idle +1) with every register transparent (%d instructions that tick)' % n_sec, ok and rd('hg_idle') == i0 + 1 and rd('hg_fired') == 0, (ok, rd('hg_idle') - i0))
+service(2)
+check('req 2: the gate back to hg_isr (what the profiler found), the watchdog stays armed', gate()[0] == HGI and rd('prof_installed') == 0 and rd('hg_armed') == 1)
+E.call(S['OCC_hg_stop'])
+check('hg_stop (telem_kexec / bg_launch): the kernel handler back', gate()[0] == ORIG and rd('hg_armed') == 0)
 print('FAILED' if fails else 'ALL OK')
 sys.exit(bool(fails))
