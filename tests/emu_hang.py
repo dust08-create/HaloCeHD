@@ -8,9 +8,9 @@ the same; task 096: a planned relaunch (PC 'X' / cmd 5, through the real asm sit
 relaunch (telem_kexec alone) still falls back, Halo's core_load goes through the counting hook; another
 image's pending attempt (test.xbe) or a new tag is a fresh attempt; boot_guard=0 / D: unusable / unwritable -> no guard, no launch.
 #150: after healthy only a crash-marked end (hg_crashed, called by the crash catcher before its relaunch) takes a strike, 2 in a row = bad, good.xbe too (-> dashboard); power-off / exit takes none.
-Watchdog (hg_dpc_entry called directly): fires only after hang_s seconds without a heartbeat; beat advancing -> never; #160: before the first Present it counts from arm time and fires after hang_s x12 (120 s), holds do not extend it;
+Watchdog (#184, D-arch-44: the clock-interrupt ISR hg_isr, entered through a real emulated IDT gate; only the kernel's clock handler and the reset port are modelled): fires only after hang_s seconds without a heartbeat, also for a loop at DISPATCH_LEVEL fed only clock ticks; beat advancing -> never; #160: before the first Present it counts from arm time and fires after hang_s x12 (120 s), holds do not extend it;
 hg_hold / fx_busy / core_save / core_load / precache bytes -> the HG_HOLDX longer limit; hang_s=0 -> off; fire = the catcher's record
-(telem: 'HANG', the KBC page format) then the reset address; timer armed at boot with a 1 s period, cancelled by hg_stop.
+(telem: 'HANG', the KBC page format, no send from the ISR) then the reset address; the IDT gate taken at boot, the kernel handler put back by hg_stop; the profiler chain (IDT -> prof_isr -> hg_isr -> kernel).
 usage: emu_hang.py build.xbe build.map"""
 import sys, struct, os, re, json
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools')); sys.path.insert(0, os.path.dirname(__file__))
@@ -41,6 +41,8 @@ class Boot:
         s.E = E = Emu(XBE, MAP); s.S = S = E.S; S.update(_syms)
         # #184: the watchdog is the clock-interrupt ISR: a real IDT in emulated memory, vector 0x30 = the kernel's handler (the one modelled kernel part:
         # it is 'the original ISR', a halt the run stops on). hg_arm reads it with the real `sidt` and takes the gate over; ticks enter through the gate.
+        try: E.mu.mem_map(0x600000, 0x100000)
+        except UcError: pass
         E.mu.mem_write(IDT, bytes(0x800)); E.mu.reg_write(UC_X86_REG_IDTR, (0, IDT, 0x7FF, 0))
         s.gate0 = KERN if gate is None else gate
         E.mu.mem_write(IDT + HGV * 8, struct.pack('<HHHH', s.gate0 & 0xFFFF, 8, gtype, s.gate0 >> 16)); E.mu.mem_write(KERN, b'\xF4')
@@ -114,6 +116,71 @@ class Boot:
             E.w32(CSTK, eip); E.w32(CSTK + 4, 8); E.w32(CSTK + 8, 0x2); E.mu.reg_write(UC_X86_REG_ESP, CSTK)
             E.mu.emu_start(entry or s.gate(), KERN, count=2_000_000)
     def sec(s, n=1, **kw): s.clk(n, 1000, **kw)                                      # one interrupt per second of KeTickCount (the ISR's 1000 ms edge)
+
+print('== #184 (D-arch-44): the watchdog runs from the clock interrupt, not a DPC: a stall at DISPATCH_LEVEL is reset')
+def dispatch_loop(b, max_ms=30000):
+    """the game thread stuck in a loop at DISPATCH_LEVEL (IRQL 2: no thread, DPC or timer runs). The only thing that still happens is the 1 kHz clock
+    interrupt, entered through the IDT gate, 1 ms of KeTickCount each. Modelled: the kernel's clock handler (the gate's original target) and the reset
+    port I/O (RESET); everything else is the real image. Returns the ms from the last Present to the reset (None: never reset)."""
+    b.present(1); t0 = b.E.r32(0x80040F20)
+    for _ in range(max_ms):
+        b.clk(1, 1)
+        if 'RESET' in b.calls: return b.E.r32(0x80040F20) - t0
+    return None
+b = Boot({}); ms = dispatch_loop(b)
+check('#184 a DISPATCH loop fed only clock ticks through the IDT gate resets within [limit, limit + 1] s (hang_s 10): %s ms' % ms, ms is not None and 10000 <= ms <= 11010, ms)
+check('#184 ... exactly once, from the clock interrupt: hg_fired 1, one ISR entry per tick (hg_ints), no timer / DPC kernel call needed (none is stubbed)',
+      b.u32('OCC_hg_fired') == 1 and b.u32('OCC_hg_ints') == ms, (b.u32('OCC_hg_fired'), b.u32('OCC_hg_ints')))
+b = Boot({}, ini=b'hang_s=3\r\n'); ms = dispatch_loop(b)
+check('#184 hang_s=3: the same loop resets within [3, 4] s: %s ms' % ms, ms is not None and 3000 <= ms <= 4010, ms)
+b = Boot({}, ini=b'hang_s=0\r\n'); ms = dispatch_loop(b, 20000)
+check('#184 hang_s=0: the loop is never reset (watchdog off)', ms is None)
+b = Boot({}); b.present(1)
+for _ in range(20): b.clk(1, 500); b.present(1)
+check('#184 a Present every 0.5 s through the same gate: never fires', 'RESET' not in b.calls and b.u32('OCC_hg_fired') == 0)
+if 'OCC_telem_hang_rec' in _syms:
+    def send_rig(b):                                                                  # the XNet send path of the fatal report, with its two kernel-ish calls stubbed
+        E, S = b.E, b.S
+        E.w32(S['OCC_telem_fatal_spin'], 1); E.w32(S['OCC_telem_pc_mac_ok'], 1); E.w32(S['OCC_tl_tx'], 0x680000); E.mu.mem_write(0x680000, bytes(16 * 1536))
+        E.w32(0x262A78, 0x6C0000); E.mu.mem_write(0x6C0000, bytes(0x400))
+        E.stubs[0x1B3FE9] = ('XN_TXQ', 2, lambda a: 0); E.stubs[0x1B40D4] = ('XN_TXDPC', 0, lambda a: 0)
+        E.mu.mem_write(0x80F00000, bytes(0x1000)); E.w32(S['OCC_telem_kbc_page'], 0x80F00000); E.w32(S['OCC_telem_kbc_mode'], 1)   # the page + mode bit 0: 'also send'
+    b = Boot({}); send_rig(b); b.E.mu.mem_write(0x508000, bytes(0x400)); b.E.call(b.S['OCC_telem_kbc'], args=(0x508000, 1, 0x202))
+    check('#184 control: the bugcheck record with the page + mode 1 DOES send (telem_tx_raw rises), so the rig can see a send', b.u32('OCC_telem_tx_raw') > 0, b.u32('OCC_telem_tx_raw'))
+    b = Boot({}); send_rig(b); ms = dispatch_loop(b)
+    h = struct.unpack('<4I', b.E.mem(0x80F00000, 16)); txt = b.E.mem(0x80F00010, h[1]) if h[1] < 0xF00 else b''
+    check('#184 the hang record from the clock ISR: written to the persistent page (HANG, irql 2, the interrupted stack), NO send (an XNet send at IRQL 2 may be what it interrupted)',
+          ms is not None and b.u32('OCC_telem_tx_raw') == 0 and h[0] == 0x4B303442 and render_report(txt).startswith(b'HANG WATCHDOG') and b'irql=00000002' in txt, (ms, b.u32('OCC_telem_tx_raw'), hex(h[0])))
+if 'OCC_prof_isr' in _syms:
+    print('== #184: the profiler chain with the watchdog on (IDT -> prof_isr -> hg_isr -> kernel handler)')
+    ARENA = 0x600000
+    def prof_boot():
+        b = Boot({}); E, S = b.E, b.S; allocs = []
+        def alloc(a): allocs.append(E.r32(E.mu.reg_read(UC_X86_REG_ESP) + 4)); return ARENA if len(allocs) == 1 else 0
+        E.w32(0x1D66A0, EMU_STUB + 0xD020); E.stubs[EMU_STUB + 0xD020] = ('ExAllocatePool', 1, alloc)
+        if not HIST: E.w32(S['OCC_prof_sh'], 0)                                      # ring records = the EIP only (no stack scan: it reads the page tables, unmapped here)
+        return b
+    HIST = 'OCC_prof_hon' in _syms                                                    # FLIGHTREC builds: req 5 (histogram); ptagent: req 1 (ring)
+    INST = 5 if HIST else 1; SAMP = 'OCC_prof_hon' if HIST else 'OCC_prof_on'
+    def svc(b, req): b.E.w32(b.S['OCC_prof_req'], INST if req == 5 else req); b.E.call(b.S['OCC_telem_net_tick'])
+    b = prof_boot(); svc(b, 5); isr, hgi = b.S['OCC_prof_isr'], b.S['OCC_hg_isr']
+    check('req 5 with the watchdog on: accepted (prof_err 0), the gate = prof_isr, prof_orig = hg_isr (not the kernel handler), hg_kern still the kernel handler',
+          b.gate() == isr and b.u32('OCC_prof_orig') == hgi and b.u32('OCC_prof_installed') == 1 and b.u32('OCC_prof_err') == 0 and b.u32('OCC_hg_kern') == KERN, (hex(b.gate()), b.u32('OCC_prof_err')))
+    b.E.w32(b.S[SAMP], 1); t0, h0 = b.u32('OCC_prof_ticks'), b.u32('OCC_hg_ints'); n0 = b.u32('OCC_prof_hn') if HIST else b.u32('OCC_prof_idx'); b.clk(5, 1)
+    n1 = (b.u32('OCC_prof_hn') if HIST else b.u32('OCC_prof_idx')) - n0
+    check('every tick runs both: the sample taken, the ISR counted (hg_ints), the original kernel handler reached (the run stops there)',
+          b.u32('OCC_prof_ticks') == t0 + 5 and b.u32('OCC_hg_ints') == h0 + 5 and n1 == 5, (b.u32('OCC_prof_ticks') - t0, b.u32('OCC_hg_ints') - h0, n1))
+    ms = dispatch_loop(b)
+    check('#184 the DISPATCH loop with the profiler sampling: still reset within [limit, limit + 1] s (%s ms), a sample per tick' % ms,
+          ms is not None and 10000 <= ms <= 11010 and b.u32('OCC_prof_ticks') == b.u32('OCC_hg_ints'), (ms, b.u32('OCC_prof_ticks'), b.u32('OCC_hg_ints')))
+    b = prof_boot(); svc(b, 5); svc(b, 2)
+    check('req 2: the gate back to hg_isr (the profiler uninstalls to what it found), the watchdog keeps running', b.gate() == hgi and b.u32('OCC_prof_installed') == 0 and b.u32('OCC_hg_armed') == 1)
+    ms = dispatch_loop(b)
+    check('... and still resets a DISPATCH loop', ms is not None and 10000 <= ms <= 11010, ms)
+    b = prof_boot(); svc(b, 5)
+    try: b.E.call(b.S['telem_kexec'])                                                  # (never returns on HW: the emulator stops at the instruction limit / a fault)
+    except Exception: pass
+    check('telem_kexec with both on: prof_isr out first, then hg_stop: the kernel handler is back in the gate, nothing of this image left', b.gate() == KERN and b.u32('OCC_prof_installed') == 0 and b.u32('OCC_hg_armed') == 0, hex(b.gate()))
 
 TAG = None
 print('== boot guard: fresh boot, healthy mark')
@@ -257,7 +324,7 @@ if HAVE_TELEM:
     kx_run(b, 'telem_file_tick.nm')                                                     # PC 'X' (agent launch_net / deploy_net)
     r = b.rec()
     check("PC 'X' (launch_net) before healthy: the attempt is written as PLANNED (state 2) before telem_kexec runs", r[1] == 2 and r[2] == b'dev.xbe|' + TAG
-          and b.u32('OCC_bg_on') == 3 and 'cancel' in b.calls[n:], (r, b.calls[n:n + 4]))
+          and b.u32('OCC_bg_on') == 3 and b.gate() == KERN and b.u32('OCC_hg_armed') == 0, (r, b.calls[n:n + 4], hex(b.gate())))
     pl = b.disk(); pl[GOOD] = b'GOODXBE'
     b2 = Boot(pl)
     check('... the relaunched dev.xbe boots NORMALLY (no fallback, no reset): pending again, not bad', b2.launched is None and 'RESET' not in b2.calls
