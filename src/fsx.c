@@ -12,7 +12,7 @@
  *  2. fz_*: the Z: (Halo's own utility partition, already mounted by XAPI at boot) home Z:\h720\seam\ of the SEAM edge cache.
  *     Everything there is disposable (D5): missing = the normal case (no folder, no file, Z: not mounted), never an error. Rules
  *     (section 3.3): a budget of FZ_BUDGET bytes of mod files (LRU-evicted by the mod), a free-space floor of FZ_FLOOR, "never starve
- *     Halo" (its six cache slots + savegame.bin must exist with their exact sizes at the first Z: use of a boot, else the mod deletes
+ *     Halo" (its five cache slots + savegame.bin must exist with their exact sizes at the first Z: use of a boot, else the mod deletes
  *     its files and stays off Z: for the boot), no mod Z: I/O while Halo's precache runs (byte 0x2E2CE0), every file written as
  *     <name>.tmp and renamed over <name> when complete (the old file survives a failed or cut write), a corrupt file deleted and
  *     rebuilt, the one-time cleanup of the old D:\aa\*.sm (O7).
@@ -338,18 +338,22 @@ static void fz_clear_dir(const char *dir, u32 mode, u32 *cnt)
     }
     fx_rm(dir, fx_len(dir), 1);
 }
-/* slots Halo pre-allocates at boot on its partition: name, exact size (proposal section 3.2) */
-static const struct { const char *n; u32 sz; } fz_slots[7] = {
+/* slots Halo pre-allocates at boot on its partition: name, exact size (proposal section 3.2). Five cache slots: the patched boot loop
+ * (D-arch-64, #244) creates cache000..004 only and deletes cache005; a cache005.map that is still there (an unpatched boot made it) is
+ * not required and not touched: the mod never deletes Halo's files. */
+#define FZ_NSLOT 6u
+#define FZ_SLOTALL ((1u << FZ_NSLOT) - 1u)
+static const struct { const char *n; u32 sz; } fz_slots[FZ_NSLOT] = {
     { "cache000.map", 0x11600000u }, { "cache001.map", 0x11600000u }, { "cache002.map", 0x02300000u }, { "cache003.map", 0x02F00000u },
-    { "cache004.map", 0x02F00000u }, { "cache005.map", 0x02F00000u }, { "savegame.bin", 0x00380000u } };
+    { "cache004.map", 0x02F00000u }, { "savegame.bin", 0x00380000u } };
 static u32 fz_root_cb(const u8 *e, void *ctx)
 {
     u32 *ok = (u32 *)ctx, i, nl = FXE_NLEN(e); char leaf[FZ_LEAF];
     if (nl >= FZ_LEAF || (FXE_ATTR(e) & 0x10u)) return 0;
     for (i = 0; i < nl; i++) leaf[i] = FXE_NAME(e)[i];
     leaf[nl] = 0;
-    for (i = 0; i < 7u; i++) if (fx_ieq(leaf, fz_slots[i].n) && FXE_SIZE(e) == fz_slots[i].sz) *ok |= 1u << i;
-    return *ok == 0x7Fu;
+    for (i = 0; i < FZ_NSLOT; i++) if (fx_ieq(leaf, fz_slots[i].n) && FXE_SIZE(e) == fz_slots[i].sz) *ok |= 1u << i;
+    return *ok == FZ_SLOTALL;
 }
 /* the first Z: use of a boot: the old D:\aa cleanup (O7), is Z: there, Halo's slots intact (else the mod's files go and Z: stays off),
  * the cache files already there (table, leftovers deleted). 1 = Z: usable. A missing Z: / folder is the normal case, never an error. */
@@ -363,7 +367,7 @@ static u32 fz_init(void)
     if (fx_corrupt) { fz_state |= FZ_OFF; return 0; }
     n = fx_each(fz_root, fx_len(fz_root), fz_root_cb, &ok, 512u);
     if (n == 0xFFFFFFFFu) { fz_state |= FZ_OFF; return 0; }       /* Z: not mounted */
-    if (ok != 0x7Fu) { fz_state |= FZ_OFF | FZ_STARVE; fz_clear_dir(fz_dir, 1u, 0); fx_rm(fz_home, fx_len(fz_home), 1); fz_n = 0; fz_total = 0; return 0; }
+    if (ok != FZ_SLOTALL) { fz_state |= FZ_OFF | FZ_STARVE; fz_clear_dir(fz_dir, 1u, 0); fx_rm(fz_home, fx_len(fz_home), 1); fz_n = 0; fz_total = 0; return 0; }
     fz_c.ndel = 0; fz_c.mode = 0;
     fx_each(fz_dir, fx_len(fz_dir), fz_scan_cb, &fz_c, 512u);       /* (no folder yet: the normal case) */
     fz_del_list(fz_dir, 0);

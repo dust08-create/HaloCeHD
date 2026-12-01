@@ -2037,6 +2037,7 @@ if 'OCC_seam_post' in S:
     KB = 0x80010000
     try: mu.mem_map(KB, 0x20000)
     except UcError: pass
+    import fatx_sim
     from fatx_sim import Fatx, CLUSTER as FCL
     WR = []                                           # the sizes of the NtWriteFile calls (one frame's chunked cache write: review F4)
     class _SS:                                        # Fatx registers its kernel stubs here: into this harness' XSTUB table
@@ -2070,11 +2071,10 @@ if 'OCC_seam_post' in S:
         def keys(s_): return sorted(k[len(ZP):] for k in FSX.files if k.startswith(ZP))
         def __iter__(s_): return iter(s_.keys())
     SFS = dict(files=_ZF(), wr=WR)
-    def zslots(missing=None, sizes=None):             # Halo's pre-allocated cache slots + savegame.bin on Z: (proposal 3.2)
-        for n_, sz_ in (('cache000.map', 0x11600000), ('cache001.map', 0x11600000), ('cache002.map', 0x2300000), ('cache003.map', 0x2F00000),
-                        ('cache004.map', 0x2F00000), ('cache005.map', 0x2F00000), ('savegame.bin', 0x380000)):
+    def zslots(missing=None, sizes=None, stock6=False):   # Halo's pre-allocated slots on Z: with the slot patch (#244): cache000..004 + savegame.bin; stock6 = also the stray cache005.map of an unpatched boot
+        for n_, sz_ in fatx_sim.HALO_Z_SLOTS + (fatx_sim.HALO_Z_STOCK_EXTRA,):
             FSX.files.pop('\\??\\z:\\' + n_, None)
-            if n_ != missing: FSX.put('\\??\\Z:\\' + n_, (sizes or {}).get(n_, sz_))
+            if n_ != missing and (stock6 or n_ != fatx_sim.HALO_Z_STOCK_EXTRA[0]): FSX.put('\\??\\Z:\\' + n_, (sizes or {}).get(n_, sz_))
     zslots()
     WCHUNK = 0x8000                                   # seam.c SE_WCHUNK (review F4)
     WON = lambda: r(SMS('se_w'))                       # P2b: handle, first word of the chunked writer
@@ -3190,6 +3190,29 @@ if 'OCC_seam_post' in S:
         for n_ in list(SFS['files']):
             if n_.startswith('fill'): SFS['files'].pop(n_)
         for n_ in ('se_migrated', 'fz_state', 'fz_n', 'fz_total'): w(SMS(n_), 0)
+        # #244: Halo's Z: slot model is FIVE cache slots + savegame.bin at their exact sizes; cache005.map is not required and never touched.
+        def zinit4(**kw):
+            zslots(**kw); drop4()
+            for n_ in ('se_migrated', 'fz_state', 'fz_n', 'fz_total'): w(SMS(n_), 0)
+            FSX.mkdir('\\??\\Z:\\h720'); FSX.mkdir('\\??\\Z:\\h720\\seam'); SFS['files'][leaf4] = good4
+            hit_ = BST('CHIT'); scall(S['seam_bsp_stub']); return r(SMS('fz_state')), BST('CHIT') - hit_
+        halo4 = lambda: sorted(k_ for k_ in FSX.files if k_.startswith('\\??\\z:\\') and k_.count('\\') == 3)
+        st_, dh_ = zinit4()
+        check('244 five slots (cache000..004 + savegame.bin, no cache005): Z: usable (INIT, not OFF / STARVE), mod file kept and hit',
+              st_ & 15 == 4 and dh_ == 1 and SFS['files'].get(leaf4) == good4 and len(halo4()) == 6 and '\\??\\z:\\cache005.map' not in FSX.files, (st_, dh_, halo4()))
+        st_, dh_ = zinit4(stock6=True)
+        check('244 a cache005.map still there (unpatched boot): not required, usable, and the mod never deletes it',
+              st_ & 15 == 4 and dh_ == 1 and SFS['files'].get(leaf4) == good4 and FSX.files['\\??\\z:\\cache005.map'][1].__len__() == 0x2F00000, (st_, dh_))
+        bad4 = []
+        for n_, sz_ in fatx_sim.HALO_Z_SLOTS:
+            for kw_ in (dict(missing=n_), dict(sizes={n_: sz_ - 0x4000})):
+                st_, dh_ = zinit4(**kw_)
+                if not (st_ & 8 and st_ & 1 and dh_ == 0 and leaf4 not in SFS['files'] and len(halo4()) == 6 - (1 if 'missing' in kw_ else 0)): bad4.append((n_, kw_.keys(), st_))
+        check('244 every one of the five slots and savegame.bin is required at its exact size: missing / wrong size -> mod files gone, Z: off (STARVE), Halo files untouched',
+              not bad4, bad4)
+        zslots(); drop4(); SFS['files'].pop(leaf4, None)
+        for n_ in ('se_migrated', 'fz_state', 'fz_n', 'fz_total'): w(SMS(n_), 0)
+        FSX.mkdir('\\??\\Z:\\h720'); FSX.mkdir('\\??\\Z:\\h720\\seam')
         # Memory refusal after a valid header is not a corrupt file (must remain available for another visit).
         drop4(); SFS['files'][leaf4] = good4; MMQ[0] = 0x4000; w(SMS('se_abud'), 0)
         # Simulate existing arena occupancy so the small fixture's exact read is over budget, as P2a's terrain refusal.
