@@ -9857,6 +9857,77 @@ if VSM and not GPU_MUTATION and not ONLY_A1:
     hk_fr = 16 if 'OCC_fr_enter' in S else 0    # task 098: FLIGHTREC (telem / study) wraps the hook in HOOK_ENTER / HOOK_EXIT (8 inline instructions each); not in release
     check('030 (a) hook cost: %s instructions per 0x7E2F0 call inside vsm_hook (rep movsd counted per dword; ceiling 100 + %d flight-recorder wrapper; a handful of calls per frame: < 2 us at 733 MHz)'
           % (sorted(set(ncall)), hk_fr), ncall and max(ncall) <= 100 + hk_fr, ncall)
+    # ---- #198: the window constants se_nw ({|row0|^2, |row3|^2} of the rows seam_frame_begin snapshots) are valid for the whole window 0:
+    # the window's own rows reach g_vsm_win (vsm_hook, one write) BEFORE fc_window (occ_restore_win) and seam_frame_begin run, and nothing
+    # writes g_vsm_win again in that window; a mirror pass / window idx >= 1 never writes it and seam_frame_begin leaves se_nw alone.
+    # The chain is driven in the stock order (0x7E2F0's upload at window begin, occ_collect's occ_restore_win, then occ_frame's seam_frame_begin).
+    # The same windows also drive sem_record's priority key (base build: no se_nw, so only the digest / instruction lines apply): a record
+    # is run up to its sem_find call (the key is done by then); digest of (sem_pbp, sem_pdd, sem_pk) per record, instructions per record,
+    # the records that recomputed the key (sem_pk changed) counted apart - run on the base and on the branch, the digests must be equal.
+    if all(k_ in S for k_ in ('OCC_seam_frame_begin', 'OCC_fc_window', 'OCC_occ_restore_win', 'OCC_g_seam_on')):
+        NW, SFB, FCW = S.get('OCC_se_nw'), S['OCC_seam_frame_begin'], S['OCC_fc_window']
+        RK198 = all(k_ in NM32 for k_ in ('sem_record', 'sem_find', 'sem_pk', 'sem_pbp', 'sem_pdd', 'sem_frame'))
+        if RK198:
+            import hashlib as _hl198
+            _nm198 = sorted(int(q_.split()[0], 16) for q_ in open(os.path.splitext(MAP)[0] + '.nm') if len(q_.split()) == 3)
+            SRL = NM32['sem_record']; SRH = min(a_ for a_ in _nm198 if a_ > SRL) - 1
+            DIG, RECS, N198, STP198 = _hl198.sha1(), [], [0], [0]
+            mu.hook_add(UC_HOOK_CODE, lambda uc, a, sz, ud: N198.__setitem__(0, N198[0] + 1), begin=SRL, end=SRH)
+            mu.hook_add(UC_HOOK_CODE, lambda uc, a, sz, ud: (STP198.__setitem__(0, 1), uc.emu_stop()), begin=NM32['sem_find'], end=NM32['sem_find'])
+            SC198 = HEAP + 0x3C0000                      # scratch: shader 3 (opaque), shader 5 (transparent), vb header, part, nodes, ctx x 8
+            mu.mem_write(SC198, bytes(0x4000)); w(SC198 + 0x24, 3); w(SC198 + 0x100 + 0x24, 5)
+            w(SC198 + 0x200 + 4, 0x1000); w(SC198 + 0x300 + 0x54, 5); w(SC198 + 0x300 + 0x64, SC198 + 0x200)
+            def rec198(sph, fl):
+                c_ = SC198 + 0x1000; w(c_, SC198 + 0x800); mu.mem_write(c_ + 4, struct.pack('<H', 2)); mu.mem_write(c_ + 0xAC, struct.pack('<4f', *sph))
+                pk0 = mem(NM32['sem_pk'], 20); N198[0] = STP198[0] = 0
+                sp = STK + 0x8000
+                sp -= 4; w(sp, fl); sp -= 4; w(sp, RET); mu.reg_write(UC_X86_REG_ESP, sp)      # (the C module's regparm(3): ctx EAX, part EDX, shader ECX, fl on the stack)
+                mu.reg_write(UC_X86_REG_EAX, c_); mu.reg_write(UC_X86_REG_EDX, SC198 + 0x300); mu.reg_write(UC_X86_REG_ECX, SC198 + (0x100 if fl & 4 else 0))
+                try: mu.emu_start(SRL, RET, count=200000)
+                except UcError as e_:
+                    ip_ = mu.reg_read(UC_X86_REG_EIP); nm_ = max((a_, n_) for n_, a_ in NM32.items() if a_ <= ip_)[1]
+                    raise AssertionError('198 rec198: %s at EIP 0x%x (%s+0x%x), sem_frame 0x%x, regs eax %x ecx %x edx %x esi %x edi %x' % (
+                        e_, ip_, nm_, ip_ - NM32[nm_], r(NM32['sem_frame']), *(mu.reg_read(g_) for g_ in (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI))))
+                pk1 = mem(NM32['sem_pk'], 20)
+                DIG.update(mem(NM32['sem_pbp'], 4) + mem(NM32['sem_pdd'], 4) + pk1); RECS.append((N198[0], pk1 != pk0, STP198[0]))
+        EV = []
+        hk198 = [mu.hook_add(UC_HOOK_CODE, lambda uc, a, sz, ud, n_=n_: EV.append(n_), begin=a_, end=a_)
+                 for n_, a_ in (('vsm', S['vsm_hook']), ('fc', FCW), ('sfb', SFB))]
+        f32c = lambda x_: struct.unpack('<f', struct.pack('<f', x_))[0]
+        def nsq(row): a_ = [f32c(x_) for x_ in struct.unpack('<3f', row[:12])]; return struct.unpack('<I', struct.pack('<f', f32c(f32c(f32c(a_[0] * a_[0]) + f32c(a_[1] * a_[1])) + f32c(a_[2] * a_[2]))))[0]
+        sc198 = globals().get('scall', call); on198 = mem(S['OCC_g_seam_on'], 1); mu.mem_write(S['OCC_g_seam_on'], b'\x01')
+        bad198 = []; nwr = {}; ords = {}
+        for wi, (kind, idx, P0) in enumerate(((0, 0, (-2.0, 0.5, 2.2)), (0, 1, (3.0, -1.0, 1.7)), (1, 0, (-5.0, 2.5, 3.1)), (0, 0, (1.5, 4.0, 2.9)), (0, 0, (-2.0, 0.5, 2.2)))):
+            cam_setup(P0=P0, yaw=0.15 + 0.1 * wi); w(0x2FC6C0, kind | idx << 16); w(S['OCC_occ_frame_no'], 700 + wi)
+            g0, n0_ = mem(GW, 128), (mem(NW, 8) if NW else b''); EV.clear(); steps = []
+            for z0, z1 in ((-1.0, -1.0), (0.01171875, 1024.0), (0.0, 0.0)):
+                a_ = mem(GW, 128); call(0x7E2F0, f2u(z0), f2u(z1)); steps.append(('up%g' % z0, mem(GW, 128) != a_))
+            gb_ = mem(GW, 128); call(S['OCC_occ_restore_win']); steps.append(('fc_win', mem(GW, 128) != gb_))
+            gfc = mem(GW, 128); sc198(SFB); gs = mem(GW, 128); n1_ = mem(NW, 8) if NW else b''
+            win0 = kind == 0 and idx == 0
+            if RK198 and win0:                           # the objects around the camera: far, near, inside, r = 0, small and distant, behind; plain, TR, FP; each twice
+                for fl_ in (0, 4, 1):
+                    for dx_, dy_, dz_, r_ in ((30, 2, -1, 1.5), (60, -5, 3, 3.0), (0.3, 0, 0, 2.0), (10, 0, 0, 0.0), (200, 10, 5, 0.05), (-40, 4, 0, 1.0)):
+                        for _ in range(2): rec198((P0[0] + dx_, P0[1] + dy_, P0[2] + dz_, r_), fl_)
+            order_ok = [e for e in EV if e != 'vsm'] == ['fc', 'sfb'] and EV.index('fc') > max(i for i, e in enumerate(EV) if e == 'vsm') and EV[-1] == 'sfb'
+            wrote_once = [s[1] for s in steps[:3]] == [True, False, False] if win0 else not any(s[1] for s in steps[:3])
+            same_after = gfc == gs and (gs == mem(GV, 128) if win0 else gs == g0)
+            exp = (struct.pack('<2I', nsq(gs[0:16]), nsq(gs[48:64])) if win0 else n0_) if NW else b''
+            ok_ = order_ok and wrote_once and same_after and n1_ == exp and (not win0 or gs != g0) and not steps[3][1]
+            if not ok_: bad198.append((wi, kind, idx, order_ok, wrote_once, same_after, n1_.hex(), exp.hex()))
+            ords[wi] = ('win0' if win0 else 'other', EV[:])
+        for h_ in hk198: mu.hook_del(h_)
+        mu.mem_write(S['OCC_g_seam_on'], on198); w(0x2FC6C0, 0)
+        check('198: window order - the upload (vsm_hook, the only g_vsm_win writer) comes before fc_window and seam_frame_begin; g_vsm_win is written once in window 0 '
+              '(the (-1, -1) upload) and never again, never in a mirror pass / window idx >= 1; se_nw = float32 dot3 of rows 0 / 3 of that window, left alone elsewhere'
+              + ('' if NW else ' (base build: no se_nw, the order part only)'),
+              not bad198, bad198[:2] or {k: v[0] for k, v in ords.items()})
+        if RK198:
+            kr_ = [n_ for n_, k_, s_ in RECS if k_]; nr_ = [n_ for n_, k_, s_ in RECS if not k_]
+            check('198 sem_record priority key: every record reaches sem_find, the key recomputed per (sphere, FP / TR) and reused by the next part',
+                  RECS and all(s_ for _, _, s_ in RECS) and len(kr_) == 54 and len(nr_) == 54, (len(kr_), len(nr_)))
+            print('  198 probe: %d records, key records %d x mean %.2f instructions (min %d max %d), reuse records %d x mean %.2f; key digest %s' % (
+                len(RECS), len(kr_), sum(kr_) / max(1, len(kr_)), min(kr_ or [0]), max(kr_ or [0]), len(nr_), sum(nr_) / max(1, len(nr_)), DIG.hexdigest()[:16]))
     # ---- Halo-like pixel shader under PUREDEVICE: Halo's one def buffer 0x2FCE60 through its own per-material apply 0x7E5D0 ----
     BUF = 0x2FCE60
     def halo_ps_buf(seed, n=3):
