@@ -3,7 +3,7 @@
 Compile and link mod code into the cave (`gate/crates/build/src/cmod.rs:build`). Install the initial entry and runtime patch table (`kernel_init`, `patch_table`); Select release and development build variants from shared source (`c_defines`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="14011 bytes">13.7 KB</span> (includes alignment).
+Release cave: <span title="14043 bytes">13.7 KB</span> (includes alignment).
 
 ## Routines
 
@@ -79,7 +79,7 @@ More: [All module rules](../../../docs/modules/build.md).
 
 ## Mechanical flags
 
-- static_patch_table: 411 lines, 10 branches (threshold 120 lines / 20 branches)
+- static_patch_table: 416 lines, 10 branches (threshold 120 lines / 20 branches)
 - build_page: 350 lines, 31 branches (threshold 120 lines / 20 branches)
 - mod_ui_inject: 292 lines, 25 branches (threshold 120 lines / 20 branches)
 - 24 buffers with unknown size

@@ -14,8 +14,15 @@ ST_DISK_FULL, ST_NOT_FOUND, ST_PATH_NOT_FOUND, ST_COLLISION = 0xC000007F, 0xC000
 ST_SHARING, ST_NOT_EMPTY, ST_NO_MORE, ST_EOF, ST_CANNOT_MAKE = 0xC0000043, 0xC0000101, 0x80000006, 0xC0000011, 0xC00002EA
 
 
+# Halo's pre-allocated files on Z: with the Z: slot patch (#244): FIVE cache slots + savegame.bin (685 MiB). cache005.map (47 MiB) is
+# gone: the patched boot loop no longer creates it and deletes it. HALO_Z_STOCK_EXTRA is what an unpatched boot would leave behind.
+HALO_Z_SLOTS = (('cache000.map', 0x11600000), ('cache001.map', 0x11600000), ('cache002.map', 0x2300000), ('cache003.map', 0x2F00000),
+                ('cache004.map', 0x2F00000), ('savegame.bin', 0x380000))
+HALO_Z_STOCK_EXTRA = ('cache005.map', 0x2F00000)
+
+
 class Sparse:
-    """a file body of n zero bytes that costs no memory (Halo's 732 MiB of cache slots on Z:); read as zeros, never written by the code under test"""
+    """a file body of n zero bytes that costs no memory (Halo's 685 MiB of cache slots on Z:); read as zeros, never written by the code under test"""
     def __init__(s, n): s.n = n
     def __len__(s): return s.n
     def __getitem__(s, k):

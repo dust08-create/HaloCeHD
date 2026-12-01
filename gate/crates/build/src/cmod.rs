@@ -18,7 +18,7 @@ use crate::proc::{Fail, Res, argv, check_call, check_output, hx};
 
 pub const ORG: i64 = 0x3B_5000;
 /// Release C offset: the smallest 64-byte-aligned gap after the asm part (O2).
-pub const OCC_OFF: i64 = 0x1_78C0;
+pub const OCC_OFF: i64 = 0x1_7900;
 /// TELEM (ptagent included) C offset.
 pub const OCC_OFF_DEBUG: i64 = 0x1_D000;
 /// FLIGHTREC (telem) C offset.
