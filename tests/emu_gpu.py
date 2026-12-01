@@ -28,8 +28,8 @@ through the same restore walker, kernel allocation / file stubs; release / playt
 usage: emu_gpu.py build.xbe build.map
 
 Dev loop (#212): EMU_GPU_ONLY=030 (comma list: 030,156; names: aa1, seam, 030, 156 - see ONLY_SECTIONS) runs only those sections after the
-shared setup (a full run is ~6 min); an unknown name exits at once; unset = everything. The gate never sets it.
-Calling a C function of the build: `static` functions are compiled regparm(3): the first three integer / pointer arguments go in EAX, EDX,
+shared setup (a full run is ~6 min); an unknown name exits at once; unset = everything. The gate's full emu_gpu job never sets it (the contrast, seambudget, seammodel and seamtime jobs set EMU_GPU_ONLY=seam).
+Calling a C function of the build: `static` functions are usually compiled regparm(3) (GCC's convention for non-escaping local functions; an address-taken static or a constprop / isra clone can differ: check the disassembly): the first three integer / pointer arguments go in EAX, EDX,
 ECX (in that order), the rest on the stack (call() pushes the return address RET). Non-static ones follow the usual stack convention.
 Resolve a static function's address by name from the build's .nm file (NM32, shared setup; '.constprop' dropped) and
 call it as call(NM32['se_foo'], stack_arg4, stack_arg5, eax=arg1, edx=arg2, ecx=arg3); the result is call()'s return value (EAX).
@@ -83,8 +83,9 @@ f2u = lambda f: struct.unpack('<I', struct.pack('<f', f))[0]
 BOOT_CTR = r(S['OCC_seam_ctr']) if 'OCC_seam_ctr' in S else None
 BOOT_CTR_LABEL = mem(S['OCC_seam_ctr_lbl'], 16).split(b'\0')[0] if 'OCC_seam_ctr_lbl' in S else None
 
-fails = []; quiet = [False]                          # quiet: negative controls (their failures are expected, not printed as FAIL)
+fails = []; quiet = [False]; nchecks = [0]                          # quiet: negative controls (their failures are expected, not printed as FAIL)
 def check(name, ok, info=''):
+    nchecks[0] += 1
     if not quiet[0]: print('  %-84s %s %s' % (name, 'OK' if ok else 'FAIL', info))
     elif not ok: print('    caught: %s %s' % (name.strip(), str(info)[:110]))
     if not ok: fails.append(name)
@@ -588,7 +589,7 @@ gsave = lambda: call(S['OCC_gpu_ctx_save'], GCTX)
 grest = lambda: call(S['OCC_gpu_ctx_restore'], GCTX)
 # Keep the run selector separate from per-check expectations below (task 157).
 GPU_MUTATION = os.environ.get('EMU_GPU_MUTATE')
-# EMU_GPU_ONLY=<name>[,<name>...] (#212; dev runs, the gate never sets it): only the named top-level sections run, after the shared setup above
+# EMU_GPU_ONLY=<name>[,<name>...] (#212; dev runs; the gate's full emu_gpu job never sets it, the seam jobs set =seam): only the named top-level sections run, after the shared setup above
 # (build load, device, call helpers); unset = everything; an unknown name exits at once. aa1 (task 018) = the burst, SEAM and 156 sections
 # (the SEAM mutation runs); seam (task 037) = SEAM and 156; 030 = the task 030 hw 0..7 mirror section; 156 = the task 156 ea_skin section.
 # 030 and 156 alone: the SEAM block's setup runs (the 030 / GEAA chain drives seam_frame_begin), its own tests do not (see "#@sec030" below).
@@ -8781,7 +8782,10 @@ if 'OCC_seam_post' in S:
         for n_ in ('030', '156'):
             if n_ in ONLY_SEL:                                    # (the section's own text between its #@sec / #@end markers, run here instead of at its place below)
                 pre_, rest_ = open(os.path.abspath(__file__)).read().split('#@sec%s\n' % n_)
+                if ('#@end%s\n' % n_) not in rest_: print('EMU_GPU_ONLY=%s: no #@end%s marker'  % (n_, n_)); sys.exit(1)
+                n0_ = nchecks[0]
                 exec(compile('\n' * (pre_.count('\n') + 1) + rest_.split('#@end%s\n' % n_)[0], os.path.abspath(__file__), 'exec'), globals())
+                if nchecks[0] == n0_: print('EMU_GPU_ONLY=%s ran 0 checks (its guard is false: EMU_GPU_MUTATE set, or no VSM / telem build?)' % n_); sys.exit(1)
         print('ALL OK' if not fails else 'FAILURES'); sys.exit(1 if fails else 0)
     if os.environ.get('EMU_SEAM_ONLY') == '159':
         seam159(); print('ALL OK' if not fails else 'FAILED: %d' % len(fails)); sys.exit(bool(fails))
