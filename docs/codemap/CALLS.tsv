@@ -2492,7 +2492,6 @@ sem_wstep	sem_rclose
 sem_wstep	sem_ropen
 sem_wstep	sem_wbegin
 sem_wstep	sem_wend
-semh_build	fabsf_
 semh_build	se_cp3
 semh_build	se_tsc
 semh_build	se_zero32
@@ -2500,7 +2499,6 @@ semh_build	sem_ea
 semh_build	sem_el
 semh_build	sem_er
 semh_build	sem_fa
-semh_build	sem_fd
 semh_build	sem_fr
 semh_build	sem_lfit
 semh_build	sem_sp
@@ -2513,6 +2511,7 @@ semh_build	semh_emit
 semh_build	semh_fit
 semh_build	semh_nd
 semh_build	semh_rg
+semh_build	semh_rr
 semh_build	semh_sort
 semh_build	semh_us
 semh_crow	se_kc
@@ -2552,6 +2551,8 @@ semh_np3	semh_cl
 semh_np3	semh_q
 semh_ns	semh_cl
 semh_ns	semh_q
+semh_rr	fabsf_
+semh_rr	sem_fd
 semh_sort	semh_rg
 semh_sweep	semh_drop
 semh_sweep	semh_hv
