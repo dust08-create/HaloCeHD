@@ -241,6 +241,7 @@
 - `tests/emu_gown.py` (579 lines): !/usr/bin/env python3
   check, gd, gw, f2u, ret, set_get, _alloc, draw, seg, gcur, emit, surf_words, st, _save, _setup, _restore, _quad, _setrt, ck_, nviol, ring_last, path, _endprim, _endvis
 - `tests/emu_gpu.py` (10167 lines): !/usr/bin/env python3
+- `tests/emu_gpu.py` (10114 lines): !/usr/bin/env python3
   check, stub, mut_hook, _host_tsc, call, surf, res, nblock, ptab, GPU, clear_binding, walk, which, select, stencil_mode, rs_set, tss_set, vp_set, vsc_set, view_set, psdef, nofc, snapshot, setup_surfaces, halo_state, gpass_pass, mod_pass, verify, run_all, xstub, fmt_code, hdr, dec_size, _rng, vsfix_hook, verify_vs, _ic, run_site, cost_ceiling
 - `tests/emu_hang.py` (536 lines): !/usr/bin/env python3
   check, Boot, dispatch_loop, mark_crash, flag_writes, kx_run, st, recx
@@ -300,6 +301,8 @@
   norm, times, main
 - `tests/gate_prof.py` (65 lines): !/usr/bin/env python3
   tname, hook_add, report, main
+- `tests/gpu_only.py` (11 lines): gpu_only.py - #212: the EMU_GPU_ONLY section selector of tests/emu_gpu.py (a comma list of section names; empty / unset = every
+  parse_only
 - `tests/hw_run_fixture.py` (18 lines): !/usr/bin/env python3
 
 - `tests/light_scissor_cases.py` (150 lines): BUG-044: real light/receiver wrappers, synthetic additive point-light scene.
