@@ -219,7 +219,7 @@ fn views_json(d: &Data) -> Result<Value, String> {
         .items
         .list
         .iter()
-        .filter(|it| it.kind == "function" && ["crash_filter", "hg_boot", "hg_dpc_entry", "gown_dpc_hook"].contains(&it.name.as_str()))
+        .filter(|it| it.kind == "function" && ["crash_filter", "hg_boot", "hg_sec", "gown_dpc_hook"].contains(&it.name.as_str()))
         .map(|it| obj(vec![("id", (&it.id).into()), ("module", d.recs.module(&it.id).map(str::to_owned).into())]))
         .collect();
     let charts: Vec<(String, Value)> = vec![

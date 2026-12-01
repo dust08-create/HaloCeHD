@@ -427,6 +427,15 @@ E.mu.emu_start(S['OCC_telem_net_tick'], EMU_RET, count=20000); eip = E.mu.reg_re
 check('HANG: the game thread spins in telem_net_tick (20000 instructions, no return), breadcrumb 0xDEAD, presents + 1',
       eip != EMU_RET and E.r32(S['OCC_telem_where']) == 0xDEAD and E.r32(S['OCC_telem_where_p']) == pr + 1 and E.r32(S['OCC_telem_presents']) == pr + 1, hex(eip))
 E.mu.mem_write(S['OCC_telem_hang_req'], b'\0')                     # (test only: on the console only a reset / relaunch clears it)
+cmd(18, 0x32474E48); E.call(S['OCC_telem_net_tick'])
+check("cmd 18 'HNG2' (#184): armed as 2 for the next Present (the HANG plant at IRQL 2), this one finishes", E.mem(S['OCC_telem_hang_req'], 1) == b'\2' and E.r32(S['OCC_telem_where']) == 0)
+raised = []; E.stubs[EMU_STUB + 0xE6B8] = ('KfRaiseIrql', 0, lambda a: (raised.append(E.mu.reg_read(UC_X86_REG_ECX)), 0)[1])
+def hang_run(req):                                                  # a Present that spins: how many KfRaiseIrql(2) it made first
+    del raised[:]; E.mu.mem_write(S['OCC_telem_hang_req'], bytes([req])); sp = 0x50F000 - 4; E.w32(sp, EMU_RET); E.mu.reg_write(UC_X86_REG_ESP, sp)
+    E.mu.emu_start(S['OCC_telem_net_tick'], EMU_RET, count=20000); return E.mu.reg_read(UC_X86_REG_EIP), len(raised), raised[-1:]
+e1, n1, _ = hang_run(1); e2, n2, last = hang_run(2)
+check("HNG2: the game thread raises to IRQL 2 (DISPATCH_LEVEL) once more than HANG does, then spins in telem_net_tick (no return), breadcrumb 0xDEAD", e1 != EMU_RET and e2 != EMU_RET and n2 == n1 + 1 and last == [2] and E.r32(S['OCC_telem_where']) == 0xDEAD, (n1, n2, last))
+E.mu.mem_write(S['OCC_telem_hang_req'], b'\0'); E.stubs[EMU_STUB + 0xE6B8] = ('KfRaiseIrql', 0, lambda a: 0)
 if pong:
     pg = pong[0]
     check('pong v11: map name / type / net state / build tag', len(pg) >= 105 and pg[61:85].rstrip(b'\0') == BUILD_TAG and struct.unpack_from('<H', pg, 59)[0] == 3, pg[61:85].rstrip(b'\0'))
