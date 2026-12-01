@@ -1,0 +1,23 @@
+# reuse (#199, check 5a of #56, docs/modules/pure.tsv): `call F path:fn` calls the registered pure function F outside its filler; `raw T path:fn` spells the registered raw input T (or a #define alias of it) outside its filler (`-` is file scope); `tick S path:fn` names the context struct S on a path reachable from a registered tick root.
+# A baseline only shrinks: read the filler's field instead (the value is computed once), then delete the row.
+raw 0x2FAD20 src/dev/burst.c:burst_post	spells 0x2FAD20 (fc_w.split) as TF_PLAYERS; only fc_window may, the rest reads fc_w.split
+raw 0x2FAD20 src/gpu_rs.c:-	spells 0x2FAD20 (fc_w.split) as 0x2FAD20; only fc_window may, the rest reads fc_w.split
+raw 0x2FAD20 src/playtest/playtest.c:pt_player0	spells 0x2FAD20 (fc_w.split) as 0x2FAD20u; only fc_window may, the rest reads fc_w.split
+raw 0x2FAD20 src/seam.c:seam_post	spells 0x2FAD20 (fc_w.split) as TF_PLAYERS; only fc_window may, the rest reads fc_w.split
+raw 0x2FAD20 src/tick.c:tkg_cams	spells 0x2FAD20 (fc_w.split) as 0x2FAD20; only fc_window may, the rest reads fc_w.split
+raw 0x2FC6C0 src/dev/burst.c:burst_post	spells 0x2FC6C0 (fc_w.mirror) as TF_WINP; only fc_window may, the rest reads fc_w.mirror
+raw 0x2FC6C0 src/dev/cv0.c:cv0_mark	spells 0x2FC6C0 (fc_w.mirror) as T0D_WIN_MIRROR; only fc_window may, the rest reads fc_w.mirror
+raw 0x2FC6C0 src/dev/t0d.c:-	spells 0x2FC6C0 (fc_w.mirror) as 0x2FC6C0u; only fc_window may, the rest reads fc_w.mirror
+raw 0x2FC6C0 src/dev/t0d.c:t0d_pt_a	spells 0x2FC6C0 (fc_w.mirror) as T0D_WIN_MIRROR; only fc_window may, the rest reads fc_w.mirror
+raw 0x2FC6C0 src/gpu_arena.c:mm_q_live	spells 0x2FC6C0 (fc_w.mirror) as 0x2FC6C0u; only fc_window may, the rest reads fc_w.mirror
+raw 0x2FC6C0 src/gpu_rs.c:-	spells 0x2FC6C0 (fc_w.mirror) as 0x2FC6C0; only fc_window may, the rest reads fc_w.mirror
+raw 0x2FC6C0 src/occ.c:occ_frame	spells 0x2FC6C0 (fc_w.mirror) as 0x2FC6C0; only fc_window may, the rest reads fc_w.mirror
+raw 0x2FC6C0 src/occ_level.c:range_sid	spells 0x2FC6C0 (fc_w.mirror) as 0x2FC6C0; only fc_window may, the rest reads fc_w.mirror
+raw 0x2FC6C0 src/seam.c:seam_frame_begin	spells 0x2FC6C0 (fc_w.mirror) as TF_WINP; only fc_window may, the rest reads fc_w.mirror
+raw 0x2FC6C0 src/seam.c:seam_post	spells 0x2FC6C0 (fc_w.mirror) as TF_WINP; only fc_window may, the rest reads fc_w.mirror
+raw 0x2FC6C0 src/seam_model.c:sem_record	spells 0x2FC6C0 (fc_w.mirror) as TF_WINP; only fc_window may, the rest reads fc_w.mirror
+raw 0x2FC6C0 src/shd_batch.c:shb_frame_walk	spells 0x2FC6C0 (fc_w.mirror) as 0x2FC6C0u; only fc_window may, the rest reads fc_w.mirror
+raw 0x2FC6C2 src/dev/cv0.c:cv0_mark	spells 0x2FC6C2 (fc_w.idx) as T0D_WIN_INDEX; only fc_window may, the rest reads fc_w.idx
+raw 0x2FC6C2 src/dev/t0d.c:-	spells 0x2FC6C2 (fc_w.idx) as 0x2FC6C2u; only fc_window may, the rest reads fc_w.idx
+raw 0x2FC6C2 src/dev/t0d.c:t0d_pt_a	spells 0x2FC6C2 (fc_w.idx) as T0D_WIN_INDEX; only fc_window may, the rest reads fc_w.idx
+raw 0x2FC6C2 src/occ.c:occ_frame	spells 0x2FC6C2 (fc_w.idx) as 0x2FC6C2; only fc_window may, the rest reads fc_w.idx
