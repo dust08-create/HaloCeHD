@@ -1367,7 +1367,7 @@ pub fn build_with(root: &Path, sources: Option<&BTreeMap<String, String>>, inclu
     ix.resources.extend(docs);
     dedupe_resources(&mut ix);
     ix.docs = design_sections(root, sources);
-    add_phases(&mut ix);
+    add_phases(&mut ix)?;
     Ok(ix)
 }
 
@@ -1651,7 +1651,7 @@ fn dedupe_resources(ix: &mut Index) {
     ix.resources = order;
 }
 
-fn add_phases(ix: &mut Index) {
+fn add_phases(ix: &mut Index) -> Result<(), String> {
     let has_timing = ix.files.contains_key("src/asm/40_gpu_timing.asm");
     let gm_re = re!(r"^\s*(GM_\w+)\s+equ\s+(\d+)\b");
     let mut phases: Vec<(String, Place)> = Vec::new();
@@ -1705,24 +1705,17 @@ fn add_phases(ix: &mut Index) {
     }
     let doc_text: Vec<&str> = ix.docs.iter().filter(|d| d.file.ends_with("/docs/modules/memory.md")).map(|d| d.text.as_str()).collect();
     let doc_text = doc_text.join("\n");
-    let anchors: [(&str, &[&str]); 4] = [
-        ("GM_POST", &["seam_post", "gocc_post", "burst_post", "gm_post"]),
-        ("GM_SCOPEA", &["scope_wrap"]),
-        ("GM_SCOPEB", &["hud_draw_hook", "hy_upscale"]),
-        ("GM_PRESENT", &["present_hook"]),
-    ];
-    for (phase, list) in anchors {
-        if !names.contains(phase) {
+    // the anchors are data (docs/codemap/phase_anchors.tsv, #205), so a rename edits one row instead of this file
+    for (phase, name) in crate::lanes::anchors(&ix.root)? {
+        if !names.contains(phase.as_str()) {
             continue;
         }
-        for name in list {
-            if doc_text.contains(name) {
-                for &si in ix.by_name.get(*name).map_or(&[][..], Vec::as_slice) {
-                    let s = &mut ix.symbols[si];
-                    if !s.phases.iter().any(|p| p == phase) {
-                        s.phases.push(phase.to_owned());
-                        s.phases.sort();
-                    }
+        if doc_text.contains(name.as_str()) {
+            for &si in ix.by_name.get(name.as_str()).map_or(&[][..], Vec::as_slice) {
+                let s = &mut ix.symbols[si];
+                if !s.phases.contains(&phase) {
+                    s.phases.push(phase.clone());
+                    s.phases.sort();
                 }
             }
         }
@@ -1748,4 +1741,5 @@ fn add_phases(ix: &mut Index) {
     for (s, set) in ix.symbols.iter_mut().zip(sets) {
         s.phases = set.into_iter().collect();
     }
+    Ok(())
 }
