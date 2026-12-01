@@ -49,8 +49,8 @@ BG_MAGIC = 0x47423748                              # src/dev/hang.c struct bg_re
 BG_STATES = {0: 'clear (the last boot was healthy or reset)', 1: 'pending (an attempt that never reached healthy)', 2: 'planned relaunch', 3: 'crash after healthy (a strike at the next boot)'}
 HW_IMAGE_END_FLOOR = 0x465000                      # = gate/crates/build/src/flavour.rs HW_IMAGE_END (a test keeps them equal); sidecars of builds made before the raise still say 0x425000
 BOOT_FLG = 'h720boot.flg'
-BG_STAGES = {0: 'none recorded (an older record, or nothing written)', 1: 'kernel_init entered', 2: 'exports resolved, watchdog armed', 3: 'ini read, boot-guard record written (stopped before the first Present)',
-             4: 'hg_boot done', 5: 'telem_boot done', 6: 'crash_init done', 7: 'first Present reached (stopped before healthy)', 8: 'healthy (60 s, 600 Presents, a load)'}   # src/dev/hang.c HS_*
+BG_STAGES = {0: 'none recorded (an older record, or nothing written)', 1: 'ini_load entered, watchdog armed', 2: 'ini read, boot-guard record written (stopped before the first Present)',
+             3: 'boot guard decided', 4: 'first Present reached (stopped before healthy)', 5: 'healthy (60 s, 600 Presents, a load)'}   # src/dev/hang.c HS_*
 
 
 class Unsafe(RuntimeError):

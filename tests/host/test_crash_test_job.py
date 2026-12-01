@@ -88,8 +88,8 @@ class T(unittest.TestCase):
                 _, here = hw._local(local); os.makedirs(os.path.dirname(here), exist_ok=True)
                 with open(here, 'wb') as f: f.write(body)
             return get
-        rec = C.fetch_boot_flg(mk(struct.pack('<II40s40sIII', DS.BG_MAGIC, 1, b'dev.xbe|t192a', b'', 0, 3, 7)), 't192_new')
-        self.assertEqual((rec['stage'], rec['prev_stage']), (3, 7)); self.assertIn('first Present', rec['prev_stage_text'])
+        rec = C.fetch_boot_flg(mk(struct.pack('<II40s40sIII', DS.BG_MAGIC, 1, b'dev.xbe|t192a', b'', 0, 2, 4)), 't192_new')
+        self.assertEqual((rec['stage'], rec['prev_stage']), (2, 4)); self.assertIn('first Present', rec['prev_stage_text'])
         rec = C.fetch_boot_flg(mk(struct.pack('<II40s40sI', DS.BG_MAGIC, 1, b'dev.xbe|t160a', b'', 1)), 't192_old')
         self.assertNotIn('prev_stage', rec); self.assertEqual(rec['strikes'], 1)
 
