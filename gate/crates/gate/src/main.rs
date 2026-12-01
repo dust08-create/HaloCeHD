@@ -30,7 +30,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use runner::{Job, Row, Verdict};
 
-const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --static [--base REF] [-j N]      (the rule checks only, seconds, no builds; not a merge verdict)\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate check integ --base MB [--write-baseline] [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
+const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --static [--base REF] [-j N]      (the rule checks only, seconds, no builds; not a merge verdict)\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate check integ --base MB [--write-baseline] [--no-analysis] [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
 /// D-proc-86 (was D-proc-78's 20 min): 10 min hard wall limit.
 const WALL_SECS: u64 = 10 * 60;
 
@@ -91,7 +91,7 @@ fn check(args: &[String]) -> ExitCode {
         return ExitCode::from(2);
     };
     let mut root = None;
-    let (mut dump, mut write_baseline) = (false, false);
+    let (mut dump, mut write_baseline, mut no_analysis) = (false, false, false);
     let (mut base, mut head) = (None, None);
     let mut it = args[1..].iter();
     while let Some(a) = it.next() {
@@ -101,6 +101,7 @@ fn check(args: &[String]) -> ExitCode {
             "--head" => head = it.next().cloned(),
             "--dump" => dump = true,
             "--write-baseline" => write_baseline = true,
+            "--no-analysis" => no_analysis = true,
             _ => {
                 eprintln!("gate check: unknown argument {a}\n{USAGE}");
                 return ExitCode::from(2);
@@ -154,7 +155,7 @@ fn check(args: &[String]) -> ExitCode {
                 eprintln!("gate check integ needs --base MB\n{USAGE}");
                 return ExitCode::from(2);
             };
-            let (ok, out) = checks::integ::run(&root, &b, write_baseline);
+            let (ok, out) = checks::integ::run_with(&root, &b, write_baseline, no_analysis);
             return lines(ok, &out);
         }
         "frag" => {
@@ -347,7 +348,7 @@ fn fix_codemap(o: &Opts) -> Result<bool, String> {
     // first, before the base check and the lock wait: the one thing the author must know is to commit src/ (#155)
     uncommitted_src(&root)?;
     check_base(&root)?;
-    let _lock = take_lock()?;
+    let _lock = take_lock(&root)?;
     let t0 = Instant::now();
     let head = git::commit(&root, "HEAD")?;
     let cache = cache_dir();
@@ -439,8 +440,11 @@ fn check_base(root: &Path) -> Result<(), String> {
 }
 
 /// The box-wide lock (#74), with the wait reported; the wall of a run counts from the moment this returns.
-fn take_lock() -> Result<lock::Held, String> {
-    let held = lock::acquire(&lock::path(&cache_dir()), "a gate run", &mut |l| println!("gate: {l}"))?;
+fn take_lock(root: &Path) -> Result<lock::Held, String> {
+    // #202: the holder's name is what a waiting gate prints once ("waiting for the gate lock ... (<who>, pid, since)")
+    let branch = git::git(root, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
+    let who = format!("a gate run of branch {branch} in {}", root.display());
+    let held = lock::acquire(&lock::path(&cache_dir()), &who, &mut |l| println!("gate: {l}"))?;
     println!("gate: lock wait {:.1} s (the wall below counts from the lock)", held.waited.as_secs_f64());
     Ok(held)
 }
@@ -819,8 +823,15 @@ fn merged_pipeline(root: &Path, mb: &str, head: &str) -> archcheck::pipeline::Pi
 /// The integration checks (#84): one job, the code map index built once inside it, baselines measured against `mb`.
 /// It waits for the analysis jobs (#120: the `dead` check reads their lists; one that fails keeps `integ` from running,
 /// never from failing open).
-fn integ_job(exe: &str, tree: &Path, mb: &str, analysis: &[Job]) -> Job {
-    let job = Job::new("integ", &[exe, "check", "integ", "--base", mb, "--root", &tree.to_string_lossy()], tree, 2);
+/// `no_analysis` (#202, only `gate --static`): the job gets `--no-analysis`, so dead and dupbin ignore any list in the tree.
+fn integ_job(exe: &str, tree: &Path, mb: &str, analysis: &[Job], no_analysis: bool) -> Job {
+    let mut argv = vec![exe, "check", "integ", "--base", mb, "--root"];
+    let root = tree.to_string_lossy();
+    argv.push(&root);
+    if no_analysis {
+        argv.push("--no-analysis");
+    }
+    let job = Job::new("integ", &argv, tree, 2);
     analysis.iter().fold(job, |j, a| j.needs(&a.name))
 }
 
@@ -828,7 +839,7 @@ fn integ_job(exe: &str, tree: &Path, mb: &str, analysis: &[Job]) -> Job {
 fn gate(o: &Opts) -> Result<bool, String> {
     let root = repo_root()?;
     check_base(&root)?;
-    let lock = take_lock()?;
+    let lock = take_lock(&root)?;
     // the wall counts from the lock (#74), not from when the command was typed
     let t0 = Instant::now();
     let deadline = t0 + Duration::from_secs(o.wall);
@@ -891,7 +902,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
         None
     };
     let (an_jobs, an_rows) = builds::analysis(&tree, skip); // #116: off the critical path
-    jobs.push(integ_job(&exe_s, &tree, &mb, &an_jobs)); // #120: after the analysis rows
+    jobs.push(integ_job(&exe_s, &tree, &mb, &an_jobs, false)); // #120: after the analysis rows
     jobs.extend(an_jobs);
     rows.extend(an_rows);
     if !o.builds {
@@ -947,22 +958,27 @@ fn gate(o: &Opts) -> Result<bool, String> {
     Ok(ok)
 }
 
+/// Lines of a failed job's report that `--static` prints (the integ report of a real change is a few dozen lines).
+const STATIC_TAIL_LINES: usize = 400;
+
 /// What `--static` leaves to the full gate, and why (row name, note).
 const STATIC_SKIPS: [(&str, &str); 7] = [
     ("builds", "needs a build: release, telem, playtest and agent of base and head"),
-    ("analysis", "needs a build: the --gc-sections link lists that the integ `dead` check (and `dupbin`) read"),
     ("emu suites", "needs a build: the emulator suites run on the head image"),
     ("host tests", "tests/host unittest modules: some build or run tools, too slow for a seconds-long pass"),
     ("gate tests", "cargo test of the gate workspace"),
     ("gate clippy", "cargo clippy of the gate workspace"),
-    ("integ dead", "SKIP inside integ: needs the analysis lists of a build"),
+    ("integ dead", "not judged inside integ (--no-analysis): needs the gc lists of an analysis link"),
+    ("integ dupbin", "not judged inside integ (--no-analysis): needs the fnhash lists of an analysis link"),
 ];
 
 /// `gate --static` (#202): only the checks that read the tree and never build: alloc, stack, hotpath, selfcheck, seamtab,
-/// refcheck, re lint, fragcheck, the code map check and the integ checks (asm, own, dup, lever, reuse; `dead` SKIPs).
-/// Every job runs to the end, so one pass reports every finding, each failed job with its whole report. It judges the
-/// working tree at HEAD (uncommitted files included, they are what the author is fixing), takes no gate lock (it only
-/// reads: the code map is checked, never regenerated, and no build output is touched) and is not a merge verdict.
+/// refcheck, re lint, fragcheck, the code map check and the integ checks (asm, own, dup, lever, reuse; `dead` and
+/// `dupbin` are not judged: `integ --no-analysis`). Every job runs to the end, so one pass reports every finding, each
+/// failed job with its whole report. Fragcheck (HEAD against the merge base) and the code map dirty check judge the
+/// committed HEAD; the other jobs read the working tree, uncommitted files included (they are what the author is
+/// fixing). It takes no gate lock, builds nothing, regenerates nothing and writes only logs under `gate/target`; it is
+/// not a merge verdict.
 fn gate_static(o: &Opts) -> Result<bool, String> {
     let root = repo_root()?;
     let t0 = Instant::now();
@@ -979,7 +995,7 @@ fn gate_static(o: &Opts) -> Result<bool, String> {
     let (exe_s, root_s) = (exe.to_string_lossy().into_owned(), root.to_string_lossy().into_owned());
     let mut jobs = static_jobs(&root, &exe_s);
     jobs.push(Job::new("fragcheck", &[&exe_s, "check", "frag", "--base", &mb, "--head", &head, "--root", &root_s], &root, 6));
-    jobs.push(integ_job(&exe_s, &root, &mb, &[]).env(checks::integ::dead::STATIC_ENV, "1"));
+    jobs.push(integ_job(&exe_s, &root, &mb, &[], true));
     let mut rows: Vec<Row> = Vec::new();
     println!("running {} check(s) and the code map check, -j {}, wall limit {} s; logs in {}", jobs.len(), o.jobs, o.wall, logdir.display());
     // the code map check (the longest, it never writes here) runs beside the jobs, not before them
@@ -998,9 +1014,6 @@ fn gate_static(o: &Opts) -> Result<bool, String> {
     );
     Ok(ok)
 }
-
-/// Lines of a failed job's report that `--static` prints (the integ report of a real change is a few dozen lines).
-const STATIC_TAIL_LINES: usize = 400;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -1150,6 +1163,10 @@ mod tests {
         assert!(parse(&a(&["--bogus"])).is_err());
         assert!(parse(&a(&["--static", "--base", "main"])).unwrap().static_only);
         assert!(!o.static_only);
+        // #202: only the static path passes `--no-analysis`; the full gate's integ job never does
+        let has = |j: &Job| j.argv.iter().any(|a| a == "--no-analysis");
+        let tree = Path::new("/t");
+        assert!(has(&integ_job("gate", tree, "mb", &[], true)) && !has(&integ_job("gate", tree, "mb", &[], false)));
         assert!(parse(&a(&["--static", "--head", "main"])).is_err() && parse(&a(&["--static", "--fix-codemap"])).is_err());
         assert_eq!((wall_text(600), wall_text(30), wall_text(90)), ("10 min".into(), "30 s".into(), "90 s".into()));
     }
