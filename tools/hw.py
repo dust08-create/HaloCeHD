@@ -4193,13 +4193,15 @@ def where_hung():
     except Exception as e: return {'error': '%s: %s' % (type(e).__name__, str(e)[:160])}
 
 
-def hang_test(confirm=False):
+def hang_test(confirm=False, dispatch=False):
     """BUG-025 experiment: a deliberate game-thread hang (telem cmd 18 'HANG': the next Present spins, interrupts on, DPCs run, so
-    eping answers with frozen presents). Needs the lease and confirm=true; the console then needs a relaunch / reset (hw.py latches)."""
+    eping answers with frozen presents). dispatch=true (#184, 'HNG2'): the spin runs at IRQL 2 (DISPATCH_LEVEL), so no DPC runs: only the
+    clock-interrupt watchdog can reset it (report irql=02). Needs the lease and confirm=true; the console then needs a relaunch / reset (hw.py latches)."""
     need()
     if not confirm: raise HwError('hang-test hangs the console on purpose (BUG-025 experiment): confirm=true')
-    with _Sent('hang-test'): r = agent('ccmd', 10, n=18, val=0x474E4148)
-    log('hw', 'hang-test', {}, r); return {'sent': True, 'note': 'game thread hangs at the next Present; health -> hung (where 0xDEAD)'}
+    with _Sent('hang-test'): r = agent('ccmd', 10, n=18, val=0x32474E48 if dispatch else 0x474E4148)
+    log('hw', 'hang-test', {'dispatch': bool(dispatch)}, r)
+    return {'sent': True, 'note': 'game thread hangs at the next Present%s; health -> hung (where 0xDEAD)' % (' at IRQL 2 (the watchdog resets it from the clock interrupt)' if dispatch else '')}
 
 
 def guard(on=None):
@@ -4830,7 +4832,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'cv0': [('op', R), ('v', None)],
     'hyb': [('op', R), ('v', None)],
     'trap': [('op', R), ('v', None), ('cl', None)],
-    'vsm': [], 'hang-test': [('confirm', 'false')], 'guard': [('on', None)],
+    'vsm': [], 'hang-test': [('confirm', 'false'), ('dispatch', 'false')], 'guard': [('on', None)],
     'lease': [('op', 'status'), ('task', ''), ('ttl', None)], 'console-up': [], 'release_stale': [], 'release_job': [],
 }
 VALUE_FLAGS = ('--owner', '--token', '--budget', '--assume', '--agent-dir', '--lease', '--note', '--sample', '--expect')
@@ -4957,7 +4959,7 @@ def run(sub, a, flags):
     if sub == 'hyb': return hyb(a['op'], a['v'])
     if sub == 'trap': return trap(a['op'], a['v'], a['cl'])
     if sub == 'vsm': return vsm_status()
-    if sub == 'hang-test': return hang_test(_b(a['confirm']))
+    if sub == 'hang-test': return hang_test(_b(a['confirm']), _b(a['dispatch']))
     if sub == 'guard': return guard(None if a['on'] is None else _b(a['on']))
     if sub == 'health': return health()
     if sub == 'recover': return recover(flags.get('--allow-reset', False))

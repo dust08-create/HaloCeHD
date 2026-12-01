@@ -1,5 +1,6 @@
 // Included by telem / study / ptagent (TELEM) builds.
 /* prof.c - governor SAMPLING PROFILER (debug builds; included from telem.c's TELEM section).
+ * (#184: with the dev watchdog on, the gate holds hang.c's hg_isr, which chains to the kernel handler: prof_orig is then hg_isr, prof_isr stacks in front of it, uninstall puts hg_isr back.)
  * The kernel clock interrupt (IDT vector prof_vec, 0x30 = PIC IRQ0 on the Xbox, 1 kHz) is pointed at prof_isr, which
  * stores the interrupted EIP into a ring (prof_buf, ExAllocatePool) while prof_on, then jumps to the original ISR
  * (stack untouched). The PC drains the ring with the bulk 'dump' and attributes addresses to functions.
@@ -86,7 +87,7 @@ __asm__(".text\n.globl prof_isr\nprof_isr:\n"
 struct prof_idtr { u16 lim; u32 base; } __attribute__((packed));
 static u32 prof_check(u32 old)                     /* the clock vector still the kernel's present 32-bit interrupt gate? 0 / prof_err */
 {
-    if (old < 0x80010000u || old >= 0x80200000u) return 1;
+    if ((old < 0x80010000u || old >= 0x80200000u) && old != (u32)hg_isr) return 1;   /* #184: hang.c's watchdog ISR sits on the gate (it chains to the kernel's); prof_isr goes in front of it */
     if ((prof_gate & 0x9F00u) != 0x8E00u) return 3;
     return 0;
 }

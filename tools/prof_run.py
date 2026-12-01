@@ -48,7 +48,8 @@ def main():
     if cmd == 'state': state(s)
     elif cmd == 'install':
         w32(s['prof_req'], 3); time.sleep(1); st = state(s)
-        if not (0x80010000 <= st['prof_orig'] < 0x80200000 and st['prof_gate'] == 0x8E00): sys.exit('probe looks wrong; not installing')
+        # #184: with the dev watchdog on, the gate holds hang.c's hg_isr (cave code): the profiler stacks in front of it
+        if not ((0x80010000 <= st['prof_orig'] < 0x80200000 or 0x3B5000 <= st['prof_orig'] < 0x3C5000) and st['prof_gate'] == 0x8E00): sys.exit('probe looks wrong; not installing')
         w32(s['prof_req'], 1); time.sleep(1); t0 = r32(s['prof_ticks']); time.sleep(2); t1 = r32(s['prof_ticks'])
         st = state(s); print('ticks/s ~ %.0f' % ((t1 - t0) / 2.0))
     elif cmd == 'run':

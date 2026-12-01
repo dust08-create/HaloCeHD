@@ -32,12 +32,18 @@ if 'OCC_hg_boot' not in _syms:
 FLG = '\\??\\d:\\h720boot.flg'; GOOD = '\\??\\d:\\good.xbe'
 DIR = b'\\Device\\Harddisk0\\Partition1\\Apps\\Halo720'
 RESET = EMU_STUB + 0xF900
+IDT = 0x6E0000; HGV = 0x30; KERN = 0x80012340; CSTK = 0x6D0F00                     # emulated IDT / clock vector / the kernel's handler / the interrupted stack (low memory the harness maps)
 
 class Boot:
     """one power-on: a fresh emulator; disk = {lower path: bytes} carried from the previous boot"""
-    def __init__(s, disk, leaf=b'dev.xbe', tag=None, ini=b'', ro=False, timers=True, nowrite=False, hangio=False):
-        s.irql = 2                                                                    # KeGetCurrentIrql: DISPATCH (the DPC); the crash catcher's test sets 0
+    def __init__(s, disk, leaf=b'dev.xbe', tag=None, ini=b'', ro=False, gate=None, gtype=0x8E00, nowrite=False, hangio=False):
+        s.irql = 2                                                                    # KeGetCurrentIrql: DISPATCH (the clock ISR sits on the interrupted IRQL); the crash catcher's test sets 0
         s.E = E = Emu(XBE, MAP); s.S = S = E.S; S.update(_syms)
+        # #184: the watchdog is the clock-interrupt ISR: a real IDT in emulated memory, vector 0x30 = the kernel's handler (the one modelled kernel part:
+        # it is 'the original ISR', a halt the run stops on). hg_arm reads it with the real `sidt` and takes the gate over; ticks enter through the gate.
+        E.mu.mem_write(IDT, bytes(0x800)); E.mu.reg_write(UC_X86_REG_IDTR, (0, IDT, 0x7FF, 0))
+        s.gate0 = KERN if gate is None else gate
+        E.mu.mem_write(IDT + HGV * 8, struct.pack('<HHHH', s.gate0 & 0xFFFF, 8, gtype, s.gate0 >> 16)); E.mu.mem_write(KERN, b'\xF4')
         E.call(S['apply_static_patches'])
         s.fs = fs = Fatx(E); fs.hook_asm(S)
         s.hung = False
@@ -61,20 +67,16 @@ class Boot:
         var(164, 0x80040F10); E.w32(0x80040F10, 0)                                    # LaunchDataPage (kernel variable)
         var(156, 0x80040F20); E.w32(0x80040F20, 1000)                                 # KeTickCount
         s.pages = [0x80E00000]
-        def contig(a): p = s.pages[0]; s.pages[0] += 0x1000; s.calls.append('contig'); return p
+        s.gates = []                                                                  # the clock gate's handler at each landmark of a launch (#183 / #184 order)
+        def contig(a): p = s.pages[0]; s.pages[0] += 0x1000; s.calls.append('contig'); s.gates.append(('contig', s.gate())); return p
         def hrtf(a):
-            ldp = E.r32(0x80040F10); s.calls.append(('HalReturnToFirmware', a[0]))
+            ldp = E.r32(0x80040F10); s.calls.append(('HalReturnToFirmware', a[0])); s.gates.append(('hrtf', s.gate()))
             s.launched = E.mem(ldp + 8, 200).split(b'\0')[0] if ldp else b'?'
             s.ldp_hdr = struct.unpack('<II', E.mem(ldp, 8)) if ldp else None
             return 0                                                                  # (the emulator returns: hang.c boots on)
         kx(165, 'MmAllocateContiguousMemory', 1, contig); kx(178, 'MmPersistContiguousMemory', 3, lambda a: s.calls.append('persist'))
         kx(49, 'HalReturnToFirmware', 1, hrtf); kx(174, 'MmIsAddressValid', 1, lambda a: 1 if 0x500000 <= a[0] < 0x510000 else 0); kx(103, 'KeGetCurrentIrql', 0, lambda a: s.irql)
-        if timers:
-            kx(113, 'KeInitializeTimerEx', 2, lambda a: s.calls.append(('timer', a[1])))
-            kx(107, 'KeInitializeDpc', 3, lambda a: s.calls.append(('dpc', a[1])))
-            kx(150, 'KeSetTimerEx', 5, lambda a: s.calls.append(('set', a[1] | a[2] << 32, a[3], a[4])))
-            kx(97, 'KeCancelTimer', 1, lambda a: s.calls.append('cancel'))
-            kx(137, 'KeRemoveQueueDpc', 1, lambda a: s.calls.append('rmdpc'))
+        # (no KeInitializeTimerEx / KeInitializeDpc / KeSetTimerEx / KeCancelTimer stubs any more: the watchdog must not use a timer or a DPC)
         E.stubs[RESET] = ('RESET', 0, lambda a: (s.calls.append('RESET'), E.mu.emu_stop()) and 0)   # reached by a jmp: never returns
         if tag is not None:                                                               # another build tag (BUILD_TAG text inside s_cr_head)
             E.mu.mem_write(S['s_cr_head'] + 19, tag + b')\r\n\0')
@@ -101,8 +103,17 @@ class Boot:
         if mapgen is not None: s.E.w32(s.S['OCC_pbc_mapgen'], mapgen)
         if ms is not None: s.E.w32(0x80040F20, ms)
         for _ in range(n): s.E.call(s.S['OCC_hg_tick'])
-    def dpc(s, n=1):
-        for _ in range(n): s.E.call(s.S['OCC_hg_dpc_entry'], args=(0, 0, 0, 0))
+    def gate(s):
+        lo, sel, g, hi = struct.unpack('<HHHH', s.E.mem(IDT + HGV * 8, 8)); return hi << 16 | lo
+    def clk(s, n=1, step=1000, eip=0x3C1234, entry=None):
+        """n clock interrupts through the IDT gate (as the CPU: EIP / CS / EFLAGS pushed on the interrupted stack, the handler from the gate), each
+        after step ms of KeTickCount; the run ends where the kernel's handler (KERN) would start. `entry`: enter this address instead (a stale ISR)"""
+        E = s.E
+        for _ in range(n):
+            E.w32(0x80040F20, (E.r32(0x80040F20) + step) & 0xFFFFFFFF)
+            E.w32(CSTK, eip); E.w32(CSTK + 4, 8); E.w32(CSTK + 8, 0x2); E.mu.reg_write(UC_X86_REG_ESP, CSTK)
+            E.mu.emu_start(entry or s.gate(), KERN, count=2_000_000)
+    def sec(s, n=1, **kw): s.clk(n, 1000, **kw)                                      # one interrupt per second of KeTickCount (the ISR's 1000 ms edge)
 
 TAG = None
 print('== boot guard: fresh boot, healthy mark')
@@ -110,8 +121,9 @@ b = Boot({})
 r = b.rec(); me = r[2] if r else b''
 TAG = me.split(b'|')[1] if b'|' in me else b''
 check('fresh boot: D:\\h720boot.flg = pending (state 1), cur = "dev.xbe|<BUILD_TAG>", no bad, no launch', r and r[0] and r[1] == 1 and me.startswith(b'dev.xbe|') and TAG and not r[3] and b.launched is None and b.u32('OCC_bg_on') == 1, r)
-check('watchdog armed at boot: notification timer, our DPC entry, due 1 s, period 1000 ms', ('timer', 0) in b.calls and ('dpc', b.S['OCC_hg_dpc_entry']) in b.calls
-      and any(c[0] == 'set' and c[1] == (-10000000) & 0xFFFFFFFFFFFFFFFF and c[2] == 1000 for c in b.calls if isinstance(c, tuple)) and b.u32('OCC_hg_limit') == 10, b.calls)
+check('#184 watchdog armed at boot: the clock gate (IDT 0x30) = hg_isr, selector / gate type kept, the kernel handler saved in hg_kern, no timer / DPC',
+      b.gate() == b.S['OCC_hg_isr'] and b.u32('OCC_hg_kern') == KERN and b.u32('OCC_hg_armed') == 1 and b.u32('OCC_hg_limit') == 10
+      and struct.unpack('<HH', b.E.mem(IDT + HGV * 8 + 2, 4)) == (8, 0x8E00), (hex(b.gate()), b.calls))
 b.present(599, ms=70000, mapgen=2)
 check('599 Presents (60 s, map loaded): still pending', b.rec()[1] == 1)
 b.present(1, ms=59000)
@@ -203,10 +215,9 @@ check('my attempt still pending -> quick reboot (HalReturnToFirmware 2) into "<d
       ('HalReturnToFirmware', 2) in b.calls and b.launched == DIR + b';good.xbe' and b.ldp_hdr == (0xFFFFFFFF, 0) and 'persist' in b.calls, (b.launched, b.calls))
 r = b.rec()
 check('... record written BEFORE the launch: state 0 (the fallback starts fresh), bad = me', r[1] == 0 and r[3] == b'dev.xbe|' + TAG and not r[2], r)
-check('... the watchdog is still armed when the launch returns (boot on, unguarded: no new pending)', b.u32('OCC_bg_on') == 0 and any(isinstance(c, tuple) and c[0] == 'set' for c in b.calls))
-_ti = [i for i, c in enumerate(b.calls) if isinstance(c, tuple) and c[0] == 'timer'][0]; _hi = b.calls.index(('HalReturnToFirmware', 2))
-_si = [i for i, c in enumerate(b.calls) if isinstance(c, tuple) and c[0] == 'set']
-check('#183 ... armed first, stopped right before the launch (no timer alive across the quick reboot), re-armed when it returns', _ti < _si[0] < (b.calls.index('cancel') if 'cancel' in b.calls else -1) < _hi < _si[-1] and len(_si) == 2 and 'cancel' in b.calls and b.u32('OCC_hg_armed') == 1 and b.u32('OCC_hg_limit') == 10, b.calls)
+check('... the watchdog is still armed when the launch returns (boot on, unguarded: no new pending)', b.u32('OCC_bg_on') == 0 and b.gate() == b.S['OCC_hg_isr'])
+check('#183 / #184 ... armed first (the gate is hg_isr while the launch page is prepared), the kernel handler back right at the quick reboot (no ISR of this image reachable across it), hg_isr again when it returns',
+      b.gates == [('contig', b.S['OCC_hg_isr']), ('hrtf', KERN)] and b.gate() == b.S['OCC_hg_isr'] and b.u32('OCC_hg_armed') == 1 and b.u32('OCC_hg_limit') == 10 and b.u32('OCC_hg_kern') == KERN, (b.gates, b.calls))
 fb = b.disk()
 g = Boot(fb, leaf=b'good.xbe')
 r = g.rec()
@@ -223,7 +234,7 @@ check('good.xbe never got healthy either -> dashboard by the COLD reset (task 09
       'RESET' in b.calls and b.launched is None and ('HalReturnToFirmware', 2) not in b.calls and b.rec()[1] == 0 and not b.rec()[2] and not b.rec()[3]
       and b.u32('OCC_bg_st') == 4, (b.launched, b.calls[-3:], b.rec()))
 check('#183 ... the watchdog was armed before the flag I/O (the cold reset ends everything: no stop needed)',
-      any(isinstance(c, tuple) and c[0] == 'timer' for c in b.calls) and 'cancel' not in b.calls, b.calls)
+      b.u32('OCC_hg_armed') == 1 and b.gate() == b.S['OCC_hg_isr'], b.calls)
 b2 = Boot(b.disk())
 check('... a dashboard that autoboots dev.xbe gets a fresh try (no loop)', b2.launched is None and b2.rec()[1] == 1)
 g = Boot(gp, leaf=b'good.xbe')
@@ -295,70 +306,74 @@ check('flag unwritable: the pending record is read, the fallback is NOT launched
 b = Boot({}, ro=True)
 check('D: read-only, fresh: no guard (state 6), no launch, no fault', b.launched is None and b.u32('OCC_bg_st') == 6 and b.u32('OCC_bg_on') == 0)
 b = Boot({}, ini=b'hang_s=0\r\n')
-check('hang_s=0: watchdog off (no timer), the boot guard still runs', not any(isinstance(c, tuple) and c[0] == 'timer' for c in b.calls) and b.rec()[1] == 1, b.calls)
-b = Boot({}, timers=False)
-check('a kernel without the timer exports: not armed, no fault', b.u32('OCC_hg_armed') == 0 and b.rec()[1] == 1)
+check('hang_s=0: watchdog off (the clock gate untouched), the boot guard still runs', b.gate() == KERN and b.u32('OCC_hg_armed') == 0 and b.rec()[1] == 1, b.calls)
+b = Boot({}, gate=0x00400123)
+check('#184 a clock gate that is not a kernel handler (stale / unknown): not armed, gate untouched, no fault', b.u32('OCC_hg_armed') == 0 and b.gate() == 0x00400123 and b.rec()[1] == 1)
+b = Boot({}, gtype=0x0E00)
+check('#184 the clock entry not a present 32-bit interrupt gate (P clear): not armed, gate untouched', b.u32('OCC_hg_armed') == 0 and b.gate() == KERN and b.rec()[1] == 1)
 
 print('== watchdog: suspend rules')
 b = Boot({}); W = b.S; E = b.E
 def st(): return 'RESET' in b.calls
-b.dpc(30)
+b.sec(30)
 check('no heartbeat yet (before the first Present: Halo init, ui.map load): not within 30 s', not st())
-pp = Boot({}); pp.dpc(119)
+pp = Boot({}); pp.sec(119)
 check('#160 pre-Present stall (hg_beat == 0), 119 s from arm: not yet (limit hang_s x12 = 120 s)', 'RESET' not in pp.calls, pp.calls[-3:])
-pp.dpc(1)
+pp.sec(1)
 check('#160 pre-Present stall: 120 s from arm fires once (the existing reset path, hg_fired 1)', 'RESET' in pp.calls and pp.u32('OCC_hg_fired') == 1, pp.calls[-3:])
-pp = Boot({}); pp.E.w32(pp.S['OCC_hg_hold'], 1); pp.E.w32(pp.S['OCC_fx_busy'], 1); pp.dpc(119)
-ok119 = 'RESET' not in pp.calls; pp.dpc(1)
+pp = Boot({}); pp.E.w32(pp.S['OCC_hg_hold'], 1); pp.E.w32(pp.S['OCC_fx_busy'], 1); pp.sec(119)
+ok119 = 'RESET' not in pp.calls; pp.sec(1)
 check('#160 pre-Present with hg_hold + fx_busy set: still the 120 s limit (holds do not extend it)', ok119 and 'RESET' in pp.calls, pp.calls[-3:])
-pp = Boot({}); pp.dpc(100); pp.present(1); pp.dpc(10)
-ok10 = 'RESET' not in pp.calls; pp.dpc(1)
+pp = Boot({}); pp.sec(100); pp.present(1); pp.sec(10)
+ok10 = 'RESET' not in pp.calls; pp.sec(1)
 check('#160 the first Present at 100 s ends the pre-Present count: the idle restarts and the normal 10 s limit applies from there', ok10 and 'RESET' in pp.calls, pp.calls[-3:])
-pp = Boot({}, ini=b'hang_s=3\r\n'); pp.dpc(35)
-ok35 = 'RESET' not in pp.calls; pp.dpc(1)
+pp = Boot({}, ini=b'hang_s=3\r\n'); pp.sec(35)
+ok35 = 'RESET' not in pp.calls; pp.sec(1)
 check('#160 hang_s=3: the pre-Present limit scales (36 s)', ok35 and 'RESET' in pp.calls)
-pp = Boot({}, ini=b'hang_s=0\r\n'); pp.dpc(500)
+pp = Boot({}, ini=b'hang_s=0\r\n'); pp.sec(500)
 check('#160 hang_s=0: pre-Present stall never fires (watchdog off)', 'RESET' not in pp.calls)
-pp = Boot({}); pp.dpc(60); n0 = pp.u32('OCC_hg_idle')
+pp = Boot({}); pp.sec(60); n0 = pp.u32('OCC_hg_idle')
 check('#160 the idle count runs from arm time with beat 0 (hg_idle == 60 after 60 DPCs)', n0 == 60, n0)
-b.present(1); b.dpc(9)
+b.present(1); b.sec(9)
 check('9 s without a Present: not yet', not st())
-b.present(1); b.dpc(9); b.present(1); b.dpc(9)
+b.present(1); b.sec(9); b.present(1); b.sec(9)
 check('a Present every 9 s: never fires', not st())
 for nm, setf, clr in (('hg_hold (map_load / core-slot copy)', lambda: E.w32(W['OCC_hg_hold'], 1), lambda: E.w32(W['OCC_hg_hold'], 0)),
                       ('fx_busy (a mod file call in flight)', lambda: E.w32(W['OCC_fx_busy'], 1), lambda: E.w32(W['OCC_fx_busy'], 0)),
                       ('core_save byte 0x2E36B5', lambda: E.mu.mem_write(0x2E36B5, b'\1'), lambda: E.mu.mem_write(0x2E36B5, b'\0')),
                       ('core_load byte 0x2E36B6', lambda: E.mu.mem_write(0x2E36B6, b'\1'), lambda: E.mu.mem_write(0x2E36B6, b'\0')),
                       ('precache byte 0x2E2CE0', lambda: E.mu.mem_write(0x2E2CE0, b'\1'), lambda: E.mu.mem_write(0x2E2CE0, b'\0'))):
-    b.present(1); setf(); b.dpc(59)
+    b.present(1); setf(); b.sec(59)
     ok = not st(); clr(); b.present(1)
     check('held by %s: 59 s without a Present -> no fire (limit x6)' % nm, ok)
-b.present(1); E.w32(W['OCC_hg_hold'], 1); b.dpc(61); E.w32(W['OCC_hg_hold'], 0)
+b.present(1); E.w32(W['OCC_hg_hold'], 1); b.sec(61); E.w32(W['OCC_hg_hold'], 0)
 check('held, but no Present for > 60 s: fires (a hung load / file call is still caught)', st(), b.u32('OCC_hg_fired'))
 b = Boot({}); W = b.S; E = b.E
-b.present(1); b.dpc(1); b.dpc(9)
-ok9 = 'RESET' not in b.calls; b.dpc(1)
+b.present(1); b.sec(1); b.sec(9)
+ok9 = 'RESET' not in b.calls; b.sec(1)
 check('10 s without a Present (default hang_s=10): fires once, jumps to the reset address', ok9 and 'RESET' in b.calls and b.u32('OCC_hg_fired') == 1, b.calls[-3:])
 if 'OCC_telem_hang_rec' in W:
     captured = render_report(E.mem(W['OCC_tl_fatal_buf'], 3584))
     check('flight-recorder build: the catcher record was made (telem_kbc_n, code HANG text)', b.u32('OCC_telem_kbc_n') == 1 and captured.startswith(b'HANG WATCHDOG (task 093)')
           and b'code=474e4148' in captured and b'capture recorder_sp=' in captured, captured[:120])
     b = Boot({}); W = b.S; E = b.E; E.mu.mem_write(0x80F00000, bytes(0x1000)); E.w32(W['OCC_telem_kbc_page'], 0x80F00000)
-    b.present(1); b.dpc(12)
+    b.present(1); b.sec(12)
     h = struct.unpack('<4I', E.mem(0x80F00000, 16)); txt = E.mem(0x80F00010, h[1])
     import zlib
     check('... with the persistent page: magic B40K, length, CRC-32, the HANG text (next boot reports it like a bugcheck)', h[0] == 0x4B303442 and zlib.crc32(txt) & 0xFFFFFFFF == h[2]
           and render_report(txt).startswith(b'HANG WATCHDOG') and b'idle_s=0000000a' in txt
           and b'capture recorder_sp=' in render_report(txt), (hex(h[0]), txt[:80]))
-b = Boot({}, ini=b'hang_s=3\r\n'); b.present(1); b.dpc(4)
+b = Boot({}, ini=b'hang_s=3\r\n'); b.present(1); b.sec(4)
 check('hang_s=3: fires after 3 s', 'RESET' in b.calls)
-b = Boot({}); b.present(1); b.E.call(b.S['OCC_hg_stop']); b.dpc(30)
-check('hg_stop (before a quick reboot): timer cancelled + DPC dequeued, a late DPC is inert', 'cancel' in b.calls and 'rmdpc' in b.calls and 'RESET' not in b.calls, b.calls[-4:])
+b = Boot({}); b.present(1); b.E.call(b.S['OCC_hg_stop']); b.sec(30)
+check('hg_stop (before a quick reboot): the kernel handler back in the gate, limit 0; ticks through the gate and a stale hg_isr entry are inert', b.gate() == KERN and b.u32('OCC_hg_armed') == 0 and b.u32('OCC_hg_limit') == 0 and 'RESET' not in b.calls, b.calls[-4:])
+b.sec(30, entry=b.S['OCC_hg_isr'])
+check('... a stale hg_isr entered after hg_stop passes through (hg_limit 0: no reset)', 'RESET' not in b.calls and b.u32('OCC_hg_fired') == 0)
 if 'telem_kexec' in b.S:
     b = Boot({}); n = len(b.calls)
     try: b.E.call(b.S['telem_kexec'])
     except Exception: pass
-    check('telem_kexec stops the watchdog', 'cancel' in b.calls[n:], b.calls[n:n + 4])
+    check('telem_kexec stops the watchdog: the kernel handler back in the clock gate', b.gate() == KERN and b.u32('OCC_hg_armed') == 0, hex(b.gate()))
     # #183: hg_stop is the LAST step: `sti; call hg_stop; push 2; call [ptr_HalReturnToFirmware]` (KeCancelTimer needs IF=1)
     _k = b.E.mem(b.S['telem_kexec'], 0x200); _hs = b.S['OCC_hg_stop']; _e = None
     for _i in range(len(_k) - 5):
@@ -367,12 +382,12 @@ if 'telem_kexec' in b.S:
           _e is not None and _k[_e - 1] == 0xFB and _k[_e + 5:_e + 9] == b'\x6A\x02\xFF\x15' and struct.unpack('<I', _k[_e + 9:_e + 13])[0] == b.S['ptr_HalReturnToFirmware'], _e)
 print('== #183: the watchdog covers the boot-guard file I/O (armed before it) ')
 b = Boot({}, hangio=True)
-check('#183 flag open never returns: the boot did stop there, the timer is already armed (limit 10, 1 s period)', b.hung and b.u32('OCC_hg_armed') == 1
-      and any(isinstance(c, tuple) and c[0] == 'set' and c[2] == 1000 for c in b.calls) and b.u32('OCC_bg_on') == 0, b.calls)
-b.E.w32(b.S['OCC_hg_reset'], RESET); b.dpc(119)
-ok119 = 'RESET' not in b.calls; b.dpc(1)
-check('#183 ... the DPC resets at the pre-Present limit (120 s); on main hg_arm sat behind the file I/O and was never reached', ok119 and 'RESET' in b.calls and b.u32('OCC_hg_fired') == 1, b.calls[-3:])
-b = Boot({}, hangio=True, ini=b'hang_s=0\r\n'); b.dpc(500)
-check('#183 hang_s=0 with a hung flag open: still no timer, never resets', b.hung and not any(isinstance(c, tuple) and c[0] == 'timer' for c in b.calls) and 'RESET' not in b.calls, b.calls)
+check('#183 flag open never returns: the boot did stop there, the watchdog is already armed (limit 10, clock gate = hg_isr)', b.hung and b.u32('OCC_hg_armed') == 1
+      and b.gate() == b.S['OCC_hg_isr'] and b.u32('OCC_bg_on') == 0, b.calls)
+b.E.w32(b.S['OCC_hg_reset'], RESET); b.sec(119)
+ok119 = 'RESET' not in b.calls; b.sec(1)
+check('#183 ... the clock ISR resets at the pre-Present limit (120 s); on main hg_arm sat behind the file I/O and was never reached', ok119 and 'RESET' in b.calls and b.u32('OCC_hg_fired') == 1, b.calls[-3:])
+b = Boot({}, hangio=True, ini=b'hang_s=0\r\n'); b.sec(500)
+check('#183 hang_s=0 with a hung flag open: still not armed (gate untouched), never resets', b.hung and b.gate() == KERN and 'RESET' not in b.calls, b.calls)
 print('\nALL OK' if not fails else 'FAILED: %d (%s)' % (len(fails), '; '.join(fails)))
 sys.exit(1 if fails else 0)
