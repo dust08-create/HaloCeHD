@@ -15,7 +15,9 @@ use crate::cmod::section_symbol;
 use crate::proc::{Fail, Res};
 
 const SHT_SYMTAB: u32 = 2;
+const SHT_RELA: u32 = 4;
 const SHT_REL: u32 = 9;
+const EM_386: u32 = 3;
 const SHF_EXECINSTR: u32 = 4;
 const SHF_MERGE: u32 = 0x10;
 const SHF_STRINGS: u32 = 0x20;
@@ -86,6 +88,13 @@ fn width(t: u32) -> usize {
 pub fn object_hashes(obj: &[u8]) -> Result<Vec<(String, usize, String)>, String> {
     let bad = || "not a well-formed ELF32 relocatable object".to_owned();
     let secs = sections(obj).ok_or_else(bad)?;
+    let machine = u16_at(obj, 0x12).ok_or_else(bad)?;
+    if machine != EM_386 {
+        return Err(format!("unsupported e_machine {machine}: only i386 (EM_386, 3) objects can be hashed"));
+    }
+    if secs.iter().any(|s| s.kind == SHT_RELA) {
+        return Err("SHT_RELA relocation section found: only SHT_REL (i386) objects can be hashed".to_owned());
+    }
     let shstr = secs.get(us(u16_at(obj, 0x32).ok_or_else(bad)?)).ok_or_else(bad)?;
     let name_of = |s: &Sec| String::from_utf8_lossy(cstr(obj, shstr.off + us(s.name))).into_owned();
     let mut out = Vec::new();
@@ -173,6 +182,11 @@ mod tests {
     /// Compiles `src` the way the analysis objects are (the build's own flags, one section per function, nothing
     /// inlined or folded) and returns the `(hash, bytes, name)` of its functions.
     pub fn compile(tag: &str, src: &str) -> Vec<(String, usize, String)> {
+        object_hashes(&compile_obj(tag, src)).unwrap()
+    }
+
+    /// The bytes of the object `compile` hashes.
+    fn compile_obj(tag: &str, src: &str) -> Vec<u8> {
         let dir = std::env::temp_dir().join(format!("elfhash-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -187,9 +201,31 @@ mod tests {
             .arg(&o);
         let out = cmd.output().unwrap();
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        let r = object_hashes(&std::fs::read(&o).unwrap()).unwrap();
+        let r = std::fs::read(&o).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
         r
+    }
+
+    const CALLER: &str = "extern int foo(int);\nint a(int x) { return foo(x + 1) * 3; }\n";
+
+    #[test]
+    fn rejects_non_i386_machine() {
+        let mut o = compile_obj("machine", CALLER);
+        assert!(object_hashes(&o).is_ok(), "the unpatched i386 object hashes");
+        o[0x12..0x14].copy_from_slice(&62u16.to_le_bytes()); // EM_X86_64
+        let e = object_hashes(&o).unwrap_err();
+        assert!(e.contains("e_machine 62") && e.contains("EM_386"), "{e}");
+    }
+
+    #[test]
+    fn rejects_rela_section() {
+        let mut o = compile_obj("rela", CALLER);
+        let rel = sections(&o).unwrap().iter().position(|s| s.kind == SHT_REL).expect("the call has a .rel section");
+        let shoff = us(u32_at(&o, 0x20).unwrap());
+        let h = shoff + rel * usize::from(u16::from_le_bytes([o[0x2E], o[0x2F]])) + 4;
+        o[h..h + 4].copy_from_slice(&SHT_RELA.to_le_bytes());
+        let e = object_hashes(&o).unwrap_err();
+        assert!(e.contains("SHT_RELA"), "{e}");
     }
 
     fn of<'a>(v: &'a [(String, usize, String)], name: &str) -> &'a str {

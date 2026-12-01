@@ -74,8 +74,8 @@
   gocc_kick, gocc_surf, gocc_init, gocc_frame_pass, gocc_frame_read, gocc_post, gocc_frame_read2, gc_bin, gc_val, gocc_calib, gocc_fill
 - `src/dev/gpu_pass.c` (50 lines): gpu_pass.c - (6): the EMPTY PASS (debug builds only: #included by occ.c under TELEM, after gocc.c), the
   gpass_run
-- `src/dev/hang.c` (211 lines): Included by playtest, ptagent, telem and study builds.
-  bg_tick, bg_key, bg_eq, bg_fb, bg_write, bg_launch, hg_gate, hg_set, hg_cur, hg_arm, hg_boot, hg_tick, bg_end, hg_planned, hg_crashed, hg_sec, hg_stop
+- `src/dev/hang.c` (245 lines): Included by playtest, ptagent, telem and study builds.
+  bg_tick, bg_key, bg_eq, bg_fb, bg_write, bg_launch, hg_gate, hg_set, hg_cur, hg_arm, hg_boot, hg_ini, hg_tick, bg_end, hg_planned, hg_crashed, hg_sec, hg_stop
 - `src/dev/mem64.c` (388 lines): stock <span title="67108864 bytes">64 MB</span> memory simulation on the <span title="134217728 bytes">128 MB</span> dev console (FLIGHTREC builds only = telem / study; release, playtest and
   m64_kb_of, m64_round, m64_cex, m64_kfree, m64_query, m64_target, m64_take, m64_publish, m64_balance, m64_is_dev, m64_account, m64_failed, m64_fail, m64_irq_off, m64_irq_on, m64_cls, m64_led, m64_h, m64_probed, m64_track, m64_untrack, m64_lowwater, m64_w_cex, m64_w_contig, m64_w_pool, m64_vr_find, m64_w_vm, m64_free_note, m64_w_free_contig, m64_w_free_pool, m64_w_free_vm, m64_w_pool_tag, m64_w_sys, m64_w_free_sys, m64_hook_slots, m64_largest, m64_sample, m64_frame, m64_kbc, m64_kbc_done ...
 - `src/dev/occ_hyb.c` (621 lines): occ_hyb.c - culler v2 HYBRID V1 (docs/modules/culler.md). #included by occ.c under
@@ -102,8 +102,8 @@
 
 - `src/fr_state.c` (33 lines): no resident bytes or instructions outside --telem. Included after the basic types.
   fr_scope_end
-- `src/fsx.c` (600 lines): fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, the ini and the crash / debug log.
-  fx_note, fx_len, fx_hex, fx_crc, fx_ieq, fx_dmap, fx_ldp, fx_open, fx_close, fx_setinfo, fx_unlink, fx_io, fx_aread, fx_rd, fx_flush, fx_rename, fx_rm, fx_avail, fx_qdir, fx_each, fz_dirp, fz_find, fz_drop, fz_loading, fz_busy, fz_sfx, fz_scan_cb, fz_del_list, fz_clear_dir, fz_root_cb, fz_init, fz_evict_one, fz_ropen, fz_rbad, fz_wipe, fz_wbegin, fz_wend, fx_ini_clean, fx_ini_load, fx_ini_save ...
+- `src/fsx.c` (607 lines): fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, the ini and the crash / debug log.
+  fx_note, fx_len, fx_hex, fx_crc, fx_ieq, fx_dmap, fx_ldp, fx_open, fx_close, fx_setinfo, fx_unlink, fx_io, fx_aread, fx_rd, fx_flush, fx_rename, fx_rm, fx_avail, fx_qdir, fx_each, fz_dirp, fz_find, fz_drop, fz_loading, fz_busy, fz_sfx, fz_scan_cb, fz_del_list, fz_clear_dir, fz_root_cb, fz_init, fz_evict_one, fz_ropen, fz_rbad, fz_wipe, fz_wbegin, fz_wend, fx_ini_clean, fx_ini_load, fx_ini_load0 ...
 - `src/game_helpers.h` (8 lines): Retail NTSC 1.0 helpers; mirror the equates in asm/00_header.asm, like the D3D calls.
 
 - `src/gov.c` (1533 lines): gov.c - UNIFIED GOVERNOR / SCHEDULER (#included by occ.c; design notes: docs/modules/governor.md).
@@ -126,7 +126,7 @@
   gs_bpp, gsurf_perm_alloc, gsurf_mode_alloc, gsurf_mode_free, gsurf_mode_free_all, gsurf_hdr, gsurf_view, gsurf_depth16
 - `src/hal/cpu.h` (10 lines): L1 CPU primitives; src/helpers.h provides rdtsc32 for the occ.c translation unit.
   cpu_tsc
-- `src/hal/fctx.h` (29 lines): hal/fctx.h - the READ side of the window context (#139, parent #135): what the current render window looks like. fc_w is defined and
+- `src/hal/fctx.h` (31 lines): hal/fctx.h - the READ side of the window context (#139, parent #135): what the current render window looks like. fc_w is defined and
 
 - `src/hal/fmath.h` (8 lines): Scalar float helpers shared by layers and occ.c. Match SSE minss/maxss:
   minf, maxf
@@ -158,7 +158,7 @@
   rdtsc32, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, sse_sqrt, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (502 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   ip_tag, ip_nodes, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (361 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (360 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (236 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges
@@ -242,8 +242,8 @@
   check, gd, gw, f2u, ret, set_get, _alloc, draw, seg, gcur, emit, surf_words, st, _save, _setup, _restore, _quad, _setrt, ck_, nviol, ring_last, path, _endprim, _endvis
 - `tests/emu_gpu.py` (10167 lines): !/usr/bin/env python3
   check, stub, mut_hook, _host_tsc, call, surf, res, nblock, ptab, GPU, clear_binding, walk, which, select, stencil_mode, rs_set, tss_set, vp_set, vsc_set, view_set, psdef, nofc, snapshot, setup_surfaces, halo_state, gpass_pass, mod_pass, verify, run_all, xstub, fmt_code, hdr, dec_size, _rng, vsfix_hook, verify_vs, _ic, run_site, cost_ceiling
-- `tests/emu_hang.py` (471 lines): !/usr/bin/env python3
-  check, Boot, dispatch_loop, mark_crash, flag_writes, kx_run, st
+- `tests/emu_hang.py` (536 lines): !/usr/bin/env python3
+  check, Boot, dispatch_loop, mark_crash, flag_writes, kx_run, st, recx
 - `tests/emu_hyb.py` (559 lines): !/usr/bin/env python3
   _ic, halo_cur, wb, sv, gv, st, st_clear, hp, kalloc, kick_stub, entry_va, land, put_vb, quad, mk_ranges, cam_write, frustum, norm, camera, window_cam, cpu_window, end_frame, desc0, q16, wordwalk, NV, raster_draws, run_clears, check_absent_push, halo_state, frame_prev, compare, sel_frame, gmove, hk_e, rw_stub, walk_stub
 - `tests/emu_hybvb.py` (106 lines): !/usr/bin/env python3
@@ -256,6 +256,8 @@
   w32, r32, r16, hk, kx_hk, call, tag, cstr, ustr, dump, screen_menu, inst, u16s, aa_page, eff_valid
 - `tests/emu_nmx.py` (380 lines): !/usr/bin/env python3
   check, settag, mkobj, node_mats, upd, settick, mkanim, setcam, npos, node_mats_w, mkgrp, link, run_grp, bearing, dirdeg, poserr, fr_case, cam_at
+- `tests/emu_occframe.py` (164 lines): !/usr/bin/env python3
+  check, Env, rand_cam, scenario
 - `tests/emu_occsqrt.py` (173 lines): !/usr/bin/env python3
   check, ordered, ulp, build_env, Occ, old_sqrt, old_radius, new_radius, r2_of, scene
 - `tests/emu_pbc.py` (199 lines): !/usr/bin/env python3
@@ -356,7 +358,7 @@
   not_p3
 - `tools/crashlog.py` (107 lines): !/usr/bin/env python3
   read_reports, render_report, save_reports
-- `tools/deploy_safety.py` (152 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
+- `tools/deploy_safety.py` (157 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
   to_wsl, from_wsl, git_argv, win_flags, Unsafe, crc32_file, _builds, known_crcs, banned_crcs, fallback_problem, image_range_problem, parse_boot_flg, default_build_problem
 - `tools/fr_log.py` (68 lines): Task 053 flight recorder disk envelope: <u64 receive UTC ns, u32 bytes>, HTLMR v1 packet.
   valid, Recorder, records

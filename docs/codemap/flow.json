@@ -896,7 +896,7 @@
           "evidence": [
             {
               "file": "src/dev/hang.c",
-              "line": 185,
+              "line": 219,
               "text": "void __attribute__((used)) hg_sec(void)"
             }
           ]

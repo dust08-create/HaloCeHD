@@ -19,10 +19,10 @@ Release cave: <span title="2519 bytes">2.46 KB</span> (includes alignment).
 - `write_buf_file` — write_buf_file: saves a prepared crash or diagnostic report through the checked rotating-log writer, avoiding file access if an operation was already active (src/asm/70_crash.asm:470)
 - `put_kv` — put_kv: adds a named numeric value to a crash or diagnostic report (src/asm/70_crash.asm:344)
 - `dump_dwords` — dump_dwords: adds readable memory words to a crash report while avoiding pages the kernel says cannot be read (src/asm/70_crash.asm:271)
-- `bg_key` — bg_key: reads a numeric boot-recovery setting from cleaned settings text and uses the default when the key is absent (src/dev/hang.c:59)
-- `hg_boot` — hg_boot: reads boot-guard settings after settings load and records this development launch before normal gameplay starts (src/dev/hang.c:128)
-- `hg_cur` — hg_cur: reads the handler address of an IDT gate (src/dev/hang.c:108)
-- 22 more supporting routines; request `--card crash --routine NAME` for a contract.
+- `bg_key` — bg_key: reads a numeric boot-recovery setting from cleaned settings text and uses the default when the key is absent (src/dev/hang.c:75)
+- `hg_boot` — hg_boot: arms the development watchdog with a fixed default limit at the very start of settings load, before the first disk access (src/dev/hang.c:146)
+- `hg_cur` — hg_cur: reads the handler address of an IDT gate (src/dev/hang.c:124)
+- 23 more supporting routines; request `--card crash --routine NAME` for a contract.
 
 ## Hooks
 
@@ -33,7 +33,7 @@ Release cave: <span title="2519 bytes">2.46 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: build (5), culler (2), dev (17), filesystem (10), playtest (2).
-Called by: build (1), dev (14), gpu (3), memory (3), playtest (13).
+Called by: build (1), dev (14), filesystem (1), gpu (3), memory (3), playtest (13).
 
 ## Buffers and lifetime
 
