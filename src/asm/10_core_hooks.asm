@@ -11,17 +11,9 @@ kernel_init:
     HOOK_ENTER kernel_init
     pushad
     pushfd
-%ifdef HANGG
-    mov     dword [OCC_hg_stage], 1       ; #192 boot stage 1: kernel_init entered (hang.c HS_*)
-%endif
 
     ; Resolve kernel exports
     call    resolve_kernel_exports
-%ifdef HANGG
-    push    smc_reset_polled              ; #192: the clock-ISR watchdog armed with the default limit BEFORE any D: I/O (hg_boot adopts the ini's hang_s)
-    call    OCC_hg_early
-    add     esp, 4
-%endif
 
     ; scratch memory for runtime UI tag injection (mod options menu)
     call    mod_menu_boot_init
@@ -34,13 +26,7 @@ kernel_init:
 %ifdef TELEM
     call    telem_boot                    ; telemetry: asm variable addresses for src/dev/telem.c
 %endif
-%ifdef HANGG
-    mov     dword [OCC_hg_stage], 5       ; #192 stage 5: telem_boot done (plain playtest: skipped, same word)
-%endif
     call    crash_init                    ; D:\crash.log on exceptions
-%ifdef HANGG
-    mov     dword [OCC_hg_stage], 6       ; #192 stage 6: crash_init done
-%endif
 
     ; Apply former static XBE edits (resolution + 128MB D3D masks)
     call    apply_static_patches
