@@ -390,6 +390,7 @@ static u32 se_mgd;                         /*  lists whose creases se_lines alre
 static u32 se_rbl, se_nser, se_rok, se_rser, se_rgen, se_rcap, se_rnr, se_rln, se_rf[22], *se_rrg, *se_rlg, se_logb, *se_rid, se_rnid, se_rtb, se_rk;   /* reuse record (se_rsame) */
 static u32 se_lf[22];                      /* the rows / camera / zlo of the last selecting frame (a record is taken only when they repeat) */
 static float se_rows[8][4], se_cam[3];
+static float se_nw[2];                     /* window constants of se_rows: [0] = |row0|^2, [1] = |row3|^2, set once per window 0 in seam_frame_begin (#198; sem_record's priority key reads them) */
 static u16 *se_list[SE_NL];
 /* the clip ring (se_crb, never freed), its slices' vertex-buffer headers, fence entries (0 = free) and armed-pending flags, this
  * frame's slice / next position / usable flag; the clip lists (per list SE_CLL index pairs into the slice); the BSP's clipped lines of
@@ -2110,6 +2111,7 @@ out:
     if (us > seam_bst[SB_SWMAX]) seam_bst[SB_SWMAX] = us;
 }
 
+SE_NI float se_nsq(const float *r) { return se_dot3(r, r); }   /* (out of line: two inline dot3s cost more here than the two per-key ones they replace) */
 /* ---- the hooks ---------------------------------------------------------------------------------------------------------------- */
 /* occ_frame (every window, before BSP1, culler on): window 0 outside the mirror pass: Halo's window-begin rows (mirror) */
 void seam_frame_begin(void)
@@ -2127,7 +2129,8 @@ void seam_frame_begin(void)
     sb_frame();                                                       /* the GEAA BUDGET's level for this frame (seam_model.c) */
     se_model_begin();
     memcpy(se_rows, g_vsm_win, sizeof se_rows); memcpy(se_cam, CAM_POS, 12); se_snapf = occ_frame_no + 1u;
-    sc_begin();                                                       /* the contrast grid of the last downsample, if back */
+    se_nw[0] = se_nsq(se_rows[0]); se_nw[1] = se_nsq(se_rows[3]);   /* (the window's constants |row0|^2, |row3|^2: once, not per object key) */
+    sc_begin();                                                      /* the contrast grid of the last downsample, if back */
 }
 
 #ifdef TELEM

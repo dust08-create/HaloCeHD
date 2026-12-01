@@ -3,22 +3,22 @@
 Find edges and soften them through a shared depth mask and resolve (`seam_post`). Support world, rigid and skinned geometry (`seam.c`, `seam_model.c`, `seam_skin.c`); Choose CPU or hybrid execution without changing the intended edge coverage (`seam_hyb_path`).
 
 State: present but off by default · set_msaa_sp/mp/menu=0 (GEAA is index 9). verification not recorded.
-Release cave: <span title="127066 bytes">124 KB</span> (includes alignment).
+Release cave: <span title="127050 bytes">124 KB</span> (includes alignment).
 
 ## Routines
 
-- `c36_hook` — c36_hook: mirrors model shader-constant uploads so edge rendering can restore the game’s current pose constants (src/seam_model.c:294)
+- `c36_hook` — c36_hook: mirrors model shader-constant uploads so edge rendering can restore the game’s current pose constants (src/seam_model.c:293)
 - `seam_hyb_path` — seam_hyb_path: chooses between processor-selected and NV2A-selected model edges using measured costs and switching margins (src/seam_hyb.c:566)
-- `seam_bsp_loaded` — seam_bsp_loaded: prepares edge tables for newly loaded world geometry so the drawing pass can reuse precomputed information (src/seam.c:2013)
-- `seam_rec_tr` — seam_rec_tr: records eligible transparent model passes, including the special first-person path, for later edge processing (src/seam_model.c:1728)
-- `seam_frame_begin` — seam_frame_begin: captures the current view’s camera information for edge draws before the world is rendered (src/seam.c:2115)
-- `seam_rec_fp` — seam_rec_fp: records first-person weapon or arm parts with their own view and animation rows for protected edge draws (src/seam_model.c:1741)
-- `seam_rec_part` — seam_rec_part: records an ordinary model part’s geometry and transforms while the original model draw is being prepared (src/seam_model.c:1715)
-- `se_aused` — se_aused: counts the storage currently charged to the world-edge arena (src/seam.c:479)
-- `sem_select` — sem_select: selects the model’s visible silhouettes and creases for the current camera and detail rules (src/seam_model.c:2023)
-- `se_select` — se_select: selects eligible visible world edges from the table using the current camera and edge priorities (src/seam.c:1176)
-- `sem_build` — sem_build: builds a rigid model’s faces and shared edges for silhouette and crease edge draws (src/seam_model.c:908)
-- 349 more supporting routines; request `--card geaa --routine NAME` for a contract.
+- `seam_bsp_loaded` — seam_bsp_loaded: prepares edge tables for newly loaded world geometry so the drawing pass can reuse precomputed information (src/seam.c:2014)
+- `seam_frame_begin` — seam_frame_begin: captures the current view’s camera information for edge draws before the world is rendered (src/seam.c:2117)
+- `seam_rec_tr` — seam_rec_tr: records eligible transparent model passes, including the special first-person path, for later edge processing (src/seam_model.c:1727)
+- `seam_rec_fp` — seam_rec_fp: records first-person weapon or arm parts with their own view and animation rows for protected edge draws (src/seam_model.c:1740)
+- `seam_rec_part` — seam_rec_part: records an ordinary model part’s geometry and transforms while the original model draw is being prepared (src/seam_model.c:1714)
+- `se_aused` — se_aused: counts the storage currently charged to the world-edge arena (src/seam.c:480)
+- `sem_select` — sem_select: selects the model’s visible silhouettes and creases for the current camera and detail rules (src/seam_model.c:2022)
+- `se_select` — se_select: selects eligible visible world edges from the table using the current camera and edge priorities (src/seam.c:1177)
+- `sem_build` — sem_build: builds a rigid model’s faces and shared edges for silhouette and crease edge draws (src/seam_model.c:907)
+- 350 more supporting routines; request `--card geaa --routine NAME` for a contract.
 
 ## Hooks
 
@@ -34,11 +34,11 @@ Called by: culler (9), dev (3), governor (1).
 ## Buffers and lifetime
 
 - `sc_li`: <span title="16 bytes">16 B</span>; static in the cave (src/seam_ctr.c:935)
-- `sem_heads`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:311)
-- `sem_all`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:311)
-- `sem_pfw`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:318)
-- `sem_tc`: <span title="32 bytes">32 B</span>; static in the cave (src/seam_model.c:343)
-- `sem_lastp`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:1104)
+- `sem_heads`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:310)
+- `sem_all`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:310)
+- `sem_pfw`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:317)
+- `sem_tc`: <span title="32 bytes">32 B</span>; static in the cave (src/seam_model.c:342)
+- `sem_lastp`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:1103)
 - `se_bx.eh`: <span title="1048576 bytes">1 MB</span>; per operation; excluded from totals
 - `s->vh`: <span title="532480 bytes">520 KB</span>; per map
 - `se_bs.vh`: <span title="262144 bytes">256 KB</span>; per operation; excluded from totals
@@ -50,7 +50,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - `set_msaa_menu=0` (src/asm/20_menu.asm:417)
 - `set_msaa_sp=0` (src/asm/20_menu.asm:418)
 - `set_msaa_mp=0` (src/asm/20_menu.asm:419)
-- `seam_tcoff=0 (C zero initialization)` (src/seam_model.c:339)
+- `seam_tcoff=0 (C zero initialization)` (src/seam_model.c:338)
 - `seam_pf_on=1u` (src/seam_pf.c:40)
 - `seam_src=15u` (src/seam.c:167)
 - `seam_reuse=1u` (src/seam.c:169)
