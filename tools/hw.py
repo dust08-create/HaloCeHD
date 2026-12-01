@@ -674,8 +674,18 @@ def _loud(hand):
     return hand
 
 
-def release(owner=None, token=None, wait=30):
-    """give the lease back; waits (bounded) while your own mailbox commands are still in flight, then refuses"""
+def _defer_release(cur):
+    """#225 round 5: a release whose cold reboot (+ the #157 retry: release_room()) does not fit before this call's deadline is DEFERRED, not run: relaunch() refuses
+    a reboot it has no room for, so the lease would be freed with the console never rebooted (D-proc-102). Only inside a bridge job that holds the lease itself:
+    the bridge runs `release_job` for it when the job ends (its own 430 s window, CLEAN_S), which reboots. Covers the job runner's release near HW_JOB_SOFT and every
+    interactive call under the 160 s cap (console commands only run inside bridge jobs, D-proc-88). Never in release_job / release_stale (they must finish the job)."""
+    jid, _tk = job_identity()
+    return bool(jid and DEADLINE and cur.get('job') == jid and time.time() + release_room() > DEADLINE)
+
+
+def release(owner=None, token=None, wait=30, _defer=True):
+    """give the lease back; waits (bounded) while your own mailbox commands are still in flight, then refuses. A release that cannot also fit its cold reboot
+    in this call's deadline keeps the lease for the bridge's release_job (`deferred`, _defer_release)"""
     owner, token = owner or OWNER, token or TOKEN
     n, cur = _top()
     if not cur or not cur.get('owner'): return {'released': False, 'note': 'already free'}
@@ -685,6 +695,10 @@ def release(owner=None, token=None, wait=30):
     while inflight(owner, token) and time.time() < end: time.sleep(0.25)
     f = inflight(owner, token)
     if f: raise HwError('not released: your commands are still in flight %s; release again when they are done' % f)
+    if _defer and _defer_release(cur):
+        left = DEADLINE - time.time(); log('lease', 'release', {'owner': owner}, 'deferred')
+        return {'released': False, 'deferred': 'the cold reboot of the release needs %.0f s, %.0f s are left in this call: the lease is kept and the bridge reboots the console '
+                                               'and releases it when the job ends (release_job)' % (release_room(), left)}
     hand = _loud(_vpad_handback())                            # task 023 / D-proc-97: no virtual pad survives the lease, the console is left clean on the main menu
     dl = _deathless_handback()                                # task 164: scene-load's deathless goes back to its old value: on the menu now (a level the clean hand-back could not leave keeps it on)
     def decide(cur, now):
@@ -718,7 +732,7 @@ def release_stale():
     prev = OWNER, TOKEN; OWNER, TOKEN = cur['owner'], cur['token']
     try:
         if cur['expires'] <= time.time(): _renew(OWNER, TOKEN)
-        out = release(OWNER, TOKEN)
+        out = release(OWNER, TOKEN, _defer=False)
     finally: OWNER, TOKEN = prev
     out['stale'] = {'holder': cur['owner'], 'job': lj, 'ticket': lt, 'released_by_job': jid}
     return out
@@ -738,7 +752,7 @@ def release_job():
     prev = OWNER, TOKEN; OWNER, TOKEN = cur['owner'], cur['token']
     try:
         if cur['expires'] <= time.time(): _renew(OWNER, TOKEN)
-        return dict(release(OWNER, TOKEN), by_bridge_for=jid)
+        return dict(release(OWNER, TOKEN, _defer=False), by_bridge_for=jid)
     finally: OWNER, TOKEN = prev
 
 
@@ -1638,7 +1652,9 @@ def _cold_reboot(out, key, why):
             if _is_clean(c): break
             nap(1.0)
     except HwError as e:
-        out['RELAUNCH_FAILED'] = '%s: %s' % (why, str(e)[:200]); c = _clean_view()
+        out['RELAUNCH_FAILED'] = '%s: %s' % (why, str(e)[:200])
+        try: c = _clean_view()
+        except HwError as e2: c = {'screen': 'unknown', 'map': None, 'players': None, 'request_count': 0, 'note': 'no view: %s' % str(e2)[:100]}   # (not clean: the caller says so)
     return c
 
 
@@ -1846,7 +1862,7 @@ def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports=''
             if scr == 'menu': notes.append('auto: %s is not reachable through the one-player campaign menus: PC load_map from the ui map '
                                            '(the attract timer may bounce it back to the menu)' % (want if players == 1 else '%d players' % players))
     if timeout is None: timeout = 300 if via == 'menu' else 150
-    dn = _step_deadline(timeout * TS + 20 * MAILBOX_S + (MENU_RELAUNCHES * relaunch_s() if via == 'menu' else 0), 'to_game')   # (the whole to_game is bounded by timeout; via menu + the relaunches menu_room counts, #225 B3: else its own _room refuses the step it just sized)
+    dn = _step_deadline(to_game_step_s(timeout, via), 'to_game')                       # (the whole to_game is bounded by timeout; via menu + the relaunches menu_room counts, #225 B3)
     if dn: notes.append(dn)
     end = _end(timeout)
     if via == 'menu':
@@ -1897,6 +1913,12 @@ def release_room():
     clean view, pads). The bridge's CLEAN_S minus its 10 s soft margin must cover it, or the second relaunch is refused (B2, round 3 of #225)."""
     pk = cmd_s(2)                                                       # one peek / poke
     return 5 * pk + RELEASE_REBOOTS * (relaunch_s() + 15 * TS + (DRAWN_WAIT_S + 3) * TS + 2 * pk) + 6 * pk
+
+
+def to_game_step_s(timeout, via):
+    """real s of the job-mode step deadline of to_game: the call's own bound (timeout console s + 20 mailbox round trips); via menu also the MENU_RELAUNCHES
+    relaunches menu_room counts (#225 B3), else the step's own _room refuses the step it just sized (c40 at TS 1: 594 s needed, 400 without the allowance, 775 with)"""
+    return timeout * TS + 20 * MAILBOX_S + (MENU_RELAUNCHES * relaunch_s() if via == 'menu' else 0)
 
 
 def menu_room(plan, leave=False):

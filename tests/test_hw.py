@@ -1944,6 +1944,18 @@ class Launch164(unittest.TestCase):
         hw.JOB = True; hw.DEADLINE = None; s.assertIsNone(hw._step_deadline(100, 'x')); s.assertIsNone(hw.DEADLINE)   # library: unbounded stays
 
 
+    def test_via_menu_step_deadline_covers_menu_room(s):
+        """#225 round 5: the job-mode step deadline the real to_game asks for (via menu) is at least what its own menu_room check needs (it counts the three relaunches a
+        pass can make); without them in the step the step refused itself. The real to_game runs on the sim; only the size of the step it asks for is recorded"""
+        s.start('menu'); hw.JOB = True; hw.DEADLINE = time.time() + 1000; asked = []; real = hw._step_deadline
+        def spy(real_s, what): asked.append((what, real_s)); return real(real_s, what)
+        try:
+            with mock.patch.object(hw, '_step_deadline', spy): hw.to_game('c40', 'normal', via='menu')
+        finally: hw.JOB = False
+        step = [r for w, r in asked if w == 'to_game']; s.assertEqual(len(step), 1, asked)
+        pl = hw.menu_plan('c40', 0); s.assertGreaterEqual(step[0], hw.menu_room(pl))                   # (the leave-a-level case: the production-scale host test)
+        s.assertLess(step[0] - hw.MENU_RELAUNCHES * hw.relaunch_s(), hw.menu_room(pl))            # (and the allowance is what makes it fit)
+
     def test_menu_entry_from_a_bare_menu_stops_after_start(s):
         """#225 (216-h7/h9): a bare menu background answers no button. The widget gate after START raises with the picture, after ONE press, not 3 attempts"""
         s.start('menu'); s.sim.widget = False
