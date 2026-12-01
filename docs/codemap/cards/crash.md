@@ -20,7 +20,7 @@ Release cave: <span title="2519 bytes">2.46 KB</span> (includes alignment).
 - `put_kv` — put_kv: adds a named numeric value to a crash or diagnostic report (src/asm/70_crash.asm:344)
 - `dump_dwords` — dump_dwords: adds readable memory words to a crash report while avoiding pages the kernel says cannot be read (src/asm/70_crash.asm:271)
 - `bg_key` — bg_key: reads a numeric boot-recovery setting from cleaned settings text and uses the default when the key is absent (src/dev/hang.c:56)
-- `hg_boot` — hg_boot: reads boot-guard settings after settings load and records this development launch before normal gameplay starts (src/dev/hang.c:96)
+- `hg_boot` — hg_boot: reads boot-guard settings after settings load and records this development launch before normal gameplay starts (src/dev/hang.c:100)
 - 20 more supporting routines; request `--card crash --routine NAME` for a contract.
 
 ## Hooks
