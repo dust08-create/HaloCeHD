@@ -58,11 +58,13 @@ def body(G, L):
         mu.mem_write(tab + o_f + 12 * j + 8, struct.pack('<f', f32(d - 6.0 if d < 0 else d + 6.0)))
     r0 = [struct.unpack('<f', mem(sp + 16 * k + 12, 4))[0] for k in range(nn)]
     check('179 fixture: a node with edges has a stored radius in (0, 4)', any(0.0 < x < 4.0 for x in r0), str(r0))
-    setpath(1)
+    w(SMS('semh_lock'), 0); w(SMS('semh_hold'), 0); setpath(1); w(SMS('semh_want'), 1)   # (forced S-HYB; the window's want)
     for _ in range(60):
         fr100(field); q = find()
         if r(q + 92): break
-    if not check('179 the part converted (an edge VB is resident)', bool(r(q + 92))): raise _Done()
+    hc = lambda k: r(SMS('seam_hyc') + 4 * N['SHN'].index(k))
+    if not check('179 the part converted (an edge VB is resident)', bool(r(q + 92)),
+                 'want %d mine %d state %d hbytes %d conv %d cfail %d cref %d' % (r(SMS('semh_want')), r(SMS('semh_mine')), r(q + 40), r(q + 100), hc('CONV'), hc('CFAIL'), hc('CREF'))): raise _Done()
     hyb, hvb, hbytes = r(q + 88), r(q + 92), r(q + 100) & 0x7FFFFFFF
     el = {}; tot = 0; ok_fmt = True; info = []
     for k in range(nn):
