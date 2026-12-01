@@ -4,6 +4,7 @@
 
 use std::fmt::Write as _;
 use std::fs::{self, File};
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -141,6 +142,41 @@ fn last_line(log: &Path) -> String {
     let mut s: String = l.chars().take(110).collect();
     if l.chars().count() > 110 {
         s.push_str("...");
+    }
+    s
+}
+
+/// #189: the last [`TAIL_LINES`] non-empty lines of a failed job's log (each cut to [`TAIL_COLS`] characters), indented
+/// under its FAIL line, so the gate's own log keeps the test name and traceback, not only the exit code. Bounded.
+const TAIL_LINES: usize = 40;
+const TAIL_COLS: usize = 200;
+
+fn fail_tail(log: &Path) -> String {
+    // only the last 64 KiB is read; when the file is longer, the cut first line is dropped
+    let mut buf = Vec::new();
+    let mut cut = false;
+    if let Ok(mut f) = File::open(log) {
+        let len = f.metadata().map_or(0, |m| m.len());
+        let from = len.saturating_sub(64 * 1024);
+        cut = from > 0;
+        if f.seek(SeekFrom::Start(from)).is_ok() {
+            let _ = f.read_to_end(&mut buf);
+        }
+    }
+    let text = String::from_utf8_lossy(&buf).into_owned();
+    let mut it = text.lines();
+    if cut {
+        it.next();
+    }
+    let lines: Vec<&str> = it.map(str::trim_end).filter(|l| !l.trim().is_empty()).collect();
+    let skip = lines.len().saturating_sub(TAIL_LINES);
+    let mut s = String::new();
+    if skip > 0 || cut {
+        let _ = writeln!(s, "       | ... (at least {skip} earlier lines in {})", log.display());
+    }
+    for l in &lines[skip..] {
+        let cut: String = l.chars().take(TAIL_COLS).collect();
+        let _ = writeln!(s, "       | {cut}");
     }
     s
 }
@@ -328,6 +364,9 @@ pub fn run(jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &str, 
                     };
                     let start = r.t0.duration_since(began).as_secs_f64();
                     println!("  {:<4} {:<34} {secs:7.1}s (start {start:.0}s, cpu {:.0}s)", verdict.text(), r.job.name, r.cpu);
+                    if verdict == Verdict::Fail {
+                        print!("{}", fail_tail(&r.log));
+                    }
                     rows.push(Row { name: r.job.name, verdict, secs: Some(secs), start: Some(start), cpu: Some(r.cpu), note });
                 }
             }
@@ -390,6 +429,39 @@ mod tests {
         let bad = rows.iter().find(|r| r.name == "bad").unwrap();
         assert_eq!((ok.verdict, ok.note.as_str()), (Verdict::Pass, "two"));
         assert_eq!((bad.verdict, bad.note.as_str()), (Verdict::Fail, "exit 3: oops"));
+        let _ = fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn failed_job_keeps_its_traceback_bounded() {
+        let d = logdir("tail");
+        let log = d.join("t.log");
+        // a unittest-shaped failure after 100 noise lines, with one over-long line
+        let mut text = String::new();
+        for i in 0..100 {
+            let _ = writeln!(text, "noise {i}");
+        }
+        text.push_str("ERROR: test_x (test_deploy_safety.T)\nTraceback (most recent call last):\n  File \"t.py\", line 9\nAssertionError: boom\n");
+        text.push_str(&"y".repeat(500));
+        text.push('\n');
+        fs::write(&log, text).unwrap();
+        let t = fail_tail(&log);
+        assert!(t.contains("ERROR: test_x") && t.contains("AssertionError: boom"), "{t}");
+        assert!(!t.contains("noise 10\n") && t.contains("at least") && t.contains("earlier lines"), "{t}");
+        // a multi-byte char straddling column 200 is cut on a char boundary, not a panic
+        fs::write(&log, format!("{}\u{e9}z\n", "a".repeat(199))).unwrap();
+        assert!(fail_tail(&log).contains(&format!("{}\u{e9}\n", "a".repeat(199))));
+        // a log past 64 KiB: only its end is read, the cut first line is dropped
+        let mut big = String::new();
+        for i in 0..20000 {
+            let _ = writeln!(big, "{i}");
+        }
+        fs::write(&log, format!("{big}last line\n")).unwrap();
+        let t = fail_tail(&log);
+        assert!(t.contains("at least") && t.trim_end().ends_with("| last line"), "{t}");
+        // a missing log gives empty output
+        assert_eq!(fail_tail(&d.join("no such log")), "");
+        assert!(t.lines().count() <= TAIL_LINES + 1 && t.lines().all(|l| l.chars().count() <= TAIL_COLS + 9), "{t}");
         let _ = fs::remove_dir_all(d);
     }
 
