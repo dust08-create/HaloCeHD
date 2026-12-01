@@ -52,9 +52,14 @@ class Fake(threading.Thread):
     lie_crc (close says ok and echoes the PC's crc), no_counters (a pong without the upload counters),
     disk_short=N (the file on D: is N B shorter than the data the counters and the crc cover), corrupt_mid=NAME (that upload is stored with one
     middle byte changed), g_dead=(lo, hi) ('G' requests at offsets lo <= off < hi are lost), size_unknown ('G' says 0xFFFFFFFF), rename_fail='delete_then_fail' ('F' 'G': good.xbe deleted, the rename then fails: status 7 via 1)."""
-    def __init__(s, port, pc_port, files, tag='t100a', **knobs):
+    def __init__(s, port, pc_port, files, tag='t100a', sock=None, **knobs):
         super().__init__(daemon=True)
-        s.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sock.bind(('127.0.0.2', port)); s.sock.settimeout(0.05)
+        # #189: the class holds the console's port socket for all its tests (Wire.csock), so no other process can take the just-freed port between two
+        # tests (a bind error out of console(), seen once under gate load); a Fake made without one binds its own and closes it in stop()
+        s.shared = sock is not None
+        if s.shared: s.sock = sock
+        else: s.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sock.bind(('127.0.0.2', port))
+        s.sock.settimeout(0.05)
         s.pc, s.files, s.tag, s.knobs = ('127.0.0.1', pc_port), dict(files), tag, knobs
         s.ops, s.up, s.last_up, s.silent_until, s.run_ok, s.gh = [], None, None, 0.0, True, None; s.booting = False   # gh: the name tl_gh has open for reading (None = no handle)
 
@@ -67,7 +72,14 @@ class Fake(threading.Thread):
         rep += struct.pack('<5I', 100, len(u.get('data', b'')), u.get('size', 0), 0, 0) + struct.pack('<BBHIIIII', 0, 0, 0, 0, 0, 0, 0, 0)
         s.send(rep[:60] if s.knobs.get('no_counters') else rep)
 
-    def stop(s): s.run_ok = False; s.join(2); s.sock.close()
+    def stop(s):
+        s.run_ok = False; s.join(2)
+        if not s.shared: s.sock.close()
+        else:
+            try:                                                                        # drain what the stopped fake left queued, so the next one starts clean
+                s.sock.settimeout(0)
+                while True: s.sock.recvfrom(4096)
+            except OSError: pass
 
     def run(s):
         while s.run_ok:
@@ -134,7 +146,8 @@ class Fake(threading.Thread):
 class Wire(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.mkdtemp(prefix='ds72_'); cls.addClassCleanup(shutil.rmtree, cls.tmp, True); cls.pc, cls.cport = free_port(), free_port()
+        cls.tmp = tempfile.mkdtemp(prefix='ds72_'); cls.addClassCleanup(shutil.rmtree, cls.tmp, True); cls.pc = free_port()
+        cls.csock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); cls.csock.bind(('127.0.0.2', 0)); cls.cport = cls.csock.getsockname()[1]; cls.addClassCleanup(cls.csock.close)
         ag = os.path.join(cls.tmp, 'agent'); os.makedirs(ag)
         with open(os.path.join(ag, 'config.json'), 'w') as f:
             json.dump({'console_ip': '127.0.0.2', 'bcast': '127.0.0.2', 'console_port': cls.cport, 'bind': '127.0.0.1'}, f)
@@ -211,7 +224,7 @@ class Wire(unittest.TestCase):
         files = {'dev.xbe': xbe(dev) if dev else b''}
         if good is not None: files['good.xbe'] = good
         if not dev: del files['dev.xbe']
-        self.fake = Fake(self.cport, self.pc, files, tag=dev or 'none', **knobs); self.fake.start()
+        self.fake = Fake(self.cport, self.pc, files, tag=dev or 'none', sock=self.csock, **knobs); self.fake.start()
         self.ag.NET.hello()                                                             # #127: the real hello, now, not at the loop's next 1 s tick
         t0 = time.time()
         while not self.ag.NET.online(2) and time.time() - t0 < 8: time.sleep(0.01)

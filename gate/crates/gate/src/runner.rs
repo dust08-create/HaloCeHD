@@ -421,7 +421,10 @@ mod tests {
         let d = logdir("tail");
         let log = d.join("t.log");
         // a unittest-shaped failure after 100 noise lines, with one over-long line
-        let mut text: String = (0..100).map(|i| format!("noise {i}\n")).collect();
+        let mut text = String::new();
+        for i in 0..100 {
+            let _ = writeln!(text, "noise {i}");
+        }
         text.push_str("ERROR: test_x (test_deploy_safety.T)\nTraceback (most recent call last):\n  File \"t.py\", line 9\nAssertionError: boom\n");
         text.push_str(&"y".repeat(500));
         text.push('\n');
