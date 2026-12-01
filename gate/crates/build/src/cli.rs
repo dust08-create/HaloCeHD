@@ -281,6 +281,7 @@ pub fn resolve(ns: Namespace, copt: &str) -> Result<Args, String> {
         (f.agent && !f.playtest, "--agent is a modifier of --playtest (the agent-only playtest build)"),
         (f.agent && !tag.contains("pta"), "--playtest --agent builds are agent-only: the tag must contain \"pta\" (e.g. v2.15-pta1)"),
         (f.guard && !f.telem, "--guard requires --telem"),
+        (f.study && !f.telem, "--study needs --telem"),
         (f.owner_test && !(f.playtest || f.telem), "--owner-test is a dev-flavour option (--playtest or --telem): never release"),
         (
             f.owner_test && !flavour::owner_tag(&tag),
@@ -469,6 +470,9 @@ fn cave_check(root: &str, args: &[String]) -> Result<String, crate::proc::Fail> 
             "--cc" | "--copt" => {}
             _ => return Err(bad(format!("--cave-check: unknown {k}"))),
         }
+    }
+    if f.study && !f.telem {
+        return Err(bad("--study needs --telem".into()));
     }
     let tc = toolchain(&kv);
     let opt = flavour::optimization(opt_arg, &tc.copt).map_err(bad)?;
