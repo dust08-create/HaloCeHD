@@ -31,7 +31,7 @@ Dev loop (#212): EMU_GPU_ONLY=030 (comma list: 030,156; names: aa1, seam, 030, 1
 shared setup (a full run is ~6 min); an unknown name exits at once; unset = everything. The gate never sets it.
 Calling a C function of the build: `static` functions are compiled regparm(3): the first three integer / pointer arguments go in EAX, EDX,
 ECX (in that order), the rest on the stack (call() pushes the return address RET). Non-static ones follow the usual stack convention.
-Resolve a static function's address by name from the build's .nm file (NM32, filled in the SEAM section's setup; '.constprop' dropped) and
+Resolve a static function's address by name from the build's .nm file (NM32, shared setup; '.constprop' dropped) and
 call it as call(NM32['se_foo'], stack_arg4, stack_arg5, eax=arg1, edx=arg2, ecx=arg3); the result is call()'s return value (EAX).
 Example: call(NM32['se_lutfill'], eax=0)  (one register argument, nothing on the stack)."""
 import sys, os, struct, re
@@ -599,6 +599,12 @@ RUN_BURST = not ONLY_SEL or 'aa1' in ONLY_SEL
 RUN_SEAM = not ONLY_SEL or bool(ONLY_SEL & {'aa1', 'seam'})
 RUN_030 = not ONLY_SEL or '030' in ONLY_SEL
 RUN_156 = not ONLY_SEL or bool(ONLY_SEL & {'aa1', 'seam', '156'})
+# The build's functions by name from its .nm file (static ones too; '.constprop' suffixes dropped): shared setup, read by the SEAM and 030 sections.
+NM32 = {}
+if os.path.exists(os.path.splitext(MAP)[0] + '.nm'):
+    for l_ in open(os.path.splitext(MAP)[0] + '.nm'):
+        q_ = l_.split()
+        if len(q_) == 3 and q_[1] in 'tT': NM32.setdefault(q_[2].split('.')[0], int(q_[0], 16))
 if ONLY_SEL: print('*** EMU_GPU_ONLY=%s: only these sections run (gpu_ctx / BUG-019 / quad / empty pass / BUG-014 site runs skipped; dev runs) ***' % ','.join(sorted(ONLY_SEL)))
 if GPU_MUTATION:
     SITE_MUTS = ('site_nofix', 'site_skip_reselect', 'site_skip_hw01', 'vsk_no_edx', 'site_always_reload')   # (BUG-014 sites, below)
@@ -2134,11 +2140,7 @@ elif 'OCC_seam_post' in S:
     # task 032: the C module's functions by name (.nm: static ones too, '.constprop' suffixes dropped); the build cap's clock se_tsc
     # (rdtsc; ret) -> INT 0x80 = a virtual TSC: +50 per read (never trips the 250 us cap: the triangle budget decides, as before), or,
     # while VT32['on'], 2 cycles per executed instruction (counted by a code hook) for the cap test
-    NM32 = {}
-    if os.path.exists(os.path.splitext(MAP)[0] + '.nm'):
-        for l_ in open(os.path.splitext(MAP)[0] + '.nm'):
-            q_ = l_.split()
-            if len(q_) == 3 and q_[1] in 'tT': NM32.setdefault(q_[2].split('.')[0], int(q_[0], 16))
+    # (NM32 itself is built in the shared setup near the top: the task 030 section reads it too)
     NEW32 = 'se_rsame' in NM32                        # (the pre-032 build runs the task-032 section too, for its digests / profile)
     class _VT32(dict):
         """task 046: VT32['n'] (instructions executed while the virtual clock is on) is counted in C while a counter is
