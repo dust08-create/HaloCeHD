@@ -44,6 +44,8 @@ b42_clear	gown_end
 bc_add	debug_log_write
 bg_end	bg_write
 bg_launch	fx_ldp
+bg_launch	hg_arm
+bg_launch	hg_stop
 bg_launch	kx_export
 bg_tick	kx_export
 bg_write	fx_close
