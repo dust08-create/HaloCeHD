@@ -168,6 +168,7 @@ static s32 KS dk_wrap(void *dev, void *irp)
     orig = (dk_disp_t)dk_orig[wr];
     if (!mode || irp == dk_cur) { if (mode) dk_s.redisp++; return orig(dev, irp); }
     len = sl[1];
+    if (len > 0x800000u) len = 0x800000u;                    /* the model's input only (a request of more than 8 MiB, or a mis-read field, must not park the disk for minutes) */
     off = *(ds_u64 *)(sl + 3) + ((u32)ext >= 0x80000000u ? *(ds_u64 *)(ext + 2) : 0);
     now = dk_qc();
     f = fr_lock();
