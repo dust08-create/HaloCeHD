@@ -94,7 +94,7 @@ static void ds_probe(void)
  *   the head; the timer fires 0..1 clock tick late, so the head is forwarded when it is due within the 2 ms floor, early by under 2 ms (dm_sleep:
  *   the error is not carried; the next due time comes from the drive clock, not from when the forward happened). The forward calls the original
  *   handler with dk_cur = the IRP, so a re-dispatch of that same IRP from inside it (not expected) passes straight through.
- * Control: ini disk_slow=0|1|2 (off / stock / measure; 60_debug_tools.asm next to cpu_slow, boot only), the poke dk_req = mode + 1 (hw.py poke,
+ * Control: ini disk_slow=0|1|2 (off / stock / measure; read by hang.c hg_ini (bg_key) at boot, carried out by dk_tick after the arm delay), the poke dk_req = mode + 1 (hw.py poke,
  *   like ds_req), PC command 19 val = mode (telem.c). Any request clears the statistics and the drive clock. The statistics are the structs dk_c
  *   (control: state, err, mode, qpc hz, start IRQL before / after, arm state, a stale hook seen at resolve) and dk_s (counters), dk_dev / dk_devn (calls per device object: Partition1, Partition0, ..),
  *   dk_log (the raw fields of the first DK_LOG requests: device, irp, stack location, its first dword, length, offset lo / hi, partition start).
@@ -180,12 +180,12 @@ static s32 KS dk_wrap(void *dev, void *irp)
     dk_s.svc_us += dk_us(dm_svc(&dk_cfg, &dk_ms, off, len));
     due = dm_request(&dk_cfg, &dk_ms, now, off, len);
     dk_s.n[wr]++; dk_s.bytes[wr] += len; dk_s.seq[wr] += seq; dk_s.wait_us += dk_us(due - now);
-    if (mode == 1u) {
+    if (mode == 1u && dk_mode == 1u && !dk_quit) {          /* (re-checked under the lock: a request that raced dk_fail / dk_watch / dk_stop is forwarded at once, never parked behind a thread that is ending) */
         if (dk_qn >= DK_Q) dk_s.qfull++;
         else if (!dk_qn && !dm_sleep(&dk_cfg, due, now)) dk_s.passed++;
         else {
             for (i = 0; i < dk_qn; i++) if (dk_q[(dk_qh + i) % DK_Q].irp == irp) break;
-            if (i < dk_qn) dk_s.dup++;
+            if (i < dk_qn) { dk_s.dup++; how = 3u; }          /* already queued (and marked pending): never forwarded a second time; STATUS_PENDING again, the thread forwards the one copy */
             else {
                 struct dk_ent *e = &dk_q[(dk_qh + dk_qn) % DK_Q];
                 *((u8 *)sl + 3) |= 1;                       /* SL_PENDING_RETURNED: as the handler does before it returns STATUS_PENDING */
@@ -218,7 +218,7 @@ static void KS dk_sys(void *start, void *ctx)
     dk_c.irql0 = irql;
     if (irql) ((void (__attribute__((fastcall)) *)(u32))kx_export(161))(0);       /* KfLowerIrql(PASSIVE_LEVEL): what the kernel's own thread start-up does; Halo's XAPI start-up never lowers it itself */
     dk_c.irql1 = ((dk_irql_t)kx_export(103))();
-    if (dk_c.irql1) { dk_fail(0x60000u | dk_c.irql1); goto out; }
+    if (dk_c.irql1) { dk_fail(0x60000u | dk_c.irql1); dk_quit = 1; goto out; }
     for (;;) {
         void *dev = 0, *irp = 0; ds_u64 due = 0, t0 = 0, n; u32 f, have, sl, r;
         dk_c.loops++;
@@ -228,7 +228,7 @@ static void KS dk_sys(void *start, void *ctx)
         if (!have) {
             if (dk_quit) break;
             r = dk_wait(wt, dk_ev, 100);                      /* idle: wakes on the event or every 100 ms (the heartbeat dk_watch looks at) */
-            if (r != 0 && r != 0x102u) { dk_fail(0x70000u | (r & 0xFFFFu)); break; }
+            if (r != 0 && r != 0x102u) { dk_fail(0x70000u | (r & 0xFFFFu)); dk_quit = 1; continue; }   /* (a failure drains the queue at once, as quit does, before the thread ends) */
             continue;
         }
         n = dk_qc();
@@ -241,7 +241,7 @@ static void KS dk_sys(void *start, void *ctx)
             ts(dk_tm, (u32)rel, -1, 0);
             if (ms > 2000u) ms = 2000u;
             r = dk_wait(wt, dk_tm, (s32)ms);
-            if (r != 0 && r != 0x102u) { dk_fail(0x70000u | (r & 0xFFFFu)); break; }
+            if (r != 0 && r != 0x102u) { dk_fail(0x70000u | (r & 0xFFFFu)); dk_quit = 1; continue; }
             continue;
         }
         f = fr_lock(); dk_qh = (dk_qh + 1u) % DK_Q; dk_qn--; fr_unlock(f);
@@ -300,6 +300,7 @@ void dk_watch(void);
 static u32 dk_install(u32 m)
 {
     u32 f, *d, parts = dk_parts;
+    if (dk_c.state & 0x30u) { dk_c.err = 0xA0000u; return 0; }   /* the forwarder has ended (or is told to): a new request must not re-hook behind a dead thread; slots untouched (only a new image starts a thread again) */
     if (!(dk_c.state & 1u) && !dk_resolve()) return 0;
     if (m == 1u && parts != 3u) { dk_c.err = 0x80000u; return 0; }
     if (!(dk_c.state & 8u)) {
@@ -356,15 +357,16 @@ void dk_stop(void)
     dk_mode = 0; dk_req = 0; hg_sec_hook = 0; dk_restore();
     if (!(dk_c.state & 4u) || (dk_c.state & 0x20u)) return;
     dk_quit = 1; dk_c.state |= 0x10u;
-    if (((dk_irql_t)kx_export(103))() != 0) return;            /* cannot wait above PASSIVE_LEVEL: the thread still drains */
+    /* above PASSIVE_LEVEL no wait is allowed (a KeWait there is what froze the box on 12-01), so we leave without waiting: dk_quit is set and the thread, once it runs, forwards the queue at once and ends. The caller (telem_kexec) runs at PASSIVE_LEVEL, so this is the unexpected path. */
+    if (((dk_irql_t)kx_export(103))() != 0) return;
     dk_setev(dk_ev, 0, 0);
     ((ds_tset_t)kx_export(149))(dk_tm, (u32)-10000, -1, 0);   /* wake it from a timer sleep */
-    ((ds_wait_t)kx_export(159))(dk_done, 0, 0, 0, to);
+    ((ds_wait_t)kx_export(159))(dk_done, 0, 0, 0, to);          /* bounded at 2 s: far past the thread's 100 ms wake-up and a full queue forwarded at once; if it has still not ended we go on to the reboot rather than hang (only a stuck thread can do that, which dk_watch has reported) */
     ((dk_delay_t)kx_export(99))(0, 0, dl);                     /* it is past the event; let it reach PsTerminateSystemThread */
 }
 /* #258 self-disarm, from hg_sec (the clock ISR, once per second, IF = 0, memory only, no kernel call): while the hook is in and the thread is up, the thread's
  * loop counter must move (it wakes every 100 ms); not moved for DK_WD_S seconds, or the head of the queue overdue by DK_WD_S seconds = the forwarder is dead or
- * stuck: both pointers back, mode 0. Requests parked in the queue are lost with it, which the main watchdog then turns into a reset like any other stall. */
+ * stuck: both pointers back, mode 0. Requests parked in the queue stay parked while the thread is dead (the main watchdog then turns that into a reset like any other stall); a thread that is only slow sees dk_quit and forwards them at once. */
 #define DK_WD_S 3u
 void dk_watch(void)
 {
@@ -373,7 +375,7 @@ void dk_watch(void)
     if (dk_c.loops != dk_wd_last) { dk_wd_last = dk_c.loops; dk_wd_n = 0; return; }
     if (++dk_wd_n < DK_WD_S) return;
     dk_wr2(d, d[5] == (u32)dk_wrap ? dk_orig[0] : d[5], d[6] == (u32)dk_wrap ? dk_orig[1] : d[6]);
-    dk_c.state = (dk_c.state & ~2u) | 0x100u; dk_c.err = 0x90000u | dk_wd_n; dk_mode = 0; dk_s.trip++;
+    dk_c.state = (dk_c.state & ~2u) | 0x100u; dk_c.err = 0x90000u | dk_wd_n; dk_mode = 0; dk_quit = 1; dk_s.trip++;   /* dk_quit: a thread that wakes later forwards what is parked at once */
 }
 /* once per Present, from telem_net_tick: the mode request (ini at boot, poke dk_req, PC command 19) is carried out on the game thread, but only
  * DK_ARM_S seconds after a map has loaded (the boot guard's own "up" test: Present 600 and pbc_mapgen >= 2), never at boot (arm delay). dk_c.arm: 0 idle, 1 waiting. */
