@@ -324,13 +324,13 @@
   observe, packets, restore
 - `tests/test_aa_eval.py` (1800 lines): !/usr/bin/env python3
   tf_ref, Encoder, Simulator, Metrics, SeamMask, MissedEdges113, HwcapSeam, BurstScoring, CostModel, G0Register, SeamSweep, SeamSweepValidity, Seam068Colour, SweepValidity099, SweepLean108, SweepInplace109
-- `tests/test_build.py` (67 lines): build_all reuse / level forwarding and the CLIs' level check (no hardware). The build.py and build_c.py cases are
+- `tests/test_build.py` (99 lines): build_all reuse / level forwarding and the CLIs' level check (no hardware). The build.py and build_c.py cases are
   BuildTests
 - `tests/test_crashlog.py` (127 lines): Host tests for slot parsing and PC archival; no console access.
   history, CrashlogTests
 - `tests/test_fr.py` (70 lines): Flight recorder PC envelope, rotation, viewer and console-down soak integration.
   packet, FlightRecorderTests
-- `tests/test_hw.py` (2546 lines): !/usr/bin/env python3
+- `tests/test_hw.py` (2595 lines): !/usr/bin/env python3
   _measure_latency, _slowed, quiet, mark_mock, tmpdir, MockAgent, readlog, reset_hw, cli, CrashHuntJobs, _race, _slow, _gate, Lease, Cli, Console, MenuPlan, Hw2, Launch164, Trap163Job, Latch, NonetGrace, AgentRetry, DryRun, _in, _flat
 - `tests/test_packet_runner.py` (160 lines): !/usr/bin/env python3
   check, Stub, serve, run, main
@@ -356,7 +356,7 @@
   symbols, name, annotate, main
 - `tools/build.py` (20 lines): !/usr/bin/env python3
   ask, info, isa_flags
-- `tools/build_all.py` (191 lines): !/usr/bin/env python3
+- `tools/build_all.py` (199 lines): !/usr/bin/env python3
   git, hexint, parse, from_manifest, run_build, branch_flavour, last_err, base_tag, base_numbers, main
 - `tools/build_c.py` (20 lines): !/usr/bin/env python3
   _ask, occ_off, cflags, layer_flags, build
@@ -374,9 +374,9 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (5099 lines): !/usr/bin/env python3
+- `tools/hw.py` (5172 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top, _change ...
-- `tools/hw_bridge.py` (584 lines): !/usr/bin/env python3
+- `tools/hw_bridge.py` (591 lines): !/usr/bin/env python3
   git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main
 - `tools/occ_proxy.py` (520 lines): !/usr/bin/env python3
   shader_opaque, dec_normal, load_models, node_surfaces, odd_edges, tri_box_overlap, ray_hits, fib_dirs, solid_voxels, best_box, frames, verify_box, build, box_tris, zbuf, coverage, _quad, box_mesh, synthetic, run_set, main
