@@ -49,6 +49,7 @@ def run_one(tag, scene, mode, out_dir, budget_end):
         if cli('to_game', 'map=' + scene[4:], 'fresh=true'): raise RuntimeError('to_game failed')
     elif cli('scene-prepare', scene): raise RuntimeError('scene-prepare failed')
     hw._vpad()
+    cli('pause')                       # the trace must start with the playback: no ticks between the poke of psub_tn and the first sample
     on = 1 if mode == 'split' else 0
     if cli('poke', 'addr=psub_on', 'hex=%02x' % on): raise RuntimeError('poke psub_on failed')
     if cli('poke', 'addr=psub_tn', 'hex=00000000'): raise RuntimeError('poke psub_tn failed')
@@ -58,8 +59,8 @@ def run_one(tag, scene, mode, out_dir, budget_end):
         raise RuntimeError('playback did not start: %s' % {k: r.get(k) for k in ('play_on', 'play_n', 'play_idx')})
     if cli('resume'): raise RuntimeError('resume failed')
     end = time.time() + TICKS / 30.0 + 25
-    time.sleep(TICKS / 30.0)
-    while time.time() < end and (hw.status().get('pong') or {}).get('play_on'): time.sleep(0.4)
+    time.sleep(max(0.0, TICKS / 30.0 - 1.5))
+    while time.time() < end and (hw.status().get('pong') or {}).get('play_on'): time.sleep(0.1)
     cli('pause')
     base = int.from_bytes(u32('psub_buf'), 'little')
     meta = u32('psub_tn', 40)                                   # psub_tn, psub_cnt[3], psub_sum[3 x u64]
