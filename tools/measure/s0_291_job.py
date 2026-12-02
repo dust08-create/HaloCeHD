@@ -97,6 +97,9 @@ def table(scene, st, d, meta):
         scene, st['frames'], st['frame_us']['p50'], st['frame_us']['p99'], st['x_GOVTGT']['p50'], st['x_GOVCPU']['p50'], meta.get('set_fps'), meta.get('hw_profile'))]
     L.append('   ticks/frame mean %.2f, alpha p50 %s, TSC %.1f cycles/us, scope overhead %d cycles inside / %d cycles in all (S291_SCOPE pair, measured at arm)' % (
         st['IPT']['calls_mean'], st['x_IPALPHA']['p50'], st['tsc_per_us'], meta.get('cal', 0), meta.get('calt', 0)))
+    o = meta.get('occ') or {}
+    if o.get('n'): L.append('   culler (occ_last, %d samples, sums): ptest %d pocc %d pbad %d pbadm %d pbads %d; per sample ptest %.1f pocc %.2f pbad %.3f pbads %.3f' % (
+        o['n'], o['ptest'], o['pocc'], o['pbad'], o['pbadm'], o['pbads'], o['ptest'] / o['n'], o['pocc'] / o['n'], o['pbad'] / o['n'], o['pbads'] / o['n']))
     L.append('   us = native (the console runs 1000 per mille); stock = native x %.2f (g_slow_pm / 1000, the 733 MHz estimate); net = the scope overhead removed' % st['f'])
     L.append('   %-32s %9s %9s %10s %10s %10s %10s %10s' % ('consumer [M]', 'calls p50', 'calls p99', 'us p50 net', 'us p99 net', 'stock p50', 'stock p99', 'raw p50'))
     rows = [('nm_wrap total (pre+compute+post)', d['NM']), ('  nmx_pre (every object)', st['NMPRE']), ('  0x8DDF0 computed', st['NMC']), ('  nmx_post', st['NMPOST']),
@@ -116,10 +119,25 @@ def table(scene, st, d, meta):
     return '\n'.join(L) + '\n'
 
 
-def wait_u32(rig, sym, want, timeout, poll=0.5):
+OCC_N, OCC_PTEST, OCC_POCC, OCC_PBAD, OCC_PBADM, OCC_PBADS = 30, 25, 26, 27, 28, 29    # u32 index in struct occ_stats (src/occ.c); occ_last = the last finished frame
+
+
+def occ_sampler(rig, acc):
+    """#292: the culler's per-part result (ptest / pocc / pbad / pbadm / pbads of occ_last) read once per poll while the rows are recorded; summed into acc"""
+    def one():
+        w = rig.con.u32s('occ_last', OCC_N)
+        acc['n'] += 1
+        for k, i in (('ptest', OCC_PTEST), ('pocc', OCC_POCC), ('pbad', OCC_PBAD), ('pbadm', OCC_PBADM), ('pbads', OCC_PBADS)): acc[k] += w[i]
+    return one
+
+
+def wait_u32(rig, sym, want, timeout, poll=0.5, each=None):
     t = time.time(); v = None
     while time.time() - t < timeout:
         v = rig.u32(sym)
+        if each:
+            try: each()
+            except Exception: pass                                 # a sample is optional: the rows are the measurement
         if v == want: return True, v
         time.sleep(poll)
     return False, v
@@ -143,7 +161,8 @@ def phase(rig, a, scene, sc, pfile, out_dir, rel_dir, log=print):
     time.sleep(a.warmup)
     ts = time.time()
     rig.poke32('s291_run', 1)
-    done, rs = wait_u32(rig, 's291_rs', 2, a.max_seconds)
+    occ = res['occ'] = {'n': 0, 'ptest': 0, 'pocc': 0, 'pbad': 0, 'pbadm': 0, 'pbads': 0}
+    done, rs = wait_u32(rig, 's291_rs', 2, a.max_seconds, each=occ_sampler(rig, occ) if rig.has('occ_last') else None)
     nf = rig.u32('s291_nf'); res['nf'] = nf; res['rs'] = rs; res['seconds'] = round(time.time() - ts, 1)
     rig.poke32('s291_run', 0)
     pong = rig.hw.status().get('pong') or {}
