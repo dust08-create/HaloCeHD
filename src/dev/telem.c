@@ -185,10 +185,8 @@ u32 telem_presents;                       /* telem_net_tick calls (every Present
 #define TW_HANG   0xDEADu                 /* the deliberate hang (cmd 18) */
 u32 telem_where, telem_where_p, telem_rxlog[8][4], telem_rxlog_i;
 u8 telem_hang_req;                        /* cmd 18 (global: emu_telem reads it) */
-#ifdef FLIGHTREC
 u32 telem_bugcheck_req;                   /* T1 : poke 'BUGC' = KeBugCheckEx, 'IRQL' = bad read at DISPATCH (next Present) */
 u32 telem_fatal_n;                        /* cold_boot_handler calls seen in a fatal context (emu tests read it) */
-#endif
 static void tl_at(u32 w) { telem_where = w; telem_where_p = telem_presents; }
 u8  telem_rec_on, telem_play_on;          /* PC commands 8 / 9 and hw.py / symbol pokes (the BACK+LEFT / BACK+RIGHT pad toggles went in , the last pad combos in 077) */
 u32 telem_rec_n, telem_play_idx, telem_play_n, telem_rec_no = 0xFFFFFFFFu, telem_rec_err;
@@ -944,13 +942,31 @@ void telem_crash_send(const u8 *buf, u32 len)
  * report to the PC as a crash report ('K', saved as telemetry/crash_*.txt) and returns 1 = skip the SMBus write, so the asm does
  * the PCI reset at once (cold boot to the dashboard instead of a lock). Nothing here raises IRQL, waits, allocates or uses
  * SSE / MMX (CR0.TS / the FPU state are unknown in a bugcheck); the TX queue is drained by calling XNet's TX DPC directly. */
-#ifdef FLIGHTREC                          /* (telem / study: the flight-recorder builds; ptagent keeps its bytes) */
+/* #261 (#166 slice 3): this block (the bugcheck record, the KeBugCheckEx / KeBugCheck patch, the fatal trap report) is in EVERY telem-set build
+ * (telem, study, ptagent), not only the flight-recorder ones: without it a kernel stop in ptagent halted the CPU with IF=0, where the clock-ISR watchdog
+ * cannot run (12-01 hard lock, #258). The few flight-recorder inputs it reads have inert stand-ins below. */
+#ifndef FLIGHTREC
+volatile u32 fr_current, fr_depth, fr_ring_i, fr_ids[16];
+u32 fr_game_ticks;
+static void *fr_kimport(u32 ordinal)             /* the same range / absent-export checked PE resolver as fr.c */
+{
+    u32 b = 0x80010000u, nt = *(u32 *)(b + 0x3Cu), ed, first, n, rva;
+    if (!nt || nt > 0x1000u) return 0;
+    ed = *(u32 *)(b + nt + 0x78u); if (!ed) return 0;
+    first = *(u32 *)(b + ed + 0x10u); n = *(u32 *)(b + ed + 0x14u);
+    if (ordinal < first || ordinal - first >= n) return 0;
+    rva = ((u32 *)(b + *(u32 *)(b + ed + 0x1Cu)))[ordinal - first];
+    return rva ? (void *)(b + rva) : 0;
+}
+#endif
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("no-tree-vectorize")
+#ifdef FLIGHTREC
 extern volatile u32 fr_current, fr_depth, fr_ring_i, fr_ids[16];
 extern u32 fr_game_ticks;
 static void *fr_kimport(u32 ordinal);   /* fr.c: range / absent-export checked */
+#endif
 static u8 tl_fatal_buf[3584];
 u32 telem_fatal_spin = 2000000u;           /* delay per datagram (~ms on HW: let the NIC take it); emu tests set 1 */
 static u32 tl_fhex(u8 *d, u32 cap, u32 k, const char *tag, u32 v)
@@ -1242,9 +1258,13 @@ static void tl_kbc_arm(u32 entry_ex, u32 entry)
     if (query) { for (i = 0; i < 9u; i++) mm[i] = 0; mm[0] = sizeof mm; if (((s32 (KS *)(u32 *))query)(mm) >= 0) telem_kbc_prev[5] = mm[1]; }
     for (i = 0; alloc && !telem_kbc_page && i < 4u; i++) {
         if (telem_kbc_prev[5] && kbc_phys[i] + 0x1000u > telem_kbc_prev[5] * 0x1000u) continue;   /* not on this console */
+#ifdef FLIGHTREC
         m64_kbc(kbc_phys[i]);             /* under mem64 the page may sit in the wall: that chunk is handed back */
+#endif
         telem_kbc_page = (u8 *)((u32 (KS *)(u32, u32, u32, u32, u32))alloc)(0x1000u, kbc_phys[i], kbc_phys[i] + 0xFFFu, 0x1000u, 4u);
+#ifdef FLIGHTREC
         m64_kbc_done(telem_kbc_page != 0);  /* (the 4 KB page is dev memory; the wall rebalances) */
+#endif
         if (telem_kbc_page) { telem_kbc_prev[6] = i + 1u; telem_kbc_prev[7] = (u32)telem_kbc_page; }
     }
     if (!telem_kbc_page) { telem_kbc_state |= 0x200u; return; }
@@ -1290,7 +1310,6 @@ static void tl_kbc_tick(void)
     }
     if ((telem_kbc_state & 0x30u) == 0x30u) { h[0] = 0; telem_kbc_state &= ~4u; }
 }
-#endif
 
 /* every Present (asm telem_file_tick): the network runs in menus and loads too, not only in a level */
 /* SURVIVABILITY: relaunch this same .xbe without anyone at the console.
@@ -1405,13 +1424,12 @@ void telem_net_tick(void)
     prof_service();
     if (cbsp_req) { u32 n = cbsp_req; cbsp_req = 0; cbsp_selftest(n > 4096u ? 4096u : n); }
     if (telem_presents == 300u) tl_self_prep();
+    tl_kbc_tick();                                /* the persistent bugcheck record / canary (#261: every telem-set build) */
 #ifdef FLIGHTREC
-    tl_kbc_tick();                                /* the persistent bugcheck record / canary */
     t163_tick();                                  /* the trap's captures -> D:\debug.log */
 #endif
     gown_frame();                                 /* CHECK mode frame scan / counters */
     if (tl_crash_test) { tl_crash_test = 0; *(volatile u32 *)0x10u = 0xDEADu; }
-#ifdef FLIGHTREC
     if (telem_bugcheck_req == 0x43475542u) {      /* T1 'BUGC': a kernel bugcheck from the game thread (mechanism test) */
         telem_bugcheck_req = 0; tl_at(TW_HANG);
         ((void (KS *)(u32, u32, u32, u32, u32))kx_export(96))(0xB0400076u, telem_presents, 0x43475542u, 0, 0);   /* KeBugCheckEx */
@@ -1419,7 +1437,6 @@ void telem_net_tick(void)
         telem_bugcheck_req = 0; tl_at(TW_HANG); K_RAISE(2);
         (void)*(volatile u32 *)0x10u;
     }
-#endif
     if (ds_req) ds_probe();                       /* #254: one read-only probe on the game thread */
     if (telem_mbench_va) {
         u32 va = telem_mbench_va & ~31u, n = 73728u;

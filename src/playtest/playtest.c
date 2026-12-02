@@ -16,9 +16,46 @@
 u16 pt_ft[PT_FT_N][3];                    /* frame, CPU busy, GPU (10 us units, saturating) */
 u32 pt_ft_n;                              /* frames recorded (index = n & (PT_FT_N - 1)) */
 
+#ifndef TELEM
+/* #261 (#166 slice 3): a kernel stop must end in a reset, never in a halt. The retail KeBugCheckEx / KeBugCheck halt the CPU with interrupts off;
+ * the clock-ISR watchdog (hang.c) cannot run there, so the box stays locked until a power cycle. The playtest build (no telem.c, so none of
+ * telem.c's recording hook) patches both exports to the asm pt_kbc_reset: cli, write back the caches, the polled SMC reset (smc_reset_polled).
+ * No record: the persistent record page is the telem set's (telem.c tl_kbc_arm). Armed at frame 600 (menus / game up, as telem's b40d: a patch at
+ * kernel_init came up with no video). 6-byte push / ret at the export, the same patch as tl_kbc_patch; a playtest build never quick-reboots into
+ * another image, so nothing is put back. */
+u32 pt_kbc_entry, pt_kbc_n;               /* asm pt_boot: the entry address; exports patched */
+static void pt_kbc_arm(void)
+{
+    static const u16 ord[2] = { 96u, 95u };
+    u32 i, j, cr0, fl; u8 *f;
+    pt_kbc_n = 0x80000000u;                                        /* armed (once) */
+    if (!pt_kbc_entry) return;
+    for (i = 0; i < 2u; i++) {
+        u32 b = 0x80010000u, nt = *(u32 *)(b + 0x3Cu), ed, first, cnt, rva;
+        if (!nt || nt > 0x1000u) return;
+        ed = *(u32 *)(b + nt + 0x78u); if (!ed) return;
+        first = *(u32 *)(b + ed + 0x10u); cnt = *(u32 *)(b + ed + 0x14u);
+        if (ord[i] < first || ord[i] - first >= cnt) return;
+        rva = ((u32 *)(b + *(u32 *)(b + ed + 0x1Cu)))[ord[i] - first];
+        if (!rva) return;
+        f = (u8 *)(b + rva);
+        if (f[0] == 0x68u) continue;                               /* already a push / ret: leave it */
+        __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
+        __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
+        for (j = 0; j < 4u; j++) f[1 + j] = (u8)(pt_kbc_entry >> (8u * j));
+        f[5] = 0xC3u; f[0] = 0x68u;
+        __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
+        pt_kbc_n++;
+    }
+}
+#endif
+
 static inline u16 pt_u16(u32 us) { us /= 10u; return (u16)(us > 0xFFFFu ? 0xFFFFu : us); }
 void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)
-{ DEV_SCOPE();
+{
+#ifndef TELEM
+    if (pt_ft_n == 600u && !(pt_kbc_n & 0x80000000u)) pt_kbc_arm();
+#endif DEV_SCOPE();
     u16 *e = pt_ft[pt_ft_n & (PT_FT_N - 1u)];
     e[0] = pt_u16(frame_us); e[1] = pt_u16(cpu_us); e[2] = pt_u16(gpu_us);
     pt_ft_n++;
