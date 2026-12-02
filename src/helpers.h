@@ -170,6 +170,14 @@ static inline __attribute__((always_inline)) float sse_sqrt(float x)
     return r;
 }
 
+/* #292 S1: the culler's per-node bound radius sqrt(d) for a squared distance d (replaces a 24-step Newton loop of divides). sqrtss is correctly rounded
+ * (<= 2^-24 relative) and the multiply adds <= 2^-24 more, so the 1.0000005f round-up (5e-7 > 2^-21 + slack) keeps the result >= the exact root: bounds only grow, no false cull.
+ * d < 1e-6 gives 0 (the old Newton start), NaN stays NaN (its compare is false at the caller). Host test: tests/host/test_occ_sqrt.py compiles this header. */
+static inline __attribute__((always_inline)) float occ_node_r(float d)
+{
+    return d < 1e-6f ? 0.0f : sse_sqrt(d) * 1.0000005f;
+}
+
 /* 1/sqrt(x), rsqrtss + one Newton step (#174, D-arch-31): relative error <= 2^-22. x = 0 gives inf and a denormal x gives
  * inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites. */
 static inline __attribute__((always_inline)) float sse_rsqrt(float x)
