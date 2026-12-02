@@ -569,18 +569,18 @@ prof_check	func	src/dev/prof.c	88	-
 prof_hzero	func	src/dev/prof.c	96	-
 prof_hcfg	func	src/dev/prof.c	102	-
 prof_service	func	src/dev/prof.c	114	-
-psub_call	func	src/dev/psub.c	50	call-site stubs (naked: basic asm only; callers' registers and stack as the stock call)
-psub_phys	func	src/dev/psub.c	59	-
-psub_cnt1	func	src/dev/psub.c	70	-
-psub_cnt2	func	src/dev/psub.c	78	-
-psub_anim	func	src/dev/psub.c	86	-
-ps_done	func	src/dev/psub.c	96	after a measured call: histogram, counters and (players) one trace record
-ps_zero	func	src/dev/psub.c	111	-
-psub_call_c	func	src/dev/psub.c	121	psub_call's body: the whole biped update of one object
-psub_phys_c	func	src/dev/psub.c	160	psub_phys's body while a half step runs: ctx = 0x49600's argument
-ps_patches	func	src/dev/psub.c	178	-
-ps_store	func	src/dev/psub.c	191	-
-psub_service	func	src/dev/psub.c	199	-
+psub_call	func	src/dev/psub.c	52	call-site stubs (naked: basic asm only; callers' registers and stack as the stock call)
+psub_phys	func	src/dev/psub.c	61	-
+psub_cnt1	func	src/dev/psub.c	72	-
+psub_cnt2	func	src/dev/psub.c	80	-
+psub_anim	func	src/dev/psub.c	88	-
+ps_done	func	src/dev/psub.c	98	after a measured call: histogram, counters and (players) one trace record
+ps_zero	func	src/dev/psub.c	113	-
+psub_call_c	func	src/dev/psub.c	123	psub_call's body: the whole biped update of one object
+psub_phys_c	func	src/dev/psub.c	162	psub_phys's body while a half step runs: ctx = 0x49600's argument
+ps_patches	func	src/dev/psub.c	180	-
+ps_store	func	src/dev/psub.c	193	-
+psub_service	func	src/dev/psub.c	201	-
 t0d_k	func	src/dev/t0d.c	175	frustum-only chunks, per kind frustum hidden
 t0d_us	func	src/dev/t0d.c	176	-
 t0d_nat	func	src/dev/t0d.c	177	-

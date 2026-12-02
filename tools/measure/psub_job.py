@@ -86,13 +86,11 @@ def arm(on):
     return st == (1 if on else 0) and check_sites(on)
 
 
-def run_one(tag, scene, mode, out_dir, budget_end, first):
+def run_one(tag, scene, mode, out_dir, budget_end):
     if time.time() > budget_end: raise RuntimeError('budget: no run starts after the job budget')
     t0 = time.time()
     if scene.startswith('map:'):
         if cli('to_game', 'map=' + scene[4:], 'fresh=true'): raise RuntimeError('to_game failed')
-    elif first:
-        if cli('scene-prepare', scene): raise RuntimeError('scene-prepare failed')
     else:
         if cli('core-load'): raise RuntimeError('core-load failed')
     hw._vpad()
@@ -184,7 +182,7 @@ def main():
                     if not armed:
                         armed = True
                         if not arm(True): raise RuntimeError('arm failed (psub_state %#x)' % sym32('psub_state'))
-                    run_one(a.build, scene, mode, out_dir, budget_end, False)
+                    run_one(a.build, scene, mode, out_dir, budget_end)
             if a.scan: scan(None)
         rc = 0
     except Exception as e:

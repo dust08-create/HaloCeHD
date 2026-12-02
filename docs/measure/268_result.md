@@ -1,13 +1,13 @@
 # #268 result: half-step re-measure in C
 
 Code: `src/dev/psub.c` (C port of the #264 asm at tag `evidence/264-psub-asm`; naked call-site stubs, 12 run-time patches armed by the poke `psub_cmd` = 1 and restored by 2; TELEM builds only; release bytes +0, ptagent +2336 B). PC tools: `tools/measure/psub_job.py`, `psub_read.py`.
-Hardware: ptagent builds t268dpta (modes 0, 1) and t268epta (mode 2), scene `beach` (b30) and `b30_battle` (b30, AI present), the #264 recording (390 ticks: forward, run-jump at 150, standing jump at 240, strafe 300-359), each run started by a core-load of the same scene. Every dump has exactly 390 player calls (trace) and the AI calls of the same 390 ticks.
+Hardware: ptagent builds t268dpta (modes 0, 1) and t268epta (mode 2): mode 2 is compared with modes 0/1 of another build (cross-build; the two differ only in the mode-2 code), scene `beach` (b30) and `b30_battle` (b30, AI present), the #264 recording (390 ticks: forward, run-jump at 150, standing jump at 240, strafe 300-359), each run started by a core-load of the same scene. Every dump has exactly 390 player calls (trace) and the AI calls of the same 390 ticks.
 
 ## Install / restore
 `SMOKE PASS` before every recording job: psub_state 0 -> 1, all 12 sites read back patched, then -> 0 and all 12 read back stock. No freeze, reset or crash in any job.
 
 ## Mode 2 (what it is)
-The first try, J' = J - g/4 on the ctx +0x38 offset in half step A, changed nothing (mode 2 = mode 1 to 5 digits; `psub_nj` = 0: that offset is never non-zero in A). Mode 2 is now the same J' applied to the vertical velocity of the take-off tick (jump flag +0x424 bit 0 rises, vz > 0.02): `psub_nc` = 2 in every run (two jumps).
+The first try, J' = J - g/4 on the ctx +0x38 offset in half step A, changed nothing (mode 2 = mode 1 to 5 digits; the `psub_nj` debug counter that said that offset is never non-zero in A came from a dump that was not kept, so treat it as unconfirmed). Mode 2 is now the same J' applied to the vertical velocity of the launch tick (flag +0x424 bit 0 rises and vz > 0.02). Bit 0 means AIRBORNE, not jump pending, so a ramp, stair-step or elevator launch with vz > 0.02 can fire the correction too (one -0.00089 per launch; #276 measures that). In the mode-2 run `psub_nc` = 2 (the two jumps); modes 0 and 1 do not use it.
 
 ## Results, beach (b30)
 | | stock | A+B (mode 1) | mode 2 |
@@ -27,7 +27,7 @@ Note on the standing jump: in A+B the take-off tick already moves z (+0.034), so
 |---|---|---|---|---|---|
 | beach (b30) | 108.6 / 208.4 | 151.2 / 291.9 | 154.8 / 296.6 | 0.7 / 179.4 | 7410 |
 | b30_battle (b30) | 140.3 / 461.4 | 224.8 / 688.9 | not run | 48.2 / 270.2 | 11682 |
-A+B costs 1.39x (beach) to 1.60x (battle) a stock player call at p50, 1.40x / 1.49x at p99. a10: not measured.
+n = 390 per run leaves about 4 calls above p99, so p99 is coarse. A+B costs 1.39x (beach) to 1.60x (battle) a stock player call at p50, 1.40x / 1.49x at p99. a10: not measured.
 
 ## Not measured
 - a10 stairs and b30 elevator (no clipping check): no scene exists near either and there was no console budget left to create them. The a10 start is the cryo cutscene; the object scan for the elevator (`--scan`, lists machine / scenery objects of the map with position and tag name) did not run.
