@@ -17,9 +17,9 @@
 ;   - Integer tick counters run ONCE per tick (not in B): 0x4B330, 0x4B720, 0x40880 (call-site stubs), obj byte +0x42B (restored
 ;     after B unless B set it to 0x3C). B starts from the caller's original out[2].
 ; RDTSC around the whole call: hist[class][cycles >> 9] (class 0 player stock, 1 player split A+B, 2 other bipeds), psub_cnt /
-; psub_sum; trace = 512 x {tick, pos x, y, z} of the player after each call (psub_tn counts). Hist + trace live in an 11 KB block
+; psub_sum; trace = the first 512 player calls after a poke of psub_tn = 0: {tick, pos x, y, z, call cycles, class, vz, flags} (psub_tn counts). Hist (cycles >> 11) + trace live in a 19 KB block
 ; from the extended pool (psub_buf), not in the cave (the ptagent cave has ~3 KB spare).
-; PC: poke psub_on (u8); peek psub_buf, then psub_buf+0 (hist, 3072 B) / +3072 (trace, 8192 B), psub_cnt / psub_sum / psub_tn.
+; PC: poke psub_on (u8); peek psub_buf, then psub_buf+0 (hist, 3072 B) / +3072 (trace, 16384 B), psub_cnt / psub_sum / psub_tn.
 ; ---------------------------------------------------------------------------
 %define PSUB_TAGARR   0x39CE24
 %define PSUB_GTIME    0x2F8CA0
@@ -113,6 +113,7 @@ psub_call:
 psub_done:
     rdtsc
     sub     eax, [psub_t0]
+    mov     [psub_cyc], eax
     mov     ecx, [psub_cls]
     add     [psub_sum + ecx * 8], eax
     adc     dword [psub_sum + ecx * 8 + 4], 0
@@ -120,7 +121,7 @@ psub_done:
     mov     edx, [psub_buf]
     test    edx, edx
     jz      .x                              ; no memory: counts only
-    shr     eax, 9
+    shr     eax, 11
     cmp     eax, 255
     jbe     .b
     mov     eax, 255
@@ -130,9 +131,10 @@ psub_done:
     cmp     dword [psub_cls], 2
     je      .x
     mov     eax, [psub_tn]
+    cmp     eax, 512
+    jae     .x                              ; the trace is linear: the first 512 calls after a poke of psub_tn
     inc     dword [psub_tn]
-    and     eax, 511
-    shl     eax, 4
+    shl     eax, 5
     lea     edx, [edx + eax + 3072]         ; trace record
     mov     ecx, [PSUB_GTIME]
     mov     eax, [ecx + 0xC]
@@ -143,18 +145,26 @@ psub_done:
     mov     [edx + 8], eax
     mov     eax, [esi + 0x14]
     mov     [edx + 12], eax
+    mov     eax, [psub_cyc]
+    mov     [edx + 16], eax
+    mov     eax, [psub_cls]
+    mov     [edx + 20], eax
+    mov     eax, [esi + 0x20]
+    mov     [edx + 24], eax                 ; vz (per tick)
+    mov     eax, [esi + 0x424]
+    mov     [edx + 28], eax                 ; jump / state flags
 .x: ret
 
-; first use: 11 KB from the game's extended pool (stdcall at [0x1D66A0], as EXALLOC_OCC), zeroed
+; first use: 19 KB from the game's extended pool (stdcall at [0x1D66A0], as EXALLOC_OCC), zeroed
 psub_init:
     push    edi
-    push    11264
+    push    19456
     call    [0x1D66A0]
     test    eax, eax
     jz      .no
     mov     [psub_buf], eax
     mov     edi, eax
-    mov     ecx, 2816
+    mov     ecx, 4864
     xor     eax, eax
     rep stosd
 .no:pop     edi
@@ -250,8 +260,9 @@ psub_k_fpos:  dd 0x3D088889                 ; 0x1F0AAC (this one site only)
 psub_t0:    dd 0
 psub_cls:   dd 0
 psub_tag:   dd 0
+psub_cyc:   dd 0
 psub_sv4cc: dd 0
 psub_tn:    dd 0
 psub_cnt:   times 3 dd 0
 psub_sum:   times 6 dd 0
-psub_buf:   dd 0                            ; -> 11264 B: hist [3][256] u32 (+0), trace [512] x {tick, x, y, z} (+3072)
+psub_buf:   dd 0                            ; -> 19456 B: hist [3][256] u32 (+0), trace [512] x 32 B {tick, x, y, z, cycles, class, vz, flags 0x424} (+3072)

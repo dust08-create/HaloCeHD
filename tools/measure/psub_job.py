@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """psub_job.py BUILD [--scenes beach] [--runs stock,split] - task 264 (#264): stock biped update vs the same update as two half steps (psub_on),
 over ONE synthetic tl_xin recording, on a saved scene or a fresh map. A hw-bridge job (hw_cmds_job's lease rig). Per scene and mode: scene-prepare,
-poke psub_on / psub_tn, upload + play the recording, resume, wait for the playback to end, peek the build's psub_buf (hist + 512-record trace) and
+poke psub_on / psub_tn, upload + play the recording, resume, wait for the playback to end, peek the build's psub_buf (hist + the first 512 trace records of 32 B) and
 the counters, pause. Raw dumps -> telemetry/psub/<tag>_<scene>_<mode>.bin (+ .json counters); the summary (run speed, jump apex, min z) is printed
 by the analysis in tools/measure/psub_read.py. The recording (30 Hz game ticks, start = the tick the playback starts):
   0-29 neutral | 30-149 stick forward | 150-152 A (jump while running) | 153-209 forward | 210-239 neutral | 240-242 A (standing jump) |
@@ -64,7 +64,7 @@ def run_one(tag, scene, mode, out_dir, budget_end):
     cli('pause')
     base = int.from_bytes(u32('psub_buf'), 'little')
     meta = u32('psub_tn', 40)                                   # psub_tn, psub_cnt[3], psub_sum[3 x u64]
-    blk = hw._peek(base, 3072 + 8192) if base else b''
+    blk = hw._peek(base, 3072 + 16384) if base else b''
     p = hw.status().get('pong') or {}
     os.makedirs(out_dir, exist_ok=True)
     name = '%s_%s_%s' % (tag, scene.replace(':', '-'), mode)
