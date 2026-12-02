@@ -64,7 +64,7 @@
  * seam_model.c records opaque model draws after the per-part cull (part_wrap option ii also works with occ_valid=0).
  * CPU-only model tables, node ring and private line lists share se_budget with the BSP; original Halo type-5 VBs (stride 32)
  * are rechecked at recording and gm_post. Per-node inverse camera / composed rows feed the same P1 state and line emitter.
- * seam_model_cache.c adds the pointer-free model kind on D:\aa\<map>.smm (v4 + builder version), atomic chunked I/O using fx_*.
+ * seam_model_cache.c adds the pointer-free model kind on Z:\h720\seam\<map>.smm (D-arch-64, #249; v4 + builder version), atomic chunked I/O using fx_*.
  * Telem part (#ifdef TELEM, same file): pokes, the alignment probe and the depth sweep ported from seam2.c , the debug
  * mask (seam_dbg 1: lines solid magenta, no blend: the capture mask of plan §5.6), spans (GSPAN_AA1 0 lines, 3 state, 4 chain),
  * CPU times. Results / pokes: tools/hw.py `seam`. */
@@ -1818,7 +1818,9 @@ SE_NI void se_migrate(void)
     if (se_migrated || !fz_init()) return;
     se_migrated = 1;
     while (i < fz_n && !fx_corrupt) {
-        u32 k = fz_dirp(fz_tab[i].name), bad = 0;
+        u32 k, bad = 0;
+        if (fz_sfx(fz_tab[i].name, fx_len(fz_tab[i].name), ".smm")) { i++; continue; }      /* (a model cache: there never was a v3) */
+        k = fz_dirp(fz_tab[i].name);
         if (fx_open(fx_pb, k, &h, 0x80100000u, 1, 0x60, 0x80) >= 0) {
             bad = fx_io(h, 0, hd, 8, 0) && hd[0] == SE_MAGIC && hd[1] == 3u;
             fx_close(h);
@@ -1862,7 +1864,7 @@ SE_NI u32 se_cload(struct se_set *s, const u32 *key)
         if (d->sec[i].size != n || d->sec[i].off != (n ? at : 0u)) goto out;
         plan += n; at += (n + 0xFFFu) & ~0xFFFu;
     }
-    if (d->bytes != at || at > FZ_BUDGET) goto out;
+    if (d->bytes != at || at > FZ_SMCAP) goto out;
     /* Include the plane-side cache allowance, exactly as se_bulk (allocated lazily from this planned pool). */
     plan += ((s->ne + 1023u) >> 10) * (2u << SE_ESH);
     bad = 0; why = SB_CBUD;

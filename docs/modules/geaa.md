@@ -41,6 +41,8 @@ Per-frame GPU work is scene-dependent; the comparison table below preserves the 
 - D-geaa-5a: replace analytical edges with wireframe only after selective edge control and matched quality/cost evidence justify losing CPU offload. [no check yet]
 - D-geaa-5b: test each proposed edge source and maintain one quality, CPU/GPU time and memory comparison matrix. [no check yet]
 - D-geaa-6: retain load-time reservation, table caching, streaming and LRU eviction for operation within 64 MB. [no check yet]
+- D-arch-64 / D-arch-63: the model cache `.smm` is `Z:\h720\seam\<map>.smm` (it was `D:\aa`), under the one shared Z: budget of the filesystem module with the free-space floor; the loaded map's file is pinned (never evicted, no 6 MiB `.smm` cap). A release build writes nothing to D: but the screenshots and the ini. [no check yet]
+- D-arch-65: the model cache is a best-effort disk-backed LRU before the deadline; GEAA asks the memory manager and the governor for memory only and does not know the 64 / 128 MB distinction. [no check yet]
 - D-geaa-7: target edge data in the visibility frame or at most one frame later; report provisional cache waits and evictions without failing WIP acceptance. [no check yet]
 
 ## Design

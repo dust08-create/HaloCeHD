@@ -41,7 +41,12 @@ struct ss_store {
     u32 nent, nitems, next, scanned;
     const char *dir;
 };
-static struct ss_store ss_st[2] = { { 0, 0, 0, 0, 0, 0, 0, "\\??\\D:\\screenshots" }, { 0, 0, 0, 0, 0, 0, 0, "\\??\\D:\\bugs" } };
+#if defined(PLAYTEST) || defined(TELEM)
+#define SS_BUGDIR     "\\??\\D:\\bugs"     /* dev / playtest only (D-arch-64): a release build writes only D:\screenshots and D:\halo_hd.ini */
+#else
+#define SS_BUGDIR     ""                   /* (release: ss_bug_new is never called) */
+#endif
+static struct ss_store ss_st[2] = { { 0, 0, 0, 0, 0, 0, 0, "\\??\\D:\\screenshots" }, { 0, 0, 0, 0, 0, 0, 0, SS_BUGDIR } };
 static u8 *ss_pool;                        /* six bitmaps, allocated at the first use (a scan) */
 static char ss_p[96];                      /* the path being used */
 static u16 ss_sk[8]; static u32 ss_nsk;    /* numbers that could not be deleted during this request */

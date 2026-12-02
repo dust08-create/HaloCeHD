@@ -9,16 +9,22 @@
  *  1. fx_*: open / close / checked read + write / flush / rename / delete / free space / directory walk, with the busy flag
  *     fx_busy (nonzero while a mod file call is in flight: the crash filter must not start file I/O of its own then) and a sticky
  *     "the file system reported corruption" note.
- *  2. fz_*: the Z: (Halo's own utility partition, already mounted by XAPI at boot) home Z:\h720\seam\ of the SEAM edge cache.
+ *  2. fz_*: the Z: (Halo's own utility partition, already mounted by XAPI at boot) home Z:\h720\seam\ of ALL the mod's caches: the
+ *     SEAM edge cache (*.sm) and the GEAA model cache (*.smm, D-arch-64 / #249; it was D:\aa). One shared budget, one table, one LRU.
  *     Everything there is disposable (D5): missing = the normal case (no folder, no file, Z: not mounted), never an error. Rules
- *     (section 3.3): a budget of FZ_BUDGET bytes of mod files (LRU-evicted by the mod), a free-space floor of FZ_FLOOR, "never starve
+ *     (section 3.3): a budget of FZ_BUDGET bytes of mod files (the size of the stock slot the five-slot patch freed, D-arch-64), the
+ *     least recently used file leaves first, EXCEPT the pinned file (the loaded map's .smm, D-arch-63: never evicted, no 6 MiB cap of its
+ *     own, only the budget and the floor bound it), a free-space floor of FZ_FLOOR, "never starve
  *     Halo" (its five cache slots + savegame.bin must exist with their exact sizes at the first Z: use of a boot, else the mod deletes
- *     its files and stays off Z: for the boot), no mod Z: I/O while Halo's precache runs (byte 0x2E2CE0), every file written as
- *     <name>.tmp and renamed over <name> when complete (the old file survives a failed or cut write), a corrupt file deleted and
- *     rebuilt, the one-time cleanup of the old D:\aa\*.sm (O7).
+ *     its files and stays off Z: for the boot), no mod Z: I/O while Halo's precache runs (byte 0x2E2CE0), every .sm written as
+ *     <name>.s~ and renamed over <name> when complete (the old file survives a failed or cut write; a .smm is appended in place by
+ *     its module, whose header slots keep the committed state valid), a corrupt file deleted and rebuilt. D-arch-65: best effort
+ *     before the deadline; GEAA does not know the 64 / 128 MB distinction. Dev / playtest builds also do the one-time cleanup of the
+ *     old D:\aa (O7): a release build writes nothing to D: but D:\screenshots and D:\halo_hd.ini (D-arch-64).
  *  3. The ini (D:\halo_hd.ini): fx_ini_load / fx_ini_save. In place (FILE_OPEN_IF, never truncated) at a fixed size with a crc32
  *     trailer; a missing, partial, corrupt or unwritable file leaves the safe defaults / the settings in RAM.
- *  4. The crash and debug log (D:\crash.log, D:\debug.log): fx_log_write. Fixed-size slots rewritten in place, marker line first
+ *  4. The crash and debug log (D:\crash.log, D:\debug.log), DEV / PLAYTEST BUILDS ONLY (D-arch-64: the release writes no log):
+ *     fx_log_write. Fixed-size slots rewritten in place, marker line first
  *     INCOMPLETE then OK len crc (crash.log = 4 slots, the last 4 crashes; debug.log = 4 slots); no file call at all when the
  *     fault came from inside one. */
 #include "helpers.h"
@@ -26,8 +32,12 @@
 #pragma GCC push_options
 #pragma GCC optimize("Os")                 /* cold code: size over speed */
 #define FX_KS         __attribute__((stdcall))
-#define FZ_BUDGET     0x600000u            /* 6 MiB of mod files on Z: (O2) */
-#define FZ_FLOOR      0x400000u            /* a write needs free space >= its size + 4 MiB (O2) */
+#define FZ_BUDGET     0x02F00000u          /* 47 MiB of mod files on Z: in all (.sm + .smm): the size of Halo's cache005.map, the slot the five-slot patch freed (D-arch-64, #249; was 6 MiB, O2) */
+#define FZ_SMCAP      0x600000u            /* one SEAM edge cache file stays under 6 MiB (it is not the pinned map file) */
+#define FZ_FLOOR      0x400000u            /* a write needs free space >= its growth + 4 MiB (O2) */
+#if defined(PLAYTEST) || defined(TELEM)
+#define FX_DEV        1                    /* dev / playtest flavours: D:\crash.log, D:\debug.log, the D:\aa cleanup. A release build has no such D: path. */
+#endif
 #define FZ_NTAB       64u                  /* cache files tracked (more are deleted: disposable) */
 #define FZ_LEAF       44u
 #define FX_INI_SIZE   4000u                /* the ini file: fixed size, body padded with spaces, then "sum=XXXXXXXX\r\n" */
@@ -50,7 +60,9 @@ u32 fx_busy;                               /* a mod file call is in flight (asm 
 u32 fx_corrupt;                            /* the file system reported a corruption status (sticky for the boot): Z: stays off */
 u32 fx_info;                               /* IoStatus.Information of the last open (1 opened, 2 created) */
 u32 fx_last;                               /* status of the last file call (tests; the Z: writer classifies a failure by it) */
+#ifdef FX_DEV
 u32 fx_logs, fx_logfail, fx_logskip;       /* crash / debug log writes: complete, failed, skipped (busy / kernel fault) */
+#endif
 u32 fx_ini_state;                          /* ini at load: 0 missing, 1 trailer ok, 2 legacy / hand-edited / partial (parsed key by key) */
 u32 fx_ini_saves, fx_ini_fail;             /* ini writes done / failed */
 u32 fx_ini_status;                         /* NTSTATUS of the ini open at load (0 = opened; 0xC0000034 = no file; anything else = D: itself is unusable) */
@@ -58,7 +70,10 @@ u32 fx_dmap_state;                         /* D: check, once per boot: 0 not yet
 u32 fx_dmap_status;                        /* NTSTATUS of the first failing open of D:\ (0xC0000013 = no media: D: is the empty DVD drive after a direct boot) */
 u32 fz_state;                              /* Z: bits: FZ_OFF .. */
 u32 fz_total, fz_n;                        /* bytes / files of the mod's cache files as tracked */
-u32 fz_evict, fz_aa_del;                   /* LRU evictions; D:\aa files deleted by the one-time cleanup */
+u32 fz_evict;                              /* LRU evictions */
+#ifdef FX_DEV
+u32 fz_aa_del;                             /* D:\aa files deleted by the one-time cleanup (dev / playtest builds) */
+#endif
 enum { FZ_OFF = 1, FZ_FULL = 2, FZ_INIT = 4, FZ_STARVE = 8 };
 
 static char fx_pb[96];                     /* a path under construction */
@@ -277,6 +292,7 @@ done:
 struct fz_ent { char name[FZ_LEAF]; u32 size; unsigned long long stamp; };
 static struct fz_ent fz_tab[FZ_NTAB];
 static unsigned long long fz_clock;
+static char fz_pin[FZ_LEAF];                 /* the loaded map's model file (.smm): never evicted (D-arch-63); set by fz_mok */
 /* P2b uses these entry points for v4 pages; unused attributes also permit cache-free experimental builds. */
 static const char fz_root[] = "\\??\\Z:\\", fz_home[] = "\\??\\Z:\\h720", fz_dir[] = "\\??\\Z:\\h720\\seam";
 static u32 fz_dirp(const char *leaf)      /* fx_pb = Z:\h720\seam\<leaf> (or the folder alone: leaf 0) */
@@ -290,8 +306,8 @@ static void fz_drop(u32 i) { fz_total -= fz_tab[i].size; fz_tab[i] = fz_tab[--fz
 static u32 fz_loading(void) { return *(volatile u8 *)0x2E2CE0; }       /* Halo's precache / cache thread decompressing (M): no mod Z: I/O meanwhile */
 static u32 fz_busy(void) { return fz_loading(); }
 
-/* the walk of Z:\h720\seam (mode 0: .sm files into the table, .s~ leftovers and files beyond the table collected for deletion;
- * mode 1: every file collected; mode 2 (D:\aa): .sm files collected) */
+/* the walk of Z:\h720\seam (mode 0: .sm and .smm files into the table, .s~ leftovers and files beyond the table collected for deletion;
+ * mode 1: every file collected; mode 2 (D:\aa, dev builds): .sm and .smm files collected) */
 struct fz_scanctx { char del[FZ_NTAB][FZ_LEAF]; u32 ndel, mode; };
 static struct fz_scanctx fz_c;
 static u32 fz_sfx(const char *s, u32 n, const char *x)       /* the name (n chars) ends with x (case-insensitive) */
@@ -306,15 +322,15 @@ static u32 fz_scan_cb(const u8 *e, void *ctx)
     if (nl >= FZ_LEAF || (FXE_ATTR(e) & 0x10u)) return 0;
     for (i = 0; i < nl; i++) leaf[i] = nm[i];
     leaf[nl] = 0;
-    if (c->mode == 0u && fz_sfx(leaf, nl, ".sm") && fz_n < FZ_NTAB) {
+    if (c->mode == 0u && (fz_sfx(leaf, nl, ".sm") || fz_sfx(leaf, nl, ".smm")) && fz_n < FZ_NTAB) {
         struct fz_ent *t = &fz_tab[fz_n++];
         for (i = 0; i <= nl; i++) t->name[i] = leaf[i];
         t->size = FXE_SIZE(e); t->stamp = FXE_TIME(e); fz_total += t->size;
         if (t->stamp > fz_clock) fz_clock = t->stamp;
         return 0;
     }
-    if (c->mode == 0u && !fz_sfx(leaf, nl, ".sm") && !fz_sfx(leaf, nl, ".s~")) return 0;      /* a foreign name: left alone */
-    if (c->mode == 2u && !fz_sfx(leaf, nl, ".sm")) return 0;
+    if (c->mode == 0u && !fz_sfx(leaf, nl, ".sm") && !fz_sfx(leaf, nl, ".smm") && !fz_sfx(leaf, nl, ".s~")) return 0;      /* a foreign name: left alone */
+    if (c->mode == 2u && !fz_sfx(leaf, nl, ".sm") && !fz_sfx(leaf, nl, ".smm")) return 0;
     if (c->ndel < FZ_NTAB) { for (i = 0; i <= nl; i++) c->del[c->ndel][i] = leaf[i]; c->ndel++; }
     return 0;
 }
@@ -363,7 +379,9 @@ static u32 fz_init(void)
     if (fz_loading() || fx_corrupt) return 0;
     if (fz_state & FZ_INIT) return !(fz_state & FZ_OFF);
     fz_state |= FZ_INIT;
-    fz_clear_dir("\\??\\D:\\aa", 2u, &fz_aa_del);                  /* O7: the mod's own old caches, once (a missing folder costs one refused open) */
+#ifdef FX_DEV
+    fz_clear_dir("\\??\\D:\\aa", 2u, &fz_aa_del);                  /* O7 (dev / playtest builds only): the mod's own old caches, once (a missing folder costs one refused open) */
+#endif
     if (fx_corrupt) { fz_state |= FZ_OFF; return 0; }
     n = fx_each(fz_root, fx_len(fz_root), fz_root_cb, &ok, 512u);
     if (n == 0xFFFFFFFFu) { fz_state |= FZ_OFF; return 0; }       /* Z: not mounted */
@@ -378,7 +396,7 @@ static u32 fz_evict_one(const char *keep)
 {
     u32 i, b = 0xFFFFFFFFu, k;
     for (i = 0; i < fz_n; i++)
-        if (!(keep && fx_ieq(fz_tab[i].name, keep)) && (b == 0xFFFFFFFFu || fz_tab[i].stamp < fz_tab[b].stamp)) b = i;
+        if (!(keep && fx_ieq(fz_tab[i].name, keep)) && !(fz_pin[0] && fx_ieq(fz_tab[i].name, fz_pin)) && (b == 0xFFFFFFFFu || fz_tab[i].stamp < fz_tab[b].stamp)) b = i;
     if (b == 0xFFFFFFFFu) return 0;
     k = fz_dirp(fz_tab[b].name);
     if (fx_rm(fx_pb, k, 0)) return 0;
@@ -406,38 +424,86 @@ static __attribute__((unused)) void fz_rbad(const char *leaf)
 }
 /* every cache file of the mod (two bad files in a boot: the file system is not to be trusted) */
 static __attribute__((unused)) void fz_wipe(void) { fz_n = 0; fz_total = 0; fz_clear_dir(fz_dir, 1u, 0); }
+/* leaf is bytes long now (0 = gone): the table's size and use time follow (a new file takes a free entry; none free: not tracked, the next boot's scan finds it) */
+static __attribute__((noinline, noclone)) void fz_note(const char *leaf, u32 bytes)
+{
+    u32 i = fz_find(leaf), k;
+    if (i == 0xFFFFFFFFu) {
+        if (!bytes || fz_n >= FZ_NTAB) return;
+        i = fz_n++; fz_tab[i].size = 0;
+        for (k = 0; (fz_tab[i].name[k] = leaf[k]) != 0; k++) ;
+    }
+    fz_total = fz_total - fz_tab[i].size + bytes; fz_tab[i].size = bytes; fz_tab[i].stamp = ++fz_clock;
+    if (!bytes) fz_drop(i);
+}
+/* the folders Z:\h720 and Z:\h720\seam exist. 0 = could not be made (a full volume sets FZ_FULL) */
+static u32 fz_mkdirs(void)
+{
+    void *h;
+    if (fx_open(fz_home, fx_len(fz_home), &h, 0x00100001u, 3 /* FILE_OPEN_IF */, 0x21, 0x10) < 0
+        || (fx_close(h), fx_open(fz_dir, fx_len(fz_dir), &h, 0x00100001u, 3, 0x21, 0x10)) < 0) { if (fx_last == ST_DISKFULL) fz_state |= FZ_FULL; return 0; }
+    fx_close(h);
+    return 1;
+}
+/* room for leaf to be bytes long on the volume, grow of them new: the SHARED budget (the other files go, least recently used first; never leaf, never the pinned map's
+ * file: when only those are left and they exceed the budget it is refused), then the free-space floor (the mod's own oldest files go back first).
+ * 0 = room; 1 = over the budget; 2 = the floor / volume full (FZ_FULL: no retry this boot); 3 = Z:\ does not open (FZ_OFF) */
+static __attribute__((noinline, noclone)) u32 fz_admit(const char *leaf, u32 bytes, u32 grow)
+{
+    void *hr; u32 i, j, k, ok = 1; unsigned long long av;
+    if (fz_find(leaf) == 0xFFFFFFFFu && fz_n >= FZ_NTAB && !fz_evict_one(leaf)) return 1;
+    for (i = 0; i < FZ_NTAB; i++) {                              /* the budget: the file replaced counts as gone */
+        j = fz_find(leaf);
+        if (fz_total - (j != 0xFFFFFFFFu ? fz_tab[j].size : 0u) + bytes <= FZ_BUDGET || !fz_evict_one(leaf)) break;
+    }
+    j = fz_find(leaf);
+    if (fz_total - (j != 0xFFFFFFFFu ? fz_tab[j].size : 0u) + bytes > FZ_BUDGET) return 1;
+    k = str_cat(fx_pb, 0, fz_root);
+    if (fx_open(fx_pb, k, &hr, 0x00100001u, 1, 0x21, 0x10) < 0) { fz_state |= FZ_OFF; return 3; }
+    for (i = 0; i <= FZ_NTAB; i++) {                             /* the floor: free space >= the growth + 4 MiB */
+        if (!fx_avail(hr, &av)) { ok = 0; break; }
+        if (av >= (unsigned long long)grow + FZ_FLOOR) break;
+        if (!fz_evict_one(leaf)) { ok = 0; break; }
+    }
+    fx_close(hr);
+    if (!ok) { fz_state |= FZ_FULL; return 2; }
+    return 0;
+}
+/* the model cache (.smm, the GEAA module; one file per map, appended in place by the module) of the map whose file is leaf: Z: is usable (the first use of a boot runs fz_init)
+ * and the file is the PINNED one from here on, marked used now. 1 = go on (the path is fz_dirp(leaf)) */
+static __attribute__((unused, noinline, noclone)) u32 fz_mok(const char *leaf)
+{
+    u32 i;
+    if (fz_loading() || fx_corrupt || !fz_init()) return 0;
+    for (i = 0; (fz_pin[i] = leaf[i]) != 0; i++) ;
+    i = fz_find(leaf);
+    if (i != 0xFFFFFFFFu) fz_tab[i].stamp = ++fz_clock;
+    return 1;
+}
+/* the model file leaf is to grow to bytes (grow of them new): 1 = go on, the budget / floor / folders are in place and the table counts bytes for it. The pinned file may take the
+ * whole budget (the others leave); a file larger than the budget, or a volume that is full, is refused. */
+static __attribute__((unused, noinline, noclone)) u32 fz_mbegin(const char *leaf, u32 bytes, u32 grow)
+{
+    if (!fz_mok(leaf) || (fz_state & (FZ_OFF | FZ_FULL)) || bytes > FZ_BUDGET || fz_admit(leaf, bytes, grow) || !fz_mkdirs()) return 0;
+    fz_note(leaf, bytes);
+    return 1;
+}
 /* begin the cache file leaf of est bytes: a handle on <leaf minus .sm>.s~ (write + delete access) or 0 with *why:
  * 1 Z: not there / off (quiet), 2 Halo's precache is running (try again later), 3 refused: budget / floor / full, 4 create failed,
  * 5 Halo's slots were missing (the mod's files are gone, Z: stays off: counted as a yield) */
 static __attribute__((unused)) void *fz_wbegin(const char *leaf, u32 est, u32 *why)
 {
-    void *h, *hr; u32 k, i, ok = 1; unsigned long long av;
+    void *h; u32 k, i;
     *why = 1;
     if (fz_loading()) { *why = 2; return 0; }
     if (fx_corrupt) return 0;
     if (!fz_init() || (fz_state & (FZ_OFF | FZ_FULL))) { *why = (fz_state & FZ_STARVE) ? 5u : 1u; return 0; }          /* (full / off after the first refusal: quiet, no retry) */
     *why = 3;
-    if (est > FZ_BUDGET) return 0;
-    if (fz_find(leaf) == 0xFFFFFFFFu && fz_n >= FZ_NTAB && !fz_evict_one(leaf)) return 0;
-    for (i = 0; i < FZ_NTAB; i++) {                              /* the budget: the file replaced counts as gone */
-        u32 j = fz_find(leaf);
-        if (fz_total - (j != 0xFFFFFFFFu ? fz_tab[j].size : 0u) + est <= FZ_BUDGET || !fz_evict_one(leaf)) break;
-    }
-    i = fz_find(leaf);
-    if (fz_total - (i != 0xFFFFFFFFu ? fz_tab[i].size : 0u) + est > FZ_BUDGET) return 0;
-    k = str_cat(fx_pb, 0, fz_root);
-    if (fx_open(fx_pb, k, &hr, 0x00100001u, 1, 0x21, 0x10) < 0) { fz_state |= FZ_OFF; *why = 1; return 0; }
-    for (i = 0; i <= FZ_NTAB; i++) {                             /* the floor: free space >= est + 4 MiB, giving the mod's own oldest files back first */
-        if (!fx_avail(hr, &av)) { ok = 0; break; }
-        if (av >= (unsigned long long)est + FZ_FLOOR) break;
-        if (!fz_evict_one(leaf)) { ok = 0; break; }
-    }
-    fx_close(hr);
-    if (!ok) { fz_state |= FZ_FULL; return 0; }
+    if (est > FZ_SMCAP) return 0;
+    i = fz_admit(leaf, est, est);
+    if (i) { if (i == 3u) *why = 1; return 0; }
     *why = 4;
-    if (fx_open(fz_home, fx_len(fz_home), &h, 0x00100001u, 3 /* FILE_OPEN_IF */, 0x21, 0x10) < 0
-        || (fx_close(h), fx_open(fz_dir, fx_len(fz_dir), &h, 0x00100001u, 3, 0x21, 0x10)) < 0) { if (fx_last == ST_DISKFULL) fz_state |= FZ_FULL; return 0; }
-    fx_close(h);
+    if (!fz_mkdirs()) return 0;
     k = fz_dirp(leaf); fx_pb[k - 1u] = '~';                    /* <base>.sm -> <base>.s~ (same length: FATX allows 42 characters) */
     if (fx_open(fx_pb, k, &h, 0x40110000u, 5 /* FILE_OVERWRITE_IF */, 0x60, 0x80) < 0) { if (fx_last == ST_DISKFULL) fz_state |= FZ_FULL; if (fx_corrupt) fz_state |= FZ_OFF; return 0; }
     return h;
@@ -446,21 +512,14 @@ static __attribute__((unused)) void *fz_wbegin(const char *leaf, u32 est, u32 *w
  * bytes = the file size. Closes h. 1 = the cache file is in place. */
 static __attribute__((unused)) u32 fz_wend(void *h, const char *leaf, u32 ok, u32 bytes)
 {
-    u32 k, i;
+    u32 k;
     if (!ok && fx_last == ST_DISKFULL) fz_state |= FZ_FULL;
     if (ok) ok = fx_flush(h);
     if (ok) { k = fz_dirp(leaf); ok = fx_rename(h, fx_pb, k, 1) >= 0; }
     if (!ok) { if (fx_last == ST_DISKFULL) fz_state |= FZ_FULL; fx_unlink(h); }
     fx_close(h);
     if (fx_corrupt) fz_state |= FZ_OFF;
-    if (ok) {
-        i = fz_find(leaf);
-        if (i == 0xFFFFFFFFu && fz_n < FZ_NTAB) {
-            i = fz_n++; fz_tab[i].size = 0;
-            for (k = 0; (fz_tab[i].name[k] = leaf[k]) != 0; k++) ;
-        }
-        if (i != 0xFFFFFFFFu) { fz_total = fz_total - fz_tab[i].size + bytes; fz_tab[i].size = bytes; fz_tab[i].stamp = ++fz_clock; }
-    }
+    if (ok) fz_note(leaf, bytes);
     return ok;
 }
 
@@ -535,7 +594,15 @@ u32 fx_ini_save(u8 *buf, u32 len)
     return ok;
 }
 
-/* ====== the crash / debug log ============================================================================================ */
+/* ====== the crash / debug log (dev / playtest builds only: a release build writes no log, D-arch-64) ===================== */
+/* The asm crash filter (70_crash.asm) names its two files by these and calls fx_log_write in EVERY flavour. A release build has empty
+ * names and a fx_log_write that opens nothing: no D: path is in the image, the filter still runs, still returns, still keeps its crumbs. */
+#ifdef FX_DEV
+const char fx_crash_path[] = "\\??\\D:\\crash.log", fx_debug_path[] = "\\??\\D:\\debug.log";
+#else
+const char fx_crash_path[1], fx_debug_path[1];
+#endif
+#ifdef FX_DEV
 /* crash.log and debug.log share the in-place history: four 16 KB slots, a 64-byte
  * marker per slot and a newest-slot header in slot 0's last 64 bytes. No truncation or
  * allocation after preallocation. Commit order: INCOMPLETE, body, flush, OK, flush, header,
@@ -571,8 +638,15 @@ static u32 fx_slot_write(void *h, u32 slot, u8 *buf, u32 len, u32 size, u32 seq,
     }
     return ok;
 }
+#endif
 u32 fx_log_write(const char *path, u8 *buf, u32 len, u32 size, u32 eip)
 {
+#ifndef FX_DEV
+    static volatile const char hm;                       /* (keeps the compiler's numbering of the file-local statics after this one, `pm0.7` in tests/integ_dead_baseline.txt, as it was: a baseline only shrinks) */
+    (void)path; (void)buf; (void)len; (void)size; (void)eip;
+    return hm;
+}
+#else
     void *h; u32 i, k, v, ok, dbg = (u8)(path[7] | 0x20u) == 'd', slot = 0, seq = 1, best = 0, have = 0, miss = 0, at[2];
     if (fx_busy) { fx_logskip++; return 2; }
     if (len > size - 128u) len = size - 128u;   /* both logs reserve the last 64 bytes of slot 0 for the header */
@@ -608,4 +682,5 @@ u32 fx_log_write(const char *path, u8 *buf, u32 len, u32 size, u32 eip)
     if (ok) fx_logs++; else fx_logfail++;
     return ok;
 }
+#endif
 #pragma GCC pop_options
