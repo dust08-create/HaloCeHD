@@ -202,5 +202,98 @@ class BenchReport(unittest.TestCase):
         self.assertIn('stock vs measure', m.report(self.log(1, stock) + self.log(2, meas)))
 
 
+    def report_mod(self):
+        import importlib.util
+        sp = importlib.util.spec_from_file_location('dkb_report', os.path.join(ROOT, 'tools', 'measure', 'dkb_report.py'))
+        m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m); return m
+
+    FULL = [(32, 8 << 20, 2359296, 0, 0, 700000, 650000, 32), (64, 64 * 4096, 64 * 53662, 0, 0, 1000000, 900000, 64), (64, 64 * 512, 64 * 100, 0, 0, 1, 1, 64),
+            (64, 16 << 20, 8 << 20, 0, 0, 1, 1, 64), (256, 1 << 20, 1000, 0, 0, 1, 1, 256), (64, 64 * 4096, 1000, 0, 0, 1, 1, 64)]
+
+    def log_state(self, mode, rows, state):
+        import struct
+        c = struct.pack('<8I', 0x444B0003, state, 6, 0, 0, 0, mode, 5120).hex()
+        r = b''.join(struct.pack('<8I', *x) for x in rows).hex()
+        return '>> peek dkb_c 32\n{"sym": "dkb_c",\n "hex": "%s"}\n>> peek dkb_r 192\n{"sym": "dkb_r",\n "hex": "%s"}\n' % (c, r)
+
+    def test_a_partial_run_is_marked_and_never_judged(self):
+        """#283 (#274 review low): an aborted run (state 3), one ended by a mode change (state 4), one peeked mid-run (state 1) or a test short of its ops"""
+        m = self.report_mod(); z = (0,) * 8
+        cut = list(self.FULL[:3]) + [z] * 3                                     # the first three tests done, the write tests never ran
+        for state in (1, 3, 4):
+            txt = m.report(self.log_state(1, cut, state))
+            self.assertIn('PARTIAL RUN', txt); self.assertIn(m.STATES[state], txt)
+        self.assertNotIn('PARTIAL', m.report(self.log_state(1, self.FULL, 2)))
+        short = [(16,) + self.FULL[0][1:]] + list(self.FULL[1:])               # state 2 but test 0 stopped at 16 of 32 ops
+        self.assertIn('PARTIAL RUN', m.report(self.log_state(1, short, 2)))
+        self.assertEqual(m.judge(1, dict(us_op=15900.0, ops=64), complete=False), 'PARTIAL')
+        self.assertEqual(m.judge(1, dict(us_op=15900.0, ops=10)), 'PARTIAL')
+        both = m.report(self.log_state(1, cut, 4) + self.log_state(2, self.FULL, 2))
+        self.assertIn('target PARTIAL', both); self.assertNotIn('target FAIL', both)
+
+    def test_a_complete_run_is_not_replaced_by_a_later_partial_peek(self):
+        m = self.report_mod(); z = (0,) * 8
+        txt = m.report(self.log_state(1, self.FULL, 2) + self.log_state(1, list(self.FULL[:2]) + [z] * 4, 1))
+        self.assertNotIn('PARTIAL', txt)
+
+    def test_extra_requests_beyond_the_tests_own_ops_are_shown(self):
+        """#283: hardware 12-02 (job 283-b): the 256 KiB write test of 64 ops met 225 requests (the file system's metadata), the read tests none or one"""
+        m = self.report_mod(); rows = list(self.FULL); rows[3] = (64, 16 << 20, 8 << 20, 0, 0, 1, 1, 225)
+        txt = m.report(self.log_state(1, rows, 2)); lines = {l.split('  ')[0]: l for l in txt.splitlines()}
+        self.assertIn('extra', txt)
+        self.assertTrue(lines['seq write 256K'].rstrip().endswith('161'), lines['seq write 256K'])
+        self.assertTrue(lines['seq read 256K'].rstrip().endswith('0'), lines['seq read 256K'])
+
+    def test_the_profile_line_of_the_job_log_is_shown(self):
+        m = self.report_mod()
+        self.assertIn('hw_profile: not recorded', m.report(self.log_state(1, self.FULL, 2)))
+        line = 'profile {"after": {"disk_slow": 1, "g_slow_pm": 1910}, "hw_profile": "stock", "in_force": true}\n'
+        self.assertIn('hw_profile: stock (disk_slow 1, g_slow_pm 1910, in force True)', m.report(line + self.log_state(1, self.FULL, 2)))
+
+
+STALE_DRIVER = r'''
+#include <stdio.h>
+typedef unsigned int u32;
+#include "dev/disk_model.h"
+int main(void)
+{
+    u32 g0, g, m0, m;
+    while (scanf("%u %u %u %u", &g0, &g, &m0, &m) == 4) printf("%u\n", dkb_stale(g0, g, m0, m));
+    return 0;
+}
+'''
+
+
+class BenchGuard(unittest.TestCase):
+    """#283 (#274 review low): the bench ends as aborted when the disk mode changes during a run. The decision is `dkb_stale` in the product header, compiled as it
+    is; dk_set_mode counts every carried-out request in dk_gen (even a request for the same mode: it clears the statistics), dkb_tick compares at every op."""
+    def test_a_request_a_mode_change_or_a_hook_failure_makes_the_run_stale(self):
+        cc = shutil.which('gcc')
+        if not cc: self.skipTest('no gcc')
+        d = tempfile.mkdtemp()
+        try:
+            c, exe = os.path.join(d, 's.c'), os.path.join(d, 's')
+            with open(c, 'w') as fh: fh.write(STALE_DRIVER)
+            r = subprocess.run([cc, '-O2', '-std=gnu11', '-Wall', '-Werror', '-Wno-unused-function', '-I', os.path.join(ROOT, 'src'), c, '-o', exe], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            cases = [((5, 5, 1, 1), 0),      # nothing happened
+                     ((5, 6, 1, 2), 1),      # stock -> measure requested and carried out
+                     ((5, 6, 1, 1), 1),      # the same mode requested again (statistics cleared)
+                     ((5, 5, 1, 0), 1),      # dk_fail / dk_watch took the hook out (no request)
+                     ((5, 5, 0, 0), 0),      # an off-mode bench with nothing happening
+                     ((5, 7, 0, 0), 1)]      # off, then two requests that ended in off again
+            p = subprocess.run([exe], input='\n'.join(' '.join(map(str, c)) for c, _ in cases) + '\n', capture_output=True, text=True)
+            self.assertEqual([int(x) for x in p.stdout.split()], [w for _, w in cases])
+        finally: shutil.rmtree(d, ignore_errors=True)
+
+    def test_the_bench_and_the_reboot_path_use_it(self):
+        """the wiring is kernel code (proven on hardware); this only pins that the three places named in #283 still exist"""
+        with open(os.path.join(ROOT, 'src', 'dev', 'disk_sim.c'), encoding='utf-8') as fh: src = fh.read()
+        self.assertIn('dk_gen++', src)
+        self.assertIn('dkb_stale(dkb_gen0, dk_gen, dkb_mode0, dk_mode)', src)
+        stop = src[src.index('void dk_stop(void)'):]
+        self.assertIn('dkb_end(3u)', stop[:stop.index('dk_quit = 1')])
+
+
 if __name__ == '__main__':
     unittest.main()

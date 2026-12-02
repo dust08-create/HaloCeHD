@@ -284,6 +284,7 @@ dk_set_mode	dk_restore
 dk_set_mode	fr_lock
 dk_set_mode	fr_unlock
 dk_stop	dk_restore
+dk_stop	dkb_end
 dk_stop	kx_export
 dk_sys	dk_fail
 dk_sys	dk_us
@@ -306,6 +307,7 @@ dkb_end	kx_export
 dkb_open	kx_export
 dkb_tick	dkb_end
 dkb_tick	dkb_open
+dkb_tick	dkb_stale
 dkb_tick	kx_export
 dm_request	dm_svc
 dm_svc	dm_seek
