@@ -401,7 +401,7 @@ cv0_pt_e	func	src/dev/cv0.c	271	-
 cv_frame_reset	func	src/dev/cv0.c	305	-
 cv_clear	func	src/dev/cv0.c	311	-
 cv0_frame	func	src/dev/cv0.c	318	occ_publish (frame end, before occ_st is cleared)
-ds_probe	func	src/dev/disk_sim.c	32	-
+ds_probe	func	src/dev/disk_sim.c	34	-
 ea_dd	func	src/dev/ea_skin.c	43	the object sphere (ctx +0xAC) of a biped's own part: squared distance to the camera, else -1
 ea_far	func	src/dev/ea_skin.c	54	-
 ea_sel	func	src/dev/ea_skin.c	57	occ_scen_part (part_wrap's capture path, before the GEAA record): 1 = wrap this part; 2 = also skip its GEAA record

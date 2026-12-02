@@ -1239,8 +1239,8 @@ disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk sim
 - Exported data (source candidates): `ds_done`, `ds_drv`, `ds_dv`, `ds_r`, `ds_req`, `ds_same`, `ds_tdelta`, `ds_tfreq`, `ds_ty`
 - Calls modules: `src/dev/telem.c`, `src/helpers.h`
 - Called by modules: `src/dev/telem.c`
-- Reads (candidate): `ds_done`, `ds_r`, `ds_tmr`, `i`, `k`, `nm`, `struct`
-- Writes (candidate, includes pointer arguments): `ds_done`, `ds_drv`, `ds_dv`, `ds_r`, `ds_req`, `ds_same`, `ds_tdelta`, `ds_tfreq`, `ds_tmr`, `ds_ty`, `i`, `k`, `nm`
+- Reads (candidate): `ds_done`, `ds_nm`, `ds_r`, `ds_tmr`, `i`, `k`, `struct`
+- Writes (candidate, includes pointer arguments): `ds_done`, `ds_drv`, `ds_dv`, `ds_r`, `ds_req`, `ds_same`, `ds_tdelta`, `ds_tfreq`, `ds_tmr`, `ds_ty`, `i`, `k`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed

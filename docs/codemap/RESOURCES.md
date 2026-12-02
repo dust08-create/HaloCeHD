@@ -2548,36 +2548,36 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 
 ## src/dev/disk_sim.c
 
-- **nm** — array;
-  - Allocation / declaration / doc: `src/dev/disk_sim.c:34`; owner: `src/dev/disk_sim.c`; size/formula: `(3) * sizeof(const char*const)`
-  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/disk_sim.c:32 ds_probe`
-  - Writers (candidate): `src/dev/disk_sim.c:32 ds_probe`
 - **ds_r** — array;
   - Allocation / declaration / doc: `src/dev/disk_sim.c:28`; owner: `src/dev/disk_sim.c`; size/formula: `(3) * (6) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/disk_sim.c:32 ds_probe`
-  - Writers (candidate): `src/dev/disk_sim.c:32 ds_probe`
+  - Readers (candidate): `src/dev/disk_sim.c:34 ds_probe`
+  - Writers (candidate): `src/dev/disk_sim.c:34 ds_probe`
 - **ds_dv** — array;
   - Allocation / declaration / doc: `src/dev/disk_sim.c:28`; owner: `src/dev/disk_sim.c`; size/formula: `(3) * (8) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
-  - Writers (candidate): `src/dev/disk_sim.c:32 ds_probe`
+  - Writers (candidate): `src/dev/disk_sim.c:34 ds_probe`
 - **ds_drv** — array;
   - Allocation / declaration / doc: `src/dev/disk_sim.c:28`; owner: `src/dev/disk_sim.c`; size/formula: `(3) * (12) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
-  - Writers (candidate): `src/dev/disk_sim.c:32 ds_probe`
+  - Writers (candidate): `src/dev/disk_sim.c:34 ds_probe`
 - **ds_tdelta** — array;
   - Allocation / declaration / doc: `src/dev/disk_sim.c:29`; owner: `src/dev/disk_sim.c`; size/formula: `(DS_TN) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
-  - Writers (candidate): `src/dev/disk_sim.c:32 ds_probe`
+  - Writers (candidate): `src/dev/disk_sim.c:34 ds_probe`
 - **ds_tmr** — array;
   - Allocation / declaration / doc: `src/dev/disk_sim.c:30`; owner: `src/dev/disk_sim.c`; size/formula: `(10) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/disk_sim.c:32 ds_probe`
-  - Writers (candidate): `src/dev/disk_sim.c:32 ds_probe`
+  - Readers (candidate): `src/dev/disk_sim.c:34 ds_probe`
+  - Writers (candidate): `src/dev/disk_sim.c:34 ds_probe`
+- **ds_nm** — array;
+  - Allocation / declaration / doc: `src/dev/disk_sim.c:32`; owner: `src/dev/disk_sim.c`; size/formula: `(3) * sizeof(const char*const)`
+  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/disk_sim.c:34 ds_probe`
+  - Writers (candidate): none observed
 
 ## src/dev/ea_skin.c
 

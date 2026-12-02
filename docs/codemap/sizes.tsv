@@ -1,12 +1,12 @@
 build	symbol	start	bytes	file	module
-meta	source_sha256			d8f821e0835b12e2b0718b962a1cb6dd14ea64430a748adc26d0cd6e4fde396f	
+meta	source_sha256			408e168175a8c57e9e701326af8a4bc8b656f3478ab101e21ebfa7c161fda2fc	
 release	@used		447392		
 release	@capacity		450560		
 release	@asm		96444		
 release	@offset		96512		
 release	@c		350880		
-release	@tag			cme464fe3r	
-release	@commit			e464fe3c6e1ebaf7053aa77071f3d4b59d382914	
+release	@tag			cm1cb167er	
+release	@commit			1cb167efa8d05f474a6492550ab2691f15344de6	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -3936,8 +3936,8 @@ playtest	@capacity		487424
 playtest	@asm		103612		
 playtest	@offset		106496		
 playtest	@c		378432		
-playtest	@tag			cme464fe3p	
-playtest	@commit			e464fe3c6e1ebaf7053aa77071f3d4b59d382914	
+playtest	@tag			cm1cb167ep	
+playtest	@commit			1cb167efa8d05f474a6492550ab2691f15344de6	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5078	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B5124	45	src/asm/10_core_hooks.asm	build
@@ -8205,8 +8205,8 @@ telem	@capacity		741376
 telem	@asm		115972		
 telem	@offset		118784		
 telem	@c		621552		
-telem	@tag			cme464fe3	
-telem	@commit			e464fe3c6e1ebaf7053aa77071f3d4b59d382914	
+telem	@tag			cm1cb167e	
+telem	@commit			1cb167efa8d05f474a6492550ab2691f15344de6	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -11599,19 +11599,18 @@ telem	rngc.9	0x0042B820	64		unattributed
 telem	rngk.10	0x0042B860	64		unattributed
 telem	gof.13	0x0042B8A0	8		unattributed
 telem	pos.14	0x0042B8A8	8		unattributed
-telem	nm.16	0x0042B8B0	12		unattributed
-telem	ff.17	0x0042B8BC	12		unattributed
-telem	gr.18	0x0042B8C8	16		unattributed
-telem	fl.21	0x0042B8D8	12		unattributed
-telem	hm.22	0x0042B8E4	28		unattributed
-telem	cx.24	0x0042B900	4		unattributed
-telem	cy.25	0x0042B904	4		unattributed
-telem	ff.26	0x0042B908	12		unattributed
-telem	gr.27	0x0042B914	12		unattributed
-telem	pm0.28	0x0042B920	32		unattributed
-telem	nm.30	0x0042B940	24		unattributed
-telem	k8000.31	0x0042B958	8		unattributed
-telem	kx.32	0x0042B960	32		unattributed
+telem	ff.16	0x0042B8B0	12		unattributed
+telem	gr.17	0x0042B8BC	16		unattributed
+telem	fl.20	0x0042B8CC	12		unattributed
+telem	hm.21	0x0042B8D8	28		unattributed
+telem	cx.23	0x0042B8F4	4		unattributed
+telem	cy.24	0x0042B8F8	4		unattributed
+telem	ff.25	0x0042B8FC	12		unattributed
+telem	gr.26	0x0042B908	24		unattributed
+telem	pm0.27	0x0042B920	32		unattributed
+telem	nm.29	0x0042B940	24		unattributed
+telem	k8000.30	0x0042B958	8		unattributed
+telem	kx.31	0x0042B960	32		unattributed
 telem	t163_cn	0x0042B980	192	src/dev/trap163.c	crash
 telem	t163_kn	0x0042BA40	20	src/dev/trap163.c	crash
 telem	hy_dummy	0x0042BA54	8	src/dev/occ_hyb.c	culler
@@ -11638,12 +11637,13 @@ telem	se_vs_h1	0x0042C600	864	src/seam_tab.h	geaa
 telem	se_vs_h2	0x0042C960	896	src/seam_tab.h	geaa
 telem	se_vs_lvs	0x0042CCE0	544	src/seam_tab.h	geaa
 telem	se_vs_lvr	0x0042CF00	260	src/seam_tab.h	geaa
-telem	kbc_phys	0x0042D004	16	src/dev/telem.c	dev
-telem	bg_good	0x0042D014	16	src/dev/hang.c	crash
-telem	bg_path	0x0042D024	20	src/dev/hang.c	crash
-telem	fx_debug_path	0x0042D038	20	src/fsx.c	filesystem
-telem	fx_crash_path	0x0042D04C	20	src/fsx.c	filesystem
-telem	fx_ini_path	0x0042D060	32	src/fsx.c	filesystem
+telem	ds_nm	0x0042D004	12	src/dev/disk_sim.c	dev
+telem	kbc_phys	0x0042D010	16	src/dev/telem.c	dev
+telem	bg_good	0x0042D020	16	src/dev/hang.c	crash
+telem	bg_path	0x0042D030	20	src/dev/hang.c	crash
+telem	fx_debug_path	0x0042D044	20	src/fsx.c	filesystem
+telem	fx_crash_path	0x0042D058	20	src/fsx.c	filesystem
+telem	fx_ini_path	0x0042D06C	20	src/fsx.c	filesystem
 telem	fz_slots	0x0042D080	48		unattributed
 telem	fz_dir	0x0042D0B0	20	src/fsx.c	filesystem
 telem	fz_home	0x0042D0C4	12	src/fsx.c	filesystem
@@ -11669,7 +11669,7 @@ telem	bh_k7fff	0x0042D3E8	8	src/occ_raster.c	culler
 telem	bh_rmask	0x0042D3F0	128	src/occ_raster.c	culler
 telem	bh_lmask	0x0042D470	992	src/occ_raster.c	culler
 telem	pj_box_edges	0x0042D850	48	src/hal/proj.c	hal
-telem	lnk.23	0x0042D880	8		unattributed
+telem	lnk.22	0x0042D880	8		unattributed
 telem	m64_probe	0x0042D888	4	src/dev/mem64.c	memory
 telem	m64_kb	0x0042D88C	4	src/dev/mem64.c	memory
 telem	t163_logmax	0x0042D890	4	src/dev/trap163.c	crash
@@ -12652,11 +12652,11 @@ telem	prev.3	0x0043BCC0	8		unattributed
 telem	f1.11	0x0043BCC8	4		unattributed
 telem	f0.12	0x0043BCCC	4		unattributed
 telem	hold.15	0x0043BCD0	4		unattributed
-telem	buf.19	0x0043BCD4	4		unattributed
-telem	pbuf.20	0x0043BCD8	8		unattributed
-telem	dbuf.29	0x0043BCE0	1024		unattributed
-telem	busy.33	0x0043C0E0	4		unattributed
-telem	prev.34	0x0043C0E4	4		unattributed
+telem	buf.18	0x0043BCD4	4		unattributed
+telem	pbuf.19	0x0043BCD8	8		unattributed
+telem	dbuf.28	0x0043BCE0	1024		unattributed
+telem	busy.32	0x0043C0E0	4		unattributed
+telem	prev.33	0x0043C0E4	4		unattributed
 telem	m64_hooked	0x0043C0E8	24	src/dev/mem64.c	memory
 telem	m64_vr_com	0x0043C100	768	src/dev/mem64.c	memory
 telem	m64_vr_size	0x0043C400	768	src/dev/mem64.c	memory
@@ -13471,8 +13471,8 @@ study	@capacity		749568
 study	@asm		121896		
 study	@offset		125696		
 study	@c		621552		
-study	@tag			cme464fe3s	
-study	@commit			e464fe3c6e1ebaf7053aa77071f3d4b59d382914	
+study	@tag			cm1cb167es	
+study	@commit			1cb167efa8d05f474a6492550ab2691f15344de6	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -16987,19 +16987,18 @@ study	rngc.9	0x0042D320	64		unattributed
 study	rngk.10	0x0042D360	64		unattributed
 study	gof.13	0x0042D3A0	8		unattributed
 study	pos.14	0x0042D3A8	8		unattributed
-study	nm.16	0x0042D3B0	12		unattributed
-study	ff.17	0x0042D3BC	12		unattributed
-study	gr.18	0x0042D3C8	16		unattributed
-study	fl.21	0x0042D3D8	12		unattributed
-study	hm.22	0x0042D3E4	28		unattributed
-study	cx.24	0x0042D400	4		unattributed
-study	cy.25	0x0042D404	4		unattributed
-study	ff.26	0x0042D408	12		unattributed
-study	gr.27	0x0042D414	12		unattributed
-study	pm0.28	0x0042D420	32		unattributed
-study	nm.30	0x0042D440	24		unattributed
-study	k8000.31	0x0042D458	8		unattributed
-study	kx.32	0x0042D460	32		unattributed
+study	ff.16	0x0042D3B0	12		unattributed
+study	gr.17	0x0042D3BC	16		unattributed
+study	fl.20	0x0042D3CC	12		unattributed
+study	hm.21	0x0042D3D8	28		unattributed
+study	cx.23	0x0042D3F4	4		unattributed
+study	cy.24	0x0042D3F8	4		unattributed
+study	ff.25	0x0042D3FC	12		unattributed
+study	gr.26	0x0042D408	24		unattributed
+study	pm0.27	0x0042D420	32		unattributed
+study	nm.29	0x0042D440	24		unattributed
+study	k8000.30	0x0042D458	8		unattributed
+study	kx.31	0x0042D460	32		unattributed
 study	t163_cn	0x0042D480	192	src/dev/trap163.c	crash
 study	t163_kn	0x0042D540	20	src/dev/trap163.c	crash
 study	hy_dummy	0x0042D554	8	src/dev/occ_hyb.c	culler
@@ -17026,12 +17025,13 @@ study	se_vs_h1	0x0042E100	864	src/seam_tab.h	geaa
 study	se_vs_h2	0x0042E460	896	src/seam_tab.h	geaa
 study	se_vs_lvs	0x0042E7E0	544	src/seam_tab.h	geaa
 study	se_vs_lvr	0x0042EA00	260	src/seam_tab.h	geaa
-study	kbc_phys	0x0042EB04	16	src/dev/telem.c	dev
-study	bg_good	0x0042EB14	16	src/dev/hang.c	crash
-study	bg_path	0x0042EB24	20	src/dev/hang.c	crash
-study	fx_debug_path	0x0042EB38	20	src/fsx.c	filesystem
-study	fx_crash_path	0x0042EB4C	20	src/fsx.c	filesystem
-study	fx_ini_path	0x0042EB60	32	src/fsx.c	filesystem
+study	ds_nm	0x0042EB04	12	src/dev/disk_sim.c	dev
+study	kbc_phys	0x0042EB10	16	src/dev/telem.c	dev
+study	bg_good	0x0042EB20	16	src/dev/hang.c	crash
+study	bg_path	0x0042EB30	20	src/dev/hang.c	crash
+study	fx_debug_path	0x0042EB44	20	src/fsx.c	filesystem
+study	fx_crash_path	0x0042EB58	20	src/fsx.c	filesystem
+study	fx_ini_path	0x0042EB6C	20	src/fsx.c	filesystem
 study	fz_slots	0x0042EB80	48		unattributed
 study	fz_dir	0x0042EBB0	20	src/fsx.c	filesystem
 study	fz_home	0x0042EBC4	12	src/fsx.c	filesystem
@@ -17057,7 +17057,7 @@ study	bh_k7fff	0x0042EEE8	8	src/occ_raster.c	culler
 study	bh_rmask	0x0042EEF0	128	src/occ_raster.c	culler
 study	bh_lmask	0x0042EF70	992	src/occ_raster.c	culler
 study	pj_box_edges	0x0042F350	48	src/hal/proj.c	hal
-study	lnk.23	0x0042F380	8		unattributed
+study	lnk.22	0x0042F380	8		unattributed
 study	m64_probe	0x0042F388	4	src/dev/mem64.c	memory
 study	m64_kb	0x0042F38C	4	src/dev/mem64.c	memory
 study	t163_logmax	0x0042F390	4	src/dev/trap163.c	crash
@@ -18040,11 +18040,11 @@ study	prev.3	0x0043D7C0	8		unattributed
 study	f1.11	0x0043D7C8	4		unattributed
 study	f0.12	0x0043D7CC	4		unattributed
 study	hold.15	0x0043D7D0	4		unattributed
-study	buf.19	0x0043D7D4	4		unattributed
-study	pbuf.20	0x0043D7D8	8		unattributed
-study	dbuf.29	0x0043D7E0	1024		unattributed
-study	busy.33	0x0043DBE0	4		unattributed
-study	prev.34	0x0043DBE4	4		unattributed
+study	buf.18	0x0043D7D4	4		unattributed
+study	pbuf.19	0x0043D7D8	8		unattributed
+study	dbuf.28	0x0043D7E0	1024		unattributed
+study	busy.32	0x0043DBE0	4		unattributed
+study	prev.33	0x0043DBE4	4		unattributed
 study	m64_hooked	0x0043DBE8	24	src/dev/mem64.c	memory
 study	m64_vr_com	0x0043DC00	768	src/dev/mem64.c	memory
 study	m64_vr_size	0x0043DF00	768	src/dev/mem64.c	memory
@@ -18859,8 +18859,8 @@ ptagent	@capacity		688128
 ptagent	@asm		114992		
 ptagent	@offset		118784		
 ptagent	@c		569200		
-ptagent	@tag			cme464fe3pta	
-ptagent	@commit			e464fe3c6e1ebaf7053aa77071f3d4b59d382914	
+ptagent	@tag			cm1cb167epta	
+ptagent	@commit			1cb167efa8d05f474a6492550ab2691f15344de6	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B507D	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5129	45	src/asm/10_core_hooks.asm	build
@@ -22384,17 +22384,16 @@ ptagent	gof.12	0x00426D80	8		unattributed
 ptagent	pos.13	0x00426D88	8		unattributed
 ptagent	old.14	0x00426D90	12		unattributed
 ptagent	k.15	0x00426D9C	12		unattributed
-ptagent	nm.17	0x00426DA8	12		unattributed
-ptagent	fl.20	0x00426DB4	12		unattributed
-ptagent	hm.21	0x00426DC0	28		unattributed
-ptagent	cx.23	0x00426DDC	4		unattributed
-ptagent	cy.24	0x00426DE0	4		unattributed
-ptagent	ff.25	0x00426DE4	12		unattributed
-ptagent	gr.26	0x00426DF0	16		unattributed
-ptagent	pm0.27	0x00426E00	32		unattributed
-ptagent	nm.29	0x00426E20	24		unattributed
-ptagent	k8000.30	0x00426E38	8		unattributed
-ptagent	kx.31	0x00426E40	8		unattributed
+ptagent	fl.19	0x00426DA8	12		unattributed
+ptagent	hm.20	0x00426DB4	28		unattributed
+ptagent	cx.22	0x00426DD0	4		unattributed
+ptagent	cy.23	0x00426DD4	4		unattributed
+ptagent	ff.24	0x00426DD8	12		unattributed
+ptagent	gr.25	0x00426DE4	28		unattributed
+ptagent	pm0.26	0x00426E00	32		unattributed
+ptagent	nm.28	0x00426E20	24		unattributed
+ptagent	k8000.29	0x00426E38	8		unattributed
+ptagent	kx.30	0x00426E40	8		unattributed
 ptagent	pt_diff_names	0x00426E48	24	src/playtest/playtest.c	playtest
 ptagent	pt_lever_names	0x00426E60	32	src/playtest/playtest.c	playtest
 ptagent	hy_dummy	0x00426E80	8	src/dev/occ_hyb.c	culler
@@ -22421,11 +22420,12 @@ ptagent	se_vs_h1	0x00427A20	864	src/seam_tab.h	geaa
 ptagent	se_vs_h2	0x00427D80	896	src/seam_tab.h	geaa
 ptagent	se_vs_lvs	0x00428100	544	src/seam_tab.h	geaa
 ptagent	se_vs_lvr	0x00428320	260	src/seam_tab.h	geaa
-ptagent	bg_good	0x00428424	16	src/dev/hang.c	crash
-ptagent	bg_path	0x00428434	20	src/dev/hang.c	crash
-ptagent	fx_debug_path	0x00428448	20	src/fsx.c	filesystem
-ptagent	fx_crash_path	0x0042845C	20	src/fsx.c	filesystem
-ptagent	fx_ini_path	0x00428470	48	src/fsx.c	filesystem
+ptagent	ds_nm	0x00428424	12	src/dev/disk_sim.c	dev
+ptagent	bg_good	0x00428430	16	src/dev/hang.c	crash
+ptagent	bg_path	0x00428440	20	src/dev/hang.c	crash
+ptagent	fx_debug_path	0x00428454	20	src/fsx.c	filesystem
+ptagent	fx_crash_path	0x00428468	20	src/fsx.c	filesystem
+ptagent	fx_ini_path	0x0042847C	36	src/fsx.c	filesystem
 ptagent	fz_slots	0x004284A0	48		unattributed
 ptagent	fz_dir	0x004284D0	20	src/fsx.c	filesystem
 ptagent	fz_home	0x004284E4	12	src/fsx.c	filesystem
@@ -22451,7 +22451,7 @@ ptagent	bh_k7fff	0x00428808	8	src/occ_raster.c	culler
 ptagent	bh_rmask	0x00428810	128	src/occ_raster.c	culler
 ptagent	bh_lmask	0x00428890	1040	src/occ_raster.c	culler
 ptagent	pj_box_edges	0x00428CA0	32	src/hal/proj.c	hal
-ptagent	lnk.22	0x00428CC0	32		unattributed
+ptagent	lnk.21	0x00428CC0	32		unattributed
 ptagent	bu_ps	0x00428CE0	256	src/dev/burst.c	dev
 ptagent	burst_cfg	0x00428DE0	32	src/dev/burst.c	dev
 ptagent	ea_near	0x00428E00	4	src/dev/ea_skin.c	geaa
@@ -23349,11 +23349,11 @@ ptagent	prev.2	0x00435820	8		unattributed
 ptagent	f1.10	0x00435828	4		unattributed
 ptagent	f0.11	0x0043582C	4		unattributed
 ptagent	hold.16	0x00435830	4		unattributed
-ptagent	buf.18	0x00435834	4		unattributed
-ptagent	pbuf.19	0x00435838	8		unattributed
-ptagent	dbuf.28	0x00435840	1024		unattributed
-ptagent	busy.32	0x00435C40	4		unattributed
-ptagent	prev.33	0x00435C44	4		unattributed
+ptagent	buf.17	0x00435834	4		unattributed
+ptagent	pbuf.18	0x00435838	8		unattributed
+ptagent	dbuf.27	0x00435840	1024		unattributed
+ptagent	busy.31	0x00435C40	4		unattributed
+ptagent	prev.32	0x00435C44	4		unattributed
 ptagent	pt_valid	0x00435C48	4	src/playtest/playtest.c	playtest
 ptagent	pt_end	0x00435C4C	4	src/playtest/playtest.c	playtest
 ptagent	pt_p	0x00435C50	16	src/playtest/playtest.c	playtest
