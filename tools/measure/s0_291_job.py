@@ -150,6 +150,9 @@ def phase(rig, a, scene, sc, pfile, out_dir, rel_dir, log=print):
     res['tsc_per_us'] = pong.get('tsc_per_us'); res['map'] = pong.get('map')
     res['slow_pm'] = rig.u32('g_slow_pm'); res['slow_mode'] = rig.u32('g_slow_mode') & 0xFF if rig.has('g_slow_mode') else None
     rig.pause(); res['ticks_played'] = (rig.tick() - t0) if t0 is not None else None
+    if a.shot:                                                                  # #293: one hardware picture of the paused scene (local only: mod/screenshots, never on GitHub)
+        try: res['shot'] = rig.hw.screenshot(fetch=True)
+        except Exception as e: res['shot'] = {'error': str(e)}
     if not res['tsc_per_us']: res['tsc_per_us'] = rig.u32('gov_tsc_us') if rig.has('gov_tsc_us') else 733
     if nf < 20: raise rig.SC.Fail('only %d rows recorded (rs %s)' % (nf, rs))
     base = rig.u32('s291_buf')
@@ -240,7 +243,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('build', nargs='?'); ap.add_argument('--scenes', default='b30_battle,battle1'); ap.add_argument('--route', default='pan_only')
     ap.add_argument('--warmup', type=float, default=8.0); ap.add_argument('--max-seconds', type=float, default=40.0)
-    ap.add_argument('--max-loads', type=int, default=32); ap.add_argument('--tag'); ap.add_argument('--analyse', metavar='RUN_DIR')
+    ap.add_argument('--max-loads', type=int, default=32); ap.add_argument('--tag'); ap.add_argument('--shot', action='store_true', help='#293: a screenshot of each scene after its rows'); ap.add_argument('--analyse', metavar='RUN_DIR')
     a = ap.parse_args(argv)
     if a.analyse:
         top = json.load(open(os.path.join(a.analyse, 'result.json')))
