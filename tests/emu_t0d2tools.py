@@ -438,6 +438,7 @@ try:
     mm_ = MO.model([mkrun('r540', 1, 33500, 15000, 1500, pred, raster=1500, cad=cad2, period=41000), mkrun('r540', 0, 36000, 19000, 0, None, cad=cad2, period=36700)])['r540_s187_v1']
     check('E2 mismatch: the cadence counter says 2 refreshes (33367) but the period is 41000 (+0.46 refresh): not on the grid, T = max(cpu, gpu) but not below the 2-refresh floor (saving 33500 - 33367 = 133, not 175), flagged', not mm_['inputs']['grid'] and not mm_['inputs']['cadence']['ok'] and
           abs(mm_['scenarios']['measured']['t_on'] - 33500) < 1e-6 and abs(mm_['scenarios']['measured']['saving_us'] - (33500 - 2 * R)) < 1e-6, (mm_['inputs']['grid'], mm_['scenarios']['measured']['t_on']))
+    # (v0 = a historic VSYNC OFF run: the mode is gone, D-arch-77, so no new v0 run exists; the model still reads old ones)
     v0 = MO.model([mkrun('r720', 1, 33500, 15000, 1500, pred, raster=1500, vsync=0, cad=cad2, period=2 * R), mkrun('r720', 0, 36000, 19000, 0, None, vsync=0, cad=cad3, period=3 * R)])['r720_s187_v0']
     fl = MO.model([mkrun('r540', 1, 20000, 15000, 1500, pred, raster=1500, cad=cad2, period=41000), mkrun('r540', 0, 30000, 19000, 0, None, cad=cad2, period=36700)])['r540_s187_v1']['scenarios']['measured']
     check('E2 mismatch cell under VSYNC ON keeps the FRAME RATE 30 floor: T_off = max(30000, 19000) would be 30.0 ms but a 30 fps cap cannot present faster than 2 refreshes = 33367; T_on likewise', abs(fl['t_off'] - 2 * R) < 1e-6 and abs(fl['t_on'] - 2 * R) < 1e-6 and not fl['grid'], (fl['t_off'], fl['t_on']))

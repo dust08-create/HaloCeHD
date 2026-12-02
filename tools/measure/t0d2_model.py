@@ -22,7 +22,7 @@ path removes (S_removable), a late one falls back to the CPU raster and pays lat
   submit / late are STOCK-733 figures: scaled by g_slow_pm / 1870 per cell (a slow-down-off cell runs the native 1.4 GHz clock: x0.535); fh, cpu
   come from the summary already scaled by g_slow_pm. The micro-frame GPU cost is not scaled.
 Frame time under VSYNC ON (cell grid): T = max(min_refresh, ceil(max(cpu, gpu) / refresh)) * refresh (FRAME RATE 30 = at least 2 refreshes); VSYNC OFF
-or a cadence that disagrees with the period: T = max(cpu, gpu). The saving is vs min(T_off, T_on) (the better of the two shipped choices), also vs
+(old runs only: the mode is gone, D-arch-77, no v0 run can be made any more) or a cadence that disagrees with the period: T = max(cpu, gpu). The saving is vs min(T_off, T_on) (the better of the two shipped choices), also vs
 T_on and vs T_off. Policies: never submit (e = 0), always submit, predictor h >= 0..15 ms; the smallest T is chosen (ties -> fewer submits). The
 policy figures (e, pr) are the median over the runs. Prints a table per cell; --json writes every number."""
 import sys, os, json, glob, argparse, math

@@ -476,7 +476,7 @@ for v in (0, 1, 1, 0):
     E.mu.mem_write(S['set_vsync'], bytes([v])); E.call(S['vsync_apply'])
     print('  vsync %d -> dev+0x2B64 %08x  AA flip arg %x  esp ok %s' % (v, E.r32(0x18F800 + 0x2B64), E.r32(0x185544), E.mu.reg_read(UC_X86_REG_ESP) == 0x50F000))
 E.w32(S['g_cur_physH'], 1080); E.mu.mem_write(S['set_vsync'], b'\x00'); E.call(S['vsync_apply'])
-print('  1080 + vsync off -> dev+0x2B64 %08x flip %x (forced on)' % (E.r32(0x18F800 + 0x2B64), E.r32(0x185544)))
+print('  1080 + vsync 0 (ON) -> dev+0x2B64 %08x flip %x (forced on)' % (E.r32(0x18F800 + 0x2B64), E.r32(0x185544)))
 E.w32(S['g_cur_physH'], 720)
 E.mu.mem_write(S['set_vsync'], b'\x01')
 for tb, ms, mode in [(1, 0, 4), (0, 1, 3)]:

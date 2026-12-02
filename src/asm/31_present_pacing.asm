@@ -286,7 +286,7 @@ vsync_apply:
 .w: mov     [D3D_DEV + 0x2B64], eax       ; non-AA swap 0x185580 (0x300/0x304 by this)
     ; the AA/copy Present always takes D3D's 2-front path (patches at
     ; 0x1853C3 / 0x185461: its IMMEDIATE branch copied into the DISPLAYED front
-    ; without rotating -> diagonal tear with vsync off, and switching between
+    ; without rotating -> diagonal tear with an immediate flip, and switching between
     ; the two flip-queue sequences hung the GPU) - only its flip argument
     ; (imm @0x185544) follows the option. Code write -> CR0.WP off.
     cmp     [0x185544], ecx
