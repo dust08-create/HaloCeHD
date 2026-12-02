@@ -154,7 +154,7 @@ def main():
     os.environ.update(HW_OWNER='pm', HW_TOKEN=t, HW_JOB='1'); hw.OWNER, hw.TOKEN = 'pm', t
     rc = 1; armed = False
     try:
-        if not a.no_deploy and cli('ensure_build', a.build): raise RuntimeError('ensure_build failed')
+        if cli('ensure_build', a.build): raise RuntimeError('ensure_build failed')
         if a.stage == 'smoke':
             print('psub_state before', hex(sym32('psub_state')), flush=True)
             if not check_sites(False): raise RuntimeError('stock sites differ before arming: nothing armed')
