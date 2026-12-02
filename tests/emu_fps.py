@@ -173,8 +173,8 @@ for vs in range(3):
 check('cadence state and spin code removed', not any(k.startswith(('g_pace_', 'pace_dev_', 'g_pb_', 'g_unc_ema', 'g_unc_dev')) or k == 'pace_step' for k in S))
 
 print('== #288 / D-arch-77: the mod menu VSYNC list has no OFF (the image data, as shipped)')
-def u16s(a): return bytes(E.mu.mem_read(a, 40)).decode('utf-16le').split('\0')[0]
-def cstr(a): return bytes(E.mu.mem_read(a, 16)).split(b'\0')[0].decode()
+u16s = lambda a: bytes(E.mu.mem_read(a, 40)).decode('utf-16le').split('\0')[0]
+cstr = lambda a: bytes(E.mu.mem_read(a, 16)).split(b'\0')[0].decode()
 NV = E.r32(S['list_vsync'])
 check('list_vsync: 3 entries ON / SOFT / ADAPTIVE', NV == 3 and [u16s(E.r32(S['list_vsync'] + 4 + 4 * q)) for q in range(3)] == ['ON', 'SOFT', 'ADAPTIVE'])
 check('help_vsync: one help line per entry, in step (no h_vs0 "uncapped" line)',

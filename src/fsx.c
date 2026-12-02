@@ -531,9 +531,8 @@ static const char fx_ini_path[] = "\\??\\D:\\halo_hd.ini";
  * digit, d = past the last digit. Values past ADAPTIVE end up past the list: the asm ini_load drops them (the row stays ON). */
 static void fx_ini_vs3(u8 *b, u32 s, u32 j, u32 d)
 {
-    static const u8 old[7] = "vsync_";
     u32 i, v = 0;
-    for (i = 0; i < 6u; i++) if (b[s + i] != old[i]) return;
+    for (i = 0; i < 6u; i++) if (b[s + i] != (u8)"vsync_"[i]) return;
     b[s + 4u] = '3';
     for (i = j; i < d; i++) v = v * 10u + (u32)(b[i] - '0');
     if (v) v--;
