@@ -22,8 +22,8 @@ ELEV_REC = 'psub286e.inp'
 STAIR_REC = 'psub286s.inp'
 # elevator recording: stand 90 ticks, jump at 90 (A), stand, jump at 240, stand (the platform call is fired at the resume)
 ELEV_SEGS = [(0, 90, 0, 0, 0), (90, 93, 0, 0, 255), (93, 240, 0, 0, 0), (240, 243, 0, 0, 255), (243, 390, 0, 0, 0)]
-# stairs recording: stand 30 ticks, walk forward 270 ticks, stand
-STAIR_SEGS = [(0, 30, 0, 0, 0), (30, 300, 0, 32767, 0), (300, 390, 0, 0, 0)]
+# stairs recording: stand 30 ticks, walk forward 120 ticks, stand
+STAIR_SEGS = [(0, 30, 0, 0, 0), (30, 150, 0, 32767, 0), (150, 390, 0, 0, 0)]
 
 
 def sym(s): return hw._resolve(s)[0]
@@ -149,10 +149,50 @@ def a10probe(a, budget_end):
     v = hw.state(True); print('STATE', json.dumps({k: v.get(k) for k in ('screen', 'cutscene', 'input_disabled')}), flush=True)
 
 
+def to_stairs(po=None):
+    """paused game: the player to the foot of the a10e stairs, facing along them, input enabled (players_globals +0x29)"""
+    o = Q.tele(STAIRS_XYZ)
+    c = hw._u32(hw.PCONTROL); hw.poke(c + 0x1C, struct.pack('<2f', STAIRS_YAW, 0.0).hex())
+    pg = hw._u32(hw.PLAYERS_G); hw.poke(pg + 0x29, '00')
+    return o
+
+
+def settled(tag):
+    """resume 2.5 s, pause, return the player's z; (a frozen cutscene player does not fall: z stays at the poke)"""
+    Q._cli('resume'); time.sleep(2.5); Q._cli('pause')
+    p = hw._player(cam=False); print('LOOK %s %s' % (tag, json.dumps({k: p.get(k) for k in ('pos', 'vel', 'parent', 'bsp', 'yaw')})), flush=True)
+    return p
+
+
+def a10run(a, budget_end, out_dir):
+    if Q._cli('to_game', 'map=a10', 'via=pc', 'fresh=true'): raise RuntimeError('to_game a10 failed')
+    time.sleep(2.0); t0 = time.time()
+    Q._cli('resume'); time.sleep(0.5)
+    r = sc_do(1, STAIRS_BSP, wait=30.0)
+    if r['sc_bsp'] != STAIRS_BSP: raise RuntimeError('bsp switch did not land: %s' % r)
+    Q._cli('pause'); to_stairs(); p = settled('stairs shortcut')
+    z = p['pos'][2]
+    if abs(z - STAIRS_XYZ[2]) < 1e-4:                    # frozen: the cryo cutscene still owns the player. Wait for control (the first probe: about 100 s cutscene + the wake-up)
+        print('player frozen at the poke height: waiting for control', flush=True)
+        Q._cli('resume'); print('control after %s s' % Q.wait_control(220), flush=True)
+        if hw._u16(hw.BSP) != STAIRS_BSP: sc_do(1, STAIRS_BSP, wait=30.0)       # the level script may have switched it back
+        Q._cli('pause'); to_stairs(); p = settled('stairs after control')
+    zz = p['pos'][2]
+    print('stairs foot z %.4f (shortcut %s, %.0f s)' % (zz, 'no' if abs(z - STAIRS_XYZ[2]) < 1e-4 else 'yes', time.time() - t0), flush=True)
+    if not (-0.5 < zz < 0.4): raise RuntimeError('not on the stairs foot: z %s' % zz)
+    if Q._cli('scene-save', 'a10_stairs', 'overwrite=true'): raise RuntimeError('scene-save failed')
+    if not P.arm(True): raise RuntimeError('arm failed (psub_state %#x)' % P.sym32('psub_state'))
+    Q.SKIP[0] = True; P.REC_NAME = STAIR_REC
+    try:
+        for mode in a.modes.split(','): P.run_one(a.build, 'a10_stairs', mode, out_dir, budget_end)
+    finally:
+        P.REC_NAME = 'psub264.inp'
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('build'); ap.add_argument('--budget', type=float, default=600.0); ap.add_argument('--restore', default='')
-    ap.add_argument('--only', default='b30probe')
+    ap.add_argument('--only', default='b30probe'); ap.add_argument('--modes', default='stock,splitj')
     a = ap.parse_args(); only = a.only.split(','); start = time.time(); budget_end = start + a.budget
     tok = hw.acquire('pm', task='scall286', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
     print('lease {"token": "%s"}' % t, flush=True)
@@ -162,7 +202,10 @@ def main():
         if Q._cli('--budget', '450', 'ensure_build', a.build):
             if Q._cli('--budget', '450', 'set_good', 't274bpta') or Q._cli('--budget', '450', 'ensure_build', a.build, 'retry=true'): raise RuntimeError('ensure_build failed')
         print('sc_state at start', hex(P.sym32('sc_state')), 'sc_n', P.sym32('sc_n'), flush=True)
-        for nm, fn in (('b30probe', b30probe), ('b30look', b30look), ('a10probe', a10probe)):
+        if any(x.endswith('run') for x in only):
+            if not P.check_sites(False): raise RuntimeError('stock sites differ before arming')
+            Q.upload(P.REC_NAME, P.recording()); Q.upload(STAIR_REC, rec_bytes(STAIR_SEGS, 'psub286 stairs')); Q.upload(ELEV_REC, rec_bytes(ELEV_SEGS, 'psub286 elevator'))
+        for nm, fn in (('b30probe', b30probe), ('b30look', b30look), ('a10probe', a10probe), ('a10run', lambda a, b: a10run(a, b, out_dir))):
             if nm in only and not Q.sect(nm, lambda f=fn: f(a, budget_end)): bad.append(nm)
         rc = 1 if bad else 0
     except Exception as e:
@@ -170,6 +213,10 @@ def main():
     finally:
         try: Q._cli('resume')
         except Exception as e: print('resume failed', e, flush=True)
+        try: P.cmd_poke('psub_cmd', 2); time.sleep(2.5); print('final psub_state', hex(P.sym32('psub_state')), flush=True)
+        except Exception as e: print('disarm failed', e, flush=True)
+        try: Q._cli('poke', 'addr=psub_on', 'hex=00')
+        except Exception as e: print('psub_on reset failed', e, flush=True)
         try: hw.agent('play', 10, on=False)
         except Exception as e: print('play off failed', e, flush=True)
         if a.restore:
