@@ -68,6 +68,7 @@ static struct bg_rec bg_r;
 static char bg_me[BG_ID];
 static const char bg_path[] = "\\??\\D:\\h720boot.flg", bg_good[] = "\\??\\D:\\good.xbe";
 #ifdef TELEM
+void dk_watch(void);
 void telem_hang_rec(u32 beat, u32 idle);      /* #261: every telem-set build records the hang (was FLIGHTREC only) */
 #endif
 static u32 bg_tick(void) { return *(volatile u32 *)kx_export(156); }   /* KeTickCount (ms) */
@@ -220,6 +221,9 @@ void __attribute__((used)) hg_sec(void)
 { DEV_SCOPE();
     u32 b = hg_beat, lim;
     hg_t = bg_tick();
+#ifdef TELEM
+    dk_watch();                                                     /* #258: the slow-disk hook takes itself out when its forwarder stops moving (disk_sim.c) */
+#endif
     if (!hg_limit) return;
     if (b != hg_last) { hg_last = b; hg_idle = 0; return; }
     lim = hg_early_ph ? hg_limit : hg_limit * 12u;                  /* #160: before the first Present it counts from arm time, limit x12 (default 120 s); #192: until the ini's hang_s is adopted, the flat default (HG_BOOT_S) */

@@ -90,13 +90,13 @@ static void ds_probe(void)
  *   wrapper marks the IRP pending (what the handler would do), appends it to a queue of DK_Q = 32 entries (cli region = a spin lock on the single
  *   CPU: a few dozen instructions, no kernel call inside), signals the thread and returns STATUS_PENDING. Queue full: forwarded at once, counted
  *   (qfull). Mode 2 (measure): the model runs, nothing is delayed, the request is forwarded at once. Mode 0: the hook is out.
- * Thread (dk_sys, one system thread, priority 10): waits on an event while the queue is empty, otherwise on a KTIMER armed (due - now - 1 ms) for
+ * Thread (dk_sys, one system thread, default priority, lowered to PASSIVE at start, every wait bounded): waits on an event (100 ms) while the queue is empty, otherwise on a KTIMER armed (due - now - 1 ms) for
  *   the head; the timer fires 0..1 clock tick late, so the head is forwarded when it is due within the 2 ms floor, early by under 2 ms (dm_sleep:
  *   the error is not carried; the next due time comes from the drive clock, not from when the forward happened). The forward calls the original
  *   handler with dk_cur = the IRP, so a re-dispatch of that same IRP from inside it (not expected) passes straight through.
  * Control: ini disk_slow=0|1|2 (off / stock / measure; 60_debug_tools.asm next to cpu_slow, boot only), the poke dk_req = mode + 1 (hw.py poke,
  *   like ds_req), PC command 19 val = mode (telem.c). Any request clears the statistics and the drive clock. The statistics are the structs dk_c
- *   (control: state, err, mode, qpc hz, priority result) and dk_s (counters), dk_dev / dk_devn (calls per device object: Partition1, Partition0, ..),
+ *   (control: state, err, mode, qpc hz, start IRQL before / after, arm state, a stale hook seen at resolve) and dk_s (counters), dk_dev / dk_devn (calls per device object: Partition1, Partition0, ..),
  *   dk_log (the raw fields of the first DK_LOG requests: device, irp, stack location, its first dword, length, offset lo / hi, partition start).
  * Unhook: dk_stop (asm telem_kexec, before the quick reboot that loads another xbe; the kernel and its driver objects survive that reboot) puts
  *   both pointers back, flushes the queue (a forward needs no delay once quit is set) and waits for the thread to end (its code is in the image
@@ -114,13 +114,12 @@ typedef s32 (KS *dk_disp_t)(void *, void *);
 typedef s32 (KS *dk_thr_t)(void **, u32, u32, u32, u32 *, void *, void *, u32, u32, void *);
 typedef s32 (KS *dk_setev_t)(void *, s32, u32);
 typedef void (KS *dk_evinit_t)(void *, u32, u32);
-typedef s32 (KS *dk_prio_t)(void *, s32);
 typedef s32 (KS *dk_delay_t)(u32, u32, s32 *);
 typedef void (KS *dk_term_t)(s32);
 typedef u8 (KS *dk_irql_t)(void);
 
 struct dk_ctl {                         /* dk_c: control, kept across mode requests */
-    u32 ver, state, err, mode, hz, prio, thr_h, loops;
+    u32 ver, state, err, mode, hz, irql0, thr_h, loops, irql1, arm, stale;
 };  /* state: bit 0 driver resolved, 1 hooked, 2 thread up, 3 hz is 3,375,000, 4 quit asked, 5 thread ended; err: step << 16 | status (1 name, 2 driver, 3 hz, 4 event / timer, 5 thread) */
 struct dk_stat {                        /* dk_s: counters, cleared by every mode request */
     u32 n[2], bytes[2], seq[2];         /* requests seen by the wrapper (read, write), bytes, sequential ones */
@@ -131,10 +130,12 @@ struct dk_stat {                        /* dk_s: counters, cleared by every mode
     u32 svc_us, wait_us;                /* model: sum of service times, sum of (due - arrival) */
     u32 added_us;                       /* applied: sum of (forward time - arrival), stock mode */
     u32 bad;                            /* a request with no stack location */
+    u32 trip;                           /* dk_watch took the hook out */
 };
 struct dk_ctl dk_c;
 struct dk_stat dk_s;
-u32 dk_dev[DK_NDEV], dk_devn[DK_NDEV][2], dk_log[DK_LOG][8], dk_logn, dk_req;
+u32 dk_dev[DK_NDEV], dk_devn[DK_NDEV][2], dk_log[DK_LOG][8], dk_logn, dk_req, dk_parts = 3u;
+static u32 dk_arm_t, dk_wd_last, dk_wd_n;
 struct dk_ent { void *dev, *irp; ds_u64 due, t0; };
 static struct dk_ent dk_q[DK_Q];
 static volatile u32 dk_qh, dk_qn, dk_quit;
@@ -200,26 +201,47 @@ static s32 KS dk_wrap(void *dev, void *irp)
     return 0x103;                                            /* STATUS_PENDING */
 }
 
+/* every wait of the thread is bounded (100 ms event, armed time + 50 ms timer): a wait that returns an error is not retried at once (it would spin): the
+ * thread ends and the hook is taken out (dk_fail). Hardening after the 12-01 hard lock (#258, #261): no priority raise, PASSIVE start. */
+static u32 dk_wait(ds_wait_t wt, void *obj, s32 ms)
+{
+    s32 to[2];
+    to[0] = -(ms * 10000); to[1] = -1;
+    return (u32)wt(obj, 0, 0, 0, to);
+}
+static void dk_fail(u32 e);
 static void KS dk_sys(void *start, void *ctx)
 {
-    void *thr; ds_wait_t wt = (ds_wait_t)kx_export(159); ds_tset_t ts = (ds_tset_t)kx_export(149);
+    ds_wait_t wt = (ds_wait_t)kx_export(159); ds_tset_t ts = (ds_tset_t)kx_export(149);
+    u32 irql = ((dk_irql_t)kx_export(103))();
     (void)start; (void)ctx;
-    __asm__ volatile("movl %%fs:0x28, %0" : "=r"(thr));      /* KPCR.CurrentThread, as Halo's thread start-up reads it (0x12B5B) */
-    dk_c.prio = (u32)((dk_prio_t)kx_export(148))(thr, 10);
+    dk_c.irql0 = irql;
+    if (irql) ((void (__attribute__((fastcall)) *)(u32))kx_export(161))(0);       /* KfLowerIrql(PASSIVE_LEVEL): what the kernel's own thread start-up does; Halo's XAPI start-up never lowers it itself */
+    dk_c.irql1 = ((dk_irql_t)kx_export(103))();
+    if (dk_c.irql1) { dk_fail(0x60000u | dk_c.irql1); goto out; }
     for (;;) {
-        void *dev = 0, *irp = 0; ds_u64 due = 0, t0 = 0, n; u32 f, have, sl;
+        void *dev = 0, *irp = 0; ds_u64 due = 0, t0 = 0, n; u32 f, have, sl, r;
         dk_c.loops++;
         f = fr_lock(); have = dk_qn;
         if (have) { struct dk_ent *e = &dk_q[dk_qh]; dev = e->dev; irp = e->irp; due = e->due; t0 = e->t0; }
         fr_unlock(f);
-        if (!have) { if (dk_quit) break; wt(dk_ev, 0, 0, 0, 0); continue; }
+        if (!have) {
+            if (dk_quit) break;
+            r = dk_wait(wt, dk_ev, 100);                      /* idle: wakes on the event or every 100 ms (the heartbeat dk_watch looks at) */
+            if (r != 0 && r != 0x102u) { dk_fail(0x70000u | (r & 0xFFFFu)); break; }
+            continue;
+        }
         n = dk_qc();
         sl = dk_quit ? 0u : dm_sleep(&dk_cfg, due, n);
         if (sl) {
+            u32 ms = (u32)(((ds_u64)sl * 310690u) >> 20) / 1000u + 50u;            /* the armed time (ticks -> ms) + 50 ms */
             s32 rel;
             if (sl > 0x10000000u) sl = 0x10000000u;                 /* (79 s: far past any queue) */
             rel = -(s32)(u32)(((ds_u64)sl * 194181u) >> 16);   /* ticks -> 100 ns units (80 / 27), negative = relative */
-            ts(dk_tm, (u32)rel, -1, 0); wt(dk_tm, 0, 0, 0, 0);
+            ts(dk_tm, (u32)rel, -1, 0);
+            if (ms > 2000u) ms = 2000u;
+            r = dk_wait(wt, dk_tm, (s32)ms);
+            if (r != 0 && r != 0x102u) { dk_fail(0x70000u | (r & 0xFFFFu)); break; }
             continue;
         }
         f = fr_lock(); dk_qh = (dk_qh + 1u) % DK_Q; dk_qn--; fr_unlock(f);
@@ -230,11 +252,15 @@ static void KS dk_sys(void *start, void *ctx)
         ((dk_disp_t)dk_orig[*(u8 *)(*(u32 **)((u8 *)irp + 0x5C)) == 3u])(dev, irp);
         dk_cur = 0;
     }
+out:
     dk_c.state |= 0x20u;
     dk_setev(dk_done, 0, 0);
     ((dk_term_t)kx_export(258))(0);
 }
 
+#define DK_KLO 0x80010000u
+#define DK_KHI 0x80100000u
+#define DK_HDD_RW 0x8002A516u                  /* the HDD READ / WRITE handler of this kernel (read back and disassembled on the console 12-02) */
 static u32 dk_resolve(void)
 {
     struct tl_astr a; void *o = 0, *ty = kx_export(70); u32 *d, k; s32 st;
@@ -247,22 +273,32 @@ static u32 dk_resolve(void)
     ((ds_deref_t)kx_export(250))(o);
     if (!k || !tl_readable(k, 0x20)) { dk_c.err = 0x20000u; return 0; }
     d = (u32 *)k;
-    if (d[5] < 0x80010000u || d[5] > 0x80100000u || d[6] < 0x80010000u || d[6] > 0x80100000u) { dk_c.err = 0x20001u; return 0; }   /* not a kernel handler: already hooked, or not what #254 read */
-    dk_drv = k; dk_orig[0] = d[5]; dk_orig[1] = d[6];
+    dk_drv = k;
+    /* a hook left by an earlier image (the kernel and its driver objects survive a quick reboot; dk_stop puts it back on a planned relaunch, but a crash
+     * path or an older build may not): the pointer is outside the kernel. The handler's address is fixed on this kernel: put it back if the prologue
+     * is the one read back on the console (push ebp; mov ebp,esp; push ecx; push ecx; cmp byte [..],0), else leave the box alone. */
+    if (d[5] < DK_KLO || d[5] > DK_KHI || d[6] < DK_KLO || d[6] > DK_KHI) {
+        const u8 *h = (const u8 *)DK_HDD_RW;
+        dk_c.stale = d[5];
+        if (tl_readable(DK_HDD_RW, 8) && h[0] == 0x55 && h[1] == 0x8B && h[2] == 0xEC && h[3] == 0x51 && h[4] == 0x51 && h[5] == 0x80 && h[6] == 0x3D) { d[5] = DK_HDD_RW; d[6] = DK_HDD_RW; dk_c.state |= 0x80u; }
+        else { dk_c.err = 0x20001u; return 0; }
+    }
+    dk_orig[0] = d[5]; dk_orig[1] = d[6];
     dk_c.state |= 1u;
     return 1;
 }
-static u32 dk_install(void)
+/* parts: bit 0 the dispatch swap, bit 1 the forwarder thread (hardware stages: 1 = hook only, 2 = thread only, 3 = both; stock mode needs both) */
+static u32 dk_install(u32 m)
 {
-    u32 f, *d;
-    if (dk_c.state & 2u) return 1;
+    u32 f, *d, parts = dk_parts;
     if (!(dk_c.state & 1u) && !dk_resolve()) return 0;
+    if (m == 1u && parts != 3u) { dk_c.err = 0x80000u; return 0; }
     if (!(dk_c.state & 8u)) {
         dk_qc = (ds_q_t)kx_export(126);
         if ((u32)((ds_q_t)kx_export(127))() != DM_HZ) { dk_c.err = 0x30000u; return 0; }
         dk_c.hz = DM_HZ; dk_c.state |= 8u;
     }
-    if (!(dk_c.state & 4u)) {
+    if ((parts & 2u) && !(dk_c.state & 4u)) {
         void *h = 0; u32 id = 0; s32 st;
         dk_setev = (dk_setev_t)kx_export(145);
         ((dk_evinit_t)kx_export(108))(dk_ev, 1, 0);          /* SynchronizationEvent: auto-reset */
@@ -274,11 +310,15 @@ static u32 dk_install(void)
         dk_c.thr_h = (u32)h; ((k_close_t)kx_export(187))(h);
         dk_c.state |= 4u;
     }
-    d = (u32 *)dk_drv;
-    f = fr_lock();
-    if (d[5] == dk_orig[0] && d[6] == dk_orig[1]) { d[5] = (u32)dk_wrap; d[6] = (u32)dk_wrap; dk_c.state |= 2u; }
-    fr_unlock(f);
-    return (dk_c.state & 2u) ? 1u : 0u;
+    if (!(dk_c.state & 4u)) dk_setev = (dk_setev_t)kx_export(145);
+    if (parts & 1u) {
+        d = (u32 *)dk_drv;
+        f = fr_lock();
+        if (d[5] == dk_orig[0] && d[6] == dk_orig[1]) { d[5] = (u32)dk_wrap; d[6] = (u32)dk_wrap; dk_c.state |= 2u; }
+        fr_unlock(f);
+        return (dk_c.state & 2u) ? 1u : 0u;
+    }
+    return 1;
 }
 /* the two pointers back (data stores, any context) */
 static void dk_restore(void)
@@ -291,19 +331,20 @@ static void dk_restore(void)
     dk_c.state &= ~2u;
     fr_unlock(f);
 }
+static void dk_fail(u32 e) { dk_c.err = e; dk_mode = 0; dk_restore(); }
 static void dk_set_mode(u32 m)
 {
     u32 f;
     if (m > 2u) return;
-    if (m && !dk_install()) m = 0;
-    f = fr_lock(); dk_mode = 0; dk_clear(); dk_mode = m; dk_c.mode = m; dk_c.ver = 0x444B0001u; fr_unlock(f);
+    if (m && !dk_install(m)) m = 0;
+    f = fr_lock(); dk_mode = 0; dk_clear(); dk_mode = m; dk_c.mode = m; dk_c.ver = 0x444B0002u; fr_unlock(f);
     if (!m) dk_restore();
 }
 /* from the asm telem_kexec (before the quick reboot): hook out, queue flushed, thread ended */
 void dk_stop(void)
 {
     s32 to[2] = { -20000000, -1 }, dl[2] = { -50000, -1 };
-    dk_mode = 0; dk_restore();
+    dk_mode = 0; dk_req = 0; dk_restore();
     if (!(dk_c.state & 4u) || (dk_c.state & 0x20u)) return;
     dk_quit = 1; dk_c.state |= 0x10u;
     if (((dk_irql_t)kx_export(103))() != 0) return;            /* cannot wait above PASSIVE_LEVEL: the thread still drains */
@@ -312,10 +353,33 @@ void dk_stop(void)
     ((ds_wait_t)kx_export(159))(dk_done, 0, 0, 0, to);
     ((dk_delay_t)kx_export(99))(0, 0, dl);                     /* it is past the event; let it reach PsTerminateSystemThread */
 }
-/* once per Present, from telem_net_tick: the mode request (ini at boot, poke dk_req, PC command 19) is carried out on the game thread */
+/* #258 self-disarm, from hg_sec (the clock ISR, once per second, IF = 0, memory only, no kernel call): while the hook is in and the thread is up, the thread's
+ * loop counter must move (it wakes every 100 ms); not moved for DK_WD_S seconds, or the head of the queue overdue by DK_WD_S seconds = the forwarder is dead or
+ * stuck: both pointers back, mode 0. Requests parked in the queue are lost with it, which the main watchdog then turns into a reset like any other stall. */
+#define DK_WD_S 3u
+void dk_watch(void)
+{
+    u32 *d = (u32 *)dk_drv;
+    if (!(dk_c.state & 2u) || !(dk_c.state & 4u) || (dk_c.state & 0x20u)) { dk_wd_last = dk_c.loops; dk_wd_n = 0; return; }
+    if (dk_c.loops != dk_wd_last) { dk_wd_last = dk_c.loops; dk_wd_n = 0; return; }
+    if (++dk_wd_n < DK_WD_S) return;
+    if (d[5] == (u32)dk_wrap) d[5] = dk_orig[0];
+    if (d[6] == (u32)dk_wrap) d[6] = dk_orig[1];
+    dk_c.state = (dk_c.state & ~2u) | 0x100u; dk_c.err = 0x90000u | dk_wd_n; dk_mode = 0; dk_s.trip++;
+}
+/* once per Present, from telem_net_tick: the mode request (ini at boot, poke dk_req, PC command 19) is carried out on the game thread, but only
+ * DK_ARM_S seconds after a map has loaded (the boot guard's own "up" test: Present 600 and pbc_mapgen >= 2), never at boot (arm delay). dk_c.arm: 0 idle, 1 waiting. */
+#define DK_ARM_S 10u
 static void dk_tick(void)
 {
-    u32 r = dk_req;
-    if (r) { dk_req = 0; dk_set_mode(r - 1u); }
+    u32 r = dk_req, now;
+    if (!r) return;
+    if (r == 1u) { dk_req = 0; dk_arm_t = 0; dk_set_mode(0); return; }       /* off: at once */
+    if (telem_presents < 600u || pbc_mapgen < 2u) { dk_arm_t = 0; dk_c.arm = 1; return; }
+    now = *(volatile u32 *)kx_export(156);                                    /* KeTickCount (ms) */
+    if (!dk_arm_t) { dk_arm_t = now | 1u; dk_c.arm = 2; return; }
+    if (now - (dk_arm_t & ~1u) < DK_ARM_S * 1000u) return;
+    dk_req = 0; dk_arm_t = 0; dk_c.arm = 0;
+    dk_set_mode(r - 1u);
 }
 #pragma GCC pop_options
