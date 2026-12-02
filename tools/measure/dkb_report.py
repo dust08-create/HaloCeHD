@@ -69,7 +69,7 @@ def report(text):
         lines.append('%-16s %4s %10s %8s %4s %12s %12s %7s' % ('test', 'ops', 'us/op', 'MB/s', 'err', 'model us/req', 'applied us', 'extra'))
         for i, v in enumerate(r['tests']):
             lines.append('%-16s %4d %10.0f %8.2f %4d %12.0f %12.0f %7d' % (TESTS[i], v['ops'], v['us_op'], v['mbs'], v['err'],
-                         v['svc_us'] / v['nreq'] if v['nreq'] else 0, v['add_us'] / v['nreq'] if v['nreq'] else 0, v['nreq'] - v['ops'] if v['ops'] else 0))
+                         v['svc_us'] / v['nreq'] if v['nreq'] else 0, v['add_us'] / v['nreq'] if v['nreq'] else 0, max(0, v['nreq'] - v['ops']) if v['ops'] >= EXPECT[i] else 0))
         lines.append('')
     if 1 in last and 2 in last:
         lines.append('stock vs measure: added us/op, the model us/req (stock run), the ticket target')

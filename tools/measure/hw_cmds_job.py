@@ -38,23 +38,27 @@ except hw.HwError:
 env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t, HW_JOB='1')                 # task 164: job mode
 rc = 0
 prof = SP.JobProfile(SP.HwConsole(hw), out=lambda m: print(m, flush=True))     # #283: `profile stock|owner|status`; what it changed goes back below
-for c in cmds:
-    print('>>', ' '.join(c), flush=True)
-    if c[0] == 'sleep': time.sleep(float(c[1])); continue
-    if c[0] == 'keep': continue
-    if c[0] == 'profile':
-        hw.OWNER, hw.TOKEN = 'pm', t                                           # (in this process: the peeks and pokes of the profile run under the job's lease)
-        rc = prof.command(c[1:]); print('<< rc', rc, flush=True)
+try:
+    for c in cmds:
+        print('>>', ' '.join(c), flush=True)
+        if c[0] == 'sleep': time.sleep(float(c[1])); continue
+        if c[0] == 'keep': continue
+        if c[0] == 'profile':
+            hw.OWNER, hw.TOKEN = 'pm', t                                           # (in this process: the peeks and pokes of the profile run under the job's lease)
+            rc = prof.command(c[1:]); print('<< rc', rc, flush=True)
+            if rc: break
+            continue
+        if crash_hunt and c[0] == 'ensure_build' and '--require-deployed' not in c: c = c + ['--require-deployed']
+        if c[0] == 'scene-load': c = ['scene-prepare'] + c[1:]
+        rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=hw.DS.win_flags())
+        print('<< rc', rc, flush=True)
         if rc: break
-        continue
-    if crash_hunt and c[0] == 'ensure_build' and '--require-deployed' not in c: c = c + ['--require-deployed']
-    if c[0] == 'scene-load': c = ['scene-prepare'] + c[1:]
-    rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=hw.DS.win_flags())
-    print('<< rc', rc, flush=True)
-    if rc: break
-if prof.found is not None:                                                      # #283: both knobs back, after a failed command too (the console may be down: then it says so and rc stays failed)
-    hw.OWNER, hw.TOKEN = 'pm', t
-    rc = prof.restore_all() or rc
+except Exception as e:                                                         # (an OSError from subprocess.call, a bad sleep argument): the rc stays failed, the restore and the release below still run
+    print('job error', repr(e), flush=True); rc = rc or 1
+finally:
+    if prof.found is not None:                                                      # #283: both knobs back, after a failed command too (the console may be down: then it says so and rc stays failed)
+        hw.OWNER, hw.TOKEN = 'pm', t
+        rc = prof.restore_all() or rc
 if not (cmds and cmds[-1][:1] == ['keep']):                             # release the lease unless the last command is 'keep'
     try: hw.OWNER, hw.TOKEN = 'pm', t; print('release', hw.release('pm', t), flush=True)
     except Exception as e: print('release failed', e, flush=True)

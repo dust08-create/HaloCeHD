@@ -200,6 +200,23 @@ class CmdsJob(unittest.TestCase):
         self.assertEqual((c.mode, c.pm, c.req), (0, 1000, 0))
         self.assertEqual([p for p in c.pokes if p[0] == 'g_slow_pm'], [('g_slow_pm', 1910), ('g_slow_pm', 1000)])
 
+    def test_an_exception_mid_loop_still_restores_and_keeps_a_failed_rc(self):
+        """review LOW: a bad sleep argument (ValueError) or an OSError from subprocess.call skipped restore_all()"""
+        for args, calls in ((['profile', 'stock', ';;', 'sleep', 'abc'], []), (['profile', 'stock', ';;', 'peek', 'dkb_c'], [OSError('no python')])):
+            c = FakeConsole()
+            rc, out = self.run_job(c, args, []) if not calls else self.run_job_exc(c, args, calls[0])
+            self.assertEqual(rc, 1, args); self.assertIn('job error', out); self.assertIn('profile restored {', out)
+            self.assertEqual((c.mode, c.pm, c.req), (0, 1000, 0), args)
+
+    def run_job_exc(self, console, args, exc):
+        import hw
+        def peek(sym, n=4): return {'hex': struct.pack('<%dI' % (n // 4), *console.u32s(sym, n // 4)).hex()}
+        def poke(sym, hx, verify=True, **k): console.poke32(sym, struct.unpack('<I', bytes.fromhex(hx))[0]); return {}
+        buf = io.StringIO()
+        with mock.patch.object(sys, 'argv', [self.JOB] + args), mock.patch.object(hw, 'acquire', return_value={'token': 'tok'}),              mock.patch.object(hw, 'release', return_value={'released': True}), mock.patch.object(hw, 'peek', peek), mock.patch.object(hw, 'poke', poke),              mock.patch.object(subprocess, 'call', side_effect=exc), mock.patch.object(SP, 'POLL_S', 0), mock.patch.dict(os.environ), redirect_stdout(buf):
+            with self.assertRaises(SystemExit) as end: runpy.run_path(self.JOB, run_name='__main__')
+        return end.exception.code, buf.getvalue()
+
     def test_no_profile_command_touches_nothing(self):
         c = FakeConsole(mode=1, pm=1910)
         rc, out = self.run_job(c, ['peek', 'dkb_c'], [0])
