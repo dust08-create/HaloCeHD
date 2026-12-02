@@ -17,6 +17,11 @@ def load(d, tag, scene, mode):
     return info, hist, rows
 
 
+def rel(a, b):
+    """percent change a vs b; nan when b is ~0 (a standing recording has no run or strafe speed)"""
+    return 100 * (a / b - 1) if abs(b) > 1e-4 else float('nan')
+
+
 def q(v, p):
     v = sorted(v)
     return v[min(len(v) - 1, int(p * len(v)))] if v else float('nan')
@@ -56,7 +61,7 @@ def main():
             com = sorted(set(b['mt']) & set(s['mt']))
             dxy = max(((b['mt'][t][1] - s['mt'][t][1]) ** 2 + (b['mt'][t][2] - s['mt'][t][2]) ** 2) ** .5 for t in com)
             print('%-6s vs stock: run %+.2f %%  strafe %+.2f %%  apex run-jump %+.2f %%  stand-jump %+.2f %%  min z %+.4f ; path max xy %.4f max z %.4f over %d ticks' % (
-                m, 100 * (s['run'] / b['run'] - 1), 100 * (s['strafe'] / b['strafe'] - 1), 100 * (s['ap1'] / b['ap1'] - 1), 100 * (s['ap2'] / b['ap2'] - 1),
+                m, rel(s['run'], b['run']), rel(s['strafe'], b['strafe']), rel(s['ap1'], b['ap1']), rel(s['ap2'], b['ap2']),
                 s['zmin'] - b['zmin'], dxy, max(abs(b['mt'][t][3] - s['mt'][t][3]) for t in com), len(com)))
     for m, (info, hist, rows) in res.items():
         k = float(info.get('tsc_per_us') or 733.33)
