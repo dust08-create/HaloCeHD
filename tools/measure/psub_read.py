@@ -26,7 +26,7 @@ def stats(rows):
     t0 = rows[0][0]; mt = {r[0] - t0: r for r in rows}
     sp = [((mt[t][1] - mt[t - 1][1]) ** 2 + (mt[t][2] - mt[t - 1][2]) ** 2) ** .5 for t in range(60, 140) if t in mt and t - 1 in mt]
     sp2 = [((mt[t][1] - mt[t - 1][1]) ** 2 + (mt[t][2] - mt[t - 1][2]) ** 2) ** .5 for t in range(310, 355) if t in mt and t - 1 in mt]
-    z0a = mt.get(149, (0, 0, 0, 0))[3]; z0b = mt.get(240, (0, 0, 0, 0))[3]
+    z0a = mt.get(149, (0, 0, 0, 0))[3]; z0b = mt.get(239, (0, 0, 0, 0))[3]
     return dict(mt=mt, run=sum(sp) / len(sp) if sp else float('nan'), strafe=sum(sp2) / len(sp2) if sp2 else float('nan'),
                 ap1=max((mt[t][3] for t in range(150, 215) if t in mt), default=0) - z0a, ap2=max((mt[t][3] for t in range(240, 300) if t in mt), default=0) - z0b,
                 zmin=min(v[3] for v in mt.values()), ticks=(min(mt), max(mt)))
