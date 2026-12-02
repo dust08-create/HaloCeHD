@@ -357,6 +357,37 @@ class BridgeCleanLease(unittest.TestCase):
         self.assertTrue(hw.lease_status()['free']); self.assertIn('CLEAN_FAILED', (self.ag / 'jobs' / '071-c.log').read_text())
         self.assertTrue(any(l.get('CLEAN_FAILED') for l in (json.loads(x) for x in (self.ag / 'bridge.log').read_text().splitlines())))
 
+    def stale(self, holder, state='failed'):
+        """a lease taken the way hw_cmds_job takes it, inside job `holder` (status running), whose job then ended with `state` and never released"""
+        hw_bridge.write(self.ag / 'jobs' / (holder + '.status.json'), {'id': holder, 'state': 'running'})
+        with mock.patch.dict(os.environ, dict(HW_JOB_ID=holder, HW_JOB_END='%.3f' % (time.time() + 600))):
+            hw._JOBOK.clear(); hw.acquire('pm', 'hwcmds', ttl=600)
+        hw._JOBOK.clear(); hw_bridge.write(self.ag / 'jobs' / (holder + '.status.json'), {'id': holder, 'state': state})
+
+    def test_a_finished_jobs_lease_of_another_ticket_is_released_before_the_next_job_runs(self):
+        """268-a2: failed in 7 s on the lease 274-a left. The bridge releases it (the holder's own clean hand-back) and the job then runs"""
+        self.stale('070-z'); self.assertFalse(hw.lease_status()['free'])
+        s = self.run_job('071-d', 0)
+        self.assertEqual((s['state'], s['rc']), ('done', 0), s); self.assertNotIn('clean_failed', s)
+        log = (self.ag / 'jobs' / '071-d.log').read_text()
+        self.assertIn('lease of the finished job 070-z', log); self.assertIn('job: lease taken', log); self.assertTrue(hw.lease_status()['free'])
+        self.assertTrue(any(l.get('stale_job') == '070-z' for l in (json.loads(x) for x in (self.ag / 'bridge.log').read_text().splitlines())))
+        self.assertEqual((self.agent.sim.screen, self.agent.sim.map), ('title', 'ui'))      # the holder's hand-back rebooted the console clean
+        self.assertTrue((self.ag / 'hw_settle.json').exists())                                  # (case 2) the next job's first telemetry command waits for a live reply
+
+    def test_a_running_holder_or_a_lease_outside_any_job_is_left_alone(self):
+        self.stale('070-z', 'running')
+        s = self.run_job('071-e', 0)                                                           # as before: the job's own acquire is refused
+        self.assertEqual(s['state'], 'failed'); self.assertNotIn('lease of the finished job', (self.ag / 'jobs' / '071-e.log').read_text())
+        self.assertEqual(hw.lease_status()['job'], '070-z')
+
+    def test_a_stale_lease_is_not_released_while_a_command_is_unanswered_and_the_job_does_not_start(self):
+        self.stale('070-z')
+        with mock.patch.object(hw_bridge, 'STALE_WAIT_S', 0.2), mock.patch.object(hw, 'queue', lambda: ['sent: 032102_deploy_net_x (pm)']):
+            s = self.run_job('071-f', 0)
+        self.assertEqual(s['state'], 'failed'); self.assertIn('console commands still unanswered: sent: 032102_deploy_net_x', s['error'])
+        self.assertNotIn('job: lease taken', (self.ag / 'jobs' / '071-f.log').read_text()); self.assertEqual(hw.lease_status()['job'], '070-z')    # untouched
+
 
 class BridgeCleanLeaseBudget(unittest.TestCase):
     """#225 round 3 (B2 / B3): the bridge's release window must pay for the cold reboot. relaunch() refuses up front (_room) when its command + wait
@@ -604,6 +635,44 @@ class ReleaseStale(JobDir):
         self.assertTrue(hw.lease_status()['expired'])
         rc, out = self.cli('release_stale', **self.env('071-b'))
         self.assertEqual((rc, out['ok']), (0, True), out); self.assertTrue(self.free())
+
+
+class ReleaseOrphan(JobDir):
+    """#275 case 3: `hw.py release_orphan HOLDER`, the bridge's release of the lease a FINISHED job of any ticket left behind (268-a2 failed in 7 s on the lease of
+    274-a, whose release_job had found a deploy still in flight). The real CLI against the agent-dir shape above."""
+    env, take, free = ReleaseStale.env, ReleaseStale.take, ReleaseStale.free
+
+    def test_another_tickets_finished_job_is_released(self):
+        self.take('274-a'); self.status('274-a', 'failed')
+        rc, out = self.cli('release_orphan', '274-a', **self.env('268-a'))
+        self.assertEqual((rc, out['ok']), (0, True), out); self.assertTrue(out['result']['released'])
+        self.assertEqual(out['result']['orphan'], {'holder': 'pm', 'job': '274-a', 'ticket': 274, 'released_by_job': '268-a'})
+        self.assertTrue(self.free()); self.assertTrue(any(e['cmd'] == 'release_orphan' for e in hw.log_tail()))
+
+    def test_an_expired_lease_is_released_too(self):
+        self.take('274-a'); self.status('274-a', 'failed'); hw._change(lambda c, now: dict(c, expires=now - 5))
+        rc, out = self.cli('release_orphan', '274-a', **self.env('268-a')); self.assertEqual((rc, out['ok']), (0, True), out); self.assertTrue(self.free())
+
+    def test_nothing_is_released_that_may_still_be_in_use(self):
+        self.take('274-a')
+        for why, args, env, want in (('holder job still running', ('274-a',), self.env('268-a'), 'still runs'),
+                                     ('another job than the holder', ('274-b',), self.env('268-a'), 'records job 274-a, not 274-b'),
+                                     ('naming itself', ('268-a',), self.env('268-a'), 'not another job'),
+                                     ('not in a job', ('274-a',), {}, 'outside a bridge job'), ('a bad id', ('../x',), self.env('268-a'), 'not another job')):
+            self.status('268-a', 'running')
+            if why != 'holder job still running': self.status('274-a', 'failed')
+            else: self.status('274-a', 'running')
+            rc, out = self.cli('release_orphan', *args, **env)
+            self.assertEqual((rc, out['ok'], why), (1, False, why), out); self.assertIn(want, out['error']); self.assertFalse(self.free(), why)
+        self.status('274-a', 'failed')
+        with open(os.path.join(self.d, 'inbox', 'x.json'), 'w') as f: f.write('{}')               # a console command still queued: not while anything touches the console
+        rc, out = self.cli('release_orphan', '274-a', **self.env('268-a'))
+        self.assertEqual((rc, out['sent']), (1, False)); self.assertIn('still has work queued', out['error']); self.assertFalse(self.free())
+
+    def test_a_lease_taken_outside_a_job_is_never_matched(self):
+        hw._JOBOK.clear(); hw.acquire('pm', 'by hand', ttl=600); self.status('274-a', 'failed')
+        rc, out = self.cli('release_orphan', '274-a', **self.env('268-a'))
+        self.assertEqual((rc, out['ok']), (1, False)); self.assertIn('records job None', out['error']); self.assertFalse(self.free())
 
 
 class BridgeRef(unittest.TestCase):
