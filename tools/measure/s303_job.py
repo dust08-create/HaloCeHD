@@ -16,7 +16,12 @@ sys.path.insert(0, os.path.join(MOD, 'tools')); sys.path.insert(0, os.path.join(
 import s0_291_job as S
 import stock_profile as SP
 
-NEED = S.NEED + ('i303_buf',)
+NEED = S.NEED + ('i303_buf', 'i3_en', 'i3_chk', 'ip_hdr_on')
+# variants: pokes per recording. L0 / L1 = laps off (the whole-function scopes only: unperturbed) / on (the stage table); H0 / H1 = the header type test (ip_hdr_on) off / on; C = verify the
+# header type byte against the datum (i3_chk: counts TCHK / TBAD, perturbs the clean time)
+VARIANTS = {'A0': {'i3_en': 0, 'ip_hdr_on': 0, 'i3_chk': 0}, 'A1': {'i3_en': 0, 'ip_hdr_on': 1, 'i3_chk': 0},
+            'S0': {'i3_en': 1, 'ip_hdr_on': 0, 'i3_chk': 0}, 'S1': {'i3_en': 1, 'ip_hdr_on': 1, 'i3_chk': 0}, 'C1': {'i3_en': 0, 'ip_hdr_on': 1, 'i3_chk': 1}}
+DEFAULT_PLAN = 'b30_battle:60:A0,A1,C1;b30_battle:30:A0,A1;b30_elev:60:A0,A1'
 # src/interp.c enums, in order (I3_N stages / I3X_N counts); a row = [present, n x I3_N, cyc x I3_N, L2 lines x I3_N, L1 lines x I3_N, x x I3X_N] u32
 I3 = ['TE', 'TB', 'TS', 'TN', 'TR', 'BP', 'BC', 'BS', 'BK', 'BN', 'BX', 'BH', 'BM', 'BJ', 'BB', 'EC', 'EH', 'ER']
 I3X = ['HASHN', 'BLENDN', 'NODEN', 'SEENN', 'TCHK', 'TBAD']
@@ -59,6 +64,10 @@ def table(name, o):
     L = ['== %s: %d frames, frame p50 %.0f us (gov target %s us), ticks/frame %.2f, alpha p50 %s mean %.0f, objects %.1f nodes %.1f per frame, stock factor %.2f' % (
         name, o['frames'], o['frame_us_p50'], o['gov_tgt'], o['ticks_mean'], o['alpha_p50'], o['alpha_mean'], o['objects_mean'], o['nodes_mean'], o['f'])]
     L.append('   whole-function scopes (stock us/frame mean, calls/frame): ' + '; '.join('%s %.0f us (%.1f)' % (k, o['scope'][k]['stock_us_mean'], o['scope'][k]['calls_mean']) for k in ('IPT', 'IPB', 'IPE')))
+    L.append('   header type check: %.0f slots checked, %.0f differ from the datum +0x64' % (o['x_TCHK'], o['x_TBAD']))
+    if not any(v['laps'] for v in o['stages'].values()): return '
+'.join(L) + '
+'
     L.append('   %-38s %9s %10s %10s %9s %9s %9s' % ('stage (per frame)', 'laps', 'stock us', 'stock p50', 'L2 in', 'L1 in', 'us/lap'))
     for g in 'TBE':
         tot = 0.0
@@ -71,8 +80,9 @@ def table(name, o):
     return '\n'.join(L) + '\n'
 
 
-def phase(rig, a, scene, tgt, pfile, out_dir, rel_dir, log=print):
-    res = {'scene': scene, 'target': tgt}
+def phase(rig, a, scene, tgt, var, pfile, out_dir, rel_dir, log=print):
+    res = {'scene': scene, 'target': tgt, 'variant': var}
+    for sym, v in VARIANTS[var].items(): rig.poke32(sym, v)
     rig.poke('set_fps_sp', '01' if tgt == 60 else '00'); rig.poke('set_fps', '01' if tgt == 60 else '00')
     res['set_fps'] = rig.con.read_raw('set_fps', 1)
     rig.poke32('s291_cmd', 1)
@@ -91,8 +101,8 @@ def phase(rig, a, scene, tgt, pfile, out_dir, rel_dir, log=print):
     rig.pause(); res['ticks_played'] = (rig.tick() - t0) if t0 is not None else None
     if nf < 20: raise rig.SC.Fail('only %d rows recorded (rs %s)' % (nf, rs))
     base = rig.u32('s291_buf'); n = (256 * S.REC + nf * I3_REC) * 4
-    res['dump'] = rig.dump(base, n, rel_dir + '/%s_%d.bin' % (scene, tgt))
-    blob = open(os.path.join(out_dir, '%s_%d.bin' % (scene, tgt)), 'rb').read()
+    res['dump'] = rig.dump(base, n, rel_dir + '/%s_%d_%s.bin' % (scene, tgt, var))
+    blob = open(os.path.join(out_dir, '%s_%d_%s.bin' % (scene, tgt, var)), 'rb').read()
     if len(blob) < n: raise rig.SC.Fail('dump short: %d of %d bytes (%s)' % (len(blob), n, res['dump']))
     return res, blob
 
@@ -110,7 +120,10 @@ def run(rig, a, out_dir, rel_root, log=print):
         orig['g_slow_pm'] = rig.u32('g_slow_pm'); orig['fps'] = rig.con.read_raw('set_fps_sp', 1); top['orig'] = orig
         try: orig['hw_state'] = SP.read_state(SP.RigConsole(rig))
         except SP.ProfileError as e: top['error'] = str(e); return top
-        for scene in [s.strip() for s in a.scenes.split(',') if s.strip()]:
+        plan = {}
+        for ent in a.plan.split(';'):
+            sc_name, tgt_s, vs = ent.split(':'); plan.setdefault(sc_name, []).append((int(tgt_s), vs.split(',')))
+        for scene, runs in plan.items():
             sc = dict(sc_all.get('defaults', {}), **(sc_all['scenes'].get(scene) or {}))
             log('==== %s' % scene)
             try:
@@ -123,24 +136,26 @@ def run(rig, a, out_dir, rel_root, log=print):
             except rig.SC.Down: raise
             except rig.SC.Fail as e:
                 top['phases']['%s_load' % scene] = {'error': str(e)}; log('   %s load failed: %s' % (scene, e)); continue
-            for tgt in [int(t) for t in a.targets.split(',')]:
-                key = '%s_%d' % (scene, tgt)
-                def one(attempt, scene=scene, tgt=tgt):
-                    res, blob = phase(rig, a, scene, tgt, pfile, out_dir, rel_root, log)
-                    o = analyse(res, blob); res['analysis'] = o; res['table'] = table(key, o)
-                    return res
-                try:
-                    top['phases'][key] = one(0); top['tables'][key] = top['phases'][key]['table']; log(top['tables'][key])
-                except rig.SC.Down: raise
-                except rig.SC.Fail as e:
-                    top['phases'][key] = {'error': str(e)}; log('   %s failed: %s' % (key, e))
-                    try: rig.poke32('s291_run', 0); rig.pause()
+            for tgt, vars_ in runs:
+                for var in vars_:
+                    key = '%s_%d_%s' % (scene, tgt, var)
+                    try:
+                        res, blob = phase(rig, a, scene, tgt, var, pfile, out_dir, rel_root, log)
+                        o = analyse(res, blob); res['analysis'] = o; res['table'] = table(key, o)
+                        top['phases'][key] = res; top['tables'][key] = res['table']; log(res['table'])
+                    except rig.SC.Down: raise
+                    except rig.SC.Fail as e:
+                        top['phases'][key] = {'error': str(e)}; log('   %s failed: %s' % (key, e))
+                        try: rig.poke32('s291_run', 0); rig.pause()
+                        except Exception: pass
+                    try: rig.poke32('s291_cmd', 2)
                     except Exception: pass
-                try: rig.poke32('s291_cmd', 2)
-                except Exception: pass
     except rig.SC.Down as e: top['aborted'] = 'console down: %s' % e; log(top['aborted'])
     except rig.SC.Fail as e: top['error'] = str(e); log('setup failed: %s' % e)
     finally:
+        for sym, v in (('i3_en', 1), ('ip_hdr_on', 1), ('i3_chk', 0)):
+            try: rig.poke32(sym, v)
+            except Exception: pass
         top['restore'] = S.restore(rig, orig, log) if orig else {}
         if orig.get('hw_state'):
             try: top['restore']['hw_profile'] = SP.restore(SP.RigConsole(rig), orig['hw_state'])
@@ -150,7 +165,7 @@ def run(rig, a, out_dir, rel_root, log=print):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('build', nargs='?'); ap.add_argument('--scenes', default='b30_battle,b30_elev'); ap.add_argument('--targets', default='60,30'); ap.add_argument('--route', default='pan_only')
+    ap.add_argument('build', nargs='?'); ap.add_argument('--plan', default=DEFAULT_PLAN, help='scene:target:VARIANT,VARIANT;... (variants: %s)' % ','.join(VARIANTS)); ap.add_argument('--route', default='pan_only')
     ap.add_argument('--warmup', type=float, default=8.0); ap.add_argument('--max-seconds', type=float, default=40.0)
     ap.add_argument('--max-loads', type=int, default=32); ap.add_argument('--tag'); ap.add_argument('--analyse', metavar='RUN_DIR')
     a = ap.parse_args(argv)
