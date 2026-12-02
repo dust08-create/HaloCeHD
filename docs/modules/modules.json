@@ -89,7 +89,8 @@
   ],
   "filesystem": [
     "src/fsx.c",
-    "src/shotfs.c"
+    "src/shotfs.c",
+    "src/dev/disk_sim.c"
   ],
   "fx": [
     "src/asm/43_lights.asm",
