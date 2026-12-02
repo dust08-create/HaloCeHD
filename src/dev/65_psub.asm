@@ -3,7 +3,7 @@
 ; ptagent): included from halo720.asm under %ifdef TELEM, nothing here exists in release or playtest.
 ;
 ; psub_call replaces CALL 0x4B9D0 (biped_movement_physics) @0x4CBA4 in 0x4C980 (stdcall(handle, out[2]), ret 8, ESI = the object).
-;   psub_on = 0 (default): the stock call, timed.            psub_on = 1: the PLAYER's biped (obj +0x1C8 != -1) runs A then B
+;   psub_on = 0 (default): the stock call, timed.            psub_on = 1 (2 = + jump rise compensation J - g/4, NOT RUN ON HARDWARE): the PLAYER's biped (obj +0x1C8 != -1) runs A then B
 ;   back to back with the same input, each covering half a tick; everything else (AI bipeds) is always the stock call.
 ; Half-step context (all static classification: re/names.tsv "task 264" rows, ticket #264):
 ;   - psub_phys replaces CALL 0x49600 @0x4C4AB (the only caller): while a half step runs, ctx velocity in (+0x2C..+0x34), control
@@ -205,7 +205,7 @@ psub_phys:
     jne     .jA
     mov     dword [eax + 0x38], 0           ; the jump / step offset only in A
     jmp     .call
-.jA:cmp     byte [psub_on], 2               ; 2 = jump compensation: the half-step Euler rise is J/4 higher than the 30 Hz one
+.jA:cmp     byte [psub_on], 2               ; NOT RUN ON HARDWARE (#264); 2 = jump compensation: the half-step Euler rise is J/4 higher than the 30 Hz one
     jne     .jh                             ; (apex +2.6 % on HW, a3): J' = J - g/4 (g/4 = the half-step gravity bits) when J > 0
     mov     ecx, [eax + 0x38]
     test    ecx, ecx
