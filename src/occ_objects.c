@@ -246,6 +246,7 @@ static u32 part0(const u32 *ctx, const u8 *part);
 u32 occ_part(const u32 *ctx, const u8 *part)
 {
     CV_SCOPE(CV_PART);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
+    S291_SCOPE(S9_CVP);                /* #291 S0 */
     u32 h;
     T0D_EV(11);
     if (!occ_valid || !ctx || !part || !occ_pcache) return 0;
@@ -297,6 +298,7 @@ static u32 part0(const u32 *ctx, const u8 *part)
         }
         if (!k) { occ_st.pbad++; return 0; }
         for (j = 0; j < 3; j++) c[j] = 0.5f * (lo[j] + hi[j]);
+        {   u32 s9t = S291_T0();                          /* #291 S0: the Newton sqrt loop alone (S1's saving) */
         for (q = 0; q < k; q++) {
             float dx = wc[q][0] - c[0], dy = wc[q][1] - c[1], dz = wc[q][2] - c[2], d = dx * dx + dy * dy + dz * dz, x;
             int it;
@@ -305,6 +307,7 @@ static u32 part0(const u32 *ctx, const u8 *part)
             if (d < 1e-6f) x = 0.0f;
             if (x + wr[q] > r) r = x + wr[q];
         }
+        S291_T1(S9_CVSQ, s9t); S291_XADD(S9X_CVSQN, k); }
     }
     /* sanity: inside the object's own bounding sphere (+ slack) */
     oc = (const float *)(ctx + 0xAC / 4);                /* centre +0xAC, radius +0xB8 (ctx+8 */

@@ -1679,6 +1679,17 @@ rt_current	stk_rd32
 rt_dims	stk_off
 rt_dims	stk_rd32
 rt_tsc	rdtsc32
+s291_frame	rdtsc32
+s291_frame	s291_service
+s291_frame	s9_zero
+s291_leave	rdtsc32
+s291_memo	s291_pc
+s291_service	s9_calibrate
+s291_service	s9_patches
+s291_service	s9_store
+s291_service	tl_readable
+s9_calibrate	rdtsc32
+s9_calibrate	s9_zero
 sb_frame	rdtsc32
 sb_frame	sb_bjoin
 sb_obj	rdtsc32
@@ -3140,6 +3151,7 @@ telem_net_tick	gown_frame
 telem_net_tick	kx_export
 telem_net_tick	prof_service
 telem_net_tick	psub_service
+telem_net_tick	s291_frame
 telem_net_tick	sc_service
 telem_net_tick	seam_frame
 telem_net_tick	ss_poll

@@ -15,8 +15,8 @@ Release cave: <span title="19910 bytes">19.4 KB</span> (includes alignment).
 - `createdevice_hook` — createdevice_hook saves stock D3D presentation parameters at CREATEDEVICE_CALL before device creation (src/asm/31_present_pacing.asm:1)
 - `ip_tag` — ip_tag: finds an object’s definition in stock tag table while preparing render interpolation (src/interp.c:74)
 - `nmx_pre` — nmx_pre: checks whether an object’s animation matrices can be reused instead of recalculated for this call (src/tick.c:331)
-- `obi_pre` — obi_pre: checks whether selected object-update work can be reused and prepares comparison data when verification is enabled (src/tick.c:485)
-- `att_pre` — att_pre: decides whether this object needs its attachment update on the current tick according to the workload setting and group priority (src/tick.c:434)
+- `obi_pre` — obi_pre: checks whether selected object-update work can be reused and prepares comparison data when verification is enabled (src/tick.c:505)
+- `att_pre` — att_pre: decides whether this object needs its attachment update on the current tick according to the workload setting and group priority (src/tick.c:454)
 - 56 more supporting routines; request `--card frame --routine NAME` for a contract.
 
 ## Hooks
@@ -64,7 +64,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - `ip_pffix=1` (src/interp.c:61)
 - `ip_lazy_n=90` (src/interp.c:117)
 - `nmx_on=2u` (src/tick.c:23)
-- `obi_on=2u` (src/tick.c:481)
+- `obi_on=2u` (src/tick.c:501)
 
 ## Rules and check status
 
@@ -74,7 +74,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 ## Mechanical flags
 
 - vsync_apply: 129 lines, 22 branches (threshold 120 lines / 20 branches)
-- ip_begin: 108 lines, 36 branches (threshold 120 lines / 20 branches)
+- ip_begin: 122 lines, 44 branches (threshold 120 lines / 20 branches)
 - 22 buffers with unknown size
 - 1 hooks without named containing stock functions
 - 1 rules with no check

@@ -586,6 +586,14 @@ psub_phys_c	func	src/dev/psub.c	178	psub_phys's body while a half step runs: ctx
 ps_patches	func	src/dev/psub.c	196	-
 ps_store	func	src/dev/psub.c	209	-
 psub_service	func	src/dev/psub.c	217	-
+s291_s7e	func	src/dev/s291.c	26	CALL 0x7E530 (ESI = ctx {node array, u16 count at +4}; the callee has no stack arguments): time it (native), count it per call site (the return address), keep e
+s291_s7e_c	func	src/dev/s291.c	46	-
+s9_patches	func	src/dev/s291.c	56	-
+s9_store	func	src/dev/s291.c	61	-
+s9_zero	func	src/dev/s291.c	69	-
+s9_calibrate	func	src/dev/s291.c	77	-
+s291_service	func	src/dev/s291.c	88	-
+s291_frame	func	src/dev/s291.c	113	once per Present, after the service: start / stop / close the row of the frame that just ended
 sc_call	func	src/dev/scall.c	30	fn with ESI = si and, when fl_on, one stack argument fl (the callee pops it: ret 4); returns EAX. pushal / popal keep every register the callee may change.
 sc_service	func	src/dev/scall.c	48	sc_service: telem_net_tick, game thread, once per Present (sc_cmd != 0). Refusals call nothing.
 t0d_k	func	src/dev/t0d.c	175	frustum-only chunks, per kind frustum hidden
@@ -696,13 +704,13 @@ cbsp_call	func	src/dev/telem.c	1339	-
 cbsp_scall	func	src/dev/telem.c	1348	-
 cbsp_rnd	func	src/dev/telem.c	1356	-
 cbsp_selftest	func	src/dev/telem.c	1357	-
-telem_net_tick	func	src/dev/telem.c	1412	-
-telem_frame	func	src/dev/telem.c	1463	per frame, from gov_frame (same arguments)
-telem_window	func	src/dev/telem.c	1524	at a window close, after gov_frame decided (called from the gov_frame wrapper)
-nm_bucket	func	src/dev/telem.c	1548	-
-nm_acc	func	src/dev/telem.c	1564	-
-nm_racc	func	src/dev/telem.c	1570	-
-tu_acc	func	src/dev/telem.c	1578	-
+telem_net_tick	func	src/dev/telem.c	1413	-
+telem_frame	func	src/dev/telem.c	1465	per frame, from gov_frame (same arguments)
+telem_window	func	src/dev/telem.c	1526	at a window close, after gov_frame decided (called from the gov_frame wrapper)
+nm_bucket	func	src/dev/telem.c	1550	-
+nm_acc	func	src/dev/telem.c	1566	-
+nm_racc	func	src/dev/telem.c	1572	-
+tu_acc	func	src/dev/telem.c	1580	-
 t163_wlog	func	src/dev/trap163.c	52	-
 t163_newest	func	src/dev/trap163.c	59	the newest logged write among sites [lo, hi] (and 7, the forced cluster, for the cluster sites): its site, 0 = none
 t163_count	func	src/dev/trap163.c	66	-
@@ -979,31 +987,34 @@ dev_frame	func	src/helpers.h	60	intentional). The burn points already subtract t
 dev_cond_end	func	src/helpers.h	72	-
 gpu_wait_clock	func	src/helpers.h	94	-
 rt_tsc	func	src/helpers.h	99	-
-sse_sqrt	func	src/helpers.h	109	-
-sse_rsqrt	func	src/helpers.h	118	inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites.
-fbits	func	src/helpers.h	125	-
-kx_export	func	src/helpers.h	130	-
-kx_has	func	src/helpers.h	136	-
-str_cat	func	src/helpers.h	137	-
+s291_leave	func	src/helpers.h	123	-
+s291_pc	func	src/helpers.h	134	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
+s291_memo	func	src/helpers.h	138	-
+sse_sqrt	func	src/helpers.h	166	-
+sse_rsqrt	func	src/helpers.h	175	inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites.
+fbits	func	src/helpers.h	182	-
+kx_export	func	src/helpers.h	187	-
+kx_has	func	src/helpers.h	193	-
+str_cat	func	src/helpers.h	194	-
 ip_tag	func	src/interp.c	74	pace6; the real fix is blending before the director / observer, ROADMAP section 2.)
 ip_nodes	func	src/interp.c	82	node matrices / count of a datum (0 = none)
 ip_blendable	func	src/interp.c	98	-
 ip_copy	func	src/interp.c	104	-
 ip_was_seen	func	src/interp.c	125	-
 ip_tick	func	src/interp.c	143	before every game tick
-ip_rsq	func	src/interp.c	183	-
-ip_lerp3n	func	src/interp.c	190	-
-ip_m2q	func	src/interp.c	205	columns X = forward (m[0..2]), Y = left (m[3..5]), Z = up (m[6..8]) -> q = (x, y, z, w)
-ip_q2m	func	src/interp.c	223	-
-ip_node	func	src/interp.c	232	one node: d = blend(p, c); position / scale lerp
-ip_h	func	src/interp.c	251	-
-ip_follow	func	src/interp.c	259	node k follows the blended root: d = B0 * C0^-1 * C (rigid, with the root's scale ratio)
-ip_compute_alpha	func	src/interp.c	287	drawn state is at most half a tick behind the newest).
-ip_cam_get	func	src/interp.c	313	observer cameras: 13 floats = position 3, forward 3, up 3, fov 1 (+3 spare)
-ip_cam_put	func	src/interp.c	321	-
-ip_cams	func	src/interp.c	334	(pace1-3 used a over k ticks: the camera lagged the world on 2-tick frames = rubber band).
-ip_begin	func	src/interp.c	365	-
-ip_end	func	src/interp.c	476	skips it if the object was deleted or its slot recycled while rendering (no write through a stale pointer).
+ip_rsq	func	src/interp.c	184	-
+ip_lerp3n	func	src/interp.c	191	-
+ip_m2q	func	src/interp.c	206	columns X = forward (m[0..2]), Y = left (m[3..5]), Z = up (m[6..8]) -> q = (x, y, z, w)
+ip_q2m	func	src/interp.c	224	-
+ip_node	func	src/interp.c	233	one node: d = blend(p, c); position / scale lerp
+ip_h	func	src/interp.c	252	-
+ip_follow	func	src/interp.c	260	node k follows the blended root: d = B0 * C0^-1 * C (rigid, with the root's scale ratio)
+ip_compute_alpha	func	src/interp.c	288	drawn state is at most half a tick behind the newest).
+ip_cam_get	func	src/interp.c	314	observer cameras: 13 floats = position 3, forward 3, up 3, fov 1 (+3 spare)
+ip_cam_put	func	src/interp.c	322	-
+ip_cams	func	src/interp.c	335	(pace1-3 used a over k ticks: the camera lagged the world on 2-tick frames = rubber band).
+ip_begin	func	src/interp.c	366	-
+ip_end	func	src/interp.c	491	skips it if the object was deleted or its slot recycled while rendering (no write through a stale pointer).
 occ_ov_syms	func	src/occ.c	92	-
 memset	func	src/occ.c	107	-
 memcpy	func	src/occ.c	108	-
@@ -1055,8 +1066,8 @@ occ_obj_sort	func	src/occ_objects.c	107	-
 occ_fx	func	src/occ_objects.c	151	-
 part_info	func	src/occ_objects.c	192	-
 occ_part	func	src/occ_objects.c	246	-
-part0	func	src/occ_objects.c	267	-
-occ_fx_submit	func	src/occ_objects.c	336	a hidden sphere skips it. Entries without a stored sphere (other effects) are not culled.
+part0	func	src/occ_objects.c	268	-
+occ_fx_submit	func	src/occ_objects.c	339	a hidden sphere skips it. Entries without a stored sphere (other effects) are not culled.
 pbj_lin	func	src/occ_pbj.c	49	linear position of a ring VA the CPU has written (this lap or the last one): shared by cv0.c and occ_hyb.c's slots
 pbj_track	func	src/occ_pbj.c	51	-
 pbj_seen	func	src/occ_pbj.c	58	linear position of a ring VA the GPU has reached (it is at most one lap behind the CPU's write pointer); monotonic
@@ -1497,17 +1508,17 @@ sems_group	func	src/seam_skin.c	75	Returns the group count, or 0 when a set has 
 sems_mask	func	src/seam_skin.c	94	the batch node sets are sem_bn, the batch edge starts sem_er, the opposite vertices sem_op (the compact table, seam_model.c)
 sems_build	func	src/seam_skin.c	106	build (first draw; the scratch is one transient allocation)
 sems_projx	func	src/seam_skin.c	258	the axis, the bias class); the memo entry and the outcode as se_projx
-sems_oc	func	src/seam_skin.c	279	-
-sems_det	func	src/seam_skin.c	287	the homogeneous determinant of three clip positions' (x, y, w): its sign is the screen winding of the triangle (all w > 0)
-sems_hs	func	src/seam_skin.c	292	D = -det(rows x, y, w of world_to_clip) |n| (plane side of the camera): a face is front when D x hs > 0, hs = -sign det
-sems_fxm	func	src/seam_skin.c	313	-
-sems_exv	func	src/seam_skin.c	319	ends' w > 0 (implied when both faces have all w > 0)
-sems_exact	func	src/seam_skin.c	326	a face of the edge is not known yet (or a w is not positive): the ends once, the opposite vertex of each unknown face
-sems_marg	func	src/seam_skin.c	345	-
-sems_bsph	func	src/seam_skin.c	353	the bounding sphere of the part's bind positions (once per table, at its first draw): centre of the box, the largest distance
-sems_select	func	src/seam_skin.c	375	an ambiguous face and for the edges kept. The decisions are those of / 061, edge for edge.
-sems_draw	func	src/seam_skin.c	435	one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows)
-sem_fpframe	func	src/seam_skin.c	510	recomputed; the x / y rows must still put the far frustum corners on the NDC corners (only depth may differ), else 0 (FPBAD)
+sems_oc	func	src/seam_skin.c	280	-
+sems_det	func	src/seam_skin.c	288	the homogeneous determinant of three clip positions' (x, y, w): its sign is the screen winding of the triangle (all w > 0)
+sems_hs	func	src/seam_skin.c	293	D = -det(rows x, y, w of world_to_clip) |n| (plane side of the camera): a face is front when D x hs > 0, hs = -sign det
+sems_fxm	func	src/seam_skin.c	314	-
+sems_exv	func	src/seam_skin.c	320	ends' w > 0 (implied when both faces have all w > 0)
+sems_exact	func	src/seam_skin.c	327	a face of the edge is not known yet (or a w is not positive): the ends once, the opposite vertex of each unknown face
+sems_marg	func	src/seam_skin.c	347	-
+sems_bsph	func	src/seam_skin.c	355	the bounding sphere of the part's bind positions (once per table, at its first draw): centre of the box, the largest distance
+sems_select	func	src/seam_skin.c	377	an ambiguous face and for the edges kept. The decisions are those of / 061, edge for edge.
+sems_draw	func	src/seam_skin.c	437	one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows)
+sem_fpframe	func	src/seam_skin.c	516	recomputed; the x / y rows must still put the far frustum corners on the NDC corners (only depth may differ), else 0 (FPBAD)
 shb_tsc	func	src/shd_batch.c	97	-
 shb_x_walk	func	src/shd_batch.c	106	stock calls (calling conventions of the proven rows above; ebx / esi / edi / ebp are kept by the callees)
 shb_x_blur	func	src/shd_batch.c	110	-
@@ -1606,13 +1617,13 @@ tkd_vclass	func	src/tick.c	277	visibility / distance class of handle h's group; 
 tkd_pre	func	src/tick.c	284	1 = this tick's pose update skipped (the stored pose was moved along with the group root)
 tkd_post	func	src/tick.c	312	-
 nmx_pre	func	src/tick.c	331	-
-nmx_post	func	src/tick.c	375	after 0x8DDF0(handle) ran
-aip_pre	func	src/tick.c	400	-
-aip_post	func	src/tick.c	419	-
-att_pre	func	src/tick.c	434	-
-att_post	func	src/tick.c	464	-
-obi_pre	func	src/tick.c	485	-
-obi_post	func	src/tick.c	524	-
+nmx_post	func	src/tick.c	391	after 0x8DDF0(handle) ran
+aip_pre	func	src/tick.c	420	-
+aip_post	func	src/tick.c	439	-
+att_pre	func	src/tick.c	454	-
+att_post	func	src/tick.c	484	-
+obi_pre	func	src/tick.c	505	-
+obi_post	func	src/tick.c	544	-
 check	py	tests/emu_arena.py	26	-
 k_alloc	py	tests/emu_arena.py	40	-
 k_free	py	tests/emu_arena.py	52	-

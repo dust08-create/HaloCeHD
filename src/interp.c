@@ -142,6 +142,7 @@ static int ip_was_seen(const u8 *o, u32 hdr, u32 max)
 /* before every game tick */
 void ip_tick(void)
 {
+    S291_SCOPE(S9_IPT);                                   /* #291 S0 */
     u32 arr = *(const u32 *)0x2FC6AC, hdr, max, i, used = 0;
     ip_ticked = 1;
     ip_nticks++;
@@ -364,6 +365,7 @@ static void ip_cams(float a)
 
 void ip_begin(void)
 {
+    S291_SCOPE(S9_IPB);                                   /* #291 S0 */
     u32 arr = *(const u32 *)0x2FC6AC, hdr, max, i, sv = 0, bn = 0, cmp;
     float a;
     ip_nsv = 0;
@@ -385,6 +387,9 @@ void ip_begin(void)
     ip_unseen = 0;
     a = ip_compute_alpha();
     ip_alpha = a; ip_alpha1000 = (u32)(a * 1000.0f);
+#ifdef TELEM
+    s291_x[S9X_IPALPHA] = ip_alpha1000;                   /* #291 S0 */
+#endif
     ip_cams(a);
     ip_nticks = 0;
     cmp = ip_hvalid && !ip_ticked && ip_hash;             /* no tick since the last render: nodes must not have moved */
@@ -408,6 +413,13 @@ void ip_begin(void)
         if (!o) continue;
         nd = ip_nodes(o, &n);
         if (!nd || n != e->nodes) continue;
+#ifdef TELEM
+        if (s291_on) {                                    /* #291 S0 (A3): objects the render looks at; no graph; 0x8DDF0 did not run for them since the last render */
+            s291_x[S9X_IPVIS]++; s291_x[S9X_IPNODES] += n;
+            if (*(const u32 *)(o + 0x7C) == 0xFFFFFFFFu) s291_x[S9X_IPNG]++;
+            if (!s291_mod[i & 2047u]) { s291_x[S9X_IPST]++; s291_x[S9X_IPSTN] += n; }
+        }
+#endif
         if (ip_hash) {                                    /* per-frame node detection */
             u32 *hs = ip_hash + e->off / IP_NODEF, hit = 0;
             mk = ip_pfm + i * 4;
@@ -430,6 +442,9 @@ void ip_begin(void)
         /* changed at all? (static objects: nothing to do) */
         pn = ip_pool + e->off;
         for (k = 0; k < m; k++) if (pn[k] != nd[k]) break;
+#ifdef TELEM
+        if (s291_on) { s291_x[S9X_IPCMP]++; if (!s291_mod[i & 2047u] && !(k == m && dx == 0.0f && dy == 0.0f && dz == 0.0f)) s291_x[S9X_IPBAD]++; }   /* #291: predicted static but the compare found a change */
+#endif
         if (k == m && dx == 0.0f && dy == 0.0f && dz == 0.0f) continue;
         /* a node that jumped > 4 wu in the tick relative to the centre (pose switch, re-parent) -> the whole
          * object stays current, like a centre teleport (no lerp across the gap, no one-frame tear between nodes) */
@@ -475,6 +490,7 @@ void ip_begin(void)
  * skips it if the object was deleted or its slot recycled while rendering (no write through a stale pointer). */
 void ip_end(void)
 {
+    S291_SCOPE(S9_IPE);                                   /* #291 S0 */
     u32 j, arr = *(const u32 *)0x2FC6AC, hdr = 0, max = 0;
     ip_w_obj = ip_w_nodes = 0;
     if (ip_nsv && arr) { hdr = *(const u32 *)(arr + 0x34); max = *(const u16 *)(arr + 0x20); }
