@@ -10,7 +10,7 @@
           "citations": [
             {
               "file": "src/dev/telem.c",
-              "line": 1455,
+              "line": 1461,
               "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
               "symbol": "telem_frame"
             }
@@ -23,7 +23,7 @@
           "citations": [
             {
               "file": "src/dev/telem.c",
-              "line": 1455,
+              "line": 1461,
               "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
               "symbol": "telem_frame"
             }
@@ -79,13 +79,13 @@
       "citations": [
         {
           "file": "src/dev/telem.c",
-          "line": 1455,
+          "line": 1461,
           "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
           "symbol": "telem_frame"
         },
         {
           "file": "src/dev/telem.c",
-          "line": 1455,
+          "line": 1461,
           "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
           "symbol": "telem_frame"
         },
@@ -112,7 +112,7 @@
           "citations": [
             {
               "file": "src/dev/telem.c",
-              "line": 1455,
+              "line": 1461,
               "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
               "symbol": "telem_frame"
             }
@@ -125,7 +125,7 @@
           "citations": [
             {
               "file": "src/dev/telem.c",
-              "line": 1455,
+              "line": 1461,
               "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
               "symbol": "telem_frame"
             }
@@ -139,13 +139,13 @@
       "citations": [
         {
           "file": "src/dev/telem.c",
-          "line": 1455,
+          "line": 1461,
           "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
           "symbol": "telem_frame"
         },
         {
           "file": "src/dev/telem.c",
-          "line": 1455,
+          "line": 1461,
           "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
           "symbol": "telem_frame"
         }
@@ -158,7 +158,7 @@
       "citations": [
         {
           "file": "src/dev/telem.c",
-          "line": 1455,
+          "line": 1461,
           "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
           "symbol": "telem_frame"
         },

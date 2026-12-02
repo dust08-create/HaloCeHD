@@ -66,8 +66,10 @@
   cm_unit, cm_frame
 - `src/dev/cv0.c` (353 lines): cv0.c - culler v2 stage V0 (docs/modules/culler.md V0 / decision D11). TELEM builds only (telem / study
   cv_book, cv_enter, cv_leave, cv0_walk, cv_us16, cv_hist, cv_split_frame, cv_tl, cv_lin_w, cv_ts, cv_ok, cv_rec, cv_report, cv_put_at, cv_resolve, cv_poll, cv_age, cv_frame_hit, cv_ranges_hit, cv0_mark, cv0_pt_p0, cv0_pt_p1, cv0_pt_e, cv_frame_reset, cv_clear, cv0_frame
-- `src/dev/disk_sim.c` (72 lines): disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
-  ds_probe
+- `src/dev/disk_model.h` (70 lines): disk_model.h - #258 (D-proc-101, D-arch-68/69): the virtual hard drive of the slow-disk simulation, a PURE function of its inputs: no kernel
+  dm_stock, dm_seek, dm_xfer, dm_svc, dm_request, dm_sleep
+- `src/dev/disk_sim.c` (396 lines): disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
+  ds_probe, dk_us, dk_clear, dk_wrap, dk_wait, dk_sys, dk_wr2, dk_resolve, dk_install, dk_restore, dk_fail, dk_set_mode, dk_stop, dk_watch, dk_tick
 - `src/dev/ea_skin.c` (109 lines): ea_skin.c - : HARDWARE EDGE AA for skinned characters, a dev-only EXPERIMENT. TELEM builds only (telem
   ea_dd, ea_far, ea_sel, ea_key, ea_pre, ea_post
 - `src/dev/fr.c` (344 lines): Included by telem / study (FLIGHTREC) builds.
@@ -76,7 +78,7 @@
   gocc_kick, gocc_surf, gocc_init, gocc_frame_pass, gocc_frame_read, gocc_post, gocc_frame_read2, gc_bin, gc_val, gocc_calib, gocc_fill
 - `src/dev/gpu_pass.c` (50 lines): gpu_pass.c - (6): the EMPTY PASS (debug builds only: #included by occ.c under TELEM, after gocc.c), the
   gpass_run
-- `src/dev/hang.c` (245 lines): Included by playtest, ptagent, telem and study builds.
+- `src/dev/hang.c` (249 lines): Included by playtest, ptagent, telem and study builds.
   bg_tick, bg_key, bg_eq, bg_fb, bg_write, bg_launch, hg_gate, hg_set, hg_cur, hg_arm, hg_boot, hg_ini, hg_tick, bg_end, hg_planned, hg_crashed, hg_sec, hg_stop
 - `src/dev/mem64.c` (388 lines): stock <span title="67108864 bytes">64 MB</span> memory simulation on the <span title="134217728 bytes">128 MB</span> dev console (FLIGHTREC builds only = telem / study; release, playtest and
   m64_kb_of, m64_round, m64_cex, m64_kfree, m64_query, m64_target, m64_take, m64_publish, m64_balance, m64_is_dev, m64_account, m64_failed, m64_fail, m64_irq_off, m64_irq_on, m64_cls, m64_led, m64_h, m64_probed, m64_track, m64_untrack, m64_lowwater, m64_w_cex, m64_w_contig, m64_w_pool, m64_vr_find, m64_w_vm, m64_free_note, m64_w_free_contig, m64_w_free_pool, m64_w_free_vm, m64_w_pool_tag, m64_w_sys, m64_w_free_sys, m64_hook_slots, m64_largest, m64_sample, m64_frame, m64_kbc, m64_kbc_done ...
@@ -86,7 +88,7 @@
   prof_check, prof_hzero, prof_hcfg, prof_service
 - `src/dev/t0d.c` (663 lines): t0d.c - governor stage T0d measurements (docs/modules/culler.md).
   t0d_k, t0d_us, t0d_nat, t0d_hist, t0d_wait, t0d_sdhist, t0d_cut, t0d_ev, t0d_refresh_us, t0d_hrb, t0d_qsubmit, t0d_verdict, t0d_qframe, t0d_report, t0d_fence, t0d_landed, t0d_collect, t0d_close, t0d_isready, t0d_eof_lat, t0d_eof_arm, t0d_eof_check, t0d_oc, t0d_pt_b, t0d_pt_wb, t0d_pt_a, t0d_pt_gp, t0d_pt_pr, t0d_pt_fh, t0d_pt_obj, t0d_chunk, t0d_test, t0d_xf1, t0d_xform, t0d_spinland, t0d_clkbound, t0d_clear, t0d_snapshot, t0d_gframe, t0d_msp_begin ...
-- `src/dev/telem.c` (1577 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
+- `src/dev/telem.c` (1583 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
   tl_dev_alloc, tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_codepoke, tl_poll, tl_readable, tl_crc_upd, tl_up_flush, tl_up_reply, tl_upload, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_dir, tl_get, tl_rename, tl_unlink, tl_rename_over, tl_scene_copy, tl_scene, tl_pong, telem_dpc_cmd ...
 - `src/dev/trap163.c` (193 lines): Camera-cluster trap (FLIGHTREC: telem/study), armed by t163_on.
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick

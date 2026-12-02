@@ -32,7 +32,7 @@ Release cave: <span title="14043 bytes">13.7 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: crash (1), culler (2), dev (5), gpu (6), memory (3), playtest (1).
-Called by: crash (5), culler (33), dev (59), filesystem (14), frame (3), geaa (56), governor (1), gpu (1), memory (2).
+Called by: crash (5), culler (33), dev (74), filesystem (14), frame (3), geaa (56), governor (1), gpu (1), memory (2).
 
 ## Buffers and lifetime
 
