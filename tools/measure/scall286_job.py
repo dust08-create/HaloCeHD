@@ -165,24 +165,22 @@ def settled(tag):
 
 
 def a10run(a, budget_end, out_dir):
+    """286-c: a bsp switch / poke at the start of the cryo cutscene leaves the player frozen (z and velocity do not change, also with the cutscene flag cleared: 286-d). So: let the
+    cutscene run out FIRST (flag [[CINE]+9] false; input_disabled is poked, the wake-up script holds it), then switch bsp, put the player at the stairs foot, core-save, run."""
     if Q._cli('to_game', 'map=a10', 'via=pc', 'fresh=true'): raise RuntimeError('to_game a10 failed')
-    time.sleep(2.0); t0 = time.time()
-    Q._cli('resume'); time.sleep(0.5)
+    time.sleep(2.0); t0 = time.time(); Q._cli('resume')
+    while True:
+        v = hw.state(True); print('  cutscene %s input_disabled %s' % (v.get('cutscene'), v.get('input_disabled')), flush=True)
+        if v.get('screen') == 'game' and v.get('cutscene') is False: break
+        if time.time() - t0 > a.wait: raise RuntimeError('cutscene still running after %d s' % a.wait)
+        time.sleep(5.0)
+    print('cutscene over after %.0f s' % (time.time() - t0), flush=True)
     r = sc_do(1, STAIRS_BSP, wait=30.0)
     if r['sc_bsp'] != STAIRS_BSP: raise RuntimeError('bsp switch did not land: %s' % r)
-    Q._cli('pause'); to_stairs(); p = settled('stairs shortcut')
-    z = p['pos'][2]
-    if abs(z - STAIRS_XYZ[2]) < 1e-4:                    # frozen: the cryo cutscene still owns the player. Wait for control (the first probe: about 100 s cutscene + the wake-up)
-        print('player frozen at the poke height: clearing the cutscene flag [[CINE]+9] (the 286-c wait of 220 s never got control)', flush=True)
-        c = hw._u32(hw.CINE); hw.poke(c + 9, '00'); to_stairs(); p = settled('stairs, cutscene flag cleared')
-        if abs(p['pos'][2] - STAIRS_XYZ[2]) < 1e-4: raise RuntimeError('player still frozen with the cutscene flag cleared: %s' % p.get('pos'))
-        Q._cli('resume')
-        if hw._u16(hw.BSP) != STAIRS_BSP: sc_do(1, STAIRS_BSP, wait=30.0)       # the level script may have switched it back
-        Q._cli('pause'); to_stairs(); p = settled('stairs after control')
+    Q._cli('pause'); to_stairs(); p = settled('stairs foot')
     zz = p['pos'][2]
-    print('stairs foot z %.4f (shortcut %s, %.0f s)' % (zz, 'no' if abs(z - STAIRS_XYZ[2]) < 1e-4 else 'yes', time.time() - t0), flush=True)
-    if not (-0.5 < zz < 0.4): raise RuntimeError('not on the stairs foot: z %s' % zz)
-    if Q._cli('scene-save', 'a10_stairs', 'overwrite=true'): raise RuntimeError('scene-save failed')
+    if abs(zz - STAIRS_XYZ[2]) < 1e-4 or not (-0.5 < zz < 0.4): raise RuntimeError('player frozen or not on the stairs foot: z %s' % zz)
+    if Q._cli('core-save'): raise RuntimeError('core-save failed')
     if not P.arm(True): raise RuntimeError('arm failed (psub_state %#x)' % P.sym32('psub_state'))
     Q.SKIP[0] = True; P.REC_NAME = STAIR_REC
     try:
@@ -230,7 +228,7 @@ def b30run(a, budget_end, out_dir):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('build'); ap.add_argument('--budget', type=float, default=600.0); ap.add_argument('--restore', default='')
-    ap.add_argument('--only', default='b30probe'); ap.add_argument('--modes', default='stock,splitj')
+    ap.add_argument('--only', default='b30probe'); ap.add_argument('--modes', default='stock,splitj'); ap.add_argument('--wait', type=float, default=170.0)
     a = ap.parse_args(); only = a.only.split(','); start = time.time(); budget_end = start + a.budget
     tok = hw.acquire('pm', task='scall286', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
     print('lease {"token": "%s"}' % t, flush=True)
