@@ -95,7 +95,7 @@ def run_one(tag, scene, mode, out_dir, budget_end):
         if cli('core-load'): raise RuntimeError('core-load failed')
     hw._vpad()
     cli('pause')                       # the trace must start with the playback: no ticks between the clear and the first sample
-    on = {'split': 1, 'splitj': 2}.get(mode, 0)
+    on = {'split': 1, 'splitj': 2, 'stockj': 3}.get(mode, 0)       # stockj (#280): the stock call + the mode 2 vz correction
     if cli('poke', 'addr=psub_on', 'hex=%02x' % on): raise RuntimeError('poke psub_on failed')
     cmd_poke('psub_lim', TICKS); cmd_poke('psub_clr', 1)
     hw.agent('play', 10, on=False)
