@@ -2516,6 +2516,12 @@ if 'OCC_seam_post' in S:
     check('build: %d welded vertices (unique positions of the opaque ranges), %d faces / triangles (incl. the culler\'s, restored from the undo log), %d edges, H %d, the alpha range never built'
           % (sf('nv'), sf('nf'), sf('ne'), Hc), sf('nv') == uniq and sf('nf') == ntri == sf('nt') and sf('ne') == len(allk) and BST('DEGEN') == len(DEGENS) and Hc in (1, -1)
           and all(x[0] not in (0, 0xFFFF) for x in trec) and trirec(LR[3][2]) == (0, 0, 0) and BST('NEED') == 0, (BST('DEGEN'), trirec(LR[3][2])))
+    if TEL:                                           # #305: the set built above is the LAST BSP's (ne > 0); a BSP-less frame (occ_valid 0: the BSP source dropped) with no model records has nothing to draw
+        src305 = r(SMS('seam_src')); pk(src=15)
+        g_ = se_frame(extra=lambda: w(SMS('occ_valid'), 0))
+        check('305 BSP-less frame, BSP source dropped, leftover BSP edges (ne %d), no model records: SKEMPTY, nothing pushed (no GPU state setup)' % sf('ne'),
+              sf('ne') > 0 and g_['st']('SKEMPTY') == 1 and g_['p1'] == g_['p0'], (sf('ne'), g_['st']('SKEMPTY'), g_['p1'] - g_['p0']))
+        w(SMS('seam_src'), src305); w(SMS('occ_valid'), 1)
     pl_ok = True
     for i in range(sf('ne')):                         # the planes inline in every edge: unit normals, the edge's ends on them
         a_, b_, o1_, o2_, fl_ = edge(i); n1 = struct.unpack('<8f', mem(eaddr(i), 32))

@@ -2296,7 +2296,7 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
     if (!s->cpl) se_swstep(s, &f);
 rigid_only:
     if ((SE_SRC & 14u) || sem_w.on) RK(RK_WRITE, sem_wstep());
-    if (!(SE_SRC & 15u) || (!s->ne && (!(SE_SRC & 14u) || !sem_frame || !sem_frame->n))) { SE_ST(SM_SKEMPTY); return; }
+    if (!(SE_SRC & 15u) || (!((SE_SRC & 1u) ? s->ne : 0u) && (!(SE_SRC & 14u) || !sem_frame || !sem_frame->n))) { SE_ST(SM_SKEMPTY); return; }
     /* ---- GPU ------------------------------------------------------------------------------------------------------------------ */
     if (SE_COUNT) { DEV_SCOPE(); seam_st[SM_LW] = GC_RS[0x88]; seam_st[SM_EAA] = GC_RS[0x83]; }
     se_cring();                                                       /* the clip ring's slice for this frame */
