@@ -14,6 +14,8 @@ Release cave: <span title="30536 bytes">29.8 KB</span> (includes alignment).
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
 - `put_str_w` — put_str_w: converts and appends an ASCII label to screen-space text (src/asm/60_debug_tools.asm:1567)
 - 277 more supporting routines; request `--card dev --routine NAME` for a contract.
+- `f_close` — f_close: closes a nonzero file handle while marking synchronous file work as busy (src/asm/60_debug_tools.asm:147)
+- 268 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
@@ -30,7 +32,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (74), crash (14), culler (23), filesystem (10), frame (2), geaa (3), governor (6), gpu (25), memory (15), playtest (5).
+Calls: build (77), crash (14), culler (23), filesystem (10), frame (2), geaa (3), governor (6), gpu (25), memory (15), playtest (5).
 Called by: build (5), crash (17), culler (9), frame (5), geaa (5), governor (7), gpu (7), memory (4), playtest (26).
 
 ## Buffers and lifetime
@@ -44,8 +46,8 @@ Called by: build (5), crash (17), culler (9), frame (5), geaa (5), governor (7),
 - `tl_hdr`: <span title="64 bytes">64 B</span>; static in the cave (src/dev/telem.c:606)
 - `buf`: <span title="1048560 bytes">1020 KB</span>; unknown
 - `tl_recb`: <span title="1048560 bytes">1020 KB</span>; unknown
+- `a`: <span title="266240 bytes">260 KB</span>; unknown
 - `va`: <span title="77824 bytes">76 KB</span>; per frame
-- `g_shot_buf`: <span title="65536 bytes">64 KB</span>; persistent (lazy)
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)

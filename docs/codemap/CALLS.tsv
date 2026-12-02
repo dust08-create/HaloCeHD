@@ -293,6 +293,7 @@ dk_sys	fr_lock
 dk_sys	fr_unlock
 dk_sys	kx_export
 dk_tick	dk_set_mode
+dk_tick	dkb_tick
 dk_tick	kx_export
 dk_watch	dk_wr2
 dk_wrap	dk_us
@@ -301,6 +302,11 @@ dk_wrap	dm_sleep
 dk_wrap	dm_svc
 dk_wrap	fr_lock
 dk_wrap	fr_unlock
+dkb_end	kx_export
+dkb_open	kx_export
+dkb_tick	dkb_end
+dkb_tick	dkb_open
+dkb_tick	kx_export
 dm_request	dm_svc
 dm_svc	dm_seek
 dm_svc	dm_xfer
