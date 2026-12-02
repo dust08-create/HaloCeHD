@@ -4,12 +4,12 @@
  * Armed by the poke ds_req = 1 (hw.py poke by symbol, like t163_on); telem_net_tick runs ds_probe once on the game thread
  * (PASSIVE_LEVEL, blocks about 0.1 s for the 100 timers) and clears ds_req. Results are read back with peeks of ds_*.
  *   Devices (ObReferenceObjectByName, kernel ordinal 247, type IoDeviceObjectType = ordinal 70):
- *     ds_r[i] = { NTSTATUS, DeviceObject, DriverObject, driver dword 6 (MajorFunction[IRP_MJ_READ], offset 0x18),
- *                 driver dword 7 (MajorFunction[IRP_MJ_WRITE], offset 0x1C), device dword 3 }
+ *     ds_r[i] = { NTSTATUS, DeviceObject, DriverObject, driver dword 5 (MajorFunction[IRP_MJ_READ], offset 0x14),
+ *                 driver dword 6 (MajorFunction[IRP_MJ_WRITE], offset 0x18), device dword 3 (MountedOrSelfDevice) }
+ *     (the Xbox IRP_MJ order is CREATE 0, CLOSE 1, READ 2, WRITE 3: checked against the raw dump on hardware 12-02)
  *     i: 0 \Device\Harddisk0\Partition1, 1 \Device\Harddisk0\Partition0, 2 \Device\CdRom0
  *     ds_dv[i][0..7] raw device object dwords, ds_drv[i][0..11] raw driver object dwords (DriverStartIo, DriverDeleteDevice,
- *     DriverDismountVolume, then MajorFunction[0..8]): the MajorFunction offsets above are the nxdk layout, the raw dump
- *     is what the offsets are checked against.
+ *     DriverDismountVolume, then MajorFunction[0..8]); the raw dump is what the offsets above were checked against.
  *   ds_same bits: 0 HDD P1 driver == CD driver, 1 P1 driver == P0 driver, 2 P1 device == P0 device, 3 P1 read == P0 read,
  *     4 P1 write == P0 write. (Whether P1 forwards its request to P0 is NOT decided here: a hook of the P0 pointer has to show it.)
  *   Timers: 100 one-shot 1 ms KTIMERs (KeInitializeTimerEx 113, KeSetTimer 149, KeWaitForSingleObject 159, 1 s timeout),
@@ -52,7 +52,7 @@ static void ds_probe(void)
             r[5] = d[3]; r[2] = d[2];
             if (d[2] && tl_readable(d[2], 48)) {
                 d = (u32 *)d[2]; for (k = 0; k < 12; k++) ds_drv[i][k] = d[k];
-                r[3] = d[6]; r[4] = d[7];
+                r[3] = d[5]; r[4] = d[6];
             }
         }
         ((ds_deref_t)kx_export(250))(o);                  /* ObfDereferenceObject */
