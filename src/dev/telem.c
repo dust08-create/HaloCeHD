@@ -945,11 +945,6 @@ void telem_crash_send(const u8 *buf, u32 len)
 /* #261 (#166 slice 3): this block (the bugcheck record, the KeBugCheckEx / KeBugCheck patch, the fatal trap report) is in EVERY telem-set build
  * (telem, study, ptagent), not only the flight-recorder ones: without it a kernel stop in ptagent halted the CPU with IF=0, where the clock-ISR watchdog
  * cannot run (12-01 hard lock, #258). The few flight-recorder inputs it reads have inert stand-ins below. */
-#ifdef FLIGHTREC
-#define TL_LSTATIC static                 /* (the two register-list tables in tl_freport: a function-local static takes a numbered symbol (gr.N) in the one C unit, which moves the numbers of the dead-code baseline (tests/integ_dead_baseline.txt pm0.N); the telem set that had them before keeps them, ptagent keeps its old numbers) */
-#else
-#define TL_LSTATIC
-#endif
 #ifndef FLIGHTREC
 volatile u32 fr_current, fr_depth, fr_ring_i, fr_ids[16];
 u32 fr_game_ticks;
