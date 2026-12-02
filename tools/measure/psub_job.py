@@ -32,7 +32,7 @@ def recording():
 def cli(*a):
     """a hw.py subcommand under the job's lease (env set by main); prints its output; returns rc"""
     print('>>', ' '.join(a), flush=True)
-    rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(a), cwd=MOD, env=os.environ, stdout=sys.stdout, stderr=subprocess.STDOUT)
+    rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(a), cwd=MOD, env=os.environ, stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=hw.DS.win_flags())
     print('<< rc', rc, flush=True)
     return rc
 
