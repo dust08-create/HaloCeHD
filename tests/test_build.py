@@ -46,6 +46,38 @@ class BuildTests(unittest.TestCase):
                 build_all.branch_flavour('r', 'release', [], 't125r-os', 'head', False, 'Os')
                 self.assertEqual(run.call_args.kwargs['extra'], ['--opt', 'Os'])
 
+    def test_scratch_builds_dirty_never_reuses_and_overwrites(self):
+        """#253: --scratch (mutation tests): an existing same-commit clean build of the tag is NOT reused, the build gets --dirty and --force"""
+        with tempfile.TemporaryDirectory() as t, patch.object(build_all, 'ROOT', t):
+            directory = Path(t) / 'builds'; directory.mkdir(); (directory / 't253.xbe').touch()
+            manifest = {'commit': 'head', 'dirty': False, 'flags': {'flavour': 'release'}, 'cave_used': 1, 'cave_size': 2, 'asm_used': 1, 'occ_size': 1}
+            (directory / 't253.json').write_text(json.dumps(manifest))
+            with patch.object(build_all, 'run_build', return_value=({'cave_used': 7}, '')) as run:
+                nums, note = build_all.branch_flavour('r', 'release', [], 't253', 'head', False, None, True)
+                self.assertEqual(nums['cave_used'], 7); self.assertNotEqual(note, 'reused')
+                self.assertTrue(run.call_args.kwargs['force']); self.assertEqual(run.call_args.kwargs['extra'], ['--dirty'])
+
+    def test_dirty_tree_is_refused_unless_scratch(self):
+        """#253: build_all's own main(): a dirty tree is refused as before, --scratch gets past the refusal to the builds (branch_flavour gets scratch=True)"""
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / 'builds').mkdir()
+            real = build_all.git
+            git = lambda *a, **k: ' M tools/hw.py' if a[:1] == ('status',) else real(*a, **k)
+            for scratch in (False, True):
+                argv = ['build_all.py', 't253x', '--flavours', 'r'] + (['--scratch'] if scratch else [])
+                with patch.object(sys, 'argv', argv), patch.object(build_all, 'ROOT', t), patch.object(build_all, 'git', git), \
+                        patch.object(build_all, 'branch_flavour', return_value=(None, 'stub: the build is not the claim')) as bf, \
+                        patch.object(build_all, 'base_numbers', return_value=({}, t)):
+                    with self.assertRaises(SystemExit) as end: build_all.main()
+                    if scratch: self.assertEqual(end.exception.code, 1); self.assertEqual(bf.call_args.args[-1], True)      # (exit 1: the stubbed build "failed"; it was asked for)
+                    else: self.assertIn('--scratch', str(end.exception.code)); bf.assert_not_called()
+
+    def test_empty_string_argument_is_refused(self):
+        """#253: an empty flavour list, tag or option value used to fall back to the default (telem); now it is an error before anything is built"""
+        for argv in (['t253', '--flavours', ''], ['', ], ['t253', '--opt', '']):
+            result = subprocess.run([sys.executable, str(ROOT / 'tools' / 'build_all.py'), *argv], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, argv); self.assertIn('empty string', result.stderr)
+
     def test_cli_rejects_unknown_level(self):
         for script, positional in (('build.py', ['t125']), ('build_all.py', ['t125']), ('check_isa.py', [])):
             result = subprocess.run([sys.executable, str(ROOT / 'tools' / script), *positional, '--opt', 'O4'],

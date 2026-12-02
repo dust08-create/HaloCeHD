@@ -7,7 +7,8 @@
 # here for a person (exit 1). Needs the worktree set up by tools/wt_setup.sh and ~/.cargo/bin on PATH.
 # GATE_CMD overrides the gate command (default: cargo run of gate/Cargo.toml); the tests use it.
 set -euo pipefail
-REF=${1:-origin/main}
+REF=${1-origin/main}
+[ -n "$REF" ] || { echo "merge_main: an empty REF (PowerShell / wsl drop empty strings); omit it for origin/main" >&2; exit 2; }
 case $REF in -*) echo "merge_main: REF must not start with '-'" >&2; exit 2;; esac
 cd "$(git rev-parse --show-toplevel)"
 export PATH=$HOME/.cargo/bin:$PATH

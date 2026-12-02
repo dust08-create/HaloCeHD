@@ -9,6 +9,7 @@ if [ "$S" = "$B" ]; then
     echo "refusing empty review: REF '$2' ($S) equals its merge-base with main; it has no changes to review (stale or already merged ref)" >&2
     exit 2
 fi
+[ -n "$1" ] && [ -n "$2" ] || { echo "review_wt: an empty NAME or REF" >&2; exit 2; }
 D=/home/claude/rv_$N; [ -d "$D" ] && git -C "$R" worktree remove --force "$D"
 git -C "$R" worktree add -q --detach "$D" "$S"
 echo "REVIEW CHECKOUT: $D (detached at $S, base = $(echo "$B" | cut -c1-10)). Read and run git ONLY inside $D (git -C $D ...); never checkout / switch / commit anywhere."

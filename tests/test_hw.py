@@ -1026,6 +1026,47 @@ class Console(unittest.TestCase):
         s.assertTrue(v['clean']); s.assertIs(v['drawn']['drawn'], True); s.assertEqual(s.sim.relaunches, 1); s.assertNotIn('black_screen', v)
         s.assertEqual([c['cmd'] for c in s.cmds()[n0:]].count('launch_net'), 1)
 
+    def test_release_on_a_low_gpu_reading_with_a_picture_is_not_black(s):
+        """#253 (owner 12-01: the menu was fine; est 11.5 % was the attract video): the GPU estimate stays low but the screenshot shows a picture: drawn, clean,
+        no second relaunch, no CLEAN_FAILED. The real recheck path (nap, view, screenshot, pixels); only the console (Sim) is injected"""
+        s.start('menu'); s.sim.gpu_low = True; n0 = len(s.cmds()); v = hw.release()['vpad']
+        s.assertTrue(v['clean'], v); s.assertNotIn('CLEAN_FAILED', v); s.assertNotIn('black_screen', v); s.assertEqual(s.sim.relaunches, 1)
+        s.assertIs(v['drawn']['drawn'], True); s.assertEqual(v['drawn']['recheck'], 'screenshot'); s.assertLess(v['drawn']['first_est_pct'], hw.DRAWN_MIN_PCT)
+        s.assertGreater(v['drawn']['picture']['lit'], hw.PICTURE_MIN_LIT); s.assertEqual(len([c for c in s.cmds()[n0:] if c['cmd'] == 'screenshot']), 1)
+
+    def test_release_on_a_low_gpu_reading_and_no_readable_screenshot_does_not_relaunch_on_that_alone(s):
+        """#253: nothing to look at (the console refuses the shot): the reading alone is not black: no second relaunch, no CLEAN_FAILED, drawn None with the note"""
+        s.start('menu'); s.sim.gpu_low = True; s.sim.shot_refuse = 5; v = hw.release()['vpad']
+        s.assertEqual(s.sim.relaunches, 1); s.assertIs(v['drawn']['drawn'], None); s.assertNotIn('CLEAN_FAILED', v); s.assertTrue(v['clean'], v)
+        s.assertIn('cannot tell', v['drawn']['note'])
+
+    def test_a_black_picture_has_no_lit_pixels_and_a_menu_picture_does(s):
+        import pngio
+        s.start('menu'); p = os.path.join(s.ag, 'pic.bmp')
+        with open(p, 'wb') as f: f.write(s.sim.shot_bmp())
+        s.assertGreater(hw.picture_fraction(p), 0.9)
+        s.sim.black = True
+        with open(p, 'wb') as f: f.write(s.sim.shot_bmp())
+        s.assertEqual(hw.picture_fraction(p), 0.0)
+
+    def test_ls_reports_count_and_hash_and_a_cut_listing_loudly(s):
+        """#253: the console's dir reply is cut at ~1000 B (the Sim cuts the same way): the listing says maybe_truncated / complete False, strict refuses it, and
+        count + sha1 identify a listing whatever its order; a small folder is complete"""
+        s.start('menu')
+        for i in range(60): s.sim.files['big\\file_with_a_long_name_%03d.bin' % i] = b'x' * i
+        s.sim.files['small\\a.bin'] = b'1'; s.sim.files['small\\b.bin'] = b'22'
+        r = hw.ls('big'); s.assertTrue(r['maybe_truncated']); s.assertFalse(r['complete']); s.assertLess(r['count'], 60)
+        with s.assertRaisesRegex(hw.HwError, 'may be cut'): hw.ls('big', strict=True)
+        k = hw.ls('small', strict=True); s.assertTrue(k['complete']); s.assertEqual(k['count'], 2)
+        s.assertEqual((k['count'], k['sha1']), hw.ls_digest(list(reversed(k['entries']))))
+        s.sim.files['small\\c.bin'] = b'3'; s.assertNotEqual(hw.ls('small')['sha1'], k['sha1'])
+
+    def test_an_empty_argument_is_refused_not_defaulted(s):
+        """#253: PowerShell / wsl pass an empty string as nothing at all; here a lone '' or key= is an error, never the default"""
+        for argv in (['ensure_build', ''], ['ensure_build', 'tag='], ['ls', ''], ['to_game', 'a10', 'difficulty=']):
+            with s.assertRaisesRegex(hw.HwError, 'empty argument', msg=argv): hw.parse(argv)
+        s.assertEqual(hw.parse(['ls'])[1], {'path': '', 'strict': 'false'})                    # (the default stays for an omitted one)
+
     def one_cold_reboot(s):
         """D-proc-102 / #225: whatever the lease leaves, the release relaunches once, never quits through the pause menu, never loads ui, never takes a
         widget screenshot, and ends clean on the title"""
@@ -1960,7 +2001,15 @@ class Launch164(unittest.TestCase):
         """#225 (216-h7/h9): a bare menu background answers no button. The widget gate after START raises with the picture, after ONE press, not 3 attempts"""
         s.start('menu'); s.sim.widget = False
         with s.assertRaisesRegex(hw.HwError, 'no menu widget on screen after START') as cm: hw.to_game('c40', 'normal', via='menu')
-        s.assertNotIn('after 3 attempts', str(cm.exception)); s.assertEqual(len([p for p in s.sim.presses if p['n']]), 1); s.assertFalse(s.cmds('load_map'))
+        s.assertNotIn('after 3 attempts', str(cm.exception)); s.assertEqual(len([p for p in s.sim.presses if p['n']]), 2, 'START and the one retry START, nothing else'); s.assertFalse(s.cmds('load_map'))
+        s.assertIn('START was pressed twice', str(cm.exception))
+
+    def test_menu_gate_presses_start_once_more_when_the_first_one_was_eaten(s):
+        """#253 (249-p2 / p3 / p5: 'no menu widget after START' while the menu was drawn): the first START is eaten by the attract transition, the retry START brings
+        the widget up, and the plan goes on to the level. Real gate, real screenshots; only the console (Sim) is injected"""
+        s.start('menu'); s.sim.widget = False; s.sim.start_eat = 1
+        r = hw.to_game('c40', 'normal', via='menu'); s.assertTrue(r['loaded']); s.in_game('c40')
+        s.assertTrue([n for n in r['notes'] if 'START once more' in n], r['notes']); s.assertEqual(len(s.cmds('load_map')), 0)
 
     def test_menu_sequence_that_starts_no_level_is_not_repeated(s):
         """#225: a plan that runs to the end and loads nothing fails after one attempt (it was three, ~6 min)"""
