@@ -85,7 +85,7 @@ class Layout(unittest.TestCase):
         self.assertEqual([i for _, i in L.leaves()], list(range(len(L.leaves()))))
         self.assertLess(L.CONST['HL_CAP'] * L.CONST['HL_ROW'] * 4, 1 << 20)
         h = (ROOT / 'src' / 'helpers.h').read_text()
-        self.assertIn('hl_push(HL_DEV)', h); self.assertIn('if (s->hl) hl_pop();', h)           # the ledger opens / closes its region
+        self.assertIn('hl_push(HL_DEV)', h); self.assertIn('if (s->t & 1u) hl_pop();', h); self.assertIn('struct dev_scope { u32 t, wait; };', h)      # (the struct stays 8 B: the gown DPC stub reserves it in asm)           # the ledger opens / closes its region
         self.assertLess(h.index('hl_push(u32 id);'), h.index('DEV_GR void dev_begin'))        # (declared before the ledger uses it)
         self.assertEqual(L.region_class('HL_DEV'), 'dev'); self.assertEqual(L.sample_class('helpers.h', 'dev_end'), 'dev'); self.assertEqual(L.sample_class('hl315.c', 'hl_push'), 'hl')
         self.assertEqual(L.CV['CV_NCAT'], 22); self.assertLessEqual(L.CV['CV_NCAT'], L.HL['HL_TRIPRE'])

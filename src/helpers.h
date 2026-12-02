@@ -56,29 +56,29 @@ static inline void fr_unlock(u32 f) { __asm__ volatile("pushl %0; popfl" :: "r"(
 u32 *dev_wait_all, *dev_pw_wait, *dev_wait_run, *dev_tsc_us;
 volatile u32 dev_total, dev_depth;   /* / 152: dev allocations; no region burn inside dev CPU */
 u32 dev_last, dev_overhead_us, dev_sum_us, dev_n, dev_max_us;
-struct dev_scope { u32 t, wait;
-#ifdef FLIGHTREC
-    u32 hl;                                       /* #315: this scope opened the HL_DEV region */
-#endif
-};
+struct dev_scope { u32 t, wait; };   /* (8 B: asm stubs reserve it on their stack; #315 keeps its HL_DEV flag in t's bit 0) */
 #define DEV_GR __attribute__((target("general-regs-only"), noinline, optimize("Os")))
 DEV_GR void dev_begin(struct dev_scope *s)
 {
 #ifdef FLIGHTREC
-    u32 h = hl_on ? hl_push(HL_DEV) : 0u;
+    u32 h = hl_on ? hl_push(HL_DEV) : 0u;      /* #315: the ledger is a region of its own (dev_end pops it when bit 0 of t says it was opened) */
     u32 f = fr_lock();
-    s->hl = h;
+    s->t = (rdtsc32() & ~1u) | h; s->wait = dev_wait_all ? *dev_wait_all : 0; dev_depth++;
 #else
     u32 f = fr_lock();
-#endif
     s->t = rdtsc32(); s->wait = dev_wait_all ? *dev_wait_all : 0; dev_depth++;
+#endif
     fr_unlock(f);
 }
 DEV_GR void dev_end(struct dev_scope *s)
 {
     u32 f = fr_lock(), dt, w;
     if (dev_depth) dev_depth--;
+#ifdef FLIGHTREC
+    dt = rdtsc32() - (s->t & ~1u);
+#else
     dt = rdtsc32() - s->t;
+#endif
     w = dev_wait_all ? *dev_wait_all - s->wait : 0;
     if (dt > w) {
         dt -= w; dev_total += dt;
@@ -88,7 +88,7 @@ DEV_GR void dev_end(struct dev_scope *s)
     }
     fr_unlock(f);
 #ifdef FLIGHTREC
-    if (s->hl) hl_pop();
+    if (s->t & 1u) hl_pop();
 #endif
 }
 /* A section's wall clock without dev CPU (including nested memory accounting).
