@@ -1436,7 +1436,8 @@ void telem_net_tick(void)
     }
     if (ds_req) ds_probe();                       /* #254: one read-only probe on the game thread */
     dk_tick();                                    /* #258: a pending disk_slow mode request (ini, poke dk_req, PC command 19) */
-    if (psub_cmd) psub_service();                 /* #268: arm / disarm the half-step patches (game thread, between ticks) */  if (sc_cmd) sc_service();   /* #286: scall.c, one script-command call asked by the PC */
+    if (psub_cmd) psub_service();                 /* #268: arm / disarm the half-step patches (game thread, between ticks) */
+    if (sc_cmd) sc_service();                     /* #286: scall.c, one script-command call asked by the PC */
     if (telem_mbench_va) {
         u32 va = telem_mbench_va & ~31u, n = 73728u;
         telem_mbench_va = 0;

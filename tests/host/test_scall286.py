@@ -65,6 +65,10 @@ class SymbolsAndLedger(unittest.TestCase):
         for a in addrs:
             self.assertIn('0x%08x' % int(a, 16), NAMES, 'scall.c address %s is not in re/names.tsv' % a)
 
+    def test_group_bound_and_nan(self):
+        self.assertIn('g >= (u32)*(volatile u16 *)(ga + 0x20u)', C)        # the group must be below the array's max count
+        self.assertIn('(sc_val & 0x7F800000u) == 0x7F800000u', C)         # NaN / Inf value refused
+
     def test_hooked_in_telem(self):
         t = (ROOT / 'src' / 'dev' / 'telem.c').read_text()
         self.assertIn('#include "psub.c"', t)

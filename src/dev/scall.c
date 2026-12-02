@@ -10,7 +10,7 @@
  *             (float 0..1). The group is the word at device +0x1B4 (as the HS wrappers 0xF0B50 / 0xF3990 read it); SI = group -> 0x117A80 (stdcall(float), ret 4):
  *             writes the group's value [[0x2FAB28]+0x34 + 8 * group + 4] and puts it on every device of the group (+0x1B8).
  *   sc_cmd 3  device_set_position (the same, by the device's own motion): 0x118280, SI = group, stdcall(float), AL = result.
- *   sc_cmd 4 / 5  as 2 / 3 with sc_arg = the GROUP index (no device lookup; the group must be below 0x7FFF).
+ *   sc_cmd 4 / 5  as 2 / 3 with sc_arg = the GROUP index (no device lookup; the group must be below the group array's max count).
  * Results: sc_tick (the game tick of the last call), sc_grp (s16, the group used), sc_gval (the group's value bits after the call), sc_res (AL), sc_cyc (RDTSC cycles of the call), sc_n (calls made).
  * A bsp switch is synchronous (structure_bsp_load spins on the disk read); nothing here touches the GPU and nothing allocates. Outside a level (no objects array) a
  * request is refused with 0xE4. Addresses: re/names.tsv (structure_bsp_switch, structure_bsp_index_current, device_group_set_position_immediate / _set_position,
@@ -67,7 +67,8 @@ static void sc_service(void)
         g = *(volatile u16 *)(ob + SC_DEVGRP);
         if (g == 0xFFFFu) { sc_state = 0xE3000000u; return; }
     } else g = a;
-    if (g > 0x7FFFu) { sc_state = 0xE3000001u; return; }
+    if (g >= (u32)*(volatile u16 *)(ga + 0x20u)) { sc_state = 0xE3000001u; return; }    /* the data array's max count (+0x20, as for the objects array): never past its elements */
+    if ((sc_val & 0x7F800000u) == 0x7F800000u && (sc_val & 0x007FFFFFu)) { sc_state = 0xE5000000u; return; }   /* NaN value */
     ga = *(volatile u32 *)(ga + 0x34u);
     if (!ga) { sc_state = 0xE4000001u; return; }
     sc_grp = (s32)g;

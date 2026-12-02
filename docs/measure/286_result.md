@@ -6,8 +6,8 @@ Code: `src/dev/scall.c` (TELEM builds, release bytes 0, ptagent +640 B: cave 0xa
 
 | call | job | result |
 |---|---|---|
-| `sc_cmd` 1, `switch_bsp` 4 on a10 (start bsp 7) | 286-b, 286-c, 286-d | `sc_state` 1, AL 1, bsp 4 afterwards (hw `bsp` word 4), 272 to 276 million cycles (about 0.37 s at 733 MHz: the load is synchronous). No hang, no PFIFO RUNOUT. The a10 stairs bsp IS reachable by a poke now |
-| `sc_cmd` 3, `device_set_position` on b30 machine 193 (`door small platform`, group 3) value 1.0 then 0.0 | 286-a, 286-b | refused value equal (AL 0, 1636 cycles); 1.0 to 0.0: AL 1, group value 0.0, device word +0x1B8 1.0 to 0.0 at once, 100 to 112 thousand cycles |
+| `sc_cmd` 1, `switch_bsp` 4 on a10 (start bsp 7) | 286-b, 286-c, 286-d | `sc_state` 1, AL 1, `sc_bsp` 4 afterwards (the log value), 272 to 276 million cycles (about 0.37 s at 733 MHz: the load is synchronous). No hang, no PFIFO RUNOUT. The a10 stairs bsp IS reachable by a poke now |
+| `sc_cmd` 3, `device_set_position` on b30 machine 193 (`door small platform`, group 3) value 1.0 then 0.0 | 286-a, 286-b | refused value equal (AL 0, 1636 cycles); 1.0 to 0.0: AL 1, group value 0.0, device word +0x1B8 1.0 to 0.0 at once, 99,883 to 111,613 cycles |
 
 ## a10 stairs: NOT measured
 
@@ -23,7 +23,7 @@ So the platform is a door-like machine whose collision moves with its animation,
 
 ## Cost and budget
 
-Jobs (console seconds): 286-a 351.5 (b30probe), 286-b 185.8 (b30look, a10probe), 286-c 310.1 (a10run, early switch), 286-d 93.7 (a10run, flag cleared), 286-e 226.5 (a10run, cutscene wait), 286-f 128.6 (restore of t261mrpta, done). Total 1300.5 of 1800 s. Every job pays about 135 s of fixed cost (ensure_build, cold reboot at release).
+Jobs (console seconds): 286-a 351.5 (b30probe), 286-b 185.8 (b30look, a10probe), 286-c 310.1 (a10run, early switch), 286-d 93.7 (a10run, flag cleared), 286-e 226.5 (a10run, cutscene wait), 286-f 128.6 (restore of t261mrpta, done). The six jobs sum to 1296.2 s; the bridge total is 1300.5 of 1800 s (it counts about 4 s of overhead). Every job pays about 135 s of fixed cost (ensure_build, cold reboot at release).
 
 ## Open
 
