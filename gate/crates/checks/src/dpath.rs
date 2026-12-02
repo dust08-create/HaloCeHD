@@ -207,13 +207,13 @@ mod tests {
     #[test]
     fn the_stock_images_own_literal_is_not_ours() {
         let mut stock = vec![0u8; 16];
-        stock.extend_from_slice(b"\\??\\D:\0");
+        stock.extend_from_slice(b"\\??\\D:\\old\0");
         let mut img = stock.clone();
         img.extend_from_slice(&good());
         assert!(report("img", &img, Some(&stock)).0);
         assert!(!report("img", &img, None).0);
         // the same literal added at another offset is ours
-        img.extend_from_slice(b"\\??\\D:\0");
+        img.extend_from_slice(b"\\??\\D:\\old\0");
         assert_eq!(violations(&img, Some(&stock)).len(), 1);
     }
 
