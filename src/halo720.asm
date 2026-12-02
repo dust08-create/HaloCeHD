@@ -54,6 +54,7 @@ ORG 0x3B5000
 %include "asm/61_stats.asm"              ; stats overlay (FPS / LIGHT / FULL)
 %ifdef TELEM
 %include "dev/62_telem.asm"              ; TELEMETRY glue (debug builds only: --telem; empty otherwise)
+%include "dev/65_psub.asm"               ; psub (#264): half-step biped update measurement (telem / study / ptagent only)
 %endif
 %ifdef PLAYTEST
 %include "playtest/64_playtest.asm"           ; bug snapshots, crash folders, #UD gate (playtest builds only)

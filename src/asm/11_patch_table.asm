@@ -459,6 +459,19 @@ static_patch_table:
     PATCH_D32 0x0E3648, 0x1D1381 - (0x0E3647 + 5), tl_xclose - (0x0E3647 + 5); XInputClose (all pads)
     PATCH_D32 0x0E36F8, 0x1D13FE - (0x0E36F7 + 5), tl_xset - (0x0E36F7 + 5)  ; XInputSetState (rumble off / fake pad)
     PATCH_D32 0x0E370C, 0x1D13FE - (0x0E370B + 5), tl_xset - (0x0E370B + 5)
+    ; PSUB (src/dev/65_psub.asm, task 264): the player's biped update as two half steps (dev switch psub_on); stock bits at 0
+    PATCH_D32 0x04CBA5, 0x4B9D0 - (0x4CBA4 + 5), psub_call - (0x4CBA4 + 5)       ; 0x4C980: CALL biped_movement_physics
+    PATCH_D32 0x04C4AC, 0x49600 - (0x4C4AB + 5), psub_phys - (0x4C4AB + 5)       ; 0x4B9D0: CALL biped_character_move_collide
+    PATCH_D32 0x04C6F6, 0x4B330 - (0x4C6F5 + 5), psub_cnt1 - (0x4C6F5 + 5)       ; once per tick: airborne counter
+    PATCH_D32 0x04C8C3, 0x4B720 - (0x4C8C2 + 5), psub_cnt2 - (0x4C8C2 + 5)       ; once per tick: contact counter
+    PATCH_D32 0x04BF73, 0x40880 - (0x4BF72 + 5), psub_anim - (0x4BF72 + 5)       ; once per tick: animation state
+    PATCH_D32 0x049C8F, 0x1F0D04, psub_k_stick                                    ; 0x49600 per-tick constants -> variables (stock bits)
+    PATCH_D32 0x049C9C, 0x1F0D04, psub_k_stick
+    PATCH_D32 0x049CB5, 0x1F0D04, psub_k_stick
+    PATCH_D32 0x049CF4, 0x1FB648, psub_k_g
+    PATCH_D32 0x04A117, 0x1F1050, psub_k_step
+    PATCH_D32 0x04A1DE, 0x1F1034, psub_k_fneg
+    PATCH_D32 0x04A1EB, 0x1F0AAC, psub_k_fpos
 %endif
 %ifdef PLAYTEST
     ; main-loop events for the playtest event log (64_playtest.asm)
