@@ -51,9 +51,10 @@ Run from mod/ in the PC's Linux VM (stdlib only, Python 3.10). Every command pri
                   `health` on a hung console also reads the telem breadcrumbs `where` (step + the last 8 PC datagrams) via epeek)
   python3 tools/hw.py ... [--expect S] run --  ARGS...   a measure tool under the lease + log
 Read-only peeks / listings are retried twice on the agent's "no reply" (UDP loss); a write is never re-sent blindly. #266: a plain data poke
-(poke(): verify on, not code, not guarded, resend not off) whose reply is lost waits <= 5 s and peeks the target: bytes = the intended value -> applied, success
+(poke(resend=True) only: an opt-in) whose reply is lost waits <= 5 s and peeks the target: bytes = the intended value -> applied, success
 (logged `poke reply lost, verified by peek`); bytes = the old value -> sent once more, verified; anything else, or a second loss -> the error. Code pokes, guarded
-addresses and command pokes (verify=False, or resend=False: the game consumes them, so a peek cannot prove the result) are never recovered.
+addresses and every poke that does not pass resend=True (the default: command pokes the game consumes or resets, so a peek cannot prove the result) are never recovered.
+Opted in (plain data the game neither consumes nor resets): PLAYER_COUNT in _reset_split / _set_split, DEATHLESS in set_deathless (to_game, scene_prepare).
 Owner / token: --owner / --token or env HW_OWNER / HW_TOKEN. Unknown flags or arguments are an error (nothing sent).
 --dry-run [--assume title|menu|game:b30|paused:b30|menupaused:b30|hung|offline]: play the command against the
 built-in console model (Sim), list the agent_cmd.py calls; nothing is sent, no lease or log is written.
@@ -1081,7 +1082,7 @@ def wait_result(cid, end):
     raise _Timeout()
 
 
-class NoReply(HwError): pass                      # the agent heard nothing back (UDP loss): only reads are retried
+class NoReply(HwError): pass                      # the agent heard nothing back (UDP loss): only reads are retried; a write's lost reply is this class too (#266: poke(resend=True) may recover it)
 
 
 class AgentUnavailable(HwError):
@@ -1160,7 +1161,7 @@ def _agent1(cmd, wait=30, resumable=False, io_s=0.0, **a):
         log('result', cmd, a, r if r.get('ok') else {'error': r.get('error')}, id=cid)
     if not r.get('ok'):
         e = str(r.get('error'))
-        raise (NoReply if cmd in READ_ONLY and 'no reply' in e else HwError)('%s: %s' % (cmd, e))
+        raise (NoReply if 'no reply' in e else HwError)('%s: %s' % (cmd, e))
     return r['result']
 
 
@@ -1380,14 +1381,15 @@ def poke_many(writes, checks=()):
     return old
 
 
-def poke(addr, hx, verify=True, allow_guarded=None, code=False, resend=True):
+def poke(addr, hx, verify=True, allow_guarded=None, code=False, resend=False):
     """write hex at addr|sym (51-byte pieces). Refuses 0x2E40C0..0x2E4300 unless allowed. Always reads the old
     bytes first; verify: also check the agent's read-back. A poke into the game's read-only CODE (CODE_RANGES) is refused here
     (it would fault the console) unless code=True (`--code`), which sends the agent's code poke (cpoke: write protect cleared, interrupts
     off); code=True is accepted anywhere in the image below .data (0x10000..CODE_MAX: the D3D section's code too), refused outside it.
     #266: a piece whose reply is lost ("no reply", UDP) is not re-sent blindly: after <= 5 s the target is peeked (read-only, retried): the intended bytes =
     applied (success, logged); the old bytes = sent once more and verified; else, or on a second loss, the error. Only a plain data poke: not code, not guarded,
-    verify on, resend=True (a command poke the game consumes, or one that sets a flag back, passes resend=False: a peek cannot prove it)."""
+    verify on, and only when the caller opts in with resend=True (default False, fail closed: a command poke the game consumes or resets would read back as the old
+    value and run twice). Opted in: the PLAYER_COUNT and DEATHLESS data pokes of to_game / scene_prepare (_reset_split, _set_split, set_deathless)."""
     need(); a, sym = _resolve(addr); data = bytes.fromhex(hx)
     if not data: raise HwError('poke: no bytes')
     if guarded(a, len(data)) and not (ALLOW_GUARDED if allow_guarded is None else allow_guarded):
@@ -1400,8 +1402,8 @@ def poke(addr, hx, verify=True, allow_guarded=None, code=False, resend=True):
     can_recover = resend and verify and not code and not guarded(a, len(data))
     for i in range(0, len(data), 51):
         try: rb += bytes.fromhex(agent('cpoke' if code else 'poke', 10, addr=hex(a + i), hex=data[i:i + 51].hex())['readback'])
-        except HwError as e:
-            if not (can_recover and 'no reply' in str(e)): raise
+        except NoReply as e:
+            if not can_recover: raise
             rb += _poke_lost(a + i, data[i:i + 51], bytes.fromhex(old)[i:i + 51], e)
     out = {'addr': hex(a), 'sym': sym, 'old': old, 'new': data.hex(), 'readback': rb.hex(), 'code': bool(code)}
     log('hw', 'cpoke' if code else 'poke', {'addr': addr, 'hex': hx}, out)
@@ -1772,14 +1774,14 @@ def _vpad_handback():
 
 def _reset_split():
     """the PC fast path's request globals back to a one-player start (count 1, join list {0, -1, -1, -1}); ASSUMPTIONS split_pc_path"""
-    poke(PLAYER_COUNT, struct.pack('<h', 1).hex()); poke(JOIN_LIST, struct.pack('<4h', 0, -1, -1, -1).hex(), allow_guarded=True)   # (the list lies inside the guarded range)
+    poke(PLAYER_COUNT, struct.pack('<h', 1).hex(), resend=True); poke(JOIN_LIST, struct.pack('<4h', 0, -1, -1, -1).hex(), allow_guarded=True)   # (the list lies inside the guarded range)
     return {'count': 1, 'join_list': [0, -1, -1, -1]}
 
 
 def _set_split(players, ports):
     """request globals read once at game start (0xBC0D0): local player count and the join list; ASSUMPTIONS split_pc_path"""
     lst = list(ports) + [-1] * (4 - len(ports))
-    poke(PLAYER_COUNT, struct.pack('<h', players).hex()); poke(JOIN_LIST, struct.pack('<4h', *lst).hex(), allow_guarded=True)
+    poke(PLAYER_COUNT, struct.pack('<h', players).hex(), resend=True); poke(JOIN_LIST, struct.pack('<4h', *lst).hex(), allow_guarded=True)
     return {'count': players, 'join_list': lst}
 
 
@@ -2801,13 +2803,13 @@ def set_deathless(on=True):
     except (OSError, ValueError): rec = {}
     if on:
         was = rec.get('was') if rec.get('on') else '%02x' % _u8(DEATHLESS)
-        p = poke(DEATHLESS, '01')
+        p = poke(DEATHLESS, '01', resend=True)
         try:
             with open(deathless_path(), 'w') as f: json.dump({'on': True, 'was': was, 'owner': OWNER, 'sid': sid(TOKEN), 't': iso(time.time())}, f)
         except OSError: pass
         return {'on': True, 'was': was, 'old': p['old']}
     was = rec.get('was') or '00'
-    poke(DEATHLESS, was)
+    poke(DEATHLESS, was, resend=True)
     try:
         with open(deathless_path(), 'w') as f: json.dump({'on': False, 'restored': was, 'by': OWNER, 't': iso(time.time())}, f)
     except OSError: pass
@@ -3416,7 +3418,7 @@ def seam_ctrdump_both(wait=6.0):
     need()
     a, _ = _resolve('seam_ccmpq')
     with _Sent('seam ctrdump both'):
-        poke(a, struct.pack('<I', 1).hex(), resend=False)      # (#266: a command the game consumes)
+        poke(a, struct.pack('<I', 1).hex())
     t0 = time.time(); d = None
     while time.time() - t0 < wait:
         d = _ar_u32s('seam_ccmp', 2 + 3 * 48)
