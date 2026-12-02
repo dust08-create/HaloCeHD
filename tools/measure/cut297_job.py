@@ -152,7 +152,7 @@ def fps60():
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--map', default='a10'); ap.add_argument('--game-map', default='b30'); ap.add_argument('--intro-max', type=float, default=200.0); ap.add_argument('--game-s', type=float, default=40.0)
-    ap.add_argument('--ncut', type=int, default=2); ap.add_argument('--tag', default='297b'); ap.add_argument('--no-game', action='store_true')
+    ap.add_argument('--ncut', type=int, default=2); ap.add_argument('--build', default=''); ap.add_argument('--cuts', default=''); ap.add_argument('--lead', type=int, default=18); ap.add_argument('--tag', default='297b'); ap.add_argument('--no-game', action='store_true')
     a = ap.parse_args()
     out_dir = os.path.join(hw.data_dir(), 'telemetry', 'cut297', '%s_%s' % (a.tag, time.strftime('%Y%m%d-%H%M%S'))); os.makedirs(out_dir, exist_ok=True)
     tok = hw.acquire('pm', task='297 cutscene', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
@@ -161,20 +161,26 @@ def main():
     def save(): json.dump(top, open(os.path.join(out_dir, 'result.json'), 'w'), indent=1, default=str)
     try:
         rig = Rig()
-        log('to_game', a.map); top['load1'] = hw.to_game(a.map, via='pc', fresh=True); fps60(); rig.bind(); top['fps_target'] = 60
-        top['build'] = (hw.status().get('pong') or {}).get('build')
-        try: top['player_intro'] = hw.player()
-        except Exception as e: top['player_intro'] = repr(e)
         seen = {'cine': False}
         def intro_done(S):
             if S[-1]['cine']: seen['cine'] = True
             return seen['cine'] and len(S) > 12 and not any(s['cine'] for s in S[-12:])
-        p1 = run_phase(rig, 'intro', a.intro_max, stop=intro_done)
-        top['intro'] = p1; top['saw_cinematic'] = seen['cine']; top['cut_candidates'] = candidates(p1['samples']); save()
-        log('candidates', [(c['t0'], c['t1'], c['dist'], c['dot']) for c in top['cut_candidates']])
-        cands = [c for c in top['cut_candidates'] if c['t0'] > 330 and c['gap'] <= 12]
-        cands.sort(key=lambda c: (-(c['dist'] > 30 or c['dot'] < 0.3), c['t0']))
-        cands = sorted(cands[:a.ncut], key=lambda c: c['t0'])
+        if a.build: top['ensure_build'] = hw.ensure_build(a.build); log('ensure_build', a.build)
+        if a.cuts:
+            cands = [{'t0': int(x.split(':')[0]), 't1': int(x.split(':')[1]), 'gap': 5, 'dist': 0, 'dot': 0, 'cut_flag': 0} for x in a.cuts.split(',')]
+            top['cut_candidates'] = []
+            top['build'] = (hw.status().get('pong') or {}).get('build')
+        else:
+            log('to_game', a.map); top['load1'] = hw.to_game(a.map, via='pc', fresh=True); fps60(); rig.bind(); top['fps_target'] = 60
+            top['build'] = (hw.status().get('pong') or {}).get('build')
+            try: top['player_intro'] = hw.player()
+            except Exception as e: top['player_intro'] = repr(e)
+            p1 = run_phase(rig, 'intro', a.intro_max, stop=intro_done)
+            top['intro'] = p1; top['saw_cinematic'] = seen['cine']; top['cut_candidates'] = candidates(p1['samples']); save()
+            log('candidates', [(c['t0'], c['t1'], c['dist'], c['dot']) for c in top['cut_candidates']])
+            cands = [c for c in top['cut_candidates'] if c['t0'] > 330 and c['gap'] <= 12]
+            cands.sort(key=lambda c: (-(c['dist'] > 30 or c['dot'] < 0.3), c['t0']))
+            cands = sorted(cands[:a.ncut], key=lambda c: c['t0'])
         if cands:
             top['pass2'] = {'cands': cands, 'bursts': []}
             log('pass2 load', [(c['t0'], c['t1']) for c in cands])
@@ -182,16 +188,16 @@ def main():
             for c in cands:
                 if hw._u32(rig.gt + 0xC) > c['t0'] - 40: top['pass2']['bursts'].append({'cand': c, 'missed': 'too late'}); continue
                 tk = hw._u32(rig.gt + 0xC)
-                while tk < c['t0'] - 450 and time.time() < T0 + 3000:      # an armed burst is freed after ~2 min: arm 15 s before the cut
+                while tk < c['t0'] - 450 - a.lead and time.time() < T0 + 3000:      # an armed burst is freed after ~2 min: arm 15 s before the cut
                     time.sleep(min(5.0, (c['t0'] - 450 - tk) / 30.0 * 0.5 + 0.2)); tk = hw._u32(rig.gt + 0xC)
                 b = {'cand': c, 'arm': hw.burst_arm(20, '512x288', 1, 'hook')}
-                want = c['t0'] - 4; n = 0; end = time.time() + 100
+                want = c['t0'] - a.lead; n = 0; end = time.time() + 100
                 while time.time() < end:
                     tk = hw._u32(rig.gt + 0xC); n += 1
                     if tk >= want: break
                     if want - tk > 90: time.sleep(1.0)
                 b['trigger_tick'] = tk; b['polls'] = n; log('trigger at tick', tk, 'want', want)
-                if tk <= c['t1']:
+                if tk <= c['t0']:
                     b['trigger'] = hw.burst_trigger(True); b['dir'] = hw._burst_st().get('dir'); b['after'] = rig.sample()
                 else: b['missed'] = 'tick %d past %d' % (tk, c['t1'])
                 top['pass2']['bursts'].append(b); save()
