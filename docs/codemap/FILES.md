@@ -88,7 +88,7 @@
   prof_check, prof_hzero, prof_hcfg, prof_service
 - `src/dev/psub.c` (251 lines): psub.c - #268 (#260 slice 2b): MEASURE-ONLY half-step test for the 60 Hz player sub-tick, the C port of the #264 asm (git tag
   psub_call, psub_phys, psub_cnt1, psub_cnt2, psub_anim, ps_done, ps_zero, ps_takeoff, psub_call_c, psub_phys_c, ps_patches, ps_store, psub_service
-- `src/dev/s291.c` (132 lines): s291.c - #291 (#218 S0): inventory of the node-matrix consumers, per frame, on hardware. TELEM builds only: #included by telem.c; the release and
+- `src/dev/s291.c` (133 lines): s291.c - #291 (#218 S0): inventory of the node-matrix consumers, per frame, on hardware. TELEM builds only: #included by telem.c; the release and
   s291_s7e, s291_s7e_c, s9_patches, s9_store, s9_zero, s9_calibrate, s291_service, s291_frame
 - `src/dev/scall.c` (79 lines): scall.c - #286 (#260 slice 2e): a dev-only, poke-driven call of the level-script commands the PC cannot otherwise reach: switch_bsp and a device's position.
   sc_call, sc_service

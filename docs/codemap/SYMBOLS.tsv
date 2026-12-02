@@ -593,7 +593,7 @@ s9_store	func	src/dev/s291.c	61	-
 s9_zero	func	src/dev/s291.c	69	-
 s9_calibrate	func	src/dev/s291.c	77	-
 s291_service	func	src/dev/s291.c	88	-
-s291_frame	func	src/dev/s291.c	112	once per Present, after the service: start / stop / close the row of the frame that just ended
+s291_frame	func	src/dev/s291.c	113	once per Present, after the service: start / stop / close the row of the frame that just ended
 sc_call	func	src/dev/scall.c	30	fn with ESI = si and, when fl_on, one stack argument fl (the callee pops it: ret 4); returns EAX. pushal / popal keep every register the callee may change.
 sc_service	func	src/dev/scall.c	48	sc_service: telem_net_tick, game thread, once per Present (sc_cmd != 0). Refusals call nothing.
 t0d_k	func	src/dev/t0d.c	175	frustum-only chunks, per kind frustum hidden

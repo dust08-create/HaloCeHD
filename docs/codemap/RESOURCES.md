@@ -2996,7 +2996,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **s291_buf** — allocation via EXALLOC;
   - Allocation / declaration / doc: `src/dev/s291.c:100`; owner: `src/dev/s291.c`; size/formula: `S9_CAP * S9_REC * 4u`
   - Flavour: ((defined(TELEM))) && (all); lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/dev/s291.c:112 s291_frame`, `src/dev/s291.c:88 s291_service`
+  - Readers (candidate): `src/dev/s291.c:113 s291_frame`, `src/dev/s291.c:88 s291_service`
   - Writers (candidate): `src/dev/s291.c:88 s291_service`
 
 ## src/dev/t0d.c
@@ -3559,7 +3559,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **gov_last_target** — global; overlay / tests
   - Allocation / declaration / doc: `src/gov.c:266`; owner: `src/gov.c`; size/formula: `sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/61_stats.asm:786 stats_opts_line`, `src/dev/s291.c:112 s291_frame`, `src/dev/telem.c:1526 telem_window`, `src/gov.c:1475 gwhy_push`, `src/gov.c:520 gov_aqf`, `src/gov.c:569 gov_sb_can`, `src/gov.c:579 gov_gpu_lever_left`
+  - Readers (candidate): `src/asm/61_stats.asm:786 stats_opts_line`, `src/dev/s291.c:113 s291_frame`, `src/dev/telem.c:1526 telem_window`, `src/gov.c:1475 gwhy_push`, `src/gov.c:520 gov_aqf`, `src/gov.c:569 gov_sb_can`, `src/gov.c:579 gov_gpu_lever_left`
   - Writers (candidate): `src/gov.c:1060 gf_plan`, `src/gov.c:1145 gov_frame`, `src/gov.c:1475 gwhy_push`, `src/gov.c:579 gov_gpu_lever_left`
 - **gov_last_met** — array;
   - Allocation / declaration / doc: `src/gov.c:267`; owner: `src/gov.c`; size/formula: `(GL_N) * sizeof(u32)`
@@ -4011,18 +4011,18 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **s291_n** — array;
   - Allocation / declaration / doc: `src/helpers.h:120`; owner: `src/helpers.h`; size/formula: `(S9_N) * sizeof(u32)`
   - Flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/s291.c:112 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/helpers.h:123 s291_leave`, `src/tick.c:391 nmx_post`
+  - Readers (candidate): `src/dev/s291.c:113 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/helpers.h:123 s291_leave`, `src/tick.c:391 nmx_post`
   - Writers (candidate): `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:69 s9_zero`, `src/helpers.h:123 s291_leave`, `src/tick.c:391 nmx_post`
 - **s291_c** — array;
   - Allocation / declaration / doc: `src/helpers.h:120`; owner: `src/helpers.h`; size/formula: `(S9_N) * sizeof(u32)`
   - Flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/s291.c:112 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:77 s9_calibrate`, `src/helpers.h:123 s291_leave`, `src/tick.c:391 nmx_post`
+  - Readers (candidate): `src/dev/s291.c:113 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:77 s9_calibrate`, `src/helpers.h:123 s291_leave`, `src/tick.c:391 nmx_post`
   - Writers (candidate): `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:69 s9_zero`, `src/helpers.h:123 s291_leave`, `src/tick.c:391 nmx_post`
 - **s291_x** — array;
   - Allocation / declaration / doc: `src/helpers.h:120`; owner: `src/helpers.h`; size/formula: `(S9X_N) * sizeof(u32)`
   - Flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/s291.c:112 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/helpers.h:138 s291_memo`, `src/interp.c:366 ip_begin`, `src/tick.c:331 nmx_pre`
-  - Writers (candidate): `src/dev/s291.c:112 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:69 s9_zero`, `src/helpers.h:138 s291_memo`, `src/interp.c:366 ip_begin`, `src/tick.c:331 nmx_pre`
+  - Readers (candidate): `src/dev/s291.c:113 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/helpers.h:138 s291_memo`, `src/interp.c:366 ip_begin`, `src/tick.c:331 nmx_pre`
+  - Writers (candidate): `src/dev/s291.c:113 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:69 s9_zero`, `src/helpers.h:138 s291_memo`, `src/interp.c:366 ip_begin`, `src/tick.c:331 nmx_pre`
 - **s291_mod** — array;
   - Allocation / declaration / doc: `src/helpers.h:121`; owner: `src/helpers.h`; size/formula: `(2048) * sizeof(u8)`
   - Flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)

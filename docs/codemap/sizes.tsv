@@ -1,12 +1,12 @@
 build	symbol	start	bytes	file	module
-meta	source_sha256			b5c4c699f512e7c733a552edf610c1137828294515fcf29b084517cd12e6b474	
+meta	source_sha256			a668a8d55e351bf54123a9ac7fd8c1e9492e3ff0eeb5d07d9deba219442286e9	
 release	@used		447424		
 release	@capacity		450560		
 release	@asm		96444		
 release	@offset		96512		
 release	@c		350912		
-release	@tag			cm75831ffr	
-release	@commit			75831ff2598011ab562386546b9c19436c352e25	
+release	@tag			cm1704f43r	
+release	@commit			1704f43850a265c3c7ed6999e57c0f0e26f62d68	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -3934,8 +3934,8 @@ playtest	@capacity		487424
 playtest	@asm		103612		
 playtest	@offset		106496		
 playtest	@c		378720		
-playtest	@tag			cm75831ffp	
-playtest	@commit			75831ff2598011ab562386546b9c19436c352e25	
+playtest	@tag			cm1704f43p	
+playtest	@commit			1704f43850a265c3c7ed6999e57c0f0e26f62d68	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5078	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B5124	45	src/asm/10_core_hooks.asm	build
@@ -8208,8 +8208,8 @@ telem	@capacity		761856
 telem	@asm		115972		
 telem	@offset		118784		
 telem	@c		640464		
-telem	@tag			cm75831ff	
-telem	@commit			75831ff2598011ab562386546b9c19436c352e25	
+telem	@tag			cm1704f43	
+telem	@commit			1704f43850a265c3c7ed6999e57c0f0e26f62d68	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -11149,8 +11149,8 @@ telem	bu_fix6.constprop.0	0x003E2EC0	384	src/dev/burst.c	dev
 telem	gov_sb_go	0x003E3040	176	src/gov.c	governor
 telem	m64_w_contig	0x003E30F0	224	src/dev/mem64.c	memory
 telem	m64_w_sys	0x003E31D0	240	src/dev/mem64.c	memory
-telem	m64_w_cex	0x003E32C0	240	src/dev/mem64.c	memory
-telem	m64_w_pool	0x003E33B0	256	src/dev/mem64.c	memory
+telem	m64_w_pool	0x003E32C0	256	src/dev/mem64.c	memory
+telem	m64_w_cex	0x003E33C0	240	src/dev/mem64.c	memory
 telem	m64_w_pool_tag	0x003E34B0	256	src/dev/mem64.c	memory
 telem	cv_poll	0x003E35B0	1008	src/dev/cv0.c	culler
 telem	gr_up	0x003E39A0	512	src/gov.c	governor
@@ -11559,65 +11559,65 @@ telem	sem_arun.isra.0	0x0041C968	733	src/seam_model_cache.c	geaa
 telem	sem_apoll	0x0041CC45	183	src/seam_model_cache.c	geaa
 telem	sem_reset	0x0041CCFC	360	src/seam_model.c	geaa
 telem	seam_frame	0x0041CE64	1148	src/seam.c	geaa
-telem	telem_net_tick	0x0041D2E0	4192	src/dev/telem.c	dev
-telem	sem_bsize	0x0041E340	64	src/seam_model.c	geaa
-telem	sem_trim	0x0041E380	445	src/seam_model.c	geaa
-telem	semh_hyg	0x0041E53D	260	src/seam_hyb.c	geaa
-telem	semh_frame	0x0041E641	742	src/seam_hyb.c	geaa
-telem	sem_room	0x0041E927	302	src/seam_model.c	geaa
-telem	sem_pfok	0x0041EA55	217	src/seam_pf.c	geaa
-telem	sem_aalloc	0x0041EB2E	76	src/seam_model_cache.c	geaa
-telem	sem_load	0x0041EB7A	1651	src/seam_model_cache.c	geaa
-telem	sem_wstep	0x0041F1ED	1958	src/seam_model_cache.c	geaa
-telem	sem_talk	0x0041F993	585	src/seam_model.c	geaa
-telem	sem_talloc	0x0041FBDC	7	src/seam_model.c	geaa
-telem	sem_build	0x0041FBE3	4418	src/seam_model.c	geaa
-telem	sems_build.constprop.0.isra.0	0x00420D25	5168	src/seam_skin.c	geaa
-telem	sem_stream.isra.0	0x00422155	364	src/seam_model_cache.c	geaa
-telem	sem_lfit	0x004222C1	187	src/seam_model.c	geaa
-telem	semh_fit	0x0042237C	295	src/seam_hyb.c	geaa
-telem	semk_build	0x004224A3	2602	src/seam_hyb.c	geaa
-telem	semh_build	0x00422ECD	2093	src/seam_hyb.c	geaa
-telem	semh_find	0x004236FA	655	src/seam_hyb.c	geaa
-telem	sem_find	0x00423989	1961	src/seam_model.c	geaa
-telem	sem_record	0x00424132	2656	src/seam_model.c	geaa
-telem	seam_rec_part	0x00424B92	238	src/seam_model.c	geaa
-telem	occ_scen_part	0x00424C80	1898	src/occ_scenery.c	culler
-telem	seam_rec_tr	0x004253EA	329	src/seam_model.c	geaa
-telem	seam_rec_fp	0x00425533	268	src/seam_model.c	geaa
-telem	sem_pfpart	0x0042563F	293	src/seam_pf.c	geaa
-telem	sem_pfobj	0x00425764	381	src/seam_pf.c	geaa
-telem	sem_pf	0x004258E1	2200	src/seam_pf.c	geaa
-telem	sem_bqrun	0x00426179	224	src/seam_model.c	geaa
-telem	se_mkvb	0x00426259	126	src/seam.c	geaa
-telem	se_create.constprop.0	0x004262D7	216	src/seam.c	geaa
-telem	se_cload	0x004263AF	1947	src/seam.c	geaa
-telem	se_bulk	0x00426B4A	2463	src/seam.c	geaa
-telem	seam_bsp_loaded	0x004274E9	422	src/seam.c	geaa
-telem	se_model_begin	0x0042768F	932	src/seam_model.c	geaa
-telem	seam_frame_begin	0x00427A33	301	src/seam.c	geaa
-telem	occ_frame	0x00427B60	4708	src/occ.c	culler
-telem	sem_fsfit	0x00428DC4	176	src/seam_model.c	geaa
-telem	sem_draw.isra.0	0x00428E74	7357	src/seam_model.c	geaa
-telem	seam_post	0x0042AB31	5535	src/seam.c	geaa
-telem	m64_boot	0x0042C0D0	368	src/dev/mem64.c	memory
-telem	m64_ini_put	0x0042C240	576	src/dev/mem64.c	memory
-telem	shd_walk_begin	0x0042C480	272	src/features/shadows.c	shadows
-telem	shd_rank	0x0042C590	240	src/features/shadows.c	shadows
-telem	shd_walk_end	0x0042C680	64	src/features/shadows.c	shadows
-telem	shd_blur_wanted	0x0042C6C0	80	src/features/shadows.c	shadows
-telem	shd_tex_index	0x0042C710	48	src/features/shadows.c	shadows
-telem	shd_rdraw	0x0042C740	64	src/features/shadows.c	shadows
-telem	scis_set	0x0042C780	432	src/hal/scis.c	hal
-telem	scis_reset	0x0042C930	304	src/hal/scis.c	hal
-telem	scis_query	0x0042CA60	336	src/hal/scis.c	hal
-telem	scis_verify	0x0042CBB0	416	src/hal/scis.c	hal
-telem	proj_view	0x0042CD50	864	src/hal/proj.c	hal
-telem	proj_obb	0x0042D0B0	864	src/hal/proj.c	hal
-telem	rect_fb_from_ndc	0x0042D410	608	src/hal/proj.c	hal
-telem	rt_current	0x0042D670	192	src/hal/rt.c	hal
-telem	rect_rt_from_fb	0x0042D730	192	src/hal/rt.c	hal
-telem	rt_bind	0x0042D7F0	3312	src/hal/rt.c	hal
+telem	telem_net_tick	0x0041D2E0	4204	src/dev/telem.c	dev
+telem	sem_bsize	0x0041E34C	64	src/seam_model.c	geaa
+telem	sem_trim	0x0041E38C	445	src/seam_model.c	geaa
+telem	semh_hyg	0x0041E549	260	src/seam_hyb.c	geaa
+telem	semh_frame	0x0041E64D	742	src/seam_hyb.c	geaa
+telem	sem_room	0x0041E933	302	src/seam_model.c	geaa
+telem	sem_pfok	0x0041EA61	217	src/seam_pf.c	geaa
+telem	sem_aalloc	0x0041EB3A	76	src/seam_model_cache.c	geaa
+telem	sem_load	0x0041EB86	1651	src/seam_model_cache.c	geaa
+telem	sem_wstep	0x0041F1F9	1958	src/seam_model_cache.c	geaa
+telem	sem_talk	0x0041F99F	585	src/seam_model.c	geaa
+telem	sem_talloc	0x0041FBE8	7	src/seam_model.c	geaa
+telem	sem_build	0x0041FBEF	4418	src/seam_model.c	geaa
+telem	sems_build.constprop.0.isra.0	0x00420D31	5168	src/seam_skin.c	geaa
+telem	sem_stream.isra.0	0x00422161	364	src/seam_model_cache.c	geaa
+telem	sem_lfit	0x004222CD	187	src/seam_model.c	geaa
+telem	semh_fit	0x00422388	295	src/seam_hyb.c	geaa
+telem	semk_build	0x004224AF	2602	src/seam_hyb.c	geaa
+telem	semh_build	0x00422ED9	2093	src/seam_hyb.c	geaa
+telem	semh_find	0x00423706	655	src/seam_hyb.c	geaa
+telem	sem_find	0x00423995	1961	src/seam_model.c	geaa
+telem	sem_record	0x0042413E	2656	src/seam_model.c	geaa
+telem	seam_rec_part	0x00424B9E	242	src/seam_model.c	geaa
+telem	occ_scen_part	0x00424C90	1898	src/occ_scenery.c	culler
+telem	seam_rec_tr	0x004253FA	329	src/seam_model.c	geaa
+telem	seam_rec_fp	0x00425543	268	src/seam_model.c	geaa
+telem	sem_pfpart	0x0042564F	293	src/seam_pf.c	geaa
+telem	sem_pfobj	0x00425774	381	src/seam_pf.c	geaa
+telem	sem_pf	0x004258F1	2200	src/seam_pf.c	geaa
+telem	sem_bqrun	0x00426189	224	src/seam_model.c	geaa
+telem	se_mkvb	0x00426269	126	src/seam.c	geaa
+telem	se_create.constprop.0	0x004262E7	216	src/seam.c	geaa
+telem	se_cload	0x004263BF	1947	src/seam.c	geaa
+telem	se_bulk	0x00426B5A	2463	src/seam.c	geaa
+telem	seam_bsp_loaded	0x004274F9	422	src/seam.c	geaa
+telem	se_model_begin	0x0042769F	932	src/seam_model.c	geaa
+telem	seam_frame_begin	0x00427A43	301	src/seam.c	geaa
+telem	occ_frame	0x00427B70	4708	src/occ.c	culler
+telem	sem_fsfit	0x00428DD4	176	src/seam_model.c	geaa
+telem	sem_draw.isra.0	0x00428E84	7357	src/seam_model.c	geaa
+telem	seam_post	0x0042AB41	5535	src/seam.c	geaa
+telem	m64_boot	0x0042C0E0	368	src/dev/mem64.c	memory
+telem	m64_ini_put	0x0042C250	576	src/dev/mem64.c	memory
+telem	shd_walk_begin	0x0042C490	272	src/features/shadows.c	shadows
+telem	shd_rank	0x0042C5A0	240	src/features/shadows.c	shadows
+telem	shd_walk_end	0x0042C690	64	src/features/shadows.c	shadows
+telem	shd_blur_wanted	0x0042C6D0	80	src/features/shadows.c	shadows
+telem	shd_tex_index	0x0042C720	48	src/features/shadows.c	shadows
+telem	shd_rdraw	0x0042C750	64	src/features/shadows.c	shadows
+telem	scis_set	0x0042C790	432	src/hal/scis.c	hal
+telem	scis_reset	0x0042C940	304	src/hal/scis.c	hal
+telem	scis_query	0x0042CA70	336	src/hal/scis.c	hal
+telem	scis_verify	0x0042CBC0	416	src/hal/scis.c	hal
+telem	proj_view	0x0042CD60	864	src/hal/proj.c	hal
+telem	proj_obb	0x0042D0C0	864	src/hal/proj.c	hal
+telem	rect_fb_from_ndc	0x0042D420	608	src/hal/proj.c	hal
+telem	rt_current	0x0042D680	192	src/hal/rt.c	hal
+telem	rect_rt_from_fb	0x0042D740	192	src/hal/rt.c	hal
+telem	rt_bind	0x0042D800	3296	src/hal/rt.c	hal
 telem	slot.0	0x0042E4E0	40		unattributed
 telem	vp.2	0x0042E508	24		unattributed
 telem	sk.4	0x0042E520	24		unattributed
@@ -13604,8 +13604,8 @@ study	@capacity		770048
 study	@asm		121896		
 study	@offset		125696		
 study	@c		640464		
-study	@tag			cm75831ffs	
-study	@commit			75831ff2598011ab562386546b9c19436c352e25	
+study	@tag			cm1704f43s	
+study	@commit			1704f43850a265c3c7ed6999e57c0f0e26f62d68	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -16667,8 +16667,8 @@ study	bu_fix6.constprop.0	0x003E49C0	384	src/dev/burst.c	dev
 study	gov_sb_go	0x003E4B40	176	src/gov.c	governor
 study	m64_w_contig	0x003E4BF0	224	src/dev/mem64.c	memory
 study	m64_w_sys	0x003E4CD0	240	src/dev/mem64.c	memory
-study	m64_w_cex	0x003E4DC0	240	src/dev/mem64.c	memory
-study	m64_w_pool	0x003E4EB0	256	src/dev/mem64.c	memory
+study	m64_w_pool	0x003E4DC0	256	src/dev/mem64.c	memory
+study	m64_w_cex	0x003E4EC0	240	src/dev/mem64.c	memory
 study	m64_w_pool_tag	0x003E4FB0	256	src/dev/mem64.c	memory
 study	cv_poll	0x003E50B0	1008	src/dev/cv0.c	culler
 study	gr_up	0x003E54A0	512	src/gov.c	governor
@@ -17077,65 +17077,65 @@ study	sem_arun.isra.0	0x0041E468	733	src/seam_model_cache.c	geaa
 study	sem_apoll	0x0041E745	183	src/seam_model_cache.c	geaa
 study	sem_reset	0x0041E7FC	360	src/seam_model.c	geaa
 study	seam_frame	0x0041E964	1148	src/seam.c	geaa
-study	telem_net_tick	0x0041EDE0	4192	src/dev/telem.c	dev
-study	sem_bsize	0x0041FE40	64	src/seam_model.c	geaa
-study	sem_trim	0x0041FE80	445	src/seam_model.c	geaa
-study	semh_hyg	0x0042003D	260	src/seam_hyb.c	geaa
-study	semh_frame	0x00420141	742	src/seam_hyb.c	geaa
-study	sem_room	0x00420427	302	src/seam_model.c	geaa
-study	sem_pfok	0x00420555	217	src/seam_pf.c	geaa
-study	sem_aalloc	0x0042062E	76	src/seam_model_cache.c	geaa
-study	sem_load	0x0042067A	1651	src/seam_model_cache.c	geaa
-study	sem_wstep	0x00420CED	1958	src/seam_model_cache.c	geaa
-study	sem_talk	0x00421493	585	src/seam_model.c	geaa
-study	sem_talloc	0x004216DC	7	src/seam_model.c	geaa
-study	sem_build	0x004216E3	4418	src/seam_model.c	geaa
-study	sems_build.constprop.0.isra.0	0x00422825	5168	src/seam_skin.c	geaa
-study	sem_stream.isra.0	0x00423C55	364	src/seam_model_cache.c	geaa
-study	sem_lfit	0x00423DC1	187	src/seam_model.c	geaa
-study	semh_fit	0x00423E7C	295	src/seam_hyb.c	geaa
-study	semk_build	0x00423FA3	2602	src/seam_hyb.c	geaa
-study	semh_build	0x004249CD	2093	src/seam_hyb.c	geaa
-study	semh_find	0x004251FA	655	src/seam_hyb.c	geaa
-study	sem_find	0x00425489	1961	src/seam_model.c	geaa
-study	sem_record	0x00425C32	2656	src/seam_model.c	geaa
-study	seam_rec_part	0x00426692	238	src/seam_model.c	geaa
-study	occ_scen_part	0x00426780	1898	src/occ_scenery.c	culler
-study	seam_rec_tr	0x00426EEA	329	src/seam_model.c	geaa
-study	seam_rec_fp	0x00427033	268	src/seam_model.c	geaa
-study	sem_pfpart	0x0042713F	293	src/seam_pf.c	geaa
-study	sem_pfobj	0x00427264	381	src/seam_pf.c	geaa
-study	sem_pf	0x004273E1	2200	src/seam_pf.c	geaa
-study	sem_bqrun	0x00427C79	224	src/seam_model.c	geaa
-study	se_mkvb	0x00427D59	126	src/seam.c	geaa
-study	se_create.constprop.0	0x00427DD7	216	src/seam.c	geaa
-study	se_cload	0x00427EAF	1947	src/seam.c	geaa
-study	se_bulk	0x0042864A	2463	src/seam.c	geaa
-study	seam_bsp_loaded	0x00428FE9	422	src/seam.c	geaa
-study	se_model_begin	0x0042918F	932	src/seam_model.c	geaa
-study	seam_frame_begin	0x00429533	301	src/seam.c	geaa
-study	occ_frame	0x00429660	4708	src/occ.c	culler
-study	sem_fsfit	0x0042A8C4	176	src/seam_model.c	geaa
-study	sem_draw.isra.0	0x0042A974	7357	src/seam_model.c	geaa
-study	seam_post	0x0042C631	5535	src/seam.c	geaa
-study	m64_boot	0x0042DBD0	368	src/dev/mem64.c	memory
-study	m64_ini_put	0x0042DD40	576	src/dev/mem64.c	memory
-study	shd_walk_begin	0x0042DF80	272	src/features/shadows.c	shadows
-study	shd_rank	0x0042E090	240	src/features/shadows.c	shadows
-study	shd_walk_end	0x0042E180	64	src/features/shadows.c	shadows
-study	shd_blur_wanted	0x0042E1C0	80	src/features/shadows.c	shadows
-study	shd_tex_index	0x0042E210	48	src/features/shadows.c	shadows
-study	shd_rdraw	0x0042E240	64	src/features/shadows.c	shadows
-study	scis_set	0x0042E280	432	src/hal/scis.c	hal
-study	scis_reset	0x0042E430	304	src/hal/scis.c	hal
-study	scis_query	0x0042E560	336	src/hal/scis.c	hal
-study	scis_verify	0x0042E6B0	416	src/hal/scis.c	hal
-study	proj_view	0x0042E850	864	src/hal/proj.c	hal
-study	proj_obb	0x0042EBB0	864	src/hal/proj.c	hal
-study	rect_fb_from_ndc	0x0042EF10	608	src/hal/proj.c	hal
-study	rt_current	0x0042F170	192	src/hal/rt.c	hal
-study	rect_rt_from_fb	0x0042F230	192	src/hal/rt.c	hal
-study	rt_bind	0x0042F2F0	3312	src/hal/rt.c	hal
+study	telem_net_tick	0x0041EDE0	4204	src/dev/telem.c	dev
+study	sem_bsize	0x0041FE4C	64	src/seam_model.c	geaa
+study	sem_trim	0x0041FE8C	445	src/seam_model.c	geaa
+study	semh_hyg	0x00420049	260	src/seam_hyb.c	geaa
+study	semh_frame	0x0042014D	742	src/seam_hyb.c	geaa
+study	sem_room	0x00420433	302	src/seam_model.c	geaa
+study	sem_pfok	0x00420561	217	src/seam_pf.c	geaa
+study	sem_aalloc	0x0042063A	76	src/seam_model_cache.c	geaa
+study	sem_load	0x00420686	1651	src/seam_model_cache.c	geaa
+study	sem_wstep	0x00420CF9	1958	src/seam_model_cache.c	geaa
+study	sem_talk	0x0042149F	585	src/seam_model.c	geaa
+study	sem_talloc	0x004216E8	7	src/seam_model.c	geaa
+study	sem_build	0x004216EF	4418	src/seam_model.c	geaa
+study	sems_build.constprop.0.isra.0	0x00422831	5168	src/seam_skin.c	geaa
+study	sem_stream.isra.0	0x00423C61	364	src/seam_model_cache.c	geaa
+study	sem_lfit	0x00423DCD	187	src/seam_model.c	geaa
+study	semh_fit	0x00423E88	295	src/seam_hyb.c	geaa
+study	semk_build	0x00423FAF	2602	src/seam_hyb.c	geaa
+study	semh_build	0x004249D9	2093	src/seam_hyb.c	geaa
+study	semh_find	0x00425206	655	src/seam_hyb.c	geaa
+study	sem_find	0x00425495	1961	src/seam_model.c	geaa
+study	sem_record	0x00425C3E	2656	src/seam_model.c	geaa
+study	seam_rec_part	0x0042669E	242	src/seam_model.c	geaa
+study	occ_scen_part	0x00426790	1898	src/occ_scenery.c	culler
+study	seam_rec_tr	0x00426EFA	329	src/seam_model.c	geaa
+study	seam_rec_fp	0x00427043	268	src/seam_model.c	geaa
+study	sem_pfpart	0x0042714F	293	src/seam_pf.c	geaa
+study	sem_pfobj	0x00427274	381	src/seam_pf.c	geaa
+study	sem_pf	0x004273F1	2200	src/seam_pf.c	geaa
+study	sem_bqrun	0x00427C89	224	src/seam_model.c	geaa
+study	se_mkvb	0x00427D69	126	src/seam.c	geaa
+study	se_create.constprop.0	0x00427DE7	216	src/seam.c	geaa
+study	se_cload	0x00427EBF	1947	src/seam.c	geaa
+study	se_bulk	0x0042865A	2463	src/seam.c	geaa
+study	seam_bsp_loaded	0x00428FF9	422	src/seam.c	geaa
+study	se_model_begin	0x0042919F	932	src/seam_model.c	geaa
+study	seam_frame_begin	0x00429543	301	src/seam.c	geaa
+study	occ_frame	0x00429670	4708	src/occ.c	culler
+study	sem_fsfit	0x0042A8D4	176	src/seam_model.c	geaa
+study	sem_draw.isra.0	0x0042A984	7357	src/seam_model.c	geaa
+study	seam_post	0x0042C641	5535	src/seam.c	geaa
+study	m64_boot	0x0042DBE0	368	src/dev/mem64.c	memory
+study	m64_ini_put	0x0042DD50	576	src/dev/mem64.c	memory
+study	shd_walk_begin	0x0042DF90	272	src/features/shadows.c	shadows
+study	shd_rank	0x0042E0A0	240	src/features/shadows.c	shadows
+study	shd_walk_end	0x0042E190	64	src/features/shadows.c	shadows
+study	shd_blur_wanted	0x0042E1D0	80	src/features/shadows.c	shadows
+study	shd_tex_index	0x0042E220	48	src/features/shadows.c	shadows
+study	shd_rdraw	0x0042E250	64	src/features/shadows.c	shadows
+study	scis_set	0x0042E290	432	src/hal/scis.c	hal
+study	scis_reset	0x0042E440	304	src/hal/scis.c	hal
+study	scis_query	0x0042E570	336	src/hal/scis.c	hal
+study	scis_verify	0x0042E6C0	416	src/hal/scis.c	hal
+study	proj_view	0x0042E860	864	src/hal/proj.c	hal
+study	proj_obb	0x0042EBC0	864	src/hal/proj.c	hal
+study	rect_fb_from_ndc	0x0042EF20	608	src/hal/proj.c	hal
+study	rt_current	0x0042F180	192	src/hal/rt.c	hal
+study	rect_rt_from_fb	0x0042F240	192	src/hal/rt.c	hal
+study	rt_bind	0x0042F300	3296	src/hal/rt.c	hal
 study	slot.0	0x0042FFE0	40		unattributed
 study	vp.2	0x00430008	24		unattributed
 study	sk.4	0x00430020	24		unattributed
@@ -19122,8 +19122,8 @@ ptagent	@capacity		720896
 ptagent	@asm		115104		
 ptagent	@offset		118784		
 ptagent	@c		598832		
-ptagent	@tag			cm75831ffpta	
-ptagent	@commit			75831ff2598011ab562386546b9c19436c352e25	
+ptagent	@tag			cm1704f43pta	
+ptagent	@commit			1704f43850a265c3c7ed6999e57c0f0e26f62d68	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B507D	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5129	45	src/asm/10_core_hooks.asm	build
@@ -22661,27 +22661,27 @@ ptagent	ea_pre	0x004224E0	128	src/dev/ea_skin.c	geaa
 ptagent	ea_post	0x00422560	224	src/dev/ea_skin.c	geaa
 ptagent	burst_post	0x00422640	896	src/dev/burst.c	dev
 ptagent	burst_frame	0x004229C0	5696	src/dev/burst.c	dev
-ptagent	telem_net_tick	0x00424000	3696	src/dev/telem.c	dev
-ptagent	pt_frame	0x00424E70	208	src/playtest/playtest.c	playtest
-ptagent	gov_frame_core	0x00424F40	10992		unattributed
-ptagent	gov_frame	0x00427A30	3312	src/gov.c	governor
-ptagent	pt_state_fmt	0x00428720	4016	src/playtest/playtest.c	playtest
-ptagent	shd_walk_begin	0x004296D0	272	src/features/shadows.c	shadows
-ptagent	shd_rank	0x004297E0	240	src/features/shadows.c	shadows
-ptagent	shd_walk_end	0x004298D0	64	src/features/shadows.c	shadows
-ptagent	shd_blur_wanted	0x00429910	80	src/features/shadows.c	shadows
-ptagent	shd_tex_index	0x00429960	48	src/features/shadows.c	shadows
-ptagent	shd_rdraw	0x00429990	64	src/features/shadows.c	shadows
-ptagent	scis_set	0x004299D0	432	src/hal/scis.c	hal
-ptagent	scis_reset	0x00429B80	304	src/hal/scis.c	hal
-ptagent	scis_query	0x00429CB0	336	src/hal/scis.c	hal
-ptagent	scis_verify	0x00429E00	416	src/hal/scis.c	hal
-ptagent	proj_view	0x00429FA0	864	src/hal/proj.c	hal
-ptagent	proj_obb	0x0042A300	864	src/hal/proj.c	hal
-ptagent	rect_fb_from_ndc	0x0042A660	608	src/hal/proj.c	hal
-ptagent	rt_current	0x0042A8C0	192	src/hal/rt.c	hal
-ptagent	rect_rt_from_fb	0x0042A980	192	src/hal/rt.c	hal
-ptagent	rt_bind	0x0042AA40	2736	src/hal/rt.c	hal
+ptagent	telem_net_tick	0x00424000	3712	src/dev/telem.c	dev
+ptagent	pt_frame	0x00424E80	208	src/playtest/playtest.c	playtest
+ptagent	gov_frame_core	0x00424F50	10992		unattributed
+ptagent	gov_frame	0x00427A40	3312	src/gov.c	governor
+ptagent	pt_state_fmt	0x00428730	4016	src/playtest/playtest.c	playtest
+ptagent	shd_walk_begin	0x004296E0	272	src/features/shadows.c	shadows
+ptagent	shd_rank	0x004297F0	240	src/features/shadows.c	shadows
+ptagent	shd_walk_end	0x004298E0	64	src/features/shadows.c	shadows
+ptagent	shd_blur_wanted	0x00429920	80	src/features/shadows.c	shadows
+ptagent	shd_tex_index	0x00429970	48	src/features/shadows.c	shadows
+ptagent	shd_rdraw	0x004299A0	64	src/features/shadows.c	shadows
+ptagent	scis_set	0x004299E0	432	src/hal/scis.c	hal
+ptagent	scis_reset	0x00429B90	304	src/hal/scis.c	hal
+ptagent	scis_query	0x00429CC0	336	src/hal/scis.c	hal
+ptagent	scis_verify	0x00429E10	416	src/hal/scis.c	hal
+ptagent	proj_view	0x00429FB0	864	src/hal/proj.c	hal
+ptagent	proj_obb	0x0042A310	864	src/hal/proj.c	hal
+ptagent	rect_fb_from_ndc	0x0042A670	608	src/hal/proj.c	hal
+ptagent	rt_current	0x0042A8D0	192	src/hal/rt.c	hal
+ptagent	rect_rt_from_fb	0x0042A990	192	src/hal/rt.c	hal
+ptagent	rt_bind	0x0042AA50	2720	src/hal/rt.c	hal
 ptagent	vp.1	0x0042B4F0	24		unattributed
 ptagent	sk.3	0x0042B508	24		unattributed
 ptagent	on.4	0x0042B520	8		unattributed
