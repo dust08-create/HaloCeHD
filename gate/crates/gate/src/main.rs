@@ -84,6 +84,19 @@ fn repo_root() -> Result<PathBuf, String> {
     git::git(&cwd, &["rev-parse", "--show-toplevel"]).map(PathBuf::from)
 }
 
+/// `gate check dpath --xbe FILE [--stock FILE]` (#257): reads one built image, no tree.
+fn dpath_cmd(xbe: Option<&Path>, stock: Option<&Path>) -> ExitCode {
+    let Some(x) = xbe else {
+        eprintln!("gate check dpath needs --xbe FILE\n{USAGE}");
+        return ExitCode::from(2);
+    };
+    let (ok, out) = checks::dpath::check(x, stock);
+    for l in out {
+        println!("{l}");
+    }
+    if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
+
 /// `gate check NAME`: one architecture check in this process.
 fn check(args: &[String]) -> ExitCode {
     let Some(name) = args.first() else {
@@ -112,16 +125,7 @@ fn check(args: &[String]) -> ExitCode {
         }
     }
     if name == "dpath" {
-        // #257: reads one built image, no tree
-        let Some(x) = xbe else {
-            eprintln!("gate check dpath needs --xbe FILE\n{USAGE}");
-            return ExitCode::from(2);
-        };
-        let (ok, out) = checks::dpath::check(&x, stock.as_deref());
-        for l in out {
-            println!("{l}");
-        }
-        return if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+        return dpath_cmd(xbe.as_deref(), stock.as_deref());
     }
     let root = match root.map_or_else(repo_root, Ok) {
         Ok(r) => r,
