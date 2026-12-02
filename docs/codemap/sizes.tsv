@@ -5,8 +5,8 @@ release	@capacity		450560
 release	@asm		96444		
 release	@offset		96512		
 release	@c		350880		
-release	@tag			cm67ccf62r	
-release	@commit			67ccf62c617611a4667e41145da3f87bda06beb1	
+release	@tag			cm8d13ed8r	
+release	@commit			8d13ed80632d6d81d319e4d4db6b63a453411fed	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -3936,8 +3936,8 @@ playtest	@capacity		487424
 playtest	@asm		103612		
 playtest	@offset		106496		
 playtest	@c		378432		
-playtest	@tag			cm67ccf62p	
-playtest	@commit			67ccf62c617611a4667e41145da3f87bda06beb1	
+playtest	@tag			cm8d13ed8p	
+playtest	@commit			8d13ed80632d6d81d319e4d4db6b63a453411fed	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5078	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B5124	45	src/asm/10_core_hooks.asm	build
@@ -8205,8 +8205,8 @@ telem	@capacity		741376
 telem	@asm		117124		
 telem	@offset		118784		
 telem	@c		621552		
-telem	@tag			cm67ccf62	
-telem	@commit			67ccf62c617611a4667e41145da3f87bda06beb1	
+telem	@tag			cm8d13ed8	
+telem	@commit			8d13ed80632d6d81d319e4d4db6b63a453411fed	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -10637,48 +10637,48 @@ telem	t163_vis.n	0x003D07A8	1	src/dev/62_telem.asm	dev
 telem	t163_vis.x	0x003D07A9	6	src/dev/62_telem.asm	dev
 telem	t163_rw	0x003D07AF	54	src/dev/62_telem.asm	dev
 telem	t163_rw_ret	0x003D07E5	4	src/dev/62_telem.asm	dev
-telem	psub_call	0x003D07E9	14	src/dev/65_psub.asm	unattributed
-telem	psub_call.have	0x003D07F7	21	src/dev/65_psub.asm	unattributed
-telem	psub_call.player	0x003D080C	19	src/dev/65_psub.asm	unattributed
-telem	psub_call.stock	0x003D081F	30	src/dev/65_psub.asm	unattributed
-telem	psub_call.split	0x003D083D	205	src/dev/65_psub.asm	unattributed
-telem	psub_call.k42b	0x003D090A	84	src/dev/65_psub.asm	unattributed
-telem	psub_done	0x003D095E	66	src/dev/65_psub.asm	unattributed
-telem	psub_done.b	0x003D09A0	105	src/dev/65_psub.asm	unattributed
-telem	psub_done.x	0x003D0A09	1	src/dev/65_psub.asm	unattributed
-telem	psub_init	0x003D0A0A	32	src/dev/65_psub.asm	unattributed
-telem	psub_init.no	0x003D0A2A	2	src/dev/65_psub.asm	unattributed
-telem	psub_phys	0x003D0A2C	14	src/dev/65_psub.asm	unattributed
-telem	psub_phys.go	0x003D0A3A	118	src/dev/65_psub.asm	unattributed
-telem	psub_phys.jA	0x003D0AB0	36	src/dev/65_psub.asm	unattributed
-telem	psub_phys.jh	0x003D0AD4	12	src/dev/65_psub.asm	unattributed
-telem	psub_phys.call	0x003D0AE0	69	src/dev/65_psub.asm	unattributed
-telem	psub_cnt1	0x003D0B25	12	src/dev/65_psub.asm	unattributed
-telem	psub_cnt1.r	0x003D0B31	5	src/dev/65_psub.asm	unattributed
-telem	psub_cnt2	0x003D0B36	12	src/dev/65_psub.asm	unattributed
-telem	psub_cnt2.r	0x003D0B42	5	src/dev/65_psub.asm	unattributed
-telem	psub_anim	0x003D0B47	12	src/dev/65_psub.asm	unattributed
-telem	psub_anim.r	0x003D0B53	5	src/dev/65_psub.asm	unattributed
-telem	psub_on	0x003D0B58	1	src/dev/65_psub.asm	unattributed
-telem	psub_phase	0x003D0B59	1	src/dev/65_psub.asm	unattributed
-telem	psub_s42b	0x003D0B5A	2	src/dev/65_psub.asm	unattributed
-telem	psub_o0	0x003D0B5C	4	src/dev/65_psub.asm	unattributed
-telem	psub_half	0x003D0B60	4	src/dev/65_psub.asm	unattributed
-telem	psub_quarter	0x003D0B64	4	src/dev/65_psub.asm	unattributed
-telem	psub_k_stick	0x003D0B68	4	src/dev/65_psub.asm	unattributed
-telem	psub_k_g	0x003D0B6C	4	src/dev/65_psub.asm	unattributed
-telem	psub_k_step	0x003D0B70	4	src/dev/65_psub.asm	unattributed
-telem	psub_k_fneg	0x003D0B74	4	src/dev/65_psub.asm	unattributed
-telem	psub_k_fpos	0x003D0B78	4	src/dev/65_psub.asm	unattributed
-telem	psub_t0	0x003D0B7C	4	src/dev/65_psub.asm	unattributed
-telem	psub_cls	0x003D0B80	4	src/dev/65_psub.asm	unattributed
-telem	psub_tag	0x003D0B84	4	src/dev/65_psub.asm	unattributed
-telem	psub_cyc	0x003D0B88	4	src/dev/65_psub.asm	unattributed
-telem	psub_sv4cc	0x003D0B8C	4	src/dev/65_psub.asm	unattributed
-telem	psub_tn	0x003D0B90	4	src/dev/65_psub.asm	unattributed
-telem	psub_cnt	0x003D0B94	12	src/dev/65_psub.asm	unattributed
-telem	psub_sum	0x003D0BA0	24	src/dev/65_psub.asm	unattributed
-telem	psub_buf	0x003D0BB8	4	src/dev/65_psub.asm	unattributed
+telem	psub_call	0x003D07E9	14	src/dev/65_psub.asm	dev
+telem	psub_call.have	0x003D07F7	21	src/dev/65_psub.asm	dev
+telem	psub_call.player	0x003D080C	19	src/dev/65_psub.asm	dev
+telem	psub_call.stock	0x003D081F	30	src/dev/65_psub.asm	dev
+telem	psub_call.split	0x003D083D	205	src/dev/65_psub.asm	dev
+telem	psub_call.k42b	0x003D090A	84	src/dev/65_psub.asm	dev
+telem	psub_done	0x003D095E	66	src/dev/65_psub.asm	dev
+telem	psub_done.b	0x003D09A0	105	src/dev/65_psub.asm	dev
+telem	psub_done.x	0x003D0A09	1	src/dev/65_psub.asm	dev
+telem	psub_init	0x003D0A0A	32	src/dev/65_psub.asm	dev
+telem	psub_init.no	0x003D0A2A	2	src/dev/65_psub.asm	dev
+telem	psub_phys	0x003D0A2C	14	src/dev/65_psub.asm	dev
+telem	psub_phys.go	0x003D0A3A	118	src/dev/65_psub.asm	dev
+telem	psub_phys.jA	0x003D0AB0	36	src/dev/65_psub.asm	dev
+telem	psub_phys.jh	0x003D0AD4	12	src/dev/65_psub.asm	dev
+telem	psub_phys.call	0x003D0AE0	69	src/dev/65_psub.asm	dev
+telem	psub_cnt1	0x003D0B25	12	src/dev/65_psub.asm	dev
+telem	psub_cnt1.r	0x003D0B31	5	src/dev/65_psub.asm	dev
+telem	psub_cnt2	0x003D0B36	12	src/dev/65_psub.asm	dev
+telem	psub_cnt2.r	0x003D0B42	5	src/dev/65_psub.asm	dev
+telem	psub_anim	0x003D0B47	12	src/dev/65_psub.asm	dev
+telem	psub_anim.r	0x003D0B53	5	src/dev/65_psub.asm	dev
+telem	psub_on	0x003D0B58	1	src/dev/65_psub.asm	dev
+telem	psub_phase	0x003D0B59	1	src/dev/65_psub.asm	dev
+telem	psub_s42b	0x003D0B5A	2	src/dev/65_psub.asm	dev
+telem	psub_o0	0x003D0B5C	4	src/dev/65_psub.asm	dev
+telem	psub_half	0x003D0B60	4	src/dev/65_psub.asm	dev
+telem	psub_quarter	0x003D0B64	4	src/dev/65_psub.asm	dev
+telem	psub_k_stick	0x003D0B68	4	src/dev/65_psub.asm	dev
+telem	psub_k_g	0x003D0B6C	4	src/dev/65_psub.asm	dev
+telem	psub_k_step	0x003D0B70	4	src/dev/65_psub.asm	dev
+telem	psub_k_fneg	0x003D0B74	4	src/dev/65_psub.asm	dev
+telem	psub_k_fpos	0x003D0B78	4	src/dev/65_psub.asm	dev
+telem	psub_t0	0x003D0B7C	4	src/dev/65_psub.asm	dev
+telem	psub_cls	0x003D0B80	4	src/dev/65_psub.asm	dev
+telem	psub_tag	0x003D0B84	4	src/dev/65_psub.asm	dev
+telem	psub_cyc	0x003D0B88	4	src/dev/65_psub.asm	dev
+telem	psub_sv4cc	0x003D0B8C	4	src/dev/65_psub.asm	dev
+telem	psub_tn	0x003D0B90	4	src/dev/65_psub.asm	dev
+telem	psub_cnt	0x003D0B94	12	src/dev/65_psub.asm	dev
+telem	psub_sum	0x003D0BA0	24	src/dev/65_psub.asm	dev
+telem	psub_buf	0x003D0BB8	4	src/dev/65_psub.asm	dev
 telem	crash_init	0x003D0BBC	43	src/asm/70_crash.asm	crash
 telem	kexport	0x003D0BE7	37		unattributed
 telem	kexport.x	0x003D0C0C	4		unattributed
@@ -13513,8 +13513,8 @@ study	@capacity		749568
 study	@asm		123036		
 study	@offset		125696		
 study	@c		621552		
-study	@tag			cm67ccf62s	
-study	@commit			67ccf62c617611a4667e41145da3f87bda06beb1	
+study	@tag			cm8d13ed8s	
+study	@commit			8d13ed80632d6d81d319e4d4db6b63a453411fed	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -15945,48 +15945,48 @@ study	t163_vis.n	0x003D08C8	1	src/dev/62_telem.asm	dev
 study	t163_vis.x	0x003D08C9	6	src/dev/62_telem.asm	dev
 study	t163_rw	0x003D08CF	54	src/dev/62_telem.asm	dev
 study	t163_rw_ret	0x003D0905	4	src/dev/62_telem.asm	dev
-study	psub_call	0x003D0909	14	src/dev/65_psub.asm	unattributed
-study	psub_call.have	0x003D0917	21	src/dev/65_psub.asm	unattributed
-study	psub_call.player	0x003D092C	19	src/dev/65_psub.asm	unattributed
-study	psub_call.stock	0x003D093F	30	src/dev/65_psub.asm	unattributed
-study	psub_call.split	0x003D095D	205	src/dev/65_psub.asm	unattributed
-study	psub_call.k42b	0x003D0A2A	84	src/dev/65_psub.asm	unattributed
-study	psub_done	0x003D0A7E	66	src/dev/65_psub.asm	unattributed
-study	psub_done.b	0x003D0AC0	105	src/dev/65_psub.asm	unattributed
-study	psub_done.x	0x003D0B29	1	src/dev/65_psub.asm	unattributed
-study	psub_init	0x003D0B2A	32	src/dev/65_psub.asm	unattributed
-study	psub_init.no	0x003D0B4A	2	src/dev/65_psub.asm	unattributed
-study	psub_phys	0x003D0B4C	14	src/dev/65_psub.asm	unattributed
-study	psub_phys.go	0x003D0B5A	118	src/dev/65_psub.asm	unattributed
-study	psub_phys.jA	0x003D0BD0	36	src/dev/65_psub.asm	unattributed
-study	psub_phys.jh	0x003D0BF4	12	src/dev/65_psub.asm	unattributed
-study	psub_phys.call	0x003D0C00	69	src/dev/65_psub.asm	unattributed
-study	psub_cnt1	0x003D0C45	12	src/dev/65_psub.asm	unattributed
-study	psub_cnt1.r	0x003D0C51	5	src/dev/65_psub.asm	unattributed
-study	psub_cnt2	0x003D0C56	12	src/dev/65_psub.asm	unattributed
-study	psub_cnt2.r	0x003D0C62	5	src/dev/65_psub.asm	unattributed
-study	psub_anim	0x003D0C67	12	src/dev/65_psub.asm	unattributed
-study	psub_anim.r	0x003D0C73	5	src/dev/65_psub.asm	unattributed
-study	psub_on	0x003D0C78	1	src/dev/65_psub.asm	unattributed
-study	psub_phase	0x003D0C79	1	src/dev/65_psub.asm	unattributed
-study	psub_s42b	0x003D0C7A	2	src/dev/65_psub.asm	unattributed
-study	psub_o0	0x003D0C7C	4	src/dev/65_psub.asm	unattributed
-study	psub_half	0x003D0C80	4	src/dev/65_psub.asm	unattributed
-study	psub_quarter	0x003D0C84	4	src/dev/65_psub.asm	unattributed
-study	psub_k_stick	0x003D0C88	4	src/dev/65_psub.asm	unattributed
-study	psub_k_g	0x003D0C8C	4	src/dev/65_psub.asm	unattributed
-study	psub_k_step	0x003D0C90	4	src/dev/65_psub.asm	unattributed
-study	psub_k_fneg	0x003D0C94	4	src/dev/65_psub.asm	unattributed
-study	psub_k_fpos	0x003D0C98	4	src/dev/65_psub.asm	unattributed
-study	psub_t0	0x003D0C9C	4	src/dev/65_psub.asm	unattributed
-study	psub_cls	0x003D0CA0	4	src/dev/65_psub.asm	unattributed
-study	psub_tag	0x003D0CA4	4	src/dev/65_psub.asm	unattributed
-study	psub_cyc	0x003D0CA8	4	src/dev/65_psub.asm	unattributed
-study	psub_sv4cc	0x003D0CAC	4	src/dev/65_psub.asm	unattributed
-study	psub_tn	0x003D0CB0	4	src/dev/65_psub.asm	unattributed
-study	psub_cnt	0x003D0CB4	12	src/dev/65_psub.asm	unattributed
-study	psub_sum	0x003D0CC0	24	src/dev/65_psub.asm	unattributed
-study	psub_buf	0x003D0CD8	4	src/dev/65_psub.asm	unattributed
+study	psub_call	0x003D0909	14	src/dev/65_psub.asm	dev
+study	psub_call.have	0x003D0917	21	src/dev/65_psub.asm	dev
+study	psub_call.player	0x003D092C	19	src/dev/65_psub.asm	dev
+study	psub_call.stock	0x003D093F	30	src/dev/65_psub.asm	dev
+study	psub_call.split	0x003D095D	205	src/dev/65_psub.asm	dev
+study	psub_call.k42b	0x003D0A2A	84	src/dev/65_psub.asm	dev
+study	psub_done	0x003D0A7E	66	src/dev/65_psub.asm	dev
+study	psub_done.b	0x003D0AC0	105	src/dev/65_psub.asm	dev
+study	psub_done.x	0x003D0B29	1	src/dev/65_psub.asm	dev
+study	psub_init	0x003D0B2A	32	src/dev/65_psub.asm	dev
+study	psub_init.no	0x003D0B4A	2	src/dev/65_psub.asm	dev
+study	psub_phys	0x003D0B4C	14	src/dev/65_psub.asm	dev
+study	psub_phys.go	0x003D0B5A	118	src/dev/65_psub.asm	dev
+study	psub_phys.jA	0x003D0BD0	36	src/dev/65_psub.asm	dev
+study	psub_phys.jh	0x003D0BF4	12	src/dev/65_psub.asm	dev
+study	psub_phys.call	0x003D0C00	69	src/dev/65_psub.asm	dev
+study	psub_cnt1	0x003D0C45	12	src/dev/65_psub.asm	dev
+study	psub_cnt1.r	0x003D0C51	5	src/dev/65_psub.asm	dev
+study	psub_cnt2	0x003D0C56	12	src/dev/65_psub.asm	dev
+study	psub_cnt2.r	0x003D0C62	5	src/dev/65_psub.asm	dev
+study	psub_anim	0x003D0C67	12	src/dev/65_psub.asm	dev
+study	psub_anim.r	0x003D0C73	5	src/dev/65_psub.asm	dev
+study	psub_on	0x003D0C78	1	src/dev/65_psub.asm	dev
+study	psub_phase	0x003D0C79	1	src/dev/65_psub.asm	dev
+study	psub_s42b	0x003D0C7A	2	src/dev/65_psub.asm	dev
+study	psub_o0	0x003D0C7C	4	src/dev/65_psub.asm	dev
+study	psub_half	0x003D0C80	4	src/dev/65_psub.asm	dev
+study	psub_quarter	0x003D0C84	4	src/dev/65_psub.asm	dev
+study	psub_k_stick	0x003D0C88	4	src/dev/65_psub.asm	dev
+study	psub_k_g	0x003D0C8C	4	src/dev/65_psub.asm	dev
+study	psub_k_step	0x003D0C90	4	src/dev/65_psub.asm	dev
+study	psub_k_fneg	0x003D0C94	4	src/dev/65_psub.asm	dev
+study	psub_k_fpos	0x003D0C98	4	src/dev/65_psub.asm	dev
+study	psub_t0	0x003D0C9C	4	src/dev/65_psub.asm	dev
+study	psub_cls	0x003D0CA0	4	src/dev/65_psub.asm	dev
+study	psub_tag	0x003D0CA4	4	src/dev/65_psub.asm	dev
+study	psub_cyc	0x003D0CA8	4	src/dev/65_psub.asm	dev
+study	psub_sv4cc	0x003D0CAC	4	src/dev/65_psub.asm	dev
+study	psub_tn	0x003D0CB0	4	src/dev/65_psub.asm	dev
+study	psub_cnt	0x003D0CB4	12	src/dev/65_psub.asm	dev
+study	psub_sum	0x003D0CC0	24	src/dev/65_psub.asm	dev
+study	psub_buf	0x003D0CD8	4	src/dev/65_psub.asm	dev
 study	ai_actor	0x003D0CDC	196		unattributed
 study	ai_actor_r	0x003D0DA0	4		unattributed
 study	ai_actor_t	0x003D0DA4	4		unattributed
@@ -18943,8 +18943,8 @@ ptagent	@capacity		688128
 ptagent	@asm		116128		
 ptagent	@offset		118784		
 ptagent	@c		569200		
-ptagent	@tag			cm67ccf62pta	
-ptagent	@commit			67ccf62c617611a4667e41145da3f87bda06beb1	
+ptagent	@tag			cm8d13ed8pta	
+ptagent	@commit			8d13ed80632d6d81d319e4d4db6b63a453411fed	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B507D	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5129	45	src/asm/10_core_hooks.asm	build
@@ -21363,48 +21363,48 @@ ptagent	rt74_srt.drop	0x003CE886	8	src/dev/62_telem.asm	dev
 ptagent	rt74_tptr	0x003CE88E	38	src/dev/62_telem.asm	dev
 ptagent	rt74_blk	0x003CE8B4	4	src/dev/62_telem.asm	dev
 ptagent	rt74_arm	0x003CE8B8	1020	src/dev/62_telem.asm	dev
-ptagent	psub_call	0x003CECB4	14	src/dev/65_psub.asm	unattributed
-ptagent	psub_call.have	0x003CECC2	21	src/dev/65_psub.asm	unattributed
-ptagent	psub_call.player	0x003CECD7	19	src/dev/65_psub.asm	unattributed
-ptagent	psub_call.stock	0x003CECEA	30	src/dev/65_psub.asm	unattributed
-ptagent	psub_call.split	0x003CED08	205	src/dev/65_psub.asm	unattributed
-ptagent	psub_call.k42b	0x003CEDD5	84	src/dev/65_psub.asm	unattributed
-ptagent	psub_done	0x003CEE29	66	src/dev/65_psub.asm	unattributed
-ptagent	psub_done.b	0x003CEE6B	105	src/dev/65_psub.asm	unattributed
-ptagent	psub_done.x	0x003CEED4	1	src/dev/65_psub.asm	unattributed
-ptagent	psub_init	0x003CEED5	32	src/dev/65_psub.asm	unattributed
-ptagent	psub_init.no	0x003CEEF5	2	src/dev/65_psub.asm	unattributed
-ptagent	psub_phys	0x003CEEF7	14	src/dev/65_psub.asm	unattributed
-ptagent	psub_phys.go	0x003CEF05	118	src/dev/65_psub.asm	unattributed
-ptagent	psub_phys.jA	0x003CEF7B	36	src/dev/65_psub.asm	unattributed
-ptagent	psub_phys.jh	0x003CEF9F	12	src/dev/65_psub.asm	unattributed
-ptagent	psub_phys.call	0x003CEFAB	69	src/dev/65_psub.asm	unattributed
-ptagent	psub_cnt1	0x003CEFF0	12	src/dev/65_psub.asm	unattributed
-ptagent	psub_cnt1.r	0x003CEFFC	5	src/dev/65_psub.asm	unattributed
-ptagent	psub_cnt2	0x003CF001	12	src/dev/65_psub.asm	unattributed
-ptagent	psub_cnt2.r	0x003CF00D	5	src/dev/65_psub.asm	unattributed
-ptagent	psub_anim	0x003CF012	12	src/dev/65_psub.asm	unattributed
-ptagent	psub_anim.r	0x003CF01E	6	src/dev/65_psub.asm	unattributed
-ptagent	psub_on	0x003CF024	1	src/dev/65_psub.asm	unattributed
-ptagent	psub_phase	0x003CF025	1	src/dev/65_psub.asm	unattributed
-ptagent	psub_s42b	0x003CF026	2	src/dev/65_psub.asm	unattributed
-ptagent	psub_o0	0x003CF028	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_half	0x003CF02C	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_quarter	0x003CF030	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_k_stick	0x003CF034	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_k_g	0x003CF038	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_k_step	0x003CF03C	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_k_fneg	0x003CF040	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_k_fpos	0x003CF044	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_t0	0x003CF048	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_cls	0x003CF04C	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_tag	0x003CF050	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_cyc	0x003CF054	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_sv4cc	0x003CF058	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_tn	0x003CF05C	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_cnt	0x003CF060	12	src/dev/65_psub.asm	unattributed
-ptagent	psub_sum	0x003CF06C	24	src/dev/65_psub.asm	unattributed
-ptagent	psub_buf	0x003CF084	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_call	0x003CECB4	14	src/dev/65_psub.asm	dev
+ptagent	psub_call.have	0x003CECC2	21	src/dev/65_psub.asm	dev
+ptagent	psub_call.player	0x003CECD7	19	src/dev/65_psub.asm	dev
+ptagent	psub_call.stock	0x003CECEA	30	src/dev/65_psub.asm	dev
+ptagent	psub_call.split	0x003CED08	205	src/dev/65_psub.asm	dev
+ptagent	psub_call.k42b	0x003CEDD5	84	src/dev/65_psub.asm	dev
+ptagent	psub_done	0x003CEE29	66	src/dev/65_psub.asm	dev
+ptagent	psub_done.b	0x003CEE6B	105	src/dev/65_psub.asm	dev
+ptagent	psub_done.x	0x003CEED4	1	src/dev/65_psub.asm	dev
+ptagent	psub_init	0x003CEED5	32	src/dev/65_psub.asm	dev
+ptagent	psub_init.no	0x003CEEF5	2	src/dev/65_psub.asm	dev
+ptagent	psub_phys	0x003CEEF7	14	src/dev/65_psub.asm	dev
+ptagent	psub_phys.go	0x003CEF05	118	src/dev/65_psub.asm	dev
+ptagent	psub_phys.jA	0x003CEF7B	36	src/dev/65_psub.asm	dev
+ptagent	psub_phys.jh	0x003CEF9F	12	src/dev/65_psub.asm	dev
+ptagent	psub_phys.call	0x003CEFAB	69	src/dev/65_psub.asm	dev
+ptagent	psub_cnt1	0x003CEFF0	12	src/dev/65_psub.asm	dev
+ptagent	psub_cnt1.r	0x003CEFFC	5	src/dev/65_psub.asm	dev
+ptagent	psub_cnt2	0x003CF001	12	src/dev/65_psub.asm	dev
+ptagent	psub_cnt2.r	0x003CF00D	5	src/dev/65_psub.asm	dev
+ptagent	psub_anim	0x003CF012	12	src/dev/65_psub.asm	dev
+ptagent	psub_anim.r	0x003CF01E	6	src/dev/65_psub.asm	dev
+ptagent	psub_on	0x003CF024	1	src/dev/65_psub.asm	dev
+ptagent	psub_phase	0x003CF025	1	src/dev/65_psub.asm	dev
+ptagent	psub_s42b	0x003CF026	2	src/dev/65_psub.asm	dev
+ptagent	psub_o0	0x003CF028	4	src/dev/65_psub.asm	dev
+ptagent	psub_half	0x003CF02C	4	src/dev/65_psub.asm	dev
+ptagent	psub_quarter	0x003CF030	4	src/dev/65_psub.asm	dev
+ptagent	psub_k_stick	0x003CF034	4	src/dev/65_psub.asm	dev
+ptagent	psub_k_g	0x003CF038	4	src/dev/65_psub.asm	dev
+ptagent	psub_k_step	0x003CF03C	4	src/dev/65_psub.asm	dev
+ptagent	psub_k_fneg	0x003CF040	4	src/dev/65_psub.asm	dev
+ptagent	psub_k_fpos	0x003CF044	4	src/dev/65_psub.asm	dev
+ptagent	psub_t0	0x003CF048	4	src/dev/65_psub.asm	dev
+ptagent	psub_cls	0x003CF04C	4	src/dev/65_psub.asm	dev
+ptagent	psub_tag	0x003CF050	4	src/dev/65_psub.asm	dev
+ptagent	psub_cyc	0x003CF054	4	src/dev/65_psub.asm	dev
+ptagent	psub_sv4cc	0x003CF058	4	src/dev/65_psub.asm	dev
+ptagent	psub_tn	0x003CF05C	4	src/dev/65_psub.asm	dev
+ptagent	psub_cnt	0x003CF060	12	src/dev/65_psub.asm	dev
+ptagent	psub_sum	0x003CF06C	24	src/dev/65_psub.asm	dev
+ptagent	psub_buf	0x003CF084	4	src/dev/65_psub.asm	dev
 ptagent	pt_boot	0x003CF088	70	src/playtest/64_playtest.asm	playtest
 ptagent	pt_idt_hook	0x003CF0CE	81	src/playtest/64_playtest.asm	playtest
 ptagent	pt_idt_hook.x	0x003CF11F	2	src/playtest/64_playtest.asm	playtest
