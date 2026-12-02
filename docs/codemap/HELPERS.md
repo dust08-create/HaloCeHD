@@ -539,6 +539,8 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static u32 ps_patches(struct ps_patch *p)` — `src/dev/psub.c:196`; ; flavour: ((defined(TELEM))) && (all)
 - `static void ps_store(const struct ps_patch *p, u32 to_mod)` — `src/dev/psub.c:209`; ; flavour: ((defined(TELEM))) && (all)
 - `static void psub_service(void)` — `src/dev/psub.c:217`; ; flavour: ((defined(TELEM))) && (all)
+- `static u32 sc_call(u32 fn, u32 si, u32 fl, u32 fl_on)` — `src/dev/scall.c:30`; fn with ESI = si and, when fl_on, one stack argument fl (the callee pops it: ret 4); returns EAX. pushal / popal keep every register the callee may change.; flavour: all
+- `static void sc_service(void)` — `src/dev/scall.c:48`; sc_service: telem_net_tick, game thread, once per Present (sc_cmd != 0). Refusals call nothing.; flavour: all
 - `static void tl_at(u32 w)` — `src/dev/telem.c:190`; ; flavour: ((defined(TELEM))) && ((defined(TELEM)))
 - `static void tl_zero(void *p, u32 n)` — `src/dev/telem.c:218`; ; flavour: ((defined(TELEM))) && ((defined(TELEM)))
 - `static void tl_copy(void *d_, const void *s_, u32 n)` — `src/dev/telem.c:219`; ; flavour: ((defined(TELEM))) && ((defined(TELEM)))
@@ -1259,7 +1261,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem box: `range_box` (src/occ_level.c:239), `box8` (src/occ_tests.c:91), `sdb_box` (src/seam_hyb.c:614)
 - normalized name stem build: `mm_build` (src/gpu_arena.c:334), `sc_build` (src/seam_ctr.c:371), `semh_build` (src/seam_hyb.c:166), `semk_build` (src/seam_hyb.c:352), `sem_build` (src/seam_model.c:907), `sems_build` (src/seam_skin.c:106)
 - normalized name stem bump: `gown_bump` (src/gpu_own.c:123), `seh_bump` (src/seam_model.c:2220)
-- normalized name stem call: `psub_call` (src/dev/psub.c:55), `cbsp_call` (src/dev/telem.c:1339)
+- normalized name stem call: `psub_call` (src/dev/psub.c:55), `sc_call` (src/dev/scall.c:30), `cbsp_call` (src/dev/telem.c:1339)
 - normalized name stem cams: `ip_cams` (src/interp.c:334), `tkg_cams` (src/tick.c:183)
 - normalized name stem cat: `str_cat` (src/helpers.h:137), `ss_cat` (src/shotfs.c:56)
 - normalized name stem check: `prof_check` (src/dev/prof.c:88), `t163_check` (src/dev/trap163.c:98), `mm_check` (src/gpu_arena.c:376)
@@ -1365,7 +1367,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem seek: `dm_seek` (src/dev/disk_model.h:39), `shb_seek` (src/shd_batch.c:126)
 - normalized name stem select: `hy_select` (src/dev/occ_hyb.c:295), `se_select` (src/seam.c:1177), `sem_select` (src/seam_model.c:2022), `sems_select` (src/seam_skin.c:375)
 - normalized name stem send: `fr_send` (src/dev/fr.c:56), `tl_send` (src/dev/telem.c:265)
-- normalized name stem service: `prof_service` (src/dev/prof.c:114), `psub_service` (src/dev/psub.c:217)
+- normalized name stem service: `prof_service` (src/dev/prof.c:114), `psub_service` (src/dev/psub.c:217), `sc_service` (src/dev/scall.c:48)
 - normalized name stem set: `hg_set` (src/dev/hang.c:119), `gr_set` (src/gov.c:654), `scis_set` (src/hal/scis.c:28), `ss_set` (src/shotfs.c:72)
 - normalized name stem setup: `proj_setup` (src/occ_draw.c:14), `shb_setup` (src/shd_batch.c:149)
 - normalized name stem shadow: `occ_shadow` (src/occ_objects.c:10), `shadow0` (src/occ_objects.c:66), `stk_shadow` (src/stock/stock.h:84)
