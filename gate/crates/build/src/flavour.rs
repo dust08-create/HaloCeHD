@@ -68,6 +68,15 @@ impl Flags {
         if self.owner_test {
             d.push("OWNERTEST".into());
         }
+        // #290: a release-flavour test build (hardware proof of the release crash reset) forces a kernel stop or an exception;
+        // never a shipped build: only this environment switch adds it (H720_RCTEST=stop | exc), the manifest does not carry it
+        if self.flavour() == "release" {
+            match std::env::var("H720_RCTEST").as_deref() {
+                Ok("stop") => d.push("RCTEST_STOP".into()),
+                Ok("exc") => d.push("RCTEST_EXC".into()),
+                _ => {}
+            }
+        }
         d
     }
     /// The nasm `%define X 1` lines, in build.py's order.

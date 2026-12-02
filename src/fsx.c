@@ -566,7 +566,9 @@ static u32 fx_ini_load0(u8 *buf, u32 cap);
 u32 fx_ini_load(u8 *buf, u32 cap) { u32 n = fx_ini_load0(buf, cap); hg_ini(buf); return n; }
 static u32 fx_ini_load0(u8 *buf, u32 cap)
 #else
-u32 fx_ini_load(u8 *buf, u32 cap)
+static u32 fx_ini_load0(u8 *buf, u32 cap);
+u32 fx_ini_load(u8 *buf, u32 cap) { u32 n = fx_ini_load0(buf, cap); rc_arm(); return n; }   /* release (#290, D-arch-78): once per boot, arms the kernel-stop reset (crash_rel.c) */
+static u32 fx_ini_load0(u8 *buf, u32 cap)
 #endif
 {
     void *h; u32 n, i, k, sum = 0;

@@ -1142,6 +1142,9 @@ static u32 gov_windows;                  /* telem: windows closed (a decision wa
 #ifdef PLAYTEST
 void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us);   /* frame-time ring for state.txt (playtest.c) */
 #endif
+#if defined(RCTEST_STOP) || defined(RCTEST_EXC)
+void rc_test_frame(void);                              /* crash_rel.c (#290): the forced stop / exception of the release crash proof; never in a shipped build */
+#endif
 void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
 {
     FA_GOV_SCOPE();                                                      /* the governor's own CPU (fa.c GOV) */
@@ -1150,6 +1153,9 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     fa_frame(frame_us, cpu_us, gpu_wait_us, active);                     /* close the frame's attribution buckets */
 #ifdef PLAYTEST
     pt_frame(frame_us, cpu_us, gpu_us);
+#endif
+#if defined(RCTEST_STOP) || defined(RCTEST_EXC)
+    rc_test_frame();
 #endif
     gov_pf_fr = frame_us; gov_pf_cpu = cpu_us; gov_pf_tgt = active && frame_us <= 250000u ? target_us : 0u; gov_pf_n++;   /* r1 */
     if (gpu_us) { gov_pf_gpu = gpu_us; gov_pf_gage = 0; } else if (gov_pf_gage < 255u) gov_pf_gage++;
