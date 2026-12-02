@@ -1583,6 +1583,31 @@ flowchart LR
   n1 --> n0
 ```
 
+## src/dev/s291.c
+s291.c - #291 (#218 S0): inventory of the node-matrix consumers, per frame, on hardware. TELEM builds only: #included by telem.c; the release and
+
+- Exports / asm entry labels (source candidates): `s291_s7e`, `s291_s7e_c`
+- Exported data (source candidates): `s291_buf`, `s291_cal`, `s291_calt`, `s291_cmd`, `s291_ctx7`, `s291_first`, `s291_narm`, `s291_nf`, `s291_rs`, `s291_run`, `s291_state`, `s291_t7`, `s291_tgt7`
+- Calls modules: `src/dev/telem.c`, `src/helpers.h`
+- Called by modules: `src/dev/telem.c`
+- Reads (candidate): `gov_last_cpu`, `gov_last_gpu`, `gov_last_target`, `i`, `s291_buf`, `s291_c`, `s291_calt`, `s291_cmd`, `s291_ctx7`, `s291_first`, `s291_mod`, `s291_n`, `s291_narm`, `s291_nf`, `s291_on`, `s291_rs`, `s291_run`, `s291_state`, `s291_x`, `s9_last`, `s9_site`, `struct`, `telem_presents`
+- Writes (candidate, includes pointer arguments): `i`, `s291_buf`, `s291_c`, `s291_cal`, `s291_calt`, `s291_cmd`, `s291_ctx7`, `s291_first`, `s291_mlast`, `s291_mn`, `s291_mod`, `s291_n`, `s291_narm`, `s291_nf`, `s291_on`, `s291_rs`, `s291_run`, `s291_state`, `s291_x`, `s9_last`, `s9_site`
+- Address references (indirect access unknown): none observed
+- Frame phases (call reachability, conditional): `GM_PRESENT`
+- Ownership regions (ids do not imply order): none observed
+- Map evidence: none observed
+  - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
+
+```mermaid
+flowchart LR
+  n0["src/dev/s291.c"]
+  n1["src/dev/telem.c"]
+  n0 --> n1
+  n1 --> n0
+  n2["src/helpers.h"]
+  n0 --> n2
+```
+
 ## src/dev/scall.c
 scall.c - #286 (#260 slice 2e): a dev-only, poke-driven call of the level-script commands the PC cannot otherwise reach: switch_bsp and a device's position.
 
@@ -1653,8 +1678,8 @@ telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TE
 
 - Exports / asm entry labels (source candidates): `cbsp_selftest`, `nm_acc`, `nm_racc`, `telem_crash_send`, `telem_dpc_cmd`, `telem_fatal_trap`, `telem_hang_rec`, `telem_input`, `telem_kbc`, `telem_kbc_unhook`, `telem_net_tick`, `telem_relaunch_arm`, `tu_acc`
 - Exported data (source candidates): `cbsp_a_bf`, `cbsp_a_bsp`, `cbsp_a_fl`, `cbsp_a_p`, `cbsp_a_v`, `cbsp_bad_frac`, `cbsp_bad_other`, `cbsp_bad_ret`, `cbsp_cyc`, `cbsp_err`, `cbsp_first`, `cbsp_flags`, `cbsp_fn_s`, `cbsp_n`, `cbsp_req`, `cbsp_rng`, `cbsp_sph_bad`, `cbsp_sph_cyc`, `cbsp_sph_n`, `fr_current`, `fr_depth`, `fr_game_ticks`, `fr_ids`, `fr_ring_i`, `nm_cyc`, `nm_n`, `nm_rc`, `nm_rn`, `nm_tc`, `nm_tn`, `telem_applied`, `telem_apply_req`, `telem_autorecover`, `telem_bugcheck_req`, `telem_fatal_n`, `telem_fatal_spin`, `telem_flush_req`, `telem_hang_req`, `telem_kbc_entry`, `telem_kbc_fn`, `telem_kbc_mode`, `telem_kbc_n`, `telem_kbc_nest`, `telem_kbc_orig`, `telem_kbc_page`, `telem_kbc_prev`, `telem_kbc_state`, `telem_kexec_addr`, `telem_launch_req`, `telem_map_go` (+43; see source)
-- Calls modules: `src/dev/burst.c`, `src/dev/disk_sim.c`, `src/dev/fr.c`, `src/dev/hang.c`, `src/dev/mem64.c`, `src/dev/prof.c`, `src/dev/psub.c`, `src/dev/scall.c`, `src/dev/trap163.c`, `src/fsx.c`, `src/gpu_own.c`, `src/helpers.h`, `src/interp.c`, `src/seam.c`, `src/shotfs.c`
-- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/dev/burst.c`, `src/dev/cv0.c`, `src/dev/disk_sim.c`, `src/dev/fr.c`, `src/dev/hang.c`, `src/dev/psub.c`, `src/dev/trap163.c`, `src/gov.c`, `src/seam.c`, `src/seam_ctr.c`, `src/seam_model.c`
+- Calls modules: `src/dev/burst.c`, `src/dev/disk_sim.c`, `src/dev/fr.c`, `src/dev/hang.c`, `src/dev/mem64.c`, `src/dev/prof.c`, `src/dev/psub.c`, `src/dev/s291.c`, `src/dev/scall.c`, `src/dev/trap163.c`, `src/fsx.c`, `src/gpu_own.c`, `src/helpers.h`, `src/interp.c`, `src/seam.c`, `src/shotfs.c`
+- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/dev/burst.c`, `src/dev/cv0.c`, `src/dev/disk_sim.c`, `src/dev/fr.c`, `src/dev/hang.c`, `src/dev/psub.c`, `src/dev/s291.c`, `src/dev/trap163.c`, `src/gov.c`, `src/seam.c`, `src/seam_ctr.c`, `src/seam_model.c`
 - Reads (candidate): `at`, `buf`, `cbsp_a_bf`, `cbsp_a_bsp`, `cbsp_a_fl`, `cbsp_bad_frac`, `cbsp_bad_other`, `cbsp_bad_ret`, `cbsp_cyc`, `cbsp_first`, `cbsp_flags`, `cbsp_n`, `cbsp_req`, `cbsp_res`, `cbsp_rng`, `cbsp_sph_bad`, `cbsp_sph_cyc`, `cbsp_sph_n`, `cbsp_sres`, `cbsp_sse`, `dbuf`, `ds_req`, `ff`, `fr_current`, `fr_depth`, `fr_game_ticks`, `fr_ids`, `fr_ring_i`, `gov_allow`, `gov_cs_lv`, `gov_gpu_busy_last`, `gov_gpu_meas`, `gov_gpu_span_last`, `gov_hy_us`, `gov_kept`, `gov_last_bn`, `gov_last_cpu`, `gov_last_gpu`, `gov_last_lever`, `gov_last_lim`, `gov_last_met`, `gov_last_se`, `gov_last_state`, `gov_last_target`, `gov_lv`, `gov_meter`, `gov_policy`, `gov_pp_us`, `gov_probes`, `gov_res_F`, `gov_res_changes`, `gov_res_maxH`, `gov_res_steps`, `gown_chk`, `gown_ck`, `gown_cur`, `gown_dpc`, `gown_fatal`, `gown_fatal_ring`, `gown_first` (+120; see source)
 - Writes (candidate, includes pointer arguments): `at`, `buf`, `cbsp_a_bf`, `cbsp_a_bsp`, `cbsp_a_fl`, `cbsp_a_p`, `cbsp_a_v`, `cbsp_bad_frac`, `cbsp_bad_other`, `cbsp_bad_ret`, `cbsp_cyc`, `cbsp_err`, `cbsp_first`, `cbsp_n`, `cbsp_req`, `cbsp_res`, `cbsp_rng`, `cbsp_sph_bad`, `cbsp_sph_cyc`, `cbsp_sph_n`, `cbsp_sres`, `cbsp_sse`, `dbuf`, `dk_req`, `ds_req`, `ff`, `fr_current`, `fr_depth`, `fr_game_ticks`, `fr_ids`, `fr_ring_i`, `gov_allow`, `gov_cs_lv`, `gov_gpu_busy_last`, `gov_gpu_span_last`, `gov_hy_us`, `gov_last_bn`, `gov_lv`, `gov_policy`, `gov_pp_us`, `gov_res_maxH`, `gown_chk`, `gown_ck`, `gown_cur`, `gown_dpc`, `gown_fatal`, `gown_first`, `gown_gen_all`, `gown_ri`, `gown_tcen`, `gown_tlast`, `gown_unbound`, `gph_avg`, `gr`, `gw_under`, `h`, `hg_hold`, `i`, `k`, `kbc_phys` (+110; see source)
 - Address references (indirect access unknown): none observed
@@ -1697,30 +1722,33 @@ flowchart LR
   n12["src/dev/psub.c"]
   n0 --> n12
   n12 --> n0
-  n13["src/dev/scall.c"]
+  n13["src/dev/s291.c"]
   n0 --> n13
-  n14["src/dev/trap163.c"]
+  n13 --> n0
+  n14["src/dev/scall.c"]
   n0 --> n14
-  n14 --> n0
-  n15["src/fsx.c"]
+  n15["src/dev/trap163.c"]
   n0 --> n15
-  n16["src/gov.c"]
-  n16 --> n0
-  n17["src/gpu_own.c"]
-  n0 --> n17
-  n18["src/helpers.h"]
+  n15 --> n0
+  n16["src/fsx.c"]
+  n0 --> n16
+  n17["src/gov.c"]
+  n17 --> n0
+  n18["src/gpu_own.c"]
   n0 --> n18
-  n19["src/interp.c"]
+  n19["src/helpers.h"]
   n0 --> n19
-  n20["src/seam.c"]
+  n20["src/interp.c"]
   n0 --> n20
-  n20 --> n0
-  n21["src/seam_ctr.c"]
+  n21["src/seam.c"]
+  n0 --> n21
   n21 --> n0
-  n22["src/seam_model.c"]
+  n22["src/seam_ctr.c"]
   n22 --> n0
-  n23["src/shotfs.c"]
-  n0 --> n23
+  n23["src/seam_model.c"]
+  n23 --> n0
+  n24["src/shotfs.c"]
+  n0 --> n24
 ```
 
 ## src/dev/trap163.c
@@ -2410,8 +2438,8 @@ interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same 
 - Exported data (source candidates): `ip_alpha`, `ip_alpha1000`, `ip_aux`, `ip_bhash`, `ip_big`, `ip_big_peak`, `ip_fmax`, `ip_frame`, `ip_hash`, `ip_huge`, `ip_huge_peak`, `ip_lazy`, `ip_lazy_frames`, `ip_lazy_n`, `ip_low`, `ip_nsv`, `ip_nticks`, `ip_on`, `ip_peak`, `ip_pf_nodes`, `ip_pf_nodes_pk`, `ip_pf_obj`, `ip_pf_obj_pk`, `ip_pfd`, `ip_pffix`, `ip_pfh`, `ip_pfm`, `ip_pool`, `ip_pool_n`, `ip_prev`, `ip_quiet`, `ip_ready`, `ip_save`, `ip_save_n`, `ip_seen`, `ip_seen_on`, `ip_svl`, `ip_ticked`, `ip_unseen`, `ip_unseen_pk`, `ip_w_nodes`, `ip_w_nodes_pk`, `ip_w_obj`, `ip_w_obj_pk`
 - Calls modules: `src/helpers.h`
 - Called by modules: `src/asm/31_present_pacing.asm`, `src/dev/telem.c`, `src/seam_pf.c`, `src/tick.c`
-- Reads (candidate): `h`, `i`, `ip_aux`, `ip_bhash`, `ip_big`, `ip_big_peak`, `ip_cam_cut`, `ip_cam_have`, `ip_cam_last`, `ip_cam_prev`, `ip_cam_save`, `ip_fhold`, `ip_fmax`, `ip_frame`, `ip_hash`, `ip_huge`, `ip_huge_peak`, `ip_hvalid`, `ip_lazy`, `ip_lazy_frames`, `ip_lazy_n`, `ip_low`, `ip_nsv`, `ip_nticks`, `ip_on`, `ip_peak`, `ip_pf_nodes`, `ip_pf_nodes_pk`, `ip_pf_obj`, `ip_pf_obj_pk`, `ip_pfd`, `ip_pffix`, `ip_pfh`, `ip_pfm`, `ip_pool`, `ip_pool_n`, `ip_prev`, `ip_quiet`, `ip_ready`, `ip_save`, `ip_save_n`, `ip_seen`, `ip_seen_on`, `ip_svl`, `ip_ticked`, `ip_unseen`, `ip_unseen_pk`, `ip_w_nodes`, `ip_w_nodes_pk`, `ip_w_obj`, `ip_w_obj_pk`, `k`, `struct`, `v`
-- Writes (candidate, includes pointer arguments): `h`, `i`, `ip_alpha`, `ip_alpha1000`, `ip_aux`, `ip_bhash`, `ip_big`, `ip_big_peak`, `ip_cam_cut`, `ip_cam_have`, `ip_cam_last`, `ip_cam_prev`, `ip_cam_save`, `ip_fhold`, `ip_fmax`, `ip_frame`, `ip_hash`, `ip_huge`, `ip_huge_peak`, `ip_hvalid`, `ip_lazy`, `ip_lazy_frames`, `ip_lazy_n`, `ip_low`, `ip_nsv`, `ip_nticks`, `ip_on`, `ip_peak`, `ip_pf_nodes`, `ip_pf_nodes_pk`, `ip_pf_obj`, `ip_pf_obj_pk`, `ip_pfd`, `ip_pffix`, `ip_pfh`, `ip_pfm`, `ip_pool`, `ip_prev`, `ip_quiet`, `ip_ready`, `ip_save`, `ip_seen`, `ip_seen_on`, `ip_svl`, `ip_ticked`, `ip_unseen`, `ip_unseen_pk`, `ip_w_nodes`, `ip_w_nodes_pk`, `ip_w_obj`, `ip_w_obj_pk`, `k`, `v`
+- Reads (candidate): `h`, `i`, `ip_alpha1000`, `ip_aux`, `ip_bhash`, `ip_big`, `ip_big_peak`, `ip_cam_cut`, `ip_cam_have`, `ip_cam_last`, `ip_cam_prev`, `ip_cam_save`, `ip_fhold`, `ip_fmax`, `ip_frame`, `ip_hash`, `ip_huge`, `ip_huge_peak`, `ip_hvalid`, `ip_lazy`, `ip_lazy_frames`, `ip_lazy_n`, `ip_low`, `ip_nsv`, `ip_nticks`, `ip_on`, `ip_peak`, `ip_pf_nodes`, `ip_pf_nodes_pk`, `ip_pf_obj`, `ip_pf_obj_pk`, `ip_pfd`, `ip_pffix`, `ip_pfh`, `ip_pfm`, `ip_pool`, `ip_pool_n`, `ip_prev`, `ip_quiet`, `ip_ready`, `ip_save`, `ip_save_n`, `ip_seen`, `ip_seen_on`, `ip_svl`, `ip_ticked`, `ip_unseen`, `ip_unseen_pk`, `ip_w_nodes`, `ip_w_nodes_pk`, `ip_w_obj`, `ip_w_obj_pk`, `k`, `s291_mod`, `s291_on`, `s291_x`, `struct`, `v`
+- Writes (candidate, includes pointer arguments): `h`, `i`, `ip_alpha`, `ip_alpha1000`, `ip_aux`, `ip_bhash`, `ip_big`, `ip_big_peak`, `ip_cam_cut`, `ip_cam_have`, `ip_cam_last`, `ip_cam_prev`, `ip_cam_save`, `ip_fhold`, `ip_fmax`, `ip_frame`, `ip_hash`, `ip_huge`, `ip_huge_peak`, `ip_hvalid`, `ip_lazy`, `ip_lazy_frames`, `ip_lazy_n`, `ip_low`, `ip_nsv`, `ip_nticks`, `ip_on`, `ip_peak`, `ip_pf_nodes`, `ip_pf_nodes_pk`, `ip_pf_obj`, `ip_pf_obj_pk`, `ip_pfd`, `ip_pffix`, `ip_pfh`, `ip_pfm`, `ip_pool`, `ip_prev`, `ip_quiet`, `ip_ready`, `ip_save`, `ip_seen`, `ip_seen_on`, `ip_svl`, `ip_ticked`, `ip_unseen`, `ip_unseen_pk`, `ip_w_nodes`, `ip_w_nodes_pk`, `ip_w_obj`, `ip_w_obj_pk`, `k`, `s291_on`, `s291_x`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): unknown / outside indexed frame paths
 - Ownership regions (ids do not imply order): none observed
@@ -3324,8 +3352,8 @@ tick.c - governor TICK WORK ("dynamic tick ... visible and close objects tick hi
 - Exported data (source candidates): `aip_full`, `aip_skips`, `att_full`, `att_mov`, `att_skips`, `att_static`, `att_ty`, `gov_ai_lv`, `gov_tl_lv`, `nmx_bad`, `nmx_calls`, `nmx_elig`, `nmx_ext`, `nmx_extc`, `nmx_on`, `nmx_pend`, `nmx_skip`, `nmx_ver`, `obi_bad`, `obi_bad_off`, `obi_bad_ty`, `obi_cand`, `obi_on`, `obi_rej`, `obi_skip`, `obi_ver`, `tkd_div`, `tkd_full`, `tkd_moves`, `tkd_skips`
 - Calls modules: `src/interp.c`
 - Called by modules: `src/asm/53_cpu_levers.asm`
-- Reads (candidate): `aip_cur`, `aip_full`, `aip_skips`, `att_cur`, `att_full`, `att_mov`, `att_skips`, `att_static`, `att_ty`, `best`, `gov_ai_lv`, `gov_tl_lv`, `h`, `i`, `ip_frame`, `ip_seen`, `k`, `nmx_bad`, `nmx_calls`, `nmx_elig`, `nmx_ext`, `nmx_extc`, `nmx_fck`, `nmx_nn`, `nmx_on`, `nmx_pend`, `nmx_sk_h`, `nmx_skip`, `nmx_t`, `nmx_ver`, `nmx_vf`, `obi_bad`, `obi_cand`, `obi_on`, `obi_skip`, `obi_vb`, `obi_ver`, `obi_vn`, `obi_vo`, `ok`, `struct`, `tkd_cur`, `tkd_div`, `tkd_full`, `tkd_moves`, `tkd_rt`, `tkd_rth`, `tkd_skips`, `tkd_st`, `tkg_c`, `tkg_ctick`, `tkg_have`, `tkg_lf`, `tkg_lp`, `tkg_mv`, `tkg_ncam`, `tkg_th`, `v`
-- Writes (candidate, includes pointer arguments): `aip_cur`, `aip_full`, `aip_skips`, `att_cur`, `att_full`, `att_mov`, `att_skips`, `att_static`, `best`, `h`, `i`, `ip_frame`, `k`, `nmx_bad`, `nmx_calls`, `nmx_elig`, `nmx_ext`, `nmx_extc`, `nmx_fck`, `nmx_nn`, `nmx_on`, `nmx_pend`, `nmx_sk_h`, `nmx_skip`, `nmx_t`, `nmx_ver`, `nmx_vf`, `obi_bad`, `obi_bad_off`, `obi_bad_ty`, `obi_cand`, `obi_on`, `obi_skip`, `obi_vb`, `obi_ver`, `obi_vn`, `obi_vo`, `ok`, `struct`, `tkd_cur`, `tkd_full`, `tkd_moves`, `tkd_rt`, `tkd_rth`, `tkd_skips`, `tkd_st`, `tkg_c`, `tkg_ctick`, `tkg_have`, `tkg_lf`, `tkg_lp`, `tkg_mv`, `tkg_ncam`, `tkg_th`, `v`
+- Reads (candidate): `aip_cur`, `aip_full`, `aip_skips`, `att_cur`, `att_full`, `att_mov`, `att_skips`, `att_static`, `att_ty`, `best`, `gov_ai_lv`, `gov_tl_lv`, `h`, `i`, `ip_frame`, `ip_seen`, `k`, `nmx_bad`, `nmx_calls`, `nmx_elig`, `nmx_ext`, `nmx_extc`, `nmx_fck`, `nmx_nn`, `nmx_on`, `nmx_pend`, `nmx_sk_h`, `nmx_skip`, `nmx_t`, `nmx_ver`, `nmx_vf`, `obi_bad`, `obi_cand`, `obi_on`, `obi_skip`, `obi_vb`, `obi_ver`, `obi_vn`, `obi_vo`, `ok`, `s291_c`, `s291_mod`, `s291_n`, `s291_on`, `s291_x`, `struct`, `tkd_cur`, `tkd_div`, `tkd_full`, `tkd_moves`, `tkd_rt`, `tkd_rth`, `tkd_skips`, `tkd_st`, `tkg_c`, `tkg_ctick`, `tkg_have`, `tkg_lf`, `tkg_lp`, `tkg_mv` (+3; see source)
+- Writes (candidate, includes pointer arguments): `aip_cur`, `aip_full`, `aip_skips`, `att_cur`, `att_full`, `att_mov`, `att_skips`, `att_static`, `best`, `h`, `i`, `ip_frame`, `k`, `nmx_bad`, `nmx_calls`, `nmx_elig`, `nmx_ext`, `nmx_extc`, `nmx_fck`, `nmx_nn`, `nmx_on`, `nmx_pend`, `nmx_sk_h`, `nmx_skip`, `nmx_t`, `nmx_ver`, `nmx_vf`, `obi_bad`, `obi_bad_off`, `obi_bad_ty`, `obi_cand`, `obi_on`, `obi_skip`, `obi_vb`, `obi_ver`, `obi_vn`, `obi_vo`, `ok`, `s291_c`, `s291_mod`, `s291_n`, `s291_on`, `s291_x`, `struct`, `tkd_cur`, `tkd_full`, `tkd_moves`, `tkd_rt`, `tkd_rth`, `tkd_skips`, `tkd_st`, `tkg_c`, `tkg_ctick`, `tkg_have`, `tkg_lf`, `tkg_lp`, `tkg_mv`, `tkg_ncam`, `tkg_th`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): unknown / outside indexed frame paths
 - Ownership regions (ids do not imply order): none observed

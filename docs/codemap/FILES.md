@@ -88,11 +88,13 @@
   prof_check, prof_hzero, prof_hcfg, prof_service
 - `src/dev/psub.c` (251 lines): psub.c - #268 (#260 slice 2b): MEASURE-ONLY half-step test for the 60 Hz player sub-tick, the C port of the #264 asm (git tag
   psub_call, psub_phys, psub_cnt1, psub_cnt2, psub_anim, ps_done, ps_zero, ps_takeoff, psub_call_c, psub_phys_c, ps_patches, ps_store, psub_service
+- `src/dev/s291.c` (132 lines): s291.c - #291 (#218 S0): inventory of the node-matrix consumers, per frame, on hardware. TELEM builds only: #included by telem.c; the release and
+  s291_s7e, s291_s7e_c, s9_patches, s9_store, s9_zero, s9_calibrate, s291_service, s291_frame
 - `src/dev/scall.c` (79 lines): scall.c - #286 (#260 slice 2e): a dev-only, poke-driven call of the level-script commands the PC cannot otherwise reach: switch_bsp and a device's position.
   sc_call, sc_service
 - `src/dev/t0d.c` (663 lines): t0d.c - governor stage T0d measurements (docs/modules/culler.md).
   t0d_k, t0d_us, t0d_nat, t0d_hist, t0d_wait, t0d_sdhist, t0d_cut, t0d_ev, t0d_refresh_us, t0d_hrb, t0d_qsubmit, t0d_verdict, t0d_qframe, t0d_report, t0d_fence, t0d_landed, t0d_collect, t0d_close, t0d_isready, t0d_eof_lat, t0d_eof_arm, t0d_eof_check, t0d_oc, t0d_pt_b, t0d_pt_wb, t0d_pt_a, t0d_pt_gp, t0d_pt_pr, t0d_pt_fh, t0d_pt_obj, t0d_chunk, t0d_test, t0d_xf1, t0d_xform, t0d_spinland, t0d_clkbound, t0d_clear, t0d_snapshot, t0d_gframe, t0d_msp_begin ...
-- `src/dev/telem.c` (1585 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
+- `src/dev/telem.c` (1587 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
   tl_dev_alloc, tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_codepoke, tl_poll, tl_readable, tl_crc_upd, tl_up_flush, tl_up_reply, tl_upload, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_dir, tl_get, tl_rename, tl_unlink, tl_rename_over, tl_scene_copy, tl_scene, tl_pong, telem_dpc_cmd ...
 - `src/dev/trap163.c` (193 lines): Camera-cluster trap (FLIGHTREC: telem/study), armed by t163_on.
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
@@ -162,9 +164,9 @@
 
 - `src/halo720.asm` (65 lines): HALO 720  -  Halo: Combat Evolved (Xbox, NTSC 1.0) HD / mod-menu XBE
 
-- `src/helpers.h` (143 lines): Shared helpers for the single C translation unit built from occ.c.
-  rdtsc32, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, sse_sqrt, sse_rsqrt, fbits, kx_export, kx_has, str_cat
-- `src/interp.c` (502 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
+- `src/helpers.h` (200 lines): Shared helpers for the single C translation unit built from occ.c.
+  rdtsc32, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo, sse_sqrt, sse_rsqrt, fbits, kx_export, kx_has, str_cat
+- `src/interp.c` (518 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   ip_tag, ip_nodes, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
 - `src/occ.c` (360 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
@@ -174,7 +176,7 @@
   proj_setup, vproj_miss, vproj, raster_clip, occ_draw, occ_objects
 - `src/occ_level.c` (468 lines): occ_level.c - early env cull: range bounds + chunk boxes cache, compact index lists (occ_sub / occ_sub3).
   hslot, tv_reset, range_copy, range_aux, range_sid, range_fp, rk_fullhash, range_slot, range_hidbytes, range_box, range_class, cull_early_impl, occ_cull_early, occ_sub, occ_sub3
-- `src/occ_objects.c` (352 lines): occ_objects.c - shadow test, objects front to back, transparent entries, per-part culling, transparent model parts.
+- `src/occ_objects.c` (355 lines): occ_objects.c - shadow test, objects front to back, transparent entries, per-part culling, transparent model parts.
   occ_shadow, hy_zoomed, shd_lod_skip, occ_shadow_gate, shadow0, sort_range, occ_obj_sort, occ_fx, part_info, occ_part, part0, occ_fx_submit
 - `src/occ_pbj.c` (232 lines): occ_pbj.c - governor push-buffer index cache (JUMP replay).
   pbj_lin, pbj_track, pbj_seen, pbj_gpos_at, pbj_gpos, pbj_glin, pbj_free, pbj_new, pbj_gen_flush, pbj_init, pbj_seg_ok, pbj_pick, pbj_commit
@@ -206,7 +208,7 @@
   sep_pt, sep_edge, sep_s4, sep_fill, sep_draws, sep_run, sep_frame
 - `src/seam_pf.c` (237 lines): seam_pf.c - PREDICTIVE TABLE PREFETCH (#included by seam_model.c before sem_draw; every flavour, counters telem only).
   sem_pfok, sem_pfrows, sem_pflod, sem_pfpart, sem_pfmdl, sem_pfobj, sem_pfdrop, sem_pfwarm, sem_pfdrawn, sem_pfq, sem_pf, sem_pfnv
-- `src/seam_skin.c` (529 lines): seam_skin.c - included by seam_model.c: SEAM stage 4, skinned parts (docs/modules/geaa.md, seam2 design 2.3
+- `src/seam_skin.c` (535 lines): seam_skin.c - included by seam_model.c: SEAM stage 4, skinned parts (docs/modules/geaa.md, seam2 design 2.3
   sems_pc, sems_vsk, sems_vtx, sems_vmask, sems_rows, sems_comp, sems_group, sems_mask, sems_build, sems_projx, sems_oc, sems_det, sems_hs, sems_fxm, sems_exv, sems_exact, sems_marg, sems_bsph, sems_select, sems_draw, sem_fpframe
 - `src/seam_tab.h` (458 lines): seam_tab.h - GENERATED by tools/seam_gen.py . Do not edit: tests/emu_gpu.py regenerates it and fails on any
 
@@ -218,7 +220,7 @@
   stk_ptr, stk_off, stk_rd32, stk_rd16, stk_rdf, stk_dev, stk_frame, stk_dev_scis, stk_dev_vp, stk_d3d_set_scissors, stk_d3d_set_rt, stk_d3d_set_vp, stk_shadow, stk_cam, stk_bsp_ib, stk_slot_base, stk_vtype_stride
 - `src/stock/thunks_shadows.asm` (241 lines): L0 stock/ calling-convention thunks for features/shadows (B2; asm only in stock/). One thunk per
   shd_ccall, shd_t_walk, shd_t_blur, shd_t_texsel, shd_t_rdraw, shb_t_walk, shb_t_setup, shb_t_cbind, shb_t_bbind, shb_t_cdraw, shb_t_obj
-- `src/tick.c` (529 lines): tick.c - governor TICK WORK ("dynamic tick ... visible and close objects tick higher").
+- `src/tick.c` (549 lines): tick.c - governor TICK WORK ("dynamic tick ... visible and close objects tick higher").
   nmx_obj, nmx_sum, nmx_nodes, nmx_full, nmx_cheap, nmx_fp, tkd_alloc, tkd_tick, tkg_obj, tkd_anim, tkg_root, tkg_tan, tkg_tadd, tkg_cams, tkg_drawn, tkg_mclass, tkg_gclass, tkd_vclass, tkd_pre, tkd_post, nmx_pre, nmx_post, aip_pre, aip_post, att_pre, att_post, obi_pre, obi_post
 - `tests/emu_arena.py` (321 lines): !/usr/bin/env python3
   check, k_alloc, k_free, h_alloc, kbytes, hdr, put, knob, act, st, apply, d3dlog, slots, pitch, arena_checks, place, mkhdr, run_wb, rt_globals_arena
