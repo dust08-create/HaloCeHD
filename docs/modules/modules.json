@@ -68,6 +68,7 @@
   "dev": [
     "src/dev/telem.c",
     "src/dev/camo.c",
+    "src/dev/disk_sim.c",
     "src/dev/prof.c",
     "src/dev/fr.c",
     "src/fr_state.c",
@@ -89,8 +90,7 @@
   ],
   "filesystem": [
     "src/fsx.c",
-    "src/shotfs.c",
-    "src/dev/disk_sim.c"
+    "src/shotfs.c"
   ],
   "fx": [
     "src/asm/43_lights.asm",
