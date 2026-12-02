@@ -29,14 +29,14 @@ void __attribute__((naked)) pt_kbc_reset(void)   /* the patched exports' target:
 {
     __asm__ volatile("cli; wbinvd; jmp *%0" :: "r"(hg_reset) : "memory");   /* (the caches reach DRAM; the polled SMC reset, 0xCF9 as its last resort) */
 }
-static __attribute__((noinline)) void pt_kbc_patch(u8 *f)         /* (its own function: the loop state below stays out of the CR0 sequence) */
+static __attribute__((noinline)) void pt_kbc_patch(u8 *f)         /* push pt_kbc_reset; ret over the first 6 bytes: interrupts off, CR0.WP clear around the stores (tl_kbc_patch's sequence, one asm block) */
 {
-    u32 j, cr0, fl;
-    __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
-    __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
-    for (j = 0; j < 4u; j++) f[1 + j] = (u8)((u32)pt_kbc_reset >> (8u * j));
-    f[5] = 0xC3u; f[0] = 0x68u;
-    __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
+    __asm__ volatile("pushfl; cli; movl %%cr0, %%edx; movl %%edx, %%ecx; andl $0xFFFEFFFF, %%ecx; movl %%ecx, %%cr0
+	"
+                     "movl %0, 1(%1); movb $0xC3, 5(%1); movb $0x68, (%1)
+	"
+                     "movl %%edx, %%cr0; popfl"
+                     :: "r"((u32)pt_kbc_reset), "r"(f) : "eax", "ecx", "edx", "memory", "cc");
 }
 static void pt_kbc_arm(void)
 {
