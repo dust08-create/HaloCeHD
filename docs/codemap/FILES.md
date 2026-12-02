@@ -66,9 +66,9 @@
   cm_unit, cm_frame
 - `src/dev/cv0.c` (353 lines): cv0.c - culler v2 stage V0 (docs/modules/culler.md V0 / decision D11). TELEM builds only (telem / study
   cv_book, cv_enter, cv_leave, cv0_walk, cv_us16, cv_hist, cv_split_frame, cv_tl, cv_lin_w, cv_ts, cv_ok, cv_rec, cv_report, cv_put_at, cv_resolve, cv_poll, cv_age, cv_frame_hit, cv_ranges_hit, cv0_mark, cv0_pt_p0, cv0_pt_p1, cv0_pt_e, cv_frame_reset, cv_clear, cv0_frame
-- `src/dev/disk_model.h` (70 lines): disk_model.h - #258 (D-proc-101, D-arch-68/69): the virtual hard drive of the slow-disk simulation, a PURE function of its inputs: no kernel
-  dm_stock, dm_seek, dm_xfer, dm_svc, dm_request, dm_sleep
-- `src/dev/disk_sim.c` (491 lines): disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
+- `src/dev/disk_model.h` (74 lines): disk_model.h - #258 (D-proc-101, D-arch-68/69): the virtual hard drive of the slow-disk simulation, a PURE function of its inputs: no kernel
+  dm_stock, dm_seek, dm_xfer, dm_svc, dm_request, dm_sleep, dkb_stale
+- `src/dev/disk_sim.c` (500 lines): disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
   ds_probe, dk_us, dk_clear, dk_wrap, dk_wait, dk_sys, dk_wr2, dk_resolve, dk_install, dk_restore, dk_fail, dk_set_mode, dk_stop, dk_watch, dkb_open, dkb_end, dkb_tick, dk_tick
 - `src/dev/ea_skin.c` (109 lines): ea_skin.c - : HARDWARE EDGE AA for skinned characters, a dev-only EXPERIMENT. TELEM builds only (telem
   ea_dd, ea_far, ea_sel, ea_key, ea_pre, ea_post
