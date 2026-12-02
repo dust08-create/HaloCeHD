@@ -1,5 +1,5 @@
 # Console time budget (D-proc-88, #71; read by tools/hw.py budget_gate). Each ticket gets 30 console minutes over all its jobs.
 # default<TAB>BUILD: the standing build; a housekeeping job (id hk-...) may only restore it (ensure_build BUILD, health, state, release).
 # waiver<TAB>TICKET<TAB>MINUTES<TAB>note: an owner grant of extra minutes for one ticket; lines add up. Only the owner writes waiver lines.
-# t215p (pre-migration, 11-23) must never be the default: it boot-looped the console on 11-29 (#72). t071m = telem build of main 4fc33ad2.
-default	t071m
+# t215p (pre-migration, 11-23) must never be the default: it boot-looped the console on 11-29 (#72). t071m (a telem build of main 4fc33ad2) is no longer on origin/main and a telem image is past the deploy range; the default is now t261mrpta = the ptagent build of main debad9cf (#261: tools/deploy_safety.py default_build_problem wants a clean build of a commit on origin/main). Rebuild it from a newer main when this one ages: build.py --playtest --agent TAG; the tag must contain pta.
+default	t261mrpta
