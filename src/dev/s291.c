@@ -73,6 +73,7 @@ static void s9_zero(void)
     for (i = 0; i < S9X_N; i++) s291_x[i] = 0;
     for (i = 0; i < sizeof s291_mod; i++) s291_mod[i] = 0;
     s291_mn = 0; s291_mlast = 0xFFFFFFFFu;
+    i303_zero();
 }
 static void s9_calibrate(void)
 {
@@ -97,8 +98,9 @@ static void s291_service(void)
     want = cmd == 1;
     if (want) {                                                          /* the counters work without the 0x7E530 patch: buffer and calibration first */
         if (!s291_buf) {
-            s291_buf = EXALLOC(S9_CAP * S9_REC * 4u);
+            s291_buf = EXALLOC(S9_CAP * (S9_REC + I3_REC) * 4u);          /* + #303's rows (src/dev/i303.c) behind the S9_CAP rows: one dump */
             if (!s291_buf) { s291_state = 0xE0000000u | 0xFEu; return; }
+            i303_buf = s291_buf + S9_CAP * S9_REC;
         }
         if (!s291_calt) s9_calibrate();
     }
@@ -107,7 +109,7 @@ static void s291_service(void)
             *(volatile u32 *)p[i].va != (want ? p[i].stock : p[i].mod)) { s291_state = 0xE0000000u | (i + 1u); return; }
     s9_store(p, want);
     for (i = 0; i < 5u; i++) if (*(volatile u32 *)p[i].va != (want ? p[i].mod : p[i].stock)) { s291_state = 0xF0000000u | (i + 1u); return; }
-    s291_state = want; if (want) s291_narm++; else { s291_run = 0; s291_on = 0; }
+    s291_state = want; i303_pmc1(want ? 0x45u : 0x60u); if (want) s291_narm++; else { s291_run = 0; s291_on = 0; }
 }
 /* once per Present, after the service: start / stop / close the row of the frame that just ended */
 static void s291_frame(void)
@@ -127,6 +129,7 @@ static void s291_frame(void)
     r[0] = telem_presents; r[1] = now - s9_last;
     for (i = 0; i < S9_N; i++) { r[2u + i] = s291_n[i]; r[2u + S9_N + i] = s291_c[i]; }
     for (i = 0; i < S9X_N; i++) r[2u + 2u * S9_N + i] = s291_x[i];
+    i303_row(s291_nf);
     s9_zero();
     s9_last = rdtsc32();
     if (++s291_nf >= S9_CAP) { s291_rs = 2; s291_on = 0; }

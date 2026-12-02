@@ -1403,6 +1403,7 @@ void cbsp_selftest(u32 n)
 #include "prof.c"                       /* governor sampling profiler */
 #include "disk_sim.c"                   /* #254: read-only HDD / DVD driver + timer probe behind the ds_req poke; #258: the slow-disk simulation (dk_*) */
 #include "psub.c"                       /* #268: half-step player biped measurement behind the psub_cmd poke (run-time patches) */
+#include "i303.c"                       /* #303: interpolation stage rows, written beside the #291 row (s291.c calls it) */
 #include "s291.c"                       /* #291: per-frame inventory of the node-matrix consumers behind the s291_cmd / s291_run pokes */
 void burst_frame(void);                   /* burst.c : frame burst, after every Present */
 void ss_poll(void);                       /* shotfs.c : hw.py `shots prune` mailbox, after every Present */
