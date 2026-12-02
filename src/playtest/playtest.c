@@ -27,7 +27,7 @@ extern u32 hg_reset;                      /* hang.c: the asm smc_reset_polled's 
 u32 pt_kbc_n;                             /* armed flag (bit 31) | exports patched */
 void __attribute__((naked)) pt_kbc_reset(void)   /* the patched exports' target: never back to the kernel, whose stop halts with IF=0 */
 {
-    __asm__ volatile("cli; wbinvd; jmp *%0" :: "r"(hg_reset) : "memory");   /* (the caches reach DRAM; the polled SMC reset, 0xCF9 as its last resort) */
+    __asm__("cli\n\twbinvd\n\tjmp *hg_reset");   /* basic asm (a naked function allows nothing else): the caches reach DRAM; the polled SMC reset through hg.c's hg_reset, 0xCF9 as its last resort */
 }
 static __attribute__((noinline)) void pt_kbc_patch(u8 *f)         /* push pt_kbc_reset; ret over the first 6 bytes: interrupts off, CR0.WP clear around the stores (tl_kbc_patch's sequence, one asm block) */
 {
@@ -62,7 +62,8 @@ void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)
 {
 #ifndef TELEM
     if (pt_ft_n == 600u && !(pt_kbc_n & 0x80000000u)) pt_kbc_arm();
-#endif DEV_SCOPE();
+#endif
+    DEV_SCOPE();
     u16 *e = pt_ft[pt_ft_n & (PT_FT_N - 1u)];
     e[0] = pt_u16(frame_us); e[1] = pt_u16(cpu_us); e[2] = pt_u16(gpu_us);
     pt_ft_n++;

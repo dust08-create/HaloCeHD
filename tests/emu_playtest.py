@@ -147,10 +147,7 @@ if 'OCC_pt_kbc_n' in S:
     E.w32(S['OCC_hg_reset'], S['smc_reset_polled'])                     # (hg_boot stores it at ini_load; not run here)
     for _ in range(600): E.call(S['OCC_pt_frame'], args=(33333, 20000, 30000))
     check('#261 frame 599: not armed, exports untouched', E.mem(KEX, 6) == ORIG_EX and E.mem(KBC, 6) == ORIG_BC)
-    _tr=[]
-    _h=E.mu.hook_add(UC_HOOK_CODE, lambda uc,a,sz,ud: _tr.append((hex(a),hex(uc.reg_read(UC_X86_REG_EAX)),hex(uc.reg_read(UC_X86_REG_ESP)))) if a in (0x403321,0x403344,0x40335d,0x403360) else None)
     E.call(S['OCC_pt_frame'], args=(33333, 20000, 30000))
-    E.mu.hook_del(_h); print('MEM', E.mem(0x407f18,8).hex()); print('TRACE', _tr)
     check('#261 frame 600: KeBugCheckEx and KeBugCheck patched (push pt_kbc_reset; ret) in the playtest image',
           E.mem(KEX, 6) == bytes([0x68]) + struct.pack('<I', S['OCC_pt_kbc_reset']) + bytes([0xC3]) and E.mem(KBC, 6) == bytes([0x68]) + struct.pack('<I', S['OCC_pt_kbc_reset']) + bytes([0xC3]))
     pre = E.mem(KEX, 6); E.call(S['OCC_pt_frame'], args=(33333, 20000, 30000))
