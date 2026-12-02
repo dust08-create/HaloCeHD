@@ -383,7 +383,7 @@ void dk_watch(void)
 /* #274 (#240 slice 3, D-arch-68/69): the BENCH, a sanity check of the slow-disk model on hardware (dev / TELEM only, zero release bytes). Poke dkb_req = 1
  * (any disk_slow mode, including off); it runs on the game thread from dk_tick, one slice of at most DKB_SLICE ticks (150 ms) per Present, so the game
  * keeps drawing; the ops of a slice go back to back (that is what a dependent reader looks like to the virtual drive clock). Every op is an UNBUFFERED
- * synchronous NtReadFile / NtWriteFile (FILE_NO_INTERMEDIATE_BUFFERING, offsets and lengths sector multiples, a page-aligned contiguous buffer).
+ * synchronous NtReadFile / NtWriteFile (FILE_NO_INTERMEDIATE_BUFFERING, offsets and lengths sector multiples, a page-aligned dev-pool buffer).
  * Reads go to the RAW disk \Device\Harddisk0\Partition0 (whole-disk offsets, so a random read spans the real stroke: the model's seek is by distance over
  * 8 GiB; Partition1 if Partition0 will not open), writes to a scratch file D:\dkbench.tmp of 16 MiB (FILE_DELETE_ON_CLOSE: gone when the bench ends; a
  * crash leaves it, the next run overwrites it). Tests (dkb_r[i], 8 words each: ops done, bytes, sum of op latencies in QPC ticks, errors, first error
@@ -415,8 +415,7 @@ static void dkb_end(u32 state)
 {
     if (dkb_raw) ((k_close_t)kx_export(187))(dkb_raw);
     if (dkb_f) ((k_close_t)kx_export(187))(dkb_f);                     /* FILE_DELETE_ON_CLOSE: the scratch file goes with it */
-    if (dkb_buf) ((void (KS *)(void *))kx_export(171))(dkb_buf);       /* MmFreeContiguousMemory */
-    dkb_raw = dkb_f = 0; dkb_buf = 0; dkb_req = 0; dkb_c.state = state;
+    dkb_raw = dkb_f = 0; dkb_req = 0; dkb_c.state = state;
 }
 static void dkb_tick(void)
 {
@@ -429,7 +428,10 @@ static void dkb_tick(void)
         for (i = 0; i < DKB_NT; i++) for (j = 0; j < 8u; j++) dkb_r[i][j] = 0;
         dkb_c.ver = 0x444B0003u; dkb_c.test = 0; dkb_c.ops = 0; dkb_c.err_raw = dkb_c.err_file = 0; dkb_c.mode = dk_c.mode;
         dkb_c.rng_mib = dkb_rng > 7168u ? 7168u : dkb_rng < 16u ? 16u : dkb_rng;
-        dkb_buf = ((u8 *(KS *)(u32))kx_export(165))(DKB_BLK);          /* MmAllocateContiguousMemory: page aligned */
+        if (!dkb_buf) {                                                 /* once (dev pool, never freed: 256 KiB + a page), rounded up to a page */
+            u32 a = (u32)EXALLOC(DKB_BLK + 4096u);
+            dkb_buf = a ? (u8 *)((a + 4095u) & ~4095u) : 0;
+        }
         if (!dkb_buf) { dkb_c.err_raw = 0xFFFFu; dkb_end(3u); return; }
         if (dkb_open(ds_nm[1], &dkb_raw, 0x80100000u, 3, 1, 0x28u) < 0) dkb_open(ds_nm[0], &dkb_raw, 0x80100000u, 3, 1, 0x28u);
         dkb_open("\\??\\D:\\dkbench.tmp", &dkb_f, 0xC0110000u, 0, 5, 0x1028u);   /* read | write | DELETE | SYNCHRONIZE; FILE_OVERWRITE_IF; sync, unbuffered, delete on close */
