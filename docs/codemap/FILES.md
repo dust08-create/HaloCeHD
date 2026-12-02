@@ -180,7 +180,7 @@
   vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, occ_sky_rects
 - `src/playtest/64_playtest.asm` (1221 lines): PART 4b  PLAYTEST FLAVOUR (build.py --playtest only; design docs/modules/playtest.md, )
   pt_boot, pt_idt_hook, pt_idt_restore, pt_ud_trap, pt_mkbugs, pt_new_folder, pt_file_path, pt_fwrite, pt_flush, pt_fwrite_acc, pt_write, pt_state_build, pt_put_settings, pt_in_gameplay, pt_snapshot, pt_tick, pt_finish, pt_tsc_us, pt_notice, pt_tick_ms, pt_overlay_flags, pt_draw, pt_ckpt_hook, pt_revert_hook, pt_coresave_hook, pt_coreload_hook, pt_last_state, pt_crash_write, pt_crash_shot, pt_test_crash
-- `src/playtest/playtest.c` (174 lines): Included by playtest / ptagent (PLAYTEST) builds.
+- `src/playtest/playtest.c` (175 lines): Included by playtest / ptagent (PLAYTEST) builds.
   pt_kbc_reset, pt_kbc_patch, pt_kbc_arm, pt_u16, pt_frame, pt_ok, pc, ps, pd, pi, px, pf, p10, nl, pv3, rd32, pt_player0, pt_state_fmt
 - `src/seam.c` (2475 lines): seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
   se_f, se_kc, se_u, se_c, se_ne32, se_cp3, se_dot3, se_xf, se_frnorms, se_zero32, se_kalloc, se_aused, se_budget, se_apeak, se_palloc, se_pfree, se_free, se_mkvb, se_create, se_repk, se_fence, se_expn, se_phi, se_lutfill, se_lutok, se_ginit, se_weld, se_edge, se_logfind, se_plane, se_vote, se_tri, se_cpy32, se_tsc, se_gather, se_projx, se_oc, se_clipl, se_cring, se_carm ...
@@ -268,7 +268,7 @@
   check, set_get, _alloc, walk, draw, ok_draw
 - `tests/emu_perf.py` (2884 lines): import os
   OST, check, _sp, endvis, getvis, frame, us_adv, fh_body, oc_body, lim_body2, mk, pframe, run_frames, tier_txt, clr, pad, padd, proj, light, spot_tag, entry, stock_sphere, spot, lit_points, contains, area, opts_line, opts_lines, _call_to, lpass, samples, holds, lit30, lvs, gframes, reset_gov, _dsl, dyn_on, H, rg ...
-- `tests/emu_playtest.py` (619 lines): !/usr/bin/env python3
+- `tests/emu_playtest.py` (616 lines): !/usr/bin/env python3
   check, priv, ntcreate, ntwrite, ntread, ntclose, ntqdir, ntqvol, ntsetinfo, exalloc, valid, bc_lines, _call, press, release, core_save, main_loop_core_save, nxt, snap_at, count, crash_case, rdtsc_hook, invalid, entry, count, cost
 - `tests/emu_prof.py` (166 lines): !/usr/bin/env python3
   check, rd, wr, alloc, service, gate, _cnt, tick, hist, nz

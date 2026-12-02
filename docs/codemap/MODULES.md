@@ -2810,7 +2810,7 @@ Included by playtest / ptagent (PLAYTEST) builds.
 - Calls modules: none observed
 - Called by modules: `src/gov.c`, `src/playtest/64_playtest.asm`
 - Reads (candidate): `gov_allow`, `gov_lv`, `gov_res_steps`, `h`, `hg_reset`, `i`, `k`, `ord`, `pt_diff_names`, `pt_end`, `pt_ft`, `pt_ft_n`, `pt_kbc_n`, `pt_lever_names`, `pt_p`, `pt_valid`, `v`
-- Writes (candidate, includes pointer arguments): `gov_allow`, `gov_lv`, `gov_res_steps`, `h`, `hg_reset`, `i`, `k`, `ord`, `pt_diff_names`, `pt_end`, `pt_ft_n`, `pt_kbc_n`, `pt_lever_names`, `pt_p`, `pt_valid`, `v`
+- Writes (candidate, includes pointer arguments): `gov_allow`, `gov_lv`, `gov_res_steps`, `h`, `i`, `k`, `ord`, `pt_diff_names`, `pt_end`, `pt_ft_n`, `pt_kbc_n`, `pt_lever_names`, `pt_p`, `pt_valid`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed

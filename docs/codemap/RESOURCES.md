@@ -3394,7 +3394,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Allocation / declaration / doc: `src/gov.c:105`; owner: `src/gov.c`; size/formula: `(GL_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/42_gov_glue_ab.asm:40 gov_step`, `src/asm/61_stats.asm:786 stats_opts_line`, `src/dev/telem.c:1455 telem_frame`, `src/dev/telem.c:1516 telem_window`, `src/gov.c:1009 gf_step`, `src/gov.c:1090 gf_judge`, `src/gov.c:1145 gov_frame`, `src/gov.c:484 gov_gpu_est`, `src/gov.c:495 gl_pred`, `src/gov.c:498 gov_can_rest`, `src/gov.c:523 gov_can_shed`, `src/gov.c:569 gov_sb_can`, `src/gov.c:579 gov_gpu_lever_left`, `src/gov.c:627 gr_lvnow`, `src/gov.c:654 gr_set`, `src/gov.c:662 gr_judge`, `src/gov.c:691 gu_frame`, `src/gov.c:732 gr_cut_to` (+9; see source)
-  - Writers (candidate): `src/dev/telem.c:1516 telem_window`, `src/gov.c:1009 gf_step`, `src/gov.c:1049 gf_adopt`, `src/gov.c:1145 gov_frame`, `src/gov.c:1502 gov_reset`, `src/gov.c:498 gov_can_rest`, `src/gov.c:523 gov_can_shed`, `src/gov.c:569 gov_sb_can`, `src/gov.c:654 gr_set`, `src/gov.c:662 gr_judge`, `src/gov.c:691 gu_frame`, `src/gov.c:789 gov_start`, `src/gov.c:850 lr_left`, `src/gov.c:998 gf_back`, `src/playtest/playtest.c:128 pt_state_fmt`
+  - Writers (candidate): `src/dev/telem.c:1516 telem_window`, `src/gov.c:1009 gf_step`, `src/gov.c:1049 gf_adopt`, `src/gov.c:1145 gov_frame`, `src/gov.c:1502 gov_reset`, `src/gov.c:498 gov_can_rest`, `src/gov.c:523 gov_can_shed`, `src/gov.c:569 gov_sb_can`, `src/gov.c:654 gr_set`, `src/gov.c:662 gr_judge`, `src/gov.c:691 gu_frame`, `src/gov.c:789 gov_start`, `src/gov.c:850 lr_left`, `src/gov.c:998 gf_back`, `src/playtest/playtest.c:129 pt_state_fmt`
 - **gov_lod_tab** — array; default, like the shadow LOD; PC-pokeable)
   - Allocation / declaration / doc: `src/gov.c:112`; owner: `src/gov.c`; size/formula: `(5) * sizeof(const float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -4506,18 +4506,18 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **pt_ft** — array;
   - Allocation / declaration / doc: `src/playtest/playtest.c:16`; owner: `src/playtest/playtest.c`; size/formula: `(PT_FT_N) * (3) * sizeof(u16)`
   - Flavour: ((defined(PLAYTEST))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/playtest/playtest.c:128 pt_state_fmt`, `src/playtest/playtest.c:61 pt_frame`
+  - Readers (candidate): `src/playtest/playtest.c:129 pt_state_fmt`, `src/playtest/playtest.c:61 pt_frame`
   - Writers (candidate): none observed
 - **pt_lever_names** — array;
-  - Allocation / declaration / doc: `src/playtest/playtest.c:104`; owner: `src/playtest/playtest.c`; size/formula: `(GL_N) * sizeof(const char*const)`
+  - Allocation / declaration / doc: `src/playtest/playtest.c:105`; owner: `src/playtest/playtest.c`; size/formula: `(GL_N) * sizeof(const char*const)`
   - Flavour: ((defined(PLAYTEST))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/playtest/playtest.c:128 pt_state_fmt`
-  - Writers (candidate): `src/playtest/playtest.c:128 pt_state_fmt`
+  - Readers (candidate): `src/playtest/playtest.c:129 pt_state_fmt`
+  - Writers (candidate): `src/playtest/playtest.c:129 pt_state_fmt`
 - **pt_diff_names** — array;
-  - Allocation / declaration / doc: `src/playtest/playtest.c:105`; owner: `src/playtest/playtest.c`; size/formula: `(4) * sizeof(const char*const)`
+  - Allocation / declaration / doc: `src/playtest/playtest.c:106`; owner: `src/playtest/playtest.c`; size/formula: `(4) * sizeof(const char*const)`
   - Flavour: ((defined(PLAYTEST))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/playtest/playtest.c:128 pt_state_fmt`
-  - Writers (candidate): `src/playtest/playtest.c:128 pt_state_fmt`
+  - Readers (candidate): `src/playtest/playtest.c:129 pt_state_fmt`
+  - Writers (candidate): `src/playtest/playtest.c:129 pt_state_fmt`
 
 ## src/seam.c
 

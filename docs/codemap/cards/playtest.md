@@ -19,7 +19,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `pt_last_state` — pt_last_state: updates the tester’s last-known state file and records the worst file-write delay for later diagnosis (src/playtest/64_playtest.asm:896)
 - `pt_overlay_flags` — pt_overlay_flags: reports whether the snapshot notice or paused-game build identity needs drawing on this frame (src/playtest/64_playtest.asm:764)
 - `pt_snapshot` — pt_snapshot: starts a problem snapshot when the tester presses the capture control, pairing the screenshot with state and optional game-save evidence (src/playtest/64_playtest.asm:436)
-- `nl` — nl: adds a line break to the tester state report (src/playtest/playtest.c:100)
+- `nl` — nl: adds a line break to the tester state report (src/playtest/playtest.c:101)
 - 35 more supporting routines; request `--card playtest --routine NAME` for a contract.
 
 ## Hooks
