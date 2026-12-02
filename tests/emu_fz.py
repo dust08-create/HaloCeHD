@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """#250 (D-arch-63 / 64 / 65, #249): the Z: cache budget of src/fsx.c, run through the build's real functions on the simulated FATX volume
 (tests/fatx_sim.py) with Halo's five slots in place: ONE budget (FZ_BUDGET, 47 MiB) for the .sm edge cache and the .smm model cache, a 4 MiB
-free-space floor, LRU eviction, the loaded map's file pinned. These nine checks were the "249" block of tests/emu_gpu.py's SEAM section (a 6 minute
+free-space floor, LRU eviction, the loaded map's file pinned. Nine of the ten checks were the "249" block of tests/emu_gpu.py's SEAM section (a 6 minute
 run behind the whole SEAM world); here they run alone in seconds and the gate runs them (gate/emu_suites.toml, keep.fz) whenever src/fsx.c or
-src/seam*.c change. The .smm writer's file-full rule (seam_model_cache.c, emu_gpu.py seam063 "067 file full") needs the SEAM world and stays in
-emu_gpu.py (EMU_GPU_ONLY=seam EMU_SEAM_ONLY=063, about 25 s).
+src/seam*.c change. The tenth is the .smm writer's file-full rule (seam_model_cache.c sem_wstep, the compare against FZ_BUDGET): a standalone
+fixture that calls the real sem_wstep with hand-built writer state (one table, the committed generation at the budget); emu_gpu.py seam063 "067 file
+full" checks the same rule through the whole SEAM world (weekly tier, EMU_GPU_ONLY=seam EMU_SEAM_ONLY=063) and stays: the two cover each other.
+The layouts of struct sem_part, sem_w and sem_c are read from the C source (struct_layout below), the addresses of the statics from the build's .nm.
 
 Calling convention (read this before calling another static function of the build): fz_admit, fz_mok, fz_mbegin and fz_note are `static` and
 compiled regparm(3) (GCC's convention for a local function whose address is not taken): the first three integer / pointer arguments go in EAX,
@@ -34,7 +36,9 @@ NM = {}                                                            # every funct
 for _l in open(os.path.splitext(MAP)[0] + '.nm'):
     _q = _l.split()
     if len(_q) == 3 and _q[1] in 'tT': NM.setdefault(_q[2].split('.')[0], int(_q[0], 16))
-_missing = [n for n in ('fz_pin', 'fz_admit', 'fz_mok', 'fz_mbegin', 'fz_note') if n not in NM]
+NMD = NM                                                           # (the image is one section: the .nm lists the static data too (sem_c, sem_w, sem_all ...), as 't')
+_missing = [n for n in ('fz_pin', 'fz_admit', 'fz_mok', 'fz_mbegin', 'fz_note', 'sem_wstep', 'sem_name') if n not in NM] + \
+           [n for n in ('sem_c', 'sem_w', 'sem_all', 'sem_loaded', 'sem_dirty', 'sem_epoch', 'sem_wfr', 'sem_gfr', 'sem_wurg', 'sem_abuf', 'sem_diskoff') if n not in NMD]
 if _missing:                                                       # (a refactor that inlines or drops one: the suite must say so, not die in a KeyError)
     check('the build has the static functions / data the checks call (.nm: noinline noclone in fsx.c)', False, _missing)
     print('FAILED: %s' % fails); sys.exit(1)
@@ -119,7 +123,96 @@ if 'OCC_fz_aa_del' in S:
     check('249 dev / playtest build: the one-time cleanup removes the old D:\\aa *.sm / *.smm (not foreign files)', r(SMS('fz_aa_del')) >= 2 and '\\??\\d:\\aa\\old.smm' not in FSX.files and '\\??\\d:\\aa\\keep.txt' in FSX.files)
 else:
     check('249 release build: no D:\\aa path is touched at all (D-arch-64: D: is for screenshots and the ini only)', not aa_ and '\\??\\d:\\aa\\old.smm' in FSX.files, aa_)
-print('\n  %d checks (the 249 block of emu_gpu.py had 9)' % nchecks[0])
-if nchecks[0] != 9: fails.append('check count %d, not 9: a check was dropped or added (update this number and the ticket)' % nchecks[0])
+# (8) the .smm writer's file-full rule (seam_model_cache.c sem_wstep: "the appended file is full"): the real sem_wstep with hand-built writer state, the layouts read from the C source
+def _csrc(t): return re.sub(r'/\*.*?\*/', '', t, flags=re.S)
+CS_FX = _csrc(open(os.path.join(os.path.dirname(__file__), '..', 'src', 'fsx.c')).read())
+CS_SM = _csrc(open(os.path.join(os.path.dirname(__file__), '..', 'src', 'seam_model.c')).read())
+CS_SC = _csrc(open(os.path.join(os.path.dirname(__file__), '..', 'src', 'seam_model_cache.c')).read())
+CONST = {m.group(1): int(m.group(2), 0) for m in re.finditer(r'#define\s+(\w+)\s+(0x[0-9a-fA-F]+|\d+)u?\b', CS_FX + CS_SM + CS_SC)}
+def c_block(text, head):                                           # the text between the braces that follow the match of `head`
+    m = re.search(head, text); assert m, head
+    i = text.index('{', m.start()); d = 0
+    for j in range(i, len(text)):
+        d += (text[j] == '{') - (text[j] == '}')
+        if d == 0: return text[i + 1:j]
+    raise AssertionError(head)
+def struct_layout(body):
+    """({member: byte offset}, size, align) of a C struct body of u32 / s16 / u8 / float / char[N] / pointer members, anonymous unions and nested structs (gcc i386 rules)"""
+    SZ = {'u32': 4, 's32': 4, 'float': 4, 'u16': 2, 's16': 2, 'u8': 1, 's8': 1, 'char': 1}
+    def stmts(b):
+        out, d, cur = [], 0, ''
+        for ch in b:
+            d += (ch == '{') - (ch == '}')
+            if ch == ';' and d == 0: out.append(cur.strip()); cur = ''
+            else: cur += ch
+        assert not cur.strip(), cur
+        return [s for s in out if s]
+    def up(x, a): return (x + a - 1) // a * a
+    def seq(b):
+        off, al, f = 0, 1, {}
+        for s in stmts(b):
+            for name, size, a, sub in members(s):
+                off = up(off, a); al = max(al, a)
+                if name: f[name] = off
+                f.update({k: v + off for k, v in sub.items()}); off += size
+        return f, up(off, al), al
+    def members(s):
+        m = re.match(r'(union|struct)\s*\{(.*)\}\s*(\w*)$', s, re.S)
+        if m:
+            if m.group(1) == 'struct': f, size, a = seq(m.group(2)); return [(m.group(3), size, a, {})]
+            ms = [mm for x in stmts(m.group(2)) for mm in members(x)]
+            sub = {}
+            for n_, _, _, sf in ms: sub.update(sf)
+            for n_, *_ in ms:
+                if n_: sub[n_] = 0
+            return [('', max(x[1] for x in ms), max(x[2] for x in ms), sub)]
+        m = re.match(r'(struct\s+\w+|signed\s+char|\w+)\s+(.*)$', s, re.S); assert m, s
+        out = []
+        for dcl in m.group(2).split(','):
+            d = re.match(r'\s*(\**)\s*(\w+)\s*(?:\[(\w+)\])?\s*$', dcl); assert d, dcl
+            if d.group(1): size = a = 4
+            else:
+                assert m.group(1) in SZ, 'a struct member of type %s: not supported' % m.group(1)
+                size = a = SZ[m.group(1)]
+            n = 1 if not d.group(3) else (int(d.group(3)) if d.group(3).isdigit() else CONST[d.group(3)])
+            out.append((d.group(2), size * n, a, {}))
+        return out
+    return seq(body)
+L_PART = struct_layout(c_block(CS_SM, r'struct sem_part\s*\{'))
+L_W = struct_layout(c_block(CS_SC, r'static struct\s*(?=\{[^}]*\}\s*sem_w;)'))
+L_C = struct_layout(c_block(CS_SC, r'static struct\s*(?=\{[^}]*\}\s*sem_c;)'))
+L_DS = struct_layout(c_block(CS_SC, r'struct sem_ds\s*\{'))
+L_DP = struct_layout(c_block(CS_SC, r'struct sem_dp\s*\{'))
+_sz = lambda n: int(re.search(r'sizeof\(struct %s\) == (\d+)u' % n, CS_SM + CS_SC).group(1))
+LAYOUT_OK = (L_PART[1] == _sz('sem_part') and L_DP[1] == _sz('sem_dp') and all(k in L_PART[0] for k in ('all', 'state', 'disk', 'wq'))   # (the layouts read from the C source agree with its own sizeof asserts)
+             and all(k in L_W[0] for k in ('on', 'epoch', 'pos', 'leaf')) and all(k in L_C[0] for k in ('gen', 'bytes', 'nseg')))
+PART, ABUF, LEAF_BUF = 0x480000, 0x490000, 0x4A0000
+FRAME = 100000
+RST = re.findall(r'SR_(\w+)', re.search(r'enum \{ SR_REC(.*?)SR_NST', CS_SM, re.S).group(0).replace('SR_NST', ''))
+RST = [x for i_, x in enumerate(RST) if x not in RST[:i_]]
+wfail = lambda: r(SMS('seam_rst') + 4 * RST.index('WFAIL'))
+def wstep(committed_bytes):
+    """one real sem_wstep: map 'fixt', one saved-in-RAM table (state 1, no disk copy), the file's committed generation 1 at committed_bytes, a quiet (grace) frame past the commit gap"""
+    E.mu.mem_write(0x2DE9E4, b'fixt\0')                            # (SE_MAPNAME)
+    E.call(NM['sem_name'], eax=LEAF_BUF); leaf = mem(LEAF_BUF, 44).split(b'\0')[0].decode()
+    zfresh([(leaf, 2 * MIB)]); zcall('fz_mok', leaf)               # (the file is there and pinned, as sem_ropen leaves it)
+    E.mu.mem_write(PART, bytes(L_PART[1])); E.w32(PART + L_PART[0]['state'], 1)
+    E.mu.mem_write(NMD['sem_w'], bytes(L_W[1])); E.mu.mem_write(NMD['sem_c'], bytes(L_C[1]))
+    E.w32(NMD['sem_c'] + L_C[0]['gen'], 1); E.w32(NMD['sem_c'] + L_C[0]['bytes'], committed_bytes); E.w32(NMD['sem_c'] + L_C[0]['nseg'], 1)
+    for n_, v_ in (('sem_all', PART), ('sem_loaded', 1), ('sem_dirty', 1), ('sem_wfr', 0), ('sem_gfr', FRAME), ('sem_wurg', 0), ('sem_abuf', ABUF), ('sem_diskoff', 0)): E.w32(NMD[n_], v_)
+    E.w32(SMS('occ_frame_no'), FRAME); E.w32(NMD['sem_epoch'], 1)
+    w0, mk = wfail(), len(FSX.log)
+    E.call(NM['sem_wstep'])
+    return dict(leaf=leaf, wfail=wfail() - w0, writes=[x for x in FSX.log[mk:] if x[0] == 'write'], on=r(NMD['sem_w'] + L_W[0]['on']), gen=r(NMD['sem_c'] + L_C[0]['gen']),
+                bytes=r(NMD['sem_c'] + L_C[0]['bytes']), dirty=r(NMD['sem_dirty']), exists=(ZD + leaf).lower() in FSX.files, total=r(SMS('fz_total')), pos=r(NMD['sem_w'] + L_W[0]['pos']))
+need = L_DS[1] + L_DP[1]                                           # the directory segment of ONE table: the head + one entry
+rb = {c: wstep(BUDGET - need + c) for c in (-1, 0, 1)}             # the file would end one byte under / exactly at / one byte over the budget
+check('067 file full (sem_wstep, hand-built state): the commit that would end 1 byte over FZ_BUDGET deletes the file (WFAIL once, committed generation gone, no write), one byte under and exactly at it append normally',
+      LAYOUT_OK and rb[1]['wfail'] == 1 and not rb[1]['exists'] and rb[1]['gen'] == 0 and rb[1]['on'] == 0 and not rb[1]['writes'] and rb[1]['dirty'] == 1
+      and all(rb[c]['wfail'] == 0 and rb[c]['exists'] and rb[c]['on'] == 1 and rb[c]['gen'] == 1 and rb[c]['pos'] == BUDGET - need + c and rb[c]['total'] == BUDGET + c for c in (-1, 0)),
+      (LAYOUT_OK, {c: {k: v for k, v in x.items() if k != 'leaf'} for c, x in rb.items()}))
+zfresh()
+print('\n  %d checks (the 249 block of emu_gpu.py had 9; + the file-full fixture)' % nchecks[0])
+if nchecks[0] != 10: fails.append('check count %d, not 10: a check was dropped or added (update this number and the ticket)' % nchecks[0])
 print('ALL OK' if not fails else 'FAILED: %s' % fails)
 sys.exit(1 if fails else 0)
