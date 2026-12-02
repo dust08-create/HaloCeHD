@@ -286,6 +286,8 @@
   check, rd, wr, alloc, service, gate, _cnt, tick, hist, nz
 - `tests/emu_rangekey.py` (354 lines): !/usr/bin/env python3
   build_env, check, Cull, flat, cost, release_cost, surf_tris, lists_for, misses, sid_counts, sid_suite, occ_st_now
+- `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
+  check, exports, place, Bus, run
 - `tests/emu_res.py` (792 lines): !/usr/bin/env python3
   load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, present_tail, kalloc2, ifb, frames, model, model60
 - `tests/emu_rsqrt.py` (100 lines): !/usr/bin/env python3
@@ -328,7 +330,7 @@
   run
 - `tests/measure_occproxy.py` (147 lines): task 147f prototype (dev measurement, NOT a gate suite): box occluder proxies vs the real triangles, through the real CPU raster.
   orient_out, orient_vn, rotz, frame_raster, probes, call_sphere, front, truth
-- `tests/run_all.py` (334 lines): !/usr/bin/env python3
+- `tests/run_all.py` (335 lines): !/usr/bin/env python3
   tier_flavours, in_tier, list_pairs, resolve, find_res_ref, kill, judge, main, loop, report, load_known
 - `tests/seam_coverage.py` (210 lines): BUG-043: compiled first-person crease draws, shader outputs and software coverage A/B.
   vertex, run159
