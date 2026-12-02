@@ -5,7 +5,7 @@
   block layout      rows / per-pair sums / frames per pair / event self test, as hl315.c lays them out (the constants are read from the C source)
   analysis          per region: calls, ms per frame (mean, p50, p99), the gated leaves scaled and taken out of their parents, CPI, events per 1k instructions
                     from the rotating event pairs, a verdict (memory / math / branch / other)
-  attribution       the fine cave histogram (prof_chist) -> function and file:line through the build's nm and the -g1 line table (tools/measure/hl315_lines.sh)
+  attribution       the fine cave histogram (prof_chist) -> function and file:line through the build's nm and the -g1 line table (tools/measure/hl315_lines.py)
 Pure python (the job runs on the PC)."""
 import bisect, collections, os, re, struct
 
@@ -119,17 +119,20 @@ def region_class(name):
 
 # ---------------------------------------------------------------- region source locations
 def scope_sites(root=ROOT):
-    """{region name: [file:line, ...]} of every HL_SCOPE / HL_SCOPE_G / CV_SCOPE use in src/"""
+    """{region name: [file:line, ...]} of every HL_SCOPE / HL_SCOPE_G / CV_SCOPE use in src/ (a CV_SCOPE(cond ? CV_A : CV_B) names both)"""
     out = collections.defaultdict(list)
     for dp, _, fs in os.walk(os.path.join(root, 'src')):
         for f in sorted(fs):
             if not f.endswith(('.c', '.h')): continue
             p = os.path.join(dp, f); rel = os.path.relpath(p, root).replace(os.sep, '/')
             if rel in ('src/helpers.h',): continue
-            for no, ln in enumerate(open(p, errors='replace'), 1):
+            with open(p, errors='replace') as fh: lines = fh.read().split('\n')
+            for no, ln in enumerate(lines, 1):
                 code = ln.split('/*')[0]
-                for m in re.finditer(r'\b(?:HL_SCOPE_G?|CV_SCOPE)\(\s*(HL_[A-Z_0-9]+|CV_[A-Z0-9]+)', code):
-                    out[m.group(1)].append('%s:%d' % (rel, no))
+                for m in re.finditer(r'\b(HL_SCOPE(?:_G)?|CV_SCOPE)\(([^;]*)', code):
+                    arg = m.group(2)
+                    names = re.findall(r'\bHL_[A-Z_0-9]+\b', arg)[:1] if m.group(1) != 'CV_SCOPE' else re.findall(r'\bCV_[A-Z0-9]+\b', arg)
+                    for n in names: out[n].append('%s:%d' % (rel, no))
     return dict(out)
 
 
