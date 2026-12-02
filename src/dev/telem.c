@@ -1062,7 +1062,7 @@ static u32 tl_freport(u8 *d, u32 cap, const char *title, const char *vn, const u
          * failing method / data / class: PGRAPH INTR, NSOURCE, TRAPPED_ADDR (channel / subchannel / method), TRAPPED_DATA lo / hi,
          * CTX_SWITCH1 (class), the 0x401A88 D3D reads, PFIFO INTR / CACHE1 PUT / GET / DMA PUT / GET. MMIO reads only (any IRQL). */
         static const u16 gr[] = { 0x0100, 0x0108, 0x0704, 0x0708, 0x070C, 0x014C, 0x1A88, 0x0720 };
-        static const u16 ff[] = { 0x2100, 0x3210, 0x3270, 0x3240, 0x3244 };
+        static const u16 ff[] = { 0x2100, 0x3210, 0x3270, 0x3240, 0x3244, 0x2400, 0x2410, 0x2420 };   /* #280: + RUNOUT status / put / get (INTR bit 4 is never acked by D3D's PFIFO service: the DPC then loops) */
         volatile u32 *nv = (volatile u32 *)0xFD000000u;
         k = tl_fstr(d, cap, k, "\nnv2a pgraph");
         for (i = 0; i < sizeof gr / sizeof gr[0]; i++) k = tl_fhex(d, cap, k, " ", nv[(0x400000u + gr[i]) >> 2]);
