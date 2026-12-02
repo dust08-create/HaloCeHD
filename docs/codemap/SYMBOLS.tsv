@@ -416,12 +416,12 @@ dk_sys	func	src/dev/disk_sim.c	213	-
 dk_wr2	func	src/dev/disk_sim.c	262	The driver objects sit in the kernel image's read-only pages (hardware 12-02: a plain store to MajorFunction[READ] at 0x80012564 faulted, bugcheck 0xA, CR2 = th
 dk_resolve	func	src/dev/disk_sim.c	272	-
 dk_install	func	src/dev/disk_sim.c	300	parts: bit 0 the dispatch swap, bit 1 the forwarder thread (hardware stages: 1 = hook only, 2 = thread only, 3 = both; stock mode needs both)
-dk_restore	func	src/dev/disk_sim.c	334	the two pointers back (data stores, any context)
-dk_fail	func	src/dev/disk_sim.c	343	-
-dk_set_mode	func	src/dev/disk_sim.c	344	-
-dk_stop	func	src/dev/disk_sim.c	353	from the asm telem_kexec (before the quick reboot): hook out, queue flushed, thread ended
-dk_watch	func	src/dev/disk_sim.c	369	-
-dk_tick	func	src/dev/disk_sim.c	381	-
+dk_restore	func	src/dev/disk_sim.c	335	the two pointers back (data stores, any context)
+dk_fail	func	src/dev/disk_sim.c	344	-
+dk_set_mode	func	src/dev/disk_sim.c	345	-
+dk_stop	func	src/dev/disk_sim.c	354	from the asm telem_kexec (before the quick reboot): hook out, queue flushed, thread ended
+dk_watch	func	src/dev/disk_sim.c	371	-
+dk_tick	func	src/dev/disk_sim.c	383	-
 ea_dd	func	src/dev/ea_skin.c	43	the object sphere (ctx +0xAC) of a biped's own part: squared distance to the camera, else -1
 ea_far	func	src/dev/ea_skin.c	54	-
 ea_sel	func	src/dev/ea_skin.c	57	occ_scen_part (part_wrap's capture path, before the GEAA record): 1 = wrap this part; 2 = also skip its GEAA record
