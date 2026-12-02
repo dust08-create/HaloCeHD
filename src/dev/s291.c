@@ -1,6 +1,6 @@
 /* s291.c - #291 (#218 S0): inventory of the node-matrix consumers, per frame, on hardware. TELEM builds only: #included by telem.c; the release and
  * playtest flavours have none of it (the sites in interp.c, tick.c, occ_objects.c, seam_skin.c are S291_* macros, empty without TELEM: helpers.h).
- * Measures, per Present, the calls and the region-clock cycles (rt_tsc: stock-speed time under g_slow_pm / g_slow_mode) of
+ * Measures, per Present, the calls and the native TSC cycles (raw rdtsc, no slow-down point; NMC is nmx_wrap's own region clock) of
  *   nmx_pre / nmx_post and the 0x8DDF0 computation itself (nmx_wrap's own clock) = the node-matrix build via 0x8FC07,
  *   ip_tick / ip_begin / ip_end (interp.c), occ_part (the culler's CV_PART path) and its Newton sqrt loop alone (S1),
  *   sems_draw's setup (SW_KSET: node compositions + the face pass), sems_projx (SK_PROJ), sems_exact (the SK_FACEX path, inclusive of its projections),
@@ -11,7 +11,7 @@
  * did not match, nothing written, 0xF000000n read-back failed). s291_run = 1 clears and records from the next frame end on, one row of S9_REC words per
  * Present until S9_CAP rows (s291_nf, s291_rs 1 recording / 2 full), s291_run = 0 stops. Row: [0] Present counter, [1] TSC cycles since the previous row,
  * [2..] s291_n[S9_N], then s291_c[S9_N], then s291_x[S9X_N] (helpers.h enums), 4 B each, at *s291_buf. s291_cal / s291_calt = cycles one empty scope adds inside its
- * own interval / in all (256-scope loop at arm). Cost: off, one load + branch per site; on, two rt_tsc (a slow-down point call + rdtsc) per scope.
+ * own interval / in all (256-scope loop at arm). Cost: off, one load + branch per site; on, two rdtsc + two adds per scope.
  * Everything runs on the game thread (telem_net_tick polls it once per Present). */
 #define S9_CAP 512u
 #define S9_REC (2u + 2u * S9_N + S9X_N)
@@ -22,20 +22,18 @@ u32 s291_t7, s291_ctx7, s291_tgt7 = 0x7E530u;   /* the stub's temporaries and th
 static u32 s9_last;
 static const u32 s9_site[5] = { 0x666D1u, 0x66856u, 0x6F7C0u, 0x74CCBu, 0xA2918u };   /* the CALL 0x7E530 sites (re/names.tsv q_update_vertex_shader_constants callers) */
 
-/* CALL 0x7E530 (ESI = ctx {node array, u16 count at +4}; the callee has no stack arguments): time it, count it per call site (the return address), keep every register */
+/* CALL 0x7E530 (ESI = ctx {node array, u16 count at +4}; the callee has no stack arguments): time it (native), count it per call site (the return address), keep every register */
 __attribute__((naked)) void s291_s7e(void)
 {
     __asm__("pushl %eax\n\t"
             "pushl %edx\n\t"
             "movl %esi, s291_ctx7\n\t"
-            "call *slw_fn\n\t"
             "rdtsc\n\t"
             "movl %eax, s291_t7\n\t"
             "popl %edx\n\t"
             "popl %eax\n\t"
             "call *s291_tgt7\n\t"
             "pushal\n\t"
-            "call *slw_fn\n\t"
             "rdtsc\n\t"
             "subl s291_t7, %eax\n\t"
             "pushl %eax\n\t"
@@ -97,15 +95,15 @@ static void s291_service(void)
     if ((cmd == 1) == (s291_state == 1)) return;                         /* already there */
     if (s291_state > 1) s291_state = 0;                                  /* an old refusal: try again */
     want = cmd == 1;
-    for (i = 0; i < 5u; i++)                                             /* all stock (or all ours) bytes must be there before one is written */
-        if (!tl_readable(p[i].va, 4) || *(volatile u32 *)p[i].va != (want ? p[i].stock : p[i].mod)) { s291_state = 0xE0000000u | (i + 1u); return; }
-    if (want) {
+    if (want) {                                                          /* the counters work without the 0x7E530 patch: buffer and calibration first */
         if (!s291_buf) {
             s291_buf = EXALLOC(S9_CAP * S9_REC * 4u);
             if (!s291_buf) { s291_state = 0xE0000000u | 0xFEu; return; }
         }
-        s9_calibrate();
+        if (!s291_calt) s9_calibrate();
     }
+    for (i = 0; i < 5u; i++)                                             /* all stock (or all ours) bytes must be there before one is written */
+        if (!tl_readable(p[i].va, 4) || *(volatile u32 *)p[i].va != (want ? p[i].stock : p[i].mod)) { s291_state = 0xE0000000u | (i + 1u); return; }
     s9_store(p, want);
     for (i = 0; i < 5u; i++) if (*(volatile u32 *)p[i].va != (want ? p[i].mod : p[i].stock)) { s291_state = 0xF0000000u | (i + 1u); return; }
     s291_state = want; if (want) s291_narm++; else { s291_run = 0; s291_on = 0; }
