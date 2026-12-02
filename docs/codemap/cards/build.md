@@ -19,6 +19,11 @@ Release cave: <span title="14021 bytes">13.7 KB</span> (includes alignment).
 - `str_cat` — str_cat: appends a terminated string to a caller-supplied text buffer while file paths or messages are assembled (src/helpers.h:202)
 - `fbits` — fbits: copies a floating-point value’s exact bit pattern into an integer for graphics constants and comparisons (src/helpers.h:190)
 - 67 more supporting routines; request `--card build --routine NAME` for a contract.
+- `kx_export` — kx_export: finds or checks a console-kernel export when shared helpers need a system service (src/helpers.h:224)
+- `sse_sqrt` — sse_sqrt: calculates a square root for geometric helpers using the console’s supported scalar floating-point instruction (src/helpers.h:195)
+- `str_cat` — str_cat: appends a terminated string to a caller-supplied text buffer while file paths or messages are assembled (src/helpers.h:231)
+- `s291_pc` — Population count of a 32-bit word (src/helpers.h:134)
+- 68 more supporting routines; request `--card build --routine NAME` for a contract.
 
 ## Hooks
 
@@ -32,7 +37,7 @@ Release cave: <span title="14021 bytes">13.7 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: crash (1), culler (2), dev (5), gpu (6), memory (3), playtest (1).
+Calls: crash (1), culler (2), dev (6), gpu (6), memory (3), playtest (1).
 Called by: crash (5), culler (34), dev (80), filesystem (14), frame (3), geaa (56), governor (1), gpu (1), memory (2).
 
 ## Buffers and lifetime

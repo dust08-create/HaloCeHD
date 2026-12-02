@@ -8,16 +8,16 @@ Release cave: <span title="125249 bytes">122 KB</span> (includes alignment).
 ## Routines
 
 - `c36_hook` — c36_hook: mirrors model shader-constant uploads so edge rendering can restore the game’s current pose constants (src/seam_model.c:293)
-- `seam_hyb_path` — seam_hyb_path: chooses between processor-selected and NV2A-selected model edges using measured costs and switching margins (src/seam_hyb.c:566)
-- `seam_bsp_loaded` — seam_bsp_loaded: prepares edge tables for newly loaded world geometry so the drawing pass can reuse precomputed information (src/seam.c:2016)
-- `seam_frame_begin` — seam_frame_begin: captures the current view’s camera information for edge draws before the world is rendered, for every rendered window with or without a BSP (src/seam.c:2121)
-- `seam_rec_tr` — seam_rec_tr: records eligible transparent model passes, including the special first-person path, for later edge processing (src/seam_model.c:1727)
-- `seam_rec_fp` — seam_rec_fp: records first-person weapon or arm parts with their own view and animation rows for protected edge draws (src/seam_model.c:1740)
-- `seam_rec_part` — seam_rec_part: records an ordinary model part’s geometry and transforms while the original model draw is being prepared (src/seam_model.c:1714)
+- `seam_hyb_path` — seam_hyb_path: chooses between processor-selected and NV2A-selected model edges using measured costs and switching margins (src/seam_hyb.c:570)
+- `seam_bsp_loaded` — seam_bsp_loaded: prepares edge tables for newly loaded world geometry so the drawing pass can reuse precomputed information (src/seam.c:2018)
+- `seam_frame_begin` — seam_frame_begin: captures the current view’s camera information for edge draws before the world is rendered, for every rendered window with or without a BSP (src/seam.c:2123)
+- `seam_rec_tr` — seam_rec_tr: records eligible transparent model passes, including the special first-person path, for later edge processing (src/seam_model.c:1731)
+- `seam_rec_fp` — seam_rec_fp: records first-person weapon or arm parts with their own view and animation rows for protected edge draws (src/seam_model.c:1744)
+- `seam_rec_part` — seam_rec_part: records an ordinary model part’s geometry and transforms while the original model draw is being prepared (src/seam_model.c:1718)
 - `se_aused` — se_aused: counts the storage currently charged to the world-edge arena (src/seam.c:480)
-- `sem_select` — sem_select: selects the model’s visible silhouettes and creases for the current camera and detail rules (src/seam_model.c:2022)
-- `se_select` — se_select: selects eligible visible world edges from the table using the current camera and edge priorities (src/seam.c:1177)
-- `sem_build` — sem_build: builds a rigid model’s faces and shared edges for silhouette and crease edge draws (src/seam_model.c:907)
+- `sem_select` — sem_select: selects the model’s visible silhouettes and creases for the current camera and detail rules (src/seam_model.c:2028)
+- `se_select` — se_select: selects eligible visible world edges from the table using the current camera and edge priorities (src/seam.c:1178)
+- `sem_build` — sem_build: builds a rigid model’s faces and shared edges for silhouette and crease edge draws (src/seam_model.c:908)
 - 346 more supporting routines; request `--card geaa --routine NAME` for a contract.
 
 ## Hooks
@@ -38,7 +38,7 @@ Called by: culler (9), dev (3), governor (1).
 - `sem_all`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:310)
 - `sem_pfw`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:317)
 - `sem_tc`: <span title="32 bytes">32 B</span>; static in the cave (src/seam_model.c:342)
-- `sem_lastp`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:1103)
+- `sem_lastp`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:1105)
 - `se_bx.eh`: <span title="1048576 bytes">1 MB</span>; per operation; excluded from totals
 - `s->vh`: <span title="532480 bytes">520 KB</span>; per map
 - `se_bs.vh`: <span title="262144 bytes">256 KB</span>; per operation; excluded from totals
@@ -73,9 +73,9 @@ More: [All module rules](../../../docs/modules/geaa.md).
 
 ## Mechanical flags
 
-- seam_post: 266 lines, 126 branches (threshold 120 lines / 20 branches)
-- sem_draw: 245 lines, 112 branches (threshold 120 lines / 20 branches)
-- sems_build: 145 lines, 60 branches (threshold 120 lines / 20 branches)
+- seam_post: 267 lines, 126 branches (threshold 120 lines / 20 branches)
+- sem_draw: 246 lines, 112 branches (threshold 120 lines / 20 branches)
+- sems_build: 146 lines, 60 branches (threshold 120 lines / 20 branches)
 - sb_frame: 116 lines, 75 branches (threshold 120 lines / 20 branches)
 - 52 buffers with unknown size
 - 10 rules with no check
