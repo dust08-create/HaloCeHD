@@ -2115,12 +2115,14 @@ out:
 
 SE_NI float se_nsq(const float *r) { return se_dot3(r, r); }   /* (out of line: two inline dot3s cost more here than the two per-key ones they replace) */
 /* ---- the hooks ---------------------------------------------------------------------------------------------------------------- */
-/* occ_frame (every window, before BSP1, culler on): window 0 outside the mirror pass: Halo's window-begin rows (mirror) */
+/* occ_fhook (45_occ_glue.asm; every rendered window, at the sky call, BEFORE the culler's own gates: a BSP-less shot (0x2D2B80 = 0, #305)
+ * never reaches occ_frame): window 0 outside the mirror pass: Halo's window-begin rows (mirror). Not for a mirrored camera (the culler's
+ * occ_active.pre skipped those windows, so did SEAM). */
 void seam_frame_begin(void)
 {
     if (!g_seam_on) return;
-    CV_SCOPE(CV_OUT); /* GEAA called by occ_frame is not culler CPU */
-    if (TF_WINP[0] != 0 || TF_WINP[1] != 0) return;
+    CV_SCOPE(CV_OUT); /* GEAA's window snapshot is not culler CPU */
+    if (TF_WINP[0] != 0 || TF_WINP[1] != 0 || *(volatile const u8 *)0x2FC6ECu) return;   /* (0x2FC6EC = CAM_MIRROR) */
     se_srcmask = 15u;
 #ifdef TELEM
     if (seam_drop & 255u) {                                           /* the forced-drop canary (see seam_drop) */
@@ -2186,7 +2188,7 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
         if (((zh[4] >> 24) + 1u) * 64u != pitch || zw < rw || zhh < rh) { SE_ST(SM_SKDEPTH); return; }
         f.z = z;
     }
-    if (se_snapf != occ_frame_no + 1u || ((SE_SRC & 1u) && !occ_valid)) { SE_ST(SM_SKNOSNAP); return; }   /* the culler's walk of this window ran */
+    if (se_snapf != occ_frame_no + 1u || ((SE_SRC & 1u) && !occ_valid)) { SE_ST(SM_SKNOSNAP); return; }   /* this frame's window snapshot (occ_fhook); the depth source also needs the culler's walk (occ_valid) */
     if (!gsurf_view(&se_sc, (const struct gsurf *)rt, GS_TEXTURE, GS_LIN_A8R8G8B8, W, H, pitch)) { SE_ST(SM_SKBIND); return; }
     /* Halo's rows: the far frustum corners must land on the NDC corners at depth 1 (catches zero / stale / depth-hack rows) */
     memcpy(f.R, se_rows, sizeof f.R); memcpy(f.cam, se_cam, 12);

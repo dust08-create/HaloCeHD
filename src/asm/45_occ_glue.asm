@@ -74,7 +74,12 @@ g_occ_early: db 0
 occ_fhook:
     HOOK_ENTER occ_fhook
     pushad
-    M0_SPAN_BEGIN
+    cmp     byte [OCC_g_seam_on], 0           ; SEAM's window snapshot (#305): every window, with or without a BSP (occ_collect leaves
+    je      .ns                               ; at once for a BSP-less shot, 0x2D2B80 = 0, and occ_frame never ran): not the culler's span
+    call    occ_xsave
+    call    OCC_seam_frame_begin
+    call    occ_xrest
+.ns:M0_SPAN_BEGIN
     call    occ_collect
     jz      .x                                ; no usable camera / buffer this window
     call    occ_depth
