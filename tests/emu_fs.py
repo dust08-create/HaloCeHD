@@ -160,11 +160,22 @@ for txt, what in ((b'debug_stats=abc\r\n', 'a word is not 0'), (b'debug_stats=\r
     check('value check: %s -> the setting stays 1' % what, b.val('set_stats') == 1, b.val('set_stats'))
 fs.put(INI, b'debug_stats=2 ; comment\r\n'); b.setv('set_stats', 1); b.load()
 check('value followed by a space and a comment is read', b.val('set_stats') == 2)
-fs.put(INI, b'frame_pacing=1\r\nframe_pacing=0\r\nvsync_menu=2\r\nfps_menu=1\r\n')
+fs.put(INI, b'frame_pacing=1\r\nframe_pacing=0\r\nvsyn3_menu=2\r\nfps_menu=1\r\n')
 b.load(); b.save(); saved154 = b.f(INI)
 check('154: obsolete pacing ini lines ignored and not saved; vsync/fps settings still round-trip',
       b.val('set_vsync_menu') == 2 and b.val('set_fps_menu') == 1 and b'frame_pacing=' not in saved154
-      and b'vsync_menu=2\r\n' in saved154 and b'fps_menu=1\r\n' in saved154)
+      and b'vsyn3_menu=2\r\n' in saved154 and b'fps_menu=1\r\n' in saved154)
+# #288 / D-arch-77: no V-sync OFF. An older ini's vsync_* line (0 OFF 1 ON 2 SOFT 3 ADAPTIVE) goes through the real fx_ini_load + the asm ini_load:
+# OFF loads as ON, the rest keep their choice (list positions 0 ON / 1 SOFT / 2 ADAPTIVE); the next save writes the vsyn3_* keys only.
+fs.put(INI, b'vsync_menu=0\r\nvsync_sp=3\r\nvsync_mp=2\r\n')
+for k in ('set_vsync_menu', 'set_vsync_sp', 'set_vsync_mp'): b.setv(k, 1)
+b.load(); b.save(); saved288 = b.f(INI)
+got288 = (b.val('set_vsync_menu'), b.val('set_vsync_sp'), b.val('set_vsync_mp'))
+check('288: an old ini vsync_menu=0 (OFF) loads as ON; vsync_sp=3 (ADAPTIVE) as 2; vsync_mp=2 (SOFT) as 1', got288 == (0, 2, 1), got288)
+check('288: the save writes vsyn3_* and no vsync_* line',
+      b'vsyn3_menu=0\r\n' in saved288 and b'vsyn3_sp=2\r\n' in saved288 and b'vsyn3_mp=1\r\n' in saved288 and b'vsync_' not in saved288)
+fs.put(INI, b'vsync_sp=4\r\n'); b.setv('set_vsync_sp', 0); b.load()
+check('288: an old value past ADAPTIVE (4) is dropped by the list clamp: the row stays as it was', b.val('set_vsync_sp') == 0)
 fs.put(INI, b'debug_log=1\r\nshot_max=7\r\n'); b.E.w32(b.S['g_debug_log'], 0); b.E.w32(b.S['OCC_ss_shot_max'], 250); b.load()
 check('the ini-only keys (debug_log, shot_max) still read', b.u32('g_debug_log') == 1 and b.u32('OCC_ss_shot_max') == 7)
 fs.put(INI, b'shot_max=99999999999\r\n'); b.load()

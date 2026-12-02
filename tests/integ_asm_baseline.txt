@@ -98,7 +98,6 @@ label element_return_value	1
 label element_saved_bounds_0	1
 label element_saved_bounds_1	1
 label element_wrapper	1
-label f_1e6	1
 label f_close	1
 label f_handle	1
 label f_iosb	1
@@ -504,7 +503,6 @@ label g_sun_hx	1
 label g_tear_cnt	1
 label g_tf_elig	1
 label g_tf_save	1
-label g_thr_tsc	1
 label g_tile	1
 label g_tile_tmp	1
 label g_tiles_set	1
@@ -537,7 +535,6 @@ label g_ui_bump	1
 label g_ui_inject_count	1
 label g_ui_inject_status	1
 label g_ui_scratch	1
-label g_unc_frame	1
 label g_uv_inset_on	1
 label g_uv_inset_u	1
 label g_uv_inset_v	1
@@ -1320,7 +1317,6 @@ label s_st_nv2a	1
 label s_st_of	1
 label s_st_tear	1
 label s_st_tx	1
-label s_st_unc	1
 label s_tl_num	1
 label s_tl_path	1
 label s_tl_tag	1
@@ -1439,7 +1435,6 @@ label st_sm_adv	1
 label st_sm_runs	1
 label st_t0	1
 label st_tag_tears	1
-label st_tag_unc	1
 label st_tags_dbg	1
 label st_tears	1
 label st_text	1
@@ -1481,8 +1476,6 @@ label tex_filter_hook	1
 label text_uv_inset_hook	1
 label tf_aniso	1
 label tf_eligible	1
-label thr_d	1
-label thr_wrap	1
 label tile1080_apply	1
 label tile_clear	1
 label tile_set	1
@@ -1548,10 +1541,10 @@ label zoom_mask_bind4	1
 label zoom_vsc_hook	1
 lines src/asm/00_header.asm	282
 lines src/asm/10_core_hooks.asm	934
-lines src/asm/11_patch_table.asm	383
-lines src/asm/20_menu.asm	1561
+lines src/asm/11_patch_table.asm	382
+lines src/asm/20_menu.asm	1560
 lines src/asm/30_res_modes.asm	798
-lines src/asm/31_present_pacing.asm	460
+lines src/asm/31_present_pacing.asm	410
 lines src/asm/32_res_switch.asm	398
 lines src/asm/33_dyn_res.asm	417
 lines src/asm/34_msaa_resolve.asm	544
@@ -1571,7 +1564,7 @@ lines src/asm/51_fb_pool.asm	183
 lines src/asm/52_cbsp.asm	156
 lines src/asm/53_cpu_levers.asm	297
 lines src/asm/60_debug_tools.asm	1451
-lines src/asm/61_stats.asm	1328
+lines src/asm/61_stats.asm	1320
 lines src/asm/70_crash.asm	512
 lines src/asm/80_data.asm	209
 lines src/dev/62_telem.asm	1131

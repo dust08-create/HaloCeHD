@@ -44,8 +44,9 @@ def parse_config(name):
 
 def wanted_settings(cfg):
     r = RES[cfg['res']]
+    if not cfg['vsync']: raise BenchError('config %r: V-sync OFF no longer exists (D-arch-77); only _v1 (ON, list position 0)' % cfg['name'])
     w = {k: v for k, v in r.items() if not k.startswith('_')}
-    w.update(set_vsync_sp=cfg['vsync'], set_fps_sp=0, set_occ=cfg['culler'], set_stats=0)
+    w.update(set_vsync_sp=0, set_fps_sp=0, set_occ=cfg['culler'], set_stats=0)
     return w
 
 

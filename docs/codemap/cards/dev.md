@@ -3,7 +3,7 @@
 Expose what the game and mod did through counters and records (`telem_frame`). Sample CPU execution and attribute frame time (`prof_isr`, `fa_*`); Capture short frame bursts and developer diagnostics (`burst_post`, `fr_frame`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="30536 bytes">29.8 KB</span> (includes alignment).
+Release cave: <span title="30504 bytes">29.8 KB</span> (includes alignment).
 
 ## Routines
 
@@ -12,7 +12,6 @@ Release cave: <span title="30536 bytes">29.8 KB</span> (includes alignment).
 - `f_open` — f_open: opens a synchronous file for screenshots, logs or settings using the resolved kernel file HUD (src/asm/60_debug_tools.asm:58)
 - `put_hex8_a` — put_hex8_a: writes an eight-digit hexadecimal value into an ASCII diagnostic string (src/asm/60_debug_tools.asm:996)
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
-- `f_close` — f_close: closes a nonzero file handle while marking synchronous file work as busy (src/asm/60_debug_tools.asm:147)
 - 295 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
@@ -64,6 +63,7 @@ More: [Module controls and context](../../../docs/modules/dev.md).
 
 ## Rules and check status
 
+- D-arch-77 (#288): the FPS stats line carries only the ` TEARS n` tag (`src/asm/61_stats.asm`); the ` UNCAPPED` tag left with the uncapped mode. [check: tests/emu_fps.py]
 - D-arch-7: use console-calibrated instruction, branch and cache estimates only for relative CPU regressions, never as absolute milliseconds or NV2A timing. [no check yet]
 - D-proc-32: keep dev-only code in src/dev and compile its shared release hooks empty. [no check yet]
 - D-proc-74: the screenshot copy moves to the GPU / DMA for speed; only simultaneous writes to the same surface matter; keep its memory down (issue #50). [no check yet]
@@ -72,7 +72,7 @@ More: [Module controls and context](../../../docs/modules/dev.md).
 
 - take_screenshot: 257 lines, 30 branches (threshold 120 lines / 20 branches)
 - stats_opts_line: 229 lines, 13 branches (threshold 120 lines / 20 branches)
-- stats_build: 196 lines, 17 branches (threshold 120 lines / 20 branches)
+- stats_build: 195 lines, 17 branches (threshold 120 lines / 20 branches)
 - tl_poll: 106 lines, 74 branches (threshold 120 lines / 20 branches)
 - ini_extra_load: 186 lines, 39 branches (threshold 120 lines / 20 branches)
 - telem_frame: 59 lines, 38 branches (threshold 120 lines / 20 branches)

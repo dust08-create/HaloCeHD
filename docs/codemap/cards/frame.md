@@ -3,21 +3,18 @@
 Interpolate rendering between simulation ticks (`ip_begin` / `ip_end`). Avoid unnecessary object/node work while preserving state (`nmx_pre`, `obi_pre`); Attribute frame cost and maintain present pacing (`fa_frame`, `present_hook`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="19946 bytes">19.5 KB</span> (includes alignment).
+Release cave: <span title="19770 bytes">19.3 KB</span> (includes alignment).
 
 ## Routines
 
-- `ip_render_wrap` — ip_render_wrap at 0xBD977 brackets stock render 0xBCB30 with ip_begin/ip_end interpolation and restores simulation transforms afterward (src/asm/31_present_pacing.asm:431)
-- `thr_wrap` — thr_wrap: measures actual elapsed time for uncapped frames so the game does not speed up above sixty frames per second (src/asm/31_present_pacing.asm:357)
+- `ip_render_wrap` — ip_render_wrap at 0xBD977 brackets stock render 0xBCB30 with ip_begin/ip_end interpolation and restores simulation transforms afterward (src/asm/31_present_pacing.asm:374)
 - `present_hook` — present_hook (GM_PRESENT=25) completes overlay/late_upscale and AA output, applies vsync, then calls D3D_PRESENT (src/asm/31_present_pacing.asm:17)
-- `vbl_hook` — vbl_hook: records the time of each vblank so soft synchronization can estimate when a tear would be near the top of the frame (src/asm/31_present_pacing.asm:328)
-- `ip_tick_wrap` — ip_tick_wrap at 0xFAB11 snapshots object/camera transforms through ip_tick before stock simulation tick 0x109760 (src/asm/31_present_pacing.asm:409)
+- `vbl_hook` — vbl_hook: records the time of each vblank so soft synchronization can estimate when a tear would be near the top of the frame (src/asm/31_present_pacing.asm:314)
+- `ip_tick_wrap` — ip_tick_wrap at 0xFAB11 snapshots object/camera transforms through ip_tick before stock simulation tick 0x109760 (src/asm/31_present_pacing.asm:352)
 - `createdevice_hook` — createdevice_hook saves stock D3D presentation parameters at CREATEDEVICE_CALL before device creation (src/asm/31_present_pacing.asm:1)
 - `ip_tag` — ip_tag: finds an object’s definition in stock tag table while preparing render interpolation (src/interp.c:111)
-- `nmx_pre` — nmx_pre: checks whether an object’s animation matrices can be reused instead of recalculated for this call (src/tick.c:331)
-- `obi_pre` — obi_pre: checks whether selected object-update work can be reused and prepares comparison data when verification is enabled (src/tick.c:505)
-- `fa_frame` — fa_frame: collects the latest frame’s simulation-tick, visibility and edge costs for the governor (src/fa.c:225)
-- 61 more supporting routines; request `--card frame --routine NAME` for a contract.
+- `i3_lap` — Ends a stage and starts the next (src/interp.c:84)
+- 63 more supporting routines; request `--card frame --routine NAME` for a contract.
 
 ## Hooks
 
@@ -30,9 +27,9 @@ Release cave: <span title="19946 bytes">19.5 KB</span> (includes alignment).
 | 0x000BC88C / 0x000BC550 present_path_2 | `present_hook` | second D3DDevice_Present caller @0xBC88C (attract/bink?) - v2.4 hooked too |
 | 0x000BC8E5 / 0x000BC8E0 q_render_frame_nogame | `OCC_fa_s_snd` | main-loop else-path when game time is not running: sound update 0x28320 @0xBC8E5 (the 106a SND stub site), layout 0xBBA00, 0x5D260 |
 | 0x000BCB43 / 0x000BCB30 render_frame_windows | `OCC_fa_s_snd` | builds window descs via 0xBBA00 (layout from g_window_bounds/title safe), calls 0x5DBC0 |
-| 0x000BD801 / 0x000BD420 q_main_loop | `thr_wrap` | Halo main loop (called by main_game 0x56960 @0x56973) |
 | 0x000BD867 / 0x000BD420 q_main_loop | `OCC_fa_s_netf` | Halo main loop (called by main_game 0x56960 @0x56973) |
 | 0x000BD90F / 0x000BD420 q_main_loop | `OCC_fa_s_dir` | Halo main loop (called by main_game 0x56960 @0x56973) |
+| 0x000BD92D / 0x000BD420 q_main_loop | `OCC_fa_s_obsv` | Halo main loop (called by main_game 0x56960 @0x56973) |
 More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.tsv).
 
 ## Neighbours
@@ -71,13 +68,13 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Rules and check status
 
+- D-arch-77 (#288): there is no uncapped (V-sync OFF) mode. `vsync_apply` (`src/asm/31_present_pacing.asm`) sets Halo&#x27;s frame-throttle rate word to the 30 or 60 target on every frame (never -1); the dt call 0xBB5D0 is stock again (the `thr_wrap` patch, `g_unc_frame` and the TSC dt are gone). The VSYNC modes are ON / SOFT / ADAPTIVE, stored as 0 / 1 / 2 (`set_vsync*`). Kept: the late-frame test, SOFT&#x27;s beam window, the forced ON at 1080I, loading and Bink frames, the vblank hook (they serve SOFT / ADAPTIVE). [check: tests/emu_fps.py]
 - Preserve triple-buffer benefits through crash fixes in adaptive and soft Present modes, including changes to stock functions when required. [no check yet]
 - Restore interpolated transforms before simulation resumes. [check: tests/emu_interp.py]
 
 ## Mechanical flags
 
 - ip_begin: 133 lines, 44 branches (threshold 120 lines / 20 branches)
-- vsync_apply: 129 lines, 22 branches (threshold 120 lines / 20 branches)
 - 22 buffers with unknown size
 - 1 hooks without named containing stock functions
 - 1 rules with no check

@@ -53,7 +53,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `set_occ=1` (src/asm/20_menu.asm:440)
+- `set_occ=1` (src/asm/20_menu.asm:439)
 - `g_fx_exp=1` (src/asm/45_occ_glue.asm:792)
 - `g_occ_on=2` (src/asm/45_occ_glue.asm:1064)
 - `g_lgt_live=1` (src/asm/45_occ_glue.asm:2122)

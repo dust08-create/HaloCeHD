@@ -4,14 +4,14 @@
 
 - `src/asm/10_core_hooks.asm` (1443 lines): PART 1  CORE HOOKS
   kernel_init, resolve_kernel_exports, install_mem_handler_patch, mem_handler_replacement, patch_mem_limit_signature, install_cold_boot_handler, cold_boot_handler, smc_reset_polled, install_widget_hook, install_text_uv_hook, text_uv_inset_hook, install_render_quad_hook, render_quad_hook, install_postgame_text_hook, postgame_stats_wrapper, widget_scale_entry, install_cinematic_title_hook, cinematic_title_hook, install_element_hook, element_wrapper, install_meter_hook, meter_wrapper, hud_draw_hook, install_scope_text_suppress, scope_text_gate, install_loading_hook, loading_screen_wrapper, sweep_uv_hook, sweep_uv_scaled
-- `src/asm/11_patch_table.asm` (478 lines): STATIC PATCH TABLE
+- `src/asm/11_patch_table.asm` (477 lines): STATIC PATCH TABLE
   apply_static_patches, static_patch_table
-- `src/asm/20_menu.asm` (1761 lines): PART 2  MOD OPTIONS MENU
+- `src/asm/20_menu.asm` (1760 lines): PART 2  MOD OPTIONS MENU
   mod_menu_boot_init, ui_map_load_hook, salloc, clone, streq, wbytes, set_refl, tagid, build_ustr, child_ref, mod_ui_inject, build_page, row_label, page_of_menu, root_live_apply, aa_menu_skip, row_spinner, mod_opts_init, mod_opts_save, gdi2_dispatch, mod_help_update, mod_edit_list_update
 - `src/asm/30_res_modes.asm` (972 lines): PART 3  DISPLAY & RENDER
   res_site_table, res_compute, aa_ok, res_site_value, res_apply_sites, res_boot_init, res_request_for_map, aa_copy_hook
-- `src/asm/31_present_pacing.asm` (513 lines): createdevice_hook:
-  createdevice_hook, present_hook, dbg_overlay_late, late_upscale, vsync_apply, vbl_hook, thr_wrap, ip_tick_wrap, ip_render_wrap
+- `src/asm/31_present_pacing.asm` (456 lines): createdevice_hook:
+  createdevice_hook, present_hook, dbg_overlay_late, late_upscale, vsync_apply, vbl_hook, ip_tick_wrap, ip_render_wrap
 - `src/asm/32_res_switch.asm` (458 lines): res_switch: EAX = effective mode
   res_switch, res_gpu_idle, res_halo_apply
 - `src/asm/33_dyn_res.asm` (489 lines): DYNAMIC RESOLUTION . Mode 6 = 480P WIDE's hybrid path with a variable
@@ -50,8 +50,8 @@
   ptl_new_wrap, rm_lod_wrap, div_hook, pbj_getfix, pf_loop, nmx_wrap, ptl_upd_wrap, aip_wrap, att_wrap, obi_wrap
 - `src/asm/60_debug_tools.asm` (1597 lines): PART 4  DEBUG TOOLS
   f_open, f_write, f_read, f_close, gpu_idle, dbg_present_tick, pad_held_mask, shot_combo_mask, shot_opt_saved, input_update_hook, cap_build_text, take_screenshot, shot_fail, cap_line, ini_fail, occ_dump_write, shot_gpu_copy, put_dec4_a, put_hex8_a, ini_save, ini_load, ini_extra_load, ini_num_key, str_copy, put_dec_a, put_dec_w, put_str_w, dev_boot
-- `src/asm/61_stats.asm` (1400 lines): ---------------------------------------------------------------------------
-  stats_tick, mem_query, st_tag_unc, st_tag_tears, st_ms10, st_tags_dbg, stats_build, stats_seam_line, st_wrap, stats_gpu_lines, put_tenths_w, stats_opts_line, nv2a_mhz, put_us_ms_w, put_mb_w, put_hex_w, dbg_draw_overlay
+- `src/asm/61_stats.asm` (1392 lines): ---------------------------------------------------------------------------
+  stats_tick, mem_query, st_tag_tears, st_ms10, st_tags_dbg, stats_build, stats_seam_line, st_wrap, stats_gpu_lines, put_tenths_w, stats_opts_line, nv2a_mhz, put_us_ms_w, put_mb_w, put_hex_w, dbg_draw_overlay
 - `src/asm/70_crash.asm` (578 lines): PART 5  CRASH LOG
   crash_init, kexport, bc_add, crash_filter, dump_dwords, addr_ok, crlf, put_kv, put_mod_state, put_breadcrumbs, debug_log_write, write_buf_file
 - `src/asm/80_data.asm` (322 lines): PART 6  DATA
@@ -114,7 +114,7 @@
 
 - `src/fr_state.c` (33 lines): no resident bytes or instructions outside --telem. Included after the basic types.
   fr_scope_end
-- `src/fsx.c` (685 lines): fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, the ini and the crash / debug log.
+- `src/fsx.c` (699 lines): fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, the ini and the crash / debug log.
   fx_note, fx_len, fx_hex, fx_crc, fx_ieq, fx_dmap, fx_ldp, fx_open, fx_close, fx_setinfo, fx_unlink, fx_io, fx_aread, fx_rd, fx_flush, fx_rename, fx_rm, fx_avail, fx_qdir, fx_each, fz_dirp, fz_find, fz_drop, fz_loading, fz_busy, fz_sfx, fz_scan_cb, fz_del_list, fz_clear_dir, fz_root_cb, fz_init, fz_evict_one, fz_ropen, fz_rbad, fz_wipe, fz_note, fz_mkdirs, fz_admit, fz_mok, fz_mbegin ...
 - `src/game_helpers.h` (8 lines): Retail NTSC 1.0 helpers; mirror the equates in asm/00_header.asm, like the D3D calls.
 
@@ -238,11 +238,11 @@
   check, intr, begin, end, delta, clock, gov, wait
 - `tests/emu_fa.py` (329 lines): !/usr/bin/env python3
   check, site, calls_to, cyc, mkstub, coststub, frame, busy, rd
-- `tests/emu_fps.py` (195 lines): !/usr/bin/env python3
-  load_syms, Emu, check, frame, thr
+- `tests/emu_fps.py` (186 lines): !/usr/bin/env python3
+  load_syms, Emu, check, frame
 - `tests/emu_fr.py` (189 lines): !/usr/bin/env python3
   check, call, rd, wr, tx, mm, imp, ps
-- `tests/emu_fs.py` (503 lines): !/usr/bin/env python3
+- `tests/emu_fs.py` (514 lines): !/usr/bin/env python3
   check, Boot, prefix_ok, _spy, dmap_boot, crumbs
 - `tests/emu_fz.py` (222 lines): !/usr/bin/env python3
   check, zcall, zslots, zfresh, _csrc, c_block, struct_layout, wstep
@@ -298,7 +298,7 @@
   check, Boot, bmp_ok
 - `tests/emu_t0d.py` (913 lines): !/usr/bin/env python3
   check, rd_hook, ptimer, vent, visentry, makespace, fhook, st, clear, on, win, desc0, publish, burn_add, frame, land, spin_rd, arm_spin, ost, fA, stepon, waits, kick_land, noland, fh_col, capture, ctx, qframe, stamp, ef, ocf, gf, cst, cv_on, pc, gen, scope, setw, mark, gpu
-- `tests/emu_t0d2tools.py` (467 lines): !/usr/bin/env python3
+- `tests/emu_t0d2tools.py` (470 lines): !/usr/bin/env python3
   check, ConSim, _scene_stub, new_sim, bench
 - `tests/emu_telem.py` (1199 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc ...

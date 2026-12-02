@@ -133,16 +133,19 @@ def bench(sim, name, rep=0, out=None, window=120, settle=30, **kw):
 tmp = tempfile.mkdtemp(prefix='t0d2tools_')
 try:
     print('== config names')
-    c = B.parse_config('r720aa2_c1_s187_v0')
-    check('parse: resolution, culler, slow, vsync', c == dict(name='r720aa2_c1_s187_v0', res='r720aa2', culler=1, slow=187, vsync=0), c)
+    c = B.parse_config('r720aa2_c1_s187_v1')
+    check('parse: resolution, culler, slow, vsync', c == dict(name='r720aa2_c1_s187_v1', res='r720aa2', culler=1, slow=187, vsync=1), c)
     bad = []
     for n in ('r1080_c1_s0_v1', 'r720_c2_s0_v1', 'r720_c1_s100_v1', 'r720_c1_s0_v2', 'r720_c1_s0', 'x'):
         try: B.parse_config(n); bad.append(n)
         except B.BenchError: pass
     check('parse: unknown names rejected', not bad, bad)
     w = B.wanted_settings(c)
-    check('wanted: 720p MSAA 2x, dynamic resolution off, FRAME RATE 30, VSYNC OFF, culler on, overlay off',
+    check('wanted: 720p MSAA 2x, dynamic resolution off, FRAME RATE 30, VSYNC ON (list position 0), culler on, overlay off',
           w == dict(set_res_sp=3, set_msaa_sp=1, set_dyn_sp=0, set_dyn_max=0, set_dyn_min=0, set_vsync_sp=0, set_fps_sp=0, set_occ=1, set_stats=0), w)
+    try: B.wanted_settings(B.parse_config('r720_c1_s187_v0')); off_ok = True
+    except B.BenchError: off_ok = False
+    check('wanted: a V-sync OFF config is refused (no OFF mode, D-arch-77)', not off_ok)
     w = B.wanted_settings(B.parse_config('r540_c0_s0_v1'))
     check('wanted: 540p = dynamic resolution fixed at 960X540 (max = min = 3)', w['set_dyn_sp'] == 1 and w['set_dyn_max'] == w['set_dyn_min'] == 3, w)
 
@@ -159,7 +162,7 @@ try:
           sim.g32(A['t0d_margin_us']) == 100 and sim.g32(A['t0d_spin_us']) == 0)
     check('conditions read back as configured (720p, MSAA index 1, culler on, slow 1870)', run['ok'] and run['conditions']['ok'] and
           run['conditions']['res_h'] == 720 and run['conditions']['msaa_index'] == 1 and run['conditions']['occ_on'] == 2, run['conditions'])
-    check('the effective set_vsync / set_fps follow the _sp bytes', run['conditions']['settings']['set_vsync'] == 1 and run['conditions']['settings']['set_fps'] == 0)
+    check('the effective set_vsync / set_fps follow the _sp bytes', run['conditions']['settings']['set_vsync'] == 0 and run['conditions']['settings']['set_fps'] == 0)
     check('input: uploaded BEFORE the scene-load, played right after it (aligned replay); play_tick0 recorded', run['scene_via'] == 'scene-load' and run['scene'] == 'b30_battle' and
           [c_['cmd'] for c_ in sim.log if c_['cmd'] in ('upload', 'SCENE', 'play')] == ['upload', 'SCENE', 'play'] and run['window']['play_tick0'] > 0, [c_['cmd'] for c_ in sim.log][-8:])
     s = run['sum']
@@ -192,7 +195,7 @@ try:
     print('== conditions not as configured')
     sim.no_eff = True; sim.m(A['set_vsync'], b'\x00')
     run4 = bench(sim, 'r540_c1_s0_v1', 0, out)
-    check('effective VSYNC byte not following: the bench pokes it, the run is ok', run4['ok'] and run4['conditions']['settings']['set_vsync'] == 1, run4['conditions']['problems'])
+    check('effective VSYNC byte not following: the bench pokes it, the run is ok', run4['ok'] and run4['conditions']['settings']['set_vsync'] == 0, run4['conditions']['problems'])
     sim.no_eff = False
     orig = ConSim.cfg
     bad = {'on': False}
@@ -233,8 +236,7 @@ try:
     check('plan: 48 runs = 4 resolutions (720p MSAA 2x, 720p, 540p, 432p) x 2 culler x 2 slow x 3 repeats, VSYNC ON', len(pl) == 48 and len(set(pl)) == 48 and all(n.endswith('_v1') for n, _ in pl))
     check('plan: resolution blocks in order, repeats interleaved over the four cells', [n for n, _ in pl[:5]] ==
           ['r720aa2_c1_s187_v1', 'r720aa2_c1_s0_v1', 'r720aa2_c0_s187_v1', 'r720aa2_c0_s0_v1', 'r720aa2_c1_s187_v1'] and pl[12][0].startswith('r720_c1') and pl[24][0].startswith('r540_c1') and pl[36][0].startswith('r432_c1'), pl[:6])
-    check('plan: VSYNC OFF A/B = 3 runs r720_c1_s187_v0', M.plan(3, True) == [('r720_c1_s187_v0', r) for r in range(3)])
-    check('estimate: 48 runs at ~70 s = 56 min, plus 3 for the A/B', 50 <= len(pl) * M.EST_S / 60.0 <= 62, len(pl) * M.EST_S / 60.0)
+    check('estimate: 48 runs at ~70 s = 56 min, ', 50 <= len(pl) * M.EST_S / 60.0 <= 62, len(pl) * M.EST_S / 60.0)
 
     od = os.path.join(tmp, 'd'); calls = []
     def mk(ok=True, fail=None):
@@ -436,6 +438,7 @@ try:
     mm_ = MO.model([mkrun('r540', 1, 33500, 15000, 1500, pred, raster=1500, cad=cad2, period=41000), mkrun('r540', 0, 36000, 19000, 0, None, cad=cad2, period=36700)])['r540_s187_v1']
     check('E2 mismatch: the cadence counter says 2 refreshes (33367) but the period is 41000 (+0.46 refresh): not on the grid, T = max(cpu, gpu) but not below the 2-refresh floor (saving 33500 - 33367 = 133, not 175), flagged', not mm_['inputs']['grid'] and not mm_['inputs']['cadence']['ok'] and
           abs(mm_['scenarios']['measured']['t_on'] - 33500) < 1e-6 and abs(mm_['scenarios']['measured']['saving_us'] - (33500 - 2 * R)) < 1e-6, (mm_['inputs']['grid'], mm_['scenarios']['measured']['t_on']))
+    # (v0 = a historic VSYNC OFF run: the mode is gone, D-arch-77, so no new v0 run exists; the model still reads old ones)
     v0 = MO.model([mkrun('r720', 1, 33500, 15000, 1500, pred, raster=1500, vsync=0, cad=cad2, period=2 * R), mkrun('r720', 0, 36000, 19000, 0, None, vsync=0, cad=cad3, period=3 * R)])['r720_s187_v0']
     fl = MO.model([mkrun('r540', 1, 20000, 15000, 1500, pred, raster=1500, cad=cad2, period=41000), mkrun('r540', 0, 30000, 19000, 0, None, cad=cad2, period=36700)])['r540_s187_v1']['scenarios']['measured']
     check('E2 mismatch cell under VSYNC ON keeps the FRAME RATE 30 floor: T_off = max(30000, 19000) would be 30.0 ms but a 30 fps cap cannot present faster than 2 refreshes = 33367; T_on likewise', abs(fl['t_off'] - 2 * R) < 1e-6 and abs(fl['t_on'] - 2 * R) < 1e-6 and not fl['grid'], (fl['t_off'], fl['t_on']))

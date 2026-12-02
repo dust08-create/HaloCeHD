@@ -525,6 +525,19 @@ static __attribute__((unused)) u32 fz_wend(void *h, const char *leaf, u32 ok, u3
 
 /* ====== the ini =========================================================================================================== */
 static const char fx_ini_path[] = "\\??\\D:\\halo_hd.ini";
+/* D-arch-77 (#288): V-sync OFF (uncapped) is gone, so the VSYNC rows count ON 0 / SOFT 1 / ADAPTIVE 2 (the list position) under the keys
+ * vsyn3_menu / vsyn3_sp / vsyn3_mp. An older ini's `vsync_*=v` (0 OFF 1 ON 2 SOFT 3 ADAPTIVE) is rewritten in place, same length, as
+ * `vsyn3_*=v'` with v' = v ? v - 1 : 0, so OFF loads as ON and SOFT / ADAPTIVE keep their choice. b = the line start, j = the first
+ * digit, d = past the last digit. Values past ADAPTIVE end up past the list: the asm ini_load drops them (the row stays ON). */
+static void fx_ini_vs3(u8 *b, u32 s, u32 j, u32 d)
+{
+    u32 i, v = 0;
+    for (i = 0; i < 6u; i++) if (b[s + i] != (u8)"vsync_"[i]) return;
+    b[s + 4u] = '3';
+    for (i = j; i < d; i++) v = v * 10u + (u32)(b[i] - '0');
+    if (v) v--;
+    for (i = d; i > j; i--) { b[i - 1u] = (u8)('0' + v % 10u); v /= 10u; }
+}
 /* make the text safe for the asm parser: cut at the first NUL; a line stays only as `key=<1..9 digits>` (then end of line, space or ';')
  * or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap) */
 static void fx_ini_clean(u8 *b, u32 n)
@@ -541,6 +554,7 @@ static void fx_ini_clean(u8 *b, u32 n)
                 ok = d > j && d - j <= 9u && (d == e || b[d] == 0x0D || b[d] == ' ' || b[d] == ';');
             }
             if (!ok) b[s] = ';';
+            else fx_ini_vs3(b, s, j, d);
         }
         i++;
     }

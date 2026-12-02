@@ -31,6 +31,7 @@ Per-frame GPU work: not documented.
 
 ## Rules
 
+- D-arch-77 (#288): `fx_ini_clean` rewrites an older ini's `vsync_*=v` line in place (same length) to `vsyn3_*=v'`, v' = v ? v - 1 : 0, so a V-sync OFF ini loads as ON and SOFT / ADAPTIVE keep their choice (`fx_ini_vs3`, `src/fsx.c`). [check: tests/host/test_ini_vsync.py]
 - Keep table-cache disk writes at load/pause and rebuild invalid entries; use temporary-file promotion for recoverable outputs. [no check yet]
 - D-arch-64: a release build writes to D: only `D:\screenshots` and `D:\halo_hd.ini`. `D:\crash.log`, `D:\debug.log`, `D:\bugs` and the old `D:\aa` cleanup are dev/playtest builds only (`FX_DEV` in `src/fsx.c`: in release `fx_log_write` opens nothing and the two names the asm crash filter passes are empty); crash recovery (the filter, the crumbs) still runs in release. The gate check is #238 slice 4. [no check yet]
 - D-arch-64 / D-arch-63: every mod cache file (the SEAM edge cache `.sm` and the GEAA model cache `.smm`) lives in `Z:\h720\seam\` under ONE budget (`FZ_BUDGET`, 47 MiB = the stock `cache005.map` slot the five-slot patch freed, #244), ONE table and ONE least-recently-used eviction, with a 4 MiB free-space floor (`FZ_FLOOR`) over the growth of a write. The loaded map's `.smm` is pinned (`fz_pin`, set by `fz_mok`): never evicted, no 6 MiB cap of its own; only the budget and the floor bound it. A `.sm` file keeps its own 6 MiB cap (`FZ_SMCAP`). [no check yet]

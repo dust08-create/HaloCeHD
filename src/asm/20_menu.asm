@@ -70,8 +70,8 @@ list_texf:  dd 3, s_tfdef, s_tfa2, s_tfa4
 list_filter: dd 2, s_linear, s_gauss
 list_stats:  dd 4, s_off, s_stf, s_stl, s_stfull     ;
 list_shot:  dd 4, s_shk_bb, s_shk_back, s_shk_l3r3, s_shk_custom
-list_fps:   dd 2, s_fps30, s_fps60                ; governor UNCAPPED = VSYNC OFF
-list_vsync: dd 4, s_off, s_on, s_vsoft, s_vsad   ; governor OFF (uncapped) / ON / SOFT / ADAPTIVE
+list_fps:   dd 2, s_fps30, s_fps60
+list_vsync: dd 3, s_on, s_vsoft, s_vsad          ; value = position: 0 ON / 1 SOFT / 2 ADAPTIVE (no uncapped mode, D-arch-77)
 list_dmax:  dd 5, s_r720, s_r648, s_r576, s_r540, s_r468
 list_dmin:  dd 9, s_r360, s_r432, s_r468, s_r540, s_r576, s_r720, s_r324, s_r288, s_r252
 
@@ -185,7 +185,7 @@ k_stats:     db 'debug_stats', 0
 k_shot:      db 'screenshot_keys', 0
     FR_GUARD_END k_shot
     FR_GUARD_BEGIN k_vsync_menu
-k_vsync_menu: db 'vsync_menu', 0
+k_vsync_menu: db 'vsyn3_menu', 0
     FR_GUARD_END k_vsync_menu
     FR_GUARD_BEGIN k_fps_menu
 k_fps_menu:  db 'fps_menu', 0
@@ -224,10 +224,10 @@ k_fps_sp:    db 'fps_sp', 0
 k_fps_mp:    db 'fps_mp', 0
     FR_GUARD_END k_fps_mp
     FR_GUARD_BEGIN k_vsync_sp
-k_vsync_sp:  db 'vsync_sp', 0
+k_vsync_sp:  db 'vsyn3_sp', 0
     FR_GUARD_END k_vsync_sp
     FR_GUARD_BEGIN k_vsync_mp
-k_vsync_mp:  db 'vsync_mp', 0
+k_vsync_mp:  db 'vsyn3_mp', 0
     FR_GUARD_END k_vsync_mp
 ALIGN 4
 
@@ -312,7 +312,7 @@ help_stats:  dd h_st0, h_st1, h_st2, h_st3
 help_shot:   dd h_sk0, h_sk1, h_sk2, h_sk3
     FR_GUARD_END help_shot
     FR_GUARD_BEGIN help_vsync
-help_vsync:  dd h_vs0, h_vs1, h_vs3, h_vs2
+help_vsync:  dd h_vs1, h_vs3, h_vs2
     FR_GUARD_END help_vsync
     FR_GUARD_BEGIN help_fps
 help_fps:    dd h_fp0, h_fp1
@@ -332,7 +332,6 @@ U16H h_dx0, `Highest 3D resolution (720p output; HUD/UI\r\nalways at 720p).`
 U16H h_dn0, `Lowest 3D resolution it may drop to.`
 U16H h_fp0, `30 FPS target (original cap). Slow frames are\r\npaced evenly; objects drawn between game ticks.`
 U16H h_fp1, `60 FPS target: motion drawn between the 30 Hz\r\ngame ticks (no extra lag). Lower res helps.`
-U16H h_vs0, `V-sync off, uncapped: frames show as soon as\r\nready (tearing). On at 1080I, movies, loading.`
 U16H h_vs1, `V-sync on: frames flip on the TV refresh.\r\nNo tearing.`
 U16H h_vs2, `Adaptive: v-sync, but a late frame is shown\r\nright away (one tear) instead of a refresh later.`
 U16H h_vs3, `Soft: v-sync; a frame that is just late flips at\r\nonce (tear in the top 10%, mostly offscreen).`
@@ -421,9 +420,9 @@ set_filter: db 0                      ; LINEAR
 set_stats:  db 0                      ; OFF
 set_shot:   db 0                      ; BACK+BLACK
 set_wideui: db 0                      ; Hybrid UI is always on
-set_vsync_menu: db 1                  ; ON (per map type)
-set_vsync_sp: db 1
-set_vsync_mp: db 1
+set_vsync_menu: db 0                  ; ON (per map type; 0 ON / 1 SOFT / 2 ADAPTIVE)
+set_vsync_sp: db 0
+set_vsync_mp: db 0
 set_fps_menu: db 0                    ; 30 (per map type)
 set_dyn_sp: db 0                      ; dynamic resolution
 set_dyn_mp: db 0
@@ -439,7 +438,7 @@ set_pstats: db 0                      ; PERF STATS overlay (GPU timing)
 set_popts:  db 1                      ; governor ADAPTIVE QUALITY (-> g_popts_on; default ON)
 set_occ:    db 1                      ; OCCLUSION CULLING (-> g_occ_on 0 / 2)
 set_fps:    db 0                      ; EFFECTIVE
-set_vsync:  db 1                      ; EFFECTIVE
+set_vsync:  db 0                      ; EFFECTIVE
 g_ip_en:    db 1                      ; governor interpolation always on (internal, A/B slot target)
 ALIGN 4
 
