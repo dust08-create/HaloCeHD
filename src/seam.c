@@ -1043,6 +1043,7 @@ SE_NI u32 se_cput(const float *p, u32 k)
 /* the clip lists (se_cl / se_ccn) drawn from the slice with the P1 state already set (se_lines: the rows of f, the axis / class lists) */
 SE_NI u32 se_cdraw(const struct se_fr *f, u32 cap)
 {
+    HL_SCOPE(HL_G_RLINES);                        /* #315: clipped line draws */
     u16 *ol[SE_NL]; u32 oc[SE_NL], oc2[SE_NL], om = se_mgd, omr = se_merged, k, n, t = 0;
     for (k = 0; k < SE_NL; k++) t += se_ccn[k];
     if (!t || !cap) return 0;
@@ -1349,6 +1350,7 @@ static u32 se_dc1, se_dc2;                 /* (debug colours): se_dc2 != 0 = sil
 #endif
 SE_NI u32 se_lines(const struct se_fr *f, u32 cap)
 {
+    HL_SCOPE(HL_G_RLINES);                        /* #315: line-list draws */
     u32 pass, ax, cls, k, n, i, tot = 0, cst = 0;
     for (k = 0; k < SE_NL; k++) tot += se_cnt[k] + se_cnt2[k];
     se_merged = tot <= cap && !SE_DC2;
@@ -2144,6 +2146,7 @@ extern u32 burst_span, burst_hook;        /* burst.c : while a frame burst captu
 /* asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout) */
 void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
 {
+    HL_SCOPE(HL_G_POST);                           /* #315: the SEAM hook at the end of the frame (its own work; children are scoped) */
     FR_SCOPE(seam_post);
     struct se_fr f;
     struct se_set *s = &se_cur;

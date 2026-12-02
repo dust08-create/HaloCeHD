@@ -30,7 +30,8 @@ except UcError: pass
 allocs = []
 def alloc(a):
     n = E.r32(E.mu.reg_read(UC_X86_REG_ESP) + 4); allocs.append(n)
-    return ARENA if len(allocs) == 1 else 0
+    return ARENA if len(allocs) == 1 else ARENA + 0x80000 if len(allocs) == 2 and alloc2[0] else 0     # (#315: the fine cave histogram is the second block)
+alloc2 = [False]
 E.w32(0x1D66A0, EMU_STUB + 0xD020); E.stubs[EMU_STUB + 0xD020] = ('ExAllocatePool', 1, alloc)
 IDT = 0x6E0000; E.mu.mem_write(IDT, bytes(0x800))          # (the harness maps low memory)
 E.mu.reg_write(UC_X86_REG_IDTR, (0, IDT, 0x7FF, 0))
@@ -130,6 +131,29 @@ wr('prof_err', 0); wr('prof_hsh', 13); service(5)
 check('prof_hsh 13 -> prof_err 6 (bad shift)', rd('prof_err') == 6 and rd('prof_nb') == nb5)
 wr('prof_err', 0); wr('prof_hsh', 4); service(5)
 check('back to prof_hsh 4: fits the first block exactly', rd('prof_err') == 0 and rd('prof_nb') == nb_exp and len(allocs) == 1)
+
+print('== #315: the fine cave histogram (prof_chist): one bucket per 1 << prof_csh bytes from prof_ccl')
+CCL, CN, CSH = 0x3C0000, 0x400, 3
+def chist(): return nz(struct.unpack('<%dI' % CN, E.mem(rd('prof_chist'), 4 * CN)))
+check('before it is configured nothing is allocated (prof_cn 0): the coarse cave bucket alone', rd('prof_chist') == 0 and len(allocs) == 1)
+wr('prof_ccl', CCL); wr('prof_cn', CN); wr('prof_csh', CSH); alloc2[0] = True; service(5)
+check('req 5 with prof_cn: the second block of 4 x prof_cn bytes, no error', rd('prof_err') == 0 and rd('prof_chist') == ARENA + 0x80000 and allocs[-1] == 4 * CN and len(allocs) == 2, (rd('prof_err'), allocs))
+wr('prof_hon', 1)
+cave = [CCL, CCL + 7, CCL + 8, CCL + (CN - 1) * 8 + 3, CCL + CN * 8, 0x3B5100, 0x3C0010]       # the 2nd + 3rd share buckets 0 / 1; the 5th is past the end; the 6th is in the cave below prof_ccl
+rs = [tick(e)[0] for e in cave]
+check('cave samples: every register / stack transparent', all(rs))
+check('... the fine bucket (EIP - prof_ccl) >> prof_csh: 0 x2, 1, 2 (the 0x3C0010), the last one; the two outside the range only in the coarse bucket',
+      chist() == {0: 2, 1: 1, 2: 1, CN - 1: 1}, chist())
+check('... and the coarse cave bucket [nb + 0] still counts all %d of them' % len(cave), hist()[rd('prof_nb') + CAVE] == len(cave), hist()[rd('prof_nb') + CAVE])
+tick(0x14A162)
+check('a stock-code sample does not touch the fine histogram', sum(chist().values()) == 5)
+service(6)
+check('reset (req 6) zeroes the fine histogram too', not chist() and rd('prof_hn') == 0)
+wr('prof_csh', 1); wr('prof_err', 0); service(5)
+check('prof_csh 1 -> prof_err 6 (bad shift), nothing re-allocated', rd('prof_err') == 6 and len(allocs) == 2)
+wr('prof_csh', CSH); wr('prof_cn', CN * 2); wr('prof_err', 0); service(5)
+check('a bigger fine histogram than the first allocation -> prof_err 5', rd('prof_err') == 5 and len(allocs) == 2)
+wr('prof_cn', CN); wr('prof_err', 0); service(5); wr('prof_hon', 0)
 
 print('== the ring path stays independent')
 wr('prof_hon', 0); wr('prof_on', 1); i0 = rd('prof_idx'); ok, _ = tick(0x14A162)
