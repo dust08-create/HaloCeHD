@@ -3,7 +3,7 @@
 Decide which game geometry cannot contribute visible pixels (`occ_cull`, `occ_objects`). Build a conservative small depth image from opaque geometry (`occ_raster.c`); Feed visibility information to later draws and edge AA (`occ_publish`, `sem_vis`).
 
 State: default-on in release · g_occ_on=2. verification not recorded.
-Release cave: <span title="139872 bytes">137 KB</span> (includes alignment).
+Release cave: <span title="139845 bytes">137 KB</span> (includes alignment).
 
 ## Routines
 
