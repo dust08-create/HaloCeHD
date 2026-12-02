@@ -32,6 +32,12 @@ flavours = ["release", "telem"]
 why = "the ini is parsed at boot before telemetry: a cut or garbage D:\\halo_hd.ini must never fault (a boot loop), and a crash-log write in the crash path must never fault or eat the drive"
 est = 12
 
+[keep.fz]
+modules = ["filesystem", "geaa", "stock", "build"]
+flavours = ["release", "telem"]
+why = "#250 the Z: cache budget of fsx.c (one 47 MiB budget for .sm + .smm, 4 MiB floor, LRU, the loaded map's file pinned; D-arch-63/64/65), run through the real fz_mbegin / fz_admit / fz_mok / fz_note: a wrong rule evicts the pinned map file or lets the mod's files take the space Halo's own Z: slots need, which only shows as a corrupted or starved map load with no telemetry out"
+est = 1
+
 [keep.gown]
 modules = ["gpu", "stock", "build"]
 flavours = ["release", "telem"]
