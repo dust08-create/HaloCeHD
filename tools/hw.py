@@ -1287,7 +1287,7 @@ def _agent1(cmd, wait=30, resumable=False, io_s=0.0, **a):
         log('send', cmd, a, '', must=True, id=cid, wait=wait)
         try: _write_inbox(cid, cmd, a)
         except BaseException as e:                     # #278-5: a SIGINT (hw.py run) between the 'send' line and the inbox file left a command nobody would ever answer:
-            if not os.path.exists(P('inbox', cid + '.json')) and not os.path.exists(P('done', cid + '.result.json')):     # inflight() and queue() then refused the tool's own restore
+            if not any(os.path.exists(p) for p in (P('inbox', cid + '.json'), P('done', cid + '.cmd.json'), P('done', cid + '.result.json'))):     # inflight() and queue() then refused the tool's own restore
                 try: log('result', cmd, a, {'error': 'not written: %s' % type(e).__name__}, id=cid)
                 except Exception: pass
             raise

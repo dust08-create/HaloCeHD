@@ -1430,6 +1430,7 @@ class Hw2(unittest.TestCase):
             if not ok and attempt < 2 and any(m in msg + out for m in STARVED):
                 t_end = time.time() + 15
                 while hw.inflight() and time.time() < t_end: time.sleep(0.05)
+                print('stopped_run: attempt %d looked like a host stall, running it again: %s' % (attempt + 1, [m for m in STARVED if m in msg + out]), file=sys.stderr, flush=True)
                 s.sim.mem[0x3B5000] = 0; continue
             break
         s.assertIn('restored', out)                                                         # (the whole output, not the tail)
@@ -2808,6 +2809,7 @@ if __name__ == '__main__':
         if bad and len(bad) <= 3:                  # #278: the real clock of these tests (6 s windows) meets a host that stalls ~5 s, and the gate runs a dozen shards at once:
             print('\n--shard: %d test(s) failed; running them once more alone (a stalled host passes, a broken test fails again): %s' % (len(bad), ', '.join(t.id() for t in bad)))
             res = unittest.TextTestRunner(verbosity=2).run(unittest.TestSuite(bad))
+            print('SHARD RERAN %d test(s): %s; %s' % (len(bad), ', '.join(t.id() for t in bad), 'they passed the second time' if res.wasSuccessful() else 'STILL FAILING'), flush=True)
         sys.exit(not res.wasSuccessful())
     if '--group' in sys.argv:                      # python3 tests/test_hw.py --quick --group console1
         i = sys.argv.index('--group'); g = sys.argv[i + 1]; del sys.argv[i:i + 2]

@@ -328,7 +328,7 @@ class Bridge:
                     # #278-8: the submitter sees its .json vanish; <job>.status.json is the ORIGINAL job's (never overwritten), so the refusal is
                     # written beside it under its own name (not a job id and not a queued status, so neither scan nor run_one takes it)
                     err = 'duplicate id: job %s was already submitted; its request and status are untouched; resubmit under a new id' % job
-                    refused = dict(id=job, owner=None, state='failed', rc=None, started=None, finished=now(), error=err, duplicate_of=job,
+                    refused = dict(id=tag, owner=None, state='failed', rc=2, started=None, finished=now(), error=err, duplicate_of=job,
                                    log=str(self.jobs / (job + '.log')))
                     try: write(self.jobs / (tag + '.status.json'), refused)
                     except OSError as e: self.log(front='file', job=job, refused_status_failed=str(e))

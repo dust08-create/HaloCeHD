@@ -471,7 +471,17 @@ fn hw_tests_apply(f: &str) -> bool {
     let py = Path::new(f).extension().is_some_and(|e| e == "py");
     let tools_hw = f.strip_prefix("tools/").is_some_and(|r| r.starts_with("hw") && !r.contains('/'));
     let measure_hw = f.strip_prefix("tools/measure/").is_some_and(|r| r.starts_with("hw_") && !r.contains('/'));
-    py && (tools_hw || measure_hw || matches!(f, "tests/test_hw.py" | "tests/hw_run_fixture.py" | "tools/prof_run.py" | "tools/deploy_safety.py"))
+    py && (tools_hw || measure_hw || matches!(
+            f,
+            "tests/test_hw.py"
+                | "tests/hw_run_fixture.py"
+                | "tools/prof_run.py"
+                | "tools/deploy_safety.py"
+                | "tools/pngio.py"
+                | "tools/crashlog.py"
+                | "tools/aa_eval/seam_eval.py"
+                | "tools/measure/trap163_job.py"
+        ))
 }
 
 /// The `hw tests K/N` jobs when a changed file is one `hw_tests_apply` names, else one SKIP row.
@@ -1213,7 +1223,7 @@ mod tests {
     #[test]
     fn hw_tests_are_selected_by_the_changed_files() {
         let tree = Path::new("/nonexistent-tree");
-        for f in ["tools/hw.py", "tools/hw_bridge.py", "tools/measure/hw_cmds_job.py", "tests/test_hw.py", "tests/hw_run_fixture.py", "tools/prof_run.py"] {
+        for f in ["tools/hw.py", "tools/hw_bridge.py", "tools/measure/hw_cmds_job.py", "tests/test_hw.py", "tests/hw_run_fixture.py", "tools/prof_run.py", "tools/pngio.py", "tools/crashlog.py", "tools/aa_eval/seam_eval.py", "tools/measure/trap163_job.py"] {
             let mut rows = Vec::new();
             let jobs = hw_test_jobs(tree, &[f.to_owned()], &mut rows);
             assert!(rows.is_empty(), "{f}");

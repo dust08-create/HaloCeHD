@@ -75,7 +75,7 @@ class DuplicateId(unittest.TestCase):
         answers = sorted((self.ag / 'jobs').glob('071-a.duplicate-*.status.json'))
         self.assertEqual(len(answers), 1, 'one refused status beside the job')
         s = hw_bridge.read(answers[0])
-        self.assertEqual((s['state'], s['duplicate_of'], s['id']), ('failed', '071-a', '071-a')); self.assertIn('duplicate id', s['error'])
+        self.assertEqual((s['state'], s['duplicate_of'], s['id'], s['rc']), ('failed', '071-a', answers[0].name[:-len('.status.json')], 2)); self.assertIn('duplicate id', s['error'])
         self.assertEqual(hw_bridge.read(self.ag / 'jobs' / '071-a.status.json'), first, 'the original job status is never overwritten')
         self.assertTrue(list((self.ag / 'jobs' / 'old').glob('071-a.duplicate-*.json')), 'the duplicate request is kept')
         log = [json.loads(l) for l in (self.ag / 'bridge.log').read_text().splitlines() if '"accepted": false' in l and 'duplicate' in l]
