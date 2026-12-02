@@ -122,6 +122,13 @@ class BootLog:
     def since(s, mk):
         with s.lock: return [dict(r) for r in s.rows[mk[0]:]], s.flaps - mk[1]
 
+def new_build_rows(rows, tag):
+    """#311: the rows from the first one of the NEW build on: an old build that never went silent after the launch (the 15 s silence wait timed out) answers after the
+    mark and would count as a boot of the deploy"""
+    for i, r in enumerate(rows):
+        if r.get('build') == tag: return rows[i:]
+    return []
+
 def boot_summary(rows, flaps, back_after_s, warn_n=BOOT_WARN_N, warn_s=BOOT_WARN_S):
     """#311: the deploy's `boots` step: how many boots answered after the launch, when the new build was back, and a `warn` text when it looks like a loop"""
     out = {'boots': len(rows), 'back_after_s': round(back_after_s), 'flaps': flaps,
@@ -732,7 +739,7 @@ def c_deploy_net(a):
             time.sleep(HOLD_POLL)
             q = pong(3)
             if not q or q.get('build') != tag: raise RuntimeError('new build stopped answering %.0f s after boot: NOT promoted, dev.xbe unchanged; steps %s' % (time.time() - t1, steps))
-    rows, flaps = BOOTS.since(mk); rep = boot_summary(rows, flaps, back_s)             # #311: the whole window, launch to just before the promote
+    rows, flaps = BOOTS.since(mk); rep = boot_summary(new_build_rows(rows, tag), flaps, back_s)             # #311: the whole window, launch to just before the promote
     steps.append(('boots', rep)); log('BOOTS ' + json.dumps(rep))
     if rep.get('warn'):
         log('WARN boot loop: ' + rep['warn'])

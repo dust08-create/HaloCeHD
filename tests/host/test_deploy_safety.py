@@ -62,14 +62,14 @@ class Fake(threading.Thread):
         s.sock.settimeout(0.05)
         s.pc, s.files, s.tag, s.knobs = ('127.0.0.1', pc_port), dict(files), tag, knobs
         s.ops, s.up, s.last_up, s.silent_until, s.run_ok, s.gh = [], None, None, 0.0, True, None; s.booting = False
-        s.presents, s.loops_left, s.kick, s.die = 100, 0, 0.0, 0.0   # gh: the name tl_gh has open for reading (None = no handle)
+        s.presents, s.loops_left, s.kick, s.die, s.old_at, s.old_tag = 100, 0, 0.0, 0.0, 0.0, ''   # gh: the name tl_gh has open for reading (None = no handle)
 
     def send(s, b): s.sock.sendto(MAGIC + b, s.pc)
 
-    def pong(s):
+    def pong(s, tag=None):
         u = s.up or s.last_up or {}
         rep = b'p' + struct.pack('<4I', 0, 0x0100007F, 0, 0) + struct.pack('<I', 1000 << 8)
-        rep += b'levels\\ui\\ui'.ljust(32, b'\0') + struct.pack('<HH', 2, 3) + s.tag.encode().ljust(24, b'\0')
+        rep += b'levels\\ui\\ui'.ljust(32, b'\0') + struct.pack('<HH', 2, 3) + (tag or s.tag).encode().ljust(24, b'\0')
         if 'loops' in s.knobs: s.presents += 10                                          # #311: presents rise within a boot and restart with the next one
         rep += struct.pack('<5I', s.presents, len(u.get('data', b'')), u.get('size', 0), 0, 0) + struct.pack('<BBHIIIII', 0, 0, 0, 0, 0, 0, 0, 0)
         s.send(rep[:60] if s.knobs.get('no_counters') else rep)
@@ -86,6 +86,7 @@ class Fake(threading.Thread):
     def run(s):
         while s.run_ok:
             now = time.time()
+            if s.old_at and now >= s.old_at: s.old_at = 0.0; s.pong(s.old_tag)                  # #311 (old_pong): the OLD build answers once after the launch
             if s.kick and now >= s.kick: s.kick = 0.0; s.pong()                             # #311: the second answer of this boot
             if s.die and now >= s.die: s.die = 0.0; s.loops_left -= 1; s.presents = 0; s.silent_until = now + 0.4; s.booting = True     # #311: the boot dies, the next one starts
             if s.booting and now >= s.silent_until:
@@ -120,7 +121,8 @@ class Fake(threading.Thread):
             elif k == b'X':
                 nm = d[5:].split(b'\0')[0].decode(); s.ops.append('X ' + nm); f = s.files.get(nm, b'')
                 s.tag = f[4:f.index(b'\n')].decode() if f.startswith(b'TAG:') else 'unknown'; s.silent_until = time.time() + 0.4; s.booting = True
-                s.loops_left = s.knobs.get('loops', 0); s.presents = 0     # (the console's silent 3 s, shortened with BOOT_SILENCE: #127)
+                s.loops_left = s.knobs.get('loops', 0); s.presents = 0
+                if s.knobs.get('old_pong'): s.old_tag = s.knobs['old_pong']; s.old_at = time.time() + 0.15     # (the console's silent 3 s, shortened with BOOT_SILENCE: #127)
 
     def upload(s, d):
         op = d[5:6]; s.ops.append('U' + op.decode())
@@ -268,6 +270,15 @@ class Wire(unittest.TestCase):
         self.assertEqual(bs[0]['seen'][0]['build'], 't200b')
         new = self.agent_log().splitlines()[n0:]
         self.assertEqual(len([l for l in new if ' BOOT #' in l and 'build=t200b' in l]), 1); self.assertFalse([l for l in new if 'WARN boot loop' in l])
+
+    def test_an_old_build_that_never_went_silent_is_not_counted_as_a_boot(self):
+        """the console is still heard after the launch (the silence wait timed out: here wait_until returns at once) and the OLD build answers once after the mark"""
+        self.console(xbe('t300c'), old_pong='t100a')
+        with mock.patch.object(self.ag, 'wait_until', lambda *a, **k: True):
+            out = self.deploy()
+        bs = [x[1] for x in out['steps'] if isinstance(x, tuple) and x[0] == 'boots'][0]
+        self.assertEqual(bs['boots'], 1); self.assertEqual(bs['seen'][0]['build'], 't200b'); self.assertNotIn('warn', bs)
+        self.assertTrue([l for l in self.agent_log().splitlines() if ' BOOT #' in l and 'build=t100a' in l], 'the old build answer was not even logged: the test did not exercise the case')
 
     def test_a_boot_loop_is_counted_logged_and_warned(self):
         self.console(xbe('t300c'), loops=3)
