@@ -85,12 +85,24 @@ fn repo_root() -> Result<PathBuf, String> {
 }
 
 /// `gate check dpath --xbe FILE [--stock FILE]` (#257): reads one built image, no tree.
-fn dpath_cmd(xbe: Option<&Path>, stock: Option<&Path>) -> ExitCode {
+fn dpath_cmd(args: &[String]) -> ExitCode {
+    let (mut xbe, mut stock) = (None, None);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--xbe" => xbe = it.next().map(PathBuf::from),
+            "--stock" => stock = it.next().map(PathBuf::from),
+            _ => {
+                eprintln!("gate check dpath: unknown argument {a}\n{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
     let Some(x) = xbe else {
         eprintln!("gate check dpath needs --xbe FILE\n{USAGE}");
         return ExitCode::from(2);
     };
-    let (ok, out) = checks::dpath::check(x, stock);
+    let (ok, out) = checks::dpath::check(&x, stock.as_deref());
     for l in out {
         println!("{l}");
     }
@@ -103,16 +115,16 @@ fn check(args: &[String]) -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
+    if name == "dpath" {
+        return dpath_cmd(&args[1..]);
+    }
     let mut root = None;
     let (mut dump, mut write_baseline, mut no_analysis) = (false, false, false);
     let (mut base, mut head) = (None, None);
-    let (mut xbe, mut stock) = (None, None);
     let mut it = args[1..].iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--root" => root = it.next().map(PathBuf::from),
-            "--xbe" => xbe = it.next().map(PathBuf::from),
-            "--stock" => stock = it.next().map(PathBuf::from),
             "--base" => base = it.next().cloned(),
             "--head" => head = it.next().cloned(),
             "--dump" => dump = true,
@@ -123,9 +135,6 @@ fn check(args: &[String]) -> ExitCode {
                 return ExitCode::from(2);
             }
         }
-    }
-    if name == "dpath" {
-        return dpath_cmd(xbe.as_deref(), stock.as_deref());
     }
     let root = match root.map_or_else(repo_root, Ok) {
         Ok(r) => r,
