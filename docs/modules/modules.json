@@ -91,6 +91,7 @@
   "crash": [
     "src/dev/hang.c",
     "src/dev/trap163.c",
+    "src/crash_rel.c",
     "src/asm/70_crash.asm"
   ],
   "filesystem": [
