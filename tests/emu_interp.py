@@ -72,7 +72,14 @@ def alloc(a):
     p = heap[0]; heap[0] += (a[0] + 15) & ~15; return p
 E.w32(0x1D66A0, EMU_STUB + 0xFF00); E.stubs[EMU_STUB + 0xFF00] = (1, alloc)
 seen = {}
+DIGEST = []                                    # #303: every value the render stub saw + the memory after each render / tick call (A/B: IP_HDR_ON=1 vs 0 must print the same DIGEST)
+_call = E.call
+def call_dig(fn, args=()):
+    _call(fn, args)
+    if fn in (S['ip_render_wrap'], S['ip_tick_wrap']): DIGEST.append(bytes(E.mu.mem_read(0x720000, 0x3000)) + bytes(E.mu.mem_read(0x271550, 0x29C * 4)))
+E.call = call_dig
 def render(a):
+    DIGEST.append(repr((E.rf(OBJ + 0x50, 3), E.rf(OBJ + 0x200, 13), E.rf(OBJ3 + 0x50, 3), E.rf(0x271550, 3), E.rf(0x271550 + 0x20, 3))))
     seen['c'] = E.rf(OBJ + 0x50, 3); seen['n0'] = E.rf(OBJ + NOFF, 13)
     seen['cam'] = E.rf(0x271550, 3); seen['fwd'] = E.rf(0x271550 + 0x20, 3)
 E.stubs[0xBCB30] = (2, render)                 # stdcall double
@@ -93,7 +100,7 @@ E.w32(0x2FC6AC, ARR); E.w32(ARR + 0x34, HDR); E.w16(ARR + 0x20, 4)
 OBJ, OBJ2, OBJ3 = 0x720000, 0x721000, 0x722000
 NOFF = 0x200
 def mkobj(slot, addr, salt, typ):
-    E.w16(HDR + slot * 12, salt); E.w32(HDR + slot * 12 + 8, addr)
+    E.w16(HDR + slot * 12, salt); E.w8(HDR + slot * 12 + 3, typ); E.w32(HDR + slot * 12 + 8, addr)    # +3: the header's object type (#303)
     E.w32(addr, 0x00010001); E.w8(addr + 0x64, typ); E.w16(addr + 0x1A2, NOFF); E.w32(addr + 0xCC, 0xFFFFFFFF)
 def node(o, k, scale, fwd, left, up, pos): E.wf(o + NOFF + k * 52, scale, *fwd, *left, *up, *pos)
 def setobj(o, x, yaw):
@@ -116,6 +123,8 @@ def render_frame():
     seen.clear(); E.call(S['ip_render_wrap'], (0, 0)); return seen
 
 E.w8(S['g_ip_en'], 1)
+HDR_ON = int(os.environ.get('IP_HDR_ON', '1'))
+if 'OCC_ip_hdr_on' in S: E.w32(S['OCC_ip_hdr_on'], HDR_ON)
 E.w8(S['g_ip_low'], 0); E.w8(S['g_pffix'], 0)       # v2.12 alpha rule for the first sections
 LAZY = 'OCC_ip_lazy_n' in S
 if LAZY: E.w32(S['OCC_ip_lazy_n'], 0)             # gov10 lazy mode: own section at the end
@@ -339,4 +348,6 @@ if SEEN:
     check('attachment of a drawn object (parent chain +0xCC): blended (x 50.5)', abs(seen3['c'][0] - 50.5) < 1e-4, seen3['c'])
     E.stubs[0xBCB30] = (2, render)
     E.w32(OBJ3 + 0xCC, 0xFFFFFFFF); E.w32(S['OCC_ip_seen_on'], 0)
+import hashlib
+print('DIGEST %s (hdr_on %d)' % (hashlib.sha1(b''.join(d if isinstance(d, bytes) else d.encode() for d in DIGEST)).hexdigest(), HDR_ON))
 print('\n%s' % ('ALL OK' if not fails else 'FAILED: %s' % fails))
