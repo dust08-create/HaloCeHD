@@ -2491,8 +2491,10 @@ if 'OCC_seam_post' in S:
     g_ = se_frame(extra=lambda: w(SMS('occ_valid'), 0))
     check('305 a BSP-less window (snapshot taken, no culler walk: occ_valid 0) with the depth source on: SKNOSNAP, nothing pushed', g_['p1'] == g_['p0'] and g_['st']('SKNOSNAP') == 1)
     if TEL:
+        src305 = r(SMS('seam_src'))                    # (pk sets it for good: put it back)
         g_ = se_frame(extra=lambda: w(SMS('occ_valid'), 0), src=2)
         check('305 the same window with only a model source: past the snapshot test (no SKNOSNAP; the next gate, SKMAT on the zero rows, refuses)', g_['st']('SKNOSNAP') == 0 and g_['st']('SKMAT') == 1)
+        w(SMS('seam_src'), src305)
     se_frame()
     g_ = se_frame(begin=False)
     check('305 a stale snapshot (the last frame\'s, no window begin this frame): SKNOSNAP, nothing pushed', g_['p1'] == g_['p0'] and g_['st']('SKNOSNAP') == 1)

@@ -64,11 +64,14 @@ void occ_restore(void)
 #endif
     nrng = 0;
 }
-/* window start (occ_collect, asm): the window context first (stock 0x800E0 has copied the window params), then the undo of the last
- * window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill. */
+/* window start (occ_collect, asm; its FIRST call, before any of occ_collect's gates, so it runs for every rendered window, BSP or not): the window
+ * context first (stock 0x800E0 has copied the window params), then SEAM's window snapshot (#305: occ_frame, which used to take it, is skipped
+ * for a BSP-less shot), then the undo of the last window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill. */
 void occ_restore_win(void)
 {
+    extern void seam_frame_begin(void);
     fc_window();
+    seam_frame_begin();                   /* (one byte compare while g_seam_on is 0) */
     occ_restore();
 }
 

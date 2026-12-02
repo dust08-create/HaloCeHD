@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """#305 (child of #297): SEAM's per-frame window snapshot (se_rows / se_cam / se_nw / se_snapf, seam_frame_begin) is taken by the window
-hook occ_fhook itself, not by occ_frame, so a BSP-less shot (0x2D2B80 = 0: occ_collect leaves before occ_frame, the a10 opening space shot)
-still gets one. Drives the REAL compiled hook (occ_fhook -> seam_frame_begin [-> occ_collect -> occ_frame]) in the emulator, nothing stubbed
+window hook (occ_fhook -> occ_collect -> occ_restore_win -> seam_frame_begin), not by occ_frame, so a BSP-less shot (0x2D2B80 = 0: occ_collect leaves before occ_frame, the a10 opening space shot)
+still gets one. Drives the REAL compiled hook (occ_fhook -> occ_collect -> occ_restore_win -> seam_frame_begin [-> occ_frame]) in the emulator, nothing stubbed
 but Halo's BSP walk / collection and the allocator (the same Env as tests/emu_occframe.py).
  A. BSP-less window (0x2D2B80 = 0): occ_frame entered 0 times, seam_frame_begin entered once, se_snapf == occ_frame_no + 1, se_rows == the
     window-begin mirror g_vsm_win, se_cam == CAM_POS, se_nw == |row0|^2, |row3|^2, occ_valid 0 (the depth-source bit still refuses)
