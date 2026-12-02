@@ -1271,7 +1271,7 @@ se_swstep	func	src/seam.c	2044	-
 se_nsq	func	src/seam.c	2116	-
 seam_frame_begin	func	src/seam.c	2121	occ_active.pre skipped those windows, so did SEAM).
 seam_post	func	src/seam.c	2145	asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout)
-seam_frame	func	src/seam.c	2410	telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling
+seam_frame	func	src/seam.c	2414	telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling
 sc_gmode	func	src/seam_ctr.c	118	-
 sc_pad	func	src/seam_ctr.c	120	-
 sc_full	func	src/seam_ctr.c	169	-

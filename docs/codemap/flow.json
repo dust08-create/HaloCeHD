@@ -740,7 +740,7 @@
             },
             {
               "file": "src/seam.c",
-              "line": 2340,
+              "line": 2344,
               "text": "RK(RK_CTR, sc_post(W, H, rt));"
             }
           ]
