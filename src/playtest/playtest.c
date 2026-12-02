@@ -31,10 +31,8 @@ void __attribute__((naked)) pt_kbc_reset(void)   /* the patched exports' target:
 }
 static __attribute__((noinline)) void pt_kbc_patch(u8 *f)         /* push pt_kbc_reset; ret over the first 6 bytes: interrupts off, CR0.WP clear around the stores (tl_kbc_patch's sequence, one asm block) */
 {
-    __asm__ volatile("pushfl; cli; movl %%cr0, %%edx; movl %%edx, %%ecx; andl $0xFFFEFFFF, %%ecx; movl %%ecx, %%cr0
-	"
-                     "movl %0, 1(%1); movb $0xC3, 5(%1); movb $0x68, (%1)
-	"
+    __asm__ volatile("pushfl; cli; movl %%cr0, %%edx; movl %%edx, %%ecx; andl $0xFFFEFFFF, %%ecx; movl %%ecx, %%cr0\n\t"
+                     "movl %0, 1(%1); movb $0xC3, 5(%1); movb $0x68, (%1)\n\t"
                      "movl %%edx, %%cr0; popfl"
                      :: "r"((u32)pt_kbc_reset), "r"(f) : "eax", "ecx", "edx", "memory", "cc");
 }
