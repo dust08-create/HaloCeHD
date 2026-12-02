@@ -127,7 +127,7 @@ and tools outside the closures and the pipeline select nothing. When no product 
 only head is built.
 
 Each run is `gate emu-run` (a child job that waits for the head build of its flavour through the runner's `needs`):
-it computes the product fingerprint, sha256 over the suite and flavour, the image, its `.syms` and its `.map` with
+it computes the product fingerprint, sha256 over the suite and flavour, the image, its `.syms`, its `.nm` (#250: the addresses of static functions and data) and its `.map` with
 the build tag masked (`builds::mask`, the byte comparison's masking; the map without its `Source file:` / `Output
 file:` header lines, which name a random temporary directory, so a moved label or a `_SLOT0` equate is a miss), the
 stock xbe, the host toolchain (`python3 --version`; the unicorn and capstone the interpreter imports, version and
@@ -135,7 +135,7 @@ file, read with `python3 -c "import unicorn, capstone; ..."`, and no key at all,
 `--version` line of `$CC`, cc or gcc, and the `CC` and `EMU_NATIVE` settings) and every helper file; a hit in
 `gate/target/emu-cache/<key>.pass` is a PASS without running; otherwise `python3 tests/emu_NAME.py xbe map` runs in
 the head tree and is judged as tests/run_all.py's `allok` (exit 0, no check line printing FAIL, at least one
-verdict line, all `ALL OK`), and only a pass is cached. The build cache keeps `.map`, `.syms` and `.json` beside
+verdict line, all `ALL OK`), and only a pass is cached. The build cache keeps `.map`, `.syms`, `.nm` and `.json` beside
 each image for this.
 
 Fail closed: an unclassified suite, a table name with no file, a module not in modules.json, a flavour the gate does
@@ -161,6 +161,7 @@ image, `.map` or `.syms`, or a failed build it needs: FAIL.
 | arena | KEEP | release 0.4, telem 1.0 | the offscreen arena overlays live render targets: an overlap or leak corrupts D3D surfaces or exhausts contiguous memory, a GPU fault with no telemetry out |
 | d3d_rt | KEEP | release 1.0, telem 0.8 | D3D releasing the swap-chain front frees the frame buffer: a hard lock (HW 10-23) |
 | fs | KEEP | release 9.2, telem 11.2 | the ini is parsed at boot before telemetry: a cut or garbage file must never fault (a boot loop); the crash-log write must never fault |
+| fz | KEEP | release 0.2, telem 0.2 (#250: the nine "249" checks of emu_gpu's SEAM section, which took a 6 min run, alone, plus the .smm file-full fixture (sem_wstep): 10 checks; runs when src/fsx.c or src/seam*.c change) | the Z: cache budget (47 MiB for .sm + .smm, 4 MiB floor, LRU, the loaded map's file pinned): a wrong rule evicts the pinned map file or takes the space Halo's own Z: slots need, with no telemetry out |
 | gown | KEEP | release 0.4, telem 0.4 | never push inside a D3D draw (a PGRAPH error locks the GPU); on telem the PGRAPH error-path hook 0x18A630 is the report path for that lock-up |
 | hang | KEEP | telem 5.0, ptagent 5.0 | the boot guard and watchdog are the recovery from a build that hangs or crashes before telemetry |
 | mem64 | KEEP | telem 0.8 | boot-time pools over the stock 64 MB wall fail at boot, before telemetry |

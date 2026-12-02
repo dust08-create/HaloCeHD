@@ -28,7 +28,9 @@ through the same restore walker, kernel allocation / file stubs; release / playt
 usage: emu_gpu.py build.xbe build.map
 
 Dev loop (#212): EMU_GPU_ONLY=030 (comma list: 030,156; names: aa1, seam, 030, 156 - see ONLY_SECTIONS) runs only those sections after the
-shared setup (a full run is ~6 min); an unknown name exits at once; unset = everything. The gate's full emu_gpu job never sets it (the contrast, seambudget, seammodel and seamtime jobs set EMU_GPU_ONLY=seam).
+shared setup (a full run is ~6 min); an unknown name exits at once; unset = everything. The gate has NO emu_gpu job (emu_gpu is STRIP, weekly tier: tests/run_all.py; its contrast, seambudget,
+seammodel and seamtime jobs set EMU_GPU_ONLY=seam). EMU_GPU_ONLY=seam skips sections: `EMU_SEAM_ONLY=063` is the .smm pool / writer section alone (~25 s, "067 file full" among its checks), `EMU_SEAM_ONLY=hook` the P2a hook.
+The Z: cache budget (fz_mbegin / fz_admit / fz_mok / fz_note, the "249" checks) is NOT here any more: tests/emu_fz.py runs it alone in under a second, and the gate runs it (keep.fz in gate/emu_suites.toml).
 Calling a C function of the build: `static` functions are usually compiled regparm(3) (GCC's convention for non-escaping local functions; an address-taken static or a constprop / isra clone can differ: check the disassembly): the first three integer / pointer arguments go in EAX, EDX,
 ECX (in that order), the rest on the stack (call() pushes the return address RET). Non-static ones follow the usual stack convention.
 Resolve a static function's address by name from the build's .nm file (NM32, shared setup; '.constprop' dropped) and
@@ -2130,6 +2132,8 @@ if 'OCC_seam_post' in S:
            mu.hook_add(UC_HOOK_MEM_READ, lambda uc, acc, ad, sz, v, ud: uc.mem_write(REGS + 0x100410, bytes(4)), begin=REGS + 0x100410, end=REGS + 0x100413)]
     SCNT = [200_000_000]
     def scall(fn, *args):
+        # args go on the STACK (cdecl). A `static` function of the build is compiled regparm(3) (see the header; address from NM32): its first three arguments go in EAX, EDX, ECX, NOT here:
+        # write those registers with mu.reg_write(UC_X86_REG_EAX / EDX / ECX, ...) before scall(NM32['name']), as tests/emu_fz.py's zcall does (a pushed argument is read as garbage: it cost #249 a full run).
         sp = STK + 0x8000
         for v in reversed(args): sp -= 4; w(sp, v)
         sp -= 4; w(sp, RET); mu.reg_write(UC_X86_REG_ESP, sp)
@@ -3213,74 +3217,12 @@ if 'OCC_seam_post' in S:
         zslots(); drop4(); SFS['files'].pop(leaf4, None)
         for n_ in ('se_migrated', 'fz_state', 'fz_n', 'fz_total'): w(SMS(n_), 0)
         FSX.mkdir('\\??\\Z:\\h720'); FSX.mkdir('\\??\\Z:\\h720\\seam')
-        # #249 (D-arch-63 / 64 / 65): ONE Z: budget (FZ_BUDGET 47 MiB) for the .sm edge cache and the .smm model cache, a 4 MiB floor, LRU eviction, the loaded map's file pinned.
-        # fz_mbegin / fz_admit / fz_mok / fz_note are the real functions of the build (noinline), called on the simulated FATX volume with Halo's slots in place.
-        ZD, MIB, BUDGET = '\\??\\Z:\\h720\\seam\\', 1 << 20, 0x2F00000
-        def zcall(fn, *args):
-            ptrs_ = []
-            for i_, a_ in enumerate(args):
-                if isinstance(a_, str): mu.mem_write(STK + 0xA000 + 64 * i_, a_.encode() + b'\0'); ptrs_.append(STK + 0xA000 + 64 * i_)
-                else: ptrs_.append(a_)
-            for reg_, v_ in zip((UC_X86_REG_EAX, UC_X86_REG_EDX, UC_X86_REG_ECX), ptrs_): mu.reg_write(reg_, v_)      # (static functions: regparm(3), see the header)
-            scall(NM32[fn]); return mu.reg_read(UC_X86_REG_EAX)
-        def zfresh(files=(), zfree=None):
-            zslots(); FSX.zcap = 1 << 40
-            for k_ in [k_ for k_ in FSX.files if k_.startswith('\\??\\z:\\h720\\seam\\')]: FSX.files.pop(k_)
-            for n_ in ('se_migrated', 'fz_state', 'fz_n', 'fz_total'): w(SMS(n_), 0)
-            mu.mem_write(NM32['fz_pin'], bytes(44))
-            FSX.mkdir('\\??\\Z:\\h720'); FSX.mkdir('\\??\\Z:\\h720\\seam')
-            for n_, sz_ in files: FSX.put(ZD + n_, sz_)          # (oldest first: the table starts in the order of the last write times)
-            if zfree is not None: FSX.set_zfree(zfree)
-        zlive = lambda: sorted(k_[len(ZD):] for k_ in FSX.files if k_.startswith(ZD.lower()))
-        # (1) the budget: the table holds .sm and .smm files together; the oldest others leave until the new file fits
-        zfresh([('old1.smm', 20 * MIB), ('old2.smm', 20 * MIB), ('edge.sm', 3 * MIB), ('x.s~', 100)])
-        ev_ = r(SMS('fz_evict')); ok_ = zcall('fz_mbegin', 'cur.smm', 12 * MIB, 12 * MIB)
-        check('249 budget: .smm + .sm share one table (scan: 3 files, the .s~ leftover deleted); 43 MiB + a 12 MiB map file > 47 MiB: the OLDEST other (old1.smm) leaves, nothing else',
-              ok_ == 1 and zlive() == ['edge.sm', 'old2.smm'] and r(SMS('fz_evict')) == ev_ + 1 and r(SMS('fz_n')) == 3 and r(SMS('fz_total')) == (20 + 3 + 12) * MIB, (ok_, zlive(), r(SMS('fz_n')), r(SMS('fz_total')) // MIB))
-        check('249 the Z: folders exist, the file is the PINNED one and Halo\'s slots are untouched (nothing but the mod\'s files changed)',
-              '\\??\\z:\\h720\\seam' in FSX.dirs and mem(NM32['fz_pin'], 8) == b'cur.smm\0' and len(halo4()) == 6, (mem(NM32['fz_pin'], 8), halo4()))
-        # (2) the pinned map is never evicted, even by a SEAM edge cache write that needs the room (D-arch-63)
-        FSX.put(ZD + 'cur.smm', 12 * MIB)                       # (what the module's writer would have created)
-        ev_ = r(SMS('fz_evict'))
-        a_ = zcall('fz_admit', 'x.sm', 30 * MIB, 30 * MIB)
-        b_ = zcall('fz_admit', 'y.sm', 40 * MIB, 40 * MIB)
-        check('249 pin: a 30 MiB file takes old2.smm (LRU); a 40 MiB one would need the pinned cur.smm too: refused (1 = over the budget), edge.sm gone, cur.smm kept',
-              a_ == 0 and b_ == 1 and zlive() == ['cur.smm'] and r(SMS('fz_evict')) == ev_ + 2 and r(SMS('fz_total')) == 12 * MIB, (a_, b_, zlive(), r(SMS('fz_total')) // MIB))
-        # (3) a read counts as use: the file touched last survives, the older one goes
-        zfresh([('a.smm', 10 * MIB), ('b.smm', 10 * MIB)])
-        zcall('fz_mok', 'a.smm'); zcall('fz_mok', 'other.smm')            # (a is used after b; the pin moves on to other.smm)
-        c_ = zcall('fz_admit', 'x.sm', 35 * MIB, 35 * MIB)
-        check('249 LRU: a.smm was opened (used) after b.smm: b.smm is the one that leaves', c_ == 0 and zlive() == ['a.smm'], (c_, zlive()))
-        # (4) no 6 MiB cap on a model file: a map file as big as the whole budget is taken, every other file leaves; one byte more is refused
-        zfresh([('o1.sm', 4 * MIB), ('o2.smm', 8 * MIB)])
-        big_ = zcall('fz_mbegin', 'huge.smm', BUDGET, BUDGET); fz_ = r(SMS('fz_total'))
-        over_ = zcall('fz_mbegin', 'huge.smm', BUDGET + 1, 4096)
-        check('249 no 6 MiB cap (D-arch-63): a model file of the whole budget (47 MiB) is accepted, the others go; BUDGET + 1 byte is refused',
-              big_ == 1 and fz_ == BUDGET and zlive() == [] and over_ == 0, (big_, fz_ // MIB, zlive(), over_))
-        # (5) the floor: free space must cover the growth + 4 MiB; the mod's own oldest files go back first, the pinned file never
-        zfresh([('o1.smm', 6 * MIB), ('o2.smm', 6 * MIB), ('o3.sm', 1 * MIB)], zfree=2 * MIB)
-        fl_ = zcall('fz_mbegin', 'cur.smm', 8 * MIB, 8 * MIB)
-        check('249 floor: 2 MiB free, a write of 8 MiB needs 8 + 4 MiB: o1 and o2 (6 MiB each) go back oldest first, o3.sm stays (14 MiB free)',
-              fl_ == 1 and zlive() == ['o3.sm'] and r(SMS('fz_state')) & 2 == 0, (fl_, zlive(), r(SMS('fz_state'))))
-        zfresh([('cur.smm', 5 * MIB), ('o1.sm', 1 * MIB)], zfree=1 * MIB)
-        zcall('fz_mok', 'cur.smm')
-        fl_ = zcall('fz_mbegin', 'cur.smm', 20 * MIB, 15 * MIB); mk_ = len(FSX.log)
-        again_ = zcall('fz_mbegin', 'cur.smm', 20 * MIB, 15 * MIB)
-        check('249 floor: the volume cannot give 15 + 4 MiB even with every other file gone: refused, FZ_FULL set, the pinned file stays, the next try is quiet (no file call)',
-              fl_ == 0 and r(SMS('fz_state')) & 2 and zlive() == ['cur.smm'] and again_ == 0 and len(FSX.log) == mk_, (fl_, r(SMS('fz_state')), zlive(), again_, len(FSX.log) - mk_))
-        # (6) the table follows the committed size (fz_note): a failed commit gives the reservation back, a new file takes an entry
-        zfresh([('m.smm', 4 * MIB)]); zcall('fz_mok', 'm.smm'); t0_ = r(SMS('fz_total'))
-        zcall('fz_note', 'm.smm', 9 * MIB); t1_ = r(SMS('fz_total')); zcall('fz_note', 'new.smm', 2 * MIB); t2_ = r(SMS('fz_total')); n2_ = r(SMS('fz_n'))
-        zcall('fz_note', 'new.smm', 0); t3_ = r(SMS('fz_total'))
-        check('249 fz_note: size follows the file (4 -> 9 MiB), a new file is counted, size 0 drops its entry', (t0_, t1_, t2_, n2_, t3_) == (4 * MIB, 9 * MIB, 11 * MIB, 2, 9 * MIB), (t0_, t1_, t2_, n2_, t3_))
-        # (7) D: in a release build: nothing; the dev builds clean D:\aa once (O7)
-        zfresh([]); FSX.mkdir('\\??\\D:\\aa'); FSX.put('\\??\\D:\\aa\\old.smm', b'x' * 100); FSX.put('\\??\\D:\\aa\\old.sm', b'x' * 100); FSX.put('\\??\\D:\\aa\\keep.txt', b'x')
-        mk_ = len(FSX.log); zcall('fz_mok', 'q.smm'); aa_ = [x for x in FSX.log[mk_:] if '\\??\\d:\\aa' in str(x[1]).lower()]
-        if 'OCC_fz_aa_del' in S:
-            check('249 dev / playtest build: the one-time cleanup removes the old D:\\aa *.sm / *.smm (not foreign files)', r(SMS('fz_aa_del')) >= 2 and '\\??\\d:\\aa\\old.smm' not in FSX.files and '\\??\\d:\\aa\\keep.txt' in FSX.files)
-        else:
-            check('249 release build: no D:\\aa path is touched at all (D-arch-64: D: is for screenshots and the ini only)', not aa_ and '\\??\\d:\\aa\\old.smm' in FSX.files, aa_)
-        zfresh()
+        # #249 (D-arch-63 / 64 / 65): the Z: budget (fz_mbegin / fz_admit / fz_mok / fz_note, 9 checks '249 ...') moved to tests/emu_fz.py (#250): it runs alone in under a second
+        # and in the gate (keep.fz); the real functions of the build, the same simulated FATX volume. The .smm writer's file-full rule stays here too (seam063, '067 file full'; tests/emu_fz.py also checks it, standalone, in the gate).
+        zslots(); FSX.zcap = 1 << 40                          # (the state the code below started from: the 249 block ended with its zfresh())
+        for k_ in [k_ for k_ in FSX.files if k_.startswith('\\??\\z:\\h720\\seam\\')]: FSX.files.pop(k_)
+        for n_ in ('se_migrated', 'fz_state', 'fz_n', 'fz_total'): w(SMS(n_), 0)
+        mu.mem_write(NM32['fz_pin'], bytes(44)); FSX.mkdir('\\??\\Z:\\h720'); FSX.mkdir('\\??\\Z:\\h720\\seam')
         # Memory refusal after a valid header is not a corrupt file (must remain available for another visit).
         drop4(); SFS['files'][leaf4] = good4; MMQ[0] = 0x4000; w(SMS('se_abud'), 0)
         # Simulate existing arena occupancy so the small fixture's exact read is over budget, as P2a's terrain refusal.

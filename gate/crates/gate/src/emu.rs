@@ -1036,6 +1036,7 @@ pub fn select(
 pub struct Inputs<'a> {
     pub xbe: &'a [u8],
     pub syms: &'a [u8],
+    pub nm: &'a [u8],
     pub map: &'a [u8],
     pub stock: &'a [u8],
     pub toolchain: &'a str,
@@ -1069,6 +1070,7 @@ pub fn fingerprint(suite: &str, flavour: &str, tag: &str, inp: &Inputs, files: &
     part(flavour.as_bytes());
     part(&builds::mask(inp.xbe, &[tag.as_bytes()]));
     part(&builds::mask(inp.syms, &[tag.as_bytes()]));
+    part(&builds::mask(inp.nm, &[tag.as_bytes()]));
     part(&builds::mask(&map_body(inp.map), &[tag.as_bytes()]));
     part(inp.stock);
     part(inp.toolchain.as_bytes());
@@ -1262,8 +1264,9 @@ fn run_key(r: &RunArgs, tag: &str) -> Result<String, String> {
         closure(&r.tree, &file)?.into_iter().map(|p| read(&r.tree.join(&p)).map(|b| (p, b))).collect::<Result<_, _>>()?;
     files.extend(build_tool(&r.tree)?);
     let (xbe, syms, map, stock) = (read(&r.xbe)?, read(&r.map.with_extension("syms"))?, read(&r.map)?, read(&r.tree.join(STOCK))?);
+    let nm = read(&r.map.with_extension("nm"))?;
     let tc = toolchain(&r.tree, "python3")?;
-    Ok(fingerprint(&r.suite, &r.flavour, tag, &Inputs { xbe: &xbe, syms: &syms, map: &map, stock: &stock, toolchain: &tc }, &files))
+    Ok(fingerprint(&r.suite, &r.flavour, tag, &Inputs { xbe: &xbe, syms: &syms, nm: &nm, map: &map, stock: &stock, toolchain: &tc }, &files))
 }
 
 /// `gate emu-run`: one KEEP suite on one build, through the cache. Prints the suite's output and, last, the verdict.
@@ -1421,13 +1424,14 @@ gpu = "visual"
         let map: &[u8] =
             b"\n- NASM Map file -\nSource file:  /tmp/h720-aa/wrap.asm\nOutput file:  /tmp/h720-aa/cave.bin\n3CC8C0 3CC8C0 hg_tick\n";
         let files = vec![("tests/emu_hang.py".to_owned(), b"print('ALL OK')".to_vec())];
-        let inp = Inputs { xbe: b"AAAAgate-telBB", syms: b"s", map, stock: b"stock", toolchain: "Python 3.12.3\nunicorn 2.1.4" };
+        let inp = Inputs { xbe: b"AAAAgate-telBB", syms: b"s", nm: b"n", map, stock: b"stock", toolchain: "Python 3.12.3\nunicorn 2.1.4" };
         let k = |i: &Inputs, files: &[(String, Vec<u8>)]| fingerprint("hang", "telem", "gate-tel", i, files);
         let base = k(&inp, &files);
         assert_eq!(base.len(), 32);
         assert_eq!(base, k(&inp, &files));
         assert_ne!(base, k(&Inputs { xbe: b"AAAAgate-telBC", ..inp }, &files));
         assert_ne!(base, k(&Inputs { syms: b"t", ..inp }, &files));
+        assert_ne!(base, k(&Inputs { nm: b"m", ..inp }, &files), "a .nm-only change (a static function moved) is a miss");
         assert_ne!(base, k(&Inputs { stock: b"stock2", ..inp }, &files));
         assert_ne!(base, k(&Inputs { toolchain: "Python 3.12.3\nunicorn 2.1.5", ..inp }, &files), "a unicorn upgrade is a miss");
         assert_ne!(base, k(&inp, &[("tests/emu_hang.py".to_owned(), b"print('x')".to_vec())]));
@@ -1821,7 +1825,7 @@ gpu = "visual"
                 "build-tool:tools/build.py"
             ]
         );
-        let inp = Inputs { xbe: b"x", syms: b"s", map: b"m", stock: b"stock", toolchain: "Python 3.12.3" };
+        let inp = Inputs { xbe: b"x", syms: b"s", nm: b"n", map: b"m", stock: b"stock", toolchain: "Python 3.12.3" };
         let before = fingerprint("hang", "telem", "gate-tel", &inp, &tool);
         t.write("gate/crates/build/src/image.rs", "pub fn build() { /* changed */ }\n");
         assert_ne!(before, fingerprint("hang", "telem", "gate-tel", &inp, &build_tool(&t.0).unwrap()));
@@ -1987,6 +1991,7 @@ gpu = "visual"
         t.write("base/defaultHaloCE.xbe", "stock");
         t.write("b/telem.xbe", "image gate-tel 1");
         t.write("b/telem.syms", "SYM equ 1\n");
+        t.write("b/telem.nm", "003cc8c0 t hg_tick\n");
         t.write("b/telem.map", "- NASM Map file -\nSource file:  /tmp/h720-a/wrap.asm\n3CC8C0 3CC8C0 hg_tick\n");
         let cache = t.0.join("cache").display().to_string();
         let args = |xbe: &str| -> Vec<String> {
@@ -2028,6 +2033,9 @@ gpu = "visual"
         fs::remove_file(t.0.join("b/telem.syms")).unwrap();
         assert_eq!(run_cmd(&args("b/telem.xbe")), ExitCode::FAILURE);
         t.write("b/telem.syms", "SYM equ 1\n");
+        fs::remove_file(t.0.join("b/telem.nm")).unwrap();
+        assert_eq!(run_cmd(&args("b/telem.xbe")), ExitCode::FAILURE, "no .nm beside the map (#250) fails closed");
+        t.write("b/telem.nm", "003cc8c0 t hg_tick\n");
         assert_eq!(run_cmd(&args("b/none.xbe")), ExitCode::FAILURE);
         let mut a = args("b/telem.xbe");
         a[5] = "study".into();
