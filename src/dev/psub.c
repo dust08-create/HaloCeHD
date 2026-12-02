@@ -5,8 +5,9 @@
  * its stock bytes were read and matched, and read back.
  *
  * Modes (psub_on): 0 the stock call, timed; 1 the PLAYER's biped (obj +0x1C8 != -1) runs half step A then B back to back with the same
- * input; 2 as 1 with the jump offset J' = J - g/4 in A (g/4 = the half-step gravity bits: per-tick Euler rises J/2 less than the arc, half
- * steps J/4 less, so the split rose J/4 higher: apex +2.6 %, #264). Every other biped (AI) is always the stock call.
+ * input; 2 as 1 with J' = J - g/4 applied to the vertical velocity of the take-off tick (flag +0x424 bit 0 rises, vz > 0.02): per-tick Euler rises
+ * J/2 less than the arc, half steps J/4 less, so the split rose J/4 higher (apex +2.6 %, #264). The first try, J' on the ctx +0x38 offset in A, had no
+ * effect on hardware (12-02, #268 a: mode 2 = mode 1 to 5 digits): that offset is not what carries the jump. psub_nj / psub_jv count and show it; psub_nc counts compensations. Every other biped (AI) is always the stock call.
  * Patches (VA, stock bytes -> new), 12 in all (D-arch-18: addresses only, nothing is assembled):
  *   CALL 0x4B9D0 @0x4CBA4 in 0x4C980  -> psub_call  (stdcall(handle, out[2]), ESI = the object)   psub_call_c times / splits it
  *   CALL 0x49600 @0x4C4AB (only caller) -> psub_phys (stdcall(ctx)): in a half step ctx velocity in (+0x2C..+0x34), control displacement
@@ -32,7 +33,7 @@ typedef void (__attribute__((stdcall)) *ps_move_t)(u32 handle, u16 *out);
 #define PS_STOCK ((ps_move_t)0x4B9D0u)
 
 u8  psub_on, psub_phase;                   /* mode; 0 whole tick / 1 half step A / 2 half step B */
-u32 psub_cmd, psub_state, psub_clr, psub_lim, psub_tn, psub_t0g, psub_narm;
+u32 psub_cmd, psub_state, psub_clr, psub_lim, psub_tn, psub_t0g, psub_narm, psub_nj, psub_jv, psub_nc;
 u32 psub_cnt[3];
 unsigned long long psub_sum[3];
 u32 *psub_buf;                             /* -> hist [3][PS_HB] u32, then trace [PS_TRN][8] u32 */
@@ -128,6 +129,7 @@ __attribute__((used, noinline)) void psub_call_c(u32 h, u16 *out, u32 obj)
         u32 sv4cc = *(volatile u32 *)(tag + 0x4CCu);
         u16 o0 = out[0];
         u8 s42b;
+        u32 fl0 = *(volatile u32 *)(obj + 0x424u);
         t0 = ps_tsc();
         *(volatile float *)(tag + 0x4CCu) = *(volatile float *)(tag + 0x4CCu) * 0.5f;
         psub_k_stick = 0x3B800000u; psub_k_g = 0x3A69A5C8u; psub_k_step = 0x3CDA740Eu; psub_k_fneg = 0xBC888889u; psub_k_fpos = 0x3C888889u;
@@ -139,6 +141,11 @@ __attribute__((used, noinline)) void psub_call_c(u32 h, u16 *out, u32 obj)
         PS_STOCK(h, out);
         if (*(volatile u8 *)(obj + 0x42Bu) != 0x3Cu) *(volatile u8 *)(obj + 0x42Bu) = s42b;
         psub_phase = 0;
+        if (psub_on == 2 && !(fl0 & 1u) && (*(volatile u32 *)(obj + 0x424u) & 1u)) {   /* take-off tick (flag bit 0 rose, rising): J' = J - g/4 */
+            union { u32 u; float f; } g4; volatile float *vz = (volatile float *)(obj + 0x20u);
+            g4.u = 0x3A69A5C8u;
+            if (*vz > 0.02f) { *vz -= g4.f; psub_nc++; }
+        }
         *(volatile u32 *)(tag + 0x4CCu) = sv4cc;           /* bit-exact stock again */
         psub_k_stick = 0x3C000000u; psub_k_g = 0x3B69A5C8u; psub_k_step = 0x3D5A740Eu; psub_k_fneg = 0xBD088889u; psub_k_fpos = 0x3D088889u;
         ps_done(1, ps_tsc() - t0, obj);
@@ -157,10 +164,10 @@ __attribute__((used, noinline)) void psub_phys_c(u32 c)
     f[0x3C / 4] *= 0.5f; f[0x40 / 4] *= 0.5f; f[0x44 / 4] *= 0.5f;
     f[0x4C / 4] *= 0.5f; f[0x50 / 4] *= 0.25f;
     if (psub_phase == 2) *(volatile u32 *)(c + 0x38u) = 0;              /* the jump / step offset only in A */
-    else if (psub_on == 2 && f[0x38 / 4] > 0.0f) {
-        union { u32 u; float f; } g4; g4.u = psub_k_g;                  /* J' = J - g/4 (psub_k_g holds the half-step bits = g/4) */
-        f[0x38 / 4] = (f[0x38 / 4] - g4.f) * 0.5f;
-    } else f[0x38 / 4] *= 0.5f;
+    else {
+        if (f[0x38 / 4] != 0.0f) { psub_nj++; psub_jv = *(volatile u32 *)(c + 0x38u); }   /* debug: what the offset is in A */
+        f[0x38 / 4] *= 0.5f;
+    }
     ((void (__attribute__((stdcall)) *)(u32))0x49600u)(c);
     f[0xB8 / 4] *= 2.0f; f[0xBC / 4] *= 2.0f; f[0xC0 / 4] *= 2.0f; f[0xC4 / 4] *= 2.0f;
 }

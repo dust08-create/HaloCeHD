@@ -118,7 +118,7 @@ def run_one(tag, scene, mode, out_dir, budget_end, first):
     os.makedirs(out_dir, exist_ok=True)
     name = '%s_%s_%s' % (tag, scene.replace(':', '-'), mode)
     open(os.path.join(out_dir, name + '.bin'), 'wb').write(blk)
-    info = dict(tag=tag, scene=scene, mode=mode, buf=hex(base), tn=tn, cnt=list(cnt), sum=list(sm), state=sym32('psub_state'), slow_pm=p.get('slow_pm'),
+    info = dict(tag=tag, scene=scene, mode=mode, buf=hex(base), tn=tn, nj_jv_nc=[sym32('psub_nj'), sym32('psub_jv'), sym32('psub_nc')], cnt=list(cnt), sum=list(sm), state=sym32('psub_state'), slow_pm=p.get('slow_pm'),
                 tsc_per_us=p.get('tsc_per_us'), map=p.get('map'), play_on=p.get('play_on'), seconds=round(time.time() - t0, 1))
     open(os.path.join(out_dir, name + '.json'), 'w').write(json.dumps(info))
     print('RESULT', json.dumps(info), flush=True)
@@ -127,7 +127,7 @@ def run_one(tag, scene, mode, out_dir, budget_end, first):
 
 def scan(scene):
     """list device machines (object type 7) of the scene's map: position and tag name"""
-    if cli('scene-prepare', scene): raise RuntimeError('scene-prepare failed')
+    if scene and cli('scene-prepare', scene): raise RuntimeError('scene-prepare failed')
     t = hw._u32(hw.OBJECTS); hd = hw._peek(t + 0x20, 0x18); mx = struct.unpack_from('<h', hd, 0)[0]; data = struct.unpack_from('<I', hd, 0x14)[0]
     tab = hw._peek(data, mx * 12); ta = hw._u32(0x39CE24); rows = []
     for i in range(mx):
@@ -146,7 +146,7 @@ def scan(scene):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('build'); ap.add_argument('--stage', default='run'); ap.add_argument('--scenes', default='beach'); ap.add_argument('--runs', default='stock,split,splitj')
-    ap.add_argument('--budget', type=float, default=900.0); ap.add_argument('--no-deploy', action='store_true'); ap.add_argument('--restore', default='')
+    ap.add_argument('--budget', type=float, default=900.0); ap.add_argument('--no-deploy', action='store_true'); ap.add_argument('--restore', default=''); ap.add_argument('--scan', action='store_true')
     a = ap.parse_args()
     start = time.time(); budget_end = start + a.budget
     tok = hw.acquire('pm', task='psub268', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
@@ -176,14 +176,16 @@ def main():
             open(here, 'wb').write(recording())
             hw.agent('upload', 20, local=rel, name=REC_NAME)
             out_dir = os.path.join(hw.data_dir(), 'telemetry', 'psub')
-            for scene in a.scenes.split(','):
-                for k, mode in enumerate(a.runs.split(',')):
+            for spec in a.scenes.split(','):                       # scene[:mode+mode]: per-scene modes, else --runs
+                scene, _, ms = spec.partition(':') if not spec.startswith('map:') else (spec, '', '')
+                for k, mode in enumerate(ms.split('+') if ms else a.runs.split(',')):
                     if k == 0 and not scene.startswith('map:'):
                         if cli('scene-prepare', scene): raise RuntimeError('scene-prepare failed')
                     if not armed:
                         armed = True
                         if not arm(True): raise RuntimeError('arm failed (psub_state %#x)' % sym32('psub_state'))
                     run_one(a.build, scene, mode, out_dir, budget_end, False)
+            if a.scan: scan(None)
         rc = 0
     except Exception as e:
         print('FAILED', type(e).__name__, e, flush=True)
