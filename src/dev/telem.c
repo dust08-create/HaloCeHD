@@ -324,6 +324,7 @@ static void tl_socket_open(void)
  *   3 capture (val 0/1), 4 set A/B slot (val = slot | on << 8). P ping -> console replies 'HTLM' 'p' + telem_stat. */
 static void tl_upload(u8 *buf, s32 n, struct ws_sockaddr_in *to);
 static void tl_launch_prep(const char *name);
+extern u32 dk_req;                         /* disk_sim.c (#258): the slow-disk mode request, mode + 1 */
 static void tl_pong(struct ws_sockaddr_in *to);
 static void tl_get(u8 *buf, s32 n);
 static void tl_scene(u8 *buf, s32 n, struct ws_sockaddr_in *to);

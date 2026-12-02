@@ -104,6 +104,8 @@ static void ds_probe(void)
  *   the pointers back. Kernel ordinals (nxdk xboxkrnl.exe.def): KeInitializeEvent 108, KeSetEvent 145, KeSetPriorityThread 148,
  *   PsCreateSystemThreadEx 255 (10 arguments; SystemRoutine as Halo's own XAPI call at 0x12C1C passes it), PsTerminateSystemThread 258,
  *   KeDelayExecutionThread 99, NtClose 187, plus the ones of the probe above. */
+#pragma GCC push_options
+#pragma GCC optimize("Os")                /* size, like the other cold dev helpers (helpers.h kx_export): a request is ms of disk time */
 #include "disk_model.h"
 #define DK_Q    32u
 #define DK_NDEV 8u
@@ -239,7 +241,7 @@ static u32 dk_resolve(void)
     for (k = 0; nm[k]; k++) {}
     a.len = (u16)k; a.max = (u16)(k + 1); a.buf = (char *)nm;
     st = ((ds_ref_t)kx_export(247))(&a, 0, ty, 0, &o);
-    if (st < 0 || !o) { dk_c.err = 0x10000u | (u32)st & 0xFFFFu; return 0; }
+    if (st < 0 || !o) { dk_c.err = 0x10000u | ((u32)st & 0xFFFFu); return 0; }
     d = o; k = tl_readable((u32)o, 32) ? d[2] : 0;
     ((ds_deref_t)kx_export(250))(o);
     if (!k || !tl_readable(k, 0x20)) { dk_c.err = 0x20000u; return 0; }
@@ -315,3 +317,4 @@ static void dk_tick(void)
     u32 r = dk_req;
     if (r) { dk_req = 0; dk_set_mode(r - 1u); }
 }
+#pragma GCC pop_options
