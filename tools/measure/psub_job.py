@@ -66,7 +66,7 @@ def sites(armed):
     """the 12 patched dwords: [(va, have, want_stock, want_patched)] read by peek"""
     out = []
     for va, to, stub in CALLS:
-        out.append((va + 1, to - (va + 5), (hw._resolve(stub)[0] - (va + 5)) & 0xFFFFFFFF))
+        out.append((va + 1, (to - (va + 5)) & 0xFFFFFFFF, (hw._resolve(stub)[0] - (va + 5)) & 0xFFFFFFFF))
     for va, old, var in OPS: out.append((va, old, hw._resolve(var)[0]))
     return [(a, struct.unpack('<I', hw._peek(a, 4))[0], s, p) for a, s, p in out]
 
