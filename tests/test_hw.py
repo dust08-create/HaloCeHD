@@ -508,6 +508,21 @@ class Console(unittest.TestCase):
         s.assertNotIn('image_range_proof', c['mod/builds/v2.15-plain.xbe'])
         s.assertIs(c['mod/builds/v2.15-proof.xbe'].get('image_range_proof'), True)
 
+    def test_ensure_build_refuses_a_dirty_tree_build_and_sends_nothing(s):
+        """#253: a build whose manifest says dirty (build.py --dirty, build_all --scratch) is refused by the real ensure_build before any deploy; the same build
+        deploys with allow_dirty=True (nothing in a job passes it), and a clean one deploys as before"""
+        mod = tmpdir(); s.addCleanup(shutil.rmtree, mod, True)
+        os.makedirs(os.path.join(mod, 'builds'))
+        for tag, dirty in (('v2.15-scratch', True), ('v2.15-clean', False)):
+            for ext in ('.xbe', '.map', '.syms', '.nm', '.json'):
+                with open(os.path.join(mod, 'builds', tag + ext), 'w') as f:
+                    f.write(json.dumps({'flags': {'telem': True}, 'dirty': dirty}) if ext == '.json' else '')
+        hw.MOD = mod; s.start('game', 'b30')
+        with s.assertRaisesRegex(hw.HwError, 'scratch build is never deployed'): hw.ensure_build('v2.15-scratch')
+        s.assertFalse(s.cmds('deploy_net'))
+        hw.ensure_build('v2.15-clean'); s.assertEqual(len(s.cmds('deploy_net')), 1)
+        hw.ensure_build('v2.15-scratch', allow_dirty=True); s.assertEqual(len(s.cmds('deploy_net')), 2)
+
     def test_ensure_build_does_not_trust_pong_or_success_without_marker(s):
         s.start('game', 'b30')
         with mock.patch.object(hw, '_deploys', return_value=[]), mock.patch.object(hw, '_last_deploy', return_value=None), \

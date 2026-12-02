@@ -677,7 +677,7 @@ def _loud(hand):
 def _defer_release(cur):
     """#225 round 5: a release whose cold reboot (+ the #157 retry: release_room()) does not fit before this call's deadline is DEFERRED, not run: relaunch() refuses
     a reboot it has no room for, so the lease would be freed with the console never rebooted (D-proc-102). Only inside a bridge job that holds the lease itself:
-    the bridge runs `release_job` for it when the job ends (its own 430 s window, CLEAN_S), which reboots. Covers the job runner's release near HW_JOB_SOFT and every
+    the bridge runs `release_job` for it when the job ends (its own 470 s window, CLEAN_S), which reboots. Covers the job runner's release near HW_JOB_SOFT and every
     interactive call under the 160 s cap (console commands only run inside bridge jobs, D-proc-88). Never in release_job / release_stale (they must finish the job)."""
     jid, _tk = job_identity()
     return bool(jid and DEADLINE and cur.get('job') == jid and time.time() + release_room() > DEADLINE)
@@ -2236,7 +2236,7 @@ def deploy_fault(tag, fault='tail'):
     return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
 
 
-def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=None):
+def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=None, allow_dirty=False):
     """deploy_net builds/<tag>.xbe only if the console reports another build. The one resumable command: a deploy
     already queued / running is attached to (never a second one); a recent failed deploy of tag needs retry=True.
     After a deploy the console sits on the title (to_game handles it). require_deployed also promotes a
@@ -2275,8 +2275,11 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
                if not os.path.isfile(os.path.join(data_dir(), 'builds', tag + ext))]
     if missing: raise HwError('ensure_build: required build files not found: %s; copy the .xbe and ALL sidecars before deploying' % ', '.join(missing))
     try:
-        with open(os.path.join(data_dir(), 'builds', tag + '.json')) as f: fl = json.load(f).get('flags', {})
-    except (OSError, ValueError): fl = None
+        with open(os.path.join(data_dir(), 'builds', tag + '.json')) as f: meta = json.load(f)
+        fl = meta.get('flags', {})
+    except (OSError, ValueError): meta, fl = {}, None
+    if meta.get('dirty') and not allow_dirty:             # #253: a build of a dirty tree (build.py --dirty, build_all --scratch) is a throw-away: never to the console
+        raise HwError('ensure_build: builds/%s.json says the tree was dirty (build.py --dirty / build_all --scratch): a scratch build is never deployed' % tag)
     if fl is not None and not (fl.get('telem') or fl.get('agent')):    # 11-14: b85b was built as release -> no net agent -> looked like a hard lock
         raise HwError('builds/%s is a %s build: no network agent (needs --telem or --playtest --agent); not deploying' % (tag, fl.get('flavour')))
     try:

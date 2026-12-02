@@ -15,7 +15,7 @@ study    s    --telem --study         <TAG>s
 ptagent  pta  --playtest --agent      <TAG>pta   (agent-only, never shipped; build.py requires "pta" in the tag)
 
 --scratch (#253, mutation tests): builds the DIRTY tree with build.py --dirty, never reuses and overwrites builds/<tag>.*; the manifest says dirty, which
-deploy_safety refuses, so a scratch build can never reach the console. An empty-string argument is refused (a dropped / empty flavour used to become telem).
+hw.ensure_build refuses (unless allow_dirty=True, which no job passes), so a scratch build does not reach the console through it. An empty-string argument is refused (a dropped / empty flavour used to become telem).
 Refuses a dirty tree (like build.py, without --scratch) before building anything. A builds/<tag>.xbe of the same commit + flavour is reused;
 one of another commit is refused unless --force. The --base ref (default main) is built once per sha into
 builds/.main_<sha12>/ (a temporary detached worktree, its own build.py defaults) and reused while that sha is unchanged;
@@ -131,7 +131,7 @@ def main():
     empty = [i for i, x in enumerate(sys.argv[1:], 1) if not x.strip()]
     if empty: ap.error('argument %d is an empty string: PowerShell / wsl drop or default it (an empty flavour used to become telem); name it or leave it out' % empty[0])
     ap.add_argument('tag');
-    ap.add_argument('--scratch', action='store_true', help='mutation tests: build the DIRTY tree (build.py --dirty), always rebuild and overwrite builds/<tag>.* (no reuse); the manifest says dirty, so deploy_safety refuses the result')
+    ap.add_argument('--scratch', action='store_true', help='mutation tests: build the DIRTY tree (build.py --dirty), always rebuild and overwrite builds/<tag>.* (no reuse); the manifest says dirty, which hw.ensure_build refuses to deploy')
     ap.add_argument('--flavours', default=None, help='default r,p,t,s,pta (--owner-test: p,t)')
     ap.add_argument('--owner-test', action='store_true', help='OWNER A/B builds (build.py --owner-test): dev flavours only, TAG ends in "o"')
     ap.add_argument('--opt', choices=build.OPT_LEVELS, help='C optimization; appends level after each flavour suffix')
@@ -156,7 +156,7 @@ def main():
     status = git('status', '--porcelain')
     if status is None: sys.exit('build_all: not a git tree')
     if status and not a.scratch: sys.exit('refusing to build: working tree is dirty:\n' + status + '\ncommit first, or --scratch for a throw-away mutation build (never deployed)')
-    if a.scratch and status: print('build_all --scratch: building the DIRTY tree (builds/*.json say dirty; deploy_safety refuses them):\n' + status, file=sys.stderr)
+    if a.scratch and status: print('build_all --scratch: building the DIRTY tree (builds/*.json say dirty; hw.ensure_build refuses to deploy them):\n' + status, file=sys.stderr)
     head = git('rev-parse', 'HEAD'); sha = git('rev-parse', a.base + '^{commit}')
     if not sha: sys.exit('build_all: unknown --base %s' % a.base)
     os.makedirs(os.path.join(ROOT, 'builds'), exist_ok=True)
