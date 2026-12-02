@@ -10,7 +10,7 @@
 //! but reached in another may be flavour-gated, so it is reported as info only in the PASS note, never a finding.
 //! "Compiles it" = defined in that flavour's analysis objects: the analysis row writes `<flavour>.defs.txt` (every
 //! defined symbol, by name and by section name) next to the gc list; a symbol absent from a flavour's gc list is reached
-//! there when its defs list has it, and not compiled there otherwise. Findings are keyed by name; the reason lists the
+//! there when its defs list has it, and not compiled there otherwise. Findings are keyed by name (a compiler-numbered `x.7` by stem, flavours and count, see `keyed`); the reason lists the
 //! flavours. Symbols that only a tool reads (`tools/hw.py` reading the `.syms` file) are
 //! live although the link cannot see it: `tests/integ_dead_allow.txt` lists them as `symbol<TAB>file<TAB>why`, and the
 //! check verifies the file exists and still names the symbol, and that some flavour still discards it (a stale allow is
@@ -151,11 +151,7 @@ pub fn run(ctx: &Ctx) -> Outcome {
     if !bad.is_empty() {
         return Outcome::Fail(bad);
     }
-    let cur: BTreeMap<String, String> = dead
-        .into_iter()
-        .filter(|(s, _)| !allow.contains_key(s))
-        .map(|(s, fl)| (s, format!("unreached in {} (host and test readers not scanned; grandfathered, #120)", fl.join(","))))
-        .collect();
+    let cur = keyed(dead.into_iter().filter(|(s, _)| !allow.contains_key(s)).collect());
     let info = gated.iter().filter(|s| !allow.contains_key(*s)).count();
     match ctx.judge_set(NAME, HEADER, &cur) {
         Outcome::Pass(n) if info > 0 => {
@@ -163,6 +159,36 @@ pub fn run(ctx: &Ctx) -> Outcome {
         }
         o => o,
     }
+}
+
+/// The symbol without the compiler's `.N` counter: GCC numbers a file-local static (`pm0.7`) in the order it emits them, so
+/// unrelated code moves the number (#251). Only one trailing all-digit component after a non-empty stem is cut.
+fn stem(sym: &str) -> Option<&str> {
+    let (head, tail) = sym.rsplit_once('.')?;
+    (!head.is_empty() && !tail.is_empty() && tail.bytes().all(|b| b.is_ascii_digit())).then_some(head)
+}
+
+/// The baseline rows of the dead symbols (#251). A plain name is its own key. A compiler-numbered symbol (`pm0.7`) is keyed
+/// `<stem>.N@<flavours>` with ` #k` for the k-th (k >= 2) one of that stem and flavour set, so the baseline compares as a
+/// multiset: a renumber keeps the key, a second dead symbol of the same stem is a new key (+1), a removed one leaves a stale
+/// key. The gc list names no function, so the stem and the flavours are the finest scope the link output has.
+fn keyed(dead: BTreeMap<String, Vec<&'static str>>) -> BTreeMap<String, String> {
+    let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+    let mut out = BTreeMap::new();
+    for (s, fl) in dead {
+        let why = format!("unreached in {} (host and test readers not scanned; grandfathered, #120)", fl.join(","));
+        let key = match stem(&s) {
+            None => s,
+            Some(st) => {
+                let base = format!("{st}.N@{}", fl.join(","));
+                let n = seen.entry(base.clone()).or_default();
+                *n += 1;
+                if *n == 1 { base } else { format!("{base} #{n}") }
+            }
+        };
+        out.insert(key, why);
+    }
+    out
 }
 
 /// (dead: symbol to the flavours naming it, gated: symbols discarded in some flavour that compiles them but reached in
@@ -341,6 +367,83 @@ mod tests {
             t.put(ALLOW, bad);
             assert!(matches!(judge(&t), Outcome::Fail(_)), "{bad:?}");
         }
+    }
+
+    /// A repository whose release list holds `pm0.7`, committed with its baseline row.
+    fn numbered(tag: &str, rel: &str) -> Tmp {
+        let t = Tmp::new(tag);
+        git(&t, &["init", "-q"]);
+        t.put("tests/.keep", "");
+        lists_put(&t, rel, "", "");
+        let Outcome::Pass(_) = run(&Ctx::new(&t.0, "HEAD", true)) else { panic!("first write") };
+        git(&t, &["add", "-A"]);
+        git(&t, &["commit", "-q", "-m", "base"]);
+        t
+    }
+
+    #[test]
+    fn stem_cuts_one_trailing_number() {
+        assert_eq!(stem("pm0.7"), Some("pm0"));
+        assert_eq!(stem("g_x.0"), Some("g_x"));
+        assert_eq!(stem("f.constprop.12"), Some("f.constprop"));
+        for plain in ["gov_reset", "f.cold", "a.b", ".7", "x."] {
+            assert_eq!(stem(plain), None, "{plain}");
+        }
+    }
+
+    #[test]
+    fn renumbered_local_passes() {
+        let t = numbered("dead-renum", "gov_reset
+pm0.7
+");
+        let b = std::fs::read_to_string(t.0.join("tests/integ_dead_baseline.txt")).unwrap();
+        assert!(b.contains("pm0.N@release	"), "{b}");
+        lists_put(&t, "gov_reset
+pm0.6
+", "", "");
+        assert!(matches!(judge(&t), Outcome::Pass(_)), "pm0.7 -> pm0.6 is the same symbol: {:?}", judge(&t));
+        lists_put(&t, "gov_reset
+pm0.28
+", "", "");
+        assert!(matches!(judge(&t), Outcome::Pass(_)), "{:?}", judge(&t));
+    }
+
+    #[test]
+    fn a_new_dead_symbol_with_a_known_stem_fails() {
+        let t = numbered("dead-samestem", "pm0.7
+");
+        lists_put(&t, "pm0.7
+pm0.9
+", "", "");
+        let Outcome::Fail(f) = judge(&t) else { panic!("a second dead pm0 is +1 and must FAIL") };
+        assert!(f.iter().any(|l| l.contains("new key pm0.N@release #2")), "{f:?}");
+        lists_put(&t, "pm0.7
+qq.3
+", "", "");
+        let Outcome::Fail(f) = judge(&t) else { panic!("a new stem must FAIL") };
+        assert!(f.iter().any(|l| l.contains("qq.N@release")), "{f:?}");
+        // the same stem in a flavour the baseline does not hold it for is new too
+        lists_put(&t, "pm0.7
+", "pm0.3
+", "");
+        assert!(matches!(judge(&t), Outcome::Fail(_)), "another flavour is a new row");
+    }
+
+    #[test]
+    fn a_removed_numbered_symbol_must_leave_the_baseline() {
+        let t = numbered("dead-gone", "pm0.7
+pm0.9
+");
+        let b = std::fs::read_to_string(t.0.join("tests/integ_dead_baseline.txt")).unwrap();
+        assert!(b.contains("pm0.N@release #2	"), "{b}");
+        lists_put(&t, "pm0.4
+", "", "");
+        let Outcome::Fail(f) = judge(&t) else { panic!("one of two gone: the baseline holds a stale row") };
+        assert!(f.iter().any(|l| l.contains("pm0.N@release #2")), "{f:?}");
+        // shrinking the baseline file to the one left is the accepted way (a subset of the merge base)
+        t.put("tests/integ_dead_baseline.txt", &b.lines().filter(|l| !l.contains(" #2")).collect::<Vec<_>>().join("
+"));
+        assert!(matches!(judge(&t), Outcome::Pass(_)), "{:?}", judge(&t));
     }
 
     #[test]
