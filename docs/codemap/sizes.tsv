@@ -7,6 +7,8 @@ release	@offset		96512
 release	@c		350880		
 release	@tag			cm5059cf2r	
 release	@commit			5059cf2df7c452b7fed9376b0253c8c4987064a7	
+release	@tag			cm2467abdr	
+release	@commit			2467abd597c6700dc1896f74e2aafeda16c903a4	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -3938,6 +3940,8 @@ playtest	@offset		106496
 playtest	@c		378432		
 playtest	@tag			cm5059cf2p	
 playtest	@commit			5059cf2df7c452b7fed9376b0253c8c4987064a7	
+playtest	@tag			cm2467abdp	
+playtest	@commit			2467abd597c6700dc1896f74e2aafeda16c903a4	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5078	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B5124	45	src/asm/10_core_hooks.asm	build
@@ -8207,6 +8211,9 @@ telem	@offset		118784
 telem	@c		621552		
 telem	@tag			cm5059cf2	
 telem	@commit			5059cf2df7c452b7fed9376b0253c8c4987064a7	
+telem	@c		619952		
+telem	@tag			cm2467abd	
+telem	@commit			2467abd597c6700dc1896f74e2aafeda16c903a4	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -13473,6 +13480,9 @@ study	@offset		125696
 study	@c		621552		
 study	@tag			cm5059cf2s	
 study	@commit			5059cf2df7c452b7fed9376b0253c8c4987064a7	
+study	@c		619952		
+study	@tag			cm2467abds	
+study	@commit			2467abd597c6700dc1896f74e2aafeda16c903a4	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -18861,6 +18871,9 @@ ptagent	@offset		118784
 ptagent	@c		569200		
 ptagent	@tag			cm5059cf2pta	
 ptagent	@commit			5059cf2df7c452b7fed9376b0253c8c4987064a7	
+ptagent	@c		567568		
+ptagent	@tag			cm2467abdpta	
+ptagent	@commit			2467abd597c6700dc1896f74e2aafeda16c903a4	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B507D	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5129	45	src/asm/10_core_hooks.asm	build
