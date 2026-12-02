@@ -27,7 +27,7 @@ VARIANTS = {'A0': {'i3_en': 0, 'ip_hdr_on': 0, 'i3_chk': 0, 'i3_ab': 0}, 'A1': {
 DEFAULT_PLAN = 'b30_battle:60:AB;b30_battle:30:AB;b30_elev:60:AB'   # #309: 'b30_battle:60:M,M,ML;b30_battle:30:M,M,ML'
 # src/interp.c enums, in order (I3_N stages / I3X_N counts); a row = [present, n x I3_N, cyc x I3_N, L2 lines x I3_N, L1 lines x I3_N, x x I3X_N] u32
 I3 = ['TE', 'TB', 'TS', 'TN', 'TR', 'BP', 'BC', 'BS', 'BK', 'BN', 'BX', 'BH', 'BM', 'BJ', 'BB', 'EC', 'EH', 'ER']
-I3X = ['HASHN', 'BLENDN', 'NODEN', 'SEENN', 'TCHK', 'TBAD', 'HDR', 'CMP']
+I3X = ['HASHN', 'BLENDN', 'NODEN', 'SEENN', 'TCHK', 'TBAD', 'HDR']
 I3_REC = 1 + 4 * len(I3) + len(I3X)
 NAMES = {'TE': 'tick: slot empty', 'TB': 'tick: datum null / not blendable', 'TS': 'tick: ip_was_seen', 'TN': 'tick: ip_nodes (3 tag lookups)', 'TR': 'tick: record + node copy',
          'BP': 'begin: alpha + prologue', 'BC': 'begin: ip_cams', 'BS': 'begin: loop set-up', 'BK': 'begin: slot without record', 'BN': 'begin: ip_nodes',
@@ -88,11 +88,11 @@ CMPNAME = {0: 'k0', 1: 'k1', 2: 'k2', 3: 'k3'}   # i3_knob 0..3 (#309: the prefe
 
 
 def analyse_cmp(res, blob):
-    """#309: rows split by the i3_knob of the frame's ip_begin (x CMP = knob + 1); the first row after a knob change is dropped (its change detection restarts, no previous state);
+    """#309: rows split by the i3_knob of the frame's ip_begin (x HDR >> 16 = knob + 1); the first row after a knob change is dropped (its change detection restarts, no previous state);
     per mode the clean ip_begin / ip_end scope times, the nodes they saw, and the BH / EH / BB stage means (ML only)"""
     pm = res.get('slow_pm') or 1000; f = pm / 1000.0 if pm > 1000 else 1.0; tpu = float(res['tsc_per_us'])
     r291, r3 = parse(blob, res['nf']); out = {'f': f, 'groups': {}}
-    mode = [r['x']['CMP'] for r in r3]
+    mode = [r['x']['HDR'] >> 16 for r in r3]
     for m in (0, 1, 2, 3):
         idx = [i for i in range(1, len(r3)) if mode[i] == m + 1 and mode[i - 1] == m + 1 and r291[i]['n']['IPB'] > 0]
         if not idx: continue

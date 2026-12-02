@@ -4339,3 +4339,4 @@ buffer:src/interp.c:i3_c:array	buffer	TSC cycles per stage this frame.	i3_c: I3_
 buffer:src/interp.c:i3_m0:array	buffer	L2 lines brought in per stage this frame.	i3_m0: I3_N counters, TELEM only; PMC0 deltas (L2_LINES_IN).
 buffer:src/interp.c:i3_m1:array	buffer	L1 data lines brought in per stage this frame.	i3_m1: I3_N counters, TELEM only; PMC1 deltas (DCU_LINES_IN while armed).
 buffer:src/interp.c:i3_x:array	buffer	Plain counts of the interpolation stage split this frame.	i3_x: I3X_N counters, TELEM only: nodes hashed / blended / copied, ip_was_seen calls, header types checked and mismatched, ip_hdr_on state per ip_tick.
+function:tests/emu_interp.py:pfcount	function	pfcount: the per-frame node object and node counts the last render reported.	pfcount: reads ip_pf_obj and ip_pf_nodes from the emulated image; used by the -0 / NaN change checks of emu_interp.py.
