@@ -65,9 +65,7 @@ def table(name, o):
         name, o['frames'], o['frame_us_p50'], o['gov_tgt'], o['ticks_mean'], o['alpha_p50'], o['alpha_mean'], o['objects_mean'], o['nodes_mean'], o['f'])]
     L.append('   whole-function scopes (stock us/frame mean, calls/frame): ' + '; '.join('%s %.0f us (%.1f)' % (k, o['scope'][k]['stock_us_mean'], o['scope'][k]['calls_mean']) for k in ('IPT', 'IPB', 'IPE')))
     L.append('   header type check: %.0f slots checked, %.0f differ from the datum +0x64' % (o['x_TCHK'], o['x_TBAD']))
-    if not any(v['laps'] for v in o['stages'].values()): return '
-'.join(L) + '
-'
+    if not any(v['laps'] for v in o['stages'].values()): return '\n'.join(L) + '\n'
     L.append('   %-38s %9s %10s %10s %9s %9s %9s' % ('stage (per frame)', 'laps', 'stock us', 'stock p50', 'L2 in', 'L1 in', 'us/lap'))
     for g in 'TBE':
         tot = 0.0
