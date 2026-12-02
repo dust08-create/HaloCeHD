@@ -76,14 +76,10 @@ __attribute__((naked)) void psub_cnt1(void)               /* CALL 0x4B330: EDX =
 }
 __attribute__((naked)) void psub_cnt2(void)               /* CALL 0x4B720: EAX = other handle, ECX = handle, stdcall(arg) */
 {
-    __asm__("cmpb $1, psub_phase
-	"
-            "ja 1f
-	"
-            "jmp *psub_t_cnt2
-"
-            "1:
-	"
+    __asm__("cmpb $1, psub_phase\n\t"
+            "ja 1f\n\t"
+            "jmp *psub_t_cnt2\n"
+            "1:\n\t"
             "ret $4");
 }
 __attribute__((naked)) void psub_anim(void)               /* CALL 0x40880: stdcall(handle, 0), vector in ECX / EBX / EDI */
