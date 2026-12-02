@@ -339,31 +339,19 @@ static inline u32 ip_ne_m(const u32 *a, const u32 *b)      /* MMX: the caller ru
         : "=&r"(lo), "=&r"(hi) : "r"(a), "r"(b) : "mm0", "mm1", "mm2", "mm3", "memory");
     return lo | hi | (a[12] ^ b[12]);
 }
-/* per-frame node detection by compare: nodes of w that differ from the kept copy cp get their bit in mk and are copied into cp; returns how many */
+/* the n nodes at w against the kept copy cp, each compared as 13 raw dwords. mk != 0: the nodes that differ get their bit in mk and are copied into cp (per-frame node detection);
+ * mk == 0: only counted, cp untouched (the rewrite check of ip_end). Returns how many differ. */
 static u32 ip_cmp_scan(u32 *cp, const u32 *w, u32 n, u32 *mk, u32 mode)
 {
     u32 k, hit = 0;
-    if (mode == 2) {
-        for (k = 0; k < n; k++, w += IP_NODEF, cp += IP_NODEF)
-            if (ip_ne_m(w, cp)) { mk[k >> 5] |= 1u << (k & 31); hit++; ip_copy((float *)cp, (const float *)w, IP_NODEF); }
-        __asm__ volatile("emms");
-    } else {
-        for (k = 0; k < n; k++, w += IP_NODEF, cp += IP_NODEF)
-            if (ip_ne_i(w, cp)) { mk[k >> 5] |= 1u << (k & 31); hit++; ip_copy((float *)cp, (const float *)w, IP_NODEF); }
+    for (k = 0; k < n; k++, w += IP_NODEF, cp += IP_NODEF) {
+        if (mode == 2 ? ip_ne_m(w, cp) : ip_ne_i(w, cp)) {
+            hit++;
+            if (mk) { mk[k >> 5] |= 1u << (k & 31); ip_copy((float *)cp, (const float *)w, IP_NODEF); }
+        }
     }
+    if (mode == 2) __asm__ volatile("emms");
     return hit;
-}
-/* how many of the n nodes at w differ from the blended copy bc */
-static u32 ip_cmp_count(const u32 *bc, const u32 *w, u32 n, u32 mode)
-{
-    u32 k, c = 0;
-    if (mode == 2) {
-        for (k = 0; k < n; k++, w += IP_NODEF, bc += IP_NODEF) if (ip_ne_m(w, bc)) c++;
-        __asm__ volatile("emms");
-    } else {
-        for (k = 0; k < n; k++, w += IP_NODEF, bc += IP_NODEF) if (ip_ne_i(w, bc)) c++;
-    }
-    return c;
 }
 
 /* node k follows the blended root: d = B0 * C0^-1 * C (rigid, with the root's scale ratio) */
@@ -638,7 +626,7 @@ void ip_end(void)
         if (ip_bhash) {                                   /* did rendering rewrite what we blended? */
             const float *nd = (const float *)(o + *(const s16 *)(o + 0x1A2));
             u32 k, w = 0;
-            if (ip_cmp_used) w = ip_cmp_count(ip_bcp + ip_svl[j].hb * IP_NODEF, (const u32 *)nd, n, ip_cmp_used);
+            if (ip_cmp_used) w = ip_cmp_scan(ip_bcp + ip_svl[j].hb * IP_NODEF, (const u32 *)nd, n, 0, ip_cmp_used);
             else for (k = 0; k < n; k++) if (ip_h(nd + k * IP_NODEF) != ip_bhash[ip_svl[j].hb + k]) w++;
             if (w) { ip_w_obj++; ip_w_nodes += w; }
         }
