@@ -30,7 +30,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use runner::{Job, Row, Verdict};
 
-const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --static [--base REF] [-j N]      (the rule checks only, seconds, no builds; not a merge verdict)\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate check integ --base MB [--write-baseline] [--no-analysis] [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--rename OLD=NEW [--rename ...]|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
+const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --static [--base REF] [-j N]      (the rule checks only, seconds, no builds; not a merge verdict)\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate check dpath --xbe FILE [--stock FILE]\n       gate check integ --base MB [--write-baseline] [--no-analysis] [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--rename OLD=NEW [--rename ...]|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
 /// D-proc-86 (was D-proc-78's 20 min): 10 min hard wall limit.
 const WALL_SECS: u64 = 10 * 60;
 
@@ -93,10 +93,13 @@ fn check(args: &[String]) -> ExitCode {
     let mut root = None;
     let (mut dump, mut write_baseline, mut no_analysis) = (false, false, false);
     let (mut base, mut head) = (None, None);
+    let (mut xbe, mut stock) = (None, None);
     let mut it = args[1..].iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--root" => root = it.next().map(PathBuf::from),
+            "--xbe" => xbe = it.next().map(PathBuf::from),
+            "--stock" => stock = it.next().map(PathBuf::from),
             "--base" => base = it.next().cloned(),
             "--head" => head = it.next().cloned(),
             "--dump" => dump = true,
@@ -107,6 +110,18 @@ fn check(args: &[String]) -> ExitCode {
                 return ExitCode::from(2);
             }
         }
+    }
+    if name == "dpath" {
+        // #257: reads one built image, no tree
+        let Some(x) = xbe else {
+            eprintln!("gate check dpath needs --xbe FILE\n{USAGE}");
+            return ExitCode::from(2);
+        };
+        let (ok, out) = checks::dpath::check(&x, stock.as_deref());
+        for l in out {
+            println!("{l}");
+        }
+        return if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE };
     }
     let root = match root.map_or_else(repo_root, Ok) {
         Ok(r) => r,
@@ -947,6 +962,17 @@ fn gate(o: &Opts) -> Result<bool, String> {
     }
     let head_side = if o.builds { sides.iter().find(|s| s.label == "head") } else { None };
     jobs.extend(emu_jobs(&suites, head_side, &tree, &logdir, &root.join("gate/target/emu-cache"), &mut rows)?);
+    // #257: the release image of head holds no \??\D: path but the two the release writes (D-arch-64)
+    if let Some((xbe, _, need)) = head_side.and_then(|h| builds::image(h, "release")) {
+        let xbe_s = xbe.to_string_lossy().into_owned();
+        let stock_s = tree.join(builds::STOCK).to_string_lossy().into_owned();
+        let argv = [exe_s.as_str(), "check", "dpath", "--xbe", &xbe_s, "--stock", &stock_s];
+        let mut job = Job::new("dpath release", &argv, &tree, 1);
+        if let Some(n) = need {
+            job = job.needs(&n);
+        }
+        jobs.push(job);
+    }
 
     let regenerated = codemap_run.finish(&mut rows, &logdir, deadline, in_place.then_some(root.as_path()));
     let wall_text = wall_text(o.wall);
