@@ -324,6 +324,7 @@ static void tl_socket_open(void)
  *   3 capture (val 0/1), 4 set A/B slot (val = slot | on << 8). P ping -> console replies 'HTLM' 'p' + telem_stat. */
 static void tl_upload(u8 *buf, s32 n, struct ws_sockaddr_in *to);
 static void tl_launch_prep(const char *name);
+extern u32 dk_req;                         /* disk_sim.c (#258): the slow-disk mode request, mode + 1 */
 static void tl_pong(struct ws_sockaddr_in *to);
 static void tl_get(u8 *buf, s32 n);
 static void tl_scene(u8 *buf, s32 n, struct ws_sockaddr_in *to);
@@ -412,6 +413,7 @@ static void tl_poll(void)
             else if (cmd == 15) telem_autorecover = val ? 1 : 0;
             else if (cmd == 16 && val == 0xC0FFEEu) tl_crash_test = 1;
             else if (cmd == 18 && (val == 0x474E4148u || val == 0x32474E48u)) telem_hang_req = val == 0x474E4148u ? 1 : 2;   /* 'HANG' (deliberate game-thread hang, next Present); 'HNG2' (#184): the same at IRQL 2 (DISPATCH), interrupts on */
+            else if (cmd == 19 && val < 3u) dk_req = val + 1u;   /* #258: slow-disk simulation mode 0 off / 1 stock / 2 measure (next Present) */
             else if (cmd == 17) telem_mbench_va = val;        /* governor read benchmark (telem_net_tick runs it) */   /* deliberate access violation (tests the relaunch) */
             else if (cmd == 8) telem_rec_on = val ? 1 : 0;     /* record on / off */
             else if (cmd == 9) { telem_play_file[0] = 0; telem_play_on = val ? 1 : 0; }   /* play last recording / stop */
@@ -1117,11 +1119,12 @@ static void tl_fsend(const u8 *d, u32 k)
         }
 }
 static void tl_fsave(const u8 *, u32);
+static void dk_restore(void);              /* disk_sim.c (#258): the HDD driver's dispatch pointers back before the reset */
 /* sp = HalReturnToFirmware's entry ESP ([0] caller's return address, [1] routine), eflags = at the trap. 1 = fatal: skip SMBus */
 u32 telem_fatal_trap(const u32 *sp, u32 eflags)
 {
     u32 irql = ((u8 (*)(void))kx_export(103))(), v[2], k;
-    if ((sp[1] == 1u || sp[1] == 2u) && (eflags & 0x200u) && irql < 2u) return 0;   /* an ordinary reboot request: as before */
+    if ((sp[1] == 1u || sp[1] == 2u) && (eflags & 0x200u) && irql < 2u) { dk_restore(); return 0; }   /* an ordinary reboot request: as before (+ #258: the disk simulation's hook out) */
     telem_fatal_n++;
     v[0] = sp[1]; v[1] = sp[0];
     tl_fcapture(tl_fatal_buf, sp, 192u);
@@ -1221,9 +1224,11 @@ static void tl_kbc_patch(u32 i, u32 fn, u32 target)
     telem_kbc_fn[i] = fn;
 }
 /* asm telem_kexec (before the quick reboot): the original bytes back */
+void dk_stop(void);                       /* disk_sim.c (#258) */
 void telem_kbc_unhook(void)
 {
     u32 i, j, cr0, fl; u8 *f;
+    dk_stop();                                /* #258: the slow-disk hook and thread out first (no asm line: telem_kexec already calls this before the quick reboot) */
     __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
     __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
     for (i = 0; i < 2u; i++) if (telem_kbc_fn[i]) { f = (u8 *)telem_kbc_fn[i]; for (j = 0; j < 6u; j++) f[j] = telem_kbc_orig[i][j]; telem_kbc_fn[i] = 0; }
@@ -1396,7 +1401,7 @@ void cbsp_selftest(u32 n)
     cbsp_sse = save;
 }
 #include "prof.c"                       /* governor sampling profiler */
-#include "disk_sim.c"                   /* #254: read-only HDD / DVD driver + timer probe behind the ds_req poke */
+#include "disk_sim.c"                   /* #254: read-only HDD / DVD driver + timer probe behind the ds_req poke; #258: the slow-disk simulation (dk_*) */
 void burst_frame(void);                   /* burst.c : frame burst, after every Present */
 void ss_poll(void);                       /* shotfs.c : hw.py `shots prune` mailbox, after every Present */
 void seam_frame(void);                    /* seam.c : SEAM's telem part: span readback, probe / sweep polling */
@@ -1429,6 +1434,7 @@ void telem_net_tick(void)
         (void)*(volatile u32 *)0x10u;
     }
     if (ds_req) ds_probe();                       /* #254: one read-only probe on the game thread */
+    dk_tick();                                    /* #258: a pending disk_slow mode request (ini, poke dk_req, PC command 19) */
     if (telem_mbench_va) {
         u32 va = telem_mbench_va & ~31u, n = 73728u;
         telem_mbench_va = 0;
