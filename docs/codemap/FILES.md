@@ -86,7 +86,7 @@
   prof_check, prof_hzero, prof_hcfg, prof_service
 - `src/dev/t0d.c` (663 lines): t0d.c - governor stage T0d measurements (docs/modules/culler.md).
   t0d_k, t0d_us, t0d_nat, t0d_hist, t0d_wait, t0d_sdhist, t0d_cut, t0d_ev, t0d_refresh_us, t0d_hrb, t0d_qsubmit, t0d_verdict, t0d_qframe, t0d_report, t0d_fence, t0d_landed, t0d_collect, t0d_close, t0d_isready, t0d_eof_lat, t0d_eof_arm, t0d_eof_check, t0d_oc, t0d_pt_b, t0d_pt_wb, t0d_pt_a, t0d_pt_gp, t0d_pt_pr, t0d_pt_fh, t0d_pt_obj, t0d_chunk, t0d_test, t0d_xf1, t0d_xform, t0d_spinland, t0d_clkbound, t0d_clear, t0d_snapshot, t0d_gframe, t0d_msp_begin ...
-- `src/dev/telem.c` (1582 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
+- `src/dev/telem.c` (1577 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
   tl_dev_alloc, tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_codepoke, tl_poll, tl_readable, tl_crc_upd, tl_up_flush, tl_up_reply, tl_upload, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_dir, tl_get, tl_rename, tl_unlink, tl_rename_over, tl_scene_copy, tl_scene, tl_pong, telem_dpc_cmd ...
 - `src/dev/trap163.c` (193 lines): Camera-cluster trap (FLIGHTREC: telem/study), armed by t163_on.
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
@@ -108,7 +108,7 @@
   fx_note, fx_len, fx_hex, fx_crc, fx_ieq, fx_dmap, fx_ldp, fx_open, fx_close, fx_setinfo, fx_unlink, fx_io, fx_aread, fx_rd, fx_flush, fx_rename, fx_rm, fx_avail, fx_qdir, fx_each, fz_dirp, fz_find, fz_drop, fz_loading, fz_busy, fz_sfx, fz_scan_cb, fz_del_list, fz_clear_dir, fz_root_cb, fz_init, fz_evict_one, fz_ropen, fz_rbad, fz_wipe, fz_note, fz_mkdirs, fz_admit, fz_mok, fz_mbegin ...
 - `src/game_helpers.h` (8 lines): Retail NTSC 1.0 helpers; mirror the equates in asm/00_header.asm, like the D3D calls.
 
-- `src/gov.c` (1533 lines): gov.c - UNIFIED GOVERNOR / SCHEDULER (#included by occ.c; design notes: docs/modules/governor.md).
+- `src/gov.c` (1532 lines): gov.c - UNIFIED GOVERNOR / SCHEDULER (#included by occ.c; design notes: docs/modules/governor.md).
   gb_step, gov_gpu_busy, gov_gpu_evidence, gcs_apply, cl_est_ft, cl_est, lr_own, lr_start, lr_put, lr_judge, lr_pv, gov_sig, gov_room, lr_eff, gov_wins, gov_phase_us, gl_radf, gov_gpu_est, gl_pred, gov_can_rest, gov_omni_us, gov_aqf, gov_can_shed, gov_sb_can, gov_gpu_lever_left, gr_on, gr_p, gr_hy, gr_scene, gr_predict, gr_predict_s, gr_lvnow, gr_hpush, gr_med, gr_set, gr_judge, gu_frame, gr_cut_n, gr_cut_to, gr_down ...
 - `src/gpu_arena.c` (592 lines): gpu_arena.c - the OFFSCREEN ARENA, stage S2 (design docs/modules/memory.md; owner
   ar_page, ar_hb, ar_place, ar_pitch, ar_hdr, ar_stock_ok, ar_globals, ar_take, ar_give, ar_switch, arena_switch, mm_th, mm_q_live, mm_mode, mm_isz, mm_hdr, mm_build, mm_vp, mm_tex, mm_draw, mm_check, mm_check_bind, mm_frame, mm_window, mm_sort, mm_mark, mm_pack, mm_span, mm_batch_ok, mm_batch_get, mm_put, ar_close, ar_verify, arena_bind

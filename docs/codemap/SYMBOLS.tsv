@@ -633,37 +633,37 @@ tl_scene	func	src/dev/telem.c	831	-
 tl_pong	func	src/dev/telem.c	871	u8 rec on, u8 play on, u16 last rec no, u32 rec samples, u32 play idx, u32 play n, u32 game ticks, u32 rec err
 telem_dpc_cmd	func	src/dev/telem.c	894	-
 telem_crash_send	func	src/dev/telem.c	922	-
-fr_kimport	func	src/dev/telem.c	956	-
-tl_fhex	func	src/dev/telem.c	968	-
-tl_fstr	func	src/dev/telem.c	976	-
-tl_fatal_send	func	src/dev/telem.c	978	one datagram, no IRQL change (fatal context only): claim a free slot, else drain the TX DPC once and retry
-tl_stack_lim	func	src/dev/telem.c	1004	Validate the first page and every page crossed; reject alignment / wrap and respect plausible fs:[4].
-tl_fcapture	func	src/dev/telem.c	1018	-
-tl_freport	func	src/dev/telem.c	1042	flight-recorder state and nsp stack dwords from sp. Returns the length (always < cap).
-tl_fsend	func	src/dev/telem.c	1109	the report as 'K' crash-report parts, 3 times, no IRQL change (fatal context; XNet's TX DPC drained by hand)
-telem_fatal_trap	func	src/dev/telem.c	1126	sp = HalReturnToFirmware's entry ESP ([0] caller's return address, [1] routine), eflags = at the trap. 1 = fatal: skip SMBus
-tl_crc	func	src/dev/telem.c	1162	-
-tl_fsave	func	src/dev/telem.c	1173	Fatal contexts only write the existing persistent page; disk I/O waits for relaunch.
-tl_kbc_rec	func	src/dev/telem.c	1184	-
-telem_kbc	func	src/dev/telem.c	1198	-
-telem_hang_rec	func	src/dev/telem.c	1208	tl_kbc_nosend is set only around this one call and cleared after it, so the KeBugCheck hook path (telem_kbc) never inherits it.
-tl_kbc_patch	func	src/dev/telem.c	1217	-
-telem_kbc_unhook	func	src/dev/telem.c	1229	asm telem_kexec (before the quick reboot): the original bytes back
-tl_kbc_arm	func	src/dev/telem.c	1244	-
-tl_kbc_tick	func	src/dev/telem.c	1280	a 'K' report once the PC is heard; the record is cleared when both are done
-tl_self_prep	func	src/dev/telem.c	1318	-
-telem_relaunch_arm	func	src/dev/telem.c	1323	1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off)
-cbsp_call	func	src/dev/telem.c	1339	-
-cbsp_scall	func	src/dev/telem.c	1348	-
-cbsp_rnd	func	src/dev/telem.c	1356	-
-cbsp_selftest	func	src/dev/telem.c	1357	-
-telem_net_tick	func	src/dev/telem.c	1411	-
-telem_frame	func	src/dev/telem.c	1460	per frame, from gov_frame (same arguments)
-telem_window	func	src/dev/telem.c	1521	at a window close, after gov_frame decided (called from the gov_frame wrapper)
-nm_bucket	func	src/dev/telem.c	1545	-
-nm_acc	func	src/dev/telem.c	1561	-
-nm_racc	func	src/dev/telem.c	1567	-
-tu_acc	func	src/dev/telem.c	1575	-
+fr_kimport	func	src/dev/telem.c	951	-
+tl_fhex	func	src/dev/telem.c	963	-
+tl_fstr	func	src/dev/telem.c	971	-
+tl_fatal_send	func	src/dev/telem.c	973	one datagram, no IRQL change (fatal context only): claim a free slot, else drain the TX DPC once and retry
+tl_stack_lim	func	src/dev/telem.c	999	Validate the first page and every page crossed; reject alignment / wrap and respect plausible fs:[4].
+tl_fcapture	func	src/dev/telem.c	1013	-
+tl_freport	func	src/dev/telem.c	1037	flight-recorder state and nsp stack dwords from sp. Returns the length (always < cap).
+tl_fsend	func	src/dev/telem.c	1104	the report as 'K' crash-report parts, 3 times, no IRQL change (fatal context; XNet's TX DPC drained by hand)
+telem_fatal_trap	func	src/dev/telem.c	1121	sp = HalReturnToFirmware's entry ESP ([0] caller's return address, [1] routine), eflags = at the trap. 1 = fatal: skip SMBus
+tl_crc	func	src/dev/telem.c	1157	-
+tl_fsave	func	src/dev/telem.c	1168	Fatal contexts only write the existing persistent page; disk I/O waits for relaunch.
+tl_kbc_rec	func	src/dev/telem.c	1179	-
+telem_kbc	func	src/dev/telem.c	1193	-
+telem_hang_rec	func	src/dev/telem.c	1203	tl_kbc_nosend is set only around this one call and cleared after it, so the KeBugCheck hook path (telem_kbc) never inherits it.
+tl_kbc_patch	func	src/dev/telem.c	1212	-
+telem_kbc_unhook	func	src/dev/telem.c	1224	asm telem_kexec (before the quick reboot): the original bytes back
+tl_kbc_arm	func	src/dev/telem.c	1239	-
+tl_kbc_tick	func	src/dev/telem.c	1275	a 'K' report once the PC is heard; the record is cleared when both are done
+tl_self_prep	func	src/dev/telem.c	1313	-
+telem_relaunch_arm	func	src/dev/telem.c	1318	1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off)
+cbsp_call	func	src/dev/telem.c	1334	-
+cbsp_scall	func	src/dev/telem.c	1343	-
+cbsp_rnd	func	src/dev/telem.c	1351	-
+cbsp_selftest	func	src/dev/telem.c	1352	-
+telem_net_tick	func	src/dev/telem.c	1406	-
+telem_frame	func	src/dev/telem.c	1455	per frame, from gov_frame (same arguments)
+telem_window	func	src/dev/telem.c	1516	at a window close, after gov_frame decided (called from the gov_frame wrapper)
+nm_bucket	func	src/dev/telem.c	1540	-
+nm_acc	func	src/dev/telem.c	1556	-
+nm_racc	func	src/dev/telem.c	1562	-
+tu_acc	func	src/dev/telem.c	1570	-
 t163_wlog	func	src/dev/trap163.c	52	-
 t163_newest	func	src/dev/trap163.c	59	the newest logged write among sites [lo, hi] (and 7, the forced cluster, for the cluster sites): its site, 0 = none
 t163_count	func	src/dev/trap163.c	66	-
