@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""seam305_job.py - #305 hardware job (holds the pm lease): GEAA on the BSP-less opening shots of a10. A pta build with the pt_ft ring (t305apta).
+"""seam305_job.py - #305 hardware job (holds the pm lease): GEAA on the BSP-less opening shot of a10. A pta build with the pt_ft ring (t305epta).
 
-  python3 tools/measure/seam305_job.py --build t305apta [--map a10] [--t0 125] [--t1 325] [--epoch 40] [--burst-tick 335] [--tag 305a] [--no-off-burst]
+  python3 tools/measure/seam305_job.py --build t305epta [--map a10] [--burst-tick 240] [--ring-tick 355] [--bin 20] [--tag 305b]
 
-One recording, SEAM on the whole time except the OFF epochs:
-  1. ensure_build, to_game MAP via=pc fresh, FRAME RATE 60, a burst armed (16 frames, 512x288, hook), triggered at tick --burst-tick, after the epochs (SEAM on).
-  2. back-to-back samples (one peek_many: game ticks, cinematic flag, occ_last.windows, seam_st[64], g_seam_on, pt_ft_n); between ticks --t0 and --t1 the epochs
-     (--epoch ticks each) alternate SEAM ON / OFF (poke g_seam_on; nothing else) so the same shot is measured with and without GEAA inside one recording:
-     per epoch the pt_ft ring frames (frame / CPU / GPU per frame, 10 us units; the first / last 8 frames of an epoch dropped) and the seam_st deltas.
-  3. the burst is fetched. Then (unless --no-off-burst) the map is reloaded, g_seam_on poked to 0 and a second burst taken at the same tick (the picture without GEAA).
-Output: <data_dir>/telemetry/305/<tag>_<time>/result.json (+ summary.txt). Pokes: g_seam_on (restored to 1), set_fps / set_fps_sp."""
+Two passes of the same deterministic cinematic, SEAM ON then SEAM OFF (g_seam_on poked to 0 right after the load): the A/B is per game tick, not per time.
+Each pass: ensure_build (first), to_game MAP via=pc fresh, FRAME RATE 60, a burst armed (16 frames, 512x288, hook) and triggered at --burst-tick, back-to-back samples
+(one peek_many: game ticks, occ_last.windows, seam_st[64], g_seam_on, pt_ft_n), then at --ring-tick the pt_ft ring (frame / CPU / GPU per frame, 10 us units, 1024 frames)
+is read in one piece and each frame is given its game tick from the (ticks, pt_ft_n) pairs of the samples; the burst is fetched at the end.
+Analysis: per --bin ticks, the GPU / CPU / frame ms median of ON vs OFF, the SEAM counters (RUNS, SKNOSNAP, DRAWS, LINES) over the windowless samples of the ON pass.
+Output: <data_dir>/telemetry/305/<tag>_<time>/result.json. Pokes: g_seam_on (restored to 1), set_fps / set_fps_sp."""
 import argparse, json, os, re, struct, sys, time
 
 MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -66,11 +65,56 @@ def fps60():
     for sym in ('set_fps_sp', 'set_fps'): hw.poke(sym, '01')
 
 
+def one_pass(rig, a, on, top):
+    """load, optional SEAM off, burst, samples to --ring-tick, the ring; -> dict"""
+    res = {'on': on}
+    hw.to_game(a.map, via='pc', fresh=True); fps60(); rig.bind()
+    if not on: rig.seam_on(0)
+    b = {'arm': hw.burst_arm(a.nframes, '512x288', 1, 'hook')}; res['burst'] = b
+    samples = []; trig = False; end = time.time() + 150
+    while time.time() < end:
+        s = rig.sample(); samples.append(s); tk = s['ticks']
+        if not trig and tk >= a.burst_tick:
+            trig = True; b['trigger_tick'] = tk; b['seam_on'] = s['on']; b['trigger'] = hw.burst_trigger(True); b['dir'] = hw._burst_st().get('dir'); log('on' if on else 'off', 'burst triggered at', tk); continue
+        if tk >= a.ring_tick and trig: break
+    n0, n1, raw = rig.ring(); res['ring'] = {'n0': n0, 'n1': n1, 'tick': samples[-1]['ticks'], 'hex': raw.hex()}; res['samples'] = samples
+    log('on' if on else 'off', 'ring read, samples', len(samples), 'ticks', samples[0]['ticks'], samples[-1]['ticks'])
+    if b.get('dir') is not None:
+        try: b['fetch'] = hw.burst_fetch(b['dir']); log('burst fetched', b['dir'])
+        except Exception as e: b['fetch'] = repr(e); log('fetch failed', repr(e))
+    return res
+
+
+def analyse(res, a):
+    """per-bin medians of the ring frames by game tick; counters"""
+    S = res['samples']; r = res['ring']; raw = bytes.fromhex(r['hex']); pts = sorted({(x['n'], x['ticks']) for x in S})
+    def tick_of(n):
+        lo = None
+        for (n0, t0), (n1, t1) in zip(pts, pts[1:]):
+            if n0 <= n <= n1 and n1 > n0: return t0 + (t1 - t0) * (n - n0) / (n1 - n0)
+        return None
+    bins = {}
+    for i in range(max(pts[0][0], r['n1'] - 1024), min(r['n1'], pts[-1][0] + 1)):
+        t = tick_of(i)
+        if t is None: continue
+        f = struct.unpack_from('<3H', raw, (i & 1023) * 6); bins.setdefault(int(t // a.bin) * a.bin, []).append(f)
+    out = {}
+    for bt in sorted(bins):
+        fr = bins[bt]; out[bt] = {'n': len(fr), 'gpu_ms': stat(fr, 2), 'cpu_ms': stat(fr, 1), 'frame_ms': stat(fr, 0)}
+    k = NAMES.index('SKNOSNAP') if 'SKNOSNAP' in NAMES else 10
+    wl = [x for x in S if x['windows'] == 0]
+    cnt = {'samples': len(S), 'windowless_samples': len(wl), 'RUNS': S[-1]['seam'][0] - S[0]['seam'][0], 'SKNOSNAP': S[-1]['seam'][k] - S[0]['seam'][k], 'seam_final': {(NAMES[i] if i < len(NAMES) else 'i%d' % i): v for i, v in enumerate(S[-1]['seam']) if v and i < len(NAMES) and NAMES[i].startswith('SK')}}
+    tot = rise = dk = 0
+    for x, y in zip(S, S[1:]):
+        if x['windows'] == 0 and y['windows'] == 0 and x['on'] and y['on'] and y['n'] > x['n']: tot += y['n'] - x['n']; rise += y['seam'][0] - x['seam'][0]; dk += y['seam'][k] - x['seam'][k]
+    cnt['windowless_on'] = {'presents': tot, 'RUNS': rise, 'SKNOSNAP': dk}
+    return {'bins': out, 'counters': cnt}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--build', default=''); ap.add_argument('--map', default='a10'); ap.add_argument('--t0', type=int, default=125); ap.add_argument('--t1', type=int, default=325)
-    ap.add_argument('--epoch', type=int, default=40); ap.add_argument('--burst-tick', type=int, default=335); ap.add_argument('--tag', default='305a'); ap.add_argument('--no-off-burst', action='store_true')
-    ap.add_argument('--nframes', type=int, default=16)
+    ap.add_argument('--build', default=''); ap.add_argument('--map', default='a10'); ap.add_argument('--burst-tick', type=int, default=240); ap.add_argument('--ring-tick', type=int, default=355)
+    ap.add_argument('--bin', type=int, default=20); ap.add_argument('--tag', default='305b'); ap.add_argument('--nframes', type=int, default=16)
     a = ap.parse_args()
     out_dir = os.path.join(hw.data_dir(), 'telemetry', '305', '%s_%s' % (a.tag, time.strftime('%Y%m%d-%H%M%S'))); os.makedirs(out_dir, exist_ok=True)
     tok = hw.acquire('pm', task='305 geaa nosnap', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
@@ -79,52 +123,16 @@ def main():
     def save(): json.dump(top, open(os.path.join(out_dir, 'result.json'), 'w'), indent=1, default=str)
     try:
         if a.build: top['ensure_build'] = hw.ensure_build(a.build, retry=True); log('ensure_build', a.build)
-        rig = Rig(); epochs = []; samples = []
-        log('to_game', a.map); top['load1'] = hw.to_game(a.map, via='pc', fresh=True); fps60(); rig.bind()
-        top['build'] = (hw.status().get('pong') or {}).get('build')
-        b = {'arm': hw.burst_arm(a.nframes, '512x288', 1, 'hook')}; top['burst_on'] = b; log('burst armed')
-        cur = None; trig = False; closed = False; end = time.time() + 150
-        def close(cur, s):
-            n0, n1, raw = rig.ring()
-            epochs.append({'on': cur[0], 'tick0': cur[1]['ticks'], 'tick1': s['ticks'], 'n0': cur[1]['n'], 'n1': s['n'], 'seam': delta(cur[1], s), 'raw': raw.hex(), 'nr': n1})
-        while time.time() < end:
-            s = rig.sample(); samples.append(s); tk = s['ticks']
-            if a.t0 <= tk <= a.t1:
-                e = (tk - a.t0) // a.epoch; mode = 1 if e % 2 == 0 else 0
-                if cur is None or mode != cur[0]:
-                    if cur is not None: close(cur, s)                    # the epoch that just ended, attributed to its mode
-                    rig.seam_on(mode); s2 = rig.sample(); samples.append(s2); cur = (mode, s2); log('epoch', e, 'seam', mode, 'tick', tk)
-            elif tk > a.t1 and not closed:
-                closed = True
-                if cur is not None: close(cur, s)
-                rig.seam_on(1); log('epochs closed at tick', tk, 'seam on')
-            if closed and not trig and tk >= a.burst_tick:
-                trig = True; b['trigger_tick'] = tk; b['trigger'] = hw.burst_trigger(True); b['dir'] = hw._burst_st().get('dir'); log('burst triggered at', tk); continue
-            if trig and tk > a.burst_tick + 60: break
-        top['samples'] = samples
-        rig.seam_on(1); top['epochs_raw'] = epochs; save()
-        # per-epoch frame statistics (ring attributed to the epoch, edges trimmed)
-        summ = []
-        for ep in epochs:
-            raw = bytes.fromhex(ep.pop('raw')); fr = rig.frames(raw, ep['n0'], min(ep['n1'], ep['nr']))[8:-8]
-            summ.append({'on': ep['on'], 'ticks': [ep['tick0'], ep['tick1']], 'frames': len(fr), 'frame_ms': stat(fr, 0), 'cpu_ms': stat(fr, 1), 'gpu_ms': stat(fr, 2), 'seam_delta': ep['seam']})
-        top['epochs'] = summ
-        top['samples_summary'] = {'n': len(samples), 'windowless_samples': sum(1 for x in samples if x['windows'] == 0), 'first': samples[0]['ticks'], 'last': samples[-1]['ticks']}
-        if trig and b.get('dir') is not None:
-            try: b['fetch'] = hw.burst_fetch(b['dir']); log('burst fetched', b['fetch'])
-            except Exception as e: b['fetch'] = repr(e); log('fetch failed', repr(e))
-        save()
-        if not a.no_off_burst:
-            log('pass 2: SEAM off burst'); hw.to_game(a.map, via='pc', fresh=True); fps60(); rig.bind(); rig.seam_on(0)
-            b2 = {'arm': hw.burst_arm(a.nframes, '512x288', 1, 'hook')}; top['burst_off'] = b2; end = time.time() + 100
-            while time.time() < end:
-                s = rig.sample()
-                if s['ticks'] >= a.burst_tick: b2['trigger_tick'] = s['ticks']; b2['seam_on'] = s['on']; b2['trigger'] = hw.burst_trigger(True); b2['dir'] = hw._burst_st().get('dir'); break
-            if b2.get('dir') is not None:
-                try: b2['fetch'] = hw.burst_fetch(b2['dir'])
-                except Exception as e: b2['fetch'] = repr(e)
-            rig.seam_on(1)
-        save(); rc = 0
+        rig = Rig()
+        for on in (1, 0):
+            res = one_pass(rig, a, on, top); top['on' if on else 'off'] = res; res['analysis'] = analyse(res, a); save()
+            log('pass', on, json.dumps(res['analysis']['counters']))
+        rig.seam_on(1); top['build'] = (hw.status().get('pong') or {}).get('build')
+        rows = []
+        for bt in sorted(set(top['on']['analysis']['bins']) & set(top['off']['analysis']['bins'])):
+            x, y = top['on']['analysis']['bins'][bt], top['off']['analysis']['bins'][bt]
+            rows.append({'tick': bt, 'on': x, 'off': y})
+        top['ab'] = rows; save(); rc = 0
     except Exception as e:
         import traceback; top['error'] = repr(e); top['tb'] = traceback.format_exc(); log('ERROR', repr(e)); print(top['tb'])
     finally:
