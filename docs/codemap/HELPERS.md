@@ -1398,8 +1398,6 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem wait: `dk_wait` (src/dev/disk_sim.c:206), `t0d_wait` (src/dev/t0d.c:179)
 - normalized name stem wend: `fz_wend` (src/fsx.c:513), `se_wend` (src/seam.c:1929), `sem_wend` (src/seam_model_cache.c:72)
 - normalized name stem window: `telem_window` (src/dev/telem.c:1524), `fa_window` (src/fa.c:259), `fc_window` (src/fctx.c:41), `mm_window` (src/gpu_arena.c:398)
-- normalized name stem wr: `bu_wr` (src/dev/burst.c:330), `dk_wr2` (src/dev/disk_sim.c:262)
-- normalized name stem window: `telem_window` (src/dev/telem.c:1522), `fa_window` (src/fa.c:259), `fc_window` (src/fctx.c:41), `mm_window` (src/gpu_arena.c:398)
 - normalized name stem wr: `bu_wr` (src/dev/burst.c:330), `dk_wr2` (src/dev/disk_sim.c:265)
 - normalized name stem write: `bg_write` (src/dev/hang.c:90), `scis_write` (src/hal/scis.c:21)
 - normalized name stem wstep: `se_wstep` (src/seam.c:1938), `sem_wstep` (src/seam_model_cache.c:308)
