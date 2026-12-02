@@ -79,10 +79,11 @@ u32 i3_en = 1, i3_chk;                                                  /* PC po
 u32 i3_n[I3_N], i3_c[I3_N], i3_m0[I3_N], i3_m1[I3_N], i3_x[I3X_N];      /* this frame: laps, cycles, L2 lines in, L1 lines in, counts */
 static u32 i3_t, i3_p0, i3_p1;
 static inline __attribute__((always_inline)) u32 i3_pmc(u32 n) { u32 lo, hi; __asm__ volatile("rdpmc" : "=a"(lo), "=d"(hi) : "c"(n)); return lo; }
-static inline __attribute__((always_inline)) void i3_mark(void) { i3_t = rdtsc32(); i3_p0 = i3_pmc(0); i3_p1 = i3_pmc(1); }
+static inline __attribute__((always_inline)) u32 i3_tsc(void) { u32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); return lo; }
+static inline __attribute__((always_inline)) void i3_mark(void) { i3_t = i3_tsc(); i3_p0 = i3_pmc(0); i3_p1 = i3_pmc(1); }
 static __attribute__((noinline)) void i3_lap(u32 c)
 {
-    u32 t = rdtsc32(), a = i3_pmc(0), b = i3_pmc(1);
+    u32 t = i3_tsc(), a = i3_pmc(0), b = i3_pmc(1);
     i3_n[c]++; i3_c[c] += t - i3_t; i3_m0[c] += a - i3_p0; i3_m1[c] += b - i3_p1;
     i3_mark();
 }

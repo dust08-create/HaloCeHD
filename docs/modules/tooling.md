@@ -8,7 +8,7 @@ Keep host checks and reference checks runnable without a console (`gate/crates/c
 
 ## Owns
 
-Existing host tool files under the module-map globs; `tools/README.md` is the tool inventory.
+Existing host tool files under the module-map globs; `tools/README.md` is the tool inventory. `tools/measure/s303_job.py` (#303): the interpolation stage split and the header-type A/B on hardware, riding on the #291 recorder (`s0_291_job.py`); `--plan scene:target:VARIANT,..;..`.
 No runtime buffers or stock game hooks. Tools consume local builds/captures and committed ledgers (`gate/crates/build`, `tools/re/re.py`). The image build is Rust (`h720-build`, #48 048h); `tools/build.py` and `tools/build_c.py` are shims over it. No language rule applies to host tooling (D-proc-86): pick what removes the bottleneck.
 
 ## Does NOT own
