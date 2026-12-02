@@ -1429,6 +1429,28 @@ flowchart LR
   n0 --> n6
 ```
 
+## src/dev/i303.c
+i303.c - #303 (#218 B1): the stage split of ip_tick / ip_begin / ip_end, on hardware. TELEM builds only: #included by telem.c before s291.c, whose rows it rides on (same
+
+- Exports / asm entry labels (source candidates): none observed
+- Exported data (source candidates): `i303_buf`
+- Calls modules: none observed
+- Called by modules: `src/dev/s291.c`
+- Reads (candidate): `i`, `i303_buf`, `i3_c`, `i3_m0`, `i3_m1`, `i3_n`, `i3_x`, `telem_presents`
+- Writes (candidate, includes pointer arguments): `i`, `i3_c`, `i3_m0`, `i3_m1`, `i3_n`, `i3_x`
+- Address references (indirect access unknown): none observed
+- Frame phases (call reachability, conditional): `GM_PRESENT`
+- Ownership regions (ids do not imply order): none observed
+- Map evidence: none observed
+  - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
+
+```mermaid
+flowchart LR
+  n0["src/dev/i303.c"]
+  n1["src/dev/s291.c"]
+  n1 --> n0
+```
+
 ## src/dev/mem64.c
 stock <span title="67108864 bytes">64 MB</span> memory simulation on the <span title="134217728 bytes">128 MB</span> dev console (FLIGHTREC builds only = telem / study; release, playtest and
 
@@ -1588,10 +1610,10 @@ s291.c - #291 (#218 S0): inventory of the node-matrix consumers, per frame, on h
 
 - Exports / asm entry labels (source candidates): `s291_s7e`, `s291_s7e_c`
 - Exported data (source candidates): `s291_buf`, `s291_cal`, `s291_calt`, `s291_cmd`, `s291_ctx7`, `s291_first`, `s291_narm`, `s291_nf`, `s291_rs`, `s291_run`, `s291_state`, `s291_t7`, `s291_tgt7`
-- Calls modules: `src/dev/telem.c`, `src/helpers.h`
+- Calls modules: `src/dev/i303.c`, `src/dev/telem.c`, `src/helpers.h`
 - Called by modules: `src/dev/telem.c`
 - Reads (candidate): `gov_last_cpu`, `gov_last_gpu`, `gov_last_target`, `i`, `s291_buf`, `s291_c`, `s291_calt`, `s291_cmd`, `s291_ctx7`, `s291_first`, `s291_mod`, `s291_n`, `s291_narm`, `s291_nf`, `s291_on`, `s291_rs`, `s291_run`, `s291_state`, `s291_x`, `s9_last`, `s9_site`, `struct`, `telem_presents`
-- Writes (candidate, includes pointer arguments): `i`, `s291_buf`, `s291_c`, `s291_cal`, `s291_calt`, `s291_cmd`, `s291_ctx7`, `s291_first`, `s291_mlast`, `s291_mn`, `s291_mod`, `s291_n`, `s291_narm`, `s291_nf`, `s291_on`, `s291_rs`, `s291_run`, `s291_state`, `s291_x`, `s9_last`, `s9_site`
+- Writes (candidate, includes pointer arguments): `i`, `i303_buf`, `s291_buf`, `s291_c`, `s291_cal`, `s291_calt`, `s291_cmd`, `s291_ctx7`, `s291_first`, `s291_mlast`, `s291_mn`, `s291_mod`, `s291_n`, `s291_narm`, `s291_nf`, `s291_on`, `s291_rs`, `s291_run`, `s291_state`, `s291_x`, `s9_last`, `s9_site`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
@@ -1601,11 +1623,13 @@ s291.c - #291 (#218 S0): inventory of the node-matrix consumers, per frame, on h
 ```mermaid
 flowchart LR
   n0["src/dev/s291.c"]
-  n1["src/dev/telem.c"]
+  n1["src/dev/i303.c"]
   n0 --> n1
-  n1 --> n0
-  n2["src/helpers.h"]
+  n2["src/dev/telem.c"]
   n0 --> n2
+  n2 --> n0
+  n3["src/helpers.h"]
+  n0 --> n3
 ```
 
 ## src/dev/scall.c
@@ -2435,11 +2459,11 @@ HALO 720  -  Halo: Combat Evolved (Xbox, NTSC 1.0) HD / mod-menu XBE
 interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
 
 - Exports / asm entry labels (source candidates): `ip_begin`, `ip_end`, `ip_tick`
-- Exported data (source candidates): `ip_alpha`, `ip_alpha1000`, `ip_aux`, `ip_bhash`, `ip_big`, `ip_big_peak`, `ip_fmax`, `ip_frame`, `ip_hash`, `ip_huge`, `ip_huge_peak`, `ip_lazy`, `ip_lazy_frames`, `ip_lazy_n`, `ip_low`, `ip_nsv`, `ip_nticks`, `ip_on`, `ip_peak`, `ip_pf_nodes`, `ip_pf_nodes_pk`, `ip_pf_obj`, `ip_pf_obj_pk`, `ip_pfd`, `ip_pffix`, `ip_pfh`, `ip_pfm`, `ip_pool`, `ip_pool_n`, `ip_prev`, `ip_quiet`, `ip_ready`, `ip_save`, `ip_save_n`, `ip_seen`, `ip_seen_on`, `ip_svl`, `ip_ticked`, `ip_unseen`, `ip_unseen_pk`, `ip_w_nodes`, `ip_w_nodes_pk`, `ip_w_obj`, `ip_w_obj_pk`
+- Exported data (source candidates): `i3_ab`, `i3_c`, `i3_chk`, `i3_en`, `i3_m0`, `i3_m1`, `i3_n`, `i3_x`, `ip_alpha`, `ip_alpha1000`, `ip_aux`, `ip_bhash`, `ip_big`, `ip_big_peak`, `ip_fmax`, `ip_frame`, `ip_hash`, `ip_hdr_on`, `ip_huge`, `ip_huge_peak`, `ip_lazy`, `ip_lazy_frames`, `ip_lazy_n`, `ip_low`, `ip_nsv`, `ip_nticks`, `ip_on`, `ip_peak`, `ip_pf_nodes`, `ip_pf_nodes_pk`, `ip_pf_obj`, `ip_pf_obj_pk`, `ip_pfd`, `ip_pffix`, `ip_pfh`, `ip_pfm`, `ip_pool`, `ip_pool_n`, `ip_prev`, `ip_quiet`, `ip_ready`, `ip_save`, `ip_save_n`, `ip_seen`, `ip_seen_on`, `ip_svl`, `ip_ticked`, `ip_unseen`, `ip_unseen_pk`, `ip_w_nodes` (+3; see source)
 - Calls modules: `src/helpers.h`
 - Called by modules: `src/asm/31_present_pacing.asm`, `src/dev/telem.c`, `src/seam_pf.c`, `src/tick.c`
-- Reads (candidate): `h`, `i`, `ip_alpha1000`, `ip_aux`, `ip_bhash`, `ip_big`, `ip_big_peak`, `ip_cam_cut`, `ip_cam_have`, `ip_cam_last`, `ip_cam_prev`, `ip_cam_save`, `ip_fhold`, `ip_fmax`, `ip_frame`, `ip_hash`, `ip_huge`, `ip_huge_peak`, `ip_hvalid`, `ip_lazy`, `ip_lazy_frames`, `ip_lazy_n`, `ip_low`, `ip_nsv`, `ip_nticks`, `ip_on`, `ip_peak`, `ip_pf_nodes`, `ip_pf_nodes_pk`, `ip_pf_obj`, `ip_pf_obj_pk`, `ip_pfd`, `ip_pffix`, `ip_pfh`, `ip_pfm`, `ip_pool`, `ip_pool_n`, `ip_prev`, `ip_quiet`, `ip_ready`, `ip_save`, `ip_save_n`, `ip_seen`, `ip_seen_on`, `ip_svl`, `ip_ticked`, `ip_unseen`, `ip_unseen_pk`, `ip_w_nodes`, `ip_w_nodes_pk`, `ip_w_obj`, `ip_w_obj_pk`, `k`, `s291_mod`, `s291_on`, `s291_x`, `struct`, `v`
-- Writes (candidate, includes pointer arguments): `h`, `i`, `ip_alpha`, `ip_alpha1000`, `ip_aux`, `ip_bhash`, `ip_big`, `ip_big_peak`, `ip_cam_cut`, `ip_cam_have`, `ip_cam_last`, `ip_cam_prev`, `ip_cam_save`, `ip_fhold`, `ip_fmax`, `ip_frame`, `ip_hash`, `ip_huge`, `ip_huge_peak`, `ip_hvalid`, `ip_lazy`, `ip_lazy_frames`, `ip_lazy_n`, `ip_low`, `ip_nsv`, `ip_nticks`, `ip_on`, `ip_peak`, `ip_pf_nodes`, `ip_pf_nodes_pk`, `ip_pf_obj`, `ip_pf_obj_pk`, `ip_pfd`, `ip_pffix`, `ip_pfh`, `ip_pfm`, `ip_pool`, `ip_prev`, `ip_quiet`, `ip_ready`, `ip_save`, `ip_seen`, `ip_seen_on`, `ip_svl`, `ip_ticked`, `ip_unseen`, `ip_unseen_pk`, `ip_w_nodes`, `ip_w_nodes_pk`, `ip_w_obj`, `ip_w_obj_pk`, `k`, `s291_on`, `s291_x`, `v`
+- Reads (candidate): `h`, `i`, `i3_c`, `i3_m0`, `i3_m1`, `i3_n`, `i3_p0`, `i3_p1`, `i3_t`, `ip_alpha1000`, `ip_aux`, `ip_bhash`, `ip_big`, `ip_big_peak`, `ip_cam_cut`, `ip_cam_have`, `ip_cam_last`, `ip_cam_prev`, `ip_cam_save`, `ip_fhold`, `ip_fmax`, `ip_frame`, `ip_hash`, `ip_hdr_on`, `ip_huge`, `ip_huge_peak`, `ip_hvalid`, `ip_lazy`, `ip_lazy_frames`, `ip_lazy_n`, `ip_low`, `ip_nsv`, `ip_nticks`, `ip_on`, `ip_peak`, `ip_pf_nodes`, `ip_pf_nodes_pk`, `ip_pf_obj`, `ip_pf_obj_pk`, `ip_pfd`, `ip_pffix`, `ip_pfh`, `ip_pfm`, `ip_pool`, `ip_pool_n`, `ip_prev`, `ip_quiet`, `ip_ready`, `ip_save`, `ip_save_n`, `ip_seen`, `ip_seen_on`, `ip_svl`, `ip_ticked`, `ip_unseen`, `ip_unseen_pk`, `ip_w_nodes`, `ip_w_nodes_pk`, `ip_w_obj`, `ip_w_obj_pk` (+6; see source)
+- Writes (candidate, includes pointer arguments): `h`, `i`, `i3_c`, `i3_m0`, `i3_m1`, `i3_n`, `i3_p0`, `i3_p1`, `i3_t`, `ip_alpha`, `ip_alpha1000`, `ip_aux`, `ip_bhash`, `ip_big`, `ip_big_peak`, `ip_cam_cut`, `ip_cam_have`, `ip_cam_last`, `ip_cam_prev`, `ip_cam_save`, `ip_fhold`, `ip_fmax`, `ip_frame`, `ip_hash`, `ip_hdr_on`, `ip_huge`, `ip_huge_peak`, `ip_hvalid`, `ip_lazy`, `ip_lazy_frames`, `ip_lazy_n`, `ip_low`, `ip_nsv`, `ip_nticks`, `ip_on`, `ip_peak`, `ip_pf_nodes`, `ip_pf_nodes_pk`, `ip_pf_obj`, `ip_pf_obj_pk`, `ip_pfd`, `ip_pffix`, `ip_pfh`, `ip_pfm`, `ip_pool`, `ip_prev`, `ip_quiet`, `ip_ready`, `ip_save`, `ip_seen`, `ip_seen_on`, `ip_svl`, `ip_ticked`, `ip_unseen`, `ip_unseen_pk`, `ip_w_nodes`, `ip_w_nodes_pk`, `ip_w_obj`, `ip_w_obj_pk`, `k` (+3; see source)
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): unknown / outside indexed frame paths
 - Ownership regions (ids do not imply order): none observed
