@@ -58,6 +58,8 @@ struct bg_rec { u32 magic, state; char cur[BG_ID], bad[BG_ID]; u32 strikes, stag
 #define HG_BOOT_S  20u                     /* #192: the limit (s, flat: no pre-Present x12) from ini_load's arm until hg_ini adopts the ini's hang_s */
 #define HG_VEC    0x30u                    /* the clock interrupt's IDT vector (prof_vec's too) */
 u32 hg_beat, hg_hold, hg_limit, hg_idle, hg_last, hg_fired, hg_armed, hg_reset;   /* hg_reset = asm smc_reset_polled */
+u32 hg_disk_slow = 3u;                     /* #258: ini disk_slow=0|1|2 (3 = no key), read by hg_ini; disk_sim.c dk_tick takes it as the boot mode request */
+void (*hg_sec_hook)(void);                 /* #258: called from hg_sec once per second (the slow-disk self-disarm, disk_sim.c dk_watch); 0 = none */
 u32 hg_ints, hg_kern, hg_tp, hg_t;         /* hg_ints: clock interrupts seen (hardware check: rises ~1000 / s); hg_kern: the kernel's handler; hg_tp: &KeTickCount; hg_t: its value at the last hg_sec */
 u32 bg_on, bg_st;                          /* bg_on: 1 pending written (hg_tick clears it), 2 healthy written, 3 planned written; bg_st: last boot decision (tests) */
 u32 hg_coreld;                             /* Halo core_load calls this boot (asm core_load hooks) */
@@ -68,7 +70,6 @@ static struct bg_rec bg_r;
 static char bg_me[BG_ID];
 static const char bg_path[] = "\\??\\D:\\h720boot.flg", bg_good[] = "\\??\\D:\\good.xbe";
 #ifdef TELEM
-void dk_watch(void);
 void telem_hang_rec(u32 beat, u32 idle);      /* #261: every telem-set build records the hang (was FLIGHTREC only) */
 #endif
 static u32 bg_tick(void) { return *(volatile u32 *)kx_export(156); }   /* KeTickCount (ms) */
@@ -163,6 +164,7 @@ void hg_ini(const u8 *ini)
     if (!hg_early_ph) return;
     hg_stage = HS_INI;
     lim = bg_key(ini, "hang_s=", 10u); if (lim > 600u) lim = 600u;
+    hg_disk_slow = bg_key(ini, "disk_slow=", 3u);                  /* #258 (dev builds only: the file is) */
     hg_idle = 0; hg_limit = lim; hg_early_ph = 0;                             /* #192: the ini's limit takes over (idle first: an interrupt in between sees a fresh count); the pre-Present x12 counts from here */
     if (!lim) hg_stop();                                                      /* hang_s=0: the gate back to the kernel, watchdog off as before */
     hg_arm();                                                                 /* #183: armed before the flag-file I/O (a hung open / read / write is caught too); a no-op when hg_early did it */
@@ -221,9 +223,7 @@ void __attribute__((used)) hg_sec(void)
 { DEV_SCOPE();
     u32 b = hg_beat, lim;
     hg_t = bg_tick();
-#ifdef TELEM
-    dk_watch();                                                     /* #258: the slow-disk hook takes itself out when its forwarder stops moving (disk_sim.c) */
-#endif
+    if (hg_sec_hook) hg_sec_hook();                                 /* #258: the slow-disk hook takes itself out when its forwarder stops moving (disk_sim.c dk_watch) */
     if (!hg_limit) return;
     if (b != hg_last) { hg_last = b; hg_idle = 0; return; }
     lim = hg_early_ph ? hg_limit : hg_limit * 12u;                  /* #160: before the first Present it counts from arm time, limit x12 (default 120 s); #192: until the ini's hang_s is adopted, the flat default (HG_BOOT_S) */

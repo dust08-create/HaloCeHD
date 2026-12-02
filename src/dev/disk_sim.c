@@ -295,6 +295,7 @@ static u32 dk_resolve(void)
     dk_c.state |= 1u;
     return 1;
 }
+void dk_watch(void);
 /* parts: bit 0 the dispatch swap, bit 1 the forwarder thread (hardware stages: 1 = hook only, 2 = thread only, 3 = both; stock mode needs both) */
 static u32 dk_install(u32 m)
 {
@@ -319,6 +320,7 @@ static u32 dk_install(u32 m)
         dk_c.state |= 4u;
     }
     if (!(dk_c.state & 4u)) dk_setev = (dk_setev_t)kx_export(145);
+    hg_sec_hook = dk_watch;                                  /* the self-disarm runs from the clock ISR once per second */
     if (parts & 1u) {
         d = (u32 *)dk_drv;
         f = fr_lock();
@@ -351,7 +353,7 @@ static void dk_set_mode(u32 m)
 void dk_stop(void)
 {
     s32 to[2] = { -20000000, -1 }, dl[2] = { -50000, -1 };
-    dk_mode = 0; dk_req = 0; dk_restore();
+    dk_mode = 0; dk_req = 0; hg_sec_hook = 0; dk_restore();
     if (!(dk_c.state & 4u) || (dk_c.state & 0x20u)) return;
     dk_quit = 1; dk_c.state |= 0x10u;
     if (((dk_irql_t)kx_export(103))() != 0) return;            /* cannot wait above PASSIVE_LEVEL: the thread still drains */
@@ -379,6 +381,7 @@ void dk_watch(void)
 static void dk_tick(void)
 {
     u32 r = dk_req, now;
+    if (hg_disk_slow < 3u) { if (!r) r = dk_req = hg_disk_slow + 1u; hg_disk_slow = 3u; }   /* the ini key disk_slow, read once (hang.c hg_ini) */
     if (!r) return;
     if (r == 1u) { dk_req = 0; dk_arm_t = 0; dk_set_mode(0); return; }       /* off: at once */
     if (telem_presents < 600u || pbc_mapgen < 2u) { dk_arm_t = 0; dk_c.arm = 1; return; }

@@ -21,7 +21,7 @@ pub const CAVE_SIZES: [(&str, i64); 5] =
     [("release", 0x6_E000), ("telem", 0xB_7000), ("study", 0xB_8000), ("playtest", 0x7_7000), ("ptagent", 0xA_C000)];
 /// O3: the same page growth as O2, unmeasured at O3.
 pub const CAVE_SIZES_O3: [(&str, i64); 5] =
-    [("release", 0x7_8000), ("playtest", 0x8_2000), ("telem", 0xC_B000), ("study", 0xC_C000), ("ptagent", 0xC_1000)];
+    [("release", 0x7_8000), ("playtest", 0x8_2000), ("telem", 0xC_9000), ("study", 0xC_B000), ("ptagent", 0xC_1000)];
 
 /// The cave size of a flavour at an optimization level.
 #[must_use]
