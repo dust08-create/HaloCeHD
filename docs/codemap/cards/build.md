@@ -79,7 +79,7 @@ More: [All module rules](../../../docs/modules/build.md).
 
 ## Mechanical flags
 
-- static_patch_table: 416 lines, 10 branches (threshold 120 lines / 20 branches)
+- static_patch_table: 429 lines, 10 branches (threshold 120 lines / 20 branches)
 - build_page: 350 lines, 31 branches (threshold 120 lines / 20 branches)
 - mod_ui_inject: 292 lines, 25 branches (threshold 120 lines / 20 branches)
 - 24 buffers with unknown size

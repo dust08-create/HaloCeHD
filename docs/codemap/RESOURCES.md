@@ -2460,6 +2460,29 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 
+## src/dev/65_psub.asm
+
+- **psub_s42b** — asm data;
+  - Allocation / declaration / doc: `src/dev/65_psub.asm:259`; owner: `src/dev/65_psub.asm`; size/formula: <code>(1) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="1 bytes">1 B</span></code>
+  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/65_psub.asm:27 psub_call`
+  - Writers (candidate): `src/dev/65_psub.asm:27 psub_call`
+- **psub_o0** — asm data;
+  - Allocation / declaration / doc: `src/dev/65_psub.asm:261`; owner: `src/dev/65_psub.asm`; size/formula: <code>(1) * (1) * <span title="2 bytes">2 B</span> + (1) * (1) * <span title="2 bytes">2 B</span></code>
+  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/65_psub.asm:27 psub_call`
+  - Writers (candidate): `src/dev/65_psub.asm:27 psub_call`
+- **psub_cnt** — asm data;
+  - Allocation / declaration / doc: `src/dev/65_psub.asm:276`; owner: `src/dev/65_psub.asm`; size/formula: <code>(3) * (1) * <span title="4 bytes">4 B</span></code>
+  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/65_psub.asm:113 psub_done`
+  - Writers (candidate): `src/dev/65_psub.asm:113 psub_done`
+- **psub_sum** — asm data;
+  - Allocation / declaration / doc: `src/dev/65_psub.asm:277`; owner: `src/dev/65_psub.asm`; size/formula: <code>(6) * (1) * <span title="4 bytes">4 B</span></code>
+  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/65_psub.asm:113 psub_done`
+  - Writers (candidate): `src/dev/65_psub.asm:113 psub_done`
+
 ## src/dev/burst.c
 
 - **burst_cfg** — array;

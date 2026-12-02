@@ -12,20 +12,26 @@ Release cave: <span title="30536 bytes">29.8 KB</span> (includes alignment).
 - `f_open` — f_open: opens a synchronous file for screenshots, logs or settings using the resolved kernel file HUD (src/asm/60_debug_tools.asm:58)
 - `put_hex8_a` — put_hex8_a: writes an eight-digit hexadecimal value into an ASCII diagnostic string (src/asm/60_debug_tools.asm:996)
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
-- `put_str_w` — put_str_w: converts and appends an ASCII label to screen-space text (src/asm/60_debug_tools.asm:1567)
-- 244 more supporting routines; request `--card dev --routine NAME` for a contract.
+- 252 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
 | Stock site / function | Our entry | Stock work at this boundary |
 |---|---|---|
+| 0x00049C8F / ? unnamed | `psub_k_stick` | description not established |
+| 0x00049C9C / ? unnamed | `psub_k_stick` | description not established |
+| 0x00049CB5 / ? unnamed | `psub_k_stick` | description not established |
+| 0x00049CF4 / ? unnamed | `psub_k_g` | description not established |
+| 0x0004A117 / ? unnamed | `psub_k_step` | description not established |
+| 0x0004A1DE / ? unnamed | `psub_k_fneg` | description not established |
+| 0x0004A1EB / ? unnamed | `psub_k_fpos` | description not established |
+| 0x0004BF72 / ? unnamed | `psub_anim` | description not established |
+| 0x0004C4AB / ? unnamed | `psub_phys` | description not established |
+| 0x0004C6F5 / ? unnamed | `psub_cnt1` | description not established |
+| 0x0004C8C2 / ? unnamed | `psub_cnt2` | description not established |
+| 0x0004CBA4 / ? unnamed | `psub_call` | description not established |
 | 0x000531E1 / 0x000531B0 render_camera_cluster_update | `t163_w1` | per player window (render_player_window 0x5D990 @0x5D9A8, unconditional): leaf = bsp3d_point_leaf(sbsp+0xB4, point) |
 | 0x00053210 / 0x000531B0 render_camera_cluster_update | `t163_w2` | per player window (render_player_window 0x5D990 @0x5D9A8, unconditional): leaf = bsp3d_point_leaf(sbsp+0xB4, point) |
-| 0x00058492 / 0x00058440 scenario_unload | `t163_w6` | clears [0x39CE24] [0x39BE5C] [0x39BE58] (@0x58492) [0x39BE54] [0x39BE50] [0x39BE4C], [0x1F8458] = -1, [0x1F845C] = -1 |
-| 0x00058D87 / 0x00058CD0 structure_bsp_switch | `t163_w5` | SI = bsp index (HS switch_bsp) |
-| 0x0005D4AB / 0x0005D410 render_window | `t163_vis` | sky 0x17FCC0, objects 0x5B760, BSP first pass 0x54740, lights 0x93C00, decals 0x7C200/0x7BFE0, BSP passes via 0x54010 |
-| 0x0005D9A8 / 0x0005D990 render_player_window | `t163_ccu` | stdcall(desc, 0) ret 8: fog far clamp of render cam, frustums, optional mirror pass, render_window |
-| 0x0005DB5F / 0x0005D990 render_player_window | `t163_w3` | stdcall(desc, 0) ret 8: fog far clamp of render cam, frustums, optional mirror pass, render_window |
 More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.tsv).
 
 ## Neighbours
@@ -77,7 +83,7 @@ More: [Module controls and context](../../../docs/modules/dev.md).
 - ini_extra_load: 186 lines, 39 branches (threshold 120 lines / 20 branches)
 - telem_frame: 59 lines, 38 branches (threshold 120 lines / 20 branches)
 - 20 buffers with unknown size
-- 20 hooks without named containing stock functions
+- 32 hooks without named containing stock functions
 - 3 rules with no check
 
 ## Technique

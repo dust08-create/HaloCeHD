@@ -4,7 +4,7 @@
 
 - `src/asm/10_core_hooks.asm` (1443 lines): PART 1  CORE HOOKS
   kernel_init, resolve_kernel_exports, install_mem_handler_patch, mem_handler_replacement, patch_mem_limit_signature, install_cold_boot_handler, cold_boot_handler, smc_reset_polled, install_widget_hook, install_text_uv_hook, text_uv_inset_hook, install_render_quad_hook, render_quad_hook, install_postgame_text_hook, postgame_stats_wrapper, widget_scale_entry, install_cinematic_title_hook, cinematic_title_hook, install_element_hook, element_wrapper, install_meter_hook, meter_wrapper, hud_draw_hook, install_scope_text_suppress, scope_text_gate, install_loading_hook, loading_screen_wrapper, sweep_uv_hook, sweep_uv_scaled
-- `src/asm/11_patch_table.asm` (478 lines): STATIC PATCH TABLE
+- `src/asm/11_patch_table.asm` (491 lines): STATIC PATCH TABLE
   apply_static_patches, static_patch_table
 - `src/asm/20_menu.asm` (1761 lines): PART 2  MOD OPTIONS MENU
   mod_menu_boot_init, ui_map_load_hook, salloc, clone, streq, wbytes, set_refl, tagid, build_ustr, child_ref, mod_ui_inject, build_page, row_label, page_of_menu, root_live_apply, aa_menu_skip, row_spinner, mod_opts_init, mod_opts_save, gdi2_dispatch, mod_help_update, mod_edit_list_update
@@ -60,6 +60,8 @@
   telem_boot, telem_pmc_init, slow_rpt, telem_burn_pt, telem_frame_start, telem_burn, hg_coreload_hook, telem_kexec, tl_xin, tl_xgdc, tl_xopen, tl_xclose, tl_xset, telem_file_tick, tl_ipout, tl_udpin, tl_dc_dip, tl_dc_dv, nm_wrap, nm_rwrap, rt74_frame, rt74_site, rt74_rt, rt74_tex, gown_dpc_stub, rt74_srt, kbc_entry_ex, kbc_entry, kbc_reset, fr_timer_dpc, t163_ccu, t163_vis, t163_rw
 - `src/dev/63_tick_study.asm` (109 lines): Included by study (TICKSTUDY) builds.
   tu_wrap
+- `src/dev/65_psub.asm` (278 lines): ---------------------------------------------------------------------------
+  psub_call, psub_done, psub_init, psub_phys, psub_cnt1, psub_cnt2, psub_anim
 - `src/dev/burst.c` (554 lines): burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; telem, study
   bu_rdtsc, bu_free_all, bu_end, bu_arm, bu_copy, bu_g0snap, bu_org, burst_post, bu_spans, bu_dec, bu_sdec, bu_fix6, bu_kv, bu_us, bu_name, bu_wr, bu_json, bu_exists, bu_scan, bu_rm_step, bu_write_step, burst_frame
 - `src/dev/camo.c` (51 lines): camo.c - the active-camo test switch (issue #51, D-proc-75). TELEM builds only (telem / study / ptagent): #included by occ.c
@@ -154,7 +156,7 @@
   scis_same, scis_vp_rect, scis_count, scis_write, scis_set, scis_reset, scis_query, scis_verify
 - `src/hal/scis.h` (28 lines): L1 hal/scis: the ONE place in the mod that sets or clears a D3D scissor (D6; docs/modules/shadows.md). It keeps no
 
-- `src/halo720.asm` (65 lines): HALO 720  -  Halo: Combat Evolved (Xbox, NTSC 1.0) HD / mod-menu XBE
+- `src/halo720.asm` (66 lines): HALO 720  -  Halo: Combat Evolved (Xbox, NTSC 1.0) HD / mod-menu XBE
 
 - `src/helpers.h` (143 lines): Shared helpers for the single C translation unit built from occ.c.
   rdtsc32, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, sse_sqrt, sse_rsqrt, fbits, kx_export, kx_has, str_cat

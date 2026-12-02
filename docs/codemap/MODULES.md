@@ -78,7 +78,7 @@ STATIC PATCH TABLE
 - Called by modules: `src/asm/10_core_hooks.asm`
 - Reads (candidate): `static_patch_mismatches`
 - Writes (candidate, includes pointer arguments): `static_patch_mismatches`
-- Address references (indirect access unknown): `g_sun_hx`
+- Address references (indirect access unknown): `g_sun_hx`, `psub_k_fneg`, `psub_k_fpos`, `psub_k_g`, `psub_k_step`, `psub_k_stick`
 - Frame phases (call reachability, conditional): unknown / outside indexed frame paths
 - Ownership regions (ids do not imply order): none observed
 - Map evidence: none observed
@@ -1127,6 +1127,20 @@ flowchart LR
   n2["src/dev/telem.c"]
   n0 --> n2
 ```
+
+## src/dev/65_psub.asm
+---------------------------------------------------------------------------
+
+- Exports / asm entry labels (source candidates): `psub_anim`, `psub_call`, `psub_cnt1`, `psub_cnt2`, `psub_done`, `psub_init`, `psub_phys`
+- Exported data (source candidates): `psub_buf`, `psub_cls`, `psub_cnt`, `psub_cyc`, `psub_half`, `psub_k_fneg`, `psub_k_fpos`, `psub_k_g`, `psub_k_step`, `psub_k_stick`, `psub_o0`, `psub_on`, `psub_phase`, `psub_quarter`, `psub_s42b`, `psub_sum`, `psub_sv4cc`, `psub_t0`, `psub_tag`, `psub_tn`
+- Calls modules: none observed
+- Called by modules: none observed
+- Reads (candidate): `psub_buf`, `psub_cls`, `psub_cnt`, `psub_cyc`, `psub_half`, `psub_k_g`, `psub_o0`, `psub_on`, `psub_phase`, `psub_quarter`, `psub_s42b`, `psub_sum`, `psub_sv4cc`, `psub_t0`, `psub_tag`, `psub_tn`
+- Writes (candidate, includes pointer arguments): `psub_buf`, `psub_cls`, `psub_cnt`, `psub_cyc`, `psub_k_fneg`, `psub_k_fpos`, `psub_k_g`, `psub_k_step`, `psub_k_stick`, `psub_o0`, `psub_phase`, `psub_s42b`, `psub_sum`, `psub_sv4cc`, `psub_t0`, `psub_tag`, `psub_tn`
+- Address references (indirect access unknown): `b`, `have`
+- Frame phases (call reachability, conditional): unknown / outside indexed frame paths
+- Ownership regions (ids do not imply order): none observed
+- Map evidence: none observed
 
 ## src/dev/burst.c
 burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; telem, study

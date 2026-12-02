@@ -1414,6 +1414,8 @@ proj_tris	stk_rdf
 proj_view	pj_view
 proj_view	stk_cam
 ps	pc
+psub_call	psub_done
+psub_call	psub_init
 pt_boot	kexport
 pt_boot	occ_xrest
 pt_boot	occ_xsave
