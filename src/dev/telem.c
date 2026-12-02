@@ -1402,6 +1402,7 @@ void cbsp_selftest(u32 n)
 }
 #include "prof.c"                       /* governor sampling profiler */
 #include "disk_sim.c"                   /* #254: read-only HDD / DVD driver + timer probe behind the ds_req poke; #258: the slow-disk simulation (dk_*) */
+#include "psub.c"                       /* #268: half-step player biped measurement behind the psub_cmd poke (run-time patches) */
 void burst_frame(void);                   /* burst.c : frame burst, after every Present */
 void ss_poll(void);                       /* shotfs.c : hw.py `shots prune` mailbox, after every Present */
 void seam_frame(void);                    /* seam.c : SEAM's telem part: span readback, probe / sweep polling */
@@ -1435,6 +1436,7 @@ void telem_net_tick(void)
     }
     if (ds_req) ds_probe();                       /* #254: one read-only probe on the game thread */
     dk_tick();                                    /* #258: a pending disk_slow mode request (ini, poke dk_req, PC command 19) */
+    if (psub_cmd) psub_service();                 /* #268: arm / disarm the half-step patches (game thread, between ticks) */
     if (telem_mbench_va) {
         u32 va = telem_mbench_va & ~31u, n = 73728u;
         telem_mbench_va = 0;

@@ -68,6 +68,7 @@
   "dev": [
     "src/dev/telem.c",
     "src/dev/camo.c",
+    "src/dev/psub.c",
     "src/dev/disk_sim.c",
     "src/dev/disk_model.h",
     "src/dev/prof.c",
