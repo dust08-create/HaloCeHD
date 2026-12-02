@@ -2548,6 +2548,11 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 
 ## src/dev/disk_sim.c
 
+- **ops** — array;
+  - Allocation / declaration / doc: `src/dev/disk_sim.c:444`; owner: `src/dev/disk_sim.c`; size/formula: `(DKB_NT) * sizeof(const u32)`
+  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/disk_sim.c:420 dkb_tick`
+  - Writers (candidate): `src/dev/disk_sim.c:420 dkb_tick`
 - **ds_r** — array;
   - Allocation / declaration / doc: `src/dev/disk_sim.c:28`; owner: `src/dev/disk_sim.c`; size/formula: `(3) * (6) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
@@ -2576,8 +2581,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **ds_nm** — array;
   - Allocation / declaration / doc: `src/dev/disk_sim.c:32`; owner: `src/dev/disk_sim.c`; size/formula: `(3) * sizeof(const char*const)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/disk_sim.c:272 dk_resolve`, `src/dev/disk_sim.c:34 ds_probe`
-  - Writers (candidate): none observed
+  - Readers (candidate): `src/dev/disk_sim.c:275 dk_resolve`, `src/dev/disk_sim.c:34 ds_probe`, `src/dev/disk_sim.c:420 dkb_tick`
+  - Writers (candidate): `src/dev/disk_sim.c:420 dkb_tick`
 - **dk_dev** — array;
   - Allocation / declaration / doc: `src/dev/disk_sim.c:137`; owner: `src/dev/disk_sim.c`; size/formula: `(DK_NDEV) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
@@ -2601,23 +2606,33 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **dk_orig** — array;
   - Allocation / declaration / doc: `src/dev/disk_sim.c:146`; owner: `src/dev/disk_sim.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/disk_sim.c:161 dk_wrap`, `src/dev/disk_sim.c:213 dk_sys`, `src/dev/disk_sim.c:300 dk_install`, `src/dev/disk_sim.c:335 dk_restore`, `src/dev/disk_sim.c:371 dk_watch`
-  - Writers (candidate): `src/dev/disk_sim.c:272 dk_resolve`
+  - Readers (candidate): `src/dev/disk_sim.c:161 dk_wrap`, `src/dev/disk_sim.c:213 dk_sys`, `src/dev/disk_sim.c:303 dk_install`, `src/dev/disk_sim.c:338 dk_restore`, `src/dev/disk_sim.c:374 dk_watch`
+  - Writers (candidate): `src/dev/disk_sim.c:275 dk_resolve`
 - **dk_ev** — array;
   - Allocation / declaration / doc: `src/dev/disk_sim.c:147`; owner: `src/dev/disk_sim.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/disk_sim.c:161 dk_wrap`, `src/dev/disk_sim.c:213 dk_sys`, `src/dev/disk_sim.c:300 dk_install`, `src/dev/disk_sim.c:354 dk_stop`
-  - Writers (candidate): `src/dev/disk_sim.c:161 dk_wrap`, `src/dev/disk_sim.c:213 dk_sys`, `src/dev/disk_sim.c:300 dk_install`, `src/dev/disk_sim.c:354 dk_stop`
+  - Readers (candidate): `src/dev/disk_sim.c:161 dk_wrap`, `src/dev/disk_sim.c:213 dk_sys`, `src/dev/disk_sim.c:303 dk_install`, `src/dev/disk_sim.c:357 dk_stop`
+  - Writers (candidate): `src/dev/disk_sim.c:161 dk_wrap`, `src/dev/disk_sim.c:213 dk_sys`, `src/dev/disk_sim.c:303 dk_install`, `src/dev/disk_sim.c:357 dk_stop`
 - **dk_done** — array;
   - Allocation / declaration / doc: `src/dev/disk_sim.c:147`; owner: `src/dev/disk_sim.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/disk_sim.c:213 dk_sys`, `src/dev/disk_sim.c:300 dk_install`, `src/dev/disk_sim.c:354 dk_stop`
-  - Writers (candidate): `src/dev/disk_sim.c:213 dk_sys`, `src/dev/disk_sim.c:300 dk_install`, `src/dev/disk_sim.c:354 dk_stop`
+  - Readers (candidate): `src/dev/disk_sim.c:213 dk_sys`, `src/dev/disk_sim.c:303 dk_install`, `src/dev/disk_sim.c:357 dk_stop`
+  - Writers (candidate): `src/dev/disk_sim.c:213 dk_sys`, `src/dev/disk_sim.c:303 dk_install`, `src/dev/disk_sim.c:357 dk_stop`
 - **dk_tm** — array;
   - Allocation / declaration / doc: `src/dev/disk_sim.c:148`; owner: `src/dev/disk_sim.c`; size/formula: `(10) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/disk_sim.c:213 dk_sys`, `src/dev/disk_sim.c:300 dk_install`, `src/dev/disk_sim.c:354 dk_stop`
-  - Writers (candidate): `src/dev/disk_sim.c:213 dk_sys`, `src/dev/disk_sim.c:300 dk_install`, `src/dev/disk_sim.c:354 dk_stop`
+  - Readers (candidate): `src/dev/disk_sim.c:213 dk_sys`, `src/dev/disk_sim.c:303 dk_install`, `src/dev/disk_sim.c:357 dk_stop`
+  - Writers (candidate): `src/dev/disk_sim.c:213 dk_sys`, `src/dev/disk_sim.c:303 dk_install`, `src/dev/disk_sim.c:357 dk_stop`
+- **dkb_r** — array;
+  - Allocation / declaration / doc: `src/dev/disk_sim.c:402`; owner: `src/dev/disk_sim.c`; size/formula: `(DKB_NT) * (8) * sizeof(u32)`
+  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/disk_sim.c:420 dkb_tick`
+  - Writers (candidate): `src/dev/disk_sim.c:420 dkb_tick`
+- **dkb_s0** — array;
+  - Allocation / declaration / doc: `src/dev/disk_sim.c:405`; owner: `src/dev/disk_sim.c`; size/formula: `(3) * sizeof(u32)`
+  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/disk_sim.c:420 dkb_tick`
+  - Writers (candidate): `src/dev/disk_sim.c:420 dkb_tick`
 
 ## src/dev/ea_skin.c
 
