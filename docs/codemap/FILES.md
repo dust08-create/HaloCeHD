@@ -164,8 +164,8 @@
 
 - `src/halo720.asm` (65 lines): HALO 720  -  Halo: Combat Evolved (Xbox, NTSC 1.0) HD / mod-menu XBE
 
-- `src/helpers.h` (200 lines): Shared helpers for the single C translation unit built from occ.c.
-  rdtsc32, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo, sse_sqrt, sse_rsqrt, fbits, kx_export, kx_has, str_cat
+- `src/helpers.h` (208 lines): Shared helpers for the single C translation unit built from occ.c.
+  rdtsc32, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (518 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   ip_tag, ip_nodes, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
 - `src/occ.c` (360 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
@@ -176,7 +176,7 @@
   proj_setup, vproj_miss, vproj, raster_clip, occ_draw, occ_objects
 - `src/occ_level.c` (468 lines): occ_level.c - early env cull: range bounds + chunk boxes cache, compact index lists (occ_sub / occ_sub3).
   hslot, tv_reset, range_copy, range_aux, range_sid, range_fp, rk_fullhash, range_slot, range_hidbytes, range_box, range_class, cull_early_impl, occ_cull_early, occ_sub, occ_sub3
-- `src/occ_objects.c` (355 lines): occ_objects.c - shadow test, objects front to back, transparent entries, per-part culling, transparent model parts.
+- `src/occ_objects.c` (353 lines): occ_objects.c - shadow test, objects front to back, transparent entries, per-part culling, transparent model parts.
   occ_shadow, hy_zoomed, shd_lod_skip, occ_shadow_gate, shadow0, sort_range, occ_obj_sort, occ_fx, part_info, occ_part, part0, occ_fx_submit
 - `src/occ_pbj.c` (232 lines): occ_pbj.c - governor push-buffer index cache (JUMP replay).
   pbj_lin, pbj_track, pbj_seen, pbj_gpos_at, pbj_gpos, pbj_glin, pbj_free, pbj_new, pbj_gen_flush, pbj_init, pbj_seg_ok, pbj_pick, pbj_commit

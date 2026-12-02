@@ -4170,12 +4170,12 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Allocation / declaration / doc: `src/occ_objects.c:149`; owner: `src/occ_objects.c`; size/formula: `(FX_N) * (4) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/occ_objects.c:151 occ_fx`
-  - Writers (candidate): `src/occ_objects.c:151 occ_fx`, `src/occ_objects.c:339 occ_fx_submit`
+  - Writers (candidate): `src/occ_objects.c:151 occ_fx`, `src/occ_objects.c:337 occ_fx_submit`
 - **fxs_stamp** — array;
   - Allocation / declaration / doc: `src/occ_objects.c:150`; owner: `src/occ_objects.c`; size/formula: `(FX_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/occ_objects.c:151 occ_fx`
-  - Writers (candidate): `src/occ_objects.c:151 occ_fx`, `src/occ_objects.c:339 occ_fx_submit`
+  - Writers (candidate): `src/occ_objects.c:151 occ_fx`, `src/occ_objects.c:337 occ_fx_submit`
 - **occ_pdbg** — array;
   - Allocation / declaration / doc: `src/occ_objects.c:241`; owner: `src/occ_objects.c`; size/formula: `(8) * sizeof(s32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -4184,7 +4184,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **ps_c** — array;
   - Allocation / declaration / doc: `src/occ_objects.c:244`; owner: `src/occ_objects.c`; size/formula: `(3) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ_objects.c:339 occ_fx_submit`
+  - Readers (candidate): `src/occ_objects.c:337 occ_fx_submit`
   - Writers (candidate): `src/occ_objects.c:268 part0`
 
 ## src/occ_pbj.c
