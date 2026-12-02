@@ -62,6 +62,12 @@ flavours = ["release", "telem"]
 why = "a push-buffer JUMP replayed before GET has passed the previous use corrupts the push buffer: a GPU lock-up, the console cannot report it"
 est = 1
 
+[keep.relcrash]
+modules = ["crash", "filesystem", "stock", "build"]
+flavours = ["release"]
+why = "a release kernel stop must end in the SMC cold reboot (#290, D-arch-78): if the export patch or the polled reset breaks, a retail stop locks the console until a power cycle again"
+est = 5
+
 [keep.playtest]
 modules = ["playtest", "crash", "filesystem", "stock", "build"]
 flavours = ["ptagent"]
