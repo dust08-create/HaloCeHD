@@ -48,7 +48,7 @@
   cbsp_node, cbsp_sph
 - `src/asm/53_cpu_levers.asm` (346 lines): ---------------------------------------------------------------------------
   ptl_new_wrap, rm_lod_wrap, div_hook, pbj_getfix, pf_loop, nmx_wrap, ptl_upd_wrap, aip_wrap, att_wrap, obi_wrap
-- `src/asm/60_debug_tools.asm` (1618 lines): PART 4  DEBUG TOOLS
+- `src/asm/60_debug_tools.asm` (1597 lines): PART 4  DEBUG TOOLS
   f_open, f_write, f_read, f_close, gpu_idle, dbg_present_tick, pad_held_mask, shot_combo_mask, shot_opt_saved, input_update_hook, cap_build_text, take_screenshot, shot_fail, cap_line, ini_fail, occ_dump_write, shot_gpu_copy, put_dec4_a, put_hex8_a, ini_save, ini_load, ini_extra_load, ini_num_key, str_copy, put_dec_a, put_dec_w, put_str_w, dev_boot
 - `src/asm/61_stats.asm` (1400 lines): ---------------------------------------------------------------------------
   stats_tick, mem_query, st_tag_unc, st_tag_tears, st_ms10, st_tags_dbg, stats_build, stats_seam_line, st_wrap, stats_gpu_lines, put_tenths_w, stats_opts_line, nv2a_mhz, put_us_ms_w, put_mb_w, put_hex_w, dbg_draw_overlay
@@ -56,7 +56,7 @@
   crash_init, kexport, bc_add, crash_filter, dump_dwords, addr_ok, crlf, put_kv, put_mod_state, put_breadcrumbs, debug_log_write, write_buf_file
 - `src/asm/80_data.asm` (322 lines): PART 6  DATA
   install_geometry_wrapper, geom_conditional, install_render_skip_hook, render_skip_gate, fr_asm_guards_end
-- `src/dev/62_telem.asm` (1274 lines): ---------------------------------------------------------------------------
+- `src/dev/62_telem.asm` (1270 lines): ---------------------------------------------------------------------------
   telem_boot, telem_pmc_init, slow_rpt, telem_burn_pt, telem_frame_start, telem_burn, hg_coreload_hook, telem_kexec, tl_xin, tl_xgdc, tl_xopen, tl_xclose, tl_xset, telem_file_tick, tl_ipout, tl_udpin, tl_dc_dip, tl_dc_dv, nm_wrap, nm_rwrap, rt74_frame, rt74_site, rt74_rt, rt74_tex, gown_dpc_stub, rt74_srt, kbc_entry_ex, kbc_entry, kbc_reset, fr_timer_dpc, t163_ccu, t163_vis, t163_rw
 - `src/dev/63_tick_study.asm` (109 lines): Included by study (TICKSTUDY) builds.
   tu_wrap
@@ -68,7 +68,7 @@
   cv_book, cv_enter, cv_leave, cv0_walk, cv_us16, cv_hist, cv_split_frame, cv_tl, cv_lin_w, cv_ts, cv_ok, cv_rec, cv_report, cv_put_at, cv_resolve, cv_poll, cv_age, cv_frame_hit, cv_ranges_hit, cv0_mark, cv0_pt_p0, cv0_pt_p1, cv0_pt_e, cv_frame_reset, cv_clear, cv0_frame
 - `src/dev/disk_model.h` (70 lines): disk_model.h - #258 (D-proc-101, D-arch-68/69): the virtual hard drive of the slow-disk simulation, a PURE function of its inputs: no kernel
   dm_stock, dm_seek, dm_xfer, dm_svc, dm_request, dm_sleep
-- `src/dev/disk_sim.c` (391 lines): disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
+- `src/dev/disk_sim.c` (394 lines): disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
   ds_probe, dk_us, dk_clear, dk_wrap, dk_wait, dk_sys, dk_wr2, dk_resolve, dk_install, dk_restore, dk_fail, dk_set_mode, dk_stop, dk_watch, dk_tick
 - `src/dev/ea_skin.c` (109 lines): ea_skin.c - : HARDWARE EDGE AA for skinned characters, a dev-only EXPERIMENT. TELEM builds only (telem
   ea_dd, ea_far, ea_sel, ea_key, ea_pre, ea_post
@@ -88,7 +88,7 @@
   prof_check, prof_hzero, prof_hcfg, prof_service
 - `src/dev/t0d.c` (663 lines): t0d.c - governor stage T0d measurements (docs/modules/culler.md).
   t0d_k, t0d_us, t0d_nat, t0d_hist, t0d_wait, t0d_sdhist, t0d_cut, t0d_ev, t0d_refresh_us, t0d_hrb, t0d_qsubmit, t0d_verdict, t0d_qframe, t0d_report, t0d_fence, t0d_landed, t0d_collect, t0d_close, t0d_isready, t0d_eof_lat, t0d_eof_arm, t0d_eof_check, t0d_oc, t0d_pt_b, t0d_pt_wb, t0d_pt_a, t0d_pt_gp, t0d_pt_pr, t0d_pt_fh, t0d_pt_obj, t0d_chunk, t0d_test, t0d_xf1, t0d_xform, t0d_spinland, t0d_clkbound, t0d_clear, t0d_snapshot, t0d_gframe, t0d_msp_begin ...
-- `src/dev/telem.c` (1581 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
+- `src/dev/telem.c` (1583 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
   tl_dev_alloc, tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_codepoke, tl_poll, tl_readable, tl_crc_upd, tl_up_flush, tl_up_reply, tl_upload, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_dir, tl_get, tl_rename, tl_unlink, tl_rename_over, tl_scene_copy, tl_scene, tl_pong, telem_dpc_cmd ...
 - `src/dev/trap163.c` (193 lines): Camera-cluster trap (FLIGHTREC: telem/study), armed by t163_on.
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick

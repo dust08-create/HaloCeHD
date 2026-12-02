@@ -812,7 +812,6 @@ hg_ini	hg_stop
 hg_ini	kx_export
 hg_planned	bg_end
 hg_sec	bg_tick
-hg_sec	dk_watch
 hg_sec	telem_hang_rec
 hg_stop	hg_cur
 hg_stop	hg_gate
@@ -3109,8 +3108,8 @@ telem_hang_rec	tl_kbc_rec
 telem_input	tl_copy
 telem_input	tl_input0
 telem_kbc	tl_kbc_rec
+telem_kbc_unhook	dk_stop
 telem_kexec	cold_boot_handler
-telem_kexec	dk_stop
 telem_kexec	fr_timer_stop
 telem_kexec	hg_stop
 telem_kexec	pt_idt_restore
