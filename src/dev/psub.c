@@ -10,7 +10,7 @@
  * effect on hardware (12-02, #268 a: mode 2 = mode 1 to 5 digits): that offset is not what carries the jump. psub_nj / psub_jv count and show it; psub_nc counts compensations. 3 (#280) the stock whole-tick call with only the mode 2 vz correction. Every other biped (AI) is always the stock call.
  * #280: the b30_battle hangs (276-d, 276-e, 276-g on t268epta; mode 2; tick 151 = the tick after the scripted jump at tick 150) were in D3D's NV2A DPC (stack of the 276-d record:
  * EIP 0x18A7AE in 0x18A7A0 q_d3d_service_pfifo under 0x18A930, irql 2) with PFIFO INTR = 0x10 (RUNOUT), which 0x18A7A0 never acknowledges: the DPC livelocks. What raises
- * RUNOUT is unknown, and mode 2 is not cleared: 3 hangs in the first 3 mode 2 runs, then 0 of 10 mode 2 runs later (4 earlier: 280-a splitj, 280-c, 280-d, plus the stockj run; 6 in 280-f), all 390 ticks, and 6 stock control runs in 280-f also clean; a loose bound, the early-session factor is still open.
+ * RUNOUT is unknown, and mode 2 is not cleared: 3 hangs in the first 3 mode 2 runs, then 0 of 9 mode 2 runs later (280-a splitj, 280-c, 280-d, plus 6 in 280-f), 1 clean mode 3 run (280-a stockj), and 6 clean stock control runs in 280-f; a loose bound, the early-session factor is still open.
  * Patches (VA, stock bytes -> new), 12 in all (D-arch-18: addresses only, nothing is assembled):
  *   CALL 0x4B9D0 @0x4CBA4 in 0x4C980  -> psub_call  (stdcall(handle, out[2]), ESI = the object)   psub_call_c times / splits it
  *   CALL 0x49600 @0x4C4AB (only caller) -> psub_phys (stdcall(ctx)): in a half step ctx velocity in (+0x2C..+0x34), control displacement
