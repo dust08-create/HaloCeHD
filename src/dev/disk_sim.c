@@ -97,7 +97,9 @@ static void ds_probe(void)
  * Control: ini disk_slow=0|1|2 (off / stock / measure; read by hang.c hg_ini (bg_key) at boot, carried out by dk_tick after the arm delay), the poke dk_req = mode + 1 (hw.py poke,
  *   like ds_req), PC command 19 val = mode (telem.c). Any request clears the statistics and the drive clock. The statistics are the structs dk_c
  *   (control: state, err, mode, qpc hz, start IRQL before / after, arm state, a stale hook seen at resolve) and dk_s (counters), dk_dev / dk_devn (calls per device object: Partition1, Partition0, ..),
- *   dk_log (the raw fields of the first DK_LOG requests: device, irp, stack location, its first dword, length, offset lo / hi, partition start).
+ *   dk_log (the raw fields of the first DK_LOG requests after a clear or after the poke dk_logn = 0, DK_LOGW words each: device, irp, stack location, its first dword, length, offset lo / hi,
+ *   partition start; #283: the arrival tick (low word), the IRP flags (+8), the stack location's FileObject slot (+0x18), the IRP's words at +0x44 .. +0x54 raw (the requesting thread is among them)).
+ *   The first 8 words are unchanged.
  * Unhook: dk_stop (asm telem_kexec, before the quick reboot that loads another xbe; the kernel and its driver objects survive that reboot) puts
  *   both pointers back, flushes the queue (a forward needs no delay once quit is set) and waits for the thread to end (its code is in the image
  *   the next xbe overwrites). dk_restore (telem_fatal_trap's ordinary-reboot branch: the PCI reset follows, which reloads the kernel) only puts
@@ -109,7 +111,8 @@ static void ds_probe(void)
 #include "disk_model.h"
 #define DK_Q    32u
 #define DK_NDEV 8u
-#define DK_LOG  12u
+#define DK_LOG  64u                      /* (#283: 64 rows of DK_LOGW words; the poke dk_logn = 0 starts a new window without clearing the counters) */
+#define DK_LOGW 16u
 typedef s32 (KS *dk_disp_t)(void *, void *);
 typedef s32 (KS *dk_thr_t)(void **, u32, u32, u32, u32 *, void *, void *, u32, u32, void *);
 typedef s32 (KS *dk_setev_t)(void *, s32, u32);
@@ -134,12 +137,13 @@ struct dk_stat {                        /* dk_s: counters, cleared by every mode
 };
 struct dk_ctl dk_c;
 struct dk_stat dk_s;
-u32 dk_dev[DK_NDEV], dk_devn[DK_NDEV][2], dk_log[DK_LOG][8], dk_logn, dk_req, dk_parts = 3u;
+u32 dk_dev[DK_NDEV], dk_devn[DK_NDEV][2], dk_log[DK_LOG][DK_LOGW], dk_logn, dk_req, dk_parts = 3u;
 static u32 dk_arm_t, dk_wd_last, dk_wd_n;
 struct dk_ent { void *dev, *irp; ds_u64 due, t0; };
 static struct dk_ent dk_q[DK_Q];
 static volatile u32 dk_qh, dk_qn, dk_quit;
 static volatile u32 dk_mode;
+static volatile u32 dk_gen;                                         /* #283: mode requests carried out (dkb_stale) */
 static void *volatile dk_cur;
 static struct dm_cfg dk_cfg;
 static struct dm_st dk_ms;
@@ -173,7 +177,8 @@ static s32 KS dk_wrap(void *dev, void *irp)
     off = *(ds_u64 *)(sl + 3) + ((u32)ext >= 0x80000000u ? *(ds_u64 *)(ext + 2) : 0);
     now = dk_qc();
     f = fr_lock();
-    if (dk_logn < DK_LOG) { u32 *r = dk_log[dk_logn++]; r[0] = (u32)dev; r[1] = (u32)irp; r[2] = (u32)sl; r[3] = sl[0]; r[4] = len; r[5] = sl[3]; r[6] = sl[4]; r[7] = (u32)ext >= 0x80000000u ? ext[2] : 0; }
+    if (dk_logn < DK_LOG) { u32 *r = dk_log[dk_logn++]; r[0] = (u32)dev; r[1] = (u32)irp; r[2] = (u32)sl; r[3] = sl[0]; r[4] = len; r[5] = sl[3]; r[6] = sl[4]; r[7] = (u32)ext >= 0x80000000u ? ext[2] : 0;
+        r[8] = (u32)now; r[9] = ((u32 *)irp)[2]; r[10] = sl[6]; r[11] = ((u32 *)irp)[0x11]; r[12] = ((u32 *)irp)[0x12]; r[13] = ((u32 *)irp)[0x13]; r[14] = ((u32 *)irp)[0x14]; r[15] = ((u32 *)irp)[0x15]; }
     for (i = 0; i < DK_NDEV && dk_dev[i] && dk_dev[i] != (u32)dev; i++) {}
     if (i < DK_NDEV) { dk_dev[i] = (u32)dev; dk_devn[i][wr]++; }
     seq = dk_ms.have && off == dk_ms.head;
@@ -350,14 +355,18 @@ static void dk_set_mode(u32 m)
     u32 f;
     if (m > 2u) return;
     if (m && !dk_install(m)) m = 0;
-    f = fr_lock(); dk_mode = 0; dk_clear(); dk_mode = m; dk_c.mode = m; dk_c.ver = 0x444B0002u; fr_unlock(f);
+    f = fr_lock(); dk_mode = 0; dk_clear(); dk_mode = m; dk_c.mode = m; dk_c.ver = 0x444B0002u; dk_gen++; fr_unlock(f);
     if (!m) dk_restore();
 }
+struct dkb_ctl { u32 ver, state, test, ops, err_raw, err_file, mode, rng_mib; };
+struct dkb_ctl dkb_c;                   /* (#274 bench, below; declared here for dk_stop) */
+static void dkb_end(u32 state);
 /* from the asm telem_kexec (before the quick reboot): hook out, queue flushed, thread ended */
 void dk_stop(void)
 {
     s32 to[2] = { -20000000, -1 }, dl[2] = { -50000, -1 };
     dk_mode = 0; dk_req = 0; hg_sec_hook = 0; dk_restore();
+    if (dkb_c.state == 1u && !((dk_irql_t)kx_export(103))()) dkb_end(3u);   /* #283 (#274 review low): a bench running at the reboot gives its handles back (the scratch file is deleted on close); the hook is already out, so the close is not delayed */
     if (!(dk_c.state & 4u) || (dk_c.state & 0x20u)) return;
     dk_quit = 1; dk_c.state |= 0x10u;
     /* above PASSIVE_LEVEL no wait is allowed (a KeWait there is what froze the box on 12-01), so we leave without waiting: dk_quit is set and the thread, once it runs, forwards the queue at once and ends. The caller (telem_kexec) runs at PASSIVE_LEVEL, so this is the unexpected path. */
@@ -390,19 +399,17 @@ void dk_watch(void)
  * status, model service time of the run's requests in us, applied delay in us, requests the hook saw during the test):
  *   0 seq read 256 KiB x 32 from 256 MiB   1 random read 4 KiB x 64 across dkb_rng MiB   2 the same sector 512 B x 64
  *   3 seq write 256 KiB x 64 (the 16 MiB fill)   4 seq write 4 KiB x 256   5 random write 4 KiB x 64 inside the 16 MiB
- * dkb_c = { ver, state (0 idle, 1 running, 2 done, 3 aborted), test, ops, err_raw, err_file, mode, rng_mib }. The PC side (tools/measure/dkb_report.py)
+ * dkb_c = { ver, state (0 idle, 1 running, 2 done, 3 aborted: no buffer, or a reboot took it, 4 aborted: the disk mode changed during the run (#283)), test, ops, err_raw, err_file, mode, rng_mib }. The PC side (tools/measure/dkb_report.py)
  * turns ticks into us per op and MB/s. The model columns (svc_us, added_us) are deltas of dk_s: requests of the game itself during the test are in them
  * too (the 5th word says how many requests the hook saw). */
 #define DKB_NT      6u
 #define DKB_SLICE   506250u                /* 150 ms of QPC ticks */
 #define DKB_FILE    0x1000000u             /* the scratch file: 16 MiB */
 #define DKB_BLK     0x40000u               /* the buffer: 256 KiB */
-struct dkb_ctl { u32 ver, state, test, ops, err_raw, err_file, mode, rng_mib; };
-struct dkb_ctl dkb_c;
 u32 dkb_req, dkb_rng = 5120u, dkb_r[DKB_NT][8];
 static void *dkb_raw, *dkb_f;
 static u8 *dkb_buf;
-static u32 dkb_seed, dkb_s0[3];
+static u32 dkb_seed, dkb_s0[3], dkb_gen0, dkb_mode0;
 static s32 dkb_open(const char *nm, void **h, u32 access, u32 share, u32 disp, u32 opts)
 {
     struct tl_astr a; struct tl_oattr oa; struct tl_iosb io; u32 k;
@@ -437,6 +444,7 @@ static void dkb_tick(void)
         dkb_open("\\??\\D:\\dkbench.tmp", &dkb_f, 0xC0110000u, 0, 5, 0x1028u);   /* read | write | DELETE | SYNCHRONIZE; FILE_OVERWRITE_IF; sync, unbuffered, delete on close */
         dkb_seed = 274u;
         dkb_s0[0] = dk_s.svc_us; dkb_s0[1] = dk_s.added_us; dkb_s0[2] = dk_s.n[0] + dk_s.n[1];
+        dkb_gen0 = dk_gen; dkb_mode0 = dk_mode;
         dkb_c.state = 1u;
     }
     ts = qc();
@@ -447,6 +455,7 @@ static void dkb_tick(void)
         ds_u64 off;
         struct tl_iosb io; s32 st;
         r = dkb_r[t];
+        if (dkb_stale(dkb_gen0, dk_gen, dkb_mode0, dk_mode)) { dkb_end(4u); return; }   /* #283: a mode request, a failure or the watchdog changed the mode: these figures would mix two */
         if (n >= ops[t]) {                                              /* the test is done: its model figures, then the next one */
             r[5] = dk_s.svc_us - dkb_s0[0]; r[6] = dk_s.added_us - dkb_s0[1]; r[7] = dk_s.n[0] + dk_s.n[1] - dkb_s0[2];
             if (++dkb_c.test >= DKB_NT) { dkb_end(2u); return; }
