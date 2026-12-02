@@ -66,7 +66,7 @@ static u32 ip_fhold;
 struct { u32 n, nodes, full, jump; } ip_st;   /* last render: objects blended, nodes, pool full, jumps */
 
 /* #303 (#218 B1): where ip_tick / ip_begin / ip_end spend their time, per stage. TELEM only (the I3_* macros are empty in the other flavours: 0 release bytes);
- * recorded one row per Present by src/dev/i303.c next to the #291 row (src/dev/s291.c, same s291_run window). A LAP closes the stage that just ran: its
+ * recorded one row per Present by src/dev/i303.c next to the #291 row (src/dev/s291.c, same recording window). A LAP closes the stage that just ran: its
  * calls, native TSC cycles and the P6 counters (PMC0 = L2_LINES_IN, programmed at boot; PMC1 = DCU_LINES_IN, set while armed) are added to the stage's
  * slot and the clock is read again (so the lap's own cost is in no stage). Stages, ip_tick (per slot of the 2048-slot header walk): TE slot empty (or past
  * the table), TB datum null / not blendable, TS ip_was_seen, TN ip_nodes, TR record + node copy; ip_begin: BP alpha and prologue, BC ip_cams, BS loop

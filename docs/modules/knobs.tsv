@@ -46,7 +46,6 @@ gpass_on	fixed	-	debug / telemetry / test poke (dev flavours)
 hyb_on	fixed	-	debug / telemetry / test poke (dev flavours)
 i3_chk	fixed	-	debug / telemetry / test poke (dev flavours)
 i3_en	fixed	-	debug / telemetry / test poke (dev flavours)
-ip_hdr_on	fixed	-	correctness-neutral A/B of the header type test in ip_tick (#303): same output on and off
 ip_lazy_n	fixed	-	unclassified: owner - interpolation lazy-frame count, changes CPU cost, LR_IP is not shed
 ip_low	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule); option or internal always-on
 ip_on	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule); option or internal always-on

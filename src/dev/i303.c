@@ -1,5 +1,5 @@
 /* i303.c - #303 (#218 B1): the stage split of ip_tick / ip_begin / ip_end, on hardware. TELEM builds only: #included by telem.c before s291.c, whose rows it rides on (same
- * s291_run window, same Present: s291_frame calls i303_row, s9_zero calls i303_zero). The laps are the I3_* macros in src/interp.c (empty without TELEM, which also
+ * recording window, same Present: the #291 frame close calls i303_row, its zeroing calls i303_zero). The laps are the I3_* macros in src/interp.c (empty without TELEM, which also
  * defines the stage enum and the i3_* arrays); this file is the row buffer and the PMC1 event.
  * Row (I3_REC words, 4 B each, at *i303_buf, one per s291 row): [0] Present counter, then i3_n[I3_N], i3_c[I3_N] (native TSC cycles), i3_m0[I3_N] (PMC0 = L2_LINES_IN),
  * i3_m1[I3_N] (PMC1 = DCU_LINES_IN, L1 data lines in; set to event 0x45 while s291 is armed, back to 0x60 BUS_REQ_OUTSTANDING when disarmed), then i3_x[I3X_N].

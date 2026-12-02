@@ -70,6 +70,7 @@
     "src/dev/camo.c",
     "src/dev/psub.c",
     "src/dev/s291.c",
+    "src/dev/i303.c",
     "src/dev/scall.c",
     "src/dev/disk_sim.c",
     "src/dev/disk_model.h",
