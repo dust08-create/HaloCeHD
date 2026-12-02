@@ -7,7 +7,7 @@
  * Modes (psub_on): 0 the stock call, timed; 1 the PLAYER's biped (obj +0x1C8 != -1) runs half step A then B back to back with the same
  * input; 2 as 1 with J' = J - g/4 applied to the vertical velocity of the launch tick (flag +0x424 bit 0 rises and vz > 0.02; bit 0 means AIRBORNE, not jump pending, so a ramp, stair-step or elevator launch can fire it too: one -0.00089 per launch, #276 measures that): per-tick Euler rises
  * J/2 less than the arc, half steps J/4 less, so the split rose J/4 higher (apex +2.6 %, #264). The first try, J' on the ctx +0x38 offset in A, had no
- * effect on hardware (12-02, #268 a: mode 2 = mode 1 to 5 digits): that offset is not what carries the jump. psub_nj / psub_jv count and show it; psub_nc counts compensations. Every other biped (AI) is always the stock call.
+ * effect on hardware (12-02, #268 a: mode 2 = mode 1 to 5 digits): that offset is not what carries the jump. psub_nj / psub_jv count and show it; psub_nc counts compensations. 3 (#280) the stock whole-tick call with only the mode 2 vz correction. Every other biped (AI) is always the stock call.
  * Patches (VA, stock bytes -> new), 12 in all (D-arch-18: addresses only, nothing is assembled):
  *   CALL 0x4B9D0 @0x4CBA4 in 0x4C980  -> psub_call  (stdcall(handle, out[2]), ESI = the object)   psub_call_c times / splits it
  *   CALL 0x49600 @0x4C4AB (only caller) -> psub_phys (stdcall(ctx)): in a half step ctx velocity in (+0x2C..+0x34), control displacement
@@ -119,6 +119,15 @@ static void ps_zero(void)
     psub_t0g = *(volatile u32 *)(*(volatile u32 *)PS_GTIME + 0xCu);
 }
 
+/* the mode 2 / 3 correction: on the take-off tick (flag +0x424 bit 0 rose, vz rising) J' = J - g/4 */
+static void ps_takeoff(u32 obj, u32 fl0)
+{
+    union { u32 u; float f; } g4; volatile float *vz = (volatile float *)(obj + 0x20u);
+    if ((fl0 & 1u) || !(*(volatile u32 *)(obj + 0x424u) & 1u)) return;
+    g4.u = 0x3A69A5C8u;
+    if (*vz > 0.02f) { *vz -= g4.f; psub_nc++; }
+}
+
 /* psub_call's body: the whole biped update of one object */
 __attribute__((used, noinline)) void psub_call_c(u32 h, u16 *out, u32 obj)
 {
@@ -126,6 +135,14 @@ __attribute__((used, noinline)) void psub_call_c(u32 h, u16 *out, u32 obj)
     if (psub_clr) ps_zero();
     if (*(volatile u32 *)(obj + 0x1C8u) == 0xFFFFFFFFu) cls = 2;
     else if (!psub_on) cls = 0;
+    else if (psub_on == 3) {                               /* #280: the stock whole-tick call plus the mode 2 correction (is the b30_battle hang the split or the vz change?) */
+        u32 fl0 = *(volatile u32 *)(obj + 0x424u);
+        t0 = ps_tsc();
+        PS_STOCK(h, out);
+        ps_takeoff(obj, fl0);
+        ps_done(1, ps_tsc() - t0, obj);
+        return;
+    }
     else {
         u32 tag = *(volatile u32 *)(*(volatile u32 *)PS_TAGS + ((u32)*(volatile u16 *)obj << 5) + 0x14u);
         u32 sv4cc = *(volatile u32 *)(tag + 0x4CCu);
@@ -143,11 +160,7 @@ __attribute__((used, noinline)) void psub_call_c(u32 h, u16 *out, u32 obj)
         PS_STOCK(h, out);
         if (*(volatile u8 *)(obj + 0x42Bu) != 0x3Cu) *(volatile u8 *)(obj + 0x42Bu) = s42b;
         psub_phase = 0;
-        if (psub_on == 2 && !(fl0 & 1u) && (*(volatile u32 *)(obj + 0x424u) & 1u)) {   /* take-off tick (flag bit 0 rose, rising): J' = J - g/4 */
-            union { u32 u; float f; } g4; volatile float *vz = (volatile float *)(obj + 0x20u);
-            g4.u = 0x3A69A5C8u;
-            if (*vz > 0.02f) { *vz -= g4.f; psub_nc++; }
-        }
+        if (psub_on == 2) ps_takeoff(obj, fl0);
         *(volatile u32 *)(tag + 0x4CCu) = sv4cc;           /* bit-exact stock again */
         psub_k_stick = 0x3C000000u; psub_k_g = 0x3B69A5C8u; psub_k_step = 0x3D5A740Eu; psub_k_fneg = 0xBD088889u; psub_k_fpos = 0x3D088889u;
         ps_done(1, ps_tsc() - t0, obj);
