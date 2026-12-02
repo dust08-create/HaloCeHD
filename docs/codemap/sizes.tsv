@@ -10,6 +10,8 @@ release	@tag			cmfd495fer
 release	@commit			fd495feee6915475b5446bf28ebcc098f89b540f	
 release	@tag			cmdd5daf8r	
 release	@commit			dd5daf8ae4777047838ceb618ca7eacde3e029b5	
+release	@tag			cm70e875er	
+release	@commit			70e875e32ff5cfc145d4a543fecbd44f799a89bb	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -3941,6 +3943,8 @@ playtest	@tag			cmfd495fep
 playtest	@commit			fd495feee6915475b5446bf28ebcc098f89b540f	
 playtest	@tag			cmdd5daf8p	
 playtest	@commit			dd5daf8ae4777047838ceb618ca7eacde3e029b5	
+playtest	@tag			cm70e875ep	
+playtest	@commit			70e875e32ff5cfc145d4a543fecbd44f799a89bb	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5078	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B5124	45	src/asm/10_core_hooks.asm	build
@@ -8214,8 +8218,8 @@ telem	@c		621552
 telem	@tag			cmfd495fe	
 telem	@commit			fd495feee6915475b5446bf28ebcc098f89b540f	
 telem	@c		626704		
-telem	@tag			cmdd5daf8	
-telem	@commit			dd5daf8ae4777047838ceb618ca7eacde3e029b5	
+telem	@tag			cm70e875e	
+telem	@commit			70e875e32ff5cfc145d4a543fecbd44f799a89bb	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -11099,7 +11103,7 @@ telem	hy_herode.constprop.0	0x003DE410	112	src/dev/occ_hyb.c	culler
 telem	hy_row	0x003DE480	323	src/dev/occ_hyb.c	culler
 telem	se_vote.constprop.0	0x003DE5C3	701	src/seam.c	geaa
 telem	nm_bucket.constprop.0	0x003DE880	279	src/dev/telem.c	dev
-telem	dm_svc.constprop.0	0x003DE997	189	src/dev/disk_model.h	unattributed
+telem	dm_svc.constprop.0	0x003DE997	189	src/dev/disk_model.h	dev
 telem	dk_wrap	0x003DEA54	919	src/dev/disk_sim.c	dev
 telem	dk_set_mode.part.0	0x003DEDEB	1069	src/dev/disk_sim.c	dev
 telem	dk_tick	0x003DF218	169	src/dev/disk_sim.c	dev
@@ -13520,8 +13524,8 @@ study	@c		621552
 study	@tag			cmfd495fes	
 study	@commit			fd495feee6915475b5446bf28ebcc098f89b540f	
 study	@c		626704		
-study	@tag			cmdd5daf8s	
-study	@commit			dd5daf8ae4777047838ceb618ca7eacde3e029b5	
+study	@tag			cm70e875es	
+study	@commit			70e875e32ff5cfc145d4a543fecbd44f799a89bb	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -16527,7 +16531,7 @@ study	hy_herode.constprop.0	0x003DFF10	112	src/dev/occ_hyb.c	culler
 study	hy_row	0x003DFF80	323	src/dev/occ_hyb.c	culler
 study	se_vote.constprop.0	0x003E00C3	701	src/seam.c	geaa
 study	nm_bucket.constprop.0	0x003E0380	279	src/dev/telem.c	dev
-study	dm_svc.constprop.0	0x003E0497	189	src/dev/disk_model.h	unattributed
+study	dm_svc.constprop.0	0x003E0497	189	src/dev/disk_model.h	dev
 study	dk_wrap	0x003E0554	919	src/dev/disk_sim.c	dev
 study	dk_set_mode.part.0	0x003E08EB	1069	src/dev/disk_sim.c	dev
 study	dk_tick	0x003E0D18	169	src/dev/disk_sim.c	dev
@@ -18948,8 +18952,8 @@ ptagent	@c		580336
 ptagent	@tag			cmfd495fepta	
 ptagent	@commit			fd495feee6915475b5446bf28ebcc098f89b540f	
 ptagent	@c		585136		
-ptagent	@tag			cmdd5daf8pta	
-ptagent	@commit			dd5daf8ae4777047838ceb618ca7eacde3e029b5	
+ptagent	@tag			cm70e875epta	
+ptagent	@commit			70e875e32ff5cfc145d4a543fecbd44f799a89bb	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B507D	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5129	45	src/asm/10_core_hooks.asm	build
@@ -22044,7 +22048,7 @@ ptagent	se_dptr.constprop.0	0x003DF163	45	src/seam.c	geaa
 ptagent	se_dsize.constprop.0	0x003DF190	135	src/seam.c	geaa
 ptagent	se_vote.constprop.0	0x003DF217	697	src/seam.c	geaa
 ptagent	nm_bucket.constprop.0	0x003DF4D0	279	src/dev/telem.c	dev
-ptagent	dm_svc.constprop.0	0x003DF5E7	189	src/dev/disk_model.h	unattributed
+ptagent	dm_svc.constprop.0	0x003DF5E7	189	src/dev/disk_model.h	dev
 ptagent	dk_wrap	0x003DF6A4	919	src/dev/disk_sim.c	dev
 ptagent	dk_set_mode.part.0	0x003DFA3B	1069	src/dev/disk_sim.c	dev
 ptagent	dk_tick	0x003DFE68	169	src/dev/disk_sim.c	dev
