@@ -80,8 +80,8 @@
   gpass_run
 - `src/dev/hang.c` (249 lines): Included by playtest, ptagent, telem and study builds.
   bg_tick, bg_key, bg_eq, bg_fb, bg_write, bg_launch, hg_gate, hg_set, hg_cur, hg_arm, hg_boot, hg_ini, hg_tick, bg_end, hg_planned, hg_crashed, hg_sec, hg_stop
-- `src/dev/hl315.c` (166 lines): hl315.c - #315: hot-loop profile of the culler and the GEAA passes on hardware (D-proc-108). FLIGHTREC builds only (telem / study): #included by telem.c; every site
-  hl_tsc, hl_rdpmc, hl_push, hl_pop, hl_prog, hl_zero, hl_wla, hl_selftest, hl_calibrate, hl_service, hl_add64, hl_frame
+- `src/dev/hl315.c` (177 lines): hl315.c - #315: hot-loop profile of the culler and the GEAA passes on hardware (D-proc-108). FLIGHTREC builds only (telem / study): #included by telem.c; every site
+  hl_tsc, hl_rdpmc, hl_push, hl_pop, hl_prog, hl_zero, hl_flush, hl_wla, hl_selftest, hl_calibrate, hl_service, hl_add64, hl_frame
 - `src/dev/i303.c` (29 lines): i303.c - #303 (#218 B1): the stage split of ip_tick / ip_begin / ip_end, on hardware. TELEM builds only: #included by telem.c before s291.c, whose rows it rides on (same
   i303_zero, i303_pmc1, i303_row
 - `src/dev/mem64.c` (388 lines): stock <span title="67108864 bytes">64 MB</span> memory simulation on the <span title="134217728 bytes">128 MB</span> dev console (FLIGHTREC builds only = telem / study; release, playtest and
@@ -168,8 +168,8 @@
 
 - `src/halo720.asm` (65 lines): HALO 720  -  Halo: Combat Evolved (Xbox, NTSC 1.0) HD / mod-menu XBE
 
-- `src/helpers.h` (237 lines): Shared helpers for the single C translation unit built from occ.c.
-  rdtsc32, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo, hl_leave, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
+- `src/helpers.h` (253 lines): Shared helpers for the single C translation unit built from occ.c.
+  rdtsc32, hl_leave, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
 - `src/occ.c` (359 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
@@ -260,7 +260,7 @@
   check, stub, mut_hook, _host_tsc, call, surf, res, nblock, ptab, GPU, clear_binding, walk, which, select, stencil_mode, rs_set, tss_set, vp_set, vsc_set, view_set, psdef, nofc, snapshot, setup_surfaces, halo_state, gpass_pass, mod_pass, verify, run_all, xstub, fmt_code, hdr, dec_size, _rng, vsfix_hook, verify_vs, _ic, run_site, cost_ceiling
 - `tests/emu_hang.py` (536 lines): !/usr/bin/env python3
   check, Boot, dispatch_loop, mark_crash, flag_writes, kx_run, st, recx
-- `tests/emu_hl315.py` (118 lines): !/usr/bin/env python3
+- `tests/emu_hl315.py` (129 lines): !/usr/bin/env python3
   check, rd, wr, span, now, intr, alloc, tick, push, pop
 - `tests/emu_hyb.py` (559 lines): !/usr/bin/env python3
   _ic, halo_cur, wb, sv, gv, st, st_clear, hp, kalloc, kick_stub, entry_va, land, put_vb, quad, mk_ranges, cam_write, frustum, norm, camera, window_cam, cpu_window, end_frame, desc0, q16, wordwalk, NV, raster_draws, run_clears, check_absent_push, halo_state, frame_prev, compare, sel_frame, gmove, hk_e, rw_stub, walk_stub

@@ -4386,3 +4386,4 @@ function:tests/emu_hl315.py:span	function	Address range of a function from the s
 function:tests/emu_hl315.py:tick	function	Runs telem_net_tick once (one Present).	tick: helper of emu_hl315.py.
 function:tests/emu_hl315.py:wr	function	Writes a build symbol as a 32-bit word.	wr: helper of emu_hl315.py.
 function:tests/emu_prof.py:chist	function	Reads the fine cave histogram from emulated memory.	chist: helper of emu_prof.py.
+function:src/dev/hl315.c:hl_flush	function	Books the time since the last switch to the open region without closing it (the row close inside the Present hook).	hl_flush: charges the delta to the region on top (hl_c / hl_p0 / hl_p1 / hl_acc), re-reads the baseline; used by hl_frame and the first-frame drop.

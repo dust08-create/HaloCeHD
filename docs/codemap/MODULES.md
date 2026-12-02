@@ -1434,10 +1434,10 @@ hl315.c - #315: hot-loop profile of the culler and the GEAA passes on hardware (
 
 - Exports / asm entry labels (source candidates): `hl_pop`, `hl_push`
 - Exported data (source candidates): `hl_bad`, `hl_buf`, `hl_calv`, `hl_calw`, `hl_cmd`, `hl_gate`, `hl_gc`, `hl_gmask`, `hl_gs`, `hl_lcs`, `hl_nf`, `hl_on`, `hl_ovf`, `hl_pair`, `hl_rs`, `hl_run`, `hl_state`
-- Calls modules: none observed
+- Calls modules: `src/helpers.h`
 - Called by modules: `src/dev/telem.c`, `src/helpers.h`
-- Reads (candidate): `hl_a`, `hl_acc`, `hl_b`, `hl_bad`, `hl_buf`, `hl_c`, `hl_cmd`, `hl_dep`, `hl_ev`, `hl_first`, `hl_gc`, `hl_gs`, `hl_last`, `hl_lcs`, `hl_leaf`, `hl_n`, `hl_nf`, `hl_ovf`, `hl_p0`, `hl_p1`, `hl_pair`, `hl_rs`, `hl_run`, `hl_state`, `hl_stk`, `hl_t`, `i`, `k`, `telem_presents`
-- Writes (candidate, includes pointer arguments): `hl_a`, `hl_acc`, `hl_b`, `hl_bad`, `hl_buf`, `hl_c`, `hl_calv`, `hl_calw`, `hl_cmd`, `hl_dep`, `hl_first`, `hl_gate`, `hl_gc`, `hl_gs`, `hl_last`, `hl_lcs`, `hl_leaf`, `hl_n`, `hl_nf`, `hl_on`, `hl_ovf`, `hl_p0`, `hl_p1`, `hl_pair`, `hl_rs`, `hl_run`, `hl_state`, `hl_stk`, `hl_t`, `i`, `k`
+- Reads (candidate): `hl_a`, `hl_acc`, `hl_b`, `hl_bad`, `hl_buf`, `hl_c`, `hl_cmd`, `hl_dep`, `hl_ev`, `hl_first`, `hl_gc`, `hl_gs`, `hl_last`, `hl_lcs`, `hl_leaf`, `hl_n`, `hl_nf`, `hl_ovf`, `hl_p0`, `hl_p1`, `hl_pair`, `hl_rs`, `hl_run`, `hl_state`, `hl_stk`, `hl_t`, `i`, `k`, `seam_pmc`, `telem_presents`
+- Writes (candidate, includes pointer arguments): `hl_a`, `hl_acc`, `hl_b`, `hl_bad`, `hl_buf`, `hl_c`, `hl_calv`, `hl_calw`, `hl_cmd`, `hl_dep`, `hl_first`, `hl_gate`, `hl_gc`, `hl_gs`, `hl_last`, `hl_lcs`, `hl_leaf`, `hl_n`, `hl_nf`, `hl_on`, `hl_ovf`, `hl_p0`, `hl_p1`, `hl_pair`, `hl_rs`, `hl_run`, `hl_state`, `hl_stk`, `hl_t`, `i`, `k`, `seam_pmc`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
@@ -1450,6 +1450,7 @@ flowchart LR
   n1["src/dev/telem.c"]
   n1 --> n0
   n2["src/helpers.h"]
+  n0 --> n2
   n2 --> n0
 ```
 

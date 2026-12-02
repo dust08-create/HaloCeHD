@@ -490,15 +490,16 @@ hg_stop	func	src/dev/hang.c	240	Only if the gate still is hg_isr (the profiler's
 hl_tsc	func	src/dev/hl315.c	43	"(the ""memory"" clobbers keep the compiler from moving the reads across the calls and stores they bracket)"
 hl_rdpmc	func	src/dev/hl315.c	44	-
 hl_push	func	src/dev/hl315.c	45	-
-hl_pop	func	src/dev/hl315.c	54	-
-hl_prog	func	src/dev/hl315.c	63	-
-hl_zero	func	src/dev/hl315.c	68	-
-hl_wla	func	src/dev/hl315.c	76	-
-hl_selftest	func	src/dev/hl315.c	87	-
-hl_calibrate	func	src/dev/hl315.c	104	-
-hl_service	func	src/dev/hl315.c	117	-
-hl_add64	func	src/dev/hl315.c	130	-
-hl_frame	func	src/dev/hl315.c	132	once per Present, after the service: start / stop / close the row of the frame that just ended and rotate the event pair
+hl_pop	func	src/dev/hl315.c	55	-
+hl_prog	func	src/dev/hl315.c	65	-
+hl_zero	func	src/dev/hl315.c	70	-
+hl_flush	func	src/dev/hl315.c	77	-
+hl_wla	func	src/dev/hl315.c	84	-
+hl_selftest	func	src/dev/hl315.c	95	-
+hl_calibrate	func	src/dev/hl315.c	112	-
+hl_service	func	src/dev/hl315.c	125	-
+hl_add64	func	src/dev/hl315.c	140	-
+hl_frame	func	src/dev/hl315.c	142	once per Present, after the service: start / stop / close the row of the frame that just ended and rotate the event pair
 i303_zero	func	src/dev/i303.c	11	-
 i303_pmc1	func	src/dev/i303.c	17	-
 i303_row	func	src/dev/i303.c	21	-
@@ -992,26 +993,26 @@ scis_reset	func	src/hal/scis.c	47	-
 scis_query	func	src/hal/scis.c	59	-
 scis_verify	func	src/hal/scis.c	80	-
 rdtsc32	func	src/helpers.h	6	-
-fr_lock	func	src/helpers.h	16	-
-fr_unlock	func	src/helpers.h	17	-
-dev_begin	func	src/helpers.h	30	-
-dev_end	func	src/helpers.h	36	-
-dev_clock	func	src/helpers.h	52	GPU waits and cpu_slow burns remain in the section that incurred them.
-dev_frame	func	src/helpers.h	60	intentional). The burn points already subtract the booked waits.
-dev_cond_end	func	src/helpers.h	72	-
-gpu_wait_clock	func	src/helpers.h	94	-
-rt_tsc	func	src/helpers.h	99	-
-s291_leave	func	src/helpers.h	123	-
-s291_pc	func	src/helpers.h	134	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
-s291_memo	func	src/helpers.h	138	-
-hl_leave	func	src/helpers.h	183	-
-sse_sqrt	func	src/helpers.h	195	-
-occ_node_r	func	src/helpers.h	205	d < 1e-6 gives 0 (the old Newton start), NaN stays NaN (its compare is false at the caller). Host test: tests/host/test_occ_sqrt.py compiles this header.
-sse_rsqrt	func	src/helpers.h	212	inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites.
-fbits	func	src/helpers.h	219	-
-kx_export	func	src/helpers.h	224	-
-kx_has	func	src/helpers.h	230	-
-str_cat	func	src/helpers.h	231	-
+hl_leave	func	src/helpers.h	32	-
+fr_lock	func	src/helpers.h	47	-
+fr_unlock	func	src/helpers.h	48	-
+dev_begin	func	src/helpers.h	65	-
+dev_end	func	src/helpers.h	77	-
+dev_clock	func	src/helpers.h	96	GPU waits and cpu_slow burns remain in the section that incurred them.
+dev_frame	func	src/helpers.h	104	intentional). The burn points already subtract the booked waits.
+dev_cond_end	func	src/helpers.h	116	-
+gpu_wait_clock	func	src/helpers.h	138	-
+rt_tsc	func	src/helpers.h	143	-
+s291_leave	func	src/helpers.h	167	-
+s291_pc	func	src/helpers.h	178	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
+s291_memo	func	src/helpers.h	182	-
+sse_sqrt	func	src/helpers.h	211	-
+occ_node_r	func	src/helpers.h	221	d < 1e-6 gives 0 (the old Newton start), NaN stays NaN (its compare is false at the caller). Host test: tests/host/test_occ_sqrt.py compiles this header.
+sse_rsqrt	func	src/helpers.h	228	inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites.
+fbits	func	src/helpers.h	235	-
+kx_export	func	src/helpers.h	240	-
+kx_has	func	src/helpers.h	246	-
+str_cat	func	src/helpers.h	247	-
 i3_pmc	func	src/interp.c	81	-
 i3_tsc	func	src/interp.c	82	-
 i3_mark	func	src/interp.c	83	-
