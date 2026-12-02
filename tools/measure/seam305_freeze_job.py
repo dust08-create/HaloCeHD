@@ -20,7 +20,7 @@ def A(sym): return hw._resolve(sym)[0]
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--build', default=''); ap.add_argument('--map', default='a10'); ap.add_argument('--hold-tick', type=int, default=230); ap.add_argument('--tag', default='305p')
+    ap.add_argument('--build', default=''); ap.add_argument('--map', default='a10'); ap.add_argument('--hold-tick', type=int, default=230); ap.add_argument('--scene', default=''); ap.add_argument('--tag', default='305p')
     a = ap.parse_args()
     out_dir = os.path.join(hw.data_dir(), 'telemetry', '305', '%s_%s' % (a.tag, time.strftime('%Y%m%d-%H%M%S'))); os.makedirs(out_dir, exist_ok=True)
     tok = hw.acquire('pm', task='305 geaa freeze', ttl=900); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
@@ -32,7 +32,9 @@ def main():
         sa, son = A('seam_st'), A('g_seam_on'); occ = A('occ_last')
         try: hw.press('START', 6, 30)
         except Exception as e: log('press START failed', repr(e))
-        top['load'] = hw.to_game(a.map, via='pc', fresh=True)
+        if a.scene:                                                   # a saved gameplay scene (agent/hw_scenes.json: map, difficulty, pose), camera still after the load
+            top['load'] = hw.scene_prepare(a.scene, via='pc'); a.hold_tick = 0; time.sleep(4.0)
+        else: top['load'] = hw.to_game(a.map, via='pc', fresh=True)
         for sym in ('set_fps_sp', 'set_fps'): hw.poke(sym, '01')
         gt = hw._u32(0x2F8CA0)
         def snap():
