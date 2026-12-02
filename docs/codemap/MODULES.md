@@ -1236,11 +1236,11 @@ flowchart LR
 disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
 
 - Exports / asm entry labels (source candidates): `dk_stop`, `dk_watch`
-- Exported data (source candidates): `dk_c`, `dk_dev`, `dk_devn`, `dk_log`, `dk_logn`, `dk_parts`, `dk_req`, `dk_s`, `ds_done`, `ds_drv`, `ds_dv`, `ds_r`, `ds_req`, `ds_same`, `ds_tdelta`, `ds_tfreq`, `ds_ty`
+- Exported data (source candidates): `dk_c`, `dk_dev`, `dk_devn`, `dk_log`, `dk_logn`, `dk_parts`, `dk_req`, `dk_s`, `dkb_c`, `dkb_r`, `dkb_req`, `dkb_rng`, `ds_done`, `ds_drv`, `ds_dv`, `ds_r`, `ds_req`, `ds_same`, `ds_tdelta`, `ds_tfreq`, `ds_ty`
 - Calls modules: `src/dev/disk_model.h`, `src/dev/telem.c`, `src/helpers.h`
 - Called by modules: `src/dev/telem.c`
-- Reads (candidate): `dk_arm_t`, `dk_c`, `dk_cfg`, `dk_dev`, `dk_devn`, `dk_done`, `dk_drv`, `dk_ev`, `dk_log`, `dk_logn`, `dk_mode`, `dk_ms`, `dk_orig`, `dk_parts`, `dk_q`, `dk_qc`, `dk_qh`, `dk_qn`, `dk_quit`, `dk_req`, `dk_s`, `dk_setev`, `dk_tm`, `dk_wd_last`, `dk_wd_n`, `ds_done`, `ds_nm`, `ds_r`, `ds_tmr`, `h`, `have`, `hg_disk_slow`, `i`, `k`, `pbc_mapgen`, `seq`, `struct`, `telem_presents`
-- Writes (candidate, includes pointer arguments): `dk_arm_t`, `dk_c`, `dk_cfg`, `dk_dev`, `dk_devn`, `dk_done`, `dk_drv`, `dk_ev`, `dk_logn`, `dk_mode`, `dk_ms`, `dk_orig`, `dk_q`, `dk_qc`, `dk_qh`, `dk_qn`, `dk_quit`, `dk_req`, `dk_s`, `dk_setev`, `dk_tm`, `dk_wd_last`, `dk_wd_n`, `ds_done`, `ds_drv`, `ds_dv`, `ds_r`, `ds_req`, `ds_same`, `ds_tdelta`, `ds_tfreq`, `ds_tmr`, `ds_ty`, `h`, `have`, `hg_disk_slow`, `i`, `k`, `seq`, `telem_presents`
+- Reads (candidate): `dk_arm_t`, `dk_c`, `dk_cfg`, `dk_dev`, `dk_devn`, `dk_done`, `dk_drv`, `dk_ev`, `dk_log`, `dk_logn`, `dk_mode`, `dk_ms`, `dk_orig`, `dk_parts`, `dk_q`, `dk_qc`, `dk_qh`, `dk_qn`, `dk_quit`, `dk_req`, `dk_s`, `dk_setev`, `dk_tm`, `dk_wd_last`, `dk_wd_n`, `dkb_buf`, `dkb_c`, `dkb_f`, `dkb_r`, `dkb_raw`, `dkb_req`, `dkb_rng`, `dkb_s0`, `dkb_seed`, `ds_done`, `ds_nm`, `ds_r`, `ds_tmr`, `h`, `have`, `hg_disk_slow`, `i`, `k`, `ops`, `pbc_mapgen`, `seq`, `struct`, `telem_presents`
+- Writes (candidate, includes pointer arguments): `dk_arm_t`, `dk_c`, `dk_cfg`, `dk_dev`, `dk_devn`, `dk_done`, `dk_drv`, `dk_ev`, `dk_logn`, `dk_mode`, `dk_ms`, `dk_orig`, `dk_q`, `dk_qc`, `dk_qh`, `dk_qn`, `dk_quit`, `dk_req`, `dk_s`, `dk_setev`, `dk_tm`, `dk_wd_last`, `dk_wd_n`, `dkb_buf`, `dkb_c`, `dkb_f`, `dkb_r`, `dkb_raw`, `dkb_req`, `dkb_s0`, `dkb_seed`, `ds_done`, `ds_drv`, `ds_dv`, `ds_nm`, `ds_r`, `ds_req`, `ds_same`, `ds_tdelta`, `ds_tfreq`, `ds_tmr`, `ds_ty`, `h`, `have`, `hg_disk_slow`, `i`, `k`, `ops`, `seq`, `telem_presents`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed

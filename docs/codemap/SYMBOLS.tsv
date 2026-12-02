@@ -413,15 +413,18 @@ dk_clear	func	src/dev/disk_sim.c	153	-
 dk_wrap	func	src/dev/disk_sim.c	161	-
 dk_wait	func	src/dev/disk_sim.c	206	thread ends and the hook is taken out (dk_fail). Hardening after the 12-01 hard lock (#258, #261): no priority raise, PASSIVE start.
 dk_sys	func	src/dev/disk_sim.c	213	-
-dk_wr2	func	src/dev/disk_sim.c	262	The driver objects sit in the kernel image's read-only pages (hardware 12-02: a plain store to MajorFunction[READ] at 0x80012564 faulted, bugcheck 0xA, CR2 = th
-dk_resolve	func	src/dev/disk_sim.c	272	-
-dk_install	func	src/dev/disk_sim.c	300	parts: bit 0 the dispatch swap, bit 1 the forwarder thread (hardware stages: 1 = hook only, 2 = thread only, 3 = both; stock mode needs both)
-dk_restore	func	src/dev/disk_sim.c	335	the two pointers back (data stores, any context)
-dk_fail	func	src/dev/disk_sim.c	344	-
-dk_set_mode	func	src/dev/disk_sim.c	345	-
-dk_stop	func	src/dev/disk_sim.c	354	from the asm telem_kexec (before the quick reboot): hook out, queue flushed, thread ended
-dk_watch	func	src/dev/disk_sim.c	371	-
-dk_tick	func	src/dev/disk_sim.c	383	-
+dk_wr2	func	src/dev/disk_sim.c	265	The driver objects sit in the kernel image's read-only pages (hardware 12-02: a plain store to MajorFunction[READ] at 0x80012564 faulted, bugcheck 0xA, CR2 = th
+dk_resolve	func	src/dev/disk_sim.c	275	-
+dk_install	func	src/dev/disk_sim.c	303	parts: bit 0 the dispatch swap, bit 1 the forwarder thread (hardware stages: 1 = hook only, 2 = thread only, 3 = both; stock mode needs both)
+dk_restore	func	src/dev/disk_sim.c	338	the two pointers back (data stores, any context)
+dk_fail	func	src/dev/disk_sim.c	347	-
+dk_set_mode	func	src/dev/disk_sim.c	348	-
+dk_stop	func	src/dev/disk_sim.c	357	from the asm telem_kexec (before the quick reboot): hook out, queue flushed, thread ended
+dk_watch	func	src/dev/disk_sim.c	374	-
+dkb_open	func	src/dev/disk_sim.c	406	-
+dkb_end	func	src/dev/disk_sim.c	414	-
+dkb_tick	func	src/dev/disk_sim.c	420	-
+dk_tick	func	src/dev/disk_sim.c	477	-
 ea_dd	func	src/dev/ea_skin.c	43	the object sphere (ctx +0xAC) of a biped's own part: squared distance to the camera, else -1
 ea_far	func	src/dev/ea_skin.c	54	-
 ea_sel	func	src/dev/ea_skin.c	57	occ_scen_part (part_wrap's capture path, before the GEAA record): 1 = wrap this part; 2 = also skip its GEAA record
