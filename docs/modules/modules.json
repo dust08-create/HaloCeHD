@@ -77,7 +77,8 @@
     "src/asm/60_debug_tools.asm",
     "src/asm/61_stats.asm",
     "src/dev/62_telem.asm",
-    "src/dev/63_tick_study.asm"
+    "src/dev/63_tick_study.asm",
+    "src/dev/65_psub.asm"
   ],
   "playtest": [
     "src/playtest/playtest.c",

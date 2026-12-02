@@ -1,12 +1,12 @@
 build	symbol	start	bytes	file	module
-meta	source_sha256			5f3b34864b3c035203ac77cd5ecde8547b9412503854266244fa413c5fa86a7d	
+meta	source_sha256			93d6dc4f2fc7ed6fc23cbc43a22677c00449a1279481ed87ad48d088c2b6343a	
 release	@used		447392		
 release	@capacity		450560		
 release	@asm		96444		
 release	@offset		96512		
 release	@c		350880		
-release	@tag			cm977baf7r	
-release	@commit			977baf756b796703aa21148937c4fdca8a2155dd	
+release	@tag			cm67ccf62r	
+release	@commit			67ccf62c617611a4667e41145da3f87bda06beb1	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -3936,8 +3936,8 @@ playtest	@capacity		487424
 playtest	@asm		103612		
 playtest	@offset		106496		
 playtest	@c		378432		
-playtest	@tag			cm977baf7p	
-playtest	@commit			977baf756b796703aa21148937c4fdca8a2155dd	
+playtest	@tag			cm67ccf62p	
+playtest	@commit			67ccf62c617611a4667e41145da3f87bda06beb1	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5078	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B5124	45	src/asm/10_core_hooks.asm	build
@@ -8202,11 +8202,11 @@ playtest	cR	0x0042B5EC	20	src/occ.c	culler
 playtest	shd_S	0x0042B600	64	src/features/shadows.c	shadows
 telem	@used		740336		
 telem	@capacity		741376		
-telem	@asm		117048		
+telem	@asm		117124		
 telem	@offset		118784		
 telem	@c		621552		
-telem	@tag			cm977baf7	
-telem	@commit			977baf756b796703aa21148937c4fdca8a2155dd	
+telem	@tag			cm67ccf62	
+telem	@commit			67ccf62c617611a4667e41145da3f87bda06beb1	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -10643,205 +10643,207 @@ telem	psub_call.player	0x003D080C	19	src/dev/65_psub.asm	unattributed
 telem	psub_call.stock	0x003D081F	30	src/dev/65_psub.asm	unattributed
 telem	psub_call.split	0x003D083D	205	src/dev/65_psub.asm	unattributed
 telem	psub_call.k42b	0x003D090A	84	src/dev/65_psub.asm	unattributed
-telem	psub_done	0x003D095E	61	src/dev/65_psub.asm	unattributed
-telem	psub_done.b	0x003D099B	72	src/dev/65_psub.asm	unattributed
-telem	psub_done.x	0x003D09E3	1	src/dev/65_psub.asm	unattributed
-telem	psub_init	0x003D09E4	32	src/dev/65_psub.asm	unattributed
-telem	psub_init.no	0x003D0A04	2	src/dev/65_psub.asm	unattributed
-telem	psub_phys	0x003D0A06	14	src/dev/65_psub.asm	unattributed
-telem	psub_phys.go	0x003D0A14	118	src/dev/65_psub.asm	unattributed
-telem	psub_phys.jA	0x003D0A8A	12	src/dev/65_psub.asm	unattributed
-telem	psub_phys.call	0x003D0A96	69	src/dev/65_psub.asm	unattributed
-telem	psub_cnt1	0x003D0ADB	12	src/dev/65_psub.asm	unattributed
-telem	psub_cnt1.r	0x003D0AE7	5	src/dev/65_psub.asm	unattributed
-telem	psub_cnt2	0x003D0AEC	12	src/dev/65_psub.asm	unattributed
-telem	psub_cnt2.r	0x003D0AF8	5	src/dev/65_psub.asm	unattributed
-telem	psub_anim	0x003D0AFD	12	src/dev/65_psub.asm	unattributed
-telem	psub_anim.r	0x003D0B09	7	src/dev/65_psub.asm	unattributed
-telem	psub_on	0x003D0B10	1	src/dev/65_psub.asm	unattributed
-telem	psub_phase	0x003D0B11	1	src/dev/65_psub.asm	unattributed
-telem	psub_s42b	0x003D0B12	2	src/dev/65_psub.asm	unattributed
-telem	psub_o0	0x003D0B14	4	src/dev/65_psub.asm	unattributed
-telem	psub_half	0x003D0B18	4	src/dev/65_psub.asm	unattributed
-telem	psub_quarter	0x003D0B1C	4	src/dev/65_psub.asm	unattributed
-telem	psub_k_stick	0x003D0B20	4	src/dev/65_psub.asm	unattributed
-telem	psub_k_g	0x003D0B24	4	src/dev/65_psub.asm	unattributed
-telem	psub_k_step	0x003D0B28	4	src/dev/65_psub.asm	unattributed
-telem	psub_k_fneg	0x003D0B2C	4	src/dev/65_psub.asm	unattributed
-telem	psub_k_fpos	0x003D0B30	4	src/dev/65_psub.asm	unattributed
-telem	psub_t0	0x003D0B34	4	src/dev/65_psub.asm	unattributed
-telem	psub_cls	0x003D0B38	4	src/dev/65_psub.asm	unattributed
-telem	psub_tag	0x003D0B3C	4	src/dev/65_psub.asm	unattributed
-telem	psub_sv4cc	0x003D0B40	4	src/dev/65_psub.asm	unattributed
-telem	psub_tn	0x003D0B44	4	src/dev/65_psub.asm	unattributed
-telem	psub_cnt	0x003D0B48	12	src/dev/65_psub.asm	unattributed
-telem	psub_sum	0x003D0B54	24	src/dev/65_psub.asm	unattributed
-telem	psub_buf	0x003D0B6C	4	src/dev/65_psub.asm	unattributed
-telem	crash_init	0x003D0B70	43	src/asm/70_crash.asm	crash
-telem	kexport	0x003D0B9B	37		unattributed
-telem	kexport.x	0x003D0BC0	4		unattributed
-telem	bc_add	0x003D0BC4	68	src/asm/70_crash.asm	crash
-telem	bc_add.x	0x003D0C08	2	src/asm/70_crash.asm	crash
-telem	crash_filter	0x003D0C0A	102	src/asm/70_crash.asm	crash
-telem	crash_filter.nsk	0x003D0C70	133	src/asm/70_crash.asm	crash
-telem	crash_filter.game	0x003D0CF5	10	src/asm/70_crash.asm	crash
-telem	crash_filter.regs	0x003D0CFF	5	src/asm/70_crash.asm	crash
-telem	crash_filter.r	0x003D0D04	218	src/asm/70_crash.asm	crash
-telem	crash_filter.nopc	0x003D0DDE	1	src/asm/70_crash.asm	crash
-telem	crash_filter.wr	0x003D0DDF	15	src/asm/70_crash.asm	crash
-telem	crash_filter.rl	0x003D0DEE	33	src/asm/70_crash.asm	crash
-telem	crash_filter.norl	0x003D0E0F	1	src/asm/70_crash.asm	crash
-telem	crash_filter.x	0x003D0E10	24	src/asm/70_crash.asm	crash
-telem	dump_dwords	0x003D0E28	3	src/asm/70_crash.asm	crash
-telem	dump_dwords.l	0x003D0E2B	27	src/asm/70_crash.asm	crash
-telem	dump_dwords.nol	0x003D0E46	23	src/asm/70_crash.asm	crash
-telem	dump_dwords.bad	0x003D0E5D	7	src/asm/70_crash.asm	crash
-telem	dump_dwords.n	0x003D0E64	6	src/asm/70_crash.asm	crash
-telem	dump_dwords.d	0x003D0E6A	2	src/asm/70_crash.asm	crash
-telem	addr_ok	0x003D0E6C	46	src/asm/70_crash.asm	crash
-telem	addr_ok.ok	0x003D0E9A	5	src/asm/70_crash.asm	crash
-telem	addr_ok.no	0x003D0E9F	5	src/asm/70_crash.asm	crash
-telem	crlf	0x003D0EA4	7	src/asm/70_crash.asm	crash
-telem	put_kv	0x003D0EAB	11	src/asm/70_crash.asm	crash
-telem	put_mod_state	0x003D0EB6	265	src/asm/70_crash.asm	crash
-telem	put_breadcrumbs	0x003D0FBF	27	src/asm/70_crash.asm	crash
-telem	put_breadcrumbs.full	0x003D0FDA	2	src/asm/70_crash.asm	crash
-telem	put_breadcrumbs.l	0x003D0FDC	41	src/asm/70_crash.asm	crash
-telem	put_breadcrumbs.nm	0x003D1005	51	src/asm/70_crash.asm	crash
-telem	put_breadcrumbs.x	0x003D1038	1	src/asm/70_crash.asm	crash
-telem	debug_log_write	0x003D1039	55	src/asm/70_crash.asm	crash
-telem	debug_log_write.x	0x003D1070	2	src/asm/70_crash.asm	crash
-telem	write_buf_file	0x003D1072	28	src/asm/70_crash.asm	crash
-telem	write_buf_file.nf	0x003D108E	30	src/asm/70_crash.asm	crash
-telem	ptr_MmIsAddressValid	0x003D10AC	4	src/asm/70_crash.asm	crash
-telem	g_crash_buf	0x003D10B0	4	src/asm/70_crash.asm	crash
-telem	g_in_crash	0x003D10B4	4	src/asm/70_crash.asm	crash
-telem	g_debug_log	0x003D10B8	4	src/asm/70_crash.asm	crash
-telem	g_cr_rec	0x003D10BC	4	src/asm/70_crash.asm	crash
-telem	g_cr_ctx	0x003D10C0	4	src/asm/70_crash.asm	crash
-telem	g_bc_next	0x003D10C4	4	src/asm/70_crash.asm	crash
-telem	g_bc	0x003D10C8	512	src/asm/70_crash.asm	crash
-telem	cr_regnames	0x003D12C8	48	src/asm/70_crash.asm	crash
-telem	bc_names	0x003D12F8	44	src/asm/70_crash.asm	crash
-telem	s_bct163	0x003D1324	26	src/asm/70_crash.asm	crash
-telem	s_bcfs	0x003D133E	25	src/asm/70_crash.asm	crash
-telem	s_bcdm	0x003D1357	42	src/asm/70_crash.asm	crash
-telem	s_bcini	0x003D1381	36	src/asm/70_crash.asm	crash
-telem	s_bc0	0x003D13A5	2	src/asm/70_crash.asm	crash
-telem	s_bc1	0x003D13A7	21	src/asm/70_crash.asm	crash
-telem	s_bc2	0x003D13BC	21	src/asm/70_crash.asm	crash
-telem	s_bc3	0x003D13D1	23	src/asm/70_crash.asm	crash
-telem	s_bc4	0x003D13E8	19	src/asm/70_crash.asm	crash
-telem	s_bc5	0x003D13FB	16	src/asm/70_crash.asm	crash
-telem	s_bc6	0x003D140B	18	src/asm/70_crash.asm	crash
-telem	s_r_edi	0x003D141D	5	src/asm/70_crash.asm	crash
-telem	s_r_esi	0x003D1422	6	src/asm/70_crash.asm	crash
-telem	s_r_ebx	0x003D1428	6	src/asm/70_crash.asm	crash
-telem	s_r_edx	0x003D142E	6	src/asm/70_crash.asm	crash
-telem	s_r_ecx	0x003D1434	6	src/asm/70_crash.asm	crash
-telem	s_r_eax	0x003D143A	6	src/asm/70_crash.asm	crash
-telem	s_r_ebp	0x003D1440	7	src/asm/70_crash.asm	crash
-telem	s_r_eip	0x003D1447	6	src/asm/70_crash.asm	crash
-telem	s_r_cs	0x003D144D	5	src/asm/70_crash.asm	crash
-telem	s_r_efl	0x003D1452	6	src/asm/70_crash.asm	crash
-telem	s_r_esp	0x003D1458	6	src/asm/70_crash.asm	crash
-telem	s_r_ss	0x003D145E	5	src/asm/70_crash.asm	crash
-telem	s_cr_head	0x003D1463	32	src/asm/70_crash.asm	crash
-telem	s_dbg_head	0x003D1483	32	src/asm/70_crash.asm	crash
-telem	s_cr_code	0x003D14A3	11	src/asm/70_crash.asm	crash
-telem	s_cr_addr	0x003D14AE	10	src/asm/70_crash.asm	crash
-telem	s_cr_info	0x003D14B8	7	src/asm/70_crash.asm	crash
-telem	s_cr_inmod	0x003D14BF	53	src/asm/70_crash.asm	crash
-telem	s_cr_ingame	0x003D14F4	22	src/asm/70_crash.asm	crash
-telem	s_cr_codeb	0x003D150A	14	src/asm/70_crash.asm	crash
-telem	s_cr_stack	0x003D1518	7	src/asm/70_crash.asm	crash
-telem	s_cr_ctx	0x003D151F	13	src/asm/70_crash.asm	crash
-telem	s_cr_state	0x003D152C	13	src/asm/70_crash.asm	crash
-telem	s_cr_bc	0x003D1539	40	src/asm/70_crash.asm	crash
-telem	s_k_mode	0x003D1561	6	src/asm/70_crash.asm	crash
-telem	s_k_ms	0x003D1567	5	src/asm/70_crash.asm	crash
-telem	s_k_seam	0x003D156C	7	src/asm/70_crash.asm	crash
-telem	s_k_bb	0x003D1573	5	src/asm/70_crash.asm	crash
-telem	s_k_phys	0x003D1578	9	src/asm/70_crash.asm	crash
-telem	s_k_pool	0x003D1581	12	src/asm/70_crash.asm	crash
-telem	s_k_live	0x003D158D	7	src/asm/70_crash.asm	crash
-telem	s_k_kern	0x003D1594	14	src/asm/70_crash.asm	crash
-telem	s_k_resolve	0x003D15A2	12	src/asm/70_crash.asm	crash
-telem	s_k_resolves	0x003D15AE	11	src/asm/70_crash.asm	crash
-telem	s_k_map	0x003D15B9	11	src/asm/70_crash.asm	crash
-telem	s_k_frame	0x003D15C4	8	src/asm/70_crash.asm	crash
-telem	s_k_switches	0x003D15CC	11	src/asm/70_crash.asm	crash
-telem	s_k_hr	0x003D15D7	10	src/asm/70_crash.asm	crash
-telem	s_k_loading	0x003D15E1	11	src/asm/70_crash.asm	crash
-telem	ptr_HalWriteSMBusValue	0x003D15EC	4	src/asm/80_data.asm	build
-telem	ptr_MmAllocateContiguous	0x003D15F0	4	src/asm/80_data.asm	build
-telem	ptr_HalReturnToFirmware	0x003D15F4	4	src/asm/80_data.asm	build
-telem	ptr_MmQueryStatistics	0x003D15F8	4	src/asm/80_data.asm	build
-telem	static_patch_mismatches	0x003D15FC	4	src/asm/80_data.asm	build
-telem	saved_bounds_0	0x003D1600	4	src/asm/80_data.asm	build
-telem	saved_bounds_1	0x003D1604	4	src/asm/80_data.asm	build
-telem	postgame_saved_bounds_0	0x003D1608	4	src/asm/80_data.asm	build
-telem	postgame_saved_bounds_1	0x003D160C	4	src/asm/80_data.asm	build
-telem	element_saved_bounds_0	0x003D1610	4	src/asm/80_data.asm	build
-telem	element_saved_bounds_1	0x003D1614	4	src/asm/80_data.asm	build
-telem	element_return_addr	0x003D1618	4	src/asm/80_data.asm	build
-telem	element_return_value	0x003D161C	4	src/asm/80_data.asm	build
-telem	meter_saved_bounds_0	0x003D1620	4	src/asm/80_data.asm	build
-telem	meter_saved_bounds_1	0x003D1624	4	src/asm/80_data.asm	build
-telem	meter_return_addr	0x003D1628	4	src/asm/80_data.asm	build
-telem	meter_return_value	0x003D162C	4	src/asm/80_data.asm	build
-telem	loading_wrapper_ret	0x003D1630	4	src/asm/80_data.asm	build
-telem	loading_saved_bounds_0	0x003D1634	4	src/asm/80_data.asm	build
-telem	loading_saved_bounds_1	0x003D1638	4	src/asm/80_data.asm	build
-telem	scale_factor	0x003D163C	4	src/asm/80_data.asm	build
-telem	scale_x	0x003D1640	4	src/asm/80_data.asm	build
-telem	x_offset	0x003D1644	4	src/asm/80_data.asm	build
-telem	scaled_title_bounds	0x003D1648	8	src/asm/80_data.asm	build
-telem	loading_scale	0x003D1650	4	src/asm/80_data.asm	build
-telem	loading_x_off	0x003D1654	4	src/asm/80_data.asm	build
-telem	viewport_scaled	0x003D1658	24	src/asm/80_data.asm	build
-telem	viewport_sniper	0x003D1670	24	src/asm/80_data.asm	build
-telem	viewport_sniper_numbers	0x003D1688	24	src/asm/80_data.asm	build
-telem	viewport_loading	0x003D16A0	24	src/asm/80_data.asm	build
-telem	viewport_full	0x003D16B8	24	src/asm/80_data.asm	build
-telem	install_geometry_wrapper	0x003D16D0	42	src/asm/80_data.asm	build
-telem	geom_conditional	0x003D16FA	62	src/asm/80_data.asm	build
-telem	geom_conditional.hd / geom_conditional.hd343	0x003D1738	33	src/asm/80_data.asm	build
-telem	geom_conditional.post_geom	0x003D1759	31	src/asm/80_data.asm	build
-telem	geom_conditional.skip_override	0x003D1778	24	src/asm/80_data.asm	build
-telem	saved_ret_geom	0x003D1790	4	src/asm/80_data.asm	build
-telem	saved_param1	0x003D1794	4	src/asm/80_data.asm	build
-telem	constants_vec23_2x	0x003D1798	32	src/asm/80_data.asm	build
-telem	install_render_skip_hook	0x003D17B8	57	src/asm/80_data.asm	build
-telem	render_skip_gate	0x003D17F1	76	src/asm/80_data.asm	build
-telem	render_skip_gate.no_reset	0x003D183D	15	src/asm/80_data.asm	build
-telem	render_skip_gate.render	0x003D184C	23	src/asm/80_data.asm	build
-telem	render_skip_gate.skip	0x003D1863	25	src/asm/80_data.asm	build
-telem	render_skip_counter	0x003D187C	4	src/asm/80_data.asm	build
-telem	dev_overlay	0x003D1880	8		unattributed
-telem	vis_devwait	0x003D1888	8		unattributed
-telem	ld_bot_devwait	0x003D1890	8		unattributed
-telem	w3_devwait	0x003D1898	8		unattributed
-telem	w10_devwait	0x003D18A0	8		unattributed
-telem	ld_vbl_devwait	0x003D18A8	8		unattributed
-telem	lim_devwait	0x003D18B0	8		unattributed
-telem	ld_slp_devwait	0x003D18B8	8		unattributed
-telem	dev_present	0x003D18C0	8		unattributed
-telem	dev_input	0x003D18C8	8		unattributed
-telem	tl_ipout_dev	0x003D18D0	8		unattributed
-telem	tl_udpin_dev	0x003D18D8	8		unattributed
-telem	tl_dc_dip_dev	0x003D18E0	8		unattributed
-telem	tl_dc_dv_dev	0x003D18E8	8		unattributed
-telem	nm_wrap_pre	0x003D18F0	8		unattributed
-telem	nm_wrap_post	0x003D18F8	8		unattributed
-telem	nm_rwrap_pre	0x003D1900	8		unattributed
-telem	nm_rwrap_post	0x003D1908	8		unattributed
-telem	rt74_frame_dev	0x003D1910	8		unattributed
-telem	rt74_site_dev	0x003D1918	8		unattributed
-telem	rt74_rt_dev	0x003D1920	8		unattributed
-telem	rt74_tex_dev	0x003D1928	8		unattributed
-telem	rt74_srt_dev	0x003D1930	8		unattributed
-telem	alignment / reserved gap	0x003D1938	1736		unattributed
+telem	psub_done	0x003D095E	66	src/dev/65_psub.asm	unattributed
+telem	psub_done.b	0x003D09A0	105	src/dev/65_psub.asm	unattributed
+telem	psub_done.x	0x003D0A09	1	src/dev/65_psub.asm	unattributed
+telem	psub_init	0x003D0A0A	32	src/dev/65_psub.asm	unattributed
+telem	psub_init.no	0x003D0A2A	2	src/dev/65_psub.asm	unattributed
+telem	psub_phys	0x003D0A2C	14	src/dev/65_psub.asm	unattributed
+telem	psub_phys.go	0x003D0A3A	118	src/dev/65_psub.asm	unattributed
+telem	psub_phys.jA	0x003D0AB0	36	src/dev/65_psub.asm	unattributed
+telem	psub_phys.jh	0x003D0AD4	12	src/dev/65_psub.asm	unattributed
+telem	psub_phys.call	0x003D0AE0	69	src/dev/65_psub.asm	unattributed
+telem	psub_cnt1	0x003D0B25	12	src/dev/65_psub.asm	unattributed
+telem	psub_cnt1.r	0x003D0B31	5	src/dev/65_psub.asm	unattributed
+telem	psub_cnt2	0x003D0B36	12	src/dev/65_psub.asm	unattributed
+telem	psub_cnt2.r	0x003D0B42	5	src/dev/65_psub.asm	unattributed
+telem	psub_anim	0x003D0B47	12	src/dev/65_psub.asm	unattributed
+telem	psub_anim.r	0x003D0B53	5	src/dev/65_psub.asm	unattributed
+telem	psub_on	0x003D0B58	1	src/dev/65_psub.asm	unattributed
+telem	psub_phase	0x003D0B59	1	src/dev/65_psub.asm	unattributed
+telem	psub_s42b	0x003D0B5A	2	src/dev/65_psub.asm	unattributed
+telem	psub_o0	0x003D0B5C	4	src/dev/65_psub.asm	unattributed
+telem	psub_half	0x003D0B60	4	src/dev/65_psub.asm	unattributed
+telem	psub_quarter	0x003D0B64	4	src/dev/65_psub.asm	unattributed
+telem	psub_k_stick	0x003D0B68	4	src/dev/65_psub.asm	unattributed
+telem	psub_k_g	0x003D0B6C	4	src/dev/65_psub.asm	unattributed
+telem	psub_k_step	0x003D0B70	4	src/dev/65_psub.asm	unattributed
+telem	psub_k_fneg	0x003D0B74	4	src/dev/65_psub.asm	unattributed
+telem	psub_k_fpos	0x003D0B78	4	src/dev/65_psub.asm	unattributed
+telem	psub_t0	0x003D0B7C	4	src/dev/65_psub.asm	unattributed
+telem	psub_cls	0x003D0B80	4	src/dev/65_psub.asm	unattributed
+telem	psub_tag	0x003D0B84	4	src/dev/65_psub.asm	unattributed
+telem	psub_cyc	0x003D0B88	4	src/dev/65_psub.asm	unattributed
+telem	psub_sv4cc	0x003D0B8C	4	src/dev/65_psub.asm	unattributed
+telem	psub_tn	0x003D0B90	4	src/dev/65_psub.asm	unattributed
+telem	psub_cnt	0x003D0B94	12	src/dev/65_psub.asm	unattributed
+telem	psub_sum	0x003D0BA0	24	src/dev/65_psub.asm	unattributed
+telem	psub_buf	0x003D0BB8	4	src/dev/65_psub.asm	unattributed
+telem	crash_init	0x003D0BBC	43	src/asm/70_crash.asm	crash
+telem	kexport	0x003D0BE7	37		unattributed
+telem	kexport.x	0x003D0C0C	4		unattributed
+telem	bc_add	0x003D0C10	68	src/asm/70_crash.asm	crash
+telem	bc_add.x	0x003D0C54	2	src/asm/70_crash.asm	crash
+telem	crash_filter	0x003D0C56	102	src/asm/70_crash.asm	crash
+telem	crash_filter.nsk	0x003D0CBC	133	src/asm/70_crash.asm	crash
+telem	crash_filter.game	0x003D0D41	10	src/asm/70_crash.asm	crash
+telem	crash_filter.regs	0x003D0D4B	5	src/asm/70_crash.asm	crash
+telem	crash_filter.r	0x003D0D50	218	src/asm/70_crash.asm	crash
+telem	crash_filter.nopc	0x003D0E2A	1	src/asm/70_crash.asm	crash
+telem	crash_filter.wr	0x003D0E2B	15	src/asm/70_crash.asm	crash
+telem	crash_filter.rl	0x003D0E3A	33	src/asm/70_crash.asm	crash
+telem	crash_filter.norl	0x003D0E5B	1	src/asm/70_crash.asm	crash
+telem	crash_filter.x	0x003D0E5C	24	src/asm/70_crash.asm	crash
+telem	dump_dwords	0x003D0E74	3	src/asm/70_crash.asm	crash
+telem	dump_dwords.l	0x003D0E77	27	src/asm/70_crash.asm	crash
+telem	dump_dwords.nol	0x003D0E92	23	src/asm/70_crash.asm	crash
+telem	dump_dwords.bad	0x003D0EA9	7	src/asm/70_crash.asm	crash
+telem	dump_dwords.n	0x003D0EB0	6	src/asm/70_crash.asm	crash
+telem	dump_dwords.d	0x003D0EB6	2	src/asm/70_crash.asm	crash
+telem	addr_ok	0x003D0EB8	46	src/asm/70_crash.asm	crash
+telem	addr_ok.ok	0x003D0EE6	5	src/asm/70_crash.asm	crash
+telem	addr_ok.no	0x003D0EEB	5	src/asm/70_crash.asm	crash
+telem	crlf	0x003D0EF0	7	src/asm/70_crash.asm	crash
+telem	put_kv	0x003D0EF7	11	src/asm/70_crash.asm	crash
+telem	put_mod_state	0x003D0F02	265	src/asm/70_crash.asm	crash
+telem	put_breadcrumbs	0x003D100B	27	src/asm/70_crash.asm	crash
+telem	put_breadcrumbs.full	0x003D1026	2	src/asm/70_crash.asm	crash
+telem	put_breadcrumbs.l	0x003D1028	41	src/asm/70_crash.asm	crash
+telem	put_breadcrumbs.nm	0x003D1051	51	src/asm/70_crash.asm	crash
+telem	put_breadcrumbs.x	0x003D1084	1	src/asm/70_crash.asm	crash
+telem	debug_log_write	0x003D1085	55	src/asm/70_crash.asm	crash
+telem	debug_log_write.x	0x003D10BC	2	src/asm/70_crash.asm	crash
+telem	write_buf_file	0x003D10BE	28	src/asm/70_crash.asm	crash
+telem	write_buf_file.nf	0x003D10DA	30	src/asm/70_crash.asm	crash
+telem	ptr_MmIsAddressValid	0x003D10F8	4	src/asm/70_crash.asm	crash
+telem	g_crash_buf	0x003D10FC	4	src/asm/70_crash.asm	crash
+telem	g_in_crash	0x003D1100	4	src/asm/70_crash.asm	crash
+telem	g_debug_log	0x003D1104	4	src/asm/70_crash.asm	crash
+telem	g_cr_rec	0x003D1108	4	src/asm/70_crash.asm	crash
+telem	g_cr_ctx	0x003D110C	4	src/asm/70_crash.asm	crash
+telem	g_bc_next	0x003D1110	4	src/asm/70_crash.asm	crash
+telem	g_bc	0x003D1114	512	src/asm/70_crash.asm	crash
+telem	cr_regnames	0x003D1314	48	src/asm/70_crash.asm	crash
+telem	bc_names	0x003D1344	44	src/asm/70_crash.asm	crash
+telem	s_bct163	0x003D1370	26	src/asm/70_crash.asm	crash
+telem	s_bcfs	0x003D138A	25	src/asm/70_crash.asm	crash
+telem	s_bcdm	0x003D13A3	42	src/asm/70_crash.asm	crash
+telem	s_bcini	0x003D13CD	36	src/asm/70_crash.asm	crash
+telem	s_bc0	0x003D13F1	2	src/asm/70_crash.asm	crash
+telem	s_bc1	0x003D13F3	21	src/asm/70_crash.asm	crash
+telem	s_bc2	0x003D1408	21	src/asm/70_crash.asm	crash
+telem	s_bc3	0x003D141D	23	src/asm/70_crash.asm	crash
+telem	s_bc4	0x003D1434	19	src/asm/70_crash.asm	crash
+telem	s_bc5	0x003D1447	16	src/asm/70_crash.asm	crash
+telem	s_bc6	0x003D1457	18	src/asm/70_crash.asm	crash
+telem	s_r_edi	0x003D1469	5	src/asm/70_crash.asm	crash
+telem	s_r_esi	0x003D146E	6	src/asm/70_crash.asm	crash
+telem	s_r_ebx	0x003D1474	6	src/asm/70_crash.asm	crash
+telem	s_r_edx	0x003D147A	6	src/asm/70_crash.asm	crash
+telem	s_r_ecx	0x003D1480	6	src/asm/70_crash.asm	crash
+telem	s_r_eax	0x003D1486	6	src/asm/70_crash.asm	crash
+telem	s_r_ebp	0x003D148C	7	src/asm/70_crash.asm	crash
+telem	s_r_eip	0x003D1493	6	src/asm/70_crash.asm	crash
+telem	s_r_cs	0x003D1499	5	src/asm/70_crash.asm	crash
+telem	s_r_efl	0x003D149E	6	src/asm/70_crash.asm	crash
+telem	s_r_esp	0x003D14A4	6	src/asm/70_crash.asm	crash
+telem	s_r_ss	0x003D14AA	5	src/asm/70_crash.asm	crash
+telem	s_cr_head	0x003D14AF	32	src/asm/70_crash.asm	crash
+telem	s_dbg_head	0x003D14CF	32	src/asm/70_crash.asm	crash
+telem	s_cr_code	0x003D14EF	11	src/asm/70_crash.asm	crash
+telem	s_cr_addr	0x003D14FA	10	src/asm/70_crash.asm	crash
+telem	s_cr_info	0x003D1504	7	src/asm/70_crash.asm	crash
+telem	s_cr_inmod	0x003D150B	53	src/asm/70_crash.asm	crash
+telem	s_cr_ingame	0x003D1540	22	src/asm/70_crash.asm	crash
+telem	s_cr_codeb	0x003D1556	14	src/asm/70_crash.asm	crash
+telem	s_cr_stack	0x003D1564	7	src/asm/70_crash.asm	crash
+telem	s_cr_ctx	0x003D156B	13	src/asm/70_crash.asm	crash
+telem	s_cr_state	0x003D1578	13	src/asm/70_crash.asm	crash
+telem	s_cr_bc	0x003D1585	40	src/asm/70_crash.asm	crash
+telem	s_k_mode	0x003D15AD	6	src/asm/70_crash.asm	crash
+telem	s_k_ms	0x003D15B3	5	src/asm/70_crash.asm	crash
+telem	s_k_seam	0x003D15B8	7	src/asm/70_crash.asm	crash
+telem	s_k_bb	0x003D15BF	5	src/asm/70_crash.asm	crash
+telem	s_k_phys	0x003D15C4	9	src/asm/70_crash.asm	crash
+telem	s_k_pool	0x003D15CD	12	src/asm/70_crash.asm	crash
+telem	s_k_live	0x003D15D9	7	src/asm/70_crash.asm	crash
+telem	s_k_kern	0x003D15E0	14	src/asm/70_crash.asm	crash
+telem	s_k_resolve	0x003D15EE	12	src/asm/70_crash.asm	crash
+telem	s_k_resolves	0x003D15FA	11	src/asm/70_crash.asm	crash
+telem	s_k_map	0x003D1605	11	src/asm/70_crash.asm	crash
+telem	s_k_frame	0x003D1610	8	src/asm/70_crash.asm	crash
+telem	s_k_switches	0x003D1618	11	src/asm/70_crash.asm	crash
+telem	s_k_hr	0x003D1623	10	src/asm/70_crash.asm	crash
+telem	s_k_loading	0x003D162D	11	src/asm/70_crash.asm	crash
+telem	ptr_HalWriteSMBusValue	0x003D1638	4	src/asm/80_data.asm	build
+telem	ptr_MmAllocateContiguous	0x003D163C	4	src/asm/80_data.asm	build
+telem	ptr_HalReturnToFirmware	0x003D1640	4	src/asm/80_data.asm	build
+telem	ptr_MmQueryStatistics	0x003D1644	4	src/asm/80_data.asm	build
+telem	static_patch_mismatches	0x003D1648	4	src/asm/80_data.asm	build
+telem	saved_bounds_0	0x003D164C	4	src/asm/80_data.asm	build
+telem	saved_bounds_1	0x003D1650	4	src/asm/80_data.asm	build
+telem	postgame_saved_bounds_0	0x003D1654	4	src/asm/80_data.asm	build
+telem	postgame_saved_bounds_1	0x003D1658	4	src/asm/80_data.asm	build
+telem	element_saved_bounds_0	0x003D165C	4	src/asm/80_data.asm	build
+telem	element_saved_bounds_1	0x003D1660	4	src/asm/80_data.asm	build
+telem	element_return_addr	0x003D1664	4	src/asm/80_data.asm	build
+telem	element_return_value	0x003D1668	4	src/asm/80_data.asm	build
+telem	meter_saved_bounds_0	0x003D166C	4	src/asm/80_data.asm	build
+telem	meter_saved_bounds_1	0x003D1670	4	src/asm/80_data.asm	build
+telem	meter_return_addr	0x003D1674	4	src/asm/80_data.asm	build
+telem	meter_return_value	0x003D1678	4	src/asm/80_data.asm	build
+telem	loading_wrapper_ret	0x003D167C	4	src/asm/80_data.asm	build
+telem	loading_saved_bounds_0	0x003D1680	4	src/asm/80_data.asm	build
+telem	loading_saved_bounds_1	0x003D1684	4	src/asm/80_data.asm	build
+telem	scale_factor	0x003D1688	4	src/asm/80_data.asm	build
+telem	scale_x	0x003D168C	4	src/asm/80_data.asm	build
+telem	x_offset	0x003D1690	4	src/asm/80_data.asm	build
+telem	scaled_title_bounds	0x003D1694	8	src/asm/80_data.asm	build
+telem	loading_scale	0x003D169C	4	src/asm/80_data.asm	build
+telem	loading_x_off	0x003D16A0	4	src/asm/80_data.asm	build
+telem	viewport_scaled	0x003D16A4	24	src/asm/80_data.asm	build
+telem	viewport_sniper	0x003D16BC	24	src/asm/80_data.asm	build
+telem	viewport_sniper_numbers	0x003D16D4	24	src/asm/80_data.asm	build
+telem	viewport_loading	0x003D16EC	24	src/asm/80_data.asm	build
+telem	viewport_full	0x003D1704	24	src/asm/80_data.asm	build
+telem	install_geometry_wrapper	0x003D171C	42	src/asm/80_data.asm	build
+telem	geom_conditional	0x003D1746	62	src/asm/80_data.asm	build
+telem	geom_conditional.hd / geom_conditional.hd343	0x003D1784	33	src/asm/80_data.asm	build
+telem	geom_conditional.post_geom	0x003D17A5	31	src/asm/80_data.asm	build
+telem	geom_conditional.skip_override	0x003D17C4	24	src/asm/80_data.asm	build
+telem	saved_ret_geom	0x003D17DC	4	src/asm/80_data.asm	build
+telem	saved_param1	0x003D17E0	4	src/asm/80_data.asm	build
+telem	constants_vec23_2x	0x003D17E4	32	src/asm/80_data.asm	build
+telem	install_render_skip_hook	0x003D1804	57	src/asm/80_data.asm	build
+telem	render_skip_gate	0x003D183D	76	src/asm/80_data.asm	build
+telem	render_skip_gate.no_reset	0x003D1889	15	src/asm/80_data.asm	build
+telem	render_skip_gate.render	0x003D1898	23	src/asm/80_data.asm	build
+telem	render_skip_gate.skip	0x003D18AF	25	src/asm/80_data.asm	build
+telem	render_skip_counter	0x003D18C8	4	src/asm/80_data.asm	build
+telem	dev_overlay	0x003D18CC	8		unattributed
+telem	vis_devwait	0x003D18D4	8		unattributed
+telem	ld_bot_devwait	0x003D18DC	8		unattributed
+telem	w3_devwait	0x003D18E4	8		unattributed
+telem	w10_devwait	0x003D18EC	8		unattributed
+telem	ld_vbl_devwait	0x003D18F4	8		unattributed
+telem	lim_devwait	0x003D18FC	8		unattributed
+telem	ld_slp_devwait	0x003D1904	8		unattributed
+telem	dev_present	0x003D190C	8		unattributed
+telem	dev_input	0x003D1914	8		unattributed
+telem	tl_ipout_dev	0x003D191C	8		unattributed
+telem	tl_udpin_dev	0x003D1924	8		unattributed
+telem	tl_dc_dip_dev	0x003D192C	8		unattributed
+telem	tl_dc_dv_dev	0x003D1934	8		unattributed
+telem	nm_wrap_pre	0x003D193C	8		unattributed
+telem	nm_wrap_post	0x003D1944	8		unattributed
+telem	nm_rwrap_pre	0x003D194C	8		unattributed
+telem	nm_rwrap_post	0x003D1954	8		unattributed
+telem	rt74_frame_dev	0x003D195C	8		unattributed
+telem	rt74_site_dev	0x003D1964	8		unattributed
+telem	rt74_rt_dev	0x003D196C	8		unattributed
+telem	rt74_tex_dev	0x003D1974	8		unattributed
+telem	rt74_srt_dev	0x003D197C	8		unattributed
+telem	alignment / reserved gap	0x003D1984	1660		unattributed
 telem	slw_nop	0x003D2000	1		unattributed
 telem	fa_pre	0x003D2001	90		unattributed
 telem	fa_post	0x003D205B	95		unattributed
@@ -13508,11 +13510,11 @@ telem	shd_S	0x00469B40	64	src/features/shadows.c	shadows
 telem	scis_C	0x00469B80	112	src/hal/scis.c	hal
 study	@used		747248		
 study	@capacity		749568		
-study	@asm		122960		
+study	@asm		123036		
 study	@offset		125696		
 study	@c		621552		
-study	@tag			cm977baf7s	
-study	@commit			977baf756b796703aa21148937c4fdca8a2155dd	
+study	@tag			cm67ccf62s	
+study	@commit			67ccf62c617611a4667e41145da3f87bda06beb1	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -15949,327 +15951,329 @@ study	psub_call.player	0x003D092C	19	src/dev/65_psub.asm	unattributed
 study	psub_call.stock	0x003D093F	30	src/dev/65_psub.asm	unattributed
 study	psub_call.split	0x003D095D	205	src/dev/65_psub.asm	unattributed
 study	psub_call.k42b	0x003D0A2A	84	src/dev/65_psub.asm	unattributed
-study	psub_done	0x003D0A7E	61	src/dev/65_psub.asm	unattributed
-study	psub_done.b	0x003D0ABB	72	src/dev/65_psub.asm	unattributed
-study	psub_done.x	0x003D0B03	1	src/dev/65_psub.asm	unattributed
-study	psub_init	0x003D0B04	32	src/dev/65_psub.asm	unattributed
-study	psub_init.no	0x003D0B24	2	src/dev/65_psub.asm	unattributed
-study	psub_phys	0x003D0B26	14	src/dev/65_psub.asm	unattributed
-study	psub_phys.go	0x003D0B34	118	src/dev/65_psub.asm	unattributed
-study	psub_phys.jA	0x003D0BAA	12	src/dev/65_psub.asm	unattributed
-study	psub_phys.call	0x003D0BB6	69	src/dev/65_psub.asm	unattributed
-study	psub_cnt1	0x003D0BFB	12	src/dev/65_psub.asm	unattributed
-study	psub_cnt1.r	0x003D0C07	5	src/dev/65_psub.asm	unattributed
-study	psub_cnt2	0x003D0C0C	12	src/dev/65_psub.asm	unattributed
-study	psub_cnt2.r	0x003D0C18	5	src/dev/65_psub.asm	unattributed
-study	psub_anim	0x003D0C1D	12	src/dev/65_psub.asm	unattributed
-study	psub_anim.r	0x003D0C29	7	src/dev/65_psub.asm	unattributed
-study	psub_on	0x003D0C30	1	src/dev/65_psub.asm	unattributed
-study	psub_phase	0x003D0C31	1	src/dev/65_psub.asm	unattributed
-study	psub_s42b	0x003D0C32	2	src/dev/65_psub.asm	unattributed
-study	psub_o0	0x003D0C34	4	src/dev/65_psub.asm	unattributed
-study	psub_half	0x003D0C38	4	src/dev/65_psub.asm	unattributed
-study	psub_quarter	0x003D0C3C	4	src/dev/65_psub.asm	unattributed
-study	psub_k_stick	0x003D0C40	4	src/dev/65_psub.asm	unattributed
-study	psub_k_g	0x003D0C44	4	src/dev/65_psub.asm	unattributed
-study	psub_k_step	0x003D0C48	4	src/dev/65_psub.asm	unattributed
-study	psub_k_fneg	0x003D0C4C	4	src/dev/65_psub.asm	unattributed
-study	psub_k_fpos	0x003D0C50	4	src/dev/65_psub.asm	unattributed
-study	psub_t0	0x003D0C54	4	src/dev/65_psub.asm	unattributed
-study	psub_cls	0x003D0C58	4	src/dev/65_psub.asm	unattributed
-study	psub_tag	0x003D0C5C	4	src/dev/65_psub.asm	unattributed
-study	psub_sv4cc	0x003D0C60	4	src/dev/65_psub.asm	unattributed
-study	psub_tn	0x003D0C64	4	src/dev/65_psub.asm	unattributed
-study	psub_cnt	0x003D0C68	12	src/dev/65_psub.asm	unattributed
-study	psub_sum	0x003D0C74	24	src/dev/65_psub.asm	unattributed
-study	psub_buf	0x003D0C8C	4	src/dev/65_psub.asm	unattributed
-study	ai_actor	0x003D0C90	196		unattributed
-study	ai_actor_r	0x003D0D54	4		unattributed
-study	ai_actor_t	0x003D0D58	4		unattributed
-study	ai_14d340	0x003D0D5C	196		unattributed
-study	ai_14d340_r	0x003D0E20	4		unattributed
-study	ai_14d340_t	0x003D0E24	4		unattributed
-study	ai_14a500	0x003D0E28	196		unattributed
-study	ai_14a500_r	0x003D0EEC	4		unattributed
-study	ai_14a500_t	0x003D0EF0	4		unattributed
-study	ai_14c260	0x003D0EF4	196		unattributed
-study	ai_14c260_r	0x003D0FB8	4		unattributed
-study	ai_14c260_t	0x003D0FBC	4		unattributed
-study	ai_perception	0x003D0FC0	196		unattributed
-study	ai_perception_r	0x003D1084	4		unattributed
-study	ai_perception_t	0x003D1088	4		unattributed
-study	ai_152a00	0x003D108C	196		unattributed
-study	ai_152a00_r	0x003D1150	4		unattributed
-study	ai_152a00_t	0x003D1154	4		unattributed
-study	ai_1560e0	0x003D1158	196		unattributed
-study	ai_1560e0_r	0x003D121C	4		unattributed
-study	ai_1560e0_t	0x003D1220	4		unattributed
-study	ai_14b230	0x003D1224	196		unattributed
-study	ai_14b230_r	0x003D12E8	4		unattributed
-study	ai_14b230_t	0x003D12EC	4		unattributed
-study	ai_14a460	0x003D12F0	196		unattributed
-study	ai_14a460_r	0x003D13B4	4		unattributed
-study	ai_14a460_t	0x003D13B8	4		unattributed
-study	ai_164090	0x003D13BC	196		unattributed
-study	ai_164090_r	0x003D1480	4		unattributed
-study	ai_164090_t	0x003D1484	4		unattributed
-study	ai_143240	0x003D1488	196		unattributed
-study	ai_143240_r	0x003D154C	4		unattributed
-study	ai_143240_t	0x003D1550	4		unattributed
-study	ai_16eae0	0x003D1554	196		unattributed
-study	ai_16eae0_r	0x003D1618	4		unattributed
-study	ai_16eae0_t	0x003D161C	4		unattributed
-study	ai_15abc0	0x003D1620	196		unattributed
-study	ai_15abc0_r	0x003D16E4	4		unattributed
-study	ai_15abc0_t	0x003D16E8	4		unattributed
-study	ai_15c820	0x003D16EC	196		unattributed
-study	ai_15c820_r	0x003D17B0	4		unattributed
-study	ai_15c820_t	0x003D17B4	4		unattributed
-study	ai_15af50	0x003D17B8	196		unattributed
-study	ai_15af50_r	0x003D187C	4		unattributed
-study	ai_15af50_t	0x003D1880	4		unattributed
-study	ai_15ce90	0x003D1884	196		unattributed
-study	ai_15ce90_r	0x003D1948	4		unattributed
-study	ai_15ce90_t	0x003D194C	4		unattributed
-study	ai_162a90	0x003D1950	196		unattributed
-study	ai_162a90_r	0x003D1A14	4		unattributed
-study	ai_162a90_t	0x003D1A18	4		unattributed
-study	ob_typeupd	0x003D1A1C	196		unattributed
-study	ob_typeupd_r	0x003D1AE0	4		unattributed
-study	ob_typeupd_t	0x003D1AE4	4		unattributed
-study	ob_96430	0x003D1AE8	196		unattributed
-study	ob_96430_r	0x003D1BAC	4		unattributed
-study	ob_96430_t	0x003D1BB0	4		unattributed
-study	ob_90900	0x003D1BB4	196		unattributed
-study	ob_90900_r	0x003D1C78	4		unattributed
-study	ob_90900_t	0x003D1C7C	4		unattributed
-study	ob_8bd50	0x003D1C80	196		unattributed
-study	ob_8bd50_r	0x003D1D44	4		unattributed
-study	ob_8bd50_t	0x003D1D48	4		unattributed
-study	ob_8c0f0	0x003D1D4C	196		unattributed
-study	ob_8c0f0_r	0x003D1E10	4		unattributed
-study	ob_8c0f0_t	0x003D1E14	4		unattributed
-study	ob_8c570	0x003D1E18	196		unattributed
-study	ob_8c570_r	0x003D1EDC	4		unattributed
-study	ob_8c570_t	0x003D1EE0	4		unattributed
-study	tt_eax	0x003D1EE4	4	src/dev/63_tick_study.asm	dev
-study	tt_edx	0x003D1EE8	4	src/dev/63_tick_study.asm	dev
-study	tt_tab	0x003D1EEC	184	src/dev/63_tick_study.asm	dev
-study	tt_names	0x003D1FA4	229	src/dev/63_tick_study.asm	dev
-study	tu_wrap	0x003D2089	126	src/dev/63_tick_study.asm	dev
-study	tu_t0	0x003D2107	4	src/dev/63_tick_study.asm	dev
-study	crash_init	0x003D210B	43	src/asm/70_crash.asm	crash
-study	kexport	0x003D2136	37		unattributed
-study	kexport.x	0x003D215B	4		unattributed
-study	bc_add	0x003D215F	68	src/asm/70_crash.asm	crash
-study	bc_add.x	0x003D21A3	2	src/asm/70_crash.asm	crash
-study	crash_filter	0x003D21A5	102	src/asm/70_crash.asm	crash
-study	crash_filter.nsk	0x003D220B	133	src/asm/70_crash.asm	crash
-study	crash_filter.game	0x003D2290	10	src/asm/70_crash.asm	crash
-study	crash_filter.regs	0x003D229A	5	src/asm/70_crash.asm	crash
-study	crash_filter.r	0x003D229F	218	src/asm/70_crash.asm	crash
-study	crash_filter.nopc	0x003D2379	1	src/asm/70_crash.asm	crash
-study	crash_filter.wr	0x003D237A	15	src/asm/70_crash.asm	crash
-study	crash_filter.rl	0x003D2389	33	src/asm/70_crash.asm	crash
-study	crash_filter.norl	0x003D23AA	1	src/asm/70_crash.asm	crash
-study	crash_filter.x	0x003D23AB	24	src/asm/70_crash.asm	crash
-study	dump_dwords	0x003D23C3	3	src/asm/70_crash.asm	crash
-study	dump_dwords.l	0x003D23C6	27	src/asm/70_crash.asm	crash
-study	dump_dwords.nol	0x003D23E1	23	src/asm/70_crash.asm	crash
-study	dump_dwords.bad	0x003D23F8	7	src/asm/70_crash.asm	crash
-study	dump_dwords.n	0x003D23FF	6	src/asm/70_crash.asm	crash
-study	dump_dwords.d	0x003D2405	2	src/asm/70_crash.asm	crash
-study	addr_ok	0x003D2407	46	src/asm/70_crash.asm	crash
-study	addr_ok.ok	0x003D2435	5	src/asm/70_crash.asm	crash
-study	addr_ok.no	0x003D243A	5	src/asm/70_crash.asm	crash
-study	crlf	0x003D243F	7	src/asm/70_crash.asm	crash
-study	put_kv	0x003D2446	11	src/asm/70_crash.asm	crash
-study	put_mod_state	0x003D2451	265	src/asm/70_crash.asm	crash
-study	put_breadcrumbs	0x003D255A	27	src/asm/70_crash.asm	crash
-study	put_breadcrumbs.full	0x003D2575	2	src/asm/70_crash.asm	crash
-study	put_breadcrumbs.l	0x003D2577	41	src/asm/70_crash.asm	crash
-study	put_breadcrumbs.nm	0x003D25A0	51	src/asm/70_crash.asm	crash
-study	put_breadcrumbs.x	0x003D25D3	1	src/asm/70_crash.asm	crash
-study	debug_log_write	0x003D25D4	55	src/asm/70_crash.asm	crash
-study	debug_log_write.x	0x003D260B	2	src/asm/70_crash.asm	crash
-study	write_buf_file	0x003D260D	28	src/asm/70_crash.asm	crash
-study	write_buf_file.nf	0x003D2629	31	src/asm/70_crash.asm	crash
-study	ptr_MmIsAddressValid	0x003D2648	4	src/asm/70_crash.asm	crash
-study	g_crash_buf	0x003D264C	4	src/asm/70_crash.asm	crash
-study	g_in_crash	0x003D2650	4	src/asm/70_crash.asm	crash
-study	g_debug_log	0x003D2654	4	src/asm/70_crash.asm	crash
-study	g_cr_rec	0x003D2658	4	src/asm/70_crash.asm	crash
-study	g_cr_ctx	0x003D265C	4	src/asm/70_crash.asm	crash
-study	g_bc_next	0x003D2660	4	src/asm/70_crash.asm	crash
-study	g_bc	0x003D2664	512	src/asm/70_crash.asm	crash
-study	cr_regnames	0x003D2864	48	src/asm/70_crash.asm	crash
-study	bc_names	0x003D2894	44	src/asm/70_crash.asm	crash
-study	s_bct163	0x003D28C0	26	src/asm/70_crash.asm	crash
-study	s_bcfs	0x003D28DA	25	src/asm/70_crash.asm	crash
-study	s_bcdm	0x003D28F3	42	src/asm/70_crash.asm	crash
-study	s_bcini	0x003D291D	36	src/asm/70_crash.asm	crash
-study	s_bc0	0x003D2941	2	src/asm/70_crash.asm	crash
-study	s_bc1	0x003D2943	21	src/asm/70_crash.asm	crash
-study	s_bc2	0x003D2958	21	src/asm/70_crash.asm	crash
-study	s_bc3	0x003D296D	23	src/asm/70_crash.asm	crash
-study	s_bc4	0x003D2984	19	src/asm/70_crash.asm	crash
-study	s_bc5	0x003D2997	16	src/asm/70_crash.asm	crash
-study	s_bc6	0x003D29A7	18	src/asm/70_crash.asm	crash
-study	s_r_edi	0x003D29B9	5	src/asm/70_crash.asm	crash
-study	s_r_esi	0x003D29BE	6	src/asm/70_crash.asm	crash
-study	s_r_ebx	0x003D29C4	6	src/asm/70_crash.asm	crash
-study	s_r_edx	0x003D29CA	6	src/asm/70_crash.asm	crash
-study	s_r_ecx	0x003D29D0	6	src/asm/70_crash.asm	crash
-study	s_r_eax	0x003D29D6	6	src/asm/70_crash.asm	crash
-study	s_r_ebp	0x003D29DC	7	src/asm/70_crash.asm	crash
-study	s_r_eip	0x003D29E3	6	src/asm/70_crash.asm	crash
-study	s_r_cs	0x003D29E9	5	src/asm/70_crash.asm	crash
-study	s_r_efl	0x003D29EE	6	src/asm/70_crash.asm	crash
-study	s_r_esp	0x003D29F4	6	src/asm/70_crash.asm	crash
-study	s_r_ss	0x003D29FA	5	src/asm/70_crash.asm	crash
-study	s_cr_head	0x003D29FF	33	src/asm/70_crash.asm	crash
-study	s_dbg_head	0x003D2A20	33	src/asm/70_crash.asm	crash
-study	s_cr_code	0x003D2A41	11	src/asm/70_crash.asm	crash
-study	s_cr_addr	0x003D2A4C	10	src/asm/70_crash.asm	crash
-study	s_cr_info	0x003D2A56	7	src/asm/70_crash.asm	crash
-study	s_cr_inmod	0x003D2A5D	53	src/asm/70_crash.asm	crash
-study	s_cr_ingame	0x003D2A92	22	src/asm/70_crash.asm	crash
-study	s_cr_codeb	0x003D2AA8	14	src/asm/70_crash.asm	crash
-study	s_cr_stack	0x003D2AB6	7	src/asm/70_crash.asm	crash
-study	s_cr_ctx	0x003D2ABD	13	src/asm/70_crash.asm	crash
-study	s_cr_state	0x003D2ACA	13	src/asm/70_crash.asm	crash
-study	s_cr_bc	0x003D2AD7	40	src/asm/70_crash.asm	crash
-study	s_k_mode	0x003D2AFF	6	src/asm/70_crash.asm	crash
-study	s_k_ms	0x003D2B05	5	src/asm/70_crash.asm	crash
-study	s_k_seam	0x003D2B0A	7	src/asm/70_crash.asm	crash
-study	s_k_bb	0x003D2B11	5	src/asm/70_crash.asm	crash
-study	s_k_phys	0x003D2B16	9	src/asm/70_crash.asm	crash
-study	s_k_pool	0x003D2B1F	12	src/asm/70_crash.asm	crash
-study	s_k_live	0x003D2B2B	7	src/asm/70_crash.asm	crash
-study	s_k_kern	0x003D2B32	14	src/asm/70_crash.asm	crash
-study	s_k_resolve	0x003D2B40	12	src/asm/70_crash.asm	crash
-study	s_k_resolves	0x003D2B4C	11	src/asm/70_crash.asm	crash
-study	s_k_map	0x003D2B57	11	src/asm/70_crash.asm	crash
-study	s_k_frame	0x003D2B62	8	src/asm/70_crash.asm	crash
-study	s_k_switches	0x003D2B6A	11	src/asm/70_crash.asm	crash
-study	s_k_hr	0x003D2B75	10	src/asm/70_crash.asm	crash
-study	s_k_loading	0x003D2B7F	13	src/asm/70_crash.asm	crash
-study	ptr_HalWriteSMBusValue	0x003D2B8C	4	src/asm/80_data.asm	build
-study	ptr_MmAllocateContiguous	0x003D2B90	4	src/asm/80_data.asm	build
-study	ptr_HalReturnToFirmware	0x003D2B94	4	src/asm/80_data.asm	build
-study	ptr_MmQueryStatistics	0x003D2B98	4	src/asm/80_data.asm	build
-study	static_patch_mismatches	0x003D2B9C	4	src/asm/80_data.asm	build
-study	saved_bounds_0	0x003D2BA0	4	src/asm/80_data.asm	build
-study	saved_bounds_1	0x003D2BA4	4	src/asm/80_data.asm	build
-study	postgame_saved_bounds_0	0x003D2BA8	4	src/asm/80_data.asm	build
-study	postgame_saved_bounds_1	0x003D2BAC	4	src/asm/80_data.asm	build
-study	element_saved_bounds_0	0x003D2BB0	4	src/asm/80_data.asm	build
-study	element_saved_bounds_1	0x003D2BB4	4	src/asm/80_data.asm	build
-study	element_return_addr	0x003D2BB8	4	src/asm/80_data.asm	build
-study	element_return_value	0x003D2BBC	4	src/asm/80_data.asm	build
-study	meter_saved_bounds_0	0x003D2BC0	4	src/asm/80_data.asm	build
-study	meter_saved_bounds_1	0x003D2BC4	4	src/asm/80_data.asm	build
-study	meter_return_addr	0x003D2BC8	4	src/asm/80_data.asm	build
-study	meter_return_value	0x003D2BCC	4	src/asm/80_data.asm	build
-study	loading_wrapper_ret	0x003D2BD0	4	src/asm/80_data.asm	build
-study	loading_saved_bounds_0	0x003D2BD4	4	src/asm/80_data.asm	build
-study	loading_saved_bounds_1	0x003D2BD8	4	src/asm/80_data.asm	build
-study	scale_factor	0x003D2BDC	4	src/asm/80_data.asm	build
-study	scale_x	0x003D2BE0	4	src/asm/80_data.asm	build
-study	x_offset	0x003D2BE4	4	src/asm/80_data.asm	build
-study	scaled_title_bounds	0x003D2BE8	8	src/asm/80_data.asm	build
-study	loading_scale	0x003D2BF0	4	src/asm/80_data.asm	build
-study	loading_x_off	0x003D2BF4	4	src/asm/80_data.asm	build
-study	viewport_scaled	0x003D2BF8	24	src/asm/80_data.asm	build
-study	viewport_sniper	0x003D2C10	24	src/asm/80_data.asm	build
-study	viewport_sniper_numbers	0x003D2C28	24	src/asm/80_data.asm	build
-study	viewport_loading	0x003D2C40	24	src/asm/80_data.asm	build
-study	viewport_full	0x003D2C58	24	src/asm/80_data.asm	build
-study	install_geometry_wrapper	0x003D2C70	42	src/asm/80_data.asm	build
-study	geom_conditional	0x003D2C9A	62	src/asm/80_data.asm	build
-study	geom_conditional.hd / geom_conditional.hd343	0x003D2CD8	33	src/asm/80_data.asm	build
-study	geom_conditional.post_geom	0x003D2CF9	31	src/asm/80_data.asm	build
-study	geom_conditional.skip_override	0x003D2D18	24	src/asm/80_data.asm	build
-study	saved_ret_geom	0x003D2D30	4	src/asm/80_data.asm	build
-study	saved_param1	0x003D2D34	4	src/asm/80_data.asm	build
-study	constants_vec23_2x	0x003D2D38	32	src/asm/80_data.asm	build
-study	install_render_skip_hook	0x003D2D58	57	src/asm/80_data.asm	build
-study	render_skip_gate	0x003D2D91	76	src/asm/80_data.asm	build
-study	render_skip_gate.no_reset	0x003D2DDD	15	src/asm/80_data.asm	build
-study	render_skip_gate.render	0x003D2DEC	23	src/asm/80_data.asm	build
-study	render_skip_gate.skip	0x003D2E03	25	src/asm/80_data.asm	build
-study	render_skip_counter	0x003D2E1C	4	src/asm/80_data.asm	build
-study	dev_overlay	0x003D2E20	8		unattributed
-study	vis_devwait	0x003D2E28	8		unattributed
-study	ld_bot_devwait	0x003D2E30	8		unattributed
-study	w3_devwait	0x003D2E38	8		unattributed
-study	w10_devwait	0x003D2E40	8		unattributed
-study	ld_vbl_devwait	0x003D2E48	8		unattributed
-study	lim_devwait	0x003D2E50	8		unattributed
-study	ld_slp_devwait	0x003D2E58	8		unattributed
-study	dev_present	0x003D2E60	8		unattributed
-study	dev_input	0x003D2E68	8		unattributed
-study	tl_ipout_dev	0x003D2E70	8		unattributed
-study	tl_udpin_dev	0x003D2E78	8		unattributed
-study	tl_dc_dip_dev	0x003D2E80	8		unattributed
-study	tl_dc_dv_dev	0x003D2E88	8		unattributed
-study	nm_wrap_pre	0x003D2E90	8		unattributed
-study	nm_wrap_post	0x003D2E98	8		unattributed
-study	nm_rwrap_pre	0x003D2EA0	8		unattributed
-study	nm_rwrap_post	0x003D2EA8	8		unattributed
-study	rt74_frame_dev	0x003D2EB0	8		unattributed
-study	rt74_site_dev	0x003D2EB8	8		unattributed
-study	rt74_rt_dev	0x003D2EC0	8		unattributed
-study	rt74_tex_dev	0x003D2EC8	8		unattributed
-study	rt74_srt_dev	0x003D2ED0	8		unattributed
-study	ai_actor_dev_pre	0x003D2ED8	8		unattributed
-study	ai_actor_dev_post	0x003D2EE0	8		unattributed
-study	ai_14d340_dev_pre	0x003D2EE8	8		unattributed
-study	ai_14d340_dev_post	0x003D2EF0	8		unattributed
-study	ai_14a500_dev_pre	0x003D2EF8	8		unattributed
-study	ai_14a500_dev_post	0x003D2F00	8		unattributed
-study	ai_14c260_dev_pre	0x003D2F08	8		unattributed
-study	ai_14c260_dev_post	0x003D2F10	8		unattributed
-study	ai_perception_dev_pre	0x003D2F18	8		unattributed
-study	ai_perception_dev_post	0x003D2F20	8		unattributed
-study	ai_152a00_dev_pre	0x003D2F28	8		unattributed
-study	ai_152a00_dev_post	0x003D2F30	8		unattributed
-study	ai_1560e0_dev_pre	0x003D2F38	8		unattributed
-study	ai_1560e0_dev_post	0x003D2F40	8		unattributed
-study	ai_14b230_dev_pre	0x003D2F48	8		unattributed
-study	ai_14b230_dev_post	0x003D2F50	8		unattributed
-study	ai_14a460_dev_pre	0x003D2F58	8		unattributed
-study	ai_14a460_dev_post	0x003D2F60	8		unattributed
-study	ai_164090_dev_pre	0x003D2F68	8		unattributed
-study	ai_164090_dev_post	0x003D2F70	8		unattributed
-study	ai_143240_dev_pre	0x003D2F78	8		unattributed
-study	ai_143240_dev_post	0x003D2F80	8		unattributed
-study	ai_16eae0_dev_pre	0x003D2F88	8		unattributed
-study	ai_16eae0_dev_post	0x003D2F90	8		unattributed
-study	ai_15abc0_dev_pre	0x003D2F98	8		unattributed
-study	ai_15abc0_dev_post	0x003D2FA0	8		unattributed
-study	ai_15c820_dev_pre	0x003D2FA8	8		unattributed
-study	ai_15c820_dev_post	0x003D2FB0	8		unattributed
-study	ai_15af50_dev_pre	0x003D2FB8	8		unattributed
-study	ai_15af50_dev_post	0x003D2FC0	8		unattributed
-study	ai_15ce90_dev_pre	0x003D2FC8	8		unattributed
-study	ai_15ce90_dev_post	0x003D2FD0	8		unattributed
-study	ai_162a90_dev_pre	0x003D2FD8	8		unattributed
-study	ai_162a90_dev_post	0x003D2FE0	8		unattributed
-study	ob_typeupd_dev_pre	0x003D2FE8	8		unattributed
-study	ob_typeupd_dev_post	0x003D2FF0	8		unattributed
-study	ob_96430_dev_pre	0x003D2FF8	8		unattributed
-study	ob_96430_dev_post	0x003D3000	8		unattributed
-study	ob_90900_dev_pre	0x003D3008	8		unattributed
-study	ob_90900_dev_post	0x003D3010	8		unattributed
-study	ob_8bd50_dev_pre	0x003D3018	8		unattributed
-study	ob_8bd50_dev_post	0x003D3020	8		unattributed
-study	ob_8c0f0_dev_pre	0x003D3028	8		unattributed
-study	ob_8c0f0_dev_post	0x003D3030	8		unattributed
-study	ob_8c570_dev_pre	0x003D3038	8		unattributed
-study	ob_8c570_dev_post	0x003D3040	8		unattributed
-study	tu_dev	0x003D3048	8		unattributed
-study	alignment / reserved gap	0x003D3050	2736		unattributed
+study	psub_done	0x003D0A7E	66	src/dev/65_psub.asm	unattributed
+study	psub_done.b	0x003D0AC0	105	src/dev/65_psub.asm	unattributed
+study	psub_done.x	0x003D0B29	1	src/dev/65_psub.asm	unattributed
+study	psub_init	0x003D0B2A	32	src/dev/65_psub.asm	unattributed
+study	psub_init.no	0x003D0B4A	2	src/dev/65_psub.asm	unattributed
+study	psub_phys	0x003D0B4C	14	src/dev/65_psub.asm	unattributed
+study	psub_phys.go	0x003D0B5A	118	src/dev/65_psub.asm	unattributed
+study	psub_phys.jA	0x003D0BD0	36	src/dev/65_psub.asm	unattributed
+study	psub_phys.jh	0x003D0BF4	12	src/dev/65_psub.asm	unattributed
+study	psub_phys.call	0x003D0C00	69	src/dev/65_psub.asm	unattributed
+study	psub_cnt1	0x003D0C45	12	src/dev/65_psub.asm	unattributed
+study	psub_cnt1.r	0x003D0C51	5	src/dev/65_psub.asm	unattributed
+study	psub_cnt2	0x003D0C56	12	src/dev/65_psub.asm	unattributed
+study	psub_cnt2.r	0x003D0C62	5	src/dev/65_psub.asm	unattributed
+study	psub_anim	0x003D0C67	12	src/dev/65_psub.asm	unattributed
+study	psub_anim.r	0x003D0C73	5	src/dev/65_psub.asm	unattributed
+study	psub_on	0x003D0C78	1	src/dev/65_psub.asm	unattributed
+study	psub_phase	0x003D0C79	1	src/dev/65_psub.asm	unattributed
+study	psub_s42b	0x003D0C7A	2	src/dev/65_psub.asm	unattributed
+study	psub_o0	0x003D0C7C	4	src/dev/65_psub.asm	unattributed
+study	psub_half	0x003D0C80	4	src/dev/65_psub.asm	unattributed
+study	psub_quarter	0x003D0C84	4	src/dev/65_psub.asm	unattributed
+study	psub_k_stick	0x003D0C88	4	src/dev/65_psub.asm	unattributed
+study	psub_k_g	0x003D0C8C	4	src/dev/65_psub.asm	unattributed
+study	psub_k_step	0x003D0C90	4	src/dev/65_psub.asm	unattributed
+study	psub_k_fneg	0x003D0C94	4	src/dev/65_psub.asm	unattributed
+study	psub_k_fpos	0x003D0C98	4	src/dev/65_psub.asm	unattributed
+study	psub_t0	0x003D0C9C	4	src/dev/65_psub.asm	unattributed
+study	psub_cls	0x003D0CA0	4	src/dev/65_psub.asm	unattributed
+study	psub_tag	0x003D0CA4	4	src/dev/65_psub.asm	unattributed
+study	psub_cyc	0x003D0CA8	4	src/dev/65_psub.asm	unattributed
+study	psub_sv4cc	0x003D0CAC	4	src/dev/65_psub.asm	unattributed
+study	psub_tn	0x003D0CB0	4	src/dev/65_psub.asm	unattributed
+study	psub_cnt	0x003D0CB4	12	src/dev/65_psub.asm	unattributed
+study	psub_sum	0x003D0CC0	24	src/dev/65_psub.asm	unattributed
+study	psub_buf	0x003D0CD8	4	src/dev/65_psub.asm	unattributed
+study	ai_actor	0x003D0CDC	196		unattributed
+study	ai_actor_r	0x003D0DA0	4		unattributed
+study	ai_actor_t	0x003D0DA4	4		unattributed
+study	ai_14d340	0x003D0DA8	196		unattributed
+study	ai_14d340_r	0x003D0E6C	4		unattributed
+study	ai_14d340_t	0x003D0E70	4		unattributed
+study	ai_14a500	0x003D0E74	196		unattributed
+study	ai_14a500_r	0x003D0F38	4		unattributed
+study	ai_14a500_t	0x003D0F3C	4		unattributed
+study	ai_14c260	0x003D0F40	196		unattributed
+study	ai_14c260_r	0x003D1004	4		unattributed
+study	ai_14c260_t	0x003D1008	4		unattributed
+study	ai_perception	0x003D100C	196		unattributed
+study	ai_perception_r	0x003D10D0	4		unattributed
+study	ai_perception_t	0x003D10D4	4		unattributed
+study	ai_152a00	0x003D10D8	196		unattributed
+study	ai_152a00_r	0x003D119C	4		unattributed
+study	ai_152a00_t	0x003D11A0	4		unattributed
+study	ai_1560e0	0x003D11A4	196		unattributed
+study	ai_1560e0_r	0x003D1268	4		unattributed
+study	ai_1560e0_t	0x003D126C	4		unattributed
+study	ai_14b230	0x003D1270	196		unattributed
+study	ai_14b230_r	0x003D1334	4		unattributed
+study	ai_14b230_t	0x003D1338	4		unattributed
+study	ai_14a460	0x003D133C	196		unattributed
+study	ai_14a460_r	0x003D1400	4		unattributed
+study	ai_14a460_t	0x003D1404	4		unattributed
+study	ai_164090	0x003D1408	196		unattributed
+study	ai_164090_r	0x003D14CC	4		unattributed
+study	ai_164090_t	0x003D14D0	4		unattributed
+study	ai_143240	0x003D14D4	196		unattributed
+study	ai_143240_r	0x003D1598	4		unattributed
+study	ai_143240_t	0x003D159C	4		unattributed
+study	ai_16eae0	0x003D15A0	196		unattributed
+study	ai_16eae0_r	0x003D1664	4		unattributed
+study	ai_16eae0_t	0x003D1668	4		unattributed
+study	ai_15abc0	0x003D166C	196		unattributed
+study	ai_15abc0_r	0x003D1730	4		unattributed
+study	ai_15abc0_t	0x003D1734	4		unattributed
+study	ai_15c820	0x003D1738	196		unattributed
+study	ai_15c820_r	0x003D17FC	4		unattributed
+study	ai_15c820_t	0x003D1800	4		unattributed
+study	ai_15af50	0x003D1804	196		unattributed
+study	ai_15af50_r	0x003D18C8	4		unattributed
+study	ai_15af50_t	0x003D18CC	4		unattributed
+study	ai_15ce90	0x003D18D0	196		unattributed
+study	ai_15ce90_r	0x003D1994	4		unattributed
+study	ai_15ce90_t	0x003D1998	4		unattributed
+study	ai_162a90	0x003D199C	196		unattributed
+study	ai_162a90_r	0x003D1A60	4		unattributed
+study	ai_162a90_t	0x003D1A64	4		unattributed
+study	ob_typeupd	0x003D1A68	196		unattributed
+study	ob_typeupd_r	0x003D1B2C	4		unattributed
+study	ob_typeupd_t	0x003D1B30	4		unattributed
+study	ob_96430	0x003D1B34	196		unattributed
+study	ob_96430_r	0x003D1BF8	4		unattributed
+study	ob_96430_t	0x003D1BFC	4		unattributed
+study	ob_90900	0x003D1C00	196		unattributed
+study	ob_90900_r	0x003D1CC4	4		unattributed
+study	ob_90900_t	0x003D1CC8	4		unattributed
+study	ob_8bd50	0x003D1CCC	196		unattributed
+study	ob_8bd50_r	0x003D1D90	4		unattributed
+study	ob_8bd50_t	0x003D1D94	4		unattributed
+study	ob_8c0f0	0x003D1D98	196		unattributed
+study	ob_8c0f0_r	0x003D1E5C	4		unattributed
+study	ob_8c0f0_t	0x003D1E60	4		unattributed
+study	ob_8c570	0x003D1E64	196		unattributed
+study	ob_8c570_r	0x003D1F28	4		unattributed
+study	ob_8c570_t	0x003D1F2C	4		unattributed
+study	tt_eax	0x003D1F30	4	src/dev/63_tick_study.asm	dev
+study	tt_edx	0x003D1F34	4	src/dev/63_tick_study.asm	dev
+study	tt_tab	0x003D1F38	184	src/dev/63_tick_study.asm	dev
+study	tt_names	0x003D1FF0	229	src/dev/63_tick_study.asm	dev
+study	tu_wrap	0x003D20D5	126	src/dev/63_tick_study.asm	dev
+study	tu_t0	0x003D2153	4	src/dev/63_tick_study.asm	dev
+study	crash_init	0x003D2157	43	src/asm/70_crash.asm	crash
+study	kexport	0x003D2182	37		unattributed
+study	kexport.x	0x003D21A7	4		unattributed
+study	bc_add	0x003D21AB	68	src/asm/70_crash.asm	crash
+study	bc_add.x	0x003D21EF	2	src/asm/70_crash.asm	crash
+study	crash_filter	0x003D21F1	102	src/asm/70_crash.asm	crash
+study	crash_filter.nsk	0x003D2257	133	src/asm/70_crash.asm	crash
+study	crash_filter.game	0x003D22DC	10	src/asm/70_crash.asm	crash
+study	crash_filter.regs	0x003D22E6	5	src/asm/70_crash.asm	crash
+study	crash_filter.r	0x003D22EB	218	src/asm/70_crash.asm	crash
+study	crash_filter.nopc	0x003D23C5	1	src/asm/70_crash.asm	crash
+study	crash_filter.wr	0x003D23C6	15	src/asm/70_crash.asm	crash
+study	crash_filter.rl	0x003D23D5	33	src/asm/70_crash.asm	crash
+study	crash_filter.norl	0x003D23F6	1	src/asm/70_crash.asm	crash
+study	crash_filter.x	0x003D23F7	24	src/asm/70_crash.asm	crash
+study	dump_dwords	0x003D240F	3	src/asm/70_crash.asm	crash
+study	dump_dwords.l	0x003D2412	27	src/asm/70_crash.asm	crash
+study	dump_dwords.nol	0x003D242D	23	src/asm/70_crash.asm	crash
+study	dump_dwords.bad	0x003D2444	7	src/asm/70_crash.asm	crash
+study	dump_dwords.n	0x003D244B	6	src/asm/70_crash.asm	crash
+study	dump_dwords.d	0x003D2451	2	src/asm/70_crash.asm	crash
+study	addr_ok	0x003D2453	46	src/asm/70_crash.asm	crash
+study	addr_ok.ok	0x003D2481	5	src/asm/70_crash.asm	crash
+study	addr_ok.no	0x003D2486	5	src/asm/70_crash.asm	crash
+study	crlf	0x003D248B	7	src/asm/70_crash.asm	crash
+study	put_kv	0x003D2492	11	src/asm/70_crash.asm	crash
+study	put_mod_state	0x003D249D	265	src/asm/70_crash.asm	crash
+study	put_breadcrumbs	0x003D25A6	27	src/asm/70_crash.asm	crash
+study	put_breadcrumbs.full	0x003D25C1	2	src/asm/70_crash.asm	crash
+study	put_breadcrumbs.l	0x003D25C3	41	src/asm/70_crash.asm	crash
+study	put_breadcrumbs.nm	0x003D25EC	51	src/asm/70_crash.asm	crash
+study	put_breadcrumbs.x	0x003D261F	1	src/asm/70_crash.asm	crash
+study	debug_log_write	0x003D2620	55	src/asm/70_crash.asm	crash
+study	debug_log_write.x	0x003D2657	2	src/asm/70_crash.asm	crash
+study	write_buf_file	0x003D2659	28	src/asm/70_crash.asm	crash
+study	write_buf_file.nf	0x003D2675	31	src/asm/70_crash.asm	crash
+study	ptr_MmIsAddressValid	0x003D2694	4	src/asm/70_crash.asm	crash
+study	g_crash_buf	0x003D2698	4	src/asm/70_crash.asm	crash
+study	g_in_crash	0x003D269C	4	src/asm/70_crash.asm	crash
+study	g_debug_log	0x003D26A0	4	src/asm/70_crash.asm	crash
+study	g_cr_rec	0x003D26A4	4	src/asm/70_crash.asm	crash
+study	g_cr_ctx	0x003D26A8	4	src/asm/70_crash.asm	crash
+study	g_bc_next	0x003D26AC	4	src/asm/70_crash.asm	crash
+study	g_bc	0x003D26B0	512	src/asm/70_crash.asm	crash
+study	cr_regnames	0x003D28B0	48	src/asm/70_crash.asm	crash
+study	bc_names	0x003D28E0	44	src/asm/70_crash.asm	crash
+study	s_bct163	0x003D290C	26	src/asm/70_crash.asm	crash
+study	s_bcfs	0x003D2926	25	src/asm/70_crash.asm	crash
+study	s_bcdm	0x003D293F	42	src/asm/70_crash.asm	crash
+study	s_bcini	0x003D2969	36	src/asm/70_crash.asm	crash
+study	s_bc0	0x003D298D	2	src/asm/70_crash.asm	crash
+study	s_bc1	0x003D298F	21	src/asm/70_crash.asm	crash
+study	s_bc2	0x003D29A4	21	src/asm/70_crash.asm	crash
+study	s_bc3	0x003D29B9	23	src/asm/70_crash.asm	crash
+study	s_bc4	0x003D29D0	19	src/asm/70_crash.asm	crash
+study	s_bc5	0x003D29E3	16	src/asm/70_crash.asm	crash
+study	s_bc6	0x003D29F3	18	src/asm/70_crash.asm	crash
+study	s_r_edi	0x003D2A05	5	src/asm/70_crash.asm	crash
+study	s_r_esi	0x003D2A0A	6	src/asm/70_crash.asm	crash
+study	s_r_ebx	0x003D2A10	6	src/asm/70_crash.asm	crash
+study	s_r_edx	0x003D2A16	6	src/asm/70_crash.asm	crash
+study	s_r_ecx	0x003D2A1C	6	src/asm/70_crash.asm	crash
+study	s_r_eax	0x003D2A22	6	src/asm/70_crash.asm	crash
+study	s_r_ebp	0x003D2A28	7	src/asm/70_crash.asm	crash
+study	s_r_eip	0x003D2A2F	6	src/asm/70_crash.asm	crash
+study	s_r_cs	0x003D2A35	5	src/asm/70_crash.asm	crash
+study	s_r_efl	0x003D2A3A	6	src/asm/70_crash.asm	crash
+study	s_r_esp	0x003D2A40	6	src/asm/70_crash.asm	crash
+study	s_r_ss	0x003D2A46	5	src/asm/70_crash.asm	crash
+study	s_cr_head	0x003D2A4B	33	src/asm/70_crash.asm	crash
+study	s_dbg_head	0x003D2A6C	33	src/asm/70_crash.asm	crash
+study	s_cr_code	0x003D2A8D	11	src/asm/70_crash.asm	crash
+study	s_cr_addr	0x003D2A98	10	src/asm/70_crash.asm	crash
+study	s_cr_info	0x003D2AA2	7	src/asm/70_crash.asm	crash
+study	s_cr_inmod	0x003D2AA9	53	src/asm/70_crash.asm	crash
+study	s_cr_ingame	0x003D2ADE	22	src/asm/70_crash.asm	crash
+study	s_cr_codeb	0x003D2AF4	14	src/asm/70_crash.asm	crash
+study	s_cr_stack	0x003D2B02	7	src/asm/70_crash.asm	crash
+study	s_cr_ctx	0x003D2B09	13	src/asm/70_crash.asm	crash
+study	s_cr_state	0x003D2B16	13	src/asm/70_crash.asm	crash
+study	s_cr_bc	0x003D2B23	40	src/asm/70_crash.asm	crash
+study	s_k_mode	0x003D2B4B	6	src/asm/70_crash.asm	crash
+study	s_k_ms	0x003D2B51	5	src/asm/70_crash.asm	crash
+study	s_k_seam	0x003D2B56	7	src/asm/70_crash.asm	crash
+study	s_k_bb	0x003D2B5D	5	src/asm/70_crash.asm	crash
+study	s_k_phys	0x003D2B62	9	src/asm/70_crash.asm	crash
+study	s_k_pool	0x003D2B6B	12	src/asm/70_crash.asm	crash
+study	s_k_live	0x003D2B77	7	src/asm/70_crash.asm	crash
+study	s_k_kern	0x003D2B7E	14	src/asm/70_crash.asm	crash
+study	s_k_resolve	0x003D2B8C	12	src/asm/70_crash.asm	crash
+study	s_k_resolves	0x003D2B98	11	src/asm/70_crash.asm	crash
+study	s_k_map	0x003D2BA3	11	src/asm/70_crash.asm	crash
+study	s_k_frame	0x003D2BAE	8	src/asm/70_crash.asm	crash
+study	s_k_switches	0x003D2BB6	11	src/asm/70_crash.asm	crash
+study	s_k_hr	0x003D2BC1	10	src/asm/70_crash.asm	crash
+study	s_k_loading	0x003D2BCB	13	src/asm/70_crash.asm	crash
+study	ptr_HalWriteSMBusValue	0x003D2BD8	4	src/asm/80_data.asm	build
+study	ptr_MmAllocateContiguous	0x003D2BDC	4	src/asm/80_data.asm	build
+study	ptr_HalReturnToFirmware	0x003D2BE0	4	src/asm/80_data.asm	build
+study	ptr_MmQueryStatistics	0x003D2BE4	4	src/asm/80_data.asm	build
+study	static_patch_mismatches	0x003D2BE8	4	src/asm/80_data.asm	build
+study	saved_bounds_0	0x003D2BEC	4	src/asm/80_data.asm	build
+study	saved_bounds_1	0x003D2BF0	4	src/asm/80_data.asm	build
+study	postgame_saved_bounds_0	0x003D2BF4	4	src/asm/80_data.asm	build
+study	postgame_saved_bounds_1	0x003D2BF8	4	src/asm/80_data.asm	build
+study	element_saved_bounds_0	0x003D2BFC	4	src/asm/80_data.asm	build
+study	element_saved_bounds_1	0x003D2C00	4	src/asm/80_data.asm	build
+study	element_return_addr	0x003D2C04	4	src/asm/80_data.asm	build
+study	element_return_value	0x003D2C08	4	src/asm/80_data.asm	build
+study	meter_saved_bounds_0	0x003D2C0C	4	src/asm/80_data.asm	build
+study	meter_saved_bounds_1	0x003D2C10	4	src/asm/80_data.asm	build
+study	meter_return_addr	0x003D2C14	4	src/asm/80_data.asm	build
+study	meter_return_value	0x003D2C18	4	src/asm/80_data.asm	build
+study	loading_wrapper_ret	0x003D2C1C	4	src/asm/80_data.asm	build
+study	loading_saved_bounds_0	0x003D2C20	4	src/asm/80_data.asm	build
+study	loading_saved_bounds_1	0x003D2C24	4	src/asm/80_data.asm	build
+study	scale_factor	0x003D2C28	4	src/asm/80_data.asm	build
+study	scale_x	0x003D2C2C	4	src/asm/80_data.asm	build
+study	x_offset	0x003D2C30	4	src/asm/80_data.asm	build
+study	scaled_title_bounds	0x003D2C34	8	src/asm/80_data.asm	build
+study	loading_scale	0x003D2C3C	4	src/asm/80_data.asm	build
+study	loading_x_off	0x003D2C40	4	src/asm/80_data.asm	build
+study	viewport_scaled	0x003D2C44	24	src/asm/80_data.asm	build
+study	viewport_sniper	0x003D2C5C	24	src/asm/80_data.asm	build
+study	viewport_sniper_numbers	0x003D2C74	24	src/asm/80_data.asm	build
+study	viewport_loading	0x003D2C8C	24	src/asm/80_data.asm	build
+study	viewport_full	0x003D2CA4	24	src/asm/80_data.asm	build
+study	install_geometry_wrapper	0x003D2CBC	42	src/asm/80_data.asm	build
+study	geom_conditional	0x003D2CE6	62	src/asm/80_data.asm	build
+study	geom_conditional.hd / geom_conditional.hd343	0x003D2D24	33	src/asm/80_data.asm	build
+study	geom_conditional.post_geom	0x003D2D45	31	src/asm/80_data.asm	build
+study	geom_conditional.skip_override	0x003D2D64	24	src/asm/80_data.asm	build
+study	saved_ret_geom	0x003D2D7C	4	src/asm/80_data.asm	build
+study	saved_param1	0x003D2D80	4	src/asm/80_data.asm	build
+study	constants_vec23_2x	0x003D2D84	32	src/asm/80_data.asm	build
+study	install_render_skip_hook	0x003D2DA4	57	src/asm/80_data.asm	build
+study	render_skip_gate	0x003D2DDD	76	src/asm/80_data.asm	build
+study	render_skip_gate.no_reset	0x003D2E29	15	src/asm/80_data.asm	build
+study	render_skip_gate.render	0x003D2E38	23	src/asm/80_data.asm	build
+study	render_skip_gate.skip	0x003D2E4F	25	src/asm/80_data.asm	build
+study	render_skip_counter	0x003D2E68	4	src/asm/80_data.asm	build
+study	dev_overlay	0x003D2E6C	8		unattributed
+study	vis_devwait	0x003D2E74	8		unattributed
+study	ld_bot_devwait	0x003D2E7C	8		unattributed
+study	w3_devwait	0x003D2E84	8		unattributed
+study	w10_devwait	0x003D2E8C	8		unattributed
+study	ld_vbl_devwait	0x003D2E94	8		unattributed
+study	lim_devwait	0x003D2E9C	8		unattributed
+study	ld_slp_devwait	0x003D2EA4	8		unattributed
+study	dev_present	0x003D2EAC	8		unattributed
+study	dev_input	0x003D2EB4	8		unattributed
+study	tl_ipout_dev	0x003D2EBC	8		unattributed
+study	tl_udpin_dev	0x003D2EC4	8		unattributed
+study	tl_dc_dip_dev	0x003D2ECC	8		unattributed
+study	tl_dc_dv_dev	0x003D2ED4	8		unattributed
+study	nm_wrap_pre	0x003D2EDC	8		unattributed
+study	nm_wrap_post	0x003D2EE4	8		unattributed
+study	nm_rwrap_pre	0x003D2EEC	8		unattributed
+study	nm_rwrap_post	0x003D2EF4	8		unattributed
+study	rt74_frame_dev	0x003D2EFC	8		unattributed
+study	rt74_site_dev	0x003D2F04	8		unattributed
+study	rt74_rt_dev	0x003D2F0C	8		unattributed
+study	rt74_tex_dev	0x003D2F14	8		unattributed
+study	rt74_srt_dev	0x003D2F1C	8		unattributed
+study	ai_actor_dev_pre	0x003D2F24	8		unattributed
+study	ai_actor_dev_post	0x003D2F2C	8		unattributed
+study	ai_14d340_dev_pre	0x003D2F34	8		unattributed
+study	ai_14d340_dev_post	0x003D2F3C	8		unattributed
+study	ai_14a500_dev_pre	0x003D2F44	8		unattributed
+study	ai_14a500_dev_post	0x003D2F4C	8		unattributed
+study	ai_14c260_dev_pre	0x003D2F54	8		unattributed
+study	ai_14c260_dev_post	0x003D2F5C	8		unattributed
+study	ai_perception_dev_pre	0x003D2F64	8		unattributed
+study	ai_perception_dev_post	0x003D2F6C	8		unattributed
+study	ai_152a00_dev_pre	0x003D2F74	8		unattributed
+study	ai_152a00_dev_post	0x003D2F7C	8		unattributed
+study	ai_1560e0_dev_pre	0x003D2F84	8		unattributed
+study	ai_1560e0_dev_post	0x003D2F8C	8		unattributed
+study	ai_14b230_dev_pre	0x003D2F94	8		unattributed
+study	ai_14b230_dev_post	0x003D2F9C	8		unattributed
+study	ai_14a460_dev_pre	0x003D2FA4	8		unattributed
+study	ai_14a460_dev_post	0x003D2FAC	8		unattributed
+study	ai_164090_dev_pre	0x003D2FB4	8		unattributed
+study	ai_164090_dev_post	0x003D2FBC	8		unattributed
+study	ai_143240_dev_pre	0x003D2FC4	8		unattributed
+study	ai_143240_dev_post	0x003D2FCC	8		unattributed
+study	ai_16eae0_dev_pre	0x003D2FD4	8		unattributed
+study	ai_16eae0_dev_post	0x003D2FDC	8		unattributed
+study	ai_15abc0_dev_pre	0x003D2FE4	8		unattributed
+study	ai_15abc0_dev_post	0x003D2FEC	8		unattributed
+study	ai_15c820_dev_pre	0x003D2FF4	8		unattributed
+study	ai_15c820_dev_post	0x003D2FFC	8		unattributed
+study	ai_15af50_dev_pre	0x003D3004	8		unattributed
+study	ai_15af50_dev_post	0x003D300C	8		unattributed
+study	ai_15ce90_dev_pre	0x003D3014	8		unattributed
+study	ai_15ce90_dev_post	0x003D301C	8		unattributed
+study	ai_162a90_dev_pre	0x003D3024	8		unattributed
+study	ai_162a90_dev_post	0x003D302C	8		unattributed
+study	ob_typeupd_dev_pre	0x003D3034	8		unattributed
+study	ob_typeupd_dev_post	0x003D303C	8		unattributed
+study	ob_96430_dev_pre	0x003D3044	8		unattributed
+study	ob_96430_dev_post	0x003D304C	8		unattributed
+study	ob_90900_dev_pre	0x003D3054	8		unattributed
+study	ob_90900_dev_post	0x003D305C	8		unattributed
+study	ob_8bd50_dev_pre	0x003D3064	8		unattributed
+study	ob_8bd50_dev_post	0x003D306C	8		unattributed
+study	ob_8c0f0_dev_pre	0x003D3074	8		unattributed
+study	ob_8c0f0_dev_post	0x003D307C	8		unattributed
+study	ob_8c570_dev_pre	0x003D3084	8		unattributed
+study	ob_8c570_dev_post	0x003D308C	8		unattributed
+study	tu_dev	0x003D3094	8		unattributed
+study	alignment / reserved gap	0x003D309C	2660		unattributed
 study	slw_nop	0x003D3B00	1		unattributed
 study	fa_pre	0x003D3B01	90		unattributed
 study	fa_post	0x003D3B5B	95		unattributed
@@ -18936,11 +18940,11 @@ study	shd_S	0x0046B640	64	src/features/shadows.c	shadows
 study	scis_C	0x0046B680	112	src/hal/scis.c	hal
 ptagent	@used		687984		
 ptagent	@capacity		688128		
-ptagent	@asm		116064		
+ptagent	@asm		116128		
 ptagent	@offset		118784		
 ptagent	@c		569200		
-ptagent	@tag			cm977baf7pta	
-ptagent	@commit			977baf756b796703aa21148937c4fdca8a2155dd	
+ptagent	@tag			cm67ccf62pta	
+ptagent	@commit			67ccf62c617611a4667e41145da3f87bda06beb1	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B507D	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5129	45	src/asm/10_core_hooks.asm	build
@@ -21365,410 +21369,412 @@ ptagent	psub_call.player	0x003CECD7	19	src/dev/65_psub.asm	unattributed
 ptagent	psub_call.stock	0x003CECEA	30	src/dev/65_psub.asm	unattributed
 ptagent	psub_call.split	0x003CED08	205	src/dev/65_psub.asm	unattributed
 ptagent	psub_call.k42b	0x003CEDD5	84	src/dev/65_psub.asm	unattributed
-ptagent	psub_done	0x003CEE29	61	src/dev/65_psub.asm	unattributed
-ptagent	psub_done.b	0x003CEE66	72	src/dev/65_psub.asm	unattributed
-ptagent	psub_done.x	0x003CEEAE	1	src/dev/65_psub.asm	unattributed
-ptagent	psub_init	0x003CEEAF	32	src/dev/65_psub.asm	unattributed
-ptagent	psub_init.no	0x003CEECF	2	src/dev/65_psub.asm	unattributed
-ptagent	psub_phys	0x003CEED1	14	src/dev/65_psub.asm	unattributed
-ptagent	psub_phys.go	0x003CEEDF	118	src/dev/65_psub.asm	unattributed
-ptagent	psub_phys.jA	0x003CEF55	12	src/dev/65_psub.asm	unattributed
-ptagent	psub_phys.call	0x003CEF61	69	src/dev/65_psub.asm	unattributed
-ptagent	psub_cnt1	0x003CEFA6	12	src/dev/65_psub.asm	unattributed
-ptagent	psub_cnt1.r	0x003CEFB2	5	src/dev/65_psub.asm	unattributed
-ptagent	psub_cnt2	0x003CEFB7	12	src/dev/65_psub.asm	unattributed
-ptagent	psub_cnt2.r	0x003CEFC3	5	src/dev/65_psub.asm	unattributed
-ptagent	psub_anim	0x003CEFC8	12	src/dev/65_psub.asm	unattributed
-ptagent	psub_anim.r	0x003CEFD4	8	src/dev/65_psub.asm	unattributed
-ptagent	psub_on	0x003CEFDC	1	src/dev/65_psub.asm	unattributed
-ptagent	psub_phase	0x003CEFDD	1	src/dev/65_psub.asm	unattributed
-ptagent	psub_s42b	0x003CEFDE	2	src/dev/65_psub.asm	unattributed
-ptagent	psub_o0	0x003CEFE0	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_half	0x003CEFE4	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_quarter	0x003CEFE8	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_k_stick	0x003CEFEC	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_k_g	0x003CEFF0	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_k_step	0x003CEFF4	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_k_fneg	0x003CEFF8	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_k_fpos	0x003CEFFC	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_t0	0x003CF000	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_cls	0x003CF004	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_tag	0x003CF008	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_sv4cc	0x003CF00C	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_tn	0x003CF010	4	src/dev/65_psub.asm	unattributed
-ptagent	psub_cnt	0x003CF014	12	src/dev/65_psub.asm	unattributed
-ptagent	psub_sum	0x003CF020	24	src/dev/65_psub.asm	unattributed
-ptagent	psub_buf	0x003CF038	4	src/dev/65_psub.asm	unattributed
-ptagent	pt_boot	0x003CF03C	70	src/playtest/64_playtest.asm	playtest
-ptagent	pt_idt_hook	0x003CF082	81	src/playtest/64_playtest.asm	playtest
-ptagent	pt_idt_hook.x	0x003CF0D3	2	src/playtest/64_playtest.asm	playtest
-ptagent	pt_idt_restore	0x003CF0D5	66	src/playtest/64_playtest.asm	playtest
-ptagent	pt_idt_restore.x	0x003CF117	1	src/playtest/64_playtest.asm	playtest
-ptagent	pt_ud_trap	0x003CF118	157	src/playtest/64_playtest.asm	playtest
-ptagent	pt_ud_trap.noi	0x003CF1B5	12	src/playtest/64_playtest.asm	playtest
-ptagent	pt_ud_trap.chain	0x003CF1C1	7	src/playtest/64_playtest.asm	playtest
-ptagent	pt_mkbugs	0x003CF1C8	38	src/playtest/64_playtest.asm	playtest
-ptagent	pt_new_folder	0x003CF1EE	30	src/playtest/64_playtest.asm	playtest
-ptagent	pt_new_folder.snap	0x003CF20C	22	src/playtest/64_playtest.asm	playtest
-ptagent	pt_new_folder.go	0x003CF222	66	src/playtest/64_playtest.asm	playtest
-ptagent	pt_new_folder.nw	0x003CF264	43	src/playtest/64_playtest.asm	playtest
-ptagent	pt_new_folder.fail	0x003CF28F	3	src/playtest/64_playtest.asm	playtest
-ptagent	pt_file_path	0x003CF292	37	src/playtest/64_playtest.asm	playtest
-ptagent	pt_fwrite	0x003CF2B7	47	src/playtest/64_playtest.asm	playtest
-ptagent	pt_fwrite.ok	0x003CF2E6	11	src/playtest/64_playtest.asm	playtest
-ptagent	pt_flush	0x003CF2F1	19	src/playtest/64_playtest.asm	playtest
-ptagent	pt_flush.x	0x003CF304	2	src/playtest/64_playtest.asm	playtest
-ptagent	pt_fwrite_acc	0x003CF306	14	src/playtest/64_playtest.asm	playtest
-ptagent	pt_write	0x003CF314	76	src/playtest/64_playtest.asm	playtest
-ptagent	pt_write.nf	0x003CF360	16	src/playtest/64_playtest.asm	playtest
-ptagent	pt_write.f	0x003CF370	9	src/playtest/64_playtest.asm	playtest
-ptagent	pt_state_build	0x003CF379	100	src/playtest/64_playtest.asm	playtest
-ptagent	pt_state_build.in	0x003CF3DD	8	src/playtest/64_playtest.asm	playtest
-ptagent	pt_put_settings	0x003CF3E5	13	src/playtest/64_playtest.asm	playtest
-ptagent	pt_put_settings.o	0x003CF3F2	52	src/playtest/64_playtest.asm	playtest
-ptagent	pt_put_settings.e	0x003CF426	54	src/playtest/64_playtest.asm	playtest
-ptagent	pt_in_gameplay	0x003CF45C	26	src/playtest/64_playtest.asm	playtest
-ptagent	pt_in_gameplay.run	0x003CF476	49	src/playtest/64_playtest.asm	playtest
-ptagent	pt_in_gameplay.no	0x003CF4A7	4	src/playtest/64_playtest.asm	playtest
-ptagent	pt_snapshot	0x003CF4AB	28	src/playtest/64_playtest.asm	playtest
-ptagent	pt_snapshot.snap	0x003CF4C7	154	src/playtest/64_playtest.asm	playtest
-ptagent	pt_snapshot.se	0x003CF561	157	src/playtest/64_playtest.asm	playtest
-ptagent	pt_snapshot.nsd	0x003CF5FE	12	src/playtest/64_playtest.asm	playtest
-ptagent	pt_snapshot.nocore	0x003CF60A	17	src/playtest/64_playtest.asm	playtest
-ptagent	pt_snapshot.fail	0x003CF61B	33	src/playtest/64_playtest.asm	playtest
-ptagent	pt_snapshot.nf	0x003CF63C	10	src/playtest/64_playtest.asm	playtest
-ptagent	pt_snapshot.sh	0x003CF646	10	src/playtest/64_playtest.asm	playtest
-ptagent	pt_snapshot.x	0x003CF650	2	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tick	0x003CF652	10	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tick.busy	0x003CF65C	62	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tick.served	0x003CF69A	29	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tick.ran	0x003CF6B7	29	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tick.open	0x003CF6D4	111	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tick.nosrc	0x003CF743	20	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tick.nodst	0x003CF757	10	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tick.nodst0	0x003CF761	20	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tick.copy	0x003CF775	78	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tick.wok	0x003CF7C3	21	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tick.nm	0x003CF7D8	8	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tick.done	0x003CF7E0	35	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tick.x	0x003CF803	2	src/playtest/64_playtest.asm	playtest
-ptagent	pt_finish	0x003CF805	120	src/playtest/64_playtest.asm	playtest
-ptagent	pt_finish.sok	0x003CF87D	180	src/playtest/64_playtest.asm	playtest
-ptagent	pt_finish.inc	0x003CF931	10	src/playtest/64_playtest.asm	playtest
-ptagent	pt_finish.nc	0x003CF93B	59	src/playtest/64_playtest.asm	playtest
-ptagent	pt_finish.nsv	0x003CF976	31	src/playtest/64_playtest.asm	playtest
-ptagent	pt_finish.wf	0x003CF995	5	src/playtest/64_playtest.asm	playtest
-ptagent	pt_finish.nt	0x003CF99A	12	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tsc_us	0x003CF9A6	18	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tsc_us.z	0x003CF9B8	2	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tsc_us.x	0x003CF9BA	3	src/playtest/64_playtest.asm	playtest
-ptagent	pt_notice	0x003CF9BD	37	src/playtest/64_playtest.asm	playtest
-ptagent	pt_notice.nonum	0x003CF9E2	43	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tick_ms	0x003CFA0D	8	src/playtest/64_playtest.asm	playtest
-ptagent	pt_overlay_flags	0x003CFA15	19	src/playtest/64_playtest.asm	playtest
-ptagent	pt_overlay_flags.t	0x003CFA28	34	src/playtest/64_playtest.asm	playtest
-ptagent	pt_overlay_flags.x	0x003CFA4A	4	src/playtest/64_playtest.asm	playtest
-ptagent	pt_draw	0x003CFA4E	62	src/playtest/64_playtest.asm	playtest
-ptagent	pt_draw.n4	0x003CFA8C	5	src/playtest/64_playtest.asm	playtest
-ptagent	pt_draw.tag	0x003CFA91	51	src/playtest/64_playtest.asm	playtest
-ptagent	pt_draw.t4	0x003CFAC4	5	src/playtest/64_playtest.asm	playtest
-ptagent	pt_draw.x	0x003CFAC9	2	src/playtest/64_playtest.asm	playtest
-ptagent	pt_draw.r	0x003CFACB	1	src/playtest/64_playtest.asm	playtest
-ptagent	pt_ckpt_hook	0x003CFACC	32	src/playtest/64_playtest.asm	playtest
-ptagent	pt_revert_hook	0x003CFAEC	24	src/playtest/64_playtest.asm	playtest
-ptagent	pt_coresave_hook	0x003CFB04	82	src/playtest/64_playtest.asm	playtest
-ptagent	pt_coreload_hook	0x003CFB56	31	src/playtest/64_playtest.asm	playtest
-ptagent	pt_last_state	0x003CFB75	98	src/playtest/64_playtest.asm	playtest
-ptagent	pt_last_state.have	0x003CFBD7	154	src/playtest/64_playtest.asm	playtest
-ptagent	pt_last_state.m	0x003CFC71	18	src/playtest/64_playtest.asm	playtest
-ptagent	pt_last_state.busy	0x003CFC83	6	src/playtest/64_playtest.asm	playtest
-ptagent	pt_last_state.x	0x003CFC89	2	src/playtest/64_playtest.asm	playtest
-ptagent	pt_crash_write	0x003CFC8B	100	src/playtest/64_playtest.asm	playtest
-ptagent	pt_crash_write.ok	0x003CFCEF	18	src/playtest/64_playtest.asm	playtest
-ptagent	pt_crash_write.fail	0x003CFD01	13	src/playtest/64_playtest.asm	playtest
-ptagent	pt_crash_shot	0x003CFD0E	26	src/playtest/64_playtest.asm	playtest
-ptagent	pt_crash_shot.k	0x003CFD28	147	src/playtest/64_playtest.asm	playtest
-ptagent	pt_crash_shot.skip	0x003CFDBB	7	src/playtest/64_playtest.asm	playtest
-ptagent	pt_test_crash	0x003CFDC2	15	src/playtest/64_playtest.asm	playtest
-ptagent	pt_test_crash.t2	0x003CFDD1	7	src/playtest/64_playtest.asm	playtest
-ptagent	pt_test_crash.t3	0x003CFDD8	47	src/playtest/64_playtest.asm	playtest
-ptagent	pt_test_crash.r	0x003CFE07	1	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_state	0x003CFE08	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_next	0x003CFE0C	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_deleted	0x003CFE10	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_num	0x003CFE14	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_buf	0x003CFE18	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_cbuf	0x003CFE1C	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_end	0x003CFE20	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_tmp	0x003CFE24	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_wbuf	0x003CFE28	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_wlen	0x003CFE2C	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_wait	0x003CFE30	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_src	0x003CFE34	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_dst	0x003CFE38	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_bytes	0x003CFE3C	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_chunks	0x003CFE40	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_maxchunk	0x003CFE44	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_t0	0x003CFE48	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_cs_t0	0x003CFE4C	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_core_seen	0x003CFE50	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_core_tsc	0x003CFE54	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_corest	0x003CFE58	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_shotok	0x003CFE5C	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_shot_path	0x003CFE60	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_nuntil	0x003CFE64	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_ovl	0x003CFE68	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_test_crash	0x003CFE6C	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_ud_orig	0x003CFE70	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_written	0x003CFE74	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_cpfail	0x003CFE78	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_core_ok	0x003CFE7C	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_wfail	0x003CFE80	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_shot_wr	0x003CFE84	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_shot_exp	0x003CFE88	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_shooting	0x003CFE8C	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_crshot_skip	0x003CFE90	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_sb0	0x003CFE94	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_capped	0x003CFE98	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_t1	0x003CFE9C	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_ls_h	0x003CFEA0	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_ls_us	0x003CFEA4	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_ls_skip	0x003CFEA8	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_ls_fail	0x003CFEAC	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_idle_t0	0x003CFEB0	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_flush	0x003CFEB4	4	src/playtest/64_playtest.asm	playtest
-ptagent	ptr_NtFlushBuffersFile	0x003CFEB8	4	src/playtest/64_playtest.asm	playtest
-ptagent	pt_flush_iosb	0x003CFEBC	8	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_idle_to	0x003CFEC4	4	src/playtest/64_playtest.asm	playtest
-ptagent	pt_ls_iosb	0x003CFEC8	8	src/playtest/64_playtest.asm	playtest
-ptagent	pt_ls_off	0x003CFED0	8	src/playtest/64_playtest.asm	playtest
-ptagent	pt_asm_max_v	0x003CFED8	4	src/playtest/64_playtest.asm	playtest
-ptagent	pt_c_max_v	0x003CFEDC	4	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_loading	0x003CFEE0	4	src/playtest/64_playtest.asm	playtest
-ptagent	pt_idtr	0x003CFEE4	8	src/playtest/64_playtest.asm	playtest
-ptagent	pt_ud_ptrs	0x003CFEEC	8	src/playtest/64_playtest.asm	playtest
-ptagent	pt_ud_rec	0x003CFEF4	80	src/playtest/64_playtest.asm	playtest
-ptagent	pt_ud_ctx	0x003CFF44	588	src/playtest/64_playtest.asm	playtest
-ptagent	pt_xmm0	0x003D0190	16	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tag_bounds	0x003D01A0	8	src/playtest/64_playtest.asm	playtest
-ptagent	pt_tag_bounds_w	0x003D01A8	8	src/playtest/64_playtest.asm	playtest
-ptagent	s_empty	0x003D01B0	1	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_bugs	0x003D01B1	12	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_crashpfx	0x003D01BD	7	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_screen	0x003D01C4	11	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_state	0x003D01CF	10	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_crash	0x003D01D9	10	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_core	0x003D01E3	9	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_last	0x003D01EC	27	src/playtest/64_playtest.asm	playtest
-ptagent	s_core_src	0x003D0207	21	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_head	0x003D021C	31	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_settings	0x003D023B	11	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_pdis	0x003D0246	15	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_snap	0x003D0255	10	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_shotok	0x003D025F	22	src/playtest/64_playtest.asm	playtest
-ptagent	s_core_copied	0x003D0275	18	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_c0	0x003D0287	17	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_c1	0x003D0298	35	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_sw1	0x003D02BB	3	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_sw2	0x003D02BE	5	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_sw3	0x003D02C3	15	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_short	0x003D02D2	49	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_prov	0x003D0303	92	src/playtest/64_playtest.asm	playtest
-ptagent	s_core_failed	0x003D035F	70	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_lsw	0x003D03A5	29	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_lsk	0x003D03C2	45	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_n_wfail	0x003D03EF	27	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_c2	0x003D040A	24	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_c3	0x003D0422	26	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_c4	0x003D043C	4	src/playtest/64_playtest.asm	playtest
-ptagent	s_core_notgame	0x003D0440	67	src/playtest/64_playtest.asm	playtest
-ptagent	s_core_cleared	0x003D0483	74	src/playtest/64_playtest.asm	playtest
-ptagent	s_core_timeout	0x003D04CD	57	src/playtest/64_playtest.asm	playtest
-ptagent	s_core_open	0x003D0506	68	src/playtest/64_playtest.asm	playtest
-ptagent	s_core_dst	0x003D054A	54	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_n_head	0x003D0580	14	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_n_saving	0x003D058E	11	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_n_saved	0x003D0599	7	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_n_failed	0x003D05A0	26	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_n_full	0x003D05BA	18	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_n_limit	0x003D05CC	21	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_n_savingd	0x003D05E1	28	src/playtest/64_playtest.asm	playtest
-ptagent	s_pt_n_savedd	0x003D05FD	24	src/playtest/64_playtest.asm	playtest
-ptagent	k_pt_test_crash	0x003D0615	15	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_tagtext	0x003D0624	92	src/playtest/64_playtest.asm	playtest
-ptagent	g_pt_ntext	0x003D0680	128	src/playtest/64_playtest.asm	playtest
-ptagent	pt_dir	0x003D0700	64	src/playtest/64_playtest.asm	playtest
-ptagent	pt_path	0x003D0740	96	src/playtest/64_playtest.asm	playtest
-ptagent	pt_nbuf	0x003D07A0	64	src/playtest/64_playtest.asm	playtest
-ptagent	crash_init	0x003D07E0	49	src/asm/70_crash.asm	crash
-ptagent	kexport	0x003D0811	37		unattributed
-ptagent	kexport.x	0x003D0836	4		unattributed
-ptagent	bc_add	0x003D083A	68	src/asm/70_crash.asm	crash
-ptagent	bc_add.x	0x003D087E	2	src/asm/70_crash.asm	crash
-ptagent	crash_filter	0x003D0880	84	src/asm/70_crash.asm	crash
-ptagent	crash_filter.nsk	0x003D08D4	133	src/asm/70_crash.asm	crash
-ptagent	crash_filter.game	0x003D0959	10	src/asm/70_crash.asm	crash
-ptagent	crash_filter.regs	0x003D0963	5	src/asm/70_crash.asm	crash
-ptagent	crash_filter.r	0x003D0968	194	src/asm/70_crash.asm	crash
-ptagent	crash_filter.wr	0x003D0A2A	15	src/asm/70_crash.asm	crash
-ptagent	crash_filter.rl	0x003D0A39	15	src/asm/70_crash.asm	crash
-ptagent	crash_filter.norl	0x003D0A48	1	src/asm/70_crash.asm	crash
-ptagent	crash_filter.x	0x003D0A49	6	src/asm/70_crash.asm	crash
-ptagent	dump_dwords	0x003D0A4F	3	src/asm/70_crash.asm	crash
-ptagent	dump_dwords.l	0x003D0A52	27	src/asm/70_crash.asm	crash
-ptagent	dump_dwords.nol	0x003D0A6D	23	src/asm/70_crash.asm	crash
-ptagent	dump_dwords.bad	0x003D0A84	7	src/asm/70_crash.asm	crash
-ptagent	dump_dwords.n	0x003D0A8B	6	src/asm/70_crash.asm	crash
-ptagent	dump_dwords.d	0x003D0A91	2	src/asm/70_crash.asm	crash
-ptagent	addr_ok	0x003D0A93	46	src/asm/70_crash.asm	crash
-ptagent	addr_ok.ok	0x003D0AC1	5	src/asm/70_crash.asm	crash
-ptagent	addr_ok.no	0x003D0AC6	5	src/asm/70_crash.asm	crash
-ptagent	crlf	0x003D0ACB	7	src/asm/70_crash.asm	crash
-ptagent	put_kv	0x003D0AD2	11	src/asm/70_crash.asm	crash
-ptagent	put_mod_state	0x003D0ADD	265	src/asm/70_crash.asm	crash
-ptagent	put_breadcrumbs	0x003D0BE6	27	src/asm/70_crash.asm	crash
-ptagent	put_breadcrumbs.full	0x003D0C01	2	src/asm/70_crash.asm	crash
-ptagent	put_breadcrumbs.l	0x003D0C03	41	src/asm/70_crash.asm	crash
-ptagent	put_breadcrumbs.nm	0x003D0C2C	51	src/asm/70_crash.asm	crash
-ptagent	put_breadcrumbs.x	0x003D0C5F	1	src/asm/70_crash.asm	crash
-ptagent	debug_log_write	0x003D0C60	55	src/asm/70_crash.asm	crash
-ptagent	debug_log_write.x	0x003D0C97	2	src/asm/70_crash.asm	crash
-ptagent	write_buf_file	0x003D0C99	28	src/asm/70_crash.asm	crash
-ptagent	write_buf_file.nf	0x003D0CB5	31	src/asm/70_crash.asm	crash
-ptagent	ptr_MmIsAddressValid	0x003D0CD4	4	src/asm/70_crash.asm	crash
-ptagent	g_crash_buf	0x003D0CD8	4	src/asm/70_crash.asm	crash
-ptagent	g_in_crash	0x003D0CDC	4	src/asm/70_crash.asm	crash
-ptagent	g_debug_log	0x003D0CE0	4	src/asm/70_crash.asm	crash
-ptagent	g_cr_rec	0x003D0CE4	4	src/asm/70_crash.asm	crash
-ptagent	g_cr_ctx	0x003D0CE8	4	src/asm/70_crash.asm	crash
-ptagent	g_bc_next	0x003D0CEC	4	src/asm/70_crash.asm	crash
-ptagent	g_bc	0x003D0CF0	512	src/asm/70_crash.asm	crash
-ptagent	cr_regnames	0x003D0EF0	48	src/asm/70_crash.asm	crash
-ptagent	bc_names	0x003D0F20	64	src/asm/70_crash.asm	crash
-ptagent	s_bc7	0x003D0F60	16	src/asm/70_crash.asm	crash
-ptagent	s_bc8	0x003D0F70	7	src/asm/70_crash.asm	crash
-ptagent	s_bc9	0x003D0F77	16	src/asm/70_crash.asm	crash
-ptagent	s_bc10	0x003D0F87	16	src/asm/70_crash.asm	crash
-ptagent	s_bc11	0x003D0F97	15	src/asm/70_crash.asm	crash
-ptagent	s_bc12	0x003D0FA6	39	src/asm/70_crash.asm	crash
-ptagent	s_bcfs	0x003D0FCD	25	src/asm/70_crash.asm	crash
-ptagent	s_bcdm	0x003D0FE6	42	src/asm/70_crash.asm	crash
-ptagent	s_bcini	0x003D1010	36	src/asm/70_crash.asm	crash
-ptagent	s_bc0	0x003D1034	2	src/asm/70_crash.asm	crash
-ptagent	s_bc1	0x003D1036	21	src/asm/70_crash.asm	crash
-ptagent	s_bc2	0x003D104B	21	src/asm/70_crash.asm	crash
-ptagent	s_bc3	0x003D1060	23	src/asm/70_crash.asm	crash
-ptagent	s_bc4	0x003D1077	19	src/asm/70_crash.asm	crash
-ptagent	s_bc5	0x003D108A	16	src/asm/70_crash.asm	crash
-ptagent	s_bc6	0x003D109A	18	src/asm/70_crash.asm	crash
-ptagent	s_r_edi	0x003D10AC	5	src/asm/70_crash.asm	crash
-ptagent	s_r_esi	0x003D10B1	6	src/asm/70_crash.asm	crash
-ptagent	s_r_ebx	0x003D10B7	6	src/asm/70_crash.asm	crash
-ptagent	s_r_edx	0x003D10BD	6	src/asm/70_crash.asm	crash
-ptagent	s_r_ecx	0x003D10C3	6	src/asm/70_crash.asm	crash
-ptagent	s_r_eax	0x003D10C9	6	src/asm/70_crash.asm	crash
-ptagent	s_r_ebp	0x003D10CF	7	src/asm/70_crash.asm	crash
-ptagent	s_r_eip	0x003D10D6	6	src/asm/70_crash.asm	crash
-ptagent	s_r_cs	0x003D10DC	5	src/asm/70_crash.asm	crash
-ptagent	s_r_efl	0x003D10E1	6	src/asm/70_crash.asm	crash
-ptagent	s_r_esp	0x003D10E7	6	src/asm/70_crash.asm	crash
-ptagent	s_r_ss	0x003D10ED	5	src/asm/70_crash.asm	crash
-ptagent	s_cr_head	0x003D10F2	35	src/asm/70_crash.asm	crash
-ptagent	s_dbg_head	0x003D1115	35	src/asm/70_crash.asm	crash
-ptagent	s_cr_code	0x003D1138	11	src/asm/70_crash.asm	crash
-ptagent	s_cr_addr	0x003D1143	10	src/asm/70_crash.asm	crash
-ptagent	s_cr_info	0x003D114D	7	src/asm/70_crash.asm	crash
-ptagent	s_cr_inmod	0x003D1154	53	src/asm/70_crash.asm	crash
-ptagent	s_cr_ingame	0x003D1189	22	src/asm/70_crash.asm	crash
-ptagent	s_cr_codeb	0x003D119F	14	src/asm/70_crash.asm	crash
-ptagent	s_cr_stack	0x003D11AD	7	src/asm/70_crash.asm	crash
-ptagent	s_cr_ctx	0x003D11B4	13	src/asm/70_crash.asm	crash
-ptagent	s_cr_state	0x003D11C1	13	src/asm/70_crash.asm	crash
-ptagent	s_cr_bc	0x003D11CE	40	src/asm/70_crash.asm	crash
-ptagent	s_k_mode	0x003D11F6	6	src/asm/70_crash.asm	crash
-ptagent	s_k_ms	0x003D11FC	5	src/asm/70_crash.asm	crash
-ptagent	s_k_seam	0x003D1201	7	src/asm/70_crash.asm	crash
-ptagent	s_k_bb	0x003D1208	5	src/asm/70_crash.asm	crash
-ptagent	s_k_phys	0x003D120D	9	src/asm/70_crash.asm	crash
-ptagent	s_k_pool	0x003D1216	12	src/asm/70_crash.asm	crash
-ptagent	s_k_live	0x003D1222	7	src/asm/70_crash.asm	crash
-ptagent	s_k_kern	0x003D1229	14	src/asm/70_crash.asm	crash
-ptagent	s_k_resolve	0x003D1237	12	src/asm/70_crash.asm	crash
-ptagent	s_k_resolves	0x003D1243	11	src/asm/70_crash.asm	crash
-ptagent	s_k_map	0x003D124E	11	src/asm/70_crash.asm	crash
-ptagent	s_k_frame	0x003D1259	8	src/asm/70_crash.asm	crash
-ptagent	s_k_switches	0x003D1261	11	src/asm/70_crash.asm	crash
-ptagent	s_k_hr	0x003D126C	10	src/asm/70_crash.asm	crash
-ptagent	s_k_loading	0x003D1276	10	src/asm/70_crash.asm	crash
-ptagent	ptr_HalWriteSMBusValue	0x003D1280	4	src/asm/80_data.asm	build
-ptagent	ptr_MmAllocateContiguous	0x003D1284	4	src/asm/80_data.asm	build
-ptagent	ptr_HalReturnToFirmware	0x003D1288	4	src/asm/80_data.asm	build
-ptagent	ptr_MmQueryStatistics	0x003D128C	4	src/asm/80_data.asm	build
-ptagent	static_patch_mismatches	0x003D1290	4	src/asm/80_data.asm	build
-ptagent	saved_bounds_0	0x003D1294	4	src/asm/80_data.asm	build
-ptagent	saved_bounds_1	0x003D1298	4	src/asm/80_data.asm	build
-ptagent	postgame_saved_bounds_0	0x003D129C	4	src/asm/80_data.asm	build
-ptagent	postgame_saved_bounds_1	0x003D12A0	4	src/asm/80_data.asm	build
-ptagent	element_saved_bounds_0	0x003D12A4	4	src/asm/80_data.asm	build
-ptagent	element_saved_bounds_1	0x003D12A8	4	src/asm/80_data.asm	build
-ptagent	element_return_addr	0x003D12AC	4	src/asm/80_data.asm	build
-ptagent	element_return_value	0x003D12B0	4	src/asm/80_data.asm	build
-ptagent	meter_saved_bounds_0	0x003D12B4	4	src/asm/80_data.asm	build
-ptagent	meter_saved_bounds_1	0x003D12B8	4	src/asm/80_data.asm	build
-ptagent	meter_return_addr	0x003D12BC	4	src/asm/80_data.asm	build
-ptagent	meter_return_value	0x003D12C0	4	src/asm/80_data.asm	build
-ptagent	loading_wrapper_ret	0x003D12C4	4	src/asm/80_data.asm	build
-ptagent	loading_saved_bounds_0	0x003D12C8	4	src/asm/80_data.asm	build
-ptagent	loading_saved_bounds_1	0x003D12CC	4	src/asm/80_data.asm	build
-ptagent	scale_factor	0x003D12D0	4	src/asm/80_data.asm	build
-ptagent	scale_x	0x003D12D4	4	src/asm/80_data.asm	build
-ptagent	x_offset	0x003D12D8	4	src/asm/80_data.asm	build
-ptagent	scaled_title_bounds	0x003D12DC	8	src/asm/80_data.asm	build
-ptagent	loading_scale	0x003D12E4	4	src/asm/80_data.asm	build
-ptagent	loading_x_off	0x003D12E8	4	src/asm/80_data.asm	build
-ptagent	viewport_scaled	0x003D12EC	24	src/asm/80_data.asm	build
-ptagent	viewport_sniper	0x003D1304	24	src/asm/80_data.asm	build
-ptagent	viewport_sniper_numbers	0x003D131C	24	src/asm/80_data.asm	build
-ptagent	viewport_loading	0x003D1334	24	src/asm/80_data.asm	build
-ptagent	viewport_full	0x003D134C	24	src/asm/80_data.asm	build
-ptagent	install_geometry_wrapper	0x003D1364	42	src/asm/80_data.asm	build
-ptagent	geom_conditional	0x003D138E	26	src/asm/80_data.asm	build
-ptagent	geom_conditional.hd / geom_conditional.hd343	0x003D13A8	33	src/asm/80_data.asm	build
-ptagent	geom_conditional.post_geom	0x003D13C9	31	src/asm/80_data.asm	build
-ptagent	geom_conditional.skip_override	0x003D13E8	8	src/asm/80_data.asm	build
-ptagent	saved_ret_geom	0x003D13F0	4	src/asm/80_data.asm	build
-ptagent	saved_param1	0x003D13F4	4	src/asm/80_data.asm	build
-ptagent	constants_vec23_2x	0x003D13F8	32	src/asm/80_data.asm	build
-ptagent	install_render_skip_hook	0x003D1418	57	src/asm/80_data.asm	build
-ptagent	render_skip_gate	0x003D1451	58	src/asm/80_data.asm	build
-ptagent	render_skip_gate.no_reset	0x003D148B	15	src/asm/80_data.asm	build
-ptagent	render_skip_gate.render	0x003D149A	5	src/asm/80_data.asm	build
-ptagent	render_skip_gate.skip	0x003D149F	5	src/asm/80_data.asm	build
-ptagent	render_skip_counter	0x003D14A4	4	src/asm/80_data.asm	build
-ptagent	dev_overlay	0x003D14A8	8		unattributed
-ptagent	vis_devwait	0x003D14B0	8		unattributed
-ptagent	ld_bot_devwait	0x003D14B8	8		unattributed
-ptagent	w3_devwait	0x003D14C0	8		unattributed
-ptagent	w10_devwait	0x003D14C8	8		unattributed
-ptagent	ld_vbl_devwait	0x003D14D0	8		unattributed
-ptagent	lim_devwait	0x003D14D8	8		unattributed
-ptagent	ld_slp_devwait	0x003D14E0	8		unattributed
-ptagent	dev_present	0x003D14E8	8		unattributed
-ptagent	dev_input	0x003D14F0	8		unattributed
-ptagent	tl_ipout_dev	0x003D14F8	8		unattributed
-ptagent	tl_udpin_dev	0x003D1500	8		unattributed
-ptagent	tl_dc_dip_dev	0x003D1508	8		unattributed
-ptagent	tl_dc_dv_dev	0x003D1510	8		unattributed
-ptagent	nm_wrap_pre	0x003D1518	8		unattributed
-ptagent	nm_wrap_post	0x003D1520	8		unattributed
-ptagent	nm_rwrap_pre	0x003D1528	8		unattributed
-ptagent	nm_rwrap_post	0x003D1530	8		unattributed
-ptagent	rt74_frame_dev	0x003D1538	8		unattributed
-ptagent	rt74_site_dev	0x003D1540	8		unattributed
-ptagent	rt74_rt_dev	0x003D1548	8		unattributed
-ptagent	rt74_tex_dev	0x003D1550	8		unattributed
-ptagent	rt74_srt_dev	0x003D1558	8		unattributed
-ptagent	alignment / reserved gap	0x003D1560	2720		unattributed
+ptagent	psub_done	0x003CEE29	66	src/dev/65_psub.asm	unattributed
+ptagent	psub_done.b	0x003CEE6B	105	src/dev/65_psub.asm	unattributed
+ptagent	psub_done.x	0x003CEED4	1	src/dev/65_psub.asm	unattributed
+ptagent	psub_init	0x003CEED5	32	src/dev/65_psub.asm	unattributed
+ptagent	psub_init.no	0x003CEEF5	2	src/dev/65_psub.asm	unattributed
+ptagent	psub_phys	0x003CEEF7	14	src/dev/65_psub.asm	unattributed
+ptagent	psub_phys.go	0x003CEF05	118	src/dev/65_psub.asm	unattributed
+ptagent	psub_phys.jA	0x003CEF7B	36	src/dev/65_psub.asm	unattributed
+ptagent	psub_phys.jh	0x003CEF9F	12	src/dev/65_psub.asm	unattributed
+ptagent	psub_phys.call	0x003CEFAB	69	src/dev/65_psub.asm	unattributed
+ptagent	psub_cnt1	0x003CEFF0	12	src/dev/65_psub.asm	unattributed
+ptagent	psub_cnt1.r	0x003CEFFC	5	src/dev/65_psub.asm	unattributed
+ptagent	psub_cnt2	0x003CF001	12	src/dev/65_psub.asm	unattributed
+ptagent	psub_cnt2.r	0x003CF00D	5	src/dev/65_psub.asm	unattributed
+ptagent	psub_anim	0x003CF012	12	src/dev/65_psub.asm	unattributed
+ptagent	psub_anim.r	0x003CF01E	6	src/dev/65_psub.asm	unattributed
+ptagent	psub_on	0x003CF024	1	src/dev/65_psub.asm	unattributed
+ptagent	psub_phase	0x003CF025	1	src/dev/65_psub.asm	unattributed
+ptagent	psub_s42b	0x003CF026	2	src/dev/65_psub.asm	unattributed
+ptagent	psub_o0	0x003CF028	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_half	0x003CF02C	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_quarter	0x003CF030	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_k_stick	0x003CF034	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_k_g	0x003CF038	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_k_step	0x003CF03C	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_k_fneg	0x003CF040	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_k_fpos	0x003CF044	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_t0	0x003CF048	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_cls	0x003CF04C	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_tag	0x003CF050	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_cyc	0x003CF054	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_sv4cc	0x003CF058	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_tn	0x003CF05C	4	src/dev/65_psub.asm	unattributed
+ptagent	psub_cnt	0x003CF060	12	src/dev/65_psub.asm	unattributed
+ptagent	psub_sum	0x003CF06C	24	src/dev/65_psub.asm	unattributed
+ptagent	psub_buf	0x003CF084	4	src/dev/65_psub.asm	unattributed
+ptagent	pt_boot	0x003CF088	70	src/playtest/64_playtest.asm	playtest
+ptagent	pt_idt_hook	0x003CF0CE	81	src/playtest/64_playtest.asm	playtest
+ptagent	pt_idt_hook.x	0x003CF11F	2	src/playtest/64_playtest.asm	playtest
+ptagent	pt_idt_restore	0x003CF121	66	src/playtest/64_playtest.asm	playtest
+ptagent	pt_idt_restore.x	0x003CF163	1	src/playtest/64_playtest.asm	playtest
+ptagent	pt_ud_trap	0x003CF164	157	src/playtest/64_playtest.asm	playtest
+ptagent	pt_ud_trap.noi	0x003CF201	12	src/playtest/64_playtest.asm	playtest
+ptagent	pt_ud_trap.chain	0x003CF20D	7	src/playtest/64_playtest.asm	playtest
+ptagent	pt_mkbugs	0x003CF214	38	src/playtest/64_playtest.asm	playtest
+ptagent	pt_new_folder	0x003CF23A	30	src/playtest/64_playtest.asm	playtest
+ptagent	pt_new_folder.snap	0x003CF258	22	src/playtest/64_playtest.asm	playtest
+ptagent	pt_new_folder.go	0x003CF26E	66	src/playtest/64_playtest.asm	playtest
+ptagent	pt_new_folder.nw	0x003CF2B0	43	src/playtest/64_playtest.asm	playtest
+ptagent	pt_new_folder.fail	0x003CF2DB	3	src/playtest/64_playtest.asm	playtest
+ptagent	pt_file_path	0x003CF2DE	37	src/playtest/64_playtest.asm	playtest
+ptagent	pt_fwrite	0x003CF303	47	src/playtest/64_playtest.asm	playtest
+ptagent	pt_fwrite.ok	0x003CF332	11	src/playtest/64_playtest.asm	playtest
+ptagent	pt_flush	0x003CF33D	19	src/playtest/64_playtest.asm	playtest
+ptagent	pt_flush.x	0x003CF350	2	src/playtest/64_playtest.asm	playtest
+ptagent	pt_fwrite_acc	0x003CF352	14	src/playtest/64_playtest.asm	playtest
+ptagent	pt_write	0x003CF360	76	src/playtest/64_playtest.asm	playtest
+ptagent	pt_write.nf	0x003CF3AC	16	src/playtest/64_playtest.asm	playtest
+ptagent	pt_write.f	0x003CF3BC	9	src/playtest/64_playtest.asm	playtest
+ptagent	pt_state_build	0x003CF3C5	100	src/playtest/64_playtest.asm	playtest
+ptagent	pt_state_build.in	0x003CF429	8	src/playtest/64_playtest.asm	playtest
+ptagent	pt_put_settings	0x003CF431	13	src/playtest/64_playtest.asm	playtest
+ptagent	pt_put_settings.o	0x003CF43E	52	src/playtest/64_playtest.asm	playtest
+ptagent	pt_put_settings.e	0x003CF472	54	src/playtest/64_playtest.asm	playtest
+ptagent	pt_in_gameplay	0x003CF4A8	26	src/playtest/64_playtest.asm	playtest
+ptagent	pt_in_gameplay.run	0x003CF4C2	49	src/playtest/64_playtest.asm	playtest
+ptagent	pt_in_gameplay.no	0x003CF4F3	4	src/playtest/64_playtest.asm	playtest
+ptagent	pt_snapshot	0x003CF4F7	28	src/playtest/64_playtest.asm	playtest
+ptagent	pt_snapshot.snap	0x003CF513	154	src/playtest/64_playtest.asm	playtest
+ptagent	pt_snapshot.se	0x003CF5AD	157	src/playtest/64_playtest.asm	playtest
+ptagent	pt_snapshot.nsd	0x003CF64A	12	src/playtest/64_playtest.asm	playtest
+ptagent	pt_snapshot.nocore	0x003CF656	17	src/playtest/64_playtest.asm	playtest
+ptagent	pt_snapshot.fail	0x003CF667	33	src/playtest/64_playtest.asm	playtest
+ptagent	pt_snapshot.nf	0x003CF688	10	src/playtest/64_playtest.asm	playtest
+ptagent	pt_snapshot.sh	0x003CF692	10	src/playtest/64_playtest.asm	playtest
+ptagent	pt_snapshot.x	0x003CF69C	2	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tick	0x003CF69E	10	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tick.busy	0x003CF6A8	62	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tick.served	0x003CF6E6	29	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tick.ran	0x003CF703	29	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tick.open	0x003CF720	111	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tick.nosrc	0x003CF78F	20	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tick.nodst	0x003CF7A3	10	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tick.nodst0	0x003CF7AD	20	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tick.copy	0x003CF7C1	78	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tick.wok	0x003CF80F	21	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tick.nm	0x003CF824	8	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tick.done	0x003CF82C	35	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tick.x	0x003CF84F	2	src/playtest/64_playtest.asm	playtest
+ptagent	pt_finish	0x003CF851	120	src/playtest/64_playtest.asm	playtest
+ptagent	pt_finish.sok	0x003CF8C9	180	src/playtest/64_playtest.asm	playtest
+ptagent	pt_finish.inc	0x003CF97D	10	src/playtest/64_playtest.asm	playtest
+ptagent	pt_finish.nc	0x003CF987	59	src/playtest/64_playtest.asm	playtest
+ptagent	pt_finish.nsv	0x003CF9C2	31	src/playtest/64_playtest.asm	playtest
+ptagent	pt_finish.wf	0x003CF9E1	5	src/playtest/64_playtest.asm	playtest
+ptagent	pt_finish.nt	0x003CF9E6	12	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tsc_us	0x003CF9F2	18	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tsc_us.z	0x003CFA04	2	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tsc_us.x	0x003CFA06	3	src/playtest/64_playtest.asm	playtest
+ptagent	pt_notice	0x003CFA09	37	src/playtest/64_playtest.asm	playtest
+ptagent	pt_notice.nonum	0x003CFA2E	43	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tick_ms	0x003CFA59	8	src/playtest/64_playtest.asm	playtest
+ptagent	pt_overlay_flags	0x003CFA61	19	src/playtest/64_playtest.asm	playtest
+ptagent	pt_overlay_flags.t	0x003CFA74	34	src/playtest/64_playtest.asm	playtest
+ptagent	pt_overlay_flags.x	0x003CFA96	4	src/playtest/64_playtest.asm	playtest
+ptagent	pt_draw	0x003CFA9A	62	src/playtest/64_playtest.asm	playtest
+ptagent	pt_draw.n4	0x003CFAD8	5	src/playtest/64_playtest.asm	playtest
+ptagent	pt_draw.tag	0x003CFADD	51	src/playtest/64_playtest.asm	playtest
+ptagent	pt_draw.t4	0x003CFB10	5	src/playtest/64_playtest.asm	playtest
+ptagent	pt_draw.x	0x003CFB15	2	src/playtest/64_playtest.asm	playtest
+ptagent	pt_draw.r	0x003CFB17	1	src/playtest/64_playtest.asm	playtest
+ptagent	pt_ckpt_hook	0x003CFB18	32	src/playtest/64_playtest.asm	playtest
+ptagent	pt_revert_hook	0x003CFB38	24	src/playtest/64_playtest.asm	playtest
+ptagent	pt_coresave_hook	0x003CFB50	82	src/playtest/64_playtest.asm	playtest
+ptagent	pt_coreload_hook	0x003CFBA2	31	src/playtest/64_playtest.asm	playtest
+ptagent	pt_last_state	0x003CFBC1	98	src/playtest/64_playtest.asm	playtest
+ptagent	pt_last_state.have	0x003CFC23	154	src/playtest/64_playtest.asm	playtest
+ptagent	pt_last_state.m	0x003CFCBD	18	src/playtest/64_playtest.asm	playtest
+ptagent	pt_last_state.busy	0x003CFCCF	6	src/playtest/64_playtest.asm	playtest
+ptagent	pt_last_state.x	0x003CFCD5	2	src/playtest/64_playtest.asm	playtest
+ptagent	pt_crash_write	0x003CFCD7	100	src/playtest/64_playtest.asm	playtest
+ptagent	pt_crash_write.ok	0x003CFD3B	18	src/playtest/64_playtest.asm	playtest
+ptagent	pt_crash_write.fail	0x003CFD4D	13	src/playtest/64_playtest.asm	playtest
+ptagent	pt_crash_shot	0x003CFD5A	26	src/playtest/64_playtest.asm	playtest
+ptagent	pt_crash_shot.k	0x003CFD74	147	src/playtest/64_playtest.asm	playtest
+ptagent	pt_crash_shot.skip	0x003CFE07	7	src/playtest/64_playtest.asm	playtest
+ptagent	pt_test_crash	0x003CFE0E	15	src/playtest/64_playtest.asm	playtest
+ptagent	pt_test_crash.t2	0x003CFE1D	7	src/playtest/64_playtest.asm	playtest
+ptagent	pt_test_crash.t3	0x003CFE24	47	src/playtest/64_playtest.asm	playtest
+ptagent	pt_test_crash.r	0x003CFE53	1	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_state	0x003CFE54	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_next	0x003CFE58	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_deleted	0x003CFE5C	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_num	0x003CFE60	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_buf	0x003CFE64	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_cbuf	0x003CFE68	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_end	0x003CFE6C	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_tmp	0x003CFE70	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_wbuf	0x003CFE74	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_wlen	0x003CFE78	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_wait	0x003CFE7C	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_src	0x003CFE80	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_dst	0x003CFE84	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_bytes	0x003CFE88	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_chunks	0x003CFE8C	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_maxchunk	0x003CFE90	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_t0	0x003CFE94	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_cs_t0	0x003CFE98	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_core_seen	0x003CFE9C	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_core_tsc	0x003CFEA0	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_corest	0x003CFEA4	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_shotok	0x003CFEA8	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_shot_path	0x003CFEAC	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_nuntil	0x003CFEB0	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_ovl	0x003CFEB4	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_test_crash	0x003CFEB8	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_ud_orig	0x003CFEBC	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_written	0x003CFEC0	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_cpfail	0x003CFEC4	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_core_ok	0x003CFEC8	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_wfail	0x003CFECC	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_shot_wr	0x003CFED0	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_shot_exp	0x003CFED4	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_shooting	0x003CFED8	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_crshot_skip	0x003CFEDC	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_sb0	0x003CFEE0	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_capped	0x003CFEE4	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_t1	0x003CFEE8	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_ls_h	0x003CFEEC	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_ls_us	0x003CFEF0	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_ls_skip	0x003CFEF4	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_ls_fail	0x003CFEF8	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_idle_t0	0x003CFEFC	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_flush	0x003CFF00	4	src/playtest/64_playtest.asm	playtest
+ptagent	ptr_NtFlushBuffersFile	0x003CFF04	4	src/playtest/64_playtest.asm	playtest
+ptagent	pt_flush_iosb	0x003CFF08	8	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_idle_to	0x003CFF10	4	src/playtest/64_playtest.asm	playtest
+ptagent	pt_ls_iosb	0x003CFF14	8	src/playtest/64_playtest.asm	playtest
+ptagent	pt_ls_off	0x003CFF1C	8	src/playtest/64_playtest.asm	playtest
+ptagent	pt_asm_max_v	0x003CFF24	4	src/playtest/64_playtest.asm	playtest
+ptagent	pt_c_max_v	0x003CFF28	4	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_loading	0x003CFF2C	4	src/playtest/64_playtest.asm	playtest
+ptagent	pt_idtr	0x003CFF30	8	src/playtest/64_playtest.asm	playtest
+ptagent	pt_ud_ptrs	0x003CFF38	8	src/playtest/64_playtest.asm	playtest
+ptagent	pt_ud_rec	0x003CFF40	80	src/playtest/64_playtest.asm	playtest
+ptagent	pt_ud_ctx	0x003CFF90	576	src/playtest/64_playtest.asm	playtest
+ptagent	pt_xmm0	0x003D01D0	16	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tag_bounds	0x003D01E0	8	src/playtest/64_playtest.asm	playtest
+ptagent	pt_tag_bounds_w	0x003D01E8	8	src/playtest/64_playtest.asm	playtest
+ptagent	s_empty	0x003D01F0	1	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_bugs	0x003D01F1	12	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_crashpfx	0x003D01FD	7	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_screen	0x003D0204	11	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_state	0x003D020F	10	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_crash	0x003D0219	10	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_core	0x003D0223	9	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_last	0x003D022C	27	src/playtest/64_playtest.asm	playtest
+ptagent	s_core_src	0x003D0247	21	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_head	0x003D025C	31	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_settings	0x003D027B	11	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_pdis	0x003D0286	15	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_snap	0x003D0295	10	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_shotok	0x003D029F	22	src/playtest/64_playtest.asm	playtest
+ptagent	s_core_copied	0x003D02B5	18	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_c0	0x003D02C7	17	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_c1	0x003D02D8	35	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_sw1	0x003D02FB	3	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_sw2	0x003D02FE	5	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_sw3	0x003D0303	15	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_short	0x003D0312	49	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_prov	0x003D0343	92	src/playtest/64_playtest.asm	playtest
+ptagent	s_core_failed	0x003D039F	70	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_lsw	0x003D03E5	29	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_lsk	0x003D0402	45	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_n_wfail	0x003D042F	27	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_c2	0x003D044A	24	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_c3	0x003D0462	26	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_c4	0x003D047C	4	src/playtest/64_playtest.asm	playtest
+ptagent	s_core_notgame	0x003D0480	67	src/playtest/64_playtest.asm	playtest
+ptagent	s_core_cleared	0x003D04C3	74	src/playtest/64_playtest.asm	playtest
+ptagent	s_core_timeout	0x003D050D	57	src/playtest/64_playtest.asm	playtest
+ptagent	s_core_open	0x003D0546	68	src/playtest/64_playtest.asm	playtest
+ptagent	s_core_dst	0x003D058A	54	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_n_head	0x003D05C0	14	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_n_saving	0x003D05CE	11	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_n_saved	0x003D05D9	7	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_n_failed	0x003D05E0	26	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_n_full	0x003D05FA	18	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_n_limit	0x003D060C	21	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_n_savingd	0x003D0621	28	src/playtest/64_playtest.asm	playtest
+ptagent	s_pt_n_savedd	0x003D063D	24	src/playtest/64_playtest.asm	playtest
+ptagent	k_pt_test_crash	0x003D0655	15	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_tagtext	0x003D0664	92	src/playtest/64_playtest.asm	playtest
+ptagent	g_pt_ntext	0x003D06C0	128	src/playtest/64_playtest.asm	playtest
+ptagent	pt_dir	0x003D0740	64	src/playtest/64_playtest.asm	playtest
+ptagent	pt_path	0x003D0780	96	src/playtest/64_playtest.asm	playtest
+ptagent	pt_nbuf	0x003D07E0	64	src/playtest/64_playtest.asm	playtest
+ptagent	crash_init	0x003D0820	49	src/asm/70_crash.asm	crash
+ptagent	kexport	0x003D0851	37		unattributed
+ptagent	kexport.x	0x003D0876	4		unattributed
+ptagent	bc_add	0x003D087A	68	src/asm/70_crash.asm	crash
+ptagent	bc_add.x	0x003D08BE	2	src/asm/70_crash.asm	crash
+ptagent	crash_filter	0x003D08C0	84	src/asm/70_crash.asm	crash
+ptagent	crash_filter.nsk	0x003D0914	133	src/asm/70_crash.asm	crash
+ptagent	crash_filter.game	0x003D0999	10	src/asm/70_crash.asm	crash
+ptagent	crash_filter.regs	0x003D09A3	5	src/asm/70_crash.asm	crash
+ptagent	crash_filter.r	0x003D09A8	194	src/asm/70_crash.asm	crash
+ptagent	crash_filter.wr	0x003D0A6A	15	src/asm/70_crash.asm	crash
+ptagent	crash_filter.rl	0x003D0A79	15	src/asm/70_crash.asm	crash
+ptagent	crash_filter.norl	0x003D0A88	1	src/asm/70_crash.asm	crash
+ptagent	crash_filter.x	0x003D0A89	6	src/asm/70_crash.asm	crash
+ptagent	dump_dwords	0x003D0A8F	3	src/asm/70_crash.asm	crash
+ptagent	dump_dwords.l	0x003D0A92	27	src/asm/70_crash.asm	crash
+ptagent	dump_dwords.nol	0x003D0AAD	23	src/asm/70_crash.asm	crash
+ptagent	dump_dwords.bad	0x003D0AC4	7	src/asm/70_crash.asm	crash
+ptagent	dump_dwords.n	0x003D0ACB	6	src/asm/70_crash.asm	crash
+ptagent	dump_dwords.d	0x003D0AD1	2	src/asm/70_crash.asm	crash
+ptagent	addr_ok	0x003D0AD3	46	src/asm/70_crash.asm	crash
+ptagent	addr_ok.ok	0x003D0B01	5	src/asm/70_crash.asm	crash
+ptagent	addr_ok.no	0x003D0B06	5	src/asm/70_crash.asm	crash
+ptagent	crlf	0x003D0B0B	7	src/asm/70_crash.asm	crash
+ptagent	put_kv	0x003D0B12	11	src/asm/70_crash.asm	crash
+ptagent	put_mod_state	0x003D0B1D	265	src/asm/70_crash.asm	crash
+ptagent	put_breadcrumbs	0x003D0C26	27	src/asm/70_crash.asm	crash
+ptagent	put_breadcrumbs.full	0x003D0C41	2	src/asm/70_crash.asm	crash
+ptagent	put_breadcrumbs.l	0x003D0C43	41	src/asm/70_crash.asm	crash
+ptagent	put_breadcrumbs.nm	0x003D0C6C	51	src/asm/70_crash.asm	crash
+ptagent	put_breadcrumbs.x	0x003D0C9F	1	src/asm/70_crash.asm	crash
+ptagent	debug_log_write	0x003D0CA0	55	src/asm/70_crash.asm	crash
+ptagent	debug_log_write.x	0x003D0CD7	2	src/asm/70_crash.asm	crash
+ptagent	write_buf_file	0x003D0CD9	28	src/asm/70_crash.asm	crash
+ptagent	write_buf_file.nf	0x003D0CF5	31	src/asm/70_crash.asm	crash
+ptagent	ptr_MmIsAddressValid	0x003D0D14	4	src/asm/70_crash.asm	crash
+ptagent	g_crash_buf	0x003D0D18	4	src/asm/70_crash.asm	crash
+ptagent	g_in_crash	0x003D0D1C	4	src/asm/70_crash.asm	crash
+ptagent	g_debug_log	0x003D0D20	4	src/asm/70_crash.asm	crash
+ptagent	g_cr_rec	0x003D0D24	4	src/asm/70_crash.asm	crash
+ptagent	g_cr_ctx	0x003D0D28	4	src/asm/70_crash.asm	crash
+ptagent	g_bc_next	0x003D0D2C	4	src/asm/70_crash.asm	crash
+ptagent	g_bc	0x003D0D30	512	src/asm/70_crash.asm	crash
+ptagent	cr_regnames	0x003D0F30	48	src/asm/70_crash.asm	crash
+ptagent	bc_names	0x003D0F60	64	src/asm/70_crash.asm	crash
+ptagent	s_bc7	0x003D0FA0	16	src/asm/70_crash.asm	crash
+ptagent	s_bc8	0x003D0FB0	7	src/asm/70_crash.asm	crash
+ptagent	s_bc9	0x003D0FB7	16	src/asm/70_crash.asm	crash
+ptagent	s_bc10	0x003D0FC7	16	src/asm/70_crash.asm	crash
+ptagent	s_bc11	0x003D0FD7	15	src/asm/70_crash.asm	crash
+ptagent	s_bc12	0x003D0FE6	39	src/asm/70_crash.asm	crash
+ptagent	s_bcfs	0x003D100D	25	src/asm/70_crash.asm	crash
+ptagent	s_bcdm	0x003D1026	42	src/asm/70_crash.asm	crash
+ptagent	s_bcini	0x003D1050	36	src/asm/70_crash.asm	crash
+ptagent	s_bc0	0x003D1074	2	src/asm/70_crash.asm	crash
+ptagent	s_bc1	0x003D1076	21	src/asm/70_crash.asm	crash
+ptagent	s_bc2	0x003D108B	21	src/asm/70_crash.asm	crash
+ptagent	s_bc3	0x003D10A0	23	src/asm/70_crash.asm	crash
+ptagent	s_bc4	0x003D10B7	19	src/asm/70_crash.asm	crash
+ptagent	s_bc5	0x003D10CA	16	src/asm/70_crash.asm	crash
+ptagent	s_bc6	0x003D10DA	18	src/asm/70_crash.asm	crash
+ptagent	s_r_edi	0x003D10EC	5	src/asm/70_crash.asm	crash
+ptagent	s_r_esi	0x003D10F1	6	src/asm/70_crash.asm	crash
+ptagent	s_r_ebx	0x003D10F7	6	src/asm/70_crash.asm	crash
+ptagent	s_r_edx	0x003D10FD	6	src/asm/70_crash.asm	crash
+ptagent	s_r_ecx	0x003D1103	6	src/asm/70_crash.asm	crash
+ptagent	s_r_eax	0x003D1109	6	src/asm/70_crash.asm	crash
+ptagent	s_r_ebp	0x003D110F	7	src/asm/70_crash.asm	crash
+ptagent	s_r_eip	0x003D1116	6	src/asm/70_crash.asm	crash
+ptagent	s_r_cs	0x003D111C	5	src/asm/70_crash.asm	crash
+ptagent	s_r_efl	0x003D1121	6	src/asm/70_crash.asm	crash
+ptagent	s_r_esp	0x003D1127	6	src/asm/70_crash.asm	crash
+ptagent	s_r_ss	0x003D112D	5	src/asm/70_crash.asm	crash
+ptagent	s_cr_head	0x003D1132	35	src/asm/70_crash.asm	crash
+ptagent	s_dbg_head	0x003D1155	35	src/asm/70_crash.asm	crash
+ptagent	s_cr_code	0x003D1178	11	src/asm/70_crash.asm	crash
+ptagent	s_cr_addr	0x003D1183	10	src/asm/70_crash.asm	crash
+ptagent	s_cr_info	0x003D118D	7	src/asm/70_crash.asm	crash
+ptagent	s_cr_inmod	0x003D1194	53	src/asm/70_crash.asm	crash
+ptagent	s_cr_ingame	0x003D11C9	22	src/asm/70_crash.asm	crash
+ptagent	s_cr_codeb	0x003D11DF	14	src/asm/70_crash.asm	crash
+ptagent	s_cr_stack	0x003D11ED	7	src/asm/70_crash.asm	crash
+ptagent	s_cr_ctx	0x003D11F4	13	src/asm/70_crash.asm	crash
+ptagent	s_cr_state	0x003D1201	13	src/asm/70_crash.asm	crash
+ptagent	s_cr_bc	0x003D120E	40	src/asm/70_crash.asm	crash
+ptagent	s_k_mode	0x003D1236	6	src/asm/70_crash.asm	crash
+ptagent	s_k_ms	0x003D123C	5	src/asm/70_crash.asm	crash
+ptagent	s_k_seam	0x003D1241	7	src/asm/70_crash.asm	crash
+ptagent	s_k_bb	0x003D1248	5	src/asm/70_crash.asm	crash
+ptagent	s_k_phys	0x003D124D	9	src/asm/70_crash.asm	crash
+ptagent	s_k_pool	0x003D1256	12	src/asm/70_crash.asm	crash
+ptagent	s_k_live	0x003D1262	7	src/asm/70_crash.asm	crash
+ptagent	s_k_kern	0x003D1269	14	src/asm/70_crash.asm	crash
+ptagent	s_k_resolve	0x003D1277	12	src/asm/70_crash.asm	crash
+ptagent	s_k_resolves	0x003D1283	11	src/asm/70_crash.asm	crash
+ptagent	s_k_map	0x003D128E	11	src/asm/70_crash.asm	crash
+ptagent	s_k_frame	0x003D1299	8	src/asm/70_crash.asm	crash
+ptagent	s_k_switches	0x003D12A1	11	src/asm/70_crash.asm	crash
+ptagent	s_k_hr	0x003D12AC	10	src/asm/70_crash.asm	crash
+ptagent	s_k_loading	0x003D12B6	10	src/asm/70_crash.asm	crash
+ptagent	ptr_HalWriteSMBusValue	0x003D12C0	4	src/asm/80_data.asm	build
+ptagent	ptr_MmAllocateContiguous	0x003D12C4	4	src/asm/80_data.asm	build
+ptagent	ptr_HalReturnToFirmware	0x003D12C8	4	src/asm/80_data.asm	build
+ptagent	ptr_MmQueryStatistics	0x003D12CC	4	src/asm/80_data.asm	build
+ptagent	static_patch_mismatches	0x003D12D0	4	src/asm/80_data.asm	build
+ptagent	saved_bounds_0	0x003D12D4	4	src/asm/80_data.asm	build
+ptagent	saved_bounds_1	0x003D12D8	4	src/asm/80_data.asm	build
+ptagent	postgame_saved_bounds_0	0x003D12DC	4	src/asm/80_data.asm	build
+ptagent	postgame_saved_bounds_1	0x003D12E0	4	src/asm/80_data.asm	build
+ptagent	element_saved_bounds_0	0x003D12E4	4	src/asm/80_data.asm	build
+ptagent	element_saved_bounds_1	0x003D12E8	4	src/asm/80_data.asm	build
+ptagent	element_return_addr	0x003D12EC	4	src/asm/80_data.asm	build
+ptagent	element_return_value	0x003D12F0	4	src/asm/80_data.asm	build
+ptagent	meter_saved_bounds_0	0x003D12F4	4	src/asm/80_data.asm	build
+ptagent	meter_saved_bounds_1	0x003D12F8	4	src/asm/80_data.asm	build
+ptagent	meter_return_addr	0x003D12FC	4	src/asm/80_data.asm	build
+ptagent	meter_return_value	0x003D1300	4	src/asm/80_data.asm	build
+ptagent	loading_wrapper_ret	0x003D1304	4	src/asm/80_data.asm	build
+ptagent	loading_saved_bounds_0	0x003D1308	4	src/asm/80_data.asm	build
+ptagent	loading_saved_bounds_1	0x003D130C	4	src/asm/80_data.asm	build
+ptagent	scale_factor	0x003D1310	4	src/asm/80_data.asm	build
+ptagent	scale_x	0x003D1314	4	src/asm/80_data.asm	build
+ptagent	x_offset	0x003D1318	4	src/asm/80_data.asm	build
+ptagent	scaled_title_bounds	0x003D131C	8	src/asm/80_data.asm	build
+ptagent	loading_scale	0x003D1324	4	src/asm/80_data.asm	build
+ptagent	loading_x_off	0x003D1328	4	src/asm/80_data.asm	build
+ptagent	viewport_scaled	0x003D132C	24	src/asm/80_data.asm	build
+ptagent	viewport_sniper	0x003D1344	24	src/asm/80_data.asm	build
+ptagent	viewport_sniper_numbers	0x003D135C	24	src/asm/80_data.asm	build
+ptagent	viewport_loading	0x003D1374	24	src/asm/80_data.asm	build
+ptagent	viewport_full	0x003D138C	24	src/asm/80_data.asm	build
+ptagent	install_geometry_wrapper	0x003D13A4	42	src/asm/80_data.asm	build
+ptagent	geom_conditional	0x003D13CE	26	src/asm/80_data.asm	build
+ptagent	geom_conditional.hd / geom_conditional.hd343	0x003D13E8	33	src/asm/80_data.asm	build
+ptagent	geom_conditional.post_geom	0x003D1409	31	src/asm/80_data.asm	build
+ptagent	geom_conditional.skip_override	0x003D1428	8	src/asm/80_data.asm	build
+ptagent	saved_ret_geom	0x003D1430	4	src/asm/80_data.asm	build
+ptagent	saved_param1	0x003D1434	4	src/asm/80_data.asm	build
+ptagent	constants_vec23_2x	0x003D1438	32	src/asm/80_data.asm	build
+ptagent	install_render_skip_hook	0x003D1458	57	src/asm/80_data.asm	build
+ptagent	render_skip_gate	0x003D1491	58	src/asm/80_data.asm	build
+ptagent	render_skip_gate.no_reset	0x003D14CB	15	src/asm/80_data.asm	build
+ptagent	render_skip_gate.render	0x003D14DA	5	src/asm/80_data.asm	build
+ptagent	render_skip_gate.skip	0x003D14DF	5	src/asm/80_data.asm	build
+ptagent	render_skip_counter	0x003D14E4	4	src/asm/80_data.asm	build
+ptagent	dev_overlay	0x003D14E8	8		unattributed
+ptagent	vis_devwait	0x003D14F0	8		unattributed
+ptagent	ld_bot_devwait	0x003D14F8	8		unattributed
+ptagent	w3_devwait	0x003D1500	8		unattributed
+ptagent	w10_devwait	0x003D1508	8		unattributed
+ptagent	ld_vbl_devwait	0x003D1510	8		unattributed
+ptagent	lim_devwait	0x003D1518	8		unattributed
+ptagent	ld_slp_devwait	0x003D1520	8		unattributed
+ptagent	dev_present	0x003D1528	8		unattributed
+ptagent	dev_input	0x003D1530	8		unattributed
+ptagent	tl_ipout_dev	0x003D1538	8		unattributed
+ptagent	tl_udpin_dev	0x003D1540	8		unattributed
+ptagent	tl_dc_dip_dev	0x003D1548	8		unattributed
+ptagent	tl_dc_dv_dev	0x003D1550	8		unattributed
+ptagent	nm_wrap_pre	0x003D1558	8		unattributed
+ptagent	nm_wrap_post	0x003D1560	8		unattributed
+ptagent	nm_rwrap_pre	0x003D1568	8		unattributed
+ptagent	nm_rwrap_post	0x003D1570	8		unattributed
+ptagent	rt74_frame_dev	0x003D1578	8		unattributed
+ptagent	rt74_site_dev	0x003D1580	8		unattributed
+ptagent	rt74_rt_dev	0x003D1588	8		unattributed
+ptagent	rt74_tex_dev	0x003D1590	8		unattributed
+ptagent	rt74_srt_dev	0x003D1598	8		unattributed
+ptagent	alignment / reserved gap	0x003D15A0	2656		unattributed
 ptagent	slw_nop	0x003D2000	1		unattributed
 ptagent	fa_pre	0x003D2001	90		unattributed
 ptagent	fa_post	0x003D205B	95		unattributed
