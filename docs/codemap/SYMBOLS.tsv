@@ -315,6 +315,14 @@ geom_conditional	label	src/asm/80_data.asm	162	Wrapper
 install_render_skip_hook	label	src/asm/80_data.asm	229	(the scope text overlay) in split screen.
 render_skip_gate	label	src/asm/80_data.asm	257	-
 fr_asm_guards_end	label	src/asm/80_data.asm	306	-
+rc_outb	func	src/crash_rel.c	15	-
+rc_inb	func	src/crash_rel.c	16	-
+rc_inw	func	src/crash_rel.c	17	-
+rc_reset	func	src/crash_rel.c	20	the patched exports' target: never back to the kernel. SMC reset by polled SMBus (address 0x20, register 2, value 1), bounded waits
+rc_patch	func	src/crash_rel.c	33	-
+rc_export	func	src/crash_rel.c	41	-
+rc_arm	func	src/crash_rel.c	52	-
+rc_test_frame	func	src/crash_rel.c	61	-
 telem_boot	label	src/dev/62_telem.asm	19	-
 telem_pmc_init	label	src/dev/62_telem.asm	85	BUS_REQ_OUTSTANDING (0x60, weighted cycles: logged for model fitting). Programmed by telem_pmc_init.
 slow_rpt	label	src/dev/62_telem.asm	103	dev CPU is never burnt; the next point outside handles the span) - game thread only.
@@ -785,11 +793,12 @@ fz_wend	func	src/fsx.c	513	bytes = the file size. Closes h. 1 = the cache file i
 fx_ini_vs3	func	src/fsx.c	532	digit, d = past the last digit. Values past ADAPTIVE end up past the list: the asm ini_load drops them (the row stays ON).
 fx_ini_clean	func	src/fsx.c	543	or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap)
 fx_ini_load	func	src/fsx.c	566	-
-fx_ini_load0	func	src/fsx.c	567	-
-fx_ini_save	func	src/fsx.c	591	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
-fx_log_mark	func	src/fsx.c	628	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
-fx_slot_write	func	src/fsx.c	637	-
-fx_log_write	func	src/fsx.c	656	-
+fx_ini_load	func	src/fsx.c	570	-
+fx_ini_load0	func	src/fsx.c	571	-
+fx_ini_save	func	src/fsx.c	593	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
+fx_log_mark	func	src/fsx.c	630	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
+fx_slot_write	func	src/fsx.c	639	-
+fx_log_write	func	src/fsx.c	658	-
 gb_step	func	src/gov.c	149	-
 gov_gpu_busy	func	src/gov.c	161	-
 gov_gpu_evidence	func	src/gov.c	229	dyn_tick, not gov_lv[GL_RES]
@@ -852,10 +861,10 @@ gf_plan	func	src/gov.c	1060	-
 gf_judge	func	src/gov.c	1090	-
 gf_frame	func	src/gov.c	1118	every frame (gov_frame, after the window sums): 1 = the window governor waits (a plan is being judged)
 gov_frame	func	src/gov.c	1145	-
-gw16	func	src/gov.c	1474	-
-gwhy_push	func	src/gov.c	1475	-
-gov_frame	func	src/gov.c	1487	-
-gov_reset	func	src/gov.c	1502	governor back to the boot state (tests; map changes could use it too)
+gw16	func	src/gov.c	1477	-
+gwhy_push	func	src/gov.c	1478	-
+gov_frame	func	src/gov.c	1490	-
+gov_reset	func	src/gov.c	1505	governor back to the boot state (tests; map changes could use it too)
 ar_page	func	src/gpu_arena.c	78	-
 ar_hb	func	src/gpu_arena.c	79	-
 ar_place	func	src/gpu_arena.c	81	-
