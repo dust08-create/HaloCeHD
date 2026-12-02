@@ -1501,10 +1501,9 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
 /* governor back to the boot state (tests; map changes could use it too) */
 void gov_reset(void)
 {
-    static const u32 pm0[GL_N] = { 0, 300, 0, 0, 0, 0, 0, 0 };   /* (slot 0 reserved) */
     u32 i, k;
     for (i = 0; i < GL_N; i++) {
-        gov_lv[i] = 0; gl[i].cpu_sv = 0; gl[i].hold_up = gl[i].hold_dn = 2000000u; gl[i].since_up = gl[i].since_dn = 2000000u; gl[i].gpu_pm = pm0[i];
+        gov_lv[i] = 0; gl[i].cpu_sv = 0; gl[i].hold_up = gl[i].hold_dn = 2000000u; gl[i].since_up = gl[i].since_dn = 2000000u; gl[i].gpu_pm = i == 1u ? 300u : 0u;   /* (slot 0 reserved; was a function-local table pm0[], whose numbered symbol moved with every unrelated change in the one C unit: dead-code baseline keys pm0.N) */
     }
     gw_t = gw_n = gw_cpu = gw_gpu = gw_gw = gw_gpun = gw_phn = gw_under = 0;
     for (i = 0; i < GPH_N; i++) { gw_ph[i] = 0; gph_avg[i] = 0; }

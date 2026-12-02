@@ -278,7 +278,7 @@ install_cold_boot_handler:
 
 cold_boot_handler:
     HOOK_ENTER cold_boot_handler
-%ifdef FLIGHTREC
+%ifdef TELEM                                  ; #261: was FLIGHTREC; OCC_telem_fatal_trap is built in every telem-set build now
     ; : a kernel bugcheck reaches HalReturnToFirmware(4) with IF clear / IRQL HIGH, where the
     ; SMBus write below never completes (silent hard lock). OCC_telem_fatal_trap reports a fatal context to the
     ; PC ('K' crash report) and returns 1: skip the interrupt-driven SMBus write and reset at once.

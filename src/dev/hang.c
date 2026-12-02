@@ -67,8 +67,8 @@ static const char *bg_tag;                 /* hg_boot's tag, for hg_ini */
 static struct bg_rec bg_r;
 static char bg_me[BG_ID];
 static const char bg_path[] = "\\??\\D:\\h720boot.flg", bg_good[] = "\\??\\D:\\good.xbe";
-#ifdef FLIGHTREC
-void telem_hang_rec(u32 beat, u32 idle);
+#ifdef TELEM
+void telem_hang_rec(u32 beat, u32 idle);      /* #261: every telem-set build records the hang (was FLIGHTREC only) */
 #endif
 static u32 bg_tick(void) { return *(volatile u32 *)kx_export(156); }   /* KeTickCount (ms) */
 /* key=<digits> at a line start of the (cleaned) ini text; def when absent */
@@ -226,7 +226,7 @@ void __attribute__((used)) hg_sec(void)
     if (b && !hg_early_ph) lim = (hg_hold || fx_busy || *(volatile u8 *)0x2E36B5 || *(volatile u8 *)0x2E36B6 || *(volatile u8 *)0x2E2CE0) ? hg_limit * HG_HOLDX : hg_limit;   /* held: core_save / core_load / precache */
     if (++hg_idle < lim) return;
     hg_fired++;
-#ifdef FLIGHTREC
+#ifdef TELEM
     telem_hang_rec(b, hg_idle);
 #endif
     if (hg_reset) __asm__ volatile("cli; wbinvd; jmp *%0" :: "r"(hg_reset) : "memory");

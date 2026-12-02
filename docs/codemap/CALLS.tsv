@@ -338,6 +338,7 @@ fr_guard_step	fr_check_word
 fr_header	fr_lock
 fr_header	fr_unlock
 fr_header	tl_ticks
+fr_kimport	kx_export
 fr_load	fr_header
 fr_load	fr_kimport
 fr_load	fr_peak
@@ -1445,8 +1446,10 @@ pt_finish	pt_write
 pt_finish	put_dec4_a
 pt_finish	put_dec_a
 pt_finish	str_copy
+pt_frame	pt_kbc_arm
 pt_frame	pt_u16
 pt_fwrite_acc	pt_fwrite
+pt_kbc_arm	pt_kbc_patch
 pt_last_state	crlf
 pt_last_state	f_open
 pt_last_state	pt_mkbugs
