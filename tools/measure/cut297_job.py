@@ -181,8 +181,11 @@ def main():
             hw.to_game(a.map, via='pc', fresh=True); fps60(); rig.bind()
             for c in cands:
                 if hw._u32(rig.gt + 0xC) > c['t0'] - 40: top['pass2']['bursts'].append({'cand': c, 'missed': 'too late'}); continue
+                tk = hw._u32(rig.gt + 0xC)
+                while tk < c['t0'] - 450 and time.time() < T0 + 3000:      # an armed burst is freed after ~2 min: arm 15 s before the cut
+                    time.sleep(min(5.0, (c['t0'] - 450 - tk) / 30.0 * 0.5 + 0.2)); tk = hw._u32(rig.gt + 0xC)
                 b = {'cand': c, 'arm': hw.burst_arm(20, '512x288', 1, 'hook')}
-                want = c['t0'] - 4; tk = 0; n = 0; end = time.time() + 150
+                want = c['t0'] - 4; n = 0; end = time.time() + 100
                 while time.time() < end:
                     tk = hw._u32(rig.gt + 0xC); n += 1
                     if tk >= want: break
