@@ -3,7 +3,7 @@
 Decide which game geometry cannot contribute visible pixels (`occ_cull`, `occ_objects`). Build a conservative small depth image from opaque geometry (`occ_raster.c`); Feed visibility information to later draws and edge AA (`occ_publish`, `sem_vis`).
 
 State: default-on in release · g_occ_on=2. verification not recorded.
-Release cave: <span title="139888 bytes">137 KB</span> (includes alignment).
+Release cave: <span title="139872 bytes">137 KB</span> (includes alignment).
 
 ## Routines
 
@@ -32,7 +32,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (33), dev (9), frame (1), fx (3), geaa (9), gpu (50), hal (20), memory (1).
+Calls: build (34), dev (9), frame (1), fx (3), geaa (9), gpu (50), hal (20), memory (1).
 Called by: build (2), crash (2), dev (23), frame (6), fx (9), geaa (50), governor (6), gpu (23), memory (7), playtest (8), shadows (1).
 
 ## Buffers and lifetime

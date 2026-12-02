@@ -1319,6 +1319,7 @@ occ_light	occ_sphere
 occ_light	vt_key
 occ_light	vt_mark
 occ_light	vt_recent
+occ_node_r	sse_sqrt
 occ_obj	occ_sphere
 occ_obj_rect	obj_rect0
 occ_obj_rect	rdtsc32
@@ -1381,6 +1382,7 @@ occ_sub	hslot
 occ_sub3	occ_sub
 p10	pc
 p10	pd
+part0	occ_node_r
 part0	occ_sphere
 part0	part_info
 part_info	sse_sqrt

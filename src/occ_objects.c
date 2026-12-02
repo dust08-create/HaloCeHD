@@ -301,10 +301,8 @@ static u32 part0(const u32 *ctx, const u8 *part)
         {   u32 s9t = S291_T0();                          /* #291 S0: the Newton sqrt loop alone (S1's saving) */
         for (q = 0; q < k; q++) {
             float dx = wc[q][0] - c[0], dy = wc[q][1] - c[1], dz = wc[q][2] - c[2], d = dx * dx + dy * dy + dz * dz, x;
-            int it;
-            x = d > 1e-6f ? d : 1e-6f;
-            for (it = 0; it < 24; it++) x = 0.5f * (x + d / x);
-            if (d < 1e-6f) x = 0.0f;
+            /* #292 S1: occ_node_r (helpers.h) */
+            x = occ_node_r(d);
             if (x + wr[q] > r) r = x + wr[q];
         }
         S291_T1(S9_CVSQ, s9t); S291_XADD(S9X_CVSQN, k); }

@@ -991,11 +991,12 @@ s291_leave	func	src/helpers.h	123	-
 s291_pc	func	src/helpers.h	134	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
 s291_memo	func	src/helpers.h	138	-
 sse_sqrt	func	src/helpers.h	166	-
-sse_rsqrt	func	src/helpers.h	175	inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites.
-fbits	func	src/helpers.h	182	-
-kx_export	func	src/helpers.h	187	-
-kx_has	func	src/helpers.h	193	-
-str_cat	func	src/helpers.h	194	-
+occ_node_r	func	src/helpers.h	176	d < 1e-6 gives 0 (the old Newton start), NaN stays NaN (its compare is false at the caller). Host test: tests/host/test_occ_sqrt.py compiles this header.
+sse_rsqrt	func	src/helpers.h	183	inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites.
+fbits	func	src/helpers.h	190	-
+kx_export	func	src/helpers.h	195	-
+kx_has	func	src/helpers.h	201	-
+str_cat	func	src/helpers.h	202	-
 ip_tag	func	src/interp.c	74	pace6; the real fix is blending before the director / observer, ROADMAP section 2.)
 ip_nodes	func	src/interp.c	82	node matrices / count of a datum (0 = none)
 ip_blendable	func	src/interp.c	98	-
@@ -1067,7 +1068,7 @@ occ_fx	func	src/occ_objects.c	151	-
 part_info	func	src/occ_objects.c	192	-
 occ_part	func	src/occ_objects.c	246	-
 part0	func	src/occ_objects.c	268	-
-occ_fx_submit	func	src/occ_objects.c	339	a hidden sphere skips it. Entries without a stored sphere (other effects) are not culled.
+occ_fx_submit	func	src/occ_objects.c	337	a hidden sphere skips it. Entries without a stored sphere (other effects) are not culled.
 pbj_lin	func	src/occ_pbj.c	49	linear position of a ring VA the CPU has written (this lap or the last one): shared by cv0.c and occ_hyb.c's slots
 pbj_track	func	src/occ_pbj.c	51	-
 pbj_seen	func	src/occ_pbj.c	58	linear position of a ring VA the GPU has reached (it is at most one lap behind the CPU's write pointer); monotonic
