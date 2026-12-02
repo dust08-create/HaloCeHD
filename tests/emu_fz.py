@@ -34,6 +34,10 @@ NM = {}                                                            # every funct
 for _l in open(os.path.splitext(MAP)[0] + '.nm'):
     _q = _l.split()
     if len(_q) == 3 and _q[1] in 'tT': NM.setdefault(_q[2].split('.')[0], int(_q[0], 16))
+_missing = [n for n in ('fz_pin', 'fz_admit', 'fz_mok', 'fz_mbegin', 'fz_note') if n not in NM]
+if _missing:                                                       # (a refactor that inlines or drops one: the suite must say so, not die in a KeyError)
+    check('the build has the static functions / data the checks call (.nm: noinline noclone in fsx.c)', False, _missing)
+    print('FAILED: %s' % fails); sys.exit(1)
 SMS = lambda n: S['OCC_' + n]
 r = E.r32
 mem = E.mem
