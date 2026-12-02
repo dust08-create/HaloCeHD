@@ -569,6 +569,18 @@ prof_check	func	src/dev/prof.c	88	-
 prof_hzero	func	src/dev/prof.c	96	-
 prof_hcfg	func	src/dev/prof.c	102	-
 prof_service	func	src/dev/prof.c	114	-
+psub_call	func	src/dev/psub.c	49	call-site stubs (naked: basic asm only; callers' registers and stack as the stock call)
+psub_phys	func	src/dev/psub.c	58	-
+psub_cnt1	func	src/dev/psub.c	69	-
+psub_cnt2	func	src/dev/psub.c	77	-
+psub_anim	func	src/dev/psub.c	85	-
+ps_done	func	src/dev/psub.c	95	after a measured call: histogram, counters and (players) one trace record
+ps_zero	func	src/dev/psub.c	110	-
+psub_call_c	func	src/dev/psub.c	120	psub_call's body: the whole biped update of one object
+psub_phys_c	func	src/dev/psub.c	153	psub_phys's body while a half step runs: ctx = 0x49600's argument
+ps_patches	func	src/dev/psub.c	171	-
+ps_store	func	src/dev/psub.c	184	-
+psub_service	func	src/dev/psub.c	192	-
 t0d_k	func	src/dev/t0d.c	175	frustum-only chunks, per kind frustum hidden
 t0d_us	func	src/dev/t0d.c	176	-
 t0d_nat	func	src/dev/t0d.c	177	-
@@ -677,13 +689,13 @@ cbsp_call	func	src/dev/telem.c	1339	-
 cbsp_scall	func	src/dev/telem.c	1348	-
 cbsp_rnd	func	src/dev/telem.c	1356	-
 cbsp_selftest	func	src/dev/telem.c	1357	-
-telem_net_tick	func	src/dev/telem.c	1411	-
-telem_frame	func	src/dev/telem.c	1461	per frame, from gov_frame (same arguments)
-telem_window	func	src/dev/telem.c	1522	at a window close, after gov_frame decided (called from the gov_frame wrapper)
-nm_bucket	func	src/dev/telem.c	1546	-
-nm_acc	func	src/dev/telem.c	1562	-
-nm_racc	func	src/dev/telem.c	1568	-
-tu_acc	func	src/dev/telem.c	1576	-
+telem_net_tick	func	src/dev/telem.c	1412	-
+telem_frame	func	src/dev/telem.c	1463	per frame, from gov_frame (same arguments)
+telem_window	func	src/dev/telem.c	1524	at a window close, after gov_frame decided (called from the gov_frame wrapper)
+nm_bucket	func	src/dev/telem.c	1548	-
+nm_acc	func	src/dev/telem.c	1564	-
+nm_racc	func	src/dev/telem.c	1570	-
+tu_acc	func	src/dev/telem.c	1578	-
 t163_wlog	func	src/dev/trap163.c	52	-
 t163_newest	func	src/dev/trap163.c	59	the newest logged write among sites [lo, hi] (and 7, the forced cluster, for the cluster sites): its site, 0 = none
 t163_count	func	src/dev/trap163.c	66	-
