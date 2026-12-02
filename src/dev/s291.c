@@ -103,7 +103,8 @@ static void s291_service(void)
         if (!s291_calt) s9_calibrate();
     }
     for (i = 0; i < 5u; i++)                                             /* all stock (or all ours) bytes must be there before one is written */
-        if (!tl_readable(p[i].va, 4) || *(volatile u32 *)p[i].va != (want ? p[i].stock : p[i].mod)) { s291_state = 0xE0000000u | (i + 1u); return; }
+        if (!tl_readable(p[i].va - 1u, 5) || *(volatile u8 *)(p[i].va - 1u) != 0xE8u ||            /* the CALL opcode too, not only its rel32 */
+            *(volatile u32 *)p[i].va != (want ? p[i].stock : p[i].mod)) { s291_state = 0xE0000000u | (i + 1u); return; }
     s9_store(p, want);
     for (i = 0; i < 5u; i++) if (*(volatile u32 *)p[i].va != (want ? p[i].mod : p[i].stock)) { s291_state = 0xF0000000u | (i + 1u); return; }
     s291_state = want; if (want) s291_narm++; else { s291_run = 0; s291_on = 0; }
