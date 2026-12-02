@@ -14,12 +14,12 @@ Hardware: ptagent build t268epta, ticket console time 1404 of 1800 s. Release by
 
 ## b30 elevator (scene `b30_elev`, saved with scene-save from the core slot)
 
-The player was put at the platform's x, y by poking position (obj +0xC) and zeroing velocity (obj +0x18) in b30 (scene-prepare b30_battle via=pc, then pause, poke, resume 4.5 s, core-save). It settled at z 2.1346 on the platform (platform object z 2.146, parent None). Recording `psub276e.inp`: stand 90 ticks, A (jump) at 90, stand, A at 240, stand to 390. The settled z 2.1346 is the floor height around the platform (2.135), not the platform's z 2.146, and the player's parent was None, so it was NOT shown that the player stood on the platform.
+The player was put at the platform's x, y by poking position (obj +0xC) and zeroing velocity (obj +0x18) in b30 (scene-prepare b30_battle via=pc, then pause, poke, resume 4.5 s, core-save). It settled at z 2.1346 at the platform's x, y (platform object z 2.146, parent None). Recording `psub276e.inp`: stand 90 ticks, A (jump) at 90, stand, A at 240, stand to 390. The settled z 2.1346 is the floor height around the platform (2.135), not the platform's z 2.146, and the player's parent was None, so it was NOT shown that the player stood on the platform.
 
 | | stock | mode 2 | delta |
 |---|---|---|---|
 | min z | 2.1346 | 2.1346 | 0 |
-| standing-jump apex (above 2.1346), jump 1 at tick 90 | 0.29729 | 0.29731 | +0.01 % |
+| standing-jump apex (above 2.1346), jump 1 at tick 90 | 0.29731 | 0.29729 | -0.01 % |
 | standing-jump apex (above 2.1346), jump 2 at tick 240 | 0.29738 | 0.29734 | -0.01 % |
 | path, max xy / max z difference over 390 ticks | | 0.0010 / 0.0341 | the z figure is the jump arc; "one phase step" is a guess, unverified |
 | mode-2 launch corrections (`psub_nc`) | 0 | 2 (the two jumps) | |
