@@ -2546,6 +2546,39 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): `src/dev/cv0.c:271 cv0_pt_e`
   - Writers (candidate): `src/dev/cv0.c:260 cv0_pt_p1`
 
+## src/dev/disk_sim.c
+
+- **ds_r** — array;
+  - Allocation / declaration / doc: `src/dev/disk_sim.c:28`; owner: `src/dev/disk_sim.c`; size/formula: `(3) * (6) * sizeof(u32)`
+  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/disk_sim.c:34 ds_probe`
+  - Writers (candidate): `src/dev/disk_sim.c:34 ds_probe`
+- **ds_dv** — array;
+  - Allocation / declaration / doc: `src/dev/disk_sim.c:28`; owner: `src/dev/disk_sim.c`; size/formula: `(3) * (8) * sizeof(u32)`
+  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): none observed
+  - Writers (candidate): `src/dev/disk_sim.c:34 ds_probe`
+- **ds_drv** — array;
+  - Allocation / declaration / doc: `src/dev/disk_sim.c:28`; owner: `src/dev/disk_sim.c`; size/formula: `(3) * (12) * sizeof(u32)`
+  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): none observed
+  - Writers (candidate): `src/dev/disk_sim.c:34 ds_probe`
+- **ds_tdelta** — array;
+  - Allocation / declaration / doc: `src/dev/disk_sim.c:29`; owner: `src/dev/disk_sim.c`; size/formula: `(DS_TN) * sizeof(u32)`
+  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): none observed
+  - Writers (candidate): `src/dev/disk_sim.c:34 ds_probe`
+- **ds_tmr** — array;
+  - Allocation / declaration / doc: `src/dev/disk_sim.c:30`; owner: `src/dev/disk_sim.c`; size/formula: `(10) * sizeof(u32)`
+  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/disk_sim.c:34 ds_probe`
+  - Writers (candidate): `src/dev/disk_sim.c:34 ds_probe`
+- **ds_nm** — array;
+  - Allocation / declaration / doc: `src/dev/disk_sim.c:32`; owner: `src/dev/disk_sim.c`; size/formula: `(3) * sizeof(const char*const)`
+  - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/disk_sim.c:34 ds_probe`
+  - Writers (candidate): none observed
+
 ## src/dev/ea_skin.c
 
 - **ea_st** — array;
@@ -2954,22 +2987,22 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Allocation / declaration / doc: `src/dev/telem.c:137`; owner: `src/dev/telem.c`; size/formula: `sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/62_telem.asm:480 telem_file_tick`
-  - Writers (candidate): `src/dev/telem.c:1445 telem_frame`
+  - Writers (candidate): `src/dev/telem.c:1447 telem_frame`
 - **telem_ring_head** — global;
   - Allocation / declaration / doc: `src/dev/telem.c:137`; owner: `src/dev/telem.c`; size/formula: `sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/62_telem.asm:480 telem_file_tick`, `src/dev/telem.c:272 tl_flush_batch`
-  - Writers (candidate): `src/dev/telem.c:1445 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
+  - Writers (candidate): `src/dev/telem.c:1447 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
 - **telem_ring_n** — global;
   - Allocation / declaration / doc: `src/dev/telem.c:137`; owner: `src/dev/telem.c`; size/formula: `sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/62_telem.asm:480 telem_file_tick`, `src/dev/telem.c:1445 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
-  - Writers (candidate): `src/dev/62_telem.asm:480 telem_file_tick`, `src/dev/telem.c:1445 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
+  - Readers (candidate): `src/dev/62_telem.asm:480 telem_file_tick`, `src/dev/telem.c:1447 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
+  - Writers (candidate): `src/dev/62_telem.asm:480 telem_file_tick`, `src/dev/telem.c:1447 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
 - **telem_stat** — array;
   - Allocation / declaration / doc: `src/dev/telem.c:138`; owner: `src/dev/telem.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg`, `src/dev/telem.c:1445 telem_frame`, `src/dev/telem.c:267 tl_send`, `src/dev/telem.c:272 tl_flush_batch`, `src/dev/telem.c:308 tl_socket_open`, `src/dev/telem.c:873 tl_pong`
-  - Writers (candidate): `src/dev/telem.c:1395 telem_net_tick`, `src/dev/telem.c:1445 telem_frame`, `src/dev/telem.c:267 tl_send`, `src/dev/telem.c:272 tl_flush_batch`, `src/dev/telem.c:308 tl_socket_open`, `src/dev/telem.c:378 tl_poll`, `src/dev/telem.c:873 tl_pong`
+  - Readers (candidate): `src/asm/61_stats.asm:90 st_tags_dbg`, `src/dev/telem.c:1447 telem_frame`, `src/dev/telem.c:267 tl_send`, `src/dev/telem.c:272 tl_flush_batch`, `src/dev/telem.c:308 tl_socket_open`, `src/dev/telem.c:873 tl_pong`
+  - Writers (candidate): `src/dev/telem.c:1396 telem_net_tick`, `src/dev/telem.c:1447 telem_frame`, `src/dev/telem.c:267 tl_send`, `src/dev/telem.c:272 tl_flush_batch`, `src/dev/telem.c:308 tl_socket_open`, `src/dev/telem.c:378 tl_poll`, `src/dev/telem.c:873 tl_pong`
 - **telem_pc_mac** — array;
   - Allocation / declaration / doc: `src/dev/telem.c:144`; owner: `src/dev/telem.c`; size/formula: `(8) * sizeof(u8)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
@@ -2978,8 +3011,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **telem_mbench** — array; cacheable), [2] with PREFETCHNTA <span title="256 bytes">256 B</span> ahead (cold for a WC / UC region), [3] = region bytes, [4] runs. TSC cycles.
   - Allocation / declaration / doc: `src/dev/telem.c:155`; owner: `src/dev/telem.c`; size/formula: `(5) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1395 telem_net_tick`
-  - Writers (candidate): `src/dev/telem.c:1395 telem_net_tick`
+  - Readers (candidate): `src/dev/telem.c:1396 telem_net_tick`
+  - Writers (candidate): `src/dev/telem.c:1396 telem_net_tick`
 - **telem_map_req** — array;
   - Allocation / declaration / doc: `src/dev/telem.c:172`; owner: `src/dev/telem.c`; size/formula: `(64) * sizeof(char)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
@@ -2998,8 +3031,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **tl_ring** — global;
   - Allocation / declaration / doc: `src/dev/telem.c:216`; owner: `src/dev/telem.c`; size/formula: `sizeof(struct tl_batch)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1445 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
-  - Writers (candidate): `src/dev/telem.c:1445 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
+  - Readers (candidate): `src/dev/telem.c:1447 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
+  - Writers (candidate): `src/dev/telem.c:1447 telem_frame`, `src/dev/telem.c:272 tl_flush_batch`
 - **tl_gcur** — array;
   - Allocation / declaration / doc: `src/dev/telem.c:740`; owner: `src/dev/telem.c`; size/formula: `(112) * sizeof(char)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
@@ -3066,45 +3099,45 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): `src/dev/telem.c:1342 cbsp_selftest`
   - Writers (candidate): `src/dev/telem.c:1342 cbsp_selftest`
 - **nm_n** — array; [drawn in the last 2 frames][distance from camera 0: < 5 / < 15 / < 40 / >= 40 world units] and object type.
-  - Allocation / declaration / doc: `src/dev/telem.c:1529`; owner: `src/dev/telem.c`; size/formula: `(2) * (4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/dev/telem.c:1531`; owner: `src/dev/telem.c`; size/formula: `(2) * (4) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1546 nm_acc`
-  - Writers (candidate): `src/dev/telem.c:1546 nm_acc`
+  - Readers (candidate): `src/dev/telem.c:1548 nm_acc`
+  - Writers (candidate): `src/dev/telem.c:1548 nm_acc`
 - **nm_cyc** — array; [drawn in the last 2 frames][distance from camera 0: < 5 / < 15 / < 40 / >= 40 world units] and object type.
-  - Allocation / declaration / doc: `src/dev/telem.c:1529`; owner: `src/dev/telem.c`; size/formula: `(2) * (4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/dev/telem.c:1531`; owner: `src/dev/telem.c`; size/formula: `(2) * (4) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1546 nm_acc`
-  - Writers (candidate): `src/dev/telem.c:1546 nm_acc`
+  - Readers (candidate): `src/dev/telem.c:1548 nm_acc`
+  - Writers (candidate): `src/dev/telem.c:1548 nm_acc`
 - **nm_tn** — array; [drawn in the last 2 frames][distance from camera 0: < 5 / < 15 / < 40 / >= 40 world units] and object type.
-  - Allocation / declaration / doc: `src/dev/telem.c:1529`; owner: `src/dev/telem.c`; size/formula: `(12) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/dev/telem.c:1531`; owner: `src/dev/telem.c`; size/formula: `(12) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1546 nm_acc`
-  - Writers (candidate): `src/dev/telem.c:1546 nm_acc`
+  - Readers (candidate): `src/dev/telem.c:1548 nm_acc`
+  - Writers (candidate): `src/dev/telem.c:1548 nm_acc`
 - **nm_tc** — array; [drawn in the last 2 frames][distance from camera 0: < 5 / < 15 / < 40 / >= 40 world units] and object type.
-  - Allocation / declaration / doc: `src/dev/telem.c:1529`; owner: `src/dev/telem.c`; size/formula: `(12) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/dev/telem.c:1531`; owner: `src/dev/telem.c`; size/formula: `(12) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1546 nm_acc`
-  - Writers (candidate): `src/dev/telem.c:1546 nm_acc`
+  - Readers (candidate): `src/dev/telem.c:1548 nm_acc`
+  - Writers (candidate): `src/dev/telem.c:1548 nm_acc`
 - **nm_rn** — array; [drawn in the last 2 frames][distance from camera 0: < 5 / < 15 / < 40 / >= 40 world units] and object type.
-  - Allocation / declaration / doc: `src/dev/telem.c:1529`; owner: `src/dev/telem.c`; size/formula: `(2) * (4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/dev/telem.c:1531`; owner: `src/dev/telem.c`; size/formula: `(2) * (4) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1552 nm_racc`
-  - Writers (candidate): `src/dev/telem.c:1552 nm_racc`
+  - Readers (candidate): `src/dev/telem.c:1554 nm_racc`
+  - Writers (candidate): `src/dev/telem.c:1554 nm_racc`
 - **nm_rc** — array; [drawn in the last 2 frames][distance from camera 0: < 5 / < 15 / < 40 / >= 40 world units] and object type.
-  - Allocation / declaration / doc: `src/dev/telem.c:1529`; owner: `src/dev/telem.c`; size/formula: `(2) * (4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/dev/telem.c:1531`; owner: `src/dev/telem.c`; size/formula: `(2) * (4) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1552 nm_racc`
-  - Writers (candidate): `src/dev/telem.c:1552 nm_racc`
+  - Readers (candidate): `src/dev/telem.c:1554 nm_racc`
+  - Writers (candidate): `src/dev/telem.c:1554 nm_racc`
 - **tu_cyc** — array; governor type-update study: 0x90950 cycles per object type x [drawn] x [far >= 15 units]
-  - Allocation / declaration / doc: `src/dev/telem.c:1559`; owner: `src/dev/telem.c`; size/formula: `(12) * (4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/dev/telem.c:1561`; owner: `src/dev/telem.c`; size/formula: `(12) * (4) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1560 tu_acc`
-  - Writers (candidate): `src/dev/telem.c:1560 tu_acc`
+  - Readers (candidate): `src/dev/telem.c:1562 tu_acc`
+  - Writers (candidate): `src/dev/telem.c:1562 tu_acc`
 - **tu_n** — array; governor type-update study: 0x90950 cycles per object type x [drawn] x [far >= 15 units]
-  - Allocation / declaration / doc: `src/dev/telem.c:1559`; owner: `src/dev/telem.c`; size/formula: `(12) * (4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/dev/telem.c:1561`; owner: `src/dev/telem.c`; size/formula: `(12) * (4) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1560 tu_acc`
-  - Writers (candidate): `src/dev/telem.c:1560 tu_acc`
+  - Readers (candidate): `src/dev/telem.c:1562 tu_acc`
+  - Writers (candidate): `src/dev/telem.c:1562 tu_acc`
 - **p** — allocation via fr_pool_alloc;
   - Allocation / declaration / doc: `src/dev/telem.c:56`; owner: `src/dev/telem.c`; size/formula: `n`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM)) && (defined(FLIGHTREC))) && (defined(TELEM)) && (defined(FLIGHTREC)); lifetime: unknown (inspect free/reset path)
@@ -3136,10 +3169,10 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): `src/dev/telem.c:620 tl_rec_save`, `src/dev/telem.c:638 tl_play_load`, `src/dev/telem.c:654 tl_recplay_update`, `src/dev/telem.c:676 tl_input0`
   - Writers (candidate): `src/dev/telem.c:620 tl_rec_save`, `src/dev/telem.c:654 tl_recplay_update`, `src/dev/telem.c:676 tl_input0`
 - **tl_rx** — allocation via EXALLOC;
-  - Allocation / declaration / doc: `src/dev/telem.c:1432`; owner: `src/dev/telem.c`; size/formula: `TL_RXN`
+  - Allocation / declaration / doc: `src/dev/telem.c:1434`; owner: `src/dev/telem.c`; size/formula: `TL_RXN`
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))) && (defined(TELEM)); lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/dev/telem.c:1395 telem_net_tick`, `src/dev/telem.c:378 tl_poll`
-  - Writers (candidate): `src/dev/telem.c:1395 telem_net_tick`
+  - Readers (candidate): `src/dev/telem.c:1396 telem_net_tick`, `src/dev/telem.c:378 tl_poll`
+  - Writers (candidate): `src/dev/telem.c:1396 telem_net_tick`
 
 ## src/dev/trap163.c
 
@@ -3355,8 +3388,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **gov_lv** — array;
   - Allocation / declaration / doc: `src/gov.c:105`; owner: `src/gov.c`; size/formula: `(GL_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/42_gov_glue_ab.asm:40 gov_step`, `src/asm/61_stats.asm:786 stats_opts_line`, `src/dev/telem.c:1445 telem_frame`, `src/dev/telem.c:1506 telem_window`, `src/gov.c:1009 gf_step`, `src/gov.c:1090 gf_judge`, `src/gov.c:1145 gov_frame`, `src/gov.c:484 gov_gpu_est`, `src/gov.c:495 gl_pred`, `src/gov.c:498 gov_can_rest`, `src/gov.c:523 gov_can_shed`, `src/gov.c:569 gov_sb_can`, `src/gov.c:579 gov_gpu_lever_left`, `src/gov.c:627 gr_lvnow`, `src/gov.c:654 gr_set`, `src/gov.c:662 gr_judge`, `src/gov.c:691 gu_frame`, `src/gov.c:732 gr_cut_to` (+9; see source)
-  - Writers (candidate): `src/dev/telem.c:1506 telem_window`, `src/gov.c:1009 gf_step`, `src/gov.c:1049 gf_adopt`, `src/gov.c:1145 gov_frame`, `src/gov.c:1502 gov_reset`, `src/gov.c:498 gov_can_rest`, `src/gov.c:523 gov_can_shed`, `src/gov.c:569 gov_sb_can`, `src/gov.c:654 gr_set`, `src/gov.c:662 gr_judge`, `src/gov.c:691 gu_frame`, `src/gov.c:789 gov_start`, `src/gov.c:850 lr_left`, `src/gov.c:998 gf_back`, `src/playtest/playtest.c:84 pt_state_fmt`
+  - Readers (candidate): `src/asm/42_gov_glue_ab.asm:40 gov_step`, `src/asm/61_stats.asm:786 stats_opts_line`, `src/dev/telem.c:1447 telem_frame`, `src/dev/telem.c:1508 telem_window`, `src/gov.c:1009 gf_step`, `src/gov.c:1090 gf_judge`, `src/gov.c:1145 gov_frame`, `src/gov.c:484 gov_gpu_est`, `src/gov.c:495 gl_pred`, `src/gov.c:498 gov_can_rest`, `src/gov.c:523 gov_can_shed`, `src/gov.c:569 gov_sb_can`, `src/gov.c:579 gov_gpu_lever_left`, `src/gov.c:627 gr_lvnow`, `src/gov.c:654 gr_set`, `src/gov.c:662 gr_judge`, `src/gov.c:691 gu_frame`, `src/gov.c:732 gr_cut_to` (+9; see source)
+  - Writers (candidate): `src/dev/telem.c:1508 telem_window`, `src/gov.c:1009 gf_step`, `src/gov.c:1049 gf_adopt`, `src/gov.c:1145 gov_frame`, `src/gov.c:1502 gov_reset`, `src/gov.c:498 gov_can_rest`, `src/gov.c:523 gov_can_shed`, `src/gov.c:569 gov_sb_can`, `src/gov.c:654 gr_set`, `src/gov.c:662 gr_judge`, `src/gov.c:691 gu_frame`, `src/gov.c:789 gov_start`, `src/gov.c:850 lr_left`, `src/gov.c:998 gf_back`, `src/playtest/playtest.c:84 pt_state_fmt`
 - **gov_lod_tab** — array; default, like the shadow LOD; PC-pokeable)
   - Allocation / declaration / doc: `src/gov.c:112`; owner: `src/gov.c`; size/formula: `(5) * sizeof(const float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -3365,7 +3398,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **gov_meter** — array;
   - Allocation / declaration / doc: `src/gov.c:114`; owner: `src/gov.c`; size/formula: `(GL_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/42_gov_glue_ab.asm:40 gov_step`, `src/asm/61_stats.asm:786 stats_opts_line`, `src/dev/t0d.c:604 t0d_mframe`, `src/dev/telem.c:1445 telem_frame`, `src/fa.c:225 fa_frame`, `src/gov.c:1145 gov_frame`
+  - Readers (candidate): `src/asm/42_gov_glue_ab.asm:40 gov_step`, `src/asm/61_stats.asm:786 stats_opts_line`, `src/dev/t0d.c:604 t0d_mframe`, `src/dev/telem.c:1447 telem_frame`, `src/fa.c:225 fa_frame`, `src/gov.c:1145 gov_frame`
   - Writers (candidate): `src/asm/42_gov_glue_ab.asm:40 gov_step`, `src/gov.c:1502 gov_reset`
 - **gov_ph** — array;
   - Allocation / declaration / doc: `src/gov.c:124`; owner: `src/gov.c`; size/formula: `(GPH_N) * sizeof(u32)`
@@ -3410,17 +3443,17 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **gph_avg** — array;
   - Allocation / declaration / doc: `src/gov.c:258`; owner: `src/gov.c`; size/formula: `(GPH_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1506 telem_window`, `src/gov.c:1145 gov_frame`, `src/gov.c:396 lr_own`, `src/gov.c:473 gov_phase_us`
-  - Writers (candidate): `src/dev/telem.c:1506 telem_window`, `src/gov.c:1145 gov_frame`, `src/gov.c:1502 gov_reset`, `src/gov.c:984 gf_phset`
+  - Readers (candidate): `src/dev/telem.c:1508 telem_window`, `src/gov.c:1145 gov_frame`, `src/gov.c:396 lr_own`, `src/gov.c:473 gov_phase_us`
+  - Writers (candidate): `src/dev/telem.c:1508 telem_window`, `src/gov.c:1145 gov_frame`, `src/gov.c:1502 gov_reset`, `src/gov.c:984 gf_phset`
 - **gov_last_target** — global; overlay / tests
   - Allocation / declaration / doc: `src/gov.c:266`; owner: `src/gov.c`; size/formula: `sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/61_stats.asm:786 stats_opts_line`, `src/dev/telem.c:1506 telem_window`, `src/gov.c:1475 gwhy_push`, `src/gov.c:520 gov_aqf`, `src/gov.c:569 gov_sb_can`, `src/gov.c:579 gov_gpu_lever_left`
+  - Readers (candidate): `src/asm/61_stats.asm:786 stats_opts_line`, `src/dev/telem.c:1508 telem_window`, `src/gov.c:1475 gwhy_push`, `src/gov.c:520 gov_aqf`, `src/gov.c:569 gov_sb_can`, `src/gov.c:579 gov_gpu_lever_left`
   - Writers (candidate): `src/gov.c:1060 gf_plan`, `src/gov.c:1145 gov_frame`, `src/gov.c:1475 gwhy_push`, `src/gov.c:579 gov_gpu_lever_left`
 - **gov_last_met** — array;
   - Allocation / declaration / doc: `src/gov.c:267`; owner: `src/gov.c`; size/formula: `(GL_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1506 telem_window`, `src/gov.c:850 lr_left`, `src/gov.c:882 lr_can`
+  - Readers (candidate): `src/dev/telem.c:1508 telem_window`, `src/gov.c:850 lr_left`, `src/gov.c:882 lr_can`
   - Writers (candidate): `src/gov.c:1145 gov_frame`
 - **cl_max** — array;
   - Allocation / declaration / doc: `src/gov.c:292`; owner: `src/gov.c`; size/formula: `(CL_N) * sizeof(const u8)`
@@ -3895,7 +3928,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **ip_seen** — allocation via EXALLOC_OCC;
   - Allocation / declaration / doc: `src/interp.c:155`; owner: `src/interp.c`; size/formula: `8u << IP_SEEN_BITS`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:846 ip_mark`, `src/dev/telem.c:1530 nm_bucket`, `src/interp.c:125 ip_was_seen`, `src/interp.c:143 ip_tick`, `src/seam_pf.c:138 sem_pfdrawn`, `src/tick.c:226 tkg_drawn`, `src/tick.c:277 tkd_vclass`, `src/tick.c:400 aip_pre`, `src/tick.c:434 att_pre`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:846 ip_mark`, `src/dev/telem.c:1532 nm_bucket`, `src/interp.c:125 ip_was_seen`, `src/interp.c:143 ip_tick`, `src/seam_pf.c:138 sem_pfdrawn`, `src/tick.c:226 tkg_drawn`, `src/tick.c:277 tkd_vclass`, `src/tick.c:400 aip_pre`, `src/tick.c:434 att_pre`
   - Writers (candidate): `src/interp.c:125 ip_was_seen`, `src/interp.c:143 ip_tick`
 
 ## src/occ.c
@@ -5613,6 +5646,9 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `rt74_arm` at `src/dev/62_telem.asm:1137` ((255) * (1) * <span title="4 bytes">4 B</span>)
 - `tt_tab` at `src/dev/63_tick_study.asm:84` ((2 * TT_N) * (1) * <span title="4 bytes">4 B</span>)
 - `tt_names` at `src/dev/63_tick_study.asm:86` ((1) * (bytes("ai_actor ai_14d340 ai_14a500 ai_14c260 ai_perception ai_152a00 ai_1560e0 ai_14b230 ai_14a460 ai_164090 ai_143240 ai_16eae0 ai_15abc0 ai_15c820 ai_15af50 ai_15ce90 ai_162a90 ob_typeupd ob_96430 ob_90900 ob_8bd50 ob_8c0f0 ob_8c570", 0)) * <span title="1 bytes">1 B</span>)
+- `ds_dv` at `src/dev/disk_sim.c:28` ((3) * (8) * sizeof(u32))
+- `ds_drv` at `src/dev/disk_sim.c:28` ((3) * (12) * sizeof(u32))
+- `ds_tdelta` at `src/dev/disk_sim.c:29` ((DS_TN) * sizeof(u32))
 - `hyb_ring` at `src/dev/occ_hyb.c:76` ((64) * sizeof(u8))
 - `t0d_snap` at `src/dev/t0d.c:151` ((T_N) * sizeof(u32))
 - `t0d_snap_cons` at `src/dev/t0d.c:151` ((4 * 32) * sizeof(u32))

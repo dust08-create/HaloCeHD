@@ -2,7 +2,7 @@
 
 Make ordinary mod file operations reusable (`fx_*`). Keep cache, ini, screenshot and bug-report writes recoverable (`sf_*`); Handle full disks and FATX directory limits predictably (`shotfs.c`).
 
-State: default-on in release. verification not recorded.
+State: default-on in release. hardware-verified.
 Release cave: <span title="17535 bytes">17.1 KB</span> (includes alignment).
 
 ## Routines
@@ -67,7 +67,7 @@ More: [All module rules](../../../docs/modules/filesystem.md).
 
 - ss_scan: 64 lines, 23 branches (threshold 120 lines / 20 branches)
 - 2 buffers with unknown size
-- 4 rules with no check
+- 5 rules with no check
 
 ## Technique
 

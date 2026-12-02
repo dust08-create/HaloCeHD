@@ -401,6 +401,7 @@ cv0_pt_e	func	src/dev/cv0.c	271	-
 cv_frame_reset	func	src/dev/cv0.c	305	-
 cv_clear	func	src/dev/cv0.c	311	-
 cv0_frame	func	src/dev/cv0.c	318	occ_publish (frame end, before occ_st is cleared)
+ds_probe	func	src/dev/disk_sim.c	34	-
 ea_dd	func	src/dev/ea_skin.c	43	the object sphere (ctx +0xAC) of a biped's own part: squared distance to the camera, else -1
 ea_far	func	src/dev/ea_skin.c	54	-
 ea_sel	func	src/dev/ea_skin.c	57	occ_scen_part (part_wrap's capture path, before the GEAA record): 1 = wrap this part; 2 = also skip its GEAA record
@@ -655,13 +656,13 @@ cbsp_call	func	src/dev/telem.c	1324	-
 cbsp_scall	func	src/dev/telem.c	1333	-
 cbsp_rnd	func	src/dev/telem.c	1341	-
 cbsp_selftest	func	src/dev/telem.c	1342	-
-telem_net_tick	func	src/dev/telem.c	1395	-
-telem_frame	func	src/dev/telem.c	1445	per frame, from gov_frame (same arguments)
-telem_window	func	src/dev/telem.c	1506	at a window close, after gov_frame decided (called from the gov_frame wrapper)
-nm_bucket	func	src/dev/telem.c	1530	-
-nm_acc	func	src/dev/telem.c	1546	-
-nm_racc	func	src/dev/telem.c	1552	-
-tu_acc	func	src/dev/telem.c	1560	-
+telem_net_tick	func	src/dev/telem.c	1396	-
+telem_frame	func	src/dev/telem.c	1447	per frame, from gov_frame (same arguments)
+telem_window	func	src/dev/telem.c	1508	at a window close, after gov_frame decided (called from the gov_frame wrapper)
+nm_bucket	func	src/dev/telem.c	1532	-
+nm_acc	func	src/dev/telem.c	1548	-
+nm_racc	func	src/dev/telem.c	1554	-
+tu_acc	func	src/dev/telem.c	1562	-
 t163_wlog	func	src/dev/trap163.c	52	-
 t163_newest	func	src/dev/trap163.c	59	the newest logged write among sites [lo, hi] (and 7, the forced cluster, for the cluster sites): its site, 0 = none
 t163_count	func	src/dev/trap163.c	66	-
