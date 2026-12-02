@@ -190,7 +190,7 @@ mod tests {
 
     #[test]
     fn short_and_empty_images_are_fine() {
-        assert!(scan(&[]).is_empty());
-        assert!(scan(b"\\??\\D").is_empty());
+        assert_eq!(scan(&[]).len(), 0);
+        assert_eq!(scan(b"\\??\\D").len(), 0);
     }
 }
