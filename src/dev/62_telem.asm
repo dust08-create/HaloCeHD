@@ -264,6 +264,7 @@ hg_coreload_hook:
 ; kexec: undo the cold-boot trap on HalReturnToFirmware (install_cold_boot_handler saved the 6 bytes)
 ; and quick-reboot: the kernel loads the xbe named in LaunchDataPage (telem.c tl_launch_prep). Never returns.
 telem_kexec:
+    call OCC_dk_stop                       ; #258: the HDD driver's dispatch pointers back, the slow-disk thread ended (the next image overwrites its code)
 %ifdef FLIGHTREC
     call OCC_fr_timer_stop                 ; no queued callback may survive image replacement
 %endif
@@ -778,6 +779,9 @@ s_tl_num:    db '0000'
     FR_GUARD_END s_tl_path
 k_cpu_slow:  db 'cpu_slow', 0
     FR_GUARD_END k_cpu_slow
+    FR_GUARD_BEGIN k_disk_slow
+k_disk_slow: db 'disk_slow', 0                  ; #258: ini disk_slow=0|1|2 (60_debug_tools.asm)
+    FR_GUARD_END k_disk_slow
 ; governor DRAW-CALL COUNTER (+): DrawIndexedVertices (0x1842D0: stdcall type, count, indices - the indices are
 ; copied into the push buffer) and DrawVertices (0x184230) counted per GPU phase (tl_dc_phase = the last gpu_mark
 ; marker): tl_dc_n[26] draws, tl_dc_idx[26] indices / vertices; the PC reads them twice and divides by frames.

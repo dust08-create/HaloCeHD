@@ -1333,6 +1333,27 @@ ini_extra_load:
     ja      .not
     mov     [g_slow_pm], eax
 .not:pop    esi
+    ; disk_slow=<0|1|2> (#258, dev-only boot setting, dropped on save): 0 off, 1 stock 5400 rpm / UDMA 2 HDD, 2 measure only.
+    ; Stored as mode + 1 in dk_req (src/dev/disk_sim.c); the game thread carries it out at its first Present.
+    push    esi
+    mov     edi, k_disk_slow
+.dp:mov     al, [edi]
+    test    al, al
+    jz      .dk
+    cmp     al, [esi]
+    jne     .dno
+    inc     esi
+    inc     edi
+    jmp     .dp
+.dk:cmp     byte [esi], '='
+    jne     .dno
+    movzx   eax, byte [esi + 1]
+    sub     eax, '0'
+    cmp     eax, 2
+    ja      .dno
+    inc     eax
+    mov     [OCC_dk_req], eax
+.dno:pop    esi
 %endif
 %ifdef PLAYTEST
     ; pt_test_crash=<0..3> (ini only, playtest builds; 64_playtest.asm pt_test_crash)
