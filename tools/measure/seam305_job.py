@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """seam305_job.py - #305 hardware job (holds the pm lease): GEAA on the BSP-less opening shot of a10. A pta build with the pt_ft ring (t305epta).
 
-  python3 tools/measure/seam305_job.py --build t305epta [--map a10] [--burst-tick 240] [--shot-tick 170] [--ring-tick 355] [--bin 20] [--tag 305b]
+  python3 tools/measure/seam305_job.py --build t305epta [--map a10] [--burst-tick 240] [--shot-tick 0 = none (a screenshot costs ~8 s of cinematic)] [--ring-tick 355] [--bin 20] [--tag 305b]
 
 Two passes of the same deterministic cinematic, SEAM ON then SEAM OFF (g_seam_on poked to 0 right after the load): the A/B is per game tick, not per time.
 Each pass: ensure_build (first), to_game MAP via=pc fresh, FRAME RATE 60, a burst armed (16 frames, 512x288, hook) and triggered at --burst-tick, back-to-back samples
@@ -68,13 +68,19 @@ def fps60():
 def one_pass(rig, a, on, top):
     """load, optional SEAM off, burst, samples to --ring-tick, the ring; -> dict"""
     res = {'on': on}
-    hw.to_game(a.map, via='pc', fresh=True); fps60(); rig.bind()
+    for attempt in range(3):                                          # (job 305-d: a load that left the console on the menu's attract video: ticks run, no 3D window, gm_post never)
+        res['load%d' % attempt] = hw.to_game(a.map, via='pc', fresh=True); fps60(); rig.bind()
+        pong = hw.status().get('pong') or {}; res['pong%d' % attempt] = {k: pong.get(k) for k in ('map', 'build', 'in_game', 'screen') if k in pong} or str(pong)[:200]
+        s0 = rig.sample(); time.sleep(2.0); s1 = rig.sample()
+        res['probe%d' % attempt] = {'t0': s0['ticks'], 't1': s1['ticks'], 'seam0': s0['seam'][:12], 'seam1': s1['seam'][:12], 'windows': s1['windows'], 'n': [s0['n'], s1['n']]}
+        log('probe', attempt, res['load%d' % attempt].get('loaded'), res['pong%d' % attempt], res['probe%d' % attempt])
+        if s1['seam'][0] + s1['seam'][10] > s0['seam'][0] + s0['seam'][10] or s1['windows']: break   # seam_post ran (RUNS or SKNOSNAP rose), or a window: the game renders
     if not on: rig.seam_on(0)
     b = {'arm': hw.burst_arm(a.nframes, '512x288', 1, 'hook')}; res['burst'] = b
     samples = []; trig = False; shot = False; end = time.time() + 150
     while time.time() < end:
         s = rig.sample(); samples.append(s); tk = s['ticks']
-        if not shot and tk >= a.shot_tick:
+        if a.shot_tick and not shot and tk >= a.shot_tick:
             shot = True; t_a = tk
             try:
                 sh = hw.screenshot(fetch=True); res['shot'] = {'tick_before': t_a, 'file': sh.get('file'), 'fetched': sh.get('fetched'), 'note': sh.get('note'), 'tick_after': rig.sample()['ticks']}; log('shot', res['shot'])
@@ -126,7 +132,7 @@ def analyse(res, a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--build', default=''); ap.add_argument('--map', default='a10'); ap.add_argument('--burst-tick', type=int, default=240); ap.add_argument('--shot-tick', type=int, default=170); ap.add_argument('--ring-tick', type=int, default=355)
+    ap.add_argument('--build', default=''); ap.add_argument('--map', default='a10'); ap.add_argument('--burst-tick', type=int, default=240); ap.add_argument('--shot-tick', type=int, default=0); ap.add_argument('--ring-tick', type=int, default=355)
     ap.add_argument('--bin', type=int, default=20); ap.add_argument('--tag', default='305b'); ap.add_argument('--nframes', type=int, default=16)
     a = ap.parse_args()
     out_dir = os.path.join(hw.data_dir(), 'telemetry', '305', '%s_%s' % (a.tag, time.strftime('%Y%m%d-%H%M%S'))); os.makedirs(out_dir, exist_ok=True)
