@@ -19,7 +19,7 @@ import stock_profile as SP
 NEED = S.NEED + ('i303_buf',)
 # src/interp.c enums, in order (I3_N stages / I3X_N counts); a row = [present, n x I3_N, cyc x I3_N, L2 lines x I3_N, L1 lines x I3_N, x x I3X_N] u32
 I3 = ['TE', 'TB', 'TS', 'TN', 'TR', 'BP', 'BC', 'BS', 'BK', 'BN', 'BX', 'BH', 'BM', 'BJ', 'BB', 'EC', 'EH', 'ER']
-I3X = ['HASHN', 'BLENDN', 'NODEN', 'SEENN']
+I3X = ['HASHN', 'BLENDN', 'NODEN', 'SEENN', 'TCHK', 'TBAD']
 I3_REC = 1 + 4 * len(I3) + len(I3X)
 NAMES = {'TE': 'tick: slot empty', 'TB': 'tick: datum null / not blendable', 'TS': 'tick: ip_was_seen', 'TN': 'tick: ip_nodes (3 tag lookups)', 'TR': 'tick: record + node copy',
          'BP': 'begin: alpha + prologue', 'BC': 'begin: ip_cams', 'BS': 'begin: loop set-up', 'BK': 'begin: slot without record', 'BN': 'begin: ip_nodes',
