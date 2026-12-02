@@ -189,6 +189,42 @@ def a10run(a, budget_end, out_dir):
         P.REC_NAME = 'psub264.inp'
 
 
+HOOK = [False]
+_prev_cli = P.cli
+def _cli(*a):                                           # the platform call is poked while the game is paused and runs at the first Present after the resume of the run
+    if a == ('resume',) and HOOK[0]:
+        HOOK[0] = False; sc_set(3, PLAT_IDX, 0.0)
+    return _prev_cli(*a)
+P.cli = _cli
+
+
+def b30run(a, budget_end, out_dir):
+    if Q._cli('scene-prepare', 'b30_elev', 'via=pc'): raise RuntimeError('scene-prepare failed')
+    plat = plat_obj(); po = Q.player_obj(); px, py, pz = struct.unpack('<3f', hw._peek(plat + 0xC, 12))
+    Q._cli('pause'); Q.tele((px, py, pz + 1.5)); p = settled('onto the platform')
+    z0 = p['pos'][2]
+    print('player settled at z %.4f (platform origin z %.3f)' % (z0, pz), flush=True)
+    if Q._cli('core-save'): raise RuntimeError('core-save failed')
+    Q._cli('resume'); time.sleep(0.3); sc_do(3, PLAT_IDX, 0.0)
+    zs = []
+    for i in range(12):
+        time.sleep(0.5)
+        try: b = hw._peek(po + 0xC, 12); par = hw._u32(po + 0xCC)
+        except Exception as e: print('ride sample %d failed: %s' % (i, e), flush=True); break
+        pos = struct.unpack('<3f', b); zs.append(pos[2])
+        print('RIDE %d player %s parent %s platform words %s' % (i, [round(x, 4) for x in pos], hex(par) if par != 0xFFFFFFFF else None, dev_words(plat)), flush=True)
+    Q._cli('pause')
+    if not zs or min(zs) > z0 - 0.3: raise RuntimeError('no ride: z %s (start %.4f)' % ([round(z, 3) for z in zs], z0))
+    P.REC_NAME = ELEV_REC
+    try:
+        if not P.arm(True): raise RuntimeError('arm failed (psub_state %#x)' % P.sym32('psub_state'))
+        for mode in a.modes.split(','):
+            HOOK[0] = True
+            P.run_one(a.build, 'b30_ride', mode, out_dir, budget_end); print('SC after run', json.dumps(sc_read()), flush=True)
+    finally:
+        P.REC_NAME = 'psub264.inp'; HOOK[0] = False
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('build'); ap.add_argument('--budget', type=float, default=600.0); ap.add_argument('--restore', default='')
@@ -205,7 +241,7 @@ def main():
         if any(x.endswith('run') for x in only):
             if not P.check_sites(False): raise RuntimeError('stock sites differ before arming')
             Q.upload(P.REC_NAME, P.recording()); Q.upload(STAIR_REC, rec_bytes(STAIR_SEGS, 'psub286 stairs')); Q.upload(ELEV_REC, rec_bytes(ELEV_SEGS, 'psub286 elevator'))
-        for nm, fn in (('b30probe', b30probe), ('b30look', b30look), ('a10probe', a10probe), ('a10run', lambda a, b: a10run(a, b, out_dir))):
+        for nm, fn in (('b30probe', b30probe), ('b30look', b30look), ('a10probe', a10probe), ('a10run', lambda a, b: a10run(a, b, out_dir)), ('b30run', lambda a, b: b30run(a, b, out_dir))):
             if nm in only and not Q.sect(nm, lambda f=fn: f(a, budget_end)): bad.append(nm)
         rc = 1 if bad else 0
     except Exception as e:

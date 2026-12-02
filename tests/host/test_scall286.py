@@ -5,13 +5,14 @@ for real (its recording builder and float helpers run), and the C source and re/
  - every symbol the job pokes or peeks (sc_*) is a global defined in src/dev/scall.c (a rename in the C would break the job on hardware, not here);
  - every game address #defined in scall.c is in re/names.tsv (the RE ledger rule), and the call sites in telem.c are in place.
 Plain unittest."""
-import re, struct, sys, unittest
+import json, os, re, struct, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools' / 'measure'))
 sys.path.insert(0, str(ROOT / 'tools'))
 import scall286_job as J
+import scall286_read as RD
 
 C = (ROOT / 'src' / 'dev' / 'scall.c').read_text()
 JOB = (ROOT / 'tools' / 'measure' / 'scall286_job.py').read_text()
@@ -68,6 +69,29 @@ class SymbolsAndLedger(unittest.TestCase):
         t = (ROOT / 'src' / 'dev' / 'telem.c').read_text()
         self.assertIn('#include "scall.c"', t)
         self.assertIn('if (sc_cmd) sc_service();', t)
+
+
+class ReadDumps(unittest.TestCase):
+    """scall286_read.py over a dump written in the real format (psub_read.load reads it back)"""
+    def dump(self, d, mode, zs, cyc=7330, tn=None):
+        rows = b''.join(struct.pack('<I3fIIfI', 100 + i, 1.0 + 0.1 * i, 2.0, z, cyc + i, 0, 0.0, 0) for i, z in enumerate(zs))
+        open(os.path.join(d, 't_s_%s.bin' % mode), 'wb').write(bytes(12 * RD.R.HB) + rows)
+        json.dump({'tn': len(zs) if tn is None else tn, 'tsc_per_us': 733.33, 'nj_jv_nc': [0, 0, 2]}, open(os.path.join(d, 't_s_%s.json' % mode), 'w'))
+
+    def test_stats_and_compare(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.dump(d, 'stock', [0.0, 0.1, 0.2, 0.3]); self.dump(d, 'splitj', [0.0, 0.1, 0.2 + 0.0005, 0.3])
+            a = RD.stats(RD.R.load(d, 't', 's', 'stock')[2]); b = RD.stats(RD.R.load(d, 't', 's', 'splitj')[2])
+            self.assertEqual((a['n'], round(a['zmin'], 3), round(a['zmax'], 3)), (4, 0.0, 0.3))
+            self.assertAlmostEqual(a['path'], 0.3, places=5)
+            self.assertAlmostEqual(a['p50'], 10.0, delta=0.1)                         # 7330 cycles / 733.33 = 10 us
+            c = RD.compare(a, b)
+            self.assertEqual((c['common'], c['first_diff']), (4, 2))
+            self.assertAlmostEqual(c['dz'], 0.0005, places=6)
+            self.assertAlmostEqual(c['dxy'], 0.0, places=6)
+
+    def test_empty_trace(self):
+        self.assertIsNone(RD.stats([]))
 
 
 if __name__ == '__main__':
