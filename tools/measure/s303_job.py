@@ -23,7 +23,7 @@ VARIANTS = {'A0': {'i3_en': 0, 'ip_hdr_on': 0, 'i3_chk': 0, 'i3_ab': 0}, 'A1': {
             'S0': {'i3_en': 1, 'ip_hdr_on': 0, 'i3_chk': 0, 'i3_ab': 0}, 'S1': {'i3_en': 1, 'ip_hdr_on': 1, 'i3_chk': 0, 'i3_ab': 0}, 'C1': {'i3_en': 0, 'ip_hdr_on': 1, 'i3_chk': 1, 'i3_ab': 0},
             'AB': {'i3_en': 0, 'ip_hdr_on': 0, 'i3_chk': 0, 'i3_ab': 1},
             'M': {'i3_en': 0, 'ip_hdr_on': 1, 'i3_chk': 0, 'i3_ab': 2}, 'ML': {'i3_en': 1, 'ip_hdr_on': 1, 'i3_chk': 0, 'i3_ab': 2}}
-# M / ML (#309): the node change test cycles through ip_cmp_mode i3_knob 0..3 every 32 renders inside ONE recording (i3_ab 2); M = scopes only (clean), ML = with the stage laps      # AB: the header test flips every render inside ONE recording (same scene state), rows split by the state the frame's ticks ran with
+# M / ML (#309): the node change test steps i3_knob 0..3 every 32 renders inside ONE recording (i3_ab 2); M = scopes only (clean), ML = with the stage laps      # AB: the header test flips every render inside ONE recording (same scene state), rows split by the state the frame's ticks ran with
 DEFAULT_PLAN = 'b30_battle:60:AB;b30_battle:30:AB;b30_elev:60:AB'   # #309: 'b30_battle:60:M,M,ML;b30_battle:30:M,M,ML'
 # src/interp.c enums, in order (I3_N stages / I3X_N counts); a row = [present, n x I3_N, cyc x I3_N, L2 lines x I3_N, L1 lines x I3_N, x x I3X_N] u32
 I3 = ['TE', 'TB', 'TS', 'TN', 'TR', 'BP', 'BC', 'BS', 'BK', 'BN', 'BX', 'BH', 'BM', 'BJ', 'BB', 'EC', 'EH', 'ER']
@@ -88,7 +88,7 @@ CMPNAME = {0: 'k0', 1: 'k1', 2: 'k2', 3: 'k3'}   # i3_knob 0..3 (#309: the prefe
 
 
 def analyse_cmp(res, blob):
-    """#309: rows split by the ip_cmp_mode of the frame's ip_begin (x CMP = mode + 1); the first row after a mode change is dropped (its change detection restarts, no previous state);
+    """#309: rows split by the i3_knob of the frame's ip_begin (x CMP = knob + 1); the first row after a knob change is dropped (its change detection restarts, no previous state);
     per mode the clean ip_begin / ip_end scope times, the nodes they saw, and the BH / EH / BB stage means (ML only)"""
     pm = res.get('slow_pm') or 1000; f = pm / 1000.0 if pm > 1000 else 1.0; tpu = float(res['tsc_per_us'])
     r291, r3 = parse(blob, res['nf']); out = {'f': f, 'groups': {}}
