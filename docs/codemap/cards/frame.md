@@ -13,10 +13,10 @@ Release cave: <span title="19946 bytes">19.5 KB</span> (includes alignment).
 - `vbl_hook` — vbl_hook: records the time of each vblank so soft synchronization can estimate when a tear would be near the top of the frame (src/asm/31_present_pacing.asm:328)
 - `ip_tick_wrap` — ip_tick_wrap at 0xFAB11 snapshots object/camera transforms through ip_tick before stock simulation tick 0x109760 (src/asm/31_present_pacing.asm:409)
 - `createdevice_hook` — createdevice_hook saves stock D3D presentation parameters at CREATEDEVICE_CALL before device creation (src/asm/31_present_pacing.asm:1)
-- `ip_tag` — ip_tag: finds an object’s definition in stock tag table while preparing render interpolation (src/interp.c:114)
+- `ip_tag` — ip_tag: finds an object’s definition in stock tag table while preparing render interpolation (src/interp.c:111)
 - `nmx_pre` — nmx_pre: checks whether an object’s animation matrices can be reused instead of recalculated for this call (src/tick.c:331)
 - `obi_pre` — obi_pre: checks whether selected object-update work can be reused and prepares comparison data when verification is enabled (src/tick.c:505)
-- `i3_lap` — Ends a stage and starts the next (src/interp.c:85)
+- `fa_frame` — fa_frame: collects the latest frame’s simulation-tick, visibility and edge costs for the governor (src/fa.c:225)
 - 61 more supporting routines; request `--card frame --routine NAME` for a contract.
 
 ## Hooks
@@ -62,13 +62,12 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - `ip_on=0 (C zero initialization)` (src/interp.c:42)
 - `ip_low=0 (C zero initialization)` (src/interp.c:43)
 - `ip_pffix=1` (src/interp.c:61)
-- `ip_lazy_n=90` (src/interp.c:157)
+- `ip_lazy_n=90` (src/interp.c:154)
 - `nmx_on=2u` (src/tick.c:23)
 - `obi_on=2u` (src/tick.c:501)
 - `i3_ab=0 (C zero initialization)` (src/interp.c:78)
 - `i3_chk=0 (C zero initialization)` (src/interp.c:78)
 - `i3_en=1` (src/interp.c:78)
-- `i3_knob=0 (C zero initialization)` (src/interp.c:81)
 
 ## Rules and check status
 
@@ -77,7 +76,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Mechanical flags
 
-- ip_begin: 134 lines, 44 branches (threshold 120 lines / 20 branches)
+- ip_begin: 133 lines, 44 branches (threshold 120 lines / 20 branches)
 - vsync_apply: 129 lines, 22 branches (threshold 120 lines / 20 branches)
 - 22 buffers with unknown size
 - 1 hooks without named containing stock functions
