@@ -323,8 +323,16 @@ class Bridge:
                 claimed = self.old / path.name
                 if claimed.exists():
                     # Preserve a duplicate without replacing the original request.
-                    os.replace(path, self.old / (job + '.duplicate-' + uuid.uuid4().hex + '.json'))
-                    self.log(front='file', job=job, accepted=False, error='duplicate id')
+                    tag = job + '.duplicate-' + uuid.uuid4().hex
+                    os.replace(path, self.old / (tag + '.json'))
+                    # #278-8: the submitter sees its .json vanish; <job>.status.json is the ORIGINAL job's (never overwritten), so the refusal is
+                    # written beside it under its own name (not a job id and not a queued status, so neither scan nor run_one takes it)
+                    err = 'duplicate id: job %s was already submitted; its request and status are untouched; resubmit under a new id' % job
+                    refused = dict(id=tag, owner=None, state='failed', rc=2, started=None, finished=now(), error=err, duplicate_of=job,
+                                   log=str(self.jobs / (job + '.log')))
+                    try: write(self.jobs / (tag + '.status.json'), refused)
+                    except OSError as e: self.log(front='file', job=job, refused_status_failed=str(e))
+                    self.log(front='file', job=job, accepted=False, error='duplicate id', status=tag + '.status.json')
                     continue
                 os.replace(path, claimed)
                 try: shutil.copyfile(claimed, self.jobs / (job + '.request.json'))   # #253: the request beside its log (jobs/old/ is cleaned; this name fails ID, so scan never takes it for a job)

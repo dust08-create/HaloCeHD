@@ -323,6 +323,50 @@ def log_tail(nbytes=400000, only=None):
     return out
 
 
+def job_log(job, limit=500, path=None, block=16 << 20, cut=300):
+    """#278: one bridge job's slice of hw_log.jsonl: from its 'job' start line to its end line (to the end of the file for a job without one), each
+    entry with `utc` (from `ts`) next to the local `t`. The file (hundreds of MB) is read in `block`-byte pieces, only a piece that contains the job id
+    is split into lines, and the slice is read from the start line's offset: memory stays at one block."""
+    import datetime
+    needle = ('"job": "%s"' % job).encode()
+    path = path or P('hw_log.jsonl'); first = None; end_ts = None; found = []
+    def utc(ts): return datetime.datetime.fromtimestamp(ts, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
+    try: f = open(path, 'rb')
+    except OSError as e: raise HwError('log: %s' % e)
+    with f:
+        pos = 0; carry = b''
+        while True:
+            chunk = f.read(block)
+            if not chunk: break
+            data = carry + chunk; base = pos - len(carry); pos += len(chunk)
+            cut_at = data.rfind(b'\n') + 1                                       # the last partial line waits for the next block
+            carry = data[cut_at:]; data = data[:cut_at]
+            if needle not in data: continue
+            off = base
+            for l in data.split(b'\n'):
+                if needle in l:
+                    try: e = json.loads(l)
+                    except ValueError: e = None
+                    if e and e.get('kind') == 'job' and (e.get('args') or {}).get('job') == job:
+                        if first is None: first = off
+                        if e.get('cmd') == 'end': end_ts = e.get('ts')
+                off += len(l) + 1
+            if end_ts is not None: break
+        if first is None: return {'job': job, 'found': False, 'lines': []}
+        f.seek(first); out = []; start_ts = None; truncated = False
+        for l in f:
+            try: e = json.loads(l)
+            except ValueError: continue
+            ts = e.get('ts') if isinstance(e.get('ts'), (int, float)) else None
+            if start_ts is None: start_ts = ts
+            if end_ts is not None and ts is not None and ts > end_ts: break
+            if len(out) >= limit: truncated = True; break
+            r = e.get('result'); r = r if not isinstance(r, str) or len(r) <= cut else r[:cut] + '...'
+            out.append({'utc': utc(ts) if ts is not None else None, 't': e.get('t'), 'kind': e.get('kind'), 'cmd': e.get('cmd'), 'args': e.get('args'), 'result': r})
+    return {'job': job, 'found': True, 'start_utc': utc(start_ts) if start_ts else None, 'end_utc': utc(end_ts) if end_ts else None,
+            'truncated': truncated, 'lines': out}
+
+
 # ------------------------------------------------------------------------------------------------ console time budget (#71, D-proc-88)
 # Every hw-bridge job is charged to the GitHub ticket its id starts with ("006-base" -> #6, "071b-link" -> #71: 1-4 digits, an optional
 # letter, then '-' or '_'; HTTP jobs name it in a "ticket" field). A ticket gets BUDGET_MIN of console wall time in total, summed over ALL
@@ -1212,6 +1256,12 @@ def _own_queue_wait(allow):
     return q
 
 
+def _write_inbox(cid, cmd, a):
+    tmp = P('inbox', cid + '.tmp')
+    with open(tmp, 'w') as f: json.dump(dict(a, cmd=cmd, id=cid), f)
+    os.replace(tmp, tmp[:-4] + '.json')          # a new name: never overwrites
+
+
 def _agent1(cmd, wait=30, resumable=False, io_s=0.0, **a):
     """one mailbox command (the same JSON as the external console command client writes). Not sent (NotSent) unless it can finish
     inside the call budget and the lease and the agent is idle; logged before sending; Unknown if no result in time.
@@ -1235,9 +1285,12 @@ def _agent1(cmd, wait=30, resumable=False, io_s=0.0, **a):
         if q: raise NotSent('not sent: the agent is busy %s' % q)
         cid = '%s_%s_hw%s' % (time.strftime('%H%M%S'), cmd, uuid.uuid4().hex[:6])
         log('send', cmd, a, '', must=True, id=cid, wait=wait)
-        tmp = P('inbox', cid + '.tmp')
-        with open(tmp, 'w') as f: json.dump(dict(a, cmd=cmd, id=cid), f)
-        os.replace(tmp, tmp[:-4] + '.json')          # a new name: never overwrites
+        try: _write_inbox(cid, cmd, a)
+        except BaseException as e:                     # #278-5: a SIGINT (hw.py run) between the 'send' line and the inbox file left a command nobody would ever answer:
+            if not any(os.path.exists(p) for p in (P('inbox', cid + '.json'), P('done', cid + '.cmd.json'), P('done', cid + '.result.json'))):     # inflight() and queue() then refused the tool's own restore
+                try: log('result', cmd, a, {'error': 'not written: %s' % type(e).__name__}, id=cid)
+                except Exception: pass
+            raise
         end = time.time() + allow
         if DEADLINE: end = min(end, DEADLINE)          # (non-resumable: the pre-check already keeps it inside)
         try: r = wait_result(cid, end)
@@ -2457,7 +2510,7 @@ def _fallback_for(tag):
         else:
             bad = DS.default_build_problem(t, os.path.join(data_dir(), 'builds'), MOD, reset_build())
             if bad: why = 'the default build %s fails its check: %s' % (t, bad)
-    if why: raise HwError('ensure_build: D:\good.xbe holds %s and the fallback cannot be replaced: %s; nothing was sent: set_good a known-good build' % (tag, why))
+    if why: raise HwError('ensure_build: D:\\good.xbe holds %s and the fallback cannot be replaced: %s; nothing was sent: set_good a known-good build' % (tag, why))
     return t
 
 
@@ -5158,7 +5211,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'to_game': [('map', R), ('difficulty', 'easy'), ('fresh', 'false'), ('players', '1'), ('ports', ''), ('via', 'auto'), ('allow_unverified', 'false')], 'to_menu': [],
     'move': [('lx', R), ('ly', R), ('ticks', R), ('port', '0')], 'look': [('rx', R), ('ry', R), ('ticks', R), ('port', '0')],
     'buttons': [('names', R), ('frames', '6'), ('port', '0')], 'vpad': [('ports', R), ('exclusive', '')], 'pads': [], 'peek': [('addr', R), ('len', '4')], 'poke': [('addr', R), ('hex', R)],
-    'capture': [('seconds', R)], 'log': [('n', '20')],
+    'capture': [('seconds', R)], 'log': [('n', '20'), ('job', None), ('limit', '500')],
     'burst': [('op', R), ('k', '16'), ('crop', '512x288'), ('stride', '1'), ('src', 'hook'), ('n', None), ('local', None), ('wait', 'true')],
     'shots': [('op', R), ('keep', None)],
     'seam': [('op', R), ('mode', None), ('v', None), ('x', None), ('y', None), ('local', None)],
@@ -5250,7 +5303,7 @@ def run(sub, a, flags):
         return _exit5(release_orphan(a['holder']))
     if sub == 'console-up': return console_up(OWNER, flags.get('--note'), flags.get('--confirm-owner-reset', False), flags.get('--self-recovered', False))
     if sub == 'inflight': return {'queue': queue(), 'inflight': inflight()}
-    if sub == 'log': return log_tail()[-int(a['n']):]
+    if sub == 'log': return job_log(a['job'], int(a['limit'])) if a.get('job') else log_tail()[-int(a['n']):]     # #278: `log job=ID`: that job's slice, utc beside the local t
     if sub == 'state': return state()
     if sub == 'good_build': return good_build()
     if sub == 'set_good': return set_good(a['tag'])

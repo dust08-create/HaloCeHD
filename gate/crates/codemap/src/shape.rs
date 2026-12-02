@@ -1160,7 +1160,7 @@ pub fn synthesize(
     Ok(Shape { modules: result, measured, json })
 }
 
-pub const STALE_DIGEST: &str = "size evidence source digest changed; rebuild and capture sizes";
+pub const STALE_DIGEST: &str = "size evidence source digest changed; rebuild and capture sizes: commit src/, then run `gate --fix-codemap --base origin/main`";
 
 #[cfg(test)]
 mod tests {

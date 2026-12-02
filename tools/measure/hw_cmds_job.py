@@ -5,6 +5,8 @@ Commands are separated by ';;' (e.g. ensure_build tag=X ;; poke addr=sym hex=01 
 Task 164: every hw.py runs in job mode (HW_JOB=1): long steps (to_game via the menus, scene-load) carry their own deadline, so
 scene-load works after other commands; --budget may go up to 900. 'scene-load NAME' runs scene-prepare (map via=auto + deathless)."""
 import os, subprocess, sys, time
+if '--help' in sys.argv[1:] or '-h' in sys.argv[1:] or len(sys.argv) < 2:   # #278-7: before hw is imported and before the lease is taken (a --help run used to hold it, then release it with a vpad skip)
+    print(__doc__); sys.exit(0 if len(sys.argv) >= 2 else 2)
 MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(MOD, 'tools'))
 import hw
@@ -20,6 +22,8 @@ at = cmds[0][0][1:] if cmds and cmds[0][0].startswith('@') else None
 if at:
     cmds[0] = cmds[0][1:]
     if not cmds[0]: cmds.pop(0)
+if not cmds:                                                                   # nothing to run: no lease for it
+    print('hw_cmds_job: no command given (--help)', file=sys.stderr); sys.exit(2)
 try:
     tok = hw.acquire('pm', task='hwcmds', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
     print('lease {"token": "%s"}' % t, flush=True)                     # (a later job can reuse it with @THISJOB)
