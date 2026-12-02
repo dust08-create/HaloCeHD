@@ -1182,8 +1182,10 @@ class Hw2(unittest.TestCase):
         s.assertEqual(hw.peek(0x3B5000, 1)['hex'], '09'); s.assertEqual(len(s.cmds('peek')), 3)
         s.assertEqual(len([e for e in readlog(s.ag) if e['cmd'] == 'retry']), 2)
         s.sim.noreply = 3; s.assertRaisesRegex(hw.NoReply, 'no reply', hw.peek, 0x3B5000, 1)
-        s.sim.noreply_poke = 1; n = len(s.cmds('poke'))
-        s.assertRaisesRegex(hw.HwError, 'no reply', hw.poke, 0x3B5000, '07'); s.assertEqual(len(s.cmds('poke')), n + 1)
+        s.sim.noreply_poke = 1; n = len(s.cmds('poke'))                                     # #266: lost reply, applied: the default raises, resend=True succeeds by peek, no re-send
+        s.assertRaisesRegex(hw.HwError, 'no reply', hw.poke, 0x3B5000, '07'); s.assertEqual(len(s.cmds('poke')), n + 1)   # (default: not recovered)
+        s.sim.mem[0x3B5000] = 9; s.sim.noreply_poke = 1; n = len(s.cmds('poke'))
+        s.assertEqual(hw.poke(0x3B5000, '07', resend=True)['readback'], '07'); s.assertEqual(len(s.cmds('poke')), n + 1); s.assertEqual(s.sim.mem[0x3B5000], 7)
         s.assertRaisesRegex(hw.HwError, 'not read-only', hw.agent, 'poke', 10, retries=1, addr='0x3b5000', hex='00')
         real, calls = hw._agent1, []                                                        # a retry out of budget: the original error
         def fake(cmd, *a, **k):
@@ -1209,6 +1211,42 @@ class Hw2(unittest.TestCase):
         s.assertRaisesRegex(hw.HwError, 'returned 0 bytes', hw._peek, 0x3B5000, 3000); s.assertEqual(len(s.cmds('peek')), n + 2)
         n = len(s.cmds('peek')); s.sim.unreadable = set(); s.sim.noreply = 99               # no reply at all: 1 + 2 retries, then NoReply
         s.assertRaisesRegex(hw.NoReply, 'no reply', hw.peek, 0x3B5000, 4); s.assertEqual(len(s.cmds('peek')), n + 3)
+
+    def test_poke_reply_lost_266(s):
+        s.start('game', 'b30'); A = 0x3B5000; s.sim.mem[A] = 9
+        def pokes(): return len(s.cmds('poke'))
+        def lost(): return [e for e in readlog(s.ag) if e.get('cmd') == 'poke_lost']
+        s.sim.noreply_poke = 1; n = pokes()                                                  # reply lost, write applied: peek proves it, one send
+        s.assertEqual(hw.poke(A, '07', resend=True)['readback'], '07'); s.assertEqual((pokes() - n, s.sim.mem[A]), (1, 7))
+        s.assertEqual(len(lost()), 1); s.assertIn('verified by peek', json.dumps(lost()[0]))
+        s.sim.mem[A] = 9; s.sim.noreply_lost = 1; n = pokes()                                # not applied: re-sent once and verified
+        s.assertEqual(hw.poke(A, '07', resend=True)['readback'], '07'); s.assertEqual((pokes() - n, s.sim.mem[A]), (2, 7))
+        s.assertEqual(len(lost()), 2); s.assertIn('sent once more', json.dumps(lost()[1]))
+        s.sim.mem[A] = 9; s.sim.noreply_lost = 2; n = pokes()                                # two losses in a row: the error, not a third send
+        s.assertRaisesRegex(hw.HwError, 'no reply', hw.poke, A, '07', resend=True); s.assertEqual((pokes() - n, s.sim.mem[A]), (2, 9))
+        s.sim.noreply_lost = 0; s.sim.mem[A] = 5; s.sim.noreply_lost = 1; n = pokes()        # neither old nor intended (the game moved it): the error
+        s.sim.mem[A] = 9; real = hw._peek
+        with mock.patch.object(hw, '_peek', lambda a, k: (s.sim.mem.__setitem__(A, 5), real(a, k))[1] if a == A and s.sim.noreply_lost == 0 else real(a, k)):
+            s.assertRaisesRegex(hw.HwError, 'no reply', hw.poke, A, '07', resend=True)
+        s.assertEqual(pokes() - n, 1)
+        s.sim.noreply_lost = 0; s.sim.mem[A] = 9; s.sim.noreply_poke = 1; n = pokes()        # verify off (even opted in) and the default (command pokes): never recovered
+        s.assertRaisesRegex(hw.HwError, 'no reply', hw.poke, A, '07', False, resend=True); s.assertEqual(pokes() - n, 1)
+        s.sim.noreply_poke = 1; n = pokes()
+        s.assertRaisesRegex(hw.HwError, 'no reply', hw.poke, A, '08'); s.assertEqual(pokes() - n, 1)
+        s.sim.noreply_poke = 1; n = len(s.cmds('cpoke'))                                     # code=True: never recovered (cpoke is not the stubbed 'poke')
+        real_c = s.sim.c_cpoke
+        def cp(c): raise RuntimeError('no reply')
+        with mock.patch.object(s.sim, 'c_cpoke', cp): s.assertRaisesRegex(hw.HwError, 'no reply', hw.poke, 0x20000, '90', code=True, resend=True)
+        s.assertEqual(len(s.cmds('cpoke')) - n, 1)
+        s.sim.noreply_poke = 1; n = pokes()                                                  # guarded (allowed by the caller): never recovered
+        s.assertRaisesRegex(hw.HwError, 'no reply', hw.poke, hw.GUARD[0], '01', allow_guarded=True, resend=True); s.assertEqual(pokes() - n, 1)
+        s.sim.mem[A] = 9; s.sim.noreply_poke = 1; n = pokes()                                # the default is fail closed: the lost reply raises, no peek, no re-send
+        s.assertRaises(hw.NoReply, hw.poke, A, '07'); s.assertEqual(pokes() - n, 1)
+        for k in range(60): s.sim.mem[A + k] = 1                                             # multi-piece (60 B = 51 + 9): the lost piece is recovered alone
+        s.sim.noreply_lost = 1; n = pokes(); r = hw.poke(A, '02' * 60, resend=True)
+        s.assertEqual((pokes() - n, r['readback']), (3, '02' * 60)); s.assertEqual(bytes(s.sim.mem[A + k] for k in range(60)), bytes([2]) * 60)
+        s.sim.mem[A] = 7; s.sim.noreply_lost = 1; n = pokes()                                # old == new: nothing to prove, success without a re-send
+        s.assertEqual(hw.poke(A, '07', resend=True)['readback'], '07'); s.assertEqual(pokes() - n, 1)
 
     def test_player_and_state_detail(s):
         s.start('game', 'b30'); p = hw.player()
