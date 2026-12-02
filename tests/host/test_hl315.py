@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """test_hl315.py - #315 (D-proc-108): the hot-loop profile is dev-only, laid out the way the host reads it, and its analysis / attribution do what the ticket says.
-1. FLIGHTREC-only: every raw use of the region identifiers (hl_*, HL_*, HLG_*) outside src/helpers.h's block and src/dev/hl315.c sits inside a branch only a FLIGHTREC (telem / study)
-   build compiles, or inside the arguments of an HL_* macro (empty without FLIGHTREC); hl315.c is included once, by telem.c, under #ifdef FLIGHTREC (so release and ptagent: 0 bytes).
+1. HLPROF-only (the H720_HL=1 build of telem / study): every raw use of the region identifiers (hl_*, HL_*, HLG_*) outside src/helpers.h's block and src/dev/hl315.c sits inside a branch only an HLPROF
+   build compiles, or inside the arguments of an HL_* macro (empty without FLIGHTREC); hl315.c is included once, by telem.c, under #ifdef HLPROF (so release, ptagent and the plain telem / study: 0 bytes).
 2. Every region has a scope site in the sources (a region nothing opens would be a silent hole in the table), and the C constants (HL_ROW, HL_SUM0 ...) are the ones the lib lays the block out with.
 3. The analysis runs for real over blocks packed in the firmware's layout with known counters: CPI, events per 1k instructions (cycle-normalised across the rotating pairs), the gated
    leaves scaled and taken out of the parent, the verdict (memory / branch / math / other) for each kind of region.
@@ -21,7 +21,7 @@ RAW = re.compile(r'\b(hl_[a-z0-9_]+|HL_[A-Z0-9_]+|HLG_[A-Z]+)\b')
 MACRO = re.compile(r'\bHL_(?:SCOPE_G|SCOPE|GATE)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)')
 
 
-def branches(lines, macro='FLIGHTREC'):
+def branches(lines, macro='HLPROF'):
     """yield (line_no, line, only): only = an enclosing #if branch is compiled only when `macro` is defined"""
     stack = []
     for no, line in enumerate(lines, 1):
@@ -40,8 +40,8 @@ def branches(lines, macro='FLIGHTREC'):
         yield no, line, any((pos and not els) or (neg and els) for pos, neg, els in stack)
 
 
-class FlightrecOnly(unittest.TestCase):
-    def test_raw_identifiers_only_in_flightrec_branches(self):
+class HlprofOnly(unittest.TestCase):
+    def test_raw_identifiers_only_in_hlprof_branches(self):
         bad = []
         for p in sorted((ROOT / 'src').rglob('*')):
             if p.suffix not in ('.c', '.h') or p.name in ('helpers.h', 'hl315.c'): continue
@@ -50,19 +50,19 @@ class FlightrecOnly(unittest.TestCase):
             for no, line, only in branches(text.splitlines()):
                 code = MACRO.sub('', re.sub(r'/\*.*?\*/', '', line))
                 if RAW.search(code) and not only: bad.append('%s:%d: %s' % (p.relative_to(ROOT), no, line.strip()))
-        self.assertEqual(bad, [], 'raw hl_ / HL_ uses outside a FLIGHTREC-only branch:\n' + '\n'.join(bad))
+        self.assertEqual(bad, [], 'raw hl_ / HL_ uses outside an HLPROF-only branch:\n' + '\n'.join(bad))
 
-    def test_macros_are_empty_without_flightrec_and_the_file_is_included_once(self):
+    def test_macros_are_empty_without_hlprof_and_the_file_is_included_once(self):
         h = (ROOT / 'src' / 'helpers.h').read_text()
-        blk = h[h.index('#ifdef FLIGHTREC\nenum { HL_CV0'):]
+        blk = h[h.index('#ifdef HLPROF\nenum { HL_CV0'):]
         els = blk[blk.index('#else'):blk.index('#endif')]
         for m in ('HL_SCOPE(id)', 'HL_SCOPE_G(id, g)', 'HL_GATE(g) do { } while (0)'): self.assertIn(m, els)
         self.assertNotIn('hl_push', els)
         inc = [str(p.relative_to(ROOT)) for p in (ROOT / 'src').rglob('*.c') if re.search(r'#include\s+"(?:dev/)?hl315\.c"', p.read_text(errors='replace'))]
         self.assertEqual(inc, ['src/dev/telem.c'])
         t = (ROOT / 'src' / 'dev' / 'telem.c').read_text()
-        self.assertRegex(t, r'#ifdef FLIGHTREC\n#include "hl315\.c"[^\n]*\n#endif')
-        self.assertRegex(t, r'#ifdef FLIGHTREC\n    hl_frame\(\);[^\n]*\n#endif')
+        self.assertRegex(t, r'#ifdef HLPROF\n#include "hl315\.c"[^\n]*\n#endif')
+        self.assertRegex(t, r'#ifdef HLPROF\n    hl_frame\(\);[^\n]*\n#endif')
         c = (ROOT / 'src' / 'occ.c').read_text()
         self.assertIn('HL_SCOPE(HL_CV0 + (c))', c)
 
@@ -200,12 +200,18 @@ class Attribution(unittest.TestCase):
 
     def test_lines_tool_pieces(self):
         self.assertEqual(LN.defines_of({'flags': {'flavour': 'telem'}}), ['TELEM', 'FLIGHTREC'])
+        os.environ['H720_HL'] = '1'
+        try:
+            self.assertEqual(LN.defines_of({'flags': {'flavour': 'telem'}}), ['TELEM', 'FLIGHTREC', 'HLPROF'])
+            self.assertEqual(LN.defines_of({'flags': {'flavour': 'ptagent'}}), ['TELEM', 'PLAYTEST', 'PTAGENT'])
+        finally: del os.environ['H720_HL']
         self.assertEqual(LN.defines_of({'flags': {'flavour': 'study', 'guard': True}}), ['TELEM', 'FLIGHTREC', 'TICKSTUDY', 'GUARD'])
         self.assertEqual(LN.nm_rows(self.NM)[1], ('003d2100', 'occ_cull_ranges'))
         from_build = {'telem': ['TELEM', 'FLIGHTREC'], 'study': ['TELEM', 'FLIGHTREC', 'TICKSTUDY'], 'ptagent': ['TELEM', 'PLAYTEST', 'PTAGENT'], 'playtest': ['PLAYTEST'], 'release': []}
         self.assertEqual(LN.DEFS, from_build)                                          # = flavour.rs c_defines
         rs = (ROOT / 'gate' / 'crates' / 'build' / 'src' / 'flavour.rs').read_text()
         self.assertIn('vec!["TELEM", "FLIGHTREC"]', rs); self.assertIn('vec!["TELEM", "PLAYTEST", "PTAGENT"]', rs)
+        self.assertIn('H720_HL', rs); self.assertIn('d.push("HLPROF".into())', rs); self.assertIn('("telem", 0xB_A000), ("study", 0xB_C000)', rs)   # opt-in: the default caves are main's
 
 
 class SceneAnalysis(unittest.TestCase):

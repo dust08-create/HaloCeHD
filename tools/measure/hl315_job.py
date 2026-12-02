@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """hl315_job.py - #315 (D-proc-108): hot-loop CPU profile of the culler and the GEAA passes on hardware (a hw-bridge job; holds the pm lease).
-A telem / study build with src/dev/hl315.c, src/dev/prof.c's fine cave histogram, and builds/<tag>.{lines,nm} (tools/measure/hl315_lines.py) on the PC mirror.
+A telem / study build made with H720_HL=1 (src/dev/hl315.c, src/dev/prof.c's fine cave histogram, and builds/<tag>.{lines,nm} (tools/measure/hl315_lines.py) on the PC mirror.
 
   python3 tools/measure/hl315_job.py BUILD [--scenes b30_battle,battle1] [--route pan_only] [--warmup 8] [--max-seconds 70] [--max-loads 32] [--tag NAME] [--pte]
   python3 tools/measure/hl315_job.py --analyse telemetry/hl315/RUN        (re-print the tables from the saved dumps, no console)

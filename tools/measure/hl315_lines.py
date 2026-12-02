@@ -4,7 +4,7 @@
 The build installs only .nm (function addresses); the line table needs the same C module compiled with `-g1` (H720_CEXTRA, no change to the code: gcc's -g1 only adds
 debug sections). So: the C module of builds/TAG.json's flavour is built again with -g1 into a scratch directory, its symbol table must equal builds/TAG.nm line for line (a
 mismatch = another tree / flags: refused), and `objdump --dwarf=decodedline` becomes builds/TAG.lines (one `addr file line` per row, hex addresses).
-Run it from the worktree the build was made from (same commit, clean).  usage: python3 tools/measure/hl315_lines.py TAG [--out FILE]"""
+Run it from the worktree the build was made from (same commit, clean), with H720_HL=1 in the environment for an H720_HL build.  usage: python3 tools/measure/hl315_lines.py TAG [--out FILE]"""
 import argparse, json, os, shutil, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -17,6 +17,7 @@ DEFS = {'telem': ['TELEM', 'FLIGHTREC'], 'study': ['TELEM', 'FLIGHTREC', 'TICKST
 
 def defines_of(man):
     d = list(DEFS[man['flags']['flavour']])
+    if man['flags']['flavour'] in ('telem', 'study') and os.environ.get('H720_HL') == '1': d.append('HLPROF')       # the opt-in #315 build (flavour.rs)
     if man['flags'].get('guard'): d.append('GUARD')
     if man['flags'].get('owner_test'): d.append('OWNERTEST')
     return d

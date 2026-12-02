@@ -10,14 +10,14 @@ static inline u32 rdtsc32(void)
     return lo;
 }
 
-/* #315: HOT-LOOP PROFILE of the culler and the GEAA passes. FLIGHTREC (telem / study) only: every macro below is empty in the other flavours (0 release bytes).
+/* #315: HOT-LOOP PROFILE of the culler and the GEAA passes. HLPROF (the H720_HL=1 build of telem / study) only: every macro below is empty otherwise (0 bytes).
  * HL_SCOPE(id) opens an EXCLUSIVE region (a stack: the time, and the two P6 counters, between two switches go to the region on top; a child pauses its parent),
  * with the raw TSC and RDPMC 0 / 1 (native time, no slow-down point). The events on the counters rotate per frame (src/dev/hl315.c). Off (hl_on 0): one load and a branch.
  * HL_DEV is the dev ledger itself: dev_begin opens it, dev_end closes it, so the ledger (cli, rdtsc, the telemetry counters inside DEV_SCOPE / DEV_WORK)
  * is a region of its own and no culler / GEAA region contains it.
  * HL_GATE(g) decides once per call of a hot function whether its nested HL_SCOPE_G(id, g) leaf scopes measure (every (hl_gmask[g] + 1)-th call: the leaf then
  * costs ~1/8 of the scope overhead; the host scales the leaf by calls / sampled calls and takes the same time out of the parent). */
-#ifdef FLIGHTREC
+#ifdef HLPROF
 enum { HL_CV0 = 0,                           /* + the culler's CV_* category (occ.c CV_NCAT = 22, 24 reserved): its CV_SCOPE */
        HL_TRIPRE = 24, HL_TRIEX, HL_TRIEXR, HL_RAS,                                         /* culler leaves: tri_hidden0 (box + tile test), tri_exact setup, its row loop, raster () */
        HL_G_DRAW, HL_G_RSEL, HL_G_FPASS, HL_G_LPACK, HL_G_RLINES, HL_G_COMPOSE, HL_G_TCLOOK, HL_G_HNODE, HL_G_KDRAW, HL_G_SDRAW,
@@ -60,7 +60,7 @@ struct dev_scope { u32 t, wait; };   /* (8 B: asm stubs reserve it on their stac
 #define DEV_GR __attribute__((target("general-regs-only"), noinline, optimize("Os")))
 DEV_GR void dev_begin(struct dev_scope *s)
 {
-#ifdef FLIGHTREC
+#ifdef HLPROF
     u32 h = hl_on ? hl_push(HL_DEV) : 0u;      /* #315: the ledger is a region of its own (dev_end pops it when bit 0 of t says it was opened) */
     u32 f = fr_lock();
     s->t = (rdtsc32() & ~1u) | h; s->wait = dev_wait_all ? *dev_wait_all : 0; dev_depth++;
@@ -74,7 +74,7 @@ DEV_GR void dev_end(struct dev_scope *s)
 {
     u32 f = fr_lock(), dt, w;
     if (dev_depth) dev_depth--;
-#ifdef FLIGHTREC
+#ifdef HLPROF
     dt = rdtsc32() - (s->t & ~1u);
 #else
     dt = rdtsc32() - s->t;
@@ -87,7 +87,7 @@ DEV_GR void dev_end(struct dev_scope *s)
         if (dev_wait_run) *dev_wait_run += dt;
     }
     fr_unlock(f);
-#ifdef FLIGHTREC
+#ifdef HLPROF
     if (s->t & 1u) hl_pop();
 #endif
 }

@@ -19,7 +19,7 @@ def check(name, ok, info=''):
     print('  %-100s %s %s' % (name, 'OK' if ok else 'FAIL', info))
     if not ok: fails.append(name)
 if 'OCC_hl_buf' not in S:
-    check('the build has the #315 regions (telem / study builds only)', False, 'no OCC_hl_buf'); print('FAILED'); sys.exit(1)
+    print('not a #315 build (H720_HL=1 telem / study: no OCC_hl_buf): nothing to test'); sys.exit(0)
 def rd(n): return E.r32(S['OCC_' + n])
 def wr(n, v): E.w32(S['OCC_' + n], v)
 
