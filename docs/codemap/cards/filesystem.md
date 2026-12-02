@@ -67,7 +67,7 @@ More: [All module rules](../../../docs/modules/filesystem.md).
 
 - ss_scan: 64 lines, 23 branches (threshold 120 lines / 20 branches)
 - 2 buffers with unknown size
-- 6 rules with no check
+- 7 rules with no check
 
 ## Technique
 
