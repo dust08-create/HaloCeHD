@@ -257,6 +257,7 @@ static struct sems_nd *sems_nd;                            /* 64 entries (the bl
  * the axis, the bias class); the memo entry and the outcode as se_projx */
 SE_HOT SE_NI u32 sems_projx(const struct se_fr *f, const u8 *vd, u32 id, struct se_mc *mc, u32 key, u32 stamp)
 {
+    S291_SCOPE(S9_PROJ);                                   /* #291 S0 (SK_PROJ) */
     const u8 *v = vd + SEM_VSS * id; const float *p = (const float *)v; u32 a = 0, b = 0, oc; s32 w = 32767;
     const struct sems_nd *na;
     se_v4 cv, t, W;
@@ -325,10 +326,11 @@ SE_AI u32 sems_exv(u32 m1, u32 m2, u32 pos, u32 w, u32 b2, u32 *pb1)
 /* a face of the edge is not known yet (or a w is not positive): the ends once, the opposite vertex of each unknown face */
 SE_NI u32 sems_exact(const struct se_fr *f, const u8 *vd, u32 ab, u32 o, u32 w, u32 b2, u32 stamp, float hs, u32 *pb1)
 {
+    S291_SCOPE(S9_FACEX);                                  /* #291 S0: inclusive of the projections it triggers */
     se_v4 ca, cb, co; u8 *x1 = sem_fx + SEM_E_F1(w), *x2 = sem_fx + SEM_E_F2(w); u32 m1 = *x1, m2 = *x2;   /* (bits 8 / 16 / 32: the bind classes, kept) */
     sems_oc(f, vd, ab & 65535u, stamp, &ca); sems_oc(f, vd, ab >> 16, stamp, &cb);
-    if (!(m1 & 1u)) { sems_oc(f, vd, o & 65535u, stamp, &co); *x1 = (u8)(m1 |= sems_fxm(ca, cb, co, hs)); SEM_SK(SK_FACEX); }
-    if (!(m2 & 1u)) { sems_oc(f, vd, o >> 16, stamp, &co); m2 = *x2; *x2 = (u8)(m2 |= sems_fxm(cb, ca, co, hs)); SEM_SK(SK_FACEX); }
+    if (!(m1 & 1u)) { sems_oc(f, vd, o & 65535u, stamp, &co); *x1 = (u8)(m1 |= sems_fxm(ca, cb, co, hs)); SEM_SK(SK_FACEX); S291_X(S9X_FACEX); }
+    if (!(m2 & 1u)) { sems_oc(f, vd, o >> 16, stamp, &co); m2 = *x2; *x2 = (u8)(m2 |= sems_fxm(cb, ca, co, hs)); SEM_SK(SK_FACEX); S291_X(S9X_FACEX); }
     return sems_exv(m1, m2, ca[3] > 0.0f && cb[3] > 0.0f, w, b2, pb1);
 }
 /* the margin classes of a face, set once per face by sems_draw's face pass (sem_fx bits, beside the exact memo's 1 / 2 / 4):
@@ -439,7 +441,9 @@ SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const str
 #ifdef TELEM
     u32 cs = rdtsc32(), put0;                             /* the spike explainer's sections (5 setup, 3 select, 4 draw) */
 #endif
+    u32 s9t;                                               /* #291 S0 */
     if (!p->ne || !sems_nd) return 0;
+    s9t = S291_T0();
     vd = sem_vp(p);
     hs = sems_hs(f);                                       /* (once per record, not per batch) */
     if (p->kx) bs = p->h.hbytes & SEMH_DEAD ? sems_nob : (const float *)p->h.hyb;   /* the sphere is in the S-HYB header (semh_n.sp;
@@ -462,6 +466,7 @@ SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const str
         nn++;
     }
     if (SE_COUNT) { DEV_SCOPE(); seam_kst[SK_NODES] += nn; seam_kst[SK_PARTS]++; seam_kst[SK_LODN] += sem_lsil; }
+    S291_MEMO(mats, f->R, p->nmask[0], p->nmask[1]);       /* #291 S0 (A2): the part order's node-block memo hit rate */
     stamp = (++sems_stamp & 0xFFFFFFu) << 8;
     {                                                      /* every face once against its dominant node's camera; + its
                                                             * margin class (see sems_marg), which also clears the exact memo */
@@ -476,6 +481,7 @@ SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const str
     }
     bn = sem_bn(p);
     SEH(cs = rdtsc32() - cs; seh_f[SW_KSET] += cs; seh_seg(5u, cs, 0));
+    S291_T1(S9_KSET, s9t);                                 /* #291 S0: sems_draw's setup (the node compositions + the face pass) */
     for (b = 0; b < p->nn && n < cap; b++) {
         float rows[12][4]; u32 q = 0, c0, sel;
         GPU_WAIT(u32 wc0 = gpu_wait_clock());
