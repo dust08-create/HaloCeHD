@@ -1460,6 +1460,12 @@ proj_tris	stk_rdf
 proj_view	pj_view
 proj_view	stk_cam
 ps	pc
+psub_call_c	ps_done
+psub_call_c	ps_zero
+psub_service	ps_patches
+psub_service	ps_store
+psub_service	ps_zero
+psub_service	tl_readable
 pt_boot	kexport
 pt_boot	occ_xrest
 pt_boot	occ_xsave
@@ -3128,6 +3134,7 @@ telem_net_tick	fr_frame
 telem_net_tick	gown_frame
 telem_net_tick	kx_export
 telem_net_tick	prof_service
+telem_net_tick	psub_service
 telem_net_tick	seam_frame
 telem_net_tick	ss_poll
 telem_net_tick	t163_tick
