@@ -64,7 +64,7 @@ class DuplicateId(unittest.TestCase):
         for p in self.p: p.stop()
 
     def submit(self, job):
-        hw_bridge.write(self.ag / 'jobs' / (job + '.json'), {'owner': 'pm', 'script': 'tools/measure/nap.py', 'args': []})
+        hw_bridge.write(self.ag / 'jobs' / (job + '.json'), {'owner': 'pm', 'script': '/'.join(('tools', 'measure', 'nap.py')), 'args': []})
         self.b.scan()
 
     def test_a_reused_id_gets_a_failed_status_and_leaves_the_original_alone(self):
