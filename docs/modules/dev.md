@@ -50,3 +50,7 @@ Burst capture owns its buffers and files only while requested, and mode switches
 
 A measured overhead budget per flavour, complete counter publication and a calibrated regression model are not documented.
 Folder separation and shared-block trimming are deferred source work.
+
+## #264 half-step measurement
+
+The dev switch that ran the player biped update as two half steps (the psub asm file) lives only at tag `evidence/264-psub-asm`; it is not on main (asm freeze, D-arch-18). The follow-up slice ports it to C (naked call-site stubs, runtime patches as `tl_codepoke` does). Results: docs/measure/264_result.md; PC-side tools: tools/measure/psub_job.py, psub_read.py.

@@ -1,5 +1,5 @@
 build	symbol	start	bytes	file	module
-meta	source_sha256			304a8e574ca93dddb34d53050392fdc6cd6a9af0caa499240d95bd6cdfe9543c	
+meta	source_sha256			660b5a27c4076f6673d427d68787c96912056988ab036e81f012e35298f0c1b8	
 release	@used		447424		
 release	@capacity		450560		
 release	@asm		96444		
@@ -7,6 +7,8 @@ release	@offset		96512
 release	@c		350912		
 release	@tag			cm46218c4r	
 release	@commit			46218c40ef208804c417474936a9f8f247f24525	
+release	@tag			cmfd495fer	
+release	@commit			fd495feee6915475b5446bf28ebcc098f89b540f	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -2830,23 +2832,23 @@ release	sc_draw.constprop.0	0x003FB778	353	src/seam_ctr.c	geaa
 release	sc_post.isra.0	0x003FB8D9	136	src/seam_ctr.c	geaa
 release	fx_ini_load	0x003FB961	478	src/fsx.c	filesystem
 release	fx_ini_save	0x003FBB3F	220	src/fsx.c	filesystem
-release	fx_log_write	0x003FBC1B	8	src/fsx.c	filesystem
-release	ss_unlink	0x003FBC23	12	src/shotfs.c	filesystem
-release	ss_boot	0x003FBC2F	15	src/shotfs.c	filesystem
-release	ss_space	0x003FBC3E	20	src/shotfs.c	filesystem
-release	ss_shot_begin	0x003FBC52	318	src/shotfs.c	filesystem
-release	ss_shot_end	0x003FBD90	284	src/shotfs.c	filesystem
-release	ss_occ_note	0x003FBEAC	54	src/shotfs.c	filesystem
-release	ss_bug_new	0x003FBEE2	368	src/shotfs.c	filesystem
-release	seam_ctr_read	0x003FC052	50	src/seam_ctr.c	geaa
-release	seam_ctr_mode	0x003FC084	1	src/seam_ctr.c	geaa
-release	seam_contrast	0x003FC085	36	src/seam_ctr.c	geaa
-release	sem_symbols	0x003FC0A9	1	src/seam_model.c	geaa
-release	c36_hook	0x003FC0AA	157	src/seam_model.c	geaa
-release	sem_pfok	0x003FC147	185	src/seam_pf.c	geaa
-release	sem_find	0x003FC200	1464	src/seam_model.c	geaa
-release	sem_record	0x003FC7B8	1930	src/seam_model.c	geaa
-release	seam_rec_part	0x003FCF42	94	src/seam_model.c	geaa
+release	fx_log_write	0x003FBC1B	3	src/fsx.c	filesystem
+release	ss_unlink	0x003FBC1E	12	src/shotfs.c	filesystem
+release	ss_boot	0x003FBC2A	15	src/shotfs.c	filesystem
+release	ss_space	0x003FBC39	20	src/shotfs.c	filesystem
+release	ss_shot_begin	0x003FBC4D	318	src/shotfs.c	filesystem
+release	ss_shot_end	0x003FBD8B	284	src/shotfs.c	filesystem
+release	ss_occ_note	0x003FBEA7	54	src/shotfs.c	filesystem
+release	ss_bug_new	0x003FBEDD	368	src/shotfs.c	filesystem
+release	seam_ctr_read	0x003FC04D	50	src/seam_ctr.c	geaa
+release	seam_ctr_mode	0x003FC07F	1	src/seam_ctr.c	geaa
+release	seam_contrast	0x003FC080	36	src/seam_ctr.c	geaa
+release	sem_symbols	0x003FC0A4	1	src/seam_model.c	geaa
+release	c36_hook	0x003FC0A5	157	src/seam_model.c	geaa
+release	sem_pfok	0x003FC142	185	src/seam_pf.c	geaa
+release	sem_find	0x003FC1FB	1464	src/seam_model.c	geaa
+release	sem_record	0x003FC7B3	1930	src/seam_model.c	geaa
+release	seam_rec_part	0x003FCF3D	99	src/seam_model.c	geaa
 release	occ_scen_part	0x003FCFA0	1712	src/occ_scenery.c	culler
 release	seam_rec_tr	0x003FD650	147	src/seam_model.c	geaa
 release	seam_rec_fp	0x003FD6E3	109	src/seam_model.c	geaa
@@ -2875,11 +2877,10 @@ release	rect_fb_from_ndc	0x00400F50	1008	src/hal/proj.c	hal
 release	rngc.0	0x00401340	64		unattributed
 release	rngk.1	0x00401380	64		unattributed
 release	fl.2	0x004013C0	12		unattributed
-release	hm.3	0x004013CC	4		unattributed
-release	cx.5	0x004013D0	4		unattributed
-release	cy.6	0x004013D4	4		unattributed
-release	k8000.7	0x004013D8	8		unattributed
-release	kx.8	0x004013E0	8		unattributed
+release	cx.4	0x004013CC	4		unattributed
+release	cy.5	0x004013D0	8		unattributed
+release	k8000.6	0x004013D8	8		unattributed
+release	kx.7	0x004013E0	8		unattributed
 release	semh_vsd	0x004013E8	24	src/seam_hyb.c	geaa
 release	semk_decl	0x00401400	28	src/seam_hyb.c	geaa
 release	semh_decl1	0x0040141C	24	src/seam_hyb.c	geaa
@@ -2922,7 +2923,7 @@ release	bh_k7fff	0x00402788	8	src/occ_raster.c	culler
 release	bh_rmask	0x00402790	128	src/occ_raster.c	culler
 release	bh_lmask	0x00402810	912	src/occ_raster.c	culler
 release	pj_box_edges	0x00402BA0	32	src/hal/proj.c	hal
-release	lnk.4	0x00402BC0	8		unattributed
+release	lnk.3	0x00402BC0	8		unattributed
 release	seam_pf_on	0x00402BC8	4	src/seam_pf.c	geaa
 release	sb_tq	0x00402BCC	4	src/seam_model.c	geaa
 release	sb_kcur	0x00402BD0	4	src/seam_model.c	geaa
@@ -3937,6 +3938,8 @@ playtest	@offset		106496
 playtest	@c		378688		
 playtest	@tag			cm46218c4p	
 playtest	@commit			46218c40ef208804c417474936a9f8f247f24525	
+playtest	@tag			cmfd495fep	
+playtest	@commit			fd495feee6915475b5446bf28ebcc098f89b540f	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5078	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B5124	45	src/asm/10_core_hooks.asm	build
@@ -8209,6 +8212,8 @@ telem	@offset		118784
 telem	@c		621552		
 telem	@tag			cm46218c4	
 telem	@commit			46218c40ef208804c417474936a9f8f247f24525	
+telem	@tag			cmfd495fe	
+telem	@commit			fd495feee6915475b5446bf28ebcc098f89b540f	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -13474,6 +13479,8 @@ study	@offset		125696
 study	@c		621552		
 study	@tag			cm46218c4s	
 study	@commit			46218c40ef208804c417474936a9f8f247f24525	
+study	@tag			cmfd495fes	
+study	@commit			fd495feee6915475b5446bf28ebcc098f89b540f	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -18861,6 +18868,8 @@ ptagent	@offset		118784
 ptagent	@c		580336		
 ptagent	@tag			cm46218c4pta	
 ptagent	@commit			46218c40ef208804c417474936a9f8f247f24525	
+ptagent	@tag			cmfd495fepta	
+ptagent	@commit			fd495feee6915475b5446bf28ebcc098f89b540f	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B507D	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5129	45	src/asm/10_core_hooks.asm	build
