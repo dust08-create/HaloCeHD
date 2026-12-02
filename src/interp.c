@@ -56,6 +56,12 @@ u32 *ip_hash;                          /* per prev-pool node: hash of cur at the
 u32 *ip_pfh;                           /* IP_MAXOBJ: object handle the mask belongs to */
 static u32 ip_hvalid;                  /* ip_hash holds last render's values for the current layout */
 u32 *ip_bhash;                         /* per save-pool node: hash of the blended value written */
+/* #309: the same two jobs by a bit-exact change test (ip_cmp_mode 1 / 2) instead of the 13-word hashes (mode 0): the 13 words of every node kept as they were at the last render (ip_cp,
+ * indexed like ip_hash: prev-pool node) and as they were blended (ip_bcp, like ip_bhash), compared as raw dwords (no float compare: NaN, -0). 2 x IP_HN x 52 B from ExAllocatePool, once, on first use;
+ * if that fails mode 0 stays. 1 = integer xor / or, 2 = MMX (pxor / por over 6 qwords + 1 dword, emms after the loop). PC poke / A/B (TELEM: i3_ab 2 cycles the mode every 32 renders). */
+u32 ip_cmp_mode = 2;
+u32 *ip_cp, *ip_bcp;
+static u32 ip_cp_failed, ip_cmp_used, ip_cmp_last;     /* alloc failed / the mode this frame's begin used (ip_end follows it) / the mode of the last frame (a change invalidates the old state) */
 u32 *ip_pfm;                           /* IP_MAXOBJ x 4 words: nodes seen changing between ticks */
 u8  *ip_pfd;                           /* IP_MAXOBJ: frames left before that mask is forgotten */
 u32 ip_pffix = 1;                      /* A/B: per-frame nodes follow the blended root (1) / blended as is (0) */
@@ -74,10 +80,10 @@ struct { u32 n, nodes, full, jump; } ip_st;   /* last render: objects blended, n
  * test, BB save + blend + follow + blend hash; ip_end per saved object: EC handle check, EH rewrite hash, ER restore copies. */
 #ifdef TELEM
 enum { I3_TE, I3_TB, I3_TS, I3_TN, I3_TR, I3_BP, I3_BC, I3_BS, I3_BK, I3_BN, I3_BX, I3_BH, I3_BM, I3_BJ, I3_BB, I3_EC, I3_EH, I3_ER, I3_N };
-enum { I3X_HASHN, I3X_BLENDN, I3X_NODEN, I3X_SEENN, I3X_TCHK, I3X_TBAD, I3X_HDR, I3X_N };   /* nodes hashed / blended / copied by ip_tick, objects ip_was_seen looked at, header type checked / != datum +0x64 */
+enum { I3X_HASHN, I3X_BLENDN, I3X_NODEN, I3X_SEENN, I3X_TCHK, I3X_TBAD, I3X_HDR, I3X_CMP, I3X_N };   /* nodes hashed / blended / copied by ip_tick, objects ip_was_seen looked at, header type checked / != datum +0x64 */
 u32 i3_en = 1, i3_chk, i3_ab;                                               /* PC pokes: laps on (0 = scopes only, no lap cost) / verify the header type byte against the datum / A/B: ip_hdr_on flips every render, the row carries its state */
 u32 i3_n[I3_N], i3_c[I3_N], i3_m0[I3_N], i3_m1[I3_N], i3_x[I3X_N];      /* this frame: laps, cycles, L2 lines in, L1 lines in, counts */
-static u32 i3_t, i3_p0, i3_p1;
+static u32 i3_t, i3_p0, i3_p1, i3_abn;
 static inline __attribute__((always_inline)) u32 i3_pmc(u32 n) { u32 lo, hi; __asm__ volatile("rdpmc" : "=a"(lo), "=d"(hi) : "c"(n)); return lo; }
 static inline __attribute__((always_inline)) u32 i3_tsc(void) { u32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); return lo; }
 static inline __attribute__((always_inline)) void i3_mark(void) { i3_t = i3_tsc(); i3_p0 = i3_pmc(0); i3_p1 = i3_pmc(1); }
@@ -90,7 +96,8 @@ static __attribute__((noinline)) void i3_lap(u32 c)
 #define I3_T0()      do { if (s291_on && i3_en) i3_mark(); } while (0)
 #define I3_LAP(c)    do { if (s291_on && i3_en) i3_lap(c); } while (0)
 #define I3_XADD(i, v) do { if (s291_on && i3_en) i3_x[i] += (v); } while (0)
-#define I3_AB()      do { if (s291_on && i3_ab) ip_hdr_on ^= 1u; } while (0)
+#define I3_AB()      do { if (s291_on && i3_ab == 2u) { if (++i3_abn >= 32u) { i3_abn = 0; ip_cmp_mode = ip_cmp_mode >= 2u ? 0 : ip_cmp_mode + 1u; } } else if (s291_on && i3_ab) ip_hdr_on ^= 1u; } while (0)
+#define I3_CMPMARK() do { if (s291_on) i3_x[I3X_CMP] += ip_cmp_used + 1u; } while (0)
 #define I3_HDRMARK() do { if (s291_on) i3_x[I3X_HDR] += ip_hdr_on; } while (0)
 #define I3_TYPECHK(h) do { if (s291_on && i3_chk) { const u8 *d_ = *(const u8 * const *)((h) + 8); if (d_) { i3_x[I3X_TCHK]++; if (d_[0x64] != (h)[3]) i3_x[I3X_TBAD]++; } } } while (0)
 #else
@@ -100,6 +107,7 @@ static __attribute__((noinline)) void i3_lap(u32 c)
 #define I3_TYPECHK(h) do { } while (0)
 #define I3_AB()      do { } while (0)
 #define I3_HDRMARK() do { } while (0)
+#define I3_CMPMARK() do { } while (0)
 #endif
 
 static float ip_cam_last[IP_NOBS][13], ip_cam_prev[IP_NOBS][13], ip_cam_save[IP_NOBS][13];
@@ -138,6 +146,11 @@ static inline int ip_blendable(const u8 *o) { return ip_blendable_t(o[0x64]); }
  * = the datum's +0x64. Testing it first skips the non-blendable objects (about half of all slots on b30) without a cache miss on their datum. 1 = A/B switch. */
 u32 ip_hdr_on = 1;
 
+#ifdef FLIGHTREC
+#define EXALLOC_IP(n) fr_pool_alloc(n)
+#else
+#define EXALLOC_IP(n) ((*(void *(__attribute__((stdcall)) **)(u32))0x1D66A0)(n))
+#endif
 static inline void ip_copy(float *d, const float *s, u32 n)
 {
     /* Game-thread snapshots / blend / restore only; disjoint float arrays (or
@@ -303,6 +316,56 @@ static inline u32 ip_h(const float *v)
     return h;
 }
 
+/* #309: nonzero when two nodes (13 raw dwords) differ in any bit */
+static inline u32 ip_ne_i(const u32 *a, const u32 *b)
+{
+    return ((a[0] ^ b[0]) | (a[1] ^ b[1]) | (a[2] ^ b[2]) | (a[3] ^ b[3]) | (a[4] ^ b[4]) | (a[5] ^ b[5]) | (a[6] ^ b[6])) |
+           ((a[7] ^ b[7]) | (a[8] ^ b[8]) | (a[9] ^ b[9]) | (a[10] ^ b[10]) | (a[11] ^ b[11]) | (a[12] ^ b[12]));
+}
+static inline u32 ip_ne_m(const u32 *a, const u32 *b)      /* MMX: the caller runs emms after its loop */
+{
+    u32 lo, hi;
+    __asm__ volatile(
+        "movq (%2),%%mm0\n\tpxor (%3),%%mm0\n\t"
+        "movq 8(%2),%%mm1\n\tpxor 8(%3),%%mm1\n\t"
+        "movq 16(%2),%%mm2\n\tpxor 16(%3),%%mm2\n\t"
+        "movq 24(%2),%%mm3\n\tpxor 24(%3),%%mm3\n\t"
+        "por %%mm1,%%mm0\n\tpor %%mm3,%%mm2\n\t"
+        "movq 32(%2),%%mm1\n\tpxor 32(%3),%%mm1\n\t"
+        "movq 40(%2),%%mm3\n\tpxor 40(%3),%%mm3\n\t"
+        "por %%mm2,%%mm0\n\tpor %%mm3,%%mm1\n\t"
+        "por %%mm1,%%mm0\n\t"
+        "movd %%mm0,%0\n\tpsrlq $32,%%mm0\n\tmovd %%mm0,%1"
+        : "=&r"(lo), "=&r"(hi) : "r"(a), "r"(b) : "mm0", "mm1", "mm2", "mm3", "memory");
+    return lo | hi | (a[12] ^ b[12]);
+}
+/* per-frame node detection by compare: nodes of w that differ from the kept copy cp get their bit in mk and are copied into cp; returns how many */
+static u32 ip_cmp_scan(u32 *cp, const u32 *w, u32 n, u32 *mk, u32 mode)
+{
+    u32 k, hit = 0;
+    if (mode == 2) {
+        for (k = 0; k < n; k++, w += IP_NODEF, cp += IP_NODEF)
+            if (ip_ne_m(w, cp)) { mk[k >> 5] |= 1u << (k & 31); hit++; ip_copy((float *)cp, (const float *)w, IP_NODEF); }
+        __asm__ volatile("emms");
+    } else {
+        for (k = 0; k < n; k++, w += IP_NODEF, cp += IP_NODEF)
+            if (ip_ne_i(w, cp)) { mk[k >> 5] |= 1u << (k & 31); hit++; ip_copy((float *)cp, (const float *)w, IP_NODEF); }
+    }
+    return hit;
+}
+/* how many of the n nodes at w differ from the blended copy bc */
+static u32 ip_cmp_count(const u32 *bc, const u32 *w, u32 n, u32 mode)
+{
+    u32 k, c = 0;
+    if (mode == 2) {
+        for (k = 0; k < n; k++, w += IP_NODEF, bc += IP_NODEF) if (ip_ne_m(w, bc)) c++;
+        __asm__ volatile("emms");
+    } else {
+        for (k = 0; k < n; k++, w += IP_NODEF, bc += IP_NODEF) if (ip_ne_i(w, bc)) c++;
+    }
+    return c;
+}
+
 /* node k follows the blended root: d = B0 * C0^-1 * C (rigid, with the root's scale ratio) */
 static inline void ip_follow(float *d, const float *b0, const float *c0, const float *c)
 {
@@ -431,6 +494,13 @@ void ip_begin(void)
         ip_pfd = q;
         for (i = 0; i < IP_MAXOBJ; i++) { ip_pfm[i * 4] = ip_pfm[i * 4 + 1] = ip_pfm[i * 4 + 2] = ip_pfm[i * 4 + 3] = 0; ip_pfh[i] = 0; ip_pfd[i] = 0; }
     }
+    if (ip_cmp_mode && !ip_cp && !ip_cp_failed) {         /* #309: the compare copies, once */
+        u32 *p = (u32 *)EXALLOC_IP(IP_HN * IP_NODEF * 4), *q = (u32 *)EXALLOC_IP(IP_HN * IP_NODEF * 4);
+        if (p && q) { ip_cp = p; ip_bcp = q; } else ip_cp_failed = 1;
+    }
+    ip_cmp_used = ip_cp ? ip_cmp_mode : 0;
+    I3_CMPMARK();
+    if (ip_cmp_used != ip_cmp_last) { ip_cmp_last = ip_cmp_used; ip_hvalid = 0; }   /* the other method's state is stale */
     ip_frame++;
     if (ip_unseen > ip_unseen_pk) ip_unseen_pk = ip_unseen;
     ip_unseen = 0;
@@ -478,6 +548,11 @@ void ip_begin(void)
             u32 *hs = ip_hash + e->off / IP_NODEF, hit = 0;
             mk = ip_pfm + i * 4;
             if (ip_pfh[i] != e->handle) { ip_pfh[i] = e->handle; mk[0] = mk[1] = mk[2] = mk[3] = 0; ip_pfd[i] = 0; }
+            if (ip_cmp_used) {                            /* #309: compare against the kept 13 words */
+                u32 *cp = ip_cp + e->off;
+                if (cmp) hit = ip_cmp_scan(cp, (const u32 *)nd, n, mk, ip_cmp_used);
+                else ip_copy((float *)cp, nd, n * IP_NODEF);
+            } else
             for (k = 0; k < n; k++) {
                 u32 hv = ip_h(nd + k * IP_NODEF);
                 if (cmp && hv != hs[k]) { mk[k >> 5] |= 1u << (k & 31); hit++; }
@@ -531,7 +606,8 @@ void ip_begin(void)
                     if (mk[k >> 5] & (1u << (k & 31))) ip_copy(nd + k * IP_NODEF, cs + k * IP_NODEF, IP_NODEF);
             }
         }
-        if (ip_bhash) for (k = 0; k < n; k++) ip_bhash[bn + k] = ip_h(nd + k * IP_NODEF);
+        if (ip_cmp_used) ip_copy((float *)ip_bcp + bn * IP_NODEF, nd, m);
+        else if (ip_bhash) for (k = 0; k < n; k++) ip_bhash[bn + k] = ip_h(nd + k * IP_NODEF);
         bn += n;
         ip_st.n++; ip_st.nodes += n;
         I3_LAP(I3_BB); I3_XADD(I3X_BLENDN, n);
@@ -562,7 +638,8 @@ void ip_end(void)
         if (ip_bhash) {                                   /* did rendering rewrite what we blended? */
             const float *nd = (const float *)(o + *(const s16 *)(o + 0x1A2));
             u32 k, w = 0;
-            for (k = 0; k < n; k++) if (ip_h(nd + k * IP_NODEF) != ip_bhash[ip_svl[j].hb + k]) w++;
+            if (ip_cmp_used) w = ip_cmp_count(ip_bcp + ip_svl[j].hb * IP_NODEF, (const u32 *)nd, n, ip_cmp_used);
+            else for (k = 0; k < n; k++) if (ip_h(nd + k * IP_NODEF) != ip_bhash[ip_svl[j].hb + k]) w++;
             if (w) { ip_w_obj++; ip_w_nodes += w; }
         }
         I3_LAP(I3_EH);

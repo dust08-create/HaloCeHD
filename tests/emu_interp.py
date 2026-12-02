@@ -77,6 +77,10 @@ _call = E.call
 def call_dig(fn, args=()):
     _call(fn, args)
     if fn in (S['ip_render_wrap'], S['ip_tick_wrap']): DIGEST.append(bytes(E.mu.mem_read(0x720000, 0x3000)) + bytes(E.mu.mem_read(0x271550, 0x29C * 4)))
+    if fn == S['ip_render_wrap']:                # #309: the change decisions too: per-frame node counts, rewritten-while-drawing counts, the per-frame masks and their ageing
+        pfm, pfd = E.r32(S['OCC_ip_pfm']), E.r32(S['OCC_ip_pfd'])
+        DIGEST.append(repr([E.r32(S['OCC_' + n]) for n in ('ip_pf_obj', 'ip_pf_nodes', 'ip_w_obj', 'ip_w_nodes', 'ip_pf_obj_pk', 'ip_pf_nodes_pk', 'ip_w_obj_pk', 'ip_w_nodes_pk')]))
+        if pfm and pfd: DIGEST.append(bytes(E.mu.mem_read(pfm, 2048 * 16)) + bytes(E.mu.mem_read(pfd, 2048)))
 E.call = call_dig
 def render(a):
     DIGEST.append(repr((E.rf(OBJ + 0x50, 3), E.rf(OBJ + 0x200, 13), E.rf(OBJ3 + 0x50, 3), E.rf(0x271550, 3), E.rf(0x271550 + 0x20, 3))))
@@ -125,6 +129,8 @@ def render_frame():
 E.w8(S['g_ip_en'], 1)
 HDR_ON = int(os.environ.get('IP_HDR_ON', '1'))
 if 'OCC_ip_hdr_on' in S: E.w32(S['OCC_ip_hdr_on'], HDR_ON)
+CMP = int(os.environ.get('IP_CMP', '2'))          # #309: 0 = the node hashes, 1 = integer compare, 2 = MMX compare (the change decisions must not differ)
+E.w32(S['OCC_ip_cmp_mode'], CMP)
 E.w8(S['g_ip_low'], 0); E.w8(S['g_pffix'], 0)       # v2.12 alpha rule for the first sections
 LAZY = 'OCC_ip_lazy_n' in S
 if LAZY: E.w32(S['OCC_ip_lazy_n'], 0)             # gov10 lazy mode: own section at the end
@@ -324,7 +330,8 @@ if 'OCC_gov_cs_ip' in S:
     E.w32(S['OCC_gov_cs_ip'], 0); E.call(S['ip_tick_wrap']); setobj(OBJ, 402.0, 0.4); gtime(0.0, 3 / 60.0); E.wf(S['OCC_ip_fmax'], 0.5); render_frame()
     check('back on: the same frame is blended again (alpha < 1)', E.rf(S['OCC_ip_alpha']) < 0.99, E.rf(S['OCC_ip_alpha']))
     E.w8(S['g_ip_low'], 0)
-check('pools allocated once (4)', heap[0] - 0x600000 == 2048 * 24 + 65536 * 4 * 2 + 2048 * 16 + ((65536 // 13 + 1) * 8 + 2048 * 21 + 15) // 16 * 16, hex(heap[0]))
+check('pools allocated once (4, + the 2 compare copies of #309 when on)', heap[0] - 0x600000 == 2048 * 24 + 65536 * 4 * 2 + 2048 * 16 + ((65536 // 13 + 1) * 8 + 2048 * 21 + 15) // 16 * 16 +
+      (2 * (((65536 // 13 + 1) * 52 + 15) // 16 * 16) if CMP else 0), hex(heap[0]))
 
 if SEEN:
     print('== gov10 seen-only snapshots (objects in the last renders + their attachments)')
@@ -349,5 +356,5 @@ if SEEN:
     E.stubs[0xBCB30] = (2, render)
     E.w32(OBJ3 + 0xCC, 0xFFFFFFFF); E.w32(S['OCC_ip_seen_on'], 0)
 import hashlib
-print('DIGEST %s (hdr_on %d)' % (hashlib.sha1(b''.join(d if isinstance(d, bytes) else d.encode() for d in DIGEST)).hexdigest(), HDR_ON))
+print('DIGEST %s (hdr_on %d, cmp %d)' % (hashlib.sha1(b''.join(d if isinstance(d, bytes) else d.encode() for d in DIGEST)).hexdigest(), HDR_ON, CMP))
 print('\n%s' % ('ALL OK' if not fails else 'FAILED: %s' % fails))
