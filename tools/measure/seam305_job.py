@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """seam305_job.py - #305 hardware job (holds the pm lease): GEAA on the BSP-less opening shot of a10. A pta build with the pt_ft ring (t305epta).
 
-  python3 tools/measure/seam305_job.py --build t305epta [--map a10] [--burst-tick 240] [--ring-tick 355] [--bin 20] [--tag 305b]
+  python3 tools/measure/seam305_job.py --build t305epta [--map a10] [--burst-tick 240] [--shot-tick 170] [--ring-tick 355] [--bin 20] [--tag 305b]
 
 Two passes of the same deterministic cinematic, SEAM ON then SEAM OFF (g_seam_on poked to 0 right after the load): the A/B is per game tick, not per time.
 Each pass: ensure_build (first), to_game MAP via=pc fresh, FRAME RATE 60, a burst armed (16 frames, 512x288, hook) and triggered at --burst-tick, back-to-back samples
@@ -71,11 +71,24 @@ def one_pass(rig, a, on, top):
     hw.to_game(a.map, via='pc', fresh=True); fps60(); rig.bind()
     if not on: rig.seam_on(0)
     b = {'arm': hw.burst_arm(a.nframes, '512x288', 1, 'hook')}; res['burst'] = b
-    samples = []; trig = False; end = time.time() + 150
+    samples = []; trig = False; shot = False; end = time.time() + 150
     while time.time() < end:
         s = rig.sample(); samples.append(s); tk = s['ticks']
+        if not shot and tk >= a.shot_tick:
+            shot = True; t_a = tk
+            try:
+                sh = hw.screenshot(fetch=True); res['shot'] = {'tick_before': t_a, 'file': sh.get('file'), 'fetched': sh.get('fetched'), 'note': sh.get('note'), 'tick_after': rig.sample()['ticks']}; log('shot', res['shot'])
+            except Exception as e: res['shot'] = {'error': repr(e)}; log('shot failed', repr(e))
+            continue
         if not trig and tk >= a.burst_tick:
-            trig = True; b['trigger_tick'] = tk; b['seam_on'] = s['on']; b['trigger'] = hw.burst_trigger(True); b['dir'] = hw._burst_st().get('dir'); log('on' if on else 'off', 'burst triggered at', tk); continue
+            trig = True; b['trigger_tick'] = tk; b['seam_on'] = s['on']
+            try: b['trigger'] = hw.burst_trigger(True); b['dir'] = hw._burst_st().get('dir'); log('on' if on else 'off', 'burst triggered at', tk)
+            except Exception as e:
+                b['error'] = repr(e)
+                try: b['state'] = hw._burst_st()
+                except Exception as e2: b['state'] = repr(e2)
+                log('burst failed', repr(e)); b['dir'] = None
+            continue
         if tk >= a.ring_tick and trig: break
     n0, n1, raw = rig.ring(); res['ring'] = {'n0': n0, 'n1': n1, 'tick': samples[-1]['ticks'], 'hex': raw.hex()}; res['samples'] = samples
     log('on' if on else 'off', 'ring read, samples', len(samples), 'ticks', samples[0]['ticks'], samples[-1]['ticks'])
@@ -113,7 +126,7 @@ def analyse(res, a):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--build', default=''); ap.add_argument('--map', default='a10'); ap.add_argument('--burst-tick', type=int, default=240); ap.add_argument('--ring-tick', type=int, default=355)
+    ap.add_argument('--build', default=''); ap.add_argument('--map', default='a10'); ap.add_argument('--burst-tick', type=int, default=240); ap.add_argument('--shot-tick', type=int, default=170); ap.add_argument('--ring-tick', type=int, default=355)
     ap.add_argument('--bin', type=int, default=20); ap.add_argument('--tag', default='305b'); ap.add_argument('--nframes', type=int, default=16)
     a = ap.parse_args()
     out_dir = os.path.join(hw.data_dir(), 'telemetry', '305', '%s_%s' % (a.tag, time.strftime('%Y%m%d-%H%M%S'))); os.makedirs(out_dir, exist_ok=True)
