@@ -165,6 +165,12 @@ def main():
         elif a.stage == 'scan':
             scan(a.scenes.split(',')[0])
         else:
+            print('psub_state before', hex(sym32('psub_state')), flush=True)          # staged: the install / restore check first, no recording yet
+            if not check_sites(False): raise RuntimeError('stock sites differ before arming: nothing armed')
+            armed = True
+            if not arm(True): raise RuntimeError('arm failed')
+            if not arm(False): raise RuntimeError('disarm failed')
+            armed = False; print('SMOKE PASS (install + restore)', flush=True)
             rel, here = hw._local('mod/telemetry/' + REC_NAME)
             os.makedirs(os.path.dirname(here), exist_ok=True)
             open(here, 'wb').write(recording())
