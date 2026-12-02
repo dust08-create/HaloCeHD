@@ -342,7 +342,7 @@
   history, CrashlogTests
 - `tests/test_fr.py` (70 lines): Flight recorder PC envelope, rotation, viewer and console-down soak integration.
   packet, FlightRecorderTests
-- `tests/test_hw.py` (2822 lines): !/usr/bin/env python3
+- `tests/test_hw.py` (2841 lines): !/usr/bin/env python3
   _measure_latency, _slowed, quiet, mark_mock, tmpdir, MockAgent, readlog, reset_hw, cli, CrashHuntJobs, _race, _slow, _gate, Lease, Cli, Console, MenuPlan, Hw2, Launch164, Trap163Job, Latch, NonetGrace, AgentRetry, DryRun, Tool275, _in, _flat, shard
 - `tests/test_packet_runner.py` (160 lines): !/usr/bin/env python3
   check, Stub, serve, run, main
@@ -386,7 +386,7 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (5401 lines): !/usr/bin/env python3
+- `tools/hw.py` (5418 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top ...
 - `tools/hw_bridge.py` (635 lines): !/usr/bin/env python3
   git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main
@@ -418,5 +418,5 @@
   parse, pct, summary, dump_windows, dump_events, jsummary, csv
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
-- `tools/xbox_agent.py` (1265 lines): !/usr/bin/env python3
-  ppath, load_cfg, log, ip_bytes, local_ipv4s, prefix_len, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, c_deploy_ftp, c_restart, c_reload_config, upload, verify_upload, console_release, download_or_release, console_get1, console_probe, c_upload ...
+- `tools/xbox_agent.py` (1311 lines): !/usr/bin/env python3
+  ppath, load_cfg, log, ip_bytes, local_ipv4s, prefix_len, BootLog, boot_summary, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, c_deploy_ftp, c_restart, c_reload_config, upload, verify_upload, console_release, download_or_release, console_get1 ...

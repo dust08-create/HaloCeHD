@@ -6,7 +6,8 @@ Run from mod/ in the PC's Linux VM (stdlib only, Python 3.10). Every command pri
   python3 tools/hw.py --owner w5 lease acquire task=003 [ttl=600] [--force]  -> prints a token: export HW_TOKEN=<it>
   python3 tools/hw.py --owner w5 --token T lease renew [ttl=600] | release | status
   python3 tools/hw.py --owner w5 --token T state | inflight | log [N] | assumptions
-  python3 tools/hw.py --owner w5 --token T ensure_build v2.15-telem96 [retry=true]   deploy only if the build differs
+  python3 tools/hw.py --owner w5 --token T ensure_build v2.15-telem96 [retry=true] [--boot-strict]   deploy only if the build differs
+                          (#311: the result has `boots` and `back_after_s`; > 2 boots or > 30 s back prints a WARN, --boot-strict fails before the promote)
                           (#72: the agent refuses, nothing uploaded, when D:\\good.xbe is the same build, unknown or banned; refuses to launch an
                           upload whose crc / byte count the console does not confirm; a failed deploy logs D:\\h720boot.flg. good_build = what
                           good.xbe is; set_good TAG = install a known build as the fallback; the default build must be a fresh build of main)
@@ -2413,12 +2414,22 @@ def deploy_fault(tag, fault='tail'):
     return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
 
 
-def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=None, allow_dirty=False):
+def deploy_boots(steps):
+    """#311: the ('boots', {...}) step of a deploy_net result (xbox_agent.boot_summary: boots, back_after_s, flaps, seen, warn), or None (an older agent,
+    or a deploy that stopped before it)"""
+    for x in steps or []:
+        if isinstance(x, (list, tuple)) and len(x) == 2 and x[0] == 'boots' and isinstance(x[1], dict): return x[1]
+    return None
+
+
+def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=None, allow_dirty=False, boot_strict=False):
     """deploy_net builds/<tag>.xbe only if the console reports another build. The one resumable command: a deploy
     already queued / running is attached to (never a second one); a recent failed deploy of tag needs retry=True.
     After a deploy the console sits on the title (to_game handles it). require_deployed also promotes a
     running test/RAM image when the recorded HDD reset build differs (or is unknown). image_range_proof (#150) goes to the deploy:
-    True deploys an image past the hardware-checked end (only a run that obtains the page-table proof passes it)."""
+    True deploys an image past the hardware-checked end (only a run that obtains the page-table proof passes it). #311: the result carries `boots` and
+    `back_after_s` (the agent's BOOT lines in agent.log say which build answered when); more than 2 boots or a return after 30 s prints a WARN line,
+    and boot_strict (--boot-strict) makes the deploy fail before the promote."""
     need(); xbe = 'mod/builds/%s.xbe' % tag; attached = None          # the agent maps mod/ onto the checkout
     if tag in BANNED_DEFAULTS: raise NotSent('not sent: %s is banned (%s): never deployed' % (tag, ', '.join(sorted(BANNED_DEFAULTS))))
     dflt = budget_config()[1]                                          # a malformed docs/console_budget.tsv is a NotSent: it must not skip the default-build check
@@ -2462,7 +2473,7 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
     if fl is not None and not (fl.get('telem') or fl.get('agent')):    # 11-14: b85b was built as release -> no net agent -> looked like a hard lock
         raise HwError('builds/%s is a %s build: no network agent (needs --telem or --playtest --agent); not deploying' % (tag, fl.get('flavour')))
     def deploy():
-        try: return agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe, **({'image_range_proof': image_range_proof} if image_range_proof is not None else {}))
+        try: return agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe, **({'image_range_proof': image_range_proof} if image_range_proof is not None else {}), **({'strict': True} if boot_strict else {}))
         except (Pending, NotSent): raise                                         # still running / never sent: no failed boot to read
         except HwError as e:                                                     # #72: why did it fail? the console's own boot record
             if e.args and not _fallback_refusal(e): e.args = ('%s; boot record: %s' % (e.args[0], _boot_record('deploy %s' % tag)),) + e.args[1:]
@@ -2480,6 +2491,10 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
     finally: del _VPAD[:]                                                       # the reboot clears vpad
     default = reset_build()
     out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'was': v['build'], 'steps': r.get('steps')}
+    bt = deploy_boots(r.get('steps'))
+    if bt:
+        out['boots'] = bt.get('boots'); out['back_after_s'] = bt.get('back_after_s')
+        if bt.get('warn'): print('hw.py: WARN boot loop: %s (deploy of %s; the BOOT lines in agent.log name each boot)' % (bt['warn'], tag), file=sys.stderr)
     log('hw', 'ensure_build', {'tag': tag}, out)
     if require_deployed and default != tag:
         raise HwError('ensure_build: HDD reset build is %r, not %s; deployment not confirmed (deployed.txt)' % (default, tag))
@@ -5174,7 +5189,9 @@ class Sim:
         if s.deploy_gate is not None and not s.deploy_gate.wait(60): raise RuntimeError('deploy gate never opened')
         s.build = os.path.splitext(os.path.basename(c['xbe']))[0]
         s.screen, s.map, s.menu, s.speed, s.presents, s.ticks, s.vp = 'title', 'ui', False, 1.0, 0, 0, bytearray(VP_SIZE)
-        s.unspawn(); return {'steps': ['sim deploy']}
+        bt = getattr(s, 'deploy_boots', None)                    # #311: what the agent's boots step would say (a test sets it)
+        if bt and bt.get('warn') and c.get('strict'): raise RuntimeError('boot loop: %s; NOT promoted, dev.xbe unchanged' % bt['warn'])
+        s.unspawn(); return {'steps': ['sim deploy'] + ([('boots', bt)] if bt else [])}
 
     def c_good_tag(s, c): s.alive(); return {'tag': getattr(s, 'good', None), 'crc32': None, 'why': None if getattr(s, 'good', None) else 'sim: not set'}
 
@@ -5225,7 +5242,7 @@ SUBS = {                                           # subcommand -> [(argument, d
 }
 VALUE_FLAGS = ('--owner', '--token', '--budget', '--assume', '--agent-dir', '--lease', '--note', '--sample', '--expect')
 FLAG_SUBS = {'--force': ('lease',), '--allow-reset': ('recover',), '--allow-guarded': ('poke',), '--no-verify': ('poke',), '--code': ('poke',),
-             '--start-pause': ('pause', 'resume', 'to_game', 'recover'), '--dry-run': None, '--require-deployed': ('ensure_build',), '--confirm-owner-reset': ('console-up',), '--self-recovered': ('console-up',)}
+             '--start-pause': ('pause', 'resume', 'to_game', 'recover'), '--dry-run': None, '--require-deployed': ('ensure_build',), '--boot-strict': ('ensure_build',), '--confirm-owner-reset': ('console-up',), '--self-recovered': ('console-up',)}
 
 
 def parse(argv):
@@ -5308,7 +5325,7 @@ def run(sub, a, flags):
     if sub == 'good_build': return good_build()
     if sub == 'set_good': return set_good(a['tag'])
     if sub == 'deploy_fault': return deploy_fault(a['tag'], a['fault'])
-    if sub == 'ensure_build': return ensure_build(a['tag'], _b(a['retry']), flags.get('--require-deployed', False))
+    if sub == 'ensure_build': return ensure_build(a['tag'], _b(a['retry']), flags.get('--require-deployed', False), boot_strict=flags.get('--boot-strict', False))
     if sub == 'to_menu': return to_menu()
     if sub == 'to_game': return to_game(a['map'], a['difficulty'], _b(a['fresh']), players=a['players'], ports=a['ports'], via=a['via'], allow_unverified=_b(a['allow_unverified']))
     if sub == 'vpad': return vpad(a['ports'], a['exclusive'])
