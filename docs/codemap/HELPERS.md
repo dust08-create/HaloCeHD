@@ -1145,8 +1145,8 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_AI u32 sems_marg(const float *c, const float *pa, float s)` — `src/seam_skin.c:347`; ; flavour: all
 - `SE_NI void sems_bsph(struct sem_part *p, const u8 *vd)` — `src/seam_skin.c:355`; the bounding sphere of the part's bind positions (once per table, at its first draw): centre of the box, the largest distance; flavour: all
 - `SE_HOT SE_NI u32 sems_select(const struct sem_part *p, const struct se_fr *f, const u8 *vd, u32 b, u32 stamp, float hs)` — `src/seam_skin.c:377`; an ambiguous face and for the edges kept. The decisions are those of / 061, edge for edge.; flavour: all
-- `SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const struct se_fr *f, u32 cap)` — `src/seam_skin.c:437`; one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows); flavour: all
-- `SE_NI u32 sem_fpframe(const struct se_fr *w, const float *rows, struct se_fr *f)` — `src/seam_skin.c:516`; recomputed; the x / y rows must still put the far frustum corners on the NDC corners (only depth may differ), else 0 (FPBAD); flavour: all
+- `SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const struct se_fr *f, u32 cap)` — `src/seam_skin.c:478`; one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows); flavour: all
+- `SE_NI u32 sem_fpframe(const struct se_fr *w, const float *rows, struct se_fr *f)` — `src/seam_skin.c:542`; recomputed; the x / y rows must still put the far frustum corners on the NDC corners (only depth may differ), else 0 (FPBAD); flavour: all
 - `GO_GR static void shb_x_walk(u32 ctx)` — `src/shd_batch.c:106`; stock calls (calling conventions of the proven rows above; ebx / esi / edi / ebp are kept by the callees); flavour: all
 - `GO_GR static void shb_x_blur(void)` — `src/shd_batch.c:110`; ; flavour: all
 - `GO_GR static void shb_x_bindback(void)` — `src/shd_batch.c:115`; ; flavour: all
@@ -1251,6 +1251,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_NI u32 se_tsc(void)` — `src/seam.c:853`; Keep the build-cap clock patchable independently of inline stats clocks (emu_gpu).; flavour: all
 - `SE_NI float se_nsq(const float *r)` — `src/seam.c:2116`; ; flavour: all
 - `SE_NI u32 semh_ns(float x)` — `src/seam_hyb.c:60`; ; flavour: all
+- `SE_NI u32 sems_nset(const float *mats, u32 nrec, u64 m, const struct se_fr *f, const float *bs, u32 *cnt)` — `src/seam_skin.c:443`; the node states of one skinned record (sems_draw): K, camera, margin bounds of every node in m; 0 = an unusable node matrix (draw nothing); flavour: all
 - `static u32 shb_tsc(void)` — `src/shd_batch.c:97`; ; flavour: (defined(TELEM))
 
 ## Likely duplicates
@@ -1289,7 +1290,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem cut: `t0d_cut` (src/dev/t0d.c:181), `semh_cut` (src/seam_hyb.c:277)
 - normalized name stem dec: `bu_dec` (src/dev/burst.c:291), `ss_dec4` (src/shotfs.c:57)
 - normalized name stem dims: `rt_dims` (src/hal/rt.c:6), `sc_dims` (src/seam_ctr.c:269)
-- normalized name stem draw: `mm_draw` (src/gpu_arena.c:356), `gquad_draw` (src/gpu_quad.c:36), `occ_draw` (src/occ_draw.c:95), `se_draw` (src/seam.c:1316), `sc_draw` (src/seam_ctr.c:550), `semk_draw` (src/seam_hyb.c:429), `sem_draw` (src/seam_model.c:2341), `sems_draw` (src/seam_skin.c:437)
+- normalized name stem draw: `mm_draw` (src/gpu_arena.c:356), `gquad_draw` (src/gpu_quad.c:36), `occ_draw` (src/occ_draw.c:95), `se_draw` (src/seam.c:1316), `sc_draw` (src/seam_ctr.c:550), `semk_draw` (src/seam_hyb.c:429), `sem_draw` (src/seam_model.c:2341), `sems_draw` (src/seam_skin.c:478)
 - normalized name stem drop: `fz_drop` (src/fsx.c:305), `semh_drop` (src/seam_hyb.c:65)
 - normalized name stem edge: `se_edge` (src/seam.c:726), `sep_edge` (src/seam_p2.c:55)
 - normalized name stem el: `semh_el` (src/seam_hyb.c:62), `sem_el` (src/seam_model.c:427)

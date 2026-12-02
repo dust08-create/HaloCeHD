@@ -3,7 +3,7 @@
 Find edges and soften them through a shared depth mask and resolve (`seam_post`). Support world, rigid and skinned geometry (`seam.c`, `seam_model.c`, `seam_skin.c`); Choose CPU or hybrid execution without changing the intended edge coverage (`seam_hyb_path`).
 
 State: present but off by default · set_msaa_sp/mp/menu=0 (GEAA is index 9). verification not recorded.
-Release cave: <span title="125212 bytes">122 KB</span> (includes alignment).
+Release cave: <span title="125580 bytes">123 KB</span> (includes alignment).
 
 ## Routines
 
@@ -18,7 +18,7 @@ Release cave: <span title="125212 bytes">122 KB</span> (includes alignment).
 - `sem_select` — sem_select: selects the model’s visible silhouettes and creases for the current camera and detail rules (src/seam_model.c:2022)
 - `se_select` — se_select: selects eligible visible world edges from the table using the current camera and edge priorities (src/seam.c:1177)
 - `sem_build` — sem_build: builds a rigid model’s faces and shared edges for silhouette and crease edge draws (src/seam_model.c:907)
-- 346 more supporting routines; request `--card geaa --routine NAME` for a contract.
+- 347 more supporting routines; request `--card geaa --routine NAME` for a contract.
 
 ## Hooks
 

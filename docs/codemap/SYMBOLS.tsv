@@ -1517,8 +1517,9 @@ sems_exact	func	src/seam_skin.c	327	a face of the edge is not known yet (or a w 
 sems_marg	func	src/seam_skin.c	347	-
 sems_bsph	func	src/seam_skin.c	355	the bounding sphere of the part's bind positions (once per table, at its first draw): centre of the box, the largest distance
 sems_select	func	src/seam_skin.c	377	an ambiguous face and for the edges kept. The decisions are those of / 061, edge for edge.
-sems_draw	func	src/seam_skin.c	437	one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows)
-sem_fpframe	func	src/seam_skin.c	516	recomputed; the x / y rows must still put the far frustum corners on the NDC corners (only depth may differ), else 0 (FPBAD)
+sems_nset	func	src/seam_skin.c	443	the node states of one skinned record (sems_draw): K, camera, margin bounds of every node in m; 0 = an unusable node matrix (draw nothing)
+sems_draw	func	src/seam_skin.c	478	one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows)
+sem_fpframe	func	src/seam_skin.c	542	recomputed; the x / y rows must still put the far frustum corners on the NDC corners (only depth may differ), else 0 (FPBAD)
 shb_tsc	func	src/shd_batch.c	97	-
 shb_x_walk	func	src/shd_batch.c	106	stock calls (calling conventions of the proven rows above; ebx / esi / edi / ebp are kept by the callees)
 shb_x_blur	func	src/shd_batch.c	110	-

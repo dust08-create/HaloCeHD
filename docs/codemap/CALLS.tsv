@@ -2710,7 +2710,6 @@ sems_draw	gpu_wait_clock
 sems_draw	rdtsc32
 sems_draw	se_c
 sems_draw	se_cpy32
-sems_draw	se_dot3
 sems_draw	se_lines
 sems_draw	seh_seg
 sems_draw	sem_bn
@@ -2718,10 +2717,9 @@ sems_draw	sem_fa
 sems_draw	sem_fd
 sems_draw	sem_vp
 sems_draw	sems_bsph
-sems_draw	sems_comp
 sems_draw	sems_hs
+sems_draw	sems_nset
 sems_draw	sems_select
-sems_draw	sse_sqrt
 sems_exact	sems_exv
 sems_exact	sems_fxm
 sems_exact	sems_oc
@@ -2730,6 +2728,11 @@ sems_group	sems_pc
 sems_marg	se_dot3
 sems_mask	sem_bn
 sems_mask	sem_fa
+sems_nset	se_cpy32
+sems_nset	se_dot3
+sems_nset	se_ne32
+sems_nset	sems_comp
+sems_nset	sse_sqrt
 sems_oc	sems_projx
 sems_projx	sems_vsk
 sems_select	fabsf_
