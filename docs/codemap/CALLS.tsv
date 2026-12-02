@@ -1792,6 +1792,8 @@ sc_q	sc_max
 sc_q	sc_reproject
 sc_reproject	se_dot3
 sc_reproject	sse_rsqrt
+sc_service	rdtsc32
+sc_service	sc_call
 sc_step	sc_max
 sc_step	sc_min
 sc_step	sc_x16
@@ -3138,6 +3140,7 @@ telem_net_tick	gown_frame
 telem_net_tick	kx_export
 telem_net_tick	prof_service
 telem_net_tick	psub_service
+telem_net_tick	sc_service
 telem_net_tick	seam_frame
 telem_net_tick	ss_poll
 telem_net_tick	t163_tick
