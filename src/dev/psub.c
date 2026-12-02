@@ -5,7 +5,7 @@
  * its stock bytes were read and matched, and read back.
  *
  * Modes (psub_on): 0 the stock call, timed; 1 the PLAYER's biped (obj +0x1C8 != -1) runs half step A then B back to back with the same
- * input; 2 as 1 with J' = J - g/4 applied to the vertical velocity of the take-off tick (flag +0x424 bit 0 rises, vz > 0.02): per-tick Euler rises
+ * input; 2 as 1 with J' = J - g/4 applied to the vertical velocity of the launch tick (flag +0x424 bit 0 rises and vz > 0.02; bit 0 means AIRBORNE, not jump pending, so a ramp, stair-step or elevator launch can fire it too: one -0.00089 per launch, #276 measures that): per-tick Euler rises
  * J/2 less than the arc, half steps J/4 less, so the split rose J/4 higher (apex +2.6 %, #264). The first try, J' on the ctx +0x38 offset in A, had no
  * effect on hardware (12-02, #268 a: mode 2 = mode 1 to 5 digits): that offset is not what carries the jump. psub_nj / psub_jv count and show it; psub_nc counts compensations. Every other biped (AI) is always the stock call.
  * Patches (VA, stock bytes -> new), 12 in all (D-arch-18: addresses only, nothing is assembled):
@@ -17,6 +17,8 @@
  *   operands of the per-tick constants read in 0x49600 -> psub_k_* variables: stick 1/128 @0x49C8F 0x49C9C 0x49CB5, gravity 0x1FB648 @0x49CF4,
  *   step 0.0533 0x1F1050 @0x4A117, -1/30 0x1F1034 @0x4A1DE, +1/30 0x1F0AAC @0x4A1EB. Stock bits unless a pair runs (stick /2, g /4, others /2).
  *   Tag +0x4CC (crouch ramp per tick) is halved for the pair and restored bit-exact. Obj byte +0x42B is restored after B unless B set it to 0x3C.
+ * The constant-operand VAs (0x49C8F 0x49C9C 0x49CB5 0x49CF4 0x4A117 0x4A1DE 0x4A1EB) are instruction + 2: the operand dword of the load whose
+ * ledger row (re/names.tsv, psub_site_*) is at the instruction start. Call sites: the rel32 is at call + 1 (0x4CBA4 is psub_site_move_call).
  * Measurement: RDTSC around the whole call: psub_hist[class][cycles >> 10] (1024 buckets = 1.43 ms at 733 MHz, the last one counts the rest:
  * p99 is read, not clamped), class 0 player stock, 1 player A+B, 2 other bipeds; psub_cnt / psub_sum; the trace = the first PS_TRN player
  * calls since the clear, 32 B {tick, x, y, z, call cycles, class, vz, flags +0x424}, never wraps (psub_tn counts what it holds).
@@ -202,9 +204,16 @@ static void psub_service(void)
     u32 cmd = psub_cmd, i, want, other;
     psub_cmd = 0;
     if (cmd != 1 && cmd != 2) return;
+    ps_patches(p);
+    if (cmd == 2 && psub_state > 1) {                                    /* a half-written arm (0xF...) or an old refusal: restore every site that holds our bytes */
+        struct ps_patch q[PS_NP];
+        for (i = 0; i < PS_NP; i++) { q[i] = p[i]; if (*(volatile u32 *)p[i].va != p[i].mod) q[i].mod = q[i].stock = *(volatile u32 *)p[i].va; }
+        ps_store(q, 0);
+        for (i = 0; i < PS_NP; i++) if (*(volatile u32 *)p[i].va != p[i].stock) { psub_state = 0xF0000000u | (i + 1u); return; }
+        psub_state = 0; return;
+    }
     if ((cmd == 1) == (psub_state == 1)) return;                         /* already there */
     if (psub_state > 1) psub_state = 0;                                  /* an old refusal: try again */
-    ps_patches(p);
     want = cmd == 1; other = !want;
     for (i = 0; i < PS_NP; i++) {                                        /* all stock (or all ours) bytes must be there before one is written */
         if (!tl_readable(p[i].va, 4) || *(volatile u32 *)p[i].va != (other ? p[i].mod : p[i].stock)) { psub_state = 0xE0000000u | (i + 1u); return; }
