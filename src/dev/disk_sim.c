@@ -258,6 +258,14 @@ out:
     ((dk_term_t)kx_export(258))(0);
 }
 
+/* The driver objects sit in the kernel image's read-only pages (hardware 12-02: a plain store to MajorFunction[READ] at 0x80012564 faulted, bugcheck 0xA, CR2 = that address; the 12-01 freeze was the same store). So the two pointers are written like the mod's code patches: interrupts off, CR0.WP clear around the stores, CR0 and EFLAGS back (one asm block, tl_kbc_patch's sequence). */
+static void dk_wr2(u32 *d, u32 a, u32 b)
+{
+    __asm__ volatile("pushfl; cli; movl %%cr0, %%edx; movl %%edx, %%ecx; andl $0xFFFEFFFF, %%ecx; movl %%ecx, %%cr0\n\t"
+                     "movl %1, 20(%0); movl %2, 24(%0)\n\t"
+                     "movl %%edx, %%cr0; popfl"
+                     :: "r"(d), "r"(a), "r"(b) : "eax", "ecx", "edx", "memory", "cc");
+}
 #define DK_KLO 0x80010000u
 #define DK_KHI 0x80100000u
 #define DK_HDD_RW 0x8002A516u                  /* the HDD READ / WRITE handler of this kernel (read back and disassembled on the console 12-02) */
@@ -280,7 +288,7 @@ static u32 dk_resolve(void)
     if (d[5] < DK_KLO || d[5] > DK_KHI || d[6] < DK_KLO || d[6] > DK_KHI) {
         const u8 *h = (const u8 *)DK_HDD_RW;
         dk_c.stale = d[5];
-        if (tl_readable(DK_HDD_RW, 8) && h[0] == 0x55 && h[1] == 0x8B && h[2] == 0xEC && h[3] == 0x51 && h[4] == 0x51 && h[5] == 0x80 && h[6] == 0x3D) { d[5] = DK_HDD_RW; d[6] = DK_HDD_RW; dk_c.state |= 0x80u; }
+        if (tl_readable(DK_HDD_RW, 8) && h[0] == 0x55 && h[1] == 0x8B && h[2] == 0xEC && h[3] == 0x51 && h[4] == 0x51 && h[5] == 0x80 && h[6] == 0x3D) { dk_wr2(d, DK_HDD_RW, DK_HDD_RW); dk_c.state |= 0x80u; }
         else { dk_c.err = 0x20001u; return 0; }
     }
     dk_orig[0] = d[5]; dk_orig[1] = d[6];
@@ -314,7 +322,7 @@ static u32 dk_install(u32 m)
     if (parts & 1u) {
         d = (u32 *)dk_drv;
         f = fr_lock();
-        if (d[5] == dk_orig[0] && d[6] == dk_orig[1]) { d[5] = (u32)dk_wrap; d[6] = (u32)dk_wrap; dk_c.state |= 2u; }
+        if (d[5] == dk_orig[0] && d[6] == dk_orig[1]) { dk_wr2(d, (u32)dk_wrap, (u32)dk_wrap); dk_c.state |= 2u; }
         fr_unlock(f);
         return (dk_c.state & 2u) ? 1u : 0u;
     }
@@ -326,8 +334,7 @@ static void dk_restore(void)
     u32 f, *d = (u32 *)dk_drv;
     if (!(dk_c.state & 2u)) return;
     f = fr_lock();
-    if (d[5] == (u32)dk_wrap) d[5] = dk_orig[0];
-    if (d[6] == (u32)dk_wrap) d[6] = dk_orig[1];
+    dk_wr2(d, d[5] == (u32)dk_wrap ? dk_orig[0] : d[5], d[6] == (u32)dk_wrap ? dk_orig[1] : d[6]);
     dk_c.state &= ~2u;
     fr_unlock(f);
 }
@@ -363,8 +370,7 @@ void dk_watch(void)
     if (!(dk_c.state & 2u) || !(dk_c.state & 4u) || (dk_c.state & 0x20u)) { dk_wd_last = dk_c.loops; dk_wd_n = 0; return; }
     if (dk_c.loops != dk_wd_last) { dk_wd_last = dk_c.loops; dk_wd_n = 0; return; }
     if (++dk_wd_n < DK_WD_S) return;
-    if (d[5] == (u32)dk_wrap) d[5] = dk_orig[0];
-    if (d[6] == (u32)dk_wrap) d[6] = dk_orig[1];
+    dk_wr2(d, d[5] == (u32)dk_wrap ? dk_orig[0] : d[5], d[6] == (u32)dk_wrap ? dk_orig[1] : d[6]);
     dk_c.state = (dk_c.state & ~2u) | 0x100u; dk_c.err = 0x90000u | dk_wd_n; dk_mode = 0; dk_s.trip++;
 }
 /* once per Present, from telem_net_tick: the mode request (ini at boot, poke dk_req, PC command 19) is carried out on the game thread, but only
