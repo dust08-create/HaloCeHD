@@ -326,7 +326,8 @@ if TEL:
     E.call(S['OCC_gown_dpc_hook'], args=(PNV,))
     check('later handled event cannot replace fatal candidate', E.r32(S['OCC_gown_fatal'] + 12) == 0xBC8)
     E.w32(NV + 0x400100, 0x1000)                             # a context switch only: no snapshot, no count
-    E.mu.reg_write(UC_X86_REG_ESP, sp); E.mu.emu_start(S['gown_dpc_stub'], 0x18A635, count=100000)
+    E.mu.reg_write(UC_X86_REG_ESP, sp); E.mu.reg_write(UC_X86_REG_ECX, PNV)    # (D3D's fastcall ECX; the earlier E.call()s leave whatever the hook's code did to it)
+    E.mu.emu_start(S['gown_dpc_stub'], 0x18A635, count=100000)
     check('DPC stub: INTR without ERROR / NOTIFY -> nothing recorded', E.r32(S['OCC_gown_dpc'] + 23 * 4) == 7)
 else:
     check('release-like build: 0x18A630 stock (no PGRAPH hook), no CHECK symbols',
