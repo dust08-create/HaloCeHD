@@ -33,6 +33,7 @@ CLEAN_S = 470.0             # D-proc-97 (#145) / #225 / #253: the most the bridg
 STALE_WAIT_S = 450.0        # #275: the most the bridge waits, before starting a job, for a finished job's unanswered console commands (a deploy_net: up to ~400 s) so that job's lease can be released
 KILL_WAIT_S = 30.0          # a killed job that has not exited by then is reported and left; the queue goes on
 HOLD_MAX_S = 600.0          # the hold after a budget kill / an unclean start: past this, each next job is refused naming the queue
+REF_URL = 'https://github.com/dust08-create/HaloCeHD.git'   # #275 case 5: where a job's "ref" is fetched from. The repo is public: no ssh alias (only WSL has `github-h720`), so it works with any git on the bridge's PATH. The one place that names it.
 REF = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,99}')    # #111: a job's "ref" = the name of a branch on origin
 GIT_S = 120.0               # a git call of the ref worktree (fetch, worktree add / remove)
 WSL_START_S = 30.0          # added to a WSL git call's timeout: a cold VM start, and the ~4.66 s VM freeze every ~82 s measured in #73
@@ -167,7 +168,7 @@ class Bridge:
         branch on origin: a tag, a sha, a branch only the mirror has. The only things written to the mirror's repo are a private ref
         refs/jobs/<job> and the worktree's admin entry, both removed by drop_worktree; HEAD, branches, origin/* and the files stay."""
         check_ref(ref)
-        r = self.git('fetch', '--no-tags', 'origin', '+refs/heads/%s:refs/jobs/%s' % (ref, job))    # a private ref per job: the mirror's origin/* refs are not touched
+        r = self.git('fetch', '--no-tags', REF_URL, '+refs/heads/%s:refs/jobs/%s' % (ref, job))    # a private ref per job: the mirror's origin/* refs are not touched
         if r.returncode:
             raise ValueError('ref %s: no such branch on origin (tags, shas and local-only branches are refused): %s' % (ref, git_err(r)))
         wt =self.wt_root / job

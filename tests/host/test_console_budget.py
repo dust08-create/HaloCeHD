@@ -675,6 +675,26 @@ class ReleaseOrphan(JobDir):
         self.assertEqual((rc, out['ok']), (1, False)); self.assertIn('records job None', out['error']); self.assertFalse(self.free())
 
 
+class RefFetchUrl(unittest.TestCase):
+    """#275 case 5: the ref fetch names the public https URL (one constant), never the `origin` remote (an ssh alias only WSL resolves; the bridge restarted with
+    Windows git on its PATH and every ref job was refused). The private refs/jobs/<job> target and the branch-name check stay. No other bridge or hw.py path
+    fetches: deploy_safety only asks the local origin/main ref (merge-base), which needs no network."""
+    def test_fetch_argv_uses_the_https_url_and_the_private_ref(self):
+        self.assertEqual(hw_bridge.REF_URL, 'https://github.com/dust08-create/HaloCeHD.git')
+        b = hw_bridge.Bridge.__new__(hw_bridge.Bridge); calls = []
+        b.git = lambda *a: (calls.append(a), mock.Mock(returncode=1, stderr='stop', stdout=''))[1]
+        with self.assertRaises(ValueError): b.make_worktree('071-x', 'task/ref-a')
+        self.assertEqual(calls, [('fetch', '--no-tags', hw_bridge.REF_URL, '+refs/heads/task/ref-a:refs/jobs/071-x')])
+        self.assertNotIn('origin', calls[0])
+        for bad in ('HEAD', 'a..b', '-x', 'refs/tags/v1 ', 'x.lock'): self.assertRaises(ValueError, hw_bridge.check_ref, bad)
+
+    def test_no_other_tool_fetches_from_the_origin_remote(self):
+        import re
+        for f in ('hw_bridge.py', 'hw.py', 'deploy_safety.py'):
+            src = (ROOT / 'tools' / f).read_text(encoding='utf8')
+            self.assertIsNone(re.search(r"""['"](fetch|pull|ls-remote)['"],.*['"]origin['"]""", src), f)
+
+
 class BridgeRef(unittest.TestCase):
     """#111 item 1: a job's "ref" (a branch on origin) runs the job from a scratch worktree. Real git: a bare origin, a mirror cloned from it (the
     bridge's mod), a branch with a script the mirror does not have; the real bridge runs the job"""
@@ -697,7 +717,8 @@ class BridgeRef(unittest.TestCase):
         self.sha = self.git(seed, 'rev-parse', 'HEAD'); self.git(seed, 'tag', 'v1'); self.git(seed, 'push', '-q', 'origin', 'v1')
         self.git(self.t, 'clone', '-q', str(origin), str(self.mod)); self.git(self.mod, 'branch', 'only-here')       # (the mirror: on main, has no task/ref-a yet)
         (self.ag / hw.OPEN_FILE).write_text('# written %s\n71\n' % __import__('datetime').datetime.now().astimezone().isoformat(timespec='seconds'))
-        self.p = [mock.patch.object(hw, 'AG', str(self.ag)), mock.patch.object(hw, 'BUDGET_FILE', str(self.mod / 'docs' / 'console_budget.tsv'))] + self.extra_patches()
+        self.p = [mock.patch.object(hw, 'AG', str(self.ag)), mock.patch.object(hw, 'BUDGET_FILE', str(self.mod / 'docs' / 'console_budget.tsv')),
+                  mock.patch.object(hw_bridge, 'REF_URL', str(origin))] + self.extra_patches()      # (#275: the real URL is https; the test's origin is a local bare repo)
         for p in self.p: p.start()
         self.b = hw_bridge.Bridge(self.ag, self.mod)
 
