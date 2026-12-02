@@ -31,7 +31,7 @@ def A(sym): return hw._resolve(sym)[0]
 
 class Rig:
     def __init__(self):
-        self.a = {k: A(k) for k in ('ip_cam_cut', 'ip_alpha1000', 'ip_st', 'ip_cam_prev', 'ip_cam_last', 'occ_last', 'pt_ft', 'pt_ft_n')}
+        self.a = {k: A(k) for k in ('ip_cam_cut', 'ip_alpha1000', 'ip_st', 'ip_cam_prev', 'ip_cam_last', 'occ_last', 'pt_ft', 'pt_ft_n', 'seam_st', 'g_seam_on')}
         self.gt = self.cine = 0
 
     def bind(self):
@@ -41,7 +41,7 @@ class Rig:
     def sample(self):
         a = self.a
         reqs = [(self.gt, 0x20), (self.cine, 0x10), (0x271550, 0x40), (a['ip_cam_cut'], 8), (a['ip_alpha1000'], 4), (a['ip_st'], 16),
-                (a['ip_cam_prev'], 52), (a['ip_cam_last'], 52), (a['occ_last'], NOCC * 4), (a['pt_ft_n'], 4)]
+                (a['ip_cam_prev'], 52), (a['ip_cam_last'], 52), (a['occ_last'], NOCC * 4), (a['pt_ft_n'], 4), (a['seam_st'], 64 * 4), (a['g_seam_on'], 1)]
         t = time.time(); r = hw._peek_many(reqs, batch=True)
         gt, ci, cam = r[self.gt], r[self.cine], struct.unpack('<16f', r[0x271550])
         cut, have = struct.unpack('<2I', r[a['ip_cam_cut']])
@@ -53,7 +53,8 @@ class Rig:
                 'prev': [round(x, 3) for x in struct.unpack('<13f', r[a['ip_cam_prev']])[:6]], 'last': [round(x, 3) for x in struct.unpack('<13f', r[a['ip_cam_last']])[:6]],
                 'occ': {k: v for k, v in zip(OCC_FIELDS, occ) if k in ('windows', 'rdraws', 'rtris', 'otests', 'occl', 'ptest', 'pocc', 'pbad', 'sc_obj', 'sc_tris', 'sc_built',
                                                                     'tskip', 'oskip', 'vtskip', 'rhid', 'rvis', 'chid', 'cvis', 'zclr', 'shdocc', 'fxn', 'fxcull', 'sdraws', 'sskip', 'rbmiss', 'scsmall')},
-                'presents': struct.unpack('<I', r[a['pt_ft_n']])[0]}
+                'presents': struct.unpack('<I', r[a['pt_ft_n']])[0],
+                'seam': list(struct.unpack('<64I', r[a['seam_st']])), 'seam_on': r[a['g_seam_on']][0]}
 
     def ring(self):
         n0 = hw._u32(self.a['pt_ft_n']); raw = hw._peek(self.a['pt_ft'], 1024 * 6); n1 = hw._u32(self.a['pt_ft_n'])
