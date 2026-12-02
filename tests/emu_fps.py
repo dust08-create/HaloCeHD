@@ -172,4 +172,15 @@ for vs in range(3):
                   all(flips) and all(rates))
 check('cadence state and spin code removed', not any(k.startswith(('g_pace_', 'pace_dev_', 'g_pb_', 'g_unc_ema', 'g_unc_dev')) or k == 'pace_step' for k in S))
 
+print('== #288 / D-arch-77: the mod menu VSYNC list has no OFF (the image data, as shipped)')
+def u16s(a): return bytes(E.mu.mem_read(a, 40)).decode('utf-16le').split('\0')[0]
+def cstr(a): return bytes(E.mu.mem_read(a, 16)).split(b'\0')[0].decode()
+NV = E.r32(S['list_vsync'])
+check('list_vsync: 3 entries ON / SOFT / ADAPTIVE', NV == 3 and [u16s(E.r32(S['list_vsync'] + 4 + 4 * q)) for q in range(3)] == ['ON', 'SOFT', 'ADAPTIVE'])
+check('help_vsync: one help line per entry, in step (no h_vs0 "uncapped" line)',
+      [E.r32(S['help_vsync'] + 4 * q) for q in range(3)] == [S['h_vs1'], S['h_vs3'], S['h_vs2']] and 'h_vs0' not in S)
+check('every VSYNC setting byte defaults to position 0 = ON', all(E.r8(S[k]) == 0 for k in ('set_vsync_menu', 'set_vsync_sp', 'set_vsync_mp')))
+check('ini keys vsyn3_menu / vsyn3_sp / vsyn3_mp (an old vsync_* line is rewritten to them by fsx.c: tests/host/test_ini_vsync.py)',
+      [cstr(S[k]) for k in ('k_vsync_menu', 'k_vsync_sp', 'k_vsync_mp')] == ['vsyn3_menu', 'vsyn3_sp', 'vsyn3_mp'])
+
 print('\n%s' % ('ALL OK' if not fails else 'FAILED: %s' % fails))

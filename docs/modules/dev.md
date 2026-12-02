@@ -34,6 +34,7 @@ Telemetry-only C symbols in this module are absent from the release map. Shared 
 
 ## Rules
 
+- D-arch-77 (#288): the FPS stats line carries only the ` TEARS n` tag (`src/asm/61_stats.asm`); the ` UNCAPPED` tag left with the uncapped mode. [check: tests/emu_fps.py]
 - D-arch-7: use console-calibrated instruction, branch and cache estimates only for relative CPU regressions, never as absolute milliseconds or NV2A timing. [no check yet]
 - D-proc-32: keep dev-only code in src/dev and compile its shared release hooks empty. [no check yet]
 - D-proc-74: the screenshot copy moves to the GPU / DMA for speed; only simultaneous writes to the same surface matter; keep its memory down (issue #50). [no check yet]
