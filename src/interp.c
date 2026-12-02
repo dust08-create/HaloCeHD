@@ -56,7 +56,6 @@ u32 *ip_hash;                          /* per prev-pool node: hash of cur at the
 u32 *ip_pfh;                           /* IP_MAXOBJ: object handle the mask belongs to */
 static u32 ip_hvalid;                  /* ip_hash holds last render's values for the current layout */
 u32 *ip_bhash;                         /* per save-pool node: hash of the blended value written */
-u32 ip_pfdist = 2;                     /* #309: software prefetch (prefetcht0, SSE1) of the node matrices this many nodes ahead in the ip_begin hash / blend walk and the ip_end rewrite walk; 0 = off. PC poke / A/B (TELEM i3_ab 2 cycles 0..3 every 32 renders) */
 u32 *ip_pfm;                           /* IP_MAXOBJ x 4 words: nodes seen changing between ticks */
 u8  *ip_pfd;                           /* IP_MAXOBJ: frames left before that mask is forgotten */
 u32 ip_pffix = 1;                      /* A/B: per-frame nodes follow the blended root (1) / blended as is (0) */
@@ -79,6 +78,7 @@ enum { I3X_HASHN, I3X_BLENDN, I3X_NODEN, I3X_SEENN, I3X_TCHK, I3X_TBAD, I3X_HDR,
 u32 i3_en = 1, i3_chk, i3_ab;                                               /* PC pokes: laps on (0 = scopes only, no lap cost) / verify the header type byte against the datum / A/B: ip_hdr_on flips every render, the row carries its state */
 u32 i3_n[I3_N], i3_c[I3_N], i3_m0[I3_N], i3_m1[I3_N], i3_x[I3X_N];      /* this frame: laps, cycles, L2 lines in, L1 lines in, counts */
 static u32 i3_t, i3_p0, i3_p1, i3_abn;
+u32 i3_knob;                                                                /* #309: a 0..3 switch for the next A/B, left at 0 (nothing reads it): i3_ab 2 steps it every 32 renders, the row carries it (I3X_CMP = knob + 1) */
 static inline __attribute__((always_inline)) u32 i3_pmc(u32 n) { u32 lo, hi; __asm__ volatile("rdpmc" : "=a"(lo), "=d"(hi) : "c"(n)); return lo; }
 static inline __attribute__((always_inline)) u32 i3_tsc(void) { u32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); return lo; }
 static inline __attribute__((always_inline)) void i3_mark(void) { i3_t = i3_tsc(); i3_p0 = i3_pmc(0); i3_p1 = i3_pmc(1); }
@@ -91,8 +91,8 @@ static __attribute__((noinline)) void i3_lap(u32 c)
 #define I3_T0()      do { if (s291_on && i3_en) i3_mark(); } while (0)
 #define I3_LAP(c)    do { if (s291_on && i3_en) i3_lap(c); } while (0)
 #define I3_XADD(i, v) do { if (s291_on && i3_en) i3_x[i] += (v); } while (0)
-#define I3_AB()      do { if (s291_on && i3_ab == 2u) { if (++i3_abn >= 32u) { i3_abn = 0; ip_pfdist = (ip_pfdist + 1u) & 3u; } } else if (s291_on && i3_ab) ip_hdr_on ^= 1u; } while (0)
-#define I3_CMPMARK() do { if (s291_on) i3_x[I3X_CMP] += ip_pfdist + 1u; } while (0)
+#define I3_AB()      do { if (s291_on && i3_ab == 2u) { if (++i3_abn >= 32u) { i3_abn = 0; i3_knob = (i3_knob + 1u) & 3u; } } else if (s291_on && i3_ab) ip_hdr_on ^= 1u; } while (0)
+#define I3_CMPMARK() do { if (s291_on) i3_x[I3X_CMP] += i3_knob + 1u; } while (0)
 #define I3_HDRMARK() do { if (s291_on) i3_x[I3X_HDR] += ip_hdr_on; } while (0)
 #define I3_TYPECHK(h) do { if (s291_on && i3_chk) { const u8 *d_ = *(const u8 * const *)((h) + 8); if (d_) { i3_x[I3X_TCHK]++; if (d_[0x64] != (h)[3]) i3_x[I3X_TBAD]++; } } } while (0)
 #else
@@ -299,8 +299,6 @@ static inline void ip_node(float *d, const float *p, const float *c, float a)
     ip_q2m(q, d + 1);
 }
 
-static inline void ip_pre(const float *p) { __builtin_prefetch(p, 0, 3); __builtin_prefetch(p + 12, 0, 3); }   /* a node is 52 B: its first and its last line */
-
 static inline u32 ip_h(const float *v)
 {
     const u32 *w = (const u32 *)v; u32 h = 0x811C9DC5u, k;
@@ -418,7 +416,7 @@ static void ip_cams(float a)
 void ip_begin(void)
 {
     S291_SCOPE(S9_IPB);                                   /* #291 S0 */
-    u32 arr = *(const u32 *)0x2FC6AC, hdr, max, i, sv = 0, bn = 0, cmp, pd;
+    u32 arr = *(const u32 *)0x2FC6AC, hdr, max, i, sv = 0, bn = 0, cmp;
     float a;
     I3_T0();
     I3_AB();
@@ -436,7 +434,6 @@ void ip_begin(void)
         ip_pfd = q;
         for (i = 0; i < IP_MAXOBJ; i++) { ip_pfm[i * 4] = ip_pfm[i * 4 + 1] = ip_pfm[i * 4 + 2] = ip_pfm[i * 4 + 3] = 0; ip_pfh[i] = 0; ip_pfd[i] = 0; }
     }
-    pd = ip_pfdist & 3u;                                  /* #309: one distance for the frame */
     I3_CMPMARK();
     ip_frame++;
     if (ip_unseen > ip_unseen_pk) ip_unseen_pk = ip_unseen;
@@ -485,11 +482,8 @@ void ip_begin(void)
             u32 *hs = ip_hash + e->off / IP_NODEF, hit = 0;
             mk = ip_pfm + i * 4;
             if (ip_pfh[i] != e->handle) { ip_pfh[i] = e->handle; mk[0] = mk[1] = mk[2] = mk[3] = 0; ip_pfd[i] = 0; }
-            if (pd) for (k = 0; k < pd && k < n; k++) { ip_pre(nd + k * IP_NODEF); if (a < 1.0f) ip_pre(ip_pool + e->off + k * IP_NODEF); }
             for (k = 0; k < n; k++) {
-                u32 hv;
-                if (pd) { ip_pre(nd + (k + pd) * IP_NODEF); if (a < 1.0f) ip_pre(ip_pool + e->off + (k + pd) * IP_NODEF); }
-                hv = ip_h(nd + k * IP_NODEF);
+                u32 hv = ip_h(nd + k * IP_NODEF);
                 if (cmp && hv != hs[k]) { mk[k >> 5] |= 1u << (k & 31); hit++; }
                 hs[k] = hv;
             }
@@ -571,11 +565,8 @@ void ip_end(void)
         I3_LAP(I3_EC);
         if (ip_bhash) {                                   /* did rendering rewrite what we blended? */
             const float *nd = (const float *)(o + *(const s16 *)(o + 0x1A2));
-            u32 k, w = 0, pd = ip_pfdist & 3u;
-            for (k = 0; k < n; k++) {
-                if (pd) ip_pre(nd + (k + pd) * IP_NODEF);
-                if (ip_h(nd + k * IP_NODEF) != ip_bhash[ip_svl[j].hb + k]) w++;
-            }
+            u32 k, w = 0;
+            for (k = 0; k < n; k++) if (ip_h(nd + k * IP_NODEF) != ip_bhash[ip_svl[j].hb + k]) w++;
             if (w) { ip_w_obj++; ip_w_nodes += w; }
         }
         I3_LAP(I3_EH);
