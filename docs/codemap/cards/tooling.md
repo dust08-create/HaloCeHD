@@ -26,6 +26,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `run_wb` — run_wb: runs the emulated render-stage wrapper up to its common path and reads the result flag (tests/emu_arena.py:218)
 - `slots` — slots: reads the arena&#x27;s slot offsets, sizes and live-phase masks (tests/emu_arena.py:125)
 - 1395 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- 1398 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 
@@ -55,7 +56,7 @@ More: [All module rules](../../../docs/modules/tooling.md).
 
 ## Mechanical flags
 
-- Console: 778 lines, 0 branches (threshold 120 lines / 20 branches)
+- Console: 797 lines, 0 branches (threshold 120 lines / 20 branches)
 - Hw2: 768 lines, 0 branches (threshold 120 lines / 20 branches)
 - Bridge: 474 lines, 0 branches (threshold 120 lines / 20 branches)
 - 4 rules with no check

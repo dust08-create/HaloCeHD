@@ -50,7 +50,7 @@ class Fake(threading.Thread):
     'F' 'G' rename over good.xbe, 'X' = launch a file (silent 3 s, then the pong carries that file's tag), the pong's upload counters.
     Knobs make it an older / broken console: drop_tail (acks the last chunk, stores nothing of it), lie_status (close says ok whatever it holds),
     lie_crc (close says ok and echoes the PC's crc), no_counters (a pong without the upload counters),
-    disk_short=N (the file on D: is N B shorter than the data the counters and the crc cover), corrupt_mid=NAME (that upload is stored with one
+    loops=N (#311: after the launch the build boots, answers twice with rising `presents` and dies N more times: a boot loop), disk_short=N (the file on D: is N B shorter than the data the counters and the crc cover), corrupt_mid=NAME (that upload is stored with one
     middle byte changed), g_dead=(lo, hi) ('G' requests at offsets lo <= off < hi are lost), size_unknown ('G' says 0xFFFFFFFF), rename_fail='delete_then_fail' ('F' 'G': good.xbe deleted, the rename then fails: status 7 via 1)."""
     def __init__(s, port, pc_port, files, tag='t100a', sock=None, **knobs):
         super().__init__(daemon=True)
@@ -61,15 +61,17 @@ class Fake(threading.Thread):
         else: s.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sock.bind(('127.0.0.2', port))
         s.sock.settimeout(0.05)
         s.pc, s.files, s.tag, s.knobs = ('127.0.0.1', pc_port), dict(files), tag, knobs
-        s.ops, s.up, s.last_up, s.silent_until, s.run_ok, s.gh = [], None, None, 0.0, True, None; s.booting = False   # gh: the name tl_gh has open for reading (None = no handle)
+        s.ops, s.up, s.last_up, s.silent_until, s.run_ok, s.gh = [], None, None, 0.0, True, None; s.booting = False
+        s.presents, s.loops_left, s.kick, s.die, s.old_at, s.old_tag = 100, 0, 0.0, 0.0, 0.0, ''   # gh: the name tl_gh has open for reading (None = no handle)
 
     def send(s, b): s.sock.sendto(MAGIC + b, s.pc)
 
-    def pong(s):
+    def pong(s, tag=None):
         u = s.up or s.last_up or {}
         rep = b'p' + struct.pack('<4I', 0, 0x0100007F, 0, 0) + struct.pack('<I', 1000 << 8)
-        rep += b'levels\\ui\\ui'.ljust(32, b'\0') + struct.pack('<HH', 2, 3) + s.tag.encode().ljust(24, b'\0')
-        rep += struct.pack('<5I', 100, len(u.get('data', b'')), u.get('size', 0), 0, 0) + struct.pack('<BBHIIIII', 0, 0, 0, 0, 0, 0, 0, 0)
+        rep += b'levels\\ui\\ui'.ljust(32, b'\0') + struct.pack('<HH', 2, 3) + (tag or s.tag).encode().ljust(24, b'\0')
+        if 'loops' in s.knobs: s.presents += 10                                          # #311: presents rise within a boot and restart with the next one
+        rep += struct.pack('<5I', s.presents, len(u.get('data', b'')), u.get('size', 0), 0, 0) + struct.pack('<BBHIIIII', 0, 0, 0, 0, 0, 0, 0, 0)
         s.send(rep[:60] if s.knobs.get('no_counters') else rep)
 
     def stop(s):
@@ -83,7 +85,13 @@ class Fake(threading.Thread):
 
     def run(s):
         while s.run_ok:
-            if s.booting and time.time() >= s.silent_until: s.booting = False; s.pong()     # #127: the launched build says hello as it comes up (the agent's next 1 s hello tick is not waited for)
+            now = time.time()
+            if s.old_at and now >= s.old_at: s.old_at = 0.0; s.pong(s.old_tag)                  # #311 (old_pong): the OLD build answers once after the launch
+            if s.kick and now >= s.kick: s.kick = 0.0; s.pong()                             # #311: the second answer of this boot
+            if s.die and now >= s.die: s.die = 0.0; s.loops_left -= 1; s.presents = 0; s.silent_until = now + 0.4; s.booting = True     # #311: the boot dies, the next one starts
+            if s.booting and now >= s.silent_until:
+                s.booting = False; s.pong()                                                 # #127: the launched build says hello as it comes up (the agent's next 1 s hello tick is not waited for)
+                if s.loops_left > 0: s.kick, s.die = now + 0.1, now + 0.25
             try: d, frm = s.sock.recvfrom(4096)
             except socket.timeout: continue
             except OSError: return
@@ -112,7 +120,9 @@ class Fake(threading.Thread):
                 s.send(b'f' + struct.pack('<BBxII', ord('G'), via, 0 if ok else 7, 0))
             elif k == b'X':
                 nm = d[5:].split(b'\0')[0].decode(); s.ops.append('X ' + nm); f = s.files.get(nm, b'')
-                s.tag = f[4:f.index(b'\n')].decode() if f.startswith(b'TAG:') else 'unknown'; s.silent_until = time.time() + 0.4; s.booting = True     # (the console's silent 3 s, shortened with BOOT_SILENCE: #127)
+                s.tag = f[4:f.index(b'\n')].decode() if f.startswith(b'TAG:') else 'unknown'; s.silent_until = time.time() + 0.4; s.booting = True
+                s.loops_left = s.knobs.get('loops', 0); s.presents = 0
+                if s.knobs.get('old_pong'): s.old_tag = s.knobs['old_pong']; s.old_at = time.time() + 0.15     # (the console's silent 3 s, shortened with BOOT_SILENCE: #127)
 
     def upload(s, d):
         op = d[5:6]; s.ops.append('U' + op.decode())
@@ -246,6 +256,47 @@ class Wire(unittest.TestCase):
         up = out['steps'][1][1]; self.assertIn('size on D:', up['verified']); self.assertEqual(up['bytes'], len(xbe('t200b')))
         self.assertIn('X test.xbe', self.fake.ops); self.assertEqual(self.fake.files['dev.xbe'], xbe('t200b'))
         self.assertEqual(self.fake.files['good.xbe'], xbe('t100a'))                     # the old dev.xbe became the fallback
+
+    # ---- #311: every boot after the launch is counted, logged (BOOT lines in agent.log) and judged ------------------------------
+    def agent_log(self):
+        with open(os.path.join(self.ag.AG, 'agent.log')) as f: return f.read()
+
+    def test_a_clean_deploy_reports_one_boot_and_no_warning(self):
+        self.console(xbe('t300c'))
+        n0 = len(self.agent_log().splitlines())
+        out = self.deploy()
+        bs = [x[1] for x in out['steps'] if isinstance(x, tuple) and x[0] == 'boots']
+        self.assertEqual(len(bs), 1); self.assertEqual(bs[0]['boots'], 1); self.assertNotIn('warn', bs[0]); self.assertLessEqual(bs[0]['back_after_s'], 30)
+        self.assertEqual(bs[0]['seen'][0]['build'], 't200b')
+        new = self.agent_log().splitlines()[n0:]
+        self.assertEqual(len([l for l in new if ' BOOT #' in l and 'build=t200b' in l]), 1); self.assertFalse([l for l in new if 'WARN boot loop' in l])
+
+    def test_an_old_build_that_never_went_silent_is_not_counted_as_a_boot(self):
+        """the console is still heard after the launch (the silence wait timed out: here wait_until returns at once) and the OLD build answers once after the mark"""
+        self.console(xbe('t300c'), old_pong='t100a')
+        with mock.patch.object(self.ag, 'wait_until', lambda *a, **k: True):
+            out = self.deploy()
+        bs = [x[1] for x in out['steps'] if isinstance(x, tuple) and x[0] == 'boots'][0]
+        self.assertEqual(bs['boots'], 1); self.assertEqual(bs['seen'][0]['build'], 't200b'); self.assertNotIn('warn', bs)
+        self.assertTrue([l for l in self.agent_log().splitlines() if ' BOOT #' in l and 'build=t100a' in l], 'the old build answer was not even logged: the test did not exercise the case')
+
+    def test_a_boot_loop_is_counted_logged_and_warned(self):
+        self.console(xbe('t300c'), loops=3)
+        n0 = len(self.agent_log().splitlines())
+        out = self.ag.c_deploy_net({'xbe': 'mod/builds/t200b.xbe', 'wait_boot': 20, 'promote_after': 3})          # (the hold must outlast the three reboots: ~1.5 s)
+        bs = [x[1] for x in out['steps'] if isinstance(x, tuple) and x[0] == 'boots'][0]
+        self.assertEqual(bs['boots'], 4); self.assertIn('4 boots answered', bs['warn'])
+        new = self.agent_log().splitlines()[n0:]
+        self.assertEqual(len([l for l in new if ' BOOT #' in l and 'build=t200b' in l]), 4)
+        self.assertTrue([l for l in new if 'WARN boot loop: 4 boots' in l])
+        self.assertIn('promote dev.xbe', [x[0] for x in out['steps'] if isinstance(x, tuple)])      # not strict: the deploy still completes
+
+    def test_strict_fails_a_boot_loop_before_the_promote(self):
+        self.console(xbe('t300c'), loops=3)
+        with self.assertRaisesRegex(RuntimeError, r'boot loop: 4 boots answered.*NOT promoted, dev.xbe unchanged'):
+            self.ag.c_deploy_net({'xbe': 'mod/builds/t200b.xbe', 'wait_boot': 20, 'promote_after': 3, 'strict': True})
+        self.assertEqual(self.fake.files['dev.xbe'], xbe('t100a'))                         # dev.xbe (the autoboot) was never replaced
+        self.assertNotIn('FG dev.xbe', self.fake.ops)
 
     def refused_before_launch(self, **knobs):
         self.console(xbe('t300c'), **knobs)
