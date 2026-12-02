@@ -16,13 +16,15 @@ sys.path.insert(0, os.path.join(MOD, 'tools')); sys.path.insert(0, os.path.join(
 import s0_291_job as S
 import stock_profile as SP
 
-NEED = S.NEED + ('i303_buf', 'i3_en', 'i3_chk', 'i3_ab', 'ip_hdr_on')
+NEED = S.NEED + ('i303_buf', 'i3_en', 'i3_chk', 'i3_ab', 'ip_hdr_on', 'ip_cmp_mode')
 # variants: pokes per recording. L0 / L1 = laps off (the whole-function scopes only: unperturbed) / on (the stage table); H0 / H1 = the header type test (ip_hdr_on) off / on; C = verify the
 # header type byte against the datum (i3_chk: counts TCHK / TBAD, perturbs the clean time)
 VARIANTS = {'A0': {'i3_en': 0, 'ip_hdr_on': 0, 'i3_chk': 0, 'i3_ab': 0}, 'A1': {'i3_en': 0, 'ip_hdr_on': 1, 'i3_chk': 0, 'i3_ab': 0},
             'S0': {'i3_en': 1, 'ip_hdr_on': 0, 'i3_chk': 0, 'i3_ab': 0}, 'S1': {'i3_en': 1, 'ip_hdr_on': 1, 'i3_chk': 0, 'i3_ab': 0}, 'C1': {'i3_en': 0, 'ip_hdr_on': 1, 'i3_chk': 1, 'i3_ab': 0},
-            'AB': {'i3_en': 0, 'ip_hdr_on': 0, 'i3_chk': 0, 'i3_ab': 1}}      # AB: the header test flips every render inside ONE recording (same scene state), rows split by the state the frame's ticks ran with
-DEFAULT_PLAN = 'b30_battle:60:AB;b30_battle:30:AB;b30_elev:60:AB'
+            'AB': {'i3_en': 0, 'ip_hdr_on': 0, 'i3_chk': 0, 'i3_ab': 1},
+            'M': {'i3_en': 0, 'ip_hdr_on': 1, 'i3_chk': 0, 'i3_ab': 2}, 'ML': {'i3_en': 1, 'ip_hdr_on': 1, 'i3_chk': 0, 'i3_ab': 2}}
+# M / ML (#309): the node change test cycles through ip_cmp_mode 0 (FNV hashes) / 1 (integer compare) / 2 (MMX compare) every 32 renders inside ONE recording (i3_ab 2); M = scopes only (clean), ML = with the stage laps      # AB: the header test flips every render inside ONE recording (same scene state), rows split by the state the frame's ticks ran with
+DEFAULT_PLAN = 'b30_battle:60:AB;b30_battle:30:AB;b30_elev:60:AB'   # #309: 'b30_battle:60:M,M,ML;b30_battle:30:M,M,ML'
 # src/interp.c enums, in order (I3_N stages / I3X_N counts); a row = [present, n x I3_N, cyc x I3_N, L2 lines x I3_N, L1 lines x I3_N, x x I3X_N] u32
 I3 = ['TE', 'TB', 'TS', 'TN', 'TR', 'BP', 'BC', 'BS', 'BK', 'BN', 'BX', 'BH', 'BM', 'BJ', 'BB', 'EC', 'EH', 'ER']
 I3X = ['HASHN', 'BLENDN', 'NODEN', 'SEENN', 'TCHK', 'TBAD', 'HDR', 'CMP']
@@ -80,6 +82,44 @@ def analyse_ab(res, blob):
         out['saving_ipt_per_frame'] = out['saving_ipt_per_call'] * gs['on']['ipt_calls']
         out['saving_pct'] = 100.0 * out['saving_ipt_per_call'] / gs['off']['ipt_per_call']
     return out
+
+
+CMPNAME = {0: 'hash', 1: 'int', 2: 'mmx'}
+
+
+def analyse_cmp(res, blob):
+    """#309: rows split by the ip_cmp_mode of the frame's ip_begin (x CMP = mode + 1); the first row after a mode change is dropped (its change detection restarts, no previous state);
+    per mode the clean ip_begin / ip_end scope times, the nodes they saw, and the BH / EH / BB stage means (ML only)"""
+    pm = res.get('slow_pm') or 1000; f = pm / 1000.0 if pm > 1000 else 1.0; tpu = float(res['tsc_per_us'])
+    r291, r3 = parse(blob, res['nf']); out = {'f': f, 'groups': {}}
+    mode = [r['x']['CMP'] for r in r3]
+    for m in (0, 1, 2):
+        idx = [i for i in range(1, len(r3)) if mode[i] == m + 1 and mode[i - 1] == m + 1 and r291[i]['n']['IPB'] > 0]
+        if not idx: continue
+        def mn(fn): return mean([fn(i) for i in idx])
+        g = {'frames': len(idx), 'ipb_us': mn(lambda i: r291[i]['c']['IPB'] / tpu * f), 'ipe_us': mn(lambda i: r291[i]['c']['IPE'] / tpu * f),
+             'objects': mn(lambda i: r291[i]['x']['IPVIS']), 'nodes': mn(lambda i: r291[i]['x']['IPNODES']), 'frame_us': mn(lambda i: r291[i]['t'] / tpu),
+             'ipb_p50': S.pct([r291[i]['c']['IPB'] / tpu * f for i in idx], 50), 'ipe_p50': S.pct([r291[i]['c']['IPE'] / tpu * f for i in idx], 50),
+             'hashn': mn(lambda i: r3[i]['x']['HASHN']), 'blendn': mn(lambda i: r3[i]['x']['BLENDN'])}
+        g['sum_us'] = g['ipb_us'] + g['ipe_us']
+        for k in ('BH', 'EH', 'BB'): g['st_' + k] = mn(lambda i, k=k: r3[i]['c'][k] / tpu * f)
+        out['groups'][CMPNAME[m]] = g
+    gs = out['groups']
+    for k in ('int', 'mmx'):
+        if k in gs and 'hash' in gs:
+            out['saving_' + k] = gs['hash']['sum_us'] - gs[k]['sum_us']; out['saving_pct_' + k] = 100.0 * out['saving_' + k] / gs['hash']['sum_us'] if gs['hash']['sum_us'] else 0.0
+    return out
+
+
+def table_cmp(name, o):
+    L = ['== %s (change test A/B inside one recording; stock us = native x %.2f; frame after a mode switch dropped)' % (name, o['f'])]
+    L.append('   %-6s %7s %9s %9s %10s %9s %9s %9s %9s %9s %9s %9s' % ('mode', 'frames', 'IPB us', 'IPE us', 'IPB+IPE', 'IPB p50', 'IPE p50', 'objects', 'nodes', 'BH', 'EH', 'BB'))
+    for k in ('hash', 'int', 'mmx'):
+        g = o['groups'].get(k)
+        if g: L.append('   %-6s %7d %9.1f %9.1f %10.1f %9.1f %9.1f %9.1f %9.1f %9.1f %9.1f %9.1f' % (k, g['frames'], g['ipb_us'], g['ipe_us'], g['sum_us'], g['ipb_p50'], g['ipe_p50'], g['objects'], g['nodes'], g['st_BH'], g['st_EH'], g['st_BB']))
+    for k in ('int', 'mmx'):
+        if 'saving_' + k in o: L.append('   %s vs hash: saves %.1f us per frame (stock), %.1f %% of ip_begin + ip_end' % (k, o['saving_' + k], o['saving_pct_' + k]))
+    return '\n'.join(L) + '\n'
 
 
 def table_ab(name, o):
@@ -172,7 +212,7 @@ def run(rig, a, out_dir, rel_root, log=print):
                     key = '%s_%d_%s' % (scene, tgt, var)
                     try:
                         res, blob = phase(rig, a, scene, tgt, var, pfile, out_dir, rel_root, log)
-                        o = analyse_ab(res, blob) if var == 'AB' else analyse(res, blob); res['analysis'] = o; res['table'] = (table_ab if var == 'AB' else table)(key, o)
+                        o = (analyse_cmp if var in ('M', 'ML') else analyse_ab if var == 'AB' else analyse)(res, blob); res['analysis'] = o; res['table'] = (table_cmp if var in ('M', 'ML') else table_ab if var == 'AB' else table)(key, o)
                         top['phases'][key] = res; top['tables'][key] = res['table']; log(res['table'])
                     except rig.SC.Down: raise
                     except rig.SC.Fail as e:
@@ -184,7 +224,7 @@ def run(rig, a, out_dir, rel_root, log=print):
     except rig.SC.Down as e: top['aborted'] = 'console down: %s' % e; log(top['aborted'])
     except rig.SC.Fail as e: top['error'] = str(e); log('setup failed: %s' % e)
     finally:
-        for sym, v in (('i3_en', 1), ('ip_hdr_on', 1), ('i3_chk', 0), ('i3_ab', 0)):
+        for sym, v in (('i3_en', 1), ('ip_hdr_on', 1), ('i3_chk', 0), ('i3_ab', 0), ('ip_cmp_mode', 2)):
             try: rig.poke32(sym, v)
             except Exception: pass
         top['restore'] = S.restore(rig, orig, log) if orig else {}
@@ -206,13 +246,14 @@ def main(argv=None):
             if 'error' in ph: print('== %s FAILED %s' % (key, ph['error'])); continue
             if 'nf' not in ph: continue
             blob = open(os.path.join(a.analyse, '%s.bin' % key), 'rb').read()
-            print((table_ab(key, analyse_ab(ph, blob)) if ph.get('variant') == 'AB' else table(key, analyse(ph, blob))), end='')
+            v = ph.get('variant')
+            print((table_cmp(key, analyse_cmp(ph, blob)) if v in ('M', 'ML') else table_ab(key, analyse_ab(ph, blob)) if v == 'AB' else table(key, analyse(ph, blob))), end='')
         return 0
     if not a.build: ap.error('BUILD (or --analyse RUN_DIR)')
     import hw
     rel = 'mod/telemetry/s303/%s_%s' % (a.tag or a.build, time.strftime('%Y%m%d-%H%M%S'))
     out_dir = os.path.join((os.environ.get('HW_DATA_DIR') or MOD), *rel.split('/')[1:]); os.makedirs(out_dir, exist_ok=True)
-    tok = hw.acquire('pm', task='303 stage split', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
+    tok = hw.acquire('pm', task='303 / 309 stage split', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
     os.environ['HW_OWNER'], os.environ['HW_TOKEN'] = 'pm', t; hw.OWNER, hw.TOKEN = 'pm', t
     rc = 2
     try:

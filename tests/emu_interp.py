@@ -246,6 +246,16 @@ E.stubs[0xBCB30] = (2, render3)
 E.call(S['ip_tick_wrap']); wheel(OBJ, 53.0, 0.6); gtime(0.0, 1 / 60.0); render_frame()
 check('node rewritten while drawing: W 1 object / 1 node', E.r32(S['OCC_ip_w_obj']) == 1 and E.r32(S['OCC_ip_w_nodes']) == 1, (E.r32(S['OCC_ip_w_obj']), E.r32(S['OCC_ip_w_nodes'])))
 E.stubs[0xBCB30] = (2, render)
+E.call(S['ip_tick_wrap']); wheel(OBJ, 54.0, 0.6); gtime(0.0, 1 / 60.0); render_frame()      # #309: bit-exact change test: -0.0 vs +0.0 and a NaN are decided on the bits, not the float compare
+def pfcount(): return (E.r32(S['OCC_ip_pf_obj']), E.r32(S['OCC_ip_pf_nodes']))
+E.mu.mem_write(OBJ + NOFF + 2 * 52 + 48, struct.pack('<I', 0x80000000)); gtime(0.5, 1 / 60.0); render_frame()
+check('+0.0 -> -0.0 (a float compare says equal): detected as a change', pfcount() == (1, 1), pfcount())
+E.mu.mem_write(OBJ + NOFF + 2 * 52 + 48, struct.pack('<I', 0x7FC00000)); gtime(0.5, 1 / 60.0); render_frame()
+check('-0.0 -> NaN: detected', pfcount() == (1, 1), pfcount())
+gtime(0.5, 1 / 60.0); render_frame()
+check('the same NaN bits again (a float compare says changed): NOT a change', pfcount() == (0, 0), pfcount())
+E.mu.mem_write(OBJ + NOFF + 2 * 52 + 48, struct.pack('<I', 0x7FC00001)); gtime(0.5, 1 / 60.0); render_frame()
+check('NaN payload differs: detected', pfcount() == (1, 1), pfcount())
 E.w8(S['g_pffix'], 0)
 E.mu.mem_write(S['OCC_ip_pfm'] and E.r32(S['OCC_ip_pfm']) or 0x700, bytes(2048 * 16))   # forget per-frame masks
 
