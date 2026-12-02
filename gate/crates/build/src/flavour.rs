@@ -18,7 +18,7 @@ pub const OPT_LEVELS: [&str; 3] = ["O2", "Os", "O3"];
 /// Default cave size by flavour (image end = ORG + size, validated against [`HW_IMAGE_END`]; caves grow as features
 /// require). MEM v0 + the shadow round batch (every flavour; release C about +0x2C00 with about 7 KB BSS-in-image).
 pub const CAVE_SIZES: [(&str, i64); 5] =
-    [("release", 0x6_E000), ("telem", 0xB_8000), ("study", 0xB_A000), ("playtest", 0x7_7000), ("ptagent", 0xB_0000)];
+    [("release", 0x6_E000), ("telem", 0xB_A000), ("study", 0xB_C000), ("playtest", 0x7_7000), ("ptagent", 0xB_0000)];
 /// O3: the same page growth as O2, unmeasured at O3.
 pub const CAVE_SIZES_O3: [(&str, i64); 5] =
     [("release", 0x7_8000), ("playtest", 0x8_2000), ("telem", 0xC_9000), ("study", 0xC_B000), ("ptagent", 0xC_1000)];

@@ -128,11 +128,11 @@ static inline __attribute__((always_inline)) void s291_leave(struct s291_sc *s)
 #define S291_XADD(i, v) do { if (s291_on) s291_x[i] += (v); } while (0)
 #define S291_T0() (s291_on ? (rt_tsc() | 1u) : 0u)
 #define S291_T1(id, t0) do { if (t0) { s291_n[id]++; s291_c[id] += rt_tsc() - (t0); } } while (0)
-/* sems_draw's composed node memo (A2): key = node block + window (the 16 floats of the clip matrix), one 64 B entry per key and frame,
+/* sems_draw's composed node memo (A2): key = node block + window (the 16 floats of the clip matrix), one 16 B entry per key and frame, 32 keys,
  * the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had. */
 static inline u32 s291_pc(u32 v) { v = v - ((v >> 1) & 0x55555555u); v = (v & 0x33333333u) + ((v >> 2) & 0x33333333u); return (((v + (v >> 4)) & 0x0F0F0F0Fu) * 0x01010101u) >> 24; }
 struct s291_mk { u32 blk, win, m0, m1; };
-struct s291_mk s291_mt[64];
+struct s291_mk s291_mt[32];
 u32 s291_mn, s291_mlast = 0xFFFFFFFFu;
 static inline __attribute__((noinline)) void s291_memo(u32 blk, const float *r, u32 m0, u32 m1)
 {
@@ -143,7 +143,7 @@ static inline __attribute__((noinline)) void s291_memo(u32 blk, const float *r, 
     for (i = 0; i < s291_mn; i++) if (s291_mt[i].blk == blk && s291_mt[i].win == w) { e = &s291_mt[i]; break; }
     if (i == s291_mlast) s291_x[S9X_SDSAME]++;
     if (!e) {
-        if (s291_mn >= 64u) { s291_x[S9X_SDNODES] += s291_pc(m0) + s291_pc(m1); return; }
+        if (s291_mn >= 32u) { s291_x[S9X_SDNODES] += s291_pc(m0) + s291_pc(m1); return; }
         e = &s291_mt[s291_mn]; e->blk = blk; e->win = w; e->m0 = e->m1 = 0; i = s291_mn++;
     }
     k = s291_pc(m0) + s291_pc(m1);
