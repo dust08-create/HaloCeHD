@@ -24,10 +24,19 @@ u32 pt_ft_n;                              /* frames recorded (index = n & (PT_FT
  * kernel_init came up with no video). 6-byte push / ret at the export, the same patch as tl_kbc_patch; a playtest build never quick-reboots into
  * another image, so nothing is put back. */
 u32 pt_kbc_entry, pt_kbc_n;               /* asm pt_boot: the entry address; exports patched */
+static __attribute__((noinline)) void pt_kbc_patch(u8 *f)         /* (its own function: the loop state below stays out of the CR0 sequence) */
+{
+    u32 j, cr0, fl;
+    __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
+    __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
+    for (j = 0; j < 4u; j++) f[1 + j] = (u8)(pt_kbc_entry >> (8u * j));
+    f[5] = 0xC3u; f[0] = 0x68u;
+    __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
+}
 static void pt_kbc_arm(void)
 {
     static const u16 ord[2] = { 96u, 95u };
-    u32 i, j, cr0, fl; u8 *f;
+    u32 i;
     pt_kbc_n = 0x80000000u;                                        /* armed (once) */
     if (!pt_kbc_entry) return;
     for (i = 0; i < 2u; i++) {
@@ -38,13 +47,8 @@ static void pt_kbc_arm(void)
         if (ord[i] < first || ord[i] - first >= cnt) return;
         rva = ((u32 *)(b + *(u32 *)(b + ed + 0x1Cu)))[ord[i] - first];
         if (!rva) return;
-        f = (u8 *)(b + rva);
-        if (f[0] == 0x68u) continue;                               /* already a push / ret: leave it */
-        __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
-        __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
-        for (j = 0; j < 4u; j++) f[1 + j] = (u8)(pt_kbc_entry >> (8u * j));
-        f[5] = 0xC3u; f[0] = 0x68u;
-        __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
+        if (*(u8 *)(b + rva) == 0x68u) continue;                   /* already a push / ret: leave it */
+        pt_kbc_patch((u8 *)(b + rva));
         pt_kbc_n++;
     }
 }

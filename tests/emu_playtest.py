@@ -137,6 +137,30 @@ check('boot: #UD gate -> pt_ud_trap, kernel handler kept, gate type unchanged', 
       and E.r32(IDT + 52) & 0xFFFF == 0x8E00 and E.r32(IDT + 48) >> 16 == 8, hex(gate))
 check('boot: text + copy buffers allocated, distinct', E.r32(S['g_pt_buf']) and E.r32(S['g_pt_cbuf']) and E.r32(S['g_pt_buf']) != E.r32(S['g_pt_cbuf']))
 check('boot: XAPI top-level filter = crash_filter', E.r32(0x2F9B5C) == S['crash_filter'])
+# #261 (#166 slice 3): a kernel stop must end in a reset in the playtest build too (no telem.c here): pt_boot stores the entry, frame 600 patches
+# KeBugCheckEx / KeBugCheck (push entry; ret), a call of either runs pt_kbc_reset -> the polled SMC reset, never back into the kernel.
+if 'OCC_pt_kbc_entry' in S:
+    E.w32(0x80011000 + 0x14, 400)
+    def kexp(o, a, orig): E.w32(0x80012000 + 4 * (o - 1), a - 0x80010000); E.mu.mem_write(a, orig)
+    KEX, KBC = 0x80031000, 0x80031100; ORIG_EX, ORIG_BC = bytes.fromhex('558bec83ec18'), bytes.fromhex('558bec6a006a')
+    kexp(96, KEX, ORIG_EX); kexp(95, KBC, ORIG_BC)
+    check('#261 pt_boot stores the KeBugCheck entry (pt_kbc_reset)', E.r32(S['OCC_pt_kbc_entry']) == S['pt_kbc_reset'])
+    for _ in range(600): E.call(S['OCC_pt_frame'], args=(33333, 20000, 30000))
+    check('#261 frame 599: not armed, exports untouched', E.mem(KEX, 6) == ORIG_EX and E.mem(KBC, 6) == ORIG_BC)
+    _tr=[]
+    _h=E.mu.hook_add(UC_HOOK_CODE, lambda uc,a,sz,ud: _tr.append((hex(a),hex(uc.reg_read(UC_X86_REG_EAX)),hex(uc.reg_read(UC_X86_REG_ESP)))) if a in (0x403321,0x403344,0x40335d,0x403360) else None)
+    E.call(S['OCC_pt_frame'], args=(33333, 20000, 30000))
+    E.mu.hook_del(_h); print('MEM', E.mem(0x407f18,8).hex()); print('TRACE', _tr)
+    check('#261 frame 600: KeBugCheckEx and KeBugCheck patched (push pt_kbc_reset; ret) in the playtest image',
+          E.mem(KEX, 6) == bytes([0x68]) + struct.pack('<I', S['pt_kbc_reset']) + bytes([0xC3]) and E.mem(KBC, 6) == bytes([0x68]) + struct.pack('<I', S['pt_kbc_reset']) + bytes([0xC3]))
+    pre = E.mem(KEX, 6); E.call(S['OCC_pt_frame'], args=(33333, 20000, 30000))
+    check('#261 armed once', E.mem(KEX, 6) == pre)
+    rst = []; E.stubs[S['smc_reset_polled']] = ('smc_reset_polled', 0, lambda a: (rst.append(1), E.mu.emu_stop()) and 0)   # (never returns on HW)
+    E.call(KEX, args=(0xB0400076, 1, 2, 3, 4))
+    check('#261 KeBugCheckEx lands in the polled SMC reset (interrupts off, caches written back first)', rst == [1])
+    rst[:] = []; E.call(KBC, args=(0xDEAD,))
+    check('#261 KeBugCheck lands in the polled SMC reset', rst == [1])
+    E.w32(S['OCC_pt_ft_n'], 0)                                       # (the frame ring checks below start from an empty ring)
 
 print('== event ring')
 for i in range(45):
