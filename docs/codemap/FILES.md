@@ -234,7 +234,7 @@
   check, call, rd, wr, tx, mm, imp, ps
 - `tests/emu_fs.py` (503 lines): !/usr/bin/env python3
   check, Boot, prefix_ok, _spy, dmap_boot, crumbs
-- `tests/emu_fz.py` (218 lines): !/usr/bin/env python3
+- `tests/emu_fz.py` (222 lines): !/usr/bin/env python3
   check, zcall, zslots, zfresh, _csrc, c_block, struct_layout, wstep
 - `tests/emu_game_helpers.py` (106 lines): !/usr/bin/env python3
   main
