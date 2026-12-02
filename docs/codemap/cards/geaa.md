@@ -73,7 +73,7 @@ More: [All module rules](../../../docs/modules/geaa.md).
 
 ## Mechanical flags
 
-- seam_post: 266 lines, 125 branches (threshold 120 lines / 20 branches)
+- seam_post: 266 lines, 126 branches (threshold 120 lines / 20 branches)
 - sem_draw: 245 lines, 112 branches (threshold 120 lines / 20 branches)
 - sems_build: 145 lines, 60 branches (threshold 120 lines / 20 branches)
 - sb_frame: 116 lines, 75 branches (threshold 120 lines / 20 branches)
