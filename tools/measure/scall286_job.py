@@ -173,8 +173,10 @@ def a10run(a, budget_end, out_dir):
     Q._cli('pause'); to_stairs(); p = settled('stairs shortcut')
     z = p['pos'][2]
     if abs(z - STAIRS_XYZ[2]) < 1e-4:                    # frozen: the cryo cutscene still owns the player. Wait for control (the first probe: about 100 s cutscene + the wake-up)
-        print('player frozen at the poke height: waiting for control', flush=True)
-        Q._cli('resume'); print('control after %s s' % Q.wait_control(220), flush=True)
+        print('player frozen at the poke height: clearing the cutscene flag [[CINE]+9] (the 286-c wait of 220 s never got control)', flush=True)
+        c = hw._u32(hw.CINE); hw.poke(c + 9, '00'); to_stairs(); p = settled('stairs, cutscene flag cleared')
+        if abs(p['pos'][2] - STAIRS_XYZ[2]) < 1e-4: raise RuntimeError('player still frozen with the cutscene flag cleared: %s' % p.get('pos'))
+        Q._cli('resume')
         if hw._u16(hw.BSP) != STAIRS_BSP: sc_do(1, STAIRS_BSP, wait=30.0)       # the level script may have switched it back
         Q._cli('pause'); to_stairs(); p = settled('stairs after control')
     zz = p['pos'][2]
