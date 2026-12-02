@@ -996,8 +996,8 @@ rdtsc32	func	src/helpers.h	6	-
 hl_leave	func	src/helpers.h	32	-
 fr_lock	func	src/helpers.h	47	-
 fr_unlock	func	src/helpers.h	48	-
-dev_begin	func	src/helpers.h	65	-
-dev_end	func	src/helpers.h	77	-
+dev_begin	func	src/helpers.h	61	-
+dev_end	func	src/helpers.h	73	-
 dev_clock	func	src/helpers.h	96	GPU waits and cpu_slow burns remain in the section that incurred them.
 dev_frame	func	src/helpers.h	104	intentional). The burn points already subtract the booked waits.
 dev_cond_end	func	src/helpers.h	116	-
@@ -1786,21 +1786,21 @@ set_get	py	tests/emu_gown.py	133	-
 _alloc	py	tests/emu_gown.py	140	-
 draw	py	tests/emu_gown.py	145	-
 seg	py	tests/emu_gown.py	170	-
-gcur	py	tests/emu_gown.py	349	-
-emit	py	tests/emu_gown.py	360	-
-surf_words	py	tests/emu_gown.py	364	-
-st	py	tests/emu_gown.py	365	-
-_save	py	tests/emu_gown.py	372	-
-_setup	py	tests/emu_gown.py	373	-
-_restore	py	tests/emu_gown.py	374	-
-_quad	py	tests/emu_gown.py	376	-
-_setrt	py	tests/emu_gown.py	381	-
-ck_	py	tests/emu_gown.py	386	-
-nviol	py	tests/emu_gown.py	387	-
-ring_last	py	tests/emu_gown.py	388	-
-path	py	tests/emu_gown.py	392	-
-_endprim	py	tests/emu_gown.py	450	-
-_endvis	py	tests/emu_gown.py	451	-
+gcur	py	tests/emu_gown.py	350	-
+emit	py	tests/emu_gown.py	361	-
+surf_words	py	tests/emu_gown.py	365	-
+st	py	tests/emu_gown.py	366	-
+_save	py	tests/emu_gown.py	373	-
+_setup	py	tests/emu_gown.py	374	-
+_restore	py	tests/emu_gown.py	375	-
+_quad	py	tests/emu_gown.py	377	-
+_setrt	py	tests/emu_gown.py	382	-
+ck_	py	tests/emu_gown.py	387	-
+nviol	py	tests/emu_gown.py	388	-
+ring_last	py	tests/emu_gown.py	389	-
+path	py	tests/emu_gown.py	393	-
+_endprim	py	tests/emu_gown.py	451	-
+_endvis	py	tests/emu_gown.py	452	-
 check	py	tests/emu_gpu.py	89	-
 stub	py	tests/emu_gpu.py	105	-
 mut_hook	py	tests/emu_gpu.py	122	-
