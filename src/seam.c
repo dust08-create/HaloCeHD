@@ -1,15 +1,15 @@
 /* seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
  * 1-px lines from Halo's own BSP render geometry, in EVERY build flavour (#included by occ.c after telem.c). SEAM is
  * an entry of the AA menu (index 9, res_compute sets g_seam_on; the telem pokes still work). Off, the cost is
- * gm_post's one byte compare (40_gpu_timing.asm) and one at the top of seam_frame_begin (occ_frame): nothing else runs, nothing
+ * gm_post's one byte compare (40_gpu_timing.asm) and one at the top of occ_fhook (the call of seam_frame_begin): nothing else runs, nothing
  * is allocated, no file is touched.
  *
  * Per frame while on (window 0, not the mirror pass, not split screen, not MSAA; every output mode,
  * colour = Halo's back buffer or the hybrid temp up to 1280x720 (480P 640x480, 480P WIDE / DYN temp, 720P; 1080I stays sk_bind:
  * owner O5, until its cost is measured), depth = dev+0x219C D24S8 with the colour target's pitch and at least its size (480P:
  * 640x480 pitch 0xA00, else 1280x720 0x1400), or sk_depth):
- *  - rows: Halo's window-begin view rows hw 0..3 (+ the camera row 4) from the mirror g_vsm_win, copied in occ_frame by
- *    seam_frame_begin (proves the culler's range walk ran for this window); vchk (far frustum corners on the NDC corners at depth 1)
+ *  - rows: Halo's window-begin view rows hw 0..3 (+ the camera row 4) from the mirror g_vsm_win, copied by seam_frame_begin
+ *    (called by occ_fhook for every window, with or without a BSP: #305; the depth source still needs the culler's walk, occ_valid); vchk (far frustum corners on the NDC corners at depth 1)
  *    or nothing is drawn (sk_mat).
  *  - the edge set (plan §4.1 (b)): one set per BSP (key = BSP header [0x2DF1C8], Halo's index-buffer base, map checksum [0x2DEA28],
  *    the map-load generation pbc_mapgen). Triangles are numbered by their BSP SURFACE index (Halo packs each window's

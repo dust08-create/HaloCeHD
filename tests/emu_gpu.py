@@ -2487,6 +2487,16 @@ if 'OCC_seam_post' in S:
     mu.mem_write(SMS('g_vsm_win'), bytes(128))
     g_ = se_frame()
     check('zero rows (no window begin yet): nothing pushed, SKMAT counted', g_['p1'] == g_['p0'] and g_['st']('SKMAT') == 1)
+    # #305: the snapshot is the window hook's (tests/emu_seamsnap.py: taken with or without a BSP walk); seam_post's two refusals stay
+    g_ = se_frame(extra=lambda: w(SMS('occ_valid'), 0))
+    check('305 a BSP-less window (snapshot taken, no culler walk: occ_valid 0) with the depth source on: SKNOSNAP, nothing pushed', g_['p1'] == g_['p0'] and g_['st']('SKNOSNAP') == 1)
+    if TEL:
+        g_ = se_frame(extra=lambda: w(SMS('occ_valid'), 0), src=2)
+        check('305 the same window with only a model source: past the snapshot test (no SKNOSNAP; the next gate, SKMAT on the zero rows, refuses)', g_['st']('SKNOSNAP') == 0 and g_['st']('SKMAT') == 1)
+    se_frame()
+    g_ = se_frame(begin=False)
+    check('305 a stale snapshot (the last frame\'s, no window begin this frame): SKNOSNAP, nothing pushed', g_['p1'] == g_['p0'] and g_['st']('SKNOSNAP') == 1)
+    w(SMS('occ_valid'), 1)
     ROWS[0] = cam_rows(*CAM0)
     g1 = se_frame()
     Hc = struct.unpack('<i', mem(SETA + 4 * SO['H'], 4))[0]
