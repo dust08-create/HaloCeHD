@@ -98,6 +98,23 @@ def rec_bytes(segs, name):
     return b''.join(out)
 
 
+def quick(tag, po, plat):
+    """a light sample on the RUNNING game: the player object's position, velocity z, parent and flags +0x424, and the platform's device words +0x1B8 / +0x1BC (no pause, 3 peeks)"""
+    b = hw._peek(po + 0xC, 0x18); par = hw._u32(po + 0xCC); fl = hw._u32(po + 0x424); pw = struct.unpack('<2f', hw._peek(plat + 0x1B8, 8))
+    print('Q %s player %s vz %.4f parent %s fl %08x | platform pos/chg %s' % (tag, [round(x, 4) for x in struct.unpack_from('<3f', b, 0)], struct.unpack_from('<f', b, 0x14)[0],
+          hex(par) if par != 0xFFFFFFFF else None, fl, [round(x, 4) for x in pw]), flush=True)
+
+
+def b30look(a, budget_end):
+    if Q._cli('scene-prepare', 'b30_elev', 'via=pc'): raise RuntimeError('scene-prepare failed')
+    plat = plat_obj(); po = Q.player_obj(); Q._cli('pause'); look('start', plat); Q._cli('screenshot', 'fetch=true'); Q._cli('resume'); time.sleep(0.5)
+    quick('t0', po, plat)
+    for val in (0.0, 1.0):
+        r = sc_do(3, PLAT_IDX, val)
+        for i in range(8): time.sleep(0.7); quick('val %s +%d' % (val, i), po, plat)
+        Q._cli('pause'); look('after val %s' % val, plat); Q._cli('screenshot', 'fetch=true'); Q._cli('resume')
+
+
 def b30probe(a, budget_end):
     if Q._cli('scene-prepare', 'b30_elev', 'via=pc'): raise RuntimeError('scene-prepare failed')
     plat = plat_obj(); print('platform object', hex(plat), flush=True)
@@ -145,7 +162,7 @@ def main():
         if Q._cli('--budget', '450', 'ensure_build', a.build):
             if Q._cli('--budget', '450', 'set_good', 't274bpta') or Q._cli('--budget', '450', 'ensure_build', a.build, 'retry=true'): raise RuntimeError('ensure_build failed')
         print('sc_state at start', hex(P.sym32('sc_state')), 'sc_n', P.sym32('sc_n'), flush=True)
-        for nm, fn in (('b30probe', b30probe), ('a10probe', a10probe)):
+        for nm, fn in (('b30probe', b30probe), ('b30look', b30look), ('a10probe', a10probe)):
             if nm in only and not Q.sect(nm, lambda f=fn: f(a, budget_end)): bad.append(nm)
         rc = 1 if bad else 0
     except Exception as e:
