@@ -6,7 +6,7 @@ but Halo's BSP walk / collection and the allocator (the same Env as tests/emu_oc
  A. BSP-less window (0x2D2B80 = 0): occ_frame entered 0 times, seam_frame_begin entered once, se_snapf == occ_frame_no + 1, se_rows == the
     window-begin mirror g_vsm_win, se_cam == CAM_POS, se_nw == |row0|^2, |row3|^2, occ_valid 0 (the depth-source bit still refuses)
  B. window with a BSP (0x2D2B80 = 1): occ_frame entered once, seam_frame_begin ONCE (not once more from occ_frame), snapshot as in A, occ_valid 1
- C. refused windows take no snapshot: mirror pass (0x2FC6C0 word 1), split window 1, mirrored camera (0x2FC6EC), g_seam_on 0 (nothing runs)
+ C. refused windows take no snapshot: mirror pass (0x2FC6C0 word 1), split window 1, mirrored camera (0x2FC6EC), g_seam_on 0 (one compare, nothing snapshotted)
  D. stale: after occ_publish (occ_frame_no++) the snapshot no longer satisfies seam_post's test (se_snapf != occ_frame_no + 1) until the next window
     takes one; a frame with no window keeps the old one stale. (seam_post's SKNOSNAP refusal itself: tests/emu_gpu.py, the 305 checks.)
  E. the test can fail: --base base.xbe base.map (the pre-#305 build, only occ_frame calls seam_frame_begin): A fails there, B holds
@@ -73,7 +73,7 @@ for name, kw in (('mirror pass (0x2FC6C0 word 1)', dict(mirror=1)), ('split wind
         check('%s, bsp %d: seam_frame_begin ran %d, but se_snapf stays 0 (no snapshot) and se_rows untouched' % (name, bsp, sn['b']), sn['snapf'] == 0 and list(sn['rows']) != v)
 A.seam(0)
 v = A.frame_window(False, tag=4.0); sn = A.snap()
-check('g_seam_on 0: seam_frame_begin not entered (%d), no snapshot: SEAM off costs the one compare' % sn['b'], sn['b'] == 0 and sn['snapf'] == 0)
+check('g_seam_on 0: seam_frame_begin entered %d (returns at its first compare, as it did inside occ_frame), no snapshot' % sn['b'], sn['b'] == 1 and sn['snapf'] == 0 and list(sn['rows']) != v)
 A.seam(1)
 print('== D: stale snapshots')
 v = A.frame_window(False, tag=5.0); sn = A.snap()
