@@ -230,7 +230,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_AI float se_dot3(const float *a, const float *b)` — `src/seam.c:443`; ; flavour: all
 - `SE_HOT SE_NI u32 se_projx(const struct se_fr *f, const float *p, struct se_mc *v, u32 id, u32 fs8)` — `src/seam.c:953`; line guard fails (w >= 0.05, |x|, |y| <= 4 w, zlo <= z <= w: the pulled depth stays in range; NaN fails); flavour: all
 - `SE_NI void se_span(u32 k, u32 end)` — `src/seam.c:1322`; ; flavour: (defined(TELEM))
-- `void seam_frame(void)` — `src/seam.c:2408`; telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling; flavour: (defined(TELEM))
+- `void seam_frame(void)` — `src/seam.c:2414`; telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling; flavour: (defined(TELEM))
 - `SE_NI u32 sc_reproject(float *rect)` — `src/seam_ctr.c:217`; A ray behind the source camera is neutral; translation/disocclusion cannot be recovered.; flavour: (defined(SC_FRESH))
 - `SE_NI void sc_vrow(u32 r)` — `src/seam_ctr.c:281`; L0 row r from the ring (rows r - 1 .. r + 1, clamped): the vertical 3 and hi - lo; flavour: all
 - `SE_NI void sc_begin(void)` — `src/seam_ctr.c:475`; seam_frame_begin: the world rows' norms for the projection, then the poll; flavour: all
@@ -770,14 +770,14 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static inline float fabsf_(float a)` — `src/occ.c:154`; ; flavour: all
 - `static inline void view(const float *w, float *o)` — `src/occ.c:158`; ; flavour: all
 - `u32 occ_frame(void)` — `src/occ.c:210`; ; flavour: all
-- `void occ_publish(void)` — `src/occ.c:275`; ; flavour: all
+- `void occ_publish(void)` — `src/occ.c:274`; ; flavour: all
 - `void occ_bsp_range(u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 alpha)` — `src/occ_cull.c:27`; ; flavour: all
 - `void occ_restore(void)` — `src/occ_cull.c:50`; ; flavour: all
-- `void occ_restore_win(void)` — `src/occ_cull.c:69`; window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.; flavour: all
-- `static int tri_exact(const float *a, const float *b, const float *c, float qn, int bx0, int bx1, int by0, int by1)` — `src/occ_cull.c:82`; ; flavour: all
-- `static int tri_hidden(const u16 *t, const u8 *vb, u32 stride)` — `src/occ_cull.c:147`; ; flavour: all
-- `static int tri_hidden0(const u16 *t, const u8 *vb, u32 stride)` — `src/occ_cull.c:158`; ; flavour: all
-- `void occ_cull_ranges(void)` — `src/occ_cull.c:204`; ; flavour: all
+- `void occ_restore_win(void)` — `src/occ_cull.c:70`; for a BSP-less shot), then the undo of the last window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.; flavour: all
+- `static int tri_exact(const float *a, const float *b, const float *c, float qn, int bx0, int bx1, int by0, int by1)` — `src/occ_cull.c:85`; ; flavour: all
+- `static int tri_hidden(const u16 *t, const u8 *vb, u32 stride)` — `src/occ_cull.c:150`; ; flavour: all
+- `static int tri_hidden0(const u16 *t, const u8 *vb, u32 stride)` — `src/occ_cull.c:161`; ; flavour: all
+- `void occ_cull_ranges(void)` — `src/occ_cull.c:207`; ; flavour: all
 - `void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)` — `src/occ_draw.c:95`; ; flavour: all
 - `static void occ_objects(void)` — `src/occ_draw.c:163`; object bounding spheres (render list 0x2D1FDC, datum +0x50 centre, +0x5C radius); flavour: all
 - `static inline u32 hslot(const u16 *p)` — `src/occ_level.c:25`; ; flavour: all
@@ -934,8 +934,8 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_AI u32 se_same(const struct se_set *s, const u32 *key)` — `src/seam.c:2001`; ; flavour: all
 - `SE_NI u32 se_retire(struct se_set *s)` — `src/seam.c:2005`; ; flavour: all
 - `SE_NI void se_swstep(struct se_set *s, const struct se_fr *f)` — `src/seam.c:2044`; ; flavour: all
-- `void seam_frame_begin(void)` — `src/seam.c:2119`; occ_frame (every window, before BSP1, culler on): window 0 outside the mirror pass: Halo's window-begin rows (mirror); flavour: all
-- `void seam_post(u32 W, u32 H, u32 gcal, u32 vis)` — `src/seam.c:2143`; asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout); flavour: all
+- `void seam_frame_begin(void)` — `src/seam.c:2121`; occ_active.pre skipped those windows, so did SEAM).; flavour: all
+- `void seam_post(u32 W, u32 H, u32 gcal, u32 vis)` — `src/seam.c:2145`; asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout); flavour: all
 - `SE_NI u32 sc_gmode(void)` — `src/seam_ctr.c:118`; ; flavour: (defined(TELEM))
 - `SE_NI void sc_pad(void)` — `src/seam_ctr.c:120`; ; flavour: (defined(TELEM))
 - `SE_NI u32 sc_full(void)` — `src/seam_ctr.c:169`; ; flavour: all
@@ -1307,14 +1307,14 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem emit: `push_emit` (src/gpu_push.c:56), `semh_emit` (src/seam_hyb.c:96)
 - normalized name stem end: `bu_end` (src/dev/burst.c:142), `dkb_end` (src/dev/disk_sim.c:421), `bg_end` (src/dev/hang.c:208), `gown_end` (src/gpu_own.c:145), `push_end` (src/gpu_push.c:59), `gspan_end` (src/gpu_span.c:56), `dev_end` (src/helpers.h:36), `ip_end` (src/interp.c:553), `sls_end` (src/seam_ls.c:77), `seh_end` (src/seam_model.c:2221)
 - normalized name stem enter: `cv_enter` (src/dev/cv0.c:98), `fr_enter` (src/dev/fr.c:19)
-- normalized name stem exact: `tri_exact` (src/occ_cull.c:82), `sems_exact` (src/seam_skin.c:327)
+- normalized name stem exact: `tri_exact` (src/occ_cull.c:85), `sems_exact` (src/seam_skin.c:327)
 - normalized name stem fail: `dk_fail` (src/dev/disk_sim.c:352), `m64_fail` (src/dev/mem64.c:132), `ss_fail` (src/shotfs.c:258)
 - normalized name stem fence: `t0d_fence` (src/dev/t0d.c:249), `se_fence` (src/seam.c:580)
 - normalized name stem fill: `gocc_fill` (src/dev/gocc.c:261), `hs_fill` (src/dev/occ_hyb.c:106), `sep_fill` (src/seam_p2.c:65)
 - normalized name stem find: `fz_find` (src/fsx.c:304), `semh_find` (src/seam_hyb.c:232), `sem_find` (src/seam_model.c:1104)
 - normalized name stem fopen: `tl_fopen` (src/dev/telem.c:611), `tl_fopen2` (src/dev/telem.c:612)
 - normalized name stem fp: `range_fp` (src/occ_level.c:150), `nmx_fp` (src/tick.c:68)
-- normalized name stem frame: `burst_frame` (src/dev/burst.c:471), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:318), `fr_frame` (src/dev/fr.c:67), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `s291_frame` (src/dev/s291.c:115), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1466), `fa_frame` (src/fa.c:225), `gu_frame` (src/gov.c:691), `gf_frame` (src/gov.c:1118), `gov_frame` (src/gov.c:1145), `gov_frame` (src/gov.c:1487), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `dev_frame` (src/helpers.h:60), `occ_frame` (src/occ.c:210), `pt_frame` (src/playtest/playtest.c:61), `seam_frame` (src/seam.c:2408), `semh_frame` (src/seam_hyb.c:509), `sb_frame` (src/seam_model.c:1439), `rk_frame` (src/seam_model.c:1758), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:73)
+- normalized name stem frame: `burst_frame` (src/dev/burst.c:471), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:318), `fr_frame` (src/dev/fr.c:67), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `s291_frame` (src/dev/s291.c:115), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1466), `fa_frame` (src/fa.c:225), `gu_frame` (src/gov.c:691), `gf_frame` (src/gov.c:1118), `gov_frame` (src/gov.c:1145), `gov_frame` (src/gov.c:1487), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `dev_frame` (src/helpers.h:60), `occ_frame` (src/occ.c:210), `pt_frame` (src/playtest/playtest.c:61), `seam_frame` (src/seam.c:2414), `semh_frame` (src/seam_hyb.c:509), `sb_frame` (src/seam_model.c:1439), `rk_frame` (src/seam_model.c:1758), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:73)
 - normalized name stem frame_read: `gocc_frame_read` (src/dev/gocc.c:79), `gocc_frame_read2` (src/dev/gocc.c:171)
 - normalized name stem free: `pbj_free` (src/occ_pbj.c:97), `se_free` (src/seam.c:536)
 - normalized name stem fsave: `tl_fsave` (src/dev/telem.c:1171), `sc_fsave` (src/seam_ctr.c:911)
@@ -1323,7 +1323,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem glin: `hs_glin` (src/dev/occ_hyb.c:86), `pbj_glin` (src/occ_pbj.c:91)
 - normalized name stem h: `m64_h` (src/dev/mem64.c:164), `ip_h` (src/interp.c:302)
 - normalized name stem hdr: `ar_hdr` (src/gpu_arena.c:99), `mm_hdr` (src/gpu_arena.c:323), `push_hdr` (src/gpu_push.c:57), `gsurf_hdr` (src/gpu_surf.c:121)
-- normalized name stem hidden: `tri_hidden` (src/occ_cull.c:147), `tri_hidden0` (src/occ_cull.c:158), `box_hidden` (src/occ_raster.c:310), `box_hidden0` (src/occ_raster.c:325)
+- normalized name stem hidden: `tri_hidden` (src/occ_cull.c:150), `tri_hidden0` (src/occ_cull.c:161), `box_hidden` (src/occ_raster.c:310), `box_hidden0` (src/occ_raster.c:325)
 - normalized name stem hist: `cv_hist` (src/dev/cv0.c:123), `t0d_hist` (src/dev/t0d.c:178)
 - normalized name stem idle: `gown_idle` (src/gpu_own.c:182), `shb_idle` (src/shd_batch.c:237)
 - normalized name stem ini: `hg_ini` (src/dev/hang.c:159), `seam_ini` (src/seam_hyb.c:638)
@@ -1361,12 +1361,12 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem pick: `gv_pick` (src/gov.c:926), `pbj_pick` (src/occ_pbj.c:165), `ss_pick` (src/shotfs.c:251)
 - normalized name stem pmc: `i303_pmc1` (src/dev/i303.c:17), `i3_pmc` (src/interp.c:82)
 - normalized name stem poll: `cv_poll` (src/dev/cv0.c:221), `tl_poll` (src/dev/telem.c:377), `sc_poll` (src/seam_ctr.c:417), `ss_poll` (src/shotfs.c:331)
-- normalized name stem post: `burst_post` (src/dev/burst.c:240), `ea_post` (src/dev/ea_skin.c:97), `gocc_post` (src/dev/gocc.c:128), `seam_post` (src/seam.c:2143), `sc_post` (src/seam_ctr.c:661), `sls_post` (src/seam_ls.c:68), `tkd_post` (src/tick.c:312), `nmx_post` (src/tick.c:391), `aip_post` (src/tick.c:439), `att_post` (src/tick.c:484), `obi_post` (src/tick.c:544)
+- normalized name stem post: `burst_post` (src/dev/burst.c:240), `ea_post` (src/dev/ea_skin.c:97), `gocc_post` (src/dev/gocc.c:128), `seam_post` (src/seam.c:2145), `sc_post` (src/seam_ctr.c:661), `sls_post` (src/seam_ls.c:68), `tkd_post` (src/tick.c:312), `nmx_post` (src/tick.c:391), `aip_post` (src/tick.c:439), `att_post` (src/tick.c:484), `obi_post` (src/tick.c:544)
 - normalized name stem pre: `ea_pre` (src/dev/ea_skin.c:86), `sls_pre` (src/seam_ls.c:53), `tkd_pre` (src/tick.c:284), `nmx_pre` (src/tick.c:331), `aip_pre` (src/tick.c:420), `att_pre` (src/tick.c:454), `obi_pre` (src/tick.c:505)
 - normalized name stem probe: `ds_probe` (src/dev/disk_sim.c:34), `se_probe` (src/seam.c:1452)
 - normalized name stem projx: `se_projx` (src/seam.c:953), `sems_projx` (src/seam_skin.c:258)
 - normalized name stem pt_p: `cv0_pt_p0` (src/dev/cv0.c:253), `cv0_pt_p1` (src/dev/cv0.c:260)
-- normalized name stem publish: `m64_publish` (src/dev/mem64.c:91), `occ_publish` (src/occ.c:275)
+- normalized name stem publish: `m64_publish` (src/dev/mem64.c:91), `occ_publish` (src/occ.c:274)
 - normalized name stem put: `fa_put` (src/fa.c:279), `lr_put` (src/gov.c:413), `mm_put` (src/gpu_arena.c:534), `shb_put` (src/shd_batch.c:379)
 - normalized name stem q: `sc_q` (src/seam_ctr.c:698), `semh_q` (src/seam_hyb.c:57)
 - normalized name stem query: `m64_query` (src/dev/mem64.c:69), `scis_query` (src/hal/scis.c:59)

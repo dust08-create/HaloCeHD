@@ -3,14 +3,14 @@
 Find edges and soften them through a shared depth mask and resolve (`seam_post`). Support world, rigid and skinned geometry (`seam.c`, `seam_model.c`, `seam_skin.c`); Choose CPU or hybrid execution without changing the intended edge coverage (`seam_hyb_path`).
 
 State: present but off by default · set_msaa_sp/mp/menu=0 (GEAA is index 9). verification not recorded.
-Release cave: <span title="125212 bytes">122 KB</span> (includes alignment).
+Release cave: <span title="125255 bytes">122 KB</span> (includes alignment).
 
 ## Routines
 
 - `c36_hook` — c36_hook: mirrors model shader-constant uploads so edge rendering can restore the game’s current pose constants (src/seam_model.c:293)
 - `seam_hyb_path` — seam_hyb_path: chooses between processor-selected and NV2A-selected model edges using measured costs and switching margins (src/seam_hyb.c:566)
 - `seam_bsp_loaded` — seam_bsp_loaded: prepares edge tables for newly loaded world geometry so the drawing pass can reuse precomputed information (src/seam.c:2016)
-- `seam_frame_begin` — seam_frame_begin: captures the current view’s camera information for edge draws before the world is rendered (src/seam.c:2119)
+- `seam_frame_begin` — seam_frame_begin: captures the current view’s camera information for edge draws before the world is rendered, for every rendered window with or without a BSP (src/seam.c:2121)
 - `seam_rec_tr` — seam_rec_tr: records eligible transparent model passes, including the special first-person path, for later edge processing (src/seam_model.c:1727)
 - `seam_rec_fp` — seam_rec_fp: records first-person weapon or arm parts with their own view and animation rows for protected edge draws (src/seam_model.c:1740)
 - `seam_rec_part` — seam_rec_part: records an ordinary model part’s geometry and transforms while the original model draw is being prepared (src/seam_model.c:1714)
@@ -73,7 +73,7 @@ More: [All module rules](../../../docs/modules/geaa.md).
 
 ## Mechanical flags
 
-- seam_post: 262 lines, 123 branches (threshold 120 lines / 20 branches)
+- seam_post: 266 lines, 126 branches (threshold 120 lines / 20 branches)
 - sem_draw: 245 lines, 112 branches (threshold 120 lines / 20 branches)
 - sems_build: 145 lines, 60 branches (threshold 120 lines / 20 branches)
 - sb_frame: 116 lines, 75 branches (threshold 120 lines / 20 branches)

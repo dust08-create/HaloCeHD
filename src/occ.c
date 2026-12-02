@@ -228,7 +228,6 @@ u32 occ_frame(void)
     hy_primary = *(volatile const s16 *)0x2FC6C0 == 0 && *(volatile const s16 *)0x2FC6C2 == 0;
 #endif
     if (!occ_zb) return 0;
-    { extern void seam_frame_begin(void); seam_frame_begin(); }   /* SEAM's rows (one byte compare while g_seam_on is 0) */
 #ifdef TELEM
     { gocc_calib(); }   /* governor stage 3: last frame's CPU buffer vs the GPU depth */
 #endif

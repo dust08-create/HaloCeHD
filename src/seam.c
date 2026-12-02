@@ -1,15 +1,15 @@
 /* seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
  * 1-px lines from Halo's own BSP render geometry, in EVERY build flavour (#included by occ.c after telem.c). SEAM is
  * an entry of the AA menu (index 9, res_compute sets g_seam_on; the telem pokes still work). Off, the cost is
- * gm_post's one byte compare (40_gpu_timing.asm) and one at the top of seam_frame_begin (occ_frame): nothing else runs, nothing
+ * gm_post's one byte compare (40_gpu_timing.asm) and one at the top of seam_frame_begin (occ_restore_win): nothing else runs, nothing
  * is allocated, no file is touched.
  *
  * Per frame while on (window 0, not the mirror pass, not split screen, not MSAA; every output mode,
  * colour = Halo's back buffer or the hybrid temp up to 1280x720 (480P 640x480, 480P WIDE / DYN temp, 720P; 1080I stays sk_bind:
  * owner O5, until its cost is measured), depth = dev+0x219C D24S8 with the colour target's pitch and at least its size (480P:
  * 640x480 pitch 0xA00, else 1280x720 0x1400), or sk_depth):
- *  - rows: Halo's window-begin view rows hw 0..3 (+ the camera row 4) from the mirror g_vsm_win, copied in occ_frame by
- *    seam_frame_begin (proves the culler's range walk ran for this window); vchk (far frustum corners on the NDC corners at depth 1)
+ *  - rows: Halo's window-begin view rows hw 0..3 (+ the camera row 4) from the mirror g_vsm_win, copied by seam_frame_begin
+ *    (called by occ_restore_win for every window, with or without a BSP: #305; the depth source still needs the culler's walk, occ_valid); vchk (far frustum corners on the NDC corners at depth 1)
  *    or nothing is drawn (sk_mat).
  *  - the edge set (plan §4.1 (b)): one set per BSP (key = BSP header [0x2DF1C8], Halo's index-buffer base, map checksum [0x2DEA28],
  *    the map-load generation pbc_mapgen). Triangles are numbered by their BSP SURFACE index (Halo packs each window's
@@ -2115,12 +2115,14 @@ out:
 
 SE_NI float se_nsq(const float *r) { return se_dot3(r, r); }   /* (out of line: two inline dot3s cost more here than the two per-key ones they replace) */
 /* ---- the hooks ---------------------------------------------------------------------------------------------------------------- */
-/* occ_frame (every window, before BSP1, culler on): window 0 outside the mirror pass: Halo's window-begin rows (mirror) */
+/* occ_restore_win (occ_collect's first call at the window hook occ_fhook, every rendered window, BEFORE the culler's own gates: a BSP-less shot
+ * (0x2D2B80 = 0, #305) never reaches occ_frame): window 0 outside the mirror pass: Halo's window-begin rows (mirror). Not for a mirrored camera (the culler's
+ * occ_active.pre skipped those windows, so did SEAM). */
 void seam_frame_begin(void)
 {
     if (!g_seam_on) return;
-    CV_SCOPE(CV_OUT); /* GEAA called by occ_frame is not culler CPU */
-    if (TF_WINP[0] != 0 || TF_WINP[1] != 0) return;
+    CV_SCOPE(CV_OUT); /* GEAA's window snapshot is not culler CPU */
+    if (TF_WINP[0] != 0 || TF_WINP[1] != 0 || *(volatile const u8 *)0x2FC6ECu) return;   /* (0x2FC6EC = CAM_MIRROR) */
     se_srcmask = 15u;
 #ifdef TELEM
     if (seam_drop & 255u) {                                           /* the forced-drop canary (see seam_drop) */
@@ -2186,7 +2188,11 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
         if (((zh[4] >> 24) + 1u) * 64u != pitch || zw < rw || zhh < rh) { SE_ST(SM_SKDEPTH); return; }
         f.z = z;
     }
-    if (se_snapf != occ_frame_no + 1u || ((SE_SRC & 1u) && !occ_valid)) { SE_ST(SM_SKNOSNAP); return; }   /* the culler's walk of this window ran */
+    if (se_snapf != occ_frame_no + 1u) { SE_ST(SM_SKNOSNAP); return; }   /* this frame's window snapshot (occ_restore_win) */
+    if ((SE_SRC & 1u) && !occ_valid) {                                /* the BSP source needs the culler's walk of this window (occ_valid); a BSP-less shot has none: */
+        se_srcmask &= ~1u;                                            /* this frame without it (the model sources need no walk; seam_frame_begin sets the mask again next window, #305) */
+        if (!SE_SRC) { SE_ST(SM_SKNOSNAP); return; }
+    }
     if (!gsurf_view(&se_sc, (const struct gsurf *)rt, GS_TEXTURE, GS_LIN_A8R8G8B8, W, H, pitch)) { SE_ST(SM_SKBIND); return; }
     /* Halo's rows: the far frustum corners must land on the NDC corners at depth 1 (catches zero / stale / depth-hack rows) */
     memcpy(f.R, se_rows, sizeof f.R); memcpy(f.cam, se_cam, 12);
@@ -2290,7 +2296,7 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
     if (!s->cpl) se_swstep(s, &f);
 rigid_only:
     if ((SE_SRC & 14u) || sem_w.on) RK(RK_WRITE, sem_wstep());
-    if (!(SE_SRC & 15u) || (!s->ne && (!(SE_SRC & 14u) || !sem_frame || !sem_frame->n))) { SE_ST(SM_SKEMPTY); return; }
+    if (!(SE_SRC & 15u) || (!((SE_SRC & 1u) ? s->ne : 0u) && (!(SE_SRC & 14u) || !sem_frame || !sem_frame->n))) { SE_ST(SM_SKEMPTY); return; }
     /* ---- GPU ------------------------------------------------------------------------------------------------------------------ */
     if (SE_COUNT) { DEV_SCOPE(); seam_st[SM_LW] = GC_RS[0x88]; seam_st[SM_EAA] = GC_RS[0x83]; }
     se_cring();                                                       /* the clip ring's slice for this frame */

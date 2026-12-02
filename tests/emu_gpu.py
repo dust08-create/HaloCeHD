@@ -2487,6 +2487,21 @@ if 'OCC_seam_post' in S:
     mu.mem_write(SMS('g_vsm_win'), bytes(128))
     g_ = se_frame()
     check('zero rows (no window begin yet): nothing pushed, SKMAT counted', g_['p1'] == g_['p0'] and g_['st']('SKMAT') == 1)
+    # #305: the snapshot is the window hook's (tests/emu_seamsnap.py: taken with or without a BSP walk); seam_post's two refusals stay
+    g_ = se_frame(extra=lambda: w(SMS('occ_valid'), 0))
+    check('305 a BSP-less window (snapshot taken, no culler walk: occ_valid 0) with the BSP source on and the model sources: past the snapshot test (no SKNOSNAP; the BSP source dropped for the frame, the next gate, SKMAT on the zero rows, refuses)',
+          g_['p1'] == g_['p0'] and g_['st']('SKNOSNAP') == 0 and g_['st']('SKMAT') == 1)
+    if TEL:
+        src305 = r(SMS('seam_src'))                    # (pk sets it for good: put it back)
+        g_ = se_frame(extra=lambda: w(SMS('occ_valid'), 0), src=1)
+        check('305 the same window with the BSP source alone (nothing left without the walk): SKNOSNAP, nothing pushed', g_['p1'] == g_['p0'] and g_['st']('SKNOSNAP') == 1)
+        g_ = se_frame(extra=lambda: w(SMS('occ_valid'), 0), src=2)
+        check('305 the same window with only a model source: past the snapshot test (no SKNOSNAP; SKMAT on the zero rows refuses)', g_['st']('SKNOSNAP') == 0 and g_['st']('SKMAT') == 1)
+        w(SMS('seam_src'), src305)
+    se_frame()
+    g_ = se_frame(begin=False)
+    check('305 a stale snapshot (the last frame\'s, no window begin this frame): SKNOSNAP, nothing pushed', g_['p1'] == g_['p0'] and g_['st']('SKNOSNAP') == 1)
+    w(SMS('occ_valid'), 1)
     ROWS[0] = cam_rows(*CAM0)
     g1 = se_frame()
     Hc = struct.unpack('<i', mem(SETA + 4 * SO['H'], 4))[0]
@@ -9858,6 +9873,12 @@ if 'OCC_seam_post' in S:
     check('every C write into the ring inside a MakeSpace reservation (%d runs), reservations <= 0x200 dwords; the program created once' % len(se_log), not badr and r(SMS('se_hr')), badr[:3])
     check('report slots: spans in the AA1 block, probe 0xC00..0xFE7, sweep 0xFE8..0xFEE, the fence 0xFEF (never 0x000..0x3FF, never >= 0x1000)',
           all((0x640 <= s_ < 0x670) or (0xC00 <= s_ < 0xFF0) for g in se_log for s_ in g['slots']))
+    if TEL:  # (here, after the slot checks over se_log: this frame is one more run)                                           # #305: the set built above is the LAST BSP's (ne > 0); a BSP-less frame (occ_valid 0: the BSP source dropped) with no model records has nothing to draw
+        src305 = r(SMS('seam_src')); pk(src=15)
+        g_ = se_frame(extra=lambda: w(SMS('occ_valid'), 0))
+        check('305 BSP-less frame, BSP source dropped, leftover BSP edges (ne %d), no model records: SKEMPTY, nothing pushed (no GPU state setup)' % sf('ne'),
+              sf('ne') > 0 and g_['st']('SKEMPTY') == 1 and g_['p1'] == g_['p0'], (sf('ne'), g_['st']('SKEMPTY'), g_['p1'] - g_['p0']))
+        w(SMS('seam_src'), src305); w(SMS('occ_valid'), 1)
     for h_ in shk + SKHOOKS: mu.hook_del(h_)
     XSTUB[KALLOC], XSTUB[KFREE] = xk_seam
     setup_surfaces = _se_setup0; mod_pass = _se_mod0; se_off()

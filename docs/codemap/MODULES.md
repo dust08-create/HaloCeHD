@@ -2489,7 +2489,7 @@ occ.c - CPU occlusion buffer (MEASUREMENT prototype).
 
 - Exports / asm entry labels (source candidates): `memcpy`, `memset`, `occ_frame`, `occ_ov_syms`, `occ_publish`
 - Exported data (source candidates): `cbsp_sse`, `front`, `occ_frame_no`, `occ_last`, `occ_st`, `occ_valid`, `occ_vcount`, `occ_win_id`, `occ_zb`, `ocs`, `ocs_ph`
-- Calls modules: `src/dev/cv0.c`, `src/dev/gocc.c`, `src/dev/occ_hyb.c`, `src/dev/t0d.c`, `src/hal/fmath.h`, `src/occ_draw.c`, `src/occ_raster.c`, `src/seam.c`
+- Calls modules: `src/dev/cv0.c`, `src/dev/gocc.c`, `src/dev/occ_hyb.c`, `src/dev/t0d.c`, `src/hal/fmath.h`, `src/occ_draw.c`, `src/occ_raster.c`
 - Called by modules: `src/asm/45_occ_glue.asm`, `src/dev/burst.c`, `src/dev/fr.c`, `src/dev/occ_hyb.c`, `src/gpu_arena.c`, `src/gpu_ctx.c`, `src/gpu_surf.c`, `src/occ_cull.c`, `src/occ_draw.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_raster.c`, `src/occ_scenery.c`, `src/occ_tests.c`, `src/seam.c`, `src/seam_hyb.c`, `src/seam_model.c`, `src/seam_model_cache.c`, `src/seam_skin.c`
 - Reads (candidate): `cF`, `cP`, `cR`, `cU`, `fc_w`, `front`, `i`, `occ_bf_skip`, `occ_frame_no`, `occ_mism`, `occ_pdbg_n`, `occ_st`, `occ_tiny_skip`, `occ_win_id`, `occ_wneg`, `occ_wpos`, `occ_zb`, `sxk`, `syk`, `tx0`, `ty1`, `v`, `zb_clr`, `zx0`, `zx1`
 - Writes (candidate, includes pointer arguments): `cF`, `cP`, `cR`, `cU`, `front`, `hiz_ok`, `hy_primary`, `hyb_used`, `i`, `occ_bf_skip`, `occ_frame_no`, `occ_last`, `occ_mism0`, `occ_pdbg_n`, `occ_rec_n`, `occ_st`, `occ_tiny_skip`, `occ_valid`, `occ_win_id`, `occ_wneg`, `occ_wpos`, `sxk`, `syk`, `tx0`, `ty1`, `v`, `zb_clr`, `zx0`, `zx1`
@@ -2545,7 +2545,6 @@ flowchart LR
   n18["src/occ_tests.c"]
   n18 --> n0
   n19["src/seam.c"]
-  n0 --> n19
   n19 --> n0
   n20["src/seam_hyb.c"]
   n20 --> n0
@@ -2562,7 +2561,7 @@ occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exa
 
 - Exports / asm entry labels (source candidates): `occ_bsp_range`, `occ_cull_ranges`, `occ_restore`, `occ_restore_win`
 - Exported data (source candidates): `occ_early`, `occ_log`, `occ_log_cap`, `occ_log_n`, `occ_restore_drop`, `occ_tri_exact`
-- Calls modules: `src/dev/occ_hyb.c`, `src/fctx.c`, `src/hal/fmath.h`, `src/helpers.h`, `src/occ.c`, `src/occ_draw.c`, `src/occ_level.c`, `src/occ_raster.c`
+- Calls modules: `src/dev/occ_hyb.c`, `src/fctx.c`, `src/hal/fmath.h`, `src/helpers.h`, `src/occ.c`, `src/occ_draw.c`, `src/occ_level.c`, `src/occ_raster.c`, `src/seam.c`
 - Called by modules: `src/asm/45_occ_glue.asm`, `src/occ_level.c`
 - Reads (candidate): `h`, `hiz`, `hiz_ok`, `hizx`, `i`, `k`, `log_ib`, `nrng`, `occ_chk_i`, `occ_early`, `occ_log`, `occ_log_cap`, `occ_log_n`, `occ_mism`, `occ_mism0`, `occ_rec_on`, `occ_restore_drop`, `occ_st`, `occ_tri_exact`, `occ_valid`, `occ_vcount`, `occ_zb`, `ocs`, `rng`, `vc_cur`
 - Writes (candidate, includes pointer arguments): `d_osk`, `h`, `hiz`, `hiz_ok`, `i`, `k`, `log_ib`, `nrng`, `occ_chk_i`, `occ_early`, `occ_log`, `occ_log_n`, `occ_mism`, `occ_rec_on`, `occ_restore_drop`, `occ_rng_alpha`, `occ_st`, `occ_tri_exact`, `ocs`, `ocs_ph`, `rng`, `rtype`, `t0d_ra`, `vc_cur`
@@ -2596,6 +2595,8 @@ flowchart LR
   n8 --> n0
   n9["src/occ_raster.c"]
   n0 --> n9
+  n10["src/seam.c"]
+  n0 --> n10
 ```
 
 ## src/occ_draw.c
@@ -2938,7 +2939,7 @@ seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric
 - Exports / asm entry labels (source candidates): `seam_bsp_loaded`, `seam_frame`, `seam_frame_begin`, `seam_post`
 - Exported data (source candidates): `g_seam_force`, `g_seam_menu`, `g_seam_on`, `se_vis`, `seam_arkb`, `seam_bst`, `seam_bud`, `seam_bus`, `seam_cap`, `seam_cmd`, `seam_cpu`, `seam_cpu_n`, `seam_cpu_us`, `seam_culler`, `seam_dbg`, `seam_drop`, `seam_dropc`, `seam_fcn`, `seam_fcr`, `seam_flags`, `seam_fv`, `seam_gpu_n`, `seam_gpu_us`, `seam_k3`, `seam_k3th`, `seam_kb`, `seam_ko`, `seam_kov`, `seam_lmin`, `seam_loda`, `seam_lodb`, `seam_lodcv`, `seam_lodd`, `seam_lodl`, `seam_mbat`, `seam_mbud`, `seam_nopf`, `seam_np`, `seam_part`, `seam_pkb`, `seam_pmc`, `seam_pmc1`, `seam_pre`, `seam_px`, `seam_py`, `seam_res`, `seam_reuse`, `seam_runs`, `seam_sbb`, `seam_sbd` (+22; see source)
 - Calls modules: `src/dev/telem.c`, `src/fsx.c`, `src/gpu_ctx.c`, `src/gpu_own.c`, `src/gpu_push.c`, `src/gpu_rs.c`, `src/gpu_span.c`, `src/gpu_surf.c`, `src/hal/fmath.h`, `src/helpers.h`, `src/occ.c`, `src/seam_ctr.c`, `src/seam_ls.c`, `src/seam_model.c`, `src/seam_model_cache.c`, `src/seam_p2.c`
-- Called by modules: `src/asm/45_occ_glue.asm`, `src/dev/fr.c`, `src/dev/telem.c`, `src/occ.c`, `src/seam_ctr.c`, `src/seam_hyb.c`, `src/seam_model.c`, `src/seam_model_cache.c`, `src/seam_p2.c`, `src/seam_pf.c`, `src/seam_skin.c`
+- Called by modules: `src/asm/45_occ_glue.asm`, `src/dev/fr.c`, `src/dev/telem.c`, `src/occ_cull.c`, `src/seam_ctr.c`, `src/seam_hyb.c`, `src/seam_model.c`, `src/seam_model_cache.c`, `src/seam_p2.c`, `src/seam_pf.c`, `src/seam_skin.c`
 - Reads (candidate): `ar`, `at`, `atf`, `best`, `burst_hook`, `burst_span`, `cull_time`, `cv0_on`, `front`, `fx_corrupt`, `fx_pb`, `fz_n`, `fz_state`, `fz_tab`, `g_seam_on`, `g_vsm_win`, `gov_tsc_us`, `gpass_on`, `gs_set`, `gspan_us`, `gspan_valid`, `gsurf_perm_bytes`, `h`, `i`, `k`, `miss`, `nrng`, `occ_frame_no`, `occ_log`, `occ_log_n`, `occ_rng_alpha`, `occ_valid`, `occ_zb`, `ok`, `on`, `pbc_mapgen`, `push_err`, `rng`, `sb_b`, `sb_bcl`, `sb_bgen`, `sb_bpen`, `sc`, `sc_spm`, `se_abud`, `se_aleak`, `se_bootnc`, `se_bown`, `se_bs`, `se_bx`, `se_cam`, `se_cand`, `se_cbk`, `se_cbn`, `se_cbp`, `se_ccn`, `se_cfa`, `se_cfe`, `se_chead`, `se_cl` (+141; see source)
 - Writes (candidate, includes pointer arguments): `ar`, `at`, `atf`, `best`, `cull_time`, `cv0_on`, `fx_corrupt`, `fx_pb`, `fz_state`, `fz_tab`, `g_vsm_win`, `gov_tsc_us`, `gpass_on`, `gspan_us`, `gspan_valid`, `gsurf_perm_bytes`, `h`, `i`, `k`, `miss`, `occ_frame_no`, `occ_log`, `occ_log_n`, `occ_rng_alpha`, `occ_zb`, `ok`, `on`, `rng`, `sb_b`, `sc`, `se_abud`, `se_aleak`, `se_bootnc`, `se_bown`, `se_bs`, `se_bx`, `se_cam`, `se_cand`, `se_cbk`, `se_cbn`, `se_cbp`, `se_ccn`, `se_cfa`, `se_cfe`, `se_chead`, `se_cl`, `se_cnt`, `se_cnt2`, `se_cok`, `se_crb`, `se_crbad`, `se_csl`, `se_cur`, `se_cvbh`, `se_dc2`, `se_decl_r`, `se_dirty`, `se_fdrawn`, `se_fen`, `se_fene` (+119; see source)
 - Address references (indirect access unknown): none observed
@@ -2978,27 +2979,28 @@ flowchart LR
   n0 --> n12
   n13["src/occ.c"]
   n0 --> n13
-  n13 --> n0
-  n14["src/seam_ctr.c"]
-  n0 --> n14
+  n14["src/occ_cull.c"]
   n14 --> n0
-  n15["src/seam_hyb.c"]
+  n15["src/seam_ctr.c"]
+  n0 --> n15
   n15 --> n0
-  n16["src/seam_ls.c"]
-  n0 --> n16
-  n17["src/seam_model.c"]
+  n16["src/seam_hyb.c"]
+  n16 --> n0
+  n17["src/seam_ls.c"]
   n0 --> n17
-  n17 --> n0
-  n18["src/seam_model_cache.c"]
+  n18["src/seam_model.c"]
   n0 --> n18
   n18 --> n0
-  n19["src/seam_p2.c"]
+  n19["src/seam_model_cache.c"]
   n0 --> n19
   n19 --> n0
-  n20["src/seam_pf.c"]
+  n20["src/seam_p2.c"]
+  n0 --> n20
   n20 --> n0
-  n21["src/seam_skin.c"]
+  n21["src/seam_pf.c"]
   n21 --> n0
+  n22["src/seam_skin.c"]
+  n22 --> n0
 ```
 
 ## src/seam_ctr.c

@@ -68,7 +68,7 @@ flowchart LR
 ```
 
 - `seam_bsp_stub` — `src/asm/45_occ_glue.asm:390`; phases: none observed; regions: none observed
-- `seam_post` — `src/seam.c:2143`; phases: none observed; regions: `GOR_SCPOST`, `GOR_SEAM`
+- `seam_post` — `src/seam.c:2145`; phases: none observed; regions: `GOR_SCPOST`, `GOR_SEAM`
 ## culler
 
 ```mermaid
