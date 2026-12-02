@@ -8,9 +8,9 @@
  * input; 2 as 1 with J' = J - g/4 applied to the vertical velocity of the launch tick (flag +0x424 bit 0 rises and vz > 0.02; bit 0 means AIRBORNE, not jump pending, so a ramp, stair-step or elevator launch can fire it too: one -0.00089 per launch, #276 measures that): per-tick Euler rises
  * J/2 less than the arc, half steps J/4 less, so the split rose J/4 higher (apex +2.6 %, #264). The first try, J' on the ctx +0x38 offset in A, had no
  * effect on hardware (12-02, #268 a: mode 2 = mode 1 to 5 digits): that offset is not what carries the jump. psub_nj / psub_jv count and show it; psub_nc counts compensations. 3 (#280) the stock whole-tick call with only the mode 2 vz correction. Every other biped (AI) is always the stock call.
- * #280: the b30_battle hang of mode 2 (#276, 2 of 2 on t268epta) was in D3D's NV2A DPC (stack: EIP 0x18A7AE in 0x18A7A0 q_d3d_service_pfifo under 0x18A930, irql 2),
- * PFIFO INTR = 0x10 (RUNOUT) that 0x18A7A0 never acknowledges: a GPU-side fault, not a loop in this file (psub touches no GPU state). It did not come back in 4 later
- * runs (t280apta stockj, splitj x2; t268epta splitj): all 390 ticks, 2 corrections each.
+ * #280: the b30_battle hangs (276-d, 276-e, 276-g on t268epta; mode 2; tick 151 = the tick after the scripted jump at tick 150) were in D3D's NV2A DPC (stack of the 276-d record:
+ * EIP 0x18A7AE in 0x18A7A0 q_d3d_service_pfifo under 0x18A930, irql 2) with PFIFO INTR = 0x10 (RUNOUT), which 0x18A7A0 never acknowledges: the DPC livelocks. What raises
+ * RUNOUT is unknown, and mode 2 is not cleared: 3 hangs in the first 3 mode 2 runs, then 0 of 4 later (280-a stockj and splitj, 280-c splitj, 280-d splitj; all 390 ticks).
  * Patches (VA, stock bytes -> new), 12 in all (D-arch-18: addresses only, nothing is assembled):
  *   CALL 0x4B9D0 @0x4CBA4 in 0x4C980  -> psub_call  (stdcall(handle, out[2]), ESI = the object)   psub_call_c times / splits it
  *   CALL 0x49600 @0x4C4AB (only caller) -> psub_phys (stdcall(ctx)): in a half step ctx velocity in (+0x2C..+0x34), control displacement
