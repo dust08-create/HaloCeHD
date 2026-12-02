@@ -9,11 +9,11 @@
  * rewrite since the last render (A3), sems_draw's node-block memo hits (A2: last key / any earlier key of the frame).
  * PC: poke s291_cmd = 1 (allocate the ring, calibrate, patch the 0x7E530 call sites) / 2 (put the bytes back); peek s291_state (0 off, 1 armed, 0xE000000n a site
  * did not match, nothing written, 0xF000000n read-back failed). s291_run = 1 clears and records from the next frame end on, one row of S9_REC words per
- * Present until S9_CAP rows (s291_nf, s291_rs 1 recording / 2 full), s291_run = 0 stops. Row: [0] Present counter, [1] TSC cycles since the previous row,
+ * Present until S9_CAP (256) rows (s291_nf, s291_rs 1 recording / 2 full), s291_run = 0 stops. Row: [0] Present counter, [1] TSC cycles since the previous row,
  * [2..] s291_n[S9_N], then s291_c[S9_N], then s291_x[S9X_N] (helpers.h enums), 4 B each, at *s291_buf. s291_cal / s291_calt = cycles one empty scope adds inside its
  * own interval / in all (256-scope loop at arm). Cost: off, one load + branch per site; on, two rdtsc + two adds per scope.
  * Everything runs on the game thread (telem_net_tick polls it once per Present). */
-#define S9_CAP 512u
+#define S9_CAP 256u
 #define S9_REC (2u + 2u * S9_N + S9X_N)
 
 u32 s291_cmd, s291_run, s291_state, s291_nf, s291_rs, s291_first, s291_cal, s291_calt, s291_narm;

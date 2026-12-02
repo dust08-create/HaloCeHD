@@ -7,7 +7,7 @@ A ptagent / telem build with src/dev/s291.c (#291+).
 
 Per scene (agent/hw_scenes.json, the geaa_accept scenes: b30_battle = b30, battle1 = c40): scene-load, the stock hardware profile (stock_profile.py: slow disk +
 g_slow_pm 1910, put back at the end), the FRAME RATE target 60 (set_fps_sp / set_fps = 1), s291_cmd 1 (buffer, calibration, the 0x7E530 call-site patches), the scripted
-pan played, after --warmup s s291_run 1 -> one row per Present until 512 rows or --max-seconds -> s291_run 0, the rows dumped from s291_buf, s291_cmd 2 (bytes back).
+pan played, after --warmup s s291_run 1 -> one row per Present until 256 rows or --max-seconds -> s291_run 0, the rows dumped from s291_buf, s291_cmd 2 (bytes back).
 Every poke is restored in a finally. Row layout and symbols: src/dev/s291.c. Times are NATIVE TSC cycles in us (raw rdtsc, no slow-down point; nmx_wrap's own region clock is divided by
 g_slow_pm / 1000 when region points burn); the scope overhead (s291_cal cycles per scope, measured at arm) is subtracted in the `net` columns and the stock-CPU estimate is net x g_slow_pm / 1000.
 Output: telemetry/s291/<tag>_<time>/{<scene>.bin, result.json, table.txt}. Exit 0 = every scene measured, 1 = a scene failed, 2 = setup error, 3 = console down."""

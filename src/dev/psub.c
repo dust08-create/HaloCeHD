@@ -248,3 +248,4 @@ static void psub_service(void)
     for (i = 0; i < PS_NP; i++) if (*(volatile u32 *)p[i].va != (want ? p[i].mod : p[i].stock)) { psub_state = 0xF0000000u | (i + 1u); return; }
     psub_state = want; if (want) psub_narm++;
 }
+#include "scall.c"                      /* #286: poke-driven switch_bsp / device position call (sc_cmd), serviced next to psub_cmd in telem_net_tick */

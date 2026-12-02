@@ -63,7 +63,7 @@ flowchart LR
   p0["WB: no static entry found"]
   p1["SKY: seam_frame_begin, sc_bc, sc_bcls, sc_begin"]
   p0 --> p1
-  p2["PRESENT: seam_frame, se_apeak, se_aused, se_budget"]
+  p2["PRESENT: seam_frame, sc_call, sc_service, se_apeak"]
   p1 --> p2
 ```
 
