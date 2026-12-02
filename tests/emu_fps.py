@@ -70,7 +70,7 @@ class Emu:
 
 E = Emu(sys.argv[1], sys.argv[2]); S = E.S
 E.call(S['apply_static_patches'])
-E.virt_tsc(['vsync_apply', 'vbl_hook', 'thr_wrap'])
+E.virt_tsc(['vsync_apply', 'vbl_hook'])
 print('static mismatches', E.r32(S['static_patch_mismatches']))
 fails = []
 def check(name, ok, info=''):
@@ -108,88 +108,68 @@ def frame(vs, late, beam_us=None, fps=1, h=720):
     assert (aa == 0x300) == imm, 'AA flip arg out of step'
     return imm, E.r32(S['g_tear_cnt']) - n0
 
-print('== gov2 flip mode (VSYNC OFF 0 / ON 1 / SOFT 2 / ADAPTIVE 3)')
-E.w8(S['g_unc_frame'], 0)
-check('OFF -> immediate', frame(0, False)[0])
-check('ON on time -> vblank', not frame(1, False)[0])
-check('ON late -> vblank', not frame(1, True)[0])
-check('ON late, beam at 1 ms -> vblank (no tear)', frame(1, True, 1000) == (False, 0))
-check('SOFT late, beam at 1 ms -> immediate (+1 tear)', frame(2, True, 1000) == (True, 1))
-check('SOFT late, beam at 3 ms -> vblank', frame(2, True, 3000) == (False, 0))
-check('SOFT on time, beam at 1 ms -> vblank', frame(2, False, 1000) == (False, 0))
-check('ADAPTIVE on time -> vblank', not frame(3, False)[0])
-check('ADAPTIVE late -> immediate (+1 tear)', frame(3, True) == (True, 1))
-check('1080I: OFF -> vblank (forced)', not frame(0, False, h=1080)[0])
-check('1080I: ADAPTIVE late -> vblank (forced)', not frame(3, True, h=1080)[0])
-check('1080I: SOFT late beam 1 ms -> vblank (forced)', not frame(2, True, 1000, h=1080)[0])
+print('== gov2 flip mode (VSYNC ON 0 / SOFT 1 / ADAPTIVE 2; no OFF, D-arch-77)')
+check('ON on time -> vblank', not frame(0, False)[0])
+check('ON late -> vblank', not frame(0, True)[0])
+check('ON late, beam at 1 ms -> vblank (no tear)', frame(0, True, 1000) == (False, 0))
+check('SOFT late, beam at 1 ms -> immediate (+1 tear)', frame(1, True, 1000) == (True, 1))
+check('SOFT late, beam at 3 ms -> vblank', frame(1, True, 3000) == (False, 0))
+check('SOFT on time, beam at 1 ms -> vblank', frame(1, False, 1000) == (False, 0))
+check('ADAPTIVE on time -> vblank', not frame(2, False)[0])
+check('ADAPTIVE late -> immediate (+1 tear)', frame(2, True) == (True, 1))
+check('a stored value past the list (3, 255) plays as ON', not frame(3, True)[0] and not frame(255, True)[0])
+check('1080I: ON -> vblank', not frame(0, False, h=1080)[0])
+check('1080I: ADAPTIVE late -> vblank (forced)', not frame(2, True, h=1080)[0])
+check('1080I: SOFT late beam 1 ms -> vblank (forced)', not frame(1, True, 1000, h=1080)[0])
 E.w32(S['g_cur_physH'], 720)
 
 print('== BUG-034: loading screen / Bink movie frames always v-synced')
 E.w8(S['g_loading_seen'], 1)
-check('loading: OFF -> vblank', not frame(0, False)[0])
-check('loading: ADAPTIVE late -> vblank, no tear', frame(3, True) == (False, 0))
-check('loading: SOFT late beam 1 ms -> vblank, no tear', frame(2, True, 1000) == (False, 0))
-frame(0, False, fps=1); check('loading: OFF not uncapped (rate 60)', E.r16(RATE) == 60 and E.r8(S['g_unc_frame']) == 0, E.r16(RATE))
+check('loading: ON -> vblank', not frame(0, False)[0])
+check('loading: ADAPTIVE late -> vblank, no tear', frame(2, True) == (False, 0))
+check('loading: SOFT late beam 1 ms -> vblank, no tear', frame(1, True, 1000) == (False, 0))
+frame(0, False, fps=1); check('loading: rate 60', E.r16(RATE) == 60, E.r16(RATE))
 E.w8(S['g_loading_seen'], 0)
 E.w8(0x2E3190, 1); E.w32(0x2E3198, 0x123450)
-check('Bink: OFF -> vblank', not frame(0, False)[0])
-check('Bink: ADAPTIVE late -> vblank, no tear', frame(3, True) == (False, 0))
+check('Bink: ON -> vblank', not frame(0, False)[0])
+check('Bink: ADAPTIVE late -> vblank, no tear', frame(2, True) == (False, 0))
 E.w32(0x2E3198, 0)
-check('Bink flag without a handle: OFF -> immediate (game frame)', frame(0, False)[0])
+check('Bink flag without a handle: ADAPTIVE late -> immediate (game frame)', frame(2, True) == (True, 1))
 E.w8(0x2E3190, 0)
-check('no flags: OFF -> immediate again (no regression)', frame(0, False)[0])
-E.w8(S['g_unc_frame'], 0)   # (the OFF frame above left an uncapped frame: never 'late')
-check('no flags: ADAPTIVE late -> immediate (+1 tear)', frame(3, True) == (True, 1))
-E.w8(S['g_unc_frame'], 0)
+check('no flags: ADAPTIVE late -> immediate (+1 tear)', frame(2, True) == (True, 1))
 
-print('== rate word (Halo throttle for the next frame)')
-frame(1, False, fps=0); check('30 FPS -> 0 (2 vblanks)', E.r16(RATE) == 0, E.r16(RATE))
-frame(1, False, fps=1); check('60 FPS -> 60', E.r16(RATE) == 60, E.r16(RATE))
-frame(3, False, fps=1); check('60 + ADAPTIVE -> 60, capped', E.r16(RATE) == 60 and E.r8(S['g_unc_frame']) == 0)
-frame(2, False, fps=0); check('30 + SOFT -> 0, capped', E.r16(RATE) == 0 and E.r8(S['g_unc_frame']) == 0)
-frame(0, False, fps=1); check('VSYNC OFF (60) -> -1, uncapped frame', E.r16(RATE) == 0xFFFF and E.r8(S['g_unc_frame']) == 1)
-frame(0, False, fps=0); check('VSYNC OFF (30) -> -1, uncapped frame', E.r16(RATE) == 0xFFFF and E.r8(S['g_unc_frame']) == 1)
-frame(0, False, fps=1, h=1080); check('VSYNC OFF at 1080I (vsync forced) -> 60, capped', E.r16(RATE) == 60 and E.r8(S['g_unc_frame']) == 0)
+print('== rate word (Halo throttle for the next frame): always the 30 / 60 target, never -1 (no uncapped mode)')
+frame(0, False, fps=0); check('30 FPS -> 0 (2 vblanks)', E.r16(RATE) == 0, E.r16(RATE))
+frame(0, False, fps=1); check('60 FPS -> 60', E.r16(RATE) == 60, E.r16(RATE))
+frame(2, False, fps=1); check('60 + ADAPTIVE -> 60', E.r16(RATE) == 60)
+frame(1, False, fps=0); check('30 + SOFT -> 0', E.r16(RATE) == 0)
+frame(0, False, fps=1, h=1080); check('1080I -> 60', E.r16(RATE) == 60)
 E.w32(S['g_res_cur'], 6)
-frame(0, False, fps=1); check('VSYNC OFF in dynamic resolution -> 60', E.r16(RATE) == 60)
+frame(0, False, fps=1); check('dynamic resolution -> 60', E.r16(RATE) == 60)
 E.w32(S['g_res_cur'], 3)
+check('the uncapped code is gone: no thr_wrap / g_unc_frame / s_st_unc symbol',
+      not any(k in S for k in ('thr_wrap', 'g_unc_frame', 's_st_unc', 'st_tag_unc')))
+check('CALL @0xBD801 is Halo\'s own dt (0xBB5D0, not patched)', 0xBD806 + struct.unpack('<i', E.mu.mem_read(0xBD802, 4))[0] == 0xBB5D0)
 
 check('154: AA/copy Present retains both front-rotation / queue patches',
       bytes(E.mu.mem_read(0x1853C3, 2)) == b'\x90\x90' and E.r8(0x185461) == 0xEB)
 print('== task 154: every vsync mode keeps its flip policy without a cadence lock')
-for vs in range(4):
+for vs in range(3):
     for fps in (0, 1):
-        for beam, expected in ((1000, vs in (0, 2, 3)), (8000, vs in (0, 3))):
+        for beam, expected in ((1000, vs in (1, 2)), (8000, vs == 2)):
             # More than the old 16-frame history / 90-frame lock. Alternate late
             # and on-time frames after the late streak to verify no recovery wait.
             flips = []
             rates = []
             for i in range(128):
                 late = i < 100 or bool(i & 1)
-                E.w8(S['g_unc_frame'], 0)  # entering with a previously throttled frame
                 imm, tears = frame(vs, late, beam, fps)
-                flips.append(imm == (expected if late else vs == 0) and tears == int(late and vs != 0 and expected))
-                rates.append(E.r16(RATE) == (0xffff if vs == 0 else 60 if fps else 0))
+                flips.append(imm == (expected if late else False) and tears == int(late and expected))
+                rates.append(E.r16(RATE) == (60 if fps else 0))
                 # No EMA spin; SOFT's beam check is the only release clock read.
                 assert E.T - (vt + beam * US) < 1000, 'unexpected Present-side wait'
             check('mode %d, target %d, beam %d: 128 frames, fixed rate and original flip policy' % (vs, 60 if fps else 30, beam),
                   all(flips) and all(rates))
 check('cadence state and spin code removed', not any(k.startswith(('g_pace_', 'pace_dev_', 'g_pb_', 'g_unc_ema', 'g_unc_dev')) or k == 'pace_step' for k in S))
-
-# thr_wrap: dt override
-E.stubs[0xBB5D0] = None
-def thr(dt_us, fixed=0, mode=0, b38=0, unc=1):
-    E.w8(S['g_unc_frame'], unc); E.w32(0x2E3688, fixed); E.mu.mem_write(0x2E3684, struct.pack('<H', mode)); E.w8(0x2E3A38, b38)
-    E.mu.mem_write(0x2E3680, struct.pack('<f', -1.0))
-    E.T = E.r32(S['g_thr_tsc']) + dt_us * US
-    E.call(S['thr_wrap']); return E.rf(0x2E3680)
-check('CALL @0xBD801 -> thr_wrap', 0xBD806 + struct.unpack('<i', E.mu.mem_read(0xBD802, 4))[0] == S['thr_wrap'])
-thr(1000)
-v = thr(7000); check('uncapped dt 7 ms', abs(v - 0.007) < 1e-5, v)
-v = thr(200000); check('uncapped dt 200 ms -> clamp 1/15', abs(v - 1 / 15) < 1e-4, v)
-v = thr(200000, b38=1); check('uncapped dt 200 ms, 0x2E3A38 -> clamp 1/30', abs(v - 1 / 30) < 1e-4, v)
-v = thr(200000, mode=1); check('uncapped dt 200 ms, 0x2E3684 != 0 -> 0.2', abs(v - 0.2) < 1e-4, v)
-v = thr(7000, fixed=1); check('fixed-dt mode (0x2E3688): untouched', v == -1.0, v)
-v = thr(7000, unc=0); check('capped frame: Halo dt untouched', v == -1.0, v)
 
 print('\n%s' % ('ALL OK' if not fails else 'FAILED: %s' % fails))

@@ -282,7 +282,6 @@ static_patch_table:
     PATCH_D32 0x078655, 0x07A2F0 - (0x078654 + 5), o2_bsp1 - (0x078654 + 5)  ; BSP1 (range check)
     PATCH_D32 0x05B6F7, 0x05B190 - (0x05B6F6 + 5), obj_wrap - (0x05B6F6 + 5)  ; object draw: occlusion cull
     PATCH_D32 0x0BD984, 0x0BB060 - (0x0BD983 + 5), lim_wrap - (0x0BD983 + 5)  ; frame limiter
-    PATCH_D32 0x0BD802, 0x0BB5D0 - (0x0BD801 + 5), thr_wrap - (0x0BD801 + 5)  ; UNCAPPED dt
     PATCH_D32 0x0FAB12, 0x109760 - (0x0FAB11 + 5), ip_tick_wrap - (0x0FAB11 + 5)  ; INTERPOLATION: snapshot before each tick
     ; FRAME-TIME ATTRIBUTION (src/fa.c): coarse buckets in every flavour (TICK = ip_tick_wrap's tail, SEAM = gm_post's call)
     PATCH_D32 0x109794, 0x14A162 - (0x109793 + 5), OCC_fa_s_ai - (0x109793 + 5)     ; AI: ai_update

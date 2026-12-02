@@ -334,3 +334,15 @@ print('   first focus: shown == played for every stored value x mode')
 menu, rinst, sps, hb = aa_page(3, 0); w32(menu + 0x38, rinst[1]); mu.mem_write(sps[1] + 0x3C, struct.pack('<H', I2P[8])); call(SYM['gdi2_dispatch'], ecx=menu)
 assert r16(sps[1] + 0x3C) == I2P[8]
 print("   OK: every valid entry reachable in both directions (display order, wrap), invalid ones skipped, 10 entries listed (task 078: SEAM ADAPTIVE removed)")
+
+# #288 / D-arch-77: no uncapped mode, so V-sync OFF is not in the list. The stored value is the list position: 0 ON / 1 SOFT / 2 ADAPTIVE.
+# (an old ini's `vsync_* = 0 / 1 / 2 / 3` is rewritten to `vsyn3_* = 0 / 0 / 1 / 2` by fsx.c fx_ini_clean: tests/host/test_ini_vsync.py)
+print('\n== #288: VSYNC list = ON / SOFT / ADAPTIVE (no OFF)')
+NV = r32(SYM['list_vsync'])
+vs_names = [u16s(r32(SYM['list_vsync'] + 4 + 4 * q)) for q in range(NV)]
+assert NV == 3 and vs_names == ['ON', 'SOFT', 'ADAPTIVE'], (NV, vs_names)
+assert [r32(SYM['help_vsync'] + 4 * q) for q in range(3)] == [SYM['h_vs1'], SYM['h_vs3'], SYM['h_vs2']] and 'h_vs0' not in SYM
+assert all(mu.mem_read(SYM[k], 1)[0] == 0 for k in ('set_vsync_menu', 'set_vsync_sp', 'set_vsync_mp', 'set_vsync')), 'every VSYNC row defaults to ON (position 0)'
+def cstr(a): return bytes(mu.mem_read(a, 16)).split(b'\0')[0].decode()
+assert [cstr(SYM[k]) for k in ('k_vsync_menu', 'k_vsync_sp', 'k_vsync_mp')] == ['vsyn3_menu', 'vsyn3_sp', 'vsyn3_mp']
+print('   OK: 3 entries ON / SOFT / ADAPTIVE, help in step, defaults ON, keys vsyn3_*')

@@ -47,14 +47,8 @@ mem_query:
 .x: popad
     ret
 
-; FPS line tags (split, docs/modules/dev.md). Tier 1+: ' UNCAPPED' (VSYNC OFF) and
-; ' TEARS n' (late frames flipped at once, per s). Tier 3, last line: the debug tags.
-st_tag_unc:
-    cmp     byte [g_unc_frame], 0
-    je      .x
-    mov     esi, s_st_unc
-    call    put_str_w
-.x: ret
+; FPS line tags (split, docs/modules/dev.md). Tier 1+: ' TEARS n' (late frames flipped at once, per s).
+; Tier 3, last line: the debug tags.
 st_tag_tears:
     mov     eax, [st_tears]
     test    eax, eax
@@ -192,8 +186,8 @@ st_tags_dbg:
     ret
 
 ; stats_build -> st_text (utf16). Layout per tier (docs/modules/dev.md); lines are NUL separated, an empty line ends the list:
-;   1 FPS    FPS 29.9 UNCAPPED TEARS n   (BACK+DOWN: STATS)
-;   2 LIGHT  FPS 29.9 UNCAPPED TEARS n
+;   1 FPS    FPS 29.9 TEARS n   (BACK+DOWN: STATS)
+;   2 LIGHT  FPS 29.9 TEARS n
 ;            720x720  MSAA 2X  FREE 20.5/128MB  DYN 504/720 C 12   (BACK+DOWN: STATS)
 ;            CPU 36% OF FRAME  GPU EST 78%  WAIT GPU 6.6 LIMIT 14.9 MS            (stats_load_line)
 ;   3 FULL   the LIGHT lines (L3 + VSYNC / FLARE / FRAME), then stats_gpu_lines, stats_opts_line, st_tags_dbg
@@ -213,7 +207,6 @@ stats_build:
     stosw
     mov     eax, edx
     call    put_dec_w
-    call    st_tag_unc
     cmp     byte [set_stats], 1               ; FPS only
     jne     .t2
     call    st_tag_tears
@@ -1274,7 +1267,6 @@ st_draw_text:   dd 0
 st_draw_bounds: dd 0
 s_font_name:  db 'ui\small_ui', 0
 s_st_fps:     db 'FPS ', 0
-s_st_unc:     db ' UNCAPPED', 0
 s_st_tear:    db ' TEARS ', 0
 s_st_ip:      db '  IPK ', 0
 s_st_lan:     db '  LAN ', 0

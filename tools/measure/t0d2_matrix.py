@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """t0d2_matrix.py --owner O --token T --syms builds/<tag>.syms [--out telemetry/t0d2] [--reps 3] [--scene NAME] [--input SPEC]
-                  [--only SUBSTR] [--vsync-ab] [--list] [--dry-run]
+                  [--only SUBSTR] [--list] [--dry-run]
 Task 015 (gov12 T0d-2), owner decision 3b: the whole run matrix, one `hw.py run -- t0d2_bench.py` call per run (one call has ~118 s of tool time).
   {720p + MSAA 2x, 720p no AA, 540p, 432p (the firefight's)} x {culler on, off} x {slow-down 1.87, off} x --reps (3) = 48 runs, VSYNC ON; the order is by
   resolution block, the repeats of a block interleaved over the four {culler x slow} cells (drift hits every cell alike).
-  --vsync-ab : the VSYNC OFF A/B instead: 720p no AA, culler on, slow 1.87, VSYNC OFF x --reps (the matching VSYNC ON cells are in the matrix).
+  (the old --vsync-ab, the VSYNC OFF A/B, is gone with the OFF mode: D-arch-77)
 Resumable: a run whose JSON (<out>/<config>_r<rep>.json) exists and is as configured is skipped; run it again after a stop and it goes on.
 When the driver ends (done, stopped, Ctrl-C) it restores the console (`t0d2_bench.py --restore OUT`, one more hw.py call) unless --no-restore.
 Stops: console down (hw.py exit 3), two failed calls in a row, a call that cannot start twice. A run that came back NOT AS CONFIGURED
@@ -21,11 +21,9 @@ RESOLUTIONS = ('r720aa2', 'r720', 'r540', 'r432')
 EST_S = 70                                          # per run: scene load ~15 s + settle + window + reads (docs: task file)
 
 
-def plan(reps=3, vsync_ab=False):
+def plan(reps=3):
     """[(config name, rep)] in run order"""
     out = []
-    if vsync_ab:
-        return [('r720_c1_s187_v0', r) for r in range(reps)]
     for res in RESOLUTIONS:
         for r in range(reps):
             for c in (1, 0):
@@ -58,10 +56,10 @@ def hw_runner(hw_path, owner, token, syms, out_dir, scene, input_spec, extra, bu
     return run
 
 
-def drive(runner, out_dir, reps=3, vsync_ab=False, only=None, log=print, clock=time.time, pause=lambda s: time.sleep(s), restore=None):
+def drive(runner, out_dir, reps=3, only=None, log=print, clock=time.time, pause=lambda s: time.sleep(s), restore=None):
     """-> dict(ran, skipped, failed, notmet, stopped (reason or None)); runner(name, rep) -> (rc, hw json, output)"""
     os.makedirs(out_dir, exist_ok=True)
-    pl = [(n, r) for n, r in plan(reps, vsync_ab) if not only or only in run_id(n, r)]
+    pl = [(n, r) for n, r in plan(reps) if not only or only in run_id(n, r)]
     res = dict(ran=[], skipped=[], failed=[], notmet=[], stopped=None, planned=len(pl))
     consec = 0; t0 = clock()
     try:
@@ -111,12 +109,12 @@ def main(argv=None):
     ap.add_argument('--owner'); ap.add_argument('--token'); ap.add_argument('--syms')
     ap.add_argument('--out', default='telemetry/t0d2'); ap.add_argument('--reps', type=int, default=3)
     ap.add_argument('--scene', default='b30_battle'); ap.add_argument('--input', default='none'); ap.add_argument('--no-restore', action='store_true')
-    ap.add_argument('--only'); ap.add_argument('--vsync-ab', action='store_true'); ap.add_argument('--list', action='store_true')
+    ap.add_argument('--only'); ap.add_argument('--list', action='store_true')
     ap.add_argument('--dry-run', action='store_true', help='each call is hw.py --dry-run (Sim console): the commands are checked, nothing is sent')
     ap.add_argument('--bench-arg', action='append', default=[], help='extra t0d2_bench.py argument (repeatable)')
     a = ap.parse_args(argv)
     if a.list:
-        for n, r in plan(a.reps, a.vsync_ab): print(run_id(n, r), 'done' if done(a.out, n, r) else '')
+        for n, r in plan(a.reps): print(run_id(n, r), 'done' if done(a.out, n, r) else '')
         return 0
     if not (a.owner and a.token and a.syms): ap.error('--owner, --token and --syms (or --list)')
     hw_path = os.path.join(os.path.dirname(HERE), 'hw.py')
@@ -126,16 +124,16 @@ def main(argv=None):
         inner = run
         def run(name, rep):                                    # hw.py --dry-run run -- ... : parse-level check of the command line only
             return 0, {}, 'dry-run: ' + ' '.join([name, str(rep)])
-        print('dry-run: %d runs planned, nothing is executed; the first command is:' % len(plan(a.reps, a.vsync_ab)))
+        print('dry-run: %d runs planned, nothing is executed; the first command is:' % len(plan(a.reps)))
         print(' '.join([sys.executable, hw_path, '--owner', a.owner, '--token', '***', '--budget', '160', '--expect', '120', 'run', '--',
-                        os.path.join(HERE, 't0d2_bench.py'), a.syms, plan(a.reps, a.vsync_ab)[0][0], '--rep', '0', '--out', a.out]))
+                        os.path.join(HERE, 't0d2_bench.py'), a.syms, plan(a.reps)[0][0], '--rep', '0', '--out', a.out]))
         return 0
     def restore():
         cmd = [sys.executable, hw_path, '--owner', a.owner, '--token', a.token, '--budget', '100', '--expect', '60', 'run', '--',
                os.path.join(HERE, 't0d2_bench.py'), a.syms, '--restore', a.out]
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=130, creationflags=DS.win_flags())
         return 'restore rc %d: %s' % (p.returncode, (p.stdout.strip().splitlines() or [''])[-1][:200])
-    r = drive(run, a.out, a.reps, a.vsync_ab, a.only, restore=None if a.no_restore else restore)
+    r = drive(run, a.out, a.reps, a.only, restore=None if a.no_restore else restore)
     if r.get('restore'): print(r['restore'])
     print('ran %d, skipped %d, failed %d, not as configured %d, of %d planned, %.0f s%s'
           % (len(r['ran']), len(r['skipped']), len(r['failed']), len(r['notmet']), r['planned'], r['seconds'],

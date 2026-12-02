@@ -195,9 +195,9 @@ g_late_up: dd 0
 ; copied from pp+0x30 by InitFB) on every Present: 0x80000000 IMMEDIATE ->
 ; flip without waiting for vblank (0x300 instead of 0x304 / AA path flips
 ; right after the copy). ON = Halo's own interval (boot pp; 1 if that was
-; IMMEDIATE), OFF = IMMEDIATE.
+; IMMEDIATE); SOFT / ADAPTIVE flip a late frame at once (no V-sync OFF, D-arch-77).
 vsync_apply:
-    ; governor FRAME RATE 30 / 60 (the target), VSYNC OFF (= uncapped) / ON / SOFT / ADAPTIVE,
+    ; governor FRAME RATE 30 / 60 (the target), VSYNC ON / SOFT / ADAPTIVE,
     ; Runs right before D3D Present (all registers / flags kept).
     ;  late frame = the vblank counter already reached Halo's target vblank for
     ;  this frame (0x2E3660; the throttle 0xBB060 waited until target-1), so an
@@ -208,21 +208,21 @@ vsync_apply:
     ;  vblank interrupt, vbl_hook), where the tear is barely visible.
     pushfd
     pushad
-    ; --- effective vsync mode -> BL (0 off, 1 on, 2 soft, 3 adaptive); 1080I always on
+    ; --- effective vsync mode -> BL (0 on, 1 soft, 2 adaptive); 1080I always on
     mov     bl, [set_vsync]
-    cmp     bl, 3
+    cmp     bl, 2
     jbe     .vm
-    mov     bl, 1
+    xor     bl, bl
 .vm:cmp     dword [g_cur_physH], 1080     ; 1080I immediate flips showed the
     jb      .v0                           ; half-rendered buffer every other frame
-    mov     bl, 1                         ; (rapid flashing) -> never tear there
+    xor     bl, bl                        ; (rapid flashing) -> never tear there
     mov     bh, 1
     jmp     .v1
 .v0:xor     bh, bh
 .v1:
     ;  loading-screen and Bink movie frames (attract / intro) are not game frames: always
     ; v-synced whatever VSYNC MENU / SP / MP say, never "late" (they are almost always late against Halo's target
-    ; vblank, so OFF / SOFT / ADAPTIVE tore them), no uncapped limiter.
+    ; vblank, so SOFT / ADAPTIVE tore them).
     cmp     byte [g_loading_seen], 0
     jne     .nogame
     cmp     byte [BINK_PLAYING], 0
@@ -230,34 +230,23 @@ vsync_apply:
     cmp     dword [BINK_HANDLE], 0
     je      .game
 .nogame:
-    mov     bl, 1
+    xor     bl, bl
     xor     esi, esi
     jmp     .nl
 .game:
-    ; --- late? (only frames throttled by Halo: rate word >= 0)
+    ; --- late?
     xor     esi, esi                      ; ESI = late flag
-    cmp     byte [g_unc_frame], 0
-    jne     .nl
     mov     eax, [0x1F8C80]               ; vblank counter (lo)
     sub     eax, [0x2E3660]               ; - target vblank (lo)
     js      .nl
     inc     esi
 .nl:
     ; Fixed user target for Halo's NEXT frame; never predict or lock a cadence.
-    ; VSYNC OFF remains uncapped, except dynamic resolution's own rate control.
-    mov     byte [g_unc_frame], 0
     mov     ax, 60
     cmp     byte [set_fps], 0
     jne     .rate
     xor     eax, eax                      ; stock 30 FPS = 2 refreshes
 .rate:
-    test    bl, bl
-    jnz     .setrate
-    cmp     dword [g_res_cur], DYN_MODE
-    je      .setrate
-    mov     ax, -1
-    mov     byte [g_unc_frame], 1
-.setrate:
     mov     [0x1F8C98], ax
     mov     dword [g_pw_wait], 0          ; limiter/vblank measurement boundary
 %ifdef TELEM
@@ -268,14 +257,12 @@ vsync_apply:
     xor     edi, edi
     test    bh, bh
     jnz     .fm
-    test    bl, bl
-    jz      .imm
     test    esi, esi
     jz      .fm
-    cmp     bl, 3
-    je      .tear                         ; ADAPTIVE: late -> flip now
     cmp     bl, 2
-    jne     .fm
+    je      .tear                         ; ADAPTIVE: late -> flip now
+    cmp     bl, 1
+    jne     .fm                           ; ON
     rdtsc                                 ; SOFT: beam position from the
     sub     eax, [g_vbl_tsc]              ; vblank interrupt time
     mov     ecx, [g_vbl_lim]
@@ -285,7 +272,6 @@ vsync_apply:
     jae     .fm
 .tear:
     inc     dword [g_tear_cnt]
-.imm:
     inc     edi
 .fm:
     mov     eax, 0x80000000
@@ -349,55 +335,12 @@ vbl_hook:
     HOOK_EXIT vbl_hook
     jmp     0x0BB4E5
 
-; Halo's frame throttle / dt 0xBB5D0 (CALL @0xBD801). UNCAPPED (rate word -1):
-; Halo's dt would still count whole vblanks (>= 1/60 per frame -> game too fast
-; above 60 fps), so dt 0x2E3680 = the TSC time since the last frame, with
-; Halo's clamps (<= 1/30 or 1/15 s when 0x2E3684 = 0, else <= 1 s; fixed-dt
-; 0x2E3688 untouched).
-thr_wrap:
-    HOOK_ENTER thr_wrap
-    call    0x0BB5D0
-    pushad
-    rdtsc
-    mov     ecx, eax
-    sub     ecx, [g_thr_tsc]
-    mov     [g_thr_tsc], eax
-    cmp     byte [g_unc_frame], 0
-    je      .x
-    cmp     dword [0x2E3688], 0
-    jne     .x
-    mov     ebx, 1000000                  ; limit (us)
-    cmp     word [0x2E3684], 0
-    jne     .l
-    mov     ebx, 66667
-    cmp     byte [0x2E3A38], 0
-    je      .l
-    mov     ebx, 33333
-.l: mov     eax, [g_tsc_per_us]
-    imul    eax, ebx
-    cmp     ecx, eax
-    jbe     .c
-    mov     ecx, eax
-.c: mov     [thr_d], ecx
-    fild    dword [thr_d]                 ; TSC (< 2^31: <= 1 s)
-    fild    dword [g_tsc_per_us]
-    fmul    dword [f_1e6]
-    fdivp   st1, st0
-    fstp    dword [0x2E3680]
-.x: popad
-    HOOK_EXIT thr_wrap
-    ret
-
 ALIGN 4
 g_pw_wait:    dd 0                        ; limiter / vblank waits (telemetry/dev accounting)
 g_vbl_tsc:    dd 0
 g_vbl_per:    dd 0
 g_vbl_lim:    dd 0
 g_tear_cnt:   dd 0
-g_thr_tsc:    dd 0
-thr_d:        dd 0
-f_1e6:        dd 1000000.0
-g_unc_frame:  db 0
 g_ip_low:     db 1                        ; constant-lag interpolation (always on)
 g_pffix:      db 1                        ; per-frame nodes follow the blended root
 ALIGN 4

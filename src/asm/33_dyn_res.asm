@@ -27,7 +27,7 @@ dyn_request:
 .t: test    cl, cl
     jz      .no
     mov     ebx, DYN_MODE
-    mov     byte [set_vsync], 1           ; frame timing needs vblank pacing (g_req_msaa = the mode's AA, governor )
+    mov     byte [set_vsync], 0           ; frame timing needs vblank pacing (g_req_msaa = the mode's AA, governor )
     mov     eax, 30                       ; governor target = the mode's FRAME RATE (30 / 60)
     cmp     byte [set_fps], 0
     je      .tk
