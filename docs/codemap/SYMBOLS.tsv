@@ -1707,9 +1707,9 @@ ps	py	tests/emu_fr.py	137	-
 check	py	tests/emu_fs.py	25	-
 Boot	py	tests/emu_fs.py	37	-
 prefix_ok	py	tests/emu_fs.py	62	-
-_spy	py	tests/emu_fs.py	407	-
-dmap_boot	py	tests/emu_fs.py	457	-
-crumbs	py	tests/emu_fs.py	477	-
+_spy	py	tests/emu_fs.py	418	-
+dmap_boot	py	tests/emu_fs.py	468	-
+crumbs	py	tests/emu_fs.py	488	-
 check	py	tests/emu_fz.py	27	-
 zcall	py	tests/emu_fz.py	56	-
 zslots	py	tests/emu_fz.py	65	-
