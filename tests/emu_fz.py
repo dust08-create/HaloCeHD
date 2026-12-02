@@ -28,6 +28,10 @@ def check(name, ok, info=''):
     nchecks[0] += 1
     print('  %-96s %s %s' % (name, 'OK' if ok else 'FAIL', info))
     if not ok: fails.append(name)
+for _ext in ('.syms', '.nm'):                                      # (the gate's build cache keeps xbe, map, syms, nm and json beside each image: gate/crates/gate/src/builds.rs OUTPUTS)
+    if not os.path.exists(os.path.splitext(MAP)[0] + _ext):
+        check('the build has its %s file beside the map (%s)' % (_ext, os.path.splitext(MAP)[0] + _ext), False, 'missing')
+        print('FAILED: %s' % fails); sys.exit(1)
 E = Emu(XBE, MAP); S = E.S
 for _l in open(os.path.splitext(MAP)[0] + '.syms'):               # the C module's globals (OCC_<name> equates)
     _m = re.match(r'(OCC_\w+) equ 0x([0-9a-f]+)', _l)

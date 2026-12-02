@@ -127,7 +127,7 @@ and tools outside the closures and the pipeline select nothing. When no product 
 only head is built.
 
 Each run is `gate emu-run` (a child job that waits for the head build of its flavour through the runner's `needs`):
-it computes the product fingerprint, sha256 over the suite and flavour, the image, its `.syms` and its `.map` with
+it computes the product fingerprint, sha256 over the suite and flavour, the image, its `.syms`, its `.nm` (#250: the addresses of static functions and data) and its `.map` with
 the build tag masked (`builds::mask`, the byte comparison's masking; the map without its `Source file:` / `Output
 file:` header lines, which name a random temporary directory, so a moved label or a `_SLOT0` equate is a miss), the
 stock xbe, the host toolchain (`python3 --version`; the unicorn and capstone the interpreter imports, version and
@@ -135,7 +135,7 @@ file, read with `python3 -c "import unicorn, capstone; ..."`, and no key at all,
 `--version` line of `$CC`, cc or gcc, and the `CC` and `EMU_NATIVE` settings) and every helper file; a hit in
 `gate/target/emu-cache/<key>.pass` is a PASS without running; otherwise `python3 tests/emu_NAME.py xbe map` runs in
 the head tree and is judged as tests/run_all.py's `allok` (exit 0, no check line printing FAIL, at least one
-verdict line, all `ALL OK`), and only a pass is cached. The build cache keeps `.map`, `.syms` and `.json` beside
+verdict line, all `ALL OK`), and only a pass is cached. The build cache keeps `.map`, `.syms`, `.nm` and `.json` beside
 each image for this.
 
 Fail closed: an unclassified suite, a table name with no file, a module not in modules.json, a flavour the gate does

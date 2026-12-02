@@ -138,8 +138,9 @@ fn xbe(out: &Path, flavour: &str) -> PathBuf {
 }
 
 /// What one build leaves and the cache keeps: the image, and the map, symbols and build record the emulator suites
-/// read beside it (a suite opens `<map stem>.syms` and `<xbe stem>.json`).
-const OUTPUTS: [&str; 4] = ["xbe", "map", "syms", "json"];
+/// read beside it (a suite opens `<map stem>.syms`, `<map stem>.nm` and `<xbe stem>.json`; `.nm` holds the addresses of
+/// the static functions and data a suite calls or reads, #250).
+const OUTPUTS: [&str; 5] = ["xbe", "map", "syms", "nm", "json"];
 
 /// The tag a flavour is built with.
 #[must_use]
