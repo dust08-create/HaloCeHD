@@ -4,7 +4,7 @@ window hook (occ_fhook -> occ_collect -> occ_restore_win -> seam_frame_begin), n
 still gets one. Drives the REAL compiled hook (occ_fhook -> occ_collect -> occ_restore_win -> seam_frame_begin [-> occ_frame]) in the emulator, nothing stubbed
 but Halo's BSP walk / collection and the allocator (the same Env as tests/emu_occframe.py).
  A. BSP-less window (0x2D2B80 = 0): occ_frame entered 0 times, seam_frame_begin entered once, se_snapf == occ_frame_no + 1, se_rows == the
-    window-begin mirror g_vsm_win, se_cam == CAM_POS, se_nw == |row0|^2, |row3|^2, occ_valid 0 (the depth-source bit still refuses)
+    window-begin mirror g_vsm_win, se_cam == CAM_POS, se_nw == |row0|^2, |row3|^2, occ_valid 0 (seam_post then drops the BSP source for the frame; tests/emu_gpu.py)
  B. window with a BSP (0x2D2B80 = 1): occ_frame entered once, seam_frame_begin ONCE (not once more from occ_frame), snapshot as in A, occ_valid 1
  C. refused windows take no snapshot: mirror pass (0x2FC6C0 word 1), split window 1, mirrored camera (0x2FC6EC), g_seam_on 0 (one compare, nothing snapshotted)
  D. stale: after occ_publish (occ_frame_no++) the snapshot no longer satisfies seam_post's test (se_snapf != occ_frame_no + 1) until the next window

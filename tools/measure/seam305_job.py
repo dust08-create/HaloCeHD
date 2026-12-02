@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """seam305_job.py - #305 hardware job (holds the pm lease): GEAA on the BSP-less opening shots of a10. A pta build with the pt_ft ring (t305apta).
 
-  python3 tools/measure/seam305_job.py --build t305apta [--map a10] [--t0 260] [--t1 1300] [--epoch 90] [--burst-tick 270] [--tag 305a] [--no-off-burst]
+  python3 tools/measure/seam305_job.py --build t305apta [--map a10] [--t0 125] [--t1 325] [--epoch 40] [--burst-tick 335] [--tag 305a] [--no-off-burst]
 
 One recording, SEAM on the whole time except the OFF epochs:
-  1. ensure_build, to_game MAP via=pc fresh, FRAME RATE 60, a burst armed (16 frames, 512x288, hook), triggered at tick --burst-tick (SEAM on).
+  1. ensure_build, to_game MAP via=pc fresh, FRAME RATE 60, a burst armed (16 frames, 512x288, hook), triggered at tick --burst-tick, after the epochs (SEAM on).
   2. back-to-back samples (one peek_many: game ticks, cinematic flag, occ_last.windows, seam_st[64], g_seam_on, pt_ft_n); between ticks --t0 and --t1 the epochs
      (--epoch ticks each) alternate SEAM ON / OFF (poke g_seam_on; nothing else) so the same shot is measured with and without GEAA inside one recording:
      per epoch the pt_ft ring frames (frame / CPU / GPU per frame, 10 us units; the first / last 8 frames of an epoch dropped) and the seam_st deltas.
@@ -68,8 +68,8 @@ def fps60():
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--build', default=''); ap.add_argument('--map', default='a10'); ap.add_argument('--t0', type=int, default=260); ap.add_argument('--t1', type=int, default=1300)
-    ap.add_argument('--epoch', type=int, default=90); ap.add_argument('--burst-tick', type=int, default=270); ap.add_argument('--tag', default='305a'); ap.add_argument('--no-off-burst', action='store_true')
+    ap.add_argument('--build', default=''); ap.add_argument('--map', default='a10'); ap.add_argument('--t0', type=int, default=125); ap.add_argument('--t1', type=int, default=325)
+    ap.add_argument('--epoch', type=int, default=40); ap.add_argument('--burst-tick', type=int, default=335); ap.add_argument('--tag', default='305a'); ap.add_argument('--no-off-burst', action='store_true')
     ap.add_argument('--nframes', type=int, default=16)
     a = ap.parse_args()
     out_dir = os.path.join(hw.data_dir(), 'telemetry', '305', '%s_%s' % (a.tag, time.strftime('%Y%m%d-%H%M%S'))); os.makedirs(out_dir, exist_ok=True)
@@ -83,22 +83,25 @@ def main():
         log('to_game', a.map); top['load1'] = hw.to_game(a.map, via='pc', fresh=True); fps60(); rig.bind()
         top['build'] = (hw.status().get('pong') or {}).get('build')
         b = {'arm': hw.burst_arm(a.nframes, '512x288', 1, 'hook')}; top['burst_on'] = b; log('burst armed')
-        cur = None; ep_start = None; trig = False; end = time.time() + 150
+        cur = None; trig = False; closed = False; end = time.time() + 150
+        def close(cur, s):
+            n0, n1, raw = rig.ring()
+            epochs.append({'on': cur[0], 'tick0': cur[1]['ticks'], 'tick1': s['ticks'], 'n0': cur[1]['n'], 'n1': s['n'], 'seam': delta(cur[1], s), 'raw': raw.hex(), 'nr': n1})
         while time.time() < end:
             s = rig.sample(); samples.append(s); tk = s['ticks']
-            if not trig and tk >= a.burst_tick:
-                trig = True; b['trigger_tick'] = tk; b['trigger'] = hw.burst_trigger(True); b['dir'] = hw._burst_st().get('dir'); log('burst triggered at', tk); continue
-            if trig and a.t0 <= tk <= a.t1:
+            if a.t0 <= tk <= a.t1:
                 e = (tk - a.t0) // a.epoch; mode = 1 if e % 2 == 0 else 0
                 if cur is None or mode != cur[0]:
-                    if cur is not None:                                    # close the epoch that just ended (attributed to its mode)
-                        n0, n1, raw = rig.ring(); epochs.append({'on': cur[0], 'tick0': cur[1]['ticks'], 'tick1': tk, 'n0': cur[1]['n'], 'n1': s['n'], 'seam': delta(cur[1], s),
-                                                                 'windows0': sum(1 for x in samples if x['n'] >= cur[1]['n'] and x['windows'] == 0), 'raw': raw.hex(), 'nr': n1})
+                    if cur is not None: close(cur, s)                    # the epoch that just ended, attributed to its mode
                     rig.seam_on(mode); s2 = rig.sample(); samples.append(s2); cur = (mode, s2); log('epoch', e, 'seam', mode, 'tick', tk)
-            if tk > a.t1 + 20: break
+            elif tk > a.t1 and not closed:
+                closed = True
+                if cur is not None: close(cur, s)
+                rig.seam_on(1); log('epochs closed at tick', tk, 'seam on')
+            if closed and not trig and tk >= a.burst_tick:
+                trig = True; b['trigger_tick'] = tk; b['trigger'] = hw.burst_trigger(True); b['dir'] = hw._burst_st().get('dir'); log('burst triggered at', tk); continue
+            if trig and tk > a.burst_tick + 60: break
         top['samples'] = samples
-        if cur is not None:
-            n0, n1, raw = rig.ring(); s = rig.sample(); epochs.append({'on': cur[0], 'tick0': cur[1]['ticks'], 'tick1': s['ticks'], 'n0': cur[1]['n'], 'n1': s['n'], 'seam': delta(cur[1], s), 'raw': raw.hex(), 'nr': n1})
         rig.seam_on(1); top['epochs_raw'] = epochs; save()
         # per-epoch frame statistics (ring attributed to the epoch, edges trimmed)
         summ = []

@@ -2188,7 +2188,11 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
         if (((zh[4] >> 24) + 1u) * 64u != pitch || zw < rw || zhh < rh) { SE_ST(SM_SKDEPTH); return; }
         f.z = z;
     }
-    if (se_snapf != occ_frame_no + 1u || ((SE_SRC & 1u) && !occ_valid)) { SE_ST(SM_SKNOSNAP); return; }   /* this frame's window snapshot (occ_restore_win); the depth source also needs the culler's walk (occ_valid) */
+    if (se_snapf != occ_frame_no + 1u) { SE_ST(SM_SKNOSNAP); return; }   /* this frame's window snapshot (occ_restore_win) */
+    if ((SE_SRC & 1u) && !occ_valid) {                                /* the BSP source needs the culler's walk of this window (occ_valid); a BSP-less shot has none: */
+        se_srcmask &= ~1u;                                            /* this frame without it (the model sources need no walk; seam_frame_begin sets the mask again next window, #305) */
+        if (!SE_SRC) { SE_ST(SM_SKNOSNAP); return; }
+    }
     if (!gsurf_view(&se_sc, (const struct gsurf *)rt, GS_TEXTURE, GS_LIN_A8R8G8B8, W, H, pitch)) { SE_ST(SM_SKBIND); return; }
     /* Halo's rows: the far frustum corners must land on the NDC corners at depth 1 (catches zero / stale / depth-hack rows) */
     memcpy(f.R, se_rows, sizeof f.R); memcpy(f.cam, se_cam, 12);
