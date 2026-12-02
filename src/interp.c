@@ -74,8 +74,8 @@ struct { u32 n, nodes, full, jump; } ip_st;   /* last render: objects blended, n
  * test, BB save + blend + follow + blend hash; ip_end per saved object: EC handle check, EH rewrite hash, ER restore copies. */
 #ifdef TELEM
 enum { I3_TE, I3_TB, I3_TS, I3_TN, I3_TR, I3_BP, I3_BC, I3_BS, I3_BK, I3_BN, I3_BX, I3_BH, I3_BM, I3_BJ, I3_BB, I3_EC, I3_EH, I3_ER, I3_N };
-enum { I3X_HASHN, I3X_BLENDN, I3X_NODEN, I3X_SEENN, I3X_TCHK, I3X_TBAD, I3X_N };   /* nodes hashed / blended / copied by ip_tick, objects ip_was_seen looked at, header type checked / != datum +0x64 */
-u32 i3_en = 1, i3_chk;                                                  /* PC pokes: laps on (0 = scopes only, no lap cost) / verify the header type byte against the datum */
+enum { I3X_HASHN, I3X_BLENDN, I3X_NODEN, I3X_SEENN, I3X_TCHK, I3X_TBAD, I3X_HDR, I3X_N };   /* nodes hashed / blended / copied by ip_tick, objects ip_was_seen looked at, header type checked / != datum +0x64 */
+u32 i3_en = 1, i3_chk, i3_ab;                                               /* PC pokes: laps on (0 = scopes only, no lap cost) / verify the header type byte against the datum / A/B: ip_hdr_on flips every render, the row carries its state */
 u32 i3_n[I3_N], i3_c[I3_N], i3_m0[I3_N], i3_m1[I3_N], i3_x[I3X_N];      /* this frame: laps, cycles, L2 lines in, L1 lines in, counts */
 static u32 i3_t, i3_p0, i3_p1;
 static inline __attribute__((always_inline)) u32 i3_pmc(u32 n) { u32 lo, hi; __asm__ volatile("rdpmc" : "=a"(lo), "=d"(hi) : "c"(n)); return lo; }
@@ -90,12 +90,16 @@ static __attribute__((noinline)) void i3_lap(u32 c)
 #define I3_T0()      do { if (s291_on && i3_en) i3_mark(); } while (0)
 #define I3_LAP(c)    do { if (s291_on && i3_en) i3_lap(c); } while (0)
 #define I3_XADD(i, v) do { if (s291_on && i3_en) i3_x[i] += (v); } while (0)
+#define I3_AB()      do { if (s291_on && i3_ab) ip_hdr_on ^= 1u; } while (0)
+#define I3_HDRMARK() do { if (s291_on) i3_x[I3X_HDR] += ip_hdr_on; } while (0)
 #define I3_TYPECHK(h) do { if (s291_on && i3_chk) { const u8 *d_ = *(const u8 * const *)((h) + 8); if (d_) { i3_x[I3X_TCHK]++; if (d_[0x64] != (h)[3]) i3_x[I3X_TBAD]++; } } } while (0)
 #else
 #define I3_T0()      do { } while (0)
 #define I3_LAP(c)    do { } while (0)
 #define I3_XADD(i, v) do { } while (0)
 #define I3_TYPECHK(h) do { } while (0)
+#define I3_AB()      do { } while (0)
+#define I3_HDRMARK() do { } while (0)
 #endif
 
 static float ip_cam_last[IP_NOBS][13], ip_cam_prev[IP_NOBS][13], ip_cam_save[IP_NOBS][13];
@@ -178,6 +182,7 @@ void ip_tick(void)
     S291_SCOPE(S9_IPT);                                   /* #291 S0 */
     u32 arr = *(const u32 *)0x2FC6AC, hdr, max, i, used = 0;
     I3_T0();
+    I3_HDRMARK();
     ip_ticked = 1;
     ip_nticks++;
     if (ip_lazy) { ip_ready = 0; return; }
@@ -411,6 +416,7 @@ void ip_begin(void)
     u32 arr = *(const u32 *)0x2FC6AC, hdr, max, i, sv = 0, bn = 0, cmp;
     float a;
     I3_T0();
+    I3_AB();
     ip_nsv = 0;
     ip_st.n = ip_st.nodes = ip_st.full = ip_st.jump = 0;
     ip_big = ip_huge = 0;

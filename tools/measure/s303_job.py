@@ -16,15 +16,16 @@ sys.path.insert(0, os.path.join(MOD, 'tools')); sys.path.insert(0, os.path.join(
 import s0_291_job as S
 import stock_profile as SP
 
-NEED = S.NEED + ('i303_buf', 'i3_en', 'i3_chk', 'ip_hdr_on')
+NEED = S.NEED + ('i303_buf', 'i3_en', 'i3_chk', 'i3_ab', 'ip_hdr_on')
 # variants: pokes per recording. L0 / L1 = laps off (the whole-function scopes only: unperturbed) / on (the stage table); H0 / H1 = the header type test (ip_hdr_on) off / on; C = verify the
 # header type byte against the datum (i3_chk: counts TCHK / TBAD, perturbs the clean time)
-VARIANTS = {'A0': {'i3_en': 0, 'ip_hdr_on': 0, 'i3_chk': 0}, 'A1': {'i3_en': 0, 'ip_hdr_on': 1, 'i3_chk': 0},
-            'S0': {'i3_en': 1, 'ip_hdr_on': 0, 'i3_chk': 0}, 'S1': {'i3_en': 1, 'ip_hdr_on': 1, 'i3_chk': 0}, 'C1': {'i3_en': 0, 'ip_hdr_on': 1, 'i3_chk': 1}}
-DEFAULT_PLAN = 'b30_battle:60:A0,A1,C1;b30_battle:30:A0,A1;b30_elev:60:A0,A1'
+VARIANTS = {'A0': {'i3_en': 0, 'ip_hdr_on': 0, 'i3_chk': 0, 'i3_ab': 0}, 'A1': {'i3_en': 0, 'ip_hdr_on': 1, 'i3_chk': 0, 'i3_ab': 0},
+            'S0': {'i3_en': 1, 'ip_hdr_on': 0, 'i3_chk': 0, 'i3_ab': 0}, 'S1': {'i3_en': 1, 'ip_hdr_on': 1, 'i3_chk': 0, 'i3_ab': 0}, 'C1': {'i3_en': 0, 'ip_hdr_on': 1, 'i3_chk': 1, 'i3_ab': 0},
+            'AB': {'i3_en': 0, 'ip_hdr_on': 0, 'i3_chk': 0, 'i3_ab': 1}}      # AB: the header test flips every render inside ONE recording (same scene state), rows split by the state the frame's ticks ran with
+DEFAULT_PLAN = 'b30_battle:60:AB;b30_battle:30:AB;b30_elev:60:AB'
 # src/interp.c enums, in order (I3_N stages / I3X_N counts); a row = [present, n x I3_N, cyc x I3_N, L2 lines x I3_N, L1 lines x I3_N, x x I3X_N] u32
 I3 = ['TE', 'TB', 'TS', 'TN', 'TR', 'BP', 'BC', 'BS', 'BK', 'BN', 'BX', 'BH', 'BM', 'BJ', 'BB', 'EC', 'EH', 'ER']
-I3X = ['HASHN', 'BLENDN', 'NODEN', 'SEENN', 'TCHK', 'TBAD']
+I3X = ['HASHN', 'BLENDN', 'NODEN', 'SEENN', 'TCHK', 'TBAD', 'HDR']
 I3_REC = 1 + 4 * len(I3) + len(I3X)
 NAMES = {'TE': 'tick: slot empty', 'TB': 'tick: datum null / not blendable', 'TS': 'tick: ip_was_seen', 'TN': 'tick: ip_nodes (3 tag lookups)', 'TR': 'tick: record + node copy',
          'BP': 'begin: alpha + prologue', 'BC': 'begin: ip_cams', 'BS': 'begin: loop set-up', 'BK': 'begin: slot without record', 'BN': 'begin: ip_nodes',
@@ -58,6 +59,38 @@ def analyse(res, blob):
                             'l2': mean([r['m0'][k] for r in r3]), 'l1': mean([r['m1'][k] for r in r3])}
     for k in I3X: out['x_' + k] = mean([r['x'][k] for r in r3])
     return out
+
+
+def analyse_ab(res, blob):
+    """rows split by ip_hdr_on during the frame's ticks (x HDR > 0: on); per group the clean scope times, per call too, and the object / node counts that confound a plain A/B"""
+    pm = res.get('slow_pm') or 1000; f = pm / 1000.0 if pm > 1000 else 1.0; tpu = float(res['tsc_per_us'])
+    r291, r3 = parse(blob, res['nf']); out = {'f': f, 'groups': {}}
+    for name, on in (('off', False), ('on', True)):
+        idx = [i for i, r in enumerate(r3) if (r['x']['HDR'] > 0) == on and r291[i]['n']['IPT'] > 0]
+        if not idx: continue
+        def m(fn): return mean([fn(i) for i in idx])
+        g = {'frames': len(idx), 'ipt_us': m(lambda i: r291[i]['c']['IPT'] / tpu * f), 'ipt_calls': m(lambda i: r291[i]['n']['IPT']), 'ipb_us': m(lambda i: r291[i]['c']['IPB'] / tpu * f),
+             'ipe_us': m(lambda i: r291[i]['c']['IPE'] / tpu * f), 'objects': m(lambda i: r291[i]['x']['IPVIS']), 'nodes': m(lambda i: r291[i]['x']['IPNODES']),
+             'frame_us': m(lambda i: r291[i]['t'] / tpu), 'ipt_us_p50': S.pct([r291[i]['c']['IPT'] / tpu * f for i in idx], 50)}
+        g['ipt_per_call'] = g['ipt_us'] / g['ipt_calls'] if g['ipt_calls'] else 0.0
+        out['groups'][name] = g
+    gs = out['groups']
+    if 'on' in gs and 'off' in gs and gs['off']['ipt_per_call']:
+        out['saving_ipt_per_call'] = gs['off']['ipt_per_call'] - gs['on']['ipt_per_call']
+        out['saving_ipt_per_frame'] = out['saving_ipt_per_call'] * gs['on']['ipt_calls']
+        out['saving_pct'] = 100.0 * out['saving_ipt_per_call'] / gs['off']['ipt_per_call']
+    return out
+
+
+def table_ab(name, o):
+    L = ['== %s (A/B inside one recording; stock us = native x %.2f)' % (name, o['f'])]
+    L.append('   %-8s %7s %10s %10s %12s %10s %10s %9s %9s %10s' % ('hdr test', 'frames', 'IPT us', 'IPT calls', 'IPT us/call', 'IPT p50', 'IPB us', 'objects', 'nodes', 'frame us'))
+    for k in ('off', 'on'):
+        g = o['groups'].get(k)
+        if g: L.append('   %-8s %7d %10.1f %10.2f %12.1f %10.1f %10.1f %9.1f %9.1f %10.0f' % (k, g['frames'], g['ipt_us'], g['ipt_calls'], g['ipt_per_call'], g['ipt_us_p50'], g['ipb_us'], g['objects'], g['nodes'], g['frame_us']))
+    if 'saving_ipt_per_call' in o:
+        L.append('   ip_tick saving: %.1f us per call, %.1f us per frame (stock), %.1f %% of ip_tick' % (o['saving_ipt_per_call'], o['saving_ipt_per_frame'], o['saving_pct']))
+    return '\n'.join(L) + '\n'
 
 
 def table(name, o):
@@ -139,7 +172,7 @@ def run(rig, a, out_dir, rel_root, log=print):
                     key = '%s_%d_%s' % (scene, tgt, var)
                     try:
                         res, blob = phase(rig, a, scene, tgt, var, pfile, out_dir, rel_root, log)
-                        o = analyse(res, blob); res['analysis'] = o; res['table'] = table(key, o)
+                        o = analyse_ab(res, blob) if var == 'AB' else analyse(res, blob); res['analysis'] = o; res['table'] = (table_ab if var == 'AB' else table)(key, o)
                         top['phases'][key] = res; top['tables'][key] = res['table']; log(res['table'])
                     except rig.SC.Down: raise
                     except rig.SC.Fail as e:
@@ -151,7 +184,7 @@ def run(rig, a, out_dir, rel_root, log=print):
     except rig.SC.Down as e: top['aborted'] = 'console down: %s' % e; log(top['aborted'])
     except rig.SC.Fail as e: top['error'] = str(e); log('setup failed: %s' % e)
     finally:
-        for sym, v in (('i3_en', 1), ('ip_hdr_on', 1), ('i3_chk', 0)):
+        for sym, v in (('i3_en', 1), ('ip_hdr_on', 1), ('i3_chk', 0), ('i3_ab', 0)):
             try: rig.poke32(sym, v)
             except Exception: pass
         top['restore'] = S.restore(rig, orig, log) if orig else {}
@@ -172,7 +205,8 @@ def main(argv=None):
         for key, ph in top['phases'].items():
             if 'error' in ph: print('== %s FAILED %s' % (key, ph['error'])); continue
             if 'nf' not in ph: continue
-            print(table(key, analyse(ph, open(os.path.join(a.analyse, '%s.bin' % key), 'rb').read())), end='')
+            blob = open(os.path.join(a.analyse, '%s.bin' % key), 'rb').read()
+            print((table_ab(key, analyse_ab(ph, blob)) if ph.get('variant') == 'AB' else table(key, analyse(ph, blob))), end='')
         return 0
     if not a.build: ap.error('BUILD (or --analyse RUN_DIR)')
     import hw
