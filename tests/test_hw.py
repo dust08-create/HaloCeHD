@@ -2676,23 +2676,48 @@ class Tool275(unittest.TestCase):
         hw._settle_mark('x'); s.sim.noreply = 10 ** 6; s.assertEqual(len(s.cmds('launch_net')), 0)       # a launch_net / deploy_net is no telemetry command: no wait
         hw.agent('launch_net', 30, name='dev.xbe'); s.assertTrue(os.path.exists(hw._settle_path()))
 
-    def test_ensure_build_replaces_a_fallback_that_is_the_build_being_deployed(s):
-        """274-c: good.xbe held t274apta, the console ran another author's build, the deploy was refused. A different known build becomes good.xbe, then it deploys"""
-        s.builds('v2.15-new', 'v2.15-telem96'); s.start('game', 'b30'); s.sim.good, s.sim.good_guard = 'v2.15-new', True
-        r = hw.ensure_build('v2.15-new'); s.assertEqual((r['build'], r['was']), ('v2.15-new', 'v2.15-telem96'))
-        s.assertEqual([c['xbe'] for c in s.cmds('set_good')], ['mod/builds/v2.15-telem96.xbe']); s.assertEqual(s.sim.good, 'v2.15-telem96')
-        s.assertEqual(len(s.cmds('deploy_net')), 2)                                           # (refused once with nothing uploaded, then done)
-        s.sim.good = 'v2.15-new'; s.sim.build = 'v2.15-telem96'
-        s.assertEqual(hw.ensure_build('v2.15-new', retry=True)['build'], 'v2.15-new')           # again: the same repair
+    def default_is(s, tag, bad=None):
+        """the standing default build of docs/console_budget.tsv and its #72 check (a fresh build of main), as the tests need them"""
+        for p in (mock.patch.object(hw, 'budget_config', lambda *a: ({}, tag)), mock.patch.object(hw.DS, 'default_build_problem', lambda *a: bad)):
+            p.start(); s.addCleanup(p.stop)
 
-    def test_no_fallback_candidate_is_an_error_and_never_a_second_guess(s):
-        s.builds('v2.15-new'); s.start('game', 'b30'); s.sim.good, s.sim.good_guard = 'v2.15-new', True      # the running build has no files in builds/
-        with s.assertRaisesRegex(hw.HwError, 'no other known-good build'): hw.ensure_build('v2.15-new')
+    def test_ensure_build_replaces_a_fallback_that_is_the_build_being_deployed(s):
+        """274-c: good.xbe held t274apta, the console ran another author's build, the deploy was refused. The standing default build becomes good.xbe, then it deploys"""
+        s.builds('v2.15-new', 'v2.15-dflt', 'v2.15-telem96'); s.default_is('v2.15-dflt'); s.start('game', 'b30'); s.sim.good, s.sim.good_guard = 'v2.15-new', True
+        r = hw.ensure_build('v2.15-new'); s.assertEqual((r['build'], r['was']), ('v2.15-new', 'v2.15-telem96'))
+        s.assertEqual([c['xbe'] for c in s.cmds('set_good')], ['mod/builds/v2.15-dflt.xbe']); s.assertEqual(s.sim.good, 'v2.15-dflt')       # (never the running build)
+        s.assertEqual(len(s.cmds('deploy_net')), 2)                                           # (refused once with nothing uploaded, then done)
+
+    def test_only_a_checked_standing_default_may_become_the_fallback(s):
+        s.builds('v2.15-new', 'v2.15-dflt', 'v2.15-telem96'); s.start('game', 'b30'); s.sim.good, s.sim.good_guard = 'v2.15-new', True
+        for why, tag, bad, want in (('no default', None, None, 'no standing default'), ('default is the tag', 'v2.15-new', None, 'itself'),
+                                    ('default fails its check', 'v2.15-dflt', 'not on origin/main', 'fails its check'),
+                                    ('default has no files', 'v2.15-gone', None, 'missing')):
+            for p in (mock.patch.object(hw, 'budget_config', lambda *a, t=tag: ({}, t)), mock.patch.object(hw.DS, 'default_build_problem', lambda *a, b=bad: b)): p.start(); s.addCleanup(p.stop)
+            with s.assertRaisesRegex(hw.HwError, want, msg=why): hw.ensure_build('v2.15-new', retry=True)
+            s.assertFalse(s.cmds('set_good'), why)                                              # the running build (v2.15-telem96, with files) is never a candidate
+        s.builds('v2.15-new', 'v2.15-dflt'); s.default_is('v2.15-dflt')
+        with open(os.path.join(hw.MOD, 'builds', 'v2.15-dflt.json'), 'w') as f: json.dump({'flags': {'telem': True}, 'dirty': True}, f)     # a scratch default is no fallback either
+        with s.assertRaisesRegex(hw.HwError, 'dirty'): hw.ensure_build('v2.15-new', retry=True)
         s.assertFalse(s.cmds('set_good'))
-        s.builds('v2.15-new', 'v2.15-telem96')                                                  # a scratch build is never installed as the fallback either
-        with open(os.path.join(hw.MOD, 'builds', 'v2.15-telem96.json'), 'w') as f: json.dump({'flags': {'telem': True}, 'dirty': True}, f)
-        with s.assertRaisesRegex(hw.HwError, 'no other known-good build'): hw.ensure_build('v2.15-new', retry=True)
-        s.assertFalse(s.cmds('set_good'))
+
+    def test_a_peek_that_gets_no_result_is_not_an_answer_settle(s):
+        """review of #275: Unknown (sent, no result in time) is an HwError but no answer: the first command waits, and goes only after a real read of the console"""
+        s.start('game', 'b30'); hw._settle_mark('release reboot'); real = hw._agent1; probes = []
+        def flaky(cmd, *a, **k):
+            if cmd == 'peek' and int(str(k.get('addr')), 0) == hw.DEATHLESS:                      # the settle probe: the agent sent it, no result came
+                probes.append(1)
+                if len(probes) <= 2: raise hw.Unknown('peek sent as x, no result in 1 s: outcome unknown')
+            return real(cmd, *a, **k)
+        n = len(s.cmds('poke'))
+        with mock.patch.object(hw, '_agent1', flaky): hw.poke(0x3B5000, '07')
+        s.assertEqual(len(probes), 3); s.assertEqual(s.sim.mem[0x3B5000], 7); s.assertEqual(len(s.cmds('poke')), n + 1); s.assertFalse(os.path.exists(hw._settle_path()))
+        hw._settle_mark('release reboot'); n = len(s.cmds('poke'))
+        def never(cmd, *a, **k):
+            if cmd == 'peek' and int(str(k.get('addr')), 0) == hw.DEATHLESS: raise hw.Unknown('peek sent as x, no result in 1 s: outcome unknown')
+            return real(cmd, *a, **k)
+        with mock.patch.object(hw, 'SETTLE_S', 5.0), mock.patch.object(hw, '_agent1', never), s.assertRaisesRegex(hw.NotSent, 'not live yet; nothing was written'): hw.poke(0x3B5000, '08')
+        s.assertEqual(len(s.cmds('poke')), n); s.assertEqual(s.sim.mem[0x3B5000], 7)                # no poke before an answer
 
     def test_a_press_whose_reply_is_lost_is_settled_by_a_peek_268b2(s):
         """268-b2: scene-prepare's press lost its reply while the level loaded. Applied (the slot is in use with the pad sent): success; not applied (the old pad

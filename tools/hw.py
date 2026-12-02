@@ -1154,7 +1154,8 @@ def _settle():
             try: _peek(DEATHLESS, 1); break
             except NoReply as e: last = e
             except NotSent: raise
-            except HwError: break                         # it answered (with an error): the link is live
+            except Unknown as e: last = e                 # sent, no result in time: no answer yet (the 274-b death)
+            except HwError: break                         # the console answered, with an error: the link is live
             if time.time() >= end:
                 try: os.remove(path)                      # one wait per marker: a console that is down must not cost every later command SETTLE_S again
                 except OSError: pass
@@ -2418,7 +2419,7 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
         except (Pending, NotSent): raise
         except HwError as e:
             if not _fallback_refusal(e): raise
-            fb = _fallback_for(tag, v['build'])                                  # #275: good.xbe holds this very build (another author's deploy moved the console on): a different known-good
+            fb = _fallback_for(tag)                                  # #275: good.xbe holds this very build (another author's deploy moved the console on): a different known-good
             _step_deadline(cmd_s(150) + DEPLOY_WAIT * TS + 2 * MAILBOX_S + MARGIN, 'ensure_build fallback')     # build becomes the fallback, then the deploy goes ahead (nothing was uploaded)
             log('hw', 'ensure_build', {'tag': tag}, {'good_was': tag, 'set_good': fb})
             set_good(fb); r = deploy()
@@ -2437,24 +2438,27 @@ def _fallback_refusal(e):
     return 'the boot guard would have no different fallback' in str(e)
 
 
-def _fallback_for(tag, running):
-    """#275: a known-good build other than `tag` to install as good.xbe: the standing default build (a fresh build of main, #72), else the build the console
-    runs now (it boots). Both need builds/<t>.xbe + .json, a net agent and a clean tree, and must not be banned."""
-    dflt = budget_config()[1]; tried = []
-    for t in (dflt, running):
-        if not t or t == tag or t in tried: continue
-        tried.append(t)
-        if t in BANNED_DEFAULTS: continue
+def _fallback_for(tag):
+    """#275: the build to install as good.xbe so a deploy of `tag` can go ahead: ONLY the standing default build (docs/console_budget.tsv, a fresh build of main,
+    #72), and only when it passes deploy_safety.default_build_problem, is not `tag`, is not banned and has builds/<t>.xbe + .json of a net agent and a clean
+    tree. Anything else (no default, the default is `tag`, a failed check) is the error and nothing is sent: the build the console happens to run is not known good."""
+    t = budget_config()[1]; why = None
+    if not t: why = 'there is no standing default build in docs/console_budget.tsv'
+    elif t == tag: why = 'the standing default build is %s itself' % tag
+    elif t in BANNED_DEFAULTS: why = '%s is banned' % t
+    else:
         jp = os.path.join(data_dir(), 'builds', t + '.json')
-        if not (os.path.isfile(os.path.join(data_dir(), 'builds', t + '.xbe')) and os.path.isfile(jp)): continue
         try:
             with open(jp) as f: meta = json.load(f)
-        except (OSError, ValueError): continue
-        fl = meta.get('flags', {})
-        if meta.get('dirty') or not (fl.get('telem') or fl.get('agent')): continue
-        if t == dflt and DS.default_build_problem(t, os.path.join(data_dir(), 'builds'), MOD, reset_build()): continue
-        return t
-    raise HwError('ensure_build: D:\\good.xbe holds %s and no other known-good build is available as the fallback (tried %s; need builds/<t>.xbe + .json, a net agent, a clean tree): set_good another build' % (tag, ', '.join(tried) or 'none'))
+        except (OSError, ValueError): meta = None
+        fl = (meta or {}).get('flags', {})
+        if meta is None or not os.path.isfile(os.path.join(data_dir(), 'builds', t + '.xbe')): why = 'builds/%s.xbe + .json are missing or unreadable' % t
+        elif meta.get('dirty') or not (fl.get('telem') or fl.get('agent')): why = 'builds/%s is a dirty tree or has no net agent' % t
+        else:
+            bad = DS.default_build_problem(t, os.path.join(data_dir(), 'builds'), MOD, reset_build())
+            if bad: why = 'the default build %s fails its check: %s' % (t, bad)
+    if why: raise HwError('ensure_build: D:\good.xbe holds %s and the fallback cannot be replaced: %s; nothing was sent: set_good a known-good build' % (tag, why))
+    return t
 
 
 RELAUNCH_S = 90.0           # the console wait of one relaunch (its timeout: the bound, the title is normally up in far less); a release reboots once per pass (D-proc-102), menu_room counts it
