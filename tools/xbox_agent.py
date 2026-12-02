@@ -97,6 +97,50 @@ from fr_log import Recorder
 # poke and the console's crash report (from the console's address); without a local IPv4 (tx key '') only this list catches the loopback.
 OWN_KINDS = (b'H', b'C', b'P', b'M', b'W', b'U', b'L', b'X', b'Y', b'G', b'E', b'I', b'O', b'Q', b'Z', b'F', b'K')
 
+BOOT_WARN_N, BOOT_WARN_S = 2, 30                 # #311: a deploy is suspect when more than this many boots answered, or the new build took longer than this (s) to come back
+class BootLog:
+    """#311: one row per boot the PC hears, from pong evidence: a new build tag, a changed boot id (the pong carries none yet: None), or `presents`
+    going backwards. A row is logged to agent.log when it opens ("BOOT #n ..."). `flaps` counts first-packet-after-silence events (the console
+    talks only when asked: a flap is NOT a reboot). The deploy takes a mark() after its launch and reads the rows since."""
+    def __init__(s, emit=None, clock=time.time):
+        s.rows = []; s.flaps = 0; s.fresh = True; s.emit = emit or (lambda m: None); s.clock = clock; s.lock = threading.Lock()
+    def mark(s):
+        with s.lock: s.fresh = True; return (len(s.rows), s.flaps)                  # (the first pong after a mark opens a row whatever came before)
+    def heard(s):
+        with s.lock: s.flaps += 1
+    def pong(s, p, ip=''):
+        t = s.clock(); b = p.get('build'); bid = p.get('boot'); pr = p.get('presents')
+        with s.lock:
+            cur = s.rows[-1] if s.rows else None
+            new = (cur is None or s.fresh or b != cur['build'] or (bid is not None and bid != cur['boot'])
+                   or (bid is None and isinstance(pr, int) and isinstance(cur['presents'], int) and pr < cur['presents']))
+            if not new: cur['presents'] = pr; cur['pongs'] += 1; return None
+            row = dict(n=len(s.rows) + 1, t=t, hms=time.strftime('%H:%M:%S', time.localtime(t)), ip=ip or '', build=b, boot=bid, presents=pr, pongs=1)
+            s.rows.append(row); s.fresh = False
+        s.emit('BOOT #%d build=%s boot=%s presents=%s at %s ip=%s' % (row['n'], b or '-', '%08X' % bid if isinstance(bid, int) else '-', pr, row['hms'], row['ip'] or '-'))
+        return row
+    def since(s, mk):
+        with s.lock: return [dict(r) for r in s.rows[mk[0]:]], s.flaps - mk[1]
+
+def new_build_rows(rows, tag):
+    """#311: the rows from the first one of the NEW build on: an old build that never went silent after the launch (the 15 s silence wait timed out) answers after the
+    mark and would count as a boot of the deploy"""
+    for i, r in enumerate(rows):
+        if r.get('build') == tag: return rows[i:]
+    return []
+
+def boot_summary(rows, flaps, back_after_s, warn_n=BOOT_WARN_N, warn_s=BOOT_WARN_S):
+    """#311: the deploy's `boots` step: how many boots answered after the launch, when the new build was back, and a `warn` text when it looks like a loop"""
+    out = {'boots': len(rows), 'back_after_s': round(back_after_s), 'flaps': flaps,
+           'seen': [{k: r[k] for k in ('n', 'hms', 'build', 'boot', 'presents')} for r in rows]}
+    why = []
+    if len(rows) > warn_n: why.append('%d boots answered after the launch (more than %d)' % (len(rows), warn_n))
+    if back_after_s > warn_s: why.append('back after %.0f s (more than %d s)' % (back_after_s, warn_s))
+    if why: out['warn'] = '; '.join(why)
+    return out
+
+BOOTS = BootLog(lambda m: log(m))
+
 class Net:
     def __init__(s):
         s.rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -175,7 +219,7 @@ class Net:
             if frm[0] in s.tx: continue
             s.st['last_rx'] = now
             if s.st['heard_from'] != frm[0]:
-                s.st['heard_from'] = frm[0]; log('console heard at %s:%d' % frm)
+                s.st['heard_from'] = frm[0]; BOOTS.heard(); log('console heard at %s:%d' % frm)
             if k == b'R':
                 try: s.fr.append(data)
                 except OSError as e: log('flight recorder write failed:', e)
@@ -197,6 +241,7 @@ class Net:
                                         play_n=struct.unpack_from('<I', data, 117)[0], ticks=struct.unpack_from('<I', data, 121)[0],
                                         rec_err=hex(struct.unpack_from('<I', data, 125)[0]))
                 s.st['capture'] = bool(fl & 1); s.st['last_pong'] = now
+                if 'build' in s.st['pong']: BOOTS.pong(s.st['pong'], frm[0])
                 s._notify('pong', s.st['pong']); continue
             if k == b'K' and len(data) >= 8:                       # telem14 crash report from the console's crash filter
                 part, parts = struct.unpack_from('<H', data, 6)[0], data[5]
@@ -661,7 +706,7 @@ def c_deploy_fault(a):
     raise RuntimeError('FAULT NOT CAUGHT: verify_upload accepted a %s upload of %s (%s)' % (fault, FAULT_NAME, how))
 BOOT_SILENCE, BOOT_POLL, HOLD_POLL = 2, 1, 3      # #127: c_deploy_net's pacing (s); module constants only so tests/host can shorten the waits, production values as ever
 def c_deploy_net(a):
-    """{'xbe': 'mod/builds/<tag>.xbe', 'name': 'dev.xbe', 'map': optional, 'image_range_proof': true to deploy an image past the hardware-checked end (#150)} upload over the link -> kexec ->
+    """{'xbe': 'mod/builds/<tag>.xbe', 'name': 'dev.xbe', 'map': optional, 'image_range_proof': true to deploy an image past the hardware-checked end (#150), 'strict': true to fail before the promote when the boots WARN fires (#311)} upload over the link -> kexec ->
     wait for the new build to answer (pong build tag == <tag>) -> optional map load"""
     need_console()
     # 11-14 boot-loop guard: a new build uploads as test.xbe and launches from there; dev.xbe (the autoboot) is
@@ -678,20 +723,28 @@ def c_deploy_net(a):
     steps.append(('upload', upload(ppath(xbe), name, int(a.get('window', UP_WINDOW)))))
     NET.send(b'X' + name.encode() + b'\0'); steps.append('launch ' + name)
     wait_until(lambda: not NET.online(BOOT_SILENCE), 15, 0.3)
-    t0 = time.time(); p = None
+    mk = BOOTS.mark(); t0 = time.time(); p = None                                   # #311: every boot that answers from here on is a BOOT line in agent.log
     while time.time() - t0 < float(a.get('wait_boot', 120)):
         if NET.online(BOOT_SILENCE):
             p = pong(2)
             if p and p.get('build') == tag: break
         time.sleep(BOOT_POLL)
-    if not p or p.get('build') != tag: raise RuntimeError('new build did not come back (last pong %s); steps %s' % (p, steps))
-    steps.append('back as %s after %.0f s (map %s)' % (tag, time.time() - t0, p.get('map')))
+    back_s = time.time() - t0
+    if not p or p.get('build') != tag:
+        rows, flaps = BOOTS.since(mk); raise RuntimeError('new build did not come back (last pong %s); boots heard %d, flaps %d; steps %s' % (p, len(rows), flaps, steps))
+    steps.append('back as %s after %.0f s (map %s)' % (tag, back_s, p.get('map')))
     if name.lower() != 'dev.xbe':
         t1 = time.time(); hold = float(a.get('promote_after', 30))
         while time.time() - t1 < hold:
             time.sleep(HOLD_POLL)
             q = pong(3)
             if not q or q.get('build') != tag: raise RuntimeError('new build stopped answering %.0f s after boot: NOT promoted, dev.xbe unchanged; steps %s' % (time.time() - t1, steps))
+    rows, flaps = BOOTS.since(mk); rep = boot_summary(new_build_rows(rows, tag), flaps, back_s)             # #311: the whole window, launch to just before the promote
+    steps.append(('boots', rep)); log('BOOTS ' + json.dumps(rep))
+    if rep.get('warn'):
+        log('WARN boot loop: ' + rep['warn'])
+        if a.get('strict'): raise RuntimeError('boot loop: %s; NOT promoted, dev.xbe unchanged; steps %s' % (rep['warn'], steps))
+    if name.lower() != 'dev.xbe':
         # task 093: the old dev.xbe (the last build that ran as the autoboot) becomes good.xbe, the console boot guard's fallback
         # (src/dev/hang.c). A rename on the console ('F' 'G', tl_scene): no third upload; the fallback is a DIFFERENT build from the new
         # dev.xbe (a copy of the new build would hang the same way). Missing dev.xbe / an older build without 'G': logged, not fatal.

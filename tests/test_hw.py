@@ -550,6 +550,25 @@ class Console(unittest.TestCase):
         s.assertRaises(hw.HwError, hw.ensure_build, 'v2.15-new', True); s.assertEqual(len(s.cmds('deploy_net')), 2)
         shutil.rmtree(mod, ignore_errors=True)
 
+    @slow
+    def test_ensure_build_reports_boots_and_warns_on_a_loop(s):
+        """#311: the agent's `boots` step comes back as `boots` / `back_after_s` in the result; a warn text prints a WARN line; --boot-strict reaches the agent"""
+        mod = s._builds('v2.15-new'); hw.MOD = mod; s.start('game', 'b30')
+        s.sim.deploy_boots = {'boots': 1, 'back_after_s': 9, 'flaps': 2, 'seen': []}
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err): out = hw.ensure_build('v2.15-new')
+        s.assertEqual((out['boots'], out['back_after_s']), (1, 9)); s.assertNotIn('WARN', err.getvalue()); s.assertNotIn('strict', s.cmds('deploy_net')[0])
+        s.sim.deploy_boots = {'boots': 5, 'back_after_s': 69, 'flaps': 10, 'seen': [], 'warn': '5 boots answered after the launch (more than 2); back after 69 s (more than 30 s)'}
+        s.sim.build = 'v2.15-old'                                                           # (the sim runs the new build now: another one is deployed again)
+        with contextlib.redirect_stderr(err): out = hw.ensure_build('v2.15-new', True)
+        s.assertEqual((out['boots'], out['back_after_s']), (5, 69)); s.assertIn('hw.py: WARN boot loop: 5 boots answered after the launch', err.getvalue())
+        s.sim.build = 'v2.15-old'
+        with s.assertRaisesRegex(hw.HwError, r'boot loop: 5 boots.*NOT promoted'): hw.ensure_build('v2.15-new', True, boot_strict=True)
+        s.assertTrue(s.cmds('deploy_net')[-1].get('strict'))
+        sub, args, flags = hw.parse(['ensure_build', 'tag', '--boot-strict']); s.assertTrue(flags['--boot-strict'])
+        s.assertRaisesRegex(hw.HwError, 'does not apply', hw.parse, ['health', '--boot-strict'])
+        shutil.rmtree(mod, ignore_errors=True)
+
     def _builds(s, tag, **meta):
         mod = tmpdir(); os.makedirs(os.path.join(mod, 'builds'))
         for ext in ('.xbe', '.map', '.syms', '.nm', '.json'):
