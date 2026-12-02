@@ -129,7 +129,7 @@ def render_frame():
 E.w8(S['g_ip_en'], 1)
 HDR_ON = int(os.environ.get('IP_HDR_ON', '1'))
 if 'OCC_ip_hdr_on' in S: E.w32(S['OCC_ip_hdr_on'], HDR_ON)
-CMP = int(os.environ.get('IP_CMP', '2'))          # #309: 0 = the node hashes, 1 = integer compare, 2 = MMX compare (the change decisions must not differ)
+CMP = int(os.environ.get('IP_CMP', '1'))          # #309: 0 = FNV node hashes, 1 = multiply-free fold (the change decisions must not differ)
 E.w32(S['OCC_ip_cmp_mode'], CMP)
 E.w8(S['g_ip_low'], 0); E.w8(S['g_pffix'], 0)       # v2.12 alpha rule for the first sections
 LAZY = 'OCC_ip_lazy_n' in S
@@ -340,8 +340,7 @@ if 'OCC_gov_cs_ip' in S:
     E.w32(S['OCC_gov_cs_ip'], 0); E.call(S['ip_tick_wrap']); setobj(OBJ, 402.0, 0.4); gtime(0.0, 3 / 60.0); E.wf(S['OCC_ip_fmax'], 0.5); render_frame()
     check('back on: the same frame is blended again (alpha < 1)', E.rf(S['OCC_ip_alpha']) < 0.99, E.rf(S['OCC_ip_alpha']))
     E.w8(S['g_ip_low'], 0)
-check('pools allocated once (4, + the 2 compare copies of #309 when on)', heap[0] - 0x600000 == 2048 * 24 + 65536 * 4 * 2 + 2048 * 16 + ((65536 // 13 + 1) * 8 + 2048 * 21 + 15) // 16 * 16 +
-      (2 * (((65536 // 13 + 1) * 52 + 15) // 16 * 16) if CMP else 0), hex(heap[0]))
+check('pools allocated once (4; #309: no extra pool, the hash slots stay 4 B)', heap[0] - 0x600000 == 2048 * 24 + 65536 * 4 * 2 + 2048 * 16 + ((65536 // 13 + 1) * 8 + 2048 * 21 + 15) // 16 * 16, hex(heap[0]))
 
 if SEEN:
     print('== gov10 seen-only snapshots (objects in the last renders + their attachments)')
