@@ -33,6 +33,9 @@ u32 prof_orig, prof_idt, prof_gate, prof_installed, prof_err, prof_ticks;
 u32 prof_hon, prof_hn, prof_hsh = 4u, prof_tlo = 0x11000u, prof_thi = 0x1D6620u, prof_tspan, prof_nb, prof_hbytes;
 u32 prof_blo, prof_bspan, prof_ilo = 0x8001E019u, prof_ispan = 0x27u, prof_clo = 0x3B5000u;   /* (kernel idle: governor HW profile; cave: build.py ORG) */
 u32 *prof_hist;
+/* #315: the fine CAVE histogram (our C code, one bucket per 1 << prof_csh bytes from prof_ccl, prof_cn buckets; the PC pokes the three before req 5: prof_csh 0 / prof_cn 0 = none) */
+u32 *prof_chist;
+u32 prof_ccl, prof_cn, prof_csh = 3u, prof_chbytes;
 #define PROF_HIST_ASM \
         "    movl prof_hist, %edi\n    testl %edi, %edi\n    jz 20f\n    cmpl $0, prof_hon\n    je 20f\n" \
         "    incl prof_hn\n    movl 24(%esp), %eax\n" \
@@ -40,7 +43,11 @@ u32 *prof_hist;
         "    movl prof_hsh, %ecx\n    shrl %cl, %edx\n    jmp 19f\n"                       /* stock code: (EIP - lo) >> sh */ \
         "11: movl prof_nb, %edx\n" \
         "    movl %eax, %ecx\n    subl prof_blo, %ecx\n    cmpl prof_bspan, %ecx\n    jae 12f\n    incl %edx\n    jmp 19f\n" \
-        "12: cmpl $0x80000000, %eax\n    jae 13f\n    cmpl prof_clo, %eax\n    jae 19f\n    addl $4, %edx\n    jmp 19f\n" \
+        "12: cmpl $0x80000000, %eax\n    jae 13f\n    cmpl prof_clo, %eax\n    jb 18f\n"                  /* the cave: the coarse bucket [nb+0] ... */ \
+        "    movl prof_chist, %esi\n    testl %esi, %esi\n    jz 19f\n"                                     /* ... and #315's fine histogram over [prof_ccl, +prof_cn << prof_csh) */ \
+        "    movl %eax, %ebx\n    subl prof_ccl, %ebx\n    movb prof_csh, %cl\n    shrl %cl, %ebx\n    cmpl prof_cn, %ebx\n    jae 19f\n" \
+        "    incl (%esi,%ebx,4)\n    jmp 19f\n" \
+        "18: addl $4, %edx\n    jmp 19f\n" \
         "13: movl %eax, %ecx\n    subl prof_ilo, %ecx\n    cmpl prof_ispan, %ecx\n    jae 14f\n    addl $2, %edx\n    jmp 19f\n" \
         "14: addl $3, %edx\n" \
         "19: incl (%edi,%edx,4)\n" \
@@ -97,6 +104,7 @@ static void prof_hzero(void)                        /* prof_hon is 0 (the ISR do
 {
     u32 i, n = prof_nb + PROF_HX;
     for (i = 0; i < n; i++) prof_hist[i] = 0;
+    if (prof_chist) for (i = 0; i < prof_cn; i++) prof_chist[i] = 0;
     prof_hn = 0;
 }
 static u32 prof_hcfg(void)                          /* req 5: allocate (once) + configure; 0 / prof_err */
@@ -107,6 +115,12 @@ static u32 prof_hcfg(void)                          /* req 5: allocate (once) + 
     if (prof_hist && by > prof_hbytes) return 5;
     prof_hon = 0; __asm__ volatile ("" ::: "memory");
     if (!prof_hist) { prof_hist = EXALLOC(by); if (!prof_hist) return 2; prof_hbytes = by; }
+    if (prof_cn && (prof_csh < 2u || prof_csh > 8u || prof_cn > 0x40000u)) return 6;
+    if (prof_cn) {                                  /* #315: the fine cave histogram (allocated once; a later, bigger one is refused) */
+        u32 cb = 4u * prof_cn;
+        if (prof_chist && cb > prof_chbytes) return 5;
+        if (!prof_chist) { prof_chist = EXALLOC(cb); if (!prof_chist) return 2; prof_chbytes = cb; }
+    }
     prof_tspan = span; prof_nb = nb; prof_hzero();
     return 0;
 }
