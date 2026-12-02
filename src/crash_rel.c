@@ -8,6 +8,8 @@
  * Cost: nothing per frame (the patch is applied once, from fx_ini_load); no record is kept here. Needs no D: path.
  * RCTEST_STOP / RCTEST_EXC (never in a shipped build: the H720_RCTEST environment switch of h720-build adds them): rc_test_frame
  * forces a kernel stop (KeBugCheckEx through its export) or an exception (a write to page 0) after RC_TEST_FRAME frames, for the hardware proof. */
+#pragma GCC push_options
+#pragma GCC optimize("Os")                 /* cold code (one use per boot, or at a stop): size over speed */
 #define RC_EXPORT_STOP 96u                 /* KeBugCheckEx */
 #define RC_EXPORT_STOP2 95u                /* KeBugCheck */
 #ifndef RCTEST_FRAMES
@@ -72,3 +74,4 @@ void rc_test_frame(void)                            /* every frame, test builds 
 #endif
 }
 #endif
+#pragma GCC pop_options
