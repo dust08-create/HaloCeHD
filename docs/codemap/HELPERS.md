@@ -167,13 +167,14 @@ All C functions are included, including static helpers; purpose groups are name/
 - <code>static __attribute__((unused, noinline, noclone)) u32 fz_mbegin(const char *leaf, u32 bytes, u32 grow)</code> — `src/fsx.c:485`; whole budget (the others leave); a file larger than the budget, or a volume that is full, is refused.; flavour: all
 - `static __attribute__((unused)) void *fz_wbegin(const char *leaf, u32 est, u32 *why)` — `src/fsx.c:494`; 5 Halo's slots were missing (the mod's files are gone, Z: stays off: counted as a yield); flavour: all
 - <code>static __attribute__((unused)) u32 fz_wend(void *h, const char *leaf, u32 ok, u32 bytes)</code> — `src/fsx.c:513`; bytes = the file size. Closes h. 1 = the cache file is in place.; flavour: all
-- `static void fx_ini_clean(u8 *b, u32 n)` — `src/fsx.c:530`; or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap); flavour: all
-- `u32 fx_ini_load(u8 *buf, u32 cap)` — `src/fsx.c:552`; ; flavour: (defined(PLAYTEST) || defined(TELEM))
-- `static u32 fx_ini_load0(u8 *buf, u32 cap) #else u32 fx_ini_load(u8 *buf, u32 cap) #endif` — `src/fsx.c:553`; ; flavour: (defined(PLAYTEST) || defined(TELEM))
-- `u32 fx_ini_save(u8 *buf, u32 len)` — `src/fsx.c:577`; 1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again); flavour: all
-- `static void fx_log_mark(u8 *mk, const char *txt, u32 dbg, u32 seq)` — `src/fsx.c:614`; 2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.; flavour: (defined(FX_DEV))
-- `static u32 fx_slot_write(void *h, u32 slot, u8 *buf, u32 len, u32 size, u32 seq, u32 dbg)` — `src/fsx.c:623`; ; flavour: (defined(FX_DEV))
-- `u32 fx_log_write(const char *path, u8 *buf, u32 len, u32 size, u32 eip)` — `src/fsx.c:642`; ; flavour: all
+- `static void fx_ini_vs3(u8 *b, u32 s, u32 j, u32 d)` — `src/fsx.c:532`; digit, d = past the last digit. Values past ADAPTIVE end up past the list: the asm ini_load drops them (the row stays ON).; flavour: all
+- `static void fx_ini_clean(u8 *b, u32 n)` — `src/fsx.c:543`; or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap); flavour: all
+- `u32 fx_ini_load(u8 *buf, u32 cap)` — `src/fsx.c:566`; ; flavour: (defined(PLAYTEST) || defined(TELEM))
+- `static u32 fx_ini_load0(u8 *buf, u32 cap) #else u32 fx_ini_load(u8 *buf, u32 cap) #endif` — `src/fsx.c:567`; ; flavour: (defined(PLAYTEST) || defined(TELEM))
+- `u32 fx_ini_save(u8 *buf, u32 len)` — `src/fsx.c:591`; 1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again); flavour: all
+- `static void fx_log_mark(u8 *mk, const char *txt, u32 dbg, u32 seq)` — `src/fsx.c:628`; 2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.; flavour: (defined(FX_DEV))
+- `static u32 fx_slot_write(void *h, u32 slot, u8 *buf, u32 len, u32 size, u32 seq, u32 dbg)` — `src/fsx.c:637`; ; flavour: (defined(FX_DEV))
+- `u32 fx_log_write(const char *path, u8 *buf, u32 len, u32 size, u32 eip)` — `src/fsx.c:656`; ; flavour: all
 - `static void scis_write(uint32_t n, const int32_t (*rects)[4])` — `src/hal/scis.c:21`; ; flavour: all
 - `PBJ_GR void pbj_gen_flush(void)` — `src/occ_pbj.c:116`; ; flavour: all
 - `SE_NI u32 se_readable(u32 a, u32 n)` — `src/seam.c:1550`; Bulk headers only: reject wraparound and check EVERY page of an array before traversing it, including holes between its ends.; flavour: all
@@ -1327,7 +1328,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem hist: `cv_hist` (src/dev/cv0.c:123), `t0d_hist` (src/dev/t0d.c:178)
 - normalized name stem idle: `gown_idle` (src/gpu_own.c:182), `shb_idle` (src/shd_batch.c:237)
 - normalized name stem ini: `hg_ini` (src/dev/hang.c:159), `seam_ini` (src/seam_hyb.c:638)
-- normalized name stem ini_load: `fx_ini_load` (src/fsx.c:552), `fx_ini_load0` (src/fsx.c:553)
+- normalized name stem ini_load: `fx_ini_load` (src/fsx.c:566), `fx_ini_load0` (src/fsx.c:567)
 - normalized name stem init: `gocc_init` (src/dev/gocc.c:45), `fz_init` (src/fsx.c:376), `pbj_init` (src/occ_pbj.c:123)
 - normalized name stem input: `tl_input0` (src/dev/telem.c:676), `telem_input` (src/dev/telem.c:702)
 - normalized name stem judge: `lr_judge` (src/gov.c:426), `gr_judge` (src/gov.c:662), `gf_judge` (src/gov.c:1090)

@@ -30,28 +30,28 @@ sweep_uv_hook	label	src/asm/10_core_hooks.asm	1338	(0xD431D-0xD43F8). Routes to 
 sweep_uv_scaled	label	src/asm/10_core_hooks.asm	1375	This maps 640x480-space UVs to 1280x720 backbuffer pillarbox coordinates.
 apply_static_patches	label	src/asm/11_patch_table.asm	9	============================================================================
 static_patch_table	label	src/asm/11_patch_table.asm	63	-
-mod_menu_boot_init	label	src/asm/20_menu.asm	560	boot: allocate scratch (called from kernel_init)
-ui_map_load_hook	label	src/asm/20_menu.asm	577	map load hook  (CALL at 0x58DD4 -> here). map_load is stdcall(1 arg).
-salloc	label	src/asm/20_menu.asm	611	salloc: ECX=size -> EAX=ptr (zeroed, 4-aligned). CF=1 on overflow.
-clone	label	src/asm/20_menu.asm	639	clone: ESI=src, ECX=size -> EAX=copy
-streq	label	src/asm/20_menu.asm	655	streq: ESI, EDI zero-terminated -> ZF=1 if equal
-wbytes	label	src/asm/20_menu.asm	672	wbytes: ESI=utf16 str -> EAX = byte size incl. terminator
-set_refl	label	src/asm/20_menu.asm	682	set_refl: EDI = reflexive ptr, EAX = count, EDX = array ptr
-tagid	label	src/asm/20_menu.asm	688	tagid: EAX = k -> EAX = TAG_ID(k)   (salt and index both step by 1)
-build_ustr	label	src/asm/20_menu.asm	699	> EAX = ustr tag data {count, ptr, 0, refs[count]}, CF on oom
-child_ref	label	src/asm/20_menu.asm	743	EDX = vertical offset or -1 to keep. Preserves all but flags.
-mod_ui_inject	label	src/asm/20_menu.asm	761	mod_ui_inject - build everything (runs after every map load; acts on ui.map)
-build_page	label	src/asm/20_menu.asm	1060	CF on failure. (runs inside mod_ui_inject with WP off)
-row_label	label	src/asm/20_menu.asm	1410	row_label: EAX = row value -> EAX = utf16 label
-page_of_menu	label	src/asm/20_menu.asm	1428	EDX = page index
-root_live_apply	label	src/asm/20_menu.asm	1444	root_live_apply: EDX = focused row of the root page, EDI = its spinner
-aa_menu_skip	label	src/asm/20_menu.asm	1471	-
-row_spinner	label	src/asm/20_menu.asm	1557	row_spinner: ESI = row instance -> EDI = spinner instance or 0
-mod_opts_init	label	src/asm/20_menu.asm	1570	event fn 3: init spinners from settings  (ECX = menu widget instance)
-mod_opts_save	label	src/asm/20_menu.asm	1615	event fn 4: save this page's spinner values (A = accept + back)
-gdi2_dispatch	label	src/asm/20_menu.asm	1672	mod pages -> help line = help_base[page][focused row] + spinner value
-mod_help_update	label	src/asm/20_menu.asm	1676	-
-mod_edit_list_update	label	src/asm/20_menu.asm	1726	desc text idx = focused index ; pic idx = edit_pic_map[focused]
+mod_menu_boot_init	label	src/asm/20_menu.asm	559	boot: allocate scratch (called from kernel_init)
+ui_map_load_hook	label	src/asm/20_menu.asm	576	map load hook  (CALL at 0x58DD4 -> here). map_load is stdcall(1 arg).
+salloc	label	src/asm/20_menu.asm	610	salloc: ECX=size -> EAX=ptr (zeroed, 4-aligned). CF=1 on overflow.
+clone	label	src/asm/20_menu.asm	638	clone: ESI=src, ECX=size -> EAX=copy
+streq	label	src/asm/20_menu.asm	654	streq: ESI, EDI zero-terminated -> ZF=1 if equal
+wbytes	label	src/asm/20_menu.asm	671	wbytes: ESI=utf16 str -> EAX = byte size incl. terminator
+set_refl	label	src/asm/20_menu.asm	681	set_refl: EDI = reflexive ptr, EAX = count, EDX = array ptr
+tagid	label	src/asm/20_menu.asm	687	tagid: EAX = k -> EAX = TAG_ID(k)   (salt and index both step by 1)
+build_ustr	label	src/asm/20_menu.asm	698	> EAX = ustr tag data {count, ptr, 0, refs[count]}, CF on oom
+child_ref	label	src/asm/20_menu.asm	742	EDX = vertical offset or -1 to keep. Preserves all but flags.
+mod_ui_inject	label	src/asm/20_menu.asm	760	mod_ui_inject - build everything (runs after every map load; acts on ui.map)
+build_page	label	src/asm/20_menu.asm	1059	CF on failure. (runs inside mod_ui_inject with WP off)
+row_label	label	src/asm/20_menu.asm	1409	row_label: EAX = row value -> EAX = utf16 label
+page_of_menu	label	src/asm/20_menu.asm	1427	EDX = page index
+root_live_apply	label	src/asm/20_menu.asm	1443	root_live_apply: EDX = focused row of the root page, EDI = its spinner
+aa_menu_skip	label	src/asm/20_menu.asm	1470	-
+row_spinner	label	src/asm/20_menu.asm	1556	row_spinner: ESI = row instance -> EDI = spinner instance or 0
+mod_opts_init	label	src/asm/20_menu.asm	1569	event fn 3: init spinners from settings  (ECX = menu widget instance)
+mod_opts_save	label	src/asm/20_menu.asm	1614	event fn 4: save this page's spinner values (A = accept + back)
+gdi2_dispatch	label	src/asm/20_menu.asm	1671	mod pages -> help line = help_base[page][focused row] + spinner value
+mod_help_update	label	src/asm/20_menu.asm	1675	-
+mod_edit_list_update	label	src/asm/20_menu.asm	1725	desc text idx = focused index ; pic idx = edit_pic_map[focused]
 res_site_table	label	src/asm/30_res_modes.asm	191	-
 res_compute	label	src/asm/30_res_modes.asm	240	res_compute: EAX = effective mode index -> fill g_res_* + hook variables
 aa_ok	label	src/asm/30_res_modes.asm	567	Used by the menu to skip invalid entries. Preserves everything else.
@@ -64,11 +64,10 @@ createdevice_hook	label	src/asm/31_present_pacing.asm	1	-
 present_hook	label	src/asm/31_present_pacing.asm	17	Present call hook (0x7EF85): present, then apply a pending mode switch
 dbg_overlay_late	label	src/asm/31_present_pacing.asm	128	UI bounds; HD modes: 854x480 layout on the full 16:9 viewport.
 late_upscale	label	src/asm/31_present_pacing.asm	167	logical image to the full screen once, here, right before presenting.
-vsync_apply	label	src/asm/31_present_pacing.asm	199	IMMEDIATE), OFF = IMMEDIATE.
-vbl_hook	label	src/asm/31_present_pacing.asm	328	Keeps the TSC of the last vblank + the refresh period (for TEAR TOP 10%).
-thr_wrap	label	src/asm/31_present_pacing.asm	357	0x2E3688 untouched).
-ip_tick_wrap	label	src/asm/31_present_pacing.asm	409	snapshot the state the tick replaces.
-ip_render_wrap	label	src/asm/31_present_pacing.asm	431	CALL 0xBCB30 @0xBD977 (render frame, stdcall: double dt): blend -> render -> restore.
+vsync_apply	label	src/asm/31_present_pacing.asm	199	IMMEDIATE); SOFT / ADAPTIVE flip a late frame at once (no V-sync OFF, D-arch-77).
+vbl_hook	label	src/asm/31_present_pacing.asm	314	Keeps the TSC of the last vblank + the refresh period (for TEAR TOP 10%).
+ip_tick_wrap	label	src/asm/31_present_pacing.asm	352	snapshot the state the tick replaces.
+ip_render_wrap	label	src/asm/31_present_pacing.asm	374	CALL 0xBCB30 @0xBD977 (render frame, stdcall: double dt): blend -> render -> restore.
 res_switch	label	src/asm/32_res_switch.asm	3	res_switch: EAX = effective mode
 res_gpu_idle	label	src/asm/32_res_switch.asm	256	flush + wait until the GPU fetched everything (Put == GET); EAX / ECX / EDX clobbered
 res_halo_apply	label	src/asm/32_res_switch.asm	280	g_halo_noq) and the resolution site table for the current g_res_* state.
@@ -285,21 +284,20 @@ put_str_w	label	src/asm/60_debug_tools.asm	1567	put_str_w: ESI ascii -> utf16 at
 dev_boot	label	src/asm/60_debug_tools.asm	1591	Same source pointers as tl_src; also wired for plain playtest (no TELEM boot).
 stats_tick	label	src/asm/61_stats.asm	3	stats
 mem_query	label	src/asm/61_stats.asm	39	(called ordinal 49 = HalReturnToFirmware here by mistake -> reboot)
-st_tag_unc	label	src/asm/61_stats.asm	52	' TEARS n' (late frames flipped at once, per s). Tier 3, last line: the debug tags.
-st_tag_tears	label	src/asm/61_stats.asm	58	-
-st_ms10	label	src/asm/61_stats.asm	67	-
-st_tags_dbg	label	src/asm/61_stats.asm	90	st_tags_dbg (FULL, last line): active A/B slots, IPK, NET and build tag.
-stats_build	label	src/asm/61_stats.asm	200	3 FULL   the LIGHT lines (L3 + VSYNC / FLARE / FRAME), then stats_gpu_lines, stats_opts_line, st_tags_dbg
-stats_seam_line	label	src/asm/61_stats.asm	396	-
-st_wrap	label	src/asm/61_stats.asm	471	-
-stats_gpu_lines	label	src/asm/61_stats.asm	567	CPU phases exclude the waits, the limiter, the culler (CULL) and the upscale (UPSC).
-put_tenths_w	label	src/asm/61_stats.asm	748	-
-stats_opts_line	label	src/asm/61_stats.asm	786	-
-nv2a_mhz	label	src/asm/61_stats.asm	1044	N [15:8], P [18:16]; f = 16.6667 MHz * N / (M << P) (stock 233). EAX = MHz, keeps the rest.
-put_us_ms_w	label	src/asm/61_stats.asm	1070	-
-put_mb_w	label	src/asm/61_stats.asm	1088	-
-put_hex_w	label	src/asm/61_stats.asm	1108	-
-dbg_draw_overlay	label	src/asm/61_stats.asm	1129	dbg_draw_overlay: called right after widget_render_all (UI coordinate space)
+st_tag_tears	label	src/asm/61_stats.asm	52	Tier 3, last line: the debug tags.
+st_ms10	label	src/asm/61_stats.asm	61	-
+st_tags_dbg	label	src/asm/61_stats.asm	84	st_tags_dbg (FULL, last line): active A/B slots, IPK, NET and build tag.
+stats_build	label	src/asm/61_stats.asm	194	3 FULL   the LIGHT lines (L3 + VSYNC / FLARE / FRAME), then stats_gpu_lines, stats_opts_line, st_tags_dbg
+stats_seam_line	label	src/asm/61_stats.asm	389	-
+st_wrap	label	src/asm/61_stats.asm	464	-
+stats_gpu_lines	label	src/asm/61_stats.asm	560	CPU phases exclude the waits, the limiter, the culler (CULL) and the upscale (UPSC).
+put_tenths_w	label	src/asm/61_stats.asm	741	-
+stats_opts_line	label	src/asm/61_stats.asm	779	-
+nv2a_mhz	label	src/asm/61_stats.asm	1037	N [15:8], P [18:16]; f = 16.6667 MHz * N / (M << P) (stock 233). EAX = MHz, keeps the rest.
+put_us_ms_w	label	src/asm/61_stats.asm	1063	-
+put_mb_w	label	src/asm/61_stats.asm	1081	-
+put_hex_w	label	src/asm/61_stats.asm	1101	-
+dbg_draw_overlay	label	src/asm/61_stats.asm	1122	dbg_draw_overlay: called right after widget_render_all (UI coordinate space)
 crash_init	label	src/asm/70_crash.asm	61	crash_filter as XAPI's top-level exception filter.
 kexport	label	src/asm/70_crash.asm	77	kexport: ECX = kernel ordinal -> EAX = address (0 if out of range)
 bc_add	label	src/asm/70_crash.asm	99	bc_add: EAX = code, EDX = v1, ECX = v2 (all preserved)
@@ -784,13 +782,14 @@ fz_mok	func	src/fsx.c	474	and the file is the PINNED one from here on, marked us
 fz_mbegin	func	src/fsx.c	485	whole budget (the others leave); a file larger than the budget, or a volume that is full, is refused.
 fz_wbegin	func	src/fsx.c	494	5 Halo's slots were missing (the mod's files are gone, Z: stays off: counted as a yield)
 fz_wend	func	src/fsx.c	513	bytes = the file size. Closes h. 1 = the cache file is in place.
-fx_ini_clean	func	src/fsx.c	530	or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap)
-fx_ini_load	func	src/fsx.c	552	-
-fx_ini_load0	func	src/fsx.c	553	-
-fx_ini_save	func	src/fsx.c	577	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
-fx_log_mark	func	src/fsx.c	614	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
-fx_slot_write	func	src/fsx.c	623	-
-fx_log_write	func	src/fsx.c	642	-
+fx_ini_vs3	func	src/fsx.c	532	digit, d = past the last digit. Values past ADAPTIVE end up past the list: the asm ini_load drops them (the row stays ON).
+fx_ini_clean	func	src/fsx.c	543	or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap)
+fx_ini_load	func	src/fsx.c	566	-
+fx_ini_load0	func	src/fsx.c	567	-
+fx_ini_save	func	src/fsx.c	591	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
+fx_log_mark	func	src/fsx.c	628	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
+fx_slot_write	func	src/fsx.c	637	-
+fx_log_write	func	src/fsx.c	656	-
 gb_step	func	src/gov.c	149	-
 gov_gpu_busy	func	src/gov.c	161	-
 gov_gpu_evidence	func	src/gov.c	229	dyn_tick, not gov_lv[GL_RES]
@@ -1697,7 +1696,6 @@ load_syms	py	tests/emu_fps.py	11	-
 Emu	py	tests/emu_fps.py	23	-
 check	py	tests/emu_fps.py	76	-
 frame	py	tests/emu_fps.py	99	-
-thr	py	tests/emu_fps.py	181	-
 check	py	tests/emu_fr.py	26	-
 call	py	tests/emu_fr.py	31	-
 rd	py	tests/emu_fr.py	32	-

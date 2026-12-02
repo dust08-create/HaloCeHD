@@ -197,7 +197,7 @@
     "citations": [
       {
         "file": "src/asm/20_menu.asm",
-        "line": 418,
+        "line": 417,
         "text": "set_msaa_sp: db 0                     ; OFF",
         "symbol": "set_msaa_sp"
       },

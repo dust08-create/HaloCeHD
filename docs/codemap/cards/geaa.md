@@ -3,7 +3,7 @@
 Find edges and soften them through a shared depth mask and resolve (`seam_post`). Support world, rigid and skinned geometry (`seam.c`, `seam_model.c`, `seam_skin.c`); Choose CPU or hybrid execution without changing the intended edge coverage (`seam_hyb_path`).
 
 State: present but off by default · set_msaa_sp/mp/menu=0 (GEAA is index 9). verification not recorded.
-Release cave: <span title="125255 bytes">122 KB</span> (includes alignment).
+Release cave: <span title="125249 bytes">122 KB</span> (includes alignment).
 
 ## Routines
 
@@ -47,9 +47,9 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `set_msaa_menu=0` (src/asm/20_menu.asm:417)
-- `set_msaa_sp=0` (src/asm/20_menu.asm:418)
-- `set_msaa_mp=0` (src/asm/20_menu.asm:419)
+- `set_msaa_menu=0` (src/asm/20_menu.asm:416)
+- `set_msaa_sp=0` (src/asm/20_menu.asm:417)
+- `set_msaa_mp=0` (src/asm/20_menu.asm:418)
 - `seam_tcoff=0 (C zero initialization)` (src/seam_model.c:338)
 - `seam_pf_on=1u` (src/seam_pf.c:40)
 - `seam_src=15u` (src/seam.c:167)

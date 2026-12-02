@@ -41,7 +41,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 377,
+              "line": 376,
               "text": "PATCH_D32 CREATEDEVICE_CALL + 1, D3D_CREATEDEVICE - (CREATEDEVICE_CALL + 5), createdevice_hook - (CREATEDEVICE_CALL + 5)"
             }
           ]
@@ -786,7 +786,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 337,
+              "line": 336,
               "text": "PATCH_D32 0x06C461, 0x83042444, scope_wrap - (0x06C460 + 5)"
             }
           ]
@@ -805,7 +805,7 @@
             },
             {
               "file": "src/asm/11_patch_table.asm",
-              "line": 376,
+              "line": 375,
               "text": "PATCH_D32 HUD_DRAW_CALL + 1, HUD_DRAW - (HUD_DRAW_CALL + 5), hud_draw_hook - (HUD_DRAW_CALL + 5)"
             }
           ]

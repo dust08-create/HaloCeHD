@@ -3,7 +3,7 @@
 Make ordinary mod file operations reusable (`fx_*`). Keep cache, ini, screenshot and bug-report writes recoverable (`sf_*`); Handle full disks and FATX directory limits predictably (`shotfs.c`).
 
 State: default-on in release. hardware-verified.
-Release cave: <span title="17530 bytes">17.1 KB</span> (includes alignment).
+Release cave: <span title="17632 bytes">17.2 KB</span> (includes alignment).
 
 ## Routines
 
@@ -13,17 +13,17 @@ Release cave: <span title="17530 bytes">17.1 KB</span> (includes alignment).
 - `fx_close` — fx_close: closes a file handle after a settings, capture or report operation (src/fsx.c:174)
 - `fz_rbad` — fz_rbad: deletes a cache file that failed validation and removes its directory entry so it will be rebuilt (src/fsx.c:419)
 - `fz_dirp` — fz_dirp: builds the path to the mod’s cache folder or one cache file when a cache operation is requested (src/fsx.c:298)
-- `fx_log_write` — fx_log_write: commits a crash or diagnostic report into a rotating four-slot history (src/fsx.c:642)
+- `fx_log_write` — fx_log_write: commits a crash or diagnostic report into a rotating four-slot history (src/fsx.c:656)
 - `fx_flush` — fx_flush: requests that an open file’s data and metadata reach disk before a report or cache write is committed (src/fsx.c:215)
 - `ss_bug_new` — ss_bug_new: creates a new numbered problem-snapshot or crash-report folder (src/shotfs.c:305)
 - `ss_shot_begin` — ss_shot_begin: makes room and opens a temporary screenshot file (src/shotfs.c:262)
 - `ss_shot_end` — ss_shot_end: finishes a successful screenshot by renaming the temporary file to its final name (src/shotfs.c:282)
 - `fz_init` — fz_init: prepares the cache folder on first use and verifies stock reserved cache storage (src/fsx.c:376)
-- `fx_ini_save` — fx_ini_save: saves settings in a fixed-sized checked format without truncating the old file first (src/fsx.c:577)
+- `fx_ini_save` — fx_ini_save: saves settings in a fixed-sized checked format without truncating the old file first (src/fsx.c:591)
 - `fz_note` — fz_note: keeps the in-memory list of the mod&#x27;s Z: cache files in step with a file&#x27;s new size, so the shared budget counts it (a size of 0 forgets the file) (src/fsx.c:428)
 - `fz_mok` — fz_mok: opens the mod&#x27;s Z: cache for the loaded map&#x27;s model file: checks Z: is usable, pins the file so it is never evicted and marks it as just used (src/fsx.c:474)
 - `fz_mbegin` — fz_mbegin: lets the GEAA model cache grow its file on Z: (shared budget, floor, folders) and counts the reserved size (src/fsx.c:485)
-- 61 more supporting routines; request `--card filesystem --routine NAME` for a contract.
+- 62 more supporting routines; request `--card filesystem --routine NAME` for a contract.
 
 ## Hooks
 
@@ -59,8 +59,8 @@ No explicit knobs derived.
 
 ## Rules and check status
 
+- D-arch-77 (#288): `fx_ini_clean` rewrites an older ini&#x27;s `vsync_*=v` line in place (same length) to `vsyn3_*=v&#x27;`, v&#x27; = v ? v - 1 : 0, so a V-sync OFF ini loads as ON and SOFT / ADAPTIVE keep their choice (`fx_ini_vs3`, `src/fsx.c`). [check: tests/host/test_ini_vsync.py]
 - Keep table-cache disk writes at load/pause and rebuild invalid entries; use temporary-file promotion for recoverable outputs. [no check yet]
-- D-arch-64: a release build writes to D: only `D:\screenshots` and `D:\halo_hd.ini`. `D:\crash.log`, `D:\debug.log`, `D:\bugs` and the old `D:\aa` cleanup are dev/playtest builds only (`FX_DEV` in `src/fsx.c`: in release `fx_log_write` opens nothing and the two names the asm crash filter passes are empty); crash recovery (the filter, the crumbs) still runs in release. The gate check is #238 slice 4. [no check yet]
 More: [All module rules](../../../docs/modules/filesystem.md).
 
 ## Mechanical flags
