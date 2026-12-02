@@ -708,7 +708,7 @@
           "evidence": [
             {
               "file": "src/seam.c",
-              "line": 2143,
+              "line": 2145,
               "text": "void seam_post(u32 W, u32 H, u32 gcal, u32 vis)"
             },
             {
@@ -740,7 +740,7 @@
             },
             {
               "file": "src/seam.c",
-              "line": 2338,
+              "line": 2340,
               "text": "RK(RK_CTR, sc_post(W, H, rt));"
             }
           ]

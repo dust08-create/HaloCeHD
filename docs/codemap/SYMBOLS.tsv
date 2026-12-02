@@ -1036,14 +1036,14 @@ dec_normal	func	src/occ.c	167	compressed model normal (type 5 vertex +12: x 11 b
 proj	func	src/occ.c	174	view -> screen x, y (buffer pixels) and q
 zspan	func	src/occ.c	195	-
 occ_frame	func	src/occ.c	210	-
-occ_publish	func	src/occ.c	275	-
+occ_publish	func	src/occ.c	274	-
 occ_bsp_range	func	src/occ_cull.c	27	-
 occ_restore	func	src/occ_cull.c	50	-
-occ_restore_win	func	src/occ_cull.c	69	window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.
-tri_exact	func	src/occ_cull.c	82	-
-tri_hidden	func	src/occ_cull.c	147	-
-tri_hidden0	func	src/occ_cull.c	158	-
-occ_cull_ranges	func	src/occ_cull.c	204	-
+occ_restore_win	func	src/occ_cull.c	70	for a BSP-less shot), then the undo of the last window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.
+tri_exact	func	src/occ_cull.c	85	-
+tri_hidden	func	src/occ_cull.c	150	-
+tri_hidden0	func	src/occ_cull.c	161	-
+occ_cull_ranges	func	src/occ_cull.c	207	-
 proj_setup	func	src/occ_draw.c	14	-
 vproj_miss	func	src/occ_draw.c	27	-
 vproj	func	src/occ_draw.c	48	-
@@ -1269,9 +1269,9 @@ se_retire	func	src/seam.c	2005	-
 seam_bsp_loaded	func	src/seam.c	2016	-
 se_swstep	func	src/seam.c	2044	-
 se_nsq	func	src/seam.c	2116	-
-seam_frame_begin	func	src/seam.c	2119	occ_frame (every window, before BSP1, culler on): window 0 outside the mirror pass: Halo's window-begin rows (mirror)
-seam_post	func	src/seam.c	2143	asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout)
-seam_frame	func	src/seam.c	2408	telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling
+seam_frame_begin	func	src/seam.c	2121	occ_active.pre skipped those windows, so did SEAM).
+seam_post	func	src/seam.c	2145	asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout)
+seam_frame	func	src/seam.c	2410	telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling
 sc_gmode	func	src/seam_ctr.c	118	-
 sc_pad	func	src/seam_ctr.c	120	-
 sc_full	func	src/seam_ctr.c	169	-
@@ -2139,6 +2139,9 @@ model	py	tests/emu_res.py	601	-
 model60	py	tests/emu_res.py	613	-
 check	py	tests/emu_rsqrt.py	17	-
 plane	py	tests/emu_rsqrt.py	33	-
+SeamEnv	py	tests/emu_seamsnap.py	25	-
+sq3	py	tests/emu_seamsnap.py	55	-
+good	py	tests/emu_seamsnap.py	56	-
 check	py	tests/emu_shadows.py	32	-
 vp_set	py	tests/emu_shadows.py	40	-
 scissors	py	tests/emu_shadows.py	41	-

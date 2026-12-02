@@ -1316,7 +1316,6 @@ occ_frame	maxf
 occ_frame	minf
 occ_frame	proj_setup
 occ_frame	rt_reset
-occ_frame	seam_frame_begin
 occ_frame	view
 occ_fx	occ_sphere
 occ_fx_submit	occ_part
@@ -1359,6 +1358,7 @@ occ_publish	t0d_frame
 occ_restore	hyb_snap
 occ_restore_win	fc_window
 occ_restore_win	occ_restore
+occ_restore_win	seam_frame_begin
 occ_scen_begin	sc_same
 occ_scen_part	dec_normal
 occ_scen_part	ea_sel
