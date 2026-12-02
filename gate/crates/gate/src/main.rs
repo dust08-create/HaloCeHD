@@ -975,7 +975,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     }
     let head_side = if o.builds { sides.iter().find(|s| s.label == "head") } else { None };
     jobs.extend(emu_jobs(&suites, head_side, &tree, &logdir, &root.join("gate/target/emu-cache"), &mut rows)?);
-    // #257: the release image of head holds no \??\D: path but the two the release writes (D-arch-64)
+    // #257: the release image of head holds no \??\D: literal D-arch-74 does not allow (see checks::dpath)
     if let Some((xbe, _, need)) = head_side.and_then(|h| builds::image(h, "release")) {
         let xbe_s = xbe.to_string_lossy().into_owned();
         let stock_s = tree.join(builds::STOCK).to_string_lossy().into_owned();
@@ -985,6 +985,13 @@ fn gate(o: &Opts) -> Result<bool, String> {
             job = job.needs(&n);
         }
         jobs.push(job);
+    } else {
+        let why = if o.builds {
+            "no head release build in this run (no product code changed and no emulator suite selected)"
+        } else {
+            "--no-builds"
+        };
+        rows.push(Row::new("dpath release", Verdict::Skip, why));
     }
 
     let regenerated = codemap_run.finish(&mut rows, &logdir, deadline, in_place.then_some(root.as_path()));

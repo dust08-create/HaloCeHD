@@ -17,14 +17,19 @@ pub const PREFIX: &str = "\\??\\D:";
 /// allowed too (see `allowed`: the release image builds `shot0000.bmp` and `occ0000.bin` there).
 pub const ALLOWED: [&str; 4] = ["\\??\\D:\\screenshots", "\\??\\D:\\halo_hd.ini", "\\??\\D:\\", "\\??\\D:"];
 
-/// Whether `path` is on the allowlist: a listed string, or a file inside the screenshots folder (after a separator,
-/// so `\??\D:\screenshotsX` is not).
+/// Whether `path` is on the allowlist: a listed string, or a path inside the screenshots folder (after a separator,
+/// so `\??\D:\screenshotsX` is not) whose components are all non-empty and none is `.` or `..` (so neither
+/// `screenshots\..\debug.log` nor `screenshots\\x` is).
 #[must_use]
 pub fn allowed(path: &str) -> bool {
-    ALLOWED.contains(&path) || path.strip_prefix(ALLOWED[0]).is_some_and(|rest| rest.starts_with('\\'))
+    ALLOWED.contains(&path)
+        || path
+            .strip_prefix(ALLOWED[0])
+            .and_then(|rest| rest.strip_prefix('\\'))
+            .is_some_and(|inside| inside.split('\\').all(|c| !c.is_empty() && c != "." && c != ".."))
 }
 
-/// Longest path read after the prefix (a path literal is a C string; a longer run is cut and reported as is).
+/// Longest literal read (a path literal is a C string; a longer run is cut and is a violation).
 const MAX_PATH: usize = 128;
 
 /// One `\??\D:` literal found in an image.
@@ -34,8 +39,11 @@ pub struct Hit {
     pub off: usize,
     /// True when stored as UTF-16LE.
     pub wide: bool,
-    /// The whole literal up to its terminator.
+    /// The whole literal up to its terminator; a byte outside 0x20..0x7f is shown as `\xNN`.
     pub path: String,
+    /// True when the literal did not end in NUL (or the end of the image) after printable characters only: a stray
+    /// byte inside it, or a run longer than `MAX_PATH`. Such a literal is always a violation.
+    pub dirty: bool,
 }
 
 fn is_prefix_at(img: &[u8], i: usize, step: usize) -> bool {
@@ -45,17 +53,31 @@ fn is_prefix_at(img: &[u8], i: usize, step: usize) -> bool {
     })
 }
 
-fn read_path(img: &[u8], i: usize, step: usize) -> String {
-    let mut s = String::new();
-    for k in 0..MAX_PATH {
+/// The literal at `i` and whether it is dirty: only NUL (a 16-bit NUL when wide) or the end of the image ends it.
+fn read_path(img: &[u8], i: usize, step: usize) -> (String, bool) {
+    let (mut s, mut dirty) = (String::new(), false);
+    for k in 0..=MAX_PATH {
         let p = i + k * step;
         let Some(&b) = img.get(p) else { break };
-        if !(0x20..0x7f).contains(&b) || (step == 2 && img.get(p + 1) != Some(&0)) {
+        let hi = if step == 2 { img.get(p + 1).copied().unwrap_or(0) } else { 0 };
+        if b == 0 && hi == 0 {
             break;
         }
-        s.push(char::from(b));
+        if k == MAX_PATH {
+            dirty = true;
+            break;
+        }
+        if (0x20..0x7f).contains(&b) && hi == 0 {
+            s.push(char::from(b));
+        } else {
+            dirty = true;
+            let _ = write!(s, "\\x{b:02x}");
+            if hi != 0 {
+                let _ = write!(s, "\\x{hi:02x}");
+            }
+        }
     }
-    s
+    (s, dirty)
 }
 
 /// Every `\??\D:` literal of `img`, in offset order, ASCII and UTF-16LE.
@@ -66,7 +88,8 @@ pub fn scan(img: &[u8]) -> Vec<Hit> {
         let n = PREFIX.len() * step;
         for i in 0..img.len().saturating_sub(n - 1) {
             if is_prefix_at(img, i, step) {
-                hits.push(Hit { off: i, wide, path: read_path(img, i, step) });
+                let (path, dirty) = read_path(img, i, step);
+                hits.push(Hit { off: i, wide, path, dirty });
             }
         }
     }
@@ -79,7 +102,7 @@ pub fn scan(img: &[u8]) -> Vec<Hit> {
 #[must_use]
 pub fn violations(img: &[u8], stock: Option<&[u8]>) -> Vec<Hit> {
     let own = stock.map(scan).unwrap_or_default();
-    scan(img).into_iter().filter(|h| !allowed(&h.path) && !own.contains(h)).collect()
+    scan(img).into_iter().filter(|h| (h.dirty || !allowed(&h.path)) && !own.contains(h)).collect()
 }
 
 /// The report of one image: (passed, lines).
@@ -184,7 +207,7 @@ mod tests {
         img.extend_from_slice(&wide("\\??\\D:\\bugs"));
         img.extend_from_slice(&[0, 0]);
         let v = violations(&img, None);
-        assert_eq!(v, [Hit { off, wide: true, path: "\\??\\D:\\bugs".to_owned() }]);
+        assert_eq!(v, [Hit { off, wide: true, path: "\\??\\D:\\bugs".to_owned(), dirty: false }]);
     }
 
     #[test]
@@ -215,6 +238,65 @@ mod tests {
         // the same literal added at another offset is ours
         img.extend_from_slice(b"\\??\\D:\\old\0");
         assert_eq!(violations(&img, Some(&stock)).len(), 1);
+    }
+
+    #[test]
+    fn dot_and_empty_components_under_screenshots_fail() {
+        for bad in [
+            "\\??\\D:\\screenshots\\..\\debug.log",
+            "\\??\\D:\\screenshots\\.\\x",
+            "\\??\\D:\\screenshots\\\\x",
+            "\\??\\D:\\screenshots\\x\\..",
+            "\\??\\D:\\screenshots\\",
+        ] {
+            assert!(!allowed(bad), "{bad}");
+            let mut img = good();
+            img.extend_from_slice(bad.as_bytes());
+            img.push(0);
+            assert_eq!(violations(&img, None).len(), 1, "{bad}");
+        }
+        assert!(allowed("\\??\\D:\\screenshots\\a\\b.bmp"));
+    }
+
+    #[test]
+    fn a_stray_byte_in_a_literal_makes_it_a_violation() {
+        for tail in [&b"\x80x\0"[..], b"\tx\0", b"\x01\0", b"\x7f\0"] {
+            for base in ["\\??\\D:\\halo_hd.ini", "\\??\\D:\\screenshots\\a"] {
+                let mut img = good();
+                img.extend_from_slice(base.as_bytes());
+                img.extend_from_slice(tail);
+                let v = violations(&img, None);
+                assert_eq!(v.len(), 1, "{base} {tail:?}");
+                assert!(v[0].dirty && v[0].path.contains("\\x"), "{v:?}");
+            }
+        }
+        // the ticket's case, and the clean forms: NUL, or the end of the image
+        let mut img = good();
+        img.extend_from_slice(b"\\??\\D:\\halo_hd.ini\x80x\0");
+        assert!(!report("x", &img, None).0);
+        let mut end = good();
+        end.extend_from_slice(b"\\??\\D:\\halo_hd.ini");
+        assert!(report("x", &end, None).0);
+        // a run longer than MAX_PATH without a NUL is cut and fails
+        let mut long = good();
+        long.extend_from_slice(b"\\??\\D:\\screenshots\\");
+        long.extend_from_slice(&[b'a'; 200]);
+        assert!(!report("x", &long, None).0);
+        // a wide literal with a stray high byte
+        let mut w = good();
+        w.extend_from_slice(&wide("\\??\\D:\\halo_hd.ini"));
+        w.extend_from_slice(&[0x41, 0x01, 0, 0]);
+        assert!(!report("x", &w, None).0);
+    }
+
+    #[test]
+    fn a_stock_literal_at_another_offset_fails() {
+        let mut stock = vec![0u8; 8];
+        stock.extend_from_slice(b"\\??\\D:\\old\0");
+        let mut shifted = vec![0u8; 24];
+        shifted.extend_from_slice(b"\\??\\D:\\old\0");
+        assert!(report("s", &stock.clone(), Some(&stock)).0);
+        assert!(!report("s", &shifted, Some(&stock)).0);
     }
 
     #[test]
