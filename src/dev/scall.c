@@ -11,7 +11,7 @@
  *             writes the group's value [[0x2FAB28]+0x34 + 8 * group + 4] and puts it on every device of the group (+0x1B8).
  *   sc_cmd 3  device_set_position (the same, by the device's own motion): 0x118280, SI = group, stdcall(float), AL = result.
  *   sc_cmd 4 / 5  as 2 / 3 with sc_arg = the GROUP index (no device lookup; the group must be below 0x7FFF).
- * Results: sc_grp (s16, the group used), sc_gval (the group's value bits after the call), sc_res (AL), sc_cyc (RDTSC cycles of the call), sc_n (calls made).
+ * Results: sc_tick (the game tick of the last call), sc_grp (s16, the group used), sc_gval (the group's value bits after the call), sc_res (AL), sc_cyc (RDTSC cycles of the call), sc_n (calls made).
  * A bsp switch is synchronous (structure_bsp_load spins on the disk read); nothing here touches the GPU and nothing allocates. Outside a level (no objects array) a
  * request is refused with 0xE4. Addresses: re/names.tsv (structure_bsp_switch, structure_bsp_index_current, device_group_set_position_immediate / _set_position,
  * device_groups, object_header_data), re/hs_functions.tsv (switch_bsp 0F2F70, device_set_position 0F3990, _immediate 0F0B50); recipe docs/modules/dev.md. */
@@ -23,7 +23,7 @@
 #define SC_GRPSET  0x118280u               /* SI = device group, stdcall(float), ret 4, AL */
 #define SC_DEVGRP  0x1B4u                  /* device object: s16 position group */
 
-u32 sc_cmd, sc_arg, sc_val, sc_state, sc_res, sc_gval, sc_cyc, sc_n;
+u32 sc_cmd, sc_arg, sc_val, sc_state, sc_res, sc_gval, sc_cyc, sc_n, sc_tick;   /* sc_tick = the game tick the last call ran in (game time +0xC, psub.c PS_GTIME) */
 s32 sc_grp = -1, sc_bsp = -1;
 
 /* fn with ESI = si and, when fl_on, one stack argument fl (the callee pops it: ret 4); returns EAX. pushal / popal keep every register the callee may change. */
@@ -53,7 +53,7 @@ static void sc_service(void)
     if (cmd == 1u) {
         if (a > 0x7FFFu) { sc_state = 0xE0000001u; return; }
         t0 = rdtsc32(); sc_res = sc_call(SC_BSPFN, a, 0, 0) & 0xFFu; sc_cyc = rdtsc32() - t0;
-        sc_bsp = *(volatile s16 *)SC_BSPCUR; sc_n++; sc_state = 1; return;
+        sc_bsp = *(volatile s16 *)SC_BSPCUR; sc_tick = *(volatile u32 *)(*(volatile u32 *)PS_GTIME + 0xCu); sc_n++; sc_state = 1; return;
     }
     oa = *(volatile u32 *)SC_OBJECTS; ga = *(volatile u32 *)SC_DGROUPS;
     if (!oa || !ga) { sc_state = 0xE4000000u; return; }
@@ -74,5 +74,5 @@ static void sc_service(void)
     t0 = rdtsc32();
     sc_res = sc_call((cmd == 2u || cmd == 4u) ? SC_GRPIMM : SC_GRPSET, g, sc_val, 1u) & 0xFFu;
     sc_cyc = rdtsc32() - t0;
-    sc_gval = *(volatile u32 *)(ga + g * 8u + 4u); sc_n++; sc_state = 1;
+    sc_gval = *(volatile u32 *)(ga + g * 8u + 4u); sc_tick = *(volatile u32 *)(*(volatile u32 *)PS_GTIME + 0xCu); sc_n++; sc_state = 1;
 }
