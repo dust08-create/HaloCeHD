@@ -173,5 +173,34 @@ class DiskModel(unittest.TestCase):
         self.assertEqual(out[4], '0')                     # already due
 
 
+class BenchReport(unittest.TestCase):
+    """#274: tools/measure/dkb_report.py turns the bench's raw words (ticks, bytes, ops) into us per op and MB/s. The figures here are worked out by hand:
+    32 x 256 KiB in 8 MiB / 12 MB/s = 699,051 us = 2,359,296 ticks; 64 random 4 KiB reads at 15.9 ms."""
+    @staticmethod
+    def log(mode, rows):
+        import struct
+        c = struct.pack('<8I', 0x444B0003, 2, 6, 0, 0, 0, mode, 5120).hex()
+        r = b''.join(struct.pack('<8I', *x) for x in rows).hex()
+        return '>> peek dkb_c 32\n{"sym": "dkb_c",\n "hex": "%s"}\n>> peek dkb_r 192\n{"sym": "dkb_r",\n "hex": "%s"}\n' % (c, r)
+
+    def test_us_per_op_and_mb_per_s(self):
+        import importlib.util
+        sp = importlib.util.spec_from_file_location('dkb_report', os.path.join(ROOT, 'tools', 'measure', 'dkb_report.py'))
+        m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
+        z = (0,) * 8
+        stock = [(32, 8 << 20, 2359296, 0, 0, 700000, 650000, 32), (64, 64 * 4096, 64 * 53662, 0, 0, 1000000, 900000, 64)] + [z] * 4
+        meas = [(32, 8 << 20, 400000, 0, 0, 700000, 0, 32), (64, 64 * 4096, 64 * 6750, 0, 0, 1000000, 0, 64)] + [z] * 4
+        runs = m.runs(self.log(1, stock) + self.log(2, meas))
+        self.assertEqual([x[0] for x in runs], [1, 2])
+        t = runs[0][1]['tests']
+        self.assertAlmostEqual(t[0]['mbs'], 12.0, delta=0.01)
+        self.assertAlmostEqual(t[0]['us_op'], 699051 / 32, delta=1)
+        self.assertAlmostEqual(t[1]['us_op'], 15900, delta=10)
+        self.assertEqual(m.judge(1, t[1]), 'PASS')
+        self.assertEqual(m.judge(0, t[0]), 'PASS')
+        self.assertEqual(m.judge(1, dict(us_op=9000.0)), 'FAIL')
+        self.assertIn('stock vs measure', m.report(self.log(1, stock) + self.log(2, meas)))
+
+
 if __name__ == '__main__':
     unittest.main()

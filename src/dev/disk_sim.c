@@ -218,7 +218,7 @@ static void KS dk_sys(void *start, void *ctx)
     dk_c.irql0 = irql;
     if (irql) ((void (__attribute__((fastcall)) *)(u32))kx_export(161))(0);       /* KfLowerIrql(PASSIVE_LEVEL): what the kernel's own thread start-up does; Halo's XAPI start-up never lowers it itself */
     dk_c.irql1 = ((dk_irql_t)kx_export(103))();
-    if (dk_c.irql1) { dk_fail(0x60000u | dk_c.irql1); dk_quit = 1; goto out; }
+    if (dk_c.irql1) { dk_fail(0x60000u | dk_c.irql1); dk_quit = 1; }          /* (#274: no jump to the exit: the loop below forwards whatever is queued at once, then ends) */
     for (;;) {
         void *dev = 0, *irp = 0; ds_u64 due = 0, t0 = 0, n; u32 f, have, sl, r;
         dk_c.loops++;
@@ -226,7 +226,11 @@ static void KS dk_sys(void *start, void *ctx)
         if (have) { struct dk_ent *e = &dk_q[dk_qh]; dev = e->dev; irp = e->irp; due = e->due; t0 = e->t0; }
         fr_unlock(f);
         if (!have) {
-            if (dk_quit) break;
+            if (dk_quit) {                                    /* (#274: the count is read again under the lock: a request that entered the queue after the look above is forwarded, never left behind) */
+                f = fr_lock(); have = dk_qn; fr_unlock(f);
+                if (!have) break;
+                continue;
+            }
             r = dk_wait(wt, dk_ev, 100);                      /* idle: wakes on the event or every 100 ms (the heartbeat dk_watch looks at) */
             if (r != 0 && r != 0x102u) { dk_fail(0x70000u | (r & 0xFFFFu)); dk_quit = 1; continue; }   /* (a failure drains the queue at once, as quit does, before the thread ends) */
             continue;
@@ -252,7 +256,6 @@ static void KS dk_sys(void *start, void *ctx)
         ((dk_disp_t)dk_orig[*(u8 *)(*(u32 **)((u8 *)irp + 0x5C)) == 3u])(dev, irp);
         dk_cur = 0;
     }
-out:
     dk_c.state |= 0x20u;
     dk_setev(dk_done, 0, 0);
     ((dk_term_t)kx_export(258))(0);
@@ -377,12 +380,102 @@ void dk_watch(void)
     dk_wr2(d, d[5] == (u32)dk_wrap ? dk_orig[0] : d[5], d[6] == (u32)dk_wrap ? dk_orig[1] : d[6]);
     dk_c.state = (dk_c.state & ~2u) | 0x100u; dk_c.err = 0x90000u | dk_wd_n; dk_mode = 0; dk_quit = 1; dk_s.trip++;   /* dk_quit: a thread that wakes later forwards what is parked at once */
 }
+/* #274 (#240 slice 3, D-arch-68/69): the BENCH, a sanity check of the slow-disk model on hardware (dev / TELEM only, zero release bytes). Poke dkb_req = 1
+ * (any disk_slow mode, including off); it runs on the game thread from dk_tick, one slice of at most DKB_SLICE ticks (150 ms) per Present, so the game
+ * keeps drawing; the ops of a slice go back to back (that is what a dependent reader looks like to the virtual drive clock). Every op is an UNBUFFERED
+ * synchronous NtReadFile / NtWriteFile (FILE_NO_INTERMEDIATE_BUFFERING, offsets and lengths sector multiples, a page-aligned contiguous buffer).
+ * Reads go to the RAW disk \Device\Harddisk0\Partition0 (whole-disk offsets, so a random read spans the real stroke: the model's seek is by distance over
+ * 8 GiB; Partition1 if Partition0 will not open), writes to a scratch file D:\dkbench.tmp of 16 MiB (FILE_DELETE_ON_CLOSE: gone when the bench ends; a
+ * crash leaves it, the next run overwrites it). Tests (dkb_r[i], 8 words each: ops done, bytes, sum of op latencies in QPC ticks, errors, first error
+ * status, model service time of the run's requests in us, applied delay in us, requests the hook saw during the test):
+ *   0 seq read 256 KiB x 32 from 256 MiB   1 random read 4 KiB x 64 across dkb_rng MiB   2 the same sector 512 B x 64
+ *   3 seq write 256 KiB x 64 (the 16 MiB fill)   4 seq write 4 KiB x 256   5 random write 4 KiB x 64 inside the 16 MiB
+ * dkb_c = { ver, state (0 idle, 1 running, 2 done, 3 aborted), test, ops, err_raw, err_file, mode, rng_mib }. The PC side (tools/measure/dkb_report.py)
+ * turns ticks into us per op and MB/s. The model columns (svc_us, added_us) are deltas of dk_s: requests of the game itself during the test are in them
+ * too (the 5th word says how many requests the hook saw). */
+#define DKB_NT      6u
+#define DKB_SLICE   506250u                /* 150 ms of QPC ticks */
+#define DKB_FILE    0x1000000u             /* the scratch file: 16 MiB */
+#define DKB_BLK     0x40000u               /* the buffer: 256 KiB */
+struct dkb_ctl { u32 ver, state, test, ops, err_raw, err_file, mode, rng_mib; };
+struct dkb_ctl dkb_c;
+u32 dkb_req, dkb_rng = 5120u, dkb_r[DKB_NT][8];
+static void *dkb_raw, *dkb_f;
+static u8 *dkb_buf;
+static u32 dkb_seed, dkb_s0[3];
+static s32 dkb_open(const char *nm, void **h, u32 access, u32 share, u32 disp, u32 opts)
+{
+    struct tl_astr a; struct tl_oattr oa; struct tl_iosb io; u32 k;
+    for (k = 0; nm[k]; k++) {}
+    a.len = (u16)k; a.max = (u16)(k + 1); a.buf = (char *)nm; oa.root = 0; oa.name = &a; oa.attr = 0x40;
+    *h = 0;
+    return ((k_create_t)kx_export(190))(h, access, &oa, &io, 0, 0x80, share, disp, opts);
+}
+static void dkb_end(u32 state)
+{
+    if (dkb_raw) ((k_close_t)kx_export(187))(dkb_raw);
+    if (dkb_f) ((k_close_t)kx_export(187))(dkb_f);                     /* FILE_DELETE_ON_CLOSE: the scratch file goes with it */
+    if (dkb_buf) ((void (KS *)(void *))kx_export(171))(dkb_buf);       /* MmFreeContiguousMemory */
+    dkb_raw = dkb_f = 0; dkb_buf = 0; dkb_req = 0; dkb_c.state = state;
+}
+static void dkb_tick(void)
+{
+    ds_q_t qc = (ds_q_t)kx_export(126);
+    ds_u64 t0, t1, ts;
+    u32 tn, *r;
+    if (dkb_c.state != 1u) {
+        u32 i, j;
+        if (dk_req) return;                       /* a mode change is pending: after it */
+        for (i = 0; i < DKB_NT; i++) for (j = 0; j < 8u; j++) dkb_r[i][j] = 0;
+        dkb_c.ver = 0x444B0003u; dkb_c.test = 0; dkb_c.ops = 0; dkb_c.err_raw = dkb_c.err_file = 0; dkb_c.mode = dk_c.mode;
+        dkb_c.rng_mib = dkb_rng > 7168u ? 7168u : dkb_rng < 16u ? 16u : dkb_rng;
+        dkb_buf = ((u8 *(KS *)(u32))kx_export(165))(DKB_BLK);          /* MmAllocateContiguousMemory: page aligned */
+        if (!dkb_buf) { dkb_c.err_raw = 0xFFFFu; dkb_end(3u); return; }
+        if (dkb_open(ds_nm[1], &dkb_raw, 0x80100000u, 3, 1, 0x28u) < 0) dkb_open(ds_nm[0], &dkb_raw, 0x80100000u, 3, 1, 0x28u);
+        dkb_open("\\??\\D:\\dkbench.tmp", &dkb_f, 0xC0110000u, 0, 5, 0x1028u);   /* read | write | DELETE | SYNCHRONIZE; FILE_OVERWRITE_IF; sync, unbuffered, delete on close */
+        dkb_seed = 274u;
+        dkb_s0[0] = dk_s.svc_us; dkb_s0[1] = dk_s.added_us; dkb_s0[2] = dk_s.n[0] + dk_s.n[1];
+        dkb_c.state = 1u;
+    }
+    ts = qc();
+    for (;;) {
+        static const u32 ops[DKB_NT] = { 32, 64, 64, 64, 256, 64 }, len[DKB_NT] = { 0x40000, 4096, 512, 0x40000, 4096, 4096 };
+        u32 t = dkb_c.test, n = dkb_c.ops, wr = t >= 3u, l = len[t];
+        void *h = wr ? dkb_f : dkb_raw;
+        ds_u64 off;
+        struct tl_iosb io; s32 st;
+        r = dkb_r[t];
+        if (n >= ops[t]) {                                              /* the test is done: its model figures, then the next one */
+            r[5] = dk_s.svc_us - dkb_s0[0]; r[6] = dk_s.added_us - dkb_s0[1]; r[7] = dk_s.n[0] + dk_s.n[1] - dkb_s0[2];
+            if (++dkb_c.test >= DKB_NT) { dkb_end(2u); return; }
+            dkb_c.ops = 0;
+            dkb_s0[0] = dk_s.svc_us; dkb_s0[1] = dk_s.added_us; dkb_s0[2] = dk_s.n[0] + dk_s.n[1];
+            continue;
+        }
+        if (t == 0u) off = (ds_u64)0x10000000u + (ds_u64)n * l;
+        else if (t == 1u) { dkb_seed = dkb_seed * 1664525u + 1013904223u; off = (ds_u64)((dkb_seed >> 4) % (dkb_c.rng_mib * 256u)) * 4096u; }
+        else if (t == 2u) off = 0x04000000u;
+        else if (t == 3u || t == 4u) off = (ds_u64)n * l;
+        else { dkb_seed = dkb_seed * 1664525u + 1013904223u; off = (ds_u64)((dkb_seed >> 4) % (DKB_FILE / 4096u)) * 4096u; }
+        if (!h) { r[3]++; if (!r[4]) r[4] = 0xC0000001u; if (wr) dkb_c.err_file++; else dkb_c.err_raw++; dkb_c.ops++; continue; }
+        io.status = 0; io.info = 0;
+        t0 = qc();
+        st = ((k_read_t)kx_export(wr ? 236 : 219))(h, 0, 0, 0, &io, dkb_buf, l, &off);
+        t1 = qc();
+        tn = (u32)(t1 - t0);
+        r[0]++; r[1] += l; r[2] += tn;
+        if (st < 0 || io.info != l) { r[3]++; if (!r[4]) r[4] = (u32)st; if (wr) dkb_c.err_file++; else dkb_c.err_raw++; }
+        dkb_c.ops++;
+        if (t1 - ts >= DKB_SLICE) return;                              /* the rest at the next Present */
+    }
+}
 /* once per Present, from telem_net_tick: the mode request (ini at boot, poke dk_req, PC command 19) is carried out on the game thread, but only
  * DK_ARM_S seconds after a map has loaded (the boot guard's own "up" test: Present 600 and pbc_mapgen >= 2), never at boot (arm delay). dk_c.arm: 0 idle, 1 waiting. */
 #define DK_ARM_S 10u
 static void dk_tick(void)
 {
     u32 r = dk_req, now;
+    if (dkb_req || dkb_c.state == 1u) dkb_tick();                              /* #274: the bench, a slice per Present */
     if (hg_disk_slow < 3u) { if (!r) r = dk_req = hg_disk_slow + 1u; hg_disk_slow = 3u; }   /* the ini key disk_slow, read once (hang.c hg_ini) */
     if (!r) return;
     if (r == 1u) { dk_req = 0; dk_arm_t = 0; dk_set_mode(0); return; }       /* off: at once */
