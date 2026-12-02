@@ -364,6 +364,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_NI void sem_name(char *leaf)` — `src/seam_model_cache.c:63`; ; flavour: all
 - `SE_NI u32 sem_stream(struct sem_part *p)` — `src/seam_model_cache.c:294`; frame's budget, a full set of slots or the pool leaves it on disk (tried again later).; flavour: all
 - `FA_CO u32 sem_pfpart(const u8 *part, const u8 *sh, u32 cl, const float *sc)` — `src/seam_pf.c:70`; one part of a candidate: 0 nothing to do, 1 built / streaming, 2 refused (budget / pool: stop); flavour: all
+- `static __attribute__((noinline)) void s304_warm(const struct sem_part *p, const struct sem_f *F)` — `src/seam_skin.c:403`; #304 A/B (dev only, after the real pass so the face stream is warm for both): the OLD one-face loop (cycles summed in S9X_S7ENODES) and the new pass again (S9_S; flavour: (defined(TELEM))
 - `static u32 ss_cat(u32 k, const char *s)` — `src/shotfs.c:56`; Keep the implicit ss_p argument: str_cat's extra destination argument grows release .; flavour: all
 - `static inline int32_t stk_vtype_stride(uint32_t t)` — `src/stock/stock.h:99`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
 ## subsystem helpers
@@ -542,12 +543,12 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static void psub_service(void)` — `src/dev/psub.c:217`; ; flavour: ((defined(TELEM))) && (all)
 - `void s291_s7e(void)` — `src/dev/s291.c:26`; CALL 0x7E530 (ESI = ctx {node array, u16 count at +4}; the callee has no stack arguments): time it (native), count it per call site (the return address), keep e; flavour: ((defined(TELEM))) && (all)
 - `void s291_s7e_c(u32 ra, u32 cyc)` — `src/dev/s291.c:46`; ; flavour: ((defined(TELEM))) && (all)
-- `static void s9_patches(struct s9_patch *p)` — `src/dev/s291.c:56`; ; flavour: ((defined(TELEM))) && (all)
-- `static void s9_store(const struct s9_patch *p, u32 to_mod)` — `src/dev/s291.c:61`; ; flavour: ((defined(TELEM))) && (all)
-- `static void s9_zero(void)` — `src/dev/s291.c:69`; ; flavour: ((defined(TELEM))) && (all)
-- `static void s9_calibrate(void)` — `src/dev/s291.c:77`; ; flavour: ((defined(TELEM))) && (all)
-- `static void s291_service(void)` — `src/dev/s291.c:88`; ; flavour: ((defined(TELEM))) && (all)
-- `static void s291_frame(void)` — `src/dev/s291.c:113`; once per Present, after the service: start / stop / close the row of the frame that just ended; flavour: ((defined(TELEM))) && (all)
+- `static void s9_patches(struct s9_patch *p)` — `src/dev/s291.c:52`; ; flavour: ((defined(TELEM))) && (all)
+- `static void s9_store(const struct s9_patch *p, u32 to_mod)` — `src/dev/s291.c:57`; ; flavour: ((defined(TELEM))) && (all)
+- `static void s9_zero(void)` — `src/dev/s291.c:65`; ; flavour: ((defined(TELEM))) && (all)
+- `static void s9_calibrate(void)` — `src/dev/s291.c:73`; ; flavour: ((defined(TELEM))) && (all)
+- `static void s291_service(void)` — `src/dev/s291.c:84`; ; flavour: ((defined(TELEM))) && (all)
+- `static void s291_frame(void)` — `src/dev/s291.c:109`; once per Present, after the service: start / stop / close the row of the frame that just ended; flavour: ((defined(TELEM))) && (all)
 - `static u32 sc_call(u32 fn, u32 si, u32 fl, u32 fl_on)` — `src/dev/scall.c:30`; fn with ESI = si and, when fl_on, one stack argument fl (the callee pops it: ret 4); returns EAX. pushal / popal keep every register the callee may change.; flavour: all
 - `static void sc_service(void)` — `src/dev/scall.c:48`; sc_service: telem_net_tick, game thread, once per Present (sc_cmd != 0). Refusals call nothing.; flavour: all
 - `static void tl_at(u32 w)` — `src/dev/telem.c:190`; ; flavour: ((defined(TELEM))) && ((defined(TELEM)))
@@ -1145,9 +1146,12 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_NI u32 sems_exact(const struct se_fr *f, const u8 *vd, u32 ab, u32 o, u32 w, u32 b2, u32 stamp, float hs, u32 *pb1)` — `src/seam_skin.c:327`; a face of the edge is not known yet (or a w is not positive): the ends once, the opposite vertex of each unknown face; flavour: all
 - `SE_AI u32 sems_marg(const float *c, const float *pa, float s)` — `src/seam_skin.c:347`; ; flavour: all
 - `SE_NI void sems_bsph(struct sem_part *p, const u8 *vd)` — `src/seam_skin.c:355`; the bounding sphere of the part's bind positions (once per table, at its first draw): centre of the box, the largest distance; flavour: all
-- `SE_HOT SE_NI u32 sems_select(const struct sem_part *p, const struct se_fr *f, const u8 *vd, u32 b, u32 stamp, float hs)` — `src/seam_skin.c:377`; an ambiguous face and for the edges kept. The decisions are those of / 061, edge for edge.; flavour: all
-- `SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const struct se_fr *f, u32 cap)` — `src/seam_skin.c:437`; one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows); flavour: all
-- `SE_NI u32 sem_fpframe(const struct se_fr *w, const float *rows, struct se_fr *f)` — `src/seam_skin.c:516`; recomputed; the x / y rows must still put the far frustum corners on the NDC corners (only depth may differ), else 0 (FPBAD); flavour: all
+- `SE_AI u32 sems_fcls(float s, float q, const struct sems_nd *nd)` — `src/seam_skin.c:375`; one face, so the faces never overlapped; four independent chains side by side do. The arithmetic per face is exactly the old one (bit-identical fs / fx).; flavour: all
+- `SE_AI void sems_fpass4(u32 nf, const struct sem_f *F)` — `src/seam_skin.c:379`; ; flavour: all
+- `static __attribute__((noinline)) void s304_end(u32 nf)` — `src/seam_skin.c:419`; ; flavour: (defined(TELEM))
+- `SE_HOT SE_NI u32 sems_select(const struct sem_part *p, const struct se_fr *f, const u8 *vd, u32 b, u32 stamp, float hs)` — `src/seam_skin.c:441`; an ambiguous face and for the edges kept. The decisions are those of / 061, edge for edge.; flavour: all
+- `SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const struct se_fr *f, u32 cap)` — `src/seam_skin.c:501`; one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows); flavour: all
+- `SE_NI u32 sem_fpframe(const struct se_fr *w, const float *rows, struct se_fr *f)` — `src/seam_skin.c:578`; recomputed; the x / y rows must still put the far frustum corners on the NDC corners (only depth may differ), else 0 (FPBAD); flavour: all
 - `GO_GR static void shb_x_walk(u32 ctx)` — `src/shd_batch.c:106`; stock calls (calling conventions of the proven rows above; ebx / esi / edi / ebp are kept by the callees); flavour: all
 - `GO_GR static void shb_x_blur(void)` — `src/shd_batch.c:110`; ; flavour: all
 - `GO_GR static void shb_x_bindback(void)` — `src/shd_batch.c:115`; ; flavour: all
@@ -1290,12 +1294,12 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem cut: `t0d_cut` (src/dev/t0d.c:181), `semh_cut` (src/seam_hyb.c:277)
 - normalized name stem dec: `bu_dec` (src/dev/burst.c:291), `ss_dec4` (src/shotfs.c:57)
 - normalized name stem dims: `rt_dims` (src/hal/rt.c:6), `sc_dims` (src/seam_ctr.c:269)
-- normalized name stem draw: `mm_draw` (src/gpu_arena.c:356), `gquad_draw` (src/gpu_quad.c:36), `occ_draw` (src/occ_draw.c:95), `se_draw` (src/seam.c:1316), `sc_draw` (src/seam_ctr.c:550), `semk_draw` (src/seam_hyb.c:429), `sem_draw` (src/seam_model.c:2341), `sems_draw` (src/seam_skin.c:437)
+- normalized name stem draw: `mm_draw` (src/gpu_arena.c:356), `gquad_draw` (src/gpu_quad.c:36), `occ_draw` (src/occ_draw.c:95), `se_draw` (src/seam.c:1316), `sc_draw` (src/seam_ctr.c:550), `semk_draw` (src/seam_hyb.c:429), `sem_draw` (src/seam_model.c:2341), `sems_draw` (src/seam_skin.c:501)
 - normalized name stem drop: `fz_drop` (src/fsx.c:305), `semh_drop` (src/seam_hyb.c:65)
 - normalized name stem edge: `se_edge` (src/seam.c:726), `sep_edge` (src/seam_p2.c:55)
 - normalized name stem el: `semh_el` (src/seam_hyb.c:62), `sem_el` (src/seam_model.c:427)
 - normalized name stem emit: `push_emit` (src/gpu_push.c:56), `semh_emit` (src/seam_hyb.c:96)
-- normalized name stem end: `bu_end` (src/dev/burst.c:142), `dkb_end` (src/dev/disk_sim.c:421), `bg_end` (src/dev/hang.c:208), `gown_end` (src/gpu_own.c:145), `push_end` (src/gpu_push.c:59), `gspan_end` (src/gpu_span.c:56), `dev_end` (src/helpers.h:36), `ip_end` (src/interp.c:491), `sls_end` (src/seam_ls.c:77), `seh_end` (src/seam_model.c:2221)
+- normalized name stem end: `bu_end` (src/dev/burst.c:142), `dkb_end` (src/dev/disk_sim.c:421), `bg_end` (src/dev/hang.c:208), `gown_end` (src/gpu_own.c:145), `push_end` (src/gpu_push.c:59), `gspan_end` (src/gpu_span.c:56), `dev_end` (src/helpers.h:36), `ip_end` (src/interp.c:491), `sls_end` (src/seam_ls.c:77), `seh_end` (src/seam_model.c:2221), `s304_end` (src/seam_skin.c:419)
 - normalized name stem enter: `cv_enter` (src/dev/cv0.c:98), `fr_enter` (src/dev/fr.c:19)
 - normalized name stem exact: `tri_exact` (src/occ_cull.c:82), `sems_exact` (src/seam_skin.c:327)
 - normalized name stem fail: `dk_fail` (src/dev/disk_sim.c:352), `m64_fail` (src/dev/mem64.c:132), `ss_fail` (src/shotfs.c:258)
@@ -1304,7 +1308,8 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem find: `fz_find` (src/fsx.c:304), `semh_find` (src/seam_hyb.c:232), `sem_find` (src/seam_model.c:1104)
 - normalized name stem fopen: `tl_fopen` (src/dev/telem.c:611), `tl_fopen2` (src/dev/telem.c:612)
 - normalized name stem fp: `range_fp` (src/occ_level.c:150), `nmx_fp` (src/tick.c:68)
-- normalized name stem frame: `burst_frame` (src/dev/burst.c:471), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:318), `fr_frame` (src/dev/fr.c:67), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `s291_frame` (src/dev/s291.c:113), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1465), `fa_frame` (src/fa.c:225), `gu_frame` (src/gov.c:691), `gf_frame` (src/gov.c:1118), `gov_frame` (src/gov.c:1145), `gov_frame` (src/gov.c:1487), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `dev_frame` (src/helpers.h:60), `occ_frame` (src/occ.c:210), `pt_frame` (src/playtest/playtest.c:61), `seam_frame` (src/seam.c:2408), `semh_frame` (src/seam_hyb.c:509), `sb_frame` (src/seam_model.c:1439), `rk_frame` (src/seam_model.c:1758), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:73)
+- normalized name stem fpass: `sem_fpass` (src/seam_model.c:445), `sems_fpass4` (src/seam_skin.c:379)
+- normalized name stem frame: `burst_frame` (src/dev/burst.c:471), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:318), `fr_frame` (src/dev/fr.c:67), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `s291_frame` (src/dev/s291.c:109), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1465), `fa_frame` (src/fa.c:225), `gu_frame` (src/gov.c:691), `gf_frame` (src/gov.c:1118), `gov_frame` (src/gov.c:1145), `gov_frame` (src/gov.c:1487), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `dev_frame` (src/helpers.h:60), `occ_frame` (src/occ.c:210), `pt_frame` (src/playtest/playtest.c:61), `seam_frame` (src/seam.c:2408), `semh_frame` (src/seam_hyb.c:509), `sb_frame` (src/seam_model.c:1439), `rk_frame` (src/seam_model.c:1758), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:73)
 - normalized name stem frame_read: `gocc_frame_read` (src/dev/gocc.c:79), `gocc_frame_read2` (src/dev/gocc.c:171)
 - normalized name stem free: `pbj_free` (src/occ_pbj.c:97), `se_free` (src/seam.c:536)
 - normalized name stem fsave: `tl_fsave` (src/dev/telem.c:1171), `sc_fsave` (src/seam_ctr.c:911)
@@ -1344,7 +1349,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem open: `dkb_open` (src/dev/disk_sim.c:413), `fx_open` (src/fsx.c:160), `ss_open` (src/shotfs.c:64)
 - normalized name stem p: `gr_p` (src/gov.c:599), `p10` (src/playtest/playtest.c:100), `pv3` (src/playtest/playtest.c:102)
 - normalized name stem part: `occ_part` (src/occ_objects.c:246), `part0` (src/occ_objects.c:268)
-- normalized name stem patches: `ps_patches` (src/dev/psub.c:196), `s9_patches` (src/dev/s291.c:56)
+- normalized name stem patches: `ps_patches` (src/dev/psub.c:196), `s9_patches` (src/dev/s291.c:52)
 - normalized name stem pc: `s291_pc` (src/helpers.h:134), `pc` (src/playtest/playtest.c:85), `sems_pc` (src/seam_skin.c:24)
 - normalized name stem pf: `pf` (src/playtest/playtest.c:90), `sem_pf` (src/seam_pf.c:156)
 - normalized name stem pfree: `se_pfree` (src/seam.c:530), `sem_pfree` (src/seam_model.c:499)
@@ -1379,9 +1384,9 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem scan: `bu_scan` (src/dev/burst.c:398), `gown_scan` (src/gpu_own.c:472), `ss_scan` (src/shotfs.c:119)
 - normalized name stem scene: `tl_scene` (src/dev/telem.c:833), `gr_scene` (src/gov.c:610)
 - normalized name stem seek: `dm_seek` (src/dev/disk_model.h:39), `shb_seek` (src/shd_batch.c:126)
-- normalized name stem select: `hy_select` (src/dev/occ_hyb.c:295), `se_select` (src/seam.c:1177), `sem_select` (src/seam_model.c:2022), `sems_select` (src/seam_skin.c:377)
+- normalized name stem select: `hy_select` (src/dev/occ_hyb.c:295), `se_select` (src/seam.c:1177), `sem_select` (src/seam_model.c:2022), `sems_select` (src/seam_skin.c:441)
 - normalized name stem send: `fr_send` (src/dev/fr.c:56), `tl_send` (src/dev/telem.c:265)
-- normalized name stem service: `prof_service` (src/dev/prof.c:114), `psub_service` (src/dev/psub.c:217), `s291_service` (src/dev/s291.c:88), `sc_service` (src/dev/scall.c:48)
+- normalized name stem service: `prof_service` (src/dev/prof.c:114), `psub_service` (src/dev/psub.c:217), `s291_service` (src/dev/s291.c:84), `sc_service` (src/dev/scall.c:48)
 - normalized name stem set: `hg_set` (src/dev/hang.c:119), `gr_set` (src/gov.c:654), `scis_set` (src/hal/scis.c:28), `ss_set` (src/shotfs.c:72)
 - normalized name stem setup: `proj_setup` (src/occ_draw.c:14), `shb_setup` (src/shd_batch.c:149)
 - normalized name stem shadow: `occ_shadow` (src/occ_objects.c:10), `shadow0` (src/occ_objects.c:66), `stk_shadow` (src/stock/stock.h:84)
@@ -1394,7 +1399,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem state: `hy_state` (src/dev/occ_hyb.c:307), `se_state` (src/seam.c:1298)
 - normalized name stem step: `gb_step` (src/gov.c:149), `gf_step` (src/gov.c:1009), `sc_step` (src/seam_ctr.c:868)
 - normalized name stem stop: `dk_stop` (src/dev/disk_sim.c:365), `hg_stop` (src/dev/hang.c:240)
-- normalized name stem store: `ps_store` (src/dev/psub.c:209), `s9_store` (src/dev/s291.c:61)
+- normalized name stem store: `ps_store` (src/dev/psub.c:209), `s9_store` (src/dev/s291.c:57)
 - normalized name stem stream: `se_stream` (src/seam.c:1390), `sem_stream` (src/seam_model_cache.c:294)
 - normalized name stem sub: `occ_sub` (src/occ_level.c:434), `occ_sub3` (src/occ_level.c:458), `has_sub` (src/occ_scenery.c:63)
 - normalized name stem sum: `se_sum` (src/seam.c:1803), `nmx_sum` (src/tick.c:40)
@@ -1421,4 +1426,4 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem write: `bg_write` (src/dev/hang.c:90), `scis_write` (src/hal/scis.c:21)
 - normalized name stem wstep: `se_wstep` (src/seam.c:1938), `sem_wstep` (src/seam_model_cache.c:308)
 - normalized name stem xf: `t0d_xf1` (src/dev/t0d.c:476), `se_xf` (src/seam.c:444)
-- normalized name stem zero: `ps_zero` (src/dev/psub.c:116), `s9_zero` (src/dev/s291.c:69), `tl_zero` (src/dev/telem.c:218), `se_zero32` (src/seam.c:469)
+- normalized name stem zero: `ps_zero` (src/dev/psub.c:116), `s9_zero` (src/dev/s291.c:65), `tl_zero` (src/dev/telem.c:218), `se_zero32` (src/seam.c:469)

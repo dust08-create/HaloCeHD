@@ -368,6 +368,70 @@ SE_NI void sems_bsph(struct sem_part *p, const u8 *vd)
     }
     p->bs[3] = sse_sqrt(r2) * 1.001f + 1e-4f;
 }
+/* the face pass of sems_draw: every face once against its dominant node's camera, + its margin class (see sems_marg), which also clears the exact memo.
+ * #304: four faces at a time, the three steps of each (dot, class, store) written as one step over all four. The old one-face loop was bound by its own
+ * dependency chain (about 40 cycles per face on hardware, the same for a branchless or an MMX body: #304 measurements), and the core's window (40 uops) holds
+ * one face, so the faces never overlapped; four independent chains side by side do. The arithmetic per face is exactly the old one (bit-identical fs / fx). */
+SE_AI u32 sems_fcls(float s, float q, const struct sems_nd *nd)
+{
+    return q > nd->hi ? (s > 0.0f ? SEMS_FX_F : SEMS_FX_B) : q > nd->lo ? SEMS_FX_AMB : 0u;
+}
+SE_AI void sems_fpass4(u32 nf, const struct sem_f *F)
+{
+    u32 x = 0; float *fs = sem_fs; u8 *fx = sem_fx;
+    for (; x + 4u <= nf; x += 4u) {
+        const struct sem_f *g = F + x;
+        const struct sems_nd *n0 = sems_nd + (g[0].dom & 63u), *n1 = sems_nd + (g[1].dom & 63u), *n2 = sems_nd + (g[2].dom & 63u), *n3 = sems_nd + (g[3].dom & 63u);
+        float s0, s1, s2, s3, q0, q1, q2, q3;
+        if (!SE_NOPF) { __builtin_prefetch(g + 12); __builtin_prefetch(g + 16); }   /* (the face stream, 12 B faces) */
+        s0 = sem_fd(g, n0->cam); s1 = sem_fd(g + 1, n1->cam); s2 = sem_fd(g + 2, n2->cam); s3 = sem_fd(g + 3, n3->cam);
+        q0 = s0 * s0; q1 = s1 * s1; q2 = s2 * s2; q3 = s3 * s3;
+        fs[x] = s0; fs[x + 1u] = s1; fs[x + 2u] = s2; fs[x + 3u] = s3;
+        fx[x] = (u8)sems_fcls(s0, q0, n0); fx[x + 1u] = (u8)sems_fcls(s1, q1, n1); fx[x + 2u] = (u8)sems_fcls(s2, q2, n2); fx[x + 3u] = (u8)sems_fcls(s3, q3, n3);
+    }
+    for (; x < nf; x++) {
+        const struct sems_nd *nd = sems_nd + (F[x].dom & 63u); float s = sem_fd(&F[x], nd->cam);
+        fs[x] = s; fx[x] = (u8)sems_fcls(s, s * s, nd);
+    }
+}
+#ifdef TELEM
+/* #304 S1 (dev only, TELEM): the face pass of sems_draw split out. The cold pass is timed in S9_CAL; S304_WARM runs it a second time (S9_S7E) and counts,
+ * per frame, faces / faces read by sems_select (bit 64 of sem_fx, set by S304_TOUCH) per margin class, packed 16 + 16 bits in the free S9X_SITE0..4
+ * (0x7E530's per-site counts are dropped in src/dev/s291.c): SITE0 all, SITE1 front, SITE2 back, SITE3 ambiguous, SITE4 none (lo = faces, hi = read). */
+#define S304_TOUCH(i) do { if (s291_on) sem_fx[i] |= 64u; } while (0)
+/* #304 A/B (dev only, after the real pass so the face stream is warm for both): the OLD one-face loop (cycles summed in S9X_S7ENODES) and the new pass again (S9_S7E) */
+static __attribute__((noinline)) void s304_warm(const struct sem_part *p, const struct sem_f *F)
+{
+    u32 t0, x, nf = p->nf; float *fs = sem_fs; u8 *fx = sem_fx;
+    t0 = rdtsc32();
+    for (x = 0; x < nf; x++) {
+        const struct sems_nd *nd = sems_nd + (F[x].dom & 63u); float s, q;
+        if (!SE_NOPF && !(x & 1u)) __builtin_prefetch(&F[x + 12u]);
+        s = sem_fd(&F[x], nd->cam); q = s * s;
+        fs[x] = s;
+        fx[x] = (u8)(q > nd->hi ? (s > 0.0f ? SEMS_FX_F : SEMS_FX_B) : q > nd->lo ? SEMS_FX_AMB : 0u);
+    }
+    s291_x[S9X_S7ENODES] += rdtsc32() - t0;
+    t0 = rdtsc32();
+    sems_fpass4(nf, F);
+    s291_n[S9_S7E]++; s291_c[S9_S7E] += rdtsc32() - t0;
+}
+static __attribute__((noinline)) void s304_end(u32 nf)
+{
+    u32 x, c[5] = { 0, 0, 0, 0, 0 }, t[5] = { 0, 0, 0, 0, 0 };
+    for (x = 0; x < nf; x++) {
+        u32 b = sem_fx[x], k = b & SEMS_FX_F ? 1u : b & SEMS_FX_B ? 2u : b & SEMS_FX_AMB ? 3u : 4u;
+        c[k]++; t[k] += b >> 6 & 1u; c[0]++; t[0] += b >> 6 & 1u;
+    }
+    for (x = 0; x < 5u; x++) s291_x[S9X_SITE0 + x] += c[x] | t[x] << 16;
+}
+#define S304_WARM(p, F) do { if (s291_on) s304_warm(p, F); } while (0)
+#define S304_END(nf) do { if (s291_on) s304_end(nf); } while (0)
+#else
+#define S304_TOUCH(i) do { } while (0)
+#define S304_WARM(p, F) do { } while (0)
+#define S304_END(nf) do { } while (0)
+#endif
 /* one batch's edges into the 8 lists: the face test on each face's dominant node with the 2 deg margin (a face is front / back only when
  * it is more than 2 deg from grazing; a silhouette candidate = not both surely front and not both surely back), creases while a face may
  * be front, open boundary edges always; then the line guard, the axis and the bias class as the rigid select.
@@ -391,7 +455,7 @@ SE_HOT SE_NI u32 sems_select(const struct sem_part *p, const struct se_fr *f, co
         se_v4 ca, cb;
         if (el && *el++ < lq) { nsk++; continue; }                    /* (the length LOD, before the edge record is touched) */
         if (!SE_NOPF && e + 8 < end) __builtin_prefetch(e + 8);
-        w = e->fw; i1 = SEM_E_F1(w); x1 = fx[i1];
+        w = e->fw; i1 = SEM_E_F1(w); x1 = fx[i1]; S304_TOUCH(i1);
         if (so && (w & SEM_E_INT)) { SEM_T(seam_kst[SK_LODI] += (u32)(end - e)); break; }   /* the batch's interior
                                                                       * edges (stored last): a silhouette-only selection never draws them */
         a = e->ab & 65535u; bb = e->ab >> 16;
@@ -401,7 +465,7 @@ SE_HOT SE_NI u32 sems_select(const struct sem_part *p, const struct se_fr *f, co
         B1 = x1 & SEMS_FX_B;
         if (SEM_E_OPEN(w)) { if (tr) continue; sil = 0; i2 = i1; }    /* open: always kept (not on a transparent draw) */
         else {
-            i2 = SEM_E_F2(w); x2 = fx[i2];
+            i2 = SEM_E_F2(w); x2 = fx[i2]; S304_TOUCH(i2);
             if (x2 & SEMS_FX_AMB) x2 = (x2 & 7u) | sems_marg(sems_nd[F[i2].dom].cam, pa, fs[i2]);
             B2 = x2 & SEMS_FX_B;
             sil = !(w & SEM_E_NOSIL) && !(x1 & x2 & SEMS_FX_F) && !(B1 && B2);
@@ -471,17 +535,14 @@ SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const str
     {                                                      /* every face once against its dominant node's camera; + its
                                                             * margin class (see sems_marg), which also clears the exact memo */
         const struct sem_f *F = sem_fa(p);
-        for (x = 0; x < p->nf; x++) {
-            const struct sems_nd *nd = sems_nd + (F[x].dom & 63u); float s, q;
-            if (!SE_NOPF && !(x & 1u)) __builtin_prefetch(&F[x + 12u]);   /* (the face stream) */
-            s = sem_fd(&F[x], nd->cam); q = s * s;
-            sem_fs[x] = s;
-            sem_fx[x] = (u8)(q > nd->hi ? (s > 0.0f ? SEMS_FX_F : SEMS_FX_B) : q > nd->lo ? SEMS_FX_AMB : 0u);
-        }
+        u32 s304 = S291_T0();                              /* #304 S1: the face pass alone */
+        sems_fpass4(p->nf, F);
+        S291_T1(S9_CAL, s304);                             /* #304 S1 (S9_CAL: free while recording; the arm-time calibration is zeroed) */
     }
     bn = sem_bn(p);
     SEH(cs = rdtsc32() - cs; seh_f[SW_KSET] += cs; seh_seg(5u, cs, 0));
     S291_T1(S9_KSET, s9t);                                 /* #291 S0: sems_draw's setup (the node compositions + the face pass) */
+    S304_WARM(p, sem_fa(p));                               /* #304 S1: the same pass again, cache-warm (S9_S7E), + the class counts */
     for (b = 0; b < p->nn && n < cap; b++) {
         float rows[12][4]; u32 q = 0, c0, sel;
         GPU_WAIT(u32 wc0 = gpu_wait_clock());
@@ -509,6 +570,7 @@ SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const str
         if (SE_COUNT) { c0 = dev_clock() - c0; GPU_WAIT(sems_wcd += gpu_wait_clock() - wc0); DEV_SCOPE(); sems_cyd += c0; SEH(seh_seg(4u, c0, put0)); }
         SEM_SK(SK_BATCH);
     }
+    S304_END(p->nf);
     return n;
 }
 /* stage 5: the frame of a first-person record: its own rows (0x6F757's depth-hack upload) with a / b / zlo / the memo columns

@@ -1590,8 +1590,8 @@ s291.c - #291 (#218 S0): inventory of the node-matrix consumers, per frame, on h
 - Exported data (source candidates): `s291_buf`, `s291_cal`, `s291_calt`, `s291_cmd`, `s291_ctx7`, `s291_first`, `s291_narm`, `s291_nf`, `s291_rs`, `s291_run`, `s291_state`, `s291_t7`, `s291_tgt7`
 - Calls modules: `src/dev/telem.c`, `src/helpers.h`
 - Called by modules: `src/dev/telem.c`
-- Reads (candidate): `gov_last_cpu`, `gov_last_gpu`, `gov_last_target`, `i`, `s291_buf`, `s291_c`, `s291_calt`, `s291_cmd`, `s291_ctx7`, `s291_first`, `s291_mod`, `s291_n`, `s291_narm`, `s291_nf`, `s291_on`, `s291_rs`, `s291_run`, `s291_state`, `s291_x`, `s9_last`, `s9_site`, `struct`, `telem_presents`
-- Writes (candidate, includes pointer arguments): `i`, `s291_buf`, `s291_c`, `s291_cal`, `s291_calt`, `s291_cmd`, `s291_ctx7`, `s291_first`, `s291_mlast`, `s291_mn`, `s291_mod`, `s291_n`, `s291_narm`, `s291_nf`, `s291_on`, `s291_rs`, `s291_run`, `s291_state`, `s291_x`, `s9_last`, `s9_site`
+- Reads (candidate): `gov_last_cpu`, `gov_last_gpu`, `gov_last_target`, `i`, `s291_buf`, `s291_c`, `s291_calt`, `s291_cmd`, `s291_first`, `s291_mod`, `s291_n`, `s291_narm`, `s291_nf`, `s291_rs`, `s291_run`, `s291_state`, `s291_x`, `s9_last`, `s9_site`, `struct`, `telem_presents`
+- Writes (candidate, includes pointer arguments): `i`, `s291_buf`, `s291_c`, `s291_cal`, `s291_calt`, `s291_cmd`, `s291_first`, `s291_mlast`, `s291_mn`, `s291_mod`, `s291_n`, `s291_narm`, `s291_nf`, `s291_on`, `s291_rs`, `s291_run`, `s291_state`, `s291_x`, `s9_last`, `s9_site`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
@@ -3238,8 +3238,8 @@ seam_skin.c - included by seam_model.c: SEAM stage 4, skinned parts (docs/module
 - Exported data (source candidates): none observed
 - Calls modules: `src/hal/fmath.h`, `src/helpers.h`, `src/occ.c`, `src/seam.c`, `src/seam_hyb.c`, `src/seam_model.c`, `src/seam_model_cache.c`
 - Called by modules: `src/seam_hyb.c`, `src/seam_model.c`, `src/seam_model_cache.c`
-- Reads (candidate): `at`, `best`, `gov_tsc_us`, `h`, `i`, `k`, `se_cnt`, `se_cnt2`, `se_k`, `se_lvsrows`, `se_mc`, `se_rows_n`, `seam_bst`, `seam_kst`, `seam_rst`, `seh_f`, `sem_bamap`, `sem_bsh`, `sem_buildus`, `sem_frame`, `sem_fs`, `sem_fx`, `sem_lab`, `sem_lq`, `sem_lsil`, `sem_ltg`, `sem_serial`, `sem_tr`, `sems_cyd`, `sems_cys`, `sems_nd`, `sems_nob`, `sems_stamp`, `sems_wcd`, `sems_wcs`, `struct`, `v`
-- Writes (candidate, includes pointer arguments): `at`, `best`, `gov_tsc_us`, `h`, `i`, `k`, `se_cnt`, `se_cnt2`, `se_lvs`, `se_lvsrows`, `se_mgd`, `se_rows_n`, `seam_bst`, `seam_kst`, `seam_rst`, `seh_f`, `sem_bfail`, `sem_bsh`, `sem_buildus`, `sem_dirty`, `sem_frame`, `sem_fs`, `sem_fx`, `sem_serial`, `sems_T`, `sems_cyd`, `sems_cys`, `sems_nd`, `sems_stamp`, `sems_wcd`, `sems_wcs`, `struct`, `v`
+- Reads (candidate): `at`, `best`, `gov_tsc_us`, `h`, `i`, `k`, `s291_c`, `s291_n`, `s291_x`, `se_cnt`, `se_cnt2`, `se_k`, `se_lvsrows`, `se_mc`, `se_rows_n`, `seam_bst`, `seam_kst`, `seam_rst`, `seh_f`, `sem_bamap`, `sem_bsh`, `sem_buildus`, `sem_frame`, `sem_fs`, `sem_fx`, `sem_lab`, `sem_lq`, `sem_lsil`, `sem_ltg`, `sem_serial`, `sem_tr`, `sems_cyd`, `sems_cys`, `sems_nd`, `sems_nob`, `sems_stamp`, `sems_wcd`, `sems_wcs`, `struct`, `v`
+- Writes (candidate, includes pointer arguments): `at`, `best`, `gov_tsc_us`, `h`, `i`, `k`, `s291_c`, `s291_n`, `s291_x`, `se_cnt`, `se_cnt2`, `se_lvs`, `se_lvsrows`, `se_mgd`, `se_rows_n`, `seam_bst`, `seam_kst`, `seam_rst`, `seh_f`, `sem_bfail`, `sem_bsh`, `sem_buildus`, `sem_dirty`, `sem_frame`, `sem_serial`, `sems_T`, `sems_cyd`, `sems_cys`, `sems_nd`, `sems_stamp`, `sems_wcd`, `sems_wcs`, `struct`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_SKY`
 - Ownership regions (ids do not imply order): none observed

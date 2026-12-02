@@ -588,12 +588,12 @@ ps_store	func	src/dev/psub.c	209	-
 psub_service	func	src/dev/psub.c	217	-
 s291_s7e	func	src/dev/s291.c	26	CALL 0x7E530 (ESI = ctx {node array, u16 count at +4}; the callee has no stack arguments): time it (native), count it per call site (the return address), keep e
 s291_s7e_c	func	src/dev/s291.c	46	-
-s9_patches	func	src/dev/s291.c	56	-
-s9_store	func	src/dev/s291.c	61	-
-s9_zero	func	src/dev/s291.c	69	-
-s9_calibrate	func	src/dev/s291.c	77	-
-s291_service	func	src/dev/s291.c	88	-
-s291_frame	func	src/dev/s291.c	113	once per Present, after the service: start / stop / close the row of the frame that just ended
+s9_patches	func	src/dev/s291.c	52	-
+s9_store	func	src/dev/s291.c	57	-
+s9_zero	func	src/dev/s291.c	65	-
+s9_calibrate	func	src/dev/s291.c	73	-
+s291_service	func	src/dev/s291.c	84	-
+s291_frame	func	src/dev/s291.c	109	once per Present, after the service: start / stop / close the row of the frame that just ended
 sc_call	func	src/dev/scall.c	30	fn with ESI = si and, when fl_on, one stack argument fl (the callee pops it: ret 4); returns EAX. pushal / popal keep every register the callee may change.
 sc_service	func	src/dev/scall.c	48	sc_service: telem_net_tick, game thread, once per Present (sc_cmd != 0). Refusals call nothing.
 t0d_k	func	src/dev/t0d.c	175	frustum-only chunks, per kind frustum hidden
@@ -1517,9 +1517,13 @@ sems_exv	func	src/seam_skin.c	320	ends' w > 0 (implied when both faces have all 
 sems_exact	func	src/seam_skin.c	327	a face of the edge is not known yet (or a w is not positive): the ends once, the opposite vertex of each unknown face
 sems_marg	func	src/seam_skin.c	347	-
 sems_bsph	func	src/seam_skin.c	355	the bounding sphere of the part's bind positions (once per table, at its first draw): centre of the box, the largest distance
-sems_select	func	src/seam_skin.c	377	an ambiguous face and for the edges kept. The decisions are those of / 061, edge for edge.
-sems_draw	func	src/seam_skin.c	437	one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows)
-sem_fpframe	func	src/seam_skin.c	516	recomputed; the x / y rows must still put the far frustum corners on the NDC corners (only depth may differ), else 0 (FPBAD)
+sems_fcls	func	src/seam_skin.c	375	one face, so the faces never overlapped; four independent chains side by side do. The arithmetic per face is exactly the old one (bit-identical fs / fx).
+sems_fpass4	func	src/seam_skin.c	379	-
+s304_warm	func	src/seam_skin.c	403	#304 A/B (dev only, after the real pass so the face stream is warm for both): the OLD one-face loop (cycles summed in S9X_S7ENODES) and the new pass again (S9_S
+s304_end	func	src/seam_skin.c	419	-
+sems_select	func	src/seam_skin.c	441	an ambiguous face and for the edges kept. The decisions are those of / 061, edge for edge.
+sems_draw	func	src/seam_skin.c	501	one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows)
+sem_fpframe	func	src/seam_skin.c	578	recomputed; the x / y rows must still put the far frustum corners on the NDC corners (only depth may differ), else 0 (FPBAD)
 shb_tsc	func	src/shd_batch.c	97	-
 shb_x_walk	func	src/shd_batch.c	106	stock calls (calling conventions of the proven rows above; ebx / esi / edi / ebp are kept by the callees)
 shb_x_blur	func	src/shd_batch.c	110	-

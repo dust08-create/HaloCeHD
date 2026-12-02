@@ -45,11 +45,7 @@ __attribute__((naked)) void s291_s7e(void)
 }
 __attribute__((used, noinline, target("general-regs-only"))) void s291_s7e_c(u32 ra, u32 cyc)
 {
-    u32 i;
-    if (!s291_on) return;
-    s291_n[S9_S7E]++; s291_c[S9_S7E] += cyc;
-    for (i = 0; i < 5u; i++) if (ra == s9_site[i] + 5u) { s291_x[S9X_SITE0 + i]++; break; }
-    s291_x[S9X_S7ENODES] += *(volatile u16 *)(s291_ctx7 + 4u);
+    (void)ra; (void)cyc;                    /* #304: S9_S7E and S9X_SITE0..4 are the GEAA face-pass split now (seam_skin.c S304_*); the stub still runs, nothing is counted */
 }
 
 struct s9_patch { u32 va, stock, mod; };

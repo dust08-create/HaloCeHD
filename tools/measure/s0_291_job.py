@@ -17,6 +17,8 @@ MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(MOD, 'tools')); sys.path.insert(0, os.path.join(MOD, 'tools', 'aa_eval')); sys.path.insert(0, os.path.join(MOD, 'tools', 'measure'))
 import stock_profile as SP
 
+# NOTE (#304): on a build with seam_skin.c's S304_* (t304*), the slots S7E, CAL, SITE0..4 and S7ENODES carry the face-pass split of tools/measure/s0_304_job.py, NOT 0x7E530 data:
+# the 'stock 0x7E530' row and the per-call-site line below are meaningless there (read them with s0_304_job.py).
 NEED = ('s291_cmd', 's291_run', 's291_state', 's291_nf', 's291_rs', 's291_buf', 's291_cal', 's291_calt', 'set_fps_sp', 'set_fps', 'g_slow_pm')
 # helpers.h enums, in order (S9_N scopes / S9X_N counts); a row = [present, tsc_delta, n x S9_N, cyc x S9_N, x x S9X_N] u32
 S9 = ['NMPRE', 'NMC', 'NMPOST', 'IPT', 'IPB', 'IPE', 'CVP', 'CVSQ', 'KSET', 'PROJ', 'FACEX', 'S7E', 'CAL']
@@ -109,6 +111,7 @@ def table(scene, st, d, meta):
         L.append('   %-32s %9.1f %9.1f %10.1f %10.1f %10.1f %10.1f %10.1f' % (name, v['calls_p50'], v['calls_p99'], v['net_p50'], v['net_p99'], v['stock_p50'], v['stock_p99'], v['us_p50']))
     def xs(k): return '%s p50 %s p99 %s mean %.1f' % (k, st['x_' + k]['p50'], st['x_' + k]['p99'], st['x_' + k]['mean'])
     L.append('   counts/frame: ' + '; '.join(xs(k) for k in ('NOGRAPH', 'NMSKIP', 'IPVIS', 'IPNODES', 'IPNG', 'IPST', 'IPSTN', 'FACEX', 'CVSQN', 'S7ENODES')))
+    L.append('   (a #304 build reuses the stock 0x7E530 row and these per-site counts for the face-pass split: ignore them there, see s0_304_job.py)')
     L.append('   0x7E530 per call site (666D1 66856 6F7C0 74CCB A2918): ' + ' '.join('%.1f' % st['x_SITE%d' % i]['mean'] for i in range(5)))
     L.append('   A3 (ip_begin): objects without an animation graph %.1f %% of the objects it looks at; nodes 0x8DDF0 did not rewrite since the last render: %.1f %% of the nodes, %.1f %% of the objects; '
              'predicted static but changed: %d of %d compared' % (100 * (d['a3_nograph_obj_share'] or 0), 100 * (d['a3_static_node_share'] or 0), 100 * (d['a3_static_obj_share'] or 0), *d['a3_pred_wrong']))
