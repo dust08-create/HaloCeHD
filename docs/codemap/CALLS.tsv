@@ -1461,6 +1461,7 @@ proj_view	pj_view
 proj_view	stk_cam
 ps	pc
 psub_call_c	ps_done
+psub_call_c	ps_takeoff
 psub_call_c	ps_zero
 psub_service	ps_patches
 psub_service	ps_store

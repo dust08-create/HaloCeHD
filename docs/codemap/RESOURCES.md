@@ -2951,25 +2951,25 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/dev/psub.c
 
 - **call_va** — array;
-  - Allocation / declaration / doc: `src/dev/psub.c:182`; owner: `src/dev/psub.c`; size/formula: `(5) * sizeof(const u32)`
+  - Allocation / declaration / doc: `src/dev/psub.c:195`; owner: `src/dev/psub.c`; size/formula: `(5) * sizeof(const u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/psub.c:180 ps_patches`
-  - Writers (candidate): `src/dev/psub.c:180 ps_patches`
+  - Readers (candidate): `src/dev/psub.c:193 ps_patches`
+  - Writers (candidate): `src/dev/psub.c:193 ps_patches`
 - **call_to** — array;
-  - Allocation / declaration / doc: `src/dev/psub.c:183`; owner: `src/dev/psub.c`; size/formula: `(5) * sizeof(const u32)`
+  - Allocation / declaration / doc: `src/dev/psub.c:196`; owner: `src/dev/psub.c`; size/formula: `(5) * sizeof(const u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/psub.c:180 ps_patches`
-  - Writers (candidate): `src/dev/psub.c:180 ps_patches`
+  - Readers (candidate): `src/dev/psub.c:193 ps_patches`
+  - Writers (candidate): `src/dev/psub.c:193 ps_patches`
 - **op_va** — array;
-  - Allocation / declaration / doc: `src/dev/psub.c:185`; owner: `src/dev/psub.c`; size/formula: `(7) * sizeof(const u32)`
+  - Allocation / declaration / doc: `src/dev/psub.c:198`; owner: `src/dev/psub.c`; size/formula: `(7) * sizeof(const u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/psub.c:180 ps_patches`
-  - Writers (candidate): `src/dev/psub.c:180 ps_patches`
+  - Readers (candidate): `src/dev/psub.c:193 ps_patches`
+  - Writers (candidate): `src/dev/psub.c:193 ps_patches`
 - **op_old** — array;
-  - Allocation / declaration / doc: `src/dev/psub.c:186`; owner: `src/dev/psub.c`; size/formula: `(7) * sizeof(const u32)`
+  - Allocation / declaration / doc: `src/dev/psub.c:199`; owner: `src/dev/psub.c`; size/formula: `(7) * sizeof(const u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/psub.c:180 ps_patches`
-  - Writers (candidate): `src/dev/psub.c:180 ps_patches`
+  - Readers (candidate): `src/dev/psub.c:193 ps_patches`
+  - Writers (candidate): `src/dev/psub.c:193 ps_patches`
 - **psub_cnt** — array;
   - Allocation / declaration / doc: `src/dev/psub.c:39`; owner: `src/dev/psub.c`; size/formula: `(3) * sizeof(u32)`
   - Flavour: ((defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
@@ -2981,10 +2981,10 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): `src/dev/psub.c:98 ps_done`
   - Writers (candidate): `src/dev/psub.c:113 ps_zero`, `src/dev/psub.c:98 ps_done`
 - **psub_buf** — allocation via EXALLOC;
-  - Allocation / declaration / doc: `src/dev/psub.c:225`; owner: `src/dev/psub.c`; size/formula: `(3u * PS_HB + PS_TRN * 8u) * 4u`
+  - Allocation / declaration / doc: `src/dev/psub.c:238`; owner: `src/dev/psub.c`; size/formula: `(3u * PS_HB + PS_TRN * 8u) * 4u`
   - Flavour: ((defined(TELEM))) && (all); lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/dev/psub.c:113 ps_zero`, `src/dev/psub.c:201 psub_service`, `src/dev/psub.c:98 ps_done`
-  - Writers (candidate): `src/dev/psub.c:113 ps_zero`, `src/dev/psub.c:201 psub_service`, `src/dev/psub.c:98 ps_done`
+  - Readers (candidate): `src/dev/psub.c:113 ps_zero`, `src/dev/psub.c:214 psub_service`, `src/dev/psub.c:98 ps_done`
+  - Writers (candidate): `src/dev/psub.c:113 ps_zero`, `src/dev/psub.c:214 psub_service`, `src/dev/psub.c:98 ps_done`
 
 ## src/dev/t0d.c
 

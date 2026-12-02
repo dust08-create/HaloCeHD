@@ -579,11 +579,12 @@ psub_cnt2	func	src/dev/psub.c	80	-
 psub_anim	func	src/dev/psub.c	88	-
 ps_done	func	src/dev/psub.c	98	after a measured call: histogram, counters and (players) one trace record
 ps_zero	func	src/dev/psub.c	113	-
-psub_call_c	func	src/dev/psub.c	123	psub_call's body: the whole biped update of one object
-psub_phys_c	func	src/dev/psub.c	162	psub_phys's body while a half step runs: ctx = 0x49600's argument
-ps_patches	func	src/dev/psub.c	180	-
-ps_store	func	src/dev/psub.c	193	-
-psub_service	func	src/dev/psub.c	201	-
+ps_takeoff	func	src/dev/psub.c	123	the mode 2 / 3 correction: on the take-off tick (flag +0x424 bit 0 rose, vz rising) J' = J - g/4
+psub_call_c	func	src/dev/psub.c	132	psub_call's body: the whole biped update of one object
+psub_phys_c	func	src/dev/psub.c	175	psub_phys's body while a half step runs: ctx = 0x49600's argument
+ps_patches	func	src/dev/psub.c	193	-
+ps_store	func	src/dev/psub.c	206	-
+psub_service	func	src/dev/psub.c	214	-
 t0d_k	func	src/dev/t0d.c	175	frustum-only chunks, per kind frustum hidden
 t0d_us	func	src/dev/t0d.c	176	-
 t0d_nat	func	src/dev/t0d.c	177	-
