@@ -23,7 +23,7 @@ So the platform is a door-like machine whose collision moves with its animation,
 
 ## Cost and budget
 
-Jobs (console seconds): 286-a 351.5 (b30probe), 286-b 185.8 (b30look, a10probe), 286-c 310.1 (a10run, early switch), 286-d 93.7 (a10run, flag cleared), 286-e 226.5 (a10run, cutscene wait), 286-f restore of t261mrpta. Every job pays about 135 s of fixed cost (ensure_build, cold reboot at release).
+Jobs (console seconds): 286-a 351.5 (b30probe), 286-b 185.8 (b30look, a10probe), 286-c 310.1 (a10run, early switch), 286-d 93.7 (a10run, flag cleared), 286-e 226.5 (a10run, cutscene wait), 286-f 128.6 (restore of t261mrpta, done). Total 1300.5 of 1800 s. Every job pays about 135 s of fixed cost (ensure_build, cold reboot at release).
 
 ## Open
 
