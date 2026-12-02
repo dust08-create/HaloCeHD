@@ -26,10 +26,8 @@ def main():
     def prepare():
         if Q._cli('--budget', '450', 'ensure_build', a.build):
             if Q._cli('--budget', '450', 'set_good', 't274bpta') or Q._cli('--budget', '450', 'ensure_build', a.build, 'retry=true'): raise RuntimeError('ensure_build failed')
-        if not P.check_sites(False): raise RuntimeError('stock sites differ before arming')
-        if not P.arm(True): raise RuntimeError('arm failed (psub_state %#x)' % P.sym32('psub_state'))
         if Q._cli('scene-prepare', 'b30_battle', 'via=pc'): raise RuntimeError('scene-prepare failed')
-        if not P.arm(True) and not P.sym32('psub_state') == 1: raise RuntimeError('arm failed')
+        if not P.arm(True): raise RuntimeError('arm failed (psub_state %#x)' % P.sym32('psub_state'))
         Q.SKIP[0] = True
     try:
         if Q._cli('--budget', '450', 'ensure_build', a.build):
@@ -45,9 +43,7 @@ def main():
         runs = [(m, r) for r in range(a.reps) for m in a.modes.split(',')]
         for i, (mode, r) in enumerate(runs):
             if time.time() + 75 > budget_end: print('BUDGET: stop before run %d (%s)' % (i, mode), flush=True); break
-            P.run_one(a.build, 'b30_battle', mode + ('' if a.reps == 1 else '_%d' % r), out_dir, budget_end) if False else None
-            tag = mode
-            # the dump name carries the repetition; run_one's mode argument selects the psub_on value, so map the name back after the run
+            # run_one's mode argument selects the psub_on value and names the dump; the repetition is added to the name after the run
             P.run_one(a.build, 'b30_battle', mode, out_dir, budget_end)
             for ext in ('.bin', '.json'):
                 f = os.path.join(out_dir, '%s_b30_battle_%s%s' % (a.build, mode, ext))
