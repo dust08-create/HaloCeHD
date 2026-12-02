@@ -139,12 +139,12 @@ check('boot: text + copy buffers allocated, distinct', E.r32(S['g_pt_buf']) and 
 check('boot: XAPI top-level filter = crash_filter', E.r32(0x2F9B5C) == S['crash_filter'])
 # #261 (#166 slice 3): a kernel stop must end in a reset in the playtest build too (no telem.c here): pt_boot stores the entry, frame 600 patches
 # KeBugCheckEx / KeBugCheck (push entry; ret), a call of either runs pt_kbc_reset -> the polled SMC reset, never back into the kernel.
-if 'OCC_pt_kbc_entry' in S:
+if 'OCC_pt_kbc_n' in S:
     E.w32(0x80011000 + 0x14, 400)
     def kexp(o, a, orig): E.w32(0x80012000 + 4 * (o - 1), a - 0x80010000); E.mu.mem_write(a, orig)
     KEX, KBC = 0x80031000, 0x80031100; ORIG_EX, ORIG_BC = bytes.fromhex('558bec83ec18'), bytes.fromhex('558bec6a006a')
     kexp(96, KEX, ORIG_EX); kexp(95, KBC, ORIG_BC)
-    check('#261 pt_boot stores the KeBugCheck entry (pt_kbc_reset)', E.r32(S['OCC_pt_kbc_entry']) == S['pt_kbc_reset'])
+    E.w32(S['OCC_hg_reset'], S['smc_reset_polled'])                     # (hg_boot stores it at ini_load; not run here)
     for _ in range(600): E.call(S['OCC_pt_frame'], args=(33333, 20000, 30000))
     check('#261 frame 599: not armed, exports untouched', E.mem(KEX, 6) == ORIG_EX and E.mem(KBC, 6) == ORIG_BC)
     _tr=[]
@@ -152,7 +152,7 @@ if 'OCC_pt_kbc_entry' in S:
     E.call(S['OCC_pt_frame'], args=(33333, 20000, 30000))
     E.mu.hook_del(_h); print('MEM', E.mem(0x407f18,8).hex()); print('TRACE', _tr)
     check('#261 frame 600: KeBugCheckEx and KeBugCheck patched (push pt_kbc_reset; ret) in the playtest image',
-          E.mem(KEX, 6) == bytes([0x68]) + struct.pack('<I', S['pt_kbc_reset']) + bytes([0xC3]) and E.mem(KBC, 6) == bytes([0x68]) + struct.pack('<I', S['pt_kbc_reset']) + bytes([0xC3]))
+          E.mem(KEX, 6) == bytes([0x68]) + struct.pack('<I', S['OCC_pt_kbc_reset']) + bytes([0xC3]) and E.mem(KBC, 6) == bytes([0x68]) + struct.pack('<I', S['OCC_pt_kbc_reset']) + bytes([0xC3]))
     pre = E.mem(KEX, 6); E.call(S['OCC_pt_frame'], args=(33333, 20000, 30000))
     check('#261 armed once', E.mem(KEX, 6) == pre)
     rst = []; E.stubs[S['smc_reset_polled']] = ('smc_reset_polled', 0, lambda a: (rst.append(1), E.mu.emu_stop()) and 0)   # (never returns on HW)

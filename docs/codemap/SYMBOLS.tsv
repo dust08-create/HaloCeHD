@@ -343,9 +343,9 @@ rt74_rt	label	src/dev/62_telem.asm	1009	entry JMP @0x7E8A0 (rasterizer_set_rende
 rt74_tex	label	src/dev/62_telem.asm	1034	from screen_tex_hook (0x7E790): CX = case, [esp + 4] = Halo's caller, [esp + 8] = stage. All registers kept.
 gown_dpc_stub	label	src/dev/62_telem.asm	1054	waits): gpu_own.c gown_dpc_hook snapshots INTR / NSOURCE / TRAPPED_* / PFIFO before D3D clears them, then the 5 displaced bytes.
 rt74_srt	label	src/dev/62_telem.asm	1065	entry JMP @0x1812C0 (D3DDevice_SetRenderTarget, stdcall (surface, zeta)): [esp] = caller
-kbc_entry_ex	label	src/dev/62_telem.asm	1144	address, then the arguments. Record (OCC_telem_kbc), write back the caches, full reset (0xCF9): never returns to the kernel.
-kbc_entry	label	src/dev/62_telem.asm	1154	-
-kbc_reset	label	src/dev/62_telem.asm	1163	-
+kbc_entry_ex	label	src/dev/62_telem.asm	1143	address, then the arguments. Record (OCC_telem_kbc), write back the caches, full reset (0xCF9): never returns to the kernel.
+kbc_entry	label	src/dev/62_telem.asm	1153	-
+kbc_reset	label	src/dev/62_telem.asm	1162	-
 fr_timer_dpc	label	src/dev/62_telem.asm	1170	game thread may already be in occ_xsave. Preserve x87, MXCSR and all XMM regs.
 t163_ccu	label	src/dev/62_telem.asm	1220	CALL 0x531B0 @0x5D9A8 (render_player_window; register arguments edx / bl): armed -> call it, then t163_snapshot(bsp before)
 t163_vis	label	src/dev/62_telem.asm	1239	(t163_check already clamped the cluster to -1 when it could)
@@ -594,75 +594,76 @@ t0d_mframe	func	src/dev/t0d.c	604	-
 t0d_frame	func	src/dev/t0d.c	619	end of frame (occ_publish, before occ_st is cleared)
 tl_dev_alloc	func	src/dev/telem.c	56	everything telem.c / prof.c allocate is dev memory (mem64: taken out of the wall, not the 64 MB budget)
 tl_mb_read	func	src/dev/telem.c	156	-
-tl_at	func	src/dev/telem.c	192	-
-tl_zero	func	src/dev/telem.c	220	-
-tl_copy	func	src/dev/telem.c	221	-
-tl_us	func	src/dev/telem.c	222	-
-tl_tx_done	func	src/dev/telem.c	240	-
-tl_raw_send	func	src/dev/telem.c	241	-
-tl_send	func	src/dev/telem.c	267	replies (pong, peek, upload acks)
-tl_flush_batch	func	src/dev/telem.c	272	-
-tl_rec	func	src/dev/telem.c	290	-
-tl_event	func	src/dev/telem.c	296	-
-tl_socket_open	func	src/dev/telem.c	308	Hardware: W5:10013. Discovery is PC -> console by unicast hello.)
-tl_overlaps	func	src/dev/telem.c	353	-
-tl_ro	func	src/dev/telem.c	354	-
-tl_codepoke	func	src/dev/telem.c	359	-
-tl_poll	func	src/dev/telem.c	378	-
-tl_readable	func	src/dev/telem.c	490	-
-tl_crc_upd	func	src/dev/telem.c	510	-
-tl_up_flush	func	src/dev/telem.c	526	-
-tl_up_reply	func	src/dev/telem.c	534	-
-tl_upload	func	src/dev/telem.c	540	-
-tl_launch_prep	func	src/dev/telem.c	582	(telem_file_tick) restores HalReturnToFirmware's first bytes (the mod's cold-boot trap) and makes the call.
-tl_ticks	func	src/dev/telem.c	609	-
-tl_fopen	func	src/dev/telem.c	611	-
-tl_fopen2	func	src/dev/telem.c	612	-
-tl_rec_save	func	src/dev/telem.c	620	-
-tl_play_load	func	src/dev/telem.c	638	-
-tl_recplay_update	func	src/dev/telem.c	654	-
-tl_input0	func	src/dev/telem.c	676	-
-telem_input	func	src/dev/telem.c	702	real or fake pad for the n reads of a press; after that the pad is as it was (neutral for a fake).
-tl_dir	func	src/dev/telem.c	711	-
-tl_get	func	src/dev/telem.c	741	-
-tl_rename	func	src/dev/telem.c	784	-
-tl_unlink	func	src/dev/telem.c	793	-
-tl_rename_over	func	src/dev/telem.c	796	the destination and rename without replace (*via = 1). The status (of the retry when there was one).
-tl_scene_copy	func	src/dev/telem.c	805	-
-tl_scene	func	src/dev/telem.c	833	-
-tl_pong	func	src/dev/telem.c	873	u8 rec on, u8 play on, u16 last rec no, u32 rec samples, u32 play idx, u32 play n, u32 game ticks, u32 rec err
-telem_dpc_cmd	func	src/dev/telem.c	896	-
-telem_crash_send	func	src/dev/telem.c	924	-
-tl_fhex	func	src/dev/telem.c	956	-
-tl_fstr	func	src/dev/telem.c	964	-
-tl_fatal_send	func	src/dev/telem.c	966	one datagram, no IRQL change (fatal context only): claim a free slot, else drain the TX DPC once and retry
-tl_stack_lim	func	src/dev/telem.c	992	Validate the first page and every page crossed; reject alignment / wrap and respect plausible fs:[4].
-tl_fcapture	func	src/dev/telem.c	1006	-
-tl_freport	func	src/dev/telem.c	1030	flight-recorder state and nsp stack dwords from sp. Returns the length (always < cap).
-tl_fsend	func	src/dev/telem.c	1097	the report as 'K' crash-report parts, 3 times, no IRQL change (fatal context; XNet's TX DPC drained by hand)
-telem_fatal_trap	func	src/dev/telem.c	1114	sp = HalReturnToFirmware's entry ESP ([0] caller's return address, [1] routine), eflags = at the trap. 1 = fatal: skip SMBus
-tl_crc	func	src/dev/telem.c	1150	-
-tl_fsave	func	src/dev/telem.c	1161	Fatal contexts only write the existing persistent page; disk I/O waits for relaunch.
-tl_kbc_rec	func	src/dev/telem.c	1172	-
-telem_kbc	func	src/dev/telem.c	1186	-
-telem_hang_rec	func	src/dev/telem.c	1196	tl_kbc_nosend is set only around this one call and cleared after it, so the KeBugCheck hook path (telem_kbc) never inherits it.
-tl_kbc_patch	func	src/dev/telem.c	1205	-
-telem_kbc_unhook	func	src/dev/telem.c	1217	asm telem_kexec (before the quick reboot): the original bytes back
-tl_kbc_arm	func	src/dev/telem.c	1232	-
-tl_kbc_tick	func	src/dev/telem.c	1264	a 'K' report once the PC is heard; the record is cleared when both are done
-tl_self_prep	func	src/dev/telem.c	1303	-
-telem_relaunch_arm	func	src/dev/telem.c	1308	1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off)
-cbsp_call	func	src/dev/telem.c	1324	-
-cbsp_scall	func	src/dev/telem.c	1333	-
-cbsp_rnd	func	src/dev/telem.c	1341	-
-cbsp_selftest	func	src/dev/telem.c	1342	-
-telem_net_tick	func	src/dev/telem.c	1396	-
-telem_frame	func	src/dev/telem.c	1447	per frame, from gov_frame (same arguments)
-telem_window	func	src/dev/telem.c	1508	at a window close, after gov_frame decided (called from the gov_frame wrapper)
-nm_bucket	func	src/dev/telem.c	1532	-
-nm_acc	func	src/dev/telem.c	1548	-
-nm_racc	func	src/dev/telem.c	1554	-
-tu_acc	func	src/dev/telem.c	1562	-
+tl_at	func	src/dev/telem.c	190	-
+tl_zero	func	src/dev/telem.c	218	-
+tl_copy	func	src/dev/telem.c	219	-
+tl_us	func	src/dev/telem.c	220	-
+tl_tx_done	func	src/dev/telem.c	238	-
+tl_raw_send	func	src/dev/telem.c	239	-
+tl_send	func	src/dev/telem.c	265	replies (pong, peek, upload acks)
+tl_flush_batch	func	src/dev/telem.c	270	-
+tl_rec	func	src/dev/telem.c	288	-
+tl_event	func	src/dev/telem.c	294	-
+tl_socket_open	func	src/dev/telem.c	306	Hardware: W5:10013. Discovery is PC -> console by unicast hello.)
+tl_overlaps	func	src/dev/telem.c	351	-
+tl_ro	func	src/dev/telem.c	352	-
+tl_codepoke	func	src/dev/telem.c	357	-
+tl_poll	func	src/dev/telem.c	376	-
+tl_readable	func	src/dev/telem.c	488	-
+tl_crc_upd	func	src/dev/telem.c	508	-
+tl_up_flush	func	src/dev/telem.c	524	-
+tl_up_reply	func	src/dev/telem.c	532	-
+tl_upload	func	src/dev/telem.c	538	-
+tl_launch_prep	func	src/dev/telem.c	580	(telem_file_tick) restores HalReturnToFirmware's first bytes (the mod's cold-boot trap) and makes the call.
+tl_ticks	func	src/dev/telem.c	607	-
+tl_fopen	func	src/dev/telem.c	609	-
+tl_fopen2	func	src/dev/telem.c	610	-
+tl_rec_save	func	src/dev/telem.c	618	-
+tl_play_load	func	src/dev/telem.c	636	-
+tl_recplay_update	func	src/dev/telem.c	652	-
+tl_input0	func	src/dev/telem.c	674	-
+telem_input	func	src/dev/telem.c	700	real or fake pad for the n reads of a press; after that the pad is as it was (neutral for a fake).
+tl_dir	func	src/dev/telem.c	709	-
+tl_get	func	src/dev/telem.c	739	-
+tl_rename	func	src/dev/telem.c	782	-
+tl_unlink	func	src/dev/telem.c	791	-
+tl_rename_over	func	src/dev/telem.c	794	the destination and rename without replace (*via = 1). The status (of the retry when there was one).
+tl_scene_copy	func	src/dev/telem.c	803	-
+tl_scene	func	src/dev/telem.c	831	-
+tl_pong	func	src/dev/telem.c	871	u8 rec on, u8 play on, u16 last rec no, u32 rec samples, u32 play idx, u32 play n, u32 game ticks, u32 rec err
+telem_dpc_cmd	func	src/dev/telem.c	894	-
+telem_crash_send	func	src/dev/telem.c	922	-
+fr_kimport	func	src/dev/telem.c	951	-
+tl_fhex	func	src/dev/telem.c	972	-
+tl_fstr	func	src/dev/telem.c	980	-
+tl_fatal_send	func	src/dev/telem.c	982	one datagram, no IRQL change (fatal context only): claim a free slot, else drain the TX DPC once and retry
+tl_stack_lim	func	src/dev/telem.c	1008	Validate the first page and every page crossed; reject alignment / wrap and respect plausible fs:[4].
+tl_fcapture	func	src/dev/telem.c	1022	-
+tl_freport	func	src/dev/telem.c	1046	flight-recorder state and nsp stack dwords from sp. Returns the length (always < cap).
+tl_fsend	func	src/dev/telem.c	1113	the report as 'K' crash-report parts, 3 times, no IRQL change (fatal context; XNet's TX DPC drained by hand)
+telem_fatal_trap	func	src/dev/telem.c	1130	sp = HalReturnToFirmware's entry ESP ([0] caller's return address, [1] routine), eflags = at the trap. 1 = fatal: skip SMBus
+tl_crc	func	src/dev/telem.c	1166	-
+tl_fsave	func	src/dev/telem.c	1177	Fatal contexts only write the existing persistent page; disk I/O waits for relaunch.
+tl_kbc_rec	func	src/dev/telem.c	1188	-
+telem_kbc	func	src/dev/telem.c	1202	-
+telem_hang_rec	func	src/dev/telem.c	1212	tl_kbc_nosend is set only around this one call and cleared after it, so the KeBugCheck hook path (telem_kbc) never inherits it.
+tl_kbc_patch	func	src/dev/telem.c	1221	-
+telem_kbc_unhook	func	src/dev/telem.c	1233	asm telem_kexec (before the quick reboot): the original bytes back
+tl_kbc_arm	func	src/dev/telem.c	1248	-
+tl_kbc_tick	func	src/dev/telem.c	1284	a 'K' report once the PC is heard; the record is cleared when both are done
+tl_self_prep	func	src/dev/telem.c	1322	-
+telem_relaunch_arm	func	src/dev/telem.c	1327	1 = armed (the caller jumps to telem_kexec), 0 = do not (too early / no page / off)
+cbsp_call	func	src/dev/telem.c	1343	-
+cbsp_scall	func	src/dev/telem.c	1352	-
+cbsp_rnd	func	src/dev/telem.c	1360	-
+cbsp_selftest	func	src/dev/telem.c	1361	-
+telem_net_tick	func	src/dev/telem.c	1415	-
+telem_frame	func	src/dev/telem.c	1464	per frame, from gov_frame (same arguments)
+telem_window	func	src/dev/telem.c	1525	at a window close, after gov_frame decided (called from the gov_frame wrapper)
+nm_bucket	func	src/dev/telem.c	1549	-
+nm_acc	func	src/dev/telem.c	1565	-
+nm_racc	func	src/dev/telem.c	1571	-
+tu_acc	func	src/dev/telem.c	1579	-
 t163_wlog	func	src/dev/trap163.c	52	-
 t163_newest	func	src/dev/trap163.c	59	the newest logged write among sites [lo, hi] (and 7, the forced cluster, for the cluster sites): its site, 0 = none
 t163_count	func	src/dev/trap163.c	66	-
@@ -1069,51 +1070,54 @@ occ_bsp1_check	func	src/occ_tests.c	136	BSP1's own draw (CALL 0x7A2F0 @0x78654):
 occ_obj_rect	func	src/occ_tests.c	157	-
 obj_rect0	func	src/occ_tests.c	175	-
 occ_sky_rects	func	src/occ_tests.c	287	-
-pt_boot	label	src/playtest/64_playtest.asm	42	Boot (crash_init): buffers + the #UD gate .
-pt_idt_hook	label	src/playtest/64_playtest.asm	71	Cost: none until a #UD (one IDT entry rewritten at boot).
-pt_idt_restore	label	src/playtest/64_playtest.asm	108	telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).
-pt_ud_trap	label	src/playtest/64_playtest.asm	131	#UD gate. Same privilege (everything runs in ring 0): no stack switch, frame = EIP CS EFLAGS.
-pt_mkbugs	label	src/playtest/64_playtest.asm	179	files: D:\bugs\<prefix>NNNN folders
-pt_new_folder	label	src/playtest/64_playtest.asm	195	crash_NNNN folder). [g_pt_deleted] = snapshots deleted by this call, [OCC_ss_err] = why it failed (1 disk full, 2 limit, 3 other).
-pt_file_path	label	src/playtest/64_playtest.asm	247	ESI = file name -> ESI = pt_path (pt_dir \ name)
-pt_fwrite	label	src/playtest/64_playtest.asm	264	version of f_write (which release keeps as is).
-pt_flush	label	src/playtest/64_playtest.asm	285	EAX = handle: NtFlushBuffersFile (file data + its metadata to the disk). All registers kept.
-pt_fwrite_acc	label	src/playtest/64_playtest.asm	297	take_screenshot's writes (PLAYTEST): checked, bytes summed into g_pt_shot_wr. All registers kept.
-pt_write	label	src/playtest/64_playtest.asm	305	ESI = path, EDX = buffer, ECX = length (overwrite) -> CF=1 if the file could not be written in full
-pt_state_build	label	src/playtest/64_playtest.asm	339	mod state + event ring (70_crash.asm). Clobbers EAX ECX EDX ESI.
-pt_put_settings	label	src/playtest/64_playtest.asm	367	-
-pt_in_gameplay	label	src/playtest/64_playtest.asm	407	sets for any by-name load and nothing clears). core_save is only ever requested then. Clobbers EAX.
-pt_snapshot	label	src/playtest/64_playtest.asm	436	the snapshot (screenshot action, PLAYTEST) and its per-frame tail
-pt_tick	label	src/playtest/64_playtest.asm	524	-
-pt_finish	label	src/playtest/64_playtest.asm	625	snapshot notes -> state.txt, notice, idle
-pt_tsc_us	label	src/playtest/64_playtest.asm	717	-
-pt_notice	label	src/playtest/64_playtest.asm	732	"ESI = ascii suffix, EAX = ms to show -> ""BUG SNAPSHOT [NNNN]<suffix>"" (utf16) until tick + EAX"
-pt_tick_ms	label	src/playtest/64_playtest.asm	758	-
-pt_overlay_flags	label	src/playtest/64_playtest.asm	764	> EAX bit 0 notice showing, bit 1 build tag (game paused in a level = the pause menu). Every frame.
-pt_draw	label	src/playtest/64_playtest.asm	786	dbg_draw_overlay (UI space): notice in the middle, build tag small at the bottom left
-pt_ckpt_hook	label	src/playtest/64_playtest.asm	817	main-loop event hooks (11_patch_table.asm, PLAYTEST): checkpoints, reverts, core save / load
-pt_revert_hook	label	src/playtest/64_playtest.asm	833	-
-pt_coresave_hook	label	src/playtest/64_playtest.asm	847	-
-pt_coreload_hook	label	src/playtest/64_playtest.asm	875	-
-pt_last_state	label	src/playtest/64_playtest.asm	896	The time spent inside NtWriteFile is kept (worst, us) and printed in state.txt for the HW check.
-pt_crash_write	label	src/playtest/64_playtest.asm	967	+ state.txt. CF=1 if no folder could be made (the caller then writes D:\crash.log as before).
-pt_crash_shot	label	src/playtest/64_playtest.asm	1008	waits (gpu_idle) give up after 0.5 s in the crash path (60_debug_tools.asm, PLAYTEST).
-pt_test_crash	label	src/playtest/64_playtest.asm	1051	restores the x87 tags and event TEST_CRASH 3/0 ('no fault') goes into the snapshot that follows.
-pt_u16	func	src/playtest/playtest.c	19	-
-pt_frame	func	src/playtest/playtest.c	20	-
-pt_ok	func	src/playtest/playtest.c	32	-
-pc	func	src/playtest/playtest.c	40	-
-ps	func	src/playtest/playtest.c	41	-
-pd	func	src/playtest/playtest.c	42	-
-pi	func	src/playtest/playtest.c	43	-
-px	func	src/playtest/playtest.c	44	-
-pf	func	src/playtest/playtest.c	45	-
-p10	func	src/playtest/playtest.c	55	-
-nl	func	src/playtest/playtest.c	56	-
-pv3	func	src/playtest/playtest.c	57	-
-rd32	func	src/playtest/playtest.c	58	-
-pt_player0	func	src/playtest/playtest.c	65	object table [0x2FC6AC] -> object data. Returns the unit object address or 0.
-pt_state_fmt	func	src/playtest/playtest.c	84	> bytes written at buf (no terminator). valid = MmIsAddressValid (stdcall) or 0. cdecl, called by the asm.
+pt_kbc_reset	label	src/playtest/64_playtest.asm	43	#261: KeBugCheckEx / KeBugCheck land here (the 6-byte push / ret patch, playtest.c pt_kbc_arm): never back to the kernel, whose stop halts with IF=0.
+pt_boot	label	src/playtest/64_playtest.asm	50	Boot (crash_init): buffers + the #UD gate .
+pt_idt_hook	label	src/playtest/64_playtest.asm	82	Cost: none until a #UD (one IDT entry rewritten at boot).
+pt_idt_restore	label	src/playtest/64_playtest.asm	119	telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).
+pt_ud_trap	label	src/playtest/64_playtest.asm	142	#UD gate. Same privilege (everything runs in ring 0): no stack switch, frame = EIP CS EFLAGS.
+pt_mkbugs	label	src/playtest/64_playtest.asm	190	files: D:\bugs\<prefix>NNNN folders
+pt_new_folder	label	src/playtest/64_playtest.asm	206	crash_NNNN folder). [g_pt_deleted] = snapshots deleted by this call, [OCC_ss_err] = why it failed (1 disk full, 2 limit, 3 other).
+pt_file_path	label	src/playtest/64_playtest.asm	258	ESI = file name -> ESI = pt_path (pt_dir \ name)
+pt_fwrite	label	src/playtest/64_playtest.asm	275	version of f_write (which release keeps as is).
+pt_flush	label	src/playtest/64_playtest.asm	296	EAX = handle: NtFlushBuffersFile (file data + its metadata to the disk). All registers kept.
+pt_fwrite_acc	label	src/playtest/64_playtest.asm	308	take_screenshot's writes (PLAYTEST): checked, bytes summed into g_pt_shot_wr. All registers kept.
+pt_write	label	src/playtest/64_playtest.asm	316	ESI = path, EDX = buffer, ECX = length (overwrite) -> CF=1 if the file could not be written in full
+pt_state_build	label	src/playtest/64_playtest.asm	350	mod state + event ring (70_crash.asm). Clobbers EAX ECX EDX ESI.
+pt_put_settings	label	src/playtest/64_playtest.asm	378	-
+pt_in_gameplay	label	src/playtest/64_playtest.asm	418	sets for any by-name load and nothing clears). core_save is only ever requested then. Clobbers EAX.
+pt_snapshot	label	src/playtest/64_playtest.asm	447	the snapshot (screenshot action, PLAYTEST) and its per-frame tail
+pt_tick	label	src/playtest/64_playtest.asm	535	-
+pt_finish	label	src/playtest/64_playtest.asm	636	snapshot notes -> state.txt, notice, idle
+pt_tsc_us	label	src/playtest/64_playtest.asm	728	-
+pt_notice	label	src/playtest/64_playtest.asm	743	"ESI = ascii suffix, EAX = ms to show -> ""BUG SNAPSHOT [NNNN]<suffix>"" (utf16) until tick + EAX"
+pt_tick_ms	label	src/playtest/64_playtest.asm	769	-
+pt_overlay_flags	label	src/playtest/64_playtest.asm	775	> EAX bit 0 notice showing, bit 1 build tag (game paused in a level = the pause menu). Every frame.
+pt_draw	label	src/playtest/64_playtest.asm	797	dbg_draw_overlay (UI space): notice in the middle, build tag small at the bottom left
+pt_ckpt_hook	label	src/playtest/64_playtest.asm	828	main-loop event hooks (11_patch_table.asm, PLAYTEST): checkpoints, reverts, core save / load
+pt_revert_hook	label	src/playtest/64_playtest.asm	844	-
+pt_coresave_hook	label	src/playtest/64_playtest.asm	858	-
+pt_coreload_hook	label	src/playtest/64_playtest.asm	886	-
+pt_last_state	label	src/playtest/64_playtest.asm	907	The time spent inside NtWriteFile is kept (worst, us) and printed in state.txt for the HW check.
+pt_crash_write	label	src/playtest/64_playtest.asm	978	+ state.txt. CF=1 if no folder could be made (the caller then writes D:\crash.log as before).
+pt_crash_shot	label	src/playtest/64_playtest.asm	1019	waits (gpu_idle) give up after 0.5 s in the crash path (60_debug_tools.asm, PLAYTEST).
+pt_test_crash	label	src/playtest/64_playtest.asm	1062	restores the x87 tags and event TEST_CRASH 3/0 ('no fault') goes into the snapshot that follows.
+pt_kbc_patch	func	src/playtest/playtest.c	27	-
+pt_kbc_arm	func	src/playtest/playtest.c	36	-
+pt_u16	func	src/playtest/playtest.c	57	-
+pt_frame	func	src/playtest/playtest.c	58	-
+pt_ok	func	src/playtest/playtest.c	73	-
+pc	func	src/playtest/playtest.c	81	-
+ps	func	src/playtest/playtest.c	82	-
+pd	func	src/playtest/playtest.c	83	-
+pi	func	src/playtest/playtest.c	84	-
+px	func	src/playtest/playtest.c	85	-
+pf	func	src/playtest/playtest.c	86	-
+p10	func	src/playtest/playtest.c	96	-
+nl	func	src/playtest/playtest.c	97	-
+pv3	func	src/playtest/playtest.c	98	-
+rd32	func	src/playtest/playtest.c	99	-
+pt_player0	func	src/playtest/playtest.c	106	object table [0x2FC6AC] -> object data. Returns the unit object address or 0.
+pt_state_fmt	func	src/playtest/playtest.c	125	> bytes written at buf (no terminator). valid = MmIsAddressValid (stdcall) or 0. cdecl, called by the asm.
 se_f	func	src/seam.c	436	-
 se_kc	func	src/seam.c	437	-
 se_u	func	src/seam.c	438	-
@@ -2022,21 +2026,21 @@ ntqvol	py	tests/emu_playtest.py	106	-
 ntsetinfo	py	tests/emu_playtest.py	107	-
 exalloc	py	tests/emu_playtest.py	125	-
 valid	py	tests/emu_playtest.py	128	-
-bc_lines	py	tests/emu_playtest.py	145	-
-_call	py	tests/emu_playtest.py	170	-
-press	py	tests/emu_playtest.py	187	-
-release	py	tests/emu_playtest.py	189	-
-core_save	py	tests/emu_playtest.py	191	-
-main_loop_core_save	py	tests/emu_playtest.py	199	-
-nxt	py	tests/emu_playtest.py	280	-
-snap_at	py	tests/emu_playtest.py	281	-
-count	py	tests/emu_playtest.py	355	-
-crash_case	py	tests/emu_playtest.py	387	-
-rdtsc_hook	py	tests/emu_playtest.py	399	-
-invalid	py	tests/emu_playtest.py	416	-
-entry	py	tests/emu_playtest.py	422	-
-count	py	tests/emu_playtest.py	528	-
-cost	py	tests/emu_playtest.py	529	-
+bc_lines	py	tests/emu_playtest.py	169	-
+_call	py	tests/emu_playtest.py	194	-
+press	py	tests/emu_playtest.py	211	-
+release	py	tests/emu_playtest.py	213	-
+core_save	py	tests/emu_playtest.py	215	-
+main_loop_core_save	py	tests/emu_playtest.py	223	-
+nxt	py	tests/emu_playtest.py	304	-
+snap_at	py	tests/emu_playtest.py	305	-
+count	py	tests/emu_playtest.py	379	-
+crash_case	py	tests/emu_playtest.py	411	-
+rdtsc_hook	py	tests/emu_playtest.py	423	-
+invalid	py	tests/emu_playtest.py	440	-
+entry	py	tests/emu_playtest.py	446	-
+count	py	tests/emu_playtest.py	552	-
+cost	py	tests/emu_playtest.py	553	-
 check	py	tests/emu_prof.py	16	-
 rd	py	tests/emu_prof.py	22	-
 wr	py	tests/emu_prof.py	23	-

@@ -19,17 +19,22 @@ u32 pt_ft_n;                              /* frames recorded (index = n & (PT_FT
 #ifndef TELEM
 /* #261 (#166 slice 3): a kernel stop must end in a reset, never in a halt. The retail KeBugCheckEx / KeBugCheck halt the CPU with interrupts off;
  * the clock-ISR watchdog (hang.c) cannot run there, so the box stays locked until a power cycle. The playtest build (no telem.c, so none of
- * telem.c's recording hook) patches both exports to the asm pt_kbc_reset: cli, write back the caches, the polled SMC reset (smc_reset_polled).
+ * telem.c's recording hook) patches both exports to pt_kbc_reset below: cli, write back the caches, the polled SMC reset (smc_reset_polled, through hg_reset).
  * No record: the persistent record page is the telem set's (telem.c tl_kbc_arm). Armed at frame 600 (menus / game up, as telem's b40d: a patch at
  * kernel_init came up with no video). 6-byte push / ret at the export, the same patch as tl_kbc_patch; a playtest build never quick-reboots into
  * another image, so nothing is put back. */
-u32 pt_kbc_entry, pt_kbc_n;               /* asm pt_boot: the entry address; exports patched */
+extern u32 hg_reset;                      /* hang.c: the asm smc_reset_polled's address (set by hg_boot at ini_load) */
+u32 pt_kbc_n;                             /* armed flag (bit 31) | exports patched */
+void __attribute__((naked)) pt_kbc_reset(void)   /* the patched exports' target: never back to the kernel, whose stop halts with IF=0 */
+{
+    __asm__ volatile("cli; wbinvd; jmp *%0" :: "r"(hg_reset) : "memory");   /* (the caches reach DRAM; the polled SMC reset, 0xCF9 as its last resort) */
+}
 static __attribute__((noinline)) void pt_kbc_patch(u8 *f)         /* (its own function: the loop state below stays out of the CR0 sequence) */
 {
     u32 j, cr0, fl;
     __asm__ volatile("pushfl; popl %0; cli; movl %%cr0, %1" : "=r"(fl), "=r"(cr0) :: "memory");
     __asm__ volatile("movl %0, %%cr0" :: "r"(cr0 & ~0x10000u) : "memory");
-    for (j = 0; j < 4u; j++) f[1 + j] = (u8)(pt_kbc_entry >> (8u * j));
+    for (j = 0; j < 4u; j++) f[1 + j] = (u8)((u32)pt_kbc_reset >> (8u * j));
     f[5] = 0xC3u; f[0] = 0x68u;
     __asm__ volatile("movl %0, %%cr0; pushl %1; popfl" :: "r"(cr0), "r"(fl) : "memory", "cc");
 }
@@ -38,7 +43,7 @@ static void pt_kbc_arm(void)
     static const u16 ord[2] = { 96u, 95u };
     u32 i;
     pt_kbc_n = 0x80000000u;                                        /* armed (once) */
-    if (!pt_kbc_entry) return;
+    if (!hg_reset) return;                                         /* (no reset address: leave the stock halt rather than jump to 0) */
     for (i = 0; i < 2u; i++) {
         u32 b = 0x80010000u, nt = *(u32 *)(b + 0x3Cu), ed, first, cnt, rva;
         if (!nt || nt > 0x1000u) return;

@@ -30,7 +30,7 @@ PART 1  CORE HOOKS
 - Exports / asm entry labels (source candidates): `cinematic_title_hook`, `cold_boot_handler`, `element_wrapper`, `hud_draw_hook`, `install_cinematic_title_hook`, `install_cold_boot_handler`, `install_element_hook`, `install_loading_hook`, `install_mem_handler_patch`, `install_meter_hook`, `install_postgame_text_hook`, `install_render_quad_hook`, `install_scope_text_suppress`, `install_text_uv_hook`, `install_widget_hook`, `kernel_init`, `loading_screen_wrapper`, `mem_handler_replacement`, `meter_wrapper`, `patch_mem_limit_signature`, `postgame_stats_wrapper`, `render_quad_hook`, `resolve_kernel_exports`, `scope_text_gate`, `smc_reset_polled`, `sweep_uv_hook`, `sweep_uv_scaled`, `text_uv_inset_hook`, `widget_scale_entry`
 - Exported data (source candidates): `hud_vp_restore`
 - Calls modules: `src/asm/11_patch_table.asm`, `src/asm/20_menu.asm`, `src/asm/30_res_modes.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/45_occ_glue.asm`, `src/asm/51_fb_pool.asm`, `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/asm/80_data.asm`, `src/dev/62_telem.asm`, `src/dev/mem64.c`, `src/dev/telem.c`
-- Called by modules: `src/dev/62_telem.asm`
+- Called by modules: `src/dev/62_telem.asm`, `src/playtest/64_playtest.asm`
 - Reads (candidate): `element_return_addr`, `element_return_value`, `element_saved_bounds_0`, `element_saved_bounds_1`, `g_hd`, `g_hy_active`, `g_res_H`, `g_res_UIw`, `g_res_cur`, `g_res_xoff`, `g_uv_inset_on`, `g_uv_inset_u`, `g_uv_inset_v`, `hud_vp_restore`, `loading_saved_bounds_0`, `loading_saved_bounds_1`, `loading_scale`, `loading_wrapper_ret`, `loading_x_off`, `meter_return_addr`, `meter_return_value`, `meter_saved_bounds_0`, `meter_saved_bounds_1`, `postgame_saved_bounds_0`, `postgame_saved_bounds_1`, `ptr_HalReturnToFirmware`, `ptr_HalWriteSMBusValue`, `ptr_MmAllocateContiguous`, `saved_bounds_0`, `saved_bounds_1`, `scale_factor`, `scale_x`, `scaled_title_bounds`, `x_offset`
 - Writes (candidate, includes pointer arguments): `element_return_addr`, `element_return_value`, `element_saved_bounds_0`, `element_saved_bounds_1`, `g_hrtf_orig`, `g_m64_fb`, `loading_saved_bounds_0`, `loading_saved_bounds_1`, `loading_wrapper_ret`, `meter_return_addr`, `meter_return_value`, `meter_saved_bounds_0`, `meter_saved_bounds_1`, `postgame_saved_bounds_0`, `postgame_saved_bounds_1`, `ptr_HalReturnToFirmware`, `ptr_HalWriteSMBusValue`, `ptr_MmAllocateContiguous`, `ptr_MmQueryStatistics`, `ptr_NtClose`, `ptr_NtCreateFile`, `ptr_NtReadFile`, `ptr_NtWriteFile`, `saved_bounds_0`, `saved_bounds_1`, `scaled_title_bounds`
 - Address references (indirect access unknown): `g_hy_scaled`, `g_ini_buf`, `h`, `viewport_full`, `viewport_loading`, `viewport_scaled`, `viewport_sniper`, `viewport_sniper_numbers`
@@ -67,6 +67,8 @@ flowchart LR
   n0 --> n11
   n12["src/dev/telem.c"]
   n0 --> n12
+  n13["src/playtest/64_playtest.asm"]
+  n13 --> n0
 ```
 
 ## src/asm/11_patch_table.asm
@@ -1603,7 +1605,7 @@ flowchart LR
 telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
 
 - Exports / asm entry labels (source candidates): `cbsp_selftest`, `nm_acc`, `nm_racc`, `telem_crash_send`, `telem_dpc_cmd`, `telem_fatal_trap`, `telem_hang_rec`, `telem_input`, `telem_kbc`, `telem_kbc_unhook`, `telem_net_tick`, `telem_relaunch_arm`, `tu_acc`
-- Exported data (source candidates): `cbsp_a_bf`, `cbsp_a_bsp`, `cbsp_a_fl`, `cbsp_a_p`, `cbsp_a_v`, `cbsp_bad_frac`, `cbsp_bad_other`, `cbsp_bad_ret`, `cbsp_cyc`, `cbsp_err`, `cbsp_first`, `cbsp_flags`, `cbsp_fn_s`, `cbsp_n`, `cbsp_req`, `cbsp_rng`, `cbsp_sph_bad`, `cbsp_sph_cyc`, `cbsp_sph_n`, `nm_cyc`, `nm_n`, `nm_rc`, `nm_rn`, `nm_tc`, `nm_tn`, `telem_applied`, `telem_apply_req`, `telem_autorecover`, `telem_bugcheck_req`, `telem_fatal_n`, `telem_fatal_spin`, `telem_flush_req`, `telem_hang_req`, `telem_kbc_entry`, `telem_kbc_fn`, `telem_kbc_mode`, `telem_kbc_n`, `telem_kbc_nest`, `telem_kbc_orig`, `telem_kbc_page`, `telem_kbc_prev`, `telem_kbc_state`, `telem_kexec_addr`, `telem_launch_req`, `telem_map_go`, `telem_map_req`, `telem_mbench`, `telem_mbench_va`, `telem_my_ip`, `telem_net_state` (+38; see source)
+- Exported data (source candidates): `cbsp_a_bf`, `cbsp_a_bsp`, `cbsp_a_fl`, `cbsp_a_p`, `cbsp_a_v`, `cbsp_bad_frac`, `cbsp_bad_other`, `cbsp_bad_ret`, `cbsp_cyc`, `cbsp_err`, `cbsp_first`, `cbsp_flags`, `cbsp_fn_s`, `cbsp_n`, `cbsp_req`, `cbsp_rng`, `cbsp_sph_bad`, `cbsp_sph_cyc`, `cbsp_sph_n`, `fr_current`, `fr_depth`, `fr_game_ticks`, `fr_ids`, `fr_ring_i`, `nm_cyc`, `nm_n`, `nm_rc`, `nm_rn`, `nm_tc`, `nm_tn`, `telem_applied`, `telem_apply_req`, `telem_autorecover`, `telem_bugcheck_req`, `telem_fatal_n`, `telem_fatal_spin`, `telem_flush_req`, `telem_hang_req`, `telem_kbc_entry`, `telem_kbc_fn`, `telem_kbc_mode`, `telem_kbc_n`, `telem_kbc_nest`, `telem_kbc_orig`, `telem_kbc_page`, `telem_kbc_prev`, `telem_kbc_state`, `telem_kexec_addr`, `telem_launch_req`, `telem_map_go` (+43; see source)
 - Calls modules: `src/dev/burst.c`, `src/dev/disk_sim.c`, `src/dev/fr.c`, `src/dev/hang.c`, `src/dev/mem64.c`, `src/dev/prof.c`, `src/dev/trap163.c`, `src/fsx.c`, `src/gpu_own.c`, `src/helpers.h`, `src/interp.c`, `src/seam.c`, `src/shotfs.c`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/dev/burst.c`, `src/dev/cv0.c`, `src/dev/disk_sim.c`, `src/dev/fr.c`, `src/dev/hang.c`, `src/dev/trap163.c`, `src/gov.c`, `src/seam.c`, `src/seam_ctr.c`, `src/seam_model.c`
 - Reads (candidate): `at`, `buf`, `cbsp_a_bf`, `cbsp_a_bsp`, `cbsp_a_fl`, `cbsp_bad_frac`, `cbsp_bad_other`, `cbsp_bad_ret`, `cbsp_cyc`, `cbsp_first`, `cbsp_flags`, `cbsp_n`, `cbsp_req`, `cbsp_res`, `cbsp_rng`, `cbsp_sph_bad`, `cbsp_sph_cyc`, `cbsp_sph_n`, `cbsp_sres`, `cbsp_sse`, `dbuf`, `ds_req`, `ff`, `fr_current`, `fr_depth`, `fr_game_ticks`, `fr_ids`, `fr_ring_i`, `gov_allow`, `gov_cs_lv`, `gov_gpu_busy_last`, `gov_gpu_meas`, `gov_gpu_span_last`, `gov_hy_us`, `gov_kept`, `gov_last_bn`, `gov_last_cpu`, `gov_last_gpu`, `gov_last_lever`, `gov_last_lim`, `gov_last_met`, `gov_last_se`, `gov_last_state`, `gov_last_target`, `gov_lv`, `gov_meter`, `gov_policy`, `gov_pp_us`, `gov_probes`, `gov_res_F`, `gov_res_changes`, `gov_res_maxH`, `gov_res_steps`, `gown_chk`, `gown_ck`, `gown_cur`, `gown_dpc`, `gown_fatal`, `gown_fatal_ring`, `gown_first` (+118; see source)
@@ -2764,12 +2766,12 @@ flowchart LR
 ## src/playtest/64_playtest.asm
 PART 4b  PLAYTEST FLAVOUR (build.py --playtest only; design docs/modules/playtest.md, )
 
-- Exports / asm entry labels (source candidates): `pt_boot`, `pt_ckpt_hook`, `pt_coreload_hook`, `pt_coresave_hook`, `pt_crash_shot`, `pt_crash_write`, `pt_draw`, `pt_file_path`, `pt_finish`, `pt_flush`, `pt_fwrite`, `pt_fwrite_acc`, `pt_idt_hook`, `pt_idt_restore`, `pt_in_gameplay`, `pt_last_state`, `pt_mkbugs`, `pt_new_folder`, `pt_notice`, `pt_overlay_flags`, `pt_put_settings`, `pt_revert_hook`, `pt_snapshot`, `pt_state_build`, `pt_test_crash`, `pt_tick`, `pt_tick_ms`, `pt_tsc_us`, `pt_ud_trap`, `pt_write`
+- Exports / asm entry labels (source candidates): `pt_boot`, `pt_ckpt_hook`, `pt_coreload_hook`, `pt_coresave_hook`, `pt_crash_shot`, `pt_crash_write`, `pt_draw`, `pt_file_path`, `pt_finish`, `pt_flush`, `pt_fwrite`, `pt_fwrite_acc`, `pt_idt_hook`, `pt_idt_restore`, `pt_in_gameplay`, `pt_kbc_reset`, `pt_last_state`, `pt_mkbugs`, `pt_new_folder`, `pt_notice`, `pt_overlay_flags`, `pt_put_settings`, `pt_revert_hook`, `pt_snapshot`, `pt_state_build`, `pt_test_crash`, `pt_tick`, `pt_tick_ms`, `pt_tsc_us`, `pt_ud_trap`, `pt_write`
 - Exported data (source candidates): `g_pt_buf`, `g_pt_bytes`, `g_pt_capped`, `g_pt_cbuf`, `g_pt_chunks`, `g_pt_core_ok`, `g_pt_core_seen`, `g_pt_core_tsc`, `g_pt_corest`, `g_pt_cpfail`, `g_pt_crshot_skip`, `g_pt_cs_t0`, `g_pt_deleted`, `g_pt_dst`, `g_pt_end`, `g_pt_flush`, `g_pt_idle_t0`, `g_pt_idle_to`, `g_pt_loading`, `g_pt_ls_fail`, `g_pt_ls_h`, `g_pt_ls_skip`, `g_pt_ls_us`, `g_pt_maxchunk`, `g_pt_next`, `g_pt_ntext`, `g_pt_num`, `g_pt_nuntil`, `g_pt_ovl`, `g_pt_sb0`, `g_pt_shooting`, `g_pt_shot_exp`, `g_pt_shot_path`, `g_pt_shot_wr`, `g_pt_shotok`, `g_pt_src`, `g_pt_state`, `g_pt_t0`, `g_pt_t1`, `g_pt_tagtext`, `g_pt_test_crash`, `g_pt_tmp`, `g_pt_ud_orig`, `g_pt_wait`, `g_pt_wbuf`, `g_pt_wfail`, `g_pt_wlen`, `g_pt_written`, `k_pt_test_crash`, `pt_asm_max_v` (+57; see source)
-- Calls modules: `src/asm/45_occ_glue.asm`, `src/asm/60_debug_tools.asm`, `src/asm/61_stats.asm`, `src/asm/70_crash.asm`, `src/playtest/playtest.c`, `src/shotfs.c`
+- Calls modules: `src/asm/10_core_hooks.asm`, `src/asm/45_occ_glue.asm`, `src/asm/60_debug_tools.asm`, `src/asm/61_stats.asm`, `src/asm/70_crash.asm`, `src/playtest/playtest.c`, `src/shotfs.c`
 - Called by modules: `src/asm/20_menu.asm`, `src/asm/31_present_pacing.asm`, `src/asm/60_debug_tools.asm`, `src/asm/61_stats.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`
 - Reads (candidate): `bmp_hdr`, `f_iosb`, `g_cr_ctx`, `g_cr_rec`, `g_crash_buf`, `g_in_crash`, `g_loading_override`, `g_popts_dis`, `g_pt_buf`, `g_pt_bytes`, `g_pt_capped`, `g_pt_cbuf`, `g_pt_chunks`, `g_pt_core_ok`, `g_pt_core_seen`, `g_pt_core_tsc`, `g_pt_corest`, `g_pt_cpfail`, `g_pt_crshot_skip`, `g_pt_cs_t0`, `g_pt_deleted`, `g_pt_dst`, `g_pt_end`, `g_pt_flush`, `g_pt_loading`, `g_pt_ls_fail`, `g_pt_ls_h`, `g_pt_ls_skip`, `g_pt_ls_us`, `g_pt_maxchunk`, `g_pt_next`, `g_pt_num`, `g_pt_nuntil`, `g_pt_ovl`, `g_pt_sb0`, `g_pt_shooting`, `g_pt_shot_exp`, `g_pt_shot_wr`, `g_pt_shotok`, `g_pt_src`, `g_pt_state`, `g_pt_t0`, `g_pt_t1`, `g_pt_test_crash`, `g_pt_tmp`, `g_pt_ud_orig`, `g_pt_wait`, `g_pt_wbuf`, `g_pt_wfail`, `g_pt_wlen`, `g_pt_written`, `g_res_physH`, `g_res_physW`, `g_shot_custom`, `g_shot_ok`, `g_st_x1`, `g_tsc_per_us`, `hg_coreld`, `mod_options`, `pt_idtr` (+7; see source)
-- Writes (candidate, includes pointer arguments): `bmp_hdr`, `f_iosb`, `g_pt_buf`, `g_pt_bytes`, `g_pt_capped`, `g_pt_cbuf`, `g_pt_chunks`, `g_pt_core_ok`, `g_pt_core_seen`, `g_pt_core_tsc`, `g_pt_corest`, `g_pt_cpfail`, `g_pt_crshot_skip`, `g_pt_cs_t0`, `g_pt_deleted`, `g_pt_dst`, `g_pt_end`, `g_pt_flush`, `g_pt_ls_fail`, `g_pt_ls_h`, `g_pt_ls_skip`, `g_pt_ls_us`, `g_pt_maxchunk`, `g_pt_num`, `g_pt_nuntil`, `g_pt_ovl`, `g_pt_sb0`, `g_pt_shooting`, `g_pt_shot_path`, `g_pt_shot_wr`, `g_pt_shotok`, `g_pt_src`, `g_pt_state`, `g_pt_t0`, `g_pt_t1`, `g_pt_tmp`, `g_pt_ud_orig`, `g_pt_wait`, `g_pt_wbuf`, `g_pt_wfail`, `g_pt_wlen`, `g_pt_written`, `g_shot_ok`, `hg_coreld`, `pt_ls_iosb`, `pt_ud_ctx`, `pt_ud_rec`, `ptr_NtFlushBuffersFile`, `st_draw_bounds`, `st_draw_text`
+- Writes (candidate, includes pointer arguments): `bmp_hdr`, `f_iosb`, `g_pt_buf`, `g_pt_bytes`, `g_pt_capped`, `g_pt_cbuf`, `g_pt_chunks`, `g_pt_core_ok`, `g_pt_core_seen`, `g_pt_core_tsc`, `g_pt_corest`, `g_pt_cpfail`, `g_pt_crshot_skip`, `g_pt_cs_t0`, `g_pt_deleted`, `g_pt_dst`, `g_pt_end`, `g_pt_flush`, `g_pt_ls_fail`, `g_pt_ls_h`, `g_pt_ls_skip`, `g_pt_ls_us`, `g_pt_maxchunk`, `g_pt_num`, `g_pt_nuntil`, `g_pt_ovl`, `g_pt_sb0`, `g_pt_shooting`, `g_pt_shot_path`, `g_pt_shot_wr`, `g_pt_shotok`, `g_pt_src`, `g_pt_state`, `g_pt_t0`, `g_pt_t1`, `g_pt_tmp`, `g_pt_ud_orig`, `g_pt_wait`, `g_pt_wbuf`, `g_pt_wfail`, `g_pt_wlen`, `g_pt_written`, `g_shot_ok`, `hg_coreld`, `pt_kbc_entry`, `pt_ls_iosb`, `pt_ud_ctx`, `pt_ud_rec`, `ptr_NtFlushBuffersFile`, `st_draw_bounds`, `st_draw_text`
 - Address references (indirect access unknown): `busy`, `g_pt_ntext`, `g_pt_tagtext`, `have`, `k`, `k_shot_custom`, `nm`, `ok`, `pt_dir`, `pt_flush_iosb`, `pt_ls_off`, `pt_nbuf`, `pt_path`, `pt_tag_bounds`, `pt_tag_bounds_w`, `pt_ud_ptrs`, `s_core_cleared`, `s_core_copied`, `s_core_dst`, `s_core_failed`, `s_core_notgame`, `s_core_open`, `s_core_src`, `s_core_timeout`, `s_empty`, `s_pt_bugs`, `s_pt_c0`, `s_pt_c1`, `s_pt_c2`, `s_pt_c3` (+30; see source)
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
@@ -2779,38 +2781,40 @@ PART 4b  PLAYTEST FLAVOUR (build.py --playtest only; design docs/modules/playtes
 ```mermaid
 flowchart LR
   n0["src/playtest/64_playtest.asm"]
-  n1["src/asm/20_menu.asm"]
-  n1 --> n0
-  n2["src/asm/31_present_pacing.asm"]
+  n1["src/asm/10_core_hooks.asm"]
+  n0 --> n1
+  n2["src/asm/20_menu.asm"]
   n2 --> n0
-  n3["src/asm/45_occ_glue.asm"]
-  n0 --> n3
-  n4["src/asm/60_debug_tools.asm"]
+  n3["src/asm/31_present_pacing.asm"]
+  n3 --> n0
+  n4["src/asm/45_occ_glue.asm"]
   n0 --> n4
-  n4 --> n0
-  n5["src/asm/61_stats.asm"]
+  n5["src/asm/60_debug_tools.asm"]
   n0 --> n5
   n5 --> n0
-  n6["src/asm/70_crash.asm"]
+  n6["src/asm/61_stats.asm"]
   n0 --> n6
   n6 --> n0
-  n7["src/dev/62_telem.asm"]
+  n7["src/asm/70_crash.asm"]
+  n0 --> n7
   n7 --> n0
-  n8["src/playtest/playtest.c"]
-  n0 --> n8
-  n9["src/shotfs.c"]
+  n8["src/dev/62_telem.asm"]
+  n8 --> n0
+  n9["src/playtest/playtest.c"]
   n0 --> n9
+  n10["src/shotfs.c"]
+  n0 --> n10
 ```
 
 ## src/playtest/playtest.c
 Included by playtest / ptagent (PLAYTEST) builds.
 
 - Exports / asm entry labels (source candidates): `pt_frame`, `pt_state_fmt`
-- Exported data (source candidates): `pt_ft`, `pt_ft_n`
+- Exported data (source candidates): `pt_ft`, `pt_ft_n`, `pt_kbc_entry`, `pt_kbc_n`
 - Calls modules: none observed
 - Called by modules: `src/gov.c`, `src/playtest/64_playtest.asm`
-- Reads (candidate): `gov_allow`, `gov_lv`, `gov_res_steps`, `h`, `i`, `k`, `pt_diff_names`, `pt_end`, `pt_ft`, `pt_ft_n`, `pt_lever_names`, `pt_p`, `pt_valid`, `v`
-- Writes (candidate, includes pointer arguments): `gov_allow`, `gov_lv`, `gov_res_steps`, `h`, `i`, `k`, `pt_diff_names`, `pt_end`, `pt_ft_n`, `pt_lever_names`, `pt_p`, `pt_valid`, `v`
+- Reads (candidate): `gov_allow`, `gov_lv`, `gov_res_steps`, `h`, `i`, `k`, `ord`, `pt_diff_names`, `pt_end`, `pt_ft`, `pt_ft_n`, `pt_kbc_entry`, `pt_kbc_n`, `pt_lever_names`, `pt_p`, `pt_valid`, `v`
+- Writes (candidate, includes pointer arguments): `gov_allow`, `gov_lv`, `gov_res_steps`, `h`, `i`, `k`, `ord`, `pt_diff_names`, `pt_end`, `pt_ft_n`, `pt_kbc_entry`, `pt_kbc_n`, `pt_lever_names`, `pt_p`, `pt_valid`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed

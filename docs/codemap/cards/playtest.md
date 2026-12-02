@@ -7,20 +7,20 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 
 ## Routines
 
-- `pt_ckpt_hook` — pt_ckpt_hook: records an stock checkpoint, revert or game-state save/load event for the next tester problem report (src/playtest/64_playtest.asm:817)
-- `pt_coreload_hook` — pt_coreload_hook: records an stock checkpoint, revert or game-state save/load event for the next tester problem report (src/playtest/64_playtest.asm:875)
-- `pt_coresave_hook` — pt_coresave_hook: records an stock checkpoint, revert or game-state save/load event for the next tester problem report (src/playtest/64_playtest.asm:847)
-- `pt_revert_hook` — pt_revert_hook: records an stock checkpoint, revert or game-state save/load event for the next tester problem report (src/playtest/64_playtest.asm:833)
-- `pt_boot` — pt_boot: prepares tester capture buffers and the invalid-instruction exception bridge during startup, before a crash can need them (src/playtest/64_playtest.asm:42)
-- `pt_crash_write` — pt_crash_write: creates a tester crash folder and saves the crash context and state report, allowing the ordinary crash log as fallback if folder creation fails (src/playtest/64_playtest.asm:967)
-- `pt_draw` — pt_draw: draws the tester snapshot notice and the small build identity over the game HUD when requested (src/playtest/64_playtest.asm:786)
-- `pt_fwrite_acc` — pt_fwrite_acc: writes part of a tester screenshot and accumulates how many bytes actually reached the file (src/playtest/64_playtest.asm:297)
-- `pt_idt_restore` — pt_idt_restore: restores the kernel’s original invalid-instruction handler before a development warm reboot (src/playtest/64_playtest.asm:108)
-- `pt_last_state` — pt_last_state: updates the tester’s last-known state file and records the worst file-write delay for later diagnosis (src/playtest/64_playtest.asm:896)
-- `pt_overlay_flags` — pt_overlay_flags: reports whether the snapshot notice or paused-game build identity needs drawing on this frame (src/playtest/64_playtest.asm:764)
-- `pt_snapshot` — pt_snapshot: starts a problem snapshot when the tester presses the capture control, pairing the screenshot with state and optional game-save evidence (src/playtest/64_playtest.asm:436)
-- `nl` — nl: adds a line break to the tester state report (src/playtest/playtest.c:56)
-- 32 more supporting routines; request `--card playtest --routine NAME` for a contract.
+- `pt_ckpt_hook` — pt_ckpt_hook: records an stock checkpoint, revert or game-state save/load event for the next tester problem report (src/playtest/64_playtest.asm:828)
+- `pt_coreload_hook` — pt_coreload_hook: records an stock checkpoint, revert or game-state save/load event for the next tester problem report (src/playtest/64_playtest.asm:886)
+- `pt_coresave_hook` — pt_coresave_hook: records an stock checkpoint, revert or game-state save/load event for the next tester problem report (src/playtest/64_playtest.asm:858)
+- `pt_revert_hook` — pt_revert_hook: records an stock checkpoint, revert or game-state save/load event for the next tester problem report (src/playtest/64_playtest.asm:844)
+- `pt_boot` — pt_boot: prepares tester capture buffers and the invalid-instruction exception bridge during startup, before a crash can need them (src/playtest/64_playtest.asm:50)
+- `pt_crash_write` — pt_crash_write: creates a tester crash folder and saves the crash context and state report, allowing the ordinary crash log as fallback if folder creation fails (src/playtest/64_playtest.asm:978)
+- `pt_draw` — pt_draw: draws the tester snapshot notice and the small build identity over the game HUD when requested (src/playtest/64_playtest.asm:797)
+- `pt_fwrite_acc` — pt_fwrite_acc: writes part of a tester screenshot and accumulates how many bytes actually reached the file (src/playtest/64_playtest.asm:308)
+- `pt_idt_restore` — pt_idt_restore: restores the kernel’s original invalid-instruction handler before a development warm reboot (src/playtest/64_playtest.asm:119)
+- `pt_last_state` — pt_last_state: updates the tester’s last-known state file and records the worst file-write delay for later diagnosis (src/playtest/64_playtest.asm:907)
+- `pt_overlay_flags` — pt_overlay_flags: reports whether the snapshot notice or paused-game build identity needs drawing on this frame (src/playtest/64_playtest.asm:775)
+- `pt_snapshot` — pt_snapshot: starts a problem snapshot when the tester presses the capture control, pairing the screenshot with state and optional game-save evidence (src/playtest/64_playtest.asm:447)
+- `nl` — nl: adds a line break to the tester state report (src/playtest/playtest.c:97)
+- 35 more supporting routines; request `--card playtest --routine NAME` for a contract.
 
 ## Hooks
 
@@ -35,7 +35,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 
 ## Neighbours
 
-Calls: crash (13), culler (8), dev (26), filesystem (3).
+Calls: build (1), crash (13), culler (8), dev (26), filesystem (3).
 Called by: build (1), crash (2), dev (5), frame (1), governor (1).
 
 ## Buffers and lifetime

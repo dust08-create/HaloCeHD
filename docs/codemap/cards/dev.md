@@ -13,7 +13,7 @@ Release cave: <span title="30536 bytes">29.8 KB</span> (includes alignment).
 - `put_hex8_a` — put_hex8_a: writes an eight-digit hexadecimal value into an ASCII diagnostic string (src/asm/60_debug_tools.asm:996)
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
 - `put_str_w` — put_str_w: converts and appends an ASCII label to screen-space text (src/asm/60_debug_tools.asm:1567)
-- 244 more supporting routines; request `--card dev --routine NAME` for a contract.
+- 245 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
@@ -35,13 +35,13 @@ Called by: build (5), crash (17), culler (9), frame (5), geaa (5), governor (7),
 
 ## Buffers and lifetime
 
-- `buf`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:648)
-- `telem_vp`: <span title="84 bytes">84 B</span>; static in the cave (src/dev/telem.c:204)
-- `tl_cur`: <span title="1040 bytes">1.02 KB</span>; static in the cave (src/dev/telem.c:215)
-- `tl_ring`: <span title="1040 bytes">1.02 KB</span>; static in the cave (src/dev/telem.c:216)
-- `tl_recb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:604)
-- `tl_playb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:604)
-- `tl_hdr`: <span title="64 bytes">64 B</span>; static in the cave (src/dev/telem.c:606)
+- `buf`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:646)
+- `telem_vp`: <span title="84 bytes">84 B</span>; static in the cave (src/dev/telem.c:202)
+- `tl_cur`: <span title="1040 bytes">1.02 KB</span>; static in the cave (src/dev/telem.c:213)
+- `tl_ring`: <span title="1040 bytes">1.02 KB</span>; static in the cave (src/dev/telem.c:214)
+- `tl_recb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:602)
+- `tl_playb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:602)
+- `tl_hdr`: <span title="64 bytes">64 B</span>; static in the cave (src/dev/telem.c:604)
 - `buf`: <span title="1048560 bytes">1020 KB</span>; unknown
 - `tl_recb`: <span title="1048560 bytes">1020 KB</span>; unknown
 - `va`: <span title="77824 bytes">76 KB</span>; per frame

@@ -948,16 +948,7 @@ void telem_crash_send(const u8 *buf, u32 len)
 #ifndef FLIGHTREC
 volatile u32 fr_current, fr_depth, fr_ring_i, fr_ids[16];
 u32 fr_game_ticks;
-static void *fr_kimport(u32 ordinal)             /* the same range / absent-export checked PE resolver as fr.c */
-{
-    u32 b = 0x80010000u, nt = *(u32 *)(b + 0x3Cu), ed, first, n, rva;
-    if (!nt || nt > 0x1000u) return 0;
-    ed = *(u32 *)(b + nt + 0x78u); if (!ed) return 0;
-    first = *(u32 *)(b + ed + 0x10u); n = *(u32 *)(b + ed + 0x14u);
-    if (ordinal < first || ordinal - first >= n) return 0;
-    rva = ((u32 *)(b + *(u32 *)(b + ed + 0x1Cu)))[ordinal - first];
-    return rva ? (void *)(b + rva) : 0;
-}
+static void *fr_kimport(u32 ordinal) { return kx_has(ordinal) ? kx_export(ordinal) : 0; }   /* (fr.c's range-checked resolver is FLIGHTREC only; the ordinals used here, 95 96 166 181, are in range) */
 #endif
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")

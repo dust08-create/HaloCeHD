@@ -38,14 +38,6 @@ PT_WAIT_FRAMES  equ 600                   ; core_save request not served after t
 PT_NOTICE_MS    equ 2000
 PT_CTX_EDI      equ 0x208             ; Xbox CONTEXT: Edi..SegSs (= CTX_EDI, 70_crash.asm)
 
-%ifndef TELEM
-; #261: KeBugCheckEx / KeBugCheck land here (the 6-byte push / ret patch, playtest.c pt_kbc_arm): never back to the kernel, whose stop halts with IF=0.
-pt_kbc_reset:
-    cli
-    wbinvd                                    ; (the caches reach DRAM before the reset)
-    jmp     smc_reset_polled
-%endif
-
 ; Boot (crash_init): buffers + the #UD gate .
 pt_boot:
     pushad
@@ -62,9 +54,6 @@ pt_boot:
     call    kexport
     mov     [ptr_NtFlushBuffersFile], eax
     call    pt_idt_hook
-%ifndef TELEM
-    mov     dword [OCC_pt_kbc_entry], pt_kbc_reset   ; #261: the KeBugCheck patch target (playtest.c pt_kbc_arm)
-%endif
     popad
     ret
 
