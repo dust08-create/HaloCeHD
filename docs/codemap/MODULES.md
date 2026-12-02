@@ -1564,11 +1564,11 @@ flowchart LR
 psub.c - #268 (#260 slice 2b): MEASURE-ONLY half-step test for the 60 Hz player sub-tick, the C port of the #264 asm (git tag
 
 - Exports / asm entry labels (source candidates): `psub_anim`, `psub_call`, `psub_call_c`, `psub_cnt1`, `psub_cnt2`, `psub_phys`, `psub_phys_c`
-- Exported data (source candidates): `psub_buf`, `psub_clr`, `psub_cmd`, `psub_cnt`, `psub_k_fneg`, `psub_k_fpos`, `psub_k_g`, `psub_k_step`, `psub_k_stick`, `psub_lim`, `psub_narm`, `psub_on`, `psub_phase`, `psub_state`, `psub_sum`, `psub_t0g`, `psub_t_anim`, `psub_t_cnt1`, `psub_t_cnt2`, `psub_t_phys`, `psub_tn`
+- Exported data (source candidates): `psub_buf`, `psub_clr`, `psub_cmd`, `psub_cnt`, `psub_jv`, `psub_k_fneg`, `psub_k_fpos`, `psub_k_g`, `psub_k_step`, `psub_k_stick`, `psub_lim`, `psub_narm`, `psub_nc`, `psub_nj`, `psub_on`, `psub_phase`, `psub_state`, `psub_sum`, `psub_t0g`, `psub_t_anim`, `psub_t_cnt1`, `psub_t_cnt2`, `psub_t_phys`, `psub_tn`
 - Calls modules: `src/dev/telem.c`
 - Called by modules: `src/dev/telem.c`
-- Reads (candidate): `call_to`, `call_va`, `h`, `i`, `op_old`, `op_va`, `psub_buf`, `psub_clr`, `psub_cmd`, `psub_cnt`, `psub_k_fneg`, `psub_k_fpos`, `psub_k_g`, `psub_k_step`, `psub_k_stick`, `psub_lim`, `psub_narm`, `psub_on`, `psub_phase`, `psub_state`, `psub_sum`, `psub_t0g`, `psub_tn`, `struct`
-- Writes (candidate, includes pointer arguments): `call_to`, `call_va`, `h`, `i`, `op_old`, `op_va`, `psub_buf`, `psub_clr`, `psub_cmd`, `psub_cnt`, `psub_k_fneg`, `psub_k_fpos`, `psub_k_g`, `psub_k_step`, `psub_k_stick`, `psub_lim`, `psub_narm`, `psub_on`, `psub_phase`, `psub_state`, `psub_sum`, `psub_t0g`, `psub_tn`
+- Reads (candidate): `call_to`, `call_va`, `h`, `i`, `op_old`, `op_va`, `psub_buf`, `psub_clr`, `psub_cmd`, `psub_cnt`, `psub_k_fneg`, `psub_k_fpos`, `psub_k_g`, `psub_k_step`, `psub_k_stick`, `psub_lim`, `psub_narm`, `psub_nc`, `psub_nj`, `psub_on`, `psub_phase`, `psub_state`, `psub_sum`, `psub_t0g`, `psub_tn`, `struct`
+- Writes (candidate, includes pointer arguments): `call_to`, `call_va`, `h`, `i`, `op_old`, `op_va`, `psub_buf`, `psub_clr`, `psub_cmd`, `psub_cnt`, `psub_jv`, `psub_k_fneg`, `psub_k_fpos`, `psub_k_g`, `psub_k_step`, `psub_k_stick`, `psub_lim`, `psub_narm`, `psub_nc`, `psub_nj`, `psub_on`, `psub_phase`, `psub_state`, `psub_sum`, `psub_t0g`, `psub_tn`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
