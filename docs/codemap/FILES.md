@@ -86,7 +86,7 @@
   prof_check, prof_hzero, prof_hcfg, prof_service
 - `src/dev/t0d.c` (663 lines): t0d.c - governor stage T0d measurements (docs/modules/culler.md).
   t0d_k, t0d_us, t0d_nat, t0d_hist, t0d_wait, t0d_sdhist, t0d_cut, t0d_ev, t0d_refresh_us, t0d_hrb, t0d_qsubmit, t0d_verdict, t0d_qframe, t0d_report, t0d_fence, t0d_landed, t0d_collect, t0d_close, t0d_isready, t0d_eof_lat, t0d_eof_arm, t0d_eof_check, t0d_oc, t0d_pt_b, t0d_pt_wb, t0d_pt_a, t0d_pt_gp, t0d_pt_pr, t0d_pt_fh, t0d_pt_obj, t0d_chunk, t0d_test, t0d_xf1, t0d_xform, t0d_spinland, t0d_clkbound, t0d_clear, t0d_snapshot, t0d_gframe, t0d_msp_begin ...
-- `src/dev/telem.c` (1586 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
+- `src/dev/telem.c` (1577 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
   tl_dev_alloc, tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_codepoke, tl_poll, tl_readable, tl_crc_upd, tl_up_flush, tl_up_reply, tl_upload, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_dir, tl_get, tl_rename, tl_unlink, tl_rename_over, tl_scene_copy, tl_scene, tl_pong, telem_dpc_cmd ...
 - `src/dev/trap163.c` (193 lines): Camera-cluster trap (FLIGHTREC: telem/study), armed by t163_on.
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
@@ -178,10 +178,10 @@
   sh_clear, sc_same, has_sub, shader_opaque, occ_scen_begin, occ_scen_part, occ_scen_end, occ_scen_raster, occ_dump_prep, flr, dec_ghash, dec_match, dch_alloc, dch_slot, occ_decal, occ_ptl_pre
 - `src/occ_tests.c` (369 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
   vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, occ_sky_rects
-- `src/playtest/64_playtest.asm` (1232 lines): PART 4b  PLAYTEST FLAVOUR (build.py --playtest only; design docs/modules/playtest.md, )
-  pt_kbc_reset, pt_boot, pt_idt_hook, pt_idt_restore, pt_ud_trap, pt_mkbugs, pt_new_folder, pt_file_path, pt_fwrite, pt_flush, pt_fwrite_acc, pt_write, pt_state_build, pt_put_settings, pt_in_gameplay, pt_snapshot, pt_tick, pt_finish, pt_tsc_us, pt_notice, pt_tick_ms, pt_overlay_flags, pt_draw, pt_ckpt_hook, pt_revert_hook, pt_coresave_hook, pt_coreload_hook, pt_last_state, pt_crash_write, pt_crash_shot, pt_test_crash
-- `src/playtest/playtest.c` (171 lines): Included by playtest / ptagent (PLAYTEST) builds.
-  pt_kbc_patch, pt_kbc_arm, pt_u16, pt_frame, pt_ok, pc, ps, pd, pi, px, pf, p10, nl, pv3, rd32, pt_player0, pt_state_fmt
+- `src/playtest/64_playtest.asm` (1221 lines): PART 4b  PLAYTEST FLAVOUR (build.py --playtest only; design docs/modules/playtest.md, )
+  pt_boot, pt_idt_hook, pt_idt_restore, pt_ud_trap, pt_mkbugs, pt_new_folder, pt_file_path, pt_fwrite, pt_flush, pt_fwrite_acc, pt_write, pt_state_build, pt_put_settings, pt_in_gameplay, pt_snapshot, pt_tick, pt_finish, pt_tsc_us, pt_notice, pt_tick_ms, pt_overlay_flags, pt_draw, pt_ckpt_hook, pt_revert_hook, pt_coresave_hook, pt_coreload_hook, pt_last_state, pt_crash_write, pt_crash_shot, pt_test_crash
+- `src/playtest/playtest.c` (174 lines): Included by playtest / ptagent (PLAYTEST) builds.
+  pt_kbc_reset, pt_kbc_patch, pt_kbc_arm, pt_u16, pt_frame, pt_ok, pc, ps, pd, pi, px, pf, p10, nl, pv3, rd32, pt_player0, pt_state_fmt
 - `src/seam.c` (2475 lines): seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
   se_f, se_kc, se_u, se_c, se_ne32, se_cp3, se_dot3, se_xf, se_frnorms, se_zero32, se_kalloc, se_aused, se_budget, se_apeak, se_palloc, se_pfree, se_free, se_mkvb, se_create, se_repk, se_fence, se_expn, se_phi, se_lutfill, se_lutok, se_ginit, se_weld, se_edge, se_logfind, se_plane, se_vote, se_tri, se_cpy32, se_tsc, se_gather, se_projx, se_oc, se_clipl, se_cring, se_carm ...
 - `src/seam_ctr.c` (1039 lines): seam_ctr.c - the FRAME-CONTRAST SERVICE and the contrast weight of SEAM's model priority (#included by seam.c before
