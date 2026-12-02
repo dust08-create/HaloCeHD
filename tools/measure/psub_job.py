@@ -50,7 +50,7 @@ def run_one(tag, scene, mode, out_dir, budget_end):
     elif cli('scene-prepare', scene): raise RuntimeError('scene-prepare failed')
     hw._vpad()
     cli('pause')                       # the trace must start with the playback: no ticks between the poke of psub_tn and the first sample
-    on = 1 if mode == 'split' else 0
+    on = {'split': 1, 'splitj': 2}.get(mode, 0)
     if cli('poke', 'addr=psub_on', 'hex=%02x' % on): raise RuntimeError('poke psub_on failed')
     if cli('poke', 'addr=psub_tn', 'hex=00000000'): raise RuntimeError('poke psub_tn failed')
     hw.agent('play', 10, on=False)

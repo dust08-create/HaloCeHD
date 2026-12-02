@@ -34,8 +34,8 @@ psub_call:
     mov     dword [psub_cls], 2
     jmp     .stock
 .player:
-    cmp     byte [psub_on], 1
-    je      .split
+    cmp     byte [psub_on], 0
+    jne     .split
     mov     dword [psub_cls], 0
 .stock:
     rdtsc
@@ -205,7 +205,17 @@ psub_phys:
     jne     .jA
     mov     dword [eax + 0x38], 0           ; the jump / step offset only in A
     jmp     .call
-.jA:fld     dword [eax + 0x38]
+.jA:cmp     byte [psub_on], 2               ; 2 = jump compensation: the half-step Euler rise is J/4 higher than the 30 Hz one
+    jne     .jh                             ; (apex +2.6 % on HW, a3): J' = J - g/4 (g/4 = the half-step gravity bits) when J > 0
+    mov     ecx, [eax + 0x38]
+    test    ecx, ecx
+    jle     .jh
+    fld     dword [eax + 0x38]
+    fsub    dword [psub_k_g]
+    fmul    dword [psub_half]
+    fstp    dword [eax + 0x38]
+    jmp     .call
+.jh:fld     dword [eax + 0x38]
     fmul    dword [psub_half]
     fstp    dword [eax + 0x38]
 .call:
