@@ -84,3 +84,5 @@ Convex/concave edge classification and quantized-length LOD are implemented by `
 The current code still has table-miss and LOD coverage gaps; cache wait/eviction thresholds remain informational (`tools/measure/geaa_accept_thresholds.json`).
 First-person arms exceeding the hybrid node limit, hardware-tuned silhouette cutoffs, GPU pre-skin and a contrast mip-chain design are unresolved (`semh_build`, `seam_skin.c`, `seam_ctr.c`).
 Full cache-miss/near-crease replacement by wireframe and edge-flag capability remain unproven (`seam_src`).
+
+#293 (#218 S2, D-arch-79): `sems_nset` (seam_skin.c) keeps a last-key memo (`sems_mk`, 96 B) of the composed nodes: key = node block address + `sem_fgen` (frame counter, bumped in `se_model_begin`; the two sem_frames slots reuse addresses) + the window's R (16 floats) and cam (3), compared bit for bit, which are all the inputs of `sems_comp`; value = `sems_nd[x].K` / `.cam` of the nodes composed under that key (mask), the margin bounds hi / lo are recomputed per part. Bit-identical to composing every node (tests/host/test_s293_memo.py); measured in docs/measure/293_result.md.

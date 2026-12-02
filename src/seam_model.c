@@ -50,7 +50,7 @@ static u32 sem_nseq0, sem_cseq;               /* the upload sequence at this fra
  * | 256 (the weighted branch: contrast + budget follow) | 512 (sem_bsmall), sem_pdd its squared distance (|row 0|^2 and |row 3|^2 of the window rows come from se_nw, set once per window in seam_frame_begin) */
 static u32 sem_pk[5], sem_pbp; static float sem_pdd;
 SE_NI void sems_rows(const float *m, float *o);
-static u32 sem_slot, sem_frame_no, sem_lists, sem_rec_cycles;
+static u32 sem_fgen, sem_slot, sem_frame_no, sem_lists, sem_rec_cycles;
 u32 seam_rigid_us, seam_rigid_n;
 /* (appended): SCR build scratch refused (the kernel / memory: rigid + skinned builds), ARF a table refused by the arena budget,
  * RETRY builds deferred by the backoff (a part whose build failed for memory waits SEM_RETRY frames), NEAR model lines failing the line
@@ -1210,7 +1210,7 @@ SE_NI void sem_bqrun(void)
 SE_NI void se_model_begin(void)
 {
     u32 bytes = (2u * sizeof(struct sem_frame) + 4095u) & ~4095u;
-    sem_frame = 0; SEM_T(seam_skip = 0);
+    sem_frame = 0; sem_fgen++; SEM_T(seam_skip = 0);   /* (#293: a new frame; the composed-node memo key) */
     if (!(SE_SRC0 & 14u)) {
         /* All model-owned storage is CPU-only, so switching to BSP-only can
          * immediately return its entire arena/ring/list share to the BSP. */

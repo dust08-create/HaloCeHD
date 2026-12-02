@@ -433,6 +433,47 @@ SE_HOT SE_NI u32 sems_select(const struct sem_part *p, const struct se_fr *f, co
 }
 static u32 sems_stamp;
 static const float sems_nob[4] = { 0.0f, 0.0f, 0.0f, -1.0f };   /* no bind sphere (sems_draw: every face per edge) */
+/* #293 (#218 S2): the last-key memo of the composed nodes (96 B). KEY = node block address (mats) + sem_fgen (the frame: blocks are only
+ * written by sem_nfill into fresh space, but sem_frames' two slots reuse addresses) + the window's R (16 floats) and cam (3), compared
+ * bit for bit: these are ALL inputs of sems_comp (R, cam, the block) besides the node index. VALUE = sems_nd[x].K and .cam of the nodes in
+ * ok (bit x), kept in place; a different key drops ok, so no other draw can leave a stale node behind. hi / lo (the part's bind sphere) are
+ * recomputed every draw. A node that failed sems_comp is never marked. */
+static struct { u32 blk, gen; u64 ok; float R[16], cam[3]; } sems_mk;
+/* the node states of one skinned record (sems_draw): K, camera, margin bounds of every node in m; 0 = an unusable node matrix (draw nothing) */
+SE_NI u32 sems_nset(const float *mats, u32 nrec, u64 m, const struct se_fr *f, const float *bs, u32 *cnt)
+{
+    u32 x, n = 0; u64 ok = sems_mk.ok;
+    if (sems_mk.blk != (u32)mats || sems_mk.gen != sem_fgen || se_ne32(sems_mk.R, f->R, 16) || se_ne32(sems_mk.cam, f->cam, 3)) {
+        sems_mk.blk = (u32)mats; sems_mk.gen = sem_fgen; se_cpy32((u32 *)sems_mk.R, (const u32 *)f->R, 16u); se_cpy32((u32 *)sems_mk.cam, (const u32 *)f->cam, 3u);
+        ok = 0;
+    }
+    for (x = 0; x < 64u; x++) {
+        u32 i, j;
+        if (!(m >> x & 1u)) continue;
+        if (x >= nrec) goto bad;
+        if (!(ok >> x & 1u)) {
+            float C[4][4];
+            if (!sems_comp(f->R, f->cam, mats + SEM_NB * x, C, sems_nd[x].cam)) goto bad;
+            for (j = 0; j < 4u; j++) for (i = 0; i < 4u; i++) sems_nd[x].K[j][i] = C[i][j];   /* (the columns, for sems_projx) */
+            ok |= 1ull << x;
+        }
+        {   /* the margin bounds of this node's camera over the part's bind sphere (no sphere: every face per edge) */
+            float d[3], D, R = bs[3], lo;
+            sems_nd[x].hi = 3e38f; sems_nd[x].lo = 0.0f;
+            if (R > 0.0f) {
+                for (j = 0; j < 3u; j++) d[j] = sems_nd[x].cam[j] - bs[j];
+                D = sse_sqrt(se_dot3(d, d)); lo = D > R ? D - R : 0.0f;
+                sems_nd[x].hi = SEMS_K2 * 1.001f * (D + R) * (D + R); sems_nd[x].lo = SEMS_K2 * 0.999f * lo * lo;
+            }
+        }
+        n++;
+    }
+    sems_mk.ok = ok; *cnt = n;
+    return 1;
+bad:
+    sems_mk.ok = ok;
+    return 0;
+}
 /* one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows) */
 SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const struct se_fr *f, u32 cap)
 {
@@ -449,22 +490,7 @@ SE_NI u32 sems_draw(const struct sem_rec *r, const struct sem_part *p, const str
     if (p->kx) bs = p->h.hbytes & SEMH_DEAD ? sems_nob : (const float *)p->h.hyb;   /* the sphere is in the S-HYB header (semh_n.sp;
                                                            * a stale header: none - every face per edge) */
     else { if (p->bs[3] == 0.0f) sems_bsph((struct sem_part *)p, vd); bs = p->bs; }   /* once per table (runtime only: not in the .smm) */
-    for (x = 0; x < 64u; x++) {
-        float C[4][4]; u32 i, j;
-        if (!(m >> x & 1u)) continue;
-        if (x >= r->nn || !sems_comp(f->R, f->cam, mats + SEM_NB * x, C, sems_nd[x].cam)) { SEM_SK(SK_BSKIP); return 0; }
-        for (j = 0; j < 4u; j++) for (i = 0; i < 4u; i++) sems_nd[x].K[j][i] = C[i][j];   /* (the columns, for sems_projx) */
-        {   /* the margin bounds of this node's camera over the part's bind sphere (no sphere: every face per edge) */
-            float d[3], D, R = bs[3], lo;
-            sems_nd[x].hi = 3e38f; sems_nd[x].lo = 0.0f;
-            if (R > 0.0f) {
-                for (j = 0; j < 3u; j++) d[j] = sems_nd[x].cam[j] - bs[j];
-                D = sse_sqrt(se_dot3(d, d)); lo = D > R ? D - R : 0.0f;
-                sems_nd[x].hi = SEMS_K2 * 1.001f * (D + R) * (D + R); sems_nd[x].lo = SEMS_K2 * 0.999f * lo * lo;
-            }
-        }
-        nn++;
-    }
+    if (!sems_nset(mats, r->nn, m, f, bs, &nn)) { SEM_SK(SK_BSKIP); return 0; }
     if (SE_COUNT) { DEV_SCOPE(); seam_kst[SK_NODES] += nn; seam_kst[SK_PARTS]++; seam_kst[SK_LODN] += sem_lsil; }
     S291_MEMO(mats, f->R, p->nmask[0], p->nmask[1]);       /* #291 S0 (A2): the part order's node-block memo hit rate */
     stamp = (++sems_stamp & 0xFFFFFFu) << 8;
