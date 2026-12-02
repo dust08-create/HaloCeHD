@@ -1459,7 +1459,6 @@ void telem_net_tick(void)
     ss_poll();                                    /* one compare while idle */
     telem_where = 0;                              /* back in Halo's code */
 }
-
 /* per frame, from gov_frame (same arguments) */
 static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
 { DEV_SCOPE();
