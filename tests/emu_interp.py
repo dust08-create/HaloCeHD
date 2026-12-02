@@ -129,8 +129,8 @@ def render_frame():
 E.w8(S['g_ip_en'], 1)
 HDR_ON = int(os.environ.get('IP_HDR_ON', '1'))
 if 'OCC_ip_hdr_on' in S: E.w32(S['OCC_ip_hdr_on'], HDR_ON)
-CMP = int(os.environ.get('IP_CMP', '1'))          # #309: 0 = FNV node hashes, 1 = multiply-free fold (the change decisions must not differ)
-E.w32(S['OCC_ip_cmp_mode'], CMP)
+CMP = int(os.environ.get('IP_CMP', '2'))          # #309: prefetch distance 0 (off) .. 3 nodes (the change decisions and the output must not differ)
+E.w32(S['OCC_ip_pfdist'], CMP)
 E.w8(S['g_ip_low'], 0); E.w8(S['g_pffix'], 0)       # v2.12 alpha rule for the first sections
 LAZY = 'OCC_ip_lazy_n' in S
 if LAZY: E.w32(S['OCC_ip_lazy_n'], 0)             # gov10 lazy mode: own section at the end
@@ -365,5 +365,5 @@ if SEEN:
     E.stubs[0xBCB30] = (2, render)
     E.w32(OBJ3 + 0xCC, 0xFFFFFFFF); E.w32(S['OCC_ip_seen_on'], 0)
 import hashlib
-print('DIGEST %s (hdr_on %d, cmp %d)' % (hashlib.sha1(b''.join(d if isinstance(d, bytes) else d.encode() for d in DIGEST)).hexdigest(), HDR_ON, CMP))
+print('DIGEST %s (hdr_on %d, pf %d)' % (hashlib.sha1(b''.join(d if isinstance(d, bytes) else d.encode() for d in DIGEST)).hexdigest(), HDR_ON, CMP))
 print('\n%s' % ('ALL OK' if not fails else 'FAILED: %s' % fails))

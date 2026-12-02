@@ -16,14 +16,14 @@ sys.path.insert(0, os.path.join(MOD, 'tools')); sys.path.insert(0, os.path.join(
 import s0_291_job as S
 import stock_profile as SP
 
-NEED = S.NEED + ('i303_buf', 'i3_en', 'i3_chk', 'i3_ab', 'ip_hdr_on', 'ip_cmp_mode')
+NEED = S.NEED + ('i303_buf', 'i3_en', 'i3_chk', 'i3_ab', 'ip_hdr_on', 'ip_pfdist')
 # variants: pokes per recording. L0 / L1 = laps off (the whole-function scopes only: unperturbed) / on (the stage table); H0 / H1 = the header type test (ip_hdr_on) off / on; C = verify the
 # header type byte against the datum (i3_chk: counts TCHK / TBAD, perturbs the clean time)
 VARIANTS = {'A0': {'i3_en': 0, 'ip_hdr_on': 0, 'i3_chk': 0, 'i3_ab': 0}, 'A1': {'i3_en': 0, 'ip_hdr_on': 1, 'i3_chk': 0, 'i3_ab': 0},
             'S0': {'i3_en': 1, 'ip_hdr_on': 0, 'i3_chk': 0, 'i3_ab': 0}, 'S1': {'i3_en': 1, 'ip_hdr_on': 1, 'i3_chk': 0, 'i3_ab': 0}, 'C1': {'i3_en': 0, 'ip_hdr_on': 1, 'i3_chk': 1, 'i3_ab': 0},
             'AB': {'i3_en': 0, 'ip_hdr_on': 0, 'i3_chk': 0, 'i3_ab': 1},
             'M': {'i3_en': 0, 'ip_hdr_on': 1, 'i3_chk': 0, 'i3_ab': 2}, 'ML': {'i3_en': 1, 'ip_hdr_on': 1, 'i3_chk': 0, 'i3_ab': 2}}
-# M / ML (#309): the node change test cycles through ip_cmp_mode 0 (FNV hashes) / 1 (multiply-free fold) every 32 renders inside ONE recording (i3_ab 2); M = scopes only (clean), ML = with the stage laps      # AB: the header test flips every render inside ONE recording (same scene state), rows split by the state the frame's ticks ran with
+# M / ML (#309): the node change test cycles through ip_cmp_mode the prefetch distance 0..3 every 32 renders inside ONE recording (i3_ab 2); M = scopes only (clean), ML = with the stage laps      # AB: the header test flips every render inside ONE recording (same scene state), rows split by the state the frame's ticks ran with
 DEFAULT_PLAN = 'b30_battle:60:AB;b30_battle:30:AB;b30_elev:60:AB'   # #309: 'b30_battle:60:M,M,ML;b30_battle:30:M,M,ML'
 # src/interp.c enums, in order (I3_N stages / I3X_N counts); a row = [present, n x I3_N, cyc x I3_N, L2 lines x I3_N, L1 lines x I3_N, x x I3X_N] u32
 I3 = ['TE', 'TB', 'TS', 'TN', 'TR', 'BP', 'BC', 'BS', 'BK', 'BN', 'BX', 'BH', 'BM', 'BJ', 'BB', 'EC', 'EH', 'ER']
@@ -84,7 +84,7 @@ def analyse_ab(res, blob):
     return out
 
 
-CMPNAME = {0: 'hash', 1: 'fold'}
+CMPNAME = {0: 'pf0', 1: 'pf1', 2: 'pf2', 3: 'pf3'}
 
 
 def analyse_cmp(res, blob):
@@ -93,7 +93,7 @@ def analyse_cmp(res, blob):
     pm = res.get('slow_pm') or 1000; f = pm / 1000.0 if pm > 1000 else 1.0; tpu = float(res['tsc_per_us'])
     r291, r3 = parse(blob, res['nf']); out = {'f': f, 'groups': {}}
     mode = [r['x']['CMP'] for r in r3]
-    for m in (0, 1):
+    for m in (0, 1, 2, 3):
         idx = [i for i in range(1, len(r3)) if mode[i] == m + 1 and mode[i - 1] == m + 1 and r291[i]['n']['IPB'] > 0]
         if not idx: continue
         def mn(fn): return mean([fn(i) for i in idx])
@@ -105,20 +105,20 @@ def analyse_cmp(res, blob):
         for k in ('BH', 'EH', 'BB'): g['st_' + k] = mn(lambda i, k=k: r3[i]['c'][k] / tpu * f)
         out['groups'][CMPNAME[m]] = g
     gs = out['groups']
-    for k in ('fold',):
-        if k in gs and 'hash' in gs:
-            out['saving_' + k] = gs['hash']['sum_us'] - gs[k]['sum_us']; out['saving_pct_' + k] = 100.0 * out['saving_' + k] / gs['hash']['sum_us'] if gs['hash']['sum_us'] else 0.0
+    for k in ('pf1', 'pf2', 'pf3'):
+        if k in gs and 'pf0' in gs:
+            out['saving_' + k] = gs['pf0']['sum_us'] - gs[k]['sum_us']; out['saving_pct_' + k] = 100.0 * out['saving_' + k] / gs['pf0']['sum_us'] if gs['pf0']['sum_us'] else 0.0
     return out
 
 
 def table_cmp(name, o):
     L = ['== %s (change test A/B inside one recording; stock us = native x %.2f; frame after a mode switch dropped)' % (name, o['f'])]
     L.append('   %-6s %7s %9s %9s %10s %9s %9s %9s %9s %9s %9s %9s' % ('mode', 'frames', 'IPB us', 'IPE us', 'IPB+IPE', 'IPB p50', 'IPE p50', 'objects', 'nodes', 'BH', 'EH', 'BB'))
-    for k in ('hash', 'fold'):
+    for k in ('pf0', 'pf1', 'pf2', 'pf3'):
         g = o['groups'].get(k)
         if g: L.append('   %-6s %7d %9.1f %9.1f %10.1f %9.1f %9.1f %9.1f %9.1f %9.1f %9.1f %9.1f' % (k, g['frames'], g['ipb_us'], g['ipe_us'], g['sum_us'], g['ipb_p50'], g['ipe_p50'], g['objects'], g['nodes'], g['st_BH'], g['st_EH'], g['st_BB']))
-    for k in ('fold',):
-        if 'saving_' + k in o: L.append('   %s vs hash: saves %.1f us per frame (stock), %.1f %% of ip_begin + ip_end' % (k, o['saving_' + k], o['saving_pct_' + k]))
+    for k in ('pf1', 'pf2', 'pf3'):
+        if 'saving_' + k in o: L.append('   %s vs pf0: saves %.1f us per frame (stock), %.1f %% of ip_begin + ip_end' % (k, o['saving_' + k], o['saving_pct_' + k]))
     return '\n'.join(L) + '\n'
 
 
@@ -224,7 +224,7 @@ def run(rig, a, out_dir, rel_root, log=print):
     except rig.SC.Down as e: top['aborted'] = 'console down: %s' % e; log(top['aborted'])
     except rig.SC.Fail as e: top['error'] = str(e); log('setup failed: %s' % e)
     finally:
-        for sym, v in (('i3_en', 1), ('ip_hdr_on', 1), ('i3_chk', 0), ('i3_ab', 0), ('ip_cmp_mode', 1)):
+        for sym, v in (('i3_en', 1), ('ip_hdr_on', 1), ('i3_chk', 0), ('i3_ab', 0), ('ip_pfdist', 2)):
             try: rig.poke32(sym, v)
             except Exception: pass
         top['restore'] = S.restore(rig, orig, log) if orig else {}
