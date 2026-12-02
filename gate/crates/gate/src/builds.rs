@@ -118,7 +118,7 @@ pub fn measured_jobs(wt: &Path, tag: &str) -> Vec<Job> {
         .collect()
 }
 
-const STOCK: &str = "base/defaultHaloCE.xbe";
+pub const STOCK: &str = "base/defaultHaloCE.xbe";
 
 /// One side (base or head) of the comparison.
 #[derive(Debug)]

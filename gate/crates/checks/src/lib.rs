@@ -17,6 +17,7 @@
 )]
 
 pub mod difflib;
+pub mod dpath;
 pub mod frag;
 pub mod integ;
 pub mod rc;
