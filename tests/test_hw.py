@@ -2616,9 +2616,127 @@ C3 = ('nothing_sent_after', 'health_hung', 'poke_guard', 'stale_console', 'statu
 C5 = ('send_not_logged', 'lease_cache_sees', 'ensure_build_refuses', 'pause_failed_verify', 'pause_only_from', 'capture_budget')
 C6 = ('read_retry', 'player_and', 'cli_parse_new'); C7 = ('files_get', 'run_tool'); C8 = ('move_sample',)
 C9 = ('core_save_load',); C10 = ('core_expect',); C11 = ('core_other_map', 'pause_waits'); C12 = ('writes_reserve', 'speed_verify_needs', 'to_game_presses_start_once'); C13 = ('run_restore_mid', 'own_queue_wait'); C14 = ('scene_put_load', 'scene_load_default', 'scene_cli'); C15 = ('scene_refusals', 'scene_console', 'scene_no_reply', 'scene_save_split_fits_budget', 'scene_budget')
+class Tool275(unittest.TestCase):
+    """#275: console tooling that failed jobs for reasons that have nothing to do with the code under test. Case 1: a job's ensure_build waits out a pending
+    deploy. Case 2: the first telemetry command after a deploy / reboot waits for a live reply. Case 4: a deploy of the build good.xbe holds sets another
+    fallback first. 268-b2: a press whose reply is lost is settled by a peek. (Case 3, the stale lease, is in tests/host/test_console_budget.py.)"""
+    def setUp(s):
+        s.root = tmpdir(); s.ag = mark_mock(os.path.join(s.root, 'agent')); reset_hw(s.ag)
+        hw.acquire('A', 'test'); s.mock = None; s.save = (hw.JOB, hw.JOB_SOFT)
+
+    def tearDown(s):
+        hw.JOB, hw.JOB_SOFT = s.save
+        if s.mock: s.mock.close()
+        shutil.rmtree(s.root, ignore_errors=True)
+
+    start, cmds = Console.start, Console.cmds
+
+    def builds(s, *tags, **meta):
+        mod = tmpdir(); os.makedirs(os.path.join(mod, 'builds'))
+        for t in tags:
+            for ext in ('.xbe', '.map', '.syms', '.nm', '.json'):
+                with open(os.path.join(mod, 'builds', t + ext), 'w') as f: f.write(json.dumps(dict({'flags': {'telem': True}}, **meta)) if ext == '.json' else '')
+        hw.MOD = mod; s.addCleanup(shutil.rmtree, mod, True); return mod
+
+    def settle_logs(s): return [e for e in readlog(s.ag) if e['cmd'] == 'settle']
+
+    def test_job_ensure_build_waits_out_a_pending_deploy(s):
+        """274-a: the CLI's 150 s call budget ended ensure_build with Pending while deploy_net (~220 s) ran, and the job died. In job mode the step has its own deadline"""
+        s.builds('v2.15-new', 'v2.15-new2'); s.start('game', 'b30'); s.sim.deploy_gate = threading.Event()
+        hw.DEADLINE = time.time() + 0.3                                                      # (the interactive call: Pending, as before)
+        s.assertRaisesRegex(hw.Pending, 'run ensure_build', hw.ensure_build, 'v2.15-new')
+        threading.Timer(1.0 + 30 * TS, s.sim.deploy_gate.set).start()
+        hw.JOB = True; hw.DEADLINE = time.time() + 0.3                                       # job mode: the deploy is attached to and waited for
+        r = hw.ensure_build('v2.15-new'); s.assertEqual((r['build'], bool(r['attached'])), ('v2.15-new', True)); s.assertEqual(len(s.cmds('deploy_net')), 1)
+        s.sim.deploy_gate = threading.Event(); hw.JOB_SOFT = time.time() + 0.4; hw.DEADLINE = time.time() + 0.3     # the job's soft end still bounds the wait
+        s.assertRaisesRegex(hw.Pending, 'still running', hw.ensure_build, 'v2.15-new2')
+        hw.JOB_SOFT = None; hw.DEADLINE = None; s.sim.deploy_gate.set(); s.assertEqual(hw.ensure_build('v2.15-new2')['build'], 'v2.15-new2')
+        s.assertEqual(len(s.cmds('deploy_net')), 2)
+
+    def test_first_command_after_a_deploy_waits_for_a_live_reply(s):
+        """274-b: the first poke after the console came back got no reply and killed the job. A deploy / relaunch / release leaves a marker; the next telemetry
+        command first reads until the console answers (bounded), then the marker is gone and later commands pay nothing"""
+        s.builds('v2.15-new'); s.start('game', 'b30'); hw.ensure_build('v2.15-new')
+        s.assertTrue(os.path.exists(hw._settle_path()))
+        s.sim.noreply = 4; hw.poke(0x3B5000, '07'); s.assertEqual(s.sim.mem[0x3B5000], 7)  # 3 + 1 lost reads, then it answers
+        s.assertFalse(os.path.exists(hw._settle_path())); s.assertEqual(len(s.settle_logs()), 1)
+        n = len(s.cmds('peek')); hw.poke(0x3B5000, '08'); s.assertEqual(len(s.cmds('peek')), n + 1)    # (only the poke's own read of the old byte)
+        hw.relaunch(); s.assertTrue(os.path.exists(hw._settle_path()))
+
+    def test_a_console_that_never_answers_gets_no_poke(s):
+        s.start('game', 'b30'); hw._settle_mark('release reboot'); s.sim.noreply = 10 ** 6
+        with mock.patch.object(hw, 'SETTLE_S', 5.0), s.assertRaisesRegex(hw.NotSent, 'not live yet; nothing was written'): hw.poke(0x3B5000, '07')
+        s.assertFalse(s.cmds('poke')); s.assertFalse(os.path.exists(hw._settle_path()))          # (one wait per marker)
+        s.sim.noreply = 0; hw.poke(0x3B5000, '07'); s.assertEqual(s.sim.mem[0x3B5000], 7)
+
+    def test_an_old_marker_and_a_deploy_command_cost_nothing(s):
+        s.start('game', 'b30')
+        with open(hw._settle_path(), 'w') as f: json.dump({'t': time.time() - hw.SETTLE_MAX_AGE - 5, 'why': 'old'}, f)
+        n = len(s.cmds('peek')); hw.poke(0x3B5000, '07'); s.assertEqual(len(s.cmds('peek')), n + 1); s.assertFalse(os.path.exists(hw._settle_path()))
+        hw._settle_mark('x'); s.sim.noreply = 10 ** 6; s.assertEqual(len(s.cmds('launch_net')), 0)       # a launch_net / deploy_net is no telemetry command: no wait
+        hw.agent('launch_net', 30, name='dev.xbe'); s.assertTrue(os.path.exists(hw._settle_path()))
+
+    def default_is(s, tag, bad=None):
+        """the standing default build of docs/console_budget.tsv and its #72 check (a fresh build of main), as the tests need them"""
+        for p in (mock.patch.object(hw, 'budget_config', lambda *a: ({}, tag)), mock.patch.object(hw.DS, 'default_build_problem', lambda *a: bad)):
+            p.start(); s.addCleanup(p.stop)
+
+    def test_ensure_build_replaces_a_fallback_that_is_the_build_being_deployed(s):
+        """274-c: good.xbe held t274apta, the console ran another author's build, the deploy was refused. The standing default build becomes good.xbe, then it deploys"""
+        s.builds('v2.15-new', 'v2.15-dflt', 'v2.15-telem96'); s.default_is('v2.15-dflt'); s.start('game', 'b30'); s.sim.good, s.sim.good_guard = 'v2.15-new', True
+        r = hw.ensure_build('v2.15-new'); s.assertEqual((r['build'], r['was']), ('v2.15-new', 'v2.15-telem96'))
+        s.assertEqual([c['xbe'] for c in s.cmds('set_good')], ['mod/builds/v2.15-dflt.xbe']); s.assertEqual(s.sim.good, 'v2.15-dflt')       # (never the running build)
+        s.assertEqual(len(s.cmds('deploy_net')), 2)                                           # (refused once with nothing uploaded, then done)
+
+    def test_only_a_checked_standing_default_may_become_the_fallback(s):
+        s.builds('v2.15-new', 'v2.15-dflt', 'v2.15-telem96'); s.start('game', 'b30'); s.sim.good, s.sim.good_guard = 'v2.15-new', True
+        for why, tag, bad, want in (('no default', None, None, 'no standing default'), ('default is the tag', 'v2.15-new', None, 'itself'),
+                                    ('default fails its check', 'v2.15-dflt', 'not on origin/main', 'fails its check'),
+                                    ('default has no files', 'v2.15-gone', None, 'missing')):
+            for p in (mock.patch.object(hw, 'budget_config', lambda *a, t=tag: ({}, t)), mock.patch.object(hw.DS, 'default_build_problem', lambda *a, b=bad: b)): p.start(); s.addCleanup(p.stop)
+            with s.assertRaisesRegex(hw.HwError, want, msg=why): hw.ensure_build('v2.15-new', retry=True)
+            s.assertFalse(s.cmds('set_good'), why)                                              # the running build (v2.15-telem96, with files) is never a candidate
+        s.builds('v2.15-new', 'v2.15-dflt'); s.default_is('v2.15-dflt')
+        with open(os.path.join(hw.MOD, 'builds', 'v2.15-dflt.json'), 'w') as f: json.dump({'flags': {'telem': True}, 'dirty': True}, f)     # a scratch default is no fallback either
+        with s.assertRaisesRegex(hw.HwError, 'dirty'): hw.ensure_build('v2.15-new', retry=True)
+        s.assertFalse(s.cmds('set_good'))
+
+    def test_a_peek_that_gets_no_result_is_not_an_answer_settle(s):
+        """review of #275: Unknown (sent, no result in time) is an HwError but no answer: the first command waits, and goes only after a real read of the console"""
+        s.start('game', 'b30'); hw._settle_mark('release reboot'); real = hw._agent1; probes = []
+        def flaky(cmd, *a, **k):
+            if cmd == 'peek' and int(str(k.get('addr')), 0) == hw.DEATHLESS:                      # the settle probe: the agent sent it, no result came
+                probes.append(1)
+                if len(probes) <= 2: raise hw.Unknown('peek sent as x, no result in 1 s: outcome unknown')
+            return real(cmd, *a, **k)
+        n = len(s.cmds('poke'))
+        with mock.patch.object(hw, '_agent1', flaky): hw.poke(0x3B5000, '07')
+        s.assertEqual(len(probes), 3); s.assertEqual(s.sim.mem[0x3B5000], 7); s.assertEqual(len(s.cmds('poke')), n + 1); s.assertFalse(os.path.exists(hw._settle_path()))
+        hw._settle_mark('release reboot'); n = len(s.cmds('poke'))
+        def never(cmd, *a, **k):
+            if cmd == 'peek' and int(str(k.get('addr')), 0) == hw.DEATHLESS: raise hw.Unknown('peek sent as x, no result in 1 s: outcome unknown')
+            return real(cmd, *a, **k)
+        with mock.patch.object(hw, 'SETTLE_S', 5.0), mock.patch.object(hw, '_agent1', never), s.assertRaisesRegex(hw.NotSent, 'not live yet; nothing was written'): hw.poke(0x3B5000, '08')
+        s.assertEqual(len(s.cmds('poke')), n); s.assertEqual(s.sim.mem[0x3B5000], 7)                # no poke before an answer
+
+    def test_a_press_whose_reply_is_lost_is_settled_by_a_peek_268b2(s):
+        """268-b2: scene-prepare's press lost its reply while the level loaded. Applied (the slot is in use with the pad sent): success; not applied (the old pad
+        bytes still there): sent once more; the same pad as the last press and the count back at 0 cannot be told apart: the error stands, never a double input"""
+        s.start('game', 'b30'); hw.press('B'); time.sleep(0.5 * TS)
+        def presses(): return len([c for c in s.cmds('poke') if len(c.get('hex', '')) == 40])
+        s.sim.noreply_poke = 1; n = presses(); hw.press('A'); s.assertEqual(presses(), n + 1)       # written, reply lost: seen by the peek, no second press
+        time.sleep(0.5 * TS); s.sim.vp[4:6] = bytes(2)                                              # (used up)
+        s.sim.noreply_lost = 1; n = presses(); hw.press('X'); s.assertEqual(presses(), n + 2)       # never arrived: sent once more
+        time.sleep(0.5 * TS); s.sim.vp[4:6] = bytes(2)
+        s.sim.noreply_lost = 1; n = presses()                                                       # same pad as the last press, slot idle: ambiguous
+        with s.assertRaisesRegex(hw.NoReply, 'no reply'): hw.press('X')
+        s.assertEqual(presses(), n + 1)
+        s.assertTrue([e for e in readlog(s.ag) if e['cmd'] == 'poke_lost'])
+
+
 def _in(t, names): return any(t._testMethodName.startswith('test_' + n) for n in names)
 GROUPS = {   # chunks that each fit one ~170 s shell call on the PC mount (~6.5x slower than the cloud)
-    'lease': lambda t: isinstance(t, Lease), 'misc': lambda t: isinstance(t, (Cli, DryRun, Latch, NonetGrace, CrashHuntJobs)),
+    'lease': lambda t: isinstance(t, Lease), 'misc': lambda t: isinstance(t, (Cli, DryRun, Latch, NonetGrace, CrashHuntJobs, Tool275)),
     'console1': lambda t: isinstance(t, Console) and _in(t, C1), 'console2': lambda t: isinstance(t, Console) and _in(t, C2),
     'console3': lambda t: isinstance(t, Console) and _in(t, C3),
     'console5': lambda t: isinstance(t, Console) and _in(t, C5),

@@ -11,6 +11,7 @@ Run from mod/ in the PC's Linux VM (stdlib only, Python 3.10). Every command pri
                           upload whose crc / byte count the console does not confirm; a failed deploy logs D:\\h720boot.flg. good_build = what
                           good.xbe is; set_good TAG = install a known build as the fallback; the default build must be a fresh build of main)
   python3 tools/hw.py --owner w5 --token T deploy_fault TAG [fault=tail|short]   (#86, hw-bridge jobs only: a damaged upload as D:\\fault_test.xbe that must be refused)
+  python3 tools/hw.py release_orphan JOB   (#275, bridge jobs only: the bridge frees the lease a FINISHED job JOB (any ticket) left behind, before it starts the next job)
   python3 tools/hw.py release_stale   (#111, bridge jobs only, no token: release a lease whose holder job ended, if that lease was taken by a job of this job's ticket)
   python3 tools/hw.py --owner w5 --token T to_game b30 [easy] [fresh=true] [via=auto|menu|pc]   any state -> the map, ticking
                           (task 164: via=auto everywhere = the real menus from the ui map / title, a PC load_map inside a level)
@@ -710,6 +711,7 @@ def release(owner=None, token=None, wait=30, _defer=True):
         if not _mine(cur, owner, token): raise HwError('not your lease (holder: %s)' % cur['owner'])
         return {'owner': None, 'released_by': owner, 'task': cur.get('task'), 'released': now, 'by': 'release'}
     _change(decide); log('lease', 'release', {'owner': owner}, 'ok')
+    if isinstance(hand, dict) and hand.get('relaunch'): _settle_mark('release reboot')       # #275: the next job's first poke waits for the rebooted console to answer
     out = {'released': True, 'vpad': hand}
     if dl is not None: out['deathless'] = dl
     return out
@@ -756,8 +758,39 @@ def release_job():
     prev = OWNER, TOKEN; OWNER, TOKEN = cur['owner'], cur['token']
     try:
         if cur['expires'] <= time.time(): _renew(OWNER, TOKEN)
-        return dict(release(OWNER, TOKEN, _defer=False), by_bridge_for=jid)
+        return dict(release(OWNER, TOKEN, wait=ORPHAN_WAIT_S, _defer=False), by_bridge_for=jid)     # #275: wait out a deploy the job left in flight
     finally: OWNER, TOKEN = prev
+
+
+ORPHAN_WAIT_S = 240.0         # #275: how long release_job / release_orphan wait for the dead holder's own in-flight commands (a deploy_net: ~220 s) before refusing
+
+
+def release_orphan(holder_job):
+    """#275 (case 3): the bridge, starting job J, frees a lease that a FINISHED job `holder_job` (any ticket) left behind: its release_job could not finish (a deploy
+    still in flight, CLEAN_FAILED) and the lease would block every later job for its whole ttl. Safe because: it runs only inside a bridge job (J's status says
+    running; the bridge runs one job at a time and has not spawned J's script yet); the lease must record exactly holder_job, whose status file must not say
+    running (a job still running is never touched); and it is the holder's own release (release(): its in-flight commands first, then the clean hand-back: cold
+    reboot, main menu, one player, pads off), so nothing is released while a command of the holder is still on the console: it refuses while the agent queue
+    or an in-flight command remains. A lease taken outside a job (no job id) is never matched."""
+    global OWNER, TOKEN
+    jid, tk = job_identity()
+    if jid is None: raise NotSent('not sent: release_orphan runs only in a bridge job (the bridge runs it for the job it is starting)')
+    if not isinstance(holder_job, str) or not re.fullmatch(r'[A-Za-z0-9._-]+', holder_job) or holder_job == jid:
+        raise NotSent('not sent: %r is not another job\'s id' % (holder_job,))
+    n, cur = _top()
+    if not cur or not cur.get('owner'): return {'released': False, 'note': 'already free'}
+    if cur.get('job') != holder_job: raise NotSent('not sent: the lease (holder %s, task %s) records job %s, not %s: not released' % (cur['owner'], cur.get('task'), cur.get('job'), holder_job))
+    if job_running(holder_job): raise NotSent('not sent: the holder job %s still runs: the lease is not stale' % holder_job)
+    q = queue()
+    if q: raise NotSent('not sent: the console still has work queued or running (%s): the lease of %s is released when it is done' % (q, holder_job))
+    log('lease', 'release_orphan', {'job': jid, 'holder': cur['owner'], 'holder_job': holder_job}, 'releasing')
+    prev = OWNER, TOKEN; OWNER, TOKEN = cur['owner'], cur['token']
+    try:
+        if cur['expires'] <= time.time(): _renew(OWNER, TOKEN)
+        out = release(OWNER, TOKEN, wait=ORPHAN_WAIT_S, _defer=False)
+    finally: OWNER, TOKEN = prev
+    out['orphan'] = {'holder': cur['owner'], 'job': holder_job, 'ticket': cur.get('ticket'), 'released_by_job': jid}
+    return out
 
 
 def lease_status():
@@ -1082,6 +1115,58 @@ def wait_result(cid, end):
     raise _Timeout()
 
 
+SETTLE_S = 120.0                                   # #275: the most the first console command after a deploy / reboot waits for a live reply (console s, x TS)
+SETTLE_CMDS = ('poke', 'cpoke', 'peek', 'peek_many')   # the telemetry (UDP) commands: they need the game thread answering, not just the agent
+SETTLE_MAX_AGE = 1800.0                            # a marker older than this is dropped unread: the console has long been up
+_SETTLING = [False]
+
+
+def _settle_path(): return P('hw_settle.json')
+
+
+def _settle_mark(why):
+    """#275: the console was just deployed or rebooted (its game thread may not answer yet although status.json shows it): the next telemetry command, of
+    whichever process, first waits for a live reply (_settle). A file, because every hw.py call is its own process and the next job is another one."""
+    if DRY is not None: return
+    try:
+        tmp = _settle_path() + '.tmp'
+        with open(tmp, 'w') as f: json.dump({'t': time.time(), 'why': why}, f)
+        os.replace(tmp, _settle_path())
+    except OSError: pass
+
+
+def _settle():
+    """#275: before the first telemetry command after _settle_mark: peek one byte until the console answers (a read, retried), bounded by SETTLE_S and the call's
+    deadline; then the marker goes. NotSent (nothing was sent) when it never answers: the caller's command was not tried on a console that is not live."""
+    if _SETTLING[0] or DRY is not None: return
+    path = _settle_path()
+    try:
+        with open(path) as f: mk = json.load(f)
+    except (OSError, ValueError): return
+    if not isinstance(mk, dict) or time.time() - mk.get('t', 0) > SETTLE_MAX_AGE:
+        try: os.remove(path)
+        except OSError: pass
+        return
+    _SETTLING[0] = True; t0 = time.time()
+    try:
+        end = _end(SETTLE_S); last = None
+        while True:
+            try: _peek(DEATHLESS, 1); break
+            except NoReply as e: last = e
+            except NotSent: raise
+            except Unknown as e: last = e                 # sent, no result in time: no answer yet (the 274-b death)
+            except HwError: break                         # the console answered, with an error: the link is live
+            if time.time() >= end:
+                try: os.remove(path)                      # one wait per marker: a console that is down must not cost every later command SETTLE_S again
+                except OSError: pass
+                raise NotSent('not sent: the console gave no reply to a read for %.0f s after its %s (%s): not live yet; nothing was written' % (time.time() - t0, mk.get('why'), last))
+            nap(2.0)
+        log('hw', 'settle', {'after': mk.get('why')}, {'waited_s': round(time.time() - t0, 1)})
+        try: os.remove(path)
+        except OSError: pass
+    finally: _SETTLING[0] = False
+
+
 class NoReply(HwError): pass                      # the agent heard nothing back (UDP loss): only reads are retried; a write's lost reply is this class too (#266: poke(resend=True) may recover it)
 
 
@@ -1139,6 +1224,7 @@ def _agent1(cmd, wait=30, resumable=False, io_s=0.0, **a):
         CALLS.append(line); print('DRY ' + line, file=sys.stderr); r = DRY.cmd(dict(a, cmd=cmd))
     else:
         need_job('agent ' + cmd)                        # #110 S2: the one place a command is written to the mailbox
+        if cmd in SETTLE_CMDS: _settle()                # #275: first telemetry command after a deploy / reboot: wait for a live reply (before the deadline checks below)
         allow = wait * TS + MAILBOX_S + io_s
         need((wait * TS + io_s) / TS)
         if not resumable and DEADLINE and time.time() + allow > DEADLINE:
@@ -1453,10 +1539,24 @@ def _vp_base():
     except HwError as e: raise HwError('%s (virtual pads need a telem or pta build)' % e)
 
 
-def _vp_write(a, data):
+def _vp_write(a, data, was=None):
     """one agent poke (<= 51 bytes, so one 'W' packet = one atomic write on the game thread) + the read-back check.
-    Presses are 20-byte mailbox writes: the read-back may show the count already used (n <= sent), never other bytes."""
-    r = bytes.fromhex(agent('poke', 10, addr=hex(a), hex=data.hex())['readback'])[:len(data)]
+    Presses are 20-byte mailbox writes: the read-back may show the count already used (n <= sent), never other bytes.
+    #275 (268-b2: a press lost its reply while a level loaded): `was` = the idle slot (n = 0) read just before; a lost reply is settled by one peek of the slot:
+    n > 0 with the pad bytes sent = applied (the game is using it, only our write can have set that); the pad bytes still the old ones = not applied, sent once more;
+    a count of 0 with pad bytes equal to the old ones cannot tell a used-up press from a lost one: the error stands (a second press would be a double input)."""
+    try: r = bytes.fromhex(agent('poke', 10, addr=hex(a), hex=data.hex())['readback'])[:len(data)]
+    except NoReply:
+        if was is None or len(data) != 20 or len(was) != 20 or struct.unpack('<H', was[:2])[0]: raise
+        nap(5); cur = _peek(a, 20); n = struct.unpack('<H', cur[:2])[0]
+        if cur[2:] == data[2:] and 0 < n <= struct.unpack('<H', data[:2])[0]:
+            log('hw', 'poke_lost', {'addr': hex(a), 'hex': data.hex()}, 'press reply lost, verified by peek (in use)'); r = cur
+        elif cur[2:] == was[2:] and n == 0 and data[2:] != was[2:]:
+            log('hw', 'poke_lost', {'addr': hex(a), 'hex': data.hex()}, 'press reply lost, not applied: sent once more')
+            r = bytes.fromhex(agent('poke', 10, addr=hex(a), hex=data.hex())['readback'])[:len(data)]
+        elif cur[2:] == data[2:] and n == 0 and data[2:] != was[2:]:
+            log('hw', 'poke_lost', {'addr': hex(a), 'hex': data.hex()}, 'press reply lost, verified by peek (already used up)'); r = cur
+        else: raise
     ok = r == data or (len(data) == 20 and r[2:] == data[2:] and struct.unpack('<H', r[:2])[0] <= struct.unpack('<H', data[:2])[0])
     if not ok: raise HwError('poke %s: read back %s, wanted %s' % (hex(a), r.hex(), data.hex()))
     return r
@@ -1509,8 +1609,9 @@ def press(buttons='', frames=6, release=6, lx=0, ly=0, rx=0, ry=0, port=0, wait=
         else: ana[('A B X Y BLACK WHITE LT RT'.split()).index(b)] = 255
     pad = struct.pack('<H8s4h', dig, bytes(ana), int(lx), int(ly), int(rx), int(ry))
     slot = _vp_base() + 4 + 20 * port; end = time.time() + 30 * TS          # a still-running press on this port is not overwritten
-    while struct.unpack('<H', _peek(slot, 2))[0] and time.time() < end: keep(); time.sleep(0.25 * TS)
-    wr = _vp_write(slot, struct.pack('<H', frames) + pad)
+    was = _peek(slot, 20)
+    while struct.unpack('<H', was[:2])[0] and time.time() < end: keep(); time.sleep(0.25 * TS); was = _peek(slot, 20)
+    wr = _vp_write(slot, struct.pack('<H', frames) + pad, was)
     if wait: _hold_wait(secs)
     out = {'pressed': names, 'frames': frames, 'port': port, 'readback_n': struct.unpack('<H', wr[:2])[0]}
     log('hw', 'press', {'buttons': names, 'frames': frames, 'port': port, 'lx': lx, 'ly': ly, 'rx': rx, 'ry': ry, 'wait': wait}, out); return out
@@ -2274,6 +2375,7 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
     n, cur = _top(); want = DEPLOY_WAIT * TS + MAILBOX_S + MARGIN
     if cur and cur.get('ttl', TTL) < want:
         raise NotSent('not sent: a deploy can take %d s but the lease ttl is %d s: lease renew ttl=%d first' % (want, cur['ttl'], max(600, want + 60)))
+    _step_deadline(DEPLOY_WAIT * TS + 2 * MAILBOX_S + MARGIN, 'ensure_build')      # #275: a job waits out the deploy (its own deadline, not the 150 s call budget), within the job's soft end
     for cid, x in _deploys():
         if x != xbe: raise HwError('the agent is deploying %s (%s); not starting %s' % (x, cid, xbe))
         end = time.time() + DEPLOY_WAIT * TS + MAILBOX_S
@@ -2284,6 +2386,7 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
         except _Timeout: raise Pending('deploy %s still running; run ensure_build %s again to attach' % (cid, tag))
         del _VPAD[:]
         if not r.get('ok'): raise HwError('deploy %s failed: %s; boot record: %s' % (cid, r.get('error'), _boot_record('deploy %s' % cid)))
+        _settle_mark('deploy of %s' % tag)
         log('hw', 'ensure_build', {'tag': tag}, {'attached': cid}); attached = cid
     v = _snap()
     default = reset_build()
@@ -2305,12 +2408,22 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
         raise HwError('ensure_build: builds/%s.json says the tree was dirty (build.py --dirty / build_all --scratch): a scratch build is never deployed' % tag)
     if fl is not None and not (fl.get('telem') or fl.get('agent')):    # 11-14: b85b was built as release -> no net agent -> looked like a hard lock
         raise HwError('builds/%s is a %s build: no network agent (needs --telem or --playtest --agent); not deploying' % (tag, fl.get('flavour')))
-    try:
-        try: r = agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe, **({'image_range_proof': image_range_proof} if image_range_proof is not None else {}))
+    def deploy():
+        try: return agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe, **({'image_range_proof': image_range_proof} if image_range_proof is not None else {}))
         except (Pending, NotSent): raise                                         # still running / never sent: no failed boot to read
         except HwError as e:                                                     # #72: why did it fail? the console's own boot record
-            if e.args: e.args = ('%s; boot record: %s' % (e.args[0], _boot_record('deploy %s' % tag)),) + e.args[1:]
+            if e.args and not _fallback_refusal(e): e.args = ('%s; boot record: %s' % (e.args[0], _boot_record('deploy %s' % tag)),) + e.args[1:]
             raise
+    try:
+        try: r = deploy()
+        except (Pending, NotSent): raise
+        except HwError as e:
+            if not _fallback_refusal(e): raise
+            fb = _fallback_for(tag)                                  # #275: good.xbe holds this very build (another author's deploy moved the console on): a different known-good
+            _step_deadline(cmd_s(150) + DEPLOY_WAIT * TS + 2 * MAILBOX_S + MARGIN, 'ensure_build fallback')     # build becomes the fallback, then the deploy goes ahead (nothing was uploaded)
+            log('hw', 'ensure_build', {'tag': tag}, {'good_was': tag, 'set_good': fb})
+            set_good(fb); r = deploy()
+        _settle_mark('deploy of %s' % tag)
     finally: del _VPAD[:]                                                       # the reboot clears vpad
     default = reset_build()
     out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'was': v['build'], 'steps': r.get('steps')}
@@ -2318,6 +2431,34 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
     if require_deployed and default != tag:
         raise HwError('ensure_build: HDD reset build is %r, not %s; deployment not confirmed (deployed.txt)' % (default, tag))
     return out
+
+
+def _fallback_refusal(e):
+    """#275: the agent's refusal of a deploy whose build is what D:\\good.xbe already holds (deploy_safety.fallback_problem): nothing was uploaded"""
+    return 'the boot guard would have no different fallback' in str(e)
+
+
+def _fallback_for(tag):
+    """#275: the build to install as good.xbe so a deploy of `tag` can go ahead: ONLY the standing default build (docs/console_budget.tsv, a fresh build of main,
+    #72), and only when it passes deploy_safety.default_build_problem, is not `tag`, is not banned and has builds/<t>.xbe + .json of a net agent and a clean
+    tree. Anything else (no default, the default is `tag`, a failed check) is the error and nothing is sent: the build the console happens to run is not known good."""
+    t = budget_config()[1]; why = None
+    if not t: why = 'there is no standing default build in docs/console_budget.tsv'
+    elif t == tag: why = 'the standing default build is %s itself' % tag
+    elif t in BANNED_DEFAULTS: why = '%s is banned' % t
+    else:
+        jp = os.path.join(data_dir(), 'builds', t + '.json')
+        try:
+            with open(jp) as f: meta = json.load(f)
+        except (OSError, ValueError): meta = None
+        fl = (meta or {}).get('flags', {})
+        if meta is None or not os.path.isfile(os.path.join(data_dir(), 'builds', t + '.xbe')): why = 'builds/%s.xbe + .json are missing or unreadable' % t
+        elif meta.get('dirty') or not (fl.get('telem') or fl.get('agent')): why = 'builds/%s is a dirty tree or has no net agent' % t
+        else:
+            bad = DS.default_build_problem(t, os.path.join(data_dir(), 'builds'), MOD, reset_build())
+            if bad: why = 'the default build %s fails its check: %s' % (t, bad)
+    if why: raise HwError('ensure_build: D:\good.xbe holds %s and the fallback cannot be replaced: %s; nothing was sent: set_good a known-good build' % (tag, why))
+    return t
 
 
 RELAUNCH_S = 90.0           # the console wait of one relaunch (its timeout: the bound, the title is normally up in far less); a release reboots once per pass (D-proc-102), menu_room counts it
@@ -2338,7 +2479,7 @@ def relaunch(name='dev.xbe', timeout=RELAUNCH_S):
             if v['console_heard'] and v['presents'] is not None and v['presents'] < p0 and v['screen'] == 'menu':
                 out = {'relaunched': name, 'went_silent': r.get('console_went_silent'), 'map': v['map'], 'build': v['build'],
                        'seconds': round(time.time() - t0, 1)}
-                log('hw', 'relaunch', {'name': name}, out); return out
+                _settle_mark('relaunch'); log('hw', 'relaunch', {'name': name}, out); return out
             nap(2.0)
     raise HwError('relaunch %s: the console did not come back on the title within %g s (state, health; owner may need to look)' % (name, timeout))
 
@@ -4805,7 +4946,7 @@ class Sim:
             if not s.burst_pend: s.burst_cmd()
         if s.noreply: s.noreply -= 1; raise RuntimeError('no reply')
         if a < PEEK_MIN or a in s.unreadable: return {'addr': hex(a), 'hex': ''}
-        d = (sp[a] + bytes(n))[:n] if a in sp else bytes(s.mem.get(a + i, 0) for i in range(n))
+        d = (sp[a] + bytes(n))[:n] if a in sp else s.vp_now()[a - s.VP:a - s.VP + n] if s.VP <= a and a + n <= s.VP + VP_SIZE else bytes(s.mem.get(a + i, 0) for i in range(n))
         if a == s.GP and getattr(s, 'stale_first', False):         # tests (#157): the first read of the busy estimate is a stale drawn value, the screen is black from then on
             s.stale_first = False; s.black = True; s.w(s.GP, struct.pack('<I', 8000))
         return {'addr': hex(a), 'hex': d.hex()}
@@ -4823,7 +4964,8 @@ class Sim:
         s.alive(); a = int(str(c['addr']), 0); d = bytes.fromhex(str(c['hex']))
         if in_code(a, len(d)): return {'addr': hex(a), 'readback': ''}      # the console's 'W' refuses read-only code (empty reply, nothing written)
         if s.noreply_lost: s.noreply_lost -= 1; raise RuntimeError('no reply')      # (not written, request lost)
-        if s.noreply_poke: s.noreply_poke -= 1; s.w(a, d); raise RuntimeError('no reply')      # (written, reply lost)
+        if s.noreply_poke:                                                                         # (written, reply lost)
+            s.noreply_poke -= 1; s.vp_write(a - s.VP, d) if s.VP <= a and a + len(d) <= s.VP + VP_SIZE else s.w(a, d); raise RuntimeError('no reply')
         if a == s.SPEED and s.screen == 'game':
             s.update(); s.speed = struct.unpack('<f', d[:4])[0]; s.drain_until = s.now() + s.drain   # (tests: accumulator drain)
         elif s.VP <= a and a + len(d) <= s.VP + VP_SIZE: s.vp_write(a - s.VP, d)
@@ -4971,7 +5113,11 @@ class Sim:
         s.black = s.black_sticky; s.sticky_split = 0; s.players = 1; s.unspawn(); return {'console_went_silent': True}
 
     def c_deploy_net(s, c):
-        s.alive(); time.sleep(30 * TS)
+        s.alive()
+        if getattr(s, 'good_guard', False) and getattr(s, 'good', None) == os.path.splitext(os.path.basename(c['xbe']))[0]:       # #275: the agent's fallback check (deploy_safety.fallback_problem)
+            raise RuntimeError('Unsafe: deploy of %s refused, nothing uploaded: good.xbe holds %s, the build being deployed: the boot guard would have no different fallback; '
+                               'run set_good with another known-good build' % (s.good, s.good))
+        time.sleep(30 * TS)
         if s.deploy_gate is not None and not s.deploy_gate.wait(60): raise RuntimeError('deploy gate never opened')
         s.build = os.path.splitext(os.path.basename(c['xbe']))[0]
         s.screen, s.map, s.menu, s.speed, s.presents, s.ticks, s.vp = 'title', 'ui', False, 1.0, 0, 0, bytearray(VP_SIZE)
@@ -5022,7 +5168,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'hyb': [('op', R), ('v', None)],
     'trap': [('op', R), ('v', None), ('cl', None)],
     'vsm': [], 'hang-test': [('confirm', 'false'), ('dispatch', 'false')], 'guard': [('on', None)],
-    'lease': [('op', 'status'), ('task', ''), ('ttl', None)], 'console-up': [], 'release_stale': [], 'release_job': [],
+    'lease': [('op', 'status'), ('task', ''), ('ttl', None)], 'console-up': [], 'release_stale': [], 'release_job': [], 'release_orphan': [('holder', R)],
 }
 VALUE_FLAGS = ('--owner', '--token', '--budget', '--assume', '--agent-dir', '--lease', '--note', '--sample', '--expect')
 FLAG_SUBS = {'--force': ('lease',), '--allow-reset': ('recover',), '--allow-guarded': ('poke',), '--no-verify': ('poke',), '--code': ('poke',),
@@ -5099,6 +5245,9 @@ def run(sub, a, flags):
     if sub == 'release_job':
         if DRY is not None: return {'dry_run': 'release_job not done', 'status': lease_status()}
         return _exit5(release_job())
+    if sub == 'release_orphan':
+        if DRY is not None: return {'dry_run': 'release_orphan not done', 'status': lease_status()}
+        return _exit5(release_orphan(a['holder']))
     if sub == 'console-up': return console_up(OWNER, flags.get('--note'), flags.get('--confirm-owner-reset', False), flags.get('--self-recovered', False))
     if sub == 'inflight': return {'queue': queue(), 'inflight': inflight()}
     if sub == 'log': return log_tail()[-int(a['n']):]

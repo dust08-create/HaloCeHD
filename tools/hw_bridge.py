@@ -30,8 +30,10 @@ MAX_BODY = 65536
 JOB_MARGIN_S = 60.0         # #71 S6: HW_JOB_SOFT = the hard end minus this (at most a quarter of the cap): hw.py deadlines stop there; only scripts that lift hw.DEADLINE for a restore use the rest
 GROUP = dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == 'nt' else dict(start_new_session=True)   # a job is a tree kill_tree ends
 CLEAN_S = 470.0             # D-proc-97 (#145) / #225 / #253: the most the bridge's own lease release of an ended job may take. D-proc-102: the release is a cold reboot (+ one black-screen retry, each with its #253 drawn re-read); hw.release_room() = 447 s at TS 1 must fit in CLEAN_S - 10 (the soft end), or relaunch() refuses the reboot (it needs 125 s); a host test checks it
+STALE_WAIT_S = 450.0        # #275: the most the bridge waits, before starting a job, for a finished job's unanswered console commands (a deploy_net: up to ~400 s) so that job's lease can be released
 KILL_WAIT_S = 30.0          # a killed job that has not exited by then is reported and left; the queue goes on
 HOLD_MAX_S = 600.0          # the hold after a budget kill / an unclean start: past this, each next job is refused naming the queue
+REF_URL = 'https://github.com/dust08-create/HaloCeHD.git'   # #275 case 5: where a job's "ref" is fetched from. The repo is public: no ssh alias (only WSL has `github-h720`), so it works with any git on the bridge's PATH. The one place that names it.
 REF = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,99}')    # #111: a job's "ref" = the name of a branch on origin
 GIT_S = 120.0               # a git call of the ref worktree (fetch, worktree add / remove)
 WSL_START_S = 30.0          # added to a WSL git call's timeout: a cold VM start, and the ~4.66 s VM freeze every ~82 s measured in #73
@@ -166,7 +168,7 @@ class Bridge:
         branch on origin: a tag, a sha, a branch only the mirror has. The only things written to the mirror's repo are a private ref
         refs/jobs/<job> and the worktree's admin entry, both removed by drop_worktree; HEAD, branches, origin/* and the files stay."""
         check_ref(ref)
-        r = self.git('fetch', '--no-tags', 'origin', '+refs/heads/%s:refs/jobs/%s' % (ref, job))    # a private ref per job: the mirror's origin/* refs are not touched
+        r = self.git('fetch', '--no-tags', REF_URL, '+refs/heads/%s:refs/jobs/%s' % (ref, job))    # a private ref per job: the mirror's origin/* refs are not touched
         if r.returncode:
             raise ValueError('ref %s: no such branch on origin (tags, shas and local-only branches are refused): %s' % (ref, git_err(r)))
         wt =self.wt_root / job
@@ -397,6 +399,10 @@ class Bridge:
                 if wt is not None:
                     env['HW_DATA_DIR'] = str(self.mod)   # builds/ and telemetry/ are local-only: they stay in the mirror, the code comes from the branch
                     f.write('ref %s: running from %s\n' % (data['ref'], wt)); f.flush()
+                self.reclaim_stale_lease(job, data, f)      # #275: a finished job's lease must not fail this one
+                end = time.time() + cap; soft = end - min(JOB_MARGIN_S, cap / 4.0)   # (the reclaim is the bridge's own time: the job's clock starts here)
+                env.update(HW_JOB_END='%.3f' % end, HW_JOB_SOFT='%.3f' % soft)
+                t0 = time.monotonic()
                 p = self.spawn([sys.executable, str(path)] + args, cwd=wt, env=env, stdout=f, stderr=subprocess.STDOUT, **GROUP)
                 try:
                     rc = p.wait(timeout=cap)
@@ -423,6 +429,36 @@ class Bridge:
             except Exception as e: status['budget'] = dict(budget, job_s=secs, used_error=str(e)[:100])
             with self.lock:
                 write(self.status_path(job), status)
+
+    def reclaim_stale_lease(self, job, data, f):
+        """#275 (case 3, 268-a2 failed in 7 s on the lease of 274-a): before it spawns job `job`, the bridge frees the lease a FINISHED job of any ticket left behind
+        (its own release_job could not finish, e.g. a deploy was still in flight), through `hw.py release_orphan HOLDER` under this job's id. The skip-the-job
+        alternative would only fail the next job later. Why it is safe: the bridge runs one job at a time and this job's script has not started; the lease must
+        record a job id (one taken outside a job is never touched) whose status file does not say running; nothing is released while the agent still has a command
+        queued or in flight (that wait is bounded by STALE_WAIT_S, then this job fails naming the commands, and release_orphan itself refuses again); and the
+        release is the holder's own clean hand-back, which must succeed and leave the lease free, or this job is not started."""
+        try:
+            cur = hw._top()[1]
+            holder = cur.get('job') if cur and cur.get('owner') else None
+            if not holder or holder == job or hw.job_running(holder): return
+        except (OSError, ValueError, hw.HwError): return              # unreadable: leave it, the job's own acquire says what is wrong
+        end = time.monotonic() + STALE_WAIT_S; q = hw.queue()
+        while q:
+            if time.monotonic() > end or self.stopping.is_set():
+                raise RuntimeError('the lease of the finished job %s cannot be released: console commands still unanswered: %s' % (holder, ', '.join(q)))
+            self.stopping.wait(2.0); q = hw.queue()
+        f.write('bridge: the lease of the finished job %s (%s) is stale: release_orphan\n' % (holder, cur['owner'])); f.flush()
+        self.log(front='clean', job=job, stale_job=holder, holder=cur['owner'], event='stale lease: releasing')
+        stop = time.time() + CLEAN_S
+        env = dict(self.env(data['owner']), HW_JOB_ID=job, HW_JOB_END='%.3f' % stop, HW_JOB_SOFT='%.3f' % (stop - 10.0), HW_JOB='1')
+        q = self.spawn([sys.executable, str(self.mod / 'tools' / 'hw.py'), 'release_orphan', holder], env=env, stdout=f, stderr=subprocess.STDOUT, **GROUP)
+        try: rc = q.wait(timeout=CLEAN_S + 10.0)
+        except subprocess.TimeoutExpired:
+            self.kill_tree(q); rc = None
+        finally: self.forget(q)
+        left = hw._top()[1]
+        if rc != 0 or (left and left.get('owner')):
+            raise RuntimeError('the stale lease of %s was not released (release_orphan rc=%s): the console is not verified clean; not starting this job' % (holder, rc))
 
     def clean_lease(self, job, data, wt, status):
         """D-proc-97 (#145): whatever ended the job (rc 0, a failure, the budget kill), a lease it still holds is released here, through the same clean
