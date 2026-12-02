@@ -12,7 +12,7 @@ Telemetry/profiler/flight-recorder/burst/T0d files and shared stats/debug assemb
 Record buffers, profiler histogram and GPU report slots belong to their producers (`tl_ring`, `prof.c`, `burst.c`, `t0d.c`).
 Profiler uses the kernel sampling interrupt context; telemetry assembly wires stock imports and frame hooks (`prof_isr`, `src/dev/62_telem.asm`). Exact hook addresses per diagnostic are in the patch table; a consolidated address manifest is not documented.
 
-Files: `src/asm/60_debug_tools.asm`, `src/asm/61_stats.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/dev/burst.c`, `src/dev/camo.c`, `src/dev/disk_sim.c` (read-only HDD / DVD driver and timer probe, behind the `ds_req` poke; see the filesystem module's #254 rule), `src/dev/fr.c`, `src/fr_state.c`, `src/dev/prof.c`, `src/dev/t0d.c`, `src/dev/telem.c`.
+Files: `src/asm/60_debug_tools.asm`, `src/asm/61_stats.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/dev/burst.c`, `src/dev/camo.c`, `src/dev/disk_sim.c` (read-only HDD / DVD driver and timer probe, behind the `ds_req` poke; see the filesystem module's #254 rule), `src/dev/fr.c`, `src/fr_state.c`, `src/dev/prof.c`, `src/dev/psub.c` (#268: the half-step player-biped measurement, behind the `psub_cmd` poke; run-time code patches like `tl_codepoke`, nothing patched until armed), `src/dev/t0d.c`, `src/dev/telem.c`.
 
 ## Does NOT own
 
@@ -51,6 +51,6 @@ Burst capture owns its buffers and files only while requested, and mode switches
 A measured overhead budget per flavour, complete counter publication and a calibrated regression model are not documented.
 Folder separation and shared-block trimming are deferred source work.
 
-## #264 half-step measurement
+## #264 / #268 half-step measurement
 
-The dev switch that ran the player biped update as two half steps (the psub asm file) lives only at tag `evidence/264-psub-asm`; it is not on main (asm freeze, D-arch-18). The follow-up slice ports it to C (naked call-site stubs, runtime patches as `tl_codepoke` does). Results: docs/measure/264_result.md; PC-side tools: tools/measure/psub_job.py, psub_read.py.
+The dev switch that runs the player biped update as two half steps is `src/dev/psub.c` (#268, the C port of the #264 asm kept at tag `evidence/264-psub-asm`; asm freeze, D-arch-18): naked call-site stubs, 12 run-time patches written like `tl_codepoke` (interrupts off, CR0.WP cleared) only after the stock bytes matched, behind `psub_cmd` = 1 (arm) / 2 (disarm, restores every byte); TELEM builds only, release bytes 0. Modes `psub_on` 0 stock timed, 1 A+B, 2 A+B with J' = J - g/4. Results: docs/measure/264_result.md (#264), docs/measure/268_result.md (#268); PC-side tools: tools/measure/psub_job.py, psub_read.py.

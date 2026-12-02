@@ -43,7 +43,7 @@ u32 psub_k_fneg  = 0xBD088889u;            /* 0x1F1034 */
 u32 psub_k_fpos  = 0x3D088889u;            /* 0x1F0AAC (this one site only) */
 u32 psub_t_phys = 0x49600u, psub_t_cnt1 = 0x4B330u, psub_t_cnt2 = 0x4B720u, psub_t_anim = 0x40880u;   /* the stock callees the stubs jump to */
 
-static inline u32 ps_tsc(void) { u32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); return lo; }
+#define ps_tsc rdtsc32                        /* helpers.h */
 
 /* ---- call-site stubs (naked: basic asm only; callers' registers and stack as the stock call) ---- */
 __attribute__((naked)) void psub_call(void)               /* CALL 0x4B9D0: stdcall(handle, out), ESI = the object -> psub_call_c(handle, out, obj) */
