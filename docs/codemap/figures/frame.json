@@ -10,7 +10,7 @@
           "citations": [
             {
               "file": "src/interp.c",
-              "line": 143,
+              "line": 180,
               "text": "void ip_tick(void)",
               "symbol": "ip_tick"
             }
@@ -23,7 +23,7 @@
           "citations": [
             {
               "file": "src/interp.c",
-              "line": 366,
+              "line": 413,
               "text": "void ip_begin(void)",
               "symbol": "ip_begin"
             }
@@ -49,7 +49,7 @@
           "citations": [
             {
               "file": "src/interp.c",
-              "line": 491,
+              "line": 549,
               "text": "void ip_end(void)",
               "symbol": "ip_end"
             }
@@ -97,13 +97,13 @@
       "citations": [
         {
           "file": "src/interp.c",
-          "line": 143,
+          "line": 180,
           "text": "void ip_tick(void)",
           "symbol": "ip_tick"
         },
         {
           "file": "src/interp.c",
-          "line": 366,
+          "line": 413,
           "text": "void ip_begin(void)",
           "symbol": "ip_begin"
         },
@@ -115,7 +115,7 @@
         },
         {
           "file": "src/interp.c",
-          "line": 491,
+          "line": 549,
           "text": "void ip_end(void)",
           "symbol": "ip_end"
         },
@@ -182,19 +182,19 @@
       "citations": [
         {
           "file": "src/interp.c",
-          "line": 143,
+          "line": 180,
           "text": "void ip_tick(void)",
           "symbol": "ip_tick"
         },
         {
           "file": "src/interp.c",
-          "line": 366,
+          "line": 413,
           "text": "void ip_begin(void)",
           "symbol": "ip_begin"
         },
         {
           "file": "src/interp.c",
-          "line": 491,
+          "line": 549,
           "text": "void ip_end(void)",
           "symbol": "ip_end"
         },

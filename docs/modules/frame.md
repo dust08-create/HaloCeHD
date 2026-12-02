@@ -23,7 +23,7 @@ Frame attribution reports cost rather than deciding all governor quality policy.
 
 ## Entry points and who calls them
 
-`ip_tick_wrap` snapshots simulation data before stock tick; `ip_render_wrap` applies/reverts render interpolation.
+`ip_tick_wrap` snapshots simulation data before stock tick; `ip_render_wrap` applies/reverts render interpolation. `ip_tick` tests the object type in the 12 B object header (+3 = the datum's +0x64) before touching the datum, so non-blendable objects cost no datum cache miss (#303; `ip_hdr_on` is the A/B, `tests/emu_interp.py` prints the same DIGEST for IP_HDR_ON=1 and 0; TELEM stage laps: `I3_*` in interp.c, rows in `src/dev/i303.c`).
 `nmx_pre/post`, `att_pre/post`, `aip_pre/post` and `obi_pre/post` wrap stock object/AI work.
 `present_hook` maintains presentation flow; `fa_s_*` stubs bracket stock calls and publish attribution (`src/fa.c`).
 present_hook calls cm_frame (TELEM, dev; #51)

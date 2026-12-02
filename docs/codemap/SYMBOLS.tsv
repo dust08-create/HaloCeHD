@@ -489,6 +489,9 @@ hg_planned	func	src/dev/hang.c	210	asm telem_file_tick, right before an intended
 hg_crashed	func	src/dev/hang.c	217	Skipped with a mod file call in flight (a write there could hang). The watchdog ISR cannot (interrupt: no file call; its reset ends at the dashboard, no loop)
 hg_sec	func	src/dev/hang.c	222	from hg_isr (clock interrupt, interrupts off), once per 1000 ms of KeTickCount. Memory only: no D3D / game / file / XNet call
 hg_stop	func	src/dev/hang.c	240	Only if the gate still is hg_isr (the profiler's hook is out by then: telem_kexec takes it out first). Until then hg_isr stays a harmless pass-through.
+i303_zero	func	src/dev/i303.c	11	-
+i303_pmc1	func	src/dev/i303.c	17	-
+i303_row	func	src/dev/i303.c	21	-
 m64_kb_of	func	src/dev/mem64.c	60	-
 m64_round	func	src/dev/mem64.c	61	-
 m64_cex	func	src/dev/mem64.c	62	-
@@ -591,9 +594,9 @@ s291_s7e_c	func	src/dev/s291.c	46	-
 s9_patches	func	src/dev/s291.c	56	-
 s9_store	func	src/dev/s291.c	61	-
 s9_zero	func	src/dev/s291.c	69	-
-s9_calibrate	func	src/dev/s291.c	77	-
-s291_service	func	src/dev/s291.c	88	-
-s291_frame	func	src/dev/s291.c	113	once per Present, after the service: start / stop / close the row of the frame that just ended
+s9_calibrate	func	src/dev/s291.c	78	-
+s291_service	func	src/dev/s291.c	89	-
+s291_frame	func	src/dev/s291.c	115	once per Present, after the service: start / stop / close the row of the frame that just ended
 sc_call	func	src/dev/scall.c	30	fn with ESI = si and, when fl_on, one stack argument fl (the callee pops it: ret 4); returns EAX. pushal / popal keep every register the callee may change.
 sc_service	func	src/dev/scall.c	48	sc_service: telem_net_tick, game thread, once per Present (sc_cmd != 0). Refusals call nothing.
 t0d_k	func	src/dev/t0d.c	175	frustum-only chunks, per kind frustum hidden
@@ -704,13 +707,13 @@ cbsp_call	func	src/dev/telem.c	1339	-
 cbsp_scall	func	src/dev/telem.c	1348	-
 cbsp_rnd	func	src/dev/telem.c	1356	-
 cbsp_selftest	func	src/dev/telem.c	1357	-
-telem_net_tick	func	src/dev/telem.c	1413	-
-telem_frame	func	src/dev/telem.c	1465	per frame, from gov_frame (same arguments)
-telem_window	func	src/dev/telem.c	1526	at a window close, after gov_frame decided (called from the gov_frame wrapper)
-nm_bucket	func	src/dev/telem.c	1550	-
-nm_acc	func	src/dev/telem.c	1566	-
-nm_racc	func	src/dev/telem.c	1572	-
-tu_acc	func	src/dev/telem.c	1580	-
+telem_net_tick	func	src/dev/telem.c	1414	-
+telem_frame	func	src/dev/telem.c	1466	per frame, from gov_frame (same arguments)
+telem_window	func	src/dev/telem.c	1527	at a window close, after gov_frame decided (called from the gov_frame wrapper)
+nm_bucket	func	src/dev/telem.c	1551	-
+nm_acc	func	src/dev/telem.c	1567	-
+nm_racc	func	src/dev/telem.c	1573	-
+tu_acc	func	src/dev/telem.c	1581	-
 t163_wlog	func	src/dev/trap163.c	52	-
 t163_newest	func	src/dev/trap163.c	59	the newest logged write among sites [lo, hi] (and 7, the forced cluster, for the cluster sites): its site, 0 = none
 t163_count	func	src/dev/trap163.c	66	-
@@ -997,25 +1000,30 @@ fbits	func	src/helpers.h	190	-
 kx_export	func	src/helpers.h	195	-
 kx_has	func	src/helpers.h	201	-
 str_cat	func	src/helpers.h	202	-
-ip_tag	func	src/interp.c	74	pace6; the real fix is blending before the director / observer, ROADMAP section 2.)
-ip_nodes	func	src/interp.c	82	node matrices / count of a datum (0 = none)
-ip_blendable	func	src/interp.c	98	-
-ip_copy	func	src/interp.c	104	-
-ip_was_seen	func	src/interp.c	125	-
-ip_tick	func	src/interp.c	143	before every game tick
-ip_rsq	func	src/interp.c	184	-
-ip_lerp3n	func	src/interp.c	191	-
-ip_m2q	func	src/interp.c	206	columns X = forward (m[0..2]), Y = left (m[3..5]), Z = up (m[6..8]) -> q = (x, y, z, w)
-ip_q2m	func	src/interp.c	224	-
-ip_node	func	src/interp.c	233	one node: d = blend(p, c); position / scale lerp
-ip_h	func	src/interp.c	252	-
-ip_follow	func	src/interp.c	260	node k follows the blended root: d = B0 * C0^-1 * C (rigid, with the root's scale ratio)
-ip_compute_alpha	func	src/interp.c	288	drawn state is at most half a tick behind the newest).
-ip_cam_get	func	src/interp.c	314	observer cameras: 13 floats = position 3, forward 3, up 3, fov 1 (+3 spare)
-ip_cam_put	func	src/interp.c	322	-
-ip_cams	func	src/interp.c	335	(pace1-3 used a over k ticks: the camera lagged the world on 2-tick frames = rubber band).
-ip_begin	func	src/interp.c	366	-
-ip_end	func	src/interp.c	491	skips it if the object was deleted or its slot recycled while rendering (no write through a stale pointer).
+i3_pmc	func	src/interp.c	81	-
+i3_tsc	func	src/interp.c	82	-
+i3_mark	func	src/interp.c	83	-
+i3_lap	func	src/interp.c	84	-
+ip_tag	func	src/interp.c	111	pace6; the real fix is blending before the director / observer, ROADMAP section 2.)
+ip_nodes	func	src/interp.c	119	node matrices / count of a datum (0 = none)
+ip_blendable_t	func	src/interp.c	135	-
+ip_blendable	func	src/interp.c	136	-
+ip_copy	func	src/interp.c	141	-
+ip_was_seen	func	src/interp.c	162	-
+ip_tick	func	src/interp.c	180	before every game tick
+ip_rsq	func	src/interp.c	231	-
+ip_lerp3n	func	src/interp.c	238	-
+ip_m2q	func	src/interp.c	253	columns X = forward (m[0..2]), Y = left (m[3..5]), Z = up (m[6..8]) -> q = (x, y, z, w)
+ip_q2m	func	src/interp.c	271	-
+ip_node	func	src/interp.c	280	one node: d = blend(p, c); position / scale lerp
+ip_h	func	src/interp.c	299	-
+ip_follow	func	src/interp.c	307	node k follows the blended root: d = B0 * C0^-1 * C (rigid, with the root's scale ratio)
+ip_compute_alpha	func	src/interp.c	335	drawn state is at most half a tick behind the newest).
+ip_cam_get	func	src/interp.c	361	observer cameras: 13 floats = position 3, forward 3, up 3, fov 1 (+3 spare)
+ip_cam_put	func	src/interp.c	369	-
+ip_cams	func	src/interp.c	382	(pace1-3 used a over k ticks: the camera lagged the world on 2-tick frames = rubber band).
+ip_begin	func	src/interp.c	413	-
+ip_end	func	src/interp.c	549	skips it if the object was deleted or its slot recycled while rendering (no write through a stale pointer).
 occ_ov_syms	func	src/occ.c	92	-
 memset	func	src/occ.c	107	-
 memcpy	func	src/occ.c	108	-
@@ -1873,20 +1881,21 @@ load_syms	py	tests/emu_interp.py	13	-
 Emu	py	tests/emu_interp.py	22	-
 check	py	tests/emu_interp.py	65	-
 alloc	py	tests/emu_interp.py	71	-
-render	py	tests/emu_interp.py	75	-
-tag	py	tests/emu_interp.py	87	-
-mkobj	py	tests/emu_interp.py	95	-
-node	py	tests/emu_interp.py	98	-
-setobj	py	tests/emu_interp.py	99	-
-gtime	py	tests/emu_interp.py	109	-
-cam	py	tests/emu_interp.py	112	-
-render_frame	py	tests/emu_interp.py	115	-
-wheel	py	tests/emu_interp.py	209	-
-render2	py	tests/emu_interp.py	222	-
-render3	py	tests/emu_interp.py	228	-
-setwheel	py	tests/emu_interp.py	243	-
-kill	py	tests/emu_interp.py	259	-
-render5	py	tests/emu_interp.py	276	-
+call_dig	py	tests/emu_interp.py	77	-
+render	py	tests/emu_interp.py	81	-
+tag	py	tests/emu_interp.py	94	-
+mkobj	py	tests/emu_interp.py	102	-
+node	py	tests/emu_interp.py	105	-
+setobj	py	tests/emu_interp.py	106	-
+gtime	py	tests/emu_interp.py	116	-
+cam	py	tests/emu_interp.py	119	-
+render_frame	py	tests/emu_interp.py	122	-
+wheel	py	tests/emu_interp.py	218	-
+render2	py	tests/emu_interp.py	231	-
+render3	py	tests/emu_interp.py	237	-
+setwheel	py	tests/emu_interp.py	252	-
+kill	py	tests/emu_interp.py	268	-
+render5	py	tests/emu_interp.py	285	-
 check	py	tests/emu_mem64.py	16	-
 Kernel	py	tests/emu_mem64.py	25	-
 slot	py	tests/emu_mem64.py	56	-

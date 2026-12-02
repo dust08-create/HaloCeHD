@@ -65,6 +65,43 @@ float ip_fmax;                         /* decaying max of frac (constant-lag rul
 static u32 ip_fhold;
 struct { u32 n, nodes, full, jump; } ip_st;   /* last render: objects blended, nodes, pool full, jumps */
 
+/* #303 (#218 B1): where ip_tick / ip_begin / ip_end spend their time, per stage. TELEM only (the I3_* macros are empty in the other flavours: 0 release bytes);
+ * recorded one row per Present by src/dev/i303.c next to the #291 row (src/dev/s291.c, same recording window). A LAP closes the stage that just ran: its
+ * calls, native TSC cycles and the P6 counters (PMC0 = L2_LINES_IN, programmed at boot; PMC1 = DCU_LINES_IN, set while armed) are added to the stage's
+ * slot and the clock is read again (so the lap's own cost is in no stage). Stages, ip_tick (per slot of the 2048-slot header walk): TE slot empty (or past
+ * the table), TB datum null / not blendable, TS ip_was_seen, TN ip_nodes, TR record + node copy; ip_begin: BP alpha and prologue, BC ip_cams, BS loop
+ * set-up, per slot BK no record, BN ip_nodes, BX the #291 counting block, BH per-frame node hashes, BM centre jump test + node compare, BJ per-node jump
+ * test, BB save + blend + follow + blend hash; ip_end per saved object: EC handle check, EH rewrite hash, ER restore copies. */
+#ifdef TELEM
+enum { I3_TE, I3_TB, I3_TS, I3_TN, I3_TR, I3_BP, I3_BC, I3_BS, I3_BK, I3_BN, I3_BX, I3_BH, I3_BM, I3_BJ, I3_BB, I3_EC, I3_EH, I3_ER, I3_N };
+enum { I3X_HASHN, I3X_BLENDN, I3X_NODEN, I3X_SEENN, I3X_TCHK, I3X_TBAD, I3X_HDR, I3X_N };   /* nodes hashed / blended / copied by ip_tick, objects ip_was_seen looked at, header type checked / != datum +0x64 */
+u32 i3_en = 1, i3_chk, i3_ab;                                               /* PC pokes: laps on (0 = scopes only, no lap cost) / verify the header type byte against the datum / A/B: ip_hdr_on flips every render, the row carries its state */
+u32 i3_n[I3_N], i3_c[I3_N], i3_m0[I3_N], i3_m1[I3_N], i3_x[I3X_N];      /* this frame: laps, cycles, L2 lines in, L1 lines in, counts */
+static u32 i3_t, i3_p0, i3_p1;
+static inline __attribute__((always_inline)) u32 i3_pmc(u32 n) { u32 lo, hi; __asm__ volatile("rdpmc" : "=a"(lo), "=d"(hi) : "c"(n)); return lo; }
+static inline __attribute__((always_inline)) u32 i3_tsc(void) { u32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi)); return lo; }
+static inline __attribute__((always_inline)) void i3_mark(void) { i3_t = i3_tsc(); i3_p0 = i3_pmc(0); i3_p1 = i3_pmc(1); }
+static __attribute__((noinline)) void i3_lap(u32 c)
+{
+    u32 t = i3_tsc(), a = i3_pmc(0), b = i3_pmc(1);
+    i3_n[c]++; i3_c[c] += t - i3_t; i3_m0[c] += a - i3_p0; i3_m1[c] += b - i3_p1;
+    i3_mark();
+}
+#define I3_T0()      do { if (s291_on && i3_en) i3_mark(); } while (0)
+#define I3_LAP(c)    do { if (s291_on && i3_en) i3_lap(c); } while (0)
+#define I3_XADD(i, v) do { if (s291_on && i3_en) i3_x[i] += (v); } while (0)
+#define I3_AB()      do { if (s291_on && i3_ab) ip_hdr_on ^= 1u; } while (0)
+#define I3_HDRMARK() do { if (s291_on) i3_x[I3X_HDR] += ip_hdr_on; } while (0)
+#define I3_TYPECHK(h) do { if (s291_on && i3_chk) { const u8 *d_ = *(const u8 * const *)((h) + 8); if (d_) { i3_x[I3X_TCHK]++; if (d_[0x64] != (h)[3]) i3_x[I3X_TBAD]++; } } } while (0)
+#else
+#define I3_T0()      do { } while (0)
+#define I3_LAP(c)    do { } while (0)
+#define I3_XADD(i, v) do { } while (0)
+#define I3_TYPECHK(h) do { } while (0)
+#define I3_AB()      do { } while (0)
+#define I3_HDRMARK() do { } while (0)
+#endif
+
 static float ip_cam_last[IP_NOBS][13], ip_cam_prev[IP_NOBS][13], ip_cam_save[IP_NOBS][13];
 static u32 ip_cam_have, ip_cam_cut;
 /* (tried drawing cameras that move between ticks raw (CAMPF): HW: heavy judder even
@@ -95,11 +132,11 @@ static float *ip_nodes(const u8 *o, u32 *n)
     return (float *)(o + off);
 }
 
-static inline int ip_blendable(const u8 *o)
-{
-    u8 t = o[0x64];                    /* skip scenery, controls, light fixtures, placeholders, sound scenery */
-    return t <= 5 || t == 7;
-}
+static inline int ip_blendable_t(u32 t) { return t <= 5 || t == 7; }   /* skip scenery, controls, light fixtures, placeholders, sound scenery */
+static inline int ip_blendable(const u8 *o) { return ip_blendable_t(o[0x64]); }
+/* #303 B1: the object header (12 B, in the table the walk reads anyway) carries the object type at +3 (u16 salt, u8 flags, u8 type, s16 cluster, s16 size, ptr)
+ * = the datum's +0x64. Testing it first skips the non-blendable objects (about half of all slots on b30) without a cache miss on their datum. 1 = A/B switch. */
+u32 ip_hdr_on = 1;
 
 static inline void ip_copy(float *d, const float *s, u32 n)
 {
@@ -144,6 +181,8 @@ void ip_tick(void)
 {
     S291_SCOPE(S9_IPT);                                   /* #291 S0 */
     u32 arr = *(const u32 *)0x2FC6AC, hdr, max, i, used = 0;
+    I3_T0();
+    I3_HDRMARK();
     ip_ticked = 1;
     ip_nticks++;
     if (ip_lazy) { ip_ready = 0; return; }
@@ -161,13 +200,20 @@ void ip_tick(void)
         const u8 *h, *o;
         float *nd; u32 n;
         e->handle = 0;
-        if (i >= max) continue;
+        if (i >= max) { I3_LAP(I3_TE); continue; }
         h = (const u8 *)(hdr + i * 12);
-        if (*(const u16 *)h == 0) continue;
+        if (*(const u16 *)h == 0) { I3_LAP(I3_TE); continue; }
+        I3_TYPECHK(h);
+        if (ip_hdr_on && !ip_blendable_t(h[3])) { I3_LAP(I3_TB); continue; }
         o = *(const u8 * const *)(h + 8);
-        if (!o || !ip_blendable(o)) continue;
-        if (o[0x64] != 5u && ip_seen_on && ip_seen && !ip_was_seen(o, hdr, max)) { ip_unseen++; continue; }   /* (before the tag lookups) */
+        if (!o || !ip_blendable(o)) { I3_LAP(I3_TB); continue; }
+        if (o[0x64] != 5u && ip_seen_on && ip_seen) {          /* (before the tag lookups) */
+            int sn = ip_was_seen(o, hdr, max);
+            I3_LAP(I3_TS); I3_XADD(I3X_SEENN, 1);
+            if (!sn) { ip_unseen++; continue; }
+        }
         nd = ip_nodes(o, &n);
+        I3_LAP(I3_TN);
         if (!nd || used + n * IP_NODEF > ip_pool_n) continue;
         e->handle = ((u32)*(const u16 *)h << 16) | i;
         e->nodes = (u16)n;
@@ -177,6 +223,7 @@ void ip_tick(void)
         e->c[2] = ((const float *)o)[0x58 / 4];
         ip_copy(ip_pool + used, nd, n * IP_NODEF);
         used += n * IP_NODEF;
+        I3_LAP(I3_TR); I3_XADD(I3X_NODEN, n);
     }
     ip_ready = 1;
 }
@@ -368,6 +415,8 @@ void ip_begin(void)
     S291_SCOPE(S9_IPB);                                   /* #291 S0 */
     u32 arr = *(const u32 *)0x2FC6AC, hdr, max, i, sv = 0, bn = 0, cmp;
     float a;
+    I3_T0();
+    I3_AB();
     ip_nsv = 0;
     ip_st.n = ip_st.nodes = ip_st.full = ip_st.jump = 0;
     ip_big = ip_huge = 0;
@@ -390,7 +439,9 @@ void ip_begin(void)
 #ifdef TELEM
     s291_x[S9X_IPALPHA] = ip_alpha1000;                   /* #291 S0 */
 #endif
+    I3_LAP(I3_BP);
     ip_cams(a);
+    I3_LAP(I3_BC);
     ip_nticks = 0;
     cmp = ip_hvalid && !ip_ticked && ip_hash;             /* no tick since the last render: nodes must not have moved */
     if (a < 0.999f || !ip_ticked) { ip_quiet = 0; ip_lazy = 0; }
@@ -404,14 +455,16 @@ void ip_begin(void)
     max = *(const u16 *)(arr + 0x20);
     if (!hdr) return;
     if (max > IP_MAXOBJ) max = IP_MAXOBJ;
+    I3_LAP(I3_BS);
     for (i = 0; i < max; i++) {
         const struct ip_ent *e = &ip_prev[i];
         const u8 *h = (const u8 *)(hdr + i * 12);
         u8 *o; float *nd, *pc, *pn, *cs, dx, dy, dz; u32 n, k, m, *mk = 0, hb0;
-        if (!e->handle || (e->handle >> 16) != *(const u16 *)h) continue;
+        if (!e->handle || (e->handle >> 16) != *(const u16 *)h) { I3_LAP(I3_BK); continue; }
         o = *(u8 * const *)(h + 8);
-        if (!o) continue;
+        if (!o) { I3_LAP(I3_BK); continue; }
         nd = ip_nodes(o, &n);
+        I3_LAP(I3_BN);
         if (!nd || n != e->nodes) continue;
 #ifdef TELEM
         if (s291_on) {                                    /* #291 S0 (A3): objects the render looks at; no graph; 0x8DDF0 did not run for them since the last render */
@@ -420,6 +473,7 @@ void ip_begin(void)
             if (!s291_mod[i & 2047u]) { s291_x[S9X_IPST]++; s291_x[S9X_IPSTN] += n; }
         }
 #endif
+        I3_LAP(I3_BX);
         if (ip_hash) {                                    /* per-frame node detection */
             u32 *hs = ip_hash + e->off / IP_NODEF, hit = 0;
             mk = ip_pfm + i * 4;
@@ -432,11 +486,12 @@ void ip_begin(void)
             if (hit) { ip_pfd[i] = 120; ip_pf_obj++; ip_pf_nodes += hit; }
             else if (ip_pfd[i] && !--ip_pfd[i]) mk[0] = mk[1] = mk[2] = mk[3] = 0;
             if (!(mk[0] | mk[1] | mk[2] | mk[3])) mk = 0;
+            I3_LAP(I3_BH); I3_XADD(I3X_HASHN, n);
         }
         if (a >= 1.0f) continue;                          /* frame shows the newest tick: watch only */
         pc = (float *)(o + 0x50);
         dx = pc[0] - e->c[0]; dy = pc[1] - e->c[1]; dz = pc[2] - e->c[2];
-        if (dx * dx + dy * dy + dz * dz > IP_JUMP2) { ip_st.jump++; continue; }
+        if (dx * dx + dy * dy + dz * dz > IP_JUMP2) { ip_st.jump++; I3_LAP(I3_BM); continue; }
         m = n * IP_NODEF;
         if (sv + m + 3 > ip_save_n || ip_nsv >= IP_MAXOBJ || bn + n > IP_HN) { ip_st.full++; break; }
         /* changed at all? (static objects: nothing to do) */
@@ -445,6 +500,7 @@ void ip_begin(void)
 #ifdef TELEM
         if (s291_on) { s291_x[S9X_IPCMP]++; if (!s291_mod[i & 2047u] && !(k == m && dx == 0.0f && dy == 0.0f && dz == 0.0f)) s291_x[S9X_IPBAD]++; }   /* #291: predicted static but the compare found a change */
 #endif
+        I3_LAP(I3_BM);
         if (k == m && dx == 0.0f && dy == 0.0f && dz == 0.0f) continue;
         /* a node that jumped > 4 wu in the tick relative to the centre (pose switch, re-parent) -> the whole
          * object stays current, like a centre teleport (no lerp across the gap, no one-frame tear between nodes) */
@@ -453,6 +509,7 @@ void ip_begin(void)
             float ex = c[0] - p[0] - dx, ey = c[1] - p[1] - dy, ez = c[2] - p[2] - dz;
             if (ex * ex + ey * ey + ez * ez > IP_JUMP2) break;
         }
+        I3_LAP(I3_BJ);
         if (k < n) { ip_st.jump++; continue; }
         hb0 = bn;
         ip_svl[ip_nsv].obj = (float *)o; ip_svl[ip_nsv].off = sv; ip_svl[ip_nsv].nodes = (u16)n; ip_svl[ip_nsv].hb = (u16)hb0;
@@ -477,6 +534,7 @@ void ip_begin(void)
         if (ip_bhash) for (k = 0; k < n; k++) ip_bhash[bn + k] = ip_h(nd + k * IP_NODEF);
         bn += n;
         ip_st.n++; ip_st.nodes += n;
+        I3_LAP(I3_BB); I3_XADD(I3X_BLENDN, n);
     }
     ip_hvalid = 1;
     if (ip_st.n > ip_peak) ip_peak = ip_st.n;
@@ -492,21 +550,25 @@ void ip_end(void)
 {
     S291_SCOPE(S9_IPE);                                   /* #291 S0 */
     u32 j, arr = *(const u32 *)0x2FC6AC, hdr = 0, max = 0;
+    I3_T0();
     ip_w_obj = ip_w_nodes = 0;
     if (ip_nsv && arr) { hdr = *(const u32 *)(arr + 0x34); max = *(const u16 *)(arr + 0x20); }
     for (j = 0; j < ip_nsv; j++) {
         u8 *o = (u8 *)ip_svl[j].obj;
         u32 n = ip_svl[j].nodes, off = ip_svl[j].off, hd = ip_svl[j].hnd, ix = hd & 0xFFFFu;
         const u8 *h = (const u8 *)(hdr + ix * 12u);
-        if (!hdr || ix >= max || *(const u16 *)h != (u16)(hd >> 16) || *(u8 * const *)(h + 8) != o) continue;
+        if (!hdr || ix >= max || *(const u16 *)h != (u16)(hd >> 16) || *(u8 * const *)(h + 8) != o) { I3_LAP(I3_EC); continue; }
+        I3_LAP(I3_EC);
         if (ip_bhash) {                                   /* did rendering rewrite what we blended? */
             const float *nd = (const float *)(o + *(const s16 *)(o + 0x1A2));
             u32 k, w = 0;
             for (k = 0; k < n; k++) if (ip_h(nd + k * IP_NODEF) != ip_bhash[ip_svl[j].hb + k]) w++;
             if (w) { ip_w_obj++; ip_w_nodes += w; }
         }
+        I3_LAP(I3_EH);
         ip_copy((float *)(o + 0x50), ip_save + off, 3);
         ip_copy((float *)(o + *(const s16 *)(o + 0x1A2)), ip_save + off + 3, n * IP_NODEF);
+        I3_LAP(I3_ER);
     }
     ip_nsv = 0;
     if (ip_w_obj > ip_w_obj_pk) ip_w_obj_pk = ip_w_obj;

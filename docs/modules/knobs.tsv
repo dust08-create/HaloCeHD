@@ -44,6 +44,9 @@ gov_sig_def	fixed	-	unclassified: owner - governor policy tuning (trigger, headr
 gov_sig_pct	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
 gpass_on	fixed	-	debug / telemetry / test poke (dev flavours)
 hyb_on	fixed	-	debug / telemetry / test poke (dev flavours)
+i3_ab	fixed	-	debug / telemetry / test poke (dev flavours)
+i3_chk	fixed	-	debug / telemetry / test poke (dev flavours)
+i3_en	fixed	-	debug / telemetry / test poke (dev flavours)
 ip_lazy_n	fixed	-	unclassified: owner - interpolation lazy-frame count, changes CPU cost, LR_IP is not shed
 ip_low	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule); option or internal always-on
 ip_on	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule); option or internal always-on

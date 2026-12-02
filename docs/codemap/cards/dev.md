@@ -13,7 +13,7 @@ Release cave: <span title="30536 bytes">29.8 KB</span> (includes alignment).
 - `put_hex8_a` — put_hex8_a: writes an eight-digit hexadecimal value into an ASCII diagnostic string (src/asm/60_debug_tools.asm:996)
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
 - `f_close` — f_close: closes a nonzero file handle while marking synchronous file work as busy (src/asm/60_debug_tools.asm:147)
-- 292 more supporting routines; request `--card dev --routine NAME` for a contract.
+- 295 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
@@ -45,7 +45,7 @@ Called by: build (5), crash (17), culler (9), frame (5), geaa (5), governor (7),
 - `buf`: <span title="1048560 bytes">1020 KB</span>; unknown
 - `tl_recb`: <span title="1048560 bytes">1020 KB</span>; unknown
 - `a`: <span title="266240 bytes">260 KB</span>; unknown
-- `va`: <span title="77824 bytes">76 KB</span>; per frame
+- `s291_buf`: <span title="137216 bytes">134 KB</span>; unknown
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
