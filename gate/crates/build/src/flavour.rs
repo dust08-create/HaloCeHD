@@ -69,12 +69,20 @@ impl Flags {
             d.push("OWNERTEST".into());
         }
         // #290: a release-flavour test build (hardware proof of the release crash reset) forces a kernel stop or an exception;
-        // never a shipped build: only this environment switch adds it (H720_RCTEST=stop | exc), the manifest does not carry it
+        // never a shipped build: only this environment switch adds it (H720_RCTEST=stop | exc, optionally :FRAMES), the manifest does not carry it
         if self.flavour() == "release" {
-            match std::env::var("H720_RCTEST").as_deref() {
-                Ok("stop") => d.push("RCTEST_STOP".into()),
-                Ok("exc") => d.push("RCTEST_EXC".into()),
-                _ => {}
+            let v = std::env::var("H720_RCTEST").unwrap_or_default();
+            let (kind, frames) = v.split_once(':').unwrap_or((v.as_str(), ""));
+            let name = match kind {
+                "stop" => Some("RCTEST_STOP"),
+                "exc" => Some("RCTEST_EXC"),
+                _ => None,
+            };
+            if let Some(n) = name {
+                d.push(n.into());
+                if frames.parse::<u32>().is_ok() {
+                    d.push(format!("RCTEST_FRAMES={frames}"));
+                }
             }
         }
         d

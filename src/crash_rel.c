@@ -10,7 +10,10 @@
  * forces a kernel stop (KeBugCheckEx through its export) or an exception (a write to page 0) after RC_TEST_FRAME frames, for the hardware proof. */
 #define RC_EXPORT_STOP 96u                 /* KeBugCheckEx */
 #define RC_EXPORT_STOP2 95u                /* KeBugCheck */
-#define RC_TEST_FRAME 900u                 /* test builds: frames before the forced stop (menus up, the patch long armed) */
+#ifndef RCTEST_FRAMES
+#define RCTEST_FRAMES 900
+#endif
+#define RC_TEST_FRAME ((u32)RCTEST_FRAMES)  /* test builds: frames before the forced stop (menus up, the patch long armed; H720_RCTEST=kind:FRAMES) */
 
 static inline void rc_outb(u16 p, u8 v) { __asm__ volatile("outb %0, %1" :: "a"(v), "Nd"(p)); }
 static inline u8 rc_inb(u16 p) { u8 v; __asm__ volatile("inb %1, %0" : "=a"(v) : "Nd"(p)); return v; }
