@@ -35,7 +35,7 @@ static void ds_probe(void)
 {
     const char *const *nm = ds_nm;
     u32 i, k;
-    void *ty = *(void **)kx_export(70);                   /* IoDeviceObjectType */
+    void *ty = kx_export(70);                             /* IoDeviceObjectType: the export IS the OBJECT_TYPE (hardware 12-02: reading a pointer from it gave STATUS_OBJECT_TYPE_MISMATCH 0xC0000024) */
     ds_q_t qc = (ds_q_t)kx_export(126);
     ds_u64 t0;
     ds_ty = (u32)ty; ds_req = 0;
