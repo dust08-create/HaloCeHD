@@ -27,6 +27,7 @@ import argparse, json, os, struct, sys, time
 MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(MOD, 'tools')); sys.path.insert(0, os.path.join(MOD, 'tools', 'aa_eval')); sys.path.insert(0, os.path.join(MOD, 'tools', 'measure'))
 import profile_analyse as PA
+import stock_profile as SP                              # #283: the hardware profile in force goes into every phase's result
 
 NEED = ('prof_req', 'prof_hon', 'prof_hn', 'prof_hist', 'prof_nb', 'prof_hsh', 'prof_tlo', 'prof_thi', 'prof_err', 'prof_installed', 'prof_ticks',
         'prof_blo', 'prof_bspan', 'g_slow_pm')
@@ -78,9 +79,14 @@ def fa_groups(rig):
 def phase(rig, a, scene, sc, pm, pfile, route_ticks, out_dir, rel_dir, log=print):
     """one (scene, g_slow_pm) profile -> result dict (raises rig.SC.Down / Fail)"""
     res = {'scene': scene, 'g_slow_pm': pm}
+    con = SP.RigConsole(rig)
     if rig.loaded_scene != scene or a.reload:
         rig.goto(scene, sc, a.max_loads); rig.loaded_scene = scene; rig.upload(pfile, rig.route_data)
+    if getattr(a, 'hw_profile', None):                  # (a relaunch inside goto puts the build's defaults back: apply again, a healthy profile is left alone)
+        try: res['hw_profile_apply'] = SP.apply(con, a.hw_profile)
+        except SP.ProfileError as e: raise rig.SC.Fail('hw_profile %s: %s' % (a.hw_profile, e))
     rig.poke32('g_slow_pm', pm)
+    res['hw_profile'] = SP.stamp(con)                   # what is live for this phase (a result claiming g_slow_pm 1910 carries it: tests/host/test_stock_profile.py)
     res['profiler'] = cfg = install(rig, a.hsh, log)
     t0 = rig.tick(); rig.play(pfile); tw = time.time()
     time.sleep(a.warmup)
@@ -145,6 +151,10 @@ def run(rig, a, out_root, rel_root, log=print):
         missing = [s for s in NEED if not rig.has(s)]
         if missing: top['error'] = 'build %s has no %s (not a task-140 telem / study build)' % (a.build, ', '.join(missing)); return top
         orig['g_slow_pm'] = rig.u32('g_slow_pm'); top['orig'] = orig
+        if getattr(a, 'hw_profile', None):               # #283: the disk and CPU knobs as found, put back in the finally
+            try: orig['hw_state'] = SP.read_state(SP.RigConsole(rig))
+            except SP.ProfileError as e: top['error'] = str(e); return top
+            top['hw_profile'] = a.hw_profile
         if getattr(a, 'slow_mode', None) is not None:     # task 152: old (1) vs new (5) stock-CPU emulation
             if not rig.has('g_slow_mode'): top['error'] = 'build %s has no g_slow_mode' % a.build; return top
             orig['g_slow_mode'] = rig.u32('g_slow_mode'); rig.poke32('g_slow_mode', a.slow_mode); top['slow_mode'] = a.slow_mode
@@ -165,6 +175,9 @@ def run(rig, a, out_root, rel_root, log=print):
         top['error'] = str(e); log('setup failed: %s' % e)
     finally:
         top['restore'] = restore(rig, orig, log) if orig else {}
+        if orig.get('hw_state'):
+            try: top['restore']['hw_profile'] = SP.restore(SP.RigConsole(rig), orig['hw_state'])
+            except Exception as e: top['restore']['hw_profile'] = 'FAILED %s' % e; log('restore hw_profile failed: %s' % e)
     return top
 
 
@@ -205,6 +218,7 @@ def main(argv=None):
     ap.add_argument('build', nargs='?'); ap.add_argument('--scenes', default='b30_battle,battle1'); ap.add_argument('--route', default='pan_only')
     ap.add_argument('--slow', default='1910', help='g_slow_pm values, comma list (1910 = stock 733 MHz, 1000 = off)')
     ap.add_argument('--slow-mode', type=int, choices=range(8), help='g_slow_mode for the run (task 152: 1 = old model, 5 = region points); default: as found')
+    ap.add_argument('--hw-profile', choices=sorted(SP.PROFILES), help='#283: run as a stock Xbox (stock = slow disk + g_slow_pm 1910) or as the owner console; both knobs are put back at the end')
     ap.add_argument('--seconds', type=float, default=60.0, help='sampled seconds per phase'); ap.add_argument('--warmup', type=float, default=10.0)
     ap.add_argument('--hsh', type=int, default=4, help='bucket = 1 << hsh bytes (4: 453 KB, 5: 227 KB)'); ap.add_argument('--top', type=int, default=40)
     ap.add_argument('--max-loads', type=int, default=32); ap.add_argument('--no-reload', dest='reload', action='store_false', help='keep the loaded scene between slow-down phases (default: scene-load before every phase, as geaa_accept)')
@@ -218,6 +232,8 @@ def main(argv=None):
     if not 2 <= a.hsh <= 12: ap.error('--hsh 2..12')
     bad = [x for x in str(a.slow).split(',') if x.strip() and not (x.strip().isdigit() and 1000 <= int(x) <= 4000)]
     if bad: ap.error('--slow: per mille values 1000..4000 (%s)' % bad)
+    if a.hw_profile and any(int(x) != SP.PROFILES[a.hw_profile]['g_slow_pm'] for x in str(a.slow).split(',') if x.strip()):
+        ap.error('--hw-profile %s sets g_slow_pm %d: --slow must be that value only' % (a.hw_profile, SP.PROFILES[a.hw_profile]['g_slow_pm']))
     import hw
     rel = 'mod/telemetry/profile/%s_%s' % (a.tag or a.build, time.strftime('%Y%m%d-%H%M%S'))
     out_dir = os.path.join((os.environ.get('HW_DATA_DIR') or MOD), *rel.split('/')[1:]); os.makedirs(out_dir, exist_ok=True)

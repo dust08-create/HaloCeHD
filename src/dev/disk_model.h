@@ -67,4 +67,8 @@ static u32 dm_sleep(const struct dm_cfg *c, dm_u64 due, dm_u64 now)
     r = due - now - c->early;
     return r > 0xFFFFFFFFu ? 0xFFFFFFFFu : (u32)r;
 }
+/* #283 (#274 review low): is a bench run (dkb_*) still measuring the mode it started in? gen0 / mode0 are the mode-request counter and the live hook mode at its start,
+ * gen / mode the same now. A request (even for the same mode: it clears the statistics and the drive clock), a failure or the watchdog taking the hook out changes one of
+ * them; the run is then no longer one mode's figures and ends as aborted. */
+static inline u32 dkb_stale(u32 gen0, u32 gen, u32 mode0, u32 mode) { return gen != gen0 || mode != mode0; }
 #endif
