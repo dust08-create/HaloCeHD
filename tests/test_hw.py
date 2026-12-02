@@ -1244,7 +1244,7 @@ class Hw2(unittest.TestCase):
         s.assertRaises(hw.NoReply, hw.poke, A, '07'); s.assertEqual(pokes() - n, 1)
         for k in range(60): s.sim.mem[A + k] = 1                                             # multi-piece (60 B = 51 + 9): the lost piece is recovered alone
         s.sim.noreply_lost = 1; n = pokes(); r = hw.poke(A, '02' * 60, resend=True)
-        s.assertEqual((pokes() - n, r['readback']), (3, '02' * 60)); s.assertEqual(bytes(s.sim.mem[A + k] for k in range(60)), b'' * 60)
+        s.assertEqual((pokes() - n, r['readback']), (3, '02' * 60)); s.assertEqual(bytes(s.sim.mem[A + k] for k in range(60)), bytes([2]) * 60)
         s.sim.mem[A] = 7; s.sim.noreply_lost = 1; n = pokes()                                # old == new: nothing to prove, success without a re-send
         s.assertEqual(hw.poke(A, '07', resend=True)['readback'], '07'); s.assertEqual(pokes() - n, 1)
 
