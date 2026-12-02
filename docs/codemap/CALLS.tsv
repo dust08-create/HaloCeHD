@@ -339,7 +339,6 @@ fr_header	fr_lock
 fr_header	fr_unlock
 fr_header	tl_ticks
 fr_kimport	kx_export
-fr_kimport	kx_has
 fr_load	fr_header
 fr_load	fr_kimport
 fr_load	fr_peak
