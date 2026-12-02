@@ -3218,7 +3218,7 @@ if 'OCC_seam_post' in S:
         for n_ in ('se_migrated', 'fz_state', 'fz_n', 'fz_total'): w(SMS(n_), 0)
         FSX.mkdir('\\??\\Z:\\h720'); FSX.mkdir('\\??\\Z:\\h720\\seam')
         # #249 (D-arch-63 / 64 / 65): the Z: budget (fz_mbegin / fz_admit / fz_mok / fz_note, 9 checks '249 ...') moved to tests/emu_fz.py (#250): it runs alone in under a second
-        # and in the gate (keep.fz); the real functions of the build, the same simulated FATX volume. The .smm writer's file-full rule stays here (seam063, '067 file full').
+        # and in the gate (keep.fz); the real functions of the build, the same simulated FATX volume. The .smm writer's file-full rule stays here too (seam063, '067 file full'; tests/emu_fz.py also checks it, standalone, in the gate).
         zslots(); FSX.zcap = 1 << 40                          # (the state the code below started from: the 249 block ended with its zfresh())
         for k_ in [k_ for k_ in FSX.files if k_.startswith('\\??\\z:\\h720\\seam\\')]: FSX.files.pop(k_)
         for n_ in ('se_migrated', 'fz_state', 'fz_n', 'fz_total'): w(SMS(n_), 0)
