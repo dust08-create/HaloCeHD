@@ -265,6 +265,8 @@ dev_end	fr_unlock
 dev_end	rdtsc32
 div_hook	pbj_commit
 div_hook	pbj_pick
+ds_probe	kx_export
+ds_probe	tl_readable
 dump_dwords	addr_ok
 dump_dwords	crlf
 dump_dwords	put_hex8_a
@@ -3070,6 +3072,7 @@ telem_kexec	pt_idt_restore
 telem_kexec	telem_kbc_unhook
 telem_net_tick	burst_frame
 telem_net_tick	cbsp_selftest
+telem_net_tick	ds_probe
 telem_net_tick	fr_frame
 telem_net_tick	gown_frame
 telem_net_tick	kx_export

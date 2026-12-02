@@ -29,9 +29,11 @@ u32 ds_r[3][6], ds_dv[3][8], ds_drv[3][12];
 u32 ds_tdelta[DS_TN];
 static u32 ds_tmr[10] __attribute__((aligned(8)));       /* KTIMER (0x28 bytes) */
 
+static const char *const ds_nm[3] = { "\\Device\\Harddisk0\\Partition1", "\\Device\\Harddisk0\\Partition0", "\\Device\\CdRom0" };
+
 static void ds_probe(void)
 {
-    static const char *const nm[3] = { "\\Device\\Harddisk0\\Partition1", "\\Device\\Harddisk0\\Partition0", "\\Device\\CdRom0" };
+    const char *const *nm = ds_nm;
     u32 i, k;
     void *ty = *(void **)kx_export(70);                   /* IoDeviceObjectType */
     ds_q_t qc = (ds_q_t)kx_export(126);
