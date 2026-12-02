@@ -57,7 +57,7 @@ Source: #315, `tools/measure/hl315_job.py` on hardware (telem build t315, hw_pro
 
 **Read these numbers with three caveats (all measured, none fixed in this ticket):**
 1. The regions in this run still CONTAIN the telem dev ledger (`dev_begin` / `dev_end` / `fr_lock`, DEV_SCOPE / DEV_WORK sites inside the GEAA and culler code): the sampler puts 25 % (b30) and 10.6 % (battle1) of all samples in those four functions. So the ms below are telem-build times, higher than release; the counters (CPI, misses) include that ledger code. The follow-up build opens the ledger as its own region (HL_DEV, emulator-tested) but could not be run: see the boot-loop note in docs/modules/tooling.md.
-2. Timer overhead: 529 / 556 cycles per scope pair (wall; 253 visible) x 10783 / 8838 scope pairs per frame (the 1-in-8 leaves counted as measured, which this run's table over-counted 8x for them; the real number is about 3000-3500 pairs, 1.7 ms/frame) = 12-26 % of the timed regions.
+2. Timer overhead (corrected formula, measured scope pairs only; the first printout counted the 1-in-8 leaves 8x): one empty scope pair costs 529 / 556 cycles wall (253 visible inside the regions, the rest is bookkeeping that is in no region) at a 1400 cycles/us TSC. Measured pairs per frame: 4598 (b30) and 5167 (battle1). Wall overhead 1.74 / 2.06 ms per frame = 11.2 % / 16.5 % of the culler + GEAA time (3.9 % / 1.7 % of the frame); what the regions themselves contain of it is about 0.83 / 0.93 ms per frame (5 - 8 %).
 3. Sampling vs timers: culler + GEAA timers 344 ms/s vs samples 177 ms/s on b30 (x1.95) and 103 vs 60 on battle1 (x1.72): the 15 % rule is NOT met. The gap is the ledger and the scope bookkeeping that sit inside the regions, not an error in either clock.
 Event self test (console, per pair): DCU_LINES_IN counts 16440 lines for 16384 line reads (exact); L2_LINES_IN counts only 3153 - 3721 of the same 16384 (a sequential sweep fills about one L2 line in 4.4 per 32 B line read), so the L2 columns understate streams; FLOPS 1000, EMON_KNI 1000, MMX_INSTR_RET 2000 for 1000 rounds (exact); BR_INST_RETIRED 500 (the loop is unrolled 2x); MISALIGN_MEM_REF 0 for a load that crosses an 8 B boundary inside a line (the workload was changed to cross a 32 B line; not re-run).
 
@@ -67,7 +67,7 @@ Verdicts in plain words (b30, the CPU-bound scene, 45 ms frame, culler regions 1
 - Branch: occ_obj (21 mispredicts per 1k instructions, ~28 % of its cycles).
 - SIMD: raster() has 33 % FP + SSE and 5 % MMX instructions (the MMX span4 loop is 12 % on battle1); the tri_exact setup is 58 % FP; tri_hidden0 and the tri_exact row loop are scalar float (13 - 16 %): the edge equations and row solve are one scalar op per edge, the packed form (3 edges in one xmm, SSE1) is untried.
 
-**b30_battle**: 1383 frames over 62 s; culler regions 10.78 ms/frame in this table (of 15.46 ms/frame culler + GEAA; the frame is 45 ms).
+**b30_battle** (telem build, ledger included): 1383 frames over 62 s; culler regions 10.78 ms/frame in this table (of 15.46 ms/frame culler + GEAA; the frame is 45 ms).
 
 | region | file:line | ms/frame | share | CPI | L1D miss /1k | L2 /1k | bus wait % | br miss /1k | FP+SSE % of instr | MMX % | verdict |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
@@ -93,7 +93,7 @@ Verdicts in plain words (b30, the CPU-bound scene, 45 ms frame, culler regions 1
 
 Rows shown cover 10.73 of 10.78 ms/frame (100 %) of the culler regions.
 
-**battle1**: 505 frames over 61 s; culler regions 6.21 ms/frame in this table (of 12.45 ms/frame culler + GEAA; the frame is 121 ms).
+**battle1** (telem build, ledger included): 505 frames over 61 s; culler regions 6.21 ms/frame in this table (of 12.45 ms/frame culler + GEAA; the frame is 121 ms).
 
 | region | file:line | ms/frame | share | CPI | L1D miss /1k | L2 /1k | bus wait % | br miss /1k | FP+SSE % of instr | MMX % | verdict |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
