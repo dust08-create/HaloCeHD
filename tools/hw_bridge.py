@@ -29,7 +29,7 @@ ID = re.compile(r'[A-Za-z0-9_-]{1,100}')
 MAX_BODY = 65536
 JOB_MARGIN_S = 60.0         # #71 S6: HW_JOB_SOFT = the hard end minus this (at most a quarter of the cap): hw.py deadlines stop there; only scripts that lift hw.DEADLINE for a restore use the rest
 GROUP = dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == 'nt' else dict(start_new_session=True)   # a job is a tree kill_tree ends
-CLEAN_S = 430.0             # D-proc-97 (#145) / #225: the most the bridge's own lease release of an ended job may take. D-proc-102: the release is a cold reboot (+ one black-screen retry); hw.release_room() = 407 s at TS 1 must fit in CLEAN_S - 10 (the soft end), or relaunch() refuses the reboot (it needs 125 s); a host test checks it
+CLEAN_S = 470.0             # D-proc-97 (#145) / #225 / #253: the most the bridge's own lease release of an ended job may take. D-proc-102: the release is a cold reboot (+ one black-screen retry, each with its #253 drawn re-read); hw.release_room() = 447 s at TS 1 must fit in CLEAN_S - 10 (the soft end), or relaunch() refuses the reboot (it needs 125 s); a host test checks it
 KILL_WAIT_S = 30.0          # a killed job that has not exited by then is reported and left; the queue goes on
 HOLD_MAX_S = 600.0          # the hold after a budget kill / an unclean start: past this, each next job is refused naming the queue
 REF = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,99}')    # #111: a job's "ref" = the name of a branch on origin
@@ -214,6 +214,8 @@ class Bridge:
         args = data.get('args', [])
         if not isinstance(args, list) or not all(isinstance(a, str) and '\x00' not in a for a in args):
             raise ValueError('args must be an array of strings')
+        if '' in args:                                   # #253: an empty string is dropped or defaulted on its way through PowerShell / wsl (an empty flavour became telem)
+            raise ValueError('args: an empty-string argument (position %d); say what you mean, or leave it out' % args.index(''))
         # Ownership and mailbox paths are supplied by the bridge, never by argv.
         forbidden = ('--owner', '--agent-dir', '--lease')
         if data.get('script') != 'tools/hw.py':
@@ -323,6 +325,8 @@ class Bridge:
                     self.log(front='file', job=job, accepted=False, error='duplicate id')
                     continue
                 os.replace(path, claimed)
+                try: shutil.copyfile(claimed, self.jobs / (job + '.request.json'))   # #253: the request beside its log (jobs/old/ is cleaned; this name fails ID, so scan never takes it for a job)
+                except OSError as e: self.log(front='file', job=job, request_copy_failed=str(e))
                 status = self.queued(job, None)
                 try:
                     data = read(claimed)
@@ -413,7 +417,10 @@ class Bridge:
             if wt is not None:
                 self.drop_worktree(wt)
             status['finished'] = now()
-            hw.log('job', 'end', {'job': job, 'ticket': budget['ticket']}, {'rc': status.get('rc')}, seconds=round(max(0.0, time.monotonic() - t0), 1))
+            secs = round(max(0.0, time.monotonic() - t0), 1)
+            hw.log('job', 'end', {'job': job, 'ticket': budget['ticket']}, {'rc': status.get('rc')}, seconds=secs)
+            try: status['budget'] = dict(budget, used_before_s=budget['used_s'], job_s=secs, used_s=round(hw.budget_used(budget['ticket']), 1))   # #253: charged at finish (the start figure said 0.0 for a first job)
+            except Exception as e: status['budget'] = dict(budget, job_s=secs, used_error=str(e)[:100])
             with self.lock:
                 write(self.status_path(job), status)
 

@@ -14,7 +14,9 @@ telem    t    --telem                 <TAG>      (the HW build)
 study    s    --telem --study         <TAG>s
 ptagent  pta  --playtest --agent      <TAG>pta   (agent-only, never shipped; build.py requires "pta" in the tag)
 
-Refuses a dirty tree (like build.py) before building anything. A builds/<tag>.xbe of the same commit + flavour is reused;
+--scratch (#253, mutation tests): builds the DIRTY tree with build.py --dirty, never reuses and overwrites builds/<tag>.*; the manifest says dirty, which
+hw.ensure_build refuses (unless allow_dirty=True, which no job passes), so a scratch build does not reach the console through it. An empty-string argument is refused (a dropped / empty flavour used to become telem).
+Refuses a dirty tree (like build.py, without --scratch) before building anything. A builds/<tag>.xbe of the same commit + flavour is reused;
 one of another commit is refused unless --force. The --base ref (default main) is built once per sha into
 builds/.main_<sha12>/ (a temporary detached worktree, its own build.py defaults) and reused while that sha is unchanged;
 a base flavour that does not build with its own default cave is retried with this tree's default (noted in the table).
@@ -69,8 +71,9 @@ def run_build(root, tag, flags, out=None, force=False, extra=()):
     return (parse(out_txt) if r.returncode == 0 else None), out_txt
 
 
-def branch_flavour(key, name, flags, tag, head, force, opt=None):
+def branch_flavour(key, name, flags, tag, head, force, opt=None, scratch=False):
     js_path = os.path.join(ROOT, 'builds', tag + '.json')
+    if scratch: force = True                                        # a mutation build is never reused (the tree under it changed) and may overwrite its tag
     if os.path.exists(os.path.join(ROOT, 'builds', tag + '.xbe')) and os.path.exists(js_path) and not force:
         with open(js_path) as stream: js = json.load(stream)
         if (js.get('commit') == head and not js.get('dirty') and js.get('flags', {}).get('flavour') == name
@@ -78,7 +81,7 @@ def branch_flavour(key, name, flags, tag, head, force, opt=None):
                 and bool(js.get('flags', {}).get('owner_test')) == ('--owner-test' in flags)):
             return from_manifest(js, flags), 'reused'
         return None, 'builds/%s.xbe has different commit / flavour / optimization (new TAG or --force)' % tag
-    nums, out = run_build(ROOT, tag, flags, force=force, extra=['--opt', opt] if opt else ())
+    nums, out = run_build(ROOT, tag, flags, force=force, extra=(['--opt', opt] if opt else []) + (['--dirty'] if scratch else []))
     return nums, ('' if nums else last_err(out))
 
 
@@ -125,7 +128,11 @@ def base_numbers(ref, sha, want, jobs, tag):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('tag'); ap.add_argument('--flavours', default=None, help='default r,p,t,s,pta (--owner-test: p,t)')
+    empty = [i for i, x in enumerate(sys.argv[1:], 1) if not x.strip()]
+    if empty: ap.error('argument %d is an empty string: PowerShell / wsl drop or default it (an empty flavour used to become telem); name it or leave it out' % empty[0])
+    ap.add_argument('tag');
+    ap.add_argument('--scratch', action='store_true', help='mutation tests: build the DIRTY tree (build.py --dirty), always rebuild and overwrite builds/<tag>.* (no reuse); the manifest says dirty, which hw.ensure_build refuses to deploy')
+    ap.add_argument('--flavours', default=None, help='default r,p,t,s,pta (--owner-test: p,t)')
     ap.add_argument('--owner-test', action='store_true', help='OWNER A/B builds (build.py --owner-test): dev flavours only, TAG ends in "o"')
     ap.add_argument('--opt', choices=build.OPT_LEVELS, help='C optimization; appends level after each flavour suffix')
     ap.add_argument('--force', action='store_true', help='rebuild / overwrite existing builds/<tag>.* of this TAG')
@@ -139,7 +146,7 @@ def main():
         # Accept an already suffixed TAG, but put the flavour before that suffix.
         tag_root = a.tag[:-len('-' + opt.lower())] if tagged_opt and a.tag.endswith('-' + opt.lower()) else a.tag
     except ValueError as e: ap.error(str(e))
-    keys = (a.flavours or ('p,t' if a.owner_test else 'r,p,t,s,pta')).split(',')
+    keys = (a.flavours if a.flavours is not None else ('p,t' if a.owner_test else 'r,p,t,s,pta')).split(',')
     bad = [k for k in keys if k not in [f[0] for f in FLAVOURS]]
     if bad: ap.error('unknown flavours %s (use r,p,t,s,pta)' % ','.join(bad))
     if a.owner_test and 'r' in keys: ap.error('--owner-test: release is never built with the owner switches')
@@ -148,7 +155,8 @@ def main():
     want = [f for f in FLAVOURS if f[0] in keys]
     status = git('status', '--porcelain')
     if status is None: sys.exit('build_all: not a git tree')
-    if status: sys.exit('refusing to build: working tree is dirty:\n' + status + '\ncommit first (build.py --dirty for local experiments)')
+    if status and not a.scratch: sys.exit('refusing to build: working tree is dirty:\n' + status + '\ncommit first, or --scratch for a throw-away mutation build (never deployed)')
+    if a.scratch and status: print('build_all --scratch: building the DIRTY tree (builds/*.json say dirty; hw.ensure_build refuses to deploy them):\n' + status, file=sys.stderr)
     head = git('rev-parse', 'HEAD'); sha = git('rev-parse', a.base + '^{commit}')
     if not sha: sys.exit('build_all: unknown --base %s' % a.base)
     os.makedirs(os.path.join(ROOT, 'builds'), exist_ok=True)
@@ -158,7 +166,7 @@ def main():
         for f in want:
             tag = build.info('--tag', tag_root + f[3], *(['--opt', tagged_opt] if tagged_opt else []))['tag']
             flags = f[2] + (['--owner-test'] if a.owner_test else [])
-            futs.append((f, tag, ex.submit(branch_flavour, f[0], f[1], flags, tag, head, a.force, tagged_opt)))
+            futs.append((f, tag, ex.submit(branch_flavour, f[0], f[1], flags, tag, head, a.force, tagged_opt, a.scratch)))
         res = [(f, tag, *fu.result()) for f, tag, fu in futs]
     base, cdir = base_numbers(a.base, sha, want, max(1, a.j), table_tag)
 

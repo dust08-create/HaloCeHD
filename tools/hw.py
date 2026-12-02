@@ -677,7 +677,7 @@ def _loud(hand):
 def _defer_release(cur):
     """#225 round 5: a release whose cold reboot (+ the #157 retry: release_room()) does not fit before this call's deadline is DEFERRED, not run: relaunch() refuses
     a reboot it has no room for, so the lease would be freed with the console never rebooted (D-proc-102). Only inside a bridge job that holds the lease itself:
-    the bridge runs `release_job` for it when the job ends (its own 430 s window, CLEAN_S), which reboots. Covers the job runner's release near HW_JOB_SOFT and every
+    the bridge runs `release_job` for it when the job ends (its own 470 s window, CLEAN_S), which reboots. Covers the job runner's release near HW_JOB_SOFT and every
     interactive call under the 160 s cap (console commands only run inside bridge jobs, D-proc-88). Never in release_job / release_stale (they must finish the job)."""
     jid, _tk = job_identity()
     return bool(jid and DEADLINE and cur.get('job') == jid and time.time() + release_room() > DEADLINE)
@@ -1604,6 +1604,48 @@ def _wait_drawn(secs=DRAWN_WAIT_S):
         if _is_drawn(d) or not w.open(): return dict(d, drawn=_is_drawn(d), reads=n)
 
 
+DRAWN_RECHECK_NAP_S = 3.0       # #253: the console s the drawn re-read waits after a low reading (the attract video / a fade is a transition, not a black menu)
+DRAWN_RECHECK_S = 20.0          # #253: console s one re-read may take: the nap, one view (~2.4 s) and one screenshot + fetch (~12 s) with slack; release_room counts it per reboot
+PICTURE_LIT_LEVEL, PICTURE_MIN_LIT = 12, 0.02   # #253: a screenshot pixel is lit at max(r, g, b) >= 12; a picture is >= 2 % lit pixels (a black screen is 0 everywhere)
+
+
+def picture_fraction(path):
+    """#253: the share of lit pixels (max channel >= PICTURE_LIT_LEVEL) in the screenshot at `path` (PNG or BMP, ~4000 samples). ValueError / OSError: unreadable."""
+    import pngio
+    w, h, rgb = pngio.read_rgb(path)
+    step = max(1, (w * h) // 4000); n = k = 0
+    for p in range(0, w * h, step):
+        o = p * 3; n += 1; k += max(rgb[o], rgb[o + 1], rgb[o + 2]) >= PICTURE_LIT_LEVEL
+    return k / float(n or 1)
+
+
+def screen_picture_view():
+    """#253: is anything on the screen? A screenshot (about 12 s) and picture_fraction. {'picture': True / False, 'lit': share, 'shot': local png}; 'picture': None and
+    a note when no readable picture came back (cannot tell). The GPU-busy estimate alone cannot tell a black menu from the attract video or a fade."""
+    try:
+        r = screenshot(False)
+        loc = (get(r['file'], overwrite=True) or {}).get('local') if r.get('file') else None
+    except HwError as e: return {'picture': None, 'note': 'screenshot failed: %s' % str(e)[:120]}
+    if not loc: return {'picture': None, 'note': 'no screenshot came back'}
+    try: f = picture_fraction(loc)
+    except (OSError, ValueError, IndexError, ImportError) as e: return {'picture': None, 'shot': loc, 'note': 'unreadable screenshot: %s' % str(e)[:100]}
+    return {'picture': f >= PICTURE_MIN_LIT, 'lit': round(f, 3), 'shot': loc}
+
+
+def _recheck_drawn(d):
+    """#253 (the owner 12-01: the menu was fine, the 11.5 % reading was the attract video): a low GPU estimate is not "black" by itself. After DRAWN_RECHECK_NAP_S
+    read it once more, then take a screenshot: lit pixels = drawn (the reading was a transition). Only a black screenshot keeps drawn False (the caller may
+    relaunch); no readable screenshot = drawn None (cannot tell: no relaunch, no CLEAN_FAILED on that reading alone). The first reading stays in 'first_est_pct'."""
+    nap(DRAWN_RECHECK_NAP_S); d2 = _drawn_view()
+    if d2 is None: return d
+    out = dict(d2, reads=d.get('reads', 1) + 1, first_est_pct=d.get('est_pct'))
+    if _is_drawn(d2): return dict(out, drawn=True, recheck='gpu')
+    pv = screen_picture_view(); out['picture'] = pv
+    if pv['picture'] is True: return dict(out, drawn=True, recheck='screenshot')
+    if pv['picture'] is None: return dict(out, drawn=None, recheck='unreadable', note='GPU EST low and no readable screenshot: cannot tell, not relaunched on that reading alone')
+    return dict(out, drawn=False)
+
+
 WIDGET_RULE_MIN = 0.5      # #225: share of the menu footer rule row (blue line above the =BACK / =SELECT bar, y 600..625 at 1280x720, x 170..1110) that must be blue
 WIDGET_RULE_X = (170, 1110)
 
@@ -1687,11 +1729,13 @@ def _vpad_handback():
         c = _cold_reboot(out, 'relaunch', 'the release reboot')
         if 'RELAUNCH_FAILED' in out or not _is_clean(c): out['LEAVE_GAME_FAILED'] = 'the console is not on the clean menu after the release reboot: %s' % c
         d = _wait_drawn() if _is_clean(c) else None
+        if d is not None and d['drawn'] is False: d = _recheck_drawn(d)          # #253: a low GPU estimate is re-read and screenshotted before it counts as black
         if d is not None and d['drawn'] is False:
             # #157: the globals say menu but nothing is drawn (the owner's black screen). One more relaunch of dev.xbe to the title, then the check again.
             out['black_screen'] = d
             c = _cold_reboot(out, 'relaunch_drawn', 'the black-screen relaunch')
             d = _wait_drawn() if _is_clean(c) else dict(d, note='not clean after the relaunch')
+            if d['drawn'] is False and _is_clean(c): d = _recheck_drawn(d)
         if d is not None: out['drawn'] = d
         if busy:
             try: out['off'] = vpad_off()                      # always, whatever happened above
@@ -1894,7 +1938,7 @@ def menu_plan(want, dv, start_diff=MENU_DIFF_START):
 
 MENU_PRESS_K = 0.7           # one virtual press costs ~0.7 x MAILBOX_S real s (3.5 s in production; OPERATIONS task 044: ~3 s)
 MENU_LOAD_S = 75.0           # #225: the wait for the level after the last press (_wait_game(_end(75))); it was 30 here, so 216-h10 (--budget 200) passed the up-front check and ran dry after START was sent
-MENU_GATE_S = 14.0          # #225: the widget gate after START: one screenshot + fetch (~12 s on HW); a failed first look adds a second one before the abort
+MENU_GATE_S = 47.0          # #225 / #253: the widget gate after START: up to three looks (screenshot + fetch ~12 s each on HW, 14 with slack), the retry nap and the second START's nap
 TO_MENU_S = 30.0            # console s of to_menu after its presses (~10 s on HW) + slack
 
 
@@ -1912,13 +1956,18 @@ def release_room():
     (snap, pads, clean view, the split reset), RELEASE_REBOOTS x (relaunch + the 15 s clean-view wait + the drawn check and its views), the tail (vpad off,
     clean view, pads). The bridge's CLEAN_S minus its 10 s soft margin must cover it, or the second relaunch is refused (B2, round 3 of #225)."""
     pk = cmd_s(2)                                                       # one peek / poke
-    return 5 * pk + RELEASE_REBOOTS * (relaunch_s() + 15 * TS + (DRAWN_WAIT_S + 3) * TS + 2 * pk) + 6 * pk
+    return 5 * pk + RELEASE_REBOOTS * (relaunch_s() + 15 * TS + (DRAWN_WAIT_S + 3) * TS + DRAWN_RECHECK_S * TS + 2 * pk) + 6 * pk
 
 
 def to_game_step_s(timeout, via):
     """real s of the job-mode step deadline of to_game: the call's own bound (timeout console s + 20 mailbox round trips); via menu also the MENU_RELAUNCHES
     relaunches menu_room counts (#225 B3), else the step's own _room refuses the step it just sized (c40 at TS 1: 594 s needed, 400 without the allowance, 775 with)"""
-    return timeout * TS + 20 * MAILBOX_S + (MENU_RELAUNCHES * relaunch_s() if via == 'menu' else 0)
+    return timeout * TS + 20 * MAILBOX_S + (MENU_RELAUNCHES * relaunch_s() + menu_gate_allow() if via == 'menu' else 0)
+
+
+def menu_gate_allow():
+    """#253: what the widget gate's second START and third look add to a menu pass (menu_room counts them; the step deadline must cover them at any scale)"""
+    return MENU_PRESS_K * MAILBOX_S + (MENU_GATE_S - 14.0) * TS
 
 
 def menu_room(plan, leave=False):
@@ -1927,7 +1976,7 @@ def menu_room(plan, leave=False):
     trap163 ran out of budget half-way through the presses and the outcome was unknown). The pass can end with up to MENU_RELAUNCHES = 3 relaunches
     (each relaunch_s(): its command + RELAUNCH_S): _unsplit_menu's, then the release's cold reboot and its #157 black-screen retry (D-proc-102). All
     three are counted so a budget that cannot also pay for the worst case is refused before the first press."""
-    k = len(plan) + (3 if leave else 0)
+    k = len(plan) + 1 + (3 if leave else 0)                               # (+ 1: the gate's second START, #253)
     return k * MENU_PRESS_K * MAILBOX_S + 4 * MAILBOX_S + MENU_RELAUNCHES * relaunch_s() + (sum(t for _, t in plan) + MENU_LOAD_S + MENU_GATE_S + (TO_MENU_S + MENU_NAP['START'] + MENU_NAP['UP'] + MENU_NAP['A'] if leave else 0)) * TS
 
 
@@ -1990,15 +2039,19 @@ MENU_GATE_RETRY_S = 3.0
 
 def _menu_widget_gate(notes):
     """#225: after the first menu press (START) the menu widget must be on screen (menu_widget_view). Not there: one more look after MENU_GATE_RETRY_S
-    (it may be animating in), then HwError with the screenshot: the plan's other presses would go nowhere (216-h7..h9: 3 x 2.5 min of them, on a
+    (it may be animating in), #253: then START ONCE MORE (harmless on the main menu; the first one can be eaten by the attract video's transition,
+    249-p2 / p3 / p5) and a third look, then HwError with the screenshot: the plan's other presses would go nowhere (216-h7..h9: 3 x 2.5 min of them, on a
     bare menu background). A view that cannot tell (None) lets the plan go on."""
     wv = menu_widget_view()
     if wv['widget'] is False:
         nap(MENU_GATE_RETRY_S); wv = menu_widget_view()
+    if wv['widget'] is False:
+        notes.append('menu widget not up after START (%s): START once more' % wv)
+        press('START', 6, 6); nap(MENU_NAP['START']); wv = menu_widget_view()
     notes.append('menu widget after START: %s' % wv)
     if wv['widget'] is False:
         raise HwError('to_game via menu: no menu widget on screen after START (rule share %s, screenshot %s): the menu is a bare background or the attract video; '
-                      'cold reboot the console (relaunch) first. %s' % (wv.get('rule'), wv.get('shot'), notes))
+                      'START was pressed twice; cold reboot the console (relaunch) first, or use via=pc for a load-only measure. %s' % (wv.get('rule'), wv.get('shot'), notes))
 
 
 def _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done):
@@ -2183,7 +2236,7 @@ def deploy_fault(tag, fault='tail'):
     return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
 
 
-def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=None):
+def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=None, allow_dirty=False):
     """deploy_net builds/<tag>.xbe only if the console reports another build. The one resumable command: a deploy
     already queued / running is attached to (never a second one); a recent failed deploy of tag needs retry=True.
     After a deploy the console sits on the title (to_game handles it). require_deployed also promotes a
@@ -2222,8 +2275,11 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
                if not os.path.isfile(os.path.join(data_dir(), 'builds', tag + ext))]
     if missing: raise HwError('ensure_build: required build files not found: %s; copy the .xbe and ALL sidecars before deploying' % ', '.join(missing))
     try:
-        with open(os.path.join(data_dir(), 'builds', tag + '.json')) as f: fl = json.load(f).get('flags', {})
-    except (OSError, ValueError): fl = None
+        with open(os.path.join(data_dir(), 'builds', tag + '.json')) as f: meta = json.load(f)
+        fl = meta.get('flags', {})
+    except (OSError, ValueError): meta, fl = {}, None
+    if meta.get('dirty') and not allow_dirty:             # #253: a build of a dirty tree (build.py --dirty, build_all --scratch) is a throw-away: never to the console
+        raise HwError('ensure_build: builds/%s.json says the tree was dirty (build.py --dirty / build_all --scratch): a scratch build is never deployed' % tag)
     if fl is not None and not (fl.get('telem') or fl.get('agent')):    # 11-14: b85b was built as release -> no net agent -> looked like a hard lock
         raise HwError('builds/%s is a %s build: no network agent (needs --telem or --playtest --agent); not deploying' % (tag, fl.get('flavour')))
     try:
@@ -2506,12 +2562,25 @@ def _ls(path='', missing_ok=False):
     return [e for e in r.get('entries') or [] if len(e) == 3]
 
 
-def ls(path=''):
-    """listing of D:\\<path> (or an absolute NT path): [name, size, f|d]; the console sends <= ~1000 B of names"""
-    need(); p = _cname(path) if path else ''; ents = _ls(p)
-    out = {'path': 'D:\\' + p if not p.startswith('\\') else p, 'entries': ents,
-           'maybe_truncated': sum(len(e[0]) + len(e[1]) + 4 for e in ents) > 900}
-    log('hw', 'ls', {'path': path}, out); return out
+LS_TRUNC_B = 900            # the console's dir reply holds <= ~1000 B (src/dev/telem.c tl_dir: no offset, no paging); a listing this big is cut
+
+
+def ls_digest(ents):
+    """#253: (count, sha1) of a listing: the sorted `name TAB size TAB f|d` lines. Two listings of one folder compare by this, whatever order the console sent"""
+    return len(ents), hashlib.sha1('\n'.join(sorted('\t'.join(map(str, e)) for e in ents)).encode('latin-1', 'replace')).hexdigest()
+
+
+def ls(path='', strict=False):
+    """listing of D:\\<path> (or an absolute NT path): [name, size, f|d]; the console sends <= ~1000 B of names and has no paging (#253), so a big folder
+    comes back cut: 'maybe_truncated' / 'complete' say so, 'count' + 'sha1' (ls_digest) are the per-folder count-and-hash to compare two folders, and
+    strict=true refuses a listing that may be cut instead of returning part of it (a directory diff of a cut listing misses files)."""
+    need(); p = _cname(path) if path else ''; ents = _ls(p); cnt, sha = ls_digest(ents)
+    trunc = sum(len(e[0]) + len(e[1]) + 4 for e in ents) > LS_TRUNC_B
+    out = {'path': 'D:\\' + p if not p.startswith('\\') else p, 'entries': ents, 'count': cnt, 'sha1': sha, 'maybe_truncated': trunc, 'complete': not trunc}
+    log('hw', 'ls', {'path': path}, out)
+    if strict and trunc:
+        raise HwError('ls %s: the listing may be cut (%d entries, >%d B of names; the console has no paging): list its subfolders, or probe the names you expect with `get`' % (out['path'], cnt, LS_TRUNC_B))
+    return out
 
 
 def _local(rel):
@@ -4544,7 +4613,7 @@ class Sim:
             if s.screen == 'game': s.spawn()
             else: s.unspawn()
         if s.screen not in ('hung', 'dead') and n - s.pong_t >= 2: s.pong, s.pong_t = s.pong_now(), n
-        s.w(s.GP, struct.pack('<II', 8000 if s.black else 27000, int(s.presents / 2) & 0xFFFFFFFF))   # #157: busy 8 ms black (25 % of the 33.3 ms period) / 27 ms drawn (82 %); gov_gi_seq +30 / s
+        s.w(s.GP, struct.pack('<II', 8000 if s.black or getattr(s, 'gpu_low', False) else 27000, int(s.presents / 2) & 0xFFFFFFFF))   # #157: busy 8 ms black (25 % of the 33.3 ms period) / 27 ms drawn (82 %); gov_gi_seq +30 / s
 
     # -- the player (the retail RE notes 2d layout) --
     def w(s, a, b):
@@ -4652,6 +4721,9 @@ class Sim:
                 s.screen = 'menu'; s.widget = True
                 if s.req_map: s.load(s.req_map); s.req_map = None
             elif s.screen == 'game': s.menu = not s.menu; s.pm_sel = 0
+            elif s.screen == 'menu' and not s.widget and getattr(s, 'start_eat', None) is not None:      # tests (#253): the first start_eat STARTs are eaten by a transition, the next draws the widget
+                if s.start_eat > 0: s.start_eat -= 1
+                else: s.widget = True
         elif s.screen == 'menu' and s.widget:                                      # task 044: main -> profile -> carousel -> difficulty (a bare menu background hears nothing, #225)
             st = s.mstate or 'main'
             if A:
@@ -4798,6 +4870,7 @@ class Sim:
         """a real 320x180 24-bit BMP (the 1280x720 screen at a quarter): dark, plus the blue footer rule (y 150..157, x 42..277) while the menu widget is drawn (#225)"""
         w, h = 320, 180; rows = []
         for y in range(h - 1, -1, -1):                                              # bottom-up
+            if s.black: rows.append(bytes(3 * w)); continue                         # #253: the black screen (tests) is black in the picture too
             blue = s.widget and s.screen == 'menu' and 150 <= y < 158
             rows.append(bytes((20, 12, 10)) * 42 + bytes((200, 120, 30)) * 236 + bytes((20, 12, 10)) * 42 if blue else bytes((20, 12, 10)) * w)
         px = b''.join(rows)
@@ -4821,7 +4894,8 @@ class Sim:
 
     def c_dir(s, c):
         s.alive(); p = str(c.get('path', '')).lower().strip('\\'); out = {}
-        for k, v in s.files.items():
+        for k, v in s.files.items():                   # (the console's tl_dir stops at ~1000 B of reply: the same cut here)
+            if sum(len(e[0]) + len(e[1]) + 4 for e in out.values()) >= 1000: break
             if '\\' in k and k.rsplit('\\', 1)[0] == p: out[k.rsplit('\\', 1)[1]] = [k.rsplit('\\', 1)[1], str(len(v)), 'f']
             elif '\\' not in k and not p: out[k] = [k, str(len(v)), 'f']
             elif not p: d = k.split('\\')[0]; out[d] = [d, '0', 'd']
@@ -4903,7 +4977,7 @@ def sim_from(assume):
 R = object()                                       # a required argument
 SUBS = {                                           # subcommand -> [(argument, default)] (positional order = k=v names)
     'state': [], 'inflight': [], 'assumptions': [], 'pause': [], 'resume': [], 'screenshot': [('fetch', 'false')], 'health': [],
-    'recover': [], 'player': [], 'core-save': [], 'core-load': [('expect', None), ('tol', '0.01')], 'ls': [('path', '')],
+    'recover': [], 'player': [], 'core-save': [], 'core-load': [('expect', None), ('tol', '0.01')], 'ls': [('path', ''), ('strict', 'false')],
     'scene-ls': [], 'scene-put': [('name', R), ('local', None), ('overwrite', 'false')], 'scene-save': [('name', R), ('overwrite', 'false'), ('from_slot', 'false')],
     'scene-load': [('name', R), ('expect', None), ('tol', '0.01'), ('deathless', 'true')], 'scene-get': [('name', R), ('local', None), ('overwrite', 'false')],
     'scene-prepare': [('name', R), ('expect', None), ('tol', '0.01'), ('via', 'auto'), ('deathless', 'true')], 'deathless': [('on', 'true')],
@@ -4955,6 +5029,8 @@ def parse(argv):
     spec = SUBS[sub]; names = [n for n, _ in spec]; args = {}; pos = []
     for w in rest[1:]:
         k, eq, v = w.partition('=')
+        if w == '' or (eq and v == ''):                # #253: PowerShell / wsl drop or pass an empty string without a word, and a default (a telem build) then stands in for it
+            raise HwError('%s: an empty argument %s: say what you mean (omit it for the default)' % (sub, repr(w)))
         if eq and re.fullmatch(r'[a-z_]+', k):
             if k not in names: raise HwError('%s: unknown argument %s= (have %s)' % (sub, k, ', '.join(names) or 'none'))
             args[k] = v
@@ -5030,7 +5106,7 @@ def run(sub, a, flags):
     if sub == 'player': return player()
     if sub == 'core-save': return core_save()
     if sub == 'core-load': return core_load(a['expect'], float(a['tol']))
-    if sub == 'ls': return ls(a['path'])
+    if sub == 'ls': return ls(a['path'], _b(a['strict']))
     if sub == 'get': return get(a['name'], a['local'], _b(a['overwrite']))
     if sub == 'put': return put(a['local'], a['name'], _b(a['overwrite']))
     if sub == 'scene-ls': return scene_ls()

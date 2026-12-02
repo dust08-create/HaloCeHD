@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """hw_cmds_job.py CMD... - run hw.py commands as a hw-bridge job under the pm lease (the bridge refuses token args).
 Commands are separated by ';;' (e.g. ensure_build tag=X ;; poke addr=sym hex=01 ;; sleep 20 ;; health).
---crash-hunt adds --require-deployed to every ensure_build. 'sleep N' waits N s. The lease is kept (ttl 1800) unless the last command is 'release'. Stops at the first failing command.
+--crash-hunt adds --require-deployed to every ensure_build. 'sleep N' waits N s. The lease is released at the end, and kept (ttl 1800) only when the last command is 'keep'; a trailing 'release' is not a command (hw.py: unknown subcommand, #253). Stops at the first failing command.
 Task 164: every hw.py runs in job mode (HW_JOB=1): long steps (to_game via the menus, scene-load) carry their own deadline, so
 scene-load works after other commands; --budget may go up to 900. 'scene-load NAME' runs scene-prepare (map via=auto + deathless)."""
 import os, subprocess, sys, time

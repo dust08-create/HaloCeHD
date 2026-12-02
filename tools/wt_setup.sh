@@ -7,6 +7,7 @@
 set -euo pipefail
 [ $# -ge 2 ] || { sed -n 2,6p "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 BR=$1; DIR=$2; FROM=main
+[ -n "$BR" ] && [ -n "$DIR" ] || { echo "wt_setup: an empty BRANCH or DIR (PowerShell / wsl drop empty strings); name them" >&2; exit 2; }
 [ "${3:-}" = --from ] && FROM=${4:?--from needs a ref}
 REPO=$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel)
 STOCK=ed3a8e962351ad6c4b3b620768fb6a0bda658963390252439ea036d5ede3a3ac   # tools/build.py STOCK_SHA

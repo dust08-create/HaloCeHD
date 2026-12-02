@@ -166,6 +166,24 @@ class BridgeBudget(unittest.TestCase):
         s = self.run_job('071-c', 0)
         self.assertEqual(s['budget'], 'refused'); self.assertIn('#71 used 30.0 of 30', s['error'])
 
+    def test_status_is_charged_at_finish_and_the_request_stays_beside_the_log(self):
+        """#253: the status's used_s was the figure BEFORE the job (0.0 for a first one). At finish it is the ticket's total, the start figure is kept, and the
+        request json is copied to jobs/<job>.request.json (jobs/old is cleaned) without scan taking the copy for a new job"""
+        s = self.run_job('071-a', 0.6); b = s['budget']
+        self.assertEqual(b['used_before_s'], 0.0); self.assertGreaterEqual(b['job_s'], 0.5); self.assertEqual(b['used_s'], round(hw.budget_used(71), 1))
+        self.assertGreaterEqual(b['used_s'], 0.5)
+        req = self.ag / 'jobs' / '071-a.request.json'
+        self.assertEqual(hw_bridge.read(req), {'owner': 'pm', 'script': NAP, 'args': ['0.6']})
+        self.b.scan(); self.assertFalse((self.ag / 'jobs' / '071-a.request.status.json').exists())
+        s2 = self.run_job('071-b', 0.1); self.assertGreaterEqual(s2['budget']['used_s'], s2['budget']['used_before_s'] + 0.1)
+        self.assertGreaterEqual(s2['budget']['used_before_s'], 0.5)                       # the second job starts from what the first one was charged
+
+    def test_empty_string_argument_is_refused(self):
+        """#253: an empty argument is refused with the position, the script never runs"""
+        s = self.submit('071-e', NAP, ['', '1'])
+        self.assertEqual(s['state'], 'failed'); self.assertIn('empty-string argument (position 0)', s['error'])
+        self.assertFalse((self.ag / 'jobs' / '071-e.log').exists())
+
     def submit(self, job, script, args):
         hw_bridge.write(self.ag / 'jobs' / (job + '.json'), {'owner': 'pm', 'script': script, 'args': args})
         self.b.scan(); self.b.run_one()
@@ -351,7 +369,7 @@ class BridgeCleanLeaseBudget(unittest.TestCase):
             soft = hw_bridge.CLEAN_S - 10.0                                                            # HW_JOB_SOFT of the bridge's release_job
             self.assertGreaterEqual(soft, hw.release_room())
             pk = hw.cmd_s(2); first = 5 * pk                                                           # where reboot 1 starts: after the preamble peeks
-            per = hw.relaunch_s() + 15 + (hw.DRAWN_WAIT_S + 3) + 2 * pk                                # one whole reboot at its worst
+            per = hw.relaunch_s() + 15 + (hw.DRAWN_WAIT_S + 3) + hw.DRAWN_RECHECK_S + 2 * pk                               # one whole reboot at its worst
             for i in range(hw.RELEASE_REBOOTS):                                                        # the real _room check relaunch() makes, at the worst start of each
                 with mock.patch.object(hw, 'DEADLINE', time.time() + soft - (first + i * per)):
                     hw._room(hw.cmd_s(30) + hw.RELAUNCH_S * hw.TS, 'relaunch (reboot %d of the release)' % (i + 1))
@@ -365,7 +383,7 @@ class BridgeCleanLeaseBudget(unittest.TestCase):
             pl = hw.menu_plan('c40', 0); step = hw.to_game_step_s(300, 'menu')
             self.assertGreaterEqual(step, hw.menu_room(pl)); self.assertGreaterEqual(step, hw.menu_room(pl, True))
             self.assertGreater(hw.menu_room(pl, True), 600)
-            self.assertEqual(step - 300 - 20 * 5.0, hw.MENU_RELAUNCHES * hw.relaunch_s())              # (the allowance)
+            self.assertEqual(step - 300 - 20 * 5.0, hw.MENU_RELAUNCHES * hw.relaunch_s() + hw.menu_gate_allow())              # (the allowance)
             self.assertLess(300 + 20 * 5.0, hw.menu_room(pl))                                          # without it: refused
             self.assertEqual(hw.to_game_step_s(150, 'load_map'), 150 + 20 * 5.0)                       # other routes unchanged
 
@@ -395,6 +413,7 @@ class BridgeCleanLeaseBudget(unittest.TestCase):
         twice (reboot + #157 retry). CLEAN_S is the production relation (release_room + the 10 s soft margin) at this test's scale: neither relaunch is refused"""
         os.environ['HW_SYMS'] += ',gov_gpu_busy_last=0x3FC000,gov_gi_seq=0x3FC004'                # (the release_job child needs the drawn check's symbols; setUp's patch.dict restores the env)
         self.agent.sim.stale_first = True; self.agent.sim.screen = 'menu'; self.agent.sim.map = 'ui'; self.agent.sim.unspawn()
+        self.agent.sim.proj = str(self.t)                                                          # (#253: the low reading is screenshotted before it counts as black: the Sim writes the shot where hw.get reads it)
         with mock.patch.object(hw_bridge, 'CLEAN_S', hw.release_room() + 10.0):
             s = self.run_job('071-d', 0)
         log = (self.ag / 'jobs' / '071-d.log').read_text()

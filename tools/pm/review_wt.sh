@@ -3,6 +3,7 @@
 # checkout) and print the line to paste into the reviewer prompt. Reviewers never run git in any other directory.
 set -e
 if [ "$#" -ne 2 ]; then echo "usage: review_wt.sh NAME REF" >&2; exit 2; fi
+[ -n "$1" ] && [ -n "$2" ] || { echo "review_wt: an empty NAME or REF" >&2; exit 2; }
 R=$(git -C "$(dirname "$0")/../.." rev-parse --show-toplevel); N=$1; S=$(git -C "$R" rev-parse "$2^{commit}")
 B=$(git -C "$R" merge-base main "$S")
 if [ "$S" = "$B" ]; then
