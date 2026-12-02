@@ -1000,30 +1000,30 @@ fbits	func	src/helpers.h	190	-
 kx_export	func	src/helpers.h	195	-
 kx_has	func	src/helpers.h	201	-
 str_cat	func	src/helpers.h	202	-
-i3_pmc	func	src/interp.c	81	-
-i3_tsc	func	src/interp.c	82	-
-i3_mark	func	src/interp.c	83	-
-i3_lap	func	src/interp.c	84	-
-ip_tag	func	src/interp.c	111	pace6; the real fix is blending before the director / observer, ROADMAP section 2.)
-ip_nodes	func	src/interp.c	119	node matrices / count of a datum (0 = none)
-ip_blendable_t	func	src/interp.c	135	-
-ip_blendable	func	src/interp.c	136	-
-ip_copy	func	src/interp.c	141	-
-ip_was_seen	func	src/interp.c	162	-
-ip_tick	func	src/interp.c	180	before every game tick
-ip_rsq	func	src/interp.c	231	-
-ip_lerp3n	func	src/interp.c	238	-
-ip_m2q	func	src/interp.c	253	columns X = forward (m[0..2]), Y = left (m[3..5]), Z = up (m[6..8]) -> q = (x, y, z, w)
-ip_q2m	func	src/interp.c	271	-
-ip_node	func	src/interp.c	280	one node: d = blend(p, c); position / scale lerp
-ip_h	func	src/interp.c	299	-
-ip_follow	func	src/interp.c	307	node k follows the blended root: d = B0 * C0^-1 * C (rigid, with the root's scale ratio)
-ip_compute_alpha	func	src/interp.c	335	drawn state is at most half a tick behind the newest).
-ip_cam_get	func	src/interp.c	361	observer cameras: 13 floats = position 3, forward 3, up 3, fov 1 (+3 spare)
-ip_cam_put	func	src/interp.c	369	-
-ip_cams	func	src/interp.c	382	(pace1-3 used a over k ticks: the camera lagged the world on 2-tick frames = rubber band).
-ip_begin	func	src/interp.c	413	-
-ip_end	func	src/interp.c	549	skips it if the object was deleted or its slot recycled while rendering (no write through a stale pointer).
+i3_pmc	func	src/interp.c	82	-
+i3_tsc	func	src/interp.c	83	-
+i3_mark	func	src/interp.c	84	-
+i3_lap	func	src/interp.c	85	-
+ip_tag	func	src/interp.c	114	pace6; the real fix is blending before the director / observer, ROADMAP section 2.)
+ip_nodes	func	src/interp.c	122	node matrices / count of a datum (0 = none)
+ip_blendable_t	func	src/interp.c	138	-
+ip_blendable	func	src/interp.c	139	-
+ip_copy	func	src/interp.c	144	-
+ip_was_seen	func	src/interp.c	165	-
+ip_tick	func	src/interp.c	183	before every game tick
+ip_rsq	func	src/interp.c	234	-
+ip_lerp3n	func	src/interp.c	241	-
+ip_m2q	func	src/interp.c	256	columns X = forward (m[0..2]), Y = left (m[3..5]), Z = up (m[6..8]) -> q = (x, y, z, w)
+ip_q2m	func	src/interp.c	274	-
+ip_node	func	src/interp.c	283	one node: d = blend(p, c); position / scale lerp
+ip_h	func	src/interp.c	302	-
+ip_follow	func	src/interp.c	310	node k follows the blended root: d = B0 * C0^-1 * C (rigid, with the root's scale ratio)
+ip_compute_alpha	func	src/interp.c	338	drawn state is at most half a tick behind the newest).
+ip_cam_get	func	src/interp.c	364	observer cameras: 13 floats = position 3, forward 3, up 3, fov 1 (+3 spare)
+ip_cam_put	func	src/interp.c	372	-
+ip_cams	func	src/interp.c	385	(pace1-3 used a over k ticks: the camera lagged the world on 2-tick frames = rubber band).
+ip_begin	func	src/interp.c	416	-
+ip_end	func	src/interp.c	553	skips it if the object was deleted or its slot recycled while rendering (no write through a stale pointer).
 occ_ov_syms	func	src/occ.c	92	-
 memset	func	src/occ.c	107	-
 memcpy	func	src/occ.c	108	-
@@ -1882,20 +1882,21 @@ Emu	py	tests/emu_interp.py	22	-
 check	py	tests/emu_interp.py	65	-
 alloc	py	tests/emu_interp.py	71	-
 call_dig	py	tests/emu_interp.py	77	-
-render	py	tests/emu_interp.py	81	-
-tag	py	tests/emu_interp.py	94	-
-mkobj	py	tests/emu_interp.py	102	-
-node	py	tests/emu_interp.py	105	-
-setobj	py	tests/emu_interp.py	106	-
-gtime	py	tests/emu_interp.py	116	-
-cam	py	tests/emu_interp.py	119	-
-render_frame	py	tests/emu_interp.py	122	-
-wheel	py	tests/emu_interp.py	218	-
-render2	py	tests/emu_interp.py	231	-
-render3	py	tests/emu_interp.py	237	-
-setwheel	py	tests/emu_interp.py	252	-
-kill	py	tests/emu_interp.py	268	-
-render5	py	tests/emu_interp.py	285	-
+render	py	tests/emu_interp.py	85	-
+tag	py	tests/emu_interp.py	98	-
+mkobj	py	tests/emu_interp.py	106	-
+node	py	tests/emu_interp.py	109	-
+setobj	py	tests/emu_interp.py	110	-
+gtime	py	tests/emu_interp.py	120	-
+cam	py	tests/emu_interp.py	123	-
+render_frame	py	tests/emu_interp.py	126	-
+wheel	py	tests/emu_interp.py	222	-
+render2	py	tests/emu_interp.py	235	-
+render3	py	tests/emu_interp.py	241	-
+pfcount	py	tests/emu_interp.py	248	-
+setwheel	py	tests/emu_interp.py	266	-
+kill	py	tests/emu_interp.py	282	-
+render5	py	tests/emu_interp.py	299	-
 check	py	tests/emu_mem64.py	16	-
 Kernel	py	tests/emu_mem64.py	25	-
 slot	py	tests/emu_mem64.py	56	-

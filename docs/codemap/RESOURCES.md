@@ -470,8 +470,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **OCC_ip_aux** — allocation via fr_pool_alloc;
   - Allocation / declaration / doc: `src/asm/31_present_pacing.asm:470`; owner: `src/asm/31_present_pacing.asm`; size/formula: `IP_AUX_BYTES_`
   - Flavour: all; lifetime: per-frame/transient (hint)
-  - Readers (candidate): `src/interp.c:413 ip_begin`
-  - Writers (candidate): `src/asm/31_present_pacing.asm:431 ip_render_wrap`, `src/interp.c:413 ip_begin`
+  - Readers (candidate): `src/interp.c:416 ip_begin`
+  - Writers (candidate): `src/asm/31_present_pacing.asm:431 ip_render_wrap`, `src/interp.c:416 ip_begin`
 
 ## src/asm/32_res_switch.asm
 
@@ -4021,12 +4021,12 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **s291_x** — array;
   - Allocation / declaration / doc: `src/helpers.h:120`; owner: `src/helpers.h`; size/formula: `(S9X_N) * sizeof(u32)`
   - Flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/s291.c:115 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/helpers.h:138 s291_memo`, `src/interp.c:413 ip_begin`, `src/tick.c:331 nmx_pre`
-  - Writers (candidate): `src/dev/s291.c:115 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:69 s9_zero`, `src/helpers.h:138 s291_memo`, `src/interp.c:413 ip_begin`, `src/tick.c:331 nmx_pre`
+  - Readers (candidate): `src/dev/s291.c:115 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/helpers.h:138 s291_memo`, `src/interp.c:416 ip_begin`, `src/tick.c:331 nmx_pre`
+  - Writers (candidate): `src/dev/s291.c:115 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:69 s9_zero`, `src/helpers.h:138 s291_memo`, `src/interp.c:416 ip_begin`, `src/tick.c:331 nmx_pre`
 - **s291_mod** — array;
   - Allocation / declaration / doc: `src/helpers.h:121`; owner: `src/helpers.h`; size/formula: `(2048) * sizeof(u8)`
   - Flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/s291.c:69 s9_zero`, `src/interp.c:413 ip_begin`, `src/tick.c:331 nmx_pre`
+  - Readers (candidate): `src/dev/s291.c:69 s9_zero`, `src/interp.c:416 ip_begin`, `src/tick.c:331 nmx_pre`
   - Writers (candidate): `src/dev/s291.c:69 s9_zero`, `src/tick.c:331 nmx_pre`
 - **s291_mt** — array;
   - Allocation / declaration / doc: `src/helpers.h:136`; owner: `src/helpers.h`; size/formula: `(32) * sizeof(struct s291_mk)`
@@ -4039,58 +4039,58 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **ip_pool** — global;
   - Allocation / declaration / doc: `src/interp.c:38`; owner: `src/interp.c`; size/formula: `sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/interp.c:180 ip_tick`, `src/interp.c:413 ip_begin`
-  - Writers (candidate): `src/asm/31_present_pacing.asm:431 ip_render_wrap`, `src/interp.c:180 ip_tick`
+  - Readers (candidate): `src/interp.c:183 ip_tick`, `src/interp.c:416 ip_begin`
+  - Writers (candidate): `src/asm/31_present_pacing.asm:431 ip_render_wrap`, `src/interp.c:183 ip_tick`
 - **ip_pool_n** — global;
   - Allocation / declaration / doc: `src/interp.c:38`; owner: `src/interp.c`; size/formula: `sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/interp.c:180 ip_tick`
+  - Readers (candidate): `src/interp.c:183 ip_tick`
   - Writers (candidate): `src/asm/31_present_pacing.asm:431 ip_render_wrap`
 - **i3_n** — array;
   - Allocation / declaration / doc: `src/interp.c:79`; owner: `src/interp.c`; size/formula: `(I3_N) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/i303.c:21 i303_row`, `src/interp.c:84 i3_lap`
-  - Writers (candidate): `src/dev/i303.c:11 i303_zero`, `src/interp.c:84 i3_lap`
+  - Readers (candidate): `src/dev/i303.c:21 i303_row`, `src/interp.c:85 i3_lap`
+  - Writers (candidate): `src/dev/i303.c:11 i303_zero`, `src/interp.c:85 i3_lap`
 - **i3_c** — array;
   - Allocation / declaration / doc: `src/interp.c:79`; owner: `src/interp.c`; size/formula: `(I3_N) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/i303.c:21 i303_row`, `src/interp.c:84 i3_lap`
-  - Writers (candidate): `src/dev/i303.c:11 i303_zero`, `src/interp.c:84 i3_lap`
+  - Readers (candidate): `src/dev/i303.c:21 i303_row`, `src/interp.c:85 i3_lap`
+  - Writers (candidate): `src/dev/i303.c:11 i303_zero`, `src/interp.c:85 i3_lap`
 - **i3_m0** — array;
   - Allocation / declaration / doc: `src/interp.c:79`; owner: `src/interp.c`; size/formula: `(I3_N) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/i303.c:21 i303_row`, `src/interp.c:84 i3_lap`
-  - Writers (candidate): `src/dev/i303.c:11 i303_zero`, `src/interp.c:84 i3_lap`
+  - Readers (candidate): `src/dev/i303.c:21 i303_row`, `src/interp.c:85 i3_lap`
+  - Writers (candidate): `src/dev/i303.c:11 i303_zero`, `src/interp.c:85 i3_lap`
 - **i3_m1** — array;
   - Allocation / declaration / doc: `src/interp.c:79`; owner: `src/interp.c`; size/formula: `(I3_N) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/i303.c:21 i303_row`, `src/interp.c:84 i3_lap`
-  - Writers (candidate): `src/dev/i303.c:11 i303_zero`, `src/interp.c:84 i3_lap`
+  - Readers (candidate): `src/dev/i303.c:21 i303_row`, `src/interp.c:85 i3_lap`
+  - Writers (candidate): `src/dev/i303.c:11 i303_zero`, `src/interp.c:85 i3_lap`
 - **i3_x** — array;
   - Allocation / declaration / doc: `src/interp.c:79`; owner: `src/interp.c`; size/formula: `(I3X_N) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/i303.c:21 i303_row`
   - Writers (candidate): `src/dev/i303.c:11 i303_zero`
 - **ip_cam_last** — array;
-  - Allocation / declaration / doc: `src/interp.c:105`; owner: `src/interp.c`; size/formula: `(IP_NOBS) * (13) * sizeof(float)`
+  - Allocation / declaration / doc: `src/interp.c:108`; owner: `src/interp.c`; size/formula: `(IP_NOBS) * (13) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/interp.c:382 ip_cams`
-  - Writers (candidate): `src/interp.c:382 ip_cams`
+  - Readers (candidate): `src/interp.c:385 ip_cams`
+  - Writers (candidate): `src/interp.c:385 ip_cams`
 - **ip_cam_prev** — array;
-  - Allocation / declaration / doc: `src/interp.c:105`; owner: `src/interp.c`; size/formula: `(IP_NOBS) * (13) * sizeof(float)`
+  - Allocation / declaration / doc: `src/interp.c:108`; owner: `src/interp.c`; size/formula: `(IP_NOBS) * (13) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/interp.c:382 ip_cams`
-  - Writers (candidate): `src/interp.c:382 ip_cams`
+  - Readers (candidate): `src/interp.c:385 ip_cams`
+  - Writers (candidate): `src/interp.c:385 ip_cams`
 - **ip_cam_save** — array;
-  - Allocation / declaration / doc: `src/interp.c:105`; owner: `src/interp.c`; size/formula: `(IP_NOBS) * (13) * sizeof(float)`
+  - Allocation / declaration / doc: `src/interp.c:108`; owner: `src/interp.c`; size/formula: `(IP_NOBS) * (13) * sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/interp.c:382 ip_cams`, `src/interp.c:549 ip_end`
-  - Writers (candidate): `src/interp.c:382 ip_cams`, `src/interp.c:549 ip_end`
+  - Readers (candidate): `src/interp.c:385 ip_cams`, `src/interp.c:553 ip_end`
+  - Writers (candidate): `src/interp.c:385 ip_cams`, `src/interp.c:553 ip_end`
 - **ip_seen** — allocation via EXALLOC_OCC;
-  - Allocation / declaration / doc: `src/interp.c:195`; owner: `src/interp.c`; size/formula: `8u << IP_SEEN_BITS`
+  - Allocation / declaration / doc: `src/interp.c:198`; owner: `src/interp.c`; size/formula: `8u << IP_SEEN_BITS`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:846 ip_mark`, `src/dev/telem.c:1551 nm_bucket`, `src/interp.c:162 ip_was_seen`, `src/interp.c:180 ip_tick`, `src/seam_pf.c:138 sem_pfdrawn`, `src/tick.c:226 tkg_drawn`, `src/tick.c:277 tkd_vclass`, `src/tick.c:420 aip_pre`, `src/tick.c:454 att_pre`
-  - Writers (candidate): `src/interp.c:162 ip_was_seen`, `src/interp.c:180 ip_tick`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:846 ip_mark`, `src/dev/telem.c:1551 nm_bucket`, `src/interp.c:165 ip_was_seen`, `src/interp.c:183 ip_tick`, `src/seam_pf.c:138 sem_pfdrawn`, `src/tick.c:226 tkg_drawn`, `src/tick.c:277 tkd_vclass`, `src/tick.c:420 aip_pre`, `src/tick.c:454 att_pre`
+  - Writers (candidate): `src/interp.c:165 ip_was_seen`, `src/interp.c:183 ip_tick`
 
 ## src/occ.c
 

@@ -168,7 +168,7 @@
 
 - `src/helpers.h` (208 lines): Shared helpers for the single C translation unit built from occ.c.
   rdtsc32, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
-- `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
+- `src/interp.c` (584 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
 - `src/occ.c` (360 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
@@ -262,8 +262,8 @@
   _ic, halo_cur, wb, sv, gv, st, st_clear, hp, kalloc, kick_stub, entry_va, land, put_vb, quad, mk_ranges, cam_write, frustum, norm, camera, window_cam, cpu_window, end_frame, desc0, q16, wordwalk, NV, raster_draws, run_clears, check_absent_push, halo_state, frame_prev, compare, sel_frame, gmove, hk_e, rw_stub, walk_stub
 - `tests/emu_hybvb.py` (106 lines): !/usr/bin/env python3
   check, _Done, body, main
-- `tests/emu_interp.py` (353 lines): !/usr/bin/env python3
-  load_syms, Emu, check, alloc, call_dig, render, tag, mkobj, node, setobj, gtime, cam, render_frame, wheel, render2, render3, setwheel, kill, render5
+- `tests/emu_interp.py` (367 lines): !/usr/bin/env python3
+  load_syms, Emu, check, alloc, call_dig, render, tag, mkobj, node, setobj, gtime, cam, render_frame, wheel, render2, render3, pfcount, setwheel, kill, render5
 - `tests/emu_mem64.py` (297 lines): !/usr/bin/env python3
   check, Kernel, slot, vm, mmq, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_menu.py` (336 lines): !/usr/bin/env python3
