@@ -8,12 +8,12 @@ Release cave: <span title="30536 bytes">29.8 KB</span> (includes alignment).
 ## Routines
 
 - `input_update_hook` — input_update_hook: captures a custom screenshot shortcut after the simulation ticks controller input and suppresses captured buttons from gameplay (src/asm/60_debug_tools.asm:360)
-- `str_copy` — str_copy: appends an ASCII string without its terminator while formatting settings or reports (src/asm/60_debug_tools.asm:1508)
+- `str_copy` — str_copy: appends an ASCII string without its terminator while formatting settings or reports (src/asm/60_debug_tools.asm:1529)
 - `f_open` — f_open: opens a synchronous file for screenshots, logs or settings using the resolved kernel file HUD (src/asm/60_debug_tools.asm:58)
 - `put_hex8_a` — put_hex8_a: writes an eight-digit hexadecimal value into an ASCII diagnostic string (src/asm/60_debug_tools.asm:996)
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
-- `put_str_w` — put_str_w: converts and appends an ASCII label to screen-space text (src/asm/60_debug_tools.asm:1567)
-- 245 more supporting routines; request `--card dev --routine NAME` for a contract.
+- `f_close` — f_close: closes a nonzero file handle while marking synchronous file work as busy (src/asm/60_debug_tools.asm:147)
+- 265 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
@@ -30,18 +30,18 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (59), crash (14), culler (23), filesystem (10), frame (2), geaa (3), governor (6), gpu (25), memory (15), playtest (5).
-Called by: build (5), crash (17), culler (9), frame (5), geaa (5), governor (7), gpu (7), memory (4), playtest (26).
+Calls: build (74), crash (14), culler (23), filesystem (10), frame (2), geaa (3), governor (6), gpu (25), memory (15), playtest (5).
+Called by: build (5), crash (18), culler (9), frame (5), geaa (5), governor (7), gpu (7), memory (4), playtest (26).
 
 ## Buffers and lifetime
 
-- `buf`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:646)
+- `buf`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:648)
 - `telem_vp`: <span title="84 bytes">84 B</span>; static in the cave (src/dev/telem.c:202)
 - `tl_cur`: <span title="1040 bytes">1.02 KB</span>; static in the cave (src/dev/telem.c:213)
 - `tl_ring`: <span title="1040 bytes">1.02 KB</span>; static in the cave (src/dev/telem.c:214)
-- `tl_recb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:602)
-- `tl_playb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:602)
-- `tl_hdr`: <span title="64 bytes">64 B</span>; static in the cave (src/dev/telem.c:604)
+- `tl_recb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:604)
+- `tl_playb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:604)
+- `tl_hdr`: <span title="64 bytes">64 B</span>; static in the cave (src/dev/telem.c:606)
 - `buf`: <span title="1048560 bytes">1020 KB</span>; unknown
 - `tl_recb`: <span title="1048560 bytes">1020 KB</span>; unknown
 - `va`: <span title="77824 bytes">76 KB</span>; per frame
@@ -50,7 +50,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `g_slow_pm=1000` (src/dev/62_telem.asm:743)
+- `g_slow_pm=1000` (src/dev/62_telem.asm:744)
 - `cm_n_off=0 (C zero initialization)` (src/dev/camo.c:20)
 - `cm_n_on=0 (C zero initialization)` (src/dev/camo.c:20)
 - `cm_on=0 (C zero initialization)` (src/dev/camo.c:20)
@@ -72,11 +72,10 @@ More: [Module controls and context](../../../docs/modules/dev.md).
 
 - take_screenshot: 257 lines, 30 branches (threshold 120 lines / 20 branches)
 - stats_opts_line: 229 lines, 13 branches (threshold 120 lines / 20 branches)
-- stats_build: 196 lines, 17 branches (threshold 120 lines / 20 branches)
-- tl_poll: 105 lines, 73 branches (threshold 120 lines / 20 branches)
-- ini_extra_load: 186 lines, 39 branches (threshold 120 lines / 20 branches)
+- ini_extra_load: 207 lines, 43 branches (threshold 120 lines / 20 branches)
+- tl_poll: 106 lines, 74 branches (threshold 120 lines / 20 branches)
 - telem_frame: 59 lines, 38 branches (threshold 120 lines / 20 branches)
-- 20 buffers with unknown size
+- 21 buffers with unknown size
 - 20 hooks without named containing stock functions
 - 3 rules with no check
 
