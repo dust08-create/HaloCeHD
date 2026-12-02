@@ -50,7 +50,10 @@ Run from mod/ in the PC's Linux VM (stdlib only, Python 3.10). Every command pri
   python3 tools/hw.py ... hang-test confirm=true   (BUG-025 experiment, telem builds since BUG-025: deliberate game-thread hang;
                   `health` on a hung console also reads the telem breadcrumbs `where` (step + the last 8 PC datagrams) via epeek)
   python3 tools/hw.py ... [--expect S] run --  ARGS...   a measure tool under the lease + log
-Read-only peeks / listings are retried twice on the agent's "no reply" (UDP loss); writes are never retried.
+Read-only peeks / listings are retried twice on the agent's "no reply" (UDP loss); a write is never re-sent blindly. #266: a plain data poke
+(poke(): verify on, not code, not guarded, resend not off) whose reply is lost waits <= 5 s and peeks the target: bytes = the intended value -> applied, success
+(logged `poke reply lost, verified by peek`); bytes = the old value -> sent once more, verified; anything else, or a second loss -> the error. Code pokes, guarded
+addresses and command pokes (verify=False, or resend=False: the game consumes them, so a peek cannot prove the result) are never recovered.
 Owner / token: --owner / --token or env HW_OWNER / HW_TOKEN. Unknown flags or arguments are an error (nothing sent).
 --dry-run [--assume title|menu|game:b30|paused:b30|menupaused:b30|hung|offline]: play the command against the
 built-in console model (Sim), list the agent_cmd.py calls; nothing is sent, no lease or log is written.
@@ -1377,11 +1380,14 @@ def poke_many(writes, checks=()):
     return old
 
 
-def poke(addr, hx, verify=True, allow_guarded=None, code=False):
+def poke(addr, hx, verify=True, allow_guarded=None, code=False, resend=True):
     """write hex at addr|sym (51-byte pieces). Refuses 0x2E40C0..0x2E4300 unless allowed. Always reads the old
     bytes first; verify: also check the agent's read-back. A poke into the game's read-only CODE (CODE_RANGES) is refused here
     (it would fault the console) unless code=True (`--code`), which sends the agent's code poke (cpoke: write protect cleared, interrupts
-    off); code=True is accepted anywhere in the image below .data (0x10000..CODE_MAX: the D3D section's code too), refused outside it."""
+    off); code=True is accepted anywhere in the image below .data (0x10000..CODE_MAX: the D3D section's code too), refused outside it.
+    #266: a piece whose reply is lost ("no reply", UDP) is not re-sent blindly: after <= 5 s the target is peeked (read-only, retried): the intended bytes =
+    applied (success, logged); the old bytes = sent once more and verified; else, or on a second loss, the error. Only a plain data poke: not code, not guarded,
+    verify on, resend=True (a command poke the game consumes, or one that sets a flag back, passes resend=False: a peek cannot prove it)."""
     need(); a, sym = _resolve(addr); data = bytes.fromhex(hx)
     if not data: raise HwError('poke: no bytes')
     if guarded(a, len(data)) and not (ALLOW_GUARDED if allow_guarded is None else allow_guarded):
@@ -1391,12 +1397,27 @@ def poke(addr, hx, verify=True, allow_guarded=None, code=False):
         if not (0x10000 <= a and a + len(data) <= CODE_MAX): raise HwError('poke --code %#x+%d: outside the image 0x10000..%#x (the code poke is for game code only)' % (a, len(data), CODE_MAX))
     elif in_code(a, len(data)): raise _code_refusal('poke', a, len(data))
     old = _peek(a, len(data)).hex(); rb = b''
+    can_recover = resend and verify and not code and not guarded(a, len(data))
     for i in range(0, len(data), 51):
-        rb += bytes.fromhex(agent('cpoke' if code else 'poke', 10, addr=hex(a + i), hex=data[i:i + 51].hex())['readback'])
+        try: rb += bytes.fromhex(agent('cpoke' if code else 'poke', 10, addr=hex(a + i), hex=data[i:i + 51].hex())['readback'])
+        except HwError as e:
+            if not (can_recover and 'no reply' in str(e)): raise
+            rb += _poke_lost(a + i, data[i:i + 51], bytes.fromhex(old)[i:i + 51], e)
     out = {'addr': hex(a), 'sym': sym, 'old': old, 'new': data.hex(), 'readback': rb.hex(), 'code': bool(code)}
     log('hw', 'cpoke' if code else 'poke', {'addr': addr, 'hex': hx}, out)
     if verify and rb[:len(data)] != data: raise HwError('poke %s: read back %s, wanted %s' % (hex(a), rb.hex(), data.hex()))
     return out
+
+
+def _poke_lost(a, piece, was, err):
+    """#266: the reply of a plain data poke was lost. Wait <= 5 s, peek the target: intended bytes -> applied; old bytes -> one more send, whose reply
+    must come; anything else (the game changed it, or it is not what we wrote) -> the original error. Returns the bytes read back."""
+    nap(5); cur = _peek(a, len(piece))
+    if cur == piece:
+        log('hw', 'poke_lost', {'addr': hex(a), 'hex': piece.hex()}, 'poke reply lost, verified by peek'); return cur
+    if cur != was: raise err
+    log('hw', 'poke_lost', {'addr': hex(a), 'hex': piece.hex()}, 'poke reply lost, not applied (old bytes): sent once more')
+    return bytes.fromhex(agent('poke', 10, addr=hex(a), hex=piece.hex())['readback'])
 
 
 _VPAD = []                                         # [highest presents seen, time of the last sync, mask held, exclusive held]
@@ -3395,7 +3416,7 @@ def seam_ctrdump_both(wait=6.0):
     need()
     a, _ = _resolve('seam_ccmpq')
     with _Sent('seam ctrdump both'):
-        poke(a, struct.pack('<I', 1).hex())
+        poke(a, struct.pack('<I', 1).hex(), resend=False)      # (#266: a command the game consumes)
     t0 = time.time(); d = None
     while time.time() - t0 < wait:
         d = _ar_u32s('seam_ccmp', 2 + 3 * 48)
@@ -4571,7 +4592,7 @@ class Sim:
         s.vp, s.vp_t, s.real_pads, s.presses = bytearray(VP_SIZE), [0.0] * 4, set(), []   # task 023: telem_vp, real pads plugged in (ports), mailbox writes seen
         s.pong, s.pong_t, s.lock = None, -9, threading.RLock()
         s.release, s.deploy_gate, s.speed_ignored = threading.Event(), None, False   # speed_ignored: tests, a failed pause
-        s.noreply = s.noreply_poke = 0                 # tests: the next n peeks / pokes get the agent's "no reply"
+        s.noreply = s.noreply_poke = s.noreply_lost = 0                 # tests: the next n peeks / pokes get the agent's "no reply" (noreply_poke: written, reply lost; noreply_lost: neither)
         s.unreadable = set()                           # tests (#81): a peek starting here is answered ok with an empty hex, as the console agent does for address 0
         s.files = {}; s.proj = None; s.play = None; s.core_stuck = False; s.players = 1; s.in_vehicle = False
         s.shot_no = 0; s.drain = 0.0; s.drain_until = 0.0  # drain: s the ticks run on after a game_speed write (HW 003)
@@ -4799,6 +4820,7 @@ class Sim:
     def c_poke(s, c):
         s.alive(); a = int(str(c['addr']), 0); d = bytes.fromhex(str(c['hex']))
         if in_code(a, len(d)): return {'addr': hex(a), 'readback': ''}      # the console's 'W' refuses read-only code (empty reply, nothing written)
+        if s.noreply_lost: s.noreply_lost -= 1; raise RuntimeError('no reply')      # (not written, request lost)
         if s.noreply_poke: s.noreply_poke -= 1; s.w(a, d); raise RuntimeError('no reply')      # (written, reply lost)
         if a == s.SPEED and s.screen == 'game':
             s.update(); s.speed = struct.unpack('<f', d[:4])[0]; s.drain_until = s.now() + s.drain   # (tests: accumulator drain)
