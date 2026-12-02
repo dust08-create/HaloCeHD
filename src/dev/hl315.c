@@ -119,6 +119,8 @@ static void hl_service(void)
     u32 cmd = hl_cmd;
     hl_cmd = 0;
     if (cmd == 1u && hl_state != 1u) {
+        extern u32 seam_pmc;                      /* SEAM's own counter reads (sem_pmframe reprograms EvtSel1): one programmer at a time */
+        if (seam_pmc) { hl_state = 0xE0000002u; return; }
         if (!hl_buf) { hl_buf = EXALLOC(HL_WORDS * 4u); if (!hl_buf) { hl_state = 0xE0000001u; return; } }
         hl_calibrate(); hl_selftest(); hl_prog(0); hl_state = 1;
     } else if (cmd == 2u && hl_state == 1u) {

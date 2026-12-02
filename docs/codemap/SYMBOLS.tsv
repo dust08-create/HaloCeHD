@@ -489,6 +489,18 @@ hg_planned	func	src/dev/hang.c	210	asm telem_file_tick, right before an intended
 hg_crashed	func	src/dev/hang.c	217	Skipped with a mod file call in flight (a write there could hang). The watchdog ISR cannot (interrupt: no file call; its reset ends at the dashboard, no loop)
 hg_sec	func	src/dev/hang.c	222	from hg_isr (clock interrupt, interrupts off), once per 1000 ms of KeTickCount. Memory only: no D3D / game / file / XNet call
 hg_stop	func	src/dev/hang.c	240	Only if the gate still is hg_isr (the profiler's hook is out by then: telem_kexec takes it out first). Until then hg_isr stays a harmless pass-through.
+hl_tsc	func	src/dev/hl315.c	43	"(the ""memory"" clobbers keep the compiler from moving the reads across the calls and stores they bracket)"
+hl_rdpmc	func	src/dev/hl315.c	44	-
+hl_push	func	src/dev/hl315.c	45	-
+hl_pop	func	src/dev/hl315.c	54	-
+hl_prog	func	src/dev/hl315.c	63	-
+hl_zero	func	src/dev/hl315.c	68	-
+hl_wla	func	src/dev/hl315.c	76	-
+hl_selftest	func	src/dev/hl315.c	87	-
+hl_calibrate	func	src/dev/hl315.c	104	-
+hl_service	func	src/dev/hl315.c	117	-
+hl_add64	func	src/dev/hl315.c	130	-
+hl_frame	func	src/dev/hl315.c	132	once per Present, after the service: start / stop / close the row of the frame that just ended and rotate the event pair
 i303_zero	func	src/dev/i303.c	11	-
 i303_pmc1	func	src/dev/i303.c	17	-
 i303_row	func	src/dev/i303.c	21	-
@@ -572,10 +584,10 @@ hyb_collect	func	src/dev/occ_hyb.c	540	the deadline (45_occ_glue.asm occ_depth, 
 hyb_verify	func	src/dev/occ_hyb.c	567	VERIFY (hyb_on 1), after the CPU raster + scenery + hi-Z of the same window: per texel GPU q vs CPU q (tolerance 1 + q / 64)
 hyb_late_poll	func	src/dev/occ_hyb.c	594	occ_cull_ranges (after BSP1): a late frame's fence landed by now? (sizes V3's progressive collection)
 hyb_frame	func	src/dev/occ_hyb.c	603	occ_publish (end of frame, before occ_last = occ_st): estimates, lateness window, the per-frame code
-prof_check	func	src/dev/prof.c	88	-
-prof_hzero	func	src/dev/prof.c	96	-
-prof_hcfg	func	src/dev/prof.c	102	-
-prof_service	func	src/dev/prof.c	114	-
+prof_check	func	src/dev/prof.c	95	-
+prof_hzero	func	src/dev/prof.c	103	-
+prof_hcfg	func	src/dev/prof.c	110	-
+prof_service	func	src/dev/prof.c	128	-
 psub_call	func	src/dev/psub.c	55	call-site stubs (naked: basic asm only; callers' registers and stack as the stock call)
 psub_phys	func	src/dev/psub.c	64	-
 psub_cnt1	func	src/dev/psub.c	75	-
@@ -707,13 +719,13 @@ cbsp_call	func	src/dev/telem.c	1339	-
 cbsp_scall	func	src/dev/telem.c	1348	-
 cbsp_rnd	func	src/dev/telem.c	1356	-
 cbsp_selftest	func	src/dev/telem.c	1357	-
-telem_net_tick	func	src/dev/telem.c	1414	-
-telem_frame	func	src/dev/telem.c	1466	per frame, from gov_frame (same arguments)
-telem_window	func	src/dev/telem.c	1527	at a window close, after gov_frame decided (called from the gov_frame wrapper)
-nm_bucket	func	src/dev/telem.c	1551	-
-nm_acc	func	src/dev/telem.c	1567	-
-nm_racc	func	src/dev/telem.c	1573	-
-tu_acc	func	src/dev/telem.c	1581	-
+telem_net_tick	func	src/dev/telem.c	1417	-
+telem_frame	func	src/dev/telem.c	1472	per frame, from gov_frame (same arguments)
+telem_window	func	src/dev/telem.c	1533	at a window close, after gov_frame decided (called from the gov_frame wrapper)
+nm_bucket	func	src/dev/telem.c	1557	-
+nm_acc	func	src/dev/telem.c	1573	-
+nm_racc	func	src/dev/telem.c	1579	-
+tu_acc	func	src/dev/telem.c	1587	-
 t163_wlog	func	src/dev/trap163.c	52	-
 t163_newest	func	src/dev/trap163.c	59	the newest logged write among sites [lo, hi] (and 7, the forced cluster, for the cluster sites): its site, 0 = none
 t163_count	func	src/dev/trap163.c	66	-
@@ -993,13 +1005,14 @@ rt_tsc	func	src/helpers.h	99	-
 s291_leave	func	src/helpers.h	123	-
 s291_pc	func	src/helpers.h	134	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
 s291_memo	func	src/helpers.h	138	-
-sse_sqrt	func	src/helpers.h	166	-
-occ_node_r	func	src/helpers.h	176	d < 1e-6 gives 0 (the old Newton start), NaN stays NaN (its compare is false at the caller). Host test: tests/host/test_occ_sqrt.py compiles this header.
-sse_rsqrt	func	src/helpers.h	183	inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites.
-fbits	func	src/helpers.h	190	-
-kx_export	func	src/helpers.h	195	-
-kx_has	func	src/helpers.h	201	-
-str_cat	func	src/helpers.h	202	-
+hl_leave	func	src/helpers.h	183	-
+sse_sqrt	func	src/helpers.h	195	-
+occ_node_r	func	src/helpers.h	205	d < 1e-6 gives 0 (the old Newton start), NaN stays NaN (its compare is false at the caller). Host test: tests/host/test_occ_sqrt.py compiles this header.
+sse_rsqrt	func	src/helpers.h	212	inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites.
+fbits	func	src/helpers.h	219	-
+kx_export	func	src/helpers.h	224	-
+kx_has	func	src/helpers.h	230	-
+str_cat	func	src/helpers.h	231	-
 i3_pmc	func	src/interp.c	81	-
 i3_tsc	func	src/interp.c	82	-
 i3_mark	func	src/interp.c	83	-
@@ -1041,9 +1054,9 @@ occ_bsp_range	func	src/occ_cull.c	27	-
 occ_restore	func	src/occ_cull.c	50	-
 occ_restore_win	func	src/occ_cull.c	70	for a BSP-less shot), then the undo of the last window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.
 tri_exact	func	src/occ_cull.c	85	-
-tri_hidden	func	src/occ_cull.c	150	-
-tri_hidden0	func	src/occ_cull.c	161	-
-occ_cull_ranges	func	src/occ_cull.c	207	-
+tri_hidden	func	src/occ_cull.c	154	-
+tri_hidden0	func	src/occ_cull.c	166	-
+occ_cull_ranges	func	src/occ_cull.c	213	-
 proj_setup	func	src/occ_draw.c	14	-
 vproj_miss	func	src/occ_draw.c	27	-
 vproj	func	src/occ_draw.c	48	-
@@ -1094,10 +1107,10 @@ rt_reset	func	src/occ_raster.c	27	-
 span4	func	src/occ_raster.c	30	n groups of 4 texels from p: q (24.8, lane k = q + k dq) max-merged (MMX, unsigned via the 0x8000 flip)
 span4t	func	src/occ_raster.c	64	idempotent) in one asm block: constants loaded once, no second call
 raster	func	src/occ_raster.c	113	-
-occ_hiz_build	func	src/occ_raster.c	236	point nearer than it everywhere is certainly in front
-rec	func	src/occ_raster.c	302	-
-box_hidden	func	src/occ_raster.c	310	-
-box_hidden0	func	src/occ_raster.c	325	-
+occ_hiz_build	func	src/occ_raster.c	238	point nearer than it everywhere is certainly in front
+rec	func	src/occ_raster.c	304	-
+box_hidden	func	src/occ_raster.c	312	-
+box_hidden0	func	src/occ_raster.c	327	-
 sh_clear	func	src/occ_scenery.c	44	-
 sc_same	func	src/occ_scenery.c	46	-
 has_sub	func	src/occ_scenery.c	63	-
@@ -1219,59 +1232,59 @@ se_cring	func	src/seam.c	1008	none (se_cok 0: clipped lines are not drawn this f
 se_carm	func	src/seam.c	1026	(push refused) is retried every frame and stays unusable meanwhile
 se_cput	func	src/seam.c	1033	one clipped line (positions p[0..5]) into the ring slice + clip list k; 0 = no room (counted)
 se_cdraw	func	src/seam.c	1044	the clip lists (se_cl / se_ccn) drawn from the slice with the P1 state already set (se_lines: the rows of f, the axis / class lists)
-se_cbdraw	func	src/seam.c	1059	the BSP's clipped lines (kept with the selection, so the exact reuse draws them again) into the slice, then drawn
-sb_line	func	src/seam.c	1079	goes at key < L + SB_IGAP, a silhouette at key < L.
-se_sloop	func	src/seam.c	1108	the select's candidate loop (specialised for the plane-side cache on / off: mc is a constant in each copy)
-se_select	func	src/seam.c	1177	-
-se_pull	func	src/seam.c	1232	while se_lvs (an LV-S batch), the same rows go to c51..c54
-se_cp4r	func	src/seam.c	1235	memcpy would consume ~900 instructions per rigid node in the uploads.
-se_crows	func	src/seam.c	1236	-
-se_cpull	func	src/seam.c	1246	frame's, sent by se_cfull at the selection's first draw): 1 constant row instead of 4
-se_ctexf	func	src/seam.c	1257	fills t[0..4] (LV-R) or t[0..2] (LV-S: c55 screen rows, c56 axis select, c57 ranks) without sending them
-se_ctex	func	src/seam.c	1271	-
-se_cfull	func	src/seam.c	1281	send only what changed (the axis: se_cax; the class pull: se_cpull)
-se_cax	func	src/seam.c	1291	an axis change: LV-S the one axis-select row c56; LV-R c44..c48 (three of the five rows change)
-se_state	func	src/seam.c	1298	-
-se_draw	func	src/seam.c	1316	-
-se_span	func	src/seam.c	1322	-
-se_cdrw	func	src/seam.c	1332	the class pull (se_cpull) when they change; the GPU holds the rest from the first upload (nothing of ours in between)
-se_lines	func	src/seam.c	1350	-
-se_stream	func	src/seam.c	1390	se_cdraw switches to the clip ring and resets it)
-se_zpb	func	src/seam.c	1399	probe-count reset only on a probe frame, results block layout unchanged for seam_eval.py)
-se_zpe	func	src/seam.c	1404	-
-se_occq	func	src/seam.c	1412	-
-se_cand_probe	func	src/seam.c	1419	records {A, B, I, L, O, class | len << 8, x0, y0, x1, y1, w, edge}
-se_probe	func	src/seam.c	1452	-
-se_sweep	func	src/seam.c	1475	-
-se_vsinit	func	src/seam.c	1497	-
-se_rfv	func	src/seam.c	1510	camera costs the compare and the draws only.
-se_rsame	func	src/seam.c	1511	-
-se_rrec	func	src/seam.c	1526	-
-se_readable	func	src/seam.c	1550	Bulk headers only: reject wraparound and check EVERY page of an array before traversing it, including holes between its ends.
-se_mat	func	src/seam.c	1563	-
-se_bedge	func	src/seam.c	1588	se_edge for the bulk scratch: the same flags from the same planes (the first face's plane is the face record's)
-se_bdone	func	src/seam.c	1612	-
-se_bfail	func	src/seam.c	1617	-
-se_bulk	func	src/seam.c	1625	a COMPLETE set for this key from the current structure BSP; 0 = not possible (s left empty: the caller makes an incremental set)
-se_dkey	func	src/seam.c	1761	-
-se_name	func	src/seam.c	1773	-
-se_dsize	func	src/seam.c	1784	Exact resident page size / pointer slot of section i. Disk tables are checked against these, never trusted as allocations.
-se_dptr	func	src/seam.c	1795	-
-se_sum	func	src/seam.c	1803	v3 checksum, streamed over words (all sections / chunks are word aligned).
-se_migrate	func	src/seam.c	1815	Once per boot, delete v3 only: a blanket .sm wipe on each boot would also discard every useful v4 revisit.
-se_cmiss	func	src/seam.c	1832	-
-se_cload	func	src/seam.c	1834	Failed reads leave s EMPTY, including on a late checksum failure. No fence is needed for memory never drawn.
-se_wend	func	src/seam.c	1929	-
-se_wstep	func	src/seam.c	1938	Retirement cancels by serial; cleanup waits for usable Z: (no precache / off / corrupt flag). No retired source pages are kept.
-se_key	func	src/seam.c	1997	without D3D / push-buffer calls. A drawn set stays in se_old; only seam_post may arm / poll its fence.
-se_same	func	src/seam.c	2001	-
-se_retire	func	src/seam.c	2005	-
-seam_bsp_loaded	func	src/seam.c	2016	-
-se_swstep	func	src/seam.c	2044	-
-se_nsq	func	src/seam.c	2116	-
-seam_frame_begin	func	src/seam.c	2121	occ_active.pre skipped those windows, so did SEAM).
-seam_post	func	src/seam.c	2145	asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout)
-seam_frame	func	src/seam.c	2414	telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling
+se_cbdraw	func	src/seam.c	1060	the BSP's clipped lines (kept with the selection, so the exact reuse draws them again) into the slice, then drawn
+sb_line	func	src/seam.c	1080	goes at key < L + SB_IGAP, a silhouette at key < L.
+se_sloop	func	src/seam.c	1109	the select's candidate loop (specialised for the plane-side cache on / off: mc is a constant in each copy)
+se_select	func	src/seam.c	1178	-
+se_pull	func	src/seam.c	1233	while se_lvs (an LV-S batch), the same rows go to c51..c54
+se_cp4r	func	src/seam.c	1236	memcpy would consume ~900 instructions per rigid node in the uploads.
+se_crows	func	src/seam.c	1237	-
+se_cpull	func	src/seam.c	1247	frame's, sent by se_cfull at the selection's first draw): 1 constant row instead of 4
+se_ctexf	func	src/seam.c	1258	fills t[0..4] (LV-R) or t[0..2] (LV-S: c55 screen rows, c56 axis select, c57 ranks) without sending them
+se_ctex	func	src/seam.c	1272	-
+se_cfull	func	src/seam.c	1282	send only what changed (the axis: se_cax; the class pull: se_cpull)
+se_cax	func	src/seam.c	1292	an axis change: LV-S the one axis-select row c56; LV-R c44..c48 (three of the five rows change)
+se_state	func	src/seam.c	1299	-
+se_draw	func	src/seam.c	1317	-
+se_span	func	src/seam.c	1323	-
+se_cdrw	func	src/seam.c	1333	the class pull (se_cpull) when they change; the GPU holds the rest from the first upload (nothing of ours in between)
+se_lines	func	src/seam.c	1351	-
+se_stream	func	src/seam.c	1392	se_cdraw switches to the clip ring and resets it)
+se_zpb	func	src/seam.c	1401	probe-count reset only on a probe frame, results block layout unchanged for seam_eval.py)
+se_zpe	func	src/seam.c	1406	-
+se_occq	func	src/seam.c	1414	-
+se_cand_probe	func	src/seam.c	1421	records {A, B, I, L, O, class | len << 8, x0, y0, x1, y1, w, edge}
+se_probe	func	src/seam.c	1454	-
+se_sweep	func	src/seam.c	1477	-
+se_vsinit	func	src/seam.c	1499	-
+se_rfv	func	src/seam.c	1512	camera costs the compare and the draws only.
+se_rsame	func	src/seam.c	1513	-
+se_rrec	func	src/seam.c	1528	-
+se_readable	func	src/seam.c	1552	Bulk headers only: reject wraparound and check EVERY page of an array before traversing it, including holes between its ends.
+se_mat	func	src/seam.c	1565	-
+se_bedge	func	src/seam.c	1590	se_edge for the bulk scratch: the same flags from the same planes (the first face's plane is the face record's)
+se_bdone	func	src/seam.c	1614	-
+se_bfail	func	src/seam.c	1619	-
+se_bulk	func	src/seam.c	1627	a COMPLETE set for this key from the current structure BSP; 0 = not possible (s left empty: the caller makes an incremental set)
+se_dkey	func	src/seam.c	1763	-
+se_name	func	src/seam.c	1775	-
+se_dsize	func	src/seam.c	1786	Exact resident page size / pointer slot of section i. Disk tables are checked against these, never trusted as allocations.
+se_dptr	func	src/seam.c	1797	-
+se_sum	func	src/seam.c	1805	v3 checksum, streamed over words (all sections / chunks are word aligned).
+se_migrate	func	src/seam.c	1817	Once per boot, delete v3 only: a blanket .sm wipe on each boot would also discard every useful v4 revisit.
+se_cmiss	func	src/seam.c	1834	-
+se_cload	func	src/seam.c	1836	Failed reads leave s EMPTY, including on a late checksum failure. No fence is needed for memory never drawn.
+se_wend	func	src/seam.c	1931	-
+se_wstep	func	src/seam.c	1940	Retirement cancels by serial; cleanup waits for usable Z: (no precache / off / corrupt flag). No retired source pages are kept.
+se_key	func	src/seam.c	1999	without D3D / push-buffer calls. A drawn set stays in se_old; only seam_post may arm / poll its fence.
+se_same	func	src/seam.c	2003	-
+se_retire	func	src/seam.c	2007	-
+seam_bsp_loaded	func	src/seam.c	2018	-
+se_swstep	func	src/seam.c	2046	-
+se_nsq	func	src/seam.c	2118	-
+seam_frame_begin	func	src/seam.c	2123	occ_active.pre skipped those windows, so did SEAM).
+seam_post	func	src/seam.c	2147	asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout)
+seam_frame	func	src/seam.c	2417	telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling
 sc_gmode	func	src/seam_ctr.c	118	-
 sc_pad	func	src/seam_ctr.c	120	-
 sc_full	func	src/seam_ctr.c	169	-
@@ -1334,20 +1347,20 @@ semh_us	func	src/seam_hyb.c	142	a conversion's cost on the build budget's clock 
 semh_sort	func	src/seam_hyb.c	145	rc[] += the range counts; returns how many (shared by the rigid and the skinned conversion)
 semh_rr	func	src/seam_hyb.c	157	the stored radius alone can be < 4 while this one is >= 4 (class 5 = F1), which sized 48 B and wrote 72 B per edge.
 semh_build	func	src/seam_hyb.c	166	backs off.
-semh_find	func	src/seam_hyb.c	232	-
-semh_use	func	src/seam_hyb.c	266	-
-semh_vsok	func	src/seam_hyb.c	269	-
-semh_cut	func	src/seam_hyb.c	277	the edges of range rg with el >= lq (the length LOD: a prefix of the range, el descending)
-semh_crow	func	src/seam_hyb.c	285	the rows both S-HYB programs share, c45..c50 (o = &c45): the screen rows, the axis selects, the class thresholds, the pulls (one copy)
-semh_node	func	src/seam_hyb.c	299	the edges submitted.
-semk_build	func	src/seam_hyb.c	352	constant room 60..183), R >= 4 units (legacy format guard, retained; only changes endpoint storage).
-semk_draw	func	src/seam_hyb.c	429	has no usable rows (S-CPU's BSKIP rule)
-semk_rest	func	src/seam_hyb.c	479	shadow under PUREDEVICE: nothing to dirty)
-semh_hyg	func	src/seam_hyb.c	491	leaves, so a table build rarely has to evict inside its own frame (its build + the evictions were one spike)
-semh_frame	func	src/seam_hyb.c	509	the frame's meters (sem_draw's end): EMA x 16 of the per-frame sums; the learned rates while a path runs
-seam_hyb_path	func	src/seam_hyb.c	566	handles estimate noise near the coupled-span boundary.
-sdb_box	func	src/seam_hyb.c	614	the CYAN box (debug): the 12 edges of the cube around a record's world sphere s, through the clip ring with the world rows (LV-R)
-seam_ini	func	src/seam_hyb.c	638	Kept outside the geometric edge algorithm; ini_save writes only geaa_debug.
+semh_find	func	src/seam_hyb.c	233	-
+semh_use	func	src/seam_hyb.c	267	-
+semh_vsok	func	src/seam_hyb.c	270	-
+semh_cut	func	src/seam_hyb.c	278	the edges of range rg with el >= lq (the length LOD: a prefix of the range, el descending)
+semh_crow	func	src/seam_hyb.c	286	the rows both S-HYB programs share, c45..c50 (o = &c45): the screen rows, the axis selects, the class thresholds, the pulls (one copy)
+semh_node	func	src/seam_hyb.c	300	the edges submitted.
+semk_build	func	src/seam_hyb.c	354	constant room 60..183), R >= 4 units (legacy format guard, retained; only changes endpoint storage).
+semk_draw	func	src/seam_hyb.c	431	has no usable rows (S-CPU's BSKIP rule)
+semk_rest	func	src/seam_hyb.c	482	shadow under PUREDEVICE: nothing to dirty)
+semh_hyg	func	src/seam_hyb.c	494	leaves, so a table build rarely has to evict inside its own frame (its build + the evictions were one spike)
+semh_frame	func	src/seam_hyb.c	512	the frame's meters (sem_draw's end): EMA x 16 of the per-frame sums; the learned rates while a path runs
+seam_hyb_path	func	src/seam_hyb.c	570	handles estimate noise near the coupled-span boundary.
+sdb_box	func	src/seam_hyb.c	618	the CYAN box (debug): the 12 edges of the cube around a record's world sphere s, through the clip ring with the world rows (LV-R)
+seam_ini	func	src/seam_hyb.c	642	Kept outside the geometric edge algorithm; ini_save writes only geaa_debug.
 semh_hv	func	src/seam_hyb.h	59	a part's S-HYB edge VB slot (0: none). Rigid parts always use h; a skinned part's h is its bind sphere bs unless kx (seam_model.c)
 sls_key	func	src/seam_ls.c	42	the LUT key: 0 = the normal LUT; NOLUT = 0x100 | the constant alpha
 sls_w	func	src/seam_ls.c	44	se_lutfill: w for this texel (the LUT's own w unless NOLUT); records the key it wrote
@@ -1386,91 +1399,91 @@ sem_vp	func	src/seam_model.c	428	-
 sem_vcopy	func	src/seam_model.c	430	a new table's vertex copy from Halo's VB (stride 32)
 sem_fd	func	src/seam_model.c	440	the signed distance of c (the camera in the face's node space) to the face's plane
 sem_fpass	func	src/seam_model.c	445	faces lo .. hi - 1 against one camera: their distances into fs[lo ..]
-sem_fsfit	func	src/seam_model.c	455	with the line lists)
-sem_charge	func	src/seam_model.c	464	-
-sem_alloc	func	src/seam_model.c	472	a zeroed record-pool allocation (never moves, freed by sem_reset)
-sem_move32	func	src/seam_model.c	480	-
-sem_bfree	func	src/seam_model.c	482	block k back to the kernel when nothing lives in it (the next block may need another size)
-sem_tfree	func	src/seam_model.c	488	the chunk at *slot leaves the pool (a hole until its block is compacted, or the whole block when nothing else lives in it)
-sem_pfree	func	src/seam_model.c	499	p's table is invalid (a rebuild, a failed stream): the chunk, the disk copy, its place in a file being written
-sem_compact	func	src/seam_model.c	505	-
-sem_evict_age	func	src/seam_model.c	522	(all recorded this / the previous frame, or the writer's part)
-sem_evict	func	src/seam_model.c	551	-
-sem_trim	func	src/seam_model.c	554	it, then the emptiest block is drained into the other blocks' free space and returned to the kernel
-sem_hfit	func	src/seam_model.c	577	S-HYB draws - when compaction of a wc block is not (the fence). Reads only the chunk heads (a few per 64 KB block). 0 = none.
-sem_bsize	func	src/seam_model.c	596	Shared by admission and allocation: use the cap's remaining whole pages, including a final partial block.
-sem_cfits	func	src/seam_model.c	602	-
-sem_room	func	src/seam_model.c	609	Room before computing a table, with the existing per-frame eviction limit.
-sem_talk	func	src/seam_model.c	617	bit 1 : never evict (a conversion is optional: it must not push tables out of the pool - semh_fit checked it fits)
-sem_talloc	func	src/seam_model.c	648	-
-sem_reset	func	src/seam_model.c	649	-
-sem_node	func	src/seam_model.c	667	skinned, even when it would look nearly rigid. Weight encoding is SHORTN.
-sem_amel	func	src/seam_model.c	706	the base map of a type-4 shader when its alpha can be sampled on the CPU (2D, power-of-two, DXT1 / 3 / 5 or a swizzled alpha format), else 0
-sem_asetup	func	src/seam_model.c	717	the sampler of the base map (pixels resident now), 0 = not now
-sem_texel	func	src/seam_model.c	742	-
-sem_floor	func	src/seam_model.c	764	-
-sem_aedge	func	src/seam_model.c	766	SEM_AF when a sample along the face edge x-y (original vertices: their own UVs) fails the alpha test
-sem_afin	func	src/seam_model.c	781	-
-sem_fq	func	src/seam_model.c	792	the stored face: the quantised normal, d through the face's first vertex in sem_fd's arithmetic
-sem_fw	func	src/seam_model.c	800	the stored edge word of a raw edge (its faces' stored indices)
-sem_cvx	func	src/seam_model.c	812	-
-sem_elen	func	src/seam_model.c	823	a new table's edge lengths (length LOD: el[i] = 255 x length / emax) from the bind positions
-sem_ebox	func	src/seam_model.c	839	the sphere (centre, radius; node space) around the box of n edges' ends; no edge: r -1
-sem_sph	func	src/seam_model.c	851	a new rigid table's node spheres (node space) of the nodes' kept edge endpoints (no edges: r -1, never drawn anyway)
-sem_ckey	func	src/seam_model.c	858	box (4 bits per axis; lo, sc = 15.999 / the box's sides)
-sem_cbuild	func	src/seam_model.c	868	a new rigid table's cluster records (their nf / ne / nc are set): the sphere and the cone (see struct sem_c)
-sem_build	func	src/seam_model.c	907	so the plane front sign is +1, independent of the part's strip winding.
-sem_bqoffer	func	src/seam_model.c	1046	the part of the draw being recorded needs a table and did not get one now: into the frame's best SEM_BQN by priority
-sem_bcap	func	src/seam_model.c	1059	paused frames can precompute up to one 30 Hz frame. Over-cap parts are admitted by age only (sem_aged); no first-arrival or map-grace exemption.
-sem_best	func	src/seam_model.c	1064	-
-sem_aged	func	src/seam_model.c	1077	-
-sem_wmark	func	src/seam_model.c	1086	-
-sem_bok	func	src/seam_model.c	1094	-
-sem_find	func	src/seam_model.c	1104	-
-sem_bqrun	func	src/seam_model.c	1192	this frame gets its table (it is drawn now). Offers left over = a backlog: the next frame defers everything to here.
-se_model_begin	func	src/seam_model.c	1210	-
-sem_ncap	func	src/seam_model.c	1259	mirror / ctx+0x84 1 / 2 paths) or whose upload was not the last one converts its matrices instead.
-sem_nfill	func	src/seam_model.c	1264	the draw's node blocks (above) into o: Halo's rows (cap) or sems_rows of the matrices, + the scale
-sem_nne	func	src/seam_model.c	1279	0 = the stored blocks b are the draw's (same rows and scales), without writing anything
-sem_slog	func	src/seam_model.c	1300	-
-sb_dcl	func	src/seam_model.c	1420	the distance class of a squared distance (world units^2): 0..8, 255 = near (the floor)
-sb_bjoin	func	src/seam_model.c	1433	the BSP stage joins (bn: 1 = GPU-bound - interleaved by key; 0 = CPU-bound - only after the objects, at the level lv)
-sb_frame	func	src/seam_model.c	1439	-
-sb_obj	func	src/seam_model.c	1566	-
-sem_shk	func	src/seam_model.c	1600	~0 transparent: not checked); 1 alpha (logged), 2 a transparent pass of a type that has none, 3 the base map's pixels not resident
-sem_record	func	src/seam_model.c	1613	-
-seam_rec_part	func	src/seam_model.c	1714	-
-seam_rec_tr	func	src/seam_model.c	1727	first-person models only (render_model's other users: never)
-seam_rec_fp	func	src/seam_model.c	1740	weapon, 2 the arms
-rk_frame	func	src/seam_model.c	1758	seam_post's end (seam.c): this frame's causes -> the sums / maxima; rest = the hook's us minus the BSP gather / select (incl. recording)
-sem_lfit	func	src/seam_model.c	1813	-
-sem_lfree	func	src/seam_model.c	1823	-
-sem_lpack	func	src/seam_model.c	1828	-
-sem_oc	func	src/seam_model.c	1838	-
-sem_lvl	func	src/seam_model.c	1859	-
-sem_lod	func	src/seam_model.c	1860	-
-sem_tclook	func	src/seam_model.c	1900	0 = the full pass, 1 = the full pass recording a list into *out, 2 = the list of *out
-sem_ccls	func	src/seam_model.c	1986	(struct sem_c; mu widens the sphere: true for every eye within mu of cam); s = the sphere (the frustum test's)
-sem_cpass	func	src/seam_model.c	1999	a node's clusters against the eye: the mixed ones' face distances are computed, the others' filled with +-1e30 (HFACE)
-sem_fdx	func	src/seam_model.c	2010	a kept edge's face distances that are an all-front cluster's fill: computed now (the bias class)
-sem_cvis	func	src/seam_model.c	2012	0 = the cluster's sphere is outside the frustum
-sem_select	func	src/seam_model.c	2022	line; the vertex prefetch is gone - only the kept edges read a vertex). mode / tc: the test-list cache above.
-sem_len3	func	src/seam_model.c	2093	-
-sem_vis	func	src/seam_model.c	2098	exactly on the cull boundary may decide the other way - edges there are outside the frustum / under the size threshold anyway)
-sem_compose	func	src/seam_model.c	2121	is another one than f was last composed from (full: sem_draw)
-se_rdpmc	func	src/seam_model.c	2162	-
-sem_pmadd	func	src/seam_model.c	2163	-
-sem_pmframe	func	src/seam_model.c	2166	-
-seh_begin	func	src/seam_model.c	2210	-
-seh_seg	func	src/seam_model.c	2211	-
-seh_bump	func	src/seam_model.c	2220	-
-seh_end	func	src/seam_model.c	2221	-
-sem_w3	func	src/seam_model.c	2251	node as before; first-person records always are (their own rows).
-sem_bflush	func	src/seam_model.c	2256	-
-sem_rd32	func	src/seam_model.c	2274	-
-sem_vbprobe	func	src/seam_model.c	2280	-
-sem_psched	func	src/seam_model.c	2309	-
-sem_draw	func	src/seam_model.c	2341	(seam_skin.c); first-person records (either kind) with their own rows. The program switches only between kinds.
+sem_fsfit	func	src/seam_model.c	456	with the line lists)
+sem_charge	func	src/seam_model.c	465	-
+sem_alloc	func	src/seam_model.c	473	a zeroed record-pool allocation (never moves, freed by sem_reset)
+sem_move32	func	src/seam_model.c	481	-
+sem_bfree	func	src/seam_model.c	483	block k back to the kernel when nothing lives in it (the next block may need another size)
+sem_tfree	func	src/seam_model.c	489	the chunk at *slot leaves the pool (a hole until its block is compacted, or the whole block when nothing else lives in it)
+sem_pfree	func	src/seam_model.c	500	p's table is invalid (a rebuild, a failed stream): the chunk, the disk copy, its place in a file being written
+sem_compact	func	src/seam_model.c	506	-
+sem_evict_age	func	src/seam_model.c	523	(all recorded this / the previous frame, or the writer's part)
+sem_evict	func	src/seam_model.c	552	-
+sem_trim	func	src/seam_model.c	555	it, then the emptiest block is drained into the other blocks' free space and returned to the kernel
+sem_hfit	func	src/seam_model.c	578	S-HYB draws - when compaction of a wc block is not (the fence). Reads only the chunk heads (a few per 64 KB block). 0 = none.
+sem_bsize	func	src/seam_model.c	597	Shared by admission and allocation: use the cap's remaining whole pages, including a final partial block.
+sem_cfits	func	src/seam_model.c	603	-
+sem_room	func	src/seam_model.c	610	Room before computing a table, with the existing per-frame eviction limit.
+sem_talk	func	src/seam_model.c	618	bit 1 : never evict (a conversion is optional: it must not push tables out of the pool - semh_fit checked it fits)
+sem_talloc	func	src/seam_model.c	649	-
+sem_reset	func	src/seam_model.c	650	-
+sem_node	func	src/seam_model.c	668	skinned, even when it would look nearly rigid. Weight encoding is SHORTN.
+sem_amel	func	src/seam_model.c	707	the base map of a type-4 shader when its alpha can be sampled on the CPU (2D, power-of-two, DXT1 / 3 / 5 or a swizzled alpha format), else 0
+sem_asetup	func	src/seam_model.c	718	the sampler of the base map (pixels resident now), 0 = not now
+sem_texel	func	src/seam_model.c	743	-
+sem_floor	func	src/seam_model.c	765	-
+sem_aedge	func	src/seam_model.c	767	SEM_AF when a sample along the face edge x-y (original vertices: their own UVs) fails the alpha test
+sem_afin	func	src/seam_model.c	782	-
+sem_fq	func	src/seam_model.c	793	the stored face: the quantised normal, d through the face's first vertex in sem_fd's arithmetic
+sem_fw	func	src/seam_model.c	801	the stored edge word of a raw edge (its faces' stored indices)
+sem_cvx	func	src/seam_model.c	813	-
+sem_elen	func	src/seam_model.c	824	a new table's edge lengths (length LOD: el[i] = 255 x length / emax) from the bind positions
+sem_ebox	func	src/seam_model.c	840	the sphere (centre, radius; node space) around the box of n edges' ends; no edge: r -1
+sem_sph	func	src/seam_model.c	852	a new rigid table's node spheres (node space) of the nodes' kept edge endpoints (no edges: r -1, never drawn anyway)
+sem_ckey	func	src/seam_model.c	859	box (4 bits per axis; lo, sc = 15.999 / the box's sides)
+sem_cbuild	func	src/seam_model.c	869	a new rigid table's cluster records (their nf / ne / nc are set): the sphere and the cone (see struct sem_c)
+sem_build	func	src/seam_model.c	908	so the plane front sign is +1, independent of the part's strip winding.
+sem_bqoffer	func	src/seam_model.c	1048	the part of the draw being recorded needs a table and did not get one now: into the frame's best SEM_BQN by priority
+sem_bcap	func	src/seam_model.c	1061	paused frames can precompute up to one 30 Hz frame. Over-cap parts are admitted by age only (sem_aged); no first-arrival or map-grace exemption.
+sem_best	func	src/seam_model.c	1066	-
+sem_aged	func	src/seam_model.c	1079	-
+sem_wmark	func	src/seam_model.c	1088	-
+sem_bok	func	src/seam_model.c	1096	-
+sem_find	func	src/seam_model.c	1106	-
+sem_bqrun	func	src/seam_model.c	1194	this frame gets its table (it is drawn now). Offers left over = a backlog: the next frame defers everything to here.
+se_model_begin	func	src/seam_model.c	1213	-
+sem_ncap	func	src/seam_model.c	1262	mirror / ctx+0x84 1 / 2 paths) or whose upload was not the last one converts its matrices instead.
+sem_nfill	func	src/seam_model.c	1267	the draw's node blocks (above) into o: Halo's rows (cap) or sems_rows of the matrices, + the scale
+sem_nne	func	src/seam_model.c	1282	0 = the stored blocks b are the draw's (same rows and scales), without writing anything
+sem_slog	func	src/seam_model.c	1303	-
+sb_dcl	func	src/seam_model.c	1423	the distance class of a squared distance (world units^2): 0..8, 255 = near (the floor)
+sb_bjoin	func	src/seam_model.c	1436	the BSP stage joins (bn: 1 = GPU-bound - interleaved by key; 0 = CPU-bound - only after the objects, at the level lv)
+sb_frame	func	src/seam_model.c	1442	-
+sb_obj	func	src/seam_model.c	1569	-
+sem_shk	func	src/seam_model.c	1603	~0 transparent: not checked); 1 alpha (logged), 2 a transparent pass of a type that has none, 3 the base map's pixels not resident
+sem_record	func	src/seam_model.c	1616	-
+seam_rec_part	func	src/seam_model.c	1718	-
+seam_rec_tr	func	src/seam_model.c	1731	first-person models only (render_model's other users: never)
+seam_rec_fp	func	src/seam_model.c	1744	weapon, 2 the arms
+rk_frame	func	src/seam_model.c	1762	seam_post's end (seam.c): this frame's causes -> the sums / maxima; rest = the hook's us minus the BSP gather / select (incl. recording)
+sem_lfit	func	src/seam_model.c	1817	-
+sem_lfree	func	src/seam_model.c	1827	-
+sem_lpack	func	src/seam_model.c	1832	-
+sem_oc	func	src/seam_model.c	1843	-
+sem_lvl	func	src/seam_model.c	1864	-
+sem_lod	func	src/seam_model.c	1865	-
+sem_tclook	func	src/seam_model.c	1905	0 = the full pass, 1 = the full pass recording a list into *out, 2 = the list of *out
+sem_ccls	func	src/seam_model.c	1992	(struct sem_c; mu widens the sphere: true for every eye within mu of cam); s = the sphere (the frustum test's)
+sem_cpass	func	src/seam_model.c	2005	a node's clusters against the eye: the mixed ones' face distances are computed, the others' filled with +-1e30 (HFACE)
+sem_fdx	func	src/seam_model.c	2016	a kept edge's face distances that are an all-front cluster's fill: computed now (the bias class)
+sem_cvis	func	src/seam_model.c	2018	0 = the cluster's sphere is outside the frustum
+sem_select	func	src/seam_model.c	2028	line; the vertex prefetch is gone - only the kept edges read a vertex). mode / tc: the test-list cache above.
+sem_len3	func	src/seam_model.c	2100	-
+sem_vis	func	src/seam_model.c	2105	exactly on the cull boundary may decide the other way - edges there are outside the frustum / under the size threshold anyway)
+sem_compose	func	src/seam_model.c	2128	is another one than f was last composed from (full: sem_draw)
+se_rdpmc	func	src/seam_model.c	2170	-
+sem_pmadd	func	src/seam_model.c	2171	-
+sem_pmframe	func	src/seam_model.c	2174	-
+seh_begin	func	src/seam_model.c	2218	-
+seh_seg	func	src/seam_model.c	2219	-
+seh_bump	func	src/seam_model.c	2228	-
+seh_end	func	src/seam_model.c	2229	-
+sem_w3	func	src/seam_model.c	2259	node as before; first-person records always are (their own rows).
+sem_bflush	func	src/seam_model.c	2264	-
+sem_rd32	func	src/seam_model.c	2282	-
+sem_vbprobe	func	src/seam_model.c	2288	-
+sem_psched	func	src/seam_model.c	2317	-
+sem_draw	func	src/seam_model.c	2350	(seam_skin.c); first-person records (either kind) with their own rows. The program switches only between kinds.
 sem_wpart	func	src/seam_model_cache.c	61	of another map generation is closed at the next use: sem_reset makes no file call
 sem_wbad	func	src/seam_model_cache.c	62	-
 sem_name	func	src/seam_model_cache.c	63	-
@@ -1506,7 +1519,7 @@ sem_pfwarm	func	src/seam_pf.c	124	-
 sem_pfdrawn	func	src/seam_pf.c	138	drawn this render (1), or the culler's just-occluded set (*oc = 1): see the header
 sem_pfq	func	src/seam_pf.c	149	an object's sphere moved SEM_PFT ticks along its velocity (root objects; a child's position is parent-relative)
 sem_pf	func	src/seam_pf.c	156	-
-sem_pfnv	func	src/seam_pf.c	215	a record's part (sem_record, after sem_find): arrivals, and the no-data runs of the arrivals that had no data
+sem_pfnv	func	src/seam_pf.c	216	a record's part (sem_record, after sem_find): arrivals, and the no-data runs of the arrivals that had no data
 sems_pc	func	src/seam_skin.c	24	-
 sems_vsk	func	src/seam_skin.c	26	one vertex's skinning: nodes a, b (b = 0xFF: one node) and the first node's weight w (s16, 32767 = 1); 0 = a format Halo cannot draw
 sems_vtx	func	src/seam_skin.c	37	-
@@ -1516,18 +1529,18 @@ sems_comp	func	src/seam_skin.c	55	record's node block (seam_model.c SEM_NB: Halo
 sems_group	func	src/seam_skin.c	75	Returns the group count, or 0 when a set has more than 4 nodes or more than maxg groups would be needed.
 sems_mask	func	src/seam_skin.c	94	the batch node sets are sem_bn, the batch edge starts sem_er, the opposite vertices sem_op (the compact table, seam_model.c)
 sems_build	func	src/seam_skin.c	106	build (first draw; the scratch is one transient allocation)
-sems_projx	func	src/seam_skin.c	258	the axis, the bias class); the memo entry and the outcode as se_projx
-sems_oc	func	src/seam_skin.c	280	-
-sems_det	func	src/seam_skin.c	288	the homogeneous determinant of three clip positions' (x, y, w): its sign is the screen winding of the triangle (all w > 0)
-sems_hs	func	src/seam_skin.c	293	D = -det(rows x, y, w of world_to_clip) |n| (plane side of the camera): a face is front when D x hs > 0, hs = -sign det
-sems_fxm	func	src/seam_skin.c	314	-
-sems_exv	func	src/seam_skin.c	320	ends' w > 0 (implied when both faces have all w > 0)
-sems_exact	func	src/seam_skin.c	327	a face of the edge is not known yet (or a w is not positive): the ends once, the opposite vertex of each unknown face
-sems_marg	func	src/seam_skin.c	347	-
-sems_bsph	func	src/seam_skin.c	355	the bounding sphere of the part's bind positions (once per table, at its first draw): centre of the box, the largest distance
-sems_select	func	src/seam_skin.c	377	an ambiguous face and for the edges kept. The decisions are those of / 061, edge for edge.
-sems_draw	func	src/seam_skin.c	437	one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows)
-sem_fpframe	func	src/seam_skin.c	516	recomputed; the x / y rows must still put the far frustum corners on the NDC corners (only depth may differ), else 0 (FPBAD)
+sems_projx	func	src/seam_skin.c	259	the axis, the bias class); the memo entry and the outcode as se_projx
+sems_oc	func	src/seam_skin.c	283	-
+sems_det	func	src/seam_skin.c	291	the homogeneous determinant of three clip positions' (x, y, w): its sign is the screen winding of the triangle (all w > 0)
+sems_hs	func	src/seam_skin.c	296	D = -det(rows x, y, w of world_to_clip) |n| (plane side of the camera): a face is front when D x hs > 0, hs = -sign det
+sems_fxm	func	src/seam_skin.c	317	-
+sems_exv	func	src/seam_skin.c	323	ends' w > 0 (implied when both faces have all w > 0)
+sems_exact	func	src/seam_skin.c	330	a face of the edge is not known yet (or a w is not positive): the ends once, the opposite vertex of each unknown face
+sems_marg	func	src/seam_skin.c	351	-
+sems_bsph	func	src/seam_skin.c	359	the bounding sphere of the part's bind positions (once per table, at its first draw): centre of the box, the largest distance
+sems_select	func	src/seam_skin.c	381	an ambiguous face and for the edges kept. The decisions are those of / 061, edge for edge.
+sems_draw	func	src/seam_skin.c	441	one skinned record: node states, then per batch the select, the LV-S constants (node blocks, ranks) and se_lines (se_lvs: LV-S rows)
+sem_fpframe	func	src/seam_skin.c	521	recomputed; the x / y rows must still put the far frustum corners on the NDC corners (only depth may differ), else 0 (FPBAD)
 shb_tsc	func	src/shd_batch.c	97	-
 shb_x_walk	func	src/shd_batch.c	106	stock calls (calling conventions of the proven rows above; ebx / esi / edi / ebp are kept by the callees)
 shb_x_blur	func	src/shd_batch.c	110	-
@@ -1836,6 +1849,16 @@ flag_writes	py	tests/emu_hang.py	242	-
 kx_run	py	tests/emu_hang.py	328	-
 st	py	tests/emu_hang.py	396	-
 recx	py	tests/emu_hang.py	472	-
+check	py	tests/emu_hl315.py	18	-
+rd	py	tests/emu_hl315.py	23	-
+wr	py	tests/emu_hl315.py	24	-
+span	py	tests/emu_hl315.py	30	-
+now	py	tests/emu_hl315.py	39	-
+intr	py	tests/emu_hl315.py	41	-
+alloc	py	tests/emu_hl315.py	54	-
+tick	py	tests/emu_hl315.py	57	-
+push	py	tests/emu_hl315.py	58	-
+pop	py	tests/emu_hl315.py	59	-
 _ic	py	tests/emu_hyb.py	43	-
 halo_cur	py	tests/emu_hyb.py	44	-
 wb	py	tests/emu_hyb.py	51	-
@@ -2106,12 +2129,13 @@ check	py	tests/emu_prof.py	16	-
 rd	py	tests/emu_prof.py	22	-
 wr	py	tests/emu_prof.py	23	-
 alloc	py	tests/emu_prof.py	31	-
-service	py	tests/emu_prof.py	40	-
-gate	py	tests/emu_prof.py	42	-
-_cnt	py	tests/emu_prof.py	60	-
-tick	py	tests/emu_prof.py	62	-
-hist	py	tests/emu_prof.py	69	-
-nz	py	tests/emu_prof.py	71	-
+service	py	tests/emu_prof.py	41	-
+gate	py	tests/emu_prof.py	43	-
+_cnt	py	tests/emu_prof.py	61	-
+tick	py	tests/emu_prof.py	63	-
+hist	py	tests/emu_prof.py	70	-
+nz	py	tests/emu_prof.py	72	-
+chist	py	tests/emu_prof.py	137	-
 build_env	py	tests/emu_rangekey.py	18	-
 check	py	tests/emu_rangekey.py	26	-
 Cull	py	tests/emu_rangekey.py	36	-

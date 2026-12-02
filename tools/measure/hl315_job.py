@@ -67,6 +67,8 @@ def phase(rig, a, scene, sc, pfile, out_dir, rel_dir, at, log=print):
     for sym, v in (('prof_ccl', lo), ('prof_cn', n), ('prof_csh', csh)): rig.poke32(sym, v)
     res['profiler'] = cfg = PJ.install(rig, a.hsh, log); res['cave_hist'] = {'lo': lo, 'n': n, 'csh': csh, 'addr': rig.u32('prof_chist')}
     if not res['cave_hist']['addr']: raise rig.SC.Fail('prof_chist not allocated')
+    if rig.has('s291_state') and rig.u32('s291_state') == 1: rig.poke32('s291_cmd', 2)          # one counter programmer: #291's arm writes EvtSel1 too
+    if rig.has('seam_pmc') and rig.u32('seam_pmc'): rig.poke32('seam_pmc', 0)                 # ... and SEAM's pmc mode (sem_pmframe)
     rig.poke32('hl_cmd', 1)
     ok, st = wait_u32(rig, 'hl_state', 1, 10.0)
     if not ok: raise rig.SC.Fail('hl_state %#x after hl_cmd 1 (0xE.. = no memory)' % st)
