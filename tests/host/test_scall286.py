@@ -67,8 +67,9 @@ class SymbolsAndLedger(unittest.TestCase):
 
     def test_hooked_in_telem(self):
         t = (ROOT / 'src' / 'dev' / 'telem.c').read_text()
-        self.assertIn('#include "scall.c"', t)
+        self.assertIn('#include "psub.c"', t)
         self.assertIn('if (sc_cmd) sc_service();', t)
+        self.assertIn('#include "scall.c"', (ROOT / 'src' / 'dev' / 'psub.c').read_text())
 
 
 class ReadDumps(unittest.TestCase):
