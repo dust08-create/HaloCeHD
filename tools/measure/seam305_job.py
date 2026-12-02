@@ -69,6 +69,8 @@ def one_pass(rig, a, on, top):
     """load, optional SEAM off, burst, samples to --ring-tick, the ring; -> dict"""
     res = {'on': on}
     for attempt in range(3):                                          # (job 305-d: a load that left the console on the menu's attract video: ticks run, no 3D window, gm_post never)
+        try: hw.press('START', 6, 30)                                 # (the idle menu's attract video: START ends it and re-arms its timer, which a PC load from the ui map does not do (hw.to_game notes))
+        except Exception as e: log('press START failed', repr(e))
         res['load%d' % attempt] = hw.to_game(a.map, via='pc', fresh=True); fps60(); rig.bind()
         pong = hw.status().get('pong') or {}; res['pong%d' % attempt] = {k: pong.get(k) for k in ('map', 'build', 'in_game', 'screen') if k in pong} or str(pong)[:200]
         s0 = rig.sample(); time.sleep(2.0); s1 = rig.sample()
