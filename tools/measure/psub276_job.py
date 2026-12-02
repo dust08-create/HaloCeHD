@@ -16,7 +16,7 @@ hw = P.hw
 ELEV_REC = 'psub276e.inp'
 # elevator recording: stand 90 ticks (the platform runs, if it does), jump (A), stand, jump again at 240, stand
 ELEV_SEGS = [(0, 90, 0, 0, 0), (90, 93, 0, 0, 255), (93, 240, 0, 0, 0), (240, 243, 0, 0, 255), (243, 390, 0, 0, 0)]
-ELEV_XYZ = (2.18, -23.12, 2.6)                         # scenario machine 120 'door small platform' (2.18 -23.12 2.15); floor around it 2.135
+ELEV_XYZ = (2.18, -23.12, 2.6)                         # scenario machine 120 'door small platform' (2.18 -23.12 2.15); floor around it 2.135. The player settles at 2.1346 = the FLOOR height, parent None: the standing surface is not confirmed to be the platform (2.146)
 
 
 def rec_bytes(segs):
@@ -60,7 +60,9 @@ def player_obj():
 def tele(xyz):
     """the player object's position (+0xC) and a zero velocity (+0x18), the game paused"""
     o = player_obj()
-    hw.poke(o + 0x18, bytes(12).hex()); hw.poke(o + 0xC, struct.pack('<3f', *xyz).hex())
+    hw.poke(o + 0x18, bytes(12).hex()); hw.poke(o + 0xC, struct.pack('<3f', *xyz).hex())      # hw.poke verifies the read-back of each write
+    got = struct.unpack('<3f', hw._peek(o + 0xC, 12))
+    if max(abs(a - b) for a, b in zip(got, xyz)) > 1e-4: raise RuntimeError('teleport read-back %s != %s' % (got, xyz))
     return o
 
 
@@ -101,20 +103,20 @@ P.cli = cli
 
 def sect(name, fn):
     t0 = time.time(); print('=== %s start' % name, flush=True)
-    try: fn(); print('=== %s ok %.0fs' % (name, time.time() - t0), flush=True)
-    except Exception as e: print('=== %s FAILED %s %s (%.0fs)' % (name, type(e).__name__, e, time.time() - t0), flush=True)
+    try: fn(); print('=== %s ok %.0fs' % (name, time.time() - t0), flush=True); return True
+    except Exception as e: print('=== %s FAILED %s %s (%.0fs)' % (name, type(e).__name__, e, time.time() - t0), flush=True); return False
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('build'); ap.add_argument('--budget', type=float, default=1500.0); ap.add_argument('--restore', default='')
+    ap.add_argument('build'); ap.add_argument('--budget', type=float, default=1500.0); ap.add_argument('--restore', default='', help='build to ensure_build at the end (default: none; the default console build is t261mrpta)')
     ap.add_argument('--only', default='battle,elev,a10')
     a = ap.parse_args(); only = a.only.split(',')
     start = time.time(); budget_end = start + a.budget
     tok = hw.acquire('pm', task='psub276', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
     print('lease {"token": "%s"}' % t, flush=True)
     os.environ.update(HW_OWNER='pm', HW_TOKEN=t, HW_JOB='1'); hw.OWNER, hw.TOKEN = 'pm', t
-    out_dir = os.path.join(hw.data_dir(), 'telemetry', '276'); rc = 1
+    out_dir = os.path.join(hw.data_dir(), 'telemetry', '276'); rc = 1; bad = []
     try:
         if _cli('--budget', '450', 'ensure_build', a.build):               # good.xbe may hold this very build (the boot guard refuses): install another known-good build as the fallback, retry once
             if _cli('--budget', '450', 'set_good', 't274bpta') or _cli('--budget', '450', 'ensure_build', a.build, 'retry=true'): raise RuntimeError('ensure_build failed')
@@ -162,11 +164,14 @@ def main():
             for mode in ('stock', 'split', 'splitj'): P.run_one(a.build, 'a10_start', mode, out_dir, budget_end)
 
         for nm, fn in (('battle', battle), ('elev', elev), ('a10', a10)):
-            if nm in only: sect(nm, fn)
-        rc = 0
+            if nm in only and not sect(nm, fn):
+                bad.append(nm); state['armed'] = False          # a hang or reset may have dropped the patches: arm again for the next section
+        rc = 1 if bad else 0
     except Exception as e:
         print('FAILED', type(e).__name__, e, flush=True)
     finally:
+        try: _cli('resume')                                   # a paused game never services psub_cmd
+        except Exception as e: print('resume failed', e, flush=True)
         try: P.cmd_poke('psub_cmd', 2); time.sleep(2.5); print('final psub_state', hex(P.sym32('psub_state')), flush=True)
         except Exception as e: print('disarm failed', e, flush=True)
         try: _cli('poke', 'addr=psub_on', 'hex=00')
