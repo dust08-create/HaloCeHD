@@ -111,7 +111,7 @@ static void ds_probe(void)
 #include "disk_model.h"
 #define DK_Q    32u
 #define DK_NDEV 8u
-#define DK_LOG  64u                      /* (#283: 64 rows of DK_LOGW words; the poke dk_logn = 0 starts a new window without clearing the counters) */
+#define DK_LOG  40u                      /* (#283: 40 rows of DK_LOGW words; the poke dk_logn = 0 starts a new window without clearing the counters) */
 #define DK_LOGW 16u
 typedef s32 (KS *dk_disp_t)(void *, void *);
 typedef s32 (KS *dk_thr_t)(void **, u32, u32, u32, u32 *, void *, void *, u32, u32, void *);

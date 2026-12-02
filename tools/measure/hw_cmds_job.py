@@ -13,6 +13,7 @@ if '--help' in sys.argv[1:] or '-h' in sys.argv[1:] or len(sys.argv) < 2:   # #2
 MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(MOD, 'tools'))
 import hw
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stock_profile as SP                                                    # (#283: tools/measure is sys.path[0], the script's own directory)
 crash_hunt = '--crash-hunt' in sys.argv[1:]
 cmds, cur = [], []
