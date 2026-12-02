@@ -10,6 +10,7 @@ import argparse, json, os, shutil, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import build as B
+import deploy_safety as DS
 
 DEFS = {'telem': ['TELEM', 'FLIGHTREC'], 'study': ['TELEM', 'FLIGHTREC', 'TICKSTUDY'], 'ptagent': ['TELEM', 'PLAYTEST', 'PTAGENT'], 'playtest': ['PLAYTEST'], 'release': []}
 
@@ -45,15 +46,15 @@ def main(argv=None):
         env = dict(os.environ); env['H720_CEXTRA'] = '-g1'
         opt = man['flags'].get('opt', 'O2')
         cmd = B.CLI + ['--c-module', gen, '--defines', ','.join(defines_of(man)), '--max-size', '0x400000', '--opt', opt]
-        r = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        r = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, creationflags=DS.win_flags())
         if r.returncode: sys.exit('the -g1 build failed:\n' + r.stderr[-800:])
         elf = os.path.join(gen, 'occ.elf')
-        mine = subprocess.run(['nm', '-n', elf], stdout=subprocess.PIPE, text=True, check=True).stdout
+        mine = subprocess.run(['nm', '-n', elf], stdout=subprocess.PIPE, text=True, check=True, creationflags=DS.win_flags()).stdout
         want = open(os.path.join(ROOT, 'builds', a.tag + '.nm')).read()
         if nm_rows(mine) != nm_rows(want):
             bad = [(x, y) for x, y in zip(nm_rows(mine), nm_rows(want)) if x != y][:3]
             sys.exit('the -g1 build does not match builds/%s.nm (%d vs %d symbols; first differences %s): another commit or flags' % (a.tag, len(nm_rows(mine)), len(nm_rows(want)), bad))
-        dump = subprocess.run(['objdump', '--dwarf=decodedline', elf], stdout=subprocess.PIPE, text=True, check=True).stdout
+        dump = subprocess.run(['objdump', '--dwarf=decodedline', elf], stdout=subprocess.PIPE, text=True, check=True, creationflags=DS.win_flags()).stdout
         out = a.out or os.path.join(ROOT, 'builds', a.tag + '.lines')
         open(out, 'w').write(lines_tsv(dump))
         print('wrote %s (%d rows)' % (out, lines_tsv(dump).count('\n')))

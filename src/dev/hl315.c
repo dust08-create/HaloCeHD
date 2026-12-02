@@ -15,7 +15,7 @@
  * dword load across an 8 B boundary, one taken loop branch }) then workload B (a 512 KB read sweep, one dword per 32 B line = 16384 lines).
  * hl_calw = cycles one empty scope pair costs (wall, 256 pairs), hl_calv = what the regions see of it. Cost: off one load and a branch per scope; on ~hl_calw cycles per measured scope.
  * Everything runs on the game thread (telem_net_tick polls it once per Present). */
-#define HL_DEP 12u
+#define HL_DEP 16u
 #define HL_NP 11u
 #define HL_CAP 1536u
 #define HL_SW 7u
@@ -44,21 +44,23 @@ static inline u32 hl_tsc(void) { u32 lo, hi; __asm__ volatile("rdtsc" : "=a"(lo)
 static inline u32 hl_rdpmc(u32 n) { u32 lo, hi; __asm__ volatile("rdpmc" : "=a"(lo), "=d"(hi) : "c"(n) : "memory"); return lo; }
 __attribute__((noinline, target("general-regs-only"))) u32 hl_push(u32 id)
 {
-    u32 t = hl_tsc(), a = hl_rdpmc(0), b = hl_rdpmc(1);
+    u32 fl = fr_lock(), t = hl_tsc(), a = hl_rdpmc(0), b = hl_rdpmc(1);   /* (IF off: the clock ISR and DPCs open regions too (dev_begin) and must not run inside this) */
     if (hl_dep) { u32 k = hl_stk[hl_dep - 1u], d = t - hl_t; hl_c[k] += d; hl_acc[hl_dep - 1u] += d; hl_p0[k] += a - hl_a; hl_p1[k] += b - hl_b; }
-    if (hl_dep >= HL_DEP) { hl_ovf++; return 0; }            /* too deep: not opened, its time stays with the parent */
+    if (hl_dep >= HL_DEP) { hl_ovf++; fr_unlock(fl); return 0; }            /* too deep: not opened, its time stays with the parent */
     hl_acc[hl_dep] = 0; hl_stk[hl_dep++] = (u8)id; hl_n[id]++;
     hl_t = hl_tsc(); hl_a = hl_rdpmc(0); hl_b = hl_rdpmc(1);   /* the baseline after this bookkeeping: it is in no region */
+    fr_unlock(fl);
     return 1;
 }
 __attribute__((noinline, target("general-regs-only"))) void hl_pop(void)
 {
-    u32 t = hl_tsc(), a = hl_rdpmc(0), b = hl_rdpmc(1), k, d;
-    if (!hl_dep) return;
+    u32 fl = fr_lock(), t = hl_tsc(), a = hl_rdpmc(0), b = hl_rdpmc(1), k, d;
+    if (!hl_dep) { fr_unlock(fl); return; }
     k = hl_stk[--hl_dep]; d = t - hl_t;
     hl_c[k] += d; hl_acc[hl_dep] += d; hl_p0[k] += a - hl_a; hl_p1[k] += b - hl_b;
     if (hl_leaf[k]) hl_lcs[hl_leaf[k] - 1u][hl_dep ? hl_stk[hl_dep - 1u] : HL_N] += hl_acc[hl_dep];
     hl_t = hl_tsc(); hl_a = hl_rdpmc(0); hl_b = hl_rdpmc(1);
+    fr_unlock(fl);
 }
 static void hl_prog(u32 p)                      /* EvtSel1 first; EvtSel0's enable bit serves both counters */
 {
@@ -71,7 +73,13 @@ static void hl_zero(void)
     for (i = 0; i < HL_N; i++) { hl_n[i] = 0; hl_c[i] = 0; hl_p0[i] = 0; hl_p1[i] = 0; }
     for (i = 0; i < HLG_N; i++) { hl_gc[i] = 0; hl_gs[i] = 0; hl_gate[i] = 0; }
     for (i = 0; i < 8u; i++) for (j = 0; j <= HL_N; j++) hl_lcs[i][j] = 0;
-    hl_dep = 0;
+}                                               /* (the stack depth is kept: telem_net_tick's own dev scope is open while hl_frame runs) */
+static void hl_flush(void)                      /* book the slice since the last switch to the region on top, without closing it */
+{
+    u32 fl = fr_lock(), t = hl_tsc(), a = hl_rdpmc(0), b = hl_rdpmc(1);
+    if (hl_dep) { u32 k = hl_stk[hl_dep - 1u], d = t - hl_t; hl_c[k] += d; hl_acc[hl_dep - 1u] += d; hl_p0[k] += a - hl_a; hl_p1[k] += b - hl_b; }
+    hl_t = hl_tsc(); hl_a = hl_rdpmc(0); hl_b = hl_rdpmc(1);
+    fr_unlock(fl);
 }
 static u32 hl_wla(volatile u8 *buf)             /* workload A (buf: 32 B aligned, 40 B) */
 {
@@ -80,7 +88,7 @@ static u32 hl_wla(volatile u8 *buf)             /* workload A (buf: 32 B aligned
         __asm__ volatile("fld1\n\tfmul %%st(0), %%st(0)\n\tfstp %%st(0)\n\t"
                          "addps %%xmm0, %%xmm1\n\t"
                          "paddw %%mm0, %%mm1\n\temms\n\t"
-                         "movl 6(%0), %%eax\n\t"
+                         "movl 30(%0), %%eax\n\t"
                          : : "r"(buf) : "eax", "memory", "st", "mm0", "mm1", "xmm0", "xmm1");
     return i;
 }
@@ -104,7 +112,7 @@ static void hl_selftest(void)
 static void hl_calibrate(void)
 {
     u32 i, t0, t1;
-    hl_zero(); hl_on = 1;
+    hl_zero(); hl_dep = 0; hl_on = 1;
     t0 = hl_tsc();
     hl_push(HL_CAL);
     for (i = 0; i < 256u; i++) { hl_push(HL_CAL); hl_pop(); }
@@ -145,8 +153,9 @@ static void hl_frame(void)
     }
     if (hl_rs != 1u) return;
     now = hl_tsc();
-    if (hl_first) { hl_first = 0; hl_zero(); hl_last = now; return; }
-    if (hl_dep) { hl_bad++; hl_dep = 0; }
+    if (hl_first) { hl_first = 0; hl_zero(); hl_flush(); hl_last = now; return; }
+    hl_flush();
+    if (hl_dep > 1u || (hl_dep == 1u && hl_stk[0] != HL_DEV)) { hl_bad++; hl_dep = 0; }   /* (one open scope is right: telem_net_tick's dev scope) */
     r = hl_buf + hl_nf * HL_ROW;
     r[0] = telem_presents; r[1] = now - hl_last; r[2] = hl_pair;
     for (i = 0; i < HLG_N; i++) { r[3u + i] = hl_gc[i]; r[3u + HLG_N + i] = hl_gs[i]; }

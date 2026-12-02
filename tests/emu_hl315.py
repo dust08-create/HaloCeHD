@@ -30,7 +30,7 @@ nm = sorted((int(p[0], 16), p[2]) for p in (l.split() for l in open(os.path.spli
 def span(name):
     a = S['OCC_' + name]; nxt = min(x for x, _ in nm if x > a); return a, nxt
 n_patched = 0
-for fn in ('hl_rdpmc', 'hl_push', 'hl_pop', 'telem_net_tick'):
+for fn in [f for f in ('hl_rdpmc', 'hl_push', 'hl_pop', 'hl_flush', 'dev_begin', 'dev_end', 'telem_net_tick') if 'OCC_' + f in S]:
     a, b = span(fn)
     for i in md.disasm(bytes(E.mu.mem_read(a, b - a)), a):
         code = {'rdpmc': b'\xcd\x81', 'wrmsr': b'\xcd\x82'}.get(i.mnemonic)
@@ -83,8 +83,8 @@ pop(); E.vt_base += 200; pop()
 dt = now() - t0
 tick()                                                         # closes the row
 rows, sums, pf, st2 = L.parse_block(E.mem(rd('hl_buf'), 4 * L.WORDS), rd('hl_nf'))
-r = rows[0]
-check('one row per Present (hl_nf 1), pair 0, the row\'s call counts n[A] = n[B] = 1', rd('hl_nf') == 1 and r['pair'] == 0 and r['n'][A] == 1 and r['n'][B] == 1 and sum(r['n']) == 2, (rd('hl_nf'), r['pair']))
+r = rows[0]; DEV = HLC['HL_DEV']
+check('one row per Present (hl_nf 1), pair 0, the row\'s call counts n[A] = n[B] = 1', rd('hl_nf') == 1 and r['pair'] == 0 and r['n'][A] == 1 and r['n'][B] == 1 and sum(r['n']) - r['n'][DEV] == 2, (rd('hl_nf'), r['pair']))
 check('EXCLUSIVE time: B (300 + its reads) and A (1000 + 200 + its reads) add up to the elapsed %d cycles minus the bookkeeping reads' % dt,
       300 <= r['c'][B] <= 700 and 1200 <= r['c'][A] <= 1900 and dt - 600 <= r['c'][A] + r['c'][B] <= dt, (r['c'][A], r['c'][B], dt))
 s0 = sums[0]
@@ -94,11 +94,22 @@ lcs = [list(struct.unpack('<%dI' % (L.NREG + 1), E.mem(S['OCC_hl_lcs'] + 4 * i *
 check('the gated leaf TRIPRE (hl_lcs[0]) booked its exclusive cycles under its parent A', lcs[0][A] == r['c'][B] and sum(lcs[0]) == r['c'][B], (lcs[0][A], r['c'][B]))
 check('the pair rotated: pair 1 programmed after the row', MSR[-2:] == [(0x187, 0x00030000 | L.events()[1][1]), (0x186, 0x00430000 | L.events()[1][0])] and rd('hl_pair') == 1, MSR[-2:])
 
+print('== the dev ledger is its own region (dev_begin / dev_end)')
+E.mu.mem_write(0x6F0000, bytes(32)); SC = 0x6F0000
+push(A); E.vt_base += 500
+E.call(S['OCC_dev_begin'], args=(SC,)); E.vt_base += 300; E.call(S['OCC_dev_end'], args=(SC,))
+E.vt_base += 200; pop()
+tick()
+rows, sums, pf, _ = L.parse_block(E.mem(rd('hl_buf'), 4 * L.WORDS), rd('hl_nf')); r = rows[-1]
+check('dev_begin opened HL_DEV (n 1 + the Present hook\'s own scope), dev_end closed it: the 300 cycles inside are the ledger\'s, the 700 outside are A\'s',
+      r['n'][DEV] >= 1 and r['c'][DEV] >= 300 and 700 <= r['c'][A] <= 1300, (r['n'][DEV], r['c'][DEV], r['c'][A]))
+check('the stack is empty again (every open was closed)', rd('hl_dep') == 0 and rd('hl_bad') == 0, (rd('hl_dep'), rd('hl_bad')))
+
 print('== rotation, a scope open at a Present, a too deep stack')
 push(A); E.vt_base += 400; tick()                                   # (hl_bad: the scope is still open at the Present)
-check('a scope open at the Present: hl_bad 1, the stack reset', rd('hl_bad') == 1)
+check('a scope open at the Present (the Present hook\'s own dev scope is the one allowed): hl_bad 1, the stack reset', rd('hl_bad') == 1)
 for i in range(L.NP - 2): tick()
-check('after HL_NP = %d rows the pair is back to 0 and every pair has its frame count (hl_pair %d)' % (L.NP, rd('hl_pair')), rd('hl_pair') == 0, rd('hl_pair'))
+check('after %d rows (HL_NP = %d) the pair is row count mod HL_NP (hl_pair %d)' % (rd('hl_nf'), L.NP, rd('hl_pair')), rd('hl_nf') >= L.NP and rd('hl_pair') == rd('hl_nf') % L.NP, rd('hl_pair'))
 ok = [push(A) for _ in range(L.CONST['HL_DEP'] + 2)]
 check('deeper than HL_DEP: the extra scopes are refused (return 0) and counted (hl_ovf)', ok.count(0) == 2 and rd('hl_ovf') == 2, (ok, rd('hl_ovf')))
 for _ in range(L.CONST['HL_DEP']): pop()

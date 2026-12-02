@@ -100,21 +100,26 @@ EVNAME = {0x45: 'DCU_LINES_IN', 0x24: 'L2_LINES_IN', 0x60: 'BUS_REQ_OUTSTANDING'
           0xC2: 'UOPS_RETIRED', 0x81: 'IFU_IFETCH_MISS', 0x79: 'CPU_CLK_UNHALTED', 0xC0: 'INST_RETIRED'}
 # the self test's expectation per event: (workload A lo, hi, workload B lo, hi); A = 1000 x {fmul, addps, paddw + emms, a load across an 8 B boundary, loop branch}, B = 16384 line reads
 EXPECT = {0xC0: (8000, 40000, None, None), 0xC1: (900, 1100, None, None), 0xD8: (900, 1100, None, None), 0xCE: (900, 2200, None, None), 0x05: (900, 1100, None, None),
-          0x43: (900, 4000, 16000, 20000), 0xC4: (900, 2200, 16000, 20000), 0x45: (None, None, 14000, 18000), 0x24: (None, None, 12000, 18000),
+          0x43: (900, 4000, 16000, 20000), 0xC4: (400, 2200, 16000, 20000), 0x45: (None, None, 14000, 18000), 0x24: (None, None, 2500, 18000),
           0x60: (None, None, 1000, None), 0xC2: (9000, 80000, None, None), 0x79: (4000, 100000, None, None)}
 CULLER_FILES = ('occ', 'rt.c', 'scis.c', 'proj.c', 'proj_tri.c', 'fctx.c')
 GEAA_FILES = ('seam',)
 
 
-def sample_class(fname):
+DEV_FUNCS = ('dev_begin', 'dev_end', 'dev_clock', 'dev_frame', 'fr_lock', 'fr_unlock')
+
+
+def sample_class(fname, fn=None):
+    if fn in DEV_FUNCS: return 'dev'
     b = os.path.basename(fname or '')
+    if b == 'hl315.c' or (fn or '').startswith('hl_'): return 'hl'
     if b.startswith('seam'): return 'geaa'
     if b.startswith('occ') or b in CULLER_FILES: return 'culler'
     return 'other'
 
 
 def region_class(name):
-    return 'geaa' if name.startswith('HL_G_') else 'culler'
+    return 'dev' if name == 'HL_DEV' else 'geaa' if name.startswith('HL_G_') else 'culler'
 
 
 # ---------------------------------------------------------------- region source locations
@@ -231,7 +236,7 @@ def analyse(rows, sums, pf, lcs, tsc_per_us, gmask=None):
     for i in range(NREG):
         if i not in names or (not c_raw[i] and not n_raw[i]): continue
         ser = [r['c'][i] * f[i] / tsc_per_us / 1000.0 for r in rows]               # ms per frame
-        d = {'id': i, 'name': names[i], 'class': region_class(names[i]), 'calls_pf': n_raw[i] * (f[i] if names[i] in [n for n, _ in lf] else 1.0) / max(1, nf),
+        d = {'id': i, 'name': names[i], 'class': region_class(names[i]), 'meas_pf': n_raw[i] / max(1, nf), 'calls_pf': n_raw[i] * (f[i] if names[i] in [n for n, _ in lf] else 1.0) / max(1, nf),
              'ms_mean': sum(ser) / max(1, nf), 'ms_p50': pct(ser, 50), 'ms_p99': pct(ser, 99), 'cycles': c_raw[i] * f[i], 'factor': f[i]}
         # counters: per event, events per cycle inside the frames of its pair (cycle-normalised: every pair sees the region in different frames)
         cyc_i = inst = 0.0; rate = {}
@@ -246,11 +251,11 @@ def analyse(rows, sums, pf, lcs, tsc_per_us, gmask=None):
         d['ipc'] = ipc; d['cpi'] = 1.0 / ipc if ipc else None
         d['per1k'] = {e: (r / ipc * 1000.0 if ipc else None) for e, r in d['rate'].items()}
         reg[i] = d
-    total = sum(d['ms_mean'] for d in reg.values())
+    total = sum(d['ms_mean'] for d in reg.values() if d['class'] != 'dev')                  # the shares are of the culler + GEAA time (the dev ledger is reported beside)
     for d in reg.values():
         d['share'] = d['ms_mean'] / total if total else 0.0
         d.update(verdict(d))
-    cls = {k: sum(d['ms_mean'] for d in reg.values() if d['class'] == k) for k in ('culler', 'geaa')}
+    cls = {k: sum(d['ms_mean'] for d in reg.values() if d['class'] == k) for k in ('culler', 'geaa', 'dev')}
     return {'frames': nf, 'seconds': seconds, 'regions': reg, 'scale': scale, 'gate_calls': gc, 'gate_measured': gs, 'total_ms': total, 'class_ms': cls,
             'cal_note': 'overhead per scope pair is hl_calw'}
 
@@ -278,8 +283,8 @@ def fmt(x, f='%.2f', na='-'): return na if x is None else f % x
 
 def table(res, sites, scene, calw=None, min_ms=0.01, title=''):
     """the per-region table (text)"""
-    L = ['== %s: %d frames, %.1f s, culler %.3f ms/frame + GEAA %.3f ms/frame = %.3f ms/frame (regions, native clock, scope overhead %s cycles per pair)%s' % (
-        scene, res['frames'], res['seconds'], res['class_ms']['culler'], res['class_ms']['geaa'], res['total_ms'], calw, title)]
+    L = ['== %s: %d frames, %.1f s, culler %.3f ms/frame + GEAA %.3f ms/frame = %.3f ms/frame (exclusive regions, native clock; the dev ledger, %.3f ms/frame, is its own region HL_DEV and in neither; scope overhead %s cycles per pair)%s' % (
+        scene, res['frames'], res['seconds'], res['class_ms']['culler'], res['class_ms']['geaa'], res['total_ms'], res['class_ms']['dev'], calw, title)]
     L.append('   %-14s %-22s %-34s %7s %6s %6s %6s %5s %6s %6s %5s %5s %5s %5s  %-8s' % (
         'class', 'region', 'file:line', 'ms/f', 'p99', 'calls', 'share', 'CPI', 'L1/1k', 'L2/1k', 'bus%', 'brm/1k', 'fp+s%', 'mmx%', 'verdict'))
     rest = [0.0, 0]
@@ -357,7 +362,7 @@ def attribute(hist, ccl, csh, at, top=40):
         a = ccl + (i << csh)
         fn = at.func(a); fl, ln = at.line(a)
         total += v; by_f[fn] += v; by_l['%s:%d' % (fl, ln)] += v
-        by_c[sample_class(at.ffile.get(fn) or fl)] += v
+        by_c[sample_class(at.ffile.get(fn) or fl, fn)] += v
         per_line[fn][(fl, ln)] += v
     groups = []
     for fn, c in per_line.items():

@@ -116,26 +116,28 @@ def analyse_scene(scene, res, hl, ch, hist, at):
     # sampling vs timers: ms of culler / GEAA code per wall second
     fsec = A['seconds'] or 1.0; frames = A['frames']
     agree = {}
-    for k in ('culler', 'geaa'):
+    for k in ('culler', 'geaa', 'dev'):
         t_ms_s = A['class_ms'][k] * frames / fsec
         s_ms_s = att['by_class'].get(k, 0) * 1000.0 / hn
         agree[k] = {'timer_ms_per_s': t_ms_s, 's_ms_per_s': s_ms_s, 'ratio': (t_ms_s / s_ms_s) if s_ms_s else None}
-    t = sum(v['timer_ms_per_s'] for v in agree.values()); s = sum(v['s_ms_per_s'] for v in agree.values())
+    t = agree['culler']['timer_ms_per_s'] + agree['geaa']['timer_ms_per_s']; s = agree['culler']['s_ms_per_s'] + agree['geaa']['s_ms_per_s']
     agree['both'] = {'timer_ms_per_s': t, 's_ms_per_s': s, 'ratio': (t / s) if s else None}
-    n_scopes = sum(d['calls_pf'] for d in A['regions'].values())            # measured scope pairs per frame (the gated leaves scaled up: what the unmeasured calls would cost)
+    t2 = t + agree['dev']['timer_ms_per_s']; s2 = s + agree['dev']['s_ms_per_s']
+    agree['with_dev'] = {'timer_ms_per_s': t2, 's_ms_per_s': s2, 'ratio': (t2 / s2) if s2 else None}
+    n_scopes = sum(d['meas_pf'] for d in A['regions'].values())             # scope pairs actually measured per frame (the gated leaves 1 in 8; HL_DEV = the dev scopes)
     ovh_ms = n_scopes * (res.get('calw') or 0) / tpu / 1000.0
     L_ = [L.table(A, sites, scene, res.get('calw'), title=', event pairs rotate per frame (%s frames per pair)' % '/'.join(str(x) for x in pf))]
-    L_.append('   timer overhead: %d cycles per scope pair (wall, %d visible in the regions) x %.0f scope pairs per frame = %.3f ms per frame of the timed regions (%.1f %%)' % (
-        res.get('calw') or 0, res.get('calv') or 0, n_scopes, ovh_ms, 100 * ovh_ms / A['total_ms'] if A['total_ms'] else 0))
+    L_.append('   timer overhead: %d cycles per scope pair (wall, %d visible in the regions) x %.0f scope pairs per frame = %.3f ms per frame, %.1f %% of the culler + GEAA time (the frame is %.1f ms long)' % (
+        res.get('calw') or 0, res.get('calv') or 0, n_scopes, ovh_ms, 100 * ovh_ms / A['total_ms'] if A['total_ms'] else 0, fsec / max(1, frames) * 1000.0))
     L_.append('   gates (hl_gmask %s): tri_hidden %d of %d measured, raster %d of %d, projx %d of %d; hl_bad %d (scope open at a Present) hl_ovf %d (too deep)' % (
         res['gmask'], A['gate_measured'][0], A['gate_calls'][0], A['gate_measured'][1], A['gate_calls'][1], A['gate_measured'][2], A['gate_calls'][2], res['bad'], res['ovf']))
-    L_.append('   sampling (%d samples at %.0f Hz over %.1f s): stock code %.1f %%, our cave C code %.1f %% (culler %.1f %%, GEAA %.1f %%, other %.1f %%), cave asm / other %.1f %%, kernel idle %.1f %%, kernel other %.1f %%' % (
+    L_.append('   sampling (%d samples at %.0f Hz over %.1f s): stock code %.1f %%, our cave C code %.1f %% (culler %.1f %%, GEAA %.1f %%, dev ledger %.1f %%, hl timers %.1f %%, other %.1f %%), cave asm / other %.1f %%, kernel idle %.1f %%, kernel other %.1f %%' % (
         hn, res['clock_hz'], res['seconds'], 100.0 * stock / hn, 100.0 * att['total'] / hn, 100.0 * att['by_class'].get('culler', 0) / hn, 100.0 * att['by_class'].get('geaa', 0) / hn,
-        100.0 * att['by_class'].get('other', 0) / hn, 100.0 * max(0, ex[0] - att['total']) / hn, 100.0 * ex[2] / hn, 100.0 * (ex[3] + ex[4]) / hn))
-    L_.append('   SAMPLING vs TIMERS (ms per wall second): culler timers %.1f / samples %.1f (x%s), GEAA timers %.1f / samples %.1f (x%s), both %.1f / %.1f (x%s); the 15 %% rule: %s' % (
+        100.0 * att['by_class'].get('dev', 0) / hn, 100.0 * att['by_class'].get('hl', 0) / hn, 100.0 * att['by_class'].get('other', 0) / hn, 100.0 * max(0, ex[0] - att['total']) / hn, 100.0 * ex[2] / hn, 100.0 * (ex[3] + ex[4]) / hn))
+    L_.append('   SAMPLING vs TIMERS (ms per wall second): culler timers %.1f / samples %.1f (x%s), GEAA timers %.1f / samples %.1f (x%s), both %.1f / %.1f (x%s); with the dev ledger %.1f / %.1f (x%s); the 15 %% rule (culler + GEAA): %s' % (
         agree['culler']['timer_ms_per_s'], agree['culler']['s_ms_per_s'], L.fmt(agree['culler']['ratio']), agree['geaa']['timer_ms_per_s'], agree['geaa']['s_ms_per_s'],
         L.fmt(agree['geaa']['ratio']), agree['both']['timer_ms_per_s'], agree['both']['s_ms_per_s'], L.fmt(agree['both']['ratio']),
-        'MET' if agree['both']['ratio'] and abs(agree['both']['ratio'] - 1.0) <= 0.15 else 'NOT MET'))
+        agree['with_dev']['timer_ms_per_s'], agree['with_dev']['s_ms_per_s'], L.fmt(agree['with_dev']['ratio']), 'MET' if agree['both']['ratio'] and abs(agree['both']['ratio'] - 1.0) <= 0.15 else 'NOT MET'))
     L_.append('   hot loops by samples (file:line run, function, share of all samples; ms per frame = share x frame time):')
     fms = (fsec / frames * 1000.0) if frames else 0
     for g in att['groups'][:14]:

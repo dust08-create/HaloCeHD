@@ -70,7 +70,7 @@ class FlightrecOnly(unittest.TestCase):
 class Layout(unittest.TestCase):
     def test_every_region_has_a_site(self):
         sites = L.scope_sites(); names = L.region_names()
-        missing = [n for i, n in sorted(names.items()) if n not in sites and n not in ('HL_CAL', 'CV_NCAT', 'CV_HYB')]
+        missing = [n for i, n in sorted(names.items()) if n not in sites and n not in ('HL_CAL', 'HL_DEV', 'CV_NCAT', 'CV_HYB')]
         self.assertEqual(missing, [], 'regions no HL_SCOPE / CV_SCOPE opens: %s' % missing)
         for must in ('HL_TRIEX', 'HL_TRIEXR', 'HL_TRIPRE', 'HL_RAS', 'HL_G_RSEL', 'HL_G_SEXACT', 'CV_RANGES', 'CV_PART', 'CV_HIZ', 'CV_BSP'):
             self.assertTrue(sites.get(must), must)
@@ -84,6 +84,10 @@ class Layout(unittest.TestCase):
         self.assertIn(0xC0, [p[1] for p in L.events()]); self.assertEqual(L.events()[5][0], 0xC1, 'FLOPS must be on PMC0 (counter 0 only)')
         self.assertEqual([i for _, i in L.leaves()], list(range(len(L.leaves()))))
         self.assertLess(L.CONST['HL_CAP'] * L.CONST['HL_ROW'] * 4, 1 << 20)
+        h = (ROOT / 'src' / 'helpers.h').read_text()
+        self.assertIn('hl_push(HL_DEV)', h); self.assertIn('if (s->hl) hl_pop();', h)           # the ledger opens / closes its region
+        self.assertLess(h.index('hl_push(u32 id);'), h.index('DEV_GR void dev_begin'))        # (declared before the ledger uses it)
+        self.assertEqual(L.region_class('HL_DEV'), 'dev'); self.assertEqual(L.sample_class('helpers.h', 'dev_end'), 'dev'); self.assertEqual(L.sample_class('hl315.c', 'hl_push'), 'hl')
         self.assertEqual(L.CV['CV_NCAT'], 22); self.assertLessEqual(L.CV['CV_NCAT'], L.HL['HL_TRIPRE'])
 
     def test_block_roundtrip(self):
@@ -222,7 +226,7 @@ class SceneAnalysis(unittest.TestCase):
         self.assertAlmostEqual(a['culler']['s_ms_per_s'], 120.0, places=0)
         self.assertAlmostEqual(a['culler']['timer_ms_per_s'], 2.0 * len(rows) / (len(rows) * 16667 / 1e6), delta=2.0)     # ~120 ms per second
         self.assertTrue(0.95 < a['both']['ratio'] < 1.05, a['both'])
-        self.assertIn('the 15 % rule: MET', txt); self.assertIn('CV_PART', txt); self.assertIn('HL_G_RSEL', txt)
+        self.assertIn('the 15 % rule (culler + GEAA): MET', txt); self.assertIn('CV_PART', txt); self.assertIn('HL_G_RSEL', txt)
         self.assertIn('occ_cull.c:140-140', txt); self.assertIn('tri_exact', txt)
         self.assertIn('timer overhead: 250 cycles per scope pair', txt)
         self.assertIn('pair  0  DCU_LINES_IN', txt)
