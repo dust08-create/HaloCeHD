@@ -262,8 +262,8 @@
   _ic, halo_cur, wb, sv, gv, st, st_clear, hp, kalloc, kick_stub, entry_va, land, put_vb, quad, mk_ranges, cam_write, frustum, norm, camera, window_cam, cpu_window, end_frame, desc0, q16, wordwalk, NV, raster_draws, run_clears, check_absent_push, halo_state, frame_prev, compare, sel_frame, gmove, hk_e, rw_stub, walk_stub
 - `tests/emu_hybvb.py` (106 lines): !/usr/bin/env python3
   check, _Done, body, main
-- `tests/emu_interp.py` (353 lines): !/usr/bin/env python3
-  load_syms, Emu, check, alloc, call_dig, render, tag, mkobj, node, setobj, gtime, cam, render_frame, wheel, render2, render3, setwheel, kill, render5
+- `tests/emu_interp.py` (367 lines): !/usr/bin/env python3
+  load_syms, Emu, check, alloc, call_dig, render, tag, mkobj, node, setobj, gtime, cam, render_frame, wheel, render2, render3, pfcount, setwheel, kill, render5
 - `tests/emu_mem64.py` (297 lines): !/usr/bin/env python3
   check, Kernel, slot, vm, mmq, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_menu.py` (336 lines): !/usr/bin/env python3
