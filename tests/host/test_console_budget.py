@@ -986,5 +986,44 @@ class Batched(unittest.TestCase):
             with self.assertRaises(hw.NoReply): hw.batched_u32s(lambda rd: rd('x', 1))
 
 
+# ---- #278-4: the gate runs this module as parallel jobs (HOST_SHARDS in gate/crates/gate/src/main.rs) (it was 113 s alone, the slowest gate row). H720_SHARD=K/N keeps the K-th of N
+# balanced parts of its tests; without it every test runs. Weights: seconds measured alone (a test not listed counts 1, so a new test lands somewhere).
+SLOW = {
+    'test_hold_reason_goes_to_status_and_log_then_refuses_at_the_cap': 15, 'test_cap_kills_the_tree_and_holds_the_queue_until_inflight_clears': 12,
+    'test_start_up_holds_on_a_left_over_queue': 6, 'test_a_finished_jobs_lease_of_another_ticket_is_released_before_the_next_job_runs': 6,
+    'test_a_release_that_needs_both_relaunches_is_not_refused_in_a_bridge_sized_window': 6,
+    'test_a_stale_lease_is_not_released_while_a_command_is_unanswered_and_the_job_does_not_start': 5,
+    'test_a_release_that_cannot_fit_its_reboot_is_deferred_and_the_bridge_reboots': 5, 'test_a_console_that_cannot_be_cleaned_sets_clean_failed_even_at_rc_0': 4,
+    'test_a_clean_console_costs_the_bridge_only_the_lease_check': 4, 'test_a_failed_job_that_kept_the_lease_is_released_clean_by_the_bridge': 4,
+    'test_an_expired_lease_is_released_too': 4, 'test_another_tickets_finished_job_is_released': 4, 'test_cli_refuses_console_commands_but_not_status_ones': 4,
+    'test_nothing_is_released_that_may_still_be_in_use': 4, 'test_a_running_holder_or_a_lease_outside_any_job_is_left_alone': 3,
+    'test_the_via_menu_step_deadline_fits_menu_room_at_production_scale': 3, 'test_the_bridge_window_fits_every_relaunch_of_a_release_at_production_scale': 3,
+    'test_menu_room_counts_the_three_relaunches_a_pass_can_make': 3, 'test_stuck_kill_is_reported_and_the_queue_goes_on': 2,
+    'test_failed_tree_kill_falls_back_to_the_job_process': 2,
+}
+
+
+def _flat(suite):
+    for t in suite:
+        if isinstance(t, unittest.TestSuite): yield from _flat(t)
+        else: yield t
+
+
+def shard_tests(tests, k, n):
+    """the k-th of n parts (0 <= k < n): longest first into the lightest part (ties by id), so the parts are about equal and every test is in exactly one"""
+    load, parts = [0] * n, [[] for _ in range(n)]
+    for t in sorted(tests, key=lambda t: (-SLOW.get(t._testMethodName, 1), t.id())):
+        i = load.index(min(load)); parts[i].append(t); load[i] += SLOW.get(t._testMethodName, 1)
+    return parts[k]
+
+
+def load_tests(loader, tests, pattern):
+    spec = os.environ.get('H720_SHARD')
+    if not spec: return tests
+    k, _, n = spec.partition('/')
+    if not (k.isdigit() and n.isdigit() and int(k) < int(n)): raise ValueError('H720_SHARD=%r: want K/N with 0 <= K < N' % spec)
+    return unittest.TestSuite(shard_tests(list(_flat(tests)), int(k), int(n)))
+
+
 if __name__ == '__main__':
     unittest.main()

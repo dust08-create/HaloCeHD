@@ -20,7 +20,7 @@ pub const FIX_WRITE: &str = "cd gate && cargo run --release -p gate -- codemap -
 /// What to run first after any src edit (renumbers cited lines, regenerates derived files; no commit needed).
 pub const FIX_DRIFT: &str = "cd gate && cargo run --release -p gate -- codemap --fix-drift";
 /// What to run when the size evidence is stale (builds the five flavours, captures, regenerates).
-pub const FIX_SIZES: &str = "cd gate && cargo run --release -p gate -- --fix-codemap";
+pub const FIX_SIZES: &str = "cd gate && cargo run --release -p gate -- --fix-codemap --base origin/main";
 
 #[derive(Debug, Clone)]
 pub struct Data {

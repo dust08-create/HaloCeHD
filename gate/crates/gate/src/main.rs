@@ -429,24 +429,60 @@ fn fix_codemap(o: &Opts) -> Result<bool, String> {
 fn host_est(stem: &str) -> u32 {
     match stem {
         "test_re_tools" => 12,
+        "test_console_budget" => 113,
         _ => 5,
     }
 }
 
-/// One job per tests/host module; `H720_GATE` names this gate binary (`tools/re/re.py lint` runs its relint).
+/// #278-4: host modules whose tests sleep in real time (most of their wall is waiting) and so run as N jobs, each `H720_SHARD=K/N`; the module's own
+/// `load_tests` keeps the K-th balanced part (`tests/host/test_tool_nits.py` checks that the parts are the whole module, once).
+const HOST_SHARDS: &[(&str, usize)] = &[("test_console_budget", 4)];
+
+/// One job per tests/host module (or per shard of a module in [`HOST_SHARDS`]); `H720_GATE` names this gate binary (`tools/re/re.py lint` runs its relint).
 fn host_jobs(tree: &Path, exe: &str) -> Vec<Job> {
     let mut names: Vec<String> = std::fs::read_dir(tree.join("tests/host"))
         .map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
         .unwrap_or_default();
     names.retain(|n| n.starts_with("test_") && Path::new(n).extension().is_some_and(|e| e == "py"));
     names.sort();
-    names
-        .iter()
-        .map(|n| {
-            let stem = n.trim_end_matches(".py");
-            Job::new(format!("host {stem}"), &["python3", "-m", "unittest", "discover", "-s", "tests/host", "-p", n], tree, host_est(stem))
-                .env("H720_GATE", exe)
-        })
+    let mut jobs = Vec::new();
+    for n in &names {
+        let stem = n.trim_end_matches(".py");
+        let argv = ["python3", "-m", "unittest", "discover", "-s", "tests/host", "-p", n];
+        if let Some(&(_, count)) = HOST_SHARDS.iter().find(|(m, _)| *m == stem) {
+            let est = host_est(stem) / u32::try_from(count).unwrap_or(1) + 1;
+            for k in 0..count {
+                let job = Job::new(format!("host {stem} {}/{count}", k + 1), &argv, tree, est);
+                jobs.push(job.env("H720_GATE", exe).env("H720_SHARD", &format!("{k}/{count}")));
+            }
+        } else {
+            jobs.push(Job::new(format!("host {stem}"), &argv, tree, host_est(stem)).env("H720_GATE", exe));
+        }
+    }
+    jobs
+}
+
+/// #278-3: `tests/test_hw.py` (`tools/hw.py` against a mock agent, 212 tests, about 11 min whole) is split into this many `--shard K/N` jobs, each about a
+/// minute, when a file that it exercises changed.
+const HW_SHARDS: usize = 12;
+
+/// The files `tests/test_hw.py` exercises: `tools/hw*.py`, `tools/measure/hw_*.py`, the test itself and what it loads (the run fixture, `prof_run`, `deploy_safety`).
+fn hw_tests_apply(f: &str) -> bool {
+    let py = Path::new(f).extension().is_some_and(|e| e == "py");
+    let tools_hw = f.strip_prefix("tools/").is_some_and(|r| r.starts_with("hw") && !r.contains('/'));
+    let measure_hw = f.strip_prefix("tools/measure/").is_some_and(|r| r.starts_with("hw_") && !r.contains('/'));
+    py && (tools_hw || measure_hw || matches!(f, "tests/test_hw.py" | "tests/hw_run_fixture.py" | "tools/prof_run.py" | "tools/deploy_safety.py"))
+}
+
+/// The `hw tests K/N` jobs when a changed file is one `hw_tests_apply` names, else one SKIP row.
+fn hw_test_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Vec<Job> {
+    let Some(f) = changed.iter().find(|f| hw_tests_apply(f)) else {
+        rows.push(Row::new("hw tests", Verdict::Skip, "no tools/hw*.py, tools/measure/hw_*.py or tests/test_hw.py change"));
+        return vec![];
+    };
+    println!("hw tests: {HW_SHARDS} shard(s) of tests/test_hw.py ({f} changed)");
+    (0..HW_SHARDS)
+        .map(|k| Job::new(format!("hw tests {}/{HW_SHARDS}", k + 1), &["python3", "tests/test_hw.py", "--shard", &format!("{k}/{HW_SHARDS}")], tree, 60))
         .collect()
 }
 
@@ -592,6 +628,7 @@ fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec
     let exe = exe.to_string_lossy();
     let mut jobs = static_jobs(tree, &exe);
     jobs.extend(host_jobs(tree, &exe));
+    jobs.extend(hw_test_jobs(tree, changed, rows));
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let manifest = tree.join("gate/Cargo.toml").to_string_lossy().into_owned();
     let target = |sub: &str| tree.join("gate/target").join(sub).to_string_lossy().into_owned();
@@ -777,6 +814,9 @@ fn codemap_row(o: &codemap::check::Outcome, secs: f64, logdir: &Path, dirty: &st
         (Verdict::Fail, format!("regenerated {} derived file(s): commit docs/codemap and rerun", o.regenerated))
     } else if !o.ok {
         println!("{text}");
+        if let Some(l) = stale_sizes_line(o) {
+            println!("{l}");
+        }
         let fix = o.lines.iter().find(|l| l.starts_with("fix:")).map_or(String::new(), |f| format!(" | {f}"));
         (Verdict::Fail, format!("{first}{fix}"))
     } else if !dirty.is_empty() {
@@ -789,6 +829,14 @@ fn codemap_row(o: &codemap::check::Outcome, secs: f64, logdir: &Path, dirty: &st
         (Verdict::Pass, first.to_owned())
     };
     Row { name: "codemap".into(), verdict, secs: Some(secs), start: None, cpu: None, note }
+}
+
+/// #278: the one line that names the fix when the size evidence is stale, printed before any job runs: the ctx and codemap
+/// tree tests of `gate tests` fail on the same stale digest, and their panics are not where an author looks first.
+fn stale_sizes_line(o: &codemap::check::Outcome) -> Option<String> {
+    o.stale_sizes.then(|| {
+        "gate: size evidence is stale: commit src/, then run `gate --fix-codemap --base origin/main` (the ctx/ctx and codemap/tree test failures below are the same cause)".to_owned()
+    })
 }
 
 /// Regenerate derived files in place only in a checkout that is not on `main` (the PM's own checkout stays untouched).
@@ -1159,6 +1207,56 @@ mod tests {
         let per_file = jobs.iter().filter(|j| j.argv.iter().any(|a| a == "--test")).count();
         assert_eq!(per_file, files);
         assert!(jobs.iter().filter(|j| j.name != "gate tests compile").all(|j| j.needs == ["gate tests compile"]));
+    }
+
+    /// #278-3: the hw tests run (as `--shard K/N` jobs, each shard once) when a file they exercise changed, and are one SKIP row otherwise.
+    #[test]
+    fn hw_tests_are_selected_by_the_changed_files() {
+        let tree = Path::new("/nonexistent-tree");
+        for f in ["tools/hw.py", "tools/hw_bridge.py", "tools/measure/hw_cmds_job.py", "tests/test_hw.py", "tests/hw_run_fixture.py", "tools/prof_run.py"] {
+            let mut rows = Vec::new();
+            let jobs = hw_test_jobs(tree, &[f.to_owned()], &mut rows);
+            assert!(rows.is_empty(), "{f}");
+            assert_eq!(jobs.len(), HW_SHARDS, "{f}");
+            let want: Vec<String> = (0..HW_SHARDS).map(|k| format!("{k}/{HW_SHARDS}")).collect();
+            let got: Vec<&str> = jobs.iter().map(|j| j.argv[3].as_str()).collect();
+            assert_eq!(got, want.iter().map(String::as_str).collect::<Vec<_>>(), "every shard once");
+            assert!(jobs.iter().all(|j| j.argv[..3] == ["python3", "tests/test_hw.py", "--shard"]), "{f}");
+        }
+        for f in ["tools/measure/psub_read.py", "tools/hw_notes.md", "tools/aa_eval/hw.py", "tests/test_aa_eval.py", "docs/hw.py", "src/hw.c"] {
+            let mut rows = Vec::new();
+            assert!(hw_test_jobs(tree, &[f.to_owned()], &mut rows).is_empty(), "{f}");
+            assert!(rows.len() == 1 && rows[0].verdict == Verdict::Skip, "{f}");
+        }
+    }
+
+    /// #278-4: `test_console_budget` is `HOST_SHARDS` jobs, each with its own `H720_SHARD=K/N`; other modules stay one job.
+    #[test]
+    fn console_budget_runs_as_parallel_shards() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+        let jobs = host_jobs(&root, "gate");
+        let parts: Vec<&Job> = jobs.iter().filter(|j| j.name.starts_with("host test_console_budget")).collect();
+        let &(_, count) = HOST_SHARDS.iter().find(|(m, _)| *m == "test_console_budget").expect("listed");
+        assert_eq!(parts.len(), count);
+        for (k, j) in parts.iter().enumerate() {
+            assert!(j.env.contains(&("H720_SHARD".to_owned(), format!("{k}/{count}"))), "{}", j.name);
+        }
+        assert!(jobs.iter().filter(|j| j.name == "host test_re_tools").all(|j| !j.env.iter().any(|(k, _)| k == "H720_SHARD")));
+    }
+
+    /// #278: stale size evidence names `gate --fix-codemap --base origin/main` in the row and in one line printed before the jobs.
+    #[test]
+    fn stale_size_evidence_names_the_fix() {
+        let d = std::env::temp_dir().join(format!("gate-cm-stale-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let fix = "fix: the size evidence predates this src/ tree; run: ".to_owned() + codemap::check::FIX_SIZES;
+        let o = codemap::check::Outcome { ok: false, stale_sizes: true, lines: vec!["codemap FAIL".into(), fix], ..Default::default() };
+        let line = stale_sizes_line(&o).expect("a line for stale evidence");
+        assert!(line.contains("gate --fix-codemap --base origin/main"), "{line}");
+        assert!(codemap_row(&o, 1.0, &d, "").note.contains("--fix-codemap --base origin/main"));
+        assert!(codemap::shape::STALE_DIGEST.contains("--fix-codemap --base origin/main"), "the test panics carry the fix too");
+        assert_eq!(stale_sizes_line(&codemap::check::Outcome { ok: true, ..Default::default() }), None);
+        let _ = std::fs::remove_dir_all(d);
     }
 
     /// #74: a drift-only code map is regenerated in place but the run FAILs (the committed tree is what merges).
