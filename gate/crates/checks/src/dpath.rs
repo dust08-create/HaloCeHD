@@ -10,10 +10,19 @@ use std::path::Path;
 /// The prefix every D: path of the kernel namespace starts with (the drive letter is matched in either case).
 pub const PREFIX: &str = "\\??\\D:";
 
-/// What a release image may hold (owner decision D-arch-64 and its 12-01 addendum; widening it needs an owner line
-/// on #238). Whole strings: `\??\D:\screenshots\x` is a different path, and the code that extends a folder name
-/// builds the rest at run time.
-pub const ALLOWED: [&str; 2] = ["\\??\\D:\\screenshots", "\\??\\D:\\halo_hd.ini"];
+/// What a release image may hold as whole strings (D-arch-64, its 12-01 addendum and D-arch-74; widening it needs an
+/// owner line on #238): the ini, the screenshots folder, and the two literals of the direct-boot D: remap `fx_dmap`
+/// (src/fsx.c: the probe open of the bare root `\??\D:\` and the symbolic link name `\??\D:`; without the remap a
+/// release cannot save screenshots or read the ini after an autoboot). Anything inside `\??\D:\screenshots\` is
+/// allowed too (see `allowed`: the release image builds `shot0000.bmp` and `occ0000.bin` there).
+pub const ALLOWED: [&str; 4] = ["\\??\\D:\\screenshots", "\\??\\D:\\halo_hd.ini", "\\??\\D:\\", "\\??\\D:"];
+
+/// Whether `path` is on the allowlist: a listed string, or a file inside the screenshots folder (after a separator,
+/// so `\??\D:\screenshotsX` is not).
+#[must_use]
+pub fn allowed(path: &str) -> bool {
+    ALLOWED.contains(&path) || path.strip_prefix(ALLOWED[0]).is_some_and(|rest| rest.starts_with('\\'))
+}
 
 /// Longest path read after the prefix (a path literal is a C string; a longer run is cut and reported as is).
 const MAX_PATH: usize = 128;
@@ -70,7 +79,7 @@ pub fn scan(img: &[u8]) -> Vec<Hit> {
 #[must_use]
 pub fn violations(img: &[u8], stock: Option<&[u8]>) -> Vec<Hit> {
     let own = stock.map(scan).unwrap_or_default();
-    scan(img).into_iter().filter(|h| !ALLOWED.contains(&h.path.as_str()) && !own.contains(h)).collect()
+    scan(img).into_iter().filter(|h| !allowed(&h.path) && !own.contains(h)).collect()
 }
 
 /// The report of one image: (passed, lines).
@@ -134,8 +143,28 @@ mod tests {
     }
 
     #[test]
+    fn screenshots_files_and_the_remap_literals_pass() {
+        let mut img = good();
+        for ok in ["\\??\\D:\\screenshots\\shot0000.bmp", "\\??\\D:\\screenshots\\occ0000.bin", "\\??\\D:\\", "\\??\\D:"] {
+            img.extend_from_slice(ok.as_bytes());
+            img.push(0);
+        }
+        let (ok, out) = report("remap", &img, None);
+        assert!(ok, "{out:?}");
+    }
+
+    #[test]
     fn a_planted_ascii_path_fails() {
-        for planted in ["\\??\\D:\\crash.log", "\\??\\D:\\", "\\??\\D:\\screenshots\\x", "\\??\\d:\\debug.log", "\\??\\D:"] {
+        let planted_all = [
+            "\\??\\D:\\crash.log",
+            "\\??\\D:\\debug.log",
+            "\\??\\D:\\bugs",
+            "\\??\\D:\\aa",
+            "\\??\\D:\\screenshotsX",
+            "\\??\\D:\\foo",
+            "\\??\\d:\\debug.log",
+        ];
+        for planted in planted_all {
             let mut img = good();
             img.extend_from_slice(planted.as_bytes());
             img.push(0);
