@@ -325,7 +325,6 @@ static void tl_socket_open(void)
 static void tl_upload(u8 *buf, s32 n, struct ws_sockaddr_in *to);
 static void tl_launch_prep(const char *name);
 extern u32 dk_req;                         /* disk_sim.c (#258): the slow-disk mode request, mode + 1 */
-extern u32 dk_req;                         /* disk_sim.c (#258): the slow-disk mode request, mode + 1 */
 static void tl_pong(struct ws_sockaddr_in *to);
 static void tl_get(u8 *buf, s32 n);
 static void tl_scene(u8 *buf, s32 n, struct ws_sockaddr_in *to);
@@ -415,7 +414,6 @@ static void tl_poll(void)
             else if (cmd == 16 && val == 0xC0FFEEu) tl_crash_test = 1;
             else if (cmd == 18 && (val == 0x474E4148u || val == 0x32474E48u)) telem_hang_req = val == 0x474E4148u ? 1 : 2;   /* 'HANG' (deliberate game-thread hang, next Present); 'HNG2' (#184): the same at IRQL 2 (DISPATCH), interrupts on */
             else if (cmd == 19 && val < 3u) dk_req = val + 1u;   /* #258: slow-disk simulation mode 0 off / 1 stock / 2 measure (next Present) */
-            else if (cmd == 19 && val < 3u) dk_req = val + 1u;   /* #258: slow-disk simulation mode 0 off / 1 stock / 2 measure (carried out by dk_tick after the arm delay) */
             else if (cmd == 17) telem_mbench_va = val;        /* governor read benchmark (telem_net_tick runs it) */   /* deliberate access violation (tests the relaunch) */
             else if (cmd == 8) telem_rec_on = val ? 1 : 0;     /* record on / off */
             else if (cmd == 9) { telem_play_file[0] = 0; telem_play_on = val ? 1 : 0; }   /* play last recording / stop */
