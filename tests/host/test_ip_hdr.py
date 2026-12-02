@@ -21,8 +21,13 @@ class Source(unittest.TestCase):
         self.assertRegex(SRC, r'u32 ip_hdr_on = 1;')
 
 
-@unittest.skipUnless(os.environ.get('IP_EMU_BUILD'), 'IP_EMU_BUILD=builds/<tag> (a release image) not set')
+@unittest.skipUnless(os.environ.get('IP_EMU_BUILD'), 'THE EMULATOR HALF DID NOT RUN: IP_EMU_BUILD=builds/<tag> (a release image built from this head) is not set; only the source check ran')
 class Emulator(unittest.TestCase):
+    def test_image_has_the_switch(self):
+        """an image older than the header test has no ip_hdr_on: the A/B would pass vacuously (its DIGEST is the same code twice)"""
+        syms = {l.split()[-1] for l in Path(os.environ['IP_EMU_BUILD'] + '.map').read_text().splitlines() if l.split()}
+        self.assertIn('OCC_ip_hdr_on', syms, 'the image has no OCC_ip_hdr_on: not built from a head with the header type test')
+
     def run_emu(self, on):
         b = os.environ['IP_EMU_BUILD']
         p = subprocess.run([sys.executable, str(ROOT / 'tests' / 'emu_interp.py'), b + '.xbe', b + '.map'], cwd=ROOT, env=dict(os.environ, IP_HDR_ON=str(on)),
