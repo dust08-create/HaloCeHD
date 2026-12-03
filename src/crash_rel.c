@@ -6,7 +6,7 @@
  * and rc_reset writes the caches back and asks the SMC for the reset by polling the SMBus host (smc_reset_polled's sequence in
  * 10_core_hooks.asm, in C: the asm label is not reachable from C and no asm line may be added, D-arch-18), 0xCF9 as the last resort.
  * Cost: nothing per frame (the patch is applied once, from fx_ini_load).
- * Record (D-arch-87, D-arch-80): the stop captures its code, four parameters, the caller and the 32 breadcrumbs into one reserved physical page (the
+ * Record (D-arch-87, D-arch-80): the stop captures its code, four parameters, the caller and 32 stack words (the breadcrumb ring is an asm label, not reachable from C without a new asm line, D-arch-18) into one reserved physical page (the
  * telem KBC_PHYS candidates: the page survives the SMC reset), magic last, CRC-32. The next boot (rc_arm, after the ini is read) checks the page; a
  * valid record is written as D:\crashes\crash0001.txt / crash0002.txt (two fixed slots, the oldest replaced; the report's first line holds its
  * sequence number) through crash0000.tmp + rename, only when the volume keeps 64 MiB free, then the page is cleared. Any failure gives up: no partial
@@ -60,20 +60,19 @@ static u8 *rc_export(u32 ord)                       /* the kernel's export by or
 }
 
 #define RC_MAGIC 0x30393252u               /* 'R290' */
-#define RC_WORDS (8u + 128u)               /* which, code, p1..p4, caller, bc_next, 32 breadcrumbs of 4 words */
+#define RC_WORDS 40u                       /* which, code, p1..p4, caller, words kept, 32 stack words from the stop's return address up */
 static const u32 rc_phys[4] = { 0x06000000u, 0x07000000u, 0x05000000u, 0x03F00000u };   /* telem's KBC_PHYS candidates */
-extern u32 g_bc[], g_bc_next;              /* the breadcrumb ring (70_crash.asm) */
 static u32 *rc_pg;                         /* the record page: [0] magic (written last), [1] bytes, [2] CRC-32, [3] unused, then the words */
 static u32 rc_nest;
 
 static void __attribute__((noinline)) rc_save(u32 which, u32 caller, const u32 *a)   /* interrupts off, a stop: copy into the page */
 {
-    u32 *d = rc_pg + 4, i;
+    u32 *d = rc_pg + 4, i, n;
     if (!rc_pg || rc_nest++) return;
     rc_pg[0] = 0;
     d[0] = which; for (i = 0; i < 5u; i++) d[1 + i] = a[i];
-    d[6] = caller; d[7] = g_bc_next;
-    for (i = 0; i < 128u; i++) d[8 + i] = g_bc[i];
+    d[6] = caller; n = (0x1000u - ((u32)(a - 1) & 0xFFFu)) / 4u; if (n > 32u) n = 32u;   /* never past the page of the stack pointer: that one is mapped */
+    d[7] = n; for (i = 0; i < 32u; i++) d[8 + i] = i < n ? a[i - 1] : 0u;
     rc_pg[1] = RC_WORDS * 4u; rc_pg[2] = fx_crc((const u8 *)d, RC_WORDS * 4u); rc_pg[0] = RC_MAGIC;
 }
 /* the patched exports land here with the retail layout: return address, code, p1..p4 */
@@ -113,11 +112,9 @@ static void rc_write(void)
     d = rc_h(rc_s(d, "R290 SEQ="), "", seq);
     d = rc_s(d, w[0] ? "\r\nKeBugCheck" : "\r\nKeBugCheckEx");
     d = rc_h(d, " code=", w[1]); d = rc_h(d, " p1=", w[2]); d = rc_h(d, " p2=", w[3]); d = rc_h(d, " p3=", w[4]); d = rc_h(d, " p4=", w[5]);
-    d = rc_h(d, " caller=", w[6]); d = rc_h(d, "\r\nbc_next=", w[7]); d = rc_s(d, "\r\nframe code v1 v2\r\n");
-    for (i = 0; i < 32u; i++) {
-        const u32 *b = w + 8 + ((w[7] + i) & 31u) * 4u;
-        d = rc_h(rc_h(rc_h(rc_h(d, "", b[0]), " ", b[1]), " ", b[2]), " ", b[3]); d = rc_s(d, "\r\n");
-    }
+    d = rc_h(d, " caller=", w[6]); d = rc_h(d, "\r\nstack words=", w[7]);
+    for (i = 0; i < 32u && i < w[7]; i++) d = rc_h(rc_s(d, i & 7u ? " " : "\r\n"), "", w[8 + i]);
+    d = rc_s(d, "\r\n");
     n = rc_path("\\crash0000.tmp");
     if (fx_open(rc_p, n, &h, 0x40110000u, 5, 0x60, 0x80) < 0) return;                        /* a stray temp of a failed earlier write is overwritten */
     if (!fx_io(h, 1, t, (u32)(d - t), 0) || !fx_flush(h)) { fx_unlink(h); fx_close(h); return; }
