@@ -64,7 +64,7 @@ static u8 *rc_export(u32 ord)                       /* the kernel's export by or
 #define RC_WORDS 40u                       /* which, code, p1..p4, caller, words kept, 32 stack words from the stop's return address up */
 static const u32 rc_phys[4] = { 0x06000000u, 0x07000000u, 0x05000000u, 0x03F00000u };   /* telem's KBC_PHYS candidates */
 #ifdef RCTEST_ALL
-static u32 rc_all[1024];                   /* test builds (#321): the record is built here, then copied to every candidate page this console maps */
+static u32 rc_all[48];                     /* test builds (#321): the record is built here, then copied to every candidate page this console maps */
 static u32 (__attribute__((stdcall)) *rc_iv)(u32);
 #endif
 static u32 *rc_pg;                         /* the record page: [0] magic (written last), [1] bytes, [2] CRC-32, [3] unused, then the words */
@@ -82,7 +82,7 @@ static void __attribute__((noinline)) rc_save(u32 which, u32 caller, const u32 *
 #ifdef RCTEST_ALL
     for (i = 0; i < 4u; i++) {
         u32 v = 0x80000000u + rc_phys[i], j;
-        if (rc_iv && (rc_iv(v) & 0xFFu) && (rc_iv(v + 0xFFCu) & 0xFFu)) { for (j = 0; j < 4u + RC_WORDS; j++) ((u32 *)v)[j] = rc_pg[j]; rc_all[1000] |= 1u << i; }
+        if (rc_iv && (rc_iv(v) & 0xFFu) && (rc_iv(v + 0xFFCu) & 0xFFu)) { for (j = 0; j < 4u + RC_WORDS; j++) ((u32 *)v)[j] = rc_pg[j]; rc_all[46] |= 1u << i; }
     }
 #endif
 }
