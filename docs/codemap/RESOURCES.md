@@ -2377,20 +2377,20 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/crash_rel.c
 
 - **rc_phys** — array;
-  - Allocation / declaration / doc: `src/crash_rel.c:65`; owner: `src/crash_rel.c`; size/formula: `(4) * sizeof(const u32)`
+  - Allocation / declaration / doc: `src/crash_rel.c:66`; owner: `src/crash_rel.c`; size/formula: `(4) * sizeof(const u32)`
   - Flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/crash_rel.c:139 rc_page_arm`
-  - Writers (candidate): `src/crash_rel.c:139 rc_page_arm`
+  - Readers (candidate): `src/crash_rel.c:140 rc_page_arm`
+  - Writers (candidate): `src/crash_rel.c:140 rc_page_arm`
 - **rc_p** — array;
-  - Allocation / declaration / doc: `src/crash_rel.c:84`; owner: `src/crash_rel.c`; size/formula: `(40) * sizeof(char)`
+  - Allocation / declaration / doc: `src/crash_rel.c:85`; owner: `src/crash_rel.c`; size/formula: `(40) * sizeof(char)`
   - Flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/crash_rel.c:97 rc_write`
-  - Writers (candidate): `src/crash_rel.c:85 rc_path`, `src/crash_rel.c:97 rc_write`
+  - Readers (candidate): `src/crash_rel.c:98 rc_write`
+  - Writers (candidate): `src/crash_rel.c:86 rc_path`, `src/crash_rel.c:98 rc_write`
 - **rc_slot** — array;
-  - Allocation / declaration / doc: `src/crash_rel.c:94`; owner: `src/crash_rel.c`; size/formula: `(2) * (15) * sizeof(const char)`
+  - Allocation / declaration / doc: `src/crash_rel.c:95`; owner: `src/crash_rel.c`; size/formula: `(2) * (15) * sizeof(const char)`
   - Flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/crash_rel.c:97 rc_write`
-  - Writers (candidate): `src/crash_rel.c:97 rc_write`
+  - Readers (candidate): `src/crash_rel.c:98 rc_write`
+  - Writers (candidate): `src/crash_rel.c:98 rc_write`
 
 ## src/dev/62_telem.asm
 
