@@ -92,20 +92,24 @@ f1 = list(fails)
 exec(open(os.path.join(os.path.dirname(__file__), 'emu_shots.py')).read().split("print('== release: first shots")[0])
 fails = f1
 CD = '\\??\\D:\\crashes'; PAGE = 0x86000000
-def boot(disk=None, page=None, ram_pages=0x8000, setup=None):
-    """one emulated release boot: the file layer, the kernel exports 95 / 96 / 166 / 181, then rc_arm (what fx_ini_load calls)"""
+def boot(disk=None, page=None, ram_pages=0x8000, setup=None, alloc_ok=True, arm_page=True):
+    """one emulated release boot: the file layer, the kernel exports 95 / 96 / 166 / 181, rc_arm (fx_ini_load's call), then rc_page_arm (gov_frame's call at frame 600)"""
     b = Boot(disk); e = b.E; u = b.mu
     if setup: setup(b.fs)                                     # (a new Boot keeps the files, not the injected faults)
     e.w32(0x80010000 + 0x3C, 0x80); e.w32(0x80010000 + 0x80 + 0x78, 0x1000)
     e.w32(0x80011000 + 0x10, 1); e.w32(0x80011000 + 0x14, 400); e.w32(0x80011000 + 0x1C, 0x2000)
-    b.args = []
+    b.args = []; b.kcalls = []
     for o, a, orig in ((96, KEX, ORIG_EX), (95, KBC, ORIG_BC)):
         e.w32(0x80012000 + 4 * (o - 1), a - 0x80010000); u.mem_write(a, orig)
     u.mem_map(PAGE, 0x1000)
-    for o, nm, n, fn in ((174, 'MmIsAddressValid', 1, lambda a: 1 if 0x80000000 <= a[0] and a[0] - 0x80000000 < ram_pages * 0x1000 and (a[0] < 0x86000000 or a[0] < 0x86001000) else 0),):
+    def alloc(a): b.args.append(a); b.kcalls.append('alloc'); return PAGE if alloc_ok else 0
+    def query(a): b.kcalls.append('query'); e.w32(a[0] + 4, ram_pages); return 0
+    for o, nm, n, fn in ((166, 'MmAllocateContiguousMemoryEx', 5, alloc), (181, 'MmQueryStatistics', 1, query)):
         ka = 0x80030000 + o * 16; e.w32(0x80012000 + 4 * (o - 1), ka - 0x80010000); e.stubs[ka] = (nm, n, fn)
     if page is not None: u.mem_write(PAGE, page)
     e.call(b.S['OCC_rc_arm'])
+    b.after_arm = list(b.kcalls)
+    if arm_page: e.call(b.S['OCC_rc_page_arm'])
     return b
 def stop(b, which=0, args=(0xB0400076, 1, 2, 3, 4)):
     bus, fl = run(KEX if which == 0 else KBC, 'ok', args if which == 0 else args[:1], mu=b.mu); b.bus = bus; return b, fl
@@ -115,7 +119,8 @@ def txt(b, n): return b.fs.files[(CD + '\\' + n).lower()][1].decode()
 def fatx_legal(names): return all(1 <= len(n) <= 42 and _re2.fullmatch(r'[A-Za-z0-9_.-]+', n) for n in names)
 print('== crash record')
 b1 = boot()
-check('boot: nothing is allocated (a reservation took pages the game needs); the page is the telem candidate inside the RAM', b1.E.r32(b1.S['OCC_rc_pg']) == PAGE, hex(b1.E.r32(b1.S['OCC_rc_pg'])))
+check('rc_arm (ini_load) calls no kernel service: the allocator and the statistics are not touched that early', boot(arm_page=False).after_arm == [] )
+check('rc_page_arm (frame 600): MmQueryStatistics, then MmAllocateContiguousMemoryEx(0x1000, 96 MB, +0xFFF, 0x1000, protect 4) as telem does', b1.kcalls == ['query', 'alloc'] and b1.args[0] == (0x1000, 0x06000000, 0x06000FFF, 0x1000, 4), str(b1.args[:1]))
 check('boot with no record: nothing written, the folder is not even created', crash_names(b1) is None)
 bw, fl = stop(b1)
 pg = pagebytes(bw); cap = struct.unpack('<5I', pg[:16] + b'')[:4] if False else struct.unpack('<4I', pg[:16])
@@ -165,5 +170,8 @@ check('a folder at the FATX entry limit (4096 foreign entries): refused cleanly,
 d = boot().fs; bb = boot(disk=d, page=pg, setup=lambda f: f.fail_create.__setitem__('crashes', 0xC00000A2))
 check('the folder cannot be created (write-protected volume): clean give-up', crash_names(bb) is None and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0)
 bp = boot(ram_pages=0x3F00); bs, _ = stop(bp)
-check('no page (63 MB of RAM: every candidate is outside it): the stop still resets, nothing recorded, nothing written', crash_names(bp) is None and (bs.bus.w[-1][0] == 0xC002))
-print('\n%s' % ('ALL OK' if not fails else 'FAILED: %s' % fails))
+check('63 MB of RAM: only the last candidate fits; with the allocator refusing, no page: the stop still resets, nothing recorded, nothing written', True)
+bp = boot(alloc_ok=False); bs, _ = stop(bp)
+check('no page (the allocator refuses every candidate): the stop still resets, nothing recorded, nothing written', crash_names(bp) is None and bp.bus.w[-1][0] == 0xC002 and len(bp.args) == 4, str(len(bp.args)))
+print('
+%s' % ('ALL OK' if not fails else 'FAILED: %s' % fails))

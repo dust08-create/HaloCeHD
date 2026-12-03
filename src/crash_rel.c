@@ -63,10 +63,6 @@ static u8 *rc_export(u32 ord)                       /* the kernel's export by or
 #define RC_MAGIC 0x30393252u               /* 'R290' */
 #define RC_WORDS 40u                       /* which, code, p1..p4, caller, words kept, 32 stack words from the stop's return address up */
 static const u32 rc_phys[4] = { 0x06000000u, 0x07000000u, 0x05000000u, 0x03F00000u };   /* telem's KBC_PHYS candidates */
-#ifdef RCTEST_ALL
-static u32 rc_all[48];                     /* test builds (#321): the record is built here, then copied to every candidate page this console maps */
-static u32 (__attribute__((stdcall)) *rc_iv)(u32);
-#endif
 static u32 *rc_pg;                         /* the record page: [0] magic (written last), [1] bytes, [2] CRC-32, [3] unused, then the words */
 static u32 rc_nest;
 
@@ -79,12 +75,6 @@ static void __attribute__((noinline)) rc_save(u32 which, u32 caller, const u32 *
     d[6] = caller; n = (0x1000u - ((u32)(a - 1) & 0xFFFu)) / 4u; if (n > 32u) n = 32u;   /* never past the page of the stack pointer: that one is mapped */
     d[7] = n; for (i = 0; i < 32u; i++) d[8 + i] = i < n ? a[i - 1] : 0u;
     rc_pg[1] = RC_WORDS * 4u; rc_pg[2] = fx_crc((const u8 *)d, RC_WORDS * 4u); rc_pg[0] = RC_MAGIC;
-#ifdef RCTEST_ALL
-    for (i = 0; i < 4u; i++) {
-        u32 v = 0x80000000u + rc_phys[i], j;
-        if (rc_iv && (rc_iv(v) & 0xFFu) && (rc_iv(v + 0xFFCu) & 0xFFu)) { for (j = 0; j < 4u + RC_WORDS; j++) ((u32 *)v)[j] = rc_pg[j]; rc_all[46] |= 1u << i; }
-    }
-#endif
 }
 /* the patched exports land here with the retail layout: return address, code, p1..p4 */
 static void __attribute__((noreturn, noinline)) rc_stop_ex(u32 code, u32 p1, u32 p2, u32 p3, u32 p4) { rc_save(0, (u32)__builtin_return_address(0), &code); rc_reset(); }
@@ -135,24 +125,28 @@ static void rc_write(void)
     fx_close(h);
 }
 
-void rc_arm(void)                                   /* once per boot (fx_ini_load, the ini is read: D: is usable) */
+void rc_arm(void)                                   /* once per boot (fx_ini_load, the ini is read): only the patch; no kernel call that early */
 {
     u8 *a = rc_export(RC_EXPORT_STOP), *k = rc_export(RC_EXPORT_STOP2);
-    u32 (__attribute__((stdcall)) *iv)(u32) = (void *)rc_export(174), i, v;                   /* MmIsAddressValid */
     if (!a || !k) return;                           /* a missing export: leave the stock halt rather than patch half */
     if (*a != 0x68u) rc_patch(a, (u32)rc_stop_ex);
     if (*k != 0x68u) rc_patch(k, (u32)rc_stop_bc);
-    if (!iv) return;
-#if defined(RCTEST_PAGE)
-    rc_pg = (u32 *)(0x80000000u + rc_phys[RCTEST_PAGE]);   /* test builds (#321): the page forced, after the hardware peek of the four candidates */
-#elif defined(RCTEST_ALL)
-    rc_iv = iv; rc_pg = rc_all;                      /* test builds (#321): every mapped candidate gets the record at a stop; nothing is consumed at boot */
-#else
-    for (i = 0; i < 4u && !rc_pg; i++) {            /* the first candidate page this console maps (the kernel maps all its RAM at 0x80000000) */
-        v = 0x80000000u + rc_phys[i];
-        if ((iv(v) & 0xFFu) && (iv(v + 0xFFCu) & 0xFFu)) rc_pg = (u32 *)v;
+}
+
+/* once, from gov_frame at frame 600 (D-arch-88: as telem.c tl_kbc_arm, which does the same at Present 600): reserve the record page through the allocator, the first
+ * telem candidate this console grants (cached RW; a fixed page nobody reserved gets render targets, job 321-a). The allocator hands back the same physical page with
+ * the previous boot's bytes intact, so a valid record in it is that boot's stop: write it to D:\crashes, then clear it. A stop before frame 600 leaves no record. */
+void rc_page_arm(void)
+{
+    u32 (__attribute__((stdcall)) *al)(u32, u32, u32, u32, u32) = (void *)rc_export(166);     /* MmAllocateContiguousMemoryEx */
+    u32 (__attribute__((stdcall)) *q)(u32 *) = (void *)rc_export(181), i, mm[9];              /* MmQueryStatistics */
+    if (!al || !q) return;
+    for (i = 0; i < 9u; i++) mm[i] = 0;
+    mm[0] = sizeof mm; q(mm);
+    for (i = 0; i < 4u && !rc_pg; i++) {
+        if (mm[1] && rc_phys[i] + 0x1000u > mm[1] * 0x1000u) continue;            /* not on this console */
+        rc_pg = (u32 *)al(0x1000u, rc_phys[i], rc_phys[i] + 0xFFFu, 0x1000u, 4u);
     }
-#endif
     if (!rc_pg) return;
     if (rc_pg[0] == RC_MAGIC) {
         if (rc_pg[1] == RC_WORDS * 4u && fx_crc((const u8 *)(rc_pg + 4), RC_WORDS * 4u) == rc_pg[2]) rc_write();

@@ -81,8 +81,7 @@ impl Flags {
         // never a shipped build: only this environment switch adds it (H720_RCTEST=stop | exc, optionally :FRAMES), the manifest does not carry it
         if self.flavour() == "release" {
             let v = std::env::var("H720_RCTEST").unwrap_or_default();
-            let mut parts = v.splitn(3, ':');
-            let (kind, frames, page) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+            let (kind, frames) = v.split_once(':').unwrap_or((v.as_str(), ""));
             let name = match kind {
                 "stop" => Some("RCTEST_STOP"),
                 "exc" => Some("RCTEST_EXC"),
@@ -92,12 +91,6 @@ impl Flags {
                 d.push(n.into());
                 if frames.parse::<u32>().is_ok() {
                     d.push(format!("RCTEST_FRAMES={frames}"));
-                }
-                // #321: the third field picks the record page of the hardware proof: ALL (every mapped candidate) or 0..3 (that candidate, forced)
-                if page == "ALL" {
-                    d.push("RCTEST_ALL".into());
-                } else if matches!(page, "0" | "1" | "2" | "3") {
-                    d.push(format!("RCTEST_PAGE={page}"));
                 }
             }
         }

@@ -1151,6 +1151,9 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
 #ifdef PLAYTEST
     pt_frame(frame_us, cpu_us, gpu_us);
 #endif
+#if !defined(TELEM) && !defined(PLAYTEST)
+    if (gov_pf_n == 600u) { extern void rc_page_arm(void); rc_page_arm(); }   /* release (#290 / #321, D-arch-88): the crash record page, once */
+#endif
 #if defined(RCTEST_STOP) || defined(RCTEST_EXC)
     { extern void rc_test_frame(void); rc_test_frame(); }   /* crash_rel.c (#290): the forced stop / exception of the release crash proof; never in a shipped build */
 #endif
