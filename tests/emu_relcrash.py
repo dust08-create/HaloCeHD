@@ -5,7 +5,7 @@ Checks: rc_arm patches KeBugCheckEx (96) and KeBugCheck (95) once (push rc_reset
 nothing when either export is missing, is idempotent; fx_ini_load (the one caller) arms them; a call of either export runs rc_reset:
 interrupts off, then the SMC reset request written by polled SMBus (0xC000 clear status, 0xC004 = 0x20, 0xC008 = 2, 0xC006 = 1,
 0xC002 = 0x1A), and the last resort 0xCF9 = 0x0E when the SMC reports an error or never answers; a host controller that is busy is waited out.
-The ports are the emulator's I/O hooks (the real instructions run). Zero per-frame cost: gov_frame holds no call of rc_*.
+The ports are the emulator's I/O hooks (the real instructions run). gov_frame calls rc_page_arm once, at frame 600 (one compare per frame, nothing else).
 usage: emu_relcrash.py release.xbe release.map"""
 import sys, struct, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))

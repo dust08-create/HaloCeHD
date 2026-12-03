@@ -5,10 +5,11 @@
  * rc_arm patches both exports once per boot (the first 6 bytes become push rc_reset; ret: interrupts off, CR0.WP clear around the stores)
  * and rc_reset writes the caches back and asks the SMC for the reset by polling the SMBus host (smc_reset_polled's sequence in
  * 10_core_hooks.asm, in C: the asm label is not reachable from C and no asm line may be added, D-arch-18), 0xCF9 as the last resort.
- * Cost: nothing per frame (the patch is applied once, from fx_ini_load).
- * Record (D-arch-87, D-arch-80): the stop captures its code, four parameters, the caller and 32 stack words (the breadcrumb ring is an asm label, not reachable from C without a new asm line, D-arch-18) into one physical page (the
- * telem KBC_PHYS candidates, used in place through the kernel's 0x80000000 map, never allocated: a reservation at ini_load took pages the game needs and
- * the box reset after 12 s on hardware; the page survives the SMC reset), magic last, CRC-32. The next boot (rc_arm, after the ini is read) checks the page; a
+ * rc_arm makes no kernel call (any allocator or statistics call from ini_load reboots the box after about 12 s on hardware). The patch costs nothing per frame.
+ * Record (D-arch-87, D-arch-88, D-arch-80): the stop captures its code, four parameters, the caller and 32 stack words (the breadcrumb ring is an asm label,
+ * not reachable from C without a new asm line, D-arch-18) into one reserved physical page, magic last, CRC-32. rc_page_arm reserves that page once, from gov_frame
+ * at frame 600 (one compare per frame), through MmAllocateContiguousMemoryEx over telem's candidates, as tl_kbc_arm does; the allocator returns the same physical
+ * page with the previous boot's bytes, which survive the SMC reset. A stop before frame 600 leaves no record (the reset still happens). Right after reserving, a
  * valid record is written as D:\crashes\crash0001.txt / crash0002.txt (two fixed slots, the oldest replaced; the report's first line holds its
  * sequence number) through crash0000.tmp + rename, only when the volume keeps 64 MiB free, then the page is cleared. Any failure gives up: no partial
  * file, the folder never holds more than two reports and one temp. Names: 8.3-style ASCII, far under the 42-character FATX limit.
