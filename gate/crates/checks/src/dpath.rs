@@ -14,19 +14,21 @@ pub const PREFIX: &str = "\\??\\D:";
 /// owner line on #238): the ini, the screenshots folder, and the two literals of the direct-boot D: remap `fx_dmap`
 /// (src/fsx.c: the probe open of the bare root `\??\D:\` and the symbolic link name `\??\D:`; without the remap a
 /// release cannot save screenshots or read the ini after an autoboot). Anything inside `\??\D:\screenshots\` is
-/// allowed too (see `allowed`: the release image builds `shot0000.bmp` and `occ0000.bin` there).
-pub const ALLOWED: [&str; 4] = ["\\??\\D:\\screenshots", "\\??\\D:\\halo_hd.ini", "\\??\\D:\\", "\\??\\D:"];
+/// allowed too (see `allowed`: the release image builds `shot0000.bmp` and `occ0000.bin` there). D-arch-80 / D-arch-87 (#290)
+/// add `\??\D:\crashes`, the capped crash-report folder (two fixed slot names and one temp, `src/crash_rel.c`).
+pub const ALLOWED: [&str; 5] = ["\\??\\D:\\screenshots", "\\??\\D:\\halo_hd.ini", "\\??\\D:\\", "\\??\\D:", "\\??\\D:\\crashes"];
 
-/// Whether `path` is on the allowlist: a listed string, or a path inside the screenshots folder (after a separator,
-/// so `\??\D:\screenshotsX` is not) whose components are all non-empty and none is `.` or `..` (so neither
+/// Whether `path` is on the allowlist: a listed string, or a path inside the screenshots or the crashes folder (after a
+/// separator, so `\??\D:\screenshotsX` is not) whose components are all non-empty and none is `.` or `..` (so neither
 /// `screenshots\..\debug.log` nor `screenshots\\x` is).
 #[must_use]
 pub fn allowed(path: &str) -> bool {
     ALLOWED.contains(&path)
-        || path
-            .strip_prefix(ALLOWED[0])
-            .and_then(|rest| rest.strip_prefix('\\'))
-            .is_some_and(|inside| inside.split('\\').all(|c| !c.is_empty() && c != "." && c != ".."))
+        || [ALLOWED[0], ALLOWED[4]].iter().any(|dir| {
+            path.strip_prefix(dir)
+                .and_then(|rest| rest.strip_prefix('\\'))
+                .is_some_and(|inside| inside.split('\\').all(|c| !c.is_empty() && c != "." && c != ".."))
+        })
 }
 
 /// Longest literal read (a path literal is a C string; a longer run is cut and is a violation).
@@ -174,6 +176,16 @@ mod tests {
         }
         let (ok, out) = report("remap", &img, None);
         assert!(ok, "{out:?}");
+    }
+
+    #[test]
+    fn the_crash_report_folder_and_its_files_pass_but_not_look_alikes() {
+        for ok in ["\\??\\D:\\crashes", "\\??\\D:\\crashes\\crash0001.txt", "\\??\\D:\\crashes\\crash0000.tmp"] {
+            assert!(allowed(ok), "{ok}");
+        }
+        for bad in ["\\??\\D:\\crashesX", "\\??\\D:\\crashes\\..\\debug.log", "\\??\\D:\\crashes\\\\x", "\\??\\D:\\crashes\\", "\\??\\D:\\crash.log"] {
+            assert!(!allowed(bad), "{bad}");
+        }
     }
 
     #[test]

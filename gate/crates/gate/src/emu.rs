@@ -699,6 +699,18 @@ pub const LOAD_SITES: &[Site] = &[
         "builds the native helper with the C compiler; runs no Python",
     ),
     (
+        "tests/uc_wcread.py",
+        "mention",
+        "import atexit, bisect, ctypes, os, sys",
+        "the write-combined read trap needs ctypes only for unicorn's C hook API through uc_native; loads no Python (#290: emu_relcrash reaches it through the emu_shots volume harness)",
+    ),
+    (
+        "tests/uc_wcread.py",
+        "import",
+        "import atexit, bisect, ctypes, os, sys",
+        "ctypes, os and sys are not repository modules; atexit and bisect are stdlib (#290)",
+    ),
+    (
         "tests/uc_native.py",
         "mention",
         "import ctypes, hashlib, os, shutil, stat, subprocess, sys, tempfile",
