@@ -431,6 +431,7 @@ fx_flush	kx_export
 fx_ini_clean	fx_ini_vs3
 fx_ini_load	fx_ini_load0
 fx_ini_load	hg_ini
+fx_ini_load	rc_arm
 fx_ini_load0	fx_close
 fx_ini_load0	fx_crc
 fx_ini_load0	fx_dmap
@@ -655,6 +656,7 @@ gov_frame	lr_judge
 gov_frame	lr_own
 gov_frame	lr_start
 gov_frame	pt_frame
+gov_frame	rc_test_frame
 gov_frame	seam_hyb_path
 gov_frame	telem_frame
 gov_frame	telem_window
@@ -1662,6 +1664,12 @@ raster	span4t
 raster	zspan
 raster_clip	proj
 raster_clip	raster
+rc_arm	rc_export
+rc_arm	rc_patch
+rc_reset	rc_inb
+rc_reset	rc_inw
+rc_reset	rc_outb
+rc_test_frame	rc_export
 rd32	pt_ok
 rd_any	lgt_rdraw
 rect_fb_from_ndc	pj_clamp2

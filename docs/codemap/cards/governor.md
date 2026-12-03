@@ -36,7 +36,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (1), culler (6), dev (7), frame (11), geaa (1), gpu (5), playtest (1).
+Calls: build (1), crash (1), culler (6), dev (7), frame (11), geaa (1), gpu (5), playtest (1).
 Called by: dev (6), gpu (4).
 
 ## Buffers and lifetime
@@ -79,7 +79,7 @@ More: [Module controls and context](../../../docs/modules/governor.md).
 
 ## Mechanical flags
 
-- gov_frame: 320 lines, 136 branches (threshold 120 lines / 20 branches)
+- gov_frame: 323 lines, 137 branches (threshold 120 lines / 20 branches)
 - gov_step: 195 lines, 26 branches (threshold 120 lines / 20 branches)
 - stats_load_line: 122 lines, 15 branches (threshold 120 lines / 20 branches)
 - lr_can: 43 lines, 21 branches (threshold 120 lines / 20 branches)

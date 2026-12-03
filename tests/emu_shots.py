@@ -103,6 +103,11 @@ check('g_shot_last = 1, g_shot_next = 2, g_shot_count = 2', (b.u32('g_shot_last'
 check('folder scanned once (D:\\screenshots created by the scan)', b.E.r32(S_ := b.S['OCC_ss_scans']) == 1 and SD.lower() in fs.dirs)
 check('every shot went through .tmp + rename', [r[1].rsplit('\\', 1)[1] for r in fs.renamed] == ['shot0000.bmp', 'shot0001.bmp'], str(fs.renamed))
 check('no refusal line, no error', b.line() is None and b.err() == 0)
+import re as _re_fatx
+def fatx_ok(fs_):                                     # D-arch-80 / #290: every name the layer creates is a legal FATX name: 1..42 characters from a conservative set, whole path <= 250
+    bad = [n for d in [SD] for n in fs_.names(d) if not (1 <= len(n) <= 42 and _re_fatx.fullmatch(r'[A-Za-z0-9_.-]+', n) and len(d + chr(92) + n) <= 250)]
+    return not bad, bad
+check('FATX rules: every name in the screenshots folder is 1..42 characters of [A-Za-z0-9_.-], path <= 250 (D-arch-80)', fatx_ok(fs)[0], fatx_ok(fs)[1])
 
 print('== release: counter across reboots, wrap, collisions')
 b = Boot(); b.put_shots(range(0, 5)); b.shoot()
@@ -111,6 +116,7 @@ creates = [x for x in b.fs.log if x[0] == 'open' and x[2] == 2]
 check('first shot of a boot: one FILE_CREATE (the .tmp), no probing of the existing names', len(creates) == 1, str(creates[:3]))
 b = Boot(); b.put_shots([9998, 9999]); b.shoot()
 check('9998, 9999 present: the next shot wraps to 0000', 'shot0000.bmp' in b.shots() and b.u32('g_shot_last') == 0 and b.u32('g_shot_next') == 1)
+check('after the counter wrap the names are still legal FATX names (D-arch-80)', fatx_ok(b.fs)[0], fatx_ok(b.fs)[1])
 b = Boot(); b.put_shots([9997, 9998, 9999, 0, 1]); b.shoot()
 check('window 9997..0001: next is 0002 (gap after the newest)', b.u32('g_shot_last') == 2, b.u32('g_shot_last'))
 b = Boot(); b.put_shots([0, 1, 2, 3, 5], occ=False); b.shoot()

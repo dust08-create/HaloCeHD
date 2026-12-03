@@ -3,7 +3,7 @@
 Make ordinary mod file operations reusable (`fx_*`). Keep cache, ini, screenshot and bug-report writes recoverable (`sf_*`); Handle full disks and FATX directory limits predictably (`shotfs.c`).
 
 State: default-on in release. hardware-verified.
-Release cave: <span title="17632 bytes">17.2 KB</span> (includes alignment).
+Release cave: <span title="17637 bytes">17.2 KB</span> (includes alignment).
 
 ## Routines
 
@@ -13,16 +13,17 @@ Release cave: <span title="17632 bytes">17.2 KB</span> (includes alignment).
 - `fx_close` — fx_close: closes a file handle after a settings, capture or report operation (src/fsx.c:174)
 - `fz_rbad` — fz_rbad: deletes a cache file that failed validation and removes its directory entry so it will be rebuilt (src/fsx.c:419)
 - `fz_dirp` — fz_dirp: builds the path to the mod’s cache folder or one cache file when a cache operation is requested (src/fsx.c:298)
-- `fx_log_write` — fx_log_write: commits a crash or diagnostic report into a rotating four-slot history (src/fsx.c:656)
+- `fx_log_write` — fx_log_write: commits a crash or diagnostic report into a rotating four-slot history (src/fsx.c:658)
 - `fx_flush` — fx_flush: requests that an open file’s data and metadata reach disk before a report or cache write is committed (src/fsx.c:215)
+- `fx_ini_load` — fx_ini_load: release wrapper (src/fsx.c:570)
 - `ss_bug_new` — ss_bug_new: creates a new numbered problem-snapshot or crash-report folder (src/shotfs.c:305)
 - `ss_shot_begin` — ss_shot_begin: makes room and opens a temporary screenshot file (src/shotfs.c:262)
 - `ss_shot_end` — ss_shot_end: finishes a successful screenshot by renaming the temporary file to its final name (src/shotfs.c:282)
 - `fz_init` — fz_init: prepares the cache folder on first use and verifies stock reserved cache storage (src/fsx.c:376)
-- `fx_ini_save` — fx_ini_save: saves settings in a fixed-sized checked format without truncating the old file first (src/fsx.c:591)
+- `fx_ini_save` — fx_ini_save: saves settings in a fixed-sized checked format without truncating the old file first (src/fsx.c:593)
 - `fz_note` — fz_note: keeps the in-memory list of the mod&#x27;s Z: cache files in step with a file&#x27;s new size, so the shared budget counts it (a size of 0 forgets the file) (src/fsx.c:428)
 - `fz_mok` — fz_mok: opens the mod&#x27;s Z: cache for the loaded map&#x27;s model file: checks Z: is usable, pins the file so it is never evicted and marks it as just used (src/fsx.c:474)
-- `fz_mbegin` — fz_mbegin: lets the GEAA model cache grow its file on Z: (shared budget, floor, folders) and counts the reserved size (src/fsx.c:485)
+- `fz_sfx` — fz_sfx: checks a file-name ending without treating letter case as significant while scanning the cache folder (src/fsx.c:313)
 - 62 more supporting routines; request `--card filesystem --routine NAME` for a contract.
 
 ## Hooks
@@ -33,8 +34,8 @@ Release cave: <span title="17632 bytes">17.2 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: build (14), crash (1).
-Called by: crash (10), dev (10), geaa (37), playtest (3).
+Calls: build (14), crash (2).
+Called by: crash (10), dev (11), geaa (37), playtest (3).
 
 ## Buffers and lifetime
 
