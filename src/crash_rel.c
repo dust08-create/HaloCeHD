@@ -90,7 +90,7 @@ static u32 rc_path(const char *leaf)       /* RC_DIR + leaf into rc_p; the lengt
 }
 static u8 *rc_s(u8 *d, const char *s) { while (*s) *d++ = (u8)*s++; return d; }
 static u8 *rc_h(u8 *d, const char *s, u32 v) { d = rc_s(d, s); fx_hex(d, v); return d + 8; }
-static const char rc_slot[2][14] = { "\\crash0001.txt", "\\crash0002.txt" };
+static const char rc_slot[2][15] = { "\\crash0001.txt", "\\crash0002.txt" };
 
 /* the record in the page is valid: format it into the page's upper 3 KB and write it (see the header); every step may fail */
 static void rc_write(void)

@@ -31,22 +31,22 @@ def place():
     for o, a, orig in ((96, KEX, ORIG_EX), (95, KBC, ORIG_BC)):
         E.w32(0x80012000 + 4 * (o - 1), a - 0x80010000); mu.mem_write(a, orig)
 place()
-RST = S['OCC_rc_reset']
-PATCHED_EX = bytes([0x68]) + struct.pack('<I', RST) + bytes([0xC3])
+PATCHED_EX = bytes([0x68]) + struct.pack('<I', S['OCC_rc_stop_ex']) + bytes([0xC3])
+PATCHED_BC = bytes([0x68]) + struct.pack('<I', S['OCC_rc_stop_bc']) + bytes([0xC3])
 exports(90)                                                    # ordinals 95 / 96 absent
 E.call(S['OCC_rc_arm'])
 check('an export missing: nothing patched (the stock halt is kept rather than patch half)', E.mem(KEX, 6) == ORIG_EX and E.mem(KBC, 6) == ORIG_BC)
 exports(400)
 E.call(S['OCC_rc_arm'])
-check('rc_arm: KeBugCheckEx patched: push rc_reset; ret', E.mem(KEX, 6) == PATCHED_EX, E.mem(KEX, 6).hex())
-check('rc_arm: KeBugCheck patched the same', E.mem(KBC, 6) == PATCHED_EX, E.mem(KBC, 6).hex())
+check('rc_arm: KeBugCheckEx patched: push rc_stop_ex; ret', E.mem(KEX, 6) == PATCHED_EX, E.mem(KEX, 6).hex())
+check('rc_arm: KeBugCheck patched: push rc_stop_bc; ret', E.mem(KBC, 6) == PATCHED_BC, E.mem(KBC, 6).hex())
 check('the bytes after the 6 patched ones are untouched', E.mem(KEX + 6, 2) == b'\0\0' and E.mem(KBC + 6, 2) == b'\0\0')
 pre = E.mem(KEX, 6); E.call(S['OCC_rc_arm'])
-check('rc_arm again: idempotent', E.mem(KEX, 6) == pre and E.mem(KBC, 6) == pre)
+check('rc_arm again: idempotent', E.mem(KEX, 6) == PATCHED_EX and E.mem(KBC, 6) == PATCHED_BC)
 # the one caller: fx_ini_load (the ini read fails: no file layer in this suite; the arming still happens)
 place(); ka = 0x80030000 + 190 * 16; E.w32(0x80012000 + 4 * 189, ka - 0x80010000); E.stubs[ka] = ('NtCreateFile', 9, lambda a: 0xC0000034)
 buf = 0x80A00000; E.call(S['OCC_fx_ini_load'], args=(buf, 4096))
-check('fx_ini_load (release) arms both exports', E.mem(KEX, 6) == PATCHED_EX and E.mem(KBC, 6) == PATCHED_EX)
+check('fx_ini_load (release) arms both exports', E.mem(KEX, 6) == PATCHED_EX and E.mem(KBC, 6) == PATCHED_BC)
 
 # ---- the reset itself: the real instructions run, the ports are hooked
 class Bus:
@@ -61,13 +61,13 @@ class Bus:
         b.w.append((port, val & ((1 << (8 * size)) - 1)))
         if port == 0xC002 and (val & 0xFF) == 0x1A: b.started = True
         if (port == 0xC002 and (val & 0xFF) == 0x1A and b.mode in ('ok', 'busy')) or port == 0xCF9: uc.emu_stop()   # (the SMC's ~1 s wait is not emulated)
-def run(entry, mode, args):
+def run(entry, mode, args, mu=mu):
     b = Bus(mode)
     h1 = mu.hook_add(UC_HOOK_INSN, b.inp, None, 1, 0, UC_X86_INS_IN); h2 = mu.hook_add(UC_HOOK_INSN, b.out, None, 1, 0, UC_X86_INS_OUT)
     mu.reg_write(UC_X86_REG_EFLAGS, 0x202)                                    # IF set, as a running kernel
-    sp = 0x50F000
-    for a in reversed(args): sp -= 4; E.w32(sp, a)
-    sp -= 4; E.w32(sp, EMU_RET); mu.reg_write(UC_X86_REG_ESP, sp)
+    sp = 0x50F000; w = lambda a, v: mu.mem_write(a, struct.pack('<I', v & 0xFFFFFFFF))
+    for a in reversed(args): sp -= 4; w(sp, a)
+    sp -= 4; w(sp, EMU_RET); mu.reg_write(UC_X86_REG_ESP, sp)
     try: mu.emu_start(entry, EMU_RET, count=60_000_000)
     finally: mu.hook_del(h1); mu.hook_del(h2)
     return b, mu.reg_read(UC_X86_REG_EFLAGS)
@@ -83,6 +83,86 @@ b, fl = run(KEX, 'err', (0x290, 1, 2, 3, 4))
 check('the SMC reports an error: 0xCF9 = 0x0E as the last resort', b.w == SEQ + [(0xCF9, 0x0E)], str(b.w[-2:]))
 b, fl = run(KEX, 'dead', (0x290, 1, 2, 3, 4))
 check('the SMC never answers: the wait is bounded, then 0xCF9 = 0x0E', b.w == SEQ + [(0xCF9, 0x0E)], str(b.w[-2:]))
-# no per-frame cost: the per-frame governor call chain does not reach rc_* (the test hook is only in RCTEST builds)
+# no rc_test_frame in a shipped image (a test build sets RC_TEST_BUILD=1)
 check('no rc_test_frame in a shipped release image', 'OCC_rc_test_frame' not in S or os.environ.get('RC_TEST_BUILD') == '1')
+
+# ================= the crash record (D-arch-87 / D-arch-80): page capture, boot-time D:\crashes writer, two slots, clean failures
+import zlib, re as _re2
+f1 = list(fails)
+exec(open(os.path.join(os.path.dirname(__file__), 'emu_shots.py')).read().split("print('== release: first shots")[0])
+fails = f1
+CD = '\\??\\D:\\crashes'; PAGE = 0x80E00000
+def boot(disk=None, page=None, alloc_ok=True):
+    """one emulated release boot: the file layer, the kernel exports 95 / 96 / 166 / 181, then rc_arm (what fx_ini_load calls)"""
+    b = Boot(disk); e = b.E; u = b.mu
+    e.w32(0x80010000 + 0x3C, 0x80); e.w32(0x80010000 + 0x80 + 0x78, 0x1000)
+    e.w32(0x80011000 + 0x10, 1); e.w32(0x80011000 + 0x14, 400); e.w32(0x80011000 + 0x1C, 0x2000)
+    b.args = []
+    for o, a, orig in ((96, KEX, ORIG_EX), (95, KBC, ORIG_BC)):
+        e.w32(0x80012000 + 4 * (o - 1), a - 0x80010000); u.mem_write(a, orig)
+    def alloc(a): b.args.append(a); return PAGE if alloc_ok else 0
+    for o, nm, n, fn in ((166, 'MmAllocateContiguousMemoryEx', 5, alloc), (181, 'MmQueryStatistics', 1, lambda a: (e.w32(a[0] + 4, 0x8000), 0)[1])):
+        ka = 0x80030000 + o * 16; e.w32(0x80012000 + 4 * (o - 1), ka - 0x80010000); e.stubs[ka] = (nm, n, fn)
+    if page is not None: u.mem_write(PAGE, page)
+    e.call(b.S['OCC_rc_arm'])
+    return b
+def stop(b, which=0, args=(0xB0400076, 1, 2, 3, 4)):
+    bus, fl = run(KEX if which == 0 else KBC, 'ok', args if which == 0 else args[:1], mu=b.mu); b.bus = bus; return b, fl
+def pagebytes(b): return b.E.mem(PAGE, 0x1000)
+def crash_names(b): return b.fs.names(CD) if CD.lower() in b.fs.dirs else None
+def txt(b, n): return b.fs.files[(CD + '\\' + n).lower()][1].decode()
+def fatx_legal(names): return all(1 <= len(n) <= 42 and _re2.fullmatch(r'[A-Za-z0-9_.-]+', n) for n in names)
+print('== crash record')
+b1 = boot()
+check('boot: the record page is asked for at a telem KBC_PHYS candidate, 4 KB, aligned', b1.args and b1.args[0][0] == 0x1000 and b1.args[0][1] == 0x06000000 and b1.args[0][4] == 4, str(b1.args[:1]))
+check('boot with no record: nothing written, the folder is not even created', crash_names(b1) is None)
+bw, fl = stop(b1)
+pg = pagebytes(bw); cap = struct.unpack('<5I', pg[:16] + b'')[:4] if False else struct.unpack('<4I', pg[:16])
+check('a stop writes the record: magic R290, 160 payload bytes, CRC-32 over them', cap[0] == 0x30393252 and cap[1] == 160 and cap[2] == zlib.crc32(pg[16:16 + 160]) & 0xFFFFFFFF, str([hex(x) for x in cap]))
+pl = struct.unpack('<40I', pg[16:176])
+check('the record holds the stop code, p1..p4, a caller inside the code and the stack words', pl[0] == 0 and pl[1:6] == (0xB0400076, 1, 2, 3, 4) and 0x10000 < pl[6] < 0x500000 and 0 < pl[7] <= 32, str([hex(x) for x in pl[:8]]))
+b2 = boot(disk=b1.fs, page=pg)
+check('next boot: D:\\crashes\\crash0001.txt exists, no temp, the page is cleared', crash_names(b2) == ['crash0001.txt'] and struct.unpack('<I', pagebytes(b2)[:4])[0] == 0, str(crash_names(b2)))
+t1 = txt(b2, 'crash0001.txt')
+check('the report names the stop: SEQ 1, KeBugCheckEx, code B0400076, p1..p4, a caller, stack words', t1.startswith('R290 SEQ=00000001\r\nKeBugCheckEx code=B0400076 p1=00000001 p2=00000002 p3=00000003 p4=00000004 caller=') and 'stack words=' in t1, repr(t1[:150]))
+# survives more cycles: two slots, the oldest replaced
+seqs = []
+disk = b2.fs; page = None
+for k in range(3):
+    bb = boot(disk=disk, page=page); bs, _ = stop(bb, args=(0xB0400076 + k, 1, 2, 3, 4)); page = pagebytes(bs)
+    bn = boot(disk=disk, page=page); disk = bn.fs; page = None
+    seqs.append((crash_names(bn), [txt(bn, n)[9:17] for n in crash_names(bn)]))
+check('records 2, 3, 4: never more than two reports and no temp', all(len(n) == 2 and 'crash0000.tmp' not in n for n, _ in seqs), str(seqs))
+check('the oldest is replaced: after record 3 the slots hold SEQ 3 and 2, after 4 SEQ 3 and 4', seqs[1][1] == ['00000003', '00000002'] and seqs[2][1] == ['00000003', '00000004'], str(seqs))
+check('FATX rules: every name in D:\\crashes is 1..42 characters of [A-Za-z0-9_.-], path <= 250', all(fatx_legal(n) and all(len(CD + '\\' + x) <= 250 for x in n) for n, _ in seqs))
+bk = boot(); bs, _ = stop(bk, which=1, args=(0xDEAD,)); bk2 = boot(page=pagebytes(bs))
+check('KeBugCheck (95) records too: "KeBugCheck code=0000DEAD"', crash_names(bk2) == ['crash0001.txt'] and txt(bk2, 'crash0001.txt').split('\r\n')[1].startswith('KeBugCheck code=0000DEAD'), repr(txt(bk2, 'crash0001.txt')[:60]))
+# bad records are ignored and cleared
+good = bytearray(pg)
+bad = bytearray(good); bad[16 + 8] ^= 0x40
+bb = boot(page=bytes(bad)); check('a bad CRC is ignored: no folder, no file, page cleared', crash_names(bb) is None and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0)
+bad = bytearray(good); bad[0] ^= 1
+bb = boot(page=bytes(bad)); check('a bad magic is ignored (a page the box never wrote): nothing written', crash_names(bb) is None)
+bad = bytearray(good); bad[4] = 0xFF
+bb = boot(page=bytes(bad)); check('a bad length is ignored', crash_names(bb) is None)
+# failures: clean give-up, no partial file, the reports already there stay
+def seeded():
+    d = boot().fs; d.mkdir(CD); d.put(CD + '\\crash0001.txt', b'R290 SEQ=00000005\r\nold'); d.put(CD + '\\crash0002.txt', b'R290 SEQ=00000006\r\nold'); return d
+def untouched(b): return crash_names(b) == ['crash0001.txt', 'crash0002.txt'] and txt(b, 'crash0001.txt').endswith('old') and txt(b, 'crash0002.txt').endswith('old')
+d = seeded(); d.set_free(32 << 20); bb = boot(disk=d, page=pg)
+check('full storage (32 MiB free < the 64 MiB floor): nothing written, no temp, both old reports kept, page cleared', untouched(bb) and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0, str(crash_names(bb)))
+d = seeded(); d.fail_after[(CD + '\\crash0000.tmp').lower()] = 0; bb = boot(disk=d, page=pg)
+check('the write fails (disk fills during it): the temp is deleted, both old reports kept', untouched(bb), str(crash_names(bb)))
+d = seeded(); d.fail_rename = True; bb = boot(disk=d, page=pg)
+check('the rename fails: no temp left; the older report was removed first, so at most two files', crash_names(bb) is not None and 'crash0000.tmp' not in crash_names(bb) and len(crash_names(bb)) <= 2, str(crash_names(bb)))
+d = seeded(); d.locked.add((CD + '\\crash0001.txt').lower()); bb = boot(disk=d, page=pg)
+check('the oldest report cannot be deleted (open elsewhere): the temp is deleted, nothing new, both kept', untouched(bb), str(crash_names(bb)))
+d = boot().fs; d.mkdir(CD)
+for i in range(4096): d.put(CD + '\\foreign%04d.bin' % i, b'x')
+bb = boot(disk=d, page=pg)
+check('a folder at the FATX entry limit (4096 foreign entries): refused cleanly, no crash file, page cleared', not any(n.startswith('crash') for n in crash_names(bb)) and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0)
+d = boot().fs; d.fail_create['crashes'] = 0xC00000A2; bb = boot(disk=d, page=pg)
+check('the folder cannot be created (write-protected volume): clean give-up', crash_names(bb) is None and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0)
+bp = boot(alloc_ok=False); bs, _ = stop(bp)
+check('no page (the allocation fails): the stop still resets, nothing recorded, nothing written', crash_names(bp) is None and (bs.bus.w[-1][0] == 0xC002))
 print('\n%s' % ('ALL OK' if not fails else 'FAILED: %s' % fails))
