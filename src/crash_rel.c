@@ -6,8 +6,9 @@
  * and rc_reset writes the caches back and asks the SMC for the reset by polling the SMBus host (smc_reset_polled's sequence in
  * 10_core_hooks.asm, in C: the asm label is not reachable from C and no asm line may be added, D-arch-18), 0xCF9 as the last resort.
  * Cost: nothing per frame (the patch is applied once, from fx_ini_load).
- * Record (D-arch-87, D-arch-80): the stop captures its code, four parameters, the caller and 32 stack words (the breadcrumb ring is an asm label, not reachable from C without a new asm line, D-arch-18) into one reserved physical page (the
- * telem KBC_PHYS candidates: the page survives the SMC reset), magic last, CRC-32. The next boot (rc_arm, after the ini is read) checks the page; a
+ * Record (D-arch-87, D-arch-80): the stop captures its code, four parameters, the caller and 32 stack words (the breadcrumb ring is an asm label, not reachable from C without a new asm line, D-arch-18) into one physical page (the
+ * telem KBC_PHYS candidates, used in place through the kernel's 0x80000000 map, never allocated: a reservation at ini_load took pages the game needs and
+ * the box reset after 12 s on hardware; the page survives the SMC reset), magic last, CRC-32. The next boot (rc_arm, after the ini is read) checks the page; a
  * valid record is written as D:\crashes\crash0001.txt / crash0002.txt (two fixed slots, the oldest replaced; the report's first line holds its
  * sequence number) through crash0000.tmp + rename, only when the volume keeps 64 MiB free, then the page is cleared. Any failure gives up: no partial
  * file, the folder never holds more than two reports and one temp. Names: 8.3-style ASCII, far under the 42-character FATX limit.
@@ -127,18 +128,15 @@ static void rc_write(void)
 void rc_arm(void)                                   /* once per boot (fx_ini_load, the ini is read: D: is usable) */
 {
     u8 *a = rc_export(RC_EXPORT_STOP), *k = rc_export(RC_EXPORT_STOP2);
-    u32 (__attribute__((stdcall)) *al)(u32, u32, u32, u32, u32) = (void *)rc_export(166);     /* MmAllocateContiguousMemoryEx */
     u32 (__attribute__((stdcall)) *q)(u32 *) = (void *)rc_export(181), i, mm[9];              /* MmQueryStatistics */
     if (!a || !k) return;                           /* a missing export: leave the stock halt rather than patch half */
-    if (*a != 0x68u) rc_patch(a, (u32)rc_stop_ex);  /* the hooks first: a stop inside the reservation below is caught and resets */
+    if (*a != 0x68u) rc_patch(a, (u32)rc_stop_ex);
     if (*k != 0x68u) rc_patch(k, (u32)rc_stop_bc);
-    if (!al) return;
+    if (!q) return;
     for (i = 0; i < 9u; i++) mm[i] = 0;
-    mm[0] = sizeof mm; if (q) q(mm); else mm[1] = 0;
-    for (i = 0; i < 4u && !rc_pg; i++) {
-        if (mm[1] && rc_phys[i] + 0x1000u > mm[1] * 0x1000u) continue;            /* not on this console */
-        rc_pg = (u32 *)al(0x1000u, rc_phys[i], rc_phys[i] + 0xFFFu, 0x1000u, 4u);
-    }
+    mm[0] = sizeof mm; q(mm);
+    for (i = 0; i < 4u && !rc_pg; i++)              /* the first candidate page inside this console's RAM; the kernel maps all RAM at 0x80000000 */
+        if (rc_phys[i] + 0x1000u <= mm[1] * 0x1000u) rc_pg = (u32 *)(0x80000000u + rc_phys[i]);
     if (!rc_pg) return;
     if (rc_pg[0] == RC_MAGIC) {
         if (rc_pg[1] == RC_WORDS * 4u && fx_crc((const u8 *)(rc_pg + 4), RC_WORDS * 4u) == rc_pg[2]) rc_write();

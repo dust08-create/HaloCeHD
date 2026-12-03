@@ -91,8 +91,8 @@ import zlib, re as _re2
 f1 = list(fails)
 exec(open(os.path.join(os.path.dirname(__file__), 'emu_shots.py')).read().split("print('== release: first shots")[0])
 fails = f1
-CD = '\\??\\D:\\crashes'; PAGE = 0x80E00000
-def boot(disk=None, page=None, alloc_ok=True, setup=None):
+CD = '\\??\\D:\\crashes'; PAGE = 0x86000000
+def boot(disk=None, page=None, ram_pages=0x8000, setup=None):
     """one emulated release boot: the file layer, the kernel exports 95 / 96 / 166 / 181, then rc_arm (what fx_ini_load calls)"""
     b = Boot(disk); e = b.E; u = b.mu
     if setup: setup(b.fs)                                     # (a new Boot keeps the files, not the injected faults)
@@ -101,8 +101,8 @@ def boot(disk=None, page=None, alloc_ok=True, setup=None):
     b.args = []
     for o, a, orig in ((96, KEX, ORIG_EX), (95, KBC, ORIG_BC)):
         e.w32(0x80012000 + 4 * (o - 1), a - 0x80010000); u.mem_write(a, orig)
-    def alloc(a): b.args.append(a); return PAGE if alloc_ok else 0
-    for o, nm, n, fn in ((166, 'MmAllocateContiguousMemoryEx', 5, alloc), (181, 'MmQueryStatistics', 1, lambda a: (e.w32(a[0] + 4, 0x8000), 0)[1])):
+    u.mem_map(PAGE, 0x1000)
+    for o, nm, n, fn in ((181, 'MmQueryStatistics', 1, lambda a: (e.w32(a[0] + 4, ram_pages), 0)[1]),):
         ka = 0x80030000 + o * 16; e.w32(0x80012000 + 4 * (o - 1), ka - 0x80010000); e.stubs[ka] = (nm, n, fn)
     if page is not None: u.mem_write(PAGE, page)
     e.call(b.S['OCC_rc_arm'])
@@ -115,7 +115,7 @@ def txt(b, n): return b.fs.files[(CD + '\\' + n).lower()][1].decode()
 def fatx_legal(names): return all(1 <= len(n) <= 42 and _re2.fullmatch(r'[A-Za-z0-9_.-]+', n) for n in names)
 print('== crash record')
 b1 = boot()
-check('boot: the record page is asked for at a telem KBC_PHYS candidate, 4 KB, aligned', b1.args and b1.args[0][0] == 0x1000 and b1.args[0][1] == 0x06000000 and b1.args[0][4] == 4, str(b1.args[:1]))
+check('boot: nothing is allocated (a reservation took the game's pages); the page is the telem candidate inside the RAM', b1.E.r32(b1.S['OCC_rc_pg']) == PAGE, hex(b1.E.r32(b1.S['OCC_rc_pg'])))
 check('boot with no record: nothing written, the folder is not even created', crash_names(b1) is None)
 bw, fl = stop(b1)
 pg = pagebytes(bw); cap = struct.unpack('<5I', pg[:16] + b'')[:4] if False else struct.unpack('<4I', pg[:16])
@@ -164,6 +164,6 @@ bb = boot(disk=d, page=pg)
 check('a folder at the FATX entry limit (4096 foreign entries): refused cleanly, no crash file, page cleared', not any(n.startswith('crash') for n in crash_names(bb)) and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0)
 d = boot().fs; bb = boot(disk=d, page=pg, setup=lambda f: f.fail_create.__setitem__('crashes', 0xC00000A2))
 check('the folder cannot be created (write-protected volume): clean give-up', crash_names(bb) is None and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0)
-bp = boot(alloc_ok=False); bs, _ = stop(bp)
-check('no page (the allocation fails): the stop still resets, nothing recorded, nothing written', crash_names(bp) is None and (bs.bus.w[-1][0] == 0xC002))
+bp = boot(ram_pages=0x3F00); bs, _ = stop(bp)
+check('no page (63 MB of RAM: every candidate is outside it): the stop still resets, nothing recorded, nothing written', crash_names(bp) is None and (bs.bus.w[-1][0] == 0xC002))
 print('\n%s' % ('ALL OK' if not fails else 'FAILED: %s' % fails))
