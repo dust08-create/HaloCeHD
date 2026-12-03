@@ -1405,6 +1405,9 @@ void cbsp_selftest(u32 n)
 #include "psub.c"                       /* #268: half-step player biped measurement behind the psub_cmd poke (run-time patches) */
 #include "i303.c"                       /* #303: interpolation stage rows, written beside the #291 row (s291.c calls it) */
 #include "s291.c"                       /* #291: per-frame inventory of the node-matrix consumers behind the s291_cmd / s291_run pokes */
+#ifdef HLPROF
+#include "hl315.c"                      /* #315: hot-loop regions + rotating P6 event pairs of the culler and the GEAA passes (hl_cmd / hl_run pokes) */
+#endif
 void burst_frame(void);                   /* burst.c : frame burst, after every Present */
 void ss_poll(void);                       /* shotfs.c : hw.py `shots prune` mailbox, after every Present */
 void seam_frame(void);                    /* seam.c : SEAM's telem part: span readback, probe / sweep polling */
@@ -1440,6 +1443,9 @@ void telem_net_tick(void)
     dk_tick();                                    /* #258: a pending disk_slow mode request (ini, poke dk_req, PC command 19) */
     if (psub_cmd) psub_service();                 /* #268: arm / disarm the half-step patches (game thread, between ticks) */
     s291_frame();                                 /* #291: arm / disarm the 0x7E530 timing patches, close the frame's row */
+#ifdef HLPROF
+    hl_frame();                                   /* #315: arm / disarm the event pairs, close the hot-loop row, rotate the pair */
+#endif
     if (sc_cmd) sc_service();                     /* #286: scall.c, one script-command call asked by the PC */
     if (telem_mbench_va) {
         u32 va = telem_mbench_va & ~31u, n = 73728u;

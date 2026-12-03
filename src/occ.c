@@ -135,7 +135,7 @@ extern u32 cv0_on;
 u32 cv_enter(u32 c);
 void cv_leave(u32 *p);
 static inline void cv_leave_i(u32 *p) { if (*p != 0xFFu) cv_leave(p); }   /* (off: one compare) */
-#define CV_SCOPE(c) u32 cv_p_ __attribute__((cleanup(cv_leave_i))) = cv0_on ? cv_enter(c) : 0xFFu
+#define CV_SCOPE(c) u32 cv_p_ __attribute__((cleanup(cv_leave_i))) = cv0_on ? cv_enter(c) : 0xFFu; HL_SCOPE(HL_CV0 + (c))   /* (#315: the same entry points open a hot-loop region) */
 #else
 #define T0D_EV(id) ((void)0)
 #define CV_SCOPE(c)

@@ -80,13 +80,15 @@
   gpass_run
 - `src/dev/hang.c` (249 lines): Included by playtest, ptagent, telem and study builds.
   bg_tick, bg_key, bg_eq, bg_fb, bg_write, bg_launch, hg_gate, hg_set, hg_cur, hg_arm, hg_boot, hg_ini, hg_tick, bg_end, hg_planned, hg_crashed, hg_sec, hg_stop
+- `src/dev/hl315.c` (177 lines): hl315.c - #315: hot-loop profile of the culler and the GEAA passes on hardware (D-proc-108). FLIGHTREC builds only (telem / study): #included by telem.c; every site
+  hl_tsc, hl_rdpmc, hl_push, hl_pop, hl_prog, hl_zero, hl_flush, hl_wla, hl_selftest, hl_calibrate, hl_service, hl_add64, hl_frame
 - `src/dev/i303.c` (29 lines): i303.c - #303 (#218 B1): the stage split of ip_tick / ip_begin / ip_end, on hardware. TELEM builds only: #included by telem.c before s291.c, whose rows it rides on (same
   i303_zero, i303_pmc1, i303_row
 - `src/dev/mem64.c` (388 lines): stock <span title="67108864 bytes">64 MB</span> memory simulation on the <span title="134217728 bytes">128 MB</span> dev console (FLIGHTREC builds only = telem / study; release, playtest and
   m64_kb_of, m64_round, m64_cex, m64_kfree, m64_query, m64_target, m64_take, m64_publish, m64_balance, m64_is_dev, m64_account, m64_failed, m64_fail, m64_irq_off, m64_irq_on, m64_cls, m64_led, m64_h, m64_probed, m64_track, m64_untrack, m64_lowwater, m64_w_cex, m64_w_contig, m64_w_pool, m64_vr_find, m64_w_vm, m64_free_note, m64_w_free_contig, m64_w_free_pool, m64_w_free_vm, m64_w_pool_tag, m64_w_sys, m64_w_free_sys, m64_hook_slots, m64_largest, m64_sample, m64_frame, m64_kbc, m64_kbc_done ...
 - `src/dev/occ_hyb.c` (621 lines): occ_hyb.c - culler v2 HYBRID V1 (docs/modules/culler.md). #included by occ.c under
   hs_glin, hs_record, hs_fill, hs_gmap, hs_slotword, hy_cam_from, hy_feq, hy_cam_match, hy_cam_e, hy_rows_of, hy_use, hy_ix, hy_nt, hyb_snap, hy_qbytes, hy_alloc, hy_body_alloc, hy_elig, hy_select, hy_state, hy_submit_head, hy_body, hy_code, hy_pop, hyb_e, hyb_slot_arm, hyb_present, hy_fetch, hy_herode, hy_row, hy_lat, hy_which, hyb_collect, hyb_verify, hyb_late_poll, hyb_frame
-- `src/dev/prof.c` (159 lines): Included by telem / study / ptagent (TELEM) builds.
+- `src/dev/prof.c` (186 lines): Included by telem / study / ptagent (TELEM) builds.
   prof_check, prof_hzero, prof_hcfg, prof_service
 - `src/dev/psub.c` (251 lines): psub.c - #268 (#260 slice 2b): MEASURE-ONLY half-step test for the 60 Hz player sub-tick, the C port of the #264 asm (git tag
   psub_call, psub_phys, psub_cnt1, psub_cnt2, psub_anim, ps_done, ps_zero, ps_takeoff, psub_call_c, psub_phys_c, ps_patches, ps_store, psub_service
@@ -96,7 +98,7 @@
   sc_call, sc_service
 - `src/dev/t0d.c` (663 lines): t0d.c - governor stage T0d measurements (docs/modules/culler.md).
   t0d_k, t0d_us, t0d_nat, t0d_hist, t0d_wait, t0d_sdhist, t0d_cut, t0d_ev, t0d_refresh_us, t0d_hrb, t0d_qsubmit, t0d_verdict, t0d_qframe, t0d_report, t0d_fence, t0d_landed, t0d_collect, t0d_close, t0d_isready, t0d_eof_lat, t0d_eof_arm, t0d_eof_check, t0d_oc, t0d_pt_b, t0d_pt_wb, t0d_pt_a, t0d_pt_gp, t0d_pt_pr, t0d_pt_fh, t0d_pt_obj, t0d_chunk, t0d_test, t0d_xf1, t0d_xform, t0d_spinland, t0d_clkbound, t0d_clear, t0d_snapshot, t0d_gframe, t0d_msp_begin ...
-- `src/dev/telem.c` (1588 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
+- `src/dev/telem.c` (1594 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
   tl_dev_alloc, tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_codepoke, tl_poll, tl_readable, tl_crc_upd, tl_up_flush, tl_up_reply, tl_upload, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_dir, tl_get, tl_rename, tl_unlink, tl_rename_over, tl_scene_copy, tl_scene, tl_pong, telem_dpc_cmd ...
 - `src/dev/trap163.c` (193 lines): Camera-cluster trap (FLIGHTREC: telem/study), armed by t163_on.
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
@@ -166,13 +168,13 @@
 
 - `src/halo720.asm` (65 lines): HALO 720  -  Halo: Combat Evolved (Xbox, NTSC 1.0) HD / mod-menu XBE
 
-- `src/helpers.h` (208 lines): Shared helpers for the single C translation unit built from occ.c.
-  rdtsc32, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
+- `src/helpers.h` (253 lines): Shared helpers for the single C translation unit built from occ.c.
+  rdtsc32, hl_leave, fr_lock, fr_unlock, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
 - `src/occ.c` (359 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
-- `src/occ_cull.c` (239 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
+- `src/occ_cull.c` (245 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges
 - `src/occ_draw.c` (190 lines): occ_draw.c - SSE projection + view-space vertex cache, raster_clip, occ_draw, occ_objects.
   proj_setup, vproj_miss, vproj, raster_clip, occ_draw, occ_objects
@@ -182,7 +184,7 @@
   occ_shadow, hy_zoomed, shd_lod_skip, occ_shadow_gate, shadow0, sort_range, occ_obj_sort, occ_fx, part_info, occ_part, part0, occ_fx_submit
 - `src/occ_pbj.c` (232 lines): occ_pbj.c - governor push-buffer index cache (JUMP replay).
   pbj_lin, pbj_track, pbj_seen, pbj_gpos_at, pbj_gpos, pbj_glin, pbj_free, pbj_new, pbj_gen_flush, pbj_init, pbj_seg_ok, pbj_pick, pbj_commit
-- `src/occ_raster.c` (406 lines): occ_raster.c - triangle raster into the depth buffer (span4 / raster), tile hi-Z, the test recorder, box_hidden.
+- `src/occ_raster.c` (408 lines): occ_raster.c - triangle raster into the depth buffer (span4 / raster), tile hi-Z, the test recorder, box_hidden.
   rt_reset, span4, span4t, raster, occ_hiz_build, rec, box_hidden, box_hidden0
 - `src/occ_scenery.c` (546 lines): occ_scenery.c - scenery occluder cache + raster, debug dump header, decals, particles.
   sh_clear, sc_same, has_sub, shader_opaque, occ_scen_begin, occ_scen_part, occ_scen_end, occ_scen_raster, occ_dump_prep, flr, dec_ghash, dec_match, dch_alloc, dch_slot, occ_decal, occ_ptl_pre
@@ -192,25 +194,25 @@
   pt_boot, pt_idt_hook, pt_idt_restore, pt_ud_trap, pt_mkbugs, pt_new_folder, pt_file_path, pt_fwrite, pt_flush, pt_fwrite_acc, pt_write, pt_state_build, pt_put_settings, pt_in_gameplay, pt_snapshot, pt_tick, pt_finish, pt_tsc_us, pt_notice, pt_tick_ms, pt_overlay_flags, pt_draw, pt_ckpt_hook, pt_revert_hook, pt_coresave_hook, pt_coreload_hook, pt_last_state, pt_crash_write, pt_crash_shot, pt_test_crash
 - `src/playtest/playtest.c` (175 lines): Included by playtest / ptagent (PLAYTEST) builds.
   pt_kbc_reset, pt_kbc_patch, pt_kbc_arm, pt_u16, pt_frame, pt_ok, pc, ps, pd, pi, px, pf, p10, nl, pv3, rd32, pt_player0, pt_state_fmt
-- `src/seam.c` (2481 lines): seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
+- `src/seam.c` (2484 lines): seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
   se_f, se_kc, se_u, se_c, se_ne32, se_cp3, se_dot3, se_xf, se_frnorms, se_zero32, se_kalloc, se_aused, se_budget, se_apeak, se_palloc, se_pfree, se_free, se_mkvb, se_create, se_repk, se_fence, se_expn, se_phi, se_lutfill, se_lutok, se_ginit, se_weld, se_edge, se_logfind, se_plane, se_vote, se_tri, se_cpy32, se_tsc, se_gather, se_projx, se_oc, se_clipl, se_cring, se_carm ...
 - `src/seam_ctr.c` (1039 lines): seam_ctr.c - the FRAME-CONTRAST SERVICE and the contrast weight of SEAM's model priority (#included by seam.c before
   sc_gmode, sc_pad, sc_full, sc_irows, sc_fus, sc_fus16, sc_reproject, sc_fuse, sc_min, sc_max, sc_pk, sc_dims, sc_vrow, sc_copy1, sc_copy, sc_bc, sc_bcls, sc_build, seam_ctr_read, seam_ctr_mode, sc_poll, sc_begin, sc_dbg, sc_target, sc_draw, sc_swap, sc_cmpread, sc_cmppost, sc_post, sc_q, seam_contrast, sc_hcand, sc_hread, sc_hpoll, sc_hpost, sc_inst, sc_x16, sc_step, sc_weight, sc_fref_eval ...
-- `src/seam_hyb.c` (650 lines): seam_hyb.c - S-HYB, the GEAA GPU HYBRID PATH (docs/modules/geaa.md
+- `src/seam_hyb.c` (654 lines): seam_hyb.c - S-HYB, the GEAA GPU HYBRID PATH (docs/modules/geaa.md
   semh_q, semh_cl, semh_np3, semh_ns, semh_nd, semh_el, semh_live, semh_drop, semh_sweep, semh_rg, semh_skip, semh_cls, semh_emit, semh_fit, semh_us, semh_sort, semh_rr, semh_build, semh_find, semh_use, semh_vsok, semh_cut, semh_crow, semh_node, semk_build, semk_draw, semk_rest, semh_hyg, semh_frame, seam_hyb_path, sdb_box, seam_ini
 - `src/seam_hyb.h` (72 lines): seam_hyb.h - S-HYB's declarations (seam_hyb.c has the description); #included by seam_model.c ahead of the pool
   semh_hv
 - `src/seam_ls.c` (83 lines): seam_ls.c - NV2A LINE SMOOTHING on GEAA's own edge lines, a dev-only HW EXPERIMENT. TELEM builds only (telem / study
   sls_key, sls_w, sls_lutdone, sls_pre, sls_mark, sls_post, sls_end
-- `src/seam_model.c` (2587 lines): , included by seam.c: all owned memory is CPU-only. Node matrices are
+- `src/seam_model.c` (2597 lines): , included by seam.c: all owned memory is CPU-only. Node matrices are
   sem_symbols, rk_in, rk_out, c36_hook, sem_pfls, sem_abusy, sem_paused, sem_any, sem_pcap, sem_pcap, sem_o_f, sem_o_e, sem_o_l, sem_o_v, sem_o_c, sem_pbytes, sem_cs, sem_ca, sem_er, sem_fr, sem_bn, sem_fa, sem_ea, sem_sp, sem_op, sem_el, sem_vp, sem_vcopy, sem_fd, sem_fpass, sem_fsfit, sem_charge, sem_alloc, sem_move32, sem_bfree, sem_tfree, sem_pfree, sem_compact, sem_evict_age, sem_evict ...
 - `src/seam_model_cache.c` (393 lines): new file kind: Z:\h720\seam\<map>.smm (D-arch-64, #249: it was D:\aa; a release build writes nothing to D: but the screenshots and the ini).
   sem_wpart, sem_wbad, sem_name, sem_rclose, sem_wend, sem_hash, sem_pb, sem_verify, sem_ropen, sem_aalloc, sem_hok, sem_load, sem_arun, sem_aus, sem_apoll, sem_stream, sem_wstep
 - `src/seam_p2.c` (161 lines): seam_p2.c - item 3: THE P2 PROBE, the gate of the SEAM GPU paths (docs/modules/geaa.md). TELEM builds only
   sep_pt, sep_edge, sep_s4, sep_fill, sep_draws, sep_run, sep_frame
-- `src/seam_pf.c` (237 lines): seam_pf.c - PREDICTIVE TABLE PREFETCH (#included by seam_model.c before sem_draw; every flavour, counters telem only).
+- `src/seam_pf.c` (238 lines): seam_pf.c - PREDICTIVE TABLE PREFETCH (#included by seam_model.c before sem_draw; every flavour, counters telem only).
   sem_pfok, sem_pfrows, sem_pflod, sem_pfpart, sem_pfmdl, sem_pfobj, sem_pfdrop, sem_pfwarm, sem_pfdrawn, sem_pfq, sem_pf, sem_pfnv
-- `src/seam_skin.c` (535 lines): seam_skin.c - included by seam_model.c: SEAM stage 4, skinned parts (docs/modules/geaa.md, seam2 design 2.3
+- `src/seam_skin.c` (540 lines): seam_skin.c - included by seam_model.c: SEAM stage 4, skinned parts (docs/modules/geaa.md, seam2 design 2.3
   sems_pc, sems_vsk, sems_vtx, sems_vmask, sems_rows, sems_comp, sems_group, sems_mask, sems_build, sems_projx, sems_oc, sems_det, sems_hs, sems_fxm, sems_exv, sems_exact, sems_marg, sems_bsph, sems_select, sems_draw, sem_fpframe
 - `src/seam_tab.h` (458 lines): seam_tab.h - GENERATED by tools/seam_gen.py . Do not edit: tests/emu_gpu.py regenerates it and fails on any
 
@@ -252,12 +254,14 @@
   check, _Done, stress, main
 - `tests/emu_gov.py` (1019 lines): !/usr/bin/env python3
   check, _dsl, H, dyn_on, hy_of, run, changes, steps, gaps, bounded, fps, windows_lim, jit, aq_on, lights, phase_feed, run_aq, rad_changes, seam_feed, seam_run, first, hyb, run106, nchg, feeds, phases, omni, ipmeter, ipn, clip_run, ptl_cpu, ph106f, gpu106f, first106, seam106, phases_lag, gpu106g, plan_log, busy, gv
-- `tests/emu_gown.py` (579 lines): !/usr/bin/env python3
+- `tests/emu_gown.py` (580 lines): !/usr/bin/env python3
   check, gd, gw, f2u, ret, set_get, _alloc, draw, seg, gcur, emit, surf_words, st, _save, _setup, _restore, _quad, _setrt, ck_, nviol, ring_last, path, _endprim, _endvis
 - `tests/emu_gpu.py` (10253 lines): !/usr/bin/env python3
   check, stub, mut_hook, _host_tsc, call, surf, res, nblock, ptab, GPU, clear_binding, walk, which, select, stencil_mode, rs_set, tss_set, vp_set, vsc_set, view_set, psdef, nofc, snapshot, setup_surfaces, halo_state, gpass_pass, mod_pass, verify, run_all, xstub, fmt_code, hdr, dec_size, _rng, vsfix_hook, verify_vs, _ic, run_site, cost_ceiling
 - `tests/emu_hang.py` (536 lines): !/usr/bin/env python3
   check, Boot, dispatch_loop, mark_crash, flag_writes, kx_run, st, recx
+- `tests/emu_hl315.py` (129 lines): !/usr/bin/env python3
+  check, rd, wr, span, now, intr, alloc, tick, push, pop
 - `tests/emu_hyb.py` (559 lines): !/usr/bin/env python3
   _ic, halo_cur, wb, sv, gv, st, st_clear, hp, kalloc, kick_stub, entry_va, land, put_vb, quad, mk_ranges, cam_write, frustum, norm, camera, window_cam, cpu_window, end_frame, desc0, q16, wordwalk, NV, raster_draws, run_clears, check_absent_push, halo_state, frame_prev, compare, sel_frame, gmove, hk_e, rw_stub, walk_stub
 - `tests/emu_hybvb.py` (106 lines): !/usr/bin/env python3
@@ -280,7 +284,7 @@
   OST, check, _sp, endvis, getvis, frame, us_adv, fh_body, oc_body, lim_body2, mk, pframe, run_frames, tier_txt, clr, pad, padd, proj, light, spot_tag, entry, stock_sphere, spot, lit_points, contains, area, opts_line, opts_lines, _call_to, lpass, samples, holds, lit30, lvs, gframes, reset_gov, _dsl, dyn_on, H, rg ...
 - `tests/emu_playtest.py` (616 lines): !/usr/bin/env python3
   check, priv, ntcreate, ntwrite, ntread, ntclose, ntqdir, ntqvol, ntsetinfo, exalloc, valid, bc_lines, _call, press, release, core_save, main_loop_core_save, nxt, snap_at, count, crash_case, rdtsc_hook, invalid, entry, count, cost
-- `tests/emu_prof.py` (166 lines): !/usr/bin/env python3
+- `tests/emu_prof.py` (191 lines): !/usr/bin/env python3
   check, rd, wr, alloc, service, gate, _cnt, tick, hist, nz
 - `tests/emu_rangekey.py` (354 lines): !/usr/bin/env python3
   build_env, check, Cull, flat, cost, release_cost, surf_tris, lists_for, misses, sid_counts, sid_suite, occ_st_now

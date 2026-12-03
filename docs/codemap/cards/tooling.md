@@ -25,7 +25,8 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `rt_globals_arena` — rt_globals_arena: checks that all render-target globals point to the expected arena headers (tests/emu_arena.py:296)
 - `run_wb` — run_wb: runs the emulated render-stage wrapper up to its common path and reads the result flag (tests/emu_arena.py:218)
 - `slots` — slots: reads the arena&#x27;s slot offsets, sizes and live-phase masks (tests/emu_arena.py:125)
-- 1398 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- `pop` — Calls hl_pop (tests/emu_hl315.py:59)
+- 1407 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 

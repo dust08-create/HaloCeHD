@@ -4345,3 +4345,44 @@ function:tests/emu_seamsnap.py:sq3	function	sq3: the squared length of a three-f
 function:tests/emu_seamsnap.py:good	function	good: tells whether a captured snapshot is this frame's and matches the window's rows, camera and constants.	good: compares se_snapf with occ_frame_no + 1, se_rows with g_vsm_win, se_cam with the camera, se_nw with the row lengths.
 function:src/fsx.c:fx_ini_vs3	function	fx_ini_vs3: turns an older settings line for the V-sync rows into the new three-choice form, so a saved V-sync OFF loads as ON; used by fx_ini_clean.	Entry: static void fx_ini_vs3(u8 *b, u32 s, u32 j, u32 d). Reads/writes the line digits in place (same length). Caller: fx_ini_clean. Present in every build (release ships fsx.c).
 function:tests/emu_interp.py:pfcount	function	pfcount: the per-frame node object and node counts the last render reported.	pfcount: reads ip_pf_obj and ip_pf_nodes from the emulated image; used by the -0 / NaN change checks of emu_interp.py.
+buffer:src/dev/hl315.c:hl_acc:array	buffer	Exclusive cycles accumulated so far by each open region (stack depth).	hl_acc: static / global array in hl315.c; see the file header.
+buffer:src/dev/hl315.c:hl_buf:allocation via EXALLOC	buffer	Rows, per-pair sums and the event self test of the hot-loop profile: 168103 words (672 KB) in one allocation.	hl_buf: ExAllocatePool once at hl_cmd 1, never freed; written by hl_frame / hl_selftest, read by the PC dump.
+buffer:src/dev/hl315.c:hl_c:array	buffer	This frame: exclusive cycles per region.	hl_c: static / global array in hl315.c; see the file header.
+buffer:src/dev/hl315.c:hl_ev:array	buffer	The event pairs the two counters rotate through.	hl_ev: static / global array in hl315.c; see the file header.
+buffer:src/dev/hl315.c:hl_gate:array	buffer	Whether the current call of each gated function is measured.	hl_gate: static / global array in hl315.c; see the file header.
+buffer:src/dev/hl315.c:hl_gc:array	buffer	Calls of each gated function this frame.	hl_gc: static / global array in hl315.c; see the file header.
+buffer:src/dev/hl315.c:hl_gmask:array	buffer	Which calls are measured: every (mask + 1)-th; the PC may poke it.	hl_gmask: static / global array in hl315.c; see the file header.
+buffer:src/dev/hl315.c:hl_gs:array	buffer	Measured calls of each gated function this frame.	hl_gs: static / global array in hl315.c; see the file header.
+buffer:src/dev/hl315.c:hl_lcs:array	buffer	Cycles each gated leaf spent under each parent region over the run.	hl_lcs: static / global array in hl315.c; see the file header.
+buffer:src/dev/hl315.c:hl_leaf:array	buffer	Which regions are gated leaves (index into hl_lcs).	hl_leaf: static / global array in hl315.c; see the file header.
+buffer:src/dev/hl315.c:hl_n:array	buffer	This frame: calls per region.	hl_n: static / global array in hl315.c; see the file header.
+buffer:src/dev/hl315.c:hl_p0:array	buffer	This frame: PMC0 delta per region.	hl_p0: static / global array in hl315.c; see the file header.
+buffer:src/dev/hl315.c:hl_p1:array	buffer	This frame: PMC1 delta per region.	hl_p1: static / global array in hl315.c; see the file header.
+buffer:src/dev/hl315.c:hl_stk:array	buffer	The stack of open regions.	hl_stk: static / global array in hl315.c; see the file header.
+buffer:src/dev/prof.c:prof_chist:allocation via EXALLOC	buffer	Fine histogram of the sampling profiler over our C code: one counter per 1 << prof_csh bytes.	prof_chist: ExAllocatePool once at prof_req 5 when prof_cn is set (4 x prof_cn B), counted by prof_isr, zeroed by req 6, dumped by the PC.
+file:src/dev/hl315.c	file	Hot-loop profile of the culler and the GEAA passes: exclusive region timers with two rotating P6 counters, written one row per Present.	hl315.c: FLIGHTREC only, included by telem.c; HL_SCOPE sites (helpers.h) call hl_push / hl_pop; hl_frame (polled in telem_net_tick) arms (hl_cmd 1: overhead + event self test), records one HL_ROW row per Present into hl_buf and rotates the event pair; hl_cmd 2 puts EvtSel0 / 1 back.
+file:tests/emu_hl315.py	file	Emulator test of the hot-loop regions: nesting, rotation, open scope at a Present, disarm, and the host library reading the block.	emu_hl315.py: runs hl_push / hl_pop / telem_net_tick (hl_frame) for real with RDPMC / WRMSR patched to interrupts and the harness TSC; checks rows, sums, hl_lcs, hl_bad, hl_ovf, MSR writes.
+function:src/dev/hl315.c:hl_add64	function	Adds a 32-bit value to a two-word counter with carry.	hl_add64: w[0] += d, carry into w[1].
+function:src/dev/hl315.c:hl_calibrate	function	Measures what one empty region pair costs.	hl_calibrate: 256 empty hl_push / hl_pop with hl_on set; hl_calw = wall cycles per pair, hl_calv = cycles the regions see; clears the counters.
+function:src/dev/hl315.c:hl_frame	function	Once per Present: runs a pending command, starts / stops recording, closes the frame row and rotates the event pair.	hl_frame: called from telem_net_tick; hl_run 1 starts (the first partial frame dropped), each Present writes the row, adds the per-pair sums, resets the accumulators, advances hl_pair and reprograms; stops at HL_CAP rows.
+function:src/dev/hl315.c:hl_pop	function	Closes the top region and books its last slice; a gated leaf also books its cycles under its parent.	hl_pop: charges the delta to the top region, pops it, adds its exclusive cycles to hl_lcs[leaf][parent] for the gated leaves, re-reads the baseline.
+function:src/dev/hl315.c:hl_prog	function	Programs the two counter selectors for an event pair.	hl_prog: wrmsr 0x187 (PMC1 event) then 0x186 (PMC0 event + enable) from hl_ev[pair].
+function:src/dev/hl315.c:hl_push	function	Opens a region: charges the time and counter deltas since the last switch to the region on top, then stacks the new one.	hl_push: reads tsc / pmc0 / pmc1, books the delta to the top region (hl_c / hl_p0 / hl_p1 / hl_acc), pushes id (refused past HL_DEP: hl_ovf), re-reads the baseline; returns 1 when opened.
+function:src/dev/hl315.c:hl_rdpmc	function	Reads one P6 performance counter with a compiler barrier.	hl_rdpmc: rdpmc of counter n (0 / 1), low 32 bits, "memory" clobber.
+function:src/dev/hl315.c:hl_selftest	function	Runs the two known workloads under every event pair so the host can check what each event code counts.	hl_selftest: for each pair: program, run hl_wla, then a 16384-line read sweep; writes the PMC0 / PMC1 deltas into hl_buf at HL_ST0.
+function:src/dev/hl315.c:hl_service	function	Arms or disarms the recorder.	hl_service: hl_cmd 1 allocates hl_buf, calibrates, self-tests, programs pair 0 (hl_state 1); 2 puts EvtSel0 / 1 back to telem_pmc_init values.
+function:src/dev/hl315.c:hl_tsc	function	Reads the time-stamp counter with a compiler barrier.	hl_tsc: rdtsc low word, "memory" clobber so the read stays between the calls and stores it brackets.
+function:src/dev/hl315.c:hl_wla	function	Self-test workload: 1000 rounds of known instructions (x87 multiply, SSE add, MMX add, misaligned load).	hl_wla: inline asm loop, ends with emms per round; the counts are compared with the expectation by the host.
+function:src/dev/hl315.c:hl_zero	function	Clears the per-frame accumulators and gate counters.	hl_zero: hl_n / hl_c / hl_p0 / hl_p1, hl_gc / hl_gs / hl_gate, hl_lcs and the stack depth.
+function:src/helpers.h:hl_leave	function	Cleanup of an HL_SCOPE: pops the region when it was opened.	hl_leave: if s->on call hl_pop.
+function:tests/emu_hl315.py:alloc	function	ExAllocatePool stub: the test arena.	alloc: helper of emu_hl315.py.
+function:tests/emu_hl315.py:check	function	Records and prints one check result.	check: helper of emu_hl315.py.
+function:tests/emu_hl315.py:intr	function	Interrupt hook: virtual RDPMC (0x81) and logged WRMSR (0x82).	intr: helper of emu_hl315.py.
+function:tests/emu_hl315.py:now	function	The harness virtual TSC.	now: helper of emu_hl315.py.
+function:tests/emu_hl315.py:pop	function	Calls hl_pop.	pop: helper of emu_hl315.py.
+function:tests/emu_hl315.py:push	function	Calls hl_push.	push: helper of emu_hl315.py.
+function:tests/emu_hl315.py:rd	function	Reads a build symbol as a 32-bit word.	rd: helper of emu_hl315.py.
+function:tests/emu_hl315.py:span	function	Address range of a function from the symbol table.	span: helper of emu_hl315.py.
+function:tests/emu_hl315.py:tick	function	Runs telem_net_tick once (one Present).	tick: helper of emu_hl315.py.
+function:tests/emu_hl315.py:wr	function	Writes a build symbol as a 32-bit word.	wr: helper of emu_hl315.py.
+function:src/dev/hl315.c:hl_flush	function	Books the time since the last switch to the open region without closing it (the row close inside the Present hook).	hl_flush: charges the delta to the region on top (hl_c / hl_p0 / hl_p1 / hl_acc), re-reads the baseline; used by hl_frame and the first-frame drop.

@@ -107,6 +107,7 @@ occframe = "#196 occ_frame reads its camera basis from fc_w: depth image bit-ide
 seamsnap = "#305 GEAA window snapshot taken by the window hook with or without a BSP, stale and refused windows take none: a state proof the console shows as SM_SKNOSNAP / RUNS counters and a picture"
 perf = "CPU occlusion and cost checks; measured on the console"
 prof = "stock-code sampling histogram (telem); telemetry reports it"
+hl315 = "#315 hot-loop regions and event pairs (telem only): a wrong row shows as a wrong table on the console, nothing here bricks the run; the host tests (tests/host/test_hl315.py) run in the gate"
 rsqrt = "#174 sse_rsqrt accuracy (<= 2^-22 vs 1/sqrt): a numeric proof the console only shows as a GEAA time delta"
 hybvb = "#179 the S-HYB conversion writes exactly the bytes it allocated: an overflow of the edge VB chunk is a hard lock the console cannot report"
 rangekey = "env cull range-cache key; visual and telemetry-measured"
