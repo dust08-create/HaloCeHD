@@ -92,9 +92,10 @@ f1 = list(fails)
 exec(open(os.path.join(os.path.dirname(__file__), 'emu_shots.py')).read().split("print('== release: first shots")[0])
 fails = f1
 CD = '\\??\\D:\\crashes'; PAGE = 0x80E00000
-def boot(disk=None, page=None, alloc_ok=True):
+def boot(disk=None, page=None, alloc_ok=True, setup=None):
     """one emulated release boot: the file layer, the kernel exports 95 / 96 / 166 / 181, then rc_arm (what fx_ini_load calls)"""
     b = Boot(disk); e = b.E; u = b.mu
+    if setup: setup(b.fs)                                     # (a new Boot keeps the files, not the injected faults)
     e.w32(0x80010000 + 0x3C, 0x80); e.w32(0x80010000 + 0x80 + 0x78, 0x1000)
     e.w32(0x80011000 + 0x10, 1); e.w32(0x80011000 + 0x14, 400); e.w32(0x80011000 + 0x1C, 0x2000)
     b.args = []
@@ -149,19 +150,19 @@ bb = boot(page=bytes(bad)); check('a bad length is ignored', crash_names(bb) is 
 def seeded():
     d = boot().fs; d.mkdir(CD); d.put(CD + '\\crash0001.txt', b'R290 SEQ=00000005\r\nold'); d.put(CD + '\\crash0002.txt', b'R290 SEQ=00000006\r\nold'); return d
 def untouched(b): return crash_names(b) == ['crash0001.txt', 'crash0002.txt'] and txt(b, 'crash0001.txt').endswith('old') and txt(b, 'crash0002.txt').endswith('old')
-d = seeded(); d.set_free(32 << 20); bb = boot(disk=d, page=pg)
+d = seeded(); bb = boot(disk=d, page=pg, setup=lambda f: f.set_free(32 << 20))
 check('full storage (32 MiB free < the 64 MiB floor): nothing written, no temp, both old reports kept, page cleared', untouched(bb) and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0, str(crash_names(bb)))
-d = seeded(); d.fail_after[(CD + '\\crash0000.tmp').lower()] = 0; bb = boot(disk=d, page=pg)
+d = seeded(); bb = boot(disk=d, page=pg, setup=lambda f: f.fail_after.__setitem__((CD + '\\crash0000.tmp').lower(), 20))
 check('the write fails (disk fills during it): the temp is deleted, both old reports kept', untouched(bb), str(crash_names(bb)))
-d = seeded(); d.fail_rename = True; bb = boot(disk=d, page=pg)
+d = seeded(); bb = boot(disk=d, page=pg, setup=lambda f: setattr(f, 'fail_rename', True))
 check('the rename fails: no temp left; the older report was removed first, so at most two files', crash_names(bb) is not None and 'crash0000.tmp' not in crash_names(bb) and len(crash_names(bb)) <= 2, str(crash_names(bb)))
-d = seeded(); d.locked.add((CD + '\\crash0001.txt').lower()); bb = boot(disk=d, page=pg)
+d = seeded(); bb = boot(disk=d, page=pg, setup=lambda f: f.locked.add((CD + '\\crash0001.txt').lower()))
 check('the oldest report cannot be deleted (open elsewhere): the temp is deleted, nothing new, both kept', untouched(bb), str(crash_names(bb)))
 d = boot().fs; d.mkdir(CD)
 for i in range(4096): d.put(CD + '\\foreign%04d.bin' % i, b'x')
 bb = boot(disk=d, page=pg)
 check('a folder at the FATX entry limit (4096 foreign entries): refused cleanly, no crash file, page cleared', not any(n.startswith('crash') for n in crash_names(bb)) and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0)
-d = boot().fs; d.fail_create['crashes'] = 0xC00000A2; bb = boot(disk=d, page=pg)
+d = boot().fs; bb = boot(disk=d, page=pg, setup=lambda f: f.fail_create.__setitem__('crashes', 0xC00000A2))
 check('the folder cannot be created (write-protected volume): clean give-up', crash_names(bb) is None and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0)
 bp = boot(alloc_ok=False); bs, _ = stop(bp)
 check('no page (the allocation fails): the stop still resets, nothing recorded, nothing written', crash_names(bp) is None and (bs.bus.w[-1][0] == 0xC002))

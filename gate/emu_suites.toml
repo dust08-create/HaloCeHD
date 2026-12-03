@@ -66,7 +66,7 @@ est = 1
 modules = ["crash", "filesystem", "stock", "build"]
 flavours = ["release"]
 why = "a release kernel stop must end in the SMC cold reboot (#290, D-arch-78): if the export patch or the polled reset breaks, a retail stop locks the console until a power cycle again"
-est = 5
+est = 60
 
 [keep.playtest]
 modules = ["playtest", "crash", "filesystem", "stock", "build"]
