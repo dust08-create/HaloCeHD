@@ -2788,72 +2788,72 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 
 - **hl_gate** — array;
   - Allocation / declaration / doc: `src/dev/hl315.c:28`; owner: `src/dev/hl315.c`; size/formula: `(HLG_N) * sizeof(u32)`
-  - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Flavour: ((defined(TELEM)) && (defined(HLPROF))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): `src/dev/hl315.c:142 hl_frame`, `src/dev/hl315.c:70 hl_zero`
 - **hl_gmask** — array;
   - Allocation / declaration / doc: `src/dev/hl315.c:28`; owner: `src/dev/hl315.c`; size/formula: `(HLG_N) * sizeof(u32)`
-  - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Flavour: ((defined(TELEM)) && (defined(HLPROF))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **hl_gc** — array;
   - Allocation / declaration / doc: `src/dev/hl315.c:28`; owner: `src/dev/hl315.c`; size/formula: `(HLG_N) * sizeof(u32)`
-  - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Flavour: ((defined(TELEM)) && (defined(HLPROF))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/hl315.c:142 hl_frame`
   - Writers (candidate): `src/dev/hl315.c:142 hl_frame`, `src/dev/hl315.c:70 hl_zero`
 - **hl_gs** — array;
   - Allocation / declaration / doc: `src/dev/hl315.c:28`; owner: `src/dev/hl315.c`; size/formula: `(HLG_N) * sizeof(u32)`
-  - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Flavour: ((defined(TELEM)) && (defined(HLPROF))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/hl315.c:142 hl_frame`
   - Writers (candidate): `src/dev/hl315.c:142 hl_frame`, `src/dev/hl315.c:70 hl_zero`
 - **hl_stk** — array;
   - Allocation / declaration / doc: `src/dev/hl315.c:32`; owner: `src/dev/hl315.c`; size/formula: `(HL_DEP) * sizeof(u8)`
-  - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Flavour: ((defined(TELEM)) && (defined(HLPROF))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/hl315.c:142 hl_frame`, `src/dev/hl315.c:45 hl_push`, `src/dev/hl315.c:55 hl_pop`, `src/dev/hl315.c:77 hl_flush`
   - Writers (candidate): `src/dev/hl315.c:142 hl_frame`, `src/dev/hl315.c:45 hl_push`
 - **hl_acc** — array;
   - Allocation / declaration / doc: `src/dev/hl315.c:33`; owner: `src/dev/hl315.c`; size/formula: `(HL_DEP) * sizeof(u32)`
-  - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Flavour: ((defined(TELEM)) && (defined(HLPROF))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/hl315.c:45 hl_push`, `src/dev/hl315.c:55 hl_pop`, `src/dev/hl315.c:77 hl_flush`
   - Writers (candidate): `src/dev/hl315.c:45 hl_push`, `src/dev/hl315.c:55 hl_pop`, `src/dev/hl315.c:77 hl_flush`
 - **hl_n** — array;
   - Allocation / declaration / doc: `src/dev/hl315.c:33`; owner: `src/dev/hl315.c`; size/formula: `(HL_N) * sizeof(u32)`
-  - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Flavour: ((defined(TELEM)) && (defined(HLPROF))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/hl315.c:142 hl_frame`, `src/dev/hl315.c:45 hl_push`
   - Writers (candidate): `src/dev/hl315.c:142 hl_frame`, `src/dev/hl315.c:45 hl_push`, `src/dev/hl315.c:70 hl_zero`
 - **hl_c** — array;
   - Allocation / declaration / doc: `src/dev/hl315.c:33`; owner: `src/dev/hl315.c`; size/formula: `(HL_N) * sizeof(u32)`
-  - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Flavour: ((defined(TELEM)) && (defined(HLPROF))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/hl315.c:112 hl_calibrate`, `src/dev/hl315.c:142 hl_frame`, `src/dev/hl315.c:45 hl_push`, `src/dev/hl315.c:55 hl_pop`, `src/dev/hl315.c:77 hl_flush`
   - Writers (candidate): `src/dev/hl315.c:142 hl_frame`, `src/dev/hl315.c:45 hl_push`, `src/dev/hl315.c:55 hl_pop`, `src/dev/hl315.c:70 hl_zero`, `src/dev/hl315.c:77 hl_flush`
 - **hl_p0** — array;
   - Allocation / declaration / doc: `src/dev/hl315.c:33`; owner: `src/dev/hl315.c`; size/formula: `(HL_N) * sizeof(u32)`
-  - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Flavour: ((defined(TELEM)) && (defined(HLPROF))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/hl315.c:142 hl_frame`, `src/dev/hl315.c:45 hl_push`, `src/dev/hl315.c:55 hl_pop`, `src/dev/hl315.c:77 hl_flush`
   - Writers (candidate): `src/dev/hl315.c:142 hl_frame`, `src/dev/hl315.c:45 hl_push`, `src/dev/hl315.c:55 hl_pop`, `src/dev/hl315.c:70 hl_zero`, `src/dev/hl315.c:77 hl_flush`
 - **hl_p1** — array;
   - Allocation / declaration / doc: `src/dev/hl315.c:33`; owner: `src/dev/hl315.c`; size/formula: `(HL_N) * sizeof(u32)`
-  - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Flavour: ((defined(TELEM)) && (defined(HLPROF))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/hl315.c:142 hl_frame`, `src/dev/hl315.c:45 hl_push`, `src/dev/hl315.c:55 hl_pop`, `src/dev/hl315.c:77 hl_flush`
   - Writers (candidate): `src/dev/hl315.c:142 hl_frame`, `src/dev/hl315.c:45 hl_push`, `src/dev/hl315.c:55 hl_pop`, `src/dev/hl315.c:70 hl_zero`, `src/dev/hl315.c:77 hl_flush`
 - **hl_lcs** — array;
   - Allocation / declaration / doc: `src/dev/hl315.c:34`; owner: `src/dev/hl315.c`; size/formula: `(8) * (HL_N + 1u) * sizeof(u32)`
-  - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Flavour: ((defined(TELEM)) && (defined(HLPROF))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/hl315.c:55 hl_pop`
   - Writers (candidate): `src/dev/hl315.c:70 hl_zero`
 - **hl_ev** — array; 0xD8 EMON_KNI_INST_RETIRED (SSE), 0xCE MMX_INSTR_RET, 0x05 MISALIGN_MEM_REF, 0x43 DATA_MEM_REFS, 0x48 DCU_MISS_OUTSTANDING, 0xC2 UOPS_RETIRED, 0x81 IFU_IFETCH_M
   - Allocation / declaration / doc: `src/dev/hl315.c:38`; owner: `src/dev/hl315.c`; size/formula: `(HL_NP) * (2) * sizeof(const u16)`
-  - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Flavour: ((defined(TELEM)) && (defined(HLPROF))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/hl315.c:65 hl_prog`
   - Writers (candidate): none observed
 - **hl_leaf** — array;
   - Allocation / declaration / doc: `src/dev/hl315.c:40`; owner: `src/dev/hl315.c`; size/formula: `(HL_N) * sizeof(const u8)`
-  - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Flavour: ((defined(TELEM)) && (defined(HLPROF))) && (all); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/hl315.c:55 hl_pop`
   - Writers (candidate): `src/dev/hl315.c:55 hl_pop`
 - **hl_buf** — allocation via EXALLOC;
   - Allocation / declaration / doc: `src/dev/hl315.c:132`; owner: `src/dev/hl315.c`; size/formula: `HL_WORDS * 4u`
-  - Flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all); lifetime: unknown (inspect free/reset path)
+  - Flavour: ((defined(TELEM)) && (defined(HLPROF))) && (all); lifetime: unknown (inspect free/reset path)
   - Readers (candidate): `src/dev/hl315.c:125 hl_service`, `src/dev/hl315.c:142 hl_frame`, `src/dev/hl315.c:95 hl_selftest`
   - Writers (candidate): `src/dev/hl315.c:125 hl_service`, `src/dev/hl315.c:142 hl_frame`
 
@@ -3006,20 +3006,20 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/dev/prof.c
 
 - **prof_hist** — allocation via EXALLOC;
-  - Allocation / declaration / doc: `src/dev/prof.c:117`; owner: `src/dev/prof.c`; size/formula: `by`
+  - Allocation / declaration / doc: `src/dev/prof.c:128`; owner: `src/dev/prof.c`; size/formula: `by`
   - Flavour: ((defined(TELEM))) && ((defined(FLIGHTREC))) && (defined(FLIGHTREC)); lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/dev/prof.c:110 prof_hcfg`, `src/dev/prof.c:128 prof_service`
-  - Writers (candidate): `src/dev/prof.c:103 prof_hzero`, `src/dev/prof.c:110 prof_hcfg`
+  - Readers (candidate): `src/dev/prof.c:121 prof_hcfg`, `src/dev/prof.c:141 prof_service`
+  - Writers (candidate): `src/dev/prof.c:112 prof_hzero`, `src/dev/prof.c:121 prof_hcfg`
 - **prof_chist** — allocation via EXALLOC;
-  - Allocation / declaration / doc: `src/dev/prof.c:122`; owner: `src/dev/prof.c`; size/formula: `cb`
-  - Flavour: ((defined(TELEM))) && ((defined(FLIGHTREC))) && (defined(FLIGHTREC)); lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/dev/prof.c:103 prof_hzero`, `src/dev/prof.c:110 prof_hcfg`
-  - Writers (candidate): `src/dev/prof.c:103 prof_hzero`, `src/dev/prof.c:110 prof_hcfg`
+  - Allocation / declaration / doc: `src/dev/prof.c:134`; owner: `src/dev/prof.c`; size/formula: `cb`
+  - Flavour: ((defined(TELEM))) && ((defined(FLIGHTREC))) && (defined(FLIGHTREC)) && (defined(HLPROF)); lifetime: unknown (inspect free/reset path)
+  - Readers (candidate): `src/dev/prof.c:112 prof_hzero`, `src/dev/prof.c:121 prof_hcfg`
+  - Writers (candidate): `src/dev/prof.c:112 prof_hzero`, `src/dev/prof.c:121 prof_hcfg`
 - **prof_buf** — allocation via EXALLOC;
-  - Allocation / declaration / doc: `src/dev/prof.c:160`; owner: `src/dev/prof.c`; size/formula: `prof_bytes`
+  - Allocation / declaration / doc: `src/dev/prof.c:173`; owner: `src/dev/prof.c`; size/formula: `prof_bytes`
   - Flavour: ((defined(TELEM))) && (all); lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/dev/prof.c:128 prof_service`
-  - Writers (candidate): `src/dev/prof.c:128 prof_service`
+  - Readers (candidate): `src/dev/prof.c:141 prof_service`
+  - Writers (candidate): `src/dev/prof.c:141 prof_service`
 
 ## src/dev/psub.c
 

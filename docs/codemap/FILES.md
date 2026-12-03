@@ -88,7 +88,7 @@
   m64_kb_of, m64_round, m64_cex, m64_kfree, m64_query, m64_target, m64_take, m64_publish, m64_balance, m64_is_dev, m64_account, m64_failed, m64_fail, m64_irq_off, m64_irq_on, m64_cls, m64_led, m64_h, m64_probed, m64_track, m64_untrack, m64_lowwater, m64_w_cex, m64_w_contig, m64_w_pool, m64_vr_find, m64_w_vm, m64_free_note, m64_w_free_contig, m64_w_free_pool, m64_w_free_vm, m64_w_pool_tag, m64_w_sys, m64_w_free_sys, m64_hook_slots, m64_largest, m64_sample, m64_frame, m64_kbc, m64_kbc_done ...
 - `src/dev/occ_hyb.c` (621 lines): occ_hyb.c - culler v2 HYBRID V1 (docs/modules/culler.md). #included by occ.c under
   hs_glin, hs_record, hs_fill, hs_gmap, hs_slotword, hy_cam_from, hy_feq, hy_cam_match, hy_cam_e, hy_rows_of, hy_use, hy_ix, hy_nt, hyb_snap, hy_qbytes, hy_alloc, hy_body_alloc, hy_elig, hy_select, hy_state, hy_submit_head, hy_body, hy_code, hy_pop, hyb_e, hyb_slot_arm, hyb_present, hy_fetch, hy_herode, hy_row, hy_lat, hy_which, hyb_collect, hyb_verify, hyb_late_poll, hyb_frame
-- `src/dev/prof.c` (173 lines): Included by telem / study / ptagent (TELEM) builds.
+- `src/dev/prof.c` (186 lines): Included by telem / study / ptagent (TELEM) builds.
   prof_check, prof_hzero, prof_hcfg, prof_service
 - `src/dev/psub.c` (251 lines): psub.c - #268 (#260 slice 2b): MEASURE-ONLY half-step test for the 60 Hz player sub-tick, the C port of the #264 asm (git tag
   psub_call, psub_phys, psub_cnt1, psub_cnt2, psub_anim, ps_done, ps_zero, ps_takeoff, psub_call_c, psub_phys_c, ps_patches, ps_store, psub_service
@@ -284,8 +284,8 @@
   OST, check, _sp, endvis, getvis, frame, us_adv, fh_body, oc_body, lim_body2, mk, pframe, run_frames, tier_txt, clr, pad, padd, proj, light, spot_tag, entry, stock_sphere, spot, lit_points, contains, area, opts_line, opts_lines, _call_to, lpass, samples, holds, lit30, lvs, gframes, reset_gov, _dsl, dyn_on, H, rg ...
 - `tests/emu_playtest.py` (616 lines): !/usr/bin/env python3
   check, priv, ntcreate, ntwrite, ntread, ntclose, ntqdir, ntqvol, ntsetinfo, exalloc, valid, bc_lines, _call, press, release, core_save, main_loop_core_save, nxt, snap_at, count, crash_case, rdtsc_hook, invalid, entry, count, cost
-- `tests/emu_prof.py` (190 lines): !/usr/bin/env python3
-  check, rd, wr, alloc, service, gate, _cnt, tick, hist, nz, chist
+- `tests/emu_prof.py` (191 lines): !/usr/bin/env python3
+  check, rd, wr, alloc, service, gate, _cnt, tick, hist, nz
 - `tests/emu_rangekey.py` (354 lines): !/usr/bin/env python3
   build_env, check, Cull, flat, cost, release_cost, surf_tris, lists_for, misses, sid_counts, sid_suite, occ_st_now
 - `tests/emu_res.py` (792 lines): !/usr/bin/env python3

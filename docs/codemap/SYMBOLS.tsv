@@ -583,10 +583,10 @@ hyb_collect	func	src/dev/occ_hyb.c	540	the deadline (45_occ_glue.asm occ_depth, 
 hyb_verify	func	src/dev/occ_hyb.c	567	VERIFY (hyb_on 1), after the CPU raster + scenery + hi-Z of the same window: per texel GPU q vs CPU q (tolerance 1 + q / 64)
 hyb_late_poll	func	src/dev/occ_hyb.c	594	occ_cull_ranges (after BSP1): a late frame's fence landed by now? (sizes V3's progressive collection)
 hyb_frame	func	src/dev/occ_hyb.c	603	occ_publish (end of frame, before occ_last = occ_st): estimates, lateness window, the per-frame code
-prof_check	func	src/dev/prof.c	95	-
-prof_hzero	func	src/dev/prof.c	103	-
-prof_hcfg	func	src/dev/prof.c	110	-
-prof_service	func	src/dev/prof.c	128	-
+prof_check	func	src/dev/prof.c	104	-
+prof_hzero	func	src/dev/prof.c	112	-
+prof_hcfg	func	src/dev/prof.c	121	-
+prof_service	func	src/dev/prof.c	141	-
 psub_call	func	src/dev/psub.c	55	call-site stubs (naked: basic asm only; callers' registers and stack as the stock call)
 psub_phys	func	src/dev/psub.c	64	-
 psub_cnt1	func	src/dev/psub.c	75	-
@@ -2134,7 +2134,6 @@ _cnt	py	tests/emu_prof.py	61	-
 tick	py	tests/emu_prof.py	63	-
 hist	py	tests/emu_prof.py	70	-
 nz	py	tests/emu_prof.py	72	-
-chist	py	tests/emu_prof.py	137	-
 build_env	py	tests/emu_rangekey.py	18	-
 check	py	tests/emu_rangekey.py	26	-
 Cull	py	tests/emu_rangekey.py	36	-
