@@ -656,6 +656,7 @@ gov_frame	lr_judge
 gov_frame	lr_own
 gov_frame	lr_start
 gov_frame	pt_frame
+gov_frame	rc_page_arm
 gov_frame	rc_test_frame
 gov_frame	seam_hyb_path
 gov_frame	telem_frame
@@ -1664,12 +1665,13 @@ raster	span4t
 raster	zspan
 raster_clip	proj
 raster_clip	raster
-rc_arm	fx_crc
 rc_arm	rc_export
 rc_arm	rc_patch
-rc_arm	rc_write
 rc_h	fx_hex
 rc_h	rc_s
+rc_page_arm	fx_crc
+rc_page_arm	rc_export
+rc_page_arm	rc_write
 rc_reset	rc_inb
 rc_reset	rc_inw
 rc_reset	rc_outb

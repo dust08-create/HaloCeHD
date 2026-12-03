@@ -56,8 +56,8 @@
   crash_init, kexport, bc_add, crash_filter, dump_dwords, addr_ok, crlf, put_kv, put_mod_state, put_breadcrumbs, debug_log_write, write_buf_file
 - `src/asm/80_data.asm` (322 lines): PART 6  DATA
   install_geometry_wrapper, geom_conditional, install_render_skip_hook, render_skip_gate, fr_asm_guards_end
-- `src/crash_rel.c` (175 lines): crash_rel.c - release (no TELEM, no PLAYTEST): a kernel stop ends in a cold reboot, never in a halt (#290, D-arch-78, parent #166).
-  rc_outb, rc_inb, rc_inw, rc_reset, rc_patch, rc_export, rc_save, rc_stop_ex, rc_stop_bc, rc_path, rc_s, rc_h, rc_write, rc_arm, rc_test_frame
+- `src/crash_rel.c` (169 lines): crash_rel.c - release (no TELEM, no PLAYTEST): a kernel stop ends in a cold reboot, never in a halt (#290, D-arch-78, parent #166).
+  rc_outb, rc_inb, rc_inw, rc_reset, rc_patch, rc_export, rc_save, rc_stop_ex, rc_stop_bc, rc_path, rc_s, rc_h, rc_write, rc_arm, rc_page_arm, rc_test_frame
 - `src/dev/62_telem.asm` (1270 lines): ---------------------------------------------------------------------------
   telem_boot, telem_pmc_init, slow_rpt, telem_burn_pt, telem_frame_start, telem_burn, hg_coreload_hook, telem_kexec, tl_xin, tl_xgdc, tl_xopen, tl_xclose, tl_xset, telem_file_tick, tl_ipout, tl_udpin, tl_dc_dip, tl_dc_dv, nm_wrap, nm_rwrap, rt74_frame, rt74_site, rt74_rt, rt74_tex, gown_dpc_stub, rt74_srt, kbc_entry_ex, kbc_entry, kbc_reset, fr_timer_dpc, t163_ccu, t163_vis, t163_rw
 - `src/dev/63_tick_study.asm` (109 lines): Included by study (TICKSTUDY) builds.
@@ -122,7 +122,7 @@
   fx_note, fx_len, fx_hex, fx_crc, fx_ieq, fx_dmap, fx_ldp, fx_open, fx_close, fx_setinfo, fx_unlink, fx_io, fx_aread, fx_rd, fx_flush, fx_rename, fx_rm, fx_avail, fx_qdir, fx_each, fz_dirp, fz_find, fz_drop, fz_loading, fz_busy, fz_sfx, fz_scan_cb, fz_del_list, fz_clear_dir, fz_root_cb, fz_init, fz_evict_one, fz_ropen, fz_rbad, fz_wipe, fz_note, fz_mkdirs, fz_admit, fz_mok, fz_mbegin ...
 - `src/game_helpers.h` (8 lines): Retail NTSC 1.0 helpers; mirror the equates in asm/00_header.asm, like the D3D calls.
 
-- `src/gov.c` (1535 lines): gov.c - UNIFIED GOVERNOR / SCHEDULER (#included by occ.c; design notes: docs/modules/governor.md).
+- `src/gov.c` (1538 lines): gov.c - UNIFIED GOVERNOR / SCHEDULER (#included by occ.c; design notes: docs/modules/governor.md).
   gb_step, gov_gpu_busy, gov_gpu_evidence, gcs_apply, cl_est_ft, cl_est, lr_own, lr_start, lr_put, lr_judge, lr_pv, gov_sig, gov_room, lr_eff, gov_wins, gov_phase_us, gl_radf, gov_gpu_est, gl_pred, gov_can_rest, gov_omni_us, gov_aqf, gov_can_shed, gov_sb_can, gov_gpu_lever_left, gr_on, gr_p, gr_hy, gr_scene, gr_predict, gr_predict_s, gr_lvnow, gr_hpush, gr_med, gr_set, gr_judge, gu_frame, gr_cut_n, gr_cut_to, gr_down ...
 - `src/gpu_arena.c` (592 lines): gpu_arena.c - the OFFSCREEN ARENA, stage S2 (design docs/modules/memory.md; owner
   ar_page, ar_hb, ar_place, ar_pitch, ar_hdr, ar_stock_ok, ar_globals, ar_take, ar_give, ar_switch, arena_switch, mm_th, mm_q_live, mm_mode, mm_isz, mm_hdr, mm_build, mm_vp, mm_tex, mm_draw, mm_check, mm_check_bind, mm_frame, mm_window, mm_sort, mm_mark, mm_pack, mm_span, mm_batch_ok, mm_batch_get, mm_put, ar_close, ar_verify, arena_bind
@@ -290,7 +290,7 @@
   check, rd, wr, alloc, service, gate, _cnt, tick, hist, nz
 - `tests/emu_rangekey.py` (354 lines): !/usr/bin/env python3
   build_env, check, Cull, flat, cost, release_cost, surf_tris, lists_for, misses, sid_counts, sid_suite, occ_st_now
-- `tests/emu_relcrash.py` (169 lines): !/usr/bin/env python3
+- `tests/emu_relcrash.py` (174 lines): !/usr/bin/env python3
   check, exports, place, Bus, run, boot, stop, pagebytes, crash_names, txt, fatx_legal, seeded, untouched
 - `tests/emu_res.py` (792 lines): !/usr/bin/env python3
   load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, present_tail, kalloc2, ifb, frames, model, model60

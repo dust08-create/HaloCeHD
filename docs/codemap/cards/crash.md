@@ -3,27 +3,27 @@
 Preserve useful fault context (`crash_filter`). Detect failed development boots and stalled frame progress (`hg_boot`, `hg_isr`, `hg_sec`); Capture a focused camera-cluster failure record (`t163_*`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="4141 bytes">4.04 KB</span> (includes alignment).
+Release cave: <span title="4203 bytes">4.1 KB</span> (includes alignment).
 
 ## Routines
 
 - `bc_add` — bc_add: records a small event with two values in the recent-execution history so a later crash report can show what happened first (src/asm/70_crash.asm:99)
 - `crlf` — crlf: adds a line break while building a crash or diagnostic report (src/asm/70_crash.asm:338)
-- `rc_arm` — rc_arm: once per boot, makes KeBugCheckEx and KeBugCheck reset the console (src/crash_rel.c:138)
+- `rc_page_arm` — rc_page_arm: once at frame 600, reserves the crash record page through the allocator and writes the previous boot&#x27;s record to D:\crashes (src/crash_rel.c:139)
 - `put_mod_state` — put_mod_state: adds current mod settings and drawing-state values to a crash or diagnostic report (src/asm/70_crash.asm:351)
 - `crash_filter` — crash_filter: builds a report of the exception, registers, readable memory and recent events when the game crashes (src/asm/70_crash.asm:119)
+- `rc_arm` — rc_arm: once per boot, makes KeBugCheckEx and KeBugCheck reset the console (src/crash_rel.c:128)
 - `crash_init` — crash_init: prepares the crash buffer and installs the exception handler during startup so later faults can leave a report (src/asm/70_crash.asm:61)
 - `put_breadcrumbs` — put_breadcrumbs: adds recent recorded events in oldest-first order to a crash or diagnostic report (src/asm/70_crash.asm:407)
 - `kexport` — kexport: finds a console-kernel service by its export number when the crash helpers need a system operation (src/asm/70_crash.asm:77)
-- `rc_save` — rc_save: copies a kernel stop&#x27;s code, parameters, caller and stack words into the reserved record page, magic and CRC last (src/crash_rel.c:73)
+- `rc_save` — rc_save: copies a kernel stop&#x27;s code, parameters, caller and stack words into the reserved record page, magic and CRC last (src/crash_rel.c:69)
 - `rc_reset` — rc_reset: the release kernel-stop handler (src/crash_rel.c:31)
 - `rc_export` — rc_export: the address of a kernel export by ordinal, or 0 (src/crash_rel.c:52)
 - `debug_log_write` — debug_log_write: builds and saves a requested diagnostic report containing mod state and recent events (src/asm/70_crash.asm:451)
-- `rc_path` — rc_path: builds a path in the crash folder (src/crash_rel.c:95)
+- `rc_path` — rc_path: builds a path in the crash folder (src/crash_rel.c:85)
 - `addr_ok` — addr_ok: checks that a requested memory word is readable before a crash report follows that location (src/asm/70_crash.asm:306)
 - `rc_patch` — rc_patch: overwrites the first six bytes of one kernel function with push rc_reset (src/crash_rel.c:44)
-- `write_buf_file` — write_buf_file: saves a prepared crash or diagnostic report through the checked rotating-log writer, avoiding file access if an operation was already active (src/asm/70_crash.asm:470)
-- 37 more supporting routines; request `--card crash --routine NAME` for a contract.
+- 38 more supporting routines; request `--card crash --routine NAME` for a contract.
 
 ## Hooks
 
@@ -34,13 +34,12 @@ Release cave: <span title="4141 bytes">4.04 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: build (5), culler (2), dev (17), filesystem (22), playtest (2).
-Called by: build (1), dev (14), filesystem (2), governor (1), gpu (3), memory (3), playtest (13).
+Called by: build (1), dev (14), filesystem (2), governor (2), gpu (3), memory (3), playtest (13).
 
 ## Buffers and lifetime
 
 - `t163_cap`: <span title="1536 bytes">1.5 KB</span>; static in the cave
 - `t163_wring`: <span title="512 bytes">512 B</span>; static in the cave
-- `rc_all`: <span title="192 bytes">192 B</span>; static in the cave
 - `t163_cn`: <span title="192 bytes">192 B</span>; static in the cave
 - `t163_lring`: <span title="192 bytes">192 B</span>; static in the cave
 - `t163_wlast`: <span title="128 bytes">128 B</span>; static in the cave
@@ -51,6 +50,7 @@ Called by: build (1), dev (14), filesystem (2), governor (1), gpu (3), memory (3
 - `s_bcdm`: <span title="42 bytes">42 B</span>; static in the cave
 - `bg_me`: <span title="40 bytes">40 B</span>; static in the cave
 - `rc_p`: <span title="40 bytes">40 B</span>; static in the cave
+- `s_cr_bc`: <span title="40 bytes">40 B</span>; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)

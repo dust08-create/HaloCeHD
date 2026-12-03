@@ -3,7 +3,7 @@
 Measure the work limiting frame rate (`gov_frame`). Choose quality or CPU-work changes that can improve the frame (`gov_frame`); Keep or undo changes according to measured benefit (`lr_*`, `gcs_*`).
 
 State: default-on in release · g_gov_en=1. verification not recorded.
-Release cave: <span title="31540 bytes">30.8 KB</span> (includes alignment).
+Release cave: <span title="31566 bytes">30.8 KB</span> (includes alignment).
 
 ## Routines
 
@@ -36,7 +36,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (1), crash (1), culler (6), dev (7), frame (11), geaa (1), gpu (5), playtest (1).
+Calls: build (1), crash (2), culler (6), dev (7), frame (11), geaa (1), gpu (5), playtest (1).
 Called by: dev (6), gpu (4).
 
 ## Buffers and lifetime
@@ -79,7 +79,7 @@ More: [Module controls and context](../../../docs/modules/governor.md).
 
 ## Mechanical flags
 
-- gov_frame: 323 lines, 137 branches (threshold 120 lines / 20 branches)
+- gov_frame: 326 lines, 139 branches (threshold 120 lines / 20 branches)
 - gov_step: 195 lines, 26 branches (threshold 120 lines / 20 branches)
 - stats_load_line: 122 lines, 15 branches (threshold 120 lines / 20 branches)
 - lr_can: 43 lines, 21 branches (threshold 120 lines / 20 branches)

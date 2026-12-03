@@ -1024,12 +1024,12 @@ flowchart LR
 ## src/crash_rel.c
 crash_rel.c - release (no TELEM, no PLAYTEST): a kernel stop ends in a cold reboot, never in a halt (#290, D-arch-78, parent #166).
 
-- Exports / asm entry labels (source candidates): `rc_arm`, `rc_test_frame`
+- Exports / asm entry labels (source candidates): `rc_arm`, `rc_page_arm`, `rc_test_frame`
 - Exported data (source candidates): none observed
 - Calls modules: `src/fsx.c`
 - Called by modules: `src/fsx.c`, `src/gov.c`
-- Reads (candidate): `h`, `i`, `k`, `n`, `rc_all`, `rc_nest`, `rc_p`, `rc_pg`, `rc_phys`, `rc_slot`, `seq`, `v`
-- Writes (candidate, includes pointer arguments): `h`, `i`, `k`, `n`, `rc_all`, `rc_nest`, `rc_p`, `rc_pg`, `rc_slot`, `seq`, `v`
+- Reads (candidate): `h`, `i`, `k`, `n`, `rc_nest`, `rc_p`, `rc_pg`, `rc_phys`, `rc_slot`, `seq`, `v`
+- Writes (candidate, includes pointer arguments): `h`, `i`, `k`, `n`, `rc_nest`, `rc_p`, `rc_pg`, `rc_phys`, `rc_slot`, `seq`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed

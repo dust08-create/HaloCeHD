@@ -321,15 +321,16 @@ rc_inw	func	src/crash_rel.c	28	-
 rc_reset	func	src/crash_rel.c	31	the patched exports' target: never back to the kernel. SMC reset by polled SMBus (address 0x20, register 2, value 1), bounded waits
 rc_patch	func	src/crash_rel.c	44	-
 rc_export	func	src/crash_rel.c	52	-
-rc_save	func	src/crash_rel.c	73	-
-rc_stop_ex	func	src/crash_rel.c	90	the patched exports land here with the retail layout: return address, code, p1..p4
-rc_stop_bc	func	src/crash_rel.c	91	-
-rc_path	func	src/crash_rel.c	95	-
-rc_s	func	src/crash_rel.c	102	-
-rc_h	func	src/crash_rel.c	103	-
-rc_write	func	src/crash_rel.c	107	the record in the page is valid: format it into the page's upper 3 KB and write it (see the header); every step may fail
-rc_arm	func	src/crash_rel.c	138	-
-rc_test_frame	func	src/crash_rel.c	164	-
+rc_save	func	src/crash_rel.c	69	-
+rc_stop_ex	func	src/crash_rel.c	80	the patched exports land here with the retail layout: return address, code, p1..p4
+rc_stop_bc	func	src/crash_rel.c	81	-
+rc_path	func	src/crash_rel.c	85	-
+rc_s	func	src/crash_rel.c	92	-
+rc_h	func	src/crash_rel.c	93	-
+rc_write	func	src/crash_rel.c	97	the record in the page is valid: format it into the page's upper 3 KB and write it (see the header); every step may fail
+rc_arm	func	src/crash_rel.c	128	-
+rc_page_arm	func	src/crash_rel.c	139	the previous boot's bytes intact, so a valid record in it is that boot's stop: write it to D:\crashes, then clear it. A stop before frame 600 leaves no record.
+rc_test_frame	func	src/crash_rel.c	158	-
 telem_boot	label	src/dev/62_telem.asm	19	-
 telem_pmc_init	label	src/dev/62_telem.asm	85	BUS_REQ_OUTSTANDING (0x60, weighted cycles: logged for model fitting). Programmed by telem_pmc_init.
 slow_rpt	label	src/dev/62_telem.asm	103	dev CPU is never burnt; the next point outside handles the span) - game thread only.
@@ -881,10 +882,10 @@ gf_plan	func	src/gov.c	1060	-
 gf_judge	func	src/gov.c	1090	-
 gf_frame	func	src/gov.c	1118	every frame (gov_frame, after the window sums): 1 = the window governor waits (a plan is being judged)
 gov_frame	func	src/gov.c	1145	-
-gw16	func	src/gov.c	1477	-
-gwhy_push	func	src/gov.c	1478	-
-gov_frame	func	src/gov.c	1490	-
-gov_reset	func	src/gov.c	1505	governor back to the boot state (tests; map changes could use it too)
+gw16	func	src/gov.c	1480	-
+gwhy_push	func	src/gov.c	1481	-
+gov_frame	func	src/gov.c	1493	-
+gov_reset	func	src/gov.c	1508	governor back to the boot state (tests; map changes could use it too)
 ar_page	func	src/gpu_arena.c	78	-
 ar_hb	func	src/gpu_arena.c	79	-
 ar_place	func	src/gpu_arena.c	81	-
@@ -2168,13 +2169,13 @@ place	py	tests/emu_relcrash.py	30	-
 Bus	py	tests/emu_relcrash.py	52	-
 run	py	tests/emu_relcrash.py	64	-
 boot	py	tests/emu_relcrash.py	95	-
-stop	py	tests/emu_relcrash.py	110	-
-pagebytes	py	tests/emu_relcrash.py	112	-
-crash_names	py	tests/emu_relcrash.py	113	-
-txt	py	tests/emu_relcrash.py	114	-
-fatx_legal	py	tests/emu_relcrash.py	115	-
-seeded	py	tests/emu_relcrash.py	150	-
-untouched	py	tests/emu_relcrash.py	152	-
+stop	py	tests/emu_relcrash.py	114	-
+pagebytes	py	tests/emu_relcrash.py	116	-
+crash_names	py	tests/emu_relcrash.py	117	-
+txt	py	tests/emu_relcrash.py	118	-
+fatx_legal	py	tests/emu_relcrash.py	119	-
+seeded	py	tests/emu_relcrash.py	155	-
+untouched	py	tests/emu_relcrash.py	157	-
 load_syms	py	tests/emu_res.py	17	-
 Emu	py	tests/emu_res.py	31	-
 sites	py	tests/emu_res.py	116	-
