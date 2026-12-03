@@ -4403,3 +4403,22 @@ function:tests/emu_hl315.py:span	function	Address range of a function from the s
 function:tests/emu_hl315.py:tick	function	Runs telem_net_tick once (one Present).	tick: helper of emu_hl315.py.
 function:tests/emu_hl315.py:wr	function	Writes a build symbol as a 32-bit word.	wr: helper of emu_hl315.py.
 function:src/dev/hl315.c:hl_flush	function	Books the time since the last switch to the open region without closing it (the row close inside the Present hook).	hl_flush: charges the delta to the region on top (hl_c / hl_p0 / hl_p1 / hl_acc), re-reads the baseline; used by hl_frame and the first-frame drop.
+function:src/crash_rel.c:rc_save	function	rc_save: copies a kernel stop's code, parameters, caller and stack words into the reserved record page, magic and CRC last.	rc_save: called by rc_stop_ex / rc_stop_bc with interrupts off; does nothing without a page or on a nested stop; the only write is the page (160 payload bytes plus a 16 byte header).
+function:src/crash_rel.c:rc_stop_ex	function	rc_stop_ex: the KeBugCheckEx replacement; records the stop and resets the console.	rc_stop_ex: target of the patched export 96 (retail layout: return address, code, p1..p4); calls rc_save, then rc_reset; never returns.
+function:src/crash_rel.c:rc_stop_bc	function	rc_stop_bc: the KeBugCheck replacement; records the stop and resets the console.	rc_stop_bc: target of the patched export 95 (return address, code); calls rc_save, then rc_reset; never returns.
+function:src/crash_rel.c:rc_path	function	rc_path: builds a path in the crash folder.	rc_path: copies the crashes folder literal plus a leaf into rc_p and returns its length; used by rc_write only.
+function:src/crash_rel.c:rc_s	function	rc_s: appends a string to the report text.	rc_s: returns the new end; used by rc_write.
+function:src/crash_rel.c:rc_h	function	rc_h: appends a label and an 8-digit hex value to the report text.	rc_h: returns the new end; used by rc_write (fx_hex does the digits).
+function:src/crash_rel.c:rc_write	function	rc_write: writes a valid crash record as one of two report files, replacing the older, and gives up cleanly on any failure.	rc_write: called by rc_arm at boot; creates the crashes folder, checks the 64 MiB floor, reads the slot sequences, formats the text in the page, writes a temp file, deletes the older slot, renames; every failure returns with no partial file.
+function:tests/emu_relcrash.py:boot	function	boot: one emulated release boot with fake kernel exports and the page, then rc_arm.	boot: builds a Boot, installs exports 95 / 96 / 166 / 181, an optional page image and fault setup, and calls rc_arm.
+function:tests/emu_relcrash.py:stop	function	stop: runs a patched stop export in an emulated boot.	stop: returns the boot and flags; the page then holds the record.
+function:tests/emu_relcrash.py:pagebytes	function	pagebytes: the 4 KB record page of an emulated boot.	pagebytes: used to carry the record to the next boot.
+function:tests/emu_relcrash.py:crash_names	function	crash_names: the file names in the crashes folder, or None when it does not exist.	crash_names: used by every record test.
+function:tests/emu_relcrash.py:txt	function	txt: the text of a report file.	txt: reads it from the simulated volume.
+function:tests/emu_relcrash.py:fatx_legal	function	fatx_legal: true when every name is a legal FATX name.	fatx_legal: 1 to 42 characters of letters, digits, underscore, dot, hyphen.
+function:tests/emu_relcrash.py:seeded	function	seeded: a volume that already holds two reports.	seeded: used by the failure tests.
+function:tests/emu_relcrash.py:untouched	function	untouched: true when both old reports are still there and unchanged.	untouched: used by the failure tests.
+buffer:src/crash_rel.c:rc_phys:array	buffer	rc_phys: the candidate physical pages for the record (telem's list).	rc_phys: tried in order by rc_arm; the first the kernel grants is the page.
+buffer:src/crash_rel.c:rc_p:array	buffer	rc_p: the path being used in the crash folder.	rc_p: filled by rc_path, 40 bytes.
+buffer:src/crash_rel.c:rc_slot:array	buffer	rc_slot: the two report file leaf names.	rc_slot: slot 0001 and 0002, 14 characters each.
+buffer:src/crash_rel.c:rc_all:array	buffer	rc_all: test builds only; the record is built here before it is copied to every mapped candidate page.	rc_all: 192 bytes, only with RCTEST_ALL (the page peek of #321); rc_save fills it and sets a bit per page written.
