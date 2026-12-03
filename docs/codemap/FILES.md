@@ -56,7 +56,7 @@
   crash_init, kexport, bc_add, crash_filter, dump_dwords, addr_ok, crlf, put_kv, put_mod_state, put_breadcrumbs, debug_log_write, write_buf_file
 - `src/asm/80_data.asm` (322 lines): PART 6  DATA
   install_geometry_wrapper, geom_conditional, install_render_skip_hook, render_skip_gate, fr_asm_guards_end
-- `src/crash_rel.c` (161 lines): crash_rel.c - release (no TELEM, no PLAYTEST): a kernel stop ends in a cold reboot, never in a halt (#290, D-arch-78, parent #166).
+- `src/crash_rel.c` (159 lines): crash_rel.c - release (no TELEM, no PLAYTEST): a kernel stop ends in a cold reboot, never in a halt (#290, D-arch-78, parent #166).
   rc_outb, rc_inb, rc_inw, rc_reset, rc_patch, rc_export, rc_save, rc_stop_ex, rc_stop_bc, rc_path, rc_s, rc_h, rc_write, rc_arm, rc_test_frame
 - `src/dev/62_telem.asm` (1270 lines): ---------------------------------------------------------------------------
   telem_boot, telem_pmc_init, slow_rpt, telem_burn_pt, telem_frame_start, telem_burn, hg_coreload_hook, telem_kexec, tl_xin, tl_xgdc, tl_xopen, tl_xclose, tl_xset, telem_file_tick, tl_ipout, tl_udpin, tl_dc_dip, tl_dc_dv, nm_wrap, nm_rwrap, rt74_frame, rt74_site, rt74_rt, rt74_tex, gown_dpc_stub, rt74_srt, kbc_entry_ex, kbc_entry, kbc_reset, fr_timer_dpc, t163_ccu, t163_vis, t163_rw

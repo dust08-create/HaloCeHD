@@ -1029,7 +1029,7 @@ crash_rel.c - release (no TELEM, no PLAYTEST): a kernel stop ends in a cold rebo
 - Calls modules: `src/fsx.c`
 - Called by modules: `src/fsx.c`, `src/gov.c`
 - Reads (candidate): `h`, `i`, `k`, `n`, `rc_nest`, `rc_p`, `rc_pg`, `rc_phys`, `rc_slot`, `seq`, `v`
-- Writes (candidate, includes pointer arguments): `h`, `i`, `k`, `n`, `rc_nest`, `rc_p`, `rc_pg`, `rc_phys`, `rc_slot`, `seq`, `v`
+- Writes (candidate, includes pointer arguments): `h`, `i`, `k`, `n`, `rc_nest`, `rc_p`, `rc_pg`, `rc_slot`, `seq`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed

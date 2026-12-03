@@ -3,25 +3,25 @@
 Preserve useful fault context (`crash_filter`). Detect failed development boots and stalled frame progress (`hg_boot`, `hg_isr`, `hg_sec`); Capture a focused camera-cluster failure record (`t163_*`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="4204 bytes">4.11 KB</span> (includes alignment).
+Release cave: <span title="4141 bytes">4.04 KB</span> (includes alignment).
 
 ## Routines
 
 - `bc_add` — bc_add: records a small event with two values in the recent-execution history so a later crash report can show what happened first (src/asm/70_crash.asm:99)
 - `crlf` — crlf: adds a line break while building a crash or diagnostic report (src/asm/70_crash.asm:338)
-- `rc_arm` — rc_arm: once per boot, makes KeBugCheckEx and KeBugCheck reset the console (src/crash_rel.c:127)
+- `rc_arm` — rc_arm: once per boot, makes KeBugCheckEx and KeBugCheck reset the console (src/crash_rel.c:128)
 - `put_mod_state` — put_mod_state: adds current mod settings and drawing-state values to a crash or diagnostic report (src/asm/70_crash.asm:351)
 - `crash_filter` — crash_filter: builds a report of the exception, registers, readable memory and recent events when the game crashes (src/asm/70_crash.asm:119)
 - `crash_init` — crash_init: prepares the crash buffer and installs the exception handler during startup so later faults can leave a report (src/asm/70_crash.asm:61)
 - `put_breadcrumbs` — put_breadcrumbs: adds recent recorded events in oldest-first order to a crash or diagnostic report (src/asm/70_crash.asm:407)
 - `kexport` — kexport: finds a console-kernel service by its export number when the crash helpers need a system operation (src/asm/70_crash.asm:77)
-- `rc_save` — rc_save: copies a kernel stop&#x27;s code, parameters, caller and stack words into the reserved record page, magic and CRC last (src/crash_rel.c:68)
-- `rc_reset` — rc_reset: the release kernel-stop handler (src/crash_rel.c:30)
-- `rc_export` — rc_export: the address of a kernel export by ordinal, or 0 (src/crash_rel.c:51)
+- `rc_save` — rc_save: copies a kernel stop&#x27;s code, parameters, caller and stack words into the reserved record page, magic and CRC last (src/crash_rel.c:69)
+- `rc_reset` — rc_reset: the release kernel-stop handler (src/crash_rel.c:31)
+- `rc_export` — rc_export: the address of a kernel export by ordinal, or 0 (src/crash_rel.c:52)
 - `debug_log_write` — debug_log_write: builds and saves a requested diagnostic report containing mod state and recent events (src/asm/70_crash.asm:451)
-- `rc_path` — rc_path: builds a path in the crash folder (src/crash_rel.c:84)
+- `rc_path` — rc_path: builds a path in the crash folder (src/crash_rel.c:85)
 - `addr_ok` — addr_ok: checks that a requested memory word is readable before a crash report follows that location (src/asm/70_crash.asm:306)
-- `rc_patch` — rc_patch: overwrites the first six bytes of one kernel function with push rc_reset (src/crash_rel.c:43)
+- `rc_patch` — rc_patch: overwrites the first six bytes of one kernel function with push rc_reset (src/crash_rel.c:44)
 - `write_buf_file` — write_buf_file: saves a prepared crash or diagnostic report through the checked rotating-log writer, avoiding file access if an operation was already active (src/asm/70_crash.asm:470)
 - 37 more supporting routines; request `--card crash --routine NAME` for a contract.
 

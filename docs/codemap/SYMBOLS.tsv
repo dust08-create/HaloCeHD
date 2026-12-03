@@ -315,21 +315,21 @@ geom_conditional	label	src/asm/80_data.asm	162	Wrapper
 install_render_skip_hook	label	src/asm/80_data.asm	229	(the scope text overlay) in split screen.
 render_skip_gate	label	src/asm/80_data.asm	257	-
 fr_asm_guards_end	label	src/asm/80_data.asm	306	-
-rc_outb	func	src/crash_rel.c	25	-
-rc_inb	func	src/crash_rel.c	26	-
-rc_inw	func	src/crash_rel.c	27	-
-rc_reset	func	src/crash_rel.c	30	the patched exports' target: never back to the kernel. SMC reset by polled SMBus (address 0x20, register 2, value 1), bounded waits
-rc_patch	func	src/crash_rel.c	43	-
-rc_export	func	src/crash_rel.c	51	-
-rc_save	func	src/crash_rel.c	68	-
-rc_stop_ex	func	src/crash_rel.c	79	the patched exports land here with the retail layout: return address, code, p1..p4
-rc_stop_bc	func	src/crash_rel.c	80	-
-rc_path	func	src/crash_rel.c	84	-
-rc_s	func	src/crash_rel.c	91	-
-rc_h	func	src/crash_rel.c	92	-
-rc_write	func	src/crash_rel.c	96	the record in the page is valid: format it into the page's upper 3 KB and write it (see the header); every step may fail
-rc_arm	func	src/crash_rel.c	127	-
-rc_test_frame	func	src/crash_rel.c	150	-
+rc_outb	func	src/crash_rel.c	26	-
+rc_inb	func	src/crash_rel.c	27	-
+rc_inw	func	src/crash_rel.c	28	-
+rc_reset	func	src/crash_rel.c	31	the patched exports' target: never back to the kernel. SMC reset by polled SMBus (address 0x20, register 2, value 1), bounded waits
+rc_patch	func	src/crash_rel.c	44	-
+rc_export	func	src/crash_rel.c	52	-
+rc_save	func	src/crash_rel.c	69	-
+rc_stop_ex	func	src/crash_rel.c	80	the patched exports land here with the retail layout: return address, code, p1..p4
+rc_stop_bc	func	src/crash_rel.c	81	-
+rc_path	func	src/crash_rel.c	85	-
+rc_s	func	src/crash_rel.c	92	-
+rc_h	func	src/crash_rel.c	93	-
+rc_write	func	src/crash_rel.c	97	the record in the page is valid: format it into the page's upper 3 KB and write it (see the header); every step may fail
+rc_arm	func	src/crash_rel.c	128	-
+rc_test_frame	func	src/crash_rel.c	148	-
 telem_boot	label	src/dev/62_telem.asm	19	-
 telem_pmc_init	label	src/dev/62_telem.asm	85	BUS_REQ_OUTSTANDING (0x60, weighted cycles: logged for model fitting). Programmed by telem_pmc_init.
 slow_rpt	label	src/dev/62_telem.asm	103	dev CPU is never burnt; the next point outside handles the span) - game thread only.
