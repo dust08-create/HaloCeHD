@@ -10,6 +10,37 @@ static inline u32 rdtsc32(void)
     return lo;
 }
 
+/* #315: HOT-LOOP PROFILE of the culler and the GEAA passes. HLPROF (the H720_HL=1 build of telem / study) only: every macro below is empty otherwise (0 bytes).
+ * HL_SCOPE(id) opens an EXCLUSIVE region (a stack: the time, and the two P6 counters, between two switches go to the region on top; a child pauses its parent),
+ * with the raw TSC and RDPMC 0 / 1 (native time, no slow-down point). The events on the counters rotate per frame (src/dev/hl315.c). Off (hl_on 0): one load and a branch.
+ * HL_DEV is the dev ledger itself: dev_begin opens it, dev_end closes it, so the ledger (cli, rdtsc, the telemetry counters inside DEV_SCOPE / DEV_WORK)
+ * is a region of its own and no culler / GEAA region contains it.
+ * HL_GATE(g) decides once per call of a hot function whether its nested HL_SCOPE_G(id, g) leaf scopes measure (every (hl_gmask[g] + 1)-th call: the leaf then
+ * costs ~1/8 of the scope overhead; the host scales the leaf by calls / sampled calls and takes the same time out of the parent). */
+#ifdef HLPROF
+enum { HL_CV0 = 0,                           /* + the culler's CV_* category (occ.c CV_NCAT = 22, 24 reserved): its CV_SCOPE */
+       HL_TRIPRE = 24, HL_TRIEX, HL_TRIEXR, HL_RAS,                                         /* culler leaves: tri_hidden0 (box + tile test), tri_exact setup, its row loop, raster () */
+       HL_G_DRAW, HL_G_RSEL, HL_G_FPASS, HL_G_LPACK, HL_G_RLINES, HL_G_COMPOSE, HL_G_TCLOOK, HL_G_HNODE, HL_G_KDRAW, HL_G_SDRAW,
+       HL_G_SPROJ, HL_G_SEXACT, HL_G_REC, HL_G_BUILD, HL_G_PF, HL_G_PSCHED, HL_G_BQ, HL_G_POST, HL_G_HFRAME, HL_DEV,
+       HL_CAL, HL_N };
+enum { HLG_TRI, HLG_RAS, HLG_PROJ, HLG_NODE, HLG_N };
+extern u32 hl_on, hl_gate[HLG_N];
+extern u32 hl_gmask[HLG_N], hl_gc[HLG_N], hl_gs[HLG_N];
+u32 hl_push(u32 id);
+void hl_pop(void);
+struct hl_sc { u32 on; };
+static inline __attribute__((always_inline)) void hl_leave(struct hl_sc *s) { if (s->on) hl_pop(); }
+#define HL_CAT_(a, b) a##b
+#define HL_CAT(a, b) HL_CAT_(a, b)
+#define HL_SCOPE(id) struct hl_sc HL_CAT(hl_s_, __LINE__) __attribute__((cleanup(hl_leave))) = { hl_on ? hl_push(id) : 0u }
+#define HL_SCOPE_G(id, g) struct hl_sc HL_CAT(hl_s_, __LINE__) __attribute__((cleanup(hl_leave))) = { hl_gate[g] ? hl_push(id) : 0u }
+#define HL_GATE(g) do { if (hl_on) { u32 k_ = hl_gc[g]++; hl_gate[g] = !(k_ & hl_gmask[g]); hl_gs[g] += hl_gate[g]; } } while (0)
+#else
+#define HL_SCOPE(id)
+#define HL_SCOPE_G(id, g)
+#define HL_GATE(g) do { } while (0)
+#endif
+
 /* Short IF-off regions are shared by the recorder and dev ledger on this
  * single-CPU console. No kernel call, send, FP operation or spin while locked. */
 #if defined(FLIGHTREC) || defined(TELEM) || defined(PLAYTEST)
@@ -25,19 +56,29 @@ static inline void fr_unlock(u32 f) { __asm__ volatile("pushl %0; popfl" :: "r"(
 u32 *dev_wait_all, *dev_pw_wait, *dev_wait_run, *dev_tsc_us;
 volatile u32 dev_total, dev_depth;   /* / 152: dev allocations; no region burn inside dev CPU */
 u32 dev_last, dev_overhead_us, dev_sum_us, dev_n, dev_max_us;
-struct dev_scope { u32 t, wait; };
+struct dev_scope { u32 t, wait; };   /* (8 B: asm stubs reserve it on their stack; #315 keeps its HL_DEV flag in t's bit 0) */
 #define DEV_GR __attribute__((target("general-regs-only"), noinline, optimize("Os")))
 DEV_GR void dev_begin(struct dev_scope *s)
 {
+#ifdef HLPROF
+    u32 h = hl_on ? hl_push(HL_DEV) : 0u;      /* #315: the ledger is a region of its own (dev_end pops it when bit 0 of t says it was opened) */
+    u32 f = fr_lock();
+    s->t = (rdtsc32() & ~1u) | h; s->wait = dev_wait_all ? *dev_wait_all : 0; dev_depth++;
+#else
     u32 f = fr_lock();
     s->t = rdtsc32(); s->wait = dev_wait_all ? *dev_wait_all : 0; dev_depth++;
+#endif
     fr_unlock(f);
 }
 DEV_GR void dev_end(struct dev_scope *s)
 {
     u32 f = fr_lock(), dt, w;
     if (dev_depth) dev_depth--;
+#ifdef HLPROF
+    dt = rdtsc32() - (s->t & ~1u);
+#else
     dt = rdtsc32() - s->t;
+#endif
     w = dev_wait_all ? *dev_wait_all - s->wait : 0;
     if (dt > w) {
         dt -= w; dev_total += dt;
@@ -46,6 +87,9 @@ DEV_GR void dev_end(struct dev_scope *s)
         if (dev_wait_run) *dev_wait_run += dt;
     }
     fr_unlock(f);
+#ifdef HLPROF
+    if (s->t & 1u) hl_pop();
+#endif
 }
 /* A section's wall clock without dev CPU (including nested memory accounting).
  * GPU waits and cpu_slow burns remain in the section that incurred them. */
@@ -162,6 +206,7 @@ static inline __attribute__((noinline)) void s291_memo(u32 blk, const float *r, 
 #define S291_T1(id, t0) do { (void)(t0); } while (0)
 #define S291_MEMO(blk, r, m0, m1) do { } while (0)
 #endif
+
 
 static inline __attribute__((always_inline)) float sse_sqrt(float x)
 {

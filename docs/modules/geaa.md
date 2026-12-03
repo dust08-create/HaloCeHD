@@ -85,3 +85,72 @@ Convex/concave edge classification and quantized-length LOD are implemented by `
 The current code still has table-miss and LOD coverage gaps; cache wait/eviction thresholds remain informational (`tools/measure/geaa_accept_thresholds.json`).
 First-person arms exceeding the hybrid node limit, hardware-tuned silhouette cutoffs, GPU pre-skin and a contrast mip-chain design are unresolved (`semh_build`, `seam_skin.c`, `seam_ctr.c`).
 Full cache-miss/near-crease replacement by wireframe and edge-flag capability remain unproven (`seam_src`).
+
+## #315 hot-loop profile (D-proc-108), geaa
+
+Source: #315, `tools/measure/hl315_job.py` on hardware (telem build t315, hw_profile stock slow disk, frame-rate target 60, slow-down model OFF so PMC0 / PMC1 carry the rotating event pairs; native clock, the stock-CPU estimate is x 1.91). One recording per scene, 1383 / 505 frames, the pair rotating every frame (~126 / ~46 frames per pair). Every row is an exclusive region (children paused the parent); a 1-in-8 gated leaf is scaled by calls / measured calls and its time taken out of its parent. Verdict thresholds: docs/modules/tooling.md (#315). File:line = the region's first scope site.
+
+**Read these numbers with three caveats (all measured, none fixed in this ticket):**
+1. The regions in this run still CONTAIN the telem dev ledger (`dev_begin` / `dev_end` / `fr_lock`, DEV_SCOPE / DEV_WORK sites inside the GEAA and culler code): the sampler puts 25 % (b30) and 10.6 % (battle1) of all samples in those four functions. So the ms below are telem-build times, higher than release; the counters (CPI, misses) include that ledger code. The follow-up build opens the ledger as its own region (HL_DEV, emulator-tested) but could not be run: see the boot-loop note in docs/modules/tooling.md.
+2. Timer overhead (corrected formula, measured scope pairs only; the first printout counted the 1-in-8 leaves 8x): one empty scope pair costs 529 / 556 cycles wall (253 visible inside the regions, the rest is bookkeeping that is in no region) at a 1400 cycles/us TSC. Measured pairs per frame: 4598 (b30) and 5167 (battle1). Wall overhead 1.74 / 2.06 ms per frame = 11.2 % / 16.5 % of the culler + GEAA time (3.9 % / 1.7 % of the frame); what the regions themselves contain of it is about 0.83 / 0.93 ms per frame (5 - 8 %).
+3. Sampling vs timers: culler + GEAA timers 344 ms/s vs samples 177 ms/s on b30 (x1.95) and 103 vs 60 on battle1 (x1.72): the 15 % rule is NOT met. The gap is the ledger and the scope bookkeeping that sit inside the regions, not an error in either clock.
+Event self test (console, per pair): DCU_LINES_IN counts 16440 lines for 16384 line reads (exact); L2_LINES_IN counts only 3153 - 3721 of the same 16384 (a sequential sweep fills about one L2 line in 4.4 per 32 B line read), so the L2 columns understate streams; FLOPS 1000, EMON_KNI 1000, MMX_INSTR_RET 2000 for 1000 rounds (exact); BR_INST_RETIRED 500 (the loop is unrolled 2x); MISALIGN_MEM_REF 0 for a load that crosses an 8 B boundary inside a line (the workload was changed to cross a 32 B line; not re-run).
+
+Verdicts in plain words:
+- GEAA is spread thin: no region over 1.1 ms (b30) / 1.3 ms (battle1). Recording a model part (sem_record, 1.1 / 0.8 ms) is the biggest on b30: L1 28 per 1k, 22 branch mispredicts per 1k (the most branchy region measured): a hash / table lookup per record, memory + branch.
+- The skinned path (sems_draw setup 0.8 / 1.3 ms, sems_exact 0.46 / 0.65 ms with 1241 / 1637 calls, sems_projx 0.40 / 0.64 ms with 1221 / 1960 calls) runs at CPI 1.4 - 2.3 with 3 - 5 L1 misses per 1k and 18 - 21 % FP + SSE: execution bound (latency chains of the projection and the exact test), not memory bound. The rigid select (sem_select 0.40 / 0.96 ms) is 52 - 62 % bus wait with L1 5 - 7 and L2 2.5 - 4 per 1k: the one GEAA region whose memory share is real.
+- The hybrid paths (semh_node 0.29 / 0.17 ms, semk_draw 0.40 / 0.24 ms) are small; the face pass sem_fpass is 0.03 - 0.07 ms in this run (the sem_fd loops of seam_hyb.c are build-time code, not per frame).
+- The line-list draw (se_lines + se_cdraw, 0.30 / 0.91 ms) has the worst CPI (2.6) and almost no SIMD or misses: it is the GPU push-buffer writing (uncached / write-combined stores).
+
+**b30_battle** (telem build, ledger included): 1383 frames over 62 s; geaa regions 4.67 ms/frame in this table (of 15.46 ms/frame culler + GEAA; the frame is 45 ms).
+
+| region | file:line | ms/frame | share | CPI | L1D miss /1k | L2 /1k | bus wait % | br miss /1k | FP+SSE % of instr | MMX % | verdict |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| HL_G_REC | src/seam_model.c:1618 | 1.079 | 23.1% | 2.41 | 27.9 | 3.29 | 19 | 22.1 | 6 | 0 | other |
+| HL_G_SDRAW | src/seam_skin.c:443 | 0.803 | 17.2% | 1.41 | 4.7 | 1.76 | 39 | 8.3 | 13 | 0 | other |
+| HL_G_SEXACT | src/seam_skin.c:332 | 0.457 | 9.8% | 1.84 | 3.3 | 0.75 | 18 | 5.3 | 18 | 0 | other |
+| HL_G_SPROJ | src/seam_skin.c:263 | 0.403 | 8.6% | 2.30 | 2.7 | 0.93 | 15 | 8.7 | 21 | 0 | other |
+| HL_G_RSEL | src/seam_model.c:2030 | 0.403 | 8.6% | 2.08 | 6.6 | 4.01 | 62 | 10.2 | 19 | 0 | other |
+| HL_G_KDRAW | src/seam_hyb.c:433 | 0.396 | 8.5% | 2.24 | 7.0 | 1.67 | 41 | 8.2 | 15 | 0 | other |
+| HL_G_RLINES | src/seam.c:1046 | 0.303 | 6.5% | 2.67 | 6.3 | 2.31 | 8 | 5.8 | 2 | 1 | other |
+| HL_G_DRAW | src/seam_model.c:2352 | 0.289 | 6.2% | 2.60 | 15.2 | 4.32 | 44 | 12.4 | 14 | 0 | other |
+| HL_G_HNODE | src/seam_hyb.c:302 | 0.286 | 6.1% | 2.24 | 4.5 | 0.88 | 18 | 6.6 | 6 | 0 | other |
+| HL_G_PF | src/seam_pf.c:158 | 0.065 | 1.4% | 3.68 | 19.6 | 14.77 | 158 | 6.8 | 9 | 0 | memory |
+| HL_G_PSCHED | src/seam_model.c:2319 | 0.064 | 1.4% | 2.75 | 14.8 | 5.50 | 202 | 22.5 | 24 | 0 | memory |
+| HL_G_COMPOSE | src/seam_model.c:2130 | 0.058 | 1.3% | 2.40 | 10.8 | 3.03 | 49 | 9.7 | 69 | 0 | math |
+| HL_G_FPASS | src/seam_model.c:447 | 0.030 | 0.6% | 1.46 | 9.0 | 16.70 | 268 | 2.9 | 49 | 0 | math |
+
+Rows shown cover 4.64 of 4.67 ms/frame (99 %) of the geaa regions.
+
+**battle1** (telem build, ledger included): 505 frames over 61 s; geaa regions 6.24 ms/frame in this table (of 12.45 ms/frame culler + GEAA; the frame is 121 ms).
+
+| region | file:line | ms/frame | share | CPI | L1D miss /1k | L2 /1k | bus wait % | br miss /1k | FP+SSE % of instr | MMX % | verdict |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| HL_G_SDRAW | src/seam_skin.c:443 | 1.306 | 20.9% | 1.39 | 5.4 | 2.06 | 50 | 8.8 | 15 | 0 | other |
+| HL_G_RSEL | src/seam_model.c:2030 | 0.961 | 15.4% | 1.73 | 4.9 | 2.52 | 52 | 11.0 | 19 | 0 | other |
+| HL_G_RLINES | src/seam.c:1046 | 0.909 | 14.6% | 2.61 | 3.7 | 1.70 | 3 | 4.5 | 2 | 0 | other |
+| HL_G_REC | src/seam_model.c:1618 | 0.757 | 12.1% | 2.54 | 27.4 | 3.95 | 28 | 23.2 | 8 | 0 | other |
+| HL_G_SEXACT | src/seam_skin.c:332 | 0.650 | 10.4% | 1.89 | 3.6 | 0.95 | 21 | 5.6 | 18 | 0 | other |
+| HL_G_SPROJ | src/seam_skin.c:263 | 0.638 | 10.2% | 2.32 | 3.3 | 0.82 | 20 | 8.2 | 20 | 0 | other |
+| HL_G_DRAW | src/seam_model.c:2352 | 0.269 | 4.3% | 3.11 | 20.9 | 5.52 | 50 | 16.7 | 11 | 0 | other |
+| HL_G_KDRAW | src/seam_hyb.c:433 | 0.242 | 3.9% | 2.31 | 7.7 | 1.94 | 53 | 7.5 | 15 | 0 | other |
+| HL_G_HNODE | src/seam_hyb.c:302 | 0.173 | 2.8% | 2.24 | 4.9 | 0.82 | 16 | 7.0 | 6 | 0 | other |
+| HL_G_PF | src/seam_pf.c:158 | 0.079 | 1.3% | 4.00 | 20.9 | 17.18 | 152 | 9.9 | 10 | 0 | memory |
+| HL_G_FPASS | src/seam_model.c:447 | 0.074 | 1.2% | 1.35 | 15.6 | 15.04 | 316 | 1.5 | 52 | 0 | math |
+| HL_G_LPACK | src/seam_model.c:1834 | 0.050 | 0.8% | 1.22 | 7.2 | 0.75 | 0 | 23.7 | 0 | 0 | branch |
+| HL_G_PSCHED | src/seam_model.c:2319 | 0.038 | 0.6% | 3.44 | 21.3 | 10.40 | 258 | 30.1 | 24 | 0 | memory |
+| HL_G_COMPOSE | src/seam_model.c:2130 | 0.034 | 0.5% | 2.76 | 18.4 | 4.01 | 37 | 16.4 | 70 | 0 | memory |
+| HL_G_BUILD | src/seam_hyb.c:168 | 0.031 | 0.5% | 2.19 | - | 3.88 | - | - | 9 | 0 | memory |
+
+Rows shown cover 6.21 of 6.24 ms/frame (100 %) of the geaa regions.
+
+Hot loops by samples (b30; share of ALL samples, the dev ledger and the timers excluded from this list): raster() occ_raster.c:114-145 0.68 %, vproj_miss occ_draw.c:28-43 0.70 %, occ_decal occ_scenery.c:410-435 0.51 %, sems_select seam_skin.c:396-437 0.51 %; the sampler's top lines are the dev ledger (helpers.h dev_end 10.5 %, dev_begin 8.8 %, fr_lock 3.6 %, fr_unlock 2.5 %) and the timers themselves (hl_rdpmc 2.3 %, hl_tsc 0.7 %, hl_push / hl_pop 1.1 %).
+
+Follow-up candidates (no fixes in #315; the owner's D-proc-108 lifts only when the owner reads this):
+1. Measure the telem ledger out: HL_DEV is built (src/helpers.h dev_begin / dev_end) and emulator-tested but not run on hardware; every number above includes the ledger. Cheapest: one run of the same job on a build that boots (see the boot-loop note in docs/modules/tooling.md), then re-check the 15 % rule.
+2. Culler raster(): per-triangle setup is 33 % FP; the 1.4 - 2.1 ms is 1 ms of setup, 1 ms of spans: skip triangles earlier (back-face / zero-area before the clip test), and count how many of the ~3500 triangles per frame are tiny.
+3. tri_hidden0 / vproj_miss: the vertex projection memo misses (vproj_miss shows in the sampler); a per-range projection cache would remove the 3 projections per triangle.
+4. tri_exact row loop (0.9 ms, CPI 1.7, scalar float): SSE1 packed edge evaluation (3 edges in one xmm, one movmskps per row) is the MMX / SSE candidate with the largest FP share to remove.
+5. sem_record (1.1 ms): branchy table lookup; a flat open-addressed key would cut the 22 mispredicts per 1k.
+6. Skinned exact + projection (1.1 - 1.3 ms combined): batch four vertices per SSE op (sems_projx is per vertex).
+7. CV_OUT / decal / occ_part / scenery record (~1.8 ms, memory bound by rule): prefetch the next record (P3 has no hardware prefetch) before the hash probe.

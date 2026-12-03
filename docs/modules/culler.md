@@ -50,3 +50,82 @@ Culler work may move between CPU and GPU, but arbitrary visibility suppression i
 
 CPU/GPU hybrid promotion criteria and proven GPU-readback lifetime: not documented as accepted production behavior.
 Per-scene conservative-cull hardware coverage remains a verification obligation (`tests/emu_res.py`, `tests/emu_hyb.py`).
+
+## #315 hot-loop profile (D-proc-108), culler
+
+Source: #315, `tools/measure/hl315_job.py` on hardware (telem build t315, hw_profile stock slow disk, frame-rate target 60, slow-down model OFF so PMC0 / PMC1 carry the rotating event pairs; native clock, the stock-CPU estimate is x 1.91). One recording per scene, 1383 / 505 frames, the pair rotating every frame (~126 / ~46 frames per pair). Every row is an exclusive region (children paused the parent); a 1-in-8 gated leaf is scaled by calls / measured calls and its time taken out of its parent. Verdict thresholds: docs/modules/tooling.md (#315). File:line = the region's first scope site.
+
+**Read these numbers with three caveats (all measured, none fixed in this ticket):**
+1. The regions in this run still CONTAIN the telem dev ledger (`dev_begin` / `dev_end` / `fr_lock`, DEV_SCOPE / DEV_WORK sites inside the GEAA and culler code): the sampler puts 25 % (b30) and 10.6 % (battle1) of all samples in those four functions. So the ms below are telem-build times, higher than release; the counters (CPI, misses) include that ledger code. The follow-up build opens the ledger as its own region (HL_DEV, emulator-tested) but could not be run: see the boot-loop note in docs/modules/tooling.md.
+2. Timer overhead (corrected formula, measured scope pairs only; the first printout counted the 1-in-8 leaves 8x): one empty scope pair costs 529 / 556 cycles wall (253 visible inside the regions, the rest is bookkeeping that is in no region) at a 1400 cycles/us TSC. Measured pairs per frame: 4598 (b30) and 5167 (battle1). Wall overhead 1.74 / 2.06 ms per frame = 11.2 % / 16.5 % of the culler + GEAA time (3.9 % / 1.7 % of the frame); what the regions themselves contain of it is about 0.83 / 0.93 ms per frame (5 - 8 %).
+3. Sampling vs timers: culler + GEAA timers 344 ms/s vs samples 177 ms/s on b30 (x1.95) and 103 vs 60 on battle1 (x1.72): the 15 % rule is NOT met. The gap is the ledger and the scope bookkeeping that sit inside the regions, not an error in either clock.
+Event self test (console, per pair): DCU_LINES_IN counts 16440 lines for 16384 line reads (exact); L2_LINES_IN counts only 3153 - 3721 of the same 16384 (a sequential sweep fills about one L2 line in 4.4 per 32 B line read), so the L2 columns understate streams; FLOPS 1000, EMON_KNI 1000, MMX_INSTR_RET 2000 for 1000 rounds (exact); BR_INST_RETIRED 500 (the loop is unrolled 2x); MISALIGN_MEM_REF 0 for a load that crosses an 8 B boundary inside a line (the workload was changed to cross a 32 B line; not re-run).
+
+Verdicts in plain words (b30, the CPU-bound scene, 45 ms frame, culler regions 10.8 ms of it in this telem build):
+- The big culler costs are NOT memory bound. raster() (2.1 ms, MMX span loop + float setup), the BSP occluder draw (1.9 ms), the early cull (1.5 ms), the tri_hidden0 projection + tile test (1.3 ms) and the tri_exact row loop (0.9 ms) all run at CPI 1.6 - 2.2 with 0.7 - 4.3 L1D misses per 1k instructions, 0 - 24 % bus wait and 4 - 8 branch mispredicts per 1k instructions (~5 - 8 % of their cycles): the P6 core is waiting on dependency chains and issue width, not on RAM. The sampler agrees (the hot lines are in raster(), vproj_miss and the tri_exact row loop, no single load stalls).
+- Memory bound by the rule: CV_OUT (GEAA's per-window snapshot, 140 % bus wait, L1 11.9 / L2 6.7 per 1k), the decal tests (67 % bus, L1 10 / L2 5.8 per 1k), occ_part (L1 33 / L2 4.4 per 1k) and the scenery record (L1 52 per 1k): together ~1.8 ms on b30, scattered table lookups (hash probes, per-object records).
+- Branch: occ_obj (21 mispredicts per 1k instructions, ~28 % of its cycles).
+- SIMD: raster() has 33 % FP + SSE and 5 % MMX instructions (the MMX span4 loop is 12 % on battle1); the tri_exact setup is 58 % FP; tri_hidden0 and the tri_exact row loop are scalar float (13 - 16 %): the edge equations and row solve are one scalar op per edge, the packed form (3 edges in one xmm, SSE1) is untried.
+
+**b30_battle** (telem build, ledger included): 1383 frames over 62 s; culler regions 10.78 ms/frame in this table (of 15.46 ms/frame culler + GEAA; the frame is 45 ms).
+
+| region | file:line | ms/frame | share | CPI | L1D miss /1k | L2 /1k | bus wait % | br miss /1k | FP+SSE % of instr | MMX % | verdict |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| raster() per triangle (1 in 8 measured) | src/occ_raster.c:119 | 2.087 | 19.4% | 1.56 | 2.3 | 0.13 | 2 | 8.5 | 33 | 5 | math |
+| BSP occluder draw (occ_draw) | src/occ_draw.c:98 | 1.915 | 17.8% | 1.72 | 4.3 | 1.42 | 24 | 4.6 | 21 | 3 | other |
+| early cull (cull_early_impl) | src/occ_level.c:431 | 1.475 | 13.7% | 1.67 | 4.1 | 1.46 | 14 | 4.8 | 15 | 0 | other |
+| tri_hidden0: 3 projections, bbox, hi-Z tile test (1 in 8) | src/occ_cull.c:168 | 1.299 | 12.0% | 2.17 | 3.0 | 1.41 | 3 | 4.3 | 13 | 0 | other |
+| tri_exact row loop (1 in 8) | src/occ_cull.c:114 | 0.949 | 8.8% | 1.73 | 0.7 | 0.20 | 1 | 7.1 | 16 | 0 | other |
+| GEAA window snapshot / recording hooks (seam.c, seam_model.c CV_OUT scopes) | src/seam.c:2126 | 0.860 | 8.0% | 1.66 | 11.9 | 6.74 | 140 | 11.0 | 16 | 0 | memory |
+| decal tests (occ_decal) | src/occ_scenery.c:420 | 0.639 | 5.9% | 2.19 | 10.1 | 5.76 | 67 | 11.0 | 31 | 3 | memory |
+| tri_exact setup (1 in 8) | src/occ_cull.c:90 | 0.279 | 2.6% | 1.80 | 0.2 | 0.47 | 1 | 14.5 | 58 | 0 | math |
+| occ_obj | src/occ_objects.c:109 | 0.238 | 2.2% | 1.65 | 20.3 | 2.62 | 36 | 21.5 | 13 | 0 | branch |
+| occ_part | src/occ_objects.c:248 | 0.213 | 2.0% | 2.41 | 32.8 | 4.38 | 69 | 20.7 | 36 | 3 | memory |
+| scenery rasterize | src/occ_scenery.c:261 | 0.200 | 1.9% | 1.48 | 6.8 | 1.89 | 58 | 4.0 | 45 | 0 | math |
+| occ_frame | src/occ.c:213 | 0.115 | 1.1% | 2.13 | 25.1 | 25.39 | 7 | 2.2 | 1 | 0 | other |
+| sky rects | src/occ_tests.c:289 | 0.109 | 1.0% | 0.82 | 22.1 | 0.89 | 54 | 5.7 | 0 | 23 | other |
+| occ_bsp_range walk | src/occ_cull.c:29 | 0.100 | 0.9% | 1.99 | 23.8 | 3.30 | 122 | 2.5 | 0 | 0 | memory |
+| scenery record | src/occ_scenery.c:106 | 0.074 | 0.7% | 2.03 | 51.7 | 2.23 | 37 | 10.9 | 4 | 0 | memory |
+| particles | src/occ_scenery.c:532 | 0.055 | 0.5% | 1.33 | 1.9 | 1.85 | 6 | 4.0 | 32 | 7 | math |
+| hi-Z build | src/occ_raster.c:240 | 0.049 | 0.5% | 1.08 | 31.6 | 3.23 | 71 | 8.4 | 0 | 51 | memory |
+| occ_restore | src/occ_cull.c:52 | 0.044 | 0.4% | 4.77 | 63.0 | 20.67 | 283 | 1.0 | 0 | 0 | other |
+| occ_sub | src/occ_level.c:436 | 0.032 | 0.3% | 4.42 | 26.0 | 5.54 | 30 | 17.6 | 0 | 0 | other |
+
+Rows shown cover 10.73 of 10.78 ms/frame (100 %) of the culler regions.
+
+**battle1** (telem build, ledger included): 505 frames over 61 s; culler regions 6.21 ms/frame in this table (of 12.45 ms/frame culler + GEAA; the frame is 121 ms).
+
+| region | file:line | ms/frame | share | CPI | L1D miss /1k | L2 /1k | bus wait % | br miss /1k | FP+SSE % of instr | MMX % | verdict |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| raster() per triangle (1 in 8 measured) | src/occ_raster.c:119 | 1.412 | 22.7% | 1.42 | 5.2 | 0.44 | 2 | 8.6 | 32 | 12 | math |
+| decal tests (occ_decal) | src/occ_scenery.c:420 | 0.986 | 15.9% | 3.18 | 11.7 | 6.19 | 64 | 12.0 | 32 | 0 | memory |
+| BSP occluder draw (occ_draw) | src/occ_draw.c:98 | 0.743 | 12.0% | 1.56 | 5.4 | 1.15 | 20 | 6.0 | 24 | 8 | math |
+| tri_hidden0: 3 projections, bbox, hi-Z tile test (1 in 8) | src/occ_cull.c:168 | 0.640 | 10.3% | 2.26 | 3.8 | 1.98 | 8 | 4.6 | 13 | 0 | other |
+| GEAA window snapshot / recording hooks (seam.c, seam_model.c CV_OUT scopes) | src/seam.c:2126 | 0.576 | 9.3% | 2.19 | 13.2 | 9.62 | 120 | 11.1 | 14 | 0 | memory |
+| early cull (cull_early_impl) | src/occ_level.c:431 | 0.531 | 8.6% | 1.75 | 5.7 | 2.22 | 17 | 4.5 | 14 | 0 | other |
+| tri_exact row loop (1 in 8) | src/occ_cull.c:114 | 0.233 | 3.7% | 1.80 | 1.2 | 0.15 | 3 | 6.6 | 20 | 0 | other |
+| particles | src/occ_scenery.c:532 | 0.164 | 2.6% | 1.47 | 1.3 | 2.23 | 10 | 4.5 | 41 | 1 | math |
+| occ_frame | src/occ.c:213 | 0.148 | 2.4% | 2.16 | 24.8 | 25.22 | 5 | 1.7 | 0 | 0 | other |
+| occ_part | src/occ_objects.c:248 | 0.137 | 2.2% | 2.47 | 31.5 | 5.17 | 86 | 18.9 | 40 | 1 | memory |
+| occ_obj | src/occ_objects.c:109 | 0.133 | 2.1% | 1.75 | 19.9 | 3.58 | 48 | 20.1 | 7 | 0 | memory |
+| tri_exact setup (1 in 8) | src/occ_cull.c:90 | 0.081 | 1.3% | 1.87 | 0.3 | 0.84 | 8 | 15.2 | 57 | 0 | math |
+| occ_bsp_range walk | src/occ_cull.c:29 | 0.076 | 1.2% | 2.32 | 21.5 | 4.85 | 121 | 3.4 | 0 | 0 | memory |
+| sky rects | src/occ_tests.c:289 | 0.058 | 0.9% | 0.74 | 22.8 | 0.58 | 68 | 4.1 | 0 | 26 | math |
+| scenery rasterize | src/occ_scenery.c:261 | 0.056 | 0.9% | 1.39 | 3.8 | 0.72 | 41 | 5.6 | 40 | 3 | math |
+| occ_sub | src/occ_level.c:436 | 0.056 | 0.9% | 4.40 | 22.0 | 4.48 | 26 | 17.9 | 0 | 0 | other |
+| hi-Z build | src/occ_raster.c:240 | 0.043 | 0.7% | 0.79 | 31.8 | 1.30 | 16 | 8.1 | 0 | 52 | branch |
+| scenery record | src/occ_scenery.c:106 | 0.042 | 0.7% | 2.63 | 66.1 | 2.91 | 48 | 14.1 | 11 | 0 | memory |
+| occ_fx | src/occ_objects.c:153 | 0.032 | 0.5% | 2.16 | 15.4 | 4.35 | 16 | 11.7 | 33 | 0 | math |
+
+Rows shown cover 6.15 of 6.21 ms/frame (99 %) of the culler regions.
+
+Hot loops by samples (b30; share of ALL samples, the dev ledger and the timers excluded from this list): raster() occ_raster.c:114-145 0.68 %, vproj_miss occ_draw.c:28-43 0.70 %, occ_decal occ_scenery.c:410-435 0.51 %, sems_select seam_skin.c:396-437 0.51 %; the sampler's top lines are the dev ledger (helpers.h dev_end 10.5 %, dev_begin 8.8 %, fr_lock 3.6 %, fr_unlock 2.5 %) and the timers themselves (hl_rdpmc 2.3 %, hl_tsc 0.7 %, hl_push / hl_pop 1.1 %).
+
+Follow-up candidates (no fixes in #315; the owner's D-proc-108 lifts only when the owner reads this):
+1. Measure the telem ledger out: HL_DEV is built (src/helpers.h dev_begin / dev_end) and emulator-tested but not run on hardware; every number above includes the ledger. Cheapest: one run of the same job on a build that boots (see the boot-loop note in docs/modules/tooling.md), then re-check the 15 % rule.
+2. Culler raster(): per-triangle setup is 33 % FP; the 1.4 - 2.1 ms is 1 ms of setup, 1 ms of spans: skip triangles earlier (back-face / zero-area before the clip test), and count how many of the ~3500 triangles per frame are tiny.
+3. tri_hidden0 / vproj_miss: the vertex projection memo misses (vproj_miss shows in the sampler); a per-range projection cache would remove the 3 projections per triangle.
+4. tri_exact row loop (0.9 ms, CPI 1.7, scalar float): SSE1 packed edge evaluation (3 edges in one xmm, one movmskps per row) is the MMX / SSE candidate with the largest FP share to remove.
+5. sem_record (1.1 ms): branchy table lookup; a flat open-addressed key would cut the 22 mispredicts per 1k.
+6. Skinned exact + projection (1.1 - 1.3 ms combined): batch four vertices per SSE op (sems_projx is per vertex).
+7. CV_OUT / decal / occ_part / scenery record (~1.8 ms, memory bound by rule): prefetch the next record (P3 has no hardware prefetch) before the hash probe.
