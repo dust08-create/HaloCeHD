@@ -5,7 +5,12 @@
  * rc_arm patches both exports once per boot (the first 6 bytes become push rc_reset; ret: interrupts off, CR0.WP clear around the stores)
  * and rc_reset writes the caches back and asks the SMC for the reset by polling the SMBus host (smc_reset_polled's sequence in
  * 10_core_hooks.asm, in C: the asm label is not reachable from C and no asm line may be added, D-arch-18), 0xCF9 as the last resort.
- * Cost: nothing per frame (the patch is applied once, from fx_ini_load); no record is kept here. Needs no D: path.
+ * Cost: nothing per frame (the patch is applied once, from fx_ini_load).
+ * Record (D-arch-87, D-arch-80): the stop captures its code, four parameters, the caller and the 32 breadcrumbs into one reserved physical page (the
+ * telem KBC_PHYS candidates: the page survives the SMC reset), magic last, CRC-32. The next boot (rc_arm, after the ini is read) checks the page; a
+ * valid record is written as D:\crashes\crash0001.txt / crash0002.txt (two fixed slots, the oldest replaced; the report's first line holds its
+ * sequence number) through crash0000.tmp + rename, only when the volume keeps 64 MiB free, then the page is cleared. Any failure gives up: no partial
+ * file, the folder never holds more than two reports and one temp. Names: 8.3-style ASCII, far under the 42-character FATX limit.
  * RCTEST_STOP / RCTEST_EXC (never in a shipped build: the H720_RCTEST environment switch of h720-build adds them): rc_test_frame
  * forces a kernel stop (KeBugCheckEx through its export) or an exception (a write to page 0) after RC_TEST_FRAME frames, for the hardware proof. */
 #pragma GCC push_options
@@ -35,12 +40,12 @@ static void __attribute__((noreturn, noinline)) rc_reset(void)
     for (;;) __asm__ volatile("cli\n\thlt");
 }
 
-static __attribute__((noinline)) void rc_patch(u8 *f)   /* push rc_reset; ret over the first 6 bytes */
+static __attribute__((noinline)) void rc_patch(u8 *f, u32 to)   /* push to; ret over the first 6 bytes */
 {
     __asm__ volatile("pushfl; cli; movl %%cr0, %%edx; movl %%edx, %%ecx; andl $0xFFFEFFFF, %%ecx; movl %%ecx, %%cr0\n\t"
                      "movl %0, 1(%1); movb $0xC3, 5(%1); movb $0x68, (%1)\n\t"
                      "movl %%edx, %%cr0; popfl"
-                     :: "r"((u32)rc_reset), "r"(f) : "eax", "ecx", "edx", "memory", "cc");
+                     :: "r"(to), "r"(f) : "eax", "ecx", "edx", "memory", "cc");
 }
 
 static u8 *rc_export(u32 ord)                       /* the kernel's export by ordinal (PE export table at 0x80010000), 0 when absent */
@@ -54,12 +59,94 @@ static u8 *rc_export(u32 ord)                       /* the kernel's export by or
     return rva ? (u8 *)(b + rva) : 0;
 }
 
-void rc_arm(void)                                   /* once per boot (fx_ini_load) */
+#define RC_MAGIC 0x30393252u               /* 'R290' */
+#define RC_WORDS (8u + 128u)               /* which, code, p1..p4, caller, bc_next, 32 breadcrumbs of 4 words */
+static const u32 rc_phys[4] = { 0x06000000u, 0x07000000u, 0x05000000u, 0x03F00000u };   /* telem's KBC_PHYS candidates */
+extern u32 g_bc[], g_bc_next;              /* the breadcrumb ring (70_crash.asm) */
+static u32 *rc_pg;                         /* the record page: [0] magic (written last), [1] bytes, [2] CRC-32, [3] unused, then the words */
+static u32 rc_nest;
+
+static void __attribute__((noinline)) rc_save(u32 which, u32 caller, const u32 *a)   /* interrupts off, a stop: copy into the page */
+{
+    u32 *d = rc_pg + 4, i;
+    if (!rc_pg || rc_nest++) return;
+    rc_pg[0] = 0;
+    d[0] = which; for (i = 0; i < 5u; i++) d[1 + i] = a[i];
+    d[6] = caller; d[7] = g_bc_next;
+    for (i = 0; i < 128u; i++) d[8 + i] = g_bc[i];
+    rc_pg[1] = RC_WORDS * 4u; rc_pg[2] = fx_crc((const u8 *)d, RC_WORDS * 4u); rc_pg[0] = RC_MAGIC;
+}
+/* the patched exports land here with the retail layout: return address, code, p1..p4 */
+static void __attribute__((noreturn, noinline)) rc_stop_ex(u32 code, u32 p1, u32 p2, u32 p3, u32 p4) { rc_save(0, (u32)__builtin_return_address(0), &code); rc_reset(); }
+static void __attribute__((noreturn, noinline)) rc_stop_bc(u32 code) { rc_save(1, (u32)__builtin_return_address(0), &code); rc_reset(); }
+
+#define RC_DIR "\\??\\D:\\crashes"
+static char rc_p[40];
+static u32 rc_path(const char *leaf)       /* RC_DIR + leaf into rc_p; the length */
+{
+    u32 n = 0; const char *s = RC_DIR;
+    while (*s) rc_p[n++] = *s++;
+    s = leaf; while (*s) rc_p[n++] = *s++;
+    rc_p[n] = 0; return n;
+}
+static u8 *rc_s(u8 *d, const char *s) { while (*s) *d++ = (u8)*s++; return d; }
+static u8 *rc_h(u8 *d, const char *s, u32 v) { d = rc_s(d, s); fx_hex(d, v); return d + 8; }
+static const char rc_slot[2][14] = { "\\crash0001.txt", "\\crash0002.txt" };
+
+/* the record in the page is valid: format it into the page's upper 3 KB and write it (see the header); every step may fail */
+static void rc_write(void)
+{
+    u8 *t = (u8 *)rc_pg + 0x400, *d = t, c[17]; void *h; u32 n, i, e[2], sq[2], seq, tgt; unsigned long long av;
+    const u32 *w = rc_pg + 4;
+    n = rc_path(""); if (fx_open(rc_p, n, &h, 0x00100001u, 3, 0x21, 0x10) < 0) return;      /* the folder, created when missing */
+    i = fx_avail(h, &av); fx_close(h);
+    if (i && av < 0x04000000ull + 0x1000u) return;                                           /* full storage: give up (the 64 MiB floor of shotfs.c) */
+    for (i = 0; i < 2u; i++) {                                                               /* which slots exist, and their sequence numbers */
+        n = rc_path(rc_slot[i]); e[i] = fx_open(rc_p, n, &h, 0x00100001u, 1, 0x60, 0x80) >= 0; sq[i] = 0;
+        if (e[i]) {
+            if (fx_rd(h, c, 17) == 17u) { u32 k; for (k = 9; k < 17u; k++) sq[i] = sq[i] << 4 | (u32)((c[k] & 15u) + (c[k] > '9' ? 9u : 0u)); }
+            fx_close(h);
+        }
+    }
+    seq = (e[0] && sq[0] > sq[1] ? sq[0] : e[1] ? sq[1] : sq[0]) + 1u;
+    tgt = !e[0] ? 0u : !e[1] ? 1u : (s32)(sq[0] - sq[1]) < 0 ? 0u : 1u;                      /* a free slot, else the older report */
+    d = rc_h(rc_s(d, "R290 SEQ="), "", seq);
+    d = rc_s(d, w[0] ? "\r\nKeBugCheck" : "\r\nKeBugCheckEx");
+    d = rc_h(d, " code=", w[1]); d = rc_h(d, " p1=", w[2]); d = rc_h(d, " p2=", w[3]); d = rc_h(d, " p3=", w[4]); d = rc_h(d, " p4=", w[5]);
+    d = rc_h(d, " caller=", w[6]); d = rc_h(d, "\r\nbc_next=", w[7]); d = rc_s(d, "\r\nframe code v1 v2\r\n");
+    for (i = 0; i < 32u; i++) {
+        const u32 *b = w + 8 + ((w[7] + i) & 31u) * 4u;
+        d = rc_h(rc_h(rc_h(rc_h(d, "", b[0]), " ", b[1]), " ", b[2]), " ", b[3]); d = rc_s(d, "\r\n");
+    }
+    n = rc_path("\\crash0000.tmp");
+    if (fx_open(rc_p, n, &h, 0x40110000u, 5, 0x60, 0x80) < 0) return;                        /* a stray temp of a failed earlier write is overwritten */
+    if (!fx_io(h, 1, t, (u32)(d - t), 0) || !fx_flush(h)) { fx_unlink(h); fx_close(h); return; }
+    if (e[tgt]) { n = rc_path(rc_slot[tgt]); if (fx_rm(rc_p, n, 0)) { fx_unlink(h); fx_close(h); return; } }   /* the oldest goes first: never three reports */
+    n = rc_path(rc_slot[tgt]);
+    if (fx_rename(h, rc_p, n, 0) < 0) fx_unlink(h);
+    fx_close(h);
+}
+
+void rc_arm(void)                                   /* once per boot (fx_ini_load, the ini is read: D: is usable) */
 {
     u8 *a = rc_export(RC_EXPORT_STOP), *k = rc_export(RC_EXPORT_STOP2);
+    u32 (__attribute__((stdcall)) *al)(u32, u32, u32, u32, u32) = (void *)rc_export(166);     /* MmAllocateContiguousMemoryEx */
+    u32 (__attribute__((stdcall)) *q)(u32 *) = (void *)rc_export(181), i, mm[9];              /* MmQueryStatistics */
     if (!a || !k) return;                           /* a missing export: leave the stock halt rather than patch half */
-    if (*a != 0x68u) rc_patch(a);
-    if (*k != 0x68u) rc_patch(k);
+    if (*a != 0x68u) rc_patch(a, (u32)rc_stop_ex);  /* the hooks first: a stop inside the reservation below is caught and resets */
+    if (*k != 0x68u) rc_patch(k, (u32)rc_stop_bc);
+    if (!al) return;
+    for (i = 0; i < 9u; i++) mm[i] = 0;
+    mm[0] = sizeof mm; if (q) q(mm); else mm[1] = 0;
+    for (i = 0; i < 4u && !rc_pg; i++) {
+        if (mm[1] && rc_phys[i] + 0x1000u > mm[1] * 0x1000u) continue;            /* not on this console */
+        rc_pg = (u32 *)al(0x1000u, rc_phys[i], rc_phys[i] + 0xFFFu, 0x1000u, 4u);
+    }
+    if (!rc_pg) return;
+    if (rc_pg[0] == RC_MAGIC) {
+        if (rc_pg[1] == RC_WORDS * 4u && fx_crc((const u8 *)(rc_pg + 4), RC_WORDS * 4u) == rc_pg[2]) rc_write();
+        rc_pg[0] = 0;                               /* consumed, or bad: either way not read again */
+    }
 }
 
 #if defined(RCTEST_STOP) || defined(RCTEST_EXC)
