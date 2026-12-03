@@ -102,7 +102,7 @@ def boot(disk=None, page=None, ram_pages=0x8000, setup=None):
     for o, a, orig in ((96, KEX, ORIG_EX), (95, KBC, ORIG_BC)):
         e.w32(0x80012000 + 4 * (o - 1), a - 0x80010000); u.mem_write(a, orig)
     u.mem_map(PAGE, 0x1000)
-    for o, nm, n, fn in ((181, 'MmQueryStatistics', 1, lambda a: (e.w32(a[0] + 4, ram_pages), 0)[1]),):
+    for o, nm, n, fn in ((174, 'MmIsAddressValid', 1, lambda a: 1 if 0x80000000 <= a[0] and a[0] - 0x80000000 < ram_pages * 0x1000 and (a[0] < 0x86000000 or a[0] < 0x86001000) else 0),):
         ka = 0x80030000 + o * 16; e.w32(0x80012000 + 4 * (o - 1), ka - 0x80010000); e.stubs[ka] = (nm, n, fn)
     if page is not None: u.mem_write(PAGE, page)
     e.call(b.S['OCC_rc_arm'])

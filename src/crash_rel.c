@@ -128,15 +128,15 @@ static void rc_write(void)
 void rc_arm(void)                                   /* once per boot (fx_ini_load, the ini is read: D: is usable) */
 {
     u8 *a = rc_export(RC_EXPORT_STOP), *k = rc_export(RC_EXPORT_STOP2);
-    u32 (__attribute__((stdcall)) *q)(u32 *) = (void *)rc_export(181), i, mm[9];              /* MmQueryStatistics */
+    u32 (__attribute__((stdcall)) *iv)(u32) = (void *)rc_export(174), i, v;                   /* MmIsAddressValid */
     if (!a || !k) return;                           /* a missing export: leave the stock halt rather than patch half */
     if (*a != 0x68u) rc_patch(a, (u32)rc_stop_ex);
     if (*k != 0x68u) rc_patch(k, (u32)rc_stop_bc);
-    if (!q) return;
-    for (i = 0; i < 9u; i++) mm[i] = 0;
-    mm[0] = sizeof mm; q(mm);
-    for (i = 0; i < 4u && !rc_pg; i++)              /* the first candidate page inside this console's RAM; the kernel maps all RAM at 0x80000000 */
-        if (rc_phys[i] + 0x1000u <= mm[1] * 0x1000u) rc_pg = (u32 *)(0x80000000u + rc_phys[i]);
+    if (!iv) return;
+    for (i = 0; i < 4u && !rc_pg; i++) {            /* the first candidate page this console maps (the kernel maps all its RAM at 0x80000000) */
+        v = 0x80000000u + rc_phys[i];
+        if ((iv(v) & 0xFFu) && (iv(v + 0xFFCu) & 0xFFu)) rc_pg = (u32 *)v;
+    }
     if (!rc_pg) return;
     if (rc_pg[0] == RC_MAGIC) {
         if (rc_pg[1] == RC_WORDS * 4u && fx_crc((const u8 *)(rc_pg + 4), RC_WORDS * 4u) == rc_pg[2]) rc_write();
