@@ -77,7 +77,7 @@ def main(argv, hw=None, C=None):
         res = launch_and_wait(hw, C, t0, 'phase 2: launch %d of 2' % k)
         if not res['back']: return stop_hang(res)
     try:
-        r = hw.get('crashes\\crash0001.txt', local='mod/telemetry/321/crash0001.txt', overwrite=True)
+        r = hw.get('crashes\\crash0001.txt', local='mod/telemetry/321/' + 'crash0001.txt', overwrite=True)
         text = open(r['local'], 'rb').read().decode('ascii', 'replace'); print('--- D:\\crashes\\crash0001.txt', flush=True); print(text, flush=True)
     except Exception as e:
         text = ''; print('get failed:', str(e)[:200], flush=True)

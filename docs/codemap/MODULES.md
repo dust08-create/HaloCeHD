@@ -1026,10 +1026,10 @@ crash_rel.c - release (no TELEM, no PLAYTEST): a kernel stop ends in a cold rebo
 
 - Exports / asm entry labels (source candidates): `rc_arm`, `rc_test_frame`
 - Exported data (source candidates): none observed
-- Calls modules: none observed
+- Calls modules: `src/fsx.c`
 - Called by modules: `src/fsx.c`, `src/gov.c`
-- Reads (candidate): `k`, `n`, `v`
-- Writes (candidate, includes pointer arguments): `k`, `n`, `v`
+- Reads (candidate): `h`, `i`, `k`, `n`, `rc_all`, `rc_nest`, `rc_p`, `rc_pg`, `rc_phys`, `rc_slot`, `seq`, `v`
+- Writes (candidate, includes pointer arguments): `h`, `i`, `k`, `n`, `rc_all`, `rc_nest`, `rc_p`, `rc_pg`, `rc_slot`, `seq`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
@@ -1040,6 +1040,7 @@ crash_rel.c - release (no TELEM, no PLAYTEST): a kernel stop ends in a cold rebo
 flowchart LR
   n0["src/crash_rel.c"]
   n1["src/fsx.c"]
+  n0 --> n1
   n1 --> n0
   n2["src/gov.c"]
   n2 --> n0
@@ -1967,7 +1968,7 @@ fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z:
 - Exports / asm entry labels (source candidates): `fx_ini_load`, `fx_ini_save`, `fx_log_write`
 - Exported data (source candidates): `at`, `best`, `dbg`, `fx_busy`, `fx_corrupt`, `fx_crash_path`, `fx_debug_path`, `fx_dmap_state`, `fx_dmap_status`, `fx_info`, `fx_ini_fail`, `fx_ini_saves`, `fx_ini_state`, `fx_ini_status`, `fx_last`, `fx_logfail`, `fx_logs`, `fx_logskip`, `fz_aa_del`, `fz_evict`, `fz_n`, `fz_state`, `fz_total`, `h`, `have`, `i`, `k`, `miss`, `ok`, `seq`, `slot`, `v`
 - Calls modules: `src/crash_rel.c`, `src/dev/hang.c`, `src/helpers.h`
-- Called by modules: `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/dev/hang.c`, `src/dev/telem.c`, `src/dev/trap163.c`, `src/seam.c`, `src/seam_model.c`, `src/seam_model_cache.c`, `src/shotfs.c`
+- Called by modules: `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/crash_rel.c`, `src/dev/hang.c`, `src/dev/telem.c`, `src/dev/trap163.c`, `src/seam.c`, `src/seam_model.c`, `src/seam_model_cache.c`, `src/shotfs.c`
 - Reads (candidate): `at`, `dbg`, `fx_busy`, `fx_corrupt`, `fx_dbuf`, `fx_dm_dir`, `fx_dmap_state`, `fx_info`, `fx_ini_fail`, `fx_ini_path`, `fx_ini_saves`, `fx_ini_status`, `fx_last`, `fx_pb`, `fz_aa_del`, `fz_c`, `fz_clock`, `fz_dir`, `fz_evict`, `fz_home`, `fz_n`, `fz_pin`, `fz_root`, `fz_state`, `fz_tab`, `fz_total`, `h`, `i`, `k`, `lnk`, `ok`, `seq`, `slot`, `struct`, `v`
 - Writes (candidate, includes pointer arguments): `at`, `dbg`, `fx_busy`, `fx_corrupt`, `fx_dbuf`, `fx_dm_dir`, `fx_dmap_state`, `fx_dmap_status`, `fx_info`, `fx_ini_fail`, `fx_ini_path`, `fx_ini_saves`, `fx_ini_state`, `fx_ini_status`, `fx_last`, `fx_pb`, `fz_aa_del`, `fz_c`, `fz_clock`, `fz_dir`, `fz_evict`, `fz_home`, `fz_n`, `fz_pin`, `fz_root`, `fz_state`, `fz_tab`, `fz_total`, `h`, `i`, `k`, `lnk`, `ok`, `seq`, `struct`, `v`
 - Address references (indirect access unknown): none observed
@@ -1986,6 +1987,7 @@ flowchart LR
   n2 --> n0
   n3["src/crash_rel.c"]
   n0 --> n3
+  n3 --> n0
   n4["src/dev/hang.c"]
   n0 --> n4
   n4 --> n0

@@ -315,14 +315,21 @@ geom_conditional	label	src/asm/80_data.asm	162	Wrapper
 install_render_skip_hook	label	src/asm/80_data.asm	229	(the scope text overlay) in split screen.
 render_skip_gate	label	src/asm/80_data.asm	257	-
 fr_asm_guards_end	label	src/asm/80_data.asm	306	-
-rc_outb	func	src/crash_rel.c	20	-
-rc_inb	func	src/crash_rel.c	21	-
-rc_inw	func	src/crash_rel.c	22	-
-rc_reset	func	src/crash_rel.c	25	the patched exports' target: never back to the kernel. SMC reset by polled SMBus (address 0x20, register 2, value 1), bounded waits
-rc_patch	func	src/crash_rel.c	38	-
-rc_export	func	src/crash_rel.c	46	-
-rc_arm	func	src/crash_rel.c	57	-
-rc_test_frame	func	src/crash_rel.c	66	-
+rc_outb	func	src/crash_rel.c	26	-
+rc_inb	func	src/crash_rel.c	27	-
+rc_inw	func	src/crash_rel.c	28	-
+rc_reset	func	src/crash_rel.c	31	the patched exports' target: never back to the kernel. SMC reset by polled SMBus (address 0x20, register 2, value 1), bounded waits
+rc_patch	func	src/crash_rel.c	44	-
+rc_export	func	src/crash_rel.c	52	-
+rc_save	func	src/crash_rel.c	73	-
+rc_stop_ex	func	src/crash_rel.c	90	the patched exports land here with the retail layout: return address, code, p1..p4
+rc_stop_bc	func	src/crash_rel.c	91	-
+rc_path	func	src/crash_rel.c	95	-
+rc_s	func	src/crash_rel.c	102	-
+rc_h	func	src/crash_rel.c	103	-
+rc_write	func	src/crash_rel.c	107	the record in the page is valid: format it into the page's upper 3 KB and write it (see the header); every step may fail
+rc_arm	func	src/crash_rel.c	138	-
+rc_test_frame	func	src/crash_rel.c	164	-
 telem_boot	label	src/dev/62_telem.asm	19	-
 telem_pmc_init	label	src/dev/62_telem.asm	85	BUS_REQ_OUTSTANDING (0x60, weighted cycles: logged for model fitting). Programmed by telem_pmc_init.
 slow_rpt	label	src/dev/62_telem.asm	103	dev CPU is never burnt; the next point outside handles the span) - game thread only.
@@ -806,12 +813,12 @@ fz_wend	func	src/fsx.c	513	bytes = the file size. Closes h. 1 = the cache file i
 fx_ini_vs3	func	src/fsx.c	532	digit, d = past the last digit. Values past ADAPTIVE end up past the list: the asm ini_load drops them (the row stays ON).
 fx_ini_clean	func	src/fsx.c	543	or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap)
 fx_ini_load	func	src/fsx.c	566	-
-fx_ini_load	func	src/fsx.c	570	-
-fx_ini_load0	func	src/fsx.c	571	-
-fx_ini_save	func	src/fsx.c	593	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
-fx_log_mark	func	src/fsx.c	630	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
-fx_slot_write	func	src/fsx.c	639	-
-fx_log_write	func	src/fsx.c	658	-
+fx_ini_load	func	src/fsx.c	571	-
+fx_ini_load0	func	src/fsx.c	572	-
+fx_ini_save	func	src/fsx.c	594	1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again)
+fx_log_mark	func	src/fsx.c	631	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
+fx_slot_write	func	src/fsx.c	640	-
+fx_log_write	func	src/fsx.c	659	-
 gb_step	func	src/gov.c	149	-
 gov_gpu_busy	func	src/gov.c	161	-
 gov_gpu_evidence	func	src/gov.c	229	dyn_tick, not gov_lv[GL_RES]
@@ -2160,6 +2167,14 @@ exports	py	tests/emu_relcrash.py	26	-
 place	py	tests/emu_relcrash.py	30	-
 Bus	py	tests/emu_relcrash.py	52	-
 run	py	tests/emu_relcrash.py	64	-
+boot	py	tests/emu_relcrash.py	95	-
+stop	py	tests/emu_relcrash.py	110	-
+pagebytes	py	tests/emu_relcrash.py	112	-
+crash_names	py	tests/emu_relcrash.py	113	-
+txt	py	tests/emu_relcrash.py	114	-
+fatx_legal	py	tests/emu_relcrash.py	115	-
+seeded	py	tests/emu_relcrash.py	150	-
+untouched	py	tests/emu_relcrash.py	152	-
 load_syms	py	tests/emu_res.py	17	-
 Emu	py	tests/emu_res.py	31	-
 sites	py	tests/emu_res.py	116	-

@@ -2374,6 +2374,29 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 
+## src/crash_rel.c
+
+- **rc_phys** — array;
+  - Allocation / declaration / doc: `src/crash_rel.c:65`; owner: `src/crash_rel.c`; size/formula: `(4) * sizeof(const u32)`
+  - Flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/crash_rel.c:138 rc_arm`, `src/crash_rel.c:73 rc_save`
+  - Writers (candidate): none observed
+- **rc_all** — array;
+  - Allocation / declaration / doc: `src/crash_rel.c:67`; owner: `src/crash_rel.c`; size/formula: `(48) * sizeof(u32)`
+  - Flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && ((defined(RCTEST_ALL))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/crash_rel.c:138 rc_arm`, `src/crash_rel.c:73 rc_save`
+  - Writers (candidate): `src/crash_rel.c:73 rc_save`
+- **rc_p** — array;
+  - Allocation / declaration / doc: `src/crash_rel.c:94`; owner: `src/crash_rel.c`; size/formula: `(40) * sizeof(char)`
+  - Flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/crash_rel.c:107 rc_write`
+  - Writers (candidate): `src/crash_rel.c:107 rc_write`, `src/crash_rel.c:95 rc_path`
+- **rc_slot** — array;
+  - Allocation / declaration / doc: `src/crash_rel.c:104`; owner: `src/crash_rel.c`; size/formula: `(2) * (15) * sizeof(const char)`
+  - Flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/crash_rel.c:107 rc_write`
+  - Writers (candidate): `src/crash_rel.c:107 rc_write`
+
 ## src/dev/62_telem.asm
 
 - **g_hrtf_orig** — asm data;
@@ -3544,23 +3567,23 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **fx_ini_path** — array; ====== the ini ===========================================================================================================
   - Allocation / declaration / doc: `src/fsx.c:527`; owner: `src/fsx.c`; size/formula: `sizeof(fx_ini_path) (inferred array bounds)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/fsx.c:571 fx_ini_load0`, `src/fsx.c:593 fx_ini_save`
-  - Writers (candidate): `src/fsx.c:571 fx_ini_load0`, `src/fsx.c:593 fx_ini_save`
+  - Readers (candidate): `src/fsx.c:572 fx_ini_load0`, `src/fsx.c:594 fx_ini_save`
+  - Writers (candidate): `src/fsx.c:572 fx_ini_load0`, `src/fsx.c:594 fx_ini_save`
 - **fx_crash_path** — array;
-  - Allocation / declaration / doc: `src/fsx.c:617`; owner: `src/fsx.c`; size/formula: `sizeof(fx_crash_path) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/fsx.c:618`; owner: `src/fsx.c`; size/formula: `sizeof(fx_crash_path) (inferred array bounds)`
   - Flavour: (defined(FX_DEV)) \|\| (!(defined(FX_DEV))); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **fx_debug_path** — array;
-  - Allocation / declaration / doc: `src/fsx.c:617`; owner: `src/fsx.c`; size/formula: `sizeof(fx_debug_path) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/fsx.c:618`; owner: `src/fsx.c`; size/formula: `sizeof(fx_debug_path) (inferred array bounds)`
   - Flavour: (defined(FX_DEV)) \|\| (!(defined(FX_DEV))); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **at** — array;
-  - Allocation / declaration / doc: `src/fsx.c:665`; owner: `src/fsx.c`; size/formula: `(2) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/fsx.c:666`; owner: `src/fsx.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (!(!defined(FX_DEV))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:711 tl_dir`, `src/fsx.c:183 fx_io`, `src/fsx.c:197 fx_aread`, `src/fsx.c:639 fx_slot_write`, `src/gpu_own.c:206 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload`, `src/seam.c:1940 se_wstep`, `src/seam_hyb.c:145 semh_sort`, `src/seam_hyb.c:166 semh_build`, `src/seam_hyb.c:300 semh_node`, `src/seam_hyb.c:431 semk_draw`, `src/seam_model.c:1832 sem_lpack`, `src/seam_model.c:2350 sem_draw`, `src/seam_model_cache.c:173 sem_load`, `src/seam_model_cache.c:241 sem_arun`, `src/seam_model_cache.c:308 sem_wstep`, `src/seam_skin.c:106 sems_build`
-  - Writers (candidate): `src/dev/telem.c:711 tl_dir`, `src/fsx.c:639 fx_slot_write`, `src/gpu_own.c:206 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload`, `src/seam.c:1940 se_wstep`, `src/seam_hyb.c:145 semh_sort`, `src/seam_hyb.c:166 semh_build`, `src/seam_hyb.c:300 semh_node`, `src/seam_hyb.c:431 semk_draw`, `src/seam_model.c:1832 sem_lpack`, `src/seam_model.c:2350 sem_draw`, `src/seam_model_cache.c:173 sem_load`, `src/seam_model_cache.c:241 sem_arun`, `src/seam_model_cache.c:308 sem_wstep`, `src/seam_skin.c:106 sems_build`
+  - Readers (candidate): `src/dev/telem.c:711 tl_dir`, `src/fsx.c:183 fx_io`, `src/fsx.c:197 fx_aread`, `src/fsx.c:640 fx_slot_write`, `src/gpu_own.c:206 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload`, `src/seam.c:1940 se_wstep`, `src/seam_hyb.c:145 semh_sort`, `src/seam_hyb.c:166 semh_build`, `src/seam_hyb.c:300 semh_node`, `src/seam_hyb.c:431 semk_draw`, `src/seam_model.c:1832 sem_lpack`, `src/seam_model.c:2350 sem_draw`, `src/seam_model_cache.c:173 sem_load`, `src/seam_model_cache.c:241 sem_arun`, `src/seam_model_cache.c:308 sem_wstep`, `src/seam_skin.c:106 sems_build`
+  - Writers (candidate): `src/dev/telem.c:711 tl_dir`, `src/fsx.c:640 fx_slot_write`, `src/gpu_own.c:206 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload`, `src/seam.c:1940 se_wstep`, `src/seam_hyb.c:145 semh_sort`, `src/seam_hyb.c:166 semh_build`, `src/seam_hyb.c:300 semh_node`, `src/seam_hyb.c:431 semk_draw`, `src/seam_model.c:1832 sem_lpack`, `src/seam_model.c:2350 sem_draw`, `src/seam_model_cache.c:173 sem_load`, `src/seam_model_cache.c:241 sem_arun`, `src/seam_model_cache.c:308 sem_wstep`, `src/seam_skin.c:106 sems_build`
 
 ## src/gov.c
 
@@ -5902,8 +5925,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `fa_tmp` at `src/fa.c:111` ((3) * sizeof(u32))
 - `fa_max` at `src/fa.c:117` ((FA_N) * sizeof(u32))
 - `fa_gi_max` at `src/fa.c:127` ((3) * sizeof(u32))
-- `fx_crash_path` at `src/fsx.c:617` (sizeof(fx_crash_path) (inferred array bounds))
-- `fx_debug_path` at `src/fsx.c:617` (sizeof(fx_debug_path) (inferred array bounds))
+- `fx_crash_path` at `src/fsx.c:618` (sizeof(fx_crash_path) (inferred array bounds))
+- `fx_debug_path` at `src/fsx.c:618` (sizeof(fx_debug_path) (inferred array bounds))
 - `gov_cl_est` at `src/gov.c:294` ((CL_N) * sizeof(u32))
 - `gov_gf_ord` at `src/gov.c:978` ((GF_NP) * sizeof(u8))
 - `mm_t0` at `src/gpu_arena.c:305` ((5u * MM_NB) * sizeof(struct gsurf))

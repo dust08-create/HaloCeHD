@@ -100,6 +100,8 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static int tkd_alloc(void)` — `src/tick.c:129`; ; flavour: all
 ## file IO
 
+- `static void __attribute__((noinline)) rc_save(u32 which, u32 caller, const u32 *a) /* interrupts off, a stop: copy into the page */` — `src/crash_rel.c:73`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
+- `static void rc_write(void)` — `src/crash_rel.c:107`; the record in the page is valid: format it into the page's upper <span title="3072 bytes">3 KB</span> and write it (see the header); every step may fail; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
 - `static u32 bu_dec(char *d, u32 k, u32 v)` — `src/dev/burst.c:291`; writing: JSON + raw files; flavour: ((defined(TELEM))) && (all)
 - `static u32 bu_scan(u32 n)` — `src/dev/burst.c:398`; probe every old folder; FILE_CREATE below stays the authority (a hole from `burst rm` is just skipped); flavour: ((defined(TELEM))) && (all)
 - `static void bu_write_step(void)` — `src/dev/burst.c:429`; one WRITE step per Present: 0 = folders, then one raw file per frame and source, then the JSON; flavour: ((defined(TELEM))) && (all)
@@ -171,12 +173,12 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static void fx_ini_vs3(u8 *b, u32 s, u32 j, u32 d)` — `src/fsx.c:532`; digit, d = past the last digit. Values past ADAPTIVE end up past the list: the asm ini_load drops them (the row stays ON).; flavour: all
 - `static void fx_ini_clean(u8 *b, u32 n)` — `src/fsx.c:543`; or as a comment / blank; anything else becomes a comment (so `res=abc` is not read as `res=0`, a number cannot wrap); flavour: all
 - `u32 fx_ini_load(u8 *buf, u32 cap)` — `src/fsx.c:566`; ; flavour: (defined(PLAYTEST) || defined(TELEM))
-- `u32 fx_ini_load(u8 *buf, u32 cap)` — `src/fsx.c:570`; ; flavour: (!(defined(PLAYTEST) || defined(TELEM)))
-- `static u32 fx_ini_load0(u8 *buf, u32 cap) #endif` — `src/fsx.c:571`; ; flavour: (!(defined(PLAYTEST) || defined(TELEM)))
-- `u32 fx_ini_save(u8 *buf, u32 len)` — `src/fsx.c:593`; 1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again); flavour: all
-- `static void fx_log_mark(u8 *mk, const char *txt, u32 dbg, u32 seq)` — `src/fsx.c:630`; 2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.; flavour: (defined(FX_DEV))
-- `static u32 fx_slot_write(void *h, u32 slot, u8 *buf, u32 len, u32 size, u32 seq, u32 dbg)` — `src/fsx.c:639`; ; flavour: (defined(FX_DEV))
-- `u32 fx_log_write(const char *path, u8 *buf, u32 len, u32 size, u32 eip)` — `src/fsx.c:658`; ; flavour: all
+- `u32 fx_ini_load(u8 *buf, u32 cap)` — `src/fsx.c:571`; ; flavour: (!(defined(PLAYTEST) || defined(TELEM)))
+- `static u32 fx_ini_load0(u8 *buf, u32 cap) #endif` — `src/fsx.c:572`; ; flavour: (!(defined(PLAYTEST) || defined(TELEM)))
+- `u32 fx_ini_save(u8 *buf, u32 len)` — `src/fsx.c:594`; 1 = saved; 0 = not (full / read-only / refused: the settings stay in RAM; a file this call created is deleted again); flavour: all
+- `static void fx_log_mark(u8 *mk, const char *txt, u32 dbg, u32 seq)` — `src/fsx.c:631`; 2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.; flavour: (defined(FX_DEV))
+- `static u32 fx_slot_write(void *h, u32 slot, u8 *buf, u32 len, u32 size, u32 seq, u32 dbg)` — `src/fsx.c:640`; ; flavour: (defined(FX_DEV))
+- `u32 fx_log_write(const char *path, u8 *buf, u32 len, u32 size, u32 eip)` — `src/fsx.c:659`; ; flavour: all
 - `static void scis_write(uint32_t n, const int32_t (*rects)[4])` — `src/hal/scis.c:21`; ; flavour: all
 - `PBJ_GR void pbj_gen_flush(void)` — `src/occ_pbj.c:116`; ; flavour: all
 - `SE_NI u32 se_readable(u32 a, u32 n)` — `src/seam.c:1552`; Bulk headers only: reject wraparound and check EVERY page of an array before traversing it, including holes between its ends.; flavour: all
@@ -372,14 +374,19 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static inline int32_t stk_vtype_stride(uint32_t t)` — `src/stock/stock.h:99`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
 ## subsystem helpers
 
-- `static inline void rc_outb(u16 p, u8 v)` — `src/crash_rel.c:20`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
-- `static inline u8 rc_inb(u16 p)` — `src/crash_rel.c:21`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
-- `static inline u16 rc_inw(u16 p)` — `src/crash_rel.c:22`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
-- `static void __attribute__((noreturn, noinline)) rc_reset(void)` — `src/crash_rel.c:25`; the patched exports' target: never back to the kernel. SMC reset by polled SMBus (address 0x20, register 2, value 1), bounded waits; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
-- <code>static __attribute__((noinline)) void rc_patch(u8 *f) /* push rc_reset; ret over the first <span title="6 bytes">6 B</span> */</code> — `src/crash_rel.c:38`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
-- `static u8 *rc_export(u32 ord) /* the kernel's export by ordinal (PE export table at 0x80010000), 0 when absent */` — `src/crash_rel.c:46`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
-- `void rc_arm(void) /* once per boot (fx_ini_load) */` — `src/crash_rel.c:57`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
-- `void rc_test_frame(void) /* every frame, test builds only */` — `src/crash_rel.c:66`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && ((defined(RCTEST_STOP) || defined(RCTEST_EXC)))
+- `static inline void rc_outb(u16 p, u8 v)` — `src/crash_rel.c:26`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
+- `static inline u8 rc_inb(u16 p)` — `src/crash_rel.c:27`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
+- `static inline u16 rc_inw(u16 p)` — `src/crash_rel.c:28`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
+- `static void __attribute__((noreturn, noinline)) rc_reset(void)` — `src/crash_rel.c:31`; the patched exports' target: never back to the kernel. SMC reset by polled SMBus (address 0x20, register 2, value 1), bounded waits; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
+- <code>static __attribute__((noinline)) void rc_patch(u8 *f, u32 to) /* push to; ret over the first <span title="6 bytes">6 B</span> */</code> — `src/crash_rel.c:44`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
+- `static u8 *rc_export(u32 ord) /* the kernel's export by ordinal (PE export table at 0x80010000), 0 when absent */` — `src/crash_rel.c:52`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
+- `static void __attribute__((noreturn, noinline)) rc_stop_ex(u32 code, u32 p1, u32 p2, u32 p3, u32 p4)` — `src/crash_rel.c:90`; the patched exports land here with the retail layout: return address, code, p1..p4; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
+- `static void __attribute__((noreturn, noinline)) rc_stop_bc(u32 code)` — `src/crash_rel.c:91`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
+- `static u32 rc_path(const char *leaf) /* RC_DIR + leaf into rc_p; the length */` — `src/crash_rel.c:95`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
+- `static u8 *rc_s(u8 *d, const char *s)` — `src/crash_rel.c:102`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
+- `static u8 *rc_h(u8 *d, const char *s, u32 v)` — `src/crash_rel.c:103`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
+- `void rc_arm(void) /* once per boot (fx_ini_load, the ini is read: D: is usable) */` — `src/crash_rel.c:138`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
+- `void rc_test_frame(void) /* every frame, test builds only */` — `src/crash_rel.c:164`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && ((defined(RCTEST_STOP) || defined(RCTEST_EXC)))
 - `static void bu_end(u32 state, u32 err, u32 errv)` — `src/dev/burst.c:142`; ; flavour: ((defined(TELEM))) && (all)
 - `static void bu_arm(void)` — `src/dev/burst.c:150`; ; flavour: ((defined(TELEM))) && (all)
 - `static void bu_g0snap(u32 i, u32 W, u32 H)` — `src/dev/burst.c:216`; G0: the render camera and a copy of occ_zb into frame i's G0 block (CPU only; see the header comment for the layout); flavour: ((defined(TELEM))) && ((defined(BU_G0)))
@@ -1300,7 +1307,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem add: `hl_add64` (src/dev/hl315.c:140), `pj_add` (src/hal/proj_int.h:26)
 - normalized name stem alloc: `hy_alloc` (src/dev/occ_hyb.c:256), `dch_alloc` (src/occ_scenery.c:396), `sem_alloc` (src/seam_model.c:473), `tkd_alloc` (src/tick.c:129)
 - normalized name stem anim: `psub_anim` (src/dev/psub.c:91), `tkd_anim` (src/tick.c:147)
-- normalized name stem arm: `rc_arm` (src/crash_rel.c:57), `bu_arm` (src/dev/burst.c:150), `hg_arm` (src/dev/hang.c:135)
+- normalized name stem arm: `rc_arm` (src/crash_rel.c:138), `bu_arm` (src/dev/burst.c:150), `hg_arm` (src/dev/hang.c:135)
 - normalized name stem bc: `b8_bc` (src/occ_tests.c:78), `sc_bc` (src/seam_ctr.c:344)
 - normalized name stem begin: `gown_begin` (src/gpu_own.c:130), `push_begin` (src/gpu_push.c:44), `gspan_begin` (src/gpu_span.c:55), `dev_begin` (src/helpers.h:61), `ip_begin` (src/interp.c:413), `sc_begin` (src/seam_ctr.c:475), `seh_begin` (src/seam_model.c:2218)
 - normalized name stem bind: `arena_bind` (src/gpu_arena.c:582), `rt_bind` (src/hal/rt.c:43)
@@ -1334,7 +1341,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem end: `bu_end` (src/dev/burst.c:142), `dkb_end` (src/dev/disk_sim.c:421), `bg_end` (src/dev/hang.c:208), `gown_end` (src/gpu_own.c:145), `push_end` (src/gpu_push.c:59), `gspan_end` (src/gpu_span.c:56), `dev_end` (src/helpers.h:73), `ip_end` (src/interp.c:549), `sls_end` (src/seam_ls.c:77), `seh_end` (src/seam_model.c:2229)
 - normalized name stem enter: `cv_enter` (src/dev/cv0.c:98), `fr_enter` (src/dev/fr.c:19)
 - normalized name stem exact: `tri_exact` (src/occ_cull.c:85), `sems_exact` (src/seam_skin.c:330)
-- normalized name stem export: `rc_export` (src/crash_rel.c:46), `kx_export` (src/helpers.h:240)
+- normalized name stem export: `rc_export` (src/crash_rel.c:52), `kx_export` (src/helpers.h:240)
 - normalized name stem fail: `dk_fail` (src/dev/disk_sim.c:352), `m64_fail` (src/dev/mem64.c:132), `ss_fail` (src/shotfs.c:258)
 - normalized name stem fence: `t0d_fence` (src/dev/t0d.c:249), `se_fence` (src/seam.c:580)
 - normalized name stem fill: `gocc_fill` (src/dev/gocc.c:261), `hs_fill` (src/dev/occ_hyb.c:106), `sep_fill` (src/seam_p2.c:65)
@@ -1349,13 +1356,13 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem full: `sc_full` (src/seam_ctr.c:169), `nmx_full` (src/tick.c:61)
 - normalized name stem fus: `sc_fus` (src/seam_ctr.c:213), `sc_fus16` (src/seam_ctr.c:214)
 - normalized name stem glin: `hs_glin` (src/dev/occ_hyb.c:86), `pbj_glin` (src/occ_pbj.c:91)
-- normalized name stem h: `m64_h` (src/dev/mem64.c:164), `ip_h` (src/interp.c:299)
+- normalized name stem h: `rc_h` (src/crash_rel.c:103), `m64_h` (src/dev/mem64.c:164), `ip_h` (src/interp.c:299)
 - normalized name stem hdr: `ar_hdr` (src/gpu_arena.c:99), `mm_hdr` (src/gpu_arena.c:323), `push_hdr` (src/gpu_push.c:57), `gsurf_hdr` (src/gpu_surf.c:121)
 - normalized name stem hidden: `tri_hidden` (src/occ_cull.c:154), `tri_hidden0` (src/occ_cull.c:166), `box_hidden` (src/occ_raster.c:312), `box_hidden0` (src/occ_raster.c:327)
 - normalized name stem hist: `cv_hist` (src/dev/cv0.c:123), `t0d_hist` (src/dev/t0d.c:178)
 - normalized name stem idle: `gown_idle` (src/gpu_own.c:182), `shb_idle` (src/shd_batch.c:237)
 - normalized name stem ini: `hg_ini` (src/dev/hang.c:159), `seam_ini` (src/seam_hyb.c:642)
-- normalized name stem ini_load: `fx_ini_load` (src/fsx.c:566), `fx_ini_load` (src/fsx.c:570), `fx_ini_load0` (src/fsx.c:571)
+- normalized name stem ini_load: `fx_ini_load` (src/fsx.c:566), `fx_ini_load` (src/fsx.c:571), `fx_ini_load0` (src/fsx.c:572)
 - normalized name stem init: `gocc_init` (src/dev/gocc.c:45), `fz_init` (src/fsx.c:376), `pbj_init` (src/occ_pbj.c:123)
 - normalized name stem input: `tl_input0` (src/dev/telem.c:676), `telem_input` (src/dev/telem.c:702)
 - normalized name stem judge: `lr_judge` (src/gov.c:426), `gr_judge` (src/gov.c:662), `gf_judge` (src/gov.c:1090)
@@ -1410,7 +1417,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem record: `hs_record` (src/dev/occ_hyb.c:97), `sem_record` (src/seam_model.c:1616)
 - normalized name stem rename: `tl_rename` (src/dev/telem.c:784), `fx_rename` (src/fsx.c:222)
 - normalized name stem report: `cv_report` (src/dev/cv0.c:181), `t0d_report` (src/dev/t0d.c:237), `gown_report` (src/gpu_own.c:174)
-- normalized name stem reset: `rc_reset` (src/crash_rel.c:25), `gov_reset` (src/gov.c:1505), `scis_reset` (src/hal/scis.c:47), `tv_reset` (src/occ_level.c:66), `rt_reset` (src/occ_raster.c:27), `sem_reset` (src/seam_model.c:650)
+- normalized name stem reset: `rc_reset` (src/crash_rel.c:31), `gov_reset` (src/gov.c:1505), `scis_reset` (src/hal/scis.c:47), `tv_reset` (src/occ_level.c:66), `rt_reset` (src/occ_raster.c:27), `sem_reset` (src/seam_model.c:650)
 - normalized name stem resolve: `cv_resolve` (src/dev/cv0.c:191), `dk_resolve` (src/dev/disk_sim.c:280)
 - normalized name stem restore: `dk_restore` (src/dev/disk_sim.c:343), `occ_restore` (src/occ_cull.c:50)
 - normalized name stem rm: `fx_rm` (src/fsx.c:229), `ss_rm` (src/shotfs.c:68)
@@ -1418,6 +1425,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem ropen: `fz_ropen` (src/fsx.c:407), `sem_ropen` (src/seam_model_cache.c:152)
 - normalized name stem row: `i303_row` (src/dev/i303.c:21), `hy_row` (src/dev/occ_hyb.c:517)
 - normalized name stem run: `gpass_run` (src/dev/gpu_pass.c:30), `sep_run` (src/seam_p2.c:115)
+- normalized name stem s: `rc_s` (src/crash_rel.c:102), `sep_s4` (src/seam_p2.c:64)
 - normalized name stem same: `scis_same` (src/hal/scis.c:11), `sc_same` (src/occ_scenery.c:46), `se_same` (src/seam.c:2003)
 - normalized name stem scan: `bu_scan` (src/dev/burst.c:398), `gown_scan` (src/gpu_own.c:472), `ss_scan` (src/shotfs.c:119)
 - normalized name stem scene: `tl_scene` (src/dev/telem.c:833), `gr_scene` (src/gov.c:610)
@@ -1462,7 +1470,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem wend: `fz_wend` (src/fsx.c:513), `se_wend` (src/seam.c:1931), `sem_wend` (src/seam_model_cache.c:72)
 - normalized name stem window: `telem_window` (src/dev/telem.c:1533), `fa_window` (src/fa.c:259), `fc_window` (src/fctx.c:41), `mm_window` (src/gpu_arena.c:398)
 - normalized name stem wr: `bu_wr` (src/dev/burst.c:330), `dk_wr2` (src/dev/disk_sim.c:270)
-- normalized name stem write: `bg_write` (src/dev/hang.c:90), `scis_write` (src/hal/scis.c:21)
+- normalized name stem write: `rc_write` (src/crash_rel.c:107), `bg_write` (src/dev/hang.c:90), `scis_write` (src/hal/scis.c:21)
 - normalized name stem wstep: `se_wstep` (src/seam.c:1940), `sem_wstep` (src/seam_model_cache.c:308)
 - normalized name stem xf: `t0d_xf1` (src/dev/t0d.c:476), `se_xf` (src/seam.c:444)
 - normalized name stem zero: `hl_zero` (src/dev/hl315.c:70), `i303_zero` (src/dev/i303.c:11), `ps_zero` (src/dev/psub.c:116), `s9_zero` (src/dev/s291.c:69), `tl_zero` (src/dev/telem.c:218), `se_zero32` (src/seam.c:469)
