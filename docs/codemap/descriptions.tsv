@@ -4427,3 +4427,4 @@ function:tests/emu_ptcrash.py:untouched	function	untouched: whether both old rep
 buffer:src/playtest/pt_crash.c:pc_phys:array	buffer	pc_phys: the four candidate physical addresses of the record page (telem's list).	pc_phys: read by pc_page_arm.
 buffer:src/playtest/pt_crash.c:pc_p:array	buffer	pc_p: the path buffer of the crash folder writer.	pc_p: written by pc_path, read by pc_write.
 buffer:src/playtest/pt_crash.c:pc_slot:array	buffer	pc_slot: the two slot file names.	pc_slot: read by pc_write.
+function:tools/hw.py:pull_crash_reports	function	pull_crash_reports: copies the playtest build's kernel-stop reports from the console's crashes folder into telemetry.	pull_crash_reports: called by the pull-crashes command, by pt_crash_job.py and by the self-recovery check next to the crash.log pull; lists the folder, gets each report file by name, never the temp file; a missing folder gives an empty list.

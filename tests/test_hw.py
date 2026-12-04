@@ -1385,6 +1385,25 @@ class Hw2(unittest.TestCase):
         rc, out = cli('--owner', 'A', '--token', hw.TOKEN, '--agent-dir', s.ag, 'get', 'screenshots/shot0001.bmp', HW_TIME_SCALE=str(TS))
         s.assertEqual(rc, 1); s.assertIn('exists', out['error'])
 
+    def test_pull_crash_reports_copies_the_playtest_report_folder(s):
+        """#323: D:\\crashes\\crash0001.txt / crash0002.txt are copied into telemetry; a stray crash0000.tmp and foreign files are not; a console without the folder gives []"""
+        s.start('menu')
+        s.assertEqual(hw.pull_crash_reports(), [])
+        s.sim.files['crashes\\crash0001.txt'] = b'P323 SEQ=00000001\r\nKeBugCheckEx code=00000290\r\n'
+        s.sim.files['crashes\\crash0002.txt'] = b'P323 SEQ=00000002\r\n'
+        s.sim.files['crashes\\crash0000.tmp'] = b'half'; s.sim.files['crashes\\foreign.bin'] = b'x'
+        r = hw.pull_crash_reports('mod/telemetry/323')
+        s.assertEqual([g['name'] for g in r], ['crash0001.txt', 'crash0002.txt'])
+        for g in r:
+            s.assertEqual(g['local'], os.path.join(s.root, 'mod', 'telemetry', '323', g['name']))
+            with open(g['local'], 'rb') as f: s.assertEqual(f.read(), s.sim.files['crashes\\' + g['name']])
+        s.assertEqual(sorted(os.listdir(os.path.join(s.root, 'mod', 'telemetry', '323'))), ['crash0001.txt', 'crash0002.txt'])
+        s.sim.files['crashes\\crash0001.txt'] = b'P323 SEQ=00000003\r\n'                    # a later boot replaced the slot: pulled again, overwritten
+        hw.pull_crash_reports('mod/telemetry/323')
+        with open(os.path.join(s.root, 'mod', 'telemetry', '323', 'crash0001.txt'), 'rb') as f: s.assertEqual(f.read(), b'P323 SEQ=00000003\r\n')
+        rc, out = cli('--owner', 'A', '--token', hw.TOKEN, '--agent-dir', s.ag, 'pull-crashes', 'local=mod/telemetry/323b', HW_TIME_SCALE=str(TS))
+        s.assertEqual(rc, 0, out); s.assertEqual([g['name'] for g in out['result']['reports']] if 'result' in out else [g['name'] for g in out['reports']], ['crash0001.txt', 'crash0002.txt'])
+
     def test_get_screenshot_is_stored_as_png(s):
         """task #60: a real BMP from the console is stored as a lossless PNG (stdlib), the BMP removed; 'bytes' stays the transfer size"""
         import struct, pngio

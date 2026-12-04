@@ -154,4 +154,17 @@ d = boot().fs; bb = boot(disk=d, page=pg, setup=lambda f: f.fail_create.__setite
 check('the folder cannot be created (write-protected volume): clean give-up', crash_names(bb) is None and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0)
 bp = boot(alloc_ok=False); bs, _ = stop(bp)
 check('no page (the allocator refuses every candidate): the stop still resets, nothing recorded, nothing written', crash_names(bp) is None and bp.bus.w == SEQ and len(bp.args) == 4, str(len(bp.args)))
+# ---- the test build (H720_RCTEST=stop[:FRAMES]): rc_test_frame forces KeBugCheckEx(0x290, 1, 2, 3, 4) after RCTEST_FRAMES calls: the exact stop the console job pt_crash_job.py proves
+if 'OCC_rc_test_frame' in _syms:
+    FR = int(os.environ.get('RCTEST_FRAMES', '900'))
+    bt = boot(); done = []
+    for k in range(FR - 1): bt.E.call(bt.S['OCC_rc_test_frame'])
+    check('test build: no stop before frame %d (the page is still empty)' % FR, struct.unpack('<I', pagebytes(bt)[:4])[0] == 0)
+    bus, fl = run(bt.S['OCC_rc_test_frame'], 'ok', (), bt.mu)
+    pgt = pagebytes(bt); plt = struct.unpack('<8I', pgt[16:48])
+    check('test build: frame %d forces KeBugCheckEx(0x290, 1, 2, 3, 4) through the patched export: record + SMC reset request' % FR,
+          bus.w == SEQ and struct.unpack('<I', pgt[:4])[0] == 0x32333350 and plt[0] == 0 and plt[1:6] == (0x290, 1, 2, 3, 4), str([hex(x) for x in plt]))
+    bn = boot(disk=bt.fs, page=pgt)
+    tt = txt(bn, 'crash0001.txt') if crash_names(bn) == ['crash0001.txt'] else ''
+    check('test build, next boot: crash0001.txt reads SEQ 1, KeBugCheckEx code 00000290, p1..p4 = 1..4 (the job\'s criterion)', tt.startswith('P323 SEQ=00000001\r\nKeBugCheckEx code=00000290 p1=00000001 p2=00000002 p3=00000003 p4=00000004 caller=') and 'stack words=' in tt, repr(tt[:120]))
 print(chr(10) + ('ALL OK' if not fails else 'FAILED: %s' % fails))
