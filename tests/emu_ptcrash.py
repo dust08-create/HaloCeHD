@@ -172,7 +172,7 @@ if 'OCC_rc_test_frame' in _syms:
     bn = boot(disk=bt.fs, page=pgt)
     tt = txt(bn, 'crash0001.txt') if crash_names(bn) == ['crash0001.txt'] else ''
     check('test build, next boot: crash0001.txt reads SEQ 1, KeBugCheckEx code 00000290, p1..p4 = 1..4 (the job\'s criterion)', tt.startswith('P323 SEQ=00000001\r\nKeBugCheckEx code=00000290 p1=00000001 p2=00000002 p3=00000003 p4=00000004 caller=') and 'stack words=' in tt, repr(tt[:120]))
-bf = boot(); bfs, _ = stop(bf, sp=0x508000); plf = struct.unpack('<40I', pagebytes(bfs)[16:176])
+bf = boot(); bfs, _ = stop(bf, sp=0x508800); plf = struct.unpack('<40I', pagebytes(bfs)[16:176])
 check('a stop deep in a stack page keeps all 32 stack words', plf[7] == 32 and plf[8] == plf[6], str(plf[7]))
 bfs, _ = stop(boot(), which=1, args=(0xDEAD,))        # KeBugCheck at the very end of its stack page: the parameters after the first are not read past the page
 plb = struct.unpack('<40I', pagebytes(bfs)[16:176]); check('KeBugCheck at the end of a stack page: code kept, the unread parameters are zero, a record is made', plb[1] == 0xDEAD and plb[3:6] == (0, 0, 0) and struct.unpack('<I', pagebytes(bfs)[:4])[0] == 0x32333350, str([hex(x) for x in plb[:8]]))

@@ -1,42 +1,56 @@
 #!/usr/bin/env python3
-"""pt_crash_job.py TAG [LAUNCHES] - hardware proof of the PLAYTEST kernel-stop record (#323, D-arch-91 / D-arch-92), in ONE console job.
-The playtest-flavour test build TAG (build: H720_RCTEST=stop:900 h720-build ... TAG --playtest, e.g. TAG t323zp; the flavour is plain playtest, not ptagent: a ptagent
-build has telem.c's hook instead) is uploaded as D:\\rctest.bin and launched by the console's kexec (hw.py's ensure_build refuses images without the agent, so the upload
-+ launch_net of rc_page_job.py). Launch 1: at frame 600 pt_kbc_arm patches KeBugCheckEx / KeBugCheck and reserves the record page through the allocator (96 MB first,
-the 128 MB console of D-arch-92), at frame 900 rc_test_frame forces KeBugCheckEx(0x290, 1, 2, 3, 4): the stop is written into the page and the box cold-reboots (dashboard,
-autoboot of dev.xbe: the default build answers). Launch 2: the same image reaches frame 600, reserves the same physical page (the previous bytes are intact), finds the
-record and writes D:\\crashes\\crash0001.txt, then stops again at 900 and cold-reboots (a third launch would write crash0002.txt: LAUNCHES 3).
-The reports are pulled to telemetry/323/ (hw.pull_crash_reports: every report in D:\\crashes) and must read SEQ 1.., KeBugCheckEx, code 00000290, p1..p4 = 1..4.
-RESULT RECORD ok | FAILED (exit 5). Console silence = HANG (exit 3, latch kept, as crash_test_job.py; no restore is attempted on a dead console).
-Then the default build is restored exactly as the standing restore args do (set_good t291cpta ;; ensure_build tag=t261mrpta retry=true ;; health) and the lease is
-released with the menu-drawn cleanup. RESULT RESTORE ok | FAILED (exit 6). The build's files must be in the mirror's builds/. D:\\rctest.bin stays on the console.
-usage: pt_crash_job.py TAG [LAUNCHES]   (LAUNCHES 2..3, default 2: ~7 min of console time)"""
+"""pt_crash_job.py TAG - hardware proof of the PLAYTEST kernel-stop record (#323, D-arch-91 / D-arch-92), in ONE console job.
+The playtest-flavour test build TAG (build: H720_RCTEST=stop:900 python3 tools/build.py TAG --playtest, e.g. TAG t323zp; the flavour is plain playtest, not ptagent: a
+ptagent build has telem.c's hook instead) is uploaded as D:\\rctest.bin and launched by the console's kexec (hw.py's ensure_build refuses images without the agent, so the
+upload + launch_net of rc_page_job.py). Launch 1: at frame 600 pt_kbc_arm patches KeBugCheckEx / KeBugCheck and reserves the record page through the allocator, at frame
+900 rc_test_frame forces KeBugCheckEx(0x290, 1, 2, 3, 4): the stop is written into the page and the box cold-reboots (dashboard, autoboot of dev.xbe: the default build
+answers). Launch 2: the same image reaches frame 600, reserves the same physical page (the previous bytes are intact), finds the record and writes it as a report in
+D:\\crashes, then stops again at 900 and cold-reboots (the next boot would write that second record).
+D:\\crashes may already hold reports (the #321 release experiment left an R290 one). The job pulls the folder BEFORE launch 1 and AFTER launch 2 (hw.pull_crash_reports,
+telemetry/323/before and telemetry/323/after) and passes on EXACTLY ONE report that is new or changed, which reads P323 SEQ=n (n = the highest SEQ before + 1), KeBugCheckEx,
+code 00000290, p1..p4 = 1..4, a caller and the stack words. RESULT RECORD ok | FAILED.
+Order of the end: HANG (console silence after a launch: exit 3, latch kept, no restore) | otherwise the standing restore runs whatever happened (set_good t291cpta,
+ensure_build tag=t261mrpta retry=true, health: ALL THREE steps, each bounded by its --budget + 60 s) | the lease is released in a finally (the menu-drawn cleanup first on the
+normal path). Exit: 0 ok; 3 hang; 5 record FAILED; 6 restore FAILED; 7 an exception (printed; after the upload the restore still ran); the cleanup's own code otherwise.
+Console time: typical 6-8 min (HW run 277 s + the restore). Worst case (every wait at its bound): before-pull + upload ~2 min, 2 x (launch 30 s + wait 240 s) = 9 min, pull ~1 min,
+restore 3 x 510 s = 25.5 min, cleanup ~5 min: about 43 min, longer than the 15 min of a normal run and longer than the 1800 s lease TTL; the restore bounds apply only when a
+step hangs. A silent console ends at the HANG exit after about 11 min.
+usage: pt_crash_job.py TAG"""
 import os, re, subprocess, sys, time
 MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(MOD, 'tools'))
 import deploy_safety as DS
 NAME = 'rctest.bin'
-EXIT_RECORD, EXIT_RESTORE = 5, 6
+EXIT_RECORD, EXIT_RESTORE, EXIT_ERROR = 5, 6, 7
 RESTORE = (('--budget', '450', 'set_good', 't291cpta'), ('--budget', '450', 'ensure_build', 'tag=t261mrpta', 'retry=true'), ('health',))
-HEAD = 'P323 SEQ=%08X\r\nKeBugCheckEx code=00000290 p1=00000001 p2=00000002 p3=00000003 p4=00000004 caller='
+REPORT = re.compile(r'P323 SEQ=([0-9A-F]{8})\r\nKeBugCheckEx code=00000290 p1=00000001 p2=00000002 p3=00000003 p4=00000004 caller=[0-9A-F]{8}\r\nstack words=[0-9A-F]{8}\r\n')
+ANY_SEQ = re.compile(r'SEQ=([0-9A-F]{8})')
 
 
 def load():
-    sys.path.insert(0, os.path.join(MOD, 'tools')); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import hw, crash_test_job as C
     return hw, C
 
 
-def verify(texts, launches):
-    """texts: {report name: text}. Launch k+1 writes record k, so LAUNCHES 2 leaves SEQ 1 in crash0001.txt; 3 leaves SEQ 1 and 2 (crash0001 / crash0002).
+def verify(before, after):
+    """before / after: {report name: text} of D:\\crashes. Exactly one report is new or changed; it is a P323 report of the forced stop whose SEQ is the highest before + 1.
     -> (ok, why)"""
-    want = {'crash0001.txt': 1, 'crash0002.txt': 2}
-    names = sorted(want)[:launches - 1]
-    if sorted(texts) != names: return False, 'reports %s, wanted %s' % (sorted(texts), names)
-    for n in names:
-        t = texts[n]
-        if not (t.startswith(HEAD % want[n]) and 'stack words=' in t): return False, '%s does not read SEQ %d / KeBugCheckEx 0x290 / p1..p4 1..4: %r' % (n, want[n], t[:150])
+    new = sorted(n for n, t in after.items() if before.get(n) != t)
+    if len(new) != 1: return False, 'new or changed reports: %s (wanted exactly one); before %s, after %s' % (new, sorted(before), sorted(after))
+    t = after[new[0]]; m = REPORT.match(t)
+    if not m: return False, '%s is not a P323 report of KeBugCheckEx 0x290 with p1..p4 = 1..4: %r' % (new[0], t[:160])
+    top = max([int(x, 16) for v in before.values() for x in ANY_SEQ.findall(v[:40])] or [0])
+    if int(m.group(1), 16) != top + 1: return False, '%s reads SEQ %s, wanted %08X (highest before %d + 1)' % (new[0], m.group(1), top + 1, top)
     return True, ''
+
+
+def snapshot(hw, local):
+    """{name: text} of every report in D:\\crashes, copied to `local` (telemetry)"""
+    out = {}
+    for g in hw.pull_crash_reports(local):
+        with open(g['local'], 'rb') as f: out[g['name']] = f.read().decode('ascii', 'replace')
+    return out
 
 
 def upload(hw, tag):
@@ -54,47 +68,68 @@ def launch_and_wait(hw, C, t0, label):
 
 
 def restore(t):
-    """the standing restore (hw_cmds_job's `set_good ;; ensure_build ;; health`), on the lease `t` this job holds. -> True when every step returned 0"""
-    env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t, HW_JOB='1')
+    """the standing restore (hw_cmds_job's `set_good ;; ensure_build ;; health`), on the lease `t` this job holds: every step runs, whatever the one before returned
+    (health is always reached), each bounded by its --budget + 60 s. -> True when all three returned 0"""
+    env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t, HW_JOB='1'); ok = True
     for c in RESTORE:
-        r = subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(c), cwd=MOD, env=env, capture_output=True, text=True, creationflags=DS.win_flags())
-        print('restore >>', ' '.join(c), '<< rc', r.returncode, (r.stdout + r.stderr).strip()[-200:], flush=True)
-        if r.returncode: return False
-    return True
+        limit = (float(c[1]) if c[0] == '--budget' else 150.0) + 60.0
+        try:
+            r = subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(c), cwd=MOD, env=env, capture_output=True, text=True, timeout=limit, creationflags=DS.win_flags())
+            rc, tail = r.returncode, (r.stdout + r.stderr).strip()[-200:]
+        except subprocess.TimeoutExpired:
+            rc, tail = 'timeout after %.0f s' % limit, ''
+        print('restore >>', ' '.join(c), '<< rc', rc, tail, flush=True)
+        if rc != 0: ok = False
+    return ok
 
 
 def main(argv, hw=None, C=None):
-    if not argv or not re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', argv[0]): sys.exit(__doc__)
-    tag = argv[0]; launches = int(argv[1]) if len(argv) > 1 else 2
-    if launches not in (2, 3): sys.exit(__doc__)
+    if len(argv) != 1 or not re.fullmatch(r'[A-Za-z0-9_.-]{1,40}', argv[0]): sys.exit(__doc__)
+    tag = argv[0]
     if hw is None: hw, C = load()
     here = os.path.join(hw.data_dir(), 'builds', tag + '.xbe')
     if not os.path.isfile(here): sys.exit('pt_crash_job: no %s' % here)
     t0 = time.time()
     tok = hw.acquire('pm', task='pt_crash', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
-    hw.OWNER, hw.TOKEN = 'pm', t; os.environ.update(HW_OWNER='pm', HW_TOKEN=t)
-    print('before: build', C.ping_held(), flush=True)
-    upload(hw, tag); time.sleep(3)
-    for k in range(1, launches + 1):
-        res = launch_and_wait(hw, C, t0, 'launch %d of %d' % (k, launches))
-        if not res['back']:
-            code = C.hang(res)
+    released = False; uploaded = False; hung = None; err = False; good = False
+    try:
+        hw.OWNER, hw.TOKEN = 'pm', t; os.environ.update(HW_OWNER='pm', HW_TOKEN=t)
+        try:
+            print('before: build', C.ping_held(), flush=True)
+            before = snapshot(hw, 'mod/telemetry/323/before')
+            print('D:\\crashes before:', sorted(before), flush=True)
+            uploaded = True                                    # (from here on the console may be mid-launch: the restore always runs)
+            upload(hw, tag); time.sleep(3)
+            for k in (1, 2):
+                res = launch_and_wait(hw, C, t0, 'launch %d of 2' % k)
+                if not res['back']: hung = C.hang(res); break
+            if hung is None:
+                after = snapshot(hw, 'mod/telemetry/323/after')
+                for n in sorted(after):
+                    if before.get(n) != after[n]: print('--- D:\\crashes\\' + n, flush=True); print(after[n], flush=True)
+                good, why = verify(before, after)
+                print('RESULT RECORD %s%s' % ('ok' if good else 'FAILED', '' if good else ': ' + why), flush=True)
+        except Exception as e:
+            err = True; print('RESULT EXCEPTION %s: %s' % (type(e).__name__, str(e)[:300]), flush=True)
+        if hung is not None:
             try: hw.release('pm', t)
             except Exception as e: print('release failed', e, flush=True)
-            return code
-    texts = {}
-    try:
-        for g in hw.pull_crash_reports('mod/telemetry/323'):
-            texts[g['name']] = open(g['local'], 'rb').read().decode('ascii', 'replace')
-            print('--- D:\\crashes\\' + g['name'], flush=True); print(texts[g['name']], flush=True)
-    except Exception as e: print('pull failed:', str(e)[:200], flush=True)
-    good, why = verify(texts, launches)
-    print('RESULT RECORD %s%s' % ('ok' if good else 'FAILED', '' if good else ': ' + why), flush=True)
-    rest = restore(t)
-    print('RESULT RESTORE %s' % ('ok' if rest else 'FAILED'), flush=True)
-    rc = C.clean_after_return(t)
-    print('RESULT TIME %.0f s of console time' % (time.time() - t0), flush=True)
-    return EXIT_RECORD if not good else EXIT_RESTORE if not rest else rc
+            released = True
+            return hung
+        rest = True
+        if uploaded:
+            rest = restore(t)
+            print('RESULT RESTORE %s' % ('ok' if rest else 'FAILED'), flush=True)
+        rc = 0
+        if uploaded or not err:
+            released = True                                    # clean_after_return releases the lease itself, in its own finally
+            rc = C.clean_after_return(t)
+        print('RESULT TIME %.0f s of console time' % (time.time() - t0), flush=True)
+        return EXIT_ERROR if err else EXIT_RECORD if not good else EXIT_RESTORE if not rest else rc
+    finally:
+        if not released:
+            try: hw.release('pm', t)
+            except Exception as e: print('release failed', e, flush=True)
 
 
 if __name__ == '__main__': sys.exit(main(sys.argv[1:]))
