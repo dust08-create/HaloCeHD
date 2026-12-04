@@ -28,10 +28,12 @@ pub const PLAYTEST_RCTEST: &str = "stop:900";
 /// Every flavour the gate builds and the emulator suites may name: [`FLAVOURS`] and [`PLAYTEST`].
 pub const BUILT: [(&str, &str, &[&str]); 4] = [FLAVOURS[0], FLAVOURS[1], FLAVOURS[2], PLAYTEST];
 
-/// The environment a flavour's build adds (only the playtest test build's `H720_RCTEST`).
+/// The environment a flavour's build sets: `H720_RCTEST` for every flavour (the playtest test build's value, else empty, which
+/// `flavour.rs` reads as off), so an ambient setting never reaches the release build or the cache.
 #[must_use]
 pub fn flavour_env(flavour: &str) -> Vec<(String, String)> {
-    if flavour == PLAYTEST.0 { vec![("H720_RCTEST".to_owned(), PLAYTEST_RCTEST.to_owned())] } else { vec![] }
+    let v = if flavour == PLAYTEST.0 { PLAYTEST_RCTEST } else { "" };
+    vec![("H720_RCTEST".to_owned(), v.to_owned())]
 }
 
 /// The five flavours the code map measures (docs/codemap/sizes.tsv): (tag suffix, build flags). The `pta` suffix is
@@ -368,7 +370,7 @@ mod tests {
         assert_eq!(BUILT.map(|(f, ..)| f), ["release", "telem", "ptagent", "playtest"]);
         assert_eq!(tag("playtest"), Some("gate-pt"));
         assert_eq!(flavour_env("playtest"), [("H720_RCTEST".to_owned(), PLAYTEST_RCTEST.to_owned())]);
-        assert!(["release", "telem", "ptagent"].iter().all(|f| flavour_env(f).is_empty()));
+        assert!(["release", "telem", "ptagent"].iter().all(|f| flavour_env(f) == [("H720_RCTEST".to_owned(), String::new())]));
         let t = std::env::temp_dir().join(format!("gate-playtest-job-{}", std::process::id()));
         let j = build_job_env("build head playtest".into(), &t, PLAYTEST.1, PLAYTEST.2, &flavour_env("playtest"));
         assert!(j.argv.windows(2).any(|w| w == ["gate-pt", "--playtest"]), "{:?}", j.argv);

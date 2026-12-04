@@ -1311,6 +1311,7 @@ pub fn run_cmd(args: &[String]) -> ExitCode {
         .arg(&r.map)
         .current_dir(&r.tree)
         .env("EMU_OUT", &r.out)
+        .env("H720_GATE", "1") // #324: a suite that skips on a missing symbol (emu_ptcrash) fails instead when the gate runs it
         .env("PYTHONUNBUFFERED", "1")
         .stdin(Stdio::null())
         .stderr(Stdio::inherit())
