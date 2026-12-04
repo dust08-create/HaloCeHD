@@ -710,6 +710,18 @@ pub const LOAD_SITES: &[Site] = &[
         "import ctypes, hashlib, os, shutil, stat, subprocess, sys, tempfile",
         "the same ctypes import, judged by the import allowlist (ctypes is not on it): the native helper only (048h review)",
     ),
+    (
+        "tests/uc_wcread.py",
+        "mention",
+        "import atexit, bisect, ctypes, os, sys",
+        "ctypes struct layouts and casts for the C read hook that uc_native builds and loads (reviewed above); loads no Python (#324: emu_ptcrash reaches it through emu_shots)",
+    ),
+    (
+        "tests/uc_wcread.py",
+        "import",
+        "import atexit, bisect, ctypes, os, sys",
+        "the same ctypes import, judged by the import allowlist: struct types and pointer casts only, no library of its own (#324)",
+    ),
 ];
 
 /// The trimmed line of `text` holding byte `at`.
