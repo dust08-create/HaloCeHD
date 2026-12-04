@@ -76,7 +76,7 @@ More: [Module controls and context](../../../docs/modules/dev.md).
 - tl_poll: 106 lines, 74 branches (threshold 120 lines / 20 branches)
 - ini_extra_load: 186 lines, 39 branches (threshold 120 lines / 20 branches)
 - telem_frame: 59 lines, 38 branches (threshold 120 lines / 20 branches)
-- 22 buffers with unknown size
+- 21 buffers with unknown size
 - 20 hooks without named containing stock functions
 - 3 rules with no check
 

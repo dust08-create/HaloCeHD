@@ -2406,7 +2406,7 @@ def _boot_record(why):
 
 
 def known_bad_refusal(tag):
-    """#319: the reason a deploy of `tag` would be a no-op for dev.xbe (the boot guard's known-bad record names dev.xbe|tag), else None. Reads D:\h720boot.flg
+    """#319: the reason a deploy of `tag` would be a no-op for dev.xbe (the boot guard's known-bad record names dev.xbe|tag), else None. Reads h720boot.flg on D:
     (one small get); a console that does not answer or a torn record is no refusal (the deploy itself finds out)."""
     try:
         rel, here = _local('mod/telemetry/console/h720boot_%s.flg' % time.strftime('%Y%m%d_%H%M%S')); agent('get', 30, name=DS.BOOT_FLG, local=rel, limit=25)

@@ -140,7 +140,7 @@ def parse_boot_flg(b):
 
 
 def known_bad_problem(rec, tag):
-    """#319: None, or why a promote of `tag` to D:\dev.xbe cannot boot. The boot guard (src/dev/hang.c hg_ini) keeps the image it struck out as `bad`
+    """#319: None, or why a promote of `tag` to dev.xbe on D: cannot boot. The boot guard (src/dev/hang.c hg_ini) keeps the image it struck out as `bad`
     ("<leaf>|<tag>", lowercase leaf) until ANOTHER image is struck out; it is keyed by the tag, not the bytes, so redeploying the same tag boots
     good.xbe at once (319-d: t315 struck out 12-02 17:13, redeployed 12-04, back as the fallback after 18.5 s, no crash). rec = parse_boot_flg()."""
     if not isinstance(rec, dict) or not rec.get('magic_ok'): return None
