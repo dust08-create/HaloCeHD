@@ -7,14 +7,15 @@ upload + launch_net of rc_page_job.py). Launch 1: at frame 600 pt_kbc_arm patche
 answers). Launch 2: the same image reaches frame 600, reserves the same physical page (the previous bytes are intact), finds the record and writes it as a report in
 D:\\crashes, then stops again at 900 and cold-reboots (the next boot would write that second record).
 D:\\crashes may already hold reports (the #321 release experiment left an R290 one). The job pulls the folder BEFORE launch 1 and AFTER launch 2 (hw.pull_crash_reports,
-telemetry/323/before and telemetry/323/after) and passes on EXACTLY ONE report that is new or changed, which reads P323 SEQ=n (n = the highest SEQ before + 1), KeBugCheckEx,
-code 00000290, p1..p4 = 1..4, a caller and the stack words. RESULT RECORD ok | FAILED.
+telemetry/323/before and telemetry/323/after) and passes on ONE or TWO reports that are new or changed (a record an earlier run left in the page is written by launch 1 of this one, the
+record of this run by launch 2: job 323-c), all P323 reports of KeBugCheckEx, code 00000290, p1..p4 = 1..4, a caller and the stack words, with SEQs consecutive from the highest
+SEQ before + 1. RESULT RECORD ok | FAILED.
 Order of the end: HANG (console silence after a launch: exit 3, latch kept, no restore) | otherwise the standing restore runs whatever happened (set_good t291cpta,
-ensure_build tag=t261mrpta retry=true, health: ALL THREE steps, each bounded by its --budget + 60 s) | the lease is released in a finally (the menu-drawn cleanup first on the
+ensure_build tag=t261mrpta retry=true, health: ALL THREE steps, each bounded by its --budget + 30 s) | the lease is released in a finally (the menu-drawn cleanup first on the
 normal path). Exit: 0 ok; 3 hang; 5 record FAILED; 6 restore FAILED; 7 an exception (printed; after the upload the restore still ran); the cleanup's own code otherwise.
 Console time: typical 6-8 min (HW run 277 s + the restore). Worst case (every wait at its bound): before-pull + upload ~2 min, 2 x (launch 30 s + wait 240 s) = 9 min, pull ~1 min,
-restore 3 x 510 s = 25.5 min, cleanup ~5 min: about 43 min, longer than the 15 min of a normal run and longer than the 1800 s lease TTL; the restore bounds apply only when a
-step hangs. A silent console ends at the HANG exit after about 11 min.
+restore (120 + 30) + (300 + 30) + (60 + 30) = 570 s = 9.5 min, cleanup ~5 min: about 27 min, inside the ticket's 30 min console limit and the 1800 s lease TTL (the restore bounds
+apply only when a step hangs). A silent console ends at the HANG exit after about 11 min.
 usage: pt_crash_job.py TAG"""
 import os, re, subprocess, sys, time
 MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -22,7 +23,8 @@ sys.path.insert(0, os.path.join(MOD, 'tools'))
 import deploy_safety as DS
 NAME = 'rctest.bin'
 EXIT_RECORD, EXIT_RESTORE, EXIT_ERROR = 5, 6, 7
-RESTORE = (('--budget', '450', 'set_good', 't291cpta'), ('--budget', '450', 'ensure_build', 'tag=t261mrpta', 'retry=true'), ('health',))
+RESTORE = (('--budget', '120', 'set_good', 't291cpta'), ('--budget', '300', 'ensure_build', 'tag=t261mrpta', 'retry=true'), ('--budget', '60', 'health'))   # (the standing restore, with short budgets: the default build is normally already installed)
+EXIT_HANG = 3
 REPORT = re.compile(r'P323 SEQ=([0-9A-F]{8})\r\nKeBugCheckEx code=00000290 p1=00000001 p2=00000002 p3=00000003 p4=00000004 caller=[0-9A-F]{8}\r\nstack words=[0-9A-F]{8}\r\n')
 ANY_SEQ = re.compile(r'SEQ=([0-9A-F]{8})')
 
@@ -37,11 +39,14 @@ def verify(before, after):
     """before / after: {report name: text} of D:\\crashes. Exactly one report is new or changed; it is a P323 report of the forced stop whose SEQ is the highest before + 1.
     -> (ok, why)"""
     new = sorted(n for n, t in after.items() if before.get(n) != t)
-    if len(new) != 1: return False, 'new or changed reports: %s (wanted exactly one); before %s, after %s' % (new, sorted(before), sorted(after))
-    t = after[new[0]]; m = REPORT.match(t)
-    if not m: return False, '%s is not a P323 report of KeBugCheckEx 0x290 with p1..p4 = 1..4: %r' % (new[0], t[:160])
+    if not 1 <= len(new) <= 2: return False, 'new or changed reports: %s (wanted one or two); before %s, after %s' % (new, sorted(before), sorted(after))
+    seqs = []
+    for n in new:
+        m = REPORT.match(after[n])
+        if not m: return False, '%s is not a P323 report of KeBugCheckEx 0x290 with p1..p4 = 1..4: %r' % (n, after[n][:160])
+        seqs.append(int(m.group(1), 16))
     top = max([int(x, 16) for v in before.values() for x in ANY_SEQ.findall(v[:40])] or [0])
-    if int(m.group(1), 16) != top + 1: return False, '%s reads SEQ %s, wanted %08X (highest before %d + 1)' % (new[0], m.group(1), top + 1, top)
+    if sorted(seqs) != list(range(top + 1, top + 1 + len(seqs))): return False, 'SEQs %s, wanted %s (highest before %d, consecutive)' % (sorted(seqs), list(range(top + 1, top + 1 + len(seqs))), top)
     return True, ''
 
 
@@ -72,7 +77,7 @@ def restore(t):
     (health is always reached), each bounded by its --budget + 60 s. -> True when all three returned 0"""
     env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t, HW_JOB='1'); ok = True
     for c in RESTORE:
-        limit = (float(c[1]) if c[0] == '--budget' else 150.0) + 60.0
+        limit = float(c[1]) + 30.0
         try:
             r = subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(c), cwd=MOD, env=env, capture_output=True, text=True, timeout=limit, creationflags=DS.win_flags())
             rc, tail = r.returncode, (r.stdout + r.stderr).strip()[-200:]
@@ -102,7 +107,10 @@ def main(argv, hw=None, C=None):
             upload(hw, tag); time.sleep(3)
             for k in (1, 2):
                 res = launch_and_wait(hw, C, t0, 'launch %d of 2' % k)
-                if not res['back']: hung = C.hang(res); break
+                if not res['back']:
+                    try: hung = C.hang(res)
+                    except Exception as e: print('hang() raised %s: %s' % (type(e).__name__, str(e)[:200]), flush=True); hung = EXIT_HANG
+                    break
             if hung is None:
                 after = snapshot(hw, 'mod/telemetry/323/after')
                 for n in sorted(after):

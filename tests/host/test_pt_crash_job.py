@@ -22,11 +22,18 @@ class Verify(unittest.TestCase):
         before = {'crash0001.txt': OLD_R, 'crash0002.txt': NEW % 2}
         s.assertEqual(J.verify(before, {'crash0001.txt': NEW % 3, 'crash0002.txt': NEW % 2}), (True, ''))
 
+    def test_323c_situation_two_new_reports_with_consecutive_seqs_pass(s):                    # a record left by the earlier run (SEQ 3) + this run's (SEQ 4); before: R290 SEQ 1 and P323 SEQ 2
+        before = {'crash0001.txt': OLD_R, 'crash0002.txt': NEW % 2}
+        s.assertEqual(J.verify(before, {'crash0001.txt': NEW % 3, 'crash0002.txt': NEW % 4}), (True, ''))
+        s.assertEqual(J.verify(before, {'crash0001.txt': NEW % 4, 'crash0002.txt': NEW % 3}), (True, ''))   # (either slot order)
+
+    def test_two_new_reports_with_a_gap_or_a_stale_seq_fail(s):
+        before = {'crash0001.txt': OLD_R, 'crash0002.txt': NEW % 2}
+        s.assertFalse(J.verify(before, {'crash0001.txt': NEW % 3, 'crash0002.txt': NEW % 5})[0]); s.assertFalse(J.verify(before, {'crash0001.txt': NEW % 2 + 'x', 'crash0002.txt': NEW % 2})[0])
+        s.assertFalse(J.verify({}, {'crash0001.txt': NEW % 1, 'crash0002.txt': NEW % 2, 'crash0003.txt': NEW % 3})[0])           # three is too many
+
     def test_nothing_new_fails(s):
         s.assertFalse(J.verify({'crash0001.txt': OLD_R}, {'crash0001.txt': OLD_R})[0])
-
-    def test_two_new_reports_fail(s):
-        s.assertFalse(J.verify({}, {'crash0001.txt': NEW % 1, 'crash0002.txt': NEW % 2})[0])
 
     def test_wrong_content_fails(s):
         for bad in (NEW.replace('code=00000290', 'code=B0400076') % 1, (NEW % 1).replace('p4=00000004', 'p4=00000000'), (NEW % 1).replace('KeBugCheckEx', 'KeBugCheck'),
@@ -59,9 +66,9 @@ class Fake:
 
 
 class Main(unittest.TestCase):
-    def run_job(s, fake, restore_rc=(0, 0, 0), argv=('t323zp',)):
+    def run_job(s, fake, restore_rc=(0, 0, 0), argv=('t323zp',), hang=None):
         back = iter(fake.back)
-        C = types.SimpleNamespace(ping_held=lambda: 't261mrpta', hang=REAL_C.hang, EXIT_HANG=REAL_C.EXIT_HANG,
+        C = types.SimpleNamespace(ping_held=lambda: 't261mrpta', hang=hang or REAL_C.hang, EXIT_HANG=REAL_C.EXIT_HANG,
                                   wait_back=lambda f: {'back': 't261mrpta' if next(back) else None, 'errors': [], 'seconds': 240.0, 'latched': True},
                                   clean_after_return=lambda t: (fake.log.append('clean') or 0))
         steps = []; rcs = iter(restore_rc)
@@ -74,7 +81,7 @@ class Main(unittest.TestCase):
             rc = J.main(list(argv), hw=fake, C=C)
         return rc, steps
 
-    RESTORE = [['--budget', '450', 'set_good', 't291cpta'], ['--budget', '450', 'ensure_build', 'tag=t261mrpta', 'retry=true'], ['health']]
+    RESTORE = [['--budget', '120', 'set_good', 't291cpta'], ['--budget', '300', 'ensure_build', 'tag=t261mrpta', 'retry=true'], ['--budget', '60', 'health']]
 
     def test_pass_exit_0_literal_restore_then_cleanup(s):
         f = Fake(); rc, steps = s.run_job(f)
@@ -96,6 +103,13 @@ class Main(unittest.TestCase):
         f = Fake(back=(False,)); rc, steps = s.run_job(f); s.assertEqual(rc, 3); s.assertEqual(steps, []); s.assertEqual(f.log.count('launch_net'), 1)
         s.assertEqual(f.log[-1], 'release'); s.assertNotIn('clean', f.log)
 
+    def test_hang_verdict_that_raises_is_still_the_hang_path_exit_3(s):
+        f = Fake(back=(False,))
+        with mock.patch.object(REAL_C, 'hang', side_effect=RuntimeError('latch write failed')):
+            C_hang = REAL_C.hang
+            rc, steps = s.run_job(f, hang=C_hang)
+        s.assertEqual(rc, 3); s.assertEqual(steps, []); s.assertEqual(f.log[-1], 'release'); s.assertNotIn('clean', f.log)
+
     def test_exception_at_launch_1_restores_and_releases_exit_7(s):
         f = Fake(boom='launch_net'); rc, steps = s.run_job(f); s.assertEqual(rc, 7); s.assertEqual(steps, s.RESTORE); s.assertEqual(f.log[-1], 'clean')
 
@@ -104,7 +118,10 @@ class Main(unittest.TestCase):
         rc, steps = s.run_job(f); s.assertEqual(rc, 7); s.assertEqual(steps, []); s.assertEqual(f.log, ['acquire', 'release'])
 
     def test_the_documented_worst_case_and_bounds(s):
-        s.assertIn('about 43 min', J.__doc__); s.assertEqual([c[1] for c in J.RESTORE if c[0] == '--budget'], ['450', '450'])
+        s.assertIn('about 27 min', J.__doc__)
+        s.assertEqual([c[1] for c in J.RESTORE], ['120', '300', '60'])
+        restore_s = sum(float(c[1]) + 30 for c in J.RESTORE); worst_s = 120 + 2 * (30 + 240) + 60 + restore_s + 300      # before-pull + upload, 2 launches, pull, restore, cleanup
+        s.assertEqual(restore_s, 570); s.assertLess(worst_s, 1800)
 
 
 if __name__ == '__main__': unittest.main()
