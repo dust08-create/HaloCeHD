@@ -49,19 +49,19 @@ class Bus:
         b.w.append((port, val & ((1 << (8 * size)) - 1)))
         if port == 0xC002 and (val & 0xFF) == 0x1A: b.started = True
         if (port == 0xC002 and (val & 0xFF) == 0x1A and b.mode == 'ok') or port == 0xCF9: uc.emu_stop()   # (the SMC's ~1 s wait is not emulated)
-def run(entry, mode, args, mu):
+def run(entry, mode, args, mu, sp=0x50F000):
     b = Bus(mode)
     h1 = mu.hook_add(UC_HOOK_INSN, b.inp, None, 1, 0, UC_X86_INS_IN); h2 = mu.hook_add(UC_HOOK_INSN, b.out, None, 1, 0, UC_X86_INS_OUT)
     mu.reg_write(UC_X86_REG_EFLAGS, 0x202)                                    # IF set, as a running kernel
-    sp = 0x50F000; w = lambda a, v: mu.mem_write(a, struct.pack('<I', v & 0xFFFFFFFF))
+    w = lambda a, v: mu.mem_write(a, struct.pack('<I', v & 0xFFFFFFFF))
     for a in reversed(args): sp -= 4; w(sp, a)
     sp -= 4; w(sp, EMU_RET); mu.reg_write(UC_X86_REG_ESP, sp)
     try: mu.emu_start(entry, EMU_RET, count=60_000_000)
     finally: mu.hook_del(h1); mu.hook_del(h2)
     return b, mu.reg_read(UC_X86_REG_EFLAGS)
 SEQ = [(0xC000, 0xFFFF), (0xC004, 0x20), (0xC008, 0x02), (0xC006, 0x01), (0xC002, 0x1A)]
-def stop(b, which=0, args=(0xB0400076, 1, 2, 3, 4), mode='ok'):
-    bus, fl = run(KEX if which == 0 else KBC, mode, args if which == 0 else args[:1], b.mu); b.bus = bus; return b, fl
+def stop(b, which=0, args=(0xB0400076, 1, 2, 3, 4), mode='ok', sp=0x50F000):
+    bus, fl = run(KEX if which == 0 else KBC, mode, args if which == 0 else args[:1], b.mu, sp); b.bus = bus; return b, fl
 def pagebytes(b): return b.E.mem(PAGE, 0x1000)
 def crash_names(b): return b.fs.names(CD) if CD.lower() in b.fs.dirs else None
 def txt(b, n): return b.fs.files[(CD + '\\' + n).lower()][1].decode()
@@ -129,7 +129,7 @@ check('a second stop (nested) does not overwrite the first record', pagebytes(bs
 # bad records are ignored and cleared
 good = bytearray(pg)
 bad = bytearray(good); bad[16 + 8] ^= 0x40
-bb = boot(page=bytes(bad)); check('a bad CRC is ignored: no folder, no file, page cleared', crash_names(bb) is None and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0)
+bb = boot(page=bytes(bad)); check('a bad CRC is ignored: no folder, no file, page cleared (a bad record is not kept)', crash_names(bb) is None and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0)
 bad = bytearray(good); bad[0] ^= 1
 bb = boot(page=bytes(bad)); check('a bad magic is ignored (a page the box never wrote): nothing written', crash_names(bb) is None)
 bad = bytearray(good); bad[4] = 0xFF
@@ -139,19 +139,24 @@ def seeded():
     d = boot().fs; d.mkdir(CD); d.put(CD + '\\crash0001.txt', b'P323 SEQ=00000005\r\nold'); d.put(CD + '\\crash0002.txt', b'P323 SEQ=00000006\r\nold'); return d
 def untouched(b): return crash_names(b) == ['crash0001.txt', 'crash0002.txt'] and txt(b, 'crash0001.txt').endswith('old') and txt(b, 'crash0002.txt').endswith('old')
 d = seeded(); bb = boot(disk=d, page=pg, setup=lambda f: f.set_free(32 << 20))
-check('full storage (32 MiB free < the 64 MiB floor): nothing written, no temp, both old reports kept, page cleared', untouched(bb) and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0, str(crash_names(bb)))
+check('full storage (32 MiB free < the 64 MiB floor): nothing written, no temp, both old reports kept, the record KEPT in the page for the next boot', untouched(bb) and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0x32333350, str(crash_names(bb)))
 d = seeded(); bb = boot(disk=d, page=pg, setup=lambda f: f.fail_after.__setitem__((CD + '\\crash0000.tmp').lower(), 20))
-check('the write fails (disk fills during it): the temp is deleted, both old reports kept', untouched(bb), str(crash_names(bb)))
+check('the write fails (disk fills during it): the temp is deleted, both old reports kept, the record kept in the page', untouched(bb) and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0x32333350, str(crash_names(bb)))
 d = seeded(); bb = boot(disk=d, page=pg, setup=lambda f: setattr(f, 'fail_rename', True))
-check('the rename fails: no temp left; the older report was removed first, so at most two files', crash_names(bb) is not None and 'crash0000.tmp' not in crash_names(bb) and len(crash_names(bb)) <= 2, str(crash_names(bb)))
+check('the rename fails: no temp left, BOTH old reports still there (the oldest is not deleted first), the record kept in the page', untouched(bb) and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0x32333350, str(crash_names(bb)))
 d = seeded(); bb = boot(disk=d, page=pg, setup=lambda f: f.locked.add((CD + '\\crash0001.txt').lower()))
-check('the oldest report cannot be deleted (open elsewhere): the temp is deleted, nothing new, both kept', untouched(bb), str(crash_names(bb)))
+check('the oldest report is open elsewhere (the replace is refused): the temp is deleted, nothing new, both kept, the record kept in the page', untouched(bb) and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0x32333350, str(crash_names(bb)))
 d = boot().fs; d.mkdir(CD)
 for i in range(4096): d.put(CD + '\\foreign%04d.bin' % i, b'x')
 bb = boot(disk=d, page=pg)
-check('a folder at the FATX entry limit (4096 foreign entries): refused cleanly, no crash file, page cleared', not any(n.startswith('crash') for n in crash_names(bb)) and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0)
+check('a folder at the FATX entry limit (4096 foreign entries): refused cleanly, no crash file, the record kept in the page', not any(n.startswith('crash') for n in crash_names(bb)) and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0x32333350)
 d = boot().fs; bb = boot(disk=d, page=pg, setup=lambda f: f.fail_create.__setitem__('crashes', 0xC00000A2))
-check('the folder cannot be created (write-protected volume): clean give-up', crash_names(bb) is None and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0)
+check('the folder cannot be created (write-protected volume): clean give-up, the record kept in the page', crash_names(bb) is None and struct.unpack('<I', pagebytes(bb)[:4])[0] == 0x32333350)
+# the kept record is written by the next boot that can write, then the page is cleared
+bk = boot(disk=boot().fs, page=pagebytes(bb)); check('a kept record is written on the next boot with a healthy volume, then the page is cleared', crash_names(bk) == ['crash0001.txt'] and struct.unpack('<I', pagebytes(bk)[:4])[0] == 0, str(crash_names(bk)))
+# a leftover report of another writer (the #321 release experiment: R290 SEQ=1 in crash0001) is continued, not overwritten out of order
+d = boot().fs; d.mkdir(CD); d.put(CD + '\\crash0001.txt', b'R290 SEQ=00000001\r\nold')
+bk = boot(disk=d, page=pg); check('an old R290 report in slot 1: the new report is SEQ 2 in slot 2, the old one stays', crash_names(bk) == ['crash0001.txt', 'crash0002.txt'] and txt(bk, 'crash0002.txt').startswith('P323 SEQ=00000002') and txt(bk, 'crash0001.txt').startswith('R290'), str(crash_names(bk)))
 bp = boot(alloc_ok=False); bs, _ = stop(bp)
 check('no page (the allocator refuses every candidate): the stop still resets, nothing recorded, nothing written', crash_names(bp) is None and bp.bus.w == SEQ and len(bp.args) == 4, str(len(bp.args)))
 # ---- the test build (H720_RCTEST=stop[:FRAMES]): rc_test_frame forces KeBugCheckEx(0x290, 1, 2, 3, 4) after RCTEST_FRAMES calls: the exact stop the console job pt_crash_job.py proves
@@ -167,4 +172,8 @@ if 'OCC_rc_test_frame' in _syms:
     bn = boot(disk=bt.fs, page=pgt)
     tt = txt(bn, 'crash0001.txt') if crash_names(bn) == ['crash0001.txt'] else ''
     check('test build, next boot: crash0001.txt reads SEQ 1, KeBugCheckEx code 00000290, p1..p4 = 1..4 (the job\'s criterion)', tt.startswith('P323 SEQ=00000001\r\nKeBugCheckEx code=00000290 p1=00000001 p2=00000002 p3=00000003 p4=00000004 caller=') and 'stack words=' in tt, repr(tt[:120]))
+bf = boot(); bfs, _ = stop(bf, sp=0x508000); plf = struct.unpack('<40I', pagebytes(bfs)[16:176])
+check('a stop deep in a stack page keeps all 32 stack words', plf[7] == 32 and plf[8] == plf[6], str(plf[7]))
+bfs, _ = stop(boot(), which=1, args=(0xDEAD,))        # KeBugCheck at the very end of its stack page: the parameters after the first are not read past the page
+plb = struct.unpack('<40I', pagebytes(bfs)[16:176]); check('KeBugCheck at the end of a stack page: code kept, the unread parameters are zero, a record is made', plb[1] == 0xDEAD and plb[3:6] == (0, 0, 0) and struct.unpack('<I', pagebytes(bfs)[:4])[0] == 0x32333350, str([hex(x) for x in plb[:8]]))
 print(chr(10) + ('ALL OK' if not fails else 'FAILED: %s' % fails))

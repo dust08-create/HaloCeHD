@@ -6,7 +6,7 @@
  * caller and 32 stack words into one reserved physical page (magic last, CRC-32), then runs pt_kbc_reset as before: cli, wbinvd, the polled SMC reset (hg_reset), cold reboot.
  * The page is one MmAllocateContiguousMemoryEx page reserved at the same frame over telem's candidate list (kbc_phys[]: 96 / 112 / 80 / 63 MB). A playtest console may be a 128 MB
  * box (owner D-arch-92: "No playtest can be for 128mb"), so, unlike the release, the page may sit above 64 MB. The allocator returns the same physical page with the previous boot's
- * bytes, which survive the SMC reset. A stop before frame 600 leaves no record (the reset still happens).
+ * bytes, which survive the SMC reset. A stop before frame 600 finds both exports unpatched: the stock halt of #261, no record, no reset (not a regression).
  * The next playtest boot, right after reserving the page, writes a valid record as D:\crashes\crash0001.txt / crash0002.txt (two fixed slots, the oldest replaced; the first line holds
  * its sequence number) through crash0000.tmp + rename, only when the volume keeps 64 MiB free, then clears the page. Why this folder and not D:\crash.log (telem's append-only log): the
  * writer is the one proven on hardware (job 321-b) and on the emulator volume with every failure (full disk, rename, locked file, folder limit); it can never grow past two reports, and a
@@ -43,14 +43,15 @@ static void __attribute__((noinline)) pc_save(u32 which, u32 caller, const u32 *
     u32 *d = pc_pg + 4, i, n;
     if (!pc_pg || pc_nest++) return;
     pc_pg[0] = 0;
-    d[0] = which; for (i = 0; i < 5u; i++) d[1 + i] = a[i];
+    n = (0x1000u - ((u32)a & 0xFFFu)) / 4u;                                  /* the parameters stay on the stack's page: KeBugCheck has one, the reads past it are zero */
+    d[0] = which; for (i = 0; i < 5u; i++) d[1 + i] = i < n ? a[i] : 0u;
     d[6] = caller; n = (0x1000u - ((u32)(a - 1) & 0xFFFu)) / 4u; if (n > 32u) n = 32u;   /* never past the page of the stack pointer: that one is mapped */
     d[7] = n; for (i = 0; i < 32u; i++) d[8 + i] = i < n ? a[i - 1] : 0u;
     pc_pg[1] = PC_WORDS * 4u; pc_pg[2] = fx_crc((const u8 *)d, PC_WORDS * 4u); pc_pg[0] = PC_MAGIC;
 }
 /* the patched exports land here with the retail layout: return address, code, p1..p4 */
-static void __attribute__((noreturn, noinline)) pc_stop_ex(u32 code, u32 p1, u32 p2, u32 p3, u32 p4) { pc_save(0, (u32)__builtin_return_address(0), &code); pt_kbc_reset(); }
-static void __attribute__((noreturn, noinline)) pc_stop_bc(u32 code) { pc_save(1, (u32)__builtin_return_address(0), &code); pt_kbc_reset(); }
+static void __attribute__((noreturn, noinline)) pc_stop_ex(u32 code, u32 p1, u32 p2, u32 p3, u32 p4) { __asm__ volatile("cli" ::: "memory"); pc_save(0, (u32)__builtin_return_address(0), &code); pt_kbc_reset(); }
+static void __attribute__((noreturn, noinline)) pc_stop_bc(u32 code) { __asm__ volatile("cli" ::: "memory"); pc_save(1, (u32)__builtin_return_address(0), &code); pt_kbc_reset(); }
 
 #define PC_DIR "\\??\\D:\\crashes"
 static char pc_p[40];
@@ -65,14 +66,15 @@ static u8 *pc_s(u8 *d, const char *s) { while (*s) *d++ = (u8)*s++; return d; }
 static u8 *pc_h(u8 *d, const char *s, u32 v) { d = pc_s(d, s); fx_hex(d, v); return d + 8; }
 static const char pc_slot[2][15] = { "\\crash0001.txt", "\\crash0002.txt" };
 
-/* the record in the page is valid: format it into the page's upper 3 KB and write it (see the header); every step may fail */
-static void pc_write(void)
+/* the record in the page is valid: format it into the page's upper 3 KB and write it (see the header); every step may fail: 1 = the report is on D:, 0 = it is not
+ * (the caller keeps the page for the next boot). The slot is replaced by the rename itself (replace flag): the old report is never deleted without the new one in place. */
+static u32 pc_write(void)
 {
     u8 *t = (u8 *)pc_pg + 0x400, *d = t, c[17]; void *h; u32 n, i, e[2], sq[2], seq, tgt; unsigned long long av;
     const u32 *w = pc_pg + 4;
-    n = pc_path(""); if (fx_open(pc_p, n, &h, 0x00100001u, 3, 0x21, 0x10) < 0) return;      /* the folder, created when missing */
+    n = pc_path(""); if (fx_open(pc_p, n, &h, 0x00100001u, 3, 0x21, 0x10) < 0) return 0;      /* the folder, created when missing */
     i = fx_avail(h, &av); fx_close(h);
-    if (i && av < 0x04000000ull + 0x1000u) return;                                           /* full storage: give up (the 64 MiB floor of shotfs.c) */
+    if (i && av < 0x04000000ull + 0x1000u) return 0;                                           /* full storage: give up (the 64 MiB floor of shotfs.c) */
     for (i = 0; i < 2u; i++) {                                                               /* which slots exist, and their sequence numbers */
         n = pc_path(pc_slot[i]); e[i] = fx_open(pc_p, n, &h, 0x00100001u, 1, 0x60, 0x80) >= 0; sq[i] = 0;
         if (e[i]) {
@@ -89,17 +91,18 @@ static void pc_write(void)
     for (i = 0; i < 32u && i < w[7]; i++) d = pc_h(pc_s(d, i & 7u ? " " : "\r\n"), "", w[8 + i]);
     d = pc_s(d, "\r\n");
     n = pc_path("\\crash0000.tmp");
-    if (fx_open(pc_p, n, &h, 0x40110000u, 5, 0x60, 0x80) < 0) return;                        /* a stray temp of a failed earlier write is overwritten */
-    if (!fx_io(h, 1, t, (u32)(d - t), 0) || !fx_flush(h)) { fx_unlink(h); fx_close(h); return; }
-    if (e[tgt]) { n = pc_path(pc_slot[tgt]); if (fx_rm(pc_p, n, 0)) { fx_unlink(h); fx_close(h); return; } }   /* the oldest goes first: never three reports */
+    if (fx_open(pc_p, n, &h, 0x40110000u, 5, 0x60, 0x80) < 0) return 0;                        /* a stray temp of a failed earlier write is overwritten */
+    if (!fx_io(h, 1, t, (u32)(d - t), 0) || !fx_flush(h)) { fx_unlink(h); fx_close(h); return 0; }
     n = pc_path(pc_slot[tgt]);
-    if (fx_rename(h, pc_p, n, 0) < 0) fx_unlink(h);
+    i = fx_rename(h, pc_p, n, e[tgt]) >= 0;                                                   /* over the oldest report: a failure keeps it, and the temp goes */
+    if (!i) fx_unlink(h);
     fx_close(h);
+    return i;
 }
 
 /* once, at frame 600 (D-arch-88: as telem.c tl_kbc_arm): reserve the record page through the allocator, the first candidate this console grants (cached RW; a fixed page nobody
  * reserved gets render targets, job 321-a). The allocator hands back the same physical page with the previous boot's bytes intact, so a valid record in it is that boot's stop:
- * write it to D:\crashes, then clear it. */
+ * write it to D:\crashes, then clear it (only after the write succeeded). */
 static void pc_page_arm(void)
 {
     u32 (__attribute__((stdcall)) *al)(u32, u32, u32, u32, u32) = (void *)pc_export(166);     /* MmAllocateContiguousMemoryEx */
@@ -113,8 +116,7 @@ static void pc_page_arm(void)
     }
     if (!pc_pg) return;
     if (pc_pg[0] == PC_MAGIC) {
-        if (pc_pg[1] == PC_WORDS * 4u && fx_crc((const u8 *)(pc_pg + 4), PC_WORDS * 4u) == pc_pg[2]) pc_write();
-        pc_pg[0] = 0;                               /* consumed, or bad: either way not read again */
+        if (pc_pg[1] != PC_WORDS * 4u || fx_crc((const u8 *)(pc_pg + 4), PC_WORDS * 4u) != pc_pg[2] || pc_write()) pc_pg[0] = 0;   /* bad, or written: not read again; a failed write keeps the record for the next boot */
     }
 }
 

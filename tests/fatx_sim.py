@@ -213,6 +213,7 @@ class Fatx:
             if s.fail_rename: return 0xC0000022
             if dl in s.files or dl in s.dirs:
                 if not repl: return ST_COLLISION
+                if dl in s.locked: return ST_SHARING
             f = s.files.pop(h['low']); s.files[dl] = [dst, f[1]]; s.renamed.append((h['path'], dst)); s.mtime[dl] = s.mtime.pop(h['low'], s.tick)
             h['path'] = dst; h['low'] = dl; return 0
         return 0xC0000003
