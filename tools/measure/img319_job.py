@@ -6,7 +6,7 @@ check the dev-cave PTEs (pte_job's decode), then N cold relaunches of dev.xbe (h
 the build must stay alive for HOLD_S seconds with advancing presents (the 315-a loop came up on the menu and died 6 - 14 s later). The first
 failure STOPS the job (no further deploy, no restore: the console is looping) and the output says OWNER POWER CYCLE NEEDED. Clean: the default
 build is put back (set_good t291cpta, ensure_build t261mrpta retry), then the lease release (itself a cold relaunch).
-Outcome lines (grep OUTCOME): `OUTCOME <tag> CLEAN n/n` or `OUTCOME <tag> LOOP at relaunch i: ...  OWNER POWER CYCLE NEEDED`. Exit 0 = all clean."""
+Outcome lines (grep OUTCOME): `OUTCOME <tag> CLEAN n/n`, `... LOOP ... OWNER POWER CYCLE NEEDED` (only when no pong / no advancing presents), `... TAG MISMATCH` (alive, other build tag: the TAG must equal the file name and the sidecar tag; an -Os build is tagged <tag>-os by the builder unless the tag already ends so). Exit 0 = all clean."""
 import argparse
 import os
 import sys
@@ -21,33 +21,58 @@ SOFT_S = 780                     # no new image is started past this many second
 RESTORE_GOOD, RESTORE_BUILD = 't291cpta', 't261mrpta'
 
 
-def outcome(tag, relaunches, done, why=None):
-    """the one OUTCOME line of an image: CLEAN when all relaunches held, else the loop / stop with the power-cycle warning"""
+def outcome(tag, relaunches, done, why=None, kind='loop'):
+    """the one OUTCOME line of an image: CLEAN when all relaunches held; TAG MISMATCH when the console answers and presents but reports another
+    build tag (no power cycle: it is alive); else LOOP (no pong / no advancing presents) with the power-cycle warning"""
     if why is None:
         return 'OUTCOME %s CLEAN %d/%d cold relaunches' % (tag, done, relaunches)
+    if kind == 'pte':
+        return 'OUTCOME %s PTE FAIL: %s  (console alive: NO power cycle needed)' % (tag, why)
+    if kind == 'mismatch':
+        return 'OUTCOME %s TAG MISMATCH at relaunch %d of %d: %s  (console alive and presenting: NO power cycle needed)' % (tag, done + 1, relaunches, why)
     return 'OUTCOME %s LOOP at relaunch %d of %d: %s  ** OWNER POWER CYCLE NEEDED (the boot guard strikes out to good.xbe only after a power cycle, 315-a) **' % (tag, done + 1, relaunches, why)
 
 
+def probe(hw, tag, timeout):
+    """('ok' | 'mismatch' | 'silent', last pong): two pongs with advancing presents. ok = on `tag`; mismatch = alive and presenting but another build tag
+    (the -Os tag suffix, 319-a); silent = no pong / presents that do not advance (the only evidence of a loop)"""
+    deadline = time.monotonic() + timeout
+    prev = last = None
+    while True:
+        h = hw.health(); p = h.get('pong') or {}
+        if h.get('health') == 'alive' and p:
+            last = p
+            if prev and hw._pongs_advance(prev, p): return ('ok' if p.get('build') == tag else 'mismatch'), p
+            prev = p
+        else: prev = None
+        if time.monotonic() >= deadline: return 'silent', last
+        time.sleep(2)
+
+
 def one_image(hw, PTE, tag, relaunches, say):
-    """deploy + PTE + N held relaunches of one tag. (done, why): why None = clean"""
+    """deploy + PTE + N held relaunches of one tag. (done, why, kind): why None = clean; kind 'loop' | 'mismatch' | 'pte'"""
     try:
         builds = os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'builds')
         import json
-        with open(os.path.join(builds, tag + '.json')) as f: end = PTE.image_end(json.load(f))
-        if PTE.run(hw, tag, end, proof=True): return 0, 'PTE check failed (forbidden frame)'
+        with open(os.path.join(builds, tag + '.json')) as f: meta = json.load(f)
+        if meta.get('tag') != tag: return 0, 'sidecar tag %r is not %r: the image will report that tag (rebuild with --tag = the file name)' % (meta.get('tag'), tag), 'mismatch'
+        end = PTE.image_end(meta)
+        if PTE.run(hw, tag, end, proof=True): return 0, 'PTE check failed (forbidden frame)', 'pte'
     except (hw.HwError, OSError, ValueError, KeyError) as e:
-        return 0, 'deploy / PTE: %s' % str(e)[:200]
+        st, p = probe(hw, tag, 10)                                    # PTE.run's wait only says "no healthy advancing pong": tell a tag mismatch from silence
+        if st == 'mismatch': return 0, 'deploy: console alive, reports build %r (wanted %r): %s' % (p.get('build'), tag, str(e)[:100]), 'mismatch'
+        return 0, 'deploy / PTE: %s' % str(e)[:200], 'loop'
     for i in range(relaunches):
         try:
             say('relaunch %d/%d %s' % (i + 1, relaunches, hw.relaunch()))
-            PTE.wait_healthy(hw, tag, timeout=HOLD_S + 20)
-            time.sleep(HOLD_S)
-            h = hw.health(); p = h.get('pong') or {}
-            if h.get('health') != 'alive' or p.get('build') != tag: return i, 'not alive %d s after the menu: %s' % (HOLD_S, str(h)[:160])
+            st, p = probe(hw, tag, HOLD_S + 20)
+            if st == 'ok': time.sleep(HOLD_S); st, p = probe(hw, tag, 20)       # alive HOLD_S later too (the 315-a loop died 6 - 14 s after the menu)
+            if st == 'mismatch': return i, 'console alive and presenting (presents %s) but reports build %r, wanted %r' % (p.get('presents'), p.get('build'), tag), 'mismatch'
+            if st != 'ok': return i, 'no pong with advancing presents (last pong %s)' % (p,), 'loop'
             say('held %d s: presents %s' % (HOLD_S, p.get('presents')))
         except hw.HwError as e:
-            return i, str(e)[:200]
-    return relaunches, None
+            return i, str(e)[:200], 'loop'
+    return relaunches, None, None
 
 
 def main(argv=None):
@@ -70,10 +95,10 @@ def main(argv=None):
     try:
         for tag in a.tags:
             if time.monotonic() - t0 > SOFT_S: say('OUTCOME %s NOT RUN (%d s used)' % (tag, time.monotonic() - t0)); rc = rc or 4; continue
-            done, why = one_image(hw, PTE, tag, a.relaunches, say)
-            say(outcome(tag, a.relaunches, done, why))
-            if why: rc, looped = 1, True; break
-        if not looped and not a.no_restore:
+            done, why, kind = one_image(hw, PTE, tag, a.relaunches, say)
+            say(outcome(tag, a.relaunches, done, why, kind))
+            if why: rc, looped = 1, kind == 'loop'; break
+        if not looped and not a.no_restore:      # (a tag mismatch: the console is alive, restore and release as usual)
             for step, fn in (('set_good', lambda: hw.set_good(RESTORE_GOOD)), ('ensure_build', lambda: hw.ensure_build(RESTORE_BUILD, retry=True)), ('health', hw.health)):
                 try: say('restore %s %s' % (step, fn()))
                 except hw.HwError as e: say('restore %s FAILED: %s' % (step, str(e)[:200])); rc = rc or 3; break
