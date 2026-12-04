@@ -2012,8 +2012,8 @@ gov.c - UNIFIED GOVERNOR / SCHEDULER (#included by occ.c; design notes: docs/mod
 
 - Exports / asm entry labels (source candidates): `gov_frame`, `gov_gpu_busy`, `gov_gpu_evidence`, `gov_reset`
 - Exported data (source candidates): `gov_allow`, `gov_busy_pp`, `gov_cl_est`, `gov_cl_lv`, `gov_cs_changes`, `gov_cs_en`, `gov_cs_held`, `gov_cs_kept`, `gov_cs_lv`, `gov_cs_ptl`, `gov_cs_undone`, `gov_cyc_ip`, `gov_cyc_ptl`, `gov_declined`, `gov_fast`, `gov_fr_us`, `gov_gf_kept`, `gov_gf_n`, `gov_gf_ord`, `gov_gf_plans`, `gov_gf_rev`, `gov_gf_steps`, `gov_gf_trig`, `gov_gi_pace`, `gov_gi_seq`, `gov_gi_span`, `gov_gi_starve`, `gov_gi_wg`, `gov_gi_wk`, `gov_gm_c`, `gov_gm_g`, `gov_gm_mask`, `gov_gpu_busy_last`, `gov_gpu_lim`, `gov_gpu_meas`, `gov_gpu_med`, `gov_gpu_span_last`, `gov_gpu_why`, `gov_gw_us`, `gov_hist_head`, `gov_hy_us`, `gov_jg_band`, `gov_jg_gain`, `gov_jg_lever`, `gov_jg_lim`, `gov_jg_nz`, `gov_jg_own`, `gov_jg_vd`, `gov_kept`, `gov_last_bn` (+71; see source)
-- Calls modules: `src/crash_rel.c`, `src/dev/telem.c`, `src/fa.c`, `src/playtest/playtest.c`, `src/playtest/pt_crash.c`, `src/seam_hyb.c`
-- Called by modules: `src/asm/42_gov_glue_ab.asm`, `src/asm/49_gpu_markers.asm`
+- Calls modules: `src/crash_rel.c`, `src/dev/telem.c`, `src/fa.c`, `src/playtest/playtest.c`, `src/playtest/pt_crash.c`, `src/playtest/pt_rate.c`, `src/seam_hyb.c`
+- Called by modules: `src/asm/42_gov_glue_ab.asm`, `src/asm/49_gpu_markers.asm`, `src/playtest/pt_rate.c`
 - Reads (candidate): `ai_prev`, `aip_full`, `att_full`, `b`, `best`, `cl_keep`, `cl_max`, `cl_saved`, `cm_ai`, `cm_ptl`, `cm_tl`, `dev_total`, `fa_jit`, `fa_jskip`, `fa_mean`, `gb_busy`, `gb_lmdone`, `gb_off`, `gb_prev`, `gcs_cpu0`, `gcs_hold`, `gcs_judge`, `gcs_k`, `gcs_lever`, `gcs_rest`, `gcs_room`, `gcs_se0`, `gcs_shold`, `gcs_since`, `gf_age`, `gf_c`, `gf_c0`, `gf_cont`, `gf_cool`, `gf_e`, `gf_g`, `gf_g0`, `gf_gn`, `gf_gs`, `gf_i`, `gf_l`, `gf_mask`, `gf_n`, `gf_ne`, `gf_ok`, `gf_pend`, `gf_ph`, `gf_phn`, `gl`, `gl_nog`, `gl_svd`, `glr`, `gov_allow`, `gov_cl_lv`, `gov_cs_changes`, `gov_cs_en`, `gov_cs_held`, `gov_cs_kept`, `gov_cs_lv`, `gov_cs_undone` (+170; see source)
 - Writes (candidate, includes pointer arguments): `ai_prev`, `aip_full`, `b`, `best`, `cl_keep`, `cl_max`, `cl_saved`, `cm_ai`, `cm_ptl`, `cm_tl`, `fa_jit`, `fa_jskip`, `gb_busy`, `gb_lmdone`, `gb_off`, `gb_prev`, `gcs_cpu0`, `gcs_hold`, `gcs_judge`, `gcs_k`, `gcs_lever`, `gcs_rest`, `gcs_room`, `gcs_se0`, `gcs_shold`, `gcs_since`, `gf_age`, `gf_c`, `gf_c0`, `gf_cont`, `gf_cool`, `gf_e`, `gf_g`, `gf_g0`, `gf_gn`, `gf_gs`, `gf_i`, `gf_l`, `gf_mask`, `gf_n`, `gf_ne`, `gf_ok`, `gf_pend`, `gf_ph`, `gf_phn`, `gl`, `gl_nog`, `gl_svd`, `glr`, `gov_ai_lv`, `gov_allow`, `gov_busy_pp`, `gov_cl_est`, `gov_cl_lv`, `gov_cs_changes`, `gov_cs_held`, `gov_cs_kept`, `gov_cs_lv`, `gov_cs_ptl`, `gov_cs_undone` (+176; see source)
 - Address references (indirect access unknown): none observed
@@ -2042,8 +2042,11 @@ flowchart LR
   n0 --> n6
   n7["src/playtest/pt_crash.c"]
   n0 --> n7
-  n8["src/seam_hyb.c"]
+  n8["src/playtest/pt_rate.c"]
   n0 --> n8
+  n8 --> n0
+  n9["src/seam_hyb.c"]
+  n0 --> n9
 ```
 
 ## src/gpu_arena.c
@@ -3021,6 +3024,31 @@ flowchart LR
   n4 --> n0
 ```
 
+## src/playtest/pt_rate.c
+pt_rate.c - #330 (D-arch-95 slice A, parent #329): RATING BUILDS. #included by gov.c (before the gov_frame wrapper) ONLY when the build has
+
+- Exports / asm entry labels (source candidates): `rate_apply`, `rate_key`, `rate_label`, `rate_move`
+- Exported data (source candidates): `rate_n`, `rate_step`
+- Calls modules: `src/gov.c`
+- Called by modules: `src/gov.c`, `src/shd_batch.c`
+- Reads (candidate): `cl_max`, `gl`, `gov_allow`, `gov_lod_tab`, `gov_lv`, `gov_odt_en`, `gov_res_steps`, `gov_shd_en`, `i`, `rate_n`, `rate_nm`, `rate_step`, `v`
+- Writes (candidate, includes pointer arguments): `gov_allow`, `gov_cl_lv`, `gov_lod_k`, `gov_lv`, `gov_odt_en`, `gov_policy`, `gov_shd_en`, `gov_shd_lv`, `i`, `ip_on`, `rate_n`, `rate_nm`, `rate_step`, `v`
+- Address references (indirect access unknown): none observed
+- Frame phases (call reachability, conditional): `GM_PRESENT`
+- Ownership regions (ids do not imply order): none observed
+- Map evidence: none observed
+  - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
+
+```mermaid
+flowchart LR
+  n0["src/playtest/pt_rate.c"]
+  n1["src/gov.c"]
+  n0 --> n1
+  n1 --> n0
+  n2["src/shd_batch.c"]
+  n2 --> n0
+```
+
 ## src/seam.c
 seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
 
@@ -3387,10 +3415,10 @@ shd_batch.c - task 215: arena stage S3, the SHADOW BATCH (crash 197 fix, owner D
 
 - Exports / asm entry labels (source candidates): `shb_cast_walk`, `shb_cbind`, `shb_frame_walk`, `shb_obj_hit`, `shb_rdraw`, `shb_setup`, `shb_tick`
 - Exported data (source candidates): `shb_f1`, `shb_lb`, `shb_llbl`, `shb_ltext`, `shb_nexth`, `shb_nskip`, `shb_on`, `shb_pad`, `shb_padon`, `shb_rb`, `shb_rdn`, `shb_rlbl`, `shb_rmax`, `shb_rmax_m`, `shb_st`, `shb_walk`
-- Calls modules: `src/features/shadows.c`, `src/gpu_arena.c`, `src/gpu_own.c`
+- Calls modules: `src/features/shadows.c`, `src/gpu_arena.c`, `src/gpu_own.c`, `src/playtest/pt_rate.c`
 - Called by modules: `src/asm/31_present_pacing.asm`
-- Reads (candidate): `ar_h`, `arena_act`, `h`, `i`, `k`, `mn`, `shb_absv`, `shb_b`, `shb_bound`, `shb_cbi`, `shb_cur`, `shb_cur_out`, `shb_f1`, `shb_hit`, `shb_it`, `shb_k`, `shb_lb`, `shb_llbl`, `shb_n`, `shb_nblur`, `shb_nskip`, `shb_obj`, `shb_on`, `shb_pad`, `shb_padon`, `shb_rb`, `shb_rdn`, `shb_rlbl`, `shb_rmax`, `shb_rmax_m`, `shb_round`, `shb_scr`, `shb_st`, `shb_tss_rcv`, `shb_units`, `shb_walk`, `v`
-- Writes (candidate, includes pointer arguments): `ar_h`, `arena_act`, `arena_on`, `i`, `k`, `mn`, `shb_absv`, `shb_b`, `shb_bound`, `shb_cbi`, `shb_cur`, `shb_cur_out`, `shb_f1`, `shb_hit`, `shb_it`, `shb_k`, `shb_lb`, `shb_ltext`, `shb_n`, `shb_nblur`, `shb_nexth`, `shb_obj`, `shb_on`, `shb_pad`, `shb_padon`, `shb_rb`, `shb_rdn`, `shb_round`, `shb_scr`, `shb_st`, `shb_tss_rcv`, `shb_units`, `shb_walk`, `v`
+- Reads (candidate): `ar_h`, `arena_act`, `h`, `i`, `k`, `last`, `mn`, `shb_absv`, `shb_b`, `shb_bound`, `shb_cbi`, `shb_cur`, `shb_cur_out`, `shb_f1`, `shb_hit`, `shb_it`, `shb_k`, `shb_lb`, `shb_llbl`, `shb_ltext`, `shb_n`, `shb_nblur`, `shb_nskip`, `shb_obj`, `shb_on`, `shb_pad`, `shb_padon`, `shb_rb`, `shb_rdn`, `shb_rlbl`, `shb_rmax`, `shb_rmax_m`, `shb_round`, `shb_scr`, `shb_st`, `shb_tss_rcv`, `shb_units`, `shb_walk`, `v`
+- Writes (candidate, includes pointer arguments): `ar_h`, `arena_act`, `arena_on`, `i`, `k`, `last`, `mn`, `shb_absv`, `shb_b`, `shb_bound`, `shb_cbi`, `shb_cur`, `shb_cur_out`, `shb_f1`, `shb_hit`, `shb_it`, `shb_k`, `shb_lb`, `shb_ltext`, `shb_n`, `shb_nblur`, `shb_nexth`, `shb_obj`, `shb_on`, `shb_pad`, `shb_padon`, `shb_rb`, `shb_rdn`, `shb_round`, `shb_scr`, `shb_st`, `shb_tss_rcv`, `shb_units`, `shb_walk`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): `GOR_SHB=26 at src/hal/gown_ids.h:5`
@@ -3408,6 +3436,8 @@ flowchart LR
   n0 --> n3
   n4["src/gpu_own.c"]
   n0 --> n4
+  n5["src/playtest/pt_rate.c"]
+  n0 --> n5
 ```
 
 ## src/shotfs.c

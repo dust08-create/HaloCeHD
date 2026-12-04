@@ -400,6 +400,15 @@ DEV_GR u32 shb_tick(u32 *abs)
         shb_padon = 0; shb_ltext[0] = 0;
     }
     if (!shb_padon) return 0;
+#ifdef RATE_LEV
+    {   /* #330 rating build (src/playtest/pt_rate.c): BACK + RIGHT = the rated lever one step down, BACK + LEFT = one up; the label is "RATE <lever> step n/max" */
+        static u32 last = 0xFFFFFFFFu;
+        if (!shb_rb) { shb_rb = 1; rate_move(1); }
+        if (!shb_lb) { shb_lb = 1; rate_move(-1); }
+        if (rate_key() != last) { last = rate_key(); rate_label(shb_ltext); }
+        return 0;
+    }
+#endif
     m = shb_on == 1u;
     if (!shb_rb || !shb_lb) {
         shb_rb = shb_lb = 1;

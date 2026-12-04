@@ -36,7 +36,7 @@ Release cave: <span title="5927 bytes">5.79 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: culler (1), gpu (7), hal (17), memory (10), stock (14).
+Calls: culler (1), governor (3), gpu (7), hal (17), memory (10), stock (14).
 Called by: frame (1).
 
 ## Buffers and lifetime

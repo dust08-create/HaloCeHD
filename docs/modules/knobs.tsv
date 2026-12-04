@@ -126,3 +126,5 @@ telem_apply_req	fixed	-	debug / telemetry / test poke (dev flavours)
 telem_bugcheck_req	fixed	-	debug / telemetry / test poke (dev flavours)
 telem_play_on	fixed	-	debug / telemetry / test poke (dev flavours)
 telem_rec_on	fixed	-	debug / telemetry / test poke (dev flavours)
+rate_step	fixed	-	#330 rating build only (H720_RATE, owner-test playtest): the owner's step of the one rated lever, written by BACK + D-pad; not in release
+rate_n	fixed	-	#330 rating build only: the rated lever's max step (read-only)

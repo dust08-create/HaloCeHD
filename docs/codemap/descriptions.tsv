@@ -4428,3 +4428,22 @@ buffer:src/playtest/pt_crash.c:pc_phys:array	buffer	pc_phys: the four candidate 
 buffer:src/playtest/pt_crash.c:pc_p:array	buffer	pc_p: the path buffer of the crash folder writer.	pc_p: written by pc_path, read by pc_write.
 buffer:src/playtest/pt_crash.c:pc_slot:array	buffer	pc_slot: the two slot file names.	pc_slot: read by pc_write.
 function:tools/hw.py:pull_crash_reports	function	pull_crash_reports: copies the playtest build's kernel-stop reports from the console's crashes folder into telemetry.	pull_crash_reports: called by the pull-crashes command, by pt_crash_job.py and by the self-recovery check next to the crash.log pull; lists the folder, gets each report file by name, never the temp file; a missing folder gives an empty list.
+file:src/playtest/pt_rate.c	file	pt_rate.c: rating builds, pins one governor lever under the owner's BACK + D-pad and builds the on-screen step label (H720_RATE test builds only).	Compiled only with RATE_LEV (owner-test playtest); included by src/gov.c; read by shb_tick in src/shd_batch.c.
+file:tests/emu_rate.py	file	emu_rate.py: emulator proof that the pad combo steps the rated lever, the label follows, and the governor cannot move it.	Runs the real gov_step and shb_tick on a rating build.
+function:src/gov.c:gov_frame:3	function	gov_frame: rating-build wrapper that runs the governor, then lets the owner's step overwrite every lever.	Only with RATE_LEV and without TELEM; telem builds call rate_apply from their own wrapper.
+function:src/playtest/pt_rate.c:rate_maxv	function	rate_maxv: returns how many reduction steps the rated lever has in this scene.	Reads gl[], gov_res_steps, cl_max; used by rate_move, rate_apply.
+function:src/playtest/pt_rate.c:rate_move	function	rate_move: moves the owner's step one down (BACK + RIGHT) or one up (BACK + LEFT), clamped to the lever's range.	Called by shb_tick on a pad press; writes rate_step.
+function:src/playtest/pt_rate.c:rate_apply	function	rate_apply: writes the owner's step into the rated lever and full quality into every other, after each governor frame.	Called after gov_frame_core; writes gov_lv, gov_cl_lv, ip_on, gov_lod_k, gov_shd_lv via gcs_apply.
+function:src/playtest/pt_rate.c:rate_put	function	rate_put: appends text to the label buffer.	Used by rate_putd, rate_label.
+function:src/playtest/pt_rate.c:rate_putd	function	rate_putd: appends a one- or two-digit number to the label buffer.	Used by rate_label.
+function:src/playtest/pt_rate.c:rate_key	function	rate_key: returns a value that changes whenever the step or its maximum changes, so the label is rewritten only then.	Read by shb_tick.
+function:src/playtest/pt_rate.c:rate_label	function	rate_label: writes the label "RATE lever step n/max" for the on-screen overlay.	Called by shb_tick into shb_ltext.
+function:tests/emu_rate.py:check	function	check: prints one test result and records a failure.	Test helper.
+function:tests/emu_rate.py:_dsl	function	_dsl: stand-in for the render-height setter, clamping to the dynamic-resolution range.	Test stub of dyn_set_level.
+function:tests/emu_rate.py:levels	function	levels: reads every lever level the assembly side would read.	Reads gov_lv, gov_cl_lv, ip_on.
+function:tests/emu_rate.py:label	function	label: reads the on-screen label text from the emulated image.	Reads shb_ltext.
+function:tests/emu_rate.py:pad	function	pad: presses BACK + RIGHT or BACK + LEFT as the pad code does, then runs the per-frame tick.	Clears the slot byte and calls shb_tick.
+function:tests/emu_rate.py:frame_model	function	frame_model: gives the CPU and GPU time of an overloaded frame at a render height.	Test load model.
+function:tests/emu_rate.py:run	function	run: feeds overloaded frames to the real governor entry and the per-frame pad tick.	Calls gov_step and shb_tick.
+function:tests/emu_rate.py:acted	function	acted: counts the governor's own steps, to show it was trying to change levers.	Reads gov_probes, gov_cs_changes, gov_res_changes.
+buffer:src/playtest/pt_rate.c:rate_nm:array	buffer	rate_nm: lever names shown in the rating label.	Storage: rate_nm; array; size (10) * (5) * 1 bytes. Read by rate_label.

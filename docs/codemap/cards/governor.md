@@ -15,8 +15,8 @@ Release cave: <span title="31540 bytes">30.8 KB</span> (includes alignment).
 - `ld_vbl` — ld_vbl: measures the game’s wait for display synchronization (src/asm/47_waits_limiter.asm:104)
 - `ld_slp` — ld_slp: measures the game’s sleep interval for frame pacing statistics (src/asm/47_waits_limiter.asm:177)
 - `w10_end` — w10_end: closes command-buffer pressure timing and resumes the stock wait path (src/asm/47_waits_limiter.asm:78)
-- `ld_bot` — ld_bot: measures time blocked in the graphics buffer wait helper without changing its return value (src/asm/47_waits_limiter.asm:11)
-- 82 more supporting routines; request `--card governor --routine NAME` for a contract.
+- `ptl_upd_wrap` — ptl_upd_wrap: measures the game’s particle update cost for governor estimates (src/asm/53_cpu_levers.asm:246)
+- 90 more supporting routines; request `--card governor --routine NAME` for a contract.
 
 ## Hooks
 
@@ -37,7 +37,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 ## Neighbours
 
 Calls: build (1), crash (2), culler (6), dev (7), frame (11), geaa (1), gpu (5), playtest (1).
-Called by: dev (6), gpu (4).
+Called by: dev (6), gpu (4), shadows (3).
 
 ## Buffers and lifetime
 
@@ -51,9 +51,9 @@ Called by: dev (6), gpu (4).
 - `cl_saved`: <span title="64 bytes">64 B</span>; static in the cave
 - `gu_h`: <span title="64 bytes">64 B</span>; static in the cave
 - `gph_jit`: <span title="50 bytes">50 B</span>; static in the cave
+- `rate_nm`: <span title="50 bytes">50 B</span>; static in the cave
 - `glr`: <span title="32 bytes">32 B</span>; static in the cave
 - `gov_last_met`: <span title="32 bytes">32 B</span>; static in the cave
-- `gov_lv`: <span title="32 bytes">32 B</span>; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)

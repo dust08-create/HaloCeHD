@@ -656,6 +656,7 @@ gov_frame	lr_judge
 gov_frame	lr_own
 gov_frame	lr_start
 gov_frame	pt_frame
+gov_frame	rate_apply
 gov_frame	rc_test_frame
 gov_frame	seam_hyb_path
 gov_frame	telem_frame
@@ -1688,6 +1689,12 @@ raster	span4t
 raster	zspan
 raster_clip	proj
 raster_clip	raster
+rate_apply	gcs_apply
+rate_apply	rate_maxv
+rate_label	rate_put
+rate_label	rate_putd
+rate_move	rate_maxv
+rate_putd	rate_put
 rc_arm	rc_export
 rc_arm	rc_patch
 rc_reset	rc_inb
@@ -2884,6 +2891,9 @@ shb_t_setup	shd_ccall
 shb_t_walk	shd_ccall
 shb_texg_restore	ar_hb
 shb_texg_restore	shb_texg
+shb_tick	rate_key
+shb_tick	rate_label
+shb_tick	rate_move
 shb_tick	shb_put
 shb_tick	shb_putd
 shb_walk_start	shb_seek

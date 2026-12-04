@@ -873,11 +873,12 @@ gf_adopt	func	src/gov.c	1049	-
 gf_plan	func	src/gov.c	1060	-
 gf_judge	func	src/gov.c	1090	-
 gf_frame	func	src/gov.c	1118	every frame (gov_frame, after the window sums): 1 = the window governor waits (a plan is being judged)
-gov_frame	func	src/gov.c	1145	-
-gw16	func	src/gov.c	1477	-
-gwhy_push	func	src/gov.c	1478	-
-gov_frame	func	src/gov.c	1490	-
-gov_reset	func	src/gov.c	1505	governor back to the boot state (tests; map changes could use it too)
+gov_frame	func	src/gov.c	1148	-
+gw16	func	src/gov.c	1483	-
+gwhy_push	func	src/gov.c	1484	-
+gov_frame	func	src/gov.c	1496	-
+gov_frame	func	src/gov.c	1514	-
+gov_reset	func	src/gov.c	1522	governor back to the boot state (tests; map changes could use it too)
 ar_page	func	src/gpu_arena.c	78	-
 ar_hb	func	src/gpu_arena.c	79	-
 ar_place	func	src/gpu_arena.c	81	-
@@ -1209,6 +1210,13 @@ pc_write	func	src/playtest/pt_crash.c	71	(the caller keeps the page for the next
 pc_page_arm	func	src/playtest/pt_crash.c	106	write it to D:\crashes, then clear it (only after the write succeeded).
 pt_kbc_arm	func	src/playtest/pt_crash.c	123	-
 rc_test_frame	func	src/playtest/pt_crash.c	135	-
+rate_maxv	func	src/playtest/pt_rate.c	24	-
+rate_move	func	src/playtest/pt_rate.c	39	pad: d > 0 = BACK + RIGHT (one reduction down), d < 0 = BACK + LEFT (one up); clamped
+rate_apply	func	src/playtest/pt_rate.c	45	-
+rate_put	func	src/playtest/pt_rate.c	69	"label ""RATE <lever> step n/max"" (utf16, 0-terminated) into out[80]"
+rate_putd	func	src/playtest/pt_rate.c	70	-
+rate_key	func	src/playtest/pt_rate.c	78	-
+rate_label	func	src/playtest/pt_rate.c	79	-
 se_f	func	src/seam.c	436	-
 se_kc	func	src/seam.c	437	-
 se_u	func	src/seam.c	438	-
@@ -2175,6 +2183,14 @@ misses	py	tests/emu_rangekey.py	151	-
 sid_counts	py	tests/emu_rangekey.py	152	-
 sid_suite	py	tests/emu_rangekey.py	155	-
 occ_st_now	py	tests/emu_rangekey.py	309	-
+check	py	tests/emu_rate.py	19	-
+_dsl	py	tests/emu_rate.py	28	-
+levels	py	tests/emu_rate.py	44	-
+label	py	tests/emu_rate.py	52	-
+pad	py	tests/emu_rate.py	54	-
+frame_model	py	tests/emu_rate.py	57	-
+run	py	tests/emu_rate.py	59	-
+acted	py	tests/emu_rate.py	70	-
 check	py	tests/emu_relcrash.py	16	-
 exports	py	tests/emu_relcrash.py	26	-
 place	py	tests/emu_relcrash.py	30	-

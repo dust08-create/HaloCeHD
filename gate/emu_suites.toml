@@ -118,6 +118,7 @@ hl315 = "#315 hot-loop regions and event pairs (telem only): a wrong row shows a
 rsqrt = "#174 sse_rsqrt accuracy (<= 2^-22 vs 1/sqrt): a numeric proof the console only shows as a GEAA time delta"
 hybvb = "#179 the S-HYB conversion writes exactly the bytes it allocated: an overflow of the edge VB chunk is a hard lock the console cannot report"
 rangekey = "env cull range-cache key; visual and telemetry-measured"
+rate = "#330 rating builds (H720_RATE, owner-test playtest only): the pad combo steps one lever and the governor cannot move it; visual, the console job 330-a proves the label and the step"
 res = "resolution machinery; visual (it runs without the v2.2 reference and then skips only the two v2.2 comparisons); the boot code it touches is guarded by emu_arena, emu_fs, emu_hang and emu_mem64"
 shadows = "shadow module equivalence with the recorded old module; visual"
 shb = "MEM v0 batch policy and shadow batch rounds; visual, and the telem lifetime checks report on hardware (arena layout corruption stays guarded by emu_arena)"
