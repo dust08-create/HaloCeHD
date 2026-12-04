@@ -2,7 +2,7 @@
 
 Preserve useful fault context (`crash_filter`). Detect failed development boots and stalled frame progress (`hg_boot`, `hg_isr`, `hg_sec`); Capture a focused camera-cluster failure record (`t163_*`).
 
-State: default-on in release. verification not recorded.
+State: default-on in release. emulator only.
 Release cave: <span title="2811 bytes">2.75 KB</span> (includes alignment).
 
 ## Routines
@@ -23,7 +23,7 @@ Release cave: <span title="2811 bytes">2.75 KB</span> (includes alignment).
 - `write_buf_file` — write_buf_file: saves a prepared crash or diagnostic report through the checked rotating-log writer, avoiding file access if an operation was already active (src/asm/70_crash.asm:470)
 - `put_kv` — put_kv: adds a named numeric value to a crash or diagnostic report (src/asm/70_crash.asm:344)
 - `dump_dwords` — dump_dwords: adds readable memory words to a crash report while avoiding pages the kernel says cannot be read (src/asm/70_crash.asm:271)
-- 30 more supporting routines; request `--card crash --routine NAME` for a contract.
+- 43 more supporting routines; request `--card crash --routine NAME` for a contract.
 
 ## Hooks
 
@@ -33,8 +33,8 @@ Release cave: <span title="2811 bytes">2.75 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: build (5), culler (2), dev (17), filesystem (10), playtest (2).
-Called by: build (1), dev (14), filesystem (2), governor (1), gpu (3), memory (3), playtest (13).
+Calls: build (6), culler (2), dev (17), filesystem (22), playtest (2).
+Called by: build (1), dev (14), filesystem (2), governor (2), gpu (3), memory (3), playtest (14).
 
 ## Buffers and lifetime
 
@@ -49,8 +49,8 @@ Called by: build (1), dev (14), filesystem (2), governor (1), gpu (3), memory (3
 - `cr_regnames`: <span title="48 bytes">48 B</span>; static in the cave
 - `s_bcdm`: <span title="42 bytes">42 B</span>; static in the cave
 - `bg_me`: <span title="40 bytes">40 B</span>; static in the cave
+- `pc_p`: <span title="40 bytes">40 B</span>; static in the cave
 - `s_cr_bc`: <span title="40 bytes">40 B</span>; static in the cave
-- `s_bc12`: <span title="39 bytes">39 B</span>; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
