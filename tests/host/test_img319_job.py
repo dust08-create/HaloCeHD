@@ -5,12 +5,19 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', '..', 'tools', 'measure')); sys.path.insert(0, os.path.join(HERE, '..', '..', 'tools'))
 import img319_job as J
+import deploy_safety as DS
+import struct
+
+
+def flg(cur, bad, state=1):                                    # the 100 B record src/dev/hang.c writes; 12-02 17:17: cur dev.xbe|t261mrpta state 1, bad dev.xbe|t315
+    return struct.pack('<II40s40sIII', DS.BG_MAGIC, state, cur.encode(), bad.encode(), 4, 5, 5)
 
 
 class HwError(Exception): pass
 
 
-def fake(relaunch=None, alive=True, build=None, die_after_menu=False, dev='t261mrpta', running=None, promote=True):
+def fake(relaunch=None, alive=True, build=None, die_after_menu=False, dev='t261mrpta', running=None, promote=True, rec=None):
+    rec = rec or flg('dev.xbe|t261mrpta', 'dev.xbe|t183pta')
     hw = types.SimpleNamespace(HwError=HwError, DEPLOY_WAIT=1, _VPAD=[], deploys=[])
     st = {'n': 0, 'pres': 0, 'dead': False, 'dev': dev, 'run': running or dev}
     hw.st = st
@@ -20,6 +27,7 @@ def fake(relaunch=None, alive=True, build=None, die_after_menu=False, dev='t261m
         if promote: st['dev'] = tag
         return {'steps': ['upload', 'launch test.xbe', 'promote dev.xbe']}
     hw.agent = agent; hw.reset_build = lambda: st['dev']
+    hw.known_bad_refusal = lambda tag: DS.known_bad_problem(DS.parse_boot_flg(rec), tag)     # the console's record file; the verdict is the real deploy_safety's
     def relaunch_():
         st['n'] += 1; st['dead'] = False; st['run'] = st['dev']   # a relaunch boots whatever dev.xbe is
         if relaunch and st['n'] == relaunch: raise HwError('relaunch dev.xbe: the console did not come back on the title within 90 s')
@@ -50,6 +58,8 @@ class T(unittest.TestCase):
     def setUp(s, tag='t319a'):
         d = tempfile.mkdtemp(); os.makedirs(os.path.join(d, 'builds'))
         with open(os.path.join(d, 'builds', 't319a.json'), 'w') as f: json.dump({'tag': 't319a', 'image_end': 0x46F000}, f)
+        for t in ('t315', 't319f'):
+            with open(os.path.join(d, 'builds', t + '.json'), 'w') as f: json.dump({'tag': t, 'image_end': 0x472000}, f)
         with open(os.path.join(d, 'builds', 't319x.json'), 'w') as f: json.dump({'tag': 't319x-os', 'image_end': 0x46F000}, f)
         p = mock.patch.dict(os.environ, {'HW_DATA_DIR': d}); p.start(); s.addCleanup(p.stop)
         q = mock.patch.object(J.time, 'sleep'); q.start(); s.addCleanup(q.stop)
@@ -95,6 +105,11 @@ class T(unittest.TestCase):
         hw = fake(promote=False)
         done, why, kind = s.run_(hw); s.assertEqual((done, kind, hw.st['n']), (0, 'pte', 0)); s.assertIn('NOT PROMOTED', why)
         s.assertNotIn('POWER CYCLE NEEDED **', J.outcome('t319a', 3, done, why, kind))
+
+    def test_319d_redeploy_of_a_struck_out_tag_is_refused_before_the_upload(s):     # 12-02: dev.xbe|t315 struck out; 12-04 t315 deployed again, dev.xbe fell back to good.xbe
+        hw = fake(rec=flg('dev.xbe|t261mrpta', 'dev.xbe|t315'))
+        done, why, kind = s.run_(hw, tag='t315'); s.assertEqual((done, kind, hw.deploys, hw.st['n']), (0, 'pte', [], 0)); s.assertIn('known bad', why); s.assertIn('NEW tag', why)
+        s.assertEqual(s.run_(hw, tag='t319f')[0], 3)                                # another tag: deployed, 3 relaunches
 
     def test_pte_failure_is_not_a_power_cycle(s):
         done, why, kind = s.run_(fake(), pte=PTE(1)); s.assertEqual((done, kind), (0, 'pte'))

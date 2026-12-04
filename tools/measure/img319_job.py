@@ -53,6 +53,8 @@ def deploy_promoted(hw, tag):
     """#319 (319-b): ALWAYS deploy `tag` (deploy_net with the image-range proof, which also promotes it to dev.xbe on D:) and confirm that dev.xbe is now `tag`
     (hw.reset_build = deployed.txt). pte_job's deploy is skipped when the console already RUNS the tag (a RAM test.xbe left by an earlier job), and then a
     relaunch boots whatever dev.xbe is (319-b: t261mrpta). Returns the agent result; HwError when the promote is not confirmed."""
+    bad = hw.known_bad_refusal(tag)
+    if bad: raise hw.HwError('NOT PROMOTED: %s' % bad)                        # (stops before the upload: nothing sent, console alive)
     try: r = hw.agent('deploy_net', hw.DEPLOY_WAIT, resumable=True, xbe='mod/builds/%s.xbe' % tag, image_range_proof=True)
     finally: del hw._VPAD[:]                                                   # the reboot clears vpad (as ensure_build)
     if hw.reset_build() != tag: raise hw.HwError('NOT PROMOTED: after the deploy of %s dev.xbe on D: is %r (deployed.txt): a relaunch would not boot it' % (tag, hw.reset_build()))
@@ -88,11 +90,14 @@ def one_image(hw, PTE, tag, relaunches, say):
 
 
 def main(argv=None):
+    global HOLD_S
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('tags', nargs='+')
     ap.add_argument('--relaunches', type=int, default=3)
     ap.add_argument('--no-restore', action='store_true')
+    ap.add_argument('--hold', type=int, default=HOLD_S, help='seconds alive after the menu is seen, per relaunch (the 315-a loops died 6 - 14 s after it)')
     a = ap.parse_args(argv)
+    HOLD_S = a.hold
     import hw
     import pte_job as PTE
     builds = os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'builds')

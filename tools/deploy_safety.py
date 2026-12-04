@@ -139,6 +139,16 @@ def parse_boot_flg(b):
     return out
 
 
+def known_bad_problem(rec, tag):
+    """#319: None, or why a promote of `tag` to D:\dev.xbe cannot boot. The boot guard (src/dev/hang.c hg_ini) keeps the image it struck out as `bad`
+    ("<leaf>|<tag>", lowercase leaf) until ANOTHER image is struck out; it is keyed by the tag, not the bytes, so redeploying the same tag boots
+    good.xbe at once (319-d: t315 struck out 12-02 17:13, redeployed 12-04, back as the fallback after 18.5 s, no crash). rec = parse_boot_flg()."""
+    if not isinstance(rec, dict) or not rec.get('magic_ok'): return None
+    if (rec.get('known_bad') or '').lower() == 'dev.xbe|%s' % tag.lower():
+        return ('the boot guard record on the console has dev.xbe|%s as known bad (struck out earlier): dev.xbe of this tag boots good.xbe at once; deploy the build under a NEW tag' % tag)
+    return None
+
+
 def default_build_problem(tag, builds_dir, repo, dev_tag=None):
     """None when `tag` may be the standing default build ("restore default"), else why not. The default is a fresh build from main
     (its sidecar's commit is on origin/main, tree clean) or the build now installed as dev.xbe (dev_tag): never a dated file in builds/."""

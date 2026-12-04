@@ -527,6 +527,13 @@ class Pure(unittest.TestCase):
         self.assertIn('torn', DS.parse_boot_flg(b[:30])['note']); self.assertFalse(DS.parse_boot_flg(b'\0' * 88)['magic_ok'])
         self.assertEqual(DS.parse_boot_flg(b + struct.pack('<I', 1))['strikes'], 1)         # #150: the 92 B record (src/dev/hang.c strikes)
 
+    def test_known_bad_problem_319(self):
+        """#319: the guard's known-bad record names dev.xbe|<tag>: a redeploy of that tag boots good.xbe at once (319-d)"""
+        rec = DS.parse_boot_flg(struct.pack('<II40s40sIII', DS.BG_MAGIC, 1, b'dev.xbe|t261mrpta', b'dev.xbe|t315', 4, 5, 5))
+        self.assertIn('NEW tag', DS.known_bad_problem(rec, 't315'))
+        self.assertIsNone(DS.known_bad_problem(rec, 't319f')); self.assertIsNone(DS.known_bad_problem(rec, 't3150'))
+        self.assertIsNone(DS.known_bad_problem(DS.parse_boot_flg(bytes(100)), 't315')); self.assertIsNone(DS.known_bad_problem({'note': 'torn'}, 't315'))
+
     def test_pte_job_refuses_an_unchecked_build_before_touching_the_console(self):
         """#150: the PTE job's first step deploys the build; an image past the checked end needs --image-range-proof, and the refusal comes before hw is imported"""
         d = tempfile.mkdtemp(prefix='ds150p_'); self.addCleanup(shutil.rmtree, d, True); os.makedirs(os.path.join(d, 'builds'))
