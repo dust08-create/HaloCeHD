@@ -139,7 +139,7 @@ pub fn validate(t: &Table, on_disk: &BTreeSet<String>, modules: &[(String, Vec<S
         let mut seen = BTreeSet::new();
         for f in &k.flavours {
             if builds::tag(f).is_none() {
-                let known: Vec<&str> = builds::FLAVOURS.iter().map(|(f, ..)| *f).collect();
+                let known: Vec<&str> = builds::BUILT.iter().map(|(f, ..)| *f).collect();
                 bad.push(format!("keep.{}: flavour {f} is not one the gate builds ({})", k.name, known.join(", ")));
             }
             if !seen.insert(f) {

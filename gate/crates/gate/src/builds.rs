@@ -16,6 +16,24 @@ use crate::runner::{Job, Row, Verdict};
 pub const FLAVOURS: [(&str, &str, &[&str]); 3] =
     [("release", "gate-rel", &[]), ("telem", "gate-tel", &["--telem"]), ("ptagent", "gate-pta", &["--playtest", "--agent"])];
 
+/// The playtest flavour the gate builds beside [`FLAVOURS`] (#324): the plain `--playtest` image, built as a test build
+/// with `H720_RCTEST=`[`PLAYTEST_RCTEST`] (below) so `emu_ptcrash` finds `rc_test_frame`. It is not in `FLAVOURS`: that list is
+/// the analysis links' (`dead.rs` pins it), and a playtest link adds nothing the ptagent one does not show.
+pub const PLAYTEST: (&str, &str, &[&str]) = ("playtest", "gate-pt", &["--playtest"]);
+
+/// The `H720_RCTEST` setting of the gate's playtest build (the stop `emu_ptcrash` drives, after 900 `rc_test_frame` calls
+/// as the suite's default `RCTEST_FRAMES`). The gate's playtest image is therefore a test build, never a shipped one.
+pub const PLAYTEST_RCTEST: &str = "stop:900";
+
+/// Every flavour the gate builds and the emulator suites may name: [`FLAVOURS`] and [`PLAYTEST`].
+pub const BUILT: [(&str, &str, &[&str]); 4] = [FLAVOURS[0], FLAVOURS[1], FLAVOURS[2], PLAYTEST];
+
+/// The environment a flavour's build adds (only the playtest test build's `H720_RCTEST`).
+#[must_use]
+pub fn flavour_env(flavour: &str) -> Vec<(String, String)> {
+    if flavour == PLAYTEST.0 { vec![("H720_RCTEST".to_owned(), PLAYTEST_RCTEST.to_owned())] } else { vec![] }
+}
+
 /// The five flavours the code map measures (docs/codemap/sizes.tsv): (tag suffix, build flags). The `pta` suffix is
 /// the one the build reserves for `--playtest --agent`.
 pub const MEASURED: [(&str, &[&str]); 5] =
@@ -101,7 +119,12 @@ pub fn analysis(tree: &Path, run: Option<&str>) -> (Vec<Job>, Vec<Row>) {
 }
 
 fn build_job(name: String, wt: &Path, tag: &str, flags: &[&str]) -> Job {
-    let (argv, env) = build_argv(wt, tag, flags);
+    build_job_env(name, wt, tag, flags, &[])
+}
+
+fn build_job_env(name: String, wt: &Path, tag: &str, flags: &[&str], extra: &[(String, String)]) -> Job {
+    let (argv, mut env) = build_argv(wt, tag, flags);
+    env.extend(extra.iter().cloned());
     let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
     env.iter().fold(Job::new(name, &refs, wt, 25), |j, (k, v)| j.env(k, v))
 }
@@ -145,7 +168,7 @@ const OUTPUTS: [&str; 5] = ["xbe", "map", "syms", "nm", "json"];
 /// The tag a flavour is built with.
 #[must_use]
 pub fn tag(flavour: &str) -> Option<&'static str> {
-    FLAVOURS.iter().find(|(f, ..)| *f == flavour).map(|(_, t, _)| *t)
+    BUILT.iter().find(|(f, ..)| *f == flavour).map(|(_, t, _)| *t)
 }
 
 /// Where a side's `flavour` build is for the emulator suites: (xbe, map, the build job to wait for). A side being
@@ -176,6 +199,11 @@ pub fn cache_key(commit: &str, pipeline: &[(String, Option<String>)], stock: &[u
     }
     h.update([1u8]);
     h.update(stock);
+    // #324: the flavours, their flags and environment (a changed H720_RCTEST setting never reuses an older playtest image)
+    for (f, tag, flags) in BUILT {
+        h.update([2u8]);
+        h.update(format!("{f} {tag} {flags:?} {:?}", flavour_env(f)).as_bytes());
+    }
     h.finalize().iter().take(8).fold(String::new(), |mut s, b| {
         let _ = write!(s, "{b:02x}");
         s
@@ -199,7 +227,7 @@ pub fn prepare(
         fs::read(repo.join(STOCK)).map_err(|e| format!("{}: {e} (the stock xbe every build patches)", repo.join(STOCK).display()))?;
     let files: Vec<(String, Option<String>)> = pipeline.iter().map(|p| (p.clone(), show(repo, sha, p))).collect();
     let out = cache.join(format!("{}-{}", &sha[..12.min(sha.len())], cache_key(sha, &files, &stock)));
-    if FLAVOURS.iter().all(|(f, ..)| OUTPUTS.iter().all(|x| out.join(format!("{f}.{x}")).is_file())) {
+    if BUILT.iter().all(|(f, ..)| OUTPUTS.iter().all(|x| out.join(format!("{f}.{x}")).is_file())) {
         return Ok(Side { label, sha: sha.to_owned(), out, wt: None, owned: false });
     }
     let (wt, owned) = if let Some(r) = reuse {
@@ -235,7 +263,7 @@ pub fn copy_stock(repo: &Path, wt: &Path) -> Result<(), String> {
 #[must_use]
 pub fn jobs(side: &Side) -> Vec<Job> {
     let Some(wt) = &side.wt else { return vec![] };
-    FLAVOURS.iter().map(|(f, tag, flags)| build_job(format!("build {} {f}", side.label), wt, tag, flags)).collect()
+    BUILT.iter().map(|(f, tag, flags)| build_job_env(format!("build {} {f}", side.label), wt, tag, flags, &flavour_env(f))).collect()
 }
 
 /// After the jobs: copies each passed build into the cache, removes an owned worktree; one row per cached side.
@@ -244,7 +272,7 @@ pub fn collect(repo: &Path, side: &Side, rows: &[Row]) -> Option<Row> {
         return Some(Row::new(format!("build {}", side.label), Verdict::Skip, format!("cached ({})", &side.sha[..12])));
     };
     let _ = fs::create_dir_all(&side.out);
-    for (f, tag, _) in FLAVOURS {
+    for (f, tag, _) in BUILT {
         let passed = rows.iter().any(|r| r.name == format!("build {} {f}", side.label) && r.verdict == Verdict::Pass);
         if !passed {
             continue;
@@ -294,7 +322,7 @@ pub fn differing(old: &[u8], new: &[u8], tags: &[&[u8]]) -> usize {
 /// One row per flavour: sizes, delta and differing bytes.
 #[must_use]
 pub fn compare(base: &Side, head: &Side) -> Vec<Row> {
-    FLAVOURS
+    BUILT
         .iter()
         .map(|(f, tag, _)| {
             let name = format!("bytes {f}");
@@ -332,6 +360,19 @@ mod tests {
         assert_ne!(k, cache_key("c0ffee", &pipe, b"stock2"));
         assert_ne!(k, cache_key("c0ffee", &[("tools/build.py".to_string(), Some("b".to_string()))], b"stock"));
         assert_ne!(k, cache_key("c0ffef", &pipe, b"stock"));
+    }
+
+    #[test]
+    fn the_playtest_build_is_a_test_build_beside_the_analysed_flavours() {
+        // #324: the analysis list (dead.rs pins it) stays three; the built list adds the playtest image, with its H720_RCTEST
+        assert_eq!(BUILT.map(|(f, ..)| f), ["release", "telem", "ptagent", "playtest"]);
+        assert_eq!(tag("playtest"), Some("gate-pt"));
+        assert_eq!(flavour_env("playtest"), [("H720_RCTEST".to_owned(), PLAYTEST_RCTEST.to_owned())]);
+        assert!(["release", "telem", "ptagent"].iter().all(|f| flavour_env(f).is_empty()));
+        let t = std::env::temp_dir().join(format!("gate-playtest-job-{}", std::process::id()));
+        let j = build_job_env("build head playtest".into(), &t, PLAYTEST.1, PLAYTEST.2, &flavour_env("playtest"));
+        assert!(j.argv.windows(2).any(|w| w == ["gate-pt", "--playtest"]), "{:?}", j.argv);
+        assert!(j.env.iter().any(|(k, v)| k == "H720_RCTEST" && v == "stop:900"), "{:?}", j.env);
     }
 
     #[test]
