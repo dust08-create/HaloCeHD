@@ -16,7 +16,7 @@ MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(MOD, 'tools'))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-HOLD_S = 30                      # alive this long after the menu is first seen (loops died after 6 - 14 s)
+HOLD_S = 20                      # alive this long after the menu is first seen (loops died after 6 - 14 s)
 SOFT_S = 780                     # no new image is started past this many seconds (console <= 15 min)
 RESTORE_GOOD, RESTORE_BUILD = 't291cpta', 't261mrpta'
 
@@ -27,7 +27,7 @@ def outcome(tag, relaunches, done, why=None, kind='loop'):
     if why is None:
         return 'OUTCOME %s CLEAN %d/%d cold relaunches' % (tag, done, relaunches)
     if kind == 'pte':
-        return 'OUTCOME %s PTE FAIL: %s  (console alive: NO power cycle needed)' % (tag, why)
+        return 'OUTCOME %s STOPPED (PTE check / promote): %s  (console alive: NO power cycle needed)' % (tag, why)
     if kind == 'mismatch':
         return 'OUTCOME %s TAG MISMATCH at relaunch %d of %d: %s  (console alive and presenting: NO power cycle needed)' % (tag, done + 1, relaunches, why)
     return 'OUTCOME %s LOOP at relaunch %d of %d: %s  ** OWNER POWER CYCLE NEEDED (the boot guard strikes out to good.xbe only after a power cycle, 315-a) **' % (tag, done + 1, relaunches, why)
@@ -49,6 +49,16 @@ def probe(hw, tag, timeout):
         time.sleep(2)
 
 
+def deploy_promoted(hw, tag):
+    """#319 (319-b): ALWAYS deploy `tag` (deploy_net with the image-range proof, which also promotes it to dev.xbe on D:) and confirm that dev.xbe is now `tag`
+    (hw.reset_build = deployed.txt). pte_job's deploy is skipped when the console already RUNS the tag (a RAM test.xbe left by an earlier job), and then a
+    relaunch boots whatever dev.xbe is (319-b: t261mrpta). Returns the agent result; HwError when the promote is not confirmed."""
+    try: r = hw.agent('deploy_net', hw.DEPLOY_WAIT, resumable=True, xbe='mod/builds/%s.xbe' % tag, image_range_proof=True)
+    finally: del hw._VPAD[:]                                                   # the reboot clears vpad (as ensure_build)
+    if hw.reset_build() != tag: raise hw.HwError('NOT PROMOTED: after the deploy of %s dev.xbe on D: is %r (deployed.txt): a relaunch would not boot it' % (tag, hw.reset_build()))
+    return r
+
+
 def one_image(hw, PTE, tag, relaunches, say):
     """deploy + PTE + N held relaunches of one tag. (done, why, kind): why None = clean; kind 'loop' | 'mismatch' | 'pte'"""
     try:
@@ -57,8 +67,10 @@ def one_image(hw, PTE, tag, relaunches, say):
         with open(os.path.join(builds, tag + '.json')) as f: meta = json.load(f)
         if meta.get('tag') != tag: return 0, 'sidecar tag %r is not %r: the image will report that tag (rebuild with --tag = the file name)' % (meta.get('tag'), tag), 'mismatch'
         end = PTE.image_end(meta)
+        say('deploy %s' % str(deploy_promoted(hw, tag))[:300])
         if PTE.run(hw, tag, end, proof=True): return 0, 'PTE check failed (forbidden frame)', 'pte'
     except (hw.HwError, OSError, ValueError, KeyError) as e:
+        if 'NOT PROMOTED' in str(e): return 0, str(e)[:240], 'pte'     # alive, nothing looping: no power cycle
         st, p = probe(hw, tag, 10)                                    # PTE.run's wait only says "no healthy advancing pong": tell a tag mismatch from silence
         if st == 'mismatch': return 0, 'deploy: console alive, reports build %r (wanted %r): %s' % (p.get('build'), tag, str(e)[:100]), 'mismatch'
         return 0, 'deploy / PTE: %s' % str(e)[:200], 'loop'
@@ -95,6 +107,9 @@ def main(argv=None):
     try:
         for tag in a.tags:
             if time.monotonic() - t0 > SOFT_S: say('OUTCOME %s NOT RUN (%d s used)' % (tag, time.monotonic() - t0)); rc = rc or 4; continue
+            if tag != a.tags[0]:                                       # a deploy keeps the old dev.xbe as good.xbe: after the first test image that would be a test image
+                try: say('set_good %s' % hw.set_good(RESTORE_GOOD))
+                except hw.HwError as e: say('OUTCOME %s NOT RUN: set_good %s failed: %s' % (tag, RESTORE_GOOD, str(e)[:160])); rc = rc or 3; break
             done, why, kind = one_image(hw, PTE, tag, a.relaunches, say)
             say(outcome(tag, a.relaunches, done, why, kind))
             if why: rc, looped = 1, kind == 'loop'; break

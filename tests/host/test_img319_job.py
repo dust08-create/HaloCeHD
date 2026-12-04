@@ -10,17 +10,24 @@ import img319_job as J
 class HwError(Exception): pass
 
 
-def fake(relaunch=None, alive=True, build='t319a', die_after_menu=False):
-    hw = types.SimpleNamespace(HwError=HwError)
-    st = {'n': 0, 'pres': 0, 'dead': False}
+def fake(relaunch=None, alive=True, build=None, die_after_menu=False, dev='t261mrpta', running=None, promote=True):
+    hw = types.SimpleNamespace(HwError=HwError, DEPLOY_WAIT=1, _VPAD=[], deploys=[])
+    st = {'n': 0, 'pres': 0, 'dead': False, 'dev': dev, 'run': running or dev}
+    hw.st = st
+    def agent(cmd, wait, **kw):                                   # the console: deploy_net uploads, launches and (promote=True) writes dev.xbe
+        hw.deploys.append((cmd, kw)); tag = os.path.basename(kw['xbe'])[:-4]
+        st['run'] = tag
+        if promote: st['dev'] = tag
+        return {'steps': ['upload', 'launch test.xbe', 'promote dev.xbe']}
+    hw.agent = agent; hw.reset_build = lambda: st['dev']
     def relaunch_():
-        st['n'] += 1; st['dead'] = False
+        st['n'] += 1; st['dead'] = False; st['run'] = st['dev']   # a relaunch boots whatever dev.xbe is
         if relaunch and st['n'] == relaunch: raise HwError('relaunch dev.xbe: the console did not come back on the title within 90 s')
         return {'relaunched': 'dev.xbe'}
     def health():
         if not alive or st['dead']: return {'health': 'silent'}
         st['pres'] += 100
-        return {'health': 'alive', 'pong': {'build': build, 'presents': st['pres']}}
+        return {'health': 'alive', 'pong': {'build': build or st['run'], 'presents': st['pres']}}
     hw.relaunch, hw.health = relaunch_, health
     hw._pongs_advance = lambda a, b: b['presents'] > a['presents']
     if die_after_menu:                                              # alive for the first probe pair, then silent
@@ -77,6 +84,17 @@ class T(unittest.TestCase):
 
     def test_sidecar_tag_that_is_not_the_name_is_refused_before_the_console(s):
         done, why, kind = s.run_(fake(), tag='t319x'); s.assertEqual((done, kind), (0, 'mismatch')); s.assertIn('t319x-os', why)
+
+    def test_319b_already_running_test_image_is_still_deployed_and_promoted_so_relaunch_boots_it(s):
+        hw = fake(running='t319a', dev='t261mrpta')               # 319-b: the tag runs as RAM test.xbe, dev.xbe on D: is the default
+        s.assertEqual(s.run_(hw), (3, None, None))
+        s.assertEqual([c for c, _ in hw.deploys], ['deploy_net']); s.assertTrue(hw.deploys[0][1]['image_range_proof']); s.assertEqual(hw.deploys[0][1]['xbe'], 'mod/builds/t319a.xbe')
+        s.assertEqual(hw.st['dev'], 't319a')
+
+    def test_unpromoted_deploy_stops_before_any_relaunch_without_a_power_cycle_warning(s):
+        hw = fake(promote=False)
+        done, why, kind = s.run_(hw); s.assertEqual((done, kind, hw.st['n']), (0, 'pte', 0)); s.assertIn('NOT PROMOTED', why)
+        s.assertNotIn('POWER CYCLE NEEDED **', J.outcome('t319a', 3, done, why, kind))
 
     def test_pte_failure_is_not_a_power_cycle(s):
         done, why, kind = s.run_(fake(), pte=PTE(1)); s.assertEqual((done, kind), (0, 'pte'))
