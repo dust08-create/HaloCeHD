@@ -148,8 +148,8 @@ if 'OCC_pt_kbc_n' in S:
     for _ in range(600): E.call(S['OCC_pt_frame'], args=(33333, 20000, 30000))
     check('#261 frame 599: not armed, exports untouched', E.mem(KEX, 6) == ORIG_EX and E.mem(KBC, 6) == ORIG_BC)
     E.call(S['OCC_pt_frame'], args=(33333, 20000, 30000))
-    check('#261 frame 600: KeBugCheckEx and KeBugCheck patched (push pt_kbc_reset; ret) in the playtest image',
-          E.mem(KEX, 6) == bytes([0x68]) + struct.pack('<I', S['OCC_pt_kbc_reset']) + bytes([0xC3]) and E.mem(KBC, 6) == bytes([0x68]) + struct.pack('<I', S['OCC_pt_kbc_reset']) + bytes([0xC3]))
+    check('#261 frame 600: KeBugCheckEx and KeBugCheck patched (push pc_stop_ex / pc_stop_bc; ret, #323: they record, then run pt_kbc_reset) in the playtest image',
+          E.mem(KEX, 6) == bytes([0x68]) + struct.pack('<I', S['OCC_pc_stop_ex']) + bytes([0xC3]) and E.mem(KBC, 6) == bytes([0x68]) + struct.pack('<I', S['OCC_pc_stop_bc']) + bytes([0xC3]))
     pre = E.mem(KEX, 6); E.call(S['OCC_pt_frame'], args=(33333, 20000, 30000))
     check('#261 armed once', E.mem(KEX, 6) == pre)
     rst = []; E.stubs[S['smc_reset_polled']] = ('smc_reset_polled', 0, lambda a: (rst.append(1), E.mu.emu_stop()) and 0)   # (never returns on HW)
