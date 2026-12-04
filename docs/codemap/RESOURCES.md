@@ -4748,18 +4748,18 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **pc_phys** — array;
   - Allocation / declaration / doc: `src/playtest/pt_crash.c:37`; owner: `src/playtest/pt_crash.c`; size/formula: `(4) * sizeof(const u32)`
   - Flavour: ((!defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/playtest/pt_crash.c:103 pc_page_arm`
-  - Writers (candidate): `src/playtest/pt_crash.c:103 pc_page_arm`
+  - Readers (candidate): `src/playtest/pt_crash.c:106 pc_page_arm`
+  - Writers (candidate): `src/playtest/pt_crash.c:106 pc_page_arm`
 - **pc_p** — array;
-  - Allocation / declaration / doc: `src/playtest/pt_crash.c:56`; owner: `src/playtest/pt_crash.c`; size/formula: `(40) * sizeof(char)`
+  - Allocation / declaration / doc: `src/playtest/pt_crash.c:57`; owner: `src/playtest/pt_crash.c`; size/formula: `(40) * sizeof(char)`
   - Flavour: ((!defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/playtest/pt_crash.c:69 pc_write`
-  - Writers (candidate): `src/playtest/pt_crash.c:57 pc_path`, `src/playtest/pt_crash.c:69 pc_write`
+  - Readers (candidate): `src/playtest/pt_crash.c:71 pc_write`
+  - Writers (candidate): `src/playtest/pt_crash.c:58 pc_path`, `src/playtest/pt_crash.c:71 pc_write`
 - **pc_slot** — array;
-  - Allocation / declaration / doc: `src/playtest/pt_crash.c:66`; owner: `src/playtest/pt_crash.c`; size/formula: `(2) * (15) * sizeof(const char)`
+  - Allocation / declaration / doc: `src/playtest/pt_crash.c:67`; owner: `src/playtest/pt_crash.c`; size/formula: `(2) * (15) * sizeof(const char)`
   - Flavour: ((!defined(TELEM))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/playtest/pt_crash.c:69 pc_write`
-  - Writers (candidate): `src/playtest/pt_crash.c:69 pc_write`
+  - Readers (candidate): `src/playtest/pt_crash.c:71 pc_write`
+  - Writers (candidate): `src/playtest/pt_crash.c:71 pc_write`
 
 ## src/seam.c
 

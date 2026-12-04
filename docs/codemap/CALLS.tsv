@@ -1468,7 +1468,6 @@ pc_write	fx_io
 pc_write	fx_open
 pc_write	fx_rd
 pc_write	fx_rename
-pc_write	fx_rm
 pc_write	fx_unlink
 pc_write	pc_h
 pc_write	pc_path

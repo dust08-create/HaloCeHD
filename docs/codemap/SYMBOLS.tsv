@@ -1200,15 +1200,15 @@ pt_kbc_reset	func	src/playtest/pt_crash.c	22	-
 pt_kbc_patch	func	src/playtest/pt_crash.c	26	-
 pc_export	func	src/playtest/pt_crash.c	33	-
 pc_save	func	src/playtest/pt_crash.c	41	-
-pc_stop_ex	func	src/playtest/pt_crash.c	52	the patched exports land here with the retail layout: return address, code, p1..p4
-pc_stop_bc	func	src/playtest/pt_crash.c	53	-
-pc_path	func	src/playtest/pt_crash.c	57	-
-pc_s	func	src/playtest/pt_crash.c	64	-
-pc_h	func	src/playtest/pt_crash.c	65	-
-pc_write	func	src/playtest/pt_crash.c	69	the record in the page is valid: format it into the page's upper 3 KB and write it (see the header); every step may fail
-pc_page_arm	func	src/playtest/pt_crash.c	103	write it to D:\crashes, then clear it.
-pt_kbc_arm	func	src/playtest/pt_crash.c	121	-
-rc_test_frame	func	src/playtest/pt_crash.c	133	-
+pc_stop_ex	func	src/playtest/pt_crash.c	53	the patched exports land here with the retail layout: return address, code, p1..p4
+pc_stop_bc	func	src/playtest/pt_crash.c	54	-
+pc_path	func	src/playtest/pt_crash.c	58	-
+pc_s	func	src/playtest/pt_crash.c	65	-
+pc_h	func	src/playtest/pt_crash.c	66	-
+pc_write	func	src/playtest/pt_crash.c	71	(the caller keeps the page for the next boot). The slot is replaced by the rename itself (replace flag): the old report is never deleted without the new one in 
+pc_page_arm	func	src/playtest/pt_crash.c	106	write it to D:\crashes, then clear it (only after the write succeeded).
+pt_kbc_arm	func	src/playtest/pt_crash.c	123	-
+rc_test_frame	func	src/playtest/pt_crash.c	135	-
 se_f	func	src/seam.c	436	-
 se_kc	func	src/seam.c	437	-
 se_u	func	src/seam.c	438	-

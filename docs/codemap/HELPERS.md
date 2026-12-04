@@ -180,7 +180,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static void scis_write(uint32_t n, const int32_t (*rects)[4])` — `src/hal/scis.c:21`; ; flavour: all
 - `PBJ_GR void pbj_gen_flush(void)` — `src/occ_pbj.c:116`; ; flavour: all
 - `static void __attribute__((noinline)) pc_save(u32 which, u32 caller, const u32 *a) /* interrupts off, a stop: copy into the page */` — `src/playtest/pt_crash.c:41`; ; flavour: ((!defined(TELEM))) && (all)
-- `static void pc_write(void)` — `src/playtest/pt_crash.c:69`; the record in the page is valid: format it into the page's upper <span title="3072 bytes">3 KB</span> and write it (see the header); every step may fail; flavour: ((!defined(TELEM))) && (all)
+- `static u32 pc_write(void)` — `src/playtest/pt_crash.c:71`; (the caller keeps the page for the next boot). The slot is replaced by the rename itself (replace flag): the old report is never deleted without the new one in ; flavour: ((!defined(TELEM))) && (all)
 - `SE_NI u32 se_readable(u32 a, u32 n)` — `src/seam.c:1552`; Bulk headers only: reject wraparound and check EVERY page of an array before traversing it, including holes between its ends.; flavour: all
 - `void seam_bsp_loaded(void)` — `src/seam.c:2018`; ; flavour: all
 - `void seam_ctr_read(void)` — `src/seam_ctr.c:412`; the whole target at once (exported for the tests; nothing pending afterwards); flavour: all
@@ -890,14 +890,14 @@ All C functions are included, including static helpers; purpose groups are name/
 - `void __attribute__((naked, noreturn)) pt_kbc_reset(void) /* never back to the kernel, whose stop halts with IF=0 */` — `src/playtest/pt_crash.c:22`; ; flavour: ((!defined(TELEM))) && (all)
 - <code>static __attribute__((noinline)) void pt_kbc_patch(u8 *f, u32 to) /* push to; ret over the first <span title="6 bytes">6 B</span> (tl_kbc_patch&#x27;s sequence, one asm block) */</code> — `src/playtest/pt_crash.c:26`; ; flavour: ((!defined(TELEM))) && (all)
 - `static u8 *pc_export(u32 ord)` — `src/playtest/pt_crash.c:33`; ; flavour: ((!defined(TELEM))) && (all)
-- `static void __attribute__((noreturn, noinline)) pc_stop_ex(u32 code, u32 p1, u32 p2, u32 p3, u32 p4)` — `src/playtest/pt_crash.c:52`; the patched exports land here with the retail layout: return address, code, p1..p4; flavour: ((!defined(TELEM))) && (all)
-- `static void __attribute__((noreturn, noinline)) pc_stop_bc(u32 code)` — `src/playtest/pt_crash.c:53`; ; flavour: ((!defined(TELEM))) && (all)
-- `static u32 pc_path(const char *leaf) /* PC_DIR + leaf into pc_p; the length */` — `src/playtest/pt_crash.c:57`; ; flavour: ((!defined(TELEM))) && (all)
-- `static u8 *pc_s(u8 *d, const char *s)` — `src/playtest/pt_crash.c:64`; ; flavour: ((!defined(TELEM))) && (all)
-- `static u8 *pc_h(u8 *d, const char *s, u32 v)` — `src/playtest/pt_crash.c:65`; ; flavour: ((!defined(TELEM))) && (all)
-- `static void pc_page_arm(void)` — `src/playtest/pt_crash.c:103`; write it to D:\crashes, then clear it.; flavour: ((!defined(TELEM))) && (all)
-- `static void pt_kbc_arm(void) /* once, from pt_frame at frame 600: the export patch (stops end in a reset), then the record page */` — `src/playtest/pt_crash.c:121`; ; flavour: ((!defined(TELEM))) && (all)
-- `void rc_test_frame(void) /* every frame, test builds only (gov_frame) */` — `src/playtest/pt_crash.c:133`; ; flavour: ((!defined(TELEM))) && ((defined(RCTEST_STOP) || defined(RCTEST_EXC)))
+- `static void __attribute__((noreturn, noinline)) pc_stop_ex(u32 code, u32 p1, u32 p2, u32 p3, u32 p4)` — `src/playtest/pt_crash.c:53`; the patched exports land here with the retail layout: return address, code, p1..p4; flavour: ((!defined(TELEM))) && (all)
+- `static void __attribute__((noreturn, noinline)) pc_stop_bc(u32 code)` — `src/playtest/pt_crash.c:54`; ; flavour: ((!defined(TELEM))) && (all)
+- `static u32 pc_path(const char *leaf) /* PC_DIR + leaf into pc_p; the length */` — `src/playtest/pt_crash.c:58`; ; flavour: ((!defined(TELEM))) && (all)
+- `static u8 *pc_s(u8 *d, const char *s)` — `src/playtest/pt_crash.c:65`; ; flavour: ((!defined(TELEM))) && (all)
+- `static u8 *pc_h(u8 *d, const char *s, u32 v)` — `src/playtest/pt_crash.c:66`; ; flavour: ((!defined(TELEM))) && (all)
+- `static void pc_page_arm(void)` — `src/playtest/pt_crash.c:106`; write it to D:\crashes, then clear it (only after the write succeeded).; flavour: ((!defined(TELEM))) && (all)
+- `static void pt_kbc_arm(void) /* once, from pt_frame at frame 600: the export patch (stops end in a reset), then the record page */` — `src/playtest/pt_crash.c:123`; ; flavour: ((!defined(TELEM))) && (all)
+- `void rc_test_frame(void) /* every frame, test builds only (gov_frame) */` — `src/playtest/pt_crash.c:135`; ; flavour: ((!defined(TELEM))) && ((defined(RCTEST_STOP) || defined(RCTEST_EXC)))
 - `SE_NI float se_f(u32 u)` — `src/seam.c:436`; ; flavour: all
 - `SE_NI float se_kc(u32 cls)` — `src/seam.c:437`; ; flavour: all
 - `SE_NI u32 se_u(float f)` — `src/seam.c:438`; ; flavour: all
@@ -1359,7 +1359,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem full: `sc_full` (src/seam_ctr.c:169), `nmx_full` (src/tick.c:61)
 - normalized name stem fus: `sc_fus` (src/seam_ctr.c:213), `sc_fus16` (src/seam_ctr.c:214)
 - normalized name stem glin: `hs_glin` (src/dev/occ_hyb.c:86), `pbj_glin` (src/occ_pbj.c:91)
-- normalized name stem h: `m64_h` (src/dev/mem64.c:164), `ip_h` (src/interp.c:299), `pc_h` (src/playtest/pt_crash.c:65)
+- normalized name stem h: `m64_h` (src/dev/mem64.c:164), `ip_h` (src/interp.c:299), `pc_h` (src/playtest/pt_crash.c:66)
 - normalized name stem hdr: `ar_hdr` (src/gpu_arena.c:99), `mm_hdr` (src/gpu_arena.c:323), `push_hdr` (src/gpu_push.c:57), `gsurf_hdr` (src/gpu_surf.c:121)
 - normalized name stem hidden: `tri_hidden` (src/occ_cull.c:154), `tri_hidden0` (src/occ_cull.c:166), `box_hidden` (src/occ_raster.c:312), `box_hidden0` (src/occ_raster.c:327)
 - normalized name stem hist: `cv_hist` (src/dev/cv0.c:123), `t0d_hist` (src/dev/t0d.c:178)
@@ -1370,7 +1370,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem input: `tl_input0` (src/dev/telem.c:676), `telem_input` (src/dev/telem.c:702)
 - normalized name stem judge: `lr_judge` (src/gov.c:426), `gr_judge` (src/gov.c:662), `gf_judge` (src/gov.c:1090)
 - normalized name stem kbc: `m64_kbc` (src/dev/mem64.c:336), `telem_kbc` (src/dev/telem.c:1196)
-- normalized name stem kbc_arm: `tl_kbc_arm` (src/dev/telem.c:1244), `pt_kbc_arm` (src/playtest/pt_crash.c:121)
+- normalized name stem kbc_arm: `tl_kbc_arm` (src/dev/telem.c:1244), `pt_kbc_arm` (src/playtest/pt_crash.c:123)
 - normalized name stem kbc_patch: `tl_kbc_patch` (src/dev/telem.c:1215), `pt_kbc_patch` (src/playtest/pt_crash.c:26)
 - normalized name stem key: `ea_key` (src/dev/ea_skin.c:75), `bg_key` (src/dev/hang.c:77), `vt_key` (src/occ_tests.c:18), `se_key` (src/seam.c:1999), `sls_key` (src/seam_ls.c:42)
 - normalized name stem kick: `gocc_kick` (src/dev/gocc.c:34), `push_kick` (src/gpu_push.c:94)
@@ -1428,7 +1428,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem ropen: `fz_ropen` (src/fsx.c:407), `sem_ropen` (src/seam_model_cache.c:152)
 - normalized name stem row: `i303_row` (src/dev/i303.c:21), `hy_row` (src/dev/occ_hyb.c:517)
 - normalized name stem run: `gpass_run` (src/dev/gpu_pass.c:30), `sep_run` (src/seam_p2.c:115)
-- normalized name stem s: `pc_s` (src/playtest/pt_crash.c:64), `sep_s4` (src/seam_p2.c:64)
+- normalized name stem s: `pc_s` (src/playtest/pt_crash.c:65), `sep_s4` (src/seam_p2.c:64)
 - normalized name stem same: `scis_same` (src/hal/scis.c:11), `sc_same` (src/occ_scenery.c:46), `se_same` (src/seam.c:2003)
 - normalized name stem scan: `bu_scan` (src/dev/burst.c:398), `gown_scan` (src/gpu_own.c:472), `ss_scan` (src/shotfs.c:119)
 - normalized name stem scene: `tl_scene` (src/dev/telem.c:833), `gr_scene` (src/gov.c:610)
@@ -1473,7 +1473,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem wend: `fz_wend` (src/fsx.c:513), `se_wend` (src/seam.c:1931), `sem_wend` (src/seam_model_cache.c:72)
 - normalized name stem window: `telem_window` (src/dev/telem.c:1533), `fa_window` (src/fa.c:259), `fc_window` (src/fctx.c:41), `mm_window` (src/gpu_arena.c:398)
 - normalized name stem wr: `bu_wr` (src/dev/burst.c:330), `dk_wr2` (src/dev/disk_sim.c:270)
-- normalized name stem write: `bg_write` (src/dev/hang.c:90), `scis_write` (src/hal/scis.c:21), `pc_write` (src/playtest/pt_crash.c:69)
+- normalized name stem write: `bg_write` (src/dev/hang.c:90), `scis_write` (src/hal/scis.c:21), `pc_write` (src/playtest/pt_crash.c:71)
 - normalized name stem wstep: `se_wstep` (src/seam.c:1940), `sem_wstep` (src/seam_model_cache.c:308)
 - normalized name stem xf: `t0d_xf1` (src/dev/t0d.c:476), `se_xf` (src/seam.c:444)
 - normalized name stem zero: `hl_zero` (src/dev/hl315.c:70), `i303_zero` (src/dev/i303.c:11), `ps_zero` (src/dev/psub.c:116), `s9_zero` (src/dev/s291.c:69), `tl_zero` (src/dev/telem.c:218), `se_zero32` (src/seam.c:469)

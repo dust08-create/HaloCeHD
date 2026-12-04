@@ -24,7 +24,7 @@ Release cave: <span title="17637 bytes">17.2 KB</span> (includes alignment).
 - `ss_shot_end` — ss_shot_end: finishes a successful screenshot by renaming the temporary file to its final name (src/shotfs.c:282)
 - `fz_init` — fz_init: prepares the cache folder on first use and verifies stock reserved cache storage (src/fsx.c:376)
 - `fx_ini_save` — fx_ini_save: saves settings in a fixed-sized checked format without truncating the old file first (src/fsx.c:593)
-- `fx_rm` — fx_rm: deletes a file or empty folder when storage cleanup is requested (src/fsx.c:229)
+- `ss_boot` — ss_boot: prepares capture-directory tracking storage before it is needed (src/shotfs.c:84)
 - 61 more supporting routines; request `--card filesystem --routine NAME` for a contract.
 
 ## Hooks
@@ -36,7 +36,7 @@ Release cave: <span title="17637 bytes">17.2 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: build (14), crash (2).
-Called by: crash (22), dev (11), geaa (37), playtest (3).
+Called by: crash (21), dev (11), geaa (37), playtest (3).
 
 ## Buffers and lifetime
 
