@@ -882,7 +882,7 @@
           "evidence": [
             {
               "file": "src/playtest/playtest.c",
-              "line": 61,
+              "line": 26,
               "text": "void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)"
             }
           ]

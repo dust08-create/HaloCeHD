@@ -1033,6 +1033,21 @@ def _pull_crash_log():
     return list(r.get('reports') or [])
 
 
+CRASH_DIR_FILES = re.compile(r'crash000[0-9]\.(txt|tmp)', re.I)   # the report files of the playtest build's writer (src/playtest/pt_crash.c: crash0001.txt / crash0002.txt, one crash0000.tmp)
+
+
+def pull_crash_reports(local_dir='mod/telemetry/console/crashes'):
+    """#323 (D-arch-91): the playtest build keeps its kernel-stop reports in D:\\crashes (crash0001.txt, crash0002.txt; a stray crash0000.tmp is a failed
+    write, not a report and not pulled). Copy each report into `local_dir` (telemetry, git-ignored), next to the crash.log pull; never raises for a
+    missing folder (the console has none until a stop was recorded). Returns [{'name', 'local', 'bytes'}] in name order."""
+    got = []
+    for name, size, kind in sorted(_ls('crashes', missing_ok=True)):
+        if kind != 'f' or not CRASH_DIR_FILES.fullmatch(name) or name.lower().endswith('.tmp'): continue
+        r = get('crashes\\' + name, local_dir.rstrip('/') + '/' + name, overwrite=True)
+        got.append({'name': name, 'local': r['local'], 'bytes': r['bytes']})
+    return got
+
+
 def _self_recover(rec, owner, note):
     """live proof + classification by BOOT ID (194c). Returns (class, details); raises HwError when it must not clear.
     link gap = same boot as the latch's last answer; crash + reboot = another boot AND a crash record naming the latched boot
@@ -1060,6 +1075,10 @@ def _self_recover(rec, owner, note):
     if not crash:
         try: pulled = _pull_crash_log()
         except Exception as e: info['crash_log_pull'] = 'failed: %s' % str(e)[:150]
+        _PROBE.append(1)
+        try: info['crash_dir_pull'] = [g['local'] for g in pull_crash_reports()]
+        except Exception as e: info['crash_dir_pull'] = 'failed: %s' % str(e)[:150]
+        finally: del _PROBE[:]
         crash = _crash_record(bt, b0, pulled)
     if not crash:
         raise HwError('not cleared: the console REBOOTED during the gap (boot %08X -> %08X, build %s -> %s) and no crash record names boot %08X in build %s '
@@ -5222,7 +5241,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'scene-load': [('name', R), ('expect', None), ('tol', '0.01'), ('deathless', 'true')], 'scene-get': [('name', R), ('local', None), ('overwrite', 'false')],
     'scene-prepare': [('name', R), ('expect', None), ('tol', '0.01'), ('via', 'auto'), ('deathless', 'true')], 'deathless': [('on', 'true')],
     'relaunch': [('name', 'dev.xbe'), ('timeout', '90')],
-    'get': [('name', R), ('local', None), ('overwrite', 'false')], 'run': [], 'put': [('local', R), ('name', R), ('overwrite', 'false')],
+    'get': [('name', R), ('local', None), ('overwrite', 'false')], 'pull-crashes': [('local', 'mod/telemetry/console/crashes')], 'run': [], 'put': [('local', R), ('name', R), ('overwrite', 'false')],
     'ensure_build': [('tag', R), ('retry', 'false')],
     'good_build': [], 'set_good': [('tag', R)], 'deploy_fault': [('tag', R), ('fault', 'tail')],
     'to_game': [('map', R), ('difficulty', 'easy'), ('fresh', 'false'), ('players', '1'), ('ports', ''), ('via', 'auto'), ('allow_unverified', 'false')], 'to_menu': [],
@@ -5351,6 +5370,7 @@ def run(sub, a, flags):
     if sub == 'core-load': return core_load(a['expect'], float(a['tol']))
     if sub == 'ls': return ls(a['path'], _b(a['strict']))
     if sub == 'get': return get(a['name'], a['local'], _b(a['overwrite']))
+    if sub == 'pull-crashes': return {'reports': pull_crash_reports(a['local'])}
     if sub == 'put': return put(a['local'], a['name'], _b(a['overwrite']))
     if sub == 'scene-ls': return scene_ls()
     if sub == 'scene-put': return scene_put(a['name'], a['local'], _b(a['overwrite']))

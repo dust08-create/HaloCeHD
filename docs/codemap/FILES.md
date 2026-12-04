@@ -194,8 +194,10 @@
   vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, occ_sky_rects
 - `src/playtest/64_playtest.asm` (1221 lines): PART 4b  PLAYTEST FLAVOUR (build.py --playtest only; design docs/modules/playtest.md, )
   pt_boot, pt_idt_hook, pt_idt_restore, pt_ud_trap, pt_mkbugs, pt_new_folder, pt_file_path, pt_fwrite, pt_flush, pt_fwrite_acc, pt_write, pt_state_build, pt_put_settings, pt_in_gameplay, pt_snapshot, pt_tick, pt_finish, pt_tsc_us, pt_notice, pt_tick_ms, pt_overlay_flags, pt_draw, pt_ckpt_hook, pt_revert_hook, pt_coresave_hook, pt_coreload_hook, pt_last_state, pt_crash_write, pt_crash_shot, pt_test_crash
-- `src/playtest/playtest.c` (175 lines): Included by playtest / ptagent (PLAYTEST) builds.
-  pt_kbc_reset, pt_kbc_patch, pt_kbc_arm, pt_u16, pt_frame, pt_ok, pc, ps, pd, pi, px, pf, p10, nl, pv3, rd32, pt_player0, pt_state_fmt
+- `src/playtest/playtest.c` (140 lines): Included by playtest / ptagent (PLAYTEST) builds.
+  pt_u16, pt_frame, pt_ok, pc, ps, pd, pi, px, pf, p10, nl, pv3, rd32, pt_player0, pt_state_fmt
+- `src/playtest/pt_crash.c` (146 lines): pt_crash.c - the playtest flavour's kernel-stop record (#323, D-arch-91 / D-arch-92; parent #166, builds on #261).
+  pt_kbc_reset, pt_kbc_patch, pc_export, pc_save, pc_stop_ex, pc_stop_bc, pc_path, pc_s, pc_h, pc_write, pc_page_arm, pt_kbc_arm, rc_test_frame
 - `src/seam.c` (2484 lines): seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
   se_f, se_kc, se_u, se_c, se_ne32, se_cp3, se_dot3, se_xf, se_frnorms, se_zero32, se_kalloc, se_aused, se_budget, se_apeak, se_palloc, se_pfree, se_free, se_mkvb, se_create, se_repk, se_fence, se_expn, se_phi, se_lutfill, se_lutok, se_ginit, se_weld, se_edge, se_logfind, se_plane, se_vote, se_tri, se_cpy32, se_tsc, se_gather, se_projx, se_oc, se_clipl, se_cring, se_carm ...
 - `src/seam_ctr.c` (1039 lines): seam_ctr.c - the FRAME-CONTRAST SERVICE and the contrast weight of SEAM's model priority (#included by seam.c before
@@ -288,6 +290,8 @@
   check, priv, ntcreate, ntwrite, ntread, ntclose, ntqdir, ntqvol, ntsetinfo, exalloc, valid, bc_lines, _call, press, release, core_save, main_loop_core_save, nxt, snap_at, count, crash_case, rdtsc_hook, invalid, entry, count, cost
 - `tests/emu_prof.py` (191 lines): !/usr/bin/env python3
   check, rd, wr, alloc, service, gate, _cnt, tick, hist, nz
+- `tests/emu_ptcrash.py` (179 lines): !/usr/bin/env python3
+  boot, Bus, run, stop, pagebytes, crash_names, txt, fatx_legal, seeded, untouched
 - `tests/emu_rangekey.py` (354 lines): !/usr/bin/env python3
   build_env, check, Cull, flat, cost, release_cost, surf_tris, lists_for, misses, sid_counts, sid_suite, occ_st_now
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
@@ -320,7 +324,7 @@
   check, table
 - `tests/fake_console.py` (81 lines): !/usr/bin/env python3
   send, pong, batch
-- `tests/fatx_sim.py` (218 lines): fatx_sim.py - a small simulated FATX volume behind the emulated kernel (task 033a). Not a test suite (tests/run_all.py only
+- `tests/fatx_sim.py` (219 lines): fatx_sim.py - a small simulated FATX volume behind the emulated kernel (task 033a). Not a test suite (tests/run_all.py only
   Sparse, Fatx
 - `tests/gate_equiv.py` (80 lines): !/usr/bin/env python3
   norm, times, main
@@ -334,7 +338,7 @@
   run
 - `tests/measure_occproxy.py` (147 lines): task 147f prototype (dev measurement, NOT a gate suite): box occluder proxies vs the real triangles, through the real CPU raster.
   orient_out, orient_vn, rotz, frame_raster, probes, call_sphere, front, truth
-- `tests/run_all.py` (335 lines): !/usr/bin/env python3
+- `tests/run_all.py` (336 lines): !/usr/bin/env python3
   tier_flavours, in_tier, list_pairs, resolve, find_res_ref, kill, judge, main, loop, report, load_known
 - `tests/seam_coverage.py` (210 lines): BUG-043: compiled first-person crease draws, shader outputs and software coverage A/B.
   vertex, run159
@@ -350,7 +354,7 @@
   history, CrashlogTests
 - `tests/test_fr.py` (70 lines): Flight recorder PC envelope, rotation, viewer and console-down soak integration.
   packet, FlightRecorderTests
-- `tests/test_hw.py` (2841 lines): !/usr/bin/env python3
+- `tests/test_hw.py` (2860 lines): !/usr/bin/env python3
   _measure_latency, _slowed, quiet, mark_mock, tmpdir, MockAgent, readlog, reset_hw, cli, CrashHuntJobs, _race, _slow, _gate, Lease, Cli, Console, MenuPlan, Hw2, Launch164, Trap163Job, Latch, NonetGrace, AgentRetry, DryRun, Tool275, _in, _flat, shard
 - `tests/test_packet_runner.py` (160 lines): !/usr/bin/env python3
   check, Stub, serve, run, main
@@ -394,7 +398,7 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (5418 lines): !/usr/bin/env python3
+- `tools/hw.py` (5438 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top ...
 - `tools/hw_bridge.py` (635 lines): !/usr/bin/env python3
   git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main

@@ -77,9 +77,9 @@ impl Flags {
         if self.owner_test {
             d.push("OWNERTEST".into());
         }
-        // #290: a release-flavour test build (hardware proof of the release crash reset) forces a kernel stop or an exception;
+        // #290 / #323: a release- or playtest-flavour test build (hardware proof of the crash reset / record) forces a kernel stop or an exception;
         // never a shipped build: only this environment switch adds it (H720_RCTEST=stop | exc, optionally :FRAMES), the manifest does not carry it
-        if self.flavour() == "release" {
+        if matches!(self.flavour(), "release" | "playtest") {
             let v = std::env::var("H720_RCTEST").unwrap_or_default();
             let (kind, frames) = v.split_once(':').unwrap_or((v.as_str(), ""));
             let name = match kind {

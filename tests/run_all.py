@@ -74,6 +74,7 @@ SUITES = {
     'rsqrt':  ((REL, TEL, PT, PA), 'allok', 30),      # #174: sse_rsqrt (rsqrtss + one Newton step): se_plane unit normals in the emulator, the helper text on host rsqrtss, <= 2^-22
     'hybvb':  ((REL, TEL), 'allok', 120),    # #179: S-HYB conversion writes exactly the bytes it allocated (node format from the enlarged radius; emu_gpu's S-HYB world)
     'playtest': ((PT, PA), 'allok', 20),
+    'ptcrash': ((PT,), 'allok', 10),       # #323: playtest kernel stop -> record in the reserved page -> D:\crashes on the next boot (pt_crash.c)
     'relcrash': ((REL,), 'allok', 5),      # #290: release kernel stop -> polled SMC reset (rc_arm patch, rc_reset ports)
     'game_helpers': ((REL, TEL, STU, PT, PA), 'rc', 3),   # task 092: retail memmove ABI + ip_copy (asserts; prints 'ALL OK: <n> cases'; task 098 added it here)
     'geaa_stress': ((TEL,), 'allok', 600),   # task 105: the GEAA pool / convert / spike class without HW (emu_gpu's S-HYB world; FAILS on main before 102)

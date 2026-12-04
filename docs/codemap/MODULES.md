@@ -1967,7 +1967,7 @@ fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z:
 - Exports / asm entry labels (source candidates): `fx_ini_load`, `fx_ini_save`, `fx_log_write`
 - Exported data (source candidates): `at`, `best`, `dbg`, `fx_busy`, `fx_corrupt`, `fx_crash_path`, `fx_debug_path`, `fx_dmap_state`, `fx_dmap_status`, `fx_info`, `fx_ini_fail`, `fx_ini_saves`, `fx_ini_state`, `fx_ini_status`, `fx_last`, `fx_logfail`, `fx_logs`, `fx_logskip`, `fz_aa_del`, `fz_evict`, `fz_n`, `fz_state`, `fz_total`, `h`, `have`, `i`, `k`, `miss`, `ok`, `seq`, `slot`, `v`
 - Calls modules: `src/crash_rel.c`, `src/dev/hang.c`, `src/helpers.h`
-- Called by modules: `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/dev/hang.c`, `src/dev/telem.c`, `src/dev/trap163.c`, `src/seam.c`, `src/seam_model.c`, `src/seam_model_cache.c`, `src/shotfs.c`
+- Called by modules: `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/dev/hang.c`, `src/dev/telem.c`, `src/dev/trap163.c`, `src/playtest/pt_crash.c`, `src/seam.c`, `src/seam_model.c`, `src/seam_model_cache.c`, `src/shotfs.c`
 - Reads (candidate): `at`, `dbg`, `fx_busy`, `fx_corrupt`, `fx_dbuf`, `fx_dm_dir`, `fx_dmap_state`, `fx_info`, `fx_ini_fail`, `fx_ini_path`, `fx_ini_saves`, `fx_ini_status`, `fx_last`, `fx_pb`, `fz_aa_del`, `fz_c`, `fz_clock`, `fz_dir`, `fz_evict`, `fz_home`, `fz_n`, `fz_pin`, `fz_root`, `fz_state`, `fz_tab`, `fz_total`, `h`, `i`, `k`, `lnk`, `ok`, `seq`, `slot`, `struct`, `v`
 - Writes (candidate, includes pointer arguments): `at`, `dbg`, `fx_busy`, `fx_corrupt`, `fx_dbuf`, `fx_dm_dir`, `fx_dmap_state`, `fx_dmap_status`, `fx_info`, `fx_ini_fail`, `fx_ini_path`, `fx_ini_saves`, `fx_ini_state`, `fx_ini_status`, `fx_last`, `fx_pb`, `fz_aa_del`, `fz_c`, `fz_clock`, `fz_dir`, `fz_evict`, `fz_home`, `fz_n`, `fz_pin`, `fz_root`, `fz_state`, `fz_tab`, `fz_total`, `h`, `i`, `k`, `lnk`, `ok`, `seq`, `struct`, `v`
 - Address references (indirect access unknown): none observed
@@ -1995,14 +1995,16 @@ flowchart LR
   n6 --> n0
   n7["src/helpers.h"]
   n0 --> n7
-  n8["src/seam.c"]
+  n8["src/playtest/pt_crash.c"]
   n8 --> n0
-  n9["src/seam_model.c"]
+  n9["src/seam.c"]
   n9 --> n0
-  n10["src/seam_model_cache.c"]
+  n10["src/seam_model.c"]
   n10 --> n0
-  n11["src/shotfs.c"]
+  n11["src/seam_model_cache.c"]
   n11 --> n0
+  n12["src/shotfs.c"]
+  n12 --> n0
 ```
 
 ## src/gov.c
@@ -2010,7 +2012,7 @@ gov.c - UNIFIED GOVERNOR / SCHEDULER (#included by occ.c; design notes: docs/mod
 
 - Exports / asm entry labels (source candidates): `gov_frame`, `gov_gpu_busy`, `gov_gpu_evidence`, `gov_reset`
 - Exported data (source candidates): `gov_allow`, `gov_busy_pp`, `gov_cl_est`, `gov_cl_lv`, `gov_cs_changes`, `gov_cs_en`, `gov_cs_held`, `gov_cs_kept`, `gov_cs_lv`, `gov_cs_ptl`, `gov_cs_undone`, `gov_cyc_ip`, `gov_cyc_ptl`, `gov_declined`, `gov_fast`, `gov_fr_us`, `gov_gf_kept`, `gov_gf_n`, `gov_gf_ord`, `gov_gf_plans`, `gov_gf_rev`, `gov_gf_steps`, `gov_gf_trig`, `gov_gi_pace`, `gov_gi_seq`, `gov_gi_span`, `gov_gi_starve`, `gov_gi_wg`, `gov_gi_wk`, `gov_gm_c`, `gov_gm_g`, `gov_gm_mask`, `gov_gpu_busy_last`, `gov_gpu_lim`, `gov_gpu_meas`, `gov_gpu_med`, `gov_gpu_span_last`, `gov_gpu_why`, `gov_gw_us`, `gov_hist_head`, `gov_hy_us`, `gov_jg_band`, `gov_jg_gain`, `gov_jg_lever`, `gov_jg_lim`, `gov_jg_nz`, `gov_jg_own`, `gov_jg_vd`, `gov_kept`, `gov_last_bn` (+71; see source)
-- Calls modules: `src/crash_rel.c`, `src/dev/telem.c`, `src/fa.c`, `src/playtest/playtest.c`, `src/seam_hyb.c`
+- Calls modules: `src/crash_rel.c`, `src/dev/telem.c`, `src/fa.c`, `src/playtest/playtest.c`, `src/playtest/pt_crash.c`, `src/seam_hyb.c`
 - Called by modules: `src/asm/42_gov_glue_ab.asm`, `src/asm/49_gpu_markers.asm`
 - Reads (candidate): `ai_prev`, `aip_full`, `att_full`, `b`, `best`, `cl_keep`, `cl_max`, `cl_saved`, `cm_ai`, `cm_ptl`, `cm_tl`, `dev_total`, `fa_jit`, `fa_jskip`, `fa_mean`, `gb_busy`, `gb_lmdone`, `gb_off`, `gb_prev`, `gcs_cpu0`, `gcs_hold`, `gcs_judge`, `gcs_k`, `gcs_lever`, `gcs_rest`, `gcs_room`, `gcs_se0`, `gcs_shold`, `gcs_since`, `gf_age`, `gf_c`, `gf_c0`, `gf_cont`, `gf_cool`, `gf_e`, `gf_g`, `gf_g0`, `gf_gn`, `gf_gs`, `gf_i`, `gf_l`, `gf_mask`, `gf_n`, `gf_ne`, `gf_ok`, `gf_pend`, `gf_ph`, `gf_phn`, `gl`, `gl_nog`, `gl_svd`, `glr`, `gov_allow`, `gov_cl_lv`, `gov_cs_changes`, `gov_cs_en`, `gov_cs_held`, `gov_cs_kept`, `gov_cs_lv`, `gov_cs_undone` (+170; see source)
 - Writes (candidate, includes pointer arguments): `ai_prev`, `aip_full`, `b`, `best`, `cl_keep`, `cl_max`, `cl_saved`, `cm_ai`, `cm_ptl`, `cm_tl`, `fa_jit`, `fa_jskip`, `gb_busy`, `gb_lmdone`, `gb_off`, `gb_prev`, `gcs_cpu0`, `gcs_hold`, `gcs_judge`, `gcs_k`, `gcs_lever`, `gcs_rest`, `gcs_room`, `gcs_se0`, `gcs_shold`, `gcs_since`, `gf_age`, `gf_c`, `gf_c0`, `gf_cont`, `gf_cool`, `gf_e`, `gf_g`, `gf_g0`, `gf_gn`, `gf_gs`, `gf_i`, `gf_l`, `gf_mask`, `gf_n`, `gf_ne`, `gf_ok`, `gf_pend`, `gf_ph`, `gf_phn`, `gl`, `gl_nog`, `gl_svd`, `glr`, `gov_ai_lv`, `gov_allow`, `gov_busy_pp`, `gov_cl_est`, `gov_cl_lv`, `gov_cs_changes`, `gov_cs_held`, `gov_cs_kept`, `gov_cs_lv`, `gov_cs_ptl`, `gov_cs_undone` (+176; see source)
@@ -2038,8 +2040,10 @@ flowchart LR
   n0 --> n5
   n6["src/playtest/playtest.c"]
   n0 --> n6
-  n7["src/seam_hyb.c"]
+  n7["src/playtest/pt_crash.c"]
   n0 --> n7
+  n8["src/seam_hyb.c"]
+  n0 --> n8
 ```
 
 ## src/gpu_arena.c
@@ -2966,12 +2970,12 @@ flowchart LR
 ## src/playtest/playtest.c
 Included by playtest / ptagent (PLAYTEST) builds.
 
-- Exports / asm entry labels (source candidates): `pt_frame`, `pt_kbc_reset`, `pt_state_fmt`
-- Exported data (source candidates): `pt_ft`, `pt_ft_n`, `pt_kbc_n`
-- Calls modules: none observed
+- Exports / asm entry labels (source candidates): `pt_frame`, `pt_state_fmt`
+- Exported data (source candidates): `pt_ft`, `pt_ft_n`
+- Calls modules: `src/playtest/pt_crash.c`
 - Called by modules: `src/gov.c`, `src/playtest/64_playtest.asm`
-- Reads (candidate): `gov_allow`, `gov_lv`, `gov_res_steps`, `h`, `hg_reset`, `i`, `k`, `ord`, `pt_diff_names`, `pt_end`, `pt_ft`, `pt_ft_n`, `pt_kbc_n`, `pt_lever_names`, `pt_p`, `pt_valid`, `v`
-- Writes (candidate, includes pointer arguments): `gov_allow`, `gov_lv`, `gov_res_steps`, `h`, `i`, `k`, `ord`, `pt_diff_names`, `pt_end`, `pt_ft_n`, `pt_kbc_n`, `pt_lever_names`, `pt_p`, `pt_valid`, `v`
+- Reads (candidate): `gov_allow`, `gov_lv`, `gov_res_steps`, `h`, `i`, `k`, `pt_diff_names`, `pt_end`, `pt_ft`, `pt_ft_n`, `pt_kbc_n`, `pt_lever_names`, `pt_p`, `pt_valid`, `v`
+- Writes (candidate, includes pointer arguments): `gov_allow`, `gov_lv`, `gov_res_steps`, `h`, `i`, `k`, `pt_diff_names`, `pt_end`, `pt_ft_n`, `pt_kbc_n`, `pt_lever_names`, `pt_p`, `pt_valid`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
@@ -2985,6 +2989,36 @@ flowchart LR
   n1 --> n0
   n2["src/playtest/64_playtest.asm"]
   n2 --> n0
+  n3["src/playtest/pt_crash.c"]
+  n0 --> n3
+```
+
+## src/playtest/pt_crash.c
+pt_crash.c - the playtest flavour's kernel-stop record (#323, D-arch-91 / D-arch-92; parent #166, builds on #261).
+
+- Exports / asm entry labels (source candidates): `pt_kbc_reset`, `rc_test_frame`
+- Exported data (source candidates): `pt_kbc_n`
+- Calls modules: `src/fsx.c`, `src/helpers.h`
+- Called by modules: `src/gov.c`, `src/playtest/playtest.c`
+- Reads (candidate): `h`, `hg_reset`, `i`, `k`, `n`, `pc_nest`, `pc_p`, `pc_pg`, `pc_phys`, `pc_slot`, `pt_kbc_n`, `seq`, `v`
+- Writes (candidate, includes pointer arguments): `h`, `hg_reset`, `i`, `k`, `n`, `pc_nest`, `pc_p`, `pc_pg`, `pc_phys`, `pc_slot`, `pt_kbc_n`, `seq`, `v`
+- Address references (indirect access unknown): none observed
+- Frame phases (call reachability, conditional): `GM_PRESENT`
+- Ownership regions (ids do not imply order): none observed
+- Map evidence: none observed
+  - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
+
+```mermaid
+flowchart LR
+  n0["src/playtest/pt_crash.c"]
+  n1["src/fsx.c"]
+  n0 --> n1
+  n2["src/gov.c"]
+  n2 --> n0
+  n3["src/helpers.h"]
+  n0 --> n3
+  n4["src/playtest/playtest.c"]
+  n4 --> n0
 ```
 
 ## src/seam.c
