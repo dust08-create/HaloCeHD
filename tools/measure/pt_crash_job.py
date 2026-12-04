@@ -13,6 +13,8 @@ released with the menu-drawn cleanup. RESULT RESTORE ok | FAILED (exit 6). The b
 usage: pt_crash_job.py TAG [LAUNCHES]   (LAUNCHES 2..3, default 2: ~7 min of console time)"""
 import os, re, subprocess, sys, time
 MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(MOD, 'tools'))
+import deploy_safety as DS
 NAME = 'rctest.bin'
 EXIT_RECORD, EXIT_RESTORE = 5, 6
 RESTORE = (('--budget', '450', 'set_good', 't291cpta'), ('--budget', '450', 'ensure_build', 'tag=t261mrpta', 'retry=true'), ('health',))
@@ -55,7 +57,7 @@ def restore(t):
     """the standing restore (hw_cmds_job's `set_good ;; ensure_build ;; health`), on the lease `t` this job holds. -> True when every step returned 0"""
     env = dict(os.environ, HW_OWNER='pm', HW_TOKEN=t, HW_JOB='1')
     for c in RESTORE:
-        r = subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(c), cwd=MOD, env=env, capture_output=True, text=True)
+        r = subprocess.run([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + list(c), cwd=MOD, env=env, capture_output=True, text=True, creationflags=DS.win_flags())
         print('restore >>', ' '.join(c), '<< rc', r.returncode, (r.stdout + r.stderr).strip()[-200:], flush=True)
         if r.returncode: return False
     return True
