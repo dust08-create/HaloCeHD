@@ -20,15 +20,15 @@ CD = '\\??\\D:\\crashes'; PAGE = 0x86000000
 KEX, KBC = 0x80031000, 0x80031100; ORIG_EX, ORIG_BC = bytes.fromhex('558bec83ec18'), bytes.fromhex('558bec6a006a')
 PATCHED_EX = lambda S: bytes([0x68]) + struct.pack('<I', S['OCC_pc_stop_ex']) + bytes([0xC3])
 PATCHED_BC = lambda S: bytes([0x68]) + struct.pack('<I', S['OCC_pc_stop_bc']) + bytes([0xC3])
-def boot(disk=None, page=None, ram_pages=0x8000, setup=None, alloc_ok=True, frames=601, set_reset=True, exp_cnt=400):
+def boot(disk=None, page=None, ram_pages=0x8000, setup=None, alloc_ok=True, frames=601, set_reset=True, missing=False):
     """one emulated playtest boot: the file layer, the kernel exports 95 / 96 / 166 / 181, hg_reset (hg_boot's store), then pt_frame at frame 600"""
     b = Boot(disk); e = b.E; u = b.mu; S = b.S
     if setup: setup(b.fs)                                     # (a new Boot keeps the files, not the injected faults)
     e.w32(0x80010000 + 0x3C, 0x80); e.w32(0x80010000 + 0x80 + 0x78, 0x1000)
-    e.w32(0x80011000 + 0x10, 1); e.w32(0x80011000 + 0x14, exp_cnt); e.w32(0x80011000 + 0x1C, 0x2000)
+    e.w32(0x80011000 + 0x10, 1); e.w32(0x80011000 + 0x14, 400); e.w32(0x80011000 + 0x1C, 0x2000)
     b.args = []; b.kcalls = []
     for o, a, orig in ((96, KEX, ORIG_EX), (95, KBC, ORIG_BC)):
-        e.w32(0x80012000 + 4 * (o - 1), a - 0x80010000); u.mem_write(a, orig)
+        e.w32(0x80012000 + 4 * (o - 1), 0 if missing and o == 95 else a - 0x80010000); u.mem_write(a, orig)
     u.mem_map(PAGE, 0x1000)
     def alloc(a): b.args.append(a); b.kcalls.append('alloc'); return PAGE if alloc_ok else 0
     def query(a): b.kcalls.append('query'); e.w32(a[0] + 4, ram_pages); return 0
@@ -78,7 +78,7 @@ check('the bytes after the 6 patched ones are untouched', b0.E.mem(KEX + 6, 2) =
 check('frame 600: MmQueryStatistics, then MmAllocateContiguousMemoryEx(0x1000, 96 MB, +0xFFF, 0x1000, protect 4) as telem does', b0.kcalls == ['query', 'alloc'] and b0.args[0] == (0x1000, 0x06000000, 0x06000FFF, 0x1000, 4), str(b0.args[:1]))
 pre = b0.E.mem(KEX, 6); n0 = len(b0.kcalls); b0.E.call(b0.S['OCC_pt_frame'], args=(33333, 20000, 30000))
 check('frame 601: armed once (patch and page not redone)', b0.E.mem(KEX, 6) == pre and len(b0.kcalls) == n0)
-bx = boot(exp_cnt=90)
+bx = boot(missing=True)
 check('an export missing: nothing patched (the stock halt is kept rather than patch half)', bx.E.mem(KEX, 6) == ORIG_EX and bx.E.mem(KBC, 6) == ORIG_BC)
 bx = boot(set_reset=False)
 check('no reset address (hg_boot did not run): nothing patched', bx.E.mem(KEX, 6) == ORIG_EX and bx.E.mem(KBC, 6) == ORIG_BC)

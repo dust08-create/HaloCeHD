@@ -30,16 +30,7 @@ static __attribute__((noinline)) void pt_kbc_patch(u8 *f, u32 to)   /* push to; 
                      "movl %%edx, %%cr0; popfl"
                      :: "r"(to), "r"(f) : "eax", "ecx", "edx", "memory", "cc");
 }
-static u8 *pc_export(u32 ord)                       /* the kernel's export by ordinal (PE export table at 0x80010000), 0 when absent */
-{
-    u32 b = 0x80010000u, nt = *(u32 *)(b + 0x3Cu), ed, first, cnt, rva;
-    if (!nt || nt > 0x1000u) return 0;
-    ed = *(u32 *)(b + nt + 0x78u); if (!ed) return 0;
-    first = *(u32 *)(b + ed + 0x10u); cnt = *(u32 *)(b + ed + 0x14u);
-    if (ord < first || ord - first >= cnt) return 0;
-    rva = ((u32 *)(b + *(u32 *)(b + ed + 0x1Cu)))[ord - first];
-    return rva ? (u8 *)(b + rva) : 0;
-}
+static u8 *pc_export(u32 ord) { void *p = kx_export(ord); return (u32)p == 0x80010000u ? 0 : (u8 *)p; }   /* helpers.h; an absent export has RVA 0 (telem.c fr_kimport); the ordinals used here (95 96 166 181) are in every kernel's range */
 
 #define PC_MAGIC 0x32333350u               /* 'P323' */
 #define PC_WORDS 40u                       /* which, code, p1..p4, caller, words kept, 32 stack words from the stop's return address up */
