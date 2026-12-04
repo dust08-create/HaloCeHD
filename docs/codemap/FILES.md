@@ -290,7 +290,7 @@
   check, priv, ntcreate, ntwrite, ntread, ntclose, ntqdir, ntqvol, ntsetinfo, exalloc, valid, bc_lines, _call, press, release, core_save, main_loop_core_save, nxt, snap_at, count, crash_case, rdtsc_hook, invalid, entry, count, cost
 - `tests/emu_prof.py` (191 lines): !/usr/bin/env python3
   check, rd, wr, alloc, service, gate, _cnt, tick, hist, nz
-- `tests/emu_ptcrash.py` (179 lines): !/usr/bin/env python3
+- `tests/emu_ptcrash.py` (183 lines): !/usr/bin/env python3
   boot, Bus, run, stop, pagebytes, crash_names, txt, fatx_legal, seeded, untouched
 - `tests/emu_rangekey.py` (354 lines): !/usr/bin/env python3
   build_env, check, Cull, flat, cost, release_cost, surf_tris, lists_for, misses, sid_counts, sid_suite, occ_st_now

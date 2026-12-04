@@ -1,7 +1,7 @@
 # The emulator suites in the gate (D-proc-78, #48 slice 048f; gate/crates/gate/src/emu.rs).
 #
 # Every tests/emu_*.py is classified here exactly once; an unclassified suite, a stale name, a module that is not in
-# docs/modules/modules.json or a flavour the gate does not build (release, telem, ptagent) fails the gate.
+# docs/modules/modules.json or a flavour the gate does not build (release, telem, playtest, ptagent) fails the gate.
 #
 # KEEP (the gate runs it): it guards something the telemetry build cannot recover from or report on hardware: a hang
 # or crash before telemetry is up, a boot failure, a GPU lock-up, memory or arena corruption that bricks the run, the
@@ -70,9 +70,15 @@ est = 5
 
 [keep.playtest]
 modules = ["playtest", "crash", "filesystem", "stock", "build"]
-flavours = ["ptagent"]
-why = "pt_boot installs the #UD IDT gate and the XAPI crash filter writes the crash folders: a broken gate or filter turns a crash into a triple fault or a lost report (BUG-003); the suite has no section filter, so it runs whole, on ptagent only"
+flavours = ["playtest", "ptagent"]
+why = "#324 also on the playtest image (the patch sites, the frame-600 KeBugCheck patch of pt_kbc_arm, which only a playtest build has): pt_boot installs the #UD IDT gate and the XAPI crash filter writes the crash folders: a broken gate or filter turns a crash into a triple fault or a lost report (BUG-003); the suite has no section filter, so it runs whole, on ptagent and on the playtest image"
 est = 40
+
+[keep.ptcrash]
+modules = ["playtest", "crash", "filesystem", "stock", "build"]
+flavours = ["playtest"]
+why = "#323 the playtest kernel-stop record: the real KeBugCheckEx / KeBugCheck patched at frame 600 must capture the stop into the reserved page and reset, and the next boot must write the crashes folder on D: through the file layer; if it breaks, a playtest stop is lost or the reset never comes. Runs on the gate's playtest image, a test build (H720_RCTEST=stop:900), for rc_test_frame"
+est = 10
 
 [keep.telem]
 modules = ["dev", "crash", "stock", "build"]
@@ -111,7 +117,6 @@ nmx = "node-matrix skip correctness; visual and telemetry-measured"
 occsqrt = "#170 occ part-cache radius: one sqrtss vs the old 30-step loop, a correctness proof of a bound the console only shows as a culling count"
 occframe = "#196 occ_frame reads its camera basis from fc_w: depth image bit-identical to the old build, window-context order; a wrong basis shows on the console only as wrong culling, no hang or crash"
 seamsnap = "#305 GEAA window snapshot taken by the window hook with or without a BSP, stale and refused windows take none: a state proof the console shows as SM_SKNOSNAP / RUNS counters and a picture"
-ptcrash = "#323 the playtest kernel-stop record (playtest flavour only, which the gate does not build: ptagent has telem.c's hook instead); a lost record shows as a missing crashes folder on the next playtest, nothing hangs; runs in run_all.py (weekly tier)"
 perf = "CPU occlusion and cost checks; measured on the console"
 prof = "stock-code sampling histogram (telem); telemetry reports it"
 hl315 = "#315 hot-loop regions and event pairs (telem only): a wrong row shows as a wrong table on the console, nothing here bricks the run; the host tests (tests/host/test_hl315.py) run in the gate"
