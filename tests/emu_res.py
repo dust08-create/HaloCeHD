@@ -622,7 +622,7 @@ fps0 = E.r32(S['g_dyn_fps']); E.w32(S['g_dyn_fps'], 20); E.call(S['dyn_set_level
 for c in (40, 70, 110):
     L = model60(c, 300); print('  60 cap, target 20, GPU %d ms @720 (holds 20 at H <= %d): H %s' % (c, min(720, int(720 * math.sqrt(50 / c))), L[::20]))
 E.w32(S['g_dyn_fps'], fps0)
-print('  TSC calibration: %d cycles/us (CPU 1400 MHz)' % E.r32(S['g_tsc_per_us']))
+print('  TSC calibration: %d cycles/us (CPU 1400 MHz)' % E.r32(S['OCC_gov_tsc_us']))
 E.w32(S['g_res_cur'], 6); E.mu.mem_write(S['set_stats'], b'\x03'); E.call(S['stats_tier']); E.call(S['stats_build']); E.mu.mem_write(S['set_stats'], b'\x00'); E.call(S['stats_tier'])
 print('  overlay:', ' / '.join(l for l in E.mem(S['st_text'], 512).decode('utf-16-le').split('\0')[:2]))
 E.w32(0x80300000 + 0x10, 0x4F2CF27F); E.w32(0x2E35AC, 0x80300000); E.w32(0x2E35B4, 0x80300040); E.w32(0x80300040 + 0x10, 0x4F2CF27F)
@@ -748,7 +748,7 @@ if 'tex_filter_hook' in S:
     cpu_us = [100, 200, 3400, 3000, 600, 100, 100, 100, 100, 50, 50, 300, 200, 100, 100, 100, 100, 200, 500, 300, 400, 100, 300, 400, 700]
     GN = 26
     wait_us = [0] * 24 + [600]     # HUD phase: 600 of its 700 us were a push-buffer wait
-    E.w32(S['g_tsc_per_us'], 1400)
+    E.w32(S['OCC_gov_tsc_us'], 1400)
     def get_vis(a):
         slot, pc, pts = a; st = slot - S['GM_SLOT0']; fs, m = st // GN, st % GN
         t = 1_000_000_000 + fs * 33_366_000 + 1000 * sum(phase_us[:m]); E.w32(pts, t); E.w32(pts + 4, 0); E.w32(pc, pix[m - 1] if m else 7)

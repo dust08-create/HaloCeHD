@@ -131,7 +131,7 @@ def cmd(c, v): inbox.append((b'HTLM' + b'C' + bytes([c, 0, 0]) + struct.pack('<I
 
 # ---- frames through gov_step (what the game does every frame) ----
 TPU = 1400
-E.w32(S['g_tsc_per_us'], TPU); E.mu.mem_write(0x2DEA24, struct.pack('<H', 0)); E.w32(S['g_loading_override'], 0)
+E.w32(S['OCC_gov_tsc_us'], TPU); E.mu.mem_write(0x2DEA24, struct.pack('<H', 0)); E.w32(S['g_loading_override'], 0)
 E.virt_tsc(['OCC_dev_begin', 'OCC_dev_end', 'gov_step', 'telem_burn', 'telem_burn_pt'] + (['OCC_gov_frame'] if 'OCC_telem_gov_cost' in S else []))
 E.mu.mem_write(S['g_occ_on'], b'\2'); E.mu.mem_write(S['g_popts_on'], b'\1'); E.mu.mem_write(S['g_popts_mask'], b'\xff'); E.call(S['popts_update'])
 E.mu.mem_write(S['set_fps'], b'\0')

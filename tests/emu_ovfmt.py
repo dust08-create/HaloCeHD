@@ -41,7 +41,7 @@ CELLS = [
     ('g_res_W', 4, 1, (640, 854, 1280, 1138, 1920)), ('g_res_H', 4, 1, (480, 640, 720, 1080)), ('g_cur_ms', 4, 1, MS), ('g_res_cur', 4, 1, (3, 6, 6, 7)),
     ('g_dyn_H', 4, 1, (0, 360, 504, 720)), ('g_dyn_maxH', 4, 1, (720, 1080)), ('g_dyn_changes', 4, 1, 'u'),
     ('g_gt_n', 4, 1, 'n'), ('g_gt_span', 4, 1, 'u'), ('g_gt_msp', 4, 1, 'u'), ('g_gt_per', 4, 1, 'u'), ('g_gt_nper', 4, 1, 'n'),
-    ('g_gt_us', 4, 28, 'u'), ('g_gt_cpu', 4, 28, 'u'), ('g_gt_frames', 4, 1, 'u'), ('g_tsc_per_us', 4, 1, (0, 733, 733, 1400, 1400)),
+    ('g_gt_us', 4, 28, 'u'), ('g_gt_cpu', 4, 28, 'u'), ('g_gt_frames', 4, 1, 'u'), ('OCC_gov_tsc_us', 4, 1, (0, 733, 733, 1400, 1400)),
     ('g_ovl_cyc', 4, 1, 'u'), ('g_ovl_gus', 4, 1, 'u'), ('g_ovl_gn', 4, 1, 'n'), ('g_vw_cyc', 4, 1, 'u'), ('g_xs_cull', 4, 1, 'u'), ('g_xs_upsc', 4, 1, 'u'),
     ('g_gm_last_us', 4, 1, 'u'), ('g_popts_on', 1, 1, 'b'), ('g_lsc_last_n', 4, 1, 'n'), ('g_lsc_last_c', 4, 1, 'u'), ('g_lsc_last_k', 4, 1, 'u'),
     ('g_lgt_last_t', 4, 1, (0xFFFFFFFF, 0xFFFFFFFF, 0, 37, 1000, 99999)), ('g_lgt_last_us', 4, 1, 'u'), ('g_lgt_last_m', 4, 1, 'u'), ('g_lgt_last_n', 4, 1, 'u'),
@@ -189,7 +189,7 @@ def build_lines(sets=3, pst=1):
 CELLS = CELLS_NEW
 for n, w, c, k in CELLS_NEW:                             # quiet state: zeros, a 16:9 layout
     if k is not None: put(n, w, c, [0] * c)
-E.w32(0xFD680500, 0); E.w32(A('g_st_x1'), 848); E.w32(A('st_fps10'), 299); E.w32(A('st_tears'), 2); E.w32(A('g_res_W'), 1138); E.w32(A('g_res_H'), 640); E.w32(A('g_tsc_per_us'), 733)
+E.w32(0xFD680500, 0); E.w32(A('g_st_x1'), 848); E.w32(A('st_fps10'), 299); E.w32(A('st_tears'), 2); E.w32(A('g_res_W'), 1138); E.w32(A('g_res_H'), 640); E.w32(A('OCC_gov_tsc_us'), 733)
 E.w32(A('OCC_gov_gpu_meas'), 1); E.w32(A('OCC_gov_gpu_busy_last'), 7); E.w32(A('OCC_gov_last_bn'), 2)
 if REVIEW: E.mu.mem_write(A('ov_old'), b'\0')
 ROWS = dict(FRAME_WALL=33333, FRAME_CPU=12345, GPU_BUSY=8000, GPU_WAITED=3000, PACE_WAIT=4000, TICK=4000, AI=400, OBJ=1100, FXF=500, SEAM=1000, CULL=800, IP=200, GOV=100, REST=2000, LCLIP=300,
