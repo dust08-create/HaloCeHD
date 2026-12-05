@@ -235,6 +235,8 @@ def main():
     if a.owner_test and not tag_root.endswith('o'): ap.error('--owner-test: TAG must end in "o" (e.g. t215co)')
     if a.dbg_stats and not (tag_root.endswith('d') or (a.owner_test and tag_root.endswith('do'))): ap.error('--dbg-stats: TAG must end in "d" ("do" with --owner-test), e.g. t381d')
     if 'pta' in a.tag: ap.error('TAG must not contain "pta" (build_all appends it for the ptagent flavour only)')
+    if a.dbg_stats and 'pta' in keys:
+        print('build_all: --dbg-stats is not supported on ptagent (its cave ends at the HW image end): the pta flavour is dropped', file=sys.stderr); keys = [k for k in keys if k != 'pta']
     want = [f for f in FLAVOURS if f[0] in keys]
     status = git('status', '--porcelain')
     if status is None: sys.exit('build_all: not a git tree')

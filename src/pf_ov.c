@@ -15,6 +15,9 @@ u8 ov_rel;                                                /* dev --dbg-stats ima
 #else
 #define ov_rel 0
 #endif
+#if defined(PFDBG) && (defined(TELEM) || defined(PLAYTEST))
+#define OV_DETAIL 1                                       /* the dev detail lines (ov_n_detail) and everything only they read */
+#endif
 #define OV_TEXT_N 4096u                                   /* wchars of the text buffer and of the wrap buffer */
 #define OV_DYN_MODE 6u                                    /* 00_header.asm DYN_MODE: the DYNAMIC RESOLUTION row of res_modes */
 #define OV_PH 25u                                         /* 40_gpu_timing.asm GM_PH: fine GPU phases; the CPU / GPU sums have GM_PH + 3 slots (UPSC / IDLE / CULL: PF_GPH_N) */
@@ -72,11 +75,9 @@ static u32 ov_nv2a_mhz(void)                              /* the NV2A core clock
 }
 
 #endif
-#ifdef PFDBG
+#ifdef OV_DETAIL
 static u32 ov_avg(u32 sum, u32 k, u32 n) { return k ? sum / k / n : 0u; }   /* .avg: a TSC sum over n frames -> us per frame */
-#endif
 static u32 ov_gg_us = 0xFFFFFFFFu;                       /* the GEAA GPU span of the last second, us (line 2 of the old page; a dev detail of the new one): set by ov_line2 before it clears the sums, none = 0xFFFFFFFF */
-#ifdef PFDBG
 static const char *const ov_fine[] = {                    /* names of the fine phases 5..21 (LIT / BSPN / FX detail lines) */
     "FLARE ", "  LIGHTS ", "  DEC1 ", "  ENVSHD ", "  DEC2 ", "  SPEC ", "SPLM ", "  RMASK ", "  MIRR ", "  REFL ", "  TRS ", "  FOG ",
     "PRE ", "  TR1 ", "  WATER ", "  TR2 ", "  PFOG " };
@@ -102,7 +103,7 @@ static u16 *ov_seam_line(u16 *d)
     return d;
 }
 
-#endif
+#endif                                                    /* OV_DETAIL */
 /* ---- wrap (was st_wrap): a line longer than (x1 - 8) / 8 chars (8 UI units per char) is split at its last space before the limit, continuation lines are
  * indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated). ------------------ */
 static void ov_wrap(u16 *text)
@@ -147,7 +148,10 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
     u32 ms = OV_U32(OVS_CUR_MS), smp = ((ms >> 4) & 0xFu) * (ms & 0xFu), runs = seam_runs, adv = runs != ov_sm_runs;
     d = ov_dec(d, OV_U32(OVS_RES_W)); *d++ = 'x'; d = ov_dec(d, OV_U32(OVS_RES_H));
     d = pf_put(d, "  ");                                    /* AA mode by name */
-    ov_gg_us = 0xFFFFFFFFu; ov_sm_runs = runs;                                      /* seam_runs advanced since the last refresh (SEAM really drew; seam.c counts while an overlay is shown)? */
+#ifdef OV_DETAIL
+    ov_gg_us = 0xFFFFFFFFu;
+#endif
+    ov_sm_runs = runs;                                      /* seam_runs advanced since the last refresh (SEAM really drew; seam.c counts while an overlay is shown)? */
     if (smp < 2u) {
         if (!g_seam_menu) d = pf_put(d, "NO AA");           /* 1 sample (or 0 = none) */
         else {                                              /* GEAA on (the menu's, also at lever step 7); SKIP = it did not draw since the last refresh */
@@ -156,7 +160,9 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
             if (adv) {
                 if (seam_part) d = pf_put(d, " PARTIAL");   /* the live set is an incremental (fallback) one, not the BSP precompute */
             }
+#ifdef OV_DETAIL
             ov_gg_us = (adv && seam_gpu_n) ? seam_gpu_us / seam_gpu_n : 0xFFFFFFFFu;
+#endif
             seam_cpu_us = 0; seam_cpu_n = 0; seam_gpu_us = 0; seam_gpu_n = 0;
         }
     } else {                                                /* D3DMULTISAMPLE: 0x1000 MS / 0x2000 SS, bits 4-7 x bits 0-3 = samples, 0x100 quincunx, 0x200 gaussian */
@@ -343,7 +349,7 @@ static u16 *ov_d_occ(u16 *d)                               /* the culler: counts
     *d++ = 0;
     return d;
 }
-#if defined(PFDBG) && (defined(TELEM) || defined(PLAYTEST))
+#ifdef OV_DETAIL
 static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: the fine GPU phases, the GEAA counters (D-arch-113), the optimisations' state */
 {
     u32 n;

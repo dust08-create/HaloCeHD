@@ -293,6 +293,7 @@ pub fn resolve(ns: Namespace, copt: &str) -> Result<Args, String> {
             f.owner_test && !flavour::owner_tag(&tag),
             "--owner-test builds need a tag ending in \"o\" before the flavour suffix (e.g. t215co, t215cop)",
         ),
+        (f.dbg_stats && f.agent, "--dbg-stats is not supported on ptagent (its cave ends at the HW image end)"),
         (
             f.dbg_stats && !flavour::dbg_tag(&tag),
             "--dbg-stats builds need a tag ending in \"d\" before the flavour suffix (e.g. t381d, t381dr, t381dp)",
@@ -683,6 +684,12 @@ mod tests {
         assert_eq!(r(&["x", "--guard"], "-O2").unwrap_err(), "--guard requires --telem");
         assert!(r(&["xo", "--owner-test"], "-O2").unwrap_err().contains("never release"));
         assert!(r(&["x", "--owner-test", "--telem"], "-O2").unwrap_err().contains("ending in \"o\""));
+        assert_eq!(
+            r(&["t381dpta", "--playtest", "--agent", "--dbg-stats"], "-O2").unwrap_err(),
+            "--dbg-stats is not supported on ptagent (its cave ends at the HW image end)"
+        );
+        assert!(r(&["t381", "--dbg-stats"], "-O2").unwrap_err().contains("ending in \"d\""));
+        assert!(r(&["t381dr", "--dbg-stats"], "-O2").is_ok());
         let a = r(&["t215cop", "--owner-test", "--playtest"], "-O2").unwrap();
         assert_eq!((a.flags.flavour(), a.opt.as_str()), ("playtest", "O2"));
     }
