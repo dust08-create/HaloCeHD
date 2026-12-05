@@ -4,7 +4,7 @@
 "sc": 0,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "8b1916928a4e88839855bbdba8c9e1d68174483a399d8af3670db4f9b853516a",
+"state": "a5ff3b94bb461566094ed1163ae3276e17fabb77e24ea3fe7c4493c55c7d17e9",
 "lines": [
 ""
 ]
@@ -14,7 +14,7 @@
 "sc": 0,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "8b1916928a4e88839855bbdba8c9e1d68174483a399d8af3670db4f9b853516a",
+"state": "a5ff3b94bb461566094ed1163ae3276e17fabb77e24ea3fe7c4493c55c7d17e9",
 "lines": [
 ""
 ]
@@ -24,7 +24,7 @@
 "sc": 1,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "36a7e5fda1374b36ebe139c8546d473ba573e96e83db7290cef69216668e3d9c",
+"state": "6dcb1221ffb43fbd085870f8f924eac999d6431a4b065cc9a2ae1c3653b5ebb7",
 "lines": [
 ""
 ]
@@ -34,7 +34,7 @@
 "sc": 1,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "6018c7411d6552d8c584819ac5b2500e476531f6a646d767da078dd08c2a14f1",
+"state": "e452401904ebbe184dd64222f4355878bc7c35a5b56bd7ab6c375fa06303fa4f",
 "lines": [
 ""
 ]
@@ -44,7 +44,7 @@
 "sc": 2,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "a62c992ababedcfa993108d6490fa48dbd82fc53c758358f46a6f20c1dc9062d",
+"state": "0fadbb9bc3b182cc658ddc5147956e2bc216f4b0cd7e350d8c3e6b2039058acc",
 "lines": [
 ""
 ]
@@ -54,7 +54,7 @@
 "sc": 2,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "a62c992ababedcfa993108d6490fa48dbd82fc53c758358f46a6f20c1dc9062d",
+"state": "0fadbb9bc3b182cc658ddc5147956e2bc216f4b0cd7e350d8c3e6b2039058acc",
 "lines": [
 ""
 ]
@@ -64,7 +64,7 @@
 "sc": 3,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "8811ac99d648c5af8d91154bffb17ee79c079af7533014cd5393dd4b565ab58f",
+"state": "371f290b54a074f41d6974607406d4806c6023d53de6f04001c5290566b6928b",
 "lines": [
 ""
 ]
@@ -74,7 +74,7 @@
 "sc": 3,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "fd3caa2d78eab0d8d74f42991a75669431245fcc39102225de3a5e6fae794335",
+"state": "6f1c10e1fbf40e5b70b83cd2db409e217c26a299139e8f5c10df342a5b5d9e19",
 "lines": [
 ""
 ]
@@ -84,7 +84,7 @@
 "sc": 4,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "3569fde2575957d0a779f23c9b61b8bc2498f74d02ad56e82edb2ef041c1ccdd",
+"state": "3b881d7f4a4281ea79ac4f5556640ec80088c300ead785101fa29d75d309421f",
 "lines": [
 ""
 ]
@@ -94,7 +94,7 @@
 "sc": 4,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "3569fde2575957d0a779f23c9b61b8bc2498f74d02ad56e82edb2ef041c1ccdd",
+"state": "3b881d7f4a4281ea79ac4f5556640ec80088c300ead785101fa29d75d309421f",
 "lines": [
 ""
 ]
@@ -104,7 +104,7 @@
 "sc": 5,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "a15a28601596b1dde304b0e4a2b927f9e7af01a2a8cb75ee1ce4c2984ed744c5",
+"state": "ee139d21a2f307dd680feb6252a31689c1877ef2810c0b6986b67d47d6795fd5",
 "lines": [
 ""
 ]
@@ -114,7 +114,7 @@
 "sc": 5,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "b4a1caee39b34a12ba454e08c5b12f7a5858f6ac8ca603eb05db4f982ee2be36",
+"state": "d3bdf8f2486274bd715f0b0a6efd287de51af99495f77e7466fd1cb1ded7517f",
 "lines": [
 ""
 ]
@@ -124,7 +124,7 @@
 "sc": 6,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "1adc9acc6be17facea8c89ca143c8eeca3dbfbc342561b1cd21e1c04c6513ae2",
+"state": "3d221e7c03be372e198c284b894ef0c0cbd08bf2af524ca2de1f5f1ee7fa8be0",
 "lines": [
 ""
 ]
@@ -134,7 +134,7 @@
 "sc": 6,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "1adc9acc6be17facea8c89ca143c8eeca3dbfbc342561b1cd21e1c04c6513ae2",
+"state": "3d221e7c03be372e198c284b894ef0c0cbd08bf2af524ca2de1f5f1ee7fa8be0",
 "lines": [
 ""
 ]
@@ -144,7 +144,7 @@
 "sc": 7,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "0d8df9fcc3fbbd9df5c5be6156657d5351e2863780430ebebaa75a926f81b8e1",
+"state": "8145a34c3d6bbc249da658f8b1ec04e18d398809279516ed7f12dbaacd43d3a0",
 "lines": [
 ""
 ]
@@ -154,7 +154,7 @@
 "sc": 7,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "8e4dfa3919ccfc30d0fe373424f42c0d5d29204ae043549f6e4e53ebafa8de82",
+"state": "f8f619b0a022f9d9fe0d17d91921cd83541ba3dde733aa66613d2360d17bdfad",
 "lines": [
 ""
 ]
@@ -164,7 +164,7 @@
 "sc": 8,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "ca845db527dd6544e012aab3cb9ec8875950b4d1dd23f807a46b7cf90af85123",
+"state": "a1daa12d94d3af05f6fe98a771878e40de0b2febeed6dce1f196e7047821d289",
 "lines": [
 ""
 ]
@@ -174,7 +174,7 @@
 "sc": 8,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "ca845db527dd6544e012aab3cb9ec8875950b4d1dd23f807a46b7cf90af85123",
+"state": "a1daa12d94d3af05f6fe98a771878e40de0b2febeed6dce1f196e7047821d289",
 "lines": [
 ""
 ]
@@ -184,7 +184,7 @@
 "sc": 9,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "1ed3222fbecd13dbb56e2444f2b7e4702f5128ed1737bb1dd07610f0b141a812",
+"state": "917c99fffa43d344dce32eb0383631fffd6632be05ca2eff5ae795101fc55c2e",
 "lines": [
 ""
 ]
@@ -194,7 +194,7 @@
 "sc": 9,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "3f7dd854f7eae8601d7f0f23abccf0e6810e026046e5ce8014fe897bb6754ed2",
+"state": "7c1b835925f672b6b454b91ebe5bb75a973cc6019caa948154216cf77a0140e3",
 "lines": [
 ""
 ]
@@ -204,7 +204,7 @@
 "sc": 10,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "a48673405b4731e7cc5314fd44e78a678243a62316cd3ce6a44557f9255c048c",
+"state": "f777281ab1b12e9b97ff5a99d24a05e087a30f88f3dfbdb6961769fbf4c552aa",
 "lines": [
 ""
 ]
@@ -214,7 +214,7 @@
 "sc": 10,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "a48673405b4731e7cc5314fd44e78a678243a62316cd3ce6a44557f9255c048c",
+"state": "f777281ab1b12e9b97ff5a99d24a05e087a30f88f3dfbdb6961769fbf4c552aa",
 "lines": [
 ""
 ]
@@ -224,7 +224,7 @@
 "sc": 11,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "88dbba8f91225f4cca386202b80b6796846c81dc84e6217b32cd6387137b17b2",
+"state": "6c2d5ed7cba2d83dd5ea3a1793dea9dd64012bca01ed127fb86428c16ae85c2a",
 "lines": [
 ""
 ]
@@ -234,7 +234,7 @@
 "sc": 11,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "04df027baee4edfc6dd53a0c248cfb86eeac882e212ed0097b227a375e296085",
+"state": "34bb54936d561bf5d3fe34b1474d58b1da266b0eef03d69458dd61582c17e697",
 "lines": [
 ""
 ]
@@ -244,7 +244,7 @@
 "sc": 12,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "a8eab0b1f39d7e8d8e392b34e07452ecfedef612cc0d89e89eb00e0282e16bfb",
+"state": "776d1b7e6ff188f2512fdc67e2676cb80e43c396071468f26e35ccff5389f041",
 "lines": [
 ""
 ]
@@ -254,7 +254,7 @@
 "sc": 12,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "a8eab0b1f39d7e8d8e392b34e07452ecfedef612cc0d89e89eb00e0282e16bfb",
+"state": "776d1b7e6ff188f2512fdc67e2676cb80e43c396071468f26e35ccff5389f041",
 "lines": [
 ""
 ]
@@ -264,7 +264,7 @@
 "sc": 13,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "5231c845e708d09dfdecf56a884408dcd98001f16fa5d7bec3731ac32ff35bb1",
+"state": "bf55e087b34c6b780adaeebfaf3da947db5caf7b746162786c12b75e200e13c3",
 "lines": [
 ""
 ]
@@ -274,7 +274,7 @@
 "sc": 13,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "ba3feb6b5ec97d360b2acfbcec536853f1d96797d4e949085ac08024314ec172",
+"state": "1ce3c66d5936a1a3f95c2f23eb13872577a2e500fbff516a41d91835bfc0a348",
 "lines": [
 ""
 ]
@@ -284,7 +284,7 @@
 "sc": 14,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "48f7f0a0d43fe7ee50eb04d0cc98c63ea57a1472c78ceeee44339f648f71ad64",
+"state": "6868b99cdc47318e9d2c56928fb2fa59ed192cb2836b63532ed3ca9fe4113280",
 "lines": [
 ""
 ]
@@ -294,7 +294,7 @@
 "sc": 14,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "48f7f0a0d43fe7ee50eb04d0cc98c63ea57a1472c78ceeee44339f648f71ad64",
+"state": "6868b99cdc47318e9d2c56928fb2fa59ed192cb2836b63532ed3ca9fe4113280",
 "lines": [
 ""
 ]
@@ -304,7 +304,7 @@
 "sc": 15,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "b327b13e6d8f76c64715ce5cff909864c0ecd16284a6ad853fd4aca213260085",
+"state": "f25c49c7679d9ca1b5fd74227e05ad02bd171090964cdc35c4829fc8d9512f98",
 "lines": [
 ""
 ]
@@ -314,7 +314,7 @@
 "sc": 15,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "d83e2e05bf8fc114b57c29b316d3acee11a1f16ed69fac2bd40d44da7eb3a309",
+"state": "42d9f234c08831cadecc2b904ace3d0a9d11557110200b2fe5fffaa79905ae12",
 "lines": [
 ""
 ]
@@ -324,7 +324,7 @@
 "sc": 16,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "3493f306b5183a5996d7fb5c2f951887cb95f4a8efef2221ceb2a64c71b5b84c",
+"state": "72fb5f747c8ec144754b5b3709967da2fd3bf48df41d21de732e2879ab90e151",
 "lines": [
 ""
 ]
@@ -334,7 +334,7 @@
 "sc": 16,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "3493f306b5183a5996d7fb5c2f951887cb95f4a8efef2221ceb2a64c71b5b84c",
+"state": "72fb5f747c8ec144754b5b3709967da2fd3bf48df41d21de732e2879ab90e151",
 "lines": [
 ""
 ]
@@ -344,7 +344,7 @@
 "sc": 17,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "c8900e983a3b5cb31163d7214bae2588443c7b54f898bfa9fdd5f1934cd50ada",
+"state": "39e7ce074bdf73aa6a52c3e2205430806d8bb69087da3ce277bcf7fab3d3f174",
 "lines": [
 ""
 ]
@@ -354,7 +354,7 @@
 "sc": 17,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "aa822ce211f07223bcfd9fa938b0e16bb8b5ce862e69065c69995e2759d30b78",
+"state": "bce911eda60dd78aad6c5a7a6b49afeb33800636437602b04b4e6ca435b8f292",
 "lines": [
 ""
 ]
@@ -364,7 +364,7 @@
 "sc": 18,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "3ea30161e1a2bdc50f1ea32dde798a1a60c9c8dbaca0bf2b27dab8c26971b689",
+"state": "851565d7a5a2afc307b91638d7d6269bbd467ae1d8b01c7a54f1ff8b4f1761ab",
 "lines": [
 ""
 ]
@@ -374,7 +374,7 @@
 "sc": 18,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "3ea30161e1a2bdc50f1ea32dde798a1a60c9c8dbaca0bf2b27dab8c26971b689",
+"state": "851565d7a5a2afc307b91638d7d6269bbd467ae1d8b01c7a54f1ff8b4f1761ab",
 "lines": [
 ""
 ]
@@ -384,7 +384,7 @@
 "sc": 19,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "e4ac0f1f730f543131d935792dd29b8102100e1186efcbc1772de9bdd6f1617c",
+"state": "67f62ac3e0f21c39c7f1142a4a57ac2b9eaaf3916836469cf3a161120dd3525d",
 "lines": [
 ""
 ]
@@ -394,7 +394,7 @@
 "sc": 19,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "da1f4fb06805b0fad15369ce8e365789faabe1482d610a96789b85c79c2b985c",
+"state": "164341f8687897e5f2c49883d188f441a498288df6379b0f79cfd9361df005c0",
 "lines": [
 ""
 ]
@@ -404,7 +404,7 @@
 "sc": 20,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "ff52955739e072325aa91eb93c74c7af01743972b89ebf4a71f4da51d6dacc4d",
+"state": "75e3ddb4bb339d5eb26374c74cc1de6009aa66b4571893261fe1b2f897350087",
 "lines": [
 ""
 ]
@@ -414,7 +414,7 @@
 "sc": 20,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "ff52955739e072325aa91eb93c74c7af01743972b89ebf4a71f4da51d6dacc4d",
+"state": "75e3ddb4bb339d5eb26374c74cc1de6009aa66b4571893261fe1b2f897350087",
 "lines": [
 ""
 ]
@@ -424,7 +424,7 @@
 "sc": 21,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "5db36b293e6593921cc1d0b4325c74b60fa5e2de914275290f340dc7693b2176",
+"state": "73c3e6d07278ec6bb97fd392ffef46d9a58cda87d59f59d9e4c64f49acbed287",
 "lines": [
 ""
 ]
@@ -434,7 +434,7 @@
 "sc": 21,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "4ecd83ee22cbfa051ab8dc82ab50870b63e7e31437dc440bf256af1bc8a97e7f",
+"state": "63a42e31bdfe406456ff0fd63cf4842e5ff46bc4a2e868841adbe5e86ebb7ccf",
 "lines": [
 ""
 ]
@@ -444,7 +444,7 @@
 "sc": 22,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "7d05f8f872d230a68fb46a0944fb432a84f8147d669c79ee289a0835167a569e",
+"state": "19f208e6f5284f238ad838132ecb3065c2f8e28256a6394b0f68279d980b91a8",
 "lines": [
 ""
 ]
@@ -454,7 +454,7 @@
 "sc": 22,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "7d05f8f872d230a68fb46a0944fb432a84f8147d669c79ee289a0835167a569e",
+"state": "19f208e6f5284f238ad838132ecb3065c2f8e28256a6394b0f68279d980b91a8",
 "lines": [
 ""
 ]
@@ -464,7 +464,7 @@
 "sc": 23,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "e68257995733035d1bfb283eb5f902a377a2f252007e823e5d7a941d01469f38",
+"state": "428f531799a25d7e3e120d7140c0ec44b18ccf49a2a98635544eb09134f1e83a",
 "lines": [
 ""
 ]
@@ -474,7 +474,7 @@
 "sc": 23,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "dbd9ea2d5b1865205465bef2e8a608956ddd0f32f93b5c64bb1c005c1d3bff30",
+"state": "187182804145a8ba6fee9654a92ed81f50c5b0e59602344c76d41b7f70394ecc",
 "lines": [
 ""
 ]
@@ -484,7 +484,7 @@
 "sc": 24,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "b5530cc350317213464d3ddfb571d4bca9aa24d5b18d6fafe00a940809777cd6",
+"state": "ac3da9bf78973c10bccb4e274c0af4fbaaef24cc1248d76c3eb57a341dba7d5c",
 "lines": [
 ""
 ]
@@ -494,7 +494,7 @@
 "sc": 24,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "b5530cc350317213464d3ddfb571d4bca9aa24d5b18d6fafe00a940809777cd6",
+"state": "ac3da9bf78973c10bccb4e274c0af4fbaaef24cc1248d76c3eb57a341dba7d5c",
 "lines": [
 ""
 ]
@@ -504,7 +504,7 @@
 "sc": 25,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "63d6df1457270d8da6bfa4529a60132661c99d8b559838d4a29bf6547770ecb0",
+"state": "1e0d00f83b1bc35d3a47e16c89b7f460e5c2bfab10fe49c4976d2e743f51775b",
 "lines": [
 ""
 ]
@@ -514,7 +514,7 @@
 "sc": 25,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "7656515bce3ec97092f1bc9890b0de82c669878b58099c2879bd27e704a06ba2",
+"state": "9787662e33b8f38aa5d5534137968765c3e632e18050662a17b7148e8b87cf0d",
 "lines": [
 ""
 ]
@@ -524,7 +524,7 @@
 "sc": 26,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "d177858f5ac285dc9daba172d888d5e0319d5f4ef217f098f7275369bf2bf806",
+"state": "61b89abb6fb65fff70cfc7a4999bf9ae0a2bf1f88cd0bcd96f35b9bad22e7186",
 "lines": [
 ""
 ]
@@ -534,7 +534,7 @@
 "sc": 26,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "d177858f5ac285dc9daba172d888d5e0319d5f4ef217f098f7275369bf2bf806",
+"state": "61b89abb6fb65fff70cfc7a4999bf9ae0a2bf1f88cd0bcd96f35b9bad22e7186",
 "lines": [
 ""
 ]
@@ -544,7 +544,7 @@
 "sc": 27,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "72c7e886bd38c039c751d720fd0658954aa78d37c51a14703d888c897c9650fd",
+"state": "bf824ed21c59ec7eb3f4271f7d69222b9f45ee249bd61e47c3b1275c2bd50e4b",
 "lines": [
 ""
 ]
@@ -554,7 +554,7 @@
 "sc": 27,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "daf35e77484fb07aa16a02f77d8715164fd7aee6dcf1ed7ddd5c5ef6e39f96a5",
+"state": "55bee96d5156fb15b6777abbc34d0ebcd454b2295cc255742c23cf9dade6454b",
 "lines": [
 ""
 ]
@@ -564,7 +564,7 @@
 "sc": 28,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "cf580c9955c480c1c6b7e3ea416d1b13ad415d222cc0fffe5aa5bccc679a0984",
+"state": "1c9de5a5eb3210c36c60483fe7c860a55a1f6c7dd1ad5662c5830dc7cd169766",
 "lines": [
 ""
 ]
@@ -574,7 +574,7 @@
 "sc": 28,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "cf580c9955c480c1c6b7e3ea416d1b13ad415d222cc0fffe5aa5bccc679a0984",
+"state": "1c9de5a5eb3210c36c60483fe7c860a55a1f6c7dd1ad5662c5830dc7cd169766",
 "lines": [
 ""
 ]
@@ -584,7 +584,7 @@
 "sc": 29,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "b1f0b1eba7b572a283aa4c397c8b0cd44aa04d10051cde6eb19837bb086208fb",
+"state": "9ce1990b75fe9200f16a4c469a9d2b0d51b060fe748cf05d778e9e83b4a07701",
 "lines": [
 ""
 ]
@@ -594,7 +594,7 @@
 "sc": 29,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "ffb149d1a72d2becf1040f25feed3eef816dc27bfd997269fb80f572ec386b0a",
+"state": "bcd0af0db749b006656e69b81f3a9bf206221222abec47adfba651f11799c4a1",
 "lines": [
 ""
 ]
@@ -604,7 +604,7 @@
 "sc": 30,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "8eb2387e49da2277a72dc236b3ae7e93164e3d8b766fcebb2b14d525a023fe0c",
+"state": "d27c50c4118942c454207128f5c8af22690c32bc34fc7b1b3a8c7a9a0b5c94da",
 "lines": [
 ""
 ]
@@ -614,7 +614,7 @@
 "sc": 30,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "8eb2387e49da2277a72dc236b3ae7e93164e3d8b766fcebb2b14d525a023fe0c",
+"state": "d27c50c4118942c454207128f5c8af22690c32bc34fc7b1b3a8c7a9a0b5c94da",
 "lines": [
 ""
 ]
@@ -624,7 +624,7 @@
 "sc": 31,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "b3b0a44fe4b017e82e156fff2ba60d11deb7c21012dd944b5e4c8aa1a6334e7a",
+"state": "a2e3358a3bdfd692f194b83bda5cf1ca94e3ec13eae1b83dae70919fcdfb69cd",
 "lines": [
 ""
 ]
@@ -634,7 +634,7 @@
 "sc": 31,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "366eda57c27ad9f0e3ba16ad4d05f9d1c6cbb6c32c32539ba22bd1fadff554e9",
+"state": "68e31ae1e7b3ab7ff6266d5a076422fdcb7d061e6e7a5364a8bf8fbd708dc313",
 "lines": [
 ""
 ]
@@ -644,7 +644,7 @@
 "sc": 32,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "9fe26286311442737f2623c75c031a9e771308679fc26618acc36736440b3c37",
+"state": "377e04c1effe380a857195b499177f9a367251d29eb795d19b6a62f335c3d19e",
 "lines": [
 ""
 ]
@@ -654,7 +654,7 @@
 "sc": 32,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "9fe26286311442737f2623c75c031a9e771308679fc26618acc36736440b3c37",
+"state": "377e04c1effe380a857195b499177f9a367251d29eb795d19b6a62f335c3d19e",
 "lines": [
 ""
 ]
@@ -664,7 +664,7 @@
 "sc": 33,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "e0cdb200a16b3bdcbede304aafa6e5eb7c0330bfa603986fe3f95a4bdca02052",
+"state": "8a75bf21868701c5958733c5c7264bb72e37fb907d9d10af7933288c323e78cd",
 "lines": [
 ""
 ]
@@ -674,7 +674,7 @@
 "sc": 33,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "927ef5619deee057675f8acd71bdbaf701bb9cf6b47a177e80c0f3e8d27a23be",
+"state": "079917b98f225a8f77faba644fa85db788d80a0adebd5cf4c96403680e2e3160",
 "lines": [
 ""
 ]
@@ -684,7 +684,7 @@
 "sc": 34,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "93094d9bb0f99ac469e8ccf343e2985aa3f83016ba1f6b7a7908c3dc8f3688a2",
+"state": "02751c85d1a7c9eaa846204adad372ce0dac3b7844f3d708d8b41db6226d840d",
 "lines": [
 ""
 ]
@@ -694,7 +694,7 @@
 "sc": 34,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "93094d9bb0f99ac469e8ccf343e2985aa3f83016ba1f6b7a7908c3dc8f3688a2",
+"state": "02751c85d1a7c9eaa846204adad372ce0dac3b7844f3d708d8b41db6226d840d",
 "lines": [
 ""
 ]
@@ -704,7 +704,7 @@
 "sc": 35,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "d1faf868498f3f41840eb6ed41862a9e10067f7eab26a63a632f128622575043",
+"state": "c97534c78f2be7a521fbfd74871aa14b5df8ad71ecaa920df45fb1a9e5f7eac5",
 "lines": [
 ""
 ]
@@ -714,7 +714,7 @@
 "sc": 35,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "b7faaa7d3b898b7f51335e9f181e550252547772525ed7c6829827189aff5ff1",
+"state": "2ee290bea079835e89f03db28fd80684fc980939806345f476065816406a973b",
 "lines": [
 ""
 ]
@@ -724,7 +724,7 @@
 "sc": 36,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "75fa1dc51f459edcdfd5657cd51375c02bbe11255fa9d3649ec01877fa6050f2",
+"state": "a9f2a0b17bcdf9984522154ce1c7cf86b60dc0823975304223be8a21d8256978",
 "lines": [
 ""
 ]
@@ -734,7 +734,7 @@
 "sc": 36,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "75fa1dc51f459edcdfd5657cd51375c02bbe11255fa9d3649ec01877fa6050f2",
+"state": "a9f2a0b17bcdf9984522154ce1c7cf86b60dc0823975304223be8a21d8256978",
 "lines": [
 ""
 ]
@@ -744,7 +744,7 @@
 "sc": 37,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "adcafc364f0e10afe49e47cf2819661997c7c460ce4de6976157ba45dfa18ef8",
+"state": "65fd365f10be99746e992e082917436a3c16dcf01b2b226d357d50879d4250b1",
 "lines": [
 ""
 ]
@@ -754,7 +754,7 @@
 "sc": 37,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "4384734714ba84ab98ead4db1f69dfa86e38214f554f2ff9303e744416ddda10",
+"state": "24a87a81596f720bf654a9e609bb339533920381f40660f992b3c220b5482d08",
 "lines": [
 ""
 ]
@@ -764,7 +764,7 @@
 "sc": 38,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "d1c31587e7e34c7deadd1a5e49b5f04a50576261c272330b09ccdf67d7592e1a",
+"state": "ca87f0063acca7d234322e709ab04e3bf427a8ec740792385b6066f7940f9412",
 "lines": [
 ""
 ]
@@ -774,7 +774,7 @@
 "sc": 38,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "d1c31587e7e34c7deadd1a5e49b5f04a50576261c272330b09ccdf67d7592e1a",
+"state": "ca87f0063acca7d234322e709ab04e3bf427a8ec740792385b6066f7940f9412",
 "lines": [
 ""
 ]
@@ -784,7 +784,7 @@
 "sc": 39,
 "p": 0,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "6743bed3039cb98b2ed48e6d5611bf760ef2d74533446e17536f8f974cb140c4",
+"state": "aaeee7ead5b752bd03bc8b2af6e723bba3728202045a0e23dee236f743cf1dab",
 "lines": [
 ""
 ]
@@ -794,7 +794,7 @@
 "sc": 39,
 "p": 1,
 "buf": "9f1dcbc35c350d6027f98be0f5c8b43b42ca52b7604459c0c42be3aa88913d47",
-"state": "8c0fbae33ec31c49d56b117619a55e69c54fee66df02f791f1c531a8ad8c8545",
+"state": "462ee03f2b5a303ffebaebb8b346acfd231487c4eabc16d3421cc902d23d648a",
 "lines": [
 ""
 ]
@@ -804,7 +804,7 @@
 "sc": 0,
 "p": 0,
 "buf": "46a772c118dfd899869f0739d912bd3df8da405f990a6aaa6ceec80828b91c98",
-"state": "65a9d7fa1279b1605081ba8c459cbffc1f0329ed1da937ad39a6b729dd48e989",
+"state": "f98cd180067aa6feb456a1b2642b3307ba8f51b7c08028be98a432419c6afeac",
 "lines": [
 "FPS 9.9  FRAME 0.0 TEARS 21   (BACK+DOWN: STATS)"
 ]
@@ -814,7 +814,7 @@
 "sc": 0,
 "p": 1,
 "buf": "46a772c118dfd899869f0739d912bd3df8da405f990a6aaa6ceec80828b91c98",
-"state": "65a9d7fa1279b1605081ba8c459cbffc1f0329ed1da937ad39a6b729dd48e989",
+"state": "f98cd180067aa6feb456a1b2642b3307ba8f51b7c08028be98a432419c6afeac",
 "lines": [
 "FPS 9.9  FRAME 0.0 TEARS 21   (BACK+DOWN: STATS)"
 ]
@@ -824,7 +824,7 @@
 "sc": 1,
 "p": 0,
 "buf": "e1268889d84577fb200116dde9f535439dee70d89bf6b2aad77e372fb6667d73",
-"state": "fe972ee5e6f971f664352525d80fcb19bb766ad60fa1b7c56b3af2d22b65be44",
+"state": "6a9a434450b86785c15dad97a3fdd4c7bdf77a95105297fc2b2b24459fbabf2c",
 "lines": [
 "FPS 9.9  FRAME - TEARS 3186401719  ",
 "    (BACK+DOWN: STATS)"
@@ -835,7 +835,7 @@
 "sc": 1,
 "p": 1,
 "buf": "e1268889d84577fb200116dde9f535439dee70d89bf6b2aad77e372fb6667d73",
-"state": "c72fa085e836b9c00aa0ad02bbe1ceaf3241000aece6d378c5efeccfd08682ca",
+"state": "547dc37ddcaa7f87e010d3d5cd21435cd40c20b1ee0d06c8a02d727166cef661",
 "lines": [
 "FPS 9.9  FRAME - TEARS 3186401719  ",
 "    (BACK+DOWN: STATS)"
@@ -846,7 +846,7 @@
 "sc": 2,
 "p": 0,
 "buf": "9b0eb592f1a5785da2bcd041ce576dbf21a78c15d4a0494b170f9d600772f870",
-"state": "f27f268fe60beecb10e1d3eb1383c8103a445d7bc80253db65da8195a9ea0fb6",
+"state": "07f3b5481bb4b1925b8adb639b24f84e94db16ad574884f9dd785da68882fe5c",
 "lines": [
 "FPS 29.9  FRAME 0.0 TEARS 99252   (BACK+DOWN: STATS)"
 ]
@@ -856,7 +856,7 @@
 "sc": 2,
 "p": 1,
 "buf": "9b0eb592f1a5785da2bcd041ce576dbf21a78c15d4a0494b170f9d600772f870",
-"state": "f27f268fe60beecb10e1d3eb1383c8103a445d7bc80253db65da8195a9ea0fb6",
+"state": "07f3b5481bb4b1925b8adb639b24f84e94db16ad574884f9dd785da68882fe5c",
 "lines": [
 "FPS 29.9  FRAME 0.0 TEARS 99252   (BACK+DOWN: STATS)"
 ]
@@ -866,7 +866,7 @@
 "sc": 3,
 "p": 0,
 "buf": "4f6fd69b4a4c2f4dd97b13b9ca1b454f3a3218f7bae701cd804fd4918e1a5152",
-"state": "cd686a53e6ce1cb1b246ae41989b30d60fcffc5807ff8514dd28e9aa44c1e01c",
+"state": "3f9fa47ab380d4e6f9483f412c0d4f889645d4a31bbf369cc29224e6dc4d0f4a",
 "lines": [
 "FPS 60.0  FRAME - TEARS 5732   (BACK+DOWN: STATS)"
 ]
@@ -876,7 +876,7 @@
 "sc": 3,
 "p": 1,
 "buf": "4f6fd69b4a4c2f4dd97b13b9ca1b454f3a3218f7bae701cd804fd4918e1a5152",
-"state": "3c3d6e5ed09804491ed2c0068ae42784213d0e7ca84f69abdb836ccd81c86c9d",
+"state": "a7c6a183cb1c35ced6c8da7926af69a17ea490859c1da4377d38c357d2e76d2e",
 "lines": [
 "FPS 60.0  FRAME - TEARS 5732   (BACK+DOWN: STATS)"
 ]
@@ -886,7 +886,7 @@
 "sc": 4,
 "p": 0,
 "buf": "32bd1f5fa48d2a050bd4b79f534c65b04375f96c106b7456e9a0ed7f401ef851",
-"state": "a38c3fb6a686ed64a1e92ae30f24e903e4bdbeb35d8def88a5659f079fbdea41",
+"state": "14d6ac498d64940d2a8b430e958d930f807d2f659f685d3e99ab9ab38e85bf42",
 "lines": [
 "FPS 0.0  FRAME 50.7 TEARS 17076579  ",
 "    (BACK+DOWN: STATS)"
@@ -897,7 +897,7 @@
 "sc": 4,
 "p": 1,
 "buf": "32bd1f5fa48d2a050bd4b79f534c65b04375f96c106b7456e9a0ed7f401ef851",
-"state": "a38c3fb6a686ed64a1e92ae30f24e903e4bdbeb35d8def88a5659f079fbdea41",
+"state": "14d6ac498d64940d2a8b430e958d930f807d2f659f685d3e99ab9ab38e85bf42",
 "lines": [
 "FPS 0.0  FRAME 50.7 TEARS 17076579  ",
 "    (BACK+DOWN: STATS)"
@@ -928,7 +928,7 @@
 "sc": 6,
 "p": 0,
 "buf": "1bcb82af867a37627b7190658a8010a70ee14560bbc4d8a7f6e929f2ba687dba",
-"state": "6ceb40f0668502d02f8f70f91059bf7f7653c619216a523df8fc19a8cfbbf738",
+"state": "3be1b1f64b60b3af0936c61221d8be33c8cb4f9a9c2f0a602bfab96b31cec7c9",
 "lines": [
 "FPS 0.1  FRAME 83.3 TEARS 1035695   (BACK+DOWN: STATS)"
 ]
@@ -938,7 +938,7 @@
 "sc": 6,
 "p": 1,
 "buf": "1bcb82af867a37627b7190658a8010a70ee14560bbc4d8a7f6e929f2ba687dba",
-"state": "6ceb40f0668502d02f8f70f91059bf7f7653c619216a523df8fc19a8cfbbf738",
+"state": "3be1b1f64b60b3af0936c61221d8be33c8cb4f9a9c2f0a602bfab96b31cec7c9",
 "lines": [
 "FPS 0.1  FRAME 83.3 TEARS 1035695   (BACK+DOWN: STATS)"
 ]
@@ -948,7 +948,7 @@
 "sc": 7,
 "p": 0,
 "buf": "a2abe216a0d2f6775b5126370960f82a4d65a271aeddf2ce8ca7800105441cec",
-"state": "4620391291a9d26f0df089f129ad3d6b051f28888e162a92281ad203f6c84ae7",
+"state": "11f7994cb7bd8a987c93345848e4e7177067a13474d275c15605ec2c6cbe5a5a",
 "lines": [
 "FPS 0.0  FRAME 12.6 TEARS 98373   (BACK+DOWN: STATS)"
 ]
@@ -958,7 +958,7 @@
 "sc": 7,
 "p": 1,
 "buf": "a2abe216a0d2f6775b5126370960f82a4d65a271aeddf2ce8ca7800105441cec",
-"state": "dd932a83970e0ac8b9dbcd23ff599b83e431108ff116cb701f2cc69c7d9f9890",
+"state": "7dbb95c1e20533a005f23bf801eeeea7082178af45a24765cdee714c20892c7d",
 "lines": [
 "FPS 0.0  FRAME 12.6 TEARS 98373   (BACK+DOWN: STATS)"
 ]
@@ -968,7 +968,7 @@
 "sc": 8,
 "p": 0,
 "buf": "70625e1f4cc6b65cf7970b30d4de10b581cf95f7f149744a0053d1ab171fd68f",
-"state": "56aa99de216a9f06e032bdc08c31a6207a99329395e92d69ea6ec2a96f1181ed",
+"state": "59df952fa7cffd20c79f5fd935c8e6675f43f8f8e0e6e5d3f28674439a2424ef",
 "lines": [
 "FPS 0.1  FRAME 16133.5 TEARS 3578339764 ",
 "    (BACK+DOWN: STATS)"
@@ -979,7 +979,7 @@
 "sc": 8,
 "p": 1,
 "buf": "70625e1f4cc6b65cf7970b30d4de10b581cf95f7f149744a0053d1ab171fd68f",
-"state": "56aa99de216a9f06e032bdc08c31a6207a99329395e92d69ea6ec2a96f1181ed",
+"state": "59df952fa7cffd20c79f5fd935c8e6675f43f8f8e0e6e5d3f28674439a2424ef",
 "lines": [
 "FPS 0.1  FRAME 16133.5 TEARS 3578339764 ",
 "    (BACK+DOWN: STATS)"
@@ -990,7 +990,7 @@
 "sc": 9,
 "p": 0,
 "buf": "7be25683db11f38689977fb1a6b53e7cad02af65118de7dff824811434769202",
-"state": "d336bd03ce75b963476991b879fb30668360fad47dbf9ccf5f3d1ae60064ed5d",
+"state": "c2ab3c1540f551d178cc37c6bdc89ba725a04181300183bc9205a9c390f520b8",
 "lines": [
 "FPS 29.9  FRAME 18.4 TEARS 1350905   (BACK+DOWN: STATS)"
 ]
@@ -1000,7 +1000,7 @@
 "sc": 9,
 "p": 1,
 "buf": "7be25683db11f38689977fb1a6b53e7cad02af65118de7dff824811434769202",
-"state": "a98781acf2fd534a7cd9f0f8d9fe54587380aeeb2e78db07ebe8f42b129b2906",
+"state": "34a8aa945eda561326f7dd516d45e83206671d99d36712a5abff3465a6e13708",
 "lines": [
 "FPS 29.9  FRAME 18.4 TEARS 1350905   (BACK+DOWN: STATS)"
 ]
@@ -1010,7 +1010,7 @@
 "sc": 10,
 "p": 0,
 "buf": "a407f001fa64ace0f87ac547c30ae274b4ce47ec6ff38cd42fc164481748647d",
-"state": "780f098696d2a14cb08ae2a6cb59771f811a68362f981c078ba95fe2d3199052",
+"state": "50cfa51fa95302fe15295f6722c5c2f4785a392a0be7ff433be4ead30ac6f6f8",
 "lines": [
 "FPS 0.1  FRAME 0.0 TEARS 55162   (BACK+DOWN: STATS)"
 ]
@@ -1020,7 +1020,7 @@
 "sc": 10,
 "p": 1,
 "buf": "a407f001fa64ace0f87ac547c30ae274b4ce47ec6ff38cd42fc164481748647d",
-"state": "780f098696d2a14cb08ae2a6cb59771f811a68362f981c078ba95fe2d3199052",
+"state": "50cfa51fa95302fe15295f6722c5c2f4785a392a0be7ff433be4ead30ac6f6f8",
 "lines": [
 "FPS 0.1  FRAME 0.0 TEARS 55162   (BACK+DOWN: STATS)"
 ]
@@ -1030,7 +1030,7 @@
 "sc": 11,
 "p": 0,
 "buf": "91a4e7278842b1e37146aa3c01cd9033517ade7e08fa5e897c75fe1e9a412440",
-"state": "bd2b7e61575fd4cfe29eb1ec29707dcecc7be8015c4a6661f63abbbb075a69d8",
+"state": "40d1ce8f225fca8f218d2dfa85aed62839ae7a2e32cf2a2d1e5520986118f32e",
 "lines": [
 "FPS 9.9  FRAME 51.2   (BACK+DOWN: STATS)"
 ]
@@ -1040,7 +1040,7 @@
 "sc": 11,
 "p": 1,
 "buf": "91a4e7278842b1e37146aa3c01cd9033517ade7e08fa5e897c75fe1e9a412440",
-"state": "95fe0ef9a1c00d4bfbfb6441b3d5e45d1fdc9ea95d11441de6a4b71dde4b891f",
+"state": "8e7a181a0a2742f000ffee0e0c8d8d39ca30e9e280de19e524b989f44b672ed5",
 "lines": [
 "FPS 9.9  FRAME 51.2   (BACK+DOWN: STATS)"
 ]
@@ -1050,7 +1050,7 @@
 "sc": 12,
 "p": 0,
 "buf": "c5566d812ac6a314e55589d2eb5a368a8d331fb114f0f59809fc8bc3fc177e15",
-"state": "a3623d628d1a07a572683a7878b064eff8300f97526dac1a374606bf06d3dd43",
+"state": "55f5e6d81eba511809086db7670fd293325e8262ffd05431ac216f942d743155",
 "lines": [
 "FPS 0.0  FRAME -   (BACK+DOWN: STATS)"
 ]
@@ -1060,7 +1060,7 @@
 "sc": 12,
 "p": 1,
 "buf": "c5566d812ac6a314e55589d2eb5a368a8d331fb114f0f59809fc8bc3fc177e15",
-"state": "a3623d628d1a07a572683a7878b064eff8300f97526dac1a374606bf06d3dd43",
+"state": "55f5e6d81eba511809086db7670fd293325e8262ffd05431ac216f942d743155",
 "lines": [
 "FPS 0.0  FRAME -   (BACK+DOWN: STATS)"
 ]
@@ -1070,7 +1070,7 @@
 "sc": 13,
 "p": 0,
 "buf": "9383ce95827cda5df1e098c598123c8ed0cef6b02dff6d3857ae053293b6f007",
-"state": "9ad4789f330146ae912b19ba53c7f967dba50ae8b325a764f138570102fba37a",
+"state": "ffb24fb0dc45f823b610bee8ca9c23b15c0c37702c9a7175b713661dba41c857",
 "lines": [
 "FPS 1234.5  FRAME 43.5 TEARS 94261   (BACK+DOWN: STATS)"
 ]
@@ -1080,7 +1080,7 @@
 "sc": 13,
 "p": 1,
 "buf": "9383ce95827cda5df1e098c598123c8ed0cef6b02dff6d3857ae053293b6f007",
-"state": "cc58fd469fc06331f44118aa4861fe478656eb8a90fa25d20da2fe4951c0ac5e",
+"state": "3dd5fe46fa216c62a2da5a22d5ff3ec0edee9b5e8cf045f6f0120af4708e58e1",
 "lines": [
 "FPS 1234.5  FRAME 43.5 TEARS 94261   (BACK+DOWN: STATS)"
 ]
@@ -1090,7 +1090,7 @@
 "sc": 14,
 "p": 0,
 "buf": "6ed7acb1d87f06cf3d54cd391175e8fecf5eb0b5f39c799f3ad13d422534cf93",
-"state": "0a12daa635d720f2b4a599255ec51820f9e57550262f2f86fed7482498e6c349",
+"state": "61aab530d64b07f5417d1c20486293c47c297350bf222722147e220948e49afb",
 "lines": [
 "FPS 29.9  FRAME 13.9 TEARS 2778412571   (BACK+DOWN: STATS)"
 ]
@@ -1100,7 +1100,7 @@
 "sc": 14,
 "p": 1,
 "buf": "6ed7acb1d87f06cf3d54cd391175e8fecf5eb0b5f39c799f3ad13d422534cf93",
-"state": "0a12daa635d720f2b4a599255ec51820f9e57550262f2f86fed7482498e6c349",
+"state": "61aab530d64b07f5417d1c20486293c47c297350bf222722147e220948e49afb",
 "lines": [
 "FPS 29.9  FRAME 13.9 TEARS 2778412571   (BACK+DOWN: STATS)"
 ]
@@ -1110,7 +1110,7 @@
 "sc": 15,
 "p": 0,
 "buf": "1f2067cc8f2e441acb7ff8328637a9483eb73fd745ede07dc0d0d760c66cb181",
-"state": "0cb04c68db2f06f86919caa74e3ef62a57312fcd4aa2d064054b5c553940b44a",
+"state": "f0723d95f2b63003e98cc13fe496650d293c6da987accd6a6acfb577a088d582",
 "lines": [
 "FPS 1234.5  FRAME - TEARS 45383  ",
 "    (BACK+DOWN: STATS)"
@@ -1121,7 +1121,7 @@
 "sc": 15,
 "p": 1,
 "buf": "1f2067cc8f2e441acb7ff8328637a9483eb73fd745ede07dc0d0d760c66cb181",
-"state": "22470ec513efa7e6d78e5ee06410a67b1c44eaf47b417d86ecd9ff03769d9f75",
+"state": "200c610c4e10f04272a3b17aee488ec20c14755f7c7ef304f17a70c556f90003",
 "lines": [
 "FPS 1234.5  FRAME - TEARS 45383  ",
 "    (BACK+DOWN: STATS)"
@@ -1132,7 +1132,7 @@
 "sc": 16,
 "p": 0,
 "buf": "0cc909d859d94b98c2f78e85f63360753b7d381b5f2aec3fc563396b073bd23c",
-"state": "ebadc758c9257d547a78691b357dc09091cee207d9c8d3e63d657daa02cdf725",
+"state": "c9e563d8927dc0f405552039e018b76564b2640b1b046d3ef90cf35d038e4e5b",
 "lines": [
 "FPS 60.0  FRAME 51.4 TEARS 70250   (BACK+DOWN: STATS)"
 ]
@@ -1142,7 +1142,7 @@
 "sc": 16,
 "p": 1,
 "buf": "0cc909d859d94b98c2f78e85f63360753b7d381b5f2aec3fc563396b073bd23c",
-"state": "ebadc758c9257d547a78691b357dc09091cee207d9c8d3e63d657daa02cdf725",
+"state": "c9e563d8927dc0f405552039e018b76564b2640b1b046d3ef90cf35d038e4e5b",
 "lines": [
 "FPS 60.0  FRAME 51.4 TEARS 70250   (BACK+DOWN: STATS)"
 ]
@@ -1152,7 +1152,7 @@
 "sc": 17,
 "p": 0,
 "buf": "43ae07d0f23871e1f8603a92462ef7201e65ee7a7d2b8a31358633268d97796c",
-"state": "a7551f702ba008c2bf621b79574334b57dde3b5a1f47282a827673b048656a98",
+"state": "0bbe89231045ae64decba0fbfe629d68006d9693a62657f6948346a1c389da32",
 "lines": [
 "FPS 0.0  FRAME 0.1   (BACK+DOWN: STATS)"
 ]
@@ -1162,7 +1162,7 @@
 "sc": 17,
 "p": 1,
 "buf": "43ae07d0f23871e1f8603a92462ef7201e65ee7a7d2b8a31358633268d97796c",
-"state": "4f5ceba270e695d846df193d3db1faeb15ce68e429dca1fda5dcebb80f5a07f4",
+"state": "5b9779ecda2b734dfb0ddfc800f7020e9d7a4ac355fb976331aca419b0546947",
 "lines": [
 "FPS 0.0  FRAME 0.1   (BACK+DOWN: STATS)"
 ]
@@ -1172,7 +1172,7 @@
 "sc": 18,
 "p": 0,
 "buf": "fc0531768740a5c82518997c7cdd6401a2c1b2aae90a4148e2a0601755798258",
-"state": "66106df2d4b505b416f16f1fc36456dd1eb233bf8270fd2de82d5d0e8e2d4a0d",
+"state": "15f4aab9c1ef67c72ebc08c459c84111e3b94220141015d70f966bb6e6fc97c2",
 "lines": [
 "FPS 0.1  FRAME 15.8 TEARS 50748   (BACK+DOWN: STATS)"
 ]
@@ -1182,7 +1182,7 @@
 "sc": 18,
 "p": 1,
 "buf": "fc0531768740a5c82518997c7cdd6401a2c1b2aae90a4148e2a0601755798258",
-"state": "66106df2d4b505b416f16f1fc36456dd1eb233bf8270fd2de82d5d0e8e2d4a0d",
+"state": "15f4aab9c1ef67c72ebc08c459c84111e3b94220141015d70f966bb6e6fc97c2",
 "lines": [
 "FPS 0.1  FRAME 15.8 TEARS 50748   (BACK+DOWN: STATS)"
 ]
@@ -1192,7 +1192,7 @@
 "sc": 19,
 "p": 0,
 "buf": "c720fcabdf4ca0e5d102e73a1bbc0a55a366b2274491d41f5082e1c241e22809",
-"state": "0af606dc2cb2a23238beb5587758052c1075a39c79a8d5f73e5d3495b4314f2e",
+"state": "8b82804eb62335f629cec849f0e9e900033a62a6a1f5c3e52574b8cbabe6d821",
 "lines": [
 "FPS 0.0  FRAME 0.0 TEARS 80405   (BACK+DOWN: STATS)"
 ]
@@ -1202,7 +1202,7 @@
 "sc": 19,
 "p": 1,
 "buf": "c720fcabdf4ca0e5d102e73a1bbc0a55a366b2274491d41f5082e1c241e22809",
-"state": "391d7d7cd47529a37ac4e163d837fca56ac10b7c0e80986596d630b3d314c0d4",
+"state": "c6217b84dd35b3ef5e020ba78b5bb9d086d03d60a581fecd432032ce90172e94",
 "lines": [
 "FPS 0.0  FRAME 0.0 TEARS 80405   (BACK+DOWN: STATS)"
 ]
@@ -1212,7 +1212,7 @@
 "sc": 20,
 "p": 0,
 "buf": "400b22cdda268091d802f7b5de1a8d512d7c9c3b3fe7c82c5ad5835321d75fda",
-"state": "e0825ba403b9b9a3e7dd98c940d0fc6f4fd1d008e6bdaf8b9b597e8df2b3a323",
+"state": "c0aee0e0fa1d120cffe8b42e6d3e839f4bba88020e711b0b28ecd2dd1709b6b4",
 "lines": [
 "FPS 9.9  FRAME - TEARS 85   (BACK+DOWN:",
 "    STATS)"
@@ -1223,7 +1223,7 @@
 "sc": 20,
 "p": 1,
 "buf": "400b22cdda268091d802f7b5de1a8d512d7c9c3b3fe7c82c5ad5835321d75fda",
-"state": "e0825ba403b9b9a3e7dd98c940d0fc6f4fd1d008e6bdaf8b9b597e8df2b3a323",
+"state": "c0aee0e0fa1d120cffe8b42e6d3e839f4bba88020e711b0b28ecd2dd1709b6b4",
 "lines": [
 "FPS 9.9  FRAME - TEARS 85   (BACK+DOWN:",
 "    STATS)"
@@ -1234,7 +1234,7 @@
 "sc": 21,
 "p": 0,
 "buf": "9ac8546fa10cdc3808d22dab610d10e4bee92d769398a5df608c3e5cdb6de630",
-"state": "44a29578fbe3421ec434ebf9368b7f140ca5cac10dd3e11ed252de334e9cfdca",
+"state": "65ac6531522c220e94cdfe218b798a2fc32b1f3c01311b51402a4de392f31284",
 "lines": [
 "FPS 9.9  FRAME 65.9 TEARS 37  ",
 "    (BACK+DOWN: STATS)"
@@ -1245,7 +1245,7 @@
 "sc": 21,
 "p": 1,
 "buf": "9ac8546fa10cdc3808d22dab610d10e4bee92d769398a5df608c3e5cdb6de630",
-"state": "102e6fa960a252f1233c12d86f8b17358618b4bb2ce2b807b66bd1ff22ea2ef1",
+"state": "fe2e11ec954cd5083cf8cd5e2b19a2d77e3ff67d4d4c60213a960c70278a0bec",
 "lines": [
 "FPS 9.9  FRAME 65.9 TEARS 37  ",
 "    (BACK+DOWN: STATS)"
@@ -1256,7 +1256,7 @@
 "sc": 22,
 "p": 0,
 "buf": "7e4050f66a2a6a51f79497249ff9610b15825834c8576a51b3785d91e002d6b0",
-"state": "8ad87b2a04e7a926230ab4bd53dac0e032ee53d19e2deb1430e4548cea40c420",
+"state": "92c9414b86ce855d386ef8dad075ab20521af031cc1f9707ca03a90c56d5e95c",
 "lines": [
 "FPS 0.0  FRAME 0.0 TEARS 26   (BACK+DOWN: STATS)"
 ]
@@ -1266,7 +1266,7 @@
 "sc": 22,
 "p": 1,
 "buf": "7e4050f66a2a6a51f79497249ff9610b15825834c8576a51b3785d91e002d6b0",
-"state": "8ad87b2a04e7a926230ab4bd53dac0e032ee53d19e2deb1430e4548cea40c420",
+"state": "92c9414b86ce855d386ef8dad075ab20521af031cc1f9707ca03a90c56d5e95c",
 "lines": [
 "FPS 0.0  FRAME 0.0 TEARS 26   (BACK+DOWN: STATS)"
 ]
@@ -1276,7 +1276,7 @@
 "sc": 23,
 "p": 0,
 "buf": "5c183c169b2d0e20257f29bafc94aa7ffd893a3c797059a1dab7b768e6ca0ab2",
-"state": "1919403c44aa680b7d99986a226d90999b4e467c9d180f8a343da915cf764506",
+"state": "d3e6c657c592b018d067d27d364189d0c70b3c6b0eea5e3a831f4b3a3d456eb9",
 "lines": [
 "FPS 1234.5  FRAME 96.1 TEARS 60342   (BACK+DOWN: STATS)"
 ]
@@ -1286,7 +1286,7 @@
 "sc": 23,
 "p": 1,
 "buf": "5c183c169b2d0e20257f29bafc94aa7ffd893a3c797059a1dab7b768e6ca0ab2",
-"state": "da83ea95bd2aeb2b3937fcd002e4d06bb8b1f4a3752b2d5560165f68975cffae",
+"state": "62085c52e6e8598ebd88567f87ca14cf1bb412f7190812cd5a5595cf42d4844d",
 "lines": [
 "FPS 1234.5  FRAME 96.1 TEARS 60342   (BACK+DOWN: STATS)"
 ]
@@ -1296,7 +1296,7 @@
 "sc": 24,
 "p": 0,
 "buf": "95b09c014b8049359f1042829313c56f5003eb2065dfd2089b66e49bf1da27ea",
-"state": "76ebec6d06f69be532d8c4bf46000a97f0e2fb541f906809c71b542dcdc25358",
+"state": "31d5fadc8baece58157c5c8d22eeaba09b55845f5f60df6258bfcb681a6a963c",
 "lines": [
 "FPS 0.0  FRAME 18510.4 TEARS 75677  ",
 "    (BACK+DOWN: STATS)"
@@ -1307,7 +1307,7 @@
 "sc": 24,
 "p": 1,
 "buf": "95b09c014b8049359f1042829313c56f5003eb2065dfd2089b66e49bf1da27ea",
-"state": "76ebec6d06f69be532d8c4bf46000a97f0e2fb541f906809c71b542dcdc25358",
+"state": "31d5fadc8baece58157c5c8d22eeaba09b55845f5f60df6258bfcb681a6a963c",
 "lines": [
 "FPS 0.0  FRAME 18510.4 TEARS 75677  ",
 "    (BACK+DOWN: STATS)"
@@ -1318,7 +1318,7 @@
 "sc": 25,
 "p": 0,
 "buf": "ed4379b46edfb250e3f1b39e4aba3ab18b344e1e33f33a2388ebd99d5f3e77b3",
-"state": "28b5e5bd9728605dd9bf6fea7f3c1718998493cb7a02f443e1807fc6ebbc19b4",
+"state": "42bc3c738e5b8d8c8d890fac633265dd42f8ef347a7262c098504fe59bf0303c",
 "lines": [
 "FPS 1234.5  FRAME 0.1 TEARS 10164103  ",
 "    (BACK+DOWN: STATS)"
@@ -1329,7 +1329,7 @@
 "sc": 25,
 "p": 1,
 "buf": "ed4379b46edfb250e3f1b39e4aba3ab18b344e1e33f33a2388ebd99d5f3e77b3",
-"state": "977a5eae1df74a26e6db64b13541be92e73ab822a7fcd9e47b0bb08ac1449744",
+"state": "5e42bb7025c2c64b1304e7d18988149037b71706151d2b6133d98c47ad3868bb",
 "lines": [
 "FPS 1234.5  FRAME 0.1 TEARS 10164103  ",
 "    (BACK+DOWN: STATS)"
@@ -1340,7 +1340,7 @@
 "sc": 26,
 "p": 0,
 "buf": "502c4b49d37af9887ec74607699763d8729c45c49b4e19df7f08276e34977dc2",
-"state": "b07fef449fb3ab0e9d9d786d5999d28fc65f9c8614e6f53f80dc440cf86a80d5",
+"state": "db71b2182ea430b7b3c1cc09f13ad9c1188b11dd017be7c6a01126be5d0f6662",
 "lines": [
 "FPS 1234.5  FRAME 72.2 TEARS 18346270   (BACK+DOWN: STATS)"
 ]
@@ -1350,7 +1350,7 @@
 "sc": 26,
 "p": 1,
 "buf": "502c4b49d37af9887ec74607699763d8729c45c49b4e19df7f08276e34977dc2",
-"state": "b07fef449fb3ab0e9d9d786d5999d28fc65f9c8614e6f53f80dc440cf86a80d5",
+"state": "db71b2182ea430b7b3c1cc09f13ad9c1188b11dd017be7c6a01126be5d0f6662",
 "lines": [
 "FPS 1234.5  FRAME 72.2 TEARS 18346270   (BACK+DOWN: STATS)"
 ]
@@ -1360,7 +1360,7 @@
 "sc": 27,
 "p": 0,
 "buf": "670dead0052adf7ef2eaccf016532bc511b258b75d9cc3478e34ce1dba4fa4d8",
-"state": "fe7fb6eca0a4e1b47c86bfbcf6340e82329a2d7b3002174cc03b7bb837a1b023",
+"state": "78ffe8a1263e496cf5fbc6d9f06513b62ff1705272dfb7d76f47e9bc2fe73c55",
 "lines": [
 "FPS 29.9  FRAME - TEARS 37   (BACK+DOWN: STATS)"
 ]
@@ -1370,7 +1370,7 @@
 "sc": 27,
 "p": 1,
 "buf": "670dead0052adf7ef2eaccf016532bc511b258b75d9cc3478e34ce1dba4fa4d8",
-"state": "2b38e50e3a61c2aa5d2208755ab589994bfc7821111dc26fadcd07871b3f22db",
+"state": "ff43e8309f24a1e82640b7f9c80534d76353e7139f1137093bdd654ddf104356",
 "lines": [
 "FPS 29.9  FRAME - TEARS 37   (BACK+DOWN: STATS)"
 ]
@@ -1380,7 +1380,7 @@
 "sc": 28,
 "p": 0,
 "buf": "e43bd50d00369bf1eeb74b5f5552ec4e97595f5c146b655f218f03831707ac48",
-"state": "4dfa3874201628ae8001b8c5a18f923edbec2245265f48ef7b3b87b4524b247e",
+"state": "090deb55c45eb8b81638aecfc40f0043d989c33f7f227bade574480e5ef842db",
 "lines": [
 "FPS 1234.5  FRAME 25.3 TEARS 302426361   (BACK+DOWN: STATS)"
 ]
@@ -1390,7 +1390,7 @@
 "sc": 28,
 "p": 1,
 "buf": "e43bd50d00369bf1eeb74b5f5552ec4e97595f5c146b655f218f03831707ac48",
-"state": "4dfa3874201628ae8001b8c5a18f923edbec2245265f48ef7b3b87b4524b247e",
+"state": "090deb55c45eb8b81638aecfc40f0043d989c33f7f227bade574480e5ef842db",
 "lines": [
 "FPS 1234.5  FRAME 25.3 TEARS 302426361   (BACK+DOWN: STATS)"
 ]
@@ -1400,7 +1400,7 @@
 "sc": 29,
 "p": 0,
 "buf": "9e0750c3b7cded156a177d61367bad61f54426c1accff0cb7ddefaba388d6f76",
-"state": "30b9e013cec73f3aae84c24fdbd2e8cb5d4ef3577ba3687244d447b8124332de",
+"state": "9fdb976008709b8dcc8db18976b1348ee1ab33e6d8d2694440899f95fd9997a7",
 "lines": [
 "FPS 9.9  FRAME 15840.0 TEARS 37209   (BACK+DOWN: STATS)"
 ]
@@ -1410,7 +1410,7 @@
 "sc": 29,
 "p": 1,
 "buf": "9e0750c3b7cded156a177d61367bad61f54426c1accff0cb7ddefaba388d6f76",
-"state": "4f05523972ed80b9677ad37aae92a10f6c4c84c3946512b9a58e29690bbb655d",
+"state": "efda1a5db7916b117a7909b643e17e301b303dd453ed796ae3fc65f0f8c5fd73",
 "lines": [
 "FPS 9.9  FRAME 15840.0 TEARS 37209   (BACK+DOWN: STATS)"
 ]
@@ -1420,7 +1420,7 @@
 "sc": 30,
 "p": 0,
 "buf": "cb803e3da1371e05b7bf2b9f7f13b7cbcff48c7ff5665ec69895169d3a061171",
-"state": "6f453b2bf3935efc7141ea1f15b3bb7be234a6563454d8df756faf3172796ef4",
+"state": "1bb891a8a32108309bcb57c04ad82f8e6fb162ae31ffb9f2de4ca6826afb1e04",
 "lines": [
 "FPS 1234.5  FRAME 49.0 TEARS 37445   (BACK+DOWN: STATS)"
 ]
@@ -1430,7 +1430,7 @@
 "sc": 30,
 "p": 1,
 "buf": "cb803e3da1371e05b7bf2b9f7f13b7cbcff48c7ff5665ec69895169d3a061171",
-"state": "6f453b2bf3935efc7141ea1f15b3bb7be234a6563454d8df756faf3172796ef4",
+"state": "1bb891a8a32108309bcb57c04ad82f8e6fb162ae31ffb9f2de4ca6826afb1e04",
 "lines": [
 "FPS 1234.5  FRAME 49.0 TEARS 37445   (BACK+DOWN: STATS)"
 ]
@@ -1440,7 +1440,7 @@
 "sc": 31,
 "p": 0,
 "buf": "84e9495c47476ec9e438d22531ee8a72cc8ee3e27be991bd72ca17fc999d7ba5",
-"state": "d2981601b2593b2b116a63b327585f6ad7811561d4891ad5019c79c225ed0f5e",
+"state": "d98087e73c569965921d0c68cca891e5639bab9995efae64faf6cdc99740ddd4",
 "lines": [
 "FPS 29.9  FRAME 1798561.3 TEARS 86   (BACK+DOWN: STATS)"
 ]
@@ -1450,7 +1450,7 @@
 "sc": 31,
 "p": 1,
 "buf": "84e9495c47476ec9e438d22531ee8a72cc8ee3e27be991bd72ca17fc999d7ba5",
-"state": "2f3bf04e1249251b85f5bc5abfc3b66b78583f7aa2856b66595782b28e8c8649",
+"state": "2dc8f1d1b010bc9a686c462094fdec8f14aefc3e002f62e19145f831e83caf4e",
 "lines": [
 "FPS 29.9  FRAME 1798561.3 TEARS 86   (BACK+DOWN: STATS)"
 ]
@@ -1460,7 +1460,7 @@
 "sc": 32,
 "p": 0,
 "buf": "f0c78841adf23c0f5d6d039ba9a29350d2b37f6763a8c59758798dfc7b9cc77c",
-"state": "2b86262235e78560d601e805d8a0a955a81526722fbd866d80862d63435d19ad",
+"state": "38326f4244eeb1705acaa6939fd7ba25df92cf75aa33987e0691fe76840cf3a4",
 "lines": [
 "FPS 60.0  FRAME 0.0   (BACK+DOWN: STATS)"
 ]
@@ -1470,7 +1470,7 @@
 "sc": 32,
 "p": 1,
 "buf": "f0c78841adf23c0f5d6d039ba9a29350d2b37f6763a8c59758798dfc7b9cc77c",
-"state": "2b86262235e78560d601e805d8a0a955a81526722fbd866d80862d63435d19ad",
+"state": "38326f4244eeb1705acaa6939fd7ba25df92cf75aa33987e0691fe76840cf3a4",
 "lines": [
 "FPS 60.0  FRAME 0.0   (BACK+DOWN: STATS)"
 ]
@@ -1480,7 +1480,7 @@
 "sc": 33,
 "p": 0,
 "buf": "8b668f5eb645817352321efd7ad3bd9202648481420a9f3c6623b9690a3c9882",
-"state": "c57391d185217dd057a305bbbf8ea84ebc601b9e1291ccc7166b6790101c9812",
+"state": "ee2a7bf3db675f67ccf66796a73e86239723634171515808f75801404360994d",
 "lines": [
 "FPS 60.0  FRAME 94.7 TEARS 15554126   (BACK+DOWN: STATS)"
 ]
@@ -1490,7 +1490,7 @@
 "sc": 33,
 "p": 1,
 "buf": "8b668f5eb645817352321efd7ad3bd9202648481420a9f3c6623b9690a3c9882",
-"state": "3f02d90b4ea382603470a71a4197a6ddd418041a2386271ea48ebb4b1ef880aa",
+"state": "55a6b5d95cd927236343a077f89b550726a41589d8c9c15fcab59673e5789a14",
 "lines": [
 "FPS 60.0  FRAME 94.7 TEARS 15554126   (BACK+DOWN: STATS)"
 ]
@@ -1500,7 +1500,7 @@
 "sc": 34,
 "p": 0,
 "buf": "485fdcaaecb583fc966bead4cabf8b49147ca6a4cdd22014c52a04994b30283d",
-"state": "c3e5b5a39bbd185fa5c44b05166e935b6f4a64ee92d7bb46d8ea2ed548772b51",
+"state": "c6d90009034d691108a6c338a04f2909e26b14e8140c09280f04d95cacde4f5c",
 "lines": [
 "FPS 0.0  FRAME 0.0 TEARS 54758   (BACK+DOWN: STATS)"
 ]
@@ -1510,7 +1510,7 @@
 "sc": 34,
 "p": 1,
 "buf": "485fdcaaecb583fc966bead4cabf8b49147ca6a4cdd22014c52a04994b30283d",
-"state": "c3e5b5a39bbd185fa5c44b05166e935b6f4a64ee92d7bb46d8ea2ed548772b51",
+"state": "c6d90009034d691108a6c338a04f2909e26b14e8140c09280f04d95cacde4f5c",
 "lines": [
 "FPS 0.0  FRAME 0.0 TEARS 54758   (BACK+DOWN: STATS)"
 ]
@@ -1520,7 +1520,7 @@
 "sc": 35,
 "p": 0,
 "buf": "65dfd97b1523ea4f4ada41d5745964e358c67e0e4e21876aac1900881551f73b",
-"state": "30fa2ae2f1d58f45d2fbee16f508790711928de5fbcc780d96c260e02435bb10",
+"state": "7f8d3018fe2afdac787e504df4231ffe68c82e146d0b9f57f2d0589226d593b0",
 "lines": [
 "FPS 0.1  FRAME 8051.7 TEARS 1172572659   (BACK+DOWN: STATS)"
 ]
@@ -1530,7 +1530,7 @@
 "sc": 35,
 "p": 1,
 "buf": "65dfd97b1523ea4f4ada41d5745964e358c67e0e4e21876aac1900881551f73b",
-"state": "c90e82ae6f8467fc537973882aad4d317e92009340b4be6ef9e8b125f9c018b1",
+"state": "60740bf5ea9e2cdea2e94b4e749933a2af8fd24343544c140f80e5a8cba0232a",
 "lines": [
 "FPS 0.1  FRAME 8051.7 TEARS 1172572659   (BACK+DOWN: STATS)"
 ]
@@ -1540,7 +1540,7 @@
 "sc": 36,
 "p": 0,
 "buf": "0d08e31461b0d8fdd41262cd988709530149893032e8d151efae88a0d3cc1a43",
-"state": "37c3218db71bf71cd3944956805f41be6daa90d84843c49f96f98e01619f0535",
+"state": "bb403f92788fe83cb1f9862035cb9fd931f2cd37bf4d1e4a93c3061c4cd98288",
 "lines": [
 "FPS 0.0  FRAME 34.3 TEARS 84065   (BACK+DOWN: STATS)"
 ]
@@ -1550,7 +1550,7 @@
 "sc": 36,
 "p": 1,
 "buf": "0d08e31461b0d8fdd41262cd988709530149893032e8d151efae88a0d3cc1a43",
-"state": "37c3218db71bf71cd3944956805f41be6daa90d84843c49f96f98e01619f0535",
+"state": "bb403f92788fe83cb1f9862035cb9fd931f2cd37bf4d1e4a93c3061c4cd98288",
 "lines": [
 "FPS 0.0  FRAME 34.3 TEARS 84065   (BACK+DOWN: STATS)"
 ]
@@ -1560,7 +1560,7 @@
 "sc": 37,
 "p": 0,
 "buf": "429ea12ae8d92be2ea584e1ca00cea8961de3efd57820c32f7e977136d649103",
-"state": "eadcf112633f54fe36defec855fad57861d8cffa1795145c145d78d93c8d1d9f",
+"state": "4d86e3bfdd52cce6aba0dd7467d59f364b9f84ee87ebf1d5df7acc1b1e990692",
 "lines": [
 "FPS 9.9  FRAME 16613.1 TEARS 94  ",
 "    (BACK+DOWN: STATS)"
@@ -1571,7 +1571,7 @@
 "sc": 37,
 "p": 1,
 "buf": "429ea12ae8d92be2ea584e1ca00cea8961de3efd57820c32f7e977136d649103",
-"state": "d6254658bb2db5f7c4ca1f764359e365cbe68c479ac83b04b79911df96785d6e",
+"state": "bab874fc74d6b7a89e8ec1f9d7b2129046ca762fc8a815510a61bb7cede4b77c",
 "lines": [
 "FPS 9.9  FRAME 16613.1 TEARS 94  ",
 "    (BACK+DOWN: STATS)"
@@ -1582,7 +1582,7 @@
 "sc": 38,
 "p": 0,
 "buf": "921aba04d6104ea0a0e6f3bf75d99dacecc9fcbd8fe403426637adce93560af5",
-"state": "8290c4ffc9c62fe5cfff2f2a5b407e152bd4591ee2625d623d3b5b89bbd3f53c",
+"state": "397c4cff455fdb09fdb1090ae7922808b24f08c2482ea245570c73e0ba2f1c57",
 "lines": [
 "FPS 60.0  FRAME 0.0 TEARS 96   (BACK+DOWN: STATS)"
 ]
@@ -1592,7 +1592,7 @@
 "sc": 38,
 "p": 1,
 "buf": "921aba04d6104ea0a0e6f3bf75d99dacecc9fcbd8fe403426637adce93560af5",
-"state": "8290c4ffc9c62fe5cfff2f2a5b407e152bd4591ee2625d623d3b5b89bbd3f53c",
+"state": "397c4cff455fdb09fdb1090ae7922808b24f08c2482ea245570c73e0ba2f1c57",
 "lines": [
 "FPS 60.0  FRAME 0.0 TEARS 96   (BACK+DOWN: STATS)"
 ]
@@ -1602,7 +1602,7 @@
 "sc": 39,
 "p": 0,
 "buf": "e5deb1dc2a515d0709ee3d41a9cd4cf77c09edc217b8420018da096cd4ceb83f",
-"state": "cdbeae5dba05d0188f54dc4555ea727ed53ee427e0eb4f658bd832b0b4ddc963",
+"state": "2f82cfdc5b389bc60ba56a81e334f0999b476ad92e629310a6be9fd2b849fb3f",
 "lines": [
 "FPS 0.0  FRAME 4454.6   (BACK+DOWN: STATS)"
 ]
@@ -1612,7 +1612,7 @@
 "sc": 39,
 "p": 1,
 "buf": "e5deb1dc2a515d0709ee3d41a9cd4cf77c09edc217b8420018da096cd4ceb83f",
-"state": "49f2cd5d5e6fead390af0a6f01b5f7740aefc05c6a78095802ddd4ecfb92492d",
+"state": "9d4e848cf81d98055a160372bd7618e92dea937a08e58e1ca2091a38c05e7ece",
 "lines": [
 "FPS 0.0  FRAME 4454.6   (BACK+DOWN: STATS)"
 ]
@@ -1654,7 +1654,7 @@
 "sc": 1,
 "p": 0,
 "buf": "294a3a9898fb2664abc9b413d0ee3a41ecc36700647b1c15bf9dcca0cbe307bb",
-"state": "eff20aee64230cc4210e44faf1851aeed59f8b7184a9568b42a50ae93a3e0313",
+"state": "9902d49cbae3df8f9c2a746a7046c988428826f07c5d4d806858b59b312bcf49",
 "lines": [
 "FPS 1234.5  FRAME - TEARS 19128563  ",
 "    (BACK+DOWN: STATS)",
@@ -1670,7 +1670,7 @@
 "sc": 1,
 "p": 1,
 "buf": "294a3a9898fb2664abc9b413d0ee3a41ecc36700647b1c15bf9dcca0cbe307bb",
-"state": "4e2e1056e1b8f3839e52cd27470406bbffa60b240eb5c1930f1f093608cb51d4",
+"state": "92d547f619f4630e3b086f6e39c7955abe820cf966431acd4ca0abf6cd89bd41",
 "lines": [
 "FPS 1234.5  FRAME - TEARS 19128563  ",
 "    (BACK+DOWN: STATS)",
@@ -1686,7 +1686,7 @@
 "sc": 2,
 "p": 0,
 "buf": "8a52e02009ff709df8d5567c2885dd7250b2e939c6df8be78947757528368aae",
-"state": "f060306ec32db173acc1c3a6c0923635bfe77afb0610015895bfbe1071f1d566",
+"state": "37e721283688d76208c7693f6fb0bb5665e78e0f7cc8d06c9622fbffe42081bd",
 "lines": [
 "FPS 60.0  FRAME - TEARS 44476   (BACK+DOWN: STATS)",
 "640x1080  SSAA 2X V  FREE 107.4/0MB  R:CTR=HIER ON  L:OUTLINE ON  IPK 68561  ovTAG",
@@ -1698,7 +1698,7 @@
 "sc": 2,
 "p": 1,
 "buf": "8a52e02009ff709df8d5567c2885dd7250b2e939c6df8be78947757528368aae",
-"state": "f060306ec32db173acc1c3a6c0923635bfe77afb0610015895bfbe1071f1d566",
+"state": "37e721283688d76208c7693f6fb0bb5665e78e0f7cc8d06c9622fbffe42081bd",
 "lines": [
 "FPS 60.0  FRAME - TEARS 44476   (BACK+DOWN: STATS)",
 "640x1080  SSAA 2X V  FREE 107.4/0MB  R:CTR=HIER ON  L:OUTLINE ON  IPK 68561  ovTAG",
@@ -1710,7 +1710,7 @@
 "sc": 3,
 "p": 0,
 "buf": "b848dbd9d279d5ec31a4d1d639d7f708aee32b97b72e8709d40a3cd64584ffb7",
-"state": "699cddae271c4cdadcb0fb2243cee4891dbfc981b72d116d8f0834b0d257ed52",
+"state": "6bba18d55f7af7dd0349be8a5c241c9193e5987ce72290a46afe0f9497a5182e",
 "lines": [
 "FPS 0.0  FRAME - TEARS 1703117998   (BACK+DOWN: STATS)",
 "854x480  NO AA  FREE 120.1/256MB  R:CTR=HIER ON  L:OUTLINE OFF  IPK 50  ovTAG",
@@ -1722,7 +1722,7 @@
 "sc": 3,
 "p": 1,
 "buf": "b848dbd9d279d5ec31a4d1d639d7f708aee32b97b72e8709d40a3cd64584ffb7",
-"state": "7b5c39af5b136959ac231961bde37c9be86f23f051380df4d58e6cb0dde085a2",
+"state": "5f4a846a7a83c067d07cfeea419574d4e8123ef65092d150204047394cf4e936",
 "lines": [
 "FPS 0.0  FRAME - TEARS 1703117998   (BACK+DOWN: STATS)",
 "854x480  NO AA  FREE 120.1/256MB  R:CTR=HIER ON  L:OUTLINE OFF  IPK 50  ovTAG",
@@ -1734,7 +1734,7 @@
 "sc": 4,
 "p": 0,
 "buf": "175b8504ffb2142f5a963c798cb953501c55d3d0cec1ea5dfd4e41e67b657297",
-"state": "625a6a971145ccd010e62048032570a1b5a6a16fabf2c5c4a1e8fc6ee73cb4e3",
+"state": "e7aca23e1e286a223ae57018c3c84394e6af8218aa23583aa8a5310cbbec78ef",
 "lines": [
 "FPS 60.0  FRAME - TEARS 56151  ",
 "    (BACK+DOWN: STATS)",
@@ -1750,7 +1750,7 @@
 "sc": 4,
 "p": 1,
 "buf": "175b8504ffb2142f5a963c798cb953501c55d3d0cec1ea5dfd4e41e67b657297",
-"state": "625a6a971145ccd010e62048032570a1b5a6a16fabf2c5c4a1e8fc6ee73cb4e3",
+"state": "e7aca23e1e286a223ae57018c3c84394e6af8218aa23583aa8a5310cbbec78ef",
 "lines": [
 "FPS 60.0  FRAME - TEARS 56151  ",
 "    (BACK+DOWN: STATS)",
@@ -1766,7 +1766,7 @@
 "sc": 5,
 "p": 0,
 "buf": "fb4f256874a9337f5f46d4c1ff1c9ea7b007cab067067a073f453235a4e3b009",
-"state": "f911e799ffe854afa45c9a8671dee1874318f567db0454f9e024ee334debda7b",
+"state": "5da58e97a9e6d684dcd27d231d3ce4adf52283a8ea72248c4b0e46855eaef5f1",
 "lines": [
 "FPS 60.0  FRAME 0.0 TEARS 87824   (BACK+DOWN: STATS)",
 "854x1080  MSAA 2X Q  FREE 133.8/128MB  DYN 504/720 C 15  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -1778,7 +1778,7 @@
 "sc": 5,
 "p": 1,
 "buf": "fb4f256874a9337f5f46d4c1ff1c9ea7b007cab067067a073f453235a4e3b009",
-"state": "ca2010e4f8ccf8fea67fbc9e5fe315e95bbc04bb7e064c49b2249eb4d5c47b1c",
+"state": "84ecbb406f393b0ed55ec504eb2cc248bdd94aaa7b0f6de8b8fafcfb457ad38d",
 "lines": [
 "FPS 60.0  FRAME 0.0 TEARS 87824   (BACK+DOWN: STATS)",
 "854x1080  MSAA 2X Q  FREE 133.8/128MB  DYN 504/720 C 15  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -1790,7 +1790,7 @@
 "sc": 6,
 "p": 0,
 "buf": "bbeb19c495fe0680cf00f7817819a31e167fbbd03076e0fbea8ef47be91edb24",
-"state": "c8061d6f265a01d14f97ba4fca02d649f3bdd4668b622a07e8b6b892d9b9ebe8",
+"state": "2dd26c36426c7f46aff7648b00b1d8c04fe3611cbac9b3495f9634a234ed0e22",
 "lines": [
 "FPS 0.0  FRAME 98.0 TEARS 15298103  ",
 "    (BACK+DOWN: STATS)",
@@ -1806,7 +1806,7 @@
 "sc": 6,
 "p": 1,
 "buf": "bbeb19c495fe0680cf00f7817819a31e167fbbd03076e0fbea8ef47be91edb24",
-"state": "c8061d6f265a01d14f97ba4fca02d649f3bdd4668b622a07e8b6b892d9b9ebe8",
+"state": "2dd26c36426c7f46aff7648b00b1d8c04fe3611cbac9b3495f9634a234ed0e22",
 "lines": [
 "FPS 0.0  FRAME 98.0 TEARS 15298103  ",
 "    (BACK+DOWN: STATS)",
@@ -1822,7 +1822,7 @@
 "sc": 7,
 "p": 0,
 "buf": "4d998a54ff1618b7e78041ac257e60c42397c8a5c83c74a65a1395a6f66a7a4d",
-"state": "689097573b98a96ee75a746b8855b19b75d400623952959dc956fc01d9d1df3f",
+"state": "fac511dd77596143608e21d11cff3844bc4ea3a8d25c35cd395ef3522a7d84c4",
 "lines": [
 "FPS 9.9  FRAME 2565476.8 TEARS 20797  ",
 "    (BACK+DOWN: STATS)",
@@ -1837,7 +1837,7 @@
 "sc": 7,
 "p": 1,
 "buf": "4d998a54ff1618b7e78041ac257e60c42397c8a5c83c74a65a1395a6f66a7a4d",
-"state": "66a7d29c0efdf88bd66fdd0d1b09dae27d0866b02b40cde4c95c6d6b99378ac0",
+"state": "a181875896ebb663c7dcbce81fb7362941899c9eca06255324baf604f18cd6da",
 "lines": [
 "FPS 9.9  FRAME 2565476.8 TEARS 20797  ",
 "    (BACK+DOWN: STATS)",
@@ -1852,7 +1852,7 @@
 "sc": 8,
 "p": 0,
 "buf": "25f06f4cc86245141b2da2beeaf99a2f47924249008a58cfb155ccd685231ea1",
-"state": "e5c87b80feb27830358a5a491bda20830afaac02ce9f5fcf911e89f21b552c59",
+"state": "77deaf9c7a87bd58252a477ad6d60d2834381fe964c270b786b3bb7844dcefd6",
 "lines": [
 "FPS 0.0  FRAME 98.7 TEARS 61732  ",
 "    (BACK+DOWN: STATS)",
@@ -1868,7 +1868,7 @@
 "sc": 8,
 "p": 1,
 "buf": "7614f06baf661b9fe7d6f18c9a566561aadcecb18c9ed760484e3cc23515d961",
-"state": "e5c87b80feb27830358a5a491bda20830afaac02ce9f5fcf911e89f21b552c59",
+"state": "77deaf9c7a87bd58252a477ad6d60d2834381fe964c270b786b3bb7844dcefd6",
 "lines": [
 "FPS 0.0  FRAME 98.7 TEARS 61732  ",
 "    (BACK+DOWN: STATS)",
@@ -1884,7 +1884,7 @@
 "sc": 9,
 "p": 0,
 "buf": "fe4bcd9c99aef488d6f4f236806898de9ba150c48852d90c88122844a3921ac1",
-"state": "f80aa2360b8d2dcedf94da9f2996c4da52c62db133b11ea8207de728c1aa6390",
+"state": "d76e96328df71d87dabbd241639e7628f0de8b2dc50ce7a92f41ab8f5a5c7656",
 "lines": [
 "FPS 29.9  FRAME 74.6 TEARS 3131782  ",
 "    (BACK+DOWN: STATS)",
@@ -1899,7 +1899,7 @@
 "sc": 9,
 "p": 1,
 "buf": "fe4bcd9c99aef488d6f4f236806898de9ba150c48852d90c88122844a3921ac1",
-"state": "870c9a442a15304d3e05dc88b6416eb5a1bcd543bf75c6e460340655d9ed05b5",
+"state": "69d184f2487a0e2b819123a5d4aa63e74cdbac69a848fcef2ffa47a155d82122",
 "lines": [
 "FPS 29.9  FRAME 74.6 TEARS 3131782  ",
 "    (BACK+DOWN: STATS)",
@@ -1914,7 +1914,7 @@
 "sc": 10,
 "p": 0,
 "buf": "17ffb51ed7b5f08323430693a797c691df9fd92d2a3bbcda2ed4292497d1e4bb",
-"state": "fe779ad9e62bd6376d55ddab3cfc7ec1ffd38940ad88086b0c8132c696ba14ee",
+"state": "3875b568232c6b274816504cb0719a3726af072fb7fee9006ba4907786d0e39d",
 "lines": [
 "FPS 60.0  FRAME 10099.4 TEARS 562175  ",
 "    (BACK+DOWN: STATS)",
@@ -1930,7 +1930,7 @@
 "sc": 10,
 "p": 1,
 "buf": "1babfbff398529f6f755df756df69ae898b1b3bc01d14a7f91baaa7b0270e7d3",
-"state": "fe779ad9e62bd6376d55ddab3cfc7ec1ffd38940ad88086b0c8132c696ba14ee",
+"state": "3875b568232c6b274816504cb0719a3726af072fb7fee9006ba4907786d0e39d",
 "lines": [
 "FPS 60.0  FRAME 10099.4 TEARS 562175  ",
 "    (BACK+DOWN: STATS)",
@@ -1945,7 +1945,7 @@
 "sc": 11,
 "p": 0,
 "buf": "2eb315ff170ea432b7f0fa266364e946dbd4b8ce4083079d444efe8a73c2ec86",
-"state": "c55db14dd1755c0eec03fe8674d06b0189baa0a8822791db1e815aaa196ae941",
+"state": "be66c04f43be01b960ffcbbf5ee9033416bd6d396b4872c802c6c962a27d77ee",
 "lines": [
 "FPS 0.1  FRAME 10706.1 TEARS 89   (BACK+DOWN: STATS)",
 "854x640  MSAA 2X Q  FREE 98.0/0MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -1957,7 +1957,7 @@
 "sc": 11,
 "p": 1,
 "buf": "2eb315ff170ea432b7f0fa266364e946dbd4b8ce4083079d444efe8a73c2ec86",
-"state": "9d11597467aa0f2e339787267392bfac227383c50c027b5ea171c6c368a67115",
+"state": "41ac19495d11b3e6c1e9c1b986ae86185627e86693cd82a1aaf5e762ea235ddd",
 "lines": [
 "FPS 0.1  FRAME 10706.1 TEARS 89   (BACK+DOWN: STATS)",
 "854x640  MSAA 2X Q  FREE 98.0/0MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -1969,7 +1969,7 @@
 "sc": 12,
 "p": 0,
 "buf": "1fb79f503d7549ce916dcd0f0471a7805cf847601308455d2f30d57fb4697df9",
-"state": "7f939e1290ce48221e6168d710056222070030d288f66daf1ec014580440799b",
+"state": "baff32bb43f3dafa787ce3e464a3f0efc858750fff5cd4f7e7fcea2ff5f2af02",
 "lines": [
 "FPS 29.9  FRAME 12399.9 TEARS 10  ",
 "    (BACK+DOWN: STATS)",
@@ -1985,7 +1985,7 @@
 "sc": 12,
 "p": 1,
 "buf": "1fb79f503d7549ce916dcd0f0471a7805cf847601308455d2f30d57fb4697df9",
-"state": "7f939e1290ce48221e6168d710056222070030d288f66daf1ec014580440799b",
+"state": "baff32bb43f3dafa787ce3e464a3f0efc858750fff5cd4f7e7fcea2ff5f2af02",
 "lines": [
 "FPS 29.9  FRAME 12399.9 TEARS 10  ",
 "    (BACK+DOWN: STATS)",
@@ -2001,7 +2001,7 @@
 "sc": 13,
 "p": 0,
 "buf": "03a5837b4e686ccb3fbe0e16d62a2a47eb6dd9c86dcfc5348e10bcdc336a9933",
-"state": "a25ef32c2a3016ec419ff13f038d3c444ecc0e1faf3302a9cfa359fcb25da52d",
+"state": "e28a17e3d0c8a86e77f68fc491be11338169099f677c6f835f61b04f1c8aec54",
 "lines": [
 "FPS 29.9  FRAME 0.1 TEARS 4985960   (BACK+DOWN: STATS)",
 "640x1080  MSAA 4X  FREE 40.6/64MB  DYN 360/720 C 21805  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -2013,7 +2013,7 @@
 "sc": 13,
 "p": 1,
 "buf": "03a5837b4e686ccb3fbe0e16d62a2a47eb6dd9c86dcfc5348e10bcdc336a9933",
-"state": "80609faa2d3329de88ea385b6ba2fe3060615b59a8d55b94b79f3fdf11f7216d",
+"state": "9264383aa1e761e2d82f4c707269f4f4aa285b5345b89aa3049f7c64feaa7abf",
 "lines": [
 "FPS 29.9  FRAME 0.1 TEARS 4985960   (BACK+DOWN: STATS)",
 "640x1080  MSAA 4X  FREE 40.6/64MB  DYN 360/720 C 21805  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -2049,7 +2049,7 @@
 "sc": 15,
 "p": 0,
 "buf": "8c592eae7c15d3c20ff063595db1bd3810132e43db938e653578a49da15fdd30",
-"state": "7cddcbed2df9f9a70c4fd32fdd81c1fd07f50b36301be0fd888a3bcb46ec2b08",
+"state": "d941b3136fa1add7847085488ca50e7cf19c01bb923e19b92b946ab9af556e88",
 "lines": [
 "FPS 0.1  FRAME 9562.5 TEARS 10103888   (BACK+DOWN: STATS)",
 "1280x1080  MSAA 2X G  FREE 128.5/64MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -2061,7 +2061,7 @@
 "sc": 15,
 "p": 1,
 "buf": "8c592eae7c15d3c20ff063595db1bd3810132e43db938e653578a49da15fdd30",
-"state": "74ed03ecc893433af9940f195f34bf47bdf72291a8f0287f36e1936a49e86a42",
+"state": "769860665a027bb3ec310d972fb2f19bc4d245cd42e6c00deda0462c053ea214",
 "lines": [
 "FPS 0.1  FRAME 9562.5 TEARS 10103888   (BACK+DOWN: STATS)",
 "1280x1080  MSAA 2X G  FREE 128.5/64MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -2073,7 +2073,7 @@
 "sc": 16,
 "p": 0,
 "buf": "0dd359b70897531c00af54fe2db18b0eb4f52f4fe934b87b62e2ac754a39c525",
-"state": "858c55c0e4b3f30b409480233b4fd7a4b931cf8f43f834d156a2f134781c624c",
+"state": "4d5e587d37fec90b76e0de72181f298ace3251288ffcabd5047c7e5fe412aac2",
 "lines": [
 "FPS 9.9  FRAME 31.5 TEARS 35344   (BACK+DOWN: STATS)",
 "1920x720  MSAA 2X  FREE 64.0/128MB  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -2085,7 +2085,7 @@
 "sc": 16,
 "p": 1,
 "buf": "0dd359b70897531c00af54fe2db18b0eb4f52f4fe934b87b62e2ac754a39c525",
-"state": "858c55c0e4b3f30b409480233b4fd7a4b931cf8f43f834d156a2f134781c624c",
+"state": "4d5e587d37fec90b76e0de72181f298ace3251288ffcabd5047c7e5fe412aac2",
 "lines": [
 "FPS 9.9  FRAME 31.5 TEARS 35344   (BACK+DOWN: STATS)",
 "1920x720  MSAA 2X  FREE 64.0/128MB  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -2097,7 +2097,7 @@
 "sc": 17,
 "p": 0,
 "buf": "a1fa93369777d99cf2830d04f9870c464b3c579735bd5fc6be5b88f3279d858c",
-"state": "5607f13ac6d7b3bb3e908cdd55847332246cef3c811512c54d32d2fb9d67696c",
+"state": "7192150169d39782628d6335f4bbf50a3bd4eb14a87fda08450106d82d113aa3",
 "lines": [
 "FPS 29.9  FRAME 4098479.5 TEARS 26092  ",
 "    (BACK+DOWN: STATS)",
@@ -2112,7 +2112,7 @@
 "sc": 17,
 "p": 1,
 "buf": "a1fa93369777d99cf2830d04f9870c464b3c579735bd5fc6be5b88f3279d858c",
-"state": "55a4ecc8ccb1b4e1b0ceb997b9adf1586b13ee3f2675f138e9f0f19853bd7498",
+"state": "320a929c1d371057eb185dba1f8ef64f610dde02a5790580de86e581438c3c43",
 "lines": [
 "FPS 29.9  FRAME 4098479.5 TEARS 26092  ",
 "    (BACK+DOWN: STATS)",
@@ -2127,7 +2127,7 @@
 "sc": 18,
 "p": 0,
 "buf": "0524f344c6f10f1f53ebe389dceb498f355c091dc4cb5d98785dadba0e929b63",
-"state": "604e41483ff5a9163bd5a7fbf9dd85d3c167fbf7959c16a7441b0d562034f389",
+"state": "9cd2f41c3bf4906c026380aa91733881bd5322195ec816ada2da16314d69594d",
 "lines": [
 "FPS 1234.5  FRAME 62.5 TEARS 5950958   (BACK+DOWN: STATS)",
 "1920x480  NO AA  FREE 11.1/0MB  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -2139,7 +2139,7 @@
 "sc": 18,
 "p": 1,
 "buf": "0524f344c6f10f1f53ebe389dceb498f355c091dc4cb5d98785dadba0e929b63",
-"state": "604e41483ff5a9163bd5a7fbf9dd85d3c167fbf7959c16a7441b0d562034f389",
+"state": "9cd2f41c3bf4906c026380aa91733881bd5322195ec816ada2da16314d69594d",
 "lines": [
 "FPS 1234.5  FRAME 62.5 TEARS 5950958   (BACK+DOWN: STATS)",
 "1920x480  NO AA  FREE 11.1/0MB  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -2151,7 +2151,7 @@
 "sc": 19,
 "p": 0,
 "buf": "f0abd580f26bc41793876226a5bd58d533d9dad5e8e13da7772f269da7b0e17b",
-"state": "0121dc67baea56bb82a3d0abb2c7455afae8c04982293a9763351739d251e6cb",
+"state": "58a9f2e9fac105b6d9a9c2cffdccd3b9acde49bd4ab3a4069aa915e2b38350ab",
 "lines": [
 "FPS 60.0  FRAME - TEARS 3551   (BACK+DOWN: STATS)",
 "640x640  MSAA 2X  FREE 141.9/128MB  R:CTR=HIER ON  L:OUTLINE OFF  IPK 19  ovTAG",
@@ -2163,7 +2163,7 @@
 "sc": 19,
 "p": 1,
 "buf": "f0abd580f26bc41793876226a5bd58d533d9dad5e8e13da7772f269da7b0e17b",
-"state": "0b96e0395bf00066d211270757a239165ed816b3f5765f1e7c9dbea9ffa3b85b",
+"state": "5cac6407405a87062bf3e99d6801796278b26a065cad8621587fdb813bfcc8b0",
 "lines": [
 "FPS 60.0  FRAME - TEARS 3551   (BACK+DOWN: STATS)",
 "640x640  MSAA 2X  FREE 141.9/128MB  R:CTR=HIER ON  L:OUTLINE OFF  IPK 19  ovTAG",
@@ -2175,7 +2175,7 @@
 "sc": 20,
 "p": 0,
 "buf": "909131369c28899448033a8f8ec9a5cb26302f2f9dfbeadbba9d05af4990121d",
-"state": "ac1d9ff30114abc0927993844738e139e8f3c6944c370bf75a3a9a4424a7ffbf",
+"state": "822686c455e75157abc87174061fc20fab015348741228c2bbaffc7ca4d72a58",
 "lines": [
 "FPS 0.0  FRAME - TEARS 61   (BACK+DOWN:",
 "    STATS)",
@@ -2190,7 +2190,7 @@
 "sc": 20,
 "p": 1,
 "buf": "909131369c28899448033a8f8ec9a5cb26302f2f9dfbeadbba9d05af4990121d",
-"state": "ac1d9ff30114abc0927993844738e139e8f3c6944c370bf75a3a9a4424a7ffbf",
+"state": "822686c455e75157abc87174061fc20fab015348741228c2bbaffc7ca4d72a58",
 "lines": [
 "FPS 0.0  FRAME - TEARS 61   (BACK+DOWN:",
 "    STATS)",
@@ -2205,7 +2205,7 @@
 "sc": 21,
 "p": 0,
 "buf": "3bbc9116d221dc36ec8b9a44ae09d9cac1a19fd3fc504ea9b774e73aaa798d5c",
-"state": "3bcdd559785034dc7cc6976b8baab7b802fd6bf0d873bc244cd0cbdf8858a643",
+"state": "5d39e49318b95c0a204336f96c452d3ffc4cedae7d88ea4c9d52d6adc237799d",
 "lines": [
 "FPS 0.0  FRAME 14426.6 TEARS 35625   (BACK+DOWN: STATS)",
 "640x640  GEAA SKIP B1  FREE 41.0/256MB  DYN 504/720 C 51967  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -2217,7 +2217,7 @@
 "sc": 21,
 "p": 1,
 "buf": "ab35280fc857d0cba0e518a889d191a865281106d4025e4ff59cb68e91486f36",
-"state": "569dbe679a8333e1ec4759e3552bbb342292d3ff9f4e3899b39da34990051150",
+"state": "70b517b9268550a7dca0e978947327486f30a5dbed8f2ab4e46af04e5aaabd4c",
 "lines": [
 "FPS 0.0  FRAME 14426.6 TEARS 35625   (BACK+DOWN: STATS)",
 "640x640  GEAA B1  FREE 41.0/256MB  DYN 504/720 C 51967  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -2229,7 +2229,7 @@
 "sc": 22,
 "p": 0,
 "buf": "b62181ded850acdaef8872af18681596db9331529c88fb6d00fbbd06bcf8c5bf",
-"state": "8394152595c0ae831b73f72ec31e74914d52dd4f41685298ca88c6912a44f947",
+"state": "68c22d1e2776d4de4091c577643883feed36c0f5aa788f57f43406766c3929df",
 "lines": [
 "FPS 29.9  FRAME 8.6 TEARS 76976   (BACK+DOWN: STATS)",
 "1280x720  SSAA 4X  FREE 9.1/128MB  DYN 720/1080 C 42679  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -2241,7 +2241,7 @@
 "sc": 22,
 "p": 1,
 "buf": "b62181ded850acdaef8872af18681596db9331529c88fb6d00fbbd06bcf8c5bf",
-"state": "8394152595c0ae831b73f72ec31e74914d52dd4f41685298ca88c6912a44f947",
+"state": "68c22d1e2776d4de4091c577643883feed36c0f5aa788f57f43406766c3929df",
 "lines": [
 "FPS 29.9  FRAME 8.6 TEARS 76976   (BACK+DOWN: STATS)",
 "1280x720  SSAA 4X  FREE 9.1/128MB  DYN 720/1080 C 42679  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -2253,7 +2253,7 @@
 "sc": 23,
 "p": 0,
 "buf": "b62c1d26b58e7f0dc5cf2a73d1b9697b2448cf7d32648db923d99b1179adef2f",
-"state": "9b3401b5d02ef06bc46c38ff2614411e486a90a602e21018582dbad970c6d89a",
+"state": "e9d0cf824c96295448bd707315486b72c3d3f192f3f74dd1ee1bf0af27c292dc",
 "lines": [
 "FPS 0.0  FRAME 0.0 TEARS 96390   (BACK+DOWN: STATS)",
 "640x640  MSAA 4X  FREE 153.7/128MB  DYN 360/1080 C 15624930  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -2265,7 +2265,7 @@
 "sc": 23,
 "p": 1,
 "buf": "b62c1d26b58e7f0dc5cf2a73d1b9697b2448cf7d32648db923d99b1179adef2f",
-"state": "46d336deaca265d75ebcb74a8992fcaf0d2894e50b267b79879d4b2f06d8e767",
+"state": "21f5bfb8ed9904ae86c966ed485cee40113f03e974de978a02ac081bb1839d8d",
 "lines": [
 "FPS 0.0  FRAME 0.0 TEARS 96390   (BACK+DOWN: STATS)",
 "640x640  MSAA 4X  FREE 153.7/128MB  DYN 360/1080 C 15624930  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -2277,7 +2277,7 @@
 "sc": 24,
 "p": 0,
 "buf": "75bf3db20b032af891bfa1145f2300ffef4fe7629de67a339ac88b082a8e49fd",
-"state": "ac0b6caa3d540f64147e2554d686bb099dceef650795adcabf81e2469bb64d93",
+"state": "c7a31b5107161b514579be6852438b46dee40fd71d14495d585cbf3db6fc9816",
 "lines": [
 "FPS 29.9  FRAME 0.0 TEARS 25239  ",
 "    (BACK+DOWN: STATS)",
@@ -2293,7 +2293,7 @@
 "sc": 24,
 "p": 1,
 "buf": "75bf3db20b032af891bfa1145f2300ffef4fe7629de67a339ac88b082a8e49fd",
-"state": "ac0b6caa3d540f64147e2554d686bb099dceef650795adcabf81e2469bb64d93",
+"state": "c7a31b5107161b514579be6852438b46dee40fd71d14495d585cbf3db6fc9816",
 "lines": [
 "FPS 29.9  FRAME 0.0 TEARS 25239  ",
 "    (BACK+DOWN: STATS)",
@@ -2309,7 +2309,7 @@
 "sc": 25,
 "p": 0,
 "buf": "4f00d50f4db356fd28ebe96fce3ae4244751c4d3fed3798d404746b1ab5bfce1",
-"state": "4029f93028e75a0f1c68c00f5be990d2e4e53a68c5e642fa1d72a555c2e61487",
+"state": "6c9fdbfa086d80a118b4739a66b1665c9f7f71e9cb3798727feac85266ab836a",
 "lines": [
 "FPS 0.1  FRAME 34.4 TEARS 60371   (BACK+DOWN: STATS)",
 "1280x640  MSAA 4X Q  FREE 152.5/128MB  DYN 504/1080 C 3487137  R:CTR=HIER ON ",
@@ -2322,7 +2322,7 @@
 "sc": 25,
 "p": 1,
 "buf": "4f00d50f4db356fd28ebe96fce3ae4244751c4d3fed3798d404746b1ab5bfce1",
-"state": "e17e899145b7b31d5e1f3a34a3301b3e7ecc94c6396cef46829989c6637c9208",
+"state": "6bb2b9407307a558251af13a7322de3d454c0897a32583cf4cc2a9231148d9d7",
 "lines": [
 "FPS 0.1  FRAME 34.4 TEARS 60371   (BACK+DOWN: STATS)",
 "1280x640  MSAA 4X Q  FREE 152.5/128MB  DYN 504/1080 C 3487137  R:CTR=HIER ON ",
@@ -2335,7 +2335,7 @@
 "sc": 26,
 "p": 0,
 "buf": "3ba9f94626d2a0c06614197eb4b7c94f35447f4b43a50436325f1c403c84b925",
-"state": "c82d4e596ae7e11a5828d859fd4ec00d634eac553ead4490ac9edaf975c39296",
+"state": "f4002d276c81adb957b9bdc0161a0d4c22e5dd8ad3fcd8c927c2e1a7daa79641",
 "lines": [
 "FPS 0.0  FRAME 83.5 TEARS 32005  ",
 "    (BACK+DOWN: STATS)",
@@ -2350,7 +2350,7 @@
 "sc": 26,
 "p": 1,
 "buf": "3ba9f94626d2a0c06614197eb4b7c94f35447f4b43a50436325f1c403c84b925",
-"state": "c82d4e596ae7e11a5828d859fd4ec00d634eac553ead4490ac9edaf975c39296",
+"state": "f4002d276c81adb957b9bdc0161a0d4c22e5dd8ad3fcd8c927c2e1a7daa79641",
 "lines": [
 "FPS 0.0  FRAME 83.5 TEARS 32005  ",
 "    (BACK+DOWN: STATS)",
@@ -2365,7 +2365,7 @@
 "sc": 27,
 "p": 0,
 "buf": "3cf06f27eddd0bcacdc4dbb836d24cdd85ce1c11095333573c3dbffa13c632bb",
-"state": "b4ff58baf0c8a7629ac5eee2fb9987c6bf11965e64a4eb0feab116c031f7e38c",
+"state": "146a3b83a58bdb005bdc096835f6500da63a9e636494a9d316937a3ef58b88ed",
 "lines": [
 "FPS 1234.5  FRAME 0.0 TEARS 28516   (BACK+DOWN: STATS)",
 "854x480  MSAA 4X  FREE 126.2/128MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -2377,7 +2377,7 @@
 "sc": 27,
 "p": 1,
 "buf": "3cf06f27eddd0bcacdc4dbb836d24cdd85ce1c11095333573c3dbffa13c632bb",
-"state": "77af0364d9cd71df09e57ccf28147740ae0e3d0879847d99cd7abb7a474254ab",
+"state": "ed3f48e4dbc3958cb570fd39769fb25bf1d7e5263f8f07dfd0f87493739c69dc",
 "lines": [
 "FPS 1234.5  FRAME 0.0 TEARS 28516   (BACK+DOWN: STATS)",
 "854x480  MSAA 4X  FREE 126.2/128MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -2389,7 +2389,7 @@
 "sc": 28,
 "p": 0,
 "buf": "0091e2deb46201194b94e43953b7cc646399ea8405a32ba2c49ddbd667f11175",
-"state": "15dcda4ea106b3be021612e15e579fa056b77d90dd54e0e0896b04c2b93236bb",
+"state": "b57d85673331f274f4652edb7994c6c33d637ea354a1a7ba804324b1ecd0efd0",
 "lines": [
 "FPS 60.0  FRAME 2374.1 TEARS 11   (BACK+DOWN: STATS)",
 "1138x640  MSAA 2X G  FREE 109.5/256MB  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -2401,7 +2401,7 @@
 "sc": 28,
 "p": 1,
 "buf": "0091e2deb46201194b94e43953b7cc646399ea8405a32ba2c49ddbd667f11175",
-"state": "15dcda4ea106b3be021612e15e579fa056b77d90dd54e0e0896b04c2b93236bb",
+"state": "b57d85673331f274f4652edb7994c6c33d637ea354a1a7ba804324b1ecd0efd0",
 "lines": [
 "FPS 60.0  FRAME 2374.1 TEARS 11   (BACK+DOWN: STATS)",
 "1138x640  MSAA 2X G  FREE 109.5/256MB  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -2413,7 +2413,7 @@
 "sc": 29,
 "p": 0,
 "buf": "2d9cbc399387ade4b216cd4e7e95f1d6832588a72d6336183a798a7b80cb44bc",
-"state": "008426e2b6aa6e255b068f55ad1503913e3063d89e04414a2cf613f82ea003cb",
+"state": "6e456208e96940b167406c940804a643e16f20068f7972b579e7f213cda5f243",
 "lines": [
 "FPS 0.0  FRAME 0.1 TEARS 11579600  ",
 "    (BACK+DOWN: STATS)",
@@ -2429,7 +2429,7 @@
 "sc": 29,
 "p": 1,
 "buf": "2d9cbc399387ade4b216cd4e7e95f1d6832588a72d6336183a798a7b80cb44bc",
-"state": "ddac1f94c8ef97bccbc3b7a4ef86e6018c55ea45bbf78ca8fd7597b4a482cc29",
+"state": "795a98fafd68e2fffa1f800a78283768017083b6adfa31724c9dbfb7da632e18",
 "lines": [
 "FPS 0.0  FRAME 0.1 TEARS 11579600  ",
 "    (BACK+DOWN: STATS)",
@@ -2445,7 +2445,7 @@
 "sc": 30,
 "p": 0,
 "buf": "39db0d208dd371d366efec66a457e40f023336e1b5469eed258e2ef0648dff8c",
-"state": "b53c6cf834759cd70f733aa47c19b3c2ebfb3c7c24ac78f7c1c8b4c4a7367649",
+"state": "fb1449283e9e1fb330ba114196a11eaf8524a4b68c6d5214385895e5a8398e61",
 "lines": [
 "FPS 0.1  FRAME 6165.5 TEARS 18   (BACK+DOWN: STATS)",
 "1138x720  SSAA 4X Q  FREE 78.2/0MB  DYN 720/720 C 88246  R:CTR=HIER OFF ",
@@ -2458,7 +2458,7 @@
 "sc": 30,
 "p": 1,
 "buf": "39db0d208dd371d366efec66a457e40f023336e1b5469eed258e2ef0648dff8c",
-"state": "b53c6cf834759cd70f733aa47c19b3c2ebfb3c7c24ac78f7c1c8b4c4a7367649",
+"state": "fb1449283e9e1fb330ba114196a11eaf8524a4b68c6d5214385895e5a8398e61",
 "lines": [
 "FPS 0.1  FRAME 6165.5 TEARS 18   (BACK+DOWN: STATS)",
 "1138x720  SSAA 4X Q  FREE 78.2/0MB  DYN 720/720 C 88246  R:CTR=HIER OFF ",
@@ -2471,7 +2471,7 @@
 "sc": 31,
 "p": 0,
 "buf": "78b010ab569e9e394b7dccf3fa9df5d995bf733e6393a3c66c78b9834ef3cf64",
-"state": "6ce1b4bddf662e237a5e0497fe75cd6c0b66a247490e5251949eeb2d807ab26f",
+"state": "54e36950c8f1b764523b7e13cc2e97c56c72fb82be21858d8ab1c11bc7212de3",
 "lines": [
 "FPS 1234.5  FRAME 8188.3 TEARS 14724  ",
 "    (BACK+DOWN: STATS)",
@@ -2487,7 +2487,7 @@
 "sc": 31,
 "p": 1,
 "buf": "78b010ab569e9e394b7dccf3fa9df5d995bf733e6393a3c66c78b9834ef3cf64",
-"state": "0a7da104684aefb6bbe7815d16f73fa8ae3d74986e5985b204294fe413c5cc65",
+"state": "074773956001b06c72e99f8ab87d0d61648340705ddcff8e856ee782539077e5",
 "lines": [
 "FPS 1234.5  FRAME 8188.3 TEARS 14724  ",
 "    (BACK+DOWN: STATS)",
@@ -2503,7 +2503,7 @@
 "sc": 32,
 "p": 0,
 "buf": "1cba6e50316bbda29107982f2b2ec87a6d36d5ddf3eb391edb32ab015082c9f4",
-"state": "5e59fb9b69afb9d51af53f3dc097800ba510058caedb62b1432c8fe39959a3d3",
+"state": "85161cf000967f61cf400a487450cd4a5def8e181ed9fa8f353186a1a60e6ce4",
 "lines": [
 "FPS 29.9  FRAME 0.0 TEARS 14502  ",
 "    (BACK+DOWN: STATS)",
@@ -2519,7 +2519,7 @@
 "sc": 32,
 "p": 1,
 "buf": "1cba6e50316bbda29107982f2b2ec87a6d36d5ddf3eb391edb32ab015082c9f4",
-"state": "5e59fb9b69afb9d51af53f3dc097800ba510058caedb62b1432c8fe39959a3d3",
+"state": "85161cf000967f61cf400a487450cd4a5def8e181ed9fa8f353186a1a60e6ce4",
 "lines": [
 "FPS 29.9  FRAME 0.0 TEARS 14502  ",
 "    (BACK+DOWN: STATS)",
@@ -2535,7 +2535,7 @@
 "sc": 33,
 "p": 0,
 "buf": "08dac62b6f9093906ef803aef28732279294381edcf22d56a0e35bd1ffe6b66a",
-"state": "0a41803aa78782fe76dde23a0eddbaef77d47c5d84360ce472f60b14a9fc443e",
+"state": "01b73143da94d70b837c7af3a9891f0efb8bffe2e322474acc913c93175710b1",
 "lines": [
 "FPS 9.9  FRAME 0.0 TEARS 4716919   (BACK+DOWN: STATS)",
 "1138x1080  NO AA  FREE 112.3/128MB  DYN 360/720 C 4428119  R:CTR=HIER OFF ",
@@ -2548,7 +2548,7 @@
 "sc": 33,
 "p": 1,
 "buf": "08dac62b6f9093906ef803aef28732279294381edcf22d56a0e35bd1ffe6b66a",
-"state": "e210ce648839c23fdee04570971998b101aa2fdee0154499d17210fd84d97299",
+"state": "feca1639f19c1b4b4d2c9b4ec464a3e3be500589b7f23fa9c1b01903e82ae962",
 "lines": [
 "FPS 9.9  FRAME 0.0 TEARS 4716919   (BACK+DOWN: STATS)",
 "1138x1080  NO AA  FREE 112.3/128MB  DYN 360/720 C 4428119  R:CTR=HIER OFF ",
@@ -2561,7 +2561,7 @@
 "sc": 34,
 "p": 0,
 "buf": "9b7ed22c2fa463d6c649334426649c98ff8aa7639870271e559460b56eb81461",
-"state": "a1f40a6e06ec774cb9525cb39399b2097e8079bbff09fa0e76d6696d5dfcdcc2",
+"state": "6a15c9ab23abb7d7fc067fc0d74a98a228fac056aca457b30b4db90d37224923",
 "lines": [
 "FPS 60.0  FRAME 0.1 TEARS 3577   (BACK+DOWN: STATS)",
 "640x480  MSAA 2X  FREE 56.8/0MB  R:CTR=HIER OFF  L:OUTLINE ON  IPK 11149931  ovTAG",
@@ -2573,7 +2573,7 @@
 "sc": 34,
 "p": 1,
 "buf": "9b7ed22c2fa463d6c649334426649c98ff8aa7639870271e559460b56eb81461",
-"state": "a1f40a6e06ec774cb9525cb39399b2097e8079bbff09fa0e76d6696d5dfcdcc2",
+"state": "6a15c9ab23abb7d7fc067fc0d74a98a228fac056aca457b30b4db90d37224923",
 "lines": [
 "FPS 60.0  FRAME 0.1 TEARS 3577   (BACK+DOWN: STATS)",
 "640x480  MSAA 2X  FREE 56.8/0MB  R:CTR=HIER OFF  L:OUTLINE ON  IPK 11149931  ovTAG",
@@ -2585,7 +2585,7 @@
 "sc": 35,
 "p": 0,
 "buf": "bccf077200756e2dd01d95c02db72ad24e9892d4103a8eed4b59b18cce8f3b22",
-"state": "3d9634e7b60fa21fb62e0ea5c6083cb3976c4517f4905b7ec07f48bdbdacb692",
+"state": "caf76b181887199a4751fca9101eb0ef3a67da1f9d3204fecdcb0dcaf6f84652",
 "lines": [
 "FPS 60.0  FRAME 0.0 TEARS 76   (BACK+DOWN: STATS)",
 "1280x640  SSAA 4X G  FREE 4.0/256MB  DYN 720/1080 C 7025758  R:CTR=HIER ON ",
@@ -2598,7 +2598,7 @@
 "sc": 35,
 "p": 1,
 "buf": "bccf077200756e2dd01d95c02db72ad24e9892d4103a8eed4b59b18cce8f3b22",
-"state": "00a27f4c003cc548275f2ae1a3ebc7cb33d2ebfa4471e0f4785081bbb1e1249e",
+"state": "7ea09b59be0581ee64de8fd9d256c6fb39dd07db850d7006c98f7b1f221b9bf0",
 "lines": [
 "FPS 60.0  FRAME 0.0 TEARS 76   (BACK+DOWN: STATS)",
 "1280x640  SSAA 4X G  FREE 4.0/256MB  DYN 720/1080 C 7025758  R:CTR=HIER ON ",
@@ -2611,7 +2611,7 @@
 "sc": 36,
 "p": 0,
 "buf": "94d7d7c131d8d33ed6abe8c2cae9fd5eae665ffd8f60ba6da0f9a8cfecf46508",
-"state": "77b077eb4bd7378345b0ce76df94095f0ef98f44f33de418eb4d7fa36037df21",
+"state": "e8d77126f1633c7e7e92ecae012ce7552aa0426f9b9329c3eba50c6bc2f309f3",
 "lines": [
 "FPS 1234.5  FRAME 3582796.3 TEARS 23518   (BACK+DOWN: STATS)",
 "854x480  SSAA 2X V  FREE 37.4/256MB  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -2623,7 +2623,7 @@
 "sc": 36,
 "p": 1,
 "buf": "94d7d7c131d8d33ed6abe8c2cae9fd5eae665ffd8f60ba6da0f9a8cfecf46508",
-"state": "77b077eb4bd7378345b0ce76df94095f0ef98f44f33de418eb4d7fa36037df21",
+"state": "e8d77126f1633c7e7e92ecae012ce7552aa0426f9b9329c3eba50c6bc2f309f3",
 "lines": [
 "FPS 1234.5  FRAME 3582796.3 TEARS 23518   (BACK+DOWN: STATS)",
 "854x480  SSAA 2X V  FREE 37.4/256MB  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -2635,7 +2635,7 @@
 "sc": 37,
 "p": 0,
 "buf": "65b8883470be0c10fd00b246469f24ab6c9c7a52194df7dbe4d8969783e6dd60",
-"state": "b27f70a77630bf1deb0e8f5a40bf5fef21c27f6a516a2540c1831d47e6aa162f",
+"state": "f838d0b4c2fcd3891ed4fdb7ea74aea5436328f08101896b5b358865fb676927",
 "lines": [
 "FPS 60.0  FRAME 42.2 TEARS 15216944   (BACK+DOWN: STATS)",
 "1138x480  MSAA 2X  FREE 8.5/128MB  R:CTR=HIER ON  L:OUTLINE ON  IPK 0  ovTAG",
@@ -2647,7 +2647,7 @@
 "sc": 37,
 "p": 1,
 "buf": "65b8883470be0c10fd00b246469f24ab6c9c7a52194df7dbe4d8969783e6dd60",
-"state": "474fa1fe3eaf7723fdcc285624513b5b88fd2303ba591729bff3a70872585fca",
+"state": "5ea69b0bc940a9546eda65241d6eae00743a705e542c098f0b5770e4aaa5252c",
 "lines": [
 "FPS 60.0  FRAME 42.2 TEARS 15216944   (BACK+DOWN: STATS)",
 "1138x480  MSAA 2X  FREE 8.5/128MB  R:CTR=HIER ON  L:OUTLINE ON  IPK 0  ovTAG",
@@ -2659,7 +2659,7 @@
 "sc": 38,
 "p": 0,
 "buf": "91ff6499218817334b0c2878a1f048c55cf5eda07be73c1901249b9a6f41e0cf",
-"state": "173f5850bf33b24aa499f94029550aabde909dc8ae08f2a1e5d8b3432de4ff9e",
+"state": "a36c5fae4807ad66f9ab149e3831d6647e9d70c91c8321ba8fbd6a7c1dfccbf3",
 "lines": [
 "FPS 0.1  FRAME - TEARS 2233409629   (BACK+DOWN: STATS)",
 "640x480  NO AA  FREE 35.6/64MB  DYN 720/1080 C 4068695787  R:CTR=HIER ON ",
@@ -2672,7 +2672,7 @@
 "sc": 38,
 "p": 1,
 "buf": "91ff6499218817334b0c2878a1f048c55cf5eda07be73c1901249b9a6f41e0cf",
-"state": "173f5850bf33b24aa499f94029550aabde909dc8ae08f2a1e5d8b3432de4ff9e",
+"state": "a36c5fae4807ad66f9ab149e3831d6647e9d70c91c8321ba8fbd6a7c1dfccbf3",
 "lines": [
 "FPS 0.1  FRAME - TEARS 2233409629   (BACK+DOWN: STATS)",
 "640x480  NO AA  FREE 35.6/64MB  DYN 720/1080 C 4068695787  R:CTR=HIER ON ",
@@ -2685,7 +2685,7 @@
 "sc": 39,
 "p": 0,
 "buf": "8db1eb90c480e2877019f0731e5ba3d339c8edb3114d077909f36c7b03bd35cf",
-"state": "a312b072fdf1a8fc515e0ae03401bf98460cb51a7879ab5d5a7d73cc4d07aec6",
+"state": "d5faf0a94b5178b0e87a7349c2162a64af0a8a641d10494b51fc72b156f78ed5",
 "lines": [
 "FPS 29.9  FRAME 97.3 TEARS 98   (BACK+DOWN: STATS)",
 "1138x640  SSAA 2X V  FREE 55.0/0MB  DYN 504/1080 C 87385  R:CTR=HIER ON  L:OUTLINE ON  IPK 87478  ovTAG",
@@ -2697,7 +2697,7 @@
 "sc": 39,
 "p": 1,
 "buf": "8db1eb90c480e2877019f0731e5ba3d339c8edb3114d077909f36c7b03bd35cf",
-"state": "b7e0f23c6f8f7976742e35783c38965aad8b33e07f4d0097cd8c8f3c2f8523b8",
+"state": "bbd8b4966e74bcdb3823c02698767487b6ec09f5be25e5ad19d636a485225079",
 "lines": [
 "FPS 29.9  FRAME 97.3 TEARS 98   (BACK+DOWN: STATS)",
 "1138x640  SSAA 2X V  FREE 55.0/0MB  DYN 504/1080 C 87385  R:CTR=HIER ON  L:OUTLINE ON  IPK 87478  ovTAG",
@@ -2709,7 +2709,7 @@
 "sc": 0,
 "p": 0,
 "buf": "4ffd98e7d2b17115d4605bd0488473d90fb42d82d139fd1e165364febd6de866",
-"state": "4040b09f4a203ca45ee33c45feaa17b4fed7415eeaee79654a6613474d99570b",
+"state": "e5acb13b00b777d7c5abb974aab63c567b0aa3f6f592b4730ed0019b75cdc20f",
 "lines": [
 "FPS 0.1  FRAME 62.9 TEARS 60  ",
 "    (BACK+DOWN: STATS)",
@@ -2762,7 +2762,7 @@
 "sc": 0,
 "p": 1,
 "buf": "a2db8316e04ece0a13683d72ef9b479c4a6f03877f88760707c85ec1c921e9bd",
-"state": "4040b09f4a203ca45ee33c45feaa17b4fed7415eeaee79654a6613474d99570b",
+"state": "e5acb13b00b777d7c5abb974aab63c567b0aa3f6f592b4730ed0019b75cdc20f",
 "lines": [
 "FPS 0.1  FRAME 62.9 TEARS 60  ",
 "    (BACK+DOWN: STATS)",
@@ -2815,7 +2815,7 @@
 "sc": 1,
 "p": 0,
 "buf": "c3c0df56a73fd82cb9ca7739690fa2a1b0e5a0e41651fad9409f8c0ba79e006b",
-"state": "4a70651a1482dc628b85a77b19f0835f680043e649d151537b29d55c12aefccb",
+"state": "16a0cf9bc2e2c1d85f9bff478729b4d3d311398edf9ec2b88d1f56da9666d3b5",
 "lines": [
 "FPS 1234.5  FRAME 84.2   (BACK+DOWN: STATS)",
 "1920x720  SSAA 4X  FREE 24.2/128MB  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -2849,7 +2849,7 @@
 "sc": 1,
 "p": 1,
 "buf": "3fe5667eb4a2a894c6c00e0fbb52302246df0db9b91281e0684db645d80629ed",
-"state": "7fc8dca2400800e7e9c5590d926b8cdd37fb5c8de9b3a562cc427efedbe046db",
+"state": "fc9870e19f709440824080a724295cb4416115befd142959615b602c812dd0c7",
 "lines": [
 "FPS 1234.5  FRAME 84.2   (BACK+DOWN: STATS)",
 "1920x720  SSAA 4X  FREE 24.2/128MB  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -2883,7 +2883,7 @@
 "sc": 2,
 "p": 0,
 "buf": "18b1f6ad864a85923f92f73865f57565bfd6f43ff413798f03fe3abc763e1560",
-"state": "48a9b8f3a1317c46cc507f48dfb35101e34e0842ee75bff8c6f4aaf98382c03c",
+"state": "1599d7a64b6ea4d8b8a5a7469e720c162b93c8a49e0cb2676cc5d0dc44ec6c25",
 "lines": [
 "FPS 0.0  FRAME 0.0 TEARS 6103439  ",
 "    (BACK+DOWN: STATS)",
@@ -2941,7 +2941,7 @@
 "sc": 2,
 "p": 1,
 "buf": "04c3343b5d40c60b19bc27a2da302e3c2f5b73c5a337c289ca896fbd8ae77b34",
-"state": "48a9b8f3a1317c46cc507f48dfb35101e34e0842ee75bff8c6f4aaf98382c03c",
+"state": "1599d7a64b6ea4d8b8a5a7469e720c162b93c8a49e0cb2676cc5d0dc44ec6c25",
 "lines": [
 "FPS 0.0  FRAME 0.0 TEARS 6103439  ",
 "    (BACK+DOWN: STATS)",
@@ -2998,7 +2998,7 @@
 "sc": 3,
 "p": 0,
 "buf": "d2f95162e2de5ad1449665eb58c1083fc996226fa57f28b0911c5f7ba54224dd",
-"state": "6e6176ac0a66934a3f3a8437a1e1fd987b3f0adeba54272953942a0844ef9307",
+"state": "c49ac436afb22396a03aec2a39995159624ff3dd50d0a72de1c56370a7aaea0e",
 "lines": [
 "FPS 0.1  FRAME 0.0 TEARS 22   (BACK+DOWN: STATS)",
 "1280x480  MSAA 2X G  FREE 2.5/256MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -3029,7 +3029,7 @@
 "sc": 3,
 "p": 1,
 "buf": "be79da0199d01bcaffe24cfc12c1661e19f6a2e5f7b9f2ee01c5c36768954847",
-"state": "9e39132288fc5579739180c25eda0f949dc71efe344a86f3e98fb0274e6bd7d5",
+"state": "a8069643c18f8bb1179ec41a7f32ae382c2a02670d6c1c1a882d47bc32ff5290",
 "lines": [
 "FPS 0.1  FRAME 0.0 TEARS 22   (BACK+DOWN: STATS)",
 "1280x480  MSAA 2X G  FREE 2.5/256MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -3060,7 +3060,7 @@
 "sc": 4,
 "p": 0,
 "buf": "6473dc152a0c0ccfcab7b54f910d4b0122fc0558df4a41ead66111be9261e6b4",
-"state": "9e792ff9c3d63214f28426699b77ff54d9506a1ae74de79596ad22de1e1540cd",
+"state": "cad58570def89c86b47f8825d22fcb729733e2ec002e0d96ffce040f199e559d",
 "lines": [
 "FPS 29.9  FRAME 52.9 TEARS 57666  ",
 "    (BACK+DOWN: STATS)",
@@ -3110,7 +3110,7 @@
 "sc": 4,
 "p": 1,
 "buf": "932f31b539dfac7b9676a42f20524dd2eeb7954f95a390abe83af907efe9d298",
-"state": "9e792ff9c3d63214f28426699b77ff54d9506a1ae74de79596ad22de1e1540cd",
+"state": "cad58570def89c86b47f8825d22fcb729733e2ec002e0d96ffce040f199e559d",
 "lines": [
 "FPS 29.9  FRAME 52.9 TEARS 57666  ",
 "    (BACK+DOWN: STATS)",
@@ -3160,7 +3160,7 @@
 "sc": 5,
 "p": 0,
 "buf": "b153ddcba9248aaf2a41af5ca2150b6af58f8f82b79c118954223f2e39f7ef9b",
-"state": "3135685be576fdb687aa7fcac305435917163ae2eb7e17b71c0ff2bc94306a12",
+"state": "08b544c279268c08905d91a107367220781f8952baf1f2721de7e83a024994f8",
 "lines": [
 "FPS 9.9  FRAME 10176.2 TEARS 6122   (BACK+DOWN: STATS)",
 "640x480  MSAA 4X G  FREE 120.3/0MB  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -3187,7 +3187,7 @@
 "sc": 5,
 "p": 1,
 "buf": "2edf968322131cb174bef3aa9ef45e526f214613936e03b336c9a365c755800b",
-"state": "39487aa8ce779da1c340c2e1d75cbd96578bc0dd615757554bb4926248da1d74",
+"state": "247ccf28d884689ce03455647fd231d9d407e543d5662515b209868fd3731f65",
 "lines": [
 "FPS 9.9  FRAME 10176.2 TEARS 6122   (BACK+DOWN: STATS)",
 "640x480  MSAA 4X G  FREE 120.3/0MB  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -3214,7 +3214,7 @@
 "sc": 6,
 "p": 0,
 "buf": "e139a1929e3fa8bfd0035f492867cd66e02bcca747ced4fac6cf0f71b556d7ef",
-"state": "656cb23ae64b9d68b122193832c2133243e3de4e3e99db4ba660623f2f11b233",
+"state": "89c6168231eaf34acc09fdc88704f7d98c748bebe7d967818ce2f82326a3ccb9",
 "lines": [
 "FPS 0.0  FRAME 3513673.3 TEARS 26541  ",
 "    (BACK+DOWN: STATS)",
@@ -3274,7 +3274,7 @@
 "sc": 6,
 "p": 1,
 "buf": "c6b72b4a734239cdc30d05f755db6212d437211521fec32f2d361db7b46ac105",
-"state": "656cb23ae64b9d68b122193832c2133243e3de4e3e99db4ba660623f2f11b233",
+"state": "89c6168231eaf34acc09fdc88704f7d98c748bebe7d967818ce2f82326a3ccb9",
 "lines": [
 "FPS 0.0  FRAME 3513673.3 TEARS 26541  ",
 "    (BACK+DOWN: STATS)",
@@ -3334,7 +3334,7 @@
 "sc": 7,
 "p": 0,
 "buf": "1748b00099f5a381ebc813e73b2f65f1b5c944367bc5adcc205cfe4fc17a18b1",
-"state": "ab9b74767de0d9440ef9cec223e8b7221b95b5c8f8274d71bf30b10402e9171c",
+"state": "1205cee17f1c2ba85727b85f1651c2008d1e0a58a33c4191bb74f1dab1993fae",
 "lines": [
 "FPS 0.0  FRAME 55.3 TEARS 66769   (BACK+DOWN: STATS)",
 "1138x480  MSAA 2X Q  FREE 142.1/0MB  R:CTR=HIER ON  L:OUTLINE ON  IPK 60 ",
@@ -3372,7 +3372,7 @@
 "sc": 7,
 "p": 1,
 "buf": "d8235434fb2dbb952749a61ea64bb29a1b1bfe6fef76b8736a82ba79e5654ca4",
-"state": "aacbb0f10d9ddd2aa9938bc2f9e49c26d933c85ca68c9776d05dcea81fcb54a7",
+"state": "343125f5c5726fd362d74cc869433cce3de48a6a004d598fc45c44706cd541e0",
 "lines": [
 "FPS 0.0  FRAME 55.3 TEARS 66769   (BACK+DOWN: STATS)",
 "1138x480  MSAA 2X Q  FREE 142.1/0MB  R:CTR=HIER ON  L:OUTLINE ON  IPK 60 ",
@@ -3410,7 +3410,7 @@
 "sc": 8,
 "p": 0,
 "buf": "c9ab87f1ff5bf9a4d78daf58952488a005b4a09cce0deed0802cf4638761593c",
-"state": "ad96157ff1a4e79c675abcd1431ab3ce027af76328fb4f92561c95eb2ce5d1b9",
+"state": "92ffb640a560cde0bf8ec99654550998895be8a39ac23fccdef54b46ed7d36f8",
 "lines": [
 "FPS 29.9  FRAME - TEARS 82331   (BACK+DOWN: STATS)",
 "854x640  MSAA 4X Q  FREE 1.7/0MB  DYN 360/1080 C 2554982  R:CTR=HIER ON ",
@@ -3443,7 +3443,7 @@
 "sc": 8,
 "p": 1,
 "buf": "04b6364688f309193cfeafeb97abdb6db4ac090e5b3df2cf9f4f2e2de34d7442",
-"state": "ad96157ff1a4e79c675abcd1431ab3ce027af76328fb4f92561c95eb2ce5d1b9",
+"state": "92ffb640a560cde0bf8ec99654550998895be8a39ac23fccdef54b46ed7d36f8",
 "lines": [
 "FPS 29.9  FRAME - TEARS 82331   (BACK+DOWN: STATS)",
 "854x640  MSAA 4X Q  FREE 1.7/0MB  DYN 360/1080 C 2554982  R:CTR=HIER ON ",
@@ -3475,7 +3475,7 @@
 "sc": 9,
 "p": 0,
 "buf": "0961f70febb9c88d5c65fb6ff77d7f999fcbd90df12aa174fea9625c3ca32253",
-"state": "4c5ec032b322c52a48daacc102955efaeb4df654ff9062dc2d2fa4212963d897",
+"state": "ff3db9865aa76bc85b78a40509c8b1c7a9c4db1182571607a2870bd076c43333",
 "lines": [
 "FPS 9.9  FRAME 35.6   (BACK+DOWN: STATS)",
 "1280x720  SSAA 4X G  FREE 92.1/128MB  DYN 504/1080 C 40  R:CTR=HIER ON  L:OUTLINE OFF  IPK 1120126907  ovTAG",
@@ -3501,7 +3501,7 @@
 "sc": 9,
 "p": 1,
 "buf": "bec47cd5ca64aad8e30b3597156648546c6968835535f3e41e4ccf1648b9c2cb",
-"state": "d622e0fc674aba0453086f1ac50f520296a18616a304612142a5732c83d7a77f",
+"state": "fc61a1196df82ecba26f4aa4e6ef5c2b288640a7093ec69450ae1ec7c256e652",
 "lines": [
 "FPS 9.9  FRAME 35.6   (BACK+DOWN: STATS)",
 "1280x720  SSAA 4X G  FREE 92.1/128MB  DYN 504/1080 C 40  R:CTR=HIER ON  L:OUTLINE OFF  IPK 1120126907  ovTAG",
@@ -3527,7 +3527,7 @@
 "sc": 10,
 "p": 0,
 "buf": "5f5c996641a3ddb347a02d948bc230d6d34fe168a1e73961be13cc80cf20d7f9",
-"state": "8fdfd44fdd3264a52b1a7d1cfdeaed1135ae0533b96c11945286ed7b3f36b4d9",
+"state": "fd37a5024e13a8768e6623bd860ced144bd9ffeb8647db7949d838976df27533",
 "lines": [
 "FPS 9.9  FRAME 0.1 TEARS 37   (BACK+DOWN: STATS)",
 "1138x640  SSAA 2X V  FREE 147.7/0MB  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -3553,7 +3553,7 @@
 "sc": 10,
 "p": 1,
 "buf": "dc64dca71ea0929613e3c04a39136f102e39c55fa0234d4d755e75c733f8e574",
-"state": "8fdfd44fdd3264a52b1a7d1cfdeaed1135ae0533b96c11945286ed7b3f36b4d9",
+"state": "fd37a5024e13a8768e6623bd860ced144bd9ffeb8647db7949d838976df27533",
 "lines": [
 "FPS 9.9  FRAME 0.1 TEARS 37   (BACK+DOWN: STATS)",
 "1138x640  SSAA 2X V  FREE 147.7/0MB  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -3579,7 +3579,7 @@
 "sc": 11,
 "p": 0,
 "buf": "75ce4014e22b89f0e356be6a18ba0c21fd6215bb3933838202166e9a30d68b63",
-"state": "2f1ce824681a868e62736b269c17d829bb2642d319e60db4a134bbef7eedd5dc",
+"state": "6c29adbf1985b86f71f53823d85c7977d4946a3e825a0e72216017fe9175bb8d",
 "lines": [
 "FPS 0.1  FRAME 11504.8 TEARS 86   (BACK+DOWN: STATS)",
 "1920x1080  MSAA 4X Q  FREE 62.0/256MB  DYN 720/720 C 2  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -3611,7 +3611,7 @@
 "sc": 11,
 "p": 1,
 "buf": "0c6190eb4f8572d39d1a5e0d37c4b9f0880331a2cf961f30d400aa4f41850d57",
-"state": "555988e088b6e2f8c901ef82dbcc005670ca6e184a298ba9cf8ab9ca53657015",
+"state": "7b4ee0fce8c0f6a518a18abc4cc9f7bc2e8de95e9e2f0b4704abea7382e157fb",
 "lines": [
 "FPS 0.1  FRAME 11504.8 TEARS 86   (BACK+DOWN: STATS)",
 "1920x1080  MSAA 4X Q  FREE 62.0/256MB  DYN 720/720 C 2  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -3643,7 +3643,7 @@
 "sc": 12,
 "p": 0,
 "buf": "4fcd1703a56635a18d263fc7b0182787ae90e2d4ccae82930518de4ece2d7058",
-"state": "15c09e5863ee948346be92688c500331f1c3418aa1b5c0ea1a682325be9f2bdf",
+"state": "32eeea33edb870c0c0dbca8556adfe49f5de9db6ea3545b427c40ce3a0f4c459",
 "lines": [
 "FPS 60.0  FRAME 0.1 TEARS 26821   (BACK+DOWN: STATS)",
 "1138x1080  MSAA 4X Q  FREE 106.4/256MB  DYN 360/1080 C 91606  R:CTR=HIER ON ",
@@ -3679,7 +3679,7 @@
 "sc": 12,
 "p": 1,
 "buf": "342cd8214c9892543aa6048c12aa39ac2258665d1e7d7db6772e3e348bdf3106",
-"state": "15c09e5863ee948346be92688c500331f1c3418aa1b5c0ea1a682325be9f2bdf",
+"state": "32eeea33edb870c0c0dbca8556adfe49f5de9db6ea3545b427c40ce3a0f4c459",
 "lines": [
 "FPS 60.0  FRAME 0.1 TEARS 26821   (BACK+DOWN: STATS)",
 "1138x1080  MSAA 4X Q  FREE 106.4/256MB  DYN 360/1080 C 91606  R:CTR=HIER ON ",
@@ -3714,7 +3714,7 @@
 "sc": 13,
 "p": 0,
 "buf": "06060f86afb3e83793af4fc25afdb72d0f70522f73ff0aa128fa5b655492bea9",
-"state": "fbf1324c8aa8b21dba743d6779840080793c4d0bc7a9ec71b73508d4ffc15129",
+"state": "2bc2979e85140235439c9d7cd99873959642dd536d4f2ac8d61abdda98fdf738",
 "lines": [
 "FPS 0.1  FRAME 4052.4 TEARS 47091   (BACK+DOWN: STATS)",
 "640x1080  SSAA 4X  FREE 80.8/0MB  DYN 504/1080 C 70791  R:CTR=HIER ON ",
@@ -3750,7 +3750,7 @@
 "sc": 13,
 "p": 1,
 "buf": "6ed6bd0564d998added1a1e72be7d12c1eaf5b5688103c05a0adeee1cf407318",
-"state": "74fcccfef1de5d5460e67634936ab6acc3a0df5a32532331a5302d2234c53048",
+"state": "c101376a6f47f5e5b0bd13a2d6c595fa28294ad00ec6a02917f8d91dc452f7aa",
 "lines": [
 "FPS 0.1  FRAME 4052.4 TEARS 47091   (BACK+DOWN: STATS)",
 "640x1080  SSAA 4X  FREE 80.8/0MB  DYN 504/1080 C 70791  R:CTR=HIER ON ",
@@ -3785,7 +3785,7 @@
 "sc": 14,
 "p": 0,
 "buf": "732a954b82961815af1e2f523629f7163bfa637868dce0c630337a4446f9d518",
-"state": "518930d995a1835a222fcc80a5f2c19e02e084a93e692b1c4d1d08c7866bdc77",
+"state": "8fd9cd0b17783bb7ed4e1af4942ad299b503b82e940a41547e52a10f9397f5a3",
 "lines": [
 "FPS 29.9  FRAME - TEARS 77662   (BACK+DOWN: STATS)",
 "640x720  MSAA 4X G  FREE 85.1/256MB  DYN 720/720 C 66510  R:CTR=HIER OFF  L:OUTLINE OFF  IPK 0  ovTAG",
@@ -3812,7 +3812,7 @@
 "sc": 14,
 "p": 1,
 "buf": "802512cd5800943045bfb69554f534f2bfd442f81550fcc068b2e2aa5facb4c3",
-"state": "518930d995a1835a222fcc80a5f2c19e02e084a93e692b1c4d1d08c7866bdc77",
+"state": "8fd9cd0b17783bb7ed4e1af4942ad299b503b82e940a41547e52a10f9397f5a3",
 "lines": [
 "FPS 29.9  FRAME - TEARS 77662   (BACK+DOWN: STATS)",
 "640x720  MSAA 4X G  FREE 85.1/256MB  DYN 720/720 C 66510  R:CTR=HIER OFF  L:OUTLINE OFF  IPK 0  ovTAG",
@@ -3839,7 +3839,7 @@
 "sc": 15,
 "p": 0,
 "buf": "f4160ce3be80ee467b085ece9a0c0e943d0579c6e429f4a92427e0d9d8fd5c07",
-"state": "ac76820e80798fce918be630f675e56bb4cb519e48a192fcbbf5b9ea122fac0c",
+"state": "7d9c89a29d2185b6c32d95fa94b247064029ce6ff02aa46e782b93f31c86ca94",
 "lines": [
 "FPS 9.9  FRAME 6867.3 TEARS 1829471166  ",
 "    (BACK+DOWN: STATS)",
@@ -3892,7 +3892,7 @@
 "sc": 15,
 "p": 1,
 "buf": "2096002bfef89bb1f450592aa3b562e9c03f6f621de296a67c4d49b2cac9d652",
-"state": "3c4d0db5c40b0e844c3d52d14f80572d7535ae0bd4036d8c5547d445c43dc055",
+"state": "4d2765591f3a961395c79f6a37da7c9f9b107e679741b2d12fad660c442d9a29",
 "lines": [
 "FPS 9.9  FRAME 6867.3 TEARS 1829471166  ",
 "    (BACK+DOWN: STATS)",
@@ -3945,7 +3945,7 @@
 "sc": 16,
 "p": 0,
 "buf": "15f3c6f4bc00f4f677a8b4e92707e1e0e5f0b396009d1df9cbf384d964895bc1",
-"state": "5a54273e406095bbe9c702eb81c7115dc200d9f627722d86ad8e507d0326e854",
+"state": "d0b59918fe7ea70fcd3bef8bb096ca11c5dfb6e185f3e2679b1755b57d21b412",
 "lines": [
 "FPS 60.0  FRAME 86.3 TEARS 56   (BACK+DOWN: STATS)",
 "1280x1080  SSAA 4X G  FREE 84.7/128MB  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -3974,7 +3974,7 @@
 "sc": 16,
 "p": 1,
 "buf": "13a0e93952b4fa59ce88e1f53effb85616e239cd42a78c3d02f9da12fc8e0871",
-"state": "5a54273e406095bbe9c702eb81c7115dc200d9f627722d86ad8e507d0326e854",
+"state": "d0b59918fe7ea70fcd3bef8bb096ca11c5dfb6e185f3e2679b1755b57d21b412",
 "lines": [
 "FPS 60.0  FRAME 86.3 TEARS 56   (BACK+DOWN: STATS)",
 "1280x1080  SSAA 4X G  FREE 84.7/128MB  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -4003,7 +4003,7 @@
 "sc": 17,
 "p": 0,
 "buf": "5b6ae90bc4c872a1457b44be1c0a353baaea3ff9cec5812bc5c3ca42a0d0d684",
-"state": "e4d489d7208c13a4b28c7548b4607b2e42dbfa4c438ccaa40932612599c2425a",
+"state": "8e182760ff876ad0fc567b6ef733c2e921a041d7b6c0064109fe1b85416e5187",
 "lines": [
 "FPS 9.9  FRAME 93.1 TEARS 3449656654   (BACK+DOWN: STATS)",
 "1280x480  MSAA 2X Q  FREE 102.6/128MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -4030,7 +4030,7 @@
 "sc": 17,
 "p": 1,
 "buf": "773a939bfb3092bdbe659b41ade4aa2da945d99e11ead7c77a1471221f356989",
-"state": "e241faeb972161d51645b85bb9ed5a960beb643c3213ec87f35601741aaac4e5",
+"state": "87bd13fa9302e02c82eed76851f3d6e8e4a1a2bcd2ea6e32a34352215dd20be5",
 "lines": [
 "FPS 9.9  FRAME 93.1 TEARS 3449656654   (BACK+DOWN: STATS)",
 "1280x480  MSAA 2X Q  FREE 102.6/128MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -4057,7 +4057,7 @@
 "sc": 18,
 "p": 0,
 "buf": "5048a389adcbec17632244372b60013b31a1ee397e3e5b055024e413347cce22",
-"state": "697bedced5a183396dcc49a18fb4ac38b3e6e8e4c14642ea8ff43bfc450a9c41",
+"state": "2e8d2c48a4c287b24677815c5814b11d3b30058d50b385d604ad72329e1c398f",
 "lines": [
 "FPS 1234.5  FRAME 50.9 TEARS 36  ",
 "    (BACK+DOWN: STATS)",
@@ -4119,7 +4119,7 @@
 "sc": 18,
 "p": 1,
 "buf": "97ca3f1fe353408290c836f2829438206b920858e259694aa538547fe87ccbc9",
-"state": "697bedced5a183396dcc49a18fb4ac38b3e6e8e4c14642ea8ff43bfc450a9c41",
+"state": "2e8d2c48a4c287b24677815c5814b11d3b30058d50b385d604ad72329e1c398f",
 "lines": [
 "FPS 1234.5  FRAME 50.9 TEARS 36  ",
 "    (BACK+DOWN: STATS)",
@@ -4181,7 +4181,7 @@
 "sc": 19,
 "p": 0,
 "buf": "59458d3ee0ea366acb922b0890bf17fd0e62dc8a4fad8fcb4a418afa0797a38e",
-"state": "40aeff4cf5d270c22a624afbcd7ed6c368c182bd7325dda5c516270171ca80a9",
+"state": "f48320745034933a08fe1c16dddee1455008646a5ed091842b4931919e055281",
 "lines": [
 "FPS 1234.5  FRAME 0.0 TEARS 25   (BACK+DOWN: STATS)",
 "640x640  MSAA 2X Q  FREE 66.7/128MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -4221,7 +4221,7 @@
 "sc": 19,
 "p": 1,
 "buf": "fe7f4f60854f89da96e66135c1f94e1e8e38656851e3576405ca6027b021ac15",
-"state": "05fecbba39be9773bdf4c12a4ec258a6c75378ff91583e3f0b1626fc184850c7",
+"state": "0ea47d86994b43279c17d833216b9a126ac6fbfaf4dab373709c9a382aa5bf2c",
 "lines": [
 "FPS 1234.5  FRAME 0.0 TEARS 25   (BACK+DOWN: STATS)",
 "640x640  MSAA 2X Q  FREE 66.7/128MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -4261,7 +4261,7 @@
 "sc": 20,
 "p": 0,
 "buf": "a7b64731f8dd430a78612fa5b72e387d64382736c559aa729a30c7fac40cc139",
-"state": "ba4d04721b2454b60fc1856e1d7cd2da75496f2d359a27fa8b218bdf69dddfd5",
+"state": "bc5dccd14161831f3e2c9557f65241177fe5b4198e836bc41e250b43ba9b9c28",
 "lines": [
 "FPS 29.9  FRAME - TEARS 10382976   (BACK+DOWN: STATS)",
 "640x1080  SSAA 2X V  FREE 106.4/0MB  DYN 504/720 C 43072  R:CTR=HIER OFF  L:OUTLINE ON  IPK 712859  ovTAG",
@@ -4289,7 +4289,7 @@
 "sc": 20,
 "p": 1,
 "buf": "9bea3a923777d35ecd0fe35ed6aecf5f3b93ef8cdf8cd2d4121b7f57ce20a878",
-"state": "ba4d04721b2454b60fc1856e1d7cd2da75496f2d359a27fa8b218bdf69dddfd5",
+"state": "bc5dccd14161831f3e2c9557f65241177fe5b4198e836bc41e250b43ba9b9c28",
 "lines": [
 "FPS 29.9  FRAME - TEARS 10382976   (BACK+DOWN: STATS)",
 "640x1080  SSAA 2X V  FREE 106.4/0MB  DYN 504/720 C 43072  R:CTR=HIER OFF  L:OUTLINE ON  IPK 712859  ovTAG",
@@ -4317,7 +4317,7 @@
 "sc": 21,
 "p": 0,
 "buf": "fb9b7acc7615f30daf39b2c522f4f7df23aa6159a8a167798056df79fc8e0265",
-"state": "59eaae3dad056ae0ddeded6a4a2cbf1f2f8621474593129dd994fa96f03b47b5",
+"state": "dc923e7da818e4ecbfb4e903329ee43b8125576801872da58a02afa5f4cda901",
 "lines": [
 "FPS 1234.5  FRAME 23.7 TEARS 253364688  ",
 "    (BACK+DOWN: STATS)",
@@ -4376,7 +4376,7 @@
 "sc": 21,
 "p": 1,
 "buf": "30817f116d33d17bbdcd4cfb925ef44685d20cfb51f801f26a40592f6d32751e",
-"state": "9a10b891e01adc66bd40806b8dd7ccb0f4d924fa5f39119d8818531cb4324258",
+"state": "952f8c3e5edb0f314c04691eba42d42ccf422f08db39ad09752e5f480bc14da7",
 "lines": [
 "FPS 1234.5  FRAME 23.7 TEARS 253364688  ",
 "    (BACK+DOWN: STATS)",
@@ -4434,7 +4434,7 @@
 "sc": 22,
 "p": 0,
 "buf": "be2c31a7224da31d9e540ab78fca1d1cbde2168b56f8e99ddf6c8069fc2252b0",
-"state": "5f20d836df1792016668e64a9ef87c57fbe0f6803a8f7acec118b555177c4d96",
+"state": "2d476de63e927bfbbd43e5d48cefeb511be1c03ea3abb5f2476620a2a0723f7b",
 "lines": [
 "FPS 0.1  FRAME 0.0 TEARS 49642   (BACK+DOWN: STATS)",
 "1138x1080  MSAA 4X Q  FREE 152.3/256MB  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -4467,7 +4467,7 @@
 "sc": 22,
 "p": 1,
 "buf": "30897d1f4a9bd65100f91ae30e3d02ced986ea06fbb3d9311fc6aa6d5bed39c6",
-"state": "5f20d836df1792016668e64a9ef87c57fbe0f6803a8f7acec118b555177c4d96",
+"state": "2d476de63e927bfbbd43e5d48cefeb511be1c03ea3abb5f2476620a2a0723f7b",
 "lines": [
 "FPS 0.1  FRAME 0.0 TEARS 49642   (BACK+DOWN: STATS)",
 "1138x1080  MSAA 4X Q  FREE 152.3/256MB  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -4500,7 +4500,7 @@
 "sc": 23,
 "p": 0,
 "buf": "654368a879c58f95932f847587cc92b80ac16187e9a0316c96ea442bcd8f9a78",
-"state": "cf9b8d56dccadab9e808dbc4093070e3536a36c33feecb26141a502d6c10defd",
+"state": "799a2ef5ab0f7a7948c0e6c871459f17571ab6f16ec8feac23f6ca5b70b82abb",
 "lines": [
 "FPS 29.9  FRAME 60.0 TEARS 83543  ",
 "    (BACK+DOWN: STATS)",
@@ -4554,7 +4554,7 @@
 "sc": 23,
 "p": 1,
 "buf": "c9f7bb12324d30b2317cc6ebdf323286ef8dcf1b17baa8b0388beedbf3cd02ae",
-"state": "cb5259d79a212ce3342da454f4670b7485a7cff62e2e86498ab3b814d07f29e4",
+"state": "6616a8dcc1deecbe867e4270d426c2babd9e3d4a9bf899569dd7957dc5da1936",
 "lines": [
 "FPS 29.9  FRAME 60.0 TEARS 83543  ",
 "    (BACK+DOWN: STATS)",
@@ -4608,7 +4608,7 @@
 "sc": 24,
 "p": 0,
 "buf": "4fd1ccb16edf85b78004187df761cf32cc34535c3ab207c644d62b65e69fc8b1",
-"state": "f4a31a45e1f7a230c22ed94940ca6b9e7adc8baa9f125c852bece6cb74c124a2",
+"state": "2d336deb9b0476fd9b6bc4eb164f3aae2a0ed977c0565840c68f5cbb894a03cb",
 "lines": [
 "FPS 1234.5  FRAME 0.0 TEARS 12431767  ",
 "    (BACK+DOWN: STATS)",
@@ -4668,7 +4668,7 @@
 "sc": 24,
 "p": 1,
 "buf": "9a13bd68f8f6b8ab1348e7850f7c9b8affb6dd53c89ec7552cc29f54b26deaac",
-"state": "f4a31a45e1f7a230c22ed94940ca6b9e7adc8baa9f125c852bece6cb74c124a2",
+"state": "2d336deb9b0476fd9b6bc4eb164f3aae2a0ed977c0565840c68f5cbb894a03cb",
 "lines": [
 "FPS 1234.5  FRAME 0.0 TEARS 12431767  ",
 "    (BACK+DOWN: STATS)",
@@ -4727,7 +4727,7 @@
 "sc": 25,
 "p": 0,
 "buf": "560e03a574c6ae5493ada5e62d623fbffbdfc2db684708e7a5d9a17c74154fa0",
-"state": "c0417f7f6a7b2109388c011f762c5f71358b0e45d4b79a335567c5367eedbb79",
+"state": "81661f7126831b2596f4284a9b460751a8c39aea6341c54206c246226a130656",
 "lines": [
 "FPS 29.9  FRAME -   (BACK+DOWN: STATS)",
 "854x640  SSAA 4X G  FREE 119.1/256MB  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -4758,7 +4758,7 @@
 "sc": 25,
 "p": 1,
 "buf": "68e09fe1ec4b18ed572c7b19bb160f71a7b4cdaa387b2e684a561f48578bcd00",
-"state": "97c096cd2f9ff2d2ce21f533f2d09166ca1a8e428d244314a558ef2b413c6020",
+"state": "fea99f84d38d5539a5dedae62e8459f5a160e342a63bffc273287f81d45cdf08",
 "lines": [
 "FPS 29.9  FRAME -   (BACK+DOWN: STATS)",
 "854x640  SSAA 4X G  FREE 119.1/256MB  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -4788,7 +4788,7 @@
 "sc": 26,
 "p": 0,
 "buf": "cd1b6ef6f9e5aa176deb516d1e2db630cbd27032cce40a0ec40a60da8f8e30b1",
-"state": "cef3489faa1b22ec6a7207cbe3dd611fd9a997ee07c646eea30b7d4bd2b8384b",
+"state": "c38c7fd1079cfede3c10ab982416d5871988b13acecadad15141cfe6af0de950",
 "lines": [
 "FPS 1234.5  FRAME 566203.2 TEARS 96412  ",
 "    (BACK+DOWN: STATS)",
@@ -4841,7 +4841,7 @@
 "sc": 26,
 "p": 1,
 "buf": "c9197b14dd36e26af59fad317df728c865d3886d24bbbd51c3c6403fa5256938",
-"state": "cef3489faa1b22ec6a7207cbe3dd611fd9a997ee07c646eea30b7d4bd2b8384b",
+"state": "c38c7fd1079cfede3c10ab982416d5871988b13acecadad15141cfe6af0de950",
 "lines": [
 "FPS 1234.5  FRAME 566203.2 TEARS 96412  ",
 "    (BACK+DOWN: STATS)",
@@ -4893,7 +4893,7 @@
 "sc": 27,
 "p": 0,
 "buf": "dc9a3d327c3ee0127b06cf537fca46bc12a3ece0f8146f9236f233235fd3f0a0",
-"state": "14c8443e72c5e6bc49b5e3f9bc967aa3ff88d703b93d7c4325790fce3550e4cc",
+"state": "fd499092d831265445ebb13d656e6e2eaf0185ff7cf65be23a51b1ac96054176",
 "lines": [
 "FPS 9.9  FRAME 14923.4   (BACK+DOWN: STATS)",
 "1280x640  SSAA 2X H  FREE 134.3/64MB  DYN 720/720 C 93972  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -4919,7 +4919,7 @@
 "sc": 27,
 "p": 1,
 "buf": "3d104672134d03f3dc6bdc07ae05b71048035411e639f3793a6f1b5112145180",
-"state": "711cabf5c2e9f9e47daae642c845721bfe76a1a26c1855cf225a7f566b3138d7",
+"state": "4a01d666d291405d9c6a0d03cd69351bb15cbb670bd9a663fb6403a3d723ddb2",
 "lines": [
 "FPS 9.9  FRAME 14923.4   (BACK+DOWN: STATS)",
 "1280x640  SSAA 2X H  FREE 134.3/64MB  DYN 720/720 C 93972  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -4945,7 +4945,7 @@
 "sc": 28,
 "p": 0,
 "buf": "648a670b8651ecbaaa6abf258b1c2459adbd713478eb26ca304034f6e9c70ca1",
-"state": "774fe5c78defda396d05ccad35411fcfbf36b405d644dafd9957d66bdfced9e4",
+"state": "f5882aedcc5aa7106e985bda33aeeed1e8f8a52c6b49bfd21a4b58fdccac894d",
 "lines": [
 "FPS 1234.5  FRAME 0.0 TEARS 59198  ",
 "    (BACK+DOWN: STATS)",
@@ -5003,7 +5003,7 @@
 "sc": 28,
 "p": 1,
 "buf": "8702c00ad5b2059a2693b6110e23dbf52c9a235a2964168995cd8138035080f6",
-"state": "774fe5c78defda396d05ccad35411fcfbf36b405d644dafd9957d66bdfced9e4",
+"state": "f5882aedcc5aa7106e985bda33aeeed1e8f8a52c6b49bfd21a4b58fdccac894d",
 "lines": [
 "FPS 1234.5  FRAME 0.0 TEARS 59198  ",
 "    (BACK+DOWN: STATS)",
@@ -5060,7 +5060,7 @@
 "sc": 29,
 "p": 0,
 "buf": "f52726c96c11526f366c86cb2d8841ada98d9abd9132a661709eee9811285dee",
-"state": "6621012cc050b02777150540d887d64df1d8afb5dd43f76f80fc457aa73a6021",
+"state": "86e52ed1aa0ff3c7af4880e86c9ae229507a02cc8033a554acfb6ae19a81fce1",
 "lines": [
 "FPS 29.9  FRAME 0.0 TEARS 30948   (BACK+DOWN: STATS)",
 "1920x480  MSAA 2X G  FREE 119.9/128MB  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -5097,7 +5097,7 @@
 "sc": 29,
 "p": 1,
 "buf": "34a77e9fe7520b8223fd758dd712608d82b8bbc3878831b9d5c98705078728a4",
-"state": "1f8a63c8acf47d34542e5c4b058b799c8fdedf23f115ea48715edc8e2263e99e",
+"state": "1ab987e4ab46f083a9f3f6cd6f06c584056473edf4ed83c4dd678ff377838913",
 "lines": [
 "FPS 29.9  FRAME 0.0 TEARS 30948   (BACK+DOWN: STATS)",
 "1920x480  MSAA 2X G  FREE 119.9/128MB  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -5134,7 +5134,7 @@
 "sc": 30,
 "p": 0,
 "buf": "a0cfd0ed02d2d6215807d1b5c69b872feca83e9915ee0a04d6c48863880ff80e",
-"state": "5dc2644eab14519ace422befc1ae8937c60620f260db7bc8c62269ca27de0605",
+"state": "0c84fad6632954e417f331751909001acd64bad2389e499403063e7bb9670e04",
 "lines": [
 "FPS 9.9  FRAME 44.4 TEARS 22  ",
 "    (BACK+DOWN: STATS)",
@@ -5192,7 +5192,7 @@
 "sc": 30,
 "p": 1,
 "buf": "26b24496d7b31746fb2bec2f800ae996a559f3d2c60517e0c51b101ef2860f4b",
-"state": "5dc2644eab14519ace422befc1ae8937c60620f260db7bc8c62269ca27de0605",
+"state": "0c84fad6632954e417f331751909001acd64bad2389e499403063e7bb9670e04",
 "lines": [
 "FPS 9.9  FRAME 44.4 TEARS 22  ",
 "    (BACK+DOWN: STATS)",
@@ -5250,7 +5250,7 @@
 "sc": 31,
 "p": 0,
 "buf": "f7fa3e7d53f4954efdc259505238a8d910c0cb145b43b39fb73bab09880da07d",
-"state": "af87c82e910b5b62ace2a24ecc6febb94dd75b63da17f7565032c11aa28a29c5",
+"state": "a0b0cb892ec44f03ffd3eed26fb27971cc1e1fb0f4ff9929ea2e46193df425f8",
 "lines": [
 "FPS 0.0  FRAME 3.4   (BACK+DOWN: STATS)",
 "854x720  GEAA SKIP B3  FREE 125.5/256MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -5280,7 +5280,7 @@
 "sc": 31,
 "p": 1,
 "buf": "e536c6336ab22ba49f4cf323753417bc1fc35de6a9504dd68d28982d73e5a7cf",
-"state": "cb0a0eafffcb766f7c58b4fdeff35827cd69c755b5160daac4e41ff7ae83731a",
+"state": "c01f8cf0ec17c65eaf84e400f1d2f1db2cc86c71200450d1fe608fa32c4fa91e",
 "lines": [
 "FPS 0.0  FRAME 3.4   (BACK+DOWN: STATS)",
 "854x720  GEAA B3  FREE 125.5/256MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -5310,7 +5310,7 @@
 "sc": 32,
 "p": 0,
 "buf": "e93c1ea87ec19dfcc41b1b236485dad0814a2b43a62bca32a133288b5f9593d8",
-"state": "ae57b49c60cd3cb5459caedf85dd41f8fc8f12d1303a6b2e10d50cd7b51f0b4e",
+"state": "4e3896d987535180185dadfeb211b55102fc0b1b8570d065cbb151b9739f5758",
 "lines": [
 "FPS 9.9  FRAME 25.8 TEARS 9   (BACK+DOWN: STATS)",
 "1138x480  GEAA B1 PARTIAL  FREE 56.2/256MB  R:CTR=HIER OFF  L:OUTLINE ON  IPK",
@@ -5346,7 +5346,7 @@
 "sc": 32,
 "p": 1,
 "buf": "6525ef61c4b29c96a52b1af7ef04f4e69031a7fd240b966f01927375a13419ee",
-"state": "ae57b49c60cd3cb5459caedf85dd41f8fc8f12d1303a6b2e10d50cd7b51f0b4e",
+"state": "4e3896d987535180185dadfeb211b55102fc0b1b8570d065cbb151b9739f5758",
 "lines": [
 "FPS 9.9  FRAME 25.8 TEARS 9   (BACK+DOWN: STATS)",
 "1138x480  GEAA SKIP B1  FREE 56.2/256MB  R:CTR=HIER OFF  L:OUTLINE ON  IPK 0 ",
@@ -5382,7 +5382,7 @@
 "sc": 33,
 "p": 0,
 "buf": "6e03d50aede85481cd5f7df8defc007f3a006fa0df965ec921635ed2daa2652f",
-"state": "cb8440017116a5819a13b529ec20da300a1a0b1f6bd9c9f390938c1e1e0aea23",
+"state": "87835d02bab4cf3590f5775c161e739945ce8991d090cc560f40c7d3e46ae457",
 "lines": [
 "FPS 9.9  FRAME 83.2 TEARS 13424154   (BACK+DOWN: STATS)",
 "640x640  SSAA 2X H  FREE 95.1/0MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -5409,7 +5409,7 @@
 "sc": 33,
 "p": 1,
 "buf": "287ff274e97ec05b5dc2a3cac233c6780952885b1b74273c0a8de1a1521f1e39",
-"state": "6b814f488312a31903437c53b8d8e79d54727180a8ae42fda2e98856e779dffe",
+"state": "9dfaa10be53b063fe3d617f4cad31a4c6181f54c44ba96877df07feef9bf912c",
 "lines": [
 "FPS 9.9  FRAME 83.2 TEARS 13424154   (BACK+DOWN: STATS)",
 "640x640  SSAA 2X H  FREE 95.1/0MB  R:CTR=HIER OFF  L:OUTLINE OFF  ovTAG",
@@ -5436,7 +5436,7 @@
 "sc": 34,
 "p": 0,
 "buf": "6e7e8ab0716794e3cbf0b135aed920724df8a010ff5f6163d270c9e8c87224b9",
-"state": "e0fd6261f20b0d758ebd8421c2facdfacaeada940b48024d03623e285c34d7e0",
+"state": "e4684d740808dd949cfd30716548f406133e744288ac9b80ae2e88b5111d8fde",
 "lines": [
 "FPS 60.0  FRAME 0.0 TEARS 1610333659   (BACK+DOWN: STATS)",
 "854x720  GEAA SKIP  FREE 52.3/128MB  DYN 360/1080 C 12  R:CTR=HIER OFF  L:OUTLINE ON  IPK 46526  ovTAG",
@@ -5463,7 +5463,7 @@
 "sc": 34,
 "p": 1,
 "buf": "e3fb2f6eb1ebb0cf5f1d0e05010902dc1107e4d0b56f268fcfe492c470b110d2",
-"state": "e0fd6261f20b0d758ebd8421c2facdfacaeada940b48024d03623e285c34d7e0",
+"state": "e4684d740808dd949cfd30716548f406133e744288ac9b80ae2e88b5111d8fde",
 "lines": [
 "FPS 60.0  FRAME 0.0 TEARS 1610333659   (BACK+DOWN: STATS)",
 "854x720  GEAA SKIP  FREE 52.3/128MB  DYN 360/1080 C 12  R:CTR=HIER OFF  L:OUTLINE ON  IPK 46526  ovTAG",
@@ -5490,7 +5490,7 @@
 "sc": 35,
 "p": 0,
 "buf": "5f6440fb6a1a716061b29460256aba5f312e8bd9d19b0b6e6b00d46497bf39ca",
-"state": "993ce6896807d4a6af7bb354d71ee722ef37def6826c28459881cdff83f96a2d",
+"state": "8a425f1da03d0552d050b1445278ad84e904be97bcaaaed907e89aff8cdba63a",
 "lines": [
 "FPS 60.0  FRAME 0.0 TEARS 44  ",
 "    (BACK+DOWN: STATS)",
@@ -5551,7 +5551,7 @@
 "sc": 35,
 "p": 1,
 "buf": "8bc9121c855952bf03249e8c3294c854915b9edbb117f4ec62809b1555976461",
-"state": "48b0b186e7ee12505ce8ce5aa7e1ecba1af62f92ac814689fea74c7be6b37cb2",
+"state": "dcf20e57aa736b521b72effc0a0f981207cb7014d37e2157354dd464dac8207c",
 "lines": [
 "FPS 60.0  FRAME 0.0 TEARS 44  ",
 "    (BACK+DOWN: STATS)",
@@ -5611,7 +5611,7 @@
 "sc": 36,
 "p": 0,
 "buf": "7a07b9018883cc4d472103cdbded035466e082cfede7fb0b43264a3bc11909f5",
-"state": "3b694b827951e3b81174b4aabced35682b372aef8a9c980970fdcae4d7161e1b",
+"state": "5a4440ac8b2ac8e43611bcc7c16032d809dca7b5cb8904bf29321f79be699347",
 "lines": [
 "FPS 0.0  FRAME 6.0 TEARS 38  ",
 "    (BACK+DOWN: STATS)",
@@ -5672,7 +5672,7 @@
 "sc": 36,
 "p": 1,
 "buf": "69cc192f72065fe899dd75fbf7edf4c339404fab9df0e731b17cc84768c2e5e8",
-"state": "3b694b827951e3b81174b4aabced35682b372aef8a9c980970fdcae4d7161e1b",
+"state": "5a4440ac8b2ac8e43611bcc7c16032d809dca7b5cb8904bf29321f79be699347",
 "lines": [
 "FPS 0.0  FRAME 6.0 TEARS 38  ",
 "    (BACK+DOWN: STATS)",
@@ -5732,7 +5732,7 @@
 "sc": 37,
 "p": 0,
 "buf": "594d69efa05f1f2705550c4bb064baba2741f58ea0aacc523df22de30cea8721",
-"state": "2cc8e3ee95aeeabdc5a2a69b49a523914a4c18c206d8a8bb67d719665bb07afb",
+"state": "7e98c2c437fd9f41b75928d1c7eb3a70df16923dd282d69cda1ef183be43d878",
 "lines": [
 "FPS 29.9  FRAME 0.1 TEARS 77646   (BACK+DOWN: STATS)",
 "1138x1080  NO AA  FREE 146.3/256MB  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -5764,7 +5764,7 @@
 "sc": 37,
 "p": 1,
 "buf": "70cbc254908c2e968ee892664c8c4d84d537e226a2c5501dff4d3c34aac38358",
-"state": "63029bc5456b11a428ad480c3bd8554b2e07b0b0afb32ab137d06c90b0ea2dfe",
+"state": "376a98ee47862905f979aee36bc342b2278b9e056137f3e4198fc31ed048a6f8",
 "lines": [
 "FPS 29.9  FRAME 0.1 TEARS 77646   (BACK+DOWN: STATS)",
 "1138x1080  NO AA  FREE 146.3/256MB  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -5796,7 +5796,7 @@
 "sc": 38,
 "p": 0,
 "buf": "d555429ba2feeb5005964bcd9c86e236fa60bd212b898f1dbc9a833295b6fe62",
-"state": "c4b7218ca965b6cb82aec2f645abfdd8764fcdde7ef147e63c940389d57fedbd",
+"state": "bab5ff460a6d99678b9a5c1ec9893ff7364b84d11995aef8f3199dd5cb04467b",
 "lines": [
 "FPS 1234.5  FRAME 48.9 TEARS 3862570957   (BACK+DOWN: STATS)",
 "854x480  GEAA B1 PARTIAL  FREE 85.7/256MB  DYN 360/720 C 73890  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -5827,7 +5827,7 @@
 "sc": 38,
 "p": 1,
 "buf": "e347614cc158f8e3ed4be56dc2a911715b426318848b22edddd9be4bf7b43dec",
-"state": "c4b7218ca965b6cb82aec2f645abfdd8764fcdde7ef147e63c940389d57fedbd",
+"state": "bab5ff460a6d99678b9a5c1ec9893ff7364b84d11995aef8f3199dd5cb04467b",
 "lines": [
 "FPS 1234.5  FRAME 48.9 TEARS 3862570957   (BACK+DOWN: STATS)",
 "854x480  GEAA SKIP B1  FREE 85.7/256MB  DYN 360/720 C 73890  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -5858,7 +5858,7 @@
 "sc": 39,
 "p": 0,
 "buf": "0d479589f20ffa5671f540a919a827f0273db3c1526eced834368956af9ab597",
-"state": "5b58e234bef389d7da8db89aaedf55b2cd07f44351d16eced411377e5fc175e0",
+"state": "ccb1217324978f6ebb1b7eccdb088bd17f536a7275b02d7117e0bcec720d0302",
 "lines": [
 "FPS 1234.5  FRAME 0.1 TEARS 7406553  ",
 "    (BACK+DOWN: STATS)",
@@ -5918,7 +5918,7 @@
 "sc": 39,
 "p": 1,
 "buf": "5981cb8e6aae4f3f134aac02a1acd73b39eeda9aab3c1ba24e4feb58cbc75d0f",
-"state": "0ba64acfc25cc93ef5481ec832605f4e8dce74321cd9df7449b18e6c3fbca621",
+"state": "6a39679f59fc23285fe1e6dc198ce223d9c540b90e6eabe3964b5776b17ed4c0",
 "lines": [
 "FPS 1234.5  FRAME 0.1 TEARS 7406553  ",
 "    (BACK+DOWN: STATS)",
@@ -5977,7 +5977,7 @@
 "sc": 0,
 "p": 0,
 "buf": "69a09382f42ef35d9747a3e9159d2f25f5003a93929e4d51d2aa5fcc0c16728e",
-"state": "7ddec53d2cc5957f4f047f71d6feb49c32c8334899c3d89bf369b386e5f133b1",
+"state": "7a65c46c3cb19c01e161b798751c9d2650d3ba6babfdca646ecb813fdcc45ae1",
 "lines": [
 "FPS 9.9  FRAME 46.6 TEARS 91   (BACK+DOWN: STATS)",
 "640x480  SSAA 2X H  FREE 53.7/64MB  DYN 720/1080 C 0  R:CTR=HIER OFF  L:OUTLINE OFF  IPK 2932578668  ovTAG",
@@ -6003,7 +6003,7 @@
 "sc": 0,
 "p": 1,
 "buf": "c642051667850e38ce45a3cdbfce905426b24dbf4ee2e1934ee09955e42a8b8a",
-"state": "7ddec53d2cc5957f4f047f71d6feb49c32c8334899c3d89bf369b386e5f133b1",
+"state": "7a65c46c3cb19c01e161b798751c9d2650d3ba6babfdca646ecb813fdcc45ae1",
 "lines": [
 "FPS 9.9  FRAME 46.6 TEARS 91   (BACK+DOWN: STATS)",
 "640x480  SSAA 2X H  FREE 53.7/64MB  DYN 720/1080 C 0  R:CTR=HIER OFF  L:OUTLINE OFF  IPK 2932578668  ovTAG",
@@ -6029,7 +6029,7 @@
 "sc": 1,
 "p": 0,
 "buf": "1e778f7b68507d50d1422d1e203070c56b52fe2026bc5f6354d937bc526b7215",
-"state": "0417271dc7a2f53dfe45efd56018d2e94af62b40e3ae0c984fe26ff455645156",
+"state": "d43eb206b8baa2a278236966eca57925b777b1f25da0dc72d0e3124699338994",
 "lines": [
 "FPS 1234.5  FRAME - TEARS 55923   (BACK+DOWN: STATS)",
 "640x480  SSAA 4X G  FREE 137.8/128MB  DYN 360/1080 C 31863  R:CTR=HIER ON  L:OUTLINE ON  IPK 36588  ovTAG",
@@ -6056,7 +6056,7 @@
 "sc": 1,
 "p": 1,
 "buf": "b9c9f7e45f1d94b1e1fac907fdac5daba63b1744ece17288d58bb9729c53aa33",
-"state": "1be6a9df6b851a9c6381f84ea3a99772bc6e5d3d1ca592bf0235c4bba13a8764",
+"state": "30bdc40dba80c154b35be43e286f0f38d62351dce20ee3512b20846c2eb40706",
 "lines": [
 "FPS 1234.5  FRAME - TEARS 55923   (BACK+DOWN: STATS)",
 "640x480  SSAA 4X G  FREE 137.8/128MB  DYN 360/1080 C 31863  R:CTR=HIER ON  L:OUTLINE ON  IPK 36588  ovTAG",
@@ -6083,7 +6083,7 @@
 "sc": 2,
 "p": 0,
 "buf": "379c25c711b1c7ba53d853e88bc1bb5d0494d287217b4b90fe958a5369226e01",
-"state": "a327150b4c266b0aa705b274b4ec7bc96f966c3c41ba4d60dd9433aed6283b14",
+"state": "982ff19a4f8a4873430e3a3f3ef2ffa0c1b1835629a2c2e227563a5eea1a21e0",
 "lines": [
 "FPS 9.9  FRAME 7775.1 TEARS 2385751074   (BACK+DOWN: STATS)",
 "1138x720  NO AA  FREE 6.4/128MB  DYN 720/720 C 14  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -6109,7 +6109,7 @@
 "sc": 2,
 "p": 1,
 "buf": "489ad2c02382a707808249b77c68b0a9d10962cae5c5c98601ecb56a720b5c51",
-"state": "a327150b4c266b0aa705b274b4ec7bc96f966c3c41ba4d60dd9433aed6283b14",
+"state": "982ff19a4f8a4873430e3a3f3ef2ffa0c1b1835629a2c2e227563a5eea1a21e0",
 "lines": [
 "FPS 9.9  FRAME 7775.1 TEARS 2385751074   (BACK+DOWN: STATS)",
 "1138x720  NO AA  FREE 6.4/128MB  DYN 720/720 C 14  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -6135,7 +6135,7 @@
 "sc": 3,
 "p": 0,
 "buf": "4d24a494d457626492fefb40b5669a2b5c1e2f8feb5fca11f59f409a91b8a7bb",
-"state": "826783ed399f0cb6ecfbdec3e52a8a541f086c956ae2714544dd43e27897263e",
+"state": "e588d1b4692f5e19dd757e65a0a34892cac7b75291ca05888b40eae34bab8ceb",
 "lines": [
 "FPS 60.0  FRAME 0.0 TEARS 32  ",
 "    (BACK+DOWN: STATS)",
@@ -6188,7 +6188,7 @@
 "sc": 3,
 "p": 1,
 "buf": "35cbe648e6d51001a973bb25e0ba8830b9d78e5942f4a7859032c10eb6f1784b",
-"state": "943a075003aa3104cd846b05389ef6b998419a203356fa28703d1515a6647c3a",
+"state": "7a99e7045caaf349a19152f9deacce31eea6a703ae87ef307238c69140295d41",
 "lines": [
 "FPS 60.0  FRAME 0.0 TEARS 32  ",
 "    (BACK+DOWN: STATS)",
@@ -6241,7 +6241,7 @@
 "sc": 4,
 "p": 0,
 "buf": "86c589bc1799d1c927ae15f7c61d6ddb62c82c58016af3c2934b057272f1e41e",
-"state": "87e25f79605026b5e624338f8e45cc73335d524190a42161d4b3acf2a0640708",
+"state": "b8163650e15ee432209eaa19db78b50d150b5bd9e7c209771a40e26c97fabdce",
 "lines": [
 "FPS 60.0  FRAME 0.0 TEARS 22805  ",
 "    (BACK+DOWN: STATS)",
@@ -6298,7 +6298,7 @@
 "sc": 4,
 "p": 1,
 "buf": "1181815833082424c8d19e9fc01be1afa4fdb34498241f538be489e90c5c89da",
-"state": "87e25f79605026b5e624338f8e45cc73335d524190a42161d4b3acf2a0640708",
+"state": "b8163650e15ee432209eaa19db78b50d150b5bd9e7c209771a40e26c97fabdce",
 "lines": [
 "FPS 60.0  FRAME 0.0 TEARS 22805  ",
 "    (BACK+DOWN: STATS)",
@@ -6355,7 +6355,7 @@
 "sc": 5,
 "p": 0,
 "buf": "be34adc55700cb36480a672f443e054efecfd4673489e58759620df77933ae40",
-"state": "85d1ebde09d107c9cc71c43f46636f8afb7b9bed4ea7e5a403b76e5ff5e16e90",
+"state": "061e60dd0b6645f3293892a8cf026facfcc63397127b790bd9b87b704ece9e6a",
 "lines": [
 "FPS 9.9  FRAME 95.6 TEARS 47726  ",
 "    (BACK+DOWN: STATS)",
@@ -6415,7 +6415,7 @@
 "sc": 5,
 "p": 1,
 "buf": "e1499bbd6f23b04c8923f7a3d26ad804989c41bbbdd2d9184f35236bb727a900",
-"state": "2d895087ee0a5fbebf41923e1a69a5008f1dbe11f6758b562ba16869fb422764",
+"state": "07b8b708b726ec4a50403cc3c7f11c46040eaeaed25db1c454ae46bad2c5bf1a",
 "lines": [
 "FPS 9.9  FRAME 95.6 TEARS 47726  ",
 "    (BACK+DOWN: STATS)",
@@ -6474,7 +6474,7 @@
 "sc": 6,
 "p": 0,
 "buf": "5527684f5b07f23601186320dc25099f92042baa2dcf9f0ceefe846abe9490e9",
-"state": "90c2596c65667fb0cf6fc67bc62ebf126cd938642ba972fe39f750d8ed7fc6e0",
+"state": "9e8f6f8071631802ec2bdf070c90dc7e796d84cb3577f92ede5f30c77689a2df",
 "lines": [
 "FPS 0.1  FRAME - TEARS 5   (BACK+DOWN:",
 "    STATS)",
@@ -6519,7 +6519,7 @@
 "sc": 6,
 "p": 1,
 "buf": "bb5aa7d8ac768a6add99a509432f25a690c66d625213b73a52d91517d3837933",
-"state": "90c2596c65667fb0cf6fc67bc62ebf126cd938642ba972fe39f750d8ed7fc6e0",
+"state": "9e8f6f8071631802ec2bdf070c90dc7e796d84cb3577f92ede5f30c77689a2df",
 "lines": [
 "FPS 0.1  FRAME - TEARS 5   (BACK+DOWN:",
 "    STATS)",
@@ -6563,7 +6563,7 @@
 "sc": 7,
 "p": 0,
 "buf": "4765591e7218bc48815de724c2b05ac9c365f419614d2132d8b5b061261a3c52",
-"state": "78467ea3ee82c7fa4bfa0311234653890a718125c6f40c581bdd704acee439a4",
+"state": "51f86b70e1c708274f76565ea53b7a43e5fe1df99bad696434648a77cd0ef4f3",
 "lines": [
 "FPS 1234.5  FRAME 7258.1 TEARS",
 "    3783285555   (BACK+DOWN: STATS)",
@@ -6621,7 +6621,7 @@
 "sc": 7,
 "p": 1,
 "buf": "163bc700915f987b7f498935ab9cdd78829d6f093497ccf050e056830c8cbcb7",
-"state": "647926ccbad639bdf7425a24a8f538db7689e3c93e32015b2f131ba3db3e1595",
+"state": "e24e4f20761e01d3f80d89c9da56fa0e8921d23fc1f719b2aa310194ca40c155",
 "lines": [
 "FPS 1234.5  FRAME 7258.1 TEARS",
 "    3783285555   (BACK+DOWN: STATS)",
@@ -6678,7 +6678,7 @@
 "sc": 8,
 "p": 0,
 "buf": "45979a74f5256db24840abc586ce350546a90bde8c1f6b2534a38695284f40ae",
-"state": "c2891bf243f70c82de0ca3763d40e7bfbae6321813f6404af562a2d2c20e776d",
+"state": "ba68ec20d148fc8702f4859d66327503afb5b8b92b08736d71400c7075d34127",
 "lines": [
 "FPS 29.9  FRAME 1582410.0 TEARS 23892  ",
 "    (BACK+DOWN: STATS)",
@@ -6742,7 +6742,7 @@
 "sc": 8,
 "p": 1,
 "buf": "c7acf6ddf7f50db3446f762d539b691053d3ce6cc4c5b01beadfe8f5593a3ad8",
-"state": "c2891bf243f70c82de0ca3763d40e7bfbae6321813f6404af562a2d2c20e776d",
+"state": "ba68ec20d148fc8702f4859d66327503afb5b8b92b08736d71400c7075d34127",
 "lines": [
 "FPS 29.9  FRAME 1582410.0 TEARS 23892  ",
 "    (BACK+DOWN: STATS)",
@@ -6805,7 +6805,7 @@
 "sc": 9,
 "p": 0,
 "buf": "4081ed266d34907083fe272bc7500ae5a0866f7aead8a43ce01d8860d99a002b",
-"state": "1d472d2b844ecde9426b194b343a656acef7810c820fa653d9dbb6b17d666893",
+"state": "9a2ce58f0ce32208323dfe6094ec462da2343f136750b118391eaff807b60b38",
 "lines": [
 "FPS 0.0  FRAME 0.1 TEARS 24   (BACK+DOWN: STATS)",
 "854x640  SSAA 2X V  FREE 132.4/0MB  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -6842,7 +6842,7 @@
 "sc": 9,
 "p": 1,
 "buf": "2a8831cab93f2cf9d8237599de2064713a89e770a13acbf96800fd1ca385a624",
-"state": "27baba0f97d7b685c52d2b4a9ac2f02382c1a2e3f2431ff726784ed9501ecdac",
+"state": "4ad75c0f2e56fe1b647d7bccbeec132ca903f345b3d9bbfd231e80b02e86487c",
 "lines": [
 "FPS 0.0  FRAME 0.1 TEARS 24   (BACK+DOWN: STATS)",
 "854x640  SSAA 2X V  FREE 132.4/0MB  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -6879,7 +6879,7 @@
 "sc": 10,
 "p": 0,
 "buf": "42b2e8626aa1501b2a34cb56b179f78e8efa80cd4562eaaf0cc2d7a447e01ab7",
-"state": "69d54d97219f4637dd281807565f85662000da054dade87c9360a13d366a4443",
+"state": "47c26a6335e9b3b4cae155ee78af4e47333f8fa846451c242f601a420a332c5f",
 "lines": [
 "FPS 0.1  FRAME 18.1 TEARS 3380   (BACK+DOWN: STATS)",
 "1280x720  SSAA 4X G  FREE 10.0/256MB  DYN 360/720 C 19589211  R:CTR=HIER ON  L:OUTLINE OFF  IPK 14670  ovTAG",
@@ -6907,7 +6907,7 @@
 "sc": 10,
 "p": 1,
 "buf": "2ee8e8a4181c4345044382138be52adf4ab27f68c5104f934763a56c3e15d221",
-"state": "69d54d97219f4637dd281807565f85662000da054dade87c9360a13d366a4443",
+"state": "47c26a6335e9b3b4cae155ee78af4e47333f8fa846451c242f601a420a332c5f",
 "lines": [
 "FPS 0.1  FRAME 18.1 TEARS 3380   (BACK+DOWN: STATS)",
 "1280x720  SSAA 4X G  FREE 10.0/256MB  DYN 360/720 C 19589211  R:CTR=HIER ON  L:OUTLINE OFF  IPK 14670  ovTAG",
@@ -6935,7 +6935,7 @@
 "sc": 11,
 "p": 0,
 "buf": "87c6f9ef096eba8bc7debdbc74791dc8f6bed8eed89d73cd42e86ddff0418b42",
-"state": "81716765b657004fd30b820c25e0df4d10d3b6b353b6647f56a1e6cc9fb75636",
+"state": "c041c6a89693af5fcecb6df704e68d4e4d63d45568e42f098f352d977d09626f",
 "lines": [
 "FPS 29.9  FRAME - TEARS 52441   (BACK+DOWN: STATS)",
 "1280x640  GEAA  FREE 84.7/256MB  R:CTR=HIER OFF  L:OUTLINE ON  IPK 5886841 ",
@@ -6965,7 +6965,7 @@
 "sc": 11,
 "p": 1,
 "buf": "f17dd2a04dbc506a63fa633c6cce30c9699f2dc4c0325968fe8aee0198c48960",
-"state": "5bb269418c723c446dac5df45aea120bb969dc33c876e53442e42dc9181c56a6",
+"state": "d1165dbee19462d1e9134a2ee54a0ce939ddf0112048789ba5d4d93d944bc04c",
 "lines": [
 "FPS 29.9  FRAME - TEARS 52441   (BACK+DOWN: STATS)",
 "1280x640  GEAA  FREE 84.7/256MB  R:CTR=HIER OFF  L:OUTLINE ON  IPK 5886841 ",
@@ -6994,7 +6994,7 @@
 "sc": 12,
 "p": 0,
 "buf": "7a7d1ed4bbda523810595bcf5b12813ecb04ab13ae1c6698605f8ec6c5fdcce9",
-"state": "779f34adbee3bee6886b9bc6a2a30338b87e54c57ad77d4c4a1bdf0872d8d4fb",
+"state": "a6c7ef716491b18eb65913354f4f68123492c54c9112d63ae275569bef40b3a7",
 "lines": [
 "FPS 29.9  FRAME 15354.9 TEARS 19944   (BACK+DOWN: STATS)",
 "1280x640  SSAA 2X V  FREE 145.8/64MB  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -7029,7 +7029,7 @@
 "sc": 12,
 "p": 1,
 "buf": "ea2fc989a841dcd084b7511e186994a3e4b8455feb2f5579e60486e8db9bf682",
-"state": "779f34adbee3bee6886b9bc6a2a30338b87e54c57ad77d4c4a1bdf0872d8d4fb",
+"state": "a6c7ef716491b18eb65913354f4f68123492c54c9112d63ae275569bef40b3a7",
 "lines": [
 "FPS 29.9  FRAME 15354.9 TEARS 19944   (BACK+DOWN: STATS)",
 "1280x640  SSAA 2X V  FREE 145.8/64MB  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -7064,7 +7064,7 @@
 "sc": 13,
 "p": 0,
 "buf": "912609b5a5d7814512eb66c1471882f35cb43abe8a2609e7154c8ead8a6d5161",
-"state": "15e78ce8f7f7095b6df3a78b49ead4c021d7a14a7ea3a1687f80708e7626b23d",
+"state": "de0d93684a0d43b52049fdb571a311e8e06dcb4a08c83666d1f091129e7ea36f",
 "lines": [
 "FPS 60.0  FRAME 75.1 TEARS 18   (BACK+DOWN: STATS)",
 "1138x720  SSAA 2X H  FREE 28.8/64MB  R:CTR=HIER OFF  L:OUTLINE ON  IPK 55731 ",
@@ -7103,7 +7103,7 @@
 "sc": 13,
 "p": 1,
 "buf": "7fa9a040f3e96158fab6719f95680300870e5c9d421ea3e68f8911b4d84e12cb",
-"state": "f495e064d4b5e4f0d74326872a1eba33dcd1abe078c9940bb5b5c81851b83552",
+"state": "4630576b8efc40ecc24822b2b39f3eaa04f93f5814d14458b043c15e454b26ef",
 "lines": [
 "FPS 60.0  FRAME 75.1 TEARS 18   (BACK+DOWN: STATS)",
 "1138x720  SSAA 2X H  FREE 28.8/64MB  R:CTR=HIER OFF  L:OUTLINE ON  IPK 55731 ",
@@ -7142,7 +7142,7 @@
 "sc": 14,
 "p": 0,
 "buf": "8c2636d4107f6f2cdee1b89e65cea0aeac60abe7918ff8df161edbb4cb39394f",
-"state": "d384728a76223a400f9e2468d5ffb63b14a547e3c5a694a38b0e0cabacd23ddd",
+"state": "b933d7c3895b52b22435c90e8ee2479543ff339a3e48535781c1413d50ff3e87",
 "lines": [
 "FPS 1234.5  FRAME - TEARS 45228   (BACK+DOWN: STATS)",
 "1920x480  SSAA 4X G  FREE 80.9/256MB  DYN 504/720 C 2603241682  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -7169,7 +7169,7 @@
 "sc": 14,
 "p": 1,
 "buf": "b1ca5af5e586cb7ffd2d8a6433aed49615ec03fe396417e71f9f48cccb512203",
-"state": "d384728a76223a400f9e2468d5ffb63b14a547e3c5a694a38b0e0cabacd23ddd",
+"state": "b933d7c3895b52b22435c90e8ee2479543ff339a3e48535781c1413d50ff3e87",
 "lines": [
 "FPS 1234.5  FRAME - TEARS 45228   (BACK+DOWN: STATS)",
 "1920x480  SSAA 4X G  FREE 80.9/256MB  DYN 504/720 C 2603241682  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -7196,7 +7196,7 @@
 "sc": 15,
 "p": 0,
 "buf": "cd75a5eb0a8d7122c60d2c04369fe07e9df15c165a83bb25b75d6e1abdcb17a1",
-"state": "5cc9d0657a43a880a2cb7a1cfa76f90c58db4537feb30011390a58029ac4c90f",
+"state": "f78d3937bb2d2a2cb3e24803cf4f6d264e5cb26a00749e7731622bba2352c4f2",
 "lines": [
 "FPS 9.9  FRAME 66.6 TEARS 5   (BACK+DOWN: STATS)",
 "854x1080  SSAA 2X V  FREE 26.4/256MB  DYN 504/1080 C 11  R:CTR=HIER ON ",
@@ -7235,7 +7235,7 @@
 "sc": 15,
 "p": 1,
 "buf": "a28a43ae5227cfff64ba9f4412d6469ed16f6108ba6d99c77e6662c545d14959",
-"state": "afcff65dea468f8f21b7e21986ea2a852d419ca957e999fb5bc6001ad603eddb",
+"state": "b8b0eda2ada9fa82eabd6f9c002103c9d96cc404a298db4dd490c6e2edc8f33b",
 "lines": [
 "FPS 9.9  FRAME 66.6 TEARS 5   (BACK+DOWN: STATS)",
 "854x1080  SSAA 2X V  FREE 26.4/256MB  DYN 504/1080 C 11  R:CTR=HIER ON ",
@@ -7274,7 +7274,7 @@
 "sc": 16,
 "p": 0,
 "buf": "1d7f6d55d2b0dfefefc625af3706ba484ce2dbe8c5c1a293133db744b40f664f",
-"state": "67ba1fa70afebb53f94326f0238fb96b08fc3e7271e4b35a744874f559f1f540",
+"state": "23aeeea27820c4279e3a24aff5d698a6dd0fd491ae0053fb2413e320f6832f9c",
 "lines": [
 "FPS 60.0  FRAME 2836190.7 TEARS 90   (BACK+DOWN: STATS)",
 "1138x1080  SSAA 2X V  FREE 42.5/64MB  R:CTR=HIER OFF  L:OUTLINE OFF  IPK 28944  ovTAG",
@@ -7301,7 +7301,7 @@
 "sc": 16,
 "p": 1,
 "buf": "d337cd27abe53f650ebf937d230d322909c8edc2b03727a56ea585fd59f84901",
-"state": "67ba1fa70afebb53f94326f0238fb96b08fc3e7271e4b35a744874f559f1f540",
+"state": "23aeeea27820c4279e3a24aff5d698a6dd0fd491ae0053fb2413e320f6832f9c",
 "lines": [
 "FPS 60.0  FRAME 2836190.7 TEARS 90   (BACK+DOWN: STATS)",
 "1138x1080  SSAA 2X V  FREE 42.5/64MB  R:CTR=HIER OFF  L:OUTLINE OFF  IPK 28944  ovTAG",
@@ -7328,7 +7328,7 @@
 "sc": 17,
 "p": 0,
 "buf": "36083b431f615972af0b5c50a703315f8d3217ace3c466cd70128eb030d64454",
-"state": "a70d5cd1fbb5218c03bb00b5682acde46e9311de75770f23078383c4ce5075fd",
+"state": "7ff117e73779bbe2ade21c0d873b89a057653503c0e6b0b706a587d94dce4c6a",
 "lines": [
 "FPS 0.1  FRAME 0.0 TEARS 69111  ",
 "    (BACK+DOWN: STATS)",
@@ -7390,7 +7390,7 @@
 "sc": 17,
 "p": 1,
 "buf": "3c045b04e3fd7ec13d2f51c8ab7dc86b4798d202de8832e81c36befc3f4f9e59",
-"state": "3f48922541a710a015298ae225fbae418dc24398f1ccd4703cbdc49996ff87ce",
+"state": "e04746d889e006689dc2418efb5c3c07efc47d89833a755b022a79386a7256f9",
 "lines": [
 "FPS 0.1  FRAME 0.0 TEARS 69111  ",
 "    (BACK+DOWN: STATS)",
@@ -7451,7 +7451,7 @@
 "sc": 18,
 "p": 0,
 "buf": "499e4dc99937b580efdd4cdb3bbf8dafc76529bd1d265fbee4d0120488e5d20c",
-"state": "3c97d997e0a2e85f261bf377537ee5e66db2c70dad419f7fe71a190906504b09",
+"state": "8706aff45b1756b8ed724b8b944541b5e2594b76075a1efb9d3db89eaabfb140",
 "lines": [
 "FPS 0.1  FRAME 97.0   (BACK+DOWN: STATS)",
 "1138x720  NO AA  FREE 114.1/0MB  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -7488,7 +7488,7 @@
 "sc": 18,
 "p": 1,
 "buf": "b32ae6235505ba4e049bf3dbaec6a06687a5c30538c1a3a0e707cf4a2ced61ab",
-"state": "3c97d997e0a2e85f261bf377537ee5e66db2c70dad419f7fe71a190906504b09",
+"state": "8706aff45b1756b8ed724b8b944541b5e2594b76075a1efb9d3db89eaabfb140",
 "lines": [
 "FPS 0.1  FRAME 97.0   (BACK+DOWN: STATS)",
 "1138x720  NO AA  FREE 114.1/0MB  R:CTR=HIER OFF  L:OUTLINE ON  ovTAG",
@@ -7525,7 +7525,7 @@
 "sc": 19,
 "p": 0,
 "buf": "8d5573b3cb6c8952a63732046a7ce52e3695a4ff9d8da2782f41d775d8fe1d2e",
-"state": "7ceb31ac14f974acc719c4a0e341bfa35a43a8316b7483705519b79cdace9439",
+"state": "e71e87bf492776433bcad94db7b4f4c12845e85e8dd8b110cf395196208b7646",
 "lines": [
 "FPS 29.9  FRAME 1833.3 TEARS 3058124491 ",
 "    (BACK+DOWN: STATS)",
@@ -7583,7 +7583,7 @@
 "sc": 19,
 "p": 1,
 "buf": "f9293bf2937c98d78eafa8e31570b526bcb7145d59f3b3e20a5844fe450141b7",
-"state": "1a54c1d98b2af58429b41006e1397d3a916e7db62dd6d21edb5b37971c29177c",
+"state": "bb84fd58e71db9aee722d344d5c5a392c094e94148ae2674a289603a3b275210",
 "lines": [
 "FPS 29.9  FRAME 1833.3 TEARS 3058124491 ",
 "    (BACK+DOWN: STATS)",
@@ -7640,7 +7640,7 @@
 "sc": 20,
 "p": 0,
 "buf": "de268f02645eb80421701e28b60793f158a537aa4a8d5e3cd39a4ea33b6134dd",
-"state": "e8794a585cc927747d269ed23e89652abf2c7109756b0ba3f1a08cac4516fb63",
+"state": "ffaa1f2cebd5f6f7e95d9e4b288deca5159dc0abc3bea8fe806609ca632ec556",
 "lines": [
 "FPS 29.9  FRAME 0.8 TEARS 96098   (BACK+DOWN: STATS)",
 "1138x1080  MSAA 2X  FREE 77.7/256MB  R:CTR=HIER ON  L:OUTLINE OFF  IPK 2688997038  ovTAG",
@@ -7668,7 +7668,7 @@
 "sc": 20,
 "p": 1,
 "buf": "00b23cd4ab0929e2027e205e8481c25856c7fc433c3b132d72411fa738d281af",
-"state": "e8794a585cc927747d269ed23e89652abf2c7109756b0ba3f1a08cac4516fb63",
+"state": "ffaa1f2cebd5f6f7e95d9e4b288deca5159dc0abc3bea8fe806609ca632ec556",
 "lines": [
 "FPS 29.9  FRAME 0.8 TEARS 96098   (BACK+DOWN: STATS)",
 "1138x1080  MSAA 2X  FREE 77.7/256MB  R:CTR=HIER ON  L:OUTLINE OFF  IPK 2688997038  ovTAG",
@@ -7696,7 +7696,7 @@
 "sc": 21,
 "p": 0,
 "buf": "4eaf9d95027dfcd0a398573c662890ad4dfc2c7f2a6d67fb0a4f6bbc39402acb",
-"state": "fdf84146cf87d544a9dc58410f5b1b3ac6389eb0a205be5c3302afdea8771766",
+"state": "b2a5d83ad8a3f247300e2986661768716c90bd7ee180384bf723aa55eb8ca270",
 "lines": [
 "FPS 29.9  FRAME 1085020.1   (BACK+DOWN:",
 "    STATS)",
@@ -7754,7 +7754,7 @@
 "sc": 21,
 "p": 1,
 "buf": "7ab73dae198e67fb2435049b747f1ffbaf09476859633c4d18e60c3bbbc32d55",
-"state": "78f1dd042af9b5dc2519579b7d97a5c7bae4d704310c3a61388b60de15216221",
+"state": "b0cf5e36a3f62447713c990fd60d19e8f2822e06d91381e85b3c2c67525e6f11",
 "lines": [
 "FPS 29.9  FRAME 1085020.1   (BACK+DOWN:",
 "    STATS)",
@@ -7811,7 +7811,7 @@
 "sc": 22,
 "p": 0,
 "buf": "322053fffd043833db2e9a404832067e9f11d0fa565157b9a576e525ac753c90",
-"state": "8391801a04cb7a5863912253697ed1f4f2b734788cfe6d90acc3cf03f669a202",
+"state": "8c05b0804afee69e237e71eaae1b11cc64d057f335cfee8fbee50c50c2dcd7b1",
 "lines": [
 "FPS 29.9  FRAME 3528659.4   (BACK+DOWN: STATS)",
 "1280x720  SSAA 4X G  FREE 129.5/0MB  DYN 360/1080 C 10825807  R:CTR=HIER OFF ",
@@ -7849,7 +7849,7 @@
 "sc": 22,
 "p": 1,
 "buf": "50ab2689383b71c1b696a4571c063695c2fb5a26a684d390adef3b9c111321fd",
-"state": "8391801a04cb7a5863912253697ed1f4f2b734788cfe6d90acc3cf03f669a202",
+"state": "8c05b0804afee69e237e71eaae1b11cc64d057f335cfee8fbee50c50c2dcd7b1",
 "lines": [
 "FPS 29.9  FRAME 3528659.4   (BACK+DOWN: STATS)",
 "1280x720  SSAA 4X G  FREE 129.5/0MB  DYN 360/1080 C 10825807  R:CTR=HIER OFF ",
@@ -7887,7 +7887,7 @@
 "sc": 23,
 "p": 0,
 "buf": "dc2e8c569d5ab63b2af85e4314ea6be7410a5c00d9e53e65fb0c6bef45f475b7",
-"state": "c6248d35636b50ebafc659106bf4c861b3b754bbdbf5b5cb63bd0e189c570ad9",
+"state": "618585a127276e9f259b9778a8315c2cd6aeab48294184ad3f0170783c6756ad",
 "lines": [
 "FPS 60.0  FRAME 25.1   (BACK+DOWN: STATS)",
 "640x480  MSAA 4X G  FREE 83.4/256MB  R:CTR=HIER ON  L:OUTLINE OFF  IPK 12851774  ovTAG",
@@ -7915,7 +7915,7 @@
 "sc": 23,
 "p": 1,
 "buf": "3ac2a61e165ae694f7ea80bb889d7eecc7df2d8bf92fb924e83e28ba562dd82e",
-"state": "ee60515f5ff44835778493b5b7879fc84c56acbdf274db2a0b1bc6708f0f93cb",
+"state": "38865596c6176de3ed4be1dce5515c081dc005ec0429deef5fcf11198baa87cd",
 "lines": [
 "FPS 60.0  FRAME 25.1   (BACK+DOWN: STATS)",
 "640x480  MSAA 4X G  FREE 83.4/256MB  R:CTR=HIER ON  L:OUTLINE OFF  IPK 12851774  ovTAG",
@@ -7943,7 +7943,7 @@
 "sc": 24,
 "p": 0,
 "buf": "728b2a93514b29376a2b5c27409a68f0e76b898c206d1c752c8a089f1a324c18",
-"state": "43054bc1e72147850d84ac72df3dd56139b011d1107bc0dc50680f4777a5fbac",
+"state": "b9b2007f823b23d8841305e1053cca0a088d17fa5514314f902f7d4362be9df9",
 "lines": [
 "FPS 0.1  FRAME 0.1 TEARS 5958860   (BACK+DOWN: STATS)",
 "1920x480  SSAA 2X V  FREE 75.5/64MB  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -7975,7 +7975,7 @@
 "sc": 24,
 "p": 1,
 "buf": "9df2356e1abdfacfec898134eed89f5ae9b79a5da1a4cadd072d0bc64d7d7f05",
-"state": "43054bc1e72147850d84ac72df3dd56139b011d1107bc0dc50680f4777a5fbac",
+"state": "b9b2007f823b23d8841305e1053cca0a088d17fa5514314f902f7d4362be9df9",
 "lines": [
 "FPS 0.1  FRAME 0.1 TEARS 5958860   (BACK+DOWN: STATS)",
 "1920x480  SSAA 2X V  FREE 75.5/64MB  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -8007,7 +8007,7 @@
 "sc": 25,
 "p": 0,
 "buf": "4b284a059cdc64e09457001b242d6b0e6fbcfba31e0edf88568ab8ba3d609a2a",
-"state": "2700bb5bcf17e1b540f0041f389f05878d08c5118ee51324d7e872a78b27d89b",
+"state": "da097a721da0890a31d7bf3a90882444d984941f536f0a192e164f3dbc4bf859",
 "lines": [
 "FPS 1234.5  FRAME 17782.1 TEARS 95183   (BACK+DOWN: STATS)",
 "854x640  MSAA 4X Q  FREE 92.3/64MB  DYN 720/720 C 19378  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -8035,7 +8035,7 @@
 "sc": 25,
 "p": 1,
 "buf": "aaf33b41b1b078b70a880227d16c4a5d26529768816625992bd6f82a2e3aaf69",
-"state": "74de04b8bd40388daa4cb90522911c0d5c0f2d21b5f5ab71c258345fe92f0b23",
+"state": "cc9cc648b097c8cc33f0955711d3eebf134a07d14351217e45d5d50df4a99d7c",
 "lines": [
 "FPS 1234.5  FRAME 17782.1 TEARS 95183   (BACK+DOWN: STATS)",
 "854x640  MSAA 4X Q  FREE 92.3/64MB  DYN 720/720 C 19378  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -8063,7 +8063,7 @@
 "sc": 26,
 "p": 0,
 "buf": "cbb30c9a7e1e6abcdff753b55ee63a37ee35531f754db43bc4010f8808dd0ee9",
-"state": "9aaf28cff868660c5b9bf736b3069c7dd841ad6d413acba951c4b1d4bd456df0",
+"state": "3b881eccfec09bb4df40f1fd720dcabe522080408e3507255266c2d0bb33ce15",
 "lines": [
 "FPS 29.9  FRAME 12010.8 TEARS 3297937   (BACK+DOWN: STATS)",
 "640x640  SSAA 2X V  FREE 146.2/128MB  R:CTR=HIER ON  L:OUTLINE ON  IPK 66520 ",
@@ -8101,7 +8101,7 @@
 "sc": 26,
 "p": 1,
 "buf": "f2f71bbe44e60ae09f420b6dfb6b4d5f5da1ef43cc617492473c4a2913403e85",
-"state": "9aaf28cff868660c5b9bf736b3069c7dd841ad6d413acba951c4b1d4bd456df0",
+"state": "3b881eccfec09bb4df40f1fd720dcabe522080408e3507255266c2d0bb33ce15",
 "lines": [
 "FPS 29.9  FRAME 12010.8 TEARS 3297937   (BACK+DOWN: STATS)",
 "640x640  SSAA 2X V  FREE 146.2/128MB  R:CTR=HIER ON  L:OUTLINE ON  IPK 66520 ",
@@ -8139,7 +8139,7 @@
 "sc": 27,
 "p": 0,
 "buf": "4f744770b990e8163628fb6565533ad7bb69a293eb81eb3a062a052b121041b5",
-"state": "5c845e50d57e023661f736df73848ac28dd824f2b7ba4efa26f44ec272c81838",
+"state": "567b730161f60451da22e3a6fa50cf5564b5bfa1b81649135abc1621dc8ac05a",
 "lines": [
 "FPS 1234.5  FRAME -   (BACK+DOWN: STATS)",
 "1280x720  SSAA 4X Q  FREE 62.7/128MB  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -8169,7 +8169,7 @@
 "sc": 27,
 "p": 1,
 "buf": "7802a48519f08b56330671b128c82ecaa833082637f5aeb262beb6997fa00faa",
-"state": "a7f71c8bc30bfeeb03b50eee551195a25fa365459ec26c0c757361babbd83100",
+"state": "63434db0d79822e20c55cc1bb95ea11b87f05c539ae8a740480993297a0e40a2",
 "lines": [
 "FPS 1234.5  FRAME -   (BACK+DOWN: STATS)",
 "1280x720  SSAA 4X Q  FREE 62.7/128MB  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -8199,7 +8199,7 @@
 "sc": 28,
 "p": 0,
 "buf": "f426bbafe040c4a1c7c020274b88577c251a521f4ba729d26c2ca34cb6bcb7c5",
-"state": "0f236034e35dbfb0afc0d0729d10e4f7c93c8504686002b25a711a55c99d6c6e",
+"state": "334facfa0dae01ba50fde1ee40ae37e3fa16f7407baf506f96d0340b795610bb",
 "lines": [
 "FPS 60.0  FRAME 7443.2 TEARS 4939357  ",
 "    (BACK+DOWN: STATS)",
@@ -8260,7 +8260,7 @@
 "sc": 28,
 "p": 1,
 "buf": "a4b4be4816c2f0ee9e77e37ecc1853f6282d4c3b6fa7b11793be5bb0bf7744ff",
-"state": "0f236034e35dbfb0afc0d0729d10e4f7c93c8504686002b25a711a55c99d6c6e",
+"state": "334facfa0dae01ba50fde1ee40ae37e3fa16f7407baf506f96d0340b795610bb",
 "lines": [
 "FPS 60.0  FRAME 7443.2 TEARS 4939357  ",
 "    (BACK+DOWN: STATS)",
@@ -8320,7 +8320,7 @@
 "sc": 29,
 "p": 0,
 "buf": "b5b016771bbd291f9d4675d787201c7a023c31b332fae33fa1e8b757eeaa65a7",
-"state": "9f1be0973cf754cfe168fc30c3e73338e97a7390877b7f432ff8b2473fd42d98",
+"state": "9c89f020fce595eb6a40f4fe7351bca417b7d2fa7a7a18327b0f5b20bb82a536",
 "lines": [
 "FPS 0.0  FRAME 66.2 TEARS 17   (BACK+DOWN: STATS)",
 "1280x720  GEAA B1 PARTIAL  FREE 133.3/64MB  DYN 504/1080 C 3761725512 ",
@@ -8360,7 +8360,7 @@
 "sc": 29,
 "p": 1,
 "buf": "f6ceb07733107a12cfd5b8fd01ecd5fbc3e24d6423610db9be43f5426c4ed1e8",
-"state": "58f44996916628ad9a0b1c596d81db2ca15b6840dd7211b0341b91e01195be1a",
+"state": "bce5f62b2b57bd888ecb6312c61ccf7d182a85095a16bd28a34e339633b0ee3a",
 "lines": [
 "FPS 0.0  FRAME 66.2 TEARS 17   (BACK+DOWN: STATS)",
 "1280x720  GEAA B1 PARTIAL  FREE 133.3/64MB  DYN 504/1080 C 3761725512 ",
@@ -8400,7 +8400,7 @@
 "sc": 30,
 "p": 0,
 "buf": "fdb943c3daacbac73ad6c2558a374b4d22d0d3969d6b47f4e5c18e3f31477401",
-"state": "bdcc06329446bb4faadf3b7550a6a3a0f48deb8b5bf59ad1170b86125f0299ad",
+"state": "818940a18a1dfc360158854d1fc4a409b786792111dd9821583d849d3990d7a4",
 "lines": [
 "FPS 0.1  FRAME 2839871.7 TEARS 58988  ",
 "    (BACK+DOWN: STATS)",
@@ -8449,7 +8449,7 @@
 "sc": 30,
 "p": 1,
 "buf": "f762838fd597db437dc636904d812ad105e7b2bc8729c4a37c2cb150b16263e7",
-"state": "bdcc06329446bb4faadf3b7550a6a3a0f48deb8b5bf59ad1170b86125f0299ad",
+"state": "818940a18a1dfc360158854d1fc4a409b786792111dd9821583d849d3990d7a4",
 "lines": [
 "FPS 0.1  FRAME 2839871.7 TEARS 58988  ",
 "    (BACK+DOWN: STATS)",
@@ -8498,7 +8498,7 @@
 "sc": 31,
 "p": 0,
 "buf": "78f912122fece59f47112db1741f1dbc20ea1d04d8ce00310610d04871231a71",
-"state": "146fe82f20b5a416733c66eabad343db14cd4eadb5e1c6b39ff1d73ab103541d",
+"state": "c9ba693b643dc9a66ffff37167067ea4ae237984ca5dabaf00e72ab112243c64",
 "lines": [
 "FPS 1234.5  FRAME - TEARS 9834958   (BACK+DOWN: STATS)",
 "854x480  NO AA  FREE 91.9/0MB  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -8523,7 +8523,7 @@
 "sc": 31,
 "p": 1,
 "buf": "3e155f854f7bfdccf23d68d47577617920779259a67d8af558d21767482f02ca",
-"state": "1191632b03d52cd178ecd2c54d95dc09f2b55082ae1d1123b2e5cc39ce2b0c2f",
+"state": "a72416659d4693f691691529cdae60b532e4d8ef274f59a69eb18b51ddf4718b",
 "lines": [
 "FPS 1234.5  FRAME - TEARS 9834958   (BACK+DOWN: STATS)",
 "854x480  NO AA  FREE 91.9/0MB  R:CTR=HIER ON  L:OUTLINE OFF  ovTAG",
@@ -8548,7 +8548,7 @@
 "sc": 32,
 "p": 0,
 "buf": "72b8eed4b0363aaeab5027064fc6776f1b4a14ce5945b469f0981130c0851766",
-"state": "988a61429c711f9d4072ac5df8b27796e481a9b9dfcc6a6307922095f91dd5dc",
+"state": "e11a28553b93c9556b9bc9a73928e151c2584e371d56964f98e46678bac67331",
 "lines": [
 "FPS 0.1  FRAME 16705.0   (BACK+DOWN: STATS)",
 "1280x640  MSAA 4X G  FREE 96.6/128MB  DYN 504/1080 C 48160  R:CTR=HIER ON  L:OUTLINE ON  IPK 66961  ovTAG",
@@ -8579,7 +8579,7 @@
 "sc": 32,
 "p": 1,
 "buf": "0d128fd2ee578bb48d9b5ef1d17f5251cce9cfcf7e25c360f1a6a5aed9a15fd2",
-"state": "988a61429c711f9d4072ac5df8b27796e481a9b9dfcc6a6307922095f91dd5dc",
+"state": "e11a28553b93c9556b9bc9a73928e151c2584e371d56964f98e46678bac67331",
 "lines": [
 "FPS 0.1  FRAME 16705.0   (BACK+DOWN: STATS)",
 "1280x640  MSAA 4X G  FREE 96.6/128MB  DYN 504/1080 C 48160  R:CTR=HIER ON  L:OUTLINE ON  IPK 66961  ovTAG",
@@ -8610,7 +8610,7 @@
 "sc": 33,
 "p": 0,
 "buf": "84a3fea3bb7126b7ef2af50d7471ffba48a8167ab3e46edc8bd0189fb917024b",
-"state": "42e55765e9f43eb02ba1d17a2ea58f993184f41b0c19fb11238af32a0dffdf94",
+"state": "d6a0818da733fbbdd69281a437784cf4cba95bf8a85d7519102a01692e70907d",
 "lines": [
 "FPS 9.9  FRAME 0.0 TEARS 41   (BACK+DOWN: STATS)",
 "1280x480  MSAA 4X G  FREE 126.2/64MB  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -8637,7 +8637,7 @@
 "sc": 33,
 "p": 1,
 "buf": "a543deb0eaad890ea42c966dbbb24106d66489ef3e280958e0251f19d2c50444",
-"state": "3b615aefc176d9ec70146dacafb735bedbe67dd054b745694ce4d7ea7553ee85",
+"state": "7dd1360fe30540956dafaf23ca997fc132f5a995c1aca8ffc1e8a831b04bab32",
 "lines": [
 "FPS 9.9  FRAME 0.0 TEARS 41   (BACK+DOWN: STATS)",
 "1280x480  MSAA 4X G  FREE 126.2/64MB  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -8664,7 +8664,7 @@
 "sc": 34,
 "p": 0,
 "buf": "7753855e7b66b7ef687649c06075e3c51f27c9be63aba309af8919b5b78fb6fd",
-"state": "ec36b49cfa18b99575caac391a5230ea74ba27721e28cd58214db8339d53434d",
+"state": "f5e2951ccb8533749bf731ed2f76ce71cf0c3ec40007159703c8f47f1387cdab",
 "lines": [
 "FPS 29.9  FRAME 84.2 TEARS 5679   (BACK+DOWN: STATS)",
 "854x720  SSAA 4X  FREE 38.1/128MB  DYN 504/720 C 13334329  R:CTR=HIER ON  L:OUTLINE ON  IPK 20790  ovTAG",
@@ -8692,7 +8692,7 @@
 "sc": 34,
 "p": 1,
 "buf": "d9f4df21c3b2b62ac2beb8c942d8c542f5217ff53182e413029fcb12d12c9c19",
-"state": "ec36b49cfa18b99575caac391a5230ea74ba27721e28cd58214db8339d53434d",
+"state": "f5e2951ccb8533749bf731ed2f76ce71cf0c3ec40007159703c8f47f1387cdab",
 "lines": [
 "FPS 29.9  FRAME 84.2 TEARS 5679   (BACK+DOWN: STATS)",
 "854x720  SSAA 4X  FREE 38.1/128MB  DYN 504/720 C 13334329  R:CTR=HIER ON  L:OUTLINE ON  IPK 20790  ovTAG",
@@ -8720,7 +8720,7 @@
 "sc": 35,
 "p": 0,
 "buf": "1aa5bb8aae0b761cb06bc652b174a47c6abb802a910ee03eb28e3b6017775fc9",
-"state": "46d2bc7a7bb28861ef67b09241a34cd6ca5d3e28544ee5ab4c7c8c1b89f75dcd",
+"state": "89f82e644da1f8b64bfbab16e2a79c6a2b63dca50c987220863b9c3cf4efebb9",
 "lines": [
 "FPS 60.0  FRAME 245.1 TEARS 1   (BACK+DOWN: STATS)",
 "854x1080  NO AA  FREE 130.5/0MB  DYN 360/720 C 92068  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -8749,7 +8749,7 @@
 "sc": 35,
 "p": 1,
 "buf": "964fbd783a60b490f8f9852755d4428cb6a5d2c68eb943a4ce13737283257cd6",
-"state": "8f5e4ceba0807491aa5749969a571e90ee9a198e1b1c3c90b1bb34dce8237195",
+"state": "5b10aa988829ead0b3f307d1c0b720aa3d95969dbaf9ff4316c283471efd446f",
 "lines": [
 "FPS 60.0  FRAME 245.1 TEARS 1   (BACK+DOWN: STATS)",
 "854x1080  NO AA  FREE 130.5/0MB  DYN 360/720 C 92068  R:CTR=HIER ON  L:OUTLINE ON  ovTAG",
@@ -8778,7 +8778,7 @@
 "sc": 36,
 "p": 0,
 "buf": "9163ecdcc0a274788d9ff0e7f7c628eca30d6d984d5dae14fd2f695fc6284cb8",
-"state": "6ed972f7616226b9fed3d640d2d16a9159d8f5cfea4bda8505f852f6d1a7f223",
+"state": "2c53df488f0591d8cf7c32b55e81882f9831dbb7d4d6d6c2d0736b075022fbba",
 "lines": [
 "FPS 1234.5  FRAME 2814.4 TEARS 3833154  ",
 "    (BACK+DOWN: STATS)",
@@ -8838,7 +8838,7 @@
 "sc": 36,
 "p": 1,
 "buf": "dafe108ac96e12b53397d25cfde26909008f0044b5ce153c9ceacefce4f9e28c",
-"state": "6ed972f7616226b9fed3d640d2d16a9159d8f5cfea4bda8505f852f6d1a7f223",
+"state": "2c53df488f0591d8cf7c32b55e81882f9831dbb7d4d6d6c2d0736b075022fbba",
 "lines": [
 "FPS 1234.5  FRAME 2814.4 TEARS 3833154  ",
 "    (BACK+DOWN: STATS)",
@@ -8897,7 +8897,7 @@
 "sc": 37,
 "p": 0,
 "buf": "411fde16f825da28974f0a012be4d60b966f13bb99c0ab1fa7e5ee9dba33f193",
-"state": "1b12cdd87c7181a56f6a8fbd4cde0c17045b88df7a95df7e2a7f80e0fe28e2ca",
+"state": "286e72a68588cf0f3b27bdc2a4da61d8b64346cd8a1842f10b31a7c0ca547372",
 "lines": [
 "FPS 0.0  FRAME 5258.5 TEARS 14995   (BACK+DOWN: STATS)",
 "640x720  SSAA 4X Q  FREE 53.0/0MB  R:CTR=HIER OFF  L:OUTLINE OFF  IPK 8492022 ",
@@ -8937,7 +8937,7 @@
 "sc": 37,
 "p": 1,
 "buf": "1ac6effb5bf6ce77c0a7520f7648697cc3a5bbc7ce16aa95aa16c2946d757eae",
-"state": "4c3dc968fa806865954252f07f9b991a899b39d4a065476c4bd23231b2438223",
+"state": "a97e5587a46c2e7878b6e06d612066176a128731927b829e4299a1b19f070e05",
 "lines": [
 "FPS 0.0  FRAME 5258.5 TEARS 14995   (BACK+DOWN: STATS)",
 "640x720  SSAA 4X Q  FREE 53.0/0MB  R:CTR=HIER OFF  L:OUTLINE OFF  IPK 8492022 ",
@@ -8977,7 +8977,7 @@
 "sc": 38,
 "p": 0,
 "buf": "f1cb27c9acdc697916015b703d9f6f2b198e71c29f51f88652f8224fcb84e04f",
-"state": "32deed09588ceaeeecb64ef5787d338323c9643c088e46a17cdc19453af37a6b",
+"state": "17433e23c08d2fe1b8960d1ca3916ecd5b4f0595d5ef9ee8ddd8f4640aa02571",
 "lines": [
 "FPS 1234.5  FRAME 17.0 TEARS 26   (BACK+DOWN: STATS)",
 "1920x640  NO AA  FREE 116.1/128MB  DYN 504/720 C 18367  R:CTR=HIER OFF  L:OUTLINE ON  IPK 13278  ovTAG",
@@ -9005,7 +9005,7 @@
 "sc": 38,
 "p": 1,
 "buf": "e6444e32ce6fe4e65c8668a06b8d96b7e7962cf283df3ea8fad4cfbb12bcc047",
-"state": "32deed09588ceaeeecb64ef5787d338323c9643c088e46a17cdc19453af37a6b",
+"state": "17433e23c08d2fe1b8960d1ca3916ecd5b4f0595d5ef9ee8ddd8f4640aa02571",
 "lines": [
 "FPS 1234.5  FRAME 17.0 TEARS 26   (BACK+DOWN: STATS)",
 "1920x640  NO AA  FREE 116.1/128MB  DYN 504/720 C 18367  R:CTR=HIER OFF  L:OUTLINE ON  IPK 13278  ovTAG",
@@ -9033,7 +9033,7 @@
 "sc": 39,
 "p": 0,
 "buf": "ac0b0f6c9093f7e799d97a5c8bf32d8815ecd0afc7865c2965f321a5bfe7db20",
-"state": "da813d285415e2876b1ea3907dc5696494cd12f2bbe2a84b2f4dc2861fb99c8b",
+"state": "c089ecca539fdbe05e26ac296fefbb0622dd3158de86c71ad6dcb9e3bfcdceae",
 "lines": [
 "FPS 1234.5  FRAME 36.8   (BACK+DOWN: STATS)",
 "1138x720  SSAA 4X  FREE 31.9/128MB  R:CTR=HIER ON  L:OUTLINE ON  IPK 1175894231  ovTAG",
@@ -9061,7 +9061,7 @@
 "sc": 39,
 "p": 1,
 "buf": "20a458d650a2925d26e2efe446e23020be1de865e9c3e94938e41942b3fd5eb1",
-"state": "af1b1685f2333ffcafc1b1b8840ee4be381942f00a24617fb5d857bdee00b4be",
+"state": "4010e776b597d2054636854effa21568e4abbe1fc4a990a18da6b6a22b416073",
 "lines": [
 "FPS 1234.5  FRAME 36.8   (BACK+DOWN: STATS)",
 "1138x720  SSAA 4X  FREE 31.9/128MB  R:CTR=HIER ON  L:OUTLINE ON  IPK 1175894231  ovTAG",
