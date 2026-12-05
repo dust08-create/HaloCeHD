@@ -9889,6 +9889,10 @@ if 'OCC_seam_post' in S:
         w(SMS('seam_src'), src305); w(SMS('occ_valid'), 1)
     for h_ in shk + SKHOOKS: mu.hook_del(h_)
     XSTUB[KALLOC], XSTUB[KFREE] = xk_seam
+    # #356: the loop above also unhooked MmIsAddressValid (kx_export(174): se_readable, which sem_record calls before it records), registered in
+    # SKHOOKS like every Fatx stub. The sections after SEAM (030's rec198 drives sem_record on the live sem_frame) need that kernel call: without
+    # its hook the CALL landed in zeroed stub memory and ran off the mapped page (UC_ERR_FETCH_UNMAPPED at 0x8002ffe8). XSTUB[MMVA] is still set.
+    mu.hook_add(UC_HOOK_CODE, xstub, begin=MMVA, end=MMVA)
     setup_surfaces = _se_setup0; mod_pass = _se_mod0; se_off()
     SURF_MODE[0] = 'plain'; call(0x1812C0, *setup_surfaces('plain'))
 else:
