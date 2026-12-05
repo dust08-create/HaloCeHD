@@ -3,7 +3,7 @@
 Interpolate rendering between simulation ticks (`ip_begin` / `ip_end`). Avoid unnecessary object/node work while preserving state (`nmx_pre`, `obi_pre`); Maintain present pacing (`present_hook`); the frame-cost attribution moved to the profiling module (`pf_frame`, #327).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="18268 bytes">17.8 KB</span> (includes alignment).
+Release cave: <span title="18238 bytes">17.8 KB</span> (includes alignment).
 
 ## Routines
 

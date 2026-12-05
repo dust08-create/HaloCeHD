@@ -2283,6 +2283,8 @@ if 'OCC_seam_post' in S:
         scall(SMS('seam_post'), W_, H_, 1024, vis)
         TS['on'] = False
         pk_, jumps, err = walk(p0, r(DEV)); G.scan()
+        from pf_ids import qid as _qid341                          # #341: the frame close (pf_frame, run by gov_tick after the hook; this harness has no governor) clears the record path's cycles and counts: the next frame starts at 0
+        for q_ in ('GEAA_REC', 'GEAA_CTR'): w(SMS('pf_cyc') + 4 * _qid341(S, q_), 0); w(SMS('pf_cnt') + 4 * _qid341(S, q_), 0)
         sd = {n_: ST(n_) - st0[n_] for n_ in SMN}
         return dict(p0=p0, p1=r(DEV), err=err, set=set0, draws=list(TS['draws']), slots=list(TS['slots']), resv=list(TS['resv']), vsc=list(TS['vsc']), wb=list(SFS['wr']),
                     writes=list(TS['writes']), perr=r(SMS('push_err')) - pe0, cbefore=c_b, cafter={k: tuple(G.const[k]) if k in G.const else None for k in range(64)},
@@ -2534,6 +2536,8 @@ if 'OCC_seam_post' in S:
           not bad and ST('LINES') == len(MD) and ST('SIL') == sum(1 for v in MD.values() if v[1]) and max(IDX) < sf('nv'), bad[:4])
     hid = model(ROWS[0], Hc, culled=())
     check('the culler-hidden skip: %d lines with every triangle visible vs %d with box 3 hidden by the culler (none of its lines drawn)' % (len(hid), len(MD)), len(hid) > len(MD), [k_ for k_ in hid if k_ not in MD])
+    check('341 S3 the stats readout has ONE clock: a full SEAM draw with the overlay up (vis 1) leaves pf_seam_ovl set for the frame close (which books pf_us[SEAM] into seam_cpu_us / n) and counted seam_runs; the hook itself books neither sum',
+          r(SMS('pf_seam_ovl')) == 1 and r(SMS('seam_runs')) >= 1 and r(SMS('seam_cpu_us')) == 0 and r(SMS('seam_cpu_n')) == 0)
     vk = [f32a(r(SMS('seam_fv') + 4 * i)) for i in range(4)]
     check('vchk: Halo\'s rows map the far frustum corners onto the NDC corners (|err| %.1e) at depth 1 (%.1e); a / b of row2' % (vk[0], vk[1]),
           vk[0] < 1e-4 and vk[1] < 1e-4 and abs(vk[2] - 1024 / (1024 - 0.0625)) < 1e-5 and abs(vk[3] - (-0.0625 * 1024 / (1024 - 0.0625))) < 1e-5, vk)
@@ -9992,7 +9996,8 @@ if VSM and not GPU_MUTATION and RUN_030:
                 for fl_ in (0, 4, 1):
                     for dx_, dy_, dz_, r_ in ((30, 2, -1, 1.5), (60, -5, 3, 3.0), (0.3, 0, 0, 2.0), (10, 0, 0, 0.0), (200, 10, 5, 0.05), (-40, 4, 0, 1.0)):
                         for _ in range(2): rec198((P0[0] + dx_, P0[1] + dy_, P0[2] + dz_, r_), fl_)
-            order_ok = [e for e in EV if e != 'vsm'] == ['fc', 'sfb'] and EV.index('fc') > max(i for i, e in enumerate(EV) if e == 'vsm') and EV[-1] == 'sfb'
+            evc198 = [e for e in EV if e != 'vsm']; evc198 = [e for i_, e in enumerate(evc198) if not (e == 'sfb' and i_ and evc198[i_ - 1] == 'sfb')]   # (#341: restore_win's own call of seam_frame_begin is seen by the hook when the compiler does not inline it: one 'sfb' event, or two in a row)
+            order_ok = evc198 == ['fc', 'sfb'] and EV.index('fc') > max(i for i, e in enumerate(EV) if e == 'vsm') and EV[-1] == 'sfb'
             wrote_once = [s[1] for s in steps[:3]] == [True, False, False] if win0 else not any(s[1] for s in steps[:3])
             same_after = gfc == gs and (gs == mem(GV, 128) if win0 else gs == g0)
             exp = (struct.pack('<2I', nsq(gs[0:16]), nsq(gs[48:64])) if win0 else n0_) if NW else b''

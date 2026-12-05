@@ -1454,12 +1454,19 @@ pf_cull_cyc	pf_rect_cyc
 pf_frame	pf_clear
 pf_frame	pf_k
 pf_frame	pf_overhead
+pf_frame	pf_rec_cyc
 pf_frame	pf_rect_cyc
 pf_gov_begin	rt_tsc
 pf_gov_end	rt_tsc
 pf_lf_enter	pf_now
 pf_lf_leave	pf_now
+pf_lw_enter	pf_lw_t0
+pf_lw_leave	pf_lw_t1
+pf_lw_t0	pf_now
+pf_lw_t1	pf_now
 pf_overhead	pf_now
+pf_rec_cyc	pf_scale
+pf_rect_cyc	pf_scale
 pf_rg_enter	pf_now
 pf_rg_leave	pf_now
 pf_sp_leave	pf_now
@@ -2190,7 +2197,7 @@ seam_post	gsurf_view
 seam_post	maxf
 seam_post	memcpy
 seam_post	memset
-seam_post	pf_k
+seam_post	pf_rec_cyc
 seam_post	push_packet
 seam_post	rk_frame
 seam_post	rt_tsc
@@ -2246,6 +2253,7 @@ seam_rec_part	sem_record
 seam_rec_tr	gpu_wait_clock
 seam_rec_tr	sem_record
 seh_begin	se_cpy32
+seh_end	pf_rec_cyc
 seh_end	se_cpy32
 seh_end	seh_bump
 sem_aalloc	se_aused
@@ -2349,6 +2357,7 @@ sem_draw	dev_clock
 sem_draw	gpu_wait_clock
 sem_draw	memset
 sem_draw	pf_k
+sem_draw	pf_rec_cyc
 sem_draw	sc_dcol
 sem_draw	sc_lines
 sem_draw	sdb_box

@@ -71,6 +71,13 @@ static inline u32 pf_k(void) { return pf_tsc_us ? pf_tsc_us : 1u; }
 u32 pf_cull_cyc(void);
 extern u32 pf_cull_last_cyc, pf_ras_last;
 #endif
+/* GEAA (#341 S3): pf_rec_cyc() = the SEAM model record path's CPU of this frame so far, in cycles: the sampled sem_record leaf (GEAA_REC: 1 call in 8) scaled by its exact
+ * count + the contrast poll (GEAA_CTR). It is inside the one SEAM value (the hook + REC, booked by the frame close); readers that run in the frame (the dev split of the hook, the stats) call it. */
+#define PF_REC_SH   3u                /* 1 call in 8 in EVERY flavour (a dev flavour that timed every call would measure a different, dearer meter than release; D-arch-93 q3's rule for a hot leaf) */
+#define PF_REC_MASK ((1u << PF_REC_SH) - 1u)
+u32 pf_rec_cyc(void);
+extern u32 *pf_wait;              /* &g_wait_all once the asm governor runs (every wait booked this frame: GPU waits, in dev the dev scopes); a net span subtracts its delta, as cpu_us does */
+extern u32 pf_seam_ovl;           /* the SEAM hook ran with an overlay on screen: the frame close books the stats readout from pf_us[PQ_SEAM] (seam_cpu_us / seam_cpu_n) and clears it */
 
 #define PF_ON(q)   ((int)PQT_##q <= PF_LEVEL)
 /* PF_CHK(q): a site of a quantity whose tier is on but which has no store yet (its row is below the PQ_LIVE marker of pf_q.h) does not compile: the slice that writes it
@@ -138,6 +145,24 @@ static inline __attribute__((always_inline)) void pf_lf_leave(struct pf_lf *s)
 }
 #define PF_LEAF_(q, n) PF_CHK(q); struct pf_lf PF_CAT(pf_lf_, n) __attribute__((cleanup(pf_lf_leave))) = { PF_ON(q) ? pf_lf_enter(PQ_##q) : 0u, PQ_##q }
 #define PF_LEAF(q) PF_LEAF_(q, __COUNTER__)
+
+/* PF_LEAFW(q, mask): a LEAF that is NET of the waits booked inside it (pf_wait delta: the dev scopes and GPU waits inside the leaf, as cpu_us and the thunks do), timed on the calls
+ * whose count has no bit of mask set (mask 7: 1 call in 8, mask 0: every call). Exact counts in pf_cnt[q]; the reader scales (pf_rec_cyc). */
+struct pf_lw { u32 t, w, q; };
+static __attribute__((noinline, optimize("Os"))) u32 pf_lw_t0(u32 *w) { *w = *pf_wait; return pf_now() | 1u; }   /* (the timed call's start, out of line: the untimed calls cost a count and a test) */
+static __attribute__((noinline, optimize("Os"))) void pf_lw_t1(struct pf_lw *s) { u32 d = pf_now() - s->t, w = *pf_wait - s->w; pf_cyc[s->q] += d > w ? d - w : 0u; }
+static inline __attribute__((always_inline)) u32 pf_lw_enter(u32 q, u32 mask, u32 *w)
+{
+    u32 k = pf_cnt[q]++;
+    return (k & mask) ? 0u : pf_lw_t0(w);
+}
+static inline __attribute__((always_inline)) void pf_lw_leave(struct pf_lw *s)
+{
+    if (s->t) pf_lw_t1(s);
+}
+#define PF_LEAFW_(q, mask, n) PF_CHK(q); struct pf_lw PF_CAT(pf_lw_, n) __attribute__((cleanup(pf_lw_leave))) = { 0u, 0u, PQ_##q }; \
+    PF_CAT(pf_lw_, n).t = PF_ON(q) ? pf_lw_enter(PQ_##q, (mask), &PF_CAT(pf_lw_, n).w) : 0u
+#define PF_LEAFW(q, mask) PF_LEAFW_(q, mask, __COUNTER__)
 
 /* PF_THUNK(name, idx, target): the stub of a stock call site (a CALL rel32 re-pointed at it; the bracket thunks pf_pre / pf_post of src/pf.c book the net cycles to
  * pf_cyc[idx]; idx is the NUMBER of the quantity (the PFI_ constants of pf.c, a static assert ties them to PQ_*: an asm string cannot read an enumerator)).

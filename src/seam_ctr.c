@@ -161,7 +161,6 @@ static struct gsurf sc_dst;
 static struct gsurf sc_tex, sc_dst2;
 static u32 sc_rus;                           /* this read's CPU us so far */
 #endif
-static u32 sem_rec_cycles;                   /* (seam_model.c: the frame's recording cycles, counted as SEAM CPU; tentative definition) */
 /* round 9: the cost of the last read (cycles: the WC copy only / the whole read incl. reduce + build) and the full-read decision */
 static u32 sc_cpy, sc_rdcy, sc_rdacc;
 static u8 sc_gt[256];                        /* x16 squared RGB distance v -> luma-range units: sqrt(255 v / 48) (a grey step reads its size) */
@@ -499,11 +498,10 @@ SE_NI void sc_begin(void)
 #endif
     if (sc_gmode() == 5u) sc_hpoll();                                 /* (HIER: the last refine, before this frame's records) */
     if (!(SC_CTR & 2u) && sc_out) {                                   /* (the read is SEAM CPU: the stats) */
-        u32 t = SE_COUNT ? rdtsc32() : 0u;
         GPU_WAIT(u32 cc = cull_time[0]; u32 cw = cull_time[1]; u32 w = gpu_wait_clock());
+        PF_LEAFW(GEAA_CTR, 0u);                                       /* (#341: exact, once per frame, net of waits; inside the record path REC) */
         sc_poll();
         GPU_WAIT(sem_rec_wait += gpu_wait_clock() - w; sem_rec_culler[0] += cull_time[0] - cc; sem_rec_culler[1] += cull_time[1] - cw);
-        if (SE_COUNT) sem_rec_cycles += rdtsc32() - t;
     }
 }
 #ifdef TELEM

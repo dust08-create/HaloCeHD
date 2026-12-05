@@ -17,8 +17,9 @@
  *     OBJ   objects_update 0x900E0 @0x1097E9 (inside TICK: per-type update = movement physics + collision, node matrices,
  *           attachments)
  *     FXF   the per-frame effects / particles update 0x108FD0 @0xFAB5D (real dt; contains particles_update 0x10E7A0 = gov_cyc_ptl)
- *     SEAM  the GEAA hook seam_post (40_gpu_timing gm_post; incl. the contrast service sc_post). The model RECORD path at
- *           render_objects time is not in it (it is render CPU: REST; telem: GEAA_REC)
+ *     SEAM  GEAA CPU, ONE value (#341 S3): the hook seam_post (40_gpu_timing gm_post; incl. the contrast service sc_post; this thunk, net of waits) + the model RECORD path REC
+ *           (sem_record at render_objects time: a sampled LEAF in seam_rec_*, scaled by pf_rec_cyc, + the contrast poll GEAA_CTR). The frame close adds REC to the thunk's cycles, so
+ *           the governor's GEAA and SPATH meters (lr_tab q), the stats readout (seam_cpu_us), the ATTR line and hw.py read the same pf_us[SEAM]; REST is smaller by REC
  *   FINE (TELEM: telem / study / ptagent): every other call of the tick + the main-loop updates:
  *     C87 0x1AD88 (FPU control word), OFL 0x108A10 (object flags pass), TMR 0x108810 (game timers), PLYB 0xF73F0 (players before
  *     the game, incl. update_client_queues = network client input), FXT 0x1138B0 (effects tick, the 'effect' array), PCTL 0xF7C40
@@ -37,8 +38,8 @@
  *     GOV   the governor itself (gov_frame core, net of waits; telem's own telemetry around it is DEV)
  *     LCLIP the light per-draw clip (gov_meter[1], inside REST: it runs in the LIT phase)
  *     REST  cpu_us - (TICK + FXF + SEAM + CULL + IP + GOV [+ SND NETG NETF DIR OBSV]) = Halo's render submission CPU, the main
- *           loop's other updates, our render-time hooks (light clip, SEAM records), the overlay is already out of cpu_us
- *     (TELEM) GEAA_REC the SEAM model record path (sem_rec_cycles; inside REST), DEV_OVH dev overhead (NOT in cpu_us), PFOVH the cost of the meters themselves
+ *           loop's other updates, our render-time hooks (light clip), the overlay is already out of cpu_us
+ *     GEAA_REC the SEAM model record path (every flavour; inside SEAM); (TELEM) DEV_OVH dev overhead (NOT in cpu_us), PFOVH the cost of the meters themselves
  *   The SEAM split (gather / select / model path / contrast / housekeeping) is the hook's existing telem record (seam_cpu,
  *   seam_rbk: hw.py `seam status` cpu_us / rest); `hw.py frame attribution` shows it under seam.
  *
@@ -56,9 +57,7 @@
  * below; no allocation. Dev adds the call counts and the stamp count (Q_PFOVH). */
 extern u32 gov_meter[], gov_cyc_ip, gov_busy_pp, gov_gpu_busy_last;   /* gov.c */
 extern u32 gov_gi_starve, gov_gi_pace, gov_gi_span, gov_gi_wg, gov_gi_wk, gov_gi_seq;    /* gov.c gov_gpu_busy: this sample's idle split */
-#ifdef TELEM
-static u32 sem_rec_cycles;                           /* (seam_model.c: the frame's model record cycles; tentative definition, as seam_ctr.c) */
-#endif
+extern u32 seam_cpu_us, seam_cpu_n;                  /* seam.c: the stats readout's sums (61_stats averages and clears them) */
 void seam_post(u32 W, u32 H, u32 gcal, u32 vis);
 #define PF_CO  __attribute__((noinline, optimize("Os")))   /* once per frame / window: size over speed (release tight) */
 #define PF_ALIAS(old, new) extern __typeof__(new) old __attribute__((alias(#new)))
@@ -116,6 +115,7 @@ u32 pf_cnt[PQ_LIVE];                                   /* events this frame: cal
 #ifdef TELEM
 u32 pf_cull_last_cyc, pf_ras_last;                 /* dev: the culler's cycles (spans + the scaled leaf) and the raster's of the frame the last close finished: cv0 and t0d read them at occ_publish */
 u32 pf_stamps, pf_stamps_last, pf_stamps_rect_last, pf_stamp_cy;   /* dev: stamps taken by the meters this frame (rt_tsc + 2 per thunk call; _rect: obj_rect0's, inside), the last frame's, the measured cost of one (cycles) */
+static u32 pf_stamps_rec_last;                     /* dev: the timed record calls' stamps (2 each: 1 call in 8 + the exact contrast poll) */
 #endif
 u32 pf_t0[PF_NS], pf_w0[PF_NS], pf_ret[PF_NS], pf_tmp[3];
 static u32 pf_zero;
@@ -137,14 +137,26 @@ u32 pf_gi_mean[3], pf_gi_max[3], pf_gi_n, pf_gi_wk, pf_gi_busy;   /* us per samp
 static u32 pf_gb;
 
 /* the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count */
-static u32 pf_rect_cyc(void)                         /* obj_rect0's cycles x calls / timed calls (calls 0, 8, 16 ... are timed: (n + 7) / 8) */
+static u32 pf_scale(u32 c, u32 n, u32 s)              /* c cycles of s timed calls, n calls in all: c x n / s (s <= n <= 8 s: the 64-bit product / s fits u32) */
 {
-    u32 n = pf_cnt[PQ_CULL_RECT], s = (n + 7u) >> 3, c = pf_cyc[PQ_CULL_RECT], q;
+    u32 q;
     if (!s) return 0u;
-    if (c > 0x0FFFFFFFu) c = 0x0FFFFFFFu;             /* (the 64-bit product / s fits u32: n <= 8 s, so the quotient is <= 8 c) */
+    if (c > 0x0FFFFFFFu) c = 0x0FFFFFFFu;
     __asm__("mull %%ebx\n\tdivl %%ecx" : "=a"(q), "=d"(n) : "0"(c), "b"(n), "c"(s) : "cc");
     return q;
 }
+static u32 pf_rect_cyc(void)                         /* obj_rect0's cycles x calls / timed calls (calls 0, 8, 16 ... are timed: (n + 7) / 8) */
+{
+    u32 n = pf_cnt[PQ_CULL_RECT];
+    return pf_scale(pf_cyc[PQ_CULL_RECT], n, (n + 7u) >> 3);
+}
+/* the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll */
+PF_CO u32 pf_rec_cyc(void)
+{
+    u32 n = pf_cnt[PQ_GEAA_REC];
+    return pf_scale(pf_cyc[PQ_GEAA_REC], n, (n + PF_REC_MASK) >> PF_REC_SH) + pf_cyc[PQ_GEAA_CTR];
+}
+u32 pf_seam_ovl;
 #ifdef TELEM
 PF_CO u32 pf_cull_cyc(void) { return pf_cyc[PQ_CULL] + pf_rect_cyc(); }   /* (dev readers: t0d, cv0; release reads pf_us[PQ_CULL] only) */
 #endif
@@ -276,7 +288,7 @@ PF_CO static void pf_overhead(u32 k)
     u32 i, n = pf_stamps;
     if (!pf_stamp_cy) { u32 t = pf_now(); for (i = 0; i < 64u; i++) (void)pf_now(); pf_stamp_cy = (pf_now() - t) / 64u + 1u; }
     for (i = PQ_TICK; i <= PF_SITE_LAST; i++) { n += 2u * pf_cnt[i]; pf_cnt[i] = 0; }
-    n += pf_stamps_rect_last;                              /* (the sampled obj_rect0 leaf: one pair per timed call, set by the frame close; its stamps are raw, not counted by pf_clk) */
+    n += pf_stamps_rect_last + pf_stamps_rec_last;         /* (the sampled leaves, obj_rect0 and the record path: one pair per timed call, set by the frame close; their stamps are raw, not counted by pf_clk) */
     pf_stamps_last = n; pf_stamps = 0;
     pf_us[PQ_PFOVH] = n * pf_stamp_cy / k;
 }
@@ -284,8 +296,20 @@ PF_CO static void pf_overhead(u32 k)
 /* the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them) */
 PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
 {
-    u32 i, k = pf_k(), top;
+    u32 i, k = pf_k(), top, rec = pf_rec_cyc();
+    {   /* GEAA (#341 S3): the one SEAM value = the hook's thunk cycles (net of waits) + the record path REC (the sampled leaf scaled + the contrast poll); REC is also kept alone */
+#ifdef TELEM
+        pf_stamps_rec_last = 2u * (((pf_cnt[PQ_GEAA_REC] + PF_REC_MASK) >> PF_REC_SH) + pf_cnt[PQ_GEAA_CTR]);
+#endif
+        pf_cyc[PQ_SEAM] += rec;
+        pf_us[PQ_GEAA_REC] = rec / k;
+        pf_cyc[PQ_GEAA_REC] = pf_cyc[PQ_GEAA_CTR] = 0; pf_cnt[PQ_GEAA_REC] = pf_cnt[PQ_GEAA_CTR] = 0;
+    }
     for (i = PQ_TICK; i <= PF_SITE_LAST; i++) { pf_us[i] = pf_cyc[i] / k; pf_cyc[i] = 0; }   /* (the thunk sites: net cycles of the frame -> us) */
+    if (pf_seam_ovl) {                                 /* the stats readout (61_stats averages seam_cpu_us over seam_cpu_n and clears them): this frame's SEAM value, when the hook drew with an overlay up */
+        pf_seam_ovl = 0;
+        if (pf_us[PQ_SEAM] < 1000000u) { seam_cpu_us += pf_us[PQ_SEAM]; seam_cpu_n++; }
+    }
     pf_us[PQ_FRAME_CPU] = cpu_us; pf_us[PQ_FRAME_WALL] = frame_us; pf_us[PQ_GPU_WAITED] = gw_us;
     {   /* the culler (#339 S2): its spans + the sampled obj_rect0 leaf scaled by its exact count; the children are inside it */
 #ifdef TELEM
@@ -306,7 +330,6 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
     top = pf_us[PQ_TICK] + pf_us[PQ_FXF] + pf_us[PQ_SEAM] + pf_us[PQ_CULL] + pf_us[PQ_IP] + pf_us[PQ_GOV];   /* the disjoint top-level buckets: their sum + REST = cpu_us */
 #ifdef TELEM
     for (i = PQ_SND; i <= PQ_OBSV; i++) top += pf_us[i];
-    pf_us[PQ_GEAA_REC] = sem_rec_cycles / k;
     pf_us[PQ_DEV_OVH] = dev_overhead_us;             /* (dev_frame ran in gov_tick: this frame's) */
     {
         u32 s = pf_us[PQ_AI] + pf_us[PQ_OBJ];           /* (the tick's own sites: AI, OBJ and C87 .. HUD) */

@@ -309,7 +309,7 @@
               "label": "downsample contrast",
               "citation": {
                 "file": "src/seam_ctr.c",
-                "line": 661,
+                "line": 659,
                 "symbol": "sc_post",
                 "text": "SE_NI void sc_post(u32 W, u32 H, u32 rt)"
               }
@@ -328,7 +328,7 @@
           "citations": [
             {
               "file": "src/seam_ctr.c",
-              "line": 661,
+              "line": 659,
               "symbol": "sc_post",
               "text": "SE_NI void sc_post(u32 W, u32 H, u32 rt)"
             },
@@ -528,7 +528,7 @@
         },
         {
           "file": "src/seam_ctr.c",
-          "line": 661,
+          "line": 659,
           "symbol": "sc_post",
           "text": "SE_NI void sc_post(u32 W, u32 H, u32 rt)"
         },

@@ -59,7 +59,7 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(GOV,       REL,  SPAN,  FRAME_CPU, NONE) \
     X(LCLIP,     REL,  SPAN,  REST,      LTRI) \
     X(REST,      REL,  SPAN,  FRAME_CPU, NONE) \
-    X(GEAA_REC,  DEV,  SPAN,  SEAM,      GEAA)   /* sem_rec_cycles (SREC): S1 writes it in the dev flavours; S3 makes it REL and counts it in the GEAA and SPATH lever meters (D-arch-93 q4) */ \
+    X(GEAA_REC,  REL,  SPAN,  SEAM,      GEAA)   /* the SEAM model RECORD path (#341 S3, D-arch-93 q4): sem_record at render time (a sampled LEAF, 1 call in 8 in every flavour; pf_cyc covers the timed calls, pf_rec_cyc scales) + the contrast poll (GEAA_CTR); it is INSIDE the SEAM value, so the GEAA and SPATH lever meters count it and REST shrinks by it */ \
     X(DEV_OVH,   DEV,  SPAN,  NONE,      NONE)   /* the dev ledger (dev_total / dev_overhead_us), NOT in cpu_us */ \
     X(TOTH,      DEV,  SPAN,  TICK,      NONE)   /* TICK minus its fine sites */ \
     X(PFOVH,     DEV,  SPAN,  NONE,      NONE)   /* Q_PFOVH: the cost of the meters themselves, in dev (stamps x the cost of one); release budget <= 50 us per frame (design 12-04) */ \
@@ -69,11 +69,13 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(CULL_TRI,  DEV,  SPAN,  CULL,      NONE)   /* tri_hidden: the level triangles' test */ \
     X(CULL_RAS,  DEV,  SPAN,  CULL,      NONE)   /* the raster of the BSP occluder draw (ex occ_rast_cyc) */ \
     X(CULL_HYB,  DEV,  SPAN,  CULL,      NONE)   /* the hybrid GPU path: submit + readback CPU (occ_hyb.c); a sibling of the spans, NOT inside a CULL span (hyb_e / hyb_collect run outside them) */ \
+    X(GEAA_CTR,  REL,  SPAN,  GEAA_REC,  NONE)   /* GEAA (#341 S3): the frame-contrast read (sc_poll), booked exactly (once per frame), inside REC. The one SEAM value = the hook (thunk, net of waits) + REC */ \
     /* ---- the marker: the rows above have a writer ---- */ \
     X(LIVE,      REL,  COUNT, NONE,      NONE) \
     X(CULL_CAT,  DEV,  IDX,   CULL,      NONE)   /* the CV_* categories of occ.c (22 + reserved): still cv0.c's exclusive scopes (S6) */ \
     X(CULL_GPUW, DEV,  SPAN,  CULL,      NONE)   /* the culler's GPU wait (cull_time[1]), inside its wall: still cv0.c (S6) */ \
-    /* GEAA (S3): seam_cpu / seam_rbk / SBS_CY* / rk_cy / sem_rec_cycles / seh_*; both clocks of today (fa.c FA_SEAM stub, seam.c c0) become one */ \
+    /* GEAA (S3, #341): ONE clock: PQ_SEAM = the hook's thunk (net of waits) + REC; the old pair (the fa.c stub vs seam.c c0) and sem_rec_cycles are gone; seam_cpu / seam_rbk / rk_cy / seh_* stay the DEV split of the hook's parts (wall with the wait split).
+     * GEAA_CPU / GEAA_PATH stay reserved (no writer): the S-CPU -> S-HYB path split of SEAM, when the hybrid path has its own span */ \
     X(GEAA_CPU,  REL,  SPAN,  SEAM,      GEAA) \
     X(GEAA_PATH, REL,  SPAN,  SEAM,      SPATH)  /* the S-CPU -> S-HYB path cost */ \
     X(GEAA_GATH, DEV,  SPAN,  GEAA_CPU,  NONE) \
