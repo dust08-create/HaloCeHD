@@ -1132,37 +1132,43 @@ occ_bsp1_check	func	src/occ_tests.c	136	BSP1's own draw (CALL 0x7A2F0 @0x78654):
 occ_obj_rect	func	src/occ_tests.c	157	-
 obj_rect0	func	src/occ_tests.c	175	-
 occ_sky_rects	func	src/occ_tests.c	288	-
-pf_rect_cyc	func	src/pf.c	140	the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count
-pf_cull_cyc	func	src/pf.c	149	-
-pf_gov_end	func	src/pf.c	252	-
-pf_gov_begin	func	src/pf.c	258	-
-pf_clear	func	src/pf.c	264	-
-pf_overhead	func	src/pf.c	274	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
-pf_frame	func	src/pf.c	285	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
-pf_window	func	src/pf.c	334	the governor's window closed (gov_frame_core): publish its means / maxima
-pf_put	func	src/pf.c	354	Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).
-pf_ms	func	src/pf.c	355	-
-pf_stats_line	func	src/pf.c	364	-
+pf_scale	func	src/pf.c	140	the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count
+pf_rect_cyc	func	src/pf.c	148	-
+pf_rec_cyc	func	src/pf.c	154	the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll
+pf_cull_cyc	func	src/pf.c	161	-
+pf_gov_end	func	src/pf.c	264	-
+pf_gov_begin	func	src/pf.c	270	-
+pf_clear	func	src/pf.c	276	-
+pf_overhead	func	src/pf.c	286	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
+pf_frame	func	src/pf.c	297	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
+pf_window	func	src/pf.c	357	the governor's window closed (gov_frame_core): publish its means / maxima
+pf_put	func	src/pf.c	377	Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).
+pf_ms	func	src/pf.c	378	-
+pf_stats_line	func	src/pf.c	387	-
 pf_now	func	src/pf.h	32	pf_now: the low 32 bits of the TSC. Plain clocks (pacing, limiter, timeouts, capture stamps) use this too (D-arch-93 q5). rdtsc32 stays as the old name.
 pf_clk	func	src/pf.h	45	-
 pf_to_us	func	src/pf.h	64	rate reads as 1: a value is too big, never a trap; the asm copies the measured rate at the first governor step of the first frame).
 pf_k	func	src/pf.h	65	-
-pf_sp_leave	func	src/pf.h	98	-
-pf_rg_enter	func	src/pf.h	107	-
-pf_rg_leave	func	src/pf.h	114	-
-pf_lf_enter	func	src/pf.h	130	-
-pf_lf_leave	func	src/pf.h	135	-
-hl_leave	func	src/pf.h	176	-
-dev_begin	func	src/pf.h	198	-
-dev_end	func	src/pf.h	210	-
-dev_clock	func	src/pf.h	233	GPU waits and cpu_slow burns remain in the section that incurred them.
-dev_frame	func	src/pf.h	241	intentional). The burn points already subtract the booked waits.
-dev_cond_end	func	src/pf.h	253	-
-gpu_wait_clock	func	src/pf.h	275	-
-rt_tsc	func	src/pf.h	280	-
-s291_leave	func	src/pf.h	300	-
-s291_pc	func	src/pf.h	311	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
-s291_memo	func	src/pf.h	315	-
+pf_sp_leave	func	src/pf.h	105	-
+pf_rg_enter	func	src/pf.h	114	-
+pf_rg_leave	func	src/pf.h	121	-
+pf_lf_enter	func	src/pf.h	137	-
+pf_lf_leave	func	src/pf.h	142	-
+pf_lw_t0	func	src/pf.h	152	-
+pf_lw_t1	func	src/pf.h	153	-
+pf_lw_enter	func	src/pf.h	154	-
+pf_lw_leave	func	src/pf.h	159	-
+hl_leave	func	src/pf.h	201	-
+dev_begin	func	src/pf.h	223	-
+dev_end	func	src/pf.h	235	-
+dev_clock	func	src/pf.h	258	GPU waits and cpu_slow burns remain in the section that incurred them.
+dev_frame	func	src/pf.h	266	intentional). The burn points already subtract the booked waits.
+dev_cond_end	func	src/pf.h	278	-
+gpu_wait_clock	func	src/pf.h	300	-
+rt_tsc	func	src/pf.h	305	-
+s291_leave	func	src/pf.h	325	-
+s291_pc	func	src/pf.h	336	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
+s291_memo	func	src/pf.h	340	-
 pt_boot	label	src/playtest/64_playtest.asm	42	Boot (crash_init): buffers + the #UD gate .
 pt_idt_hook	label	src/playtest/64_playtest.asm	71	Cost: none until a #UD (one IDT entry rewritten at boot).
 pt_idt_restore	label	src/playtest/64_playtest.asm	108	telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).
@@ -1322,51 +1328,51 @@ se_swstep	func	src/seam.c	2046	-
 se_nsq	func	src/seam.c	2118	-
 seam_frame_begin	func	src/seam.c	2123	occ_active.pre skipped those windows, so did SEAM).
 seam_post	func	src/seam.c	2147	asm gm_post (.after) while g_seam_on: W, H = g_res_W / g_res_H, gcal = g_gcal, vis = an overlay is on screen (the stats' ms readout)
-seam_frame	func	src/seam.c	2417	telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling
+seam_frame	func	src/seam.c	2416	telem_net_tick (every Present): reset, the one gspan_frame of a frame the hook ran, span readback, probe / sweep report polling
 sc_gmode	func	src/seam_ctr.c	118	-
 sc_pad	func	src/seam_ctr.c	120	-
-sc_full	func	src/seam_ctr.c	169	-
-sc_irows	func	src/seam_ctr.c	185	-
-sc_fus	func	src/seam_ctr.c	213	-
-sc_fus16	func	src/seam_ctr.c	214	-
-sc_reproject	func	src/seam_ctr.c	217	A ray behind the source camera is neutral; translation/disocclusion cannot be recovered.
-sc_fuse	func	src/seam_ctr.c	233	Measured at every coarse-grid use, including the public API. Source basis includes roll.
-sc_min	func	src/seam_ctr.c	254	-
-sc_max	func	src/seam_ctr.c	255	-
-sc_pk	func	src/seam_ctr.c	264	-
-sc_dims	func	src/seam_ctr.c	269	-
-sc_vrow	func	src/seam_ctr.c	281	L0 row r from the ring (rows r - 1 .. r + 1, clamped): the vertical 3 and hi - lo
-sc_copy1	func	src/seam_ctr.c	295	whose 3 rows are in
-sc_copy	func	src/seam_ctr.c	337	n rows in groups of at most sc_rpf (the staging holds one group)
-sc_bc	func	src/seam_ctr.c	344	sc_pen's quadratic curve at the class middles)
-sc_bcls	func	src/seam_ctr.c	347	the boundary (a cell hovering on a boundary keeps its class: no BSP line flicker from grid noise); a new grid size starts fresh
-sc_build	func	src/seam_ctr.c	371	avg(column 1)), avg(p, q) = (p + q + 1) >> 1
-seam_ctr_read	func	src/seam_ctr.c	412	the whole target at once (exported for the tests; nothing pending afterwards)
-seam_ctr_mode	func	src/seam_ctr.c	414	the tests: set the mode's dims without the GPU (m 0 / 1)
-sc_poll	func	src/seam_ctr.c	417	their own; out too long -> abandoned
-sc_begin	func	src/seam_ctr.c	475	seam_frame_begin: the world rows' norms for the projection, then the poll
-sc_dbg	func	src/seam_ctr.c	511	debug (ctr bit 2): the target 8 x (CHEAP) / 4 x (QUALITY), bottom left, every frame. Stage 0 only (se_ps_tex: NONE on stages 1..3)
-sc_target	func	src/seam_ctr.c	529	the target for mode m: a new one only between reads (no report out, nothing being read: GPU writes to the old target have finished)
-sc_draw	func	src/seam_ctr.c	550	the downsample into the current target (its mode's dims; inside the gpu_ctx bracket)
-sc_swap	func	src/seam_ctr.c	615	-
-sc_cmpread	func	src/seam_ctr.c	622	-
-sc_cmppost	func	src/seam_ctr.c	637	sc_post's part: 1 = it handled the frame (nothing else to issue)
-sc_post	func	src/seam_ctr.c	661	-
-sc_q	func	src/seam_ctr.c	698	the contrast of a screen rect (0..1, v down): 0..255; 255 = no fresh grid (neutral)
-seam_contrast	func	src/seam_ctr.c	727	the API for other consumers (the governor later): rc = { u0, v0, u1, v1 } (screen, 0..1, v down) -> 0..255 (255 = no fresh grid)
-sc_hcand	func	src/seam_ctr.c	744	-
-sc_hread	func	src/seam_ctr.c	758	-
-sc_hpoll	func	src/seam_ctr.c	787	-
-sc_hpost	func	src/seam_ctr.c	793	-
-sc_inst	func	src/seam_ctr.c	838	claimed this frame (the same part of the same object drawn again): the caller takes no second reading
-sc_x16	func	src/seam_ctr.c	867	-
-sc_step	func	src/seam_ctr.c	868	-
-sc_weight	func	src/seam_ctr.c	888	-
-sc_fref_eval	func	src/seam_ctr.c	892	HIER samples are counted separately: a fresh coarse grid has lower density than refinement.
-sc_fsave	func	src/seam_ctr.c	911	Save a rotating quarter of eligible part-instance records against this issue's scene.
-sc_pen	func	src/seam_ctr.c	937	GEAA BUDGET keeps its per-object shed state in the instance's spare byte (seam_model.c sb_obj)
-sc_dcol	func	src/seam_ctr.c	1018	-
-sc_lines	func	src/seam_ctr.c	1031	PS (no texture, NONE on all stages) with stage 0's c0 = the colour
+sc_full	func	src/seam_ctr.c	168	-
+sc_irows	func	src/seam_ctr.c	184	-
+sc_fus	func	src/seam_ctr.c	212	-
+sc_fus16	func	src/seam_ctr.c	213	-
+sc_reproject	func	src/seam_ctr.c	216	A ray behind the source camera is neutral; translation/disocclusion cannot be recovered.
+sc_fuse	func	src/seam_ctr.c	232	Measured at every coarse-grid use, including the public API. Source basis includes roll.
+sc_min	func	src/seam_ctr.c	253	-
+sc_max	func	src/seam_ctr.c	254	-
+sc_pk	func	src/seam_ctr.c	263	-
+sc_dims	func	src/seam_ctr.c	268	-
+sc_vrow	func	src/seam_ctr.c	280	L0 row r from the ring (rows r - 1 .. r + 1, clamped): the vertical 3 and hi - lo
+sc_copy1	func	src/seam_ctr.c	294	whose 3 rows are in
+sc_copy	func	src/seam_ctr.c	336	n rows in groups of at most sc_rpf (the staging holds one group)
+sc_bc	func	src/seam_ctr.c	343	sc_pen's quadratic curve at the class middles)
+sc_bcls	func	src/seam_ctr.c	346	the boundary (a cell hovering on a boundary keeps its class: no BSP line flicker from grid noise); a new grid size starts fresh
+sc_build	func	src/seam_ctr.c	370	avg(column 1)), avg(p, q) = (p + q + 1) >> 1
+seam_ctr_read	func	src/seam_ctr.c	411	the whole target at once (exported for the tests; nothing pending afterwards)
+seam_ctr_mode	func	src/seam_ctr.c	413	the tests: set the mode's dims without the GPU (m 0 / 1)
+sc_poll	func	src/seam_ctr.c	416	their own; out too long -> abandoned
+sc_begin	func	src/seam_ctr.c	474	seam_frame_begin: the world rows' norms for the projection, then the poll
+sc_dbg	func	src/seam_ctr.c	509	debug (ctr bit 2): the target 8 x (CHEAP) / 4 x (QUALITY), bottom left, every frame. Stage 0 only (se_ps_tex: NONE on stages 1..3)
+sc_target	func	src/seam_ctr.c	527	the target for mode m: a new one only between reads (no report out, nothing being read: GPU writes to the old target have finished)
+sc_draw	func	src/seam_ctr.c	548	the downsample into the current target (its mode's dims; inside the gpu_ctx bracket)
+sc_swap	func	src/seam_ctr.c	613	-
+sc_cmpread	func	src/seam_ctr.c	620	-
+sc_cmppost	func	src/seam_ctr.c	635	sc_post's part: 1 = it handled the frame (nothing else to issue)
+sc_post	func	src/seam_ctr.c	659	-
+sc_q	func	src/seam_ctr.c	696	the contrast of a screen rect (0..1, v down): 0..255; 255 = no fresh grid (neutral)
+seam_contrast	func	src/seam_ctr.c	725	the API for other consumers (the governor later): rc = { u0, v0, u1, v1 } (screen, 0..1, v down) -> 0..255 (255 = no fresh grid)
+sc_hcand	func	src/seam_ctr.c	742	-
+sc_hread	func	src/seam_ctr.c	756	-
+sc_hpoll	func	src/seam_ctr.c	785	-
+sc_hpost	func	src/seam_ctr.c	791	-
+sc_inst	func	src/seam_ctr.c	836	claimed this frame (the same part of the same object drawn again): the caller takes no second reading
+sc_x16	func	src/seam_ctr.c	865	-
+sc_step	func	src/seam_ctr.c	866	-
+sc_weight	func	src/seam_ctr.c	886	-
+sc_fref_eval	func	src/seam_ctr.c	890	HIER samples are counted separately: a fresh coarse grid has lower density than refinement.
+sc_fsave	func	src/seam_ctr.c	909	Save a rotating quarter of eligible part-instance records against this issue's scene.
+sc_pen	func	src/seam_ctr.c	935	GEAA BUDGET keeps its per-object shed state in the instance's spare byte (seam_model.c sb_obj)
+sc_dcol	func	src/seam_ctr.c	1016	-
+sc_lines	func	src/seam_ctr.c	1029	PS (no texture, NONE on all stages) with stage 0's c0 = the colour
 semh_q	func	src/seam_hyb.c	57	the quantisers (shared with probe, seam_p2.c): round to nearest, NORMPACKED3 = 11 / 11 / 10 bits signed
 semh_cl	func	src/seam_hyb.c	58	-
 semh_np3	func	src/seam_hyb.c	59	-
@@ -1491,37 +1497,37 @@ sb_obj	func	src/seam_model.c	1569	-
 sem_shk	func	src/seam_model.c	1603	~0 transparent: not checked); 1 alpha (logged), 2 a transparent pass of a type that has none, 3 the base map's pixels not resident
 sem_record	func	src/seam_model.c	1616	-
 seam_rec_part	func	src/seam_model.c	1718	-
-seam_rec_tr	func	src/seam_model.c	1731	first-person models only (render_model's other users: never)
-seam_rec_fp	func	src/seam_model.c	1744	weapon, 2 the arms
-rk_frame	func	src/seam_model.c	1762	seam_post's end (seam.c): this frame's causes -> the sums / maxima; rest = the hook's us minus the BSP gather / select (incl. recording)
-sem_lfit	func	src/seam_model.c	1817	-
-sem_lfree	func	src/seam_model.c	1827	-
-sem_lpack	func	src/seam_model.c	1832	-
-sem_oc	func	src/seam_model.c	1843	-
-sem_lvl	func	src/seam_model.c	1864	-
-sem_lod	func	src/seam_model.c	1865	-
-sem_tclook	func	src/seam_model.c	1905	0 = the full pass, 1 = the full pass recording a list into *out, 2 = the list of *out
-sem_ccls	func	src/seam_model.c	1992	(struct sem_c; mu widens the sphere: true for every eye within mu of cam); s = the sphere (the frustum test's)
-sem_cpass	func	src/seam_model.c	2005	a node's clusters against the eye: the mixed ones' face distances are computed, the others' filled with +-1e30 (HFACE)
-sem_fdx	func	src/seam_model.c	2016	a kept edge's face distances that are an all-front cluster's fill: computed now (the bias class)
-sem_cvis	func	src/seam_model.c	2018	0 = the cluster's sphere is outside the frustum
-sem_select	func	src/seam_model.c	2028	line; the vertex prefetch is gone - only the kept edges read a vertex). mode / tc: the test-list cache above.
-sem_len3	func	src/seam_model.c	2100	-
-sem_vis	func	src/seam_model.c	2105	exactly on the cull boundary may decide the other way - edges there are outside the frustum / under the size threshold anyway)
-sem_compose	func	src/seam_model.c	2128	is another one than f was last composed from (full: sem_draw)
-se_rdpmc	func	src/seam_model.c	2170	-
-sem_pmadd	func	src/seam_model.c	2171	-
-sem_pmframe	func	src/seam_model.c	2174	-
-seh_begin	func	src/seam_model.c	2218	-
-seh_seg	func	src/seam_model.c	2219	-
-seh_bump	func	src/seam_model.c	2228	-
-seh_end	func	src/seam_model.c	2229	-
-sem_w3	func	src/seam_model.c	2259	node as before; first-person records always are (their own rows).
-sem_bflush	func	src/seam_model.c	2264	-
-sem_rd32	func	src/seam_model.c	2282	-
-sem_vbprobe	func	src/seam_model.c	2288	-
-sem_psched	func	src/seam_model.c	2317	-
-sem_draw	func	src/seam_model.c	2350	(seam_skin.c); first-person records (either kind) with their own rows. The program switches only between kinds.
+seam_rec_tr	func	src/seam_model.c	1729	first-person models only (render_model's other users: never)
+seam_rec_fp	func	src/seam_model.c	1741	weapon, 2 the arms
+rk_frame	func	src/seam_model.c	1757	seam_post's end (seam.c): this frame's causes -> the sums / maxima; rest = the hook's us minus the BSP gather / select (incl. recording)
+sem_lfit	func	src/seam_model.c	1812	-
+sem_lfree	func	src/seam_model.c	1822	-
+sem_lpack	func	src/seam_model.c	1827	-
+sem_oc	func	src/seam_model.c	1838	-
+sem_lvl	func	src/seam_model.c	1859	-
+sem_lod	func	src/seam_model.c	1860	-
+sem_tclook	func	src/seam_model.c	1900	0 = the full pass, 1 = the full pass recording a list into *out, 2 = the list of *out
+sem_ccls	func	src/seam_model.c	1987	(struct sem_c; mu widens the sphere: true for every eye within mu of cam); s = the sphere (the frustum test's)
+sem_cpass	func	src/seam_model.c	2000	a node's clusters against the eye: the mixed ones' face distances are computed, the others' filled with +-1e30 (HFACE)
+sem_fdx	func	src/seam_model.c	2011	a kept edge's face distances that are an all-front cluster's fill: computed now (the bias class)
+sem_cvis	func	src/seam_model.c	2013	0 = the cluster's sphere is outside the frustum
+sem_select	func	src/seam_model.c	2023	line; the vertex prefetch is gone - only the kept edges read a vertex). mode / tc: the test-list cache above.
+sem_len3	func	src/seam_model.c	2095	-
+sem_vis	func	src/seam_model.c	2100	exactly on the cull boundary may decide the other way - edges there are outside the frustum / under the size threshold anyway)
+sem_compose	func	src/seam_model.c	2123	is another one than f was last composed from (full: sem_draw)
+se_rdpmc	func	src/seam_model.c	2165	-
+sem_pmadd	func	src/seam_model.c	2166	-
+sem_pmframe	func	src/seam_model.c	2169	-
+seh_begin	func	src/seam_model.c	2213	-
+seh_seg	func	src/seam_model.c	2214	-
+seh_bump	func	src/seam_model.c	2223	-
+seh_end	func	src/seam_model.c	2224	-
+sem_w3	func	src/seam_model.c	2254	node as before; first-person records always are (their own rows).
+sem_bflush	func	src/seam_model.c	2259	-
+sem_rd32	func	src/seam_model.c	2277	-
+sem_vbprobe	func	src/seam_model.c	2283	-
+sem_psched	func	src/seam_model.c	2312	-
+sem_draw	func	src/seam_model.c	2345	(seam_skin.c); first-person records (either kind) with their own rows. The program switches only between kinds.
 sem_wpart	func	src/seam_model_cache.c	61	of another map generation is closed at the next use: sem_reset makes no file call
 sem_wbad	func	src/seam_model_cache.c	62	-
 sem_name	func	src/seam_model_cache.c	63	-
@@ -1745,6 +1751,8 @@ frame	py	tests/emu_fa.py	124	-
 busy	py	tests/emu_fa.py	146	-
 rd	py	tests/emu_fa.py	210	-
 pfa	py	tests/emu_fa.py	336	-
+srec	py	tests/emu_fa.py	364	-
+frame341	py	tests/emu_fa.py	372	-
 load_syms	py	tests/emu_fps.py	11	-
 Emu	py	tests/emu_fps.py	23	-
 check	py	tests/emu_fps.py	76	-

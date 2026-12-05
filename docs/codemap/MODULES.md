@@ -2896,12 +2896,12 @@ flowchart LR
 ## src/pf.c
 pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
 
-- Exports / asm entry labels (source candidates): `pf_cull_cyc`, `pf_stats_line`
-- Exported data (source candidates): `b42_stop_tick`, `fa_nbk`, `fa_nsite`, `pf_cnt`, `pf_cull_last_cyc`, `pf_cyc`, `pf_gi_busy`, `pf_gi_max`, `pf_gi_mean`, `pf_gi_n`, `pf_gi_wk`, `pf_jit`, `pf_max`, `pf_mean`, `pf_n`, `pf_ras_last`, `pf_ret`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_last`, `pf_stamps_rect_last`, `pf_t0`, `pf_tmp`, `pf_tsc_us`, `pf_us`, `pf_w0`, `pf_wait`, `pf_win`
+- Exports / asm entry labels (source candidates): `pf_cull_cyc`, `pf_rec_cyc`, `pf_stats_line`
+- Exported data (source candidates): `b42_stop_tick`, `fa_nbk`, `fa_nsite`, `pf_cnt`, `pf_cull_last_cyc`, `pf_cyc`, `pf_gi_busy`, `pf_gi_max`, `pf_gi_mean`, `pf_gi_n`, `pf_gi_wk`, `pf_jit`, `pf_max`, `pf_mean`, `pf_n`, `pf_ras_last`, `pf_ret`, `pf_seam_ovl`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_last`, `pf_stamps_rect_last`, `pf_t0`, `pf_tmp`, `pf_tsc_us`, `pf_us`, `pf_w0`, `pf_wait`, `pf_win`
 - Calls modules: `src/pf.h`
-- Called by modules: `src/dev/t0d.c`, `src/gov.c`
-- Reads (candidate): `dev_overhead_us`, `gov_busy_pp`, `gov_cyc_ip`, `gov_gi_pace`, `gov_gi_seq`, `gov_gi_span`, `gov_gi_starve`, `gov_gi_wg`, `gov_gi_wk`, `gov_gpu_busy_last`, `gov_meter`, `i`, `k`, `nm`, `pf_cnt`, `pf_cyc`, `pf_gb`, `pf_gi_mean`, `pf_gm`, `pf_gn`, `pf_gs`, `pf_gseq`, `pf_gwg`, `pf_gwk`, `pf_jit`, `pf_jskip`, `pf_mean`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_rect_last`, `pf_us`, `pf_wait`, `pf_win`, `pf_wm`, `pf_wn`, `pf_ws`, `sem_rec_cycles`, `struct`, `v`
-- Writes (candidate, includes pointer arguments): `gov_gi_seq`, `gov_gi_wg`, `gov_gpu_busy_last`, `i`, `k`, `nm`, `pf_cnt`, `pf_cull_last_cyc`, `pf_cyc`, `pf_gb`, `pf_gi_busy`, `pf_gi_max`, `pf_gi_mean`, `pf_gi_n`, `pf_gi_wk`, `pf_gm`, `pf_gn`, `pf_gs`, `pf_gseq`, `pf_gwg`, `pf_gwk`, `pf_jit`, `pf_max`, `pf_mean`, `pf_n`, `pf_ras_last`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_last`, `pf_stamps_rect_last`, `pf_us`, `pf_win`, `pf_wm`, `pf_wn`, `pf_ws`, `v`
+- Called by modules: `src/dev/t0d.c`, `src/gov.c`, `src/seam.c`, `src/seam_model.c`
+- Reads (candidate): `dev_overhead_us`, `gov_busy_pp`, `gov_cyc_ip`, `gov_gi_pace`, `gov_gi_seq`, `gov_gi_span`, `gov_gi_starve`, `gov_gi_wg`, `gov_gi_wk`, `gov_gpu_busy_last`, `gov_meter`, `i`, `k`, `nm`, `pf_cnt`, `pf_cyc`, `pf_gb`, `pf_gi_mean`, `pf_gm`, `pf_gn`, `pf_gs`, `pf_gseq`, `pf_gwg`, `pf_gwk`, `pf_jit`, `pf_jskip`, `pf_mean`, `pf_seam_ovl`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_rec_last`, `pf_stamps_rect_last`, `pf_us`, `pf_wait`, `pf_win`, `pf_wm`, `pf_wn`, `pf_ws`, `seam_cpu_n`, `seam_cpu_us`, `struct`, `v`
+- Writes (candidate, includes pointer arguments): `gov_gi_seq`, `gov_gi_wg`, `gov_gpu_busy_last`, `i`, `k`, `nm`, `pf_cnt`, `pf_cull_last_cyc`, `pf_cyc`, `pf_gb`, `pf_gi_busy`, `pf_gi_max`, `pf_gi_mean`, `pf_gi_n`, `pf_gi_wk`, `pf_gm`, `pf_gn`, `pf_gs`, `pf_gseq`, `pf_gwg`, `pf_gwk`, `pf_jit`, `pf_max`, `pf_mean`, `pf_n`, `pf_ras_last`, `pf_seam_ovl`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_last`, `pf_stamps_rec_last`, `pf_stamps_rect_last`, `pf_us`, `pf_win`, `pf_wm`, `pf_wn`, `pf_ws`, `seam_cpu_n`, `seam_cpu_us`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
@@ -2917,6 +2917,10 @@ flowchart LR
   n2 --> n0
   n3["src/pf.h"]
   n0 --> n3
+  n4["src/seam.c"]
+  n4 --> n0
+  n5["src/seam_model.c"]
+  n5 --> n0
 ```
 
 ## src/playtest/64_playtest.asm
@@ -3044,10 +3048,10 @@ seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric
 
 - Exports / asm entry labels (source candidates): `seam_bsp_loaded`, `seam_frame`, `seam_frame_begin`, `seam_post`
 - Exported data (source candidates): `g_seam_force`, `g_seam_menu`, `g_seam_on`, `se_vis`, `seam_arkb`, `seam_bst`, `seam_bud`, `seam_bus`, `seam_cap`, `seam_cmd`, `seam_cpu`, `seam_cpu_n`, `seam_cpu_us`, `seam_culler`, `seam_dbg`, `seam_drop`, `seam_dropc`, `seam_fcn`, `seam_fcr`, `seam_flags`, `seam_fv`, `seam_gpu_n`, `seam_gpu_us`, `seam_k3`, `seam_k3th`, `seam_kb`, `seam_ko`, `seam_kov`, `seam_lmin`, `seam_loda`, `seam_lodb`, `seam_lodcv`, `seam_lodd`, `seam_lodl`, `seam_mbat`, `seam_mbud`, `seam_nopf`, `seam_np`, `seam_part`, `seam_pkb`, `seam_pmc`, `seam_pmc1`, `seam_pre`, `seam_px`, `seam_py`, `seam_res`, `seam_reuse`, `seam_runs`, `seam_sbb`, `seam_sbd` (+22; see source)
-- Calls modules: `src/dev/telem.c`, `src/fsx.c`, `src/gpu_ctx.c`, `src/gpu_own.c`, `src/gpu_push.c`, `src/gpu_rs.c`, `src/gpu_span.c`, `src/gpu_surf.c`, `src/hal/fmath.h`, `src/helpers.h`, `src/occ.c`, `src/pf.h`, `src/seam_ctr.c`, `src/seam_ls.c`, `src/seam_model.c`, `src/seam_model_cache.c`, `src/seam_p2.c`
+- Calls modules: `src/dev/telem.c`, `src/fsx.c`, `src/gpu_ctx.c`, `src/gpu_own.c`, `src/gpu_push.c`, `src/gpu_rs.c`, `src/gpu_span.c`, `src/gpu_surf.c`, `src/hal/fmath.h`, `src/helpers.h`, `src/occ.c`, `src/pf.c`, `src/pf.h`, `src/seam_ctr.c`, `src/seam_ls.c`, `src/seam_model.c`, `src/seam_model_cache.c`, `src/seam_p2.c`
 - Called by modules: `src/asm/45_occ_glue.asm`, `src/dev/fr.c`, `src/dev/telem.c`, `src/occ_cull.c`, `src/seam_ctr.c`, `src/seam_hyb.c`, `src/seam_model.c`, `src/seam_model_cache.c`, `src/seam_p2.c`, `src/seam_pf.c`, `src/seam_skin.c`
-- Reads (candidate): `ar`, `at`, `atf`, `best`, `burst_hook`, `burst_span`, `cull_time`, `cv0_on`, `front`, `fx_corrupt`, `fx_pb`, `fz_n`, `fz_state`, `fz_tab`, `g_seam_on`, `g_vsm_win`, `gpass_on`, `gs_set`, `gspan_us`, `gspan_valid`, `gsurf_perm_bytes`, `h`, `i`, `k`, `miss`, `nrng`, `occ_frame_no`, `occ_log`, `occ_log_n`, `occ_rng_alpha`, `occ_valid`, `occ_zb`, `ok`, `on`, `pbc_mapgen`, `push_err`, `rng`, `sb_b`, `sb_bcl`, `sb_bgen`, `sb_bpen`, `sc`, `sc_spm`, `se_abud`, `se_aleak`, `se_bootnc`, `se_bown`, `se_bs`, `se_bx`, `se_cam`, `se_cand`, `se_cbk`, `se_cbn`, `se_cbp`, `se_ccn`, `se_cfa`, `se_cfe`, `se_chead`, `se_cl`, `se_cnt` (+140; see source)
-- Writes (candidate, includes pointer arguments): `ar`, `at`, `atf`, `best`, `cull_time`, `cv0_on`, `fx_corrupt`, `fx_pb`, `fz_state`, `fz_tab`, `g_vsm_win`, `gpass_on`, `gspan_us`, `gspan_valid`, `gsurf_perm_bytes`, `h`, `i`, `k`, `miss`, `occ_frame_no`, `occ_log`, `occ_log_n`, `occ_rng_alpha`, `occ_zb`, `ok`, `on`, `rng`, `sb_b`, `sc`, `se_abud`, `se_aleak`, `se_bootnc`, `se_bown`, `se_bs`, `se_bx`, `se_cam`, `se_cand`, `se_cbk`, `se_cbn`, `se_cbp`, `se_ccn`, `se_cfa`, `se_cfe`, `se_chead`, `se_cl`, `se_cnt`, `se_cnt2`, `se_cok`, `se_crb`, `se_crbad`, `se_csl`, `se_cur`, `se_cvbh`, `se_dc2`, `se_decl_r`, `se_dirty`, `se_fdrawn`, `se_fen`, `se_fene`, `se_fs` (+118; see source)
+- Reads (candidate): `ar`, `at`, `atf`, `best`, `burst_hook`, `burst_span`, `cull_time`, `cv0_on`, `front`, `fx_corrupt`, `fx_pb`, `fz_n`, `fz_state`, `fz_tab`, `g_seam_on`, `g_vsm_win`, `gpass_on`, `gs_set`, `gspan_us`, `gspan_valid`, `gsurf_perm_bytes`, `h`, `i`, `k`, `miss`, `nrng`, `occ_frame_no`, `occ_log`, `occ_log_n`, `occ_rng_alpha`, `occ_valid`, `occ_zb`, `ok`, `on`, `pbc_mapgen`, `push_err`, `rng`, `sb_b`, `sb_bcl`, `sb_bgen`, `sb_bpen`, `sc`, `sc_spm`, `se_abud`, `se_aleak`, `se_bootnc`, `se_bown`, `se_bs`, `se_bx`, `se_cam`, `se_cand`, `se_cbk`, `se_cbn`, `se_cbp`, `se_ccn`, `se_cfa`, `se_cfe`, `se_chead`, `se_cl`, `se_cnt` (+137; see source)
+- Writes (candidate, includes pointer arguments): `ar`, `at`, `atf`, `best`, `cull_time`, `cv0_on`, `fx_corrupt`, `fx_pb`, `fz_state`, `fz_tab`, `g_vsm_win`, `gpass_on`, `gspan_us`, `gspan_valid`, `gsurf_perm_bytes`, `h`, `i`, `k`, `miss`, `occ_frame_no`, `occ_log`, `occ_log_n`, `occ_rng_alpha`, `occ_zb`, `ok`, `on`, `pf_seam_ovl`, `rng`, `sb_b`, `sc`, `se_abud`, `se_aleak`, `se_bootnc`, `se_bown`, `se_bs`, `se_bx`, `se_cam`, `se_cand`, `se_cbk`, `se_cbn`, `se_cbp`, `se_ccn`, `se_cfa`, `se_cfe`, `se_chead`, `se_cl`, `se_cnt`, `se_cnt2`, `se_cok`, `se_crb`, `se_crbad`, `se_csl`, `se_cur`, `se_cvbh`, `se_dc2`, `se_decl_r`, `se_dirty`, `se_fdrawn`, `se_fen`, `se_fene` (+117; see source)
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`, `GM_SKY`
 - Ownership regions (ids do not imply order): `GOR_SCPOST=20 at src/gpu_own.c:52`, `GOR_SEAM=4 at src/gpu_own.c:40`
@@ -3087,28 +3091,30 @@ flowchart LR
   n0 --> n13
   n14["src/occ_cull.c"]
   n14 --> n0
-  n15["src/pf.h"]
+  n15["src/pf.c"]
   n0 --> n15
-  n16["src/seam_ctr.c"]
+  n16["src/pf.h"]
   n0 --> n16
-  n16 --> n0
-  n17["src/seam_hyb.c"]
+  n17["src/seam_ctr.c"]
+  n0 --> n17
   n17 --> n0
-  n18["src/seam_ls.c"]
-  n0 --> n18
-  n19["src/seam_model.c"]
+  n18["src/seam_hyb.c"]
+  n18 --> n0
+  n19["src/seam_ls.c"]
   n0 --> n19
-  n19 --> n0
-  n20["src/seam_model_cache.c"]
+  n20["src/seam_model.c"]
   n0 --> n20
   n20 --> n0
-  n21["src/seam_p2.c"]
+  n21["src/seam_model_cache.c"]
   n0 --> n21
   n21 --> n0
-  n22["src/seam_pf.c"]
+  n22["src/seam_p2.c"]
+  n0 --> n22
   n22 --> n0
-  n23["src/seam_skin.c"]
+  n23["src/seam_pf.c"]
   n23 --> n0
+  n24["src/seam_skin.c"]
+  n24 --> n0
 ```
 
 ## src/seam_ctr.c
@@ -3118,8 +3124,8 @@ seam_ctr.c - the FRAME-CONTRAST SERVICE and the contrast weight of SEAM's model 
 - Exported data (source candidates): `seam_ccmp`, `seam_ccmpq`, `seam_cdump`, `seam_cfm`, `seam_cfresh`, `seam_cgm`, `seam_cst`, `seam_ctr`, `seam_ctr_lb`, `seam_ctr_lbl`, `seam_ctr_rb`, `seam_ctrd`, `seam_ctrevery`, `seam_ctrf`, `seam_ctrh`, `seam_ctrl`, `seam_ctrmotion`, `seam_ctrp`, `seam_ctrref`, `seam_ctrreproj`, `seam_ctrrpf`
 - Calls modules: `src/dev/telem.c`, `src/gpu_ctx.c`, `src/gpu_quad.c`, `src/gpu_rs.c`, `src/gpu_span.c`, `src/gpu_surf.c`, `src/helpers.h`, `src/pf.h`, `src/seam.c`
 - Called by modules: `src/seam.c`, `src/seam_hyb.c`, `src/seam_model.c`
-- Reads (candidate): `cull_time`, `gof`, `gov_slack_us`, `gs_set`, `gsurf_perm_bytes`, `h`, `i`, `k`, `occ_frame_no`, `ok`, `pos`, `sb_b`, `sb_bcl`, `sb_bcyc`, `sb_bgen`, `sb_bvalid`, `sc_bad`, `sc_cb`, `sc_cmp`, `sc_cpf`, `sc_cpy`, `sc_dec`, `sc_dec2`, `sc_dh`, `sc_dst`, `sc_dst2`, `sc_dw`, `sc_fast`, `sc_fe`, `sc_flip`, `sc_fwd`, `sc_gh`, `sc_gname`, `sc_gp`, `sc_gpos`, `sc_grn`, `sc_grow`, `sc_gt`, `sc_gw`, `sc_hcf`, `sc_hcn`, `sc_hdst`, `sc_hfe`, `sc_hout`, `sc_hpn`, `sc_hva`, `sc_hwt`, `sc_ipos`, `sc_irn`, `sc_irow`, `sc_isf`, `sc_lcol`, `sc_m`, `sc_off`, `sc_ok`, `sc_out`, `sc_rdacc`, `sc_rdcy`, `sc_rdf`, `sc_refn` (+44; see source)
-- Writes (candidate, includes pointer arguments): `gof`, `gsurf_perm_bytes`, `h`, `i`, `k`, `occ_frame_no`, `ok`, `pos`, `sb_b`, `sb_bcyc`, `sb_bgen`, `sb_bvalid`, `sc_bad`, `sc_cb`, `sc_cmp`, `sc_cpf`, `sc_cpy`, `sc_dec`, `sc_dec2`, `sc_dh`, `sc_dst`, `sc_dst2`, `sc_dw`, `sc_fast`, `sc_fe`, `sc_flip`, `sc_fwd`, `sc_gh`, `sc_gp`, `sc_gpos`, `sc_grn`, `sc_grow`, `sc_gt`, `sc_gw`, `sc_hcf`, `sc_hcn`, `sc_hdst`, `sc_hfe`, `sc_hout`, `sc_hpn`, `sc_hva`, `sc_hwt`, `sc_ipos`, `sc_irn`, `sc_irow`, `sc_isf`, `sc_lcol`, `sc_li`, `sc_m`, `sc_ok`, `sc_out`, `sc_rdacc`, `sc_rdcy`, `sc_rdf`, `sc_refn`, `sc_refpending`, `sc_refquery`, `sc_refseen`, `sc_rn`, `sc_row` (+36; see source)
+- Reads (candidate): `cull_time`, `gof`, `gov_slack_us`, `gs_set`, `gsurf_perm_bytes`, `h`, `i`, `k`, `occ_frame_no`, `ok`, `pos`, `sb_b`, `sb_bcl`, `sb_bcyc`, `sb_bgen`, `sb_bvalid`, `sc_bad`, `sc_cb`, `sc_cmp`, `sc_cpf`, `sc_cpy`, `sc_dec`, `sc_dec2`, `sc_dh`, `sc_dst`, `sc_dst2`, `sc_dw`, `sc_fast`, `sc_fe`, `sc_flip`, `sc_fwd`, `sc_gh`, `sc_gname`, `sc_gp`, `sc_gpos`, `sc_grn`, `sc_grow`, `sc_gt`, `sc_gw`, `sc_hcf`, `sc_hcn`, `sc_hdst`, `sc_hfe`, `sc_hout`, `sc_hpn`, `sc_hva`, `sc_hwt`, `sc_ipos`, `sc_irn`, `sc_irow`, `sc_isf`, `sc_lcol`, `sc_m`, `sc_off`, `sc_ok`, `sc_out`, `sc_rdacc`, `sc_rdcy`, `sc_rdf`, `sc_refn` (+43; see source)
+- Writes (candidate, includes pointer arguments): `gof`, `gsurf_perm_bytes`, `h`, `i`, `k`, `occ_frame_no`, `ok`, `pos`, `sb_b`, `sb_bcyc`, `sb_bgen`, `sb_bvalid`, `sc_bad`, `sc_cb`, `sc_cmp`, `sc_cpf`, `sc_cpy`, `sc_dec`, `sc_dec2`, `sc_dh`, `sc_dst`, `sc_dst2`, `sc_dw`, `sc_fast`, `sc_fe`, `sc_flip`, `sc_fwd`, `sc_gh`, `sc_gp`, `sc_gpos`, `sc_grn`, `sc_grow`, `sc_gt`, `sc_gw`, `sc_hcf`, `sc_hcn`, `sc_hdst`, `sc_hfe`, `sc_hout`, `sc_hpn`, `sc_hva`, `sc_hwt`, `sc_ipos`, `sc_irn`, `sc_irow`, `sc_isf`, `sc_lcol`, `sc_li`, `sc_m`, `sc_ok`, `sc_out`, `sc_rdacc`, `sc_rdcy`, `sc_rdf`, `sc_refn`, `sc_refpending`, `sc_refquery`, `sc_refseen`, `sc_rn`, `sc_row` (+35; see source)
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_SKY`
 - Ownership regions (ids do not imply order): none observed
@@ -3225,10 +3231,10 @@ flowchart LR
 
 - Exports / asm entry labels (source candidates): `c36_hook`, `seam_rec_fp`, `seam_rec_part`, `seam_rec_tr`, `sem_symbols`
 - Exported data (source candidates): `g_c36`, `g_nup`, `seam_hmax`, `seam_hoff`, `seam_hst`, `seam_hysp`, `seam_kst`, `seam_mcoff`, `seam_pfc`, `seam_pgoff`, `seam_pmv`, `seam_rbk`, `seam_rigid_n`, `seam_rigid_us`, `seam_rst`, `seam_sbl`, `seam_sbs`, `seam_sbud`, `seam_skin_n`, `seam_skin_us`, `seam_skip`, `seam_skt`, `seam_slog`, `seam_slog_n`, `seam_tcoff`, `seam_vbp`, `seam_wait`
-- Calls modules: `src/dev/telem.c`, `src/fsx.c`, `src/helpers.h`, `src/occ.c`, `src/occ_scenery.c`, `src/pf.h`, `src/seam.c`, `src/seam_ctr.c`, `src/seam_hyb.c`, `src/seam_hyb.h`, `src/seam_model_cache.c`, `src/seam_pf.c`, `src/seam_skin.c`
+- Calls modules: `src/dev/telem.c`, `src/fsx.c`, `src/helpers.h`, `src/occ.c`, `src/occ_scenery.c`, `src/pf.c`, `src/pf.h`, `src/seam.c`, `src/seam_ctr.c`, `src/seam_hyb.c`, `src/seam_hyb.h`, `src/seam_model_cache.c`, `src/seam_pf.c`, `src/seam_skin.c`
 - Called by modules: `src/asm/45_occ_glue.asm`, `src/occ_scenery.c`, `src/seam.c`, `src/seam_hyb.c`, `src/seam_model_cache.c`, `src/seam_pf.c`, `src/seam_skin.c`
-- Reads (candidate): `at`, `best`, `cull_time`, `f0`, `f1`, `fx_corrupt`, `g_c36`, `g_nup`, `g_seam_on`, `g_sem_datum`, `g_vsm`, `gov_allow`, `gov_last_bn`, `gov_lv`, `gov_pf_cpu`, `gov_pf_fr`, `gov_pf_gage`, `gov_pf_gpu`, `gov_pf_n`, `gov_pf_tgt`, `gov_sb_memn`, `gov_slack_us`, `h`, `hp`, `i`, `k`, `occ_frame_no`, `ok`, `pbc_mapgen`, `rk_cur`, `rk_cy`, `rk_t0`, `rk_w0`, `rk_wc`, `sb_acur`, `sb_b`, `sb_back`, `sb_bcyc`, `sb_bvalid`, `sb_ec`, `sb_ecur`, `sb_ef`, `sb_eg`, `sb_elg`, `sb_es`, `sb_evl`, `sb_fcur`, `sb_flcur`, `sb_gl`, `sb_glv`, `sb_gt`, `sb_hold`, `sb_kcur`, `sb_mev`, `sb_mhot`, `sb_pfn`, `sb_quiet`, `sb_rbe`, `sb_rbus`, `sb_scur` (+176; see source)
-- Writes (candidate, includes pointer arguments): `at`, `best`, `f0`, `f1`, `fx_corrupt`, `g_c36`, `g_nup`, `g_vsm`, `gov_allow`, `gov_last_bn`, `gov_pf_gpu`, `gov_sb_fn`, `gov_sb_left`, `gov_sb_memn`, `h`, `hp`, `i`, `k`, `occ_frame_no`, `ok`, `rk_cur`, `rk_cy`, `rk_t0`, `rk_w0`, `rk_wc`, `sb_acur`, `sb_b`, `sb_back`, `sb_bcyc`, `sb_ec`, `sb_ecur`, `sb_ef`, `sb_eg`, `sb_elg`, `sb_es`, `sb_evl`, `sb_fcur`, `sb_flcur`, `sb_gl`, `sb_glv`, `sb_gt`, `sb_hold`, `sb_kcur`, `sb_mev`, `sb_mhot`, `sb_mlast`, `sb_pfn`, `sb_quiet`, `sb_rbe`, `sb_rbus`, `sb_scur`, `sb_since`, `sb_tq`, `sb_under`, `sc`, `sc_lcol`, `sc_ok`, `sdb_hcr`, `se_ccn`, `se_chead` (+158; see source)
+- Reads (candidate): `at`, `best`, `cull_time`, `f0`, `f1`, `fx_corrupt`, `g_c36`, `g_nup`, `g_seam_on`, `g_sem_datum`, `g_vsm`, `gov_allow`, `gov_last_bn`, `gov_lv`, `gov_pf_cpu`, `gov_pf_fr`, `gov_pf_gage`, `gov_pf_gpu`, `gov_pf_n`, `gov_pf_tgt`, `gov_sb_memn`, `gov_slack_us`, `h`, `hp`, `i`, `k`, `occ_frame_no`, `ok`, `pbc_mapgen`, `rk_cur`, `rk_cy`, `rk_t0`, `rk_w0`, `rk_wc`, `sb_acur`, `sb_b`, `sb_back`, `sb_bcyc`, `sb_bvalid`, `sb_ec`, `sb_ecur`, `sb_ef`, `sb_eg`, `sb_elg`, `sb_es`, `sb_evl`, `sb_fcur`, `sb_flcur`, `sb_gl`, `sb_glv`, `sb_gt`, `sb_hold`, `sb_kcur`, `sb_mev`, `sb_mhot`, `sb_pfn`, `sb_quiet`, `sb_rbe`, `sb_rbus`, `sb_scur` (+175; see source)
+- Writes (candidate, includes pointer arguments): `at`, `best`, `f0`, `f1`, `fx_corrupt`, `g_c36`, `g_nup`, `g_vsm`, `gov_allow`, `gov_last_bn`, `gov_pf_gpu`, `gov_sb_fn`, `gov_sb_left`, `gov_sb_memn`, `h`, `hp`, `i`, `k`, `occ_frame_no`, `ok`, `rk_cur`, `rk_cy`, `rk_t0`, `rk_w0`, `rk_wc`, `sb_acur`, `sb_b`, `sb_back`, `sb_bcyc`, `sb_ec`, `sb_ecur`, `sb_ef`, `sb_eg`, `sb_elg`, `sb_es`, `sb_evl`, `sb_fcur`, `sb_flcur`, `sb_gl`, `sb_glv`, `sb_gt`, `sb_hold`, `sb_kcur`, `sb_mev`, `sb_mhot`, `sb_mlast`, `sb_pfn`, `sb_quiet`, `sb_rbe`, `sb_rbus`, `sb_scur`, `sb_since`, `sb_tq`, `sb_under`, `sc`, `sc_lcol`, `sc_ok`, `sdb_hcr`, `se_ccn`, `se_chead` (+157; see source)
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`, `GM_SKY`
 - Ownership regions (ids do not imply order): none observed
@@ -3252,27 +3258,29 @@ flowchart LR
   n6["src/occ_scenery.c"]
   n0 --> n6
   n6 --> n0
-  n7["src/pf.h"]
+  n7["src/pf.c"]
   n0 --> n7
-  n8["src/seam.c"]
+  n8["src/pf.h"]
   n0 --> n8
-  n8 --> n0
-  n9["src/seam_ctr.c"]
+  n9["src/seam.c"]
   n0 --> n9
-  n10["src/seam_hyb.c"]
+  n9 --> n0
+  n10["src/seam_ctr.c"]
   n0 --> n10
-  n10 --> n0
-  n11["src/seam_hyb.h"]
+  n11["src/seam_hyb.c"]
   n0 --> n11
-  n12["src/seam_model_cache.c"]
+  n11 --> n0
+  n12["src/seam_hyb.h"]
   n0 --> n12
-  n12 --> n0
-  n13["src/seam_pf.c"]
+  n13["src/seam_model_cache.c"]
   n0 --> n13
   n13 --> n0
-  n14["src/seam_skin.c"]
+  n14["src/seam_pf.c"]
   n0 --> n14
   n14 --> n0
+  n15["src/seam_skin.c"]
+  n0 --> n15
+  n15 --> n0
 ```
 
 ## src/seam_model_cache.c

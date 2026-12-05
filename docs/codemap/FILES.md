@@ -190,11 +190,11 @@
   sh_clear, sc_same, has_sub, shader_opaque, occ_scen_begin, occ_scen_part, occ_scen_end, occ_scen_raster, occ_dump_prep, flr, dec_ghash, dec_match, dch_alloc, dch_slot, occ_decal, occ_ptl_pre
 - `src/occ_tests.c` (370 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
   vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, occ_sky_rects
-- `src/pf.c` (381 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
-  pf_rect_cyc, pf_cull_cyc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_frame, pf_window, pf_put, pf_ms, pf_stats_line
-- `src/pf.h` (343 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
-  pf_now, pf_clk, pf_to_us, pf_k, pf_sp_leave, pf_rg_enter, pf_rg_leave, pf_lf_enter, pf_lf_leave, hl_leave, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo
-- `src/pf_q.h` (142 lines): pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
+- `src/pf.c` (404 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
+  pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_frame, pf_window, pf_put, pf_ms, pf_stats_line
+- `src/pf.h` (368 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
+  pf_now, pf_clk, pf_to_us, pf_k, pf_sp_leave, pf_rg_enter, pf_rg_leave, pf_lf_enter, pf_lf_leave, pf_lw_t0, pf_lw_t1, pf_lw_enter, pf_lw_leave, hl_leave, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo
+- `src/pf_q.h` (144 lines): pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
 
 - `src/playtest/64_playtest.asm` (1221 lines): PART 4b  PLAYTEST FLAVOUR (build.py --playtest only; design docs/modules/playtest.md, )
   pt_boot, pt_idt_hook, pt_idt_restore, pt_ud_trap, pt_mkbugs, pt_new_folder, pt_file_path, pt_fwrite, pt_flush, pt_fwrite_acc, pt_write, pt_state_build, pt_put_settings, pt_in_gameplay, pt_snapshot, pt_tick, pt_finish, pt_tsc_us, pt_notice, pt_tick_ms, pt_overlay_flags, pt_draw, pt_ckpt_hook, pt_revert_hook, pt_coresave_hook, pt_coreload_hook, pt_last_state, pt_crash_write, pt_crash_shot, pt_test_crash
@@ -204,9 +204,9 @@
   pt_kbc_reset, pt_kbc_patch, pc_export, pc_save, pc_stop_ex, pc_stop_bc, pc_path, pc_s, pc_h, pc_write, pc_page_arm, pt_kbc_arm, rc_test_frame
 - `src/playtest/pt_rate.c` (88 lines): pt_rate.c - #330 (D-arch-95 slice A, parent #329): RATING BUILDS. #included by gov.c (before the gov_frame wrapper) ONLY when the build has
   rate_maxv, rate_move, rate_apply, rate_put, rate_putd, rate_key, rate_label
-- `src/seam.c` (2484 lines): seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
+- `src/seam.c` (2483 lines): seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
   se_f, se_kc, se_u, se_c, se_ne32, se_cp3, se_dot3, se_xf, se_frnorms, se_zero32, se_kalloc, se_aused, se_budget, se_apeak, se_palloc, se_pfree, se_free, se_mkvb, se_create, se_repk, se_fence, se_expn, se_phi, se_lutfill, se_lutok, se_ginit, se_weld, se_edge, se_logfind, se_plane, se_vote, se_tri, se_cpy32, se_tsc, se_gather, se_projx, se_oc, se_clipl, se_cring, se_carm ...
-- `src/seam_ctr.c` (1039 lines): seam_ctr.c - the FRAME-CONTRAST SERVICE and the contrast weight of SEAM's model priority (#included by seam.c before
+- `src/seam_ctr.c` (1037 lines): seam_ctr.c - the FRAME-CONTRAST SERVICE and the contrast weight of SEAM's model priority (#included by seam.c before
   sc_gmode, sc_pad, sc_full, sc_irows, sc_fus, sc_fus16, sc_reproject, sc_fuse, sc_min, sc_max, sc_pk, sc_dims, sc_vrow, sc_copy1, sc_copy, sc_bc, sc_bcls, sc_build, seam_ctr_read, seam_ctr_mode, sc_poll, sc_begin, sc_dbg, sc_target, sc_draw, sc_swap, sc_cmpread, sc_cmppost, sc_post, sc_q, seam_contrast, sc_hcand, sc_hread, sc_hpoll, sc_hpost, sc_inst, sc_x16, sc_step, sc_weight, sc_fref_eval ...
 - `src/seam_hyb.c` (654 lines): seam_hyb.c - S-HYB, the GEAA GPU HYBRID PATH (docs/modules/geaa.md
   semh_q, semh_cl, semh_np3, semh_ns, semh_nd, semh_el, semh_live, semh_drop, semh_sweep, semh_rg, semh_skip, semh_cls, semh_emit, semh_fit, semh_us, semh_sort, semh_rr, semh_build, semh_find, semh_use, semh_vsok, semh_cut, semh_crow, semh_node, semk_build, semk_draw, semk_rest, semh_hyg, semh_frame, seam_hyb_path, sdb_box, seam_ini
@@ -214,7 +214,7 @@
   semh_hv
 - `src/seam_ls.c` (83 lines): seam_ls.c - NV2A LINE SMOOTHING on GEAA's own edge lines, a dev-only HW EXPERIMENT. TELEM builds only (telem / study
   sls_key, sls_w, sls_lutdone, sls_pre, sls_mark, sls_post, sls_end
-- `src/seam_model.c` (2597 lines): , included by seam.c: all owned memory is CPU-only. Node matrices are
+- `src/seam_model.c` (2592 lines): , included by seam.c: all owned memory is CPU-only. Node matrices are
   sem_symbols, rk_in, rk_out, c36_hook, sem_pfls, sem_abusy, sem_paused, sem_any, sem_pcap, sem_pcap, sem_o_f, sem_o_e, sem_o_l, sem_o_v, sem_o_c, sem_pbytes, sem_cs, sem_ca, sem_er, sem_fr, sem_bn, sem_fa, sem_ea, sem_sp, sem_op, sem_el, sem_vp, sem_vcopy, sem_fd, sem_fpass, sem_fsfit, sem_charge, sem_alloc, sem_move32, sem_bfree, sem_tfree, sem_pfree, sem_compact, sem_evict_age, sem_evict ...
 - `src/seam_model_cache.c` (393 lines): new file kind: Z:\h720\seam\<map>.smm (D-arch-64, #249: it was D:\aa; a release build writes nothing to D: but the screenshots and the ini).
   sem_wpart, sem_wbad, sem_name, sem_rclose, sem_wend, sem_hash, sem_pb, sem_verify, sem_ropen, sem_aalloc, sem_hok, sem_load, sem_arun, sem_aus, sem_apoll, sem_stream, sem_wstep
@@ -248,8 +248,8 @@
   stockb, _Files, _exalloc, fake_quad, frame
 - `tests/emu_dev.py` (122 lines): !/usr/bin/env python3
   check, intr, begin, end, delta, clock, gov, wait
-- `tests/emu_fa.py` (357 lines): !/usr/bin/env python3
-  check, site, calls_to, cyc, mkstub, coststub, frame, busy, rd, pfa
+- `tests/emu_fa.py` (414 lines): !/usr/bin/env python3
+  check, site, calls_to, cyc, mkstub, coststub, frame, busy, rd, pfa, srec, frame341
 - `tests/emu_fps.py` (186 lines): !/usr/bin/env python3
   load_syms, Emu, check, frame
 - `tests/emu_fr.py` (189 lines): !/usr/bin/env python3
@@ -266,7 +266,7 @@
   check, _dsl, H, dyn_on, hy_of, run, changes, steps, gaps, bounded, fps, windows_lim, jit, aq_on, lights, phase_feed, run_aq, rad_changes, seam_feed, seam_run, first, hyb, run106, nchg, feeds, phases, omni, ipmeter, ipn, clip_run, ptl_cpu, ph106f, gpu106f, first106, seam106, phases_lag, gpu106g, plan_log, busy, gv
 - `tests/emu_gown.py` (580 lines): !/usr/bin/env python3
   check, gd, gw, f2u, ret, set_get, _alloc, draw, seg, gcur, emit, surf_words, st, _save, _setup, _restore, _quad, _setrt, ck_, nviol, ring_last, path, _endprim, _endvis
-- `tests/emu_gpu.py` (10253 lines): !/usr/bin/env python3
+- `tests/emu_gpu.py` (10255 lines): !/usr/bin/env python3
   check, stub, mut_hook, _host_tsc, call, surf, res, nblock, ptab, GPU, clear_binding, walk, which, select, stencil_mode, rs_set, tss_set, vp_set, vsc_set, view_set, psdef, nofc, snapshot, setup_surfaces, halo_state, gpass_pass, mod_pass, verify, run_all, xstub, fmt_code, hdr, dec_size, _rng, vsfix_hook, verify_vs, _ic, run_site, cost_ceiling
 - `tests/emu_hang.py` (536 lines): !/usr/bin/env python3
   check, Boot, dispatch_loop, mark_crash, flag_writes, kx_run, st, recx

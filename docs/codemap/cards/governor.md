@@ -3,7 +3,7 @@
 Measure the work limiting frame rate (`gov_frame`). Choose quality or CPU-work changes that can improve the frame (`gov_frame`); Keep or undo changes according to measured benefit (`lr_*`, `gcs_*`).
 
 State: default-on in release · g_gov_en=1. verification not recorded.
-Release cave: <span title="31481 bytes">30.7 KB</span> (includes alignment).
+Release cave: <span title="31497 bytes">30.8 KB</span> (includes alignment).
 
 ## Routines
 
