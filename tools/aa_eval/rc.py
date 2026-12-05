@@ -3,7 +3,7 @@
 The SAME 60-word D3DPIXELSHADERDEF the console runs (the baseline TFAA implementation `struct tfps`, 0xF0 bytes) is the unit of truth:
   encode(spec)  symbolic combiner spec (docs/modules/tooling.md) -> 60 words (paste into an aa1t0-style stand-in);
   evaluate(words, tex) per-pixel evaluation of those words on N pixels at once (numpy), same semantics as the
-  reference implementation tests/emu_gpu.py `ps_eval` (input mappings, dot / mul, output shift / bias, [-1, 1] clamp,
+  reference implementation emu_gpu `ps_eval` (input mappings, dot / mul, output shift / bias, [-1, 1] clamp,
   final combiner A*B + (1-A)*C + D), extended with what emu_gpu does not model: MUX (r0.a MSB / LSB), AB / CD
   BLUE_TO_ALPHA, the final combiner's EF_PROD / V1R0_SUM registers and COMPLEMENT flags, SAME_C0 / SAME_C1.
 Word layout (index): ain 0-7, fabcd 8, fefg 9, c0 10-17, c1 18-25, aout 26-33, rin 34-41, cmp 42, fc0 43, fc1 44,

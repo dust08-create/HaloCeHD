@@ -15,7 +15,7 @@ when resolution / AA / dynamic / vsync / frame rate changed), pokes (governor, s
 (default b30_battle, scene-put before; `--scene core` = core-load of the console's current slot), the same input (a fixed
 hold = an uploaded recording, or rec:FILE from mod/telemetry/), settle (game ticks), OCC_t0d_reset, a window of N game ticks,
 one atomic snapshot (OCC_t0d_snap_req), the draw counters (tl_dc_*) before the reset / at the end of the wait loop, the conditions read back. Library: parse_config,
-run_bench, restore (used by t0d2_matrix.py and tests/emu_t0d2tools.py, which runs it against hw.Sim)."""
+run_bench, restore (used by t0d2_matrix.py and emu_t0d2tools, which runs it against hw.Sim)."""
 import sys, os, re, json, time, struct, datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

@@ -42,14 +42,14 @@ Depth image: 256 × 144 × 2 = 73,728 B (`OW`, `OH`, `zbuf`). Per-frame GPU work
 Depth keys are reciprocal distance: larger is nearer; rasterization biases occluders away and tests use a conservative near bound (`QK`, `occ_raster.c`, `occ_cull.c`).
 Alpha-tested geometry cannot safely fill holes as opaque occluders (`occ_draw`). Visibility is per window, so restoration and publishing must follow the window hooks (`occ_restore`, `occ_publish`).
 The software path, scenery proxies and later-pass tests are distinct stages (`occ_scenery.c`, `occ_level.c`, `occ_objects.c`). The dev GPU and hybrid paths are experiments, controlled by `gocc_stage` and `hyb_on`; `cv0_on` gates their measurement support (`gocc.c`, `occ_hyb.c`, `cv0.c`).
-The per-part bound cache (`part_info`, `occ_objects.c`) takes its radius with one `sse_sqrt` (D-arch-31, #170; always on, no toggle): it replaced a 30-step Newton loop (about 30 `divss` per cache fill). The caller `occ_part` runs inside the xmm save of `45_occ_glue.asm`. The stored radius is `sqrt(r2) * 1.001 + 0.001`; the old loop was within 1 ulp of the root, so the stored radius differs by at most 2 ulp, except a one-vertex part (r2 = 0) where the old loop left a 2^-30 residue. `tests/emu_occsqrt.py` proves it through the real compiled function (`--base` also compares the old build's cache entries and `occ_st` counters).
+The per-part bound cache (`part_info`, `occ_objects.c`) takes its radius with one `sse_sqrt` (D-arch-31, #170; always on, no toggle): it replaced a 30-step Newton loop (about 30 `divss` per cache fill). The caller `occ_part` runs inside the xmm save of `45_occ_glue.asm`. The stored radius is `sqrt(r2) * 1.001 + 0.001`; the old loop was within 1 ulp of the root, so the stored radius differs by at most 2 ulp, except a one-vertex part (r2 = 0) where the old loop left a 2^-30 residue. `emu_occsqrt` proves it through the real compiled function (`--base` also compares the old build's cache entries and `occ_st` counters).
 The per-node bound radius in `occ_part` is `occ_node_r` (`helpers.h`): one `sqrtss` times a 1.0000005 round-up (never below the exact root, so no false cull), `d < 1e-6` gives 0; it replaced a 24-step Newton divide loop per used node (#292, #218 S1; result: docs/measure/292_result.md; host test: tests/host/test_occ_sqrt.py).
 Culler work may move between CPU and GPU, but arbitrary visibility suppression is not a governor lever (`GL_OCC`, `gov_occ_path`).
 
 ## Open questions
 
 CPU/GPU hybrid promotion criteria and proven GPU-readback lifetime: not documented as accepted production behavior.
-Per-scene conservative-cull hardware coverage remains a verification obligation (`tests/emu_res.py`, `tests/emu_hyb.py`).
+Per-scene conservative-cull hardware coverage remains a verification obligation (`tests/emu_res.py`, `emu_hyb`).
 
 ## #315 hot-loop profile (D-proc-108), culler
 

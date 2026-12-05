@@ -2,7 +2,7 @@
 """test_ini_vsync.py - #288 (D-arch-77): V-sync OFF (uncapped) is gone. The VSYNC rows are 0 ON / 1 SOFT / 2 ADAPTIVE under the keys vsyn3_menu / vsyn3_sp /
 vsyn3_mp; an older ini's vsync_* line (0 OFF 1 ON 2 SOFT 3 ADAPTIVE) is rewritten by the shipping ini cleaner (src/fsx.c fx_ini_clean, which calls
 fx_ini_vs3) before the asm ini_load parses it: OFF loads as ON, the others keep their choice. The real functions are cut out of fsx.c and compiled with gcc (no copy,
-no stub). The menu half (the list has 3 entries, ON first) is checked in tests/emu_menu.py. Plain unittest."""
+no stub). The menu half (the list has 3 entries, ON first) is checked in emu_menu. Plain unittest."""
 import shutil, subprocess, tempfile, unittest
 from pathlib import Path
 

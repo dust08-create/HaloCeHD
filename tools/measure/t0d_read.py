@@ -5,7 +5,7 @@ histograms, consumers), waits <seconds>, takes ONE consistent copy (OCC_t0d_snap
 frame end; --live reads the live arrays like task 012 did, and builds without OCC_t0d_snap do that anyway) and prints per
 frame. --clock also asks for one clock-bound check (OCC_t0d_clk_req; run it with the game paused or in a menu so the GPU is
 idle). Run from mod/, through `hw.py run -- tools/measure/t0d_read.py ...` under a lease. Layout of OCC_t0d_st = the
-APPEND-ONLY enum in src/dev/t0d.c (tests/emu_t0d.py checks it). Pokes (hw.py): OCC_t0d_on bits: any = points + slack, 1 consumers
+APPEND-ONLY enum in src/dev/t0d.c (emu_t0d checks it). Pokes (hw.py): OCC_t0d_on bits: any = points + slack, 1 consumers
 + cumulative counts (+ obj -> cull_ranges slack), 2 probe (a), 4 probe (b), 8 upside, 16 transform, 32 end-of-frame probes,
 64 (task 021, gov12 M0) the culler meter pf_us[PQ_CULL] vs the wall spans of occ_fhook / occ_cull / occ_pub's restore (T_M block);
 OCC_t0d_spin_us = W; OCC_t0d_margin_us (default 100); OCC_t0d_pred_lat_us (default 1000).

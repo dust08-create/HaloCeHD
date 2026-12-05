@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """test_ip_detect.py - #309: the per-frame node change decisions of src/interp.c (ip_begin hashes, ip_end rewrite check) are pinned.
 1. Source: the node hash is the 13-dword FNV over raw dwords (bit-exact: -0 and NaN payloads are changes).
-2. Behaviour: tests/emu_interp.py (the real image in the emulator; its DIGEST covers the output memory, the camera, ip_pf_* / ip_w_* counters and the per-frame masks after every call; its new
+2. Behaviour: emu_interp (the real image in the emulator; its DIGEST covers the output memory, the camera, ip_pf_* / ip_w_* counters and the per-frame masks after every call; its new
    checks cover +0 -> -0, NaN, equal NaN bits and a different NaN payload) must print ALL OK and the pinned DIGEST. Needs a built release image: IP_EMU_BUILD=builds/<tag>; skipped without it.
 Plain unittest."""
 import os, re, subprocess, sys, unittest
@@ -22,7 +22,7 @@ class Source(unittest.TestCase):
 class Emulator(unittest.TestCase):
     def test_digest(self):
         b = os.environ['IP_EMU_BUILD']
-        p = subprocess.run([sys.executable, str(ROOT / 'tests' / 'emu_interp.py'), b + '.xbe', b + '.map'], cwd=ROOT, env=dict(os.environ, PYTHONPATH=str(ROOT / 'tests')),
+        p = subprocess.run([sys.executable, str(ROOT / 'tests' / 'emu_interp'), b + '.xbe', b + '.map'], cwd=ROOT, env=dict(os.environ, PYTHONPATH=str(ROOT / 'tests')),
                            capture_output=True, text=True, timeout=600)
         self.assertIn('ALL OK', p.stdout, p.stdout[-2000:] + p.stderr[-500:])
         m = re.search(r'DIGEST ([0-9a-f]{40})', p.stdout)
