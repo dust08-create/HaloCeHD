@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # wt_setup.sh BRANCH DIR - make a ready-to-build worktree (task 098): new BRANCH from main, or attach BRANCH if it exists;
-# then copy the untracked, git-ignored inputs: base/defaultHaloCE.xbe (stock NTSC 1.0, sha-checked) and re/maps/*.
+# then copy the untracked, git-ignored inputs: base/defaultHaloCE.xbe (stock NTSC 1.0, sha-checked), re/maps/* and the main checkout's gate/target (a warm gate build).
 # Asset source: $H720_ASSETS (a checkout that has base/ + re/maps/), else the main checkout (git worktree list's first
 # entry), else any other worktree that has a stock base/defaultHaloCE.xbe.
 # usage: tools/wt_setup.sh task/099-foo /home/claude/w099 [--from REF]   (REF: start point of a NEW branch, default main)
@@ -11,6 +11,10 @@ BR=$1; DIR=$2; FROM=main
 [ "${3:-}" = --from ] && FROM=${4:?--from needs a ref}
 REPO=$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel)
 STOCK=ed3a8e962351ad6c4b3b620768fb6a0bda658963390252439ea036d5ede3a3ac   # tools/build.py STOCK_SHA
+# #328: BRANCH must be a branch name. A 40-hex sha (or anything check-ref-format --branch rejects) used to make a stray branch at main and silently check out main.
+if printf '%s' "$BR" | grep -Eq '^[0-9a-fA-F]{40}$' || ! git -C "$REPO" check-ref-format --branch "$BR" >/dev/null 2>&1; then
+  echo "wt_setup: '$BR' is not a valid branch name (a commit sha or a malformed name): give a branch like task/123-foo; to inspect a sha use: git worktree add --detach DIR SHA" >&2; exit 2
+fi
 
 if [ -e "$DIR" ] && [ -n "$(ls -A "$DIR" 2>/dev/null)" ]; then
   git -C "$DIR" rev-parse --git-dir >/dev/null 2>&1 || { echo "wt_setup: $DIR exists and is not a worktree" >&2; exit 1; }
@@ -36,6 +40,9 @@ mkdir -p "$DIR/base" "$DIR/re/maps"
 cp -p "$SRC/base/defaultHaloCE.xbe" "$DIR/base/"
 if [ -d "$SRC/re/maps" ] && [ -n "$(ls -A "$SRC/re/maps")" ]; then cp -rp "$SRC/re/maps/." "$DIR/re/maps/"
 else echo "wt_setup: WARNING $SRC/re/maps empty: emu_menu will SKIP" >&2; fi
+# #328: seed the gate's build cache from the main checkout so a fresh worktree does not compile the gate (~100 s); a cache that is already there is kept
+GT=$(git -C "$REPO" worktree list --porcelain | sed -n '1s/^worktree //p')/gate/target
+if [ -d "$GT" ] && [ ! -e "$DIR/gate/target" ] && [ -d "$DIR/gate" ]; then cp -a "$GT" "$DIR/gate/target" && echo "wt_setup: gate/target seeded from $GT"; fi
 ok "$DIR" || { echo "wt_setup: base xbe copy failed the stock sha check" >&2; exit 1; }
 echo "wt_setup: assets from $SRC: base/defaultHaloCE.xbe (stock sha ok), re/maps/ ($(ls "$DIR/re/maps" | wc -l) files)"
 echo "wt_setup: next: cd $DIR && python3 tools/build_all.py TAG"
