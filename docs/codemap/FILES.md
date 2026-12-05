@@ -188,7 +188,7 @@
   rt_reset, span4, span4t, raster, occ_hiz_build, rec, box_hidden, box_hidden0
 - `src/occ_scenery.c` (546 lines): occ_scenery.c - scenery occluder cache + raster, debug dump header, decals, particles.
   sh_clear, sc_same, has_sub, shader_opaque, occ_scen_begin, occ_scen_part, occ_scen_end, occ_scen_raster, occ_dump_prep, flr, dec_ghash, dec_match, dch_alloc, dch_slot, occ_decal, occ_ptl_pre
-- `src/occ_tests.c` (370 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
+- `src/occ_tests.c` (369 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
   vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, occ_sky_rects
 - `src/pf.c` (443 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
   pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms, pf_stats_line
@@ -208,8 +208,8 @@
   rate_maxv, rate_move, rate_apply, rate_put, rate_putd, rate_key, rate_label
 - `src/seam.c` (2483 lines): seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
   se_f, se_kc, se_u, se_c, se_ne32, se_cp3, se_dot3, se_xf, se_frnorms, se_zero32, se_kalloc, se_aused, se_budget, se_apeak, se_palloc, se_pfree, se_free, se_mkvb, se_create, se_repk, se_fence, se_expn, se_phi, se_lutfill, se_lutok, se_ginit, se_weld, se_edge, se_logfind, se_plane, se_vote, se_tri, se_cpy32, se_tsc, se_gather, se_projx, se_oc, se_clipl, se_cring, se_carm ...
-- `src/seam_ctr.c` (1037 lines): seam_ctr.c - the FRAME-CONTRAST SERVICE and the contrast weight of SEAM's model priority (#included by seam.c before
-  sc_gmode, sc_pad, sc_full, sc_irows, sc_fus, sc_fus16, sc_reproject, sc_fuse, sc_min, sc_max, sc_pk, sc_dims, sc_vrow, sc_copy1, sc_copy, sc_bc, sc_bcls, sc_build, seam_ctr_read, seam_ctr_mode, sc_poll, sc_begin, sc_dbg, sc_target, sc_draw, sc_swap, sc_cmpread, sc_cmppost, sc_post, sc_q, seam_contrast, sc_hcand, sc_hread, sc_hpoll, sc_hpost, sc_inst, sc_x16, sc_step, sc_weight, sc_fref_eval ...
+- `src/seam_ctr.c` (1034 lines): seam_ctr.c - the FRAME-CONTRAST SERVICE and the contrast weight of SEAM's model priority (#included by seam.c before
+  sc_gmode, sc_pad, sc_full, sc_irows, sc_fus, sc_fus16, sc_reproject, sc_fuse, sc_min, sc_max, sc_pk, sc_dims, sc_vrow, sc_copy1, sc_copy, sc_bc, sc_bcls, sc_build, seam_ctr_mode, sc_poll, sc_begin, sc_dbg, sc_target, sc_draw, sc_swap, sc_cmpread, sc_cmppost, sc_post, sc_q, sc_hcand, sc_hread, sc_hpoll, sc_hpost, sc_inst, sc_x16, sc_step, sc_weight, sc_fref_eval, sc_fsave, sc_pen ...
 - `src/seam_hyb.c` (654 lines): seam_hyb.c - S-HYB, the GEAA GPU HYBRID PATH (docs/modules/geaa.md
   semh_q, semh_cl, semh_np3, semh_ns, semh_nd, semh_el, semh_live, semh_drop, semh_sweep, semh_rg, semh_skip, semh_cls, semh_emit, semh_fit, semh_us, semh_sort, semh_rr, semh_build, semh_find, semh_use, semh_vsok, semh_cut, semh_crow, semh_node, semk_build, semk_draw, semk_rest, semh_hyg, semh_frame, seam_hyb_path, sdb_box, seam_ini
 - `src/seam_hyb.h` (72 lines): seam_hyb.h - S-HYB's declarations (seam_hyb.c has the description); #included by seam_model.c ahead of the pool
