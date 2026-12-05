@@ -24,7 +24,6 @@
  *
  * API: sc_q(u0, v0, u1, v1) = the contrast of a screen rect (normalized 0..1, v down) 0..255: (mean + max) / 2 of the cells, at the
  * finest level where the rect spans <= 4 x 4 cells (<= 15 cells read at L3). 255 (neutral) when there is no fresh grid.
- * seam_contrast(rect) (u32, cdecl) is the same for other consumers (the governor later).
  *
  * SEAM priority (sem_record): sem_bpri = 16 + 4 log2(screen radius px) (1..190; FP 255, unknown size 200, eye inside 254
  * are NOT weighted). The record's sphere is projected to a screen rect, its contrast c -> weight w = (c - SC_LO) / (SC_HI - SC_LO)
@@ -408,7 +407,6 @@ SE_HOT SE_NI void sc_build(void)
     if (sb_b.on) sc_bcls(); else sb_bvalid = 0;                       /* r1: the GEAA BUDGET's BSP cell classes (only while its BSP stage runs) */
 }
 /* the whole target at once (exported for the tests; nothing pending afterwards) */
-void seam_ctr_read(void) { sc_irows(); sc_row = 0; sc_copy(sc_gh); sc_build(); sc_row = 0; sc_out = 0; }
 /* the tests: set the mode's dims without the GPU (m 0 / 1) */
 void seam_ctr_mode(u32 m) { sc_dims(m); }
 /* once per frame: the report back -> start reading; reading -> the next sc_rpf rows (the L0 rows with them), then the levels on a frame of
@@ -722,7 +720,6 @@ SE_HOT SE_NI u32 sc_q(float u0, float v0, float u1, float v1)
     return (sum / n + mx + 1u) >> 1;
 }
 /* the API for other consumers (the governor later): rc = { u0, v0, u1, v1 } (screen, 0..1, v down) -> 0..255 (255 = no fresh grid) */
-u32 seam_contrast(const float *rc) { return sc_q(rc[0], rc[1], rc[2], rc[3]); }
 /* sem_record: the penalty (0..PMAX steps) of the record being made - sphere s (world centre, radius), the instance key (part, the object's
  * node array objn, ); 0 when weighting is off. EMA + hysteresis per instance (see the header) */
 /* ---- round 8, HIER (grid mode 5): the coarse grid is CHEAP; records whose coarse reading is not clearly high (c < SC_HI + 16) are
