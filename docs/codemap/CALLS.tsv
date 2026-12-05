@@ -2284,11 +2284,7 @@ seam_bsp_loaded	sem_reset
 seam_bsp_stub	occ_xrest
 seam_bsp_stub	occ_xsave
 seam_bsp_stub	seam_bsp_loaded
-seam_contrast	sc_q
 seam_ctr_mode	sc_dims
-seam_ctr_read	sc_build
-seam_ctr_read	sc_copy
-seam_ctr_read	sc_irows
 seam_frame	gspan_frame
 seam_frame	memset
 seam_frame	se_zero32

@@ -3,7 +3,7 @@
 Find edges and soften them through a shared depth mask and resolve (`seam_post`). Support world, rigid and skinned geometry (`seam.c`, `seam_model.c`, `seam_skin.c`); Choose CPU or hybrid execution without changing the intended edge coverage (`seam_hyb_path`).
 
 State: present but off by default · set_msaa_sp/mp/menu=0 (GEAA is index 9). verification not recorded.
-Release cave: <span title="125246 bytes">122 KB</span> (includes alignment).
+Release cave: <span title="125166 bytes">122 KB</span> (includes alignment).
 
 ## Routines
 
@@ -18,7 +18,7 @@ Release cave: <span title="125246 bytes">122 KB</span> (includes alignment).
 - `sem_select` — sem_select: selects the model’s visible silhouettes and creases for the current camera and detail rules (src/seam_model.c:2023)
 - `se_select` — se_select: selects eligible visible world edges from the table using the current camera and edge priorities (src/seam.c:1178)
 - `se_cload` — se_cload: loads a world-edge table only after validating its cache layout and checksums (src/seam.c:1836)
-- 346 more supporting routines; request `--card geaa --routine NAME` for a contract.
+- 344 more supporting routines; request `--card geaa --routine NAME` for a contract.
 
 ## Hooks
 
@@ -33,7 +33,7 @@ Called by: culler (9), dev (3), governor (1).
 
 ## Buffers and lifetime
 
-- `sc_li`: <span title="16 bytes">16 B</span>; static in the cave (src/seam_ctr.c:933)
+- `sc_li`: <span title="16 bytes">16 B</span>; static in the cave (src/seam_ctr.c:930)
 - `sem_heads`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:310)
 - `sem_all`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:310)
 - `sem_pfw`: <span title="112 bytes">112 B</span>; static in the cave (src/seam_model.c:317)

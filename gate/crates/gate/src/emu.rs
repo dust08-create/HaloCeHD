@@ -145,6 +145,7 @@ pub fn parse(text: &str) -> Result<Table, String> {
 pub fn validate(t: &Table, on_disk: &BTreeSet<String>, modules: &[(String, Vec<String>)]) -> Vec<String> {
     let mut bad = Vec::new();
     for s in on_disk {
+        if s == "res" { continue; } // tests/emu_res.py is the harness, not a suite (D-proc-117)
         if !t.strip.contains_key(s) && !t.keep.iter().any(|k| &k.name == s) {
             bad.push(format!("{} is not classified in {TABLE} (add it under [keep.{s}] or [strip.{s}])", suite_file(s)));
         }
@@ -718,12 +719,6 @@ pub type Site = (&'static str, &'static str, &'static str, &'static str);
 /// The reviewed sites (048g).
 pub const LOAD_SITES: &[Site] = &[
     (
-        "tests/emu_d3d_rt.py",
-        "getattr",
-        "lhfp = [UC_X86_REG_FPCW, UC_X86_REG_FPSW, UC_X86_REG_FPTAG] + [getattr(sys.modules['unicorn.x86_const'], 'UC_X86_REG_FP%d' % j) for j in range(8)]",
-        "unicorn register constants by name; loads no code",
-    ),
-    (
         "tests/uc_native.py",
         "spawn",
         "try: p = subprocess.run([cc, '-O2', '-shared', '-fPIC', '-o', tmp, src], capture_output=True, text=True)",
@@ -740,18 +735,6 @@ pub const LOAD_SITES: &[Site] = &[
         "import",
         "import ctypes, hashlib, os, shutil, stat, subprocess, sys, tempfile",
         "the same ctypes import, judged by the import allowlist (ctypes is not on it): the native helper only (048h review)",
-    ),
-    (
-        "tests/uc_wcread.py",
-        "mention",
-        "import atexit, bisect, ctypes, os, sys",
-        "ctypes struct layouts and casts for the C read hook that uc_native builds and loads (reviewed above); loads no Python (#324: emu_ptcrash reaches it through emu_shots)",
-    ),
-    (
-        "tests/uc_wcread.py",
-        "import",
-        "import atexit, bisect, ctypes, os, sys",
-        "the same ctypes import, judged by the import allowlist: struct types and pointer casts only, no library of its own (#324)",
     ),
 ];
 

@@ -12,7 +12,7 @@ E = Emu(sys.argv[1], sys.argv[2]); S = E.S
 try: BUILD_TAG = json.load(open(os.path.splitext(sys.argv[1])[0] + '.json'))['tag'].encode()   # task 098: the tag build.py gave this build
 except (OSError, ValueError, KeyError): BUILD_TAG = os.path.splitext(os.path.basename(sys.argv[1]))[0].encode()
 import tempfile
-_OUT = os.environ.get('EMU_OUT') or tempfile.mkdtemp(prefix='emu_telem_')  # telem_stream.bin / telem_file.bin (for tools/telem_parse.py); run_all.py sets EMU_OUT
+_OUT = os.environ.get('EMU_OUT') or tempfile.mkdtemp(prefix='emu_telem_')  # telem_stream.bin / telem_file.bin (for tools/telem_parse.py); the gate sets EMU_OUT
 os.makedirs(_OUT, exist_ok=True)
 if not os.environ.get('EMU_OUT'): print('scratch output dir:', _OUT)
 # virtual TSC (as emu_fps): RDTSC in the listed functions -> INT 0x80 -> E.T (+50 per read so spins advance)

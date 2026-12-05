@@ -17,7 +17,7 @@ Release cave: <span title="14014 bytes">13.7 KB</span> (includes alignment).
 - `sse_sqrt` — sse_sqrt: calculates a square root for geometric helpers using the console’s supported scalar floating-point instruction (src/helpers.h:16)
 - `str_cat` — str_cat: appends a terminated string to a caller-supplied text buffer while file paths or messages are assembled (src/helpers.h:52)
 - `fbits` — fbits: copies a floating-point value’s exact bit pattern into an integer for graphics constants and comparisons (src/helpers.h:40)
-- `mod_ui_inject` — mod_ui_inject: builds and connects the mod’s option pages after the HUD map loads (src/asm/20_menu.asm:760)
+- `occ_node_r` — occ_node_r: gives the culler the safe bound radius (never too small) for one node from its squared distance (src/helpers.h:26)
 - 56 more supporting routines; request `--card build --routine NAME` for a contract.
 
 ## Hooks
@@ -71,7 +71,7 @@ More: [Module controls and context](../../../docs/modules/build.md).
 
 ## Rules and check status
 
-- D-arch-77 (#288): the mod menu VSYNC list is ON / SOFT / ADAPTIVE (`list_vsync`, `help_vsync`, `src/asm/20_menu.asm`); the stored value is the list position, the ini keys are `vsyn3_menu` / `vsyn3_sp` / `vsyn3_mp`. [check: tests/emu_fps.py]
+- D-arch-77 (#288): the mod menu VSYNC list is ON / SOFT / ADAPTIVE (`list_vsync`, `help_vsync`, `src/asm/20_menu.asm`); the stored value is the list position, the ini keys are `vsyn3_menu` / `vsyn3_sp` / `vsyn3_mp`. [check: emu_fps]
 - D-arch-3: limit static image edits to cave mapping and the initial entry hook; install all other hooks at runtime. [no check yet]
 - D-arch-3a: declare every patch in one runtime table, with any live-toggle mechanism beside its owning entry. [no check yet]
 - D-arch-6a / D-arch-13: grow the cave per feature as needed, with no release byte limit; tickets report the byte delta, and every build flavour keeps page-table verification and per-module size reports. [no check yet]

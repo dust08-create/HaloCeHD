@@ -6,7 +6,7 @@
  * The model below stands in for L0 stock/ (-DSTOCK_MODEL): D3D's scissor store as 0x181D50 does it (count 0 = ONE rect = the
  * viewport), the NV2A's 8 PERSISTENT window registers (a count-n write leaves windows n..7 as they were: why scis_n rewrites all 8),
  * SetViewport ending in SetScissors(0) (0x181922), and a SetRenderTarget that does NOT touch the scissor (worst case).
- * Run: tests/cbmc/run.sh (cbmc 5.95). Not in run_all: the gate decision is the owner's (D7). */
+ * Run: tests/cbmc/run.sh (cbmc 5.95). Not in the gate: the gate decision is the owner's (D7). */
 #include <stdint.h>
 #include "../../src/stock/stock.h"
 #include "../../src/hal/rt.h"

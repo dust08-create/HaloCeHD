@@ -5,8 +5,3 @@ lr_ntab	tools/hw.py	hw.py reads it by name from the .syms file (size of the lr_t
 seam_res	tools/hw.py	hw.py reads the seam probe block through its symbol
 ss_prune_done	tools/hw.py	hw.py reads the shot prune mailbox by symbol
 ss_prune_keep	tools/hw.py	hw.py writes the shot prune mailbox by symbol (shots prune keep=N)
-occ_vt_force	tests/emu_perf.py	the emulator suite reads and writes it as OCC_occ_vt_force
-gsurf_depth16	tests/emu_gpu.py	the emulator suite calls it as OCC_gsurf_depth16
-push_kick	tests/emu_gpu.py	the emulator suite calls it as OCC_push_kick
-seam_ctr_read	tests/emu_gpu.py	the emulator suite calls it through the symbol map (SMS)
-seam_contrast	tests/emu_gpu.py	the emulator suite calls it through the symbol map (SMS)

@@ -7,26 +7,24 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 
 ## Routines
 
-- `act` — act: reads whether the emulated render-target arena became active (tests/emu_arena.py:98)
-- `apply` — apply: runs a resolution computation and application in the emulator, returning its selected render resolution (tests/emu_arena.py:102)
-- `arena_checks` — arena_checks: verifies arena allocation, lifetime overlap, resource headers and byte accounting for one frame mode (tests/emu_arena.py:136)
-- `check` — check: prints an arena-test assertion and records its name when it fails (tests/emu_arena.py:26)
-- `d3dlog` — d3dlog: selects graphics calls from the arena test log while excluding heap bookkeeping (tests/emu_arena.py:106)
-- `h_alloc` — h_alloc: supplies zeroed emulated heap memory for arena-test graphics headers (tests/emu_arena.py:63)
-- `hdr` — hdr: reads an emulated graphics resource header for arena layout assertions (tests/emu_arena.py:80)
-- `k_alloc` — k_alloc: emulates aligned physical allocation for the render-target arena tests (tests/emu_arena.py:40)
-- `k_free` — k_free: emulates physical freeing and records invalid frees during arena tests (tests/emu_arena.py:52)
-- `kbytes` — kbytes: counts the physical bytes still live in the arena test (tests/emu_arena.py:72)
-- `knob` — knob: selects whether the arena path is enabled for the next test operation (tests/emu_arena.py:97)
-- `mkhdr` — mkhdr: encodes and writes a test value into emulated console memory while a host fixture is prepared (tests/emu_arena.py:205)
-- `pitch` — pitch: decodes a tested graphics resource&#x27;s row pitch from its header (tests/emu_arena.py:127)
-- `place` — place: calls the arena slot-placement routine with a proposed offset, size and lifetime (tests/emu_arena.py:192)
-- `put` — put: writes an arena-test control value into the emulated image (tests/emu_arena.py:96)
-- `rt_globals_arena` — rt_globals_arena: checks that all render-target globals point to the expected arena headers (tests/emu_arena.py:296)
-- `run_wb` — run_wb: runs the emulated render-stage wrapper up to its common path and reads the result flag (tests/emu_arena.py:218)
-- `slots` — slots: reads the arena&#x27;s slot offsets, sizes and live-phase masks (tests/emu_arena.py:125)
-- `pop` — Calls hl_pop (tests/emu_hl315.py:59)
-- 1483 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- `Boot` — Boot: boots the patch with a simulated console filesystem for persistence and error-path tests (tests/emu_fs.py:37)
+- `_spy` — _spy: records filesystem-busy state when a mocked file-create call occurs (tests/emu_fs.py:418)
+- `check` — check: reports a filesystem assertion and records failed cases (tests/emu_fs.py:25)
+- `crumbs` — crumbs: reads the most recent boot breadcrumb records for filesystem failure assertions (tests/emu_fs.py:488)
+- `dmap_boot` — dmap_boot: creates a boot fixture with selectable drive mapping and symbolic-link failure behavior (tests/emu_fs.py:468)
+- `prefix_ok` — prefix_ok: checks that loaded settings retain valid bounded values in the shared settings prefix (tests/emu_fs.py:62)
+- `Boot` — Boot: models one fresh boot with persistent disk content for watchdog and restart tests (tests/emu_hang.py:37)
+- `check` — check: reports a watchdog persistence assertion and records failed cases (tests/emu_hang.py:23)
+- `dispatch_loop` — dispatch_loop: feeds a stalled DISPATCH-level game thread only 1 ms clock interrupts through the emulated gate and reports how long until the watchdog resets (tests/emu_hang.py:123)
+- `flag_writes` — flag_writes: counts opens of the persistent watchdog flag during a boot test (tests/emu_hang.py:242)
+- `kx_run` — kx_run: runs an emulated restart path whose real console counterpart never returns (tests/emu_hang.py:328)
+- `mark_crash` — mark_crash: runs the real hg_crashed in a booted emulator, as the crash catcher does before its relaunch (tests/emu_hang.py:226)
+- `recx` — recx: reads the boot record&#x27;s length and its two boot-stage words from the simulated disk for the hang test (tests/emu_hang.py:472)
+- `st` — st: checks whether the current watchdog fixture invoked its reset stub (tests/emu_hang.py:396)
+- `Kernel` — Kernel: models physical-page occupancy and top-down contiguous allocation for stock-memory simulation tests (tests/emu_mem64.py:25)
+- `boot` — boot: runs the memory-limit boot parser against supplied settings and development image size (tests/emu_mem64.py:81)
+- `cfn` — cfn: calls an exported memory-limit routine and returns its emulated integer result (tests/emu_mem64.py:79)
+- 741 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 
@@ -49,7 +47,7 @@ No explicit knobs derived.
 
 ## Rules and check status
 
-- D-arch-77 (#288): the t0d2 bench has no V-sync OFF cell: `wanted_settings` refuses a `_v0` config and writes VSYNC ON (list position 0) for `_v1`; `t0d2_matrix.py` lost `--vsync-ab`. The xbox_agent ini table names the keys `vsyn3_*` (ON / SOFT / ADAPTIVE). [check: tests/emu_t0d2tools.py]
+- D-arch-77 (#288): the t0d2 bench has no V-sync OFF cell: `wanted_settings` refuses a `_v0` config and writes VSYNC ON (list position 0) for `_v1`; `t0d2_matrix.py` lost `--vsync-ab`. The xbox_agent ini table names the keys `vsyn3_*` (ON / SOFT / ADAPTIVE).
 - D-proc-29: use HaloCeHD and its Issues as the repository source of truth; keep owner journals local and README blank until public V2. [no check yet]
 - D-proc-31: keep invariants concise, living module documents current and generated maps synchronized; clean and verify the repository before pushing. [no check yet]
 More: [All module rules](../../../docs/modules/tooling.md).
@@ -59,7 +57,7 @@ More: [All module rules](../../../docs/modules/tooling.md).
 - Console: 797 lines, 0 branches (threshold 120 lines / 20 branches)
 - Hw2: 787 lines, 0 branches (threshold 120 lines / 20 branches)
 - Bridge: 474 lines, 0 branches (threshold 120 lines / 20 branches)
-- 4 rules with no check
+- 5 rules with no check
 
 ## Technique
 

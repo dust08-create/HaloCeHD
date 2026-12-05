@@ -90,12 +90,12 @@ GM_PH      equ 25                             ; fine phases per frame
 ;                 luma downsample; the CPU reads the target only after it came back
 ;   0xFF5         SEAM contrast HIER refine (every flavour, round 8, src/seam_ctr.c sc_hpost)
 ;   0xFF6..0xFFF  free (a slot >= 0x1000 overwrites dev+0x4CC: never)
-; tests/emu_perf.py "report slots " checks the marker / sky blocks stay out of 0x000..0x3FF;
-; tests/emu_gpu.py "span meter" checks the GSPAN blocks (inside their blocks, never 0x000..0x3FF, clear of the others).
+; emu_perf "report slots " checks the marker / sky blocks stay out of 0x000..0x3FF;
+; emu_gpu "span meter" checks the GSPAN blocks (inside their blocks, never 0x000..0x3FF, clear of the others).
 ; ---------------------------------------------------------------------------
 GM_SLOT0   equ 0x400                          ; slots 0x400..0x44D (registry above)
 SKY_SLOT0  equ 0x500                          ; slots 0x500..0x5FF (registry above)
-GSPAN_G12_SLOT0 equ 0x600                     ; span meter (gpu_span.c GSPAN_G12_SLOT0; tests/emu_gpu.py compares)
+GSPAN_G12_SLOT0 equ 0x600                     ; span meter (gpu_span.c GSPAN_G12_SLOT0; emu_gpu compares)
 GSPAN_AA1_SLOT0 equ 0x640                     ; span meter (gpu_span.c GSPAN_AA1_SLOT0)
 ; XS_BEGIN / XS_END : CPU time of one stretch of OUR work inside a phase (the culler's occ_fhook in CLR, occ_cull in
 ; BSP1, the upscale in HUD): the net time (TSC minus the waits inside it) goes to the accumulator AND to g_wait_run, which the

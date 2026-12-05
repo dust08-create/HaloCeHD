@@ -1,5 +1,5 @@
-"""fatx_sim.py - a small simulated FATX volume behind the emulated kernel (task 033a). Not a test suite (tests/run_all.py only
-collects tests/emu_*.py): emu_shots.py imports it.
+"""fatx_sim.py - a small simulated FATX volume behind the emulated kernel (task 033a). Not a test suite (a helper of
+the emulator suites tests/emu_*.py, e.g. emu_fs.py).
 
 Models what the screenshot / bug-snapshot code touches: directories with entry enumeration (NtQueryDirectoryFile, class 1),
 creation dispositions and collisions, writes with a disk quota and injected failures, delete (NtSetInformationFile class 13,

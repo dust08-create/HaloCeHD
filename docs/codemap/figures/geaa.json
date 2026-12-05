@@ -61,7 +61,7 @@
           "citations": [
             {
               "file": "src/seam_ctr.c",
-              "line": 659,
+              "line": 657,
               "text": "SE_NI void sc_post(u32 W, u32 H, u32 rt)",
               "symbol": "sc_post"
             }
@@ -136,7 +136,7 @@
         },
         {
           "file": "src/seam_ctr.c",
-          "line": 659,
+          "line": 657,
           "text": "SE_NI void sc_post(u32 W, u32 H, u32 rt)",
           "symbol": "sc_post"
         },
@@ -228,7 +228,7 @@
         },
         {
           "file": "src/seam_ctr.c",
-          "line": 659,
+          "line": 657,
           "text": "SE_NI void sc_post(u32 W, u32 H, u32 rt)",
           "symbol": "sc_post"
         },

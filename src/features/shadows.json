@@ -37,5 +37,5 @@
  "cost_report": {"pass": "shadows", "counters": "shd_S.st[SST_*]: blur skipped / kept, receiver draws skipped / clipped, per-mille sums, clip cycles"},
  "runtime_switches": {"release": [], "telem": ["shd_S.ab (OCC_shd_S + 3) bit 1 = triangle clip off (D3 measurement arm)"]},
  "build_defines": {"SHD_RCV_SCIS": "0 (ship state, D-geaa-3; flip only with the 197 record)", "SHD_RCV_SKIP": "0 (PM ruling 11-20 21:25: ship = old arm shd_noR; the clip needs a real SHD_CLIP_CAP before it returns)", "SHD_BLUR_MAX_PX": "100 window px (old effective on HW: ~200 x ~112)"},
- "cpu_budget": "none set (B4: measure first; emulator counts in tests/emu_shadows.py)"
+ "cpu_budget": "none set (B4: measure first; emulator counts in emu_shadows)"
 }

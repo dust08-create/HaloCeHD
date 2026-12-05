@@ -37,7 +37,7 @@
 #define SEM_PFSL  128u                        /* object slots tested per frame */
 #define SEM_PFN   6u                          /* the frame's best candidates served */
 #define SEM_PFOPS 3u                          /* prefetch builds / streams per frame at most */
-u32 seam_pf_on = 1u;                           /* every flavour (a word like seam_bnew): 0 = no prefetch / warm-up (A / B: tests/emu_gpu.py 104, HW) */
+u32 seam_pf_on = 1u;                           /* every flavour (a word like seam_bnew): 0 = no prefetch / warm-up (A / B: emu_gpu 104, HW) */
 static float sem_pfr[4][4]; static u32 sem_pff, sem_pfi, sem_pfsalt, sem_pfwn;
 /* p's table may come now without evicting: it fits (sem_cfits) and 1/4 of the cap stays free */
 PF_CO u32 sem_pfok(const struct sem_part *p, const struct sem_rec *r)

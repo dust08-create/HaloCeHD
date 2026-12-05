@@ -9,7 +9,6 @@ inputs. [Architecture](../docs/ARCHITECTURE.md) describes module ownership.
 | `python3 tools/build.py TAG` | One image and manifest; `--help` lists flags (a shim: the build is Rust, `gate/crates/build`, `h720-build`) |
 | `tools/build_c.py`, `tools/check_isa.py` | Pentium III compiler/linker support (a shim over the Rust build) and ISA validation |
 | `tools/xbe_info.py`, `h720-build --add-section` | Inspect an image and prepare a local cave section |
-| `python3 tests/run_all.py --help` | Emulator gate and flavour selection |
 | `python3 -m unittest discover -s tests/host -p 'test_*.py'` | Offline Python host checks |
 | `gate check refs` (gate/README.md) | Check authored references; nonzero on missing targets |
 | `gate rules` | Check migrated layers; print unfinished checks explicitly |

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """cpu_slots.py - the box-wide CPU slot pool (D-proc-113, #347): 6 slots, one per busy core, shared by every agent's
-test runs (tests/run_all.py), builds (tools/build_all.py) and the gate (gate/crates/gate/src/pool.rs).
+builds (tools/build_all.py) and the gate (gate/crates/gate/src/pool.rs).
 
 A slot is an exclusive flock on <dir>/slot<i>. A process that burns a core (an emulator suite, a build.py) takes one slot
 for its life and releases it when done; a run that finds none free waits and reports the wait apart from its wall, so a
@@ -64,7 +64,7 @@ _mark_lock = threading.Lock(); _marks = 0; _mark_prev = None
 def _mark(delta):
     """While this process holds a slot, CPU_SLOTS_HELD=<pid>:<dir> is in its environment (#362), so everything it starts rides on that slot: a
     build.py under a build_all slot takes no second one, and a full gate / `gate with-lock` refuses instead of waiting for all slots forever.
-    Counted: a run_all with several job slots keeps the marker until the last is released; the previous value comes back then."""
+    Counted: a process with several slots keeps the marker until the last is released; the previous value comes back then."""
     global _marks, _mark_prev
     with _mark_lock:
         if delta > 0 and _marks == 0: _mark_prev = os.environ.get(HELD_ENV)

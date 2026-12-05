@@ -1,6 +1,6 @@
 /* pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
  * Was src/asm/61_stats.asm stats_build / st_wrap / put_* and 47_waits_limiter.asm stats_load_line: the SAME text in every flavour and tier, byte for byte
- * (tests/emu_ovfmt.py replays the recorded inputs on the real formatter and compares with the text main produced). The asm keeps stats_tick (the 1 s clock),
+ * (emu_ovfmt replays the recorded inputs on the real formatter and compares with the text main produced). The asm keeps stats_tick (the 1 s clock),
  * the draw (dbg_draw_overlay: one SET_DRAW_MODE + TEXT_RENDER per line) and the data it owns; pf_ov_build reads and clears that data through the table
  * stats_build (61_stats.asm) passes: one pointer per asm-owned variable, in the order of the OVS_ enum below. Tiers (set_stats): 0 OFF, 1 FPS, 2 LIGHT, 3 FULL;
  * set_pstats adds the GPU / CPU phase lines + the GEAA / OPTS / OCC lines + the debug tags line (FULL). Lines are NUL separated, an empty line ends the list.

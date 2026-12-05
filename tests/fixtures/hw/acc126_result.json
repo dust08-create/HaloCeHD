@@ -17991,7 +17991,7 @@
      }
     },
     "emu_stress": {
-     "_doc": "tests/emu_geaa_stress.py (the gate's emulator stand-in for this class: run_all suite geaa_stress). Per-frame bounds over the fixture's phases on the virtual clock",
+     "_doc": "emu_geaa_stress (the gate's emulator stand-in for this class: run_all suite geaa_stress). Per-frame bounds over the fixture's phases on the virtual clock",
      "cold_records": 400,
      "cpu_set_pct_of_cap": 85,
      "stream_latency_frames": 6,
@@ -36002,7 +36002,7 @@
      }
     },
     "emu_stress": {
-     "_doc": "tests/emu_geaa_stress.py (the gate's emulator stand-in for this class: run_all suite geaa_stress). Per-frame bounds over the fixture's phases on the virtual clock",
+     "_doc": "emu_geaa_stress (the gate's emulator stand-in for this class: run_all suite geaa_stress). Per-frame bounds over the fixture's phases on the virtual clock",
      "cold_records": 400,
      "cpu_set_pct_of_cap": 85,
      "stream_latency_frames": 6,

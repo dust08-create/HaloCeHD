@@ -205,7 +205,7 @@ ASSUMPTIONS = {
                       'screen, MSAA, culler off', 'emulator only (emu_gpu SEAM section)'),
     'occ_ab':      _A('unverified', 'BUG-029 (src/occ_level.c, telem / pta / study builds): u32 pokes occ_cls_off (1 = no range / chunk classification, per-triangle '
                       'test only), occ_rk_mode (3 BSP surface identity, default; 0 fingerprint key, 1 perf79 key, 2 whole-list compare) and the cumulative counters rk_look / rk_hit / rk_false / rk_fallback '
-                      '(fallback = sid lookups needing a full snapshot compare on candidate hits; false = the hit\'s whole index list differs from the one the entry was built for); each takes effect on the next frame', 'emulator only (tests/emu_rangekey.py)'),
+                      '(fallback = sid lookups needing a full snapshot compare on candidate hits; false = the hit\'s whole index list differs from the one the entry was built for); each takes effect on the next frame', 'emulator only (emu_rangekey)'),
     'pong_rate':   _A('verified', 'status.json pong refreshes at least every 2 s while the game thread runs', 'W3 10-25: age 0-0.5 s'),
     'hung':        _A('unverified', 'a hung game thread: eping answers, presents frozen; no pong'),
     'excl_create': _A('unverified', 'O_CREAT|O_EXCL is exclusive on the agent folder mount (test_hw -k race)'),
@@ -3994,7 +3994,7 @@ def gov_why_decode(rd, names=None):
 
 
 # task 147b: culler v2 stage V0 (src/dev/cv0.c, TELEM builds: telem / study / ptagent). cv0_st layout = the APPEND-ONLY C enum (cv0_layout_check;
-# tests/emu_t0d.py compares). Pokes: cv0_on bits 1 = cost split (exclusive scopes of every culler entry point), 2 = GPU position at E + the
+# emu_t0d compares). Pokes: cv0_on bits 1 = cost split (exclusive scopes of every culler entry point), 2 = GPU position at E + the
 # four fences per frame; cv0_reset 1 = fresh window at the next frame end; cv0_hold 1 = freeze (cv0_held 1 once frozen) for a consistent read.
 CV0 = {'N': 1048, 'TL': 984, 'TLN': 1016, 'CAT': 1, 'RAST': 25, 'CBSP': 26, 'CSCN': 27, 'CHIZ': 28, 'CENV': 29, 'MTR': 30, 'TOT_HIST': 31, 'RS_HIST': 71, 'TOT_MAX': 91,
        'WIN': 92, 'RTRIS': 93, 'PTRIS': 94, 'POS': 96, 'LAT': 216, 'LND': 376, 'STALL': 536, 'TAIL': 576, 'BEH': 616, 'PC': 744, 'GEN': 808,

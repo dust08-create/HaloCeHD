@@ -400,7 +400,7 @@ def _synth_probe(off, sigma, n=200, seed=1):
 
 
 def _synth_rows(P, yaw, pitch, W=1280, H=720, n=0.0625, f=1024.0, vfov=0.8397):
-    """clip rows of a Halo-like camera (as tests/emu_gpu.py cam_rows) and the status / probe-record helpers for the 028d tests"""
+    """clip rows of a Halo-like camera (as emu_gpu cam_rows) and the status / probe-record helpers for the 028d tests"""
     F = (math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch))
     U = (-math.sin(pitch) * math.cos(yaw), -math.sin(pitch) * math.sin(yaw), math.cos(pitch))
     Rr = (F[1] * U[2] - F[2] * U[1], F[2] * U[0] - F[0] * U[2], F[0] * U[1] - F[1] * U[0])

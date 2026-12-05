@@ -15,7 +15,7 @@ IMG = os.path.join(ROOT, 'docs', 'hw', 'img', '022')
 
 
 def tf_ref(img, x, y):
-    """the intended TFAA 1X formula (r3 4.2), as tests/emu_gpu.py tf_ref"""
+    """the intended TFAA 1X formula (r3 4.2), as emu_gpu tf_ref"""
     H_, W_ = img.shape[:2]; g = lambda xx, yy: img[min(max(yy, 0), H_ - 1), min(max(xx, 0), W_ - 1)]
     L = lambda p: (77 * p[0] + 150 * p[1] + 28 * p[2]) / 255.0
     c, n, s, e, w = g(x, y), g(x, y - 1), g(x, y + 1), g(x + 1, y), g(x - 1, y)

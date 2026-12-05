@@ -58,7 +58,7 @@ class BuildTests(unittest.TestCase):
                 self.assertTrue(run.call_args.kwargs['force']); self.assertEqual(run.call_args.kwargs['extra'], ['--dirty'])
 
     def test_dirty_tree_builds_the_head_snapshot_unless_scratch(self):
-        """#253 / #347: build_all's own main(): a dirty tree is no longer refused (D-proc-113: it builds the snapshot of HEAD, tests/host/test_cpu_slots.py
+        """#253 / #347: build_all's own main(): a dirty tree is no longer refused (D-proc-113: it builds the snapshot of HEAD, test_cpu_slots
         checks the snapshot itself); --scratch builds the dirty tree and takes no snapshot (branch_flavour gets scratch=True)"""
         with tempfile.TemporaryDirectory() as t:
             (Path(t) / 'builds').mkdir()
