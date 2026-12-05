@@ -100,6 +100,8 @@ def textbuf():
 
 try: E.mu.mem_map(0xFD680000, 0x1000)                    # the NV2A PLL the GPU line reads
 except Exception: pass
+_t = bytes(E.mem(A('s_st_bld'), 16)).split(b'\0')[0]
+if len(_t) < 7: sys.exit('emu_ovfmt: the build tag must be at least 5 characters (the test writes a fixed tag over the one in the image)')
 E.mu.mem_write(A('s_st_bld'), b'  ovTAG\0')              # the build tag differs per build (and moves the wrap): one fixed text
 E.w32(A('st_ready'), 0)
 TIERS = ((0, 0), (1, 0), (2, 0), (3, 1), (0, 1))         # (set_stats, set_pstats): OFF, FPS, LIGHT, FULL, OFF with PERF
