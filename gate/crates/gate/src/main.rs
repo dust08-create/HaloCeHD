@@ -606,13 +606,19 @@ fn static_jobs(tree: &Path, exe: &str) -> Vec<Job> {
     jobs
 }
 
-/// The Pentium III rule (#374 S3): one `isa` row, `tools/check_isa.py` on the head tree for each flavour the gate builds
-/// (release, telem, ptagent), one after the other. It assembles the asm module and compiles the C module itself (about 30
-/// s a flavour), so it does not wait for the gate's builds. The build does not run it, so this is its only run on the
-/// real code (`tests/host/test_check_isa.py` feeds it scratch asm with SSE2 in it).
-fn isa_job(tree: &Path) -> Job {
-    let script: Vec<String> = builds::FLAVOURS.iter().map(|(_, _, flags)| format!("python3 tools/check_isa.py {}", flags.join(" "))).collect();
-    Job::new("isa", &["sh", "-c", script.join(" && ").trim()], tree, 90)
+/// The Pentium III rule (#374 S3): one `isa <flavour>` row per flavour the gate builds (release, telem, ptagent),
+/// `tools/check_isa.py` on the head tree. Independent jobs, so the pool runs them side by side (about 30 s each, they
+/// compile the C module themselves and do not wait for the gate's builds). The build does not run it, so this is its only
+/// run on the real code (`tests/host/test_check_isa.py` feeds it scratch asm with SSE2 in it).
+fn isa_jobs(tree: &Path) -> Vec<Job> {
+    builds::FLAVOURS
+        .iter()
+        .map(|(f, _, flags)| {
+            let mut argv = vec!["python3", "tools/check_isa.py"];
+            argv.extend(flags.iter());
+            Job::new(format!("isa {f}"), &argv, tree, 30)
+        })
+        .collect()
 }
 
 /// The checks that run on the head tree, and SKIP rows for those the change does not need.
@@ -1033,10 +1039,10 @@ fn gate(o: &Opts) -> Result<bool, String> {
     let product: Vec<&String> = changed.iter().filter(|f| is_product(f)).collect();
     let suites = emu_plan(&tree, &changed, &is_product, &|f: &str| pipe.covers(f), &mut rows);
     if o.builds && !product.is_empty() {
-        jobs.push(isa_job(&tree));
+        jobs.extend(isa_jobs(&tree));
     } else {
         let why = if o.builds { "no product code changed" } else { "--no-builds" };
-        rows.push(Row::new("isa", Verdict::Skip, why));
+        rows.extend(builds::FLAVOURS.iter().map(|(f, ..)| Row::new(format!("isa {f}"), Verdict::Skip, why)));
     }
     let mut sides = Vec::new();
     let skip = if !o.builds {
@@ -1131,7 +1137,7 @@ const STATIC_SKIPS: [(&str, &str); 8] = [
     ("builds", "needs a build: release, telem, playtest, ptagent of base and head"),
     ("emu suites", "needs a build: the emulator suites run on the head image"),
     ("host tests", "tests/host unittest modules (process rules and tool tests): they run tools, not a seconds-long pass"),
-    ("isa", "tools/check_isa.py compiles the C module of each flavour (about 30 s each)"),
+    ("isa", "tools/check_isa.py compiles the C module of each flavour (isa release, telem, ptagent; about 30 s each)"),
     ("gate tests", "cargo test of the gate workspace"),
     ("gate clippy", "cargo clippy of the gate workspace"),
     ("integ dead", "not judged inside integ (--no-analysis): needs the gc lists of an analysis link"),
@@ -1308,14 +1314,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(d);
     }
 
-    /// #374 S3: the isa row is one job over every flavour the gate builds, MMX + SSE1 rule left to `check_isa.py`.
+    /// #374 S3: one independent `isa <flavour>` job per built flavour, so the pool runs them in parallel.
     #[test]
-    fn isa_is_one_row_over_every_built_flavour() {
-        let j = isa_job(Path::new("."));
-        assert_eq!(j.name, "isa");
-        let script = &j.argv[2];
-        assert_eq!(script.matches("python3 tools/check_isa.py").count(), builds::FLAVOURS.len());
-        assert!(script.contains("--telem") && script.contains("--playtest --agent"), "{script}");
+    fn isa_is_one_row_per_built_flavour() {
+        let jobs = isa_jobs(Path::new("."));
+        let names: Vec<&str> = jobs.iter().map(|j| j.name.as_str()).collect();
+        assert_eq!(names, ["isa release", "isa telem", "isa ptagent"]);
+        assert!(jobs.iter().all(|j| j.needs.is_empty() && j.est == 30 && j.argv[..2] == ["python3", "tools/check_isa.py"]));
+        assert_eq!(jobs[1].argv[2..], ["--telem"]);
+        assert_eq!(jobs[2].argv[2..], ["--playtest", "--agent"]);
     }
 
     /// #374 S3: one TSV line per run, a failed write never throws.
