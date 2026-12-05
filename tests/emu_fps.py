@@ -69,6 +69,7 @@ class Emu:
         assert s.mu.reg_read(UC_X86_REG_ESP) == 0x50F000, 'stack imbalance'
 
 E = Emu(sys.argv[1], sys.argv[2]); S = E.S
+import pf_ids; pf_ids.legacy(S, sys.argv[2])   # (S5b #350: g_tear_cnt is the TEAR count of the profiling module)
 E.call(S['apply_static_patches'])
 E.virt_tsc(['vsync_apply', 'vbl_hook'])
 print('static mismatches', E.r32(S['static_patch_mismatches']))

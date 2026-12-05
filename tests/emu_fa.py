@@ -12,6 +12,8 @@ import sys, os, struct, re
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
 exec(open(os.path.join(os.path.dirname(__file__), 'emu_res.py')).read().split('E = Emu(sys.argv[1]')[0])
 E = Emu(sys.argv[1], sys.argv[2]); S = E.S
+import pf_ids
+PQ_TICK = 4                                          # the id of TICK (pf.c PFI_TICK): the legacy fa_* arrays were pf_us / pf_mean / pf_max from here (S5b #350 deleted the aliases)
 for _l in open(os.path.splitext(sys.argv[2])[0] + '.syms'):
     _m = re.match(r'(OCC_\w+) equ 0x([0-9a-f]+)', _l)
     if _m and _m.group(1) not in S: S[_m.group(1)] = int(_m.group(2), 16)
@@ -28,8 +30,8 @@ check('static patches: no mismatches', E.r32(S['static_patch_mismatches']) == 0,
 TEL = 'tl_ipout' in S; DEV = 'dev_boot' in S; STUDY = 'tt_tab' in S
 TPU = 1000
 E.w32(S['g_tsc_per_us'], TPU); E.w32(S['OCC_gov_tsc_us'], TPU)
-E.w32(S['OCC_fa_wait'], S['g_wait_all'])
-NS, NB = E.r32(S['OCC_fa_nsite']), E.r32(S['OCC_fa_nbk'])
+E.w32(S['OCC_pf_wait'], S['g_wait_all'])
+NS, NB = E.r32(S['OCC_pf_nsite']), E.r32(S['OCC_pf_nbk'])
 COARSE = ['tick', 'ai', 'obj', 'fxf', 'seam']
 FINE = ['c87', 'ofl', 'tmr', 'plyb', 'fxt', 'pctl', 'fp', 'eng', 'hs', 'olst', 'plya', 'hud', 'otyp', 'snd', 'netg', 'netf', 'dir', 'obsv']
 IDX = {n: i for i, n in enumerate(COARSE + (FINE if TEL else []))}
@@ -129,7 +131,7 @@ def frame():
     E.call(S['gov_tick'])
 E.call(S['gov_tick'])                                # (the first call only stamps the frame start)
 frame(); frame()
-L = [E.r32(S['OCC_fa_last'] + 4 * i) for i in range(NB)]
+L = [E.r32((S['OCC_pf_us'] + 4 * PQ_TICK) + 4 * i) for i in range(NB)]
 cpu = E.r32(S['OCC_gov_pf_cpu'])
 tops = [IDX['tick'], IDX['fxf'], IDX['seam'], CULL, IP, GOV] + ([IDX[n] for n in ('snd', 'netg', 'netf', 'dir', 'obsv')] if TEL else [])
 tick_us = sum(TC.values()) // TPU
@@ -159,13 +161,13 @@ check('without a limiter stamp every gap is STARVE', b == 12500 and pa == 0 and 
 seq0 = E.r32(S['OCC_gov_gi_seq']); busy(True)
 check('each busy walk is one sample (gov_gi_seq)', E.r32(S['OCC_gov_gi_seq']) == seq0 + 1)
 E.call(S['OCC_gov_reset'])                           # (a clean window: section 4's first frame carried sections 2-3's calls)
-w0 = E.r32(S['OCC_fa_win'])
+w0 = E.r32(S['OCC_pf_win'])
 for k in range(50): busy(True); frame()                # (> one 0.5 s window of ~14.4 ms frames)
-gim = [E.r32(S['OCC_fa_gi_mean'] + 4 * i) for i in range(3)]; fr = E.r32(S['OCC_fa_fr'])
+gim = [E.r32((S['OCC_pf_mean'] + 4 * pf_ids.qid(S, 'GPU_STARVE')) + 4 * i) for i in range(3)]; fr = E.r32((S['OCC_pf_mean'] + 4 * 2))
 check('a governor window published the buckets and the idle split (starve 6500, pace 6500, flip = frame - span)',
-      E.r32(S['OCC_fa_win']) > w0 and gim[:2] == [6500, 6500] and abs(gim[2] - max(0, fr - 25500)) <= 200 and E.r32(S['OCC_fa_gi_wk']) == 1, (gim, fr))
-mean = [E.r32(S['OCC_fa_mean'] + 4 * i) for i in range(NB)]; mx = [E.r32(S['OCC_fa_max'] + 4 * i) for i in range(NB)]
-print('  window n %d mean %s max %s' % (E.r32(S['OCC_fa_n']), mean[:5], mx[:5]))
+      E.r32(S['OCC_pf_win']) > w0 and gim[:2] == [6500, 6500] and abs(gim[2] - max(0, fr - 25500)) <= 200 and E.r32(S['OCC_pf_gi_wk']) == 1, (gim, fr))
+mean = [E.r32((S['OCC_pf_mean'] + 4 * PQ_TICK) + 4 * i) for i in range(NB)]; mx = [E.r32((S['OCC_pf_max'] + 4 * PQ_TICK) + 4 * i) for i in range(NB)]
+print('  window n %d mean %s max %s' % (E.r32(S['OCC_pf_n']), mean[:5], mx[:5]))
 check('window means = the per-frame buckets (AI 400 / OBJ 900 / SEAM 2500 us)', 400 <= mean[1] <= 403 and 900 <= mean[2] <= 903 and 2500 <= mean[4] <= 2503, mean[:5])
 for a in list(TC) + [0x108FD0, S['OCC_seam_post']]: E.stubs.pop(a, None)
 
@@ -211,7 +213,7 @@ def rd(sym, n):
     a = S.get(sym, S.get('OCC_' + sym))
     if a is None: raise hw.HwError(sym)
     return struct.unpack('<%dI' % n, E.mem(a, 4 * n))
-J = hw.fa_decode(rd); mean = [E.r32(S['OCC_fa_mean'] + 4 * i) for i in range(NB)]
+J = hw.fa_decode(rd); mean = [E.r32((S['OCC_pf_mean'] + 4 * PQ_TICK) + 4 * i) for i in range(NB)]
 check('decodes: bucket layout matches, window frames > 0, AI / GEAA means as measured, sum check = cpu',
       J['buckets']['ai']['mean_us'] == mean[1] and J['buckets']['geaa']['mean_us'] == mean[4] and J['window']['frames'] > 0 and
       abs(J['window']['check_sum_us'] - J['window']['cpu_us']) <= len(J['buckets']), J['window'])
@@ -317,7 +319,7 @@ else:
         E.call(S['gov_tick'])
     E.stubs[0x108FD0] = ('fxf', 0, coststub(FXC)); E.stubs[S['OCC_seam_post']] = ('seam_post', 0, coststub(SEC))
     arm(); frame152(); frame152()
-    L = [E.r32(S['OCC_fa_last'] + 4 * i) for i in range(NB)]; cpu = E.r32(S['OCC_gov_pf_cpu'])
+    L = [E.r32((S['OCC_pf_us'] + 4 * PQ_TICK) + 4 * i) for i in range(NB)]; cpu = E.r32(S['OCC_gov_pf_cpu'])
     work = (tsum + FXC + SEC + REN2) // TPU
     print('  governor: work %d us native -> cpu %d us (x%.3f); TICK %d FXF %d SEAM %d REST %d GOV %d' % (work, cpu, cpu / work, L[0], L[3], L[4], L[REST], L[GOV]))
     check('the buckets + REST = the governor\'s frame CPU exactly (slowed)', sum(L[i] for i in tops) + L[REST] == cpu, (sum(L[i] for i in tops), L[REST], cpu))
@@ -343,8 +345,8 @@ want = (CC + rect) // TPU
 check('pf_us[CULL] = (spans %d + the leaf %d scaled by 20 calls / 3 timed = %d) cycles / %d per us = %d us' % (CC, RC, rect, TPU, want), E.r32(pfa('pf_us', qc)) == want, E.r32(pfa('pf_us', qc)))
 check('pf_us[CULL_RECT] = the scaled leaf alone (%d us); the cycles and the call count are cleared by the frame close' % (rect // TPU),
       E.r32(pfa('pf_us', qr)) == rect // TPU and E.r32(pfa('pf_cyc', qc)) == 0 and E.r32(pfa('pf_cyc', qr)) == 0 and E.r32(pfa('pf_cnt', qr)) == 0)
-Lc = [E.r32(S['OCC_fa_last'] + 4 * i) for i in range(NB)]
-check('the legacy readers see the same bytes: fa_last[CULL] = pf_us[CULL]; the asm pf_cull_us (stats MTR) is its address; gov_meter[0] was not written (0)',
+Lc = [E.r32((S['OCC_pf_us'] + 4 * PQ_TICK) + 4 * i) for i in range(NB)]
+check('the readers see the same bytes: pf_us[TICK + CULL] = pf_us[CULL]; the asm pf_cull_us (stats MTR) is its address; gov_meter[0] was not written (0)',
       Lc[CULL] == want and S.get('OCC_pf_cull_us') == pfa('pf_us', qc) and E.r32(S['OCC_gov_meter']) == 0, (Lc[CULL], hex(S.get('OCC_pf_cull_us', 0))))
 cpu = E.r32(S['OCC_gov_pf_cpu'])
 check('the culler is a top-level bucket: buckets (CULL included) + REST = the governor frame CPU', sum(Lc[i] for i in tops) + Lc[REST] == cpu, (sum(Lc[i] for i in tops), Lc[REST], cpu))
@@ -389,12 +391,12 @@ timed = (NREC + 7) // 8
 check('the real seam_rec_part counted every call (%d) and timed 1 in 8 (%d timed: calls 0, 8, 16); the wait inside call 8 is NOT in its cycles (net: leaf = %d x %d + floor)' % (NREC, timed, timed, RC),
       ncall == NREC and timed * RC <= leaf < timed * RC + 3 * 400, (ncall, leaf))
 rec = leaf * NREC // timed + CTR                       # the leaf scaled by its exact count + the exact contrast poll
-Lr = [E.r32(S['OCC_fa_last'] + 4 * i) for i in range(NB)]
+Lr = [E.r32((S['OCC_pf_us'] + 4 * PQ_TICK) + 4 * i) for i in range(NB)]
 cpu = E.r32(S['OCC_gov_pf_cpu'])
 check('pf_us[SEAM] = (the hook %d + REC %d) cycles / %d per us = %d us: one value' % (hook, rec, TPU, (hook + rec) // TPU), E.r32(pfa('pf_us', qs)) == (hook + rec) // TPU, (E.r32(pfa('pf_us', qs)), hook, rec))
 check('pf_us[GEAA_REC] = REC alone (%d us); the cycles and counts of REC and the contrast poll are cleared by the frame close' % (rec // TPU),
       E.r32(pfa('pf_us', qrec)) == rec // TPU and all(E.r32(pfa(a, q)) == 0 for a, q in (('pf_cyc', qrec), ('pf_cnt', qrec), ('pf_cyc', qk), ('pf_cnt', qk), ('pf_cyc', qs))))
-check('the legacy reader fa_last[geaa] is the same value, and the lever meters read it (lr_tab q of GEAA and S-HYB = SEAM)', Lr[IDX['seam']] == E.r32(pfa('pf_us', qs)) and
+check('the reader pf_us[geaa] is the same value, and the lever meters read it (lr_tab q of GEAA and S-HYB = SEAM)', Lr[IDX['seam']] == E.r32(pfa('pf_us', qs)) and
       all(struct.unpack('<6B2xI', E.mem(S['OCC_lr_tab'] + 12 * i, 12))[5] == qs for i in (5, 10)))
 check('REC is out of REST: the buckets (SEAM incl. REC) + REST = the frame CPU, and REST is the render cost only (%d us + < 60), not + REC' % (REN // TPU),
       sum(Lr[i] for i in tops) + Lr[REST] == cpu and 0 <= Lr[REST] - REN // TPU < 60, (sum(Lr[i] for i in tops), Lr[REST], cpu))
