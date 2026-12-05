@@ -874,7 +874,6 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static u16 *pf_ms(u16 *d, u32 us)` — `src/pf.c:415`; ; flavour: all
 - `u16 *pf_stats_line(u16 *d)` — `src/pf.c:427`; Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).; flavour: ((defined(TELEM) || defined(PLAYTEST)) && !defined(PTAGENT))
 - `static inline __attribute__((always_inline)) u32 pf_clk(void)` — `src/pf.h:45`; ; flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)) && (defined(TELEM)))
-- `static inline u32 pf_to_us(u32 cyc)` — `src/pf.h:64`; rate reads as 1: a value is too big, never a trap; the asm copies the measured rate at the first governor step of the first frame).; flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)))
 - `static inline u32 pf_k(void)` — `src/pf.h:65`; ; flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)))
 - `static inline __attribute__((always_inline)) void pf_sp_leave(struct pf_sp *s)` — `src/pf.h:105`; ; flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)))
 - `static inline __attribute__((always_inline)) u32 pf_rg_enter(u32 q, u32 *prev)` — `src/pf.h:114`; ; flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)))
@@ -1356,6 +1355,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static inline __attribute__((always_inline)) u32 i3_tsc(void)` — `src/interp.c:82`; ; flavour: (defined(TELEM))
 - `PF_CO static void pf_overhead(u32 k)` — `src/pf.c:287`; dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me; flavour: (defined(TELEM))
 - `static inline u32 pf_now(void)` — `src/pf.h:32`; pf_now: the low 32 bits of the TSC. Plain clocks (pacing, limiter, timeouts, capture stamps) use this too (D-arch-93 q5). rdtsc32 stays as the old name.; flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)))
+- `static inline u32 pf_to_us(u32 cyc)` — `src/pf.h:64`; rate reads as 1: a value is too big, never a trap; the variable is valid from boot: asm g_tsc_per_us is an alias of it).; flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)))
 - `static inline __attribute__((always_inline)) u32 rt_tsc(void)` — `src/pf.h:305`; ; flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)) && (defined(TELEM)))
 - `SE_NI u32 se_tsc(void)` — `src/seam.c:853`; Keep the build-cap clock patchable independently of inline stats clocks (emu_gpu).; flavour: all
 - `SE_NI float se_nsq(const float *r)` — `src/seam.c:2118`; ; flavour: all

@@ -1136,7 +1136,7 @@ pf_ms	func	src/pf.c	415	-
 pf_stats_line	func	src/pf.c	427	Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).
 pf_now	func	src/pf.h	32	pf_now: the low 32 bits of the TSC. Plain clocks (pacing, limiter, timeouts, capture stamps) use this too (D-arch-93 q5). rdtsc32 stays as the old name.
 pf_clk	func	src/pf.h	45	-
-pf_to_us	func	src/pf.h	64	rate reads as 1: a value is too big, never a trap; the asm copies the measured rate at the first governor step of the first frame).
+pf_to_us	func	src/pf.h	64	rate reads as 1: a value is too big, never a trap; the variable is valid from boot: asm g_tsc_per_us is an alias of it).
 pf_k	func	src/pf.h	65	-
 pf_sp_leave	func	src/pf.h	105	-
 pf_rg_enter	func	src/pf.h	114	-
