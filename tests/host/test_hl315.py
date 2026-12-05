@@ -211,7 +211,7 @@ class Attribution(unittest.TestCase):
         self.assertEqual(LN.DEFS, from_build)                                          # = flavour.rs c_defines
         rs = (ROOT / 'gate' / 'crates' / 'build' / 'src' / 'flavour.rs').read_text()
         self.assertIn('vec!["TELEM", "FLIGHTREC"]', rs); self.assertIn('vec!["TELEM", "PLAYTEST", "PTAGENT"]', rs)
-        self.assertIn('H720_HL', rs); self.assertIn('d.push("HLPROF".into())', rs); self.assertIn('("telem", 0xB_B000), ("study", 0xB_C000)', rs)   # opt-in: the default caves are main's
+        self.assertIn('H720_HL', rs); self.assertIn('d.push("HLPROF".into())', rs); self.assertIn('("telem", 0xB_C000), ("study", 0xB_E000)', rs)   # opt-in: the default caves are main's
 
 
 class SceneAnalysis(unittest.TestCase):
