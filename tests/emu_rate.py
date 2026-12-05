@@ -100,6 +100,9 @@ check('BACK+RIGHT x %d: steps 1..max then clamped at max; the level the asm read
       [s[0] for s in seq] == want and [s[1] for s in seq] == want, seq)
 check('label "RATE %s step n/%d" updated on each change' % (LEV, MAX), [s[2] for s in seq] == ['RATE %s step %d/%d' % (LEV, w, MAX) for w in want], [s[2] for s in seq])
 check('every OTHER lever stayed 0 while the rated one moved', all(v == 0 for n, v in levels().items() if n != LEV), levels())
+if LEV == 'GEAA':
+    check('GEAA: at step %d > 0 the allow bit GBIT(GL_SEAM) = 0x100 is set in gov_allow with ADAPTIVE QUALITY off (the lever works without it)' % E.r32(S['OCC_rate_step']),
+          E.r32(S['OCC_rate_step']) > 0 and E.r32(S['OCC_gov_allow']) & 0x100, hex(E.r32(S['OCC_gov_allow'])))
 pad('OCC_shb_lb'); run(1)
 if LEV == 'RES': check('RES: at max the height the asm applied (g_dyn_H via dyn_set_level) is maxH - 36 * max', dynH() == 720 - 36 * (MAX - 1), dynH())
 check('BACK+LEFT: one step up (max-1), level + label follow', E.r32(S['OCC_rate_step']) == MAX - 1 and levels()[LEV] == MAX - 1 and label() == 'RATE %s step %d/%d' % (LEV, MAX - 1, MAX), (levels(), label()))
