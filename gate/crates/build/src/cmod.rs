@@ -18,15 +18,15 @@ use crate::proc::{Fail, Res, argv, check_call, check_output, hx};
 
 pub const ORG: i64 = 0x3B_5000;
 /// Release C offset: the smallest 64-byte-aligned gap after the asm part (O2).
-pub const OCC_OFF: i64 = 0x1_7900;
+pub const OCC_OFF: i64 = 0x1_6600;
 /// TELEM (ptagent included) C offset.
-pub const OCC_OFF_DEBUG: i64 = 0x1_D000;
+pub const OCC_OFF_DEBUG: i64 = 0x1_B200;
 /// FLIGHTREC (telem) C offset.
-pub const OCC_OFF_FR: i64 = 0x1_D000;
+pub const OCC_OFF_FR: i64 = 0x1_B200;
 /// Playtest C offset; ptagent uses the TELEM offset.
-pub const OCC_OFF_PT: i64 = 0x1_A000;
+pub const OCC_OFF_PT: i64 = 0x1_8100;
 /// Study C offset; keeps 64-byte alignment.
-pub const OCC_OFF_STUDY: i64 = 0x1_EB00;
+pub const OCC_OFF_STUDY: i64 = 0x1_C800;
 /// The standalone builder's default room; the build passes the flavour's.
 pub const OCC_MAX: i64 = 0x2_4000;
 
