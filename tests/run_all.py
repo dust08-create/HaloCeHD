@@ -7,6 +7,7 @@ usage: python3 tests/run_all.py --release v2.15-gov11b --telem v2.15-telem96 [--
                                 [-j 4] [--timeout 1200] [--suites fps,perf,...] [--log-dir DIR]
                                 [--res-ref builds/old/.../v2.2-xxx.xbe] [--ui-map re/maps/ui.map]
                                 [--tier full|quick] [--list]   (--tier quick: fast subset, see HEAVY; --list: print the pairs and exit)
+       python3 tests/run_all.py --touched origin/main --release R --telem T [--study S] [--playtest P] [--ptagent A]   (D-proc-112)
 
 A build is a tag (builds/<tag>.xbe + .map + .syms) or a path to an .xbe. Each run's full output goes to
 <log dir>/<suite>.<flavour>.log; scratch files a suite writes (EMU_OUT) go to <suite>.<flavour>.out/.
@@ -22,7 +23,17 @@ Flavours (read from each suite's header / code):
 emu_telem / emu_xnet need a --telem build (xnet exits 0 with 'nothing to test' on a release build, so it is not
 run there). emu_res needs the v2.2 static-720p reference build (--res-ref, or auto-found under builds/old/);
 emu_menu needs re/maps/ui.map. Missing inputs -> SKIP with the reason, never FAIL.
---known [FILE] (task 098): compare the FAILs with tests/known_failures.txt (the box baseline): exit 1 only on NEW fails.
+--known [FILE] (task 098, per check since #343 / D-proc-112): compare each suite with the per-check baseline of known main FAILs in
+tests/known_failures.txt (its header documents the format). Exit 1 on a NEW failing check, a crash / early exit / timeout (no verdict
+line, exit status with no failing check), fewer checks than the baseline recorded, or a suite / flavour with checks but no baseline row.
+A known FAIL passes as a named WARN; a known row that now passes is listed (drop it). Per suite it prints the checks run, the known
+FAILs and the NEW fails.
+--touched BASE (#343, D-proc-112): run only the suites the diff BASE...HEAD touches (the suite's own file, a helper it loads, or a
+module it names in gate/emu_suites.toml, derived by `gate emu-touched`; check_isa and the fast jobs by their own rule), with --known
+on (--no-known to switch it off). This is the one command an author runs, plus the gate; never a full main-vs-branch rerun.
+--write-known [FILE] --reason TEXT: after a run, rewrite the baseline rows of the suites that ran (new FAIL rows need --reason).
+--from-logs DIR: judge the logs of an earlier run (the exit status is the `# exit N` last line of a log, or DIR/summary.txt of an older
+run) instead of running anything; with --known / --write-known. Needs no builds.
 A tests/emu_*.py that is not in SUITES is reported as FAIL (add it with the flavours it supports).
 The architecture checks (alloc, stack, hotpath; formerly tests/check_*.py) are in the Rust gate (gate/crates/archcheck).
 check_isa (run here and inside emu_perf) builds the C module in its own temp dir, so all jobs can run at once."""
@@ -74,6 +85,11 @@ SUITES = {
     'rsqrt':  ((REL, TEL, PT, PA), 'allok', 30),      # #174: sse_rsqrt (rsqrtss + one Newton step): se_plane unit normals in the emulator, the helper text on host rsqrtss, <= 2^-22
     'hybvb':  ((REL, TEL), 'allok', 120),    # #179: S-HYB conversion writes exactly the bytes it allocated (node format from the enlarged radius; emu_gpu's S-HYB world)
     'playtest': ((PT, PA), 'allok', 20),
+    'fz':      ((REL, TEL, PT, PA), 'allok', 2),         # #250: the Z: cache budget (fz_mbegin / fz_admit / fz_mok / fz_note), a KEEP suite of the gate; added to the table in #343
+    'hl315':   ((TEL, STU), 'rc', 5),                   # #315: hot-loop regions; prints 'nothing to test' (no verdict line) on a build without H720_HL=1, so exit status only
+    'occframe': ((REL, TEL, PT, PA), 'allok', 10),      # #196: occ_frame's camera basis from fc_w (no --base given: the comparison is skipped; the order check B is telem only)
+    'ovfmt':   ((REL, TEL, PT, PA), 'allok', 20),      # #349: the stats overlay text of pf_ov.c byte for byte against the recorded original formatter (tests/fixtures/ovfmt_*.json)
+    'seamsnap': ((TEL, PA), 'allok', 20),               # #305: GEAA window snapshot (no --base: the negative control is skipped)
     'ptcrash': ((PT,), 'allok', 10),       # #323: playtest kernel stop -> record in the reserved page -> D:\crashes on the next boot (pt_crash.c)
     'relcrash': ((REL,), 'allok', 5),      # #290: release kernel stop -> polled SMC reset (rc_arm patch, rc_reset ports)
     'game_helpers': ((REL, TEL, STU, PT, PA), 'rc', 3),   # task 092: retail memmove ABI + ip_copy (asserts; prints 'ALL OK: <n> cases'; task 098 added it here)
@@ -129,9 +145,14 @@ def list_pairs(tier, want):
     print('%d pairs: %d run, %d SKIP' % (len(rows), nrun, len(rows) - nrun))
 # Explicit measurement programs, not acceptance suites (their headers define the contract).
 # Keep them visible as SKIP; an unknown emu_*.py still fails discovery below.
-MEASUREMENTS = {'occproxy': 'task 147f measurement prototype, not a gate suite; needs ui.map and emits cost/coverage data'}
+MEASUREMENTS = {'rate': '#330 needs a --playtest --owner-test build made with H720_RATE=<lever>; run by hand (a plain playtest build fails its first check)',
+                'occproxy': 'task 147f measurement prototype, not a gate suite; needs ui.map and emits cost/coverage data'}
 VERDICT = re.compile(r'^(ALL OK|FAILED\b.*|FAILURES|SOME CHECKS FAILED)\s*$')
 CHECK_FAIL = re.compile(r'^\s+\S.*\s(FAIL)(\s.*)?$')         # a check() line: '  <name padded> FAIL <info>'
+CHECK_LINE = re.compile(r'^\s+(\S.*?)\s+(OK|FAIL)(?:\s+(.*))?$')   # the same line, either result: name = text before the first OK / FAIL word
+TMP_DIR = re.compile(r'/tmp/[\w.\-]+')
+BIG_NUM = re.compile(r'\d{5,}')                         # a measured value in a check name (a 6-9 digit us count) is not part of its identity
+KNOWN_DEFAULT =os.path.join(ROOT, 'tests', 'known_failures.txt')
 
 
 def resolve(arg, what):
@@ -167,6 +188,111 @@ def judge(job, rc, out):
     return 'PASS', ''
 
 
+def parse_checks(out):
+    """[(name, ok)] of every check line of a suite's output, in order; a repeated name gets ' #2', ' #3' ... so rows stay unique"""
+    seen, res = {}, []
+    for l in out.splitlines():
+        m = CHECK_LINE.match(l)
+        if not m: continue
+        n = BIG_NUM.sub('#', TMP_DIR.sub('/tmp/*', m.group(1).strip()))[:200]          # a check named with its scratch dir (emu_perf's check_isa text) stays one row
+        seen[n] = seen.get(n, 0) + 1
+        res.append((n if seen[n] == 1 else '%s #%d' % (n, seen[n]), m.group(2) == 'OK'))
+    return res
+
+
+def evaluate(verdict, rc, out, kn):
+    """judge one run against its baseline row `kn` (load_known's dict for the suite/flavour, or None). Returns a dict:
+    result PASS / WARN (only known FAILs) / FAIL, why, n (checks run), failing, struct (crash / early exit / timeout text or None),
+    new (what fails the run), known (named known FAILs), fixed (baseline rows that now pass: drop them), more (checks beyond the baseline).
+    A crash is: a timeout, an 'allok' suite with no verdict line, or an exit status no failing check explains."""
+    kn = kn or {}
+    kfails, kjob, kcount = kn.get('fails', {}), kn.get('job'), kn.get('count')
+    checks = parse_checks(out)
+    failing = [n for n, ok in checks if not ok]
+    vl = [l.strip() for l in out.splitlines() if VERDICT.match(l.strip())]
+    struct = None
+    if rc is None: struct = 'timeout'
+    elif verdict == 'allok' and not vl: struct = 'no verdict line (crash or early exit)'
+    elif rc != 0 and not failing: struct = 'exit %d with no failing check' % rc
+    elif verdict == 'allok' and not failing and any(x != 'ALL OK' for x in vl): struct = next(x for x in vl if x != 'ALL OK')[:50]
+    new, known = [], []
+    for n in failing: (known if n in kfails else new).append(n if n in kfails else 'FAIL ' + n)
+    if struct: (known if kjob else new).append(struct if kjob else 'CRASH ' + struct)
+    if kcount is None:
+        if checks: new.append('no baseline row for this suite/flavour (%d checks): add `checks` / `fail` rows to the known file' % len(checks))
+    elif len(checks) < kcount:
+        new.append('FEWER checks than the baseline: %d < %d' % (len(checks), kcount))
+    okset = {n for n, ok in checks if ok}
+    fixed = ['fail ' + n for n in kfails if n in okset] + ['fail ' + n + ' (check no longer printed)' for n in kfails if n not in okset and n not in failing and not struct]
+    if kjob and not struct: fixed.append('job (no crash any more)')
+    more = len(checks) - kcount if kcount is not None and len(checks) > kcount else 0
+    result = 'FAIL' if new else 'WARN' if known else 'PASS'
+    why = new[0][:70] if new else '%d known FAIL' % len(known) if known else '%d checks' % len(checks)
+    return dict(result=result, why=why, n=len(checks), failing=failing, struct=struct, new=new, known=known, fixed=fixed, more=more)
+
+
+def judge_job(job, rc, out, known):
+    """(result, why, evaluation or None): the plain judge() without a baseline, evaluate() with one"""
+    ev = evaluate(job['verdict'], rc, out, None if known is None else known.get('%s/%s' % (job['name'], job['flavour'])))
+    job['rc'], job['out'] = rc, out                                       # --write-known re-evaluates them
+    return judge(job, rc, out) + (ev,) if known is None else (ev['result'], ev['why'], ev)
+
+
+def script_of(name):
+    """the tests/emu_<script>.py file a SUITES job runs (the focused gpu / shots jobs run emu_gpu / emu_shots)"""
+    spec = SUITES[name]
+    return spec[3][0] if len(spec) > 3 else name
+
+
+def wanted_jobs(touched, changed):
+    """--touched: the `--suites` set for the suite scripts `touched` (names `gate emu-touched` printed) and the changed files `changed`
+    (git diff --name-only BASE...HEAD): every SUITES job whose script is touched, check_isa when src/ or the isa / build tools changed,
+    the fast jobs when src/ or a uc_ helper changed"""
+    want = {n for n in SUITES if script_of(n) in touched}
+    if any(f.startswith('src/') or f == 'tools/check_isa.py' or re.match(r'tools/build[\w.]*$', f) for f in changed): want.add('isa')
+    for n, script in FAST_JOBS.items():
+        if any(f.startswith('src/') or f == script or re.match(r'tests/(test_)?uc_\w+\.py$', f) for f in changed): want.add(n)
+    return want
+
+
+def run_gate_touched(base):
+    """{suite script: why} from `gate emu-touched --base BASE` (the gate's own module / helper derivation, one source)"""
+    cmd = ['cargo', 'run', '--release', '-q', '-p', 'gate', '--manifest-path', 'gate/Cargo.toml', '--', 'emu-touched', '--base', base, '--root', ROOT]
+    try: r = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+    except OSError as e: sys.exit('run_all: --touched needs cargo on PATH (~/.cargo/bin): %s' % e)
+    if r.returncode: sys.exit('run_all: gate emu-touched failed (exit %d):\n%s%s' % (r.returncode, r.stdout, r.stderr))
+    if r.stderr.strip(): print(r.stderr.rstrip(), flush=True)
+    return dict(l.split('\t', 1) for l in r.stdout.splitlines() if '\t' in l)
+
+
+def changed_files(base):
+    r = subprocess.run(['git', 'diff', '--name-only', '--no-renames', '%s...HEAD' % base], cwd=ROOT, stdout=subprocess.PIPE, universal_newlines=True)
+    if r.returncode: sys.exit('run_all: git diff %s...HEAD failed' % base)
+    return [l for l in r.stdout.splitlines() if l]
+
+
+def log_jobs(logdir):
+    """--from-logs: one finished job per <name>.<flavour>.log of an earlier run, with the exit status it recorded"""
+    summ = {}
+    sp = os.path.join(logdir, 'summary.txt')
+    if os.path.exists(sp):
+        for l in open(sp, errors='replace'):
+            m = re.match(r'^(\S+)\s+(\S+)\s+(PASS|FAIL|SKIP)\s+\S+\s*(.*)$', l)
+            if m: summ[(m.group(1), m.group(2))] = m.group(4).strip()
+    jobs = []
+    for f in sorted(glob.glob(os.path.join(logdir, '*.log'))):
+        name, fl = os.path.basename(f)[:-4].rsplit('.', 1)
+        out = open(f, errors='replace').read()
+        m = re.search(r'^# exit (\S+)\s*\Z', out, re.M)
+        if m: rc = None if m.group(1) == 'timeout' else int(m.group(1))
+        else:                                                  # an older run: the summary says 'exit N' / 'timeout', else the exit was 0
+            note = summ.get((name, fl), '')
+            rc = None if note.startswith('timeout') else int(note.split()[1]) if re.match(r'exit \d+$', note) else 0
+        verdict = SUITES[name[4:]][1] if name.startswith('emu_') and name[4:] in SUITES else 'rc'
+        jobs.append(dict(name=name, flavour=fl, skip=None, verdict=verdict, est=0, secs=0.0, log=f, rc=rc, out=out))
+    return jobs
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--release', help='release build tag (or .xbe path)')
@@ -180,9 +306,15 @@ def main():
     ap.add_argument('--log-dir', help='default telemetry/run_all/<timestamp>')
     ap.add_argument('--res-ref', help='emu_res reference v2.2 .xbe (its .map next to it); default: builds/old/**/v2.2*.xbe')
     ap.add_argument('--ui-map', help='emu_menu input (default re/maps/ui.map)')
-    ap.add_argument('--known', nargs='?', const=os.path.join(ROOT, 'tests', 'known_failures.txt'), default=None,
-                    help='compare FAILs with a known-failures file (default tests/known_failures.txt): exit 1 only on NEW fails; '
-                         'lists known ones that now pass')
+    ap.add_argument('--known', nargs='?', const=KNOWN_DEFAULT, default=None,
+                    help='compare each suite with the per-check baseline (default tests/known_failures.txt): exit 1 on a NEW failing check, '
+                         'a crash / early exit / timeout or fewer checks than recorded; known FAILs are named WARNs; lists rows that now pass')
+    ap.add_argument('--no-known', action='store_true', help='with --touched: do not compare with the baseline')
+    ap.add_argument('--touched', metavar='BASE', help='run only the suites the diff BASE...HEAD touches (uses `gate emu-touched`), --known on')
+    ap.add_argument('--from-logs', metavar='DIR', help='judge the logs of an earlier run instead of running (no builds needed)')
+    ap.add_argument('--write-known', nargs='?', const=KNOWN_DEFAULT, default=None, metavar='FILE',
+                    help='after the run rewrite the baseline rows of the suites that ran (default tests/known_failures.txt)')
+    ap.add_argument('--reason', help='the reason line a NEW known FAIL / crash row needs with --write-known')
     ap.add_argument('--tier', choices=('full', 'quick'), default='full',
                     help='full (default, nightly): every suite on every flavour it supports. quick (fast): release + telem '
                          'only, the heavy suites (%s) on telem only' % ', '.join(sorted(HEAVY)))
@@ -193,8 +325,26 @@ def main():
     known = set(SUITES) | set(FAST_JOBS) | {'isa'}
     if want and want - known: ap.error('unknown suites: %s' % ', '.join(sorted(want - known)))
     if a.list: return list_pairs(a.tier, want)
-    for k in ('res_ref', 'ui_map', 'log_dir', 'known'):                     # paths given relative to the caller's cwd
+    for k in ('res_ref', 'ui_map', 'log_dir', 'known', 'write_known', 'from_logs'):   # paths given relative to the caller's cwd
         if getattr(a, k): setattr(a, k, os.path.abspath(getattr(a, k)))
+    if a.touched:
+        if a.suites: ap.error('--touched and --suites both choose the suites')
+        if a.from_logs: ap.error('--touched selects what to run; --from-logs runs nothing')
+        if a.known is None and not a.no_known: a.known = KNOWN_DEFAULT
+        touched = run_gate_touched(a.touched)
+        want = wanted_jobs(set(touched), changed_files(a.touched))
+        print('run_all: --touched %s: %s' % (a.touched, ', '.join('%s (%s)' % (k, v) for k, v in sorted(touched.items())) or 'no suite'), flush=True)
+        print('run_all: jobs: %s' % (', '.join(sorted(want)) or 'none'), flush=True)
+        if not want:
+            print('run_all: nothing the diff touches; 0 FAIL')
+            return
+    if a.from_logs:
+        jobs = log_jobs(a.from_logs)
+        kd = load_known(a.known) if a.known else None
+        for j in jobs:
+            if want and ('isa' if j['name'] == 'check_isa' else j['name'].replace('emu_', '', 1)) not in want: j['skip'] = 'not selected'
+            else: j['result'], j['why'], j['ev'] = judge_job(j, j['rc'], j['out'], kd)
+        return report(jobs, time.time(), a.from_logs, a, write=False)
     builds = {}
     for fl, arg in ((REL, a.release), (TEL, a.telem), (STU, a.study), (PT, a.playtest), (PA, a.ptagent)):
         builds[fl] = os.path.abspath(arg) if arg and arg.endswith('.xbe') else arg
@@ -265,6 +415,7 @@ def main():
     t_start = time.time()
     todo = sorted((j for j in jobs if not j['skip'] and 'result' not in j), key=lambda j: -j['est'])   # longest first
     running = []
+    a.known_data = load_known(a.known) if a.known else None
     try:
         loop(todo, running, logdir, a)
     except KeyboardInterrupt:
@@ -292,44 +443,99 @@ def loop(todo, running, logdir, a):
                 kill(j); rc = None; j['timed_out'] = True
             elif rc is None:
                 continue
-            j['secs'] = time.time() - j['t0']; j['fh'].close(); running.remove(j)
+            j['secs'] = time.time() - j['t0']; running.remove(j)
+            rc = None if j.get('timed_out') else rc
+            j['fh'].write('\n# exit %s\n' % ('timeout' if rc is None else rc)); j['fh'].close()   # --from-logs reads it back
             out = open(j['log'], errors='replace').read()
-            j['result'], j['why'] = judge(j, None if j.get('timed_out') else rc, out)
+            j['result'], j['why'], j['ev'] = judge_job(j, rc, out, a.known_data)
             print('  %-4s %-10s %-8s %6.1fs' % (j['result'], j['name'], j['flavour'], j['secs']), flush=True)
 
 
-def report(jobs, t_start, logdir, a):
+def report(jobs, t_start, logdir, a, write=True):
     wall = time.time() - t_start
     rows = ['tier: %s' % TIER_TEXT[a.tier], '%-10s %-8s %-6s %8s  %s' % ('suite', 'flavour', 'result', 'seconds', 'note')]
     for j in jobs:
         if j['skip']: rows.append('%-10s %-8s %-6s %8s  %s' % (j['name'], j['flavour'], 'SKIP', '-', j['skip']))
         else: rows.append('%-10s %-8s %-6s %8.1f  %s' % (j['name'], j['flavour'], j['result'], j['secs'], j['why']))
     nf = sum(1 for j in jobs if j.get('result') == 'FAIL')
+    nw = sum(1 for j in jobs if j.get('result') == 'WARN')
     np_ = sum(1 for j in jobs if j.get('result') == 'PASS'); ns = sum(1 for j in jobs if j['skip'])
-    rows.append('%d PASS, %d FAIL, %d SKIP; wall %.0fs (-j %d)' % (np_, nf, ns, wall, a.j))
-    if a.known:                                                # task 098: one-step compare with the baseline fails
-        known = load_known(a.known)
-        ran = {'%s/%s' % (j['name'], j['flavour']): j.get('result') for j in jobs if not j['skip']}
-        new = sorted(k for k, r in ran.items() if r == 'FAIL' and k not in known)
-        still = sorted(k for k, r in ran.items() if r == 'FAIL' and k in known)
-        fixed = sorted(k for k, r in ran.items() if r == 'PASS' and k in known)
-        rows.append('known (%s): %d NEW fail(s)%s; %d known still failing%s; %d known now PASS%s' % (
-            os.path.relpath(a.known, ROOT), len(new), (': ' + ' '.join(new)) if new else '', len(still),
-            (': ' + ' '.join(still)) if still else '', len(fixed), (' (drop them from the file): ' + ' '.join(fixed)) if fixed else ''))
-        nf = len(new)
+    rows.append('%d PASS, %d WARN, %d FAIL, %d SKIP; wall %.0fs (-j %d)' % (np_, nw, nf, ns, wall, a.j))
+    if a.known:                                                # D-proc-112: the per-check baseline
+        kd = a.known_data if getattr(a, 'known_data', None) is not None else load_known(a.known)
+        rows.append('known baseline %s: per suite, checks run (baseline), known FAILs, NEW fails' % os.path.relpath(a.known, ROOT))
+        for j in jobs:
+            ev = j.get('ev')
+            if j['skip'] or not ev: continue
+            kn = kd.get('%s/%s' % (j['name'], j['flavour'])) or {}
+            if ev['result'] == 'PASS' and not ev['fixed'] and not ev['more']: continue
+            rows.append('  %-22s %s: %d checks (baseline %s), %d known FAIL, %d NEW' % (
+                '%s/%s' % (j['name'], j['flavour']), ev['result'], ev['n'], kn.get('count', '-'), len(ev['known']), len(ev['new'])))
+            rows += ['    WARN known: %s  [%s]' % (k, kn.get('fails', {}).get(k, kn.get('job', ''))) for k in ev['known']]
+            rows += ['    FAIL NEW: %s' % n for n in ev['new']]
+            rows += ['    now passing, drop the row: %s' % f for f in ev['fixed']]
+            if ev['more']: rows.append('    %d more check(s) than the baseline: --write-known records them' % ev['more'])
     table = '\n'.join(rows)
     print('\n' + table); print('logs: %s' % logdir)
-    open(os.path.join(logdir, 'summary.txt'), 'w').write(table + '\n')
+    if write:
+        if a.write_known: write_known(a.write_known, jobs, a.reason)
+        open(os.path.join(logdir, 'summary.txt'), 'w').write(table + '\n')
+    elif a.write_known: write_known(a.write_known, jobs, a.reason)
     sys.exit(1 if nf else 0)
 
 
+KNOWN_FORMAT = ('''# Known failures: the per-check baseline of what is red on main (D-proc-112, #343). Tab-separated rows, one per line; `#` lines are comments.
+#   checks <TAB> <suite>/<flavour> <TAB> <N>                      the suite printed N check lines (OK or FAIL) on main; fewer is a FAIL
+#   fail   <TAB> <suite>/<flavour> <TAB> <check name> <TAB> <why>  that check FAILs on main (the text of its check line before OK / FAIL)
+#   job    <TAB> <suite>/<flavour> <TAB> <why>                    the suite as a whole is known to crash / time out / exit non-zero
+# <suite> is the run_all job name (emu_gpu, emu_perf, check_isa ...). A suite / flavour with check lines needs a `checks` row. The rows only
+# shrink: a fix deletes its row (tests/run_all.py --known lists rows that now pass); a row is added only by a PR whose body says why
+# (`--write-known FILE --reason TEXT` writes it). run_all --known exits 1 on a NEW failing check, a crash / missing verdict line / timeout,
+# fewer checks than recorded, or checks with no row; known FAILs pass as named WARN lines. Only real product issues belong here; stale
+# expectations and harness gaps get fixed instead.''')
+
+
 def load_known(path):
-    """tests/known_failures.txt: 'suite/flavour  reason' per line (# comments; the box fails.base format = the first word)"""
+    """tests/known_failures.txt -> {'suite/flavour': {'count': N or None, 'fails': {check: why}, 'job': why or None}} (format: KNOWN_FORMAT)"""
     out = {}
-    for l in open(path):
-        l = l.split('#', 1)[0].strip()
-        if l: k, _, why = l.partition(' '); out[k] = why.strip()
+    with open(path, encoding='utf-8') as fh: lines = fh.read().splitlines()
+    for no, l in enumerate(lines, 1):
+        if not l.strip() or l.lstrip().startswith('#'): continue
+        f = l.split('\t')
+        e = out.setdefault(f[1], dict(count=None, fails={}, job=None)) if len(f) > 1 else None
+        if f[0] == 'checks' and len(f) == 3 and f[2].isdigit(): e['count'] = int(f[2])
+        elif f[0] == 'fail' and len(f) == 4 and f[2] and f[3].strip(): e['fails'][f[2]] = f[3].strip()
+        elif f[0] == 'job' and len(f) == 3 and f[2].strip(): e['job'] = f[2].strip()
+        else: sys.exit('run_all: %s:%d: not a `checks` / `fail` / `job` row with tab-separated fields and a reason: %r' % (path, no, l[:80]))
     return out
+
+
+def write_known(path, jobs, reason):
+    """rewrite the rows of the suite/flavours that ran (this run's checks, FAILs, crash) and keep every other row; a NEW fail / job row needs `reason`"""
+    old = load_known(path) if os.path.exists(path) else {}
+    head = open(path, encoding='utf-8').read().splitlines() if os.path.exists(path) else []
+    head = [l for l in head if l.startswith('#')] if head else KNOWN_FORMAT.split('\n')
+    for j in jobs:
+        ev = j.get('ev')
+        if j['skip'] or not ev: continue
+        key = '%s/%s' % (j['name'], j['flavour']); o = old.get(key, {})
+        e = dict(count=ev['n'] or None, fails={}, job=None)
+        for n in ev['failing']:
+            why = o.get('fails', {}).get(n) or reason
+            if not why: sys.exit('run_all: --write-known: %s: new FAIL %r needs --reason TEXT' % (key, n))
+            e['fails'][n] = why
+        if ev['struct']:
+            e['job'] = o.get('job') or reason
+            if not e['job']: sys.exit('run_all: --write-known: %s: %s needs --reason TEXT' % (key, ev['struct']))
+        old[key] = e
+    rows = []
+    for key in sorted(old):
+        e = old[key]
+        if e['count'] is not None: rows.append('checks\t%s\t%d' % (key, e['count']))
+        rows += ['fail\t%s\t%s\t%s' % (key, n, w) for n, w in e['fails'].items()]
+        if e['job']: rows.append('job\t%s\t%s' % (key, e['job']))
+    with open(path, 'w', encoding='utf-8', newline='\n') as fh: fh.write('\n'.join(head + rows) + '\n')
+    print('run_all: wrote %d baseline row(s) to %s' % (len(rows), os.path.relpath(path, ROOT)))
 
 
 if __name__ == '__main__':
