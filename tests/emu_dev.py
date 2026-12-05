@@ -41,6 +41,8 @@ def intr(uc, n, _):
     E.T += 50
 E.mu.hook_add(UC_HOOK_INTR, intr)
 E.call(S['dev_boot']); E.w32(S['g_tsc_per_us'], TPU)
+# dev_frame converts with pf_to_us (pf_tsc_us), the one measured rate since #326/#327 (D-arch-94); before that it read g_tsc_per_us
+E.w32(S['OCC_pf_tsc_us'], TPU)
 D, W, P = S['OCC_dev_total'], S['g_wait_all'], S['g_pw_wait']
 TOKEN, INNER = 0x80F00000, 0x80F00010
 
