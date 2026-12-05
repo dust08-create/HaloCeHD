@@ -1552,7 +1552,7 @@ lines src/asm/35_hybrid_480w.asm	999
 lines src/asm/36_tex_filter.asm	106
 lines src/asm/40_gpu_timing.asm	453
 lines src/asm/41_clear.asm	145
-lines src/asm/42_gov_glue_ab.asm	326
+lines src/asm/42_gov_glue_ab.asm	318
 lines src/asm/43_lights.asm	391
 lines src/asm/45_occ_glue.asm	2126
 lines src/asm/46_sky.asm	413

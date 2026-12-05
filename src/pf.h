@@ -67,7 +67,9 @@ static inline u32 pf_k(void) { return pf_tsc_us ? pf_tsc_us : 1u; }
 /* A sampled LEAF counts every call (pf_cnt[q]) and times call 0, 8, 16 ... : the timed calls are (pf_cnt + 7) / 8, so no second store is needed. The reader scales: the cycles of the
  * timed calls scaled to all the calls (pf_cyc * pf_cnt / timed, in two steps so it cannot overflow u32; pf.c). pf_cull_cyc() = the culler's CPU of this frame so far, in cycles = the one
  * value behind pf_us[PQ_CULL] (the spans + the scaled obj_rect0 leaf); every reader of the culler's cost reads it (both defined in pf.c: out of line, once per reader). */
+#ifdef TELEM
 u32 pf_cull_cyc(void);
+#endif
 
 #define PF_ON(q)   ((int)PQT_##q <= PF_LEVEL)
 /* PF_CHK(q): a site of a quantity whose tier is on but which has no store yet (its row is below the PQ_LIVE marker of pf_q.h) does not compile: the slice that writes it
@@ -274,7 +276,7 @@ static inline u32 gpu_wait_clock(void) { return (gpu_wait_src ? *gpu_wait_src : 
 __asm__(".text\nslw_nop:\n    ret\n");
 void slw_nop(void);
 void *slw_fn = (void *)slw_nop;
-#define rt_tsc pf_clk
+static inline __attribute__((always_inline)) u32 rt_tsc(void) { return pf_clk(); }   /* (the old name) */
 #else
 #define GPU_WAIT(x) do { } while (0)
 #define rt_tsc() rdtsc32()

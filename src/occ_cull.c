@@ -157,7 +157,7 @@ static int tri_hidden(const u16 *t, const u8 *vb, u32 stride)
     u32 c0 = PF_T0(CULL_TRI); int h; DEV_WORK(ocs_ph = 1; ocs[4]++);
     HL_GATE(HLG_TRI);                             /* #315: every 8th triangle is measured (the nested leaves obey the gate) */
     h = tri_hidden0(t, vb, stride);
-    DEV_WORK(PF_T1(CULL_TRI, c0));
+    DEV_WORK(PF_ADD(CULL_TRI, pf_now() - c0));
     return h;
 #else
     return tri_hidden0(t, vb, stride);

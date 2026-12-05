@@ -129,7 +129,7 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
             if (mode == 0) {                                               /* occluder clipped */
                 float a[3] = { s0[4], s0[5], s0[3] }, b[3] = { s1[4], s1[5], s1[3] }, c[3] = { s2[4], s2[5], s2[3] };
 #ifdef TELEM
-                u32 r0 = PF_T0(CULL_RAS); rt_wind = 1; raster_clip(a, b, c); rt_wind = 0; DEV_WORK(PF_T1(CULL_RAS, r0));
+                u32 r0 = PF_T0(CULL_RAS); rt_wind = 1; raster_clip(a, b, c); rt_wind = 0; DEV_WORK(PF_ADD(CULL_RAS, pf_now() - r0));
 #else
                 rt_wind = 1; raster_clip(a, b, c); rt_wind = 0;   /* (governor no TSC pair per triangle in release) */
 #endif
@@ -138,7 +138,7 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
         }
         if (mode == 0) {
 #ifdef TELEM
-            u32 r0 = PF_T0(CULL_RAS); rt_wind = 1; raster(s0, s1, s2); rt_wind = 0; DEV_WORK(PF_T1(CULL_RAS, r0));
+            u32 r0 = PF_T0(CULL_RAS); rt_wind = 1; raster(s0, s1, s2); rt_wind = 0; DEV_WORK(PF_ADD(CULL_RAS, pf_now() - r0));
 #else
             rt_wind = 1; raster(s0, s1, s2); rt_wind = 0;
 #endif

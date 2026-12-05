@@ -907,9 +907,8 @@ stats_opts_line:
     mov     ebx, [g_oc_n]
     test    ebx, ebx
     jz      .c0
-    mov     eax, [g_oc_sum]                   ; total (us per frame summed: pf_us[PQ_CULL])
-    xor     edx, edx
-    div     ebx
+    mov     eax, [g_oc_sum]                   ; total (TSC: pf_us[PQ_CULL] x the rate, summed per frame)
+    call    .avg
     mov     ebp, eax
     call    put_us_ms_w
     mov     esi, s_po_oavg

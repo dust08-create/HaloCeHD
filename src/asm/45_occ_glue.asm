@@ -370,7 +370,8 @@ occ_pub:                                      ; per frame (present tick)
     mov     dword [OCC_occ_valid], 0
     cmp     byte [set_pstats], 0              ; the overlay's culler CPU is the average over its second
     je      .noc                              ; (FULL only: nothing is summed while the stats are hidden)
-    mov     eax, [OCC_pf_cull_us]             ; (us: the profiling module's one culler value; the parts below stay TSC sums)
+    mov     eax, [OCC_pf_cull_us]             ; the profiling module's one culler value (us), as TSC (the sums below are TSC; .avg divides)
+    imul    eax, [g_tsc_per_us]
     add     [g_oc_sum], eax
     mov     eax, [OCC_ovf_c_bsp]
     add     [g_oc_sum + 4], eax

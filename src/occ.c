@@ -91,6 +91,7 @@ struct occ_stats occ_last;         /* last finished frame, for the overlay */
 #define OVSYM(f) __asm__ volatile(".globl ovf_" #f "\n\t.set ovf_" #f ", occ_last + %c0" :: "i"(__builtin_offsetof(struct occ_stats, f)))
 void occ_ov_syms(void)
 {
+    __asm__ volatile(".globl pf_cull_us\n\t.set pf_cull_us, pf_us + %c0" :: "i"(PQ_CULL * 4));   /* the culler's one value (src/pf.c pf_us[PQ_CULL]) for the stats asm, #339 */
     OVSYM(windows); OVSYM(c_bsp); OVSYM(c_scn); OVSYM(c_env);
     OVSYM(otests); OVSYM(occl); OVSYM(ptest); OVSYM(pocc); OVSYM(ptris); OVSYM(ptocc);
     OVSYM(ltest); OVSYM(lhid); OVSYM(shdlod); OVSYM(shdocc); OVSYM(fxpart); OVSYM(fxcull); OVSYM(ptln); OVSYM(ptlocc);

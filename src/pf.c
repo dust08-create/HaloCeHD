@@ -31,7 +31,7 @@
  *     provisional ones are named q_* there until reviewed.
  *   DERIVED (no hook: existing meters, read at the frame boundary):
  *     CULL  the culler's own CPU (#339 S2): its spans book pf_cyc[CULL] (PF_T0 / PF_T1 / PF_ADD at the sites of occ_*.c) and obj_rect0 is a sampled LEAF (CULL_RECT, 1 call in 8,
- *           exact counts): pf_cull_cyc() = the spans + the leaf scaled by pf_cnt / pf_smp, / pf_k() = pf_us[CULL]; the one value of the governor (OPATH), the stats MTR line
+ *           exact counts): the spans + the leaf scaled by pf_cnt / the timed calls (pf_cull_cyc() in dev), / pf_k() = pf_us[CULL]; the one value of the governor (OPATH), the stats MTR line
  *           (asm reads pf_cull_us), telemetry met0, cv0 V_MTR and t0d M_MTR / M_GOV (0 while OCCLUSION CULLING is OFF: no culler code runs)
  *     IP    interpolation (gov_cyc_ip: ip_tick + ip_begin + ip_end)
  *     GOV   the governor itself (gov_frame core, net of waits; telem's own telemetry around it is DEV)
@@ -120,11 +120,7 @@ u32 pf_t0[PF_NS], pf_w0[PF_NS], pf_ret[PF_NS], pf_tmp[3];
 static u32 pf_zero;
 u32 *pf_wait = &pf_zero;                             /* asm gov_step: &g_wait_all (until then nothing is subtracted) */
 PF_ALIAS(fa_wait, pf_wait);
-/* the asm readers of the culler's one value (61_stats MTR, 45_occ_glue's per-second sum) name it pf_cull_us = &pf_us[PQ_CULL]: an absolute symbol, as occ.c's ovf_* (never called; the directive only defines it) */
-__attribute__((used)) void pf_ov_syms(void)
-{
-    __asm__ volatile(".globl pf_cull_us\n\t.set pf_cull_us, pf_us + %c0" :: "i"(PQ_CULL * 4));
-}
+/* (the asm readers of the culler value, 61_stats MTR and 45_occ_glue per-second sum, name it pf_cull_us = &pf_us[PQ_CULL]: defined beside the ovf_* symbols in occ.c occ_ov_syms) */
 u32 pf_us[PQ_LIVE];                                    /* the last finished frame, us */
 static u32 pf_ws[PQ_LIVE], pf_wm[PQ_LIVE], pf_wn;
 u32 pf_mean[PQ_LIVE], pf_max[PQ_LIVE], pf_n, pf_win;     /* the last closed window (pf_win: windows closed; pf_n: its frames) */
@@ -140,12 +136,17 @@ u32 pf_gi_mean[3], pf_gi_max[3], pf_gi_n, pf_gi_wk, pf_gi_busy;   /* us per samp
 static u32 pf_gb;
 
 /* the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count */
-static u32 pf_rect_cyc(void)                         /* obj_rect0's cycles scaled to all its calls (the timed ones are calls 0, 8, 16 ...) */
+static u32 pf_rect_cyc(void)                         /* obj_rect0's cycles x calls / timed calls (calls 0, 8, 16 ... are timed: (n + 7) / 8) */
 {
-    u32 n = pf_cnt[PQ_CULL_RECT], s = (n + 7u) >> 3, c = pf_cyc[PQ_CULL_RECT];
-    return s ? (c / s) * n + ((c % s) * n) / s : 0u;
+    u32 n = pf_cnt[PQ_CULL_RECT], s = (n + 7u) >> 3, c = pf_cyc[PQ_CULL_RECT], q;
+    if (!s) return 0u;
+    if (c > 0x0FFFFFFFu) c = 0x0FFFFFFFu;             /* (the 64-bit product / s fits u32: n <= 8 s, so the quotient is <= 8 c) */
+    __asm__("mull %%ebx\n\tdivl %%ecx" : "=a"(q), "=d"(n) : "0"(c), "b"(n), "c"(s) : "cc");
+    return q;
 }
-PF_CO u32 pf_cull_cyc(void) { return pf_cyc[PQ_CULL] + pf_rect_cyc(); }
+#ifdef TELEM
+PF_CO u32 pf_cull_cyc(void) { return pf_cyc[PQ_CULL] + pf_rect_cyc(); }   /* (dev readers: t0d, cv0; release reads pf_us[PQ_CULL] only) */
+#endif
 
 /* the legacy readers' layout (fa_*): FA_NS thunk sites, FA_N buckets. The arrays' order IS the legacy bucket order (pf_q.h), so the legacy names are the same bytes */
 #ifdef TELEM
@@ -286,11 +287,11 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
     for (i = PQ_TICK; i <= PF_SITE_LAST; i++) { pf_us[i] = pf_cyc[i] / k; pf_cyc[i] = 0; }   /* (the thunk sites: net cycles of the frame -> us) */
     pf_us[PQ_FRAME_CPU] = cpu_us; pf_us[PQ_FRAME_WALL] = frame_us; pf_us[PQ_GPU_WAITED] = gw_us;
     {   /* the culler (#339 S2): its spans + the sampled obj_rect0 leaf scaled by its exact count; the children are inside it */
-        pf_us[PQ_CULL] = pf_cull_cyc() / k; pf_cyc[PQ_CULL] = 0;
 #ifdef TELEM
         pf_stamps_rect = 2u * ((pf_cnt[PQ_CULL_RECT] + 7u) >> 3);
 #endif
-        pf_cyc[PQ_CULL_RECT] = pf_rect_cyc();             /* (scaled in place) */
+        pf_cyc[PQ_CULL_RECT] = pf_rect_cyc();             /* (the leaf scaled in place) */
+        pf_us[PQ_CULL] = (pf_cyc[PQ_CULL] + pf_cyc[PQ_CULL_RECT]) / k; pf_cyc[PQ_CULL] = 0;
         pf_cnt[PQ_CULL_RECT] = 0;
         for (i = PQ_CULL_RECT; i <= PQ_CULL_LAST; i++) { pf_us[i] = pf_cyc[i] / k; pf_cyc[i] = 0; }   /* (the culler's parts, contiguous in pf_q.h: RECT, in dev TRI RAS HYB) */
     }

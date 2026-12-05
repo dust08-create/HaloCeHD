@@ -202,7 +202,7 @@
               "label": "test later env draws",
               "citation": {
                 "file": "src/asm/45_occ_glue.asm",
-                "line": 528,
+                "line": 527,
                 "symbol": "o3_sub",
                 "text": "o3_sub:"
               }
@@ -221,7 +221,7 @@
           "citations": [
             {
               "file": "src/asm/45_occ_glue.asm",
-              "line": 528,
+              "line": 527,
               "symbol": "o3_sub",
               "text": "o3_sub:"
             },
@@ -510,7 +510,7 @@
         },
         {
           "file": "src/asm/45_occ_glue.asm",
-          "line": 528,
+          "line": 527,
           "symbol": "o3_sub",
           "text": "o3_sub:"
         },
