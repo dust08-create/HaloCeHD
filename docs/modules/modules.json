@@ -53,6 +53,7 @@
   ],
   "governor": [
     "src/gov.c",
+    "src/playtest/pt_rate.c",
     "src/asm/42_gov_glue_ab.asm",
     "src/asm/47_waits_limiter.asm",
     "src/asm/53_cpu_levers.asm"
