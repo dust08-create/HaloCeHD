@@ -16,7 +16,6 @@ cargo run --release -p gate -- codemap [--root DIR] --check|--write|--hooks|--si
 cargo run --release -p gate -- --fix-codemap [-j N]
 cargo run --release -p gate -- codemap [--root DIR] --fix-drift                # --check, then --write when only derived files drifted
 cargo run --release -p gate -- with-lock [--] CMD [ARGS...]                    # CMD under the box-wide gate lock (below)
-cargo run --release -p gate -- emu-list [--root DIR]     # the emulator suite table and each KEEP suite's helpers
 cargo run --release -p gate -- map [--root DIR] [--capture-sizes TAG]        # the offline map bundle (docs/codemap/map.html + data)
 cargo run --release -p gate -- pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]   # cited context pack
 cargo run --release -p gate -- ask QUESTION [--box HOST] [--haiku] [--repo DIR]   # librarian query; --haiku prints the prompt
@@ -88,8 +87,9 @@ checkout when head is its HEAD (uncommitted changes are noted), else a temporary
 | seamtab, refcheck, re lint | `gate check seamtab` (src/seam_tab.h equals what tools/seam_progs.toml and the seam2 submission assemble to), `gate check refs` (authored file references resolve), `gate check relint` (re/names.tsv rows and its coverage of the named src/stock/stock.h symbols); crates/checks, Rust since 048g (were seam_gen.py --check, refcheck.py, re.py lint) | always |
 | fragcheck | `gate check frag` on merge-base..head (crates/checks frag, was tools/ctx/fragcheck.py): duplicate bodies, helper stems, new or grown resources without notes, GPU pushes outside an ownership region, stale living docs; a FAIL finding fails, WARN findings pass and are listed | always |
 | integ | `gate check integ --base MB` (crates/checks integ, #84): the integration checks asm, own, dup, dead, lever, reuse on one shared code map index; SKIP stubs until their slices of #56 land | always |
-| host test_* | each tests/host/test_*.py module as its own job (`python3 -m unittest discover -s tests/host -p <file>`): the kept rules tests test_push_hook, test_shell_exec_bit, test_no_window, test_codemap_merge, test_deploy_safety, test_deploy_boots, test_crash_test_job, test_routing, test_check_isa (#379; test_hw.py and its `hw tests K/N` shards are gone, D-proc-117; S3 of #374 limits the four tool-file tests to changes of their tool files) | always |
-| gate tests | `cargo test --workspace` of this workspace (the checks' unit tests), with `CARGO_INCREMENTAL=0` and `CARGO_PROFILE_DEV_DEBUG=0` (a fresh target dir: cold compile 136 -> 110 s alone, 048i) | always |
+| host test_* | each tests/host/test_*.py module as its own job (`python3 -m unittest discover -s tests/host -p <file>`): the kept rules tests test_push_hook, test_shell_exec_bit, test_no_window, test_codemap_merge, test_deploy_safety, test_deploy_boots, test_crash_test_job, test_routing, test_check_isa (#379; test_hw.py and its `hw tests K/N` shards are gone, D-proc-117). test_deploy_safety (tools/deploy_safety.py, xbox_agent.py, fr_log.py), test_deploy_boots (xbox_agent.py, hw.py, deploy_safety.py, fr_log.py), test_crash_test_job (tools/measure/crash_test_job.py, hw.py, deploy_safety.py) and test_routing (tools/pm/routing/) run only when one of their tool files or the test itself changed (#374 S3), else a SKIP row | always; the four tool tests when their files changed |
+| isa | `tools/check_isa.py` on the head tree for release, telem and playtest+agent in turn: every instruction of the asm and C module is Pentium III (MMX + SSE1, nothing above; #374 S3). The build does not run it. `test_check_isa` tests the tool on scratch asm | product code changed (not with `--no-builds`) |
+| gate tests | `cargo test --workspace` of this workspace (the checks' unit tests), with `CARGO_INCREMENTAL=0` and `CARGO_PROFILE_DEV_DEBUG=0` (a fresh target dir: cold compile 136 -> 110 s alone, 048i) | a gate/ file changed (#374 S3; else one SKIP row `gate tests`) |
 | gate clippy | `cargo clippy --workspace --all-targets -- -D warnings -F unsafe_code` (pedantic) | a gate/ file changed |
 | gate deny | `cargo deny check bans licenses sources` | a gate/ Cargo.toml, Cargo.lock or deny.toml changed |
 | build / bytes | release, telem and playtest+agent of base and head; size and differing bytes per flavour | product code changed (head alone when only a KEEP emulator suite needs it) |
@@ -111,13 +111,19 @@ the pipeline files and the stock xbe (`<cache>/<sha12>-<key>/<flavour>.xbe`), so
 and the tag bytes are masked before counting, so a difference confined to the build tag is no change. The byte rows
 report; they do not fail (release bytes have no limit, D-arch-13).
 
+## Run log
+
+Every full gate run (not `--static`) appends one line to a TSV outside the worktrees, so all runs share it: `$GATE_RUNS_TSV`, else
+`/home/claude/gate_runs.tsv` (#374 S3). Columns: `date` (UTC), `branch`, `head` (12 chars), `pass`, `fail`, `skip`, `wall_s`,
+`slowest_job`, `slowest_s`. The header is written when the file is new. A write that fails prints one note; it never fails the gate.
+
 ## Emulator suites
 
 D-proc-78 keeps behaviour on hardware, so the gate runs only the emulator suites that guard what the console
 cannot recover from or report: a hang or crash before telemetry is up, a boot failure, a GPU lock-up, memory or
 arena corruption that bricks the run, the telemetry link itself. `emu_suites.toml` classifies every
 `tests/emu_*.py` once, as a KEEP row (the modules it covers, the flavours it runs on and the concrete reason); the table
-holds the six suites of D-proc-116/117 and no STRIP row (the others were deleted). `gate emu-list` prints the table and each KEEP suite's helpers.
+holds the six suites of D-proc-116/117 and no STRIP row (the others were deleted).
 
 Selection: a KEEP suite runs when a changed file is a product file owned (docs/modules/modules.json, the code map's
 first-match fnmatch) by one of its modules, its own file or a helper it loads, a build pipeline file, a product file

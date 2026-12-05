@@ -105,7 +105,7 @@
 %define g_screen_bounds_1       0x2FC6F8
 %define g_texture_cache_base    0x2E2D1C
 
-; gpu_own.c regions from asm (values = src/gpu_own.c GOR_* / GO_*; emu_gown.py checks each site's region id).
+; gpu_own.c regions from asm (values = src/gpu_own.c GOR_* / GO_*; the emu_gown.py check of each site's region id was deleted, D-proc-116).
 ; GOWN_B region / GOWN_E region, classes: every register and EFLAGS kept (gown_ab / gown_ae, 34_msaa_resolve.asm).
 GOR_MARK    equ 5
 GOR_RESOLVE equ 16

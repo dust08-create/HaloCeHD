@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """task 033 stage B: the release-side file paths on a simulated FATX volume (tests/fatx_sim.py): the ini (D:\\halo_hd.ini) and the crash /
-debug log (D:\\crash.log, D:\\debug.log), plus the stage A follow-ups (BACKLOG 10). The SEAM cache on Z: is tested in emu_gpu.py (its
-SEAM section runs the real seam.c against the same simulated volume).
+debug log (D:\\crash.log, D:\\debug.log), plus the stage A follow-ups (BACKLOG 10). The SEAM cache on Z: was tested in emu_gpu.py (deleted, D-proc-116;
+the Z: cache is proven on the console).
 
 ini: missing -> defaults; saved in place at a fixed 4000 bytes with a crc32 trailer, never truncated (FILE_OPEN_IF, no OVERWRITE_IF);
 every key bounded (a value that is not 1..9 digits is ignored: `res=abc` is not read as 0, a number cannot wrap); a file cut at every
@@ -409,7 +409,7 @@ elif not PT:
     check('no D: path of a log in a release build: the two names the filter passes are empty, the counters of the writer do not exist',
           'OCC_fx_crash_path' in b.S and b.E.mem(b.S['OCC_fx_crash_path'], 1) == b'\0' and b.E.mem(b.S['OCC_fx_debug_path'], 1) == b'\0' and 'OCC_fx_logs' not in b.S)
 else:
-    print('== crash log: playtest writes D:\\bugs\\crash_NNNN (emu_playtest / emu_shots); the single D:\\crash.log is the release / telem path: not run here')
+    print('== crash log: playtest writes D:\\bugs\\crash_NNNN (the playtest suites are deleted, D-proc-116); the single D:\\crash.log is the release / telem path: not run here')
 
 print('== busy flag around the asm file wrappers')
 b = Boot(); fs = b.fs

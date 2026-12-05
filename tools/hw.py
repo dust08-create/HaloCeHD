@@ -176,7 +176,7 @@ ASSUMPTIONS = {
                       'frame it is plugged in); excl = takeover as before. press / move / look / buttons write the 20-byte mailbox '
                       'telem_vp.inj[port] with poke (n reads of one gamepad state) after setting the port\'s mask bit; a reboot / deploy '
                       'clears the mask (pong presents restart); the console clears everything 120 s after the PC goes quiet; '
-                      '`lease release` sends vpad off', 'presses worked after vpad on (W3, old takeover of port 0); the multiport design: emulator only'),
+                      '`lease release` sends vpad off', 'presses worked after vpad on (W3, old takeover of port 0); the multiport design: its emulator suite is deleted (D-proc-116)'),
     'pads_xapi_connected': _A('unverified', 'the gamepad XPP type\'s dword [0x1CF4FC + 0] = bit p set while a real pad is connected in port p '
                       '(tl_xgdc reads it to tell "a pad is plugged in" from "nothing there")', 'static (the old port-0 path used bit 0); HW checklist item 2'),
     'split_pc_path': _A('unverified', 'to_game players=N: s16 0x207700 = N and s16[4] 0x2E41B4 = the seats\' ports, then load_map, start N local '
@@ -186,14 +186,14 @@ ASSUMPTIONS = {
                       'Present; ARM allocates the ring (state armed or error within a frame), TRIGGER captures K frames then writes '
                       'D:\\burst\\NNNN\\{hII,fII}.raw + burst.json one file per Present (done within ~K + 2K + 10 Presents); '
                       'burst_st[16] as BURST_ST; nothing is held in idle / done / error; task 027: src bit 4 (hook+g0, both+g0) adds one gNN.raw per frame '
-                      '(160 B header + the culler\'s occ_zb 72 KB: camera, frustum, map) in the same folder, telem / study only (a ptagent build refuses it, error 1)', 'emulator only (emu_gpu burst section)'),
+                      '(160 B header + the culler\'s occ_zb 72 KB: camera, frustum, map) in the same folder, telem / study only (a ptagent build refuses it, error 1)', 'emulator suite deleted (D-proc-116)'),
     'cv0':         _A('unverified', 'task 147b (src/dev/cv0.c, telem / study / ptagent): cv0_on bits 1 cost split / 2 GPU at E + 4 fences a frame, read through '
-                      'cv0_st by symbol; cv0_hold freezes one window at a frame end (cv0_held), cv0_reset starts a fresh one', 'emulator only (emu_t0d cv0 section)'),
+                      'cv0_st by symbol; cv0_hold freezes one window at a frame end (cv0_held), cv0_reset starts a fresh one', 'emulator suite deleted (D-proc-116)'),
     'hyb':         _A('unverified', 'task 147d (src/dev/occ_hyb.c, telem / study / ptagent): culler hybrid V1 - hyb_on 0 off / 1 verify / 2 hybrid with '
-                      'path selection / 3 forced; hyb_fl bits (1 D-STALL, 2 erode, 4 reserved, 8 slot, 16 slot always); hyb_st + hyb_ring by symbol', 'emulator only (emu_hyb)'),
+                      'path selection / 3 forced; hyb_fl bits (1 D-STALL, 2 erode, 4 reserved, 8 slot, 16 slot always); hyb_st + hyb_ring by symbol', 'emulator suite deleted (D-proc-116)'),
     'frame':       _A('unverified', 'task 106a (src/pf.c + src/gov.c, every flavour; fine buckets in telem builds): frame attribution = per-bucket us '
                       '(mean / max of the governor\'s last 0.5 s window, last frame) read by symbol; top-level buckets + rest = the governor\'s cpu_us; '
-                      'GPU idle split per busy-model sample; lever registry + measured-gain slots', 'emulator only (emu_fa)'),
+                      'GPU idle split per busy-model sample; lever registry + measured-gain slots', 'emulator suite deleted (D-proc-116)'),
     'seam':        _A('unverified', 'task 031 (src/seam.c, every flavour; pokes / probe / sweep / spans in telem builds): g_seam_on (u8) 1 = SEAM lines from '
                       'the next frame on (window 0, before burst_post); the BSP edge set grows from the culler\'s ranges (seam_bud '
                       'triangles per frame, default 1024, and at most seam_bus us of build per frame, default 250: task 032; seam_reuse 1 (the default since task 032) '
@@ -202,13 +202,13 @@ ASSUMPTIONS = {
                       'v4 cache at load (reload = retire, then cache read / fallback build); a BSP / map change or `seam cmd mode=rebuild` retires the '
                       'set behind a fence (nothing drawn for 2-3 frames); spans ids 0 lines / 3 state / 4 chain; probe / sweep results land in the block '
                       'at seam_res a few frames later; skips (counted) with gpass / a burst running, window != 0, split '
-                      'screen, MSAA, culler off', 'emulator only (emu_gpu SEAM section)'),
+                      'screen, MSAA, culler off', 'emulator suite deleted (D-proc-116)'),
     'occ_ab':      _A('unverified', 'BUG-029 (src/occ_level.c, telem / pta / study builds): u32 pokes occ_cls_off (1 = no range / chunk classification, per-triangle '
                       'test only), occ_rk_mode (3 BSP surface identity, default; 0 fingerprint key, 1 perf79 key, 2 whole-list compare) and the cumulative counters rk_look / rk_hit / rk_false / rk_fallback '
-                      '(fallback = sid lookups needing a full snapshot compare on candidate hits; false = the hit\'s whole index list differs from the one the entry was built for); each takes effect on the next frame', 'emulator only (emu_rangekey)'),
+                      '(fallback = sid lookups needing a full snapshot compare on candidate hits; false = the hit\'s whole index list differs from the one the entry was built for); each takes effect on the next frame', 'emulator suite deleted (D-proc-116)'),
     'pong_rate':   _A('verified', 'status.json pong refreshes at least every 2 s while the game thread runs', 'W3 10-25: age 0-0.5 s'),
     'hung':        _A('unverified', 'a hung game thread: eping answers, presents frozen; no pong'),
-    'excl_create': _A('unverified', 'O_CREAT|O_EXCL is exclusive on the agent folder mount (test_hw -k race)'),
+    'excl_create': _A('unverified', 'O_CREAT|O_EXCL is exclusive on the agent folder mount (was test_hw -k race; test_hw is retired, #379)'),
     'clock':       _A('unverified', 'VM clock vs file mtimes on the mount differ by < 5 s (void record age)'),
 }
 
@@ -3994,7 +3994,7 @@ def gov_why_decode(rd, names=None):
 
 
 # task 147b: culler v2 stage V0 (src/dev/cv0.c, TELEM builds: telem / study / ptagent). cv0_st layout = the APPEND-ONLY C enum (cv0_layout_check;
-# emu_t0d compares). Pokes: cv0_on bits 1 = cost split (exclusive scopes of every culler entry point), 2 = GPU position at E + the
+# the deleted emu_t0d compared). Pokes: cv0_on bits 1 = cost split (exclusive scopes of every culler entry point), 2 = GPU position at E + the
 # four fences per frame; cv0_reset 1 = fresh window at the next frame end; cv0_hold 1 = freeze (cv0_held 1 once frozen) for a consistent read.
 CV0 = {'N': 1048, 'TL': 984, 'TLN': 1016, 'CAT': 1, 'RAST': 25, 'CBSP': 26, 'CSCN': 27, 'CHIZ': 28, 'CENV': 29, 'MTR': 30, 'TOT_HIST': 31, 'RS_HIST': 71, 'TOT_MAX': 91,
        'WIN': 92, 'RTRIS': 93, 'PTRIS': 94, 'POS': 96, 'LAT': 216, 'LND': 376, 'STALL': 536, 'TAIL': 576, 'BEH': 616, 'PC': 744, 'GEN': 808,
