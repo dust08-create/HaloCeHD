@@ -18,11 +18,11 @@ pub const ALL: u8 = 0b1_1111;
 
 /// The build flags of each badge, in [`ORDER`].
 const BADGE_FLAGS: [Flags; 5] = [
-    Flags { telem: false, guard: false, study: false, playtest: false, agent: false, owner_test: false },
-    Flags { telem: false, guard: false, study: false, playtest: true, agent: false, owner_test: false },
-    Flags { telem: true, guard: false, study: false, playtest: false, agent: false, owner_test: false },
-    Flags { telem: true, guard: false, study: true, playtest: false, agent: false, owner_test: false },
-    Flags { telem: false, guard: false, study: false, playtest: true, agent: true, owner_test: false },
+    Flags { telem: false, guard: false, study: false, playtest: false, agent: false, owner_test: false, dbg_stats: false },
+    Flags { telem: false, guard: false, study: false, playtest: true, agent: false, owner_test: false, dbg_stats: false },
+    Flags { telem: true, guard: false, study: false, playtest: false, agent: false, owner_test: false, dbg_stats: false },
+    Flags { telem: true, guard: false, study: true, playtest: false, agent: false, owner_test: false, dbg_stats: false },
+    Flags { telem: false, guard: false, study: false, playtest: true, agent: true, owner_test: false, dbg_stats: false },
 ];
 
 /// Badge masks of the alphabetical names (`sorted(availability.get(..))`).

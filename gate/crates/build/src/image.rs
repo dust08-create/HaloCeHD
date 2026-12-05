@@ -301,6 +301,7 @@ pub fn build(root: &str, a: &Args) -> Res<()> {
                 ("playtest".into(), Value::Bool(f.playtest)),
                 ("agent".into(), Value::Bool(f.agent)),
                 ("owner_test".into(), Value::Bool(f.owner_test)),
+                ("dbg_stats".into(), Value::Bool(f.dbg_stats)),
                 ("flavour".into(), s(flavour)),
                 ("cave_size".into(), s(&format!("0x{}", hx(cave)))),
                 ("image_size".into(), s(a.image_size.name())),

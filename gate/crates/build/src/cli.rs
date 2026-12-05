@@ -29,7 +29,7 @@ use crate::xbe::{self, ImageSize};
 pub const USAGE: &str = "usage: build.py [-h] [--opt {O2,Os,O3}] [--cave-size CAVE_SIZE]
                 [--image-size {exact,xploder}] [--src SRC] [--out OUT]
                 [--telem] [--guard] [--study] [--playtest] [--agent]
-                [--owner-test] [--dirty] [--force]
+                [--owner-test] [--dbg-stats] [--dirty] [--force]
                 tag
 ";
 
@@ -63,6 +63,9 @@ options:
   --owner-test          with --playtest / --telem: OWNER A/B build (OWNERTEST:
                         the owner pad switches); tag ends in \"o\" before the
                         flavour suffix
+  --dbg-stats           any flavour: the debug detail lines of the stats page
+                        (PFDBG, off by default); tag ends in \"d\" before the
+                        flavour suffix (t381d, t381dr, t381dp)
   --dirty               allow building from a dirty tree / outside git (local
                         experiments only)
   --force               overwrite an existing output xbe (+ .map .syms .nm
@@ -70,7 +73,7 @@ options:
 ";
 
 /// The long options in the parser's order (`--help` first), and whether each takes a value.
-const LONG: [(&str, bool); 14] = [
+const LONG: [(&str, bool); 15] = [
     ("--help", false),
     ("--opt", true),
     ("--cave-size", true),
@@ -83,6 +86,7 @@ const LONG: [(&str, bool); 14] = [
     ("--playtest", false),
     ("--agent", false),
     ("--owner-test", false),
+    ("--dbg-stats", false),
     ("--dirty", false),
     ("--force", false),
 ];
@@ -255,6 +259,7 @@ pub fn parse(args: &[String]) -> Result<Namespace, Stop> {
             "--playtest" => ns.flags.playtest = true,
             "--agent" => ns.flags.agent = true,
             "--owner-test" => ns.flags.owner_test = true,
+            "--dbg-stats" => ns.flags.dbg_stats = true,
             "--dirty" => ns.dirty = true,
             _ => ns.force = true,
         }
@@ -287,6 +292,10 @@ pub fn resolve(ns: Namespace, copt: &str) -> Result<Args, String> {
         (
             f.owner_test && !flavour::owner_tag(&tag),
             "--owner-test builds need a tag ending in \"o\" before the flavour suffix (e.g. t215co, t215cop)",
+        ),
+        (
+            f.dbg_stats && !flavour::dbg_tag(&tag),
+            "--dbg-stats builds need a tag ending in \"d\" before the flavour suffix (e.g. t381d, t381dr, t381dp)",
         ),
     ];
     if let Some((_, msg)) = rules.iter().find(|(bad, _)| *bad) {
@@ -360,7 +369,7 @@ fn toolchain(kv: &[(&str, &str)]) -> Toolchain {
     tc
 }
 
-const FLAVOUR_SWITCHES: [&str; 6] = ["--telem", "--study", "--playtest", "--agent", "--guard", "--owner-test"];
+const FLAVOUR_SWITCHES: [&str; 7] = ["--telem", "--study", "--playtest", "--agent", "--guard", "--owner-test", "--dbg-stats"];
 
 fn err(msg: &str) -> String {
     Value::Obj(vec![("error".into(), Value::Str(msg.to_owned()))]).dumps(None) + "\n"
@@ -382,6 +391,7 @@ fn info(root: &str, args: &[String]) -> Result<String, String> {
             "--agent" => f.agent = true,
             "--guard" => f.guard = true,
             "--owner-test" => f.owner_test = true,
+            "--dbg-stats" => f.dbg_stats = true,
             "--opt" => opt_arg = Some(*v),
             "--cave-size" => cave = Some(py_int0(v).ok_or_else(|| format!("--cave-size: invalid {v}"))?),
             "--defines" => defines = Some(split_defines(v)),
@@ -467,6 +477,7 @@ fn cave_check(root: &str, args: &[String]) -> Result<String, crate::proc::Fail> 
             "--study" => f.study = true,
             "--playtest" => f.playtest = true,
             "--agent" => f.agent = true,
+            "--dbg-stats" => f.dbg_stats = true,
             "--opt" => opt_arg = Some(*v),
             "--cave-size" => cave_arg = Some(py_int0(v).ok_or_else(|| bad(format!("--cave-size: invalid {v}")))?),
             "--cc" | "--copt" => {}
@@ -522,6 +533,7 @@ fn gc_analysis(root: &str, args: &[String]) -> Result<String, crate::proc::Fail>
             "--study" => f.study = true,
             "--playtest" => f.playtest = true,
             "--agent" => f.agent = true,
+            "--dbg-stats" => f.dbg_stats = true,
             "--opt" => opt_arg = Some(*v),
             "--cc" | "--copt" => {}
             _ => return Err(bad(format!("--gc-analysis: unknown {k}"))),

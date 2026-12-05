@@ -49,6 +49,8 @@ pub struct Flags {
     pub playtest: bool,
     pub agent: bool,
     pub owner_test: bool,
+    /// `--dbg-stats` (#381, D-arch-117): defines PFDBG, the debug detail lines of the stats page (src/pf_ov.c); any flavour, off by default.
+    pub dbg_stats: bool,
 }
 
 impl Flags {
@@ -76,6 +78,9 @@ impl Flags {
         }
         if self.owner_test {
             d.push("OWNERTEST".into());
+        }
+        if self.dbg_stats {
+            d.push("PFDBG".into());
         }
         // #290 / #323: a release- or playtest-flavour test build (hardware proof of the crash reset / record) forces a kernel stop or an exception;
         // never a shipped build: only this environment switch adds it (H720_RCTEST=stop | exc, optionally :FRAMES), the manifest does not carry it
@@ -180,6 +185,21 @@ pub fn opt_tag(tag: &str, opt: Option<&str>) -> Result<String, String> {
     Ok(if opt.is_none() || tag.ends_with(&suffix) { tag.to_owned() } else { format!("{tag}{suffix}") })
 }
 
+/// `--dbg-stats` tags (#381): a `d` before an optional `o` (owner test), the flavour suffix (r, p, s, pta) and the level suffix
+/// (t381d -> t381dr / t381dp / t381d / t381ds / t381dpta, t381do for a dbg-stats owner build).
+#[must_use]
+pub fn dbg_tag(tag: &str) -> bool {
+    ["", "r", "p", "s", "pta"].iter().any(|f| {
+        ["", "-o2", "-os", "-o3"].iter().any(|l| {
+            let tail = format!("{f}{l}");
+            tag.strip_suffix(&tail).is_some_and(|head| {
+                let head = head.strip_suffix('o').unwrap_or(head);
+                head.strip_suffix('d').is_some_and(|h| !h.is_empty() && !h.ends_with('-'))
+            })
+        })
+    })
+}
+
 /// `--owner-test` tags: an `o` (not after `-`) before an optional flavour suffix (p, s, pta) and level suffix
 /// (t215co, t215cop, t215cos, t215copta, t215co-o3).
 #[must_use]
@@ -215,6 +235,9 @@ pub fn isa_flags(manifest: &Value) -> Result<Vec<String>, String> {
         .collect();
     if flags.get("owner_test").is_some_and(Value::truthy) {
         out.push("--owner-test".into());
+    }
+    if flags.get("dbg_stats").is_some_and(Value::truthy) {
+        out.push("--dbg-stats".into());
     }
     let opt = match flags.get("opt") {
         None => "O2".to_owned(),
@@ -321,6 +344,23 @@ mod tests {
         for tag in ["t215c", "t215cp", "t215cr", "t215cpta", "t215c-os", "t215cp-o2", "x-o"] {
             assert!(!owner_tag(tag), "{tag}");
         }
+    }
+
+    /// #381: `--dbg-stats` adds PFDBG to every flavour's defines, the tag carries a `d`, the manifest flag reaches the ISA check.
+    #[test]
+    fn dbg_stats_define_tag_and_manifest() {
+        let d = Flags { dbg_stats: true, ..Flags::default() };
+        assert_eq!(d.defines(), ["PFDBG"]);
+        assert_eq!(Flags::default().defines(), Vec::<String>::new());
+        assert_eq!(Flags { dbg_stats: true, telem: true, ..Flags::default() }.defines(), ["TELEM", "FLIGHTREC", "PFDBG"]);
+        for tag in ["t381d", "t381dr", "t381dp", "t381ds", "t381dpta", "t381do", "t381dop", "t381d-o3", "t381dr-os"] {
+            assert!(dbg_tag(tag), "{tag}");
+        }
+        for tag in ["t381", "t381r", "t381p", "-d", "x-dp", "t381o"] {
+            assert!(!dbg_tag(tag), "{tag}");
+        }
+        let m = parse(r#"{"cave_size": 487424, "flags": {"dbg_stats": true}}"#).unwrap();
+        assert_eq!(isa_flags(&m).unwrap(), ["--dbg-stats", "--opt", "O2", "--cave-size", "0x77000"]);
     }
 
     #[test]
