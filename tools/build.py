@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """build.py - the Halo 720p mod build, now a shim (D-proc-81, #48 048h): the build is Rust, gate/crates/build
 (`h720-build`, docs/modules/build.md). Run as a script it execs that with the same argv (`python3 tools/build.py -h`
-lists the flags); imported, ask() / info() / isa_flags() return its JSON answers."""
+lists the flags); imported, ask() / info() / isa_flags() return its JSON answers.
+Not pooled itself (#362): see docs/modules/tooling.md; wrap a direct build in `python3 tools/cpu_slots.py run -- python3 tools/build.py ...`."""
 import json, os, shutil, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLI = [shutil.which('cargo') or os.path.expanduser('~/.cargo/bin/cargo'), 'run', '-q', '--release', '--manifest-path',

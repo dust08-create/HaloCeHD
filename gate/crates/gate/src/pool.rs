@@ -54,13 +54,47 @@ pub fn held_env() -> Option<(&'static str, &'static str)> {
     HELD.get().map(|v| (HELD_ENV, v.as_str()))
 }
 
+/// Refuses (an `Err` with the reason) when `CPU_SLOTS_HELD` names a live ancestor of this process that holds a slot of the
+/// pool of `lock`: a full gate, `gate with-lock` and `--fix-codemap` need ALL the slots, one of which that ancestor holds,
+/// so waiting would never end (#362). A value that is not `<pid>:<dir>` of a live ancestor in this pool
+/// (stale or foreign) is ignored, as `cpu_slots.py` does. The marker is cooperative: a process that clears it is not caught.
+///
+/// # Errors
+/// An ancestor holds a slot.
+pub fn refuse_if_holding(lock: &Path) -> Result<(), String> {
+    let Some(v) = std::env::var_os(HELD_ENV) else { return Ok(()) };
+    let v = v.to_string_lossy();
+    let Some((pid, held_dir)) = v.split_once(':') else { return Ok(()) };
+    let Some(pid) = pid.parse::<u32>().ok().filter(|p| *p > 1) else { return Ok(()) };
+    let canon = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    if canon(Path::new(held_dir)) != canon(&dir(lock)) {
+        return Ok(());
+    }
+    let mut cur = std::process::id();
+    for _ in 0..4096 {
+        match crate::lock::parent_of(cur).filter(|p| *p > 0) {
+            None => return Ok(()),
+            Some(p) if p == pid => {
+                return Err(format!(
+                    "refusing to wait for all CPU slots: this process runs under pid {pid}, which holds a slot of the pool ({HELD_ENV}={v}); \
+                     a full gate, `gate with-lock` and `--fix-codemap` need every slot and would wait for that slot forever. \
+                     Start it outside the run_all / build_all / cpu_slots run"
+                ));
+            }
+            Some(p) => cur = p,
+        }
+    }
+    Ok(())
+}
+
 /// Takes every slot in ascending order (every taker scans the same way and a one-slot taker never waits while holding
 /// one, so two takers cannot deadlock; the whole-run lock already admits one all-slot taker at a time), waiting for
 /// holders to finish. `say` gets a line when a wait starts and every 30 s after.
 ///
 /// # Errors
-/// A slot file cannot be opened or locked.
+/// A slot file cannot be opened or locked, or an ancestor of this process holds a slot ([`refuse_if_holding`]).
 pub fn take_all(lock: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Vec<File>, String> {
+    refuse_if_holding(lock)?;
     let d = dir(lock);
     std::fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
     let (t0, mut last) = (Instant::now(), None::<Instant>);

@@ -323,3 +323,46 @@ fn the_lock_holder_owns_every_cpu_slot_and_waits_for_a_busy_one() {
     }
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// #362: a process that holds a CPU slot (a `run_all` job, a `build_all` build) and starts a gate that needs every slot used to
+/// wait for ever on its own slot. The test stands for that holder: it holds slot 0 with a real flock and the shell exports
+/// `CPU_SLOTS_HELD=<its pid>:<pool>` as `tools/cpu_slots.py` does. The gate must refuse at once (non-zero, a message), for
+/// `with-lock` (the same path as the full gate), and a stale marker (a dead pid) must not refuse.
+#[test]
+fn a_gate_under_a_slot_holder_refuses_instead_of_waiting_for_its_own_slot() {
+    use std::fs::OpenOptions;
+    let d = tmp("selfslot");
+    let (lock, slots) = (d.join("gate.lock"), d.join("slots"));
+    std::fs::create_dir_all(&slots).expect("slot dir");
+    let busy = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(slots.join("slot0")).expect("slot file");
+    busy.try_lock().expect("take slot 0 (the holder's)"); // the only slot of a pool of 1, really locked
+    let run = |marker: &str| -> Output {
+        Command::new("sh")
+            .args(["-c", &format!("CPU_SLOTS_HELD={marker} exec {GATE} with-lock -- true"), "sh"])
+            .env("GATE_LOCK", &lock)
+            .env("CPU_SLOTS_DIR", &slots)
+            .env("CPU_SLOTS_N", "1")
+            .env_remove("GATE_LOCK_HELD")
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("start")
+            .wait_with_output()
+            .expect("gate")
+    };
+    // the sh is the gate (exec), so its parent is this test: name the TEST as the holder (a live ancestor of the gate)
+    let t0 = Instant::now();
+    let out = run(&format!("{}:{}", std::process::id(), slots.display()));
+    assert!(t0.elapsed() < Duration::from_secs(20), "waited instead of refusing: {:?}", t0.elapsed());
+    assert!(!out.status.success(), "a gate under a slot holder ran");
+    let err = text(&out.stderr);
+    assert!(err.contains("refusing to wait for all CPU slots") && err.contains("CPU_SLOTS_HELD"), "{err}");
+    drop(busy);
+    // a marker naming a dead pid is no holder: with the slot free the gate runs
+    let mut dead = Command::new("true").spawn().expect("true");
+    let dead_pid = dead.id();
+    dead.wait().expect("wait");
+    let out = run(&format!("{dead_pid}:{}", slots.display()));
+    assert!(out.status.success(), "a stale marker refused: {}", text(&out.stderr));
+    let _ = std::fs::remove_dir_all(&d);
+}

@@ -2,6 +2,7 @@
 """build_all.py - build every flavour of HEAD with the right flags / tags and print one bytes table with the delta vs main.
 
 usage: python3 tools/build_all.py TAG [--opt O2|Os|O3] [--flavours r,p,t,s,pta] [--force] [--base main] [-j 2] [--owner-test]
+       python3 tools/build_all.py --clean-snap      (remove builds/.snap of this checkout: ~1 GB and its git worktree entry; tools/wt_setup.sh --remove DIR does it with the worktree)
 --owner-test (task 215 F6): the OWNER A/B builds (build.py --owner-test: the owner pad switches compiled in): dev flavours only
 (default p,t; release is refused), TAG must end in 'o' (t215co -> t215cop playtest, t215co telem); the table still compares with
 the base's normal flavour.
@@ -70,13 +71,44 @@ def run_build(root, tag, flags, out=None, force=False, extra=(), is_base=False):
     cmd = [sys.executable, os.path.join(root, 'tools', 'build.py'), tag] + flags + list(extra)
     if out: cmd += ['--out', out]
     if force: cmd.append('--force')
-    env = dict(os.environ)
-    if is_base: env.pop('H720_COPT', None)                       # base uses its own default, never the experiment's level
     with cpu_slots.slot('build_all %s %s' % (tag, os.path.basename(ROOT))) as sl:
         SLOT_WAITS.append(sl.waited)
+        env = dict(os.environ)                                   # after the slot: it carries CPU_SLOTS_HELD, so build.py takes no second slot (#362)
+        if is_base: env.pop('H720_COPT', None)                   # base uses its own default, never the experiment's level
         r = subprocess.run(cmd, capture_output=True, text=True, cwd=root, env=env)
     out_txt = r.stdout + r.stderr
     return (parse(out_txt) if r.returncode == 0 else None), out_txt
+
+
+SNAP_TARGET_MAX = 3 << 30          # bytes: a builds/.snap/gate/target past this is dropped and reseeded from the checkout's (#362; a fresh seed is ~1 GB)
+
+
+def seed_target(snap):
+    """copy the checkout's warm gate/target into the snapshot (none there: the snapshot builds the gate itself)"""
+    gt = os.path.join(ROOT, 'gate', 'target')                  # like tools/wt_setup.sh: a warm gate build, not 100 s of cargo
+    if os.path.isdir(gt) and not os.path.exists(os.path.join(snap, 'gate', 'target')): shutil.copytree(gt, os.path.join(snap, 'gate', 'target'), symlinks=True)
+
+
+def tree_bytes(path):
+    r = subprocess.run(['du', '-sb', path], capture_output=True, text=True)
+    try: return int(r.stdout.split()[0])
+    except (IndexError, ValueError): return 0
+
+
+def clean_snapshot(root=None):
+    """remove builds/.snap of the checkout `root` (default this one): its `git worktree` entry, the directory (~1 GB of gate/target) and
+    its lock file. `python3 tools/build_all.py --clean-snap`; tools/wt_setup.sh --remove DIR does it before removing the worktree."""
+    root = root or ROOT; snap = os.path.join(root, 'builds', '.snap'); n = tree_bytes(snap) if os.path.isdir(snap) else 0
+    os.makedirs(os.path.join(root, 'builds'), exist_ok=True)
+    lk = open(os.path.join(root, 'builds', '.snap.lock'), 'a')       # the lock a running build_all holds: never delete a snapshot in use
+    try: fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: sys.exit('build_all: builds/.snap is in use (another build_all holds builds/.snap.lock); not removed, try again when it ends')
+    git('worktree', 'remove', '--force', snap, cwd=root)           # None when it is not (or no longer) a worktree: the rmtree below covers that
+    shutil.rmtree(snap, ignore_errors=True); git('worktree', 'prune', cwd=root)
+    try: os.remove(os.path.join(root, 'builds', '.snap.lock'))
+    except OSError: pass
+    lk.close()
+    return n
 
 
 SNAP = None                                                    # the HEAD snapshot worktree of this run (None: --scratch builds the tree itself)
@@ -93,11 +125,15 @@ def snapshot(head):
     if os.path.exists(os.path.join(snap, '.git')):
         if git('checkout', '-q', '-f', '--detach', head, cwd=snap) is None: sys.exit('build_all: cannot update the snapshot %s' % snap)
         git('clean', '-fdq', cwd=snap)
+        gt = os.path.join(snap, 'gate', 'target')                    # bounded per worktree: one snapshot, and its cache is reseeded past the cap
+        src = os.path.join(ROOT, 'gate', 'target')                   # only when the source is itself under the cap: else every run would re-copy it
+        if os.path.isdir(gt) and tree_bytes(gt) > SNAP_TARGET_MAX and (not os.path.isdir(src) or tree_bytes(src) <= SNAP_TARGET_MAX):
+            print('build_all: %s is over %d GB; dropping and reseeding it' % (gt, SNAP_TARGET_MAX >> 30), file=sys.stderr, flush=True)
+            shutil.rmtree(gt, ignore_errors=True); seed_target(snap)
     else:
         shutil.rmtree(snap, ignore_errors=True); git('worktree', 'prune', cwd=ROOT)
         if git('worktree', 'add', '--detach', '-q', snap, head, cwd=ROOT) is None: sys.exit('build_all: git worktree add %s failed' % snap)
-        gt = os.path.join(ROOT, 'gate', 'target')                    # like tools/wt_setup.sh: a warm gate build, not 100 s of cargo
-        if os.path.isdir(gt) and not os.path.exists(os.path.join(snap, 'gate', 'target')): shutil.copytree(gt, os.path.join(snap, 'gate', 'target'), symlinks=True)
+        seed_target(snap)
     os.makedirs(os.path.join(snap, 'base'), exist_ok=True)
     link = os.path.join(snap, 'base', 'defaultHaloCE.xbe')
     if os.path.lexists(link): os.remove(link)
