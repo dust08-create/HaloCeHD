@@ -353,7 +353,7 @@ ip_tick_wrap:
     HOOK_ENTER ip_tick_wrap
     pushad
     pushfd
-    movzx   eax, byte [g_ip_en]
+    movzx   eax, byte [IP_EN_SRC]
     mov     [OCC_ip_on], eax
     call    occ_xsave
     RT_RDTSC                                  ; governor interpolation meter (governor's estimate of the ip lever)
@@ -380,7 +380,7 @@ ip_render_wrap:
     movzx   eax, byte [g_pffix]
     mov     [OCC_ip_pffix], eax
 
-    movzx   eax, byte [g_ip_en]
+    movzx   eax, byte [IP_EN_SRC]
     mov     [OCC_ip_on], eax
     test    eax, eax
     jz      .go

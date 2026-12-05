@@ -124,6 +124,10 @@ impl Flags {
                 s.push_str(" 1\n");
             }
         }
+        // #330: where the asm IP wrappers read the interpolation switch: the menu's fixed byte g_ip_en in every image, the C byte rate_ip_en
+        // (pt_rate.c, the owner's IP rating step) in a rating build (owner-test playtest + H720_RATE=<lever>). A text define: no bytes in any other image
+        let rate = self.owner_test && self.playtest && rate_lever(&std::env::var("H720_RATE").unwrap_or_default()).is_some();
+        s.push_str(if rate { "%define IP_EN_SRC OCC_rate_ip_en\n" } else { "%define IP_EN_SRC g_ip_en\n" });
         s
     }
 }
@@ -330,7 +334,7 @@ mod tests {
         assert_eq!(f(true, true, false, false).defines(), ["TELEM", "FLIGHTREC", "TICKSTUDY"]);
         let g = Flags { guard: true, owner_test: true, ..f(true, false, false, false) };
         assert_eq!(g.defines(), ["TELEM", "FLIGHTREC", "GUARD", "OWNERTEST"]);
-        assert_eq!(g.asm_defines(), "%define GUARD 1\n%define TELEM 1\n%define OWNERTEST 1\n");
-        assert_eq!(f(false, false, true, true).asm_defines(), "%define TELEM 1\n%define PLAYTEST 1\n%define PTAGENT 1\n");
+        assert_eq!(g.asm_defines(), "%define GUARD 1\n%define TELEM 1\n%define OWNERTEST 1\n%define IP_EN_SRC g_ip_en\n");
+        assert_eq!(f(false, false, true, true).asm_defines(), "%define TELEM 1\n%define PLAYTEST 1\n%define PTAGENT 1\n%define IP_EN_SRC g_ip_en\n");
     }
 }

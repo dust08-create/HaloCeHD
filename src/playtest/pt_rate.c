@@ -4,7 +4,7 @@
  * and rates what he sees 0..10 (0 = invisible). Every other lever is held at 0 = full quality, so only the rated lever changes. The label
  * "RATE <lever> step n/max" is drawn from boot (the shadows owner-build path: shb_tick in shd_batch.c does the pad, 61_stats.asm the text).
  * The governor still runs (its measurements stay valid) but cannot move anything: rate_apply runs after every gov_frame_core and writes
- * every level the asm reads (gov_lv[], gov_cl_lv[] + gcs_apply, the shadow / object-detail derived values, ip_on). */
+ * every level the asm reads (gov_lv[], gov_cl_lv[] + gcs_apply, the shadow / object-detail derived values, rate_ip_en for IP). */
 #ifdef RATE_LEV
 #if !defined(PLAYTEST) || !defined(OWNERTEST)
 #error "RATE_LEV (H720_RATE) is a playtest owner-test build option: never release"
@@ -20,6 +20,7 @@
 #define RL_AI   9u
 static const char rate_nm[10][5] = { "", "RAD", "DEC", "RES", "SHD", "GEAA", "IP", "PTL", "TL", "AI" };
 u32 rate_step;                            /* the owner's step of the rated lever (0 = full quality); readable / pokeable */
+u8 rate_ip_en = 1;                        /* IP rating: 1 = interpolation on (asm ip_tick_wrap / ip_render_wrap read it instead of g_ip_en: RATE_LEV nasm define) */
 u32 rate_n;                               /* its max for this scene (0 = the lever is not available now: RES needs DYNAMIC RESOLUTION) */
 static u32 rate_maxv(void)
 {
@@ -53,10 +54,10 @@ void rate_apply(void)
     switch (RATE_LEV) {
     case RL_RAD:  gov_lv[GL_RAD] = s; break;
     case RL_DEC:  gov_lv[GL_DEC] = s; break;
-    case RL_RES:  gov_lv[GL_RES] = s; gov_policy = 1u; if (s) gov_allow |= GBIT(GL_RES); break;   /* (asm: allow bit + policy 1 = the governor path sets the height, not dyn_tick) */
+    case RL_RES:  gov_lv[GL_RES] = s; gov_policy = 1u; gov_allow |= GBIT(GL_RES); break;   /* (asm: allow bit + policy 1 = the governor path sets the height, not dyn_tick; the bit stays set at step 0 so the asm restores the full height) */
     case RL_SHD:  gov_lv[GL_SHD] = s; gov_odt_en = gov_shd_en = 1u; break;
-    case RL_GEAA: gov_lv[GL_SEAM] = s; break;
-    case RL_IP:   ip_on = s ? 0u : 1u; break;
+    case RL_GEAA: gov_lv[GL_SEAM] = s; if (s) gov_allow |= GBIT(GL_SEAM); break;   /* the lever works with ADAPTIVE QUALITY off too */
+    case RL_IP:   rate_ip_en = s ? 0u : 1u; break;   /* the asm wrappers reload ip_on from it every tick / render */
     case RL_PTL:  gov_cl_lv[CL_PTL] = s; break;
     case RL_TL:   gov_cl_lv[CL_TL] = s; break;
     default:      gov_cl_lv[CL_AI] = s; break;

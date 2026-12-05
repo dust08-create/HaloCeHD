@@ -36,15 +36,22 @@ E.stubs[0x013030] = ('GetTickCount', 0, lambda a: int(tick[0]) & 0xFFFFFFFF)
 E.w32(S['g_res_cur'], 6); E.w32(S['g_res_pending'], 0xFFFFFFFF); E.w32(S['g_dyn_test'], 0); E.w32(S['g_dyn_force'], 0); E.w32(S['g_hy_active'], 0)
 E.w32(S['g_dyn_maxH'], 720); E.w32(S['g_dyn_minH'], 360); E.w32(S['g_dyn_H'], 720); E.w32(S['OCC_gov_policy'], 1)
 E.w32(S['g_dyn_fps'], 30); E.call(S['OCC_gov_reset'])
-E.mu.mem_write(S['g_popts_on'], b'\x7f'); E.mu.mem_write(S['g_popts_mask'], b'\x7f'); E.call(S['popts_update'])
+# GEAA is rated with ADAPTIVE QUALITY OFF (the lever must work without it: rate_apply sets its allow bit); every other lever with all options on
+AQ = 0 if 'geaa' in os.path.basename(sys.argv[1]) else 0x7f
+E.mu.mem_write(S['g_popts_on'], bytes([AQ])); E.mu.mem_write(S['g_popts_mask'], b'\x7f'); E.call(S['popts_update'])
 E.mu.mem_write(S['g_occ_on'], b'\0'); E.mu.mem_write(S['set_fps'], bytes([0]))
 E.w32(S['OCC_ip_on'], 1)
+# the REAL asm interpolation wrapper (ip_tick_wrap: ip_on = the byte it reads): only its callees are stubbed (snapshot, xmm save / restore, tick tail)
+for _n in ('OCC_ip_tick', 'occ_xsave', 'occ_xrest', 'OCC_fa_s_tick'): E.stubs[S[_n]] = (_n, 0, lambda a: 0)
+def ip_wrap():
+    E.w32(S['OCC_ip_on'], 0xdead); E.call(S['ip_tick_wrap']); return E.r32(S['OCC_ip_on'])
 
+LEV_IP = os.path.basename(sys.argv[1]).startswith('r330ip')
 GL = {'RAD': 2, 'DEC': 4, 'RES': 5, 'SHD': 6, 'GEAA': 7}; CL = {'PTL': 1, 'TL': 2, 'AI': 3}
 def levels():
     d = {n: E.r32(S['OCC_gov_lv'] + 4 * i) for n, i in GL.items()}
     d.update({n: E.r32(S['OCC_gov_cl_lv'] + 4 * i) for n, i in CL.items()})
-    d['IP'] = 1 - E.r32(S['OCC_ip_on'])           # ip_on 1 = full quality
+    d['IP'] = (1 - ip_wrap()) if LEV_IP else 0    # ip_on as the real asm wrapper sets it (1 = full quality)
     d['LTRI'] = E.r32(S['OCC_gov_lv'] + 4)
     return d
 ABS = 0x80E1D000; orig = [0x1111, 0x2222, 0x3333, 0x4444]
@@ -54,6 +61,7 @@ def label():
 def pad(which):                                       # BACK + D-pad: the asm clears the slot byte at the press; the next present_hook runs shb_tick
     E.mu.mem_write(S[which], b'\0'); E.call(S['OCC_shb_tick'], args=(ABS,))
 
+def dynH(): return E.r32(S['g_dyn_H'])
 def frame_model(h, t): return (24.0, 8 + 40 * (h / 720.0) ** 2)      # CPU 24 ms, GPU 48 ms at 720: over a 30 fps target on both sides
 rng = random.Random(3); t_now = [0.0]
 def run(secs, ticks=True):
@@ -93,10 +101,17 @@ check('BACK+RIGHT x %d: steps 1..max then clamped at max; the level the asm read
 check('label "RATE %s step n/%d" updated on each change' % (LEV, MAX), [s[2] for s in seq] == ['RATE %s step %d/%d' % (LEV, w, MAX) for w in want], [s[2] for s in seq])
 check('every OTHER lever stayed 0 while the rated one moved', all(v == 0 for n, v in levels().items() if n != LEV), levels())
 pad('OCC_shb_lb'); run(1)
+if LEV == 'RES': check('RES: at max the height the asm applied (g_dyn_H via dyn_set_level) is maxH - 36 * max', dynH() == 720 - 36 * (MAX - 1), dynH())
 check('BACK+LEFT: one step up (max-1), level + label follow', E.r32(S['OCC_rate_step']) == MAX - 1 and levels()[LEV] == MAX - 1 and label() == 'RATE %s step %d/%d' % (LEV, MAX - 1, MAX), (levels(), label()))
 for _ in range(MAX + 2): pad('OCC_shb_lb')
 run(1)
 check('BACK+LEFT clamps at 0 (full quality)', E.r32(S['OCC_rate_step']) == 0 and levels()[LEV] == 0)
+if LEV == 'RES': check('RES: back at step 0 the height is restored to maxH (dyn_set_level)', dynH() == 720, dynH())
+if LEV == 'IP':
+    check('IP: asm ip_tick_wrap leaves ip_on == 1 at step 0', ip_wrap() == 1)
+    pad('OCC_shb_rb'); run(1); check('IP: asm ip_tick_wrap leaves ip_on == 0 at step 1 (interpolation off)', ip_wrap() == 0)
+    pad('OCC_shb_lb'); run(1); check('IP: back to step 0: ip_on == 1', ip_wrap() == 1)
+if LEV == 'GEAA': check('GEAA: ADAPTIVE QUALITY is OFF in this check (g_popts_on == 0)', E.mu.mem_read(S['g_popts_on'], 1)[0] == 0)
 for _ in range(2): pad('OCC_shb_rb')
 a0 = acted(); STEP = E.r32(S['OCC_rate_step']); run(20)
 print('  held at step %d for 20 s of overloaded frames: governor acted %d more times, level now %d' % (STEP, acted() - a0, levels()[LEV]))
