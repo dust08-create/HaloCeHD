@@ -85,11 +85,9 @@ static u32 ov_nv2a_mhz(void)                              /* the NV2A core clock
 
 static u32 ov_avg(u32 sum, u32 k, u32 n) { return k ? sum / k / n : 0u; }   /* .avg: a TSC sum over n frames -> us per frame */
 static u32 ov_gg_us = 0xFFFFFFFFu;                       /* the GEAA GPU span of the last second, us (line 2 of the old page; a dev detail of the new one): set by ov_line2 before it clears the sums, none = 0xFFFFFFFF */
-#if defined(TELEM) || defined(PLAYTEST)
 static const char *const ov_fine[] = {                    /* names of the fine phases 5..21 (LIT / BSPN / FX detail lines) */
     "FLARE ", "  LIGHTS ", "  DEC1 ", "  ENVSHD ", "  DEC2 ", "  SPEC ", "SPLM ", "  RMASK ", "  MIRR ", "  REFL ", "  TRS ", "  FOG ",
     "PRE ", "  TR1 ", "  WATER ", "  TR2 ", "  PFOG " };
-#endif
 #ifdef OV_TOGGLE
 /* ---- the load line (was 47_waits_limiter.asm stats_load_line) ---------------------------------------------------------------------------- */
 static u16 *ov_load_line(u16 *d)
