@@ -2,10 +2,13 @@
 # Builds the i686-elf cross toolchain (gcc 13.3.0 + binutils 2.42, C only, no libc) for the Halo720 C module.
 # Windows host, MSYS2 UCRT64. Run from any shell:
 #   C:\msys64\usr\bin\env.exe MSYSTEM=UCRT64 /usr/bin/bash -lc "<repo>/tools/toolchain/build_cross.sh"
-# Prefix: <project>	oolchain (H720_TOOLCHAIN overrides). Result: $PREFIX/bin/i686-elf-{gcc,ld,objcopy,nm,ar,...}.exe. Re-running skips finished stages.
+# Prefix: <project>/toolchain (H720_TOOLCHAIN overrides). Result: $PREFIX/bin/i686-elf-{gcc,ld,objcopy,nm,ar,...}.exe. Re-running skips finished stages.
 set -euo pipefail
 
-PROJECT=$(cygpath -u "$USERPROFILE")/OneDrive/Documents/Halo720Project
+# <project> is the Halo720Project folder above this checkout (HaloCeHD or wt/<n>)
+PROJECT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+while [ "$(basename "$PROJECT")" != Halo720Project ] && [ "$PROJECT" != / ]; do PROJECT=$(dirname "$PROJECT"); done
+[ "$PROJECT" != / ] || { echo "run this script from inside the Halo720Project folder" >&2; exit 1; }
 PREFIX=${H720_TOOLCHAIN:-$PROJECT/toolchain}
 WORK=${H720_TC_WORK:-$PROJECT/tc_build} # sources and build trees, deletable after the install
 TARGET=i686-elf
@@ -54,7 +57,7 @@ if [ ! -x "$PREFIX/bin/$TARGET-gcc.exe" ]; then
     if [ ! -f Makefile ]; then # a failed configure leaves a stale cache: delete build-gcc by hand to redo it
     # the host g++ defaults to C++20 / C23, which gcc 13 sources do not build under
     CFLAGS="-O2 -g0 -std=gnu17" CXXFLAGS="-O2 -g0 -std=gnu++11" \
-    "$SRC_M/$GCC/configure" $COMMON --enable-languages=c --without-headers --with-newlib \
+    "$SRC_M/$GCC/configure" $COMMON --enable-languages=c --without-headers --with-newlib --with-arch=i686 --with-tune=generic \
         --disable-shared --disable-threads --disable-libssp --disable-libgomp --disable-libquadmath \
         --disable-libatomic --disable-libstdcxx --disable-bootstrap --disable-libcc1 --disable-plugin \
         --with-gmp=/ucrt64 --with-mpfr=/ucrt64 --with-mpc=/ucrt64 --with-isl=/ucrt64
@@ -63,5 +66,11 @@ if [ ! -x "$PREFIX/bin/$TARGET-gcc.exe" ]; then
     make install-gcc MAKEINFO=true WINDRES="windres --use-temp-file"
     # libgcc is not built: the C module links no libgcc (-ffreestanding, no helper calls); check_link fails loudly if one is needed.
 fi
+# cc1 and the drivers need the MSYS2 runtime DLLs next to them, so the toolchain runs from any shell (no MSYS2 on PATH)
+for d in "$PREFIX/bin" "$PREFIX/libexec/gcc/$TARGET/13.3.0"; do
+    for l in libgmp-10 libiconv-2 libisl-23 libmpc-3 libmpfr-6 libwinpthread-1 zlib1 libzstd libgcc_s_seh-1; do
+        cp -u /ucrt64/bin/$l.dll "$d/"
+    done
+done
 "$PREFIX/bin/$TARGET-gcc.exe" --version | head -1
 "$PREFIX/bin/$TARGET-ld.exe" --version | head -1
