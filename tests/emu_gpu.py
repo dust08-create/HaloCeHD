@@ -2164,7 +2164,11 @@ if 'OCC_seam_post' in S:
         assert VT32.cnt is c; n = VT32['n']; VT32.cnt = None; VT32['n'] = n; c.remove()
     if 'se_tsc' in NM32:
         # task 152: TELEM se_tsc = rt_tsc = call [slw_fn] (the slow-down region point; a plain ret until telem_boot); rdtsc; ret
-        _st = mem(NM32['se_tsc'], 9); _rp = _st[:2] == b'\xff\x15' and _st[6:9] == b'\x0f\x31\xc3'
+        # #327 (d67e1e97): the TELEM pf_clk is call [slw_fn]; inc [pf_stamps] (ff 05: the meters' stamp count); rdtsc; ret (15 bytes). The two
+        # operands must be the real slw_fn / pf_stamps symbols. Release / playtest stay rdtsc; ret.
+        _st = mem(NM32['se_tsc'], 15)
+        _rp = (_st[:2] == b'\xff\x15' and _st[6:8] == b'\xff\x05' and _st[12:15] == b'\x0f\x31\xc3'
+               and struct.unpack('<I', _st[2:6])[0] == NM32.get('slw_fn') and struct.unpack('<I', _st[8:12])[0] == NM32.get('pf_stamps'))
         check('task 032: se_tsc = rdtsc; ret (the build cap\'s clock, virtualised here; TELEM: after the task 152 region point)',
               _st[:3] == b'\x0f\x31\xc3' or _rp, _st.hex())
         mu.mem_write(NM32['se_tsc'], b'\xcd\x80\xc3')    # (task 038: INT 0x80, as on main. It "did not fire" only where se_tsc had already run
