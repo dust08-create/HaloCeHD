@@ -96,6 +96,8 @@ void occ_ov_syms(void)
 #define PFSYM(sym, arr, q) __asm__ volatile(".globl " #sym "\n\t.set " #sym ", " #arr " + %c0" :: "i"((q) * 4))
     PFSYM(pf_c_pace, pf_cyc, PQ_PACE_WAIT);   /* cycles of the limiter / Sleep waits this frame (47_waits_limiter.asm) */
     PFSYM(pf_c_ovl, pf_cyc, PQ_OVL_CPU);      /* cycles of the overlay draw this frame (31_present_pacing.asm present_hook) */
+    PFSYM(pf_s_vbl, pf_ps, PQ_VBL_WAIT);      /* the vertical-blank wait sum (cycles; 47_waits_limiter.asm adds at the wait, the old page's g_ld_vbl; pf_frame derives pf_us[VBL_WAIT]) */
+    PFSYM(pf_s_flare, pf_ps, PQ_FLARE_WAIT);  /* Halo's visibility spin-wait sum (cycles; 34_msaa_resolve.asm, the old page's g_vw_cyc; pf_frame derives pf_us[FLARE_WAIT]) */
     PFSYM(pf_n_tear, pf_cnt, PQ_TEAR);        /* late frames flipped at once (31_present_pacing.asm) */
     PFSYM(pf_u_mk, pf_us, PQ_MK);             /* the markers' CPU of the last frame, us (49_gpu_markers.asm gpu_frame) */
     PFSYM(pf_u_upsc, pf_us, PQ_UPSC);         /* the upscale's CPU of the last sample, us (49_gpu_markers.asm gpu_frame) */

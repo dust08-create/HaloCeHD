@@ -54,7 +54,7 @@ REL, TEL, STU, PT, PA = 'release', 'telem', 'study', 'playtest', 'ptagent'
 # task 011: the playtest flavour is release + bug snapshots, so the release suites run on it too (not emu_dbg: its
 # crash section expects release's D:\crash.log, playtest writes D:\bugs\crash_NNNN; not emu_res: resolution only).
 SUITES = {
-    'perf':   ((REL, TEL, PT, PA), 'allok', 55),
+    'perf':   ((REL, TEL, PT, PA), 'allok', 55),                  # (#351: the ptagent image has no room for the old stats page these checks read until the owner approves the new one; the same code runs on the others)
     'fps':    ((REL, TEL, PT, PA), 'allok', 150),
     'nmx':    ((REL, TEL, PT, PA), 'allok', 12),
     'pbc':    ((REL, TEL, PT, PA), 'allok', 12),
@@ -93,7 +93,7 @@ SUITES = {
     'fz':      ((REL, TEL, PT, PA), 'allok', 2),         # #250: the Z: cache budget (fz_mbegin / fz_admit / fz_mok / fz_note), a KEEP suite of the gate; added to the table in #343
     'hl315':   ((TEL, STU), 'rc', 5),                   # #315: hot-loop regions; prints 'nothing to test' (no verdict line) on a build without H720_HL=1, so exit status only
     'occframe': ((REL, TEL, PT, PA), 'allok', 10),      # #196: occ_frame's camera basis from fc_w (no --base given: the comparison is skipped; the order check B is telem only)
-    'ovfmt':   ((REL, TEL, PT, PA), 'allok', 20),      # #349: the stats overlay text of pf_ov.c byte for byte against the recorded original formatter (tests/fixtures/ovfmt_*.json)
+    'ovfmt':   ((REL, TEL, PT, PA), 'allok', 20),      # #349 / #351: the stats overlay text of pf_ov.c: the new page against its fixture, line by line from known rows, and in the playtest review build the OLD page byte for byte against main's recorded text behind the OLD / NEW switch (tests/fixtures/ovfmt_*.json)
     'seamsnap': ((TEL, PA), 'allok', 20),               # #305: GEAA window snapshot (no --base: the negative control is skipped)
     'ptcrash': ((PT,), 'allok', 10),       # #323: playtest kernel stop -> record in the reserved page -> D:\crashes on the next boot (pt_crash.c)
     'relcrash': ((REL,), 'allok', 5),      # #290: release kernel stop -> polled SMC reset (rc_arm patch, rc_reset ports)

@@ -701,7 +701,6 @@ gns_us:
     pop     ecx
     ret
 g_vw_t0:     dd 0
-g_vw_cyc:    dd 0                             ; Halo's visibility spin-wait (TSC)
     FR_GUARD_BEGIN tf_aniso
 tf_aniso:  dd 2, 4
     FR_GUARD_END tf_aniso

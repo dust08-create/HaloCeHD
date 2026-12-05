@@ -34,11 +34,11 @@
   occ_active, bsp_collect, occ_fhook, occ_collect, occ_depth, occ_src_gpu, occ_src_cpu, occ_finish, occ_nop, occ_cb, occ_vbdesc, occ_cull, occ_pub, seam_bsp_stub, occ_xsave, occ_xrest, o2_bsp1, o2_sub, o3_sub, shd_pre, obj_grp, obj_sortw, fx_wrap, fx_sub, ptl_s0, dec_wrap, obj_wrap, ip_mark, obj_draw, scen_begin, scen_end, mdl_ctx, fp_wpn, fp_arm, fp_fwd, part_wrap, ea_blh, ea_ath, rd_any, sphere_scissor
 - `src/asm/46_sky.asm` (445 lines): A4 SKY TILES: render_sky 0x17FCC0 draws the sky model (CALL
   sky_decide, sky_build_rects, sky_probe, sky_draw_hook
-- `src/asm/47_waits_limiter.asm` (246 lines): LOAD stats: CPU time spent blocked per frame, by cause.
+- `src/asm/47_waits_limiter.asm` (245 lines): LOAD stats: CPU time spent blocked per frame, by cause.
   ld_bot, gw_book, w3_spin, w10_spin, w10_end, ld_vbl, lim_wrap, ld_slp, ld_frame
 - `src/asm/48_alpha_test.asm` (80 lines): A2 ALPHA TEST for blended draws (exact): a fragment whose alpha
   at_flush, at_restore
-- `src/asm/49_gpu_markers.asm` (713 lines): ovl_gmark:
+- `src/asm/49_gpu_markers.asm` (712 lines): ovl_gmark:
   ovl_gmark, hy_gmark, pp_gmark, lm_gmark, gpu_mark, gpu_frame, gcal_feed, gns_us
 - `src/asm/50_zoom.asm` (148 lines): zoom_vsc_hook:
   zoom_vsc_hook, zoom_mask_bind1, zoom_mask_bind2, zoom_mask_bind3, zoom_mask_bind4
@@ -172,7 +172,7 @@
   fr_lock, fr_unlock, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (381 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (383 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (245 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges
@@ -190,13 +190,13 @@
   sh_clear, sc_same, has_sub, shader_opaque, occ_scen_begin, occ_scen_part, occ_scen_end, occ_scen_raster, occ_dump_prep, flr, dec_ghash, dec_match, dch_alloc, dch_slot, occ_decal, occ_ptl_pre
 - `src/occ_tests.c` (370 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
   vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, occ_sky_rects
-- `src/pf.c` (407 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
-  pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_frame, pf_window, pf_put, pf_ms, pf_stats_line
+- `src/pf.c` (443 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
+  pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms, pf_stats_line
 - `src/pf.h` (368 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
   pf_now, pf_clk, pf_to_us, pf_k, pf_sp_leave, pf_rg_enter, pf_rg_leave, pf_lf_enter, pf_lf_leave, pf_lw_t0, pf_lw_t1, pf_lw_enter, pf_lw_leave, hl_leave, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo
-- `src/pf_ov.c` (404 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
-  ov_dec, ov_us, ov_tenths, ov_ms10, ov_sl, ov_pair, ov_nv2a_mhz, ov_load_line, ov_grp, ov_det, ov_gpu_clr, ov_gpu_lines, ov_seam_line, ov_avg, ov_opts_line, ov_tags_dbg, ov_wrap, ov_tag_tears, ov_line2, pf_ov_build
-- `src/pf_q.h` (155 lines): pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
+- `src/pf_ov.c` (681 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
+  ov_dec, ov_us, ov_tenths, ov_ms10, ov_sl, ov_pair, ov_nv2a_mhz, ov_avg, ov_load_line, ov_grp, ov_det, ov_gpu_clr, ov_gpu_lines, ov_seam_line, ov_opts_line, ov_tags_dbg, ov_wrap, ov_tag_tears, ov_line2, ov_dash, ov_wms, ov_gms, ov_lab, ov_pct, ov_ph, ov_n_l1, ov_n_l2, ov_n_l3, ov_n_l4, ov_phs, ov_n_l5, ov_n_l6, ov_n_l7, ov_n_l8, ov_n_detail, ov_new_reset, ov_build_new, ov_build_old, pf_ov_build
+- `src/pf_q.h` (161 lines): pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
 
 - `src/playtest/64_playtest.asm` (1221 lines): PART 4b  PLAYTEST FLAVOUR (build.py --playtest only; design docs/modules/playtest.md, )
   pt_boot, pt_idt_hook, pt_idt_restore, pt_ud_trap, pt_mkbugs, pt_new_folder, pt_file_path, pt_fwrite, pt_flush, pt_fwrite_acc, pt_write, pt_state_build, pt_put_settings, pt_in_gameplay, pt_snapshot, pt_tick, pt_finish, pt_tsc_us, pt_notice, pt_tick_ms, pt_overlay_flags, pt_draw, pt_ckpt_hook, pt_revert_hook, pt_coresave_hook, pt_coreload_hook, pt_last_state, pt_crash_write, pt_crash_shot, pt_test_crash
@@ -250,8 +250,8 @@
   stockb, _Files, _exalloc, fake_quad, frame
 - `tests/emu_dev.py` (122 lines): !/usr/bin/env python3
   check, intr, begin, end, delta, clock, gov, wait
-- `tests/emu_fa.py` (416 lines): !/usr/bin/env python3
-  check, site, calls_to, cyc, mkstub, coststub, frame, busy, rd, pfa, srec, frame341
+- `tests/emu_fa.py` (448 lines): !/usr/bin/env python3
+  check, site, calls_to, cyc, mkstub, coststub, frame, busy, rd, pfa, srec, frame341, sample
 - `tests/emu_fps.py` (187 lines): !/usr/bin/env python3
   load_syms, Emu, check, frame
 - `tests/emu_fr.py` (189 lines): !/usr/bin/env python3
@@ -290,12 +290,12 @@
   check, Env, rand_cam, scenario
 - `tests/emu_occsqrt.py` (173 lines): !/usr/bin/env python3
   check, ordered, ulp, build_env, Occ, old_sqrt, old_radius, new_radius, r2_of, scene
-- `tests/emu_ovfmt.py` (145 lines): !/usr/bin/env python3
-  A, Rng, val, put, cell_bytes, state, textbuf
+- `tests/emu_ovfmt.py` (255 lines): !/usr/bin/env python3
+  A, Rng, val, put, cell_bytes, state, textbuf, run, compare, put_rows, build_lines, want
 - `tests/emu_pbc.py` (199 lines): !/usr/bin/env python3
   check, set_get, _alloc, walk, draw, ok_draw
-- `tests/emu_perf.py` (2909 lines): import os
-  OST, check, _sp, endvis, getvis, frame, us_adv, fh_body, oc_body, lim_body2, mk, pframe, run_frames, perf_only_lines, tier_txt, clr, pad, padd, proj, light, spot_tag, entry, stock_sphere, spot, lit_points, contains, area, opts_lines, _call_to, lpass, samples, holds, lit30, lvs, gframes, reset_gov, _dsl, dyn_on, H, rg ...
+- `tests/emu_perf.py` (2915 lines): import os
+  OST, check, _sp, endvis, getvis, frame, us_adv, fh_body, oc_body, lim_body2, mk, pframe, run_frames, clr, pad, padd, proj, light, spot_tag, entry, stock_sphere, spot, lit_points, contains, area, _call_to, lpass, samples, holds, lit30, lvs, gframes, reset_gov, _dsl, dyn_on, H, rg, bal, shm, gridtris ...
 - `tests/emu_playtest.py` (616 lines): !/usr/bin/env python3
   check, priv, ntcreate, ntwrite, ntread, ntclose, ntqdir, ntqvol, ntsetinfo, exalloc, valid, bc_lines, _call, press, release, core_save, main_loop_core_save, nxt, snap_at, count, crash_case, rdtsc_hook, invalid, entry, count, cost
 - `tests/emu_prof.py` (191 lines): !/usr/bin/env python3
@@ -414,7 +414,7 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (5514 lines): !/usr/bin/env python3
+- `tools/hw.py` (5515 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top ...
 - `tools/hw_bridge.py` (635 lines): !/usr/bin/env python3
   git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main

@@ -128,3 +128,5 @@ telem_play_on	fixed	-	debug / telemetry / test poke (dev flavours)
 telem_rec_on	fixed	-	debug / telemetry / test poke (dev flavours)
 rate_step	fixed	-	#330 rating build only (H720_RATE, owner-test playtest): the owner's step of the one rated lever, written by BACK + D-pad; not in release
 rate_n	fixed	-	#330 rating build only: the rated lever's max step (read-only)
+ov_old	fixed	-	S5c review switch (#351, D-arch-114): which stats page the overlay builds, 1 = the old page of main, 0 = the new page; text only, no frame-cost effect; deleted with the old page
+ov_rel	fixed	-	S5c (#351): a poke of 1 on a dev image builds the stats page as the release tier does, for the hardware cost measurement; text only, no frame-cost effect
