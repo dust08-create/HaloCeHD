@@ -195,6 +195,46 @@ class CpuSlots(unittest.TestCase):
         self.assertNotIn('.snap', out); self.assertNotIn(str(wt), out)
         self.assertIn('task/x', g('branch').stdout)
 
+    def test_a_snapshot_in_use_is_never_removed(self):
+        """#362 review: builds/.snap.lock held by a running build_all (a real flock in another process) makes clean_snapshot and wt_setup --remove refuse"""
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import build_all
+        repo, g, head = self._repo()
+        wt = self.d / 'wt2'
+        g('worktree', 'add', '-q', '-b', 'task/y', str(wt))
+        (wt / 'builds').mkdir(); subprocess.run(['git', '-C', str(wt), 'worktree', 'add', '--detach', '-q', str(wt / 'builds' / '.snap')], check=True)
+        holder = subprocess.Popen([sys.executable, '-c', 'import fcntl,sys,time; f=open(sys.argv[1],"a"); fcntl.flock(f,fcntl.LOCK_EX); print("held",flush=True); time.sleep(60)',
+                                   str(wt / 'builds' / '.snap.lock')], stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(holder.stdout.readline().strip(), 'held')
+            r = subprocess.run(['bash', str(ROOT / 'tools' / 'wt_setup.sh'), '--remove', str(wt)], capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0); self.assertIn('in use', r.stderr)
+            self.assertTrue((wt / 'builds' / '.snap').is_dir())
+            with self.assertRaises(SystemExit) as cm: build_all.clean_snapshot(str(wt))
+            self.assertIn('in use', str(cm.exception)); self.assertTrue((wt / 'builds' / '.snap').is_dir())
+        finally:
+            holder.kill(); holder.wait()
+        r = subprocess.run(['bash', str(ROOT / 'tools' / 'wt_setup.sh'), '--remove', str(wt)], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertFalse(wt.exists())
+
+    def test_no_reseed_when_the_source_cache_is_itself_over_the_cap(self):
+        """#362 review: an over-cap checkout gate/target is not re-copied on every run"""
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import build, build_all
+        repo, g, head = self._repo()
+        (repo / 'gate' / 'target').mkdir(parents=True); (repo / 'gate' / 'target' / 'big').write_text('b' * 5000)
+        saved = (build.ROOT, list(build.CLI), build_all.ROOT, build_all.SNAP, build_all.SNAP_TARGET_MAX)
+        try:
+            build_all.ROOT = str(repo)
+            snap = Path(build_all.snapshot(head))
+            (snap / 'gate' / 'target' / 'marker').write_text('m')
+            build_all.SNAP_TARGET_MAX = 1000                                   # both caches are over it
+            build_all.snapshot(head)
+            self.assertTrue((snap / 'gate' / 'target' / 'marker').exists())     # kept, not dropped and re-copied
+        finally:
+            build.ROOT, build_all.ROOT, build_all.SNAP, build_all.SNAP_TARGET_MAX = saved[0], saved[2], saved[3], saved[4]
+            build.CLI[:] = saved[1]
+
 
 if __name__ == '__main__':
     unittest.main()

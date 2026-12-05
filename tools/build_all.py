@@ -99,10 +99,15 @@ def clean_snapshot(root=None):
     """remove builds/.snap of the checkout `root` (default this one): its `git worktree` entry, the directory (~1 GB of gate/target) and
     its lock file. `python3 tools/build_all.py --clean-snap`; tools/wt_setup.sh --remove DIR does it before removing the worktree."""
     root = root or ROOT; snap = os.path.join(root, 'builds', '.snap'); n = tree_bytes(snap) if os.path.isdir(snap) else 0
+    os.makedirs(os.path.join(root, 'builds'), exist_ok=True)
+    lk = open(os.path.join(root, 'builds', '.snap.lock'), 'a')       # the lock a running build_all holds: never delete a snapshot in use
+    try: fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError: sys.exit('build_all: builds/.snap is in use (another build_all holds builds/.snap.lock); not removed, try again when it ends')
     git('worktree', 'remove', '--force', snap, cwd=root)           # None when it is not (or no longer) a worktree: the rmtree below covers that
     shutil.rmtree(snap, ignore_errors=True); git('worktree', 'prune', cwd=root)
     try: os.remove(os.path.join(root, 'builds', '.snap.lock'))
     except OSError: pass
+    lk.close()
     return n
 
 
@@ -121,7 +126,8 @@ def snapshot(head):
         if git('checkout', '-q', '-f', '--detach', head, cwd=snap) is None: sys.exit('build_all: cannot update the snapshot %s' % snap)
         git('clean', '-fdq', cwd=snap)
         gt = os.path.join(snap, 'gate', 'target')                    # bounded per worktree: one snapshot, and its cache is reseeded past the cap
-        if os.path.isdir(gt) and tree_bytes(gt) > SNAP_TARGET_MAX:
+        src = os.path.join(ROOT, 'gate', 'target')                   # only when the source is itself under the cap: else every run would re-copy it
+        if os.path.isdir(gt) and tree_bytes(gt) > SNAP_TARGET_MAX and (not os.path.isdir(src) or tree_bytes(src) <= SNAP_TARGET_MAX):
             print('build_all: %s is over %d GB; dropping and reseeding it' % (gt, SNAP_TARGET_MAX >> 30), file=sys.stderr, flush=True)
             shutil.rmtree(gt, ignore_errors=True); seed_target(snap)
     else:
