@@ -115,7 +115,7 @@ E.mu.mem_write(A('s_st_bld'), b'  ovTAG\0')              # the build tag differs
 E.w32(A('st_ready'), 0)
 TIERS = ((0, 0), (1, 0), (2, 0), (3, 1), (0, 1))         # (set_stats, set_pstats): OFF, FPS, LIGHT, FULL, OFF with PERF
 PER_TIER = int(os.environ.get('OVFMT_N', '40'))
-OVLF = 4 * pf_ids.qid(S, 'OVL_FMT') if DEV else None     # (dev: pf_us[OVL_FMT] is the cost of the LAST build, a virtual-TSC reading that moves with the code: the test seeds it before each pass)
+OVLF = 4 * pf_ids.qid(S, 'OVL_FMT') if TEL else None     # (dev: pf_us[OVL_FMT] is the cost of the LAST build, a virtual-TSC reading that moves with the code: the test seeds it before each pass)
 
 def run(cells, seed, old):
     global CELLS
@@ -132,7 +132,7 @@ def run(cells, seed, old):
             E.w32(A('st_mmstats') + 4, r.pick((0, 32768, 16384, 65536))); E.w32(A('st_mmstats') + 8, r.next() % 40000)
             E.w32(0xFD680500, r.pick((0x00011C01, 0x00010E02, 0, 0x00FF1F07, r.next())))
             if sc % 4 == 0: E.mu.mem_write(A('st_text'), bytes(8192)); E.mu.mem_write(A('st_wbuf'), bytes(8192))
-            ovlf = val(r, 'u') if DEV and not old else 0
+            ovlf = val(r, 'u') if TEL and not old else 0
             passes = []
             for p in range(2):                               # pass 2: the first one cleared the sums; the AA 'advanced' flag may differ
                 if p == 1 and sc % 2: E.w32(A('OCC_seam_runs'), E.r32(A('OCC_seam_runs')) + 1)
@@ -237,7 +237,7 @@ if REVIEW:
     E.mu.mem_write(p, bytes([E.mem(p, 1)[0] ^ 1])); E.call(A('stats_build')); new2 = textbuf()[1]
     ok = (new0[0].startswith('PAGE NEW') and old1[0].startswith('PAGE OLD') and new2[0].startswith('PAGE NEW') and new0[1:] == new2[1:] and
           any(l.startswith('CPU ') and '% OF FRAME' in l for l in old1) and not any('BOUND' in l for l in old1) and any('BOUND' in l for l in new0))
-    print('toggle: NEW (label "PAGE NEW"), one press -> OLD (label "PAGE OLD", the old load line "% OF FRAME", no "BOUND"), a second press -> the same NEW page  %s' % ('OK' if ok else 'FAIL')); fails += not ok
+    print('toggle: NEW (label "PAGE NEW"), one press -> OLD (label "PAGE OLD", the old load line "%% OF FRAME", no "BOUND"), a second press -> the same NEW page  %s' % ('OK' if ok else 'FAIL')); fails += not ok
 else:
     ok = 'OCC_ov_old' not in S and not any(l.startswith('PAGE ') for l in L)
     print('no switch in this flavour (no ov_old symbol, no PAGE label)  %s' % ('OK' if ok else 'FAIL')); fails += not ok

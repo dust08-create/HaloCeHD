@@ -13,6 +13,12 @@
 #if defined(PLAYTEST) && !defined(TELEM)
 #define OV_TOGGLE                                         /* S5c review build (D-arch-114, D-proc-26): the OLD page is still built behind the labelled OLD / NEW switch; DELETE every OV_TOGGLE block with the old page */
 #endif
+#ifdef OV_TOGGLE
+u8 ov_old;                                                /* the review switch: 0 NEW page (default), 1 OLD page; 42_gov_glue_ab.asm ab_slots points BACK+RIGHT at it in the playtest build */
+#define OV_AB_SKIP(p) ((u32)(p) == (u32)&ov_old)         /* the switch's own A/B slot is not a tag of the page (its label says it) */
+#else
+#define OV_AB_SKIP(p) 0
+#endif
 #define OV_TEXT_N 4096u                                   /* wchars of the text buffer and of the wrap buffer */
 #define OV_DYN_MODE 6u                                    /* 00_header.asm DYN_MODE: the DYNAMIC RESOLUTION row of res_modes */
 #define OV_PH 25u                                         /* 40_gpu_timing.asm GM_PH: fine GPU phases; the CPU / GPU sums have GM_PH + 3 slots (UPSC / IDLE / CULL: PF_GPH_N) */
@@ -286,7 +292,7 @@ static u16 *ov_tags_dbg(u16 *d)
     const u32 *ab = OV_A32(OVS_AB);                         /* active A/B slots (on/off byte, name), IPK, NET and the build tag */
     u32 i;
     for (i = 0; i < 2u; i++) {
-        if (!ab[2u * i]) continue;
+        if (!ab[2u * i] || OV_AB_SKIP(ab[2u * i])) continue;
         d = pf_put(d, i ? "  L:" : "  R:"); d = pf_put(d, (const char *)ab[2u * i + 1u]);
         d = pf_put(d, *(const u8 *)ab[2u * i] ? " ON" : " OFF");
     }
@@ -431,7 +437,7 @@ static u16 *ov_n_l2(u16 *d)                               /* state: size, AA, fr
     u32 i;
     d = ov_line2(d, 1u);
     for (i = 0; i < 2u; i++) {
-        if (!ab[2u * i]) continue;
+        if (!ab[2u * i] || OV_AB_SKIP(ab[2u * i])) continue;
         d = pf_put(d, i ? "  L:" : "  R:"); d = pf_put(d, (const char *)ab[2u * i + 1u]);
         d = pf_put(d, *(const u8 *)ab[2u * i] ? " ON" : " OFF");
     }
@@ -614,7 +620,6 @@ end:
     return d;
 }
 #ifdef OV_TOGGLE
-u8 ov_old;                                                /* the review switch: 0 NEW page (default), 1 OLD page; 42_gov_glue_ab.asm ab_slots points BACK+RIGHT at it in the playtest build */
 static u16 *ov_build_old(u16 *d)                          /* the page of main (S5a / S5b), unchanged */
 {
     if (OV_U8(OVS_SET_STATS)) {                             /* DEBUG STATS: basic lines */
