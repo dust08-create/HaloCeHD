@@ -186,7 +186,7 @@ def suite_wall(j):
 def kill(j):
     try: os.killpg(j['p'].pid, signal.SIGKILL)           # the suite's whole process group (emu_perf runs check_isa, occ_view)
     except ProcessLookupError: pass
-    j['p'].wait()
+    return j['p'].wait()
 
 
 def judge(job, rc, out):
@@ -479,7 +479,9 @@ def loop(todo, running, logdir, a):
             if rc is None and wall and wall <= a.timeout and el > wall:                # D-proc-113: past 2 x est (slot wait is not in el)
                 j['over_wall'] = ('over its wall: %.0f s > %g x est %g s' % (el, WALL_X, j['est']) if WALL_X * j['est'] >= WALL_FLOOR
                                   else 'over its wall: %.0f s > %.0f s floor (est %g s, 2 x est is under the floor)' % (el, WALL_FLOOR, j['est']))
-                kill(j); rc = None; j['timed_out'] = True
+                rc = kill(j)
+                if rc == -signal.SIGKILL: rc = None; j['timed_out'] = True     # our kill ended it
+                else: j.pop('over_wall')                                       # it exited on its own just before the kill: judge it normally
             elif rc is None and el > a.timeout:
                 kill(j); rc = None; j['timed_out'] = True
             elif rc is None:
@@ -488,7 +490,7 @@ def loop(todo, running, logdir, a):
             rc = None if j.get('timed_out') else rc
             if j.get('over_wall'): j['fh'].write('\n# %s\n' % j['over_wall'])
             j['fh'].write('\n# exit %s\n' % ('timeout' if rc is None else rc)); j['fh'].close()   # --from-logs reads it back
-            out = open(j['log'], errors='replace').read()
+            with open(j['log'], errors='replace') as lf: out = lf.read()
             j['result'], j['why'], j['ev'] = judge_job(j, rc, out, a.known_data)
             print('  %-4s %-10s %-8s %6.1fs wall (est %ds), slot wait %.0fs  %s' % (j['result'], j['name'], j['flavour'], j['secs'], j['est'],
                                                                                  j.get('slot_wait', 0.0), j['why'] if j['result'] != 'PASS' else ''), flush=True)
@@ -569,6 +571,7 @@ def write_known(path, jobs, reason):
     for j in jobs:
         ev = j.get('ev')
         if j['skip'] or not ev: continue
+        if j.get('over_wall'): continue          # D-proc-113: over its wall is never baselined; the old rows stay
         key = '%s/%s' % (j['name'], j['flavour']); o = old.get(key, {})
         e = dict(count=ev['n'] or None, fails={}, job=None)
         for n in ev['failing']:
