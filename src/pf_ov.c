@@ -10,7 +10,7 @@
  * The text is rebuilt once a second, so nothing here is hot (SIMD: rejected). Include after seam.c / telem.c (the sources it reads are C globals). */
 #pragma GCC push_options
 #pragma GCC optimize("Os")                                /* cold: once a second, size over speed (as the file layer in helpers.h) */
-#if defined(PLAYTEST) || defined(TELEM)
+#if defined(PLAYTEST) && !defined(TELEM)
 #define OV_TOGGLE                                         /* S5c review build (D-arch-114, D-proc-26): the OLD page is still built behind the labelled OLD / NEW switch; DELETE every OV_TOGGLE block with the old page */
 #endif
 #define OV_TEXT_N 4096u                                   /* wchars of the text buffer and of the wrap buffer */
@@ -74,6 +74,11 @@ static u32 ov_nv2a_mhz(void)                              /* the NV2A core clock
     return (((v >> 8) & 0xFFu) * 16667u / m + 500u) / 1000u;
 }
 
+#if defined(TELEM) || defined(PLAYTEST)
+static const char *const ov_fine[] = {                    /* names of the fine phases 5..21 (LIT / BSPN / FX detail lines) */
+    "FLARE ", "  LIGHTS ", "  DEC1 ", "  ENVSHD ", "  DEC2 ", "  SPEC ", "SPLM ", "  RMASK ", "  MIRR ", "  REFL ", "  TRS ", "  FOG ",
+    "PRE ", "  TR1 ", "  WATER ", "  TR2 ", "  PFOG " };
+#endif
 #ifdef OV_TOGGLE
 /* ---- the load line (was 47_waits_limiter.asm stats_load_line) ---------------------------------------------------------------------------- */
 static u16 *ov_load_line(u16 *d)
@@ -123,9 +128,6 @@ static const struct ov_grp ov_gg[] = {
 static const struct ov_grp ov_gc[] = {
     { "CULL ", OV_PH + 2u, 1 }, { "  CLR ", 0, 1 }, { "  SKY ", 1, 1 }, { "  PREP ", 2, 1 }, { "  OBJ ", 3, 1 }, { "  BSP1 ", 4, 1 }, { "  LIT ", 5, 6 },
     { "  BSPN ", 11, 6 }, { "  FX ", 17, 5 }, { "  GLOW ", 22, 1 }, { "  SCOPE ", 23, 1 }, { "  UPSC ", OV_PH + 0u, 1 }, { "  HUD ", 24, 1 } };
-static const char *const ov_fine[] = {                    /* names of the fine phases 5..21 (LIT / BSPN / FX detail lines) */
-    "FLARE ", "  LIGHTS ", "  DEC1 ", "  ENVSHD ", "  DEC2 ", "  SPEC ", "SPLM ", "  RMASK ", "  MIRR ", "  REFL ", "  TRS ", "  FOG ",
-    "PRE ", "  TR1 ", "  WATER ", "  TR2 ", "  PFOG " };
 static u16 *ov_grp(u16 *d, const struct ov_grp *g, const u32 *sum, u32 n)       /* .grp: per-frame ms of each column, then the line end */
 {
     u32 i, j;
@@ -520,9 +522,9 @@ static u16 *ov_n_l8(u16 *d)                               /* the culler: counts 
 static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: the fine GPU phases, the GEAA counters (D-arch-113), the optimisations' state */
 {
     u32 n;
-    d = pf_put(d, "LIT "); { u32 i; for (i = 0; i < 6u; i++) d = ov_glab(pf_put(d, ov_fine[i]), pf_wph_us[5u + i]); } *d++ = 0;
-    d = pf_put(d, "BSPN "); { u32 i; for (i = 0; i < 6u; i++) d = ov_glab(pf_put(d, ov_fine[6u + i]), pf_wph_us[11u + i]); } *d++ = 0;
-    d = pf_put(d, "FX "); { u32 i; for (i = 0; i < 5u; i++) d = ov_glab(pf_put(d, ov_fine[12u + i]), pf_wph_us[17u + i]); } *d++ = 0;
+    d = pf_put(d, "LIT "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[i]), pf_wph_us[5u + i]); } *d++ = 0;
+    d = pf_put(d, "BSPN "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[6u + i]), pf_wph_us[11u + i]); } *d++ = 0;
+    d = pf_put(d, "FX "); { u32 i; for (i = 0; i < 5u; i++) d = ov_gms(pf_put(d, ov_fine[12u + i]), pf_wph_us[17u + i]); } *d++ = 0;
     d = ov_seam_line(d);
     n = OV_U32(OVS_LSC_N);                                  /* the light scissor / light triangle clip / cone / shadow LOD / late flares of ADAPTIVE QUALITY */
     d = ov_sl(d, "OPTS LIGHT SC ", n); *d++ = ' '; d = ov_dec(d, n ? OV_U32(OVS_LSC_C) / n : 0u); *d++ = '%';
