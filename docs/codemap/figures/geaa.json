@@ -10,7 +10,7 @@
           "citations": [
             {
               "file": "src/seam_model.c",
-              "line": 1744,
+              "line": 1741,
               "text": "void seam_rec_fp(const u32 *ctx, const u8 *part, const u8 *shader, u32 src)",
               "symbol": "seam_rec_fp"
             }
@@ -36,7 +36,7 @@
           "citations": [
             {
               "file": "src/seam_model.c",
-              "line": 2350,
+              "line": 2345,
               "text": "SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)",
               "symbol": "sem_draw"
             }
@@ -61,7 +61,7 @@
           "citations": [
             {
               "file": "src/seam_ctr.c",
-              "line": 661,
+              "line": 659,
               "text": "SE_NI void sc_post(u32 W, u32 H, u32 rt)",
               "symbol": "sc_post"
             }
@@ -113,7 +113,7 @@
       "citations": [
         {
           "file": "src/seam_model.c",
-          "line": 1744,
+          "line": 1741,
           "text": "void seam_rec_fp(const u32 *ctx, const u8 *part, const u8 *shader, u32 src)",
           "symbol": "seam_rec_fp"
         },
@@ -125,7 +125,7 @@
         },
         {
           "file": "src/seam_model.c",
-          "line": 2350,
+          "line": 2345,
           "text": "SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)",
           "symbol": "sem_draw"
         },
@@ -136,7 +136,7 @@
         },
         {
           "file": "src/seam_ctr.c",
-          "line": 661,
+          "line": 659,
           "text": "SE_NI void sc_post(u32 W, u32 H, u32 rt)",
           "symbol": "sc_post"
         },
@@ -222,13 +222,13 @@
         },
         {
           "file": "src/seam_model.c",
-          "line": 2350,
+          "line": 2345,
           "text": "SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)",
           "symbol": "sem_draw"
         },
         {
           "file": "src/seam_ctr.c",
-          "line": 661,
+          "line": 659,
           "text": "SE_NI void sc_post(u32 W, u32 H, u32 rt)",
           "symbol": "sc_post"
         },
