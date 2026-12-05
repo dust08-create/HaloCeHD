@@ -144,7 +144,7 @@ tsc_calibrate:
 .x: popad
     ret
 ALIGN 4
-g_tsc_per_us: dd 733
+g_tsc_per_us equ OCC_gov_tsc_us         ; one variable: the C time base pf_tsc_us (src/pf.c, 733 until measured)
 g_cal_t0:     dd 0
 g_cal_tsc0:   dd 0
 

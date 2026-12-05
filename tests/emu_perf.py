@@ -136,7 +136,7 @@ print('== task 016: phase boundaries (HUD without the limiter wait; UPSC / IDLE 
 # One synthetic frame with a virtual TSC (E.vt_base) and a virtual GPU clock (the EndVis stub stamps +1 ms per report):
 #   WB -1 ms- SKY[occ_fhook 3 ms CPU] ... BSP1 -> FLR[occ_cull 2 ms] ... SCOPEB, upscale (0.8 ms CPU, 4 ms GPU), HUD 0.5 ms,
 #   limiter (20 ms CPU, GPU idle 20 ms, stamp at its entry), PRESENT. Before task 016 HUD held all of it.
-E.w32(S['g_tsc_per_us'], 1400); E.w32(S['g_gcal'], 1024)
+E.w32(S['OCC_gov_tsc_us'], 1400); E.w32(S['g_gcal'], 1024)
 CK = {}
 def us_adv(us): E.vt_base += us * 1400
 def fh_body(a): us_adv(3000); return 0
@@ -204,7 +204,7 @@ E.w32(S['g_gt_n'], 1); E.w32(S['g_gt_span'], 30000); E.w32(S['g_gt_msp'], 31000)
 print('== stats text')
 E.w32(S['st_mmstats'] + 4, 32768); E.w32(S['st_mmstats'] + 8, 11264); E.w32(S['st_fps10'], 299)
 if OLDP:                                            # the OLD page text: tiers, phase lines, load line, wrap
-    E.w32(S['g_tsc_per_us'], 1400)
+    E.w32(S['OCC_gov_tsc_us'], 1400)
     E.mu.mem_write(S['set_stats'], bytes([3])); E.call(S['stats_tier'])
     E.w32(S['g_st_x1'], 1132)                          # v2.11-perf40 HD overlay width
     E.call(S['res_compute'], eax=3); E.call(S['stats_build'])
@@ -652,7 +652,7 @@ print('  30-deg spot: rect', q, '(%.1f%%)' % (100 * area(q) if q else 100), 'lit
 check('30-deg spot: rect holds every lit sample', cur == 1 and q and holds(q, pts) and len(pts) > 50)
 print('== gov3 governor: levers linked to the work they reduce (src/gov.c via gov_step)')
 TPU = 1400
-E.w32(S['g_tsc_per_us'], TPU)
+E.w32(S['OCC_gov_tsc_us'], TPU)
 E.mu.mem_write(0x2DEA24, struct.pack('<H', 0)); E.w32(S['g_loading_override'], 0)
 GL = S['OCC_gov_lv']
 _SPEC = [0, 0]                                       # task 009: OR of GL_SPEC (lever 3) after every governor frame, frames run
@@ -1394,7 +1394,7 @@ E.mu.hook_del(h_); E.mu.hook_del(h1); del E.stubs[0x188030]
 check('W10: the fence path (BlockOnFence, booked by ld_bot) reaching the shared exit books nothing more', cl == [0x5150] and E.r32(S['g_wait_all']) == w0)
 if OLDP:                                            # the OLD page load line (S5c: the ptagent image has no old page)
     # overlay line with synthetic sums: 1400 TSC/us, 10 frames of 33.3 ms, GPU wait 10 ms, vsync 5 ms per frame
-    E.w32(S['g_tsc_per_us'], 1400); E.w32(S['g_ld_n'], 10)
+    E.w32(S['OCC_gov_tsc_us'], 1400); E.w32(S['g_ld_n'], 10)
     E.w32(S['g_ld_frame'], 1400 * 33333 * 10 & 0xffffffff); E.w32(S['g_ld_gpu'], 1400 * 10000 * 10); E.w32(S['g_ld_vbl'], 1400 * 5000 * 10)
     E.w32(S['g_ld_slp'], 0); E.w32(S['g_ld_slp_pg'], 0); E.w32(S['g_vw_cyc'], 0); E.w32(S['g_ovl_cyc'], 0)
     if 'OCC_dev_total' in S: E.w32(S['ld_dev_prev'], E.r32(S['OCC_dev_total']))  # this synthetic period has no dev CPU
@@ -2337,8 +2337,8 @@ for fid in (127, 128, 255, 1023):
             check('uncached id leaves cache / pending arrays intact', snapshot == (E.mem(S['vis_cache'], 512), E.mem(S['vis_pend'], 128)))
 del E.stubs[0x1810F0], E.stubs[0x063460]
 print('== GPU clock calibration (v2.11-perf38)')
-tpu = E.r32(S['g_tsc_per_us']) or 1400
-E.w32(S['g_tsc_per_us'], tpu); E.w32(S['g_gcal'], 1024); E.w32(S['gcal_c'], 0); E.w32(S['gcal_g'], 0)
+tpu = E.r32(S['OCC_gov_tsc_us']) or 1400
+E.w32(S['OCC_gov_tsc_us'], tpu); E.w32(S['g_gcal'], 1024); E.w32(S['gcal_c'], 0); E.w32(S['gcal_g'], 0)
 for _ in range(70):                                # 70 frames of 40 ms CPU, GPU clock reads 40/1.375
     E.mu.reg_write(UC_X86_REG_EAX, int(40e6 / 1.375)); E.mu.reg_write(UC_X86_REG_ESI, 40000 * tpu); E.call(S['gcal_feed'])
 cal = E.r32(S['g_gcal'])

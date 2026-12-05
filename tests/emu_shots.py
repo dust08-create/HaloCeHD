@@ -74,7 +74,7 @@ class Boot:
             E.w32(S['ptr_MmIsAddressValid'], EMU_STUB + 0xF730)
             E.stubs[EMU_STUB + 0xF730] = ('MmIsAddressValid', 1, lambda a: 1 if (0x10000 <= a[0] < 0x500000 or 0x80000000 <= a[0] < 0x81000000) else 0)
             E.w32(S['ptr_NtFlushBuffersFile'], EMU_STUB + 0xF740); E.stubs[EMU_STUB + 0xF740] = ('NtFlushBuffersFile', 2, None)
-            E.w32(S['g_tsc_per_us'], 733)
+            E.w32(S['OCC_gov_tsc_us'], 733)
     def u32(s, name): return s.E.r32(s.S[name])
     def shoot(s):
         n0 = s.u32('g_shot_count'); s.E.call(s.S['take_screenshot']); return s.u32('g_shot_count') > n0

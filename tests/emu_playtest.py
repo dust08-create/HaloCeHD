@@ -183,7 +183,7 @@ mu.mem_write(0x271550, struct.pack('<3f', 1.5, -2.25, 3.6))
 E.w32(S['OCC_gov_lv'] + 8, 3); E.w32(S['OCC_gov_allow'], 0x7F)
 for i in range(700): E.call(S['OCC_pt_frame'], args=(33333, 20000 + i, 30000))
 E.call(S['OCC_pt_frame'], args=(1234567, 5, 70000))       # a big frame saturates at 655.35 ms
-E.w32(S['g_tsc_per_us'], 733)
+E.w32(S['OCC_gov_tsc_us'], 733)
 # BUG-013: the shared harness's RDTSC is virtual (it advances only with executed instructions), so one emulated frame
 # would take microseconds and the 10 s frame-time window of state.txt would hold ~1000 frames. A real playtest frame
 # is 16.7 ms (the 60 fps cap, 733 MHz): advance the virtual clock that much per dbg_present_tick.
@@ -596,7 +596,7 @@ if len(sys.argv) >= 5:
         Em.mu.hook_add(UC_HOOK_CODE, rd)
         Em.call(St['apply_static_patches']); Em.call(St['res_boot_init'])
         if 'dev_boot' in St: Em.call(St['dev_boot'])
-        Em.w32(St['g_tsc_per_us'], 733); Em.w32(0x1D6680, 0x80B00000); Em.w32(0x80B00000, 5000)
+        Em.w32(St['OCC_gov_tsc_us'], 733); Em.w32(0x1D6680, 0x80B00000); Em.w32(0x80B00000, 5000)
         Em.w32(0x2F8CA0, 0x80E40000); Em.mu.mem_write(0x80E40000, bytes([1, 1, 0])); Em.mu.mem_write(0x2DEA24, b'\0\0')
         n = [0]
         def cnt(uc, addr, size, ud): n[0] += 1

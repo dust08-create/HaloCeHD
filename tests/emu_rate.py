@@ -22,7 +22,7 @@ def check(name, cond, info=''):
 if 'OCC_rate_step' not in S:
     check('this is a rating build (OCC_rate_step present)', False); print('FAILURES'); sys.exit(1)
 TPU = 1400; PER = 16.683
-E.w32(S['g_tsc_per_us'], TPU)
+E.w32(S['OCC_gov_tsc_us'], TPU)
 E.mu.mem_write(0x2DEA24, struct.pack('<H', 0)); E.w32(S['g_loading_override'], 0)
 E.mu.mem_write(S['g_gov_en'], b'\1')
 def _dsl(a):

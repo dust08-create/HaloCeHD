@@ -568,17 +568,17 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/asm/42_gov_glue_ab.asm
 
 - **ab_slots** — asm data;
-  - Allocation / declaration / doc: `src/asm/42_gov_glue_ab.asm:320`; owner: `src/asm/42_gov_glue_ab.asm`; size/formula: <code>(1) * (2) * <span title="4 bytes">4 B</span> + (1) * (2) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/42_gov_glue_ab.asm:319`; owner: `src/asm/42_gov_glue_ab.asm`; size/formula: <code>(1) * (2) * <span title="4 bytes">4 B</span> + (1) * (2) * <span title="4 bytes">4 B</span></code>
   - Flavour: (defined(TELEM)) \|\| (!(defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/31_present_pacing.asm:17 present_hook (address; indirect access unknown)`, `src/asm/41_clear.asm:83 popts_hotkey`, `src/asm/61_stats.asm:52 stats_build (address; indirect access unknown)`, `src/dev/62_telem.asm:19 telem_boot`
   - Writers (candidate): `src/asm/31_present_pacing.asm:17 present_hook (address; indirect access unknown)`, `src/asm/61_stats.asm:52 stats_build (address; indirect access unknown)`
 - **s_ab_outl** — asm data;
-  - Allocation / declaration / doc: `src/asm/42_gov_glue_ab.asm:330`; owner: `src/asm/42_gov_glue_ab.asm`; size/formula: <code>(1) * (bytes(&#x27;OUTLINE&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/42_gov_glue_ab.asm:329`; owner: `src/asm/42_gov_glue_ab.asm`; size/formula: <code>(1) * (bytes(&#x27;OUTLINE&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **s_ab_gov** — asm data;
-  - Allocation / declaration / doc: `src/asm/42_gov_glue_ab.asm:332`; owner: `src/asm/42_gov_glue_ab.asm`; size/formula: <code>(1) * (bytes(&#x27;GOV&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/42_gov_glue_ab.asm:331`; owner: `src/asm/42_gov_glue_ab.asm`; size/formula: <code>(1) * (bytes(&#x27;GOV&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
@@ -753,7 +753,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **OCC_occ_rec** — allocation via fr_pool_alloc;
   - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:179`; owner: `src/asm/45_occ_glue.asm`; size/formula: `OCC_REC_BYTES`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/asm/42_gov_glue_ab.asm:250 stats_tier`, `src/asm/42_gov_glue_ab.asm:286 stats_rec_free`, `src/asm/45_occ_glue.asm:86 occ_collect`, `src/asm/60_debug_tools.asm:841 occ_dump_write`, `src/occ_raster.c:304 rec`
+  - Readers (candidate): `src/asm/42_gov_glue_ab.asm:249 stats_tier`, `src/asm/42_gov_glue_ab.asm:285 stats_rec_free`, `src/asm/45_occ_glue.asm:86 occ_collect`, `src/asm/60_debug_tools.asm:841 occ_dump_write`, `src/occ_raster.c:304 rec`
   - Writers (candidate): `src/asm/45_occ_glue.asm:86 occ_collect`
 - **OCC_gocc_va** — allocation via fb_pool_alloc;
   - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:195`; owner: `src/asm/45_occ_glue.asm`; size/formula: `0x24000`
@@ -5174,8 +5174,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `ms_samples` at `src/asm/30_res_modes.asm:550` ((1) * (10) * <span title="1 bytes">1 B</span>)
 - `g_resolve_rect` at `src/asm/34_msaa_resolve.asm:471` ((1) * (4) * <span title="4 bytes">4 B</span>)
 - `g_vsk` at `src/asm/34_msaa_resolve.asm:479` ((9) * (1) * <span title="4 bytes">4 B</span>)
-- `s_ab_outl` at `src/asm/42_gov_glue_ab.asm:330` ((1) * (bytes('OUTLINE', 0)) * <span title="1 bytes">1 B</span>)
-- `s_ab_gov` at `src/asm/42_gov_glue_ab.asm:332` ((1) * (bytes('GOV', 0)) * <span title="1 bytes">1 B</span>)
+- `s_ab_outl` at `src/asm/42_gov_glue_ab.asm:329` ((1) * (bytes('OUTLINE', 0)) * <span title="1 bytes">1 B</span>)
+- `s_ab_gov` at `src/asm/42_gov_glue_ab.asm:331` ((1) * (bytes('GOV', 0)) * <span title="1 bytes">1 B</span>)
 - `lsc_sbuf` at `src/asm/45_occ_glue.asm:2139` ((8 * 4) * (1) * <span title="4 bytes">4 B</span>)
 - `g_sky_tiles` at `src/asm/46_sky.asm:417` ((1) * (4) * <span title="4 bytes">4 B</span>)
 - `gm_set_names` at `src/asm/49_gpu_markers.asm:238` ((1) * (8) * <span title="4 bytes">4 B</span>)

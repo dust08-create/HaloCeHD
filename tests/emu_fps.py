@@ -79,7 +79,7 @@ def check(name, ok, info=''):
     if not ok: fails.append(name)
 
 US = 1000
-E.w32(S['g_tsc_per_us'], US)
+E.w32(S['OCC_gov_tsc_us'], US)
 DEV = 0x18F800
 E.w32(S['g_boot_pp'] + 0x30, 1)
 E.w32(S['g_cur_physH'], 720); E.w32(S['g_res_cur'], 3)

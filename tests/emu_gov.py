@@ -29,7 +29,7 @@ if 'OCC_gov_gpu_lim' not in S:
 
 TPU = 1400                                           # TSC per us (1.4 GHz)
 PER = 16.683                                         # ms per refresh (vsync)
-E.w32(S['g_tsc_per_us'], TPU)
+E.w32(S['OCC_gov_tsc_us'], TPU)
 E.mu.mem_write(0x2DEA24, struct.pack('<H', 0)); E.w32(S['g_loading_override'], 0)
 E.mu.mem_write(S['g_gov_en'], b'\1')
 dsl = []
@@ -42,7 +42,7 @@ E.stubs[S['dyn_clock']] = ('clock', 0, lambda a: tsc[0] & 0xFFFFFFFF)
 E.stubs[0x013030] = ('GetTickCount', 0, lambda a: int(tick[0]) & 0xFFFFFFFF)
 def H(): return E.r32(S['g_dyn_H'])
 def dyn_on(H0=720, maxH=720, minH=360, policy=1, fps60=0):
-    E.w32(S['g_tsc_per_us'], TPU)
+    E.w32(S['OCC_gov_tsc_us'], TPU)
     E.w32(S['g_res_cur'], 6); E.w32(S['g_res_pending'], 0xFFFFFFFF); E.w32(S['g_dyn_test'], 0); E.w32(S['g_dyn_force'], 0)
     E.w32(S['g_hy_active'], 0)
     E.w32(S['g_dyn_maxH'], maxH); E.w32(S['g_dyn_minH'], minH); E.w32(S['g_dyn_H'], H0); E.w32(S['OCC_gov_policy'], policy)
@@ -1008,7 +1008,7 @@ def gv(a):
     E.w32(pc, 1)
     E.w32(pts, (30000000 if sl == LM0 + 2 else (sl - S['GM_SLOT0'] - 2 * GMN) * 1000000) & 0xffffffff); E.w32(pts + 4, 0); return 0
 E.stubs[0x1810F0] = ('GetVis', 3, gv)
-E.w32(S['g_gcal'], 1024); E.w32(S['g_tsc_per_us'], TPU)   # (the legacy runs' tsc_calibrate may have left 1399 / 1401)
+E.w32(S['g_gcal'], 1024); E.w32(S['OCC_gov_tsc_us'], TPU)   # (the legacy runs' tsc_calibrate may have left 1399 / 1401)
 E.call(S['gpu_frame'])
 print('  gov_lm_ok %d g %d us c %d us' % (E.r32(S['OCC_gov_lm_ok']), E.r32(S['OCC_gov_lm_g']), E.r32(S['OCC_gov_lm_c'])))
 check('gpu_frame: limiter point read for that set: GPU 30000 us, CPU 12000 us after window begin, ok = 1, iss cleared',
