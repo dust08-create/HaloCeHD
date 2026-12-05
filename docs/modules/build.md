@@ -21,7 +21,7 @@ The patch release exporter is not implemented.
 
 ## Entry points and who calls them
 
-The build is Rust (#48 048h): the `h720-build` binary of `gate/crates/build`. `python3 tools/build.py TAG [flags]` is a shim that execs it (same flags, outputs and messages; `-h` lists them); the gate's builds call it directly. `python3 tools/build_all.py TAG --base HEAD` invokes `build.py` for all five flavours.
+The build is Rust (#48 048h): the `h720-build` binary of `gate/crates/build`. `python3 tools/build.py TAG [flags]` is a shim that execs it (same flags, outputs and messages; `-h` lists them); the gate's builds call it directly. `python3 tools/build_all.py TAG --base HEAD` invokes `build.py` for all five flavours. Tag letters: `o` before the flavour suffix = `--owner-test` (dev flavours), `d` = `--dbg-stats` (#381, D-arch-117: defines `PFDBG`, the debug lines of the stats page, any flavour including release, off by default, `flags.dbg_stats` in the manifest; `build_all TAG --dbg-stats` needs a TAG ending in `d`, `do` with `--owner-test`).
 `cmod::build` compiles the legacy `occ.c` translation unit and the strict layer objects; NASM includes the generated blob (`src/halo720.asm`). The flight-recorder imports header and GUARD linker layout are `fr.rs`; the cave section is added by `xbe.rs` (`h720-build --add-section` is the standalone form). `tools/build_c.py` remains a shim with the Python callers' API.
 The installed entry runs `kernel_init`, which resolves kernel exports, reserves memory and applies runtime edits before game/device use.
 

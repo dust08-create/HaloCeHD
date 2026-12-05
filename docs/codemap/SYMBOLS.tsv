@@ -1157,36 +1157,38 @@ rt_tsc	func	src/pf.h	305	-
 s291_leave	func	src/pf.h	325	-
 s291_pc	func	src/pf.h	336	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
 s291_memo	func	src/pf.h	340	-
-ov_dec	func	src/pf_ov.c	47	text
-ov_us	func	src/pf_ov.c	54	-
-ov_tenths	func	src/pf_ov.c	60	-
-ov_sl	func	src/pf_ov.c	61	-
-ov_pair	func	src/pf_ov.c	62	-
-ov_nv2a_mhz	func	src/pf_ov.c	63	-
-ov_avg	func	src/pf_ov.c	71	-
-ov_seam_line	func	src/pf_ov.c	77	the GEAA counters line (was stats_seam_line; FULL, GEAA on)
-ov_wrap	func	src/pf_ov.c	100	indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated)
-ov_tag_tears	func	src/pf_ov.c	137	the whole text: tier FPS / LIGHT lines, then the load line and (FULL) the phase / GEAA / OPTS / OCC / tags lines -> st_text (was stats_build)
-ov_line2	func	src/pf_ov.c	138	-
-ov_dash	func	src/pf_ov.c	176	-
-ov_wms	func	src/pf_ov.c	177	-
-ov_gms	func	src/pf_ov.c	178	-
-ov_lab	func	src/pf_ov.c	179	-
-ov_pct	func	src/pf_ov.c	181	-
-ov_ph	func	src/pf_ov.c	189	-
-ov_n_l1	func	src/pf_ov.c	196	-
-ov_n_l2	func	src/pf_ov.c	205	-
-ov_n_l3	func	src/pf_ov.c	220	-
-ov_n_l4	func	src/pf_ov.c	231	-
-ov_phs	func	src/pf_ov.c	241	-
-ov_n_l5	func	src/pf_ov.c	247	-
-ov_n_l6	func	src/pf_ov.c	253	-
-ov_n_l7	func	src/pf_ov.c	270	-
-ov_n_l8	func	src/pf_ov.c	288	-
-ov_n_detail	func	src/pf_ov.c	306	-
-ov_new_reset	func	src/pf_ov.c	366	-
-ov_build_new	func	src/pf_ov.c	376	-
-pf_ov_build	func	src/pf_ov.c	394	-
+ov_dec	func	src/pf_ov.c	50	text
+ov_us	func	src/pf_ov.c	58	-
+ov_tenths	func	src/pf_ov.c	65	-
+ov_sl	func	src/pf_ov.c	66	-
+ov_pair	func	src/pf_ov.c	68	-
+ov_nv2a_mhz	func	src/pf_ov.c	69	-
+ov_avg	func	src/pf_ov.c	79	-
+ov_seam_line	func	src/pf_ov.c	85	the GEAA counters line (was stats_seam_line; FULL, GEAA on)
+ov_wrap	func	src/pf_ov.c	109	indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated)
+ov_line2	func	src/pf_ov.c	146	the whole text: tier FPS / LIGHT lines, then the load line and (FULL) the phase / GEAA / OPTS / OCC / tags lines -> st_text (was stats_build)
+ov_dash	func	src/pf_ov.c	189	-
+ov_wms	func	src/pf_ov.c	190	-
+ov_gms	func	src/pf_ov.c	191	-
+ov_lab	func	src/pf_ov.c	192	-
+ov_pct	func	src/pf_ov.c	195	-
+ov_ph	func	src/pf_ov.c	204	-
+ov_n_l1	func	src/pf_ov.c	211	-
+ov_n_l2	func	src/pf_ov.c	224	-
+ov_n_l3	func	src/pf_ov.c	236	-
+ov_tag_tears	func	src/pf_ov.c	248	-
+ov_d_state	func	src/pf_ov.c	249	-
+ov_d_load	func	src/pf_ov.c	267	-
+ov_d_cpu	func	src/pf_ov.c	278	-
+ov_phs	func	src/pf_ov.c	288	-
+ov_d_gpu	func	src/pf_ov.c	294	-
+ov_d_idle	func	src/pf_ov.c	300	-
+ov_d_gov	func	src/pf_ov.c	317	-
+ov_d_occ	func	src/pf_ov.c	335	-
+ov_n_detail	func	src/pf_ov.c	353	-
+ov_new_reset	func	src/pf_ov.c	414	-
+ov_build_new	func	src/pf_ov.c	428	-
+pf_ov_build	func	src/pf_ov.c	448	-
 pt_boot	label	src/playtest/64_playtest.asm	42	Boot (crash_init): buffers + the #UD gate .
 pt_idt_hook	label	src/playtest/64_playtest.asm	71	Cost: none until a #UD (one IDT entry rewritten at boot).
 pt_idt_restore	label	src/playtest/64_playtest.asm	108	telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).
@@ -1841,20 +1843,20 @@ main	py	tools/bug040_trap.py	67	-
 ask	py	tools/build.py	11	-
 info	py	tools/build.py	19	-
 isa_flags	py	tools/build.py	20	-
-git	py	tools/build_all.py	44	-
-hexint	py	tools/build_all.py	49	-
-parse	py	tools/build_all.py	52	-
-from_manifest	py	tools/build_all.py	60	-
-run_build	py	tools/build_all.py	70	-
-seed_target	py	tools/build_all.py	86	-
-tree_bytes	py	tools/build_all.py	92	-
-clean_snapshot	py	tools/build_all.py	98	-
-snapshot	py	tools/build_all.py	117	-
-branch_flavour	py	tools/build_all.py	147	-
-last_err	py	tools/build_all.py	162	-
-base_tag	py	tools/build_all.py	167	-
-base_numbers	py	tools/build_all.py	172	-
-main	py	tools/build_all.py	203	-
+git	py	tools/build_all.py	47	-
+hexint	py	tools/build_all.py	52	-
+parse	py	tools/build_all.py	55	-
+from_manifest	py	tools/build_all.py	63	-
+run_build	py	tools/build_all.py	73	-
+seed_target	py	tools/build_all.py	89	-
+tree_bytes	py	tools/build_all.py	95	-
+clean_snapshot	py	tools/build_all.py	101	-
+snapshot	py	tools/build_all.py	120	-
+branch_flavour	py	tools/build_all.py	150	-
+last_err	py	tools/build_all.py	166	-
+base_tag	py	tools/build_all.py	171	-
+base_numbers	py	tools/build_all.py	176	-
+main	py	tools/build_all.py	207	-
 _ask	py	tools/build_c.py	10	-
 occ_off	py	tools/build_c.py	12	-
 cflags	py	tools/build_c.py	13	-

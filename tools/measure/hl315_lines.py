@@ -20,6 +20,7 @@ def defines_of(man):
     if man['flags']['flavour'] in ('telem', 'study') and os.environ.get('H720_HL') == '1': d.append('HLPROF')       # the opt-in #315 build (flavour.rs)
     if man['flags'].get('guard'): d.append('GUARD')
     if man['flags'].get('owner_test'): d.append('OWNERTEST')
+    if man['flags'].get('dbg_stats'): d.append('PFDBG')
     return d
 
 

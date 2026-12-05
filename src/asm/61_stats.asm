@@ -59,7 +59,7 @@ stats_build:
     ret
 .src:
     dd set_stats, set_pstats, st_text, st_fps10, st_tears, st_ip, st_mmstats, g_res_W, g_res_H, g_cur_ms, g_res_cur
-    dd g_dyn_H, g_dyn_maxH, g_dyn_changes, g_vis_dbg_exp, g_vis_dbg_raw, g_gt_frames, g_tsc_per_us, OCC_pf_s_flare, g_xs_cull, g_xs_upsc
+    dd g_dyn_H, g_dyn_maxH, g_dyn_changes, g_vis_dbg_exp, g_vis_dbg_raw, g_gt_frames, g_tsc_per_us, OCC_pf_s_flare, set_vsync, g_cur_physW
     dd g_popts_on, g_lsc_last_n, g_lsc_last_c, g_lsc_last_k, g_lgt_last_t, g_lgt_last_us, g_lgt_last_m, g_lgt_last_n
     dd g_vis_late_l, g_occ_on, g_oc_n, g_oc_sum, ab_slots, g_ip_en, g_ld_gpu, OCC_pf_s_vbl, g_ld_frame, g_ld_n, g_st_x1, s_st_bld, st_wbuf
 %ifdef HANGG

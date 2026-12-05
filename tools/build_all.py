@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """build_all.py - build every flavour of HEAD with the right flags / tags and print one bytes table with the delta vs main.
 
-usage: python3 tools/build_all.py TAG [--opt O2|Os|O3] [--flavours r,p,t,s,pta] [--force] [--base main] [-j 2] [--owner-test]
+usage: python3 tools/build_all.py TAG [--opt O2|Os|O3] [--flavours r,p,t,s,pta] [--force] [--base main] [-j 2] [--owner-test] [--dbg-stats]
        python3 tools/build_all.py --clean-snap      (remove builds/.snap of this checkout: ~1 GB and its git worktree entry; tools/wt_setup.sh --remove DIR does it with the worktree)
 --owner-test (task 215 F6): the OWNER A/B builds (build.py --owner-test: the owner pad switches compiled in): dev flavours only
 (default p,t; release is refused), TAG must end in 'o' (t215co -> t215cop playtest, t215co telem); the table still compares with
 the base's normal flavour.
+--dbg-stats (#381, D-arch-117): build.py --dbg-stats on every chosen flavour (release included): PFDBG, the debug detail lines of the stats page; TAG
+ends in 'd' (t381d -> t381dr release, t381dp playtest, t381d telem, t381ds study, t381dpta ptagent); with --owner-test the TAG ends in 'do' (t381do). The table still
+compares with the base's normal flavour. Tag letters: o = owner test, d = dbg-stats; build.py refuses a tag without its letter.
 Explicit --opt adds -o2/-os/-o3 after each flavour suffix and to the table filename; the base keeps its own default.
 
 Flavour  key  build.py flags          tag
@@ -151,7 +154,8 @@ def branch_flavour(key, name, flags, tag, head, force, opt=None, scratch=False):
         with open(js_path) as stream: js = json.load(stream)
         if (js.get('commit') == head and not js.get('dirty') and js.get('flags', {}).get('flavour') == name
                 and js.get('flags', {}).get('opt', 'O2') == build.info(*(['--opt', opt] if opt else []))['opt']
-                and bool(js.get('flags', {}).get('owner_test')) == ('--owner-test' in flags)):
+                and bool(js.get('flags', {}).get('owner_test')) == ('--owner-test' in flags)
+                and bool(js.get('flags', {}).get('dbg_stats')) == ('--dbg-stats' in flags)):
             return from_manifest(js, flags), 'reused'
         return None, 'builds/%s.xbe has different commit / flavour / optimization (new TAG or --force)' % tag
     nums, out = (run_build(ROOT, tag, flags, force=force, extra=(['--opt', opt] if opt else []) + ['--dirty']) if scratch else
@@ -208,6 +212,7 @@ def main():
     ap.add_argument('--scratch', action='store_true', help='mutation tests: build the DIRTY tree (build.py --dirty), always rebuild and overwrite builds/<tag>.* (no reuse); the manifest says dirty, which hw.ensure_build refuses to deploy')
     ap.add_argument('--flavours', default=None, help='default r,p,t,s,pta (--owner-test: p; the S5c stats page switch is playtest only)')
     ap.add_argument('--owner-test', action='store_true', help='OWNER A/B builds (build.py --owner-test): dev flavours only, TAG ends in "o"')
+    ap.add_argument('--dbg-stats', action='store_true', help='PFDBG on every chosen flavour (build.py --dbg-stats): the debug detail lines of the stats page; TAG ends in "d" ("do" with --owner-test)')
     ap.add_argument('--opt', choices=build.OPT_LEVELS, help='C optimization; appends level after each flavour suffix')
     ap.add_argument('--force', action='store_true', help='rebuild / overwrite existing builds/<tag>.* of this TAG')
     ap.add_argument('--base', default='main', help='ref to compare against (default main)')
@@ -228,7 +233,10 @@ def main():
     if bad: ap.error('unknown flavours %s (use r,p,t,s,pta)' % ','.join(bad))
     if a.owner_test and 'r' in keys: ap.error('--owner-test: release is never built with the owner switches')
     if a.owner_test and not tag_root.endswith('o'): ap.error('--owner-test: TAG must end in "o" (e.g. t215co)')
+    if a.dbg_stats and not (tag_root.endswith('d') or (a.owner_test and tag_root.endswith('do'))): ap.error('--dbg-stats: TAG must end in "d" ("do" with --owner-test), e.g. t381d')
     if 'pta' in a.tag: ap.error('TAG must not contain "pta" (build_all appends it for the ptagent flavour only)')
+    if a.dbg_stats and 'pta' in keys:
+        print('build_all: --dbg-stats is not supported on ptagent (its cave ends at the HW image end): the pta flavour is dropped', file=sys.stderr); keys = [k for k in keys if k != 'pta']
     want = [f for f in FLAVOURS if f[0] in keys]
     status = git('status', '--porcelain')
     if status is None: sys.exit('build_all: not a git tree')
@@ -242,7 +250,7 @@ def main():
         futs = []
         for f in want:
             tag = build.info('--tag', tag_root + f[3], *(['--opt', tagged_opt] if tagged_opt else []))['tag']
-            flags = f[2] + (['--owner-test'] if a.owner_test else [])
+            flags = f[2] + (['--owner-test'] if a.owner_test else []) + (['--dbg-stats'] if a.dbg_stats else [])
             futs.append((f, tag, ex.submit(branch_flavour, f[0], f[1], flags, tag, head, a.force, tagged_opt, a.scratch)))
         res = [(f, tag, *fu.result()) for f, tag, fu in futs]
     base, cdir = base_numbers(a.base, sha, want, max(1, a.j), table_tag)

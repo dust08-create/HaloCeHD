@@ -917,7 +917,7 @@ flowchart LR
 - Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/60_debug_tools.asm`, `src/playtest/64_playtest.asm`
 - Reads (candidate): `g_cap_state`, `g_st_x1`, `ip_peak`, `ptr_MmQueryStatistics`, `set_pstats`, `set_stats`, `shb_ltext`, `shb_padon`, `st_bounds`, `st_draw_bounds`, `st_draw_text`, `st_font`, `st_font_map`, `st_frames`, `st_ready`, `st_t0`
 - Writes (candidate, includes pointer arguments): `ip_peak`, `st_draw_bounds`, `st_draw_text`, `st_font`, `st_font_map`, `st_fps10`, `st_frames`, `st_ip`, `st_lbounds`, `st_mmstats`, `st_ready`, `st_t0`, `st_tears`
-- Address references (indirect access unknown): `ab_slots`, `g_cap_text_done`, `g_cap_text_rec`, `g_cap_text_wait`, `g_cur_ms`, `g_dyn_H`, `g_dyn_changes`, `g_dyn_maxH`, `g_gt_frames`, `g_ip_en`, `g_ld_frame`, `g_ld_gpu`, `g_ld_n`, `g_lgt_last_m`, `g_lgt_last_n`, `g_lgt_last_t`, `g_lgt_last_us`, `g_lsc_last_c`, `g_lsc_last_k`, `g_lsc_last_n`, `g_oc_n`, `g_oc_sum`, `g_occ_on`, `g_popts_on`, `g_res_H`, `g_res_W`, `g_res_cur`, `g_st_x1`, `g_vis_dbg_exp`, `g_vis_dbg_raw` (+20; see source)
+- Address references (indirect access unknown): `ab_slots`, `g_cap_text_done`, `g_cap_text_rec`, `g_cap_text_wait`, `g_cur_ms`, `g_cur_physW`, `g_dyn_H`, `g_dyn_changes`, `g_dyn_maxH`, `g_gt_frames`, `g_ip_en`, `g_ld_frame`, `g_ld_gpu`, `g_ld_n`, `g_lgt_last_m`, `g_lgt_last_n`, `g_lgt_last_t`, `g_lgt_last_us`, `g_lsc_last_c`, `g_lsc_last_k`, `g_lsc_last_n`, `g_oc_n`, `g_oc_sum`, `g_occ_on`, `g_popts_on`, `g_res_H`, `g_res_W`, `g_res_cur`, `g_st_x1`, `g_vis_dbg_exp` (+20; see source)
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
 - Map evidence: none observed

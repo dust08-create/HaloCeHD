@@ -17,7 +17,7 @@ ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('src', nargs='?', default=os.path.join(ROOT, 'src', 'halo720.asm'))
 ap.add_argument('--opt', choices=OPT_LEVELS)
 ap.add_argument('--cave-size', default=os.environ.get('H720_CAVE_SIZE'), type=lambda x: int(x, 0))
-FLAGS = ('telem', 'study', 'playtest', 'agent', 'guard', 'owner-test')
+FLAGS = ('telem', 'study', 'playtest', 'agent', 'guard', 'owner-test', 'dbg-stats')
 for flag in FLAGS: ap.add_argument('--' + flag, action='store_true')
 a = ap.parse_args()
 GUARD, TELEM, STUDY, PLAYTEST, AGENT = a.guard, a.telem, a.study, a.playtest, a.agent
