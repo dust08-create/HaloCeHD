@@ -239,7 +239,7 @@ static u16 *ov_n_l3(u16 *d)                               /* GPU: the busy total
     d = pf_put(d, OV_EST ? "GPU EST " : "GPU "); d = ov_gms(d, OV_W(GPU_BUSY)); d = pf_put(d, " =");
     d = ov_ph(d, a, " PRE ", 0, 3); d = ov_ph(d, a, " OBJ ", 3, 1); d = ov_ph(d, a, " BSP1 ", 4, 1); d = ov_ph(d, a, " LIT ", 5, 6);
     d = ov_ph(d, a, " BSPN ", 11, 6); d = ov_ph(d, a, " FX ", 17, 5); d = ov_ph(d, a, " GLOW ", 22, 2); d = ov_ph(d, a, " HUD ", 24, 1);
-    d = ov_ph(d, a, " PRESENT ", OV_PH, 1);                 /* (S5e: the upscale / present column of GPU_PHASE; S5f books the busy-sum PRESENT) */
+    d = pf_put(d, " PRESENT "); d = ov_gms(d, a[OV_PH] + pf_gpp);   /* S5f: the PRESENT busy = the upscale (GPU_PHASE UPSC: the HY timestamp pair) + Present's own copy / flip (the PP pair minus the overlay: gov_busy_pp); the phases above gave up the upscale, so the line sums to GPU_BUSY */
     d = ov_glab(d, " | STARVE ", OV_W(GPU_STARVE)); d = ov_glab(d, " PACE ", OV_W(GPU_PACE)); d = ov_glab(d, " FLIP ", OV_W(GPU_FLIP));
     *d++ = 0;
     return d;

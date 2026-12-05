@@ -138,7 +138,7 @@ u32 pf_ps[PQ_LIVE], pf_pn[PQ_LIVE];
 #define PF_GPH_CULL 27u
 u32 pf_gph_us[PF_GPH_N], pf_gph_cpu[PF_GPH_N];       /* GPU_PHASE: the period sums (us) of the GPU time / the CPU time of each phase (49_gpu_markers.asm gpu_frame) */
 /* the window means of the SAMPLE rows (S5c, #351; D-arch-110): per read-back sample over the last closed governor window = the delta of the sums above since the previous window / the delta of
- * the sample counts (pf_pn). Nobody clears the sums for it (the old page's formatter does, and then resets pf_gsnap: pf_gsnap_reset in src/pf_ov.c). pf_gnw = samples of the window (0: '-'). */
+ * the sample counts (pf_pn). Nobody clears the sums for it (the old page's formatter did, and then reset pf_gsnap; the old page is gone, #367). pf_gnw = samples of the window (0: '-'). */
 #define PF_WROWS PQ_GPU_BUSY                         /* the per-frame window loops (pf_frame, pf_window, pf_clear) run over the rows BELOW the sample rows: ids 1 .. PF_WROWS - 1 */
 u32 pf_wph_us[PF_GPH_N], pf_wph_cpu[PF_GPH_N], pf_gnw;
 struct pf_gsn { u32 us[PF_GPH_N], cpu[PF_GPH_N], span, per, ovlg, nb, np, no; } pf_gsnap;   /* the sums and counts at the previous window close */
@@ -149,7 +149,8 @@ struct pf_gsn { u32 us[PF_GPH_N], cpu[PF_GPH_N], span, per, ovlg, nb, np, no; } 
 _Static_assert(PQ_GPU_PACE == PQ_GPU_STARVE + 1 && PQ_GPU_FLIP == PQ_GPU_STARVE + 2, "pf.c: the GPU idle rows are contiguous in pf_q.h");
 static u32 pf_gseq, pf_gs[3], pf_gm[3], pf_gn, pf_gwk, pf_gwg;
 u32 pf_gi_n, pf_gi_wk;                               /* the idle split's window: sample frames; the worst starve marker (GM_*, 255 = the lm stamp); the means / maxima are pf_mean / pf_max of the rows */
-static u32 pf_gb;
+static u32 pf_gb, pf_gp;                             /* the busy sum and the Present-side busy sum (gov_busy_pp: the PP timestamp pair, minus the overlay) of the window's sample frames */
+u32 pf_gpp;                                          /* the window mean of the Present-side busy us per sample frame (the PRESENT column of the GPU line = pf_wph_us[UPSC] + this; 0 = no sample) */
 
 /* the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count */
 static u32 pf_scale(u32 c, u32 n, u32 s)              /* c cycles of s timed calls, n calls in all: c x n / s (s <= n <= 8 s: the 64-bit product / s fits u32) */
@@ -280,7 +281,7 @@ PF_CO static void pf_clear(void)
     for (i = 0; i < PF_WROWS; i++) pf_ws[i] = pf_wm[i] = 0;   /* (the sample rows have no per-frame sum, S5c) */
     pf_wn = 0;
     for (i = 0; i < 3u; i++) pf_gs[i] = pf_gm[i] = 0;
-    pf_gn = pf_gwg = pf_gb = 0; pf_gwk = 0xFFu;
+    pf_gn = pf_gwg = pf_gb = pf_gp = 0; pf_gwk = 0xFFu;
 }
 #ifdef TELEM
 /* dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not meter) */
@@ -363,7 +364,7 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
         if (active && frame_us <= 250000u && gov_gpu_busy_last > 1u) {
             for (i = 0; i < 3u; i++) { pf_gs[i] += v[i]; if (v[i] > pf_gm[i]) pf_gm[i] = v[i]; }
             if (gov_gi_wg > pf_gwg) { pf_gwg = gov_gi_wg; pf_gwk = gov_gi_wk; }
-            pf_gb += gov_gpu_busy_last; pf_gn++;
+            pf_gb += gov_gpu_busy_last; pf_gp += gov_busy_pp; pf_gn++;
         }
     }
     if (!active || frame_us > 250000u || !cpu_us) { pf_clear(); return; }
@@ -404,7 +405,7 @@ PF_CO static void pf_window(void)
     pf_n = n;
     pf_gi_n = pf_gn;                                   /* the idle split and the busy estimate are per SAMPLE frame (the read-back), not per frame: their rows get the sample means */
     for (i = 0; i < 3u; i++) { pf_mean[PQ_GPU_STARVE + i] = pf_gn ? pf_gs[i] / pf_gn : 0u; pf_max[PQ_GPU_STARVE + i] = pf_gm[i]; }
-    pf_gi_wk = pf_gwk; pf_mean[PQ_GPU_BUSY] = pf_gn ? pf_gb / pf_gn : 0u;
+    pf_gi_wk = pf_gwk; pf_mean[PQ_GPU_BUSY] = pf_gn ? pf_gb / pf_gn : 0u; pf_gpp = pf_gn ? pf_gp / pf_gn : 0u;
     pf_wsamples();                                    /* S5c: the other sample rows and the phase columns, the delta of their sums over this window */
     pf_win++;
     pf_clear();

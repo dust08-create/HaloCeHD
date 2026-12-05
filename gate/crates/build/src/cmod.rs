@@ -538,13 +538,13 @@ mod tests {
         Toolchain { cc: "gcc".into(), copt: copt.into(), cextra: argv(cextra), ldextra: vec![] }
     }
 
-    /// `tests/test_build.py` `test_default_compiler_flags_unchanged` (the flags half).
+    /// The default flags are the CFLAGS table at the given -O level.
     #[test]
     fn default_compiler_flags_unchanged() {
         assert_eq!(tc("-O2", &[]).cflags(None), argv(&CFLAGS));
     }
 
-    /// `tests/test_build.py` `test_explicit_level_wins_and_keeps_p3_flags` (the flags half).
+    /// An explicit level wins over the -O in copt and the Pentium III flags stay.
     #[test]
     fn explicit_level_wins_and_keeps_p3_flags() {
         let t = tc("-Os", &["-O1", "-g"]);
