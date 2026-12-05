@@ -27,7 +27,7 @@
   "model_gain_error_us":       {"max": 1000, "severity": "warn", "phases": "a,a_slow", "_doc": "|model gain_us at the end of the auto phase - the measured frame-time gain of the OTHER path than the one the phase ended on| (task 121: was compared with the S-HYB-vs-S-CPU gain whatever the path, so a phase that ended on S-HYB with a correct 'stay' read as a wrong sign)"}
  },
  "emu_stress": {
-  "_doc": "tests/emu_geaa_stress.py (the gate's emulator stand-in for this class: run_all suite geaa_stress). Per-frame bounds over the fixture's phases on the virtual clock",
+  "_doc": "the emulator stand-in tests/emu_geaa_stress.py (deleted, D-proc-116). Per-frame bounds over the fixture's phases on the virtual clock",
   "cold_records": 400,
   "cpu_set_pct_of_cap": 85,
   "stream_latency_frames": 6,
