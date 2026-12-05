@@ -123,7 +123,7 @@ static u32 cv_us16(u32 cyc, u32 k) { return cyc > 0x0FFFFFFFu ? 0xFFFFFFFFu / k 
 static void cv_hist(u32 *h, u32 v, u32 bin, u32 n) { u32 b = v / bin; h[b >= n ? n - 1u : b]++; }
 static void cv_split_frame(u32 k)
 {
-    u32 i, tot = 0, ras, *s = cv0_st, r = pf_cyc[PQ_CULL_RAS];   /* (this frame's raster cycles: cleared by the frame close) */
+    u32 i, tot = 0, ras, *s = cv0_st, r = pf_ras_last;   /* (the frame's raster cycles, latched by pf_frame: gov_tick closes the frame before occ_publish runs this) */
     if (!occ_st.windows) { for (i = 0; i < CV_K; i++) cv0_cyc[i] = 0; return; }
     s[V_FRAMES]++;
     for (i = 1; i < CV_K; i++) { s[V_CAT + i] += cv_us16(cv0_cyc[i], k); tot += cv0_cyc[i]; }
@@ -131,7 +131,7 @@ static void cv_split_frame(u32 k)
     s[V_RAST] += cv_us16(r, k);
     s[V_CBSP] += cv_us16(occ_st.c_bsp, k); s[V_CSCN] += cv_us16(occ_st.c_scn, k);
     s[V_CHIZ] += cv_us16(occ_st.c_hiz, k); s[V_CENV] += cv_us16(occ_st.c_env, k);
-    s[V_MTR] += cv_us16(pf_cull_cyc(), k);
+    s[V_MTR] += cv_us16(pf_cull_last_cyc, k);
     s[V_WIN] += occ_st.windows; s[V_RTRIS] += occ_st.rtris; s[V_PTRIS] += occ_st.ptris;
     cv_hist(s + V_TOT_HIST, tot / k, 250u, 40u);
     if (tot / k > s[V_TOT_MAX]) s[V_TOT_MAX] = tot / k;

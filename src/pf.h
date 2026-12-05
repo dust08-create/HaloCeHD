@@ -41,7 +41,7 @@ static inline u32 pf_now(void)
  * Release: pf_now. The span macros PF_R0 / PF_R1 / PF_CLOSE read it; PF_T0 / PF_T1 / PF_SPAN / PF_LEAF / PF_REGION stay on the raw pf_now (hot leaves are not perturbed). */
 #ifdef TELEM
 extern void *slw_fn;
-extern u32 pf_stamps, pf_stamps_rect;       /* dev (pf_stamps_rect: the stamps of the sampled leaf, set by the frame close): the stamps (rdtsc) the meters took this frame: pf_clk here, 2 per thunk call in pf.c (Q_PFOVH = stamps x the cost of one) */
+extern u32 pf_stamps;       /* dev (pf_stamps_rect: the stamps of the sampled leaf, set by the frame close): the stamps (rdtsc) the meters took this frame: pf_clk here, 2 per thunk call in pf.c (Q_PFOVH = stamps x the cost of one) */
 static inline __attribute__((always_inline)) u32 pf_clk(void)
 {
     __asm__ volatile("call *%0" :: "m"(slw_fn) : "memory");
@@ -65,10 +65,11 @@ static inline u32 pf_to_us(u32 cyc) { return pf_tsc_us ? cyc / pf_tsc_us : 0u; }
 static inline u32 pf_k(void) { return pf_tsc_us ? pf_tsc_us : 1u; }
 
 /* A sampled LEAF counts every call (pf_cnt[q]) and times call 0, 8, 16 ... : the timed calls are (pf_cnt + 7) / 8, so no second store is needed. The reader scales: the cycles of the
- * timed calls scaled to all the calls (pf_cyc * pf_cnt / timed, in two steps so it cannot overflow u32; pf.c). pf_cull_cyc() = the culler's CPU of this frame so far, in cycles = the one
+ * timed calls scaled to all the calls (pf_cyc * pf_cnt / timed: one 64-bit mull / divl, the quotient fits u32; pf.c). pf_cull_cyc() = the culler's CPU of this frame so far, in cycles = the one
  * value behind pf_us[PQ_CULL] (the spans + the scaled obj_rect0 leaf); every reader of the culler's cost reads it (both defined in pf.c: out of line, once per reader). */
 #ifdef TELEM
 u32 pf_cull_cyc(void);
+extern u32 pf_cull_last_cyc, pf_ras_last;
 #endif
 
 #define PF_ON(q)   ((int)PQT_##q <= PF_LEVEL)

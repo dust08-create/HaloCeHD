@@ -114,7 +114,8 @@ extern u32 gov_tsc_us __attribute__((alias("pf_tsc_us")));   /* (the asm patch t
 u32 pf_cyc[PQ_LIVE];                                   /* this frame, cycles: the thunks (net of waits) and the sites add, the frame close reads and clears */
 u32 pf_cnt[PQ_LIVE];                                   /* events this frame: calls of each thunk site (dev), the exact calls of a sampled LEAF (release: CULL_RECT) */
 #ifdef TELEM
-u32 pf_stamps, pf_stamps_rect, pf_stamps_last, pf_stamps_rect_last, pf_stamp_cy;   /* dev: stamps taken by the meters this frame (rt_tsc + 2 per thunk call; _rect: obj_rect0's, inside), the last frame's, the measured cost of one (cycles) */
+u32 pf_cull_last_cyc, pf_ras_last;                 /* dev: the culler's cycles (spans + the scaled leaf) and the raster's of the frame the last close finished: cv0 and t0d read them at occ_publish */
+u32 pf_stamps, pf_stamps_last, pf_stamps_rect_last, pf_stamp_cy;   /* dev: stamps taken by the meters this frame (rt_tsc + 2 per thunk call; _rect: obj_rect0's, inside), the last frame's, the measured cost of one (cycles) */
 #endif
 u32 pf_t0[PF_NS], pf_w0[PF_NS], pf_ret[PF_NS], pf_tmp[3];
 static u32 pf_zero;
@@ -275,8 +276,8 @@ PF_CO static void pf_overhead(u32 k)
     u32 i, n = pf_stamps;
     if (!pf_stamp_cy) { u32 t = pf_now(); for (i = 0; i < 64u; i++) (void)pf_now(); pf_stamp_cy = (pf_now() - t) / 64u + 1u; }
     for (i = PQ_TICK; i <= PF_SITE_LAST; i++) { n += 2u * pf_cnt[i]; pf_cnt[i] = 0; }
-    n += pf_stamps_rect;                              /* (the sampled obj_rect0 leaf: one pair per timed call, set by the frame close; its stamps are raw, not counted by pf_clk) */
-    pf_stamps_last = n; pf_stamps_rect_last = pf_stamps_rect; pf_stamps = pf_stamps_rect = 0;
+    n += pf_stamps_rect_last;                              /* (the sampled obj_rect0 leaf: one pair per timed call, set by the frame close; its stamps are raw, not counted by pf_clk) */
+    pf_stamps_last = n; pf_stamps = 0;
     pf_us[PQ_PFOVH] = n * pf_stamp_cy / k;
 }
 #endif
@@ -288,10 +289,14 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
     pf_us[PQ_FRAME_CPU] = cpu_us; pf_us[PQ_FRAME_WALL] = frame_us; pf_us[PQ_GPU_WAITED] = gw_us;
     {   /* the culler (#339 S2): its spans + the sampled obj_rect0 leaf scaled by its exact count; the children are inside it */
 #ifdef TELEM
-        pf_stamps_rect = 2u * ((pf_cnt[PQ_CULL_RECT] + 7u) >> 3);
+        pf_stamps_rect_last = 2u * ((pf_cnt[PQ_CULL_RECT] + 7u) >> 3);
 #endif
         pf_cyc[PQ_CULL_RECT] = pf_rect_cyc();             /* (the leaf scaled in place) */
-        pf_us[PQ_CULL] = (pf_cyc[PQ_CULL] + pf_cyc[PQ_CULL_RECT]) / k; pf_cyc[PQ_CULL] = 0;
+        pf_cyc[PQ_CULL] += pf_cyc[PQ_CULL_RECT];          /* (spans + the scaled leaf) */
+#ifdef TELEM
+        pf_cull_last_cyc = pf_cyc[PQ_CULL]; pf_ras_last = pf_cyc[PQ_CULL_RAS];   /* latched for the dev readers that run after this close (dbg_present_tick: gov_tick before occ_publish) */
+#endif
+        pf_us[PQ_CULL] = pf_cyc[PQ_CULL] / k; pf_cyc[PQ_CULL] = 0;
         pf_cnt[PQ_CULL_RECT] = 0;
         for (i = PQ_CULL_RECT; i <= PQ_CULL_LAST; i++) { pf_us[i] = pf_cyc[i] / k; pf_cyc[i] = 0; }   /* (the culler's parts, contiguous in pf_q.h: RECT, in dev TRI RAS HYB) */
     }

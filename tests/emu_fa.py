@@ -334,8 +334,8 @@ for a, c in TC.items(): E.stubs[a] = ('t%x' % a, 1 if a == 0x1138B0 else 0, cost
 E.stubs[0x108FD0] = ('fxf', 0, coststub(FXC)); E.stubs[S['OCC_seam_post']] = ('seam_post', 0, coststub(SEC))
 check('the registry order the asm and hw.py rely on: CULL follows the thunk sites, CULL_RECT is a row after it', qc == PQ_TICK + NS and qr > qc, (qc, qr))
 def pfa(sym, q): return S['OCC_' + sym] + 4 * q
-CC, RC, NC = 3000000, 240000, 20                    # span cycles, the timed leaf's cycles, the leaf's exact call count (calls 0, 8, 16 were timed: 3)
-rect = (RC // 3) * NC + ((RC % 3) * NC) // 3         # the leaf scaled to all its calls (the reader's formula, two steps)
+CC, RC, NC = 3000000, 240001, 20                    # span cycles, the timed leaf's cycles, the leaf's exact call count (calls 0, 8, 16 were timed: 3; 240001 * 20 does not divide by 3)
+rect = RC * NC // 3                                  # the leaf scaled to all its calls (the 64-bit product / timed calls, floored)
 E.w32(pfa('pf_cyc', qc), CC); E.w32(pfa('pf_cyc', qr), RC); E.w32(pfa('pf_cnt', qr), NC)
 E.w32(S['OCC_gov_meter'], 0)
 frame()

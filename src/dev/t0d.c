@@ -603,7 +603,7 @@ void t0d_msp_end(u32 which)
 }
 static void t0d_mframe(u32 k)
 {
-    u32 *m = t0d_st + T_M, mt = t0d_us(pf_cull_cyc(), k), i;
+    u32 *m = t0d_st + T_M, mt = t0d_us(pf_cull_last_cyc, k), i;   /* (latched by pf_frame: it ran before occ_publish) */
     m[M_FRAMES]++;
     if (occ_st.windows) m[M_RUN]++;
     m[M_MTR] += mt; m[M_GOV] += pf_us[PQ_CULL];

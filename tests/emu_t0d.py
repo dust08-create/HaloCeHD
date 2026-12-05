@@ -721,6 +721,7 @@ print('== task 021 (gov12 M0): culler meter vs spans (t0d_on bit 64, T_M block)'
 OSTF = lambda n: S['OCC_occ_st'] + S['OCC_ovf_' + n] - S['OCC_occ_last']   # occ_st.<field>
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pf_ids import qid
+PFL = S['OCC_pf_cull_last_cyc']; PFR = S['OCC_pf_cyc'] + 4 * qid(S, 'CULL_RAS')   # the latches pf_frame sets (cv0 / t0d read them at occ_publish, after the frame close)
 PFC = S['OCC_pf_cyc'] + 4 * qid(S, 'CULL'); PFU = S['OCC_pf_us'] + 4 * qid(S, 'CULL')   # #339 S2: the culler meter is pf_cyc[CULL] (cycles of the frame), pf_us[CULL] (the last frame's us)
 w(S['OCC_tl_src'] + 12, S['g_occ_on'])                # tl_src.occ_on (telem_boot sets it on HW)
 STEP[0] = 0; ON_RD[0] = None
@@ -732,15 +733,15 @@ w(PFC, 1650 * K)                                                  # the culler's
 E.call(S['OCC_t0d_msp_end'], args=(0,))
 E.call(S['OCC_t0d_msp_begin']); CLK[0] += 400 * K; w(PFC, 2050 * K); E.call(S['OCC_t0d_msp_end'], args=(1,))   # occ_cull: 0.4 ms, meter +0.4
 E.call(S['OCC_t0d_msp_begin']); CLK[0] += 150 * K; E.call(S['OCC_t0d_msp_end'], args=(2,))                              # occ_pub's restore
-w(PFC, 2250 * K)                                                   # + 0.2 ms of tests in other hooks
+w(PFC, 2250 * K); w(PFL, 2250 * K)                                  # + 0.2 ms of tests in other hooks (the frame's latched total, as pf_frame leaves it)
 publish()
 m = st()[T_M:T_M + M_SZ]
 print('  M block:', list(m))
 check('one frame: meter 2250 us (pf_cull_cyc()), pf_us[CULL] 1234 as read, spans fh 2000 (3000 - 1000 collection) / cull 400 / pub 150, inside 1900, collection 1000',
       (m[M_FRAMES], m[M_MTR], m[M_GOV], m[M_FH], m[M_CL], m[M_PUB], m[M_IN], m[M_MAX], m[M_COL]) == (1, 2250, 1234, 2000, 400, 150, 1900, 2250, 1000), list(m))
 check('SPAN = fh + cull + pub + (meter - inside) = 2900 us (the 0.2 ms tests outside count once)', m[M_FH] + m[M_CL] + m[M_PUB] + m[M_MTR] - m[M_IN] == 2900)
-mu.mem_write(S['g_occ_on'], b'\0'); w(PFC, 0); w(PFU, 0); publish()
-mu.mem_write(S['g_occ_on'], b'\0'); w(PFC, 0); w(PFU, 7); publish()
+mu.mem_write(S['g_occ_on'], b'\0'); w(PFC, 0); w(PFL, 0); w(PFU, 0); publish()
+mu.mem_write(S['g_occ_on'], b'\0'); w(PFC, 0); w(PFL, 0); w(PFU, 7); publish()
 m = st()[T_M:T_M + M_SZ]
 check('culler OFF: frames with a non-zero meter counted in M_OFF (1 of 2), the OFF frame without one not', (m[M_FRAMES], m[M_OFF]) == (3, 1), list(m))
 mu.mem_write(S['g_occ_on'], b'\2'); w(PFU, 0); w(PFC, 0)
@@ -800,8 +801,9 @@ def scope(cat, cyc, inner=None):
 scope(CAT['frame'], 100 * K)
 scope(CAT['walk'], 300 * K, lambda: scope(CAT['bsp'], 1000 * K, lambda: scope(CAT['hiz'], 40 * K)))
 scope(CAT['scn'], 500 * K); scope(CAT['early'], 800 * K); scope(CAT['obj'], 200 * K); scope(CAT['part'], 160 * K)
-w(OSTW, 1); w(OSTF('c_bsp'), 990 * K); w(PFC, 2400 * K)
-r0 = r(S['OCC_occ_rast_cyc']); w(S['OCC_occ_rast_cyc'], r0 + 600 * K)
+w(OSTW, 1); w(OSTF('c_bsp'), 990 * K); w(PFC, 2400 * K); w(PFR, 600 * K)                                  # the culler's cycles of the frame, 600 us of them raster
+E.call(S['gov_step'], eax=20000 * K)                            # the REAL order of dbg_present_tick: the frame close (pf_frame, clears pf_cyc, latches) BEFORE occ_publish
+check('#339: pf_frame cleared the live cycles and latched them (culler 2400 us, raster 600 us)', r(PFC) == 0 and r(PFR) == 0 and r(PFL) == 2400 * K and r(S['OCC_pf_ras_last']) == 600 * K, (r(PFC), r(PFL), r(S['OCC_pf_ras_last'])))
 publish()
 v = cst()
 us = lambda n: v[1 + CAT[n]] / 16.0
