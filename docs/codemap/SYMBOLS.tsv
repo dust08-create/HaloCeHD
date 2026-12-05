@@ -2486,9 +2486,9 @@ changed_files	py	tests/run_all.py	288	-
 log_jobs	py	tests/run_all.py	294	-
 main	py	tests/run_all.py	316	-
 loop	py	tests/run_all.py	451	-
-report	py	tests/run_all.py	497	-
-load_known	py	tests/run_all.py	549	-
-write_known	py	tests/run_all.py	564	-
+report	py	tests/run_all.py	499	-
+load_known	py	tests/run_all.py	551	-
+write_known	py	tests/run_all.py	566	-
 vertex	py	tests/seam_coverage.py	13	-
 run159	py	tests/seam_coverage.py	51	-
 _compile	py	tests/seam_pgrp.py	22	-
