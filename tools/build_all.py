@@ -28,12 +28,14 @@ builds/.main_<sha12>/ (a temporary detached worktree, its own build.py defaults)
 a base flavour that does not build with its own default cave is retried with this tree's default (noted in the table).
 Prints flavour, tag, cave used/size, asm part used/free (below OCC_OFF), C module used/free (to the cave end) and the
 delta in used bytes vs base; writes the same table to builds/<TAG>.build_all.txt. Exit 1 if any flavour fails."""
-import argparse, fcntl, json, os, re, shutil, subprocess, sys, tempfile, threading
+import argparse, json, os, re, shutil, subprocess, sys, tempfile, threading
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import build                                                   # build.info(): the Rust build's tables
+import deploy_safety as DS
+import sysutil                                                 # #393: flock / process helpers that work on Windows too
 import cpu_slots                                               # D-proc-113: the box-wide 6-slot CPU pool
 
 FLAVOURS = [  # key, name, build.py flags, tag suffix
@@ -45,7 +47,7 @@ PART_RE = re.compile(r'^asm part 0x([0-9a-f]+) of OCC_OFF 0x([0-9a-f]+) \((-?0x-
 
 
 def git(*args, cwd=ROOT):
-    r = subprocess.run(['git', '-C', cwd] + list(args), capture_output=True, text=True)
+    r = subprocess.run(['git', '-C', cwd] + list(args), capture_output=True, text=True, creationflags=DS.win_flags())
     return r.stdout.strip() if r.returncode == 0 else None
 
 
@@ -78,7 +80,7 @@ def run_build(root, tag, flags, out=None, force=False, extra=(), is_base=False):
         SLOT_WAITS.append(sl.waited)
         env = dict(os.environ)                                   # after the slot: it carries CPU_SLOTS_HELD, so build.py takes no second slot (#362)
         if is_base: env.pop('H720_COPT', None)                   # base uses its own default, never the experiment's level
-        r = subprocess.run(cmd, capture_output=True, text=True, cwd=root, env=env)
+        r = subprocess.run(cmd, capture_output=True, text=True, cwd=root, env=env, creationflags=DS.win_flags())
     out_txt = r.stdout + r.stderr
     return (parse(out_txt) if r.returncode == 0 else None), out_txt
 
@@ -93,9 +95,12 @@ def seed_target(snap):
 
 
 def tree_bytes(path):
-    r = subprocess.run(['du', '-sb', path], capture_output=True, text=True)
-    try: return int(r.stdout.split()[0])
-    except (IndexError, ValueError): return 0
+    n = 0                                                      # (no `du`: it is not on a plain Windows PATH)
+    for d, _, files in os.walk(path):
+        for f in files:
+            try: n += os.lstat(os.path.join(d, f)).st_size
+            except OSError: pass
+    return n
 
 
 def clean_snapshot(root=None):
@@ -104,7 +109,7 @@ def clean_snapshot(root=None):
     root = root or ROOT; snap = os.path.join(root, 'builds', '.snap'); n = tree_bytes(snap) if os.path.isdir(snap) else 0
     os.makedirs(os.path.join(root, 'builds'), exist_ok=True)
     lk = open(os.path.join(root, 'builds', '.snap.lock'), 'a')       # the lock a running build_all holds: never delete a snapshot in use
-    try: fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try: sysutil.lock_nb(lk.fileno())
     except OSError: sys.exit('build_all: builds/.snap is in use (another build_all holds builds/.snap.lock); not removed, try again when it ends')
     git('worktree', 'remove', '--force', snap, cwd=root)           # None when it is not (or no longer) a worktree: the rmtree below covers that
     shutil.rmtree(snap, ignore_errors=True); git('worktree', 'prune', cwd=root)
@@ -122,9 +127,9 @@ def snapshot(head):
     global SNAP
     snap = os.path.join(ROOT, 'builds', '.snap'); os.makedirs(os.path.join(ROOT, 'builds'), exist_ok=True)
     lk = open(os.path.join(ROOT, 'builds', '.snap.lock'), 'a')       # kept open (and so locked) until this process ends
-    try: fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try: sysutil.lock_nb(lk.fileno())
     except OSError:
-        print('build_all: waiting for another build_all of this checkout (builds/.snap.lock)', file=sys.stderr, flush=True); fcntl.flock(lk, fcntl.LOCK_EX)
+        print('build_all: waiting for another build_all of this checkout (builds/.snap.lock)', file=sys.stderr, flush=True); sysutil.lock_wait(lk.fileno())
     if os.path.exists(os.path.join(snap, '.git')):
         if git('checkout', '-q', '-f', '--detach', head, cwd=snap) is None: sys.exit('build_all: cannot update the snapshot %s' % snap)
         git('clean', '-fdq', cwd=snap)
@@ -140,7 +145,10 @@ def snapshot(head):
     os.makedirs(os.path.join(snap, 'base'), exist_ok=True)
     link = os.path.join(snap, 'base', 'defaultHaloCE.xbe')
     if os.path.lexists(link): os.remove(link)
-    os.symlink(os.path.join(ROOT, 'base', 'defaultHaloCE.xbe'), link)
+    try: os.symlink(os.path.join(ROOT, 'base', 'defaultHaloCE.xbe'), link)
+    except OSError:                                                 # Windows without symlink rights: a hard link, else a copy (the stock xbe is read-only input)
+        try: os.link(os.path.join(ROOT, 'base', 'defaultHaloCE.xbe'), link)
+        except OSError: shutil.copyfile(os.path.join(ROOT, 'base', 'defaultHaloCE.xbe'), link)
     SNAP = snap
     build.ROOT = snap                                               # build.info() / isa_flags() read the snapshot's tables, not the edited tree's
     build.CLI = build.CLI[:build.CLI.index('--manifest-path') + 1] + [os.path.join(snap, 'gate', 'Cargo.toml')] + build.CLI[build.CLI.index('--manifest-path') + 2:-1] + [snap]

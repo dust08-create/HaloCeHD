@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Minimal read-only XBE parser (task 162). Never executes anything: parses headers, maps VA<->file offset.
-Usage: python3 -I xbe.py [path]   (default /home/claude/re_doom3/doom3.xbe)"""
-import struct, sys
+Usage: python3 -I xbe.py [path]   (default $H720_DOOM3_XBE, else ~/re_doom3/doom3.xbe)"""
+import os, struct, sys
 
-DEFAULT = "/home/claude/re_doom3/doom3.xbe"
+DEFAULT = os.environ.get("H720_DOOM3_XBE") or os.path.join(os.path.expanduser("~"), "re_doom3", "doom3.xbe")
 XOR_ENTRY_RETAIL, XOR_ENTRY_DEBUG = 0xA8FC57AB, 0x94859D4B
 XOR_THUNK_RETAIL, XOR_THUNK_DEBUG = 0x5B6D40B6, 0xEFB1F152
 

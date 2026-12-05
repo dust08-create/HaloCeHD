@@ -22,6 +22,7 @@ mod git;
 mod lock;
 mod pool;
 mod runner;
+mod sys;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -469,7 +470,8 @@ fn host_jobs(tree: &Path, exe: &str, changed: &[String], rows: &mut Vec<Row>) ->
             rows.push(Row::new(format!("host {stem}"), Verdict::Skip, "no change to its tool files or the test (#374 S3)"));
             continue;
         }
-        let argv = ["python3", "-m", "unittest", "discover", "-s", "tests/host", "-p", n];
+        let py = sys::python();
+        let argv = [py.as_str(), "-m", "unittest", "discover", "-s", "tests/host", "-p", n];
         jobs.push(Job::new(format!("host {stem}"), &argv, tree, HOST_EST).env("H720_GATE", exe));
     }
     jobs
@@ -492,7 +494,7 @@ fn uncommitted_src(root: &Path) -> Result<(), String> {
 
 /// What a missing `base/` needs (the stock xbe the builds and host tests read). A new worktree is best made with
 /// `tools/wt_setup.sh BRANCH DIR`, which creates it and copies base/ and re/maps/.
-const BASE_FIX: &str = "cp -a /home/claude/ref/base base   (or make worktrees with tools/wt_setup.sh BRANCH DIR)";
+const BASE_FIX: &str = "cp -a <the PM checkout>/base base   (or make worktrees with tools/wt_setup.sh BRANCH DIR)";
 
 /// Fails fast, before the lock and any job: a checkout without `base/defaultHaloCE.xbe` fails its builds and host tests
 /// minutes into the run.
@@ -518,8 +520,7 @@ fn cache_dir() -> PathBuf {
     if let Some(c) = std::env::var_os("GATE_CACHE") {
         return PathBuf::from(c);
     }
-    let home = std::env::var_os("HOME").map_or_else(std::env::temp_dir, PathBuf::from);
-    home.join(".cache/halo720-gate")
+    sys::home().join(".cache/halo720-gate")
 }
 
 fn short(sha: &str) -> &str {
@@ -629,7 +630,8 @@ fn isa_jobs(tree: &Path) -> Vec<Job> {
     builds::FLAVOURS
         .iter()
         .map(|(f, _, flags)| {
-            let mut argv = vec!["python3", "tools/check_isa.py"];
+            let py = sys::python();
+            let mut argv = vec![py.as_str(), "tools/check_isa.py"];
             argv.extend(flags.iter());
             Job::new(format!("isa {f}"), &argv, tree, 30)
         })
@@ -824,9 +826,12 @@ fn report(rows: &mut [Row], o: &Opts, t0: Instant, waited: Duration, logdir: &Pa
 }
 
 /// The central TSV of gate runs (#374 S3), outside every worktree so all runs share it: `GATE_RUNS_TSV`, else
-/// `/home/claude/gate_runs.tsv`.
+/// `/home/claude/gate_runs.tsv` on the Linux box, else `gate_runs.tsv` in the gate cache directory (#393).
 fn runs_path() -> PathBuf {
-    std::env::var_os("GATE_RUNS_TSV").map_or_else(|| PathBuf::from("/home/claude/gate_runs.tsv"), PathBuf::from)
+    std::env::var_os("GATE_RUNS_TSV").map_or_else(
+        || if cfg!(unix) && Path::new("/home/claude").is_dir() { PathBuf::from("/home/claude/gate_runs.tsv") } else { cache_dir().join("gate_runs.tsv") },
+        PathBuf::from,
+    )
 }
 
 const RUNS_HEADER: &str = "date	branch	head	pass	fail	skip	wall_s	slowest_job	slowest_s";
@@ -1399,7 +1404,7 @@ mod tests {
         let jobs = isa_jobs(Path::new("."));
         let names: Vec<&str> = jobs.iter().map(|j| j.name.as_str()).collect();
         assert_eq!(names, ["isa release", "isa telem", "isa ptagent"]);
-        assert!(jobs.iter().all(|j| j.needs.is_empty() && j.est == 30 && j.argv[..2] == ["python3", "tools/check_isa.py"]));
+        assert!(jobs.iter().all(|j| j.needs.is_empty() && j.est == 30 && j.argv[..2] == [sys::python().as_str(), "tools/check_isa.py"]));
         assert_eq!(jobs[1].argv[2..], ["--telem"]);
         assert_eq!(jobs[2].argv[2..], ["--playtest", "--agent"]);
     }

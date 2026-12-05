@@ -50,7 +50,7 @@ pub const BUILD_CRATE: &str = "gate/crates/build/Cargo.toml";
 /// runs its own `python3 tools/build.py`.
 #[must_use]
 pub fn build_argv(wt: &Path, tag: &str, flags: &[&str]) -> (Vec<String>, Vec<(String, String)>) {
-    let s = |p: &Path| p.to_string_lossy().into_owned();
+    let s = |p: &Path| p.to_string_lossy().replace('\\', "/");
     let (mut argv, env) = if wt.join(BUILD_CRATE).is_file() {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
         let manifest = s(&wt.join("gate/Cargo.toml"));
@@ -61,7 +61,7 @@ pub fn build_argv(wt: &Path, tag: &str, flags: &[&str]) -> (Vec<String>, Vec<(St
             .collect();
         (argv, vec![("CARGO_TARGET_DIR".to_owned(), s(&wt.join("gate/target")))])
     } else {
-        (vec!["python3".to_owned(), "tools/build.py".to_owned()], vec![])
+        (vec![crate::sys::python(), "tools/build.py".to_owned()], vec![])
     };
     argv.push(tag.to_owned());
     argv.extend(flags.iter().map(|f| (*f).to_owned()));
@@ -78,7 +78,7 @@ pub const ANALYSIS_DIR: &str = "builds/analysis";
 pub fn analysis_argv(wt: &Path, flavour: &str, flags: &[&str]) -> (Vec<String>, Vec<(String, String)>) {
     let (mut argv, env) = build_argv(wt, "", &[]);
     argv.truncate(argv.len() - 2); // the empty tag and `--force`
-    argv.extend(["--gc-analysis".to_owned(), wt.join(ANALYSIS_DIR).join(format!("{flavour}.gc.txt")).to_string_lossy().into_owned()]);
+    argv.extend(["--gc-analysis".to_owned(), wt.join(ANALYSIS_DIR).join(format!("{flavour}.gc.txt")).to_string_lossy().replace('\\', "/")]);
     argv.extend(flags.iter().map(|f| (*f).to_owned()));
     (argv, env)
 }
@@ -383,11 +383,11 @@ mod tests {
         let _ = fs::remove_dir_all(&t);
         fs::create_dir_all(t.join("gate/crates/build")).unwrap();
         let (old, env) = build_argv(&t, "gate-rel", &["--telem"]);
-        assert_eq!(old, ["python3", "tools/build.py", "gate-rel", "--telem", "--force"]);
+        assert_eq!(old, [crate::sys::python().as_str(), "tools/build.py", "gate-rel", "--telem", "--force"]);
         assert_eq!(env.len(), 0, "{env:?}");
         fs::write(t.join(BUILD_CRATE), "").unwrap();
         let (new, env) = build_argv(&t, "gate-pta", &["--playtest", "--agent"]);
-        let ts = t.to_string_lossy();
+        let ts = t.to_string_lossy().replace('\\', "/");
         assert!(!new.iter().any(|a| a.contains("python")), "{new:?}");
         assert_eq!(
             new[1..11],
@@ -431,9 +431,9 @@ mod tests {
             ],
             "#126: the analysis links run one at a time"
         );
-        let ts = t.to_string_lossy();
+        let ts = t.to_string_lossy().replace('\\', "/");
         let pta = &jobs[2].argv;
-        assert_eq!(pta[11..], ["--root", &*ts, "--gc-analysis", &format!("{ts}/builds/analysis/ptagent.gc.txt"), "--playtest", "--agent"]);
+        assert_eq!(pta[11..], ["--root", ts.as_str(), "--gc-analysis", &format!("{ts}/builds/analysis/ptagent.gc.txt"), "--playtest", "--agent"]);
         assert!(!pta.iter().any(|a| a == "--force" || a == "gate-pta"), "{pta:?}");
         assert_eq!(jobs[2].env, [("CARGO_TARGET_DIR".to_owned(), format!("{ts}/gate/target"))]);
         let _ = fs::remove_dir_all(&t);

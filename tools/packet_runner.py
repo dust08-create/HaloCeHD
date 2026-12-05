@@ -35,6 +35,8 @@ job `packet_runner.py chunk ... --slice 0:4` is resumable and exits 0 exactly wh
 Model server: OpenAI-compatible chat completions; --url or $PACKET_LLM_URL (default http://127.0.0.1:8080/v1),
 --model or $PACKET_LLM_MODEL (default "local"). Python standard library + git only."""
 import argparse, glob, hashlib, json, os, re, shutil, signal, subprocess, sys, time, urllib.error, urllib.request
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import deploy_safety as DS, sysutil                      # #393: win_flags (no console window), process-tree kill
 
 SYSTEM = """You change source code in small, exact steps. Answer ONLY with edits, no explanation.
 For each change write the file name, then a SEARCH/REPLACE block:
@@ -52,17 +54,17 @@ as it is. To create a new file use an empty SEARCH part. Several blocks are allo
 
 def sh(cmd, cwd, timeout, env=None):
     """(exit status or None on timeout, combined output); the command's whole process group dies on timeout"""
-    p = subprocess.Popen(cmd, shell=isinstance(cmd, str), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+    p = subprocess.Popen(cmd, shell=isinstance(cmd, str), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
+                         start_new_session=(os.name != 'nt'), creationflags=DS.win_flags(0x200))      # 0x200 CREATE_NEW_PROCESS_GROUP (Windows only)
     try: out = p.communicate(timeout=timeout)[0]; rc = p.returncode
     except subprocess.TimeoutExpired:
-        try: os.killpg(p.pid, signal.SIGKILL)
-        except ProcessLookupError: pass
+        sysutil.kill_group(p)
         out = p.communicate()[0] + b'\n(timeout after %d s)' % timeout; rc = None
     return rc, out.decode(errors='replace')
 
 
 def git(repo, *a, check=True):
-    p = subprocess.run(['git', '-C', repo] + list(a), capture_output=True, text=True)
+    p = subprocess.run(['git', '-C', repo] + list(a), capture_output=True, text=True, creationflags=DS.win_flags())
     if check and p.returncode: raise RuntimeError('git %s: %s' % (' '.join(a), p.stderr.strip()[:300]))
     return p.stdout
 
@@ -99,7 +101,7 @@ def apply_reply(wt, text, files):
         open(os.path.join(wt, '.packet.diff'), 'w').write(x if x.endswith('\n') else x + '\n')
         err = ''
         for opt in ([], ['--recount', '--ignore-whitespace'], ['--recount', '-C1', '--ignore-whitespace']):
-            p = subprocess.run(['git', '-C', wt, 'apply'] + opt + ['.packet.diff'], capture_output=True, text=True)
+            p = subprocess.run(['git', '-C', wt, 'apply'] + opt + ['.packet.diff'], capture_output=True, text=True, creationflags=DS.win_flags())
             if p.returncode == 0: break
             err = err or p.stderr
         os.unlink(os.path.join(wt, '.packet.diff'))

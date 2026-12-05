@@ -8,8 +8,7 @@
 //! Jobs the gate starts carry `CPU_SLOTS_HELD=<gate pid>:<dir>`; `cpu_slots.py` takes no slot for a process with that live
 //! ancestor, so a test run inside the gate (it may start `build_all.py`) cannot wait on slots its own gate holds.
 
-use std::fs::{File, OpenOptions, TryLockError};
-use std::os::unix::fs::OpenOptionsExt as _;
+use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::thread::sleep;
@@ -32,11 +31,11 @@ pub fn dir(lock: &Path) -> PathBuf {
     if let Some(d) = std::env::var_os("CPU_SLOTS_DIR") {
         return PathBuf::from(d);
     }
-    if lock == Path::new(crate::lock::BOX_LOCK) {
+    if cfg!(unix) && lock == Path::new(crate::lock::BOX_LOCK) {
         return PathBuf::from("/home/claude/.cache/cpu-slots");
     }
     if lock.file_name().is_some_and(|n| n == "gate.lock") && lock.parent().is_some_and(|p| p.ends_with("halo720-gate")) {
-        return std::env::var_os("HOME").map_or_else(std::env::temp_dir, PathBuf::from).join(".cache/cpu-slots");
+        return std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map_or_else(std::env::temp_dir, PathBuf::from).join(".cache/cpu-slots");
     }
     let mut s = lock.as_os_str().to_owned();
     s.push(".slots");
@@ -70,19 +69,12 @@ pub fn refuse_if_holding(lock: &Path) -> Result<(), String> {
     if canon(Path::new(held_dir)) != canon(&dir(lock)) {
         return Ok(());
     }
-    let mut cur = std::process::id();
-    for _ in 0..4096 {
-        match crate::lock::parent_of(cur).filter(|p| *p > 0) {
-            None => return Ok(()),
-            Some(p) if p == pid => {
-                return Err(format!(
-                    "refusing to wait for all CPU slots: this process runs under pid {pid}, which holds a slot of the pool ({HELD_ENV}={v}); \
-                     a full gate, `gate with-lock` and `--fix-codemap` need every slot and would wait for that slot forever. \
-                     Start it outside the build_all / cpu_slots run"
-                ));
-            }
-            Some(p) => cur = p,
-        }
+    if crate::sys::ancestors(std::process::id()).contains(&pid) {
+        return Err(format!(
+            "refusing to wait for all CPU slots: this process runs under pid {pid}, which holds a slot of the pool ({HELD_ENV}={v}); \
+             a full gate, `gate with-lock` and `--fix-codemap` need every slot and would wait for that slot forever. \
+             Start it outside the build_all / cpu_slots run"
+        ));
     }
     Ok(())
 }
@@ -101,20 +93,14 @@ pub fn take_all(lock: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Vec
     let mut files = Vec::new();
     for i in 0..size() {
         let p = d.join(format!("slot{i}"));
-        let mut f = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o666)
-            .open(&p)
+        let mut f = crate::lock::open_shared(&p)
             .map_err(|e| format!("cannot open the CPU slot {}: {e}", p.display()))?;
         loop {
             match f.try_lock() {
                 Ok(()) => break,
                 Err(TryLockError::WouldBlock) => {
                     if last.is_none_or(|t| t.elapsed() >= REPORT_EVERY) {
-                        let h = std::fs::read_to_string(&p).unwrap_or_default();
+                        let h = crate::lock::read_note(&p);
                         say(&format!(
                             "waiting for CPU slot {i} of {} ({}); waited {:.0} s so far",
                             size(),
@@ -128,17 +114,14 @@ pub fn take_all(lock: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Vec
                 Err(TryLockError::Error(e)) => return Err(format!("cannot lock {}: {e}", p.display())),
             }
         }
-        note(&mut f, who);
+        note(&p, &mut f, who);
         files.push(f);
     }
     let _ = HELD.set(format!("{}:{}", std::process::id(), d.display()));
     Ok(files)
 }
 
-fn note(f: &mut File, who: &str) {
-    use std::io::{Seek as _, SeekFrom, Write as _};
+fn note(p: &Path, f: &mut File, who: &str) {
     let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    if f.set_len(0).is_ok() && f.seek(SeekFrom::Start(0)).is_ok() {
-        let _ = f.write_all(format!("{who}, pid {}, since unix {t}", std::process::id()).as_bytes());
-    }
+    crate::lock::write_note(p, f, &format!("{who}, pid {}, since unix {t}", std::process::id()));
 }

@@ -28,7 +28,9 @@ impl Fail {
     /// An OS error on `path` as Python names it (`FileNotFoundError: [Errno 2] No such file or directory: 'x'`).
     #[must_use]
     pub fn os(e: &io::Error, path: &str) -> Self {
-        let code = e.raw_os_error().unwrap_or(0);
+        // (Windows: ERROR_FILE_NOT_FOUND / ERROR_PATH_NOT_FOUND are 2 / 3 with their own text; Python's names are ENOENT's)
+        let missing = e.kind() == io::ErrorKind::NotFound;
+        let code = if missing { 2 } else { e.raw_os_error().unwrap_or(0) };
         let kind = match code {
             1 | 13 => "PermissionError",
             2 => "FileNotFoundError",
@@ -37,7 +39,7 @@ impl Fail {
             21 => "IsADirectoryError",
             _ => "OSError",
         };
-        let text = e.to_string();
+        let text = if missing { "No such file or directory".to_owned() } else { e.to_string() };
         let text = text.rsplit_once(" (os error").map_or(text.as_str(), |(t, _)| t);
         Fail::raised(kind, &format!("[Errno {code}] {text}: {}", repr(path)))
     }
@@ -97,9 +99,19 @@ fn spawn_fail(e: &io::Error, argv: &[String]) -> Fail {
     Fail::os(e, &argv[0])
 }
 
-fn status_fail(st: ExitStatus, argv: &[String]) -> Fail {
+#[cfg(unix)]
+fn exit_signal(st: ExitStatus) -> Option<i32> {
     use std::os::unix::process::ExitStatusExt as _;
-    let how = match (st.code(), st.signal()) {
+    st.signal()
+}
+
+#[cfg(not(unix))]
+fn exit_signal(_st: ExitStatus) -> Option<i32> {
+    None
+}
+
+fn status_fail(st: ExitStatus, argv: &[String]) -> Fail {
+    let how = match (st.code(), exit_signal(st)) {
         (Some(c), _) => format!("returned non-zero exit status {c}."),
         (None, Some(s)) => {
             let name = match s {
@@ -144,6 +156,54 @@ pub fn check_output(argv: &[String]) -> Res<String> {
 pub fn run_quiet(argv: &[String], cwd: Option<&Path>) -> Res<(Option<i32>, String)> {
     let o = command(argv, cwd).stdin(Stdio::null()).output().map_err(|e| spawn_fail(&e, argv))?;
     Ok((o.status.code(), String::from_utf8_lossy(&o.stdout).into_owned()))
+}
+
+/// The program for a build tool: `kind` is one of `cc`, `ld`, `objcopy`, `nm`, `nasm` (#393). Order: the env var
+/// `H720_<KIND>` (`H720_CC`, `H720_LD`, `H720_OBJCOPY`, `H720_NM`, `H720_NASM`); on Windows the cross toolchain in
+/// `H720_TOOLCHAIN` (default `C:\h720\toolchain\bin`) as `<prefix>-<tool>.exe` for the prefixes `i686-elf-` and
+/// `i386-elf-` (nasm: the NASM install under `%LOCALAPPDATA%\bin\NASM` or Program Files when it is not on PATH);
+/// else the bare name (`gcc`, `ld`, `objcopy`, `nm`, `nasm`), the Linux default.
+#[must_use]
+pub fn tool(kind: &str) -> String {
+    let env = format!("H720_{}", kind.to_ascii_uppercase());
+    if let Ok(v) = std::env::var(&env) {
+        if !v.trim().is_empty() {
+            return v;
+        }
+    }
+    let bare = if kind == "cc" { "gcc" } else { kind };
+    if cfg!(windows) {
+        if kind == "nasm" {
+            if on_path("nasm") {
+                return "nasm".to_owned();
+            }
+            let local = std::env::var("LOCALAPPDATA").map(|l| format!("{l}\\bin\\NASM\\nasm.exe")).unwrap_or_default();
+            let found = [local.as_str(), "C:\\Program Files\\NASM\\nasm.exe"].into_iter().find(|p| !p.is_empty() && Path::new(p).is_file());
+            return found.unwrap_or("nasm").to_owned();
+        }
+        let dir = std::env::var("H720_TOOLCHAIN").unwrap_or_else(|_| "C:\\h720\\toolchain\\bin".to_owned());
+        for prefix in ["i686-elf-", "i386-elf-"] {
+            let f = Path::new(&dir).join(format!("{prefix}{bare}.exe"));
+            if f.is_file() {
+                return f.to_string_lossy().into_owned();
+            }
+        }
+    }
+    bare.to_owned()
+}
+
+/// Whether `name` (with an executable extension on Windows) is a file in a directory of PATH.
+fn on_path(name: &str) -> bool {
+    let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat"] } else { &[""] };
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| exts.iter().any(|e| d.join(format!("{name}{e}")).is_file())))
+}
+
+/// `[tool(kind), args...]` as an owned argv.
+#[must_use]
+pub fn with_tool(kind: &str, args: &[&str]) -> Vec<String> {
+    let mut v = vec![tool(kind)];
+    v.extend(args.iter().map(|s| (*s).to_owned()));
+    v
 }
 
 /// Owned argv from string slices.
