@@ -410,7 +410,7 @@ PF_CO static void pf_window(void)
     pf_clear();
 }
 
-/* wide text helpers of the stats text (the ATTR line below, and src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer */
+/* wide text helpers of the stats text (src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer */
 static u16 *pf_put(u16 *d, const char *s) { while (*s) *d++ = (u16)(u8)*s++; return d; }
 static u16 *pf_ms(u16 *d, u32 us)
 {
@@ -421,23 +421,3 @@ static u16 *pf_ms(u16 *d, u32 us)
     *d++ = '.'; *d++ = (u16)('0' + t % 10u);
     return d;
 }
-#if (defined(TELEM) || defined(PLAYTEST)) && !defined(PTAGENT)   /* (only the OLD page shows it; the ptagent image has no old page, S5c #351) */
-/* dev flavours: the FULL stats ATTR line (src/pf_ov.c ov_gpu_lines, after the LIT / BSPN / FX detail lines): window means in ms, 0.1 ms; EDI-style wide text.
- * Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight). */
-__attribute__((used)) u16 *pf_stats_line(u16 *d)
-{
-    static const char *const nm[] = { "TICK ", " AI ", " OBJ ", " FX ", " GEAA " };
-    u32 i;
-    d = pf_put(d, "ATTR ");
-    for (i = 0; i < 5u; i++) { d = pf_put(d, nm[i]); d = pf_ms(d, pf_mean[PQ_TICK + i]); }
-    d = pf_put(d, " CULL "); d = pf_ms(d, pf_mean[PQ_CULL]);
-    d = pf_put(d, " INTERP "); d = pf_ms(d, pf_mean[PQ_IP]);
-    d = pf_put(d, " GOV "); d = pf_ms(d, pf_mean[PQ_GOV]);
-    d = pf_put(d, " REST "); d = pf_ms(d, pf_mean[PQ_REST]);
-    d = pf_put(d, " OF "); d = pf_ms(d, pf_mean[PQ_FRAME_CPU]);
-    d = pf_put(d, "  GPU IDLE STARVE "); d = pf_ms(d, pf_mean[PQ_GPU_STARVE]);
-    d = pf_put(d, " PACE "); d = pf_ms(d, pf_mean[PQ_GPU_PACE]);
-    d = pf_put(d, " FLIP "); d = pf_ms(d, pf_mean[PQ_GPU_FLIP]);
-    return d;
-}
-#endif
