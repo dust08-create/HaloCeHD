@@ -74,6 +74,8 @@ static u32 ov_nv2a_mhz(void)                              /* the NV2A core clock
     return (((v >> 8) & 0xFFu) * 16667u / m + 500u) / 1000u;
 }
 
+static u32 ov_avg(u32 sum, u32 k, u32 n) { return k ? sum / k / n : 0u; }   /* .avg: a TSC sum over n frames -> us per frame */
+static u32 ov_gg_us = 0xFFFFFFFFu;                       /* the GEAA GPU span of the last second, us (line 2 of the old page; a dev detail of the new one): set by ov_line2 before it clears the sums, none = 0xFFFFFFFF */
 #if defined(TELEM) || defined(PLAYTEST)
 static const char *const ov_fine[] = {                    /* names of the fine phases 5..21 (LIT / BSPN / FX detail lines) */
     "FLARE ", "  LIGHTS ", "  DEC1 ", "  ENVSHD ", "  DEC2 ", "  SPEC ", "SPLM ", "  RMASK ", "  MIRR ", "  REFL ", "  TRS ", "  FOG ",
@@ -224,7 +226,6 @@ static u16 *ov_seam_line(u16 *d)
 
 #ifdef OV_TOGGLE
 /* ---- the governor / OPTS / OCC lines (was stats_opts_line; FULL) ------------------------------------------------------------------------- */
-static u32 ov_avg(u32 sum, u32 k, u32 n) { return k ? sum / k / n : 0u; }   /* .avg: a TSC sum over n frames -> us per frame */
 static u16 *ov_opts_line(u16 *d)
 {
     u32 i, n, tot, lt = OV_U32(OVS_LGT_T);
@@ -355,7 +356,7 @@ static u16 *ov_line2(u16 *d, u32 newp)                            /* size, AA by
     const u32 *mm = OV_A32(OVS_MMSTATS);
     d = ov_dec(d, OV_U32(OVS_RES_W)); *d++ = 'x'; d = ov_dec(d, OV_U32(OVS_RES_H));
     d = pf_put(d, "  ");                                    /* AA mode by name */
-    ov_sm_runs = runs;                                      /* seam_runs advanced since the last refresh (SEAM really drew; seam.c counts while an overlay is shown)? */
+    ov_gg_us = 0xFFFFFFFFu; ov_sm_runs = runs;                                      /* seam_runs advanced since the last refresh (SEAM really drew; seam.c counts while an overlay is shown)? */
     if (smp < 2u) {
         if (!g_seam_menu) d = pf_put(d, "NO AA");           /* 1 sample (or 0 = none) */
         else {                                              /* GEAA on (the menu's, also at lever step 7); SKIP = it did not draw since the last refresh */
@@ -369,6 +370,7 @@ static u16 *ov_line2(u16 *d, u32 newp)                            /* size, AA by
                     d = pf_put(d, " MS");
                 }
             }
+            ov_gg_us = (adv && seam_gpu_n) ? seam_gpu_us / seam_gpu_n : 0xFFFFFFFFu;
             seam_cpu_us = 0; seam_cpu_n = 0; seam_gpu_us = 0; seam_gpu_n = 0;
         }
     } else {                                                /* D3DMULTISAMPLE: 0x1000 MS / 0x2000 SS, bits 4-7 x bits 0-3 = samples, 0x100 quincunx, 0x200 gaussian */
@@ -407,11 +409,11 @@ static u16 *ov_pct(u16 *d, u32 v, u32 fr, u32 ok)                               
     d = ov_dec(d, p > 999u ? 999u : p); *d++ = '%';
     return d;
 }
-static u16 *ov_ph(u16 *d, const char *nm, u32 first, u32 cnt)                                      /* a GPU phase column: the window mean of GPU_PHASE (summed phases) */
+static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt)                         /* a GPU phase column: the window mean of GPU_PHASE (summed phases) of the GPU (pf_wph_us) or CPU (pf_wph_cpu) column */
 {
     u32 s = 0, j;
     d = pf_put(d, nm);
-    for (j = 0; j < cnt; j++) s += pf_wph_us[first + j];
+    for (j = 0; j < cnt; j++) s += a[first + j];
     return ov_gms(d, s);
 }
 static u16 *ov_n_l1(u16 *d)
@@ -459,10 +461,15 @@ static u16 *ov_n_l4(u16 *d)                               /* the CPU buckets (th
     *d++ = 0;
     return d;
 }
+static u16 *ov_phs(u16 *d, const u32 *a, const char *nm)  /* the columns of the GPU line (GPU us) and of the dev CPU-by-phase line (CPU us) */
+{
+    d = ov_ph(d, a, nm, 0, 3); d = ov_ph(d, a, " OBJ ", 3, 1); d = ov_ph(d, a, " BSP1 ", 4, 1); d = ov_ph(d, a, " LIT ", 5, 6);
+    d = ov_ph(d, a, " BSPN ", 11, 6); d = ov_ph(d, a, " FX ", 17, 5); d = ov_ph(d, a, " GLOW ", 22, 2); d = ov_ph(d, a, " UPSC ", OV_PH, 1); d = ov_ph(d, a, " HUD ", 24, 1);
+    return d;
+}
 static u16 *ov_n_l5(u16 *d)                               /* the GPU phases (GM_* of 40_gpu_timing.asm: PRE = CLR SKY PREP, GLOW with SCOPE) */
 {
-    d = ov_ph(d, "GPU PRE ", 0, 3); d = ov_ph(d, " OBJ ", 3, 1); d = ov_ph(d, " BSP1 ", 4, 1); d = ov_ph(d, " LIT ", 5, 6);
-    d = ov_ph(d, " BSPN ", 11, 6); d = ov_ph(d, " FX ", 17, 5); d = ov_ph(d, " GLOW ", 22, 2); d = ov_ph(d, " UPSC ", OV_PH, 1); d = ov_ph(d, " HUD ", 24, 1);
+    d = ov_phs(d, pf_wph_us, "GPU PRE ");
     *d++ = 0;
     return d;
 }
@@ -525,6 +532,7 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
     d = pf_put(d, "LIT "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[i]), pf_wph_us[5u + i]); } *d++ = 0;
     d = pf_put(d, "BSPN "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[6u + i]), pf_wph_us[11u + i]); } *d++ = 0;
     d = pf_put(d, "FX "); { u32 i; for (i = 0; i < 5u; i++) d = ov_gms(pf_put(d, ov_fine[12u + i]), pf_wph_us[17u + i]); } *d++ = 0;
+    d = ov_phs(d, pf_wph_cpu, "CPU BY PHASE PRE "); *d++ = 0;                /* (the CPU the render submission spent in each GPU phase: the old CPU line; its CULL column was the XS bracket, which read high: CULL is line 4) */
     d = ov_seam_line(d);
     n = OV_U32(OVS_LSC_N);                                  /* the light scissor / light triangle clip / cone / shadow LOD / late flares of ADAPTIVE QUALITY */
     d = ov_sl(d, "OPTS LIGHT SC ", n); *d++ = ' '; d = ov_dec(d, n ? OV_U32(OVS_LSC_C) / n : 0u); *d++ = '%';
@@ -533,8 +541,22 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
         *d++ = ' '; *d++ = 'M'; d = ov_dec(d, OV_U32(OVS_LGT_M)); *d++ = ' '; *d++ = 'N'; d = ov_dec(d, OV_U32(OVS_LGT_N));
     }
     d = ov_sl(d, "  CONE ", OV_U32(OVS_LSC_K)); d = ov_sl(d, "  SHD LOD ", occ_last.shdlod); d = ov_sl(d, "  VIS LATE ", OV_U32(OVS_VIS_LATE));
+    d = pf_put(d, "  GEAA GPU "); d = ov_gg_us == 0xFFFFFFFFu ? ov_dash(d) : ov_us(d, ov_gg_us);   /* seam.c's GPU span of GEAA (arrives two frames late) */
     d = ov_lab(d, "  WAITS VSYNC ", OV_W(VBL_WAIT)); d = ov_lab(d, " FLARE ", OV_W(FLARE_WAIT));
     *d++ = 0;
+    if (OV_U8(OVS_OCC_ON)) {                                /* the culler's per-second breakdown (the XS sums of 45_occ_glue.asm: BSP / SCN / ENV in us, TESTS = the rest of its total) */
+        const u32 *sm = OV_A32(OVS_OC_SUM); u32 k = OV_U32(OVS_TSC_US), tot;
+        n = OV_U32(OVS_OC_N);
+        d = pf_put(d, "CULL AVG ");
+        if (n) {
+            tot = ov_avg(sm[0], k, n); d = ov_us(d, tot); d = pf_put(d, " MS");
+            d = ov_sl(d, "  BSP ", ov_avg(sm[1], k, n)); tot -= ov_avg(sm[1], k, n);
+            d = ov_sl(d, "  SCN ", ov_avg(sm[2], k, n)); tot -= ov_avg(sm[2], k, n);
+            d = ov_sl(d, "  ENV ", ov_avg(sm[3], k, n)); tot -= ov_avg(sm[3], k, n);
+            d = ov_sl(d, "  TESTS ", (s32)tot < 0 ? 0u : tot); d = pf_put(d, " US");
+        } else d = ov_dash(d);
+        *d++ = 0;
+    }
 #ifdef TELEM
     {   /* telem: the thunk sites, the culler parts, the GEAA record path, the cost of the meters and of this text */
         static const struct { u8 q; const char *n; } st[] = {

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Stats overlay text: the formatter moved from 61_stats.asm to src/pf_ov.c (#349, S5a of #342) must produce the SAME text, byte for byte.
-usage: emu_ovfmt.py build.xbe build.map            check against tests/fixtures/ovfmt_<variant>.json
-       emu_ovfmt.py build.xbe build.map --record   write that file (run it on the ORIGINAL formatter: origin/main c7236b62, one build per variant)
-The variants (one text each): release, playtest (HANGG: DEV + ATTR), telem (+ the debug tags; study and ptagent run the telem file).
-A scenario = a flavour tier (set_stats 0 OFF / 1 FPS / 2 LIGHT / 3 FULL + set_pstats, and OFF + PERF) and a seeded random input set: every asm- and C-owned
-source the formatter reads (clocks, sums, counters, AA / GEAA / governor / culler state, the layout width ...), zeros and wrap-around values included. Each
-scenario runs the REAL stats_build (the asm entry; in the C formatter build it calls pf_ov_build) twice (the second pass has the sums cleared by the first,
-and seam_runs may not have advanced). Recorded per pass: the whole 4096-wchar text buffer (sha256, plus the decoded lines up to the end for a readable diff)
-and every cell the formatter clears or reads afterwards (sha256). Not a stub: the build's own code runs on the build's own data."""
+"""Stats overlay text (src/pf_ov.c): the NEW page of S5c (#351 of #342) and, in the playtest review build, the OLD page of main behind the OLD / NEW switch.
+usage: emu_ovfmt.py build.xbe build.map            check against tests/fixtures/ovfmt_new_<rel|play|telem>.json (and, playtest, ovfmt_old_play.json)
+       emu_ovfmt.py build.xbe build.map --record   rewrite the NEW page's fixture of this build (the OLD fixture is main's text, recorded from origin/main c7236b62 with the original asm
+                                                   formatter: never re-recorded; it proves the old page of the review build is byte for byte the page of main)
+Variants: release (the new page only: no switch, no old page), playtest (the review build: DEV + the detail lines, the OLD / NEW switch), telem (+ the telem detail lines; study and ptagent run the telem file).
+A scenario = a flavour tier (set_stats 0 OFF / 1 FPS / 2 LIGHT / 3 FULL + set_pstats, and OFF + PERF) and a seeded random input set: every asm- and C-owned source the formatter reads
+(clocks, sums, counters, the pf rows pf_mean / pf_win / pf_gnw / pf_wph_*, AA / GEAA / governor / culler state, the layout width ...), zeros and wrap-around values included. Each scenario runs the REAL
+stats_build (the asm entry, it calls pf_ov_build) twice (the second pass has the sums cleared by the first). Recorded per pass: the 4096-wchar text buffer (sha256, plus the decoded lines) and every
+cell the formatter clears or reads afterwards (sha256). Then the page line by line from rows with KNOWN values ('-' without a closed window or a GPU sample, the tiers' line counts), and the switch
+(ab_slots -> ov_old, one press flips the page, a second press flips back). Not a stub: the build's own code runs on the build's own data."""
 import sys, os, struct, hashlib, json, re
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
 exec(open(os.path.join(os.path.dirname(__file__), 'emu_res.py')).read().split('E = Emu(sys.argv[1]')[0])
@@ -21,7 +22,10 @@ RECORD = '--record' in sys.argv
 DUMP = [] if os.environ.get('OVFMT_DUMP') else None   # per-cell values after each pass (debugging a state difference)
 LVL = pf_ids.level(S)                                    # 0 release, 1 playtest, 2 telem / ptagent, 3 study
 VARIANT = ('rel', 'play', 'telem', 'telem')[LVL]
-GOLD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures', 'ovfmt_%s.json' % VARIANT)
+_FX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
+GOLD_NEW = os.path.join(_FX, 'ovfmt_new_%s.json' % VARIANT)
+GOLD_OLD = os.path.join(_FX, 'ovfmt_old_play.json')
+REVIEW = 'OCC_ov_old' in S                                # the playtest review build: the OLD page is compiled in behind the switch
 DEV, TEL = LVL >= 1, LVL >= 2
 
 def A(n):                                                # an asm label or a C global (OCC_ prefix in the symbol file)
@@ -66,6 +70,10 @@ else:
 if DEV:                                                   # the ATTR line reads the first pf_mean quantities up to REST / FRAME_CPU
     NPQ = max(pf_ids.qid(S, q) for q in ('TICK', 'AI', 'OBJ', 'FXF', 'SEAM', 'CULL', 'IP', 'GOV', 'REST', 'FRAME_CPU')) + 1
     CELLS = [(n, 4, NPQ, 'u') if n == 'OCC_pf_mean' else (n, w, c, k) for n, w, c, k in CELLS]
+CELLS_OLD = list(CELLS)                                  # the OLD page: the cells (and their order = the seeded stream) of the fixture recorded from main
+NLIVE = pf_ids.qid(S, 'LIVE')                             # the pf stores are PQ_LIVE long
+CELLS_NEW = [c for c in CELLS if c[0] != 'OCC_pf_mean'] + [('OCC_pf_mean', 4, NLIVE, 'u'), ('OCC_pf_win', 4, 1, (0, 1, 7, 7, 7, 20)), ('OCC_pf_gnw', 4, 1, 'n'),
+                                                          ('OCC_pf_wph_us', 4, 28, 'u'), ('OCC_pf_wph_cpu', 4, 28, 'u')]   # the NEW page: window means of every row
 BYTE = {n: w for n, w, c, k in CELLS if w == 1}
 
 class Rng:                                               # xorshift32: the same sequence in every Python
@@ -107,39 +115,132 @@ E.mu.mem_write(A('s_st_bld'), b'  ovTAG\0')              # the build tag differs
 E.w32(A('st_ready'), 0)
 TIERS = ((0, 0), (1, 0), (2, 0), (3, 1), (0, 1))         # (set_stats, set_pstats): OFF, FPS, LIGHT, FULL, OFF with PERF
 PER_TIER = int(os.environ.get('OVFMT_N', '40'))
-res = []
-r = Rng(0x349A5)
-for sets, pst in TIERS:
-    for sc in range(PER_TIER):
-        for n, w, c, k in CELLS:
-            if k is None: continue
-            put(n, w, c, [val(r, k) for _ in range(c)])
-        E.mu.mem_write(A('set_stats'), bytes([sets])); E.mu.mem_write(A('set_pstats'), bytes([pst]))
-        E.w32(A('st_mmstats') + 4, r.pick((0, 32768, 16384, 65536))); E.w32(A('st_mmstats') + 8, r.next() % 40000)
-        E.w32(0xFD680500, r.pick((0x00011C01, 0x00010E02, 0, 0x00FF1F07, r.next())))
-        if sc % 4 == 0: E.mu.mem_write(A('st_text'), bytes(8192)); E.mu.mem_write(A('st_wbuf'), bytes(8192))
-        passes = []
-        for p in range(2):                               # pass 2: the first one cleared the sums; the AA 'advanced' flag may differ
-            if p == 1 and sc % 2: E.w32(A('OCC_seam_runs'), E.r32(A('OCC_seam_runs')) + 1)
-            E.call(A('stats_build'))
-            h, lines = textbuf()
-            passes.append({'tier': '%d%d' % (sets, pst), 'sc': sc, 'p': p, 'buf': h, 'state': state(), 'lines': lines})
-        res += passes
-if DUMP is not None: json.dump(DUMP, open(os.environ.get('OVFMT_DUMP'), 'w'))
-print('%s: %d passes (%d scenarios x 2) over %d tiers' % (VARIANT, len(res), len(res) // 2, len(TIERS)))
+OVLF = 4 * pf_ids.qid(S, 'OVL_FMT') if DEV else None     # (dev: pf_us[OVL_FMT] is the cost of the LAST build, a virtual-TSC reading that moves with the code: the test seeds it before each pass)
+
+def run(cells, seed, old):
+    global CELLS
+    CELLS = cells
+    if REVIEW: E.mu.mem_write(A('ov_old'), bytes([1 if old else 0]))
+    res = []
+    r = Rng(seed)
+    for sets, pst in TIERS:
+        for sc in range(PER_TIER):
+            for n, w, c, k in CELLS:
+                if k is None: continue
+                put(n, w, c, [val(r, k) for _ in range(c)])
+            E.mu.mem_write(A('set_stats'), bytes([sets])); E.mu.mem_write(A('set_pstats'), bytes([pst]))
+            E.w32(A('st_mmstats') + 4, r.pick((0, 32768, 16384, 65536))); E.w32(A('st_mmstats') + 8, r.next() % 40000)
+            E.w32(0xFD680500, r.pick((0x00011C01, 0x00010E02, 0, 0x00FF1F07, r.next())))
+            if sc % 4 == 0: E.mu.mem_write(A('st_text'), bytes(8192)); E.mu.mem_write(A('st_wbuf'), bytes(8192))
+            ovlf = val(r, 'u') if DEV and not old else 0
+            passes = []
+            for p in range(2):                               # pass 2: the first one cleared the sums; the AA 'advanced' flag may differ
+                if p == 1 and sc % 2: E.w32(A('OCC_seam_runs'), E.r32(A('OCC_seam_runs')) + 1)
+                if OVLF is not None: E.w32(A('OCC_pf_us') + OVLF, ovlf)
+                E.call(A('stats_build'))
+                h, lines = textbuf()
+                passes.append({'tier': '%d%d' % (sets, pst), 'sc': sc, 'p': p, 'buf': h, 'state': state(), 'lines': lines})
+            res += passes
+    return res
+
+def compare(gold, res, what, strip_label=False):
+    if strip_label:                                       # the review build puts its OLD / NEW label on a line of its own: the page below it is main's, line for line (the buffer tail beyond the text is stale data of the label shift: not compared)
+        for x in res:
+            if x['lines'] and x['lines'][0].startswith('PAGE '): x['lines'] = x['lines'][1:]
+            x['buf'] = None
+        for g in gold: g['buf'] = None
+    bad = [(g, x) for g, x in zip(gold, res) if g != x]
+    nlines = sum(len(x['lines']) for x in res); nwrap = sum(1 for x in res for l in x['lines'] if l.startswith('    '))
+    print('%s: lines checked %d (wrapped continuation lines %d), non-empty texts %d' % (what, nlines, nwrap, sum(1 for x in res if len(x['lines']) > 1)))
+    if len(gold) != len(res) or bad:
+        for g, x in bad[:3]:
+            print('DIFF tier %s scenario %d pass %d: buf %s state %s' % (x['tier'], x['sc'], x['p'], g['buf'] == x['buf'], g['state'] == x['state']))
+            for a, b in zip(g['lines'], x['lines']):
+                if a != b: print('   recorded:', repr(a)); print('   branch  :', repr(b)); break
+            else:
+                if len(g['lines']) != len(x['lines']): print('   line count', len(g['lines']), len(x['lines']))
+        print('FAIL (%s): %d of %d passes differ from the recorded text' % (what, len(bad) + abs(len(gold) - len(res)), len(res)))
+        return False
+    print('OK (%s): all %d passes identical to the recorded text and state' % (what, len(res)))
+    return True
+
+fails = 0
+# ---- 1 the NEW page (S5c, #351): seeded rows + cells through the REAL formatter, against the fixture recorded from this implementation (--record) ----
+res_new = run(CELLS_NEW, 0x351C5, False)
+print('%s: %d passes (%d scenarios x 2) over %d tiers, NEW page' % (VARIANT, len(res_new), len(res_new) // 2, len(TIERS)))
 if RECORD:
-    json.dump(res, open(GOLD, 'w'), indent=0); print('recorded', GOLD); sys.exit(0)
-gold = json.load(open(GOLD))
-bad = [(g, x) for g, x in zip(gold, res) if g != x]
-nlines = sum(len(x['lines']) for x in res); nwrap = sum(1 for x in res for l in x['lines'] if l.startswith('    '))
-print('lines checked %d (wrapped continuation lines %d), non-empty texts %d' % (nlines, nwrap, sum(1 for x in res if len(x['lines']) > 1)))
-if len(gold) != len(res) or bad:
-    for g, x in bad[:3]:
-        print('DIFF tier %s scenario %d pass %d: buf %s state %s' % (x['tier'], x['sc'], x['p'], g['buf'] == x['buf'], g['state'] == x['state']))
-        for a, b in zip(g['lines'], x['lines']):
-            if a != b: print('   main  :', repr(a)); print('   branch:', repr(b)); break
-        else:
-            if len(g['lines']) != len(x['lines']): print('   line count', len(g['lines']), len(x['lines']))
-    print('FAIL: %d of %d passes differ from the recorded text of main' % (len(bad) + abs(len(gold) - len(res)), len(res))); sys.exit(1)
-print('OK: all %d passes byte-identical to the text and state recorded from the original formatter' % len(res))
-print('ALL OK')
+    json.dump(res_new, open(GOLD_NEW, 'w'), indent=0); print('recorded', GOLD_NEW)
+else:
+    fails += not compare(json.load(open(GOLD_NEW)), res_new, 'new page')
+
+# ---- 2 the page text, line by line, from rows with KNOWN values (what each line shows is the docs/modules/profiling.md map) ----
+def put_rows(rows, win=3, gnw=4):
+    for n in range(len(pf_ids_rows)): E.w32(A('OCC_pf_mean') + 4 * n, 0)
+    for q, v in rows.items(): E.w32(A('OCC_pf_mean') + 4 * pf_ids.qid(S, q), v)
+    E.w32(A('OCC_pf_win'), win); E.w32(A('OCC_pf_gnw'), gnw)
+pf_ids_rows = range(pf_ids.qid(S, 'LIVE'))
+def build_lines(sets=3, pst=1):
+    E.mu.mem_write(A('set_stats'), bytes([sets])); E.mu.mem_write(A('set_pstats'), bytes([pst])); E.mu.mem_write(A('st_text'), bytes(8192)); E.mu.mem_write(A('st_wbuf'), bytes(8192))
+    E.call(A('stats_build'))
+    ls = textbuf()[1]
+    return [l for l in ls if l and not l.startswith('PAGE ')]
+CELLS = CELLS_NEW
+for n, w, c, k in CELLS_NEW:                             # quiet state: zeros, a 16:9 layout
+    if k is not None: put(n, w, c, [0] * c)
+E.w32(0xFD680500, 0); E.w32(A('g_st_x1'), 848); E.w32(A('st_fps10'), 299); E.w32(A('st_tears'), 2); E.w32(A('g_res_W'), 1138); E.w32(A('g_res_H'), 640); E.w32(A('g_tsc_per_us'), 733)
+E.w32(A('OCC_gov_gpu_meas'), 1); E.w32(A('OCC_gov_gpu_busy_last'), 7); E.w32(A('OCC_gov_last_bn'), 2)
+if REVIEW: E.mu.mem_write(A('ov_old'), b'\0')
+ROWS = dict(FRAME_WALL=33333, FRAME_CPU=12345, GPU_BUSY=8000, GPU_WAITED=3000, PACE_WAIT=4000, TICK=4000, AI=400, OBJ=1100, FXF=500, SEAM=1000, CULL=800, IP=200, GOV=100, REST=2000, LCLIP=300,
+            GPU_STARVE=1000, GPU_PACE=2000, GPU_FLIP=500, OVL_CPU=400, OVL_GPU=300)
+put_rows(ROWS)
+E.w32(A('OCC_pf_wph_us') + 4 * 3, 1000); E.w32(A('OCC_pf_wph_us') + 4 * 4, 500); E.w32(A('OCC_pf_wph_us') + 4 * 25, 250)
+L = build_lines()
+def want(i, s, what):
+    global fails
+    ok = i < len(L) and L[i] == s
+    print('  %-60s %s' % (what, 'OK' if ok else 'FAIL'))
+    if not ok: print('     want:', repr(s)); print('     got :', repr(L[i] if i < len(L) else None)); fails += 1
+print('line-by-line (FULL, window means of known rows):')
+want(0, 'FPS 29.9  FRAME 33.3 TEARS 2   (BACK+DOWN: STATS)', 'line 1: FPS (stats_tick), FRAME = FRAME_WALL, TEARS')
+want(2, 'CPU 12.3 37%  GPU EST 8.0 24%  WAIT GPU 3.0  PACE 4.0  BOUND GPU', 'line 3: FRAME_CPU, GPU_BUSY, GPU_WAITED, PACE_WAIT, bound')
+want(3, 'TICK 4.0 (AI 0.4 OBJ 1.1) FX 0.5 GEAA 1.0 CULL 0.8 IP 0.2 GOV 0.1 REST 2.0 (LCLIP 0.3)', 'line 4: the CPU buckets')
+want(4, 'GPU PRE 0.0 OBJ 1.0 BSP1 0.5 LIT 0.0 BSPN 0.0 FX 0.0 GLOW 0.0 UPSC 0.3 HUD 0.0', 'line 5: GPU phases (GPU_PHASE window means)')
+want(5, 'IDLE STARVE 1.0 PACE 2.0 FLIP 0.5  NV2A 0 CPU 733 MHZ  OVL CPU 0.4 GPU 0.3' + (' DEV 0.0/0.0' if DEV else ''), 'line 6: GPU idle split, clocks, overlay cost')
+put_rows(ROWS, win=0, gnw=0)
+L = build_lines()
+want(0, 'FPS 29.9  FRAME - TEARS 2   (BACK+DOWN: STATS)', "no window closed: FRAME is '-'")
+want(2, 'CPU - -  GPU EST - -  WAIT GPU -  PACE -  BOUND GPU', "no window closed: every timing is '-'")
+put_rows(ROWS, win=3, gnw=0)
+L = build_lines()
+want(2, 'CPU 12.3 37%  GPU EST - -  WAIT GPU 3.0  PACE 4.0  BOUND GPU', "no GPU read-back sample in the window: the GPU values are '-', the per-frame ones stay")
+L = build_lines(1, 0); want(0, 'FPS 29.9  FRAME 33.3 TEARS 2   (BACK+DOWN: STATS)', 'FPS tier: line 1 only'); fails += len(L) != 1
+L = build_lines(2, 0); fails += len(L) != 3 and 1
+print('  LIGHT tier: %d lines (1-3: FPS, state, CPU / GPU)  %s' % (len(L), 'OK' if len(L) == 3 else 'FAIL'))
+put_rows(ROWS); L = build_lines(3, 1)
+print('  FULL tier: %d lines (release 8%s)' % (len(L), '; dev flavours add the detail lines' if DEV else ''))
+if not DEV and len(L) != 8: print('  FAIL: release FULL must be 8 lines'); fails += 1
+if DEV and len(L) <= 8: print('  FAIL: a dev flavour adds detail lines'); fails += 1
+
+# ---- 3 the review build (playtest): the OLD page behind the labelled switch, main's text line for line; release and telem carry no switch ----
+if REVIEW:
+    gold_old = json.load(open(GOLD_OLD))
+    res_old = run(CELLS_OLD, 0x349A5, True)
+    fails += not compare(gold_old, res_old, 'OLD page of the review build vs the recorded text of main', strip_label=True)
+    ab = A('ab_slots')
+    ok = E.r32(ab) == A('ov_old') and bytes(E.mem(E.r32(ab + 4), 9)).startswith(b'OLD PAGE\0')
+    print('the A/B slot BACK+RIGHT of the pad handler points at ov_old with the name "OLD PAGE" (41_clear.asm xors the byte it points at)  %s' % ('OK' if ok else 'FAIL')); fails += not ok
+    CELLS = CELLS_NEW
+    put_rows(ROWS); E.mu.mem_write(A('ov_old'), b'\0'); E.mu.mem_write(A('set_stats'), b'\3'); E.mu.mem_write(A('set_pstats'), b'\1'); E.call(A('stats_build'))
+    new0 = textbuf()[1]
+    p = E.r32(ab); E.mu.mem_write(p, bytes([E.mem(p, 1)[0] ^ 1]))   # the pad handler's xor byte [ebx], 1
+    E.call(A('stats_build')); old1 = textbuf()[1]
+    E.mu.mem_write(p, bytes([E.mem(p, 1)[0] ^ 1])); E.call(A('stats_build')); new2 = textbuf()[1]
+    ok = (new0[0].startswith('PAGE NEW') and old1[0].startswith('PAGE OLD') and new2[0].startswith('PAGE NEW') and new0[1:] == new2[1:] and
+          any(l.startswith('CPU ') and '% OF FRAME' in l for l in old1) and not any('BOUND' in l for l in old1) and any('BOUND' in l for l in new0))
+    print('toggle: NEW (label "PAGE NEW"), one press -> OLD (label "PAGE OLD", the old load line "% OF FRAME", no "BOUND"), a second press -> the same NEW page  %s' % ('OK' if ok else 'FAIL')); fails += not ok
+else:
+    ok = 'OCC_ov_old' not in S and not any(l.startswith('PAGE ') for l in L)
+    print('no switch in this flavour (no ov_old symbol, no PAGE label)  %s' % ('OK' if ok else 'FAIL')); fails += not ok
+if RECORD: sys.exit(0)
+print('ALL OK' if not fails else 'FAILED (%d)' % fails)
+sys.exit(1 if fails else 0)
