@@ -46,7 +46,8 @@ COMMON="--build=x86_64-w64-mingw32 --host=x86_64-w64-mingw32 --target=$TARGET --
 if [ ! -x "$PREFIX/bin/$TARGET-ld.exe" ]; then
     echo "== binutils"
     cd "$WORK/build-binutils"
-    "$SRC_M/$BINUTILS/configure" $COMMON --disable-gdb --disable-sim --disable-gprof \n        --enable-deterministic-archives
+    "$SRC_M/$BINUTILS/configure" $COMMON --disable-gdb --disable-sim --disable-gprof \
+        --enable-deterministic-archives
     make -j"$JOBS"
     make install
 fi

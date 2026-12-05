@@ -2,9 +2,11 @@
 """Compare the Windows i686-elf toolchain against WSL's gcc -m32 on the C module (ticket 392).
 
 Compiles every C object of the release and telem flavours, archives libhal.a, links occ.elf and objcopies occ.bin on both
-sides with the same flags (read from gate/crates/build/src/cmod.rs, so they cannot drift), then cmp's every file.
-  python tools/toolchain/compare_objs.py [--toolchain C:/Users/werlk/OneDrive/Documents/Halo720Project/toolchain] [--extra "-fcf-protection=none"]
---extra adds flags to both sides (to test a candidate cmod.rs change). Exit 0 only when every file is identical.
+sides with the same flags (read from gate/crates/build/src/cmod.rs, so they cannot drift), then cmp's the files.
+  python tools/toolchain/compare_objs.py [--toolchain <project>/toolchain] [--extra "-fcf-protection=none"]
+--extra adds flags to both sides (to test a candidate cmod.rs change). Exit 0 only when every .o (after dropping .comment/.note.GNU-stack, which hold the compiler
+version and the Linux stack note) and every occ.bin is identical, and the NASM cave too. libhal.a (ar header holds the unstripped
+objects) and occ.elf (PT_GNU_STACK) are printed as INFO and do not decide.
 """
 import argparse, os, re, shlex, shutil, subprocess, sys
 
@@ -191,6 +193,8 @@ def main():
                 else:
                     diff += 1
                     print(f"DIFF {fl}: {os.path.basename(f)}: {first_diff(os.path.join(ROOT, sw), os.path.join(ROOT, sl))}")
+            elif f.endswith(("libhal.a", "occ.elf")):  # informational: ar header / PT_GNU_STACK metadata, never the code
+                print(f"INFO {fl}: {os.path.basename(f)} differs: {first_diff(w, l)}")
             else:
                 diff += 1
                 print(f"DIFF {fl}: {os.path.basename(f)}: {first_diff(w, l)}")
