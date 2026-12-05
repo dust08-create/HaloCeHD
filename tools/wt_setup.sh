@@ -4,7 +4,17 @@
 # Asset source: $H720_ASSETS (a checkout that has base/ + re/maps/), else the main checkout (git worktree list's first
 # entry), else any other worktree that has a stock base/defaultHaloCE.xbe.
 # usage: tools/wt_setup.sh task/099-foo /home/claude/w099 [--from REF]   (REF: start point of a NEW branch, default main)
+#        tools/wt_setup.sh --remove /home/claude/w099   (#362: remove the worktree: its builds/.snap worktree (~1 GB) and git entry first, then the worktree; the branch stays)
 set -euo pipefail
+if [ "${1:-}" = --remove ]; then
+  D=${2:?--remove needs DIR}
+  git -C "$D" rev-parse --git-dir >/dev/null 2>&1 || { echo "wt_setup: $D is not a worktree" >&2; exit 1; }
+  [ "$(git -C "$D" rev-parse --git-dir)" != "$(git -C "$D" rev-parse --git-common-dir)" ] || { echo "wt_setup: $D is the main checkout, not a linked worktree: not removed" >&2; exit 1; }
+  if [ -e "$D/builds/.snap" ]; then git -C "$D" worktree remove --force "$D/builds/.snap" 2>/dev/null || true; rm -rf "$D/builds/.snap" "$D/builds/.snap.lock"; git -C "$D" worktree prune; fi
+  C=$(git -C "$D" rev-parse --path-format=absolute --git-common-dir)   # run git from the common dir: a worktree cannot remove the directory it runs in
+  git --git-dir="$C" worktree remove --force "$D" && echo "wt_setup: removed $D and its builds/.snap"
+  exit 0
+fi
 [ $# -ge 2 ] || { sed -n 2,6p "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 BR=$1; DIR=$2; FROM=main
 [ -n "$BR" ] && [ -n "$DIR" ] || { echo "wt_setup: an empty BRANCH or DIR (PowerShell / wsl drop empty strings); name them" >&2; exit 2; }

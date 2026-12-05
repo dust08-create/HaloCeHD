@@ -86,6 +86,8 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
         }
         say("GATE_LOCK_HELD ignored (stale/foreign)");
     }
+    // #362: before any wait: a process that already holds a CPU slot must not queue for all of them
+    crate::pool::refuse_if_holding(path)?;
     let t0 = Instant::now();
     let mut last_report: Option<Instant> = None;
     loop {
@@ -128,7 +130,7 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
 
 /// The parent of `pid` from `/proc/<pid>/stat` (the field after the `)` that closes the command name); None when the
 /// process is gone.
-fn parent_of(pid: u32) -> Option<u32> {
+pub(crate) fn parent_of(pid: u32) -> Option<u32> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
 }
