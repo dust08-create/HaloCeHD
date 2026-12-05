@@ -4422,6 +4422,6 @@ function:tests/emu_ovfmt.py:put_rows	function	put_rows: seeds the window means o
 function:tests/emu_ovfmt.py:build_lines	function	build_lines: builds the page for one tier and returns its non-label lines.	Clears the text buffers, calls stats_build and decodes st_text.
 function:tests/emu_ovfmt.py:want	function	want: compares one page line with the expected text.	Prints OK or FAIL with both texts.
 function:tests/emu_ovfmt.py:two_builds	function	two_builds: builds the same seeded page with ov_old 0, 1 and 0 again.	Flips the switch byte the way the pad handler does and returns the three texts.
-buffer:src/pf.c:pf_wph_us	buffer	pf_wph_us: the window mean GPU time of each GPU phase, us per sample.	Written by pf_wsamples at each closed governor window; read by the new stats page (lines 5 and the GPU detail lines).
-buffer:src/pf.c:pf_wph_cpu	buffer	pf_wph_cpu: the window mean CPU time of each GPU phase, us per sample.	Written by pf_wsamples; read by the dev CPU-by-phase line of the new stats page.
-buffer:src/pf_ov.c:ov_old_nm	buffer	ov_old_nm: the name of the review switch shown on the A/B slot.	Constant text OLD PAGE, pointed at by the registered A/B slot in the owner-test build.
+buffer:src/pf.c:pf_wph_us:array	buffer	pf_wph_us: the window mean GPU time of each GPU phase, us per sample.	Written by pf_wsamples at each closed governor window; read by the new stats page (lines 5 and the GPU detail lines).
+buffer:src/pf.c:pf_wph_cpu:array	buffer	pf_wph_cpu: the window mean CPU time of each GPU phase, us per sample.	Written by pf_wsamples; read by the dev CPU-by-phase line of the new stats page.
+buffer:src/pf_ov.c:ov_old_nm:array	buffer	ov_old_nm: the name of the review switch shown on the A/B slot.	Constant text OLD PAGE, pointed at by the registered A/B slot in the owner-test build.
