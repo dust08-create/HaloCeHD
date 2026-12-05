@@ -194,7 +194,7 @@
   pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms, pf_stats_line
 - `src/pf.h` (368 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
   pf_now, pf_clk, pf_to_us, pf_k, pf_sp_leave, pf_rg_enter, pf_rg_leave, pf_lf_enter, pf_lf_leave, pf_lw_t0, pf_lw_t1, pf_lw_enter, pf_lw_leave, hl_leave, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo
-- `src/pf_ov.c` (672 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
+- `src/pf_ov.c` (681 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
   ov_dec, ov_us, ov_tenths, ov_ms10, ov_sl, ov_pair, ov_nv2a_mhz, ov_avg, ov_load_line, ov_grp, ov_det, ov_gpu_clr, ov_gpu_lines, ov_seam_line, ov_opts_line, ov_tags_dbg, ov_wrap, ov_tag_tears, ov_line2, ov_dash, ov_wms, ov_gms, ov_lab, ov_pct, ov_ph, ov_n_l1, ov_n_l2, ov_n_l3, ov_n_l4, ov_phs, ov_n_l5, ov_n_l6, ov_n_l7, ov_n_l8, ov_n_detail, ov_new_reset, ov_build_new, ov_build_old, pf_ov_build
 - `src/pf_q.h` (161 lines): pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
 
@@ -294,8 +294,8 @@
   A, Rng, val, put, cell_bytes, state, textbuf, run, compare, put_rows, build_lines, want
 - `tests/emu_pbc.py` (199 lines): !/usr/bin/env python3
   check, set_get, _alloc, walk, draw, ok_draw
-- `tests/emu_perf.py` (2909 lines): import os
-  OST, check, _sp, endvis, getvis, frame, us_adv, fh_body, oc_body, lim_body2, mk, pframe, run_frames, perf_only_lines, tier_txt, clr, pad, padd, proj, light, spot_tag, entry, stock_sphere, spot, lit_points, contains, area, opts_lines, _call_to, lpass, samples, holds, lit30, lvs, gframes, reset_gov, _dsl, dyn_on, H, rg ...
+- `tests/emu_perf.py` (2915 lines): import os
+  OST, check, _sp, endvis, getvis, frame, us_adv, fh_body, oc_body, lim_body2, mk, pframe, run_frames, clr, pad, padd, proj, light, spot_tag, entry, stock_sphere, spot, lit_points, contains, area, _call_to, lpass, samples, holds, lit30, lvs, gframes, reset_gov, _dsl, dyn_on, H, rg, bal, shm, gridtris ...
 - `tests/emu_playtest.py` (616 lines): !/usr/bin/env python3
   check, priv, ntcreate, ntwrite, ntread, ntclose, ntqdir, ntqvol, ntsetinfo, exalloc, valid, bc_lines, _call, press, release, core_save, main_loop_core_save, nxt, snap_at, count, crash_case, rdtsc_hook, invalid, entry, count, cost
 - `tests/emu_prof.py` (191 lines): !/usr/bin/env python3
@@ -414,7 +414,7 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (5516 lines): !/usr/bin/env python3
+- `tools/hw.py` (5515 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top ...
 - `tools/hw_bridge.py` (635 lines): !/usr/bin/env python3
   git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main

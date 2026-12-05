@@ -3,27 +3,27 @@
 Own every timer, counter and meter of the product (D-arch-86, #317): each quantity is measured once, in one place, and every reader (governor, stats overlay, telemetry record, measure jobs) reads that one value. Feature code places one-line site macros and never touches a counter.
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="10757 bytes">10.5 KB</span> (includes alignment).
+Release cave: <span title="10773 bytes">10.5 KB</span> (includes alignment).
 
 ## Routines
 
 - `pf_k` — pf_k: gives the one measured processor-clock rate (ticks per microsecond) as a divisor that is never zero (src/pf.h:65)
 - `pf_now` — pf_now: reads the low part of the processor clock (src/pf.h:32)
 - `pf_rec_cyc` — pf_rec_cyc: the GEAA record path&#x27;s CPU cycles of the frame so far (the sampled record leaf scaled by its exact call count plus the contrast poll), for the SEAM value and the dev readers that run before the frame closes (src/pf.c:169)
-- `pf_ov_build` — pf_ov_build: builds the whole statistics text once a second for the overlay (src/pf_ov.c:646)
+- `pf_ov_build` — pf_ov_build: builds the whole statistics text once a second for the overlay (src/pf_ov.c:655)
 - `pf_frame` — pf_frame: collects the latest frame’s time in each measured part (ticks, AI, objects, effects, GEAA, culler, interpolation, governor) for the governor, separating busy work from waiting (src/pf.c:305)
 - `pf_window` — pf_window: publishes average and maximum costs and their normal variation when the governor’s group of measured frames closes (src/pf.c:395)
 - `pf_clear` — pf_clear: clears the totals of the current measurement window before a new one begins (src/pf.c:277)
 - `pf_to_us` — pf_to_us: converts processor cycles to microseconds with the measured clock rate, never an assumed one (src/pf.h:64)
-- `ov_line2` — ov_line2: formats the second line: size, anti-aliasing mode, free memory, dynamic resolution and the key hint (src/pf_ov.c:362)
+- `ov_line2` — ov_line2: formats the second line: size, anti-aliasing mode, free memory, dynamic resolution and the key hint (src/pf_ov.c:370)
 - `pf_wsamples` — pf_wsamples: publishes the window means of the GPU read-back sample rows and phase columns (src/pf.c:374)
 - `pf_ms` — pf_ms: formats a measured duration in milliseconds for the performance overlay (src/pf.c:415)
-- `ov_gpu_clr` — ov_gpu_clr: restarts the graphics timing sums of the overlay period (src/pf_ov.c:162)
-- `ov_grp` — ov_grp: formats one line of per-frame milliseconds for each group of graphics or processor phases (src/pf_ov.c:142)
-- `ov_n_l1` — ov_n_l1: line 1 of the new page: FPS, frame time, tears and the hint (src/pf_ov.c:428)
-- `ov_dec` — ov_dec: appends an unsigned decimal number to the overlay text (src/pf_ov.c:59)
-- `ov_det` — ov_det: formats the detail line of fine graphics phases (lights, big surfaces, effects) (src/pf_ov.c:154)
-- `ov_pct` — ov_pct: a window mean as a percentage of the frame, or a dash (src/pf_ov.c:413)
+- `ov_gpu_clr` — ov_gpu_clr: restarts the graphics timing sums of the overlay period (src/pf_ov.c:170)
+- `ov_grp` — ov_grp: formats one line of per-frame milliseconds for each group of graphics or processor phases (src/pf_ov.c:150)
+- `ov_n_l1` — ov_n_l1: line 1 of the new page: FPS, frame time, tears and the hint (src/pf_ov.c:436)
+- `ov_dec` — ov_dec: appends an unsigned decimal number to the overlay text (src/pf_ov.c:67)
+- `ov_det` — ov_det: formats the detail line of fine graphics phases (lights, big surfaces, effects) (src/pf_ov.c:162)
+- `ov_pct` — ov_pct: a window mean as a percentage of the frame, or a dash (src/pf_ov.c:421)
 - 61 more supporting routines; request `--card profiling --routine NAME` for a contract.
 
 ## Hooks
@@ -65,7 +65,8 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `ov_old=1` (src/pf_ov.c:21)
+- `ov_old=1` (src/pf_ov.c:24)
+- `ov_rel=0 (C zero initialization)` (src/pf_ov.c:31)
 
 ## Rules and check status
 
