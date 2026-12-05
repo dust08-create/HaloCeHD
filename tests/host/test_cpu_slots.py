@@ -46,8 +46,9 @@ class CpuSlots(unittest.TestCase):
         peaks = [int(x) for x in (self.d / 'slots' / 'count.max').read_text().split()]
         self.assertEqual(len(peaks), 4, peaks)
         self.assertEqual(max(peaks), 2, 'jobs running together: %s (pool 2)' % peaks)   # the pool is used fully and never exceeded
-        waits = [float(re.search(r'slot wait (\d+)s', o).group(1)) for o in (oa, ob)]
-        self.assertTrue(all(re.search(r'slot wait \d+s', o) for o in (oa, ob)), oa + ob)
+        # the run's own total is the summary line ('; slot wait Ns (inside the wall'); the per-job lines also say 'slot wait Ns' (#346)
+        self.assertTrue(all(re.search(r'; slot wait \d+s \(inside', o) for o in (oa, ob)), oa + ob)
+        waits = [float(re.search(r'; slot wait (\d+)s \(inside', o).group(1)) for o in (oa, ob)]
         self.assertGreaterEqual(max(waits), 1.0, 'a run with 2 of 4 jobs waiting for a slot must report it: %s\n%s%s' % (waits, oa, ob))
         self.assertIn('waiting for a free CPU slot', oa + ob)
 

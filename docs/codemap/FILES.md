@@ -352,8 +352,8 @@
   orient_out, orient_vn, rotz, frame_raster, probes, call_sphere, front, truth
 - `tests/pf_ids.py` (45 lines): pf_ids.py - the quantity ids of src/pf_q.h for one build (the emulator tests index pf_cyc / pf_cnt / pf_us by them; #339).
   level, qid, legacy, gt_block
-- `tests/run_all.py` (557 lines): !/usr/bin/env python3
-  tier_flavours, in_tier, list_pairs, resolve, find_res_ref, kill, judge, parse_checks, evaluate, judge_job, script_of, wanted_jobs, run_gate_touched, changed_files, log_jobs, main, loop, report, load_known, write_known
+- `tests/run_all.py` (596 lines): !/usr/bin/env python3
+  tier_flavours, in_tier, list_pairs, resolve, find_res_ref, suite_wall, kill, judge, parse_checks, evaluate, judge_job, script_of, wanted_jobs, run_gate_touched, changed_files, log_jobs, main, loop, report, load_known, write_known
 - `tests/seam_coverage.py` (210 lines): BUG-043: compiled first-person crease draws, shader outputs and software coverage A/B.
   vertex, run159
 - `tests/seam_pgrp.py` (387 lines): task 151d: S-HYB program grouping (seam_model.c sem_psched, seam_hyb.c H2 / H1 resident) on emu_gpu's real D3D push buffer.
@@ -400,7 +400,7 @@
   _ask, occ_off, cflags, layer_flags, build
 - `tools/capture_cap.py` (222 lines): capture_cap.py - size caps for the PC's capture folders (task #60, owner D-proc-80). stdlib only.
   _read_json, load_caps, running_outdirs, _recent, _is_link, _root_ok, _under, prune, enforce, agent_log_writer, running_jobs
-- `tools/check_isa.py` (74 lines): !/usr/bin/env python3
+- `tools/check_isa.py` (75 lines): !/usr/bin/env python3
   not_p3
 - `tools/cpu_slots.py` (137 lines): !/usr/bin/env python3
   pool_dir, pool_size, _parent, inherited, Slot, _note, try_acquire, holder, acquire, slot, main

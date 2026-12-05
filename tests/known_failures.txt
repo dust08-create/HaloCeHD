@@ -7,11 +7,6 @@
 # (`--write-known FILE --reason TEXT` writes it). run_all --known exits 1 on a NEW failing check, a crash / missing verdict line / timeout,
 # fewer checks than recorded, or checks with no row; known FAILs pass as named WARN lines. Only real product issues belong here; stale
 # expectations and harness gaps get fixed instead.
-job	check_isa/playtest	nasm cannot assemble the module standalone: src/asm/31_present_pacing.asm: symbol IP_EN_SRC not defined (tools/check_isa.py)
-job	check_isa/ptagent	nasm cannot assemble the module standalone: src/asm/31_present_pacing.asm: symbol IP_EN_SRC not defined (tools/check_isa.py)
-job	check_isa/release	nasm cannot assemble the module standalone: src/asm/31_present_pacing.asm: symbol IP_EN_SRC not defined (tools/check_isa.py)
-job	check_isa/study	nasm cannot assemble the module standalone: src/asm/31_present_pacing.asm: symbol IP_EN_SRC not defined (tools/check_isa.py)
-job	check_isa/telem	nasm cannot assemble the module standalone: src/asm/31_present_pacing.asm: symbol IP_EN_SRC not defined (tools/check_isa.py)
 checks	emu_arena/playtest	46
 checks	emu_arena/ptagent	49
 checks	emu_arena/release	46
@@ -165,15 +160,10 @@ checks	emu_pbc/playtest	30
 checks	emu_pbc/ptagent	30
 checks	emu_pbc/release	30
 checks	emu_pbc/telem	30
-checks	emu_perf/playtest	523
-fail	emu_perf/playtest	only MMX/SSE1 SIMD instructions - check_isa did not finish (not an ISA finding):     raise CalledProcessError(retcode, cmd) | subprocess.CalledProcessError: Command '['nasm', '-f', 'bin', '-I', '/tmp/	emu_perf shells out to check_isa, which fails as above; the release occ_fhook window instruction count is also stale (gov12 M0 check)
-checks	emu_perf/ptagent	523
-fail	emu_perf/ptagent	only MMX/SSE1 SIMD instructions - check_isa did not finish (not an ISA finding):     raise CalledProcessError(retcode, cmd) | subprocess.CalledProcessError: Command '['nasm', '-f', 'bin', '-I', '/tmp/	emu_perf shells out to check_isa, which fails as above; the release occ_fhook window instruction count is also stale (gov12 M0 check)
-checks	emu_perf/release	521
-fail	emu_perf/release	gov12 M0: the depth-source seam: occ_fhook window == # instructions (pre-M0 release #, -2; task 031 +6: seam_frame_begin call + its one compare (4), the range's alpha byte for SEAM (2); task 147e +129	emu_perf shells out to check_isa, which fails as above; the release occ_fhook window instruction count is also stale (gov12 M0 check)
-fail	emu_perf/release	only MMX/SSE1 SIMD instructions - check_isa did not finish (not an ISA finding):     raise CalledProcessError(retcode, cmd) | subprocess.CalledProcessError: Command '['nasm', '-f', 'bin', '-I', '/tmp/	emu_perf shells out to check_isa, which fails as above; the release occ_fhook window instruction count is also stale (gov12 M0 check)
-checks	emu_perf/telem	523
-fail	emu_perf/telem	only MMX/SSE1 SIMD instructions - check_isa did not finish (not an ISA finding):     raise CalledProcessError(retcode, cmd) | subprocess.CalledProcessError: Command '['nasm', '-f', 'bin', '-I', '/tmp/	emu_perf shells out to check_isa, which fails as above; the release occ_fhook window instruction count is also stale (gov12 M0 check)
+checks	emu_perf/playtest	524
+checks	emu_perf/ptagent	524
+checks	emu_perf/release	522
+checks	emu_perf/telem	524
 checks	emu_playtest/playtest	105
 checks	emu_playtest/ptagent	110
 checks	emu_prof/study	43

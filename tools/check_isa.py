@@ -46,8 +46,9 @@ with tempfile.TemporaryDirectory(prefix='h720-isa-') as t:
     functions = [(int(m_[1], 16), int(m_[2], 16), m_[3]) for m_ in
                  re.finditer(r'^([0-9a-f]+)\s+\w+\s+F\s+\.all\s+([0-9a-f]+)\s+(\S+)$', symbols, re.M)]
     if not functions: sys.exit('ISA check: no C function symbols found; refusing an empty scan')
+    # the nasm %define lines are the build's own (h720-build --info: asm_defines = flavour flags + IP_EN_SRC; #355), not a copy
     w = os.path.join(t, 'w.asm'); lst = os.path.join(t, 'w.lst')
-    open(w, 'w').write("%%define BUILD_TAG 'isa'\n%%define CAVE_SIZE 0x%x\n%s%%include \"%s\"\n" % (CAVE, ('%define GUARD 1\n' if GUARD else '') + ('%define TELEM 1\n' if TELEM or AGENT else '') + ('%define TICKSTUDY 1\n' if STUDY else '') + ('%define PLAYTEST 1\n' if PLAYTEST else '') + ('%define PTAGENT 1\n' if AGENT else '') + ('%define OWNERTEST 1\n' if OWNER else ''), src.replace('\\', '/')))
+    open(w, 'w').write("%%define BUILD_TAG 'isa'\n%%define CAVE_SIZE 0x%x\n%s%%include \"%s\"\n" % (CAVE, I['asm_defines'], src.replace('\\', '/')))
     subprocess.check_call(['nasm', '-f', 'bin', '-I', t + '/', '-I', os.path.dirname(src) + '/', '-o', os.path.join(t, 'o.bin'), '-l', lst, w], cwd=t)
     md = Cs(CS_ARCH_X86, CS_MODE_32); md.detail = True
     bad = 0; n = 0
