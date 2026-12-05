@@ -2939,7 +2939,6 @@ function:tests/emu_perf.py:mk	function	mk: emits one graphics phase marker in th
 function:tests/emu_perf.py:oc_body	function	oc_body: emulates an occlusion-hook body with a fixed work cost.	Entry: oc_body(a). Returns: 0. Uses: us_adv. Host Python; no game hook.
 function:tests/emu_perf.py:occ_frame_with	function	occ_frame_with: submits test triangles to the culler in bounded geometry batches.	Entry: occ_frame_with(tris). Uses: E.call, E.mu.mem_write, len, range, setup. Host Python; no game hook.
 function:tests/emu_perf.py:occ_lv0	function	occ_lv0: clears governor culler-quality overrides present in the tested build.	Entry: occ_lv0(). Uses: E.w32. Host Python; no game hook.
-function:tests/emu_perf.py:opts_lines	function	opts_lines: builds and reads all performance-options overlay strings.	Entry: opts_lines(). Returns: E.mem(BUF, 1600).decode('utf-16le').split('\x00'). Uses: E.call, E.mem, E.mem(BUF, 1600).decode, E.mem(BUF, 1600).decode('utf-16le').split, E.mu.mem_write, E.mu.reg_write, bytes. Host Python; no game hook.
 function:tests/emu_perf.py:pad	function	pad: seeds a controller's back-and-up state for a performance hotkey case.	Entry: pad(back, up, i=1). Uses: E.mu.mem_write, bytes. Host Python; no game hook.
 function:tests/emu_perf.py:padd	function	padd: seeds a controller's back-and-down state for a performance hotkey case.	Entry: padd(back, down, i=0). Uses: E.mu.mem_write, bytes. Host Python; no game hook.
 function:tests/emu_perf.py:padl	function	padl: seeds a controller's back-and-left state for a performance hotkey case.	Entry: padl(back, left, i=2). Uses: E.mu.mem_write, bytes. Host Python; no game hook.
@@ -4365,7 +4364,6 @@ function:tests/emu_ovfmt.py:put	function	put: writes input values into the emula
 function:tests/emu_ovfmt.py:cell_bytes	function	cell_bytes: reads a cell back from the emulated memory.	cell_bytes: name, width, count.
 function:tests/emu_ovfmt.py:state	function	state: fingerprints everything the formatter reads or clears after a pass.	state: sha256 over all cells, the period block and st_ready; the dev ledger is left out (it counts instructions).
 function:tests/emu_ovfmt.py:textbuf	function	textbuf: reads the text buffer and splits it into lines.	textbuf: sha256 of the whole 4096 wchar buffer plus the lines up to the end.
-function:tests/emu_perf.py:perf_only_lines	function	perf_only_lines: builds the text with only the performance lines on and returns them.	perf_only_lines: stats_build with set_stats 0, set_pstats 1, a very wide layout and no load sums; returns the lines up to the end.
 buffer:src/pf_ov.c:ov_gg:array	buffer	ov_gg: names the columns of the graphics phase line.	ov_gg: static const struct ov_grp array, 13 entries (name, first phase, count).
 buffer:src/pf_ov.c:ov_gc:array	buffer	ov_gc: names the columns of the processor phase line.	ov_gc: static const struct ov_grp array, 13 entries (name, first phase, count).
 buffer:src/pf_ov.c:ov_fine:array	buffer	ov_fine: names the fine graphics phases of the lights, surfaces and effects detail lines.	ov_fine: static const char *const array, 17 names for phases 5 to 21.
