@@ -190,9 +190,9 @@
   sh_clear, sc_same, has_sub, shader_opaque, occ_scen_begin, occ_scen_part, occ_scen_end, occ_scen_raster, occ_dump_prep, flr, dec_ghash, dec_match, dch_alloc, dch_slot, occ_decal, occ_ptl_pre
 - `src/occ_tests.c` (370 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
   vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, occ_sky_rects
-- `src/pf.c` (376 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
+- `src/pf.c` (381 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
   pf_rect_cyc, pf_cull_cyc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_frame, pf_window, pf_put, pf_ms, pf_stats_line
-- `src/pf.h` (342 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
+- `src/pf.h` (343 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
   pf_now, pf_clk, pf_to_us, pf_k, pf_sp_leave, pf_rg_enter, pf_rg_leave, pf_lf_enter, pf_lf_leave, hl_leave, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo
 - `src/pf_q.h` (142 lines): pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
 
@@ -290,7 +290,7 @@
   check, ordered, ulp, build_env, Occ, old_sqrt, old_radius, new_radius, r2_of, scene
 - `tests/emu_pbc.py` (199 lines): !/usr/bin/env python3
   check, set_get, _alloc, walk, draw, ok_draw
-- `tests/emu_perf.py` (2901 lines): import os
+- `tests/emu_perf.py` (2906 lines): import os
   OST, check, _sp, endvis, getvis, frame, us_adv, fh_body, oc_body, lim_body2, mk, pframe, run_frames, tier_txt, clr, pad, padd, proj, light, spot_tag, entry, stock_sphere, spot, lit_points, contains, area, opts_line, opts_lines, _call_to, lpass, samples, holds, lit30, lvs, gframes, reset_gov, _dsl, dyn_on, H, rg ...
 - `tests/emu_playtest.py` (616 lines): !/usr/bin/env python3
   check, priv, ntcreate, ntwrite, ntread, ntclose, ntqdir, ntqvol, ntsetinfo, exalloc, valid, bc_lines, _call, press, release, core_save, main_loop_core_save, nxt, snap_at, count, crash_case, rdtsc_hook, invalid, entry, count, cost
@@ -316,7 +316,7 @@
   check, k_alloc, k_free, h_alloc, put, get, apply, ar_va, ar_bytes, slot, page, mirror, hdr, draw_of, tex_of, world, S_, tex, reg, snap, cdraw, vsc, rdraw, _h4a0, frame_walk, knob, shst, batch, mmput, vp_of, off_of, model, shadow_chip_legal, run_case, qlive, batch_state, round_memory, batch_checks, diffs, short ...
 - `tests/emu_shots.py` (318 lines): !/usr/bin/env python3
   check, Boot, bmp_ok, fatx_ok
-- `tests/emu_t0d.py` (916 lines): !/usr/bin/env python3
+- `tests/emu_t0d.py` (918 lines): !/usr/bin/env python3
   check, rd_hook, ptimer, vent, visentry, makespace, fhook, st, clear, on, win, desc0, publish, burn_add, frame, land, spin_rd, arm_spin, ost, fA, stepon, waits, kick_land, noland, fh_col, capture, ctx, qframe, stamp, ef, ocf, gf, cst, cv_on, pc, gen, scope, setw, mark, gpu
 - `tests/emu_t0d2tools.py` (470 lines): !/usr/bin/env python3
   check, ConSim, _scene_stub, new_sim, bench

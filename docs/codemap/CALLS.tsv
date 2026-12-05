@@ -220,7 +220,6 @@ cv_resolve	cv_ts
 cv_resolve	gs_ns_us
 cv_split_frame	cv_hist
 cv_split_frame	cv_us16
-cv_split_frame	pf_cull_cyc
 cv_tl	pf_k
 dbg_draw_overlay	pt_draw
 dbg_overlay_late	dbg_draw_overlay
@@ -3083,7 +3082,6 @@ t0d_landed	gs_ns_us
 t0d_landed	t0d_hist
 t0d_landed	t0d_sdhist
 t0d_landed	t0d_verdict
-t0d_mframe	pf_cull_cyc
 t0d_mframe	t0d_us
 t0d_msp_begin	pf_cull_cyc
 t0d_msp_end	pf_cull_cyc

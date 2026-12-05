@@ -1223,10 +1223,10 @@ cv0.c - culler v2 stage V0 (docs/modules/culler.md V0 / decision D11). TELEM bui
 
 - Exports / asm entry labels (source candidates): `cv0_frame`, `cv0_mark`, `cv0_pt_e`, `cv0_pt_p0`, `cv0_pt_p1`, `cv0_walk`, `cv_enter`, `cv_frame_hit`, `cv_leave`, `cv_ranges_hit`
 - Exported data (source candidates): `cv0_cyc`, `cv0_held`, `cv0_hold`, `cv0_on`, `cv0_reset`, `cv0_st`
-- Calls modules: `src/dev/t0d.c`, `src/dev/telem.c`, `src/gpu_own.c`, `src/gpu_span.c`, `src/occ_pbj.c`, `src/pf.c`, `src/pf.h`
+- Calls modules: `src/dev/t0d.c`, `src/dev/telem.c`, `src/gpu_own.c`, `src/gpu_span.c`, `src/occ_pbj.c`, `src/pf.h`
 - Called by modules: `src/dev/occ_hyb.c`, `src/occ.c`
-- Reads (candidate): `cull_time`, `cv0_cyc`, `cv0_held`, `cv0_hold`, `cv0_on`, `cv0_reset`, `cv0_st`, `cv_cls`, `cv_cur`, `cv_cur_e`, `cv_erec`, `cv_f_on`, `cv_fn`, `cv_gcal`, `cv_open`, `cv_pm`, `cv_pput`, `cv_pputm`, `cv_put`, `cv_putm`, `cv_seq`, `cv_t`, `cv_tcr`, `cv_te`, `cv_tlm`, `cv_tp1`, `cv_w`, `cv_walk_p`, `cvr`, `gov_gpu_busy_last`, `h`, `i`, `k`, `occ_st`, `pbj_lap`, `pf_cyc`, `prev`, `seam_culler`, `struct`, `tl_src`, `v`
-- Writes (candidate, includes pointer arguments): `cull_time`, `cv0_cyc`, `cv0_held`, `cv0_hold`, `cv0_on`, `cv0_reset`, `cv0_st`, `cv_cls`, `cv_cur`, `cv_cur_e`, `cv_erec`, `cv_f_on`, `cv_fn`, `cv_gcal`, `cv_open`, `cv_pm`, `cv_pput`, `cv_pputm`, `cv_put`, `cv_putm`, `cv_seq`, `cv_t`, `cv_tcr`, `cv_te`, `cv_tlm`, `cv_tp1`, `cv_w`, `cv_walk_p`, `cvr`, `h`, `i`, `k`, `occ_st`, `prev`, `seam_culler`, `tl_src`
+- Reads (candidate): `cull_time`, `cv0_cyc`, `cv0_held`, `cv0_hold`, `cv0_on`, `cv0_reset`, `cv0_st`, `cv_cls`, `cv_cur`, `cv_cur_e`, `cv_erec`, `cv_f_on`, `cv_fn`, `cv_gcal`, `cv_open`, `cv_pm`, `cv_pput`, `cv_pputm`, `cv_put`, `cv_putm`, `cv_seq`, `cv_t`, `cv_tcr`, `cv_te`, `cv_tlm`, `cv_tp1`, `cv_w`, `cv_walk_p`, `cvr`, `gov_gpu_busy_last`, `h`, `i`, `k`, `occ_st`, `pbj_lap`, `pf_cull_last_cyc`, `pf_ras_last`, `prev`, `seam_culler`, `struct`, `tl_src`, `v`
+- Writes (candidate, includes pointer arguments): `cull_time`, `cv0_cyc`, `cv0_held`, `cv0_hold`, `cv0_on`, `cv0_reset`, `cv0_st`, `cv_cls`, `cv_cur`, `cv_cur_e`, `cv_erec`, `cv_f_on`, `cv_fn`, `cv_gcal`, `cv_open`, `cv_pm`, `cv_pput`, `cv_pputm`, `cv_put`, `cv_putm`, `cv_seq`, `cv_t`, `cv_tcr`, `cv_te`, `cv_tlm`, `cv_tp1`, `cv_w`, `cv_walk_p`, `cvr`, `h`, `i`, `k`, `occ_st`, `pf_cull_last_cyc`, `prev`, `seam_culler`, `tl_src`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_FLR`, `GM_PRESENT`, `GM_SKY`
 - Ownership regions (ids do not imply order): none observed
@@ -1252,10 +1252,8 @@ flowchart LR
   n6 --> n0
   n7["src/occ_pbj.c"]
   n0 --> n7
-  n8["src/pf.c"]
+  n8["src/pf.h"]
   n0 --> n8
-  n9["src/pf.h"]
-  n0 --> n9
 ```
 
 ## src/dev/disk_sim.c
@@ -1709,8 +1707,8 @@ t0d.c - governor stage T0d measurements (docs/modules/culler.md).
 - Exported data (source candidates): `t0d_clk_req`, `t0d_col_b0`, `t0d_col_cyc`, `t0d_col_t0`, `t0d_cons`, `t0d_margin_us`, `t0d_msc`, `t0d_on`, `t0d_pred_lat_us`, `t0d_ra`, `t0d_reset`, `t0d_scn`, `t0d_sco`, `t0d_seq`, `t0d_seqn`, `t0d_snap`, `t0d_snap_cons`, `t0d_snap_req`, `t0d_snap_seq`, `t0d_snap_seqn`, `t0d_spin_us`, `t0d_src`, `t0d_st`, `t0d_xb`
 - Calls modules: `src/gpu_own.c`, `src/gpu_push.c`, `src/gpu_span.c`, `src/pf.c`, `src/pf.h`
 - Called by modules: `src/dev/cv0.c`, `src/occ.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_scenery.c`, `src/occ_tests.c`
-- Reads (candidate): `busy`, `f_ba`, `f_bb`, `f_bfh`, `f_bo`, `f_col`, `f_gcal`, `f_hb`, `f_hrb`, `f_oc`, `f_on`, `f_ovh`, `f_ph`, `f_pm`, `f_seen`, `f_seq`, `f_sn`, `f_ta`, `f_tb`, `f_tfh`, `f_to`, `f_tprev`, `f_twb`, `f_wa`, `f_wb_`, `f_wbt`, `f_wfh`, `f_wo`, `gov_gpu_busy_last`, `gov_gpu_span_last`, `gov_hy_us`, `gov_pp_us`, `h`, `have`, `i`, `k`, `m_c0`, `m_col`, `m_cyc`, `m_m0`, `m_t0`, `nrng`, `occ_st`, `occ_valid`, `pf_us`, `pv_c0`, `pv_c1`, `pv_c2`, `pv_k`, `pv_kq`, `pv_o`, `pv_t`, `rng`, `sc`, `slot`, `struct`, `t0_fn`, `t0d_clk_req`, `t0d_col_cyc`, `t0d_cons` (+19; see source)
-- Writes (candidate, includes pointer arguments): `busy`, `f_ba`, `f_bb`, `f_bfh`, `f_bo`, `f_col`, `f_gcal`, `f_hb`, `f_hrb`, `f_oc`, `f_on`, `f_ovh`, `f_ph`, `f_pm`, `f_seen`, `f_seq`, `f_sn`, `f_ta`, `f_tb`, `f_tfh`, `f_to`, `f_tprev`, `f_twb`, `f_wa`, `f_wb_`, `f_wbt`, `f_wfh`, `f_wo`, `h`, `have`, `i`, `k`, `m_c0`, `m_col`, `m_cyc`, `m_m0`, `m_t0`, `occ_st`, `rng`, `sc`, `slot`, `t0_fn`, `t0d_clk_req`, `t0d_col_cyc`, `t0d_cons`, `t0d_on`, `t0d_ra`, `t0d_reset`, `t0d_seq`, `t0d_seqn`, `t0d_snap`, `t0d_snap_cons`, `t0d_snap_req`, `t0d_snap_seq`, `t0d_snap_seqn`, `t0d_st`, `t0d_xb`, `t0e`, `t0p_a`, `tl_src` (+2; see source)
+- Reads (candidate): `busy`, `f_ba`, `f_bb`, `f_bfh`, `f_bo`, `f_col`, `f_gcal`, `f_hb`, `f_hrb`, `f_oc`, `f_on`, `f_ovh`, `f_ph`, `f_pm`, `f_seen`, `f_seq`, `f_sn`, `f_ta`, `f_tb`, `f_tfh`, `f_to`, `f_tprev`, `f_twb`, `f_wa`, `f_wb_`, `f_wbt`, `f_wfh`, `f_wo`, `gov_gpu_busy_last`, `gov_gpu_span_last`, `gov_hy_us`, `gov_pp_us`, `h`, `have`, `i`, `k`, `m_c0`, `m_col`, `m_cyc`, `m_m0`, `m_t0`, `nrng`, `occ_st`, `occ_valid`, `pf_cull_last_cyc`, `pf_us`, `pv_c0`, `pv_c1`, `pv_c2`, `pv_k`, `pv_kq`, `pv_o`, `pv_t`, `rng`, `sc`, `slot`, `struct`, `t0_fn`, `t0d_clk_req`, `t0d_col_cyc` (+20; see source)
+- Writes (candidate, includes pointer arguments): `busy`, `f_ba`, `f_bb`, `f_bfh`, `f_bo`, `f_col`, `f_gcal`, `f_hb`, `f_hrb`, `f_oc`, `f_on`, `f_ovh`, `f_ph`, `f_pm`, `f_seen`, `f_seq`, `f_sn`, `f_ta`, `f_tb`, `f_tfh`, `f_to`, `f_tprev`, `f_twb`, `f_wa`, `f_wb_`, `f_wbt`, `f_wfh`, `f_wo`, `h`, `have`, `i`, `k`, `m_c0`, `m_col`, `m_cyc`, `m_m0`, `m_t0`, `occ_st`, `pf_cull_last_cyc`, `rng`, `sc`, `slot`, `t0_fn`, `t0d_clk_req`, `t0d_col_cyc`, `t0d_cons`, `t0d_on`, `t0d_ra`, `t0d_reset`, `t0d_seq`, `t0d_seqn`, `t0d_snap`, `t0d_snap_cons`, `t0d_snap_req`, `t0d_snap_seq`, `t0d_snap_seqn`, `t0d_st`, `t0d_xb`, `t0e`, `t0p_a` (+3; see source)
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`, `GM_SKY`
 - Ownership regions (ids do not imply order): none observed
@@ -2899,11 +2897,11 @@ flowchart LR
 pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
 
 - Exports / asm entry labels (source candidates): `pf_cull_cyc`, `pf_stats_line`
-- Exported data (source candidates): `b42_stop_tick`, `fa_nbk`, `fa_nsite`, `pf_cnt`, `pf_cyc`, `pf_gi_busy`, `pf_gi_max`, `pf_gi_mean`, `pf_gi_n`, `pf_gi_wk`, `pf_jit`, `pf_max`, `pf_mean`, `pf_n`, `pf_ret`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_last`, `pf_stamps_rect`, `pf_stamps_rect_last`, `pf_t0`, `pf_tmp`, `pf_tsc_us`, `pf_us`, `pf_w0`, `pf_wait`, `pf_win`
+- Exported data (source candidates): `b42_stop_tick`, `fa_nbk`, `fa_nsite`, `pf_cnt`, `pf_cull_last_cyc`, `pf_cyc`, `pf_gi_busy`, `pf_gi_max`, `pf_gi_mean`, `pf_gi_n`, `pf_gi_wk`, `pf_jit`, `pf_max`, `pf_mean`, `pf_n`, `pf_ras_last`, `pf_ret`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_last`, `pf_stamps_rect_last`, `pf_t0`, `pf_tmp`, `pf_tsc_us`, `pf_us`, `pf_w0`, `pf_wait`, `pf_win`
 - Calls modules: `src/pf.h`
-- Called by modules: `src/dev/cv0.c`, `src/dev/t0d.c`, `src/gov.c`
-- Reads (candidate): `dev_overhead_us`, `gov_busy_pp`, `gov_cyc_ip`, `gov_gi_pace`, `gov_gi_seq`, `gov_gi_span`, `gov_gi_starve`, `gov_gi_wg`, `gov_gi_wk`, `gov_gpu_busy_last`, `gov_meter`, `i`, `k`, `nm`, `pf_cnt`, `pf_cyc`, `pf_gb`, `pf_gi_mean`, `pf_gm`, `pf_gn`, `pf_gs`, `pf_gseq`, `pf_gwg`, `pf_gwk`, `pf_jit`, `pf_jskip`, `pf_mean`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_rect`, `pf_us`, `pf_wait`, `pf_win`, `pf_wm`, `pf_wn`, `pf_ws`, `sem_rec_cycles`, `struct`, `v`
-- Writes (candidate, includes pointer arguments): `gov_gi_seq`, `gov_gi_wg`, `gov_gpu_busy_last`, `i`, `k`, `nm`, `pf_cnt`, `pf_cyc`, `pf_gb`, `pf_gi_busy`, `pf_gi_max`, `pf_gi_mean`, `pf_gi_n`, `pf_gi_wk`, `pf_gm`, `pf_gn`, `pf_gs`, `pf_gseq`, `pf_gwg`, `pf_gwk`, `pf_jit`, `pf_max`, `pf_mean`, `pf_n`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_last`, `pf_stamps_rect`, `pf_stamps_rect_last`, `pf_us`, `pf_win`, `pf_wm`, `pf_wn`, `pf_ws`, `v`
+- Called by modules: `src/dev/t0d.c`, `src/gov.c`
+- Reads (candidate): `dev_overhead_us`, `gov_busy_pp`, `gov_cyc_ip`, `gov_gi_pace`, `gov_gi_seq`, `gov_gi_span`, `gov_gi_starve`, `gov_gi_wg`, `gov_gi_wk`, `gov_gpu_busy_last`, `gov_meter`, `i`, `k`, `nm`, `pf_cnt`, `pf_cyc`, `pf_gb`, `pf_gi_mean`, `pf_gm`, `pf_gn`, `pf_gs`, `pf_gseq`, `pf_gwg`, `pf_gwk`, `pf_jit`, `pf_jskip`, `pf_mean`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_rect_last`, `pf_us`, `pf_wait`, `pf_win`, `pf_wm`, `pf_wn`, `pf_ws`, `sem_rec_cycles`, `struct`, `v`
+- Writes (candidate, includes pointer arguments): `gov_gi_seq`, `gov_gi_wg`, `gov_gpu_busy_last`, `i`, `k`, `nm`, `pf_cnt`, `pf_cull_last_cyc`, `pf_cyc`, `pf_gb`, `pf_gi_busy`, `pf_gi_max`, `pf_gi_mean`, `pf_gi_n`, `pf_gi_wk`, `pf_gm`, `pf_gn`, `pf_gs`, `pf_gseq`, `pf_gwg`, `pf_gwk`, `pf_jit`, `pf_max`, `pf_mean`, `pf_n`, `pf_ras_last`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_last`, `pf_stamps_rect_last`, `pf_us`, `pf_win`, `pf_wm`, `pf_wn`, `pf_ws`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
@@ -2913,14 +2911,12 @@ pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by
 ```mermaid
 flowchart LR
   n0["src/pf.c"]
-  n1["src/dev/cv0.c"]
+  n1["src/dev/t0d.c"]
   n1 --> n0
-  n2["src/dev/t0d.c"]
+  n2["src/gov.c"]
   n2 --> n0
-  n3["src/gov.c"]
-  n3 --> n0
-  n4["src/pf.h"]
-  n0 --> n4
+  n3["src/pf.h"]
+  n0 --> n3
 ```
 
 ## src/playtest/64_playtest.asm
