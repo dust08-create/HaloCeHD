@@ -1,0 +1,109 @@
+//! The box-wide CPU slot pool (D-proc-113, #347), the Rust side of `tools/cpu_slots.py`: 6 slots, each an exclusive `flock`
+//! on `<dir>/slot<i>`. `tests/run_all.py` and `tools/build_all.py` take ONE slot per busy process; the gate keeps its
+//! whole-run lock (#74) and, once it has that, takes ALL the slots, so its wall is measured with no other run burning a core
+//! (its jobs are multi-threaded cargo and test runs: one slot per gate job would let a neighbour's load into the 600 s wall).
+//! The wait for the slots is part of the reported lock wait, not of the wall. A killed gate frees its slots (the flock dies
+//! with the process); children do not inherit the descriptors (Rust opens close-on-exec).
+//!
+//! Jobs the gate starts carry `CPU_SLOTS_HELD=<gate pid>:<dir>`; `cpu_slots.py` takes no slot for a process with that live
+//! ancestor, so a test run inside the gate (it may start run_all.py) cannot wait on slots its own gate holds.
+
+use std::fs::{File, OpenOptions, TryLockError};
+use std::os::unix::fs::OpenOptionsExt as _;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+/// Slots in the pool (the 6 CPUs of the WSL box); `CPU_SLOTS_N` overrides it (the tests).
+const N_DEFAULT: usize = 6;
+const REPORT_EVERY: Duration = Duration::from_secs(30);
+const POLL: Duration = Duration::from_millis(200);
+/// Environment variable naming the live ancestor that holds every slot (`<pid>:<dir>`).
+pub const HELD_ENV: &str = "CPU_SLOTS_HELD";
+
+static HELD: OnceLock<String> = OnceLock::new();
+
+/// The pool directory: `CPU_SLOTS_DIR`, else `<GATE_LOCK>.slots` when a test points the gate lock elsewhere (an isolated
+/// pool), else `/home/claude/.cache/cpu-slots`, else `~/.cache/cpu-slots` (a developer's own machine).
+#[must_use]
+pub fn dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("CPU_SLOTS_DIR") {
+        return PathBuf::from(d);
+    }
+    if let Some(l) = std::env::var_os("GATE_LOCK") {
+        let mut s = l;
+        s.push(".slots");
+        return PathBuf::from(s);
+    }
+    if Path::new("/home/claude").is_dir() {
+        return PathBuf::from("/home/claude/.cache/cpu-slots");
+    }
+    std::env::var_os("HOME").map_or_else(std::env::temp_dir, PathBuf::from).join(".cache/cpu-slots")
+}
+
+#[must_use]
+pub fn size() -> usize {
+    std::env::var("CPU_SLOTS_N").ok().and_then(|v| v.parse().ok()).filter(|n| *n > 0).unwrap_or(N_DEFAULT)
+}
+
+/// `(CPU_SLOTS_HELD, value)` for a child, once this process holds every slot; None before that and in `--static` runs.
+#[must_use]
+pub fn held_env() -> Option<(&'static str, &'static str)> {
+    HELD.get().map(|v| (HELD_ENV, v.as_str()))
+}
+
+/// Takes every slot in ascending order (every taker scans the same way and a one-slot taker never waits while holding
+/// one, so two takers cannot deadlock; the whole-run lock already admits one all-slot taker at a time), waiting for
+/// holders to finish. `say` gets a line when a wait starts and every 30 s after.
+///
+/// # Errors
+/// A slot file cannot be opened or locked.
+pub fn take_all(who: &str, say: &mut dyn FnMut(&str)) -> Result<Vec<File>, String> {
+    let d = dir();
+    std::fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
+    let (t0, mut last) = (Instant::now(), None::<Instant>);
+    let mut files = Vec::new();
+    for i in 0..size() {
+        let p = d.join(format!("slot{i}"));
+        let mut f = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o666)
+            .open(&p)
+            .map_err(|e| format!("cannot open the CPU slot {}: {e}", p.display()))?;
+        loop {
+            match f.try_lock() {
+                Ok(()) => break,
+                Err(TryLockError::WouldBlock) => {
+                    if last.is_none_or(|t| t.elapsed() >= REPORT_EVERY) {
+                        let h = std::fs::read_to_string(&p).unwrap_or_default();
+                        say(&format!(
+                            "waiting for CPU slot {i} of {} ({}); waited {:.0} s so far",
+                            size(),
+                            if h.trim().is_empty() { "holder unknown" } else { h.trim() },
+                            t0.elapsed().as_secs_f64()
+                        ));
+                        last = Some(Instant::now());
+                    }
+                    sleep(POLL);
+                }
+                Err(TryLockError::Error(e)) => return Err(format!("cannot lock {}: {e}", p.display())),
+            }
+        }
+        note(&mut f, who);
+        files.push(f);
+    }
+    let _ = HELD.set(format!("{}:{}", std::process::id(), d.display()));
+    Ok(files)
+}
+
+fn note(f: &mut File, who: &str) {
+    use std::io::{Seek as _, SeekFrom, Write as _};
+    let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    if f.set_len(0).is_ok() && f.seek(SeekFrom::Start(0)).is_ok() {
+        let _ = f.write_all(format!("{who}, pid {}, since unix {t}", std::process::id()).as_bytes());
+    }
+}

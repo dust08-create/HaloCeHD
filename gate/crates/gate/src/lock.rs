@@ -4,6 +4,11 @@
 //! job, waits for it when another run holds it, reports the wait separately, and starts its wall from the moment the
 //! lock is taken. The lock dies with its holder (a killed gate releases it); children do not inherit the descriptor
 //! (Rust opens close-on-exec), so a leftover child never keeps the box locked.
+//!
+//! D-proc-113 (#347): the lock stays whole-run, and once it is held the run also takes every slot of the box-wide CPU pool
+//! (`pool.rs`, shared with `tests/run_all.py` and `tools/build_all.py`, which take one slot per process). The gate's jobs are
+//! multi-threaded (cargo, test runs), so one slot per gate job would let a neighbour's load into the 600 s wall; the wait for
+//! the slots counts in `waited`, which is not in the wall.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
@@ -39,6 +44,8 @@ pub fn path(fallback_dir: &Path) -> PathBuf {
 #[derive(Debug)]
 pub struct Held {
     _file: Option<File>,
+    /// every CPU slot of the pool (D-proc-113), released with the lock
+    _slots: Vec<File>,
     /// how long [`acquire`] waited
     pub waited: Duration,
 }
@@ -75,7 +82,7 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
         let canon = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
         if let Some(pid) = inherited_from(&v.to_string_lossy(), &canon, std::process::id()) {
             say(&format!("lock inherited from pid {pid}"));
-            return Ok(Held { _file: None, waited: Duration::ZERO });
+            return Ok(Held { _file: None, _slots: Vec::new(), waited: Duration::ZERO });
         }
         say("GATE_LOCK_HELD ignored (stale/foreign)");
     }
@@ -103,6 +110,8 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
             Err(TryLockError::Error(e)) => return Err(format!("cannot lock {}: {e}", path.display())),
         }
     }
+    // the gate lock is ours: now wait for the runs that hold one CPU slot each (they finish on their own), then own them all
+    let slots = crate::pool::take_all(who, say)?;
     let waited = t0.elapsed();
     clean_stale_tmp(SystemTime::now().checked_sub(TMP_GRACE), say);
     // the lock is ours: say who we are for the next waiter (best effort; the lock, not this text, is the truth)
@@ -114,7 +123,7 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
     if file.set_len(0).is_ok() && file.seek(SeekFrom::Start(0)).is_ok() {
         let _ = file.write_all(note.as_bytes());
     }
-    Ok(Held { _file: Some(file), waited })
+    Ok(Held { _file: Some(file), _slots: slots, waited })
 }
 
 /// The parent of `pid` from `/proc/<pid>/stat` (the field after the `)` that closes the command name); None when the
@@ -189,7 +198,12 @@ pub fn with_lock_cmd(args: &[String], fallback_dir: &Path) -> std::process::Exit
     eprintln!("gate with-lock: lock wait {:.1} s", held.waited.as_secs_f64());
     let canon = path(fallback_dir).canonicalize().unwrap_or_else(|_| path(fallback_dir));
     let tag = format!("{}:{}", std::process::id(), canon.display());
-    match std::process::Command::new(prog).args(rest).env(HELD_ENV, tag).status() {
+    let mut command = std::process::Command::new(prog);
+    command.args(rest).env(HELD_ENV, tag);
+    if let Some((k, v)) = crate::pool::held_env() {
+        command.env(k, v);
+    }
+    match command.status() {
         Ok(st) => std::process::ExitCode::from(u8::try_from(st.code().unwrap_or(1)).unwrap_or(1)),
         Err(e) => {
             eprintln!("gate with-lock: cannot start {prog}: {e}");
