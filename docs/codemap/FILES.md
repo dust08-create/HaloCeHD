@@ -352,8 +352,8 @@
   orient_out, orient_vn, rotz, frame_raster, probes, call_sphere, front, truth
 - `tests/pf_ids.py` (18 lines): pf_ids.py - the quantity ids of src/pf_q.h for one build (the emulator tests index pf_cyc / pf_cnt / pf_us by them; #339).
   level, qid
-- `tests/run_all.py` (336 lines): !/usr/bin/env python3
-  tier_flavours, in_tier, list_pairs, resolve, find_res_ref, kill, judge, main, loop, report, load_known
+- `tests/run_all.py` (542 lines): !/usr/bin/env python3
+  tier_flavours, in_tier, list_pairs, resolve, find_res_ref, kill, judge, parse_checks, evaluate, judge_job, script_of, wanted_jobs, run_gate_touched, changed_files, log_jobs, main, loop, report, load_known, write_known
 - `tests/seam_coverage.py` (210 lines): BUG-043: compiled first-person crease draws, shader outputs and software coverage A/B.
   vertex, run159
 - `tests/seam_pgrp.py` (387 lines): task 151d: S-HYB program grouping (seam_model.c sem_psched, seam_hyb.c H2 / H1 resident) on emu_gpu's real D3D push buffer.
@@ -412,7 +412,7 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (5477 lines): !/usr/bin/env python3
+- `tools/hw.py` (5494 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top ...
 - `tools/hw_bridge.py` (635 lines): !/usr/bin/env python3
   git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main

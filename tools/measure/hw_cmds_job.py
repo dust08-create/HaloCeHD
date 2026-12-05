@@ -4,7 +4,8 @@ Commands are separated by ';;' (e.g. ensure_build tag=X ;; poke addr=sym hex=01 
 --crash-hunt adds --require-deployed to every ensure_build. 'sleep N' waits N s. The lease is released at the end, and kept (ttl 1800) only when the last command is 'keep'; a trailing 'release' is not a command (hw.py: unknown subcommand, #253). Stops at the first failing command.
 Task 164: every hw.py runs in job mode (HW_JOB=1): long steps (to_game via the menus, scene-load) carry their own deadline, so
 scene-load works after other commands; --budget may go up to 900. 'scene-load NAME' runs scene-prepare (map via=auto + deathless).
-#328: 'wait-map [S]' waits (bounded, default 60 s, passive) until the console reports a map other than ui: put it after an ensure_build / relaunch and before scene-load (a redeploy leaves the profile menu up for a while).
+#328: 'wait-map [S]' waits (bounded, default 60 s, passive) until the console reports a map other than ui AND the screen is the game. It is only for AFTER a command that loads a level (to_game, scene-load, scene-prepare): right after an ensure_build / relaunch the console sits on the menu and it times out, so the job REFUSES (rc 2, no lease, nothing sent) a wait-map with no such command before it (a job that continues another one with @JOB is not checked). scene-load / scene-prepare wait for the level themselves (hw.scene_load: up to 90 s), no wait-map needed before them.
+--restore TAG: after the last command, also after a failed one or a job error, put the default build back (img319_job.restore: set_good t291cpta, ensure_build TAG retry + require_deployed, health; it prints `restore ...` lines and a RESTORE FAILED line); the job's rc stays the failing command's, or 3 when only the restore failed.
 set_good and ensure_build carry their own job-mode deadline (about 155 s / the deploy wait), still inside the job's ticket budget.
 #283: 'profile stock|owner [WAIT_S]' puts the console in a hardware profile (stock = slow disk mode 1 + g_slow_pm 1910, owner = disk off + 1000), prints one `profile {json}` line
 (before / after / in_force) and fails unless both are in force; 'profile status' prints the live state. The job puts both back when it ends, also after a failed command.
@@ -17,9 +18,16 @@ sys.path.insert(0, os.path.join(MOD, 'tools'))
 import hw
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import stock_profile as SP                                                    # (#283: tools/measure is sys.path[0], the script's own directory)
-crash_hunt = '--crash-hunt' in sys.argv[1:]
+import img319_job as IJ                                                        # (#328: restore())
+LOADERS = ('to_game', 'scene-load', 'scene-prepare')                          # #328: commands after which the console is in a level (wait-map is meaningful)
+argv = sys.argv[1:]; restore_tag = None
+if '--restore' in argv:                                                       # #328: --restore TAG
+    i = argv.index('--restore')
+    if i + 1 >= len(argv) or argv[i + 1].startswith('-') or argv[i + 1] == ';;': print('hw_cmds_job: --restore needs a build TAG', file=sys.stderr); sys.exit(2)
+    restore_tag = argv[i + 1]; argv = argv[:i] + argv[i + 2:]
+crash_hunt = '--crash-hunt' in argv
 cmds, cur = [], []
-for a in (x for x in sys.argv[1:] if x != '--crash-hunt'):
+for a in (x for x in argv if x != '--crash-hunt'):
     if a == ';;':
         if cur: cmds.append(cur); cur = []
     else: cur.append(a)
@@ -31,6 +39,23 @@ if at:
     if not cmds[0]: cmds.pop(0)
 if not cmds:                                                                   # nothing to run: no lease for it
     print('hw_cmds_job: no command given (--help)', file=sys.stderr); sys.exit(2)
+def cmd_at(c):
+    """#328: index of the command name in a job command: hw.py takes `--flag [value]` prefixes (`--budget 600 to_game c40`)"""
+    i = 0
+    while i < len(c) - 1 and c[i].startswith('--'): i += 2 if c[i] in hw.VALUE_FLAGS else 1
+    return i
+def menu_wait_map(cmds):
+    """#328: the first `wait-map` that no level-loading command precedes (job 349-a: wait-map right after ensure_build waited 60 s on the menu), else None"""
+    loaded = False
+    for c in cmds:
+        n = c[cmd_at(c)]
+        if n in LOADERS: loaded = True
+        elif n == 'wait-map' and not loaded: return c
+    return None
+bad = None if at else menu_wait_map(cmds)
+if bad:                                                                        # before the lease: nothing sent, nothing to undo
+    print('hw_cmds_job: refused: `%s` with no to_game / scene-load / scene-prepare before it: wait-map waits for screen=game and the console sits on the menu after an ensure_build / relaunch; '
+          'put the load first (scene-load / scene-prepare wait for the level themselves)' % ' '.join(bad), file=sys.stderr); sys.exit(2)
 try:
     tok = hw.acquire('pm', task='hwcmds', ttl=1800); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
     print('lease {"token": "%s"}' % t, flush=True)                     # (a later job can reuse it with @THISJOB)
@@ -51,7 +76,8 @@ try:
             if rc: break
             continue
         if crash_hunt and c[0] == 'ensure_build' and '--require-deployed' not in c: c = c + ['--require-deployed']
-        if c[0] == 'scene-load': c = ['scene-prepare'] + c[1:]
+        k = cmd_at(c)
+        if c[k] == 'scene-load': c = c[:k] + ['scene-prepare'] + c[k + 1:]
         rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=hw.DS.win_flags())
         print('<< rc', rc, flush=True)
         if rc: break
@@ -61,6 +87,12 @@ finally:
     if prof.found is not None:                                                      # #283: both knobs back, after a failed command too (the console may be down: then it says so and rc stays failed)
         hw.OWNER, hw.TOKEN = 'pm', t
         rc = prof.restore_all() or rc
+    if restore_tag:                                                                 # #328: the default build back after a failed command too (the profile first: the deploy reboots the console)
+        hw.OWNER, hw.TOKEN = 'pm', t
+        try: r = IJ.restore(hw, lambda m: print(m, flush=True), build=restore_tag)
+        except Exception as e: print('restore FAILED: %r' % (e,), flush=True); r = 3
+        if r: print('RESTORE FAILED: the console may not run %s / dev.xbe may not be %s (see the restore lines above)' % (restore_tag, restore_tag), flush=True)
+        rc = rc or r
 if not (cmds and cmds[-1][:1] == ['keep']):                             # release the lease unless the last command is 'keep'
     try: hw.OWNER, hw.TOKEN = 'pm', t; print('release', hw.release('pm', t), flush=True)
     except Exception as e: print('release failed', e, flush=True)

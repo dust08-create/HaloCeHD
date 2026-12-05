@@ -57,11 +57,19 @@ fn suite_file(name: &str) -> String {
     format!("tests/emu_{name}.py")
 }
 
-/// `gate/emu_suites.toml`: `[keep.NAME]` (modules, flavours, why, est) and `[strip]` NAME = reason.
+/// One STRIP suite: the modules whose change it is run for (`tests/run_all.py --touched`, D-proc-112) and why the
+/// gate does not run it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Strip {
+    pub modules: Vec<String>,
+    pub why: String,
+}
+
+/// `gate/emu_suites.toml`: `[keep.NAME]` (modules, flavours, why, est) and `[strip.NAME]` (modules, why).
 #[derive(Debug, Clone, Default)]
 pub struct Table {
     pub keep: Vec<Suite>,
-    pub strip: BTreeMap<String, String>,
+    pub strip: BTreeMap<String, Strip>,
 }
 
 /// Parses the table text (no tree checks; see `validate`).
@@ -74,11 +82,27 @@ pub fn parse(text: &str) -> Result<Table, String> {
         return Err(format!("{TABLE}: unknown section [{sec}]"));
     }
     let mut table = Table::default();
+    let str_list = |name: &str, entry: &toml::Table, key: &str| -> Result<Vec<String>, String> {
+        let arr = entry.get(key).and_then(toml::Value::as_array).ok_or_else(|| format!("{TABLE}: {name} needs {key} = [...]"))?;
+        let items: Vec<String> = arr.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect();
+        if items.is_empty() || items.len() != arr.len() {
+            return Err(format!("{TABLE}: {name}.{key} must be a non-empty list of strings"));
+        }
+        Ok(items)
+    };
     if let Some(strip) = doc.get("strip") {
         let strip = strip.as_table().ok_or_else(|| format!("{TABLE}: [strip] is not a table"))?;
-        for (name, why) in strip {
-            let why = why.as_str().filter(|w| !w.trim().is_empty()).ok_or_else(|| format!("{TABLE}: strip.{name} needs a reason"))?;
-            table.strip.insert(name.clone(), why.to_owned());
+        for (name, entry) in strip {
+            let entry = entry
+                .as_table()
+                .ok_or_else(|| format!("{TABLE}: strip.{name} is not a table (write [strip.{name}] with modules = [...] and why = \"...\")"))?;
+            if let Some(key) = entry.keys().find(|k| !["modules", "why"].contains(&k.as_str())) {
+                return Err(format!("{TABLE}: strip.{name}: unknown key {key}"));
+            }
+            let why = entry.get("why").and_then(toml::Value::as_str).filter(|w| !w.trim().is_empty());
+            let why = why.ok_or_else(|| format!("{TABLE}: strip.{name} needs a reason (why = \"...\")"))?;
+            let modules = str_list(&format!("strip.{name}"), entry, "modules")?;
+            table.strip.insert(name.clone(), Strip { modules, why: why.to_owned() });
         }
     }
     if let Some(keep) = doc.get("keep") {
@@ -122,12 +146,19 @@ pub fn validate(t: &Table, on_disk: &BTreeSet<String>, modules: &[(String, Vec<S
     let mut bad = Vec::new();
     for s in on_disk {
         if !t.strip.contains_key(s) && !t.keep.iter().any(|k| &k.name == s) {
-            bad.push(format!("{} is not classified in {TABLE} (add it under [keep.{s}] or [strip])", suite_file(s)));
+            bad.push(format!("{} is not classified in {TABLE} (add it under [keep.{s}] or [strip.{s}])", suite_file(s)));
         }
     }
     for name in t.keep.iter().map(|k| &k.name).chain(t.strip.keys()) {
         if !on_disk.contains(name) {
             bad.push(format!("{TABLE} names {name}, but {} does not exist", suite_file(name)));
+        }
+    }
+    for (name, st) in &t.strip {
+        for m in &st.modules {
+            if !modules.iter().any(|(n, _)| n == m) {
+                bad.push(format!("strip.{name}: module {m} is not in {MODULES}"));
+            }
         }
     }
     for k in &t.keep {
@@ -1042,6 +1073,126 @@ pub fn select(
     out
 }
 
+/// The suites of both lists a change touches, for `tests/run_all.py --touched` (D-proc-112): each with the file that selected
+/// it (`select`'s reason). A STRIP suite is selected by the same rules as a KEEP one (its own file, a helper it loads, a
+/// product file of one of its modules, the build pipeline, an unowned product file) except that editing the table or
+/// modules.json selects only KEEP suites: the gate's table check judges those files, and a reworded reason must not
+/// cost a full weekly run. A KEEP suite whose helpers cannot be derived is selected whenever anything changed (fail
+/// closed, as the gate does); a STRIP suite's helpers then come from `by_name`.
+///
+/// # Errors
+/// The table does not load.
+pub fn touched(
+    tree: &Path,
+    changed: &[String],
+    product: &dyn Fn(&str) -> bool,
+    pipeline: &dyn Fn(&str) -> bool,
+) -> Result<Vec<(String, String)>, String> {
+    let (t, modules) = load(tree)?;
+    let lenient = by_name(tree);
+    Ok(touched_with(&t, &modules, &|s: &Suite| closure(tree, &s.file()), &|s: &Suite| lenient(&s.file()), changed, product, pipeline))
+}
+
+/// The `.py` files under tools/ and tests/ (not tests/host), by file stem.
+fn py_by_stem(tree: &Path) -> BTreeMap<String, Vec<String>> {
+    fn walk(dir: &Path, rel: &str, depth: u8, out: &mut BTreeMap<String, Vec<String>>) {
+        let Ok(rd) = fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let rel = format!("{rel}/{name}");
+            if e.path().is_dir() {
+                if depth < 3 && !rel.starts_with("tests/host") && name != "target" && name != "fixtures" {
+                    walk(&e.path(), &rel, depth + 1, out);
+                }
+            } else if is_py(&name) {
+                out.entry(name.trim_end_matches(".py").trim_end_matches(".PY").to_owned()).or_default().push(rel);
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    for d in ["tools", "tests"] {
+        walk(&tree.join(d), d, 0, &mut out);
+    }
+    out
+}
+
+/// A suite's helpers by name, for a STRIP suite whose helpers `closure` cannot follow (a computed `getattr`, a
+/// subprocess with a built argument ...): the suite file plus every `.py` of tools/ and tests/ whose file stem occurs as
+/// a word in a file already in the set, to a fixpoint. It can miss a file loaded under a computed name, which is why only
+/// `touched` (an author's selection aid; the gate does not run STRIP suites) uses it, never a KEEP suite.
+fn by_name(tree: &Path) -> impl Fn(&str) -> BTreeSet<String> {
+    let stems = py_by_stem(tree);
+    let tree = tree.to_path_buf();
+    move |suite: &str| {
+        let mut seen: BTreeSet<String> = BTreeSet::from([suite.to_owned()]);
+        let mut todo = vec![suite.to_owned()];
+        while let Some(f) = todo.pop() {
+            let text = fs::read_to_string(tree.join(&f)).unwrap_or_default();
+            let words: BTreeSet<&str> = text.split(|c: char| !(c.is_alphanumeric() || c == '_')).filter(|w| !w.is_empty()).collect();
+            for (stem, paths) in &stems {
+                // run_all is the runner, not a helper: its name is in docstrings and is a function of emu_gpu
+                if stem != "run_all" && words.contains(stem.as_str()) {
+                    for p in paths {
+                        if seen.insert(p.clone()) {
+                            todo.push(p.clone());
+                        }
+                    }
+                }
+            }
+        }
+        seen
+    }
+}
+
+/// `touched` over a loaded table, with the closure of a suite given by `closure_of` (the tests give a fixed one).
+#[must_use]
+pub fn touched_with(
+    t: &Table,
+    modules: &[(String, Vec<String>)],
+    closure_of: &dyn Fn(&Suite) -> Result<BTreeSet<String>, String>,
+    lenient_of: &dyn Fn(&Suite) -> BTreeSet<String>,
+    changed: &[String],
+    product: &dyn Fn(&str) -> bool,
+    pipeline: &dyn Fn(&str) -> bool,
+) -> Vec<(String, String)> {
+    let strip: Vec<Suite> = t
+        .strip
+        .iter()
+        .map(|(n, s)| Suite { name: n.clone(), modules: s.modules.clone(), flavours: Vec::new(), why: s.why.clone(), est: 0 })
+        .collect();
+    let mut out = Vec::new();
+    for (is_keep, list, files) in [(true, t.keep.clone(), changed.to_vec()), (false, strip, changed.iter().filter(|f| *f != TABLE && *f != MODULES).cloned().collect())] {
+        let mut closures = Vec::new();
+        let mut broken: Vec<Option<String>> = Vec::new();
+        for s in &list {
+            match closure_of(s) {
+                Ok(c) => {
+                    closures.push(c);
+                    broken.push(None);
+                }
+                Err(e) if is_keep => {
+                    closures.push(BTreeSet::new());
+                    broken.push(Some(e));
+                }
+                Err(_) => {
+                    closures.push(lenient_of(s));
+                    broken.push(None);
+                }
+            }
+        }
+        let table = Table { keep: list, strip: BTreeMap::new() };
+        for ((s, why), bad) in table.keep.iter().zip(select(&table, modules, &closures, &files, product, pipeline)).zip(broken) {
+            match (why, bad) {
+                (Some(w), _) => out.push((s.name.clone(), w)),
+                (None, Some(e)) if !files.is_empty() => out.push((s.name.clone(), format!("helpers not derivable ({e}): selected, fails closed"))),
+                _ => {}
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 /// What one suite run reads besides its own files: the build (image, symbols, map), the stock xbe and the host
 /// toolchain line (`toolchain()`).
 #[derive(Debug, Clone, Copy)]
@@ -1169,8 +1320,8 @@ pub fn list_cmd(root: &Path) -> ExitCode {
             }
         }
     }
-    for (n, why) in &t.strip {
-        println!("STRIP {n}: {why}");
+    for (n, st) in &t.strip {
+        println!("STRIP {n} (modules {}): {}", st.modules.join(", "), st.why);
     }
     if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
@@ -1351,8 +1502,13 @@ modules = ["gpu"]
 flavours = ["release"]
 why = "GPU hang"
 
-[strip]
-gpu = "visual"
+[strip.gpu]
+modules = ["gpu"]
+why = "visual"
+
+[strip.trap]
+modules = ["crash"]
+why = "console reports it"
 "#;
 
     fn modules() -> Vec<(String, Vec<String>)> {
@@ -1381,22 +1537,31 @@ gpu = "visual"
         let t = parse(T).unwrap();
         assert_eq!(t.keep.len(), 2);
         assert_eq!((t.keep[0].name.as_str(), t.keep[0].est, t.keep[1].est), ("hang", 15, 10));
-        assert_eq!(validate(&t, &names(&["hang", "pbc", "gpu"]), &modules()), Vec::<String>::new());
+        assert_eq!(t.strip["gpu"], Strip { modules: vec!["gpu".into()], why: "visual".into() });
+        assert_eq!(validate(&t, &names(&["hang", "pbc", "gpu", "trap"]), &modules()), Vec::<String>::new());
         // an unclassified suite, a stale name, an unknown module and flavour all fail
-        let bad = validate(&t, &names(&["hang", "pbc", "gpu", "new"]), &modules());
+        let bad = validate(&t, &names(&["hang", "pbc", "gpu", "trap", "new"]), &modules());
         assert!(bad.iter().any(|b| b.contains("emu_new.py is not classified")), "{bad:?}");
-        let bad = validate(&t, &names(&["hang", "gpu"]), &modules());
+        let bad = validate(&t, &names(&["hang", "gpu", "trap"]), &modules());
         assert!(bad.iter().any(|b| b.contains("emu_pbc.py does not exist")), "{bad:?}");
         let t2 = parse(&T.replace("\"gpu\"]", "\"nosuch\"]").replace("[\"release\"]", "[\"study\"]")).unwrap();
-        let bad = validate(&t2, &names(&["hang", "pbc", "gpu"]), &modules());
-        assert!(bad.iter().any(|b| b.contains("module nosuch")) && bad.iter().any(|b| b.contains("flavour study")), "{bad:?}");
+        let bad = validate(&t2, &names(&["hang", "pbc", "gpu", "trap"]), &modules());
+        assert!(bad.iter().any(|b| b.contains("keep.pbc: module nosuch")) && bad.iter().any(|b| b.contains("flavour study")), "{bad:?}");
+        assert!(bad.iter().any(|b| b.contains("strip.gpu: module nosuch")), "a STRIP row's module is checked too: {bad:?}");
         // malformed tables
         assert!(parse("[keep.x]\nmodules = []\nflavours = [\"telem\"]\nwhy = \"w\"\n").is_err());
         assert!(parse("[keep.x]\nmodules = [\"gpu\"]\nflavours = [\"telem\"]\n").unwrap_err().contains("needs why"));
         assert!(parse("[keep.x]\nmodules = [\"gpu\"]\nflavours = [\"telem\"]\nwhy = \"w\"\nbogus = 1\n").is_err());
-        assert!(parse("[strip]\nx = \"\"\n").is_err());
+        assert!(parse("[strip.x]\nmodules = [\"gpu\"]\nwhy = \"\"\n").is_err());
+        // D-proc-112: a STRIP row without modules (the old `x = "reason"` form too) fails the table check
+        assert!(parse("[strip.x]\nwhy = \"r\"\n").unwrap_err().contains("needs modules"));
+        assert!(parse("[strip.x]\nmodules = []\nwhy = \"r\"\n").is_err());
+        assert!(parse("[strip]\nx = \"r\"\n").unwrap_err().contains("not a table"));
+        assert!(parse("[strip.x]\nmodules = [\"gpu\"]\nwhy = \"r\"\nest = 1\n").is_err());
         assert!(
-            parse("[keep.x]\nmodules = [\"gpu\"]\nflavours = [\"telem\"]\nwhy = \"w\"\n[strip]\nx = \"r\"\n").unwrap_err().contains("both")
+            parse("[keep.x]\nmodules = [\"gpu\"]\nflavours = [\"telem\"]\nwhy = \"w\"\n[strip.x]\nmodules = [\"gpu\"]\nwhy = \"r\"\n")
+                .unwrap_err()
+                .contains("both")
         );
         assert!(parse("[other]\n").is_err());
     }
@@ -1430,6 +1595,51 @@ gpu = "visual"
             let s = sel(&[f], &c);
             assert!(s.iter().all(Option::is_some), "{f}: {s:?}");
         }
+    }
+
+    fn touched_of(changed: &[&str], closure_of: &dyn Fn(&Suite) -> Result<BTreeSet<String>, String>) -> Vec<(String, String)> {
+        let t = parse(T).unwrap();
+        let changed: Vec<String> = changed.iter().map(|s| (*s).to_owned()).collect();
+        let product = |f: &str| (f.starts_with("src/") && f != "src/README.md") || f == "tools/build.py";
+        let pipeline = |f: &str| f == "tools/build.py";
+        touched_with(&t, &modules(), closure_of, &|s: &Suite| names(&[s.file().as_str(), "tools/by_name.py"]), &changed, &product, &pipeline)
+    }
+
+    fn names_of(v: &[(String, String)]) -> Vec<&str> {
+        v.iter().map(|(n, _)| n.as_str()).collect()
+    }
+
+    #[test]
+    fn touched_selects_strip_suites_by_module_file_and_helper() {
+        let own = |s: &Suite| -> Result<BTreeSet<String>, String> { Ok(names(&[s.file().as_str(), "tools/shared.py"])) };
+        // a module file: the KEEP suite of the module and the STRIP suite of the module, nothing else
+        assert_eq!(names_of(&touched_of(&["src/gpu_rs.c"], &own)), ["gpu", "pbc"]);
+        assert_eq!(names_of(&touched_of(&["src/dev/hang.c"], &own)), ["hang", "trap"]);
+        // the suite's own file and a helper it loads
+        assert_eq!(names_of(&touched_of(&["tests/emu_trap.py"], &own)), ["trap"]);
+        assert_eq!(names_of(&touched_of(&["tools/shared.py"], &own)), ["gpu", "hang", "pbc", "trap"]);
+        // docs and an unrelated test select nothing
+        assert_eq!(names_of(&touched_of(&["docs/PROCESS.md", "tests/emu_other.py"], &own)), Vec::<&str>::new());
+        // the table (or modules.json) selects the KEEP suites only: rewording a STRIP reason is not a weekly run
+        assert_eq!(names_of(&touched_of(&[TABLE], &own)), ["hang", "pbc"]);
+        assert_eq!(names_of(&touched_of(&[MODULES], &own)), ["hang", "pbc"]);
+        // the build pipeline and an unowned product file select every suite
+        assert_eq!(touched_of(&["tools/build.py"], &own).len(), 4);
+        assert_eq!(touched_of(&["src/new_file.c"], &own).len(), 4);
+        // a KEEP suite whose helpers cannot be derived is selected by any change (fail closed), none for an empty diff
+        let bad = |s: &Suite| -> Result<BTreeSet<String>, String> {
+            if s.name == "hang" { Err("dynamic load".to_owned()) } else { Ok(names(&[s.file().as_str()])) }
+        };
+        let got = touched_of(&["docs/PROCESS.md"], &bad);
+        assert_eq!(names_of(&got), ["hang"]);
+        assert!(got[0].1.contains("fails closed"), "{got:?}");
+        assert_eq!(names_of(&touched_of(&[], &bad)), Vec::<&str>::new());
+        // a STRIP suite in that state falls back to the helpers found by name: selected by one of them, not by an unrelated file
+        let bad = |s: &Suite| -> Result<BTreeSet<String>, String> {
+            if s.name == "trap" { Err("dynamic load".to_owned()) } else { Ok(names(&[s.file().as_str()])) }
+        };
+        assert_eq!(names_of(&touched_of(&["docs/PROCESS.md", "tools/other.py"], &bad)), Vec::<&str>::new());
+        assert_eq!(names_of(&touched_of(&["tools/by_name.py"], &bad)), ["trap"]);
     }
 
     #[test]
@@ -2057,5 +2267,28 @@ gpu = "visual"
         assert_eq!(run_cmd(&args("b/telem.xbe")), ExitCode::FAILURE);
         assert_eq!(run_cmd(&args("b/telem.xbe")), ExitCode::FAILURE);
         assert_eq!(runs(), 5, "a failure reruns");
+    }
+}
+
+#[cfg(test)]
+mod by_name_tests {
+    use super::*;
+
+    #[test]
+    fn helpers_by_name_follow_words_to_a_fixpoint() {
+        let dir = std::env::temp_dir().join(format!("gate-emu-byname-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("tools/sub")).unwrap();
+        fs::create_dir_all(dir.join("tests/host")).unwrap();
+        fs::write(dir.join("tests/emu_x.py"), "import helper_a\nx = getattr(m, name)\ndef run_all(): pass\n").unwrap();
+        fs::write(dir.join("tools/helper_a.py"), "from deep_b import f\n").unwrap();
+        fs::write(dir.join("tools/sub/deep_b.py"), "pass\n").unwrap();
+        fs::write(dir.join("tools/unrelated.py"), "pass\n").unwrap();
+        fs::write(dir.join("tests/run_all.py"), "pass\n").unwrap();
+        fs::write(dir.join("tests/host/helper_a.py"), "pass\n").unwrap();
+        let got = by_name(&dir)("tests/emu_x.py");
+        let _ = fs::remove_dir_all(&dir);
+        let want: BTreeSet<String> = ["tests/emu_x.py", "tools/helper_a.py", "tools/sub/deep_b.py"].iter().map(|s| (*s).to_owned()).collect();
+        assert_eq!(got, want);
     }
 }

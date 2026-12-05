@@ -13,7 +13,7 @@ The integration checks asm, own, dup, dead, lever and reuse (`gate/crates/checks
 
 ## Does NOT own
 
-The checks it runs that live elsewhere: the host test modules under `tests/host`, the KEEP emulator suites `tests/emu_*.py` (their modules own what they test; the weekly tier `tests/run_all.py` runs all of them) and the product builds through the Rust build `gate/crates/build` (`h720-build`; build owns it). The data the repository checks read stays with its owners: the seam programs `tools/seam_progs.toml` (tooling; `src/seam_tab.h` is generated from it), the RE ledger `re/names.tsv`, the module docs fragcheck compares.
+The checks it runs that live elsewhere: the host test modules under `tests/host`, the KEEP emulator suites `tests/emu_*.py` (their modules own what they test; the weekly tier `tests/run_all.py` runs all of them; every STRIP row of `gate/emu_suites.toml` names its `modules` too, so `gate emu-touched --base REF` lists the KEEP and STRIP suites a diff touches and `tests/run_all.py --touched REF` runs them against the per-check baseline `tests/known_failures.txt`, D-proc-112) and the product builds through the Rust build `gate/crates/build` (`h720-build`; build owns it). The data the repository checks read stays with its owners: the seam programs `tools/seam_progs.toml` (tooling; `src/seam_tab.h` is generated from it), the RE ledger `re/names.tsv`, the module docs fragcheck compares.
 The offline map page (`gate map`, gate/crates/ctx; git-ignored output) reads what the gate generates.
 
 ## Entry points and who calls them
