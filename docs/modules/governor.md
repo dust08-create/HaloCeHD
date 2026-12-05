@@ -12,7 +12,10 @@ Keep or undo changes according to measured benefit (`lr_*`, `gcs_*`).
 `gov_meter`, `gov_ph`, `gov_slack_us`, lever registry `lr_ord` and per-window decisions are governor data.
 D3D wait 0x1882D0, vblank 0x181170 and Halo Sleep 0x12EBB are metered by the wait wrappers (`src/asm/47_waits_limiter.asm`).
 
-Files: `src/asm/42_gov_glue_ab.asm`, `src/asm/47_waits_limiter.asm`, `src/asm/53_cpu_levers.asm`, `src/gov.c`.
+Files: `src/asm/42_gov_glue_ab.asm`, `src/asm/47_waits_limiter.asm`, `src/asm/53_cpu_levers.asm`, `src/gov.c`, `src/playtest/pt_rate.c`.
+
+Rating builds (#330, D-arch-95 slice A, `src/playtest/pt_rate.c`, owned here as the governor's owner-test harness; owner-test playtest / ptagent only): `H720_RATE=rad|dec|res|shd|geaa|ip|ptl|tl|ai` (an environment switch of `h720-build`, never in the manifest; tag `r330<lever>o`, flavour suffix after it) compiles `RATE_LEV` and gives one build per lever. It reuses the shadows owner path: `shb_tick` takes the two A/B pad slots at boot, BACK + D-pad RIGHT = the lever one reduction step down, BACK + LEFT = one up, clamped 0..max; the boot-active label reads `RATE <lever> step n/max`. `rate_apply` runs after every `gov_frame_core` and writes every level the asm reads: the rated lever = the owner's step, all other levers 0 (full quality), so the governor still measures but cannot move anything. RES needs DYNAMIC RESOLUTION (max 0 otherwise, label says so); IP has no governor steps (CL_IP retired), its two steps are on / off. Release and every other flavour: +0 B (no define). Check: `tests/emu_rate.py` (real `gov_step` + `shb_tick`). Not documented: the owner's ratings (recorded on #330).
+
 
 ## Does NOT own
 

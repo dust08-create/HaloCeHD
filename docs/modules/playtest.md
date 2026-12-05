@@ -13,6 +13,8 @@ Screenshot-button and pause-menu integration comes through playtest assembly and
 
 Files: `src/playtest/64_playtest.asm`, `src/playtest/playtest.c`.
 
+Rating builds (#330, `src/playtest/pt_rate.c`, owned by [governor](governor.md)): one owner-test playtest build per lever, BACK + D-pad steps it, boot-active label `RATE <lever> step n/max` (D-proc-26 for the visual-cost ratings of D-arch-95).
+
 ## Does NOT own
 
 Filesystem owns safe naming/writes; crash owns exception/watchdog behavior.

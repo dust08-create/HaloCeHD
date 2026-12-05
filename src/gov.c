@@ -1135,6 +1135,9 @@ FA_CO static u32 gf_frame(u32 fr, u32 cpu, u32 gpu, u32 tgt)
     gf_n = 0;
     return gf_pend;
 }
+#if defined(RATE_LEV) && !defined(TELEM)
+#define gov_frame gov_frame_core               /* #330: rate_apply runs after the core (wrapper below) */
+#endif
 #ifdef TELEM
 static u32 gov_windows;                  /* telem: windows closed (a decision was made) */
 #define gov_frame gov_frame_core
@@ -1466,6 +1469,9 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     }
 }
 
+#ifdef RATE_LEV
+#include "playtest/pt_rate.c"   /* #330 rating builds (H720_RATE): the owner-pinned lever, after the core */
+#endif
 #ifdef TELEM
 /* WHY RING (telem; hw.py frame attribution 'governor'): one record per window that changed or judged something: the state, the lever,
  * the bound resource + out-of-reach flag + the last verdict, the last judged step's own measure (baseline), band and measured gain per step,
@@ -1492,12 +1498,23 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     u32 w0 = gov_windows, pb = gp_base, ps = gp_shed, d0 = dev_total; s32 pl = gp_lever;
     telem_frame(frame_us, cpu_us, gpu_wait_us, gpu_us, target_us, active);
     gov_frame_core(frame_us, cpu_us, gpu_wait_us, gpu_us, target_us, active);
+#ifdef RATE_LEV
+    rate_apply();                         /* #330: the owner's level wins over everything the governor just wrote */
+#endif
     if (gov_windows != w0) {
         u32 st = gov_last_state;
         telem_window(pl >= 0, st == 1 ? 1u : st == 6 ? 2u : 0u, ps, pb);
         if (st && st != 4u && st != 17u && st != 20u) gwhy_push(st);    /* why the governor did this window's step */
     }
     telem_gov_cost = dev_total - d0;
+}
+#endif
+#if defined(RATE_LEV) && !defined(TELEM)
+#undef gov_frame
+void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)
+{
+    gov_frame_core(frame_us, cpu_us, gpu_wait_us, gpu_us, target_us, active);
+    rate_apply();
 }
 #endif
 

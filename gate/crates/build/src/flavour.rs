@@ -94,6 +94,11 @@ impl Flags {
                 }
             }
         }
+        // #330: a rating build (H720_RATE=rad|dec|res|shd|geaa|ip|ptl|tl|ai) pins that one lever under the owner's BACK + D-pad (src/playtest/pt_rate.c);
+        // owner-test playtest / ptagent only, never in the manifest (name such a tag ...r330<lever>o...)
+        if let Some(n) = rate_lever(&std::env::var("H720_RATE").unwrap_or_default()).filter(|_| self.owner_test && self.playtest) {
+            d.push(format!("RATE_LEV={n}"));
+        }
         // #315: the hot-loop profile (src/dev/hl315.c, the HL_* sites, prof.c's fine histogram) is opt-in: only this environment switch adds it, to telem / study
         // (H720_HL=1); without it those flavours are byte-identical to a tree without #315 (the manifest does not carry it: name such a tag ...hl)
         if hl_enabled() && matches!(self.flavour(), "telem" | "study") {
@@ -119,8 +124,18 @@ impl Flags {
                 s.push_str(" 1\n");
             }
         }
+        // #330: where the asm IP wrappers read the interpolation switch: the menu's fixed byte g_ip_en in every image, the C byte rate_ip_en
+        // (pt_rate.c, the owner's IP rating step) in a rating build (owner-test playtest + H720_RATE=<lever>). A text define: no bytes in any other image
+        let rate = self.owner_test && self.playtest && rate_lever(&std::env::var("H720_RATE").unwrap_or_default()).is_some();
+        s.push_str(if rate { "%define IP_EN_SRC OCC_rate_ip_en\n" } else { "%define IP_EN_SRC g_ip_en\n" });
         s
     }
+}
+
+/// The `RATE_LEV` number of an `H720_RATE` lever name (`RL_*` in `pt_rate.c`), `None` for any other value.
+#[must_use]
+pub fn rate_lever(v: &str) -> Option<u32> {
+    ["rad", "dec", "res", "shd", "geaa", "ip", "ptl", "tl", "ai"].iter().position(|n| *n == v).and_then(|i| u32::try_from(i + 1).ok())
 }
 
 /// The C module's -D list per flavour (release: none); ptagent = PLAYTEST + TELEM + PTAGENT. Only telem, playtest,
@@ -286,6 +301,15 @@ mod tests {
         assert_eq!(isa_flags(&parse("{}").unwrap()).unwrap_err(), "KeyError: 'cave_size'");
     }
 
+    /// #330: the rating-build lever names map to RL_* 1..9; anything else is no rating build.
+    #[test]
+    fn rate_lever_names() {
+        assert_eq!(rate_lever("rad"), Some(1));
+        assert_eq!(rate_lever("ai"), Some(9));
+        assert_eq!(rate_lever(""), None);
+        assert_eq!(rate_lever("RAD"), None);
+    }
+
     /// `tests/test_build.py` `test_owner_test_flag_and_tags`.
     #[test]
     fn owner_test_flag_and_tags() {
@@ -310,7 +334,7 @@ mod tests {
         assert_eq!(f(true, true, false, false).defines(), ["TELEM", "FLIGHTREC", "TICKSTUDY"]);
         let g = Flags { guard: true, owner_test: true, ..f(true, false, false, false) };
         assert_eq!(g.defines(), ["TELEM", "FLIGHTREC", "GUARD", "OWNERTEST"]);
-        assert_eq!(g.asm_defines(), "%define GUARD 1\n%define TELEM 1\n%define OWNERTEST 1\n");
-        assert_eq!(f(false, false, true, true).asm_defines(), "%define TELEM 1\n%define PLAYTEST 1\n%define PTAGENT 1\n");
+        assert_eq!(g.asm_defines(), "%define GUARD 1\n%define TELEM 1\n%define OWNERTEST 1\n%define IP_EN_SRC g_ip_en\n");
+        assert_eq!(f(false, false, true, true).asm_defines(), "%define TELEM 1\n%define PLAYTEST 1\n%define PTAGENT 1\n%define IP_EN_SRC g_ip_en\n");
     }
 }
