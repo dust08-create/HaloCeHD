@@ -532,10 +532,10 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
     d = pf_put(d, "LIT "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[i]), pf_wph_us[5u + i]); } *d++ = 0;
     d = pf_put(d, "BSPN "); { u32 i; for (i = 0; i < 6u; i++) d = ov_gms(pf_put(d, ov_fine[6u + i]), pf_wph_us[11u + i]); } *d++ = 0;
     d = pf_put(d, "FX "); { u32 i; for (i = 0; i < 5u; i++) d = ov_gms(pf_put(d, ov_fine[12u + i]), pf_wph_us[17u + i]); } *d++ = 0;
-    d = ov_phs(d, pf_wph_cpu, "CPU BY PHASE PRE "); *d++ = 0;                /* (the CPU the render submission spent in each GPU phase: the old CPU line; its CULL column was the XS bracket, which read high: CULL is line 4) */
+    d = ov_phs(d, pf_wph_cpu, "CPU PH PRE "); *d++ = 0;                /* (the CPU the render submission spent in each GPU phase: the old CPU line; its CULL column was the XS bracket, which read high: CULL is line 4) */
     d = ov_seam_line(d);
     n = OV_U32(OVS_LSC_N);                                  /* the light scissor / light triangle clip / cone / shadow LOD / late flares of ADAPTIVE QUALITY */
-    d = ov_sl(d, "OPTS LIGHT SC ", n); *d++ = ' '; d = ov_dec(d, n ? OV_U32(OVS_LSC_C) / n : 0u); *d++ = '%';
+    d = ov_sl(d, "OPTS LSC ", n); *d++ = ' '; d = ov_dec(d, n ? OV_U32(OVS_LSC_C) / n : 0u); *d++ = '%';
     if (OV_U32(OVS_LGT_T) != 0xFFFFFFFFu) {
         *d++ = ' '; *d++ = 'T'; d = ov_tenths(d, OV_U32(OVS_LGT_T)); *d++ = '%'; *d++ = ' '; d = ov_dec(d, OV_U32(OVS_LGT_US)); *d++ = 'U'; *d++ = 'S';
         *d++ = ' '; *d++ = 'M'; d = ov_dec(d, OV_U32(OVS_LGT_M)); *d++ = ' '; *d++ = 'N'; d = ov_dec(d, OV_U32(OVS_LGT_N));
@@ -561,14 +561,14 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
     {   /* telem: the thunk sites, the culler parts, the GEAA record path, the cost of the meters and of this text */
         static const struct { u8 q; const char *n; } st[] = {
             { PQ_C87, "C87 " }, { PQ_OFL, " OFL " }, { PQ_TMR, " TMR " }, { PQ_PLYB, " PLYB " }, { PQ_FXT, " FXT " }, { PQ_PCTL, " PCTL " }, { PQ_FP, " FP " },
-            { PQ_ENG, " ENG " }, { PQ_HS, " HS " }, { PQ_OLST, " OLST " }, { PQ_PLYA, " PLYA " }, { PQ_HUD, " HUD " }, { PQ_TOTH, " TOTH " }, { PQ_OTYP, " OTYP " },
+            { PQ_ENG, " ENG " }, { PQ_HS, " HS " }, { PQ_OLST, " OLST " }, { PQ_PLYA, " PLYA " }, { PQ_HUD, " HUD " }, { PQ_OTYP, " OTYP " },
             { PQ_SND, " SND " }, { PQ_NETG, " NETG " }, { PQ_NETF, " NETF " }, { PQ_DIR, " DIR " }, { PQ_OBSV, " OBSV " } };
         u32 i;
         d = pf_put(d, "SITES ");
         for (i = 0; i < sizeof st / sizeof st[0]; i++) d = ov_lab(d, st[i].n, pf_mean[st[i].q]);
         *d++ = 0;
-        d = ov_lab(d, "CULL PARTS RECT ", OV_W(CULL_RECT)); d = ov_lab(d, " TRI ", OV_W(CULL_TRI)); d = ov_lab(d, " RAS ", OV_W(CULL_RAS)); d = ov_lab(d, " HYB ", OV_W(CULL_HYB));
-        d = ov_lab(d, "  GEAA REC ", OV_W(GEAA_REC)); d = ov_lab(d, "  PFOVH ", OV_W(PFOVH)); d = ov_lab(d, "  DEV OVH ", OV_W(DEV_OVH));
+        d = ov_lab(d, "CULL RECT ", OV_W(CULL_RECT)); d = ov_lab(d, " TRI ", OV_W(CULL_TRI)); d = ov_lab(d, " RAS ", OV_W(CULL_RAS)); d = ov_lab(d, " HYB ", OV_W(CULL_HYB));
+        d = ov_lab(d, "  GEAA REC ", OV_W(GEAA_REC)); d = ov_lab(d, "  PFOVH ", OV_W(PFOVH));
         d = pf_put(d, "  OVL FMT "); d = ov_us(d, pf_us[PQ_OVL_FMT]);
         *d++ = 0;
         d = pf_put(d, "CAMO"); d = pf_put(d, cm_on ? " ON" : " OFF");   /* the BACK+L3 test switch (#51, src/dev/camo.c cm_on) */
