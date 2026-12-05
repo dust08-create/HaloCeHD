@@ -2052,7 +2052,7 @@ def _difficulty():
 def _wait_map(want, end):
     w = _Win(end)
     while w.open():
-        keep(); v = _view(status(), status(), True)
+        keep(); st = status(); v = _view(st, st, True)                            # #328: one status() read per poll
         if v['console_heard'] and v['map'] == want: return True
         nap(1.0)
     return False
@@ -2064,7 +2064,7 @@ def wait_map(timeout=60.0):
     if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not 0 < timeout <= 600: raise NotSent('not sent: wait-map timeout %r is not in (0, 600] s' % (timeout,))
     need(); t0 = time.time(); w = _Win(_end(timeout)); v = None
     while w.open():
-        keep(); v = _view(status(), status(), True)
+        keep(); st = status(); v = _view(st, st, True)                            # #328: one status() read per poll
         if v['console_heard'] and v['screen'] == 'game': out = {'map': v['map'], 'waited_s': round(time.time() - t0, 1), 'build': v['build']}; log('hw', 'wait_map', {'timeout': timeout}, out); return out
         nap(1.0)
     raise HwError('wait-map: after %.0f s the console still reports %s (screen %s), not a map' % (time.time() - t0, (v or {}).get('map') or 'no map', (v or {}).get('screen')))
@@ -2470,6 +2470,14 @@ def deploy_boots(steps):
     return None
 
 
+def _sidecar_tag(tag):
+    """#328: the `tag` of builds/<tag>.json (the BUILD_TAG the image reports), or None when there is no readable sidecar"""
+    try:
+        with open(os.path.join(data_dir(), 'builds', tag + '.json')) as f: t = json.load(f).get('tag')
+    except (OSError, ValueError, AttributeError): return None
+    return t if isinstance(t, str) and t else None
+
+
 def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=None, allow_dirty=False, boot_strict=False):
     """deploy_net builds/<tag>.xbe only if the console reports another build. The one resumable command: a deploy
     already queued / running is attached to (never a second one); a recent failed deploy of tag needs retry=True.
@@ -2502,7 +2510,8 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
         log('hw', 'ensure_build', {'tag': tag}, {'attached': cid}); attached = cid
     v = _snap()
     default = reset_build()
-    if v['build'] == tag and (not require_deployed or default == tag):
+    side = _sidecar_tag(tag)                                           # #328: the running image reports its BUILD_TAG (the sidecar's tag: t261mrpta-os for the file t261mrpta), not the file name
+    if v['build'] in (tag, side) and (not require_deployed or default == tag):
         last = None if attached else _last_deploy(xbe)       # a deploy that finished before this call looked
         out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'attached': attached, 'recent_deploy': last[0] if last and last[1].get('ok') else None}
         log('hw', 'ensure_build', {'tag': tag}, out); return out
@@ -3119,6 +3128,9 @@ def scene_prepare(name, sc=None, paused_load=False, current_state=None, via='aut
             to_game(m, dname, fresh=True, via=via); loads += 1; time.sleep(3)
 
 
+LEVEL_WAIT_S = 90                                  # #328: scene-load waits this long (console s) for a level that is still loading
+
+
 def scene_load(name, expect=None, tol=0.01, deathless=True):
     """copy D:\\scene_<name>.bin into the core slot (console op: temp + size + rename), then core-load it (in game only).
     deathless (task 164, default): the player takes no damage after the load (DEATHLESS = 01; the previous value is
@@ -3128,8 +3140,13 @@ def scene_load(name, expect=None, tol=0.01, deathless=True):
     warn and re-record that pose, while rejecting larger offsets and wrong maps."""
     need(); n = _scene_name(name); fn = scene_file(n); notes = []
     room = cmd_s(COPY_WAIT) + 10 * TS + (8 if deathless else 5) * cmd_s()            # the copy + core-load (+ deathless) after the checks
-    dn = _step_deadline(room + 6 * cmd_s(), 'scene-load')                             # + the checks before it (state, request bytes, listing)
+    dn = _step_deadline(room + 6 * cmd_s() + LEVEL_WAIT_S * TS, 'scene-load')         # + the checks before it (state, request bytes, listing) + the wait for the level
     if dn: notes.append(dn)
+    st = status()
+    if _view(st, st, True)['screen'] != 'game':                                       # #328: right after to_game the level is still loading: the copy got no answer in 30 s; wait for it (passive)
+        try: w = wait_map(LEVEL_WAIT_S)
+        except HwError as e: raise HwError('scene-load: not in game: %s' % e) from e
+        notes.append('waited %.1f s for the level (%s)' % (w['waited_s'], w['map']))
     v = _in_game(); rec = _scenes().get(n)
     if rec and rec.get('map') and rec['map'] != v['map']:
         raise HwError('scene-load: %s was saved in %s but the game is in %s: the game skips a core of another map silently; to_game %s first'

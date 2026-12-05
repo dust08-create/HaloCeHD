@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """#328 tooling nits, each through the real function (only the console edge is faked): hw.known_bad_refusal (the get, the record read, the swallow, the
 sidecar tag), hw.ensure_build refusing a known-bad build tag, hw.set_good's job-mode deadline, hw.wait_map, img319_job.restore, wt_setup.sh's branch check."""
-import json, os, shutil, struct, subprocess, sys, tempfile, time, unittest
+import io, json, os, runpy, shutil, struct, subprocess, sys, tempfile, time, unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -97,6 +98,28 @@ class EnsureBuild(Base):
             hw.ensure_build('t319f')
         s.assertEqual(len(sent), 1)
 
+    def test_a_build_running_under_its_sidecar_tag_is_not_redeployed(s):             # #328: the image reports t261mrpta-os, the file is t261mrpta
+        s.build('t261mrpta', 't261mrpta-os'); calls = []
+        with mock.patch.multiple(hw, need=mock.DEFAULT, budget_config=lambda: ({}, None), _top=lambda: (0, None), _step_deadline=lambda *a: None, _deploys=lambda: [],
+                                 _snap=lambda: {'build': 't261mrpta-os'}, reset_build=lambda: 't261mrpta', _last_deploy=lambda x: None,
+                                 agent=lambda *a, **k: calls.append(a) or {}, log=lambda *a, **k: None):
+            r = hw.ensure_build('t261mrpta', require_deployed=True)
+        s.assertEqual((r['build'], r['deployed'], calls), ('t261mrpta', True, []))
+
+    def test_the_sidecar_tag_does_not_skip_the_promote_check_or_another_build(s):
+        s.build('t261mrpta', 't261mrpta-os')
+        with mock.patch.multiple(hw, need=mock.DEFAULT, budget_config=lambda: ({}, None), _top=lambda: (0, None), _step_deadline=lambda *a: None, _deploys=lambda: [],
+                                 _snap=lambda: {'build': 't261mrpta-os'}, reset_build=lambda: 'tother', _last_deploy=lambda x: None, log=lambda *a, **k: None) as m:
+            calls = []                                                                # running = sidecar tag but dev.xbe on D: is another build: require_deployed goes on to the deploy
+            with mock.patch.object(hw, 'agent', lambda c, w=30, **k: calls.append(c) or (_ for _ in ()).throw(hw.HwError('stop at ' + c))):
+                with s.assertRaises(hw.HwError): hw.ensure_build('t261mrpta', require_deployed=True)
+            s.assertEqual(calls[0], 'get')                                            # (the known-bad read: the deploy path was taken)
+        s.assertIsNone(hw._sidecar_tag('nosuchbuild'))
+
+    def test_an_unreadable_sidecar_means_only_the_file_tag_counts(s):
+        b = os.path.join(s.d, 'builds'); os.makedirs(b); put(os.path.join(b, 'tx.json'), b'{not json')
+        s.assertIsNone(hw._sidecar_tag('tx')); put(os.path.join(b, 'tx.json'), b'[1]'); s.assertIsNone(hw._sidecar_tag('tx'))
+
 
 class SetGood(Base):
     def test_job_mode_gives_set_good_its_own_deadline_not_the_150_s_call_budget(s):
@@ -131,6 +154,17 @@ class WaitMap(unittest.TestCase):
             with s.assertRaises(hw.HwError) as e: hw.wait_map(2)
         s.assertIn('still reports ui', str(e.exception))
 
+    def test_status_is_read_once_per_poll(s):                                            # #328-5 (it was read twice per poll)
+        seq = [s.st('levels\\ui\\ui')] * 3 + [s.st('levels\\test\\bloodgulch\\bloodgulch')] * 5; n = [0]
+        def status(): n[0] += 1; return seq.pop(0)
+        with mock.patch.multiple(hw, need=mock.DEFAULT, keep=mock.DEFAULT, nap=lambda x: None, log=lambda *a, **k: None, status=status, DEADLINE=None):
+            hw.wait_map(60)
+        s.assertEqual(n[0], 4)                                                          # 3 polls on the menu + the poll that saw the map
+        n[0] = 0; seq[:] = [s.st('levels\\test\\bloodgulch\\bloodgulch', True)] * 3
+        with mock.patch.multiple(hw, keep=mock.DEFAULT, nap=lambda x: None, status=status, DEADLINE=None):
+            s.assertTrue(hw._wait_map('bloodgulch', time.time() + 5))
+        s.assertEqual(n[0], 1)
+
     def test_a_bad_timeout_is_not_sent(s):
         for t in (0, -1, 601, True, 'x'):
             with s.assertRaises(hw.NotSent): hw.wait_map(t)
@@ -138,6 +172,96 @@ class WaitMap(unittest.TestCase):
     def test_cli_knows_wait_map(s):
         sub, a, flags = hw.parse(['wait-map', 'timeout=30']); s.assertEqual((sub, a['timeout']), ('wait-map', '30'))
         s.assertEqual(hw.parse(['wait-map'])[1]['timeout'], '60')
+
+
+class SceneLoadWaits(unittest.TestCase):
+    """#328-3: scene-load right after to_game (the level still loading) waits for it instead of getting no answer in 30 s. The real scene_load and the real wait_map run;
+    the console is status.json (a sequence) and the first thing past the wait (_in_game) is where the test stops the call."""
+    def st(s, m): return {'in_game': True, 'pong_age_s': 1, 'pong': {'map': m, 'map_type': 2 if m == 'ui' else 1, 'build': 'tx', 'presents': 1}}
+
+    def run_load(s, seq):
+        stopped = []
+        def in_game(): stopped.append(len(seq)); raise hw.HwError('REACHED _in_game')
+        with mock.patch.multiple(hw, need=mock.DEFAULT, keep=mock.DEFAULT, nap=lambda x: None, log=lambda *a, **k: None, status=lambda: seq.pop(0) if len(seq) > 1 else seq[0],
+                                 _in_game=in_game, DEADLINE=None, TS=0.001, _scene_name=lambda n: n, scene_file=lambda n: n + '.bin'):
+            try: hw.scene_load('x')
+            except hw.HwError as e: return str(e), stopped
+        return None, stopped
+
+    def test_it_waits_out_the_loading_menu_screen_and_then_goes_on(s):
+        seq = [s.st('levels\\ui\\ui')] * 5 + [s.st('levels\\test\\bloodgulch\\bloodgulch')]
+        msg, stopped = s.run_load(seq); s.assertEqual(msg, 'REACHED _in_game'); s.assertEqual(len(stopped), 1)
+        s.assertEqual(seq[0]['pong']['map'], 'levels\\test\\bloodgulch\\bloodgulch')            # every menu poll was consumed before the call went on
+
+    def test_a_console_already_in_the_level_does_not_wait(s):
+        seq = [s.st('levels\\test\\bloodgulch\\bloodgulch')] * 3
+        msg, stopped = s.run_load(seq); s.assertEqual(msg, 'REACHED _in_game'); s.assertEqual(len(seq), 2)   # exactly one status read (the screen check)
+
+    def test_a_level_that_never_loads_says_not_in_game_and_waited(s):
+        msg, stopped = s.run_load([s.st('levels\\ui\\ui')])
+        s.assertIn('not in game', msg); s.assertIn('still reports ui', msg); s.assertEqual(stopped, [])
+
+
+class CmdsJob(unittest.TestCase):
+    """hw_cmds_job.py run for real (runpy, as the bridge runs it): the lease, the commands' subprocess and the console calls of the restore are the edge that is faked;
+    the command loop, the wait-map check and img319_job.restore are the real ones."""
+    JOB = str(ROOT / 'tools' / 'measure' / 'hw_cmds_job.py')
+
+    def run_job(s, args, rcs=(), restore_fail=None, dev=None):
+        calls, ran, acq = [], [], []; codes = iter(rcs)
+        def step(n, r=None):
+            def f(*a, **k):
+                calls.append((n, a, k))
+                if restore_fail == n: raise hw.HwError('boom ' + n)
+                return r or {'ok': n}
+            return f
+        buf = io.StringIO()
+        with mock.patch.object(sys, 'argv', [s.JOB] + list(args)), mock.patch.object(hw, 'acquire', side_effect=lambda *a, **k: acq.append(1) or {'token': 'tok'}), \
+             mock.patch.object(hw, 'release', return_value={'released': True}), mock.patch.object(hw, 'set_good', step('set_good')), \
+             mock.patch.object(hw, 'ensure_build', step('ensure_build')), mock.patch.object(hw, 'health', step('health', {'health': 'alive'})), \
+             mock.patch.object(hw, 'reset_build', lambda: dev or 't261mrpta'), mock.patch.object(subprocess, 'call', side_effect=lambda cmd, **k: ran.append(cmd[2:]) or next(codes)), \
+             mock.patch.dict(os.environ), redirect_stdout(buf), mock.patch('sys.stderr', io.StringIO()) as err:
+            with s.assertRaises(SystemExit) as end: runpy.run_path(s.JOB, run_name='__main__')
+        return end.exception.code, buf.getvalue(), err.getvalue(), [c[0] for c in calls], dict((c[0], c[2]) for c in calls), ran, acq
+
+    def test_restore_runs_after_a_failed_command_and_the_rc_stays_the_failure(s):
+        rc, out, err, calls, kw, ran, acq = s.run_job(['--restore', 't261mrpta', 'ensure_build', 'tx', ';;', 'peek', 'a', ';;', 'peek', 'b'], rcs=[0, 7])
+        s.assertEqual(rc, 7); s.assertEqual(len(ran), 2)                                # the job stopped at the failing command
+        s.assertEqual(calls, ['set_good', 'ensure_build', 'health'])
+        s.assertTrue(kw['ensure_build']['require_deployed'] and kw['ensure_build']['retry'])
+        s.assertIn('restore ensure_build', out); s.assertNotIn('RESTORE FAILED', out); s.assertIn('release', out)
+
+    def test_restore_also_runs_on_success_and_after_an_exception_in_the_loop(s):
+        rc, out, err, calls, kw, ran, acq = s.run_job(['--restore', 't261mrpta', 'peek', 'a'], rcs=[0]); s.assertEqual((rc, calls), (0, ['set_good', 'ensure_build', 'health']))
+        rc, out, err, calls, kw, ran, acq = s.run_job(['--restore', 't261mrpta', 'sleep', 'abc'])
+        s.assertEqual(rc, 1); s.assertIn('job error', out); s.assertEqual(calls, ['set_good', 'ensure_build', 'health'])
+
+    def test_a_restore_that_fails_turns_a_clean_job_into_rc_3_and_says_so(s):
+        rc, out, err, calls, kw, ran, acq = s.run_job(['--restore', 't261mrpta', 'peek', 'a'], rcs=[0], dev='t999')
+        s.assertEqual(rc, 3); s.assertIn('RESTORE FAILED', out); s.assertNotIn('health', calls)
+        rc, out, err, calls, kw, ran, acq = s.run_job(['--restore', 't261mrpta', 'peek', 'a'], rcs=[2], restore_fail='set_good')
+        s.assertEqual(rc, 2); s.assertIn('RESTORE FAILED', out)                        # the command's failure still wins
+
+    def test_no_restore_flag_changes_nothing(s):
+        rc, out, err, calls, kw, ran, acq = s.run_job(['peek', 'a'], rcs=[1]); s.assertEqual((rc, calls), (1, []))
+
+    def test_restore_without_a_tag_is_refused_before_the_lease(s):
+        for args in (['--restore'], ['--restore', ';;', 'peek', 'a'], ['--restore', '--crash-hunt', 'peek', 'a']):
+            rc, out, err, calls, kw, ran, acq = s.run_job(args); s.assertEqual((rc, acq, ran), (2, [], []), args); s.assertIn('--restore needs a build TAG', err)
+
+    def test_wait_map_at_the_menu_is_refused_before_the_lease(s):
+        for args in (['ensure_build', 'tx', ';;', 'wait-map'], ['wait-map', '30'], ['relaunch', ';;', 'wait-map', ';;', 'scene-load', 'a'], ['ensure_build', 'tx', ';;', 'wait-map', ';;', 'to_game', 'a10']):
+            rc, out, err, calls, kw, ran, acq = s.run_job(args); s.assertEqual((rc, acq, ran), (2, [], []), args)
+            s.assertIn('refused', err); s.assertIn('wait-map', err); s.assertIn('to_game / scene-load / scene-prepare', err)
+
+    def test_wait_map_after_a_load_runs(s):
+        for load in (['to_game', 'a10'], ['scene-load', 'a'], ['scene-prepare', 'a']):
+            rc, out, err, calls, kw, ran, acq = s.run_job(['ensure_build', 'tx', ';;', *load, ';;', 'wait-map', '30'], rcs=[0, 0, 0])
+            s.assertEqual((rc, len(acq), len(ran)), (0, 1, 3), load); s.assertEqual(ran[-1], ['wait-map', '30'])
+
+    def test_the_usage_text_says_so(s):
+        t = open(s.JOB, encoding='utf-8').read()
+        s.assertIn('REFUSES', t); s.assertIn('--restore TAG', t); s.assertNotIn('put it after an ensure_build / relaunch', t)
 
 
 class Restore(unittest.TestCase):
@@ -169,6 +293,10 @@ class Restore(unittest.TestCase):
     def test_a_failed_step_is_reported_and_rc_3(s):
         hw_, calls = s.fake(fail_at='set_good'); out = []
         s.assertEqual(J.restore(hw_, out.append), 3); s.assertIn('restore set_good FAILED', out[0])
+
+    def test_another_build_can_be_the_restore_target(s):                                # #328: hw_cmds_job --restore TAG
+        hw_, calls = s.fake(dev='tother'); out = []
+        s.assertEqual(J.restore(hw_, out.append, build='tother'), 0); s.assertEqual(dict(calls)['ensure_build'], {'retry': True, 'require_deployed': True})
 
 
 class WtSetup(unittest.TestCase):
