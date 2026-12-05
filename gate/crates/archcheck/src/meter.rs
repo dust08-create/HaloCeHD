@@ -6,6 +6,10 @@
 //! slice of #317) or `clock` (a plain clock: pacing, limiter, timeout, capture stamp; exempt from the meter rule but to move to `pf_now()`, D-arch-93 q5).
 //! A file that is not on the list, or a file with more sites than its line says, or a line with no site left, is a WARNING. WARN mode never fails the
 //! gate; the list only shrinks, and the slice that empties it turns the warnings into failures.
+//!
+//! The LEVER check (#327, #317 S1) is NOT warn-only: every row of the governor's `lr_tab` (`src/gov.c`) names the one quantity that meters its CPU (`PQ_<id>`, `src/pf_q.h`;
+//! `PQ_NONE` = none). It must not be `REST` (the remainder is no meter) and no other lever's quantity may lie inside it (a quantity whose registry parent chain reaches it:
+//! its time would be counted twice). A violation fails the check.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -17,7 +21,7 @@ use crate::util::{read_text, rel_of, walk_src};
 /// The exception list, relative to the repository root.
 pub const EXCEPTIONS: &str = "gate/meter_exceptions.tsv";
 /// The files of the profiling module: the only C home of the counters.
-const MODULE: [&str; 2] = ["src/pf.h", "src/pf_q.h"];
+const MODULE: [&str; 3] = ["src/pf.h", "src/pf.c", "src/pf_q.h"];
 const WORDS: [&str; 6] = ["rdtsc", "rdpmc", "wrmsr", "__builtin_ia32_rdtsc", "__builtin_ia32_rdpmc", "__rdtsc"];
 const CLASSES: [&str; 3] = ["asm-only", "c", "clock"];
 
@@ -148,7 +152,85 @@ fn load(root: &Path) -> (BTreeMap<String, (String, usize)>, Vec<String>) {
     (list, bad)
 }
 
-/// The report of the WARN-mode check; `ok` is always true.
+/// The registry of `src/pf_q.h`: quantity id -> its parent id (`NONE` when it has none), in the order of the list.
+fn registry(text: &str) -> BTreeMap<String, String> {
+    let mut reg = BTreeMap::new();
+    for line in strip(text, false) {
+        let Some(body) = line.trim().strip_prefix("X(") else { continue };
+        let Some((body, _)) = body.split_once(')') else { continue };
+        let f: Vec<&str> = body.split(',').map(str::trim).collect();
+        if let [id, _tier, _kind, parent, _lever] = f[..] {
+            reg.insert(id.to_owned(), parent.to_owned());
+        }
+    }
+    reg
+}
+
+/// The quantity of each `lr_tab` row of `src/gov.c` (the `PQ_<id>` token of the row), in table order.
+fn lever_rows(text: &str) -> Vec<String> {
+    let lines = strip(text, false);
+    let Some(start) = lines.iter().position(|l| l.contains("lr_tab[") && l.contains('=') && l.contains('{')) else { return Vec::new() };
+    let mut rows = Vec::new();
+    for l in &lines[start + 1..] {
+        if l.trim_start().starts_with("};") {
+            break;
+        }
+        if !l.trim_start().starts_with('{') {
+            continue;
+        }
+        let mut found = None;
+        for w in l.split(|c: char| !word(c)) {
+            if let Some(id) = w.strip_prefix("PQ_").filter(|x| !x.is_empty()) {
+                found = Some(id.to_owned());
+                break;
+            }
+        }
+        rows.push(found.unwrap_or_default());
+    }
+    rows
+}
+
+/// The violations of the lever rule: the rows of `lr_tab` against the registry.
+#[must_use]
+pub fn lever_errors(gov: &str, pfq: &str) -> (usize, Vec<String>) {
+    let reg = registry(pfq);
+    let rows = lever_rows(gov);
+    let mut errs = Vec::new();
+    if rows.is_empty() {
+        errs.push("src/gov.c: no lr_tab rows found (the lever check cannot read the table)".to_owned());
+    }
+    // the chain of ancestors of a quantity (the registry's parents), cycle-safe
+    let inside = |q: &str, a: &str| -> bool {
+        let mut cur = q;
+        for _ in 0..reg.len() + 1 {
+            match reg.get(cur) {
+                Some(p) if p == a => return true,
+                Some(p) if p != "NONE" => cur = p,
+                _ => return false,
+            }
+        }
+        false
+    };
+    for (i, q) in rows.iter().enumerate() {
+        if q.is_empty() {
+            errs.push(format!("lr_tab row {i}: no PQ_<id> quantity (use PQ_NONE for a lever without an own CPU meter)"));
+        } else if q == "REST" {
+            errs.push(format!("lr_tab row {i}: the quantity is REST (the remainder is no meter; use PQ_NONE)"));
+        } else if q != "NONE" && !reg.contains_key(q) {
+            errs.push(format!("lr_tab row {i}: PQ_{q} is not in src/pf_q.h"));
+        }
+    }
+    for (i, a) in rows.iter().enumerate() {
+        for (j, b) in rows.iter().enumerate() {
+            if i != j && a != b && a != "NONE" && b != "NONE" && !a.is_empty() && !b.is_empty() && inside(b, a) {
+                errs.push(format!("lr_tab row {i}: PQ_{a} contains the quantity PQ_{b} of row {j} (counted twice)"));
+            }
+        }
+    }
+    (rows.len(), errs)
+}
+
+/// The report of the check: the exception list is WARN-only (`ok` stays true for it), the lever rule fails.
 #[must_use]
 pub fn run(root: &Path) -> Report {
     let sc = scan(root);
@@ -202,6 +284,15 @@ pub fn run(root: &Path) -> Report {
     for w in &warns {
         let _ = writeln!(out, "  WARN {w}");
     }
+    let mut ok = true;
+    if let (Ok(gov), Ok(pfq)) = (read_text(&root.join("src/gov.c")), read_text(&root.join("src/pf_q.h"))) {
+        let (n, errs) = lever_errors(&gov, &pfq);
+        let _ = writeln!(out, "  lever quantities (#327): {n} lr_tab row(s), {} violation(s)", errs.len());
+        for e in &errs {
+            let _ = writeln!(out, "  FAIL {e}");
+        }
+        ok = errs.is_empty();
+    }
     let _ = writeln!(
         out,
         "meter WARN-only: {} exception file(s) listed, {} warning(s), {} literal 733 site(s); the gate fails on them once the list is empty (#317)",
@@ -209,12 +300,38 @@ pub fn run(root: &Path) -> Report {
         warns.len(),
         sc.k733.len()
     );
-    Report { lines: out.lines().map(str::to_owned).collect(), ok: true }
+    Report { lines: out.lines().map(str::to_owned).collect(), ok }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{count_733, count_word, strip};
+    use super::{count_733, count_word, lever_errors, strip};
+
+    const PFQ: &str = "#define PF_Q_LIST(X) \\\n    X(FRAME_CPU, REL, SPAN, NONE, NONE) \\\n    X(TICK, REL, SPAN, FRAME_CPU, NONE) /* x */ \\\n    X(AI, REL, SPAN, TICK, AI) \\\n    X(OBJ, REL, SPAN, TICK, TL) \\\n    X(SEAM, REL, SPAN, FRAME_CPU, GEAA) \\\n    X(REST, REL, SPAN, FRAME_CPU, NONE) \\\n    X(LCLIP, REL, SPAN, REST, LTRI)\n";
+    fn gov(rows: &[&str]) -> String {
+        let mut s = String::from("struct lreg { u8 q; };\nconst struct lreg lr_tab[LR_N] = {\n");
+        for r in rows {
+            s.push_str(&format!("    {{ LR_FGL, 0, LR_CPU, 0, LV_NONE, {r}, {{0}}, 0 }},   /* PQ_REST in a comment */\n"));
+        }
+        s.push_str("};\n");
+        s
+    }
+
+    #[test]
+    fn lever_rule_rest_parent_unknown_and_none() {
+        let (n, e) = lever_errors(&gov(&["PQ_AI", "PQ_OBJ", "PQ_SEAM", "PQ_SEAM", "PQ_LCLIP", "PQ_NONE"]), PFQ);
+        assert_eq!((n, e.len()), (6, 0), "{e:?}");
+        let (_, e) = lever_errors(&gov(&["PQ_REST"]), PFQ);
+        assert!(e.iter().any(|x| x.contains("REST")), "{e:?}");
+        let (_, e) = lever_errors(&gov(&["PQ_TICK", "PQ_AI"]), PFQ);
+        assert!(e.iter().any(|x| x.contains("PQ_TICK contains the quantity PQ_AI")), "{e:?}");
+        let (_, e) = lever_errors(&gov(&["PQ_FRAME_CPU", "PQ_OBJ"]), PFQ);
+        assert!(e.iter().any(|x| x.contains("PQ_FRAME_CPU contains the quantity PQ_OBJ")), "{e:?}");
+        let (_, e) = lever_errors(&gov(&["PQ_NOPE"]), PFQ);
+        assert!(e.iter().any(|x| x.contains("not in src/pf_q.h")), "{e:?}");
+        let (n, e) = lever_errors("int x;\n", PFQ);
+        assert!(n == 0 && !e.is_empty());
+    }
 
     #[test]
     fn words_need_boundaries() {

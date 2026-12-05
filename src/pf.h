@@ -5,8 +5,8 @@
  * A quantity is one row of src/pf_q.h (id, tier, kind, parent, lever) and has ONE value, pf_cyc[q] (cycles), turned into us by pf_to_us (ONE measured rate,
  * D-arch-94: no 733 MHz literal). TIERS are compile-time: PFT_REL (every flavour), PFT_PLAY (playtest and up), PFT_DEV (telem, ptagent, study), PFT_STUDY
  * (study). A site whose quantity tier is above the build level is a constant-false branch (nothing emitted at -O1 and up; release bytes are gate-checked +0).
- * S0 (#326) skeleton: the macros and the storage declarations only; the storage (pf_cyc, pf_cnt, pf_smp, pf_cur, pf_tcur, pf_tsc_us) and the frame close
- * are defined by pf.c in S1 (#327). No site uses a PF_ macro yet; the helpers moved from helpers.h at the end are in use. Include after the u8 / u32 typedefs. */
+ * S0 (#326) skeleton: the macros and the storage declarations. S1 (#327): src/pf.c (the old fa.c) defines the storage (pf_cyc, pf_cnt, pf_smp, pf_cur, pf_tcur, pf_tsc_us)
+ * and the frame close; the thunks, the governor scope and the stats line use it. Include after the u8 / u32 typedefs. */
 #ifndef H720_PF_H
 #define H720_PF_H
 
@@ -37,25 +37,34 @@ static inline u32 pf_now(void)
 }
 #define rdtsc32 pf_now
 
-/* ---- the quantity store (defined by pf.c, S1) ----------------------------------------------------------------------------------------------- */
-extern u32 pf_cyc[PQ_N];          /* cycles booked to the quantity this frame (a SPAN / REGION / LEAF: the elapsed time; an ADD: the value) */
-extern u32 pf_cnt[PQ_N];          /* events (calls, spans) this frame: exact, also for a sampled LEAF */
-extern u32 pf_smp[PQ_N];          /* LEAF: calls that were timed (pf_cyc covers these only: the reader scales by pf_cnt / pf_smp) */
-extern u32 pf_cur, pf_tcur;       /* the open exclusive REGION (PQ_NONE = none) and its start */
-extern u32 pf_tsc_us;             /* the measured TSC per us (tsc_calibrate copies it; 0 = not measured yet) */
+/* ---- the quantity store (defined by pf.c, S1; PQ_LIVE long: only the quantities of the flavour that have a writer; an id of an off tier is 0 and never indexed) ---- */
+extern u32 pf_cyc[];              /* cycles booked to the quantity this frame (a SPAN / REGION / LEAF: the elapsed time; an ADD: the value); pf_frame turns it into pf_us and clears it */
+extern u32 pf_cnt[];              /* events (calls, spans) this frame: exact, also for a sampled LEAF */
+extern u32 pf_smp[];              /* (defined by the first slice that uses PF_LEAF) LEAF: calls that were timed (pf_cyc covers these only: the reader scales by pf_cnt / pf_smp) */
+extern u32 pf_cur, pf_tcur;       /* the open exclusive REGION (PQ_NONE = none) and its start (defined by the first slice that uses PF_REGION / PF_SWITCH) */
+extern u32 pf_tsc_us;             /* the measured TSC per us (asm gov_step copies g_tsc_per_us, which tsc_calibrate measures over >= 1 s; 0 = not copied yet) */
+extern u32 pf_us[], pf_mean[], pf_max[];   /* per quantity, us: the last finished frame, the last closed governor window's mean and maximum (pf_jit: the window-to-window noise) */
+extern u16 pf_jit[];
+/* pf_to_us: cycles -> us on the ONE measured rate (D-arch-94: no 733 MHz literal; 0 until the rate is known). pf_k: the rate as a divisor / factor, never 0 (an unmeasured
+ * rate reads as 1: a value is too big, never a trap; the asm copies the measured rate at the first governor step of the first frame). */
 static inline u32 pf_to_us(u32 cyc) { return pf_tsc_us ? cyc / pf_tsc_us : 0u; }
+static inline u32 pf_k(void) { return pf_tsc_us ? pf_tsc_us : 1u; }
 
 #define PF_ON(q)   ((int)PQT_##q <= PF_LEVEL)
+/* PF_CHK(q): a site of a quantity whose tier is on but which has no store yet (its row is below the PQ_LIVE marker of pf_q.h) does not compile: the slice that writes it
+ * moves the marker. (The stores are PQ_LIVE long; an off quantity has id 0 and is never indexed.) */
+#define PF_OK(q)   (!PF_ON(q) || PQ_##q < PQ_LIVE)
+#define PF_CHK(q)  _Static_assert(PF_OK(q), "pf.h: this quantity has no store yet: move the PQ_LIVE marker of src/pf_q.h below its row")
 #define PF_CAT_(a, b) a##b
 #define PF_CAT(a, b) PF_CAT_(a, b)
 
 /* PF_ADD(q, v) books v (cycles or a plain amount) to q; PF_COUNT(q) counts one event. */
-#define PF_ADD(q, v)  do { if (PF_ON(q)) pf_cyc[PQ_##q] += (v); } while (0)
-#define PF_COUNT(q)   do { if (PF_ON(q)) pf_cnt[PQ_##q]++; } while (0)
+#define PF_ADD(q, v)  do { PF_CHK(q); if (PF_ON(q)) pf_cyc[PQ_##q] += (v); } while (0)
+#define PF_COUNT(q)   do { PF_CHK(q); if (PF_ON(q)) pf_cnt[PQ_##q]++; } while (0)
 
 /* PF_T0(q) / PF_T1(q, t0): a start stamp and the close (u32 t = PF_T0(Q); ...; PF_T1(Q, t);), for a span that crosses a goto or a return. */
-#define PF_T0(q)      (PF_ON(q) ? pf_now() : 0u)
-#define PF_T1(q, t0)  do { if (PF_ON(q)) { pf_cyc[PQ_##q] += pf_now() - (t0); pf_cnt[PQ_##q]++; } } while (0)
+#define PF_T0(q)      ((void)sizeof(char[PF_OK(q) ? 1 : -1]), PF_ON(q) ? pf_now() : 0u)
+#define PF_T1(q, t0)  do { PF_CHK(q); if (PF_ON(q)) { pf_cyc[PQ_##q] += pf_now() - (t0); pf_cnt[PQ_##q]++; } } while (0)
 
 /* PF_SPAN(q): the rest of the enclosing block is one span of q (a cleanup scope; every exit books it). */
 struct pf_sp { u32 t, q; };
@@ -63,7 +72,8 @@ static inline __attribute__((always_inline)) void pf_sp_leave(struct pf_sp *s)
 {
     if (s->t) { pf_cyc[s->q] += pf_now() - s->t; pf_cnt[s->q]++; }
 }
-#define PF_SPAN(q) struct pf_sp PF_CAT(pf_sp_, __LINE__) __attribute__((cleanup(pf_sp_leave))) = { PF_ON(q) ? (pf_now() | 1u) : 0u, PQ_##q }
+#define PF_SPAN_(q, n) PF_CHK(q); struct pf_sp PF_CAT(pf_sp_, n) __attribute__((cleanup(pf_sp_leave))) = { PF_ON(q) ? (pf_now() | 1u) : 0u, PQ_##q }
+#define PF_SPAN(q) PF_SPAN_(q, __COUNTER__)                   /* (__COUNTER__: two scopes on one line do not collide) */
 
 /* PF_REGION(q): an EXCLUSIVE region (a stack: the time between two switches goes to the region on top; a child pauses its parent). Successor of HL_SCOPE. */
 struct pf_rg { u32 prev, on; };
@@ -80,11 +90,12 @@ static inline __attribute__((always_inline)) void pf_rg_leave(struct pf_rg *s)
     if (!s->on) return;
     t = pf_now(); pf_cyc[pf_cur] += t - pf_tcur; pf_cur = s->prev; pf_tcur = t;
 }
-#define PF_REGION(q) struct pf_rg PF_CAT(pf_rg_, __LINE__) __attribute__((cleanup(pf_rg_leave))) = { 0u, 0u }; \
-    PF_CAT(pf_rg_, __LINE__).on = PF_ON(q) ? pf_rg_enter(PQ_##q, &PF_CAT(pf_rg_, __LINE__).prev) : 0u
+#define PF_REGION_(q, n) PF_CHK(q); struct pf_rg PF_CAT(pf_rg_, n) __attribute__((cleanup(pf_rg_leave))) = { 0u, 0u }; \
+    PF_CAT(pf_rg_, n).on = PF_ON(q) ? pf_rg_enter(PQ_##q, &PF_CAT(pf_rg_, n).prev) : 0u
+#define PF_REGION(q) PF_REGION_(q, __COUNTER__)
 
 /* PF_SWITCH(q): end the open exclusive region and open q in its place, no nesting (one-lever code paths: governor, culler phases). A q whose tier is off leaves the open region running. */
-#define PF_SWITCH(q) do { if (PF_ON(q)) { u32 pf_t_ = pf_now(); if (pf_cur) pf_cyc[pf_cur] += pf_t_ - pf_tcur; pf_cur = PQ_##q; pf_tcur = pf_t_; pf_cnt[PQ_##q]++; } } while (0)
+#define PF_SWITCH(q) do { PF_CHK(q); if (PF_ON(q)) { u32 pf_t_ = pf_now(); if (pf_cur) pf_cyc[pf_cur] += pf_t_ - pf_tcur; pf_cur = PQ_##q; pf_tcur = pf_t_; pf_cnt[PQ_##q]++; } } while (0)
 
 /* PF_LEAF(q): a hot leaf timed on 1 call in 8 with EXACT counts (D-arch-93 q3: the culler's obj_rect0, ~5 us instead of ~30-40 us per frame). pf_cyc[q] covers the
  * timed calls only, pf_smp[q] counts them; the reader scales (pf_cyc * pf_cnt / pf_smp). */
@@ -100,9 +111,11 @@ static inline __attribute__((always_inline)) void pf_lf_leave(struct pf_lf *s)
 {
     if (s->t) pf_cyc[s->q] += pf_now() - s->t;
 }
-#define PF_LEAF(q) struct pf_lf PF_CAT(pf_lf_, __LINE__) __attribute__((cleanup(pf_lf_leave))) = { PF_ON(q) ? pf_lf_enter(PQ_##q) : 0u, PQ_##q }
+#define PF_LEAF_(q, n) PF_CHK(q); struct pf_lf PF_CAT(pf_lf_, n) __attribute__((cleanup(pf_lf_leave))) = { PF_ON(q) ? pf_lf_enter(PQ_##q) : 0u, PQ_##q }
+#define PF_LEAF(q) PF_LEAF_(q, __COUNTER__)
 
-/* PF_THUNK(name, idx, target): the stub of a stock call site (a CALL rel32 re-pointed at it; the bracket thunks fa_pre / fa_post move here from fa.c in S1 and book idx).
+/* PF_THUNK(name, idx, target): the stub of a stock call site (a CALL rel32 re-pointed at it; the bracket thunks pf_pre / pf_post of src/pf.c book the net cycles to
+ * pf_cyc[idx]; idx is the NUMBER of the quantity (the PFI_ constants of pf.c, a static assert ties them to PQ_*: an asm string cannot read an enumerator)).
  * PF_ASM_TSC / PF_ASM_RPT are the two asm template pieces a thunk needs (the stamp, and TELEM's slow-down region point before it): no other file spells rdtsc. */
 #define PF_STR_(x) #x
 #define PF_STR(x)  PF_STR_(x)
@@ -113,7 +126,7 @@ static inline __attribute__((always_inline)) void pf_lf_leave(struct pf_lf *s)
 #define PF_ASM_RPT ""
 #endif
 #define PF_THUNK(name, idx, target) \
-    __asm__(".text\n.globl " #name "\n" #name ":\n    pushl $" PF_STR(idx) "\n    call fa_pre\n    call " #target "\n    pushl $" PF_STR(idx) "\n    jmp fa_post\n")
+    __asm__(".text\n.globl " #name "\n" #name ":\n    pushl $" PF_STR(idx) "\n    call pf_pre\n    call " #target "\n    pushl $" PF_STR(idx) "\n    jmp pf_post\n")
 
 /* ---- moved from helpers.h (#326), text unchanged; the old names stay (compatibility): rdtsc32 (above), HL_*, dev_* / DEV_*, rt_tsc, GPU_WAIT, S291_* ------------------- */
 /* #315: HOT-LOOP PROFILE of the culler and the GEAA passes. HLPROF (the H720_HL=1 build of telem / study) only: every macro below is empty otherwise (0 bytes).
@@ -205,7 +218,7 @@ DEV_GR u32 dev_frame(void)
     static u32 prev;
     u32 now = dev_total, dt = now - prev;
     prev = now; dev_last = dt;
-    dev_overhead_us = dt / ((dev_tsc_us && *dev_tsc_us) ? *dev_tsc_us : 733u);
+    dev_overhead_us = pf_to_us(dt);                    /* (the one measured rate: D-arch-94) */
     if (dev_n == 512u) dev_sum_us = dev_n = dev_max_us = 0;
     dev_sum_us += dev_overhead_us; dev_n++;
     if (dev_overhead_us > dev_max_us) dev_max_us = dev_overhead_us;
@@ -239,9 +252,11 @@ static inline u32 gpu_wait_clock(void) { return (gpu_wait_src ? *gpu_wait_src : 
 __asm__(".text\nslw_nop:\n    ret\n");
 void slw_nop(void);
 void *slw_fn = (void *)slw_nop;
+extern u32 pf_stamps, pf_stamps_rect;       /* dev (pf_stamps_rect: the part taken by obj_rect0's pair, in pf_stamps too): the stamps (rdtsc) the meters took this frame: rt_tsc here, 2 per thunk call in pf.c (Q_PFOVH = stamps x the cost of one) */
 static inline __attribute__((always_inline)) u32 rt_tsc(void)
 {
     __asm__ volatile("call *%0" :: "m"(slw_fn) : "memory");
+    pf_stamps++;
     return rdtsc32();
 }
 #else

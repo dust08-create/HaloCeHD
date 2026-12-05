@@ -251,7 +251,7 @@ SE_NI u32 sem_arun(struct sem_ar *s)
             if (s->want > SEM_ABYTES - s->lead) s->want = SEM_ABYTES - s->lead;
             at[0] = pos - s->lead; at[1] = 0; s->st = 1;
             fx_aread(sem_ah, &s->io, b, (s->lead + s->want + 511u) & ~511u, at);
-            SEM_T(seam_rst[SR_AISS]++; t = (se_tsc() - t) / (gov_tsc_us ? gov_tsc_us : 733u); if (t > seam_rst[SR_AIUS]) seam_rst[SR_AIUS] = t);
+            SEM_T(seam_rst[SR_AISS]++; t = (se_tsc() - t) / pf_k(); if (t > seam_rst[SR_AIUS]) seam_rst[SR_AIUS] = t);
         }
         if (s->io.status == 0x103u) return 0;                               /* in flight */
         SEM_T(seam_rst[SR_ADONE]++);
@@ -262,7 +262,7 @@ SE_NI u32 sem_arun(struct sem_ar *s)
         if (s->sum != p->dsum || !sem_verify(p)) break;
         if (p->kind) sems_mask(p);
         p->state = 1; s->st = 0; s->p = 0; seam_rst[SR_SHIT]++; seam_rst[SR_SBYTES] += n;
-        SEM_TMAX(SR_ALATF, occ_frame_no - s->fr); SEM_TMAX(SR_ALATUS, (se_tsc() - s->t0) / (gov_tsc_us ? gov_tsc_us : 733u));
+        SEM_TMAX(SR_ALATF, occ_frame_no - s->fr); SEM_TMAX(SR_ALATUS, (se_tsc() - s->t0) / pf_k());
         return 1;
     }
     s->st = 0; s->p = 0; sem_pfree(p); p->state = 0; p->had = 4; sem_dirty = 1; seam_rst[SR_SFAIL]++;
@@ -270,7 +270,7 @@ SE_NI u32 sem_arun(struct sem_ar *s)
 }
 SE_NI void sem_aus(u32 t0)
 {
-    u32 us = (se_tsc() - t0) / (gov_tsc_us ? gov_tsc_us : 733u);
+    u32 us = (se_tsc() - t0) / pf_k();
     sem_buildus += us; seam_rst[SR_SUS] += us;
     if (us > seam_rst[SR_SMAX]) seam_rst[SR_SMAX] = us;
 }
@@ -383,7 +383,7 @@ SE_NI void sem_wstep(void)
     at[0] = sem_w.pos; sem_w.pos += fill;
     if (fill && !fx_io(sem_rh, 1, o, fill, at)) sem_wend(0);
 done:
-    t0 = (se_tsc() - t0) / (gov_tsc_us ? gov_tsc_us : 733u); sem_buildus += t0;
+    t0 = (se_tsc() - t0) / pf_k(); sem_buildus += t0;
     SEM_T(seam_rst[SR_WCH]++; if (t0 > seam_rst[SR_WUSMAX]) seam_rst[SR_WUSMAX] = t0);
     SEM_TMAX(SR_WUSB + ph, t0);                                          /* the max per kind of step, and the steps in gameplay frames */
     SEM_T(if (!quiet) { seam_rst[SR_WPLAY]++; if (t0 > seam_rst[SR_WPLAYUS]) seam_rst[SR_WPLAYUS] = t0; });

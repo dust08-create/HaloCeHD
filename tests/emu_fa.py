@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Task 106a: frame-time attribution (src/fa.c) + the lever registry (src/gov.c lr_*).
+"""Task 106a: frame-time attribution (src/pf.c, ex fa.c; #327) + the lever registry (src/gov.c lr_*).
  1 layout: the coarse set in every flavour, the fine set only in TELEM builds, every stock call site re-pointed at its stub
  2 thunks are transparent: the callee gets the caller's EAX..EBP, EFLAGS and stack arguments (stdcall + cdecl), the caller gets the
    callee's EAX / ECX / EDX / EFLAGS, the stack is balanced; a bucket is booked net of the waits inside it (g_wait_all)
@@ -58,7 +58,8 @@ check('gm_post calls seam_post through fa_s_seam (one call; no direct asm call l
 
 print('== 2 thunk transparency + net-of-wait booking')
 SCR = 0x80F00000
-def cyc(i): return E.r32(S['OCC_fa_cyc'] + 4 * i)
+PQ_TICK = 4                                          # src/pf_q.h: the id of TICK in every flavour; the thunk sites and the buckets follow in the legacy order
+def cyc(i): return E.r32(S['OCC_pf_cyc'] + 4 * (PQ_TICK + i))   # (pf_cyc[q]: this frame's cycles of the site, cleared by the frame close)
 seen = {}
 def mkstub(nargs_read, cost, wait, regs_out):
     def f(a):
@@ -88,7 +89,7 @@ for nm, tgt, nargs, conv in (('ai', 0x14A162, 2, 'stdcall'), ('obj', 0x900E0, 0,
     check('%s: booked = cost - the wait inside (700000 cyc) + the thunk floor (< 200 cyc)' % nm, 0 <= d - 700000 < 200, d)
     del E.stubs[tgt]
 # a wait larger than the elapsed time books 0 (clamped), and the counter wraps (unsigned deltas)
-E.w32(S['OCC_fa_cyc'] + 4 * IDX['ai'], 0xFFFFFF00)
+E.w32(S['OCC_pf_cyc'] + 4 * (PQ_TICK + IDX['ai']), 0xFFFFFF00)
 E.stubs[0x14A162] = ('ai', 0, mkstub(0, 1000, 5000000, OUT)); c0 = cyc(IDX['ai']); E.call(S['OCC_fa_s_ai'])
 check('a wait larger than the call books nothing (clamp)', cyc(IDX['ai']) == c0)
 E.stubs[0x14A162] = ('ai', 0, mkstub(0, 4000, 0, OUT)); E.call(S['OCC_fa_s_ai'])
@@ -170,14 +171,14 @@ for a in list(TC) + [0x108FD0, S['OCC_seam_post']]: E.stubs.pop(a, None)
 
 print('== 6 lever registry + a measured-gain slot from a real governor shed')
 N = E.r32(S['OCC_lr_ntab'])
-tab = [struct.unpack('<5B3xII', E.mem(S['OCC_lr_tab'] + 16 * i, 16)) for i in range(N)]
-FA_B = lambda i: 1 << i
+tab = [struct.unpack('<6B2xI', E.mem(S['OCC_lr_tab'] + 12 * i, 12)) for i in range(N)]   # fam idx cost adds vis q (the lever's quantity id) ph
+FA_B = lambda i: PQ_TICK + i                         # the quantity id of the bucket i (pf_q.h order = the legacy bucket order)
 LR = dict(zip(('LTRI', 'RAD', 'DEC', 'RES', 'ODT', 'GEAA', 'IP', 'PTL', 'TL', 'AI', 'SPATH', 'OPATH'), range(12)))
 check('12 levers: every live gl[] lever (1 2 4 5 6 7), the 4 lossy CPU levers, the 2 path choices', N == 12 and
       [t[1] for t in tab[:6]] == [1, 2, 4, 5, 6, 7] and [t[1] for t in tab[6:10]] == [0, 1, 2, 3] and [t[0] for t in tab] == [0] * 6 + [1] * 4 + [2] * 2)
-check('buckets: AI -> AI, tick detail -> OBJ, particles -> FXF, interpolation -> IP, GEAA + S-HYB -> SEAM, culler path -> CULL, light clip -> LCLIP',
+check('quantities (lr_tab q; #327): AI -> AI, tick detail -> OBJ, particles -> FXF, interpolation -> IP, GEAA + S-HYB -> SEAM, culler path -> CULL, light clip -> LCLIP',
       tab[LR['AI']][5] == FA_B(1) and tab[LR['TL']][5] == FA_B(2) and tab[LR['PTL']][5] == FA_B(3) and tab[LR['IP']][5] == FA_B(IP) and
-      tab[LR['GEAA']][5] == tab[LR['SPATH']][5] == FA_B(4) and tab[LR['OPATH']][5] == FA_B(CULL) and tab[LR['LTRI']][5] == FA_B(LCLIP))
+      tab[LR['GEAA']][5] == tab[LR['SPATH']][5] == FA_B(4) and tab[LR['OPATH']][5] == FA_B(CULL) and tab[LR['LTRI']][5] == FA_B(LCLIP) and all(tab[LR[n]][5] == 0 for n in ('RAD', 'DEC', 'RES', 'ODT')))   # (no own CPU meter: PQ_NONE, never REST)
 check('GPU phases: radius LIT+SPL, decals DC1+DC2, object detail OBJ, GEAA GLOW (POST), particles FXP; resolution every phase',
       tab[LR['RAD']][6] == (1 << 6 | 1 << 10) and tab[LR['DEC']][6] == (1 << 7 | 1 << 9) and tab[LR['ODT']][6] == 1 << 3 and tab[LR['GEAA']][6] == 1 << 22
       and tab[LR['PTL']][6] == 1 << 17 and tab[LR['RES']][6] == 0x1FFFFFF)
@@ -193,7 +194,7 @@ for k in range(int(12 * 30)):                        # CPU-bound 36 ms (2 ms int
     cpu_ms = 28.0 + IPMS + pt; fr_ms = cpu_ms + 0.5
     E.w32(S['OCC_gov_cyc_ip'], (E.r32(S['OCC_gov_cyc_ip']) + int(IPMS * 1000 * TPU)) & 0xffffffff)
     E.w32(S['OCC_gov_cyc_ptl'], (E.r32(S['OCC_gov_cyc_ptl']) + int(pt * 1000 * TPU)) & 0xffffffff)
-    E.w32(S['OCC_fa_cyc'] + 12, (E.r32(S['OCC_fa_cyc'] + 12) + int(pt * 1000 * TPU)) & 0xffffffff)   # (the FXF bucket: the particle update's site)
+    E.w32(S['OCC_pf_cyc'] + 4 * (PQ_TICK + 3), (E.r32(S['OCC_pf_cyc'] + 4 * (PQ_TICK + 3)) + int(pt * 1000 * TPU)) & 0xffffffff)   # (the FXF bucket: the particle update's site)
     E.w32(S['g_wait_all'], (E.r32(S['g_wait_all']) + int(0.5 * 1000 * TPU)) & 0xffffffff); E.w32(S['g_gpu_fr_us'], 15000)
     E.call(S['gov_step'], eax=int(fr_ms * 1000 * TPU))
 g = struct.unpack('<6h2H', E.mem(S['OCC_lr_gain'] + 16 * LR['PTL'], 16))

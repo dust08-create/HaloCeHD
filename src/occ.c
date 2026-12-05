@@ -312,7 +312,7 @@ void occ_publish(void)
 u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE node test in the collision BSP vector recursion */
 #include "interp.c"
 #include "tick.c"                       /* governor tick work (node-matrix skip) */
-#include "fa.c"                         /* frame-time attribution (buckets, thunks, GPU idle split) */
+#include "pf.c"                         /* the profiling module's frame core (#327: quantities, thunks, frame close, windows, GPU idle split; was fa.c) */
 #include "gov.c"
 #include "gpu_ctx.c"                    /* D3D state save / restore for mod GPU passes */
 #include "gpu_surf.c"                   /* own surfaces / views (per-mode frees at res_switch) */

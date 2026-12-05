@@ -217,7 +217,7 @@ static u32 tl_wait_pending;               /* waits of this frame not yet consume
 
 static void tl_zero(void *p, u32 n) { u8 *d = p; while (n--) *d++ = 0; }
 static void tl_copy(void *d_, const void *s_, u32 n) { u8 *d = d_; const u8 *s = s_; while (n--) *d++ = *s++; }
-static u32 tl_us(u32 tsc) { u32 k = tl_src.tsc_per_us ? *tl_src.tsc_per_us : 733u; return k ? tsc / k : 0; }
+static u32 tl_us(u32 tsc) { return pf_to_us(tsc); }              /* (the one measured rate, D-arch-94) */
 
 /* ---- RAW SEND. Every datagram to the PC is built here as a complete ethernet frame and handed
  * straight to XNet's TX queue (0x1B3FE9, pkt flag 0x800 = header built -> TX DPC 0x1B40D4 -> NIC 0x1B376F),
@@ -1513,7 +1513,7 @@ static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u
         f->cam[0] = IP_OBS[0]; f->cam[1] = IP_OBS[1]; f->cam[2] = IP_OBS[2];
     }
     if (tl_src.cpu_last) {
-        struct tl_cpu *c = tl_rec(); u32 *cl = tl_src.cpu_last; u32 k = tl_src.tsc_per_us ? *tl_src.tsc_per_us : 733u;
+        struct tl_cpu *c = tl_rec(); u32 *cl = tl_src.cpu_last; u32 k = pf_k();
         c->type = TLR_CPU; c->seq = tl_fseq; c->tick = tl_ticks(); c->pts = ((u8 *)cl)[17];
         c->mode = tl_src.slow_mode ? (u8)*tl_src.slow_mode : 0; c->slow8 = tl_src.slow_pm ? (u8)((*tl_src.slow_pm * 8u + 500u) / 1000u) : 8;
         c->busy_us = k ? cl[0] / k : 0; c->burn_us = k ? cl[1] / k : 0; c->l2 = cl[2]; c->bo = cl[3];

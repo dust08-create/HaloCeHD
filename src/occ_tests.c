@@ -194,6 +194,9 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
     if (qn >= 65535.0f) return 0;
     need = (u32)(int)qn;
     t0 = rt_tsc();
+#ifdef TELEM
+    pf_stamps_rect += 2u;                                 /* (dev: the stamps of this call's pair, split out of pf_stamps: #327 Q_PFOVH) */
+#endif
     x0 = clampi(floori(fx0) - 1, 0, OW - 1); x1 = clampi(floori(fx1) + 1, 0, OW - 1);
     y0 = clampi(floori(fy0) - 1, 0, OH - 1); y1 = clampi(floori(fy1) + 1, 0, OH - 1);
     vx0 = OW; vx1 = -1; vy0 = OH; vy1 = -1;

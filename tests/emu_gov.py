@@ -309,14 +309,14 @@ check('78-1: SEAM ADAPTIVE\'s symbols are gone (g_seam_adapt, seam_gov_cpu_us / 
 def seam_feed(left=1, mem=False, ip_ms=0.0, inner=None, cpu_ms=None, gpu_ms=None):
     """the budget's side every frame (seam_model.c sb_frame in the console): SEAM drew last frame (gov_sb_fn), something left to drop,
     memory pressure frames; optional gov10e interpolation meter (us of ip work per frame). Task 106b: the GEAA lever's OWN buckets - the hook's
-    CPU (fa.c FA_SEAM: fa_cyc[4], TSC) cpu_ms(level) and its AA span on the GPU (phase POST, 22, in the full-marker samples) gpu_ms(level) - as
+    CPU (pf.c PQ_SEAM: pf_cyc[8], TSC) cpu_ms(level) and its AA span on the GPU (phase POST, 22, in the full-marker samples) gpu_ms(level) - as
     the console measures them; None = not fed (GEAA then has nothing to act on: the governor does not step it)"""
     def f(k):
         E.w32(S['OCC_gov_sb_fn'], E.r32(S['OCC_gov_pf_n'])); E.w32(S['OCC_gov_sb_left'], left)
         if mem: E.w32(S['OCC_gov_sb_memn'], E.r32(S['OCC_gov_sb_memn']) + 1)
         if ip_ms and CLIP() == 0: E.w32(S['OCC_gov_cyc_ip'], (E.r32(S['OCC_gov_cyc_ip']) + int(ip_ms * 1000 * TPU)) & 0xffffffff)
         if inner: inner(k)
-        if cpu_ms: E.w32(S['OCC_fa_cyc'] + 16, (E.r32(S['OCC_fa_cyc'] + 16) + int(cpu_ms(SEAML()) * 1000 * E.r32(S['OCC_gov_tsc_us']))) & 0xffffffff)
+        if cpu_ms: E.w32(S['OCC_pf_cyc'] + 32, (E.r32(S['OCC_pf_cyc'] + 32) + int(cpu_ms(SEAML()) * 1000 * E.r32(S['OCC_gov_tsc_us']))) & 0xffffffff)
         if gpu_ms and k % 8 == 0:
             if not inner:
                 for i_ in range(25): E.w32(S['OCC_gov_ph'] + 4 * i_, 0)

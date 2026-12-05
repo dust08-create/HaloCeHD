@@ -311,7 +311,7 @@ static u32 bu_fix6(char *d, u32 k, u32 bits)                         /* float ->
 static u32 bu_kv(char *d, u32 k, const char *key, u32 v) { k = str_cat(d, k, key); return bu_dec(d, k, v); }
 static u32 bu_us(u32 lo, u32 hi)                                     /* TSC (64-bit) -> us without libgcc */
 {
-    u32 tpu = tl_src.tsc_per_us && *tl_src.tsc_per_us ? *tl_src.tsc_per_us : 733u, qh, r, q;
+    u32 tpu = pf_k(), qh, r, q;
     qh = hi / tpu; r = hi % tpu;
     __asm__ ("divl %4" : "=a"(q), "=d"(r) : "a"(lo), "d"(r), "rm"(tpu));
     return qh ? 0xFFFFFFFFu : q;

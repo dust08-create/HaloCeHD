@@ -3807,6 +3807,7 @@ def seam_status():
 # ------------------------------------------------------------------------------------------------ task 106a frame attribution
 # Console side: src/fa.c (buckets, us per frame; means / maxima of the governor's last 0.5 s window), src/gov.c (GPU idle split, the lever
 # registry lr_tab + its measured-gain slots lr_gain). Coarse buckets in every flavour, the fine ones in telem builds (fa_nsite 23).
+PF_Q_TICK = 4                                    # src/pf_q.h: the id of the TICK quantity in every flavour (the ids of the frame block follow in the fa_* bucket order)
 FA_COARSE = ('tick', 'ai', 'obj', 'fx_frame', 'geaa')
 FA_FINE = ('fpu_ctl', 'obj_flags', 'timers', 'players_before', 'effects_tick', 'player_control', 'first_person', 'game_engine', 'scripts_hs',
            'object_list', 'players_after', 'player_msgs', 'obj_type_update', 'sound', 'net_game', 'net_frame', 'director', 'observer')
@@ -3868,16 +3869,20 @@ def fa_decode(rd):
         out['geaa'] = {'hook_mean_us': m_(c[1], c[0]), 'gather_mean_us': m_(c[2], c[5]), 'select_mean_us': m_(c[3], c[5]), 'hook_max_us': c[4],
                        'rest_mean_us': {k: m_(rb[1 + 2 * i], rb[0]) for i, k in enumerate(SM_RBK)}, 'frames': c[0], 'contrast_mean_us': m_(rb[1 + 2 * SM_RBK.index('ctr')], rb[0])}
     except HwError: out['geaa'] = None
-    nl = rd('lr_ntab', 1)[0]; raw = b''.join(struct.pack('<I', x) for x in rd('lr_tab', 4 * nl)); graw = b''.join(struct.pack('<I', x) for x in rd('lr_gain', 4 * nl))
+    try:                                              # dev (#327): Q_PFOVH = the meters' own cost per frame (stamps x the cost of one stamp); its id follows the legacy buckets
+        out['meter_overhead'] = {'q': 'PFOVH', 'mean_us': rd('fa_mean', nbk + 1)[nbk], 'max_us': rd('fa_max', nbk + 1)[nbk], 'last_us': rd('fa_last', nbk + 1)[nbk],
+                                 'stamps_last_frame': rd('pf_stamps_last', 1)[0], 'stamps_obj_rect0_last_frame': rd('pf_stamps_rect_last', 1)[0], 'cycles_per_stamp': rd('pf_stamp_cy', 1)[0]}
+    except HwError: out['meter_overhead'] = None
+    nl = rd('lr_ntab', 1)[0]; raw = b''.join(struct.pack('<I', x) for x in rd('lr_tab', 3 * nl)); graw = b''.join(struct.pack('<I', x) for x in rd('lr_gain', 4 * nl))
     try: walk = {b & 15 for b in b''.join(struct.pack('<I', x) for x in rd('lr_ord', 3))[:12] if (b & 15) < nl}   # task 106e: levers the governor may step
     except HwError: walk = None
     lv = []
     for i in range(nl):
-        fam, idx, cost, adds, vis, b_, ph_ = struct.unpack_from('<5B3xII', raw, 16 * i); g = struct.unpack_from('<6h2H', graw, 16 * i)
+        fam, idx, cost, adds, vis, q_, ph_ = struct.unpack_from('<6B2xI', raw, 12 * i); g = struct.unpack_from('<6h2H', graw, 16 * i)
         ct = lambda m: [x for b2, x in ((1, 'cpu'), (2, 'gpu'), (4, 'memory')) if m & b2]
         lv.append({'lever': LR_NAMES[i] if i < len(LR_NAMES) else i, 'family': ('gov', 'lossy_cpu', 'path')[fam] if fam < 3 else fam, 'slot': idx,
                    'saves': ct(cost), 'adds': ct(adds), 'visual': LR_VIS[vis] if vis < 3 else vis,
-                   'buckets': [names[k] for k in range(min(32, nbk)) if b_ >> k & 1], 'gpu_phases': [GM_NAMES[k] for k in range(25) if ph_ >> k & 1] if ph_ != 0x1FFFFFF else ['all'],
+                   'buckets': [names[q_ - PF_Q_TICK]] if PF_Q_TICK <= q_ < PF_Q_TICK + nbk else [],   # q_: the lever's quantity id (src/pf_q.h, #327; 0 = none); the ids from TICK on are the fa_* bucket order 'gpu_phases': [GM_NAMES[k] for k in range(25) if ph_ >> k & 1] if ph_ != 0x1FFFFFF else ['all'],
                    'in_walk': None if walk is None else i in walk,
                    'measured': {'samples': g[6], 'last': {'cpu_us': g[0], 'gpu_us': g[1], 'buckets_us': g[2]}, 'ema': {'cpu_us': g[3], 'gpu_us': g[4], 'buckets_us': g[5]}}})
     out['levers'] = lv
