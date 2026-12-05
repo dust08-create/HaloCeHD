@@ -157,9 +157,9 @@ clr_fix	label	src/asm/41_clear.asm	57	(alpha-tested holes, sky-less areas, gaps)
 popts_hotkey	label	src/asm/41_clear.asm	83	-
 gov_tick	label	src/asm/42_gov_glue_ab.asm	9	-
 gov_step	label	src/asm/42_gov_glue_ab.asm	40	-
-stats_tier	label	src/asm/42_gov_glue_ab.asm	258	(FULL), g_gmark (GPU markers: LIGHT = window begin + end only, FULL = all)
-stats_rec_free	label	src/asm/42_gov_glue_ab.asm	294	-
-popts_update	label	src/asm/42_gov_glue_ab.asm	317	stall, decal stacking limit and small-shadow blur skip check g_popts_on directly)
+stats_tier	label	src/asm/42_gov_glue_ab.asm	250	(FULL), g_gmark (GPU markers: LIGHT = window begin + end only, FULL = all)
+stats_rec_free	label	src/asm/42_gov_glue_ab.asm	286	-
+popts_update	label	src/asm/42_gov_glue_ab.asm	309	stall, decal stacking limit and small-shadow blur skip check g_popts_on directly)
 lsc_544d0	label	src/asm/43_lights.asm	22	-
 lsc_547a0	label	src/asm/43_lights.asm	27	-
 lsc_common	label	src/asm/43_lights.asm	31	-
@@ -388,25 +388,25 @@ cv0_walk	func	src/dev/cv0.c	117	-
 cv_us16	func	src/dev/cv0.c	122	-
 cv_hist	func	src/dev/cv0.c	123	-
 cv_split_frame	func	src/dev/cv0.c	124	-
-cv_tl	func	src/dev/cv0.c	153	-
-cv_lin_w	func	src/dev/cv0.c	160	-
-cv_ts	func	src/dev/cv0.c	161	-
-cv_ok	func	src/dev/cv0.c	162	-
-cv_rec	func	src/dev/cv0.c	168	-
-cv_report	func	src/dev/cv0.c	181	-
-cv_put_at	func	src/dev/cv0.c	190	-
-cv_resolve	func	src/dev/cv0.c	191	-
-cv_poll	func	src/dev/cv0.c	221	-
-cv_age	func	src/dev/cv0.c	230	-
-cv_frame_hit	func	src/dev/cv0.c	238	-
-cv_ranges_hit	func	src/dev/cv0.c	239	-
-cv0_mark	func	src/dev/cv0.c	246	asm points: (g_slow_pm, g_gcal, g_tl_burn) like T0D_PT; only while cv0_on != 0
-cv0_pt_p0	func	src/dev/cv0.c	253	-
-cv0_pt_p1	func	src/dev/cv0.c	260	-
-cv0_pt_e	func	src/dev/cv0.c	271	-
-cv_frame_reset	func	src/dev/cv0.c	305	-
-cv_clear	func	src/dev/cv0.c	311	-
-cv0_frame	func	src/dev/cv0.c	318	occ_publish (frame end, before occ_st is cleared)
+cv_tl	func	src/dev/cv0.c	152	-
+cv_lin_w	func	src/dev/cv0.c	159	-
+cv_ts	func	src/dev/cv0.c	160	-
+cv_ok	func	src/dev/cv0.c	161	-
+cv_rec	func	src/dev/cv0.c	167	-
+cv_report	func	src/dev/cv0.c	180	-
+cv_put_at	func	src/dev/cv0.c	189	-
+cv_resolve	func	src/dev/cv0.c	190	-
+cv_poll	func	src/dev/cv0.c	220	-
+cv_age	func	src/dev/cv0.c	229	-
+cv_frame_hit	func	src/dev/cv0.c	237	-
+cv_ranges_hit	func	src/dev/cv0.c	238	-
+cv0_mark	func	src/dev/cv0.c	245	asm points: (g_slow_pm, g_gcal, g_tl_burn) like T0D_PT; only while cv0_on != 0
+cv0_pt_p0	func	src/dev/cv0.c	252	-
+cv0_pt_p1	func	src/dev/cv0.c	259	-
+cv0_pt_e	func	src/dev/cv0.c	270	-
+cv_frame_reset	func	src/dev/cv0.c	304	-
+cv_clear	func	src/dev/cv0.c	310	-
+cv0_frame	func	src/dev/cv0.c	317	occ_publish (frame end, before occ_st is cleared)
 dm_stock	func	src/dev/disk_model.h	34	-
 dm_seek	func	src/dev/disk_model.h	39	-
 dm_xfer	func	src/dev/disk_model.h	45	-
@@ -866,11 +866,11 @@ gf_plan	func	src/gov.c	1060	-
 gf_judge	func	src/gov.c	1090	-
 gf_frame	func	src/gov.c	1118	every frame (gov_frame, after the window sums): 1 = the window governor waits (a plan is being judged)
 gov_frame	func	src/gov.c	1148	-
-gw16	func	src/gov.c	1483	-
-gwhy_push	func	src/gov.c	1484	-
-gov_frame	func	src/gov.c	1496	-
-gov_frame	func	src/gov.c	1514	-
-gov_reset	func	src/gov.c	1522	governor back to the boot state (tests; map changes could use it too)
+gw16	func	src/gov.c	1484	-
+gwhy_push	func	src/gov.c	1485	-
+gov_frame	func	src/gov.c	1497	-
+gov_frame	func	src/gov.c	1515	-
+gov_reset	func	src/gov.c	1523	governor back to the boot state (tests; map changes could use it too)
 ar_page	func	src/gpu_arena.c	78	-
 ar_hb	func	src/gpu_arena.c	79	-
 ar_place	func	src/gpu_arena.c	81	-
@@ -1028,18 +1028,18 @@ ip_cams	func	src/interp.c	382	(pace1-3 used a over k ticks: the camera lagged th
 ip_begin	func	src/interp.c	413	-
 ip_end	func	src/interp.c	549	skips it if the object was deleted or its slot recycled while rendering (no write through a stale pointer).
 occ_ov_syms	func	src/occ.c	92	-
-memset	func	src/occ.c	107	-
-memcpy	func	src/occ.c	108	-
-cv_leave_i	func	src/occ.c	137	-
-clampi	func	src/occ.c	151	-
-fabsf_	func	src/occ.c	154	-
-floori	func	src/occ.c	156	floor for |v| < 2^30 without libm
-view	func	src/occ.c	158	-
-dec_normal	func	src/occ.c	167	compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed)
-proj	func	src/occ.c	174	view -> screen x, y (buffer pixels) and q
-zspan	func	src/occ.c	195	-
-occ_frame	func	src/occ.c	210	-
-occ_publish	func	src/occ.c	274	-
+memset	func	src/occ.c	108	-
+memcpy	func	src/occ.c	109	-
+cv_leave_i	func	src/occ.c	138	-
+clampi	func	src/occ.c	152	-
+fabsf_	func	src/occ.c	155	-
+floori	func	src/occ.c	157	floor for |v| < 2^30 without libm
+view	func	src/occ.c	159	-
+dec_normal	func	src/occ.c	168	compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed)
+proj	func	src/occ.c	175	view -> screen x, y (buffer pixels) and q
+zspan	func	src/occ.c	196	-
+occ_frame	func	src/occ.c	211	-
+occ_publish	func	src/occ.c	275	-
 occ_bsp_range	func	src/occ_cull.c	27	-
 occ_restore	func	src/occ_cull.c	50	-
 occ_restore_win	func	src/occ_cull.c	70	for a BSP-less shot), then the undo of the last window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.
@@ -1131,35 +1131,38 @@ occ_obj	func	src/occ_tests.c	124	object datum (render list): sphere +0x50 / +0x5
 occ_bsp1_check	func	src/occ_tests.c	136	BSP1's own draw (CALL 0x7A2F0 @0x78654): the early pass must have seen the same ranges
 occ_obj_rect	func	src/occ_tests.c	157	-
 obj_rect0	func	src/occ_tests.c	175	-
-occ_sky_rects	func	src/occ_tests.c	290	-
-pf_gov_end	func	src/pf.c	229	-
-pf_gov_begin	func	src/pf.c	235	-
-pf_clear	func	src/pf.c	241	-
-pf_overhead	func	src/pf.c	251	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
-pf_frame	func	src/pf.c	261	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
-pf_window	func	src/pf.c	298	the governor's window closed (gov_frame_core): publish its means / maxima
-pf_put	func	src/pf.c	318	Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).
-pf_ms	func	src/pf.c	319	-
-pf_stats_line	func	src/pf.c	328	-
+occ_sky_rects	func	src/occ_tests.c	288	-
+pf_rect_cyc	func	src/pf.c	139	the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count
+pf_cull_cyc	func	src/pf.c	148	-
+pf_gov_end	func	src/pf.c	251	-
+pf_gov_begin	func	src/pf.c	257	-
+pf_clear	func	src/pf.c	263	-
+pf_overhead	func	src/pf.c	273	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
+pf_frame	func	src/pf.c	284	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
+pf_window	func	src/pf.c	329	the governor's window closed (gov_frame_core): publish its means / maxima
+pf_put	func	src/pf.c	349	Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).
+pf_ms	func	src/pf.c	350	-
+pf_stats_line	func	src/pf.c	359	-
 pf_now	func	src/pf.h	32	pf_now: the low 32 bits of the TSC. Plain clocks (pacing, limiter, timeouts, capture stamps) use this too (D-arch-93 q5). rdtsc32 stays as the old name.
-pf_to_us	func	src/pf.h	50	rate reads as 1: a value is too big, never a trap; the asm copies the measured rate at the first governor step of the first frame).
-pf_k	func	src/pf.h	51	-
-pf_sp_leave	func	src/pf.h	71	-
-pf_rg_enter	func	src/pf.h	80	-
-pf_rg_leave	func	src/pf.h	87	-
-pf_lf_enter	func	src/pf.h	103	-
-pf_lf_leave	func	src/pf.h	110	-
-hl_leave	func	src/pf.h	151	-
-dev_begin	func	src/pf.h	173	-
-dev_end	func	src/pf.h	185	-
-dev_clock	func	src/pf.h	208	GPU waits and cpu_slow burns remain in the section that incurred them.
-dev_frame	func	src/pf.h	216	intentional). The burn points already subtract the booked waits.
-dev_cond_end	func	src/pf.h	228	-
-gpu_wait_clock	func	src/pf.h	250	-
-rt_tsc	func	src/pf.h	256	-
-s291_leave	func	src/pf.h	281	-
-s291_pc	func	src/pf.h	292	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
-s291_memo	func	src/pf.h	296	-
+pf_clk	func	src/pf.h	45	-
+pf_to_us	func	src/pf.h	64	rate reads as 1: a value is too big, never a trap; the asm copies the measured rate at the first governor step of the first frame).
+pf_k	func	src/pf.h	65	-
+pf_sp_leave	func	src/pf.h	97	-
+pf_rg_enter	func	src/pf.h	106	-
+pf_rg_leave	func	src/pf.h	113	-
+pf_lf_enter	func	src/pf.h	129	-
+pf_lf_leave	func	src/pf.h	134	-
+hl_leave	func	src/pf.h	175	-
+dev_begin	func	src/pf.h	197	-
+dev_end	func	src/pf.h	209	-
+dev_clock	func	src/pf.h	232	GPU waits and cpu_slow burns remain in the section that incurred them.
+dev_frame	func	src/pf.h	240	intentional). The burn points already subtract the booked waits.
+dev_cond_end	func	src/pf.h	252	-
+gpu_wait_clock	func	src/pf.h	274	-
+rt_tsc	func	src/pf.h	279	-
+s291_leave	func	src/pf.h	299	-
+s291_pc	func	src/pf.h	310	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
+s291_memo	func	src/pf.h	314	-
 pt_boot	label	src/playtest/64_playtest.asm	42	Boot (crash_init): buffers + the #UD gate .
 pt_idt_hook	label	src/playtest/64_playtest.asm	71	Cost: none until a #UD (one IDT entry rewritten at boot).
 pt_idt_restore	label	src/playtest/64_playtest.asm	108	telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).
@@ -1741,6 +1744,7 @@ coststub	py	tests/emu_fa.py	102	-
 frame	py	tests/emu_fa.py	124	-
 busy	py	tests/emu_fa.py	146	-
 rd	py	tests/emu_fa.py	210	-
+pfa	py	tests/emu_fa.py	336	-
 load_syms	py	tests/emu_fps.py	11	-
 Emu	py	tests/emu_fps.py	23	-
 check	py	tests/emu_fps.py	76	-
@@ -2060,79 +2064,79 @@ holds	py	tests/emu_perf.py	594	-
 lit30	py	tests/emu_perf.py	641	-
 lvs	py	tests/emu_perf.py	653	-
 gframes	py	tests/emu_perf.py	654	-
-reset_gov	py	tests/emu_perf.py	691	-
-_dsl	py	tests/emu_perf.py	959	-
-dyn_on	py	tests/emu_perf.py	963	-
-H	py	tests/emu_perf.py	967	-
-rg	py	tests/emu_perf.py	968	-
-bal	py	tests/emu_perf.py	1004	-
-shm	py	tests/emu_perf.py	1033	-
-gridtris	py	tests/emu_perf.py	1090	-
-mcase	py	tests/emu_perf.py	1098	-
-spot	py	tests/emu_perf.py	1145	-
-decide	py	tests/emu_perf.py	1199	-
-vent	py	tests/emu_perf.py	1228	-
-pg_of	py	tests/emu_perf.py	1229	-
-rd_ok	py	tests/emu_perf.py	1233	-
-padl	py	tests/emu_perf.py	1295	-
-tail	py	tests/emu_perf.py	1307	-
-stop_at	py	tests/emu_perf.py	1337	-
-w3step	py	tests/emu_perf.py	1346	-
-w10loop	py	tests/emu_perf.py	1367	-
-lim_body	py	tests/emu_perf.py	1397	-
-state	py	tests/emu_perf.py	1418	-
-flush	py	tests/emu_perf.py	1421	-
-r3	py	tests/emu_perf.py	1446	-
-gm_run	py	tests/emu_perf.py	1525	-
-occ_lv0	py	tests/emu_perf.py	1594	-
-setup	py	tests/emu_perf.py	1626	-
-cb	py	tests/emu_perf.py	1632	-
-bsp1	py	tests/emu_perf.py	1650	-
-skyhook	py	tests/emu_perf.py	1672	-
-drawrec	py	tests/emu_perf.py	1714	-
-tc_frame	py	tests/emu_perf.py	1747	-
-vt_obj	py	tests/emu_perf.py	1767	-
-vt_set	py	tests/emu_perf.py	1777	-
-shent	py	tests/emu_perf.py	1790	-
-shd_run	py	tests/emu_perf.py	1800	-
-build_list	py	tests/emu_perf.py	1818	-
-mats	py	tests/emu_perf.py	1854	-
-part	py	tests/emu_perf.py	1856	-
-pdraw	py	tests/emu_perf.py	1865	-
-sc_setup	py	tests/emu_perf.py	1890	-
-sc_frame	py	tests/emu_perf.py	1900	-
-sc_hidden_after	py	tests/emu_perf.py	1904	-
-sc_grid	py	tests/emu_perf.py	1920	-
-sc_entry	py	tests/emu_perf.py	1930	-
-sc_dxt	py	tests/emu_perf.py	1968	-
-q6f	py	tests/emu_perf.py	1992	-
-dquad	py	tests/emu_perf.py	2047	-
-dlod	py	tests/emu_perf.py	2075	-
-call_s0	py	tests/emu_perf.py	2096	-
-ray_hit	py	tests/emu_perf.py	2154	-
-getvis	py	tests/emu_perf.py	2295	-
-Cache	py	tests/emu_perf.py	2339	-
-memhook	py	tests/emu_perf.py	2349	-
-_fhi	py	tests/emu_perf.py	2360	-
-_ic	py	tests/emu_perf.py	2370	-
-gold_now	py	tests/emu_perf.py	2411	-
-_cei	py	tests/emu_perf.py	2430	-
-_fh_ce	py	tests/emu_perf.py	2431	-
-occ_frame_with	py	tests/emu_perf.py	2464	-
-span_run	py	tests/emu_perf.py	2469	-
-env_frame	py	tests/emu_perf.py	2510	-
-wins	py	tests/emu_perf.py	2603	-
-th_	py	tests/emu_perf.py	2631	-
-vertex	py	tests/emu_perf.py	2653	-
-query_end	py	tests/emu_perf.py	2655	-
-proj637	py	tests/emu_perf.py	2663	-
-fopen	py	tests/emu_perf.py	2708	-
-_ost147	py	tests/emu_perf.py	2809	-
-_ctr147	py	tests/emu_perf.py	2810	-
-_bench147	py	tests/emu_perf.py	2814	-
-_decals147	py	tests/emu_perf.py	2838	-
-_ptl147	py	tests/emu_perf.py	2839	-
-_obj147	py	tests/emu_perf.py	2845	-
+reset_gov	py	tests/emu_perf.py	692	-
+_dsl	py	tests/emu_perf.py	960	-
+dyn_on	py	tests/emu_perf.py	964	-
+H	py	tests/emu_perf.py	968	-
+rg	py	tests/emu_perf.py	969	-
+bal	py	tests/emu_perf.py	1005	-
+shm	py	tests/emu_perf.py	1034	-
+gridtris	py	tests/emu_perf.py	1091	-
+mcase	py	tests/emu_perf.py	1099	-
+spot	py	tests/emu_perf.py	1146	-
+decide	py	tests/emu_perf.py	1200	-
+vent	py	tests/emu_perf.py	1229	-
+pg_of	py	tests/emu_perf.py	1230	-
+rd_ok	py	tests/emu_perf.py	1234	-
+padl	py	tests/emu_perf.py	1296	-
+tail	py	tests/emu_perf.py	1308	-
+stop_at	py	tests/emu_perf.py	1338	-
+w3step	py	tests/emu_perf.py	1347	-
+w10loop	py	tests/emu_perf.py	1368	-
+lim_body	py	tests/emu_perf.py	1398	-
+state	py	tests/emu_perf.py	1419	-
+flush	py	tests/emu_perf.py	1422	-
+r3	py	tests/emu_perf.py	1447	-
+gm_run	py	tests/emu_perf.py	1526	-
+occ_lv0	py	tests/emu_perf.py	1595	-
+setup	py	tests/emu_perf.py	1627	-
+cb	py	tests/emu_perf.py	1633	-
+bsp1	py	tests/emu_perf.py	1651	-
+skyhook	py	tests/emu_perf.py	1673	-
+drawrec	py	tests/emu_perf.py	1715	-
+tc_frame	py	tests/emu_perf.py	1748	-
+vt_obj	py	tests/emu_perf.py	1768	-
+vt_set	py	tests/emu_perf.py	1778	-
+shent	py	tests/emu_perf.py	1791	-
+shd_run	py	tests/emu_perf.py	1801	-
+build_list	py	tests/emu_perf.py	1819	-
+mats	py	tests/emu_perf.py	1855	-
+part	py	tests/emu_perf.py	1857	-
+pdraw	py	tests/emu_perf.py	1866	-
+sc_setup	py	tests/emu_perf.py	1891	-
+sc_frame	py	tests/emu_perf.py	1901	-
+sc_hidden_after	py	tests/emu_perf.py	1905	-
+sc_grid	py	tests/emu_perf.py	1921	-
+sc_entry	py	tests/emu_perf.py	1931	-
+sc_dxt	py	tests/emu_perf.py	1969	-
+q6f	py	tests/emu_perf.py	1993	-
+dquad	py	tests/emu_perf.py	2048	-
+dlod	py	tests/emu_perf.py	2076	-
+call_s0	py	tests/emu_perf.py	2097	-
+ray_hit	py	tests/emu_perf.py	2155	-
+getvis	py	tests/emu_perf.py	2296	-
+Cache	py	tests/emu_perf.py	2340	-
+memhook	py	tests/emu_perf.py	2350	-
+_fhi	py	tests/emu_perf.py	2361	-
+_ic	py	tests/emu_perf.py	2371	-
+gold_now	py	tests/emu_perf.py	2412	-
+_cei	py	tests/emu_perf.py	2431	-
+_fh_ce	py	tests/emu_perf.py	2432	-
+occ_frame_with	py	tests/emu_perf.py	2465	-
+span_run	py	tests/emu_perf.py	2470	-
+env_frame	py	tests/emu_perf.py	2511	-
+wins	py	tests/emu_perf.py	2604	-
+th_	py	tests/emu_perf.py	2632	-
+vertex	py	tests/emu_perf.py	2654	-
+query_end	py	tests/emu_perf.py	2656	-
+proj637	py	tests/emu_perf.py	2664	-
+fopen	py	tests/emu_perf.py	2709	-
+_ost147	py	tests/emu_perf.py	2810	-
+_ctr147	py	tests/emu_perf.py	2811	-
+_bench147	py	tests/emu_perf.py	2815	-
+_decals147	py	tests/emu_perf.py	2839	-
+_ptl147	py	tests/emu_perf.py	2840	-
+_obj147	py	tests/emu_perf.py	2846	-
 check	py	tests/emu_playtest.py	19	-
 priv	py	tests/emu_playtest.py	36	-
 ntcreate	py	tests/emu_playtest.py	55	-
@@ -2336,14 +2340,14 @@ stamp	py	tests/emu_t0d.py	619	-
 ef	py	tests/emu_t0d.py	620	-
 ocf	py	tests/emu_t0d.py	662	-
 gf	py	tests/emu_t0d.py	682	-
-cst	py	tests/emu_t0d.py	766	-
-cv_on	py	tests/emu_t0d.py	767	-
-pc	py	tests/emu_t0d.py	769	-
-gen	py	tests/emu_t0d.py	770	-
-scope	py	tests/emu_t0d.py	787	-
-setw	py	tests/emu_t0d.py	844	-
-mark	py	tests/emu_t0d.py	845	-
-gpu	py	tests/emu_t0d.py	846	-
+cst	py	tests/emu_t0d.py	769	-
+cv_on	py	tests/emu_t0d.py	770	-
+pc	py	tests/emu_t0d.py	772	-
+gen	py	tests/emu_t0d.py	773	-
+scope	py	tests/emu_t0d.py	790	-
+setw	py	tests/emu_t0d.py	847	-
+mark	py	tests/emu_t0d.py	848	-
+gpu	py	tests/emu_t0d.py	849	-
 check	py	tests/emu_t0d2tools.py	26	-
 ConSim	py	tests/emu_t0d2tools.py	55	-
 _scene_stub	py	tests/emu_t0d2tools.py	116	-
@@ -2440,6 +2444,8 @@ probes	py	tests/measure_occproxy.py	70	-
 call_sphere	py	tests/measure_occproxy.py	81	-
 front	py	tests/measure_occproxy.py	86	-
 truth	py	tests/measure_occproxy.py	92	-
+level	py	tests/pf_ids.py	7	-
+qid	py	tests/pf_ids.py	12	-
 tier_flavours	py	tests/run_all.py	103	-
 in_tier	py	tests/run_all.py	110	-
 list_pairs	py	tests/run_all.py	117	-

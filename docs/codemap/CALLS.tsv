@@ -167,7 +167,6 @@ cull_early_impl	memset
 cull_early_impl	range_aux
 cull_early_impl	range_box
 cull_early_impl	range_class
-cull_early_impl	rt_tsc
 cull_early_impl	t0d_chunk
 cull_early_impl	tri_hidden
 cull_early_impl	tv_reset
@@ -221,6 +220,7 @@ cv_resolve	cv_ts
 cv_resolve	gs_ns_us
 cv_split_frame	cv_hist
 cv_split_frame	cv_us16
+cv_split_frame	pf_cull_cyc
 cv_tl	pf_k
 dbg_draw_overlay	pt_draw
 dbg_overlay_late	dbg_draw_overlay
@@ -597,6 +597,8 @@ gocc_frame_pass	gown_end
 gocc_frame_pass	gown_report
 gocc_frame_pass	gpu_vs_fix
 gocc_frame_pass	gpu_vs_keep
+gocc_frame_read	pf_now
+gocc_frame_read2	pf_now
 gocc_init	gocc_surf
 gocc_post	gown_begin
 gocc_post	gown_end
@@ -1249,7 +1251,6 @@ obj_draw	scen_end
 obj_rect0	clampi
 obj_rect0	floori
 obj_rect0	rec
-obj_rect0	rt_tsc
 obj_rect0	view
 obj_sortw	occ_obj_sort
 obj_sortw	occ_xrest
@@ -1284,7 +1285,6 @@ occ_cull	occ_xrest
 occ_cull	occ_xsave
 occ_cull_early	cull_early_impl
 occ_cull_ranges	hyb_late_poll
-occ_cull_ranges	rt_tsc
 occ_cull_ranges	tri_hidden
 occ_decal	dch_slot
 occ_decal	dec_ghash
@@ -1306,9 +1306,9 @@ occ_depth	occ_xsave
 occ_draw	box_hidden
 occ_draw	maxf
 occ_draw	minf
+occ_draw	pf_now
 occ_draw	raster
 occ_draw	raster_clip
-occ_draw	rt_tsc
 occ_draw	vproj
 occ_dump_write	f_close
 occ_dump_write	f_open
@@ -1334,7 +1334,6 @@ occ_frame	rt_reset
 occ_frame	view
 occ_fx	occ_sphere
 occ_fx_submit	occ_part
-occ_hiz_build	rt_tsc
 occ_light	fbits
 occ_light	occ_sphere
 occ_light	vt_key
@@ -1350,7 +1349,6 @@ occ_obj_rect	vt_recent
 occ_obj_sort	ea_key
 occ_obj_sort	sort_range
 occ_objects	box_hidden
-occ_objects	rt_tsc
 occ_objects	view
 occ_part	fbits
 occ_part	part0
@@ -1381,7 +1379,6 @@ occ_scen_part	shader_opaque
 occ_scen_raster	occ_hiz_build
 occ_scen_raster	raster
 occ_scen_raster	raster_clip
-occ_scen_raster	rt_tsc
 occ_scen_raster	sc_same
 occ_scen_raster	view
 occ_shadow	fbits
@@ -1392,7 +1389,6 @@ occ_shadow	vt_recent
 occ_shadow_gate	occ_shadow
 occ_shadow_gate	shd_lod_skip
 occ_sky_rects	clampi
-occ_sky_rects	rt_tsc
 occ_sphere	box_hidden
 occ_sphere	view
 occ_src_cpu	occ_scen_raster
@@ -1454,9 +1450,12 @@ pd	pc
 pf	pc
 pf	pd
 pf	ps
+pf_clk	pf_now
+pf_cull_cyc	pf_rect_cyc
 pf_frame	pf_clear
 pf_frame	pf_k
 pf_frame	pf_overhead
+pf_frame	pf_rect_cyc
 pf_gov_begin	rt_tsc
 pf_gov_end	rt_tsc
 pf_lf_enter	pf_now
@@ -1748,6 +1747,7 @@ rt_current	stk_ptr
 rt_current	stk_rd32
 rt_dims	stk_off
 rt_dims	stk_rd32
+rt_tsc	pf_clk
 s291_frame	i303_row
 s291_frame	s291_service
 s291_frame	s9_zero
@@ -3083,7 +3083,10 @@ t0d_landed	gs_ns_us
 t0d_landed	t0d_hist
 t0d_landed	t0d_sdhist
 t0d_landed	t0d_verdict
+t0d_mframe	pf_cull_cyc
 t0d_mframe	t0d_us
+t0d_msp_begin	pf_cull_cyc
+t0d_msp_end	pf_cull_cyc
 t0d_oc	t0d_hist
 t0d_oc	t0d_k
 t0d_oc	t0d_nat
@@ -3361,6 +3364,7 @@ tri_exact	fabsf_
 tri_exact	floori
 tri_exact	maxf
 tri_exact	minf
+tri_hidden	pf_now
 tri_hidden	tri_hidden0
 tri_hidden0	clampi
 tri_hidden0	maxf

@@ -3,28 +3,27 @@
 Own every timer, counter and meter of the product (D-arch-86, #317): each quantity is measured once, in one place, and every reader (governor, stats overlay, telemetry record, measure jobs) reads that one value. Feature code places one-line site macros and never touches a counter.
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="1530 bytes">1.49 KB</span> (includes alignment).
+Release cave: <span title="1662 bytes">1.62 KB</span> (includes alignment).
 
 ## Routines
 
-- `pf_k` — pf_k: gives the one measured processor-clock rate (ticks per microsecond) as a divisor that is never zero (src/pf.h:51)
-- `pf_frame` — pf_frame: collects the latest frame’s time in each measured part (ticks, AI, objects, effects, GEAA, culler, interpolation, governor) for the governor, separating busy work from waiting (src/pf.c:261)
-- `pf_window` — pf_window: publishes average and maximum costs and their normal variation when the governor’s group of measured frames closes (src/pf.c:298)
-- `pf_clear` — pf_clear: clears the totals of the current measurement window before a new one begins (src/pf.c:241)
-- `pf_to_us` — pf_to_us: converts processor cycles to microseconds with the measured clock rate, never an assumed one (src/pf.h:50)
-- `pf_gov_end` — pf_gov_end: finishes measuring the governor’s own work and books it, net of the waits inside it, to its quantity so its cost is counted accurately (src/pf.c:229)
+- `pf_k` — pf_k: gives the one measured processor-clock rate (ticks per microsecond) as a divisor that is never zero (src/pf.h:65)
 - `pf_now` — pf_now: reads the low part of the processor clock (src/pf.h:32)
-- `pf_lf_enter` — pf_lf_enter: counts every call of a hot leaf and starts the clock on one call in eight (src/pf.h:103)
-- `pf_lf_leave` — pf_lf_leave: books the cycles of a timed leaf call (src/pf.h:110)
-- `pf_rg_enter` — pf_rg_enter: opens an exclusive timing region and pauses the one that was open (src/pf.h:80)
-- `pf_rg_leave` — pf_rg_leave: closes an exclusive timing region and resumes its parent (src/pf.h:87)
-- `pf_sp_leave` — pf_sp_leave: books a finished span&#x27;s cycles and one event to its quantity (src/pf.h:71)
-- `gpu_wait_clock` — gpu_wait_clock: reads accumulated graphics-wait time for measurements that must separate waiting from useful work (src/pf.h:250)
-- `rt_tsc` — rt_tsc: reads the region timing clock, applying the requested development speed simulation before the measurement point (src/pf.h:256)
-- `dev_clock` — dev_clock: reads a timing clock with accumulated development overhead removed for game-work measurements (src/pf.h:208)
-- `dev_frame` — dev_frame: publishes the latest frame’s development overhead separately from useful game work (src/pf.h:216)
-- `pf_ms` — pf_ms: formats a measured duration in milliseconds for the performance overlay (src/pf.c:319)
-- 11 more supporting routines; request `--card profiling --routine NAME` for a contract.
+- `pf_frame` — pf_frame: collects the latest frame’s time in each measured part (ticks, AI, objects, effects, GEAA, culler, interpolation, governor) for the governor, separating busy work from waiting (src/pf.c:284)
+- `pf_window` — pf_window: publishes average and maximum costs and their normal variation when the governor’s group of measured frames closes (src/pf.c:329)
+- `pf_clear` — pf_clear: clears the totals of the current measurement window before a new one begins (src/pf.c:263)
+- `pf_to_us` — pf_to_us: converts processor cycles to microseconds with the measured clock rate, never an assumed one (src/pf.h:64)
+- `pf_gov_end` — pf_gov_end: finishes measuring the governor’s own work and books it, net of the waits inside it, to its quantity so its cost is counted accurately (src/pf.c:251)
+- `pf_rect_cyc` — pf_rect_cyc: scales the sampled object-rectangle timing up to all of its calls, so the culler cost counts every call although one in eight is timed (src/pf.c:139)
+- `pf_lf_enter` — pf_lf_enter: counts every call of a hot leaf and starts the clock on one call in eight (src/pf.h:129)
+- `pf_lf_leave` — pf_lf_leave: books the cycles of a timed leaf call (src/pf.h:134)
+- `pf_rg_enter` — pf_rg_enter: opens an exclusive timing region and pauses the one that was open (src/pf.h:106)
+- `pf_rg_leave` — pf_rg_leave: closes an exclusive timing region and resumes its parent (src/pf.h:113)
+- `pf_sp_leave` — pf_sp_leave: books a finished span&#x27;s cycles and one event to its quantity (src/pf.h:97)
+- `gpu_wait_clock` — gpu_wait_clock: reads accumulated graphics-wait time for measurements that must separate waiting from useful work (src/pf.h:274)
+- `pf_cull_cyc` — pf_cull_cyc: the culler&#x27;s CPU cycles of the frame so far, for the development readouts that need it before the frame closes (src/pf.c:148)
+- `dev_clock` — dev_clock: reads a timing clock with accumulated development overhead removed for game-work measurements (src/pf.h:232)
+- 15 more supporting routines; request `--card profiling --routine NAME` for a contract.
 
 ## Hooks
 
@@ -44,7 +43,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 ## Neighbours
 
 Calls: build (6), dev (3).
-Called by: culler (12), dev (4), geaa (32), governor (5).
+Called by: culler (9), dev (7), geaa (32), governor (5).
 
 ## Buffers and lifetime
 
