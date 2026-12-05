@@ -259,7 +259,7 @@ void occ_scen_end(void)
 void occ_scen_raster(void)
 {
     CV_SCOPE(CV_SCN);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
-    u32 t0 = rt_tsc(), i, k, order[SC_N], m = 0, budget = SC_BUDGET, ts_save;
+    u32 t0 = PF_R0(CULL), i, k, order[SC_N], m = 0, budget = SC_BUDGET, ts_save;
     float key[SC_N];
     T0D_EV(3);
 #ifdef TELEM
@@ -323,7 +323,7 @@ void occ_scen_raster(void)
         }
     }
     occ_twosided = ts_save; occ_tiny_min = occ_tiny_bsp;
-    {   u32 dt = rt_tsc() - t0; occ_st.cyc_r += dt; occ_st.c_scn += dt; OCS(17, dt); }
+    {   u32 dt = PF_CLOSE(CULL, t0); occ_st.c_scn += dt; OCS(17, dt); }
     occ_hiz_build();                                  /* all occluders are in */
 }
 

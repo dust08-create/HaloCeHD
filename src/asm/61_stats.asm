@@ -762,7 +762,7 @@ put_tenths_w:                             ; EAX tenths -> 'n.d' utf16
 ;  ADAPTIVE QUALITY ON  LIGHT SC 3 45% T5.7% 477US M2 N1  CONE 2  SHD LOD 0  VIS LATE 0   (SHD SC gone)
 ;  OCC ON MTR 2140 US  CPU 2.1 MS AVG  BSP 695  SCN 40  ENV 1204  TESTS 300 US  OBJ 33/38  PARTS 1/3  TRIS 1867/2480  LGT 0/4  SHD 0
 ;      FXP 1/6  PTL 34/49  DEC 2/0/2  SKY 0 0%
-; MTR = gov_meter[0], the culler's CPU of the last finished frame as the governor reads it (governor M0; OFF: 'OCC OFF MTR 0 US'
+; MTR = pf_us[PQ_CULL], the culler's CPU of the last finished frame as the governor reads it (governor M0; OFF: 'OCC OFF MTR 0 US'
 ; and nothing else). OCC CPU is the average over the second (g_oc_sum, summed per frame in occ_pub while FULL); TESTS = total - BSP - SCN - ENV
 ; (object / part / light / decal tests and the hi-Z build). The counters (OBJ ... SKY) are the last frame, h/t = hidden / tested.
 ; Every occ_last field is read through OCC_ovf_<field> (src/occ.c): no struct offsets here.
@@ -896,7 +896,7 @@ stats_opts_line:
     jne     .on
     mov     esi, s_po_occf
 .on:call    put_str_w
-    mov     eax, [OCC_gov_meter]              ; governor M0: the culler's CPU meter gov_meter[0], last frame (us; 0 when OFF)
+    mov     eax, [OCC_pf_cull_us]             ; governor M0: the culler's CPU meter pf_us[PQ_CULL] (the profiling module), last frame (us; 0 when OFF)
     call    put_dec_w
     mov     esi, s_po_ous
     call    put_str_w
@@ -907,8 +907,9 @@ stats_opts_line:
     mov     ebx, [g_oc_n]
     test    ebx, ebx
     jz      .c0
-    mov     eax, [g_oc_sum]                   ; total (us)
-    call    .avg
+    mov     eax, [g_oc_sum]                   ; total (us per frame summed: pf_us[PQ_CULL])
+    xor     edx, edx
+    div     ebx
     mov     ebp, eax
     call    put_us_ms_w
     mov     esi, s_po_oavg

@@ -111,7 +111,7 @@ u32 gov_odt_en;                           /* governor object detail lever allowe
                                            * default, like the shadow LOD; PC-pokeable) */
 static const float gov_lod_tab[5] = { 1.0f, 0.8f, 0.64f, 0.5f, 0.4f };
 u32 gov_allow;                            /* bit per lever (asm writes every frame) */
-u32 gov_meter[GL_N];                      /* asm: CPU us of the lever's work this frame ([0] = the culler, GL_OCC reserved) */
+u32 gov_meter[GL_N];                      /* asm: CPU us of the lever's work this frame ([0] unused: the culler's CPU is pf_us[PQ_CULL] since #339; GL_OCC reserved) */
 /* governor (design r1 §3 / §6, r3 decision 1): the culler's PATH = which depth source fills occ_zb for the shared core. The
  * selector is over {CPU, GPU} only: the governor never turns the culler off (OFF is the player's OCCLUSION CULLING).
  * Values are APPEND-ONLY (telemetry, the bench recorder): 2 stays reserved for a possible governor-driven off (AUTO, ini
@@ -1184,6 +1184,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     if (gov_lv[GL_RES] && gov_hy_us) { gw_hy += gov_hy_us; gw_hyn++; }
     if (gpu_us) { gw_gpu += gpu_us; gw_gpun++; }
     { float lf = (float)(cpu_us > gpu_us ? cpu_us : gpu_us); gw_ls += lf; gw_lq += lf * lf; }
+    gw_met[0] += pf_us[PQ_CULL];                         /* (gov_meter[0] is gone: the culler's CPU is the profiling module's, #339) */
     for (i = 0; i < GL_N; i++) { gw_met[i] += gov_meter[i]; gl[i].since_up += frame_us; gl[i].since_dn += frame_us; }
     if (gcs_since < 0x7FFFFFFFu) gcs_since += frame_us;
     gw_cptl += gov_cyc_ptl; gov_cyc_ip = gov_cyc_ptl = 0;   /* governor meters (TSC; ip: pf_frame read it above) */

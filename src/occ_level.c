@@ -289,7 +289,7 @@ static u32 range_class(const float *b)
 static void cull_early_impl(void)
 {
     FR_SCOPE(cull_early_impl);
-    u32 t0 = rt_tsc(), r, i, ib, d;
+    u32 t0 = PF_R0(CULL), r, i, ib, d;
     occ_early = 0;
     if (!occ_valid || !occ_log || !occ_cbuf) return;
     if (occ_mism != occ_mism0) return;
@@ -336,7 +336,7 @@ static void cull_early_impl(void)
         /* (T0d M4a upside): per CH_T-triangle group, closed at the next group's start and after the loop:
          * class of its box test, visible triangles, tri_hidden calls (ocs[4]), CPU of tri_hidden + classification,
          * frustum rejects (ocs[5]) */
-        u32 t0u = T0D_UPON, g_vis = 0, g_t = ocs[4], g_c = ocs[10] + ocs[14], g_f = ocs[5];
+        u32 t0u = T0D_UPON, g_vis = 0, g_t = ocs[4], g_c = pf_cyc[PQ_CULL_TRI] + ocs[14], g_f = ocs[5];
 #else
         const u32 t0u = 0;
 #endif
@@ -351,8 +351,8 @@ static void cull_early_impl(void)
             int h;
 #ifdef TELEM
             if (t0u && i && (i & (CH_T - 1)) == 0) { DEV_SCOPE();
-                t0d_chunk(ccls, vis - g_vis, ocs[4] - g_t, ocs[10] + ocs[14] - g_c, CH_T, ocs[5] - g_f);
-                g_vis = vis; g_t = ocs[4]; g_c = ocs[10] + ocs[14]; g_f = ocs[5];
+                t0d_chunk(ccls, vis - g_vis, ocs[4] - g_t, pf_cyc[PQ_CULL_TRI] + ocs[14] - g_c, CH_T, ocs[5] - g_f);
+                g_vis = vis; g_t = ocs[4]; g_c = pf_cyc[PQ_CULL_TRI] + ocs[14]; g_f = ocs[5];
             }
 #endif
             if (chb && (i & (CH_T - 1)) == 0) {            /* next chunk: classify its box */
@@ -407,7 +407,7 @@ drop:                                                     /* (h 2: already degen
         occ_st.tskip += nskip; occ_st.ptocc += newh;
 range_done:
 #ifdef TELEM
-        if (t0u && n) t0d_chunk(ccls, vis - g_vis, ocs[4] - g_t, ocs[10] + ocs[14] - g_c, n - ((n - 1u) & ~(CH_T - 1u)), ocs[5] - g_f);
+        if (t0u && n) t0d_chunk(ccls, vis - g_vis, ocs[4] - g_t, pf_cyc[PQ_CULL_TRI] + ocs[14] - g_c, n - ((n - 1u) & ~(CH_T - 1u)), ocs[5] - g_f);
 #endif
         rng[r].cidx = 0; rng[r].cn = 0;
         if (room && hid) {
@@ -424,8 +424,8 @@ range_done:
         }
     }
     occ_early = nrng ? 1 : 0;                  /* (none walked: the post-BSP1 cull) */
-    d = rt_tsc() - t0;
-    occ_st.cyc_t += d; occ_st.c_env += d;
+    d = PF_CLOSE(CULL, t0);
+    occ_st.c_env += d;
     OCS(16, d);
 }
 void occ_cull_early(void) { CV_SCOPE(CV_EARLY); T0D_EV(5); cull_early_impl(); }

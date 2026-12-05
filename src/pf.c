@@ -30,7 +30,9 @@
  *     @0xBD90F (director), OBSV 0x11DD30 @0xBD92D (observer cameras). Labels: re/names.tsv (trust labels, evidence) - the
  *     provisional ones are named q_* there until reviewed.
  *   DERIVED (no hook: existing meters, read at the frame boundary):
- *     CULL  the culler's own CPU = gov_meter[0] (occ_last.cyc_r + cyc_t; 0 while OCCLUSION CULLING is OFF)
+ *     CULL  the culler's own CPU (#339 S2): its spans book pf_cyc[CULL] (PF_T0 / PF_T1 / PF_ADD at the sites of occ_*.c) and obj_rect0 is a sampled LEAF (CULL_RECT, 1 call in 8,
+ *           exact counts): pf_cull_cyc() = the spans + the leaf scaled by pf_cnt / pf_smp, / pf_k() = pf_us[CULL]; the one value of the governor (OPATH), the stats MTR line
+ *           (asm reads pf_cull_us), telemetry met0, cv0 V_MTR and t0d M_MTR / M_GOV (0 while OCCLUSION CULLING is OFF: no culler code runs)
  *     IP    interpolation (gov_cyc_ip: ip_tick + ip_begin + ip_end)
  *     GOV   the governor itself (gov_frame core, net of waits; telem's own telemetry around it is DEV)
  *     LCLIP the light per-draw clip (gov_meter[1], inside REST: it runs in the LIT phase)
@@ -99,19 +101,30 @@ _Static_assert(PQ_SND == PFI_SND && PQ_NETG == PFI_NETG && PQ_NETF == PFI_NETF &
 #define PF_SITE_LAST PQ_SEAM
 #endif
 #define PF_NS  (PF_SITE_LAST + 1)                    /* thunk arrays: indexed by the quantity id */
+#ifdef TELEM
+#define PQ_CULL_LAST PQ_CULL_HYB
+#else
+#define PQ_CULL_LAST PQ_CULL_RECT
+#endif
+_Static_assert(PQ_CULL_TRI == PQ_CULL_RECT + 1 && PQ_CULL_RAS == PQ_CULL_RECT + 2 && PQ_CULL_HYB == PQ_CULL_RECT + 3 || PQT_CULL_TRI > PF_LEVEL, "pf.c: the culler's parts are contiguous rows of pf_q.h");
 _Static_assert(PQ_REST == PF_SITE_LAST + 5 && PQ_CULL == PF_SITE_LAST + 1 && PQ_TICK == 4, "pf.c: the legacy fa_* aliases need the bucket order of pf_q.h");
 
 u32 pf_tsc_us;                                       /* the measured TSC per us: asm gov_step copies g_tsc_per_us here each frame (this was gov_tsc_us) */
 extern u32 gov_tsc_us __attribute__((alias("pf_tsc_us")));   /* (the asm patch table's name) */
-u32 pf_cyc[PQ_LIVE];                                   /* this frame, cycles: the thunks (net of waits) add, the frame close reads and clears */
+u32 pf_cyc[PQ_LIVE];                                   /* this frame, cycles: the thunks (net of waits) and the sites add, the frame close reads and clears */
+u32 pf_cnt[PQ_LIVE];                                   /* events this frame: calls of each thunk site (dev), the exact calls of a sampled LEAF (release: CULL_RECT) */
 #ifdef TELEM
-u32 pf_cnt[PQ_LIVE];                                   /* dev: calls of each thunk site this frame (release: the first slice with a counted site defines it) */
 u32 pf_stamps, pf_stamps_rect, pf_stamps_last, pf_stamps_rect_last, pf_stamp_cy;   /* dev: stamps taken by the meters this frame (rt_tsc + 2 per thunk call; _rect: obj_rect0's, inside), the last frame's, the measured cost of one (cycles) */
 #endif
 u32 pf_t0[PF_NS], pf_w0[PF_NS], pf_ret[PF_NS], pf_tmp[3];
 static u32 pf_zero;
 u32 *pf_wait = &pf_zero;                             /* asm gov_step: &g_wait_all (until then nothing is subtracted) */
 PF_ALIAS(fa_wait, pf_wait);
+/* the asm readers of the culler's one value (61_stats MTR, 45_occ_glue's per-second sum) name it pf_cull_us = &pf_us[PQ_CULL]: an absolute symbol, as occ.c's ovf_* (never called; the directive only defines it) */
+__attribute__((used)) void pf_ov_syms(void)
+{
+    __asm__ volatile(".globl pf_cull_us\n\t.set pf_cull_us, pf_us + %c0" :: "i"(PQ_CULL * 4));
+}
 u32 pf_us[PQ_LIVE];                                    /* the last finished frame, us */
 static u32 pf_ws[PQ_LIVE], pf_wm[PQ_LIVE], pf_wn;
 u32 pf_mean[PQ_LIVE], pf_max[PQ_LIVE], pf_n, pf_win;     /* the last closed window (pf_win: windows closed; pf_n: its frames) */
@@ -125,6 +138,14 @@ static u32 pf_jskip;                                 /* gov.c: the lever levels 
 static u32 pf_gseq, pf_gs[3], pf_gm[3], pf_gn, pf_gwk, pf_gwg;
 u32 pf_gi_mean[3], pf_gi_max[3], pf_gi_n, pf_gi_wk, pf_gi_busy;   /* us per sample frame; worst starve marker (GM_*, 255 = the lm stamp); mean busy */
 static u32 pf_gb;
+
+/* the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count */
+static u32 pf_rect_cyc(void)                         /* obj_rect0's cycles scaled to all its calls (the timed ones are calls 0, 8, 16 ...) */
+{
+    u32 n = pf_cnt[PQ_CULL_RECT], s = (n + 7u) >> 3, c = pf_cyc[PQ_CULL_RECT];
+    return s ? (c / s) * n + ((c % s) * n) / s : 0u;
+}
+PF_CO u32 pf_cull_cyc(void) { return pf_cyc[PQ_CULL] + pf_rect_cyc(); }
 
 /* the legacy readers' layout (fa_*): FA_NS thunk sites, FA_N buckets. The arrays' order IS the legacy bucket order (pf_q.h), so the legacy names are the same bytes */
 #ifdef TELEM
@@ -253,6 +274,7 @@ PF_CO static void pf_overhead(u32 k)
     u32 i, n = pf_stamps;
     if (!pf_stamp_cy) { u32 t = pf_now(); for (i = 0; i < 64u; i++) (void)pf_now(); pf_stamp_cy = (pf_now() - t) / 64u + 1u; }
     for (i = PQ_TICK; i <= PF_SITE_LAST; i++) { n += 2u * pf_cnt[i]; pf_cnt[i] = 0; }
+    n += pf_stamps_rect;                              /* (the sampled obj_rect0 leaf: one pair per timed call, set by the frame close; its stamps are raw, not counted by pf_clk) */
     pf_stamps_last = n; pf_stamps_rect_last = pf_stamps_rect; pf_stamps = pf_stamps_rect = 0;
     pf_us[PQ_PFOVH] = n * pf_stamp_cy / k;
 }
@@ -263,7 +285,15 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
     u32 i, k = pf_k(), top;
     for (i = PQ_TICK; i <= PF_SITE_LAST; i++) { pf_us[i] = pf_cyc[i] / k; pf_cyc[i] = 0; }   /* (the thunk sites: net cycles of the frame -> us) */
     pf_us[PQ_FRAME_CPU] = cpu_us; pf_us[PQ_FRAME_WALL] = frame_us; pf_us[PQ_GPU_WAITED] = gw_us;
-    pf_us[PQ_CULL] = gov_meter[0];
+    {   /* the culler (#339 S2): its spans + the sampled obj_rect0 leaf scaled by its exact count; the children are inside it */
+        pf_us[PQ_CULL] = pf_cull_cyc() / k; pf_cyc[PQ_CULL] = 0;
+#ifdef TELEM
+        pf_stamps_rect = 2u * ((pf_cnt[PQ_CULL_RECT] + 7u) >> 3);
+#endif
+        pf_cyc[PQ_CULL_RECT] = pf_rect_cyc();             /* (scaled in place) */
+        pf_cnt[PQ_CULL_RECT] = 0;
+        for (i = PQ_CULL_RECT; i <= PQ_CULL_LAST; i++) { pf_us[i] = pf_cyc[i] / k; pf_cyc[i] = 0; }   /* (the culler's parts, contiguous in pf_q.h: RECT, in dev TRI RAS HYB) */
+    }
     pf_us[PQ_LCLIP] = gov_meter[1];
     pf_us[PQ_IP] = gov_cyc_ip / k;                    /* (read before the core moves it into its window) */
     pf_us[PQ_GOV] = pf_cyc[PQ_GOV] / k; pf_cyc[PQ_GOV] = 0;

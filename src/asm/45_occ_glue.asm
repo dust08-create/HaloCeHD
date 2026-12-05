@@ -39,7 +39,7 @@ bsp_collect:
 g_occ_early: db 0
 ; governor M0  meter cross-check, TELEM only and only with OCC_t0d_on bit 64 (src/dev/t0d.c T_M block): the wall-clock
 ; span of occ_fhook (minus Halo's own 0x542F0 collection), occ_cull and occ_pub's restore, to check the per-frame culler
-; meter gov_meter[0] (= occ_st.cyc_r + cyc_t) against. Release / playtest: nothing.
+; meter pf_us[PQ_CULL] (pf_cull_cyc()) against. Release / playtest: nothing.
 %macro M0_SPAN_BEGIN 0
 %ifdef TELEM
     test    byte [OCC_t0d_on], 64
@@ -370,8 +370,7 @@ occ_pub:                                      ; per frame (present tick)
     mov     dword [OCC_occ_valid], 0
     cmp     byte [set_pstats], 0              ; the overlay's culler CPU is the average over its second
     je      .noc                              ; (FULL only: nothing is summed while the stats are hidden)
-    mov     eax, [OCC_ovf_cyc_r]
-    add     eax, [OCC_ovf_cyc_t]
+    mov     eax, [OCC_pf_cull_us]             ; (us: the profiling module's one culler value; the parts below stay TSC sums)
     add     [g_oc_sum], eax
     mov     eax, [OCC_ovf_c_bsp]
     add     [g_oc_sum + 4], eax

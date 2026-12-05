@@ -391,7 +391,7 @@ static u32 hy_pop(u32 v) { u32 n = 0; while (v) { v &= v - 1u; n++; } return n; 
 void hyb_e(u32 count, u32 gcal)
 {
     CV_SCOPE(CV_HYB); /* existing culler cost scopes include GPU submit/readback */
-    u32 t0 = rdtsc32(), k = occ_frame_no & 1u, path = 0, e = 0, pt = 0;
+    u32 t0 = PF_R0(CULL_HYB), k = occ_frame_no & 1u, path = 0, e = 0, pt = 0;
     gov_occ_path = OCC_PATH_CPU;
     if (gcal) hy_gcal = gcal;
     hp.on = 0; hp.code = 0; hp.done = 0; hp.late = 0; hp.e_head = 0; hp.e_slot = 0; hp.lat_done = 0;
@@ -444,7 +444,7 @@ void hyb_e(u32 count, u32 gcal)
     if (hp.verify) hy_code(HC_VERIFY);
     hy_ds_frame = occ_frame_no;                         /* D-STALL may bind at this frame's Present */
     gov_occ_path = OCC_PATH_GPU;                        /* (gov.c: value 1 = the hybrid depth source) */
-    hy_sub_cyc = rdtsc32() - t0;
+    hy_sub_cyc = PF_CLOSE(CULL_HYB, t0);
     hyb_st[H_SUB_US] += hy_us(hy_sub_cyc);
 }
 
@@ -549,7 +549,7 @@ u32 hyb_collect(void)
     hyb_st[H_READY]++; hy_code(HC_READY);
     hy_lat(e);
     if (hp.verify) return 0;                            /* VERIFY: compared after the CPU raster (hyb_verify) */
-    t0 = rdtsc32();
+    t0 = PF_R0(CULL_HYB);
     hy_F = (u32)(0.995f * 0.02f / hy_ecam.nearc * 65536.0f);
     for (y = 0; y < OH; y++) {
         const u16 *q = hy_row(hp.k, y);
@@ -559,7 +559,7 @@ u32 hyb_collect(void)
     }
     zb_clr = occ_zb; hiz_ok = 0;
     hyb_used = 1; hyb_st[H_USED]++; hy_code(HC_USED);
-    hy_rb_cyc = rdtsc32() - t0;
+    hy_rb_cyc = PF_CLOSE(CULL_HYB, t0);
     hyb_st[H_RB_US] += hy_us(hy_rb_cyc); hyb_st[H_RB_N]++;
     return 1;
 }

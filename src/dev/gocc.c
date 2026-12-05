@@ -79,14 +79,14 @@ void gocc_frame_pass(void)
 void gocc_frame_read(void)
 { DEV_SCOPE();
     CV_SCOPE(CV_HYB); /* legacy GPU culler study attribution */
-    u32 t0, t1, i, s = 0, hi;
+    u32 t0, t1, i, s = 0;
     volatile u32 *st;
     const u16 *z;
     if (gocc_stage != 1u || !gocc_va || !gocc_entry || !gocc_copy) return;
     st = (volatile u32 *)(gocc_entry + 12u);
-    __asm__ volatile ("rdtsc" : "=a"(t0), "=d"(hi));
+    t0 = pf_now();
     for (;;) {
-        __asm__ volatile ("rdtsc" : "=a"(t1), "=d"(hi));
+        t1 = pf_now();
         if (*st != 0xFFFFFFFFu) break;
         if (t1 - t0 > 1400u * 20000u) { gocc_wait_cyc += t1 - t0; gocc_timeout_n++; gocc_entry = 0; return; }   /* 20 ms: give up this frame; book the existing wait meter on timeout too */
     }
@@ -101,7 +101,7 @@ void gocc_frame_read(void)
     }
     z = gocc_copy;
     for (i = 0; i < GOCC_W * GOCC_H; i += 4) s += (u32)z[i] + z[i + 1] + z[i + 2] + z[i + 3];
-    __asm__ volatile ("rdtsc" : "=a"(t0), "=d"(hi));
+    t0 = pf_now();
     gocc_read_cyc += t0 - t1;
     gocc_v0 = z[0]; gocc_v1 = z[GOCC_W * GOCC_H - 1]; gocc_sum = s;
     if (z[0] != z[GOCC_W * GOCC_H - 1]) gocc_bad++;
@@ -171,12 +171,12 @@ void gocc_post(u32 W, u32 H)
 void gocc_frame_read2(void)
 { DEV_SCOPE();
     CV_SCOPE(CV_HYB); /* legacy GPU culler study attribution */
-    u32 t0, t1, hi, i, sky = 0, mn = 0xFFFFFFu;
+    u32 t0, t1, i, sky = 0, mn = 0xFFFFFFu;
     const u8 *src; u8 *dst; const u32 *d;
     gocc_have = 0;
     if (gocc_stage < 2u || !gocc_entry2 || !gocc_copy) return;
     if (*(volatile u32 *)(gocc_entry2 + 12u) == 0xFFFFFFFFu) return;   /* not done yet: try next frame */
-    __asm__ volatile ("rdtsc" : "=a"(t0), "=d"(hi));
+    t0 = pf_now();
     src = (const u8 *)gocc_rd; dst = (u8 *)gocc_copy;
     if (gocc_rd == gocc_va) {                                      /* WC target: MOVQ copy into the cached staging */
         for (i = 0; i < GOCC_W * GOCC_H * 4u; i += 32)
@@ -191,13 +191,13 @@ void gocc_frame_read2(void)
     }
     for (i = 0; i < GOCC_W * GOCC_H; i++) { u32 v = d[i] >> 8; if (v == 0xFFFFFFu) sky++; else if (v < mn) mn = v; }   /* (= the read) */
     gocc2_sky = sky; gocc2_min = mn; gocc2_mid = d[GOCC_W * (GOCC_H / 2u) + GOCC_W / 2u] >> 8;
-    __asm__ volatile ("rdtsc" : "=a"(t1), "=d"(hi));
+    t1 = pf_now();
     gocc2_read_cyc += t1 - t0;
     gocc_raw = d; gocc_have = 1; gocc_have_frame = gocc_post_frame; gdc = gpc;
     if (gocc_stage == 2u) {   /* the culler's q (placeholder scale until calibrated): (0xFFFFFF - depth) -> u16, into the first half of gocc_copy */
         u16 *qo = gocc_copy;
         for (i = 0; i < GOCC_W * GOCC_H; i++) { u32 v = 0xFFFFFFu - (d[i] >> 8); qo[i] = (u16)(v > 0xFFFFu ? 0xFFFFu : v); }
-        __asm__ volatile ("rdtsc" : "=a"(t0), "=d"(hi));
+        t0 = pf_now();
         gocc2_conv_cyc += t0 - t1;
     }
     gocc2_ready++; gocc_entry2 = 0;

@@ -150,16 +150,8 @@ gov_step:                                     ; EAX = frame time (TSC)
 .a4:mov     [OCC_gov_allow], eax
     mov     [OCC_gov_tsc_us], esi             ; governor TSC per us for the C meters
     mov     dword [OCC_fa_wait], g_wait_all   ; the attribution thunks subtract the waits booked inside a bucket
-    ; governor meters: CPU us of our work behind each CPU lever (last finished frame). [0] = the culler's own CPU (governor M0:
-    ; no lever behind it; the meter of r1 §6.1 cpu_cull, stats OCC MTR, telem met0): 0 while OCCLUSION CULLING is OFF
-    xor     eax, eax
-    cmp     byte [g_occ_on], 0
-    je      .m0
-    mov     eax, [OCC_ovf_cyc_r]              ; culler raster + tests TSC (occ_last.cyc_r + cyc_t, src/occ.c OVSYM)
-    add     eax, [OCC_ovf_cyc_t]
-    xor     edx, edx
-    div     esi
-.m0:mov     [OCC_gov_meter], eax
+    ; governor meters: CPU us of our work behind each CPU lever (last finished frame). [0] is gone (#339): the culler's own CPU
+    ; (governor M0, stats OCC MTR, telem met0) is the profiling module's pf_us[PQ_CULL] (src/pf.c; the asm reads pf_cull_us)
     mov     eax, [g_lgt_last_us]              ; light per-draw clip (incl. multi-rect)
     mov     [OCC_gov_meter + 4], eax
     xor     ecx, ecx                          ; active: not in the main menu / a loading screen

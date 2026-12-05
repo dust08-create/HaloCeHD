@@ -1509,7 +1509,7 @@ static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u
         for (i = 0; i < GL_N; i++) f->lv[i] = (u8)gov_lv[i];
         f->allow = (u8)((gov_allow & 0xFEu) | ((gov_allow >> 8) & 1u)); f->pad = 0;   /* (bit 0: GL_SEAM's allow bit 0x100) */
         f->late = (u8)((f->late & 0x3Fu) | ((tl_src.map_type ? (u8)*tl_src.map_type & 3u : 0u) << 6));
-        f->met0 = (u16)gov_meter[0]; f->met1 = (u16)gov_meter[1];
+        f->met0 = (u16)pf_us[PQ_CULL]; f->met1 = (u16)gov_meter[1];
         f->cam[0] = IP_OBS[0]; f->cam[1] = IP_OBS[1]; f->cam[2] = IP_OBS[2];
     }
     if (tl_src.cpu_last) {
