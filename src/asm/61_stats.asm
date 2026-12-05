@@ -23,9 +23,9 @@ stats_tick:
     div     ebx
     mov     [st_fps10], eax
     mov     dword [st_frames], 0
-    mov     eax, [g_tear_cnt]                 ; late frames flipped at once / s
+    mov     eax, [OCC_pf_s_tear]              ; late frames flipped at once / s (the profiling module's TEAR sum)
     mov     [st_tears], eax
-    mov     dword [g_tear_cnt], 0
+    mov     dword [OCC_pf_s_tear], 0
     mov     eax, [OCC_ip_peak]                ; most objects interpolated in a frame
     mov     [st_ip], eax
     mov     dword [OCC_ip_peak], 0
@@ -59,10 +59,9 @@ stats_build:
     ret
 .src:
     dd set_stats, set_pstats, st_text, st_fps10, st_tears, st_ip, st_mmstats, g_res_W, g_res_H, g_cur_ms, g_res_cur
-    dd g_dyn_H, g_dyn_maxH, g_dyn_changes, g_vis_dbg_exp, g_vis_dbg_raw, g_gt_n, g_gt_span, g_gt_msp, g_gt_per, g_gt_nper
-    dd g_gt_us, g_gt_cpu, g_gt_frames, g_tsc_per_us, g_ovl_cyc, g_ovl_gus, g_ovl_gn, g_vw_cyc, g_xs_cull, g_xs_upsc
-    dd g_gm_last_us, g_popts_on, g_lsc_last_n, g_lsc_last_c, g_lsc_last_k, g_lgt_last_t, g_lgt_last_us, g_lgt_last_m, g_lgt_last_n
-    dd g_vis_late_l, g_occ_on, g_oc_n, g_oc_sum, ab_slots, g_ip_en, g_ld_gpu, g_ld_vbl, g_ld_slp, g_ld_frame, g_ld_n, g_st_x1, s_st_bld, st_wbuf
+    dd g_dyn_H, g_dyn_maxH, g_dyn_changes, g_vis_dbg_exp, g_vis_dbg_raw, g_gt_frames, g_tsc_per_us, g_vw_cyc, g_xs_cull, g_xs_upsc
+    dd g_popts_on, g_lsc_last_n, g_lsc_last_c, g_lsc_last_k, g_lgt_last_t, g_lgt_last_us, g_lgt_last_m, g_lgt_last_n
+    dd g_vis_late_l, g_occ_on, g_oc_n, g_oc_sum, ab_slots, g_ip_en, g_ld_gpu, g_ld_vbl, g_ld_frame, g_ld_n, g_st_x1, s_st_bld, st_wbuf
 %ifdef HANGG
     dd ld_dev_prev
 %endif

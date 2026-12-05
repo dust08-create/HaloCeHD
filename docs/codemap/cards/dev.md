@@ -3,7 +3,7 @@
 Expose what the game and mod did through counters and records (`telem_frame`). Sample CPU execution (`prof_isr`); the frame attribution (`fa_*`) is profiling&#x27;s (`src/pf.c`); Capture short frame bursts and developer diagnostics (`burst_post`, `fr_frame`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="25988 bytes">25.4 KB</span> (includes alignment).
+Release cave: <span title="25940 bytes">25.3 KB</span> (includes alignment).
 
 ## Routines
 

@@ -29,7 +29,7 @@ SHOTS: per --shot-ticks T: scene-load, the route played to exactly T ticks (froz
   (shots/T<tick>_<config>.bmp; same pose across configs = pixel-matched), then pixel diffs (diffs/T<tick>_<a>_vs_<b>.png heat maps x8,
   mean |luma| diff + changed share for the whole frame (HUD masked), the first-person weapon box and the world).
 TIMING: per --time-configs: scene-load, the config poked, the governor off (g_gov_en 0), g_slow_pm, the route played; after --warmup s every
-  closed 106a window (fa_win) is read for --seconds (hw.fa_decode: frame / CPU / GPU busy, GPU phases, the GEAA hook) + the counter deltas
+  closed 106a window (pf_win) is read for --seconds (hw.fa_decode: frame / CPU / GPU busy, GPU phases, the GEAA hook) + the counter deltas
   (incl. the GEAA GPU chain span). Deltas vs base (path mode: vs p_cpu) in summary.txt.
 Output: telemetry/edgeaa/<tag>_<time>/{result.json, analysis.json, summary.txt, shots/, diffs/}. Exit 0 = every phase done, 1 = a phase
 failed, 2 = setup / usage error (e.g. a build without the mode's symbols), 3 = console down (power-cycle + console-up, then submit again)."""
@@ -38,7 +38,7 @@ import argparse, json, os, shutil, statistics, struct, sys, time
 MOD = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 for _p in ('tools', os.path.join('tools', 'aa_eval'), os.path.join('tools', 'measure')): sys.path.insert(0, os.path.join(MOD, _p))
 
-BASE_NEED = ('g_b42_stop_tick', 'fa_win', 'g_gov_en', 'g_slow_pm')
+BASE_NEED = ('g_b42_stop_tick', 'pf_win', 'g_gov_en', 'g_slow_pm')
 # every config = pokes over DEFAULTS (raw LE u32 through Rig.poke32); a symbol in OPTIONAL missing from the build drops the configs that use it
 # (logged in result.json 'skipped'), any other missing symbol refuses the build (rc 2)
 DEFAULTS = {'ea_skin': 0, 'ea_near': 300, 'geaa_ls': 0, 'geaa_lsw': 0, 'geaa_lsa': 128, 'seam_hyb': None, 'seam_hyk': 0,   # None = the build's value
@@ -207,11 +207,11 @@ def time_phase(rig, a, cfg, pfile, sc, route_ticks, orig, syms, log=print):
     set_cfg(rig, cfg, orig, syms)
     t0 = rig.tick(); rig.play(pfile); tw = time.time()
     time.sleep(a.warmup)
-    c0 = ctr_read(rig); p0 = rig.con.presents(); last = rig.u32('fa_win'); end = time.time() + a.seconds
+    c0 = ctr_read(rig); p0 = rig.con.presents(); last = rig.u32('pf_win'); end = time.time() + a.seconds
     rd = lambda sym, n: rig.con.u32s(sym, n)
     while time.time() < end:
         time.sleep(0.25)
-        wn = rig.u32('fa_win')
+        wn = rig.u32('pf_win')
         if wn == last: continue
         last = wn
         d = rig.hw.fa_decode(rd)

@@ -41,6 +41,8 @@ import json
 import argparse, glob, os, re, signal, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import cpu_slots                                                # D-proc-113: the box-wide 6-slot CPU pool
 REL, TEL, STU, PT, PA = 'release', 'telem', 'study', 'playtest', 'ptagent'
 # suite -> (flavours, verdict, rough seconds alone; task 046: after the hooks moved to C, tests/uc_native.py). verdict 'allok': exit 0, at least one
 # verdict line, every verdict line 'ALL OK' (emu_cbsp prints one per section, and on a release build its sphere
@@ -258,8 +260,10 @@ def wanted_jobs(touched, changed):
 def run_gate_touched(base):
     """{suite script: why} from `gate emu-touched --base BASE` (the gate's own module / helper derivation, one source)"""
     cmd = ['cargo', 'run', '--release', '-q', '-p', 'gate', '--manifest-path', 'gate/Cargo.toml', '--', 'emu-touched', '--base', base, '--root', ROOT]
-    try: r = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
-    except OSError as e: sys.exit('run_all: --touched needs cargo on PATH (~/.cargo/bin): %s' % e)
+    with cpu_slots.slot('run_all --touched (cargo) %s' % os.path.basename(ROOT), lambda l: print('run_all: ' + l, flush=True)) as sl:   # a cargo build burns cores too
+        if sl.waited >= 1: print('run_all: slot wait %.0fs (the cargo run below)' % sl.waited, flush=True)
+        try: r = subprocess.run(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        except OSError as e: sys.exit('run_all: --touched needs cargo on PATH (~/.cargo/bin): %s' % e)
     if r.returncode: sys.exit('run_all: gate emu-touched failed (exit %d):\n%s%s' % (r.returncode, r.stdout, r.stderr))
     if r.stderr.strip(): print(r.stderr.rstrip(), flush=True)
     return dict(l.split('\t', 1) for l in r.stdout.splitlines() if '\t' in l)
@@ -374,7 +378,6 @@ def main():
     for name, script in FAST_JOBS.items():
         if not want or name in want: add(name, '-', [sys.executable, script], 'rc', 1)
     if not want or 'isa' in want:
-        sys.path.insert(0, os.path.join(ROOT, 'tools'))
         from build import isa_flags
         for fl, extra in ((REL, []), (TEL, ['--telem']), (STU, ['--telem', '--study']),
                           (PT, ['--playtest']), (PA, ['--playtest', '--agent'])):
@@ -425,9 +428,20 @@ def main():
 
 
 def loop(todo, running, logdir, a):
+    a.slot_wait = 0.0; blocked = None; said = None           # D-proc-113: seconds with a job ready and no free box-wide CPU slot
     while todo or running:
         while todo and len(running) < max(1, a.j):
-            nxt = todo.pop(0)
+            slot = cpu_slots.try_acquire('run_all %s' % os.path.basename(ROOT))
+            if slot is None:
+                now = time.time()
+                if blocked is None: blocked = now
+                if said is None or now - said >= 30:
+                    print('run_all: waiting for a free CPU slot (all %d busy; %d of my jobs running; waited %.0f s so far in this run)' %
+                          (cpu_slots.pool_size(), len(running), a.slot_wait + now - blocked), flush=True)
+                    said = now
+                break
+            if blocked is not None: a.slot_wait += time.time() - blocked; blocked = None
+            nxt = todo.pop(0); nxt['slot'] = slot
             base = os.path.join(logdir, '%s.%s' % (nxt['name'], nxt['flavour']))
             env = dict(os.environ, EMU_OUT=base + '.out', PYTHONUNBUFFERED='1', **nxt.get('env', {}))
             nxt['log'] = base + '.log'; nxt['fh'] = open(nxt['log'], 'w')
@@ -443,7 +457,7 @@ def loop(todo, running, logdir, a):
                 kill(j); rc = None; j['timed_out'] = True
             elif rc is None:
                 continue
-            j['secs'] = time.time() - j['t0']; running.remove(j)
+            j['secs'] = time.time() - j['t0']; running.remove(j); j['slot'].release()
             rc = None if j.get('timed_out') else rc
             j['fh'].write('\n# exit %s\n' % ('timeout' if rc is None else rc)); j['fh'].close()   # --from-logs reads it back
             out = open(j['log'], errors='replace').read()
@@ -460,7 +474,8 @@ def report(jobs, t_start, logdir, a, write=True):
     nf = sum(1 for j in jobs if j.get('result') == 'FAIL')
     nw = sum(1 for j in jobs if j.get('result') == 'WARN')
     np_ = sum(1 for j in jobs if j.get('result') == 'PASS'); ns = sum(1 for j in jobs if j['skip'])
-    rows.append('%d PASS, %d WARN, %d FAIL, %d SKIP; wall %.0fs (-j %d)' % (np_, nw, nf, ns, wall, a.j))
+    rows.append('%d PASS, %d WARN, %d FAIL, %d SKIP; wall %.0fs (-j %d); slot wait %.0fs (inside the wall: a job was ready and all %d box-wide CPU slots were busy; the job seconds above start after the slot)'
+                % (np_, nw, nf, ns, wall, a.j, getattr(a, 'slot_wait', 0.0), cpu_slots.pool_size()))
     if a.known:                                                # D-proc-112: the per-check baseline
         kd = a.known_data if getattr(a, 'known_data', None) is not None else load_known(a.known)
         rows.append('known baseline %s: per suite, checks run (baseline), known FAILs, NEW fails' % os.path.relpath(a.known, ROOT))

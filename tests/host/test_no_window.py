@@ -19,6 +19,7 @@ NO_WINDOW = 0x08000000
 WSL_SIDE = {
     'build.py': 'the build driver: runs in WSL (Linux python) on the build checkout, never on the PC',
     'build_all.py': 'builds every target in WSL worktrees; Linux only',
+    'cpu_slots.py': 'the box-wide CPU slot pool (fcntl.flock): Linux only, runs in WSL',
     'check_isa.py': 'objdump / nasm host check; Linux toolchain, run by the gate in WSL',
     'packet_check.py': 'clang syntax check of work packets; Linux toolchain, WSL only',
     'packet_make.py': 'makes work packets from the WSL checkout (git, clang)',
