@@ -73,20 +73,26 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     /* the stats PAGE quantities (S5b, #350 of #342; D-arch-112: timings and event counts only). Per-frame rows (PACE_WAIT, OVL_CPU: the asm hooks add CYCLES to pf_cyc, TEAR: events to pf_cnt)
      * are closed by pf_frame into pf_us and into the page's period sum pf_ps (the page reads that sum, the formatter clears it); sample rows (the GPU read-back, frame-2) are added by gpu_frame
      * into pf_ps / pf_pn (us sums / samples) and the phases into the IDX arrays pf_gph_us / pf_gph_cpu; MK and UPSC hold the last sample in pf_us */ \
+    X(PACE_WAIT, REL,  SPAN,  NONE,      NONE)   /* the present limiter / pacing wait (Halo's 0xBB060 and Sleep; PACE on the page), cycles in pf_cyc from the asm hooks; a wait, not in cpu_us */ \
+    X(VBL_WAIT,  REL,  SPAN,  NONE,      NONE)   /* the vertical-blank wait (47_waits_limiter.asm; the old page's VSYNC, g_ld_vbl), cycles in pf_cyc from the asm hook (S5c, #351) */ \
+    X(FLARE_WAIT, REL, SPAN,  NONE,      NONE)   /* Halo's visibility (flare) spin-wait (34_msaa_resolve.asm; the old page's FLARE, g_vw_cyc), cycles in pf_cyc from the asm hook (S5c, #351) */ \
+    X(TEAR,      REL,  COUNT, NONE,      NONE)   /* late frames flipped at once (the flip-mode tear path), events: pf_cnt from the asm, pf_us per frame, pf_ps per period */ \
+    X(OVL_CPU,   REL,  SPAN,  NONE,      NONE)   /* the overlay's own draw CPU (net of waits), cycles in pf_cyc from present_hook; the governor excludes it from the frame (g_ovl_fr) */ \
+    X(UPSC,      REL,  SPAN,  NONE,      NONE)   /* the dynamic-resolution upscale's CPU (net of waits), us: the last sample in pf_us (a held sample, no reader yet; the page shows the window mean of the GPU_PHASE cpu column pf_wph_cpu[UPSC]) */ \
+    X(MK,        REL,  SPAN,  NONE,      NONE)   /* the GPU markers' own CPU, us of the last frame (pf_us, written by gpu_frame) */ \
+    X(OVL_FMT,   DEV,  SPAN,  NONE,      NONE)   /* the overlay's TEXT build (pf_ov_build, once a second), us of the last build: pf_us (dev only; on the dev detail line of the page) */ \
+    /* the SAMPLE rows (frame-2 read-back, one per gpu_frame sample, not per frame). The per-frame window loop of pf_frame / pf_window ends BELOW GPU_BUSY (PF_WROWS = PQ_GPU_BUSY): they have
+     * no per-frame sum, maximum or jitter (S5c: a held sample is not a rate; the jitter of a mixed sample / window mean was never read). pf_window publishes their SAMPLE means over the window
+     * (the delta of the sums gpu_frame adds in pf_ps / pf_pn / pf_gph_*, so no reader clears them) in pf_mean and pf_wph_us / pf_wph_cpu, and the sample count in pf_gnw ('-' on the page when
+     * none). Keep this block LAST above the marker. */ \
     X(GPU_BUSY,  REL,  SPAN,  NONE,      RES)    /* the GPU busy ESTIMATE (gov_gpu_busy_last, the span if none), us per sample: page sum pf_ps / pf_pn, window mean pf_mean */ \
     X(GPU_STARVE, REL, SPAN,  NONE,      NONE)   /* GPU idle by cause (gov.c gb_step, per sample frame, us): STARVE / PACE / FLIP are contiguous (pf_window publishes their sample means in pf_mean) */ \
     X(GPU_PACE,  REL,  SPAN,  NONE,      NONE) \
     X(GPU_FLIP,  REL,  SPAN,  NONE,      NONE) \
-    X(GPU_PHASE, REL,  IDX,   NONE,      NONE)   /* the GM_* phases (+ UPSC / IDLE / CULL columns): the period sums pf_gph_us (GPU us) and pf_gph_cpu (CPU us), GPU_PHASE_N slots each */ \
-    X(GPU_SPAN,  REL,  SPAN,  NONE,      NONE)   /* the measured GPU span (window begin -> Present), us per sample: page sum pf_ps (counted by pf_pn[GPU_BUSY]) */ \
-    X(GPU_PERIOD, REL, SPAN,  NONE,      NONE)   /* the GPU frame period (Present -> Present), us: page sum pf_ps / pf_pn[GPU_PERIOD] */ \
-    X(PACE_WAIT, REL,  SPAN,  NONE,      NONE)   /* the present limiter / pacing wait (Halo's 0xBB060 and Sleep; LIMIT on the page), cycles in pf_cyc from the asm hooks; a wait, not in cpu_us */ \
-    X(UPSC,      REL,  SPAN,  NONE,      NONE)   /* the dynamic-resolution upscale's CPU (net of waits), us: the last sample in pf_us, the page column is pf_gph_cpu[GPU_PHASE_UPSC] */ \
-    X(MK,        REL,  SPAN,  NONE,      NONE)   /* the GPU markers' own CPU, us of the last frame (pf_us, written by gpu_frame) */ \
-    X(TEAR,      REL,  COUNT, NONE,      NONE)   /* late frames flipped at once (the flip-mode tear path), events: pf_cnt from the asm, pf_us per frame, pf_ps per period */ \
-    X(OVL_CPU,   REL,  SPAN,  NONE,      NONE)   /* the overlay's own draw CPU (net of waits), cycles in pf_cyc from present_hook; the governor excludes it from the frame (g_ovl_fr) */ \
-    X(OVL_GPU,   REL,  SPAN,  NONE,      NONE)   /* the overlay's own GPU time, us per sample: pf_ps / pf_pn */ \
-    X(OVL_FMT,   DEV,  SPAN,  NONE,      NONE)   /* the overlay's TEXT build (pf_ov_build, once a second), us of the last build: pf_us (dev only; not on the page yet) */ \
+    X(GPU_PHASE, REL,  IDX,   NONE,      NONE)   /* the GM_* phases (+ UPSC / IDLE / CULL columns): the period sums pf_gph_us (GPU us) and pf_gph_cpu (CPU us), GPU_PHASE_N slots each; window means pf_wph_us / pf_wph_cpu */ \
+    X(GPU_SPAN,  REL,  SPAN,  NONE,      NONE)   /* the measured GPU span (window begin -> Present), us per sample: page sum pf_ps (counted by pf_pn[GPU_BUSY]), window mean pf_mean */ \
+    X(GPU_PERIOD, REL, SPAN,  NONE,      NONE)   /* the GPU frame period (Present -> Present), us: page sum pf_ps / pf_pn[GPU_PERIOD], window mean pf_mean */ \
+    X(OVL_GPU,   REL,  SPAN,  NONE,      NONE)   /* the overlay's own GPU time, us per sample: pf_ps / pf_pn, window mean pf_mean */ \
     /* ---- the marker: the rows above have a writer ---- */ \
     X(LIVE,      REL,  COUNT, NONE,      NONE) \
     X(CULL_CAT,  DEV,  IDX,   CULL,      NONE)   /* the CV_* categories of occ.c (22 + reserved): still cv0.c's exclusive scopes (S6) */ \

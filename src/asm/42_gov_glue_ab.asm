@@ -321,7 +321,11 @@ ab_slots:     dd OCC_seam_ctr_rb, OCC_seam_ctr_lbl ; BACK+RIGHT  cycle the SEAM 
               dd OCC_seam_ctr_lb, s_ab_outl   ; BACK+LEFT   magenta outlines on SEAM objects ranked down by contrast
                                               ; PC sets OCC_telem_play_on / _rec_on by symbol
 %else
+%ifdef PLAYTEST
+ab_slots:     dd OCC_ov_old, s_ab_page        ; BACK+RIGHT  S5c review switch: stats page OLD / NEW (src/pf_ov.c ov_old; delete with the old page, D-arch-114)
+%else
 ab_slots:     dd 0, 0                       ; BACK+RIGHT unused
+%endif
               dd g_gov_en, s_ab_gov           ; BACK+LEFT   governor on / off (every lever at 0)
 %endif
                                               ; (no BACK+L3 TELEM toggle, no slots 3 / 4: the PC starts / stops capture with
@@ -330,6 +334,11 @@ ab_slots:     dd 0, 0                       ; BACK+RIGHT unused
 s_ab_outl:    db 'OUTLINE', 0                 ; (telem only: release asm unchanged)
 %endif
 s_ab_gov:     db 'GOV', 0
+%ifdef PLAYTEST
+%ifndef TELEM
+s_ab_page:    db 'OLD PAGE', 0                ; (the S5c review switch's name; delete with the switch)
+%endif
+%endif
 g_gov_en:     db 1                            ; governor enabled (A/B)
 g_popts_on:   db 0                            ; ADAPTIVE QUALITY master (set from set_popts)
 g_popts_last: db 0xFF                         ; set_popts last applied (0xFF: apply on the first frame)

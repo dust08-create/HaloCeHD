@@ -236,6 +236,7 @@ vis_result_hook:
     cmp     eax, 200000000                ; always (LOAD line); no single
     ja      .vw                           ; wait > ~0.14 s (loads, hitches) in the average
     add     [g_vw_cyc], eax
+    add     [OCC_pf_c_flare], eax             ; FLARE_WAIT (the profiling module; the new stats page reads its window mean, S5c #351)
     add     [g_wait_run], eax                 ;
     add     [g_wait_all], eax                 ;
 .vw:pop     eax

@@ -96,6 +96,8 @@ void occ_ov_syms(void)
 #define PFSYM(sym, arr, q) __asm__ volatile(".globl " #sym "\n\t.set " #sym ", " #arr " + %c0" :: "i"((q) * 4))
     PFSYM(pf_c_pace, pf_cyc, PQ_PACE_WAIT);   /* cycles of the limiter / Sleep waits this frame (47_waits_limiter.asm) */
     PFSYM(pf_c_ovl, pf_cyc, PQ_OVL_CPU);      /* cycles of the overlay draw this frame (31_present_pacing.asm present_hook) */
+    PFSYM(pf_c_vbl, pf_cyc, PQ_VBL_WAIT);     /* cycles of the vertical-blank wait this frame (47_waits_limiter.asm, S5c) */
+    PFSYM(pf_c_flare, pf_cyc, PQ_FLARE_WAIT); /* cycles of the visibility spin-wait this frame (34_msaa_resolve.asm, S5c) */
     PFSYM(pf_n_tear, pf_cnt, PQ_TEAR);        /* late frames flipped at once (31_present_pacing.asm) */
     PFSYM(pf_u_mk, pf_us, PQ_MK);             /* the markers' CPU of the last frame, us (49_gpu_markers.asm gpu_frame) */
     PFSYM(pf_u_upsc, pf_us, PQ_UPSC);         /* the upscale's CPU of the last sample, us (49_gpu_markers.asm gpu_frame) */

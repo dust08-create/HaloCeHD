@@ -118,6 +118,7 @@ ld_vbl:
     DEV_WAIT_END ld_vbl_devwait
     add     [g_pw_wait], eax                  ; telemetry: limiter / vblank waits
     add     [g_ld_vbl], eax
+    add     [OCC_pf_c_vbl], eax               ; VBL_WAIT (the profiling module; the new stats page reads its window mean, S5c #351)
     add     [g_wait_all], eax                 ;
     add     [g_wait_run], eax                 ; a vsync wait is not phase CPU (it sat in HUD)
     pop     edx
