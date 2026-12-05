@@ -17,7 +17,7 @@ stand-in's synthetic benches) are gone with seam2.c; s7 (the stand-in's proxy ch
   seam_eval.py capture SCORE_b30.json SCORE_int1.json [SCORE_*.json ...] [--crawl CRAWL_b30.json]   item 7 (the first-capture gate, owner O6):
                                                      masked E (score.py --mask) of seam better than TFAA 1X by the close margin
                                                      max(0.03, 5%, noise) on b30 and int1; B not worse; masked crawl_rel better than TFAA's
-  seam_eval.py selftest                              synthetic inputs through every item (tests/test_hw.py runs it)
+  seam_eval.py selftest                              synthetic inputs through every item (the retired test_hw (#379) runs it)
 Every item prints one JSON object with "verdict": PASS / KILL / BETWEEN / INVALID (the reading cannot decide; "why" says what to fix).
 """
 import json, math, sys

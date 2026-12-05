@@ -161,7 +161,6 @@ python3 tools/re/re.py xrefs 0x2FC6C0
 python3 tools/re/re.py find visibility
 python3 tools/re/re.py stats
 python3 tools/re/re.py --export /path/to/export fn main_game --full
-python3 -m unittest discover -s tests/host -p test_re_tools.py -v
 ```
 
 `fn` returns the git name/signature/trust/evidence/comment, callers/callees, and
@@ -276,7 +275,6 @@ to archive old generations. Exports contain game code and stay gitignored.
 Targeted host tests (no Ghidra project or hardware):
 
 ```sh
-python3 -m unittest discover -s tests/host -p test_re_tools.py -v
 sh -n tools/re/box_apply_export.sh
 # Optional compile-only gate if Ghidra and javac are installed:
 TASK_CP=$(find -L /opt/ghidra/current/ -name '*.jar' -print | tr '\n' ':')

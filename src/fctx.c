@@ -1,5 +1,5 @@
 /* fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
- * (one translation unit with occ.c); the host test (tests/host/test_fctx.py) builds it alone with FC_RD16 / FC_RD32 / FC_F redirected.
+ * (one translation unit with occ.c); the host test (the retired test_fctx (#379)) builds it alone with FC_RD16 / FC_RD32 / FC_F redirected.
  * proj_view and the old half_tan did the same camera work about 2N + 2 times per window; now once, here. */
 #include "fctx.h"
 

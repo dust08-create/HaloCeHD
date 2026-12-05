@@ -86,7 +86,7 @@ def phase(rig, a, scene, sc, pm, pfile, route_ticks, out_dir, rel_dir, log=print
         try: res['hw_profile_apply'] = SP.apply(con, a.hw_profile)
         except SP.ProfileError as e: raise rig.SC.Fail('hw_profile %s: %s' % (a.hw_profile, e))
     rig.poke32('g_slow_pm', pm)
-    res['hw_profile'] = SP.stamp(con)                   # what is live for this phase (a result claiming g_slow_pm 1910 carries it: tests/host/test_stock_profile.py)
+    res['hw_profile'] = SP.stamp(con)                   # what is live for this phase (a result claiming g_slow_pm 1910 carries it: the retired test_stock_profile (#379))
     res['profiler'] = cfg = install(rig, a.hsh, log)
     t0 = rig.tick(); rig.play(pfile); tw = time.time()
     time.sleep(a.warmup)

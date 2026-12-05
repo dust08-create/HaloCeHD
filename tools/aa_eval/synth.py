@@ -1,4 +1,4 @@
-"""aa_eval/synth.py - analytic test scene with a TRUE supersampled reference, for the self-tests (tests/test_aa_eval.py,
+"""aa_eval/synth.py - analytic test scene with a TRUE supersampled reference, for the self-tests (the retired test_aa_eval (#379),
 selftest.py). It contains the trap the anti-gaming design must survive (docs/modules/tooling.md): geometric edges (where SS
 is the target) AND a high-frequency texture that point sampling aliases and SS smooths (where a blur would move toward
 SS, but the target is the no-AA image).
