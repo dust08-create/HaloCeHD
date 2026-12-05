@@ -3869,7 +3869,9 @@ GM_NAMES = ('WB', 'SKY', 'PREP', 'OBJ', 'BSP1', 'FLR', 'LGT', 'DC1', 'SHD', 'DC2
 
 def pf_qid(dev):
     """quantity name -> id of src/pf_q.h for a release / playtest (dev False) or a dev flavour (telem, ptagent, study: dev True; the study-only rows are not counted).
-    Ids are dense per flavour: the rows at or below the tier, counted from 1 in list order."""
+    Ids are dense per flavour: the rows at or below the tier, counted from 1 in list order.
+    STUDY rows are not counted (the study-only rows sit AFTER the LIVE marker today, so no GPU / page row has an id that depends on them). A STUDY row added BEFORE the LIVE marker
+    would shift every id above it in the study flavour only: then count it here (dev=True with the study flag) as tests/pf_ids.py level() does."""
     ids, n = {}, 0
     for m in re.finditer(r'^\s*X\((\w+),\s*(\w+),', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'pf_q.h')).read(), re.M):
         if m.group(2) in ('REL', 'PLAY') or (dev and m.group(2) == 'DEV'):
