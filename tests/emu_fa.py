@@ -29,7 +29,7 @@ E.call(S['apply_static_patches'])
 check('static patches: no mismatches', E.r32(S['static_patch_mismatches']) == 0, E.r32(S['static_patch_mismatches']))
 TEL = 'tl_ipout' in S; DEV = 'dev_boot' in S; STUDY = 'tt_tab' in S
 TPU = 1000
-E.w32(S['OCC_gov_tsc_us'], TPU); E.w32(S['OCC_gov_tsc_us'], TPU)
+E.w32(S['OCC_gov_tsc_us'], TPU)
 E.w32(S['OCC_pf_wait'], S['g_wait_all'])
 NS, NB = E.r32(S['OCC_pf_nsite']), E.r32(S['OCC_pf_nbk'])
 COARSE = ['tick', 'ai', 'obj', 'fxf', 'seam']

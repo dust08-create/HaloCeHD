@@ -3,7 +3,7 @@
  * The frame's CPU busy time (gov_frame's cpu_us = frame TSC - every wait booked in g_wait_all, incl. dev CPU) is split into QUANTITIES (src/pf_q.h), each in us per frame.
  * ONE value per quantity: pf_cyc[q] (cycles booked this frame) -> pf_us[q] (the last finished frame, pf_frame) -> pf_mean[q] / pf_max[q] / pf_jit[q] (the last closed
  * governor window, pf_window). The governor (gov.c lr_tab[].q), the ATTR stats line, the telemetry record and tools/hw.py read only these. ONE time base: pf_tsc_us
- * (the rate tsc_calibrate measured; asm gov_step copies it, D-arch-94) turns every cycle count of the frame into us; no 733 MHz literal.
+ * (the rate tsc_calibrate measured; asm tsc_calibrate writes it directly, 733 from boot, D-arch-94) turns every cycle count of the frame into us; no 733 MHz literal.
  *
  *   THUNK SITES (one rdtsc pair each, pf_pre / pf_post below): a stock CALL rel32 is re-pointed at a 19 B stub fa_s_<name> (the names are the asm patch table's)
  *   (push idx; call pf_pre; call <stock callee>; push idx; jmp pf_post). The callee sees the caller's registers, EFLAGS and stack

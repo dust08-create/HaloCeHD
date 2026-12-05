@@ -3,7 +3,7 @@
 Measure the work limiting frame rate (`gov_frame`). Choose quality or CPU-work changes that can improve the frame (`gov_frame`); Keep or undo changes according to measured benefit (`lr_*`, `gcs_*`).
 
 State: default-on in release · g_gov_en=1. verification not recorded.
-Release cave: <span title="30930 bytes">30.2 KB</span> (includes alignment).
+Release cave: <span title="30922 bytes">30.2 KB</span> (includes alignment).
 
 ## Routines
 
@@ -58,9 +58,9 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `g_gm_cheap_set=1` (src/asm/42_gov_glue_ab.asm:299)
-- `g_gm_kick=0` (src/asm/42_gov_glue_ab.asm:301)
-- `g_gov_en=1` (src/asm/42_gov_glue_ab.asm:333)
+- `g_gm_cheap_set=1` (src/asm/42_gov_glue_ab.asm:298)
+- `g_gm_kick=0` (src/asm/42_gov_glue_ab.asm:300)
+- `g_gov_en=1` (src/asm/42_gov_glue_ab.asm:332)
 - `g_pf_dist=0x40` (src/asm/53_cpu_levers.asm:215)
 - `gov_shd_en=0 (C zero initialization)` (src/gov.c:106)
 - `gov_res_aim=86u` (src/gov.c:185)
@@ -80,7 +80,7 @@ More: [Module controls and context](../../../docs/modules/governor.md).
 ## Mechanical flags
 
 - gov_frame: 324 lines, 136 branches (threshold 120 lines / 20 branches)
-- gov_step: 187 lines, 25 branches (threshold 120 lines / 20 branches)
+- gov_step: 186 lines, 25 branches (threshold 120 lines / 20 branches)
 - lr_can: 43 lines, 21 branches (threshold 120 lines / 20 branches)
 - 6 buffers with unknown size
 - 7 hooks without named containing stock functions
