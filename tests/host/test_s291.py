@@ -44,7 +44,7 @@ class TelemOnly(unittest.TestCase):
     def test_raw_identifiers_only_in_telem_branches(self):
         bad = []
         for p in sorted((ROOT / 'src').rglob('*')):
-            if p.suffix not in ('.c', '.h') or p.name in ("helpers.h", "pf.h", "s291.c"): continue
+            if p.suffix not in ('.c', '.h') or p.name in ('helpers.h', 'pf.h', 's291.c'): continue
             text = p.read_text(errors='replace')
             if not RAW.search(text): continue
             for no, line, only in branches(text.splitlines()):

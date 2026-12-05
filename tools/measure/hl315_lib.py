@@ -130,7 +130,7 @@ def scope_sites(root=ROOT):
         for f in sorted(fs):
             if not f.endswith(('.c', '.h')): continue
             p = os.path.join(dp, f); rel = os.path.relpath(p, root).replace(os.sep, '/')
-            if rel in ("src/helpers.h", "src/pf.h"): continue
+            if rel in ('src/helpers.h', 'src/pf.h'): continue
             with open(p, errors='replace') as fh: lines = fh.read().split('\n')
             for no, ln in enumerate(lines, 1):
                 code = ln.split('/*')[0]

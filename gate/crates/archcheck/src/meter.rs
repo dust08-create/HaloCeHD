@@ -1,6 +1,6 @@
 //! meter - the profiling module's gate check (#317 S0 = #326, D-arch-86, D-arch-93, D-arch-94), in WARN mode.
 //!
-//! Every `rdtsc` / `rdpmc` / `wrmsr` site under `src/` outside the profiling module (`src/pf.h`, `src/pf_q.h`) is listed, and so is every literal
+//! Every `rdtsc` / `rdpmc` / `wrmsr` site (also `__builtin_ia32_rdtsc`, `__builtin_ia32_rdpmc`, `__rdtsc`) under `src/` outside the profiling module (`src/pf.h`, `src/pf_q.h`) is listed, and so is every literal
 //! `733` (the old 733 MHz assumption: the measured rate is `pf_tsc_us`, D-arch-94). `gate/meter_exceptions.tsv` is the exception list of today's files,
 //! `path<TAB>class<TAB>sites`, class `asm-only` (a frozen asm file, left until its C migration, D-arch-93 q1), `c` (a C file whose meter moves in a later
 //! slice of #317) or `clock` (a plain clock: pacing, limiter, timeout, capture stamp; exempt from the meter rule but to move to `pf_now()`, D-arch-93 q5).
@@ -18,7 +18,7 @@ use crate::util::{read_text, rel_of, walk_src};
 pub const EXCEPTIONS: &str = "gate/meter_exceptions.tsv";
 /// The files of the profiling module: the only C home of the counters.
 const MODULE: [&str; 2] = ["src/pf.h", "src/pf_q.h"];
-const WORDS: [&str; 3] = ["rdtsc", "rdpmc", "wrmsr"];
+const WORDS: [&str; 6] = ["rdtsc", "rdpmc", "wrmsr", "__builtin_ia32_rdtsc", "__builtin_ia32_rdpmc", "__rdtsc"];
 const CLASSES: [&str; 3] = ["asm-only", "c", "clock"];
 
 fn word(c: char) -> bool {
@@ -222,6 +222,49 @@ mod tests {
         assert_eq!(count_word("u32 t = rdtsc32();", "rdtsc"), 0);
         assert_eq!(count_word("    RDTSC", "rdtsc"), 1);
         assert_eq!(count_word("rdtsc\\n rdtsc", "rdtsc"), 2);
+        assert_eq!(count_word("x = __builtin_ia32_rdtsc();", "rdtsc"), 0);
+        assert_eq!(count_word("x = __builtin_ia32_rdtsc();", "__builtin_ia32_rdtsc"), 1);
+    }
+
+    fn tree(name: &str, files: &[(&str, &str)], list: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!("meter_fixture_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::create_dir_all(root.join("gate")).unwrap();
+        for (f, body) in files {
+            std::fs::write(root.join(f), body).unwrap();
+        }
+        std::fs::write(root.join(super::EXCEPTIONS), list).unwrap();
+        root
+    }
+
+    #[test]
+    fn scan_counts_builtins_and_skips_the_module() {
+        let root = tree("scan", &[("src/a.c", "u32 x = __builtin_ia32_rdtsc(); __rdtsc(); // rdtsc\n"), ("src/pf.h", "rdtsc rdtsc\n")], "");
+        let sc = super::scan(&root);
+        assert_eq!(sc.sites.get("src/a.c"), Some(&2));
+        assert!(!sc.sites.contains_key("src/pf.h"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn warn_mode_new_grew_stale_and_always_ok() {
+        let files = [("src/new.c", "rdtsc\n"), ("src/grew.c", "rdtsc\nrdpmc\n"), ("src/same.c", "wrmsr\n"), ("src/fewer.c", "rdtsc\n")];
+        let list = "src/grew.c\tc\t1\nsrc/same.c\tc\t1\nsrc/fewer.c\tc\t3\nsrc/gone.c\tc\t2\n";
+        let root = tree("warn", &files, list);
+        let r = super::run(&root);
+        let text = r.text();
+        assert!(r.ok);
+        assert!(text.contains("WARN NEW src/new.c"), "{text}");
+        assert!(text.contains("WARN GREW src/grew.c"), "{text}");
+        assert!(text.contains("WARN STALE src/gone.c"), "{text}");
+        assert!(!text.contains("WARN NEW src/same.c") && !text.contains("WARN GREW src/same.c") && !text.contains("src/fewer.c: "), "{text}");
+        assert!(text.contains("3 warning(s)"), "{text}");
+        let _ = std::fs::remove_dir_all(&root);
+        let clean = tree("clean", &[("src/a.c", "rdtsc\n")], "src/a.c\tc\t1\n");
+        let r = super::run(&clean);
+        assert!(r.ok && r.text().contains("0 warning(s)"));
+        let _ = std::fs::remove_dir_all(&clean);
     }
 
     #[test]
