@@ -10,8 +10,8 @@
  * The text is rebuilt once a second, so nothing here is hot (SIMD: rejected). Include after seam.c / telem.c (the sources it reads are C globals). */
 #pragma GCC push_options
 #pragma GCC optimize("Os")                                /* cold: once a second, size over speed (as the file layer in helpers.h) */
-#if defined(TELEM) || defined(PLAYTEST)
-u8 ov_rel;                                                /* dev images: a poke of 1 builds the page as the RELEASE tier does (8 lines, no DEV, no detail lines) for the hardware cost measurement of the release FULL page (#351) */
+#if defined(PFDBG) && (defined(TELEM) || defined(PLAYTEST))
+u8 ov_rel;                                                /* dev --dbg-stats images: a poke of 1 drops the DEV and detail lines of the debug page (the old release-tier cost measurement, #351) for the hardware cost measurement of the release FULL page (#351) */
 #else
 #define ov_rel 0
 #endif

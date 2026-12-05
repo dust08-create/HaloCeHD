@@ -49,7 +49,7 @@ pub struct Flags {
     pub playtest: bool,
     pub agent: bool,
     pub owner_test: bool,
-    /// `--dbg-stats` (#381, D-arch-117): defines PFDBG, the debug detail lines of the stats page (src/pf_ov.c); any flavour, off by default.
+    /// `--dbg-stats` (#381, D-arch-117): defines PFDBG, the debug detail lines of the stats page (`src/pf_ov.c`); any flavour, off by default.
     pub dbg_stats: bool,
 }
 
