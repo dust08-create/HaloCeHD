@@ -8812,6 +8812,9 @@ if 'OCC_seam_post' in S:
                         (('semh_fc', 28), ('semh_ec', 28), ('semh_kc', 4), ('semh_kn', 4), ('semh_lr', 4))}
             mu.mem_write(SMS('semh_ec'), bytes(28))
             measured126 = [0, 0, 0, 0]
+            # #356: semh_frame converts the injected cycles with pf_k() = pf_tsc_us or 1 since #327 (the 733 fallback is gone): the base must be the
+            # tus126 the cycles below are scaled with, else the learned rates came out ~733 x the measured ones
+            tsc126 = r(SMS('gov_tsc_us')); w(SMS('gov_tsc_us'), tsc126 or 733)
             for i126 in range(240):
                 busy126 = i126 % 2 == 0
                 us126, ce126, hu126, hn126 = (5430, 10000, 2075, 60) if busy126 else (25, 100, 30, 4)
@@ -8819,6 +8822,7 @@ if 'OCC_seam_post' in S:
                 tus126 = r(SMS('gov_tsc_us')) or 733
                 mu.mem_write(SMS('semh_fc'), struct.pack('<7I', us126 * tus126, ce126, ce126 // 3, hu126 * tus126, hn126, ce126, 0))
                 scall(NM32['semh_frame'])
+            w(SMS('gov_tsc_us'), tsc126)
             fitted126 = [struct.unpack('<f', mu.mem_read(SMS(n_), 4))[0] for n_ in ('semh_kc', 'semh_kn')]
             measured126 = [measured126[0] / measured126[1], measured126[2] / measured126[3]]
             print('  126 busy/quiet learned us per edge / node %s, measured %s' % (fitted126, measured126))
