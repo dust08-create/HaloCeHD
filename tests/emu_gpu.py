@@ -2283,6 +2283,8 @@ if 'OCC_seam_post' in S:
         scall(SMS('seam_post'), W_, H_, 1024, vis)
         TS['on'] = False
         pk_, jumps, err = walk(p0, r(DEV)); G.scan()
+        from pf_ids import qid as _qid341                          # #341: the frame close (pf_frame, run by gov_tick after the hook; this harness has no governor) clears the record path's cycles and counts: the next frame starts at 0
+        for q_ in ('GEAA_REC', 'GEAA_CTR'): w(SMS('pf_cyc') + 4 * _qid341(S, q_), 0); w(SMS('pf_cnt') + 4 * _qid341(S, q_), 0)
         sd = {n_: ST(n_) - st0[n_] for n_ in SMN}
         return dict(p0=p0, p1=r(DEV), err=err, set=set0, draws=list(TS['draws']), slots=list(TS['slots']), resv=list(TS['resv']), vsc=list(TS['vsc']), wb=list(SFS['wr']),
                     writes=list(TS['writes']), perr=r(SMS('push_err')) - pe0, cbefore=c_b, cafter={k: tuple(G.const[k]) if k in G.const else None for k in range(64)},
