@@ -84,10 +84,10 @@ class Judge(unittest.TestCase):
         self.assertIn('no baseline row', e['new'][0])
         self.assertEqual(ra.evaluate('rc', 0, HEAD, None)['result'], 'PASS', 'a suite that prints no checks needs no row')
 
-    def test_a_fixed_known_check_is_listed_for_removal_and_more_checks_pass(self):
-        fixed = HEAD + line('alpha') + line('beta with spaces') + line('gamma') + line('delta') + 'ALL OK\n'
+    def test_a_fixed_known_check_is_listed_for_removal(self):
+        fixed = HEAD + line('alpha') + line('beta with spaces') + line('gamma') + 'ALL OK\n'
         e = ev(fixed, 0, BASELINE)
-        self.assertEqual((e['result'], e['fixed'], e['more']), ('PASS', ['fail beta with spaces'], 1))
+        self.assertEqual((e['result'], e['fixed'], e['new']), ('PASS', ['fail beta with spaces'], []))
 
     def test_a_known_crash_row_tolerates_that_crash_at_the_same_point_only(self):
         base = 'checks\temu_dev/telem\t2\njob\temu_dev/telem\tcrashes on main: fixture\n'
@@ -114,6 +114,69 @@ class Judge(unittest.TestCase):
             ra.load_known(known('fail\temu_dev/telem\tbeta\n'))                       # no reason
         with self.assertRaises(SystemExit):
             ra.load_known(known('emu_geaa_stress/telem  an old suite-level row\n'))   # the pre-#343 format
+
+
+HYB_TB = ('Traceback (most recent call last):\n  File "/work/tests/emu_hyb.py", line 138, in window\n'
+          "    ok = call(S['OCC_occ_frame']); assert ok, 'occ_frame refused the camera'\nAssertionError: occ_frame refused the camera\n")
+SIG_BASE = 'checks\temu_dev/telem\t2\njob\temu_dev/telem\tcrashes on main: fixture\toccframe refused the camera\n'.replace('occframe', 'occ_frame')
+
+
+class Hardening(unittest.TestCase):
+    """#359 (#343 review F1-F4): each case runs evaluate() on real log text"""
+
+    def test_f1_the_known_crash_passes_a_different_crash_on_the_same_job_row_fails(self):
+        known_crash = HEAD + line('alpha') + line('beta') + HYB_TB
+        e = ev(known_crash, 1, SIG_BASE)
+        self.assertEqual((e['result'], e['new']), ('WARN', []))
+        other = known_crash.replace('occ_frame refused the camera', 'illegal instruction pcmpeqd (SSE2)')
+        e = ev(other, 1, SIG_BASE)
+        self.assertEqual(e['result'], 'FAIL')
+        self.assertIn('not the known one', e['new'][0])
+        self.assertEqual(ev(other, 1, 'checks\temu_dev/telem\t2\njob\temu_dev/telem\told row without a signature\n')['result'], 'WARN')   # backward compatible
+
+    def test_f1_a_signature_row_loads_and_write_known_keeps_it(self):
+        kd = ra.load_known(known(SIG_BASE))['emu_dev/telem']
+        self.assertEqual(kd['sig'], 'occ_frame refused the camera')
+        d = tempfile.mkdtemp()
+        Path(d, 'emu_dev.telem.log').write_text(HEAD + line('alpha') + line('beta') + HYB_TB + '\n# exit 1\n', encoding='utf-8')
+        out = os.path.join(d, 'k.txt')
+        subprocess.run([sys.executable, str(RUN_ALL), '--from-logs', d, '--write-known', out, '--reason', 'fixture', '--sig', 'occ_frame refused the camera'],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(ra.load_known(out)['emu_dev/telem']['sig'], 'occ_frame refused the camera')
+        with self.assertRaises(SystemExit):
+            ra.load_known(known('job\temu_dev/telem\twhy\t\n'))                      # an empty signature field is refused
+
+    def test_f2_a_traceback_after_the_last_check_is_a_crash_even_with_known_fails(self):
+        base = 'checks\temu_dev/telem\t3\nfail\temu_dev/telem\tbeta with spaces\tred on main: fixture\n'
+        crash = HEAD + line('alpha') + line('beta with spaces', False) + line('gamma') + 'Traceback (most recent call last):\nKeyError: x\n'
+        e = ev(crash, 1, base, verdict='rc')                                           # same count, rc != 0 (the known FAIL alone would explain it)
+        self.assertEqual(e['result'], 'FAIL')
+        self.assertIn('Traceback after the last check', e['new'][0])
+        self.assertEqual(ev(KNOWN_FAIL, 1, base, verdict='rc')['result'], 'WARN')       # no traceback: still a named WARN
+        printed_then_continued = HEAD + line('alpha') + 'Traceback (most recent call last):\nKeyError: x\n' + line('beta with spaces', False) + line('gamma')
+        self.assertEqual(ev(printed_then_continued, 1, base, verdict='rc')['result'], 'WARN')   # a traceback BEFORE the last check is not a crash
+
+    def test_f3_an_added_check_cannot_mask_a_vanished_one(self):
+        masked = HEAD + line('alpha') + line('beta') + line('delta') + 'ALL OK\n'        # gamma vanished, delta is new: same count
+        base = 'checks\temu_dev/telem\t3\n'
+        self.assertEqual(ev(masked, 0, base)['result'], 'PASS', 'same count is all the baseline can see')
+        more = HEAD + line('alpha') + line('beta') + line('gamma') + line('delta') + 'ALL OK\n'
+        e = ev(more, 0, base)
+        self.assertEqual(e['result'], 'FAIL')
+        self.assertIn('MORE checks than the baseline: 4 > 3', e['new'][0])
+        self.assertEqual(ev(more, 0, 'checks\temu_dev/telem\t4\n')['result'], 'PASS')      # after --write-known records 4
+        # a vanished known-FAIL check is named
+        gone = HEAD + line('alpha') + line('gamma') + line('delta') + 'ALL OK\n'
+        e = ev(gone, 0, BASELINE)
+        self.assertEqual(e['fixed'], ['fail beta with spaces (check no longer printed)'])
+
+    def test_f4_zero_indent_and_bare_word_lines_are_not_parsed_and_fail_closed(self):
+        self.assertEqual(ra.parse_checks('switch: the page flips  OK\n'), [])                        # zero indent: not a check line
+        self.assertEqual(ra.parse_checks('  the OK page is shown  FAIL\n'), [('the', True)])         # name ends at the first bare OK / FAIL word
+        out = HEAD + line('alpha') + 'switch: the page flips  FAIL\nFAILED (1)\n'                   # emu_ovfmt style: the FAIL is on a zero-indent line
+        e = ra.evaluate('allok', 1, out, {'count': 1, 'fails': {}, 'job': None})
+        self.assertEqual(e['result'], 'FAIL')
+        self.assertTrue(e['new'][0].startswith('CRASH exit 1 with no failing check'), e['new'])
 
 
 class CommandLine(unittest.TestCase):
@@ -158,7 +221,7 @@ class CommandLine(unittest.TestCase):
         self.assertIn('needs --reason', r.stdout)
         r = subprocess.run(cmd + ['--reason', 'fixture red'], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True)
         self.assertEqual(r.returncode, 1, r.stdout)                     # the suite FAILs (no --known): the file is still written
-        self.assertEqual(ra.load_known(out), {'emu_dev/telem': {'count': 3, 'fails': {'beta with spaces': 'fixture red'}, 'job': None}})
+        self.assertEqual(ra.load_known(out), {'emu_dev/telem': {'count': 3, 'fails': {'beta with spaces': 'fixture red'}, 'job': None, 'sig': None}})
         r = subprocess.run([sys.executable, str(RUN_ALL), '--from-logs', d, '--known', out], stdout=subprocess.PIPE, universal_newlines=True)
         self.assertEqual(r.returncode, 0, r.stdout)
 
