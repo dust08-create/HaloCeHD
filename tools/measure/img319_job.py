@@ -50,12 +50,12 @@ def probe(hw, tag, timeout):
 
 
 def deploy_promoted(hw, tag):
-    """#319 (319-b): ALWAYS deploy `tag` (deploy_net with the image-range proof, which also promotes it to dev.xbe on D:) and confirm that dev.xbe is now `tag`
+    """#319 (319-b): ALWAYS deploy `tag` (deploy_net, which also promotes it to dev.xbe on D:) and confirm that dev.xbe is now `tag`
     (hw.reset_build = deployed.txt). pte_job's deploy is skipped when the console already RUNS the tag (a RAM test.xbe left by an earlier job), and then a
     relaunch boots whatever dev.xbe is (319-b: t261mrpta). Returns the agent result; HwError when the promote is not confirmed."""
     bad = hw.known_bad_refusal(tag)
     if bad: raise hw.HwError('NOT PROMOTED: %s' % bad)                        # (stops before the upload: nothing sent, console alive)
-    try: r = hw.agent('deploy_net', hw.DEPLOY_WAIT, resumable=True, xbe='mod/builds/%s.xbe' % tag, image_range_proof=True)
+    try: r = hw.agent('deploy_net', hw.DEPLOY_WAIT, resumable=True, xbe='mod/builds/%s.xbe' % tag)
     finally: del hw._VPAD[:]                                                   # the reboot clears vpad (as ensure_build)
     if hw.reset_build() != tag: raise hw.HwError('NOT PROMOTED: after the deploy of %s dev.xbe on D: is %r (deployed.txt): a relaunch would not boot it' % (tag, hw.reset_build()))
     return r
@@ -70,7 +70,7 @@ def one_image(hw, PTE, tag, relaunches, say):
         if meta.get('tag') != tag: return 0, 'sidecar tag %r is not %r: the image will report that tag (rebuild with --tag = the file name)' % (meta.get('tag'), tag), 'mismatch'
         end = PTE.image_end(meta)
         say('deploy %s' % str(deploy_promoted(hw, tag))[:300])
-        if PTE.run(hw, tag, end, proof=True): return 0, 'PTE check failed (forbidden frame)', 'pte'
+        if PTE.run(hw, tag, end): return 0, 'PTE check failed (forbidden frame)', 'pte'
     except (hw.HwError, OSError, ValueError, KeyError) as e:
         if 'NOT PROMOTED' in str(e): return 0, str(e)[:240], 'pte'     # alive, nothing looping: no power cycle
         st, p = probe(hw, tag, 10)                                    # PTE.run's wait only says "no healthy advancing pong": tell a tag mismatch from silence
@@ -115,8 +115,6 @@ def main(argv=None):
     builds = os.path.join(os.environ.get('HW_DATA_DIR') or MOD, 'builds')
     for t in a.tags:                                                  # static, before any lease: a missing / unsafe build stops here
         if not os.path.exists(os.path.join(builds, t + '.xbe')): print('no build %s in %s' % (t, builds), flush=True); return 2
-        refusal, _ = PTE.range_refusal(builds, t, True)
-        if refusal: print(refusal, flush=True); return 2
     say = lambda m: print(m, flush=True)
     token = hw.acquire('pm', task='319 image end', ttl=1800)['token']
     hw.OWNER, hw.TOKEN = 'pm', token

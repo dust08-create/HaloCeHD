@@ -11,12 +11,9 @@ pub const STOCK_SHA: &str = "ed3a8e962351ad6c4b3b620768fb6a0bda658963390252439ea
 /// `CALL 0x56960` at 0x15CB1, redirected to the cave.
 pub const HOOK_VA: i64 = 0x1_5CB1;
 pub const HOOK_ORIG: [u8; 5] = [0xe8, 0xaa, 0x0c, 0x04, 0x00];
-/// The HW-checked page-table limit. 0x465000 (#150): t139hw, t086a and t071m end there; t139hw ran healthy on hardware for hours
-/// (11-30). Builds above it still need a page-table proof (the PTE job, `image_range_proof`).
-pub const HW_IMAGE_END: i64 = 0x46_5000;
 pub const OPT_LEVELS: [&str; 3] = ["O2", "Os", "O3"];
-/// Default cave size by flavour (image end = ORG + size, validated against [`HW_IMAGE_END`]; caves grow as features
-/// require). MEM v0 + the shadow round batch (every flavour; release C about +0x2C00 with about 7 KB BSS-in-image).
+/// Default cave size by flavour (image end = ORG + size; caves grow as features
+/// require, D-arch-13 / D-arch-124: no image-end limit). MEM v0 + the shadow round batch (every flavour; release C about +0x2C00 with about 7 KB BSS-in-image).
 pub const CAVE_SIZES: [(&str, i64); 5] =
     [("release", 0x6_F000), ("telem", 0xB_C000), ("study", 0xB_D000), ("playtest", 0x7_8000), ("ptagent", 0xB_0000)];
 /// O3: the same page growth as O2, unmeasured at O3.
@@ -264,15 +261,12 @@ mod tests {
     use super::*;
     use crate::json::parse;
 
-    /// `tests/test_build.py` `test_default_compiler_flags_unchanged` (the level and tag half).
     #[test]
     fn default_level_and_tag() {
         assert_eq!(optimization(None, "-O2").unwrap(), "O2");
         assert_eq!(opt_tag("t125", None).unwrap(), "t125");
     }
 
-    /// `tests/test_build.py` `test_explicit_level_wins_and_keeps_p3_flags` (the level half) and
-    /// `test_legacy_environment_level_is_resolved`.
     #[test]
     fn explicit_and_legacy_levels() {
         for opt in OPT_LEVELS {
@@ -282,7 +276,6 @@ mod tests {
         assert_eq!(optimization(None, "-O1").unwrap_err(), "unsupported optimization O1 (use --opt O2, Os or O3)");
     }
 
-    /// `tests/test_build.py` `test_tags_are_unique_idempotent_and_keep_pta`.
     #[test]
     fn tags_are_unique_idempotent_and_keep_pta() {
         for opt in OPT_LEVELS {
@@ -296,7 +289,6 @@ mod tests {
         assert_eq!(opt_tag("t125-o3", None).unwrap_err(), "tag optimization suffix conflicts with --opt None");
     }
 
-    /// `tests/test_build.py` `test_caves_only_grow_at_o3_and_release_fits_checked_limit`, the cave half.
     #[test]
     fn caves_only_grow_at_o3() {
         for (name, size) in CAVE_SIZES {
@@ -305,17 +297,8 @@ mod tests {
             assert!(cave_size(name, "O3").unwrap() > size);
             assert_eq!(cave_size(name, "O3").unwrap() % 4096, 0);
         }
-        assert!(image_end("release", "O2").unwrap() <= HW_IMAGE_END);
     }
 
-    /// The other half: release at O3 inside the HW-checked limit. It failed on main b6c59243 (0x42d000 > the old 0x425000);
-    /// the limit is now 0x465000 (#150), so it runs.
-    #[test]
-    fn release_fits_checked_limit_at_o3() {
-        assert!(image_end("release", "O3").unwrap() <= HW_IMAGE_END, "{:#x}", image_end("release", "O3").unwrap());
-    }
-
-    /// `tests/test_build.py` `test_manifest_isa_flags_include_level_and_flavour`.
     #[test]
     fn manifest_isa_flags_include_level_and_flavour() {
         let m = parse(r#"{"cave_size": 724992, "flags": {"telem": true, "study": true, "opt": "O3"}}"#).unwrap();
@@ -333,7 +316,6 @@ mod tests {
         assert_eq!(rate_lever("RAD"), None);
     }
 
-    /// `tests/test_build.py` `test_owner_test_flag_and_tags`.
     #[test]
     fn owner_test_flag_and_tags() {
         let m = parse(r#"{"cave_size": 487424, "flags": {"playtest": true, "owner_test": true}}"#).unwrap();

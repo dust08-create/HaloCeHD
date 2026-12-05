@@ -20,7 +20,7 @@
 //! The root is `--root DIR` (`tools/build.py` passes its own) or the current directory.
 
 use crate::cmod::{self, ORG, Toolchain};
-use crate::flavour::{self, CAVE_SIZES, Flags, HW_IMAGE_END, OPT_LEVELS};
+use crate::flavour::{self, CAVE_SIZES, Flags, OPT_LEVELS};
 use crate::image::{self, Args};
 use crate::json::{self, Value};
 use crate::xbe::{self, ImageSize};
@@ -293,7 +293,7 @@ pub fn resolve(ns: Namespace, copt: &str) -> Result<Args, String> {
             f.owner_test && !flavour::owner_tag(&tag),
             "--owner-test builds need a tag ending in \"o\" before the flavour suffix (e.g. t215co, t215cop)",
         ),
-        (f.dbg_stats && f.agent, "--dbg-stats is not supported on ptagent (its cave ends at the HW image end)"),
+        (f.dbg_stats && f.agent, "--dbg-stats is not supported on ptagent (it has no room in its cave for the debug lines)"),
         (
             f.dbg_stats && !flavour::dbg_tag(&tag),
             "--dbg-stats builds need a tag ending in \"d\" before the flavour suffix (e.g. t381d, t381dr, t381dp)",
@@ -427,7 +427,6 @@ fn info(root: &str, args: &[String]) -> Result<String, String> {
         ("cave_size".into(), int(cave.unwrap_or_else(|| flavour::cave_size(name, &opt).unwrap_or(0)))),
         ("cave_sizes".into(), Value::Obj(CAVE_SIZES.iter().map(|(n, s)| ((*n).to_owned(), int(*s))).collect())),
         ("org".into(), int(ORG)),
-        ("hw_image_end".into(), int(HW_IMAGE_END)),
         ("opt_levels".into(), Value::strs(&OPT_LEVELS)),
         ("cc".into(), Value::Str(tc.cc.clone())),
         ("copt".into(), Value::Str(tc.copt.clone())),
@@ -499,8 +498,7 @@ fn cave_check(root: &str, args: &[String]) -> Result<String, crate::proc::Fail> 
     if size > space {
         return Err(crate::proc::Fail::exit(format!(
             "cave overflow ({name}, -{opt}): C module 0x{} > room 0x{} (cave 0x{} - C offset 0x{}), over by {} bytes (0x{}). \
-             Fix (D-arch-13): grow the cave in flavour.rs (CAVE_SIZES, page-aligned) by at least that much, then check the image end \
-             against HW_IMAGE_END",
+             Fix (D-arch-13): grow the cave in flavour.rs (CAVE_SIZES, page-aligned) by at least that much",
             hx(size),
             hx(space),
             hx(cave),
@@ -662,7 +660,6 @@ mod tests {
         assert_eq!(p(&["x", "--cave-size", "-5"]).unwrap().cave_size, Some(-5));
     }
 
-    /// `tests/test_build.py` `test_cli_rejects_unknown_level` (build.py).
     #[test]
     fn cli_rejects_unknown_level() {
         assert_eq!(usage(&["t125", "--opt", "O4"]), "argument --opt: invalid choice: 'O4' (choose from 'O2', 'Os', 'O3')");
@@ -686,7 +683,7 @@ mod tests {
         assert!(r(&["x", "--owner-test", "--telem"], "-O2").unwrap_err().contains("ending in \"o\""));
         assert_eq!(
             r(&["t381dpta", "--playtest", "--agent", "--dbg-stats"], "-O2").unwrap_err(),
-            "--dbg-stats is not supported on ptagent (its cave ends at the HW image end)"
+            "--dbg-stats is not supported on ptagent (it has no room in its cave for the debug lines)"
         );
         assert!(r(&["t381", "--dbg-stats"], "-O2").unwrap_err().contains("ending in \"d\""));
         assert!(r(&["t381dr", "--dbg-stats"], "-O2").is_ok());
