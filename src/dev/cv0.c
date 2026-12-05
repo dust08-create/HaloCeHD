@@ -30,7 +30,7 @@
  *      Present path) are open and present_hook draws / switches after Present, so it is not a safe unattended poke .
  *   Classes (index c of every per-class block): the LAST published frame's load class, the T0d-2 rule (cpu busy + burn vs the
  *   busy model's GPU busy, +-10 %): 0 CPU-bound, 1 GPU-bound, 2 balanced, 3 no estimate.
- * Results: cv0_st[V_N] (u32, APPEND-ONLY layout below; tools/hw.py cv0_decode reads it, tests/emu_t0d.py checks it). Pokes:
+ * Results: cv0_st[V_N] (u32, APPEND-ONLY layout below; tools/hw.py cv0_decode reads it, emu_t0d checks it). Pokes:
  * cv0_reset (1 = clear at the next frame end, then 0; also done when cv0_on changes), cv0_hold (1 = from the next frame end on
  * nothing is folded into cv0_st: one consistent window for the reader, no 4 KB snapshot copy; the meters keep running; 0 = fold
  * again: reset first for a fresh window). cv0_held = 1 once the hold took effect.
@@ -45,7 +45,7 @@
 #define CV_AGE        4u                   /* frames before an unlanded record is given up */
 #define CV_DEV        ((u32 *)GC_DEV)            /* the static device (= *0x192390 on HW; gpu_ctx.c) */
 
-enum {  /* cv0_st[] layout: APPEND ONLY (tools/hw.py CV0_*; tests/emu_t0d.py "cv0") */
+enum {  /* cv0_st[] layout: APPEND ONLY (tools/hw.py CV0_*; emu_t0d "cv0") */
     V_FRAMES,                              /* frames folded with bit 1 and a culler window */
     V_CAT,                                 /* [CV_K] exclusive us/16 per category (index CV_*) */
     V_RAST = V_CAT + CV_K,                 /* us/16: raster inside the BSP occluder draw (occ_rast_cyc delta; inside CV_BSP) */

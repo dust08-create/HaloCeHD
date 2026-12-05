@@ -16,7 +16,7 @@
  * frames) can land after gspan_mark re-armed the same slot three frames on; the pair is then read with a stale or a
  * mixed timestamp (an end before its begin is caught and counted in gspan_miss, other mixes are not detectable).
  * The 64-bit difference keeps the borrow from the low words: the NV2A timer runs past 2^32 ns every 4.3 s, so a pair
- * straddling such a boundary is common (tests/emu_gpu.py stamps one). Cost per mark: 0x181080 (arms the entry's status, allocates its 4 KB report page
+ * straddling such a boundary is common (emu_gpu stamps one). Cost per mark: 0x181080 (arms the entry's status, allocates its 4 KB report page
  * once) + one 2-dword reservation; no KickOff (the pass's push_kick / D3D's own kicks submit it).
  * gspan_us[id] = 0xFFFFFFFF is the overflow marker (span >= 2^32 ns or uncomputable): callers skip it as a sample.
  *
@@ -30,7 +30,7 @@
 #define GSPAN_SETS        3u
 #define GSPAN_G12(k)      (k)                 /* k = 0..7 */
 #define GSPAN_AA1(k)      (8u + (k))
-#define GSPAN_G12_SLOT0   0x600u              /* = the registry's equates (tests/emu_gpu.py compares them) */
+#define GSPAN_G12_SLOT0   0x600u              /* = the registry's equates (emu_gpu compares them) */
 #define GSPAN_AA1_SLOT0   0x640u
 #define GS_VIS_ENTRY      ((u32 (GC_STD *)(u32))0x181080)
 

@@ -24,7 +24,7 @@
  * readers in occ_pbj.c pbj_gpos_at): The scheduler can use several slots at phase boundaries.
  *
  * Depth encoding: hw screen x = 128 ndc + 128.53125, y = -72 ndc + 72.53125, z = 65535 z_c / w (D3D's viewport registers 0x0A20 /
- * 0x0AF0 for 256x144, read in the emulator, tests/emu_hyb.py); our rows map the CPU raster's texel coordinates onto the hardware's
+ * 0x0AF0 for 256x144, read in the emulator, emu_hyb); our rows map the CPU raster's texel coordinates onto the hardware's
  * pixel centres, z_c = w - c with c = Halo's near plane (so nothing Halo near-clips becomes an occluder, r1 I7; w < c is clipped),
  * D16 d = 65535 (1 - c / w), Z LESS, cleared to 1.0; polygon offset slope 1.0 (>= the CPU's half-texel slope bias) + 2 units, both
  * farther. Readback: q = floor((65535 - d) x 0.995 x 0.02 / c) (= 0.995 x QK / w: the CPU's scale), then (hyb_fl HF_ERODE) a 3x3
