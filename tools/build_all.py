@@ -94,8 +94,8 @@ def snapshot(head):
         if git('checkout', '-q', '-f', '--detach', head, cwd=snap) is None: sys.exit('build_all: cannot update the snapshot %s' % snap)
         git('clean', '-fdq', cwd=snap)
     else:
-        shutil.rmtree(snap, ignore_errors=True); git('worktree', 'prune')
-        if git('worktree', 'add', '--detach', '-q', snap, head) is None: sys.exit('build_all: git worktree add %s failed' % snap)
+        shutil.rmtree(snap, ignore_errors=True); git('worktree', 'prune', cwd=ROOT)
+        if git('worktree', 'add', '--detach', '-q', snap, head, cwd=ROOT) is None: sys.exit('build_all: git worktree add %s failed' % snap)
         gt = os.path.join(ROOT, 'gate', 'target')                    # like tools/wt_setup.sh: a warm gate build, not 100 s of cargo
         if os.path.isdir(gt) and not os.path.exists(os.path.join(snap, 'gate', 'target')): shutil.copytree(gt, os.path.join(snap, 'gate', 'target'), symlinks=True)
     os.makedirs(os.path.join(snap, 'base'), exist_ok=True)

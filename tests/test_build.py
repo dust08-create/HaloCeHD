@@ -57,20 +57,20 @@ class BuildTests(unittest.TestCase):
                 self.assertEqual(nums['cave_used'], 7); self.assertNotEqual(note, 'reused')
                 self.assertTrue(run.call_args.kwargs['force']); self.assertEqual(run.call_args.kwargs['extra'], ['--dirty'])
 
-    def test_dirty_tree_is_refused_unless_scratch(self):
-        """#253: build_all's own main(): a dirty tree is refused as before, --scratch gets past the refusal to the builds (branch_flavour gets scratch=True)"""
+    def test_dirty_tree_builds_the_head_snapshot_unless_scratch(self):
+        """#253 / #347: build_all's own main(): a dirty tree is no longer refused (D-proc-113: it builds the snapshot of HEAD, tests/host/test_cpu_slots.py
+        checks the snapshot itself); --scratch builds the dirty tree and takes no snapshot (branch_flavour gets scratch=True)"""
         with tempfile.TemporaryDirectory() as t:
             (Path(t) / 'builds').mkdir()
             real = build_all.git
             git = lambda *a, **k: ' M tools/hw.py' if a[:1] == ('status',) else real(*a, **k)
             for scratch in (False, True):
                 argv = ['build_all.py', 't253x', '--flavours', 'r'] + (['--scratch'] if scratch else [])
-                with patch.object(sys, 'argv', argv), patch.object(build_all, 'ROOT', t), patch.object(build_all, 'git', git), \
-                        patch.object(build_all, 'branch_flavour', return_value=(None, 'stub: the build is not the claim')) as bf, \
-                        patch.object(build_all, 'base_numbers', return_value=({}, t)):
+                with patch.object(sys, 'argv', argv), patch.object(build_all, 'ROOT', t), patch.object(build_all, 'git', git),                         patch.object(build_all, 'snapshot') as snap,                         patch.object(build_all, 'branch_flavour', return_value=(None, 'stub: the build is not the claim')) as bf,                         patch.object(build_all, 'base_numbers', return_value=({}, t)):
                     with self.assertRaises(SystemExit) as end: build_all.main()
-                    if scratch: self.assertEqual(end.exception.code, 1); self.assertEqual(bf.call_args.args[-1], True)      # (exit 1: the stubbed build "failed"; it was asked for)
-                    else: self.assertIn('--scratch', str(end.exception.code)); bf.assert_not_called()
+                    self.assertEqual(end.exception.code, 1)                      # (exit 1: the stubbed build "failed"; it was asked for)
+                    self.assertEqual(bf.call_args.args[-1], scratch)
+                    self.assertEqual(snap.called, not scratch)
 
     def test_empty_string_argument_is_refused(self):
         """#253: an empty flavour list, tag or option value used to fall back to the default (telem); now it is an error before anything is built"""

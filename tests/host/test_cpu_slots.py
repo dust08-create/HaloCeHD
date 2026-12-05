@@ -75,6 +75,30 @@ class CpuSlots(unittest.TestCase):
         self.assertEqual(waiter.returncode, 0, err)
         self.assertRegex(err, r'slot wait [1-9]')
 
+    def test_build_all_builds_the_head_snapshot_not_the_dirty_tree(self):
+        """a dirty working tree no longer blocks build_all: it builds builds/.snap, a worktree at HEAD (real git), and points build.py at it"""
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import build, build_all
+        repo = self.d / 'repo'
+        g = lambda *a: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-C', str(repo)] + list(a), check=True, capture_output=True, text=True)
+        repo.mkdir(); g('init', '-q'); (repo / 'f.txt').write_text('head\n'); (repo / 'base').mkdir(); (repo / 'base' / 'defaultHaloCE.xbe').write_text('x')
+        g('add', 'f.txt'); g('commit', '-qm', 'one'); (repo / 'f.txt').write_text('dirty edit\n')
+        head = g('rev-parse', 'HEAD').stdout.strip()
+        saved = (build.ROOT, list(build.CLI), build_all.ROOT, build_all.SNAP)
+        try:
+            build_all.ROOT = str(repo)
+            snap = build_all.snapshot(head)
+            self.assertEqual((Path(snap) / 'f.txt').read_text(), 'head\n')       # the snapshot is HEAD, the tree keeps its edit
+            self.assertEqual((repo / 'f.txt').read_text(), 'dirty edit\n')
+            self.assertEqual(build.CLI[-1], snap); self.assertIn(snap, build.CLI[build.CLI.index('--manifest-path') + 1])
+            (repo / 'f.txt').write_text('head\n'); (repo / 'g.txt').write_text('two\n'); g('add', 'g.txt'); g('commit', '-qm', 'two')
+            head2 = g('rev-parse', 'HEAD').stdout.strip()
+            self.assertEqual(build_all.snapshot(head2), snap)                       # the next run updates the same worktree
+            self.assertEqual((Path(snap) / 'g.txt').read_text(), 'two\n')
+        finally:
+            build.ROOT, build.CLI[:], build_all.ROOT, build_all.SNAP = saved[0], saved[1], saved[2], saved[3]
+            build.CLI[:] = saved[1]
+
     def test_the_default_pool_is_six_slots(self):
         e = {k: v for k, v in os.environ.items() if not k.startswith('CPU_SLOTS')}
         r = subprocess.run([sys.executable, '-c', 'import sys; sys.path.insert(0, %r); import cpu_slots; print(cpu_slots.pool_size())' % str(ROOT / 'tools')],
