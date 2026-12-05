@@ -130,5 +130,9 @@
   ],
   "gate": [
     "gate/*"
+  ],
+  "profiling": [
+    "src/pf.h",
+    "src/pf_q.h"
   ]
 }

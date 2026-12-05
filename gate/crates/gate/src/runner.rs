@@ -22,6 +22,8 @@ pub struct Job {
     pub est: u32,
     /// jobs (by name) that must PASS before this one starts; a need that FAILs or is not a job FAILs this one
     pub needs: Vec<String>,
+    /// print the whole log of a job that PASSes too (a WARN-mode check lists its findings there, #326)
+    pub show: bool,
 }
 
 impl Job {
@@ -33,7 +35,13 @@ impl Job {
             env: vec![],
             est,
             needs: vec![],
+            show: false,
         }
+    }
+    #[must_use]
+    pub fn show(mut self) -> Self {
+        self.show = true;
+        self
     }
     #[must_use]
     pub fn env(mut self, k: &str, v: &str) -> Self {
@@ -378,6 +386,8 @@ pub fn run_tail(jobs: Vec<Job>, parallel: usize, deadline: Instant, wall_text: &
                     println!("  {:<4} {:<34} {secs:7.1}s (start {start:.0}s, cpu {:.0}s)", verdict.text(), r.job.name, r.cpu);
                     if verdict == Verdict::Fail {
                         print!("{}", fail_tail_n(&r.log, tail_lines));
+                    } else if r.job.show {
+                        print!("{}", fail_tail_n(&r.log, 400));
                     }
                     rows.push(Row { name: r.job.name, verdict, secs: Some(secs), start: Some(start), cpu: Some(r.cpu), note });
                 }

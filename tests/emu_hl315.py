@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""#315: the hot-loop region machinery (src/dev/hl315.c, the HL_* macros of src/helpers.h; telem / study builds only) run for real in the emulator.
+"""#315: the hot-loop region machinery (src/dev/hl315.c, the HL_* macros of src/pf.h; telem / study builds only) run for real in the emulator.
 hl_push / hl_pop / the Present hook (telem_net_tick -> hl_frame) are the shipped code; only the three instructions the emulator does not have are replaced by interrupts
 (RDPMC -> INT 0x81, WRMSR -> INT 0x82; RDTSC is the harness's own virtual clock, 2 cycles per instruction + E.vt_base): virtual counters that are a fixed fraction of the clock, the MSR writes logged.
 Checked: arming (hl_cmd 1: scope overhead measured, self test written, pair 0 programmed), exclusive time of nested regions (the child pauses the parent, call counts, the
