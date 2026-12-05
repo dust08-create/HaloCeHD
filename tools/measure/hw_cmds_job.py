@@ -4,6 +4,8 @@ Commands are separated by ';;' (e.g. ensure_build tag=X ;; poke addr=sym hex=01 
 --crash-hunt adds --require-deployed to every ensure_build. 'sleep N' waits N s. The lease is released at the end, and kept (ttl 1800) only when the last command is 'keep'; a trailing 'release' is not a command (hw.py: unknown subcommand, #253). Stops at the first failing command.
 Task 164: every hw.py runs in job mode (HW_JOB=1): long steps (to_game via the menus, scene-load) carry their own deadline, so
 scene-load works after other commands; --budget may go up to 900. 'scene-load NAME' runs scene-prepare (map via=auto + deathless).
+#328: 'wait-map [S]' waits (bounded, default 60 s, passive) until the console reports a map other than ui: put it after an ensure_build / relaunch and before scene-load (a redeploy leaves the profile menu up for a while).
+set_good and ensure_build carry their own job-mode deadline (about 155 s / the deploy wait), still inside the job's ticket budget.
 #283: 'profile stock|owner [WAIT_S]' puts the console in a hardware profile (stock = slow disk mode 1 + g_slow_pm 1910, owner = disk off + 1000), prints one `profile {json}` line
 (before / after / in_force) and fails unless both are in force; 'profile status' prints the live state. The job puts both back when it ends, also after a failed command.
 A reboot (ensure_build, relaunch, a crash) resets the profile: give `profile` after the last one. tools/measure/stock_profile.py has the details."""

@@ -89,6 +89,18 @@ def one_image(hw, PTE, tag, relaunches, say):
     return relaunches, None, None
 
 
+def restore(hw, say):
+    """#328: put the default build back: set_good, ensure_build (retry, require_deployed: dev.xbe on D: must be the default too, not only the running image),
+    health. Returns 0 when all held, else 3 at the first failure (the later steps are skipped: the console state is then unknown)."""
+    for step, fn in (('set_good', lambda: hw.set_good(RESTORE_GOOD)), ('ensure_build', lambda: hw.ensure_build(RESTORE_BUILD, retry=True, require_deployed=True)), ('health', hw.health)):
+        try:
+            r = fn()
+            if step == 'ensure_build' and hw.reset_build() != RESTORE_BUILD: raise hw.HwError('dev.xbe on D: is %r, not %s (deployed.txt)' % (hw.reset_build(), RESTORE_BUILD))
+            say('restore %s %s' % (step, r))
+        except hw.HwError as e: say('restore %s FAILED: %s' % (step, str(e)[:200])); return 3
+    return 0
+
+
 def main(argv=None):
     global HOLD_S
     ap = argparse.ArgumentParser(description=__doc__)
@@ -108,7 +120,7 @@ def main(argv=None):
     say = lambda m: print(m, flush=True)
     token = hw.acquire('pm', task='319 image end', ttl=1800)['token']
     hw.OWNER, hw.TOKEN = 'pm', token
-    t0, rc, looped = time.monotonic(), 0, False
+    t0, rc, looped, restore_failed = time.monotonic(), 0, False, False
     try:
         for tag in a.tags:
             if time.monotonic() - t0 > SOFT_S: say('OUTCOME %s NOT RUN (%d s used)' % (tag, time.monotonic() - t0)); rc = rc or 4; continue
@@ -119,10 +131,9 @@ def main(argv=None):
             say(outcome(tag, a.relaunches, done, why, kind))
             if why: rc, looped = 1, kind == 'loop'; break
         if not looped and not a.no_restore:      # (a tag mismatch: the console is alive, restore and release as usual)
-            for step, fn in (('set_good', lambda: hw.set_good(RESTORE_GOOD)), ('ensure_build', lambda: hw.ensure_build(RESTORE_BUILD, retry=True)), ('health', hw.health)):
-                try: say('restore %s %s' % (step, fn()))
-                except hw.HwError as e: say('restore %s FAILED: %s' % (step, str(e)[:200])); rc = rc or 3; break
+            r = restore(hw, say); restore_failed = bool(r); rc = r or rc
     finally:
+        if restore_failed: say('RESTORE FAILED: the console may not run %s / dev.xbe may not be %s (see the restore lines above); the lease release below still runs' % (RESTORE_BUILD, RESTORE_BUILD))
         if looped: say('NOT releasing: the console is looping; the PM / owner recovers it (power cycle, then console-up)')
         else:
             try: say('release %s' % hw.release('pm', token))

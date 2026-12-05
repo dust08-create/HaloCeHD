@@ -30,6 +30,7 @@ Run from mod/ in the PC's Linux VM (stdlib only, Python 3.10). Every command pri
   python3 tools/hw.py ... scene-put NAME [local=mod/telemetry/scenes/NAME.bin] [overwrite=true]   PC -> D:\\scene_NAME.bin (telem builds)
   python3 tools/hw.py ... scene-load NAME [expect=X,Y,Z] [tol=0.01] [deathless=true] | scene-save NAME [overwrite=true] [from_slot=true] | scene-get NAME [local=] | scene-ls
   python3 tools/hw.py ... scene-prepare NAME [expect=X,Y,Z] [tol=0.01] [via=auto] [deathless=true]   jobs: map setup + scene-load, one core failure retry
+  python3 tools/hw.py ... wait-map [timeout=60]   wait (bounded, passive) until the console reports a map other than ui (#328: after a redeploy, before scene-load)
   python3 tools/hw.py ... deathless [on=true|false] | relaunch [name=dev.xbe]   (task 164: scene-load sets deathless, lease release restores it;
                           relaunch = the kexec relaunch, back on the title)
   python3 tools/hw.py ... screenshot [fetch=true] | capture SECONDS | health | recover [--allow-reset]
@@ -2057,6 +2058,18 @@ def _wait_map(want, end):
     return False
 
 
+def wait_map(timeout=60.0):
+    """#328: wait (bounded, `timeout` console s, never past the call's deadline) until the console's pong names a map other than the ui menu and it is heard,
+    e.g. after a redeploy: scene-load + sleep 3 still showed the profile menu (job 330-a). Passive: reads status.json, sends nothing. HwError on timeout."""
+    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not 0 < timeout <= 600: raise NotSent('not sent: wait-map timeout %r is not in (0, 600] s' % (timeout,))
+    need(); t0 = time.time(); w = _Win(_end(timeout)); v = None
+    while w.open():
+        keep(); v = _view(status(), status(), True)
+        if v['console_heard'] and v['screen'] == 'game': out = {'map': v['map'], 'waited_s': round(time.time() - t0, 1), 'build': v['build']}; log('hw', 'wait_map', {'timeout': timeout}, out); return out
+        nap(1.0)
+    raise HwError('wait-map: after %.0f s the console still reports %s (screen %s), not a map' % (time.time() - t0, (v or {}).get('map') or 'no map', (v or {}).get('screen')))
+
+
 def _wait_ticking(end):
     w = _Win(end)
     while w.open():
@@ -2405,13 +2418,18 @@ def _boot_record(why):
     return json.dumps(rec, sort_keys=True)
 
 
-def known_bad_refusal(tag):
+def known_bad_refusal(tag, *also):
     """#319: the reason a deploy of `tag` would be a no-op for dev.xbe (the boot guard's known-bad record names dev.xbe|tag), else None. Reads h720boot.flg on D:
-    (one small get); a console that does not answer or a torn record is no refusal (the deploy itself finds out)."""
+    (one small get); a console that does not answer or a torn record is no refusal (the deploy itself finds out). #328: the guard keys on the BUILD_TAG the image
+    reports, which differs from the file name (-os / -o2 suffix): `also` are more tags to check against the same record (the build's sidecar tag)."""
     try:
         rel, here = _local('mod/telemetry/console/h720boot_%s.flg' % time.strftime('%Y%m%d_%H%M%S')); agent('get', 30, name=DS.BOOT_FLG, local=rel, limit=25)
-        with open(here, 'rb') as f: return DS.known_bad_problem(DS.parse_boot_flg(f.read()), tag)
+        with open(here, 'rb') as f: rec = DS.parse_boot_flg(f.read())
     except (HwError, OSError): return None
+    for t in (tag,) + tuple(x for x in also if isinstance(x, str) and x and x != tag):
+        bad = DS.known_bad_problem(rec, t)
+        if bad: return bad
+    return None
 
 
 def good_build():
@@ -2425,7 +2443,9 @@ def set_good(tag):
     if tag in BANNED_DEFAULTS: raise NotSent('not sent: %s is banned as a fallback' % tag)
     if not os.path.isfile(os.path.join(data_dir(), 'builds', tag + '.xbe')) or not os.path.isfile(os.path.join(data_dir(), 'builds', tag + '.json')):
         raise NotSent('not sent: builds/%s.xbe and builds/%s.json must both exist' % (tag, tag))
-    r = agent('set_good', 150, xbe='mod/builds/%s.xbe' % tag); log('hw', 'set_good', {'tag': tag}, r); return r
+    note = _step_deadline(cmd_s(150) + 10, 'set_good')              # #328: ~155 s of console time: its own job-mode deadline (still within the job's soft end), the default 150 s call budget cannot hold it
+    r = agent('set_good', 150, xbe='mod/builds/%s.xbe' % tag); log('hw', 'set_good', {'tag': tag}, r)
+    return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
 
 
 def deploy_fault(tag, fault='tail'):
@@ -2500,7 +2520,7 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
         raise HwError('ensure_build: builds/%s.json says the tree was dirty (build.py --dirty / build_all --scratch): a scratch build is never deployed' % tag)
     if fl is not None and not (fl.get('telem') or fl.get('agent')):    # 11-14: b85b was built as release -> no net agent -> looked like a hard lock
         raise HwError('builds/%s is a %s build: no network agent (needs --telem or --playtest --agent); not deploying' % (tag, fl.get('flavour')))
-    bad = known_bad_refusal(tag)                                                 # #319: a tag the boot guard struck out boots good.xbe from dev.xbe at once
+    bad = known_bad_refusal(tag, meta.get('tag'))                                # #319: a tag the boot guard struck out boots good.xbe from dev.xbe at once; #328: it keys on the sidecar's tag (the image's BUILD_TAG)
     if bad: raise NotSent('not sent: %s: %s' % (tag, bad))
     def deploy():
         try: return agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe, **({'image_range_proof': image_range_proof} if image_range_proof is not None else {}), **({'strict': True} if boot_strict else {}))
@@ -5251,7 +5271,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'scene-ls': [], 'scene-put': [('name', R), ('local', None), ('overwrite', 'false')], 'scene-save': [('name', R), ('overwrite', 'false'), ('from_slot', 'false')],
     'scene-load': [('name', R), ('expect', None), ('tol', '0.01'), ('deathless', 'true')], 'scene-get': [('name', R), ('local', None), ('overwrite', 'false')],
     'scene-prepare': [('name', R), ('expect', None), ('tol', '0.01'), ('via', 'auto'), ('deathless', 'true')], 'deathless': [('on', 'true')],
-    'relaunch': [('name', 'dev.xbe'), ('timeout', '90')],
+    'relaunch': [('name', 'dev.xbe'), ('timeout', '90')], 'wait-map': [('timeout', '60')],
     'get': [('name', R), ('local', None), ('overwrite', 'false')], 'pull-crashes': [('local', 'mod/telemetry/console/crashes')], 'run': [], 'put': [('local', R), ('name', R), ('overwrite', 'false')],
     'ensure_build': [('tag', R), ('retry', 'false')],
     'good_build': [], 'set_good': [('tag', R)], 'deploy_fault': [('tag', R), ('fault', 'tail')],
@@ -5391,6 +5411,7 @@ def run(sub, a, flags):
     if sub == 'scene-prepare': return scene_prepare(a['name'], {'expect': a['expect'], 'tol': float(a['tol'])}, via=a['via'], deathless=_b(a['deathless']))
     if sub == 'deathless': return set_deathless(_b(a['on']))
     if sub == 'relaunch': return relaunch(a['name'], float(a['timeout']))
+    if sub == 'wait-map': return wait_map(float(a['timeout']))
     if sub == 'capture': return capture(a['seconds'])
     if sub == 'burst': return burst(a['op'], a['k'], a['crop'], a['stride'], a['src'], a['n'], a['local'], a['wait'])
     if sub == 'seam': return seam(a['op'], a['mode'], a['v'], a['x'], a['y'], a['local'])
