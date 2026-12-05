@@ -140,14 +140,10 @@ pub fn check_call(argv: &[String], cwd: Option<&Path>) -> Res<()> {
     if st.success() { Ok(()) } else { Err(status_fail(st, argv)) }
 }
 
-/// A tool's stdout as text; the `
-` of a Windows tool is `
-`, as Python's text mode reads it.
+/// A tool's stdout as text; the CR LF of a Windows tool is LF, as Python's text mode reads it.
 fn text(b: &[u8]) -> String {
     let s = String::from_utf8_lossy(b).into_owned();
-    if cfg!(windows) { s.replace("
-", "
-") } else { s }
+    if cfg!(windows) { s.replace("\r\n", "\n") } else { s }
 }
 
 /// `subprocess.check_output(argv)`: stdout captured, stderr inherited.
