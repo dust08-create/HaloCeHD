@@ -122,7 +122,7 @@ for sets, pst in TIERS:
             h, lines = textbuf()
             passes.append({'tier': '%d%d' % (sets, pst), 'sc': sc, 'p': p, 'buf': h, 'state': state(), 'lines': lines})
         res += passes
-if DUMP is not None: json.dump(DUMP, open(os.environ['OVFMT_DUMP'], 'w'))
+if DUMP is not None: json.dump(DUMP, open(os.environ.get('OVFMT_DUMP'), 'w'))
 print('%s: %d passes (%d scenarios x 2) over %d tiers' % (VARIANT, len(res), len(res) // 2, len(TIERS)))
 if RECORD:
     json.dump(res, open(GOLD, 'w'), indent=0); print('recorded', GOLD); sys.exit(0)
