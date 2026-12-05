@@ -4399,7 +4399,6 @@ function:src/pf_ov.c:ov_dash	function	ov_dash: writes the dash the page shows fo
 function:src/pf_ov.c:ov_wms	function	ov_wms: a per-frame row as milliseconds, or a dash until a governor window closed.	Reads pf_win; calls pf_ms or ov_dash; used by the new page lines.
 function:src/pf_ov.c:ov_gms	function	ov_gms: a GPU read-back row as milliseconds, or a dash without a window or a sample.	Reads pf_win and pf_gnw; calls pf_ms or ov_dash; used by the new page GPU values.
 function:src/pf_ov.c:ov_lab	function	ov_lab: a label followed by a per-frame window mean.	pf_put of the label then ov_wms; used by lines 1, 3, 4, 6 of the new page.
-function:src/pf_ov.c:ov_glab	function	ov_glab: a label followed by a GPU read-back window mean.	pf_put of the label then ov_gms; used by lines 6 and the GPU detail lines.
 function:src/pf_ov.c:ov_pct	function	ov_pct: a window mean as a percentage of the frame, or a dash.	Divides the value by the frame mean, caps at 999 and appends the percent sign; a dash when there is no window, no frame or no sample.
 function:src/pf_ov.c:ov_ph	function	ov_ph: one column of the GPU phase line.	Sums the window means of a run of GPU_PHASE slots from the array it is given (GPU or CPU column) and prints the label and the value.
 function:src/pf_ov.c:ov_n_l1	function	ov_n_l1: line 1 of the new page: FPS, frame time, tears and the hint.	FPS from stats_tick, FRAME is the FRAME_WALL window mean, TEARS the per-second tear count.
@@ -4421,7 +4420,6 @@ function:tests/emu_ovfmt.py:compare	function	compare: checks recorded passes aga
 function:tests/emu_ovfmt.py:put_rows	function	put_rows: seeds the window means of known pf rows.	Zeroes pf_mean then writes the given rows, pf_win and pf_gnw.
 function:tests/emu_ovfmt.py:build_lines	function	build_lines: builds the page for one tier and returns its non-label lines.	Clears the text buffers, calls stats_build and decodes st_text.
 function:tests/emu_ovfmt.py:want	function	want: compares one page line with the expected text.	Prints OK or FAIL with both texts.
-function:tests/emu_ovfmt.py:two_builds	function	two_builds: builds the same seeded page with ov_old 0, 1 and 0 again.	Flips the switch byte the way the pad handler does and returns the three texts.
 buffer:src/pf.c:pf_wph_us:array	buffer	pf_wph_us: the window mean GPU time of each GPU phase, us per sample.	Written by pf_wsamples at each closed governor window; read by the new stats page (lines 5 and the GPU detail lines).
 buffer:src/pf.c:pf_wph_cpu:array	buffer	pf_wph_cpu: the window mean CPU time of each GPU phase, us per sample.	Written by pf_wsamples; read by the dev CPU-by-phase line of the new stats page.
 buffer:src/pf_ov.c:ov_old_nm:array	buffer	ov_old_nm: the name of the review switch shown on the A/B slot.	Constant text OLD PAGE, pointed at by the registered A/B slot in the owner-test build.
