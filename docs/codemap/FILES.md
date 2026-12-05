@@ -353,6 +353,9 @@
 - `tests/pf_ids.py` (45 lines): pf_ids.py - the quantity ids of src/pf_q.h for one build (the emulator tests index pf_cyc / pf_cnt / pf_us by them; #339).
   level, qid, legacy, gt_block
 - `tests/run_all.py` (542 lines): !/usr/bin/env python3
+- `tests/pf_ids.py` (18 lines): pf_ids.py - the quantity ids of src/pf_q.h for one build (the emulator tests index pf_cyc / pf_cnt / pf_us by them; #339).
+  level, qid
+- `tests/run_all.py` (557 lines): !/usr/bin/env python3
   tier_flavours, in_tier, list_pairs, resolve, find_res_ref, kill, judge, parse_checks, evaluate, judge_job, script_of, wanted_jobs, run_gate_touched, changed_files, log_jobs, main, loop, report, load_known, write_known
 - `tests/seam_coverage.py` (210 lines): BUG-043: compiled first-person crease draws, shader outputs and software coverage A/B.
   vertex, run159
@@ -394,14 +397,16 @@
   symbols, name, annotate, main
 - `tools/build.py` (20 lines): !/usr/bin/env python3
   ask, info, isa_flags
-- `tools/build_all.py` (199 lines): !/usr/bin/env python3
-  git, hexint, parse, from_manifest, run_build, branch_flavour, last_err, base_tag, base_numbers, main
+- `tools/build_all.py` (241 lines): !/usr/bin/env python3
+  git, hexint, parse, from_manifest, run_build, snapshot, branch_flavour, last_err, base_tag, base_numbers, main
 - `tools/build_c.py` (20 lines): !/usr/bin/env python3
   _ask, occ_off, cflags, layer_flags, build
 - `tools/capture_cap.py` (222 lines): capture_cap.py - size caps for the PC's capture folders (task #60, owner D-proc-80). stdlib only.
   _read_json, load_caps, running_outdirs, _recent, _is_link, _root_ok, _under, prune, enforce, agent_log_writer, running_jobs
 - `tools/check_isa.py` (74 lines): !/usr/bin/env python3
   not_p3
+- `tools/cpu_slots.py` (137 lines): !/usr/bin/env python3
+  pool_dir, pool_size, _parent, inherited, Slot, _note, try_acquire, holder, acquire, slot, main
 - `tools/crashlog.py` (107 lines): !/usr/bin/env python3
   read_reports, render_report, save_reports
 - `tools/deploy_safety.py` (167 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around

@@ -275,3 +275,51 @@ fn a_stale_gate_tmp_is_cleaned_and_a_live_writers_is_not() {
     assert!(text(&out.stderr).contains("removed stale docs/codemap/hooks.tsv.gate-tmp"), "{}", text(&out.stderr));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// D-proc-113: a `with-lock` command holds every CPU slot of the pool; a one-slot user (`tests/run_all.py`) holding a slot
+/// makes the gate wait for it, and the wait is reported.
+#[test]
+fn the_lock_holder_owns_every_cpu_slot_and_waits_for_a_busy_one() {
+    use std::fs::{File, OpenOptions, TryLockError};
+    let d = tmp("slots");
+    let (lock, slots) = (d.join("gate.lock"), d.join("slots"));
+    std::fs::create_dir_all(&slots).expect("slot dir");
+    let open = |i: usize| -> File {
+        OpenOptions::new().read(true).write(true).create(true).truncate(false).open(slots.join(format!("slot{i}"))).expect("slot file")
+    };
+    // slot 1 is busy (a run_all job): the gate must wait for it, naming it
+    let busy = open(1);
+    busy.try_lock().expect("take slot 1");
+    let marker = d.join("ran");
+    let child = Command::new(GATE)
+        .args(["with-lock", "--", "sh", "-c", &format!("echo ran > {m}; sleep 3", m = marker.display())])
+        .env("GATE_LOCK", &lock)
+        .env("CPU_SLOTS_DIR", &slots)
+        .env("CPU_SLOTS_N", "3")
+        .env_remove("GATE_LOCK_HELD")
+        .env_remove("CPU_SLOTS_HELD")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("start gate with-lock");
+    std::thread::sleep(Duration::from_millis(1500));
+    assert!(!marker.exists(), "the command ran while a slot was busy");
+    drop(busy);
+    let t0 = Instant::now();
+    while !marker.exists() {
+        assert!(t0.elapsed() < Duration::from_secs(20), "the command never ran after the slot was freed");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // while the command runs, all three slots are held by the gate
+    for i in 0..3 {
+        let f = open(i);
+        assert!(matches!(f.try_lock(), Err(TryLockError::WouldBlock)), "slot {i} was free under a holder");
+    }
+    let out = child.wait_with_output().expect("gate with-lock");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(text(&out.stderr).contains("waiting for CPU slot 1 of 3"), "{}", text(&out.stderr));
+    for i in 0..3 {
+        assert!(open(i).try_lock().is_ok(), "slot {i} stayed held after the gate ended");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}

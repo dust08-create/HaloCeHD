@@ -22,6 +22,7 @@ mod builds;
 mod emu;
 mod git;
 mod lock;
+mod pool;
 mod runner;
 
 use std::collections::BTreeSet;
@@ -533,7 +534,7 @@ fn take_lock(root: &Path) -> Result<lock::Held, String> {
     let branch = git::git(root, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
     let who = format!("a gate run of branch {branch} in {}", root.display());
     let held = lock::acquire(&lock::path(&cache_dir()), &who, &mut |l| println!("gate: {l}"))?;
-    println!("gate: lock wait {:.1} s (the wall below counts from the lock)", held.waited.as_secs_f64());
+    println!("gate: lock wait {:.1} s (the wall below counts from the lock and the CPU slots, D-proc-113)", held.waited.as_secs_f64());
     Ok(held)
 }
 
