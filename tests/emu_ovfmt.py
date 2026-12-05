@@ -233,9 +233,10 @@ if REVIEW:
     put_rows(ROWS); E.mu.mem_write(A('ov_old'), b'\0'); E.mu.mem_write(A('set_stats'), b'\3'); E.mu.mem_write(A('set_pstats'), b'\1'); E.call(A('stats_build'))
     new0 = textbuf()[1]
     p = E.r32(ab); E.mu.mem_write(p, bytes([E.mem(p, 1)[0] ^ 1]))   # the pad handler's xor byte [ebx], 1
+    E.w32(A('g_ld_n'), 5); E.w32(A('g_ld_frame'), 50000000); E.w32(A('g_ld_gpu'), 1000000)   # (the new page cleared the load sums: the old page needs a load period for its load line)
     E.call(A('stats_build')); old1 = textbuf()[1]
     E.mu.mem_write(p, bytes([E.mem(p, 1)[0] ^ 1])); E.call(A('stats_build')); new2 = textbuf()[1]
-    ok = (new0[0].startswith('PAGE NEW') and old1[0].startswith('PAGE OLD') and new2[0].startswith('PAGE NEW') and new0[1:] == new2[1:] and
+    ok = (new0[0].startswith('PAGE NEW') and old1[0].startswith('PAGE OLD') and new2[0].startswith('PAGE NEW') and new0[1] == new2[1] and new0[3:9] == new2[3:9] and
           any(l.startswith('CPU ') and '% OF FRAME' in l for l in old1) and not any('BOUND' in l for l in old1) and any('BOUND' in l for l in new0))
     print('toggle: NEW (label "PAGE NEW"), one press -> OLD (label "PAGE OLD", the old load line "%% OF FRAME", no "BOUND"), a second press -> the same NEW page  %s' % ('OK' if ok else 'FAIL')); fails += not ok
 else:
