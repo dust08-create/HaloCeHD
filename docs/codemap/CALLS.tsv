@@ -1417,8 +1417,6 @@ ov_build_old	ov_tenths
 ov_build_old	pf_put
 ov_det	ov_us
 ov_det	pf_put
-ov_glab	ov_gms
-ov_glab	pf_put
 ov_gms	ov_dash
 ov_gms	pf_ms
 ov_gpu_lines	ov_dec
@@ -1468,7 +1466,6 @@ ov_n_l3	pf_put
 ov_n_l4	ov_lab
 ov_n_l5	ov_phs
 ov_n_l6	ov_dec
-ov_n_l6	ov_glab
 ov_n_l6	ov_lab
 ov_n_l6	ov_nv2a_mhz
 ov_n_l6	ov_us

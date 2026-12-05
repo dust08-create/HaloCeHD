@@ -194,8 +194,8 @@
   pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms, pf_stats_line
 - `src/pf.h` (368 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
   pf_now, pf_clk, pf_to_us, pf_k, pf_sp_leave, pf_rg_enter, pf_rg_leave, pf_lf_enter, pf_lf_leave, pf_lw_t0, pf_lw_t1, pf_lw_enter, pf_lw_leave, hl_leave, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo
-- `src/pf_ov.c` (670 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
-  ov_dec, ov_us, ov_tenths, ov_ms10, ov_sl, ov_pair, ov_nv2a_mhz, ov_avg, ov_load_line, ov_grp, ov_det, ov_gpu_clr, ov_gpu_lines, ov_seam_line, ov_opts_line, ov_tags_dbg, ov_wrap, ov_tag_tears, ov_line2, ov_dash, ov_wms, ov_gms, ov_lab, ov_glab, ov_pct, ov_ph, ov_n_l1, ov_n_l2, ov_n_l3, ov_n_l4, ov_phs, ov_n_l5, ov_n_l6, ov_n_l7, ov_n_l8, ov_n_detail, ov_new_reset, ov_build_new, ov_build_old, pf_ov_build
+- `src/pf_ov.c` (672 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
+  ov_dec, ov_us, ov_tenths, ov_ms10, ov_sl, ov_pair, ov_nv2a_mhz, ov_avg, ov_load_line, ov_grp, ov_det, ov_gpu_clr, ov_gpu_lines, ov_seam_line, ov_opts_line, ov_tags_dbg, ov_wrap, ov_tag_tears, ov_line2, ov_dash, ov_wms, ov_gms, ov_lab, ov_pct, ov_ph, ov_n_l1, ov_n_l2, ov_n_l3, ov_n_l4, ov_phs, ov_n_l5, ov_n_l6, ov_n_l7, ov_n_l8, ov_n_detail, ov_new_reset, ov_build_new, ov_build_old, pf_ov_build
 - `src/pf_q.h` (161 lines): pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
 
 - `src/playtest/64_playtest.asm` (1221 lines): PART 4b  PLAYTEST FLAVOUR (build.py --playtest only; design docs/modules/playtest.md, )
@@ -290,8 +290,8 @@
   check, Env, rand_cam, scenario
 - `tests/emu_occsqrt.py` (173 lines): !/usr/bin/env python3
   check, ordered, ulp, build_env, Occ, old_sqrt, old_radius, new_radius, r2_of, scene
-- `tests/emu_ovfmt.py` (251 lines): !/usr/bin/env python3
-  A, Rng, val, put, cell_bytes, state, textbuf, run, compare, put_rows, build_lines, want, two_builds
+- `tests/emu_ovfmt.py` (255 lines): !/usr/bin/env python3
+  A, Rng, val, put, cell_bytes, state, textbuf, run, compare, put_rows, build_lines, want
 - `tests/emu_pbc.py` (199 lines): !/usr/bin/env python3
   check, set_get, _alloc, walk, draw, ok_draw
 - `tests/emu_perf.py` (2909 lines): import os
