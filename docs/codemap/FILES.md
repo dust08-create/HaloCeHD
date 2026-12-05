@@ -352,9 +352,6 @@
   orient_out, orient_vn, rotz, frame_raster, probes, call_sphere, front, truth
 - `tests/pf_ids.py` (45 lines): pf_ids.py - the quantity ids of src/pf_q.h for one build (the emulator tests index pf_cyc / pf_cnt / pf_us by them; #339).
   level, qid, legacy, gt_block
-- `tests/run_all.py` (542 lines): !/usr/bin/env python3
-- `tests/pf_ids.py` (18 lines): pf_ids.py - the quantity ids of src/pf_q.h for one build (the emulator tests index pf_cyc / pf_cnt / pf_us by them; #339).
-  level, qid
 - `tests/run_all.py` (557 lines): !/usr/bin/env python3
   tier_flavours, in_tier, list_pairs, resolve, find_res_ref, kill, judge, parse_checks, evaluate, judge_job, script_of, wanted_jobs, run_gate_touched, changed_files, log_jobs, main, loop, report, load_known, write_known
 - `tests/seam_coverage.py` (210 lines): BUG-043: compiled first-person crease draws, shader outputs and software coverage A/B.
