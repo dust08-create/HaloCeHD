@@ -139,7 +139,7 @@ pub fn validate(t: &Table, on_disk: &BTreeSet<String>, modules: &[(String, Vec<S
         let mut seen = BTreeSet::new();
         for f in &k.flavours {
             if builds::tag(f).is_none() {
-                let known: Vec<&str> = builds::FLAVOURS.iter().map(|(f, ..)| *f).collect();
+                let known: Vec<&str> = builds::BUILT.iter().map(|(f, ..)| *f).collect();
                 bad.push(format!("keep.{}: flavour {f} is not one the gate builds ({})", k.name, known.join(", ")));
             }
             if !seen.insert(f) {
@@ -709,6 +709,18 @@ pub const LOAD_SITES: &[Site] = &[
         "import",
         "import ctypes, hashlib, os, shutil, stat, subprocess, sys, tempfile",
         "the same ctypes import, judged by the import allowlist (ctypes is not on it): the native helper only (048h review)",
+    ),
+    (
+        "tests/uc_wcread.py",
+        "mention",
+        "import atexit, bisect, ctypes, os, sys",
+        "ctypes struct layouts and casts for the C read hook that uc_native builds and loads (reviewed above); loads no Python (#324: emu_ptcrash reaches it through emu_shots)",
+    ),
+    (
+        "tests/uc_wcread.py",
+        "import",
+        "import atexit, bisect, ctypes, os, sys",
+        "the same ctypes import, judged by the import allowlist: struct types and pointer casts only, no library of its own (#324)",
     ),
 ];
 
@@ -1299,6 +1311,7 @@ pub fn run_cmd(args: &[String]) -> ExitCode {
         .arg(&r.map)
         .current_dir(&r.tree)
         .env("EMU_OUT", &r.out)
+        .env("H720_GATE", "1") // #324: a suite that skips on a missing symbol (emu_ptcrash) fails instead when the gate runs it
         .env("PYTHONUNBUFFERED", "1")
         .stdin(Stdio::null())
         .stderr(Stdio::inherit())

@@ -1014,7 +1014,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     } else {
         let both = !product.is_empty();
         if both {
-            println!("product code changed ({} file(s)): building release, telem, playtest+agent of base and head", product.len());
+            println!("product code changed ({} file(s)): building release, telem, playtest, playtest+agent of base and head", product.len());
         } else {
             println!("no product code changed; building head for the selected emulator suite(s)");
             rows.push(Row::new("build base", Verdict::Skip, "no product code changed (head is built for the emulator suites only)"));
@@ -1079,7 +1079,7 @@ const STATIC_TAIL_LINES: usize = 400;
 
 /// What `--static` leaves to the full gate, and why (row name, note).
 const STATIC_SKIPS: [(&str, &str); 7] = [
-    ("builds", "needs a build: release, telem, playtest and agent of base and head"),
+    ("builds", "needs a build: release, telem, playtest, ptagent of base and head"),
     ("emu suites", "needs a build: the emulator suites run on the head image"),
     ("host tests", "tests/host unittest modules: some build or run tools, too slow for a seconds-long pass"),
     ("gate tests", "cargo test of the gate workspace"),

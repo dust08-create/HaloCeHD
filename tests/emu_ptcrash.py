@@ -15,6 +15,8 @@ f0 = []
 exec(open(os.path.join(os.path.dirname(__file__), 'emu_shots.py')).read().split("print('== release: first shots")[0])
 fails = f0 + fails
 if 'OCC_pt_kbc_n' not in _syms or 'OCC_pc_stop_ex' not in _syms:
+    if os.environ.get('H720_GATE'):                           # #324: the gate builds this image itself; a missing symbol is a lost suite, never a pass
+        print('FAILED: gate run on an image without pt_crash.c (OCC_pt_kbc_n / OCC_pc_stop_ex missing from the map)'); sys.exit(1)
     print('not a playtest build with pt_crash.c (build.py --playtest TAG)'); print('\nALL OK'); sys.exit(0)
 CD = '\\??\\D:\\crashes'; PAGE = 0x86000000
 KEX, KBC = 0x80031000, 0x80031100; ORIG_EX, ORIG_BC = bytes.fromhex('558bec83ec18'), bytes.fromhex('558bec6a006a')
@@ -172,6 +174,8 @@ if 'OCC_rc_test_frame' in _syms:
     bn = boot(disk=bt.fs, page=pgt)
     tt = txt(bn, 'crash0001.txt') if crash_names(bn) == ['crash0001.txt'] else ''
     check('test build, next boot: crash0001.txt reads SEQ 1, KeBugCheckEx code 00000290, p1..p4 = 1..4 (the job\'s criterion)', tt.startswith('P323 SEQ=00000001\r\nKeBugCheckEx code=00000290 p1=00000001 p2=00000002 p3=00000003 p4=00000004 caller=') and 'stack words=' in tt, repr(tt[:120]))
+if 'OCC_rc_test_frame' not in _syms and os.environ.get('H720_GATE'):
+    check('gate: the playtest image is the H720_RCTEST=stop test build (rc_test_frame present)', False)
 bf = boot(); bfs, _ = stop(bf, sp=0x508800); plf = struct.unpack('<40I', pagebytes(bfs)[16:176])
 check('a stop deep in a stack page keeps all 32 stack words', plf[7] == 32 and plf[8] == plf[6], str(plf[7]))
 bfs, _ = stop(boot(), which=1, args=(0xDEAD,))        # KeBugCheck at the very end of its stack page: the parameters after the first are not read past the page
