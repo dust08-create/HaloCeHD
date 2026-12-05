@@ -140,13 +140,23 @@ pub fn check_call(argv: &[String], cwd: Option<&Path>) -> Res<()> {
     if st.success() { Ok(()) } else { Err(status_fail(st, argv)) }
 }
 
+/// A tool's stdout as text; the `
+` of a Windows tool is `
+`, as Python's text mode reads it.
+fn text(b: &[u8]) -> String {
+    let s = String::from_utf8_lossy(b).into_owned();
+    if cfg!(windows) { s.replace("
+", "
+") } else { s }
+}
+
 /// `subprocess.check_output(argv)`: stdout captured, stderr inherited.
 ///
 /// # Errors
 /// The command cannot start or exits non-zero.
 pub fn check_output(argv: &[String]) -> Res<String> {
     let o = command(argv, None).stderr(Stdio::inherit()).output().map_err(|e| spawn_fail(&e, argv))?;
-    if o.status.success() { Ok(String::from_utf8_lossy(&o.stdout).into_owned()) } else { Err(status_fail(o.status, argv)) }
+    if o.status.success() { Ok(text(&o.stdout)) } else { Err(status_fail(o.status, argv)) }
 }
 
 /// `subprocess.run(argv, capture_output=True, text=True)`: (exit code, stdout); stderr captured and dropped.
@@ -155,7 +165,7 @@ pub fn check_output(argv: &[String]) -> Res<String> {
 /// The command cannot start.
 pub fn run_quiet(argv: &[String], cwd: Option<&Path>) -> Res<(Option<i32>, String)> {
     let o = command(argv, cwd).stdin(Stdio::null()).output().map_err(|e| spawn_fail(&e, argv))?;
-    Ok((o.status.code(), String::from_utf8_lossy(&o.stdout).into_owned()))
+    Ok((o.status.code(), text(&o.stdout)))
 }
 
 /// The program for a build tool: `kind` is one of `cc`, `ld`, `objcopy`, `nm`, `nasm` (#393). Order: the env var
