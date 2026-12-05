@@ -77,7 +77,7 @@ More: [All module rules](../../../docs/modules/geaa.md).
 - sem_draw: 246 lines, 112 branches (threshold 120 lines / 20 branches)
 - sems_build: 146 lines, 60 branches (threshold 120 lines / 20 branches)
 - sb_frame: 116 lines, 75 branches (threshold 120 lines / 20 branches)
-- 55 buffers with unknown size
+- 52 buffers with unknown size
 - 10 rules with no check
 
 ## Technique
