@@ -28,6 +28,8 @@ def legacy(S, mapf=None):
         for _l in open(os.path.splitext(mapf)[0] + '.syms'):
             _m = re.match(r'(OCC_\w+) equ 0x([0-9a-f]+)', _l)
             if _m and _m.group(1) not in S: S[_m.group(1)] = int(_m.group(2), 16)
+    if 'g_gt_us' in S:                                   # a build from before S5b still has the asm cells under their old names (one cell is both the hook's and the page's)
+        S.setdefault('g_ld_slp_pg', S['g_ld_slp']); S.setdefault('OCC_pf_gi_mean', S.get('OCC_fa_gi_mean', 0)); return S
     a = lambda n: S[n] if n in S else S['OCC_' + n]
     q = lambda n: 4 * qid(S, n)
     ps, pn, cy, us, cn = a('pf_ps'), a('pf_pn'), a('pf_cyc'), a('pf_us'), a('pf_cnt')
