@@ -17,7 +17,7 @@ Release cave: <span title="125252 bytes">122 KB</span> (includes alignment).
 - `se_aused` — se_aused: counts the storage currently charged to the world-edge arena (src/seam.c:480)
 - `sem_select` — sem_select: selects the model’s visible silhouettes and creases for the current camera and detail rules (src/seam_model.c:2028)
 - `se_select` — se_select: selects eligible visible world edges from the table using the current camera and edge priorities (src/seam.c:1178)
-- `sem_build` — sem_build: builds a rigid model’s faces and shared edges for silhouette and crease edge draws (src/seam_model.c:908)
+- `se_cload` — se_cload: loads a world-edge table only after validating its cache layout and checksums (src/seam.c:1836)
 - 346 more supporting routines; request `--card geaa --routine NAME` for a contract.
 
 ## Hooks
@@ -28,7 +28,7 @@ Release cave: <span title="125252 bytes">122 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: build (56), culler (50), dev (5), filesystem (37), frame (2), gpu (50), hal (2).
+Calls: build (22), culler (50), dev (5), filesystem (37), frame (2), gpu (50), hal (2), profiling (13).
 Called by: culler (9), dev (3), governor (1).
 
 ## Buffers and lifetime

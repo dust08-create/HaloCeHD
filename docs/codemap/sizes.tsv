@@ -1,12 +1,12 @@
 build	symbol	start	bytes	file	module
-meta	source_sha256			b8cf31cf69b5c641311c5e25c0ce9453a8eba9bddf06cfc77ed8a57189c79d78	
+meta	source_sha256			cecb64ad24d95168672fd35429dde586893404095c49561e20614ca692ded388	
 release	@used		447872		
 release	@capacity		450560		
 release	@asm		96028		
 release	@offset		96512		
 release	@c		351360		
-release	@tag			cm5a9135fr	
-release	@commit			5a9135fd3b0af6d48d55aa99931c2eafa5a616b4	
+release	@tag			cm36cab3fr	
+release	@commit			36cab3f4cddb81d03979f8bb635ab16dbb1f1451	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -2365,7 +2365,7 @@ release	fa_s_ai	0x003CC9BD	16		unattributed
 release	fa_s_obj	0x003CC9CD	19		unattributed
 release	fa_s_fxf	0x003CC9E0	19		unattributed
 release	fa_s_seam	0x003CC9F3	29		unattributed
-release	rdtsc32	0x003CCA10	3	src/helpers.h	build
+release	pf_now	0x003CCA10	3	src/pf.h	profiling
 release	kx_export	0x003CCA13	37	src/helpers.h	build
 release	str_cat	0x003CCA38	40	src/helpers.h	build
 release	dec_normal	0x003CCA60	80		unattributed
@@ -3925,8 +3925,8 @@ playtest	@capacity		487424
 playtest	@asm		103196		
 playtest	@offset		106496		
 playtest	@c		380320		
-playtest	@tag			cm5a9135fp	
-playtest	@commit			5a9135fd3b0af6d48d55aa99931c2eafa5a616b4	
+playtest	@tag			cm36cab3fp	
+playtest	@commit			36cab3f4cddb81d03979f8bb635ab16dbb1f1451	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5078	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B5124	45	src/asm/10_core_hooks.asm	build
@@ -6516,7 +6516,7 @@ playtest	fa_s_obj	0x003CF0CD	19		unattributed
 playtest	fa_s_fxf	0x003CF0E0	19		unattributed
 playtest	fa_s_seam	0x003CF0F3	19		unattributed
 playtest	hg_isr	0x003CF106	58		unattributed
-playtest	rdtsc32	0x003CF140	3	src/helpers.h	build
+playtest	pf_now	0x003CF140	3	src/pf.h	profiling
 playtest	kx_export	0x003CF143	37	src/helpers.h	build
 playtest	str_cat	0x003CF168	40	src/helpers.h	build
 playtest	dec_normal	0x003CF190	80		unattributed
@@ -6786,8 +6786,8 @@ playtest	ss_room	0x003DEF81	711	src/shotfs.c	filesystem
 playtest	gf_adopt	0x003DF248	255	src/gov.c	governor
 playtest	gf_plan	0x003DF347	674	src/gov.c	governor
 playtest	gf_frame	0x003DF5E9	373	src/gov.c	governor
-playtest	dev_begin	0x003DF75E	47	src/helpers.h	build
-playtest	dev_end	0x003DF78D	108	src/helpers.h	build
+playtest	dev_begin	0x003DF75E	47	src/pf.h	profiling
+playtest	dev_end	0x003DF78D	108	src/pf.h	profiling
 playtest	sc_fuse	0x003DF7F9	548	src/seam_ctr.c	geaa
 playtest	sc_reproject	0x003DFA1D	547	src/seam_ctr.c	geaa
 playtest	sc_q	0x003DFC40	714	src/seam_ctr.c	geaa
@@ -6807,8 +6807,8 @@ playtest	se_lutfill.constprop.0	0x003E3AE0	520	src/seam.c	geaa
 playtest	sc_fsave.constprop.0	0x003E3CE8	506	src/seam_ctr.c	geaa
 playtest	sc_pen	0x003E3EE2	747	src/seam_ctr.c	geaa
 playtest	semk_draw.isra.0	0x003E41CD	1419	src/seam_hyb.c	geaa
-playtest	dev_clock	0x003E4758	16	src/helpers.h	build
-playtest	dev_frame	0x003E4768	136	src/helpers.h	build
+playtest	dev_clock	0x003E4758	16	src/pf.h	profiling
+playtest	dev_frame	0x003E4768	136	src/pf.h	profiling
 playtest	occ_ov_syms	0x003E47F0	16	src/occ.c	culler
 playtest	memset	0x003E4800	65	src/occ.c	culler
 playtest	ar_give	0x003E4841	414	src/gpu_arena.c	memory
@@ -7635,17 +7635,17 @@ playtest	ovf_shdlod	0x0040D324	4		unattributed
 playtest	ovf_flrn	0x0040D328	4		unattributed
 playtest	ovf_flrhid	0x0040D32C	20		unattributed
 playtest	occ_st	0x0040D340	304	src/occ.c	culler
-playtest	dev_max_us	0x0040D470	4	src/helpers.h	build
-playtest	dev_n	0x0040D474	4	src/helpers.h	build
-playtest	dev_sum_us	0x0040D478	4	src/helpers.h	build
-playtest	dev_overhead_us	0x0040D47C	4	src/helpers.h	build
-playtest	dev_last	0x0040D480	4	src/helpers.h	build
-playtest	dev_depth	0x0040D484	4	src/helpers.h	build
-playtest	dev_total	0x0040D488	4	src/helpers.h	build
-playtest	dev_tsc_us	0x0040D48C	4	src/helpers.h	build
-playtest	dev_wait_run	0x0040D490	4	src/helpers.h	build
-playtest	dev_pw_wait	0x0040D494	4	src/helpers.h	build
-playtest	dev_wait_all	0x0040D498	4	src/helpers.h	build
+playtest	dev_max_us	0x0040D470	4	src/pf.h	profiling
+playtest	dev_n	0x0040D474	4	src/pf.h	profiling
+playtest	dev_sum_us	0x0040D478	4	src/pf.h	profiling
+playtest	dev_overhead_us	0x0040D47C	4	src/pf.h	profiling
+playtest	dev_last	0x0040D480	4	src/pf.h	profiling
+playtest	dev_depth	0x0040D484	4	src/pf.h	profiling
+playtest	dev_total	0x0040D488	4	src/pf.h	profiling
+playtest	dev_tsc_us	0x0040D48C	4	src/pf.h	profiling
+playtest	dev_wait_run	0x0040D490	4	src/pf.h	profiling
+playtest	dev_pw_wait	0x0040D494	4	src/pf.h	profiling
+playtest	dev_wait_all	0x0040D498	4	src/pf.h	profiling
 playtest	prev.12	0x0040D49C	4		unattributed
 playtest	pt_valid	0x0040D4A0	4	src/playtest/playtest.c	playtest
 playtest	pt_end	0x0040D4A4	4	src/playtest/playtest.c	playtest
@@ -8198,8 +8198,8 @@ telem	@capacity		761856
 telem	@asm		115524		
 telem	@offset		118784		
 telem	@c		643024		
-telem	@tag			cm5a9135f	
-telem	@commit			5a9135fd3b0af6d48d55aa99931c2eafa5a616b4	
+telem	@tag			cm36cab3f	
+telem	@commit			36cab3f4cddb81d03979f8bb635ab16dbb1f1451	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -10810,10 +10810,10 @@ telem	fa_s_dir	0x003D227D	19		unattributed
 telem	fa_s_obsv	0x003D2290	19		unattributed
 telem	hg_isr	0x003D22A3	44		unattributed
 telem	prof_isr	0x003D22CF	497		unattributed
-telem	rdtsc32 / shb_tsc	0x003D24C0	16		unattributed
-telem	fr_lock	0x003D24D0	16	src/helpers.h	build
-telem	fr_unlock	0x003D24E0	16	src/helpers.h	build
-telem	gpu_wait_clock	0x003D24F0	34	src/helpers.h	build
+telem	fr_lock	0x003D24C0	16	src/helpers.h	build
+telem	fr_unlock	0x003D24D0	16	src/helpers.h	build
+telem	pf_now / shb_tsc	0x003D24E0	16		unattributed
+telem	gpu_wait_clock	0x003D24F0	34	src/pf.h	profiling
 telem	kx_export	0x003D2512	37	src/helpers.h	build
 telem	str_cat	0x003D2537	41	src/helpers.h	build
 telem	dec_normal	0x003D2560	80		unattributed
@@ -11120,7 +11120,7 @@ telem	lr_can	0x003E2315	821	src/gov.c	governor
 telem	gv_pick	0x003E264A	147	src/gov.c	governor
 telem	gf_step	0x003E26DD	1075	src/gov.c	governor
 telem	bu_kv.constprop.0	0x003E2B10	144	src/dev/burst.c	dev
-telem	s291_memo	0x003E2BA0	784	src/helpers.h	build
+telem	s291_memo	0x003E2BA0	784	src/pf.h	profiling
 telem	gr_cut_to.constprop.0	0x003E2EB0	288	src/gov.c	governor
 telem	bu_fix6.constprop.0	0x003E2FD0	384	src/dev/burst.c	dev
 telem	gov_sb_go	0x003E3150	176	src/gov.c	governor
@@ -11137,8 +11137,8 @@ telem	dk_sys	0x003E40EC	824	src/dev/disk_sim.c	dev
 telem	gf_adopt	0x003E4424	255	src/gov.c	governor
 telem	gf_plan	0x003E4523	674	src/gov.c	governor
 telem	gf_frame	0x003E47C5	373	src/gov.c	governor
-telem	dev_begin	0x003E493A	51	src/helpers.h	build
-telem	dev_end	0x003E496D	115	src/helpers.h	build
+telem	dev_begin	0x003E493A	51	src/pf.h	profiling
+telem	dev_end	0x003E496D	115	src/pf.h	profiling
 telem	t0d_ev	0x003E49E0	496	src/dev/t0d.c	dev
 telem	vproj_miss	0x003E4BD0	288	src/occ_draw.c	culler
 telem	raster	0x003E4CF0	3600	src/occ_raster.c	culler
@@ -11182,8 +11182,8 @@ telem	fr_track.isra.0	0x003EDC70	183	src/dev/fr.c	dev
 telem	semk_draw.isra.0	0x003EDD27	1401	src/seam_hyb.c	geaa
 telem	gown_scan	0x003EE2A0	2976	src/gpu_own.c	gpu
 telem	gown_region_done	0x003EEE40	879	src/gpu_own.c	gpu
-telem	dev_clock	0x003EF1AF	24	src/helpers.h	build
-telem	dev_frame	0x003EF1C7	137	src/helpers.h	build
+telem	dev_clock	0x003EF1AF	24	src/pf.h	profiling
+telem	dev_frame	0x003EF1C7	137	src/pf.h	profiling
 telem	occ_ov_syms	0x003EF250	16	src/occ.c	culler
 telem	memset	0x003EF260	65	src/occ.c	culler
 telem	mm_span	0x003EF2A1	463	src/gpu_arena.c	memory
@@ -11865,8 +11865,8 @@ telem	rt_x1	0x00431AF4	4	src/occ_raster.c	culler
 telem	occ_tiny_bsp	0x00431AF8	4	src/occ_raster.c	culler
 telem	occ_tiny_min	0x00431AFC	4	src/occ_raster.c	culler
 telem	front	0x00431B00	4		unattributed
-telem	s291_mlast	0x00431B04	4	src/helpers.h	build
-telem	slw_fn	0x00431B08	24	src/helpers.h	build
+telem	s291_mlast	0x00431B04	4	src/pf.h	profiling
+telem	slw_fn	0x00431B08	24	src/pf.h	profiling
 telem	m64_count	0x00431B20	32	src/dev/mem64.c	memory
 telem	m64_lg	0x00431B40	160	src/dev/mem64.c	memory
 telem	m64_kbc_hole	0x00431BE0	4	src/dev/mem64.c	memory
@@ -12720,26 +12720,26 @@ telem	ovf_shdlod	0x0043FDE4	4		unattributed
 telem	ovf_flrn	0x0043FDE8	4		unattributed
 telem	ovf_flrhid	0x0043FDEC	20		unattributed
 telem	occ_st	0x0043FE00	304	src/occ.c	culler
-telem	s291_mn	0x0043FF30	16	src/helpers.h	build
-telem	s291_mt	0x0043FF40	512	src/helpers.h	build
-telem	s291_mod	0x00440140	2048	src/helpers.h	build
-telem	s291_x	0x00440940	128	src/helpers.h	build
-telem	s291_c	0x004409C0	64	src/helpers.h	build
-telem	s291_n	0x00440A00	52	src/helpers.h	build
-telem	s291_on	0x00440A34	4	src/helpers.h	build
-telem	cull_time	0x00440A38	8	src/helpers.h	build
-telem	gpu_wait_src	0x00440A40	4	src/helpers.h	build
-telem	dev_max_us	0x00440A44	4	src/helpers.h	build
-telem	dev_n	0x00440A48	4	src/helpers.h	build
-telem	dev_sum_us	0x00440A4C	4	src/helpers.h	build
-telem	dev_overhead_us	0x00440A50	4	src/helpers.h	build
-telem	dev_last	0x00440A54	4	src/helpers.h	build
-telem	dev_depth	0x00440A58	4	src/helpers.h	build
-telem	dev_total	0x00440A5C	4	src/helpers.h	build
-telem	dev_tsc_us	0x00440A60	4	src/helpers.h	build
-telem	dev_wait_run	0x00440A64	4	src/helpers.h	build
-telem	dev_pw_wait	0x00440A68	4	src/helpers.h	build
-telem	dev_wait_all	0x00440A6C	20	src/helpers.h	build
+telem	s291_mn	0x0043FF30	16	src/pf.h	profiling
+telem	s291_mt	0x0043FF40	512	src/pf.h	profiling
+telem	s291_mod	0x00440140	2048	src/pf.h	profiling
+telem	s291_x	0x00440940	128	src/pf.h	profiling
+telem	s291_c	0x004409C0	64	src/pf.h	profiling
+telem	s291_n	0x00440A00	52	src/pf.h	profiling
+telem	s291_on	0x00440A34	4	src/pf.h	profiling
+telem	cull_time	0x00440A38	8	src/pf.h	profiling
+telem	gpu_wait_src	0x00440A40	4	src/pf.h	profiling
+telem	dev_max_us	0x00440A44	4	src/pf.h	profiling
+telem	dev_n	0x00440A48	4	src/pf.h	profiling
+telem	dev_sum_us	0x00440A4C	4	src/pf.h	profiling
+telem	dev_overhead_us	0x00440A50	4	src/pf.h	profiling
+telem	dev_last	0x00440A54	4	src/pf.h	profiling
+telem	dev_depth	0x00440A58	4	src/pf.h	profiling
+telem	dev_total	0x00440A5C	4	src/pf.h	profiling
+telem	dev_tsc_us	0x00440A60	4	src/pf.h	profiling
+telem	dev_wait_run	0x00440A64	4	src/pf.h	profiling
+telem	dev_pw_wait	0x00440A68	4	src/pf.h	profiling
+telem	dev_wait_all	0x00440A6C	20	src/pf.h	profiling
 telem	ut.1	0x00440A80	576		unattributed
 telem	prev.3	0x00440CC0	8		unattributed
 telem	f1.11	0x00440CC8	4		unattributed
@@ -13594,8 +13594,8 @@ study	@capacity		770048
 study	@asm		121448		
 study	@offset		125696		
 study	@c		643024		
-study	@tag			cm5a9135fs	
-study	@commit			5a9135fd3b0af6d48d55aa99931c2eafa5a616b4	
+study	@tag			cm36cab3fs	
+study	@commit			36cab3f4cddb81d03979f8bb635ab16dbb1f1451	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -16328,10 +16328,10 @@ study	fa_s_dir	0x003D3D7D	19		unattributed
 study	fa_s_obsv	0x003D3D90	19		unattributed
 study	hg_isr	0x003D3DA3	44		unattributed
 study	prof_isr	0x003D3DCF	497		unattributed
-study	rdtsc32 / shb_tsc	0x003D3FC0	16		unattributed
-study	fr_lock	0x003D3FD0	16	src/helpers.h	build
-study	fr_unlock	0x003D3FE0	16	src/helpers.h	build
-study	gpu_wait_clock	0x003D3FF0	34	src/helpers.h	build
+study	fr_lock	0x003D3FC0	16	src/helpers.h	build
+study	fr_unlock	0x003D3FD0	16	src/helpers.h	build
+study	pf_now / shb_tsc	0x003D3FE0	16		unattributed
+study	gpu_wait_clock	0x003D3FF0	34	src/pf.h	profiling
 study	kx_export	0x003D4012	37	src/helpers.h	build
 study	str_cat	0x003D4037	41	src/helpers.h	build
 study	dec_normal	0x003D4060	80		unattributed
@@ -16638,7 +16638,7 @@ study	lr_can	0x003E3E15	821	src/gov.c	governor
 study	gv_pick	0x003E414A	147	src/gov.c	governor
 study	gf_step	0x003E41DD	1075	src/gov.c	governor
 study	bu_kv.constprop.0	0x003E4610	144	src/dev/burst.c	dev
-study	s291_memo	0x003E46A0	784	src/helpers.h	build
+study	s291_memo	0x003E46A0	784	src/pf.h	profiling
 study	gr_cut_to.constprop.0	0x003E49B0	288	src/gov.c	governor
 study	bu_fix6.constprop.0	0x003E4AD0	384	src/dev/burst.c	dev
 study	gov_sb_go	0x003E4C50	176	src/gov.c	governor
@@ -16655,8 +16655,8 @@ study	dk_sys	0x003E5BEC	824	src/dev/disk_sim.c	dev
 study	gf_adopt	0x003E5F24	255	src/gov.c	governor
 study	gf_plan	0x003E6023	674	src/gov.c	governor
 study	gf_frame	0x003E62C5	373	src/gov.c	governor
-study	dev_begin	0x003E643A	51	src/helpers.h	build
-study	dev_end	0x003E646D	115	src/helpers.h	build
+study	dev_begin	0x003E643A	51	src/pf.h	profiling
+study	dev_end	0x003E646D	115	src/pf.h	profiling
 study	t0d_ev	0x003E64E0	496	src/dev/t0d.c	dev
 study	vproj_miss	0x003E66D0	288	src/occ_draw.c	culler
 study	raster	0x003E67F0	3600	src/occ_raster.c	culler
@@ -16700,8 +16700,8 @@ study	fr_track.isra.0	0x003EF770	183	src/dev/fr.c	dev
 study	semk_draw.isra.0	0x003EF827	1401	src/seam_hyb.c	geaa
 study	gown_scan	0x003EFDA0	2976	src/gpu_own.c	gpu
 study	gown_region_done	0x003F0940	879	src/gpu_own.c	gpu
-study	dev_clock	0x003F0CAF	24	src/helpers.h	build
-study	dev_frame	0x003F0CC7	137	src/helpers.h	build
+study	dev_clock	0x003F0CAF	24	src/pf.h	profiling
+study	dev_frame	0x003F0CC7	137	src/pf.h	profiling
 study	occ_ov_syms	0x003F0D50	16	src/occ.c	culler
 study	memset	0x003F0D60	65	src/occ.c	culler
 study	mm_span	0x003F0DA1	463	src/gpu_arena.c	memory
@@ -17383,8 +17383,8 @@ study	rt_x1	0x004335F4	4	src/occ_raster.c	culler
 study	occ_tiny_bsp	0x004335F8	4	src/occ_raster.c	culler
 study	occ_tiny_min	0x004335FC	4	src/occ_raster.c	culler
 study	front	0x00433600	4		unattributed
-study	s291_mlast	0x00433604	4	src/helpers.h	build
-study	slw_fn	0x00433608	24	src/helpers.h	build
+study	s291_mlast	0x00433604	4	src/pf.h	profiling
+study	slw_fn	0x00433608	24	src/pf.h	profiling
 study	m64_count	0x00433620	32	src/dev/mem64.c	memory
 study	m64_lg	0x00433640	160	src/dev/mem64.c	memory
 study	m64_kbc_hole	0x004336E0	4	src/dev/mem64.c	memory
@@ -18238,26 +18238,26 @@ study	ovf_shdlod	0x004418E4	4		unattributed
 study	ovf_flrn	0x004418E8	4		unattributed
 study	ovf_flrhid	0x004418EC	20		unattributed
 study	occ_st	0x00441900	304	src/occ.c	culler
-study	s291_mn	0x00441A30	16	src/helpers.h	build
-study	s291_mt	0x00441A40	512	src/helpers.h	build
-study	s291_mod	0x00441C40	2048	src/helpers.h	build
-study	s291_x	0x00442440	128	src/helpers.h	build
-study	s291_c	0x004424C0	64	src/helpers.h	build
-study	s291_n	0x00442500	52	src/helpers.h	build
-study	s291_on	0x00442534	4	src/helpers.h	build
-study	cull_time	0x00442538	8	src/helpers.h	build
-study	gpu_wait_src	0x00442540	4	src/helpers.h	build
-study	dev_max_us	0x00442544	4	src/helpers.h	build
-study	dev_n	0x00442548	4	src/helpers.h	build
-study	dev_sum_us	0x0044254C	4	src/helpers.h	build
-study	dev_overhead_us	0x00442550	4	src/helpers.h	build
-study	dev_last	0x00442554	4	src/helpers.h	build
-study	dev_depth	0x00442558	4	src/helpers.h	build
-study	dev_total	0x0044255C	4	src/helpers.h	build
-study	dev_tsc_us	0x00442560	4	src/helpers.h	build
-study	dev_wait_run	0x00442564	4	src/helpers.h	build
-study	dev_pw_wait	0x00442568	4	src/helpers.h	build
-study	dev_wait_all	0x0044256C	20	src/helpers.h	build
+study	s291_mn	0x00441A30	16	src/pf.h	profiling
+study	s291_mt	0x00441A40	512	src/pf.h	profiling
+study	s291_mod	0x00441C40	2048	src/pf.h	profiling
+study	s291_x	0x00442440	128	src/pf.h	profiling
+study	s291_c	0x004424C0	64	src/pf.h	profiling
+study	s291_n	0x00442500	52	src/pf.h	profiling
+study	s291_on	0x00442534	4	src/pf.h	profiling
+study	cull_time	0x00442538	8	src/pf.h	profiling
+study	gpu_wait_src	0x00442540	4	src/pf.h	profiling
+study	dev_max_us	0x00442544	4	src/pf.h	profiling
+study	dev_n	0x00442548	4	src/pf.h	profiling
+study	dev_sum_us	0x0044254C	4	src/pf.h	profiling
+study	dev_overhead_us	0x00442550	4	src/pf.h	profiling
+study	dev_last	0x00442554	4	src/pf.h	profiling
+study	dev_depth	0x00442558	4	src/pf.h	profiling
+study	dev_total	0x0044255C	4	src/pf.h	profiling
+study	dev_tsc_us	0x00442560	4	src/pf.h	profiling
+study	dev_wait_run	0x00442564	4	src/pf.h	profiling
+study	dev_pw_wait	0x00442568	4	src/pf.h	profiling
+study	dev_wait_all	0x0044256C	20	src/pf.h	profiling
 study	ut.1	0x00442580	576		unattributed
 study	prev.3	0x004427C0	8		unattributed
 study	f1.11	0x004427C8	4		unattributed
@@ -19112,8 +19112,8 @@ ptagent	@capacity		720896
 ptagent	@asm		114656		
 ptagent	@offset		118784		
 ptagent	@c		601392		
-ptagent	@tag			cm5a9135fpta	
-ptagent	@commit			5a9135fd3b0af6d48d55aa99931c2eafa5a616b4	
+ptagent	@tag			cm36cab3fpta	
+ptagent	@commit			36cab3f4cddb81d03979f8bb635ab16dbb1f1451	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B507D	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5129	45	src/asm/10_core_hooks.asm	build
@@ -21920,9 +21920,9 @@ ptagent	fa_s_dir	0x003D227D	19		unattributed
 ptagent	fa_s_obsv	0x003D2290	19		unattributed
 ptagent	hg_isr	0x003D22A3	44		unattributed
 ptagent	prof_isr	0x003D22CF	369		unattributed
-ptagent	rdtsc32 / shb_tsc	0x003D2440	16		unattributed
-ptagent	fr_lock	0x003D2450	16	src/helpers.h	build
-ptagent	gpu_wait_clock	0x003D2460	34	src/helpers.h	build
+ptagent	fr_lock	0x003D2440	16	src/helpers.h	build
+ptagent	pf_now / shb_tsc	0x003D2450	16		unattributed
+ptagent	gpu_wait_clock	0x003D2460	34	src/pf.h	profiling
 ptagent	kx_export	0x003D2482	37	src/helpers.h	build
 ptagent	str_cat	0x003D24A7	41	src/helpers.h	build
 ptagent	dec_normal	0x003D24D0	80		unattributed
@@ -22247,7 +22247,7 @@ ptagent	gov_gpu_lever_left	0x003E3D3F	294	src/gov.c	governor
 ptagent	lr_can	0x003E3E65	821	src/gov.c	governor
 ptagent	gv_pick	0x003E419A	147	src/gov.c	governor
 ptagent	gf_step	0x003E422D	1075	src/gov.c	governor
-ptagent	s291_memo	0x003E4660	784	src/helpers.h	build
+ptagent	s291_memo	0x003E4660	784	src/pf.h	profiling
 ptagent	gr_cut_to.constprop.0	0x003E4970	288	src/gov.c	governor
 ptagent	gov_sb_go	0x003E4A90	176	src/gov.c	governor
 ptagent	cv_poll	0x003E4B40	1008	src/dev/cv0.c	culler
@@ -22263,8 +22263,8 @@ ptagent	ss_room	0x003E5FB2	190	src/shotfs.c	filesystem
 ptagent	gf_adopt	0x003E6070	255	src/gov.c	governor
 ptagent	gf_plan	0x003E616F	674	src/gov.c	governor
 ptagent	gf_frame	0x003E6411	373	src/gov.c	governor
-ptagent	dev_begin	0x003E6586	51	src/helpers.h	build
-ptagent	dev_end	0x003E65B9	119	src/helpers.h	build
+ptagent	dev_begin	0x003E6586	51	src/pf.h	profiling
+ptagent	dev_end	0x003E65B9	119	src/pf.h	profiling
 ptagent	t0d_ev	0x003E6630	496	src/dev/t0d.c	dev
 ptagent	vproj_miss	0x003E6820	288	src/occ_draw.c	culler
 ptagent	raster	0x003E6940	3600	src/occ_raster.c	culler
@@ -22314,8 +22314,8 @@ ptagent	sep_frame	0x003F269F	123	src/seam_p2.c	geaa
 ptagent	semk_draw.isra.0	0x003F271A	1398	src/seam_hyb.c	geaa
 ptagent	gown_scan	0x003F2C90	2976	src/gpu_own.c	gpu
 ptagent	gown_region_done	0x003F3830	879	src/gpu_own.c	gpu
-ptagent	dev_clock	0x003F3B9F	24	src/helpers.h	build
-ptagent	dev_frame	0x003F3BB7	137	src/helpers.h	build
+ptagent	dev_clock	0x003F3B9F	24	src/pf.h	profiling
+ptagent	dev_frame	0x003F3BB7	137	src/pf.h	profiling
 ptagent	occ_ov_syms	0x003F3C40	16	src/occ.c	culler
 ptagent	memset	0x003F3C50	65	src/occ.c	culler
 ptagent	ar_give	0x003F3C91	414	src/gpu_arena.c	memory
@@ -22920,8 +22920,8 @@ ptagent	rt_x1	0x0042EA34	4	src/occ_raster.c	culler
 ptagent	occ_tiny_bsp	0x0042EA38	4	src/occ_raster.c	culler
 ptagent	occ_tiny_min	0x0042EA3C	4	src/occ_raster.c	culler
 ptagent	front	0x0042EA40	4		unattributed
-ptagent	s291_mlast	0x0042EA44	4	src/helpers.h	build
-ptagent	slw_fn	0x0042EA48	24	src/helpers.h	build
+ptagent	s291_mlast	0x0042EA44	4	src/pf.h	profiling
+ptagent	slw_fn	0x0042EA48	24	src/pf.h	profiling
 ptagent	pt_ft_n	0x0042EA60	32	src/playtest/playtest.c	playtest
 ptagent	pt_ft	0x0042EA80	6144	src/playtest/playtest.c	playtest
 ptagent	burst_span	0x00430280	4	src/dev/burst.c	dev
@@ -23717,26 +23717,26 @@ ptagent	ovf_shdlod	0x0043B524	4		unattributed
 ptagent	ovf_flrn	0x0043B528	4		unattributed
 ptagent	ovf_flrhid	0x0043B52C	20		unattributed
 ptagent	occ_st	0x0043B540	304	src/occ.c	culler
-ptagent	s291_mn	0x0043B670	16	src/helpers.h	build
-ptagent	s291_mt	0x0043B680	512	src/helpers.h	build
-ptagent	s291_mod	0x0043B880	2048	src/helpers.h	build
-ptagent	s291_x	0x0043C080	128	src/helpers.h	build
-ptagent	s291_c	0x0043C100	64	src/helpers.h	build
-ptagent	s291_n	0x0043C140	52	src/helpers.h	build
-ptagent	s291_on	0x0043C174	4	src/helpers.h	build
-ptagent	cull_time	0x0043C178	8	src/helpers.h	build
-ptagent	gpu_wait_src	0x0043C180	4	src/helpers.h	build
-ptagent	dev_max_us	0x0043C184	4	src/helpers.h	build
-ptagent	dev_n	0x0043C188	4	src/helpers.h	build
-ptagent	dev_sum_us	0x0043C18C	4	src/helpers.h	build
-ptagent	dev_overhead_us	0x0043C190	4	src/helpers.h	build
-ptagent	dev_last	0x0043C194	4	src/helpers.h	build
-ptagent	dev_depth	0x0043C198	4	src/helpers.h	build
-ptagent	dev_total	0x0043C19C	4	src/helpers.h	build
-ptagent	dev_tsc_us	0x0043C1A0	4	src/helpers.h	build
-ptagent	dev_wait_run	0x0043C1A4	4	src/helpers.h	build
-ptagent	dev_pw_wait	0x0043C1A8	4	src/helpers.h	build
-ptagent	dev_wait_all	0x0043C1AC	20	src/helpers.h	build
+ptagent	s291_mn	0x0043B670	16	src/pf.h	profiling
+ptagent	s291_mt	0x0043B680	512	src/pf.h	profiling
+ptagent	s291_mod	0x0043B880	2048	src/pf.h	profiling
+ptagent	s291_x	0x0043C080	128	src/pf.h	profiling
+ptagent	s291_c	0x0043C100	64	src/pf.h	profiling
+ptagent	s291_n	0x0043C140	52	src/pf.h	profiling
+ptagent	s291_on	0x0043C174	4	src/pf.h	profiling
+ptagent	cull_time	0x0043C178	8	src/pf.h	profiling
+ptagent	gpu_wait_src	0x0043C180	4	src/pf.h	profiling
+ptagent	dev_max_us	0x0043C184	4	src/pf.h	profiling
+ptagent	dev_n	0x0043C188	4	src/pf.h	profiling
+ptagent	dev_sum_us	0x0043C18C	4	src/pf.h	profiling
+ptagent	dev_overhead_us	0x0043C190	4	src/pf.h	profiling
+ptagent	dev_last	0x0043C194	4	src/pf.h	profiling
+ptagent	dev_depth	0x0043C198	4	src/pf.h	profiling
+ptagent	dev_total	0x0043C19C	4	src/pf.h	profiling
+ptagent	dev_tsc_us	0x0043C1A0	4	src/pf.h	profiling
+ptagent	dev_wait_run	0x0043C1A4	4	src/pf.h	profiling
+ptagent	dev_pw_wait	0x0043C1A8	4	src/pf.h	profiling
+ptagent	dev_wait_all	0x0043C1AC	20	src/pf.h	profiling
 ptagent	ut.0	0x0043C1C0	576		unattributed
 ptagent	prev.2	0x0043C400	8		unattributed
 ptagent	f1.10	0x0043C408	4		unattributed

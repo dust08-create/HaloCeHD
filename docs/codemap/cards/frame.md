@@ -13,7 +13,7 @@ Release cave: <span title="19770 bytes">19.3 KB</span> (includes alignment).
 - `ip_tick_wrap` — ip_tick_wrap at 0xFAB11 snapshots object/camera transforms through ip_tick before stock simulation tick 0x109760 (src/asm/31_present_pacing.asm:352)
 - `createdevice_hook` — createdevice_hook saves stock D3D presentation parameters at CREATEDEVICE_CALL before device creation (src/asm/31_present_pacing.asm:1)
 - `ip_tag` — ip_tag: finds an object’s definition in stock tag table while preparing render interpolation (src/interp.c:111)
-- `i3_lap` — Ends a stage and starts the next (src/interp.c:84)
+- `i3_mark` — Starts a stage clock (src/interp.c:83)
 - 63 more supporting routines; request `--card frame --routine NAME` for a contract.
 
 ## Hooks
@@ -34,7 +34,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (3), culler (6), dev (5), gpu (16), hal (1), memory (3), playtest (1), shadows (1).
+Calls: build (1), culler (6), dev (5), gpu (16), hal (1), memory (3), playtest (1), profiling (2), shadows (1).
 Called by: culler (1), dev (2), geaa (2), governor (11).
 
 ## Buffers and lifetime

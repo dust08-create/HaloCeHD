@@ -32,7 +32,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (1), crash (3), culler (23), dev (7), fx (2), governor (4), memory (10).
+Calls: crash (3), culler (23), dev (7), fx (2), governor (4), memory (10).
 Called by: build (6), culler (50), dev (25), frame (16), geaa (50), governor (5), hal (2), memory (3), shadows (7).
 
 ## Buffers and lifetime

@@ -4074,39 +4074,6 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): `src/hal/scis.c:28 scis_set`, `src/hal/scis.c:47 scis_reset`, `src/hal/scis.c:59 scis_query`
   - Writers (candidate): `src/hal/scis.c:59 scis_query`
 
-## src/helpers.h
-
-- **cull_time** — array;
-  - Allocation / declaration / doc: `src/helpers.h:136`; owner: `src/helpers.h`; size/formula: `(2) * sizeof(u32)`
-  - Flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/cv0.c:318 cv0_frame`, `src/dev/cv0.c:87 cv_book`, `src/seam.c:2147 seam_post`, `src/seam_ctr.c:475 sc_begin`, `src/seam_model.c:1718 seam_rec_part`, `src/seam_model.c:1731 seam_rec_tr`, `src/seam_model.c:1744 seam_rec_fp`
-  - Writers (candidate): `src/dev/cv0.c:318 cv0_frame`, `src/dev/cv0.c:87 cv_book`, `src/seam.c:2147 seam_post`
-- **s291_n** — array;
-  - Allocation / declaration / doc: `src/helpers.h:164`; owner: `src/helpers.h`; size/formula: `(S9_N) * sizeof(u32)`
-  - Flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/s291.c:115 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/helpers.h:167 s291_leave`, `src/tick.c:391 nmx_post`
-  - Writers (candidate): `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:69 s9_zero`, `src/helpers.h:167 s291_leave`, `src/tick.c:391 nmx_post`
-- **s291_c** — array;
-  - Allocation / declaration / doc: `src/helpers.h:164`; owner: `src/helpers.h`; size/formula: `(S9_N) * sizeof(u32)`
-  - Flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/s291.c:115 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:78 s9_calibrate`, `src/helpers.h:167 s291_leave`, `src/tick.c:391 nmx_post`
-  - Writers (candidate): `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:69 s9_zero`, `src/helpers.h:167 s291_leave`, `src/tick.c:391 nmx_post`
-- **s291_x** — array;
-  - Allocation / declaration / doc: `src/helpers.h:164`; owner: `src/helpers.h`; size/formula: `(S9X_N) * sizeof(u32)`
-  - Flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/s291.c:115 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/helpers.h:182 s291_memo`, `src/interp.c:413 ip_begin`, `src/tick.c:331 nmx_pre`
-  - Writers (candidate): `src/dev/s291.c:115 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:69 s9_zero`, `src/helpers.h:182 s291_memo`, `src/interp.c:413 ip_begin`, `src/tick.c:331 nmx_pre`
-- **s291_mod** — array;
-  - Allocation / declaration / doc: `src/helpers.h:165`; owner: `src/helpers.h`; size/formula: `(2048) * sizeof(u8)`
-  - Flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/s291.c:69 s9_zero`, `src/interp.c:413 ip_begin`, `src/tick.c:331 nmx_pre`
-  - Writers (candidate): `src/dev/s291.c:69 s9_zero`, `src/tick.c:331 nmx_pre`
-- **s291_mt** — array;
-  - Allocation / declaration / doc: `src/helpers.h:180`; owner: `src/helpers.h`; size/formula: `(32) * sizeof(struct s291_mk)`
-  - Flavour: (!defined(H720_HELPERS_H)) && (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/helpers.h:182 s291_memo`
-  - Writers (candidate): `src/helpers.h:182 s291_memo`
-
 ## src/interp.c
 
 - **ip_pool** — global;
@@ -4420,6 +4387,47 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Allocation / declaration / doc: `src/occ_tests.c:278`; owner: `src/occ_tests.c`; size/formula: `(256) * sizeof(const u8)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/occ_tests.c:287 occ_sky_rects`
+  - Writers (candidate): none observed
+
+## src/pf.h
+
+- **cull_time** — array;
+  - Allocation / declaration / doc: `src/pf.h:235`; owner: `src/pf.h`; size/formula: `(2) * sizeof(u32)`
+  - Flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)) && (defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/cv0.c:318 cv0_frame`, `src/dev/cv0.c:87 cv_book`, `src/seam.c:2147 seam_post`, `src/seam_ctr.c:475 sc_begin`, `src/seam_model.c:1718 seam_rec_part`, `src/seam_model.c:1731 seam_rec_tr`, `src/seam_model.c:1744 seam_rec_fp`
+  - Writers (candidate): `src/dev/cv0.c:318 cv0_frame`, `src/dev/cv0.c:87 cv_book`, `src/seam.c:2147 seam_post`
+- **s291_n** — array;
+  - Allocation / declaration / doc: `src/pf.h:263`; owner: `src/pf.h`; size/formula: `(S9_N) * sizeof(u32)`
+  - Flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)) && (defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/s291.c:115 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/pf.h:266 s291_leave`, `src/tick.c:391 nmx_post`
+  - Writers (candidate): `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:69 s9_zero`, `src/pf.h:266 s291_leave`, `src/tick.c:391 nmx_post`
+- **s291_c** — array;
+  - Allocation / declaration / doc: `src/pf.h:263`; owner: `src/pf.h`; size/formula: `(S9_N) * sizeof(u32)`
+  - Flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)) && (defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/s291.c:115 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:78 s9_calibrate`, `src/pf.h:266 s291_leave`, `src/tick.c:391 nmx_post`
+  - Writers (candidate): `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:69 s9_zero`, `src/pf.h:266 s291_leave`, `src/tick.c:391 nmx_post`
+- **s291_x** — array;
+  - Allocation / declaration / doc: `src/pf.h:263`; owner: `src/pf.h`; size/formula: `(S9X_N) * sizeof(u32)`
+  - Flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)) && (defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/s291.c:115 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/interp.c:413 ip_begin`, `src/pf.h:281 s291_memo`, `src/tick.c:331 nmx_pre`
+  - Writers (candidate): `src/dev/s291.c:115 s291_frame`, `src/dev/s291.c:46 s291_s7e_c`, `src/dev/s291.c:69 s9_zero`, `src/interp.c:413 ip_begin`, `src/pf.h:281 s291_memo`, `src/tick.c:331 nmx_pre`
+- **s291_mod** — array;
+  - Allocation / declaration / doc: `src/pf.h:264`; owner: `src/pf.h`; size/formula: `(2048) * sizeof(u8)`
+  - Flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)) && (defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/s291.c:69 s9_zero`, `src/interp.c:413 ip_begin`, `src/tick.c:331 nmx_pre`
+  - Writers (candidate): `src/dev/s291.c:69 s9_zero`, `src/tick.c:331 nmx_pre`
+- **s291_mt** — array;
+  - Allocation / declaration / doc: `src/pf.h:279`; owner: `src/pf.h`; size/formula: `(32) * sizeof(struct s291_mk)`
+  - Flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)) && (defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/pf.h:281 s291_memo`
+  - Writers (candidate): `src/pf.h:281 s291_memo`
+
+## src/pf_q.h
+
+- **pf_qname** — array;
+  - Allocation / declaration / doc: `src/pf_q.h:113`; owner: `src/pf_q.h`; size/formula: `(PQ_N) * sizeof(const char*const)`
+  - Flavour: ((!defined(H720_PF_H))) && ((!defined(H720_PF_Q_H)) && (defined(PF_Q_NAMES))); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): none observed
   - Writers (candidate): none observed
 
 ## src/playtest/64_playtest.asm
@@ -5923,6 +5931,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `mm_t1` at `src/gpu_arena.c:305` ((5u * MM_NBM) * sizeof(struct gsurf))
 - `gown_cov` at `src/gpu_own.c:540` ((4) * sizeof(u32))
 - `occ_pdbg` at `src/occ_objects.c:241` ((8) * sizeof(s32))
+- `pf_qname` at `src/pf_q.h:113` ((PQ_N) * sizeof(const char*const))
 - `pt_ud_rec` at `src/playtest/64_playtest.asm:1139` ((0x50) * (1) * <span title="1 bytes">1 B</span>)
 - `pt_ud_ctx` at `src/playtest/64_playtest.asm:1142` ((0x240) * (1) * <span title="1 bytes">1 B</span>)
 - `seam_ctr_lbl` at `src/seam_ctr.c:115` ((16) * sizeof(char))

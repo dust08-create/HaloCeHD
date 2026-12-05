@@ -29,8 +29,8 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (86), crash (14), culler (23), filesystem (11), frame (2), geaa (3), governor (6), gpu (25), memory (15), playtest (5).
-Called by: build (8), crash (17), culler (9), frame (5), geaa (5), governor (7), gpu (7), memory (4), playtest (26).
+Calls: build (66), crash (14), culler (23), filesystem (11), frame (2), geaa (3), governor (6), gpu (25), memory (15), playtest (5).
+Called by: build (5), crash (17), culler (9), frame (5), geaa (5), governor (7), gpu (7), memory (4), playtest (26), profiling (3).
 
 ## Buffers and lifetime
 
