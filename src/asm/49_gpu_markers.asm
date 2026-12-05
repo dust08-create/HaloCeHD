@@ -301,7 +301,7 @@ gpu_frame:
     test    ecx, ecx
     jz      .mk
     div     ecx
-.mk:mov     [g_gm_last_us], eax
+.mk:mov     [OCC_pf_u_mk], eax                ; MK (the profiling module)
     xor     eax, eax                          ; sky stats
     xchg    eax, [g_sky_probes]
     mov     [g_sky_last_p], eax
@@ -365,8 +365,8 @@ gpu_frame:
     call    gns_us                        ; calibrated GPU ns -> us
     cmp     eax, 200000
     jae     .ov
-    add     [g_ovl_gus], eax
-    inc     dword [g_ovl_gn]
+    add     [OCC_pf_s_ovlg], eax              ; OVL_GPU: us sum / samples (the profiling module)
+    inc     dword [OCC_pf_p_ovlg]
     mov     [OCC_gov_ovl_us], eax             ; the busy estimate leaves our overlay out
 .ov:mov     dword [OCC_gov_hy_us], 0          ; governor upscale GPU time of that frame
     cmp     byte [g_hy_iss + ebx], 0
@@ -471,7 +471,7 @@ gpu_frame:
 .ph:mov     eax, [gt_tsa + esi*4 + 4]         ; GPU ns of the phase -> us
     sub     eax, [gt_tsa + esi*4]
     call    gns_us                        ; calibrated GPU ns -> us
-    add     [g_gt_us + esi*4], eax
+    add     [OCC_pf_gph_us + esi*4], eax      ; GPU_PHASE (the profiling module)
     test    dword [gt_issued], 1 << GM_LGT    ; governor all markers in that frame = phase sample
     jz      .pg
     mov     [OCC_gov_ph + esi*4], eax
@@ -486,20 +486,20 @@ gpu_frame:
 .wq:sub     eax, edx
     xor     edx, edx
     div     dword [gt_tpu]
-    add     [g_gt_cpu + esi*4], eax
+    add     [OCC_pf_gph_cpu + esi*4], eax
     inc     esi
     cmp     esi, GM_PH
     jb      .ph
     cmp     byte [set_pstats], 0              ; (FULL only; the governor's inputs above/below are not touched):
     je      .pn0
-    ; UPSC (the HY slot pair) and IDLE (PRESENT stamp - LM stamp) get their own columns (g_gt_us[GM_PH + 0 / 1]).
+    ; UPSC (the HY slot pair) and IDLE (PRESENT stamp - LM stamp) get their own columns (pf_gph_us[GM_PH + 0 / 1]).
     ; The upscale and the limiter idle sit in whichever phases contain them: HUD normally, but GLOW (SCOPEA / SCOPEB are
     ; issued at Present, after the limiter) when Halo's 0x6C460 does not run. Each phase gives up its overlap with
     ; [HY start, HY end] and [LM stamp, PRESENT].
     mov     eax, [OCC_gov_hy_us]
-    add     [g_gt_us + (GM_PH + 0) * 4], eax
+    add     [OCC_pf_gph_us + (GM_PH + 0) * 4], eax
     mov     eax, [g_lm_us]
-    add     [g_gt_us + (GM_PH + 1) * 4], eax
+    add     [OCC_pf_gph_us + (GM_PH + 1) * 4], eax
     push    ebx
     mov     ebp, [gt_tsa]
     xor     esi, esi
@@ -520,10 +520,10 @@ gpu_frame:
     push    edx
     call    gns_us
     pop     edx
-    cmp     eax, [g_gt_us + esi*4]
+    cmp     eax, [OCC_pf_gph_us + esi*4]
     jbe     .oc
-    mov     eax, [g_gt_us + esi*4]
-.oc:sub     [g_gt_us + esi*4], eax
+    mov     eax, [OCC_pf_gph_us + esi*4]
+.oc:sub     [OCC_pf_gph_us + esi*4], eax
 .on:inc     esi
     cmp     esi, GM_PH
     jb      .ob
@@ -532,12 +532,13 @@ gpu_frame:
     xchg    eax, [g_xs_cull]                  ; the phases through g_wait_run; here they are summed in us
     xor     edx, edx
     div     dword [gt_tpu]
-    add     [g_gt_cpu + (GM_PH + 2) * 4], eax
+    add     [OCC_pf_gph_cpu + (GM_PH + 2) * 4], eax
     xor     eax, eax
     xchg    eax, [g_xs_upsc]
     xor     edx, edx
     div     dword [gt_tpu]
-    add     [g_gt_cpu + (GM_PH + 0) * 4], eax
+    mov     [OCC_pf_u_upsc], eax              ; UPSC: the last sample (the profiling module)
+    add     [OCC_pf_gph_cpu + (GM_PH + 0) * 4], eax
 .pn0:
     test    dword [gt_issued], 1 << GM_LGT    ; governor tell the governor a new sample is there
     jz      .pn
@@ -570,7 +571,7 @@ gpu_frame:
     mov     [OCC_gov_gpu_span_last], eax
     cmp     byte [set_pstats], 0
     je      .nm
-    add     [g_gt_msp], eax                   ; the measured span, summed beside the estimate (g_gt_span)
+    add     [OCC_pf_s_span], eax              ; GPU_SPAN: the measured span, summed beside the estimate (GPU_BUSY)
 .nm:
     cmp     dword [OCC_gov_gpu_meas], 0       ; governor the governor gets the busy estimate (span if none)
     je      .sp
@@ -578,7 +579,7 @@ gpu_frame:
     je      .sp
     mov     eax, [OCC_gov_gpu_busy_last]
 .sp:mov     [g_gpu_fr_us], eax                ; governor the governor's GPU time (frame-2)
-    add     [g_gt_span], eax
+    add     [OCC_pf_s_busy], eax              ; GPU_BUSY
     mov     eax, [gt_tsa + GM_PRESENT*4]      ; GPU frame period: Present -> Present
     mov     esi, [gt_tsc + GM_PRESENT*4]      ; and the CPU period of the
     xchg    esi, [g_gt_cprev]                 ; same two Presents (calibration)
@@ -593,9 +594,9 @@ gpu_frame:
     call    gns_us
     cmp     eax, 1000000                      ; > 1 s: gap (pause, load)
     ja      .np
-    add     [g_gt_per], eax
-    inc     dword [g_gt_nper]
-.np:inc     dword [g_gt_n]
+    add     [OCC_pf_s_per], eax               ; GPU_PERIOD
+    inc     dword [OCC_pf_p_per]
+.np:inc     dword [OCC_pf_p_busy]
 .clr:
     mov     dword [g_gm_mask + ebx*4], 0
     mov     byte [g_lm_iss + ebx], 0          ; the set's limiter point goes with it
@@ -629,22 +630,8 @@ gt_wts:      times GM_N dd 0                  ; g_wait_run per marker
 g_gm_wts:    times 3 * GM_N dd 0
     FR_GUARD_END g_gm_wts
 g_wait_run:  dd 0
-g_ovl_cyc:   dd 0                             ; debug overlay CPU (TSC sum)
-; GT_NX extra columns after the GM_PH phases: [GM_PH + 0] UPSC (GPU: upscale, CPU: upscale), [+ 1] IDLE (GPU only),
-; [+ 2] CULL (CPU only). Both arrays are cleared together with the scalars below (GT_CLR_DW).
-GT_NX        equ 3
-    FR_GUARD_BEGIN g_gt_us
-g_gt_us:     times GM_PH + GT_NX dd 0         ; GPU us per phase (sum over g_gt_n frames)
-    FR_GUARD_END g_gt_us
-    FR_GUARD_BEGIN g_gt_cpu
-g_gt_cpu:    times GM_PH + GT_NX dd 0         ; CPU us per phase (sum)
-    FR_GUARD_END g_gt_cpu
-g_gt_span:   dd 0                             ; GPU busy ESTIMATE us (gov_gpu_busy_last, the span only if there is none): sum
-g_gt_per:    dd 0
-g_gt_nper:   dd 0
-g_gt_n:      dd 0
-g_gt_msp:    dd 0                             ; measured span (window begin -> Present) us: sum
-GT_CLR_DW    equ 2 * (GM_PH + GT_NX) + 5      ; dwords cleared per overlay update (governor no pixel counts)
+; (the period sums of the stats page, GPU_PHASE / GPU_BUSY / GPU_SPAN / GPU_PERIOD, live in src/pf.c: pf_gph_us / pf_gph_cpu / pf_ps / pf_pn, 28 phase slots: [25] UPSC (GPU: upscale,
+; CPU: upscale), [26] IDLE (GPU only), [27] CULL (CPU only))
 g_gt_frames: dd 0                             ; presents in the stats period
 g_gt_prev:   dd 0
 g_gt_cprev:  dd 0                             ; CPU TSC at the last Present read

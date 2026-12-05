@@ -147,7 +147,7 @@ lim_wrap:
     rdtsc
     mov     [lim_t0], eax
     DEV_WAIT_BEGIN lim_devwait
-    mov     eax, [g_ld_slp]
+    mov     eax, [OCC_pf_c_pace]
     mov     [lim_s0], eax
     pop     edx
     pop     eax
@@ -158,11 +158,11 @@ lim_wrap:
     sub     eax, [lim_t0]
     DEV_WAIT_END lim_devwait
     add     [g_pw_wait], eax                  ; telemetry: whole limiter wait
-    mov     edx, [g_ld_slp]
+    mov     edx, [OCC_pf_c_pace]
     sub     edx, [lim_s0]                     ; Sleep(1)s already counted
     sub     eax, edx
     jb      .z
-    add     [g_ld_slp], eax
+    add     [OCC_pf_c_pace], eax              ; PACE_WAIT (the profiling module)
     add     [g_wait_all], eax
     add     [g_wait_run], eax                 ; Limiter wait is excluded from phase CPU
 .z: pop     edx
@@ -186,7 +186,7 @@ ld_slp:
     rdtsc
     sub     eax, [esp + 8]
     DEV_WAIT_END ld_slp_devwait
-    add     [g_ld_slp], eax
+    add     [OCC_pf_c_pace], eax              ; PACE_WAIT (the profiling module)
     add     [g_wait_all], eax                 ;
     add     [g_wait_run], eax                 ; Sleep is a wait (lim_wrap adds only what is not Sleep)
     pop     edx
@@ -204,10 +204,10 @@ ld_frame:
     or      al, [set_pstats]
     jnz     .on
     xor     eax, eax                          ; overlays off: keep the sums empty
-    mov     [g_ovl_cyc], eax                  ; (the CPU % subtracts it)
+    mov     [OCC_pf_s_ovl], eax               ; (the CPU % subtracts it)
     mov     [g_ld_gpu], eax
     mov     [g_ld_vbl], eax
-    mov     [g_ld_slp], eax
+    mov     [OCC_pf_s_pace], eax
     mov     [ld_prev], eax
 %ifdef HANGG
     mov     eax, [OCC_dev_total]             ; stats off: do not charge earlier off-screen dev work to the next readout
@@ -236,7 +236,6 @@ ld_vbl_t0:   dd 0
 ld_cap:      dd 0x7FFFFFFF                    ; set from the TSC rate (1 s)
 g_ld_gpu:    dd 0                             ; TSC sums over the stats period
 g_ld_vbl:    dd 0
-g_ld_slp:    dd 0
 g_ld_frame:  dd 0
 g_ld_n:      dd 0
 ALIGN 4

@@ -1515,7 +1515,9 @@ pf_ov_build	ov_tag_tears
 pf_ov_build	ov_tags_dbg
 pf_ov_build	ov_tenths
 pf_ov_build	ov_wrap
+pf_ov_build	pf_now
 pf_ov_build	pf_put
+pf_ov_build	pf_to_us
 pf_overhead	pf_now
 pf_rec_cyc	pf_scale
 pf_rect_cyc	pf_scale

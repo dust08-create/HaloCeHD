@@ -16,6 +16,7 @@ E = Emu(sys.argv[1], sys.argv[2]); S = E.S
 for _l in open(os.path.splitext(sys.argv[2])[0] + '.syms'):
     _m = re.match(r'(OCC_\w+) equ 0x([0-9a-f]+)', _l)
     if _m and _m.group(1) not in S: S[_m.group(1)] = int(_m.group(2), 16)
+pf_ids.legacy(S)                                         # S5b (#350): the page's old cells are rows of the profiling module (pf_ps / pf_pn / pf_gph_* / pf_us): the old names resolve to them, the seeds and their order are unchanged
 RECORD = '--record' in sys.argv
 DUMP = [] if os.environ.get('OVFMT_DUMP') else None   # per-cell values after each pass (debugging a state difference)
 LVL = pf_ids.level(S)                                    # 0 release, 1 playtest, 2 telem / ptagent, 3 study
@@ -39,7 +40,7 @@ CELLS = [
     ('g_gm_last_us', 4, 1, 'u'), ('g_popts_on', 1, 1, 'b'), ('g_lsc_last_n', 4, 1, 'n'), ('g_lsc_last_c', 4, 1, 'u'), ('g_lsc_last_k', 4, 1, 'u'),
     ('g_lgt_last_t', 4, 1, (0xFFFFFFFF, 0xFFFFFFFF, 0, 37, 1000, 99999)), ('g_lgt_last_us', 4, 1, 'u'), ('g_lgt_last_m', 4, 1, 'u'), ('g_lgt_last_n', 4, 1, 'u'),
     ('g_vis_late_l', 4, 1, 'u'), ('g_occ_on', 1, 1, 'o'), ('g_oc_n', 4, 1, 'n'), ('g_oc_sum', 4, 4, 'u'),
-    ('g_ld_gpu', 4, 1, 'u'), ('g_ld_vbl', 4, 1, 'u'), ('g_ld_slp', 4, 1, 'u'), ('g_ld_frame', 4, 1, 'u'), ('g_ld_n', 4, 1, 'n'),
+    ('g_ld_gpu', 4, 1, 'u'), ('g_ld_vbl', 4, 1, 'u'), ('g_ld_slp_pg', 4, 1, 'u'), ('g_ld_frame', 4, 1, 'u'), ('g_ld_n', 4, 1, 'n'),
     ('g_st_x1', 4, 1, (632, 632, 1132, 848, 100, 8, 2000)),
     ('g_vis_dbg_exp', 4, 1, 'u'), ('g_vis_dbg_raw', 4, 1, 'u'),
     ('OCC_seam_runs', 4, 1, (0, 1, 2, 7)), ('OCC_g_seam_menu', 1, 1, 'b'), ('OCC_seam_sbl', 4, 1, (0, 0, 1, 3)), ('OCC_seam_part', 1, 1, 'b'),
@@ -89,7 +90,7 @@ def state():                                             # every cell the format
     h = hashlib.sha256()
     for n, w, c, k in CELLS:
         if n != 'OCC_dev_total': h.update(cell_bytes(n, w, c))   # (the dev CPU ledger counts the instructions run: an input here, it differs per build by design)
-    h.update(E.mem(A('g_gt_us'), 61 * 4))                # the whole period block the GPU lines restart (us, cpu, span, per, nper, n, msp)
+    for a_, n_ in pf_ids.gt_block(S): h.update(E.mem(a_, 4 * n_))   # the whole period block the GPU lines restart (us, cpu, span, per, nper, n, msp; S5b: the cells of the pf rows, same order)
     h.update(E.mem(A('st_ready'), 4))
     if DUMP is not None: DUMP.append({n: cell_bytes(n, w, c).hex() for n, w, c, k in CELLS if k is not None})
     return h.hexdigest()

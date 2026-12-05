@@ -3,26 +3,26 @@
 Own every timer, counter and meter of the product (D-arch-86, #317): each quantity is measured once, in one place, and every reader (governor, stats overlay, telemetry record, measure jobs) reads that one value. Feature code places one-line site macros and never touches a counter.
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="6799 bytes">6.64 KB</span> (includes alignment).
+Release cave: <span title="7695 bytes">7.51 KB</span> (includes alignment).
 
 ## Routines
 
 - `pf_k` — pf_k: gives the one measured processor-clock rate (ticks per microsecond) as a divisor that is never zero (src/pf.h:65)
 - `pf_now` — pf_now: reads the low part of the processor clock (src/pf.h:32)
-- `pf_rec_cyc` — pf_rec_cyc: the GEAA record path&#x27;s CPU cycles of the frame so far (the sampled record leaf scaled by its exact call count plus the contrast poll), for the SEAM value and the dev readers that run before the frame closes (src/pf.c:154)
-- `pf_ov_build` — pf_ov_build: builds the whole statistics text once a second for the overlay (src/pf_ov.c:371)
-- `pf_frame` — pf_frame: collects the latest frame’s time in each measured part (ticks, AI, objects, effects, GEAA, culler, interpolation, governor) for the governor, separating busy work from waiting (src/pf.c:297)
-- `pf_window` — pf_window: publishes average and maximum costs and their normal variation when the governor’s group of measured frames closes (src/pf.c:357)
-- `pf_clear` — pf_clear: clears the totals of the current measurement window before a new one begins (src/pf.c:276)
+- `pf_rec_cyc` — pf_rec_cyc: the GEAA record path&#x27;s CPU cycles of the frame so far (the sampled record leaf scaled by its exact call count plus the contrast poll), for the SEAM value and the dev readers that run before the frame closes (src/pf.c:164)
+- `pf_ov_build` — pf_ov_build: builds the whole statistics text once a second for the overlay (src/pf_ov.c:377)
+- `pf_frame` — pf_frame: collects the latest frame’s time in each measured part (ticks, AI, objects, effects, GEAA, culler, interpolation, governor) for the governor, separating busy work from waiting (src/pf.c:293)
+- `pf_window` — pf_window: publishes average and maximum costs and their normal variation when the governor’s group of measured frames closes (src/pf.c:360)
+- `pf_clear` — pf_clear: clears the totals of the current measurement window before a new one begins (src/pf.c:272)
 - `pf_to_us` — pf_to_us: converts processor cycles to microseconds with the measured clock rate, never an assumed one (src/pf.h:64)
-- `pf_ms` — pf_ms: formats a measured duration in milliseconds for the performance overlay (src/pf.c:376)
-- `ov_grp` — ov_grp: formats one line of per-frame milliseconds for each group of graphics or processor phases (src/pf_ov.c:118)
-- `ov_det` — ov_det: formats the detail line of fine graphics phases (lights, big surfaces, effects) (src/pf_ov.c:130)
-- `ov_dec` — ov_dec: appends an unsigned decimal number to the overlay text (src/pf_ov.c:38)
-- `ov_gpu_clr` — ov_gpu_clr: restarts the graphics timing sums of the overlay period (src/pf_ov.c:138)
+- `pf_ms` — pf_ms: formats a measured duration in milliseconds for the performance overlay (src/pf.c:379)
+- `ov_gpu_clr` — ov_gpu_clr: restarts the graphics timing sums of the overlay period (src/pf_ov.c:143)
+- `ov_grp` — ov_grp: formats one line of per-frame milliseconds for each group of graphics or processor phases (src/pf_ov.c:123)
+- `ov_dec` — ov_dec: appends an unsigned decimal number to the overlay text (src/pf_ov.c:43)
+- `ov_det` — ov_det: formats the detail line of fine graphics phases (lights, big surfaces, effects) (src/pf_ov.c:135)
 - `pf_lw_t1` — pf_lw_t1: the end of a timed call of a sampled net leaf: books the elapsed cycles minus the waits booked inside it (src/pf.h:153)
-- `pf_gov_end` — pf_gov_end: finishes measuring the governor’s own work and books it, net of the waits inside it, to its quantity so its cost is counted accurately (src/pf.c:264)
-- `ov_us` — ov_us: appends a microsecond value as milliseconds with one decimal, cut not rounded (src/pf_ov.c:45)
+- `pf_gov_end` — pf_gov_end: finishes measuring the governor’s own work and books it, net of the waits inside it, to its quantity so its cost is counted accurately (src/pf.c:260)
+- `ov_us` — ov_us: appends a microsecond value as milliseconds with one decimal, cut not rounded (src/pf_ov.c:50)
 - 41 more supporting routines; request `--card profiling --routine NAME` for a contract.
 
 ## Hooks
@@ -48,11 +48,11 @@ Called by: culler (8), dev (7), geaa (34), governor (5).
 ## Buffers and lifetime
 
 - `s291_mod`: <span title="2048 bytes">2 KB</span>; static in the cave
+- `pf_gph_cpu`: <span title="112 bytes">112 B</span>; static in the cave
+- `pf_gph_us`: <span title="112 bytes">112 B</span>; static in the cave
 - `s291_x`: <span title="104 bytes">104 B</span>; static in the cave
 - `s291_c`: <span title="52 bytes">52 B</span>; static in the cave
 - `s291_n`: <span title="52 bytes">52 B</span>; static in the cave
-- `pf_gi_max`: <span title="12 bytes">12 B</span>; static in the cave
-- `pf_gi_mean`: <span title="12 bytes">12 B</span>; static in the cave
 - `pf_gm`: <span title="12 bytes">12 B</span>; static in the cave
 - `pf_gs`: <span title="12 bytes">12 B</span>; static in the cave
 - `pf_tmp`: <span title="12 bytes">12 B</span>; static in the cave
@@ -75,7 +75,7 @@ More: [All module rules](../../../docs/modules/profiling.md).
 
 ## Mechanical flags
 
-- 17 buffers with unknown size
+- 19 buffers with unknown size
 - 2 rules with no check
 
 ## Technique

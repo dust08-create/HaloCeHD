@@ -281,7 +281,7 @@ class Console:
         ms = median window frame_us / 1000, None when too few windows (the verdict fails loudly, no fallback). Presents / wall is LOGGED ONLY: the console is paced (~38 ms)
         against a 27.5 ms Halo frame, so it hides cost."""
         rig, a, p0, t0, ws, err = s.rig, s.a, s.rig.con.presents(), time.monotonic(), [], None
-        try: last = rig.u32('fa_win')
+        try: last = rig.u32('pf_win')
         except Exception as e: last, err = None, repr(e)
         while True:
             el = time.monotonic() - t0
@@ -289,7 +289,7 @@ class Console:
             time.sleep(0.25)
             if last is None: continue
             try:
-                wn = rig.u32('fa_win')
+                wn = rig.u32('pf_win')
                 if wn != last: last = wn; ws.append(rig.hw.fa_decode(lambda sym, n: rig.con.u32s(sym, n))['window']['frame_us'])
             except Exception as e: err = repr(e); last = None
         n, wall = rig.con.presents() - p0, time.monotonic() - t0

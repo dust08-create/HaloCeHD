@@ -4,21 +4,23 @@
  * the draw (dbg_draw_overlay: one SET_DRAW_MODE + TEXT_RENDER per line) and the data it owns; pf_ov_build reads and clears that data through the table
  * stats_build (61_stats.asm) passes: one pointer per asm-owned variable, in the order of the OVS_ enum below. Tiers (set_stats): 0 OFF, 1 FPS, 2 LIGHT, 3 FULL;
  * set_pstats adds the GPU / CPU phase lines + the GEAA / OPTS / OCC lines + the debug tags line (FULL). Lines are NUL separated, an empty line ends the list.
+ * S5b (#350): the TIMINGS and event counts come from the profiling module's rows (src/pf_q.h: PACE_WAIT, GPU_BUSY, GPU_SPAN, GPU_PERIOD, GPU_PHASE, OVL_CPU, OVL_GPU, MK, UPSC (the page column of
+ * GPU_PHASE), the idle split in the ATTR line); the state fields (resolution, AA, DYN, memory, lever levels, culler counts) stay read from their owners (D-arch-112), and so do the
+ * waits and clocks of the load line that S5c replaces (g_ld_*, g_vw_cyc, g_xs_*). Each line says which pf row it shows in docs/modules/profiling.md.
  * The text is rebuilt once a second, so nothing here is hot (SIMD: rejected). Include after seam.c / telem.c (the sources it reads are C globals). */
 #pragma GCC push_options
 #pragma GCC optimize("Os")                                /* cold: once a second, size over speed (as the file layer in helpers.h) */
 #define OV_TEXT_N 4096u                                   /* wchars of the text buffer and of the wrap buffer */
 #define OV_DYN_MODE 6u                                    /* 00_header.asm DYN_MODE: the DYNAMIC RESOLUTION row of res_modes */
-#define OV_PH 25u                                         /* 40_gpu_timing.asm GM_PH: fine GPU phases; the CPU / GPU sums have GM_PH + 3 slots (UPSC / WAIT / CULL) */
-#define OV_CLR_DW (2u * (OV_PH + 3u) + 5u)                /* 49_gpu_markers.asm GT_CLR_DW: us, cpu, span, per, nper, n, msp restart each refresh */
+#define OV_PH 25u                                         /* 40_gpu_timing.asm GM_PH: fine GPU phases; the CPU / GPU sums have GM_PH + 3 slots (UPSC / IDLE / CULL: PF_GPH_N) */
+_Static_assert(OV_PH + 3u == PF_GPH_N && OV_PH + 0u == PF_GPH_UPSC && OV_PH + 1u == PF_GPH_IDLE && OV_PH + 2u == PF_GPH_CULL, "pf_ov.c: GPU_PHASE slots");
 
 /* the asm-owned variables, in the order of stats_build's table (61_stats.asm stats_build.src) */
 enum {
     OVS_SET_STATS, OVS_SET_PSTATS, OVS_TEXT, OVS_FPS10, OVS_TEARS, OVS_IPK, OVS_MMSTATS, OVS_RES_W, OVS_RES_H, OVS_CUR_MS, OVS_RES_CUR,
-    OVS_DYN_H, OVS_DYN_MAXH, OVS_DYN_CHG, OVS_VIS_EXP, OVS_VIS_RAW, OVS_GT_N, OVS_GT_SPAN, OVS_GT_MSP, OVS_GT_PER, OVS_GT_NPER,
-    OVS_GT_US, OVS_GT_CPU, OVS_GT_FRAMES, OVS_TSC_US, OVS_OVL_CYC, OVS_OVL_GUS, OVS_OVL_GN, OVS_VW_CYC, OVS_XS_CULL, OVS_XS_UPSC,
-    OVS_MK_US, OVS_POPTS_ON, OVS_LSC_N, OVS_LSC_C, OVS_LSC_K, OVS_LGT_T, OVS_LGT_US, OVS_LGT_M, OVS_LGT_N, OVS_VIS_LATE, OVS_OCC_ON,
-    OVS_OC_N, OVS_OC_SUM, OVS_AB, OVS_IP_EN, OVS_LD_GPU, OVS_LD_VBL, OVS_LD_SLP, OVS_LD_FRAME, OVS_LD_N, OVS_X1, OVS_BLD, OVS_WBUF,
+    OVS_DYN_H, OVS_DYN_MAXH, OVS_DYN_CHG, OVS_VIS_EXP, OVS_VIS_RAW, OVS_GT_FRAMES, OVS_TSC_US, OVS_VW_CYC, OVS_XS_CULL, OVS_XS_UPSC,
+    OVS_POPTS_ON, OVS_LSC_N, OVS_LSC_C, OVS_LSC_K, OVS_LGT_T, OVS_LGT_US, OVS_LGT_M, OVS_LGT_N, OVS_VIS_LATE, OVS_OCC_ON,
+    OVS_OC_N, OVS_OC_SUM, OVS_AB, OVS_IP_EN, OVS_LD_GPU, OVS_LD_VBL, OVS_LD_FRAME, OVS_LD_N, OVS_X1, OVS_BLD, OVS_WBUF,
 #if defined(TELEM) || defined(PLAYTEST)
     OVS_LD_DEV_PREV,
 #endif
@@ -28,6 +30,9 @@ static void *const *ov_s;
 #define OV_U8(i)  (*(u8 *)ov_s[i])
 #define OV_U32(i) (*(u32 *)ov_s[i])
 #define OV_A32(i) ((u32 *)ov_s[i])
+/* the page rows (src/pf.c): the period sums and sample counts the asm and pf_frame add to, cleared here */
+#define OV_GN   pf_pn[PQ_GPU_BUSY]                        /* GPU read-back samples: GPU_BUSY and GPU_SPAN */
+#define OV_NPER pf_pn[PQ_GPU_PERIOD]
 #define OV_EST (gov_gpu_meas && gov_gpu_busy_last)          /* the busy ESTIMATE exists: the label says EST (else the measured span) */
 
 
@@ -70,11 +75,11 @@ static u16 *ov_load_line(u16 *d)
     u32 n = OV_U32(OVS_LD_N), k = OV_U32(OVS_TSC_US), fr, w, p;
     if (n && k) {
         d = pf_put(d, "CPU ");
-        w = OV_U32(OVS_LD_GPU) + OV_U32(OVS_LD_VBL) + OV_U32(OVS_LD_SLP) + OV_U32(OVS_VW_CYC);
+        w = OV_U32(OVS_LD_GPU) + OV_U32(OVS_LD_VBL) + pf_ps[PQ_PACE_WAIT] + OV_U32(OVS_VW_CYC);
 #if defined(TELEM) || defined(PLAYTEST)
         { u32 t = dev_total; w += t - OV_U32(OVS_LD_DEV_PREV); OV_U32(OVS_LD_DEV_PREV) = t; }   /* the dev CPU ledger since the last readout */
 #else
-        w += OV_U32(OVS_OVL_CYC);                         /* (the overlay is not the game's CPU) */
+        w += pf_ps[PQ_OVL_CPU];                           /* (the overlay is not the game's CPU) */
 #endif
         fr = OV_U32(OVS_LD_FRAME);
         if (fr) {                                         /* (a zero frame sum leaves the 'CPU ' above unterminated: the next text follows it) */
@@ -82,13 +87,13 @@ static u16 *ov_load_line(u16 *d)
             else { u32 hi; __asm__("mull %%ebx\n\tdivl %%ecx" : "=a"(p), "=d"(hi) : "0"(w), "b"(100u), "c"(fr) : "cc"); }   /* w x 100 / frame, w < frame: fits */
             d = ov_dec(d, 100u - p);
             d = pf_put(d, (OV_EST) ? "% OF FRAME  GPU EST " : "% OF FRAME  GPU ");
-            if (OV_U32(OVS_GT_NPER) && OV_U32(OVS_GT_N)) {
-                u32 a = OV_U32(OVS_GT_SPAN) / OV_U32(OVS_GT_N) * 100u, per = OV_U32(OVS_GT_PER) / OV_U32(OVS_GT_NPER);
+            if (OV_NPER && OV_GN) {
+                u32 a = pf_ps[PQ_GPU_BUSY] / OV_GN * 100u, per = pf_ps[PQ_GPU_PERIOD] / OV_NPER;
                 if (per) { a /= per; d = ov_dec(d, a > 100u ? 100u : a); *d++ = '%'; }
                 else *d++ = '-';
             } else *d++ = '-';
             d = pf_put(d, "  WAIT GPU "); d = ov_us(d, OV_U32(OVS_LD_GPU) / k / n);
-            d = pf_put(d, " LIMIT "); d = ov_us(d, OV_U32(OVS_LD_SLP) / k / n);
+            d = pf_put(d, " LIMIT "); d = ov_us(d, pf_ps[PQ_PACE_WAIT] / k / n);
             if (OV_U8(OVS_SET_STATS) == 3) {
                 d = pf_put(d, " VSYNC "); d = ov_us(d, OV_U32(OVS_LD_VBL) / k / n);
                 d = pf_put(d, " FLARE "); d = ov_us(d, OV_U32(OVS_VW_CYC) / k / n);
@@ -99,7 +104,7 @@ static u16 *ov_load_line(u16 *d)
         }
     }
     ov_ldn = n;                                           /* (frames of this second: the GPU lines average the OVL CPU with it) */
-    OV_U32(OVS_LD_GPU) = 0; OV_U32(OVS_LD_VBL) = 0; OV_U32(OVS_LD_SLP) = 0; OV_U32(OVS_LD_FRAME) = 0; OV_U32(OVS_LD_N) = 0;
+    OV_U32(OVS_LD_GPU) = 0; OV_U32(OVS_LD_VBL) = 0; pf_ps[PQ_PACE_WAIT] = 0; OV_U32(OVS_LD_FRAME) = 0; OV_U32(OVS_LD_N) = 0;
     if (!OV_U8(OVS_SET_PSTATS)) OV_U32(OVS_VW_CYC) = 0;   /* (the GPU lines clear the flare wait and the OVL sums) */
     return d;
 }
@@ -127,42 +132,43 @@ static u16 *ov_grp(u16 *d, const struct ov_grp *g, const u32 *sum, u32 n)       
     *d++ = 0;
     return d;
 }
-static u16 *ov_det(u16 *d, const char *pre, u32 first, u32 cnt, u32 n)             /* .det: the fine phases of LIT / BSPN / FX */
+static u16 *ov_det(u16 *d, const char *pre, u32 first, u32 cnt, u32 n)             /* .det: the fine phases of LIT / BSPN / FX (GPU_PHASE) */
 {
     u32 i;
     d = pf_put(d, pre);
-    for (i = 0; i < cnt; i++) { d = pf_put(d, ov_fine[first + i - 5u]); d = ov_us(d, OV_A32(OVS_GT_US)[first + i] / n); }
+    for (i = 0; i < cnt; i++) { d = pf_put(d, ov_fine[first + i - 5u]); d = ov_us(d, pf_gph_us[first + i] / n); }
     *d++ = 0;
     return d;
 }
 static void ov_gpu_clr(void)                              /* the GPU sums restart (also at LIGHT, which keeps them short) */
 {
-    u32 i, *z = OV_A32(OVS_GT_US);
-    for (i = 0; i < OV_CLR_DW; i++) z[i] = 0;
-    OV_U32(OVS_GT_FRAMES) = 0; OV_U32(OVS_VW_CYC) = 0; OV_U32(OVS_OVL_CYC) = 0; OV_U32(OVS_OVL_GUS) = 0; OV_U32(OVS_OVL_GN) = 0;
+    u32 i;
+    for (i = 0; i < PF_GPH_N; i++) pf_gph_us[i] = pf_gph_cpu[i] = 0;
+    pf_ps[PQ_GPU_BUSY] = 0; pf_ps[PQ_GPU_PERIOD] = 0; OV_NPER = 0; OV_GN = 0; pf_ps[PQ_GPU_SPAN] = 0;
+    OV_U32(OVS_GT_FRAMES) = 0; OV_U32(OVS_VW_CYC) = 0; pf_ps[PQ_OVL_CPU] = 0; pf_ps[PQ_OVL_GPU] = 0; pf_pn[PQ_OVL_GPU] = 0;
     OV_U32(OVS_XS_CULL) = 0; OV_U32(OVS_XS_UPSC) = 0;     /* (the CULL / UPSC CPU sums restart with g_gt_n) */
 }
 static u16 *ov_gpu_lines(u16 *d)
 {
-    u32 n = OV_U32(OVS_GT_N), k = OV_U32(OVS_TSC_US), v;
+    u32 n = OV_GN, k = OV_U32(OVS_TSC_US), v;
     if (n) {
         d = pf_put(d, (OV_EST) ? "GPU EST " : "GPU ");
-        d = ov_us(d, OV_U32(OVS_GT_SPAN) / n);
-        d = pf_put(d, " (SPAN "); d = ov_us(d, OV_U32(OVS_GT_MSP) / n);
+        d = ov_us(d, pf_ps[PQ_GPU_BUSY] / n);
+        d = pf_put(d, " (SPAN "); d = ov_us(d, pf_ps[PQ_GPU_SPAN] / n);
         d = pf_put(d, ") OF ");
-        v = OV_U32(OVS_GT_PER);
-        if (OV_U32(OVS_GT_NPER)) v /= OV_U32(OVS_GT_NPER);
+        v = pf_ps[PQ_GPU_PERIOD];
+        if (OV_NPER) v /= OV_NPER;
         d = ov_us(d, v);
         d = pf_put(d, " MS FRAME");
         d = pf_put(d, "  NV2A "); d = ov_dec(d, ov_nv2a_mhz());              /* real clocks: NV2A core PLL, CPU (TSC) */
         d = pf_put(d, " MHZ  CPU "); d = ov_dec(d, k);
         d = pf_put(d, " MHZ");
         d = pf_put(d, "  OVL CPU ");                                         /* the overlay's own cost (CPU: the load line's frame count; GPU: OVL slot) */
-        v = (k && ov_ldn) ? OV_U32(OVS_OVL_CYC) / k / ov_ldn : 0u;
+        v = (k && ov_ldn) ? pf_ps[PQ_OVL_CPU] / k / ov_ldn : 0u;
         d = ov_us(d, v);
         d = pf_put(d, " GPU ");
-        v = OV_U32(OVS_OVL_GUS);
-        if (OV_U32(OVS_OVL_GN)) v /= OV_U32(OVS_OVL_GN);
+        v = pf_ps[PQ_OVL_GPU];
+        if (pf_pn[PQ_OVL_GPU]) v /= pf_pn[PQ_OVL_GPU];
         d = ov_us(d, v);
 #if defined(TELEM) || defined(PLAYTEST)
         d = pf_put(d, " DEV ");
@@ -171,8 +177,8 @@ static u16 *ov_gpu_lines(u16 *d)
         dev_sum_us = 0; dev_n = 0; dev_max_us = 0;
 #endif
         *d++ = 0;
-        d = pf_put(d, "GPU "); d = ov_grp(d, ov_gg, OV_A32(OVS_GT_US), n);
-        d = pf_put(d, "CPU "); d = ov_grp(d, ov_gc, OV_A32(OVS_GT_CPU), n);
+        d = pf_put(d, "GPU "); d = ov_grp(d, ov_gg, pf_gph_us, n);
+        d = pf_put(d, "CPU "); d = ov_grp(d, ov_gc, pf_gph_cpu, n);
         d = ov_det(d, "LIT ", 5, 6, n);
         d = ov_det(d, "BSPN ", 11, 6, n);
         d = ov_det(d, "FX ", 17, 5, n);
@@ -221,7 +227,7 @@ static u16 *ov_opts_line(u16 *d)
         if (i != 7u) *d++ = '/';
     }
     d = ov_pair(d, "  P ", gov_probes, gov_kept);
-    d = ov_sl(d, "  MK ", OV_U32(OVS_MK_US)); *d++ = 'U'; *d++ = 'S'; *d++ = 0;
+    d = ov_sl(d, "  MK ", pf_us[PQ_MK]); *d++ = 'U'; *d++ = 'S'; *d++ = 0;
     d = pf_put(d, OV_U8(OVS_POPTS_ON) ? "ADAPTIVE QUALITY ON" : "ADAPTIVE QUALITY OFF");   /* --- ADAPTIVE QUALITY + what the opts did */
     n = OV_U32(OVS_LSC_N);
     d = ov_sl(d, "  LIGHT SC ", n); *d++ = ' '; d = ov_dec(d, n ? OV_U32(OVS_LSC_C) / n : 0u); *d++ = '%';
@@ -371,6 +377,7 @@ static u16 *ov_line2(u16 *d)                              /* size, AA by name, f
 void pf_ov_build(void *const *src)
 {
     u16 *t, *d;
+    u32 t0 = PF_T0(OVL_FMT);                                /* OVL_FMT (dev): the cost of this text build, us (the page does not show it yet; a constant 0 in release) */
     ov_s = src;
     t = d = (u16 *)ov_s[OVS_TEXT];
     if (OV_U8(OVS_SET_STATS)) {                             /* DEBUG STATS: basic lines */
@@ -392,5 +399,6 @@ end:
     OV_U32(OVS_VIS_EXP) = 0; OV_U32(OVS_VIS_RAW) = 0;
     *d++ = 0;
     ov_wrap(t);
+    if (PF_ON(OVL_FMT)) pf_us[PQ_OVL_FMT] = pf_to_us(pf_now() - t0);
 }
 #pragma GCC pop_options

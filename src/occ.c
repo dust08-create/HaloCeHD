@@ -92,6 +92,23 @@ struct occ_stats occ_last;         /* last finished frame, for the overlay */
 void occ_ov_syms(void)
 {
     __asm__ volatile(".globl pf_cull_us\n\t.set pf_cull_us, pf_us + %c0" :: "i"(PQ_CULL * 4));   /* the culler's one value (src/pf.c pf_us[PQ_CULL]) for the stats asm, #339 */
+    /* the stats page rows the asm writes (S5b, #350): the symbol is the cell of the row in the array (the ids are per flavour, so no byte offsets in the asm) */
+#define PFSYM(sym, arr, q) __asm__ volatile(".globl " #sym "\n\t.set " #sym ", " #arr " + %c0" :: "i"((q) * 4))
+    PFSYM(pf_c_pace, pf_cyc, PQ_PACE_WAIT);   /* cycles of the limiter / Sleep waits this frame (47_waits_limiter.asm) */
+    PFSYM(pf_c_ovl, pf_cyc, PQ_OVL_CPU);      /* cycles of the overlay draw this frame (31_present_pacing.asm present_hook) */
+    PFSYM(pf_n_tear, pf_cnt, PQ_TEAR);        /* late frames flipped at once (31_present_pacing.asm) */
+    PFSYM(pf_u_mk, pf_us, PQ_MK);             /* the markers' CPU of the last frame, us (49_gpu_markers.asm gpu_frame) */
+    PFSYM(pf_u_upsc, pf_us, PQ_UPSC);         /* the upscale's CPU of the last sample, us (49_gpu_markers.asm gpu_frame) */
+    PFSYM(pf_s_pace, pf_ps, PQ_PACE_WAIT);    /* the page's period sums (cycles): zeroed while the overlay is off (47_waits_limiter.asm ld_frame) */
+    PFSYM(pf_s_ovl, pf_ps, PQ_OVL_CPU);
+    PFSYM(pf_s_tear, pf_ps, PQ_TEAR);         /* the tears of this second (61_stats.asm stats_tick latches and clears it) */
+    PFSYM(pf_s_busy, pf_ps, PQ_GPU_BUSY);     /* sample rows (49_gpu_markers.asm gpu_frame): us sums and the sample counts */
+    PFSYM(pf_p_busy, pf_pn, PQ_GPU_BUSY);
+    PFSYM(pf_s_span, pf_ps, PQ_GPU_SPAN);
+    PFSYM(pf_s_per, pf_ps, PQ_GPU_PERIOD);
+    PFSYM(pf_p_per, pf_pn, PQ_GPU_PERIOD);
+    PFSYM(pf_s_ovlg, pf_ps, PQ_OVL_GPU);
+    PFSYM(pf_p_ovlg, pf_pn, PQ_OVL_GPU);
     OVSYM(windows); OVSYM(c_bsp); OVSYM(c_scn); OVSYM(c_env);
     OVSYM(otests); OVSYM(occl); OVSYM(ptest); OVSYM(pocc); OVSYM(ptris); OVSYM(ptocc);
     OVSYM(ltest); OVSYM(lhid); OVSYM(shdlod); OVSYM(shdocc); OVSYM(fxpart); OVSYM(fxcull); OVSYM(ptln); OVSYM(ptlocc);
