@@ -1,6 +1,6 @@
 /* disk_model.h - #258 (D-proc-101, D-arch-68/69): the virtual hard drive of the slow-disk simulation, a PURE function of its inputs: no kernel
  * call, no global, no division (the console build has no 64-bit divide). #included by disk_sim.c (dev builds) and by the host test
- * tests/host/test_disk_model.py, which feeds it request sequences and reads the due times back. Needs u32 from the includer.
+ * the retired test_disk_model (#379), which feeds it request sequences and reads the due times back. Needs u32 from the includer.
  *
  * One drive clock shared by reads AND writes (D-arch-68): a request that arrives at `now` (QPC ticks, 3,375,000 Hz) is serviced after the
  * drive is free,

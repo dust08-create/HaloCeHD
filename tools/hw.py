@@ -3448,7 +3448,7 @@ def occ(op, v=None):
 # seam_* one u32 each (floats as their bits). Results: seam_st (SM_ST, the C enum SM_* in order), seam_bst (SM_BST, SB_*), seam_sp[5][4]
 # spans {n, sum, min, max} us (ids 0 lines, 3 state, 4 chain), seam_cpu {frames, hook sum, gather sum, select sum, hook max, n, gather max,
 # select max, rest max} us (task 042),
-# seam_fv (vchk xy / z, a, b, rows c0..c3), and the block at seam_res (probe records, sweep). tests/test_hw.py checks SM_ST / SM_BST
+# seam_fv (vchk xy / z, a, b, rows c0..c3), and the block at seam_res (probe records, sweep). the retired test_hw (#379) checks SM_ST / SM_BST
 # against the enums of src/seam.c.
 SM_ST = ('runs', 'sk_window', 'sk_split', 'sk_msaa', 'sk_menu', 'sk_busy', 'sk_bind', 'sk_depth', 'sk_nomem', 'sk_vs', 'sk_nosnap', 'sk_mat',
          'sk_wait', 'sk_empty', 'row', 'w', 'h', 'draws', 'lines', 'lines_sum', 'lines_max', 'capped', 'sil', 'c0', 'c1', 'c2', 'c3', 'c4', 'c5',
@@ -3501,7 +3501,7 @@ SM_RST = ('rec', 'cap', 'skin', 'moved', 'alpha', 'bad', 'test', 'draw', 'us', '
           'hcl', 'hfront', 'hback', 'hout', 'hskip', 'hface',
           # task 102: records drawn without data (no lines), first-appearance builds admitted over the frame budget
           'ndrec', 'bnewp')                  # task 064: rigid nodes selected from a cached test list, lists recorded, edges those nodes did not walk
-# task 059: the skinned / first-person block (seam_model.c SK_*, in order; tests/test_hw.py checks it against the enum) and its CPU us
+# task 059: the skinned / first-person block (seam_model.c SK_*, in order; the retired test_hw (#379) checks it against the enum) and its CPU us
 SM_KST = ('rec', 'fp', 'big', 'build', 'edges', 'nbat', 'bad', 'parts', 'nodes', 'batch', 'bskip', 'test', 'draw', 'const', 'cull',
           'fprig', 'fpskin', 'fpbad', 'exact', 'us', 'usmax', 'frames', 'scr', 'near',   # task 061: + scratch refused, guard-dropped lines
           'proj', 'exactt', 'draws', 'lodn', 'lods',                   # task 062: skinned projections computed, exact facing tests run, draw calls
@@ -4864,7 +4864,7 @@ def _sim_core_parse(d):
 
 
 class Sim:
-    """the console + agent as ASSUMPTIONS says they behave (for --dry-run and tests/test_hw.py). Times are logical
+    """the console + agent as ASSUMPTIONS says they behave (for --dry-run and the retired test_hw (#379)). Times are logical
     seconds (x TS real). screen: title / menu / loading / game / hung / dead. paused: False / 'speed' / 'menu'.
     split: local player counts of the next loads (e.g. [4] = the next load comes up 4-player). In game the the retail RE notes 2d
     player chain is in memory (spawn of b30 from W3); sticks move it (0.079 units / tick at full forward)."""
@@ -4873,7 +4873,7 @@ class Sim:
     H, U, V = 0xEC700000, 0xE5F50386, 0xE5F60387
     VP = 0x3F1000                                   # telem_vp in the Sim
     BCFG, BST = 0x3F2000, 0x3F2100                  # task 024: burst_cfg / burst_st in the Sim
-    SM = 0x3F7000                                   # task 031: seam_* / g_seam_on (the Sim's layout; tests/test_hw.py also scatters them)
+    SM = 0x3F7000                                   # task 031: seam_* / g_seam_on (the Sim's layout; the retired test_hw (#379) also scatters them)
     SS = 0x3F9000                                   # task 033a: g_shot_count +0, g_shot_last +4, ss_err +8, ss_prune_keep +0xC, ss_prune_done +0x10, ss_del +0x14, g_shot_next +0x18
     GP = 0x3FC000                                   # #157: gov_gpu_busy_last +0, gov_gi_seq +4 (gov.c)
     TW = 0x3F8000                                # BUG-025: telem_where +0, telem_where_p +4, telem_rxlog_i +8, telem_rxlog +0x10
