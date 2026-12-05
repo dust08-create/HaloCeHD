@@ -17,7 +17,7 @@ use crate::fr;
 use crate::proc::{Fail, Res, argv, check_call, check_output, hx};
 
 pub const ORG: i64 = 0x3B_5000;
-/// Release C offset: 64-byte aligned, after the asm part (O2); S5b (#350) took 0x100 back when the stats asm shrank (release, playtest, telem, ptagent: asm -304 B; study keeps 0x1C800: the cave_check test pins it).
+/// Release C offset: 64-byte aligned, after the asm part (O2); S5b (#350) took 0x100 back when the stats asm shrank (release, playtest, telem, ptagent: asm -304 B; study keeps 0x1C800: the `cave_check` test pins it).
 pub const OCC_OFF: i64 = 0x1_6500;
 /// TELEM (ptagent included) C offset.
 pub const OCC_OFF_DEBUG: i64 = 0x1_B100;
