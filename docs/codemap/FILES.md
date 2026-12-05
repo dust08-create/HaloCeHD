@@ -238,128 +238,26 @@
   shd_ccall, shd_t_walk, shd_t_blur, shd_t_texsel, shd_t_rdraw, shb_t_walk, shb_t_setup, shb_t_cbind, shb_t_bbind, shb_t_cdraw, shb_t_obj
 - `src/tick.c` (549 lines): tick.c - governor TICK WORK ("dynamic tick ... visible and close objects tick higher").
   nmx_obj, nmx_sum, nmx_nodes, nmx_full, nmx_cheap, nmx_fp, tkd_alloc, tkd_tick, tkg_obj, tkd_anim, tkg_root, tkg_tan, tkg_tadd, tkg_cams, tkg_drawn, tkg_mclass, tkg_gclass, tkd_vclass, tkd_pre, tkd_post, nmx_pre, nmx_post, aip_pre, aip_post, att_pre, att_post, obi_pre, obi_post
-- `tests/emu_arena.py` (321 lines): !/usr/bin/env python3
-  check, k_alloc, k_free, h_alloc, kbytes, hdr, put, knob, act, st, apply, d3dlog, slots, pitch, arena_checks, place, mkhdr, run_wb, rt_globals_arena
-- `tests/emu_bug042.py` (86 lines): !/usr/bin/env python3
-  seed, dirty_clear, mark
-- `tests/emu_cbsp.py` (115 lines): !/usr/bin/env python3
-  check, leafhit, tree, run, suite
-- `tests/emu_d3d_rt.py` (380 lines): !/usr/bin/env python3
-  check, startpush, surf, stop_consumer, project, flip, _alloc, initfb, _ctex, _gsurf, _alloc2
-- `tests/emu_dbg.py` (175 lines): !/usr/bin/env python3
-  stockb, _Files, _exalloc, fake_quad, frame
-- `tests/emu_dev.py` (124 lines): !/usr/bin/env python3
-  check, intr, begin, end, delta, clock, gov, wait
-- `tests/emu_fa.py` (448 lines): !/usr/bin/env python3
-  check, site, calls_to, cyc, mkstub, coststub, frame, busy, rd, pfa, srec, frame341, sample
-- `tests/emu_fps.py` (187 lines): !/usr/bin/env python3
-  load_syms, Emu, check, frame
-- `tests/emu_fr.py` (189 lines): !/usr/bin/env python3
-  check, call, rd, wr, tx, mm, imp, ps
 - `tests/emu_fs.py` (514 lines): !/usr/bin/env python3
   check, Boot, prefix_ok, _spy, dmap_boot, crumbs
-- `tests/emu_fz.py` (222 lines): !/usr/bin/env python3
-  check, zcall, zslots, zfresh, _csrc, c_block, struct_layout, wstep
-- `tests/emu_game_helpers.py` (106 lines): !/usr/bin/env python3
-  main
-- `tests/emu_geaa_stress.py` (263 lines): !/usr/bin/env python3
-  check, _Done, stress, main
-- `tests/emu_gov.py` (1019 lines): !/usr/bin/env python3
-  check, _dsl, H, dyn_on, hy_of, run, changes, steps, gaps, bounded, fps, windows_lim, jit, aq_on, lights, phase_feed, run_aq, rad_changes, seam_feed, seam_run, first, hyb, run106, nchg, feeds, phases, omni, ipmeter, ipn, clip_run, ptl_cpu, ph106f, gpu106f, first106, seam106, phases_lag, gpu106g, plan_log, busy, gv
-- `tests/emu_gown.py` (580 lines): !/usr/bin/env python3
-  check, gd, gw, f2u, ret, set_get, _alloc, draw, seg, gcur, emit, surf_words, st, _save, _setup, _restore, _quad, _setrt, ck_, nviol, ring_last, path, _endprim, _endvis
-- `tests/emu_gpu.py` (10278 lines): !/usr/bin/env python3
-  check, stub, mut_hook, _host_tsc, call, surf, res, nblock, ptab, GPU, clear_binding, walk, which, select, stencil_mode, rs_set, tss_set, vp_set, vsc_set, view_set, psdef, nofc, snapshot, setup_surfaces, halo_state, gpass_pass, mod_pass, verify, run_all, xstub, fmt_code, hdr, dec_size, _rng, vsfix_hook, verify_vs, _ic, run_site, cost_ceiling
 - `tests/emu_hang.py` (536 lines): !/usr/bin/env python3
   check, Boot, dispatch_loop, mark_crash, flag_writes, kx_run, st, recx
-- `tests/emu_hl315.py` (129 lines): !/usr/bin/env python3
-  check, rd, wr, span, now, intr, alloc, tick, push, pop
-- `tests/emu_hyb.py` (560 lines): !/usr/bin/env python3
-  _ic, halo_cur, wb, sv, gv, st, st_clear, hp, kalloc, kick_stub, entry_va, land, put_vb, quad, mk_ranges, cam_write, frustum, norm, camera, window_cam, cpu_window, end_frame, desc0, q16, wordwalk, NV, raster_draws, run_clears, check_absent_push, halo_state, frame_prev, compare, sel_frame, gmove, hk_e, rw_stub, walk_stub
-- `tests/emu_hybvb.py` (106 lines): !/usr/bin/env python3
-  check, _Done, body, main
-- `tests/emu_interp.py` (367 lines): !/usr/bin/env python3
-  load_syms, Emu, check, alloc, call_dig, render, tag, mkobj, node, setobj, gtime, cam, render_frame, wheel, render2, render3, pfcount, setwheel, kill, render5
 - `tests/emu_mem64.py` (297 lines): !/usr/bin/env python3
   check, Kernel, slot, vm, mmq, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
-- `tests/emu_menu.py` (336 lines): !/usr/bin/env python3
-  w32, r32, r16, hk, kx_hk, call, tag, cstr, ustr, dump, screen_menu, inst, u16s, aa_page, eff_valid
-- `tests/emu_nmx.py` (380 lines): !/usr/bin/env python3
-  check, settag, mkobj, node_mats, upd, settick, mkanim, setcam, npos, node_mats_w, mkgrp, link, run_grp, bearing, dirdeg, poserr, fr_case, cam_at
-- `tests/emu_occframe.py` (164 lines): !/usr/bin/env python3
-  check, Env, rand_cam, scenario
-- `tests/emu_occsqrt.py` (173 lines): !/usr/bin/env python3
-  check, ordered, ulp, build_env, Occ, old_sqrt, old_radius, new_radius, r2_of, scene
-- `tests/emu_ovfmt.py` (255 lines): !/usr/bin/env python3
-  A, Rng, val, put, cell_bytes, state, textbuf, run, compare, put_rows, build_lines, want
-- `tests/emu_pbc.py` (199 lines): !/usr/bin/env python3
-  check, set_get, _alloc, walk, draw, ok_draw
-- `tests/emu_perf.py` (2915 lines): import os
-  OST, check, _sp, endvis, getvis, frame, us_adv, fh_body, oc_body, lim_body2, mk, pframe, run_frames, clr, pad, padd, proj, light, spot_tag, entry, stock_sphere, spot, lit_points, contains, area, _call_to, lpass, samples, holds, lit30, lvs, gframes, reset_gov, _dsl, dyn_on, H, rg, bal, shm, gridtris ...
-- `tests/emu_playtest.py` (616 lines): !/usr/bin/env python3
-  check, priv, ntcreate, ntwrite, ntread, ntclose, ntqdir, ntqvol, ntsetinfo, exalloc, valid, bc_lines, _call, press, release, core_save, main_loop_core_save, nxt, snap_at, count, crash_case, rdtsc_hook, invalid, entry, count, cost
-- `tests/emu_prof.py` (191 lines): !/usr/bin/env python3
-  check, rd, wr, alloc, service, gate, _cnt, tick, hist, nz
-- `tests/emu_ptcrash.py` (183 lines): !/usr/bin/env python3
-  boot, Bus, run, stop, pagebytes, crash_names, txt, fatx_legal, seeded, untouched
-- `tests/emu_rangekey.py` (354 lines): !/usr/bin/env python3
-  build_env, check, Cull, flat, cost, release_cost, surf_tris, lists_for, misses, sid_counts, sid_suite, occ_st_now
-- `tests/emu_rate.py` (123 lines): !/usr/bin/env python3
-  check, _dsl, ip_wrap, levels, label, pad, dynH, frame_model, run, acted
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
 - `tests/emu_res.py` (795 lines): !/usr/bin/env python3
   load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, present_tail, kalloc2, ifb, frames, model, model60
-- `tests/emu_rsqrt.py` (100 lines): !/usr/bin/env python3
-  check, plane
-- `tests/emu_seamsnap.py` (96 lines): !/usr/bin/env python3
-  SeamEnv, sq3, good
-- `tests/emu_shadows.py` (321 lines): !/usr/bin/env python3
-  check, vp_set, scissors, draw, scene, rt2_bound, rot, gen_cases, load_case, run_case, rel, st, table_draws, subseq, setregs, regs_kept, esp_ok, df0, flags_kept, setfl, patch_code
-- `tests/emu_shb.py` (1141 lines): !/usr/bin/env python3
-  check, k_alloc, k_free, h_alloc, put, get, apply, ar_va, ar_bytes, slot, page, mirror, hdr, draw_of, tex_of, world, S_, tex, reg, snap, cdraw, vsc, rdraw, _h4a0, frame_walk, knob, shst, batch, mmput, vp_of, off_of, model, shadow_chip_legal, run_case, qlive, batch_state, round_memory, batch_checks, diffs, short ...
-- `tests/emu_shots.py` (318 lines): !/usr/bin/env python3
-  check, Boot, bmp_ok, fatx_ok
-- `tests/emu_t0d.py` (919 lines): !/usr/bin/env python3
-  check, rd_hook, ptimer, vent, visentry, makespace, fhook, st, clear, on, win, desc0, publish, burn_add, frame, land, spin_rd, arm_spin, ost, fA, stepon, waits, kick_land, noland, fh_col, capture, ctx, qframe, stamp, ef, ocf, gf, cst, cv_on, pc, gen, scope, setw, mark, gpu
-- `tests/emu_t0d2tools.py` (470 lines): !/usr/bin/env python3
-  check, ConSim, _scene_stub, new_sim, bench
 - `tests/emu_telem.py` (1199 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc ...
-- `tests/emu_trap.py` (227 lines): !/usr/bin/env python3
-  check, stock, target, mkbsp, fxlog, run, ccu, window, cl, st, stock_state, arm, newframe, writer
-- `tests/emu_tt.py` (37 lines): !/usr/bin/env python3
-  check, stub
 - `tests/emu_xnet.py` (200 lines): !/usr/bin/env python3
   check, csum, imp, send, parse, rx
-- `tests/emu_zslots.py` (62 lines): !/usr/bin/env python3
-  check, table
-- `tests/fake_console.py` (81 lines): !/usr/bin/env python3
-  send, pong, batch
-- `tests/fatx_sim.py` (219 lines): fatx_sim.py - a small simulated FATX volume behind the emulated kernel (task 033a). Not a test suite (tests/run_all.py only
+- `tests/fatx_sim.py` (219 lines): fatx_sim.py - a small simulated FATX volume behind the emulated kernel (task 033a). Not a test suite (a helper of
   Sparse, Fatx
-- `tests/gate_equiv.py` (80 lines): !/usr/bin/env python3
-  norm, times, main
-- `tests/gate_prof.py` (65 lines): !/usr/bin/env python3
-  tname, hook_add, report, main
-- `tests/gpu_only.py` (11 lines): gpu_only.py - #212: the EMU_GPU_ONLY section selector of tests/emu_gpu.py (a comma list of section names; empty / unset = every
-  parse_only
 - `tests/hw_run_fixture.py` (18 lines): !/usr/bin/env python3
 
-- `tests/light_scissor_cases.py` (150 lines): BUG-044: real light/receiver wrappers, synthetic additive point-light scene.
-  run
-- `tests/measure_occproxy.py` (147 lines): task 147f prototype (dev measurement, NOT a gate suite): box occluder proxies vs the real triangles, through the real CPU raster.
-  orient_out, orient_vn, rotz, frame_raster, probes, call_sphere, front, truth
 - `tests/pf_ids.py` (45 lines): pf_ids.py - the quantity ids of src/pf_q.h for one build (the emulator tests index pf_cyc / pf_cnt / pf_us by them; #339).
   level, qid, legacy, gt_block
-- `tests/run_all.py` (617 lines): !/usr/bin/env python3
-  tier_flavours, in_tier, list_pairs, resolve, find_res_ref, suite_wall, kill, judge, parse_checks, traceback_after_checks, evaluate, judge_job, script_of, wanted_jobs, run_gate_touched, changed_files, log_jobs, main, loop, report, load_known, write_known
-- `tests/seam_coverage.py` (210 lines): BUG-043: compiled first-person crease draws, shader outputs and software coverage A/B.
-  vertex, run159
-- `tests/seam_pgrp.py` (387 lines): task 151d: S-HYB program grouping (seam_model.c sem_psched, seam_hyb.c H2 / H1 resident) on emu_gpu's real D3D push buffer.
-  _compile, _run, run151d
-- `tests/shb_gpu_audit.py` (77 lines): 220e command accounting fixture, invoked by SHB_GPU_AUDIT=1 emu_shb.py.
-  observe, packets, restore
 - `tests/test_aa_eval.py` (1800 lines): !/usr/bin/env python3
   tf_ref, Encoder, Simulator, Metrics, SeamMask, MissedEdges113, HwcapSeam, BurstScoring, CostModel, G0Register, SeamSweep, SeamSweepValidity, Seam068Colour, SweepValidity099, SweepLean108, SweepInplace109
 - `tests/test_build.py` (99 lines): build_all reuse / level forwarding and the CLIs' level check (no hardware). The build.py and build_c.py cases are
@@ -374,20 +272,8 @@
   check, Stub, serve, run, main
 - `tests/test_seam_count.py` (146 lines): !/usr/bin/env python3
   bits_of, ref_model, Model, FakeMap, Synthetic, UiMap
-- `tests/test_uc_cache64.py` (158 lines): !/usr/bin/env python3
-  program, run, run_writes, Asm, prog_pftable, prog_deep, prog_l2, cases, main
-- `tests/test_uc_prof64.py` (129 lines): !/usr/bin/env python3
-  Asm, assemble, program_run, prof_test, tsc_program, tsc_test, main
-- `tests/test_uc_wcread.py` (144 lines): !/usr/bin/env python3
-  check, prog, machine, run, section
-- `tests/uc_cache64.py` (365 lines): !/usr/bin/env python3
-  _build, available, Handle, PyModel, install, _EipF, MemInCode, mem_in_code
 - `tests/uc_native.py` (418 lines): !/usr/bin/env python3
   _RuleT, _FilterT, private_dir, build_so, _build, _load, native, _add, Counter, Filter, _ItscT, IntrTsc, _Watched, WatchSet, WatchDict, _selftest
-- `tests/uc_prof64.py` (149 lines): !/usr/bin/env python3
-  _build, available, Handle, PyModel, install
-- `tests/uc_wcread.py` (335 lines): !/usr/bin/env python3
-  _Seg, _Ent, _State, _load_c, Off, for_suite, read_baseline, clusters, Trap, verdict_all, finish_all, _selftest
 - `tools/agent_cmd.py` (71 lines): !/usr/bin/env python3
   val, map_sym, dump, main
 - `tools/bug040_trap.py` (77 lines): !/usr/bin/env python3

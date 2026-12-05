@@ -7,6 +7,8 @@ release	@offset		91392
 release	@c		361888		
 release	@tag			cm0b8cf8er	
 release	@commit			0b8cf8ea2fa0d28c25652fdeb8f47efeb18e64d5	
+release	@tag			cm91b8a15r	
+release	@commit			91b8a15f793aa6423689101bbacae01c9f51ff76	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -2795,6 +2797,41 @@ release	rt_x1	0x0040410C	4	src/occ_raster.c	culler
 release	occ_tiny_bsp	0x00404110	4	src/occ_raster.c	culler
 release	occ_tiny_min	0x00404114	4	src/occ_raster.c	culler
 release	front	0x00404118	8		unattributed
+release	obi_on	0x0040408C	4	src/tick.c	frame
+release	att_cur	0x00404090	4	src/tick.c	frame
+release	aip_cur	0x00404094	4	src/tick.c	frame
+release	tkg_ctick	0x00404098	4	src/tick.c	frame
+release	tkd_cur	0x0040409C	4	src/tick.c	frame
+release	nmx_on	0x004040A0	4	src/tick.c	frame
+release	ip_seen_on	0x004040A4	4	src/interp.c	frame
+release	ip_frame	0x004040A8	4	src/interp.c	frame
+release	ip_lazy_n	0x004040AC	4	src/interp.c	frame
+release	ip_hdr_on	0x004040B0	4	src/interp.c	frame
+release	ip_pffix	0x004040B4	4	src/interp.c	frame
+release	cbsp_sse	0x004040B8	4	src/occ.c	culler
+release	pbj_tint	0x004040BC	4	src/occ_pbj.c	gpu
+release	pbj_k	0x004040C0	4	src/occ_pbj.c	gpu
+release	pbc_min	0x004040C4	4	src/occ_pbj.c	gpu
+release	pbc_hi	0x004040C8	4	src/occ_pbj.c	gpu
+release	pbc_lo	0x004040CC	4	src/occ_pbj.c	gpu
+release	pbc_on	0x004040D0	4	src/occ_pbj.c	gpu
+release	dec_gstamp	0x004040D4	4	src/occ_scenery.c	culler
+release	occ_osk_on	0x004040D8	4	src/occ_level.c	culler
+release	occ_ch_on	0x004040DC	4	src/occ_level.c	culler
+release	occ_tc_on	0x004040E0	4	src/occ_level.c	culler
+release	cht_cur	0x004040E4	4	src/occ_level.c	culler
+release	occ_chmin	0x004040E8	4	src/occ_level.c	culler
+release	occ_cht	0x004040EC	4	src/occ_level.c	culler
+release	rtype_sph	0x004040F0	4	src/occ_tests.c	culler
+release	occ_vt_force	0x004040F4	4	src/occ_tests.c	culler
+release	occ_vt_on	0x004040F8	4	src/occ_tests.c	culler
+release	occ_pf	0x004040FC	4	src/occ_draw.c	culler
+release	rt_stride	0x00404100	4	src/occ_raster.c	culler
+release	rt_y1	0x00404104	4	src/occ_raster.c	culler
+release	rt_x1	0x00404108	4	src/occ_raster.c	culler
+release	occ_tiny_bsp	0x0040410C	4	src/occ_raster.c	culler
+release	occ_tiny_min	0x00404110	4	src/occ_raster.c	culler
+release	front	0x00404114	12	src/occ.c	culler
 release	seam_sbl	0x00404120	4	src/seam_model.c	geaa
 release	seam_sbud	0x00404124	4	src/seam_model.c	geaa
 release	seam_hoff	0x00404128	4	src/seam_model.c	geaa
@@ -3503,8 +3540,8 @@ release	mm_t0	0x0040C920	1920	src/gpu_arena.c	memory
 release	ar_lrel	0x0040D0A0	64	src/gpu_arena.c	memory
 release	ar_h	0x0040D0E0	384	src/gpu_arena.c	memory
 release	ar_s	0x0040D260	96	src/gpu_arena.c	memory
-release	ar_bytes	0x0040D2C0	4		unattributed
-release	ar_va	0x0040D2C4	4		unattributed
+release	ar_bytes	0x0040D2C0	4	src/gpu_arena.c	memory
+release	ar_va	0x0040D2C4	4	src/gpu_arena.c	memory
 release	gf_cont	0x0040D2C8	4	src/gov.c	governor
 release	gf_ok	0x0040D2CC	4	src/gov.c	governor
 release	gf_cool	0x0040D2D0	4	src/gov.c	governor
@@ -3730,6 +3767,8 @@ playtest	@offset		98304
 playtest	@c		391552		
 playtest	@tag			cm0b8cf8ep	
 playtest	@commit			0b8cf8ea2fa0d28c25652fdeb8f47efeb18e64d5	
+playtest	@tag			cm91b8a15p	
+playtest	@commit			91b8a15f793aa6423689101bbacae01c9f51ff76	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5078	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B5124	45	src/asm/10_core_hooks.asm	build
@@ -6801,6 +6840,41 @@ playtest	rt_x1	0x0040AA6C	4	src/occ_raster.c	culler
 playtest	occ_tiny_bsp	0x0040AA70	4	src/occ_raster.c	culler
 playtest	occ_tiny_min	0x0040AA74	4	src/occ_raster.c	culler
 playtest	front	0x0040AA78	8		unattributed
+playtest	obi_on	0x0040A9EC	4	src/tick.c	frame
+playtest	att_cur	0x0040A9F0	4	src/tick.c	frame
+playtest	aip_cur	0x0040A9F4	4	src/tick.c	frame
+playtest	tkg_ctick	0x0040A9F8	4	src/tick.c	frame
+playtest	tkd_cur	0x0040A9FC	4	src/tick.c	frame
+playtest	nmx_on	0x0040AA00	4	src/tick.c	frame
+playtest	ip_seen_on	0x0040AA04	4	src/interp.c	frame
+playtest	ip_frame	0x0040AA08	4	src/interp.c	frame
+playtest	ip_lazy_n	0x0040AA0C	4	src/interp.c	frame
+playtest	ip_hdr_on	0x0040AA10	4	src/interp.c	frame
+playtest	ip_pffix	0x0040AA14	4	src/interp.c	frame
+playtest	cbsp_sse	0x0040AA18	4	src/occ.c	culler
+playtest	pbj_tint	0x0040AA1C	4	src/occ_pbj.c	gpu
+playtest	pbj_k	0x0040AA20	4	src/occ_pbj.c	gpu
+playtest	pbc_min	0x0040AA24	4	src/occ_pbj.c	gpu
+playtest	pbc_hi	0x0040AA28	4	src/occ_pbj.c	gpu
+playtest	pbc_lo	0x0040AA2C	4	src/occ_pbj.c	gpu
+playtest	pbc_on	0x0040AA30	4	src/occ_pbj.c	gpu
+playtest	dec_gstamp	0x0040AA34	4	src/occ_scenery.c	culler
+playtest	occ_osk_on	0x0040AA38	4	src/occ_level.c	culler
+playtest	occ_ch_on	0x0040AA3C	4	src/occ_level.c	culler
+playtest	occ_tc_on	0x0040AA40	4	src/occ_level.c	culler
+playtest	cht_cur	0x0040AA44	4	src/occ_level.c	culler
+playtest	occ_chmin	0x0040AA48	4	src/occ_level.c	culler
+playtest	occ_cht	0x0040AA4C	4	src/occ_level.c	culler
+playtest	rtype_sph	0x0040AA50	4	src/occ_tests.c	culler
+playtest	occ_vt_force	0x0040AA54	4	src/occ_tests.c	culler
+playtest	occ_vt_on	0x0040AA58	4	src/occ_tests.c	culler
+playtest	occ_pf	0x0040AA5C	4	src/occ_draw.c	culler
+playtest	rt_stride	0x0040AA60	4	src/occ_raster.c	culler
+playtest	rt_y1	0x0040AA64	4	src/occ_raster.c	culler
+playtest	rt_x1	0x0040AA68	4	src/occ_raster.c	culler
+playtest	occ_tiny_bsp	0x0040AA6C	4	src/occ_raster.c	culler
+playtest	occ_tiny_min	0x0040AA70	4	src/occ_raster.c	culler
+playtest	front	0x0040AA74	12	src/occ.c	culler
 playtest	ov_rel	0x0040AA80	4	src/pf_ov.c	profiling
 playtest	pt_kbc_n	0x0040AA84	4	src/playtest/pt_crash.c	crash
 playtest	pt_ft_n	0x0040AA88	24	src/playtest/playtest.c	playtest
@@ -7580,8 +7654,8 @@ playtest	mm_t0	0x00415800	1920	src/gpu_arena.c	memory
 playtest	ar_lrel	0x00415F80	64	src/gpu_arena.c	memory
 playtest	ar_h	0x00415FC0	384	src/gpu_arena.c	memory
 playtest	ar_s	0x00416140	96	src/gpu_arena.c	memory
-playtest	ar_bytes	0x004161A0	4		unattributed
-playtest	ar_va	0x004161A4	4		unattributed
+playtest	ar_bytes	0x004161A0	4	src/gpu_arena.c	memory
+playtest	ar_va	0x004161A4	4	src/gpu_arena.c	memory
 playtest	gf_cont	0x004161A8	4	src/gov.c	governor
 playtest	gf_ok	0x004161AC	4	src/gov.c	governor
 playtest	gf_cool	0x004161B0	4	src/gov.c	governor
@@ -7807,6 +7881,8 @@ telem	@offset		110848
 telem	@c		655536		
 telem	@tag			cm0b8cf8e	
 telem	@commit			0b8cf8ea2fa0d28c25652fdeb8f47efeb18e64d5	
+telem	@tag			cm91b8a15	
+telem	@commit			91b8a15f793aa6423689101bbacae01c9f51ff76	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -11256,6 +11332,46 @@ telem	occ_tiny_min	0x00432420	4	src/occ_raster.c	culler
 telem	front	0x00432424	4		unattributed
 telem	s291_mlast	0x00432428	4	src/pf.h	profiling
 telem	slw_fn	0x0043242C	20	src/pf.h	profiling
+telem	obi_on	0x0043238C	4	src/tick.c	frame
+telem	att_cur	0x00432390	4	src/tick.c	frame
+telem	aip_cur	0x00432394	4	src/tick.c	frame
+telem	tkg_ctick	0x00432398	4	src/tick.c	frame
+telem	tkd_cur	0x0043239C	4	src/tick.c	frame
+telem	nmx_on	0x004323A0	4	src/tick.c	frame
+telem	ip_seen_on	0x004323A4	4	src/interp.c	frame
+telem	ip_frame	0x004323A8	4	src/interp.c	frame
+telem	ip_lazy_n	0x004323AC	4	src/interp.c	frame
+telem	ip_hdr_on	0x004323B0	4	src/interp.c	frame
+telem	i3_en	0x004323B4	4	src/interp.c	frame
+telem	ip_pffix	0x004323B8	4	src/interp.c	frame
+telem	cbsp_sse	0x004323BC	4	src/occ.c	culler
+telem	pbj_tint	0x004323C0	4	src/occ_pbj.c	gpu
+telem	pbj_k	0x004323C4	4	src/occ_pbj.c	gpu
+telem	pbc_min	0x004323C8	4	src/occ_pbj.c	gpu
+telem	pbc_hi	0x004323CC	4	src/occ_pbj.c	gpu
+telem	pbc_lo	0x004323D0	4	src/occ_pbj.c	gpu
+telem	pbc_on	0x004323D4	4	src/occ_pbj.c	gpu
+telem	dec_gstamp	0x004323D8	4	src/occ_scenery.c	culler
+telem	occ_rk_chk	0x004323DC	4	src/occ_level.c	culler
+telem	occ_rk_mode	0x004323E0	4	src/occ_level.c	culler
+telem	occ_osk_on	0x004323E4	4	src/occ_level.c	culler
+telem	occ_ch_on	0x004323E8	4	src/occ_level.c	culler
+telem	occ_tc_on	0x004323EC	4	src/occ_level.c	culler
+telem	cht_cur	0x004323F0	4	src/occ_level.c	culler
+telem	occ_chmin	0x004323F4	4	src/occ_level.c	culler
+telem	occ_cht	0x004323F8	4	src/occ_level.c	culler
+telem	rtype_sph	0x004323FC	4	src/occ_tests.c	culler
+telem	occ_vt_force	0x00432400	4	src/occ_tests.c	culler
+telem	occ_vt_on	0x00432404	4	src/occ_tests.c	culler
+telem	occ_pf	0x00432408	4	src/occ_draw.c	culler
+telem	rt_stride	0x0043240C	4	src/occ_raster.c	culler
+telem	rt_y1	0x00432410	4	src/occ_raster.c	culler
+telem	rt_x1	0x00432414	4	src/occ_raster.c	culler
+telem	occ_tiny_bsp	0x00432418	4	src/occ_raster.c	culler
+telem	occ_tiny_min	0x0043241C	4	src/occ_raster.c	culler
+telem	front	0x00432420	4	src/occ.c	culler
+telem	s291_mlast	0x00432424	4	src/pf.h	profiling
+telem	slw_fn	0x00432428	24	src/pf.h	profiling
 telem	m64_count	0x00432440	32	src/dev/mem64.c	memory
 telem	m64_lg	0x00432460	160	src/dev/mem64.c	memory
 telem	m64_kbc_hole	0x00432500	4	src/dev/mem64.c	memory
@@ -12234,7 +12350,7 @@ telem	hy_late_w	0x004496B0	4	src/dev/occ_hyb.c	culler
 telem	hy_lock	0x004496B4	4	src/dev/occ_hyb.c	culler
 telem	hy_est_hyb	0x004496B8	4	src/dev/occ_hyb.c	culler
 telem	hy_est_cpu	0x004496BC	4	src/dev/occ_hyb.c	culler
-telem	hp	0x004496C0	44		unattributed
+telem	hp	0x004496C0	44	src/dev/occ_hyb.c	culler
 telem	hy_ntri	0x004496EC	4	src/dev/occ_hyb.c	culler
 telem	hy_snap_ok	0x004496F0	4	src/dev/occ_hyb.c	culler
 telem	hy_snap_win	0x004496F4	4	src/dev/occ_hyb.c	culler
@@ -12776,8 +12892,8 @@ telem	mm_t0	0x00457EE0	1920	src/gpu_arena.c	memory
 telem	ar_lrel	0x00458660	64	src/gpu_arena.c	memory
 telem	ar_h	0x004586A0	384	src/gpu_arena.c	memory
 telem	ar_s	0x00458820	96	src/gpu_arena.c	memory
-telem	ar_bytes	0x00458880	4		unattributed
-telem	ar_va	0x00458884	4		unattributed
+telem	ar_bytes	0x00458880	4	src/gpu_arena.c	memory
+telem	ar_va	0x00458884	4	src/gpu_arena.c	memory
 telem	gov_windows	0x00458888	4	src/gov.c	governor
 telem	gf_cont	0x0045888C	4	src/gov.c	governor
 telem	gf_ok	0x00458890	4	src/gov.c	governor
@@ -13011,6 +13127,8 @@ study	@offset		116736
 study	@c		655536		
 study	@tag			cm0b8cf8es	
 study	@commit			0b8cf8ea2fa0d28c25652fdeb8f47efeb18e64d5	
+study	@tag			cm91b8a15s	
+study	@commit			91b8a15f793aa6423689101bbacae01c9f51ff76	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -16582,6 +16700,46 @@ study	occ_tiny_min	0x00433B20	4	src/occ_raster.c	culler
 study	front	0x00433B24	4		unattributed
 study	s291_mlast	0x00433B28	4	src/pf.h	profiling
 study	slw_fn	0x00433B2C	20	src/pf.h	profiling
+study	obi_on	0x00433A8C	4	src/tick.c	frame
+study	att_cur	0x00433A90	4	src/tick.c	frame
+study	aip_cur	0x00433A94	4	src/tick.c	frame
+study	tkg_ctick	0x00433A98	4	src/tick.c	frame
+study	tkd_cur	0x00433A9C	4	src/tick.c	frame
+study	nmx_on	0x00433AA0	4	src/tick.c	frame
+study	ip_seen_on	0x00433AA4	4	src/interp.c	frame
+study	ip_frame	0x00433AA8	4	src/interp.c	frame
+study	ip_lazy_n	0x00433AAC	4	src/interp.c	frame
+study	ip_hdr_on	0x00433AB0	4	src/interp.c	frame
+study	i3_en	0x00433AB4	4	src/interp.c	frame
+study	ip_pffix	0x00433AB8	4	src/interp.c	frame
+study	cbsp_sse	0x00433ABC	4	src/occ.c	culler
+study	pbj_tint	0x00433AC0	4	src/occ_pbj.c	gpu
+study	pbj_k	0x00433AC4	4	src/occ_pbj.c	gpu
+study	pbc_min	0x00433AC8	4	src/occ_pbj.c	gpu
+study	pbc_hi	0x00433ACC	4	src/occ_pbj.c	gpu
+study	pbc_lo	0x00433AD0	4	src/occ_pbj.c	gpu
+study	pbc_on	0x00433AD4	4	src/occ_pbj.c	gpu
+study	dec_gstamp	0x00433AD8	4	src/occ_scenery.c	culler
+study	occ_rk_chk	0x00433ADC	4	src/occ_level.c	culler
+study	occ_rk_mode	0x00433AE0	4	src/occ_level.c	culler
+study	occ_osk_on	0x00433AE4	4	src/occ_level.c	culler
+study	occ_ch_on	0x00433AE8	4	src/occ_level.c	culler
+study	occ_tc_on	0x00433AEC	4	src/occ_level.c	culler
+study	cht_cur	0x00433AF0	4	src/occ_level.c	culler
+study	occ_chmin	0x00433AF4	4	src/occ_level.c	culler
+study	occ_cht	0x00433AF8	4	src/occ_level.c	culler
+study	rtype_sph	0x00433AFC	4	src/occ_tests.c	culler
+study	occ_vt_force	0x00433B00	4	src/occ_tests.c	culler
+study	occ_vt_on	0x00433B04	4	src/occ_tests.c	culler
+study	occ_pf	0x00433B08	4	src/occ_draw.c	culler
+study	rt_stride	0x00433B0C	4	src/occ_raster.c	culler
+study	rt_y1	0x00433B10	4	src/occ_raster.c	culler
+study	rt_x1	0x00433B14	4	src/occ_raster.c	culler
+study	occ_tiny_bsp	0x00433B18	4	src/occ_raster.c	culler
+study	occ_tiny_min	0x00433B1C	4	src/occ_raster.c	culler
+study	front	0x00433B20	4	src/occ.c	culler
+study	s291_mlast	0x00433B24	4	src/pf.h	profiling
+study	slw_fn	0x00433B28	24	src/pf.h	profiling
 study	m64_count	0x00433B40	32	src/dev/mem64.c	memory
 study	m64_lg	0x00433B60	160	src/dev/mem64.c	memory
 study	m64_kbc_hole	0x00433C00	4	src/dev/mem64.c	memory
@@ -17560,7 +17718,7 @@ study	hy_late_w	0x0044ADB0	4	src/dev/occ_hyb.c	culler
 study	hy_lock	0x0044ADB4	4	src/dev/occ_hyb.c	culler
 study	hy_est_hyb	0x0044ADB8	4	src/dev/occ_hyb.c	culler
 study	hy_est_cpu	0x0044ADBC	4	src/dev/occ_hyb.c	culler
-study	hp	0x0044ADC0	44		unattributed
+study	hp	0x0044ADC0	44	src/dev/occ_hyb.c	culler
 study	hy_ntri	0x0044ADEC	4	src/dev/occ_hyb.c	culler
 study	hy_snap_ok	0x0044ADF0	4	src/dev/occ_hyb.c	culler
 study	hy_snap_win	0x0044ADF4	4	src/dev/occ_hyb.c	culler
@@ -18102,8 +18260,8 @@ study	mm_t0	0x004595E0	1920	src/gpu_arena.c	memory
 study	ar_lrel	0x00459D60	64	src/gpu_arena.c	memory
 study	ar_h	0x00459DA0	384	src/gpu_arena.c	memory
 study	ar_s	0x00459F20	96	src/gpu_arena.c	memory
-study	ar_bytes	0x00459F80	4		unattributed
-study	ar_va	0x00459F84	4		unattributed
+study	ar_bytes	0x00459F80	4	src/gpu_arena.c	memory
+study	ar_va	0x00459F84	4	src/gpu_arena.c	memory
 study	gov_windows	0x00459F88	4	src/gov.c	governor
 study	gf_cont	0x00459F8C	4	src/gov.c	governor
 study	gf_ok	0x00459F90	4	src/gov.c	governor
@@ -18337,6 +18495,8 @@ ptagent	@offset		110848
 ptagent	@c		609552		
 ptagent	@tag			cm0b8cf8epta	
 ptagent	@commit			0b8cf8ea2fa0d28c25652fdeb8f47efeb18e64d5	
+ptagent	@tag			cm91b8a15pta	
+ptagent	@commit			91b8a15f793aa6423689101bbacae01c9f51ff76	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B507D	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5129	45	src/asm/10_core_hooks.asm	build
@@ -21915,6 +22075,46 @@ ptagent	occ_tiny_min	0x0042E280	4	src/occ_raster.c	culler
 ptagent	front	0x0042E284	4		unattributed
 ptagent	s291_mlast	0x0042E288	4	src/pf.h	profiling
 ptagent	slw_fn	0x0042E28C	20	src/pf.h	profiling
+ptagent	obi_on	0x0042E1EC	4	src/tick.c	frame
+ptagent	att_cur	0x0042E1F0	4	src/tick.c	frame
+ptagent	aip_cur	0x0042E1F4	4	src/tick.c	frame
+ptagent	tkg_ctick	0x0042E1F8	4	src/tick.c	frame
+ptagent	tkd_cur	0x0042E1FC	4	src/tick.c	frame
+ptagent	nmx_on	0x0042E200	4	src/tick.c	frame
+ptagent	ip_seen_on	0x0042E204	4	src/interp.c	frame
+ptagent	ip_frame	0x0042E208	4	src/interp.c	frame
+ptagent	ip_lazy_n	0x0042E20C	4	src/interp.c	frame
+ptagent	ip_hdr_on	0x0042E210	4	src/interp.c	frame
+ptagent	i3_en	0x0042E214	4	src/interp.c	frame
+ptagent	ip_pffix	0x0042E218	4	src/interp.c	frame
+ptagent	cbsp_sse	0x0042E21C	4	src/occ.c	culler
+ptagent	pbj_tint	0x0042E220	4	src/occ_pbj.c	gpu
+ptagent	pbj_k	0x0042E224	4	src/occ_pbj.c	gpu
+ptagent	pbc_min	0x0042E228	4	src/occ_pbj.c	gpu
+ptagent	pbc_hi	0x0042E22C	4	src/occ_pbj.c	gpu
+ptagent	pbc_lo	0x0042E230	4	src/occ_pbj.c	gpu
+ptagent	pbc_on	0x0042E234	4	src/occ_pbj.c	gpu
+ptagent	dec_gstamp	0x0042E238	4	src/occ_scenery.c	culler
+ptagent	occ_rk_chk	0x0042E23C	4	src/occ_level.c	culler
+ptagent	occ_rk_mode	0x0042E240	4	src/occ_level.c	culler
+ptagent	occ_osk_on	0x0042E244	4	src/occ_level.c	culler
+ptagent	occ_ch_on	0x0042E248	4	src/occ_level.c	culler
+ptagent	occ_tc_on	0x0042E24C	4	src/occ_level.c	culler
+ptagent	cht_cur	0x0042E250	4	src/occ_level.c	culler
+ptagent	occ_chmin	0x0042E254	4	src/occ_level.c	culler
+ptagent	occ_cht	0x0042E258	4	src/occ_level.c	culler
+ptagent	rtype_sph	0x0042E25C	4	src/occ_tests.c	culler
+ptagent	occ_vt_force	0x0042E260	4	src/occ_tests.c	culler
+ptagent	occ_vt_on	0x0042E264	4	src/occ_tests.c	culler
+ptagent	occ_pf	0x0042E268	4	src/occ_draw.c	culler
+ptagent	rt_stride	0x0042E26C	4	src/occ_raster.c	culler
+ptagent	rt_y1	0x0042E270	4	src/occ_raster.c	culler
+ptagent	rt_x1	0x0042E274	4	src/occ_raster.c	culler
+ptagent	occ_tiny_bsp	0x0042E278	4	src/occ_raster.c	culler
+ptagent	occ_tiny_min	0x0042E27C	4	src/occ_raster.c	culler
+ptagent	front	0x0042E280	4	src/occ.c	culler
+ptagent	s291_mlast	0x0042E284	4	src/pf.h	profiling
+ptagent	slw_fn	0x0042E288	24	src/pf.h	profiling
 ptagent	ov_rel	0x0042E2A0	4	src/pf_ov.c	profiling
 ptagent	pt_ft_n	0x0042E2A4	28	src/playtest/playtest.c	playtest
 ptagent	pt_ft	0x0042E2C0	6144	src/playtest/playtest.c	playtest
@@ -22823,7 +23023,7 @@ ptagent	hy_late_w	0x0043E310	4	src/dev/occ_hyb.c	culler
 ptagent	hy_lock	0x0043E314	4	src/dev/occ_hyb.c	culler
 ptagent	hy_est_hyb	0x0043E318	4	src/dev/occ_hyb.c	culler
 ptagent	hy_est_cpu	0x0043E31C	4	src/dev/occ_hyb.c	culler
-ptagent	hp	0x0043E320	44		unattributed
+ptagent	hp	0x0043E320	44	src/dev/occ_hyb.c	culler
 ptagent	hy_ntri	0x0043E34C	4	src/dev/occ_hyb.c	culler
 ptagent	hy_snap_ok	0x0043E350	4	src/dev/occ_hyb.c	culler
 ptagent	hy_snap_win	0x0043E354	4	src/dev/occ_hyb.c	culler
@@ -23365,8 +23565,8 @@ ptagent	mm_t0	0x0044CB40	1920	src/gpu_arena.c	memory
 ptagent	ar_lrel	0x0044D2C0	64	src/gpu_arena.c	memory
 ptagent	ar_h	0x0044D300	384	src/gpu_arena.c	memory
 ptagent	ar_s	0x0044D480	96	src/gpu_arena.c	memory
-ptagent	ar_bytes	0x0044D4E0	4		unattributed
-ptagent	ar_va	0x0044D4E4	4		unattributed
+ptagent	ar_bytes	0x0044D4E0	4	src/gpu_arena.c	memory
+ptagent	ar_va	0x0044D4E4	4	src/gpu_arena.c	memory
 ptagent	gov_windows	0x0044D4E8	4	src/gov.c	governor
 ptagent	gf_cont	0x0044D4EC	4	src/gov.c	governor
 ptagent	gf_ok	0x0044D4F0	4	src/gov.c	governor
