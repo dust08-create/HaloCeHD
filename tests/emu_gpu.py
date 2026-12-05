@@ -2164,7 +2164,11 @@ if 'OCC_seam_post' in S:
         assert VT32.cnt is c; n = VT32['n']; VT32.cnt = None; VT32['n'] = n; c.remove()
     if 'se_tsc' in NM32:
         # task 152: TELEM se_tsc = rt_tsc = call [slw_fn] (the slow-down region point; a plain ret until telem_boot); rdtsc; ret
-        _st = mem(NM32['se_tsc'], 9); _rp = _st[:2] == b'\xff\x15' and _st[6:9] == b'\x0f\x31\xc3'
+        # #327 (d67e1e97): the TELEM pf_clk is call [slw_fn]; inc [pf_stamps] (ff 05: the meters' stamp count); rdtsc; ret (15 bytes). The two
+        # operands must be the real slw_fn / pf_stamps symbols. Release / playtest stay rdtsc; ret.
+        _st = mem(NM32['se_tsc'], 15)
+        _rp = (_st[:2] == b'\xff\x15' and _st[6:8] == b'\xff\x05' and _st[12:15] == b'\x0f\x31\xc3'
+               and struct.unpack('<I', _st[2:6])[0] == NM32.get('slw_fn') and struct.unpack('<I', _st[8:12])[0] == NM32.get('pf_stamps'))
         check('task 032: se_tsc = rdtsc; ret (the build cap\'s clock, virtualised here; TELEM: after the task 152 region point)',
               _st[:3] == b'\x0f\x31\xc3' or _rp, _st.hex())
         mu.mem_write(NM32['se_tsc'], b'\xcd\x80\xc3')    # (task 038: INT 0x80, as on main. It "did not fire" only where se_tsc had already run
@@ -2308,6 +2312,9 @@ if 'OCC_seam_post' in S:
         names = ('rec', 'build', 'stream', 'conv', 'evict', 'compact', 'write', 'sweep', 'draw', 'rigid_sel', 'rigid_draw', 'skinned', 'ctr', 'other')
         tscptr134 = r(SMS('tl_src') + 8 * 4)  # earlier burst tests may wire a calibrated scratch clock
         tus134 = r(tscptr134) if tscptr134 else 733
+        # #356: tl_us is pf_to_us since #327 (d67e1e97, D-arch-94): the ONE time base pf_tsc_us (= gov_tsc_us, copied by the asm gov_step), and 0 there
+        # converts every cycle count to 0 us. The injected cycle readings below (us * tus134) are only read back right with that base set to tus134.
+        tsc134 = r(SMS('gov_tsc_us')); w(SMS('gov_tsc_us'), tus134)
         words = 6 + len(names); peak = lambda: struct.unpack('<%dI' % words, mem(SMS('seam_hmax'), 4 * words))
         def reset134():
             w(SMS('seam_cmd'), r(SMS('seam_cmd')) | 8); scall(SMS('seam_frame'))
@@ -2395,7 +2402,7 @@ if 'OCC_seam_post' in S:
         frame134(100, 0, 0)
         check('134 first frame after reset starts again at ordinal one; previous model split is gone',
               peak()[:6] == (1, 1, 100, 0, 0, 100) and not any(peak()[6:-1]) and peak()[-1] == 100, peak())
-        reset134()
+        reset134(); w(SMS('gov_tsc_us'), tsc134)
 
     # ---- the independent model: unique position edges of the opaque ranges, unit face planes, candidates = edges of triangles the
     # culler left visible, flat < 1 deg dropped, silhouette / crease / open by plane side and H, frustum, line guard, axis, class ----
@@ -8805,6 +8812,9 @@ if 'OCC_seam_post' in S:
                         (('semh_fc', 28), ('semh_ec', 28), ('semh_kc', 4), ('semh_kn', 4), ('semh_lr', 4))}
             mu.mem_write(SMS('semh_ec'), bytes(28))
             measured126 = [0, 0, 0, 0]
+            # #356: semh_frame converts the injected cycles with pf_k() = pf_tsc_us or 1 since #327 (the 733 fallback is gone): the base must be the
+            # tus126 the cycles below are scaled with, else the learned rates came out ~733 x the measured ones
+            tsc126 = r(SMS('gov_tsc_us')); w(SMS('gov_tsc_us'), tsc126 or 733)
             for i126 in range(240):
                 busy126 = i126 % 2 == 0
                 us126, ce126, hu126, hn126 = (5430, 10000, 2075, 60) if busy126 else (25, 100, 30, 4)
@@ -8812,6 +8822,7 @@ if 'OCC_seam_post' in S:
                 tus126 = r(SMS('gov_tsc_us')) or 733
                 mu.mem_write(SMS('semh_fc'), struct.pack('<7I', us126 * tus126, ce126, ce126 // 3, hu126 * tus126, hn126, ce126, 0))
                 scall(NM32['semh_frame'])
+            w(SMS('gov_tsc_us'), tsc126)
             fitted126 = [struct.unpack('<f', mu.mem_read(SMS(n_), 4))[0] for n_ in ('semh_kc', 'semh_kn')]
             measured126 = [measured126[0] / measured126[1], measured126[2] / measured126[3]]
             print('  126 busy/quiet learned us per edge / node %s, measured %s' % (fitted126, measured126))
@@ -9590,8 +9601,13 @@ if 'OCC_seam_post' in S:
                   len(gf) == 1 and gf[0][0] == sf('nt') and gf[0][1] == 0 and gf[0][4] == 0 and not diff(md, got) and dig(gF) == digs['v0'], (gf[:4], dig(gF), digs['v0'], sf('nt'), str(diff(md, got))[:300]))
             print('  COST037 b30-sized fresh set built in one frame: %d instructions x 2 = %d cycles = %.2f ms at 733 MHz (emulated, no cache misses)' % (cyc[0] // 2, cyc[0], cyc[0] / 733e3))
             if TEL:
-                lim_ = 250 * (r(S['OCC_gov_tsc_us']) or 733)
+                # #356: the cap's limit is SE_BUS * pf_k() (seam.c) and pf_k() = pf_tsc_us or 1 since #327 (it was gov_tsc_us or 733): with the base 0
+                # the limit was 250 CYCLES and every frame stopped after its first triangle. The suite's stock rate is set for the section.
+                tsc_bus = r(S['OCC_gov_tsc_us'])
+                if not tsc_bus: w(S['OCC_gov_tsc_us'], 733)
+                lim_ = 250 * r(S['OCC_gov_tsc_us'])
                 gf, cyc, md, got, gF = fresh_set_frames(0x81235A00, 250)
+                w(S['OCC_gov_tsc_us'], tsc_bus)
                 # the optional time limit (telem poke seam_bus 250): every growth frame but the last stopped on the clock: built > 8, its BUILD time (the sum of the se_tri
                 # spans, the walk not counted) past the limit by at most one triangle, two clock reads per built triangle
                 okc = len(gf) > 3 and all(n_ > 8 and lim_ <= t_ <= lim_ + ch_ and ch_ < lim_ // 2 and nr_ == 2 * n_ for n_, nd_, t_, ch_, nr_, ws_ in gf[:-1]) and gf[-1][1] == 0
@@ -9885,6 +9901,10 @@ if 'OCC_seam_post' in S:
         w(SMS('seam_src'), src305); w(SMS('occ_valid'), 1)
     for h_ in shk + SKHOOKS: mu.hook_del(h_)
     XSTUB[KALLOC], XSTUB[KFREE] = xk_seam
+    # #356: the loop above also unhooked MmIsAddressValid (kx_export(174): se_readable, which sem_record calls before it records), registered in
+    # SKHOOKS like every Fatx stub. The sections after SEAM (030's rec198 drives sem_record on the live sem_frame) need that kernel call: without
+    # its hook the CALL landed in zeroed stub memory and ran off the mapped page (UC_ERR_FETCH_UNMAPPED at 0x8002ffe8). XSTUB[MMVA] is still set.
+    mu.hook_add(UC_HOOK_CODE, xstub, begin=MMVA, end=MMVA)
     setup_surfaces = _se_setup0; mod_pass = _se_mod0; se_off()
     SURF_MODE[0] = 'plain'; call(0x1812C0, *setup_surfaces('plain'))
 else:

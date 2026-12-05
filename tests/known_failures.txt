@@ -20,36 +20,28 @@ checks	emu_cbsp/ptagent	6
 checks	emu_cbsp/release	4
 checks	emu_cbsp/telem	6
 checks	emu_contrast/playtest	167
-fail	emu_contrast/playtest	126 learned rates converge within 3% of measured work, despite busy/quiet frame mix	emu_gpu HIER / contrast section checks fail on main
 checks	emu_contrast/ptagent	213
-fail	emu_contrast/ptagent	task 032: se_tsc = rdtsc; ret (the build cap's clock, virtualised here; TELEM: after the task 152 region point)	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/ptagent	104 objects entering from the side at 1 / 2 / 4 / 6 deg per frame have their tables BEFORE they are visible: lines on the first drawn frame (prefetch)	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/ptagent	104 counters (telem): every arrival counted (NV), each prefetched-before-visible (HIT), no-AA frames max 0 with prefetch vs > 0 without (from 2 deg / frame)	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/ptagent	104 prepare on spawn: an object created out of every view cone has its model's table within 3 frames; projectiles are skipped	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/ptagent	104 LOD look-ahead: the next LOD part of an approaching object is built ahead of Halo's switch	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/ptagent	104 map warm-up: after a load the .smm's tables stream while nothing is drawn (off: none), and stop under half the pool cap (+ one table)	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/ptagent	104 96 KB final block: all four arrivals have lines on their first drawn frame, no eviction or PFULL with prefetch on or off	emu_gpu HIER / contrast section checks fail on main
-fail	emu_contrast/ptagent	126 learned rates converge within 3% of measured work, despite busy/quiet frame mix	emu_gpu HIER / contrast section checks fail on main
 checks	emu_contrast/release	157
-fail	emu_contrast/release	126 learned rates converge within 3% of measured work, despite busy/quiet frame mix	emu_gpu HIER / contrast section checks fail on main
 checks	emu_contrast/study	212
-fail	emu_contrast/study	task 032: se_tsc = rdtsc; ret (the build cap's clock, virtualised here; TELEM: after the task 152 region point)	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/study	104 objects entering from the side at 1 / 2 / 4 / 6 deg per frame have their tables BEFORE they are visible: lines on the first drawn frame (prefetch)	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/study	104 counters (telem): every arrival counted (NV), each prefetched-before-visible (HIT), no-AA frames max 0 with prefetch vs > 0 without (from 2 deg / frame)	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/study	104 prepare on spawn: an object created out of every view cone has its model's table within 3 frames; projectiles are skipped	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/study	104 LOD look-ahead: the next LOD part of an approaching object is built ahead of Halo's switch	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/study	104 map warm-up: after a load the .smm's tables stream while nothing is drawn (off: none), and stop under half the pool cap (+ one table)	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/study	104 96 KB final block: all four arrivals have lines on their first drawn frame, no eviction or PFULL with prefetch on or off	emu_gpu HIER / contrast section checks fail on main
-fail	emu_contrast/study	126 learned rates converge within 3% of measured work, despite busy/quiet frame mix	emu_gpu HIER / contrast section checks fail on main
 checks	emu_contrast/telem	212
-fail	emu_contrast/telem	task 032: se_tsc = rdtsc; ret (the build cap's clock, virtualised here; TELEM: after the task 152 region point)	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/telem	104 objects entering from the side at 1 / 2 / 4 / 6 deg per frame have their tables BEFORE they are visible: lines on the first drawn frame (prefetch)	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/telem	104 counters (telem): every arrival counted (NV), each prefetched-before-visible (HIT), no-AA frames max 0 with prefetch vs > 0 without (from 2 deg / frame)	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/telem	104 prepare on spawn: an object created out of every view cone has its model's table within 3 frames; projectiles are skipped	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/telem	104 LOD look-ahead: the next LOD part of an approaching object is built ahead of Halo's switch	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/telem	104 map warm-up: after a load the .smm's tables stream while nothing is drawn (off: none), and stop under half the pool cap (+ one table)	emu_gpu HIER / contrast section checks fail on main
 fail	emu_contrast/telem	104 96 KB final block: all four arrivals have lines on their first drawn frame, no eviction or PFULL with prefetch on or off	emu_gpu HIER / contrast section checks fail on main
-fail	emu_contrast/telem	126 learned rates converge within 3% of measured work, despite busy/quiet frame mix	emu_gpu HIER / contrast section checks fail on main
 checks	emu_d3d_rt/playtest	67
 checks	emu_d3d_rt/ptagent	74
 checks	emu_d3d_rt/release	67
@@ -79,7 +71,6 @@ checks	emu_fz/ptagent	10
 checks	emu_fz/release	10
 checks	emu_fz/telem	10
 checks	emu_geaa_stress/telem	139
-fail	emu_geaa_stress/telem	task 032: se_tsc = rdtsc; ret (the build cap's clock, virtualised here; TELEM: after the task 152 region point)	task 105 fixture limit: the S-CPU table set outgrows the fixture's 640 KB cap (was the one row before #343)
 fail	emu_geaa_stress/telem	105 no pool-refusal storm: PFULL <= 0.0625 per frame in every phase	task 105 fixture limit: the S-CPU table set outgrows the fixture's 640 KB cap (was the one row before #343)
 fail	emu_geaa_stress/telem	105 no housekeeping spike: in every S-HYB / switch-back phase the worst frame over the phase median <= the warm S-CPU phase's (2340 us, its own builds) + 1600 us	task 105 fixture limit: the S-CPU table set outgrows the fixture's 640 KB cap (was the one row before #343)
 fail	emu_geaa_stress/telem	105 switching back is cheap: S-CPU2 rebuilds / restreams at most the new parts + 2	task 105 fixture limit: the S-CPU table set outgrows the fixture's 640 KB cap (was the one row before #343)
@@ -92,34 +83,11 @@ checks	emu_gown/ptagent	80
 checks	emu_gown/release	45
 checks	emu_gown/study	80
 checks	emu_gown/telem	80
-checks	emu_gpu/playtest	1511
-job	emu_gpu/playtest	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
+checks	emu_gpu/playtest	1593
 checks	emu_gpu/ptagent	2246
-fail	emu_gpu/ptagent	task 032: se_tsc = rdtsc; ret (the build cap's clock, virtualised here; TELEM: after the task 152 region point)	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/ptagent	optional telem time limit seam_bus 250 (review C6, task 037): the set grows over 398 frames (triangles built, need, build cycles, longest triangle, clock reads, whole span: [(1, 3199, #, #, 2, #), (1,	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/ptagent	185 culler publishes per-Present CPU/wait alongside hook metrics	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/ptagent	114k skinned max-hook telemetry keeps same-frame record counts, path CPU time and largest record despite later smaller-hook outlier	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/ptagent	134 first max-hook frame: coherent header, exclusive draw split, recording-inclusive rest and residual other	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/ptagent	134 larger contrast bucket on a smaller hook: independent maximum grows; correlated max frame stays byte-identical	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/ptagent	134 cached BSP frame has zero gather/select and its own complete rest attribution	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-checks	emu_gpu/release	1511
-job	emu_gpu/release	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
+checks	emu_gpu/release	1593
 checks	emu_gpu/study	2257
-fail	emu_gpu/study	task 032: se_tsc = rdtsc; ret (the build cap's clock, virtualised here; TELEM: after the task 152 region point)	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/study	optional telem time limit seam_bus 250 (review C6, task 037): the set grows over 398 frames (triangles built, need, build cycles, longest triangle, clock reads, whole span: [(1, 3199, #, #, 2, #), (1,	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/study	185 culler publishes per-Present CPU/wait alongside hook metrics	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/study	114k skinned max-hook telemetry keeps same-frame record counts, path CPU time and largest record despite later smaller-hook outlier	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/study	134 first max-hook frame: coherent header, exclusive draw split, recording-inclusive rest and residual other	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/study	134 larger contrast bucket on a smaller hook: independent maximum grows; correlated max frame stays byte-identical	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/study	134 cached BSP frame has zero gather/select and its own complete rest attribution	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
 checks	emu_gpu/telem	2257
-fail	emu_gpu/telem	task 032: se_tsc = rdtsc; ret (the build cap's clock, virtualised here; TELEM: after the task 152 region point)	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/telem	optional telem time limit seam_bus 250 (review C6, task 037): the set grows over 398 frames (triangles built, need, build cycles, longest triangle, clock reads, whole span: [(1, 3199, #, #, 2, #), (1,	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/telem	185 culler publishes per-Present CPU/wait alongside hook metrics	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/telem	114k skinned max-hook telemetry keeps same-frame record counts, path CPU time and largest record despite later smaller-hook outlier	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/telem	134 first max-hook frame: coherent header, exclusive draw split, recording-inclusive rest and residual other	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/telem	134 larger contrast bucket on a smaller hook: independent maximum grows; correlated max frame stays byte-identical	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
-fail	emu_gpu/telem	134 cached BSP frame has zero gather/select and its own complete rest attribution	rec198: UC_ERR_FETCH_UNMAPPED in shd_S during the emu_gpu run (crash); other failing checks as named
 checks	emu_hang/playtest	83
 checks	emu_hang/ptagent	118
 checks	emu_hang/study	118
@@ -130,7 +98,6 @@ checks	emu_hyb/release	1
 checks	emu_hyb/telem	105
 checks	emu_hybvb/release	112
 checks	emu_hybvb/telem	131
-fail	emu_hybvb/telem	task 032: se_tsc = rdtsc; ret (the build cap's clock, virtualised here; TELEM: after the task 152 region point)	emu_gpu's S-HYB prelude check task 032 (se_tsc = rdtsc; ret) fails
 checks	emu_interp/playtest	54
 checks	emu_interp/ptagent	54
 checks	emu_interp/release	54
@@ -176,10 +143,8 @@ checks	emu_rsqrt/release	6
 checks	emu_rsqrt/telem	6
 checks	emu_seambudget/playtest	117
 checks	emu_seambudget/ptagent	123
-fail	emu_seambudget/ptagent	task 032: se_tsc = rdtsc; ret (the build cap's clock, virtualised here; TELEM: after the task 152 region point)	emu_gpu's task 032 se_tsc = rdtsc; ret check fails
 checks	emu_seambudget/release	117
 checks	emu_seambudget/telem	123
-fail	emu_seambudget/telem	task 032: se_tsc = rdtsc; ret (the build cap's clock, virtualised here; TELEM: after the task 152 region point)	emu_gpu's task 032 se_tsc = rdtsc; ret check fails
 checks	emu_seammodel/playtest	353
 fail	emu_seammodel/playtest	067 six tables committed (generation 1, one segment, 0 B payloads)	emu_gpu model section checks fail on main
 fail	emu_seammodel/playtest	067 async: the first draw of a saved part issues ONE read and returns (state 5: in flight, no lines, no build); not completed: still in flight a frame later, nothing re-issued	emu_gpu model section checks fail on main
@@ -296,13 +261,6 @@ checks	emu_trap/study	41
 checks	emu_trap/telem	41
 checks	emu_tt/study	8
 checks	emu_wcread/telem	2257
-fail	emu_wcread/telem	task 032: se_tsc = rdtsc; ret (the build cap's clock, virtualised here; TELEM: after the task 152 region point)	emu_gpu run with the eager WC read trap: same failing checks as emu_gpu telem
-fail	emu_wcread/telem	optional telem time limit seam_bus 250 (review C6, task 037): the set grows over 398 frames (triangles built, need, build cycles, longest triangle, clock reads, whole span: [(1, 3199, #, #, 2, #), (1,	emu_gpu run with the eager WC read trap: same failing checks as emu_gpu telem
-fail	emu_wcread/telem	185 culler publishes per-Present CPU/wait alongside hook metrics	emu_gpu run with the eager WC read trap: same failing checks as emu_gpu telem
-fail	emu_wcread/telem	114k skinned max-hook telemetry keeps same-frame record counts, path CPU time and largest record despite later smaller-hook outlier	emu_gpu run with the eager WC read trap: same failing checks as emu_gpu telem
-fail	emu_wcread/telem	134 first max-hook frame: coherent header, exclusive draw split, recording-inclusive rest and residual other	emu_gpu run with the eager WC read trap: same failing checks as emu_gpu telem
-fail	emu_wcread/telem	134 larger contrast bucket on a smaller hook: independent maximum grows; correlated max frame stays byte-identical	emu_gpu run with the eager WC read trap: same failing checks as emu_gpu telem
-fail	emu_wcread/telem	134 cached BSP frame has zero gather/select and its own complete rest attribution	emu_gpu run with the eager WC read trap: same failing checks as emu_gpu telem
 checks	emu_wcreadshots/release	47
 checks	emu_xnet/ptagent	30
 checks	emu_xnet/telem	30
