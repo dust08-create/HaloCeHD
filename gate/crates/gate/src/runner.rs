@@ -249,11 +249,12 @@ fn spawn(job: &Job, logdir: &Path) -> Result<Running, String> {
     let mut fh = File::create(&log).map_err(|e| format!("cannot create {}: {e}", log.display()))?;
     let _ = std::io::Write::write_all(&mut fh, format!("$ (cd {}; {})\n", job.cwd.display(), job.argv.join(" ")).as_bytes());
     let err = fh.try_clone().map_err(|e| e.to_string())?;
-    let child = Command::new(&job.argv[0])
-        .args(&job.argv[1..])
-        .current_dir(&job.cwd)
-        .envs(job.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
-        .env("PYTHONUNBUFFERED", "1")
+    let mut command = Command::new(&job.argv[0]);
+    command.args(&job.argv[1..]).current_dir(&job.cwd).envs(job.env.iter().map(|(k, v)| (k.as_str(), v.as_str()))).env("PYTHONUNBUFFERED", "1");
+    if let Some((k, v)) = crate::pool::held_env() {
+        command.env(k, v); // D-proc-113: the gate holds every CPU slot; a run_all / build_all inside a job takes none
+    }
+    let child = command
         .stdin(Stdio::null())
         .stdout(fh)
         .stderr(err)
