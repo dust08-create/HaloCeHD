@@ -231,7 +231,7 @@ def two_builds():                                       # the page flavour of on
     out = []
     for want_old in (0, 1, 0):
         put_rows(ROWS); E.w32(A('g_ld_n'), 5); E.w32(A('g_ld_frame'), 50000000); E.w32(A('g_ld_gpu'), 1000000)
-        E.mu.mem_write(A('ov_old'), bytes([want_old])); E.mu.mem_write(A('set_stats'), b''); E.mu.mem_write(A('set_pstats'), b''); E.call(A('stats_build')); out.append(textbuf()[1])
+        E.mu.mem_write(A('ov_old'), bytes([want_old])); E.mu.mem_write(A('set_stats'), b'\3'); E.mu.mem_write(A('set_pstats'), b'\1'); E.call(A('stats_build')); out.append(textbuf()[1])
     return out
 new0, old1, new2 = two_builds()
 ok = (any('BOUND' in l for l in new0) and not any('BOUND' in l for l in old1) and any(l.startswith('CPU ') and '% OF FRAME' in l for l in old1) and new0[0] == new2[0] and new0[3:9] == new2[3:9])
