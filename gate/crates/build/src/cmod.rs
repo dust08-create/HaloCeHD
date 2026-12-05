@@ -48,7 +48,7 @@ pub fn occ_off<S: AsRef<str>>(defines: &[S]) -> i64 {
 }
 
 /// The C flags of occ.c; `-Werror=frame-larger-than=4096` errors above 4 KB of stack frame in every flavour.
-pub const CFLAGS: [&str; 21] = [
+pub const CFLAGS: [&str; 20] = [
     "-m32",
     "-march=pentium3",
     "-mtune=pentium3",
@@ -61,7 +61,6 @@ pub const CFLAGS: [&str; 21] = [
     "-fno-pic",
     "-fno-pie",
     "-fno-stack-protector",
-    "-fomit-frame-pointer", // Ubuntu's -m32 gcc omits it by default, the i686-elf cross gcc does not (#393): same code on both
     "-fno-asynchronous-unwind-tables",
     "-fno-unwind-tables",
     "-fsingle-precision-constant",

@@ -145,10 +145,7 @@ def snapshot(head):
     os.makedirs(os.path.join(snap, 'base'), exist_ok=True)
     link = os.path.join(snap, 'base', 'defaultHaloCE.xbe')
     if os.path.lexists(link): os.remove(link)
-    try: os.symlink(os.path.join(ROOT, 'base', 'defaultHaloCE.xbe'), link)
-    except OSError:                                                 # Windows without symlink rights: a hard link, else a copy (the stock xbe is read-only input)
-        try: os.link(os.path.join(ROOT, 'base', 'defaultHaloCE.xbe'), link)
-        except OSError: shutil.copyfile(os.path.join(ROOT, 'base', 'defaultHaloCE.xbe'), link)
+    sysutil.link_file(os.path.join(ROOT, 'base', 'defaultHaloCE.xbe'), link)   # (Windows without symlink rights: a hard link or a copy)
     SNAP = snap
     build.ROOT = snap                                               # build.info() / isa_flags() read the snapshot's tables, not the edited tree's
     build.CLI = build.CLI[:build.CLI.index('--manifest-path') + 1] + [os.path.join(snap, 'gate', 'Cargo.toml')] + build.CLI[build.CLI.index('--manifest-path') + 2:-1] + [snap]
@@ -195,7 +192,7 @@ def base_numbers(ref, sha, want, jobs, tag):
         if git('worktree', 'add', '--detach', '-q', wt, sha) is None: sys.exit('build_all: git worktree add %s failed' % sha[:12])
         try:
             os.makedirs(os.path.join(wt, 'base'), exist_ok=True)
-            os.symlink(os.path.join(ROOT, 'base', 'defaultHaloCE.xbe'), os.path.join(wt, 'base', 'defaultHaloCE.xbe'))
+            sysutil.link_file(os.path.join(ROOT, 'base', 'defaultHaloCE.xbe'), os.path.join(wt, 'base', 'defaultHaloCE.xbe'))
             def one(f):
                 key, name, flags, suf = f; btag = base_tag(sha, tag) + suf
                 out = os.path.join(cdir, btag + '.xbe')

@@ -155,6 +155,15 @@ def kill_group(proc):
     except OSError: pass
 
 
+def link_file(src, dst):
+    """dst -> src: a symlink; where that is not allowed (Windows without the privilege) a hard link, else a copy"""
+    import shutil
+    try: os.symlink(src, dst); return
+    except OSError: pass
+    try: os.link(src, dst)
+    except OSError: shutil.copyfile(src, dst)
+
+
 def python():
     """the interpreter for a child Python"""
     return sys.executable or ('python' if WIN else 'python3')
