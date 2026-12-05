@@ -12,7 +12,10 @@
 # (tests/run_all.py -j 6 on main 157296e3, rounded up), for longest-first ordering.
 #
 # STRIP (the default): the behaviour is proven better on the console (telemetry, pictures, the playtest); the suite
-# stays runnable in the weekly / on-demand tier, tests/run_all.py.
+# stays runnable in the weekly / on-demand tier, tests/run_all.py. A STRIP row names the `modules` whose files it
+# exercises (the same names as KEEP rows and docs/modules/modules.json; the table check fails an unknown or missing one):
+# `tests/run_all.py --touched BASE` (D-proc-112) runs the STRIP suites whose own file, helper or module the diff touches,
+# with the per-check baseline of tests/known_failures.txt; the gate itself never runs them.
 
 [keep.arena]
 modules = ["memory", "gpu", "stock", "build"]
@@ -98,40 +101,137 @@ flavours = ["telem", "ptagent"]
 why = "the telemetry frame on the wire through Halo's real XNet (telem1-9 sent an encrypted broadcast): if it breaks, the PC hears nothing, so the console cannot report it"
 est = 1
 
-[strip]
-bug042 = "tick batch stop and colour-only clear dev probes; a wrong stop or clear shows in telemetry and on screen"
-cbsp = "SSE collision BSP equals stock x87; a divergence is a gameplay difference the console shows"
-dbg = "v2.7 values to review (exit status only), no checks; the ini path is guarded by emu_fs"
-dev = "dev CPU ledger and release erasure; telemetry reports the ledger and the byte rows show erasure"
-fa = "frame-time attribution buckets; telemetry reports them"
-fps = "frame rate and vsync pacing; measured on the console"
-fr = "flight recorder contents (telem); the console reports a missing or wrong record"
-game_helpers = "memmove ABI and ip_copy bits; a fault is caught and reported by the crash catcher with telemetry up"
-geaa_stress = "GEAA pool / convert / spike class: performance and visual, the owner's playtest and telemetry prove it (fails on main)"
-gov = "governor resolution steps and estimates; telemetry and the console measure them"
-gpu = "gpu_ctx save / restore and the SEAM / model sections (with the contrast, seambudget, seammodel, seamtime and wcread jobs of run_all): state shows as pictures on the console"
-hyb = "culler hybrid V1, dev flavours only and off by default (hyb_on 0); telemetry counts late and unsafe texels"
-interp = "frame interpolation; visual, proven on the console"
-menu = "menu widget trees on ui.map; visual, needs re/maps/ui.map"
-nmx = "node-matrix skip correctness; visual and telemetry-measured"
-occsqrt = "#170 occ part-cache radius: one sqrtss vs the old 30-step loop, a correctness proof of a bound the console only shows as a culling count"
-occframe = "#196 occ_frame reads its camera basis from fc_w: depth image bit-identical to the old build, window-context order; a wrong basis shows on the console only as wrong culling, no hang or crash"
-seamsnap = "#305 GEAA window snapshot taken by the window hook with or without a BSP, stale and refused windows take none: a state proof the console shows as SM_SKNOSNAP / RUNS counters and a picture"
-perf = "CPU occlusion and cost checks; measured on the console"
-prof = "stock-code sampling histogram (telem); telemetry reports it"
-hl315 = "#315 hot-loop regions and event pairs (telem only): a wrong row shows as a wrong table on the console, nothing here bricks the run; the host tests (tests/host/test_hl315.py) run in the gate"
-rsqrt = "#174 sse_rsqrt accuracy (<= 2^-22 vs 1/sqrt): a numeric proof the console only shows as a GEAA time delta"
-hybvb = "#179 the S-HYB conversion writes exactly the bytes it allocated: an overflow of the edge VB chunk is a hard lock the console cannot report"
-rangekey = "env cull range-cache key; visual and telemetry-measured"
-rate = "#330 rating builds (H720_RATE, owner-test playtest only): the pad combo steps one lever and the governor cannot move it; visual, the console job 330-a proves the label and the step"
-res = "resolution machinery; visual (it runs without the v2.2 reference and then skips only the two v2.2 comparisons); the boot code it touches is guarded by emu_arena, emu_fs, emu_hang and emu_mem64"
-shadows = "shadow module equivalence with the recorded old module; visual"
-shb = "MEM v0 batch policy and shadow batch rounds; visual, and the telem lifetime checks report on hardware (arena layout corruption stays guarded by emu_arena)"
-shots = "screenshots and bug snapshots on FATX (with run_all's wcreadshots job); user-triggered, failures are visible"
-t0d = "telem-only measurement probes; telemetry reports them"
-t0d2tools = "PC-side bench tools against the dry-run console; host tooling, not the product"
-trap = "BUG-046 camera-cluster trap (telem); a diagnostic the console reports through telemetry"
-tt = "tick-study thunks (study builds only); telemetry reports them"
+[strip.bug042]
+modules = ["frame", "dev"]
+why = "tick batch stop and colour-only clear dev probes; a wrong stop or clear shows in telemetry and on screen"
+
+[strip.cbsp]
+modules = ["culler"]
+why = "SSE collision BSP equals stock x87; a divergence is a gameplay difference the console shows"
+
+[strip.dbg]
+modules = ["dev", "filesystem"]
+why = "v2.7 values to review (exit status only), no checks; the ini path is guarded by emu_fs"
+
+[strip.dev]
+modules = ["dev"]
+why = "dev CPU ledger and release erasure; telemetry reports the ledger and the byte rows show erasure"
+
+[strip.fa]
+modules = ["dev", "frame", "governor"]
+why = "frame-time attribution buckets; telemetry reports them"
+
+[strip.fps]
+modules = ["frame", "governor"]
+why = "frame rate and vsync pacing; measured on the console"
+
+[strip.fr]
+modules = ["dev"]
+why = "flight recorder contents (telem); the console reports a missing or wrong record"
+
+[strip.game_helpers]
+modules = ["build", "stock"]
+why = "memmove ABI and ip_copy bits; a fault is caught and reported by the crash catcher with telemetry up"
+
+[strip.geaa_stress]
+modules = ["geaa", "gpu"]
+why = "GEAA pool / convert / spike class: performance and visual, the owner's playtest and telemetry prove it (fails on main)"
+
+[strip.gov]
+modules = ["governor"]
+why = "governor resolution steps and estimates; telemetry and the console measure them"
+
+[strip.gpu]
+modules = ["gpu", "geaa", "hal", "shadows"]
+why = "gpu_ctx save / restore and the SEAM / model sections (with the contrast, seambudget, seammodel, seamtime and wcread jobs of run_all): state shows as pictures on the console"
+
+[strip.hyb]
+modules = ["culler", "gpu"]
+why = "culler hybrid V1, dev flavours only and off by default (hyb_on 0); telemetry counts late and unsafe texels"
+
+[strip.interp]
+modules = ["frame"]
+why = "frame interpolation; visual, proven on the console"
+
+[strip.menu]
+modules = ["build"]
+why = "menu widget trees on ui.map; visual, needs re/maps/ui.map"
+
+[strip.nmx]
+modules = ["frame"]
+why = "node-matrix skip correctness; visual and telemetry-measured"
+
+[strip.occsqrt]
+modules = ["culler"]
+why = "#170 occ part-cache radius: one sqrtss vs the old 30-step loop, a correctness proof of a bound the console only shows as a culling count"
+
+[strip.occframe]
+modules = ["culler"]
+why = "#196 occ_frame reads its camera basis from fc_w: depth image bit-identical to the old build, window-context order; a wrong basis shows on the console only as wrong culling, no hang or crash"
+
+[strip.seamsnap]
+modules = ["geaa"]
+why = "#305 GEAA window snapshot taken by the window hook with or without a BSP, stale and refused windows take none: a state proof the console shows as SM_SKNOSNAP / RUNS counters and a picture"
+
+[strip.perf]
+modules = ["gpu", "culler", "governor"]
+why = "CPU occlusion and cost checks; measured on the console"
+
+[strip.prof]
+modules = ["dev", "profiling"]
+why = "stock-code sampling histogram (telem); telemetry reports it"
+
+[strip.hl315]
+modules = ["dev"]
+why = "#315 hot-loop regions and event pairs (telem only): a wrong row shows as a wrong table on the console, nothing here bricks the run; the host tests (tests/host/test_hl315.py) run in the gate"
+
+[strip.rsqrt]
+modules = ["geaa"]
+why = "#174 sse_rsqrt accuracy (<= 2^-22 vs 1/sqrt): a numeric proof the console only shows as a GEAA time delta"
+
+[strip.hybvb]
+modules = ["geaa", "gpu"]
+why = "#179 the S-HYB conversion writes exactly the bytes it allocated: an overflow of the edge VB chunk is a hard lock the console cannot report"
+
+[strip.rangekey]
+modules = ["culler"]
+why = "env cull range-cache key; visual and telemetry-measured"
+
+[strip.rate]
+modules = ["governor", "playtest"]
+why = "#330 rating builds (H720_RATE, owner-test playtest only): the pad combo steps one lever and the governor cannot move it; visual, the console job 330-a proves the label and the step"
+
+[strip.res]
+modules = ["gpu", "hal"]
+why = "resolution machinery; visual (it runs without the v2.2 reference and then skips only the two v2.2 comparisons); the boot code it touches is guarded by emu_arena, emu_fs, emu_hang and emu_mem64"
+
+[strip.shadows]
+modules = ["shadows", "hal"]
+why = "shadow module equivalence with the recorded old module; visual"
+
+[strip.shb]
+modules = ["shadows", "gpu", "memory"]
+why = "MEM v0 batch policy and shadow batch rounds; visual, and the telem lifetime checks report on hardware (arena layout corruption stays guarded by emu_arena)"
+
+[strip.shots]
+modules = ["filesystem"]
+why = "screenshots and bug snapshots on FATX (with run_all's wcreadshots job); user-triggered, failures are visible"
+
+[strip.t0d]
+modules = ["dev", "governor"]
+why = "telem-only measurement probes; telemetry reports them"
+
+[strip.t0d2tools]
+modules = ["dev", "governor"]
+why = "PC-side bench tools against the dry-run console; host tooling, not the product"
+
+[strip.trap]
+modules = ["crash"]
+why = "BUG-046 camera-cluster trap (telem); a diagnostic the console reports through telemetry"
+
+[strip.tt]
+modules = ["dev", "frame"]
+why = "tick-study thunks (study builds only); telemetry reports them"
 
 [keep.ovfmt]
 modules = ["profiling", "dev", "build"]
