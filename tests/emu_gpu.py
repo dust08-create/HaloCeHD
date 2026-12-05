@@ -9996,7 +9996,8 @@ if VSM and not GPU_MUTATION and RUN_030:
                 for fl_ in (0, 4, 1):
                     for dx_, dy_, dz_, r_ in ((30, 2, -1, 1.5), (60, -5, 3, 3.0), (0.3, 0, 0, 2.0), (10, 0, 0, 0.0), (200, 10, 5, 0.05), (-40, 4, 0, 1.0)):
                         for _ in range(2): rec198((P0[0] + dx_, P0[1] + dy_, P0[2] + dz_, r_), fl_)
-            order_ok = [e for e in EV if e != 'vsm'] == ['fc', 'sfb'] and EV.index('fc') > max(i for i, e in enumerate(EV) if e == 'vsm') and EV[-1] == 'sfb'
+            evc198 = [e for e in EV if e != 'vsm']; evc198 = [e for i_, e in enumerate(evc198) if not (e == 'sfb' and i_ and evc198[i_ - 1] == 'sfb')]   # (#341: restore_win's own call of seam_frame_begin is seen by the hook when the compiler does not inline it: one 'sfb' event, or two in a row)
+            order_ok = evc198 == ['fc', 'sfb'] and EV.index('fc') > max(i for i, e in enumerate(EV) if e == 'vsm') and EV[-1] == 'sfb'
             wrote_once = [s[1] for s in steps[:3]] == [True, False, False] if win0 else not any(s[1] for s in steps[:3])
             same_after = gfc == gs and (gs == mem(GV, 128) if win0 else gs == g0)
             exp = (struct.pack('<2I', nsq(gs[0:16]), nsq(gs[48:64])) if win0 else n0_) if NW else b''
