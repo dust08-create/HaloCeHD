@@ -42,7 +42,7 @@ print('== 1 layout (%s)' % ('telem' if TEL else 'dev (no TELEM)' if DEV else 're
 check('coarse stubs present in every flavour', all('OCC_fa_s_' + n in S for n in COARSE))
 if TEL: check('TELEM: the fine stubs and their buckets (23 sites, 31 buckets)', all('OCC_fa_s_' + n in S for n in FINE) and (NS, NB) == (23, 31), (NS, NB))
 else: check('no TELEM: ONLY the coarse set (5 sites, 10 buckets; no fine stub)', not any('OCC_fa_s_' + n in S for n in FINE) and (NS, NB) == (5, 10), (NS, NB))
-check('the ATTR stats line only in the dev flavours (release: none)', ('OCC_pf_stats_line' in S) == DEV)
+check('the ATTR stats line only in the dev flavours that build the old page (release: none; ptagent: none, S5c)', ('OCC_pf_stats_line' in S) == (DEV and 'OCC_ov_old' in S))
 def site(a): b = E.mem(a, 5); return b[0] == 0xE8 and (a + 5 + struct.unpack('<i', b[1:])[0]) & 0xffffffff
 SITES = [(0x109793, 'ai'), (0x1097E9, 'obj'), (0xFAB5D, 'fxf')]
 if TEL:

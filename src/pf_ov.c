@@ -409,7 +409,7 @@ static u16 *ov_dash(u16 *d) { *d++ = '-'; return d; }
 static u16 *ov_wms(u16 *d, u32 us) { return pf_win ? pf_ms(d, us) : ov_dash(d); }                  /* a per-frame row: the window mean, ms 0.1 */
 static u16 *ov_gms(u16 *d, u32 us) { return (pf_win && pf_gnw) ? pf_ms(d, us) : ov_dash(d); }      /* a sample row: the mean over the window's GPU read-back samples */
 static u16 *ov_lab(u16 *d, const char *s, u32 us) { return ov_wms(pf_put(d, s), us); }
-static u16 *ov_glab(u16 *d, const char *s, u32 us) { return ov_gms(pf_put(d, s), us); }
+#define ov_glab(d, s, us) ov_gms(pf_put((d), (s)), (us))   /* (a macro: as a function it was byte for byte ov_lab) */
 static u16 *ov_pct(u16 *d, u32 v, u32 fr, u32 ok)                                                 /* v as a percentage of the frame (the window means) */
 {
     u32 p;
