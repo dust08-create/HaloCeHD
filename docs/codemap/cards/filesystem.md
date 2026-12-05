@@ -61,7 +61,7 @@ No explicit knobs derived.
 
 ## Rules and check status
 
-- D-arch-77 (#288): `fx_ini_clean` rewrites an older ini&#x27;s `vsync_*=v` line in place (same length) to `vsyn3_*=v&#x27;`, v&#x27; = v ? v - 1 : 0, so a V-sync OFF ini loads as ON and SOFT / ADAPTIVE keep their choice (`fx_ini_vs3`, `src/fsx.c`). [check: tests/host/test_ini_vsync.py]
+- D-arch-77 (#288): `fx_ini_clean` rewrites an older ini&#x27;s `vsync_*=v` line in place (same length) to `vsyn3_*=v&#x27;`, v&#x27; = v ? v - 1 : 0, so a V-sync OFF ini loads as ON and SOFT / ADAPTIVE keep their choice (`fx_ini_vs3`, `src/fsx.c`). [check: hardware, D-proc-117: host test retired in #379]
 - Keep table-cache disk writes at load/pause and rebuild invalid entries; use temporary-file promotion for recoverable outputs. [no check yet]
 More: [All module rules](../../../docs/modules/filesystem.md).
 

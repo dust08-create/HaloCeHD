@@ -7,6 +7,14 @@ release	@offset		91392
 release	@c		357696		
 release	@tag			cmc216058r	
 release	@commit			c2160581be79432d737c9002351bfb2af46ec891	
+meta	source_sha256			bb3ed21a1ab0ced64af06a0f42a319853b12d057b58dd4ef31dd58a0f4aa7b6a	
+release	@used		453216		
+release	@capacity		454656		
+release	@asm		90616		
+release	@offset		91392		
+release	@c		361824		
+release	@tag			cm3e36dc6r	
+release	@commit			3e36dc6ecfd6bcce334432c9d0c57a029d7e660f	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -3716,6 +3724,9 @@ playtest	@offset		98304
 playtest	@c		387424		
 playtest	@tag			cmc216058p	
 playtest	@commit			c2160581be79432d737c9002351bfb2af46ec891	
+playtest	@c		391456		
+playtest	@tag			cm3e36dc6p	
+playtest	@commit			3e36dc6ecfd6bcce334432c9d0c57a029d7e660f	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5078	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B5124	45	src/asm/10_core_hooks.asm	build
@@ -7777,6 +7788,9 @@ telem	@offset		110848
 telem	@c		651184		
 telem	@tag			cmc216058	
 telem	@commit			c2160581be79432d737c9002351bfb2af46ec891	
+telem	@c		655472		
+telem	@tag			cm3e36dc6	
+telem	@commit			3e36dc6ecfd6bcce334432c9d0c57a029d7e660f	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -12965,6 +12979,9 @@ study	@offset		116736
 study	@c		651184		
 study	@tag			cmc216058s	
 study	@commit			c2160581be79432d737c9002351bfb2af46ec891	
+study	@c		655472		
+study	@tag			cm3e36dc6s	
+study	@commit			3e36dc6ecfd6bcce334432c9d0c57a029d7e660f	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -18275,6 +18292,8 @@ ptagent	@offset		110848
 ptagent	@c		609488		
 ptagent	@tag			cmc216058pta	
 ptagent	@commit			c2160581be79432d737c9002351bfb2af46ec891	
+ptagent	@tag			cm3e36dc6pta	
+ptagent	@commit			3e36dc6ecfd6bcce334432c9d0c57a029d7e660f	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B507D	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5129	45	src/asm/10_core_hooks.asm	build

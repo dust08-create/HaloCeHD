@@ -206,7 +206,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `proj_res_t proj_tris(const proj_view_t *pv, const struct stock_shadow *s, stock_ptr_t idx, uint32_t n, stock_ptr_t vb, uint32_t stride, rect_ndc_t *out)` — `src/hal/proj_tri.c:38`; ; flavour: all
 - `static int32_t rt_clamp(int32_t v, int32_t lo, int32_t hi)` — `src/hal/rt.c:31`; ; flavour: all
 - `static inline __attribute__((always_inline)) float sse_sqrt(float x)` — `src/helpers.h:16`; ; flavour: (!defined(H720_HELPERS_H))
-- `static inline __attribute__((always_inline)) float occ_node_r(float d)` — `src/helpers.h:26`; d < 1e-6 gives 0 (the old Newton start), NaN stays NaN (its compare is false at the caller). Host test: tests/host/test_occ_sqrt.py compiles this header.; flavour: (!defined(H720_HELPERS_H))
+- `static inline __attribute__((always_inline)) float occ_node_r(float d)` — `src/helpers.h:26`; d < 1e-6 gives 0 (the old Newton start), NaN stays NaN (its compare is false at the caller). Host test: the retired test_occ_sqrt (#379) compiles this header.; flavour: (!defined(H720_HELPERS_H))
 - `static inline __attribute__((always_inline)) float sse_rsqrt(float x)` — `src/helpers.h:33`; inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites.; flavour: (!defined(H720_HELPERS_H))
 - `static inline u32 ip_tag(u32 handle)` — `src/interp.c:111`; pace6; the real fix is blending before the director / observer, ROADMAP section 2.); flavour: all
 - `static inline int ip_blendable_t(u32 t)` — `src/interp.c:135`; ; flavour: all

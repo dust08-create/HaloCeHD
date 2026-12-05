@@ -254,24 +254,8 @@
   check, csum, imp, send, parse, rx
 - `tests/fatx_sim.py` (219 lines): fatx_sim.py - a small simulated FATX volume behind the emulated kernel (task 033a). Not a test suite (a helper of
   Sparse, Fatx
-- `tests/hw_run_fixture.py` (18 lines): !/usr/bin/env python3
-
 - `tests/pf_ids.py` (45 lines): pf_ids.py - the quantity ids of src/pf_q.h for one build (the emulator tests index pf_cyc / pf_cnt / pf_us by them; #339).
   level, qid, legacy, gt_block
-- `tests/test_aa_eval.py` (1800 lines): !/usr/bin/env python3
-  tf_ref, Encoder, Simulator, Metrics, SeamMask, MissedEdges113, HwcapSeam, BurstScoring, CostModel, G0Register, SeamSweep, SeamSweepValidity, Seam068Colour, SweepValidity099, SweepLean108, SweepInplace109
-- `tests/test_build.py` (99 lines): build_all reuse / level forwarding and the CLIs' level check (no hardware). The build.py and build_c.py cases are
-  BuildTests
-- `tests/test_crashlog.py` (127 lines): Host tests for slot parsing and PC archival; no console access.
-  history, CrashlogTests
-- `tests/test_fr.py` (70 lines): Flight recorder PC envelope, rotation, viewer and console-down soak integration.
-  packet, FlightRecorderTests
-- `tests/test_hw.py` (2860 lines): !/usr/bin/env python3
-  _measure_latency, _slowed, quiet, mark_mock, tmpdir, MockAgent, readlog, reset_hw, cli, CrashHuntJobs, _race, _slow, _gate, Lease, Cli, Console, MenuPlan, Hw2, Launch164, Trap163Job, Latch, NonetGrace, AgentRetry, DryRun, Tool275, _in, _flat, shard
-- `tests/test_packet_runner.py` (160 lines): !/usr/bin/env python3
-  check, Stub, serve, run, main
-- `tests/test_seam_count.py` (146 lines): !/usr/bin/env python3
-  bits_of, ref_model, Model, FakeMap, Synthetic, UiMap
 - `tests/uc_native.py` (418 lines): !/usr/bin/env python3
   _RuleT, _FilterT, private_dir, build_so, _build, _load, native, _add, Counter, Filter, _ItscT, IntrTsc, _Watched, WatchSet, WatchDict, _selftest
 - `tools/agent_cmd.py` (71 lines): !/usr/bin/env python3
