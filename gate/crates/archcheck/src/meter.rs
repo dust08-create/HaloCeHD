@@ -202,7 +202,7 @@ pub fn lever_errors(gov: &str, pfq: &str) -> (usize, Vec<String>) {
     // the chain of ancestors of a quantity (the registry's parents), cycle-safe
     let inside = |q: &str, a: &str| -> bool {
         let mut cur = q;
-        for _ in 0..reg.len() + 1 {
+        for _ in 0..=reg.len() {
             match reg.get(cur) {
                 Some(p) if p == a => return true,
                 Some(p) if p != "NONE" => cur = p,
@@ -305,13 +305,15 @@ pub fn run(root: &Path) -> Report {
 
 #[cfg(test)]
 mod tests {
+    use std::fmt::Write as _;
+
     use super::{count_733, count_word, lever_errors, strip};
 
     const PFQ: &str = "#define PF_Q_LIST(X) \\\n    X(FRAME_CPU, REL, SPAN, NONE, NONE) \\\n    X(TICK, REL, SPAN, FRAME_CPU, NONE) /* x */ \\\n    X(AI, REL, SPAN, TICK, AI) \\\n    X(OBJ, REL, SPAN, TICK, TL) \\\n    X(SEAM, REL, SPAN, FRAME_CPU, GEAA) \\\n    X(REST, REL, SPAN, FRAME_CPU, NONE) \\\n    X(LCLIP, REL, SPAN, REST, LTRI)\n";
     fn gov(rows: &[&str]) -> String {
         let mut s = String::from("struct lreg { u8 q; };\nconst struct lreg lr_tab[LR_N] = {\n");
         for r in rows {
-            s.push_str(&format!("    {{ LR_FGL, 0, LR_CPU, 0, LV_NONE, {r}, {{0}}, 0 }},   /* PQ_REST in a comment */\n"));
+            let _ = writeln!(s, "    {{ LR_FGL, 0, LR_CPU, 0, LV_NONE, {r}, {{0}}, 0 }},   /* PQ_REST in a comment */");
         }
         s.push_str("};\n");
         s

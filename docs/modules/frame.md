@@ -43,7 +43,7 @@ Per-frame GPU work: not documented.
 
 ## Design
 
-Rendering must not leak interpolated transforms into the simulation; snapshot/apply/restore has explicit call boundaries (`src/interp.c`, `tests/emu_interp.py`). Tick detail and scenery node-matrix skips depend on object type, movement and visibility checks (`src/tick.c`, `tests/emu_nmx.py`). Attribution separates waits and dev overhead from useful CPU work so the governor can compare costs (`fa_frame`, `fa_window`).
+Rendering must not leak interpolated transforms into the simulation; snapshot/apply/restore has explicit call boundaries (`src/interp.c`, `tests/emu_interp.py`). Tick detail and scenery node-matrix skips depend on object type, movement and visibility checks (`src/tick.c`, `tests/emu_nmx.py`). Attribution separates waits and dev overhead from useful CPU work so the governor can compare costs (`pf_frame`, `pf_window`).
 The required scheduler remains separate from governor and must not use stale frame data as an AA fallback. Pacing must preserve triple buffering across soft/adaptive modes (`present_hook`).
 
 ## Window context (fctx, #139)

@@ -191,7 +191,7 @@ ASSUMPTIONS = {
                       'cv0_st by symbol; cv0_hold freezes one window at a frame end (cv0_held), cv0_reset starts a fresh one', 'emulator only (emu_t0d cv0 section)'),
     'hyb':         _A('unverified', 'task 147d (src/dev/occ_hyb.c, telem / study / ptagent): culler hybrid V1 - hyb_on 0 off / 1 verify / 2 hybrid with '
                       'path selection / 3 forced; hyb_fl bits (1 D-STALL, 2 erode, 4 reserved, 8 slot, 16 slot always); hyb_st + hyb_ring by symbol', 'emulator only (emu_hyb)'),
-    'frame':       _A('unverified', 'task 106a (src/fa.c + src/gov.c, every flavour; fine buckets in telem builds): frame attribution = per-bucket us '
+    'frame':       _A('unverified', 'task 106a (src/pf.c + src/gov.c, every flavour; fine buckets in telem builds): frame attribution = per-bucket us '
                       '(mean / max of the governor\'s last 0.5 s window, last frame) read by symbol; top-level buckets + rest = the governor\'s cpu_us; '
                       'GPU idle split per busy-model sample; lever registry + measured-gain slots', 'emulator only (emu_fa)'),
     'seam':        _A('unverified', 'task 031 (src/seam.c, every flavour; pokes / probe / sweep / spans in telem builds): g_seam_on (u8) 1 = SEAM lines from '
@@ -3825,7 +3825,7 @@ def seam_status():
 
 
 # ------------------------------------------------------------------------------------------------ task 106a frame attribution
-# Console side: src/fa.c (buckets, us per frame; means / maxima of the governor's last 0.5 s window), src/gov.c (GPU idle split, the lever
+# Console side: src/pf.c (buckets, us per frame; means / maxima of the governor's last 0.5 s window), src/gov.c (GPU idle split, the lever
 # registry lr_tab + its measured-gain slots lr_gain). Coarse buckets in every flavour, the fine ones in telem builds (fa_nsite 23).
 PF_Q_TICK = 4                                    # src/pf_q.h: the id of the TICK quantity in every flavour (the ids of the frame block follow in the fa_* bucket order)
 FA_COARSE = ('tick', 'ai', 'obj', 'fx_frame', 'geaa')
@@ -3909,7 +3909,7 @@ def fa_decode(rd):
     ip = bk['interp']                                 # task 106e (owner 11-16): what interpolation costs, per frame - the governor never sheds it
     out['interpolation'] = {'mean_us': ip['mean_us'], 'max_us': ip['max_us'], 'last_us': ip['last_us'], 'pct_cpu': ip['pct_cpu'],
                             'governor': 'never shed (owner 11-16)' if walk is not None and LR_NAMES.index('interpolation') not in walk else 'in the lever walk',
-                            'note': 'ip_tick + ip_begin + ip_end (gov_cyc_ip -> fa.c FA_IP), window mean / max of the governor window'}
+                            'note': 'ip_tick + ip_begin + ip_end (gov_cyc_ip -> pf.c PQ_IP), window mean / max of the governor window'}
     out['governor'] = gov_why_decode(rd, names)
     return out
 
