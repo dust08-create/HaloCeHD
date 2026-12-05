@@ -873,7 +873,7 @@ SE_HOT SE_NI u32 se_gather(struct se_set *s, const struct se_fr *f)
     if (s->flat) se_cpy32(seen, (const u32 *)s->flat, w0);          /* (flat bits of ids >= ne are 0: the edge does not exist yet) */
     else se_zero32(seen, w0);                                       /* (a complete set has no flat edges) */
     if (cpl && s->nvote < SE_HVN) nvt = 256u;
-    tus = gov_tsc_us ? gov_tsc_us : 733u;
+    tus = pf_k();
     lim = SE_BUS ? SE_BUS * tus : ~0u;
     nid = SE_SIDN; tb = k >= 0 && k < 0x3FF ? SE_TBASE(k) : 0u;     /* (the window's surface list; none -> no range maps) */
     if (k < 0 || k >= 0x3FF || nid > SE_SIDMAX) nid = 0;
@@ -1736,7 +1736,7 @@ SE_NI u32 se_bulk(struct se_set *s, const u32 *key)
     seam_bst[SB_PRETRI] = nt; seam_bst[SB_MATK] = mk; seam_bst[SB_MATX] = mx; seam_bst[SB_BRK] = brk;
     se_bdone();
     se_nser++; seam_bst[SB_SETS]++; seam_bst[SB_PRE]++;
-    tus = gov_tsc_us ? gov_tsc_us : 733u;
+    tus = pf_k();
     x = (se_tsc() - t0) / tus; seam_bst[SB_PREUS] = x; if (x > seam_bst[SB_PREMAX]) seam_bst[SB_PREMAX] = x;
     se_apeak();
     return 1;
@@ -1925,7 +1925,7 @@ out:
         }
         se_cmiss(why);
     }
-    seam_bst[SB_CRUS] += (se_tsc() - t0) / (gov_tsc_us ? gov_tsc_us : 733u);
+    seam_bst[SB_CRUS] += (se_tsc() - t0) / pf_k();
     return !why;
 }
 SE_NI void se_wend(u32 ok)
@@ -1991,7 +1991,7 @@ SE_NI void se_wstep(void)
         se_wend(i);
     }
 out:
-    seam_bst[SB_CWUS] += (se_tsc() - t0) / (gov_tsc_us ? gov_tsc_us : 733u);
+    seam_bst[SB_CWUS] += (se_tsc() - t0) / pf_k();
 }
 
 /* P2a: H1 and H2 use the same key and retirement. CPU only here: se_bulk fills our WC VB by memcpy,
@@ -2035,7 +2035,7 @@ void seam_bsp_loaded(void)
     if (why) { seam_bst[SB_HKFAIL]++; seam_bst[SB_HKWHY] = why; return; }
     seam_part = 0; se_lneed = 1;
     seam_bst[SB_HKBUILD] += built;
-    us = (se_tsc() - t0) / (gov_tsc_us ? gov_tsc_us : 733u); seam_bst[SB_HKUS] = us;
+    us = (se_tsc() - t0) / pf_k(); seam_bst[SB_HKUS] = us;
     if (us > seam_bst[SB_HKMAX]) seam_bst[SB_HKMAX] = us;
 }
 
@@ -2047,7 +2047,7 @@ SE_NI void se_swstep(struct se_set *s, const struct se_fr *f)
 {
     u32 t0, lim, tus, us;
     if (s->cpl || s->full || !SE_SWUS || !SE_SBSP) return;
-    tus = gov_tsc_us ? gov_tsc_us : 733u; lim = SE_SWUS * tus; t0 = se_tsc();
+    tus = pf_k(); lim = SE_SWUS * tus; t0 = se_tsc();
     if (se_sw.ser != se_nser) { memset(&se_sw, 0, sizeof se_sw); se_sw.ser = se_nser; }
     if (se_sw.phase == 3u) return;                                /* malformed BSP: wait for a new key */
     seam_bst[SB_SWFR]++;
@@ -2358,7 +2358,7 @@ rigid_only:
     if ((SE_SRC & 1u) && s->st) s->drawn = 1;
     se_fdrawn = 1;
     if (vis) { DEV_SCOPE();                                           /* the stats readout (61_stats reads and clears the sums once per refresh) */
-        u32 tus = gov_tsc_us ? gov_tsc_us : 733u, us = (rdtsc32() - c0 + ((SE_SRC & 14u) ? sem_rec_cycles : 0u)) / tus;
+        u32 tus = pf_k(), us = (rdtsc32() - c0 + ((SE_SRC & 14u) ? sem_rec_cycles : 0u)) / tus;
         if (us < 1000000u) { if (ovl) { seam_cpu_us += us; seam_cpu_n++; } }
         if (ovl) seam_runs++;
     }

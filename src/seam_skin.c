@@ -244,7 +244,7 @@ SE_NI u32 sems_build(struct sem_part *p, const struct sem_rec *r)
     reason = 1;
 out:
     if (scratch) GS_KFREE(scratch);
-    sem_buildus += (se_tsc() - start) / (gov_tsc_us ? gov_tsc_us : 733u);
+    sem_buildus += (se_tsc() - start) / pf_k();
     if (reason != 1u) { p->state = reason; if (reason == 3u) SEM_SK(SK_BAD); }
     (void)hash;
     return reason;

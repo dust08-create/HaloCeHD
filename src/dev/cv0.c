@@ -152,7 +152,7 @@ static u32 cv_cur_e = 0xFFu;                              /* the record whose E 
 static u32 cv_tp1, cv_tlm;                                /* TSC after the last Present (0 none); timeline points taken this frame */
 static void cv_tl(u32 i, u32 t)                           /* one timeline point (first per frame), wall us since the last Present */
 {
-    u32 k = tl_src.tsc_per_us && *tl_src.tsc_per_us ? *tl_src.tsc_per_us : 733u;
+    u32 k = pf_k();
     if (!cv_tp1 || (cv_tlm >> i & 1u) || !(cv0_on & 2u) || cv0_held) return;
     cv_tlm |= 1u << i; cv0_st[V_TL + i] += (t - cv_tp1) / k; cv0_st[V_TLN + i]++;
 }
@@ -317,7 +317,7 @@ static void cv_clear(void)
 /* occ_publish (frame end, before occ_st is cleared) */
 void cv0_frame(void)
 { DEV_SCOPE();
-    u32 k = tl_src.tsc_per_us && *tl_src.tsc_per_us ? *tl_src.tsc_per_us : 733u, i;
+    u32 k = pf_k(), i;
     {   /* Present totals beside the hook, including work that delays it.
          * No GPU execution-time claim: a later GEAA push-buffer wait stays a GEAA wait. */
         static u32 prev[2];

@@ -143,7 +143,7 @@ SE_NI void sep_run(const struct se_fr *f)
     gspan_begin(GSPAN_AA1(2)); sep.set[gs_set] = (u8)(v + 1u);
     t0 = rdtsc32();
     if (v != SEP_EMPTY) sep_draws(f, v);
-    us = (rdtsc32() - t0) / (gov_tsc_us ? gov_tsc_us : 733u);
+    us = (rdtsc32() - t0) / pf_k();
     gspan_end(GSPAN_AA1(2));
     r[6] += us; if (us > r[7]) r[7] = us;
     if (++sep.fr == 3u + SEP_K) { sep.fr = 0; if (++sep.var == SEP_NV) sep.st = 2u; }

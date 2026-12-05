@@ -672,7 +672,7 @@ stats_gpu_lines:
     mov     ebp, 5
     call    .det
 %ifdef HANGG
-    push    edi                          ; the ATTR line after the phase / detail lines (src/fa.c fa_stats_line:
+    push    edi                          ; the ATTR line after the phase / detail lines (src/pf.c fa_stats_line:
     call    OCC_fa_stats_line            ; the governor window's bucket means + GPU idle split; dev flavours only)
     add     esp, 4
     mov     edi, eax

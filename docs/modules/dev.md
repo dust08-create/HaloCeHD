@@ -3,7 +3,7 @@
 ## Purpose
 
 Expose what the game and mod did through counters and records (`telem_frame`).
-Sample CPU execution and attribute frame time (`prof_isr`, `fa_*`).
+Sample CPU execution (`prof_isr`); the frame attribution (`fa_*`) is profiling's (`src/pf.c`).
 Capture short frame bursts and developer diagnostics (`burst_post`, `fr_frame`).
 
 ## Owns

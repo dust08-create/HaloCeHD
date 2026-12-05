@@ -1,0 +1,345 @@
+/* pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
+ *
+ * The frame's CPU busy time (gov_frame's cpu_us = frame TSC - every wait booked in g_wait_all, incl. dev CPU) is split into QUANTITIES (src/pf_q.h), each in us per frame.
+ * ONE value per quantity: pf_cyc[q] (cycles booked this frame) -> pf_us[q] (the last finished frame, pf_frame) -> pf_mean[q] / pf_max[q] / pf_jit[q] (the last closed
+ * governor window, pf_window). The governor (gov.c lr_tab[].q), the ATTR stats line, the telemetry record and tools/hw.py read only these. ONE time base: pf_tsc_us
+ * (the rate tsc_calibrate measured; asm gov_step copies it, D-arch-94) turns every cycle count of the frame into us; no 733 MHz literal.
+ *
+ *   THUNK SITES (one rdtsc pair each, pf_pre / pf_post below): a stock CALL rel32 is re-pointed at a 19 B stub fa_s_<name> (the names are the asm patch table's)
+ *   (push idx; call pf_pre; call <stock callee>; push idx; jmp pf_post). The callee sees the caller's registers, EFLAGS and stack
+ *   arguments unchanged (cdecl or stdcall: the stub parks the caller's return address in pf_ret[idx] and re-uses the call), and
+ *   EAX / ECX / EDX / EFLAGS of the callee reach the caller. A bucket is NET of the waits booked inside it (g_wait_all delta: GPU
+ *   waits, and in dev flavours dev scopes - the flight recorder, the study thunks), like cpu_us. One stub per (site,
+ *   bucket); sites of different buckets may nest (the tick's sites are inside TICK), the same site may not recurse (none does).
+ *   COARSE (every flavour; the governor's inputs):
+ *     TICK  Halo's game tick 0x109760, all ticks of the frame (ip_tick_wrap's tail; the interpolation snapshot before it is IP)
+ *     AI    ai_update 0x14A162 @0x109793 (inside TICK)
+ *     OBJ   objects_update 0x900E0 @0x1097E9 (inside TICK: per-type update = movement physics + collision, node matrices,
+ *           attachments)
+ *     FXF   the per-frame effects / particles update 0x108FD0 @0xFAB5D (real dt; contains particles_update 0x10E7A0 = gov_cyc_ptl)
+ *     SEAM  the GEAA hook seam_post (40_gpu_timing gm_post; incl. the contrast service sc_post). The model RECORD path at
+ *           render_objects time is not in it (it is render CPU: REST; telem: GEAA_REC)
+ *   FINE (TELEM: telem / study / ptagent): every other call of the tick + the main-loop updates:
+ *     C87 0x1AD88 (FPU control word), OFL 0x108A10 (object flags pass), TMR 0x108810 (game timers), PLYB 0xF73F0 (players before
+ *     the game, incl. update_client_queues = network client input), FXT 0x1138B0 (effects tick, the 'effect' array), PCTL 0xF7C40
+ *     (player control), FP 0xD8BC0 (first-person weapons), ENG 0x107CB0 (game engine), HS 0xE7140 (hs_update: scripts), OLST
+ *     0x119460 (object list pass), PLYA 0xF5BF0 (players after the game), HUD 0xE2A00 (player messages); TOTH = TICK minus those
+ *     (inline code + the tail jmp 0x10CDA0); OTYP 0x90950 @0x8FBE6 (per-object type update dispatcher = movement physics +
+ *     collision; inside OBJ; not in study builds: 63_tick_study owns that site); SND 0x28320 @0xBCB43 (gameplay sound update, first call of render_frame_windows: the no-game-time path also uses @0xBC8E5);
+ *     NETG 0x9D980 @0xFAADF (network game update before the ticks), NETF 0x9EAE0 @0xBD867 (per-frame network); DIR 0x120160
+ *     @0xBD90F (director), OBSV 0x11DD30 @0xBD92D (observer cameras). Labels: re/names.tsv (trust labels, evidence) - the
+ *     provisional ones are named q_* there until reviewed.
+ *   DERIVED (no hook: existing meters, read at the frame boundary):
+ *     CULL  the culler's own CPU = gov_meter[0] (occ_last.cyc_r + cyc_t; 0 while OCCLUSION CULLING is OFF)
+ *     IP    interpolation (gov_cyc_ip: ip_tick + ip_begin + ip_end)
+ *     GOV   the governor itself (gov_frame core, net of waits; telem's own telemetry around it is DEV)
+ *     LCLIP the light per-draw clip (gov_meter[1], inside REST: it runs in the LIT phase)
+ *     REST  cpu_us - (TICK + FXF + SEAM + CULL + IP + GOV [+ SND NETG NETF DIR OBSV]) = Halo's render submission CPU, the main
+ *           loop's other updates, our render-time hooks (light clip, SEAM records), the overlay is already out of cpu_us
+ *     (TELEM) GEAA_REC the SEAM model record path (sem_rec_cycles; inside REST), DEV_OVH dev overhead (NOT in cpu_us), PFOVH the cost of the meters themselves
+ *   The SEAM split (gather / select / model path / contrast / housekeeping) is the hook's existing telem record (seam_cpu,
+ *   seam_rbk: hw.py `seam status` cpu_us / rest); `hw.py frame attribution` shows it under seam.
+ *
+ * GPU IDLE BY CAUSE (every flavour, from the busy model's walk, gov.c gb_step; sample frames only = full markers): a gap where the
+ * GPU had finished everything issued and waited for the CPU's next marker is STARVE (late kick: the CPU still building - and a
+ * readback / timing wait of ours ends in such a gap: the worst marker id names the phase) before the limiter stamp, PACE after it
+ * (Halo's limiter, lm_gmark); FLIP = frame - span (window begin -> Present) - the Present-side work = the
+ * Present / flip wait + frame start. Not separable yet: readback stalls vs CPU building (both starve; gw = CPU wait on the GPU is
+ * beside it), the mode-switch / capture waits (outside gameplay frames).
+ *
+ * LEGACY NAMES (tools/hw.py, tests/emu_*.py, the asm patch table until S5): the fa_* symbols are aliases of the pf_* ones, same bytes: the order of the arrays is the legacy
+ * bucket order (pf_q.h), so fa_mean / fa_max / fa_last start at the id of TICK; fa_nbk / fa_nsite describe the layout of the flavour.
+ *
+ * Cost: release = 5 stubs + 2 shared thunks (~40 instructions per hooked call, TICK / AI / OBJ / FXF once per tick or frame, SEAM once per frame), the frame close
+ * below; no allocation. Dev adds the call counts and the stamp count (Q_PFOVH). */
+extern u32 gov_meter[], gov_cyc_ip, gov_busy_pp, gov_gpu_busy_last;   /* gov.c */
+extern u32 gov_gi_starve, gov_gi_pace, gov_gi_span, gov_gi_wg, gov_gi_wk, gov_gi_seq;    /* gov.c gov_gpu_busy: this sample's idle split */
+#ifdef TELEM
+static u32 sem_rec_cycles;                           /* (seam_model.c: the frame's model record cycles; tentative definition, as seam_ctr.c) */
+#endif
+void seam_post(u32 W, u32 H, u32 gcal, u32 vis);
+#define PF_CO  __attribute__((noinline, optimize("Os")))   /* once per frame / window: size over speed (release tight) */
+#define PF_ALIAS(old, new) extern __typeof__(new) old __attribute__((alias(#new)))
+
+/* the thunk quantities by NUMBER (the asm strings cannot read the enumerators of pf_q.h; the asserts keep them equal) */
+#define PFI_FRAME_CPU  1
+#define PFI_FRAME_WALL 2
+#define PFI_GPU_WAITED 3
+#define PFI_TICK 4
+#define PFI_AI   5
+#define PFI_OBJ  6
+#define PFI_FXF  7
+#define PFI_SEAM 8
+_Static_assert(PQ_FRAME_CPU == PFI_FRAME_CPU && PQ_FRAME_WALL == PFI_FRAME_WALL && PQ_GPU_WAITED == PFI_GPU_WAITED && PQ_TICK == PFI_TICK && PQ_AI == PFI_AI &&
+               PQ_OBJ == PFI_OBJ && PQ_FXF == PFI_FXF && PQ_SEAM == PFI_SEAM, "pf.c: PFI_* != PQ_*");
+#ifdef TELEM
+#define PFI_C87  9
+#define PFI_OFL  10
+#define PFI_TMR  11
+#define PFI_PLYB 12
+#define PFI_FXT  13
+#define PFI_PCTL 14
+#define PFI_FP   15
+#define PFI_ENG  16
+#define PFI_HS   17
+#define PFI_OLST 18
+#define PFI_PLYA 19
+#define PFI_HUD  20
+#define PFI_OTYP 21
+#define PFI_SND  22
+#define PFI_NETG 23
+#define PFI_NETF 24
+#define PFI_DIR  25
+#define PFI_OBSV 26
+_Static_assert(PQ_SND == PFI_SND && PQ_NETG == PFI_NETG && PQ_NETF == PFI_NETF && PQ_DIR == PFI_DIR && PQ_OBSV == PFI_OBSV && PQ_C87 == PFI_C87 && PQ_OFL == PFI_OFL &&
+               PQ_TMR == PFI_TMR && PQ_PLYB == PFI_PLYB && PQ_FXT == PFI_FXT && PQ_PCTL == PFI_PCTL && PQ_FP == PFI_FP && PQ_ENG == PFI_ENG && PQ_HS == PFI_HS &&
+               PQ_OLST == PFI_OLST && PQ_PLYA == PFI_PLYA && PQ_HUD == PFI_HUD && PQ_OTYP == PFI_OTYP, "pf.c: PFI_* != PQ_*");
+#define PF_SITE_LAST PQ_OBSV                         /* the thunk sites are the ids TICK .. PF_SITE_LAST (the order of the legacy buckets) */
+#else
+#define PF_SITE_LAST PQ_SEAM
+#endif
+#define PF_NS  (PF_SITE_LAST + 1)                    /* thunk arrays: indexed by the quantity id */
+_Static_assert(PQ_REST == PF_SITE_LAST + 5 && PQ_CULL == PF_SITE_LAST + 1 && PQ_TICK == 4, "pf.c: the legacy fa_* aliases need the bucket order of pf_q.h");
+
+u32 pf_tsc_us;                                       /* the measured TSC per us: asm gov_step copies g_tsc_per_us here each frame (this was gov_tsc_us) */
+extern u32 gov_tsc_us __attribute__((alias("pf_tsc_us")));   /* (the asm patch table's name) */
+u32 pf_cyc[PQ_LIVE];                                   /* this frame, cycles: the thunks (net of waits) add, the frame close reads and clears */
+#ifdef TELEM
+u32 pf_cnt[PQ_LIVE];                                   /* dev: calls of each thunk site this frame (release: the first slice with a counted site defines it) */
+u32 pf_stamps, pf_stamps_rect, pf_stamps_last, pf_stamps_rect_last, pf_stamp_cy;   /* dev: stamps taken by the meters this frame (rt_tsc + 2 per thunk call; _rect: obj_rect0's, inside), the last frame's, the measured cost of one (cycles) */
+#endif
+u32 pf_t0[PF_NS], pf_w0[PF_NS], pf_ret[PF_NS], pf_tmp[3];
+static u32 pf_zero;
+u32 *pf_wait = &pf_zero;                             /* asm gov_step: &g_wait_all (until then nothing is subtracted) */
+PF_ALIAS(fa_wait, pf_wait);
+u32 pf_us[PQ_LIVE];                                    /* the last finished frame, us */
+static u32 pf_ws[PQ_LIVE], pf_wm[PQ_LIVE], pf_wn;
+u32 pf_mean[PQ_LIVE], pf_max[PQ_LIVE], pf_n, pf_win;     /* the last closed window (pf_win: windows closed; pf_n: its frames) */
+u16 pf_jit[PQ_LIVE];                                   /* EMA 1/8 of |window mean - the previous window's| per quantity (us): the measure's own noise for the governor's
+                                                      * measured-gain judge (gov.c lr_start) */
+static u32 pf_jskip;                                 /* gov.c: the lever levels changed since the last window (no noise sample) */
+/* GPU idle by cause (gov.c gov_gpu_busy writes gov_gi_* per sample frame; pf_frame sums them per window) */
+#define PF_GI_STARVE 0
+#define PF_GI_PACE   1
+#define PF_GI_FLIP   2
+static u32 pf_gseq, pf_gs[3], pf_gm[3], pf_gn, pf_gwk, pf_gwg;
+u32 pf_gi_mean[3], pf_gi_max[3], pf_gi_n, pf_gi_wk, pf_gi_busy;   /* us per sample frame; worst starve marker (GM_*, 255 = the lm stamp); mean busy */
+static u32 pf_gb;
+
+/* the legacy readers' layout (fa_*): FA_NS thunk sites, FA_N buckets. The arrays' order IS the legacy bucket order (pf_q.h), so the legacy names are the same bytes */
+#ifdef TELEM
+#define FA_NS 23
+#define FA_N  31
+#else
+#define FA_NS 5
+#define FA_N  10
+#endif
+u32 fa_nbk = FA_N, fa_nsite = FA_NS;
+_Static_assert(PF_SITE_LAST - PQ_TICK + 1 == FA_NS && PQ_REST - PQ_TICK + 1 == FA_N - (FA_N > 10 ? 3 : 0), "pf.c: fa_nbk / fa_nsite");
+__asm__(".globl fa_last\n.set fa_last, pf_us+4*" PF_STR(PFI_TICK) "\n"
+        ".globl fa_mean\n.set fa_mean, pf_mean+4*" PF_STR(PFI_TICK) "\n"
+        ".globl fa_max\n.set fa_max, pf_max+4*" PF_STR(PFI_TICK) "\n");
+/* the window's frame / cpu / gpu-wait means are the means of three quantities */
+__asm__(".globl fa_fr\n.set fa_fr, pf_mean+4*" PF_STR(PFI_FRAME_WALL) "\n"
+        ".globl fa_cpu\n.set fa_cpu, pf_mean+4*" PF_STR(PFI_FRAME_CPU) "\n"
+        ".globl fa_gw\n.set fa_gw, pf_mean+4*" PF_STR(PFI_GPU_WAITED) "\n");
+PF_ALIAS(fa_n, pf_n);
+PF_ALIAS(fa_win, pf_win);
+PF_ALIAS(fa_gi_mean, pf_gi_mean);
+PF_ALIAS(fa_gi_max, pf_gi_max);
+PF_ALIAS(fa_gi_n, pf_gi_n);
+PF_ALIAS(fa_gi_wk, pf_gi_wk);
+PF_ALIAS(fa_gi_busy, pf_gi_busy);
+
+/* the thunks (AT&T; see the header). pf_pre: [ret_pre][idx][caller ret][args] -> parks the caller's return address, books the start,
+ * returns with [args] (no flag-changing instruction). pf_post: [idx] -> books the net cycles, returns to the caller (EFLAGS kept). Dev: also counts the call. */
+#ifdef TELEM
+#define PF_ASM_CNT "    incl pf_cnt(,%ecx,4)\n"
+#else
+#define PF_ASM_CNT ""
+#endif
+__asm__(".text\n"
+        "pf_pre:\n"
+        "    movl %eax, pf_tmp\n    movl %ecx, pf_tmp+4\n    movl %edx, pf_tmp+8\n"
+        "    movl 4(%esp), %ecx\n    movl 8(%esp), %eax\n    movl %eax, pf_ret(,%ecx,4)\n"
+        "    movl (%esp), %eax\n    movl %eax, 8(%esp)\n"
+        PF_ASM_RPT
+        "    movl pf_wait, %eax\n    movl (%eax), %eax\n    movl %eax, pf_w0(,%ecx,4)\n"
+        PF_ASM_TSC
+        "    movl %eax, pf_t0(,%ecx,4)\n"
+        "    movl pf_tmp, %eax\n    movl pf_tmp+4, %ecx\n    movl pf_tmp+8, %edx\n"
+        "    leal 8(%esp), %esp\n    ret\n"
+        "pf_post:\n"
+        "    pushfl\n"
+        "    movl %eax, pf_tmp\n    movl %ecx, pf_tmp+4\n    movl %edx, pf_tmp+8\n"
+        "    movl 4(%esp), %ecx\n"
+        PF_ASM_RPT
+        PF_ASM_TSC
+        "    subl pf_t0(,%ecx,4), %eax\n"
+        "    movl pf_wait, %edx\n    movl (%edx), %edx\n    subl pf_w0(,%ecx,4), %edx\n"
+        "    subl %edx, %eax\n    jae 1f\n    xorl %eax, %eax\n"
+        "1:  addl %eax, pf_cyc(,%ecx,4)\n"
+        PF_ASM_CNT
+        "    movl pf_ret(,%ecx,4), %eax\n    movl %eax, 4(%esp)\n"
+        "    movl pf_tmp, %eax\n    movl pf_tmp+4, %ecx\n    movl pf_tmp+8, %edx\n"
+        "    popfl\n    ret\n");
+#ifdef TELEM
+/* stop AFTER the stock tick, before its caller increments both time
+ * counters and decrements ESI. Keep ip_tick_wrap's attribution tail unchanged.
+ * The disarmed path preserves the stock tick's complete return context. */
+u32 b42_stop_tick;                                  /* absolute NEXT frozen tick; 0 disarms */
+__asm__(".text\n"
+        "b42_tick:\n    call 0x109760\n"
+        "    pushfl\n    pushl %eax\n    pushl %ecx\n"
+        "    movl b42_stop_tick, %ecx\n    testl %ecx, %ecx\n    jz 1f\n"
+        "    movl 0x2F8CA0, %eax\n    decl %ecx\n    cmpl %ecx, 0xC(%eax)\n    jb 1f\n"
+        "    movl $0, 0x18(%eax)\n    movl $0, 0x1C(%eax)\n    movl $1, %esi\n"
+        "1:  popl %ecx\n    popl %eax\n    popfl\n    ret\n");
+PF_THUNK(fa_s_tick, PFI_TICK, b42_tick);
+#else
+PF_THUNK(fa_s_tick, PFI_TICK, 0x109760);             /* ip_tick_wrap: jmp (the caller's return address is on the stack) */
+#endif
+PF_THUNK(fa_s_ai,   PFI_AI,   0x14A162);
+PF_THUNK(fa_s_obj,  PFI_OBJ,  0x900E0);
+PF_THUNK(fa_s_fxf,  PFI_FXF,  0x108FD0);
+PF_THUNK(fa_s_seam, PFI_SEAM, seam_post);
+#ifdef TELEM
+PF_THUNK(fa_s_c87,  PFI_C87,  0x1AD88);
+PF_THUNK(fa_s_ofl,  PFI_OFL,  0x108A10);
+PF_THUNK(fa_s_tmr,  PFI_TMR,  0x108810);
+PF_THUNK(fa_s_plyb, PFI_PLYB, 0xF73F0);
+PF_THUNK(fa_s_fxt,  PFI_FXT,  0x1138B0);
+PF_THUNK(fa_s_pctl, PFI_PCTL, 0xF7C40);
+PF_THUNK(fa_s_fp,   PFI_FP,   0xD8BC0);
+PF_THUNK(fa_s_eng,  PFI_ENG,  0x107CB0);
+PF_THUNK(fa_s_hs,   PFI_HS,   0xE7140);
+PF_THUNK(fa_s_olst, PFI_OLST, 0x119460);
+PF_THUNK(fa_s_plya, PFI_PLYA, 0xF5BF0);
+PF_THUNK(fa_s_hud,  PFI_HUD,  0xE2A00);
+PF_THUNK(fa_s_otyp, PFI_OTYP, 0x90950);
+PF_THUNK(fa_s_snd,  PFI_SND,  0x28320);
+PF_THUNK(fa_s_netg, PFI_NETG, 0x9D980);
+PF_THUNK(fa_s_netf, PFI_NETF, 0x9EAE0);
+PF_THUNK(fa_s_dir,  PFI_DIR,  0x120160);
+PF_THUNK(fa_s_obsv, PFI_OBSV, 0x11DD30);
+#endif
+
+/* the governor's own cost: a scope in gov_frame_core (cleanup: every return), net of the waits inside (telem: the recorder); it books pf_cyc[GOV] */
+struct pf_sc { u32 t, w; };
+static __attribute__((noinline)) void pf_gov_end(struct pf_sc *s)
+{
+    u32 dt = rt_tsc() - s->t, w = *pf_wait - s->w;     /* (the region point books its own cost as a wait first) */
+    pf_cyc[PQ_GOV] += dt > w ? dt - w : 0u;
+}
+#ifdef TELEM
+static inline __attribute__((always_inline)) struct pf_sc pf_gov_begin(void) { struct pf_sc s; s.t = rt_tsc(); s.w = *pf_wait; return s; }
+#define PF_GOV_SCOPE() struct pf_sc pf_gs_ __attribute__((cleanup(pf_gov_end))) = pf_gov_begin()
+#else
+#define PF_GOV_SCOPE() struct pf_sc pf_gs_ __attribute__((cleanup(pf_gov_end))) = { pf_now(), *pf_wait }
+#endif
+
+PF_CO static void pf_clear(void)
+{
+    u32 i;
+    for (i = 0; i < PQ_LIVE; i++) pf_ws[i] = pf_wm[i] = 0;
+    pf_wn = 0;
+    for (i = 0; i < 3u; i++) pf_gs[i] = pf_gm[i] = 0;
+    pf_gn = pf_gwg = pf_gb = 0; pf_gwk = 0xFFu;
+}
+#ifdef TELEM
+/* dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not meter) */
+PF_CO static void pf_overhead(u32 k)
+{
+    u32 i, n = pf_stamps;
+    if (!pf_stamp_cy) { u32 t = pf_now(); for (i = 0; i < 64u; i++) (void)pf_now(); pf_stamp_cy = (pf_now() - t) / 64u + 1u; }
+    for (i = PQ_TICK; i <= PF_SITE_LAST; i++) { n += 2u * pf_cnt[i]; pf_cnt[i] = 0; }
+    pf_stamps_last = n; pf_stamps_rect_last = pf_stamps_rect; pf_stamps = pf_stamps_rect = 0;
+    pf_us[PQ_PFOVH] = n * pf_stamp_cy / k;
+}
+#endif
+/* the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them) */
+PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
+{
+    u32 i, k = pf_k(), top;
+    for (i = PQ_TICK; i <= PF_SITE_LAST; i++) { pf_us[i] = pf_cyc[i] / k; pf_cyc[i] = 0; }   /* (the thunk sites: net cycles of the frame -> us) */
+    pf_us[PQ_FRAME_CPU] = cpu_us; pf_us[PQ_FRAME_WALL] = frame_us; pf_us[PQ_GPU_WAITED] = gw_us;
+    pf_us[PQ_CULL] = gov_meter[0];
+    pf_us[PQ_LCLIP] = gov_meter[1];
+    pf_us[PQ_IP] = gov_cyc_ip / k;                    /* (read before the core moves it into its window) */
+    pf_us[PQ_GOV] = pf_cyc[PQ_GOV] / k; pf_cyc[PQ_GOV] = 0;
+    top = pf_us[PQ_TICK] + pf_us[PQ_FXF] + pf_us[PQ_SEAM] + pf_us[PQ_CULL] + pf_us[PQ_IP] + pf_us[PQ_GOV];   /* the disjoint top-level buckets: their sum + REST = cpu_us */
+#ifdef TELEM
+    for (i = PQ_SND; i <= PQ_OBSV; i++) top += pf_us[i];
+    pf_us[PQ_GEAA_REC] = sem_rec_cycles / k;
+    pf_us[PQ_DEV_OVH] = dev_overhead_us;             /* (dev_frame ran in gov_tick: this frame's) */
+    {
+        u32 s = pf_us[PQ_AI] + pf_us[PQ_OBJ];           /* (the tick's own sites: AI, OBJ and C87 .. HUD) */
+        for (i = PQ_C87; i <= PQ_HUD; i++) s += pf_us[i];
+        pf_us[PQ_TOTH] = pf_us[PQ_TICK] > s ? pf_us[PQ_TICK] - s : 0u;
+    }
+    pf_overhead(k);
+#endif
+    pf_us[PQ_REST] = cpu_us > top ? cpu_us - top : 0u;
+    if (gov_gi_seq != pf_gseq) {                      /* a new busy-model sample (frame-2): its idle split */
+        u32 v[3], sp = gov_gi_span + gov_busy_pp;
+        pf_gseq = gov_gi_seq;
+        v[PF_GI_STARVE] = gov_gi_starve; v[PF_GI_PACE] = gov_gi_pace; v[PF_GI_FLIP] = frame_us > sp ? frame_us - sp : 0u;
+        if (active && frame_us <= 250000u && gov_gpu_busy_last > 1u) {
+            for (i = 0; i < 3u; i++) { pf_gs[i] += v[i]; if (v[i] > pf_gm[i]) pf_gm[i] = v[i]; }
+            if (gov_gi_wg > pf_gwg) { pf_gwg = gov_gi_wg; pf_gwk = gov_gi_wk; }
+            pf_gb += gov_gpu_busy_last; pf_gn++;
+        }
+    }
+    if (!active || frame_us > 250000u || !cpu_us) { pf_clear(); return; }
+    for (i = 1; i < PQ_LIVE; i++) { pf_ws[i] += pf_us[i]; if (pf_us[i] > pf_wm[i]) pf_wm[i] = pf_us[i]; }
+    pf_wn++;
+}
+/* the governor's window closed (gov_frame_core): publish its means / maxima */
+PF_CO static void pf_window(void)
+{
+    u32 i, n = pf_wn;
+    if (!n) return;
+    for (i = 1; i < PQ_LIVE; i++) {
+        u32 m = pf_ws[i] / n, d = m > pf_mean[i] ? m - pf_mean[i] : pf_mean[i] - m;
+        if (pf_win && !pf_jskip) pf_jit[i] = (u16)((s32)pf_jit[i] + ((s32)(d < 65535u ? d : 65535u) - (s32)pf_jit[i]) / 8);   /* window-to-window noise */
+        pf_mean[i] = m; pf_max[i] = pf_wm[i];
+    }
+    pf_n = n;
+    pf_gi_n = pf_gn;
+    for (i = 0; i < 3u; i++) { pf_gi_mean[i] = pf_gn ? pf_gs[i] / pf_gn : 0u; pf_gi_max[i] = pf_gm[i]; }
+    pf_gi_wk = pf_gwk; pf_gi_busy = pf_gn ? pf_gb / pf_gn : 0u;
+    pf_win++;
+    pf_clear();
+}
+
+#if defined(TELEM) || defined(PLAYTEST)
+/* dev flavours: the FULL stats ATTR line (61_stats stats_gpu_lines, after the LIT / BSPN / FX detail lines): window means in ms, 0.1 ms; EDI-style wide text.
+ * Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight). */
+static u16 *pf_put(u16 *d, const char *s) { while (*s) *d++ = (u16)(u8)*s++; return d; }
+static u16 *pf_ms(u16 *d, u32 us)
+{
+    u32 t = (us + 50u) / 100u, q = t / 10u;
+    char b[12]; int n = 0;
+    do { b[n++] = (char)('0' + q % 10u); q /= 10u; } while (q && n < 10);
+    while (n) *d++ = (u16)b[--n];
+    *d++ = '.'; *d++ = (u16)('0' + t % 10u);
+    return d;
+}
+__attribute__((used)) u16 *pf_stats_line(u16 *d)
+{
+    static const char *const nm[] = { "TICK ", " AI ", " OBJ ", " FX ", " GEAA " };
+    u32 i;
+    d = pf_put(d, "ATTR ");
+    for (i = 0; i < 5u; i++) { d = pf_put(d, nm[i]); d = pf_ms(d, pf_mean[PQ_TICK + i]); }
+    d = pf_put(d, " CULL "); d = pf_ms(d, pf_mean[PQ_CULL]);
+    d = pf_put(d, " INTERP "); d = pf_ms(d, pf_mean[PQ_IP]);
+    d = pf_put(d, " GOV "); d = pf_ms(d, pf_mean[PQ_GOV]);
+    d = pf_put(d, " REST "); d = pf_ms(d, pf_mean[PQ_REST]);
+    d = pf_put(d, " OF "); d = pf_ms(d, pf_mean[PQ_FRAME_CPU]);
+    d = pf_put(d, "  GPU IDLE STARVE "); d = pf_ms(d, pf_gi_mean[PF_GI_STARVE]);
+    d = pf_put(d, " PACE "); d = pf_ms(d, pf_gi_mean[PF_GI_PACE]);
+    d = pf_put(d, " FLIP "); d = pf_ms(d, pf_gi_mean[PF_GI_FLIP]);
+    return d;
+}
+PF_ALIAS(fa_stats_line, pf_stats_line);
+#endif

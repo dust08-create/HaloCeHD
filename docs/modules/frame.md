@@ -4,17 +4,17 @@
 
 Interpolate rendering between simulation ticks (`ip_begin` / `ip_end`).
 Avoid unnecessary object/node work while preserving state (`nmx_pre`, `obi_pre`).
-Attribute frame cost and maintain present pacing (`fa_frame`, `present_hook`).
+Maintain present pacing (`present_hook`); the frame-cost attribution moved to the profiling module (`pf_frame`, #327).
 
 ## Owns
 
-`src/interp.c`, `src/tick.c`, `src/fa.c`, `src/asm/31_present_pacing.asm`; interpolation/tag rows and attribution counters (`ip_tag`, `ip_nodes`, `fa_*`).
+`src/interp.c`, `src/tick.c`, `src/asm/31_present_pacing.asm`; interpolation/tag rows and counters (`ip_tag`, `ip_nodes`). The attribution (`pf_*`, legacy `fa_*`) is profiling's (`src/pf.c`, ex fa.c).
 Tick hook 0xFAB11 calls stock 0x109760 through `ip_tick_wrap`; render hook 0xBD977 wraps 0xBCB30 (`src/asm/11_patch_table.asm`).
 Node matrix call 0x8FC07 wraps 0x8DDF0; AI update 0x109793 and object update 0x1097E9 use attribution stubs (patch table).
 
 Window context: `src/fctx.c` / `src/fctx.h` (`fc_w`, `fc_window`, #139), see Design.
 
-Files: `src/asm/31_present_pacing.asm`, `src/fa.c`, `src/fctx.c`, `src/fctx.h`, `src/interp.c`, `src/tick.c`.
+Files: `src/asm/31_present_pacing.asm`, `src/fctx.c`, `src/fctx.h`, `src/interp.c`, `src/tick.c`.
 
 ## Does NOT own
 
@@ -25,7 +25,7 @@ Frame attribution reports cost rather than deciding all governor quality policy.
 
 `ip_tick_wrap` snapshots simulation data before stock tick; `ip_render_wrap` applies/reverts render interpolation. `ip_tick` tests the object type in the 12 B object header (+3 = the datum's +0x64) before touching the datum, so non-blendable objects cost no datum cache miss (#303; `ip_hdr_on` is the A/B, `tests/emu_interp.py` prints the same DIGEST for IP_HDR_ON=1 and 0; TELEM stage laps: `I3_*` in interp.c, rows in `src/dev/i303.c`). #309 (hardware, b30_battle, stock): the ip_begin / ip_end node hashes are not limited by the multiply chain and are not fixed by node prefetch; the cost driver is not identified (#303 saw low L2 misses). A multiply-free fold of the 13 dwords gave no gain per node (BH 184 vs 180 us at 60), and a `prefetcht0` lookahead of 1, 2 or 3 nodes gave no consistent gain (the knob blocks of the recordings differed by up to 2x in object count, so only per-node numbers mean anything); neither is in the code. SIMD record for the change test: MMX pcmpeqd compare of a saved copy would need +524 KB of pool, dropped for memory, never measured; SSE1 cmpneqps is not bit-exact (NaN, -0); the scalar fold was measured, no gain per node; SSE1 prefetcht0 at distance 1-3 was measured, no consistent gain. `tests/emu_interp.py` pins the change decisions (DIGEST in `tests/host/test_ip_detect.py`, incl. -0 / NaN node bits).
 `nmx_pre/post`, `att_pre/post`, `aip_pre/post` and `obi_pre/post` wrap stock object/AI work.
-`present_hook` maintains presentation flow; `fa_s_*` stubs bracket stock calls and publish attribution (`src/fa.c`).
+`present_hook` maintains presentation flow; `fa_s_*` stubs (profiling, `src/pf.c`) bracket stock calls and publish the attribution.
 present_hook calls cm_frame (TELEM, dev; #51)
 `fc_window` is called once per window by `occ_restore_win` (the first call of `occ_collect`, window start, after stock 0x800E0 copied the window params); the Present-time `occ_restore` does not fill. The culler calls it (entries.toml, frame -> culler).
 
@@ -43,7 +43,7 @@ Per-frame GPU work: not documented.
 
 ## Design
 
-Rendering must not leak interpolated transforms into the simulation; snapshot/apply/restore has explicit call boundaries (`src/interp.c`, `tests/emu_interp.py`). Tick detail and scenery node-matrix skips depend on object type, movement and visibility checks (`src/tick.c`, `tests/emu_nmx.py`). Attribution separates waits and dev overhead from useful CPU work so the governor can compare costs (`fa_frame`, `fa_window`).
+Rendering must not leak interpolated transforms into the simulation; snapshot/apply/restore has explicit call boundaries (`src/interp.c`, `tests/emu_interp.py`). Tick detail and scenery node-matrix skips depend on object type, movement and visibility checks (`src/tick.c`, `tests/emu_nmx.py`). Attribution separates waits and dev overhead from useful CPU work so the governor can compare costs (`pf_frame`, `pf_window`).
 The required scheduler remains separate from governor and must not use stale frame data as an AA fallback. Pacing must preserve triple buffering across soft/adaptive modes (`present_hook`).
 
 ## Window context (fctx, #139)

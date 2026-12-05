@@ -315,8 +315,8 @@ static u32 sem_evf, sem_evlim;                /* evictions this frame (<= SEM_EV
 static u32 sem_loaded;
 static u32 sem_pfm, sem_pfres;                /* sem_find in PREFETCH mode (the candidate's class, seam_pf.c); its result 0 nothing to do / 1 built or streaming / 2 refused */
 static struct sem_part *sem_pfw; static u32 sem_pfwg;   /* the map warm-up's cursor in sem_all / its state (0 not started, 1 walking, 2 done) */
-FA_CO u32 sem_pfok(const struct sem_part *p, const struct sem_rec *r);
-FA_CO void sem_pf(const struct se_fr *world);
+PF_CO u32 sem_pfok(const struct sem_part *p, const struct sem_rec *r);
+PF_CO void sem_pf(const struct se_fr *world);
 #ifdef TELEM
 /* (telem: hw.py seam status 'prefetch'): SCAN object slots tested, CAND candidates served, SPAWN objects seen created, BUILD / STREAM
  * prefetch builds / streams, WARM warm-up streams, REF refused (the pool's free quarter), NV parts newly visible (first record after
@@ -1040,7 +1040,7 @@ SE_NI u32 sem_build(struct sem_part *p, const struct sem_rec *r)
     reason = 1;
 out:
     if (scratch) GS_KFREE(scratch);
-    sem_buildus += (se_tsc() - start) / (gov_tsc_us ? gov_tsc_us : 733u);
+    sem_buildus += (se_tsc() - start) / pf_k();
     if (reason != 1u) p->state = reason;
     return reason;
 }
@@ -2379,7 +2379,7 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
         for (i = 0; i < sem_frame->n; i++) cnt[SEM_OKEY(&sem_frame->rec[i])]++;
         for (k = 512u, at = 0; k--; ) { key = cnt[k]; cnt[k] = (u16)at; at += key; }
         for (i = 0; i < sem_frame->n; i++) ord[cnt[SEM_OKEY(&sem_frame->rec[i])]++] = (u8)i;
-        tb = se_tsc(); bud *= gov_tsc_us ? gov_tsc_us : 733u;
+        tb = se_tsc(); bud *= pf_k();
     }
     se_strm = 0;                                      /* se_state set the BSP stream; the model path sets its own once per record */
 #if defined(TELEM) || defined(PLAYTEST)
@@ -2580,7 +2580,7 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
     for (k = 0; k < SE_NL; k++) { se_list[k] = oldlist[k]; se_cnt[k] = oldcnt[k]; se_cnt2[k] = oldcnt2[k]; }
     se_mgd = oldmgd; se_merged = oldmerged; se_lcomp = 0;
     if (SE_COUNT) { DEV_SCOPE();
-        u32 tus = gov_tsc_us ? gov_tsc_us : 733u, us = (rdtsc32() - t0 - tk + sem_rec_cycles) / tus, uk = tk / tus;
+        u32 tus = pf_k(), us = (rdtsc32() - t0 - tk + sem_rec_cycles) / tus, uk = tk / tus;
         seam_rigid_us += us; seam_rigid_n++;
         seam_rst[SR_US] += us; seam_rst[SR_FRAMES]++;
         if (us > seam_rst[SR_USMAX]) seam_rst[SR_USMAX] = us;

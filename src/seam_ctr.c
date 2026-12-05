@@ -168,7 +168,7 @@ static u8 sc_gt[256];                        /* x16 squared RGB distance v -> lu
 extern u32 gov_slack_us;                     /* (gov.c: the last window's idle time per frame before the limiter / vblank) */
 SE_NI u32 sc_full(void)
 {
-    u32 tus = gov_tsc_us ? gov_tsc_us : 733u, est = sc_rdcy ? sc_rdcy / tus : 400u;   /* (unmeasured: assume 400 us) */
+    u32 tus = pf_k(), est = sc_rdcy ? sc_rdcy / tus : 400u;   /* (unmeasured: assume 400 us) */
     return gov_slack_us >= 2u * est + 500u || (SC_CTR & 0x40u);       /* (telem ctr bit 6: always) */
 }
 static float sc_rn[2];                       /* |row 0 xyz|, |row 1 xyz| of the frame's world rows (seam_frame_begin) */
@@ -210,8 +210,8 @@ struct sc_fref { struct sc_in before; float rect[4]; u32 pen, w, fresh, pmax, hi
 static struct sc_fref sc_refs[48];
 SE_NI void sc_fref_eval(void);
 SE_HOT SE_NI u32 sc_q(float u0, float v0, float u1, float v1);
-SE_AI u32 sc_fus(u32 cycles) { return cycles / (gov_tsc_us ? gov_tsc_us : 733u); }
-SE_AI u32 sc_fus16(u32 cycles) { return (cycles << 4) / (gov_tsc_us ? gov_tsc_us : 733u); }
+SE_AI u32 sc_fus(u32 cycles) { return cycles / pf_k(); }
+SE_AI u32 sc_fus16(u32 cycles) { return (cycles << 4) / pf_k(); }
 /* Current-screen centre ray -> source camera, rotation only. Preserve rect extent.
  * A ray behind the source camera is neutral; translation/disocclusion cannot be recovered. */
 SE_NI u32 sc_reproject(float *rect)

@@ -1,4 +1,4 @@
-/* pf_q.h - the registry of measured quantities (#317, #326; docs/modules/profiling.md). One row per quantity, written once here and never again by a later slice:
+/* pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
  *   X(id, tier, kind, parent, lever)
  *   id      the name a site passes to a PF_ macro (PF_SPAN(CULL)); the enumerator is PQ_<id>, its tier PQT_<id>, kind PQK_<id>, parent PQP_<id>, lever PQL_<id>
  *   tier    REL (every flavour) | PLAY (playtest and up) | DEV (telem, ptagent, study) | STUDY (study only); measured when the build level is at or above it
@@ -6,6 +6,12 @@
  *           own enum until its slice: the #315 regions, the #291 scopes, CV_*, I3_*, GPU phases)
  *   parent  the quantity this one is a part of (its time is inside the parent's), or NONE
  *   lever   the governor lever (lr_tab id, src/gov.c) this quantity is the meter of, or NONE
+ * IDS ARE DENSE PER FLAVOUR: the rows of a tier above the build level take no id (PQ_<id> = PQ_NONE = 0: a site of it is a constant-false branch that is never indexed), the
+ * others are numbered 1, 2, 3 ... in the ORDER OF THIS LIST (the preprocessor counts: __COUNTER__). So the stores (pf_cyc, pf_us, ...) are as long as the flavour needs, and
+ * the order of the list is the order of the arrays: the frame block below is the legacy fa_* bucket order of every flavour (tools/hw.py reads the arrays through the fa_*
+ * aliases of src/pf.c until S5). An id is therefore NOT the same in two flavours; never store one (lr_tab does: it is const data of the flavour).
+ * PQ_LIVE is the marker row: the rows ABOVE it have a writer (a slice moves the marker below the rows it brings to life); the stores are PQ_LIVE long and a site of a row
+ * below the marker is a compile error (PF_CHK in pf.h), so no site can write outside the stores.
  * D-arch-93 q4: the GEAA record path REC counts in the GEAA and SPATH lever meters (it moves out of REST). D-arch-93 q3: CULL_RECT is a sampled LEAF in release.
  * Pre-registered from the 12-04 design and today's meters (fa.c buckets, gov_meter, seam_*, hl315, s291, i303, t0d); a quantity the first slice that writes it finds
  * missing is added here by that slice with its D-ID on the PR (the registry only grows). Host-readable: define PF_Q_NAMES before including to get pf_qname[]. */
@@ -21,24 +27,15 @@
 enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL, PL_TL, PL_AI, PL_SPATH, PL_OPATH, PL_N };
 
 #define PF_Q_LIST(X) \
-    /* frame: one value per bucket of fa.c; FRAME_CPU = cpu_us, the sum of the buckets below it */ \
+    /* ---- the FRAME block (S1, src/pf.c), in the legacy fa_* bucket order: TICK .. OBSV are the thunk sites, CULL .. REST the derived buckets; FRAME_CPU = cpu_us ---- */ \
     X(FRAME_CPU, REL,  SPAN,  NONE,      NONE) \
     X(FRAME_WALL, REL, SPAN,  NONE,      NONE) \
+    X(GPU_WAITED, REL, SPAN,  FRAME_WALL, NONE)  /* the CPU's wait on the GPU (fa_wait / gw; not the GPU_WAIT site macro of pf.h) */ \
     X(TICK,      REL,  SPAN,  FRAME_CPU, NONE) \
     X(AI,        REL,  SPAN,  TICK,      AI) \
     X(OBJ,       REL,  SPAN,  TICK,      TL) \
     X(FXF,       REL,  SPAN,  FRAME_CPU, PTL) \
     X(SEAM,      REL,  SPAN,  FRAME_CPU, GEAA) \
-    X(CULL,      REL,  SPAN,  FRAME_CPU, OPATH) \
-    X(IP,        REL,  SPAN,  FRAME_CPU, IP) \
-    X(GOV,       REL,  SPAN,  FRAME_CPU, NONE) \
-    X(LCLIP,     REL,  SPAN,  REST,      LTRI) \
-    X(REST,      REL,  SPAN,  FRAME_CPU, NONE) \
-    X(SND,       DEV,  SPAN,  REST,      NONE) \
-    X(NETG,      DEV,  SPAN,  REST,      NONE) \
-    X(NETF,      DEV,  SPAN,  REST,      NONE) \
-    X(DIR,       DEV,  SPAN,  REST,      NONE) \
-    X(OBSV,      DEV,  SPAN,  REST,      NONE) \
     X(C87,       DEV,  SPAN,  TICK,      NONE) \
     X(OFL,       DEV,  SPAN,  TICK,      NONE) \
     X(TMR,       DEV,  SPAN,  TICK,      NONE) \
@@ -52,7 +49,22 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(PLYA,      DEV,  SPAN,  TICK,      NONE) \
     X(HUD,       DEV,  SPAN,  TICK,      NONE) \
     X(OTYP,      DEV,  SPAN,  OBJ,       NONE) \
-    X(TOTH,      DEV,  SPAN,  TICK,      NONE) \
+    X(SND,       DEV,  SPAN,  REST,      NONE) \
+    X(NETG,      DEV,  SPAN,  REST,      NONE) \
+    X(NETF,      DEV,  SPAN,  REST,      NONE) \
+    X(DIR,       DEV,  SPAN,  REST,      NONE) \
+    X(OBSV,      DEV,  SPAN,  REST,      NONE) \
+    X(CULL,      REL,  SPAN,  FRAME_CPU, OPATH) \
+    X(IP,        REL,  SPAN,  FRAME_CPU, IP) \
+    X(GOV,       REL,  SPAN,  FRAME_CPU, NONE) \
+    X(LCLIP,     REL,  SPAN,  REST,      LTRI) \
+    X(REST,      REL,  SPAN,  FRAME_CPU, NONE) \
+    X(GEAA_REC,  DEV,  SPAN,  SEAM,      GEAA)   /* sem_rec_cycles (SREC): S1 writes it in the dev flavours; S3 makes it REL and counts it in the GEAA and SPATH lever meters (D-arch-93 q4) */ \
+    X(DEV_OVH,   DEV,  SPAN,  NONE,      NONE)   /* the dev ledger (dev_total / dev_overhead_us), NOT in cpu_us */ \
+    X(TOTH,      DEV,  SPAN,  TICK,      NONE)   /* TICK minus its fine sites */ \
+    X(PFOVH,     DEV,  SPAN,  NONE,      NONE)   /* Q_PFOVH: the cost of the meters themselves, in dev (stamps x the cost of one); release budget <= 50 us per frame (design 12-04) */ \
+    /* ---- the marker: the rows above have a writer ---- */ \
+    X(LIVE,      REL,  COUNT, NONE,      NONE) \
     /* culler (S2): the one CPU value behind occ_st.cyc_r + cyc_t, gov_meter[0], fa CULL, cv0 V_MTR, t0d M_MTR / M_GOV and the stats MTR line */ \
     X(CULL_RECT, REL,  SPAN,  CULL,      OPATH)  /* obj_rect0: a sampled LEAF (1 call in 8, exact counts) */ \
     X(CULL_TRI,  DEV,  SPAN,  CULL,      NONE) \
@@ -62,7 +74,6 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(CULL_GPUW, DEV,  SPAN,  CULL,      NONE)   /* the culler's GPU wait (cull_time[1]), inside its wall */ \
     /* GEAA (S3): seam_cpu / seam_rbk / SBS_CY* / rk_cy / sem_rec_cycles / seh_*; both clocks of today (fa.c FA_SEAM stub, seam.c c0) become one */ \
     X(GEAA_CPU,  REL,  SPAN,  SEAM,      GEAA) \
-    X(GEAA_REC,  REL,  SPAN,  SEAM,      GEAA)   /* sem_rec_cycles (SREC): counts in the GEAA and SPATH lever meters (D-arch-93 q4) */ \
     X(GEAA_PATH, REL,  SPAN,  SEAM,      SPATH)  /* the S-CPU -> S-HYB path cost */ \
     X(GEAA_GATH, DEV,  SPAN,  GEAA_CPU,  NONE) \
     X(GEAA_SEL,  DEV,  SPAN,  GEAA_CPU,  NONE) \
@@ -75,15 +86,11 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(GPU_STARVE, REL, SPAN,  NONE,      NONE) \
     X(GPU_PACE,  REL,  SPAN,  NONE,      NONE) \
     X(GPU_FLIP,  REL,  SPAN,  NONE,      NONE) \
-    X(GPU_WAIT,  REL,  SPAN,  FRAME_CPU, NONE)   /* the CPU's wait on the GPU (fa_wait / gw) */ \
     X(GPU_PHASE, REL,  IDX,   NONE,      NONE)   /* the GM_* phases */ \
     X(GPU_T0D,   DEV,  IDX,   NONE,      NONE)   /* the GPU timestamp slots (t0d.c) */ \
     /* governor and pacing: plain clocks use pf_now() and are exempt from the meter check (D-arch-93 q5) */ \
     X(GOV_FRAME, REL,  SPAN,  GOV,       NONE) \
     X(PACE_WAIT, REL,  SPAN,  NONE,      NONE)   /* the present limiter / pacing wait */ \
-    /* overhead of the measurement itself */ \
-    X(PFOVH,     DEV,  SPAN,  NONE,      NONE)   /* Q_PFOVH: the cost of the meters, in dev; release budget <= 50 us per frame (design 12-04) */ \
-    X(DEV_OVH,   DEV,  SPAN,  NONE,      NONE)   /* the dev ledger (dev_total / dev_overhead_us), NOT in cpu_us */ \
     /* P6 counters: one owner (S4) for telem_pmc_init, sem_pmframe, i303_pmc1, hl315 */ \
     X(PMC0,      DEV,  PMC,   NONE,      NONE) \
     X(PMC1,      DEV,  PMC,   NONE,      NONE) \
@@ -96,21 +103,39 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(PROF_SAMP, DEV,  IDX,   NONE,      NONE)   /* the sampling profiler (pf_samp.c, ex dev/prof.c) */ \
     X(DISK_SIM,  DEV,  IDX,   NONE,      NONE)
 
-#define PF_QE_(id, tier, kind, parent, lever) PQ_##id,
+/* tier -> id: the next number of the count, or 0 (off) */
+enum { PF_C0 = __COUNTER__ };
+#define PFA_REL   (__COUNTER__ - PF_C0)
+#if PF_LEVEL >= PFT_PLAY
+#define PFA_PLAY  (__COUNTER__ - PF_C0)
+#else
+#define PFA_PLAY  0
+#endif
+#if PF_LEVEL >= PFT_DEV
+#define PFA_DEV   (__COUNTER__ - PF_C0)
+#else
+#define PFA_DEV   0
+#endif
+#if PF_LEVEL >= PFT_STUDY
+#define PFA_STUDY (__COUNTER__ - PF_C0)
+#else
+#define PFA_STUDY 0
+#endif
+#define PF_QE_(id, tier, kind, parent, lever) PQ_##id = PFA_##tier,
 #define PF_QT_(id, tier, kind, parent, lever) PQT_##id = PFT_##tier,
 #define PF_QK_(id, tier, kind, parent, lever) PQK_##id = PFK_##kind,
 #define PF_QP_(id, tier, kind, parent, lever) PQP_##id = PQ_##parent,
 #define PF_QL_(id, tier, kind, parent, lever) PQL_##id = PL_##lever,
-enum { PQ_NONE, PF_Q_LIST(PF_QE_) PQ_N };
+enum { PQ_NONE, PF_Q_LIST(PF_QE_) PQ_NA = __COUNTER__ - PF_C0 };   /* PQ_NA: ids 1 .. PQ_NA - 1 are the quantities of THIS flavour */
 enum { PF_Q_LIST(PF_QT_) PQT_NONE = PFT_REL };
 enum { PF_Q_LIST(PF_QK_) PQK_NONE = PFK_COUNT };
 enum { PF_Q_LIST(PF_QP_) PQP_NONE = 0 };
 enum { PF_Q_LIST(PF_QL_) PQL_NONE = PL_NONE };
-_Static_assert(PQ_N <= 255, "pf_q.h: a quantity id must fit a byte");
+_Static_assert(PQ_NA <= 255, "pf_q.h: a quantity id must fit a byte");
 
 #ifdef PF_Q_NAMES
 #define PF_QN_(id, tier, kind, parent, lever) #id,
-static const char *const pf_qname[PQ_N] = { "NONE", PF_Q_LIST(PF_QN_) };
+static const char *const pf_qname[] = { "NONE", PF_Q_LIST(PF_QN_) };   /* by ROW (the order of the list), not by flavour id */
 #endif
 
 #endif

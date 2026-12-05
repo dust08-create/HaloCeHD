@@ -172,7 +172,7 @@ static u32 f_seen[4], f_seq[T0D_SEQN], f_sn, f_gcal;
 static u32 u_cyc[2 + 6 + 4];              /* upside cycles this frame: chunk hidden / all, per kind hidden / all,
                                            * frustum-only chunks, per kind frustum hidden */
 
-static u32 t0d_k(void) { u32 k = tl_src.tsc_per_us ? *tl_src.tsc_per_us : 733u; return k ? k : 733u; }
+static u32 t0d_k(void) { return pf_k(); }
 static u32 t0d_us(u32 cyc, u32 k) { return cyc / k; }
 static u32 t0d_nat(u32 dt, u32 db) { return (s32)(dt - db) > 0 ? dt - db : 0; }   /* wall minus the burns inside */
 static void t0d_hist(u32 *h, u32 us) { u32 b = us / T0D_BIN; h[b > 15u ? 15u : b]++; }

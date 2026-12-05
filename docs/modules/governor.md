@@ -26,7 +26,7 @@ Feature eligibility, memory placement and the user’s culler enable remain with
 
 Present/pacing assembly calls `gov_step`, which supplies frame and GPU-span inputs to `gov_frame`.
 Assembly consumes lever outputs including `gov_ai_lv`, `gov_tl_lv` and resolution settings (`src/asm/42_gov_glue_ab.asm`, `src/asm/53_cpu_levers.asm`).
-GEAA publishes path and shed reachability; `fa_frame`/`fa_window` provide attribution (`src/fa.c`, `seam_hyb_path`).
+GEAA publishes path and shed reachability; `pf_frame`/`pf_window` provide the attribution (`src/pf.c`, profiling; each lever reads its one quantity `lr_tab[].q`), `seam_hyb_path`.
 
 ## Budgets
 

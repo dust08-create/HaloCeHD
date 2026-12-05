@@ -283,7 +283,7 @@ static_patch_table:
     PATCH_D32 0x05B6F7, 0x05B190 - (0x05B6F6 + 5), obj_wrap - (0x05B6F6 + 5)  ; object draw: occlusion cull
     PATCH_D32 0x0BD984, 0x0BB060 - (0x0BD983 + 5), lim_wrap - (0x0BD983 + 5)  ; frame limiter
     PATCH_D32 0x0FAB12, 0x109760 - (0x0FAB11 + 5), ip_tick_wrap - (0x0FAB11 + 5)  ; INTERPOLATION: snapshot before each tick
-    ; FRAME-TIME ATTRIBUTION (src/fa.c): coarse buckets in every flavour (TICK = ip_tick_wrap's tail, SEAM = gm_post's call)
+    ; FRAME-TIME ATTRIBUTION (src/pf.c): coarse buckets in every flavour (TICK = ip_tick_wrap's tail, SEAM = gm_post's call)
     PATCH_D32 0x109794, 0x14A162 - (0x109793 + 5), OCC_fa_s_ai - (0x109793 + 5)     ; AI: ai_update
     PATCH_D32 0x1097EA, 0x900E0 - (0x1097E9 + 5), OCC_fa_s_obj - (0x1097E9 + 5)     ; OBJ: objects_update
     PATCH_D32 0x0FAB5E, 0x108FD0 - (0x0FAB5D + 5), OCC_fa_s_fxf - (0x0FAB5D + 5)    ; FXF: per-frame effects / particles

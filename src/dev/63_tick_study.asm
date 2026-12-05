@@ -1,5 +1,5 @@
 ; Included by study (TICKSTUDY) builds.
-; RDTSC thunks time AI per-actor and object-update steps. src/fa.c times the tick.
+; RDTSC thunks time AI per-actor and object-update steps. src/pf.c times the tick.
 ; Sites 0x109802/0x109807 are in load-time function 0x109800, outside the tick.
 ; Preserve EAX/EDX around RDTSC, park the return address and call with the
 ; caller's stack arguments. tt_tab holds cycles/calls as two dwords per thunk.

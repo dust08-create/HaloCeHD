@@ -741,14 +741,6 @@ t163_snapshot	func	src/dev/trap163.c	89	-
 t163_check	func	src/dev/trap163.c	98	Returns the capture kind (0 = clean): the asm puts a breadcrumb in the crash-log ring.
 t163_load	func	src/dev/trap163.c	124	-
 t163_tick	func	src/dev/trap163.c	144	-
-fa_gov_end	func	src/fa.c	204	-
-fa_gov_begin	func	src/fa.c	210	-
-fa_clear	func	src/fa.c	216	-
-fa_frame	func	src/fa.c	225	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
-fa_window	func	src/fa.c	259	the governor's window closed (gov_frame_core): publish its means / maxima
-fa_put	func	src/fa.c	279	Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).
-fa_ms	func	src/fa.c	280	-
-fa_stats_line	func	src/fa.c	289	-
 fc_half_tan	func	src/fctx.c	24	retired half_tan of occ_objects.c (the host test compares bits)
 fc_window	func	src/fctx.c	41	-
 shd_scis_life	func	src/features/shadows.c	52	Every event leaves scissoring unset while receiver clipping is disabled.
@@ -815,10 +807,10 @@ fx_log_write	func	src/fsx.c	658	-
 gb_step	func	src/gov.c	149	-
 gov_gpu_busy	func	src/gov.c	161	-
 gov_gpu_evidence	func	src/gov.c	229	dyn_tick, not gov_lv[GL_RES]
-gcs_apply	func	src/gov.c	309	-
-cl_est_ft	func	src/gov.c	316	CPU us / frame removed going from level 'from' to 'to' (the meters are measured at the current level)
-cl_est	func	src/gov.c	327	-
-lr_own	func	src/gov.c	396	-
+gcs_apply	func	src/gov.c	308	-
+cl_est_ft	func	src/gov.c	315	CPU us / frame removed going from level 'from' to 'to' (the meters are measured at the current level)
+cl_est	func	src/gov.c	326	-
+lr_own	func	src/gov.c	395	-
 lr_start	func	src/gov.c	403	-
 lr_put	func	src/gov.c	413	-
 lr_judge	func	src/gov.c	426	-
@@ -1139,25 +1131,35 @@ occ_obj	func	src/occ_tests.c	124	object datum (render list): sphere +0x50 / +0x5
 occ_bsp1_check	func	src/occ_tests.c	136	BSP1's own draw (CALL 0x7A2F0 @0x78654): the early pass must have seen the same ranges
 occ_obj_rect	func	src/occ_tests.c	157	-
 obj_rect0	func	src/occ_tests.c	175	-
-occ_sky_rects	func	src/occ_tests.c	287	-
+occ_sky_rects	func	src/occ_tests.c	290	-
+pf_gov_end	func	src/pf.c	229	-
+pf_gov_begin	func	src/pf.c	235	-
+pf_clear	func	src/pf.c	241	-
+pf_overhead	func	src/pf.c	251	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
+pf_frame	func	src/pf.c	261	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
+pf_window	func	src/pf.c	298	the governor's window closed (gov_frame_core): publish its means / maxima
+pf_put	func	src/pf.c	318	Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).
+pf_ms	func	src/pf.c	319	-
+pf_stats_line	func	src/pf.c	328	-
 pf_now	func	src/pf.h	32	pf_now: the low 32 bits of the TSC. Plain clocks (pacing, limiter, timeouts, capture stamps) use this too (D-arch-93 q5). rdtsc32 stays as the old name.
-pf_to_us	func	src/pf.h	46	-
-pf_sp_leave	func	src/pf.h	62	-
-pf_rg_enter	func	src/pf.h	70	-
-pf_rg_leave	func	src/pf.h	77	-
-pf_lf_enter	func	src/pf.h	92	-
-pf_lf_leave	func	src/pf.h	99	-
-hl_leave	func	src/pf.h	138	-
-dev_begin	func	src/pf.h	160	-
-dev_end	func	src/pf.h	172	-
-dev_clock	func	src/pf.h	195	GPU waits and cpu_slow burns remain in the section that incurred them.
-dev_frame	func	src/pf.h	203	intentional). The burn points already subtract the booked waits.
-dev_cond_end	func	src/pf.h	215	-
-gpu_wait_clock	func	src/pf.h	237	-
-rt_tsc	func	src/pf.h	242	-
-s291_leave	func	src/pf.h	266	-
-s291_pc	func	src/pf.h	277	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
-s291_memo	func	src/pf.h	281	-
+pf_to_us	func	src/pf.h	50	rate reads as 1: a value is too big, never a trap; the asm copies the measured rate at the first governor step of the first frame).
+pf_k	func	src/pf.h	51	-
+pf_sp_leave	func	src/pf.h	71	-
+pf_rg_enter	func	src/pf.h	80	-
+pf_rg_leave	func	src/pf.h	87	-
+pf_lf_enter	func	src/pf.h	103	-
+pf_lf_leave	func	src/pf.h	110	-
+hl_leave	func	src/pf.h	151	-
+dev_begin	func	src/pf.h	173	-
+dev_end	func	src/pf.h	185	-
+dev_clock	func	src/pf.h	208	GPU waits and cpu_slow burns remain in the section that incurred them.
+dev_frame	func	src/pf.h	216	intentional). The burn points already subtract the booked waits.
+dev_cond_end	func	src/pf.h	228	-
+gpu_wait_clock	func	src/pf.h	250	-
+rt_tsc	func	src/pf.h	256	-
+s291_leave	func	src/pf.h	281	-
+s291_pc	func	src/pf.h	292	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
+s291_memo	func	src/pf.h	296	-
 pt_boot	label	src/playtest/64_playtest.asm	42	Boot (crash_init): buffers + the #UD gate .
 pt_idt_hook	label	src/playtest/64_playtest.asm	71	Cost: none until a #UD (one IDT entry rewritten at boot).
 pt_idt_restore	label	src/playtest/64_playtest.asm	108	telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).
@@ -1733,12 +1735,12 @@ wait	py	tests/emu_dev.py	93	-
 check	py	tests/emu_fa.py	21	-
 site	py	tests/emu_fa.py	44	-
 calls_to	py	tests/emu_fa.py	55	-
-cyc	py	tests/emu_fa.py	61	-
-mkstub	py	tests/emu_fa.py	63	-
-coststub	py	tests/emu_fa.py	101	-
-frame	py	tests/emu_fa.py	123	-
-busy	py	tests/emu_fa.py	145	-
-rd	py	tests/emu_fa.py	209	-
+cyc	py	tests/emu_fa.py	62	-
+mkstub	py	tests/emu_fa.py	64	-
+coststub	py	tests/emu_fa.py	102	-
+frame	py	tests/emu_fa.py	124	-
+busy	py	tests/emu_fa.py	146	-
+rd	py	tests/emu_fa.py	210	-
 load_syms	py	tests/emu_fps.py	11	-
 Emu	py	tests/emu_fps.py	23	-
 check	py	tests/emu_fps.py	76	-
@@ -2889,56 +2891,56 @@ seam_contrast_decode	py	tools/hw.py	3643	-
 seam_ctrdump_both	py	tools/hw.py	3673	-
 seam_ctrdump	py	tools/hw.py	3698	-
 seam_status	py	tools/hw.py	3709	-
-fa_names	py	tools/hw.py	3851	-
-fa_decode	py	tools/hw.py	3855	-
-gov_why_decode	py	tools/hw.py	3921	-
-cv0_tl_names	py	tools/hw.py	3967	-
-cv0_pos_names	py	tools/hw.py	3972	-
-_hq	py	tools/hw.py	3976	-
-cv0_decode	py	tools/hw.py	3987	-
-cv0	py	tools/hw.py	4045	-
-hyb_decode	py	tools/hw.py	4079	-
-hyb	py	tools/hw.py	4098	-
-_s32	py	tools/hw.py	4132	-
-trap_decode	py	tools/hw.py	4133	-
-trap	py	tools/hw.py	4159	-
-frame	py	tools/hw.py	4201	-
-batched_u32s	py	tools/hw.py	4206	-
-seam_gpu_decode	py	tools/hw.py	4240	-
-seam_gpu	py	tools/hw.py	4259	-
-seam_hyb_decode	py	tools/hw.py	4274	-
-seam_set	py	tools/hw.py	4290	-
-seam_onoff	py	tools/hw.py	4310	-
-seam_fetch	py	tools/hw.py	4318	-
-_peek_many	py	tools/hw.py	4356	-
-seam_slog	py	tools/hw.py	4392	-
-seam_p2_decode	py	tools/hw.py	4447	-
-seam_p2	py	tools/hw.py	4467	-
-seam	py	tools/hw.py	4483	-
-vsm_status	py	tools/hw.py	4512	-
-_hold_rec	py	tools/hw.py	4529	-
-move_sample	py	tools/hw.py	4537	-
-_move_samples	py	tools/hw.py	4581	-
-capture	py	tools/hw.py	4590	-
-where_hung	py	tools/hw.py	4609	-
-hang_test	py	tools/hw.py	4625	-
-guard	py	tools/hw.py	4636	-
-health	py	tools/hw.py	4649	-
-_health	py	tools/hw.py	4655	-
-recover	py	tools/hw.py	4697	-
-_RunError	py	tools/hw.py	4717	-
-run_stop_s	py	tools/hw.py	4721	-
-run_tool	py	tools/hw.py	4727	-
-run_agent	py	tools/hw.py	4785	-
-sim_core_bytes	py	tools/hw.py	4809	-
-_sim_core_parse	py	tools/hw.py	4815	-
-Sim	py	tools/hw.py	4821	-
-sim_from	py	tools/hw.py	5251	-
-parse	py	tools/hw.py	5298	-
-_b	py	tools/hw.py	5339	-
-_exit5	py	tools/hw.py	5345	-
-run	py	tools/hw.py	5351	-
-main	py	tools/hw.py	5430	-
+fa_names	py	tools/hw.py	3852	-
+fa_decode	py	tools/hw.py	3856	-
+gov_why_decode	py	tools/hw.py	3928	-
+cv0_tl_names	py	tools/hw.py	3974	-
+cv0_pos_names	py	tools/hw.py	3979	-
+_hq	py	tools/hw.py	3983	-
+cv0_decode	py	tools/hw.py	3994	-
+cv0	py	tools/hw.py	4052	-
+hyb_decode	py	tools/hw.py	4086	-
+hyb	py	tools/hw.py	4105	-
+_s32	py	tools/hw.py	4139	-
+trap_decode	py	tools/hw.py	4140	-
+trap	py	tools/hw.py	4166	-
+frame	py	tools/hw.py	4208	-
+batched_u32s	py	tools/hw.py	4213	-
+seam_gpu_decode	py	tools/hw.py	4247	-
+seam_gpu	py	tools/hw.py	4266	-
+seam_hyb_decode	py	tools/hw.py	4281	-
+seam_set	py	tools/hw.py	4297	-
+seam_onoff	py	tools/hw.py	4317	-
+seam_fetch	py	tools/hw.py	4325	-
+_peek_many	py	tools/hw.py	4363	-
+seam_slog	py	tools/hw.py	4399	-
+seam_p2_decode	py	tools/hw.py	4454	-
+seam_p2	py	tools/hw.py	4474	-
+seam	py	tools/hw.py	4490	-
+vsm_status	py	tools/hw.py	4519	-
+_hold_rec	py	tools/hw.py	4536	-
+move_sample	py	tools/hw.py	4544	-
+_move_samples	py	tools/hw.py	4588	-
+capture	py	tools/hw.py	4597	-
+where_hung	py	tools/hw.py	4616	-
+hang_test	py	tools/hw.py	4632	-
+guard	py	tools/hw.py	4643	-
+health	py	tools/hw.py	4656	-
+_health	py	tools/hw.py	4662	-
+recover	py	tools/hw.py	4704	-
+_RunError	py	tools/hw.py	4724	-
+run_stop_s	py	tools/hw.py	4728	-
+run_tool	py	tools/hw.py	4734	-
+run_agent	py	tools/hw.py	4792	-
+sim_core_bytes	py	tools/hw.py	4816	-
+_sim_core_parse	py	tools/hw.py	4822	-
+Sim	py	tools/hw.py	4828	-
+sim_from	py	tools/hw.py	5258	-
+parse	py	tools/hw.py	5305	-
+_b	py	tools/hw.py	5346	-
+_exit5	py	tools/hw.py	5352	-
+run	py	tools/hw.py	5358	-
+main	py	tools/hw.py	5437	-
 git_err	py	tools/hw_bridge.py	43	-
 check_ref	py	tools/hw_bridge.py	49	-
 _rm_readonly	py	tools/hw_bridge.py	56	-

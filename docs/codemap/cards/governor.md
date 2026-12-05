@@ -3,7 +3,7 @@
 Measure the work limiting frame rate (`gov_frame`). Choose quality or CPU-work changes that can improve the frame (`gov_frame`); Keep or undo changes according to measured benefit (`lr_*`, `gcs_*`).
 
 State: default-on in release · g_gov_en=1. verification not recorded.
-Release cave: <span title="31540 bytes">30.8 KB</span> (includes alignment).
+Release cave: <span title="31493 bytes">30.8 KB</span> (includes alignment).
 
 ## Routines
 
@@ -36,7 +36,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: crash (2), culler (6), dev (7), frame (11), geaa (1), gpu (5), playtest (1), profiling (1).
+Calls: crash (2), culler (6), dev (7), frame (8), geaa (1), gpu (5), playtest (1), profiling (5).
 Called by: dev (6), gpu (4), shadows (3).
 
 ## Buffers and lifetime
@@ -66,9 +66,9 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - `gov_res_aim=86u` (src/gov.c:185)
 - `gov_res_up=80u` (src/gov.c:203)
 - `gov_hist_head=12u` (src/gov.c:251)
-- `gov_sig_def=5u` (src/gov.c:298)
-- `gov_sig_pct=2u` (src/gov.c:298)
-- `gcs_hold=2000000u` (src/gov.c:302)
+- `gov_sig_def=5u` (src/gov.c:297)
+- `gov_sig_pct=2u` (src/gov.c:297)
+- `gcs_hold=2000000u` (src/gov.c:301)
 - `seam_sbgl=0 (C zero initialization)` (src/gov.c:561)
 - `seam_sbgo=0 (C zero initialization)` (src/gov.c:561)
 More: [Module controls and context](../../../docs/modules/governor.md).
@@ -79,7 +79,7 @@ More: [Module controls and context](../../../docs/modules/governor.md).
 
 ## Mechanical flags
 
-- gov_frame: 323 lines, 137 branches (threshold 120 lines / 20 branches)
+- gov_frame: 323 lines, 136 branches (threshold 120 lines / 20 branches)
 - gov_step: 195 lines, 26 branches (threshold 120 lines / 20 branches)
 - stats_load_line: 122 lines, 15 branches (threshold 120 lines / 20 branches)
 - lr_can: 43 lines, 21 branches (threshold 120 lines / 20 branches)

@@ -31,7 +31,7 @@
  *    here one per frame while the pool has less than 1/4 free (S-HYB conversions need their 1/8: sem_pfdrop).
  * GPU occlusion queries for predicted objects (step 2) are not done: optional, not cheap here (the culler has no per-object query
  * path to reuse). */
-/* (FA_CO, fa.c: noinline + Os - once-per-frame code, release tight) */
+/* (PF_CO, pf.c: noinline + Os - once-per-frame code, release tight) */
 #define SEM_PFK   0.7692308f                  /* 1 / 1.3: the wide cone */
 #define SEM_PFT   7.5f                        /* the look-ahead in ticks (0.25 s) */
 #define SEM_PFSL  128u                        /* object slots tested per frame */
@@ -40,14 +40,14 @@
 u32 seam_pf_on = 1u;                           /* every flavour (a word like seam_bnew): 0 = no prefetch / warm-up (A / B: tests/emu_gpu.py 104, HW) */
 static float sem_pfr[4][4]; static u32 sem_pff, sem_pfi, sem_pfsalt, sem_pfwn;
 /* p's table may come now without evicting: it fits (sem_cfits) and 1/4 of the cap stays free */
-FA_CO u32 sem_pfok(const struct sem_part *p, const struct sem_rec *r)
+PF_CO u32 sem_pfok(const struct sem_part *p, const struct sem_rec *r)
 {
     u32 cap = sem_pcap(), t = (p->state == 4u ? sem_pb(p) : 40u * *(const u32 *)(r->part + 0x48) + 1024u) + 16u;
     if (sem_cfits(t) && sem_live + t + (cap >> 2) <= cap) return 1;
     SEM_T(seam_pfc[PF_REF]++);
     return 0;
 }
-FA_CO void sem_pfrows(struct se_fr *f, const float R[4][4], float k)
+PF_CO void sem_pfrows(struct se_fr *f, const float R[4][4], float k)
 {
     u32 i;
     se_cpy32((u32 *)f->R, (const u32 *)R, 16u);
@@ -55,7 +55,7 @@ FA_CO void sem_pfrows(struct se_fr *f, const float R[4][4], float k)
     f->sx = f->sy = 0.0f; se_frnorms(f);
 }
 /* render_model's LOD for a sphere (c, r) of model mdl: 0..4, 5 = not drawn */
-FA_CO u32 sem_pflod(u32 mdl, const float *c, float r)
+PF_CO u32 sem_pflod(u32 mdl, const float *c, float r)
 {
     const float *v = (const float *)0x2FEBF4;   /* Halo's render camera (node layout: scale, 3 x 3, translation): depth = column 2 */
     float d = v[3] * c[0] + v[6] * c[1] + v[9] * c[2] + v[12], e = *(const float *)0x1F0AC4, sz; u32 i;
@@ -67,7 +67,7 @@ FA_CO u32 sem_pflod(u32 mdl, const float *c, float r)
     return i;
 }
 /* one part of a candidate: 0 nothing to do, 1 built / streaming, 2 refused (budget / pool: stop) */
-FA_CO u32 sem_pfpart(const u8 *part, const u8 *sh, u32 cl, const float *sc)
+PF_CO u32 sem_pfpart(const u8 *part, const u8 *sh, u32 cl, const float *sc)
 {
     struct sem_rec r; struct sem_part *p; u32 ty = *(const u16 *)(sh + 0x24), fl = ty >= 5u ? SEM_FL_TR : 0u, am, vb;
     if (ty < 3u || ty > 10u || (fl && (SE_FLAGS & SE_FL_NOTR)) || sem_shk(sh, fl, &am) || *(const u32 *)(part + 0x54) != 5u ||
@@ -79,13 +79,13 @@ FA_CO u32 sem_pfpart(const u8 *part, const u8 *sh, u32 cl, const float *sc)
     SEM_T(if (p && sem_pfres == 1u) seam_pfc[p->state == 5u ? PF_STREAM : PF_BUILD]++);
     return p ? sem_pfres : 0u;
 }
-FA_CO u32 sem_pfmdl(const u8 *o)                /* the object's model tag (0 none) */
+PF_CO u32 sem_pfmdl(const u8 *o)                /* the object's model tag (0 none) */
 {
     u32 def = ip_tag(*(const u32 *)o);
     return def ? ip_tag(*(const u32 *)(def + 0x34u)) : 0u;
 }
 /* a candidate object's parts (Halo's walk); 0x80000000 = stop (refused), else the parts started */
-FA_CO u32 sem_pfobj(const u8 *o, u32 cl, const float *sp)
+PF_CO u32 sem_pfobj(const u8 *o, u32 cl, const float *sp)
 {
     u32 mdl = sem_pfmdl(o), nr, k, j, l, g, np, gp, hs, sh, res, n = 0, lod[2];
     if (!mdl) return 0;
@@ -146,14 +146,14 @@ SE_AI u32 sem_pfdrawn(const u8 *o, u32 *oc)
     *oc = 1; return 0;
 }
 /* an object's sphere moved SEM_PFT ticks along its velocity (root objects; a child's position is parent-relative) */
-FA_CO void sem_pfq(const u8 *o, float *q)
+PF_CO void sem_pfq(const u8 *o, float *q)
 {
     u32 k;
     se_cpy32((u32 *)q, (const u32 *)(o + 0x50u), 4u);
     if (*(const u32 *)(o + 0xCCu) == ~0u)
         for (k = 0; k < 3u; k++) { float v = *(const float *)(o + 0x18u + 4u * k); if (v > -10.0f && v < 10.0f) q[k] += v * SEM_PFT; }
 }
-FA_CO void sem_pf(const struct se_fr *world)
+PF_CO void sem_pf(const struct se_fr *world)
 {
     HL_SCOPE(HL_G_PF);                             /* #315: predictive table prefetch */
     struct se_fr f[3]; u32 arr = *(const u32 *)0x2FC6AC, hdr, hw, i, j, k, n, d, lo, lo0, cl, nw, oc, key[SEM_PFN], res, ops = 0;

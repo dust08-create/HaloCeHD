@@ -139,7 +139,7 @@ SE_NI u32 semh_fit(u32 th, u32 tv)
     return !nb || (sem_nblk + nb <= SEM_NBLK && sem_tblk + add <= cap && se_aused() + add <= se_budget());
 }
 /* a conversion's cost on the build budget's clock (failures too: ) */
-SE_NI u32 semh_us(u32 t0) { u32 us = (se_tsc() - t0) / (gov_tsc_us ? gov_tsc_us : 733u); sem_buildus += us; return us; }
+SE_NI u32 semh_us(u32 t0) { u32 us = (se_tsc() - t0) / pf_k(); sem_buildus += us; return us; }
 /* the stored edges n0..n1 of E (range < 4) by (range, el descending) into ix: ONE counting sort, the length LOD cut is a prefix of each range;
  * rc[] += the range counts; returns how many (shared by the rigid and the skinned conversion) */
 SE_NI u32 semh_sort(const struct sem_e *E, const u8 *el, u32 n0, u32 n1, u32 *ix, u16 *rc)
@@ -512,7 +512,7 @@ SE_NI void semh_hyg(void)
 SE_NI void semh_frame(void)
 {
     HL_SCOPE(HL_G_HFRAME);                       /* #315: path meters */
-    u32 k, tus = gov_tsc_us ? gov_tsc_us : 733u;
+    u32 k, tus = pf_k();
     semh_fc[0] /= tus; semh_fc[3] /= tus;                              /* (cycles -> us) */
     for (k = 0; k < 7u; k++) semh_ec[k] = semh_ec[k] - (semh_ec[k] >> 3) + (semh_fc[k] << 1);   /* (x 16, 1/8 per frame) */
     if (semh_fc[1] >= 64u) {

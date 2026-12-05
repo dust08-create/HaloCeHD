@@ -712,9 +712,9 @@
               "text": "void seam_post(u32 W, u32 H, u32 gcal, u32 vis)"
             },
             {
-              "file": "src/fa.c",
-              "line": 180,
-              "text": "FA_SITE(fa_s_seam, FA_SEAM, seam_post);"
+              "file": "src/pf.c",
+              "line": 205,
+              "text": "PF_THUNK(fa_s_seam, PFI_SEAM, seam_post);"
             }
           ]
         }

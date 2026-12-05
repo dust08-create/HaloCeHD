@@ -23,7 +23,6 @@ src/dev/hl315.c	c	6
 src/dev/i303.c	c	1
 src/dev/s291.c	c	2
 src/dev/telem.c	c	3
-src/fa.c	c	2
 src/hal/cpu.h	clock	1
 src/interp.c	c	2
 src/playtest/64_playtest.asm	asm-only	6
