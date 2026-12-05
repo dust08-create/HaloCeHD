@@ -172,7 +172,7 @@ print('%s: %d passes (%d scenarios x 2) over %d tiers, NEW page' % (VARIANT, len
 if RECORD:
     json.dump(res_new, open(GOLD_NEW, 'w'), indent=0); print('recorded', GOLD_NEW)
 else:
-    fails += not compare(json.load(open(GOLD_NEW)), res_new, 'new page')
+    fails += not compare(json.load(open(GOLD_NEW)), res_new, 'new page', strip_label=OWNER)
 
 # ---- 2 the page text, line by line, from rows with KNOWN values (what each line shows is the docs/modules/profiling.md map) ----
 def put_rows(rows, win=3, gnw=4):
