@@ -290,7 +290,7 @@
   check, Env, rand_cam, scenario
 - `tests/emu_occsqrt.py` (173 lines): !/usr/bin/env python3
   check, ordered, ulp, build_env, Occ, old_sqrt, old_radius, new_radius, r2_of, scene
-- `tests/emu_ovfmt.py` (141 lines): !/usr/bin/env python3
+- `tests/emu_ovfmt.py` (142 lines): !/usr/bin/env python3
   A, Rng, val, put, cell_bytes, state, textbuf
 - `tests/emu_pbc.py` (199 lines): !/usr/bin/env python3
   check, set_get, _alloc, walk, draw, ok_draw
