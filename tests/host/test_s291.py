@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """test_s291.py - #291 (#218 S0): the node-matrix consumer counters are dev-only and the job reads them the way the firmware writes them.
-1. TELEM-only: every raw use of the counters' identifiers (s291_*, S9_*, S9X_*) outside src/helpers.h's block and src/dev/s291.c sits inside a branch that only a TELEM build
-   compiles; the S291_* macros the sites use are defined empty in the #else of helpers.h; s291.c is included once, by telem.c, and nowhere else.
+1. TELEM-only: every raw use of the counters' identifiers (s291_*, S9_*, S9X_*) outside src/pf.h's block and src/dev/s291.c sits inside a branch that only a TELEM build
+   compiles; the S291_* macros the sites use are defined empty in the #else of pf.h; s291.c is included once, by telem.c, and nowhere else.
    (The release byte delta is the build's own number: tools/build_all.py reports 0 for release and playtest, on the ticket.)
-2. Layout: the job's S9 / S9X name lists are the enums of helpers.h in the same order (the row format is S9_N scopes + S9X_N counts), s291.c's row length uses them.
+2. Layout: the job's S9 / S9X name lists are the enums of pf.h in the same order (the row format is S9_N scopes + S9X_N counts), s291.c's row length uses them.
 3. The job's analysis (parse / stats / derived / table) runs for real over rows packed in the firmware's layout, with known values.
 Plain unittest."""
 import re, struct, sys, unittest
@@ -44,7 +44,7 @@ class TelemOnly(unittest.TestCase):
     def test_raw_identifiers_only_in_telem_branches(self):
         bad = []
         for p in sorted((ROOT / 'src').rglob('*')):
-            if p.suffix not in ('.c', '.h') or p.name in ('helpers.h', 's291.c'): continue
+            if p.suffix not in ('.c', '.h') or p.name in ('helpers.h', 'pf.h', 's291.c'): continue
             text = p.read_text(errors='replace')
             if not RAW.search(text): continue
             for no, line, only in branches(text.splitlines()):
@@ -61,7 +61,7 @@ class TelemOnly(unittest.TestCase):
             for i in ids: self.assertIn(i, t, '%s lacks %s' % (f, i))
 
     def test_helpers_block_is_telem_only_with_empty_fallbacks(self):
-        h = (ROOT / 'src/helpers.h').read_text().splitlines()
+        h = (ROOT / 'src/pf.h').read_text().splitlines()
         defs = {}                                   # macro -> telem_only
         for no, line, only in branches(h):
             m = re.match(r'\s*#\s*define\s+(S291_[A-Z0-9]+)\b', line)
@@ -87,7 +87,7 @@ def enum_names(text, first):
 
 class Layout(unittest.TestCase):
     def test_job_lists_are_the_enums(self):
-        h = (ROOT / 'src/helpers.h').read_text()
+        h = (ROOT / 'src/pf.h').read_text()
         s9 = [n[3:] for n in enum_names(h, 'S9_NMPRE') if n != 'S9_N']; s9x = [n[4:] for n in enum_names(h, 'S9X_NOGRAPH') if n != 'S9X_N']
         self.assertEqual(J.S9, s9); self.assertEqual(J.S9X, s9x)
         c = (ROOT / 'src/dev/s291.c').read_text()

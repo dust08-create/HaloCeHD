@@ -1002,27 +1002,15 @@ scis_set	func	src/hal/scis.c	28	-
 scis_reset	func	src/hal/scis.c	47	-
 scis_query	func	src/hal/scis.c	59	-
 scis_verify	func	src/hal/scis.c	80	-
-rdtsc32	func	src/helpers.h	6	-
-hl_leave	func	src/helpers.h	32	-
-fr_lock	func	src/helpers.h	47	-
-fr_unlock	func	src/helpers.h	48	-
-dev_begin	func	src/helpers.h	61	-
-dev_end	func	src/helpers.h	73	-
-dev_clock	func	src/helpers.h	96	GPU waits and cpu_slow burns remain in the section that incurred them.
-dev_frame	func	src/helpers.h	104	intentional). The burn points already subtract the booked waits.
-dev_cond_end	func	src/helpers.h	116	-
-gpu_wait_clock	func	src/helpers.h	138	-
-rt_tsc	func	src/helpers.h	143	-
-s291_leave	func	src/helpers.h	167	-
-s291_pc	func	src/helpers.h	178	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
-s291_memo	func	src/helpers.h	182	-
-sse_sqrt	func	src/helpers.h	211	-
-occ_node_r	func	src/helpers.h	221	d < 1e-6 gives 0 (the old Newton start), NaN stays NaN (its compare is false at the caller). Host test: tests/host/test_occ_sqrt.py compiles this header.
-sse_rsqrt	func	src/helpers.h	228	inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites.
-fbits	func	src/helpers.h	235	-
-kx_export	func	src/helpers.h	240	-
-kx_has	func	src/helpers.h	246	-
-str_cat	func	src/helpers.h	247	-
+fr_lock	func	src/helpers.h	9	-
+fr_unlock	func	src/helpers.h	10	-
+sse_sqrt	func	src/helpers.h	16	-
+occ_node_r	func	src/helpers.h	26	d < 1e-6 gives 0 (the old Newton start), NaN stays NaN (its compare is false at the caller). Host test: tests/host/test_occ_sqrt.py compiles this header.
+sse_rsqrt	func	src/helpers.h	33	inf or -inf (the estimate overflows): a caller guards its zero case first. Replaces `1.0f / sse_sqrt(x)` at per-element sites.
+fbits	func	src/helpers.h	40	-
+kx_export	func	src/helpers.h	45	-
+kx_has	func	src/helpers.h	51	-
+str_cat	func	src/helpers.h	52	-
 i3_pmc	func	src/interp.c	81	-
 i3_tsc	func	src/interp.c	82	-
 i3_mark	func	src/interp.c	83	-
@@ -1152,6 +1140,24 @@ occ_bsp1_check	func	src/occ_tests.c	136	BSP1's own draw (CALL 0x7A2F0 @0x78654):
 occ_obj_rect	func	src/occ_tests.c	157	-
 obj_rect0	func	src/occ_tests.c	175	-
 occ_sky_rects	func	src/occ_tests.c	287	-
+pf_now	func	src/pf.h	32	pf_now: the low 32 bits of the TSC. Plain clocks (pacing, limiter, timeouts, capture stamps) use this too (D-arch-93 q5). rdtsc32 stays as the old name.
+pf_to_us	func	src/pf.h	46	-
+pf_sp_leave	func	src/pf.h	62	-
+pf_rg_enter	func	src/pf.h	70	-
+pf_rg_leave	func	src/pf.h	77	-
+pf_lf_enter	func	src/pf.h	92	-
+pf_lf_leave	func	src/pf.h	99	-
+hl_leave	func	src/pf.h	138	-
+dev_begin	func	src/pf.h	160	-
+dev_end	func	src/pf.h	172	-
+dev_clock	func	src/pf.h	195	GPU waits and cpu_slow burns remain in the section that incurred them.
+dev_frame	func	src/pf.h	203	intentional). The burn points already subtract the booked waits.
+dev_cond_end	func	src/pf.h	215	-
+gpu_wait_clock	func	src/pf.h	237	-
+rt_tsc	func	src/pf.h	242	-
+s291_leave	func	src/pf.h	266	-
+s291_pc	func	src/pf.h	277	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
+s291_memo	func	src/pf.h	281	-
 pt_boot	label	src/playtest/64_playtest.asm	42	Boot (crash_init): buffers + the #UD gate .
 pt_idt_hook	label	src/playtest/64_playtest.asm	71	Cost: none until a #UD (one IDT entry rewritten at boot).
 pt_idt_restore	label	src/playtest/64_playtest.asm	108	telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).

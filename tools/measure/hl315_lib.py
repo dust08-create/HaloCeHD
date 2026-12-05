@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """hl315_lib.py - #315 hot-loop profile: everything the host does with the firmware's data (src/dev/hl315.c, src/dev/prof.c), no console.
 
-  region table      names / ids from src/helpers.h (HL_* enum) and src/occ.c (CV_* categories), file:line of each scope from the sources
+  region table      names / ids from src/pf.h (HL_* enum) and src/occ.c (CV_* categories), file:line of each scope from the sources
   block layout      rows / per-pair sums / frames per pair / event self test, as hl315.c lays them out (the constants are read from the C source)
   analysis          per region: calls, ms per frame (mean, p50, p99), the gated leaves scaled and taken out of their parents, CPI, events per 1k instructions
                     from the rotating event pairs, a verdict (memory / math / branch / other)
@@ -35,7 +35,7 @@ def _enum(text, first, end_name):
 def read(path): return open(os.path.join(ROOT, path)).read()
 
 
-def hl_enum(): return _enum(read('src/helpers.h'), 'HL_CV0', 'HL_N')
+def hl_enum(): return _enum(read('src/pf.h'), 'HL_CV0', 'HL_N')
 
 
 def cv_enum():
@@ -56,7 +56,7 @@ def c_const(text, name):
 
 
 HL = hl_enum()
-HLG_NAMES = [k for k in _enum(read('src/helpers.h'), 'HLG_TRI', 'HLG_N') if k != 'HLG_N']
+HLG_NAMES = [k for k in _enum(read('src/pf.h'), 'HLG_TRI', 'HLG_N') if k != 'HLG_N']
 CV = cv_enum()
 CONST = {}
 _C = read('src/dev/hl315.c')
@@ -130,7 +130,7 @@ def scope_sites(root=ROOT):
         for f in sorted(fs):
             if not f.endswith(('.c', '.h')): continue
             p = os.path.join(dp, f); rel = os.path.relpath(p, root).replace(os.sep, '/')
-            if rel in ('src/helpers.h',): continue
+            if rel in ('src/helpers.h', 'src/pf.h'): continue
             with open(p, errors='replace') as fh: lines = fh.read().split('\n')
             for no, ln in enumerate(lines, 1):
                 code = ln.split('/*')[0]

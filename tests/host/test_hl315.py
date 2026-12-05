@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """test_hl315.py - #315 (D-proc-108): the hot-loop profile is dev-only, laid out the way the host reads it, and its analysis / attribution do what the ticket says.
-1. HLPROF-only (the H720_HL=1 build of telem / study): every raw use of the region identifiers (hl_*, HL_*, HLG_*) outside src/helpers.h's block and src/dev/hl315.c sits inside a branch only an HLPROF
+1. HLPROF-only (the H720_HL=1 build of telem / study): every raw use of the region identifiers (hl_*, HL_*, HLG_*) outside src/pf.h's block and src/dev/hl315.c sits inside a branch only an HLPROF
    build compiles, or inside the arguments of an HL_* macro (empty without FLIGHTREC); hl315.c is included once, by telem.c, under #ifdef HLPROF (so release, ptagent and the plain telem / study: 0 bytes).
 2. Every region has a scope site in the sources (a region nothing opens would be a silent hole in the table), and the C constants (HL_ROW, HL_SUM0 ...) are the ones the lib lays the block out with.
 3. The analysis runs for real over blocks packed in the firmware's layout with known counters: CPI, events per 1k instructions (cycle-normalised across the rotating pairs), the gated
@@ -44,7 +44,7 @@ class HlprofOnly(unittest.TestCase):
     def test_raw_identifiers_only_in_hlprof_branches(self):
         bad = []
         for p in sorted((ROOT / 'src').rglob('*')):
-            if p.suffix not in ('.c', '.h') or p.name in ('helpers.h', 'hl315.c'): continue
+            if p.suffix not in ('.c', '.h') or p.name in ('helpers.h', 'pf.h', 'hl315.c'): continue
             text = p.read_text(errors='replace')
             if not RAW.search(text): continue
             for no, line, only in branches(text.splitlines()):
@@ -53,7 +53,7 @@ class HlprofOnly(unittest.TestCase):
         self.assertEqual(bad, [], 'raw hl_ / HL_ uses outside an HLPROF-only branch:\n' + '\n'.join(bad))
 
     def test_macros_are_empty_without_hlprof_and_the_file_is_included_once(self):
-        h = (ROOT / 'src' / 'helpers.h').read_text()
+        h = (ROOT / 'src' / 'pf.h').read_text()
         blk = h[h.index('#ifdef HLPROF\nenum { HL_CV0'):]
         els = blk[blk.index('#else'):blk.index('#endif')]
         for m in ('HL_SCOPE(id)', 'HL_SCOPE_G(id, g)', 'HL_GATE(g) do { } while (0)'): self.assertIn(m, els)
@@ -84,10 +84,10 @@ class Layout(unittest.TestCase):
         self.assertIn(0xC0, [p[1] for p in L.events()]); self.assertEqual(L.events()[5][0], 0xC1, 'FLOPS must be on PMC0 (counter 0 only)')
         self.assertEqual([i for _, i in L.leaves()], list(range(len(L.leaves()))))
         self.assertLess(L.CONST['HL_CAP'] * L.CONST['HL_ROW'] * 4, 1 << 20)
-        h = (ROOT / 'src' / 'helpers.h').read_text()
+        h = (ROOT / 'src' / 'pf.h').read_text()
         self.assertIn('hl_push(HL_DEV)', h); self.assertIn('if (s->t & 1u) hl_pop();', h); self.assertIn('struct dev_scope { u32 t, wait; };', h)      # (the struct stays 8 B: the gown DPC stub reserves it in asm)           # the ledger opens / closes its region
         self.assertLess(h.index('hl_push(u32 id);'), h.index('DEV_GR void dev_begin'))        # (declared before the ledger uses it)
-        self.assertEqual(L.region_class('HL_DEV'), 'dev'); self.assertEqual(L.sample_class('helpers.h', 'dev_end'), 'dev'); self.assertEqual(L.sample_class('hl315.c', 'hl_push'), 'hl')
+        self.assertEqual(L.region_class('HL_DEV'), 'dev'); self.assertEqual(L.sample_class("pf.h", 'dev_end'), 'dev'); self.assertEqual(L.sample_class('hl315.c', 'hl_push'), 'hl')
         self.assertEqual(L.CV['CV_NCAT'], 22); self.assertLessEqual(L.CV['CV_NCAT'], L.HL['HL_TRIPRE'])
 
     def test_block_roundtrip(self):

@@ -1,0 +1,31 @@
+# gate/meter_exceptions.tsv - the exception list of the gate check "meter" (#326, #317 S0; docs/modules/profiling.md).
+# path<TAB>class<TAB>sites: rdtsc / rdpmc / wrmsr sites (comments excluded) in a file outside src/pf.h and src/pf_q.h, as of main 1a748096.
+#   asm-only  a frozen asm file (D-arch-18): stays until its C migration, no migration slice is funded here (D-arch-93 q1); deleting a meter line or replacing it by a C call is allowed (q2)
+#   c         a C file whose meter moves into the module in a later slice of #317 (S1 frame, S2 culler, S3 GEAA, S4 PMC, S5 overlay, S6 study)
+#   clock     a plain clock (pacing, limiter, timeout, capture stamp): exempt from the meter rule, but reads pf_now() (D-arch-93 q5)
+# WARN mode: a file not listed, a file with more sites than listed, or a line with no site left prints a WARN and the gate still passes. The list only shrinks (a slice lowers or deletes its lines).
+src/asm/00_header.asm	asm-only	1
+src/asm/31_present_pacing.asm	asm-only	5
+src/asm/33_dyn_res.asm	asm-only	1
+src/asm/34_msaa_resolve.asm	asm-only	2
+src/asm/40_gpu_timing.asm	asm-only	2
+src/asm/42_gov_glue_ab.asm	asm-only	1
+src/asm/45_occ_glue.asm	asm-only	2
+src/asm/47_waits_limiter.asm	asm-only	13
+src/asm/49_gpu_markers.asm	asm-only	6
+src/asm/60_debug_tools.asm	asm-only	2
+src/dev/62_telem.asm	asm-only	11
+src/dev/63_tick_study.asm	asm-only	4
+src/dev/burst.c	c	1
+src/dev/fr.c	c	1
+src/dev/gocc.c	c	6
+src/dev/hl315.c	c	6
+src/dev/i303.c	c	1
+src/dev/s291.c	c	2
+src/dev/telem.c	c	3
+src/fa.c	c	2
+src/hal/cpu.h	clock	1
+src/interp.c	c	2
+src/playtest/64_playtest.asm	asm-only	6
+src/seam_model.c	c	2
+src/shd_batch.c	c	1

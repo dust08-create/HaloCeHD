@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.join(MOD, 'tools')); sys.path.insert(0, os.path.join(
 import stock_profile as SP
 
 NEED = ('s291_cmd', 's291_run', 's291_state', 's291_nf', 's291_rs', 's291_buf', 's291_cal', 's291_calt', 'set_fps_sp', 'set_fps', 'g_slow_pm')
-# helpers.h enums, in order (S9_N scopes / S9X_N counts); a row = [present, tsc_delta, n x S9_N, cyc x S9_N, x x S9X_N] u32
+# pf.h enums, in order (S9_N scopes / S9X_N counts); a row = [present, tsc_delta, n x S9_N, cyc x S9_N, x x S9X_N] u32
 S9 = ['NMPRE', 'NMC', 'NMPOST', 'IPT', 'IPB', 'IPE', 'CVP', 'CVSQ', 'KSET', 'PROJ', 'FACEX', 'S7E', 'CAL']
 S9X = ['NOGRAPH', 'NMSKIP', 'IPVIS', 'IPNODES', 'IPNG', 'IPST', 'IPSTN', 'IPCMP', 'IPBAD', 'IPALPHA', 'SDCALL', 'SDSAME', 'SDNODES', 'SDHITL', 'SDHITF', 'FACEX', 'CVSQN',
        'SITE0', 'SITE1', 'SITE2', 'SITE3', 'SITE4', 'S7ENODES', 'GOVCPU', 'GOVGPU', 'GOVTGT']

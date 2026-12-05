@@ -11,6 +11,7 @@
 
 pub mod alloc;
 pub mod hotpath;
+pub mod meter;
 pub mod pipeline;
 pub mod pyexpr;
 pub mod pylex;
