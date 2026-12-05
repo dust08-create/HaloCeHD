@@ -3,24 +3,24 @@
 Own every timer, counter and meter of the product (D-arch-86, #317): each quantity is measured once, in one place, and every reader (governor, stats overlay, telemetry record, measure jobs) reads that one value. Feature code places one-line site macros and never touches a counter.
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="6043 bytes">5.9 KB</span> (includes alignment).
+Release cave: <span title="6075 bytes">5.93 KB</span> (includes alignment).
 
 ## Routines
 
 - `pf_k` — pf_k: gives the one measured processor-clock rate (ticks per microsecond) as a divisor that is never zero (src/pf.h:65)
 - `pf_now` — pf_now: reads the low part of the processor clock (src/pf.h:32)
-- `pf_rec_cyc` — pf_rec_cyc: the GEAA record path&#x27;s CPU cycles of the frame so far (the sampled record leaf scaled by its exact call count plus the contrast poll), for the SEAM value and the dev readers that run before the frame closes (src/pf.c:169)
+- `pf_rec_cyc` — pf_rec_cyc: the GEAA record path&#x27;s CPU cycles of the frame so far (the sampled record leaf scaled by its exact call count plus the contrast poll), for the SEAM value and the dev readers that run before the frame closes (src/pf.c:170)
 - `pf_ov_build` — pf_ov_build: builds the whole statistics text once a second for the overlay (src/pf_ov.c:448)
-- `pf_frame` — pf_frame: collects the latest frame’s time in each measured part (ticks, AI, objects, effects, GEAA, culler, interpolation, governor) for the governor, separating busy work from waiting (src/pf.c:305)
-- `pf_window` — pf_window: publishes average and maximum costs and their normal variation when the governor’s group of measured frames closes (src/pf.c:395)
-- `pf_clear` — pf_clear: clears the totals of the current measurement window before a new one begins (src/pf.c:277)
+- `pf_frame` — pf_frame: collects the latest frame’s time in each measured part (ticks, AI, objects, effects, GEAA, culler, interpolation, governor) for the governor, separating busy work from waiting (src/pf.c:306)
+- `pf_window` — pf_window: publishes average and maximum costs and their normal variation when the governor’s group of measured frames closes (src/pf.c:396)
+- `pf_clear` — pf_clear: clears the totals of the current measurement window before a new one begins (src/pf.c:278)
 - `pf_to_us` — pf_to_us: converts processor cycles to microseconds with the measured clock rate, never an assumed one (src/pf.h:64)
 - `ov_n_l1` — ov_n_l1: line 1 of the release page: FPS and the state (src/pf_ov.c:211)
-- `pf_wsamples` — pf_wsamples: publishes the window means of the GPU read-back sample rows and phase columns (src/pf.c:374)
-- `pf_ms` — pf_ms: formats a measured duration in milliseconds for the performance overlay (src/pf.c:415)
+- `pf_wsamples` — pf_wsamples: publishes the window means of the GPU read-back sample rows and phase columns (src/pf.c:375)
+- `pf_ms` — pf_ms: formats a measured duration in milliseconds for the performance overlay (src/pf.c:416)
 - `ov_dec` — ov_dec: appends an unsigned decimal number to the overlay text (src/pf_ov.c:50)
 - `pf_lw_t1` — pf_lw_t1: the end of a timed call of a sampled net leaf: books the elapsed cycles minus the waits booked inside it (src/pf.h:153)
-- `pf_gov_end` — pf_gov_end: finishes measuring the governor’s own work and books it, net of the waits inside it, to its quantity so its cost is counted accurately (src/pf.c:265)
+- `pf_gov_end` — pf_gov_end: finishes measuring the governor’s own work and books it, net of the waits inside it, to its quantity so its cost is counted accurately (src/pf.c:266)
 - `ov_ph` — ov_ph: one column of the GPU phase line (src/pf_ov.c:204)
 - `ov_lab` — ov_lab: a label followed by a per-frame window mean (src/pf_ov.c:192)
 - `ov_gms` — ov_gms: a GPU read-back row as milliseconds, or a dash without a window or a sample (src/pf_ov.c:191)
