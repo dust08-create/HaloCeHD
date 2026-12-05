@@ -56,7 +56,7 @@ static inline __attribute__((always_inline)) u32 pf_clk(void)
 extern u32 pf_cyc[];              /* cycles booked to the quantity this frame (a SPAN / REGION / LEAF: the elapsed time; an ADD: the value); pf_frame turns it into pf_us and clears it */
 extern u32 pf_cnt[];              /* events (calls, spans) this frame: exact, also for a sampled LEAF */
 extern u32 pf_cur, pf_tcur;       /* the open exclusive REGION (PQ_NONE = none) and its start (defined by the first slice that uses PF_REGION / PF_SWITCH) */
-extern u32 pf_tsc_us;             /* the measured TSC per us (asm gov_step copies g_tsc_per_us, which tsc_calibrate measures over >= 1 s; 0 = not copied yet) */
+extern u32 pf_tsc_us;             /* the measured TSC per us (one variable with asm g_tsc_per_us, which tsc_calibrate measures over >= 1 s; 733 from boot) */
 extern u32 pf_us[], pf_mean[], pf_max[];   /* per quantity, us: the last finished frame, the last closed governor window's mean and maximum (pf_jit: the window-to-window noise) */
 extern u16 pf_jit[];
 /* pf_to_us: cycles -> us on the ONE measured rate (D-arch-94: no 733 MHz literal; 0 until the rate is known). pf_k: the rate as a divisor / factor, never 0 (an unmeasured

@@ -148,7 +148,6 @@ gov_step:                                     ; EAX = frame time (TSC)
     jne     .a4
     xor     eax, eax
 .a4:mov     [OCC_gov_allow], eax
-    mov     [OCC_gov_tsc_us], esi             ; governor TSC per us for the C meters
     mov     dword [OCC_pf_wait], g_wait_all   ; the attribution thunks subtract the waits booked inside a bucket
     ; governor meters: CPU us of our work behind each CPU lever (last finished frame). [0] is gone (#339): the culler's own CPU
     ; (governor M0, stats OCC MTR, telem met0) is the profiling module's pf_us[PQ_CULL] (src/pf.c; the asm reads pf_cull_us)

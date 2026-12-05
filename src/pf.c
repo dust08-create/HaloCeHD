@@ -110,7 +110,7 @@ _Static_assert(PQ_SND == PFI_SND && PQ_NETG == PFI_NETG && PQ_NETF == PFI_NETF &
 _Static_assert(PQ_CULL_TRI == PQ_CULL_RECT + 1 && PQ_CULL_RAS == PQ_CULL_RECT + 2 && PQ_CULL_HYB == PQ_CULL_RECT + 3 || PQT_CULL_TRI > PF_LEVEL, "pf.c: the culler's parts are contiguous rows of pf_q.h");
 _Static_assert(PQ_REST == PF_SITE_LAST + 5 && PQ_CULL == PF_SITE_LAST + 1 && PQ_TICK == 4, "pf.c: the legacy fa_* aliases need the bucket order of pf_q.h");
 
-u32 pf_tsc_us;                                       /* the measured TSC per us: asm gov_step copies g_tsc_per_us here each frame (this was gov_tsc_us) */
+u32 pf_tsc_us = 733;                                 /* the ONE TSC per us (#370): valid from boot (733 until measured); asm tsc_calibrate writes it directly (asm g_tsc_per_us is an alias, gov_tsc_us the patch name) */
 extern u32 gov_tsc_us __attribute__((alias("pf_tsc_us")));   /* (the asm patch table's name) */
 u32 pf_cyc[PQ_LIVE];                                   /* this frame, cycles: the thunks (net of waits) and the sites add, the frame close reads and clears */
 u32 pf_cnt[PQ_LIVE];                                   /* events this frame: calls of each thunk site (dev), the exact calls of a sampled LEAF (release: CULL_RECT) */
