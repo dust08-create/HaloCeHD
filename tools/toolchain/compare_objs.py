@@ -10,6 +10,9 @@ objects) and occ.elf (PT_GNU_STACK) are printed as INFO and do not decide.
 """
 import argparse, os, re, shlex, shutil, subprocess, sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import deploy_safety as DS  # win_flags(): no console window pops up (#151)
+
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CMOD = os.path.join(ROOT, "gate/crates/build/src/cmod.rs")
 FLAVOURS = {"release": [], "telem": ["TELEM", "FLIGHTREC"]}
@@ -99,12 +102,12 @@ def run_side(side, flavour, defs, tc, extra, wslroot):
     if side == "win":
         env = dict(os.environ, PATH=f"{tc}/bin;" + os.environ["PATH"])
         for c in sh:
-            subprocess.run(c, cwd=ROOT, env=env, check=True)
+            subprocess.run(c, cwd=ROOT, env=env, check=True, creationflags=DS.win_flags())
     else:
         sp = os.path.join(ROOT, f".cmp/run_{flavour}.sh")
         open(sp, "w", newline="\n").write("set -e\ncd %s\n" % shlex.quote(wslroot) + "\n".join(shlex.join(c) for c in sh) + "\n")
         subprocess.run(["wsl", "-d", "Ubuntu-24.04", "--", "bash", wslroot + "/.cmp/run_%s.sh" % flavour], check=True,
-                       env=dict(os.environ, MSYS_NO_PATHCONV="1"))
+                       env=dict(os.environ, MSYS_NO_PATHCONV="1"), creationflags=DS.win_flags())
     return files
 
 
@@ -120,7 +123,7 @@ def syms_inc(off, va, size, nm):
 
 
 def wsl(args, **kw):
-    return subprocess.run(["wsl", "-d", "Ubuntu-24.04", "--"] + args, check=True, env=dict(os.environ, MSYS_NO_PATHCONV="1"), **kw)
+    return subprocess.run(["wsl", "-d", "Ubuntu-24.04", "--"] + args, check=True, env=dict(os.environ, MSYS_NO_PATHCONV="1"), creationflags=DS.win_flags(), **kw)
 
 
 def nasm_side(side, tc, wslroot):
@@ -133,7 +136,7 @@ def nasm_side(side, tc, wslroot):
     os.makedirs(os.path.join(ROOT, out, "gen"), exist_ok=True)
     elf = f".cmp/{side}/release/occ.elf"
     if side == "win":
-        nm = subprocess.run([f"{tc}/bin/i686-elf-nm.exe", os.path.join(ROOT, elf)], capture_output=True, text=True, check=True).stdout
+        nm = subprocess.run([f"{tc}/bin/i686-elf-nm.exe", os.path.join(ROOT, elf)], capture_output=True, text=True, check=True, creationflags=DS.win_flags()).stdout
     else:
         nm = wsl(["nm", wslroot + "/" + elf], capture_output=True, text=True).stdout
     size = os.path.getsize(os.path.join(ROOT, f".cmp/{side}/release/occ.bin"))
@@ -145,7 +148,7 @@ def nasm_side(side, tc, wslroot):
     cmd = ["nasm", "-f", "bin", "-I", out + "/", "-I", "src/", "-o", f"{out}/cave.bin", f"{out}/wrap.asm"]
     if side == "win":
         cmd[0] = os.path.join(os.environ["LOCALAPPDATA"], "bin", "NASM", "nasm.exe")
-        subprocess.run(cmd, cwd=ROOT, check=True)
+        subprocess.run(cmd, cwd=ROOT, check=True, creationflags=DS.win_flags())
     else:
         wsl(["bash", "-c", "cd %s && %s" % (shlex.quote(wslroot), shlex.join(cmd))])
     return [f"{out}/cave.bin", f"{out}/gen/occ_syms.inc"]
@@ -156,7 +159,7 @@ def stripped(side, f, tc, wslroot):
     target's stack note differ by construction; the code, data and symbols must not)."""
     dst = f + ".stripped"
     if side == "win":
-        subprocess.run([f"{tc}/bin/i686-elf-objcopy.exe", "-R", ".comment", "-R", ".note.GNU-stack", os.path.join(ROOT, f), os.path.join(ROOT, dst)], check=True)
+        subprocess.run([f"{tc}/bin/i686-elf-objcopy.exe", "-R", ".comment", "-R", ".note.GNU-stack", os.path.join(ROOT, f), os.path.join(ROOT, dst)], check=True, creationflags=DS.win_flags())
     else:
         wsl(["objcopy", "-R", ".comment", "-R", ".note.GNU-stack", wslroot + "/" + f, wslroot + "/" + dst])
     return dst
