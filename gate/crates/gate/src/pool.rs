@@ -6,7 +6,7 @@
 //! with the process); children do not inherit the descriptors (Rust opens close-on-exec).
 //!
 //! Jobs the gate starts carry `CPU_SLOTS_HELD=<gate pid>:<dir>`; `cpu_slots.py` takes no slot for a process with that live
-//! ancestor, so a test run inside the gate (it may start run_all.py) cannot wait on slots its own gate holds.
+//! ancestor, so a test run inside the gate (it may start `run_all.py`) cannot wait on slots its own gate holds.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::os::unix::fs::OpenOptionsExt as _;
