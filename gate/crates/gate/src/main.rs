@@ -11,8 +11,6 @@
 //!        gate seamtab --write|--print [--root DIR]
 //!        gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--rename OLD=NEW [--rename ...]|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]
 //!        gate with-lock [--] CMD [ARGS...]      (CMD under the box-wide gate lock, #74)
-//!        gate emu-list [--root DIR]
-//!        gate emu-touched --base REF [--head REF] [--root DIR]
 //!        gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR
 //!        gate map|pack|ask|commentdiff|rules|paint ...   (the context tools, crates/ctx; was tools/ctx/*.py)
 //! See gate/README.md for the checks and when each runs.
@@ -32,7 +30,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use runner::{Job, Row, Verdict};
 
-const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --static [--base REF] [-j N]      (the rule checks only, seconds, no builds; not a merge verdict)\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|meter|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate check dpath --xbe FILE [--stock FILE]\n       gate check integ --base MB [--write-baseline] [--no-analysis] [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--rename OLD=NEW [--rename ...]|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-list [--root DIR]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
+const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --static [--base REF] [-j N]      (the rule checks only, seconds, no builds; not a merge verdict)\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|meter|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate check dpath --xbe FILE [--stock FILE]\n       gate check integ --base MB [--write-baseline] [--no-analysis] [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--rename OLD=NEW [--rename ...]|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
 /// D-proc-86 (was D-proc-78's 20 min): 10 min hard wall limit.
 const WALL_SECS: u64 = 10 * 60;
 
@@ -431,21 +429,43 @@ fn fix_codemap(o: &Opts) -> Result<bool, String> {
 /// Rough seconds alone of one host test module, for longest-first ordering only.
 const HOST_EST: u32 = 5;
 
-/// One job per tests/host module; `H720_GATE` names this gate binary (`tools/re/re.py lint` runs its relint).
-fn host_jobs(tree: &Path, exe: &str) -> Vec<Job> {
+/// The tool host tests that run only when their tool changes (#374 S3): test file -> the files it exercises (a path ending
+/// in `/` is a folder). A change to one of them, or to the test file itself, runs the test; any other change is a SKIP row.
+/// The other `tests/host` modules (process and tooling rules) always run.
+const TOOL_TESTS: [(&str, &[&str]); 4] = [
+    ("test_deploy_safety.py", &["tools/deploy_safety.py", "tools/xbox_agent.py", "tools/fr_log.py"]),
+    ("test_deploy_boots.py", &["tools/xbox_agent.py", "tools/hw.py", "tools/deploy_safety.py", "tools/fr_log.py"]),
+    ("test_crash_test_job.py", &["tools/measure/crash_test_job.py", "tools/hw.py", "tools/deploy_safety.py"]),
+    ("test_routing.py", &["tools/pm/routing/"]),
+];
+
+/// The tool files of `test` that `changed` touches (empty: none, or `test` is not a tool test); the test file counts.
+fn tool_test_hit<'a>(test: &str, changed: &'a [String]) -> Option<Vec<&'a str>> {
+    let (_, files) = TOOL_TESTS.iter().find(|(t, _)| *t == test)?;
+    let own = format!("tests/host/{test}");
+    let hit: Vec<&str> = changed.iter().map(String::as_str).filter(|c| *c == own || files.iter().any(|f| c.starts_with(f))).collect();
+    Some(hit)
+}
+
+/// One job per tests/host module; `H720_GATE` names this gate binary (`tools/re/re.py lint` runs its relint). A tool test
+/// ([`TOOL_TESTS`]) whose tool files the change leaves alone is a SKIP row instead.
+fn host_jobs(tree: &Path, exe: &str, changed: &[String], rows: &mut Vec<Row>) -> Vec<Job> {
     let mut names: Vec<String> = std::fs::read_dir(tree.join("tests/host"))
         .map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
         .unwrap_or_default();
     names.retain(|n| n.starts_with("test_") && Path::new(n).extension().is_some_and(|e| e == "py"));
     names.sort();
-    names
-        .iter()
-        .map(|n| {
-            let stem = n.trim_end_matches(".py");
-            let argv = ["python3", "-m", "unittest", "discover", "-s", "tests/host", "-p", n];
-            Job::new(format!("host {stem}"), &argv, tree, HOST_EST).env("H720_GATE", exe)
-        })
-        .collect()
+    let mut jobs = Vec::new();
+    for n in &names {
+        let stem = n.trim_end_matches(".py");
+        if tool_test_hit(n, changed).is_some_and(|hit| hit.is_empty()) {
+            rows.push(Row::new(format!("host {stem}"), Verdict::Skip, "no change to its tool files or the test (#374 S3)"));
+            continue;
+        }
+        let argv = ["python3", "-m", "unittest", "discover", "-s", "tests/host", "-p", n];
+        jobs.push(Job::new(format!("host {stem}"), &argv, tree, HOST_EST).env("H720_GATE", exe));
+    }
+    jobs
 }
 
 /// `--fix-codemap` measures the builds of HEAD, so product source (src/) must be committed; says what to do.
@@ -586,22 +606,34 @@ fn static_jobs(tree: &Path, exe: &str) -> Vec<Job> {
     jobs
 }
 
+/// The Pentium III rule (#374 S3): one `isa` row, `tools/check_isa.py` on the head tree for each flavour the gate builds
+/// (release, telem, ptagent), one after the other. It assembles the asm module and compiles the C module itself (about 30
+/// s a flavour), so it does not wait for the gate's builds. The build does not run it, so this is its only run on the
+/// real code (`tests/host/test_check_isa.py` feeds it scratch asm with SSE2 in it).
+fn isa_job(tree: &Path) -> Job {
+    let script: Vec<String> = builds::FLAVOURS.iter().map(|(_, _, flags)| format!("python3 tools/check_isa.py {}", flags.join(" "))).collect();
+    Job::new("isa", &["sh", "-c", script.join(" && ").trim()], tree, 90)
+}
+
 /// The checks that run on the head tree, and SKIP rows for those the change does not need.
 fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec<Job>, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe = exe.to_string_lossy();
     let mut jobs = static_jobs(tree, &exe);
-    jobs.extend(host_jobs(tree, &exe));
+    jobs.extend(host_jobs(tree, &exe, changed, rows));
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let manifest = tree.join("gate/Cargo.toml").to_string_lossy().into_owned();
     let target = |sub: &str| tree.join("gate/target").join(sub).to_string_lossy().into_owned();
-    // 048i: the longest job of every gate run (about 110 s of compile from cold), so it starts first; a fresh target dir
-    // gains nothing from incremental state or debug info (cold compile 136 -> 110 s, 1.5 GB -> 134 MB on disk)
-    jobs.extend(self_test_jobs(tree, &cargo, &manifest, &target("selftest")));
     if !changed.iter().any(|f| f.starts_with("gate/")) {
+        // #374 S3: the gate's own tests, doc tests and clippy judge the gate's code, so they run only when it changed
+        // (the compile alone was 125-168 s, the critical path of every run)
+        rows.push(Row::new("gate tests", Verdict::Skip, "nothing under gate/ changed"));
         rows.push(Row::new("gate clippy", Verdict::Skip, "nothing under gate/ changed"));
         return Ok(jobs);
     }
+    // 048i: the longest job of every gate run that changes gate/ (about 110 s of compile from cold), so it starts first; a
+    // fresh target dir gains nothing from incremental state or debug info (cold compile 136 -> 110 s, 1.5 GB -> 134 MB)
+    jobs.extend(self_test_jobs(tree, &cargo, &manifest, &target("selftest")));
     let clippy =
         [&cargo, "clippy", "--workspace", "--all-targets", "--manifest-path", &manifest, "--", "-D", "warnings", "-F", "unsafe_code"];
     jobs.push(Job::new("gate clippy", &clippy, tree, 60).env("CARGO_TARGET_DIR", &target("clippy")).env("CARGO_INCREMENTAL", "0"));
@@ -617,7 +649,7 @@ fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec
 
 /// The emulator suites this change runs (`gate/emu_suites.toml`, `crate::emu`), each with the file that selected it. A
 /// table that does not load, or a suite whose helpers cannot be derived, is a FAIL row (fail closed); a KEEP suite
-/// the change does not touch is a SKIP row; the STRIP suites are one SKIP row (they run in `tests/run_all.py`).
+/// the change does not touch is a SKIP row.
 fn emu_plan(
     tree: &Path,
     changed: &[String],
@@ -644,17 +676,12 @@ fn emu_plan(
             }
         }
     }
-    rows.push(Row::new(
-        "emu strip",
-        Verdict::Skip,
-        format!("{} suite(s); the weekly tier was retired (D-proc-116, {TABLE})", table.strip.len(), TABLE = emu::TABLE),
-    ));
     let picked = emu::select(&table, &modules, &closures, changed, product, pipeline);
     let n = picked.iter().filter(|p| p.is_some()).count();
     rows.push(Row::new(
         "emu table",
         Verdict::Pass,
-        format!("{} KEEP, {} STRIP, every tests/emu_*.py classified; {n} KEEP suite(s) selected", table.keep.len(), table.strip.len()),
+        format!("{} suite(s), every tests/emu_*.py classified; {n} selected", table.keep.len()),
     ));
     let mut out = Vec::new();
     for (s, why) in table.keep.into_iter().zip(picked) {
@@ -757,6 +784,67 @@ fn report(rows: &mut [Row], o: &Opts, t0: Instant, waited: Duration, logdir: &Pa
     println!("\n{table}{summary}\nlogs: {}", logdir.display());
     let _ = std::fs::write(logdir.join("summary.txt"), format!("{table}{summary}\n"));
     nf == 0
+}
+
+/// The central TSV of gate runs (#374 S3), outside every worktree so all runs share it: `GATE_RUNS_TSV`, else
+/// `/home/claude/gate_runs.tsv`.
+fn runs_path() -> PathBuf {
+    std::env::var_os("GATE_RUNS_TSV").map_or_else(|| PathBuf::from("/home/claude/gate_runs.tsv"), PathBuf::from)
+}
+
+const RUNS_HEADER: &str = "date	branch	head	pass	fail	skip	wall_s	slowest_job	slowest_s";
+
+fn unix_now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+/// `YYYY-MM-DDTHH:MM:SSZ` of a unix time (civil-from-days, proleptic Gregorian).
+#[allow(clippy::many_single_char_names)]
+fn utc(t: u64) -> String {
+    let (days, rem) = (t / 86400, t % 86400);
+    let z = i64::try_from(days).unwrap_or(0) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+/// One TSV line for a finished run: date, branch, head sha, PASS, FAIL, SKIP, wall seconds, the row with the most seconds and
+/// its seconds (`-` and 0 when no row ran).
+fn run_line(now: u64, branch: &str, head: &str, rows: &[Row], wall: f64) -> String {
+    let count = |v: Verdict| rows.iter().filter(|r| r.verdict == v).count();
+    let slow = rows.iter().filter_map(|r| r.secs.map(|s| (r.name.as_str(), s))).max_by(|a, b| a.1.total_cmp(&b.1));
+    let (name, secs) = slow.unwrap_or(("-", 0.0));
+    format!(
+        "{}	{branch}	{}	{}	{}	{}	{wall:.0}	{name}	{secs:.0}",
+        utc(now),
+        short(head),
+        count(Verdict::Pass),
+        count(Verdict::Fail),
+        count(Verdict::Skip)
+    )
+}
+
+/// Appends `line` to the runs TSV (the header first when the file is new). The log is a convenience: a failed write is
+/// one note, never a failed gate.
+fn log_run(path: &Path, line: &str) {
+    use std::io::Write as _;
+    let write = || -> std::io::Result<()> {
+        let new = std::fs::metadata(path).map_or(true, |m| m.len() == 0);
+        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path)?;
+        if new {
+            writeln!(f, "{RUNS_HEADER}")?;
+        }
+        writeln!(f, "{line}")
+    };
+    if let Err(e) = write() {
+        println!("gate: note: run line not written to {}: {e}", path.display());
+    }
 }
 
 /// The wall limit as people say it: "10 min", "90 s".
@@ -886,39 +974,6 @@ fn integ_job(exe: &str, tree: &Path, mb: &str, analysis: &[Job], no_analysis: bo
     analysis.iter().fold(job, |j, a| j.needs(&a.name))
 }
 
-/// `gate emu-touched --base BASE [--head REV] [--root DIR]` (D-proc-112, `tests/run_all.py --touched`): prints one line
-/// `<suite><TAB><why>` for every emulator suite, KEEP or STRIP, that the change BASE...HEAD touches, by the gate's own rules
-/// (`emu::touched`: the suite file, a helper it loads, a module it names, the build pipeline).
-fn emu_touched_cmd(args: &[String]) -> Result<(), String> {
-    let (mut base, mut head, mut root) = (None, "HEAD".to_owned(), None);
-    let mut it = args.iter();
-    while let Some(a) = it.next() {
-        let mut val = || it.next().cloned().ok_or_else(|| format!("{a} needs a value"));
-        match a.as_str() {
-            "--base" => base = Some(val()?),
-            "--head" => head = val()?,
-            "--root" => root = Some(PathBuf::from(val()?)),
-            _ => return Err(format!("unknown argument {a}")),
-        }
-    }
-    let base = base.ok_or("--base REV is required")?;
-    let root = match root {
-        Some(r) => r,
-        None => repo_root()?,
-    };
-    let mb = git::git(&root, &["merge-base", &git::commit(&root, &base)?, &git::commit(&root, &head)?])?;
-    let changed = git::changed(&root, &base, &head)?;
-    let pipe = merged_pipeline(&root, &mb, &head);
-    let is_product = |f: &str| pipe.covers(f) || git::is_product(f, &pipe.files);
-    if !git::git(&root, &["status", "--porcelain"])?.is_empty() {
-        eprintln!("note: uncommitted changes in {}: the diff is {base}...{head}, commit first to include them", root.display());
-    }
-    for (name, why) in emu::touched(&root, &changed, &is_product, &|f: &str| pipe.covers(f))? {
-        println!("{name}	{why}");
-    }
-    Ok(())
-}
-
 #[allow(clippy::too_many_lines)]
 fn gate(o: &Opts) -> Result<bool, String> {
     let root = repo_root()?;
@@ -977,6 +1032,12 @@ fn gate(o: &Opts) -> Result<bool, String> {
     let is_product = |f: &str| pipe.covers(f) || git::is_product(f, pipeline);
     let product: Vec<&String> = changed.iter().filter(|f| is_product(f)).collect();
     let suites = emu_plan(&tree, &changed, &is_product, &|f: &str| pipe.covers(f), &mut rows);
+    if o.builds && !product.is_empty() {
+        jobs.push(isa_job(&tree));
+    } else {
+        let why = if o.builds { "no product code changed" } else { "--no-builds" };
+        rows.push(Row::new("isa", Verdict::Skip, why));
+    }
     let mut sides = Vec::new();
     let skip = if !o.builds {
         Some("--no-builds")
@@ -1051,6 +1112,8 @@ fn gate(o: &Opts) -> Result<bool, String> {
         git::worktree_remove(&root, wt);
     }
     let ok = report(&mut rows, o, t0, lock.waited, &logdir);
+    let branch = git::git(&root, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
+    log_run(&runs_path(), &run_line(unix_now(), &branch, &head, &rows, t0.elapsed().as_secs_f64()));
     if regenerated > 0 {
         println!(
             "gate: FAIL the committed code map was stale; regenerated {regenerated} file(s) in {}: git add docs/codemap, commit, rerun",
@@ -1064,10 +1127,11 @@ fn gate(o: &Opts) -> Result<bool, String> {
 const STATIC_TAIL_LINES: usize = 400;
 
 /// What `--static` leaves to the full gate, and why (row name, note).
-const STATIC_SKIPS: [(&str, &str); 7] = [
+const STATIC_SKIPS: [(&str, &str); 8] = [
     ("builds", "needs a build: release, telem, playtest, ptagent of base and head"),
     ("emu suites", "needs a build: the emulator suites run on the head image"),
-    ("host tests", "tests/host unittest modules: some build or run tools, too slow for a seconds-long pass"),
+    ("host tests", "tests/host unittest modules (process rules and tool tests): they run tools, not a seconds-long pass"),
+    ("isa", "tools/check_isa.py compiles the C module of each flavour (about 30 s each)"),
     ("gate tests", "cargo test of the gate workspace"),
     ("gate clippy", "cargo clippy of the gate workspace"),
     ("integ dead", "not judged inside integ (--no-analysis): needs the gc lists of an analysis link"),
@@ -1140,29 +1204,6 @@ fn main() -> ExitCode {
     if args.first().map(String::as_str) == Some("emu-run") {
         return emu::run_cmd(&args[1..]);
     }
-    if args.first().map(String::as_str) == Some("emu-touched") {
-        return match emu_touched_cmd(&args[1..]) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("gate emu-touched: {e}");
-                ExitCode::FAILURE
-            }
-        };
-    }
-    if args.first().map(String::as_str) == Some("emu-list") {
-        let root = match args.get(1..3) {
-            Some([flag, dir]) if flag == "--root" => Ok(PathBuf::from(dir)),
-            Some(_) => Err("gate emu-list: unknown argument".to_owned()),
-            None => repo_root(),
-        };
-        return match root {
-            Ok(r) => emu::list_cmd(&r),
-            Err(e) => {
-                eprintln!("{e}\n{USAGE}");
-                ExitCode::from(2)
-            }
-        };
-    }
     let o = match parse(&args) {
         Ok(o) => o,
         Err(e) => {
@@ -1212,6 +1253,97 @@ mod tests {
         let per_file = jobs.iter().filter(|j| j.argv.iter().any(|a| a == "--test")).count();
         assert_eq!(per_file, files);
         assert!(jobs.iter().filter(|j| j.name != "gate tests compile").all(|j| j.needs == ["gate tests compile"]));
+    }
+
+    fn files(v: &[&str]) -> Vec<String> {
+        v.iter().map(|f| (*f).to_owned()).collect()
+    }
+
+    /// #374 S3: the gate's own test jobs and clippy run only when the change touches gate/; otherwise one SKIP row each says why.
+    #[test]
+    fn gate_self_tests_run_only_when_gate_changes() {
+        let tree = Path::new("/nonexistent-gate-tree"); // no crates to read: the fail-safe single `gate tests` job
+        let mut rows = Vec::new();
+        let jobs = tree_jobs(tree, &files(&["src/pf.c", "docs/modules/gate.md", "tools/hw.py"]), &mut rows).unwrap();
+        assert!(!jobs.iter().any(|j| j.name.starts_with("gate tests") || j.name == "gate clippy"), "no gate job without a gate change");
+        let skip = |n: &str| rows.iter().find(|r| r.name == n).map(|r| (r.verdict, r.note.clone()));
+        assert_eq!(skip("gate tests"), Some((Verdict::Skip, "nothing under gate/ changed".to_owned())));
+        assert_eq!(skip("gate clippy").map(|x| x.0), Some(Verdict::Skip));
+        // a gate change (a source file, a lock file) runs them, with no SKIP row for the tests
+        for f in ["gate/crates/gate/src/main.rs", "gate/Cargo.lock"] {
+            let mut rows = Vec::new();
+            let jobs = tree_jobs(tree, &files(&[f]), &mut rows).unwrap();
+            assert!(jobs.iter().any(|j| j.name == "gate tests") && jobs.iter().any(|j| j.name == "gate clippy"), "{f}");
+            assert!(!rows.iter().any(|r| r.name == "gate tests"), "{f}");
+        }
+    }
+
+    /// #374 S3: a tool host test runs only for its tool files or itself; the rule tests always run.
+    #[test]
+    fn tool_host_tests_run_only_when_their_tool_changes() {
+        let d = std::env::temp_dir().join(format!("gate-host-sel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("tests/host")).unwrap();
+        for t in ["test_deploy_safety", "test_deploy_boots", "test_crash_test_job", "test_routing", "test_push_hook"] {
+            std::fs::write(d.join(format!("tests/host/{t}.py")), "").unwrap();
+        }
+        let run = |changed: &[&str]| {
+            let mut rows = Vec::new();
+            let mut ran: Vec<String> = host_jobs(&d, "gate", &files(changed), &mut rows).into_iter().map(|j| j.name).collect();
+            ran.sort();
+            let mut skipped: Vec<String> = rows.iter().filter(|r| r.verdict == Verdict::Skip).map(|r| r.name.clone()).collect();
+            skipped.sort();
+            (ran, skipped)
+        };
+        let (ran, skipped) = run(&["src/pf.c"]);
+        assert_eq!(ran, ["host test_push_hook"]);
+        assert_eq!(skipped, ["host test_crash_test_job", "host test_deploy_boots", "host test_deploy_safety", "host test_routing"]);
+        // hw.py is shared by two tests; the routing folder and a test file select one each
+        let (ran, _) = run(&["tools/hw.py"]);
+        assert_eq!(ran, ["host test_crash_test_job", "host test_deploy_boots", "host test_push_hook"]);
+        let (ran, _) = run(&["tools/pm/routing/route.py"]);
+        assert_eq!(ran, ["host test_push_hook", "host test_routing"]);
+        let (ran, _) = run(&["tests/host/test_deploy_safety.py"]);
+        assert_eq!(ran, ["host test_deploy_safety", "host test_push_hook"]);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// #374 S3: the isa row is one job over every flavour the gate builds, MMX + SSE1 rule left to `check_isa.py`.
+    #[test]
+    fn isa_is_one_row_over_every_built_flavour() {
+        let j = isa_job(Path::new("."));
+        assert_eq!(j.name, "isa");
+        let script = &j.argv[2];
+        assert_eq!(script.matches("python3 tools/check_isa.py").count(), builds::FLAVOURS.len());
+        assert!(script.contains("--telem") && script.contains("--playtest --agent"), "{script}");
+    }
+
+    /// #374 S3: one TSV line per run, a failed write never throws.
+    #[test]
+    fn run_line_and_log() {
+        assert_eq!(utc(0), "1970-01-01T00:00:00Z");
+        assert_eq!(utc(1_700_000_000), "2023-11-14T22:13:20Z");
+        assert_eq!(utc(1_709_164_800 + 86_399), "2024-02-29T23:59:59Z");
+        let mut slow = Row::new("gate tests", Verdict::Pass, "");
+        slow.secs = Some(140.4);
+        let mut fast = Row::new("alloc", Verdict::Fail, "");
+        fast.secs = Some(1.0);
+        let rows = [slow, fast, Row::new("isa", Verdict::Skip, "x")];
+        let line = run_line(1_700_000_000, "task/1-x", "0123456789abcdef", &rows, 151.6);
+        assert_eq!(line, "2023-11-14T22:13:20Z	task/1-x	0123456789ab	1	1	1	152	gate tests	140");
+        assert!(run_line(0, "b", "h", &[], 0.0).ends_with("	0	0	0	0	-	0"));
+        let d = std::env::temp_dir().join(format!("gate-runs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("runs.tsv");
+        log_run(&f, "a	b");
+        log_run(&f, "c	d");
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), format!("{RUNS_HEADER}
+a	b
+c	d
+"));
+        log_run(&d.join("no/such/dir/runs.tsv"), "x"); // unwritable: a note, no panic
+        let _ = std::fs::remove_dir_all(d);
     }
 
     /// #278: stale size evidence names `gate --fix-codemap --base origin/main` in the row and in one line printed before the jobs.
