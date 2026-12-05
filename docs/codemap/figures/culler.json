@@ -62,7 +62,7 @@
           "citations": [
             {
               "file": "src/occ.c",
-              "line": 274,
+              "line": 275,
               "text": "void occ_publish(void)",
               "symbol": "occ_publish"
             }
@@ -121,7 +121,7 @@
         },
         {
           "file": "src/occ.c",
-          "line": 274,
+          "line": 275,
           "text": "void occ_publish(void)",
           "symbol": "occ_publish"
         }
@@ -181,7 +181,7 @@
     "citations": [
       {
         "file": "src/asm/45_occ_glue.asm",
-        "line": 1063,
+        "line": 1064,
         "text": "g_occ_on:    db 2                             ; 0 off, 1 cull, 2 cull + partial scissor",
         "symbol": "g_occ_on"
       }
