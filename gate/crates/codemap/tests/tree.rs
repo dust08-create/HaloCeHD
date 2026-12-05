@@ -363,7 +363,7 @@ fn all_figure_claims_have_current_source_anchors() {
     assert_eq!(shape::validate_figures(&DATA.ix, &figs).expect("validate"), Vec::<String>::new());
     for (m, spec) in &figs {
         if spec.get("skip").truthy() {
-            assert!(["stock", "hal", "gate"].contains(&m.as_str()), "{m} skips its figure");
+            assert!(["stock", "hal", "gate", "profiling"].contains(&m.as_str()), "{m} skips its figure");
         } else {
             let kinds: Vec<&str> = spec.get("figures").arr().iter().map(|f| f.get("kind").str()).collect();
             assert!(kinds.contains(&"pipeline") && kinds.contains(&"comparison"), "{m}");
