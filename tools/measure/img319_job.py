@@ -89,10 +89,10 @@ def one_image(hw, PTE, tag, relaunches, say):
     return relaunches, None, None
 
 
-def restore(hw, say, build=RESTORE_BUILD):
+def restore(hw, say, build=RESTORE_BUILD, good=RESTORE_GOOD):
     """#328: put the default build back (`build`, default t261mrpta; hw_cmds_job --restore TAG): set_good, ensure_build (retry, require_deployed: dev.xbe on D: must be the default too, not only the running image),
     health. Returns 0 when all held, else 3 at the first failure (the later steps are skipped: the console state is then unknown)."""
-    for step, fn in (('set_good', lambda: hw.set_good(RESTORE_GOOD)), ('ensure_build', lambda: hw.ensure_build(build, retry=True, require_deployed=True)), ('health', hw.health)):
+    for step, fn in (('set_good', lambda: hw.set_good(good)), ('ensure_build', lambda: hw.ensure_build(build, retry=True, require_deployed=True)), ('health', hw.health)):
         try:
             r = fn()
             if step == 'ensure_build' and hw.reset_build() != build: raise hw.HwError('dev.xbe on D: is %r, not %s (deployed.txt)' % (hw.reset_build(), build))

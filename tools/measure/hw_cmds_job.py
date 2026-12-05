@@ -39,12 +39,18 @@ if at:
     if not cmds[0]: cmds.pop(0)
 if not cmds:                                                                   # nothing to run: no lease for it
     print('hw_cmds_job: no command given (--help)', file=sys.stderr); sys.exit(2)
+def cmd_at(c):
+    """#328: index of the command name in a job command: hw.py takes `--flag [value]` prefixes (`--budget 600 to_game c40`)"""
+    i = 0
+    while i < len(c) - 1 and c[i].startswith('--'): i += 2 if c[i] in hw.VALUE_FLAGS else 1
+    return i
 def menu_wait_map(cmds):
     """#328: the first `wait-map` that no level-loading command precedes (job 349-a: wait-map right after ensure_build waited 60 s on the menu), else None"""
     loaded = False
     for c in cmds:
-        if c[0] in LOADERS: loaded = True
-        elif c[0] == 'wait-map' and not loaded: return c
+        n = c[cmd_at(c)]
+        if n in LOADERS: loaded = True
+        elif n == 'wait-map' and not loaded: return c
     return None
 bad = None if at else menu_wait_map(cmds)
 if bad:                                                                        # before the lease: nothing sent, nothing to undo
@@ -70,7 +76,8 @@ try:
             if rc: break
             continue
         if crash_hunt and c[0] == 'ensure_build' and '--require-deployed' not in c: c = c + ['--require-deployed']
-        if c[0] == 'scene-load': c = ['scene-prepare'] + c[1:]
+        k = cmd_at(c)
+        if c[k] == 'scene-load': c = c[:k] + ['scene-prepare'] + c[k + 1:]
         rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=hw.DS.win_flags())
         print('<< rc', rc, flush=True)
         if rc: break

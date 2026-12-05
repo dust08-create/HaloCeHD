@@ -2511,7 +2511,7 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
     v = _snap()
     default = reset_build()
     side = _sidecar_tag(tag)                                           # #328: the running image reports its BUILD_TAG (the sidecar's tag: t261mrpta-os for the file t261mrpta), not the file name
-    if v['build'] in (tag, side) and (not require_deployed or default == tag):
+    if v['build'] and v['build'] in tuple(x for x in (tag, side) if x) and (not require_deployed or default == tag):
         last = None if attached else _last_deploy(xbe)       # a deploy that finished before this call looked
         out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'attached': attached, 'recent_deploy': last[0] if last and last[1].get('ok') else None}
         log('hw', 'ensure_build', {'tag': tag}, out); return out

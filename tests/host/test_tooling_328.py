@@ -106,6 +106,13 @@ class EnsureBuild(Base):
             r = hw.ensure_build('t261mrpta', require_deployed=True)
         s.assertEqual((r['build'], r['deployed'], calls), ('t261mrpta', True, []))
 
+    def test_a_silent_console_without_a_sidecar_still_deploys(s):                         # build None, no sidecar: None in (tag, None) was True
+        s.build('tz', 'tz'); os.remove(os.path.join(s.d, 'builds', 'tz.json')); calls = []
+        with mock.patch.multiple(hw, need=mock.DEFAULT, budget_config=lambda: ({}, None), _top=lambda: (0, None), _step_deadline=lambda *a: None, _deploys=lambda: [],
+                                 _snap=lambda: {'build': None}, reset_build=lambda: 'tz', _last_deploy=lambda x: None, log=lambda *a, **k: None):
+            with mock.patch.object(hw, 'agent', lambda c, w=30, **k: calls.append(c) or (_ for _ in ()).throw(hw.HwError('stop at ' + c))):
+                with s.assertRaises(hw.HwError): hw.ensure_build('tz')
+
     def test_the_sidecar_tag_does_not_skip_the_promote_check_or_another_build(s):
         s.build('t261mrpta', 't261mrpta-os')
         with mock.patch.multiple(hw, need=mock.DEFAULT, budget_config=lambda: ({}, None), _top=lambda: (0, None), _step_deadline=lambda *a: None, _deploys=lambda: [],
@@ -220,7 +227,7 @@ class CmdsJob(unittest.TestCase):
              mock.patch.object(hw, 'release', return_value={'released': True}), mock.patch.object(hw, 'set_good', step('set_good')), \
              mock.patch.object(hw, 'ensure_build', step('ensure_build')), mock.patch.object(hw, 'health', step('health', {'health': 'alive'})), \
              mock.patch.object(hw, 'reset_build', lambda: dev or 't261mrpta'), mock.patch.object(subprocess, 'call', side_effect=lambda cmd, **k: ran.append(cmd[2:]) or next(codes)), \
-             mock.patch.dict(os.environ), redirect_stdout(buf), mock.patch('sys.stderr', io.StringIO()) as err:
+             mock.patch.dict(os.environ), mock.patch('time.sleep'), redirect_stdout(buf), mock.patch('sys.stderr', io.StringIO()) as err:
             with s.assertRaises(SystemExit) as end: runpy.run_path(s.JOB, run_name='__main__')
         return end.exception.code, buf.getvalue(), err.getvalue(), [c[0] for c in calls], dict((c[0], c[2]) for c in calls), ran, acq
 
@@ -253,6 +260,29 @@ class CmdsJob(unittest.TestCase):
         for args in (['ensure_build', 'tx', ';;', 'wait-map'], ['wait-map', '30'], ['relaunch', ';;', 'wait-map', ';;', 'scene-load', 'a'], ['ensure_build', 'tx', ';;', 'wait-map', ';;', 'to_game', 'a10']):
             rc, out, err, calls, kw, ran, acq = s.run_job(args); s.assertEqual((rc, acq, ran), (2, [], []), args)
             s.assertIn('refused', err); s.assertIn('wait-map', err); s.assertIn('to_game / scene-load / scene-prepare', err)
+
+    def test_budget_flag_prefixes_do_not_hide_the_command(s):                         # real job 329-b: `--budget 600 to_game c40 ;; wait-map`
+        rc, out, err, calls, kw, ran, acq = s.run_job(['--budget', '600', 'to_game', 'c40', ';;', 'wait-map'], rcs=[0, 0]); s.assertEqual((rc, len(ran)), (0, 2))
+        rc, out, err, calls, kw, ran, acq = s.run_job(['--budget', '600', 'scene-load', 'X', ';;', 'wait-map'], rcs=[0, 0])
+        s.assertEqual(ran[0], ['--budget', '600', 'scene-prepare', 'X'])               # the scene-load rewrite sees through the prefix too
+        rc, out, err, calls, kw, ran, acq = s.run_job(['--budget', '600', 'ensure_build', 'tx', ';;', '--budget', '60', 'wait-map'])
+        s.assertEqual((rc, ran), (2, []))
+
+    def test_the_real_wait_map_jobs_of_the_mirror(s):                                  # 349-a refused, the others allowed
+        d = Path(os.environ.get('H720_JOBS_OLD') or ROOT.parent / 'agent' / 'jobs' / 'old')       # the PC mirror's agent/jobs/old (local only)
+        if not d.is_dir(): s.skipTest('no agent/jobs/old next to the checkout')
+        want = {'349-a': True, '329-b': False, '327-a': False, '329-a': False, '339-a': False, '341-a': False, '349-b': False, '349-c': False, '349-d': False}
+        for job, refused in want.items():
+            f = d / (job + '.json')
+            if not f.is_file(): continue
+            args = json.load(open(f)).get('args') or []; cmds, cur = [], []
+            for a in args + [';;']:
+                if a == ';;':
+                    if cur: cmds.append(cur); cur = []
+                else: cur.append(a)
+            if not any('wait-map' in c for c in cmds): continue
+            rc, out, err, calls, kw, ran, acq = s.run_job(args, rcs=[0] * 40)
+            s.assertEqual(rc == 2 and 'refused' in err, refused, job)
 
     def test_wait_map_after_a_load_runs(s):
         for load in (['to_game', 'a10'], ['scene-load', 'a'], ['scene-prepare', 'a']):
