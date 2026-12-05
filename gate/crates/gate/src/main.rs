@@ -12,6 +12,7 @@
 //!        gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--rename OLD=NEW [--rename ...]|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]
 //!        gate with-lock [--] CMD [ARGS...]      (CMD under the box-wide gate lock, #74)
 //!        gate emu-list [--root DIR]
+//!        gate emu-touched --base REF [--head REF] [--root DIR]
 //!        gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR
 //!        gate map|pack|ask|commentdiff|rules|paint ...   (the context tools, crates/ctx; was tools/ctx/*.py)
 //! See gate/README.md for the checks and when each runs.
@@ -936,6 +937,39 @@ fn integ_job(exe: &str, tree: &Path, mb: &str, analysis: &[Job], no_analysis: bo
     analysis.iter().fold(job, |j, a| j.needs(&a.name))
 }
 
+/// `gate emu-touched --base BASE [--head REV] [--root DIR]` (D-proc-112, `tests/run_all.py --touched`): prints one line
+/// `<suite><TAB><why>` for every emulator suite, KEEP or STRIP, that the change BASE...HEAD touches, by the gate's own rules
+/// (`emu::touched`: the suite file, a helper it loads, a module it names, the build pipeline).
+fn emu_touched_cmd(args: &[String]) -> Result<(), String> {
+    let (mut base, mut head, mut root) = (None, "HEAD".to_owned(), None);
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let mut val = || it.next().cloned().ok_or_else(|| format!("{a} needs a value"));
+        match a.as_str() {
+            "--base" => base = Some(val()?),
+            "--head" => head = val()?,
+            "--root" => root = Some(PathBuf::from(val()?)),
+            _ => return Err(format!("unknown argument {a}")),
+        }
+    }
+    let base = base.ok_or("--base REV is required")?;
+    let root = match root {
+        Some(r) => r,
+        None => repo_root()?,
+    };
+    let mb = git::git(&root, &["merge-base", &git::commit(&root, &base)?, &git::commit(&root, &head)?])?;
+    let changed = git::changed(&root, &base, &head)?;
+    let pipe = merged_pipeline(&root, &mb, &head);
+    let is_product = |f: &str| pipe.covers(f) || git::is_product(f, &pipe.files);
+    if !git::git(&root, &["status", "--porcelain"])?.is_empty() {
+        eprintln!("note: uncommitted changes in {}: the diff is {base}...{head}, commit first to include them", root.display());
+    }
+    for (name, why) in emu::touched(&root, &changed, &is_product, &|f: &str| pipe.covers(f))? {
+        println!("{name}	{why}");
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_lines)]
 fn gate(o: &Opts) -> Result<bool, String> {
     let root = repo_root()?;
@@ -1156,6 +1190,15 @@ fn main() -> ExitCode {
     }
     if args.first().map(String::as_str) == Some("emu-run") {
         return emu::run_cmd(&args[1..]);
+    }
+    if args.first().map(String::as_str) == Some("emu-touched") {
+        return match emu_touched_cmd(&args[1..]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("gate emu-touched: {e}");
+                ExitCode::FAILURE
+            }
+        };
     }
     if args.first().map(String::as_str) == Some("emu-list") {
         let root = match args.get(1..3) {

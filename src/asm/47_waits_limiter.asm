@@ -229,135 +229,8 @@ ld_frame:
     inc     dword [g_ld_n]
 .x: ret
 
-; stats_load_line (EDI = text), layout (docs/modules/dev.md):
-;   LIGHT: 'CPU 36% OF FRAME  GPU EST 78%  WAIT GPU 6.6 LIMIT 14.9 MS'
-;   FULL : the same + ' VSYNC 0.0 FLARE 0.0' before MS and '  FRAME 33.3' after it
-; CPU % = 1 - (waits + the overlay's own CPU) / frame; WAIT GPU = CPU blocked on the GPU, LIMIT = limiter + Sleep.
-; GPU EST = busy ESTIMATE / GPU period (g_gt_span is gov_gpu_busy_last, not a span). Then the sums restart; the OVL sums
-; (printed by stats_gpu_lines at FULL) are cleared there. Called before stats_gpu_lines (which clears the GPU sums).
-stats_load_line:
-    mov     ecx, [g_ld_n]
-    test    ecx, ecx
-    jz      .clr
-    mov     ebx, [g_tsc_per_us]
-    test    ebx, ebx
-    jz      .clr
-    mov     esi, s_ld_cpu
-    call    put_str_w
-    mov     eax, [g_ld_gpu]                   ; total waits (TSC)
-    add     eax, [g_ld_vbl]
-    add     eax, [g_ld_slp]
-    add     eax, [g_vw_cyc]
-%ifdef HANGG
-    push    eax
-    mov     eax, [OCC_dev_total]
-    mov     edx, eax
-    sub     eax, [ld_dev_prev]
-    mov     [ld_dev_prev], edx
-    pop     edx
-    add     eax, edx
-%else
-    add     eax, [g_ovl_cyc]                  ; (the overlay is not the game's CPU)
-%endif
-    mov     edx, 100
-    mul     edx                               ; EDX:EAX = waits*100
-    mov     esi, [g_ld_frame]
-    test    esi, esi
-    jz      .clr
-    cmp     edx, esi
-    jae     .z
-    div     esi                               ; wait %
-    cmp     eax, 100
-    jbe     .p
-.z: mov     eax, 100
-.p: neg     eax
-    add     eax, 100
-    call    put_dec_w
-    mov     esi, s_ld_of                      ; '% OF FRAME  GPU EST ' (GPU when there is no busy estimate: gpu_meas 0 / no samples)
-    cmp     dword [OCC_gov_gpu_meas], 0
-    je      .ge
-    cmp     dword [OCC_gov_gpu_busy_last], 0
-    jne     .gf
-.ge:mov     esi, s_ld_ofm
-.gf:    call    put_str_w
-    mov     eax, [g_gt_nper]
-    test    eax, eax
-    jz      .ng
-    cmp     dword [g_gt_n], 0
-    je      .ng
-    mov     eax, [g_gt_span]                  ; avg busy estimate (us)
-    xor     edx, edx
-    div     dword [g_gt_n]
-    imul    eax, eax, 100
-    push    eax
-    mov     eax, [g_gt_per]                   ; avg period (us)
-    xor     edx, edx
-    div     dword [g_gt_nper]
-    mov     esi, eax
-    pop     eax
-    test    esi, esi
-    jz      .ng
-    xor     edx, edx
-    div     esi
-    cmp     eax, 100
-    jbe     .g
-    mov     eax, 100
-.g: call    put_dec_w
-    mov     ax, '%'
-    stosw
-    jmp     .w
-.ng:mov     ax, '-'
-    stosw
-.w: mov     esi, s_ld_w1                      ; '  WAIT GPU a LIMIT b' per-frame wait ms by cause
-    call    put_str_w
-    mov     eax, [g_ld_gpu]
-    call    .ms
-    mov     esi, s_ld_w3
-    call    put_str_w
-    mov     eax, [g_ld_slp]
-    call    .ms
-    cmp     byte [set_stats], 3               ; FULL: + the other waits
-    jne     .w9
-    mov     esi, s_ld_w2
-    call    put_str_w
-    mov     eax, [g_ld_vbl]
-    call    .ms
-    mov     esi, s_ld_w4
-    call    put_str_w
-    mov     eax, [g_vw_cyc]
-    call    .ms
-.w9:mov     esi, s_ld_ms
-    call    put_str_w
-    cmp     byte [set_stats], 3
-    jne     .e2
-    mov     esi, s_ld_w5
-    call    put_str_w
-    mov     eax, [g_ld_frame]
-    call    .ms
-.e2:xor     eax, eax
-    stosw
-.clr:
-    mov     eax, [g_ld_n]                     ; (frames of this second: stats_gpu_lines averages the OVL CPU with it)
-    mov     [st_ldn], eax
-    xor     eax, eax
-    mov     [g_ld_gpu], eax
-    mov     [g_ld_vbl], eax
-    mov     [g_ld_slp], eax
-    mov     [g_ld_frame], eax
-    mov     [g_ld_n], eax
-    cmp     byte [set_pstats], 0              ; (the GPU lines clear the flare wait and the OVL sums)
-    jne     .r
-    mov     [g_vw_cyc], eax
-.r: ret
-.ms:                                          ; EAX = TSC sum -> per-frame 'ms.d'
-    xor     edx, edx
-    div     ebx                               ; us (sum)
-    xor     edx, edx
-    div     ecx                               ; per frame
-    jmp     put_us_ms_w
 
 ALIGN 4
-st_ldn:      dd 0
 ld_prev:     dd 0
 ld_vbl_t0:   dd 0
 ld_cap:      dd 0x7FFFFFFF                    ; set from the TSC rate (1 s)
@@ -366,17 +239,6 @@ g_ld_vbl:    dd 0
 g_ld_slp:    dd 0
 g_ld_frame:  dd 0
 g_ld_n:      dd 0
-s_ld_cpu:    db 'CPU ', 0
-s_ld_of:     db '% OF FRAME  GPU EST ', 0
-s_ld_ofm:    db '% OF FRAME  GPU ', 0
-s_ld_ovl:    db '  OVL CPU ', 0
-s_ld_ovg:    db ' GPU ', 0
-s_ld_w1:     db '  WAIT GPU ', 0
-s_ld_w2:     db ' VSYNC ', 0
-s_ld_w3:     db ' LIMIT ', 0
-s_ld_w4:     db ' FLARE ', 0
-s_ld_ms:     db ' MS', 0
-s_ld_w5:     db '  FRAME ', 0
 ALIGN 4
 
 ; ---------------------------------------------------------------------------

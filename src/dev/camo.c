@@ -7,7 +7,7 @@
  *               [unit+0x1B4] |= 0x10). Writing those two fields from here does NOT give camo (Halo never draws it and the
  *               amount decays, 220h-camo jobs 11-28); only the call does (210d owner build g210d, ch0671).
  *   on  -> off  the fields the cheat set, cleared: [unit+0x1B4] &= ~0x30, [unit+0x32C] = 0.
- * cm_on (peek / the FULL stats line '  CAMO ON|OFF', 61_stats.asm st_tags_dbg) = the player's unit has bit 0x10 and a positive
+ * cm_on (peek / the FULL stats line '  CAMO ON|OFF', src/pf_ov.c ov_tags_dbg) = the player's unit has bit 0x10 and a positive
  * amount, refreshed every Present. No GPU work, no allocation; outside a level (no player unit) a request is dropped.
  * Addresses: re/names.tsv (players 0x2FAD28 / objects 0x2FC6AC data arrays, 0x1099A0, 0x109A80, unit_camo_flags / _amount). */
 #define CM_PLAYERS    0x2FAD28u            /* players data array pointer: elements at +0x34, 0xD4 B each, s16 salt @+0 (0 = free), unit handle @+0x34 */

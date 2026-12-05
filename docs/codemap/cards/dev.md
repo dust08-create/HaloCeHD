@@ -3,7 +3,7 @@
 Expose what the game and mod did through counters and records (`telem_frame`). Sample CPU execution (`prof_isr`); the frame attribution (`fa_*`) is profiling&#x27;s (`src/pf.c`); Capture short frame bursts and developer diagnostics (`burst_post`, `fr_frame`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="30504 bytes">29.8 KB</span> (includes alignment).
+Release cave: <span title="25988 bytes">25.4 KB</span> (includes alignment).
 
 ## Routines
 
@@ -12,7 +12,8 @@ Release cave: <span title="30504 bytes">29.8 KB</span> (includes alignment).
 - `f_open` — f_open: opens a synchronous file for screenshots, logs or settings using the resolved kernel file HUD (src/asm/60_debug_tools.asm:58)
 - `put_hex8_a` — put_hex8_a: writes an eight-digit hexadecimal value into an ASCII diagnostic string (src/asm/60_debug_tools.asm:996)
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
-- 308 more supporting routines; request `--card dev --routine NAME` for a contract.
+- `i303_pmc1` — Selects the event PMC1 counts (src/dev/i303.c:17)
+- 295 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
@@ -29,8 +30,8 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (66), crash (14), culler (23), filesystem (11), frame (1), geaa (3), governor (6), gpu (25), memory (15), playtest (5), profiling (6).
-Called by: build (5), crash (17), culler (9), frame (5), geaa (5), governor (7), gpu (7), memory (4), playtest (26), profiling (3).
+Calls: build (66), crash (14), culler (23), filesystem (11), frame (1), geaa (3), governor (5), gpu (25), memory (15), playtest (5), profiling (7).
+Called by: build (5), crash (17), culler (9), frame (5), geaa (5), governor (4), gpu (7), memory (4), playtest (26), profiling (3).
 
 ## Buffers and lifetime
 
@@ -63,7 +64,7 @@ More: [Module controls and context](../../../docs/modules/dev.md).
 
 ## Rules and check status
 
-- D-arch-77 (#288): the FPS stats line carries only the ` TEARS n` tag (`src/asm/61_stats.asm`); the ` UNCAPPED` tag left with the uncapped mode. [check: tests/emu_fps.py]
+- D-arch-77 (#288): the FPS stats line carries only the ` TEARS n` tag (`src/pf_ov.c`); the ` UNCAPPED` tag left with the uncapped mode. [check: tests/emu_fps.py]
 - D-arch-7: use console-calibrated instruction, branch and cache estimates only for relative CPU regressions, never as absolute milliseconds or NV2A timing. [no check yet]
 - D-proc-32: keep dev-only code in src/dev and compile its shared release hooks empty. [no check yet]
 - D-proc-74: the screenshot copy moves to the GPU / DMA for speed; only simultaneous writes to the same surface matter; keep its memory down (issue #50). [no check yet]
@@ -71,12 +72,10 @@ More: [Module controls and context](../../../docs/modules/dev.md).
 ## Mechanical flags
 
 - take_screenshot: 257 lines, 30 branches (threshold 120 lines / 20 branches)
-- stats_opts_line: 229 lines, 13 branches (threshold 120 lines / 20 branches)
-- stats_build: 195 lines, 17 branches (threshold 120 lines / 20 branches)
-- tl_poll: 106 lines, 74 branches (threshold 120 lines / 20 branches)
 - ini_extra_load: 186 lines, 39 branches (threshold 120 lines / 20 branches)
+- tl_poll: 106 lines, 74 branches (threshold 120 lines / 20 branches)
 - telem_frame: 59 lines, 37 branches (threshold 120 lines / 20 branches)
-- 22 buffers with unknown size
+- 20 buffers with unknown size
 - 20 hooks without named containing stock functions
 - 3 rules with no check
 

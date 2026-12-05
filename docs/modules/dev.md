@@ -24,7 +24,7 @@ Shared stats/ini/screenshot assembly is included under its actual build conditio
 `occ.c` conditionally includes telemetry, burst, T0d and profiler support; assembly calls `tl_*`/`telem_*` frame/command entries. `telem_relaunch_arm` (the crash catcher's relaunch) leaves the boot guard's crash mark through `hg_crashed` when it runs at PASSIVE (#150; the `E X` DPC path does not).
 `fr_enter/exit`, `fr_frame` and `fr_load` publish breadcrumbs without GPU/disk work in the heartbeat (`src/dev/fr.c`).
 `prof_isr` samples instruction addresses; host `tools/prof_attr.py` and `tools/fr_view.py` interpret captures.
-`cm_frame` (TELEM) runs once per Present from `present_hook` after D3D Present; `popts_hotkey` (`src/asm/41_clear.asm`, gpu module) sets `cm_req` on BACK + L3 and `st_tags_dbg` (`src/asm/61_stats.asm`) shows `cm_on` (`src/dev/camo.c`).
+`cm_frame` (TELEM) runs once per Present from `present_hook` after D3D Present; `popts_hotkey` (`src/asm/41_clear.asm`, gpu module) sets `cm_req` on BACK + L3 and `ov_tags_dbg` (`src/pf_ov.c`) shows `cm_on` (`src/dev/camo.c`).
 
 ## Budgets
 
@@ -34,7 +34,7 @@ Telemetry-only C symbols in this module are absent from the release map. Shared 
 
 ## Rules
 
-- D-arch-77 (#288): the FPS stats line carries only the ` TEARS n` tag (`src/asm/61_stats.asm`); the ` UNCAPPED` tag left with the uncapped mode. [check: tests/emu_fps.py]
+- D-arch-77 (#288): the FPS stats line carries only the ` TEARS n` tag (`src/pf_ov.c`); the ` UNCAPPED` tag left with the uncapped mode. [check: tests/emu_fps.py]
 - D-arch-7: use console-calibrated instruction, branch and cache estimates only for relative CPU regressions, never as absolute milliseconds or NV2A timing. [no check yet]
 - D-proc-32: keep dev-only code in src/dev and compile its shared release hooks empty. [no check yet]
 - D-proc-74: the screenshot copy moves to the GPU / DMA for speed; only simultaneous writes to the same surface matter; keep its memory down (issue #50). [no check yet]

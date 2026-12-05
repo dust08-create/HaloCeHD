@@ -34,8 +34,8 @@
   occ_active, bsp_collect, occ_fhook, occ_collect, occ_depth, occ_src_gpu, occ_src_cpu, occ_finish, occ_nop, occ_cb, occ_vbdesc, occ_cull, occ_pub, seam_bsp_stub, occ_xsave, occ_xrest, o2_bsp1, o2_sub, o3_sub, shd_pre, obj_grp, obj_sortw, fx_wrap, fx_sub, ptl_s0, dec_wrap, obj_wrap, ip_mark, obj_draw, scen_begin, scen_end, mdl_ctx, fp_wpn, fp_arm, fp_fwd, part_wrap, ea_blh, ea_ath, rd_any, sphere_scissor
 - `src/asm/46_sky.asm` (445 lines): A4 SKY TILES: render_sky 0x17FCC0 draws the sky model (CALL
   sky_decide, sky_build_rects, sky_probe, sky_draw_hook
-- `src/asm/47_waits_limiter.asm` (385 lines): LOAD stats: CPU time spent blocked per frame, by cause.
-  ld_bot, gw_book, w3_spin, w10_spin, w10_end, ld_vbl, lim_wrap, ld_slp, ld_frame, stats_load_line
+- `src/asm/47_waits_limiter.asm` (247 lines): LOAD stats: CPU time spent blocked per frame, by cause.
+  ld_bot, gw_book, w3_spin, w10_spin, w10_end, ld_vbl, lim_wrap, ld_slp, ld_frame
 - `src/asm/48_alpha_test.asm` (80 lines): A2 ALPHA TEST for blended draws (exact): a fragment whose alpha
   at_flush, at_restore
 - `src/asm/49_gpu_markers.asm` (726 lines): ovl_gmark:
@@ -50,15 +50,15 @@
   ptl_new_wrap, rm_lod_wrap, div_hook, pbj_getfix, pf_loop, nmx_wrap, ptl_upd_wrap, aip_wrap, att_wrap, obi_wrap
 - `src/asm/60_debug_tools.asm` (1597 lines): PART 4  DEBUG TOOLS
   f_open, f_write, f_read, f_close, gpu_idle, dbg_present_tick, pad_held_mask, shot_combo_mask, shot_opt_saved, input_update_hook, cap_build_text, take_screenshot, shot_fail, cap_line, ini_fail, occ_dump_write, shot_gpu_copy, put_dec4_a, put_hex8_a, ini_save, ini_load, ini_extra_load, ini_num_key, str_copy, put_dec_a, put_dec_w, put_str_w, dev_boot
-- `src/asm/61_stats.asm` (1392 lines): ---------------------------------------------------------------------------
-  stats_tick, mem_query, st_tag_tears, st_ms10, st_tags_dbg, stats_build, stats_seam_line, st_wrap, stats_gpu_lines, put_tenths_w, stats_opts_line, nv2a_mhz, put_us_ms_w, put_mb_w, put_hex_w, dbg_draw_overlay
+- `src/asm/61_stats.asm` (227 lines): ---------------------------------------------------------------------------
+  stats_tick, mem_query, stats_build, dbg_draw_overlay
 - `src/asm/70_crash.asm` (578 lines): PART 5  CRASH LOG
   crash_init, kexport, bc_add, crash_filter, dump_dwords, addr_ok, crlf, put_kv, put_mod_state, put_breadcrumbs, debug_log_write, write_buf_file
 - `src/asm/80_data.asm` (322 lines): PART 6  DATA
   install_geometry_wrapper, geom_conditional, install_render_skip_hook, render_skip_gate, fr_asm_guards_end
 - `src/crash_rel.c` (77 lines): crash_rel.c - release (no TELEM, no PLAYTEST): a kernel stop ends in a cold reboot, never in a halt (#290, D-arch-78, parent #166).
   rc_outb, rc_inb, rc_inw, rc_reset, rc_patch, rc_export, rc_arm, rc_test_frame
-- `src/dev/62_telem.asm` (1270 lines): ---------------------------------------------------------------------------
+- `src/dev/62_telem.asm` (1268 lines): ---------------------------------------------------------------------------
   telem_boot, telem_pmc_init, slow_rpt, telem_burn_pt, telem_frame_start, telem_burn, hg_coreload_hook, telem_kexec, tl_xin, tl_xgdc, tl_xopen, tl_xclose, tl_xset, telem_file_tick, tl_ipout, tl_udpin, tl_dc_dip, tl_dc_dv, nm_wrap, nm_rwrap, rt74_frame, rt74_site, rt74_rt, rt74_tex, gown_dpc_stub, rt74_srt, kbc_entry_ex, kbc_entry, kbc_reset, fr_timer_dpc, t163_ccu, t163_vis, t163_rw
 - `src/dev/63_tick_study.asm` (109 lines): Included by study (TICKSTUDY) builds.
   tu_wrap
@@ -172,7 +172,7 @@
   fr_lock, fr_unlock, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (363 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (364 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (245 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges
@@ -194,6 +194,8 @@
   pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_frame, pf_window, pf_put, pf_ms, pf_stats_line
 - `src/pf.h` (368 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
   pf_now, pf_clk, pf_to_us, pf_k, pf_sp_leave, pf_rg_enter, pf_rg_leave, pf_lf_enter, pf_lf_leave, pf_lw_t0, pf_lw_t1, pf_lw_enter, pf_lw_leave, hl_leave, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo
+- `src/pf_ov.c` (396 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
+  ov_dec, ov_us, ov_tenths, ov_ms10, ov_sl, ov_pair, ov_nv2a_mhz, ov_load_line, ov_grp, ov_det, ov_gpu_clr, ov_gpu_lines, ov_seam_line, ov_avg, ov_opts_line, ov_tags_dbg, ov_wrap, ov_tag_tears, ov_line2, pf_ov_build
 - `src/pf_q.h` (144 lines): pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
 
 - `src/playtest/64_playtest.asm` (1221 lines): PART 4b  PLAYTEST FLAVOUR (build.py --playtest only; design docs/modules/playtest.md, )
@@ -288,10 +290,12 @@
   check, Env, rand_cam, scenario
 - `tests/emu_occsqrt.py` (173 lines): !/usr/bin/env python3
   check, ordered, ulp, build_env, Occ, old_sqrt, old_radius, new_radius, r2_of, scene
+- `tests/emu_ovfmt.py` (144 lines): !/usr/bin/env python3
+  A, Rng, val, put, cell_bytes, state, textbuf
 - `tests/emu_pbc.py` (199 lines): !/usr/bin/env python3
   check, set_get, _alloc, walk, draw, ok_draw
-- `tests/emu_perf.py` (2906 lines): import os
-  OST, check, _sp, endvis, getvis, frame, us_adv, fh_body, oc_body, lim_body2, mk, pframe, run_frames, tier_txt, clr, pad, padd, proj, light, spot_tag, entry, stock_sphere, spot, lit_points, contains, area, opts_line, opts_lines, _call_to, lpass, samples, holds, lit30, lvs, gframes, reset_gov, _dsl, dyn_on, H, rg ...
+- `tests/emu_perf.py` (2908 lines): import os
+  OST, check, _sp, endvis, getvis, frame, us_adv, fh_body, oc_body, lim_body2, mk, pframe, run_frames, perf_only_lines, tier_txt, clr, pad, padd, proj, light, spot_tag, entry, stock_sphere, spot, lit_points, contains, area, opts_lines, _call_to, lpass, samples, holds, lit30, lvs, gframes, reset_gov, _dsl, dyn_on, H, rg ...
 - `tests/emu_playtest.py` (616 lines): !/usr/bin/env python3
   check, priv, ntcreate, ntwrite, ntread, ntclose, ntqdir, ntqvol, ntsetinfo, exalloc, valid, bc_lines, _call, press, release, core_save, main_loop_core_save, nxt, snap_at, count, crash_case, rdtsc_hook, invalid, entry, count, cost
 - `tests/emu_prof.py` (191 lines): !/usr/bin/env python3
@@ -348,8 +352,8 @@
   orient_out, orient_vn, rotz, frame_raster, probes, call_sphere, front, truth
 - `tests/pf_ids.py` (18 lines): pf_ids.py - the quantity ids of src/pf_q.h for one build (the emulator tests index pf_cyc / pf_cnt / pf_us by them; #339).
   level, qid
-- `tests/run_all.py` (336 lines): !/usr/bin/env python3
-  tier_flavours, in_tier, list_pairs, resolve, find_res_ref, kill, judge, main, loop, report, load_known
+- `tests/run_all.py` (542 lines): !/usr/bin/env python3
+  tier_flavours, in_tier, list_pairs, resolve, find_res_ref, kill, judge, parse_checks, evaluate, judge_job, script_of, wanted_jobs, run_gate_touched, changed_files, log_jobs, main, loop, report, load_known, write_known
 - `tests/seam_coverage.py` (210 lines): BUG-043: compiled first-person crease draws, shader outputs and software coverage A/B.
   vertex, run159
 - `tests/seam_pgrp.py` (387 lines): task 151d: S-HYB program grouping (seam_model.c sem_psched, seam_hyb.c H2 / H1 resident) on emu_gpu's real D3D push buffer.
