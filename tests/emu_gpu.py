@@ -2312,6 +2312,9 @@ if 'OCC_seam_post' in S:
         names = ('rec', 'build', 'stream', 'conv', 'evict', 'compact', 'write', 'sweep', 'draw', 'rigid_sel', 'rigid_draw', 'skinned', 'ctr', 'other')
         tscptr134 = r(SMS('tl_src') + 8 * 4)  # earlier burst tests may wire a calibrated scratch clock
         tus134 = r(tscptr134) if tscptr134 else 733
+        # #356: tl_us is pf_to_us since #327 (d67e1e97, D-arch-94): the ONE time base pf_tsc_us (= gov_tsc_us, copied by the asm gov_step), and 0 there
+        # converts every cycle count to 0 us. The injected cycle readings below (us * tus134) are only read back right with that base set to tus134.
+        tsc134 = r(SMS('gov_tsc_us')); w(SMS('gov_tsc_us'), tus134)
         words = 6 + len(names); peak = lambda: struct.unpack('<%dI' % words, mem(SMS('seam_hmax'), 4 * words))
         def reset134():
             w(SMS('seam_cmd'), r(SMS('seam_cmd')) | 8); scall(SMS('seam_frame'))
@@ -2399,7 +2402,7 @@ if 'OCC_seam_post' in S:
         frame134(100, 0, 0)
         check('134 first frame after reset starts again at ordinal one; previous model split is gone',
               peak()[:6] == (1, 1, 100, 0, 0, 100) and not any(peak()[6:-1]) and peak()[-1] == 100, peak())
-        reset134()
+        reset134(); w(SMS('gov_tsc_us'), tsc134)
 
     # ---- the independent model: unique position edges of the opaque ranges, unit face planes, candidates = edges of triangles the
     # culler left visible, flat < 1 deg dropped, silhouette / crease / open by plane side and H, frustum, line guard, axis, class ----
@@ -9594,8 +9597,13 @@ if 'OCC_seam_post' in S:
                   len(gf) == 1 and gf[0][0] == sf('nt') and gf[0][1] == 0 and gf[0][4] == 0 and not diff(md, got) and dig(gF) == digs['v0'], (gf[:4], dig(gF), digs['v0'], sf('nt'), str(diff(md, got))[:300]))
             print('  COST037 b30-sized fresh set built in one frame: %d instructions x 2 = %d cycles = %.2f ms at 733 MHz (emulated, no cache misses)' % (cyc[0] // 2, cyc[0], cyc[0] / 733e3))
             if TEL:
-                lim_ = 250 * (r(S['OCC_gov_tsc_us']) or 733)
+                # #356: the cap's limit is SE_BUS * pf_k() (seam.c) and pf_k() = pf_tsc_us or 1 since #327 (it was gov_tsc_us or 733): with the base 0
+                # the limit was 250 CYCLES and every frame stopped after its first triangle. The suite's stock rate is set for the section.
+                tsc_bus = r(S['OCC_gov_tsc_us'])
+                if not tsc_bus: w(S['OCC_gov_tsc_us'], 733)
+                lim_ = 250 * r(S['OCC_gov_tsc_us'])
                 gf, cyc, md, got, gF = fresh_set_frames(0x81235A00, 250)
+                w(S['OCC_gov_tsc_us'], tsc_bus)
                 # the optional time limit (telem poke seam_bus 250): every growth frame but the last stopped on the clock: built > 8, its BUILD time (the sum of the se_tri
                 # spans, the walk not counted) past the limit by at most one triangle, two clock reads per built triangle
                 okc = len(gf) > 3 and all(n_ > 8 and lim_ <= t_ <= lim_ + ch_ and ch_ < lim_ // 2 and nr_ == 2 * n_ for n_, nd_, t_, ch_, nr_, ws_ in gf[:-1]) and gf[-1][1] == 0
