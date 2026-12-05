@@ -248,7 +248,7 @@
   check, startpush, surf, stop_consumer, project, flip, _alloc, initfb, _ctex, _gsurf, _alloc2
 - `tests/emu_dbg.py` (175 lines): !/usr/bin/env python3
   stockb, _Files, _exalloc, fake_quad, frame
-- `tests/emu_dev.py` (122 lines): !/usr/bin/env python3
+- `tests/emu_dev.py` (124 lines): !/usr/bin/env python3
   check, intr, begin, end, delta, clock, gov, wait
 - `tests/emu_fa.py` (448 lines): !/usr/bin/env python3
   check, site, calls_to, cyc, mkstub, coststub, frame, busy, rd, pfa, srec, frame341, sample
@@ -274,7 +274,7 @@
   check, Boot, dispatch_loop, mark_crash, flag_writes, kx_run, st, recx
 - `tests/emu_hl315.py` (129 lines): !/usr/bin/env python3
   check, rd, wr, span, now, intr, alloc, tick, push, pop
-- `tests/emu_hyb.py` (559 lines): !/usr/bin/env python3
+- `tests/emu_hyb.py` (560 lines): !/usr/bin/env python3
   _ic, halo_cur, wb, sv, gv, st, st_clear, hp, kalloc, kick_stub, entry_va, land, put_vb, quad, mk_ranges, cam_write, frustum, norm, camera, window_cam, cpu_window, end_frame, desc0, q16, wordwalk, NV, raster_draws, run_clears, check_absent_push, halo_state, frame_prev, compare, sel_frame, gmove, hk_e, rw_stub, walk_stub
 - `tests/emu_hybvb.py` (106 lines): !/usr/bin/env python3
   check, _Done, body, main
@@ -320,7 +320,7 @@
   check, k_alloc, k_free, h_alloc, put, get, apply, ar_va, ar_bytes, slot, page, mirror, hdr, draw_of, tex_of, world, S_, tex, reg, snap, cdraw, vsc, rdraw, _h4a0, frame_walk, knob, shst, batch, mmput, vp_of, off_of, model, shadow_chip_legal, run_case, qlive, batch_state, round_memory, batch_checks, diffs, short ...
 - `tests/emu_shots.py` (318 lines): !/usr/bin/env python3
   check, Boot, bmp_ok, fatx_ok
-- `tests/emu_t0d.py` (918 lines): !/usr/bin/env python3
+- `tests/emu_t0d.py` (919 lines): !/usr/bin/env python3
   check, rd_hook, ptimer, vent, visentry, makespace, fhook, st, clear, on, win, desc0, publish, burn_add, frame, land, spin_rd, arm_spin, ost, fA, stepon, waits, kick_land, noland, fh_col, capture, ctx, qframe, stamp, ef, ocf, gf, cst, cv_on, pc, gen, scope, setw, mark, gpu
 - `tests/emu_t0d2tools.py` (470 lines): !/usr/bin/env python3
   check, ConSim, _scene_stub, new_sim, bench
