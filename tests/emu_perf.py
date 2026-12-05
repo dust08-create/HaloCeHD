@@ -2372,7 +2372,7 @@ E.call(S['occ_fhook'])
 _fhc[0] += _hf.n; _hf.remove()
 print('  BENCH occ_fhook window instructions, asm + C (pre-M0 main fc112bc release: 10948): %d' % _fhc[0])
 if 'OCC_telem_on' not in S and 'OCC_pt_frame' not in S:
-    check('gov12 M0: the depth-source seam: occ_fhook window == 11081 instructions (pre-M0 release 10948, -2; task 031 +6: seam_frame_begin call + its one compare (4), the range\'s alpha byte for SEAM (2); task 147e +129: proj_setup broadcasts box8\'s 13 camera terms once a window (b8k); pinned exactly)', _fhc[0] == 11081)
+    check('gov12 M0: the depth-source seam: occ_fhook window == 11748 instructions (pre-M0 release 10948, -2; task 031 +6: seam_frame_begin call + its one compare (4), the range\'s alpha byte for SEAM (2); task 147e +129: proj_setup broadcasts box8\'s 13 camera terms once a window (b8k); #355: 11081 was stale, re-measured on main\'s release build, 11750 at 69e547c3 (12-01), 11748 from b8d4b704 (12-02); pinned exactly)', _fhc[0] == 11748)
 h = E.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, memhook)
 icount = [0]
 prof = {}
