@@ -5,7 +5,7 @@
  * A quantity is one row of src/pf_q.h (id, tier, kind, parent, lever) and has ONE value, pf_cyc[q] (cycles), turned into us by pf_to_us (ONE measured rate,
  * D-arch-94: no 733 MHz literal). TIERS are compile-time: PFT_REL (every flavour), PFT_PLAY (playtest and up), PFT_DEV (telem, ptagent, study), PFT_STUDY
  * (study). A site whose quantity tier is above the build level is a constant-false branch (nothing emitted at -O1 and up; release bytes are gate-checked +0).
- * S0 (#326) skeleton: the macros and the storage declarations. S1 (#327): src/pf.c (the old fa.c) defines the storage (pf_cyc, pf_cnt, pf_smp, pf_cur, pf_tcur, pf_tsc_us)
+ * S0 (#326) skeleton: the macros and the storage declarations. S1 (#327): src/pf.c (the old fa.c) defines the storage (pf_cyc, pf_cnt, pf_tsc_us; pf_cur / pf_tcur: the first PF_REGION user)
  * and the frame close; the thunks, the governor scope and the stats line use it. Include after the u8 / u32 typedefs. */
 #ifndef H720_PF_H
 #define H720_PF_H
@@ -36,11 +36,25 @@ static inline u32 pf_now(void)
     return lo;
 }
 #define rdtsc32 pf_now
+/* pf_clk: the REGION clock the meters read (rt_tsc is its old name). TELEM: first a slow-down region point (62_telem.asm slow_rpt, via slw_fn: every register and EFLAGS kept; a plain
+ * ret until telem_boot) burns the busy time since the last point, so a span contains the burn of its own work and meters read stock-speed time; the stamp is counted for Q_PFOVH.
+ * Release: pf_now. The span macros PF_R0 / PF_R1 / PF_CLOSE read it; PF_T0 / PF_T1 / PF_SPAN / PF_LEAF / PF_REGION stay on the raw pf_now (hot leaves are not perturbed). */
+#ifdef TELEM
+extern void *slw_fn;
+extern u32 pf_stamps;       /* dev (pf_stamps_rect: the stamps of the sampled leaf, set by the frame close): the stamps (rdtsc) the meters took this frame: pf_clk here, 2 per thunk call in pf.c (Q_PFOVH = stamps x the cost of one) */
+static inline __attribute__((always_inline)) u32 pf_clk(void)
+{
+    __asm__ volatile("call *%0" :: "m"(slw_fn) : "memory");
+    pf_stamps++;
+    return pf_now();
+}
+#else
+#define pf_clk pf_now
+#endif
 
 /* ---- the quantity store (defined by pf.c, S1; PQ_LIVE long: only the quantities of the flavour that have a writer; an id of an off tier is 0 and never indexed) ---- */
 extern u32 pf_cyc[];              /* cycles booked to the quantity this frame (a SPAN / REGION / LEAF: the elapsed time; an ADD: the value); pf_frame turns it into pf_us and clears it */
 extern u32 pf_cnt[];              /* events (calls, spans) this frame: exact, also for a sampled LEAF */
-extern u32 pf_smp[];              /* (defined by the first slice that uses PF_LEAF) LEAF: calls that were timed (pf_cyc covers these only: the reader scales by pf_cnt / pf_smp) */
 extern u32 pf_cur, pf_tcur;       /* the open exclusive REGION (PQ_NONE = none) and its start (defined by the first slice that uses PF_REGION / PF_SWITCH) */
 extern u32 pf_tsc_us;             /* the measured TSC per us (asm gov_step copies g_tsc_per_us, which tsc_calibrate measures over >= 1 s; 0 = not copied yet) */
 extern u32 pf_us[], pf_mean[], pf_max[];   /* per quantity, us: the last finished frame, the last closed governor window's mean and maximum (pf_jit: the window-to-window noise) */
@@ -49,6 +63,14 @@ extern u16 pf_jit[];
  * rate reads as 1: a value is too big, never a trap; the asm copies the measured rate at the first governor step of the first frame). */
 static inline u32 pf_to_us(u32 cyc) { return pf_tsc_us ? cyc / pf_tsc_us : 0u; }
 static inline u32 pf_k(void) { return pf_tsc_us ? pf_tsc_us : 1u; }
+
+/* A sampled LEAF counts every call (pf_cnt[q]) and times call 0, 8, 16 ... : the timed calls are (pf_cnt + 7) / 8, so no second store is needed. The reader scales: the cycles of the
+ * timed calls scaled to all the calls (pf_cyc * pf_cnt / timed: one 64-bit mull / divl, the quotient fits u32; pf.c). pf_cull_cyc() = the culler's CPU of this frame so far, in cycles = the one
+ * value behind pf_us[PQ_CULL] (the spans + the scaled obj_rect0 leaf); every reader of the culler's cost reads it (both defined in pf.c: out of line, once per reader). */
+#ifdef TELEM
+u32 pf_cull_cyc(void);
+extern u32 pf_cull_last_cyc, pf_ras_last;
+#endif
 
 #define PF_ON(q)   ((int)PQT_##q <= PF_LEVEL)
 /* PF_CHK(q): a site of a quantity whose tier is on but which has no store yet (its row is below the PQ_LIVE marker of pf_q.h) does not compile: the slice that writes it
@@ -65,6 +87,11 @@ static inline u32 pf_k(void) { return pf_tsc_us ? pf_tsc_us : 1u; }
 /* PF_T0(q) / PF_T1(q, t0): a start stamp and the close (u32 t = PF_T0(Q); ...; PF_T1(Q, t);), for a span that crosses a goto or a return. */
 #define PF_T0(q)      ((void)sizeof(char[PF_OK(q) ? 1 : -1]), PF_ON(q) ? pf_now() : 0u)
 #define PF_T1(q, t0)  do { PF_CHK(q); if (PF_ON(q)) { pf_cyc[PQ_##q] += pf_now() - (t0); pf_cnt[PQ_##q]++; } } while (0)
+/* PF_R0 / PF_R1: the same on the REGION clock pf_clk (TELEM: the slow-down region point, so the span reads stock-speed time; a region span of the culler, SEAM, governor). PF_T0 / PF_T1 are NATIVE (a hot leaf that must not be perturbed). */
+#define PF_R0(q)      ((void)sizeof(char[PF_OK(q) ? 1 : -1]), PF_ON(q) ? pf_clk() : 0u)
+#define PF_R1(q, t0)  do { PF_CHK(q); if (PF_ON(q)) pf_cyc[PQ_##q] += pf_clk() - (t0); } while (0)   /* (no event count: a region span is booked once per scope) */
+/* PF_CLOSE(q, t0): the close of a PF_R0 span that also needs the elapsed cycles (a site that books the same time to a part counter): books them to q (no count) and evaluates to them. */
+#define PF_CLOSE(q, t0) ({ u32 pf_d_ = PF_ON(q) ? pf_clk() - (t0) : 0u; PF_CHK(q); if (PF_ON(q)) pf_cyc[PQ_##q] += pf_d_; pf_d_; })
 
 /* PF_SPAN(q): the rest of the enclosing block is one span of q (a cleanup scope; every exit books it). */
 struct pf_sp { u32 t, q; };
@@ -98,14 +125,12 @@ static inline __attribute__((always_inline)) void pf_rg_leave(struct pf_rg *s)
 #define PF_SWITCH(q) do { PF_CHK(q); if (PF_ON(q)) { u32 pf_t_ = pf_now(); if (pf_cur) pf_cyc[pf_cur] += pf_t_ - pf_tcur; pf_cur = PQ_##q; pf_tcur = pf_t_; pf_cnt[PQ_##q]++; } } while (0)
 
 /* PF_LEAF(q): a hot leaf timed on 1 call in 8 with EXACT counts (D-arch-93 q3: the culler's obj_rect0, ~5 us instead of ~30-40 us per frame). pf_cyc[q] covers the
- * timed calls only, pf_smp[q] counts them; the reader scales (pf_cyc * pf_cnt / pf_smp). */
+ * timed calls only (calls 0, 8, 16 ...: (pf_cnt + 7) / 8 of them); the reader scales (pf_leaf_cyc). */
 struct pf_lf { u32 t, q; };
 static inline __attribute__((always_inline)) u32 pf_lf_enter(u32 q)
 {
     u32 k = pf_cnt[q]++;
-    if (k & 7u) return 0u;
-    pf_smp[q]++;
-    return pf_now() | 1u;
+    return (k & 7u) ? 0u : pf_now() | 1u;
 }
 static inline __attribute__((always_inline)) void pf_lf_leave(struct pf_lf *s)
 {
@@ -252,13 +277,7 @@ static inline u32 gpu_wait_clock(void) { return (gpu_wait_src ? *gpu_wait_src : 
 __asm__(".text\nslw_nop:\n    ret\n");
 void slw_nop(void);
 void *slw_fn = (void *)slw_nop;
-extern u32 pf_stamps, pf_stamps_rect;       /* dev (pf_stamps_rect: the part taken by obj_rect0's pair, in pf_stamps too): the stamps (rdtsc) the meters took this frame: rt_tsc here, 2 per thunk call in pf.c (Q_PFOVH = stamps x the cost of one) */
-static inline __attribute__((always_inline)) u32 rt_tsc(void)
-{
-    __asm__ volatile("call *%0" :: "m"(slw_fn) : "memory");
-    pf_stamps++;
-    return rdtsc32();
-}
+static inline __attribute__((always_inline)) u32 rt_tsc(void) { return pf_clk(); }   /* (the old name) */
 #else
 #define GPU_WAIT(x) do { } while (0)
 #define rt_tsc() rdtsc32()

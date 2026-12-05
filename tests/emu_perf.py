@@ -536,7 +536,7 @@ check('gov5 overlay: GOV line first, then ADAPTIVE QUALITY with LIGHT SC n a% T3
       L_[0].startswith('GOV T') and ' MK ' in L_[0] and 'LIGHT SC 0 0% T3.7% 150US M0 N0  CONE 0' in L_[1] and 'SPEC SKIP' not in L_[1] and 'VIS LATE' in L_[1]
       and 'SHD SC' not in ' '.join(L_))
 check('gov5 overlay: removed fields gone (ATEST, cone reasons, CPU!, PERF OPTS label)', all(x not in ' '.join(L_) for x in ('ATEST', '(X', 'CPU!', 'PERF OPTS')))
-oo_ = E.mem(S['g_occ_on'], 1); E.mu.mem_write(S['g_occ_on'], b'\0'); E.w32(S['OCC_gov_meter'], 0); L_ = opts_lines()
+oo_ = E.mem(S['g_occ_on'], 1); E.mu.mem_write(S['g_occ_on'], b'\0'); E.w32(S['OCC_pf_cull_us'], 0); L_ = opts_lines()
 check('gov12 M0 OCC line with OCCLUSION CULLING OFF: "OCC OFF MTR 0 US" and none of the culler fields', 'OCC OFF MTR 0 US' in L_ and not any(' CPU ' in l and ' MS AVG' in l for l in L_))
 E.mu.mem_write(S['g_occ_on'], oo_)
 E.w32(S['g_lgt_last_t'], 0xFFFFFFFF)
@@ -661,7 +661,8 @@ def gframes(secs, model, fps60=1, occ=1, light=1, active=True, meters=None, phas
         lv = lvs()
         cpu, gpu, gw = model(lv)
         mo, ml = meters(lv) if meters else (0, 0)
-        E.w32(S['OCC_ovf_cyc_r'], int(mo * TPU)); E.w32(S['OCC_ovf_cyc_t'], 0); E.w32(S['g_lgt_last_us'], int(ml))
+        from pf_ids import qid as _qid0
+        E.w32(S['OCC_pf_cyc'] + 4 * _qid0(S, 'CULL'), int(mo * TPU)); E.w32(S['g_lgt_last_us'], int(ml))   # (#339: the culler's meter is pf_cyc[CULL], read by the frame close; the asm no longer computes gov_meter[0])
         if lossy and 'OCC_gov_cyc_ip' in S:          # gov10e meters: (ip us, particle us at the current thinning, [tick-detail class us x5])
             lo_ = lossy(lv); ip_, pt_, cl_ = lo_[:3]
             if len(lo_) > 3 and 'OCC_aip_full' in S:
@@ -704,10 +705,15 @@ reset_gov()
 s = gframes(8, lambda l: (19 - 1.2 * l[0], 12, 0), meters=lambda l: (3000 - 700 * l[0], 0))
 print('  C 60 FPS CPU-bound, culler meter 3 ms (a culler shed would help):', s[-1], 'allow 0x%x' % E.r32(S['OCC_gov_allow']))
 check('C: gov12 M0: the governor never sheds the culler (lever 0 = reserved GL_OCC stays 0, allow bit 0 never set)', all(x[0] == 0 for x in s) and not (E.r32(S['OCC_gov_allow']) & 1))
-check('C: ... and the meter still reads the culler: gov_meter[0] = occ_last.cyc_r + cyc_t in us (3 ms)', E.r32(S['OCC_gov_meter']) == 3000)
+check('C: ... and the meter still reads the culler: pf_us[CULL] (the one value, #339) = the cycles of the frame in us (3 ms)', E.r32(S['OCC_pf_cull_us']) == 3000)
 check('C: ... no visible lever while CPU-bound', s[-1][2:] == (0, 0, 0))
-E.mu.mem_write(S['g_occ_on'], b'\0'); E.call(S['gov_step'], eax=int(20000 * TPU))
-check('gov12 M0: OCCLUSION CULLING OFF -> meter 0 (stale occ_last ignored)', E.r32(S['OCC_gov_meter']) == 0)
+from pf_ids import qid as _qid1
+_pc = S['OCC_pf_cyc'] + 4 * _qid1(S, 'CULL')
+E.mu.mem_write(S['g_occ_on'], b'\0'); E.w32(S['OCC_occ_valid'], 0); E.w32(_pc, 0); E.w32(S['OCC_pf_cull_us'], 99)
+E.call(S['OCC_occ_cull_ranges']); E.call(S['OCC_occ_draw'], args=(0x80EF0A00, 3, 0x80EF0A00, 16, 0)); E.call(S['OCC_occ_obj_rect'], args=(0x80EF0A00, 0x80EF0A00, 0x80EF0A00))   # (#339: the culler's entry points with the culler OFF: no span books)
+off_cyc = E.r32(_pc)
+E.call(S['gov_step'], eax=int(20000 * TPU))
+check('gov12 M0: OCCLUSION CULLING OFF -> meter 0: the real entry points (occ_cull_ranges, occ_draw, occ_obj_rect) book no culler cycles, and the frame close then reads pf_us[CULL] 0 (was 99)', off_cyc == 0 and E.r32(S['OCC_pf_cull_us']) == 0)
 E.mu.mem_write(S['g_occ_on'], b'\2')
 reset_gov(); E.w32(GL, 3)
 s = gframes(1, lambda l: (19, 12, 0), meters=lambda l: (3000, 0))
@@ -2865,6 +2871,22 @@ for sc_name, sc_tris in (('dense', occl), ('sparse', sparse)):
     print('  147e %s: counters moved (frust decn decocc decrej ptln ptlocc otests occl ppart pkeep): %s' % (sc_name, c1_))
     print('  147e %s: hidden decals %d / 400, particles %d / 400, objects %d hidden %d partial / 300' % (sc_name, sum(res_d), sum(res_p), sum(1 for r_, _ in res_o if r_ == 1), sum(1 for r_, _ in res_o if r_ == 2)))
     print('  BENCH147 %s instructions: decal computed box %d, cached box %d; particle sphere %d; object rect %d (per test)' % (sc_name, n_dm // 400, n_dh // 400, n_p // 400, n_o // 300))
+    # #339 S2: obj_rect0 is a sampled LEAF (D-arch-93 q3): 40 objects straight ahead reach the hi-Z scan; every call is counted, call 0, 8, 16 ... is timed (two rdtsc each)
+    from pf_ids import qid as _qid
+    qr_ = _qid(S, 'CULL_RECT'); cn_, cy_ = S['OCC_pf_cnt'] + 4 * qr_, S['OCC_pf_cyc'] + 4 * qr_
+    f_ = S['OCC_occ_obj_rect']; f_end_ = min(v_ for v_ in S.values() if v_ > f_)
+    ts_ = [0]
+    def _rd339(uc, a_, sz, u):
+        if bytes(uc.mem_read(a_, 2)) == bytes([0x0F, 0x31]): ts_[0] += 1
+    E.w32(cn_, 0); E.w32(cy_, 0); vt_set(0)
+    hk_ = E.mu.hook_add(UC_HOOK_CODE, _rd339, begin=f_, end=f_end_)
+    for _ in range(40):
+        E.mu.mem_write(DO147 + 0x50, F(20.0, 0.0, 0.0, 1.0)); E.mu.mem_write(RC147, bytes(16))
+        E.call(S['OCC_occ_obj_rect'], args=(DO147, VP147, RC147))
+    E.mu.hook_del(hk_)
+    check('339 S2 %s scene: obj_rect0 counts every call exactly (40 -> pf_cnt[CULL_RECT] 40) and times calls 0, 8, 16, 24, 32 only (5 timed = 10 rdtsc)' % sc_name,
+          E.r32(cn_) == 40 and ts_[0] == 10 and E.r32(cy_) > 0)
+    E.w32(cn_, 0); E.w32(cy_, 0)
 G147_NOW = tuple(G147_NOW)
 print('  GOLDEN147 (dense: decals particles objects counters, sparse: same): (%s)' % ', '.join('0x%08x' % g_ for g_ in G147_NOW))
 GOLD147 = (0x130caf17, 0xeed93129, 0x78287d9b, 0xf1ced8a2, 0x26a64b60, 0xf72bed6a, 0xb991d67c, 0x065c567a)   # pre-147e b9b63229 (r and t)

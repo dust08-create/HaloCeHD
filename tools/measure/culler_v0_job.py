@@ -208,7 +208,7 @@ def summary(top, an=None):
         L.append('== %s: %d/%d reps ok%s' % (k, c['reps_ok'], c['reps'], ('; failed: %s' % c['reps_failed']) if c['reps_failed'] else ''))
         if not c.get('split'): continue
         s = c['split']
-        L.append('  culler cost split (median of reps, %d frames): total %s us (stock ~%s), p90 %s; meter (gov_meter[0] / 106a CULL) %s us' % (
+        L.append('  culler cost split (median of reps, %d frames): total %s us (stock ~%s), p90 %s; meter (pf_us[PQ_CULL] / 106a CULL) %s us' % (
             s['frames'], s['total_us'], _stock(s['total_us']), s['total_p90_us'], s['meter_us']))
         L.append('  RASTER SHARE %s %% (reps %s..%s): raster (bsp + scn) %s us, of which raster() %s us' % (
             s['raster_share_pct'], s['raster_share_min_pct'], s['raster_share_max_pct'], s['groups_us'].get('raster'), s['raster_inner_us']))

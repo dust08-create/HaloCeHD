@@ -5,7 +5,7 @@
  * t0d_on bits: any bit = the points + slack; 1 = consumer-order events + cumulative culled counts; 2 = fence probe at
  * candidate (a); 4 = fence probe at candidate (b); 8 = M4 upside counters; 16 = CPU-transform cost of the occluders;
  * 32 = (T0d-2) end-of-frame fence probes (gm_post, after Present); 64 = (governor M0) culler meter
- * cross-check (T_M block: the per-frame meter gov_meter[0] = occ_st.cyc_r + cyc_t against the wall-clock spans of
+ * cross-check (T_M block: the per-frame meter pf_us[PQ_CULL] (= pf_cull_cyc()) against the wall-clock spans of
  * occ_fhook minus Halo's 0x542F0 collection, occ_cull and occ_pub's restore, asm M0_SPAN_* in 45_occ_glue.asm).
  * (T0d-2) additions, all APPENDED to t0d_st (layout below), read through the atomic snapshot t0d_snap:
  *   Q  per fence probe (a / b): every verdict (virtually ready / late) joined with the GPU headroom at submit (target
@@ -122,8 +122,8 @@ enum { G_FRAMES, G_VALID, G_BUSY, G_SPAN, G_PP, G_HY, G_PER_N, G_PER_US, G_CPU_N
  * lights, shadows, particles, sky rects). */
 enum { M_FRAMES,                                 /* frames published with bit 64 */
        M_RUN,                                    /* ... of which the culler ran a window (occ_st.windows > 0) */
-       M_MTR,                                    /* meter: occ_st.cyc_r + cyc_t of the frame (what gov_meter[0] reads next frame) */
-       M_GOV,                                    /* gov_meter[0] as the governor had it this frame (the previous frame's meter) */
+       M_MTR,                                    /* meter: pf_cull_cyc() of the frame (what pf_us[PQ_CULL] holds next frame) */
+       M_GOV,                                    /* pf_us[PQ_CULL] as the governor had it this frame (the previous frame's meter) */
        M_FH, M_CL, M_PUB,                        /* spans: occ_fhook minus 0x542F0, occ_cull, occ_pub's occ_restore */
        M_IN,                                     /* meter cycles inside those spans (the rest of M_MTR ran in other hooks) */
        M_MAX,                                    /* largest meter of one frame (us) */
@@ -593,24 +593,24 @@ static void t0d_gframe(u32 k)
 
 /* the asm M0_SPAN_BEGIN / _END pair (45_occ_glue.asm, only while t0d_on bit 64): one culler stretch's wall
  * TSC minus Halo's collection inside it, and the meter cycles it added */
-void t0d_msp_begin(void) { DEV_SCOPE(); m_c0 = t0d_msc; m_m0 = occ_st.cyc_r + occ_st.cyc_t; m_t0 = rdtsc32(); }
+void t0d_msp_begin(void) { DEV_SCOPE(); m_c0 = t0d_msc; m_m0 = pf_cull_cyc(); m_t0 = rdtsc32(); }
 void t0d_msp_end(u32 which)
 { DEV_SCOPE();
     u32 t = rdtsc32(), col = t0d_msc - m_c0;
     if (which > 2u) return;
     m_cyc[which] += t - m_t0 - col; m_col += col;
-    m_cyc[3] += occ_st.cyc_r + occ_st.cyc_t - m_m0;
+    { s32 dm = (s32)(pf_cull_cyc() - m_m0); m_cyc[3] += dm > 0 ? (u32)dm : 0u; }   /* (the sampled leaf's estimate can step back by a few cycles) */
 }
 static void t0d_mframe(u32 k)
 {
-    u32 *m = t0d_st + T_M, mt = t0d_us(occ_st.cyc_r + occ_st.cyc_t, k), i;
+    u32 *m = t0d_st + T_M, mt = t0d_us(pf_cull_last_cyc, k), i;   /* (latched by pf_frame: it ran before occ_publish) */
     m[M_FRAMES]++;
     if (occ_st.windows) m[M_RUN]++;
-    m[M_MTR] += mt; m[M_GOV] += gov_meter[0];
+    m[M_MTR] += mt; m[M_GOV] += pf_us[PQ_CULL];
     m[M_FH] += t0d_us(m_cyc[0], k); m[M_CL] += t0d_us(m_cyc[1], k); m[M_PUB] += t0d_us(m_cyc[2], k);
     m[M_IN] += t0d_us(m_cyc[3], k); m[M_COL] += t0d_us(m_col, k);
     if (mt > m[M_MAX]) m[M_MAX] = mt;
-    if (tl_src.occ_on && !*tl_src.occ_on && (mt || gov_meter[0])) m[M_OFF]++;
+    if (tl_src.occ_on && !*tl_src.occ_on && (mt || pf_us[PQ_CULL])) m[M_OFF]++;
     for (i = 0; i < 4u; i++) m_cyc[i] = 0;
     m_col = 0;
 }

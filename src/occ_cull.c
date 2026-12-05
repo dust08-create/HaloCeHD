@@ -154,10 +154,10 @@ static int tri_hidden0(const u16 *t, const u8 *vb, u32 stride);
 static int tri_hidden(const u16 *t, const u8 *vb, u32 stride)
 {
 #ifdef TELEM
-    u32 c0 = rdtsc32(); int h; DEV_WORK(ocs_ph = 1; ocs[4]++);
+    u32 c0 = PF_T0(CULL_TRI); int h; DEV_WORK(ocs_ph = 1; ocs[4]++);
     HL_GATE(HLG_TRI);                             /* #315: every 8th triangle is measured (the nested leaves obey the gate) */
     h = tri_hidden0(t, vb, stride);
-    DEV_WORK(ocs[10] += rdtsc32() - c0);
+    DEV_WORK(PF_ADD(CULL_TRI, pf_now() - c0));
     return h;
 #else
     return tri_hidden0(t, vb, stride);
@@ -214,7 +214,7 @@ void occ_cull_ranges(void)
 {
     FR_SCOPE(occ_cull_ranges);
     CV_SCOPE(CV_RANGES);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
-    u32 t0 = rt_tsc(), r, i;
+    u32 t0 = PF_R0(CULL), r, i;
     T0D_EV(15);
 #ifdef OCC_HYB
     hyb_late_poll();                      /* a late GPU depth landed by now? (telemetry) */
@@ -241,5 +241,5 @@ void occ_cull_ranges(void)
         }
     }
 done:
-    occ_st.cyc_t += rt_tsc() - t0;
+    PF_R1(CULL, t0);
 }

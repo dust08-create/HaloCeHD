@@ -48,7 +48,7 @@ struct occ_stats {
     u32 otests, occl;              /* objects tested / occluded */
     u32 pdraws, pdocc;             /* later-pass draws tested / fully occluded */
     u32 ptris, ptocc;              /* later-pass triangles tested / occluded */
-    u32 cyc_r, cyc_t;              /* TSC in raster / tests */
+    u32 cyc_rsv0, cyc_rsv1;        /* (was cyc_r / cyc_t, the culler CPU total: it is pf_cull_cyc() now, #339; the slots keep the offsets the asm uses) */
     u32 windows;
     u32 ppart, pkeep;              /* objects drawn with a visible-part scissor, sum of kept per mille */
     u32 sky_tex, sky_n, sky_keep;  /* sky: texels open, rect count, kept per mille */
@@ -91,7 +91,8 @@ struct occ_stats occ_last;         /* last finished frame, for the overlay */
 #define OVSYM(f) __asm__ volatile(".globl ovf_" #f "\n\t.set ovf_" #f ", occ_last + %c0" :: "i"(__builtin_offsetof(struct occ_stats, f)))
 void occ_ov_syms(void)
 {
-    OVSYM(cyc_r); OVSYM(cyc_t); OVSYM(c_bsp); OVSYM(c_scn); OVSYM(c_env);
+    __asm__ volatile(".globl pf_cull_us\n\t.set pf_cull_us, pf_us + %c0" :: "i"(PQ_CULL * 4));   /* the culler's one value (src/pf.c pf_us[PQ_CULL]) for the stats asm, #339 */
+    OVSYM(windows); OVSYM(c_bsp); OVSYM(c_scn); OVSYM(c_env);
     OVSYM(otests); OVSYM(occl); OVSYM(ptest); OVSYM(pocc); OVSYM(ptris); OVSYM(ptocc);
     OVSYM(ltest); OVSYM(lhid); OVSYM(shdlod); OVSYM(shdocc); OVSYM(fxpart); OVSYM(fxcull); OVSYM(ptln); OVSYM(ptlocc);
     OVSYM(decn); OVSYM(decocc); OVSYM(decstack); OVSYM(sky_n); OVSYM(sky_keep); OVSYM(flrn); OVSYM(flrhid);

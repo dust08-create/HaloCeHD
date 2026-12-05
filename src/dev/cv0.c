@@ -9,7 +9,7 @@
  *      surface lists (Halo's 0x54010 with our callbacks, the range walk SEAM depends on, design F6) is bracketed in asm
  *      (45_occ_glue.asm occ_src_cpu -> cv0_walk). The per-triangle raster inside the BSP occluder draw is the existing TELEM
  *      counter occ_rast_cyc (one rdtsc pair per triangle, every telem build). Folded per frame at occ_publish into V_CAT (us/16
- *      sums) + the meter parts (occ_st.c_bsp / c_scn / c_hiz / c_env, cyc_r + cyc_t = gov_meter[0] = the 106a CULL bucket) +
+ *      sums) + the meter parts (occ_st.c_bsp / c_scn / c_hiz / c_env, pf_cull_cyc() = pf_us[PQ_CULL] = the 106a CULL bucket) +
  *      a per-frame total histogram and a per-frame raster-share histogram (what HYBRID removes: CV_BSP + CV_SCN, design §8.2).
  *      Not scoped (asm or tiny): clr_fix (41_clear.asm), the culler's asm glue, occ_publish's own bookkeeping.
  *   2  GPU AT E. Per frame N: the CPU's linear push position (pbj_track's lap accounting) at every GPU phase marker of window 0
@@ -50,7 +50,7 @@ enum {  /* cv0_st[] layout: APPEND ONLY (tools/hw.py CV0_*; tests/emu_t0d.py "cv
     V_CAT,                                 /* [CV_K] exclusive us/16 per category (index CV_*) */
     V_RAST = V_CAT + CV_K,                 /* us/16: raster inside the BSP occluder draw (occ_rast_cyc delta; inside CV_BSP) */
     V_CBSP, V_CSCN, V_CHIZ, V_CENV,        /* us/16: the meter's own parts (occ_st.c_bsp / c_scn / c_hiz / c_env) */
-    V_MTR,                                 /* us/16: the meter cyc_r + cyc_t (gov_meter[0], 106a CULL) */
+    V_MTR,                                 /* us/16: the meter pf_cull_cyc() (pf_us[PQ_CULL], 106a CULL) */
     V_TOT_HIST,                            /* [40] per-frame total of the categories, 0.25 ms bins (native) */
     V_RS_HIST = V_TOT_HIST + 40,           /* [20] per-frame raster share (CV_BSP + CV_SCN) / total, 5 % bins */
     V_TOT_MAX = V_RS_HIST + 20,            /* max per-frame total (us) */
@@ -83,7 +83,7 @@ u32 cv0_reset;                             /* PC poke: 1 = clear every result at
 u32 cv0_hold, cv0_held;                    /* PC poke: 1 = freeze cv0_st at the next frame end (cv0_held = 1 then) */
 u32 cv0_st[V_N];
 u32 cv0_cyc[CV_K];                         /* this frame's exclusive TSC per category (index 0 = outside: never counted) */
-static u32 cv_cur, cv_t, cv_w, cv_walk_p = 0xFFu, cv_rast0, cv_f_on;
+static u32 cv_cur, cv_t, cv_w, cv_walk_p = 0xFFu, cv_f_on;
 static void cv_book(u32 t, u32 w)
 {
     if (cv_cur) { cull_time[0] += t - cv_t; cull_time[1] += w - cv_w; }
@@ -123,8 +123,7 @@ static u32 cv_us16(u32 cyc, u32 k) { return cyc > 0x0FFFFFFFu ? 0xFFFFFFFFu / k 
 static void cv_hist(u32 *h, u32 v, u32 bin, u32 n) { u32 b = v / bin; h[b >= n ? n - 1u : b]++; }
 static void cv_split_frame(u32 k)
 {
-    u32 i, tot = 0, ras, *s = cv0_st, r = occ_rast_cyc - cv_rast0;
-    cv_rast0 = occ_rast_cyc;
+    u32 i, tot = 0, ras, *s = cv0_st, r = pf_ras_last;   /* (the frame's raster cycles, latched by pf_frame: gov_tick closes the frame before occ_publish runs this) */
     if (!occ_st.windows) { for (i = 0; i < CV_K; i++) cv0_cyc[i] = 0; return; }
     s[V_FRAMES]++;
     for (i = 1; i < CV_K; i++) { s[V_CAT + i] += cv_us16(cv0_cyc[i], k); tot += cv0_cyc[i]; }
@@ -132,7 +131,7 @@ static void cv_split_frame(u32 k)
     s[V_RAST] += cv_us16(r, k);
     s[V_CBSP] += cv_us16(occ_st.c_bsp, k); s[V_CSCN] += cv_us16(occ_st.c_scn, k);
     s[V_CHIZ] += cv_us16(occ_st.c_hiz, k); s[V_CENV] += cv_us16(occ_st.c_env, k);
-    s[V_MTR] += cv_us16(occ_st.cyc_r + occ_st.cyc_t, k);
+    s[V_MTR] += cv_us16(pf_cull_last_cyc, k);
     s[V_WIN] += occ_st.windows; s[V_RTRIS] += occ_st.rtris; s[V_PTRIS] += occ_st.ptris;
     cv_hist(s + V_TOT_HIST, tot / k, 250u, 40u);
     if (tot / k > s[V_TOT_MAX]) s[V_TOT_MAX] = tot / k;
@@ -312,7 +311,7 @@ static void cv_clear(void)
 {
     u32 i;
     for (i = 0; i < V_N; i++) cv0_st[i] = 0;
-    cv0_reset = 0; cv_f_on = cv0_on; cv_rast0 = occ_rast_cyc;
+    cv0_reset = 0; cv_f_on = cv0_on;
 }
 /* occ_publish (frame end, before occ_st is cleared) */
 void cv0_frame(void)
@@ -333,11 +332,11 @@ void cv0_frame(void)
     if (cv0_hold) cv0_held = 1;
     if (cv0_held) {                                      /* frozen window: drop this frame's numbers, keep the records moving */
         if (!cv0_hold) cv0_held = 0;
-        cv_rast0 = occ_rast_cyc; for (i = 0; i < CV_K; i++) cv0_cyc[i] = 0;
+        for (i = 0; i < CV_K; i++) cv0_cyc[i] = 0;
         cv_cur_e = 0xFFu; cv_te = 0; cv_tcr = 0;
         return;
     }
-    if (cv0_on & 1u) cv_split_frame(k); else { cv_rast0 = occ_rast_cyc; for (i = 0; i < CV_K; i++) cv0_cyc[i] = 0; }
+    if (cv0_on & 1u) cv_split_frame(k); else { for (i = 0; i < CV_K; i++) cv0_cyc[i] = 0; }
     if (cv0_on & 2u) {
         if (cv_cur_e != 0xFFu && cv_te) {                /* this frame's E: its slack to the first cull_ranges */
             struct cvr *r = &cvr[cv_cur_e];

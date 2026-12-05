@@ -238,7 +238,7 @@ static u16 hizx[TH * TW];                 /* per tile the NEAREST value (max q):
 void occ_hiz_build(void)
 {
     CV_SCOPE(CV_HIZ);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
-    u32 t0 = rt_tsc(), d;
+    u32 t0 = PF_R0(CULL), d;
     int tx, ty, y;
     static const u16 kx[4] = { 0x8000, 0x8000, 0x8000, 0x8000 };
     T0D_EV(4);
@@ -289,8 +289,8 @@ void occ_hiz_build(void)
         }
     }
     hiz_ok = 1;
-    d = rt_tsc() - t0;
-    occ_st.cyc_r += d; occ_st.c_hiz += d;
+    d = PF_CLOSE(CULL, t0);
+    occ_st.c_hiz += d;
 }
 
 /* 1 if every texel of [x0..x1]x[y0..y1] is nearer than qn (tile hi-Z first) */

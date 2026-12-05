@@ -63,15 +63,16 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(DEV_OVH,   DEV,  SPAN,  NONE,      NONE)   /* the dev ledger (dev_total / dev_overhead_us), NOT in cpu_us */ \
     X(TOTH,      DEV,  SPAN,  TICK,      NONE)   /* TICK minus its fine sites */ \
     X(PFOVH,     DEV,  SPAN,  NONE,      NONE)   /* Q_PFOVH: the cost of the meters themselves, in dev (stamps x the cost of one); release budget <= 50 us per frame (design 12-04) */ \
+    /* culler (S2, #339): the one CPU value behind the old occ_st.cyc_r + cyc_t, gov_meter[0], fa CULL, cv0 V_MTR, t0d M_MTR / M_GOV and the stats MTR line.
+     * CULL = the culler's spans (PF_T0 / PF_T1 / PF_ADD, release) + CULL_RECT scaled by its sampling (pf_cull_cyc); the rows below it are inside it */ \
+    X(CULL_RECT, REL,  SPAN,  CULL,      OPATH)  /* obj_rect0: a sampled LEAF (1 call in 8, exact counts; pf_cyc covers the timed calls, the reader scales) */ \
+    X(CULL_TRI,  DEV,  SPAN,  CULL,      NONE)   /* tri_hidden: the level triangles' test */ \
+    X(CULL_RAS,  DEV,  SPAN,  CULL,      NONE)   /* the raster of the BSP occluder draw (ex occ_rast_cyc) */ \
+    X(CULL_HYB,  DEV,  SPAN,  CULL,      NONE)   /* the hybrid GPU path: submit + readback CPU (occ_hyb.c); a sibling of the spans, NOT inside a CULL span (hyb_e / hyb_collect run outside them) */ \
     /* ---- the marker: the rows above have a writer ---- */ \
     X(LIVE,      REL,  COUNT, NONE,      NONE) \
-    /* culler (S2): the one CPU value behind occ_st.cyc_r + cyc_t, gov_meter[0], fa CULL, cv0 V_MTR, t0d M_MTR / M_GOV and the stats MTR line */ \
-    X(CULL_RECT, REL,  SPAN,  CULL,      OPATH)  /* obj_rect0: a sampled LEAF (1 call in 8, exact counts) */ \
-    X(CULL_TRI,  DEV,  SPAN,  CULL,      NONE) \
-    X(CULL_RAS,  DEV,  SPAN,  CULL,      NONE) \
-    X(CULL_CAT,  DEV,  IDX,   CULL,      NONE)   /* the CV_* categories of occ.c (22 + reserved) */ \
-    X(CULL_HYB,  DEV,  SPAN,  CULL,      NONE) \
-    X(CULL_GPUW, DEV,  SPAN,  CULL,      NONE)   /* the culler's GPU wait (cull_time[1]), inside its wall */ \
+    X(CULL_CAT,  DEV,  IDX,   CULL,      NONE)   /* the CV_* categories of occ.c (22 + reserved): still cv0.c's exclusive scopes (S6) */ \
+    X(CULL_GPUW, DEV,  SPAN,  CULL,      NONE)   /* the culler's GPU wait (cull_time[1]), inside its wall: still cv0.c (S6) */ \
     /* GEAA (S3): seam_cpu / seam_rbk / SBS_CY* / rk_cy / sem_rec_cycles / seh_*; both clocks of today (fa.c FA_SEAM stub, seam.c c0) become one */ \
     X(GEAA_CPU,  REL,  SPAN,  SEAM,      GEAA) \
     X(GEAA_PATH, REL,  SPAN,  SEAM,      SPATH)  /* the S-CPU -> S-HYB path cost */ \

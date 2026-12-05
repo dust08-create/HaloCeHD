@@ -176,7 +176,7 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
 {
     float v[3], r, zn, iz, ix, iy, t, fx0, fy0, fx1, fy1, qn;
     int x0, x1, y0, y1, x, y, vx0, vx1, vy0, vy1, bw, bh;
-    u32 need, keep, t0;
+    u32 need, keep;
     if (!datum) return 0;
     occ_st.otests++;
     r = datum[0x5C / 4];
@@ -193,10 +193,8 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
     qn = QK / zn * 1.02f + 2.0f;
     if (qn >= 65535.0f) return 0;
     need = (u32)(int)qn;
-    t0 = rt_tsc();
-#ifdef TELEM
-    pf_stamps_rect += 2u;                                 /* (dev: the stamps of this call's pair, split out of pf_stamps: #327 Q_PFOVH) */
-#endif
+    {   /* the hi-Z scan: the part of the call that costs (D-arch-93 q3: 1 call in 8 is timed, every call counted; pf_us[CULL] scales it) */
+    PF_LEAF(CULL_RECT);
     x0 = clampi(floori(fx0) - 1, 0, OW - 1); x1 = clampi(floori(fx1) + 1, 0, OW - 1);
     y0 = clampi(floori(fy0) - 1, 0, OH - 1); y1 = clampi(floori(fy1) + 1, 0, OH - 1);
     vx0 = OW; vx1 = -1; vy0 = OH; vy1 = -1;
@@ -245,7 +243,7 @@ static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)
                 }
             }
     }
-    occ_st.cyc_t += rt_tsc() - t0;
+    }
     rec(2, vx1 < 0 ? 1u : 0u, fx0, fy0, fx1, fy1, qn);
     if (vx1 < 0) { occ_st.occl++; return 1; }           /* nothing visible */
     bw = x1 - x0 + 1; bh = y1 - y0 + 1;
@@ -291,7 +289,7 @@ s32 occ_sky_rects(const s32 *vp, s32 *rc)
 {
     CV_SCOPE(CV_SKY);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
     int y, x, b, n = 0;
-    u32 t0 = rt_tsc(), open = 0, area = 0, varea;
+    u32 t0 = PF_R0(CULL), open = 0, area = 0, varea;
     T0D_EV(6);
     if (!occ_valid || vp[2] <= 0 || vp[3] <= 0) return -1;
 #ifdef OCC_HYB
@@ -341,7 +339,7 @@ s32 occ_sky_rects(const s32 *vp, s32 *rc)
         }
     }
     occ_st.sky_tex = open;
-    if (open == 0) { occ_st.cyc_t += rt_tsc() - t0; occ_st.sky_n = 0; occ_st.sky_keep = 0; return 0; }
+    if (open == 0) { PF_R1(CULL, t0); occ_st.sky_n = 0; occ_st.sky_keep = 0; return 0; }
     for (b = 0; b < SKY_BANDS; b++) {
         int y0 = b * OH / SKY_BANDS, y1 = (b + 1) * OH / SKY_BANDS - 1;
         int yy0 = y0 > 0 ? y0 - 1 : 0, yy1 = y1 < OH - 1 ? y1 + 1 : OH - 1;
@@ -361,7 +359,7 @@ s32 occ_sky_rects(const s32 *vp, s32 *rc)
         area += (u32)((rc[4 * n + 2] - rc[4 * n + 0]) * (rc[4 * n + 3] - rc[4 * n + 1]));
         n++;
     }
-    occ_st.cyc_t += rt_tsc() - t0;
+    PF_R1(CULL, t0);
     varea = (u32)vp[2] * (u32)vp[3];
     if (area > varea) area = varea;
     occ_st.sky_keep = varea ? (area * 1000u) / varea : 1000;   /* (< 2^32 up to 4 Mpx) */

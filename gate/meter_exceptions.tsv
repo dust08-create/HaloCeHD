@@ -18,7 +18,6 @@ src/dev/62_telem.asm	asm-only	11
 src/dev/63_tick_study.asm	asm-only	4
 src/dev/burst.c	c	1
 src/dev/fr.c	c	1
-src/dev/gocc.c	c	6
 src/dev/hl315.c	c	6
 src/dev/i303.c	c	1
 src/dev/s291.c	c	2

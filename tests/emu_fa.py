@@ -327,5 +327,31 @@ else:
     for a in list(TC) + [0x108FD0, S['OCC_seam_post']]: E.stubs.pop(a, None)
     E.w32(S['g_slow_pm'], 1000); E.w32(S['g_slow_mode'], 5)
 
+print('== 9 #339 S2: the culler CPU is ONE value (pf_us[PQ_CULL] = its spans + the sampled obj_rect0 leaf scaled by its exact count); gov_meter[0] is no longer a second copy')
+from pf_ids import qid
+qc, qr = qid(S, 'CULL'), qid(S, 'CULL_RECT')
+for a, c in TC.items(): E.stubs[a] = ('t%x' % a, 1 if a == 0x1138B0 else 0, coststub(c))     # (the stock tick's callees and the hooks, as section 4: frame() runs them)
+E.stubs[0x108FD0] = ('fxf', 0, coststub(FXC)); E.stubs[S['OCC_seam_post']] = ('seam_post', 0, coststub(SEC))
+check('the registry order the asm and hw.py rely on: CULL follows the thunk sites, CULL_RECT is a row after it', qc == PQ_TICK + NS and qr > qc, (qc, qr))
+def pfa(sym, q): return S['OCC_' + sym] + 4 * q
+CC, RC, NC = 3000000, 240001, 20                    # span cycles, the timed leaf's cycles, the leaf's exact call count (calls 0, 8, 16 were timed: 3; 240001 * 20 does not divide by 3)
+rect = RC * NC // 3                                  # the leaf scaled to all its calls (the 64-bit product / timed calls, floored)
+E.w32(pfa('pf_cyc', qc), CC); E.w32(pfa('pf_cyc', qr), RC); E.w32(pfa('pf_cnt', qr), NC)
+E.w32(S['OCC_gov_meter'], 0)
+frame()
+want = (CC + rect) // TPU
+check('pf_us[CULL] = (spans %d + the leaf %d scaled by 20 calls / 3 timed = %d) cycles / %d per us = %d us' % (CC, RC, rect, TPU, want), E.r32(pfa('pf_us', qc)) == want, E.r32(pfa('pf_us', qc)))
+check('pf_us[CULL_RECT] = the scaled leaf alone (%d us); the cycles and the call count are cleared by the frame close' % (rect // TPU),
+      E.r32(pfa('pf_us', qr)) == rect // TPU and E.r32(pfa('pf_cyc', qc)) == 0 and E.r32(pfa('pf_cyc', qr)) == 0 and E.r32(pfa('pf_cnt', qr)) == 0)
+Lc = [E.r32(S['OCC_fa_last'] + 4 * i) for i in range(NB)]
+check('the legacy readers see the same bytes: fa_last[CULL] = pf_us[CULL]; the asm pf_cull_us (stats MTR) is its address; gov_meter[0] was not written (0)',
+      Lc[CULL] == want and S.get('OCC_pf_cull_us') == pfa('pf_us', qc) and E.r32(S['OCC_gov_meter']) == 0, (Lc[CULL], hex(S.get('OCC_pf_cull_us', 0))))
+cpu = E.r32(S['OCC_gov_pf_cpu'])
+check('the culler is a top-level bucket: buckets (CULL included) + REST = the governor frame CPU', sum(Lc[i] for i in tops) + Lc[REST] == cpu, (sum(Lc[i] for i in tops), Lc[REST], cpu))
+E.call(S['OCC_gov_reset'])
+for k in range(50): E.w32(pfa('pf_cyc', qc), 2000000); frame()      # (> one 0.5 s window of ~14 ms frames: the governor OPATH lever reads pf_mean[CULL])
+check('the governor window mean of CULL = the per-frame value (2000 us; the lever OPATH reads pf_mean[PQ_CULL])', E.r32(pfa('pf_mean', qc)) == 2000, E.r32(pfa('pf_mean', qc)))
+for a in list(TC) + [0x108FD0, S['OCC_seam_post']]: E.stubs.pop(a, None)
+
 print('\n%s' % ('ALL OK' if not fails else 'FAILED: %s' % fails))
 sys.exit(1 if fails else 0)

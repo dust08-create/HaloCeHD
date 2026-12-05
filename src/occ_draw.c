@@ -91,12 +91,12 @@ static const u8 *d_osk;
 u32 occ_pf = 1;                           /* bit 0: vertex prefetch (HW: within noise; depth-row prefetch and a cached
                                            * vertex position copy were tried in governor no gain - the cost is compute) */
 #define OCC_PFD 2
-u32 occ_rast_cyc, occ_bsp_cyc;                 /* governor study (cumulative TSC): BSP occluder raster spans vs all of occ_draw mode 0 */
+u32 occ_bsp_cyc;                              /* governor study (cumulative TSC): all of occ_draw mode 0 (the raster inside it is pf_cyc[PQ_CULL_RAS]) */
 void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
 {
     FR_SCOPE(occ_draw);
     CV_SCOPE(mode == 0u || mode == 2u ? CV_BSP : CV_ENVD);                 /* culler v2 V0 cost split (TELEM, cv0_on) */
-    u32 t0 = rt_tsc(), i, hid = 0;
+    u32 t0 = PF_R0(CULL), i, hid = 0;
     const u8 *osk = mode == 0 ? d_osk : 0;
     u8 last = (u8)(occ_frame_no - 1u);
     if (!occ_valid || !idx || !vb) return;
@@ -129,7 +129,7 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
             if (mode == 0) {                                               /* occluder clipped */
                 float a[3] = { s0[4], s0[5], s0[3] }, b[3] = { s1[4], s1[5], s1[3] }, c[3] = { s2[4], s2[5], s2[3] };
 #ifdef TELEM
-                u32 r0 = rdtsc32(); rt_wind = 1; raster_clip(a, b, c); rt_wind = 0; DEV_WORK(occ_rast_cyc += rdtsc32() - r0);
+                u32 r0 = PF_T0(CULL_RAS); rt_wind = 1; raster_clip(a, b, c); rt_wind = 0; DEV_WORK(PF_ADD(CULL_RAS, pf_now() - r0));
 #else
                 rt_wind = 1; raster_clip(a, b, c); rt_wind = 0;   /* (governor no TSC pair per triangle in release) */
 #endif
@@ -138,7 +138,7 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
         }
         if (mode == 0) {
 #ifdef TELEM
-            u32 r0 = rdtsc32(); rt_wind = 1; raster(s0, s1, s2); rt_wind = 0; DEV_WORK(occ_rast_cyc += rdtsc32() - r0);
+            u32 r0 = PF_T0(CULL_RAS); rt_wind = 1; raster(s0, s1, s2); rt_wind = 0; DEV_WORK(PF_ADD(CULL_RAS, pf_now() - r0));
 #else
             rt_wind = 1; raster(s0, s1, s2); rt_wind = 0;
 #endif
@@ -149,20 +149,20 @@ void occ_draw(const u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 mode)
             hid++;
     }
     if (mode == 0) {
-        u32 dt = rt_tsc() - t0;
+        u32 dt = PF_CLOSE(CULL, t0);
         occ_st.rdraws++; occ_st.rtris += ntri;
-        occ_st.cyc_r += dt; occ_st.c_bsp += dt; occ_bsp_cyc += dt;
+        occ_st.c_bsp += dt; occ_bsp_cyc += dt;
     } else {
         occ_st.pdraws++; occ_st.ptris += ntri; occ_st.ptocc += hid;
         if (hid == ntri) occ_st.pdocc++;
-        occ_st.cyc_t += rt_tsc() - t0;
+        PF_R1(CULL, t0);
     }
 }
 
 /* object bounding spheres (render list 0x2D1FDC, datum +0x50 centre, +0x5C radius) */
 static void occ_objects(void)
 {
-    u32 t0 = rt_tsc();
+    u32 t0 = PF_R0(CULL);
     int n, i;
     if (!occ_valid || !OBJ_TAB) return;
     n = OBJ_N;
@@ -186,5 +186,5 @@ static void occ_objects(void)
         if (box_hidden((ix - r - tx0) * sxk, (ty1 - iy - r) * syk, (ix + r - tx0) * sxk, (ty1 - iy + r) * syk, QK / zn))
             occ_st.occl++;
     }
-    occ_st.cyc_t += rt_tsc() - t0;
+    PF_R1(CULL, t0);
 }
