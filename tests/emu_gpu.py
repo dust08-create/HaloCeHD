@@ -2534,6 +2534,8 @@ if 'OCC_seam_post' in S:
           not bad and ST('LINES') == len(MD) and ST('SIL') == sum(1 for v in MD.values() if v[1]) and max(IDX) < sf('nv'), bad[:4])
     hid = model(ROWS[0], Hc, culled=())
     check('the culler-hidden skip: %d lines with every triangle visible vs %d with box 3 hidden by the culler (none of its lines drawn)' % (len(hid), len(MD)), len(hid) > len(MD), [k_ for k_ in hid if k_ not in MD])
+    check('341 S3 the stats readout has ONE clock: a full SEAM draw with the overlay up (vis 1) leaves pf_seam_ovl set for the frame close (which books pf_us[SEAM] into seam_cpu_us / n) and counted seam_runs; the hook itself books neither sum',
+          r(SMS('pf_seam_ovl')) == 1 and r(SMS('seam_runs')) >= 1 and r(SMS('seam_cpu_us')) == 0 and r(SMS('seam_cpu_n')) == 0)
     vk = [f32a(r(SMS('seam_fv') + 4 * i)) for i in range(4)]
     check('vchk: Halo\'s rows map the far frustum corners onto the NDC corners (|err| %.1e) at depth 1 (%.1e); a / b of row2' % (vk[0], vk[1]),
           vk[0] < 1e-4 and vk[1] < 1e-4 and abs(vk[2] - 1024 / (1024 - 0.0625)) < 1e-5 and abs(vk[3] - (-0.0625 * 1024 / (1024 - 0.0625))) < 1e-5, vk)

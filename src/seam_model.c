@@ -50,7 +50,7 @@ static u32 sem_nseq0, sem_cseq;               /* the upload sequence at this fra
  * | 256 (the weighted branch: contrast + budget follow) | 512 (sem_bsmall), sem_pdd its squared distance (|row 0|^2 and |row 3|^2 of the window rows come from se_nw, set once per window in seam_frame_begin) */
 static u32 sem_pk[5], sem_pbp; static float sem_pdd;
 SE_NI void sems_rows(const float *m, float *o);
-static u32 sem_slot, sem_frame_no, sem_lists, sem_rec_cycles;
+static u32 sem_slot, sem_frame_no, sem_lists;
 u32 seam_rigid_us, seam_rigid_n;
 /* (appended): SCR build scratch refused (the kernel / memory: rigid + skinned builds), ARF a table refused by the arena budget,
  * RETRY builds deferred by the backoff (a part whose build failed for memory waits SEM_RETRY frames), NEAR model lines failing the line
@@ -1234,7 +1234,7 @@ SE_NI void se_model_begin(void)
     if (sem_gen != pbc_mapgen || sem_sum != SE_MAPSUM) sem_reset();
     SEM_TMAX(SR_FUS, sem_buildus); SEM_T(seam_rst[SR_BWNOW] = sem_wnow; sem_wnow = 0);
     GPU_WAIT(sem_rec_wait = 0; sem_rec_culler[0] = sem_rec_culler[1] = 0);
-    sem_buildus = 0; sem_rec_cycles = 0; sem_bqn = sem_bqoff = 0; sem_wnl = sem_wn; sem_wn = 0; semh_relk = semh_want ? 0u : semh_relk < 255u ? semh_relk + 1u : 255u; semh_wblk = sem_wnl && semh_wblk < 8u ? semh_wblk + 1u : 0u; sem_evf = 0; sem_evlim = 0;
+    sem_buildus = 0; sem_bqn = sem_bqoff = 0; sem_wnl = sem_wn; sem_wn = 0; semh_relk = semh_want ? 0u : semh_relk < 255u ? semh_relk + 1u : 255u; semh_wblk = sem_wnl && semh_wblk < 8u ? semh_wblk + 1u : 0u; sem_evf = 0; sem_evlim = 0;
     SEH(seh_begin());
     if (sem_tblk > sem_pcap()) RK(RK_COMPACT, sem_trim());   /* the cap was lowered: evict / drain a little per frame */
     RK(RK_STREAM, sem_apoll());                                      /* the .smm reads that completed since the last frame */
@@ -1717,40 +1717,35 @@ SE_NI void sem_record(const u32 *ctx, const u8 *part, const u8 *shader, u32 fl)
 
 void seam_rec_part(const u32 *ctx, const u8 *part, const u8 *shader)
 {
-    u32 t0;
     if (!g_seam_on || !(SE_SRC & 6u)) return;
     CV_SCOPE(CV_OUT);
     GPU_WAIT(u32 cc0 = cull_time[0]; u32 cw0 = cull_time[1]; u32 w0 = gpu_wait_clock());
-    t0 = SE_COUNT ? rdtsc32() : 0;
+    PF_LEAFW(GEAA_REC, PF_REC_MASK);                                  /* the record path's CPU (#341): one sampled leaf in every flavour, net of waits */
     RK(RK_REC, sem_record(ctx, part, shader, 0));
     GPU_WAIT(sem_rec_wait += gpu_wait_clock() - w0; sem_rec_culler[0] += cull_time[0] - cc0; sem_rec_culler[1] += cull_time[1] - cw0);
-    if (SE_COUNT) { DEV_SCOPE(); sem_rec_cycles += rdtsc32() - t0; }
 }
 /* fx_sub (45_occ_glue, Halo's transparent-part submit 0xA2509 inside render_model): w = g_in_obj | g_fp_src << 8; world objects and
  * first-person models only (render_model's other users: never) */
 void seam_rec_tr(const u32 *ctx, const u8 *part44, const u8 *shader, u32 w)
 {
-    u32 t0, src = w >> 8 & 255u;
+    u32 src = w >> 8 & 255u;
     if (!g_seam_on || (SE_FLAGS & SE_FL_NOTR) || !part44 || (!(w & 255u) && !src) || !(SE_SRC & (src ? 8u : 6u))) return;
     CV_SCOPE(CV_OUT);
     GPU_WAIT(u32 cc0 = cull_time[0]; u32 cw0 = cull_time[1]; u32 w0 = gpu_wait_clock());
-    t0 = SE_COUNT ? rdtsc32() : 0;
+    PF_LEAFW(GEAA_REC, PF_REC_MASK);
     RK(RK_REC, sem_record(ctx, part44 - 0x44, shader, SEM_FL_TR | (src ? SEM_FL_FP | (src == 2u ? SEM_FL_ARMS : 0u) : 0u)));
     GPU_WAIT(sem_rec_wait += gpu_wait_clock() - w0; sem_rec_culler[0] += cull_time[0] - cc0; sem_rec_culler[1] += cull_time[1] - cw0);
-    if (SE_COUNT) { DEV_SCOPE(); sem_rec_cycles += rdtsc32() - t0; }
 }
 /* part_wrap's first-person branch (45_occ_glue, outside g_in_obj, while fp_wpn / fp_arm mark Halo's FP model call): src 1 the
  * weapon, 2 the arms */
 void seam_rec_fp(const u32 *ctx, const u8 *part, const u8 *shader, u32 src)
 {
-    u32 t0;
     if (!g_seam_on || !(SE_SRC & 8u) || !src) return;
     CV_SCOPE(CV_OUT);
     GPU_WAIT(u32 cc0 = cull_time[0]; u32 cw0 = cull_time[1]; u32 w0 = gpu_wait_clock());
-    t0 = SE_COUNT ? rdtsc32() : 0;
+    PF_LEAFW(GEAA_REC, PF_REC_MASK);
     RK(RK_REC, sem_record(ctx, part, shader, SEM_FL_FP | (src == 2u ? SEM_FL_ARMS : 0u)));
     GPU_WAIT(sem_rec_wait += gpu_wait_clock() - w0; sem_rec_culler[0] += cull_time[0] - cc0; sem_rec_culler[1] += cull_time[1] - cw0);
-    if (SE_COUNT) { DEV_SCOPE(); sem_rec_cycles += rdtsc32() - t0; }
 }
 /* a record's sort key under a model budget: the priority, then rigid before skinned (first person: one key) */
 #define SEM_OKEY(r) (((r)->stride >> 8 & 255u) == 255u ? 511u : ((r)->stride >> 8 & 255u) << 1 | ((r)->model && (r)->model->kind ? 0u : 1u))
@@ -2231,7 +2226,7 @@ SE_NI void seh_end(u32 us, u32 uk, u32 tus)
     u32 tot = us + uk, i, *w = seam_hst + SEH_W, *q;
     seh_bump(SEH_HR, us); seh_bump(SEH_HK, uk); seh_bump(SEH_HM, tot); seam_hst[SEH_FR]++; seam_hst[SEH_THR] = SEH_SPIKE;
     if (tot < SEH_SPIKE && tot <= w[SW_US]) return;
-    seh_f[SW_FRAME] = occ_frame_no; seh_f[SW_US] = tot; seh_f[SW_RIG] = us; seh_f[SW_SKN] = uk; seh_f[SW_REC] = sem_rec_cycles / tus;
+    seh_f[SW_FRAME] = occ_frame_no; seh_f[SW_US] = tot; seh_f[SW_RIG] = us; seh_f[SW_SKN] = uk; seh_f[SW_REC] = pf_rec_cyc() / tus;
     seh_f[SW_BQ] /= tus; seh_f[SW_FIT] /= tus; seh_f[SW_KSET] /= tus; seh_f[SW_SEGUS] /= tus;
     seh_f[SW_RSEL] = sem_cys / tus; seh_f[SW_RDRAW] = sem_cyd / tus; seh_f[SW_KSEL] = sems_cys / tus; seh_f[SW_KDRAW] = sems_cyd / tus;
     seh_f[SW_BUILD] = sem_buildus; seh_f[SW_NREC] = sem_frame ? sem_frame->n : 0u; seh_f[SW_STEP] = seam_sbl | se_srcmask << 8; seh_f[SW_SLACK] = gov_slack_us;
@@ -2580,7 +2575,7 @@ SE_NI u32 sem_draw(const struct se_fr *world, u32 cap)
     for (k = 0; k < SE_NL; k++) { se_list[k] = oldlist[k]; se_cnt[k] = oldcnt[k]; se_cnt2[k] = oldcnt2[k]; }
     se_mgd = oldmgd; se_merged = oldmerged; se_lcomp = 0;
     if (SE_COUNT) { DEV_SCOPE();
-        u32 tus = pf_k(), us = (rdtsc32() - t0 - tk + sem_rec_cycles) / tus, uk = tk / tus;
+        u32 tus = pf_k(), us = (rdtsc32() - t0 - tk + pf_rec_cyc()) / tus, uk = tk / tus;
         seam_rigid_us += us; seam_rigid_n++;
         seam_rst[SR_US] += us; seam_rst[SR_FRAMES]++;
         if (us > seam_rst[SR_USMAX]) seam_rst[SR_USMAX] = us;

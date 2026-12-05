@@ -353,5 +353,62 @@ for k in range(50): E.w32(pfa('pf_cyc', qc), 2000000); frame()      # (> one 0.5
 check('the governor window mean of CULL = the per-frame value (2000 us; the lever OPATH reads pf_mean[PQ_CULL])', E.r32(pfa('pf_mean', qc)) == 2000, E.r32(pfa('pf_mean', qc)))
 for a in list(TC) + [0x108FD0, S['OCC_seam_post']]: E.stubs.pop(a, None)
 
+print('== 10 #341 S3: GEAA CPU is ONE value: pf_us[SEAM] = the hook (thunk, net of waits) + the record path REC (the REAL seam_rec_part leaf, 1 call in 8); REST no longer holds REC')
+qs, qk = qid(S, 'SEAM'), qid(S, 'GEAA_CTR')
+qrec = qid(S, 'GEAA_REC')
+check('REC and the contrast poll are release rows (an id in every flavour), SEAM is the 5th thunk id', qrec > 0 and qk > 0 and qs == PQ_TICK + 4, (qs, qrec, qk))
+E.mu.mem_write(S['OCC_g_seam_on'], b'\1'); E.w32(S['OCC_se_srcmask'], 15)
+if 'OCC_seam_src' in S: E.w32(S['OCC_seam_src'], 15)
+RC, NREC, WTR = 40000, 20, 25000                      # stubbed sem_record cost (cycles), calls in the frame, the wait booked inside call 8
+nrec = [0]
+def srec(a):                                          # (sem_record's WORK is the stub; the timed path around it, the leaf in seam_rec_part, is the real code)
+    E.vt_base += RC
+    if nrec[0] == 8: E.vt_base += WTR; E.w32(S['g_wait_all'], E.r32(S['g_wait_all']) + WTR)
+    nrec[0] += 1
+    return 0
+E.stubs[S['OCC_sem_record']] = ('sem_record', 0, srec)
+for a, c in TC.items(): E.stubs[a] = ('t%x' % a, 1 if a == 0x1138B0 else 0, coststub(c))
+E.stubs[0x108FD0] = ('fxf', 0, coststub(FXC)); E.stubs[S['OCC_seam_post']] = ('seam_post', 0, coststub(SEC))
+def frame341(n, ctr=0):
+    """the real frame order: the render-time records (seam_rec_part), the tick, the effects, the SEAM thunk, the interpolation, then gov_tick (pf_frame first, then the dev publishers)"""
+    nrec[0] = 0
+    for k in range(n): E.call(S['OCC_seam_rec_part'], args=(SCR + 0x100, SCR + 0x200, SCR + 0x300))
+    if ctr: E.w32(pfa('pf_cyc', qk), ctr); E.vt_base += ctr                    # (the contrast poll's cycles, booked as its leaf does, and really spent)
+    E.call(S['OCC_fa_s_tick']); E.call(S['OCC_fa_s_fxf']); E.call(S['OCC_fa_s_seam'], args=(1280, 720, 0, 0))
+    pre = (E.r32(pfa('pf_cyc', qrec)), E.r32(pfa('pf_cnt', qrec)), E.r32(pfa('pf_cyc', qs)))
+    E.w32(S['OCC_gov_cyc_ip'], (E.r32(S['OCC_gov_cyc_ip']) + IPC) & 0xffffffff); E.vt_base += IPC
+    E.vt_base += REN
+    E.vt_base += WT; E.w32(S['g_wait_all'], (E.r32(S['g_wait_all']) + WT) & 0xffffffff)
+    E.call(S['gov_tick'])
+    return pre
+E.call(S['gov_tick']); frame341(NREC)                  # (a warm-up frame)
+CTR = 90000
+E.w32(S['OCC_seam_cpu_us'], 0); E.w32(S['OCC_seam_cpu_n'], 0); E.w32(S['OCC_pf_seam_ovl'], 1)   # (the hook ran with an overlay up: seam.c sets pf_seam_ovl at its tail)
+leaf, ncall, hook = frame341(NREC, CTR)
+timed = (NREC + 7) // 8
+check('the real seam_rec_part counted every call (%d) and timed 1 in 8 (%d timed: calls 0, 8, 16); the wait inside call 8 is NOT in its cycles (net: leaf = %d x %d + floor)' % (NREC, timed, timed, RC),
+      ncall == NREC and timed * RC <= leaf < timed * RC + 3 * 400, (ncall, leaf))
+rec = leaf * NREC // timed + CTR                       # the leaf scaled by its exact count + the exact contrast poll
+Lr = [E.r32(S['OCC_fa_last'] + 4 * i) for i in range(NB)]
+cpu = E.r32(S['OCC_gov_pf_cpu'])
+check('pf_us[SEAM] = (the hook %d + REC %d) cycles / %d per us = %d us: one value' % (hook, rec, TPU, (hook + rec) // TPU), E.r32(pfa('pf_us', qs)) == (hook + rec) // TPU, (E.r32(pfa('pf_us', qs)), hook, rec))
+check('pf_us[GEAA_REC] = REC alone (%d us); the cycles and counts of REC and the contrast poll are cleared by the frame close' % (rec // TPU),
+      E.r32(pfa('pf_us', qrec)) == rec // TPU and all(E.r32(pfa(a, q)) == 0 for a, q in (('pf_cyc', qrec), ('pf_cnt', qrec), ('pf_cyc', qk), ('pf_cnt', qk), ('pf_cyc', qs))))
+check('the legacy reader fa_last[geaa] is the same value, and the lever meters read it (lr_tab q of GEAA and S-HYB = SEAM)', Lr[IDX['seam']] == E.r32(pfa('pf_us', qs)) and
+      all(struct.unpack('<6B2xI', E.mem(S['OCC_lr_tab'] + 12 * i, 12))[5] == qs for i in (5, 10)))
+check('REC is out of REST: the buckets (SEAM incl. REC) + REST = the frame CPU, and REST is the render cost only (%d us + < 60), not + REC' % (REN // TPU),
+      sum(Lr[i] for i in tops) + Lr[REST] == cpu and 0 <= Lr[REST] - REN // TPU < 60, (sum(Lr[i] for i in tops), Lr[REST], cpu))
+check('the stats readout (seam_cpu_us / n, the sums 61_stats averages) = the frame close\'s pf_us[SEAM], booked once, pf_seam_ovl cleared; no hook-side clock',
+      E.r32(S['OCC_seam_cpu_us']) == E.r32(pfa('pf_us', qs)) and E.r32(S['OCC_seam_cpu_n']) == 1 and E.r32(S['OCC_pf_seam_ovl']) == 0, (E.r32(S['OCC_seam_cpu_us']), E.r32(S['OCC_seam_cpu_n'])))
+frame341(NREC, CTR)
+check('a frame whose hook did not set pf_seam_ovl books no readout sample (n stays 1)', E.r32(S['OCC_seam_cpu_n']) == 1)
+frame341(0)
+check('no records in a frame: REC is 0 and SEAM is the hook alone (no stale value from the frame before)', E.r32(pfa('pf_us', qrec)) == 0 and abs(E.r32(pfa('pf_us', qs)) - SEC // TPU) <= 3, (E.r32(pfa('pf_us', qrec)), E.r32(pfa('pf_us', qs))))
+E.call(S['OCC_gov_reset'])
+for k in range(50): frame341(NREC, CTR)
+mean = E.r32(pfa('pf_mean', qs))
+check('the governor window mean of SEAM includes REC (the GEAA / S-HYB lever meters read pf_mean[SEAM]): %d us' % mean, abs(mean - (SEC + rec) // TPU) <= 12, mean)
+for a in list(TC) + [0x108FD0, S['OCC_seam_post'], S['OCC_sem_record']]: E.stubs.pop(a, None)
+
 print('\n%s' % ('ALL OK' if not fails else 'FAILED: %s' % fails))
 sys.exit(1 if fails else 0)

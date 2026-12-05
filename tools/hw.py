@@ -3836,12 +3836,12 @@ FA_DERIVED_TEL = ('seam_records', 'dev', 'tick_other')
 # where each bucket sits (parent = the bucket it is inside of; None = a top-level part of the frame CPU; 'excluded' = not in cpu_us)
 FA_PARENT = {'ai': 'tick', 'obj': 'tick', 'fpu_ctl': 'tick', 'obj_flags': 'tick', 'timers': 'tick', 'players_before': 'tick', 'effects_tick': 'tick',
              'player_control': 'tick', 'first_person': 'tick', 'game_engine': 'tick', 'scripts_hs': 'tick', 'object_list': 'tick', 'players_after': 'tick',
-             'player_msgs': 'tick', 'tick_other': 'tick', 'obj_type_update': 'obj', 'light_clip': 'rest', 'seam_records': 'rest', 'dev': 'excluded'}
+             'player_msgs': 'tick', 'tick_other': 'tick', 'obj_type_update': 'obj', 'light_clip': 'rest', 'seam_records': 'geaa', 'dev': 'excluded'}   # (#341: GEAA = the hook + the record path: seam_records is INSIDE geaa, not rest)
 FA_GROUP = {'ai': 'AI', 'obj': 'objects (physics / collision / node matrices)', 'obj_type_update': 'objects (physics / collision)', 'fx_frame': 'effects / particles',
             'effects_tick': 'effects / particles', 'sound': 'sound', 'scripts_hs': 'scripts (hs)', 'net_game': 'networking', 'net_frame': 'networking',
             'players_before': 'players (incl. network client queues)', 'players_after': 'players', 'player_control': 'players', 'first_person': 'players',
             'player_msgs': 'players', 'game_engine': 'game engine', 'geaa': 'mod: GEAA', 'cull': 'mod: culler', 'interp': 'mod: interpolation',
-            'gov': 'mod: governor', 'tick_other': 'game tick (other)', 'light_clip': 'mod: light clip', 'seam_records': 'mod: GEAA', 'dev': 'dev: telemetry / diagnostics', 'rest': 'render + other'}
+            'gov': 'mod: governor', 'tick_other': 'game tick (other)', 'light_clip': 'mod: light clip', 'dev': 'dev: telemetry / diagnostics', 'rest': 'render + other'}
 LR_NAMES = ('light_clip', 'light_radius', 'decal_lod', 'resolution', 'object_detail', 'geaa_budget', 'interpolation', 'particles', 'tick_detail',
             'ai_detail', 'geaa_path_shyb', 'culler_path')
 LR_VIS = ('none', 'lod', 'visible')

@@ -2158,7 +2158,7 @@ void seam_post(u32 W, u32 H, u32 gcal, u32 vis)
     u32 cc0 = cull_time[0], cw0 = cull_time[1];
     u32 t0 = rt_tsc(), w0 = gpu_wait_clock(), t1, w1, t2 = 0, t3 = 0, t4 = 0, w2 = 0, w3 = 0, w4 = 0, cmd = seam_cmd;
 #endif
-    u32 ovl = vis, c0 = vis ? rdtsc32() : 0u, sp = 0, bsp_lines = 0;   /* (the stats' CPU ms: only while an overlay is on screen) */
+    u32 ovl = vis, sp = 0, bsp_lines = 0;   /* (the stats' CPU ms is pf's: the frame close books pf_us[PQ_SEAM] when pf_seam_ovl is set at the tail; no second clock here, #341) */
     se_vis = vis; se_ovl = ovl;
     if (TF_WINP[0] != 0 || TF_WINP[1] != 0) { SE_ST(SM_SKWIN); return; }
     if (se_stop) {                                                    /* (a set leaked; for this map, or the boot at the cap) */
@@ -2357,10 +2357,9 @@ rigid_only:
 #endif
     if ((SE_SRC & 1u) && s->st) s->drawn = 1;
     se_fdrawn = 1;
-    if (vis) { DEV_SCOPE();                                           /* the stats readout (61_stats reads and clears the sums once per refresh) */
-        u32 tus = pf_k(), us = (rdtsc32() - c0 + ((SE_SRC & 14u) ? sem_rec_cycles : 0u)) / tus;
-        if (us < 1000000u) { if (ovl) { seam_cpu_us += us; seam_cpu_n++; } }
-        if (ovl) seam_runs++;
+    if (vis) { DEV_SCOPE();                                           /* the stats readout (61_stats reads and clears the sums once per refresh): the CPU ms is pf_us[PQ_SEAM], booked by the frame close */
+        pf_seam_ovl = 1;
+        seam_runs++;
     }
     if (SE_COUNT) { DEV_SCOPE();
         if ((u32)(s32)GC_HALO_VS == hvs) seam_st[SM_VSOK]++;
@@ -2373,7 +2372,7 @@ rigid_only:
     t1 = rt_tsc(); w1 = gpu_wait_clock();                              /* (before the dev scope - no region point inside dev CPU) */
     { DEV_SCOPE();
     {
-        u32 us = tl_us(t1 - t0 + ((SE_SRC & 14u) ? sem_rec_cycles : 0u)), ug = 0, ul = 0;
+        u32 us = tl_us(t1 - t0 + pf_rec_cyc()), ug = 0, ul = 0;       /* (the hook's wall + the record path: the dev split of the one SEAM value, pf_us[PQ_SEAM] = this less the waits) */
         u32 wait = tl_us(w1 - w0 + ((SE_SRC & 14u) ? sem_rec_wait : 0u)), compute;
         if (wait > us) wait = us;                                    /* sub-us sampling / rounding */
         compute = us - wait;
