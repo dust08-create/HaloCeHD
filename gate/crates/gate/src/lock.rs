@@ -111,7 +111,7 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
         }
     }
     // the gate lock is ours: now wait for the runs that hold one CPU slot each (they finish on their own), then own them all
-    let slots = crate::pool::take_all(who, say)?;
+    let slots = crate::pool::take_all(path, who, say)?;
     let waited = t0.elapsed();
     clean_stale_tmp(SystemTime::now().checked_sub(TMP_GRACE), say);
     // the lock is ours: say who we are for the next waiter (best effort; the lock, not this text, is the truth)

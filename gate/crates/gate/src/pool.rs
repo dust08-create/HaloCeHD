@@ -24,22 +24,23 @@ pub const HELD_ENV: &str = "CPU_SLOTS_HELD";
 
 static HELD: OnceLock<String> = OnceLock::new();
 
-/// The pool directory: `CPU_SLOTS_DIR`, else `<GATE_LOCK>.slots` when a test points the gate lock elsewhere (an isolated
-/// pool), else `/home/claude/.cache/cpu-slots`, else `~/.cache/cpu-slots` (a developer's own machine).
+/// The pool directory of the lock at `lock`: `CPU_SLOTS_DIR`, else the box pool `/home/claude/.cache/cpu-slots` for the box
+/// lock (or `~/.cache/cpu-slots` on a developer's own machine), else `<lock>.slots`: a lock somewhere else (a test) has its own
+/// pool, so it can neither wait on the box's runs nor hold them.
 #[must_use]
-pub fn dir() -> PathBuf {
+pub fn dir(lock: &Path) -> PathBuf {
     if let Some(d) = std::env::var_os("CPU_SLOTS_DIR") {
         return PathBuf::from(d);
     }
-    if let Some(l) = std::env::var_os("GATE_LOCK") {
-        let mut s = l;
-        s.push(".slots");
-        return PathBuf::from(s);
-    }
-    if Path::new("/home/claude").is_dir() {
+    if lock == Path::new(crate::lock::BOX_LOCK) {
         return PathBuf::from("/home/claude/.cache/cpu-slots");
     }
-    std::env::var_os("HOME").map_or_else(std::env::temp_dir, PathBuf::from).join(".cache/cpu-slots")
+    if lock.file_name().is_some_and(|n| n == "gate.lock") && lock.parent().is_some_and(|p| p.ends_with("halo720-gate")) {
+        return std::env::var_os("HOME").map_or_else(std::env::temp_dir, PathBuf::from).join(".cache/cpu-slots");
+    }
+    let mut s = lock.as_os_str().to_owned();
+    s.push(".slots");
+    PathBuf::from(s)
 }
 
 #[must_use]
@@ -59,8 +60,8 @@ pub fn held_env() -> Option<(&'static str, &'static str)> {
 ///
 /// # Errors
 /// A slot file cannot be opened or locked.
-pub fn take_all(who: &str, say: &mut dyn FnMut(&str)) -> Result<Vec<File>, String> {
-    let d = dir();
+pub fn take_all(lock: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Vec<File>, String> {
+    let d = dir(lock);
     std::fs::create_dir_all(&d).map_err(|e| format!("{}: {e}", d.display()))?;
     let (t0, mut last) = (Instant::now(), None::<Instant>);
     let mut files = Vec::new();
