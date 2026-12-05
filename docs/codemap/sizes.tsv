@@ -8,13 +8,14 @@ release	@c		357696
 release	@tag			cm6598b89r	
 release	@commit			6598b89a3f7e90355f6b3750329163201a968ba2	
 meta	source_sha256			5c7af64592cbba5fbc2c34aa9ef8c968eb0c56e9158a0f90f655d7005c872462	
+meta	source_sha256			85a47b76b4fd201d8783fdc10f0996b1be9edd7e726117540c9afaf44006fa26	
 release	@used		447808		
 release	@capacity		454656		
 release	@asm		90616		
 release	@offset		91392		
 release	@c		356416		
-release	@tag			cm3f70238r	
-release	@commit			3f70238ab391b7e2899f3888d2f8e843a3d01c60	
+release	@tag			cm049a54br	
+release	@commit			049a54b3c5f19600084c1f8f4239753b4dc2a8af	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -3720,8 +3721,8 @@ playtest	@c		387424
 playtest	@tag			cm6598b89p	
 playtest	@commit			6598b89a3f7e90355f6b3750329163201a968ba2	
 playtest	@c		384448		
-playtest	@tag			cm3f70238p	
-playtest	@commit			3f70238ab391b7e2899f3888d2f8e843a3d01c60	
+playtest	@tag			cm049a54bp	
+playtest	@commit			049a54b3c5f19600084c1f8f4239753b4dc2a8af	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5078	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B5124	45	src/asm/10_core_hooks.asm	build
@@ -6770,9 +6771,8 @@ playtest	rt_x1	0x00408EA8	4	src/occ_raster.c	culler
 playtest	occ_tiny_bsp	0x00408EAC	4	src/occ_raster.c	culler
 playtest	occ_tiny_min	0x00408EB0	4	src/occ_raster.c	culler
 playtest	front	0x00408EB4	12	src/occ.c	culler
-playtest	ov_rel	0x00408EC0	4	src/pf_ov.c	profiling
-playtest	pt_kbc_n	0x00408EC4	4	src/playtest/pt_crash.c	crash
-playtest	pt_ft_n	0x00408EC8	24	src/playtest/playtest.c	playtest
+playtest	pt_kbc_n	0x00408EC0	4	src/playtest/pt_crash.c	crash
+playtest	pt_ft_n	0x00408EC4	28	src/playtest/playtest.c	playtest
 playtest	pt_ft	0x00408EE0	6144	src/playtest/playtest.c	playtest
 playtest	seam_sbl	0x0040A6E0	4	src/seam_model.c	geaa
 playtest	seam_sbud	0x0040A6E4	4	src/seam_model.c	geaa
@@ -7776,8 +7776,8 @@ telem	@c		651184
 telem	@tag			cm6598b89	
 telem	@commit			6598b89a3f7e90355f6b3750329163201a968ba2	
 telem	@c		647312		
-telem	@tag			cm3f70238	
-telem	@commit			3f70238ab391b7e2899f3888d2f8e843a3d01c60	
+telem	@tag			cm049a54b	
+telem	@commit			049a54b3c5f19600084c1f8f4239753b4dc2a8af	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -11241,10 +11241,9 @@ telem	fr_ids	0x004329E0	64		unattributed
 telem	fr_ring_i	0x00432A20	4		unattributed
 telem	fr_depth	0x00432A24	4		unattributed
 telem	fr_current	0x00432A28	4		unattributed
-telem	ov_rel	0x00432A2C	4	src/pf_ov.c	profiling
-telem	t163_logp	0x00432A30	4	src/dev/trap163.c	crash
-telem	t163_logged	0x00432A34	4	src/dev/trap163.c	crash
-telem	t163_li	0x00432A38	8	src/dev/trap163.c	crash
+telem	t163_logp	0x00432A2C	4	src/dev/trap163.c	crash
+telem	t163_logged	0x00432A30	4	src/dev/trap163.c	crash
+telem	t163_li	0x00432A34	12	src/dev/trap163.c	crash
 telem	t163_lring	0x00432A40	192	src/dev/trap163.c	crash
 telem	t163_wlast	0x00432B00	128	src/dev/trap163.c	crash
 telem	t163_wi	0x00432B80	32	src/dev/trap163.c	crash
@@ -12958,8 +12957,8 @@ study	@c		651184
 study	@tag			cm6598b89s	
 study	@commit			6598b89a3f7e90355f6b3750329163201a968ba2	
 study	@c		647312		
-study	@tag			cm3f70238s	
-study	@commit			3f70238ab391b7e2899f3888d2f8e843a3d01c60	
+study	@tag			cm049a54bs	
+study	@commit			049a54b3c5f19600084c1f8f4239753b4dc2a8af	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -16545,10 +16544,9 @@ study	fr_ids	0x004340E0	64		unattributed
 study	fr_ring_i	0x00434120	4		unattributed
 study	fr_depth	0x00434124	4		unattributed
 study	fr_current	0x00434128	4		unattributed
-study	ov_rel	0x0043412C	4	src/pf_ov.c	profiling
-study	t163_logp	0x00434130	4	src/dev/trap163.c	crash
-study	t163_logged	0x00434134	4	src/dev/trap163.c	crash
-study	t163_li	0x00434138	8	src/dev/trap163.c	crash
+study	t163_logp	0x0043412C	4	src/dev/trap163.c	crash
+study	t163_logged	0x00434130	4	src/dev/trap163.c	crash
+study	t163_li	0x00434134	12	src/dev/trap163.c	crash
 study	t163_lring	0x00434140	192	src/dev/trap163.c	crash
 study	t163_wlast	0x00434200	128	src/dev/trap163.c	crash
 study	t163_wi	0x00434280	32	src/dev/trap163.c	crash
@@ -18262,8 +18260,8 @@ ptagent	@c		609488
 ptagent	@tag			cm6598b89pta	
 ptagent	@commit			6598b89a3f7e90355f6b3750329163201a968ba2	
 ptagent	@c		605712		
-ptagent	@tag			cm3f70238pta	
-ptagent	@commit			3f70238ab391b7e2899f3888d2f8e843a3d01c60	
+ptagent	@tag			cm049a54bpta	
+ptagent	@commit			049a54b3c5f19600084c1f8f4239753b4dc2a8af	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B507D	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5129	45	src/asm/10_core_hooks.asm	build
@@ -21830,8 +21828,7 @@ ptagent	occ_tiny_min	0x0042D37C	4	src/occ_raster.c	culler
 ptagent	front	0x0042D380	4	src/occ.c	culler
 ptagent	s291_mlast	0x0042D384	4	src/pf.h	profiling
 ptagent	slw_fn	0x0042D388	24	src/pf.h	profiling
-ptagent	ov_rel	0x0042D3A0	4	src/pf_ov.c	profiling
-ptagent	pt_ft_n	0x0042D3A4	28	src/playtest/playtest.c	playtest
+ptagent	pt_ft_n	0x0042D3A0	32	src/playtest/playtest.c	playtest
 ptagent	pt_ft	0x0042D3C0	6144	src/playtest/playtest.c	playtest
 ptagent	burst_span	0x0042EBC0	4	src/dev/burst.c	dev
 ptagent	burst_hook	0x0042EBC4	28	src/dev/burst.c	dev
