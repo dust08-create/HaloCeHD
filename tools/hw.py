@@ -2405,6 +2405,15 @@ def _boot_record(why):
     return json.dumps(rec, sort_keys=True)
 
 
+def known_bad_refusal(tag):
+    """#319: the reason a deploy of `tag` would be a no-op for dev.xbe (the boot guard's known-bad record names dev.xbe|tag), else None. Reads h720boot.flg on D:
+    (one small get); a console that does not answer or a torn record is no refusal (the deploy itself finds out)."""
+    try:
+        rel, here = _local('mod/telemetry/console/h720boot_%s.flg' % time.strftime('%Y%m%d_%H%M%S')); agent('get', 30, name=DS.BOOT_FLG, local=rel, limit=25)
+        with open(here, 'rb') as f: return DS.known_bad_problem(DS.parse_boot_flg(f.read()), tag)
+    except (HwError, OSError): return None
+
+
 def good_build():
     """what D:\\good.xbe (the boot guard's fallback) is: {tag (None = unknown), crc32, why}. Reads the file back (3 MB, ~20 s)."""
     need(); r = agent('good_tag', 150); log('hw', 'good_build', {}, r); return r
@@ -2491,6 +2500,8 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
         raise HwError('ensure_build: builds/%s.json says the tree was dirty (build.py --dirty / build_all --scratch): a scratch build is never deployed' % tag)
     if fl is not None and not (fl.get('telem') or fl.get('agent')):    # 11-14: b85b was built as release -> no net agent -> looked like a hard lock
         raise HwError('builds/%s is a %s build: no network agent (needs --telem or --playtest --agent); not deploying' % (tag, fl.get('flavour')))
+    bad = known_bad_refusal(tag)                                                 # #319: a tag the boot guard struck out boots good.xbe from dev.xbe at once
+    if bad: raise NotSent('not sent: %s: %s' % (tag, bad))
     def deploy():
         try: return agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe, **({'image_range_proof': image_range_proof} if image_range_proof is not None else {}), **({'strict': True} if boot_strict else {}))
         except (Pending, NotSent): raise                                         # still running / never sent: no failed boot to read
