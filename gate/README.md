@@ -35,6 +35,8 @@ and checks not yet started FAIL. Logs: `gate/target/gate-logs/<time>-<pid>/<chec
 - **CPU slots (D-proc-113, #347).** After the lock the gate also takes all 6 slots of the box-wide CPU pool (`pool.rs`, `tools/cpu_slots.py`:
   flock files in `/home/claude/.cache/cpu-slots`; `tests/run_all.py` and `tools/build_all.py` take one slot per process), waiting for
   those runs to finish; that wait is part of `lock wait`, not of the wall. Its jobs carry `CPU_SLOTS_HELD`, so a run_all inside the gate takes none.
+  A full gate, `gate with-lock` and `--fix-codemap` started by a process that itself holds a slot (`CPU_SLOTS_HELD` names a live ancestor in this pool: a
+  run_all job, a build_all build) refuse at once with `refusing to wait for all CPU slots` and a non-zero exit, instead of waiting for its own slot (#362).
 - **Lock.** The gate (and `--fix-codemap`) takes an exclusive `flock` on `/home/claude/.gate.lock` (`GATE_LOCK` overrides
   the path; without /home/claude it is `gate.lock` in the gate cache) before it starts any job. A second gate waits, says
   who holds the lock, and prints `gate: lock wait N s` once it has it. The 600 s wall counts from the moment the lock is

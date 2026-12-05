@@ -9,14 +9,16 @@ Python opens descriptors close-on-exec, so a leftover child never keeps a slot.
 
 The gate keeps its whole-run lock (#74) and takes ALL slots after it, so a gate wall is measured on an idle box (its jobs
 are multi-threaded cargo and test runs: one slot per job would hide the load); a process started by a holder of all the
-slots (CPU_SLOTS_HELD=<pid>:<dir> of a live ancestor) takes none, so a host test run inside the gate cannot deadlock.
+slots (CPU_SLOTS_HELD=<pid>:<dir> of a live ancestor) takes none, so a host test run inside the gate cannot deadlock. A process that holds ONE slot exports the same marker for its
+children (#362): they take none (build.py under build_all), and a full gate / `gate with-lock` / `--fix-codemap` started under it
+refuses at once with a message (the gate needs all slots, one is its ancestor's); the marker is cooperative, a cleared one is not caught.
 
 Environment: CPU_SLOTS_DIR (default /home/claude/.cache/cpu-slots, else ~/.cache/cpu-slots), CPU_SLOTS_N (default 6).
 
 usage as a library:  with cpu_slots.slot('what') as s: ...   (s.waited = seconds waited)
 usage as a command:  python3 tools/cpu_slots.py run [--who TEXT] -- CMD ARGS...   (one slot for CMD)
                      python3 tools/cpu_slots.py status                            (who holds which slot)"""
-import fcntl, os, subprocess, sys, time
+import fcntl, os, subprocess, sys, threading, time
 
 N_DEFAULT = 6
 POLL = 0.2
@@ -56,15 +58,33 @@ def inherited():
     return False
 
 
+_mark_lock = threading.Lock(); _marks = 0; _mark_prev = None
+
+
+def _mark(delta):
+    """While this process holds a slot, CPU_SLOTS_HELD=<pid>:<dir> is in its environment (#362), so everything it starts rides on that slot: a
+    build.py under a build_all slot takes no second one, and a full gate / `gate with-lock` refuses instead of waiting for all slots forever.
+    Counted: a run_all with several job slots keeps the marker until the last is released; the previous value comes back then."""
+    global _marks, _mark_prev
+    with _mark_lock:
+        if delta > 0 and _marks == 0: _mark_prev = os.environ.get(HELD_ENV)
+        _marks += delta
+        if _marks > 0: os.environ[HELD_ENV] = '%d:%s' % (os.getpid(), pool_dir())
+        elif _mark_prev is None: os.environ.pop(HELD_ENV, None)
+        else: os.environ[HELD_ENV] = _mark_prev
+
+
 class Slot:
     def __init__(self, fd, index, waited):
         self.fd, self.index, self.waited = fd, index, waited
+        if fd is not None: _mark(+1)
 
     def release(self):
         if self.fd is not None:
             try: os.close(self.fd)                      # closing drops the flock
             except OSError: pass
             self.fd = None
+            _mark(-1)
 
     def __enter__(self): return self
     def __exit__(self, *exc): self.release()

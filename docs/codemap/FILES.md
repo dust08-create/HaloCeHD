@@ -392,18 +392,18 @@
   val, map_sym, dump, main
 - `tools/bug040_trap.py` (77 lines): !/usr/bin/env python3
   symbols, name, annotate, main
-- `tools/build.py` (20 lines): !/usr/bin/env python3
+- `tools/build.py` (21 lines): !/usr/bin/env python3
   ask, info, isa_flags
-- `tools/build_all.py` (241 lines): !/usr/bin/env python3
-  git, hexint, parse, from_manifest, run_build, snapshot, branch_flavour, last_err, base_tag, base_numbers, main
+- `tools/build_all.py` (277 lines): !/usr/bin/env python3
+  git, hexint, parse, from_manifest, run_build, seed_target, tree_bytes, clean_snapshot, snapshot, branch_flavour, last_err, base_tag, base_numbers, main
 - `tools/build_c.py` (20 lines): !/usr/bin/env python3
   _ask, occ_off, cflags, layer_flags, build
 - `tools/capture_cap.py` (222 lines): capture_cap.py - size caps for the PC's capture folders (task #60, owner D-proc-80). stdlib only.
   _read_json, load_caps, running_outdirs, _recent, _is_link, _root_ok, _under, prune, enforce, agent_log_writer, running_jobs
 - `tools/check_isa.py` (75 lines): !/usr/bin/env python3
   not_p3
-- `tools/cpu_slots.py` (137 lines): !/usr/bin/env python3
-  pool_dir, pool_size, _parent, inherited, Slot, _note, try_acquire, holder, acquire, slot, main
+- `tools/cpu_slots.py` (157 lines): !/usr/bin/env python3
+  pool_dir, pool_size, _parent, inherited, _mark, Slot, _note, try_acquire, holder, acquire, slot, main
 - `tools/crashlog.py` (107 lines): !/usr/bin/env python3
   read_reports, render_report, save_reports
 - `tools/deploy_safety.py` (167 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around

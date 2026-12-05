@@ -27,6 +27,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `slots` — slots: reads the arena&#x27;s slot offsets, sizes and live-phase masks (tests/emu_arena.py:125)
 - `pop` — Calls hl_pop (tests/emu_hl315.py:59)
 - 1481 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- 1479 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 
