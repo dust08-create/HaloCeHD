@@ -17,7 +17,7 @@ use crate::fr;
 use crate::proc::{Fail, Res, argv, check_call, check_output, hx};
 
 pub const ORG: i64 = 0x3B_5000;
-/// Release C offset: 64-byte aligned, after the asm part (O2); S5b (#350) took 0x100 back when the stats asm shrank (every flavour: asm -304 B).
+/// Release C offset: 64-byte aligned, after the asm part (O2); S5b (#350) took 0x100 back when the stats asm shrank (release, playtest, telem, ptagent: asm -304 B; study keeps 0x1C800: tests/cave_check.rs pins it).
 pub const OCC_OFF: i64 = 0x1_6500;
 /// TELEM (ptagent included) C offset.
 pub const OCC_OFF_DEBUG: i64 = 0x1_B100;
@@ -26,7 +26,7 @@ pub const OCC_OFF_FR: i64 = 0x1_B100;
 /// Playtest C offset; ptagent uses the TELEM offset.
 pub const OCC_OFF_PT: i64 = 0x1_8000;
 /// Study C offset; keeps 64-byte alignment.
-pub const OCC_OFF_STUDY: i64 = 0x1_C700;
+pub const OCC_OFF_STUDY: i64 = 0x1_C800;
 /// The standalone builder's default room; the build passes the flavour's.
 pub const OCC_MAX: i64 = 0x2_4000;
 
