@@ -959,8 +959,6 @@ aa_copy_hook:
     jmp [aa_copy_ret]
 aa_copy_ret: dd 0
 g_ovl_t0:    dd 0
-g_ovl_gus:   dd 0                             ; overlay GPU us (sum) / n
-g_ovl_gn:    dd 0
     FR_GUARD_BEGIN g_ovl_iss
 g_ovl_iss:   db 0, 0, 0, 0
     FR_GUARD_END g_ovl_iss

@@ -70,6 +70,23 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(CULL_RAS,  DEV,  SPAN,  CULL,      NONE)   /* the raster of the BSP occluder draw (ex occ_rast_cyc) */ \
     X(CULL_HYB,  DEV,  SPAN,  CULL,      NONE)   /* the hybrid GPU path: submit + readback CPU (occ_hyb.c); a sibling of the spans, NOT inside a CULL span (hyb_e / hyb_collect run outside them) */ \
     X(GEAA_CTR,  REL,  SPAN,  GEAA_REC,  NONE)   /* GEAA (#341 S3): the frame-contrast read (sc_poll), booked exactly (once per frame), inside REC. The one SEAM value = the hook (thunk, net of waits) + REC */ \
+    /* the stats PAGE quantities (S5b, #350 of #342; D-arch-112: timings and event counts only). Per-frame rows (PACE_WAIT, OVL_CPU: the asm hooks add CYCLES to pf_cyc, TEAR: events to pf_cnt)
+     * are closed by pf_frame into pf_us and into the page's period sum pf_ps (the page reads that sum, the formatter clears it); sample rows (the GPU read-back, frame-2) are added by gpu_frame
+     * into pf_ps / pf_pn (us sums / samples) and the phases into the IDX arrays pf_gph_us / pf_gph_cpu; MK and UPSC hold the last sample in pf_us */ \
+    X(GPU_BUSY,  REL,  SPAN,  NONE,      RES)    /* the GPU busy ESTIMATE (gov_gpu_busy_last, the span if none), us per sample: page sum pf_ps / pf_pn, window mean pf_mean */ \
+    X(GPU_STARVE, REL, SPAN,  NONE,      NONE)   /* GPU idle by cause (gov.c gb_step, per sample frame, us): STARVE / PACE / FLIP are contiguous (pf_window publishes their sample means in pf_mean) */ \
+    X(GPU_PACE,  REL,  SPAN,  NONE,      NONE) \
+    X(GPU_FLIP,  REL,  SPAN,  NONE,      NONE) \
+    X(GPU_PHASE, REL,  IDX,   NONE,      NONE)   /* the GM_* phases (+ UPSC / IDLE / CULL columns): the period sums pf_gph_us (GPU us) and pf_gph_cpu (CPU us), GPU_PHASE_N slots each */ \
+    X(GPU_SPAN,  REL,  SPAN,  NONE,      NONE)   /* the measured GPU span (window begin -> Present), us per sample: page sum pf_ps (counted by pf_pn[GPU_BUSY]) */ \
+    X(GPU_PERIOD, REL, SPAN,  NONE,      NONE)   /* the GPU frame period (Present -> Present), us: page sum pf_ps / pf_pn[GPU_PERIOD] */ \
+    X(PACE_WAIT, REL,  SPAN,  NONE,      NONE)   /* the present limiter / pacing wait (Halo's 0xBB060 and Sleep; LIMIT on the page), cycles in pf_cyc from the asm hooks; a wait, not in cpu_us */ \
+    X(UPSC,      REL,  SPAN,  NONE,      NONE)   /* the dynamic-resolution upscale's CPU (net of waits), us: the last sample in pf_us, the page column is pf_gph_cpu[GPU_PHASE_UPSC] */ \
+    X(MK,        REL,  SPAN,  NONE,      NONE)   /* the GPU markers' own CPU, us of the last frame (pf_us, written by gpu_frame) */ \
+    X(TEAR,      REL,  COUNT, NONE,      NONE)   /* late frames flipped at once (the flip-mode tear path), events: pf_cnt from the asm, pf_us per frame, pf_ps per period */ \
+    X(OVL_CPU,   REL,  SPAN,  NONE,      NONE)   /* the overlay's own draw CPU (net of waits), cycles in pf_cyc from present_hook; the governor excludes it from the frame (g_ovl_fr) */ \
+    X(OVL_GPU,   REL,  SPAN,  NONE,      NONE)   /* the overlay's own GPU time, us per sample: pf_ps / pf_pn */ \
+    X(OVL_FMT,   DEV,  SPAN,  NONE,      NONE)   /* the overlay's TEXT build (pf_ov_build, once a second), us of the last build: pf_us (dev only; not on the page yet) */ \
     /* ---- the marker: the rows above have a writer ---- */ \
     X(LIVE,      REL,  COUNT, NONE,      NONE) \
     X(CULL_CAT,  DEV,  IDX,   CULL,      NONE)   /* the CV_* categories of occ.c (22 + reserved): still cv0.c's exclusive scopes (S6) */ \
@@ -84,16 +101,10 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(GEAA_CONT, DEV,  SPAN,  GEAA_CPU,  NONE) \
     X(GEAA_HOUS, DEV,  SPAN,  GEAA_CPU,  NONE) \
     X(GEAA_BUS,  DEV,  SPAN,  GEAA_CPU,  NONE)   /* sem_buildus */ \
-    /* GPU idle and wait by cause (gov.c gb_step, 40_gpu_timing, 47_waits_limiter, 49_gpu_markers) */ \
-    X(GPU_BUSY,  REL,  SPAN,  NONE,      RES) \
-    X(GPU_STARVE, REL, SPAN,  NONE,      NONE) \
-    X(GPU_PACE,  REL,  SPAN,  NONE,      NONE) \
-    X(GPU_FLIP,  REL,  SPAN,  NONE,      NONE) \
-    X(GPU_PHASE, REL,  IDX,   NONE,      NONE)   /* the GM_* phases */ \
+    /* GPU timestamp slots (t0d.c); the GPU idle / busy / phase rows moved above the marker (S5b) */ \
     X(GPU_T0D,   DEV,  IDX,   NONE,      NONE)   /* the GPU timestamp slots (t0d.c) */ \
     /* governor and pacing: plain clocks use pf_now() and are exempt from the meter check (D-arch-93 q5) */ \
     X(GOV_FRAME, REL,  SPAN,  GOV,       NONE) \
-    X(PACE_WAIT, REL,  SPAN,  NONE,      NONE)   /* the present limiter / pacing wait */ \
     /* P6 counters: one owner (S4) for telem_pmc_init, sem_pmframe, i303_pmc1, hl315 */ \
     X(PMC0,      DEV,  PMC,   NONE,      NONE) \
     X(PMC1,      DEV,  PMC,   NONE,      NONE) \

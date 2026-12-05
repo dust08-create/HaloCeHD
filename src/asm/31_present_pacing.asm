@@ -39,7 +39,7 @@ present_hook:
     jbe     .ow
     mov     edx, eax
 .ow:sub     eax, edx
-    add     [g_ovl_cyc], eax
+    add     [OCC_pf_c_ovl], eax               ; the profiling module's OVL_CPU (pf_frame closes it)
     mov     [g_ovl_fr], eax                   ; this frame's overlay CPU (governors exclude it)
     pop     edx
     pop     eax
@@ -271,7 +271,7 @@ vsync_apply:
     cmp     eax, ecx
     jae     .fm
 .tear:
-    inc     dword [g_tear_cnt]
+    inc     dword [OCC_pf_n_tear]             ; the profiling module's TEAR
     inc     edi
 .fm:
     mov     eax, 0x80000000
@@ -340,7 +340,6 @@ g_pw_wait:    dd 0                        ; limiter / vblank waits (telemetry/de
 g_vbl_tsc:    dd 0
 g_vbl_per:    dd 0
 g_vbl_lim:    dd 0
-g_tear_cnt:   dd 0
 g_ip_low:     db 1                        ; constant-lag interpolation (always on)
 g_pffix:      db 1                        ; per-frame nodes follow the blended root
 ALIGN 4

@@ -149,7 +149,7 @@ gov_step:                                     ; EAX = frame time (TSC)
     xor     eax, eax
 .a4:mov     [OCC_gov_allow], eax
     mov     [OCC_gov_tsc_us], esi             ; governor TSC per us for the C meters
-    mov     dword [OCC_fa_wait], g_wait_all   ; the attribution thunks subtract the waits booked inside a bucket
+    mov     dword [OCC_pf_wait], g_wait_all   ; the attribution thunks subtract the waits booked inside a bucket
     ; governor meters: CPU us of our work behind each CPU lever (last finished frame). [0] is gone (#339): the culler's own CPU
     ; (governor M0, stats OCC MTR, telem met0) is the profiling module's pf_us[PQ_CULL] (src/pf.c; the asm reads pf_cull_us)
     mov     eax, [g_lgt_last_us]              ; light per-draw clip (incl. multi-rect)
@@ -302,7 +302,6 @@ g_gm_kick:    db 0                            ; governor KickOff after each chea
 ALIGN 4
 g_gm_t0:      dd 0
 g_gm_cyc:     dd 0                            ; marker CPU TSC this frame
-g_gm_last_us: dd 0
 ; governor the no-visual-change opts are always on; ADAPTIVE QUALITY (g_popts_on, menu only since )
 ; adds the ones that trade a little quality (light governor lever; flare results without the
 ; stall, decal stacking limit and small-shadow blur skip check g_popts_on directly)
