@@ -4,7 +4,8 @@
 //!   long-option prefixes, `--opt=O3`, `int(x, 0)` sizes, choices), with the same usage text, messages and exit codes
 //!   (2 for a usage error, 1 for a refusal or a failed step, 0 for a build).
 //! - `--info [flavour flags] [--opt L] [--cave-size N] [--defines A,B] [--cc CC] [--copt -OX] [--tag T]`: one JSON
-//!   line with what the Python callers read from `build.py` and `build_c.py` (level, tag, flavour, -D list,
+//!   line with what the Python callers read from `build.py` and `build_c.py` (level, tag, flavour, -D list, the nasm
+//!   `%define` lines `asm_defines` (#355: check_isa uses the build's own),
 //!   `OCC_OFF`, cave sizes, the C flags, `STRICT`, `LAYER_SRC`, `INT_ONLY`, each layer's flags); a refused level or
 //!   tag is `{"error": ...}`.
 //! - `--c-module GEN [--defines A,B] [--max-size N] [--opt L] [--cc CC] [--copt -OX]`: the C module alone
@@ -410,6 +411,7 @@ fn info(root: &str, args: &[String]) -> Result<String, String> {
     out.extend([
         ("flavour".into(), Value::Str(name.into())),
         ("c_defines".into(), Value::strs(&defines)),
+        ("asm_defines".into(), Value::Str(f.asm_defines())),
         ("occ_off".into(), int(cmod::occ_off(&defines))),
         ("cave_size".into(), int(cave.unwrap_or_else(|| flavour::cave_size(name, &opt).unwrap_or(0)))),
         ("cave_sizes".into(), Value::Obj(CAVE_SIZES.iter().map(|(n, s)| ((*n).to_owned(), int(*s))).collect())),
