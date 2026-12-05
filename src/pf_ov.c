@@ -13,8 +13,11 @@
 #ifndef PTAGENT                                         /* (the agent build is at the console-checked image end 0x465000 and has no room for two pages: it shows the NEW page only; its hardware job takes the OLD picture from main's build, whose page the fixtures prove byte for byte) */
 #define OV_TOGGLE                                         /* S5c (#351, D-arch-114, D-proc-26): the OLD page is still built in every flavour (the emulator suites of main read it: emu_perf, emu_res) and selected by ov_old; the owner's REVIEW build (build.py --owner-test, playtest) starts on the NEW page, registers BACK+RIGHT as the switch and labels the page. DELETE every OV_TOGGLE and OWNERTEST block of this file with the old page */
 #endif
+#if defined(OWNERTEST) && !defined(TELEM)           /* the review switch takes A/B slot 1: in telem that slot is the SEAM contrast cycle, so the owner-test page switch is playtest only */
+#define OV_REVIEW
+#endif
 #ifdef OV_TOGGLE
-#ifdef OWNERTEST
+#ifdef OV_REVIEW
 u8 ov_old = 0;                                            /* the page shown: 0 NEW, 1 OLD; the review build starts on the NEW page */
 static const char ov_old_nm[] = "OLD PAGE";               /* its A/B slot name: the old page's tags line shows 'R:OLD PAGE ON' */
 #else
@@ -23,6 +26,11 @@ u8 ov_old = 1;                                            /* every other flavour
 #define OV_AB_SKIP(p) ((u32)(p) == (u32)&ov_old)         /* the switch's own A/B slot is not a tag of the page (its label says it) */
 #else
 #define OV_AB_SKIP(p) 0
+#endif
+#if defined(TELEM) || defined(PLAYTEST)
+u8 ov_rel;                                                /* dev images: a poke of 1 builds the page as the RELEASE tier does (8 lines, no DEV, no detail lines) for the hardware cost measurement of the release FULL page (#351) */
+#else
+#define ov_rel 0
 #endif
 #define OV_TEXT_N 4096u                                   /* wchars of the text buffer and of the wrap buffer */
 #define OV_DYN_MODE 6u                                    /* 00_header.asm DYN_MODE: the DYNAMIC RESOLUTION row of res_modes */
@@ -491,8 +499,8 @@ static u16 *ov_n_l6(u16 *d)                               /* the GPU idle split,
 #if defined(TELEM) || defined(PLAYTEST)
     {
         u32 v = dev_sum_us;
-        d = pf_put(d, " DEV "); if (dev_n) v /= dev_n;
-        d = ov_us(d, v); *d++ = '/'; d = ov_us(d, dev_max_us);
+        if (!ov_rel) { d = pf_put(d, " DEV "); if (dev_n) v /= dev_n;
+        d = ov_us(d, v); *d++ = '/'; d = ov_us(d, dev_max_us); }
         dev_sum_us = 0; dev_n = 0; dev_max_us = 0;
     }
 #endif
@@ -597,8 +605,9 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
 #endif
 static void ov_new_reset(void)                            /* the cells only the OLD page read: reset here so a switch to it starts clean; the sample sums stay (window deltas, pf_wsamples) */
 {
-    OV_U32(OVS_LD_GPU) = 0; OV_U32(OVS_LD_FRAME) = 0; OV_U32(OVS_LD_N) = 0; OV_U32(OVS_GT_FRAMES) = 0;   /* (the VBL_WAIT / FLARE_WAIT sums are rows now: pf_frame follows them, a wrap is harmless) */
+    OV_U32(OVS_LD_GPU) = 0; OV_U32(OVS_LD_FRAME) = 0; OV_U32(OVS_LD_N) = 0; OV_U32(OVS_GT_FRAMES) = 0;   /* (the VBL_WAIT / FLARE_WAIT sums are cleared below) */
     pf_ps[PQ_PACE_WAIT] = 0; pf_ps[PQ_OVL_CPU] = 0;
+    OV_U32(OVS_LD_VBL) = 0; OV_U32(OVS_VW_CYC) = 0; pf_vbl0 = 0; pf_fl0 = 0;   /* (the VSYNC / FLARE sums too, with their frame-close snapshots: a switch to the old page must not show the sums of the whole NEW stretch; pf_wdelta reads a cleared sum with a zero snapshot as 0 change) */
     OV_U32(OVS_OC_N) = 0; OV_A32(OVS_OC_SUM)[0] = 0; OV_A32(OVS_OC_SUM)[1] = 0; OV_A32(OVS_OC_SUM)[2] = 0; OV_A32(OVS_OC_SUM)[3] = 0;
 #if defined(TELEM) || defined(PLAYTEST)
     OV_U32(OVS_LD_DEV_PREV) = dev_total;
@@ -614,7 +623,7 @@ static u16 *ov_build_new(u16 *d)
         if (tier >= 3u) {
             d = ov_n_l4(d); d = ov_n_l5(d); d = ov_n_l6(d); d = ov_n_l7(d); d = ov_n_l8(d);
 #if defined(TELEM) || defined(PLAYTEST)
-            d = ov_n_detail(d);
+            if (!ov_rel) d = ov_n_detail(d);
 #endif
         }
     }
@@ -650,7 +659,7 @@ void pf_ov_build(void *const *src)
     ov_s = src;
     t = d = (u16 *)ov_s[OVS_TEXT];
 #ifdef OV_TOGGLE
-#ifdef OWNERTEST
+#ifdef OV_REVIEW
     {   /* the review build: BACK+RIGHT (A/B slot 1) flips ov_old (41_clear.asm xors the byte the slot points at); it takes the slot from the shadow-batch switch of shd_batch.c (shb_pad 0 gives the slots back) */
         u32 *ab = OV_A32(OVS_AB);
         shb_pad = 0; ab[0] = (u32)&ov_old; ab[1] = (u32)ov_old_nm;

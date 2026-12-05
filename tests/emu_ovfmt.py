@@ -27,7 +27,7 @@ _FX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
 GOLD_NEW = os.path.join(_FX, 'ovfmt_new_%s.json' % VARIANT)
 GOLD_OLD = os.path.join(_FX, 'ovfmt_old_%s.json' % VARIANT)
 REVIEW = 'OCC_ov_old' in S                                # every flavour compiles the OLD page in (S5c) and selects it by ov_old
-OWNER = 'OCC_shb_pad' in S                                # the owner-test review build (build.py --owner-test): starts on the NEW page, registers BACK+RIGHT, labels the page
+OWNER = 'OCC_shb_pad' in S and LVL < 2                                # the owner-test review build (build.py --owner-test): starts on the NEW page, registers BACK+RIGHT, labels the page
 DEV, TEL = LVL >= 1, LVL >= 2
 
 def A(n):                                                # an asm label or a C global (OCC_ prefix in the symbol file)

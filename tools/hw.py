@@ -3920,8 +3920,7 @@ def fa_decode(rd):
     ov = {}                                           # S5b (#350): the overlay's own cost (pf rows OVL_CPU / OVL_GPU in release, OVL_FMT in dev); zeros when the overlay is off
     for nm in ('OVL_CPU', 'OVL_FMT'):
         if nm in gq: ov[nm.lower() + '_us'] = {'mean': rd('pf_mean', gq[nm] + 1)[gq[nm]], 'max': rd('pf_max', gq[nm] + 1)[gq[nm]], 'last': rd('pf_us', gq[nm] + 1)[gq[nm]]}
-    ps_, pn_ = rd('pf_ps', gq['OVL_GPU'] + 1)[gq['OVL_GPU']], rd('pf_pn', gq['OVL_GPU'] + 1)[gq['OVL_GPU']]
-    ov['ovl_gpu_us'] = {'sum_this_period': ps_, 'samples_this_period': pn_, 'mean': round(ps_ / pn_, 1) if pn_ else None}   # (the page's own second: cleared by the formatter each readout)
+    ov['ovl_gpu_us'] = {'mean': rd('pf_mean', gq['OVL_GPU'] + 1)[gq['OVL_GPU']]}   # (S5c: the governor-window mean per read-back sample, pf_wsamples; the period sums pf_ps / pf_pn are the OLD page's and nobody clears them under the new one)
     out['overlay'] = ov
     try:                                              # telem: the GEAA hook's own split (cumulative since `seam cmd stats clear`)
         c = rd('seam_cpu', 9); rb = rd('seam_rbk', 1 + 2 * len(SM_RBK)); m_ = lambda a, b: round(a / b, 1) if b else None
