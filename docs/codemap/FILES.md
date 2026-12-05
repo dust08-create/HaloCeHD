@@ -296,7 +296,7 @@
   boot, Bus, run, stop, pagebytes, crash_names, txt, fatx_legal, seeded, untouched
 - `tests/emu_rangekey.py` (354 lines): !/usr/bin/env python3
   build_env, check, Cull, flat, cost, release_cost, surf_tris, lists_for, misses, sid_counts, sid_suite, occ_st_now
-- `tests/emu_rate.py` (120 lines): !/usr/bin/env python3
+- `tests/emu_rate.py` (123 lines): !/usr/bin/env python3
   check, _dsl, ip_wrap, levels, label, pad, dynH, frame_model, run, acted
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
