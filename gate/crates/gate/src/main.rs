@@ -699,7 +699,7 @@ fn emu_plan(
     rows.push(Row::new(
         "emu strip",
         Verdict::Skip,
-        format!("{} suite(s) in the weekly tier, tests/run_all.py ({TABLE})", table.strip.len(), TABLE = emu::TABLE),
+        format!("{} suite(s); the weekly tier was retired (D-proc-116, {TABLE})", table.strip.len(), TABLE = emu::TABLE),
     ));
     let picked = emu::select(&table, &modules, &closures, changed, product, pipeline);
     let n = picked.iter().filter(|p| p.is_some()).count();
