@@ -297,7 +297,6 @@ label g_late_up	1
 label g_ld_frame	1
 label g_ld_gpu	1
 label g_ld_n	1
-label g_ld_vbl	1
 label g_lgt_cur	1
 label g_lgt_last_k	1
 label g_lgt_last_m	1
@@ -538,7 +537,6 @@ label g_vp_den	1
 label g_vp_num	1
 label g_vp_on	1
 label g_vsk	1
-label g_vw_cyc	1
 label g_vw_t0	1
 label g_wait_all	1
 label g_wait_run	1
@@ -1394,9 +1392,9 @@ lines src/asm/42_gov_glue_ab.asm	317
 lines src/asm/43_lights.asm	391
 lines src/asm/45_occ_glue.asm	2126
 lines src/asm/46_sky.asm	413
-lines src/asm/47_waits_limiter.asm	213
+lines src/asm/47_waits_limiter.asm	212
 lines src/asm/48_alpha_test.asm	69
-lines src/asm/49_gpu_markers.asm	674
+lines src/asm/49_gpu_markers.asm	673
 lines src/asm/50_zoom.asm	138
 lines src/asm/51_fb_pool.asm	183
 lines src/asm/52_cbsp.asm	156

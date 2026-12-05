@@ -17,6 +17,7 @@ for _l in open(_syms):
     _m = _re0.match(r'(OCC_\w+) equ 0x([0-9a-f]+)', _l)
     if _m and _m.group(1) not in S: S[_m.group(1)] = int(_m.group(2), 16)
 import pf_ids; pf_ids.legacy(S)   # (S5b #350: the stats page's old cells are rows of the profiling module)
+OLDP = 'OCC_ov_old' in S or 'OCC_pf_stats_line' in S          # the OLD stats page is built in this image (S5c #351: not in ptagent); its text checks are skipped otherwise
 def OST(n): return S['OCC_occ_st'] + S['OCC_ovf_' + n] - S['OCC_occ_last']   # task 016: address of occ_st.<field> (the overlay's OCC_ovf_ symbols = &occ_last.<field>)
 for _l in open(sys.argv[2]):                                          # BUG-012: report slot constants (equ) from the map
     _m = _re0.match(r'\s*([0-9A-Fa-f]{8})\s+(\w+_SLOT0)\s*$', _l)
@@ -202,99 +203,100 @@ for k_ in range(28): E.w32(S['g_gt_us'] + 4 * k_, 1000 + 100 * k_); E.w32(S['g_g
 E.w32(S['g_gt_n'], 1); E.w32(S['g_gt_span'], 30000); E.w32(S['g_gt_msp'], 31000); E.w32(S['g_gt_nper'], 1); E.w32(S['g_gt_per'], 33333)
 print('== stats text')
 E.w32(S['st_mmstats'] + 4, 32768); E.w32(S['st_mmstats'] + 8, 11264); E.w32(S['st_fps10'], 299)
-E.w32(S['g_tsc_per_us'], 1400)
-E.mu.mem_write(S['set_stats'], bytes([3])); E.call(S['stats_tier'])
-E.w32(S['g_st_x1'], 1132)                          # v2.11-perf40 HD overlay width
-E.call(S['res_compute'], eax=3); E.call(S['stats_build'])
-txt = E.mem(S['st_text'], 3072).decode('utf-16le').split('\0\0')[0].split('\0')
-for l in txt: print('   |', l, ' (%d ch)' % len(l))
-gl = [l for l in txt if l.startswith('GPU CLR ')][0]; cl = [l for l in txt if l.startswith('CPU CULL ')][0]
-names_ = lambda l: [w for w in l.split()[1:] if not w.replace('.', '').isdigit()]
-check('task 016 GPU phase line: GPU prefix, 13 columns CLR..SCOPE UPSC HUD IDLE', names_(gl) == 'CLR SKY PREP OBJ BSP1 LIT BSPN FX GLOW SCOPE UPSC HUD IDLE'.split())
-check('task 016 CPU phase line: CULL first, UPSC, no WAIT', names_(cl) == 'CULL CLR SKY PREP OBJ BSP1 LIT BSPN FX GLOW SCOPE UPSC HUD'.split())
-check('task 016 load line (CPU n% OF FRAME, GPU EST, WAIT GPU / LIMIT) after the basic lines', any(l.startswith('CPU ') and '% OF FRAME  GPU EST ' in l and 'WAIT GPU ' in l and ' LIMIT ' in l for l in txt) and not any(l.startswith('LOAD CPU') for l in txt))
-check('task 016 estimate line: GPU EST (SPAN) OF .. MS FRAME, NV2A, CPU MHZ, OVL', any(l.startswith('GPU EST ') and ' (SPAN ' in l and '+POST' not in l and ') OF ' in l and 'NV2A ' in l and ' OVL CPU ' in l for l in txt))
-check('LIT / BSPN / FX detail lines present (LIT starts with FLARE, ENVSHD; no SHADOW / DIFF)', any(l.startswith('LIT FLARE ') and '  ENVSHD ' in l for l in txt) and any(l.startswith('BSPN SPLM') for l in txt) and any(l.startswith('FX PRE') for l in txt)
-      and not any('SHADOW' in l or 'DIFF' in l for l in txt))
-check('task 016 removed fields gone: HIZ, RCV, GL_SPEC slot; LGT shown h/t; gov12 M0: levers 6 values (GL_OCC slot gone too; task 078c: slot 7 = the GEAA lever shown last)', not any(x in ' '.join(txt) for x in ('HIZ', 'RCV', 'LGT/', 'DYN avg')) and any(' LGT ' in l and '/' in l.split(' LGT ')[1].split()[0] for l in txt)
-      and any(_re0.match(r'GOV T \S+ C \S+ G EST \S+  (CPU|GPU) LV \d+/\d+/\d+/\d+/\d+/\d+  P ', l) for l in txt))
-check('gov12 M0 OCC line: OCC ON MTR n US (the culler meter gov_meter[0]), no culler level (OCC LV)', any(_re0.match(r'OCC ON MTR \d+ US  CPU ', l) for l in txt) and not any('OCC LV' in l for l in txt))
-wl = max(40, (E.r32(S['g_st_x1']) - 8) >> 3)          # the wrap limit (src/pf_ov.c ov_wrap)
-check('v2.11-perf40 every overlay line within the wrap limit (%d ch at 1138x640)' % wl, wl == 140 and all(len(l) <= wl for l in txt))
-E.call(S['stats_build']); txt2 = E.mem(S['st_text'], 8192).decode('utf-16le').split('\0\0')[0].split('\0')
-E.w32(S['g_st_x1'], 632); E.call(S['stats_build'])
-t43 = E.mem(S['st_text'], 8192).decode('utf-16le').split('\0\0')[0].split('\0')
-check('4:3 layout (78 ch): long lines wrapped at spaces, continuations indented, no text lost',
-      all(len(l) <= 78 for l in t43) and len(t43) > len(txt2) and ' '.join(' '.join(t43).split()) == ' '.join(' '.join(txt2).split()) and any(l.startswith('    ') for l in t43))
-E.w32(S['g_st_x1'], 1132)
-def perf_only_lines():                               # #349: stats_build with the basic lines off, PERF STATS on, no load sums, one line per text line (no wrap)
-    sv = (E.mem(S['set_stats'], 1), E.mem(S['set_pstats'], 1), E.r32(S['g_st_x1']), E.r32(S['g_ld_n']))
-    E.mu.mem_write(S['set_stats'], b'\0'); E.mu.mem_write(S['set_pstats'], b'\1'); E.w32(S['g_st_x1'], 8 + 8 * 1000); E.w32(S['g_ld_n'], 0)
-    E.call(S['stats_build']); out = E.mem(S['st_text'], 3200).decode('utf-16le').split('\0\0')[0].split('\0')
-    E.mu.mem_write(S['set_stats'], sv[0]); E.mu.mem_write(S['set_pstats'], sv[1]); E.w32(S['g_st_x1'], sv[2]); E.w32(S['g_ld_n'], sv[3])
-    return out
-if 'OCC_dev_n' in S:
-    # Task 103: DEV and GPU refresh counts are independent. The DEV formatter
-    # must preserve the GPU divisor even with no DEV samples (the box crash).
-    phase_text = []
-    for dn, want in ((0, 'DEV 0.0/0.0'), (2, 'DEV 3.0/4.0')):
-        for k_ in range(28):
-            E.w32(S['g_gt_us'] + 4 * k_, 6000); E.w32(S['g_gt_cpu'] + 4 * k_, 6000)
-        E.w32(S['g_gt_n'], 3); E.w32(S['g_xs_cull'], 6000); E.w32(S['g_xs_upsc'], 6000)
-        E.w32(S['OCC_dev_n'], dn); E.w32(S['OCC_dev_sum_us'], 6000 if dn else 0)
-        E.w32(S['OCC_dev_max_us'], 4000 if dn else 0)
-        lines = perf_only_lines()                        # the real stats_build, PERF STATS lines only (stats_gpu_lines is C now: src/pf_ov.c ov_gpu_lines)
-        check('DEV count %d: correct mean/max and counters reset' % dn,
-              want in lines[0] and all(E.r32(S['OCC_' + k]) == 0 for k in ('dev_n', 'dev_sum_us', 'dev_max_us')))
-        phase_text.append(lines[1:4])
-    check('GPU count 3 survives DEV counts 0 and 2: group/detail averages stay 2.0 ms',
-          phase_text[0] == phase_text[1] and phase_text[1][0].startswith('GPU CLR 2.0  SKY 2.0')
-          and phase_text[1][1].startswith('CPU CULL 2.0  CLR 2.0') and phase_text[1][2].startswith('LIT FLARE 2.0'))
-def tier_txt(t, ms=0, est=True):
-    E.mu.mem_write(S['set_stats'], bytes([t])); E.call(S['stats_tier']); E.w32(S['g_cur_ms'], ms)
-    E.w32(S['g_ld_n'], 10); E.w32(S['g_ld_frame'], 1400 * 33333 * 10 & 0xffffffff); E.w32(S['g_ld_gpu'], 1400 * 10000 * 10)
-    E.w32(S['OCC_gov_gpu_meas'], 1); E.w32(S['OCC_gov_gpu_busy_last'], 30000 if est else 0)       # an estimate exists: the label says EST
-    E.w32(S['g_gt_n'], 10); E.w32(S['g_gt_span'], 30000 * 10); E.w32(S['g_gt_nper'], 10); E.w32(S['g_gt_per'], 33333 * 10)
-    if 'OCC_dev_total' in S:
-        # The synthetic overlay cost is part of the dev ledger in dev builds.
-        E.w32(S['ld_dev_prev'], E.r32(S['OCC_dev_total']) - E.r32(S['g_ovl_cyc']))
-    E.call(S['stats_build'])
-    return E.mem(S['st_text'], 3072).decode('utf-16le').split('\0\0')[0].split('\0')
-E.w32(S['st_tears'], 3); E.w32(S['st_ip'], 7)
-E.w32(S['g_res_cur'], 3); E.w32(S['g_ovl_cyc'], 1400 * 800 * 10); E.w32(S['g_ovl_gus'], 800 * 10); E.w32(S['g_ovl_gn'], 10)
-E.mu.mem_write(S['g_ip_en'], b'\1')
-t1 = tier_txt(1); E.w32(S['g_ovl_cyc'], 1400 * 800 * 10); t2 = tier_txt(2, 0x1021); E.w32(S['g_ovl_cyc'], 1400 * 800 * 10); E.w32(S['g_ovl_gus'], 800 * 10); E.w32(S['g_ovl_gn'], 10); t3 = tier_txt(3, 0x1121)
-print('   tier 1:', t1); print('   tier 2:', t2); print('   tier 3:', t3)
-check('task 016 FPS tier: one line = FPS + TEARS + the BACK+DOWN hint; no CAD / SLK / IPK / FREE / load line',
-      len(t1) == 1 and t1[0].startswith('FPS 29.9') and ' TEARS 3' in t1[0] and 'BACK+DOWN' in t1[0] and not any(x in t1[0] for x in ('CAD', 'SLK', 'IPK', 'FREE', 'R:')))
-check('task 016 LIGHT tier: 3 lines: FPS TEARS / size AA FREE hint / CPU % OF FRAME GPU EST WAIT GPU LIMIT (68% = 100 - (10.0 wait + 0.8 overlay) / 33.3)',
-      len(t2) == 3 and t2[0].startswith('FPS 29.9') and ' CAD ' not in t2[0] and ' TEARS 3' in t2[0] and 'SLK' not in t2[0]
-      and 'MSAA 2X' in t2[1] and 'FREE ' in t2[1] and 'BACK+DOWN' in t2[1] and t2[1].index('MSAA') < t2[1].index('FREE')
-      and t2[2].startswith('CPU 68% OF FRAME  GPU EST 90%  WAIT GPU 10.0 LIMIT 0.0 MS') and 'VSYNC' not in t2[2])
-check('task 016 FULL tier: same 3 lines + VSYNC / FLARE / FRAME on the load line, AA by name (MSAA 2X Q), GPU lines, OVL CPU + GPU on the estimate line',
-      'MSAA 2X Q' in t3[1] and t3[2].startswith('CPU ') and ' VSYNC ' in t3[2] and ' FLARE ' in t3[2] and 'MS  FRAME 33.3' in t3[2]
-      and any(l.startswith('GPU CLR ') for l in t3) and any(l.startswith('GPU EST ') and 'OVL CPU 0.8 GPU 0.8' in l for l in t3))
-check('task 016 FULL: debug tags last (A/B slots, IPK; NET with LAN in telem builds), not on the lower tiers',
-      not any('SLK' in l or ' CAD ' in l or 'PACE ON' in l for l in t3) and 'IPK 7' in t3[-1] and (' R:' in ' ' + t3[-1] if 'OCC_seam_ctr_rb' in S else 'L:GOV' in t3[-1]) and not any('IPK' in l or ' IP ' in l for l in t3[:-1]) and ('NET' not in t3[-1] or ' LAN ' in t3[-1]))
-check('FULL: the debug tags line ends with the build tag (which xbe is running)',
-      t3[-1].endswith('  ' + os.path.splitext(os.path.basename(sys.argv[1]))[0]))
-for ms_, nm in ((0x2012, 'SSAA 2X V'), (0x2021, 'SSAA 2X H'), (0x2022, 'SSAA 4X'), (0x2222, 'SSAA 4X G'), (0x1222, 'MSAA 4X G'), (0x2011, 'NO AA'), (0, 'NO AA'), (0x1022, 'MSAA 4X')):
-    check('AA name %04x -> %s' % (ms_, nm), ('  %s ' % nm) in tier_txt(2, ms_)[1])
-# DYN: the live height (governor or legacy: both go through dyn_set_level -> g_dyn_H), not the legacy window
-E.w32(S['g_res_cur'], 6); E.w32(S['g_dyn_H'], 504); E.w32(S['g_dyn_maxH'], 720); E.w32(S['g_dyn_changes'], 12)
-d2 = tier_txt(2)
-check('task 016 DYN: live height / max and the change count, (no legacy window globals any more)', '  DYN 504/720 C 12' in d2[1] and d2[1].index('FREE') < d2[1].index('DYN'))
-E.w32(S['g_dyn_H'], 360)
-check('task 016 DYN: follows g_dyn_H', '  DYN 360/720 C 12' in tier_txt(2)[1] and 'DYN 360/720 C 12' in tier_txt(3)[1])
-E.w32(S['g_dyn_H'], 0); E.w32(S['g_res_cur'], 3)
-ne2, ne3 = tier_txt(2, 0x1021, est=False), tier_txt(3, 0x1121, est=False)
-check('task 016 no busy estimate (gpu_meas 0 / no samples): the label says GPU, not GPU EST (load line and estimate line)',
-      ne2[2].startswith('CPU ') and '% OF FRAME  GPU ' in ne2[2] and 'GPU EST' not in ne2[2] and any(l.startswith('GPU ') and ' (SPAN ' in l for l in ne3) and not any(l.startswith('GPU EST') for l in ne3))
-E.w32(S['g_xs_cull'], 777); E.w32(S['g_xs_upsc'], 777); E.mu.mem_write(S['set_stats'], bytes([2])); E.call(S['stats_tier'])
-check('task 016 FULL off (tier change): the CULL / UPSC CPU sums are cleared', E.r32(S['g_xs_cull']) == 0 and E.r32(S['g_xs_upsc']) == 0)
-E.w32(S['g_xs_cull'], 777); E.w32(S['g_xs_upsc'], 777); E.mu.mem_write(S['set_stats'], bytes([3])); E.call(S['stats_tier']); E.w32(S['g_gt_n'], 1); E.call(S['stats_build'])
-check('task 016 the overlay period restart (stats_gpu_lines .clr) clears them too', E.r32(S['g_xs_cull']) == 0 and E.r32(S['g_xs_upsc']) == 0)
-check('task 016 DYN: absent outside dynamic resolution', 'DYN' not in ' '.join(tier_txt(3)))
+if OLDP:                                            # the OLD page text: tiers, phase lines, load line, wrap
+    E.w32(S['g_tsc_per_us'], 1400)
+    E.mu.mem_write(S['set_stats'], bytes([3])); E.call(S['stats_tier'])
+    E.w32(S['g_st_x1'], 1132)                          # v2.11-perf40 HD overlay width
+    E.call(S['res_compute'], eax=3); E.call(S['stats_build'])
+    txt = E.mem(S['st_text'], 3072).decode('utf-16le').split('\0\0')[0].split('\0')
+    for l in txt: print('   |', l, ' (%d ch)' % len(l))
+    gl = [l for l in txt if l.startswith('GPU CLR ')][0]; cl = [l for l in txt if l.startswith('CPU CULL ')][0]
+    names_ = lambda l: [w for w in l.split()[1:] if not w.replace('.', '').isdigit()]
+    check('task 016 GPU phase line: GPU prefix, 13 columns CLR..SCOPE UPSC HUD IDLE', names_(gl) == 'CLR SKY PREP OBJ BSP1 LIT BSPN FX GLOW SCOPE UPSC HUD IDLE'.split())
+    check('task 016 CPU phase line: CULL first, UPSC, no WAIT', names_(cl) == 'CULL CLR SKY PREP OBJ BSP1 LIT BSPN FX GLOW SCOPE UPSC HUD'.split())
+    check('task 016 load line (CPU n% OF FRAME, GPU EST, WAIT GPU / LIMIT) after the basic lines', any(l.startswith('CPU ') and '% OF FRAME  GPU EST ' in l and 'WAIT GPU ' in l and ' LIMIT ' in l for l in txt) and not any(l.startswith('LOAD CPU') for l in txt))
+    check('task 016 estimate line: GPU EST (SPAN) OF .. MS FRAME, NV2A, CPU MHZ, OVL', any(l.startswith('GPU EST ') and ' (SPAN ' in l and '+POST' not in l and ') OF ' in l and 'NV2A ' in l and ' OVL CPU ' in l for l in txt))
+    check('LIT / BSPN / FX detail lines present (LIT starts with FLARE, ENVSHD; no SHADOW / DIFF)', any(l.startswith('LIT FLARE ') and '  ENVSHD ' in l for l in txt) and any(l.startswith('BSPN SPLM') for l in txt) and any(l.startswith('FX PRE') for l in txt)
+          and not any('SHADOW' in l or 'DIFF' in l for l in txt))
+    check('task 016 removed fields gone: HIZ, RCV, GL_SPEC slot; LGT shown h/t; gov12 M0: levers 6 values (GL_OCC slot gone too; task 078c: slot 7 = the GEAA lever shown last)', not any(x in ' '.join(txt) for x in ('HIZ', 'RCV', 'LGT/', 'DYN avg')) and any(' LGT ' in l and '/' in l.split(' LGT ')[1].split()[0] for l in txt)
+          and any(_re0.match(r'GOV T \S+ C \S+ G EST \S+  (CPU|GPU) LV \d+/\d+/\d+/\d+/\d+/\d+  P ', l) for l in txt))
+    check('gov12 M0 OCC line: OCC ON MTR n US (the culler meter gov_meter[0]), no culler level (OCC LV)', any(_re0.match(r'OCC ON MTR \d+ US  CPU ', l) for l in txt) and not any('OCC LV' in l for l in txt))
+    wl = max(40, (E.r32(S['g_st_x1']) - 8) >> 3)          # the wrap limit (src/pf_ov.c ov_wrap)
+    check('v2.11-perf40 every overlay line within the wrap limit (%d ch at 1138x640)' % wl, wl == 140 and all(len(l) <= wl for l in txt))
+    E.call(S['stats_build']); txt2 = E.mem(S['st_text'], 8192).decode('utf-16le').split('\0\0')[0].split('\0')
+    E.w32(S['g_st_x1'], 632); E.call(S['stats_build'])
+    t43 = E.mem(S['st_text'], 8192).decode('utf-16le').split('\0\0')[0].split('\0')
+    check('4:3 layout (78 ch): long lines wrapped at spaces, continuations indented, no text lost',
+          all(len(l) <= 78 for l in t43) and len(t43) > len(txt2) and ' '.join(' '.join(t43).split()) == ' '.join(' '.join(txt2).split()) and any(l.startswith('    ') for l in t43))
+    E.w32(S['g_st_x1'], 1132)
+    def perf_only_lines():                               # #349: stats_build with the basic lines off, PERF STATS on, no load sums, one line per text line (no wrap)
+        sv = (E.mem(S['set_stats'], 1), E.mem(S['set_pstats'], 1), E.r32(S['g_st_x1']), E.r32(S['g_ld_n']))
+        E.mu.mem_write(S['set_stats'], b'\0'); E.mu.mem_write(S['set_pstats'], b'\1'); E.w32(S['g_st_x1'], 8 + 8 * 1000); E.w32(S['g_ld_n'], 0)
+        E.call(S['stats_build']); out = E.mem(S['st_text'], 3200).decode('utf-16le').split('\0\0')[0].split('\0')
+        E.mu.mem_write(S['set_stats'], sv[0]); E.mu.mem_write(S['set_pstats'], sv[1]); E.w32(S['g_st_x1'], sv[2]); E.w32(S['g_ld_n'], sv[3])
+        return out
+    if 'OCC_dev_n' in S:
+        # Task 103: DEV and GPU refresh counts are independent. The DEV formatter
+        # must preserve the GPU divisor even with no DEV samples (the box crash).
+        phase_text = []
+        for dn, want in ((0, 'DEV 0.0/0.0'), (2, 'DEV 3.0/4.0')):
+            for k_ in range(28):
+                E.w32(S['g_gt_us'] + 4 * k_, 6000); E.w32(S['g_gt_cpu'] + 4 * k_, 6000)
+            E.w32(S['g_gt_n'], 3); E.w32(S['g_xs_cull'], 6000); E.w32(S['g_xs_upsc'], 6000)
+            E.w32(S['OCC_dev_n'], dn); E.w32(S['OCC_dev_sum_us'], 6000 if dn else 0)
+            E.w32(S['OCC_dev_max_us'], 4000 if dn else 0)
+            lines = perf_only_lines()                        # the real stats_build, PERF STATS lines only (stats_gpu_lines is C now: src/pf_ov.c ov_gpu_lines)
+            check('DEV count %d: correct mean/max and counters reset' % dn,
+                  want in lines[0] and all(E.r32(S['OCC_' + k]) == 0 for k in ('dev_n', 'dev_sum_us', 'dev_max_us')))
+            phase_text.append(lines[1:4])
+        check('GPU count 3 survives DEV counts 0 and 2: group/detail averages stay 2.0 ms',
+              phase_text[0] == phase_text[1] and phase_text[1][0].startswith('GPU CLR 2.0  SKY 2.0')
+              and phase_text[1][1].startswith('CPU CULL 2.0  CLR 2.0') and phase_text[1][2].startswith('LIT FLARE 2.0'))
+    def tier_txt(t, ms=0, est=True):
+        E.mu.mem_write(S['set_stats'], bytes([t])); E.call(S['stats_tier']); E.w32(S['g_cur_ms'], ms)
+        E.w32(S['g_ld_n'], 10); E.w32(S['g_ld_frame'], 1400 * 33333 * 10 & 0xffffffff); E.w32(S['g_ld_gpu'], 1400 * 10000 * 10)
+        E.w32(S['OCC_gov_gpu_meas'], 1); E.w32(S['OCC_gov_gpu_busy_last'], 30000 if est else 0)       # an estimate exists: the label says EST
+        E.w32(S['g_gt_n'], 10); E.w32(S['g_gt_span'], 30000 * 10); E.w32(S['g_gt_nper'], 10); E.w32(S['g_gt_per'], 33333 * 10)
+        if 'OCC_dev_total' in S:
+            # The synthetic overlay cost is part of the dev ledger in dev builds.
+            E.w32(S['ld_dev_prev'], E.r32(S['OCC_dev_total']) - E.r32(S['g_ovl_cyc']))
+        E.call(S['stats_build'])
+        return E.mem(S['st_text'], 3072).decode('utf-16le').split('\0\0')[0].split('\0')
+    E.w32(S['st_tears'], 3); E.w32(S['st_ip'], 7)
+    E.w32(S['g_res_cur'], 3); E.w32(S['g_ovl_cyc'], 1400 * 800 * 10); E.w32(S['g_ovl_gus'], 800 * 10); E.w32(S['g_ovl_gn'], 10)
+    E.mu.mem_write(S['g_ip_en'], b'\1')
+    t1 = tier_txt(1); E.w32(S['g_ovl_cyc'], 1400 * 800 * 10); t2 = tier_txt(2, 0x1021); E.w32(S['g_ovl_cyc'], 1400 * 800 * 10); E.w32(S['g_ovl_gus'], 800 * 10); E.w32(S['g_ovl_gn'], 10); t3 = tier_txt(3, 0x1121)
+    print('   tier 1:', t1); print('   tier 2:', t2); print('   tier 3:', t3)
+    check('task 016 FPS tier: one line = FPS + TEARS + the BACK+DOWN hint; no CAD / SLK / IPK / FREE / load line',
+          len(t1) == 1 and t1[0].startswith('FPS 29.9') and ' TEARS 3' in t1[0] and 'BACK+DOWN' in t1[0] and not any(x in t1[0] for x in ('CAD', 'SLK', 'IPK', 'FREE', 'R:')))
+    check('task 016 LIGHT tier: 3 lines: FPS TEARS / size AA FREE hint / CPU % OF FRAME GPU EST WAIT GPU LIMIT (68% = 100 - (10.0 wait + 0.8 overlay) / 33.3)',
+          len(t2) == 3 and t2[0].startswith('FPS 29.9') and ' CAD ' not in t2[0] and ' TEARS 3' in t2[0] and 'SLK' not in t2[0]
+          and 'MSAA 2X' in t2[1] and 'FREE ' in t2[1] and 'BACK+DOWN' in t2[1] and t2[1].index('MSAA') < t2[1].index('FREE')
+          and t2[2].startswith('CPU 68% OF FRAME  GPU EST 90%  WAIT GPU 10.0 LIMIT 0.0 MS') and 'VSYNC' not in t2[2])
+    check('task 016 FULL tier: same 3 lines + VSYNC / FLARE / FRAME on the load line, AA by name (MSAA 2X Q), GPU lines, OVL CPU + GPU on the estimate line',
+          'MSAA 2X Q' in t3[1] and t3[2].startswith('CPU ') and ' VSYNC ' in t3[2] and ' FLARE ' in t3[2] and 'MS  FRAME 33.3' in t3[2]
+          and any(l.startswith('GPU CLR ') for l in t3) and any(l.startswith('GPU EST ') and 'OVL CPU 0.8 GPU 0.8' in l for l in t3))
+    check('task 016 FULL: debug tags last (A/B slots, IPK; NET with LAN in telem builds), not on the lower tiers',
+          not any('SLK' in l or ' CAD ' in l or 'PACE ON' in l for l in t3) and 'IPK 7' in t3[-1] and (' R:' in ' ' + t3[-1] if 'OCC_seam_ctr_rb' in S else 'L:GOV' in t3[-1]) and not any('IPK' in l or ' IP ' in l for l in t3[:-1]) and ('NET' not in t3[-1] or ' LAN ' in t3[-1]))
+    check('FULL: the debug tags line ends with the build tag (which xbe is running)',
+          t3[-1].endswith('  ' + os.path.splitext(os.path.basename(sys.argv[1]))[0]))
+    for ms_, nm in ((0x2012, 'SSAA 2X V'), (0x2021, 'SSAA 2X H'), (0x2022, 'SSAA 4X'), (0x2222, 'SSAA 4X G'), (0x1222, 'MSAA 4X G'), (0x2011, 'NO AA'), (0, 'NO AA'), (0x1022, 'MSAA 4X')):
+        check('AA name %04x -> %s' % (ms_, nm), ('  %s ' % nm) in tier_txt(2, ms_)[1])
+    # DYN: the live height (governor or legacy: both go through dyn_set_level -> g_dyn_H), not the legacy window
+    E.w32(S['g_res_cur'], 6); E.w32(S['g_dyn_H'], 504); E.w32(S['g_dyn_maxH'], 720); E.w32(S['g_dyn_changes'], 12)
+    d2 = tier_txt(2)
+    check('task 016 DYN: live height / max and the change count, (no legacy window globals any more)', '  DYN 504/720 C 12' in d2[1] and d2[1].index('FREE') < d2[1].index('DYN'))
+    E.w32(S['g_dyn_H'], 360)
+    check('task 016 DYN: follows g_dyn_H', '  DYN 360/720 C 12' in tier_txt(2)[1] and 'DYN 360/720 C 12' in tier_txt(3)[1])
+    E.w32(S['g_dyn_H'], 0); E.w32(S['g_res_cur'], 3)
+    ne2, ne3 = tier_txt(2, 0x1021, est=False), tier_txt(3, 0x1121, est=False)
+    check('task 016 no busy estimate (gpu_meas 0 / no samples): the label says GPU, not GPU EST (load line and estimate line)',
+          ne2[2].startswith('CPU ') and '% OF FRAME  GPU ' in ne2[2] and 'GPU EST' not in ne2[2] and any(l.startswith('GPU ') and ' (SPAN ' in l for l in ne3) and not any(l.startswith('GPU EST') for l in ne3))
+    E.w32(S['g_xs_cull'], 777); E.w32(S['g_xs_upsc'], 777); E.mu.mem_write(S['set_stats'], bytes([2])); E.call(S['stats_tier'])
+    check('task 016 FULL off (tier change): the CULL / UPSC CPU sums are cleared', E.r32(S['g_xs_cull']) == 0 and E.r32(S['g_xs_upsc']) == 0)
+    E.w32(S['g_xs_cull'], 777); E.w32(S['g_xs_upsc'], 777); E.mu.mem_write(S['set_stats'], bytes([3])); E.call(S['stats_tier']); E.w32(S['g_gt_n'], 1); E.call(S['stats_build'])
+    check('task 016 the overlay period restart (stats_gpu_lines .clr) clears them too', E.r32(S['g_xs_cull']) == 0 and E.r32(S['g_xs_upsc']) == 0)
+    check('task 016 DYN: absent outside dynamic resolution', 'DYN' not in ' '.join(tier_txt(3)))
 E.w32(S['st_tears'], 0); E.w32(S['st_ip'], 0); E.w32(S['g_ovl_cyc'], 0); E.w32(S['g_ovl_gus'], 0); E.w32(S['g_ovl_gn'], 0)
 E.mu.mem_write(S['set_pstats'], b'\0'); E.mu.mem_write(S['g_gmark'], b'\0')
 for t_, want in ((0, (0, 1, 0)), (1, (0, 1, 0)), (2, (0, 1, 0)), (3, (1, 1, 0))):   # gov4: cheap markers = all every frame
@@ -530,18 +532,19 @@ rc, k2, _ = spot((2, -0.5, 0), (0, -1, 0), 6, fn='lsc_547a0', idx=5)
 check('specular path (0x547A0) uses the cone too (entry 5)', k2 == 1 and rc is not None and rc[0] > 800)
 check('stack balanced after the cone path', E.mu.reg_read(UC_X86_REG_ESP) == 0x50F000)
 BUF = 0x80E70000
-def opts_lines():                                     # the GOV / ADAPTIVE QUALITY / OCC lines (stats_opts_line is C now: ov_opts_line): the real stats_build with no GPU / load sums
-    g0 = E.r32(S['g_gt_n']); E.w32(S['g_gt_n'], 0)
-    out = perf_only_lines(); E.w32(S['g_gt_n'], g0)
-    return out
-E.w32(S['g_lgt_last_t'], 37); E.w32(S['g_lgt_last_us'], 150); L_ = opts_lines(); print('  overlay:', L_[:3])
-check('gov5 overlay: GOV line first, then ADAPTIVE QUALITY with LIGHT SC n a% T3.7% 150US M n N n  CONE n  VIS LATE (009: no SPEC SKIP; task 202: no SHD SC)',
-      L_[0].startswith('GOV T') and ' MK ' in L_[0] and 'LIGHT SC 0 0% T3.7% 150US M0 N0  CONE 0' in L_[1] and 'SPEC SKIP' not in L_[1] and 'VIS LATE' in L_[1]
-      and 'SHD SC' not in ' '.join(L_))
-check('gov5 overlay: removed fields gone (ATEST, cone reasons, CPU!, PERF OPTS label)', all(x not in ' '.join(L_) for x in ('ATEST', '(X', 'CPU!', 'PERF OPTS')))
-oo_ = E.mem(S['g_occ_on'], 1); E.mu.mem_write(S['g_occ_on'], b'\0'); E.w32(S['OCC_pf_cull_us'], 0); L_ = opts_lines()
-check('gov12 M0 OCC line with OCCLUSION CULLING OFF: "OCC OFF MTR 0 US" and none of the culler fields', 'OCC OFF MTR 0 US' in L_ and not any(' CPU ' in l and ' MS AVG' in l for l in L_))
-E.mu.mem_write(S['g_occ_on'], oo_)
+if OLDP:                                            # the OLD page GOV / ADAPTIVE QUALITY / OCC lines
+    def opts_lines():                                     # the GOV / ADAPTIVE QUALITY / OCC lines (stats_opts_line is C now: ov_opts_line): the real stats_build with no GPU / load sums
+        g0 = E.r32(S['g_gt_n']); E.w32(S['g_gt_n'], 0)
+        out = perf_only_lines(); E.w32(S['g_gt_n'], g0)
+        return out
+    E.w32(S['g_lgt_last_t'], 37); E.w32(S['g_lgt_last_us'], 150); L_ = opts_lines(); print('  overlay:', L_[:3])
+    check('gov5 overlay: GOV line first, then ADAPTIVE QUALITY with LIGHT SC n a% T3.7% 150US M n N n  CONE n  VIS LATE (009: no SPEC SKIP; task 202: no SHD SC)',
+          L_[0].startswith('GOV T') and ' MK ' in L_[0] and 'LIGHT SC 0 0% T3.7% 150US M0 N0  CONE 0' in L_[1] and 'SPEC SKIP' not in L_[1] and 'VIS LATE' in L_[1]
+          and 'SHD SC' not in ' '.join(L_))
+    check('gov5 overlay: removed fields gone (ATEST, cone reasons, CPU!, PERF OPTS label)', all(x not in ' '.join(L_) for x in ('ATEST', '(X', 'CPU!', 'PERF OPTS')))
+    oo_ = E.mem(S['g_occ_on'], 1); E.mu.mem_write(S['g_occ_on'], b'\0'); E.w32(S['OCC_pf_cull_us'], 0); L_ = opts_lines()
+    check('gov12 M0 OCC line with OCCLUSION CULLING OFF: "OCC OFF MTR 0 US" and none of the culler fields', 'OCC OFF MTR 0 US' in L_ and not any(' CPU ' in l and ' MS AVG' in l for l in L_))
+    E.mu.mem_write(S['g_occ_on'], oo_)
 E.w32(S['g_lgt_last_t'], 0xFFFFFFFF)
 E.w32(0x2FCF60, 0)
 print('== task 202: the asm object-shadow module (44_shadows) is gone; task 201: the 4 sites belong to the C module (tests/emu_shadows.py)')
@@ -1389,17 +1392,18 @@ check('W10: the GET spin is WAIT (>= 80000 TSC) in g_gw_w10 = g_wait_all = WAIT 
 cl.clear(); w0 = E.r32(S['g_wait_all']); E.mu.reg_write(UC_X86_REG_ESI, 0x5150); E.call(0x188559)
 E.mu.hook_del(h_); E.mu.hook_del(h1); del E.stubs[0x188030]
 check('W10: the fence path (BlockOnFence, booked by ld_bot) reaching the shared exit books nothing more', cl == [0x5150] and E.r32(S['g_wait_all']) == w0)
-# overlay line with synthetic sums: 1400 TSC/us, 10 frames of 33.3 ms, GPU wait 10 ms, vsync 5 ms per frame
-E.w32(S['g_tsc_per_us'], 1400); E.w32(S['g_ld_n'], 10)
-E.w32(S['g_ld_frame'], 1400 * 33333 * 10 & 0xffffffff); E.w32(S['g_ld_gpu'], 1400 * 10000 * 10); E.w32(S['g_ld_vbl'], 1400 * 5000 * 10)
-E.w32(S['g_ld_slp'], 0); E.w32(S['g_ld_slp_pg'], 0); E.w32(S['g_vw_cyc'], 0); E.w32(S['g_ovl_cyc'], 0)
-if 'OCC_dev_total' in S: E.w32(S['ld_dev_prev'], E.r32(S['OCC_dev_total']))  # this synthetic period has no dev CPU
-E.w32(S['g_gt_n'], 10); E.w32(S['g_gt_span'], 30000 * 10); E.w32(S['g_gt_nper'], 10); E.w32(S['g_gt_per'], 33333 * 10)
-E.mu.mem_write(S['set_stats'], b'\3'); E.mu.mem_write(S['set_pstats'], b'\0'); E.mu.mem_write(S['g_gmark'], b'\0')
-sv_x1 = E.r32(S['g_st_x1']); E.w32(S['g_st_x1'], 8 + 8 * 1000); E.mu.mem_write(S['set_stats'], b'\3'); E.mu.mem_write(S['set_pstats'], b'\0'); E.call(S['stats_build']); E.w32(S['g_st_x1'], sv_x1)
-line = E.mem(S['st_text'], 1200).decode('utf-16le').split('\0')[2]; print('   |', line)       # (#349: stats_load_line is C now, ov_load_line: line 3 of the FULL text)
-check('load line (task 016): CPU 55% OF FRAME, GPU EST 90%, waits GPU 10.0 / LIMIT 0.0 / VSYNC 5.0 / FLARE 0.0 of 33.3',
-      line == 'CPU 55% OF FRAME  GPU EST 90%  WAIT GPU 10.0 LIMIT 0.0 VSYNC 5.0 FLARE 0.0 MS  FRAME 33.3')
+if OLDP:                                            # the OLD page load line (S5c: the ptagent image has no old page)
+    # overlay line with synthetic sums: 1400 TSC/us, 10 frames of 33.3 ms, GPU wait 10 ms, vsync 5 ms per frame
+    E.w32(S['g_tsc_per_us'], 1400); E.w32(S['g_ld_n'], 10)
+    E.w32(S['g_ld_frame'], 1400 * 33333 * 10 & 0xffffffff); E.w32(S['g_ld_gpu'], 1400 * 10000 * 10); E.w32(S['g_ld_vbl'], 1400 * 5000 * 10)
+    E.w32(S['g_ld_slp'], 0); E.w32(S['g_ld_slp_pg'], 0); E.w32(S['g_vw_cyc'], 0); E.w32(S['g_ovl_cyc'], 0)
+    if 'OCC_dev_total' in S: E.w32(S['ld_dev_prev'], E.r32(S['OCC_dev_total']))  # this synthetic period has no dev CPU
+    E.w32(S['g_gt_n'], 10); E.w32(S['g_gt_span'], 30000 * 10); E.w32(S['g_gt_nper'], 10); E.w32(S['g_gt_per'], 33333 * 10)
+    E.mu.mem_write(S['set_stats'], b'\3'); E.mu.mem_write(S['set_pstats'], b'\0'); E.mu.mem_write(S['g_gmark'], b'\0')
+    sv_x1 = E.r32(S['g_st_x1']); E.w32(S['g_st_x1'], 8 + 8 * 1000); E.mu.mem_write(S['set_stats'], b'\3'); E.mu.mem_write(S['set_pstats'], b'\0'); E.call(S['stats_build']); E.w32(S['g_st_x1'], sv_x1)
+    line = E.mem(S['st_text'], 1200).decode('utf-16le').split('\0')[2]; print('   |', line)       # (#349: stats_load_line is C now, ov_load_line: line 3 of the FULL text)
+    check('load line (task 016): CPU 55% OF FRAME, GPU EST 90%, waits GPU 10.0 / LIMIT 0.0 / VSYNC 5.0 / FLARE 0.0 of 33.3',
+          line == 'CPU 55% OF FRAME  GPU EST 90%  WAIT GPU 10.0 LIMIT 0.0 VSYNC 5.0 FLARE 0.0 MS  FRAME 33.3')
 print('== frame limiter wait (v2.11-perf34)')
 for a_ in (0xBD983, 0xBCA56, 0x109293, 0x1093C7):
     b = E.mem(a_, 5); check('CALL @%x -> lim_wrap' % a_, b[0] == 0xE8 and a_ + 5 + struct.unpack('<i', b[1:])[0] == S['lim_wrap'])
@@ -1419,7 +1423,8 @@ check('limiter time -> LIMIT wait + governor waits (Sleep not double-counted), s
       and E.r32(S['g_wait_all']) - w0 > 0)
 check('task 016: the limiter wait (net of its Sleep, ~5 ms) joins g_wait_run: HUD CPU no longer holds it', E.r32(S['g_wait_run']) - wr0 == E.r32(S['g_wait_all']) - w0 >= 5 * 1400 * 1000 - 5000)
 del E.stubs[0x0BB060]
-check('LOAD sums restart after the line', E.r32(S['g_ld_n']) == 0 and E.r32(S['g_ld_gpu']) == 0)
+if OLDP:                                            # the old page clears the load sums
+    check('LOAD sums restart after the line', E.r32(S['g_ld_n']) == 0 and E.r32(S['g_ld_gpu']) == 0)
 print('== A2 alpha test on blended draws')
 fl = []; rs = []
 E.stubs[0x187330] = ('flush', 0, lambda a: fl.append(1) or 0)
@@ -1549,41 +1554,42 @@ check('SEAM on: gm_post calls sun glow, then seam_post(g_res_W, g_res_H, g_gcal,
       'returns with the stack balanced, registers kept, EAX = sun glow\'s', on0['order'] == [('sun', 0x50F000 - 8), ('sm',)] and on0['args'] == [(960, 540, 1100, 1)]
       and on1['args'] == [(960, 540, 1100, 1)] and on2['args'] == [(960, 540, 1100, 1)] and on3['args'] == [(960, 540, 1100, 0)]
       and on0['esp'] == 0x50F000 and on0['regs'] == REGS_ and on0['eax'] == 0x5A5A1234 or print('    ', on0, on1, on2, on3))
-# stats AA field (LIGHT and FULL alike: the label + SEAM's CPU / GPU ms averaged since the refresh before, then cleared)
-E.mu.mem_write(S['OCC_g_seam_on'], b'\1'); E.mu.mem_write(S['OCC_g_seam_menu'], b'\1')
-runs_ = lambda k: E.w32(S['OCC_seam_runs'], E.r32(S['OCC_seam_runs']) + k)    # seam_runs: SEAM draws since the last refresh
-sums_ = lambda: tuple(E.r32(S['OCC_' + n_]) for n_ in ('seam_cpu_us', 'seam_cpu_n', 'seam_gpu_us', 'seam_gpu_n'))
-setms = lambda c, cn, g, gn: [E.w32(S['OCC_' + n_], v_) for n_, v_ in (('seam_cpu_us', c), ('seam_cpu_n', cn), ('seam_gpu_us', g), ('seam_gpu_n', gn))]
-tier_txt(2, 0x2011)                                                           # (snapshot)
-runs_(30); setms(300 + 400 + 500, 3, 6000 + 6900 + 7350, 3)
-t2_ = tier_txt(2, 0x2011)
-n2_ = sums_()
-runs_(30); setms(300 + 400 + 500, 3, 6000 + 6900 + 7350, 3)
-t3_ = tier_txt(3, 0)
-n3_ = sums_()
-runs_(1); setms(0, 0, 0, 0); t3b = tier_txt(3, 0)                             # draws but no sample yet: '-'
-setms(900, 1, 6000, 1)
-t3s = tier_txt(3, 0)                                                          # no draw since the refresh before: SEAM SKIP (1080I, split screen, ...)
-n3s = sums_()
-t2s = tier_txt(2, 0x2011)
-runs_(1); t2m = tier_txt(2, 0x1021)
-tier_txt(3, 0); E.mu.mem_write(S['OCC_seam_part'], b'\1'); runs_(1); setms(400, 1, 3000, 1); t3p = tier_txt(3, 0); E.mu.mem_write(S['OCC_seam_part'], b'\0')   # task 042: an incremental set
-runs_(1); setms(300, 1, 6000, 1); E.w32(S['OCC_seam_sbl'], 12); t3a = tier_txt(3, 0)                                 # task 078: the budget's level 12
-t3a4 = tier_txt(3, 0)                                                                                                 # (no draw since: SEAM SKIP, the level still shown)
-E.w32(S['OCC_seam_sbl'], 0)
-E.mu.mem_write(S['OCC_g_seam_on'], b'\0'); E.mu.mem_write(S['OCC_g_seam_menu'], b'\0')
-print('   stats LIGHT:', t2_[1]); print('   stats FULL:', t3_[1]); print('   stats FULL, no draw since the last refresh:', t3s[1])
-check('stats AA field: LIGHT and FULL "GEAA CPU 0.4 GPU 6.8 MS" (averages of the second: 1200 / 3 us, 20250 / 3 us), sums cleared; no sample -> "-"; MSAA type wins',
-      '  GEAA CPU 0.4 GPU 6.8 MS  ' in t2_[1] and n2_ == (0, 0, 0, 0) and '  GEAA CPU 0.4 GPU 6.8 MS  ' in t3_[1] and n3_ == (0, 0, 0, 0)
-      and 'GEAA RIGID P ' in ' '.join(t3_) and 'SEAM' not in ' '.join(t3_ + t2_)
-      and '  GEAA CPU - GPU - MS  ' in t3b[1] and '  MSAA 2X  ' in t2m[1] and 'GEAA' not in t2m[1])
-check('stats AA field: SEAM selected but seam_runs did not advance since the last refresh -> "GEAA SKIP" (LIGHT and FULL, no numbers, sums cleared)',
-      '  GEAA SKIP  ' in t3s[1] and n3s == (0, 0, 0, 0) and '  GEAA SKIP  ' in t2s[1] and 'CPU' not in t3s[1].split('FREE')[0] + t2s[1].split('FREE')[0])
-check('stats AA field (task 042 P1): the live set is an incremental one (seam_part 1, no BSP precompute) -> "GEAA PARTIAL CPU 0.4 GPU 3.0 MS"; seam_part 0 -> no PARTIAL',
-      '  GEAA PARTIAL CPU 0.4 GPU 3.0 MS  ' in t3p[1] and 'PARTIAL' not in t3_[1] + t2_[1] or print('    ', t3p[1]))
-check('stats AA field (task 078): the GEAA BUDGET shedding (seam_sbl 12) -> "GEAA B12" (was task 056 "SEAM A<step>"); "GEAA SKIP B12" without a draw; level 0 -> no B',
-      ' GEAA B12 ' in t3a[1] and 'GEAA SKIP B12' in t3a4[1] and ' B1' not in t3_[1] and ' B1' not in t3s[1])
-print('   stats FULL budget:', t3a[1][:60], '|', t3a4[1][:60])
+if OLDP:                                            # the OLD page line 2 (GEAA CPU / GPU); the new page has them on line 4 and the detail lines
+    # stats AA field (LIGHT and FULL alike: the label + SEAM's CPU / GPU ms averaged since the refresh before, then cleared)
+    E.mu.mem_write(S['OCC_g_seam_on'], b'\1'); E.mu.mem_write(S['OCC_g_seam_menu'], b'\1')
+    runs_ = lambda k: E.w32(S['OCC_seam_runs'], E.r32(S['OCC_seam_runs']) + k)    # seam_runs: SEAM draws since the last refresh
+    sums_ = lambda: tuple(E.r32(S['OCC_' + n_]) for n_ in ('seam_cpu_us', 'seam_cpu_n', 'seam_gpu_us', 'seam_gpu_n'))
+    setms = lambda c, cn, g, gn: [E.w32(S['OCC_' + n_], v_) for n_, v_ in (('seam_cpu_us', c), ('seam_cpu_n', cn), ('seam_gpu_us', g), ('seam_gpu_n', gn))]
+    tier_txt(2, 0x2011)                                                           # (snapshot)
+    runs_(30); setms(300 + 400 + 500, 3, 6000 + 6900 + 7350, 3)
+    t2_ = tier_txt(2, 0x2011)
+    n2_ = sums_()
+    runs_(30); setms(300 + 400 + 500, 3, 6000 + 6900 + 7350, 3)
+    t3_ = tier_txt(3, 0)
+    n3_ = sums_()
+    runs_(1); setms(0, 0, 0, 0); t3b = tier_txt(3, 0)                             # draws but no sample yet: '-'
+    setms(900, 1, 6000, 1)
+    t3s = tier_txt(3, 0)                                                          # no draw since the refresh before: SEAM SKIP (1080I, split screen, ...)
+    n3s = sums_()
+    t2s = tier_txt(2, 0x2011)
+    runs_(1); t2m = tier_txt(2, 0x1021)
+    tier_txt(3, 0); E.mu.mem_write(S['OCC_seam_part'], b'\1'); runs_(1); setms(400, 1, 3000, 1); t3p = tier_txt(3, 0); E.mu.mem_write(S['OCC_seam_part'], b'\0')   # task 042: an incremental set
+    runs_(1); setms(300, 1, 6000, 1); E.w32(S['OCC_seam_sbl'], 12); t3a = tier_txt(3, 0)                                 # task 078: the budget's level 12
+    t3a4 = tier_txt(3, 0)                                                                                                 # (no draw since: SEAM SKIP, the level still shown)
+    E.w32(S['OCC_seam_sbl'], 0)
+    E.mu.mem_write(S['OCC_g_seam_on'], b'\0'); E.mu.mem_write(S['OCC_g_seam_menu'], b'\0')
+    print('   stats LIGHT:', t2_[1]); print('   stats FULL:', t3_[1]); print('   stats FULL, no draw since the last refresh:', t3s[1])
+    check('stats AA field: LIGHT and FULL "GEAA CPU 0.4 GPU 6.8 MS" (averages of the second: 1200 / 3 us, 20250 / 3 us), sums cleared; no sample -> "-"; MSAA type wins',
+          '  GEAA CPU 0.4 GPU 6.8 MS  ' in t2_[1] and n2_ == (0, 0, 0, 0) and '  GEAA CPU 0.4 GPU 6.8 MS  ' in t3_[1] and n3_ == (0, 0, 0, 0)
+          and 'GEAA RIGID P ' in ' '.join(t3_) and 'SEAM' not in ' '.join(t3_ + t2_)
+          and '  GEAA CPU - GPU - MS  ' in t3b[1] and '  MSAA 2X  ' in t2m[1] and 'GEAA' not in t2m[1])
+    check('stats AA field: SEAM selected but seam_runs did not advance since the last refresh -> "GEAA SKIP" (LIGHT and FULL, no numbers, sums cleared)',
+          '  GEAA SKIP  ' in t3s[1] and n3s == (0, 0, 0, 0) and '  GEAA SKIP  ' in t2s[1] and 'CPU' not in t3s[1].split('FREE')[0] + t2s[1].split('FREE')[0])
+    check('stats AA field (task 042 P1): the live set is an incremental one (seam_part 1, no BSP precompute) -> "GEAA PARTIAL CPU 0.4 GPU 3.0 MS"; seam_part 0 -> no PARTIAL',
+          '  GEAA PARTIAL CPU 0.4 GPU 3.0 MS  ' in t3p[1] and 'PARTIAL' not in t3_[1] + t2_[1] or print('    ', t3p[1]))
+    check('stats AA field (task 078): the GEAA BUDGET shedding (seam_sbl 12) -> "GEAA B12" (was task 056 "SEAM A<step>"); "GEAA SKIP B12" without a draw; level 0 -> no B',
+          ' GEAA B12 ' in t3a[1] and 'GEAA SKIP B12' in t3a4[1] and ' B1' not in t3_[1] and ' B1' not in t3s[1])
+    print('   stats FULL budget:', t3a[1][:60], '|', t3a4[1][:60])
 E.w32(S['g_req_msaa'], 0); E.call(S['res_compute'], eax=3)
 print('== gov5: shadow timing removed (stock CALLs back; task 202: blur skip + receiver hook gone too, checked above)')
 for a_, want in ((0x5B5F8, 0x05A860), (0x5B60C, S.get('shb_t_cdraw', 0x05B190))):   # task 215: 0x5B60C = the S3 batch's caster-draw thunk

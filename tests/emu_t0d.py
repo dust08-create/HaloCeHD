@@ -42,6 +42,7 @@ if 'OCC_t0d_pt_a' not in S:
 
 CAVE = 0x3B5000
 K = 1400                                              # TSC per us (g_tsc_per_us through tl_src)
+w(S['OCC_pf_tsc_us'], K)                              # t0d_k() = pf_k() = pf_tsc_us since #327 d67e1e97 (the one time base; asm gov_step copies g_tsc_per_us into it, not run here): unset = k 1, every us field in cycles
 w(S['g_tsc_per_us'], K); w(S['OCC_tl_src'] + 32, S['g_tsc_per_us']); w(S['OCC_tl_src'] + 36, S['g_wait_all'])   # tl_src.tsc_per_us / .wait_all
 # ---- scripted TSC: every rdtsc in the cave returns CLK and advances it by STEP; ON_RD(v) runs at each read ----
 # The scripted STEP models probe latency, not the new accounting clocks.

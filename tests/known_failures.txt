@@ -1,12 +1,16 @@
 # Known failures: the per-check baseline of what is red on main (D-proc-112, #343). Tab-separated rows, one per line; `#` lines are comments.
 #   checks <TAB> <suite>/<flavour> <TAB> <N>                      the suite printed N check lines (OK or FAIL) on main; fewer is a FAIL
 #   fail   <TAB> <suite>/<flavour> <TAB> <check name> <TAB> <why>  that check FAILs on main (the text of its check line before OK / FAIL)
-#   job    <TAB> <suite>/<flavour> <TAB> <why>                    the suite as a whole is known to crash / time out / exit non-zero
+#   job    <TAB> <suite>/<flavour> <TAB> <why> [<TAB> <signature>] the suite as a whole is known to crash / time out / exit non-zero; with a
+#          signature (a substring of the crash text in the log, e.g. `occ_frame refused the camera`) only a crash printing it is known, any
+#          other crash FAILs (#359); a row without one accepts any crash (old rows)
 # <suite> is the run_all job name (emu_gpu, emu_perf, check_isa ...). A suite / flavour with check lines needs a `checks` row. The rows only
 # shrink: a fix deletes its row (tests/run_all.py --known lists rows that now pass); a row is added only by a PR whose body says why
 # (`--write-known FILE --reason TEXT` writes it). run_all --known exits 1 on a NEW failing check, a crash / missing verdict line / timeout,
-# fewer checks than recorded, or checks with no row; known FAILs pass as named WARN lines. Only real product issues belong here; stale
-# expectations and harness gaps get fixed instead.
+# a Traceback after the last check with exit != 0, more or fewer checks than recorded (the count changes only by --write-known), or checks
+# with no row; known FAILs pass as named WARN lines. Only real product issues belong here; stale expectations and harness gaps get fixed
+# instead. A check line is `  <name> OK|FAIL ...` with leading blanks: a zero-indent line (emu_ovfmt prints some) or a bare
+# OK / FAIL word inside a name is not parsed (it fails closed: a FAIL there ends in a FAILED verdict line or a non-zero exit, a crash FAIL).
 checks	emu_arena/playtest	46
 checks	emu_arena/ptagent	49
 checks	emu_arena/release	46
@@ -44,18 +48,10 @@ checks	emu_d3d_rt/release	67
 checks	emu_d3d_rt/telem	74
 checks	emu_dbg/telem	1
 checks	emu_dev/playtest	10
-fail	emu_dev/playtest	dev_frame publishes cycles and dev_overhead_us for stats/telemetry	dev_frame / stats dev mean-max checks fail against main
-fail	emu_dev/playtest	stats dev mean/max: samples 2000 and 4000 us -> mean 3000, max 4000	dev_frame / stats dev mean-max checks fail against main
 checks	emu_dev/ptagent	14
-fail	emu_dev/ptagent	dev_frame publishes cycles and dev_overhead_us for stats/telemetry	dev_frame / stats dev mean-max checks fail against main
-fail	emu_dev/ptagent	stats dev mean/max: samples 2000 and 4000 us -> mean 3000, max 4000	dev_frame / stats dev mean-max checks fail against main
 checks	emu_dev/release	1
 checks	emu_dev/study	14
-fail	emu_dev/study	dev_frame publishes cycles and dev_overhead_us for stats/telemetry	dev_frame / stats dev mean-max checks fail against main
-fail	emu_dev/study	stats dev mean/max: samples 2000 and 4000 us -> mean 3000, max 4000	dev_frame / stats dev mean-max checks fail against main
 checks	emu_dev/telem	14
-fail	emu_dev/telem	dev_frame publishes cycles and dev_overhead_us for stats/telemetry	dev_frame / stats dev mean-max checks fail against main
-fail	emu_dev/telem	stats dev mean/max: samples 2000 and 4000 us -> mean 3000, max 4000	dev_frame / stats dev mean-max checks fail against main
 checks	emu_fa/playtest	59
 checks	emu_fa/ptagent	78
 checks	emu_fa/release	59
@@ -97,9 +93,9 @@ checks	emu_hang/ptagent	118
 checks	emu_hang/study	118
 checks	emu_hang/telem	118
 checks	emu_hyb/playtest	1
-job	emu_hyb/ptagent	cpu_window: occ_frame refused the camera (assert in tests/emu_hyb.py:138)
+checks	emu_hyb/ptagent	105
 checks	emu_hyb/release	1
-job	emu_hyb/telem	cpu_window: occ_frame refused the camera (assert in tests/emu_hyb.py:138)
+checks	emu_hyb/telem	105
 checks	emu_hybvb/release	112
 checks	emu_hybvb/telem	131
 checks	emu_interp/playtest	54
@@ -252,76 +248,8 @@ checks	emu_shots/release	47
 checks	emu_shots/telem	50
 checks	emu_t0d/playtest	2
 checks	emu_t0d/ptagent	124
-fail	emu_t0d/ptagent	sums: b->a, wb->a, a->fh, slack (a) = fh->obj, slack (b) = b->a + fh->obj (wall, native = minus burn), minima	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	native slack histograms (128 us bins)	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	last frame: pre 200, culler 500, slack a 80, slack b 280 (native us), tsc/us 1400	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	frame without b: slack (a) counted, (b) not	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	(b): late at obj, landed by Present, latency 1900 us > stock slack (b) 1496 us -> virtually late, clock check 0	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	spin 30 us: (a) lands while spinning -> spun-ready, spin us > 0; (b) not within 30 us -> late	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	clock check: landed at obj but stamped after the timer read there -> counted (a), not (b)	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	chunks: tested 4, all hidden 2 (not the frustum-only one), triangles 11, us in all-hidden 14, in all tested 22	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	frustum-only all-hidden chunk apart: 1, 6 us; frustum-hidden object 5 us apart (not in the hidden us)	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	objects: tested 3 (2 direct + occ_obj_rect), hidden 1, by the frustum 1, us hidden (non-frustum) 0, us all 12	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	parts: tested 1 hidden 1 us 3; decals: tested 1 hidden 1 us 2	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	margin 150: ready; margin 800: virtually late; both frames in histogram bin (728 + 1024) / 64 = 27	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	W 300 us: latency 1100 > slack 1028 - 150 but <= 1028 + 300 - 150 -> virtually ready only through W (d 228 -> bin 19)	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	the spin is added to g_wait_all (the slow-down sim does not burn it): +# cycles	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	stock (a) = (550 - 100) x 1.87 + 100 = 941 us; waits 100 us	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	before: min slack (a) 80, consumers / transform maxima set	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	next window: min slack (a) = 550 (not since boot), histogram 1 frame	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	variant: frames 1, collection 200 us, slack (a)+col 750 native, stock 1028 + 374 = 1402, min 750, (b)+col 1496 + 374	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	latency 1200: conservative virtually late (1028 - 1200 < 100), with the collection ready (1402 - 1200 >= 100); hist bin 5	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	overhead 1 us/test subtracted: part hidden 5 -> 4 us, chunk (4 tests) 10 -> 6 us	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	headroom joint (R / L x 1 ms bin): R: bin 21 x 2, bin 3 x 1; L: bin 3 x 1	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	transitions R->R 1, R->L 1, L->R 1, L->L 0	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	predictor (previous latency < 1000, headroom >= h), h = 0..15: [yes&R, yes&L, no&R, no&L]	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	pp_us joint (128 us bins): 700 -> bin 5 x 3 (R), 1100 -> bin 8 (L); sum 3200, max 1100, n 4	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	vblank phase at submit (1/16 refresh bins): 8, 0, 4 (R), 15 (L)	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	obj -> first cull_ranges: 2 frames; wall 300 + 100, native 200 + 100, stock (200 - 50) x 1.87 + 50 + 100 x 1.87 = 517; min 100	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	native histogram (128 us bins): 100 -> bin 0, 200 -> bin 1	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	frames 3, valid 3; GPU busy #, span #, pp 2500, upscale 100 us; CPU (busy + burn) #, native #	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	class (10% band): CPU-bound 1 (25.0 vs 20.0 ms), GPU-bound 1 (15.0 vs 30.0), balanced 1 (18.7 vs 20.0)	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	frame period from the publish times: 2 samples (the first frame has no previous), # + # us	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	1 ms histograms: GPU busy 20 x 2, 30; CPU 18, 25, 15	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	class band: CPU 5% above the GPU is balanced, not CPU-bound	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	one frame: meter 2250 us (pf_cull_cyc()), pf_us[CULL] 1234 as read, spans fh 2000 (3000 - 1000 collection) / cull 400 / pub 150, inside 1900, collection 1000	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/ptagent	SPAN = fh + cull + pub + (meter - inside) = 2900 us (the 0.2 ms tests outside count once)	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
 checks	emu_t0d/release	2
 checks	emu_t0d/telem	124
-fail	emu_t0d/telem	sums: b->a, wb->a, a->fh, slack (a) = fh->obj, slack (b) = b->a + fh->obj (wall, native = minus burn), minima	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	native slack histograms (128 us bins)	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	last frame: pre 200, culler 500, slack a 80, slack b 280 (native us), tsc/us 1400	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	frame without b: slack (a) counted, (b) not	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	(b): late at obj, landed by Present, latency 1900 us > stock slack (b) 1496 us -> virtually late, clock check 0	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	spin 30 us: (a) lands while spinning -> spun-ready, spin us > 0; (b) not within 30 us -> late	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	clock check: landed at obj but stamped after the timer read there -> counted (a), not (b)	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	chunks: tested 4, all hidden 2 (not the frustum-only one), triangles 11, us in all-hidden 14, in all tested 22	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	frustum-only all-hidden chunk apart: 1, 6 us; frustum-hidden object 5 us apart (not in the hidden us)	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	objects: tested 3 (2 direct + occ_obj_rect), hidden 1, by the frustum 1, us hidden (non-frustum) 0, us all 12	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	parts: tested 1 hidden 1 us 3; decals: tested 1 hidden 1 us 2	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	margin 150: ready; margin 800: virtually late; both frames in histogram bin (728 + 1024) / 64 = 27	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	W 300 us: latency 1100 > slack 1028 - 150 but <= 1028 + 300 - 150 -> virtually ready only through W (d 228 -> bin 19)	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	the spin is added to g_wait_all (the slow-down sim does not burn it): +# cycles	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	stock (a) = (550 - 100) x 1.87 + 100 = 941 us; waits 100 us	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	before: min slack (a) 80, consumers / transform maxima set	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	next window: min slack (a) = 550 (not since boot), histogram 1 frame	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	variant: frames 1, collection 200 us, slack (a)+col 750 native, stock 1028 + 374 = 1402, min 750, (b)+col 1496 + 374	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	latency 1200: conservative virtually late (1028 - 1200 < 100), with the collection ready (1402 - 1200 >= 100); hist bin 5	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	overhead 1 us/test subtracted: part hidden 5 -> 4 us, chunk (4 tests) 10 -> 6 us	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	headroom joint (R / L x 1 ms bin): R: bin 21 x 2, bin 3 x 1; L: bin 3 x 1	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	transitions R->R 1, R->L 1, L->R 1, L->L 0	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	predictor (previous latency < 1000, headroom >= h), h = 0..15: [yes&R, yes&L, no&R, no&L]	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	pp_us joint (128 us bins): 700 -> bin 5 x 3 (R), 1100 -> bin 8 (L); sum 3200, max 1100, n 4	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	vblank phase at submit (1/16 refresh bins): 8, 0, 4 (R), 15 (L)	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	obj -> first cull_ranges: 2 frames; wall 300 + 100, native 200 + 100, stock (200 - 50) x 1.87 + 50 + 100 x 1.87 = 517; min 100	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	native histogram (128 us bins): 100 -> bin 0, 200 -> bin 1	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	frames 3, valid 3; GPU busy #, span #, pp 2500, upscale 100 us; CPU (busy + burn) #, native #	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	class (10% band): CPU-bound 1 (25.0 vs 20.0 ms), GPU-bound 1 (15.0 vs 30.0), balanced 1 (18.7 vs 20.0)	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	frame period from the publish times: 2 samples (the first frame has no previous), # + # us	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	1 ms histograms: GPU busy 20 x 2, 30; CPU 18, 25, 15	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	class band: CPU 5% above the GPU is balanced, not CPU-bound	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	one frame: meter 2250 us (pf_cull_cyc()), pf_us[CULL] 1234 as read, spans fh 2000 (3000 - 1000 collection) / cull 400 / pub 150, inside 1900, collection 1000	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
-fail	emu_t0d/telem	SPAN = fh + cull + pub + (meter - inside) = 2900 us (the 0.2 ms tests outside count once)	T_M cycles-vs-us probes and the rest of the t0d telem checks are stale against main
 checks	emu_t0d2tools/ptagent	95
 checks	emu_t0d2tools/telem	95
 checks	emu_telem/ptagent	306

@@ -235,7 +235,7 @@ vis_result_hook:
     DEV_WAIT_END vis_devwait
     cmp     eax, 200000000                ; always (LOAD line); no single
     ja      .vw                           ; wait > ~0.14 s (loads, hitches) in the average
-    add     [g_vw_cyc], eax
+    add     [OCC_pf_s_flare], eax             ; FLARE_WAIT period sum (the profiling module row, was g_vw_cyc; pf_frame derives the frame value)
     add     [g_wait_run], eax                 ;
     add     [g_wait_all], eax                 ;
 .vw:pop     eax

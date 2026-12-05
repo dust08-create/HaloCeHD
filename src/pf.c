@@ -137,6 +137,11 @@ u32 pf_ps[PQ_LIVE], pf_pn[PQ_LIVE];
 #define PF_GPH_IDLE 26u
 #define PF_GPH_CULL 27u
 u32 pf_gph_us[PF_GPH_N], pf_gph_cpu[PF_GPH_N];       /* GPU_PHASE: the period sums (us) of the GPU time / the CPU time of each phase (49_gpu_markers.asm gpu_frame) */
+/* the window means of the SAMPLE rows (S5c, #351; D-arch-110): per read-back sample over the last closed governor window = the delta of the sums above since the previous window / the delta of
+ * the sample counts (pf_pn). Nobody clears the sums for it (the old page's formatter does, and then resets pf_gsnap: pf_gsnap_reset in src/pf_ov.c). pf_gnw = samples of the window (0: '-'). */
+#define PF_WROWS PQ_GPU_BUSY                         /* the per-frame window loops (pf_frame, pf_window, pf_clear) run over the rows BELOW the sample rows: ids 1 .. PF_WROWS - 1 */
+u32 pf_wph_us[PF_GPH_N], pf_wph_cpu[PF_GPH_N], pf_gnw;
+struct pf_gsn { u32 us[PF_GPH_N], cpu[PF_GPH_N], span, per, ovlg, nb, np, no; } pf_gsnap;   /* the sums and counts at the previous window close */
 /* GPU idle by cause (gov.c gov_gpu_busy writes gov_gi_* per sample frame; pf_frame sums them per window into the GPU_STARVE / PACE / FLIP rows) */
 #define PF_GI_STARVE 0
 #define PF_GI_PACE   1
@@ -272,7 +277,7 @@ static inline __attribute__((always_inline)) struct pf_sc pf_gov_begin(void) { s
 PF_CO static void pf_clear(void)
 {
     u32 i;
-    for (i = 0; i < PQ_LIVE; i++) pf_ws[i] = pf_wm[i] = 0;
+    for (i = 0; i < PF_WROWS; i++) pf_ws[i] = pf_wm[i] = 0;   /* (the sample rows have no per-frame sum, S5c) */
     pf_wn = 0;
     for (i = 0; i < 3u; i++) pf_gs[i] = pf_gm[i] = 0;
     pf_gn = pf_gwg = pf_gb = 0; pf_gwk = 0xFFu;
@@ -289,6 +294,13 @@ PF_CO static void pf_overhead(u32 k)
     pf_us[PQ_PFOVH] = n * pf_stamp_cy / k;
 }
 #endif
+static u32 pf_vbl0, pf_fl0;                          /* the VBL_WAIT / FLARE_WAIT sums at the last frame close */
+static u32 pf_wdelta(const u32 *sum, u32 *prev)       /* the cycles added since the last close: the old page's formatter clears the sum (it fell by less than half the range), a wrap is modular */
+{
+    u32 c = *sum, d = (c < *prev && *prev - c < 0x80000000u) ? c : c - *prev;
+    *prev = c;
+    return d;
+}
 /* the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them) */
 PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
 {
@@ -339,6 +351,8 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
         pf_us[PQ_PACE_WAIT] = pf_cyc[PQ_PACE_WAIT] / k; pf_ps[PQ_PACE_WAIT] += pf_cyc[PQ_PACE_WAIT]; pf_cyc[PQ_PACE_WAIT] = 0;
         pf_us[PQ_OVL_CPU] = pf_cyc[PQ_OVL_CPU] / k; pf_ps[PQ_OVL_CPU] += pf_cyc[PQ_OVL_CPU]; pf_cyc[PQ_OVL_CPU] = 0;
         pf_us[PQ_TEAR] = pf_cnt[PQ_TEAR]; pf_ps[PQ_TEAR] += pf_cnt[PQ_TEAR]; pf_cnt[PQ_TEAR] = 0;
+        pf_us[PQ_VBL_WAIT] = pf_wdelta(&pf_ps[PQ_VBL_WAIT], &pf_vbl0) / k;           /* (S5c: these two waits are booked straight into their period sums by the asm; this frame's part is the change since the last close) */
+        pf_us[PQ_FLARE_WAIT] = pf_wdelta(&pf_ps[PQ_FLARE_WAIT], &pf_fl0) / k;
     }
     if (gov_gi_seq != pf_gseq) {                      /* a new busy-model sample (frame-2): its idle split */
         u32 v[3], sp = gov_gi_span + gov_busy_pp;
@@ -353,15 +367,36 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
         }
     }
     if (!active || frame_us > 250000u || !cpu_us) { pf_clear(); return; }
-    for (i = 1; i < PQ_LIVE; i++) { pf_ws[i] += pf_us[i]; if (pf_us[i] > pf_wm[i]) pf_wm[i] = pf_us[i]; }
+    for (i = 1; i < PF_WROWS; i++) { pf_ws[i] += pf_us[i]; if (pf_us[i] > pf_wm[i]) pf_wm[i] = pf_us[i]; }   /* (PQ_LIVE grew by 13 release rows in S5b: the loop stops below the sample rows, S5c) */
     pf_wn++;
+}
+/* the sample rows' window means: the sums since the previous window / the samples since (a sum that went DOWN was cleared by the old page's formatter: its snapshot restarts at 0) */
+PF_CO static void pf_wsamples(void)
+{
+    u32 i, dn, dnp, dno, ds, dp, dg;
+    struct pf_gsn *s = &pf_gsnap;
+    if (pf_pn[PQ_GPU_BUSY] < s->nb) s->nb = s->span = 0;       /* (cleared: the old page's formatter) */
+    if (pf_pn[PQ_GPU_PERIOD] < s->np) s->np = s->per = 0;
+    if (pf_pn[PQ_OVL_GPU] < s->no) s->no = s->ovlg = 0;
+    dn = pf_pn[PQ_GPU_BUSY] - s->nb; dnp = pf_pn[PQ_GPU_PERIOD] - s->np; dno = pf_pn[PQ_OVL_GPU] - s->no;
+    ds = pf_ps[PQ_GPU_SPAN] - s->span; dp = pf_ps[PQ_GPU_PERIOD] - s->per; dg = pf_ps[PQ_OVL_GPU] - s->ovlg;
+    pf_gnw = dn;
+    pf_mean[PQ_GPU_SPAN] = dn ? ds / dn : 0u; pf_mean[PQ_GPU_PERIOD] = dnp ? dp / dnp : 0u; pf_mean[PQ_OVL_GPU] = dno ? dg / dno : 0u;
+    for (i = 0; i < PF_GPH_N; i++) {
+        u32 u = pf_gph_us[i], c = pf_gph_cpu[i];
+        pf_wph_us[i] = dn ? (u < s->us[i] ? u : u - s->us[i]) / dn : 0u;
+        pf_wph_cpu[i] = dn ? (c < s->cpu[i] ? c : c - s->cpu[i]) / dn : 0u;
+        s->us[i] = u; s->cpu[i] = c;
+    }
+    s->nb = pf_pn[PQ_GPU_BUSY]; s->np = pf_pn[PQ_GPU_PERIOD]; s->no = pf_pn[PQ_OVL_GPU];
+    s->span = pf_ps[PQ_GPU_SPAN]; s->per = pf_ps[PQ_GPU_PERIOD]; s->ovlg = pf_ps[PQ_OVL_GPU];
 }
 /* the governor's window closed (gov_frame_core): publish its means / maxima */
 PF_CO static void pf_window(void)
 {
     u32 i, n = pf_wn;
     if (!n) return;
-    for (i = 1; i < PQ_LIVE; i++) {
+    for (i = 1; i < PF_WROWS; i++) {
         u32 m = pf_ws[i] / n, d = m > pf_mean[i] ? m - pf_mean[i] : pf_mean[i] - m;
         if (pf_win && !pf_jskip) pf_jit[i] = (u16)((s32)pf_jit[i] + ((s32)(d < 65535u ? d : 65535u) - (s32)pf_jit[i]) / 8);   /* window-to-window noise */
         pf_mean[i] = m; pf_max[i] = pf_wm[i];
@@ -370,6 +405,7 @@ PF_CO static void pf_window(void)
     pf_gi_n = pf_gn;                                   /* the idle split and the busy estimate are per SAMPLE frame (the read-back), not per frame: their rows get the sample means */
     for (i = 0; i < 3u; i++) { pf_mean[PQ_GPU_STARVE + i] = pf_gn ? pf_gs[i] / pf_gn : 0u; pf_max[PQ_GPU_STARVE + i] = pf_gm[i]; }
     pf_gi_wk = pf_gwk; pf_mean[PQ_GPU_BUSY] = pf_gn ? pf_gb / pf_gn : 0u;
+    pf_wsamples();                                    /* S5c: the other sample rows and the phase columns, the delta of their sums over this window */
     pf_win++;
     pf_clear();
 }
@@ -385,7 +421,7 @@ static u16 *pf_ms(u16 *d, u32 us)
     *d++ = '.'; *d++ = (u16)('0' + t % 10u);
     return d;
 }
-#if defined(TELEM) || defined(PLAYTEST)
+#if (defined(TELEM) || defined(PLAYTEST)) && !defined(PTAGENT)   /* (only the OLD page shows it; the ptagent image has no old page, S5c #351) */
 /* dev flavours: the FULL stats ATTR line (src/pf_ov.c ov_gpu_lines, after the LIT / BSPN / FX detail lines): window means in ms, 0.1 ms; EDI-style wide text.
  * Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight). */
 __attribute__((used)) u16 *pf_stats_line(u16 *d)

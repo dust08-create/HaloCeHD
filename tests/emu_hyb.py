@@ -132,6 +132,7 @@ def window_cam(P, F, U):                            # what render_window gives o
     cam_write(0x2FC6C8, P, F, U); vs = frustum(0x2FC6C8)
     for i, v in enumerate(vs): mu.mem_write(0x2FC7FC + 12 * i, struct.pack('<3f', *v))
     mu.mem_write(0x2FC6C0, struct.pack('<hh', 0, 0))
+    if 'OCC_fc_window' in S: call(S['OCC_fc_window'])  # the window context occ_frame now reads (fc_w.pv, #196): occ_restore_win's fc_window fills it at window start
 def cpu_window(P, F, U, ranges=None, collect=False):
     """one culler window: occ_frame, (collect), the walk (occ_bsp_range per range: raster unless hyb_used); returns occ_zb"""
     window_cam(P, F, U)

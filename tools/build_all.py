@@ -206,7 +206,7 @@ def main():
     if empty: ap.error('argument %d is an empty string: PowerShell / wsl drop or default it (an empty flavour used to become telem); name it or leave it out' % empty[0])
     ap.add_argument('tag');
     ap.add_argument('--scratch', action='store_true', help='mutation tests: build the DIRTY tree (build.py --dirty), always rebuild and overwrite builds/<tag>.* (no reuse); the manifest says dirty, which hw.ensure_build refuses to deploy')
-    ap.add_argument('--flavours', default=None, help='default r,p,t,s,pta (--owner-test: p,t)')
+    ap.add_argument('--flavours', default=None, help='default r,p,t,s,pta (--owner-test: p; the S5c stats page switch is playtest only)')
     ap.add_argument('--owner-test', action='store_true', help='OWNER A/B builds (build.py --owner-test): dev flavours only, TAG ends in "o"')
     ap.add_argument('--opt', choices=build.OPT_LEVELS, help='C optimization; appends level after each flavour suffix')
     ap.add_argument('--force', action='store_true', help='rebuild / overwrite existing builds/<tag>.* of this TAG')
@@ -223,7 +223,7 @@ def main():
         # Accept an already suffixed TAG, but put the flavour before that suffix.
         tag_root = a.tag[:-len('-' + opt.lower())] if tagged_opt and a.tag.endswith('-' + opt.lower()) else a.tag
     except ValueError as e: ap.error(str(e))
-    keys = (a.flavours if a.flavours is not None else ('p,t' if a.owner_test else 'r,p,t,s,pta')).split(',')
+    keys = (a.flavours if a.flavours is not None else ('p' if a.owner_test else 'r,p,t,s,pta')).split(',')
     bad = [k for k in keys if k not in [f[0] for f in FLAVOURS]]
     if bad: ap.error('unknown flavours %s (use r,p,t,s,pta)' % ','.join(bad))
     if a.owner_test and 'r' in keys: ap.error('--owner-test: release is never built with the owner switches')

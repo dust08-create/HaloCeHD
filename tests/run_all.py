@@ -54,7 +54,7 @@ REL, TEL, STU, PT, PA = 'release', 'telem', 'study', 'playtest', 'ptagent'
 # task 011: the playtest flavour is release + bug snapshots, so the release suites run on it too (not emu_dbg: its
 # crash section expects release's D:\crash.log, playtest writes D:\bugs\crash_NNNN; not emu_res: resolution only).
 SUITES = {
-    'perf':   ((REL, TEL, PT, PA), 'allok', 55),
+    'perf':   ((REL, TEL, PT, PA), 'allok', 55),                  # (#351: the ptagent image has no room for the old stats page these checks read until the owner approves the new one; the same code runs on the others)
     'fps':    ((REL, TEL, PT, PA), 'allok', 150),
     'nmx':    ((REL, TEL, PT, PA), 'allok', 12),
     'pbc':    ((REL, TEL, PT, PA), 'allok', 12),
@@ -93,7 +93,7 @@ SUITES = {
     'fz':      ((REL, TEL, PT, PA), 'allok', 2),         # #250: the Z: cache budget (fz_mbegin / fz_admit / fz_mok / fz_note), a KEEP suite of the gate; added to the table in #343
     'hl315':   ((TEL, STU), 'rc', 5),                   # #315: hot-loop regions; prints 'nothing to test' (no verdict line) on a build without H720_HL=1, so exit status only
     'occframe': ((REL, TEL, PT, PA), 'allok', 10),      # #196: occ_frame's camera basis from fc_w (no --base given: the comparison is skipped; the order check B is telem only)
-    'ovfmt':   ((REL, TEL, PT, PA), 'allok', 20),      # #349: the stats overlay text of pf_ov.c byte for byte against the recorded original formatter (tests/fixtures/ovfmt_*.json)
+    'ovfmt':   ((REL, TEL, PT, PA), 'allok', 20),      # #349 / #351: the stats overlay text of pf_ov.c: the new page against its fixture, line by line from known rows, and in the playtest review build the OLD page byte for byte against main's recorded text behind the OLD / NEW switch (tests/fixtures/ovfmt_*.json)
     'seamsnap': ((TEL, PA), 'allok', 20),               # #305: GEAA window snapshot (no --base: the negative control is skipped)
     'ptcrash': ((PT,), 'allok', 10),       # #323: playtest kernel stop -> record in the reserved page -> D:\crashes on the next boot (pt_crash.c)
     'relcrash': ((REL,), 'allok', 5),      # #290: release kernel stop -> polled SMC reset (rc_arm patch, rc_reset ports)
@@ -213,32 +213,47 @@ def parse_checks(out):
     return res
 
 
+TRACEBACK = re.compile(r'^Traceback \(most recent call last\)')
+
+
+def traceback_after_checks(out):
+    """True when a Python `Traceback` line comes after the last check line of the log (or there is no check line): the run died there (#359 F2)"""
+    lines = out.splitlines()
+    last = max([i for i, l in enumerate(lines) if CHECK_LINE.match(l)], default=-1)
+    return any(TRACEBACK.match(l) for l in lines[last + 1:])
+
+
 def evaluate(verdict, rc, out, kn):
     """judge one run against its baseline row `kn` (load_known's dict for the suite/flavour, or None). Returns a dict:
     result PASS / WARN (only known FAILs) / FAIL, why, n (checks run), failing, struct (crash / early exit / timeout text or None),
     new (what fails the run), known (named known FAILs), fixed (baseline rows that now pass: drop them), more (checks beyond the baseline).
     A crash is: a timeout, an 'allok' suite with no verdict line, or an exit status no failing check explains."""
     kn = kn or {}
-    kfails, kjob, kcount = kn.get('fails', {}), kn.get('job'), kn.get('count')
+    kfails, kjob, kcount, ksig = kn.get('fails', {}), kn.get('job'), kn.get('count'), kn.get('sig')
     checks = parse_checks(out)
     failing = [n for n, ok in checks if not ok]
     vl = [l.strip() for l in out.splitlines() if VERDICT.match(l.strip())]
     struct = None
     if rc is None: struct = 'timeout'
     elif verdict == 'allok' and not vl: struct = 'no verdict line (crash or early exit)'
+    elif rc != 0 and traceback_after_checks(out): struct = 'exit %d with a Traceback after the last check (crash)' % rc    # #359 F2: known FAILs do not explain a crash
     elif rc != 0 and not failing: struct = 'exit %d with no failing check' % rc
     elif verdict == 'allok' and not failing and any(x != 'ALL OK' for x in vl): struct = next(x for x in vl if x != 'ALL OK')[:50]
     new, known = [], []
     for n in failing: (known if n in kfails else new).append(n if n in kfails else 'FAIL ' + n)
-    if struct: (known if kjob else new).append(struct if kjob else 'CRASH ' + struct)
+    if struct and kjob and ksig and ksig not in out:        # #359 F1: a `job` row with a signature excuses only the crash that prints it
+        new.append('CRASH %s, not the known one (log lacks %r)' % (struct, ksig))
+    elif struct: (known if kjob else new).append(struct if kjob else 'CRASH ' + struct)
     if kcount is None:
         if checks: new.append('no baseline row for this suite/flavour (%d checks): add `checks` / `fail` rows to the known file' % len(checks))
     elif len(checks) < kcount:
         new.append('FEWER checks than the baseline: %d < %d' % (len(checks), kcount))
+    elif len(checks) > kcount:      # #359 F3: an added check could mask a vanished one; the count grows only by --write-known (a reviewed row change)
+        new.append('MORE checks than the baseline: %d > %d (a vanished check could hide behind them; record the new count with --write-known)' % (len(checks), kcount))
     okset = {n for n, ok in checks if ok}
     fixed = ['fail ' + n for n in kfails if n in okset] + ['fail ' + n + ' (check no longer printed)' for n in kfails if n not in okset and n not in failing and not struct]
     if kjob and not struct: fixed.append('job (no crash any more)')
-    more = len(checks) - kcount if kcount is not None and len(checks) > kcount else 0
+    more = 0
     result = 'FAIL' if new else 'WARN' if known else 'PASS'
     why = new[0][:70] if new else '%d known FAIL' % len(known) if known else '%d checks' % len(checks)
     return dict(result=result, why=why, n=len(checks), failing=failing, struct=struct, new=new, known=known, fixed=fixed, more=more)
@@ -335,6 +350,7 @@ def main():
     ap.add_argument('--from-logs', metavar='DIR', help='judge the logs of an earlier run instead of running (no builds needed)')
     ap.add_argument('--write-known', nargs='?', const=KNOWN_DEFAULT, default=None, metavar='FILE',
                     help='after the run rewrite the baseline rows of the suites that ran (default tests/known_failures.txt)')
+    ap.add_argument('--sig', help='with --write-known and a NEW crash row: the log substring that identifies the crash (#359); later crashes must print it')
     ap.add_argument('--reason', help='the reason line a NEW known FAIL / crash row needs with --write-known')
     ap.add_argument('--tier', choices=('full', 'quick'), default='full',
                     help='full (default, nightly): every suite on every flavour it supports. quick (fast): release + telem '
@@ -521,31 +537,34 @@ def report(jobs, t_start, logdir, a, write=True):
             ev = j.get('ev')
             if j['skip'] or not ev: continue
             kn = kd.get('%s/%s' % (j['name'], j['flavour'])) or {}
-            if ev['result'] == 'PASS' and not ev['fixed'] and not ev['more']: continue
+            if ev['result'] == 'PASS' and not ev['fixed']: continue
             rows.append('  %-22s %s: %d checks (baseline %s), %d known FAIL, %d NEW' % (
                 '%s/%s' % (j['name'], j['flavour']), ev['result'], ev['n'], kn.get('count', '-'), len(ev['known']), len(ev['new'])))
             rows += ['    WARN known: %s  [%s]' % (k, kn.get('fails', {}).get(k, kn.get('job', ''))) for k in ev['known']]
             rows += ['    FAIL NEW: %s' % n for n in ev['new']]
             rows += ['    now passing, drop the row: %s' % f for f in ev['fixed']]
-            if ev['more']: rows.append('    %d more check(s) than the baseline: --write-known records them' % ev['more'])
     table = '\n'.join(rows)
     print('\n' + table); print('logs: %s' % logdir)
     if write:
-        if a.write_known: write_known(a.write_known, jobs, a.reason)
+        if a.write_known: write_known(a.write_known, jobs, a.reason, a.sig)
         open(os.path.join(logdir, 'summary.txt'), 'w').write(table + '\n')
-    elif a.write_known: write_known(a.write_known, jobs, a.reason)
+    elif a.write_known: write_known(a.write_known, jobs, a.reason, a.sig)
     sys.exit(1 if nf else 0)
 
 
 KNOWN_FORMAT = ('''# Known failures: the per-check baseline of what is red on main (D-proc-112, #343). Tab-separated rows, one per line; `#` lines are comments.
 #   checks <TAB> <suite>/<flavour> <TAB> <N>                      the suite printed N check lines (OK or FAIL) on main; fewer is a FAIL
 #   fail   <TAB> <suite>/<flavour> <TAB> <check name> <TAB> <why>  that check FAILs on main (the text of its check line before OK / FAIL)
-#   job    <TAB> <suite>/<flavour> <TAB> <why>                    the suite as a whole is known to crash / time out / exit non-zero
+#   job    <TAB> <suite>/<flavour> <TAB> <why> [<TAB> <signature>] the suite as a whole is known to crash / time out / exit non-zero; with a
+#          signature (a substring of the crash text in the log, e.g. `occ_frame refused the camera`) only a crash printing it is known, any
+#          other crash FAILs (#359); a row without one accepts any crash (old rows)
 # <suite> is the run_all job name (emu_gpu, emu_perf, check_isa ...). A suite / flavour with check lines needs a `checks` row. The rows only
 # shrink: a fix deletes its row (tests/run_all.py --known lists rows that now pass); a row is added only by a PR whose body says why
 # (`--write-known FILE --reason TEXT` writes it). run_all --known exits 1 on a NEW failing check, a crash / missing verdict line / timeout,
-# fewer checks than recorded, or checks with no row; known FAILs pass as named WARN lines. Only real product issues belong here; stale
-# expectations and harness gaps get fixed instead.''')
+# a Traceback after the last check with exit != 0, more or fewer checks than recorded (the count changes only by --write-known), or checks
+# with no row; known FAILs pass as named WARN lines. Only real product issues belong here; stale expectations and harness gaps get fixed
+# instead. A check line is `  <name> OK|FAIL ...` with leading blanks: a zero-indent line (emu_ovfmt prints some) or a bare
+# OK / FAIL word inside a name is not parsed (it fails closed: a FAIL there ends in a FAILED verdict line or a non-zero exit, a crash FAIL).''')
 
 
 def load_known(path):
@@ -555,15 +574,16 @@ def load_known(path):
     for no, l in enumerate(lines, 1):
         if not l.strip() or l.lstrip().startswith('#'): continue
         f = l.split('\t')
-        e = out.setdefault(f[1], dict(count=None, fails={}, job=None)) if len(f) > 1 else None
+        e = out.setdefault(f[1], dict(count=None, fails={}, job=None, sig=None)) if len(f) > 1 else None
         if f[0] == 'checks' and len(f) == 3 and f[2].isdigit(): e['count'] = int(f[2])
         elif f[0] == 'fail' and len(f) == 4 and f[2] and f[3].strip(): e['fails'][f[2]] = f[3].strip()
-        elif f[0] == 'job' and len(f) == 3 and f[2].strip(): e['job'] = f[2].strip()
+        elif f[0] == 'job' and len(f) in (3, 4) and f[2].strip() and (len(f) == 3 or f[3].strip()):
+            e['job'] = f[2].strip(); e['sig'] = f[3].strip() if len(f) == 4 else None
         else: sys.exit('run_all: %s:%d: not a `checks` / `fail` / `job` row with tab-separated fields and a reason: %r' % (path, no, l[:80]))
     return out
 
 
-def write_known(path, jobs, reason):
+def write_known(path, jobs, reason, sig=None):
     """rewrite the rows of the suite/flavours that ran (this run's checks, FAILs, crash) and keep every other row; a NEW fail / job row needs `reason`"""
     old = load_known(path) if os.path.exists(path) else {}
     head = open(path, encoding='utf-8').read().splitlines() if os.path.exists(path) else []
@@ -573,13 +593,14 @@ def write_known(path, jobs, reason):
         if j['skip'] or not ev: continue
         if j.get('over_wall'): continue          # D-proc-113: over its wall is never baselined; the old rows stay
         key = '%s/%s' % (j['name'], j['flavour']); o = old.get(key, {})
-        e = dict(count=ev['n'] or None, fails={}, job=None)
+        e = dict(count=ev['n'] or None, fails={}, job=None, sig=None)
         for n in ev['failing']:
             why = o.get('fails', {}).get(n) or reason
             if not why: sys.exit('run_all: --write-known: %s: new FAIL %r needs --reason TEXT' % (key, n))
             e['fails'][n] = why
         if ev['struct']:
             e['job'] = o.get('job') or reason
+            e['sig'] = o.get('sig') or sig
             if not e['job']: sys.exit('run_all: --write-known: %s: %s needs --reason TEXT' % (key, ev['struct']))
         old[key] = e
     rows = []
@@ -587,7 +608,7 @@ def write_known(path, jobs, reason):
         e = old[key]
         if e['count'] is not None: rows.append('checks\t%s\t%d' % (key, e['count']))
         rows += ['fail\t%s\t%s\t%s' % (key, n, w) for n, w in e['fails'].items()]
-        if e['job']: rows.append('job\t%s\t%s' % (key, e['job']))
+        if e['job']: rows.append('job\t%s\t%s' % (key, e['job']) + ('\t' + e['sig'] if e.get('sig') else ''))
     with open(path, 'w', encoding='utf-8', newline='\n') as fh: fh.write('\n'.join(head + rows) + '\n')
     print('run_all: wrote %d baseline row(s) to %s' % (len(rows), os.path.relpath(path, ROOT)))
 
