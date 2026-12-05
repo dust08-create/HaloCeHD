@@ -61,11 +61,14 @@ pub fn normpath(p: &str) -> String {
 /// `os.path.abspath`.
 #[must_use]
 pub fn abspath(p: &str) -> String {
-    if p.starts_with('/') {
-        return normpath(p);
+    // Windows (#393): backslashes are separators, and `C:/...` is absolute
+    let p = if cfg!(windows) { p.replace('\\', "/") } else { p.to_owned() };
+    if p.starts_with('/') || (cfg!(windows) && p.as_bytes().get(1) == Some(&b':')) {
+        return normpath(&p);
     }
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    normpath(&join(&cwd, p))
+    let cwd = if cfg!(windows) { cwd.replace('\\', "/") } else { cwd };
+    normpath(&join(&cwd, &p))
 }
 
 /// `os.path.splitext(p)[0]`.

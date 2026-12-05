@@ -24,9 +24,34 @@ pub fn process_table() -> Vec<(u32, u32)> {
     out
 }
 
+/// One toolhelp snapshot through the interpreter (about 0.1 s; PowerShell's `Get-CimInstance` below takes about 3 s).
+#[cfg(windows)]
+const TABLE_PY: &str = "import ctypes, ctypes.wintypes as w
+class P(ctypes.Structure): _fields_ = [('s', w.DWORD), ('u', w.DWORD), ('id', w.DWORD), ('h', ctypes.c_size_t), ('m', w.DWORD), ('t', w.DWORD), ('pp', w.DWORD), ('c', ctypes.c_long), ('f', w.DWORD), ('e', ctypes.c_wchar * 260)]
+k = ctypes.WinDLL('kernel32')
+k.CreateToolhelp32Snapshot.restype = w.HANDLE
+k.CreateToolhelp32Snapshot.argtypes = [w.DWORD, w.DWORD]
+k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [w.HANDLE, ctypes.POINTER(P)]
+h = k.CreateToolhelp32Snapshot(2, 0)
+e = P(); e.s = ctypes.sizeof(P)
+ok = k.Process32FirstW(h, ctypes.byref(e))
+while ok:
+    print(e.id, e.pp)
+    ok = k.Process32NextW(h, ctypes.byref(e))
+";
+
 #[cfg(windows)]
 #[must_use]
 pub fn process_table() -> Vec<(u32, u32)> {
+    let mut py = Command::new(python());
+    py.args(["-I", "-c", TABLE_PY]);
+    no_window(&mut py);
+    if let Ok(o) = py.stdin(Stdio::null()).stderr(Stdio::null()).output() {
+        let t = parse_table(&String::from_utf8_lossy(&o.stdout));
+        if !t.is_empty() {
+            return t;
+        }
+    }
     let mut c = Command::new("powershell");
     c.args([
         "-NoProfile",
@@ -36,8 +61,13 @@ pub fn process_table() -> Vec<(u32, u32)> {
     ]);
     no_window(&mut c);
     let Ok(o) = c.stdin(Stdio::null()).stderr(Stdio::null()).output() else { return Vec::new() };
-    String::from_utf8_lossy(&o.stdout)
-        .lines()
+    parse_table(&String::from_utf8_lossy(&o.stdout))
+}
+
+/// `pid ppid` lines.
+#[cfg(windows)]
+fn parse_table(text: &str) -> Vec<(u32, u32)> {
+    text.lines()
         .filter_map(|l| {
             let mut w = l.split_whitespace();
             Some((w.next()?.parse().ok()?, w.next()?.parse().ok()?))

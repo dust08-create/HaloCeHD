@@ -14,7 +14,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use crate::fr;
-use crate::proc::{Fail, Res, argv, check_call, check_output, hx, with_tool};
+use crate::proc::{Fail, Res, check_call, check_output, hx, with_tool};
 
 pub const ORG: i64 = 0x3B_5000;
 /// Release C offset: 64-byte aligned, after the asm part (O2); S5b (#350) took 0x100 back when the stats asm shrank (release, playtest, telem, ptagent: asm -304 B; study keeps 0x1C800: the `cave_check` test pins it).
@@ -48,7 +48,7 @@ pub fn occ_off<S: AsRef<str>>(defines: &[S]) -> i64 {
 }
 
 /// The C flags of occ.c; `-Werror=frame-larger-than=4096` errors above 4 KB of stack frame in every flavour.
-pub const CFLAGS: [&str; 20] = [
+pub const CFLAGS: [&str; 21] = [
     "-m32",
     "-march=pentium3",
     "-mtune=pentium3",
@@ -61,6 +61,7 @@ pub const CFLAGS: [&str; 20] = [
     "-fno-pic",
     "-fno-pie",
     "-fno-stack-protector",
+    "-fomit-frame-pointer", // Ubuntu's -m32 gcc omits it by default, the i686-elf cross gcc does not (#393): same code on both
     "-fno-asynchronous-unwind-tables",
     "-fno-unwind-tables",
     "-fsingle-precision-constant",
@@ -164,7 +165,7 @@ fn layer_objects(tc: &Toolchain, root: &str, gdir: &str, defines: &[String], opt
     if Path::new(&lib).exists() {
         std::fs::remove_file(&lib).map_err(|e| Fail::os(&e, &lib))?;
     }
-    let mut ar = argv(&["ar", "rcs", &lib]);
+    let mut ar = with_tool("ar", &["rcs", &lib]);
     ar.extend(hal);
     check_call(&ar, None)?;
     objs.push(lib);
@@ -480,6 +481,7 @@ fn clone_kept(x: &str, compiled: &BTreeSet<String>, gc: &BTreeSet<String>) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::proc::argv;
 
     #[test]
     fn gc_section_names() {
