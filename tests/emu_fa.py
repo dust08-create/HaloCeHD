@@ -426,11 +426,11 @@ def sample():                                         # (what 49_gpu_markers.asm
     E.w32(S['OCC_pf_gph_us'] + 4 * 3, E.r32(S['OCC_pf_gph_us'] + 4 * 3) + PH3); E.w32(S['OCC_pf_gph_cpu'] + 4 * 25, E.r32(S['OCC_pf_gph_cpu'] + 4 * 25) + CP25)
 ps0 = E.r32(pfa('pf_ps', qp)), E.r32(pfa('pf_ps', qo)), E.r32(pfa('pf_ps', qt))
 for k in range(60):
-    E.w32(pfa('pf_cyc', qp), PACE); E.w32(pfa('pf_cyc', qo), OVLC); E.w32(pfa('pf_cnt', qt), TEARS); E.w32(pfa('pf_cyc', qv), VBL); E.w32(pfa('pf_cyc', qfl), FLR)
+    E.w32(pfa('pf_cyc', qp), PACE); E.w32(pfa('pf_cyc', qo), OVLC); E.w32(pfa('pf_cnt', qt), TEARS); E.w32(pfa('pf_ps', qv), E.r32(pfa('pf_ps', qv)) + VBL); E.w32(pfa('pf_ps', qfl), E.r32(pfa('pf_ps', qfl)) + FLR)   # (the asm hooks add these two straight into the period sums)
     sample(); frame()
 check('pf_us[PACE_WAIT / OVL_CPU / TEAR / VBL_WAIT / FLARE_WAIT] = the booked cycles / %d per us (TEAR: the events) after one frame through gov_tick' % TPU,
       [E.r32(pfa('pf_us', q)) for q in (qp, qo, qt, qv, qfl)] == [PACE // TPU, OVLC // TPU, TEARS, VBL // TPU, FLR // TPU], [E.r32(pfa('pf_us', q)) for q in (qp, qo, qt, qv, qfl)])
-check('the booked cycles / events are cleared by the frame close (the hooks start from 0 each frame)', all(E.r32(pfa(a, q)) == 0 for a, q in (('pf_cyc', qp), ('pf_cyc', qo), ('pf_cnt', qt), ('pf_cyc', qv), ('pf_cyc', qfl))))
+check('the booked cycles / events are cleared by the frame close (the hooks start from 0 each frame; VBL_WAIT and FLARE_WAIT are period sums the close follows by their change)', all(E.r32(pfa(a, q)) == 0 for a, q in (('pf_cyc', qp), ('pf_cyc', qo), ('pf_cnt', qt))))
 d = (E.r32(pfa('pf_ps', qp)) - ps0[0]) & 0xffffffff, (E.r32(pfa('pf_ps', qo)) - ps0[1]) & 0xffffffff, E.r32(pfa('pf_ps', qt)) - ps0[2]
 check('the old page period sums still add the raw amount per frame (60 frames): PACE_WAIT %d, OVL_CPU %d cycles, TEAR %d' % (60 * PACE, 60 * OVLC, 60 * TEARS), d == ((60 * PACE) & 0xffffffff, 60 * OVLC, 60 * TEARS), d)
 means = [E.r32(pfa('pf_mean', q)) for q in (qp, qo, qt, qv, qfl)]

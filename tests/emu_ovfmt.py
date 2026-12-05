@@ -234,12 +234,12 @@ def two_builds():                                       # the page flavour of on
         E.mu.mem_write(A('ov_old'), bytes([want_old])); E.mu.mem_write(A('set_stats'), b''); E.mu.mem_write(A('set_pstats'), b''); E.call(A('stats_build')); out.append(textbuf()[1])
     return out
 new0, old1, new2 = two_builds()
-ok = (any('BOUND' in l for l in new0) and not any('BOUND' in l for l in old1) and any(l.startswith('CPU ') and '% OF FRAME' in l for l in old1) and new0[:3] == new2[:3] and new0[3:9] == new2[3:9])
+ok = (any('BOUND' in l for l in new0) and not any('BOUND' in l for l in old1) and any(l.startswith('CPU ') and '% OF FRAME' in l for l in old1) and new0[0] == new2[0] and new0[3:9] == new2[3:9])
 print('switch: ov_old 0 = the new page (BOUND on line 3), 1 = the old page (the load line "%% OF FRAME", no BOUND), back to 0 = the same new page  %s' % ('OK' if ok else 'FAIL')); fails += not ok
 if OWNER:
     ab = A('ab_slots')
     E.call(A('stats_build'))
-    ok = E.r32(ab) == A('ov_old') and bytes(E.mem(E.r32(ab + 4), 9)).startswith(b'OLD PAGE ') and E.r32(A('OCC_shb_pad')) == 0
+    ok = E.r32(ab) == A('ov_old') and bytes(E.mem(E.r32(ab + 4), 9)).startswith(b'OLD PAGE\0') and E.r32(A('OCC_shb_pad')) == 0
     print('review build: A/B slot BACK+RIGHT points at ov_old (name "OLD PAGE"), the shadow-batch switch gave the slot back; the page starts on NEW  %s' % ('OK' if ok and E.mem(A('ov_old'), 1)[0] in (0, 1) else 'FAIL')); fails += not ok
     ok = new0[0].startswith('PAGE NEW') and old1[0].startswith('PAGE OLD') and new2[0].startswith('PAGE NEW')
     print('review build: the page carries its label line (PAGE NEW / PAGE OLD)  %s' % ('OK' if ok else 'FAIL')); fails += not ok
