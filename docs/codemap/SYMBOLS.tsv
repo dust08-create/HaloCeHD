@@ -219,7 +219,6 @@ ld_vbl	label	src/asm/47_waits_limiter.asm	104	-
 lim_wrap	label	src/asm/47_waits_limiter.asm	133	lim_wrap; its time joins the SLEEP / LIMIT wait (Sleep inside not counted twice).
 ld_slp	label	src/asm/47_waits_limiter.asm	177	-
 ld_frame	label	src/asm/47_waits_limiter.asm	202	ld_frame: from gpu_frame (after every Present): frame time (TSC)
-stats_load_line	label	src/asm/47_waits_limiter.asm	238	(printed by stats_gpu_lines at FULL) are cleared there. Called before stats_gpu_lines (which clears the GPU sums).
 at_flush	label	src/asm/48_alpha_test.asm	22	-
 at_restore	label	src/asm/48_alpha_test.asm	58	-
 ovl_gmark	label	src/asm/49_gpu_markers.asm	1	-
@@ -284,20 +283,8 @@ put_str_w	label	src/asm/60_debug_tools.asm	1567	put_str_w: ESI ascii -> utf16 at
 dev_boot	label	src/asm/60_debug_tools.asm	1591	Same source pointers as tl_src; also wired for plain playtest (no TELEM boot).
 stats_tick	label	src/asm/61_stats.asm	3	stats
 mem_query	label	src/asm/61_stats.asm	39	(called ordinal 49 = HalReturnToFirmware here by mistake -> reboot)
-st_tag_tears	label	src/asm/61_stats.asm	52	Tier 3, last line: the debug tags.
-st_ms10	label	src/asm/61_stats.asm	61	-
-st_tags_dbg	label	src/asm/61_stats.asm	84	st_tags_dbg (FULL, last line): active A/B slots, IPK, NET and build tag.
-stats_build	label	src/asm/61_stats.asm	194	3 FULL   the LIGHT lines (L3 + VSYNC / FLARE / FRAME), then stats_gpu_lines, stats_opts_line, st_tags_dbg
-stats_seam_line	label	src/asm/61_stats.asm	389	-
-st_wrap	label	src/asm/61_stats.asm	464	-
-stats_gpu_lines	label	src/asm/61_stats.asm	560	CPU phases exclude the waits, the limiter, the culler (CULL) and the upscale (UPSC).
-put_tenths_w	label	src/asm/61_stats.asm	741	-
-stats_opts_line	label	src/asm/61_stats.asm	779	-
-nv2a_mhz	label	src/asm/61_stats.asm	1037	N [15:8], P [18:16]; f = 16.6667 MHz * N / (M << P) (stock 233). EAX = MHz, keeps the rest.
-put_us_ms_w	label	src/asm/61_stats.asm	1063	-
-put_mb_w	label	src/asm/61_stats.asm	1081	-
-put_hex_w	label	src/asm/61_stats.asm	1101	-
-dbg_draw_overlay	label	src/asm/61_stats.asm	1122	dbg_draw_overlay: called right after widget_render_all (UI coordinate space)
+stats_build	label	src/asm/61_stats.asm	52	reads and clears, one pointer each, in the order of the OVS_ enum of pf_ov.c.
+dbg_draw_overlay	label	src/asm/61_stats.asm	71	dbg_draw_overlay: called right after widget_render_all (UI coordinate space)
 crash_init	label	src/asm/70_crash.asm	61	crash_filter as XAPI's top-level exception filter.
 kexport	label	src/asm/70_crash.asm	77	kexport: ECX = kernel ordinal -> EAX = address (0 if out of range)
 bc_add	label	src/asm/70_crash.asm	99	bc_add: EAX = code, EDX = v1, ECX = v2 (all preserved)
@@ -339,23 +326,23 @@ tl_xset	label	src/dev/62_telem.asm	452	-
 telem_file_tick	label	src/dev/62_telem.asm	480	dbg_present_tick: ring -> file when the C side asks (capture stopped with no PC listening)
 tl_ipout	label	src/dev/62_telem.asm	597	Packet: [pkt] -> IP header (ethernet header room before it), word [pkt+4] IP length, word [pkt+6] flags.
 tl_udpin	label	src/dev/62_telem.asm	675	ethernet header sits right before the IP header in the RX buffer: source MAC at -8).
-tl_dc_dip	label	src/dev/62_telem.asm	784	marker): tl_dc_n[26] draws, tl_dc_idx[26] indices / vertices; the PC reads them twice and divides by frames.
-tl_dc_dv	label	src/dev/62_telem.asm	814	-
-nm_wrap	label	src/dev/62_telem.asm	831	handle, stdcall 2 args) calls timed with RDTSC -> OCC_nm_acc / OCC_nm_racc (buckets: seen x distance, type)
-nm_rwrap	label	src/dev/62_telem.asm	853	-
-rt74_frame	label	src/dev/62_telem.asm	918	rt74_frame: from gpu_mark at GM_PRESENT (pushad context, EAX free). Arms a window or counts one frame of it.
-rt74_site	label	src/dev/62_telem.asm	971	rt74_site: EAX = key without phase (case | stage << 8 | kind << 16, shifted below), EDX = caller. All registers kept.
-rt74_rt	label	src/dev/62_telem.asm	1009	entry JMP @0x7E8A0 (rasterizer_set_render_target): DI = case, AL = bind depth, [esp] = caller
-rt74_tex	label	src/dev/62_telem.asm	1034	from screen_tex_hook (0x7E790): CX = case, [esp + 4] = Halo's caller, [esp + 8] = stage. All registers kept.
-gown_dpc_stub	label	src/dev/62_telem.asm	1054	waits): gpu_own.c gown_dpc_hook snapshots INTR / NSOURCE / TRAPPED_* / PFIFO before D3D clears them, then the 5 displaced bytes.
-rt74_srt	label	src/dev/62_telem.asm	1065	entry JMP @0x1812C0 (D3DDevice_SetRenderTarget, stdcall (surface, zeta)): [esp] = caller
-kbc_entry_ex	label	src/dev/62_telem.asm	1143	address, then the arguments. Record (OCC_telem_kbc), write back the caches, full reset (0xCF9): never returns to the kernel.
-kbc_entry	label	src/dev/62_telem.asm	1153	-
-kbc_reset	label	src/dev/62_telem.asm	1162	-
-fr_timer_dpc	label	src/dev/62_telem.asm	1170	game thread may already be in occ_xsave. Preserve x87, MXCSR and all XMM regs.
-t163_ccu	label	src/dev/62_telem.asm	1220	CALL 0x531B0 @0x5D9A8 (render_player_window; register arguments edx / bl): armed -> call it, then t163_snapshot(bsp before)
-t163_vis	label	src/dev/62_telem.asm	1239	(t163_check already clamped the cluster to -1 when it could)
-t163_rw	label	src/dev/62_telem.asm	1260	t0d_rw tail (armed): render_windows (stdcall, 6 args) as a call between t163_inr = 1 / 0
+tl_dc_dip	label	src/dev/62_telem.asm	782	marker): tl_dc_n[26] draws, tl_dc_idx[26] indices / vertices; the PC reads them twice and divides by frames.
+tl_dc_dv	label	src/dev/62_telem.asm	812	-
+nm_wrap	label	src/dev/62_telem.asm	829	handle, stdcall 2 args) calls timed with RDTSC -> OCC_nm_acc / OCC_nm_racc (buckets: seen x distance, type)
+nm_rwrap	label	src/dev/62_telem.asm	851	-
+rt74_frame	label	src/dev/62_telem.asm	916	rt74_frame: from gpu_mark at GM_PRESENT (pushad context, EAX free). Arms a window or counts one frame of it.
+rt74_site	label	src/dev/62_telem.asm	969	rt74_site: EAX = key without phase (case | stage << 8 | kind << 16, shifted below), EDX = caller. All registers kept.
+rt74_rt	label	src/dev/62_telem.asm	1007	entry JMP @0x7E8A0 (rasterizer_set_render_target): DI = case, AL = bind depth, [esp] = caller
+rt74_tex	label	src/dev/62_telem.asm	1032	from screen_tex_hook (0x7E790): CX = case, [esp + 4] = Halo's caller, [esp + 8] = stage. All registers kept.
+gown_dpc_stub	label	src/dev/62_telem.asm	1052	waits): gpu_own.c gown_dpc_hook snapshots INTR / NSOURCE / TRAPPED_* / PFIFO before D3D clears them, then the 5 displaced bytes.
+rt74_srt	label	src/dev/62_telem.asm	1063	entry JMP @0x1812C0 (D3DDevice_SetRenderTarget, stdcall (surface, zeta)): [esp] = caller
+kbc_entry_ex	label	src/dev/62_telem.asm	1141	address, then the arguments. Record (OCC_telem_kbc), write back the caches, full reset (0xCF9): never returns to the kernel.
+kbc_entry	label	src/dev/62_telem.asm	1151	-
+kbc_reset	label	src/dev/62_telem.asm	1160	-
+fr_timer_dpc	label	src/dev/62_telem.asm	1168	game thread may already be in occ_xsave. Preserve x87, MXCSR and all XMM regs.
+t163_ccu	label	src/dev/62_telem.asm	1218	CALL 0x531B0 @0x5D9A8 (render_player_window; register arguments edx / bl): armed -> call it, then t163_snapshot(bsp before)
+t163_vis	label	src/dev/62_telem.asm	1237	(t163_check already clamped the cluster to -1 when it could)
+t163_rw	label	src/dev/62_telem.asm	1258	t0d_rw tail (armed): render_windows (stdcall, 6 args) as a call between t163_inr = 1 / 0
 tu_wrap	label	src/dev/63_tick_study.asm	88	type-update study: 0x90950 (object type update dispatcher, stdcall handle) cycles by type x drawn x far -> OCC_tu_acc
 bu_rdtsc	func	src/dev/burst.c	128	Capture timestamps need both TSC halves from one read; rdtsc32 discards the high half.
 bu_free_all	func	src/dev/burst.c	130	-
@@ -1142,9 +1129,9 @@ pf_clear	func	src/pf.c	276	-
 pf_overhead	func	src/pf.c	286	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
 pf_frame	func	src/pf.c	297	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
 pf_window	func	src/pf.c	357	the governor's window closed (gov_frame_core): publish its means / maxima
-pf_put	func	src/pf.c	377	Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).
-pf_ms	func	src/pf.c	378	-
-pf_stats_line	func	src/pf.c	387	-
+pf_put	func	src/pf.c	375	wide text helpers of the stats text (the ATTR line below, and src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer
+pf_ms	func	src/pf.c	376	-
+pf_stats_line	func	src/pf.c	388	Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).
 pf_now	func	src/pf.h	32	pf_now: the low 32 bits of the TSC. Plain clocks (pacing, limiter, timeouts, capture stamps) use this too (D-arch-93 q5). rdtsc32 stays as the old name.
 pf_clk	func	src/pf.h	45	-
 pf_to_us	func	src/pf.h	64	rate reads as 1: a value is too big, never a trap; the asm copies the measured rate at the first governor step of the first frame).
@@ -1169,6 +1156,26 @@ rt_tsc	func	src/pf.h	305	-
 s291_leave	func	src/pf.h	325	-
 s291_pc	func	src/pf.h	336	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
 s291_memo	func	src/pf.h	340	-
+ov_dec	func	src/pf_ov.c	38	text
+ov_us	func	src/pf_ov.c	45	-
+ov_tenths	func	src/pf_ov.c	51	-
+ov_ms10	func	src/pf_ov.c	52	-
+ov_sl	func	src/pf_ov.c	57	-
+ov_pair	func	src/pf_ov.c	58	-
+ov_nv2a_mhz	func	src/pf_ov.c	59	-
+ov_load_line	func	src/pf_ov.c	68	the load line (was 47_waits_limiter.asm stats_load_line)
+ov_grp	func	src/pf_ov.c	118	-
+ov_det	func	src/pf_ov.c	130	-
+ov_gpu_clr	func	src/pf_ov.c	138	-
+ov_gpu_lines	func	src/pf_ov.c	145	-
+ov_seam_line	func	src/pf_ov.c	188	the GEAA counters line (was stats_seam_line; FULL, GEAA on)
+ov_avg	func	src/pf_ov.c	210	the governor / OPTS / OCC lines (was stats_opts_line; FULL)
+ov_opts_line	func	src/pf_ov.c	211	-
+ov_tags_dbg	func	src/pf_ov.c	266	the debug tags line (was st_tags_dbg; FULL, last line)
+ov_wrap	func	src/pf_ov.c	296	indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated)
+ov_tag_tears	func	src/pf_ov.c	333	the whole text: tier FPS / LIGHT lines, then the load line and (FULL) the phase / GEAA / OPTS / OCC / tags lines -> st_text (was stats_build)
+ov_line2	func	src/pf_ov.c	334	-
+pf_ov_build	func	src/pf_ov.c	371	-
 pt_boot	label	src/playtest/64_playtest.asm	42	Boot (crash_init): buffers + the #UD gate .
 pt_idt_hook	label	src/playtest/64_playtest.asm	71	Cost: none until a #UD (one IDT entry rewritten at boot).
 pt_idt_restore	label	src/playtest/64_playtest.asm	108	telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).
@@ -2031,6 +2038,13 @@ old_radius	py	tests/emu_occsqrt.py	100	-
 new_radius	py	tests/emu_occsqrt.py	101	-
 r2_of	py	tests/emu_occsqrt.py	102	-
 scene	py	tests/emu_occsqrt.py	153	-
+A	py	tests/emu_ovfmt.py	26	-
+Rng	py	tests/emu_ovfmt.py	70	-
+val	py	tests/emu_ovfmt.py	75	-
+put	py	tests/emu_ovfmt.py	83	-
+cell_bytes	py	tests/emu_ovfmt.py	87	-
+state	py	tests/emu_ovfmt.py	88	-
+textbuf	py	tests/emu_ovfmt.py	96	-
 check	py	tests/emu_pbc.py	18	-
 set_get	py	tests/emu_pbc.py	33	-
 _alloc	py	tests/emu_pbc.py	42	-
@@ -2038,113 +2052,113 @@ walk	py	tests/emu_pbc.py	47	-
 draw	py	tests/emu_pbc.py	69	-
 ok_draw	py	tests/emu_pbc.py	75	-
 OST	py	tests/emu_perf.py	19	-
-check	py	tests/emu_perf.py	28	-
-_sp	py	tests/emu_perf.py	60	-
-endvis	py	tests/emu_perf.py	77	-
-getvis	py	tests/emu_perf.py	80	-
-frame	py	tests/emu_perf.py	88	-
-us_adv	py	tests/emu_perf.py	140	-
-fh_body	py	tests/emu_perf.py	141	-
-oc_body	py	tests/emu_perf.py	142	-
-lim_body2	py	tests/emu_perf.py	144	-
-mk	py	tests/emu_perf.py	145	-
-pframe	py	tests/emu_perf.py	147	-
-run_frames	py	tests/emu_perf.py	160	-
-tier_txt	py	tests/emu_perf.py	248	-
-clr	py	tests/emu_perf.py	309	-
-pad	py	tests/emu_perf.py	336	-
-padd	py	tests/emu_perf.py	356	-
-proj	py	tests/emu_perf.py	391	-
-light	py	tests/emu_perf.py	399	-
-spot_tag	py	tests/emu_perf.py	439	-
-entry	py	tests/emu_perf.py	442	-
-stock_sphere	py	tests/emu_perf.py	446	-
-spot	py	tests/emu_perf.py	450	-
-lit_points	py	tests/emu_perf.py	458	-
-contains	py	tests/emu_perf.py	468	-
-area	py	tests/emu_perf.py	477	-
-opts_line	py	tests/emu_perf.py	528	-
-opts_lines	py	tests/emu_perf.py	531	-
-_call_to	py	tests/emu_perf.py	545	-
-lpass	py	tests/emu_perf.py	560	-
-samples	py	tests/emu_perf.py	583	-
-holds	py	tests/emu_perf.py	594	-
-lit30	py	tests/emu_perf.py	641	-
-lvs	py	tests/emu_perf.py	653	-
-gframes	py	tests/emu_perf.py	654	-
-reset_gov	py	tests/emu_perf.py	692	-
-_dsl	py	tests/emu_perf.py	965	-
-dyn_on	py	tests/emu_perf.py	969	-
-H	py	tests/emu_perf.py	973	-
-rg	py	tests/emu_perf.py	974	-
-bal	py	tests/emu_perf.py	1010	-
-shm	py	tests/emu_perf.py	1039	-
-gridtris	py	tests/emu_perf.py	1096	-
-mcase	py	tests/emu_perf.py	1104	-
-spot	py	tests/emu_perf.py	1151	-
-decide	py	tests/emu_perf.py	1205	-
-vent	py	tests/emu_perf.py	1234	-
-pg_of	py	tests/emu_perf.py	1235	-
-rd_ok	py	tests/emu_perf.py	1239	-
-padl	py	tests/emu_perf.py	1301	-
-tail	py	tests/emu_perf.py	1313	-
-stop_at	py	tests/emu_perf.py	1343	-
-w3step	py	tests/emu_perf.py	1352	-
-w10loop	py	tests/emu_perf.py	1373	-
-lim_body	py	tests/emu_perf.py	1403	-
-state	py	tests/emu_perf.py	1424	-
-flush	py	tests/emu_perf.py	1427	-
-r3	py	tests/emu_perf.py	1452	-
-gm_run	py	tests/emu_perf.py	1531	-
-occ_lv0	py	tests/emu_perf.py	1600	-
-setup	py	tests/emu_perf.py	1632	-
-cb	py	tests/emu_perf.py	1638	-
-bsp1	py	tests/emu_perf.py	1656	-
-skyhook	py	tests/emu_perf.py	1678	-
-drawrec	py	tests/emu_perf.py	1720	-
-tc_frame	py	tests/emu_perf.py	1753	-
-vt_obj	py	tests/emu_perf.py	1773	-
-vt_set	py	tests/emu_perf.py	1783	-
-shent	py	tests/emu_perf.py	1796	-
-shd_run	py	tests/emu_perf.py	1806	-
-build_list	py	tests/emu_perf.py	1824	-
-mats	py	tests/emu_perf.py	1860	-
-part	py	tests/emu_perf.py	1862	-
-pdraw	py	tests/emu_perf.py	1871	-
-sc_setup	py	tests/emu_perf.py	1896	-
-sc_frame	py	tests/emu_perf.py	1906	-
-sc_hidden_after	py	tests/emu_perf.py	1910	-
-sc_grid	py	tests/emu_perf.py	1926	-
-sc_entry	py	tests/emu_perf.py	1936	-
-sc_dxt	py	tests/emu_perf.py	1974	-
-q6f	py	tests/emu_perf.py	1998	-
-dquad	py	tests/emu_perf.py	2053	-
-dlod	py	tests/emu_perf.py	2081	-
-call_s0	py	tests/emu_perf.py	2102	-
-ray_hit	py	tests/emu_perf.py	2160	-
-getvis	py	tests/emu_perf.py	2301	-
-Cache	py	tests/emu_perf.py	2345	-
-memhook	py	tests/emu_perf.py	2355	-
-_fhi	py	tests/emu_perf.py	2366	-
-_ic	py	tests/emu_perf.py	2376	-
-gold_now	py	tests/emu_perf.py	2417	-
-_cei	py	tests/emu_perf.py	2436	-
-_fh_ce	py	tests/emu_perf.py	2437	-
-occ_frame_with	py	tests/emu_perf.py	2470	-
-span_run	py	tests/emu_perf.py	2475	-
-env_frame	py	tests/emu_perf.py	2516	-
-wins	py	tests/emu_perf.py	2609	-
-th_	py	tests/emu_perf.py	2637	-
-vertex	py	tests/emu_perf.py	2659	-
-query_end	py	tests/emu_perf.py	2661	-
-proj637	py	tests/emu_perf.py	2669	-
-fopen	py	tests/emu_perf.py	2714	-
-_ost147	py	tests/emu_perf.py	2815	-
-_ctr147	py	tests/emu_perf.py	2816	-
-_bench147	py	tests/emu_perf.py	2820	-
-_decals147	py	tests/emu_perf.py	2844	-
-_ptl147	py	tests/emu_perf.py	2845	-
-_obj147	py	tests/emu_perf.py	2851	-
+check	py	tests/emu_perf.py	27	-
+_sp	py	tests/emu_perf.py	59	-
+endvis	py	tests/emu_perf.py	76	-
+getvis	py	tests/emu_perf.py	79	-
+frame	py	tests/emu_perf.py	87	-
+us_adv	py	tests/emu_perf.py	139	-
+fh_body	py	tests/emu_perf.py	140	-
+oc_body	py	tests/emu_perf.py	141	-
+lim_body2	py	tests/emu_perf.py	143	-
+mk	py	tests/emu_perf.py	144	-
+pframe	py	tests/emu_perf.py	146	-
+run_frames	py	tests/emu_perf.py	159	-
+perf_only_lines	py	tests/emu_perf.py	229	-
+tier_txt	py	tests/emu_perf.py	252	-
+clr	py	tests/emu_perf.py	313	-
+pad	py	tests/emu_perf.py	340	-
+padd	py	tests/emu_perf.py	360	-
+proj	py	tests/emu_perf.py	395	-
+light	py	tests/emu_perf.py	403	-
+spot_tag	py	tests/emu_perf.py	443	-
+entry	py	tests/emu_perf.py	446	-
+stock_sphere	py	tests/emu_perf.py	450	-
+spot	py	tests/emu_perf.py	454	-
+lit_points	py	tests/emu_perf.py	462	-
+contains	py	tests/emu_perf.py	472	-
+area	py	tests/emu_perf.py	481	-
+opts_lines	py	tests/emu_perf.py	532	-
+_call_to	py	tests/emu_perf.py	547	-
+lpass	py	tests/emu_perf.py	562	-
+samples	py	tests/emu_perf.py	585	-
+holds	py	tests/emu_perf.py	596	-
+lit30	py	tests/emu_perf.py	643	-
+lvs	py	tests/emu_perf.py	655	-
+gframes	py	tests/emu_perf.py	656	-
+reset_gov	py	tests/emu_perf.py	694	-
+_dsl	py	tests/emu_perf.py	967	-
+dyn_on	py	tests/emu_perf.py	971	-
+H	py	tests/emu_perf.py	975	-
+rg	py	tests/emu_perf.py	976	-
+bal	py	tests/emu_perf.py	1012	-
+shm	py	tests/emu_perf.py	1041	-
+gridtris	py	tests/emu_perf.py	1098	-
+mcase	py	tests/emu_perf.py	1106	-
+spot	py	tests/emu_perf.py	1153	-
+decide	py	tests/emu_perf.py	1207	-
+vent	py	tests/emu_perf.py	1236	-
+pg_of	py	tests/emu_perf.py	1237	-
+rd_ok	py	tests/emu_perf.py	1241	-
+padl	py	tests/emu_perf.py	1303	-
+tail	py	tests/emu_perf.py	1315	-
+stop_at	py	tests/emu_perf.py	1345	-
+w3step	py	tests/emu_perf.py	1354	-
+w10loop	py	tests/emu_perf.py	1375	-
+lim_body	py	tests/emu_perf.py	1405	-
+state	py	tests/emu_perf.py	1426	-
+flush	py	tests/emu_perf.py	1429	-
+r3	py	tests/emu_perf.py	1454	-
+gm_run	py	tests/emu_perf.py	1533	-
+occ_lv0	py	tests/emu_perf.py	1602	-
+setup	py	tests/emu_perf.py	1634	-
+cb	py	tests/emu_perf.py	1640	-
+bsp1	py	tests/emu_perf.py	1658	-
+skyhook	py	tests/emu_perf.py	1680	-
+drawrec	py	tests/emu_perf.py	1722	-
+tc_frame	py	tests/emu_perf.py	1755	-
+vt_obj	py	tests/emu_perf.py	1775	-
+vt_set	py	tests/emu_perf.py	1785	-
+shent	py	tests/emu_perf.py	1798	-
+shd_run	py	tests/emu_perf.py	1808	-
+build_list	py	tests/emu_perf.py	1826	-
+mats	py	tests/emu_perf.py	1862	-
+part	py	tests/emu_perf.py	1864	-
+pdraw	py	tests/emu_perf.py	1873	-
+sc_setup	py	tests/emu_perf.py	1898	-
+sc_frame	py	tests/emu_perf.py	1908	-
+sc_hidden_after	py	tests/emu_perf.py	1912	-
+sc_grid	py	tests/emu_perf.py	1928	-
+sc_entry	py	tests/emu_perf.py	1938	-
+sc_dxt	py	tests/emu_perf.py	1976	-
+q6f	py	tests/emu_perf.py	2000	-
+dquad	py	tests/emu_perf.py	2055	-
+dlod	py	tests/emu_perf.py	2083	-
+call_s0	py	tests/emu_perf.py	2104	-
+ray_hit	py	tests/emu_perf.py	2162	-
+getvis	py	tests/emu_perf.py	2303	-
+Cache	py	tests/emu_perf.py	2347	-
+memhook	py	tests/emu_perf.py	2357	-
+_fhi	py	tests/emu_perf.py	2368	-
+_ic	py	tests/emu_perf.py	2378	-
+gold_now	py	tests/emu_perf.py	2419	-
+_cei	py	tests/emu_perf.py	2438	-
+_fh_ce	py	tests/emu_perf.py	2439	-
+occ_frame_with	py	tests/emu_perf.py	2472	-
+span_run	py	tests/emu_perf.py	2477	-
+env_frame	py	tests/emu_perf.py	2518	-
+wins	py	tests/emu_perf.py	2611	-
+th_	py	tests/emu_perf.py	2639	-
+vertex	py	tests/emu_perf.py	2661	-
+query_end	py	tests/emu_perf.py	2663	-
+proj637	py	tests/emu_perf.py	2671	-
+fopen	py	tests/emu_perf.py	2716	-
+_ost147	py	tests/emu_perf.py	2817	-
+_ctr147	py	tests/emu_perf.py	2818	-
+_bench147	py	tests/emu_perf.py	2822	-
+_decals147	py	tests/emu_perf.py	2846	-
+_ptl147	py	tests/emu_perf.py	2847	-
+_obj147	py	tests/emu_perf.py	2853	-
 check	py	tests/emu_playtest.py	19	-
 priv	py	tests/emu_playtest.py	36	-
 ntcreate	py	tests/emu_playtest.py	55	-
