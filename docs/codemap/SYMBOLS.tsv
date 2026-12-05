@@ -1015,18 +1015,18 @@ ip_cams	func	src/interp.c	382	(pace1-3 used a over k ticks: the camera lagged th
 ip_begin	func	src/interp.c	413	-
 ip_end	func	src/interp.c	549	skips it if the object was deleted or its slot recycled while rendering (no write through a stale pointer).
 occ_ov_syms	func	src/occ.c	92	-
-memset	func	src/occ.c	125	-
-memcpy	func	src/occ.c	126	-
-cv_leave_i	func	src/occ.c	155	-
-clampi	func	src/occ.c	169	-
-fabsf_	func	src/occ.c	172	-
-floori	func	src/occ.c	174	floor for |v| < 2^30 without libm
-view	func	src/occ.c	176	-
-dec_normal	func	src/occ.c	185	compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed)
-proj	func	src/occ.c	192	view -> screen x, y (buffer pixels) and q
-zspan	func	src/occ.c	213	-
-occ_frame	func	src/occ.c	228	-
-occ_publish	func	src/occ.c	292	-
+memset	func	src/occ.c	127	-
+memcpy	func	src/occ.c	128	-
+cv_leave_i	func	src/occ.c	157	-
+clampi	func	src/occ.c	171	-
+fabsf_	func	src/occ.c	174	-
+floori	func	src/occ.c	176	floor for |v| < 2^30 without libm
+view	func	src/occ.c	178	-
+dec_normal	func	src/occ.c	187	compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed)
+proj	func	src/occ.c	194	view -> screen x, y (buffer pixels) and q
+zspan	func	src/occ.c	215	-
+occ_frame	func	src/occ.c	230	-
+occ_publish	func	src/occ.c	294	-
 occ_bsp_range	func	src/occ_cull.c	27	-
 occ_restore	func	src/occ_cull.c	50	-
 occ_restore_win	func	src/occ_cull.c	70	for a BSP-less shot), then the undo of the last window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.
@@ -1119,19 +1119,21 @@ occ_bsp1_check	func	src/occ_tests.c	136	BSP1's own draw (CALL 0x7A2F0 @0x78654):
 occ_obj_rect	func	src/occ_tests.c	157	-
 obj_rect0	func	src/occ_tests.c	175	-
 occ_sky_rects	func	src/occ_tests.c	288	-
-pf_scale	func	src/pf.c	150	the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count
-pf_rect_cyc	func	src/pf.c	158	-
-pf_rec_cyc	func	src/pf.c	164	the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll
-pf_cull_cyc	func	src/pf.c	171	-
-pf_gov_end	func	src/pf.c	260	-
-pf_gov_begin	func	src/pf.c	266	-
-pf_clear	func	src/pf.c	272	-
-pf_overhead	func	src/pf.c	282	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
-pf_frame	func	src/pf.c	293	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
-pf_window	func	src/pf.c	360	the governor's window closed (gov_frame_core): publish its means / maxima
-pf_put	func	src/pf.c	378	wide text helpers of the stats text (the ATTR line below, and src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer
-pf_ms	func	src/pf.c	379	-
-pf_stats_line	func	src/pf.c	391	Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).
+pf_scale	func	src/pf.c	155	the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count
+pf_rect_cyc	func	src/pf.c	163	-
+pf_rec_cyc	func	src/pf.c	169	the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll
+pf_cull_cyc	func	src/pf.c	176	-
+pf_gov_end	func	src/pf.c	265	-
+pf_gov_begin	func	src/pf.c	271	-
+pf_clear	func	src/pf.c	277	-
+pf_overhead	func	src/pf.c	287	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
+pf_wdelta	func	src/pf.c	298	-
+pf_frame	func	src/pf.c	305	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
+pf_wsamples	func	src/pf.c	374	the sample rows' window means: the sums since the previous window / the samples since (a sum that went DOWN was cleared by the old page's formatter: its snapsho
+pf_window	func	src/pf.c	395	the governor's window closed (gov_frame_core): publish its means / maxima
+pf_put	func	src/pf.c	414	wide text helpers of the stats text (the ATTR line below, and src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer
+pf_ms	func	src/pf.c	415	-
+pf_stats_line	func	src/pf.c	427	Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight).
 pf_now	func	src/pf.h	32	pf_now: the low 32 bits of the TSC. Plain clocks (pacing, limiter, timeouts, capture stamps) use this too (D-arch-93 q5). rdtsc32 stays as the old name.
 pf_clk	func	src/pf.h	45	-
 pf_to_us	func	src/pf.h	64	rate reads as 1: a value is too big, never a trap; the asm copies the measured rate at the first governor step of the first frame).
@@ -1156,26 +1158,46 @@ rt_tsc	func	src/pf.h	305	-
 s291_leave	func	src/pf.h	325	-
 s291_pc	func	src/pf.h	336	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
 s291_memo	func	src/pf.h	340	-
-ov_dec	func	src/pf_ov.c	43	text
-ov_us	func	src/pf_ov.c	50	-
-ov_tenths	func	src/pf_ov.c	56	-
-ov_ms10	func	src/pf_ov.c	57	-
-ov_sl	func	src/pf_ov.c	62	-
-ov_pair	func	src/pf_ov.c	63	-
-ov_nv2a_mhz	func	src/pf_ov.c	64	-
-ov_load_line	func	src/pf_ov.c	73	the load line (was 47_waits_limiter.asm stats_load_line)
-ov_grp	func	src/pf_ov.c	123	-
-ov_det	func	src/pf_ov.c	135	-
-ov_gpu_clr	func	src/pf_ov.c	143	-
-ov_gpu_lines	func	src/pf_ov.c	151	-
-ov_seam_line	func	src/pf_ov.c	194	the GEAA counters line (was stats_seam_line; FULL, GEAA on)
-ov_avg	func	src/pf_ov.c	216	the governor / OPTS / OCC lines (was stats_opts_line; FULL)
-ov_opts_line	func	src/pf_ov.c	217	-
-ov_tags_dbg	func	src/pf_ov.c	272	the debug tags line (was st_tags_dbg; FULL, last line)
-ov_wrap	func	src/pf_ov.c	302	indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated)
-ov_tag_tears	func	src/pf_ov.c	339	the whole text: tier FPS / LIGHT lines, then the load line and (FULL) the phase / GEAA / OPTS / OCC / tags lines -> st_text (was stats_build)
-ov_line2	func	src/pf_ov.c	340	-
-pf_ov_build	func	src/pf_ov.c	377	-
+ov_dec	func	src/pf_ov.c	57	text
+ov_us	func	src/pf_ov.c	64	-
+ov_tenths	func	src/pf_ov.c	70	-
+ov_ms10	func	src/pf_ov.c	71	-
+ov_sl	func	src/pf_ov.c	76	-
+ov_pair	func	src/pf_ov.c	77	-
+ov_nv2a_mhz	func	src/pf_ov.c	78	-
+ov_avg	func	src/pf_ov.c	86	-
+ov_load_line	func	src/pf_ov.c	93	the load line (was 47_waits_limiter.asm stats_load_line)
+ov_grp	func	src/pf_ov.c	140	-
+ov_det	func	src/pf_ov.c	152	-
+ov_gpu_clr	func	src/pf_ov.c	160	-
+ov_gpu_lines	func	src/pf_ov.c	169	-
+ov_seam_line	func	src/pf_ov.c	213	the GEAA counters line (was stats_seam_line; FULL, GEAA on)
+ov_opts_line	func	src/pf_ov.c	236	the governor / OPTS / OCC lines (was stats_opts_line; FULL)
+ov_tags_dbg	func	src/pf_ov.c	291	the debug tags line (was st_tags_dbg; FULL, last line)
+ov_wrap	func	src/pf_ov.c	322	indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated)
+ov_tag_tears	func	src/pf_ov.c	359	the whole text: tier FPS / LIGHT lines, then the load line and (FULL) the phase / GEAA / OPTS / OCC / tags lines -> st_text (was stats_build)
+ov_line2	func	src/pf_ov.c	360	-
+ov_dash	func	src/pf_ov.c	406	-
+ov_wms	func	src/pf_ov.c	407	-
+ov_gms	func	src/pf_ov.c	408	-
+ov_lab	func	src/pf_ov.c	409	-
+ov_glab	func	src/pf_ov.c	410	-
+ov_pct	func	src/pf_ov.c	411	-
+ov_ph	func	src/pf_ov.c	419	-
+ov_n_l1	func	src/pf_ov.c	426	-
+ov_n_l2	func	src/pf_ov.c	435	-
+ov_n_l3	func	src/pf_ov.c	450	-
+ov_n_l4	func	src/pf_ov.c	461	-
+ov_phs	func	src/pf_ov.c	471	-
+ov_n_l5	func	src/pf_ov.c	477	-
+ov_n_l6	func	src/pf_ov.c	483	-
+ov_n_l7	func	src/pf_ov.c	500	-
+ov_n_l8	func	src/pf_ov.c	518	-
+ov_n_detail	func	src/pf_ov.c	536	-
+ov_new_reset	func	src/pf_ov.c	596	-
+ov_build_new	func	src/pf_ov.c	605	-
+ov_build_old	func	src/pf_ov.c	624	-
+pf_ov_build	func	src/pf_ov.c	644	-
 pt_boot	label	src/playtest/64_playtest.asm	42	Boot (crash_init): buffers + the #UD gate .
 pt_idt_hook	label	src/playtest/64_playtest.asm	71	Cost: none until a #UD (one IDT entry rewritten at boot).
 pt_idt_restore	label	src/playtest/64_playtest.asm	108	telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).
@@ -1760,6 +1782,7 @@ rd	py	tests/emu_fa.py	212	-
 pfa	py	tests/emu_fa.py	338	-
 srec	py	tests/emu_fa.py	366	-
 frame341	py	tests/emu_fa.py	374	-
+sample	py	tests/emu_fa.py	424	-
 load_syms	py	tests/emu_fps.py	11	-
 Emu	py	tests/emu_fps.py	23	-
 check	py	tests/emu_fps.py	77	-
@@ -2038,13 +2061,19 @@ old_radius	py	tests/emu_occsqrt.py	100	-
 new_radius	py	tests/emu_occsqrt.py	101	-
 r2_of	py	tests/emu_occsqrt.py	102	-
 scene	py	tests/emu_occsqrt.py	153	-
-A	py	tests/emu_ovfmt.py	27	-
-Rng	py	tests/emu_ovfmt.py	71	-
-val	py	tests/emu_ovfmt.py	76	-
-put	py	tests/emu_ovfmt.py	84	-
-cell_bytes	py	tests/emu_ovfmt.py	88	-
-state	py	tests/emu_ovfmt.py	89	-
-textbuf	py	tests/emu_ovfmt.py	97	-
+A	py	tests/emu_ovfmt.py	32	-
+Rng	py	tests/emu_ovfmt.py	80	-
+val	py	tests/emu_ovfmt.py	85	-
+put	py	tests/emu_ovfmt.py	93	-
+cell_bytes	py	tests/emu_ovfmt.py	97	-
+state	py	tests/emu_ovfmt.py	98	-
+textbuf	py	tests/emu_ovfmt.py	106	-
+run	py	tests/emu_ovfmt.py	121	-
+compare	py	tests/emu_ovfmt.py	147	-
+put_rows	py	tests/emu_ovfmt.py	178	-
+build_lines	py	tests/emu_ovfmt.py	183	-
+want	py	tests/emu_ovfmt.py	199	-
+two_builds	py	tests/emu_ovfmt.py	230	-
 check	py	tests/emu_pbc.py	18	-
 set_get	py	tests/emu_pbc.py	33	-
 _alloc	py	tests/emu_pbc.py	42	-
@@ -2945,56 +2974,56 @@ seam_ctrdump_both	py	tools/hw.py	3690	-
 seam_ctrdump	py	tools/hw.py	3715	-
 seam_status	py	tools/hw.py	3726	-
 pf_qid	py	tools/hw.py	3870	-
-fa_names	py	tools/hw.py	3880	-
-fa_decode	py	tools/hw.py	3884	-
-gov_why_decode	py	tools/hw.py	3965	-
-cv0_tl_names	py	tools/hw.py	4011	-
-cv0_pos_names	py	tools/hw.py	4016	-
-_hq	py	tools/hw.py	4020	-
-cv0_decode	py	tools/hw.py	4031	-
-cv0	py	tools/hw.py	4089	-
-hyb_decode	py	tools/hw.py	4123	-
-hyb	py	tools/hw.py	4142	-
-_s32	py	tools/hw.py	4176	-
-trap_decode	py	tools/hw.py	4177	-
-trap	py	tools/hw.py	4203	-
-frame	py	tools/hw.py	4245	-
-batched_u32s	py	tools/hw.py	4250	-
-seam_gpu_decode	py	tools/hw.py	4284	-
-seam_gpu	py	tools/hw.py	4303	-
-seam_hyb_decode	py	tools/hw.py	4318	-
-seam_set	py	tools/hw.py	4334	-
-seam_onoff	py	tools/hw.py	4354	-
-seam_fetch	py	tools/hw.py	4362	-
-_peek_many	py	tools/hw.py	4400	-
-seam_slog	py	tools/hw.py	4436	-
-seam_p2_decode	py	tools/hw.py	4491	-
-seam_p2	py	tools/hw.py	4511	-
-seam	py	tools/hw.py	4527	-
-vsm_status	py	tools/hw.py	4556	-
-_hold_rec	py	tools/hw.py	4573	-
-move_sample	py	tools/hw.py	4581	-
-_move_samples	py	tools/hw.py	4625	-
-capture	py	tools/hw.py	4634	-
-where_hung	py	tools/hw.py	4653	-
-hang_test	py	tools/hw.py	4669	-
-guard	py	tools/hw.py	4680	-
-health	py	tools/hw.py	4693	-
-_health	py	tools/hw.py	4699	-
-recover	py	tools/hw.py	4741	-
-_RunError	py	tools/hw.py	4761	-
-run_stop_s	py	tools/hw.py	4765	-
-run_tool	py	tools/hw.py	4771	-
-run_agent	py	tools/hw.py	4829	-
-sim_core_bytes	py	tools/hw.py	4853	-
-_sim_core_parse	py	tools/hw.py	4859	-
-Sim	py	tools/hw.py	4865	-
-sim_from	py	tools/hw.py	5295	-
-parse	py	tools/hw.py	5342	-
-_b	py	tools/hw.py	5383	-
-_exit5	py	tools/hw.py	5389	-
-run	py	tools/hw.py	5395	-
-main	py	tools/hw.py	5474	-
+fa_names	py	tools/hw.py	3882	-
+fa_decode	py	tools/hw.py	3886	-
+gov_why_decode	py	tools/hw.py	3967	-
+cv0_tl_names	py	tools/hw.py	4013	-
+cv0_pos_names	py	tools/hw.py	4018	-
+_hq	py	tools/hw.py	4022	-
+cv0_decode	py	tools/hw.py	4033	-
+cv0	py	tools/hw.py	4091	-
+hyb_decode	py	tools/hw.py	4125	-
+hyb	py	tools/hw.py	4144	-
+_s32	py	tools/hw.py	4178	-
+trap_decode	py	tools/hw.py	4179	-
+trap	py	tools/hw.py	4205	-
+frame	py	tools/hw.py	4247	-
+batched_u32s	py	tools/hw.py	4252	-
+seam_gpu_decode	py	tools/hw.py	4286	-
+seam_gpu	py	tools/hw.py	4305	-
+seam_hyb_decode	py	tools/hw.py	4320	-
+seam_set	py	tools/hw.py	4336	-
+seam_onoff	py	tools/hw.py	4356	-
+seam_fetch	py	tools/hw.py	4364	-
+_peek_many	py	tools/hw.py	4402	-
+seam_slog	py	tools/hw.py	4438	-
+seam_p2_decode	py	tools/hw.py	4493	-
+seam_p2	py	tools/hw.py	4513	-
+seam	py	tools/hw.py	4529	-
+vsm_status	py	tools/hw.py	4558	-
+_hold_rec	py	tools/hw.py	4575	-
+move_sample	py	tools/hw.py	4583	-
+_move_samples	py	tools/hw.py	4627	-
+capture	py	tools/hw.py	4636	-
+where_hung	py	tools/hw.py	4655	-
+hang_test	py	tools/hw.py	4671	-
+guard	py	tools/hw.py	4682	-
+health	py	tools/hw.py	4695	-
+_health	py	tools/hw.py	4701	-
+recover	py	tools/hw.py	4743	-
+_RunError	py	tools/hw.py	4763	-
+run_stop_s	py	tools/hw.py	4767	-
+run_tool	py	tools/hw.py	4773	-
+run_agent	py	tools/hw.py	4831	-
+sim_core_bytes	py	tools/hw.py	4855	-
+_sim_core_parse	py	tools/hw.py	4861	-
+Sim	py	tools/hw.py	4867	-
+sim_from	py	tools/hw.py	5297	-
+parse	py	tools/hw.py	5344	-
+_b	py	tools/hw.py	5385	-
+_exit5	py	tools/hw.py	5391	-
+run	py	tools/hw.py	5397	-
+main	py	tools/hw.py	5476	-
 git_err	py	tools/hw_bridge.py	43	-
 check_ref	py	tools/hw_bridge.py	49	-
 _rm_readonly	py	tools/hw_bridge.py	56	-
