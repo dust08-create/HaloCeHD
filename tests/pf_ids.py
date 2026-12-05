@@ -35,7 +35,7 @@ def legacy(S, mapf=None):
     ps, pn, cy, us, cn = a('pf_ps'), a('pf_pn'), a('pf_cyc'), a('pf_us'), a('pf_cnt')
     S.update({'g_gt_us': a('pf_gph_us'), 'g_gt_cpu': a('pf_gph_cpu'), 'g_gt_span': ps + q('GPU_BUSY'), 'g_gt_n': pn + q('GPU_BUSY'), 'g_gt_msp': ps + q('GPU_SPAN'),
               'g_gt_per': ps + q('GPU_PERIOD'), 'g_gt_nper': pn + q('GPU_PERIOD'), 'g_ovl_cyc': ps + q('OVL_CPU'), 'g_ovl_gus': ps + q('OVL_GPU'), 'g_ovl_gn': pn + q('OVL_GPU'),
-              'g_gm_last_us': us + q('MK'), 'g_ld_slp': cy + q('PACE_WAIT'), 'g_ld_slp_pg': ps + q('PACE_WAIT'), 'g_tear_cnt': cn + q('TEAR'),
+              'g_gm_last_us': us + q('MK'), 'g_ld_slp': cy + q('PACE_WAIT'), 'g_ld_slp_pg': ps + q('PACE_WAIT'), 'g_ld_vbl': ps + q('VBL_WAIT'), 'g_vw_cyc': ps + q('FLARE_WAIT'), 'g_tear_cnt': cn + q('TEAR'),
               'OCC_pf_gi_mean': a('pf_mean') + q('GPU_STARVE')})
     return S
 

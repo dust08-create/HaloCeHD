@@ -158,7 +158,7 @@
     "citations": [
       {
         "file": "src/asm/42_gov_glue_ab.asm",
-        "line": 333,
+        "line": 342,
         "text": "g_gov_en:     db 1                            ; governor enabled (A/B)",
         "symbol": "g_gov_en"
       }

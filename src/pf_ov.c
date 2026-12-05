@@ -10,11 +10,14 @@
  * The text is rebuilt once a second, so nothing here is hot (SIMD: rejected). Include after seam.c / telem.c (the sources it reads are C globals). */
 #pragma GCC push_options
 #pragma GCC optimize("Os")                                /* cold: once a second, size over speed (as the file layer in helpers.h) */
-#if defined(PLAYTEST) && !defined(TELEM)
-#define OV_TOGGLE                                         /* S5c review build (D-arch-114, D-proc-26): the OLD page is still built behind the labelled OLD / NEW switch; DELETE every OV_TOGGLE block with the old page */
-#endif
+#define OV_TOGGLE                                         /* S5c (#351, D-arch-114, D-proc-26): the OLD page is still built in every flavour (the emulator suites of main read it: emu_perf, emu_res) and selected by ov_old; the owner's REVIEW build (build.py --owner-test, playtest) starts on the NEW page, registers BACK+RIGHT as the switch and labels the page. DELETE every OV_TOGGLE and OWNERTEST block of this file with the old page */
 #ifdef OV_TOGGLE
-u8 ov_old;                                                /* the review switch: 0 NEW page (default), 1 OLD page; 42_gov_glue_ab.asm ab_slots points BACK+RIGHT at it in the playtest build */
+#ifdef OWNERTEST
+u8 ov_old = 0;                                            /* the page shown: 0 NEW, 1 OLD; the review build starts on the NEW page */
+static const char ov_old_nm[] = "OLD PAGE";               /* its A/B slot name: the old page's tags line shows 'R:OLD PAGE ON' */
+#else
+u8 ov_old = 1;                                            /* every other flavour: the OLD page of main (nothing changes until the owner approves; a poke of 0 shows the NEW page) */
+#endif
 #define OV_AB_SKIP(p) ((u32)(p) == (u32)&ov_old)         /* the switch's own A/B slot is not a tag of the page (its label says it) */
 #else
 #define OV_AB_SKIP(p) 0
@@ -594,7 +597,7 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
 #endif
 static void ov_new_reset(void)                            /* the cells only the OLD page read: reset here so a switch to it starts clean; the sample sums stay (window deltas, pf_wsamples) */
 {
-    OV_U32(OVS_LD_GPU) = 0; OV_U32(OVS_LD_VBL) = 0; OV_U32(OVS_LD_FRAME) = 0; OV_U32(OVS_LD_N) = 0; OV_U32(OVS_VW_CYC) = 0; OV_U32(OVS_GT_FRAMES) = 0;
+    OV_U32(OVS_LD_GPU) = 0; OV_U32(OVS_LD_FRAME) = 0; OV_U32(OVS_LD_N) = 0; OV_U32(OVS_GT_FRAMES) = 0;   /* (the VBL_WAIT / FLARE_WAIT sums are rows now: pf_frame follows them, a wrap is harmless) */
     pf_ps[PQ_PACE_WAIT] = 0; pf_ps[PQ_OVL_CPU] = 0;
     OV_U32(OVS_OC_N) = 0; OV_A32(OVS_OC_SUM)[0] = 0; OV_A32(OVS_OC_SUM)[1] = 0; OV_A32(OVS_OC_SUM)[2] = 0; OV_A32(OVS_OC_SUM)[3] = 0;
 #if defined(TELEM) || defined(PLAYTEST)
@@ -647,10 +650,16 @@ void pf_ov_build(void *const *src)
     ov_s = src;
     t = d = (u16 *)ov_s[OVS_TEXT];
 #ifdef OV_TOGGLE
-    if (OV_U8(OVS_SET_STATS) || OV_U8(OVS_SET_PSTATS)) {    /* the label of the review switch: its own line, so the page below wraps as it did */
+#ifdef OWNERTEST
+    {   /* the review build: BACK+RIGHT (A/B slot 1) flips ov_old (41_clear.asm xors the byte the slot points at); it takes the slot from the shadow-batch switch of shd_batch.c (shb_pad 0 gives the slots back) */
+        u32 *ab = OV_A32(OVS_AB);
+        shb_pad = 0; ab[0] = (u32)&ov_old; ab[1] = (u32)ov_old_nm;
+    }
+    if (OV_U8(OVS_SET_STATS) || OV_U8(OVS_SET_PSTATS)) {    /* the label of the switch: its own line, so the page below wraps as it did */
         d = pf_put(d, ov_old ? "PAGE OLD   (BACK+RIGHT: OLD / NEW)" : "PAGE NEW   (BACK+RIGHT: OLD / NEW)");
         *d++ = 0;
     }
+#endif
     d = ov_old ? ov_build_old(d) : ov_build_new(d);
 #else
     d = ov_build_new(d);

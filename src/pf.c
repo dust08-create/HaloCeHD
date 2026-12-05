@@ -294,6 +294,13 @@ PF_CO static void pf_overhead(u32 k)
     pf_us[PQ_PFOVH] = n * pf_stamp_cy / k;
 }
 #endif
+static u32 pf_vbl0, pf_fl0;                          /* the VBL_WAIT / FLARE_WAIT sums at the last frame close */
+static u32 pf_wdelta(const u32 *sum, u32 *prev)       /* the cycles added since the last close: the old page's formatter clears the sum (it fell by less than half the range), a wrap is modular */
+{
+    u32 c = *sum, d = (c < *prev && *prev - c < 0x80000000u) ? c : c - *prev;
+    *prev = c;
+    return d;
+}
 /* the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them) */
 PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
 {
@@ -344,8 +351,8 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
         pf_us[PQ_PACE_WAIT] = pf_cyc[PQ_PACE_WAIT] / k; pf_ps[PQ_PACE_WAIT] += pf_cyc[PQ_PACE_WAIT]; pf_cyc[PQ_PACE_WAIT] = 0;
         pf_us[PQ_OVL_CPU] = pf_cyc[PQ_OVL_CPU] / k; pf_ps[PQ_OVL_CPU] += pf_cyc[PQ_OVL_CPU]; pf_cyc[PQ_OVL_CPU] = 0;
         pf_us[PQ_TEAR] = pf_cnt[PQ_TEAR]; pf_ps[PQ_TEAR] += pf_cnt[PQ_TEAR]; pf_cnt[PQ_TEAR] = 0;
-        pf_us[PQ_VBL_WAIT] = pf_cyc[PQ_VBL_WAIT] / k; pf_cyc[PQ_VBL_WAIT] = 0;      /* (S5c: the new page's waits; no period sum, the page reads the window mean) */
-        pf_us[PQ_FLARE_WAIT] = pf_cyc[PQ_FLARE_WAIT] / k; pf_cyc[PQ_FLARE_WAIT] = 0;
+        pf_us[PQ_VBL_WAIT] = pf_wdelta(&pf_ps[PQ_VBL_WAIT], &pf_vbl0) / k;           /* (S5c: these two waits are booked straight into their period sums by the asm; this frame's part is the change since the last close) */
+        pf_us[PQ_FLARE_WAIT] = pf_wdelta(&pf_ps[PQ_FLARE_WAIT], &pf_fl0) / k;
     }
     if (gov_gi_seq != pf_gseq) {                      /* a new busy-model sample (frame-2): its idle split */
         u32 v[3], sp = gov_gi_span + gov_busy_pp;

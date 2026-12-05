@@ -117,8 +117,7 @@ ld_vbl:
     sub     eax, [ld_vbl_t0]
     DEV_WAIT_END ld_vbl_devwait
     add     [g_pw_wait], eax                  ; telemetry: limiter / vblank waits
-    add     [g_ld_vbl], eax
-    add     [OCC_pf_c_vbl], eax               ; VBL_WAIT (the profiling module; the new stats page reads its window mean, S5c #351)
+    add     [OCC_pf_s_vbl], eax               ; VBL_WAIT period sum (the profiling module row, was g_ld_vbl; pf_frame derives the frame value)
     add     [g_wait_all], eax                 ;
     add     [g_wait_run], eax                 ; a vsync wait is not phase CPU (it sat in HUD)
     pop     edx
@@ -207,7 +206,7 @@ ld_frame:
     xor     eax, eax                          ; overlays off: keep the sums empty
     mov     [OCC_pf_s_ovl], eax               ; (the CPU % subtracts it)
     mov     [g_ld_gpu], eax
-    mov     [g_ld_vbl], eax
+    mov     [OCC_pf_s_vbl], eax
     mov     [OCC_pf_s_pace], eax
     mov     [ld_prev], eax
 %ifdef HANGG
@@ -236,7 +235,6 @@ ld_prev:     dd 0
 ld_vbl_t0:   dd 0
 ld_cap:      dd 0x7FFFFFFF                    ; set from the TSC rate (1 s)
 g_ld_gpu:    dd 0                             ; TSC sums over the stats period
-g_ld_vbl:    dd 0
 g_ld_frame:  dd 0
 g_ld_n:      dd 0
 ALIGN 4
