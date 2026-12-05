@@ -4,6 +4,7 @@ Find edges and soften them through a shared depth mask and resolve (`seam_post`)
 
 State: present but off by default · set_msaa_sp/mp/menu=0 (GEAA is index 9). verification not recorded.
 Release cave: <span title="125166 bytes">122 KB</span> (includes alignment).
+Release cave: <span title="125242 bytes">122 KB</span> (includes alignment).
 
 ## Routines
 

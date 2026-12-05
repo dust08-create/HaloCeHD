@@ -190,12 +190,12 @@
   sh_clear, sc_same, has_sub, shader_opaque, occ_scen_begin, occ_scen_part, occ_scen_end, occ_scen_raster, occ_dump_prep, flr, dec_ghash, dec_match, dch_alloc, dch_slot, occ_decal, occ_ptl_pre
 - `src/occ_tests.c` (369 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
   vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, occ_sky_rects
-- `src/pf.c` (443 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
-  pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms, pf_stats_line
+- `src/pf.c` (423 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
+  pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms
 - `src/pf.h` (368 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
   pf_now, pf_clk, pf_to_us, pf_k, pf_sp_leave, pf_rg_enter, pf_rg_leave, pf_lf_enter, pf_lf_leave, pf_lw_t0, pf_lw_t1, pf_lw_enter, pf_lw_leave, hl_leave, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo
-- `src/pf_ov.c` (681 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
-  ov_dec, ov_us, ov_tenths, ov_ms10, ov_sl, ov_pair, ov_nv2a_mhz, ov_avg, ov_load_line, ov_grp, ov_det, ov_gpu_clr, ov_gpu_lines, ov_seam_line, ov_opts_line, ov_tags_dbg, ov_wrap, ov_tag_tears, ov_line2, ov_dash, ov_wms, ov_gms, ov_lab, ov_pct, ov_ph, ov_n_l1, ov_n_l2, ov_n_l3, ov_n_l4, ov_phs, ov_n_l5, ov_n_l6, ov_n_l7, ov_n_l8, ov_n_detail, ov_new_reset, ov_build_new, ov_build_old, pf_ov_build
+- `src/pf_ov.c` (406 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
+  ov_dec, ov_us, ov_tenths, ov_sl, ov_pair, ov_nv2a_mhz, ov_avg, ov_seam_line, ov_wrap, ov_tag_tears, ov_line2, ov_dash, ov_wms, ov_gms, ov_lab, ov_pct, ov_ph, ov_n_l1, ov_n_l2, ov_n_l3, ov_n_l4, ov_phs, ov_n_l5, ov_n_l6, ov_n_l7, ov_n_l8, ov_n_detail, ov_new_reset, ov_build_new, pf_ov_build
 - `src/pf_q.h` (161 lines): pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
 
 - `src/playtest/64_playtest.asm` (1221 lines): PART 4b  PLAYTEST FLAVOUR (build.py --playtest only; design docs/modules/playtest.md, )

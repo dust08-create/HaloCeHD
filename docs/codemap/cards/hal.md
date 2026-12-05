@@ -4,6 +4,7 @@ Give migrated features typed access to render targets and geometry (`rt_current`
 
 State: default-on in release. verification not recorded.
 Release cave: <span title="3728 bytes">3.64 KB</span> (includes alignment).
+Release cave: <span title="3264 bytes">3.19 KB</span> (includes alignment).
 
 ## Routines
 
