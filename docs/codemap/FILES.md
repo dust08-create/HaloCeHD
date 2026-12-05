@@ -194,7 +194,7 @@
   pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms
 - `src/pf.h` (368 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
   pf_now, pf_clk, pf_to_us, pf_k, pf_sp_leave, pf_rg_enter, pf_rg_leave, pf_lf_enter, pf_lf_leave, pf_lw_t0, pf_lw_t1, pf_lw_enter, pf_lw_leave, hl_leave, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo
-- `src/pf_ov.c` (454 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
+- `src/pf_ov.c` (460 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
   ov_dec, ov_us, ov_tenths, ov_sl, ov_pair, ov_nv2a_mhz, ov_avg, ov_seam_line, ov_wrap, ov_line2, ov_dash, ov_wms, ov_gms, ov_lab, ov_pct, ov_ph, ov_n_l1, ov_n_l2, ov_n_l3, ov_tag_tears, ov_d_state, ov_d_load, ov_d_cpu, ov_phs, ov_d_gpu, ov_d_idle, ov_d_gov, ov_d_occ, ov_n_detail, ov_new_reset, ov_build_new, pf_ov_build
 - `src/pf_q.h` (161 lines): pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
 
@@ -264,7 +264,7 @@
   symbols, name, annotate, main
 - `tools/build.py` (21 lines): !/usr/bin/env python3
   ask, info, isa_flags
-- `tools/build_all.py` (283 lines): !/usr/bin/env python3
+- `tools/build_all.py` (285 lines): !/usr/bin/env python3
   git, hexint, parse, from_manifest, run_build, seed_target, tree_bytes, clean_snapshot, snapshot, branch_flavour, last_err, base_tag, base_numbers, main
 - `tools/build_c.py` (20 lines): !/usr/bin/env python3
   _ask, occ_off, cflags, layer_flags, build
