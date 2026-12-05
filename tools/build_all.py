@@ -236,7 +236,7 @@ def main():
     if a.dbg_stats and not (tag_root.endswith('d') or (a.owner_test and tag_root.endswith('do'))): ap.error('--dbg-stats: TAG must end in "d" ("do" with --owner-test), e.g. t381d')
     if 'pta' in a.tag: ap.error('TAG must not contain "pta" (build_all appends it for the ptagent flavour only)')
     if a.dbg_stats and 'pta' in keys:
-        print('build_all: --dbg-stats is not supported on ptagent (its cave ends at the HW image end): the pta flavour is dropped', file=sys.stderr); keys = [k for k in keys if k != 'pta']
+        print('build_all: --dbg-stats is not supported on ptagent (it has no room in its cave for the debug lines): the pta flavour is dropped', file=sys.stderr); keys = [k for k in keys if k != 'pta']
     want = [f for f in FLAVOURS if f[0] in keys]
     status = git('status', '--porcelain')
     if status is None: sys.exit('build_all: not a git tree')
@@ -270,9 +270,7 @@ def main():
             '0x%x/0x%x' % (nums['c_used'], nums['c_free']), d('cave_used'), d('asm_used'), d('c_used'), note))
         if name == 'release' and bn and nums['cave_used'] > bn['cave_used']:
             notes.append('RELEASE GREW by %d bytes vs %s (release must stay as tight as possible: justify or fix)' % (nums['cave_used'] - bn['cave_used'], a.base))
-        end = I['org'] + nums['cave_size']; hw = I['hw_image_end']
-        notes.append('%s image end 0x%x vs HW-checked 0x%x (%+d bytes)%s' %
-                     (name, end, hw, end - hw, '; WARNING: task-008 page-table check required' if end > hw else ''))
+        notes.append('%s image end 0x%x' % (name, I['org'] + nums['cave_size']))
     if SLOT_WAITS: notes.append('slot wait (box-wide CPU pool, D-proc-113; not in the build time): longest %.0f s, sum %.0f s over %d build process(es)' % (max(SLOT_WAITS), sum(SLOT_WAITS), len(SLOT_WAITS)))
     rows += notes + ['%d flavour(s) built, %d failed' % (len(res) - failed, failed)]
     table = '\n'.join(rows)

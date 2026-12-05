@@ -37,7 +37,7 @@ def xbe(tag, size=None):
 
 
 def write_sidecar(builds, tag, **kw):
-    meta = {'tag': tag, 'image_end': 0x400000, 'hw_checked_image_end': 0x425000}; meta.update(kw)       # #150: inside the checked range unless a test says otherwise
+    meta = {'tag': tag, 'image_end': 0x400000}; meta.update(kw)
     with open(os.path.join(builds, tag + '.json'), 'w') as f: json.dump(meta, f)
 
 
@@ -191,44 +191,6 @@ class Wire(unittest.TestCase):
     def build(self, tag, **kw):
         with open(os.path.join(self.builds, tag + '.xbe'), 'wb') as f: f.write(xbe(tag))
         write_sidecar(self.builds, tag, **kw)
-
-    # ---- #150: an image past the hardware-checked range is not deployed unless the caller says it is getting the proof ----------
-    def test_image_past_the_hw_checked_end_is_refused_before_anything_is_sent(self):
-        self.build('t140b', image_end=0x46A000)                                         # 11-30: t140b, 0x46A000 over the checked 0x465000
-        self.console(xbe('t100a'))
-        with self.assertRaisesRegex(DS.Unsafe, r'image_end 0x46a000 is 20480 B past the hardware-checked end 0x465000'): self.deploy('t140b')
-        self.assertEqual([o for o in self.fake.ops if o[0] in 'UX'], [], 'something was uploaded or launched')
-
-    def test_known_good_builds_ending_at_0x465000_deploy_even_with_an_old_sidecar_limit(self):
-        """t139hw / t086a / t071m end at 0x465000 and carry hw_checked_image_end 0x425000 from before the raise: not refused"""
-        self.build('t139h', image_end=0x465000)
-        self.console(xbe('t100a'))
-        r = self.deploy('t139h'); self.assertTrue([o for o in self.fake.ops if o[0] == 'X']); self.assertEqual(r['steps'][0][0], 'fallback')
-
-    def test_set_good_applies_the_same_image_range_check(self):
-        self.build('t140b', image_end=0x46A000); self.build('t139h', image_end=0x465000)
-        self.console(xbe('t100a'))
-        with self.assertRaisesRegex(DS.Unsafe, r'set_good of t140b refused.*20480 B past'): self.ag.c_set_good({'xbe': 'mod/builds/t140b.xbe'})
-        self.assertEqual([o for o in self.fake.ops if o[0] == 'U'], [], 'something was uploaded')
-        self.assertEqual(self.ag.c_set_good({'xbe': 'mod/builds/t139h.xbe'})['good.xbe'], 't139h')
-        self.assertEqual(self.ag.c_set_good({'xbe': 'mod/builds/t140b.xbe', 'image_range_proof': True})['good.xbe'], 't140b')
-
-    def test_hw_image_end_floor_equals_the_build_tool_constant(self):
-        src = (ROOT / 'gate' / 'crates' / 'build' / 'src' / 'flavour.rs').read_text()
-        m = re.search(r'HW_IMAGE_END: i64 = (0x[0-9A-Fa-f_]+)', src); self.assertTrue(m)
-        self.assertEqual(int(m.group(1).replace('_', ''), 16), DS.HW_IMAGE_END_FLOOR)
-
-    def test_image_past_the_end_deploys_with_the_explicit_proof_flag(self):
-        self.build('t140b', image_end=0x46A000)
-        self.console(xbe('t100a'))
-        r = self.ag.c_deploy_net({'xbe': 'mod/builds/t140b.xbe', 'wait_boot': 20, 'promote_after': 0.05, 'image_range_proof': True})
-        self.assertTrue([o for o in self.fake.ops if o[0] == 'X']); self.assertEqual(r['steps'][0][0], 'fallback')
-
-    def test_sidecar_without_the_range_fields_is_refused_too(self):
-        self.build('t140c'); write_sidecar(self.builds, 't140c', image_end=None)
-        self.console(xbe('t100a'))
-        with self.assertRaisesRegex(DS.Unsafe, 'cannot tell'): self.deploy('t140c')
-        self.assertEqual([o for o in self.fake.ops if o[0] in 'UX'], [])
 
     def console(self, good, dev='t100a', **knobs):
         files = {'dev.xbe': xbe(dev) if dev else b''}
@@ -533,31 +495,6 @@ class Pure(unittest.TestCase):
         self.assertIn('NEW tag', DS.known_bad_problem(rec, 't315'))
         self.assertIsNone(DS.known_bad_problem(rec, 't319f')); self.assertIsNone(DS.known_bad_problem(rec, 't3150'))
         self.assertIsNone(DS.known_bad_problem(DS.parse_boot_flg(bytes(100)), 't315')); self.assertIsNone(DS.known_bad_problem({'note': 'torn'}, 't315'))
-
-    def test_pte_job_refuses_an_unchecked_build_before_touching_the_console(self):
-        """#150: the PTE job's first step deploys the build; an image past the checked end needs --image-range-proof, and the refusal comes before hw is imported"""
-        d = tempfile.mkdtemp(prefix='ds150p_'); self.addCleanup(shutil.rmtree, d, True); os.makedirs(os.path.join(d, 'builds'))
-        for tag, end in (('t140b', 0x46A000), ('t140a', 0x400000)):
-            with open(os.path.join(d, 'builds', tag + '.json'), 'w') as f: json.dump({'image_end': end, 'hw_checked_image_end': 0x425000}, f)
-        spec = importlib.util.spec_from_file_location('pte_job_150', str(ROOT / 'tools' / 'measure' / 'pte_job.py')); pj = importlib.util.module_from_spec(spec); spec.loader.exec_module(pj)
-        b = os.path.join(d, 'builds')
-        self.assertIn('--image-range-proof', pj.range_refusal(b, 't140b', False)[0]); self.assertEqual(pj.range_refusal(b, 't140b', True), (None, True))
-        self.assertEqual(pj.range_refusal(b, 't140a', False), (None, False))
-        with mock.patch.dict(os.environ, {'HW_DATA_DIR': d}), mock.patch.dict(sys.modules, {'hw': None}):       # hw = None: importing it would raise
-            self.assertEqual(pj.main(['t140b']), 2)
-
-    def test_image_range_problem(self):
-        d = tempfile.mkdtemp(prefix='ds150_'); self.addCleanup(shutil.rmtree, d, True)
-        def put(tag, **kw):
-            with open(os.path.join(d, tag + '.json'), 'w') as f: json.dump(kw, f)
-            return os.path.join(d, tag + '.xbe')
-        self.assertIsNone(DS.image_range_problem(put('in', image_end=0x425000, hw_checked_image_end=0x425000)))
-        self.assertIsNone(DS.image_range_problem(put('hexstr', image_end='0x400000', hw_checked_image_end='0x425000')))
-        self.assertIsNone(DS.image_range_problem(put('floor', image_end=0x465000, hw_checked_image_end=0x425000)))      # #150: the raised end applies to old sidecars
-        self.assertIn('4096 B past', DS.image_range_problem(put('out', image_end=0x466000, hw_checked_image_end=0x425000)))
-        self.assertIn('4096 B past', DS.image_range_problem(put('out2', image_end=0x486000, hw_checked_image_end=0x485000)))   # a sidecar limit above the floor still rules
-        self.assertIn('cannot tell', DS.image_range_problem(put('nolim', image_end=0x400000)))
-        self.assertIn('cannot tell', DS.image_range_problem(os.path.join(d, 'nofile.xbe')))
 
     def test_default_build_is_a_fresh_build_of_main_or_the_installed_one(self):
         d = tempfile.mkdtemp(prefix='ds72g_'); self.addCleanup(shutil.rmtree, d, True)

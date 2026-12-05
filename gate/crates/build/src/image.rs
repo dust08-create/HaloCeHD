@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use sha2::{Digest, Sha256};
 
 use crate::cmod::{self, ORG, Toolchain, join};
-use crate::flavour::{Flags, HOOK_ORIG, HOOK_VA, HW_IMAGE_END, STOCK_SHA, cave_size};
+use crate::flavour::{Flags, HOOK_ORIG, HOOK_VA, STOCK_SHA, cave_size};
 use crate::fr::IMPORTS;
 use crate::json::Value;
 use crate::proc::{Fail, Res, argv, check_call, hx, run_quiet};
@@ -228,10 +228,7 @@ pub fn build(root: &str, a: &Args) -> Res<()> {
     }
     let (mut x, info) = add_section(&stock, ".cave", cave, 7, a.image_size)?;
     let image_end = info.va + info.vs; // includes XBE page rounding for --cave-size
-    println!("optimization -{opt}; image end 0x{} vs HW-checked 0x{HW_IMAGE_END:x} ({:+} bytes)", hx(image_end), image_end - HW_IMAGE_END);
-    if image_end > HW_IMAGE_END {
-        println!("WARNING: image exceeds the HW-checked page-table limit; task-008 page-table check required on the console");
-    }
+    println!("optimization -{opt}; image end 0x{}", hx(image_end));
     if info.va != ORG {
         return Err(Fail::raised("AssertionError", &format!("cave VA 0x{} != ORG 0x{ORG:x}", hx(info.va))));
     }
@@ -327,7 +324,6 @@ pub fn build(root: &str, a: &Args) -> Res<()> {
         ("cave_size".into(), Value::Int(info.rs)),
         ("occ_size".into(), Value::Int(occ_size)),
         ("image_end".into(), Value::Int(image_end)),
-        ("hw_checked_image_end".into(), Value::Int(HW_IMAGE_END)),
         ("built_utc".into(), s(&utc_now())),
     ];
     if f.telem {

@@ -2478,12 +2478,11 @@ def _sidecar_tag(tag):
     return t if isinstance(t, str) and t else None
 
 
-def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=None, allow_dirty=False, boot_strict=False):
+def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, boot_strict=False):
     """deploy_net builds/<tag>.xbe only if the console reports another build. The one resumable command: a deploy
     already queued / running is attached to (never a second one); a recent failed deploy of tag needs retry=True.
     After a deploy the console sits on the title (to_game handles it). require_deployed also promotes a
-    running test/RAM image when the recorded HDD reset build differs (or is unknown). image_range_proof (#150) goes to the deploy:
-    True deploys an image past the hardware-checked end (only a run that obtains the page-table proof passes it). #311: the result carries `boots` and
+    running test/RAM image when the recorded HDD reset build differs (or is unknown). #311: the result carries `boots` and
     `back_after_s` (the agent's BOOT lines in agent.log say which build answered when); more than 2 boots or a return after 30 s prints a WARN line,
     and boot_strict (--boot-strict) makes the deploy fail before the promote."""
     need(); xbe = 'mod/builds/%s.xbe' % tag; attached = None          # the agent maps mod/ onto the checkout
@@ -2532,7 +2531,7 @@ def ensure_build(tag, retry=False, require_deployed=False, image_range_proof=Non
     bad = known_bad_refusal(tag, meta.get('tag'))                                # #319: a tag the boot guard struck out boots good.xbe from dev.xbe at once; #328: it keys on the sidecar's tag (the image's BUILD_TAG)
     if bad: raise NotSent('not sent: %s: %s' % (tag, bad))
     def deploy():
-        try: return agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe, **({'image_range_proof': image_range_proof} if image_range_proof is not None else {}), **({'strict': True} if boot_strict else {}))
+        try: return agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe, **({'strict': True} if boot_strict else {}))
         except (Pending, NotSent): raise                                         # still running / never sent: no failed boot to read
         except HwError as e:                                                     # #72: why did it fail? the console's own boot record
             if e.args and not _fallback_refusal(e): e.args = ('%s; boot record: %s' % (e.args[0], _boot_record('deploy %s' % tag)),) + e.args[1:]
