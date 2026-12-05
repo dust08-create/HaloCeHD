@@ -3843,8 +3843,9 @@ def seam_status():
 
 # ------------------------------------------------------------------------------------------------ task 106a frame attribution
 # Console side: src/pf.c (buckets, us per frame; means / maxima of the governor's last 0.5 s window), src/gov.c (GPU idle split, the lever
-# registry lr_tab + its measured-gain slots lr_gain). Coarse buckets in every flavour, the fine ones in telem builds (fa_nsite 23).
-PF_Q_TICK = 4                                    # src/pf_q.h: the id of the TICK quantity in every flavour (the ids of the frame block follow in the fa_* bucket order)
+# registry lr_tab + its measured-gain slots lr_gain). Coarse buckets in every flavour, the fine ones in telem builds (pf_nsite 23).
+PF_Q_TICK = 4                                    # src/pf_q.h: the id of the TICK quantity in every flavour (the ids of the frame block follow in the legacy bucket order)
+PF_Q_FRAME_CPU, PF_Q_FRAME_WALL, PF_Q_GPU_WAITED = 1, 2, 3   # the three frame rows before TICK (pf.c PFI_*)
 FA_COARSE = ('tick', 'ai', 'obj', 'fx_frame', 'geaa')
 FA_FINE = ('fpu_ctl', 'obj_flags', 'timers', 'players_before', 'effects_tick', 'player_control', 'first_person', 'game_engine', 'scripts_hs',
            'object_list', 'players_after', 'player_msgs', 'obj_type_update', 'sound', 'net_game', 'net_frame', 'director', 'observer')
@@ -3866,6 +3867,16 @@ GM_NAMES = ('WB', 'SKY', 'PREP', 'OBJ', 'BSP1', 'FLR', 'LGT', 'DC1', 'SHD', 'DC2
             'TR2', 'FOG', 'POST', 'SCOPEA', 'SCOPEB', 'PRESENT')
 
 
+def pf_qid(dev):
+    """quantity name -> id of src/pf_q.h for a release / playtest (dev False) or a dev flavour (telem, ptagent, study: dev True; the study-only rows are not counted).
+    Ids are dense per flavour: the rows at or below the tier, counted from 1 in list order."""
+    ids, n = {}, 0
+    for m in re.finditer(r'^\s*X\((\w+),\s*(\w+),', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'pf_q.h')).read(), re.M):
+        if m.group(2) in ('REL', 'PLAY') or (dev and m.group(2) == 'DEV'):
+            n += 1; ids[m.group(1)] = n
+    return ids
+
+
 def fa_names(nsite):
     return list(FA_COARSE) + (list(FA_FINE) if nsite > len(FA_COARSE) else []) + list(FA_DERIVED) + (list(FA_DERIVED_TEL) if nsite > len(FA_COARSE) else [])
 
@@ -3873,11 +3884,13 @@ def fa_names(nsite):
 def fa_decode(rd):
     """rd(sym, n) -> n u32s. The frame attribution as JSON: buckets (mean / max / last us, share of the frame CPU, parent, group), the
     groups the owner asked for, the GPU phases + idle split, the SEAM split (telem), the lever registry with its measured gains"""
-    nsite, nbk = rd('fa_nsite', 1)[0], rd('fa_nbk', 1)[0]
+    nsite, nbk = rd('pf_nsite', 1)[0], rd('pf_nbk', 1)[0]
     names = fa_names(nsite)
     if len(names) != nbk: raise HwError('fa layout: %d buckets, this tool knows %d (update tools/hw.py FA_*)' % (nbk, len(names)))
-    mean, mx, last = rd('fa_mean', nbk), rd('fa_max', nbk), rd('fa_last', nbk)
-    n, fr, cpu, gw, win = (rd(x, 1)[0] for x in ('fa_n', 'fa_fr', 'fa_cpu', 'fa_gw', 'fa_win'))
+    pq = lambda sym, n: rd(sym, PF_Q_TICK + n)[PF_Q_TICK:]          # the quantity arrays from the id of TICK, the legacy bucket order
+    mean, mx, last = pq('pf_mean', nbk), pq('pf_max', nbk), pq('pf_us', nbk)
+    pm = rd('pf_mean', PF_Q_TICK)
+    n, fr, cpu, gw, win = rd('pf_n', 1)[0], pm[PF_Q_FRAME_WALL], pm[PF_Q_FRAME_CPU], pm[PF_Q_GPU_WAITED], rd('pf_win', 1)[0]
     pct = lambda v: round(100.0 * v / cpu, 1) if cpu else None
     bk = {nm: {'mean_us': mean[i], 'max_us': mx[i], 'last_us': last[i], 'pct_cpu': pct(mean[i]), 'in': FA_PARENT.get(nm), 'group': FA_GROUP.get(nm)}
           for i, nm in enumerate(names)}
@@ -3889,8 +3902,9 @@ def fa_decode(rd):
         groups[v['group']] = groups.get(v['group'], 0) + v['mean_us']
     if 'tick_other' not in bk: groups['game tick (other)'] = max(0, bk['tick']['mean_us'] - bk['ai']['mean_us'] - bk['obj']['mean_us'])
     if 'obj_type_update' in bk: groups['objects (node matrices / attachments / rest)'] = max(0, bk['obj']['mean_us'] - bk['obj_type_update']['mean_us'])
-    gi_mean, gi_max = rd('fa_gi_mean', 3), rd('fa_gi_max', 3)
-    gi_n, gi_wk, gi_busy = (rd(x, 1)[0] for x in ('fa_gi_n', 'fa_gi_wk', 'fa_gi_busy'))
+    gq = pf_qid(nsite > len(FA_COARSE))                        # the idle split and the busy estimate are rows of the registry (S5b #350): sample means in pf_mean / pf_max
+    gi_mean, gi_max = rd('pf_mean', gq['GPU_STARVE'] + 3)[gq['GPU_STARVE']:], rd('pf_max', gq['GPU_STARVE'] + 3)[gq['GPU_STARVE']:]
+    gi_n, gi_wk, gi_busy = rd('pf_gi_n', 1)[0], rd('pf_gi_wk', 1)[0], rd('pf_mean', gq['GPU_BUSY'] + 1)[gq['GPU_BUSY']]
     try: ph = rd('gph_avg', 25)
     except HwError: ph = None
     out = {'window': {'frames': n, 'frame_us': fr, 'cpu_us': cpu, 'gpu_wait_us': gw, 'windows_closed': win,
@@ -3901,13 +3915,19 @@ def fa_decode(rd):
                                'flip': {'mean': gi_mean[2], 'max': gi_max[2]}},
                    'worst_starve_marker': 'LM' if gi_wk == 255 else GM_NAMES[gi_wk] if gi_wk < len(GM_NAMES) else gi_wk,
                    'not_split': 'readback stalls vs CPU still building (both STARVE: the worst marker names the phase); mode-switch / capture waits'}}
+    ov = {}                                           # S5b (#350): the overlay's own cost (pf rows OVL_CPU / OVL_GPU in release, OVL_FMT in dev); zeros when the overlay is off
+    for nm in ('OVL_CPU', 'OVL_FMT'):
+        if nm in gq: ov[nm.lower() + '_us'] = {'mean': rd('pf_mean', gq[nm] + 1)[gq[nm]], 'max': rd('pf_max', gq[nm] + 1)[gq[nm]], 'last': rd('pf_us', gq[nm] + 1)[gq[nm]]}
+    ps_, pn_ = rd('pf_ps', gq['OVL_GPU'] + 1)[gq['OVL_GPU']], rd('pf_pn', gq['OVL_GPU'] + 1)[gq['OVL_GPU']]
+    ov['ovl_gpu_us'] = {'sum_this_period': ps_, 'samples_this_period': pn_, 'mean': round(ps_ / pn_, 1) if pn_ else None}   # (the page's own second: cleared by the formatter each readout)
+    out['overlay'] = ov
     try:                                              # telem: the GEAA hook's own split (cumulative since `seam cmd stats clear`)
         c = rd('seam_cpu', 9); rb = rd('seam_rbk', 1 + 2 * len(SM_RBK)); m_ = lambda a, b: round(a / b, 1) if b else None
         out['geaa'] = {'hook_mean_us': m_(c[1], c[0]), 'gather_mean_us': m_(c[2], c[5]), 'select_mean_us': m_(c[3], c[5]), 'hook_max_us': c[4],
                        'rest_mean_us': {k: m_(rb[1 + 2 * i], rb[0]) for i, k in enumerate(SM_RBK)}, 'frames': c[0], 'contrast_mean_us': m_(rb[1 + 2 * SM_RBK.index('ctr')], rb[0])}
     except HwError: out['geaa'] = None
     try:                                              # dev (#327): Q_PFOVH = the meters' own cost per frame (stamps x the cost of one stamp); its id follows the legacy buckets
-        out['meter_overhead'] = {'q': 'PFOVH', 'mean_us': rd('fa_mean', nbk + 1)[nbk], 'max_us': rd('fa_max', nbk + 1)[nbk], 'last_us': rd('fa_last', nbk + 1)[nbk],
+        out['meter_overhead'] = {'q': 'PFOVH', 'mean_us': pq('pf_mean', nbk + 1)[nbk], 'max_us': pq('pf_max', nbk + 1)[nbk], 'last_us': pq('pf_us', nbk + 1)[nbk],
                                  'stamps_last_frame': rd('pf_stamps_last', 1)[0], 'stamps_obj_rect0_last_frame': rd('pf_stamps_rect_last', 1)[0], 'cycles_per_stamp': rd('pf_stamp_cy', 1)[0]}
     except HwError: out['meter_overhead'] = None
     nl = rd('lr_ntab', 1)[0]; raw = b''.join(struct.pack('<I', x) for x in rd('lr_tab', 3 * nl)); graw = b''.join(struct.pack('<I', x) for x in rd('lr_gain', 4 * nl))
@@ -3915,7 +3935,7 @@ def fa_decode(rd):
     except HwError: walk = None
     lv = []
     for i in range(nl):
-        # q_: the lever's quantity id (src/pf_q.h, #327; 0 = none); the ids from TICK on are the fa_* bucket order
+        # q_: the lever's quantity id (src/pf_q.h, #327; 0 = none); the ids from TICK on are the legacy bucket order
         fam, idx, cost, adds, vis, q_, ph_ = struct.unpack_from('<6B2xI', raw, 12 * i); g = struct.unpack_from('<6h2H', graw, 16 * i)
         ct = lambda m: [x for b2, x in ((1, 'cpu'), (2, 'gpu'), (4, 'memory')) if m & b2]
         lv.append({'lever': LR_NAMES[i] if i < len(LR_NAMES) else i, 'family': ('gov', 'lossy_cpu', 'path')[fam] if fam < 3 else fam, 'slot': idx,
@@ -4229,7 +4249,7 @@ def frame(op):
 
 def batched_u32s(decode, rounds=6):
     """#71: decode(rd) with rd(sym, n) -> n u32s served from one peek_many per round (was one mailbox peek per rd: ~40 for the
-    frame attribution). A round's misses read as zeros and are fetched together; sizes read in one round (fa_nbk, lr_ntab) size the
+    frame attribution). A round's misses read as zeros and are fetched together; sizes read in one round (pf_nbk, lr_ntab) size the
     next. A symbol the build lacks raises HwError inside rd as _ar_u32s did. Done when a round asks for nothing new."""
     cache = {}
     for _ in range(rounds):

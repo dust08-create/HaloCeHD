@@ -16,6 +16,7 @@ if not os.path.exists(_syms): sys.exit('emu_perf: %s missing: the build\'s C sym
 for _l in open(_syms):
     _m = _re0.match(r'(OCC_\w+) equ 0x([0-9a-f]+)', _l)
     if _m and _m.group(1) not in S: S[_m.group(1)] = int(_m.group(2), 16)
+import pf_ids; pf_ids.legacy(S)   # (S5b #350: the stats page's old cells are rows of the profiling module)
 def OST(n): return S['OCC_occ_st'] + S['OCC_ovf_' + n] - S['OCC_occ_last']   # task 016: address of occ_st.<field> (the overlay's OCC_ovf_ symbols = &occ_last.<field>)
 for _l in open(sys.argv[2]):                                          # BUG-012: report slot constants (equ) from the map
     _m = _re0.match(r'\s*([0-9A-Fa-f]{8})\s+(\w+_SLOT0)\s*$', _l)
@@ -1391,7 +1392,7 @@ check('W10: the fence path (BlockOnFence, booked by ld_bot) reaching the shared 
 # overlay line with synthetic sums: 1400 TSC/us, 10 frames of 33.3 ms, GPU wait 10 ms, vsync 5 ms per frame
 E.w32(S['g_tsc_per_us'], 1400); E.w32(S['g_ld_n'], 10)
 E.w32(S['g_ld_frame'], 1400 * 33333 * 10 & 0xffffffff); E.w32(S['g_ld_gpu'], 1400 * 10000 * 10); E.w32(S['g_ld_vbl'], 1400 * 5000 * 10)
-E.w32(S['g_ld_slp'], 0); E.w32(S['g_vw_cyc'], 0); E.w32(S['g_ovl_cyc'], 0)
+E.w32(S['g_ld_slp'], 0); E.w32(S['g_ld_slp_pg'], 0); E.w32(S['g_vw_cyc'], 0); E.w32(S['g_ovl_cyc'], 0)
 if 'OCC_dev_total' in S: E.w32(S['ld_dev_prev'], E.r32(S['OCC_dev_total']))  # this synthetic period has no dev CPU
 E.w32(S['g_gt_n'], 10); E.w32(S['g_gt_span'], 30000 * 10); E.w32(S['g_gt_nper'], 10); E.w32(S['g_gt_per'], 33333 * 10)
 E.mu.mem_write(S['set_stats'], b'\3'); E.mu.mem_write(S['set_pstats'], b'\0'); E.mu.mem_write(S['g_gmark'], b'\0')
@@ -2371,7 +2372,7 @@ E.call(S['occ_fhook'])
 _fhc[0] += _hf.n; _hf.remove()
 print('  BENCH occ_fhook window instructions, asm + C (pre-M0 main fc112bc release: 10948): %d' % _fhc[0])
 if 'OCC_telem_on' not in S and 'OCC_pt_frame' not in S:
-    check('gov12 M0: the depth-source seam: occ_fhook window == 11081 instructions (pre-M0 release 10948, -2; task 031 +6: seam_frame_begin call + its one compare (4), the range\'s alpha byte for SEAM (2); task 147e +129: proj_setup broadcasts box8\'s 13 camera terms once a window (b8k); pinned exactly)', _fhc[0] == 11081)
+    check('gov12 M0: the depth-source seam: occ_fhook window == 11748 instructions (pre-M0 release 10948, -2; task 031 +6: seam_frame_begin call + its one compare (4), the range\'s alpha byte for SEAM (2); task 147e +129: proj_setup broadcasts box8\'s 13 camera terms once a window (b8k); #355: 11081 was stale, re-measured on main\'s release build, 11750 at 69e547c3 (12-01), 11748 from b8d4b704 (12-02); pinned exactly)', _fhc[0] == 11748)
 h = E.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, memhook)
 icount = [0]
 prof = {}

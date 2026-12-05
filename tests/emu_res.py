@@ -98,6 +98,7 @@ class Emu:
     def mem(s, a, n): return bytes(s.mu.mem_read(a, n))
 
 E = Emu(sys.argv[1], sys.argv[2]); S = E.S
+import pf_ids; pf_ids.legacy(S, sys.argv[2])   # (S5b #350: the stats page's old cells are rows of the profiling module: g_gt_* / g_ovl_* ...)
 R = Emu(sys.argv[3], sys.argv[4]) if len(sys.argv) >= 5 else None
 E.call(S['apply_static_patches'])
 if R: R.call(R.S['apply_static_patches'])
@@ -739,7 +740,8 @@ if 'tex_filter_hook' in S:
     del E.stubs[0x061AA0]
     # full frames of markers then accounting 2 frames later with synthetic timestamps + TSC
     for k in ('g_gt_n', 'g_gt_span', 'g_gt_per', 'g_gt_nper', 'g_gt_frames', 'g_gt_prev', 'g_vw_cyc', 'g_gm_set'): E.w32(S[k], 0)
-    E.mu.mem_write(S['g_gt_us'], b'\0' * 4 * 61); E.mu.mem_write(S['g_gm_mask'], b'\0' * 12)
+    for a_, n_ in pf_ids.gt_block(S): E.mu.mem_write(a_, b'\0' * 4 * n_)
+    E.mu.mem_write(S['g_gm_mask'], b'\0' * 12)
     # v2.11: 26 markers / 25 fine phases (CLR SKY PREP OBJ BSP1 | FLR LGT DC1 SHD DC2 SPL | P1..P6 | PRE TR1 WAT TR2 FOG | GLOW SCOPE HUD)
     phase_us = [600, 800, 3500, 3200, 2100, 100, 300, 200, 200, 100, 100, 4000, 2000, 1500, 1000, 600, 500, 300, 1500, 800, 1200, 200, 300, 9100, 500]
     pix = [0, 900000, 0, 300000, 1200000, 0, 100000, 100000, 100000, 50000, 50000, 1500000, 1000000, 800000, 600000, 300000, 200000, 0, 600000, 300000, 500000, 100000, 100000, 1800000, 50000]
@@ -772,9 +774,10 @@ if 'tex_filter_hook' in S:
     try: E.mu.mem_map(0xFD680000, 0x1000); E.w32(0xFD680500, 0x00011C01)   # NV2A PLL (nv2a_mhz reads it)
     except Exception: pass
     for st in (1, 2, 3):           # v2.11-perf30: stats tiers FPS / LIGHT / FULL
-        gt_save = E.mem(S['g_gt_us'], 4 * 61)
+        gt_save = [(a_, E.mem(a_, 4 * n_)) for a_, n_ in pf_ids.gt_block(S)]
         E.mu.mem_write(S['set_stats'], bytes([st])); E.call(S['stats_tier'])
-        E.call(S['stats_build']); E.mu.mem_write(S['g_gt_us'], gt_save)
+        E.call(S['stats_build'])
+        for a_, b_ in gt_save: E.mu.mem_write(a_, b_)
         print('    overlay STATS tier %d:' % st)
         for l in E.mem(S['st_text'], 3072).decode('utf-16-le').split('\0')[:13]:
             if not l: break

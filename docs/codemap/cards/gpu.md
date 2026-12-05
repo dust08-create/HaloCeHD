@@ -3,7 +3,7 @@
 Provide reusable drawing, state restoration and timing primitives (`gpu_ctx_save`, `push_begin`). Keep mod commands consistent with the stock D3D device (`gown_begin/end`); Manage render modes, resolution changes and presentation resources (`res_switch`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="33726 bytes">32.9 KB</span> (includes alignment).
+Release cave: <span title="33474 bytes">32.7 KB</span> (includes alignment).
 
 ## Routines
 
@@ -72,11 +72,11 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Mechanical flags
 
-- gpu_frame: 356 lines, 46 branches (threshold 120 lines / 20 branches)
+- gpu_frame: 357 lines, 46 branches (threshold 120 lines / 20 branches)
 - hy_upscale: 294 lines, 35 branches (threshold 120 lines / 20 branches)
 - res_compute: 293 lines, 24 branches (threshold 120 lines / 20 branches)
 - dyn_tick: 195 lines, 31 branches (threshold 120 lines / 20 branches)
-- 27 buffers with unknown size
+- 25 buffers with unknown size
 - 3 hooks without named containing stock functions
 - 3 rules with no check
 

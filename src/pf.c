@@ -50,8 +50,11 @@
  * Present / flip wait + frame start. Not separable yet: readback stalls vs CPU building (both starve; gw = CPU wait on the GPU is
  * beside it), the mode-switch / capture waits (outside gameplay frames).
  *
- * LEGACY NAMES (tools/hw.py, tests/emu_*.py, the asm patch table until S5): the fa_* symbols are aliases of the pf_* ones, same bytes: the order of the arrays is the legacy
- * bucket order (pf_q.h), so fa_mean / fa_max / fa_last start at the id of TICK; fa_nbk / fa_nsite describe the layout of the flavour.
+ * THE STATS PAGE (S5b, #350): the timings and event counts of the overlay are rows of pf_q.h. PACE_WAIT, OVL_CPU (cycles) and TEAR (events) are booked by the asm hooks
+ * into pf_cyc / pf_cnt and closed by pf_frame (-> pf_us, and the page's period sums pf_ps); the GPU read-back rows (GPU_BUSY, GPU_SPAN, GPU_PERIOD, OVL_GPU: pf_ps / pf_pn) and
+ * the phase columns (GPU_PHASE: pf_gph_us / pf_gph_cpu) are added by gpu_frame per sample; MK and UPSC keep the last sample in pf_us. The page (src/pf_ov.c) reads
+ * these and the formatter clears the sums. The GPU idle split (GPU_STARVE / PACE / FLIP) and GPU_BUSY publish their window means in pf_mean / pf_max.
+ * The legacy fa_* aliases are gone (tools/hw.py reads pf_mean / pf_max / pf_us from the id of TICK); pf_nbk / pf_nsite describe the layout of the flavour.
  *
  * Cost: release = 5 stubs + 2 shared thunks (~40 instructions per hooked call, TICK / AI / OBJ / FXF once per tick or frame, SEAM once per frame), the frame close
  * below; no allocation. Dev adds the call counts and the stamp count (Q_PFOVH). */
@@ -60,7 +63,6 @@ extern u32 gov_gi_starve, gov_gi_pace, gov_gi_span, gov_gi_wg, gov_gi_wk, gov_gi
 extern u32 seam_cpu_us, seam_cpu_n;                  /* seam.c: the stats readout's sums (61_stats averages and clears them) */
 void seam_post(u32 W, u32 H, u32 gcal, u32 vis);
 #define PF_CO  __attribute__((noinline, optimize("Os")))   /* once per frame / window: size over speed (release tight) */
-#define PF_ALIAS(old, new) extern __typeof__(new) old __attribute__((alias(#new)))
 
 /* the thunk quantities by NUMBER (the asm strings cannot read the enumerators of pf_q.h; the asserts keep them equal) */
 #define PFI_FRAME_CPU  1
@@ -120,7 +122,6 @@ static u32 pf_stamps_rec_last;                     /* dev: the timed record call
 u32 pf_t0[PF_NS], pf_w0[PF_NS], pf_ret[PF_NS], pf_tmp[3];
 static u32 pf_zero;
 u32 *pf_wait = &pf_zero;                             /* asm gov_step: &g_wait_all (until then nothing is subtracted) */
-PF_ALIAS(fa_wait, pf_wait);
 /* (the asm readers of the culler value, 61_stats MTR and 45_occ_glue per-second sum, name it pf_cull_us = &pf_us[PQ_CULL]: defined beside the ovf_* symbols in occ.c occ_ov_syms) */
 u32 pf_us[PQ_LIVE];                                    /* the last finished frame, us */
 static u32 pf_ws[PQ_LIVE], pf_wm[PQ_LIVE], pf_wn;
@@ -128,12 +129,21 @@ u32 pf_mean[PQ_LIVE], pf_max[PQ_LIVE], pf_n, pf_win;     /* the last closed wind
 u16 pf_jit[PQ_LIVE];                                   /* EMA 1/8 of |window mean - the previous window's| per quantity (us): the measure's own noise for the governor's
                                                       * measured-gain judge (gov.c lr_start) */
 static u32 pf_jskip;                                 /* gov.c: the lever levels changed since the last window (no noise sample) */
-/* GPU idle by cause (gov.c gov_gpu_busy writes gov_gi_* per sample frame; pf_frame sums them per window) */
+/* the stats PAGE's period sums (S5b): per row, cleared by the formatter (src/pf_ov.c) once a second. Cycles for PACE_WAIT / OVL_CPU, events for TEAR, us for the sample rows;
+ * pf_pn counts the samples of a sample row (GPU_BUSY: the read-back samples of GPU_BUSY and GPU_SPAN, GPU_PERIOD, OVL_GPU: their own). The asm adds to them by the pf_s_* / pf_p_* symbols of occ.c */
+u32 pf_ps[PQ_LIVE], pf_pn[PQ_LIVE];
+#define PF_GPH_N 28u                                 /* GPU_PHASE slots: the GM_PH = 25 phases, then UPSC (GPU: the upscale, CPU: its CPU), IDLE (GPU only: PRESENT - LM stamp), CULL (CPU only) */
+#define PF_GPH_UPSC 25u
+#define PF_GPH_IDLE 26u
+#define PF_GPH_CULL 27u
+u32 pf_gph_us[PF_GPH_N], pf_gph_cpu[PF_GPH_N];       /* GPU_PHASE: the period sums (us) of the GPU time / the CPU time of each phase (49_gpu_markers.asm gpu_frame) */
+/* GPU idle by cause (gov.c gov_gpu_busy writes gov_gi_* per sample frame; pf_frame sums them per window into the GPU_STARVE / PACE / FLIP rows) */
 #define PF_GI_STARVE 0
 #define PF_GI_PACE   1
 #define PF_GI_FLIP   2
+_Static_assert(PQ_GPU_PACE == PQ_GPU_STARVE + 1 && PQ_GPU_FLIP == PQ_GPU_STARVE + 2, "pf.c: the GPU idle rows are contiguous in pf_q.h");
 static u32 pf_gseq, pf_gs[3], pf_gm[3], pf_gn, pf_gwk, pf_gwg;
-u32 pf_gi_mean[3], pf_gi_max[3], pf_gi_n, pf_gi_wk, pf_gi_busy;   /* us per sample frame; worst starve marker (GM_*, 255 = the lm stamp); mean busy */
+u32 pf_gi_n, pf_gi_wk;                               /* the idle split's window: sample frames; the worst starve marker (GM_*, 255 = the lm stamp); the means / maxima are pf_mean / pf_max of the rows */
 static u32 pf_gb;
 
 /* the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count */
@@ -161,30 +171,16 @@ u32 pf_seam_ovl;
 PF_CO u32 pf_cull_cyc(void) { return pf_cyc[PQ_CULL] + pf_rect_cyc(); }   /* (dev readers: t0d, cv0; release reads pf_us[PQ_CULL] only) */
 #endif
 
-/* the legacy readers' layout (fa_*): FA_NS thunk sites, FA_N buckets. The arrays' order IS the legacy bucket order (pf_q.h), so the legacy names are the same bytes */
+/* the layout of the frame block for the host readers (tools/hw.py frame attribution): PF_NSITE thunk sites, PF_NBK buckets, both from the id of TICK (pf_us / pf_mean / pf_max + 4 * TICK) */
 #ifdef TELEM
-#define FA_NS 23
-#define FA_N  31
+#define PF_NSITE 23
+#define PF_NBK   31
 #else
-#define FA_NS 5
-#define FA_N  10
+#define PF_NSITE 5
+#define PF_NBK   10
 #endif
-u32 fa_nbk = FA_N, fa_nsite = FA_NS;
-_Static_assert(PF_SITE_LAST - PQ_TICK + 1 == FA_NS && PQ_REST - PQ_TICK + 1 == FA_N - (FA_N > 10 ? 3 : 0), "pf.c: fa_nbk / fa_nsite");
-__asm__(".globl fa_last\n.set fa_last, pf_us+4*" PF_STR(PFI_TICK) "\n"
-        ".globl fa_mean\n.set fa_mean, pf_mean+4*" PF_STR(PFI_TICK) "\n"
-        ".globl fa_max\n.set fa_max, pf_max+4*" PF_STR(PFI_TICK) "\n");
-/* the window's frame / cpu / gpu-wait means are the means of three quantities */
-__asm__(".globl fa_fr\n.set fa_fr, pf_mean+4*" PF_STR(PFI_FRAME_WALL) "\n"
-        ".globl fa_cpu\n.set fa_cpu, pf_mean+4*" PF_STR(PFI_FRAME_CPU) "\n"
-        ".globl fa_gw\n.set fa_gw, pf_mean+4*" PF_STR(PFI_GPU_WAITED) "\n");
-PF_ALIAS(fa_n, pf_n);
-PF_ALIAS(fa_win, pf_win);
-PF_ALIAS(fa_gi_mean, pf_gi_mean);
-PF_ALIAS(fa_gi_max, pf_gi_max);
-PF_ALIAS(fa_gi_n, pf_gi_n);
-PF_ALIAS(fa_gi_wk, pf_gi_wk);
-PF_ALIAS(fa_gi_busy, pf_gi_busy);
+u32 pf_nbk = PF_NBK, pf_nsite = PF_NSITE;
+_Static_assert(PF_SITE_LAST - PQ_TICK + 1 == PF_NSITE && PQ_REST - PQ_TICK + 1 == PF_NBK - (PF_NBK > 10 ? 3 : 0), "pf.c: pf_nbk / pf_nsite");
 
 /* the thunks (AT&T; see the header). pf_pre: [ret_pre][idx][caller ret][args] -> parks the caller's return address, books the start,
  * returns with [args] (no flag-changing instruction). pf_post: [idx] -> books the net cycles, returns to the caller (EFLAGS kept). Dev: also counts the call. */
@@ -339,10 +335,17 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
     pf_overhead(k);
 #endif
     pf_us[PQ_REST] = cpu_us > top ? cpu_us - top : 0u;
+    {   /* the stats page's per-frame rows (S5b): the asm hooks booked cycles / events, this frame's value is us and the page's period sum is the raw amount (the page divides by the rate) */
+        pf_us[PQ_PACE_WAIT] = pf_cyc[PQ_PACE_WAIT] / k; pf_ps[PQ_PACE_WAIT] += pf_cyc[PQ_PACE_WAIT]; pf_cyc[PQ_PACE_WAIT] = 0;
+        pf_us[PQ_OVL_CPU] = pf_cyc[PQ_OVL_CPU] / k; pf_ps[PQ_OVL_CPU] += pf_cyc[PQ_OVL_CPU]; pf_cyc[PQ_OVL_CPU] = 0;
+        pf_us[PQ_TEAR] = pf_cnt[PQ_TEAR]; pf_ps[PQ_TEAR] += pf_cnt[PQ_TEAR]; pf_cnt[PQ_TEAR] = 0;
+    }
     if (gov_gi_seq != pf_gseq) {                      /* a new busy-model sample (frame-2): its idle split */
         u32 v[3], sp = gov_gi_span + gov_busy_pp;
         pf_gseq = gov_gi_seq;
         v[PF_GI_STARVE] = gov_gi_starve; v[PF_GI_PACE] = gov_gi_pace; v[PF_GI_FLIP] = frame_us > sp ? frame_us - sp : 0u;
+        for (i = 0; i < 3u; i++) pf_us[PQ_GPU_STARVE + i] = v[i];
+        pf_us[PQ_GPU_BUSY] = gov_gpu_busy_last;
         if (active && frame_us <= 250000u && gov_gpu_busy_last > 1u) {
             for (i = 0; i < 3u; i++) { pf_gs[i] += v[i]; if (v[i] > pf_gm[i]) pf_gm[i] = v[i]; }
             if (gov_gi_wg > pf_gwg) { pf_gwg = gov_gi_wg; pf_gwk = gov_gi_wk; }
@@ -364,9 +367,9 @@ PF_CO static void pf_window(void)
         pf_mean[i] = m; pf_max[i] = pf_wm[i];
     }
     pf_n = n;
-    pf_gi_n = pf_gn;
-    for (i = 0; i < 3u; i++) { pf_gi_mean[i] = pf_gn ? pf_gs[i] / pf_gn : 0u; pf_gi_max[i] = pf_gm[i]; }
-    pf_gi_wk = pf_gwk; pf_gi_busy = pf_gn ? pf_gb / pf_gn : 0u;
+    pf_gi_n = pf_gn;                                   /* the idle split and the busy estimate are per SAMPLE frame (the read-back), not per frame: their rows get the sample means */
+    for (i = 0; i < 3u; i++) { pf_mean[PQ_GPU_STARVE + i] = pf_gn ? pf_gs[i] / pf_gn : 0u; pf_max[PQ_GPU_STARVE + i] = pf_gm[i]; }
+    pf_gi_wk = pf_gwk; pf_mean[PQ_GPU_BUSY] = pf_gn ? pf_gb / pf_gn : 0u;
     pf_win++;
     pf_clear();
 }
@@ -396,9 +399,9 @@ __attribute__((used)) u16 *pf_stats_line(u16 *d)
     d = pf_put(d, " GOV "); d = pf_ms(d, pf_mean[PQ_GOV]);
     d = pf_put(d, " REST "); d = pf_ms(d, pf_mean[PQ_REST]);
     d = pf_put(d, " OF "); d = pf_ms(d, pf_mean[PQ_FRAME_CPU]);
-    d = pf_put(d, "  GPU IDLE STARVE "); d = pf_ms(d, pf_gi_mean[PF_GI_STARVE]);
-    d = pf_put(d, " PACE "); d = pf_ms(d, pf_gi_mean[PF_GI_PACE]);
-    d = pf_put(d, " FLIP "); d = pf_ms(d, pf_gi_mean[PF_GI_FLIP]);
+    d = pf_put(d, "  GPU IDLE STARVE "); d = pf_ms(d, pf_mean[PQ_GPU_STARVE]);
+    d = pf_put(d, " PACE "); d = pf_ms(d, pf_mean[PQ_GPU_PACE]);
+    d = pf_put(d, " FLIP "); d = pf_ms(d, pf_mean[PQ_GPU_FLIP]);
     return d;
 }
 #endif

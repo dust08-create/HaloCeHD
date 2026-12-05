@@ -41,7 +41,7 @@ SUBSYS_RULES = (  # (subsystem, regex on the name); first match wins
 )
 # address seeds (provisional: the gov10 HW stack profiles)
 SEEDS = {0x88B80: 'collision', 0x86F50: 'collision', 0x87EA0: 'collision', 0x1721B0: 'collision', 0x171AF0: 'collision', 0x172BF0: 'collision'}
-# inclusive roots: task 106a fa.c sites (their measured inclusive time = fa_mean) + the collision seeds
+# inclusive roots: task 106a fa.c sites (their measured inclusive time = pf_mean) + the collision seeds
 ROOTS = {0x14A162: 'ai', 0x900E0: 'object update', 0x90950: 'object type update (movement physics + collision)', 0x108FD0: 'effects',
          0x1138B0: 'effects', 0x28320: 'sound', 0x9D980: 'net', 0x9EAE0: 'net', 0xE7140: 'scripts', 0xE2A00: 'ui / hud'}
 ROOTS.update(SEEDS)
@@ -232,7 +232,7 @@ def analyse(hist, meta, funcs, secs=None, edges=None, top=40):
            'functions': rows, 'subsystems_exclusive': {k: {'samples': round(v, 1), 'pct_work': pct(v, work)} for k, v in sorted(excl.items(), key=lambda x: -x[1])},
            'groups_inclusive': ({k: {'samples': round(v, 1), 'pct_work': pct(v, work)} for k, v in sorted(grp.items(), key=lambda x: -x[1])} if edges is not None else None),
            'notes': ['% all = share of every sample (wall CPU time incl. idle / burn); % work = share of CPU work (all minus idle minus the slow-down burn)',
-                     'inclusive groups follow direct calls only (static graph): indirect calls (object-type tables, callbacks) are missed; fa_mean (task 106a) '
+                     'inclusive groups follow direct calls only (static graph): indirect calls (object-type tables, callbacks) are missed; pf_mean (task 106a) '
                      'is the measured inclusive truth for its sites', 'names marked provisional must be checked before relying on them (RE ledger rule)']}
     res['top'] = rows[:top]
     return res
