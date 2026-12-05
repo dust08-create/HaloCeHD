@@ -3898,11 +3898,13 @@ def fa_decode(rd):
     except HwError: walk = None
     lv = []
     for i in range(nl):
+        # q_: the lever's quantity id (src/pf_q.h, #327; 0 = none); the ids from TICK on are the fa_* bucket order
         fam, idx, cost, adds, vis, q_, ph_ = struct.unpack_from('<6B2xI', raw, 12 * i); g = struct.unpack_from('<6h2H', graw, 16 * i)
         ct = lambda m: [x for b2, x in ((1, 'cpu'), (2, 'gpu'), (4, 'memory')) if m & b2]
         lv.append({'lever': LR_NAMES[i] if i < len(LR_NAMES) else i, 'family': ('gov', 'lossy_cpu', 'path')[fam] if fam < 3 else fam, 'slot': idx,
                    'saves': ct(cost), 'adds': ct(adds), 'visual': LR_VIS[vis] if vis < 3 else vis,
-                   'buckets': [names[q_ - PF_Q_TICK]] if PF_Q_TICK <= q_ < PF_Q_TICK + nbk else [],   # q_: the lever's quantity id (src/pf_q.h, #327; 0 = none); the ids from TICK on are the fa_* bucket order 'gpu_phases': [GM_NAMES[k] for k in range(25) if ph_ >> k & 1] if ph_ != 0x1FFFFFF else ['all'],
+                   'buckets': [names[q_ - PF_Q_TICK]] if PF_Q_TICK <= q_ < PF_Q_TICK + nbk else [],
+                   'gpu_phases': [GM_NAMES[k] for k in range(25) if ph_ >> k & 1] if ph_ != 0x1FFFFFF else ['all'],
                    'in_walk': None if walk is None else i in walk,
                    'measured': {'samples': g[6], 'last': {'cpu_us': g[0], 'gpu_us': g[1], 'buckets_us': g[2]}, 'ema': {'cpu_us': g[3], 'gpu_us': g[4], 'buckets_us': g[5]}}})
     out['levers'] = lv

@@ -218,6 +218,7 @@ check('decodes: bucket layout matches, window frames > 0, AI / GEAA means as mea
 check('decodes the registry: 12 levers, particles measured on its own bucket; 106e: interpolation listed, not in the walk',
       len(J['levers']) == 12 and J['levers'][7]['lever'] == 'particles' and J['levers'][7]['buckets'] == ['fx_frame'] and J['levers'][7]['measured']['last']['buckets_us'] == g[2]
       and J['levers'][6]['lever'] == 'interpolation' and J['levers'][6]['buckets'] == ['interp'] and J['levers'][6]['in_walk'] is False and J['levers'][7]['in_walk'] is True)
+check('decodes the lever GPU phases (hw.py levers[].gpu_phases = the lr_tab ph word of section 6; a swallowed key breaks it)', J['levers'][LR['RES']].get('gpu_phases') == ['all'] and J['levers'][LR['RAD']].get('gpu_phases') == ['LGT', 'SPL'] and J['levers'][LR['ODT']].get('gpu_phases') == ['OBJ'], [l.get('gpu_phases') for l in J['levers']])
 IPJ = J.get('interpolation')
 check('106e: the interpolation cost per frame is in the readout (the IP bucket, ~2 ms, never shed)', IPJ is not None and 1950 <= IPJ['mean_us'] <= 2050
       and IPJ['governor'].startswith('never shed'), IPJ)
