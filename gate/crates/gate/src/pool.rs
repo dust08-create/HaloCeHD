@@ -1,12 +1,12 @@
 //! The box-wide CPU slot pool (D-proc-113, #347), the Rust side of `tools/cpu_slots.py`: 6 slots, each an exclusive `flock`
-//! on `<dir>/slot<i>`. `tests/run_all.py` and `tools/build_all.py` take ONE slot per busy process; the gate keeps its
+//! on `<dir>/slot<i>`. `tools/build_all.py` takes ONE slot per busy process; the gate keeps its
 //! whole-run lock (#74) and, once it has that, takes ALL the slots, so its wall is measured with no other run burning a core
 //! (its jobs are multi-threaded cargo and test runs: one slot per gate job would let a neighbour's load into the 600 s wall).
 //! The wait for the slots is part of the reported lock wait, not of the wall. A killed gate frees its slots (the flock dies
 //! with the process); children do not inherit the descriptors (Rust opens close-on-exec).
 //!
 //! Jobs the gate starts carry `CPU_SLOTS_HELD=<gate pid>:<dir>`; `cpu_slots.py` takes no slot for a process with that live
-//! ancestor, so a test run inside the gate (it may start `run_all.py`) cannot wait on slots its own gate holds.
+//! ancestor, so a test run inside the gate (it may start `build_all.py`) cannot wait on slots its own gate holds.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::os::unix::fs::OpenOptionsExt as _;
@@ -78,7 +78,7 @@ pub fn refuse_if_holding(lock: &Path) -> Result<(), String> {
                 return Err(format!(
                     "refusing to wait for all CPU slots: this process runs under pid {pid}, which holds a slot of the pool ({HELD_ENV}={v}); \
                      a full gate, `gate with-lock` and `--fix-codemap` need every slot and would wait for that slot forever. \
-                     Start it outside the run_all / build_all / cpu_slots run"
+                     Start it outside the build_all / cpu_slots run"
                 ));
             }
             Some(p) => cur = p,

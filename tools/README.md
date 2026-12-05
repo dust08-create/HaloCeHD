@@ -7,7 +7,7 @@ inputs. [Architecture](../docs/ARCHITECTURE.md) describes module ownership.
 |---|---|
 | `python3 tools/build_all.py TAG --base HEAD` | All five flavours and cave/assembly/C size table; clean committed tree required |
 | `python3 tools/build.py TAG` | One image and manifest; `--help` lists flags (a shim: the build is Rust, `gate/crates/build`, `h720-build`) |
-| `tools/build_c.py`, `tools/check_isa.py` | Pentium III compiler/linker support (a shim over the Rust build) and ISA validation |
+| `tools/build_c.py`, `tools/check_isa.py` | Pentium III compiler/linker support (a shim over the Rust build) and ISA validation (the gate's `isa` row runs check_isa.py, #374 S3) |
 | `tools/xbe_info.py`, `h720-build --add-section` | Inspect an image and prepare a local cave section |
 | `python3 -m unittest discover -s tests/host -p 'test_*.py'` | Offline Python host checks |
 | `gate check refs` (gate/README.md) | Check authored references; nonzero on missing targets |

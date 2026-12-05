@@ -6,7 +6,7 @@
 //! (Rust opens close-on-exec), so a leftover child never keeps the box locked.
 //!
 //! D-proc-113 (#347): the lock stays whole-run, and once it is held the run also takes every slot of the box-wide CPU pool
-//! (`pool.rs`, shared with `tests/run_all.py` and `tools/build_all.py`, which take one slot per process). The gate's jobs are
+//! (`pool.rs`, shared with `tools/build_all.py`, which takes one slot per process). The gate's jobs are
 //! multi-threaded (cargo, test runs), so one slot per gate job would let a neighbour's load into the 600 s wall; the wait for
 //! the slots counts in `waited`, which is not in the wall.
 
