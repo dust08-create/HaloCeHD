@@ -99,6 +99,7 @@ bu_rm_step	tl_fopen2
 bu_rm_step	tl_unlink
 bu_scan	bu_exists
 bu_sdec	bu_dec
+bu_us	pf_k
 bu_wr	kx_export
 bu_write_step	bu_end
 bu_write_step	bu_json
@@ -175,6 +176,7 @@ cv0_frame	cv_clear
 cv0_frame	cv_frame_reset
 cv0_frame	cv_poll
 cv0_frame	cv_split_frame
+cv0_frame	pf_k
 cv0_frame	tl_us
 cv0_mark	cv_put_at
 cv0_mark	cv_report
@@ -219,6 +221,7 @@ cv_resolve	cv_ts
 cv_resolve	gs_ns_us
 cv_split_frame	cv_hist
 cv_split_frame	cv_us16
+cv_tl	pf_k
 dbg_draw_overlay	pt_draw
 dbg_overlay_late	dbg_draw_overlay
 dbg_overlay_late	pt_overlay_flags
@@ -253,6 +256,7 @@ dev_cond_end	dev_end
 dev_end	fr_lock
 dev_end	fr_unlock
 dev_end	hl_pop
+dev_frame	pf_to_us
 div_hook	pbj_commit
 div_hook	pbj_pick
 dk_clear	dm_stock
@@ -326,12 +330,6 @@ ea_pre	gown_begin
 ea_pre	gown_end
 ea_sel	ea_dd
 ea_sel	ea_far
-fa_frame	fa_clear
-fa_gov_begin	rt_tsc
-fa_gov_end	rt_tsc
-fa_stats_line	fa_ms
-fa_stats_line	fa_put
-fa_window	fa_clear
 fb_pool_alloc	fr_fb_note
 fb_pool_free	fr_contig_free
 fb_pool_free	fr_fb_poison
@@ -608,8 +606,6 @@ gocc_post	gpu_vs_keep
 gov_aqf	gov_omni_us
 gov_can_shed	gov_aqf
 gov_frame	cl_est
-gov_frame	fa_frame
-gov_frame	fa_window
 gov_frame	gcs_apply
 gov_frame	gcs_undo
 gov_frame	gf_frame
@@ -641,6 +637,9 @@ gov_frame	gwhy_push
 gov_frame	lr_judge
 gov_frame	lr_own
 gov_frame	lr_start
+gov_frame	pf_frame
+gov_frame	pf_k
+gov_frame	pf_window
 gov_frame	pt_frame
 gov_frame	rate_apply
 gov_frame	rc_test_frame
@@ -655,9 +654,9 @@ gov_gpu_lever_left	gov_aqf
 gov_gpu_lever_left	gov_sig
 gov_gpu_lever_left	lr_can
 gov_omni_us	gov_phase_us
-gov_reset	fa_clear
 gov_reset	gcs_apply
 gov_reset	gf_phz
+gov_reset	pf_clear
 gov_sb_go	gov_start
 gov_start	lr_start
 gov_step	dyn_set_level
@@ -1455,11 +1454,20 @@ pd	pc
 pf	pc
 pf	pd
 pf	ps
+pf_frame	pf_clear
+pf_frame	pf_k
+pf_frame	pf_overhead
+pf_gov_begin	rt_tsc
+pf_gov_end	rt_tsc
 pf_lf_enter	pf_now
 pf_lf_leave	pf_now
+pf_overhead	pf_now
 pf_rg_enter	pf_now
 pf_rg_leave	pf_now
 pf_sp_leave	pf_now
+pf_stats_line	pf_ms
+pf_stats_line	pf_put
+pf_window	pf_clear
 pi	pc
 pi	pd
 pj_add	maxf
@@ -1800,6 +1808,9 @@ sc_fref_eval	sc_weight
 sc_fref_eval	sc_x16
 sc_fsave	sc_step
 sc_fsave	se_dot3
+sc_full	pf_k
+sc_fus	pf_k
+sc_fus16	pf_k
 sc_fuse	sc_fus16
 sc_fuse	se_dot3
 sc_fuse	sse_sqrt
@@ -1907,6 +1918,7 @@ se_budget	kx_export
 se_budget	memset
 se_bulk	memcpy
 se_bulk	memset
+se_bulk	pf_k
 se_bulk	se_apeak
 se_bulk	se_aused
 se_bulk	se_bdone
@@ -1954,6 +1966,7 @@ se_cload	fz_ropen
 se_cload	fz_wipe
 se_cload	memcpy
 se_cload	memset
+se_cload	pf_k
 se_cload	se_aused
 se_cload	se_budget
 se_cload	se_cmiss
@@ -1996,6 +2009,7 @@ se_free	se_apeak
 se_free	se_pfree
 se_frnorms	se_dot3
 se_frnorms	sse_sqrt
+se_gather	pf_k
 se_gather	se_cpy32
 se_gather	se_palloc
 se_gather	se_plane
@@ -2099,6 +2113,7 @@ se_sweep	se_u
 se_sweep	se_zpb
 se_sweep	se_zpe
 se_swstep	memset
+se_swstep	pf_k
 se_swstep	se_mat
 se_swstep	se_palloc
 se_swstep	se_readable
@@ -2121,6 +2136,7 @@ se_wend	memset
 se_wstep	fx_io
 se_wstep	fz_busy
 se_wstep	fz_wbegin
+se_wstep	pf_k
 se_wstep	se_cpy32
 se_wstep	se_dkey
 se_wstep	se_dptr
@@ -2135,6 +2151,7 @@ se_zpb	gown_rawok
 se_zpb	push_packet
 se_zpe	gown_report
 se_zpe	push_packet
+seam_bsp_loaded	pf_k
 seam_bsp_loaded	se_bulk
 seam_bsp_loaded	se_cload
 seam_bsp_loaded	se_key
@@ -2174,6 +2191,7 @@ seam_post	gsurf_view
 seam_post	maxf
 seam_post	memcpy
 seam_post	memset
+seam_post	pf_k
 seam_post	push_packet
 seam_post	rk_frame
 seam_post	rt_tsc
@@ -2245,6 +2263,7 @@ sem_apoll	se_tsc
 sem_apoll	sem_arun
 sem_apoll	sem_aus
 sem_arun	fx_aread
+sem_arun	pf_k
 sem_arun	se_sum
 sem_arun	se_tsc
 sem_arun	sem_move32
@@ -2254,6 +2273,7 @@ sem_arun	sem_verify
 sem_arun	sems_mask
 sem_asetup	se_readable
 sem_asetup	sem_amel
+sem_aus	pf_k
 sem_aus	se_tsc
 sem_bcap	sem_paused
 sem_bflush	se_cdraw
@@ -2263,6 +2283,7 @@ sem_bqrun	sem_bcap
 sem_bqrun	sem_find
 sem_bsize	sem_pcap
 sem_build	dec_normal
+sem_build	pf_k
 sem_build	se_cp3
 sem_build	se_dot3
 sem_build	se_f
@@ -2328,6 +2349,7 @@ sem_cvx	se_plane
 sem_draw	dev_clock
 sem_draw	gpu_wait_clock
 sem_draw	memset
+sem_draw	pf_k
 sem_draw	sc_dcol
 sem_draw	sc_lines
 sem_draw	sdb_box
@@ -2601,6 +2623,7 @@ sem_wstep	fz_mbegin
 sem_wstep	fz_rbad
 sem_wstep	memcpy
 sem_wstep	memset
+sem_wstep	pf_k
 sem_wstep	se_sum
 sem_wstep	se_tsc
 sem_wstep	se_zero32
@@ -2652,6 +2675,7 @@ semh_fit	se_aused
 semh_fit	se_budget
 semh_fit	sem_hfit
 semh_fit	sem_pcap
+semh_frame	pf_k
 semh_frame	sem_pb
 semh_frame	semh_hv
 semh_frame	semh_hyg
@@ -2677,6 +2701,7 @@ semh_rr	sem_fd
 semh_sort	semh_rg
 semh_sweep	semh_drop
 semh_sweep	semh_hv
+semh_us	pf_k
 semh_us	se_tsc
 semh_use	semh_live
 semk_build	fabsf_
@@ -2715,6 +2740,7 @@ semk_rest	se_c
 sems_bsph	se_dot3
 sems_bsph	sse_sqrt
 sems_build	dec_normal
+sems_build	pf_k
 sems_build	se_cp3
 sems_build	se_dot3
 sems_build	se_f
@@ -2802,6 +2828,7 @@ sep_pt	se_dot3
 sep_pt	sse_rsqrt
 sep_run	gspan_begin
 sep_run	gspan_end
+sep_run	pf_k
 sep_run	se_kalloc
 sep_run	se_zero32
 sep_run	sep_draws
@@ -2996,7 +3023,6 @@ stats_build	stats_gpu_lines
 stats_build	stats_load_line
 stats_build	stats_opts_line
 stats_build	stats_seam_line
-stats_gpu_lines	fa_stats_line
 stats_gpu_lines	nv2a_mhz
 stats_gpu_lines	put_dec_w
 stats_gpu_lines	put_str_w
@@ -3052,6 +3078,7 @@ t0d_frame	t0d_qframe
 t0d_frame	t0d_snapshot
 t0d_frame	t0d_us
 t0d_hrb	t0d_refresh_us
+t0d_k	pf_k
 t0d_landed	gs_ns_us
 t0d_landed	t0d_hist
 t0d_landed	t0d_sdhist
@@ -3151,6 +3178,7 @@ telem_file_tick	res_request_for_map
 telem_file_tick	take_screenshot
 telem_file_tick	telem_kexec
 telem_file_tick	telem_net_tick
+telem_frame	pf_k
 telem_frame	tl_event
 telem_frame	tl_flush_batch
 telem_frame	tl_poll
@@ -3324,6 +3352,7 @@ tl_upload	tl_copy
 tl_upload	tl_crc_upd
 tl_upload	tl_up_flush
 tl_upload	tl_up_reply
+tl_us	pf_to_us
 tl_xin	occ_xrest
 tl_xin	occ_xsave
 tl_xin	telem_input

@@ -1,9 +1,9 @@
 # frame
 
-Interpolate rendering between simulation ticks (`ip_begin` / `ip_end`). Avoid unnecessary object/node work while preserving state (`nmx_pre`, `obi_pre`); Attribute frame cost and maintain present pacing (`fa_frame`, `present_hook`).
+Interpolate rendering between simulation ticks (`ip_begin` / `ip_end`). Avoid unnecessary object/node work while preserving state (`nmx_pre`, `obi_pre`); Maintain present pacing (`present_hook`); the frame-cost attribution moved to the profiling module (`pf_frame`, #327).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="19770 bytes">19.3 KB</span> (includes alignment).
+Release cave: <span title="18276 bytes">17.8 KB</span> (includes alignment).
 
 ## Routines
 
@@ -13,8 +13,12 @@ Release cave: <span title="19770 bytes">19.3 KB</span> (includes alignment).
 - `ip_tick_wrap` — ip_tick_wrap at 0xFAB11 snapshots object/camera transforms through ip_tick before stock simulation tick 0x109760 (src/asm/31_present_pacing.asm:352)
 - `createdevice_hook` — createdevice_hook saves stock D3D presentation parameters at CREATEDEVICE_CALL before device creation (src/asm/31_present_pacing.asm:1)
 - `ip_tag` — ip_tag: finds an object’s definition in stock tag table while preparing render interpolation (src/interp.c:111)
-- `i3_mark` — Starts a stage clock (src/interp.c:83)
-- 63 more supporting routines; request `--card frame --routine NAME` for a contract.
+- `nmx_pre` — nmx_pre: checks whether an object’s animation matrices can be reused instead of recalculated for this call (src/tick.c:331)
+- `obi_pre` — obi_pre: checks whether selected object-update work can be reused and prepares comparison data when verification is enabled (src/tick.c:505)
+- `att_pre` — att_pre: decides whether this object needs its attachment update on the current tick according to the workload setting and group priority (src/tick.c:454)
+- `nmx_post` — nmx_post: records the completed animation result and its measured cost after the original calculation runs (src/tick.c:391)
+- `fc_window` — fc_window: fills the window context once at window start from the stock camera: view, half-width tangent, window words, player split (src/fctx.c:41)
+- 51 more supporting routines; request `--card frame --routine NAME` for a contract.
 
 ## Hooks
 
@@ -22,20 +26,15 @@ Release cave: <span title="19770 bytes">19.3 KB</span> (includes alignment).
 |---|---|---|
 | 0x0007EF85 / 0x0007EDF0 rasterizer_present | `present_hook` | optional screenshot copy (GetBackBuffer 0 + LockRect 0xC0) then Present, frame++ |
 | 0x0007FB7A / 0x0007FA10 rasterizer_initialize | `createdevice_hook` | CreateDevice(pp@esp+18) + halo surfaces/textures |
-| 0x0008FBE6 / 0x0008FB70 object_update | `OCC_fa_s_otyp` | per-object update, called from the objects loop (0x900E0 |
 | 0x000BB4E0 / ? unnamed | `vbl_hook` | description not established |
 | 0x000BC88C / 0x000BC550 present_path_2 | `present_hook` | second D3DDevice_Present caller @0xBC88C (attract/bink?) - v2.4 hooked too |
-| 0x000BC8E5 / 0x000BC8E0 q_render_frame_nogame | `OCC_fa_s_snd` | main-loop else-path when game time is not running: sound update 0x28320 @0xBC8E5 (the 106a SND stub site), layout 0xBBA00, 0x5D260 |
-| 0x000BCB43 / 0x000BCB30 render_frame_windows | `OCC_fa_s_snd` | builds window descs via 0xBBA00 (layout from g_window_bounds/title safe), calls 0x5DBC0 |
-| 0x000BD867 / 0x000BD420 q_main_loop | `OCC_fa_s_netf` | Halo main loop (called by main_game 0x56960 @0x56973) |
-| 0x000BD90F / 0x000BD420 q_main_loop | `OCC_fa_s_dir` | Halo main loop (called by main_game 0x56960 @0x56973) |
-| 0x000BD92D / 0x000BD420 q_main_loop | `OCC_fa_s_obsv` | Halo main loop (called by main_game 0x56960 @0x56973) |
-More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.tsv).
+| 0x000BD977 / 0x000BD420 q_main_loop | `ip_render_wrap` | Halo main loop (called by main_game 0x56960 @0x56973) |
+| 0x000FAB11 / 0x000FA920 game_time_update | `ip_tick_wrap` | Stock tick loop CALL @0xFAB11 |
 
 ## Neighbours
 
-Calls: build (1), culler (6), dev (5), gpu (16), hal (1), memory (3), playtest (1), profiling (2), shadows (1).
-Called by: culler (1), dev (2), geaa (2), governor (11).
+Calls: build (1), culler (6), dev (5), gpu (16), hal (1), memory (3), playtest (1), shadows (1).
+Called by: culler (1), dev (1), geaa (2), governor (8).
 
 ## Buffers and lifetime
 
@@ -75,7 +74,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 ## Mechanical flags
 
 - ip_begin: 133 lines, 44 branches (threshold 120 lines / 20 branches)
-- 22 buffers with unknown size
+- 10 buffers with unknown size
 - 1 hooks without named containing stock functions
 - 1 rules with no check
 

@@ -1,6 +1,6 @@
 # dev
 
-Expose what the game and mod did through counters and records (`telem_frame`). Sample CPU execution and attribute frame time (`prof_isr`, `fa_*`); Capture short frame bursts and developer diagnostics (`burst_post`, `fr_frame`).
+Expose what the game and mod did through counters and records (`telem_frame`). Sample CPU execution (`prof_isr`); the frame attribution (`fa_*`) is profiling&#x27;s (`src/pf.c`); Capture short frame bursts and developer diagnostics (`burst_post`, `fr_frame`).
 
 State: default-on in release. verification not recorded.
 Release cave: <span title="30504 bytes">29.8 KB</span> (includes alignment).
@@ -29,7 +29,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (66), crash (14), culler (23), filesystem (11), frame (2), geaa (3), governor (6), gpu (25), memory (15), playtest (5).
+Calls: build (66), crash (14), culler (23), filesystem (11), frame (1), geaa (3), governor (6), gpu (25), memory (15), playtest (5), profiling (4).
 Called by: build (5), crash (17), culler (9), frame (5), geaa (5), governor (7), gpu (7), memory (4), playtest (26), profiling (3).
 
 ## Buffers and lifetime
@@ -75,7 +75,7 @@ More: [Module controls and context](../../../docs/modules/dev.md).
 - stats_build: 195 lines, 17 branches (threshold 120 lines / 20 branches)
 - tl_poll: 106 lines, 74 branches (threshold 120 lines / 20 branches)
 - ini_extra_load: 186 lines, 39 branches (threshold 120 lines / 20 branches)
-- telem_frame: 59 lines, 38 branches (threshold 120 lines / 20 branches)
+- telem_frame: 59 lines, 37 branches (threshold 120 lines / 20 branches)
 - 22 buffers with unknown size
 - 20 hooks without named containing stock functions
 - 3 rules with no check
