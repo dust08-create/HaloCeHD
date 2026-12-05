@@ -161,7 +161,7 @@ createdevice_hook:
 - Exported data (source candidates): `g_ip_low`, `g_late_up`, `g_pffix`, `g_pw_wait`, `g_tear_cnt`, `g_vbl_lim`, `g_vbl_per`, `g_vbl_tsc`, `ip_alloc_failed`, `ip_ret`, `ipm_t`, `present_ret`
 - Calls modules: `src/asm/32_res_switch.asm`, `src/asm/33_dyn_res.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/40_gpu_timing.asm`, `src/asm/45_occ_glue.asm`, `src/asm/49_gpu_markers.asm`, `src/asm/51_fb_pool.asm`, `src/asm/60_debug_tools.asm`, `src/asm/61_stats.asm`, `src/dev/62_telem.asm`, `src/dev/camo.c`, `src/dev/fr.c`, `src/gpu_arena.c`, `src/gpu_span.c`, `src/interp.c`, `src/playtest/64_playtest.asm`, `src/shd_batch.c`
 - Called by modules: none observed
-- Reads (candidate): `g_boot_pp`, `g_cap_state`, `g_cur_physH`, `g_gcal`, `g_hd`, `g_hy_active`, `g_hy_ran`, `g_ip_en`, `g_ip_low`, `g_ir`, `g_late_up`, `g_loading_seen`, `g_ovl_cyc`, `g_ovl_t0`, `g_ovl_w0`, `g_pffix`, `g_pp`, `g_res_cur`, `g_res_pending`, `g_resolve_frame_n`, `g_tear_cnt`, `g_tsc_per_us`, `g_vbl_lim`, `g_vbl_tsc`, `g_wait_run`, `gov_cyc_ip`, `gpass_on`, `ip_alloc_failed`, `ip_prev`, `ip_ret`, `ipm_t`, `present_ret`, `set_fps`, `set_pstats`, `set_stats`, `set_vsync`
+- Reads (candidate): `g_boot_pp`, `g_cap_state`, `g_cur_physH`, `g_gcal`, `g_hd`, `g_hy_active`, `g_hy_ran`, `g_ip_low`, `g_ir`, `g_late_up`, `g_loading_seen`, `g_ovl_cyc`, `g_ovl_t0`, `g_ovl_w0`, `g_pffix`, `g_pp`, `g_res_cur`, `g_res_pending`, `g_resolve_frame_n`, `g_tear_cnt`, `g_tsc_per_us`, `g_vbl_lim`, `g_vbl_tsc`, `g_wait_run`, `gov_cyc_ip`, `gpass_on`, `ip_alloc_failed`, `ip_prev`, `ip_ret`, `ipm_t`, `present_ret`, `set_fps`, `set_pstats`, `set_stats`, `set_vsync`
 - Writes (candidate, includes pointer arguments): `g_aa1x_pres`, `g_hy_last`, `g_hy_ran`, `g_ir`, `g_late_up`, `g_ovl_cyc`, `g_ovl_fr`, `g_ovl_t0`, `g_ovl_w0`, `g_pw_wait`, `g_res_pending`, `g_resolve_frame_n`, `g_resolve_last_n`, `g_resolve_push`, `g_st_x1`, `g_tear_cnt`, `g_tl_late`, `g_vbl_lim`, `g_vbl_per`, `g_vbl_tsc`, `gov_cyc_ip`, `ip_alloc_failed`, `ip_aux`, `ip_low`, `ip_on`, `ip_pffix`, `ip_pool`, `ip_pool_n`, `ip_prev`, `ip_ret`, `ip_save`, `ip_save_n`, `ip_svl`, `ipm_t`, `present_ret`
 - Address references (indirect access unknown): `ab_slots`, `g_boot_pp`, `viewport_full`
 - Frame phases (call reachability, conditional): `GM_PRESENT`
@@ -3028,11 +3028,11 @@ flowchart LR
 pt_rate.c - #330 (D-arch-95 slice A, parent #329): RATING BUILDS. #included by gov.c (before the gov_frame wrapper) ONLY when the build has
 
 - Exports / asm entry labels (source candidates): `rate_apply`, `rate_key`, `rate_label`, `rate_move`
-- Exported data (source candidates): `rate_n`, `rate_step`
+- Exported data (source candidates): `rate_ip_en`, `rate_n`, `rate_step`
 - Calls modules: `src/gov.c`
 - Called by modules: `src/gov.c`, `src/shd_batch.c`
 - Reads (candidate): `cl_max`, `gl`, `gov_allow`, `gov_lod_tab`, `gov_lv`, `gov_odt_en`, `gov_res_steps`, `gov_shd_en`, `i`, `rate_n`, `rate_nm`, `rate_step`, `v`
-- Writes (candidate, includes pointer arguments): `gov_allow`, `gov_cl_lv`, `gov_lod_k`, `gov_lv`, `gov_odt_en`, `gov_policy`, `gov_shd_en`, `gov_shd_lv`, `i`, `ip_on`, `rate_n`, `rate_nm`, `rate_step`, `v`
+- Writes (candidate, includes pointer arguments): `gov_allow`, `gov_cl_lv`, `gov_lod_k`, `gov_lv`, `gov_odt_en`, `gov_policy`, `gov_shd_en`, `gov_shd_lv`, `i`, `rate_ip_en`, `rate_n`, `rate_nm`, `rate_step`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
