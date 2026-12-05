@@ -433,7 +433,14 @@ const HOST_EST: u32 = 5;
 /// in `/` is a folder). A change to one of them, or to the test file itself, runs the test; any other change is a SKIP row.
 /// The other `tests/host` modules (process and tooling rules) always run.
 const TOOL_TESTS: [(&str, &[&str]); 4] = [
-    ("test_deploy_safety.py", &["tools/deploy_safety.py", "tools/xbox_agent.py", "tools/fr_log.py"]),
+    ("test_deploy_safety.py", &[
+        "tools/deploy_safety.py",
+        "tools/xbox_agent.py",
+        "tools/fr_log.py",
+        "tools/hw.py",
+        "tools/hw_bridge.py",
+        "tools/measure/pte_job.py",
+    ]),
     ("test_deploy_boots.py", &["tools/xbox_agent.py", "tools/hw.py", "tools/deploy_safety.py", "tools/fr_log.py"]),
     ("test_crash_test_job.py", &["tools/measure/crash_test_job.py", "tools/hw.py", "tools/deploy_safety.py"]),
     ("test_routing.py", &["tools/pm/routing/"]),
@@ -610,6 +617,14 @@ fn static_jobs(tree: &Path, exe: &str) -> Vec<Job> {
 /// `tools/check_isa.py` on the head tree. Independent jobs, so the pool runs them side by side (about 30 s each, they
 /// compile the C module themselves and do not wait for the gate's builds). The build does not run it, so this is its only
 /// run on the real code (`tests/host/test_check_isa.py` feeds it scratch asm with SSE2 in it).
+/// The ISA checker itself: a change to it runs the isa rows even when no product code changed.
+const ISA_TOOL: &str = "tools/check_isa.py";
+
+/// Whether the isa rows run: builds are on, and product code or the checker itself changed.
+fn isa_wanted(builds: bool, product: bool, changed: &[String]) -> bool {
+    builds && (product || changed.iter().any(|f| f == ISA_TOOL))
+}
+
 fn isa_jobs(tree: &Path) -> Vec<Job> {
     builds::FLAVOURS
         .iter()
@@ -630,7 +645,23 @@ fn tree_jobs(tree: &Path, changed: &[String], rows: &mut Vec<Row>) -> Result<Vec
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let manifest = tree.join("gate/Cargo.toml").to_string_lossy().into_owned();
     let target = |sub: &str| tree.join("gate/target").join(sub).to_string_lossy().into_owned();
-    if !changed.iter().any(|f| f.starts_with("gate/")) {
+    let gate_changed = changed.iter().any(|f| f.starts_with("gate/"));
+    // the architecture rule "the release build needs neither src/dev nor src/playtest" (gate/crates/build/tests/folders.rs): a
+    // gate/ change already runs it inside `gate tests build/folders`, a src/ change runs it alone, anything else skips it
+    if gate_changed {
+        rows.push(Row::new("build folders", Verdict::Skip, "covered by gate tests build/folders (gate/ changed)"));
+    } else if changed.iter().any(|f| f.starts_with("src/")) {
+        let argv = [&cargo, "test", "--manifest-path", &manifest, "-p", "build", "--test", "folders"];
+        jobs.push(
+            Job::new("build folders", &argv, tree, 40)
+                .env("CARGO_TARGET_DIR", &target("folders"))
+                .env("CARGO_INCREMENTAL", "0")
+                .env("CARGO_PROFILE_DEV_DEBUG", "0"),
+        );
+    } else {
+        rows.push(Row::new("build folders", Verdict::Skip, "nothing under src/ or gate/ changed"));
+    }
+    if !gate_changed {
         // #374 S3: the gate's own tests, doc tests and clippy judge the gate's code, so they run only when it changed
         // (the compile alone was 125-168 s, the critical path of every run)
         rows.push(Row::new("gate tests", Verdict::Skip, "nothing under gate/ changed"));
@@ -818,6 +849,15 @@ fn utc(t: u64) -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, rem % 3600 / 60, rem % 60)
+}
+
+/// The branch column: the branch name, or the worktree directory name when HEAD is detached (or unreadable).
+fn branch_label(branch: &str, root: &Path) -> String {
+    if branch.is_empty() || branch == "HEAD" {
+        root.file_name().map_or_else(|| "-".to_owned(), |n| n.to_string_lossy().into_owned())
+    } else {
+        branch.to_owned()
+    }
 }
 
 /// One TSV line for a finished run: date, branch, head sha, PASS, FAIL, SKIP, wall seconds, the row with the most seconds and
@@ -1038,10 +1078,10 @@ fn gate(o: &Opts) -> Result<bool, String> {
     let is_product = |f: &str| pipe.covers(f) || git::is_product(f, pipeline);
     let product: Vec<&String> = changed.iter().filter(|f| is_product(f)).collect();
     let suites = emu_plan(&tree, &changed, &is_product, &|f: &str| pipe.covers(f), &mut rows);
-    if o.builds && !product.is_empty() {
+    if isa_wanted(o.builds, !product.is_empty(), &changed) {
         jobs.extend(isa_jobs(&tree));
     } else {
-        let why = if o.builds { "no product code changed" } else { "--no-builds" };
+        let why = if o.builds { "no product code and not tools/check_isa.py changed" } else { "--no-builds" };
         rows.extend(builds::FLAVOURS.iter().map(|(f, ..)| Row::new(format!("isa {f}"), Verdict::Skip, why)));
     }
     let mut sides = Vec::new();
@@ -1119,6 +1159,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     }
     let ok = report(&mut rows, o, t0, lock.waited, &logdir);
     let branch = git::git(&root, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
+    let branch = branch_label(&branch, &root);
     log_run(&runs_path(), &run_line(unix_now(), &branch, &head, &rows, t0.elapsed().as_secs_f64()));
     if regenerated > 0 {
         println!(
@@ -1304,14 +1345,52 @@ mod tests {
         let (ran, skipped) = run(&["src/pf.c"]);
         assert_eq!(ran, ["host test_push_hook"]);
         assert_eq!(skipped, ["host test_crash_test_job", "host test_deploy_boots", "host test_deploy_safety", "host test_routing"]);
-        // hw.py is shared by two tests; the routing folder and a test file select one each
+        // hw.py is shared by three tests; the routing folder and a test file select one each
         let (ran, _) = run(&["tools/hw.py"]);
-        assert_eq!(ran, ["host test_crash_test_job", "host test_deploy_boots", "host test_push_hook"]);
+        assert_eq!(ran, ["host test_crash_test_job", "host test_deploy_boots", "host test_deploy_safety", "host test_push_hook"]);
+        let (ran, _) = run(&["tools/hw_bridge.py"]);
+        assert_eq!(ran, ["host test_deploy_safety", "host test_push_hook"]);
+        let (ran, _) = run(&["tools/measure/pte_job.py"]);
+        assert_eq!(ran, ["host test_deploy_safety", "host test_push_hook"]);
         let (ran, _) = run(&["tools/pm/routing/route.py"]);
         assert_eq!(ran, ["host test_push_hook", "host test_routing"]);
         let (ran, _) = run(&["tests/host/test_deploy_safety.py"]);
         assert_eq!(ran, ["host test_deploy_safety", "host test_push_hook"]);
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// The folders rule runs alone for a src/ change, rides on `gate tests` for a gate/ change, and skips otherwise.
+    #[test]
+    fn build_folders_rule_runs_once_or_skips() {
+        let tree = Path::new("/nonexistent-gate-tree");
+        let plan = |changed: &[&str]| {
+            let mut rows = Vec::new();
+            let jobs = tree_jobs(tree, &files(changed), &mut rows).unwrap();
+            let alone = jobs.iter().any(|j| j.name == "build folders");
+            let skip = rows.iter().find(|r| r.name == "build folders").map(|r| r.note.clone());
+            (alone, skip)
+        };
+        let (alone, skip) = plan(&["src/pf.c"]);
+        assert!(alone && skip.is_none());
+        let (alone, skip) = plan(&["gate/crates/gate/src/main.rs", "src/pf.c"]);
+        assert!(!alone && skip.is_some_and(|n| n.contains("gate tests build/folders")));
+        let (alone, skip) = plan(&["docs/x.md"]);
+        assert!(!alone && skip.is_some_and(|n| n.contains("nothing under src/")));
+    }
+
+    #[test]
+    fn isa_runs_for_product_or_its_own_tool() {
+        assert!(isa_wanted(true, true, &files(&["src/pf.c"])));
+        assert!(isa_wanted(true, false, &files(&["tools/check_isa.py"])));
+        assert!(!isa_wanted(true, false, &files(&["tools/hw.py"])));
+        assert!(!isa_wanted(false, true, &files(&["tools/check_isa.py"])), "--no-builds skips it");
+    }
+
+    #[test]
+    fn branch_column_names_the_worktree_when_detached() {
+        assert_eq!(branch_label("task/1-x", Path::new("/home/claude/wt/383")), "task/1-x");
+        assert_eq!(branch_label("HEAD", Path::new("/home/claude/wt/383")), "383");
+        assert_eq!(branch_label("", Path::new("/home/claude/wt/383")), "383");
     }
 
     /// #374 S3: one independent `isa <flavour>` job per built flavour, so the pool runs them in parallel.

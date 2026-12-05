@@ -276,7 +276,7 @@ fn a_stale_gate_tmp_is_cleaned_and_a_live_writers_is_not() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// D-proc-113: a `with-lock` command holds every CPU slot of the pool; a one-slot user (`tests/run_all.py`) holding a slot
+/// D-proc-113: a `with-lock` command holds every CPU slot of the pool; a one-slot user (`tools/build_all.py`) holding a slot
 /// makes the gate wait for it, and the wait is reported.
 #[test]
 fn the_lock_holder_owns_every_cpu_slot_and_waits_for_a_busy_one() {
