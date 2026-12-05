@@ -10,7 +10,9 @@
  * The text is rebuilt once a second, so nothing here is hot (SIMD: rejected). Include after seam.c / telem.c (the sources it reads are C globals). */
 #pragma GCC push_options
 #pragma GCC optimize("Os")                                /* cold: once a second, size over speed (as the file layer in helpers.h) */
+#ifndef PTAGENT                                         /* (the agent build is at the console-checked image end 0x465000 and has no room for two pages: it shows the NEW page only; its hardware job takes the OLD picture from main's build, whose page the fixtures prove byte for byte) */
 #define OV_TOGGLE                                         /* S5c (#351, D-arch-114, D-proc-26): the OLD page is still built in every flavour (the emulator suites of main read it: emu_perf, emu_res) and selected by ov_old; the owner's REVIEW build (build.py --owner-test, playtest) starts on the NEW page, registers BACK+RIGHT as the switch and labels the page. DELETE every OV_TOGGLE and OWNERTEST block of this file with the old page */
+#endif
 #ifdef OV_TOGGLE
 #ifdef OWNERTEST
 u8 ov_old = 0;                                            /* the page shown: 0 NEW, 1 OLD; the review build starts on the NEW page */

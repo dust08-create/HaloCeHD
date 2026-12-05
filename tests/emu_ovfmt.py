@@ -22,6 +22,7 @@ RECORD = '--record' in sys.argv
 DUMP = [] if os.environ.get('OVFMT_DUMP') else None   # per-cell values after each pass (debugging a state difference)
 LVL = pf_ids.level(S)                                    # 0 release, 1 playtest, 2 telem / ptagent, 3 study
 VARIANT = ('rel', 'play', 'telem', 'telem')[LVL]
+if LVL == 2 and 'OCC_ov_old' not in S: VARIANT = 'pta'      # the ptagent image (no old page, no room for two: S5c)
 _FX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
 GOLD_NEW = os.path.join(_FX, 'ovfmt_new_%s.json' % VARIANT)
 GOLD_OLD = os.path.join(_FX, 'ovfmt_old_%s.json' % VARIANT)
@@ -121,7 +122,7 @@ OVLF = 4 * pf_ids.qid(S, 'OVL_FMT') if TEL else None     # (dev: pf_us[OVL_FMT] 
 def run(cells, seed, old):
     global CELLS
     CELLS = cells
-    E.mu.mem_write(A('ov_old'), bytes([1 if old else 0]))
+    if REVIEW: E.mu.mem_write(A('ov_old'), bytes([1 if old else 0]))
     res = []
     r = Rng(seed)
     for sets, pst in TIERS:
@@ -223,29 +224,32 @@ if not DEV and len(L) != 8: print('  FAIL: release FULL must be 8 lines'); fails
 if DEV and len(L) <= 8: print('  FAIL: a dev flavour adds detail lines'); fails += 1
 
 # ---- 3 the OLD page (still built in every flavour until the owner approves the new one: the emulator suites of main read it) behind ov_old; the owner-test review build also labels the page and registers BACK+RIGHT ----
-gold_old = json.load(open(GOLD_OLD))
-res_old = run(CELLS_OLD, 0x349A5, True)
-fails += not compare(gold_old, res_old, 'OLD page (ov_old = 1) vs the text recorded from main', strip_label=OWNER)
-CELLS = CELLS_NEW
-def two_builds():                                       # the page flavour of one seeded state, NEW then OLD then NEW again (the byte flipped the way the pad handler does: xor byte [ebx], 1)
-    out = []
-    for want_old in (0, 1, 0):
-        put_rows(ROWS); E.w32(A('g_ld_n'), 5); E.w32(A('g_ld_frame'), 50000000); E.w32(A('g_ld_gpu'), 1000000)
-        E.mu.mem_write(A('ov_old'), bytes([want_old])); E.mu.mem_write(A('set_stats'), b'\3'); E.mu.mem_write(A('set_pstats'), b'\1'); E.call(A('stats_build')); out.append(textbuf()[1])
-    return out
-new0, old1, new2 = two_builds()
-ok = (any('BOUND' in l for l in new0) and not any('BOUND' in l for l in old1) and any(l.startswith('CPU ') and '% OF FRAME' in l for l in old1) and new0[0] == new2[0] and new0[3:9] == new2[3:9])
-print('switch: ov_old 0 = the new page (BOUND on line 3), 1 = the old page (the load line "%% OF FRAME", no BOUND), back to 0 = the same new page  %s' % ('OK' if ok else 'FAIL')); fails += not ok
-if OWNER:
-    ab = A('ab_slots')
-    E.call(A('stats_build'))
-    ok = E.r32(ab) == A('ov_old') and bytes(E.mem(E.r32(ab + 4), 9)).startswith(b'OLD PAGE\0') and E.r32(A('OCC_shb_pad')) == 0
-    print('review build: A/B slot BACK+RIGHT points at ov_old (name "OLD PAGE"), the shadow-batch switch gave the slot back; the page starts on NEW  %s' % ('OK' if ok and E.mem(A('ov_old'), 1)[0] in (0, 1) else 'FAIL')); fails += not ok
-    ok = new0[0].startswith('PAGE NEW') and old1[0].startswith('PAGE OLD') and new2[0].startswith('PAGE NEW')
-    print('review build: the page carries its label line (PAGE NEW / PAGE OLD)  %s' % ('OK' if ok else 'FAIL')); fails += not ok
+if REVIEW:
+    gold_old = json.load(open(GOLD_OLD))
+    res_old = run(CELLS_OLD, 0x349A5, True)
+    fails += not compare(gold_old, res_old, 'OLD page (ov_old = 1) vs the text recorded from main', strip_label=OWNER)
+    CELLS = CELLS_NEW
+    def two_builds():                                       # the page flavour of one seeded state, NEW then OLD then NEW again (the byte flipped the way the pad handler does: xor byte [ebx], 1)
+        out = []
+        for want_old in (0, 1, 0):
+            put_rows(ROWS); E.w32(A('g_ld_n'), 5); E.w32(A('g_ld_frame'), 50000000); E.w32(A('g_ld_gpu'), 1000000)
+            E.mu.mem_write(A('ov_old'), bytes([want_old])); E.mu.mem_write(A('set_stats'), b'\3'); E.mu.mem_write(A('set_pstats'), b'\1'); E.call(A('stats_build')); out.append(textbuf()[1])
+        return out
+    new0, old1, new2 = two_builds()
+    ok = (any('BOUND' in l for l in new0) and not any('BOUND' in l for l in old1) and any(l.startswith('CPU ') and '% OF FRAME' in l for l in old1) and new0[0] == new2[0] and new0[3:9] == new2[3:9])
+    print('switch: ov_old 0 = the new page (BOUND on line 3), 1 = the old page (the load line "%% OF FRAME", no BOUND), back to 0 = the same new page  %s' % ('OK' if ok else 'FAIL')); fails += not ok
+    if OWNER:
+        ab = A('ab_slots')
+        E.call(A('stats_build'))
+        ok = E.r32(ab) == A('ov_old') and bytes(E.mem(E.r32(ab + 4), 9)).startswith(b'OLD PAGE\0') and E.r32(A('OCC_shb_pad')) == 0
+        print('review build: A/B slot BACK+RIGHT points at ov_old (name "OLD PAGE"), the shadow-batch switch gave the slot back; the page starts on NEW  %s' % ('OK' if ok and E.mem(A('ov_old'), 1)[0] in (0, 1) else 'FAIL')); fails += not ok
+        ok = new0[0].startswith('PAGE NEW') and old1[0].startswith('PAGE OLD') and new2[0].startswith('PAGE NEW')
+        print('review build: the page carries its label line (PAGE NEW / PAGE OLD)  %s' % ('OK' if ok else 'FAIL')); fails += not ok
+    else:
+        ok = not any(l.startswith('PAGE ') for l in new0 + old1)
+        print('no review switch in this flavour (no label line, ov_old default = the OLD page: ov_old is %d at boot)  %s' % (E.mem(A('ov_old'), 1)[0] if False else 1, 'OK' if ok else 'FAIL')); fails += not ok
 else:
-    ok = not any(l.startswith('PAGE ') for l in new0 + old1)
-    print('no review switch in this flavour (no label line, ov_old default = the OLD page: ov_old is %d at boot)  %s' % (E.mem(A('ov_old'), 1)[0] if False else 1, 'OK' if ok else 'FAIL')); fails += not ok
+    print('no old page in this image (the ptagent build; its hardware job takes the OLD picture from main)  OK')
 if RECORD: sys.exit(0)
 print('ALL OK' if not fails else 'FAILED (%d)' % fails)
 sys.exit(1 if fails else 0)
