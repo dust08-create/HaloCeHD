@@ -34,6 +34,9 @@ on (--no-known to switch it off). This is the one command an author runs, plus t
 --write-known [FILE] --reason TEXT: after a run, rewrite the baseline rows of the suites that ran (new FAIL rows need --reason).
 --from-logs DIR: judge the logs of an earlier run (the exit status is the `# exit N` last line of a log, or DIR/summary.txt of an older
 run) instead of running anything; with --known / --write-known. Needs no builds.
+Walls (D-proc-113, #346): a suite running past 2 x its SUITES estimate (counted from its CPU slot being acquired, never the slot wait; at
+least WALL_FLOOR s so the 1 s fast jobs are not killed at 2 s) is killed and FAILs "over its wall: N s > 2 x est M s", whatever the baseline
+says; --touched prints its total wall against 600 s and FAILs past it.
 A tests/emu_*.py that is not in SUITES is reported as FAIL (add it with the flavours it supports).
 The architecture checks (alloc, stack, hotpath; formerly tests/check_*.py) are in the Rust gate (gate/crates/archcheck).
 check_isa (run here and inside emu_perf) builds the C module in its own temp dir, so all jobs can run at once."""
@@ -172,6 +175,14 @@ def find_res_ref(arg):
     return c[-1] if c else None
 
 
+WALL_X, WALL_FLOOR, TOUCHED_WALL = 2.0, 10.0, 600.0     # D-proc-113 (#346): a suite's wall is WALL_X x its est (never under WALL_FLOOR s: the est-1 fast jobs); --touched: 600 s in all
+
+
+def suite_wall(j):
+    """seconds a job may run, from its slot being acquired (t0 is set after the slot): WALL_X x est, at least WALL_FLOOR; 0 = no est, no wall"""
+    return max(WALL_X * j['est'], WALL_FLOOR) if j.get('est') else 0.0
+
+
 def kill(j):
     try: os.killpg(j['p'].pid, signal.SIGKILL)           # the suite's whole process group (emu_perf runs check_isa, occ_view)
     except ProcessLookupError: pass
@@ -234,7 +245,12 @@ def evaluate(verdict, rc, out, kn):
 
 
 def judge_job(job, rc, out, known):
-    """(result, why, evaluation or None): the plain judge() without a baseline, evaluate() with one"""
+    """(result, why, evaluation or None): the plain judge() without a baseline, evaluate() with one. A suite killed for running past
+    its wall (D-proc-113) is a FAIL whatever the baseline says: a known row never excuses a slow suite."""
+    if job.get('over_wall'):
+        job['rc'], job['out'] = rc, out
+        return 'FAIL', job['over_wall'], dict(result='FAIL', why=job['over_wall'], n=len(parse_checks(out)), failing=[], struct='timeout',
+                                              new=[job['over_wall']], known=[], fixed=[], more=0)
     ev = evaluate(job['verdict'], rc, out, None if known is None else known.get('%s/%s' % (job['name'], job['flavour'])))
     job['rc'], job['out'] = rc, out                                       # --write-known re-evaluates them
     return judge(job, rc, out) + (ev,) if known is None else (ev['result'], ev['why'], ev)
@@ -298,6 +314,7 @@ def log_jobs(logdir):
 
 
 def main():
+    t_begin = time.time()
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--release', help='release build tag (or .xbe path)')
     ap.add_argument('--telem', help='--telem build tag (or .xbe path)')
@@ -305,7 +322,7 @@ def main():
     ap.add_argument('--study', help='--telem --study build tag (or .xbe path); only emu_tt uses it')
     ap.add_argument('--playtest', help='--playtest build tag (or .xbe path); emu_playtest + check_isa --playtest')
     ap.add_argument('-j', type=int, default=4, help='parallel jobs (default 4)')
-    ap.add_argument('--timeout', type=float, default=1200, help='per-suite timeout in seconds (default 1200)')
+    ap.add_argument('--timeout', type=float, default=1200, help='global per-suite timeout in seconds (default 1200); each suite also has its own wall, 2 x its est (D-proc-113)')
     ap.add_argument('--suites', help='comma list of suites to run (default: all), e.g. fps,perf,isa')
     ap.add_argument('--log-dir', help='default telemetry/run_all/<timestamp>')
     ap.add_argument('--res-ref', help='emu_res reference v2.2 .xbe (its .map next to it); default: builds/old/**/v2.2*.xbe')
@@ -324,6 +341,7 @@ def main():
                          'only, the heavy suites (%s) on telem only' % ', '.join(sorted(HEAVY)))
     ap.add_argument('--list', action='store_true', help='print the suite / flavour pairs --tier would run, then exit (no builds needed)')
     a = ap.parse_args()
+    a.t_begin = t_begin
     # The CPU occlusion checks live in emu_perf.py; accept the box gate's occ name.
     want = {('perf' if name == 'occ' else name) for name in a.suites.split(',')} if a.suites else None
     known = set(SUITES) | set(FAST_JOBS) | {'isa'}
@@ -415,6 +433,9 @@ def main():
     print('run_all: logs in %s' % logdir, flush=True)
     for fl in (REL, TEL, STU, PT, PA):
         if builds[fl]: print('  %-8s %s' % (fl, builds[fl][0]))
+    plan = sorted((j for j in jobs if not j['skip'] and 'result' not in j), key=lambda j: -j['est'])
+    print('run_all: planned %d jobs (est %d s of work, -j %d; each is killed at 2 x est, D-proc-113): %s' % (
+        len(plan), sum(j['est'] for j in plan), a.j, ', '.join('%s x %s (est %ds)' % (j['name'], j['flavour'], j['est']) for j in plan) or 'none'), flush=True)
     t_start = time.time()
     todo = sorted((j for j in jobs if not j['skip'] and 'result' not in j), key=lambda j: -j['est'])   # longest first
     running = []
@@ -440,8 +461,9 @@ def loop(todo, running, logdir, a):
                           (cpu_slots.pool_size(), len(running), a.slot_wait + now - blocked), flush=True)
                     said = now
                 break
-            if blocked is not None: a.slot_wait += time.time() - blocked; blocked = None
-            nxt = todo.pop(0); nxt['slot'] = slot
+            nxt_wait = 0.0
+            if blocked is not None: nxt_wait = time.time() - blocked; a.slot_wait += nxt_wait; blocked = None
+            nxt = todo.pop(0); nxt['slot'] = slot; nxt['slot_wait'] = nxt_wait
             base = os.path.join(logdir, '%s.%s' % (nxt['name'], nxt['flavour']))
             env = dict(os.environ, EMU_OUT=base + '.out', PYTHONUNBUFFERED='1', **nxt.get('env', {}))
             nxt['log'] = base + '.log'; nxt['fh'] = open(nxt['log'], 'w')
@@ -453,16 +475,23 @@ def loop(todo, running, logdir, a):
         time.sleep(0.2)
         for j in list(running):
             rc = j['p'].poll()
-            if rc is None and time.time() - j['t0'] > a.timeout:
+            el, wall = time.time() - j['t0'], suite_wall(j)
+            if rc is None and wall and wall <= a.timeout and el > wall:                # D-proc-113: past 2 x est (slot wait is not in el)
+                j['over_wall'] = ('over its wall: %.0f s > %g x est %g s' % (el, WALL_X, j['est']) if WALL_X * j['est'] >= WALL_FLOOR
+                                  else 'over its wall: %.0f s > %.0f s floor (est %g s, 2 x est is under the floor)' % (el, WALL_FLOOR, j['est']))
+                kill(j); rc = None; j['timed_out'] = True
+            elif rc is None and el > a.timeout:
                 kill(j); rc = None; j['timed_out'] = True
             elif rc is None:
                 continue
             j['secs'] = time.time() - j['t0']; running.remove(j); j['slot'].release()
             rc = None if j.get('timed_out') else rc
+            if j.get('over_wall'): j['fh'].write('\n# %s\n' % j['over_wall'])
             j['fh'].write('\n# exit %s\n' % ('timeout' if rc is None else rc)); j['fh'].close()   # --from-logs reads it back
             out = open(j['log'], errors='replace').read()
             j['result'], j['why'], j['ev'] = judge_job(j, rc, out, a.known_data)
-            print('  %-4s %-10s %-8s %6.1fs' % (j['result'], j['name'], j['flavour'], j['secs']), flush=True)
+            print('  %-4s %-10s %-8s %6.1fs wall (est %ds), slot wait %.0fs  %s' % (j['result'], j['name'], j['flavour'], j['secs'], j['est'],
+                                                                                 j.get('slot_wait', 0.0), j['why'] if j['result'] != 'PASS' else ''), flush=True)
 
 
 def report(jobs, t_start, logdir, a, write=True):
@@ -474,8 +503,15 @@ def report(jobs, t_start, logdir, a, write=True):
     nf = sum(1 for j in jobs if j.get('result') == 'FAIL')
     nw = sum(1 for j in jobs if j.get('result') == 'WARN')
     np_ = sum(1 for j in jobs if j.get('result') == 'PASS'); ns = sum(1 for j in jobs if j['skip'])
+    touched_row = None
+    if getattr(a, 'touched', None) and getattr(a, 't_begin', None):          # D-proc-113 (#346): --touched is one 10 minute step
+        total = time.time() - a.t_begin
+        if total > TOUCHED_WALL: nf += 1
+        touched_row = ('--touched total wall %.0f s > %.0f s: FAIL, over the --touched wall' % (total, TOUCHED_WALL) if total > TOUCHED_WALL else
+                       '--touched total wall %.0f s <= %.0f s (cargo emu-touched step and slot waits included)' % (total, TOUCHED_WALL))
     rows.append('%d PASS, %d WARN, %d FAIL, %d SKIP; wall %.0fs (-j %d); slot wait %.0fs (inside the wall: a job was ready and all %d box-wide CPU slots were busy; the job seconds above start after the slot)'
                 % (np_, nw, nf, ns, wall, a.j, getattr(a, 'slot_wait', 0.0), cpu_slots.pool_size()))
+    if touched_row: rows.append(touched_row)
     if a.known:                                                # D-proc-112: the per-check baseline
         kd = a.known_data if getattr(a, 'known_data', None) is not None else load_known(a.known)
         rows.append('known baseline %s: per suite, checks run (baseline), known FAILs, NEW fails' % os.path.relpath(a.known, ROOT))
