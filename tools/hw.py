@@ -3898,6 +3898,12 @@ def fa_decode(rd):
                                'flip': {'mean': gi_mean[2], 'max': gi_max[2]}},
                    'worst_starve_marker': 'LM' if gi_wk == 255 else GM_NAMES[gi_wk] if gi_wk < len(GM_NAMES) else gi_wk,
                    'not_split': 'readback stalls vs CPU still building (both STARVE: the worst marker names the phase); mode-switch / capture waits'}}
+    ov = {}                                           # S5b (#350): the overlay's own cost (pf rows OVL_CPU / OVL_GPU in release, OVL_FMT in dev); zeros when the overlay is off
+    for nm in ('OVL_CPU', 'OVL_FMT'):
+        if nm in gq: ov[nm.lower() + '_us'] = {'mean': rd('pf_mean', gq[nm] + 1)[gq[nm]], 'max': rd('pf_max', gq[nm] + 1)[gq[nm]], 'last': rd('pf_us', gq[nm] + 1)[gq[nm]]}
+    ps_, pn_ = rd('pf_ps', gq['OVL_GPU'] + 1)[gq['OVL_GPU']], rd('pf_pn', gq['OVL_GPU'] + 1)[gq['OVL_GPU']]
+    ov['ovl_gpu_us'] = {'sum_this_period': ps_, 'samples_this_period': pn_, 'mean': round(ps_ / pn_, 1) if pn_ else None}   # (the page's own second: cleared by the formatter each readout)
+    out['overlay'] = ov
     try:                                              # telem: the GEAA hook's own split (cumulative since `seam cmd stats clear`)
         c = rd('seam_cpu', 9); rb = rd('seam_rbk', 1 + 2 * len(SM_RBK)); m_ = lambda a, b: round(a / b, 1) if b else None
         out['geaa'] = {'hook_mean_us': m_(c[1], c[0]), 'gather_mean_us': m_(c[2], c[5]), 'select_mean_us': m_(c[3], c[5]), 'hook_max_us': c[4],
@@ -3912,7 +3918,7 @@ def fa_decode(rd):
     except HwError: walk = None
     lv = []
     for i in range(nl):
-        # q_: the lever's quantity id (src/pf_q.h, #327; 0 = none); the ids from TICK on are the fa_* bucket order
+        # q_: the lever's quantity id (src/pf_q.h, #327; 0 = none); the ids from TICK on are the legacy bucket order
         fam, idx, cost, adds, vis, q_, ph_ = struct.unpack_from('<6B2xI', raw, 12 * i); g = struct.unpack_from('<6h2H', graw, 16 * i)
         ct = lambda m: [x for b2, x in ((1, 'cpu'), (2, 'gpu'), (4, 'memory')) if m & b2]
         lv.append({'lever': LR_NAMES[i] if i < len(LR_NAMES) else i, 'family': ('gov', 'lossy_cpu', 'path')[fam] if fam < 3 else fam, 'slot': idx,
@@ -4226,7 +4232,7 @@ def frame(op):
 
 def batched_u32s(decode, rounds=6):
     """#71: decode(rd) with rd(sym, n) -> n u32s served from one peek_many per round (was one mailbox peek per rd: ~40 for the
-    frame attribution). A round's misses read as zeros and are fetched together; sizes read in one round (fa_nbk, lr_ntab) size the
+    frame attribution). A round's misses read as zeros and are fetched together; sizes read in one round (pf_nbk, lr_ntab) size the
     next. A symbol the build lacks raises HwError inside rd as _ar_u32s did. Done when a round asks for nothing new."""
     cache = {}
     for _ in range(rounds):
