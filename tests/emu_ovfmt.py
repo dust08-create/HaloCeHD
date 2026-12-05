@@ -8,13 +8,13 @@ source the formatter reads (clocks, sums, counters, AA / GEAA / governor / culle
 scenario runs the REAL stats_build (the asm entry; in the C formatter build it calls pf_ov_build) twice (the second pass has the sums cleared by the first,
 and seam_runs may not have advanced). Recorded per pass: the whole 4096-wchar text buffer (sha256, plus the decoded lines up to the end for a readable diff)
 and every cell the formatter clears or reads afterwards (sha256). Not a stub: the build's own code runs on the build's own data."""
-import sys, os, struct, hashlib, json
+import sys, os, struct, hashlib, json, re
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
 exec(open(os.path.join(os.path.dirname(__file__), 'emu_res.py')).read().split('E = Emu(sys.argv[1]')[0])
 import pf_ids
 E = Emu(sys.argv[1], sys.argv[2]); S = E.S
 for _l in open(os.path.splitext(sys.argv[2])[0] + '.syms'):
-    _m = __import__('re').match(r'(OCC_\w+) equ 0x([0-9a-f]+)', _l)
+    _m = re.match(r'(OCC_\w+) equ 0x([0-9a-f]+)', _l)
     if _m and _m.group(1) not in S: S[_m.group(1)] = int(_m.group(2), 16)
 RECORD = '--record' in sys.argv
 DUMP = [] if os.environ.get('OVFMT_DUMP') else None   # per-cell values after each pass (debugging a state difference)
