@@ -67,9 +67,9 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Rules and check status
 
-- D-arch-77 (#288): there is no uncapped (V-sync OFF) mode. `vsync_apply` (`src/asm/31_present_pacing.asm`) sets Halo&#x27;s frame-throttle rate word to the 30 or 60 target on every frame (never -1); the dt call 0xBB5D0 is stock again (the `thr_wrap` patch, `g_unc_frame` and the TSC dt are gone). The VSYNC modes are ON / SOFT / ADAPTIVE, stored as 0 / 1 / 2 (`set_vsync*`). Kept: the late-frame test, SOFT&#x27;s beam window, the forced ON at 1080I, loading and Bink frames, the vblank hook (they serve SOFT / ADAPTIVE). [check: tests/emu_fps.py]
+- D-arch-77 (#288): there is no uncapped (V-sync OFF) mode. `vsync_apply` (`src/asm/31_present_pacing.asm`) sets Halo&#x27;s frame-throttle rate word to the 30 or 60 target on every frame (never -1); the dt call 0xBB5D0 is stock again (the `thr_wrap` patch, `g_unc_frame` and the TSC dt are gone). The VSYNC modes are ON / SOFT / ADAPTIVE, stored as 0 / 1 / 2 (`set_vsync*`). Kept: the late-frame test, SOFT&#x27;s beam window, the forced ON at 1080I, loading and Bink frames, the vblank hook (they serve SOFT / ADAPTIVE). [check: emu_fps]
 - Preserve triple-buffer benefits through crash fixes in adaptive and soft Present modes, including changes to stock functions when required. [no check yet]
-- Restore interpolated transforms before simulation resumes. [check: tests/emu_interp.py]
+- Restore interpolated transforms before simulation resumes. [check: emu_interp]
 
 ## Mechanical flags
 
