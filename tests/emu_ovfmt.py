@@ -139,3 +139,4 @@ if len(gold) != len(res) or bad:
             if len(g['lines']) != len(x['lines']): print('   line count', len(g['lines']), len(x['lines']))
     print('FAIL: %d of %d passes differ from the recorded text of main' % (len(bad) + abs(len(gold) - len(res)), len(res))); sys.exit(1)
 print('OK: all %d passes byte-identical to the text and state recorded from the original formatter' % len(res))
+print('ALL OK')
