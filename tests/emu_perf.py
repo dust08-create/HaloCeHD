@@ -21,7 +21,6 @@ for _l in open(sys.argv[2]):                                          # BUG-012:
     _m = _re0.match(r'\s*([0-9A-Fa-f]{8})\s+(\w+_SLOT0)\s*$', _l)
     if _m: S.setdefault(_m.group(2), int(_m.group(1), 16))
 E.mu.mem_map(0xFD680000, 0x1000); E.w32(0xFD680500, 0x00011C01)        # v2.11-perf69 NV2A PLL (stock 233 MHz)
-E.call(S['nv2a_mhz']); print('  NV2A PLL 0x00011C01 ->', E.mu.reg_read(UC_X86_REG_EAX), 'MHz')
 E.call(S['apply_static_patches'])
 print('static mismatches', E.r32(S['static_patch_mismatches']))
 ok_all = True
@@ -219,7 +218,7 @@ check('LIT / BSPN / FX detail lines present (LIT starts with FLARE, ENVSHD; no S
 check('task 016 removed fields gone: HIZ, RCV, GL_SPEC slot; LGT shown h/t; gov12 M0: levers 6 values (GL_OCC slot gone too; task 078c: slot 7 = the GEAA lever shown last)', not any(x in ' '.join(txt) for x in ('HIZ', 'RCV', 'LGT/', 'DYN avg')) and any(' LGT ' in l and '/' in l.split(' LGT ')[1].split()[0] for l in txt)
       and any(_re0.match(r'GOV T \S+ C \S+ G EST \S+  (CPU|GPU) LV \d+/\d+/\d+/\d+/\d+/\d+  P ', l) for l in txt))
 check('gov12 M0 OCC line: OCC ON MTR n US (the culler meter gov_meter[0]), no culler level (OCC LV)', any(_re0.match(r'OCC ON MTR \d+ US  CPU ', l) for l in txt) and not any('OCC LV' in l for l in txt))
-wl = E.r32(S['st_wlim'])
+wl = max(40, (E.r32(S['g_st_x1']) - 8) >> 3)          # the wrap limit (src/pf_ov.c ov_wrap)
 check('v2.11-perf40 every overlay line within the wrap limit (%d ch at 1138x640)' % wl, wl == 140 and all(len(l) <= wl for l in txt))
 E.call(S['stats_build']); txt2 = E.mem(S['st_text'], 8192).decode('utf-16le').split('\0\0')[0].split('\0')
 E.w32(S['g_st_x1'], 632); E.call(S['stats_build'])
@@ -227,6 +226,12 @@ t43 = E.mem(S['st_text'], 8192).decode('utf-16le').split('\0\0')[0].split('\0')
 check('4:3 layout (78 ch): long lines wrapped at spaces, continuations indented, no text lost',
       all(len(l) <= 78 for l in t43) and len(t43) > len(txt2) and ' '.join(' '.join(t43).split()) == ' '.join(' '.join(txt2).split()) and any(l.startswith('    ') for l in t43))
 E.w32(S['g_st_x1'], 1132)
+def perf_only_lines():                               # #349: stats_build with the basic lines off, PERF STATS on, no load sums, one line per text line (no wrap)
+    sv = (E.mem(S['set_stats'], 1), E.mem(S['set_pstats'], 1), E.r32(S['g_st_x1']), E.r32(S['g_ld_n']))
+    E.mu.mem_write(S['set_stats'], b'\0'); E.mu.mem_write(S['set_pstats'], b'\1'); E.w32(S['g_st_x1'], 8 + 8 * 1000); E.w32(S['g_ld_n'], 0)
+    E.call(S['stats_build']); out = E.mem(S['st_text'], 3200).decode('utf-16le').split('\0\0')[0].split('\0')
+    E.mu.mem_write(S['set_stats'], sv[0]); E.mu.mem_write(S['set_pstats'], sv[1]); E.w32(S['g_st_x1'], sv[2]); E.w32(S['g_ld_n'], sv[3])
+    return out
 if 'OCC_dev_n' in S:
     # Task 103: DEV and GPU refresh counts are independent. The DEV formatter
     # must preserve the GPU divisor even with no DEV samples (the box crash).
@@ -237,11 +242,10 @@ if 'OCC_dev_n' in S:
         E.w32(S['g_gt_n'], 3); E.w32(S['g_xs_cull'], 6000); E.w32(S['g_xs_upsc'], 6000)
         E.w32(S['OCC_dev_n'], dn); E.w32(S['OCC_dev_sum_us'], 6000 if dn else 0)
         E.w32(S['OCC_dev_max_us'], 4000 if dn else 0)
-        E.mu.reg_write(UC_X86_REG_EDI, S['st_text']); E.call(S['stats_gpu_lines'])
-        lines = E.mem(S['st_text'], E.mu.reg_read(UC_X86_REG_EDI) - S['st_text']).decode('utf-16le').split('\0')
+        lines = perf_only_lines()                        # the real stats_build, PERF STATS lines only (stats_gpu_lines is C now: src/pf_ov.c ov_gpu_lines)
         check('DEV count %d: correct mean/max and counters reset' % dn,
               want in lines[0] and all(E.r32(S['OCC_' + k]) == 0 for k in ('dev_n', 'dev_sum_us', 'dev_max_us')))
-        phase_text.append(lines[1:])
+        phase_text.append(lines[1:4])
     check('GPU count 3 survives DEV counts 0 and 2: group/detail averages stay 2.0 ms',
           phase_text[0] == phase_text[1] and phase_text[1][0].startswith('GPU CLR 2.0  SKY 2.0')
           and phase_text[1][1].startswith('CPU CULL 2.0  CLR 2.0') and phase_text[1][2].startswith('LIT FLARE 2.0'))
@@ -525,12 +529,10 @@ rc, k2, _ = spot((2, -0.5, 0), (0, -1, 0), 6, fn='lsc_547a0', idx=5)
 check('specular path (0x547A0) uses the cone too (entry 5)', k2 == 1 and rc is not None and rc[0] > 800)
 check('stack balanced after the cone path', E.mu.reg_read(UC_X86_REG_ESP) == 0x50F000)
 BUF = 0x80E70000
-def opts_line():
-    E.mu.mem_write(BUF, bytes(800)); E.mu.reg_write(UC_X86_REG_EDI, BUF); E.call(S['stats_opts_line'])
-    return E.mem(BUF, 800).decode('utf-16le').split('\0')[0]
-def opts_lines():
-    E.mu.mem_write(BUF, bytes(1600)); E.mu.reg_write(UC_X86_REG_EDI, BUF); E.call(S['stats_opts_line'])
-    return E.mem(BUF, 1600).decode('utf-16le').split('\0')
+def opts_lines():                                     # the GOV / ADAPTIVE QUALITY / OCC lines (stats_opts_line is C now: ov_opts_line): the real stats_build with no GPU / load sums
+    g0 = E.r32(S['g_gt_n']); E.w32(S['g_gt_n'], 0)
+    out = perf_only_lines(); E.w32(S['g_gt_n'], g0)
+    return out
 E.w32(S['g_lgt_last_t'], 37); E.w32(S['g_lgt_last_us'], 150); L_ = opts_lines(); print('  overlay:', L_[:3])
 check('gov5 overlay: GOV line first, then ADAPTIVE QUALITY with LIGHT SC n a% T3.7% 150US M n N n  CONE n  VIS LATE (009: no SPEC SKIP; task 202: no SHD SC)',
       L_[0].startswith('GOV T') and ' MK ' in L_[0] and 'LIGHT SC 0 0% T3.7% 150US M0 N0  CONE 0' in L_[1] and 'SPEC SKIP' not in L_[1] and 'VIS LATE' in L_[1]
@@ -1393,8 +1395,8 @@ E.w32(S['g_ld_slp'], 0); E.w32(S['g_vw_cyc'], 0); E.w32(S['g_ovl_cyc'], 0)
 if 'OCC_dev_total' in S: E.w32(S['ld_dev_prev'], E.r32(S['OCC_dev_total']))  # this synthetic period has no dev CPU
 E.w32(S['g_gt_n'], 10); E.w32(S['g_gt_span'], 30000 * 10); E.w32(S['g_gt_nper'], 10); E.w32(S['g_gt_per'], 33333 * 10)
 E.mu.mem_write(S['set_stats'], b'\3'); E.mu.mem_write(S['set_pstats'], b'\0'); E.mu.mem_write(S['g_gmark'], b'\0')
-E.mu.reg_write(UC_X86_REG_EDI, S['st_text']); E.call(S['stats_load_line'])
-line = E.mem(S['st_text'], 300).decode('utf-16le').split('\0')[0]; print('   |', line)
+sv_x1 = E.r32(S['g_st_x1']); E.w32(S['g_st_x1'], 8 + 8 * 1000); E.mu.mem_write(S['set_stats'], b'\3'); E.mu.mem_write(S['set_pstats'], b'\0'); E.call(S['stats_build']); E.w32(S['g_st_x1'], sv_x1)
+line = E.mem(S['st_text'], 1200).decode('utf-16le').split('\0')[2]; print('   |', line)       # (#349: stats_load_line is C now, ov_load_line: line 3 of the FULL text)
 check('load line (task 016): CPU 55% OF FRAME, GPU EST 90%, waits GPU 10.0 / LIMIT 0.0 / VSYNC 5.0 / FLARE 0.0 of 33.3',
       line == 'CPU 55% OF FRAME  GPU EST 90%  WAIT GPU 10.0 LIMIT 0.0 VSYNC 5.0 FLARE 0.0 MS  FRAME 33.3')
 print('== frame limiter wait (v2.11-perf34)')

@@ -3,7 +3,7 @@
 Measure the work limiting frame rate (`gov_frame`). Choose quality or CPU-work changes that can improve the frame (`gov_frame`); Keep or undo changes according to measured benefit (`lr_*`, `gcs_*`).
 
 State: default-on in release · g_gov_en=1. verification not recorded.
-Release cave: <span title="31497 bytes">30.8 KB</span> (includes alignment).
+Release cave: <span title="30949 bytes">30.2 KB</span> (includes alignment).
 
 ## Routines
 
@@ -15,8 +15,8 @@ Release cave: <span title="31497 bytes">30.8 KB</span> (includes alignment).
 - `ld_vbl` — ld_vbl: measures the game’s wait for display synchronization (src/asm/47_waits_limiter.asm:104)
 - `ld_slp` — ld_slp: measures the game’s sleep interval for frame pacing statistics (src/asm/47_waits_limiter.asm:177)
 - `w10_end` — w10_end: closes command-buffer pressure timing and resumes the stock wait path (src/asm/47_waits_limiter.asm:78)
-- `ptl_upd_wrap` — ptl_upd_wrap: measures the game’s particle update cost for governor estimates (src/asm/53_cpu_levers.asm:246)
-- 90 more supporting routines; request `--card governor --routine NAME` for a contract.
+- `ld_bot` — ld_bot: measures time blocked in the graphics buffer wait helper without changing its return value (src/asm/47_waits_limiter.asm:11)
+- 89 more supporting routines; request `--card governor --routine NAME` for a contract.
 
 ## Hooks
 
@@ -36,8 +36,8 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: crash (2), culler (6), dev (7), frame (8), geaa (1), gpu (5), playtest (1), profiling (5).
-Called by: dev (6), gpu (4), shadows (3).
+Calls: crash (2), culler (6), dev (4), frame (8), geaa (1), gpu (5), playtest (1), profiling (5).
+Called by: dev (5), gpu (4), shadows (3).
 
 ## Buffers and lifetime
 
@@ -81,7 +81,6 @@ More: [Module controls and context](../../../docs/modules/governor.md).
 
 - gov_frame: 324 lines, 136 branches (threshold 120 lines / 20 branches)
 - gov_step: 187 lines, 25 branches (threshold 120 lines / 20 branches)
-- stats_load_line: 122 lines, 15 branches (threshold 120 lines / 20 branches)
 - lr_can: 43 lines, 21 branches (threshold 120 lines / 20 branches)
 - 6 buffers with unknown size
 - 7 hooks without named containing stock functions

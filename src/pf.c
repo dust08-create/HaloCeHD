@@ -371,9 +371,7 @@ PF_CO static void pf_window(void)
     pf_clear();
 }
 
-#if defined(TELEM) || defined(PLAYTEST)
-/* dev flavours: the FULL stats ATTR line (61_stats stats_gpu_lines, after the LIT / BSPN / FX detail lines): window means in ms, 0.1 ms; EDI-style wide text.
- * Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight). */
+/* wide text helpers of the stats text (the ATTR line below, and src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer */
 static u16 *pf_put(u16 *d, const char *s) { while (*s) *d++ = (u16)(u8)*s++; return d; }
 static u16 *pf_ms(u16 *d, u32 us)
 {
@@ -384,6 +382,9 @@ static u16 *pf_ms(u16 *d, u32 us)
     *d++ = '.'; *d++ = (u16)('0' + t % 10u);
     return d;
 }
+#if defined(TELEM) || defined(PLAYTEST)
+/* dev flavours: the FULL stats ATTR line (src/pf_ov.c ov_gpu_lines, after the LIT / BSPN / FX detail lines): window means in ms, 0.1 ms; EDI-style wide text.
+ * Returns the end (the asm terminates the line). Release has no line (not a governor input; release stays tight). */
 __attribute__((used)) u16 *pf_stats_line(u16 *d)
 {
     static const char *const nm[] = { "TICK ", " AI ", " OBJ ", " FX ", " GEAA " };
@@ -400,5 +401,4 @@ __attribute__((used)) u16 *pf_stats_line(u16 *d)
     d = pf_put(d, " FLIP "); d = pf_ms(d, pf_gi_mean[PF_GI_FLIP]);
     return d;
 }
-PF_ALIAS(fa_stats_line, pf_stats_line);
 #endif

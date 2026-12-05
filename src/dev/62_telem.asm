@@ -768,8 +768,6 @@ g_tl_burn:   dd 0                             ; TSC burnt this frame (reset at P
 g_tl_next:   dd 0
 g_tl_late:   db 0                             ; vsync_apply: this frame was late
 s_tl_tag:    db BUILD_TAG, 0
-s_st_tx:     db ' T', 0
-s_st_net:    db ' NET ', 0
     FR_GUARD_BEGIN s_tl_path
 s_tl_path:   db '\??\D:\telem'
 s_tl_num:    db '0000'

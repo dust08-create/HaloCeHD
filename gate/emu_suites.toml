@@ -132,3 +132,9 @@ t0d = "telem-only measurement probes; telemetry reports them"
 t0d2tools = "PC-side bench tools against the dry-run console; host tooling, not the product"
 trap = "BUG-046 camera-cluster trap (telem); a diagnostic the console reports through telemetry"
 tt = "tick-study thunks (study builds only); telemetry reports them"
+
+[keep.ovfmt]
+modules = ["profiling", "dev", "build"]
+flavours = ["release", "playtest", "telem", "ptagent"]
+why = "the stats overlay text (src/pf_ov.c) is built by the real stats_build and compared byte for byte with the text recorded from the original formatter: a shifted label, a lost wrap or a wrong sum reset changes the page the owner tunes on, and the pointer table to the asm data must match its enum"
+est = 20
