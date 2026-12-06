@@ -36,8 +36,7 @@ HOLD_MAX_S = 600.0          # the hold after a budget kill / an unclean start: p
 REF_URL = 'https://github.com/dust08-create/HaloCeHD.git'   # #275 case 5: where a job's "ref" is fetched from. The repo is public: no ssh alias (only WSL has `github-h720`), so it works with any git on the bridge's PATH. The one place that names it.
 REF = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,99}')    # #111: a job's "ref" = the name of a branch on origin
 GIT_S = 120.0               # a git call of the ref worktree (fetch, worktree add / remove)
-WSL_START_S = 30.0          # added to a WSL git call's timeout: a cold VM start, and the ~4.66 s VM freeze every ~82 s measured in #73
-WSL_DISTRO, to_wsl, from_wsl, git_argv = DS.WSL_DISTRO, DS.to_wsl, DS.from_wsl, DS.git_argv     # #146: one copy, in deploy_safety (its default-build check runs git the same way)
+git_argv = DS.git_argv                              # #146: one copy, in deploy_safety (its default-build check runs git the same way)
 
 
 def git_err(r):
@@ -157,10 +156,7 @@ class Bridge:
 
     # ---- #111: a job with "ref" runs from a scratch worktree of that origin branch; the PC mirror itself never changes
     def git(self, *args):
-        argv, wsl = git_argv(self.mod)
-        if wsl:
-            args = [to_wsl(a) for a in args]                 # (the worktree path; refs and options pass through)
-        return subprocess.run(argv + list(args), capture_output=True, text=True, errors='replace', timeout=GIT_S + (WSL_START_S if wsl else 0),
+        return subprocess.run(git_argv(self.mod) + list(args), capture_output=True, text=True, errors='replace', timeout=GIT_S,
                               creationflags=DS.win_flags())
 
     def make_worktree(self, job, ref):
