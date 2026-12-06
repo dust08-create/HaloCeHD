@@ -211,6 +211,13 @@ fn assemble_cave(tc: &Toolchain, root: &str, tp: &str, flags: Flags, tag: &str, 
     read(&b)
 }
 
+/// The one overflow rule of the cave (#372): the bytes `used` is over the section size `rs` (the `.cave` raw size, which is the
+/// cave size), or `None` when it fits. `build` and `--cave-fit` both decide with this, so they cannot disagree at the edge.
+#[must_use]
+pub fn cave_over(rs: i64, used: i64) -> Option<i64> {
+    (used > rs).then_some(used - rs)
+}
+
 /// `--cave-fit` (#372): the cave of one flavour as `build` would lay it out, without the image: its size (the default of
 /// [`cave_size`] or `cave`), the bytes used (C module + asm, from [`assemble_cave`]) and the free bytes (negative when
 /// the cave overflows). `tag` must be the tag length of the real build (it is a string in the cave).
@@ -296,7 +303,7 @@ pub fn build(root: &str, a: &Args) -> Res<()> {
     let map_text = String::from_utf8_lossy(&read(tmp_map)?).into_owned();
     let asm_used = asm_end(&map_text).map_or(0, |e| e - ORG); // the end of the asm part
     let used = i64::try_from(cave_bin.len()).unwrap_or(i64::MAX);
-    if used > info.rs {
+    if cave_over(info.rs, used).is_some() {
         return Err(Fail::exit(format!("cave overflow: 0x{} > 0x{}", hx(used), hx(info.rs))));
     }
     let raw = usize::try_from(info.raw).unwrap_or(0);
@@ -423,6 +430,14 @@ fn install(tmp: &[String], finals: &[String]) -> Res<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #372: the edge: exactly full fits, one byte more is over by one.
+    #[test]
+    fn cave_over_is_strict() {
+        assert_eq!(cave_over(0x1000, 0x1000), None);
+        assert_eq!(cave_over(0x1000, 0x1001), Some(1));
+        assert_eq!(cave_over(0x1000, 0xfff), None);
+    }
 
     #[test]
     fn paths_like_os_path() {

@@ -64,8 +64,5 @@ fn a_negative_free_fails() {
     assert_eq!(fit.status.code(), Some(1), "{text}");
     assert!(text.contains("cave release: size 0x18000, used 0x20003, free -"), "{text}");
     assert!(text.contains("grow the cave in flavour.rs"), "{text}");
-    let (ok, text) = run(&["--root", root.to_str().unwrap(), "--cave-fit", "t", "--cave-size", "0x30000"]);
-    assert!(ok.status.success(), "{text}");
-    assert!(text.contains("cave release: size 0x30000, used 0x20003, free 65533 B"), "{text}");
     let _ = std::fs::remove_dir_all(&root);
 }

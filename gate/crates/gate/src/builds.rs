@@ -94,7 +94,7 @@ pub fn fit_argv(wt: &Path, tag: &str, flags: &[&str]) -> (Vec<String>, Vec<(Stri
     (argv, env)
 }
 
-/// The cave rows of `gate --static` (#372): one `cave <flavour>` job per flavour (the C module's link and nasm, no image,
+/// The cave rows of `gate --static` (#372): one `cave <flavour>` job per flavour the gate builds ([`BUILT`], playtest with its test-build env; study is not built by the gate) (the C module's link and nasm, no image,
 /// no emulator) that shows `cave <flavour>: size .., used .., free N B` and FAILs on negative free bytes. A tree
 /// without the Rust build crate has none.
 #[must_use]
@@ -102,10 +102,11 @@ pub fn cave_jobs(tree: &Path) -> Vec<Job> {
     if !tree.join(BUILD_CRATE).is_file() {
         return vec![];
     }
-    FLAVOURS
+    BUILT
         .iter()
         .map(|(f, tag, flags)| {
-            let (argv, env) = fit_argv(tree, tag, flags);
+            let (argv, mut env) = fit_argv(tree, tag, flags);
+            env.extend(flavour_env(f)); // H720_RCTEST as in the real build (the playtest test build)
             let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
             env.iter().fold(Job::new(format!("cave {f}"), &refs, tree, 20), |j, (k, v)| j.env(k, v)).show()
         })
@@ -437,10 +438,13 @@ mod tests {
         fs::write(t.join(BUILD_CRATE), "").unwrap();
         let jobs = cave_jobs(&t);
         let names: Vec<&str> = jobs.iter().map(|j| j.name.as_str()).collect();
-        assert_eq!(names, ["cave release", "cave telem", "cave ptagent"]);
+        assert_eq!(names, ["cave release", "cave telem", "cave ptagent", "cave playtest"]);
         let tail = |j: &Job| j.argv[j.argv.iter().position(|a| a == "--cave-fit").unwrap()..].to_vec();
         assert_eq!(tail(&jobs[0]), ["--cave-fit", "gate-rel"]);
         assert_eq!(tail(&jobs[2]), ["--cave-fit", "gate-pta", "--playtest", "--agent"]);
+        assert_eq!(tail(&jobs[3]), ["--cave-fit", "gate-pt", "--playtest"]);
+        assert!(jobs[3].env.iter().any(|(k, v)| k == "H720_RCTEST" && v == PLAYTEST_RCTEST), "{:?}", jobs[3].env);
+        assert!(jobs[0].env.iter().any(|(k, v)| k == "H720_RCTEST" && v.is_empty()));
         let _ = fs::remove_dir_all(&t);
     }
 

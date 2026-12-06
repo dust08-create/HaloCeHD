@@ -547,11 +547,10 @@ fn cave_fit(root: &str, args: &[String]) -> Result<String, crate::proc::Fail> {
     let opt = flavour::optimization(opt_arg, &toolchain(&kv).copt).map_err(bad)?;
     let (cave, used) = crate::image::cave_fit(root, &f, &opt, tag, cave_arg)?;
     let line = fit_line(f.flavour(), cave, used);
-    if used > cave {
+    if let Some(over) = crate::image::cave_over(cave, used) {
         return Err(crate::proc::Fail::exit(format!(
-            "{line}\nFAIL: cave overflow by {} bytes (0x{}). Fix (D-arch-13): grow the cave in flavour.rs (CAVE_SIZES, page-aligned)",
-            used - cave,
-            hx(used - cave)
+            "{line}\nFAIL: cave overflow by {over} bytes (0x{}). Fix (D-arch-13): grow the cave in flavour.rs (CAVE_SIZES, page-aligned)",
+            hx(over)
         )));
     }
     Ok(line + "\n")
