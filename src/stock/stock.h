@@ -19,6 +19,15 @@ static inline stock_ptr_t stk_off(stock_ptr_t p, uint32_t off) { stock_ptr_t q =
 #define STK_D3D_SETSCIS     0x181D50u   /* D3DDevice_SetScissors stdcall(count, exclusive, rects): count 0 stores ONE rect = viewport (201 B1 read) */
 #define STK_D3D_SETRT       0x1812C0u   /* D3DDevice_SetRenderTarget stdcall(colour surface, depth surface) (gpu_own.c GO_SETRT) */
 #define STK_D3D_SETVP       0x1817F0u   /* D3DDevice_SetViewport stdcall(const D3DVIEWPORT8 *): ends in SetScissors(0, 0, 0) @0x181922 */
+#define STK_D3D_AACOPY_SETUP 0x184D80u  /* D3D_aacopy_setup stdcall(state, dst surface, src AA surface, filter 2/4/5): SetRT(dst), tex0 = src copy */
+#define STK_D3D_AACOPY_SAVE 0x184E50u   /* D3D_aacopy_save_state stdcall(state[0x258]): RT / Z / tex0 / shaders / viewport / RS / TSS */
+#define STK_D3D_AACOPY_RESTORE 0x184FE0u /* D3D_aacopy_restore_state stdcall(state) */
+#define STK_D3D_AA_QUAD     0x185100u   /* D3D_aa_copy_quad stdcall(push, sx, sy, rect*) -> end of the quad's words */
+#define STK_D3D_FLUSH_STATE 0x187330u   /* D3D_FlushDirtyState (no arguments; the device is the global): apply the dev+8 dirty classes */
+#define STK_D3D_STARTPUSH   0x188660u   /* XMETAL_StartPush stdcall(dev) -> the push pointer (128 dwords guaranteed) */
+#define STK_SCREEN_BB       0x2E35A4u   /* g_backbuffer_surface: Halo's "screen" target surface pointer */
+#define STK_INITFB_COLOR_TILE 0x188BA8u /* InitFB's jz over SetTile (colour) at width 0x780: the 1080I tiling patch NOPs it (2 bytes) */
+#define STK_INITFB_DEPTH_TILE 0x188C6Au /* the same for depth */
 #define STK_FRAME_COUNT     0x1F8C70u   /* g_frame_count, +1 after each Present (re/names.tsv; reviewed) */
 #define STK_CAM_POS         0x2FC6C8u   /* rasterizer_camera: pos (3 f32), fwd +0xC, up +0x18, mirrored byte +0x24 (re/names.tsv; reviewed) */
 #define STK_CAM_FWD         0x2FC6D4u
@@ -37,6 +46,7 @@ static inline stock_ptr_t stk_off(stock_ptr_t p, uint32_t off) { stock_ptr_t q =
 #define STK_DEV_VP          0x0B00u     /* D3DVIEWPORT8 X, Y, W, H (u32), MinZ, MaxZ (f32) */
 #define STK_DEV_BACKBUF     0x2150u     /* back buffer surface (embedded) ... */
 #define STK_DEV_BACKBUF_LOG 0x2168u     /* ... sized through this logical front-buffer descriptor (SetViewport 0x1817FC..) */
+#define STK_DEV_BACKBUF_Z   0x219Cu     /* ... and the depth descriptor next to it (SetRenderTarget(back, this)) */
 #define STK_DEV_SCIS        0x227Cu     /* struct stock_d3d_scis */
 /* D3D surface / resource header */
 #define STK_SURF_FORMAT     0x000Cu     /* Format; swizzled: log2 W bits 20-23, log2 H bits 24-27 */

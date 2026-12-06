@@ -78,13 +78,6 @@ hybrid_alloc:
     dec     ecx
     or      eax, ecx
     mov     [g_hy_surf + 0x10], eax
-    cmp     byte [g_tile_tmp], 0          ; governor tile it (A/B: g_tile_tmp)
-    je      .x
-    mov     eax, 2
-    mov     ebx, [g_hy_va]
-    mov     ecx, [g_hy_size]
-    mov     edx, [g_hy_pitch]
-    call    tile_set
 .x: popad
     ret
 g_hy_size: dd 0
@@ -307,15 +300,6 @@ hybrid_free:
     mov     eax, [g_hy_va]
     test    eax, eax
     jz      .x
-    bt      dword [g_tiles_set], 2        ; governor a tiled temp is only freed inside a reset (its tile region
-    jnc     .ok                           ; cannot be cleared on a live GPU) - kept until then
-    cmp     dword [g_res_did_reset], 0
-    je      .x
-.ok:
-    push    eax
-    mov     eax, 2                        ; governor its tile region first
-    call    tile_clear
-    pop     eax
     mov     dword [g_hy_va], 0
     push    eax
     call    fb_pool_free
@@ -804,7 +788,6 @@ k_dc_1x:  dd -0.5, 0.0, -0.5, 0.0         ; Ax, Bx, Ay, By
 k_dc_ms:  dd -0.35, -0.35, -0.48, -0.35     ; from UNZOOMED sweeps (zoom path fixed in msaa_resolve)
     FR_GUARD_END k_dc_ms
 k_dc_sso: dd 0.53125
-k_rs_off: dd 0.65                          ; msaa_resolve: internal px
 
 ; Start of the 3D view (single player view only): redirect rendering to the
 ; internal-resolution target and shrink the viewport/window globals; ANA mode
