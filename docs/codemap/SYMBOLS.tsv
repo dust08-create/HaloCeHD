@@ -81,43 +81,36 @@ dyn_test_shot	label	src/asm/33_dyn_res.asm	189	sweep = shot at MAX, every level 
 dyn_test_step	label	src/asm/33_dyn_res.asm	197	-
 dyn_tick	label	src/asm/33_dyn_res.asm	223	within the min/max of the menu setting; idle while loading / switching.
 clear_front_buffers	label	src/asm/33_dyn_res.asm	455	the depth block; AA mode keeps its fronts there too).
-gown_ab	label	src/asm/34_msaa_resolve.asm	53	EAX / ECX / EDX and EFLAGS (the C side is general-regs-only: no x87 / SSE state touched).
-gown_ae	label	src/asm/34_msaa_resolve.asm	66	-
-resolve_alloc	label	src/asm/34_msaa_resolve.asm	84	after every res_switch. No-op without MSAA.
-tile_set	label	src/asm/34_msaa_resolve.asm	158	-
-tile_clear	label	src/asm/34_msaa_resolve.asm	178	-
-tile1080_apply	label	src/asm/34_msaa_resolve.asm	202	width is 1920 (cmp esi,0x780; jz @0x188BA8 color, @0x188C6A depth) -> NOP both.
-vis_result_hook	label	src/asm/34_msaa_resolve.asm	225	geometry)
-vis_get	label	src/asm/34_msaa_resolve.asm	265	vis_poll before re-issue still collects late common-id reports. No culler / CPU proxy approximation.
-vis_poll	label	src/asm/34_msaa_resolve.asm	290	-
-resolve_free	label	src/asm/34_msaa_resolve.asm	329	Release the MSAA resolve surface back to the fb pool (before a switch).
-msaa_resolve	label	src/asm/34_msaa_resolve.asm	347	once per frame, before the first 'screen' texture bind
-screen_tex_hook	label	src/asm/34_msaa_resolve.asm	439	-
-aa1x_alloc	label	src/asm/34_msaa_resolve.asm	488	holds only the 3D scene.
-aa1x_free	label	src/asm/34_msaa_resolve.asm	538	-
-aa1x_use	label	src/asm/34_msaa_resolve.asm	550	hy_upscale: use the 1x composite this frame? EAX = 1 / 0
-aa1x_begin	label	src/asm/34_msaa_resolve.asm	563	end of hy_upscale (state restored): render target + Halo's screen target = S for the HUD
-aa1x_present	label	src/asm/34_msaa_resolve.asm	578	present_hook before D3D_PRESENT: targets back; Present copies from S (aa1x_setup_hook / aa_copy_hook)
-aa1x_setup_hook	label	src/asm/34_msaa_resolve.asm	594	CALL 0x184D80 @0x18544C (Present_aa: setup(state, dst front, src AA bb, filter))
+gown_ab	label	src/asm/34_msaa_resolve.asm	52	EAX / ECX / EDX and EFLAGS (the C side is general-regs-only: no x87 / SSE state touched).
+gown_ae	label	src/asm/34_msaa_resolve.asm	65	-
+resolve_alloc	label	src/asm/34_msaa_resolve.asm	102	MSAA modes: allocate the 1x resolve surface (C, from the fb pool); called after every res_switch, a no-op without MSAA.
+aa1x_alloc	label	src/asm/34_msaa_resolve.asm	117	res_switch .ha (every switch): IR mode + MSAA -> the 1x composite surface S, else freed
+aa1x_present	label	src/asm/34_msaa_resolve.asm	126	present_hook before D3D_PRESENT: targets back (C), only when the composite was begun this frame
+vis_result_hook	label	src/asm/34_msaa_resolve.asm	138	geometry)
+vis_get	label	src/asm/34_msaa_resolve.asm	178	vis_poll before re-issue still collects late common-id reports. No culler / CPU proxy approximation.
+vis_poll	label	src/asm/34_msaa_resolve.asm	203	-
+msaa_resolve	label	src/asm/34_msaa_resolve.asm	243	(D3D push pointer unchanged); the copy itself is C (gpu_resolve.c msaa_resolve(ms, W, H))
+screen_tex_hook	label	src/asm/34_msaa_resolve.asm	259	-
+aa1x_use	label	src/asm/34_msaa_resolve.asm	284	hy_upscale: use the 1x composite this frame? EAX = 1 / 0
 hybrid_alloc	label	src/asm/35_hybrid_480w.asm	19	surface is reused instead.
-hy_alloc_swz	label	src/asm/35_hybrid_480w.asm	98	EAX = 1 done, 0 = not possible (front format not A8R8G8B8 / X8R8G8B8 linear, no memory).
-hy_rtt_begin	label	src/asm/35_hybrid_480w.asm	206	parity after the flip rotates Data (before Halo increments the frame counter). No additional GPU copy.
-hy_rtt_end	label	src/asm/35_hybrid_480w.asm	266	-
-hy_rtt_present	label	src/asm/35_hybrid_480w.asm	288	present_hook before D3D_PRESENT: the HUD hook never ran this frame -> stretch now
-hybrid_free	label	src/asm/35_hybrid_480w.asm	305	Release the hybrid pass-1 surface back to the fb pool.
-hy_scale_short	label	src/asm/35_hybrid_480w.asm	327	hy_scale_short: [EDI] = [EDI] * EAX / EDX  (16-bit)
-hy_direct	label	src/asm/35_hybrid_480w.asm	356	Single-pass upscale instead of hy_upscale's two passes. EAX = 1 done / 0 not possible.
-hy_direct_end	label	src/asm/35_hybrid_480w.asm	462	present_hook, right before D3D_PRESENT
-hy_upscale	label	src/asm/35_hybrid_480w.asm	492	-
-hybrid_begin	label	src/asm/35_hybrid_480w.asm	812	branches to hybrid_ana. Undone by hybrid_end.
-hybrid_end	label	src/asm/35_hybrid_480w.asm	923	by hybrid_begin so the next frame starts from the 854x480 logical state.
-hybrid_ana	label	src/asm/35_hybrid_480w.asm	954	No copy passes. Single player window only. Restored by hybrid_end.
-cine_overlay_hook	label	src/asm/35_hybrid_480w.asm	1013	copied rectangles even without HUD drawing. CALL 0x11A3A0 @0x5D3CF -> here.
-hy_save_scaled	label	src/asm/35_hybrid_480w.asm	1041	into g_hy_scaled for the UI pass.
-vp_scale_x	label	src/asm/35_hybrid_480w.asm	1054	ESI = viewport {X,Y,W,H,..}: X,W (edges) * g_vp_num / g_vp_den
-vp_halo_hook	label	src/asm/35_hybrid_480w.asm	1083	CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport): stdcall(vp*)
-flare_ana_hook	label	src/asm/35_hybrid_480w.asm	1117	k = 0.75 on ANA (res_compute), else 1 (all no-ops).
-sun_ray_stub	label	src/asm/35_hybrid_480w.asm	1137	-
+hy_alloc_swz	label	src/asm/35_hybrid_480w.asm	91	EAX = 1 done, 0 = not possible (front format not A8R8G8B8 / X8R8G8B8 linear, no memory).
+hy_rtt_begin	label	src/asm/35_hybrid_480w.asm	199	parity after the flip rotates Data (before Halo increments the frame counter). No additional GPU copy.
+hy_rtt_end	label	src/asm/35_hybrid_480w.asm	259	-
+hy_rtt_present	label	src/asm/35_hybrid_480w.asm	281	present_hook before D3D_PRESENT: the HUD hook never ran this frame -> stretch now
+hybrid_free	label	src/asm/35_hybrid_480w.asm	298	Release the hybrid pass-1 surface back to the fb pool.
+hy_scale_short	label	src/asm/35_hybrid_480w.asm	311	hy_scale_short: [EDI] = [EDI] * EAX / EDX  (16-bit)
+hy_direct	label	src/asm/35_hybrid_480w.asm	340	Single-pass upscale instead of hy_upscale's two passes. EAX = 1 done / 0 not possible.
+hy_direct_end	label	src/asm/35_hybrid_480w.asm	446	present_hook, right before D3D_PRESENT
+hy_upscale	label	src/asm/35_hybrid_480w.asm	476	-
+hybrid_begin	label	src/asm/35_hybrid_480w.asm	795	branches to hybrid_ana. Undone by hybrid_end.
+hybrid_end	label	src/asm/35_hybrid_480w.asm	906	by hybrid_begin so the next frame starts from the 854x480 logical state.
+hybrid_ana	label	src/asm/35_hybrid_480w.asm	937	No copy passes. Single player window only. Restored by hybrid_end.
+cine_overlay_hook	label	src/asm/35_hybrid_480w.asm	996	copied rectangles even without HUD drawing. CALL 0x11A3A0 @0x5D3CF -> here.
+hy_save_scaled	label	src/asm/35_hybrid_480w.asm	1024	into g_hy_scaled for the UI pass.
+vp_scale_x	label	src/asm/35_hybrid_480w.asm	1037	ESI = viewport {X,Y,W,H,..}: X,W (edges) * g_vp_num / g_vp_den
+vp_halo_hook	label	src/asm/35_hybrid_480w.asm	1066	CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport): stdcall(vp*)
+flare_ana_hook	label	src/asm/35_hybrid_480w.asm	1100	k = 0.75 on ANA (res_compute), else 1 (all no-ops).
+sun_ray_stub	label	src/asm/35_hybrid_480w.asm	1120	-
 tex_filter_hook	label	src/asm/36_tex_filter.asm	13	D3D's per-stage state copy, flush, then restore Halo's values.
 tf_eligible	label	src/asm/36_tex_filter.asm	83	EAX = texture -> AL = 1 if a swizzled 2D non-cube texture
 settex_hook	label	src/asm/36_tex_filter.asm	102	flush (dirty 0x10) only when this stage's eligibility changes.
@@ -941,6 +934,17 @@ gquad_draw	func	src/gpu_quad.c	36	-
 sync_screen_alias	func	src/gpu_res.c	31	frame at the back buffer that frame will render into.
 loading_tick	func	src/gpu_res.c	54	loading_screen_wrapper, every loading frame. Returns 1 when the override started: the stub adds the BC_LOADING breadcrumb.
 loading_present	func	src/gpu_res.c	68	(res_request_for_map) with the override already off.
+rs_size	func	src/gpu_resolve.c	55	the pitch-aligned size of a 1x surface like the front buffer template (dev+0x2168), from its Size word; 0 = no template
+rs_header	func	src/gpu_resolve.c	63	the surface header for a block: the front buffer's, Data = the physical address, no fence, no refcount below 0x100
+resolve_alloc	func	src/gpu_resolve.c	75	(720P 4x does not fit the pool). 1 = allocated (the stub adds the BC_RESOLVE breadcrumb).
+aa1x_free	func	src/gpu_resolve.c	90	the 1x composite surface for AA + dynamic resolution (every switch): S when the resolve surface and the IR mode exist, else freed
+aa1x_alloc	func	src/gpu_resolve.c	99	-
+resolve_free	func	src/gpu_resolve.c	113	the resolve surface back to the pool (before a switch; S first)
+msaa_resolve	func	src/gpu_resolve.c	127	0x719B0 reads it back through the screen texture, so ALPHA is copied too (D3D's copy sets ALPHAOP = DISABLE: RGB only).
+aa1x_begin	func	src/gpu_resolve.c	161	end of hy_upscale (state restored): the render target and Halo's screen target = S for the HUD
+aa1x_present	func	src/gpu_resolve.c	174	present_hook before D3D_PRESENT (the stub tests g_aa1x_on): targets back; Present copies from S (aa1x_setup_hook)
+aa1x_setup_hook	func	src/gpu_resolve.c	187	esi for StartPush; edx and ecx are reloaded from the stack), and C keeps ebx / esi / edi / ebp.
+tile1080_apply	func	src/gpu_resolve.c	196	become NOPs. Called every res_switch (idempotent); CR0.WP off around the stores, as crash_rel.c rc_patch.
 tf_stage	func	src/gpu_rs.c	64	-
 gspan_slot	func	src/gpu_span.c	41	-
 gspan_mark	func	src/gpu_span.c	46	-
@@ -1655,21 +1659,21 @@ ss_bug_new	func	src/shotfs.c	305	room (limit, free space for 'need' bytes: oldes
 ss_poll	func	src/shotfs.c	331	hw.py `shots prune keep=N`: poke ss_prune_keep = N; the console deletes the oldest shots down to N, a few per Present
 stk_ptr	func	src/stock/stock.h	14	-
 stk_off	func	src/stock/stock.h	15	-
-stk_rd32	func	src/stock/stock.h	69	-
-stk_rd16	func	src/stock/stock.h	70	-
-stk_rdf	func	src/stock/stock.h	71	-
-stk_dev	func	src/stock/stock.h	72	-
-stk_frame	func	src/stock/stock.h	73	-
-stk_dev_scis	func	src/stock/stock.h	74	-
-stk_dev_vp	func	src/stock/stock.h	76	-
-stk_d3d_set_scissors	func	src/stock/stock.h	78	-
-stk_d3d_set_rt	func	src/stock/stock.h	80	-
-stk_d3d_set_vp	func	src/stock/stock.h	82	-
-stk_shadow	func	src/stock/stock.h	84	-
-stk_cam	func	src/stock/stock.h	85	-
-stk_bsp_ib	func	src/stock/stock.h	97	receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor))
-stk_slot_base	func	src/stock/stock.h	98	-
-stk_vtype_stride	func	src/stock/stock.h	99	-
+stk_rd32	func	src/stock/stock.h	79	-
+stk_rd16	func	src/stock/stock.h	80	-
+stk_rdf	func	src/stock/stock.h	81	-
+stk_dev	func	src/stock/stock.h	82	-
+stk_frame	func	src/stock/stock.h	83	-
+stk_dev_scis	func	src/stock/stock.h	84	-
+stk_dev_vp	func	src/stock/stock.h	86	-
+stk_d3d_set_scissors	func	src/stock/stock.h	88	-
+stk_d3d_set_rt	func	src/stock/stock.h	90	-
+stk_d3d_set_vp	func	src/stock/stock.h	92	-
+stk_shadow	func	src/stock/stock.h	94	-
+stk_cam	func	src/stock/stock.h	95	-
+stk_bsp_ib	func	src/stock/stock.h	107	receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor))
+stk_slot_base	func	src/stock/stock.h	108	-
+stk_vtype_stride	func	src/stock/stock.h	109	-
 shd_ccall	label	src/stock/thunks_shadows.asm	8	clobbered (the thunks hold them in their pushad frame); xmm0-7 kept (SSE1 movups; the Pentium III has no SSE2).
 shd_t_walk	label	src/stock/thunks_shadows.asm	36	CALL 0x54430 @0x5B151 (collect + draw the receivers of one shadow; ECX, EDX + 2 stack args, ret 8; EBX = shadow + 0x34)
 shd_t_blur	label	src/stock/thunks_shadows.asm	73	CALL 0x6A630 @0x6AB70 (the shadow blur RT 2 -> RT 3; nothing after it reads its registers or flags)
