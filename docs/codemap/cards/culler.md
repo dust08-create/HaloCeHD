@@ -3,7 +3,7 @@
 Decide which game geometry cannot contribute visible pixels (`occ_cull`, `occ_objects`). Build a conservative small depth image from opaque geometry (`occ_raster.c`); Feed visibility information to later draws and edge AA (`occ_publish`, `sem_vis`).
 
 State: default-on in release · g_occ_on=2. verification not recorded.
-Release cave: <span title="139535 bytes">136 KB</span> (includes alignment).
+Release cave: <span title="140759 bytes">137 KB</span> (includes alignment).
 
 ## Routines
 
@@ -53,7 +53,6 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `set_occ=1` (src/asm/20_menu.asm:439)
 - `g_fx_exp=1` (src/asm/45_occ_glue.asm:792)
 - `g_occ_on=2` (src/asm/45_occ_glue.asm:1064)
 - `g_lgt_live=1` (src/asm/45_occ_glue.asm:2122)

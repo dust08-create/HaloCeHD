@@ -3,7 +3,7 @@
 Make ordinary mod file operations reusable (`fx_*`). Keep cache, ini, screenshot and bug-report writes recoverable (`sf_*`); Handle full disks and FATX directory limits predictably (`shotfs.c`).
 
 State: default-on in release. hardware-verified.
-Release cave: <span title="17639 bytes">17.2 KB</span> (includes alignment).
+Release cave: <span title="17661 bytes">17.2 KB</span> (includes alignment).
 
 ## Routines
 

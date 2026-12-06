@@ -196,9 +196,9 @@
     "label": "present but off by default \u00b7 set_msaa_sp/mp/menu=0 (GEAA is index 9)",
     "citations": [
       {
-        "file": "src/asm/20_menu.asm",
-        "line": 417,
-        "text": "set_msaa_sp: db 0                     ; OFF",
+        "file": "src/ui_opts.c",
+        "line": 202,
+        "text": "u8 set_msaa_sp;",
         "symbol": "set_msaa_sp"
       },
       {
