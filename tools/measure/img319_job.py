@@ -92,13 +92,19 @@ def one_image(hw, PTE, tag, relaunches, say):
 LOADER_CMDS = ('to_game', 'scene-load', 'scene-prepare')
 
 
+# #422: estimated s per plain command, from the p95 of the console log gaps (agent/hw_log.jsonl, 12-05..06); the one table the fit check uses. ensure_build / set_good / loaders keep their step deadlines.
+PLAIN_S = {'press': 5.0, 'buttons': 5.0, 'peek': 8.0, 'poke': 8.0, 'screenshot': 8.0, 'health': 30.0, 'pads': 30.0, 'settle': 30.0, 'get': 30.0, 'put': 30.0}
+PLAIN_DEFAULT_S = 15.0                                                        # a command not in the table: the old flat worst case
+RESTORE_MAX_S = (62.0, 392.0, 30.0)                                           # #422: measured max of set_good, ensure_build, health (+ ~16 s slack = 500 s)
+
+
 def restore_s(hw):
-    """#417: real s the worst case of `restore` needs (set_good + a deploy wait + health), the time a job with --restore reserves before its commands run"""
-    return (hw.cmd_s(150) + 10) + (hw.DEPLOY_WAIT * hw.TS + 2 * hw.MAILBOX_S + hw.MARGIN) + hw.cmd_s(10)
+    """#417/#422: s the restore (set_good + a deploy wait + health) reserves before the commands run: the measured maxima, ~500 s (was 600 from the step deadlines)"""
+    return sum(RESTORE_MAX_S) + 16.0
 
 
 def command_s(hw, c, k=0):
-    """#417: real s the worst case of one hw_cmds_job command may take (its own job-mode step deadline where it has one); k = index of the command name in `c`"""
+    """#417/#422: s one hw_cmds_job command is expected to need (its own job-mode step deadline for deploys and loaders, PLAIN_S for the rest); k = index of the command name in `c`"""
     n = c[k]
     if n == 'sleep': return float(c[k + 1]) if len(c) > k + 1 else 0.0
     if n in ('keep', 'release'): return 0.0
@@ -107,7 +113,7 @@ def command_s(hw, c, k=0):
     if n == 'to_game': return hw.to_game_step_s(100, 'menu')
     if n in ('scene-load', 'scene-prepare'): return hw.to_game_step_s(100, 'menu') + 3 * hw.cmd_s(10)
     if n == 'wait-map': return float(c[k + 1]) * hw.TS + hw.cmd_s(10) if len(c) > k + 1 and c[k + 1].replace('.', '', 1).isdigit() else 60 * hw.TS + hw.cmd_s(10)
-    return hw.cmd_s(10)
+    return PLAIN_S.get(n, PLAIN_DEFAULT_S)
 
 
 def fit_problem(hw, cmds, restore_tag, soft, now=None, cmd_at=lambda c: 0):
