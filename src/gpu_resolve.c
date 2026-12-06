@@ -1,5 +1,5 @@
-/* gpu_resolve.c - the MSAA resolve surface, the per-frame resolve and the 1x composite (gpu module; #included by occ.c after gpu_own.c).
- * Ported from 34_msaa_resolve.asm (#403, slice A2a of #55, D-arch-118).
+/* gpu_resolve.c - the MSAA resolve surface, the per-frame resolve, the 1x composite and flare visibility (gpu module; #included by occ.c after gpu_own.c).
+ * Ported from 34_msaa_resolve.asm (#403, slice A2a of #55, then #404, A2b: flare visibility; D-arch-118).
  *
  * With MSAA the back buffer is 2x / 4x the size, but Halo samples it as the "screen" texture (rasterizer_set_texture_target case 0: the
  * weapon zoom, the sun's quarter-size downsample, camo) with 1x texel coordinates. So a 1x surface (W x H, from the fb pool) is kept and
@@ -10,7 +10,8 @@
  * Present's copy reads S 1:1 (filter 2, factors 1): no stretch into the AA back buffer and no second filtering (~4.5 ms at 2x, 6 ms at 4x).
  * C owns the data; the asm keeps `equ` aliases (34_msaa_resolve.asm) and stubs where it calls with live registers. The tile regions the
  * old resolve / hybrid temp could take (governor A/B, never on) are gone (D-arch-122). Integer-only (no SSE / MMX): the u / v fix is
- * x87 (6 ops) like the asm. SIMD: rejected (24 B header copy; SSE would need an fxsave mid-frame). */
+ * x87 (6 ops) like the asm. SIMD: rejected (24 B header copy; SSE would need an fxsave mid-frame).
+ * Flare visibility (vis_result, vis_poll): see the block at the end of the file. SIMD there: rejected (a 128-id bitmap walked with bsf; an MMX scan would need EMMS). */
 #include "stock/stock.h"
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
@@ -37,6 +38,7 @@
 #define RS_STARTPUSH      ((u32 (GC_STD *)(u32))STK_D3D_STARTPUSH)
 #define RS_AA_QUAD        ((u32 (GC_STD *)(u32, u32, u32, const s32 *))STK_D3D_AA_QUAD)
 
+u32 g_vis_div = 1;                            /* flare visibility: the AA sample count, set by resolve_alloc (1 = no MSAA; 32_res_switch.asm reads it through its alias) */
 u32 g_resolve_va;                             /* the resolve surface's pool block (g_resolve_surf is in gpu_res.c); 0 = none / no MSAA */
 u32 g_resolve_push;                           /* D3D's push pointer after the last resolve (the stub's "nothing drawn since" test) */
 u32 g_resolve_count;                          /* resolves since boot (crash log) */
@@ -74,8 +76,9 @@ static void rs_header(u32 *surf, u32 va)
  * (720P 4x does not fit the pool). 1 = allocated (the stub adds the BC_RESOLVE breadcrumb). */
 u32 resolve_alloc(u32 ms)
 {
-    u32 size, va;
-    if (!(ms & 0x3000u) || ((ms >> 4) & 0xFu) * (ms & 0xFu) <= 1u) return 0;   /* no MSAA / the 1x1 copy path (480W without MSAA) */
+    u32 size, va, n = (ms & 0x3000u) ? ((ms >> 4) & 0xFu) * (ms & 0xFu) : 1u;
+    g_vis_div = n ? n : 1u;                       /* flare visibility: the GPU counts samples (vis_result below) */
+    if (n <= 1u) return 0;   /* no MSAA / the 1x1 copy path (480W without MSAA) */
     size = rs_size();
     if (!size) return 0;
     va = fb_pool_alloc(size, 0, FB_POOL_HIGH, FB_POOL_ALIGN, FB_POOL_PROT);
@@ -199,6 +202,73 @@ void tile1080_apply(void)
                      "movw $0x9090, %c0; movw $0x9090, %c1\n\t"
                      "movl %%edx, %%cr0; popfl"
                      :: "i"(STK_INITFB_COLOR_TILE), "i"(STK_INITFB_DEPTH_TILE) : "ecx", "edx", "memory", "cc");
+}
+
+/* ---- flare visibility (was the visibility hook of 34_msaa_resolve.asm; #404, A2b of #55) ----
+ * Halo's flare update 0x60460 calls get_visibility_result at 0x604DA with ESI = test id and EAX = the expected pixel count of the test; stock SPINS
+ * until the GPU wrote the report. The hook (patch table 11) replaces it by one non-blocking status check with a 1-frame cache for the common ids
+ * (Halo supports 1024, the cache holds VIS_MAXID: a rarer id reads dark when late, with no extra cache and NEVER the stock spin). A late report is
+ * collected by vis_poll (40_gpu_timing.asm gm_bsp1e) before the next re-issue. Each report is read once, regardless of AQ. With MSAA the GPU counts
+ * samples, so the ratio passed * 255 / expected saturates and the sun never fades behind geometry: the count is divided by the sample count g_vis_div
+ * (set per mode, 32_res_switch.asm). The asm stub (34) keeps ESI / EAX as arguments; the flare update uses only EAX of the result (ECX / EDX are free). */
+#define VIS_MAXID 128u                        /* ids with a cache: the common ones */
+#define VIS_WORDS (VIS_MAXID / 32u)
+#define VIS_WAIT_MAX 200000000u               /* no single wait above ~0.14 s (loads, hitches) enters the average */
+#define VIS_STATUS ((u32 (GC_STD *)(u32, u32 *, u32 *))STK_D3D_GETVIS)
+
+static u32 vis_cnt, vis_ts[2];                /* the status call's out values (count; 64-bit timestamp) */
+static u32 vis_cache[VIS_MAXID];              /* the last completed count of an id */
+static u32 vis_pend[VIS_WORDS];               /* bitmap: the id's report was late, a vis_poll still collects it */
+u32 g_vis_late, g_vis_late_l;                 /* late reads this period / last period (45_occ_glue.asm occ_pub latches; the stats page) */
+u32 g_vis_force;                              /* ini vis_div=N overrides it (0 = auto; nothing writes it now: owner question on #404) */
+u32 g_vis_dbg_exp, g_vis_dbg_raw;             /* the biggest test of the period (= the sun): expected / raw count (cleared by the stats page; not shown) */
+
+static u32 vis_get(u32 id)
+{
+    u32 r = VIS_STATUS(id, &vis_cnt, vis_ts);
+    if (!r) {
+        if (id < VIS_MAXID) { vis_cache[id] = vis_cnt; vis_pend[id >> 5] &= ~(1u << (id & 31u)); }
+        return vis_cnt;
+    }
+    g_vis_late++;
+    if (id >= VIS_MAXID) return 0;            /* uncached ids: dim the flare if the GPU is late */
+    vis_pend[id >> 5] |= 1u << (id & 31u);
+    return vis_cache[id];
+}
+
+/* the hook at 0x604DA (the asm stub passes ESI = id, EAX = expected, &g_wait_run). Returns the visible count, divided by the sample count. The read is metered
+ * as a wait (FLARE_WAIT, g_wait_all, g_wait_run: phase CPU does not count it); in the dev flavours the dev scopes inside it are taken out. */
+u32 vis_result(u32 id, u32 expected, u32 *wait_run)
+{
+    u32 raw, t = pf_now(), div;
+#if defined(TELEM) || defined(PLAYTEST)
+    u32 d0 = dev_total;
+#endif
+    FR_SCOPE(vis_result);
+    raw = vis_get(id);
+    t = pf_now() - t;
+#if defined(TELEM) || defined(PLAYTEST)
+    d0 = dev_total - d0;
+    t = t > d0 ? t - d0 : 0u;
+#endif
+    if (t <= VIS_WAIT_MAX) { pf_ps[PQ_FLARE_WAIT] += t; *wait_run += t; *pf_wait += t; }
+    if (expected >= g_vis_dbg_exp) { g_vis_dbg_exp = expected; g_vis_dbg_raw = raw; }
+    div = g_vis_force ? g_vis_force : g_vis_div;
+    return div > 1u ? raw / div : raw;
+}
+
+/* gm_bsp1e (before the culler): collect the late reports of the previous frame (the stub keeps every register) */
+void vis_poll(void)
+{
+    u32 w, m, id;
+    FR_SCOPE(vis_poll);
+    for (w = 0; w < VIS_WORDS; w++)
+        for (m = vis_pend[w]; m; m &= m - 1u) {
+            id = (w << 5) + (u32)__builtin_ctz(m);
+            if (VIS_STATUS(id, &vis_cnt, vis_ts)) continue;
+            vis_cache[id] = vis_cnt;
+            vis_pend[w] &= ~(m & (0u - m));
+        }
 }
 
 #pragma GCC pop_options

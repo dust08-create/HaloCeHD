@@ -5,7 +5,7 @@
  *  - gsurf_perm_alloc(bytes, protect): PERMANENT contiguous memory for governor targets / readback buffers, straight from
  *    MmAllocateContiguousMemoryEx (import 0x1D6728), highest 0x07FFAFFF (below 128 MB, the fb pool's / hybrid temp's
  *    limit), page aligned; never from fb_pool_alloc, so mode switches never touch it; never freed. Untiled and without
- *    Z compression by construction: nothing here assigns a tile region (tile_set), and compression is a tile-region
+ *    Z compression by construction: nothing here assigns a tile region, and compression is a tile-region
  *    property. protect 0x404 (WC) for render targets, 4 (cached) for CPU readback (governor r1 §4.2). A result that is not
  *    wholly below 0x07FFB000 is freed again and 0 returned.
  *  - gsurf_mode_alloc(bytes): PER-MODE memory for AA1 (E / scratch: depend on the resolution mode) from the frame-buffer

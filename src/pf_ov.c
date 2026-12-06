@@ -26,7 +26,7 @@ _Static_assert(OV_PH + 3u == PF_GPH_N && OV_PH + 0u == PF_GPH_UPSC && OV_PH + 1u
 /* the asm-owned variables, in the order of stats_build's table (61_stats.asm stats_build.src) */
 enum {
     OVS_SET_STATS, OVS_SET_PSTATS, OVS_TEXT, OVS_FPS10, OVS_TEARS, OVS_IPK, OVS_MMSTATS, OVS_RES_W, OVS_RES_H, OVS_CUR_MS, OVS_RES_CUR,
-    OVS_DYN_H, OVS_DYN_MAXH, OVS_DYN_CHG, OVS_VIS_EXP, OVS_VIS_RAW, OVS_GT_FRAMES, OVS_TSC_US, OVS_VW_CYC, OVS_VSYNC, OVS_PHYS,
+    OVS_DYN_H, OVS_DYN_MAXH, OVS_DYN_CHG, OVS_VIS_EXP, OVS_VIS_RAW, OVS_GT_FRAMES, OVS_TSC_US, OVS_VSYNC, OVS_PHYS,
     OVS_POPTS_ON, OVS_LSC_N, OVS_LSC_C, OVS_LSC_K, OVS_LGT_T, OVS_LGT_US, OVS_LGT_M, OVS_LGT_N, OVS_VIS_LATE, OVS_OCC_ON,
     OVS_OC_N, OVS_OC_SUM, OVS_AB, OVS_IP_EN, OVS_LD_GPU, OVS_LD_VBL, OVS_LD_FRAME, OVS_LD_N, OVS_X1, OVS_BLD, OVS_WBUF,
 #if defined(TELEM) || defined(PLAYTEST)
@@ -420,7 +420,7 @@ static void ov_new_reset(void)                            /* the asm-owned cells
 {
     OV_U32(OVS_LD_GPU) = 0; OV_U32(OVS_LD_FRAME) = 0; OV_U32(OVS_LD_N) = 0; OV_U32(OVS_GT_FRAMES) = 0;   /* (the VBL_WAIT / FLARE_WAIT sums are cleared below) */
     pf_ps[PQ_PACE_WAIT] = 0; pf_ps[PQ_OVL_CPU] = 0;
-    OV_U32(OVS_LD_VBL) = 0; OV_U32(OVS_VW_CYC) = 0; pf_vbl0 = 0; pf_fl0 = 0;   /* (the VSYNC / FLARE sums too, with their frame-close snapshots: a switch to the old page must not show the sums of the whole NEW stretch; pf_wdelta reads a cleared sum with a zero snapshot as 0 change) */
+    OV_U32(OVS_LD_VBL) = 0; pf_ps[PQ_FLARE_WAIT] = 0; pf_vbl0 = 0; pf_fl0 = 0;   /* (the VSYNC / FLARE sums too, with their frame-close snapshots: a switch to the old page must not show the sums of the whole NEW stretch; pf_wdelta reads a cleared sum with a zero snapshot as 0 change) */
     OV_U32(OVS_OC_N) = 0; OV_A32(OVS_OC_SUM)[0] = 0; OV_A32(OVS_OC_SUM)[1] = 0; OV_A32(OVS_OC_SUM)[2] = 0; OV_A32(OVS_OC_SUM)[3] = 0;
 #if defined(TELEM) || defined(PLAYTEST)
     OV_U32(OVS_LD_DEV_PREV) = dev_total;

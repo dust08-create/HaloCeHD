@@ -131,112 +131,24 @@ aa1x_present:
     popad
 .r: ret
 
-; visibility test result / AA samples (call @0x604DA in flare update 0x60460:
-; visibility = passed*255/expected with 'expected' in 1x pixels, but with MSAA
-; the GPU counts samples -> ratio saturates and the sun never fades behind
-; geometry)
+; visibility test result / AA samples (call @0x604DA in flare update 0x60460: visibility = passed*255/expected, 'expected' in 1x pixels; with MSAA
+; the GPU counts samples, so the count is divided by the sample count): C, gpu_resolve.c vis_result (#404, A2b of #55). The stub passes ESI = test id,
+; EAX = expected, &g_wait_run (the meter books the read as a wait there). vis_poll (gm_bsp1e, 40) is called directly: eax / ecx / edx are dead
+; at the 0x5D4FB call site and 0x60560 reads no register; C keeps ebx / esi / edi / ebp.
 vis_result_hook:
-    HOOK_ENTER vis_result_hook
-    DEV_WAIT_BEGIN vis_devwait
-    push    eax                           ; EAX = expected pixels ([EDI+0x24])
-    rdtsc                                 ; meter the visibility-result read
-    mov     [g_vw_t0], eax                ; always non-blocking
-    call    vis_get                       ; get_visibility_result (ESI = test id);
-    push    eax                           ; non-blocking with a 1-frame cache
-    rdtsc
-    sub     eax, [g_vw_t0]
-    DEV_WAIT_END vis_devwait
-    cmp     eax, 200000000                ; always (LOAD line); no single
-    ja      .vw                           ; wait > ~0.14 s (loads, hitches) in the average
-    add     [OCC_pf_s_flare], eax             ; FLARE_WAIT period sum (the profiling module row, was g_vw_cyc; pf_frame derives the frame value)
-    add     [g_wait_run], eax                 ;
-    add     [g_wait_all], eax                 ;
-.vw:pop     eax
-    pop     edx
-    ; diagnostics: keep the biggest test of the period (= the sun) for
-    ; the stats overlay: raw GPU count / expected / divisor
-    cmp     edx, [g_vis_dbg_exp]
-    jb      .nd
-    mov     [g_vis_dbg_exp], edx
-    mov     [g_vis_dbg_raw], eax
-.nd:
-    mov     ecx, [g_vis_force]            ; ini vis_div=N overrides (0 = auto)
-    test    ecx, ecx
-    jnz     .dv
-    mov     ecx, [g_vis_div]
-.dv:cmp     ecx, 1
-    jbe     .r
-    xor     edx, edx
-    div     ecx
-.r:
-    HOOK_EXIT vis_result_hook
-    ret
-; / Halo's own flare quads test the REAL depth after FP / objects / BSP1.
-; Read each report once, regardless of AQ. Late -> last completed count for the common 128 ids;
-; rarer ids (Halo supports 1024) -> dark for this read, with no extra cache and NEVER the stock spin.
-; vis_poll before re-issue still collects late common-id reports. No culler / CPU proxy approximation.
-vis_get:
-    push    ecx
-    push    edx
-    push    vis_ts
-    push    vis_cnt
+    push    g_wait_run
+    push    eax
     push    esi
-    call    0x1810F0                          ; D3D GetVisibilityTestResult (one status check, no wait)
-    test    eax, eax
-    jnz     .late
-    mov     eax, [vis_cnt]
-    cmp     esi, VIS_MAXID
-    jae     .r
-    mov     [vis_cache + esi*4], eax
-    mov     byte [vis_pend + esi], 0
-    jmp     .r
-.late:
-    inc     dword [g_vis_late]
-    xor     eax, eax                          ; uncached ids: dim the flare if the GPU is late
-    cmp     esi, VIS_MAXID
-    jae     .r
-    mov     byte [vis_pend + esi], 1
-    mov     eax, [vis_cache + esi*4]
-.r: pop     edx
-    pop     ecx
+    call    OCC_vis_result
+    add     esp, 12
     ret
-vis_poll:
-    pushad
-    xor     esi, esi
-.l: cmp     byte [vis_pend + esi], 0
-    je      .n
-    push    vis_ts
-    push    vis_cnt
-    push    esi
-    call    0x1810F0                          ; D3D GetVisibilityTestResult
-    test    eax, eax
-    jnz     .n
-    mov     eax, [vis_cnt]
-    mov     [vis_cache + esi*4], eax
-    mov     byte [vis_pend + esi], 0
-.n: inc     esi
-    cmp     esi, VIS_MAXID
-    jb      .l
-.x: popad
-    ret
-VIS_MAXID     equ 128
-vis_cnt:       dd 0
-    FR_GUARD_BEGIN vis_ts
-vis_ts:        dd 0, 0
-    FR_GUARD_END vis_ts
-    FR_GUARD_BEGIN vis_cache
-vis_cache:     times VIS_MAXID dd 0
-    FR_GUARD_END vis_cache
-    FR_GUARD_BEGIN vis_pend
-vis_pend:      times VIS_MAXID db 0
-    FR_GUARD_END vis_pend
-ALIGN 4
-g_vis_late:    dd 0
-g_vis_late_l:  dd 0
-g_vis_div:     dd 1
-g_vis_force:   dd 0
-g_vis_dbg_exp: dd 0
-g_vis_dbg_raw: dd 0
+vis_poll              equ OCC_vis_poll
+g_vis_late            equ OCC_g_vis_late
+g_vis_late_l          equ OCC_g_vis_late_l
+g_vis_div             equ OCC_g_vis_div
+g_vis_force           equ OCC_g_vis_force
+g_vis_dbg_exp         equ OCC_g_vis_dbg_exp
+g_vis_dbg_raw         equ OCC_g_vis_dbg_raw
 
 ; once per frame, before the first 'screen' texture bind: on EVERY screen bind unless nothing was drawn since the last resolve
 ; (D3D push pointer unchanged); the copy itself is C (gpu_resolve.c msaa_resolve(ms, W, H))
