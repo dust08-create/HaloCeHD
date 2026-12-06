@@ -183,6 +183,49 @@ fn asm_end(map: &str) -> Option<i64> {
     })
 }
 
+/// The cave bytes of one flavour, the single copy of the layout (#372): the C module in `<tp>/gen` (room `cave -
+/// OCC_OFF`), then nasm over the wrapper; the map lands in `<tp>/out.map`, the C outputs in `<tp>/gen`. Both [`build`]
+/// and [`cave_fit`] run exactly this, so their sizes cannot differ.
+///
+/// # Errors
+/// The C module's or nasm's failure (`occ.bin too big` included).
+#[allow(clippy::too_many_arguments)]
+fn assemble_cave(tc: &Toolchain, root: &str, tp: &str, flags: Flags, tag: &str, src: &str, cave: i64, opt: &str) -> Res<Vec<u8>> {
+    let gdir = join(tp, "gen"); // src/occ.c -> <t>/gen (per run)
+    let cdef = flags.defines();
+    cmod::build(tc, root, &gdir, &cdef, cave - cmod::occ_off(&cdef), Some(opt))?;
+    let w = join(tp, "wrap.asm");
+    let b = join(tp, "cave.bin");
+    let wrap = format!(
+        "%define BUILD_TAG '{}'\n%define CAVE_SIZE 0x{}\n%define CAVE_SIZE_REL 0x{}\n{}[map symbols {}]\n%include \"{}\"\n",
+        tag,
+        hx(cave),
+        hx(cave_size("release", opt).unwrap_or(0)),
+        flags.asm_defines(),
+        join(tp, "out.map").replace('\\', "/"),
+        src.replace('\\', "/")
+    );
+    write(&w, wrap.as_bytes())?;
+    let src_dir = Path::new(src).parent().map_or_else(String::new, |p| p.to_string_lossy().into_owned());
+    check_call(&with_tool("nasm", &["-f", "bin", "-I", &format!("{tp}/"), "-I", &format!("{src_dir}/"), "-o", &b, &w]), Some(Path::new(tp)))?;
+    read(&b)
+}
+
+/// `--cave-fit` (#372): the cave of one flavour as `build` would lay it out, without the image: its size (the default of
+/// [`cave_size`] or `cave`), the bytes used (C module + asm, from [`assemble_cave`]) and the free bytes (negative when
+/// the cave overflows). `tag` must be the tag length of the real build (it is a string in the cave).
+///
+/// # Errors
+/// The C module's or nasm's failure; an overflow of the C module alone fails inside the link, as in a build.
+pub fn cave_fit(root: &str, flags: &Flags, opt: &str, tag: &str, cave: Option<i64>) -> Res<(i64, i64)> {
+    let tc = Toolchain::from_env();
+    let cave = cave.unwrap_or_else(|| cave_size(flags.flavour(), opt).unwrap_or(0));
+    let src = abspath(&join(root, "src/halo720.asm"));
+    let t = TempDir::new("h720-fit-")?;
+    let used = assemble_cave(&tc, root, &t.path(), *flags, tag, &src, cave, opt)?;
+    Ok((cave, i64::try_from(used.len()).unwrap_or(i64::MAX)))
+}
+
 /// The build: writes the outputs and prints what `tools/build.py` printed, as it goes.
 ///
 /// # Errors
@@ -247,24 +290,9 @@ pub fn build(root: &str, a: &Args) -> Res<()> {
     let gdir = join(&tp, "gen"); // src/occ.c -> <t>/gen (per run)
     let cdef = a.flags.defines();
     let occ_off = cmod::occ_off(&cdef);
-    cmod::build(&tc, root, &gdir, &cdef, cave - occ_off, Some(opt))?;
-    let w = join(&tp, "wrap.asm");
-    let b = join(&tp, "cave.bin");
     let tmp: Vec<String> = exts.iter().map(|e| join(&tp, &format!("out.{e}"))).collect();
     let (tmp_map, tmp_syms, tmp_nm, tmp_json, tmp_xbe) = (&tmp[0], &tmp[1], &tmp[2], &tmp[3], &tmp[4]);
-    let wrap = format!(
-        "%define BUILD_TAG '{}'\n%define CAVE_SIZE 0x{}\n%define CAVE_SIZE_REL 0x{}\n{}[map symbols {}]\n%include \"{}\"\n",
-        a.tag,
-        hx(cave),
-        hx(cave_size("release", opt).unwrap_or(0)),
-        a.flags.asm_defines(),
-        tmp_map.replace('\\', "/"),
-        src.replace('\\', "/")
-    );
-    write(&w, wrap.as_bytes())?;
-    let src_dir = Path::new(&src).parent().map_or_else(String::new, |p| p.to_string_lossy().into_owned());
-    check_call(&with_tool("nasm", &["-f", "bin", "-I", &format!("{tp}/"), "-I", &format!("{src_dir}/"), "-o", &b, &w]), Some(Path::new(&tp)))?;
-    let cave_bin = read(&b)?;
+    let cave_bin = assemble_cave(&tc, root, &tp, a.flags, &a.tag, &src, cave, opt)?;
     let map_text = String::from_utf8_lossy(&read(tmp_map)?).into_owned();
     let asm_used = asm_end(&map_text).map_or(0, |e| e - ORG); // the end of the asm part
     let used = i64::try_from(cave_bin.len()).unwrap_or(i64::MAX);

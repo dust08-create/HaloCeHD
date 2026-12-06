@@ -83,6 +83,35 @@ pub fn analysis_argv(wt: &Path, flavour: &str, flags: &[&str]) -> (Vec<String>, 
     (argv, env)
 }
 
+/// The argv (and environment) of one cave fit of `flavour` in `wt` (#372): `h720-build --cave-fit TAG FLAGS`, TAG the
+/// flavour's own gate tag (its length is part of the cave), through the tree's own build crate.
+#[must_use]
+pub fn fit_argv(wt: &Path, tag: &str, flags: &[&str]) -> (Vec<String>, Vec<(String, String)>) {
+    let (mut argv, env) = build_argv(wt, "", &[]);
+    argv.truncate(argv.len() - 2); // the empty tag and `--force`
+    argv.extend(["--cave-fit".to_owned(), tag.to_owned()]);
+    argv.extend(flags.iter().map(|f| (*f).to_owned()));
+    (argv, env)
+}
+
+/// The cave rows of `gate --static` (#372): one `cave <flavour>` job per flavour (the C module's link and nasm, no image,
+/// no emulator) that shows `cave <flavour>: size .., used .., free N B` and FAILs on negative free bytes. A tree
+/// without the Rust build crate has none.
+#[must_use]
+pub fn cave_jobs(tree: &Path) -> Vec<Job> {
+    if !tree.join(BUILD_CRATE).is_file() {
+        return vec![];
+    }
+    FLAVOURS
+        .iter()
+        .map(|(f, tag, flags)| {
+            let (argv, env) = fit_argv(tree, tag, flags);
+            let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+            env.iter().fold(Job::new(format!("cave {f}"), &refs, tree, 20), |j, (k, v)| j.env(k, v)).show()
+        })
+        .collect()
+}
+
 /// The analysis rows of a gate run (#116): one `analysis <flavour>` job per flavour in `tree` when product code changed
 /// (the list is the discarded symbols of an `--gc-sections` link, never shipped); otherwise one SKIP row per flavour
 /// saying why. A tree without the Rust build crate cannot run it. The jobs carry the smallest estimate, so no job waits
@@ -395,6 +424,23 @@ mod tests {
         );
         assert_eq!(new[11..], ["--root", &*ts, "gate-pta", "--playtest", "--agent", "--force"]);
         assert_eq!(env, [("CARGO_TARGET_DIR".to_owned(), format!("{ts}/gate/target"))]);
+        let _ = fs::remove_dir_all(&t);
+    }
+
+    /// #372: one `cave <flavour>` job per flavour with the flavour's own gate tag, none for a tree without the build crate.
+    #[test]
+    fn cave_jobs_carry_each_flavours_tag_and_flags() {
+        let t = std::env::temp_dir().join(format!("gate-cave-jobs-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&t);
+        fs::create_dir_all(t.join("gate/crates/build")).unwrap();
+        assert!(cave_jobs(&t).is_empty());
+        fs::write(t.join(BUILD_CRATE), "").unwrap();
+        let jobs = cave_jobs(&t);
+        let names: Vec<&str> = jobs.iter().map(|j| j.name.as_str()).collect();
+        assert_eq!(names, ["cave release", "cave telem", "cave ptagent"]);
+        let tail = |j: &Job| j.argv[j.argv.iter().position(|a| a == "--cave-fit").unwrap()..].to_vec();
+        assert_eq!(tail(&jobs[0]), ["--cave-fit", "gate-rel"]);
+        assert_eq!(tail(&jobs[2]), ["--cave-fit", "gate-pta", "--playtest", "--agent"]);
         let _ = fs::remove_dir_all(&t);
     }
 
