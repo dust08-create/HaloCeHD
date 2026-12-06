@@ -2986,7 +2986,7 @@ flowchart LR
 ## src/pf.c
 pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
 
-- Exports / asm entry labels (source candidates): `pf_cull_cyc`, `pf_pmc_acquire`, `pf_pmc_boot`, `pf_pmc_rd`, `pf_pmc_release`, `pf_rec_cyc`, `pf_tl_pmc`
+- Exports / asm entry labels (source candidates): `pf_cull_cyc`, `pf_pmc_boot`, `pf_pmc_rd`, `pf_rec_cyc`, `pf_tl_pmc`
 - Exported data (source candidates): `b42_stop_tick`, `pf_cnt`, `pf_cull_last_cyc`, `pf_cyc`, `pf_gi_n`, `pf_gi_wk`, `pf_gnw`, `pf_gph_cpu`, `pf_gph_us`, `pf_gpp`, `pf_gsnap`, `pf_jit`, `pf_max`, `pf_mean`, `pf_n`, `pf_nbk`, `pf_nsite`, `pf_pmc`, `pf_pmc_ok`, `pf_pn`, `pf_ps`, `pf_ras_last`, `pf_ret`, `pf_seam_ovl`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_last`, `pf_stamps_rect_last`, `pf_t0`, `pf_tmp`, `pf_tsc_us`, `pf_us`, `pf_w0`, `pf_wait`, `pf_win`, `pf_wph_cpu`, `pf_wph_us`
 - Calls modules: `src/pf.h`
 - Called by modules: `src/dev/62_telem.asm`, `src/dev/t0d.c`, `src/gov.c`, `src/pf_ov.c`, `src/seam.c`, `src/seam_model.c`

@@ -1123,19 +1123,17 @@ pf_wrmsr	func	src/pf.c	187	-
 pf_pmc_rd	func	src/pf.c	188	-
 pf_pmc_prog	func	src/pf.c	189	-
 pf_pmc_boot	func	src/pf.c	194	-
-pf_pmc_acquire	func	src/pf.c	204	-
-pf_pmc_release	func	src/pf.c	210	-
-pf_tl_pmc	func	src/pf.c	215	-
-pf_gov_end	func	src/pf.c	313	-
-pf_gov_begin	func	src/pf.c	319	-
-pf_clear	func	src/pf.c	325	-
-pf_overhead	func	src/pf.c	335	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
-pf_wdelta	func	src/pf.c	346	-
-pf_frame	func	src/pf.c	353	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
-pf_wsamples	func	src/pf.c	422	the sample rows' window means: the sums since the previous window / the samples since (a sum that went DOWN was cleared by the old page's formatter: its snapsho
-pf_window	func	src/pf.c	443	the governor's window closed (gov_frame_core): publish its means / maxima
-pf_put	func	src/pf.c	462	wide text helpers of the stats text (src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer
-pf_ms	func	src/pf.c	463	-
+pf_tl_pmc	func	src/pf.c	205	pf_pmc_acquire / pf_pmc_release (the lease rules of #426) arrive with their first callers in S4b: the dead-code check refuses code nothing reaches.
+pf_gov_end	func	src/pf.c	303	-
+pf_gov_begin	func	src/pf.c	309	-
+pf_clear	func	src/pf.c	315	-
+pf_overhead	func	src/pf.c	325	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
+pf_wdelta	func	src/pf.c	336	-
+pf_frame	func	src/pf.c	343	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
+pf_wsamples	func	src/pf.c	412	the sample rows' window means: the sums since the previous window / the samples since (a sum that went DOWN was cleared by the old page's formatter: its snapsho
+pf_window	func	src/pf.c	433	the governor's window closed (gov_frame_core): publish its means / maxima
+pf_put	func	src/pf.c	452	wide text helpers of the stats text (src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer
+pf_ms	func	src/pf.c	453	-
 pf_now	func	src/pf.h	32	pf_now: the low 32 bits of the TSC. Plain clocks (pacing, limiter, timeouts, capture stamps) use this too (D-arch-93 q5). rdtsc32 stays as the old name.
 pf_clk	func	src/pf.h	45	-
 pf_to_us	func	src/pf.h	64	rate reads as 1: a value is too big, never a trap; the variable is valid from boot: asm g_tsc_per_us is an alias of it).
@@ -1160,8 +1158,6 @@ rt_tsc	func	src/pf.h	305	-
 s291_leave	func	src/pf.h	325	-
 s291_pc	func	src/pf.h	336	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
 s291_memo	func	src/pf.h	340	-
-pf_pmc_acquire	func	src/pf.h	395	-
-pf_pmc_release	func	src/pf.h	396	-
 ov_dec	func	src/pf_ov.c	50	text
 ov_us	func	src/pf_ov.c	58	-
 ov_tenths	func	src/pf_ov.c	65	-
