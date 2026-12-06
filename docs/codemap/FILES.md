@@ -256,15 +256,15 @@
   Sparse, Fatx
 - `tests/pf_ids.py` (45 lines): pf_ids.py - the quantity ids of src/pf_q.h for one build (the emulator tests index pf_cyc / pf_cnt / pf_us by them; #339).
   level, qid, legacy, gt_block
-- `tests/uc_native.py` (418 lines): !/usr/bin/env python3
-  _RuleT, _FilterT, private_dir, build_so, _build, _load, native, _add, Counter, Filter, _ItscT, IntrTsc, _Watched, WatchSet, WatchDict, _selftest
+- `tests/uc_native.py` (447 lines): !/usr/bin/env python3
+  _RuleT, _FilterT, _owned_private, private_dir, _compilers, build_so, _build, _load, native, _add, Counter, Filter, _ItscT, IntrTsc, _Watched, WatchSet, WatchDict, _selftest
 - `tools/agent_cmd.py` (71 lines): !/usr/bin/env python3
   val, map_sym, dump, main
 - `tools/bug040_trap.py` (77 lines): !/usr/bin/env python3
   symbols, name, annotate, main
 - `tools/build.py` (23 lines): !/usr/bin/env python3
   ask, info, isa_flags
-- `tools/build_all.py` (288 lines): !/usr/bin/env python3
+- `tools/build_all.py` (291 lines): !/usr/bin/env python3
   git, hexint, parse, from_manifest, run_build, seed_target, tree_bytes, clean_snapshot, snapshot, branch_flavour, last_err, base_tag, base_numbers, main
 - `tools/build_c.py` (21 lines): !/usr/bin/env python3
   _ask, occ_off, cflags, layer_flags, build

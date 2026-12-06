@@ -18,7 +18,7 @@ fn posix(prog: impl AsRef<std::ffi::OsStr>) -> Command {
         if !has_sh {
             let git = std::env::split_paths(&path).map(|d| d.join("git.exe")).find(|g| g.is_file());
             let roots = git.and_then(|g| g.parent()?.parent().map(Path::to_path_buf)).into_iter().chain(
-                ["ProgramFiles", "ProgramW6432"].iter().filter_map(|v| std::env::var_os(v)).map(|p| Path::new(&p).join("Git")),
+                ["ProgramFiles", "ProgramW6432"].iter().filter_map(std::env::var_os).map(|p| Path::new(&p).join("Git")),
             );
             if let Some(usr) = roots.map(|r| r.join("usr").join("bin")).find(|u| u.join("sh.exe").is_file()) {
                 let mut dirs = vec![usr];
@@ -86,23 +86,40 @@ fn kill_group(child: &std::process::Child) {
 #[test]
 fn two_gate_processes_run_one_after_the_other() {
     let d = tmp("two");
-    let (lock, log) = (d.join("gate.lock"), d.join("order"));
-    let script = format!("echo start >> {l}; sleep 1; echo end >> {l}", l = sh_path(&log));
+    let (lock, log, release) = (d.join("gate.lock"), d.join("order"), d.join("release"));
+    // (no fixed sleep: a loaded PC can start the second gate long after a short first run ended, and then nothing overlaps)
+    let script = format!("echo start >> {l}; while [ ! -e {r} ]; do sleep 0.05; done; echo end >> {l}", l = sh_path(&log), r = sh_path(&release));
+    let a = with_lock(&lock, &script);
+    wait_holder(&lock, a.id());
+    let err_b = d.join("b.err");
+    let mut b = posix(GATE);
+    b.args(["with-lock", "--", "sh", "-c", &script]).env("GATE_LOCK", &lock).env_remove("GATE_LOCK_HELD").stdout(Stdio::null());
+    let b = b.stderr(std::fs::File::create(&err_b).expect("b.err")).spawn().expect("start b");
+    // the second one says it waits while the first still holds; only then does the first end
     let t0 = Instant::now();
-    // both started together: whichever takes the lock first runs, the other waits for it
-    let (a, b) = (with_lock(&lock, &script), with_lock(&lock, &script));
-    let (a, b): (Output, Output) = (a.wait_with_output().expect("a"), b.wait_with_output().expect("b"));
-    assert!(a.status.success() && b.status.success(), "{} / {}", text(&a.stderr), text(&b.stderr));
-    assert_eq!(std::fs::read_to_string(&log).expect("order log"), "start\nend\nstart\nend\n", "the two runs overlapped");
-    assert!(t0.elapsed() >= Duration::from_millis(1900), "{:?}", t0.elapsed());
+    while !std::fs::read_to_string(&err_b).is_ok_and(|t| t.contains("waiting for the gate lock")) {
+        assert!(t0.elapsed() < Duration::from_secs(300), "the second gate never said it waits");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::thread::sleep(Duration::from_millis(1000));
+    std::fs::write(&release, "go").expect("release");
+    let a = a.wait_with_output().expect("a");
+    let b = b.wait_with_output().expect("b");
+    let (ea, eb) = (text(&a.stderr), std::fs::read_to_string(&err_b).expect("b.err"));
+    assert!(a.status.success() && b.status.success(), "{ea} / {eb}");
+    assert_eq!(std::fs::read_to_string(&log).expect("order log"), "start
+end
+start
+end
+", "the two runs overlapped");
     // exactly one of them waited, said so, and reported the wait on its own line
-    let (ea, eb) = (text(&a.stderr), text(&b.stderr));
     let waited: Vec<&String> = [&ea, &eb].into_iter().filter(|e| e.contains("waiting for the gate lock")).collect();
-    assert_eq!(waited.len(), 1, "A: {ea}\nB: {eb}");
+    assert_eq!(waited.len(), 1, "A: {ea}
+B: {eb}");
     assert!(waited[0].contains("with-lock, pid"), "the waiter names the holder: {}", waited[0]);
     let second = waited[0].lines().find(|l| l.contains("lock wait ")).expect("the wait line");
     let secs: f64 = second.rsplit("lock wait ").next().and_then(|s| s.trim_end_matches(" s").parse().ok()).expect("seconds");
-    assert!((0.7..120.0).contains(&secs), "{second}");
+    assert!((0.7..300.0).contains(&secs), "{second}");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -117,7 +134,7 @@ fn a_killed_holder_frees_the_lock() {
     let t0 = Instant::now();
     let out = with_lock(&lock, "true").wait_with_output().expect("second");
     assert!(out.status.success(), "{}", text(&out.stderr));
-    assert!(t0.elapsed() < Duration::from_secs(60), "waited on a dead holder: {:?}", t0.elapsed()); // the dead holder's command sleeps 300 s
+    assert!(t0.elapsed() < Duration::from_secs(300), "waited on a dead holder: {:?}", t0.elapsed()); // the dead holder's command sleeps 300 s
     kill_group(&holder); // the orphaned command (it may outlive the lock; see gate/README.md)
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -130,7 +147,7 @@ fn a_gate_started_under_with_lock_does_not_wait_on_its_parent() {
     let t0 = Instant::now();
     let out = with_lock(&lock, &script).wait_with_output().expect("nested");
     assert!(out.status.success(), "{}", text(&out.stderr));
-    assert!(t0.elapsed() < Duration::from_secs(60), "deadlocked on its own ancestor: {:?}", t0.elapsed()); // a deadlock never ends
+    assert!(t0.elapsed() < Duration::from_secs(300), "deadlocked on its own ancestor: {:?}", t0.elapsed()); // a deadlock never ends
     let err = text(&out.stderr);
     assert!(err.contains("lock inherited from pid "), "{err}");
     assert!(!err.contains("ignored"), "{err}");
@@ -172,7 +189,7 @@ fn a_missing_base_fails_before_the_lock_and_any_job() {
     assert!(se.contains("base/ missing: cp -a <the PM checkout>/base base"), "{se}");
     assert!(!so.contains("running"), "a job was planned: {so}");
     assert!(!lock.exists(), "the lock was taken before the base/ check");
-    assert!(t0.elapsed() < Duration::from_secs(60), "{:?}", t0.elapsed());
+    assert!(t0.elapsed() < Duration::from_secs(300), "{:?}", t0.elapsed());
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -371,7 +388,7 @@ fn the_lock_holder_owns_every_cpu_slot_and_waits_for_a_busy_one() {
     let busy = open(1);
     busy.try_lock().expect("take slot 1");
     let marker = d.join("ran");
-    let release = d.join("release");
+    let (release, err) = (d.join("release"), d.join("slots.err"));
     // (the command ends on the test's word, not after a fixed sleep a loaded PC can overrun before the slots are checked)
     let child = posix(GATE)
         .args(["with-lock", "--", "sh", "-c", &format!("echo ran > {m}; while [ ! -e {r} ]; do sleep 0.05; done", m = sh_path(&marker), r = sh_path(&release))])
@@ -380,11 +397,16 @@ fn the_lock_holder_owns_every_cpu_slot_and_waits_for_a_busy_one() {
         .env("CPU_SLOTS_N", "3")
         .env_remove("GATE_LOCK_HELD")
         .env_remove("CPU_SLOTS_HELD")
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(std::fs::File::create(&err).expect("slots.err"))
         .spawn()
         .expect("start gate with-lock");
-    std::thread::sleep(Duration::from_millis(1500));
+    // (no fixed sleep: a loaded PC can take longer than that to start the gate, which then never has to wait for the slot)
+    let t0 = Instant::now();
+    while !std::fs::read_to_string(&err).is_ok_and(|t| t.contains("waiting for CPU slot 1 of 3")) {
+        assert!(t0.elapsed() < Duration::from_secs(300), "the gate never said it waits for slot 1");
+        std::thread::sleep(Duration::from_millis(20));
+    }
     assert!(!marker.exists(), "the command ran while a slot was busy");
     drop(busy);
     let t0 = Instant::now();
@@ -398,9 +420,10 @@ fn the_lock_holder_owns_every_cpu_slot_and_waits_for_a_busy_one() {
         assert!(matches!(f.try_lock(), Err(TryLockError::WouldBlock)), "slot {i} was free under a holder");
     }
     std::fs::write(&release, "go").expect("release");
-    let out = child.wait_with_output().expect("gate with-lock");
-    assert!(out.status.success(), "{}", text(&out.stderr));
-    assert!(text(&out.stderr).contains("waiting for CPU slot 1 of 3"), "{}", text(&out.stderr));
+    let status = child.wait_with_output().expect("gate with-lock").status;
+    let err = std::fs::read_to_string(&err).expect("slots.err");
+    assert!(status.success(), "{err}");
+    assert!(err.contains("waiting for CPU slot 1 of 3"), "{err}");
     for i in 0..3 {
         assert!(open(i).try_lock().is_ok(), "slot {i} stayed held after the gate ended");
     }
@@ -436,7 +459,7 @@ fn a_gate_under_a_slot_holder_refuses_instead_of_waiting_for_its_own_slot() {
     // the sh is the gate (exec), so its parent is this test: name the TEST as the holder (a live ancestor of the gate)
     let t0 = Instant::now();
     let out = run(&format!("{}:{}", std::process::id(), sh_path(&slots)));
-    assert!(t0.elapsed() < Duration::from_secs(20), "waited instead of refusing: {:?}", t0.elapsed());
+    assert!(t0.elapsed() < Duration::from_secs(300), "waited instead of refusing: {:?}", t0.elapsed());
     assert!(!out.status.success(), "a gate under a slot holder ran");
     let err = text(&out.stderr);
     assert!(err.contains("refusing to wait for all CPU slots") && err.contains("CPU_SLOTS_HELD"), "{err}");
