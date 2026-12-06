@@ -1,5 +1,7 @@
 """The pre-push hook refuses direct pushes to main and v1 and lets other branches through."""
+import os
 import pathlib
+import shutil
 import subprocess
 import unittest
 
@@ -7,9 +9,25 @@ HOOK = pathlib.Path(__file__).resolve().parents[2] / 'tools/hooks/pre-push'
 SHA = 'a' * 40
 
 
+def find_sh():
+    """a POSIX shell: `sh` on PATH where there is one; on Windows Git for Windows' bash.exe (never System32's WSL launcher)"""
+    if os.name != 'nt':
+        return shutil.which('sh') or 'sh'
+    cands = [os.environ.get('H720_BASH')]
+    git = shutil.which('git')
+    if git:
+        root = os.path.dirname(os.path.dirname(os.path.realpath(git)))
+        cands += [os.path.join(root, 'bin', 'bash.exe'), os.path.join(os.path.dirname(root), 'bin', 'bash.exe')]
+    cands += [os.path.join(os.environ.get(v, ''), 'Git', 'bin', 'bash.exe') for v in ('ProgramFiles', 'ProgramW6432')]
+    for c in cands:
+        if c and os.path.isfile(c):
+            return c
+    return 'bash'
+
+
 def run(remote_ref):
     line = f'refs/heads/work {SHA} {remote_ref} {SHA}\n'
-    return subprocess.run(['sh', str(HOOK), 'origin', 'url'], input=line, text=True, capture_output=True)
+    return subprocess.run([find_sh(), HOOK.as_posix(), 'origin', 'url'], input=line, text=True, capture_output=True)
 
 
 class PushHook(unittest.TestCase):
@@ -29,7 +47,7 @@ class PushHook(unittest.TestCase):
 
     def test_refuses_delete_of_main(self):
         line = f'(delete) {"0" * 40} refs/heads/main {SHA}\n'
-        r = subprocess.run(['sh', str(HOOK), 'origin', 'url'], input=line, text=True, capture_output=True)
+        r = subprocess.run([find_sh(), HOOK.as_posix(), 'origin', 'url'], input=line, text=True, capture_output=True)
         self.assertEqual(r.returncode, 1)
 
     def test_hook_is_executable_in_git(self):

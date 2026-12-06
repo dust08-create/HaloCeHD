@@ -32,7 +32,7 @@ address too few is a silently dead hook. Each converted hook lists its addresses
 
 EMU_NATIVE=0 (or no C compiler / an unknown unicorn layout) falls back to plain Python hooks with the same interface
 and results; `python3 tests/uc_native.py` runs a self-test of both paths against each other."""
-import ctypes, hashlib, os, shutil, stat, subprocess, sys, tempfile
+import ctypes, hashlib, os, platform, shutil, stat, subprocess, sys, tempfile
 from unicorn import UC_HOOK_CODE
 
 C_SRC = r'''
@@ -115,35 +115,64 @@ _lib = None
 WHY_PYTHON = None          # set when the Python fallback is in use: the reason
 
 
+def _owned_private(path, st):
+    """POSIX: the path is ours and others cannot write it. Windows has neither uid nor mode bits (the per-user profile ACL stands in)"""
+    return os.name == 'nt' or (st.st_uid == os.getuid() and not st.st_mode & 0o022)
+
+
 def private_dir():
     """~/.cache/h720 (or $XDG_CACHE_HOME/h720): created 0700, and refused unless it is a real directory of ours that others cannot write"""
     d = os.path.join(os.environ.get('XDG_CACHE_HOME') or os.path.expanduser('~/.cache'), 'h720')
     os.makedirs(d, mode=0o700, exist_ok=True)
     st = os.lstat(d)
-    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022: raise OSError('%s is not a private directory of this user' % d)
+    if not stat.S_ISDIR(st.st_mode) or not _owned_private(d, st): raise OSError('%s is not a private directory of this user' % d)
     return d
+
+
+def _compilers():
+    """C compilers to try, in order: $CC, cc, gcc; on Windows also clang and the MSYS2 / LLVM installs (not on PATH by default)"""
+    cands = [os.environ.get('CC'), 'cc', 'gcc']
+    if os.name == 'nt':
+        cands += ['clang']
+        for root in (os.environ.get('MSYS2_ROOT') or 'C:/msys64', 'C:/msys64'):
+            cands += [os.path.join(root, d, 'bin', 'gcc.exe') for d in ('ucrt64', 'mingw64', 'clang64')]
+        cands += [os.path.join(os.environ.get(v, ''), 'LLVM', 'bin', 'clang.exe') for v in ('ProgramFiles', 'ProgramW6432')]
+    seen = []
+    for c in cands:
+        if c and c not in seen and (os.name != 'nt' or os.path.isabs(c) is False or os.path.isfile(c)): seen.append(c)
+    return seen
 
 
 def build_so(c_src, stem):
     """the shared object for c_src, built once per source text in the private directory: compiled in a fresh mkdtemp inside it, then renamed
-    into place (parallel suites may race). An existing .so is loaded only if it is a regular file of ours that others cannot write."""
-    tag = hashlib.sha256((c_src + sys.platform + os.uname().machine).encode()).hexdigest()[:16]
-    so = os.path.join(private_dir(), '%s_%s.so' % (stem, tag))
+    into place (parallel suites may race). An existing .so is loaded only if it is a regular file of ours that others cannot write.
+    (Windows: a .dll, same flow; the helpers are plain C with the one x64 calling convention unicorn also uses; no runtime DLLs needed.)"""
+    tag = hashlib.sha256((c_src + sys.platform + platform.machine()).encode()).hexdigest()[:16]
+    ext = '.dll' if os.name == 'nt' else '.so'
+    so = os.path.join(private_dir(), '%s_%s%s' % (stem, tag, ext))
     if not os.path.lexists(so):
-        work = tempfile.mkdtemp(dir=os.path.dirname(so)); src = os.path.join(work, 'x.c'); tmp = os.path.join(work, 'x.so')
+        work = tempfile.mkdtemp(dir=os.path.dirname(so)); src = os.path.join(work, 'x.c'); tmp = os.path.join(work, 'x' + ext)
         err = 'no C compiler (tried $CC, cc, gcc)'
+        flags = ['-O2', '-shared', '-static-libgcc'] if os.name == 'nt' else ['-O2', '-shared', '-fPIC']
         try:
-            fd = os.open(src, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            fd = os.open(src, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0), 0o600)
             with os.fdopen(fd, 'w') as fh: fh.write(c_src)
-            for cc in [c for c in (os.environ.get('CC'), 'cc', 'gcc') if c]:
-                try: p = subprocess.run([cc, '-O2', '-shared', '-fPIC', '-o', tmp, src], capture_output=True, text=True)
+            for cc in _compilers():
+                env = None
+                if os.name == 'nt' and os.path.isabs(cc): env = dict(os.environ, PATH=os.path.dirname(cc) + os.pathsep + os.environ.get('PATH', ''))   # MSYS2 gcc finds its cc1 / as / ld DLLs only through PATH
+                try: p = subprocess.run([cc, *flags, '-o', tmp, src], capture_output=True, text=True, env=env)
                 except OSError: continue
-                if p.returncode == 0: os.chmod(tmp, 0o755); os.replace(tmp, so); err = None; break      # (chmod: a 0002 umask would leave it group-writable, and the owner check below would refuse it)
+                if p.returncode == 0:
+                    os.chmod(tmp, 0o755)       # (a 0002 umask would leave it group-writable, and the owner check below would refuse it)
+                    try: os.replace(tmp, so)
+                    except OSError:            # Windows: a parallel suite renamed first and has it loaded; ours is the same bytes
+                        if not os.path.lexists(so): raise
+                    err = None; break
                 err = '%s: %s' % (cc, p.stderr.strip()[:200])
         finally: shutil.rmtree(work, ignore_errors=True)
         if err: raise OSError(err)
     st = os.lstat(so)
-    if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022: raise OSError('refusing to load %s (not a regular file of this user, or writable by others)' % so)
+    if not stat.S_ISREG(st.st_mode) or not _owned_private(so, st): raise OSError('refusing to load %s (not a regular file of this user, or writable by others)' % so)
     return ctypes.CDLL(so)
 
 

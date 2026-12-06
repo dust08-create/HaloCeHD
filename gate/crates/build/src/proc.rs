@@ -245,8 +245,10 @@ mod tests {
         assert_eq!(repr_list(&argv(&["nasm", "-f"])), "['nasm', '-f']");
         let e = Fail::os(&io::Error::from_raw_os_error(2), "/x/base/defaultHaloCE.xbe");
         assert_eq!(e.msg, "FileNotFoundError: [Errno 2] No such file or directory: '/x/base/defaultHaloCE.xbe'");
-        let e = check_call(&argv(&["false"]), None).unwrap_err();
-        assert_eq!(e.msg, "subprocess.CalledProcessError: Command '['false']' returned non-zero exit status 1.");
+        // a command that exits 1: `false` where it exists, `cmd /c exit 1` on Windows (no such binary there)
+        let (fail, shown) = if cfg!(windows) { (argv(&["cmd", "/c", "exit 1"]), "['cmd', '/c', 'exit 1']") } else { (argv(&["false"]), "['false']") };
+        let e = check_call(&fail, None).unwrap_err();
+        assert_eq!(e.msg, format!("subprocess.CalledProcessError: Command '{shown}' returned non-zero exit status 1."));
         assert_eq!(check_call(&argv(&["no-such-tool-h720"]), None).unwrap_err().code, 1);
     }
 }
