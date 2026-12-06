@@ -6,7 +6,7 @@
  * (bc_add, res_request_for_map) their results ask for. */
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
-#pragma GCC optimize("no-tree-vectorize")
+#pragma GCC optimize("Os")
 
 #define RES_BOOT_MODE  3u                /* 720P */
 

@@ -11,7 +11,7 @@
  * need no occ_xsave. The asm callers keep `equ` aliases in 51_fb_pool.asm (the #370 pattern) while they remain. */
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
-#pragma GCC optimize("no-tree-vectorize")
+#pragma GCC optimize("Os")
 
 #define FB_POOL_HUGE   0x2A80000u       /* 42.5 MiB: 1080I TB = 3 x 0xAA0000 (10240 x 1088) + Z */
 #define FB_POOL_HIGH   0x07FFAFFFu      /* below D3D's (patched) contiguous limit */
