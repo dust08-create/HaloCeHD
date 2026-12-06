@@ -543,8 +543,11 @@ def verify_upload(name, data, crc, closed_crc):
     if full:
         local = os.path.join(AG, 'upload_probe.bin')
         try:
-            try: download_or_release(name, local, READBACK_LIMIT)
-            except RuntimeError as e: raise DS.Unsafe('upload %s: D:\\%s cannot be read back whole (%s); not launching' % (name, name, e))
+            for attempt in (1, 2):                           # #402: the same one retry as console_identity (the console already checked the upload's crc)
+                try: download_or_release(name, local, READBACK_LIMIT); break
+                except RuntimeError as e:
+                    if attempt == 2 or 'cannot read' in str(e): raise DS.Unsafe('upload %s: D:\\%s cannot be read back whole (%s); not launching' % (name, name, e))
+                    log('verify_upload: read back of %s failed (%s): once more' % (name, e))
             console_release(name)                            # #111: a late duplicate 'G' of a full last chunk would reopen tl_gh on the file after the download ended it
             with open(local, 'rb') as f: got = zlib.crc32(f.read()) & 0xFFFFFFFF
         finally:
@@ -553,7 +556,7 @@ def verify_upload(name, data, crc, closed_crc):
         if got != crc: raise DS.Unsafe('upload %s: D:\\%s read back has crc 0x%08x, the PC\'s is 0x%08x: not launching' % (name, name, got, crc))
     return 'console crc + byte count + size on D:%s' % (' + whole file crc' if full else ' + last chunk')
 UNKNOWN_SIZE = 0xFFFFFFFF
-READBACK_LIMIT = 120                                        # s: a whole-file read back of a file on D: (verify_upload, console_identity)
+READBACK_LIMIT = 300                                        # s (hard cap; download() also stops after GET_STALL_S without a new chunk): a whole-file read back of a file on D: (verify_upload, console_identity)
 GET1_TIMEOUT, GET1_TRIES = 3.0, 3                           # one 'G' read: seconds per try, tries
 RELEASE_OFF = 0xFFFFFF00                                    # a read this far past any end of file
 def console_release(name):
@@ -647,8 +650,11 @@ def console_identity(name, new_crc=None):
             if known is not None and known[off:] == tail: return crc, tag, None      # #86: the size AND the last chunk (already read) agree; else the whole file says
     local = os.path.join(AG, 'good_probe.xbe')
     try:
-        try: download_or_release(name, local, READBACK_LIMIT)
-        except RuntimeError as e: return None, None, 'unreadable on the console (%s)' % e
+        for attempt in (1, 2):                               # #402: one more whole read when the first came up short (a flapping link); the refusal names the last
+            try: download_or_release(name, local, READBACK_LIMIT); break
+            except RuntimeError as e:
+                if attempt == 2 or 'cannot read' in str(e): return None, None, 'unreadable on the console (%s)' % e
+                log('console_identity: read of %s failed (%s): once more' % (name, e))
         console_release(name)                                # #111: same late-duplicate 'G' guard as verify_upload
         crc = DS.crc32_file(local)
     finally:
@@ -785,28 +791,44 @@ def c_play(a):
     elif a.get('file'): NET.send(b'Y' + a['file'].encode() + b'\0')
     else: NET.cmd(9, 1)
     time.sleep(0.5); return pong(2)
-def download(name, local, window=GET_WINDOW, limit=600):
-    """console file -> PC. telem17: size may be unknown (0xFFFFFFFF): the end is the first chunk shorter than 1 KB."""
+GET_RESEND_S, GET_STALL_S = 1.5, 30.0                       # #402: a chunk asked and not answered this long is asked again; no new chunk for GET_STALL_S ends the read
+def download(name, local, window=GET_WINDOW, limit=600, stall=GET_STALL_S):
+    """console file -> PC. telem17: size may be unknown (0xFFFFFFFF): the end is the first chunk shorter than 1 KB.
+    #402: replies carry no file name, so a late reply of an earlier read (a boot flag file read just before: its past-the-end chunks answer
+    with that file's size and 0 B) must not set the size or fill a chunk: such replies are dropped. Chunks lost on a flapping link are
+    asked again after GET_RESEND_S each (not only when the whole queue is idle), and the read gives up when no new chunk came for `stall`
+    s (or at `limit`), with the counts in the error so a refusal says how far it got."""
     while not NET.getq.empty(): NET.getq.get_nowait()
-    size = None; got = {}; fly = set(); t0 = time.time(); top = [0]          # #71: fly = asked and not got (was asked - set(got) per reply: O(n^2))
-    def req(off): fly.add(off); top[0] = max(top[0], off); NET.send(b'G' + struct.pack('<I', off) + name.encode() + b'\0')
+    size = None; got = {}; sent = {}; t0 = time.time(); top = [0]; last = [t0]; seen = [0]
+    def req(off): sent[off] = time.time(); top[0] = max(top[0], off); NET.send(b'G' + struct.pack('<I', off) + name.encode() + b'\0')
     def missing(): return [o for o in range(0, size if size is not None else top[0] + 1024, 1024) if o not in got]
+    def resend():
+        now = time.time(); late = sorted(o for o, t in sent.items() if now - t > GET_RESEND_S)
+        for o in late[:window]: req(o)
     for o in range(0, 1024 * window, 1024): req(o)
-    while time.time() - t0 < limit:
+    while time.time() - t0 < limit and time.time() - last[0] < stall:
         try: (off, sz, st), d = NET.getq.get(timeout=0.5)
-        except queue.Empty:
-            for o in missing()[:window]: req(o)
-            continue
+        except queue.Empty: resend(); continue
+        seen[0] += 1
         if st < 0 or sz == 0: raise RuntimeError('console cannot read %s (status 0x%x)' % (name, st & 0xFFFFFFFF))
-        if sz != 0xFFFFFFFF: size = sz
+        if sz != 0xFFFFFFFF and (off >= sz or (size is not None and sz != size) or len(d) != min(1024, sz - off)): continue     # a late reply of another file, or a damaged one
+        if sz != 0xFFFFFFFF:
+            if size is None: size = sz
         elif len(d) < 1024 and (size is None or off + len(d) < size): size = off + len(d)
-        got[off] = d; fly.discard(off)
+        if size is not None:
+            for o in [o for o in sent if o >= size]: del sent[o]              # asked past the end before the size was known
+        if off not in got: got[off] = d; last[0] = time.time()
+        sent.pop(off, None)                                                   # sent = asked and not answered (#71: no O(n^2) scan per reply)
         if size is not None and len(got) >= -(-size // 1024) and not missing(): break     # (the full scan only once every chunk could be in)
-        inflight = len(fly)
+        inflight = len(sent)
         nxt = top[0] + 1024
         while inflight < window and (size is None or nxt < size):
             req(nxt); nxt += 1024; inflight += 1
-    if size is None or missing(): raise RuntimeError('download %s incomplete' % name)
+        resend()
+    if size is None or missing():
+        raise RuntimeError('download %s incomplete (%d of %s chunks in %.0f s, %d replies, %s)' % (
+            name, len(got), -(-size // 1024) if size is not None else '?', time.time() - t0, seen[0],
+            'no new chunk for %.0f s' % (time.time() - last[0]) if time.time() - last[0] >= stall else 'time limit'))
     data = b''.join(got[o] for o in range(0, size, 1024))[:size]
     os.makedirs(os.path.dirname(local), exist_ok=True)
     with open(local, 'wb') as f: f.write(data)

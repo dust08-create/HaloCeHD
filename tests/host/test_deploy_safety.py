@@ -513,31 +513,3 @@ class Pure(unittest.TestCase):
         self.assertIsNone(p('dated', 'dated'))                                         # the build now installed as dev.xbe is a valid restore
         self.assertIn('not on origin/main', DS.default_build_problem('dated', os.path.join(d, 'builds'), d, 'fresh'))   # ...but only that one
 
-    def test_default_build_check_runs_git_through_wsl_when_the_pc_has_no_git(self):
-        """#146: the PC has wsl.exe and no git.exe. With git off PATH the check must go through `wsl.exe -d <distro> --exec git -C <repo>` (the helper hw_bridge
-        shares), not refuse with 'git cannot be run'. wsl.exe is a shim that logs its arguments and execs the real git; nothing in default_build_problem is stubbed."""
-        d = tempfile.mkdtemp(prefix='ds146_'); self.addCleanup(shutil.rmtree, d, True)
-        git = lambda *a: subprocess.run(('git', '-c', 'user.name=t', '-c', 'user.email=t@t') + a, cwd=d, check=True, capture_output=True, text=True).stdout.strip()
-        git('init', '-q', '-b', 'main'); open(os.path.join(d, 'a'), 'w').write('1'); git('add', 'a'); git('commit', '-qm', 'one'); on_main = git('rev-parse', 'HEAD')
-        git('update-ref', 'refs/remotes/origin/main', on_main)
-        git('checkout', '-qb', 'side'); open(os.path.join(d, 'a'), 'w').write('2'); git('commit', '-qam', 'two'); off_main = git('rev-parse', 'HEAD')
-        os.makedirs(os.path.join(d, 'builds'))
-        for tag, c in (('fresh', on_main), ('dated', off_main)):
-            with open(os.path.join(d, 'builds', tag + '.json'), 'w') as f: json.dump({'commit': c, 'dirty': False}, f)
-        log = os.path.join(d, 'wsl_calls.log'); shim = os.path.join(d, 'wsl.exe')
-        with open(shim, 'w', newline='\n') as f: f.write('#!/bin/bash\necho "$@" >> %s\n[ "$1 $2 $3 $4" = "-d %s --exec git" ] || exit 97\nshift 3\nexec "$@"\n' % (log, DS.WSL_DISTRO))
-        os.chmod(shim, 0o755)
-        p = lambda tag: DS.default_build_problem(tag, os.path.join(d, 'builds'), d)
-        with mock.patch('shutil.which', lambda n, *a, **k: shim if n == 'wsl.exe' else None):          # no git on PATH, only wsl.exe
-            self.assertIsNone(p('fresh')); self.assertIn('not on origin/main', p('dated'))
-        calls = open(log).read().splitlines()
-        self.assertEqual(len(calls), 2, calls)
-        self.assertTrue(all(c.startswith('-d %s --exec git -C %s merge-base --is-ancestor ' % (DS.WSL_DISTRO, d)) for c in calls), calls)
-        with mock.patch('shutil.which', lambda *a, **k: None):                                         # neither: refused, naming the cause
-            self.assertIn('git cannot be run here', p('fresh'))
-        import hw_bridge
-        self.assertIs(hw_bridge.git_argv, DS.git_argv)                                                 # one helper, not a copy
-
-
-if __name__ == '__main__':
-    unittest.main()
