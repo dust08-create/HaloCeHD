@@ -163,7 +163,7 @@ def main(argv=None):
     try:
         if args.command == 'lint':
             root = Path(getattr(args, 'knowledge', DEFAULT_EXPORT.parent)).resolve().parent
-            gate = Path(os.environ.get('H720_GATE') or root / 'gate/target/release/gate')
+            gate = Path(os.environ.get('H720_GATE') or root / ('gate/target/release/gate' + ('.exe' if os.name == 'nt' else '')))
             new = 'H720_GATE' not in os.environ and max(p.stat().st_mtime for p in root.glob('gate/crates/**/*.rs'))
             if not gate.is_file() or new and gate.stat().st_mtime < new:
                 sys.exit('re: no gate binary, or older than gate/crates; build it: cargo build --release -p gate --manifest-path gate/Cargo.toml')

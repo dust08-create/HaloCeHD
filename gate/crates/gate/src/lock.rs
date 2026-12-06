@@ -11,13 +11,13 @@
 //! the slots counts in `waited`, which is not in the wall.
 
 use std::fs::{File, OpenOptions, TryLockError};
-use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
-use std::os::unix::fs::OpenOptionsExt as _;
+use std::io::{Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime};
 
-/// The lock file on the box (the PM's WSL checkout and every worktree share /home/claude).
+/// The lock file on a Linux box (the PM's WSL checkout and every worktree share /home/claude). Other machines (Windows,
+/// a developer's own Linux) use the per-user gate cache, see [`path`].
 pub const BOX_LOCK: &str = "/home/claude/.gate.lock";
 /// Set by `gate with-lock` for its command as `<its pid>:<canonical lock path>`: the lock is held by that ancestor, so a
 /// nested gate or with-lock skips it. Honoured only when the pid is alive, an ancestor of this process, and the path is
@@ -37,7 +37,7 @@ pub fn path(fallback_dir: &Path) -> PathBuf {
     if let Some(p) = std::env::var_os("GATE_LOCK") {
         return PathBuf::from(p);
     }
-    if Path::new("/home/claude").is_dir() { PathBuf::from(BOX_LOCK) } else { fallback_dir.join("gate.lock") }
+    if cfg!(unix) && Path::new("/home/claude").is_dir() { PathBuf::from(BOX_LOCK) } else { fallback_dir.join("gate.lock") }
 }
 
 /// The held lock: released when dropped or when the process ends.
@@ -51,12 +51,36 @@ pub struct Held {
 }
 
 /// Who holds the lock, as the holder wrote it (empty when unknown).
-fn holder(file: &mut File) -> String {
-    let mut s = String::new();
-    if file.seek(SeekFrom::Start(0)).is_ok() {
-        let _ = file.read_to_string(&mut s);
+fn holder(path: &Path) -> String {
+    read_note(path).trim().to_owned()
+}
+
+/// Where a holder's note for the lock file `path` lives. On Unix the note is the lock file's own text. On Windows `File::lock`
+/// is a mandatory byte-range lock that also blocks reads of the file by other processes, so the note sits beside it.
+#[must_use]
+pub fn note_path(path: &Path) -> PathBuf {
+    if cfg!(windows) {
+        let mut s = path.as_os_str().to_owned();
+        s.push(".who");
+        PathBuf::from(s)
+    } else {
+        path.to_path_buf()
     }
-    s.trim().to_owned()
+}
+
+/// The note of the holder of `path` (empty when none or unreadable).
+#[must_use]
+pub fn read_note(path: &Path) -> String {
+    std::fs::read_to_string(note_path(path)).unwrap_or_default()
+}
+
+/// Writes the holder's note for `path`; `file` is the lock handle (the note is written through it on Unix). Best effort.
+pub fn write_note(path: &Path, file: &mut File, text: &str) {
+    if cfg!(windows) {
+        let _ = std::fs::write(note_path(path), text);
+    } else if file.set_len(0).is_ok() && file.seek(SeekFrom::Start(0)).is_ok() {
+        let _ = file.write_all(text.as_bytes());
+    }
 }
 
 /// Takes the exclusive lock on `path` (created when missing), waiting while another process holds it. `say` gets one
@@ -68,13 +92,7 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    let mut file = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .mode(0o666)
-        .open(path)
+    let mut file = open_shared(path)
         .map_err(|e| format!("cannot open the gate lock {}: {e}", path.display()))?;
     // a command run by `gate with-lock` already holds the lock for the whole tree below it: a gate started inside it
     // must not wait on its own ancestor (it would deadlock). Anything else in the variable is not a holder.
@@ -96,7 +114,7 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
             Err(TryLockError::WouldBlock) => {
                 if last_report.is_none_or(|t| t.elapsed() >= REPORT_EVERY) {
                     // the holder writes its name just after taking the lock: give it a moment before naming "someone"
-                    let h = holder(&mut file);
+                    let h = holder(path);
                     if !h.is_empty() || t0.elapsed() >= Duration::from_millis(500) {
                         let by = if h.is_empty() { "another gate run".to_owned() } else { h };
                         say(&format!(
@@ -122,17 +140,20 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
         std::process::id(),
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
     );
-    if file.set_len(0).is_ok() && file.seek(SeekFrom::Start(0)).is_ok() {
-        let _ = file.write_all(note.as_bytes());
-    }
+    write_note(path, &mut file, &note);
     Ok(Held { _file: Some(file), _slots: slots, waited })
 }
 
-/// The parent of `pid` from `/proc/<pid>/stat` (the field after the `)` that closes the command name); None when the
-/// process is gone.
-pub(crate) fn parent_of(pid: u32) -> Option<u32> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()
+/// Opens (creating) a lock file that every user of the box can open (mode 0666 on Unix, where a umask may narrow it).
+pub(crate) fn open_shared(path: &Path) -> std::io::Result<File> {
+    let mut o = OpenOptions::new();
+    o.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        o.mode(0o666);
+    }
+    o.open(path)
 }
 
 /// The pid named by a `GATE_LOCK_HELD` value when it is honoured: `<pid>:<path>` with that pid alive, an ancestor of
@@ -145,14 +166,7 @@ fn inherited_from(value: &str, canon: &Path, me: u32) -> Option<u32> {
     }
     // walk up from us: the claimed holder must be on the chain (a dead pid has no /proc entry, so it never is; a
     // recycled pid is not our ancestor)
-    let mut cur = me;
-    for _ in 0..4096 {
-        cur = parent_of(cur).filter(|p| *p > 0)?;
-        if cur == pid {
-            return Some(pid);
-        }
-    }
-    None
+    crate::sys::ancestors(me).contains(&pid).then_some(pid)
 }
 
 /// Removes `*.gate-tmp` files (a derived-file write that died before its rename) last modified before `cutoff`, under
@@ -176,7 +190,7 @@ fn clean_stale_tmp(cutoff: Option<SystemTime>, say: &mut dyn FnMut(&str)) {
                 && e.metadata().and_then(|m| m.modified()).is_ok_and(|m| m < cutoff)
                 && std::fs::remove_file(&p).is_ok()
             {
-                say(&format!("removed stale {}", p.strip_prefix(&cwd).unwrap_or(&p).display()));
+                say(&format!("removed stale {}", p.strip_prefix(&cwd).unwrap_or(&p).display().to_string().replace('\\', "/")));
             }
         }
     }

@@ -593,7 +593,7 @@ pub fn check(root: &Path) -> Result<Vec<(String, usize, String)>, String> {
             continue;
         }
         let name = rel.rsplit('/').next().unwrap_or(rel).to_owned();
-        basenames.entry(name).or_default().push(p.to_string_lossy().into_owned());
+        basenames.entry(name).or_default().push(p.to_string_lossy().replace('\\', "/"));
     }
     let mut findings = BTreeSet::new();
     for (rel, path) in authored(&root) {

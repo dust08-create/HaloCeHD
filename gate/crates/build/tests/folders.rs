@@ -32,7 +32,11 @@ fn release_without_optional_folders() {
     let _ = std::fs::remove_dir_all(&root);
     copy_tree(&repo.join("src"), &root.join("src"), &["dev", "playtest", "gen"]);
     std::fs::create_dir_all(root.join("base")).unwrap();
-    std::os::unix::fs::symlink(repo.join("base/defaultHaloCE.xbe"), root.join("base/defaultHaloCE.xbe")).unwrap();
+    let (src_xbe, dst_xbe) = (repo.join("base/defaultHaloCE.xbe"), root.join("base/defaultHaloCE.xbe"));
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&src_xbe, &dst_xbe).unwrap();
+    #[cfg(not(unix))]
+    std::fs::hard_link(&src_xbe, &dst_xbe).or_else(|_| std::fs::copy(&src_xbe, &dst_xbe).map(|_| ())).unwrap();
     assert!(!root.join("src/dev").exists());
     assert!(!root.join("src/playtest").exists());
     let out = Command::new(env!("CARGO_BIN_EXE_h720-build"))

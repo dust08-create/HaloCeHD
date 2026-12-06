@@ -4,6 +4,7 @@ Own every timer, counter and meter of the product (D-arch-86, #317): each quanti
 
 State: default-on in release. verification not recorded.
 Release cave: <span title="6075 bytes">5.93 KB</span> (includes alignment).
+Release cave: <span title="6029 bytes">5.89 KB</span> (includes alignment).
 
 ## Routines
 

@@ -9,7 +9,7 @@ Per scene (agent/hw_scenes.json: b30_battle = b30, battle1 = c40): scene-load, t
 slow-down model is OFF for the run (its PMC0 = L2_LINES_IN is taken for the event pairs; native times, the stock-CPU estimate is x g_slow_pm 1910 / 1000), the profiler
 installed (stock histogram + the fine cave histogram over the C module's text), hl_cmd 1 (arm: scope overhead, event self test), the scripted pan played, after --warmup s one
 recording: profiler reset + on, hl_run 1 until HL_CAP rows or --max-seconds, both off, then the dumps. The event pair rotates every frame inside this ONE recording.
---pte: the first scene's deploy goes through pte_job's page-table check (a telem image is past the hardware-checked end, #150): FAIL stops the job.
+--pte: the first scene's deploy goes through pte_job's page-table check: FAIL stops the job.
 Every poke is restored in a finally (hl_cmd 2 puts EvtSel0 / 1 back, profiler off + clock handler back, g_slow_pm, the hardware profile).
 Output: telemetry/hl315/<tag>_<time>/{<scene>.hl.bin, <scene>.chist.bin, <scene>.hist.bin, result.json, table.txt}. Exit 0 = every scene measured, 1 = a scene failed, 2 = setup error, 3 = console down."""
 import argparse, json, os, struct, sys, time
@@ -242,7 +242,7 @@ def main(argv=None):
         if a.pte:
             import pte_job as PTE
             man = json.load(open(os.path.join(builds_dir(), a.build + '.json')))
-            if PTE.run(hw, a.build, PTE.image_end(man), proof=True): print('PTE check FAILED: not measuring'); return 2
+            if PTE.run(hw, a.build, PTE.image_end(man)): print('PTE check FAILED: not measuring'); return 2
         else: print('ensure_build', hw.ensure_build(a.build), flush=True)
         top = run(JobRig(rel, a.build), a, out_dir, rel, at, log=lambda s: print(s, flush=True))
         jdump(top, os.path.join(out_dir, 'result.json'))

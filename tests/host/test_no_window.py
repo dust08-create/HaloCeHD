@@ -17,15 +17,13 @@ NO_WINDOW = 0x08000000
 
 # file (relative to tools/) -> why it never spawns from a Windows process. An entry covers every spawn in the file.
 WSL_SIDE = {
-    'build.py': 'the build driver: runs in WSL (Linux python) on the build checkout, never on the PC',
-    'build_all.py': 'builds every target in WSL worktrees; Linux only',
-    'cpu_slots.py': 'the box-wide CPU slot pool (fcntl.flock): Linux only, runs in WSL',
-    'check_isa.py': 'objdump / nasm host check; Linux toolchain, run by the gate in WSL',
+    'build.py': 'the build driver shim: `python build.py` hands the caller console to h720-build (a hidden console would swallow its output)',
+    'cpu_slots.py': '`run` passes the caller console through to the command it slots (a hidden console would swallow its output)',
+    'packet_runner.py': '`chunk` re-runs itself per packet and passes the caller console through (a hidden console would swallow the output)',
     'packet_check.py': 'clang syntax check of work packets; Linux toolchain, WSL only',
     'packet_make.py': 'makes work packets from the WSL checkout (git, clang)',
-    'packet_runner.py': 'runs work packets in WSL worktrees (start_new_session, POSIX only)',
     'measure/sim/gov_sim.py': 'gcc-built host simulation; Linux only',
-    're/re.py': 'runs the gate binary (gate/target/release/gate), a WSL build',
+    're/re.py': 'runs the gate binary (gate/target/release/gate[.exe]) and passes the caller console through',
 }
 
 

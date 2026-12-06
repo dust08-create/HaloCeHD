@@ -11,7 +11,7 @@ def out(s):
     print(s,flush=True)
     with open(LP,'a') as f: f.write(s+'\n')
 def hw(*a,to=40):
-    p=subprocess.run(['python3','tools/hw.py','--budget',str(to)]+list(a),capture_output=True,text=True,creationflags=DS.win_flags())
+    p=subprocess.run([sys.executable,'tools/hw.py','--budget',str(to)]+list(a),capture_output=True,text=True,creationflags=DS.win_flags())
     try: j=json.loads(p.stdout)
     except Exception: j={'ok':False,'error':(p.stdout[-200:]+p.stderr[-200:])}
     return p.returncode,j

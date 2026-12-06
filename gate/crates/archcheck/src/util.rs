@@ -226,7 +226,12 @@ pub(crate) mod testutil {
 
     /// The repository this crate is in (gate/crates/archcheck/../../..).
     pub(crate) fn repo_root() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap()
+        let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap();
+        // Windows: canonicalize gives a `//?/` verbatim path that never equals the plain paths a glob returns
+        match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+            Some(plain) => PathBuf::from(plain),
+            None => p,
+        }
     }
 }
 

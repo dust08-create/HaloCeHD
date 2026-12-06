@@ -262,29 +262,29 @@
   val, map_sym, dump, main
 - `tools/bug040_trap.py` (77 lines): !/usr/bin/env python3
   symbols, name, annotate, main
-- `tools/build.py` (21 lines): !/usr/bin/env python3
+- `tools/build.py` (23 lines): !/usr/bin/env python3
   ask, info, isa_flags
-- `tools/build_all.py` (285 lines): !/usr/bin/env python3
+- `tools/build_all.py` (288 lines): !/usr/bin/env python3
   git, hexint, parse, from_manifest, run_build, seed_target, tree_bytes, clean_snapshot, snapshot, branch_flavour, last_err, base_tag, base_numbers, main
-- `tools/build_c.py` (20 lines): !/usr/bin/env python3
+- `tools/build_c.py` (21 lines): !/usr/bin/env python3
   _ask, occ_off, cflags, layer_flags, build
 - `tools/capture_cap.py` (222 lines): capture_cap.py - size caps for the PC's capture folders (task #60, owner D-proc-80). stdlib only.
   _read_json, load_caps, running_outdirs, _recent, _is_link, _root_ok, _under, prune, enforce, agent_log_writer, running_jobs
-- `tools/check_isa.py` (75 lines): !/usr/bin/env python3
+- `tools/check_isa.py` (77 lines): !/usr/bin/env python3
   not_p3
-- `tools/cpu_slots.py` (157 lines): !/usr/bin/env python3
-  pool_dir, pool_size, _parent, inherited, _mark, Slot, _note, try_acquire, holder, acquire, slot, main
+- `tools/cpu_slots.py` (143 lines): !/usr/bin/env python3
+  pool_dir, pool_size, inherited, _mark, Slot, _note, try_acquire, holder, acquire, slot, main
 - `tools/crashlog.py` (107 lines): !/usr/bin/env python3
   read_reports, render_report, save_reports
-- `tools/deploy_safety.py` (167 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
-  to_wsl, from_wsl, git_argv, win_flags, Unsafe, crc32_file, _builds, known_crcs, banned_crcs, fallback_problem, image_range_problem, parse_boot_flg, known_bad_problem, default_build_problem
+- `tools/deploy_safety.py` (149 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
+  to_wsl, from_wsl, git_argv, win_flags, Unsafe, crc32_file, _builds, known_crcs, banned_crcs, fallback_problem, parse_boot_flg, known_bad_problem, default_build_problem
 - `tools/fr_log.py` (68 lines): Task 053 flight recorder disk envelope: <u64 receive UTC ns, u32 bytes>, HTLMR v1 packet.
   valid, Recorder, records
 - `tools/fr_view.py` (110 lines): !/usr/bin/env python3
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (5515 lines): !/usr/bin/env python3
+- `tools/hw.py` (5514 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top ...
 - `tools/hw_bridge.py` (635 lines): !/usr/bin/env python3
   git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main
@@ -296,7 +296,7 @@
   defs, clang_file, gcc_sha, gcc_identical, find_func, mutants, host_test, main
 - `tools/packet_make.py` (104 lines): !/usr/bin/env python3
   head, write, clang, hosttest, main
-- `tools/packet_runner.py` (293 lines): !/usr/bin/env python3
+- `tools/packet_runner.py` (295 lines): !/usr/bin/env python3
   sh, git, parse_reply, apply_reply, numbered, build_prompt, ask, tail, run_packet, packets, status_of, main
 - `tools/pngio.py` (126 lines): pngio.py - stdlib-only BMP / PNG helpers for screenshots and capture frames (task #60, D-proc-80).
   decode_bmp, _chunk, encode_png, decode_png, read_rgb, shot_to_png
@@ -312,9 +312,11 @@
 
 - `tools/soak.py` (302 lines): !/usr/bin/env python3
   parser, Runner, main
+- `tools/sysutil.py` (206 lines): Portable process and lock helpers for the tooling (#393, D-proc-119: tooling runs Windows-native, Linux still works).
+  lock_nb, lock_wait, note_path, read_note, write_note, _table, parent_of, alive, ancestors, descendants, kill_tree, new_group_kwargs, kill_group, tool, link_file, python
 - `tools/telem_parse.py` (167 lines): !/usr/bin/env python3
   parse, pct, summary, dump_windows, dump_events, jsummary, csv
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
-- `tools/xbox_agent.py` (1318 lines): !/usr/bin/env python3
+- `tools/xbox_agent.py` (1312 lines): !/usr/bin/env python3
   ppath, load_cfg, log, ip_bytes, local_ipv4s, prefix_len, BootLog, new_build_rows, boot_summary, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, c_deploy_ftp, c_restart, c_reload_config, upload, verify_upload, console_release, download_or_release ...

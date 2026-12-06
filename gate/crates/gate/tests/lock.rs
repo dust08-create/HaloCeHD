@@ -2,7 +2,6 @@
 //! stubs the lock), and once inside a throwaway git repository.
 #![forbid(unsafe_code)]
 
-use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -16,21 +15,29 @@ fn tmp(tag: &str) -> PathBuf {
     d
 }
 
+/// A path as a POSIX shell reads it (forward slashes: a backslash path loses its separators in `sh -c`).
+fn sh_path(p: &Path) -> String {
+    p.display().to_string().replace('\\', "/")
+}
+
 fn text(b: &[u8]) -> String {
     String::from_utf8_lossy(b).into_owned()
 }
 
 /// A `gate with-lock -- sh -c SCRIPT` child on `lock`.
 fn with_lock(lock: &Path, script: &str) -> std::process::Child {
-    Command::new(GATE)
-        .args(["with-lock", "--", "sh", "-c", script])
+    let mut c = Command::new(GATE);
+    c.args(["with-lock", "--", "sh", "-c", script])
         .env("GATE_LOCK", lock)
         .env_remove("GATE_LOCK_HELD") // a gate that runs these tests under with-lock must not leak its own
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0)
-        .spawn()
-        .expect("start gate with-lock")
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        c.process_group(0);
+    }
+    c.spawn().expect("start gate with-lock")
 }
 
 /// Polls until the lock file names THIS holder (the holder writes its pid right after taking the lock; an earlier holder's note
@@ -38,7 +45,9 @@ fn with_lock(lock: &Path, script: &str) -> std::process::Child {
 fn wait_holder(lock: &Path, holder: u32) {
     let t0 = Instant::now();
     let want = format!(", pid {holder},");
-    while !std::fs::read_to_string(lock).is_ok_and(|t| t.contains(&want)) {
+    // (on Windows the note sits in `<lock>.who`: the locked file itself cannot be read)
+    let note = if cfg!(windows) { PathBuf::from(format!("{}.who", lock.display())) } else { lock.to_path_buf() };
+    while !std::fs::read_to_string(&note).is_ok_and(|t| t.contains(&want)) {
         assert!(t0.elapsed() < Duration::from_secs(10), "no holder named in {}", lock.display());
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -46,14 +55,17 @@ fn wait_holder(lock: &Path, holder: u32) {
 
 /// SIGKILL to the child's whole process group (the gate and the command under it).
 fn kill_group(child: &std::process::Child) {
+    #[cfg(unix)]
     let _ = Command::new("kill").args(["-KILL", "--", &format!("-{}", child.id())]).status();
+    #[cfg(not(unix))]
+    let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &child.id().to_string()]).status();
 }
 
 #[test]
 fn two_gate_processes_run_one_after_the_other() {
     let d = tmp("two");
     let (lock, log) = (d.join("gate.lock"), d.join("order"));
-    let script = format!("echo start >> {l}; sleep 1; echo end >> {l}", l = log.display());
+    let script = format!("echo start >> {l}; sleep 1; echo end >> {l}", l = sh_path(&log));
     let t0 = Instant::now();
     // both started together: whichever takes the lock first runs, the other waits for it
     let (a, b) = (with_lock(&lock, &script), with_lock(&lock, &script));
@@ -92,7 +104,7 @@ fn a_killed_holder_frees_the_lock() {
 fn a_gate_started_under_with_lock_does_not_wait_on_its_parent() {
     let d = tmp("nested");
     let lock = d.join("gate.lock");
-    let script = format!("{GATE} with-lock -- true");
+    let script = format!("{} with-lock -- true", sh_path(Path::new(GATE)));
     let t0 = Instant::now();
     let out = with_lock(&lock, &script).wait_with_output().expect("nested");
     assert!(out.status.success(), "{}", text(&out.stderr));
@@ -135,7 +147,7 @@ fn a_missing_base_fails_before_the_lock_and_any_job() {
     let out = Command::new(GATE).args(["--base", "HEAD", "--head", "HEAD"]).current_dir(&d).env("GATE_LOCK", &lock).output().expect("gate");
     assert_eq!(out.status.code(), Some(1));
     let (so, se) = (text(&out.stdout), text(&out.stderr));
-    assert!(se.contains("base/ missing: cp -a /home/claude/ref/base base"), "{se}");
+    assert!(se.contains("base/ missing: cp -a <the PM checkout>/base base"), "{se}");
     assert!(!so.contains("running"), "a job was planned: {so}");
     assert!(!lock.exists(), "the lock was taken before the base/ check");
     assert!(t0.elapsed() < Duration::from_secs(60), "{:?}", t0.elapsed());
@@ -146,7 +158,7 @@ fn a_missing_base_fails_before_the_lock_and_any_job() {
 fn a_gate_run_waits_for_the_lock_and_its_wall_starts_after_it() {
     let d = repo("wait", true);
     let lock = d.join("gate.lock");
-    let holder = with_lock(&lock, "sleep 8"); // long enough that the gate run (its startup, not its wall) is far shorter than the wait, however loaded the PC
+    let holder = with_lock(&lock, if cfg!(windows) { "sleep 45" } else { "sleep 8" }); // (a gate run takes ~25 s of startup on Windows) long enough that the gate run (its startup, not its wall) is far shorter than the wait, however loaded the PC
     wait_holder(&lock, holder.id());
     let out = Command::new(GATE)
         .args(["--no-builds", "--base", "HEAD", "--head", "HEAD"])
@@ -198,7 +210,7 @@ fn a_stray_held_value_waits_on_a_held_lock() {
     let c = canon(&lock);
     // #73: one holder that lets go only when told to (a fixed sleep a loaded PC can overrun would let a stray in unwaited)
     let release = lock.with_file_name("release");
-    let holder = with_lock(&lock, &format!("while [ ! -e {} ]; do sleep 0.05; done", release.display()));
+    let holder = with_lock(&lock, &format!("while [ ! -e {} ]; do sleep 0.05; done", sh_path(&release)));
     wait_holder(&lock, holder.id());
     let me = std::process::id();
     let cases = [
@@ -292,7 +304,7 @@ fn the_lock_holder_owns_every_cpu_slot_and_waits_for_a_busy_one() {
     busy.try_lock().expect("take slot 1");
     let marker = d.join("ran");
     let child = Command::new(GATE)
-        .args(["with-lock", "--", "sh", "-c", &format!("echo ran > {m}; sleep 3", m = marker.display())])
+        .args(["with-lock", "--", "sh", "-c", &format!("echo ran > {m}; sleep 3", m = sh_path(&marker))])
         .env("GATE_LOCK", &lock)
         .env("CPU_SLOTS_DIR", &slots)
         .env("CPU_SLOTS_N", "3")
@@ -338,7 +350,7 @@ fn a_gate_under_a_slot_holder_refuses_instead_of_waiting_for_its_own_slot() {
     busy.try_lock().expect("take slot 0 (the holder's)"); // the only slot of a pool of 1, really locked
     let run = |marker: &str| -> Output {
         Command::new("sh")
-            .args(["-c", &format!("CPU_SLOTS_HELD={marker} exec {GATE} with-lock -- true"), "sh"])
+            .args(["-c", &format!("CPU_SLOTS_HELD={marker} exec {} with-lock -- true", sh_path(Path::new(GATE))), "sh"])
             .env("GATE_LOCK", &lock)
             .env("CPU_SLOTS_DIR", &slots)
             .env("CPU_SLOTS_N", "1")
@@ -352,7 +364,7 @@ fn a_gate_under_a_slot_holder_refuses_instead_of_waiting_for_its_own_slot() {
     };
     // the sh is the gate (exec), so its parent is this test: name the TEST as the holder (a live ancestor of the gate)
     let t0 = Instant::now();
-    let out = run(&format!("{}:{}", std::process::id(), slots.display()));
+    let out = run(&format!("{}:{}", std::process::id(), sh_path(&slots)));
     assert!(t0.elapsed() < Duration::from_secs(20), "waited instead of refusing: {:?}", t0.elapsed());
     assert!(!out.status.success(), "a gate under a slot holder ran");
     let err = text(&out.stderr);
@@ -362,7 +374,7 @@ fn a_gate_under_a_slot_holder_refuses_instead_of_waiting_for_its_own_slot() {
     let mut dead = Command::new("true").spawn().expect("true");
     let dead_pid = dead.id();
     dead.wait().expect("wait");
-    let out = run(&format!("{dead_pid}:{}", slots.display()));
+    let out = run(&format!("{dead_pid}:{}", sh_path(&slots)));
     assert!(out.status.success(), "a stale marker refused: {}", text(&out.stderr));
     let _ = std::fs::remove_dir_all(&d);
 }

@@ -66,6 +66,9 @@ fn run_static(d: &Path) -> (Output, Duration) {
     (o, t.elapsed())
 }
 
+/// "Fails fast": the bound on a --static run (Windows starts every child process slower: git, python, cargo).
+const FAST: Duration = Duration::from_secs(if cfg!(windows) { 60 } else { 15 });
+
 fn text(o: &Output) -> String {
     String::from_utf8_lossy(&o.stdout).into_owned()
 }
@@ -84,7 +87,7 @@ fn asm_growth_fails_fast() {
     let (o, t) = run_static(&d);
     let out = text(&o);
     assert!(!o.status.success(), "{out}");
-    assert!(t < Duration::from_secs(15), "{t:?}: {out}");
+    assert!(t < FAST, "{t:?}: {out}");
     assert!(out.contains("FAIL integ") && out.contains("lines src/asm/10_a.asm grew to 4, baseline 3"), "{out}");
     names_the_skips(&out);
     let _ = std::fs::remove_dir_all(d);
@@ -98,7 +101,7 @@ fn undeclared_cross_module_entry_fails_fast() {
     let (o, t) = run_static(&d);
     let out = text(&o);
     assert!(!o.status.success(), "{out}");
-    assert!(t < Duration::from_secs(15), "{t:?}: {out}");
+    assert!(t < FAST, "{t:?}: {out}");
     assert!(out.contains("FAIL integ") && out.contains("new key call a->b:b2"), "{out}");
     names_the_skips(&out);
     let _ = std::fs::remove_dir_all(d);
@@ -115,7 +118,7 @@ fn every_finding_in_one_pass() {
     put(&d, "src/b.c", &format!("{B}void b2(void) {{ }}\n"));
     let (o, t) = run_static(&d);
     let out = text(&o);
-    assert!(t < Duration::from_secs(15), "{t:?}: {out}");
+    assert!(t < FAST, "{t:?}: {out}");
     // both findings come from the one integ job's report: neither hides the other
     assert!(out.contains("FAIL asm: 1 finding(s)") && out.contains("FAIL own: 1 finding(s)"), "{out}");
     // no build ran: no build jobs, no lock taken, no build output
