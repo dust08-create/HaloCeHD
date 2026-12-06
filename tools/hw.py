@@ -120,6 +120,7 @@ GET_KBS, PUT_KBS = 40.0, 40.0                                          # plannin
 MOUNT_S_PER_MB = float(os.environ.get('HW_MOUNT_S_PER_MB', 2.0))        # real s per MB the agent's file write / read may
                                                                        # cost on its side (never scaled by TS; tests measure it)
 MIN_PONGS = 3                                                          # a speed verify gives up only after this many pongs
+INI_SIZE = 4000                                                            # #417: FX_INI_SIZE (src/fsx.c)
 INI_NAME = 'halo_hd.ini'                                                  # #417: the one ini `put` may write (backup first)
 NAME_OK = re.compile(r'[A-Za-z0-9_.-]{1,47}')                          # the console's upload name rule (telem.c tl_upload)
 SCENE_OK = re.compile(r'[A-Za-z0-9_-]{1,32}')                           # task 014: a scene name (telem.c tl_scene); the file is D:\scene_<name>.bin
@@ -2941,6 +2942,7 @@ def put(local, name, overwrite=False):
     if os.path.commonpath([here, root]) != root: raise HwError('put: %s is outside %s (the agent reads only from there)' % (here, root))
     if not os.path.isfile(here): raise HwError('put: no file %s' % here)
     size = os.path.getsize(here); rel = os.path.relpath(here, root).replace(os.sep, '/')
+    if low == INI_NAME and size != INI_SIZE: raise HwError('put: %s must be exactly %d B (FX_INI_SIZE, src/fsx.c: fx_ini_load resets the settings to defaults on another size); %s is %d B' % (name, INI_SIZE, here, size))
     if not overwrite and any(e[0].lower() == str(name).lower() for e in _ls('', missing_ok=True)):
         raise HwError('put: D:\\%s exists on the console: overwrite=true' % name)
     backup = None

@@ -72,6 +72,12 @@ class PutIni(unittest.TestCase):
         self.assertEqual([c[0] for c in self.calls], ['get', 'agent']); self.assertIn('halo_hd.ini.bak_', out['backup'])
         with open(hw._local(out['backup'])[1], 'rb') as f: self.assertEqual(f.read(), b'vsync=2\n')
 
+    def test_a_wrong_size_ini_is_refused_before_anything_is_sent(self):
+        for n in (0, 6, 3999, 4001):
+            Path(self.src).write_bytes(b'k' * n)
+            with self.assertRaisesRegex(hw.HwError, 'exactly 4000 B'): hw.put(self.src, 'halo_hd.ini', overwrite=True)
+        self.assertEqual(self.calls, [])
+
     def test_no_backup_no_put(self):
         self.fail_get = True
         with self.assertRaisesRegex(hw.HwError, 'backup could not be fetched'): hw.put(self.src, 'halo_hd.ini', overwrite=True)
