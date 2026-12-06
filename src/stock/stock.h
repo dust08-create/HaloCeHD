@@ -34,6 +34,8 @@ static inline stock_ptr_t stk_off(stock_ptr_t p, uint32_t off) { stock_ptr_t q =
 #define STK_CAM_UP          0x2FC6E0u
 #define STK_CAM_MIRROR      0x2FC6ECu
 #define STK_SCREEN_BOUNDS   0x2FC6F4u   /* window viewport, s16 y0 @+0, x0 @+2, y1 @+4, x1 @+6 (0x7E8A0 builds the target-0 viewport from it) */
+#define STK_RENDER_CAMERA   0x2FEB90u   /* render_camera_global: the window desc copy of the current window; +0x2C window rect, +0x34 title-safe rect (s16 y0, x0, y1, x1 each; 0x2FEBBC / 0x2FEBC4) (re/names.tsv) */
+#define STK_LOCAL_PLAYERS   0x2FAD20u   /* g_local_player_info_ptr: [ptr + 0x24] word = local player count (re/names.tsv) */
 #define STK_FR_VERTS        0x2FC7FCu   /* rasterizer_frustum world_vertices[5] (3 f32 each) */
 #define STK_BSP_IB_PTR      0x27FBB0u   /* BSP index buffer (D3D IB, Data +4) used by the env draws 0x7A3D0 */
 #define STK_SLOT_TABLE      0x27CBA8u   /* env draw slot table, 12 B per list id, base index first dword */
