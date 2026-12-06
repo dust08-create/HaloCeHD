@@ -150,7 +150,7 @@ _Static_assert(PQ_GPU_PACE == PQ_GPU_STARVE + 1 && PQ_GPU_FLIP == PQ_GPU_STARVE 
 static u32 pf_gseq, pf_gs[3], pf_gm[3], pf_gn, pf_gwk, pf_gwg;
 u32 pf_gi_n, pf_gi_wk;                               /* the idle split's window: sample frames; the worst starve marker (GM_*, 255 = the lm stamp); the means / maxima are pf_mean / pf_max of the rows */
 static u32 pf_gb, pf_gp;                             /* the busy sum and the Present-side busy sum (gov_busy_pp: the PP timestamp pair, minus the overlay) of the window's sample frames */
-u32 pf_gpp;                                          /* the window mean of the Present-side busy us per sample frame (the PRESENT column of the GPU line = pf_wph_us[UPSC] + this; 0 = no sample) */
+u32 pf_gpp;                                          /* the window mean of the Present-side busy us per sample frame (the PRESENT column of the GPU line = pf_wph_us[UPSC] + this, see ov_n_l3 for the per-path attribution and why it is not an equality with GPU_BUSY; 0 = no sample) */
 
 /* the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count */
 static u32 pf_scale(u32 c, u32 n, u32 s)              /* c cycles of s timed calls, n calls in all: c x n / s (s <= n <= 8 s: the 64-bit product / s fits u32) */
