@@ -904,7 +904,6 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static u16 *ov_dash(u16 *d)` — `src/pf_ov.c:189`; ; flavour: all
 - `static u16 *ov_wms(u16 *d, u32 us)` — `src/pf_ov.c:190`; ; flavour: all
 - `static u16 *ov_gms(u16 *d, u32 us)` — `src/pf_ov.c:191`; ; flavour: all
-- `static u16 *ov_lab(u16 *d, const char *s, u32 us)` — `src/pf_ov.c:192`; ; flavour: all
 - `static u16 *ov_pct(u16 *d, u32 v, u32 fr, u32 ok) /* v as a percentage of the frame (the window means) */` — `src/pf_ov.c:195`; ; flavour: (defined(PFDBG))
 - `static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt) /* a GPU phase column: the window mean of GPU_PHASE (summed phases) of the GPU (pf_wph_us) or CPU (pf_wph_cpu) column */` — `src/pf_ov.c:204`; ; flavour: all
 - `static u16 *ov_n_l1(u16 *d) /* line 1: FPS only (D-arch-116), then the state the release page keeps: resolution, AA, VSYNC mode, displayed (output) resolution */` — `src/pf_ov.c:211`; ; flavour: all

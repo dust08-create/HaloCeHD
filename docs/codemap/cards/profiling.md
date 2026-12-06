@@ -3,7 +3,7 @@
 Own every timer, counter and meter of the product (D-arch-86, #317): each quantity is measured once, in one place, and every reader (governor, stats overlay, telemetry record, measure jobs) reads that one value. Feature code places one-line site macros and never touches a counter.
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="6077 bytes">5.93 KB</span> (includes alignment).
+Release cave: <span title="6093 bytes">5.95 KB</span> (includes alignment).
 
 ## Routines
 
@@ -22,9 +22,9 @@ Release cave: <span title="6077 bytes">5.93 KB</span> (includes alignment).
 - `pf_lw_t1` — pf_lw_t1: the end of a timed call of a sampled net leaf: books the elapsed cycles minus the waits booked inside it (src/pf.h:153)
 - `pf_gov_end` — pf_gov_end: finishes measuring the governor’s own work and books it, net of the waits inside it, to its quantity so its cost is counted accurately (src/pf.c:266)
 - `ov_ph` — ov_ph: one column of the GPU phase line (src/pf_ov.c:204)
-- `ov_lab` — ov_lab: a label followed by a per-frame window mean (src/pf_ov.c:192)
 - `ov_gms` — ov_gms: a GPU read-back row as milliseconds, or a dash without a window or a sample (src/pf_ov.c:191)
-- 53 more supporting routines; request `--card profiling --routine NAME` for a contract.
+- `pf_lf_leave` — pf_lf_leave: books the cycles of a timed leaf call (src/pf.h:142)
+- 52 more supporting routines; request `--card profiling --routine NAME` for a contract.
 
 ## Hooks
 

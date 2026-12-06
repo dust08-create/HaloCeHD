@@ -1170,7 +1170,6 @@ ov_line2	func	src/pf_ov.c	146	the whole text: tier FPS / LIGHT lines, then the l
 ov_dash	func	src/pf_ov.c	189	-
 ov_wms	func	src/pf_ov.c	190	-
 ov_gms	func	src/pf_ov.c	191	-
-ov_lab	func	src/pf_ov.c	192	-
 ov_pct	func	src/pf_ov.c	195	-
 ov_ph	func	src/pf_ov.c	204	-
 ov_n_l1	func	src/pf_ov.c	211	-
