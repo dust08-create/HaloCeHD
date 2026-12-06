@@ -819,7 +819,7 @@
           "evidence": [
             {
               "file": "src/asm/35_hybrid_480w.asm",
-              "line": 476,
+              "line": 469,
               "text": "hy_upscale:"
             }
           ]
