@@ -64,8 +64,7 @@ static struct hyu_state {                      /* the other scalars; the asm rea
 } hyu = { .vp_num = 640, .vp_den = 854 };
 
 /* the asm's views of the struct (35_hybrid_480w.asm equ aliases, 10_core_hooks.asm, 31_present_pacing.asm): directives only, emitted inside hybrid_end */
-#define HYSYM(sym, f) __asm__ volatile(".globl " #sym "
-	.set " #sym ", hyu + %c0" :: "i"(__builtin_offsetof(struct hyu_state, f)))
+#define HYSYM(sym, f) __asm__ volatile(".globl " #sym "\n\t.set " #sym ", hyu + %c0" :: "i"(__builtin_offsetof(struct hyu_state, f)))
 
 /* [p] = [p] * n / d (16 bit, signed, truncating: the asm's hy_scale_short) */
 static void hy_scale_short(volatile u16 *p, u32 n, u32 d)
