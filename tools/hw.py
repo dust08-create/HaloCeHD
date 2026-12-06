@@ -1851,12 +1851,7 @@ WIDGET_RULE_MIN = 0.5      # #225: share of the menu footer rule row (blue line 
 WIDGET_RULE_X = (170, 1110)
 
 
-def widget_fraction(path):
-    """#225: the share of the menu panel's footer rule that is blue in the screenshot at `path` (PNG or BMP, any size: the 1280x720 coordinates are
-    scaled). Measured 12-01: 1.0 on the profile list and the level carousel (shot1546..1548), 0.0 on the bare menu background that load_map ui leaves
-    (shot1533 / 1539 / 1543: the globals say menu, the GPU is busy, no widget), on the attract video and in a level. ValueError / OSError: unreadable."""
-    import pngio
-    w, h, rgb = pngio.read_rgb(path)
+def _footer_rule(w, h, rgb):
     sx, sy = w / 1280.0, h / 720.0
     x0, x1 = int(WIDGET_RULE_X[0] * sx), int(WIDGET_RULE_X[1] * sx); step = max(1, (x1 - x0) // 470)
     best = 0.0
@@ -1869,18 +1864,66 @@ def widget_fraction(path):
     return best
 
 
+def widget_fraction(path):
+    """#225: the share of the menu panel's footer rule that is blue in the screenshot at `path` (PNG or BMP, any size: the 1280x720 coordinates are
+    scaled). Measured 12-01: 1.0 on the profile list and the level carousel (shot1546..1548), 0.0 on the bare menu background that load_map ui leaves
+    (shot1533 / 1539 / 1543: the globals say menu, the GPU is busy, no widget), on the attract video and in a level. ValueError / OSError: unreadable."""
+    import pngio
+    w, h, rgb = pngio.read_rgb(path)
+    return _footer_rule(w, h, rgb)
+
+
+MAIN_MENU_MIN = 1.0       # #428: main_menu_fraction must pass every check (the 5 checks below)
+MAIN_ITEM_ROWS = ((372, 414), (428, 468), (480, 520), (532, 574))   # y bands (1280x720) of CAMPAIGN / MULTIPLAYER / SETTINGS / GAME DEMOS, text x 490..800
+MAIN_ITEM_X = (490, 800)
+MAIN_LOGO_BOX = (240, 1050, 180, 300)                                # the HALO logo band
+
+
+def _main_menu(w, h, rgb):
+    sx, sy = w / 1280.0, h / 720.0
+
+    def share(x0, x1, y0, y1, f):
+        n = k = 0
+        for y in range(int(y0 * sy), max(int(y1 * sy), int(y0 * sy) + 1), 2):
+            for x in range(int(x0 * sx), max(int(x1 * sx), int(x0 * sx) + 1), 2):
+                o = (y * w + x) * 3; n += 1; k += f(rgb[o], rgb[o + 1], rgb[o + 2])
+        return k / float(n or 1)
+    blue = lambda r, g, b: b > 100 and b > r + 60 and b > g + 30                  # the menu item blue (about 30 80 130)
+    lit = lambda r, g, b: blue(r, g, b) or (r > 200 and g > 200 and b > 200)      # ... or the white highlighted item
+    rows = [(share(MAIN_ITEM_X[0], MAIN_ITEM_X[1], a, b, lit), share(MAIN_ITEM_X[0], MAIN_ITEM_X[1], a, b, blue)) for a, b in MAIN_ITEM_ROWS]
+    logo = share(*(MAIN_LOGO_BOX + (lambda r, g, b: b > 150 and r > 120 and g > 130,)))
+    blue_ok = sum(0.08 <= bl <= 0.6 for _, bl in rows)                            # the three un-highlighted items: some blue text, not a blue sky
+    checks = min(blue_ok, 3) + (1 if all(l >= 0.08 for l, _ in rows) else 0) + (1 if 0.05 <= logo <= 0.30 else 0)
+    return checks / 5.0
+
+
+def main_menu_fraction(path):
+    """#428: how much of the drawn MAIN MENU is in the screenshot at `path`: 5 checks, each 0.2: three of the four centred item rows (CAMPAIGN .. GAME DEMOS,
+    y 372..574, x 490..800 at 1280x720) hold menu-blue text (8 to 60 % of the row), every row is lit (blue or the white highlight, at least 8 %), and the HALO
+    logo band is 5 to 30 % bright white-blue. 1.0 = drawn. The main menu has NO footer rule, so widget_fraction reads 0.0 there. Measured on 346 shots (shot1449..1806):
+    the 63 shots passing are all main menus; nearest misses: a level 1658 (rows lit 6 %), the Load Level page 1801 (last row 1 %), a level with a
+    green glow 1458 (no blue rows), blue sky 1699 (rows 61 / 87 %), white snow 1647 / Microsoft logo 1739 (logo or rows too bright). ValueError / OSError: unreadable."""
+    import pngio
+    w, h, rgb = pngio.read_rgb(path)
+    return _main_menu(w, h, rgb)
+
+
 def menu_widget_view():
     """#225: is the menu widget (profile list / carousel / main menu panel) drawn? A screenshot (about 12 s) and widget_fraction. {'widget': True / False,
     'rule': share, 'shot': local png}; 'widget': None and a note when no readable picture came back (cannot tell). The GPU-busy check (#157) alone
-    cannot tell: a bare background and the attract video both keep the GPU busy."""
+    cannot tell: a bare background and the attract video both keep the GPU busy. #428: also 'root' (the main menu, main_menu_fraction, the same picture) and
+    'drawn' (a sub-page footer rule OR the main menu): the main menu has no footer rule."""
     try:
         r = screenshot(False)
         loc = (get(r['file'], overwrite=True) or {}).get('local') if r.get('file') else None        # (a shot number can repeat after a reboot: the older local copy is replaced)
-    except HwError as e: return {'widget': None, 'note': 'screenshot failed: %s' % str(e)[:120]}
-    if not loc: return {'widget': None, 'note': 'no screenshot came back'}
-    try: f = widget_fraction(loc)
-    except (OSError, ValueError, IndexError, ImportError) as e: return {'widget': None, 'shot': loc, 'note': 'unreadable screenshot: %s' % str(e)[:100]}
-    return {'widget': f >= WIDGET_RULE_MIN, 'rule': round(f, 2), 'shot': loc}
+    except HwError as e: return {'widget': None, 'drawn': None, 'root': None, 'note': 'screenshot failed: %s' % str(e)[:120]}
+    if not loc: return {'widget': None, 'drawn': None, 'root': None, 'note': 'no screenshot came back'}
+    try:
+        import pngio
+        w, h, rgb = pngio.read_rgb(loc); f = _footer_rule(w, h, rgb); m = _main_menu(w, h, rgb)
+    except (OSError, ValueError, IndexError, ImportError) as e: return {'widget': None, 'drawn': None, 'root': None, 'shot': loc, 'note': 'unreadable screenshot: %s' % str(e)[:100]}
+    wid, root = f >= WIDGET_RULE_MIN, m >= MAIN_MENU_MIN
+    return {'widget': wid, 'rule': round(f, 2), 'root': root, 'main': round(m, 2), 'drawn': wid or root, 'shot': loc}
 
 
 def _cold_reboot(out, key, why):
@@ -2268,37 +2311,39 @@ def _widget_slots():
     except (HwError, OSError, KeyError): return None
 
 
-def _need_widget(wv, what):
-    """True drawn, False not; an unreadable picture (None) cannot prove it: a failed check (the job must not go on blind)"""
-    if wv['widget'] is None: raise HwError('%s: cannot verify the menu widget (%s)' % (what, wv.get('note')))
-    return wv['widget']
+def _need_widget(wv, what, key='widget'):
+    """True drawn, False not; an unreadable picture (None) cannot prove it: a failed check (the job must not go on blind). key: 'widget' = the sub-page footer rule
+    (menu_path stages), 'drawn' = footer rule or main menu, 'root' = the main menu (#428)"""
+    if wv[key] is None: raise HwError('%s: cannot verify the menu widget (%s)' % (what, wv.get('note')))
+    return wv[key]
 
 
 def menu_ready():
     """#425: from any state (attract demo, bare background after to_menu / a deploy, a level) to a DRAWN main menu, verified: the globals say screen=menu AND the
-    footer-rule reading (menu_widget_view) shows the widget. In a level: to_menu (the pause menu's quit draws it). Not drawn: START, START, B (one look after each:
+    main-menu reading (menu_widget_view 'root', #428: the main menu has no footer rule) after the root guard. In a level: to_menu (the pause menu's quit draws it). Not drawn: START, START, B (one look after each:
     the demo's first START can be eaten by its transition, #253). Still not: HwError with the screenshot (the job stops, nothing after it presses blind)."""
     need(); notes = []; v = _live_snap(); _vpad()
     if v['screen'] == 'game':
         try: to_menu(); notes.append('left the level via the pause menu')
         except HwError as e: notes.append('to_menu failed (%s): START' % str(e)[:80]); press('START', 6, 6); nap(MENU_NAP['START'])
         v = _snap()
-    wv = {}; sent = []
+    wv = {}; sent = []; guarded = False
     for i in range(len(MENU_READY_PRESSES) + 1):
         if v['screen'] == 'menu':
             wv = menu_widget_view()
-            if _need_widget(wv, 'menu_ready'): break
+            if _need_widget(wv, 'menu_ready', 'drawn'): break
         else: wv = {}
         if i == len(MENU_READY_PRESSES): break
         b = MENU_READY_PRESSES[i]; press(b, 6, 6); nap(MENU_NAP[b]); sent.append(b); v = _snap()
-    if v['screen'] == 'menu' and wv.get('widget'):                   # #428: drawn by ANY route (found, after START / B, after to_menu): a START may have opened a sub-page (the footer rule shows there too): the root guard, once
+    if v['screen'] == 'menu' and wv.get('drawn'):                    # #428: drawn by ANY route (found, after START / B, after to_menu): a START may have opened a sub-page (the footer rule shows there too): the root guard, once, ends on the MAIN MENU reading (main_menu_fraction: drawn, no footer rule)
         for _ in range(MENU_ROOT_B): press('B', 6, 6); nap(MENU_NAP['B']); sent.append('B')
-        wv = menu_widget_view(); notes.append('root guard: B x%d to the main menu' % MENU_ROOT_B)
-        if not _need_widget(wv, 'menu_ready (after B)'): v = _snap()
-    if not (v['screen'] == 'menu' and wv.get('widget')):
-        raise HwError('menu_ready: no drawn menu (screen %s, widget %s, rule %s, screenshot %s) after %s: the menu is the attract video or a bare background; relaunch (cold reboot) and retry %s'
-                      % (v['screen'], wv.get('widget'), wv.get('rule'), wv.get('shot'), ' '.join(sent) or 'no presses', notes))
-    out = dict(screen='menu', widget=True, rule=wv.get('rule'), shot=wv.get('shot'), presses=sent, slots=_widget_slots(), notes=notes)
+        wv = menu_widget_view(); guarded = True; notes.append('root guard: B x%d to the main menu' % MENU_ROOT_B)
+        if _need_widget(wv, 'menu_ready (after B)', 'root'): v = _snap()
+        else: wv = dict(wv, drawn=False)
+    if not (v['screen'] == 'menu' and wv.get('drawn') and (guarded and wv.get('root'))):
+        raise HwError('menu_ready: no drawn menu (screen %s, widget %s, rule %s, main menu %s, screenshot %s) after %s: the menu is the attract video or a bare background; relaunch (cold reboot) and retry %s'
+                      % (v['screen'], wv.get('widget'), wv.get('rule'), wv.get('main'), wv.get('shot'), ' '.join(sent) or 'no presses', notes))
+    out = dict(screen='menu', widget=True, root=True, rule=wv.get('rule'), main=wv.get('main'), shot=wv.get('shot'), presses=sent, slots=_widget_slots(), notes=notes)
     log('hw', 'menu_ready', {}, out); return out
 
 
@@ -5295,8 +5340,16 @@ class Sim:
         w, h = 320, 180; rows = []
         for y in range(h - 1, -1, -1):                                              # bottom-up
             if s.black: rows.append(bytes(3 * w)); continue                         # #253: the black screen (tests) is black in the picture too
-            blue = s.widget and s.screen == 'menu' and 150 <= y < 158
-            rows.append(bytes((20, 12, 10)) * 42 + bytes((200, 120, 30)) * 236 + bytes((20, 12, 10)) * 42 if blue else bytes((20, 12, 10)) * w)
+            sub = s.widget and s.screen == 'menu' and (s.mstate or 'main') != 'main'          # #428: a sub-page has the footer rule, the main menu (the root) has NOT
+            root = s.widget and s.screen == 'menu' and not sub
+            blue = sub and 150 <= y < 158
+            row = bytes((20, 12, 10)) * w
+            if blue: row = bytes((20, 12, 10)) * 42 + bytes((200, 120, 30)) * 236 + bytes((20, 12, 10)) * 42
+            elif root and 50 <= y < 58: row = bytes((20, 12, 10)) * 70 + bytes((240, 235, 230)) * 120 + bytes((20, 12, 10)) * 130      # the HALO logo band (BGR)
+            elif root and any(a <= y < a + 3 for a in (95, 108, 121, 134)):                 # the four item rows: the first white (highlighted), the others blue (BGR 130 80 30)
+                c = bytes((240, 240, 240)) if y < 98 else bytes((130, 80, 30))
+                row = bytes((20, 12, 10)) * 140 + c * 40 + bytes((20, 12, 10)) * 140
+            rows.append(row)
         px = b''.join(rows)
         return b'BM' + struct.pack('<IHHI', 54 + len(px), 0, 0, 54) + struct.pack('<IiiHHIIiiII', 40, w, h, 1, 24, 0, len(px), 2835, 2835, 0, 0) + px
 
