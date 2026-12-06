@@ -159,7 +159,8 @@ def build_so(c_src, stem):
             with os.fdopen(fd, 'w') as fh: fh.write(c_src)
             for cc in _compilers():
                 env = None
-                if os.name == 'nt' and os.path.isabs(cc): env = dict(os.environ, PATH=os.path.dirname(cc) + os.pathsep + os.environ.get('PATH', ''))   # MSYS2 gcc finds its cc1 / as / ld DLLs only through PATH
+                if os.name == 'nt' and os.path.isabs(cc):       # MSYS2 gcc finds its cc1 / as / ld DLLs only through PATH (the compiler gets just PATH, SystemRoot and the temp folders)
+                    env = {k: os.environ.get(k, '') for k in ('SystemRoot', 'TEMP', 'TMP')}; env['PATH'] = os.path.dirname(cc) + os.pathsep + os.environ.get('PATH', '')
                 try: p = subprocess.run([cc, *flags, '-o', tmp, src], capture_output=True, text=True, env=env)
                 except OSError: continue
                 if p.returncode == 0:
