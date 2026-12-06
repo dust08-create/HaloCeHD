@@ -138,10 +138,10 @@ flowchart LR
 ## Ordering evidence
 
 - `seam_bsp_stub` @ `0x058DB1` → `src/asm/45_occ_glue.asm:390` (src/asm/11_patch_table.asm:66)
-- `ui_map_load_hook` @ `0x058DD5` → `src/asm/20_menu.asm:160` (src/asm/11_patch_table.asm:143)
-- `mod_opts_init` @ `EVT_TABLE + 3*4` → `src/asm/20_menu.asm:1152` (src/asm/11_patch_table.asm:145)
-- `mod_opts_save` @ `EVT_TABLE + 4*4` → `src/asm/20_menu.asm:1197` (src/asm/11_patch_table.asm:147)
-- `gdi2_dispatch` @ `GDI_TABLE + 2*4` → `src/asm/20_menu.asm:1254` (src/asm/11_patch_table.asm:149)
+- `ui_map_load_hook` @ `0x058DD5` → `src/asm/20_menu.asm:108` (src/asm/11_patch_table.asm:143)
+- `mod_opts_init` @ `EVT_TABLE + 3*4` → `src/asm/20_menu.asm:282` (src/asm/11_patch_table.asm:145)
+- `mod_opts_save` @ `EVT_TABLE + 4*4` → `src/asm/20_menu.asm:327` (src/asm/11_patch_table.asm:147)
+- `gdi2_dispatch` @ `GDI_TABLE + 2*4` → `src/asm/20_menu.asm:384` (src/asm/11_patch_table.asm:149)
 - `present_hook` @ `PRESENT_CALL + 1` → `src/asm/31_present_pacing.asm:17` (src/asm/11_patch_table.asm:152)
 - `present_hook` @ `PRESENT_CALL2 + 1` → `src/asm/31_present_pacing.asm:17` (src/asm/11_patch_table.asm:153)
 - `cine_overlay_hook` @ `0x05D3D0` → `src/asm/35_hybrid_480w.asm:996` (src/asm/11_patch_table.asm:160)

@@ -95,13 +95,13 @@ flowchart LR
 ## src/asm/20_menu.asm
 PART 2  MOD OPTIONS MENU
 
-- Exports / asm entry labels (source candidates): `aa_menu_skip`, `build_page`, `build_ustr`, `child_ref`, `clone`, `gdi2_dispatch`, `mod_edit_list_update`, `mod_help_update`, `mod_menu_boot_init`, `mod_opts_init`, `mod_opts_save`, `mod_ui_inject`, `page_of_menu`, `root_live_apply`, `row_label`, `row_spinner`, `salloc`, `set_refl`, `streq`, `tagid`, `ui_map_load_hook`, `wbytes`
-- Exported data (source candidates): `aa_prev`, `aa_row_dyn`, `aa_row_res`, `g_edit_list_tag`, `g_help_base`, `g_new_data`, `g_new_isustr`, `g_page_menu_tag`, `g_pg`, `g_pgp`, `g_pk`, `g_tmpl_data`, `g_ui_bump`, `g_ui_inject_status`, `g_ui_scratch`, `mod_newtags`, `ui_map_load_ret`
-- Calls modules: `src/asm/30_res_modes.asm`, `src/asm/60_debug_tools.asm`, `src/playtest/64_playtest.asm`
+- Exports / asm entry labels (source candidates): `aa_menu_skip`, `gdi2_dispatch`, `mod_edit_list_update`, `mod_help_update`, `mod_menu_boot_init`, `mod_opts_init`, `mod_opts_save`, `page_of_menu`, `root_live_apply`, `row_spinner`, `ui_map_load_hook`
+- Exported data (source candidates): `aa_prev`, `aa_row_dyn`, `aa_row_res`, `ui_map_load_ret`
+- Calls modules: `src/asm/30_res_modes.asm`, `src/asm/60_debug_tools.asm`, `src/playtest/64_playtest.asm`, `src/ui_inject.c`
 - Called by modules: `src/asm/10_core_hooks.asm`
-- Reads (candidate): `aa_prev`, `aa_row_dyn`, `aa_row_res`, `g_edit_list_tag`, `g_help_base`, `g_new_data`, `g_new_isustr`, `g_page_menu_tag`, `g_pg`, `g_pgp`, `g_pk`, `g_tmpl_data`, `g_ui_bump`, `g_ui_scratch`, `hg_hold`, `mod_newtags`, `pbc_mapgen`, `res_modes`, `ui_map_load_ret`
-- Writes (candidate, includes pointer arguments): `aa_prev`, `g_edit_list_tag`, `g_help_base`, `g_ini_dirty`, `g_new_data`, `g_new_isustr`, `g_page_menu_tag`, `g_pg`, `g_pgp`, `g_pk`, `g_tmpl_data`, `g_ui_bump`, `g_ui_inject_status`, `g_ui_scratch`, `hg_hold`, `mod_newtags`, `pbc_mapgen`, `st_font_map`, `ui_map_load_ret`
-- Address references (indirect access unknown): `cx`, `ok`, `ptr_MmAllocateContiguous`
+- Reads (candidate): `aa_prev`, `aa_row_dyn`, `aa_row_res`, `g_edit_list_tag`, `g_page_menu_tag`, `hg_hold`, `pbc_mapgen`, `res_modes`, `ui_map_load_ret`
+- Writes (candidate, includes pointer arguments): `aa_prev`, `g_ini_dirty`, `hg_hold`, `pbc_mapgen`, `st_font_map`, `ui_map_load_ret`
+- Address references (indirect access unknown): `cx`, `ok`
 - Frame phases (call reachability, conditional): unknown / outside indexed frame paths
 - Ownership regions (ids do not imply order): none observed
 - Map evidence: none observed
@@ -117,6 +117,8 @@ flowchart LR
   n0 --> n3
   n4["src/playtest/64_playtest.asm"]
   n0 --> n4
+  n5["src/ui_inject.c"]
+  n0 --> n5
 ```
 
 ## src/asm/30_res_modes.asm
@@ -3636,6 +3638,27 @@ flowchart LR
   n1 --> n0
   n2["src/interp.c"]
   n0 --> n2
+```
+
+## src/ui_inject.c
+ui_inject.c - the ui module's MOD OPTIONS tag injection (#412, slice U2 of #55; #included by occ.c after ui_opts.c).
+
+- Exports / asm entry labels (source candidates): `ui_boot`, `ui_inject`
+- Exported data (source candidates): `g_edit_list_tag`, `g_page_menu_tag`, `g_ui_bump`, `g_ui_inject_status`, `g_ui_scratch`
+- Calls modules: none observed
+- Called by modules: `src/asm/20_menu.asm`
+- Reads (candidate): `g_new_isustr`, `g_tmpl_data`, `g_ui_bump`, `g_ui_scratch`, `hp`, `i`, `k`, `mod_newtags`, `struct`, `v`
+- Writes (candidate, includes pointer arguments): `g_edit_list_tag`, `g_new_isustr`, `g_page_menu_tag`, `g_tmpl_data`, `g_ui_bump`, `g_ui_inject_status`, `g_ui_scratch`, `hp`, `i`, `mod_newtags`, `v`
+- Address references (indirect access unknown): none observed
+- Frame phases (call reachability, conditional): unknown / outside indexed frame paths
+- Ownership regions (ids do not imply order): none observed
+- Map evidence: none observed
+
+```mermaid
+flowchart LR
+  n0["src/ui_inject.c"]
+  n1["src/asm/20_menu.asm"]
+  n1 --> n0
 ```
 
 ## src/ui_opts.c

@@ -6,58 +6,28 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 
 ## src/asm/20_menu.asm
 
-- **g_tmpl_data** — asm data;
-  - Allocation / declaration / doc: `src/asm/20_menu.asm:121`; owner: `src/asm/20_menu.asm`; size/formula: <code>(16) * (1) * <span title="4 bytes">4 B</span></code>
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/20_menu.asm:344 mod_ui_inject`, `src/asm/20_menu.asm:642 build_page`
-  - Writers (candidate): `src/asm/20_menu.asm:344 mod_ui_inject`
-- **g_new_data** — asm data;
-  - Allocation / declaration / doc: `src/asm/20_menu.asm:124`; owner: `src/asm/20_menu.asm`; size/formula: <code>(192) * (1) * <span title="4 bytes">4 B</span></code>
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/20_menu.asm:344 mod_ui_inject`
-  - Writers (candidate): `src/asm/20_menu.asm:344 mod_ui_inject`, `src/asm/20_menu.asm:642 build_page`
-- **g_new_isustr** — asm data;
-  - Allocation / declaration / doc: `src/asm/20_menu.asm:127`; owner: `src/asm/20_menu.asm`; size/formula: <code>(192) * (1) * <span title="1 bytes">1 B</span></code>
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/20_menu.asm:344 mod_ui_inject`
-  - Writers (candidate): `src/asm/20_menu.asm:344 mod_ui_inject`, `src/asm/20_menu.asm:642 build_page`
-- **g_page_menu_tag** — asm data;
-  - Allocation / declaration / doc: `src/asm/20_menu.asm:130`; owner: `src/asm/20_menu.asm`; size/formula: <code>(8) * (1) * <span title="4 bytes">4 B</span></code>
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/20_menu.asm:1010 page_of_menu`
-  - Writers (candidate): `src/asm/20_menu.asm:642 build_page`
-- **g_help_base** — asm data;
-  - Allocation / declaration / doc: `src/asm/20_menu.asm:133`; owner: `src/asm/20_menu.asm`; size/formula: <code>(8*PAGE_MAXR) * (1) * <span title="2 bytes">2 B</span></code>
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/20_menu.asm:1258 mod_help_update`
-  - Writers (candidate): `src/asm/20_menu.asm:642 build_page`
 - **aa_row_res** — asm data;
-  - Allocation / declaration / doc: `src/asm/20_menu.asm:1129`; owner: `src/asm/20_menu.asm`; size/formula: <code>(1) * (3) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/20_menu.asm:259`; owner: `src/asm/20_menu.asm`; size/formula: <code>(1) * (3) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/20_menu.asm:1053 aa_menu_skip`
+  - Readers (candidate): `src/asm/20_menu.asm:183 aa_menu_skip`
   - Writers (candidate): none observed
 - **aa_row_dyn** — asm data;
-  - Allocation / declaration / doc: `src/asm/20_menu.asm:1132`; owner: `src/asm/20_menu.asm`; size/formula: <code>(1) * (3) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/20_menu.asm:262`; owner: `src/asm/20_menu.asm`; size/formula: <code>(1) * (3) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/20_menu.asm:1053 aa_menu_skip`
+  - Readers (candidate): `src/asm/20_menu.asm:183 aa_menu_skip`
   - Writers (candidate): none observed
 - **aa_prev** — asm data;
-  - Allocation / declaration / doc: `src/asm/20_menu.asm:1135`; owner: `src/asm/20_menu.asm`; size/formula: <code>(1) * (4) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/20_menu.asm:265`; owner: `src/asm/20_menu.asm`; size/formula: <code>(1) * (4) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/20_menu.asm:1053 aa_menu_skip`
-  - Writers (candidate): `src/asm/20_menu.asm:1152 mod_opts_init`
-- **g_ui_scratch** — allocation via ptr_MmAllocateContiguous;
-  - Allocation / declaration / doc: `src/asm/20_menu.asm:152`; owner: `src/asm/20_menu.asm`; size/formula: `UI_SCRATCH_SIZE`
-  - Flavour: all; lifetime: per-frame/transient (hint)
-  - Readers (candidate): `src/asm/20_menu.asm:194 salloc`, `src/asm/20_menu.asm:344 mod_ui_inject`
-  - Writers (candidate): `src/asm/20_menu.asm:143 mod_menu_boot_init`
+  - Readers (candidate): `src/asm/20_menu.asm:183 aa_menu_skip`
+  - Writers (candidate): `src/asm/20_menu.asm:282 mod_opts_init`
 
 ## src/asm/30_res_modes.asm
 
 - **res_modes** — asm data;
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:72`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (10) * <span title="4 bytes">4 B</span> + (1) * (10) * <span title="4 bytes">4 B</span> + (1) * (10) * <span title="4 bytes">4 B</span> + (1) * (10) * <span title="4 bytes">4 B</span> + (1) * (10) * <span title="4 bytes">4 B</span> + (1) * (10) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/20_menu.asm:1053 aa_menu_skip`, `src/asm/30_res_modes.asm:236 res_compute (address; indirect access unknown)`, `src/asm/30_res_modes.asm:563 aa_ok`, `src/asm/30_res_modes.asm:813 res_request_for_map`, `src/asm/35_hybrid_480w.asm:937 hybrid_ana`
+  - Readers (candidate): `src/asm/20_menu.asm:183 aa_menu_skip`, `src/asm/30_res_modes.asm:236 res_compute (address; indirect access unknown)`, `src/asm/30_res_modes.asm:563 aa_ok`, `src/asm/30_res_modes.asm:813 res_request_for_map`, `src/asm/35_hybrid_480w.asm:937 hybrid_ana`
   - Writers (candidate): `src/asm/30_res_modes.asm:236 res_compute (address; indirect access unknown)`
 - **res_mode_dyn** — asm data; exactly like 480P WIDE (hybrid), HUD/UI at 720p.
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:87`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (10) * <span title="4 bytes">4 B</span></code>
@@ -4706,6 +4676,29 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Flavour: all; lifetime: unknown (inspect free/reset path)
   - Readers (candidate): `src/tick.c:331 nmx_pre`, `src/tick.c:391 nmx_post`
   - Writers (candidate): `src/tick.c:331 nmx_pre`, `src/tick.c:391 nmx_post`
+
+## src/ui_inject.c
+
+- **g_tmpl_data** — array;
+  - Allocation / declaration / doc: `src/ui_inject.c:48`; owner: `src/ui_inject.c`; size/formula: `(13) * sizeof(u32)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/ui_inject.c:109 ui_page`, `src/ui_inject.c:228 ui_build`
+  - Writers (candidate): `src/ui_inject.c:109 ui_page`, `src/ui_inject.c:228 ui_build`, `src/ui_inject.c:333 ui_inject`
+- **g_new_isustr** — array;
+  - Allocation / declaration / doc: `src/ui_inject.c:50`; owner: `src/ui_inject.c`; size/formula: `(K_TOTAL) * sizeof(u8)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/ui_inject.c:228 ui_build`
+  - Writers (candidate): `src/ui_inject.c:109 ui_page`, `src/ui_inject.c:228 ui_build`
+- **g_page_menu_tag** — array;
+  - Allocation / declaration / doc: `src/ui_inject.c:51`; owner: `src/ui_inject.c`; size/formula: `(UI_PAGE_COUNT) * sizeof(u32)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/asm/20_menu.asm:140 page_of_menu`
+  - Writers (candidate): `src/ui_inject.c:109 ui_page`
+- **g_ui_scratch** — allocation via MEM_KALLOC;
+  - Allocation / declaration / doc: `src/ui_inject.c:369`; owner: `src/ui_inject.c`; size/formula: `UI_SCRATCH`
+  - Flavour: all; lifetime: per-frame/transient (hint)
+  - Readers (candidate): `src/ui_inject.c:228 ui_build`, `src/ui_inject.c:333 ui_inject`, `src/ui_inject.c:69 ui_salloc`
+  - Writers (candidate): `src/ui_inject.c:366 ui_boot`
 
 ## No observed readers (review candidates, not proof of unused memory)
 

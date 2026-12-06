@@ -303,14 +303,14 @@ const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
 };
 _Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 5, "PAGE_COUNT (20_menu.asm)");
 _Static_assert(O_MSAA_MENU == 3 && UI_AA_LIST == 2, "O_MSAA_MENU / AA_LIST_ID (20_menu.asm)");
-/* new-tag count the injection allocates (20_menu.asm K_TOTAL): K_PAGES + PAGE_COUNT * PAGE_K = (1 + 2 * lists) + pages * (6 + 2 * PAGE_MAXR) */
-_Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) == 113, "K_TOTAL (20_menu.asm)");
+/* new-tag count the injection allocates (ui_inject.c K_TOTAL): K_PAGES + PAGE_COUNT * PAGE_K = (1 + 2 * lists) + pages * (6 + 2 * PAGE_MAXR) */
+_Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) == 113, "K_TOTAL (ui_inject.c)");
 
 /* description pic remap for the 6-item profile edit list (the bitmap has 5 pics) */
 const u16 edit_pic_map[6] UI_A2 = { 0, 1, 2, 3, 2, 4 };
 
 /* ---------------------------------------------------------------------------
- * Template verification (mod_ui_inject): tag index (the TI_* defines of 00_header.asm; the last is UI_TAG_COUNT - 1) and the name the
+ * Template verification (ui_inject): tag index (the last is UI_TAGS - 1, ui_inject.c) and the name the
  * ui.map tag must have, ended by 0xFFFFFFFF. The injection copies these templates, so a different map must not match.
  * ------------------------------------------------------------------------- */
 #define UI_PPE "ui\\shell\\main_menu\\settings_select\\player_setup\\player_profile_edit\\"
