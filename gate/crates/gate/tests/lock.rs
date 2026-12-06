@@ -8,24 +8,31 @@ use std::time::{Duration, Instant};
 
 const GATE: &str = env!("CARGO_BIN_EXE_gate");
 
-/// A command whose PATH holds a POSIX userland (`sh`, `true`, `sleep`): on Windows, Git for Windows' usr/bin is put in front when `sh`
-/// is not already found (a plain PowerShell or cmd PATH has none; a PATH `bash.exe` there is the WSL launcher, not used).
+/// Git for Windows' `usr/bin` (`sh`, `true`, `sleep`): found from `git.exe`'s real path upwards, then `%ProgramFiles%\Git`. Never System32's
+/// WSL `bash.exe`. None off Windows.
+fn git_usr_bin() -> Option<PathBuf> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let from_git = std::env::split_paths(&path)
+        .map(|d| d.join("git.exe"))
+        .find(|g| g.is_file())
+        .map(|g| g.ancestors().skip(1).map(|a| a.join("usr").join("bin")).collect::<Vec<_>>())
+        .unwrap_or_default();
+    let fixed = ["ProgramFiles", "ProgramW6432"].iter().filter_map(std::env::var_os).map(|p| Path::new(&p).join("Git").join("usr").join("bin"));
+    from_git.into_iter().chain(fixed).find(|u| u.join("sh.exe").is_file() && u.join("true.exe").is_file())
+}
+
+/// A command whose PATH starts with Git for Windows' usr/bin on Windows (always: a PATH `sh.exe` alone does not bring `true` or `sleep`),
+/// so it and the gate children it starts find the POSIX tools. Panics with a clear message when Git for Windows is not found.
 fn posix(prog: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut c = Command::new(prog);
     if cfg!(windows) {
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        let has_sh = std::env::split_paths(&path).any(|d| d.join("sh.exe").is_file());
-        if !has_sh {
-            let git = std::env::split_paths(&path).map(|d| d.join("git.exe")).find(|g| g.is_file());
-            let roots = git.and_then(|g| g.parent()?.parent().map(Path::to_path_buf)).into_iter().chain(
-                ["ProgramFiles", "ProgramW6432"].iter().filter_map(std::env::var_os).map(|p| Path::new(&p).join("Git")),
-            );
-            if let Some(usr) = roots.map(|r| r.join("usr").join("bin")).find(|u| u.join("sh.exe").is_file()) {
-                let mut dirs = vec![usr];
-                dirs.extend(std::env::split_paths(&path));
-                c.env("PATH", std::env::join_paths(dirs).expect("PATH"));
-            }
-        }
+        let usr = git_usr_bin().expect("Git for Windows (usr/bin with sh, true, sleep) not found: put git.exe on PATH or install it under Program Files");
+        let mut dirs = vec![usr];
+        dirs.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+        c.env("PATH", std::env::join_paths(dirs).expect("PATH"));
     }
     c
 }
