@@ -6,7 +6,8 @@ usage: python3 tools/build_c.py <gen dir>"""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build import ask
-CC = os.environ.get('H720_CC', 'gcc'); COPT = os.environ.get('H720_COPT', '-O2'); OCC_MAX = 0x24000
+import sysutil
+CC = sysutil.tool('cc'); COPT = os.environ.get('H720_COPT', '-O2'); OCC_MAX = 0x24000
 def _ask(*a, opt=None): return ask(*a, '--cc', CC, '--copt', COPT, *(['--opt', opt] if opt else []))
 _I = _ask('--info'); ORG, STRICT, LAYER_SRC, INT_ONLY = _I['org'], _I['strict'], _I['layer_src'], _I['int_only']
 def occ_off(defines=()): return _ask('--info', '--defines', ','.join(defines))['occ_off']

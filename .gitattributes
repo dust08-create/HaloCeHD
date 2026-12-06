@@ -1,3 +1,7 @@
+* text=auto eol=lf
+# files committed with CRLF on purpose (captured logs, a Windows .cmd): left byte for byte
+tests/fixtures/** -text
+*.cmd -text
 # Generated code map files (#217). `gate codemap --write` / `gate --fix-codemap` rewrite every one of these whole, so
 # whatever a merge leaves in them is replaced; `union` (built in, needs no git config) keeps both sides' lines and
 # never conflicts. After a merge run tools/merge_main.sh, which regenerates them and commits the result.

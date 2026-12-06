@@ -13,7 +13,7 @@ use crate::cmod::{self, ORG, Toolchain, join};
 use crate::flavour::{Flags, HOOK_ORIG, HOOK_VA, STOCK_SHA, cave_size};
 use crate::fr::IMPORTS;
 use crate::json::Value;
-use crate::proc::{Fail, Res, argv, check_call, hx, run_quiet};
+use crate::proc::{Fail, Res, argv, check_call, hx, run_quiet, with_tool};
 use crate::xbe::{ImageSize, add_section};
 
 /// The parsed build arguments (`tools/build.py`'s argparse namespace, after the optimization and tag rules).
@@ -61,11 +61,14 @@ pub fn normpath(p: &str) -> String {
 /// `os.path.abspath`.
 #[must_use]
 pub fn abspath(p: &str) -> String {
-    if p.starts_with('/') {
-        return normpath(p);
+    // Windows (#393): backslashes are separators, and `C:/...` is absolute
+    let p = if cfg!(windows) { p.replace('\\', "/") } else { p.to_owned() };
+    if p.starts_with('/') || (cfg!(windows) && p.as_bytes().get(1) == Some(&b':')) {
+        return normpath(&p);
     }
     let cwd = std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
-    normpath(&join(&cwd, p))
+    let cwd = if cfg!(windows) { cwd.replace('\\', "/") } else { cwd };
+    normpath(&join(&cwd, &p))
 }
 
 /// `os.path.splitext(p)[0]`.
@@ -89,8 +92,8 @@ fn git(root: &str, args: &[&str]) -> Option<String> {
     }
 }
 
-fn first_line(cmd: &[&str]) -> Res<String> {
-    Ok(run_quiet(&argv(cmd), None)?.1.split('\n').next().unwrap_or("").trim().to_owned())
+fn first_line(kind: &str, args: &[&str]) -> Res<String> {
+    Ok(run_quiet(&with_tool(kind, args), None)?.1.split('\n').next().unwrap_or("").trim().to_owned())
 }
 
 /// (lo, hi) of the emulator's kernel-stub / return-sentinel area: `EMU_STUB` in the shared test harness
@@ -260,7 +263,7 @@ pub fn build(root: &str, a: &Args) -> Res<()> {
     );
     write(&w, wrap.as_bytes())?;
     let src_dir = Path::new(&src).parent().map_or_else(String::new, |p| p.to_string_lossy().into_owned());
-    check_call(&argv(&["nasm", "-f", "bin", "-I", &format!("{tp}/"), "-I", &format!("{src_dir}/"), "-o", &b, &w]), Some(Path::new(&tp)))?;
+    check_call(&with_tool("nasm", &["-f", "bin", "-I", &format!("{tp}/"), "-I", &format!("{src_dir}/"), "-o", &b, &w]), Some(Path::new(&tp)))?;
     let cave_bin = read(&b)?;
     let map_text = String::from_utf8_lossy(&read(tmp_map)?).into_owned();
     let asm_used = asm_end(&map_text).map_or(0, |e| e - ORG); // the end of the asm part
@@ -274,7 +277,7 @@ pub fn build(root: &str, a: &Args) -> Res<()> {
     let syms_src = join(&gdir, "occ_syms.inc");
     std::fs::copy(&syms_src, tmp_syms).map_err(|e| Fail::os(&e, &syms_src))?; // the C symbols of THIS build (tests)
     // all C symbols, statics included (profiler attribution)
-    if let Ok((Some(0), nm)) = run_quiet(&argv(&["nm", "-n", &join(&gdir, "occ.elf")]), None) {
+    if let Ok((Some(0), nm)) = run_quiet(&with_tool("nm", &["-n", &join(&gdir, "occ.elf")]), None) {
         let _ = std::fs::write(tmp_nm, nm);
     }
     let occ_bin = join(&gdir, "occ.bin");
@@ -312,9 +315,9 @@ pub fn build(root: &str, a: &Args) -> Res<()> {
         (
             "toolchain".into(),
             Value::Obj(vec![
-                ("nasm".into(), s(&first_line(&["nasm", "-v"])?)),
-                ("gcc".into(), s(&first_line(&["gcc", "--version"])?)),
-                ("ld".into(), s(&first_line(&["ld", "--version"])?)),
+                ("nasm".into(), s(&first_line("nasm", &["-v"])?)),
+                ("gcc".into(), s(&first_line("cc", &["--version"])?)),
+                ("ld".into(), s(&first_line("ld", &["--version"])?)),
             ]),
         ),
         ("base_sha256".into(), s(&base_sha)),

@@ -5,7 +5,7 @@ lists the flags); imported, ask() / info() / isa_flags() return its JSON answers
 Not pooled itself (#362): see docs/modules/tooling.md; wrap a direct build in `python3 tools/cpu_slots.py run -- python3 tools/build.py ...`."""
 import json, os, shutil, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CLI = [shutil.which('cargo') or os.path.expanduser('~/.cargo/bin/cargo'), 'run', '-q', '--release', '--manifest-path',
+CLI = [shutil.which('cargo') or os.path.expanduser('~/.cargo/bin/cargo' + ('.exe' if os.name == 'nt' else '')), 'run', '-q', '--release', '--manifest-path',
        os.path.join(ROOT, 'gate', 'Cargo.toml'), '-p', 'build', '--bin', 'h720-build', '--', '--root', ROOT]
 OPT_LEVELS = ('O2', 'Os', 'O3')
 def ask(*argv):
@@ -18,4 +18,6 @@ def ask(*argv):
     return answer
 def info(*flags): return ask('--info', *flags)        # level, tag, flavour, -D list, OCC_OFF, caves, C flags ...
 def isa_flags(manifest): return ask('--isa-flags', json.dumps(manifest))['flags']
-if __name__ == '__main__': os.execv(CLI[0], CLI + sys.argv[1:])
+if __name__ == '__main__':
+    if os.name == 'nt': sys.exit(subprocess.call(CLI + sys.argv[1:]))   # Windows has no exec: os.execv would return at once and lose the exit status (#393)
+    os.execv(CLI[0], CLI + sys.argv[1:])

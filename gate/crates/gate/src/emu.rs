@@ -1223,7 +1223,8 @@ fn run_key(r: &RunArgs, tag: &str) -> Result<String, String> {
     files.extend(build_tool(&r.tree)?);
     let (xbe, syms, map, stock) = (read(&r.xbe)?, read(&r.map.with_extension("syms"))?, read(&r.map)?, read(&r.tree.join(STOCK))?);
     let nm = read(&r.map.with_extension("nm"))?;
-    let tc = toolchain(&r.tree, "python3")?;
+    let py = crate::sys::python();
+    let tc = toolchain(&r.tree, &py)?;
     Ok(fingerprint(&r.suite, &r.flavour, tag, &Inputs { xbe: &xbe, syms: &syms, nm: &nm, map: &map, stock: &stock, toolchain: &tc }, &files))
 }
 
@@ -1237,6 +1238,7 @@ pub fn run_cmd(args: &[String]) -> ExitCode {
         Ok(r) => r,
         Err(e) => return fail(&e),
     };
+    let py = crate::sys::python();
     let Some(tag) = builds::tag(&r.flavour) else { return fail(&format!("flavour {} is not one the gate builds", r.flavour)) };
     let key = match run_key(&r, tag) {
         Ok(k) => k,
@@ -1250,8 +1252,8 @@ pub fn run_cmd(args: &[String]) -> ExitCode {
     let _ = fs::create_dir_all(&r.out);
     let t0 = Instant::now();
     let file = suite_file(&r.suite);
-    println!("$ python3 {file} {} {}   (fingerprint {key})", r.xbe.display(), r.map.display());
-    let out = Command::new("python3")
+    println!("$ {py} {file} {} {}   (fingerprint {key})", r.xbe.display(), r.map.display());
+    let out = Command::new(&py)
         .arg(&file)
         .arg(&r.xbe)
         .arg(&r.map)
@@ -1264,7 +1266,7 @@ pub fn run_cmd(args: &[String]) -> ExitCode {
         .output();
     let out = match out {
         Ok(o) => o,
-        Err(e) => return fail(&format!("cannot start python3: {e}")),
+        Err(e) => return fail(&format!("cannot start {py}: {e}")),
     };
     let text = String::from_utf8_lossy(&out.stdout);
     let _ = std::io::stdout().write_all(text.as_bytes());

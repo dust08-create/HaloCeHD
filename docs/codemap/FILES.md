@@ -262,18 +262,18 @@
   val, map_sym, dump, main
 - `tools/bug040_trap.py` (77 lines): !/usr/bin/env python3
   symbols, name, annotate, main
-- `tools/build.py` (21 lines): !/usr/bin/env python3
+- `tools/build.py` (23 lines): !/usr/bin/env python3
   ask, info, isa_flags
-- `tools/build_all.py` (283 lines): !/usr/bin/env python3
+- `tools/build_all.py` (288 lines): !/usr/bin/env python3
   git, hexint, parse, from_manifest, run_build, seed_target, tree_bytes, clean_snapshot, snapshot, branch_flavour, last_err, base_tag, base_numbers, main
-- `tools/build_c.py` (20 lines): !/usr/bin/env python3
+- `tools/build_c.py` (21 lines): !/usr/bin/env python3
   _ask, occ_off, cflags, layer_flags, build
 - `tools/capture_cap.py` (222 lines): capture_cap.py - size caps for the PC's capture folders (task #60, owner D-proc-80). stdlib only.
   _read_json, load_caps, running_outdirs, _recent, _is_link, _root_ok, _under, prune, enforce, agent_log_writer, running_jobs
-- `tools/check_isa.py` (75 lines): !/usr/bin/env python3
+- `tools/check_isa.py` (77 lines): !/usr/bin/env python3
   not_p3
-- `tools/cpu_slots.py` (157 lines): !/usr/bin/env python3
-  pool_dir, pool_size, _parent, inherited, _mark, Slot, _note, try_acquire, holder, acquire, slot, main
+- `tools/cpu_slots.py` (143 lines): !/usr/bin/env python3
+  pool_dir, pool_size, inherited, _mark, Slot, _note, try_acquire, holder, acquire, slot, main
 - `tools/crashlog.py` (107 lines): !/usr/bin/env python3
   read_reports, render_report, save_reports
 - `tools/deploy_safety.py` (149 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
@@ -296,7 +296,7 @@
   defs, clang_file, gcc_sha, gcc_identical, find_func, mutants, host_test, main
 - `tools/packet_make.py` (104 lines): !/usr/bin/env python3
   head, write, clang, hosttest, main
-- `tools/packet_runner.py` (293 lines): !/usr/bin/env python3
+- `tools/packet_runner.py` (295 lines): !/usr/bin/env python3
   sh, git, parse_reply, apply_reply, numbered, build_prompt, ask, tail, run_packet, packets, status_of, main
 - `tools/pngio.py` (126 lines): pngio.py - stdlib-only BMP / PNG helpers for screenshots and capture frames (task #60, D-proc-80).
   decode_bmp, _chunk, encode_png, decode_png, read_rgb, shot_to_png
@@ -312,6 +312,8 @@
 
 - `tools/soak.py` (302 lines): !/usr/bin/env python3
   parser, Runner, main
+- `tools/sysutil.py` (206 lines): Portable process and lock helpers for the tooling (#393, D-proc-119: tooling runs Windows-native, Linux still works).
+  lock_nb, lock_wait, note_path, read_note, write_note, _table, parent_of, alive, ancestors, descendants, kill_tree, new_group_kwargs, kill_group, tool, link_file, python
 - `tools/telem_parse.py` (167 lines): !/usr/bin/env python3
   parse, pct, summary, dump_windows, dump_events, jsummary, csv
 - `tools/xbe_info.py` (19 lines): import struct,sys

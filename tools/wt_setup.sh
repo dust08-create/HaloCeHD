@@ -12,7 +12,8 @@ if [ "${1:-}" = --remove ]; then
   [ "$(git -C "$D" rev-parse --git-dir)" != "$(git -C "$D" rev-parse --git-common-dir)" ] || { echo "wt_setup: $D is the main checkout, not a linked worktree: not removed" >&2; exit 1; }
   if [ -e "$D/builds/.snap" ]; then
     exec 9>>"$D/builds/.snap.lock"   # the lock a running build_all holds (flock -n: never delete a snapshot in use)
-    flock -n 9 || { echo "wt_setup: $D/builds/.snap is in use (a build_all holds builds/.snap.lock); nothing removed, retry when it ends" >&2; exit 1; }
+    if command -v flock >/dev/null 2>&1; then flock -n 9; else   # Git Bash has no flock (#393): the same lock through tools/sysutil.py
+      PY=${H720_PY:-python3}; "$PY" -c "" >/dev/null 2>&1 || PY=python; "$PY" "$(dirname "$0")/sysutil.py" trylock "$D/builds/.snap.lock"; fi || { echo "wt_setup: $D/builds/.snap is in use (a build_all holds builds/.snap.lock); nothing removed, retry when it ends" >&2; exit 1; }
     git -C "$D" worktree remove --force "$D/builds/.snap" 2>/dev/null || true; rm -rf "$D/builds/.snap" "$D/builds/.snap.lock"; git -C "$D" worktree prune; fi
   C=$(git -C "$D" rev-parse --path-format=absolute --git-common-dir)   # run git from the common dir: a worktree cannot remove the directory it runs in
   git --git-dir="$C" worktree remove --force "$D" && echo "wt_setup: removed $D and its builds/.snap"
@@ -58,4 +59,4 @@ GT=$(git -C "$REPO" worktree list --porcelain | sed -n '1s/^worktree //p')/gate/
 if [ -d "$GT" ] && [ ! -e "$DIR/gate/target" ] && [ -d "$DIR/gate" ]; then cp -a "$GT" "$DIR/gate/target" && echo "wt_setup: gate/target seeded from $GT"; fi
 ok "$DIR" || { echo "wt_setup: base xbe copy failed the stock sha check" >&2; exit 1; }
 echo "wt_setup: assets from $SRC: base/defaultHaloCE.xbe (stock sha ok), re/maps/ ($(ls "$DIR/re/maps" | wc -l) files)"
-echo "wt_setup: next: cd $DIR && python3 tools/build_all.py TAG"
+echo "wt_setup: next: cd $DIR && python tools/build_all.py TAG   (python3 on Linux)"

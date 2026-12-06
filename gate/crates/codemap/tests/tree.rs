@@ -77,7 +77,12 @@ fn duplicates_preserve_literals() {
 }
 
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().expect("repository root")
+    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().expect("repository root");
+    // Windows: canonicalize gives a verbatim path that never equals the plain paths the tree walk returns
+    match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(plain) => PathBuf::from(plain),
+        None => p,
+    }
 }
 
 /// The page data of the tree, built once per test binary.

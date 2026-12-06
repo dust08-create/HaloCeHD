@@ -18,7 +18,9 @@ Environment: CPU_SLOTS_DIR (default /home/claude/.cache/cpu-slots, else ~/.cache
 usage as a library:  with cpu_slots.slot('what') as s: ...   (s.waited = seconds waited)
 usage as a command:  python3 tools/cpu_slots.py run [--who TEXT] -- CMD ARGS...   (one slot for CMD)
                      python3 tools/cpu_slots.py status                            (who holds which slot)"""
-import fcntl, os, subprocess, sys, threading, time
+import os, subprocess, sys, threading, time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sysutil                                              # #393: flock / process helpers that work on Windows too
 
 N_DEFAULT = 6
 POLL = 0.2
@@ -29,18 +31,12 @@ HELD_ENV = 'CPU_SLOTS_HELD'
 def pool_dir():
     d = os.environ.get('CPU_SLOTS_DIR')
     if d: return d
-    return '/home/claude/.cache/cpu-slots' if os.path.isdir('/home/claude') else os.path.expanduser('~/.cache/cpu-slots')
+    return '/home/claude/.cache/cpu-slots' if not sysutil.WIN and os.path.isdir('/home/claude') else os.path.expanduser('~/.cache/cpu-slots')
 
 
 def pool_size():
     try: return max(1, int(os.environ.get('CPU_SLOTS_N', N_DEFAULT)))
     except ValueError: return N_DEFAULT
-
-
-def _parent(pid):
-    try:
-        with open('/proc/%d/stat' % pid) as f: return int(f.read().rsplit(')', 1)[1].split()[1])
-    except (OSError, ValueError, IndexError): return 0
 
 
 def inherited():
@@ -50,12 +46,7 @@ def inherited():
     try: pid = int(pid)
     except ValueError: return False
     if pid <= 1 or os.path.realpath(d) != os.path.realpath(pool_dir()): return False
-    cur = os.getpid()
-    for _ in range(4096):
-        cur = _parent(cur)
-        if cur <= 0: return False
-        if cur == pid: return True
-    return False
+    return pid in sysutil.ancestors()
 
 
 _mark_lock = threading.Lock(); _marks = 0; _mark_prev = None
@@ -90,11 +81,7 @@ class Slot:
     def __exit__(self, *exc): self.release()
 
 
-def _note(fd, who):
-    try:
-        os.ftruncate(fd, 0); os.lseek(fd, 0, os.SEEK_SET)
-        os.write(fd, ('%s, pid %d, since unix %d' % (who, os.getpid(), time.time())).encode())
-    except OSError: pass
+def _note(fd, path, who): sysutil.write_note(fd, path, '%s, pid %d, since unix %d' % (who, os.getpid(), time.time()))
 
 
 def try_acquire(who, waited=0.0):
@@ -102,19 +89,18 @@ def try_acquire(who, waited=0.0):
     if inherited(): return Slot(None, -1, 0.0)
     d = pool_dir(); os.makedirs(d, exist_ok=True)
     for i in range(pool_size()):
-        fd = os.open(os.path.join(d, 'slot%d' % i), os.O_RDWR | os.O_CREAT, 0o666)
-        try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        p = os.path.join(d, 'slot%d' % i)
+        fd = os.open(p, os.O_RDWR | os.O_CREAT | getattr(os, 'O_BINARY', 0), 0o666)
+        try: sysutil.lock_nb(fd)
         except OSError:
             os.close(fd); continue
-        _note(fd, who)
+        _note(fd, p, who)
         return Slot(fd, i, waited)
     return None
 
 
 def holder(i):
-    try:
-        with open(os.path.join(pool_dir(), 'slot%d' % i)) as f: return f.read().strip()
-    except OSError: return ''
+    return sysutil.read_note(os.path.join(pool_dir(), 'slot%d' % i))
 
 
 def acquire(who, say=None):
@@ -137,8 +123,8 @@ def main(argv):
     if argv[:1] == ['status']:
         os.makedirs(pool_dir(), exist_ok=True)
         for i in range(pool_size()):
-            fd = os.open(os.path.join(pool_dir(), 'slot%d' % i), os.O_RDWR | os.O_CREAT, 0o666)
-            try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); print('slot%d free' % i)
+            fd = os.open(os.path.join(pool_dir(), 'slot%d' % i), os.O_RDWR | os.O_CREAT | getattr(os, 'O_BINARY', 0), 0o666)
+            try: sysutil.lock_nb(fd); print('slot%d free' % i)
             except OSError: print('slot%d busy: %s' % (i, holder(i)))
             os.close(fd)
         return 0

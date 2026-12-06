@@ -3,7 +3,7 @@
 Own every timer, counter and meter of the product (D-arch-86, #317): each quantity is measured once, in one place, and every reader (governor, stats overlay, telemetry record, measure jobs) reads that one value. Feature code places one-line site macros and never touches a counter.
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="6043 bytes">5.9 KB</span> (includes alignment).
+Release cave: <span title="6029 bytes">5.89 KB</span> (includes alignment).
 
 ## Routines
 

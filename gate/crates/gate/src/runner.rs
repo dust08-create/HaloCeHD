@@ -5,7 +5,6 @@
 use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io::{Read as _, Seek as _, SeekFrom};
-use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
@@ -104,6 +103,12 @@ struct Running {
 /// CPU seconds (user+system+waited-for children) of the live members of each process group in `pgids`, from one scan
 /// of /proc (`USER_HZ` is 100). A live member's time is not in its parent's waited-for time until it is reaped, so
 /// nothing is counted twice; time of members that already exited and were reaped sits in their live parent's.
+#[cfg(not(unix))]
+fn group_cpu(pgids: &[u32]) -> Vec<f64> {
+    vec![0.0; pgids.len()] // Windows: no cheap per-tree CPU time without unsafe FFI; the column reads 0
+}
+
+#[cfg(unix)]
 fn group_cpu(pgids: &[u32]) -> Vec<f64> {
     let mut sums = vec![0.0; pgids.len()];
     let Ok(rd) = fs::read_dir("/proc") else { return sums };
@@ -195,50 +200,24 @@ fn fail_tail_n(log: &Path, max_lines: usize) -> String {
     s
 }
 
-/// The descendants of `pid` (children first found by scanning /proc/*/stat for parent ids).
-fn descendants(pid: u32) -> Vec<u32> {
-    let mut parent_of = Vec::new();
-    if let Ok(rd) = fs::read_dir("/proc") {
-        for e in rd.flatten() {
-            let Some(p) = e.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
-            let Ok(stat) = fs::read_to_string(e.path().join("stat")) else { continue };
-            // pid (comm) state ppid ...: comm may hold spaces, so read after the last ')'
-            let Some(rest) = stat.rsplit_once(')').map(|(_, r)| r) else { continue };
-            if let Some(pp) = rest.split_whitespace().nth(1).and_then(|s| s.parse::<u32>().ok()) {
-                parent_of.push((p, pp));
-            }
-        }
-    }
-    let mut out = Vec::new();
-    let mut frontier = vec![pid];
-    while let Some(q) = frontier.pop() {
-        for &(p, pp) in &parent_of {
-            if pp == q && !out.contains(&p) {
-                out.push(p);
-                frontier.push(p);
-            }
-        }
-    }
-    out
-}
-
-/// SIGKILL to a whole process group (each job leads its own, so orphans re-parented away from the job are in it too).
+/// SIGKILL to a whole process group (each job leads its own, so orphans re-parented away from the job are in it too). On
+/// Windows there are no groups: the processes that still link to the job's pid through their parent are killed.
 fn kill_group(pgid: u32) {
-    let _ = Command::new("kill").args(["-KILL", "--", &format!("-{pgid}")]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    #[cfg(unix)]
+    {
+        let _ = Command::new("kill").args(["-KILL", "--", &format!("-{pgid}")]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
+    #[cfg(not(unix))]
+    {
+        crate::sys::kill_pids(&crate::sys::descendants(pgid));
+    }
 }
 
 /// Kills a job at the wall limit: its process group, then any descendant that left the group, then the child.
 fn kill_tree(child: &mut Child) {
-    let pids = descendants(child.id());
+    let pids = crate::sys::descendants(child.id());
     kill_group(child.id());
-    if !pids.is_empty() {
-        let mut cmd = Command::new("kill");
-        cmd.arg("-KILL");
-        for p in &pids {
-            cmd.arg(p.to_string());
-        }
-        let _ = cmd.stdout(Stdio::null()).stderr(Stdio::null()).status();
-    }
+    crate::sys::kill_pids(&pids);
     let _ = child.kill();
     let _ = child.wait();
 }
@@ -251,14 +230,22 @@ fn spawn(job: &Job, logdir: &Path) -> Result<Running, String> {
     let err = fh.try_clone().map_err(|e| e.to_string())?;
     let mut command = Command::new(&job.argv[0]);
     command.args(&job.argv[1..]).current_dir(&job.cwd).envs(job.env.iter().map(|(k, v)| (k.as_str(), v.as_str()))).env("PYTHONUNBUFFERED", "1");
+    if let Some(dir) = crate::sys::toolchain_dir() {
+        command.env("H720_TOOLCHAIN", dir); // #393: the cross toolchain beside the checkout, for jobs run in the cache worktree
+    }
     if let Some((k, v)) = crate::pool::held_env() {
         command.env(k, v); // D-proc-113: the gate holds every CPU slot; a build_all inside a job takes none
     }
-    let child = command
+    command
         .stdin(Stdio::null())
         .stdout(fh)
-        .stderr(err)
-        .process_group(0)
+        .stderr(err);
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        command.process_group(0);
+    }
+    let child = command
         .spawn()
         .map_err(|e| format!("cannot start {}: {e}", job.argv[0]))?;
     Ok(Running { job: job.clone(), child, t0: Instant::now(), log, cpu: 0.0 })
@@ -492,7 +479,7 @@ mod tests {
     fn needs_wait_for_a_pass_and_fail_closed() {
         let d = logdir("needs");
         let order = d.join("order");
-        let o = order.display().to_string();
+        let o = order.display().to_string().replace('\\', "/");
         let jobs = vec![
             // the dependent job has the larger estimate, so plain longest-first would start it first
             Job::new("suite", &["sh", "-c", &format!("echo suite >> {o}")], &d, 9).needs("build"),
@@ -528,7 +515,7 @@ mod tests {
         assert_eq!(priorities(&jobs), [50, 26, 385, 360, 1, 3]);
         // one slot: the build the long suite waits for runs first, then the suite, before the longer-alone tests
         let order = d.join("order");
-        let o = order.display().to_string();
+        let o = order.display().to_string().replace('\\', "/");
         let mk = |n: &str, est| Job::new(n, &["sh", "-c", &format!("echo {n} >> {o}")], &d, est);
         let rows = run(
             vec![mk("tests", 50), mk("build", 25), mk("suite", 360).needs("build")],
@@ -543,6 +530,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)] // /proc and process groups; Windows kills by parent links (sys.rs)
     fn cpu_counts_the_work_of_descendants() {
         let d = logdir("cpu");
         // the work is in a child of the job's shell, which stays alive meanwhile
@@ -571,6 +559,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)] // /proc and process groups; Windows kills by parent links (sys.rs)
     fn wall_limit_kills_the_child_and_its_descendants() {
         let d = logdir("wall");
         let marker = d.join("survived");
@@ -595,6 +584,7 @@ mod tests {
     }
 
     /// Processes whose argv is exactly `sleep <secs>`.
+    #[cfg(unix)]
     fn sleepers(secs: &str) -> Vec<u32> {
         let want = format!("sleep\0{secs}\0");
         fs::read_dir("/proc")
@@ -611,6 +601,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)] // /proc and process groups; Windows kills by parent links (sys.rs)
     fn wall_limit_kills_orphans_of_the_job() {
         // `(sleep &)` re-parents the sleep away from the job's tree: only the process group still holds it
         let d = logdir("orphan");
