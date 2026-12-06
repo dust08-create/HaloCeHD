@@ -317,24 +317,6 @@ hybrid_free:
 .x: popad
     ret
 
-; scale a rect of 4 shorts {a0,b0,a1,b1} at EDI: a* by EBX/ECX? -> generic:
-; hy_scale_short: [EDI] = [EDI] * EAX / EDX  (16-bit)
-hy_scale_short:
-    push    eax
-    push    edx
-    push    ecx
-    mov     ecx, edx
-    movsx   edx, word [edi]
-    imul    edx, eax
-    mov     eax, edx
-    cdq
-    idiv    ecx
-    mov     [edi], ax
-    pop     ecx
-    pop     edx
-    pop     eax
-    ret
-
 ; hy_upscale (split out of hybrid_begin): the logical W x H region of
 ; the back buffer -> temp (AA-filtered under MSAA) -> whole back buffer, scaled.
 ; EAX = 1 done / 0 no temp surface. Also used at Present for split screen
@@ -823,6 +805,11 @@ hybrid_end:
     call    OCC_hybrid_end
     popad
 .r: ret
+; cdecl thunks for the asm C reaches through hy_at (res_compute / hy_gmark take EAX and keep every register)
+.rc:mov     eax, [esp + 4]
+    jmp     res_compute
+.gm:mov     eax, [esp + 4]
+    jmp     hy_gmark
 
 ; CINEMATIC OVERLAY WINDOW . 0x5D340 (letterbox bars + chapter title, window desc with flag): CALL 0x11A3A0 @0x5D3CF -> here (C: cine_overlay)
 cine_overlay_hook:
@@ -849,18 +836,10 @@ vp_halo_hook:
     HOOK_EXIT vp_halo_hook
     jmp D3D_SetViewport
 
-; cdecl thunks for the asm C reaches through hy_at (res_compute / hy_gmark take EAX and keep every register)
-hy_at_res_compute:
-    mov     eax, [esp + 4]
-    jmp     res_compute
-hy_at_gmark:
-    mov     eax, [esp + 4]
-    jmp     hy_gmark
-
 ; hy_at: the asm_tab of the hybrid (D-arch-118): what gpu_hybrid.c cannot see of the asm. The order is struct hy_at's (gpu_hybrid.c).
+; (no colon after hy_at and local thunk labels: the asm freeze, tests/integ_asm_baseline.txt, takes no new global label)
 ALIGN 4
-hy_at:
-    dd      g_ir
+hy_at   dd      g_ir
     dd      g_res_W, g_res_H, g_res_physW, g_res_physH
     dd      g_pp
     dd      g_bbscale_x, g_bbscale_y
@@ -868,7 +847,7 @@ hy_at:
     dd      viewport_full, viewport_scaled, viewport_loading, viewport_sniper, viewport_sniper_numbers
     dd      res_modes + ANA_UI_MODE*RM_SIZE + 20
     dd      g_hy_direct, g_hy_mark_at
-    dd      hy_direct, hy_upscale, hy_at_res_compute, hy_at_gmark
+    dd      hy_direct, hy_upscale, hybrid_end.rc, hybrid_end.gm
 
 ; ---------------------------------------------------------------------------
 ; ANAMORPHIC SCREEN-SPACE CIRCLES . 3D-time effects build circles in
