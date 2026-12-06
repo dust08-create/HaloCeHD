@@ -1,7 +1,13 @@
 caller	callee
 aa1x_alloc	aa1x_free
 aa1x_alloc	fb_pool_alloc
+aa1x_alloc	rs_header
+aa1x_alloc	rs_size
+aa1x_begin	gown_begin
+aa1x_begin	gown_end
 aa1x_free	fb_pool_free
+aa1x_present	gown_begin
+aa1x_present	gown_end
 aa_menu_skip	aa_ok
 aip_pre	nmx_obj
 aip_pre	tkd_vclass
@@ -943,7 +949,6 @@ hyb_snap	hy_use
 hyb_verify	hy_row
 hybrid_alloc	fb_pool_alloc
 hybrid_alloc	hy_alloc_swz
-hybrid_alloc	tile_set
 hybrid_ana	hy_save_scaled
 hybrid_ana	hy_scale_short
 hybrid_ana	hybrid_begin
@@ -958,7 +963,6 @@ hybrid_begin	hybrid_ana
 hybrid_begin	res_compute
 hybrid_end	res_compute
 hybrid_free	fb_pool_free
-hybrid_free	tile_clear
 i3_lap	i3_mark
 i3_lap	i3_pmc
 i3_lap	i3_tsc
@@ -1205,6 +1209,10 @@ mod_ui_inject	salloc
 mod_ui_inject	streq
 mod_ui_inject	tagid
 mod_ui_inject	wbytes
+msaa_resolve	gown_begin
+msaa_resolve	gown_end
+msaa_resolve	gpu_vs_fix
+msaa_resolve	gpu_vs_keep
 nl	pc
 nm_acc	nm_bucket
 nm_bucket	ip_was_seen
@@ -1806,10 +1814,10 @@ res_switch	resolve_free
 res_switch	tile1080_apply
 resolve_alloc	bc_add
 resolve_alloc	fb_pool_alloc
-resolve_alloc	tile_set
+resolve_alloc	rs_header
+resolve_alloc	rs_size
 resolve_free	aa1x_free
 resolve_free	fb_pool_free
-resolve_free	tile_clear
 rk_frame	memcpy
 rk_frame	se_zero32
 rk_frame	tl_us

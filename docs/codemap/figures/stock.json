@@ -10,7 +10,7 @@
       "citations": [
         {
           "file": "docs/modules/stock.md",
-          "line": 31,
+          "line": 32,
           "text": "Header-only release object: zero separate bytes; inline accessors are charged to callers (`gate/crates/build`, cmod.rs). Per-frame GPU work: no independently owned pass."
         }
       ]

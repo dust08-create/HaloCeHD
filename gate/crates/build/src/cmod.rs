@@ -17,16 +17,16 @@ use crate::fr;
 use crate::proc::{Fail, Res, check_call, check_output, hx, with_tool};
 
 pub const ORG: i64 = 0x3B_5000;
-/// Release C offset: 64-byte aligned, after the asm part (O2); S5b (#350) took 0x100 back when the stats asm shrank (release, playtest, telem, ptagent: asm -304 B; study keeps 0x1C800: the `cave_check` test pins it); #397 (the fb pool, resolution state and loading override moved to C) lowered every offset by the asm shrink rounded down to 64 B (release / playtest / ptagent 0x1C0, telem 0x240, study 0x240; each keeps 0x2CC to 0x818 B of asm free), and the `cave_check` pin followed to 0x1C5C0.
-pub const OCC_OFF: i64 = 0x1_6340;
+/// Release C offset: 64-byte aligned, after the asm part (O2); S5b (#350) took 0x100 back when the stats asm shrank (release, playtest, telem, ptagent: asm -304 B; study keeps 0x1C800: the `cave_check` test pins it); #397 (the fb pool, resolution state and loading override moved to C) lowered every offset by the asm shrink rounded down to 64 B (release / playtest / ptagent 0x1C0, telem 0x240, study 0x240; each keeps 0x2CC to 0x818 B of asm free), and the `cave_check` pin followed to 0x1C5C0; #403 (the resolve surface, per-frame resolve, 1x composite and tiling patch moved to C: asm -2160 B release / playtest / ptagent, -2208 B telem) lowered them again by 0x840 (telem 0x880; study follows the playtest ones), the pin to 0x1BD80.
+pub const OCC_OFF: i64 = 0x1_5B00;
 /// TELEM (ptagent included) C offset.
-pub const OCC_OFF_DEBUG: i64 = 0x1_AF40;
+pub const OCC_OFF_DEBUG: i64 = 0x1_A700;
 /// FLIGHTREC (telem) C offset.
-pub const OCC_OFF_FR: i64 = 0x1_AEC0;
+pub const OCC_OFF_FR: i64 = 0x1_A640;
 /// Playtest C offset; ptagent uses the TELEM offset.
-pub const OCC_OFF_PT: i64 = 0x1_7E40;
+pub const OCC_OFF_PT: i64 = 0x1_7600;
 /// Study C offset; keeps 64-byte alignment.
-pub const OCC_OFF_STUDY: i64 = 0x1_C5C0;
+pub const OCC_OFF_STUDY: i64 = 0x1_BD80;
 /// The standalone builder's default room; the build passes the flavour's.
 pub const OCC_MAX: i64 = 0x2_4000;
 

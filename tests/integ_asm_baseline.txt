@@ -1,10 +1,7 @@
 # asm frozen (#109, D-arch-18 check 6): `lines <path>` is the count of non-blank, non-comment lines, `label <name>` a global label.
 # A baseline only shrinks: lower a count or delete a row in the change that removes the asm.
 label aa1x_alloc	1
-label aa1x_begin	1
-label aa1x_free	1
 label aa1x_present	1
-label aa1x_setup_hook	1
 label aa1x_use	1
 label aa_copy_hook	1
 label aa_copy_p1	1
@@ -121,15 +118,6 @@ label fx_res	1
 label fx_sub	1
 label fx_wrap	1
 label fxs_part	1
-label g_aa1p	1
-label g_aa1x_count	1
-label g_aa1x_en	1
-label g_aa1x_halo_bb	1
-label g_aa1x_on	1
-label g_aa1x_pass	1
-label g_aa1x_pres	1
-label g_aa1x_surf	1
-label g_aa1x_va	1
 label g_ana	1
 label g_ana_1mik	1
 label g_ana_ik	1
@@ -413,18 +401,6 @@ label g_res_switch_mode	1
 label g_res_switches	1
 label g_res_tmp	1
 label g_res_xoff	1
-label g_resolve_count	1
-label g_resolve_frame	1
-label g_resolve_frame_n	1
-label g_resolve_last_n	1
-label g_resolve_push	1
-label g_resolve_rect	1
-label g_resolve_state	1
-label g_resolve_va	1
-label g_rs_fx	1
-label g_rs_fy	1
-label g_rs_pitch	1
-label g_rs_size	1
 label g_rtt_alias	1
 label g_rtt_alias_desc	1
 label g_rtt_count	1
@@ -469,9 +445,6 @@ label g_st_x1	1
 label g_sun_hx	1
 label g_tf_elig	1
 label g_tf_save	1
-label g_tile	1
-label g_tile_tmp	1
-label g_tiles_set	1
 label g_tl_bin	1
 label g_tl_bo	1
 label g_tl_bo_last	1
@@ -516,7 +489,6 @@ label g_vp_buf	1
 label g_vp_den	1
 label g_vp_num	1
 label g_vp_on	1
-label g_vsk	1
 label g_vw_t0	1
 label g_wait_all	1
 label g_wait_run	1
@@ -684,7 +656,6 @@ label k_rad2deg	1
 label k_res_menu	1
 label k_res_mp	1
 label k_res_sp	1
-label k_rs_off	1
 label k_shot	1
 label k_shot_custom	1
 label k_shot_max	1
@@ -1012,7 +983,6 @@ label res_site_table	1
 label res_site_value	1
 label res_switch	1
 label resolve_alloc	1
-label resolve_free	1
 label resolve_kernel_exports	1
 label rm_lod_wrap	1
 label root_live_apply	1
@@ -1291,9 +1261,6 @@ label tex_filter_hook	1
 label text_uv_inset_hook	1
 label tf_aniso	1
 label tf_eligible	1
-label tile1080_apply	1
-label tile_clear	1
-label tile_set	1
 label tl_dc_dip	1
 label tl_dc_dv	1
 label tl_dc_idx	1
@@ -1362,8 +1329,8 @@ lines src/asm/30_res_modes.asm	791
 lines src/asm/31_present_pacing.asm	409
 lines src/asm/32_res_switch.asm	398
 lines src/asm/33_dyn_res.asm	417
-lines src/asm/34_msaa_resolve.asm	541
-lines src/asm/35_hybrid_480w.asm	999
+lines src/asm/34_msaa_resolve.asm	245
+lines src/asm/35_hybrid_480w.asm	982
 lines src/asm/36_tex_filter.asm	106
 lines src/asm/40_gpu_timing.asm	453
 lines src/asm/41_clear.asm	145

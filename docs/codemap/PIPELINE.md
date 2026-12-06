@@ -36,11 +36,9 @@ flowchart LR
 ```
 
 - `present_hook` — `src/asm/31_present_pacing.asm:17`; phases: `GM_PRESENT`; regions: none observed
-- `aa1x_begin` — `src/asm/34_msaa_resolve.asm:563`; phases: `GM_PRESENT`; regions: `GOR_HYRT`
-- `aa1x_present` — `src/asm/34_msaa_resolve.asm:578`; phases: `GM_PRESENT`; regions: `GOR_HYRT`
-- `hy_rtt_end` — `src/asm/35_hybrid_480w.asm:266`; phases: `GM_PRESENT`; regions: `GOR_HYRT`
-- `hy_direct_end` — `src/asm/35_hybrid_480w.asm:462`; phases: `GM_PRESENT`; regions: `GOR_HYRT`
-- `hy_upscale` — `src/asm/35_hybrid_480w.asm:492`; phases: `GM_PRESENT`; regions: `GOR_HYUP`
+- `hy_rtt_end` — `src/asm/35_hybrid_480w.asm:259`; phases: `GM_PRESENT`; regions: `GOR_HYRT`
+- `hy_direct_end` — `src/asm/35_hybrid_480w.asm:446`; phases: `GM_PRESENT`; regions: `GOR_HYRT`
+- `hy_upscale` — `src/asm/35_hybrid_480w.asm:476`; phases: `GM_PRESENT`; regions: `GOR_HYUP`
 - `gm_wb` — `src/asm/40_gpu_timing.asm:280`; phases: `GM_WB`; regions: none observed
 - `gm_sky` — `src/asm/40_gpu_timing.asm:304`; phases: `GM_SKY`; regions: none observed
 - `gm_prep` — `src/asm/40_gpu_timing.asm:330`; phases: `GM_PREP`; regions: none observed
@@ -55,6 +53,8 @@ flowchart LR
 - `gm_lmap` — `src/asm/40_gpu_timing.asm:362`; phases: `GM_P1`; regions: none observed
 - `gm_p2` — `src/asm/40_gpu_timing.asm:363`; phases: `GM_P2`; regions: none observed
 - `gm_p3` — `src/asm/40_gpu_timing.asm:364`; phases: `GM_P3`; regions: none observed
+- `gm_p4` — `src/asm/40_gpu_timing.asm:365`; phases: `GM_P4`; regions: none observed
+- `gm_trs` — `src/asm/40_gpu_timing.asm:366`; phases: `GM_TRS`; regions: none observed
 - Additional entry points: see MODULES.md.
 ## SEAM/GEAA
 
@@ -144,7 +144,7 @@ flowchart LR
 - `gdi2_dispatch` @ `GDI_TABLE + 2*4` → `src/asm/20_menu.asm:1671` (src/asm/11_patch_table.asm:149)
 - `present_hook` @ `PRESENT_CALL + 1` → `src/asm/31_present_pacing.asm:17` (src/asm/11_patch_table.asm:152)
 - `present_hook` @ `PRESENT_CALL2 + 1` → `src/asm/31_present_pacing.asm:17` (src/asm/11_patch_table.asm:153)
-- `cine_overlay_hook` @ `0x05D3D0` → `src/asm/35_hybrid_480w.asm:1013` (src/asm/11_patch_table.asm:160)
+- `cine_overlay_hook` @ `0x05D3D0` → `src/asm/35_hybrid_480w.asm:996` (src/asm/11_patch_table.asm:160)
 - `zoom_mask_bind1` @ `0x06C6C7` → `src/asm/50_zoom.asm:77` (src/asm/11_patch_table.asm:161)
 - `zoom_mask_bind2` @ `0x06C6F3` → `src/asm/50_zoom.asm:82` (src/asm/11_patch_table.asm:162)
 - `zoom_mask_bind3` @ `0x06C5A7` → `src/asm/50_zoom.asm:87` (src/asm/11_patch_table.asm:163)
@@ -252,14 +252,14 @@ flowchart LR
 - `clr_hook` @ `0x07E9AC` → `src/asm/41_clear.asm:9` (src/asm/11_patch_table.asm:334)
 - `scope_wrap` @ `0x06C461` → `src/asm/40_gpu_timing.asm:466` (src/asm/11_patch_table.asm:336)
 - `settex_hook` @ `0x181951` → `src/asm/36_tex_filter.asm:102` (src/asm/11_patch_table.asm:338)
-- `flare_ana_hook` @ `0x063E81` → `src/asm/35_hybrid_480w.asm:1117` (src/asm/11_patch_table.asm:340)
-- `sun_ray_stub` @ `0x07244D` → `src/asm/35_hybrid_480w.asm:1137` (src/asm/11_patch_table.asm:345)
+- `flare_ana_hook` @ `0x063E81` → `src/asm/35_hybrid_480w.asm:1100` (src/asm/11_patch_table.asm:340)
+- `sun_ray_stub` @ `0x07244D` → `src/asm/35_hybrid_480w.asm:1120` (src/asm/11_patch_table.asm:345)
 - `zoom_vsc_hook` @ `0x06BC92` → `src/asm/50_zoom.asm:1` (src/asm/11_patch_table.asm:348)
 - `vsm_hook` @ `0x07E40C` → `src/asm/40_gpu_timing.asm:495` (src/asm/11_patch_table.asm:349)
 - `nup_hook` @ `0x07E5CA` → `src/asm/40_gpu_timing.asm:533` (src/asm/11_patch_table.asm:350)
 - `c36_hook` @ `0x07B743` → `src/seam_model.c:293` (src/asm/11_patch_table.asm:351)
-- `vp_halo_hook` @ `0x07E98D + 1` → `src/asm/35_hybrid_480w.asm:1083` (src/asm/11_patch_table.asm:352)
-- `aa1x_setup_hook` @ `0x18544C + 1` → `src/asm/34_msaa_resolve.asm:594` (src/asm/11_patch_table.asm:353)
+- `vp_halo_hook` @ `0x07E98D + 1` → `src/asm/35_hybrid_480w.asm:1066` (src/asm/11_patch_table.asm:352)
+- `aa1x_setup_hook` @ `0x18544C + 1` → `src/gpu_resolve.c:187` (src/asm/11_patch_table.asm:353)
 - `aa_copy_hook` @ `0x18546E + 1` → `src/asm/30_res_modes.asm:896` (src/asm/11_patch_table.asm:354)
 - `aa_copy_hook` @ `0x18550A + 1` → `src/asm/30_res_modes.asm:896` (src/asm/11_patch_table.asm:355)
 - `aa_copy_hook` @ `0x185525 + 1` → `src/asm/30_res_modes.asm:896` (src/asm/11_patch_table.asm:356)
@@ -267,8 +267,8 @@ flowchart LR
 - `fb_pool_alloc` @ `0x188C38` → `src/fb_pool.c:61` (src/asm/11_patch_table.asm:362)
 - `fb_pool_alloc` @ `0x188D10` → `src/fb_pool.c:61` (src/asm/11_patch_table.asm:365)
 - `fb_pool_free` @ `0x188971` → `src/fb_pool.c:83` (src/asm/11_patch_table.asm:369)
-- `screen_tex_hook` @ `0x07E791` → `src/asm/34_msaa_resolve.asm:439` (src/asm/11_patch_table.asm:372)
-- `vis_result_hook` @ `0x0604DB` → `src/asm/34_msaa_resolve.asm:225` (src/asm/11_patch_table.asm:373)
+- `screen_tex_hook` @ `0x07E791` → `src/asm/34_msaa_resolve.asm:259` (src/asm/11_patch_table.asm:372)
+- `vis_result_hook` @ `0x0604DB` → `src/asm/34_msaa_resolve.asm:138` (src/asm/11_patch_table.asm:373)
 - `input_update_hook` @ `0x0BD747` → `src/asm/60_debug_tools.asm:360` (src/asm/11_patch_table.asm:374)
 - `hud_draw_hook` @ `HUD_DRAW_CALL + 1` → `src/asm/10_core_hooks.asm:1145` (src/asm/11_patch_table.asm:375)
 - `createdevice_hook` @ `CREATEDEVICE_CALL + 1` → `src/asm/31_present_pacing.asm:1` (src/asm/11_patch_table.asm:376)
