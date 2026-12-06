@@ -2903,7 +2903,7 @@ def get(name, local=None, overwrite=False):
         elif ents and sum(len(e[0]) + len(e[1]) + 4 for e in ents) < 900:
             raise HwError('%s not on the console (ls %s: %s)' % (n, parent or '.', [e[0] for e in ents][:20]))
     wait = 15 + (size if size is not None else 4 << 20) / 1024.0 / GET_KBS
-    r = agent('get', wait, io_s=(size if size is not None else 4 << 20) / 1048576.0 * MOUNT_S_PER_MB, name=n, local=rel)
+    r = agent('get', wait, io_s=(size if size is not None else 4 << 20) / 1048576.0 * MOUNT_S_PER_MB, name=n, local=rel, limit=wait * TS)   # #402: the agent stops reading before this call gives up (else it keeps downloading for its default 600 s and the next command meets 'agent busy')
     if size is not None and r.get('bytes') != size: raise HwError('get %s: %s bytes, the listing said %d' % (n, r.get('bytes'), size))
     out = {'name': n, 'local': here, 'bytes': r.get('bytes'), 'seconds': r.get('seconds'),
            'kb_s': round(r.get('bytes', 0) / 1024.0 / max(r.get('seconds') or 0.01, 0.01))}
