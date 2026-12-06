@@ -57,8 +57,8 @@ ip_pffix	fixed	-	correctness: per-frame nodes follow the blended root
 m64_fbkb	fixed	-	memory sizing or enable, no per-frame work change
 m64_kb	fixed	-	memory sizing or enable, no per-frame work change
 m64_probe	fixed	-	memory sizing or enable, no per-frame work change
-nmx_on	lever	LR_OPATH	object path choice: skips object updates that would write the same bits (0 = stock, 1 = verify)
-obi_on	lever	LR_OPATH	object path choice: skips object updates that would write the same bits (0 = stock, 1 = verify)
+nmx_on	fixed	-	always-on exact optimization (no visible or gameplay effect, D-arch-130): skips node-matrix work that would write the same bits; 0 = stock, verify modes for checks
+obi_on	fixed	-	always-on exact optimization (no visible or gameplay effect, D-arch-130): skips object updates that would write the same bits; 0 = stock, verify modes for checks
 occ_ch_on	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
 occ_osk_on	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
 occ_tc_on	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
