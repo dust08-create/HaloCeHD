@@ -57,37 +57,12 @@
 ; Mod options menu: ui.map tag constants (used by PART 2)
 ; ---------------------------------------------------------------------------
 ; mod options menu constants (see PART 2)
-%define G_TAG_HEADER            0x2DF1C4
 %define G_TAG_ARRAY             0x39CE24
 %define MAP_LOAD_FUNC           0x353B0
 %define MAP_LOAD_CALL           0x58DD4
 %define EVT_TABLE               0x209030
 %define GDI_TABLE               0x208930
-%define UI_TAG_COUNT            983
-%define UI_SCRATCH_SIZE         0x30000
-%define TAG_SALT                0xF000
-%define DEF_SIZE                0x3EC
-%define CHILD_SIZE              80
-%define EVENT_SIZE              72
-%define ROW_Y0                  73
-%define ROW_DY                  27
-
-; template tag indices (verified by name at runtime)
-%define TI_COLOR_ITEM           0x1CC
-%define TI_ADV_SCREEN           0x1B1
-%define TI_ADV_MENU             0x1B2
-%define TI_ROW                  0x1B5
-%define TI_LABEL                0x1B6
-%define TI_SPIN                 0x1B8
-%define TI_EDIT_LIST            0x190
-%define TI_SAVE_ITEM            0x1DC
-%define TI_EDIT_OPTS            0x19A
-%define TI_EDIT_DESC            0x193
-%define TI_ADV_HELP             0x1B3
-%define SPIN_L                  (-35)
-%define SPIN_R                  85
-%define TI_EDIT_SCREEN          0x18C
-%define BLUELINE_TAG_ID         0xE35601E0
+; (the tag constants of the injection live in src/ui_inject.c, #412)
 %define PRESENT_CALL 0x07EF85
 %define PRESENT_CALL2 0x0BC88C
 %define BINK_PLAYING  0x2E3190   ; byte: Bink movie active (tested by 0x2CFA0 before drawing; )

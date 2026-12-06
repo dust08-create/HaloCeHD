@@ -30,28 +30,17 @@ sweep_uv_hook	label	src/asm/10_core_hooks.asm	1338	(0xD431D-0xD43F8). Routes to 
 sweep_uv_scaled	label	src/asm/10_core_hooks.asm	1375	This maps 640x480-space UVs to 1280x720 backbuffer pillarbox coordinates.
 apply_static_patches	label	src/asm/11_patch_table.asm	9	============================================================================
 static_patch_table	label	src/asm/11_patch_table.asm	63	-
-mod_menu_boot_init	label	src/asm/20_menu.asm	143	boot: allocate scratch (called from kernel_init)
-ui_map_load_hook	label	src/asm/20_menu.asm	160	map load hook  (CALL at 0x58DD4 -> here). map_load is stdcall(1 arg).
-salloc	label	src/asm/20_menu.asm	194	salloc: ECX=size -> EAX=ptr (zeroed, 4-aligned). CF=1 on overflow.
-clone	label	src/asm/20_menu.asm	222	clone: ESI=src, ECX=size -> EAX=copy
-streq	label	src/asm/20_menu.asm	238	streq: ESI, EDI zero-terminated -> ZF=1 if equal
-wbytes	label	src/asm/20_menu.asm	255	wbytes: ESI=utf16 str -> EAX = byte size incl. terminator
-set_refl	label	src/asm/20_menu.asm	265	set_refl: EDI = reflexive ptr, EAX = count, EDX = array ptr
-tagid	label	src/asm/20_menu.asm	271	tagid: EAX = k -> EAX = TAG_ID(k)   (salt and index both step by 1)
-build_ustr	label	src/asm/20_menu.asm	282	> EAX = ustr tag data {count, ptr, 0, refs[count]}, CF on oom
-child_ref	label	src/asm/20_menu.asm	326	EDX = vertical offset or -1 to keep. Preserves all but flags.
-mod_ui_inject	label	src/asm/20_menu.asm	344	mod_ui_inject - build everything (runs after every map load; acts on ui.map)
-build_page	label	src/asm/20_menu.asm	642	CF on failure. (runs inside mod_ui_inject with WP off)
-row_label	label	src/asm/20_menu.asm	992	row_label: EAX = row value -> EAX = utf16 label
-page_of_menu	label	src/asm/20_menu.asm	1010	EDX = page index
-root_live_apply	label	src/asm/20_menu.asm	1026	root_live_apply: EDX = focused row of the root page, EDI = its spinner
-aa_menu_skip	label	src/asm/20_menu.asm	1053	-
-row_spinner	label	src/asm/20_menu.asm	1139	row_spinner: ESI = row instance -> EDI = spinner instance or 0
-mod_opts_init	label	src/asm/20_menu.asm	1152	event fn 3: init spinners from settings  (ECX = menu widget instance)
-mod_opts_save	label	src/asm/20_menu.asm	1197	event fn 4: save this page's spinner values (A = accept + back)
-gdi2_dispatch	label	src/asm/20_menu.asm	1254	mod pages -> help line = help_base[page][focused row] + spinner value
-mod_help_update	label	src/asm/20_menu.asm	1258	-
-mod_edit_list_update	label	src/asm/20_menu.asm	1308	desc text idx = focused index ; pic idx = edit_pic_map[focused]
+mod_menu_boot_init	label	src/asm/20_menu.asm	99	boot: allocate scratch (called from kernel_init) -> ui_boot (src/ui_inject.c)
+ui_map_load_hook	label	src/asm/20_menu.asm	108	map load hook  (CALL at 0x58DD4 -> here). map_load is stdcall(1 arg).
+page_of_menu	label	src/asm/20_menu.asm	140	EDX = page index
+root_live_apply	label	src/asm/20_menu.asm	156	root_live_apply: EDX = focused row of the root page, EDI = its spinner
+aa_menu_skip	label	src/asm/20_menu.asm	183	-
+row_spinner	label	src/asm/20_menu.asm	269	row_spinner: ESI = row instance -> EDI = spinner instance or 0
+mod_opts_init	label	src/asm/20_menu.asm	282	event fn 3: init spinners from settings  (ECX = menu widget instance)
+mod_opts_save	label	src/asm/20_menu.asm	327	event fn 4: save this page's spinner values (A = accept + back)
+gdi2_dispatch	label	src/asm/20_menu.asm	384	mod pages -> help line = help_base[page][focused row] + spinner value
+mod_help_update	label	src/asm/20_menu.asm	388	-
+mod_edit_list_update	label	src/asm/20_menu.asm	438	desc text idx = focused index ; pic idx = edit_pic_map[focused]
 res_site_table	label	src/asm/30_res_modes.asm	187	-
 res_compute	label	src/asm/30_res_modes.asm	236	res_compute: EAX = effective mode index -> fill g_res_* + hook variables
 aa_ok	label	src/asm/30_res_modes.asm	563	Used by the menu to skip invalid entries. Preserves everything else.
@@ -1660,21 +1649,21 @@ ss_bug_new	func	src/shotfs.c	305	room (limit, free space for 'need' bytes: oldes
 ss_poll	func	src/shotfs.c	331	hw.py `shots prune keep=N`: poke ss_prune_keep = N; the console deletes the oldest shots down to N, a few per Present
 stk_ptr	func	src/stock/stock.h	14	-
 stk_off	func	src/stock/stock.h	15	-
-stk_rd32	func	src/stock/stock.h	80	-
-stk_rd16	func	src/stock/stock.h	81	-
-stk_rdf	func	src/stock/stock.h	82	-
-stk_dev	func	src/stock/stock.h	83	-
-stk_frame	func	src/stock/stock.h	84	-
-stk_dev_scis	func	src/stock/stock.h	85	-
-stk_dev_vp	func	src/stock/stock.h	87	-
-stk_d3d_set_scissors	func	src/stock/stock.h	89	-
-stk_d3d_set_rt	func	src/stock/stock.h	91	-
-stk_d3d_set_vp	func	src/stock/stock.h	93	-
-stk_shadow	func	src/stock/stock.h	95	-
-stk_cam	func	src/stock/stock.h	96	-
-stk_bsp_ib	func	src/stock/stock.h	108	receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor))
-stk_slot_base	func	src/stock/stock.h	109	-
-stk_vtype_stride	func	src/stock/stock.h	110	-
+stk_rd32	func	src/stock/stock.h	82	-
+stk_rd16	func	src/stock/stock.h	83	-
+stk_rdf	func	src/stock/stock.h	84	-
+stk_dev	func	src/stock/stock.h	85	-
+stk_frame	func	src/stock/stock.h	86	-
+stk_dev_scis	func	src/stock/stock.h	87	-
+stk_dev_vp	func	src/stock/stock.h	89	-
+stk_d3d_set_scissors	func	src/stock/stock.h	91	-
+stk_d3d_set_rt	func	src/stock/stock.h	93	-
+stk_d3d_set_vp	func	src/stock/stock.h	95	-
+stk_shadow	func	src/stock/stock.h	97	-
+stk_cam	func	src/stock/stock.h	98	-
+stk_bsp_ib	func	src/stock/stock.h	110	receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor))
+stk_slot_base	func	src/stock/stock.h	111	-
+stk_vtype_stride	func	src/stock/stock.h	112	-
 shd_ccall	label	src/stock/thunks_shadows.asm	8	clobbered (the thunks hold them in their pushad frame); xmm0-7 kept (SSE1 movups; the Pentium III has no SSE2).
 shd_t_walk	label	src/stock/thunks_shadows.asm	36	CALL 0x54430 @0x5B151 (collect + draw the receivers of one shadow; ECX, EDX + 2 stack args, ret 8; EBX = shadow + 0x34)
 shd_t_blur	label	src/stock/thunks_shadows.asm	73	CALL 0x6A630 @0x6AB70 (the shadow blur RT 2 -> RT 3; nothing after it reads its registers or flags)
@@ -1714,6 +1703,21 @@ att_pre	func	src/tick.c	454	-
 att_post	func	src/tick.c	484	-
 obi_pre	func	src/tick.c	505	-
 obi_post	func	src/tick.c	544	-
+ui_cp	func	src/ui_inject.c	64	rep movsb / stosb: the asm's copies (the module memcpy is a byte loop)
+ui_zero	func	src/ui_inject.c	65	-
+ui_tagid	func	src/ui_inject.c	67	-
+ui_salloc	func	src/ui_inject.c	69	-
+ui_clone	func	src/ui_inject.c	77	-
+ui_wbytes	func	src/ui_inject.c	79	-
+ui_ustr	func	src/ui_inject.c	82	a ustr tag from n UTF-16 pointers, every ref copied from the template ref
+ui_child	func	src/ui_inject.c	99	a child ref copied from the template, its dependency id set, and its v offset when dy != -1
+ui_row_label	func	src/ui_inject.c	106	-
+ui_page	func	src/ui_inject.c	109	one page: main ustr, help ustr + help box, labels + rows, header, menu, screen (inside ui_inject, WP off). 0 = out of scratch
+ui_wp_off	func	src/ui_inject.c	219	CR0.WP off + cli (crash_rel.c pattern); the hook's popfd restores IF
+ui_wp_on	func	src/ui_inject.c	225	-
+ui_build	func	src/ui_inject.c	228	The write phase. 0 = out of scratch (the caller restores CR0 and leaves the tag array as it was).
+ui_inject	func	src/ui_inject.c	333	Runs after every map load (the hook in 20_menu.asm: pushad / pushfd around the call); acts on ui.map only.
+ui_boot	func	src/ui_inject.c	366	0x3A6000-0x19A6000).
 check	py	tests/emu_fs.py	25	-
 Boot	py	tests/emu_fs.py	37	-
 prefix_ok	py	tests/emu_fs.py	62	-

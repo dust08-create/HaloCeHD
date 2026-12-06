@@ -124,7 +124,8 @@
     "src/game_helpers.h"
   ],
   "ui": [
-    "src/ui_opts.c"
+    "src/ui_opts.c",
+    "src/ui_inject.c"
   ],
   "tooling": [
     "tools/*",
