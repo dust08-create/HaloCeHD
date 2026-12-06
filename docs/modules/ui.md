@@ -2,11 +2,11 @@
 
 ## Purpose
 
-Hold the MOD OPTIONS registry and the settings bytes in one place: which options exist, their value lists, pages, help and label text, ini keys, and the `set_*` bytes every other part reads (`ui_opt_*`).
+Hold the MOD OPTIONS registry and the settings bytes in one place: which options exist, their value lists, pages, help and label text, ini keys, and the `set_*` bytes every other part reads.
 
 ## Owns
 
-`src/ui_opts.c` (#411, slice U1 of #55; D-arch-120): the value lists and their UTF-16 strings, `mod_options` (24 rows of 20 B: label, list id, setting pointer, help table, ini key), `mod_pages` (5 rows of 36 B), `aa_p2i` / `aa_i2p`, `edit_pic_map`, the template names the tag injection verifies (`mod_tmpl_check`, `n_newtag`), every `set_*` byte (one `u8` global each) and `g_ip_en`. Accessors: `ui_opt_n`, `ui_opt_key`, `ui_opt_get`, `ui_opt_set`.
+`src/ui_opts.c` (#411, slice U1 of #55; D-arch-120): the value lists and their UTF-16 strings, `mod_options` (24 rows of 20 B: label, list id, setting pointer, help table, ini key), `mod_pages` (5 rows of 36 B), `aa_p2i` / `aa_i2p`, `edit_pic_map`, the template names the tag injection verifies (`mod_tmpl_check`, `n_newtag`), every `set_*` byte (one `u8` global each) and `g_ip_en`. No accessors yet: the gate's dead-code check refuses C nothing reaches, so `ui_opt_n` / `key` / `get` / `set` come with the first C caller (the next slices of #55).
 The asm keeps `equ` aliases in `src/asm/20_menu.asm` (the #370 pattern) and the literal counts `MOD_LIST_COUNT` 11, `PAGE_COUNT` 5, `MOD_OPT_COUNT` 24, `K_TOTAL` 113, which `ui_opts.c` mirrors with `_Static_assert`s.
 
 Files: `src/ui_opts.c`.
@@ -17,11 +17,11 @@ The menu itself stays in `src/asm/20_menu.asm` (tag injection, spinners, save / 
 
 ## Entry points and who calls them
 
-The asm reads `mod_lists`, `mod_options`, `mod_pages`, `mod_tmpl_check`, `n_newtag`, `aa_p2i`, `aa_i2p`, `edit_pic_map`, `s_item`, `s_item_desc` and the `set_*` bytes through aliases. The accessors have no caller yet (the next slices move the menu code to C).
+The asm reads `mod_lists`, `mod_options`, `mod_pages`, `mod_tmpl_check`, `n_newtag`, `aa_p2i`, `aa_i2p`, `edit_pic_map`, `s_item`, `s_item_desc` and the `set_*` bytes through aliases.
 
 ## Budgets
 
-Release bytes: net about -0.15 KB (see #411 for the measured figure). Dead data deleted as unread: `set_wideui`, `s_tftri`, `h_tf1`, `g_ui_inject_count`, the unread `g_mod_settings` version byte.
+Release bytes: asm -13,072 B, C +13,0xx B (see #411 for the measured delta). Dead data deleted as unread: `set_wideui`, `s_tftri`, `h_tf1`, `g_ui_inject_count`, the unread `g_mod_settings` version byte.
 
 Per-frame GPU work: none.
 

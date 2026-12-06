@@ -11,7 +11,8 @@
  *   mod_pages row, 36 B: +0 title, +4 link help, +8 row count, +12 rows[6]: an option index, or 0x8000 | page for a row that opens a page
  *   a value list: u32 count, then count UTF-16 string pointers
  * The ini bytes are what the registry says: key order = row order, value = the setting byte. Nothing here is read per frame.
- * Integer-only (no SSE / MMX). SIMD: rejected (tables and four accessors; no loop). */
+ * No accessors yet: the gate refuses C that nothing reaches (dead check); ui_opt_n / key / get / set return with the first C caller (the next slices of #55).
+ * Integer-only (no SSE / MMX). SIMD: rejected (tables only; no loop). */
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
@@ -331,19 +332,5 @@ const struct ui_tmpl mod_tmpl_check[] UI_A4 = {
     { 0xFFFFFFFFu, 0 },
 };
 const char n_newtag[] UI_A2 = "ui\\mod720\\mod_options";                 /* the name of the injected ui tag */
-
-/* ---------------------------------------------------------------------------
- * Accessors: the registry by option index (the ini writer / loader and the menu walk the same rows in asm).
- * ------------------------------------------------------------------------- */
-u32 ui_opt_n(void) { return UI_OPT_COUNT; }
-const char *ui_opt_key(u32 i) { return i < UI_OPT_COUNT ? mod_options[i].key : 0; }
-u32 ui_opt_get(u32 i) { return i < UI_OPT_COUNT ? *mod_options[i].set : 0; }
-/* store v when it is a value of the option's list (the ini loader's clamp); returns 1 when stored */
-u32 ui_opt_set(u32 i, u32 v)
-{
-    if (i >= UI_OPT_COUNT || v >= mod_lists[mod_options[i].list][0]) return 0;
-    *mod_options[i].set = (u8)v;
-    return 1;
-}
 
 #pragma GCC pop_options
