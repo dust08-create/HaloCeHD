@@ -679,19 +679,19 @@ pub const LOAD_SITES: &[Site] = &[
     (
         "tests/uc_native.py",
         "spawn",
-        "try: p = subprocess.run([cc, '-O2', '-shared', '-fPIC', '-o', tmp, src], capture_output=True, text=True)",
+        "try: p = subprocess.run([cc, *flags, '-o', tmp, src], capture_output=True, text=True, env=env)",
         "builds the native helper with the C compiler; runs no Python",
     ),
     (
         "tests/uc_native.py",
         "mention",
-        "import ctypes, hashlib, os, shutil, stat, subprocess, sys, tempfile",
+        "import ctypes, hashlib, os, platform, shutil, stat, subprocess, sys, tempfile",
         "loads that native helper (built from this file's own C source) and unicorn's C hook API with ctypes; loads no Python (048h)",
     ),
     (
         "tests/uc_native.py",
         "import",
-        "import ctypes, hashlib, os, shutil, stat, subprocess, sys, tempfile",
+        "import ctypes, hashlib, os, platform, shutil, stat, subprocess, sys, tempfile",
         "the same ctypes import, judged by the import allowlist (ctypes is not on it): the native helper only (048h review)",
     ),
 ];
@@ -1449,7 +1449,7 @@ why = "GPU hang"
         let t = Tree::new("closure");
         t.write("tests/emu_a.py", "import sys, os\nsrc = open(os.path.join(os.path.dirname(__file__), 'emu_res.py')).read()\nexec(src)\nfrom fatx_sim import Fatx\nimport unicorn\n");
         t.write("tests/emu_res.py", "import uc_native\nfrom xbe_info import parse\nimport json\nopen('tests/fixtures/f.json')\n");
-        t.write("tests/uc_native.py", "import ctypes, hashlib, os, shutil, stat, subprocess, sys, tempfile\n");
+        t.write("tests/uc_native.py", "import ctypes, hashlib, os, platform, shutil, stat, subprocess, sys, tempfile\n");
         t.write("tests/fatx_sim.py", "import struct\n");
         t.write("tests/fixtures/f.json", "{}");
         t.write("tools/xbe_info.py", "import struct\n");
