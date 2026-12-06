@@ -189,7 +189,7 @@ static u16 *ov_line2(u16 *d)                            /* size, AA by name, dyn
 static u16 *ov_dash(u16 *d) { *d++ = '-'; return d; }
 static u16 *ov_wms(u16 *d, u32 us) { return pf_win ? pf_ms(d, us) : ov_dash(d); }                  /* a per-frame row: the window mean, ms 0.1 */
 static u16 *ov_gms(u16 *d, u32 us) { return (pf_win && pf_gnw) ? pf_ms(d, us) : ov_dash(d); }      /* a sample row: the mean over the window's GPU read-back samples */
-static u16 *ov_lab(u16 *d, const char *s, u32 us) { return ov_wms(pf_put(d, s), us); }
+#define ov_lab(d, s, us) ov_wms(pf_put((d), (s)), (us))   /* (a macro: as a function it was byte for byte ov_sl, gate integ dupbin) */
 #define ov_glab(d, s, us) ov_gms(pf_put((d), (s)), (us))   /* (a macro: as a function it was byte for byte ov_lab) */
 #ifdef PFDBG
 static u16 *ov_pct(u16 *d, u32 v, u32 fr, u32 ok)                                                 /* v as a percentage of the frame (the window means) */
@@ -239,7 +239,12 @@ static u16 *ov_n_l3(u16 *d)                               /* GPU: the busy total
     d = pf_put(d, OV_EST ? "GPU EST " : "GPU "); d = ov_gms(d, OV_W(GPU_BUSY)); d = pf_put(d, " =");
     d = ov_ph(d, a, " PRE ", 0, 3); d = ov_ph(d, a, " OBJ ", 3, 1); d = ov_ph(d, a, " BSP1 ", 4, 1); d = ov_ph(d, a, " LIT ", 5, 6);
     d = ov_ph(d, a, " BSPN ", 11, 6); d = ov_ph(d, a, " FX ", 17, 5); d = ov_ph(d, a, " GLOW ", 22, 2); d = ov_ph(d, a, " HUD ", 24, 1);
-    d = ov_ph(d, a, " PRESENT ", OV_PH, 1);                 /* (S5e: the upscale / present column of GPU_PHASE; S5f books the busy-sum PRESENT) */
+    /* PRESENT = the upscale (GPU_PHASE UPSC: the HY timestamp pair) + Present-side busy (pf_gpp: the PP pair minus the overlay, gov_busy_pp). Attribution per path:
+     * normal (the upscale runs in the HUD hook, before the PRESENT stamp): the phases gave up the upscale (49_gpu_markers.asm OVLAP) and the PP window starts after it: counted once.
+     * late_upscale (split screen / MSAA), hy_rtt_present (no HUD hook), no-HUD-hook paths: the upscale runs after the PRESENT stamp: no phase gave it up and the PP window already contains it:
+     * counted TWICE here (open, #386: needs the HY start in C). Not an equality with GPU_BUSY: the phases are raw timestamp deltas that include the GPU's starve gaps, gb_busy (gov.c gb_step) leaves them out,
+     * and the phase columns and pf_gpp average over different sample populations (pf_wsamples vs pf_frame). The line is a breakdown to read, not a sum to check. */
+    d = pf_put(d, " PRESENT "); d = ov_gms(d, a[OV_PH] + pf_gpp);
     d = ov_glab(d, " | STARVE ", OV_W(GPU_STARVE)); d = ov_glab(d, " PACE ", OV_W(GPU_PACE)); d = ov_glab(d, " FLIP ", OV_W(GPU_FLIP));
     *d++ = 0;
     return d;

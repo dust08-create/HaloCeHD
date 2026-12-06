@@ -1411,7 +1411,6 @@ ov_build_new	ov_n_l1
 ov_build_new	ov_n_l2
 ov_build_new	ov_n_l3
 ov_build_new	ov_new_reset
-ov_d_cpu	ov_lab
 ov_d_gov	ov_dash
 ov_d_gov	ov_dec
 ov_d_gov	ov_pair
@@ -1419,12 +1418,10 @@ ov_d_gov	ov_us
 ov_d_gov	pf_put
 ov_d_gpu	ov_phs
 ov_d_idle	ov_dec
-ov_d_idle	ov_lab
 ov_d_idle	ov_nv2a_mhz
 ov_d_idle	ov_us
 ov_d_idle	pf_put
 ov_d_load	ov_gms
-ov_d_load	ov_lab
 ov_d_load	ov_pct
 ov_d_load	ov_wms
 ov_d_load	pf_put
@@ -1432,15 +1429,12 @@ ov_d_occ	ov_dec
 ov_d_occ	ov_pair
 ov_d_occ	ov_sl
 ov_d_occ	pf_put
-ov_d_state	ov_lab
 ov_d_state	ov_sl
 ov_d_state	ov_tag_tears
 ov_d_state	ov_tenths
 ov_d_state	pf_put
 ov_gms	ov_dash
 ov_gms	pf_ms
-ov_lab	ov_wms
-ov_lab	pf_put
 ov_line2	ov_dec
 ov_line2	ov_sl
 ov_line2	pf_put
@@ -1448,7 +1442,6 @@ ov_n_detail	ov_avg
 ov_n_detail	ov_dash
 ov_n_detail	ov_dec
 ov_n_detail	ov_gms
-ov_n_detail	ov_lab
 ov_n_detail	ov_phs
 ov_n_detail	ov_seam_line
 ov_n_detail	ov_sl
@@ -1459,7 +1452,6 @@ ov_n_l1	ov_dec
 ov_n_l1	ov_line2
 ov_n_l1	ov_tenths
 ov_n_l1	pf_put
-ov_n_l2	ov_lab
 ov_n_l2	ov_wms
 ov_n_l2	pf_put
 ov_n_l3	ov_gms

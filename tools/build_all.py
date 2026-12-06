@@ -185,6 +185,9 @@ def base_numbers(ref, sha, want, jobs, tag):
     ck = lambda f: '%s:%d' % (f[1], len(tag))                  # cache key: flavour + tag length
     todo = [f for f in want if ck(f) not in have]
     if todo:
+        if sysutil.WIN and not os.environ.get('H720_TOOLCHAIN'):   # #328: the base tree in %TEMP% is outside the project, so pass this tree's toolchain
+            cc = sysutil.tool('cc')
+            if os.path.isabs(cc): os.environ['H720_TOOLCHAIN'] = os.path.dirname(cc)
         os.makedirs(cdir, exist_ok=True)
         for old in os.listdir(os.path.join(ROOT, 'builds')):     # one base cache at a time
             if old.startswith('.main_') and old != os.path.basename(cdir): shutil.rmtree(os.path.join(ROOT, 'builds', old), ignore_errors=True)

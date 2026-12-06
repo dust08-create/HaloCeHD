@@ -1121,20 +1121,20 @@ occ_bsp1_check	func	src/occ_tests.c	135	BSP1's own draw (CALL 0x7A2F0 @0x78654):
 occ_obj_rect	func	src/occ_tests.c	156	-
 obj_rect0	func	src/occ_tests.c	174	-
 occ_sky_rects	func	src/occ_tests.c	287	-
-pf_scale	func	src/pf.c	155	the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count
-pf_rect_cyc	func	src/pf.c	163	-
-pf_rec_cyc	func	src/pf.c	169	the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll
-pf_cull_cyc	func	src/pf.c	176	-
-pf_gov_end	func	src/pf.c	265	-
-pf_gov_begin	func	src/pf.c	271	-
-pf_clear	func	src/pf.c	277	-
-pf_overhead	func	src/pf.c	287	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
-pf_wdelta	func	src/pf.c	298	-
-pf_frame	func	src/pf.c	305	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
-pf_wsamples	func	src/pf.c	374	the sample rows' window means: the sums since the previous window / the samples since (a sum that went DOWN was cleared by the old page's formatter: its snapsho
-pf_window	func	src/pf.c	395	the governor's window closed (gov_frame_core): publish its means / maxima
-pf_put	func	src/pf.c	414	wide text helpers of the stats text (src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer
-pf_ms	func	src/pf.c	415	-
+pf_scale	func	src/pf.c	156	the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count
+pf_rect_cyc	func	src/pf.c	164	-
+pf_rec_cyc	func	src/pf.c	170	the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll
+pf_cull_cyc	func	src/pf.c	177	-
+pf_gov_end	func	src/pf.c	266	-
+pf_gov_begin	func	src/pf.c	272	-
+pf_clear	func	src/pf.c	278	-
+pf_overhead	func	src/pf.c	288	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
+pf_wdelta	func	src/pf.c	299	-
+pf_frame	func	src/pf.c	306	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
+pf_wsamples	func	src/pf.c	375	the sample rows' window means: the sums since the previous window / the samples since (a sum that went DOWN was cleared by the old page's formatter: its snapsho
+pf_window	func	src/pf.c	396	the governor's window closed (gov_frame_core): publish its means / maxima
+pf_put	func	src/pf.c	415	wide text helpers of the stats text (src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer
+pf_ms	func	src/pf.c	416	-
 pf_now	func	src/pf.h	32	pf_now: the low 32 bits of the TSC. Plain clocks (pacing, limiter, timeouts, capture stamps) use this too (D-arch-93 q5). rdtsc32 stays as the old name.
 pf_clk	func	src/pf.h	45	-
 pf_to_us	func	src/pf.h	64	rate reads as 1: a value is too big, never a trap; the variable is valid from boot: asm g_tsc_per_us is an alias of it).
@@ -1172,25 +1172,24 @@ ov_line2	func	src/pf_ov.c	146	the whole text: tier FPS / LIGHT lines, then the l
 ov_dash	func	src/pf_ov.c	189	-
 ov_wms	func	src/pf_ov.c	190	-
 ov_gms	func	src/pf_ov.c	191	-
-ov_lab	func	src/pf_ov.c	192	-
 ov_pct	func	src/pf_ov.c	195	-
 ov_ph	func	src/pf_ov.c	204	-
 ov_n_l1	func	src/pf_ov.c	211	-
 ov_n_l2	func	src/pf_ov.c	224	-
 ov_n_l3	func	src/pf_ov.c	236	-
-ov_tag_tears	func	src/pf_ov.c	248	-
-ov_d_state	func	src/pf_ov.c	249	-
-ov_d_load	func	src/pf_ov.c	267	-
-ov_d_cpu	func	src/pf_ov.c	278	-
-ov_phs	func	src/pf_ov.c	288	-
-ov_d_gpu	func	src/pf_ov.c	294	-
-ov_d_idle	func	src/pf_ov.c	300	-
-ov_d_gov	func	src/pf_ov.c	317	-
-ov_d_occ	func	src/pf_ov.c	335	-
-ov_n_detail	func	src/pf_ov.c	353	-
-ov_new_reset	func	src/pf_ov.c	414	-
-ov_build_new	func	src/pf_ov.c	428	-
-pf_ov_build	func	src/pf_ov.c	448	-
+ov_tag_tears	func	src/pf_ov.c	253	-
+ov_d_state	func	src/pf_ov.c	254	-
+ov_d_load	func	src/pf_ov.c	272	-
+ov_d_cpu	func	src/pf_ov.c	283	-
+ov_phs	func	src/pf_ov.c	293	-
+ov_d_gpu	func	src/pf_ov.c	299	-
+ov_d_idle	func	src/pf_ov.c	305	-
+ov_d_gov	func	src/pf_ov.c	322	-
+ov_d_occ	func	src/pf_ov.c	340	-
+ov_n_detail	func	src/pf_ov.c	358	-
+ov_new_reset	func	src/pf_ov.c	419	-
+ov_build_new	func	src/pf_ov.c	433	-
+pf_ov_build	func	src/pf_ov.c	453	-
 pt_boot	label	src/playtest/64_playtest.asm	42	Boot (crash_init): buffers + the #UD gate .
 pt_idt_hook	label	src/playtest/64_playtest.asm	71	Cost: none until a #UD (one IDT entry rewritten at boot).
 pt_idt_restore	label	src/playtest/64_playtest.asm	108	telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).
