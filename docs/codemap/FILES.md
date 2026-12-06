@@ -6,7 +6,7 @@
   kernel_init, resolve_kernel_exports, install_mem_handler_patch, mem_handler_replacement, patch_mem_limit_signature, install_cold_boot_handler, cold_boot_handler, smc_reset_polled, install_widget_hook, install_text_uv_hook, text_uv_inset_hook, install_render_quad_hook, render_quad_hook, install_postgame_text_hook, postgame_stats_wrapper, widget_scale_entry, install_cinematic_title_hook, cinematic_title_hook, install_element_hook, element_wrapper, install_meter_hook, meter_wrapper, hud_draw_hook, install_scope_text_suppress, scope_text_gate, install_loading_hook, loading_screen_wrapper, sweep_uv_hook, sweep_uv_scaled
 - `src/asm/11_patch_table.asm` (477 lines): STATIC PATCH TABLE
   apply_static_patches, static_patch_table
-- `src/asm/20_menu.asm` (1760 lines): PART 2  MOD OPTIONS MENU
+- `src/asm/20_menu.asm` (1343 lines): PART 2  MOD OPTIONS MENU
   mod_menu_boot_init, ui_map_load_hook, salloc, clone, streq, wbytes, set_refl, tagid, build_ustr, child_ref, mod_ui_inject, build_page, row_label, page_of_menu, root_live_apply, aa_menu_skip, row_spinner, mod_opts_init, mod_opts_save, gdi2_dispatch, mod_help_update, mod_edit_list_update
 - `src/asm/30_res_modes.asm` (965 lines): PART 3  DISPLAY & RENDER
   res_site_table, res_compute, aa_ok, res_site_value, res_apply_sites, res_boot_init, res_request_for_map, aa_copy_hook
@@ -178,7 +178,7 @@
   fr_lock, fr_unlock, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (385 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (386 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (245 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges
@@ -244,6 +244,8 @@
   shd_ccall, shd_t_walk, shd_t_blur, shd_t_texsel, shd_t_rdraw, shb_t_walk, shb_t_setup, shb_t_cbind, shb_t_bbind, shb_t_cdraw, shb_t_obj
 - `src/tick.c` (549 lines): tick.c - governor TICK WORK ("dynamic tick ... visible and close objects tick higher").
   nmx_obj, nmx_sum, nmx_nodes, nmx_full, nmx_cheap, nmx_fp, tkd_alloc, tkd_tick, tkg_obj, tkd_anim, tkg_root, tkg_tan, tkg_tadd, tkg_cams, tkg_drawn, tkg_mclass, tkg_gclass, tkd_vclass, tkd_pre, tkd_post, nmx_pre, nmx_post, aip_pre, aip_post, att_pre, att_post, obi_pre, obi_post
+- `src/ui_opts.c` (336 lines): ui_opts.c - the ui module's option registry and settings (#411, slice U1 of #55; #included by occ.c after fsx.c).
+
 - `tests/emu_fs.py` (514 lines): !/usr/bin/env python3
   check, Boot, prefix_ok, _spy, dmap_boot, crumbs
 - `tests/emu_hang.py` (536 lines): !/usr/bin/env python3

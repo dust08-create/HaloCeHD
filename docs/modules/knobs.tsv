@@ -116,7 +116,6 @@ set_texf_sp	fixed	-	owner setting (mod menu / ini)
 set_vsync_menu	fixed	-	owner setting (mod menu / ini)
 set_vsync_mp	fixed	-	owner setting (mod menu / ini)
 set_vsync_sp	fixed	-	owner setting (mod menu / ini)
-set_wideui	fixed	-	owner setting (mod menu / ini)
 shb_f1	fixed	-	unclassified: owner - shadow constant, saves GPU work without a stated quality trade
 t0d_clk_req	fixed	-	debug / telemetry / test poke (dev flavours)
 t0d_on	fixed	-	debug / telemetry / test poke (dev flavours)

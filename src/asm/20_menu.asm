@@ -16,8 +16,8 @@
 ;   * Event handler slots 3/4 ("unused") = mod_opts_init / mod_opts_save.
 ;     Game-data-input slot 2 ("unused") = mod_edit_list_update (replaces fn 15
 ;     on the profile edit list so the description pic index can be remapped).
-; TO ADD AN OPTION: add a MOD_LIST (if new value set) + one MOD_OPTION line +
-; a settings byte. Nothing else changes. Rows are 30px apart; ~11 rows fit.
+; TO ADD AN OPTION: src/ui_opts.c (a UI_LIST if the value set is new, one UI_OPT row, a settings byte; raise the counts in both files).
+; Rows are 30px apart; ~11 rows fit.
 ; RE refs (retail NTSC 1.0):
 ;   0x353B0 map_load(name) stdcall ret 4; sets [0x2DF1C4]=hdr, [0x39CE24]=tags
 ;   0x58DD4 the only CALL map_load -> hooked
@@ -36,416 +36,59 @@
 ; (constants live in PART 0, "Mod options menu: ui.map tag constants")
 
 ; ---------------------------------------------------------------------------
-; OPTION DATA  (edit here)
+; OPTION DATA now lives in src/ui_opts.c (#411, slice U1 of #55; the ui module): the value lists, the option / page registry (mod_options 20 B
+; rows: +0 label, +4 list id, +8 setting byte pointer, +12 help table, +16 ini key; mod_pages 36 B rows), the ini keys, the help / label strings,
+; the template names, the settings bytes (set_*) and g_ip_en. C owns the data; this file keeps `equ` aliases for what its code and the other
+; parts read, and the literal counts below, which ui_opts.c mirrors with _Static_asserts. TO ADD AN OPTION: see ui_opts.c.
 ; ---------------------------------------------------------------------------
-; Simpler/robust form: list = count + pointers to utf16 strings defined by U16
-%macro U16 2
-    %1: dw __utf16__(%2), 0
-%endmacro
-%macro U16H 2
-    %1: dw __utf16__(%2), 0
-%endmacro
+%define MOD_LIST_COUNT 11                 ; ui_opts.c UI_LIST_COUNT
+%define PAGE_COUNT     5                  ; UI_PAGE_COUNT
+%define MOD_OPT_COUNT  24                 ; UI_OPT_COUNT
+%define OPT_SZ         20
+%define PAGE_MAXR      6
+%define PG_SZ          (12 + 4 * PAGE_MAXR)
+%define AA_LIST_ID     2                  ; mod_lists index of list_msaa
+%define O_MSAA_MENU    3                  ; first AA row of mod_options
+mod_lists       equ OCC_mod_lists
+mod_options     equ OCC_mod_options
+mod_pages       equ OCC_mod_pages
+mod_tmpl_check  equ OCC_mod_tmpl_check
+n_newtag        equ OCC_n_newtag
+aa_p2i          equ OCC_aa_p2i             ; spinner position -> ini value
+aa_i2p          equ OCC_aa_i2p             ; ini value -> spinner position
+edit_pic_map    equ OCC_edit_pic_map       ; description pic remap for the 6-item profile edit list
+s_item          equ OCC_s_item
+s_item_desc     equ OCC_s_item_desc
+g_ip_en         equ OCC_g_ip_en
 
-ALIGN 4
-mod_lists:                            ; list table: ptrs (index = list id)
-    dd  list_res, list_onoff, list_msaa, list_filter, list_shot, list_fps, list_dmax, list_dmin
-    dd  list_texf, list_stats, list_vsync
-MOD_LIST_COUNT equ ($ - mod_lists) / 4
-
-list_res:   dd 5, s_480p, s_480ana, s_480wide, s_720p, s_1080i
-list_onoff: dd 2, s_off, s_on
-; list_msaa / help_msaa are in DISPLAY order (fix round, owner: cheapest to most expensive GPU cost). The ini
-; value (set_msaa_*, = the index into ms_types / ms_ss / ms_samples, 30_res_modes.asm) stays append-only; aa_p2i maps a
-; spinner position to the ini value, aa_i2p back (mod_opts_init / mod_opts_save / aa_menu_skip). Basis per entry: menu display order.
-; Ini value 10, position 2 loads as SEAM (ini_load); the GEAA budget supplies adaptation.
-list_msaa:  dd 10, s_off, s_seam, s_2x, s_2xq, s_2xss, s_2xssh, s_4x, s_4xg, s_4xss, s_4xssg
-    FR_GUARD_BEGIN aa_p2i
-aa_p2i:     db 0, 9, 1, 3, 5, 6, 2, 4, 7, 8  ; spinner position -> ini value
-    FR_GUARD_END aa_p2i
-    FR_GUARD_BEGIN aa_i2p
-aa_i2p:     db 0, 2, 6, 3, 7, 4, 5, 8, 9, 1  ; ini value -> spinner position
-    FR_GUARD_END aa_i2p
-AA_LIST_ID  equ 2                                ; mod_lists index of list_msaa
-list_texf:  dd 3, s_tfdef, s_tfa2, s_tfa4
-list_filter: dd 2, s_linear, s_gauss
-list_stats:  dd 4, s_off, s_stf, s_stl, s_stfull     ;
-list_shot:  dd 4, s_shk_bb, s_shk_back, s_shk_l3r3, s_shk_custom
-list_fps:   dd 2, s_fps30, s_fps60
-list_vsync: dd 3, s_on, s_vsoft, s_vsad          ; value = position: 0 ON / 1 SOFT / 2 ADAPTIVE (no uncapped mode, D-arch-77)
-list_dmax:  dd 5, s_r720, s_r648, s_r576, s_r540, s_r468
-list_dmin:  dd 9, s_r360, s_r432, s_r468, s_r540, s_r576, s_r720, s_r324, s_r288, s_r252
-
-U16 s_480p,  '480P'
-U16 s_480ana, '480P ANA'
-U16 s_480wide, '480P WIDE'
-U16 s_720p,  '720P'
-U16 s_1080i, '1080I'
-U16 s_off,   'OFF'
-U16 s_on,    'ON'
-U16 s_stf,   'FPS'
-U16 s_stl,   'LIGHT'
-U16 s_stfull, 'FULL'
-U16 s_2x,    '2X'
-U16 s_4x,    '4X'
-U16 s_2xq,   '2X QUINCUNX'
-U16 s_4xg,   '4X GAUSSIAN'
-U16 s_2xss,  '2X SS VERTICAL'          ; Index 5, type 0x2012
-U16 s_seam, 'GEAA'                   ; Index 9: post-AA Geometric Edge AA (src/seam.c)
-U16 s_2xssh, '2X SS HORIZONTAL'
-U16 s_4xss,  '4X SUPERSAMPLE'
-U16 s_4xssg, '4X SS GAUSSIAN'
-U16 s_tfdef, 'DEFAULT'
-U16 s_tftri, 'TRILINEAR'
-U16 s_tfa2,  'ANISO 2X'
-U16 s_tfa4,  'ANISO 4X'
-U16 s_linear, 'LINEAR'
-U16 s_gauss, 'GAUSSIAN'
-U16 s_shk_bb, 'BACK+BLACK'
-U16 s_shk_back, 'BACK'
-U16 s_shk_l3r3, 'L3+R3'
-U16 s_shk_custom, 'CUSTOM'
-U16 s_fps30, '30 FPS'
-U16 s_fps60, '60 FPS'
-U16 s_vsoft, 'SOFT'
-U16 s_vsad, 'ADAPTIVE'
-U16 s_r720, '1280X720'
-U16 s_r648, '1152X648'
-U16 s_r576, '1024X576'
-U16 s_r540, '960X540'
-U16 s_r468, '832X468'          ; exact 16:9, H multiple of 36
-U16 s_r432, '768X432'
-U16 s_r360, '640X360'
-U16 s_r324, '576X324'          ; governor
-U16 s_r288, '512X288'
-U16 s_r252, '448X252'
-
-; MOD_OPTION label_str, list_id, setting_byte, help_table, ini_key
-;   help_table = one utf16 ptr PER VALUE of the option's list (same order).
-;   The bottom help line shows help[value] for the focused row (engine gdi 17:
-;   index = sum(item counts of rows above) + current value).
-ALIGN 4
-mod_options:                          ; 20 bytes each
-%macro MOD_OPTION 5
-    dd  %1, %2, %3, %4, %5
-%endmacro
-    MOD_OPTION s_lbl_res_menu,  0, set_res_menu,  help_res_menu, k_res_menu
-    MOD_OPTION s_lbl_res_sp,    0, set_res_sp,    help_res_sp,   k_res_sp
-    MOD_OPTION s_lbl_res_mp,    0, set_res_mp,    help_res_mp,   k_res_mp
-    MOD_OPTION s_lbl_msaa_menu, 2, set_msaa_menu, help_msaa,     k_msaa_menu
-    MOD_OPTION s_lbl_msaa_sp,   2, set_msaa_sp,   help_msaa,     k_msaa_sp
-    MOD_OPTION s_lbl_msaa_mp,   2, set_msaa_mp,   help_msaa,     k_msaa_mp
-    MOD_OPTION s_lbl_filter,    3, set_filter,    help_filter,   k_filter
-    MOD_OPTION s_lbl_stats,     9, set_stats,     help_stats,    k_stats
-    MOD_OPTION s_lbl_shot,      4, set_shot,      help_shot,     k_shot
-    MOD_OPTION s_lbl_vsync_menu, 10, set_vsync_menu, help_vsync,  k_vsync_menu
-    MOD_OPTION s_lbl_vsync_sp,  10, set_vsync_sp,  help_vsync,    k_vsync_sp
-    MOD_OPTION s_lbl_vsync_mp,  10, set_vsync_mp,  help_vsync,    k_vsync_mp
-    MOD_OPTION s_lbl_fps_menu,  5, set_fps_menu,  help_fps,      k_fps_menu
-    MOD_OPTION s_lbl_fps_sp,    5, set_fps_sp,    help_fps,      k_fps_sp
-    MOD_OPTION s_lbl_fps_mp,    5, set_fps_mp,    help_fps,      k_fps_mp
-    MOD_OPTION s_lbl_dyn_sp,    1, set_dyn_sp,    help_dyn,      k_dyn_sp
-    MOD_OPTION s_lbl_dyn_mp,    1, set_dyn_mp,    help_dyn,      k_dyn_mp
-    MOD_OPTION s_lbl_dyn_max,   6, set_dyn_max,   help_dmax,     k_dyn_max
-    MOD_OPTION s_lbl_dyn_min,   7, set_dyn_min,   help_dmin,     k_dyn_min
-    MOD_OPTION s_lbl_texf_menu, 8, set_texf_menu, help_texf,     k_texf_menu
-    MOD_OPTION s_lbl_texf_sp,   8, set_texf_sp,   help_texf,     k_texf_sp
-    MOD_OPTION s_lbl_texf_mp,   8, set_texf_mp,   help_texf,     k_texf_mp
-    MOD_OPTION s_lbl_popts,     1, set_popts,     help_popts,    k_popts        ; governor ADAPTIVE QUALITY
-    MOD_OPTION s_lbl_occ,       1, set_occ,       help_occ,      k_occ          ;
-    ; Triple buffering and interpolation are always on. Dynamic resolution uses
-    ; FRAME RATE; AA follows the mode, FULL STATS supplies performance counters,
-    ; and VSYNC SOFT controls top-band tearing.
-MOD_OPT_COUNT equ ($ - mod_options) / 20
-%define OPT_SZ 20
-    FR_GUARD_BEGIN k_res_menu
-k_res_menu:  db 'res_menu', 0
-    FR_GUARD_END k_res_menu
-    FR_GUARD_BEGIN k_res_sp
-k_res_sp:    db 'res_sp', 0
-    FR_GUARD_END k_res_sp
-    FR_GUARD_BEGIN k_res_mp
-k_res_mp:    db 'res_mp', 0
-    FR_GUARD_END k_res_mp
-    FR_GUARD_BEGIN k_msaa_menu
-k_msaa_menu: db 'msaa_menu', 0
-    FR_GUARD_END k_msaa_menu
-    FR_GUARD_BEGIN k_msaa_sp
-k_msaa_sp:   db 'msaa_sp', 0
-    FR_GUARD_END k_msaa_sp
-    FR_GUARD_BEGIN k_msaa_mp
-k_msaa_mp:   db 'msaa_mp', 0
-    FR_GUARD_END k_msaa_mp
-    FR_GUARD_BEGIN k_filter
-k_filter:    db 'wide_filter', 0
-    FR_GUARD_END k_filter
-    FR_GUARD_BEGIN k_stats
-k_stats:     db 'debug_stats', 0
-    FR_GUARD_END k_stats
-    FR_GUARD_BEGIN k_shot
-k_shot:      db 'screenshot_keys', 0
-    FR_GUARD_END k_shot
-    FR_GUARD_BEGIN k_vsync_menu
-k_vsync_menu: db 'vsyn3_menu', 0
-    FR_GUARD_END k_vsync_menu
-    FR_GUARD_BEGIN k_fps_menu
-k_fps_menu:  db 'fps_menu', 0
-    FR_GUARD_END k_fps_menu
-    FR_GUARD_BEGIN k_dyn_sp
-k_dyn_sp:    db 'dynres_sp', 0
-    FR_GUARD_END k_dyn_sp
-    FR_GUARD_BEGIN k_dyn_mp
-k_dyn_mp:    db 'dynres_mp', 0
-    FR_GUARD_END k_dyn_mp
-    FR_GUARD_BEGIN k_texf_menu
-k_texf_menu: db 'texture_filter_menu', 0
-    FR_GUARD_END k_texf_menu
-    FR_GUARD_BEGIN k_texf_sp
-k_texf_sp:   db 'texture_filter_sp', 0
-    FR_GUARD_END k_texf_sp
-    FR_GUARD_BEGIN k_texf_mp
-k_texf_mp:   db 'texture_filter_mp', 0
-    FR_GUARD_END k_texf_mp
-    FR_GUARD_BEGIN k_occ
-k_occ:       db 'occlusion_culling', 0         ;
-    FR_GUARD_END k_occ
-    FR_GUARD_BEGIN k_popts
-k_popts:     db 'adaptive_quality', 0         ; Governor; perf_disable masks individual options
-    FR_GUARD_END k_popts
-    FR_GUARD_BEGIN k_dyn_max
-k_dyn_max:   db 'dynres_max', 0
-    FR_GUARD_END k_dyn_max
-    FR_GUARD_BEGIN k_dyn_min
-k_dyn_min:   db 'dynres_min', 0
-    FR_GUARD_END k_dyn_min
-    FR_GUARD_BEGIN k_fps_sp
-k_fps_sp:    db 'fps_sp', 0
-    FR_GUARD_END k_fps_sp
-    FR_GUARD_BEGIN k_fps_mp
-k_fps_mp:    db 'fps_mp', 0
-    FR_GUARD_END k_fps_mp
-    FR_GUARD_BEGIN k_vsync_sp
-k_vsync_sp:  db 'vsyn3_sp', 0
-    FR_GUARD_END k_vsync_sp
-    FR_GUARD_BEGIN k_vsync_mp
-k_vsync_mp:  db 'vsyn3_mp', 0
-    FR_GUARD_END k_vsync_mp
-ALIGN 4
-
-; ---------------------------------------------------------------------------
-; PAGES : root + sub menus. A row is an option index (into
-; mod_options) or LINK(p) = a row that opens page p. Page 0 = root (opened
-; by the MOD OPTIONS item). A on a link row opens the page (the row handles
-; the event); A elsewhere = save this page + back (the menu's save event).
-; ---------------------------------------------------------------------------
-%define LINK(p)     (0x8000 | (p))
-%define PAGE_MAXR   6
-%define O_RES_MENU    0
-%define O_RES_SP      1
-%define O_RES_MP      2
-%define O_MSAA_MENU   3
-%define O_MSAA_SP     4
-%define O_MSAA_MP     5
-%define O_FILTER      6
-%define O_STATS       7
-%define O_SHOT        8
-%define O_VSYNC_MENU  9
-%define O_VSYNC_SP    10
-%define O_VSYNC_MP    11
-%define O_FPS_MENU    12
-%define O_FPS_SP      13
-%define O_FPS_MP      14
-%define O_DYN_SP      15
-%define O_DYN_MP      16
-%define O_DYN_MAX     17
-%define O_DYN_MIN     18
-%define O_TEXF_MENU   19
-%define O_TEXF_SP     20
-%define O_TEXF_MP     21
-%define O_POPTS       22
-%define O_OCC         23
-mod_pages:                            ; title, link help, row count, rows[PAGE_MAXR]
-    dd  s_header,   h_lk0, 4, LINK(1), LINK(2), LINK(3), LINK(4), 0, 0
-    dd  s_pg_res,   h_lk1, 6, O_RES_MENU, O_RES_SP, O_RES_MP, O_FILTER, O_DYN_SP, O_DYN_MP
-    dd  s_pg_aa,    h_lk2, 6, O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP
-    dd  s_pg_fps,   h_lk3, 6, O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP
-    dd  s_pg_adv,   h_lk4, 6, O_POPTS, O_OCC, O_STATS, O_SHOT, O_DYN_MAX, O_DYN_MIN
-%define PG_SZ       (12 + 4 * PAGE_MAXR)
-PAGE_COUNT equ ($ - mod_pages) / PG_SZ
-U16 s_pg_res,  'RESOLUTION'
-U16 s_pg_aa,   'ANTI-ALIASING'
-U16 s_pg_fps,  'FRAME RATE & VSYNC'
-U16 s_pg_adv,  'ADVANCED'
-U16H h_lk0, `Halo HD mod settings.`
-U16H h_lk1, `Resolution for the main menu, campaign and\r\nmultiplayer, upscale filter, dynamic resolution.`
-U16H h_lk2, `Anti-aliasing for the main menu, campaign and\r\nmultiplayer, and texture filtering.`
-U16H h_lk3, `Target frame rate and v-sync for the main menu,\r\ncampaign and multiplayer.`
-U16H h_lk4, `Adaptive quality, culling, stats overlay,\r\nscreenshot buttons, dynamic resolution range.`
-
-    FR_GUARD_BEGIN help_res_menu
-help_res_menu: dd h_rn0, h_rn1, h_rn2, h_rn3, h_rn4
-    FR_GUARD_END help_res_menu
-    FR_GUARD_BEGIN help_res_sp
-help_res_sp: dd h_rs0, h_rs1, h_rs2, h_rs3, h_rs4
-    FR_GUARD_END help_res_sp
-    FR_GUARD_BEGIN help_res_mp
-help_res_mp: dd h_rm0, h_rm1, h_rm2, h_rm3, h_rm4
-    FR_GUARD_END help_res_mp
-    FR_GUARD_BEGIN help_msaa
-help_msaa:   dd h_aa0, h_aa9, h_aa1, h_aa3, h_aa5, h_aa6, h_aa2, h_aa4, h_aa7, h_aa8   ; display order (= list_msaa)
-    FR_GUARD_END help_msaa
-    FR_GUARD_BEGIN help_popts
-help_popts:  dd h_po0, h_po1
-    FR_GUARD_END help_popts
-    FR_GUARD_BEGIN help_occ
-help_occ:    dd h_oc0, h_oc1
-    FR_GUARD_END help_occ
-    FR_GUARD_BEGIN help_texf
-help_texf:   dd h_tf0, h_tf2, h_tf3
-    FR_GUARD_END help_texf
-    FR_GUARD_BEGIN help_filter
-help_filter: dd h_fl0, h_fl1
-    FR_GUARD_END help_filter
-    FR_GUARD_BEGIN help_stats
-help_stats:  dd h_st0, h_st1, h_st2, h_st3
-    FR_GUARD_END help_stats
-    FR_GUARD_BEGIN help_shot
-help_shot:   dd h_sk0, h_sk1, h_sk2, h_sk3
-    FR_GUARD_END help_shot
-    FR_GUARD_BEGIN help_vsync
-help_vsync:  dd h_vs1, h_vs3, h_vs2
-    FR_GUARD_END help_vsync
-    FR_GUARD_BEGIN help_fps
-help_fps:    dd h_fp0, h_fp1
-    FR_GUARD_END help_fps
-    FR_GUARD_BEGIN help_dyn
-help_dyn:    dd h_dy0, h_dy1
-    FR_GUARD_END help_dyn
-    FR_GUARD_BEGIN help_dmax
-help_dmax:   dd h_dx0, h_dx0, h_dx0, h_dx0, h_dx0
-    FR_GUARD_END help_dmax
-    FR_GUARD_BEGIN help_dmin
-help_dmin:   dd h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0, h_dn0
-    FR_GUARD_END help_dmin
-U16H h_dy0, `Fixed resolution (the RESOLUTION setting for\r\nthis mode).`
-U16H h_dy1, `3D resolution drops toward MIN (ADVANCED) to hold\r\nthe FRAME RATE. HUD stays sharp. Forces V-sync.`
-U16H h_dx0, `Highest 3D resolution (720p output; HUD/UI\r\nalways at 720p).`
-U16H h_dn0, `Lowest 3D resolution it may drop to.`
-U16H h_fp0, `30 FPS target (original cap). Slow frames are\r\npaced evenly; objects drawn between game ticks.`
-U16H h_fp1, `60 FPS target: motion drawn between the 30 Hz\r\ngame ticks (no extra lag). Lower res helps.`
-U16H h_vs1, `V-sync on: frames flip on the TV refresh.\r\nNo tearing.`
-U16H h_vs2, `Adaptive: v-sync, but a late frame is shown\r\nright away (one tear) instead of a refresh later.`
-U16H h_vs3, `Soft: v-sync; a frame that is just late flips at\r\nonce (tear in the top 10%, mostly offscreen).`
-U16H h_rn0, `Main menu at the original 640x480 (4:3).`
-U16H h_rn1, `640x480 anamorphic 16:9 (TV stretches it).`
-U16H h_rn2, `Main menu at 854x480 widescreen,\r\nscaled up to a 720p signal.`
-U16H h_rn3, `Main menu at 1280x720 widescreen.`
-U16H h_rn4, `Main menu at 1920x1080 interlaced. Your TV must\r\nsupport 1080i (dashboard setting is overridden).`
-U16H h_rs0, `Campaign at the original 640x480 (4:3).`
-U16H h_rs1, `640x480 anamorphic 16:9 (TV stretches it).\r\nHUD is drawn 4:3 in the centre.`
-U16H h_rs2, `Campaign 3D at 854x480 scaled to 720p, HUD and\r\ntext sharp at 720p. Faster than 720P.`
-U16H h_rs3, `Campaign at 1280x720 widescreen,\r\nwith a pillarboxed HUD.`
-U16H h_rs4, `Campaign at 1920x1080 interlaced. Your TV must\r\nsupport 1080i (dashboard setting is overridden).`
-U16H h_rm0, `Multiplayer at the original 640x480 (4:3).\r\nBest performance for 4-player split screen.`
-U16H h_rm1, `Multiplayer 640x480 anamorphic 16:9\r\n(TV stretches it).`
-U16H h_rm2, `Multiplayer at 854x480 widescreen, scaled up\r\nto 720p. Good for split screen performance.`
-U16H h_rm3, `Multiplayer at 1280x720 widescreen,\r\nwith a pillarboxed HUD.`
-U16H h_rm4, `Multiplayer at 1920x1080 interlaced. Your TV must\r\nsupport 1080i (dashboard setting is overridden).`
-U16H h_aa0, `No hardware anti-aliasing.`
-U16H h_aa1, `2x multisample anti-aliasing. EXPERIMENTAL:\r\nsome screen effects may break. Off at 1080I.`
-U16H h_aa2, `4x multisample anti-aliasing. EXPERIMENTAL.\r\nOff at 1080I.`
-U16H h_aa3, `2x multisample, quincunx filter (blurs across\r\nneighbours: smoother, softer). Off at 1080I.`
-U16H h_aa4, `4x multisample, gaussian filter (softer than 4X).\r\nOff at 1080I.`
-U16H h_aa5, `2x vertical supersample: smooths near-horizontal\r\nedges. EXPERIMENTAL. Not at 480P WIDE/dynamic/1080I.`
-U16H h_aa6, `2x horizontal supersample: smooths near-vertical\r\nedges. EXPERIMENTAL. Not at 480P WIDE/dynamic/1080I.`
-U16H h_aa7, `4x supersample, linear (very heavy GPU load).\r\nEXPERIMENTAL. Not at 480P WIDE/dynamic/1080I.`
-U16H h_aa8, `4x supersample, gaussian (softer, very heavy).\r\nEXPERIMENTAL. Not at 480P WIDE/dynamic/1080I.`
-U16H h_aa9, `GEAA (Geometric Edge AA): geometry edge lines.\r\nCuller on. Skips at 1080I.`
-U16H h_po0, `Fixed quality. (No-visual-change optimizations\r\nalways stay on.)`
-U16H h_oc0, `No CPU occlusion culling (lowest CPU use).`
-U16H h_oc1, `CPU skips hidden level/objects/effects (no visual\r\nchange). Costs CPU time: an overclock helps a lot.`
-U16H h_po1, `Light radius, flares and decals give a little\r\nquality first to hold the FRAME RATE.`
-U16H h_tf0, `Texture filtering as the game sets it\r\n(trilinear).`
-U16H h_tf1, `Trilinear: blends between mip levels\r\n(no visible mip bands).`
-U16H h_tf2, `Anisotropic 2x: sharper textures at glancing\r\nangles. Costs fill rate.`
-U16H h_tf3, `Anisotropic 4x (Xbox hardware maximum; 8x/16x\r\nare not supported). Heavy on fill rate.`
-U16H h_st0, `No stats overlay. In game, hold BACK and\r\npress DOWN to cycle the stats modes.`
-U16H h_st1, `Frame rate only (lowest overhead).\r\nIn game: BACK+DOWN cycles the modes.`
-U16H h_st2, `FPS, resolution, AA, free memory, CPU and GPU\r\nload. In game: BACK+DOWN cycles the modes.`
-U16H h_st3, `Everything, incl. GPU/CPU time per render phase\r\n(heavier). In game: BACK+DOWN cycles modes.`
-U16H h_sk0, `Screenshot (D:\\screenshots): hold BACK,\r\npress BLACK.`
-U16H h_sk1, `Screenshot (D:\\screenshots): BACK alone.\r\n(BACK is also used by some menus.)`
-U16H h_sk2, `Screenshot (D:\\screenshots): click both\r\nthumbsticks (L3+R3).`
-U16H h_sk3, `Custom combo. After ACCEPT, hold the buttons\r\nyou want, then release them.`
-U16H h_fl0, `480P WIDE upscale uses bilinear filtering\r\n(sharper, can look uneven at 1.5x).`
-U16H h_fl1, `480P WIDE upscale uses gaussian filtering\r\n(softer, smoother). EXPERIMENTAL.`
-
-U16 s_lbl_res_menu, 'RESOLUTION (MENU):'
-U16 s_lbl_res_sp, 'RESOLUTION (SP):'
-U16 s_lbl_res_mp, 'RESOLUTION (MP):'
-U16 s_lbl_msaa_menu, 'ANTI-ALIASING (MENU):'
-U16 s_lbl_msaa_sp, 'ANTI-ALIASING (SP):'
-U16 s_lbl_msaa_mp, 'ANTI-ALIASING (MP):'
-U16 s_lbl_filter, '480P WIDE SCALING:'
-U16 s_lbl_stats, 'STATS OVERLAY:'
-U16 s_lbl_shot,  'SCREENSHOT KEYS:'
-U16 s_lbl_vsync_menu, 'VSYNC (MENU):'
-U16 s_lbl_fps_menu, 'FRAME RATE (MENU):'
-U16 s_lbl_dyn_sp, 'DYNAMIC RES (SP):'
-U16 s_lbl_dyn_mp, 'DYNAMIC RES (MP):'
-U16 s_lbl_dyn_max, 'DYN RES MAX:'
-U16 s_lbl_dyn_min, 'DYN RES MIN:'
-U16 s_lbl_texf_menu, 'TEXTURE FILTER (MENU):'
-U16 s_lbl_texf_sp, 'TEXTURE FILTER (SP):'
-U16 s_lbl_texf_mp, 'TEXTURE FILTER (MP):'
-U16 s_lbl_popts,   'ADAPTIVE QUALITY:'
-U16 s_lbl_occ,     'OCCLUSION CULLING:'
-U16 s_lbl_fps_sp, 'FRAME RATE (SP):'
-U16 s_lbl_fps_mp, 'FRAME RATE (MP):'
-U16 s_lbl_vsync_sp, 'VSYNC (SP):'
-U16 s_lbl_vsync_mp, 'VSYNC (MP):'
-U16 s_header,     'MOD OPTIONS'
-U16 s_item,       'MOD OPTIONS'
-s_item_desc: dw __utf16__(`Halo HD mod settings\r\n\r\nCurrent Profile:`), 0
-
-; settings (later: persisted to E:). Values = index into the option's list.
-g_mod_settings:
-    db  1                             ; settings version
-set_res_menu: db 3                    ; 720P (index into list_res)
-set_res_sp: db 3                      ; 720P
-set_res_mp: db 3                      ; 720P
-set_msaa_menu: db 0                   ; OFF
-set_msaa_sp: db 0                     ; OFF
-set_msaa_mp: db 0                     ; OFF
-set_filter: db 0                      ; LINEAR
-set_stats:  db 0                      ; OFF
-set_shot:   db 0                      ; BACK+BLACK
-set_wideui: db 0                      ; Hybrid UI is always on
-set_vsync_menu: db 0                  ; ON (per map type; 0 ON / 1 SOFT / 2 ADAPTIVE)
-set_vsync_sp: db 0
-set_vsync_mp: db 0
-set_fps_menu: db 0                    ; 30 (per map type)
-set_dyn_sp: db 0                      ; dynamic resolution
-set_dyn_mp: db 0
-set_dyn_max: db 0                     ; 1280x720
-set_dyn_min: db 0                     ; 640x360
-set_fps_sp: db 0
-set_fps_mp: db 0
-set_texf_menu: db 0                   ; TEXTURE FILTER per map type
-set_texf_sp: db 0
-set_texf_mp: db 0
-set_texfilt: db 0                     ; EFFECTIVE
-set_pstats: db 0                      ; PERF STATS overlay (GPU timing)
-set_popts:  db 1                      ; governor ADAPTIVE QUALITY (-> g_popts_on; default ON)
-set_occ:    db 1                      ; OCCLUSION CULLING (-> g_occ_on 0 / 2)
-set_fps:    db 0                      ; EFFECTIVE
-set_vsync:  db 0                      ; EFFECTIVE
-g_ip_en:    db 1                      ; governor interpolation always on (internal, A/B slot target)
-ALIGN 4
-
-; description pic remap for the 6-item profile edit list (bitmap has 5 pics)
-    FR_GUARD_BEGIN edit_pic_map
-edit_pic_map: dw 0, 1, 2, 3, 2, 4
-    FR_GUARD_END edit_pic_map
+set_res_menu     equ OCC_set_res_menu
+set_res_sp       equ OCC_set_res_sp
+set_res_mp       equ OCC_set_res_mp
+set_msaa_menu    equ OCC_set_msaa_menu
+set_msaa_sp      equ OCC_set_msaa_sp
+set_msaa_mp      equ OCC_set_msaa_mp
+set_filter       equ OCC_set_filter
+set_stats        equ OCC_set_stats
+set_shot         equ OCC_set_shot
+set_vsync_menu   equ OCC_set_vsync_menu
+set_vsync_sp     equ OCC_set_vsync_sp
+set_vsync_mp     equ OCC_set_vsync_mp
+set_fps_menu     equ OCC_set_fps_menu
+set_dyn_sp       equ OCC_set_dyn_sp
+set_dyn_mp       equ OCC_set_dyn_mp
+set_dyn_max      equ OCC_set_dyn_max
+set_dyn_min      equ OCC_set_dyn_min
+set_fps_sp       equ OCC_set_fps_sp
+set_fps_mp       equ OCC_set_fps_mp
+set_texf_menu    equ OCC_set_texf_menu
+set_texf_sp      equ OCC_set_texf_sp
+set_texf_mp      equ OCC_set_texf_mp
+set_texfilt      equ OCC_set_texfilt
+set_pstats       equ OCC_set_pstats
+set_popts        equ OCC_set_popts
+set_occ          equ OCC_set_occ
+set_fps          equ OCC_set_fps
+set_vsync        equ OCC_set_vsync
 
 ; ---------------------------------------------------------------------------
 ; new-tag numbering (deterministic, assigned in this order)
@@ -465,74 +108,15 @@ edit_pic_map: dw 0, 1, 2, 3, 2, 4
 %define PAGE_K        (PK_LABELS + PAGE_MAXR)
 %define K_PAGE(p)     (K_PAGES + (p) * PAGE_K)
 %define K_TOTAL       (K_PAGES + PAGE_COUNT * PAGE_K)
+%if K_TOTAL != 113                                        ; ui_opts.c asserts the same count
+  %error K_TOTAL changed: update ui_opts.c
+%endif
 %define TAG_ID(k)     ((((TAG_SALT + (k)) & 0xFFFF) << 16) | (UI_TAG_COUNT + (k)))
-
-; template verification table: index, expected name
-ALIGN 4
-mod_tmpl_check:
-    dd TI_COLOR_ITEM, n_t0
-    dd TI_ADV_SCREEN, n_t1
-    dd TI_ADV_MENU,   n_t2
-    dd TI_ROW,        n_t3
-    dd TI_LABEL,      n_t4
-    dd TI_SPIN,       n_t5
-    dd TI_EDIT_LIST,  n_t6
-    dd TI_SAVE_ITEM,  n_t7
-    dd TI_EDIT_OPTS,  n_t8
-    dd TI_EDIT_DESC,  n_t9
-    dd TI_EDIT_SCREEN, n_t10
-    dd TI_ADV_HELP,   n_t11
-    dd UI_TAG_COUNT - 1, n_scen
-    dd 0xFFFFFFFF
-%define PPE 'ui\shell\main_menu\settings_select\player_setup\player_profile_edit\'
-    FR_GUARD_BEGIN n_t0
-n_t0: db PPE, 'color_profile_item', 0
-    FR_GUARD_END n_t0
-    FR_GUARD_BEGIN n_t1
-n_t1: db PPE, 'advanced_controls\advanced_controls_screen', 0
-    FR_GUARD_END n_t1
-    FR_GUARD_BEGIN n_t2
-n_t2: db PPE, 'advanced_controls\advanced_controls_menu', 0
-    FR_GUARD_END n_t2
-    FR_GUARD_BEGIN n_t3
-n_t3: db PPE, 'advanced_controls\op_invert_joystick', 0
-    FR_GUARD_END n_t3
-    FR_GUARD_BEGIN n_t4
-n_t4: db PPE, 'advanced_controls\invert_joystick_label', 0
-    FR_GUARD_END n_t4
-    FR_GUARD_BEGIN n_t5
-n_t5: db PPE, 'advanced_controls\invert_joystick_spinner', 0
-    FR_GUARD_END n_t5
-    FR_GUARD_BEGIN n_t6
-n_t6: db PPE, 'profile_edit_select_list', 0
-    FR_GUARD_END n_t6
-    FR_GUARD_BEGIN n_t7
-n_t7: db PPE, 'save_changes_profile_item', 0
-    FR_GUARD_END n_t7
-    FR_GUARD_BEGIN n_t8
-n_t8: db PPE, 'profile_edit_options', 0
-    FR_GUARD_END n_t8
-    FR_GUARD_BEGIN n_t9
-n_t9: db PPE, 'profile_edit_descriptions', 0
-    FR_GUARD_END n_t9
-    FR_GUARD_BEGIN n_t10
-n_t10: db PPE, 'player_profile_edit_screen', 0
-    FR_GUARD_END n_t10
-    FR_GUARD_BEGIN n_t11
-n_t11: db PPE, 'advanced_controls\advanced_controls_help', 0
-    FR_GUARD_END n_t11
-    FR_GUARD_BEGIN n_scen
-n_scen: db 'levels\ui\ui', 0
-    FR_GUARD_END n_scen
-    FR_GUARD_BEGIN n_newtag
-n_newtag: db 'ui\mod720\mod_options', 0
-    FR_GUARD_END n_newtag
 
 ALIGN 4
 g_ui_scratch:        dd 0             ; base of UI_SCRATCH_SIZE block (alloc at boot)
 g_ui_bump:           dd 0             ; bump pointer
 g_ui_inject_status:  dd 0             ; 0 never, 1 ok, 2+ = fail reason (debug)
-g_ui_inject_count:   dd 0
     FR_GUARD_BEGIN g_tmpl_data
 g_tmpl_data:         times 16 dd 0    ; data ptrs of templates (same order as check table)
     FR_GUARD_END g_tmpl_data
@@ -1042,7 +626,6 @@ mod_ui_inject:
     mov     ebx, [G_TAG_HEADER]
     mov     dword [ebx + 0x0C], UI_TAG_COUNT + K_TOTAL
     mov     dword [g_ui_inject_status], 1
-    inc     dword [g_ui_inject_count]
 .fail:
     pop     eax
     mov     cr0, eax                          ; IF restored by caller's popfd

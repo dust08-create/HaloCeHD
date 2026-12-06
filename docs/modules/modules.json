@@ -123,6 +123,9 @@
     "src/helpers.h",
     "src/game_helpers.h"
   ],
+  "ui": [
+    "src/ui_opts.c"
+  ],
   "tooling": [
     "tools/*",
     "tools/ctx/*",
