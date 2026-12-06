@@ -19,10 +19,11 @@ def find_sh():
         root = os.path.dirname(os.path.dirname(os.path.realpath(git)))
         cands += [os.path.join(root, 'bin', 'bash.exe'), os.path.join(os.path.dirname(root), 'bin', 'bash.exe')]
     cands += [os.path.join(os.environ.get(v, ''), 'Git', 'bin', 'bash.exe') for v in ('ProgramFiles', 'ProgramW6432')]
+    bad = os.path.normcase(os.path.join(os.environ.get('SystemRoot', 'C:/Windows'), 'System32'))   # System32/bash.exe is the WSL launcher
     for c in cands:
-        if c and os.path.isfile(c):
+        if c and os.path.isfile(c) and not os.path.normcase(os.path.realpath(c)).startswith(bad + os.sep):
             return c
-    return 'bash'
+    raise unittest.SkipTest('no Git for Windows bash found (set H720_BASH)')
 
 
 def run(remote_ref):

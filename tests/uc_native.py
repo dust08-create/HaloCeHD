@@ -121,8 +121,9 @@ def _owned_private(path, st):
 
 
 def private_dir():
-    """~/.cache/h720 (or $XDG_CACHE_HOME/h720): created 0700, and refused unless it is a real directory of ours that others cannot write"""
-    d = os.path.join(os.environ.get('XDG_CACHE_HOME') or os.path.expanduser('~/.cache'), 'h720')
+    """~/.cache/h720 (or $XDG_CACHE_HOME/h720): created 0700, and refused unless it is a real directory of ours that others cannot write.
+    Windows: always the per-user profile cache, XDG_CACHE_HOME ignored, so the profile's ACL (which stands in for the POSIX owner / mode check) applies"""
+    d = os.path.join((os.name != 'nt' and os.environ.get('XDG_CACHE_HOME')) or os.path.expanduser('~/.cache'), 'h720')
     os.makedirs(d, mode=0o700, exist_ok=True)
     st = os.lstat(d)
     if not stat.S_ISDIR(st.st_mode) or not _owned_private(d, st): raise OSError('%s is not a private directory of this user' % d)

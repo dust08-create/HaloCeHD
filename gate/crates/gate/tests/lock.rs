@@ -107,15 +107,10 @@ fn two_gate_processes_run_one_after_the_other() {
     let b = b.wait_with_output().expect("b");
     let (ea, eb) = (text(&a.stderr), std::fs::read_to_string(&err_b).expect("b.err"));
     assert!(a.status.success() && b.status.success(), "{ea} / {eb}");
-    assert_eq!(std::fs::read_to_string(&log).expect("order log"), "start
-end
-start
-end
-", "the two runs overlapped");
+    assert_eq!(std::fs::read_to_string(&log).expect("order log"), "start\nend\nstart\nend\n", "the two runs overlapped");
     // exactly one of them waited, said so, and reported the wait on its own line
     let waited: Vec<&String> = [&ea, &eb].into_iter().filter(|e| e.contains("waiting for the gate lock")).collect();
-    assert_eq!(waited.len(), 1, "A: {ea}
-B: {eb}");
+    assert_eq!(waited.len(), 1, "A: {ea}\nB: {eb}");
     assert!(waited[0].contains("with-lock, pid"), "the waiter names the holder: {}", waited[0]);
     let second = waited[0].lines().find(|l| l.contains("lock wait ")).expect("the wait line");
     let secs: f64 = second.rsplit("lock wait ").next().and_then(|s| s.trim_end_matches(" s").parse().ok()).expect("seconds");
