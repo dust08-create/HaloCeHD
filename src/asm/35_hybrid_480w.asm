@@ -850,6 +850,7 @@ hy_at:  dd      g_ir
     dd      res_modes + ANA_UI_MODE*RM_SIZE + 20
     dd      g_hy_direct, g_hy_mark_at
     dd      hy_direct, hy_upscale, hy_at_res_compute, hy_at_gmark
+    dd      0x2FAD20                      ; g_local_player_info_ptr (read live: the split-screen test)
 
 ; ---------------------------------------------------------------------------
 ; ANAMORPHIC SCREEN-SPACE CIRCLES . 3D-time effects build circles in

@@ -26,6 +26,7 @@
 #define HYU_720_MODE     3u                   /* the 720P hook variables the HUD is drawn with */
 #define HYU_ANA_UI_MODE  5u                   /* ANA UI state: 854x480 layout */
 #define HYU_DYN_MODE     6u                   /* dynamic resolution: the same path as 480P WIDE */
+#define HYU_SPLIT_MAX    2                    /* single player window only: the local player count word is < 2 */
 #define HYU_WIN          (STK_RENDER_CAMERA + 0x2Cu)    /* window rect {y0, x0, y1, x1} then the safe rect (s16 each): 0x2FEBBC */
 #define HYU_SAFE         (STK_RENDER_CAMERA + 0x34u)    /* 0x2FEBC4 */
 
@@ -43,6 +44,7 @@ struct hy_at {                                /* the asm's hy_at: the same order
     u32 (*hy_upscale)(void);                  /* asm, the same */
     void (*res_compute)(u32 mode);            /* cdecl thunk: res_compute (EAX = mode) */
     void (*gmark)(u32 end);                   /* cdecl thunk: hy_gmark (EAX = 0 before / 1 after the upscale) */
+    hy_cu32 *players;                         /* g_local_player_info_ptr (0x2FAD20): [ptr + 0x24] word = the local player count, read live (fc_w.split is per window: stale at the HUD / cinematic hooks) */
 };
 
 u32 g_hy_va;                                  /* the pass-1 temp's pool block (hybrid_alloc / hybrid_free); 0 = none */
@@ -135,8 +137,7 @@ void GC_STD hybrid_begin(const struct hy_at *at)
 {
     u32 mode = g_res_cur, ok = 0, i, xn, xd, yn, yd;
     if (g_hy_active) return;
-    FC_USE();
-    if (fc_w.split) return;                   /* single player window only (players_globals +0x24 < 2) */
+    if ((s16)*(volatile u16 *)(*at->players + 0x24u) >= HYU_SPLIT_MAX) return;   /* single player window only */
     if (mode == HYU_ANA_MODE) { hybrid_ana(at); return; }
     if (mode != HYU_DYN_MODE && mode != HYU_WIDE_MODE) return;
     if (!*at->ir) return;
