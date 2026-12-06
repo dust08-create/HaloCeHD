@@ -75,7 +75,7 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
      * into pf_ps / pf_pn (us sums / samples) and the phases into the IDX arrays pf_gph_us / pf_gph_cpu; MK and UPSC hold the last sample in pf_us */ \
     X(PACE_WAIT, REL,  SPAN,  NONE,      NONE)   /* the present limiter / pacing wait (Halo's 0xBB060 and Sleep; PACE on the page), cycles in pf_cyc from the asm hooks; a wait, not in cpu_us */ \
     X(VBL_WAIT,  REL,  SPAN,  NONE,      NONE)   /* the vertical-blank wait (47_waits_limiter.asm; the old page's VSYNC, g_ld_vbl), cycles in pf_cyc from the asm hook (S5c, #351) */ \
-    X(FLARE_WAIT, REL, SPAN,  NONE,      NONE)   /* Halo's visibility (flare) spin-wait (34_msaa_resolve.asm; the old page's FLARE, g_vw_cyc), cycles in pf_cyc from the asm hook (S5c, #351) */ \
+    X(FLARE_WAIT, REL, SPAN,  NONE,      NONE)   /* Halo's visibility (flare) spin-wait (gpu_resolve.c vis_result; the old page's FLARE, g_vw_cyc), cycles booked straight into pf_ps (S5c, #351; C since #404) */ \
     X(TEAR,      REL,  COUNT, NONE,      NONE)   /* late frames flipped at once (the flip-mode tear path), events: pf_cnt from the asm, pf_us per frame, pf_ps per period */ \
     X(OVL_CPU,   REL,  SPAN,  NONE,      NONE)   /* the overlay's own draw CPU (net of waits), cycles in pf_cyc from present_hook; the governor excludes it from the frame (g_ovl_fr) */ \
     X(UPSC,      REL,  SPAN,  NONE,      NONE)   /* the dynamic-resolution upscale's CPU (net of waits), us: the last sample in pf_us (a held sample, no reader yet; the page shows the window mean of the GPU_PHASE cpu column pf_wph_cpu[UPSC]) */ \
