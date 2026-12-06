@@ -51,7 +51,7 @@ class PutIni(unittest.TestCase):
         self.d = tempfile.mkdtemp(prefix='put417_'); self.ag = os.path.join(self.d, 'agent'); os.makedirs(self.ag)
         self.mod = os.path.join(self.d, 'mod'); os.makedirs(os.path.join(self.mod, 'telemetry', 'console'))
         self.saved = (hw.AG, os.environ.get('HW_DATA_DIR')); hw.AG = self.ag; os.environ['HW_DATA_DIR'] = self.mod
-        self.src = os.path.join(self.mod, 'halo_hd.ini'); open(self.src, 'wb').write(b'key=1\n')
+        self.src = os.path.join(self.mod, 'halo_hd.ini'); Path(self.src).write_bytes(b'key=1' + chr(10).encode() + b' ' * 3994)
         self.calls = []
         def agent(cmd, *a, **kw): self.calls.append(('agent', cmd)); return {'bytes': 6, 'crc32': 1, 'seconds': 0.1, 'kb_s': 1}
         def get(name, local=None, overwrite=False):
