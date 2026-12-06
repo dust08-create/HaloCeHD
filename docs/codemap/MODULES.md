@@ -29,7 +29,7 @@ PART 1  CORE HOOKS
 
 - Exports / asm entry labels (source candidates): `cinematic_title_hook`, `cold_boot_handler`, `element_wrapper`, `hud_draw_hook`, `install_cinematic_title_hook`, `install_cold_boot_handler`, `install_element_hook`, `install_loading_hook`, `install_mem_handler_patch`, `install_meter_hook`, `install_postgame_text_hook`, `install_render_quad_hook`, `install_scope_text_suppress`, `install_text_uv_hook`, `install_widget_hook`, `kernel_init`, `loading_screen_wrapper`, `mem_handler_replacement`, `meter_wrapper`, `patch_mem_limit_signature`, `postgame_stats_wrapper`, `render_quad_hook`, `resolve_kernel_exports`, `scope_text_gate`, `smc_reset_polled`, `sweep_uv_hook`, `sweep_uv_scaled`, `text_uv_inset_hook`, `widget_scale_entry`
 - Exported data (source candidates): `hud_vp_restore`
-- Calls modules: `src/asm/11_patch_table.asm`, `src/asm/20_menu.asm`, `src/asm/30_res_modes.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/45_occ_glue.asm`, `src/asm/51_fb_pool.asm`, `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/asm/80_data.asm`, `src/dev/62_telem.asm`, `src/dev/mem64.c`, `src/dev/telem.c`
+- Calls modules: `src/asm/11_patch_table.asm`, `src/asm/20_menu.asm`, `src/asm/30_res_modes.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/45_occ_glue.asm`, `src/asm/51_fb_pool.asm`, `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/asm/80_data.asm`, `src/dev/62_telem.asm`, `src/dev/mem64.c`, `src/dev/telem.c`, `src/fb_pool.c`
 - Called by modules: `src/dev/62_telem.asm`
 - Reads (candidate): `element_return_addr`, `element_return_value`, `element_saved_bounds_0`, `element_saved_bounds_1`, `g_hd`, `g_hy_active`, `g_res_H`, `g_res_UIw`, `g_res_cur`, `g_res_xoff`, `g_uv_inset_on`, `g_uv_inset_u`, `g_uv_inset_v`, `hud_vp_restore`, `loading_saved_bounds_0`, `loading_saved_bounds_1`, `loading_scale`, `loading_wrapper_ret`, `loading_x_off`, `meter_return_addr`, `meter_return_value`, `meter_saved_bounds_0`, `meter_saved_bounds_1`, `postgame_saved_bounds_0`, `postgame_saved_bounds_1`, `ptr_HalReturnToFirmware`, `ptr_HalWriteSMBusValue`, `ptr_MmAllocateContiguous`, `saved_bounds_0`, `saved_bounds_1`, `scale_factor`, `scale_x`, `scaled_title_bounds`, `x_offset`
 - Writes (candidate, includes pointer arguments): `element_return_addr`, `element_return_value`, `element_saved_bounds_0`, `element_saved_bounds_1`, `g_hrtf_orig`, `g_m64_fb`, `loading_saved_bounds_0`, `loading_saved_bounds_1`, `loading_wrapper_ret`, `meter_return_addr`, `meter_return_value`, `meter_saved_bounds_0`, `meter_saved_bounds_1`, `postgame_saved_bounds_0`, `postgame_saved_bounds_1`, `ptr_HalReturnToFirmware`, `ptr_HalWriteSMBusValue`, `ptr_MmAllocateContiguous`, `ptr_MmQueryStatistics`, `ptr_NtClose`, `ptr_NtCreateFile`, `ptr_NtReadFile`, `ptr_NtWriteFile`, `saved_bounds_0`, `saved_bounds_1`, `scaled_title_bounds`
@@ -67,6 +67,8 @@ flowchart LR
   n0 --> n11
   n12["src/dev/telem.c"]
   n0 --> n12
+  n13["src/fb_pool.c"]
+  n0 --> n13
 ```
 
 ## src/asm/11_patch_table.asm
@@ -121,7 +123,7 @@ flowchart LR
 PART 3  DISPLAY & RENDER
 
 - Exports / asm entry labels (source candidates): `aa_copy_hook`, `aa_ok`, `res_apply_sites`, `res_boot_init`, `res_compute`, `res_request_for_map`, `res_site_table`, `res_site_value`
-- Exported data (source candidates): `aa_copy_p1`, `aa_copy_ret`, `g_ana`, `g_bbscale_x`, `g_bbscale_y`, `g_boot_pp`, `g_cur_bbcount`, `g_cur_flags`, `g_cur_ms`, `g_cur_physH`, `g_cur_physW`, `g_force_plain`, `g_hd`, `g_ir`, `g_ir_flip`, `g_ovl_fr`, `g_ovl_iss`, `g_ovl_t0`, `g_ovl_w0`, `g_pp`, `g_req_msaa`, `g_res_343`, `g_res_H`, `g_res_UIw`, `g_res_W`, `g_res_bbcount`, `g_res_caps`, `g_res_cur`, `g_res_fallbacks`, `g_res_flags`, `g_res_forced`, `g_res_last_hr`, `g_res_ms`, `g_res_msidx`, `g_res_pending`, `g_res_physH`, `g_res_physW`, `g_res_pitchW`, `g_res_site_mismatch`, `g_res_switches`, `g_res_tmp`, `g_res_xoff`, `g_uv_inset_on`, `g_uv_inset_u`, `g_uv_inset_v`, `k_0_15`, `k_0_45`, `k_0_5`, `k_0_99`, `k_1_01` (+8; see source)
+- Exported data (source candidates): `aa_copy_p1`, `aa_copy_ret`, `g_ana`, `g_bbscale_x`, `g_bbscale_y`, `g_boot_pp`, `g_cur_flags`, `g_cur_physH`, `g_cur_physW`, `g_hd`, `g_ir`, `g_ir_flip`, `g_ovl_fr`, `g_ovl_iss`, `g_ovl_t0`, `g_ovl_w0`, `g_pp`, `g_req_msaa`, `g_res_343`, `g_res_H`, `g_res_UIw`, `g_res_W`, `g_res_bbcount`, `g_res_caps`, `g_res_fallbacks`, `g_res_flags`, `g_res_forced`, `g_res_last_hr`, `g_res_ms`, `g_res_msidx`, `g_res_physH`, `g_res_physW`, `g_res_pitchW`, `g_res_site_mismatch`, `g_res_switches`, `g_res_tmp`, `g_res_xoff`, `g_uv_inset_on`, `g_uv_inset_u`, `g_uv_inset_v`, `k_0_15`, `k_0_45`, `k_0_5`, `k_0_99`, `k_1_01`, `k_343_u`, `k_343_v`, `ms_samples`, `ms_ss`, `ms_types` (+3; see source)
 - Calls modules: `src/asm/33_dyn_res.asm`, `src/asm/70_crash.asm`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/20_menu.asm`, `src/asm/32_res_switch.asm`, `src/asm/33_dyn_res.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/51_fb_pool.asm`, `src/dev/62_telem.asm`
 - Reads (candidate): `aa_copy_p1`, `aa_copy_ret`, `constants_vec23_2x`, `g_aa1x_pres`, `g_ana`, `g_bbscale_x`, `g_bbscale_y`, `g_force_plain`, `g_hd`, `g_hd_skip`, `g_ir`, `g_ir_flip`, `g_loading_override`, `g_req_msaa`, `g_res_H`, `g_res_UIw`, `g_res_W`, `g_res_flags`, `g_res_forced`, `g_res_ms`, `g_res_physH`, `g_res_physW`, `g_res_pitchW`, `g_res_site_mismatch`, `g_res_tmp`, `g_res_xoff`, `g_seam_force`, `g_seam_on`, `g_uv_inset_u`, `g_uv_inset_v`, `k_0_15`, `k_0_45`, `k_0_5`, `k_0_99`, `k_1_01`, `k_343_u`, `k_343_v`, `loading_scale`, `loading_x_off`, `ms_ss`, `ms_types`, `res_modes`, `scale_factor`, `scale_x`, `set_filter`, `set_fps`, `set_fps_menu`, `set_fps_mp`, `set_fps_sp`, `set_msaa_menu`, `set_msaa_mp`, `set_msaa_sp`, `set_res_menu`, `set_res_mp`, `set_res_sp`, `set_texf_menu`, `set_texf_mp`, `set_texf_sp`, `set_texfilt`, `set_vsync_menu` (+3; see source)
@@ -159,7 +161,7 @@ createdevice_hook:
 
 - Exports / asm entry labels (source candidates): `createdevice_hook`, `dbg_overlay_late`, `ip_render_wrap`, `ip_tick_wrap`, `late_upscale`, `present_hook`, `vbl_hook`, `vsync_apply`
 - Exported data (source candidates): `g_ip_low`, `g_late_up`, `g_pffix`, `g_pw_wait`, `g_vbl_lim`, `g_vbl_per`, `g_vbl_tsc`, `ip_alloc_failed`, `ip_ret`, `ipm_t`, `present_ret`
-- Calls modules: `src/asm/32_res_switch.asm`, `src/asm/33_dyn_res.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/40_gpu_timing.asm`, `src/asm/45_occ_glue.asm`, `src/asm/49_gpu_markers.asm`, `src/asm/51_fb_pool.asm`, `src/asm/60_debug_tools.asm`, `src/asm/61_stats.asm`, `src/dev/62_telem.asm`, `src/dev/camo.c`, `src/dev/fr.c`, `src/gpu_arena.c`, `src/gpu_span.c`, `src/interp.c`, `src/playtest/64_playtest.asm`, `src/shd_batch.c`
+- Calls modules: `src/asm/32_res_switch.asm`, `src/asm/33_dyn_res.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/40_gpu_timing.asm`, `src/asm/45_occ_glue.asm`, `src/asm/49_gpu_markers.asm`, `src/asm/51_fb_pool.asm`, `src/asm/60_debug_tools.asm`, `src/asm/61_stats.asm`, `src/dev/62_telem.asm`, `src/dev/camo.c`, `src/dev/fr.c`, `src/gpu_arena.c`, `src/gpu_res.c`, `src/gpu_span.c`, `src/interp.c`, `src/playtest/64_playtest.asm`, `src/shd_batch.c`
 - Called by modules: none observed
 - Reads (candidate): `g_boot_pp`, `g_cap_state`, `g_cur_physH`, `g_gcal`, `g_hd`, `g_hy_active`, `g_hy_ran`, `g_ip_low`, `g_ir`, `g_late_up`, `g_loading_seen`, `g_ovl_t0`, `g_ovl_w0`, `g_pffix`, `g_pp`, `g_res_cur`, `g_res_pending`, `g_resolve_frame_n`, `g_vbl_lim`, `g_vbl_tsc`, `g_wait_run`, `gov_cyc_ip`, `gpass_on`, `ip_alloc_failed`, `ip_prev`, `ip_ret`, `ipm_t`, `present_ret`, `set_fps`, `set_pstats`, `set_stats`, `set_vsync`
 - Writes (candidate, includes pointer arguments): `g_aa1x_pres`, `g_hy_last`, `g_hy_ran`, `g_ir`, `g_late_up`, `g_ovl_fr`, `g_ovl_t0`, `g_ovl_w0`, `g_pw_wait`, `g_res_pending`, `g_resolve_frame_n`, `g_resolve_last_n`, `g_resolve_push`, `g_st_x1`, `g_tl_late`, `g_vbl_lim`, `g_vbl_per`, `g_vbl_tsc`, `gov_cyc_ip`, `ip_alloc_failed`, `ip_aux`, `ip_low`, `ip_on`, `ip_pffix`, `ip_pool`, `ip_pool_n`, `ip_prev`, `ip_ret`, `ip_save`, `ip_save_n`, `ip_svl`, `ipm_t`, `present_ret`
@@ -200,14 +202,16 @@ flowchart LR
   n0 --> n13
   n14["src/gpu_arena.c"]
   n0 --> n14
-  n15["src/gpu_span.c"]
+  n15["src/gpu_res.c"]
   n0 --> n15
-  n16["src/interp.c"]
+  n16["src/gpu_span.c"]
   n0 --> n16
-  n17["src/playtest/64_playtest.asm"]
+  n17["src/interp.c"]
   n0 --> n17
-  n18["src/shd_batch.c"]
+  n18["src/playtest/64_playtest.asm"]
   n0 --> n18
+  n19["src/shd_batch.c"]
+  n0 --> n19
 ```
 
 ## src/asm/32_res_switch.asm
@@ -286,8 +290,8 @@ flowchart LR
 MSAA RESOLVE FOR SCREEN EFFECTS
 
 - Exports / asm entry labels (source candidates): `aa1x_alloc`, `aa1x_begin`, `aa1x_free`, `aa1x_present`, `aa1x_setup_hook`, `aa1x_use`, `gown_ab`, `gown_ae`, `msaa_resolve`, `resolve_alloc`, `resolve_free`, `screen_tex_hook`, `tile1080_apply`, `tile_clear`, `tile_set`, `vis_get`, `vis_poll`, `vis_result_hook`
-- Exported data (source candidates): `g_aa1p`, `g_aa1x_count`, `g_aa1x_en`, `g_aa1x_halo_bb`, `g_aa1x_on`, `g_aa1x_pass`, `g_aa1x_pres`, `g_aa1x_surf`, `g_aa1x_va`, `g_resolve_count`, `g_resolve_frame`, `g_resolve_frame_n`, `g_resolve_last_n`, `g_resolve_push`, `g_resolve_rect`, `g_resolve_state`, `g_resolve_surf`, `g_resolve_va`, `g_rs_fx`, `g_rs_fy`, `g_rs_pitch`, `g_rs_size`, `g_tile`, `g_tile_tmp`, `g_tiles_set`, `g_vis_dbg_exp`, `g_vis_dbg_raw`, `g_vis_div`, `g_vis_force`, `g_vis_late`, `g_vis_late_l`, `g_vsk`, `vis_cache`, `vis_cnt`, `vis_pend`, `vis_ts`
-- Calls modules: `src/asm/51_fb_pool.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/gpu_own.c`
+- Exported data (source candidates): `g_aa1p`, `g_aa1x_count`, `g_aa1x_en`, `g_aa1x_halo_bb`, `g_aa1x_on`, `g_aa1x_pass`, `g_aa1x_pres`, `g_aa1x_surf`, `g_aa1x_va`, `g_resolve_count`, `g_resolve_frame`, `g_resolve_frame_n`, `g_resolve_last_n`, `g_resolve_push`, `g_resolve_rect`, `g_resolve_state`, `g_resolve_va`, `g_rs_fx`, `g_rs_fy`, `g_rs_pitch`, `g_rs_size`, `g_tile`, `g_tile_tmp`, `g_tiles_set`, `g_vis_dbg_exp`, `g_vis_dbg_raw`, `g_vis_div`, `g_vis_force`, `g_vis_late`, `g_vis_late_l`, `g_vsk`, `vis_cache`, `vis_cnt`, `vis_pend`, `vis_ts`
+- Calls modules: `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/fb_pool.c`, `src/gpu_own.c`
 - Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/40_gpu_timing.asm`
 - Reads (candidate): `g_aa1x_count`, `g_aa1x_en`, `g_aa1x_halo_bb`, `g_aa1x_on`, `g_aa1x_pres`, `g_aa1x_surf`, `g_aa1x_va`, `g_hy_tmp`, `g_ir`, `g_pp`, `g_res_H`, `g_res_W`, `g_res_cur`, `g_res_did_reset`, `g_resolve_count`, `g_resolve_frame_n`, `g_resolve_push`, `g_resolve_surf`, `g_resolve_va`, `g_rs_fx`, `g_rs_fy`, `g_rs_pitch`, `g_rs_size`, `g_tile_tmp`, `g_tiles_set`, `g_vis_dbg_exp`, `g_vis_div`, `g_vis_force`, `g_vis_late`, `g_vw_t0`, `g_wait_all`, `g_wait_run`, `k_rs_off`, `vis_cache`, `vis_cnt`, `vis_pend`
 - Writes (candidate, includes pointer arguments): `g_aa1x_count`, `g_aa1x_halo_bb`, `g_aa1x_on`, `g_aa1x_pres`, `g_aa1x_surf`, `g_aa1x_va`, `g_resolve_count`, `g_resolve_frame`, `g_resolve_frame_n`, `g_resolve_push`, `g_resolve_rect`, `g_resolve_surf`, `g_resolve_va`, `g_rs_fx`, `g_rs_fy`, `g_rs_pitch`, `g_rs_size`, `g_tile`, `g_vis_dbg_exp`, `g_vis_dbg_raw`, `g_vis_late`, `g_vw_t0`, `g_wait_all`, `g_wait_run`, `g_zoom_mask`, `vis_cache`, `vis_pend`
@@ -309,11 +313,11 @@ flowchart LR
   n3 --> n0
   n4["src/asm/40_gpu_timing.asm"]
   n4 --> n0
-  n5["src/asm/51_fb_pool.asm"]
+  n5["src/asm/70_crash.asm"]
   n0 --> n5
-  n6["src/asm/70_crash.asm"]
+  n6["src/dev/62_telem.asm"]
   n0 --> n6
-  n7["src/dev/62_telem.asm"]
+  n7["src/fb_pool.c"]
   n0 --> n7
   n8["src/gpu_own.c"]
   n0 --> n8
@@ -324,7 +328,7 @@ flowchart LR
 
 - Exports / asm entry labels (source candidates): `cine_overlay_hook`, `flare_ana_hook`, `hy_alloc_swz`, `hy_direct`, `hy_direct_end`, `hy_rtt_begin`, `hy_rtt_end`, `hy_rtt_present`, `hy_save_scaled`, `hy_scale_short`, `hy_upscale`, `hybrid_alloc`, `hybrid_ana`, `hybrid_begin`, `hybrid_end`, `hybrid_free`, `sun_ray_stub`, `vp_halo_hook`, `vp_scale_x`
 - Exported data (source candidates): `g_hd_copies`, `g_hd_count`, `g_hd_dst`, `g_hd_halo_bb`, `g_hd_halo_z`, `g_hd_on`, `g_hd_skip`, `g_hy_cu`, `g_hy_cv`, `g_hy_direct`, `g_hy_exp`, `g_hy_inv_u`, `g_hy_inv_v`, `g_hy_k`, `g_hy_mark_at`, `g_hy_ou`, `g_hy_ov`, `g_hy_rtt`, `g_hy_size`, `g_hy_size_save`, `g_hy_swz`, `g_hy_swz_on`, `g_rtt_alias`, `g_rtt_alias_desc`, `g_rtt_count`, `g_rtt_halo_bb`, `g_rtt_on`, `g_rtt_size`, `k_dc_1x`, `k_dc_ms`, `k_dc_scale`, `k_dc_sso`, `k_rs_off`
-- Calls modules: `src/asm/30_res_modes.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/45_occ_glue.asm`, `src/asm/49_gpu_markers.asm`, `src/asm/51_fb_pool.asm`, `src/occ_objects.c`
+- Calls modules: `src/asm/30_res_modes.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/45_occ_glue.asm`, `src/asm/49_gpu_markers.asm`, `src/fb_pool.c`, `src/occ_objects.c`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`, `src/asm/40_gpu_timing.asm`
 - Reads (candidate): `g_aa1p`, `g_aa1x_pass`, `g_ana`, `g_ana_k`, `g_bbscale_x`, `g_bbscale_y`, `g_flare_s`, `g_hd_copies`, `g_hd_count`, `g_hd_dst`, `g_hd_halo_bb`, `g_hd_halo_z`, `g_hd_on`, `g_hy_active`, `g_hy_count`, `g_hy_cu`, `g_hy_cv`, `g_hy_direct`, `g_hy_exp`, `g_hy_fx`, `g_hy_fy`, `g_hy_inv_u`, `g_hy_inv_v`, `g_hy_k`, `g_hy_mark_at`, `g_hy_ou`, `g_hy_ov`, `g_hy_pitch`, `g_hy_psx`, `g_hy_psy`, `g_hy_rtt`, `g_hy_save`, `g_hy_size`, `g_hy_size_save`, `g_hy_surf`, `g_hy_swz`, `g_hy_swz_on`, `g_hy_tmp`, `g_hy_tsx`, `g_hy_tsy`, `g_hy_va`, `g_ir`, `g_pp`, `g_res_H`, `g_res_W`, `g_res_cur`, `g_res_did_reset`, `g_res_physH`, `g_res_physW`, `g_res_tmp`, `g_resolve_va`, `g_rtt_alias`, `g_rtt_alias_desc`, `g_rtt_count`, `g_rtt_halo_bb`, `g_rtt_on`, `g_rtt_size`, `g_tile_tmp`, `g_tiles_set`, `g_vp_den` (+6; see source)
 - Writes (candidate, includes pointer arguments): `g_aa1x_pass`, `g_flare_s`, `g_hd_copies`, `g_hd_count`, `g_hd_halo_bb`, `g_hd_halo_z`, `g_hd_on`, `g_hd_skip`, `g_hy_active`, `g_hy_count`, `g_hy_cu`, `g_hy_cv`, `g_hy_fx`, `g_hy_fy`, `g_hy_inv_u`, `g_hy_inv_v`, `g_hy_k`, `g_hy_ou`, `g_hy_ov`, `g_hy_pitch`, `g_hy_ran`, `g_hy_rect`, `g_hy_save`, `g_hy_size`, `g_hy_size_save`, `g_hy_surf`, `g_hy_swz_on`, `g_hy_tmp`, `g_hy_va`, `g_hy_xd`, `g_hy_xn`, `g_hy_yd`, `g_hy_yn`, `g_res_tmp`, `g_resolve_push`, `g_rtt_alias`, `g_rtt_alias_desc`, `g_rtt_count`, `g_rtt_halo_bb`, `g_rtt_on`, `g_rtt_size`, `g_vp_den`, `g_vp_num`, `g_vp_on`
@@ -354,7 +358,7 @@ flowchart LR
   n0 --> n7
   n8["src/asm/49_gpu_markers.asm"]
   n0 --> n8
-  n9["src/asm/51_fb_pool.asm"]
+  n9["src/fb_pool.c"]
   n0 --> n9
   n10["src/occ_objects.c"]
   n0 --> n10
@@ -544,7 +548,7 @@ CPU OCCLUSION BUFFER (measurement; FULL stats + BACK+R3): src/occ.c.
 
 - Exports / asm entry labels (source candidates): `bsp_collect`, `dec_wrap`, `ea_ath`, `ea_blh`, `fp_arm`, `fp_fwd`, `fp_wpn`, `fx_sub`, `fx_wrap`, `ip_mark`, `mdl_ctx`, `o2_bsp1`, `o2_sub`, `o3_sub`, `obj_draw`, `obj_grp`, `obj_sortw`, `obj_wrap`, `occ_active`, `occ_cb`, `occ_collect`, `occ_cull`, `occ_depth`, `occ_fhook`, `occ_finish`, `occ_nop`, `occ_pub`, `occ_src_cpu`, `occ_src_gpu`, `occ_vbdesc`, `occ_xrest`, `occ_xsave`, `part_wrap`, `ptl_s0`, `rd_any`, `scen_begin`, `scen_end`, `seam_bsp_stub`, `shd_pre`, `sphere_scissor`
 - Exported data (source candidates): `dec_res`, `fx_res`, `fxs_part`, `g_fp_src`, `g_fx_exp`, `g_in_obj`, `g_lgt_cur`, `g_lgt_last_k`, `g_lgt_last_m`, `g_lgt_last_n`, `g_lgt_last_t`, `g_lgt_last_us`, `g_lgt_live`, `g_lgt_mr`, `g_lgt_multi`, `g_lgt_near`, `g_lgt_nst`, `g_lgt_skipd`, `g_lgt_tc`, `g_lgt_tcyc`, `g_lgt_tn`, `g_lsc_active`, `g_lsc_calls`, `g_lsc_cone`, `g_lsc_cov`, `g_lsc_hemi`, `g_lsc_last_c`, `g_lsc_last_k`, `g_lsc_last_n`, `g_lsc_sc`, `g_mdl_ctx`, `g_obj_n1`, `g_oc_n`, `g_oc_sum`, `g_occ_early`, `g_occ_mm_l`, `g_occ_on`, `k_box_edges`, `k_cone_edges`, `k_cone_k`, `k_cone_m`, `k_cone_oct`, `k_cone_vert`, `k_cone_zc`, `k_half_pi`, `k_hemi_max`, `k_lgt_axes`, `k_lgt_back`, `k_lgt_m`, `k_lgt_near2` (+107; see source)
-- Calls modules: `src/asm/43_lights.asm`, `src/asm/51_fb_pool.asm`, `src/dev/ea_skin.c`, `src/dev/fr.c`, `src/dev/gocc.c`, `src/dev/occ_hyb.c`, `src/occ.c`, `src/occ_cull.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_scenery.c`, `src/occ_tests.c`, `src/seam.c`, `src/seam_model.c`
+- Calls modules: `src/asm/43_lights.asm`, `src/dev/ea_skin.c`, `src/dev/fr.c`, `src/dev/gocc.c`, `src/dev/occ_hyb.c`, `src/fb_pool.c`, `src/occ.c`, `src/occ_cull.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_scenery.c`, `src/occ_tests.c`, `src/seam.c`, `src/seam_model.c`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/31_present_pacing.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/40_gpu_timing.asm`, `src/asm/41_clear.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/43_lights.asm`, `src/asm/46_sky.asm`, `src/asm/49_gpu_markers.asm`, `src/asm/51_fb_pool.asm`, `src/asm/53_cpu_levers.asm`, `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/playtest/64_playtest.asm`, `src/stock/thunks_shadows.asm`
 - Reads (candidate): `dec_res`, `ea_act`, `ea_cur`, `ea_ovr`, `ea_skin`, `ea_st`, `fx_res`, `fxs_part`, `g_fp_src`, `g_fx_exp`, `g_in_obj`, `g_lgt_cur`, `g_lgt_mr`, `g_lgt_multi`, `g_lgt_tc`, `g_lgt_tn`, `g_lsc_active`, `g_lsc_calls`, `g_lsc_cone`, `g_lsc_cov`, `g_lsc_hemi`, `g_lsc_sc`, `g_mdl_ctx`, `g_obj_n1`, `g_oc_n`, `g_oc_sum`, `g_occ_early`, `g_occ_mm_l`, `g_occ_on`, `g_popts_eff`, `g_popts_on`, `g_seam_menu`, `g_seam_on`, `g_tl_burn`, `g_vis_late`, `gocc_copy`, `gocc_cva`, `gocc_stage`, `gocc_va`, `gov_occ_path`, `gov_shd_lv`, `ip_frame`, `ip_seen`, `k_cone_k`, `k_cone_m`, `k_cone_oct`, `k_cone_vert`, `k_cone_zc`, `k_half_pi`, `k_hemi_max`, `k_lsc_1`, `k_lsc_2`, `k_lsc_eps`, `k_lsc_m1`, `k_lsc_znear`, `lsc_bnd`, `lsc_box`, `lsc_bx0`, `lsc_bx1`, `lsc_by0` (+97; see source)
 - Writes (candidate, includes pointer arguments): `dec_res`, `ea_cur`, `ea_ovr`, `ea_st`, `fx_res`, `fxs_part`, `g_fp_src`, `g_in_obj`, `g_lgt_multi`, `g_lgt_tc`, `g_lgt_tn`, `g_lsc_active`, `g_lsc_calls`, `g_lsc_cone`, `g_lsc_cov`, `g_lsc_hemi`, `g_lsc_sc`, `g_mdl_ctx`, `g_obj_n1`, `g_oc_n`, `g_oc_sum`, `g_occ_early`, `g_occ_mm_l`, `g_vis_late`, `g_vis_late_l`, `gocc_copy`, `gocc_cva`, `gocc_va`, `lsc_bnd`, `lsc_bx0`, `lsc_bx1`, `lsc_by0`, `lsc_by1`, `lsc_cn`, `lsc_cs`, `lsc_cu`, `lsc_cx0`, `lsc_cx1`, `lsc_cy0`, `lsc_cy1`, `lsc_fp`, `lsc_marea`, `lsc_mb`, `lsc_mbest`, `lsc_mbi`, `lsc_mbj`, `lsc_mi`, `lsc_mn`, `lsc_mused`, `lsc_pn`, `lsc_po`, `lsc_rad`, `lsc_rr`, `lsc_ss`, `lsc_tedge`, `lsc_ti`, `lsc_tmp`, `lsc_tskip`, `lsc_tx0`, `lsc_tx1` (+33; see source)
@@ -582,7 +586,6 @@ flowchart LR
   n9["src/asm/49_gpu_markers.asm"]
   n9 --> n0
   n10["src/asm/51_fb_pool.asm"]
-  n0 --> n10
   n10 --> n0
   n11["src/asm/53_cpu_levers.asm"]
   n11 --> n0
@@ -602,15 +605,15 @@ flowchart LR
   n0 --> n18
   n19["src/dev/occ_hyb.c"]
   n0 --> n19
-  n20["src/occ.c"]
+  n20["src/fb_pool.c"]
   n0 --> n20
-  n21["src/occ_cull.c"]
+  n21["src/occ.c"]
   n0 --> n21
-  n22["src/occ_level.c"]
+  n22["src/occ_cull.c"]
   n0 --> n22
-  n23["src/occ_objects.c"]
+  n23["src/occ_level.c"]
   n0 --> n23
-  n24["src/occ_scenery.c"]
+  n24["src/occ_objects.c"]
   n0 --> n24
 ```
 Diagram shows 24 neighbours; lists above include more.
@@ -763,19 +766,18 @@ zoom_vsc_hook:
 - Map evidence: none observed
 
 ## src/asm/51_fb_pool.asm
-FRAME BUFFER POOL
+FRAME BUFFER POOL / RESOLUTION STATE: the C side (#397, D-arch-118)
 
-- Exports / asm entry labels (source candidates): `fb_pool_alloc`, `fb_pool_free`, `fb_pool_init`, `gsurf_mode_switch_free`, `loading_override_present`, `loading_override_tick`, `sync_screen_alias`
-- Exported data (source candidates): `g_fbpool_base`, `g_fbpool_bump`, `g_fbpool_end`, `g_fbpool_kernel`, `g_fbpool_last`, `g_fbpool_live`, `g_loading_override`, `g_loading_req`, `g_loading_seen`, `g_m64_fb`
-- Calls modules: `src/asm/30_res_modes.asm`, `src/asm/45_occ_glue.asm`, `src/asm/70_crash.asm`, `src/dev/fr.c`, `src/gpu_surf.c`
-- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/45_occ_glue.asm`, `src/asm/60_debug_tools.asm`
-- Reads (candidate): `g_cur_bbcount`, `g_cur_ms`, `g_fbpool_base`, `g_fbpool_bump`, `g_fbpool_end`, `g_fbpool_kernel`, `g_fbpool_last`, `g_fbpool_live`, `g_loading_override`, `g_loading_seen`, `g_m64_fb`, `g_res_cur`, `g_resolve_surf`
-- Writes (candidate, includes pointer arguments): `g_fbpool_base`, `g_fbpool_bump`, `g_fbpool_end`, `g_fbpool_kernel`, `g_fbpool_last`, `g_fbpool_live`, `g_force_plain`, `g_loading_override`, `g_loading_req`, `g_loading_seen`, `g_pt_loading`, `g_res_pending`, `gsurf_fbp_alloc`, `gsurf_fbp_free`
-- Address references (indirect access unknown): `ptr_MmAllocateContiguous`
-- Frame phases (call reachability, conditional): `GM_PRESENT`, `GM_SKY`
+- Exports / asm entry labels (source candidates): `gsurf_mode_switch_free`, `loading_override_present`, `loading_override_tick`
+- Exported data (source candidates): none observed
+- Calls modules: `src/asm/30_res_modes.asm`, `src/asm/45_occ_glue.asm`, `src/asm/70_crash.asm`, `src/gpu_res.c`, `src/gpu_surf.c`
+- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`
+- Reads (candidate): `g_loading_seen`
+- Writes (candidate, includes pointer arguments): `g_pt_loading`
+- Address references (indirect access unknown): none observed
+- Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
 - Map evidence: none observed
-  - `GM_SKY` marker: src/asm/40_gpu_timing.asm:30
   - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
 
 ```mermaid
@@ -789,21 +791,14 @@ flowchart LR
   n3 --> n0
   n4["src/asm/32_res_switch.asm"]
   n4 --> n0
-  n5["src/asm/34_msaa_resolve.asm"]
-  n5 --> n0
-  n6["src/asm/35_hybrid_480w.asm"]
-  n6 --> n0
-  n7["src/asm/45_occ_glue.asm"]
+  n5["src/asm/45_occ_glue.asm"]
+  n0 --> n5
+  n6["src/asm/70_crash.asm"]
+  n0 --> n6
+  n7["src/gpu_res.c"]
   n0 --> n7
-  n7 --> n0
-  n8["src/asm/60_debug_tools.asm"]
-  n8 --> n0
-  n9["src/asm/70_crash.asm"]
-  n0 --> n9
-  n10["src/dev/fr.c"]
-  n0 --> n10
-  n11["src/gpu_surf.c"]
-  n0 --> n11
+  n8["src/gpu_surf.c"]
+  n0 --> n8
 ```
 
 ## src/asm/52_cbsp.asm
@@ -852,7 +847,7 @@ PART 4  DEBUG TOOLS
 
 - Exports / asm entry labels (source candidates): `cap_build_text`, `cap_line`, `dbg_present_tick`, `dev_boot`, `f_close`, `f_open`, `f_read`, `f_write`, `gpu_idle`, `ini_extra_load`, `ini_fail`, `ini_load`, `ini_num_key`, `ini_save`, `input_update_hook`, `occ_dump_write`, `pad_held_mask`, `put_dec4_a`, `put_dec_a`, `put_dec_w`, `put_hex8_a`, `put_str_w`, `shot_combo_mask`, `shot_fail`, `shot_gpu_copy`, `shot_opt_saved`, `str_copy`, `take_screenshot`
 - Exported data (source candidates): `bmp_hdr`, `bn_a`, `bn_b`, `bn_back`, `bn_black`, `bn_down`, `bn_l3`, `bn_left`, `bn_lt`, `bn_r3`, `bn_right`, `bn_rt`, `bn_start`, `bn_up`, `bn_white`, `bn_x`, `bn_y`, `btn_names`, `f_handle`, `f_iosb`, `f_oattr`, `f_ostr`, `f_status`, `f_tmp_access`, `f_tmp_attr`, `f_tmp_disp`, `f_tmp_opts`, `g_cap_frames`, `g_cap_mask`, `g_cap_state`, `g_cap_text_done`, `g_cap_text_rec`, `g_cap_text_wait`, `g_cap_timeout`, `g_fw_err`, `g_ini_buf`, `g_ini_dirty`, `g_ini_loaded`, `g_ini_warned`, `g_shot_buf`, `g_shot_count`, `g_shot_custom`, `g_shot_f`, `g_shot_h`, `g_shot_handle`, `g_shot_last`, `g_shot_next`, `g_shot_ok`, `g_shot_pitch`, `g_shot_prev` (+34; see source)
-- Calls modules: `src/asm/33_dyn_res.asm`, `src/asm/41_clear.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/45_occ_glue.asm`, `src/asm/51_fb_pool.asm`, `src/asm/61_stats.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/hang.c`, `src/dev/mem64.c`, `src/fsx.c`, `src/occ_scenery.c`, `src/playtest/64_playtest.asm`, `src/seam_hyb.c`, `src/shotfs.c`
+- Calls modules: `src/asm/33_dyn_res.asm`, `src/asm/41_clear.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/45_occ_glue.asm`, `src/asm/61_stats.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/hang.c`, `src/dev/mem64.c`, `src/fb_pool.c`, `src/fsx.c`, `src/occ_scenery.c`, `src/playtest/64_playtest.asm`, `src/seam_hyb.c`, `src/shotfs.c`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/20_menu.asm`, `src/asm/31_present_pacing.asm`, `src/asm/33_dyn_res.asm`, `src/asm/41_clear.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/playtest/64_playtest.asm`
 - Reads (candidate): `btn_names`, `f_handle`, `f_iosb`, `f_tmp_access`, `f_tmp_attr`, `f_tmp_disp`, `f_tmp_opts`, `fx_busy`, `fx_dmap_state`, `fx_dmap_status`, `fx_ini_state`, `fx_ini_status`, `g_cap_frames`, `g_cap_mask`, `g_cap_state`, `g_cap_timeout`, `g_cur_physH`, `g_debug_log`, `g_dyn_tcount`, `g_dyn_test`, `g_fw_err`, `g_in_crash`, `g_ini_dirty`, `g_ini_loaded`, `g_ini_warned`, `g_popts_dis`, `g_pt_idle_t0`, `g_pt_idle_to`, `g_pt_shot_path`, `g_res_cur`, `g_res_physH`, `g_res_physW`, `g_shot_buf`, `g_shot_count`, `g_shot_custom`, `g_shot_f`, `g_shot_h`, `g_shot_handle`, `g_shot_last`, `g_shot_ok`, `g_shot_pitch`, `g_shot_prev`, `g_shot_src`, `g_shot_surf`, `g_shot_tpitch`, `g_shot_tsurf`, `g_shot_tva`, `g_shot_w`, `mod_lists`, `mod_options`, `occ_rec`, `occ_rec_n`, `occ_rec_on`, `occ_zb`, `ptr_NtClose`, `ptr_NtCreateFile`, `ptr_NtReadFile`, `ptr_NtWriteFile`, `seam_dbg`, `set_pstats` (+8; see source)
 - Writes (candidate, includes pointer arguments): `bmp_hdr`, `dev_pw_wait`, `dev_tsc_us`, `dev_wait_all`, `dev_wait_run`, `f_handle`, `f_iosb`, `f_oattr`, `f_ostr`, `f_status`, `f_tmp_access`, `f_tmp_attr`, `f_tmp_disp`, `f_tmp_opts`, `fx_busy`, `g_cap_frames`, `g_cap_mask`, `g_cap_state`, `g_cap_timeout`, `g_debug_log`, `g_dyn_test`, `g_fw_err`, `g_ini_dirty`, `g_ini_loaded`, `g_ini_warned`, `g_popts_mask`, `g_pt_idle_t0`, `g_pt_idle_to`, `g_pt_test_crash`, `g_shot_buf`, `g_shot_count`, `g_shot_custom`, `g_shot_f`, `g_shot_h`, `g_shot_handle`, `g_shot_last`, `g_shot_next`, `g_shot_ok`, `g_shot_pitch`, `g_shot_prev`, `g_shot_src`, `g_shot_surf`, `g_shot_tpitch`, `g_shot_tsurf`, `g_shot_tva`, `g_shot_w`, `g_slow_pm`, `s_occname_ext`, `ss_bug_max`, `ss_shot_max`
@@ -881,19 +876,19 @@ flowchart LR
   n0 --> n6
   n7["src/asm/45_occ_glue.asm"]
   n0 --> n7
-  n8["src/asm/51_fb_pool.asm"]
+  n8["src/asm/61_stats.asm"]
   n0 --> n8
-  n9["src/asm/61_stats.asm"]
+  n9["src/asm/70_crash.asm"]
   n0 --> n9
-  n10["src/asm/70_crash.asm"]
+  n9 --> n0
+  n10["src/dev/62_telem.asm"]
   n0 --> n10
   n10 --> n0
-  n11["src/dev/62_telem.asm"]
+  n11["src/dev/hang.c"]
   n0 --> n11
-  n11 --> n0
-  n12["src/dev/hang.c"]
+  n12["src/dev/mem64.c"]
   n0 --> n12
-  n13["src/dev/mem64.c"]
+  n13["src/fb_pool.c"]
   n0 --> n13
   n14["src/fsx.c"]
   n0 --> n14
@@ -1300,7 +1295,7 @@ Included by telem / study (FLIGHTREC) builds.
 - Exports / asm entry labels (source candidates): `fr_assert`, `fr_beacon`, `fr_contig_alloc`, `fr_contig_free`, `fr_enter`, `fr_exit`, `fr_fb_note`, `fr_fb_poison`, `fr_frame`, `fr_guard_step`, `fr_load`, `fr_pool_alloc`, `fr_pool_free`, `fr_timer_start`, `fr_timer_stop`
 - Exported data (source candidates): `fr_asm`, `fr_asm_guards`, `fr_asm_guards_end`, `fr_assert_n`, `fr_asserts`, `fr_beacons`, `fr_completed`, `fr_completed_slot`, `fr_completed_valid`, `fr_current`, `fr_depth`, `fr_dpc`, `fr_drops`, `fr_errors`, `fr_game_ticks`, `fr_guard_cursor`, `fr_ids`, `fr_load_i`, `fr_load_no`, `fr_load_sent`, `fr_loads`, `fr_mem_live`, `fr_mem_overflow`, `fr_mem_peak`, `fr_mem_used`, `fr_ring_i`, `fr_seq`, `fr_stack`, `fr_timer`, `fr_timer_armed`, `fr_timer_entry`
 - Calls modules: `src/dev/mem64.c`, `src/dev/telem.c`, `src/dev/trap163.c`, `src/helpers.h`, `src/occ.c`, `src/seam.c`
-- Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/45_occ_glue.asm`, `src/asm/51_fb_pool.asm`, `src/dev/62_telem.asm`, `src/dev/telem.c`, `src/fr_state.c`
+- Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/45_occ_glue.asm`, `src/dev/62_telem.asm`, `src/dev/telem.c`, `src/fb_pool.c`, `src/fr_state.c`
 - Reads (candidate): `fr_asm`, `fr_asm_guards`, `fr_asm_guards_end`, `fr_assert_n`, `fr_asserts`, `fr_beacons`, `fr_cancel`, `fr_completed`, `fr_completed_slot`, `fr_completed_valid`, `fr_current`, `fr_depth`, `fr_dpc`, `fr_drops`, `fr_errors`, `fr_fb`, `fr_game_ticks`, `fr_gs_mode_count`, `fr_gs_mode_peak`, `fr_gs_mode_used`, `fr_guard_cursor`, `fr_ids`, `fr_load_i`, `fr_load_no`, `fr_load_peak`, `fr_load_sent`, `fr_loads`, `fr_mem`, `fr_mem_live`, `fr_mem_overflow`, `fr_mem_peak`, `fr_mem_used`, `fr_remove`, `fr_ring_i`, `fr_seq`, `fr_stack`, `fr_timer`, `fr_timer_armed`, `fr_timer_entry`, `gsurf_perm_bytes`, `h`, `i`, `k`, `m64_on`, `pbc_mapgen`, `pbc_used`, `se_bs`, `se_sp`, `seam_bst`, `slot`, `struct`, `telem_presents`, `telem_where`, `telem_where_p`, `tl_client`, `tl_tx`
 - Writes (candidate, includes pointer arguments): `fr_asm_guards_end`, `fr_assert_n`, `fr_asserts`, `fr_beacons`, `fr_cancel`, `fr_completed`, `fr_completed_slot`, `fr_completed_valid`, `fr_current`, `fr_depth`, `fr_dpc`, `fr_drops`, `fr_errors`, `fr_fb`, `fr_game_ticks`, `fr_guard_cursor`, `fr_ids`, `fr_load_i`, `fr_load_no`, `fr_load_peak`, `fr_load_sent`, `fr_loads`, `fr_mem`, `fr_mem_live`, `fr_mem_overflow`, `fr_mem_peak`, `fr_mem_used`, `fr_remove`, `fr_ring_i`, `fr_seq`, `fr_stack`, `fr_timer`, `fr_timer_armed`, `fr_timer_entry`, `h`, `i`, `k`, `m64_on`, `pbc_used`, `seq`, `slot`, `tl_tx`
 - Address references (indirect access unknown): none observed
@@ -1319,17 +1314,17 @@ flowchart LR
   n2 --> n0
   n3["src/asm/45_occ_glue.asm"]
   n3 --> n0
-  n4["src/asm/51_fb_pool.asm"]
+  n4["src/dev/62_telem.asm"]
   n4 --> n0
-  n5["src/dev/62_telem.asm"]
-  n5 --> n0
-  n6["src/dev/mem64.c"]
+  n5["src/dev/mem64.c"]
+  n0 --> n5
+  n6["src/dev/telem.c"]
   n0 --> n6
-  n7["src/dev/telem.c"]
+  n6 --> n0
+  n7["src/dev/trap163.c"]
   n0 --> n7
-  n7 --> n0
-  n8["src/dev/trap163.c"]
-  n0 --> n8
+  n8["src/fb_pool.c"]
+  n8 --> n0
   n9["src/fr_state.c"]
   n9 --> n0
   n10["src/helpers.h"]
@@ -1835,6 +1830,41 @@ flowchart LR
   n0 --> n4
 ```
 
+## src/fb_pool.c
+fb_pool.c - the frame-buffer pool (memory module; #included by occ.c after gpu_ctx.c). Ported from 51_fb_pool.asm (#397, D-arch-118).
+
+- Exports / asm entry labels (source candidates): `fb_pool_alloc`, `fb_pool_free`, `fb_pool_init`
+- Exported data (source candidates): `g_fbpool_base`, `g_fbpool_bump`, `g_fbpool_end`, `g_fbpool_kernel`, `g_fbpool_last`, `g_fbpool_live`, `g_m64_fb`
+- Calls modules: `src/dev/fr.c`
+- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/45_occ_glue.asm`, `src/asm/60_debug_tools.asm`, `src/gpu_surf.c`
+- Reads (candidate): `at`, `g_fbpool_base`, `g_fbpool_bump`, `g_fbpool_end`, `g_fbpool_kernel`, `g_fbpool_last`, `g_fbpool_live`, `g_m64_fb`
+- Writes (candidate, includes pointer arguments): `at`, `g_fbpool_base`, `g_fbpool_bump`, `g_fbpool_end`, `g_fbpool_kernel`, `g_fbpool_last`, `g_fbpool_live`, `g_m64_fb`
+- Address references (indirect access unknown): none observed
+- Frame phases (call reachability, conditional): `GM_PRESENT`, `GM_SKY`
+- Ownership regions (ids do not imply order): none observed
+- Map evidence: none observed
+  - `GM_SKY` marker: src/asm/40_gpu_timing.asm:30
+  - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
+
+```mermaid
+flowchart LR
+  n0["src/fb_pool.c"]
+  n1["src/asm/10_core_hooks.asm"]
+  n1 --> n0
+  n2["src/asm/34_msaa_resolve.asm"]
+  n2 --> n0
+  n3["src/asm/35_hybrid_480w.asm"]
+  n3 --> n0
+  n4["src/asm/45_occ_glue.asm"]
+  n4 --> n0
+  n5["src/asm/60_debug_tools.asm"]
+  n5 --> n0
+  n6["src/dev/fr.c"]
+  n0 --> n6
+  n7["src/gpu_surf.c"]
+  n7 --> n0
+```
+
 ## src/fctx.c
 fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
 
@@ -2241,6 +2271,30 @@ flowchart LR
   n2 --> n0
 ```
 
+## src/gpu_res.c
+gpu_res.c - resolution-switch state, the screen-alias sync and the loading-screen override (gpu module; #included by occ.c after fb_pool.c).
+
+- Exports / asm entry labels (source candidates): `loading_present`, `loading_tick`, `sync_screen_alias`
+- Exported data (source candidates): `g_cur_bbcount`, `g_cur_ms`, `g_force_plain`, `g_loading_override`, `g_loading_req`, `g_loading_seen`, `g_res_cur`, `g_res_pending`, `g_resolve_surf`
+- Calls modules: none observed
+- Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/51_fb_pool.asm`
+- Reads (candidate): `g_cur_bbcount`, `g_cur_ms`, `g_loading_override`, `g_loading_seen`, `g_res_cur`, `g_resolve_surf`
+- Writes (candidate, includes pointer arguments): `g_force_plain`, `g_loading_override`, `g_loading_req`, `g_loading_seen`, `g_res_cur`, `g_res_pending`
+- Address references (indirect access unknown): none observed
+- Frame phases (call reachability, conditional): `GM_PRESENT`
+- Ownership regions (ids do not imply order): none observed
+- Map evidence: none observed
+  - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
+
+```mermaid
+flowchart LR
+  n0["src/gpu_res.c"]
+  n1["src/asm/31_present_pacing.asm"]
+  n1 --> n0
+  n2["src/asm/51_fb_pool.asm"]
+  n2 --> n0
+```
+
 ## src/gpu_rs.c
 Render-state/pixel-shader encodings and stage helper shared by seam.c and
 
@@ -2315,10 +2369,10 @@ flowchart LR
 gpu_surf.c - (2): own surfaces and surface / texture views for mod GPU passes (#included by occ.c after
 
 - Exports / asm entry labels (source candidates): `gsurf_depth16`, `gsurf_hdr`, `gsurf_mode_alloc`, `gsurf_mode_free`, `gsurf_mode_free_all`, `gsurf_perm_alloc`, `gsurf_view`
-- Exported data (source candidates): `fr_gs_mode_count`, `fr_gs_mode_peak`, `fr_gs_mode_size`, `fr_gs_mode_used`, `gsurf_fbp_alloc`, `gsurf_fbp_free`, `gsurf_mode_gen`, `gsurf_mode_va`, `gsurf_perm_bytes`, `gsurf_perm_fail`
-- Calls modules: `src/occ.c`
+- Exported data (source candidates): `fr_gs_mode_count`, `fr_gs_mode_peak`, `fr_gs_mode_size`, `fr_gs_mode_used`, `gsurf_mode_gen`, `gsurf_mode_va`, `gsurf_perm_bytes`, `gsurf_perm_fail`
+- Calls modules: `src/fb_pool.c`, `src/occ.c`
 - Called by modules: `src/asm/51_fb_pool.asm`, `src/dev/burst.c`, `src/dev/gpu_pass.c`, `src/dev/occ_hyb.c`, `src/gpu_arena.c`, `src/seam.c`, `src/seam_ctr.c`
-- Reads (candidate): `fr_gs_mode_count`, `fr_gs_mode_peak`, `fr_gs_mode_size`, `fr_gs_mode_used`, `gsurf_fbp_alloc`, `gsurf_fbp_free`, `gsurf_mode_gen`, `gsurf_mode_va`, `gsurf_perm_bytes`, `gsurf_perm_fail`, `h`, `i`, `v`
+- Reads (candidate): `fr_gs_mode_count`, `fr_gs_mode_peak`, `fr_gs_mode_size`, `fr_gs_mode_used`, `gsurf_mode_gen`, `gsurf_mode_va`, `gsurf_perm_bytes`, `gsurf_perm_fail`, `h`, `i`, `v`
 - Writes (candidate, includes pointer arguments): `fr_gs_mode_count`, `fr_gs_mode_peak`, `fr_gs_mode_size`, `fr_gs_mode_used`, `gsurf_mode_gen`, `gsurf_mode_va`, `gsurf_perm_bytes`, `gsurf_perm_fail`, `h`, `i`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_POST`, `GM_PRESENT`, `GM_SKY`
@@ -2339,14 +2393,16 @@ flowchart LR
   n3 --> n0
   n4["src/dev/occ_hyb.c"]
   n4 --> n0
-  n5["src/gpu_arena.c"]
-  n5 --> n0
-  n6["src/occ.c"]
-  n0 --> n6
-  n7["src/seam.c"]
-  n7 --> n0
-  n8["src/seam_ctr.c"]
+  n5["src/fb_pool.c"]
+  n0 --> n5
+  n6["src/gpu_arena.c"]
+  n6 --> n0
+  n7["src/occ.c"]
+  n0 --> n7
+  n8["src/seam.c"]
   n8 --> n0
+  n9["src/seam_ctr.c"]
+  n9 --> n0
 ```
 
 ## src/hal/proj.c

@@ -8,7 +8,7 @@
   apply_static_patches, static_patch_table
 - `src/asm/20_menu.asm` (1760 lines): PART 2  MOD OPTIONS MENU
   mod_menu_boot_init, ui_map_load_hook, salloc, clone, streq, wbytes, set_refl, tagid, build_ustr, child_ref, mod_ui_inject, build_page, row_label, page_of_menu, root_live_apply, aa_menu_skip, row_spinner, mod_opts_init, mod_opts_save, gdi2_dispatch, mod_help_update, mod_edit_list_update
-- `src/asm/30_res_modes.asm` (970 lines): PART 3  DISPLAY & RENDER
+- `src/asm/30_res_modes.asm` (965 lines): PART 3  DISPLAY & RENDER
   res_site_table, res_compute, aa_ok, res_site_value, res_apply_sites, res_boot_init, res_request_for_map, aa_copy_hook
 - `src/asm/31_present_pacing.asm` (455 lines): createdevice_hook:
   createdevice_hook, present_hook, dbg_overlay_late, late_upscale, vsync_apply, vbl_hook, ip_tick_wrap, ip_render_wrap
@@ -16,7 +16,7 @@
   res_switch, res_gpu_idle, res_halo_apply
 - `src/asm/33_dyn_res.asm` (489 lines): DYNAMIC RESOLUTION . Mode 6 = 480P WIDE's hybrid path with a variable
   dyn_request, dyn_write_mode, dyn_set_level, tsc_calibrate, dyn_clock, quarter_resize, dyn_test_shot, dyn_test_step, dyn_tick, clear_front_buffers
-- `src/asm/34_msaa_resolve.asm` (617 lines): MSAA RESOLVE FOR SCREEN EFFECTS
+- `src/asm/34_msaa_resolve.asm` (614 lines): MSAA RESOLVE FOR SCREEN EFFECTS
   gown_ab, gown_ae, resolve_alloc, tile_set, tile_clear, tile1080_apply, vis_result_hook, vis_get, vis_poll, resolve_free, msaa_resolve, screen_tex_hook, aa1x_alloc, aa1x_free, aa1x_use, aa1x_begin, aa1x_present, aa1x_setup_hook
 - `src/asm/35_hybrid_480w.asm` (1146 lines): 480P WIDE HYBRID  - "Riddick style": the 3D view renders at 854x480
   hybrid_alloc, hy_alloc_swz, hy_rtt_begin, hy_rtt_end, hy_rtt_present, hybrid_free, hy_scale_short, hy_direct, hy_direct_end, hy_upscale, hybrid_begin, hybrid_end, hybrid_ana, cine_overlay_hook, hy_save_scaled, vp_scale_x, vp_halo_hook, flare_ana_hook, sun_ray_stub
@@ -42,8 +42,8 @@
   ovl_gmark, hy_gmark, pp_gmark, lm_gmark, gpu_mark, gpu_frame, gcal_feed, gns_us
 - `src/asm/50_zoom.asm` (148 lines): zoom_vsc_hook:
   zoom_vsc_hook, zoom_mask_bind1, zoom_mask_bind2, zoom_mask_bind3, zoom_mask_bind4
-- `src/asm/51_fb_pool.asm` (234 lines): FRAME BUFFER POOL
-  fb_pool_init, fb_pool_alloc, gsurf_mode_switch_free, fb_pool_free, sync_screen_alias, loading_override_tick, loading_override_present
+- `src/asm/51_fb_pool.asm` (64 lines): FRAME BUFFER POOL / RESOLUTION STATE: the C side (#397, D-arch-118)
+  gsurf_mode_switch_free, loading_override_tick, loading_override_present
 - `src/asm/52_cbsp.asm` (172 lines): ---------------------------------------------------------------------------
   cbsp_node, cbsp_sph
 - `src/asm/53_cpu_levers.asm` (346 lines): ---------------------------------------------------------------------------
@@ -104,6 +104,8 @@
   tl_dev_alloc, tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_codepoke, tl_poll, tl_readable, tl_crc_upd, tl_up_flush, tl_up_reply, tl_upload, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_dir, tl_get, tl_rename, tl_unlink, tl_rename_over, tl_scene_copy, tl_scene, tl_pong, telem_dpc_cmd ...
 - `src/dev/trap163.c` (193 lines): Camera-cluster trap (FLIGHTREC: telem/study), armed by t163_on.
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
+- `src/fb_pool.c` (97 lines): fb_pool.c - the frame-buffer pool (memory module; #included by occ.c after gpu_ctx.c). Ported from 51_fb_pool.asm (#397, D-arch-118).
+  fb_pool_init, fb_pool_alloc, fb_pool_free
 - `src/fctx.c` (58 lines): fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
   fc_half_tan, fc_window
 - `src/fctx.h` (9 lines): fctx.h - the filler of the window context (#139, parent #135): fc_window() computes fc_w ONCE per window; fc_w itself (struct,
@@ -132,11 +134,13 @@
   push_begin, push_emit, push_hdr, push_end, push_packet, push_data, push_kick
 - `src/gpu_quad.c` (48 lines): gpu_quad.c - (5): screen-space quad through D3D's immediate-mode Begin / SetVertexData / End (#included by
   gquad_fvf, gquad_draw
+- `src/gpu_res.c` (76 lines): gpu_res.c - resolution-switch state, the screen-alias sync and the loading-screen override (gpu module; #included by occ.c after fb_pool.c).
+  sync_screen_alias, loading_tick, loading_present
 - `src/gpu_rs.c` (72 lines): Render-state/pixel-shader encodings and stage helper shared by seam.c and
   tf_stage
 - `src/gpu_span.c` (89 lines): gpu_span.c - (4): GPU span meter for mod passes (#included by occ.c after gpu_push.c, release and telem
   gspan_slot, gspan_mark, gspan_begin, gspan_end, gs_ns_us, gspan_frame
-- `src/gpu_surf.c` (143 lines): gpu_surf.c - (2): own surfaces and surface / texture views for mod GPU passes (#included by occ.c after
+- `src/gpu_surf.c` (137 lines): gpu_surf.c - (2): own surfaces and surface / texture views for mod GPU passes (#included by occ.c after
   gs_bpp, gsurf_perm_alloc, gsurf_mode_alloc, gsurf_mode_free, gsurf_mode_free_all, gsurf_hdr, gsurf_view, gsurf_depth16
 - `src/hal/cpu.h` (10 lines): L1 CPU primitives; src/helpers.h provides rdtsc32 for the occ.c translation unit.
   cpu_tsc
@@ -172,7 +176,7 @@
   fr_lock, fr_unlock, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (383 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (385 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (245 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges
@@ -246,8 +250,8 @@
   check, Kernel, slot, vm, mmq, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
-- `tests/emu_res.py` (795 lines): !/usr/bin/env python3
-  load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, present_tail, kalloc2, ifb, frames, model, model60
+- `tests/emu_res.py` (801 lines): !/usr/bin/env python3
+  Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, present_tail, kalloc2, ifb, frames, model, model60
 - `tests/emu_telem.py` (1199 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc ...
 - `tests/emu_xnet.py` (200 lines): !/usr/bin/env python3

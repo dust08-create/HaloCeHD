@@ -23,7 +23,7 @@ src/dev/occ_hyb.c:hy_alloc calls GS_KALLOC, contiguous allocation outside the me
 src/dev/occ_hyb.c:hy_body_alloc calls GS_KALLOC, contiguous allocation outside the memory module
 src/fr_state.c:<top> file-scope reference to fr_contig_alloc (define, prototype or table)
 src/fsx.c:fx_ldp direct call of kernel export 165 (MmAllocateContiguousMemory)
-src/gpu_surf.c:<top> file scope: GS_KALLOC macro on the stock slot 0x1D6728, the gsurf_fbp_alloc pointer
+src/gpu_surf.c:<top> file scope: the GS_KALLOC macro (fb_pool.c MEM_KALLOC, the stock slot 0x1D6728)
 src/gpu_surf.c:gsurf_mode_alloc wrapper definition, contiguous allocator outside the memory module
 src/gpu_surf.c:gsurf_perm_alloc wrapper definition, contiguous allocator outside the memory module
 src/seam.c:se_cload calls se_kalloc, contiguous allocation outside the memory module

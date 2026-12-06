@@ -36,8 +36,8 @@ flowchart LR
 ```
 
 - `present_hook` — `src/asm/31_present_pacing.asm:17`; phases: `GM_PRESENT`; regions: none observed
-- `aa1x_begin` — `src/asm/34_msaa_resolve.asm:566`; phases: `GM_PRESENT`; regions: `GOR_HYRT`
-- `aa1x_present` — `src/asm/34_msaa_resolve.asm:581`; phases: `GM_PRESENT`; regions: `GOR_HYRT`
+- `aa1x_begin` — `src/asm/34_msaa_resolve.asm:563`; phases: `GM_PRESENT`; regions: `GOR_HYRT`
+- `aa1x_present` — `src/asm/34_msaa_resolve.asm:578`; phases: `GM_PRESENT`; regions: `GOR_HYRT`
 - `hy_rtt_end` — `src/asm/35_hybrid_480w.asm:266`; phases: `GM_PRESENT`; regions: `GOR_HYRT`
 - `hy_direct_end` — `src/asm/35_hybrid_480w.asm:462`; phases: `GM_PRESENT`; regions: `GOR_HYRT`
 - `hy_upscale` — `src/asm/35_hybrid_480w.asm:492`; phases: `GM_PRESENT`; regions: `GOR_HYUP`
@@ -115,7 +115,7 @@ flowchart LR
   p9 --> p10
   p11["POST / SCOPEA: gspan_mark, burst_post, gspan_begin, gspan_end"]
   p10 --> p11
-  p12["SCOPEB / PRESENT: gspan_mark, burst_frame, fr_assert, fr_contig_free"]
+  p12["SCOPEB / PRESENT: gspan_mark, burst_frame, fr_assert, fr_fb_note"]
   p11 --> p12
 ```
 
@@ -259,14 +259,14 @@ flowchart LR
 - `nup_hook` @ `0x07E5CA` → `src/asm/40_gpu_timing.asm:533` (src/asm/11_patch_table.asm:350)
 - `c36_hook` @ `0x07B743` → `src/seam_model.c:293` (src/asm/11_patch_table.asm:351)
 - `vp_halo_hook` @ `0x07E98D + 1` → `src/asm/35_hybrid_480w.asm:1083` (src/asm/11_patch_table.asm:352)
-- `aa1x_setup_hook` @ `0x18544C + 1` → `src/asm/34_msaa_resolve.asm:597` (src/asm/11_patch_table.asm:353)
-- `aa_copy_hook` @ `0x18546E + 1` → `src/asm/30_res_modes.asm:901` (src/asm/11_patch_table.asm:354)
-- `aa_copy_hook` @ `0x18550A + 1` → `src/asm/30_res_modes.asm:901` (src/asm/11_patch_table.asm:355)
-- `aa_copy_hook` @ `0x185525 + 1` → `src/asm/30_res_modes.asm:901` (src/asm/11_patch_table.asm:356)
-- `fb_pool_alloc` @ `0x188B46` → `src/asm/51_fb_pool.asm:50` (src/asm/11_patch_table.asm:359)
-- `fb_pool_alloc` @ `0x188C38` → `src/asm/51_fb_pool.asm:50` (src/asm/11_patch_table.asm:362)
-- `fb_pool_alloc` @ `0x188D10` → `src/asm/51_fb_pool.asm:50` (src/asm/11_patch_table.asm:365)
-- `fb_pool_free` @ `0x188971` → `src/asm/51_fb_pool.asm:94` (src/asm/11_patch_table.asm:369)
+- `aa1x_setup_hook` @ `0x18544C + 1` → `src/asm/34_msaa_resolve.asm:594` (src/asm/11_patch_table.asm:353)
+- `aa_copy_hook` @ `0x18546E + 1` → `src/asm/30_res_modes.asm:896` (src/asm/11_patch_table.asm:354)
+- `aa_copy_hook` @ `0x18550A + 1` → `src/asm/30_res_modes.asm:896` (src/asm/11_patch_table.asm:355)
+- `aa_copy_hook` @ `0x185525 + 1` → `src/asm/30_res_modes.asm:896` (src/asm/11_patch_table.asm:356)
+- `fb_pool_alloc` @ `0x188B46` → `src/fb_pool.c:61` (src/asm/11_patch_table.asm:359)
+- `fb_pool_alloc` @ `0x188C38` → `src/fb_pool.c:61` (src/asm/11_patch_table.asm:362)
+- `fb_pool_alloc` @ `0x188D10` → `src/fb_pool.c:61` (src/asm/11_patch_table.asm:365)
+- `fb_pool_free` @ `0x188971` → `src/fb_pool.c:83` (src/asm/11_patch_table.asm:369)
 - `screen_tex_hook` @ `0x07E791` → `src/asm/34_msaa_resolve.asm:439` (src/asm/11_patch_table.asm:372)
 - `vis_result_hook` @ `0x0604DB` → `src/asm/34_msaa_resolve.asm:225` (src/asm/11_patch_table.asm:373)
 - `input_update_hook` @ `0x0BD747` → `src/asm/60_debug_tools.asm:360` (src/asm/11_patch_table.asm:374)

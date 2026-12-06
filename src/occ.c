@@ -335,6 +335,8 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "pf.c"                         /* the profiling module's frame core (#327: quantities, thunks, frame close, windows, GPU idle split; was fa.c) */
 #include "gov.c"
 #include "gpu_ctx.c"                    /* D3D state save / restore for mod GPU passes */
+#include "fb_pool.c"                    /* the frame-buffer pool (memory module; was 51_fb_pool.asm, #397) */
+#include "gpu_res.c"                    /* resolution-switch state, screen-alias sync, loading-screen override (was 51_fb_pool.asm, #397) */
 #include "gpu_surf.c"                   /* own surfaces / views (per-mode frees at res_switch) */
 #include "gpu_arena.c"                  /* offscreen arena S2 (quarter + RT 2..6 in one block; knob arena_on) */
 #include "gpu_push.c"                   /* bounded-chunk push writer on MakeSpace */

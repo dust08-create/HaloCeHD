@@ -182,7 +182,7 @@
       "citations": [
         {
           "file": "src/gpu_surf.c",
-          "line": 109,
+          "line": 103,
           "text": "void gsurf_mode_free_all(void)",
           "symbol": "gsurf_mode_free_all"
         },

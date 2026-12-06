@@ -9,11 +9,11 @@ Simulate stock-memory pressure in development builds (`m64_boot`).
 
 ## Owns
 
-`src/gpu_arena.c`, `src/dev/mem64.c`, `src/asm/51_fb_pool.asm` and their blocks/headers (`ar_s`, `ar_h`, `m64_chunk`, the MEM v0 header sets).
+`src/fb_pool.c`, `src/gpu_arena.c`, `src/dev/mem64.c`, `src/asm/51_fb_pool.asm` (aliases and stubs only) and their blocks/headers (`ar_s`, `ar_h`, `m64_chunk`, the MEM v0 header sets).
 Arena targets use globals 0x2E35BC..0x2E35EC; allocation uses the stock contiguous-memory path at 0x184C00 (`ar_rt`, arena file header).
-Frame-buffer allocation sites 0x188B45/0x188C37/0x188D0F use the reserved pool (`fb_pool_alloc`, patch table).
+Frame-buffer allocation sites 0x188B45/0x188C37/0x188D0F use the reserved pool (`fb_pool_alloc`, patch table). The pool is C (`src/fb_pool.c`, #397): `fb_pool_alloc` / `fb_pool_free` are stdcall and the patch table calls them directly (D-arch-121); the asm callers (`aa1x_alloc`, `resolve_alloc`, `hybrid_alloc`, `shot_gpu_copy`, the culler's `occ_collect`) reach them through `equ` aliases in `src/asm/51_fb_pool.asm` until they are ported; `gpu_surf.c` calls them as plain C.
 
-Files: `src/asm/51_fb_pool.asm`, `src/gpu_arena.c`, `src/dev/mem64.c`.
+Files: `src/fb_pool.c`, `src/asm/51_fb_pool.asm`, `src/gpu_arena.c`, `src/dev/mem64.c`.
 
 ## Does NOT own
 
@@ -26,12 +26,13 @@ SEAM keeps its own budgeted arena and streaming cache (`se_budget`, `src/seam_mo
 `res_halo_apply` calls `arena_switch` during GPU-idle mode changes; `arena_on` requests the path, `arena_act` records the active result.
 `ar_place` validates slot ranges and overlapping lifetimes; `ar_hdr` overlays a compatible header.
 MEM v0: `mm_window` (from `gm_wb`, 40_gpu_timing.asm) counts windows and their kind; `mm_q_live` reports whether the quarter holds a live mirror; `mm_batch_get` / `mm_put` grant and return the per-window shadow atlas (client: `src/shd_batch.c`); `mm_frame` (Present, TELEM) runs the I1..I4 checks.
-`kernel_init` invokes `fb_pool_init`; FLIGHTREC builds invoke `m64_boot` before pool/game allocation (`src/asm/10_core_hooks.asm`, `src/asm/51_fb_pool.asm`).
+`kernel_init` invokes `fb_pool_init` (C, `src/fb_pool.c`); FLIGHTREC builds invoke `m64_boot` before pool/game allocation and store its result in `g_m64_fb` (`src/asm/10_core_hooks.asm`).
 
 ## Budgets
 
 Release map-linked C symbol bytes: 2,466 B across 15 sized symbols; see the attribution method in [ARCHITECTURE](../ARCHITECTURE.md#size-evidence). This is an attributable subset, not a total module allocation; assembly, inlining and unassigned data are accounted separately. Full module release total: not documented.
 
+The fb pool in C (#397, D-arch-118), cave used vs main 2e9ddb95 (build_all): release +64 B, playtest +64 B, telem +64 B, study +64 B, ptagent +64 B. The asm part shrank by 496 B (release, playtest, ptagent), 624 B (telem) and 608 B (study) and the C module grew by 512 B (release, playtest, ptagent) and 640 B (telem, study): `fb_pool.c` and `gpu_res.c` are `Os` (their six functions are 462 B in release; the data moved from the asm is the rest). `OCC_OFF*` were lowered by the shrink rounded down to 64 B, so the 64 B step is the rounding. Per-frame GPU work: none; per-frame CPU: `sync_screen_alias` is the same loads and stores as C, called after every Present as before; `fb_pool_alloc` / `fb_pool_free` run only at a mode switch.
 S2 backing saves 98,304 B at a given quarter size (`AR_STOCK_RT`, `arena_st`). No per-frame allocation is needed (`arena_switch`). `mem64.c` contributes zero release symbols because it is FLIGHTREC-only.
 Budget today is the 128 MB console; the later version targets 64 MB; 1080i may reach the 128 MB limit first.
 Known mod allocations at 720p release, SEAM at its 6 MiB cap: about 55.9 MB (53.3 MiB), of which the fb pool is 44,564,480 B (42.5 MiB, sized for 1080i triple); stock fixed blocks are about 51.3 MiB (provisional). Kernel / XDK headroom is unmeasured. At 64 MB the fb pool cannot exist at its current size: it is the first item to shrink.

@@ -52,14 +52,14 @@ mod_opts_save	label	src/asm/20_menu.asm	1614	event fn 4: save this page's spinne
 gdi2_dispatch	label	src/asm/20_menu.asm	1671	mod pages -> help line = help_base[page][focused row] + spinner value
 mod_help_update	label	src/asm/20_menu.asm	1675	-
 mod_edit_list_update	label	src/asm/20_menu.asm	1725	desc text idx = focused index ; pic idx = edit_pic_map[focused]
-res_site_table	label	src/asm/30_res_modes.asm	191	-
-res_compute	label	src/asm/30_res_modes.asm	240	res_compute: EAX = effective mode index -> fill g_res_* + hook variables
-aa_ok	label	src/asm/30_res_modes.asm	567	Used by the menu to skip invalid entries. Preserves everything else.
-res_site_value	label	src/asm/30_res_modes.asm	593	writes the value for the current g_res_* into [EDI] (len per kind)
-res_apply_sites	label	src/asm/30_res_modes.asm	719	EAX != 0 -> verify stock/expected bytes first (boot), count mismatches
-res_boot_init	label	src/asm/30_res_modes.asm	795	boot: called from kernel_init (WP handled here)
-res_request_for_map	label	src/asm/30_res_modes.asm	817	res_request_for_map: pick MENU/SP/MP setting by current map type -> pending
-aa_copy_hook	label	src/asm/30_res_modes.asm	901	to the whole front buffer (= SetBackBufferScale of later XDKs).
+res_site_table	label	src/asm/30_res_modes.asm	187	-
+res_compute	label	src/asm/30_res_modes.asm	236	res_compute: EAX = effective mode index -> fill g_res_* + hook variables
+aa_ok	label	src/asm/30_res_modes.asm	563	Used by the menu to skip invalid entries. Preserves everything else.
+res_site_value	label	src/asm/30_res_modes.asm	589	writes the value for the current g_res_* into [EDI] (len per kind)
+res_apply_sites	label	src/asm/30_res_modes.asm	715	EAX != 0 -> verify stock/expected bytes first (boot), count mismatches
+res_boot_init	label	src/asm/30_res_modes.asm	791	boot: called from kernel_init (WP handled here)
+res_request_for_map	label	src/asm/30_res_modes.asm	813	res_request_for_map: pick MENU/SP/MP setting by current map type -> pending
+aa_copy_hook	label	src/asm/30_res_modes.asm	896	to the whole front buffer (= SetBackBufferScale of later XDKs).
 createdevice_hook	label	src/asm/31_present_pacing.asm	1	-
 present_hook	label	src/asm/31_present_pacing.asm	17	Present call hook (0x7EF85): present, then apply a pending mode switch
 dbg_overlay_late	label	src/asm/31_present_pacing.asm	128	UI bounds; HD modes: 854x480 layout on the full 16:9 viewport.
@@ -93,12 +93,12 @@ vis_poll	label	src/asm/34_msaa_resolve.asm	290	-
 resolve_free	label	src/asm/34_msaa_resolve.asm	329	Release the MSAA resolve surface back to the fb pool (before a switch).
 msaa_resolve	label	src/asm/34_msaa_resolve.asm	347	once per frame, before the first 'screen' texture bind
 screen_tex_hook	label	src/asm/34_msaa_resolve.asm	439	-
-aa1x_alloc	label	src/asm/34_msaa_resolve.asm	491	holds only the 3D scene.
-aa1x_free	label	src/asm/34_msaa_resolve.asm	541	-
-aa1x_use	label	src/asm/34_msaa_resolve.asm	553	hy_upscale: use the 1x composite this frame? EAX = 1 / 0
-aa1x_begin	label	src/asm/34_msaa_resolve.asm	566	end of hy_upscale (state restored): render target + Halo's screen target = S for the HUD
-aa1x_present	label	src/asm/34_msaa_resolve.asm	581	present_hook before D3D_PRESENT: targets back; Present copies from S (aa1x_setup_hook / aa_copy_hook)
-aa1x_setup_hook	label	src/asm/34_msaa_resolve.asm	597	CALL 0x184D80 @0x18544C (Present_aa: setup(state, dst front, src AA bb, filter))
+aa1x_alloc	label	src/asm/34_msaa_resolve.asm	488	holds only the 3D scene.
+aa1x_free	label	src/asm/34_msaa_resolve.asm	538	-
+aa1x_use	label	src/asm/34_msaa_resolve.asm	550	hy_upscale: use the 1x composite this frame? EAX = 1 / 0
+aa1x_begin	label	src/asm/34_msaa_resolve.asm	563	end of hy_upscale (state restored): render target + Halo's screen target = S for the HUD
+aa1x_present	label	src/asm/34_msaa_resolve.asm	578	present_hook before D3D_PRESENT: targets back; Present copies from S (aa1x_setup_hook / aa_copy_hook)
+aa1x_setup_hook	label	src/asm/34_msaa_resolve.asm	594	CALL 0x184D80 @0x18544C (Present_aa: setup(state, dst front, src AA bb, filter))
 hybrid_alloc	label	src/asm/35_hybrid_480w.asm	19	surface is reused instead.
 hy_alloc_swz	label	src/asm/35_hybrid_480w.asm	98	EAX = 1 done, 0 = not possible (front format not A8R8G8B8 / X8R8G8B8 linear, no memory).
 hy_rtt_begin	label	src/asm/35_hybrid_480w.asm	206	parity after the flip rotates Data (before Halo increments the frame counter). No additional GPU copy.
@@ -234,13 +234,9 @@ zoom_mask_bind1	label	src/asm/50_zoom.asm	77	-
 zoom_mask_bind2	label	src/asm/50_zoom.asm	82	-
 zoom_mask_bind3	label	src/asm/50_zoom.asm	87	-
 zoom_mask_bind4	label	src/asm/50_zoom.asm	92	-
-fb_pool_init	label	src/asm/51_fb_pool.asm	18	carved from, so mode switches never fail from fragmentation.
-fb_pool_alloc	label	src/asm/51_fb_pool.asm	50	stdcall(size, lowest, highest, alignment, protect) like MmAllocateContiguousMemoryEx
-gsurf_mode_switch_free	label	src/asm/51_fb_pool.asm	85	(no-op while nothing allocated one)
-fb_pool_free	label	src/asm/51_fb_pool.asm	94	stdcall(ptr) like MmFreeContiguousMemory
-sync_screen_alias	label	src/asm/51_fb_pool.asm	146	frame at the back buffer that frame will render into.
-loading_override_tick	label	src/asm/51_fb_pool.asm	181	with no loading frame the real mode for the loaded map is requested.
-loading_override_present	label	src/asm/51_fb_pool.asm	209	-
+gsurf_mode_switch_free	label	src/asm/51_fb_pool.asm	31	(no-op while nothing allocated one)
+loading_override_tick	label	src/asm/51_fb_pool.asm	40	loading_screen_wrapper, every loading frame; all registers kept
+loading_override_present	label	src/asm/51_fb_pool.asm	53	after every Present; all registers kept
 cbsp_node	label	src/asm/52_cbsp.asm	10	OCC_cbsp_sse (occ.c) 0 = stock code (A/B; load-shedding lever if a visual difference ever shows).
 cbsp_sph	label	src/asm/52_cbsp.asm	128	records the plane and recurses into both children, which re-enter here); a leaf / -1 to 0x87F1A.
 ptl_new_wrap	label	src/asm/53_cpu_levers.asm	6	pattern keeps 3/4, 1/2, 1/3, 1/4 of the new particles (skipped = as if the particle array were full: EAX = -1).
@@ -728,6 +724,9 @@ t163_snapshot	func	src/dev/trap163.c	89	-
 t163_check	func	src/dev/trap163.c	98	Returns the capture kind (0 = clean): the asm puts a breadcrumb in the crash-log ring.
 t163_load	func	src/dev/trap163.c	124	-
 t163_tick	func	src/dev/trap163.c	144	-
+fb_pool_init	func	src/fb_pool.c	45	resolve surface is carved from, so a mode switch never fails from fragmentation. 42.5 MiB = 1080I triple buffering; every mode fits.
+fb_pool_alloc	func	src/fb_pool.c	61	stdcall(size, lowest, highest, alignment, protect) like MmAllocateContiguousMemoryEx
+fb_pool_free	func	src/fb_pool.c	83	stdcall(ptr) like MmFreeContiguousMemory: a pool block, else the kernel's
 fc_half_tan	func	src/fctx.c	24	retired half_tan of occ_objects.c (the host test compares bits)
 fc_window	func	src/fctx.c	41	-
 shd_scis_life	func	src/features/shadows.c	52	Every event leaves scissoring unset while receiver clipping is disabled.
@@ -939,6 +938,9 @@ push_data	func	src/gpu_push.c	78	-
 push_kick	func	src/gpu_push.c	94	-
 gquad_fvf	func	src/gpu_quad.c	31	-
 gquad_draw	func	src/gpu_quad.c	36	-
+sync_screen_alias	func	src/gpu_res.c	31	frame at the back buffer that frame will render into.
+loading_tick	func	src/gpu_res.c	54	loading_screen_wrapper, every loading frame. Returns 1 when the override started: the stub adds the BC_LOADING breadcrumb.
+loading_present	func	src/gpu_res.c	68	(res_request_for_map) with the override already off.
 tf_stage	func	src/gpu_rs.c	64	-
 gspan_slot	func	src/gpu_span.c	41	-
 gspan_mark	func	src/gpu_span.c	46	-
@@ -946,14 +948,14 @@ gspan_begin	func	src/gpu_span.c	55	-
 gspan_end	func	src/gpu_span.c	56	-
 gs_ns_us	func	src/gpu_span.c	58	-
 gspan_frame	func	src/gpu_span.c	68	once per frame, after Present
-gs_bpp	func	src/gpu_surf.c	61	-
-gsurf_perm_alloc	func	src/gpu_surf.c	70	-
-gsurf_mode_alloc	func	src/gpu_surf.c	82	-
-gsurf_mode_free	func	src/gpu_surf.c	97	-
-gsurf_mode_free_all	func	src/gpu_surf.c	109	res_switch (reset path, GPU idle, before FreeFB): every per-mode allocation back to the pool
-gsurf_hdr	func	src/gpu_surf.c	121	-
-gsurf_view	func	src/gpu_surf.c	133	-
-gsurf_depth16	func	src/gpu_surf.c	140	-
+gs_bpp	func	src/gpu_surf.c	55	-
+gsurf_perm_alloc	func	src/gpu_surf.c	64	-
+gsurf_mode_alloc	func	src/gpu_surf.c	76	-
+gsurf_mode_free	func	src/gpu_surf.c	91	-
+gsurf_mode_free_all	func	src/gpu_surf.c	103	res_switch (reset path, GPU idle, before FreeFB): every per-mode allocation back to the pool
+gsurf_hdr	func	src/gpu_surf.c	115	-
+gsurf_view	func	src/gpu_surf.c	127	-
+gsurf_depth16	func	src/gpu_surf.c	134	-
 cpu_tsc	func	src/hal/cpu.h	6	-
 minf	func	src/hal/fmath.h	6	-
 maxf	func	src/hal/fmath.h	7	-
@@ -1744,20 +1746,21 @@ exports	py	tests/emu_relcrash.py	26	-
 place	py	tests/emu_relcrash.py	30	-
 Bus	py	tests/emu_relcrash.py	52	-
 run	py	tests/emu_relcrash.py	64	-
-load_syms	py	tests/emu_res.py	17	-
-Emu	py	tests/emu_res.py	31	-
-sites	py	tests/emu_res.py	117	-
-stockbytes	py	tests/emu_res.py	129	-
-apply	py	tests/emu_res.py	132	-
-createtex	py	tests/emu_res.py	163	-
-getsurf	py	tests/emu_res.py	164	-
-quad2	py	tests/emu_res.py	400	-
-present_tail	py	tests/emu_res.py	492	-
-kalloc2	py	tests/emu_res.py	514	-
-ifb	py	tests/emu_res.py	526	-
-frames	py	tests/emu_res.py	590	-
-model	py	tests/emu_res.py	602	-
-model60	py	tests/emu_res.py	614	-
+Syms	py	tests/emu_res.py	17	-
+load_syms	py	tests/emu_res.py	23	-
+Emu	py	tests/emu_res.py	37	-
+sites	py	tests/emu_res.py	123	-
+stockbytes	py	tests/emu_res.py	135	-
+apply	py	tests/emu_res.py	138	-
+createtex	py	tests/emu_res.py	169	-
+getsurf	py	tests/emu_res.py	170	-
+quad2	py	tests/emu_res.py	406	-
+present_tail	py	tests/emu_res.py	498	-
+kalloc2	py	tests/emu_res.py	520	-
+ifb	py	tests/emu_res.py	532	-
+frames	py	tests/emu_res.py	596	-
+model	py	tests/emu_res.py	608	-
+model60	py	tests/emu_res.py	620	-
 _virt_tsc	py	tests/emu_telem.py	20	-
 _intr	py	tests/emu_telem.py	30	-
 check	py	tests/emu_telem.py	48	-

@@ -330,7 +330,6 @@ ea_pre	gown_end
 ea_sel	ea_dd
 ea_sel	ea_far
 fb_pool_alloc	fr_fb_note
-fb_pool_free	fr_contig_free
 fb_pool_free	fr_fb_poison
 fc_window	fc_half_tan
 fc_window	proj_view
@@ -771,6 +770,9 @@ gspan_mark	gspan_slot
 gsurf_depth16	gsurf_hdr
 gsurf_hdr	gs_bpp
 gsurf_hdr	memset
+gsurf_mode_alloc	fb_pool_alloc
+gsurf_mode_free	fb_pool_free
+gsurf_mode_free_all	fb_pool_free
 gsurf_mode_switch_free	gsurf_mode_free_all
 gsurf_mode_switch_free	occ_xrest
 gsurf_mode_switch_free	occ_xsave
@@ -1054,8 +1056,10 @@ lgt_rdraw	scis_n
 lgt_rdraw	sphere_scissor
 lim_wrap	lm_gmark
 lim_wrap	telem_burn
+loading_override_present	loading_present
 loading_override_present	res_request_for_map
 loading_override_tick	bc_add
+loading_override_tick	loading_tick
 loading_screen_wrapper	loading_override_tick
 lr_can	cl_est_ft
 lr_can	gl_pred

@@ -464,9 +464,6 @@ g_resolve_va:    dd 0
 g_resolve_frame: dd -1
 g_resolve_push:  dd 0
 g_resolve_count: dd 0
-    FR_GUARD_BEGIN g_resolve_surf
-g_resolve_surf:  times 6 dd 0
-    FR_GUARD_END g_resolve_surf
     FR_GUARD_BEGIN g_resolve_rect
 g_resolve_rect:  dd 0, 0, 1280, 720
     FR_GUARD_END g_resolve_rect

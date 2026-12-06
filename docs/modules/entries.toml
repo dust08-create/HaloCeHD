@@ -4,7 +4,7 @@
 shadows = []
 culler = []
 geaa = []
-gpu = []
+gpu = ["sync_screen_alias", "loading_tick", "loading_present"]
 memory = []
 governor = ["rate_apply", "rate_key", "rate_label", "rate_move"]
 frame = ["fc_window"]

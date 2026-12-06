@@ -11,11 +11,11 @@
  *  - gsurf_mode_alloc(bytes): PER-MODE memory for AA1 (E / scratch: depend on the resolution mode) from the frame-buffer
  *    pool (fb_pool_alloc, which falls back to the kernel when the pool is full; fb_pool_free takes both), WC, 16 KB
  *    aligned as the hybrid temp. Valid until the next mode switch with a D3D reset: res_switch frees every one of them
- *    (gsurf_mode_free_all via gsurf_mode_switch_free, 51_fb_pool.asm) after the GPU-idle wait and before FreeFB, so
+ *    (gsurf_mode_free_all via gsurf_mode_switch_free, the stub in 51_fb_pool.asm) after the GPU-idle wait and before FreeFB, so
  *    the pool's bump allocator resets with D3D's own frame buffers. A switch without a reset (same frame buffers, e.g.
  *    720P <-> 480P WIDE) keeps them, as it keeps the hybrid temp. gsurf_mode_gen counts the frees: callers re-allocate
  *    when it changed. At most GS_NMODE (8) live at once (gsurf_mode_alloc returns 0 beyond); gsurf_mode_free(va) gives
- *    one back early (only safe once GPU reads have finished). The fb pool's entry points are stored into gsurf_fbp_alloc / _free by fb_pool_init (boot).
+ *    one back early (only safe once GPU reads have finished).
  *
  * Headers (Xbox D3D resource header, 0x18 bytes; Halo's own screen alias 0x7E7D4 builds them the same way):
  *    +0 Common = type (0x00050000 surface / 0x00040000 texture) | external refcount 0x100 (the gocc / hybrid convention:
@@ -41,16 +41,10 @@ struct gsurf { u32 common, data, lock, format, size, parent; };   /* D3DSurface 
 #define GS_LIN_D16        0x30u
 #define GS_FMT(code)      (0x00010029u | ((code) << 8))
 #define GS_HIGHEST        0x07FFAFFFu                                   /* as fb_pool_init / hybrid_alloc */
-#ifdef FLIGHTREC
-#define GS_KALLOC fr_contig_alloc
-#define GS_KFREE fr_contig_free
-#else
-#define GS_KALLOC         (*(u32 (GC_STD **)(u32, u32, u32, u32, u32))0x1D6728)   /* MmAllocateContiguousMemoryEx */
-#define GS_KFREE          (*(void (GC_STD **)(u32))0x1D66DC)            /* MmFreeContiguousMemory */
-#endif
+#define GS_KALLOC         MEM_KALLOC                                    /* MmAllocateContiguousMemoryEx (fb_pool.c) */
+#define GS_KFREE          MEM_KFREE                                     /* MmFreeContiguousMemory */
 #define GS_NMODE          8u
 
-u32 gsurf_fbp_alloc, gsurf_fbp_free;      /* asm fb_pool_alloc / fb_pool_free (stdcall), set by fb_pool_init */
 u32 gsurf_perm_bytes, gsurf_perm_fail;    /* permanent bytes allocated / allocations refused */
 u32 gsurf_mode_va[GS_NMODE];              /* live per-mode allocations (0 = free entry) */
 #ifdef FLIGHTREC
@@ -82,10 +76,10 @@ u32 gsurf_perm_alloc(u32 bytes, u32 protect)
 u32 gsurf_mode_alloc(u32 bytes)
 {
     u32 i, va;
-    if (!gsurf_fbp_alloc || !bytes) return 0;
+    if (!bytes) return 0;
     for (i = 0; i < GS_NMODE && gsurf_mode_va[i]; i++) ;
     if (i == GS_NMODE) return 0;
-    va = ((u32 (GC_STD *)(u32, u32, u32, u32, u32))gsurf_fbp_alloc)((bytes + 0x3FFFu) & ~0x3FFFu, 0, GS_HIGHEST, 0x4000, 0x404);
+    va = fb_pool_alloc((bytes + 0x3FFFu) & ~0x3FFFu, 0, GS_HIGHEST, 0x4000, 0x404);
 #ifdef FLIGHTREC
     if (va) { fr_gs_mode_size[i] = (bytes+0x3FFFu)&~0x3FFFu; fr_gs_mode_used+=fr_gs_mode_size[i]; fr_gs_mode_count++;
         if (fr_gs_mode_used>fr_gs_mode_peak) fr_gs_mode_peak=fr_gs_mode_used; }
@@ -98,7 +92,7 @@ void gsurf_mode_free(u32 va)
 {
     u32 i;
     for (i = 0; i < GS_NMODE; i++)
-        if (va && gsurf_mode_va[i] == va) { ((void (GC_STD *)(u32))gsurf_fbp_free)(va); gsurf_mode_va[i] = 0;
+        if (va && gsurf_mode_va[i] == va) { fb_pool_free(va); gsurf_mode_va[i] = 0;
 #ifdef FLIGHTREC
             fr_gs_mode_used -= fr_gs_mode_size[i]; fr_gs_mode_size[i]=0; fr_gs_mode_count--;
 #endif
@@ -110,7 +104,7 @@ void gsurf_mode_free_all(void)
 {
     u32 i, n = 0;
     for (i = 0; i < GS_NMODE; i++)
-        if (gsurf_mode_va[i]) { ((void (GC_STD *)(u32))gsurf_fbp_free)(gsurf_mode_va[i]); gsurf_mode_va[i] = 0;
+        if (gsurf_mode_va[i]) { fb_pool_free(gsurf_mode_va[i]); gsurf_mode_va[i] = 0;
 #ifdef FLIGHTREC
             fr_gs_mode_used -= fr_gs_mode_size[i]; fr_gs_mode_size[i]=0; fr_gs_mode_count--;
 #endif

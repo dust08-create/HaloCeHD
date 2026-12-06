@@ -32,6 +32,7 @@
     "src/gpu_quad.c",
     "src/gpu_rs.c",
     "src/gpu_span.c",
+    "src/gpu_res.c",
     "src/gpu_surf.c",
     "src/occ_pbj.c",
     "src/asm/30_res_modes.asm",
@@ -47,6 +48,7 @@
     "src/asm/50_zoom.asm"
   ],
   "memory": [
+    "src/fb_pool.c",
     "src/dev/mem64.c",
     "src/gpu_arena.c",
     "src/asm/51_fb_pool.asm"

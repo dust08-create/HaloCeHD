@@ -97,8 +97,6 @@ res_mode_dyn:
 %define HALO_DRAW_QUAD  0x0697C0
 
 ALIGN 4
-g_res_cur:      dd RES_BOOT_MODE
-g_res_pending:  dd -1
 g_res_switches: dd 0
 g_res_last_hr:  dd 0
 g_res_site_mismatch: dd 0
@@ -115,8 +113,6 @@ g_cur_flags:    dd 0x51
 g_ir:           dd 0                  ; internal-resolution (backbuffer scale) active
 g_res_ms:       dd 0                  ; pp MultiSampleType for current request
 g_res_bbcount:  dd 0                  ; pp BackBufferCount (2 = triple buffering)
-g_cur_ms:       dd 0
-g_cur_bbcount:  dd 0
 g_res_pitchW:   dd 1280               ; alias descriptor pitch (pixels) = physW * MS x-factor
 g_bbscale_x:    dd 1.0                ; logical/physical (applied to AA-copy texcoords)
 g_bbscale_y:    dd 1.0
@@ -889,7 +885,6 @@ ALIGN 4
 g_res_caps:      dd 0
 g_res_msidx:     dd 0
 ALIGN 4
-g_force_plain:   dd 0                     ; loading override: 720P, no MSAA, no TB
 g_req_msaa:      dd 0
 g_res_fallbacks: dd 0
 
