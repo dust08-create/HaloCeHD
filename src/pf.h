@@ -385,15 +385,11 @@ struct pf_pmc {                     /* 64 B (`peek pf_pmc 64`) */
 extern struct pf_pmc pf_pmc;
 extern u8 pf_pmc_ok;                /* 1 once the boot pair is programmed */
 void pf_pmc_boot(void);
-u32 pf_pmc_acquire(u32 owner, u32 ev0, u32 ev1);   /* 1 = granted (holder is BOOT or the caller); a refusal writes nothing */
-void pf_pmc_release(u32 owner);
 u32 pf_pmc_rd(u32 i);
 u32 pf_tsc(void);                   /* asm entry for the frozen asm: rdtsc; ret (EDX:EAX) */
 unsigned long long pf_tl_pmc(void);                /* EDX:EAX = the PMC0 : PMC1 deltas since the last call; 0 : 0 when the owner is not BOOT or the event changed */
 #else
 #define pf_pmc_ok 0u
-static inline u32 pf_pmc_acquire(u32 owner, u32 ev0, u32 ev1) { (void)owner; (void)ev0; (void)ev1; return 0u; }
-static inline void pf_pmc_release(u32 owner) { (void)owner; }
 #endif
 
 #endif

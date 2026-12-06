@@ -201,17 +201,7 @@ void pf_pmc_boot(void)
     pf_pmc_prog(PMC_SEL_BOOT0, PMC_SEL_BOOT1);
     pf_pmc.own = PMO_BOOT; pf_pmc.ref = ++pf_pmc.gen; pf_pmc_ok = 1;   /* (the counters count from 0 at the first point, as before) */
 }
-u32 pf_pmc_acquire(u32 owner, u32 ev0, u32 ev1)
-{
-    if (pf_pmc.own != PMO_BOOT && pf_pmc.own != owner) { pf_pmc.nref++; return 0u; }
-    pf_pmc_prog(ev0, ev1); pf_pmc.own = owner; pf_pmc.gen++;
-    return 1u;
-}
-void pf_pmc_release(u32 owner)
-{
-    if (pf_pmc.own != owner || owner == PMO_BOOT) return;
-    pf_pmc_prog(PMC_SEL_BOOT0, PMC_SEL_BOOT1); pf_pmc.own = PMO_BOOT; pf_pmc.gen++;
-}
+/* pf_pmc_acquire / pf_pmc_release (the lease rules of #426) arrive with their first callers in S4b: the dead-code check refuses code nothing reaches. */
 unsigned long long pf_tl_pmc(void)
 {
     u32 a = pf_pmc_rd(0), b = pf_pmc_rd(1), d0, d1;
