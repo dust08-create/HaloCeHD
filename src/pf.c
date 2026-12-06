@@ -221,12 +221,7 @@ unsigned long long pf_tl_pmc(void)
     return ((unsigned long long)d1 << 32) | d0;
 }
 #pragma GCC pop_options
-__asm__(".text
-.globl pf_tsc
-pf_tsc:
-    rdtsc
-    ret
-");   /* the frozen asm's clock entry (S4c moves 62_telem's rdtsc here; nothing calls it in S4a) */
+__asm__(".text\n.globl pf_tsc\npf_tsc:\n    rdtsc\n    ret\n");   /* the frozen asm's clock entry (S4c moves 62_telem's rdtsc here; nothing calls it in S4a) */
 #endif
 
 /* the layout of the frame block for the host readers (tools/hw.py frame attribution): PF_NSITE thunk sites, PF_NBK buckets, both from the id of TICK (pf_us / pf_mean / pf_max + 4 * TICK) */
