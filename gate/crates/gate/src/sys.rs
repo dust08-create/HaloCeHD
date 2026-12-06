@@ -157,3 +157,23 @@ pub fn ancestors(pid: u32) -> Vec<u32> {
     }
     out
 }
+
+/// Windows: the cross toolchain folder (`<project>\toolchain\bin`) found from the gate's own working directory or program, so the
+/// jobs it starts in a cached worktree elsewhere (the base build under the gate cache) use it too. None elsewhere, or when
+/// `H720_TOOLCHAIN` is already set or no such folder is above the gate.
+#[must_use]
+pub fn toolchain_dir() -> Option<String> {
+    if !cfg!(windows) || std::env::var_os("H720_TOOLCHAIN").is_some() {
+        return None;
+    }
+    let starts = [std::env::current_dir().ok(), std::env::current_exe().ok()];
+    for start in starts.into_iter().flatten() {
+        for a in start.ancestors() {
+            let d = a.join("toolchain").join("bin");
+            if d.join("i686-elf-gcc.exe").is_file() || d.join("i386-elf-gcc.exe").is_file() {
+                return Some(d.to_string_lossy().into_owned());
+            }
+        }
+    }
+    None
+}

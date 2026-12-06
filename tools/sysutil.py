@@ -155,6 +155,34 @@ def kill_group(proc):
     except OSError: pass
 
 
+def tool(kind):
+    """the program for a build tool (cc ld objcopy nm ar objdump nasm), as gate/crates/build/src/proc.rs `tool` resolves it: the env var
+    H720_<KIND>; on Windows the i686-elf-/i386-elf- cross tool in the nearest parent folder's toolchain/bin (or H720_TOOLCHAIN),
+    nasm from PATH or the NASM install; else the bare name (gcc for cc)"""
+    v = os.environ.get('H720_' + kind.upper(), '').strip()
+    if v: return v
+    bare = 'gcc' if kind == 'cc' else kind
+    if not WIN: return bare
+    import shutil
+    if kind == 'nasm':
+        if shutil.which('nasm'): return 'nasm'
+        for p in (os.path.join(os.environ.get('LOCALAPPDATA', ''), 'bin', 'NASM', 'nasm.exe'), r'C:\Program Files\NASM\nasm.exe'):
+            if os.path.isfile(p): return p
+        return 'nasm'
+    dirs = [os.environ['H720_TOOLCHAIN']] if os.environ.get('H720_TOOLCHAIN') else []
+    d = os.path.dirname(os.path.abspath(__file__))
+    while True:
+        dirs.append(os.path.join(d, 'toolchain', 'bin')); up = os.path.dirname(d)
+        if up == d: break
+        d = up
+    dirs.append(r'C:\h720\toolchain\bin')
+    for d in dirs:
+        for prefix in ('i686-elf-', 'i386-elf-'):
+            f = os.path.join(d, prefix + bare + '.exe')
+            if os.path.isfile(f): return f
+    return bare
+
+
 def link_file(src, dst):
     """dst -> src: a symlink; where that is not allowed (Windows without the privilege) a hard link, else a copy"""
     import shutil

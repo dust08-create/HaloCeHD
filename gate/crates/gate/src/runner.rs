@@ -230,6 +230,9 @@ fn spawn(job: &Job, logdir: &Path) -> Result<Running, String> {
     let err = fh.try_clone().map_err(|e| e.to_string())?;
     let mut command = Command::new(&job.argv[0]);
     command.args(&job.argv[1..]).current_dir(&job.cwd).envs(job.env.iter().map(|(k, v)| (k.as_str(), v.as_str()))).env("PYTHONUNBUFFERED", "1");
+    if let Some(dir) = crate::sys::toolchain_dir() {
+        command.env("H720_TOOLCHAIN", dir); // #393: the cross toolchain beside the checkout, for jobs run in the cache worktree
+    }
     if let Some((k, v)) = crate::pool::held_env() {
         command.env(k, v); // D-proc-113: the gate holds every CPU slot; a build_all inside a job takes none
     }

@@ -164,11 +164,16 @@ fn outsiders(v: &serde_json::Value, members: &BTreeSet<&str>, deny: Option<&toml
 /// `cargo metadata` (with dependencies, offline: Cargo.lock decides).
 fn metadata(workspace: &Path, deny: Option<&toml::Table>) -> Result<(Vec<Package>, Vec<String>), String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    let out = Command::new(&cargo)
-        .args(["metadata", "--format-version", "1", "--offline", "--manifest-path"])
-        .arg(workspace)
-        .output()
-        .map_err(|e| format!("{cargo} metadata: {e}"))?;
+    let mut cmd = Command::new(&cargo);
+    cmd.args(["metadata", "--format-version", "1", "--offline"]);
+    // Windows (#393): offline, cargo cannot read the manifests of crates it never downloaded (libc, only for other targets'
+    // cpufeatures); limiting the graph to this host's dependencies is what a build there uses anyway
+    if cfg!(windows)
+        && let Some(host) = host_triple()
+    {
+        cmd.args(["--filter-platform", &host]);
+    }
+    let out = cmd.arg("--manifest-path").arg(workspace).output().map_err(|e| format!("{cargo} metadata: {e}"))?;
     if !out.status.success() {
         return Err(format!("cargo metadata: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
@@ -185,6 +190,13 @@ fn metadata(workspace: &Path, deny: Option<&toml::Table>) -> Result<(Vec<Package
         pkgs.push(Package { manifest, roots });
     }
     Ok((pkgs, outsiders(&v, &members, deny)))
+}
+
+/// The `host:` line of `rustc -vV`.
+fn host_triple() -> Option<String> {
+    let rustc = std::env::var("RUSTC").unwrap_or_else(|_| "rustc".into());
+    let out = Command::new(rustc).arg("-vV").output().ok()?;
+    String::from_utf8_lossy(&out.stdout).lines().find_map(|l| l.strip_prefix("host: ").map(|h| h.trim().to_owned()))
 }
 
 fn canon(p: &Path) -> PathBuf {

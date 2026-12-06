@@ -34,6 +34,7 @@ BAD = {getattr(X, n) for n in dir(X) if re.match(r'X86_GRP_(SSE2|SSE3|SSSE3|SSE4
 # Sweep each ELF function separately: data must neither look like instructions nor stop decoding later code.
 OK_MN = {'pause'}; BAD_MN = {'paddq', 'psubq', 'pmuludq'}
 def not_p3(ins): return ins.mnemonic not in OK_MN and (bool(set(ins.groups) & BAD) or ins.mnemonic in BAD_MN)
+import sysutil
 import build_c                                                    # v2.11-perf35: the C module too (first: the asm includes its symbols)
 try: I = info(*['--' + f for f in FLAGS if vars(a)[f.replace('-', '_')]], *(['--opt', a.opt] if a.opt else []))
 except ValueError as e: ap.error(str(e))
@@ -42,14 +43,14 @@ print('ISA build: %s -%s, cave 0x%x' % (FL, OPT, CAVE), flush=True)
 with tempfile.TemporaryDirectory(prefix='h720-isa-') as t:
     CB, _ = build_c.build(os.path.join(t, 'gen'), defines=CDEF, max_size=CAVE - I['occ_off'], opt=OPT)
     cblob = open(CB, 'rb').read()
-    symbols = subprocess.check_output(['objdump', '-t', os.path.join(t, 'gen', 'occ.elf')], text=True)
+    symbols = subprocess.check_output([sysutil.tool('objdump'), '-t', os.path.join(t, 'gen', 'occ.elf')], text=True)
     functions = [(int(m_[1], 16), int(m_[2], 16), m_[3]) for m_ in
                  re.finditer(r'^([0-9a-f]+)\s+\w+\s+F\s+\.all\s+([0-9a-f]+)\s+(\S+)$', symbols, re.M)]
     if not functions: sys.exit('ISA check: no C function symbols found; refusing an empty scan')
     # the nasm %define lines are the build's own (h720-build --info: asm_defines = flavour flags + IP_EN_SRC; #355), not a copy
     w = os.path.join(t, 'w.asm'); lst = os.path.join(t, 'w.lst')
     open(w, 'w').write("%%define BUILD_TAG 'isa'\n%%define CAVE_SIZE 0x%x\n%s%%include \"%s\"\n" % (CAVE, I['asm_defines'], src.replace('\\', '/')))
-    subprocess.check_call(['nasm', '-f', 'bin', '-I', t + '/', '-I', os.path.dirname(src) + '/', '-o', os.path.join(t, 'o.bin'), '-l', lst, w], cwd=t)
+    subprocess.check_call([sysutil.tool('nasm'), '-f', 'bin', '-I', t + '/', '-I', os.path.dirname(src) + '/', '-o', os.path.join(t, 'o.bin'), '-l', lst, w], cwd=t)
     md = Cs(CS_ARCH_X86, CS_MODE_32); md.detail = True
     bad = 0; n = 0
     for line in open(lst, errors='replace'):
