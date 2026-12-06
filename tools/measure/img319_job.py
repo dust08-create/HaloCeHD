@@ -93,7 +93,7 @@ LOADER_CMDS = ('to_game', 'scene-load', 'scene-prepare')
 
 
 # #422: estimated s per plain command, from the p95 of the console log gaps (agent/hw_log.jsonl, 12-05..06); the one table the fit check uses. ensure_build / set_good / loaders keep their step deadlines.
-PLAIN_S = {'press': 5.0, 'buttons': 5.0, 'peek': 13.0, 'poke': 8.0, 'screenshot': 8.0, 'health': 30.0, 'pads': 30.0, 'settle': 30.0, 'get': 30.0, 'put': 30.0, 'menu_ready': 125.0}
+PLAIN_S = {'press': 5.0, 'buttons': 5.0, 'peek': 13.0, 'poke': 8.0, 'screenshot': 8.0, 'health': 30.0, 'pads': 30.0, 'settle': 30.0, 'get': 30.0, 'put': 30.0}
 PLAIN_DEFAULT_S = 15.0                                                        # a command not in the table: the old flat worst case
 RESTORE_MAX_S = (62.0, 392.0, 155.0)                                          # #422: measured max of set_good, ensure_build, health
 RESTORE_SLACK_S = 11.0                                                        # (sum 609 + 11 = 620 s)
@@ -115,6 +115,7 @@ def command_s(hw, c, k=0):
     if n in ('scene-load', 'scene-prepare'): return hw.to_game_step_s(100, 'menu') + 3 * hw.cmd_s(10)
     if n == 'wait-map': return float(c[k + 1]) * hw.TS + hw.cmd_s(10) if len(c) > k + 1 and c[k + 1].replace('.', '', 1).isdigit() else 60 * hw.TS + hw.cmd_s(10)
     if n == 'menu_path': return hw.menu_path_s(c[k + 1].split('=', 1)[-1]) if len(c) > k + 1 else hw.MENU_READY_S
+    if n == 'menu_ready': return hw.MENU_READY_S                              # (derived, not a second number)
     return PLAIN_S.get(n, PLAIN_DEFAULT_S)
 
 

@@ -8,7 +8,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools')); sys.path.insert(0, str(ROOT / 'tools' / 'measure'))
-os.environ.setdefault('HW_TIME_SCALE', '0.002'); os.environ.setdefault('HW_MAILBOX_S', '0.01')
 import hw
 import img319_job as IJ
 
@@ -38,9 +37,16 @@ class MenuReady(Base):
         r = hw.menu_ready()
         s.assertTrue(m.widget); s.assertEqual(r['presses'], ['START', 'START']); s.assertTrue(r['widget'])
 
-    def test_already_drawn_presses_nothing(s):
-        m = s.sim(widget=True); r = hw.menu_ready()
-        s.assertEqual(r['presses'], []); s.assertFalse(m.presses)
+    def test_found_on_a_sub_page_backs_out_to_the_main_menu(s):
+        m = s.sim(widget=True, mstate='carousel'); r = hw.menu_ready()           # the footer rule is on the sub-page too: the look alone would pass
+        s.assertIn(m.mstate, (None, 'main')); s.assertEqual(r['presses'], ['B'] * hw.MENU_ROOT_B); s.assertTrue(r['widget'])
+
+    def test_the_root_guard_fails_when_the_widget_is_gone_after_the_b_presses(s):
+        m = s.sim(widget=True, mstate='profile'); real = m.pressed
+        def drop(port, d):
+            real(port, d); m.widget = False
+        m.pressed = drop
+        with s.assertRaises(hw.HwError): hw.menu_ready()
 
     def test_bare_background_that_no_press_draws_fails_the_job(s):
         s.sim(start_eat=None)                                            # after to_menu (load_map ui): nothing answers (#225)
@@ -51,6 +57,11 @@ class MenuReady(Base):
         m = s.sim('game'); r = hw.menu_ready()
         s.assertEqual(m.screen, 'menu'); s.assertTrue(m.widget); s.assertIn('left the level via the pause menu', r['notes'])
 
+    def test_to_menu_failed_in_a_level_presses_start_then_fails(s):
+        m = s.sim('game', quit_refused=True)                             # the pause menu's quit does nothing: to_menu raises, menu_ready goes on with START
+        with s.assertRaises(hw.HwError) as e: hw.menu_ready()
+        s.assertIn('to_menu failed', str(e.exception)); s.assertTrue(any(p['buttons'] & 0x10 for p in m.presses))
+
     def test_in_a_level_whose_quit_leaves_a_bare_background_fails(s):
         s.sim('game', quit_bare=True)
         with s.assertRaises(hw.HwError): hw.menu_ready()
@@ -60,14 +71,14 @@ class MenuPath(Base):
     def test_page2_walks_every_stage_verified(s):
         m = s.sim(widget=True, menu_dead_end=True); r = hw.menu_path('page2')   # (the Sim has no MOD OPTIONS menu: the last A starts nothing, the widget stays)
         s.assertEqual([x['stage'] for x in r['stages']], ['profile list', 'edit profile', 'MOD OPTIONS', 'page 2']); s.assertTrue(all(x['widget'] for x in r['stages']))
-        s.assertEqual(len(m.presses), 3 + 1 + 5 + 2)
+        s.assertEqual(len(m.presses), hw.MENU_ROOT_B * 0 + 3 + 1 + 5 + 2 + hw.MENU_ROOT_B)    # (the menu was found drawn: the root guard's B presses first)
 
     def test_a_stage_with_no_widget_fails_the_job(s):
         m = s.sim(widget=True)
         real = m.pressed
         def drop(port, d):                                               # the menu goes bare after the profile list opens: the next look must fail
             real(port, d)
-            if len(m.presses) == 3: m.widget = False
+            if len(m.presses) == hw.MENU_ROOT_B + 3: m.widget = False
         m.pressed = drop
         with s.assertRaises(hw.HwError) as e: hw.menu_path('page1')
         s.assertIn('no menu widget after profile list', str(e.exception))
@@ -79,9 +90,9 @@ class MenuPath(Base):
 
 class FitAndHk(unittest.TestCase):
     def test_estimates(s):
-        s.assertEqual(IJ.command_s(hw, ['menu_ready']), 125.0)
+        s.assertEqual(IJ.command_s(hw, ['menu_ready']), hw.MENU_READY_S); s.assertNotIn('menu_ready', IJ.PLAIN_S); s.assertEqual(hw.MENU_LOOK_S, 22.0)
         a, b = IJ.command_s(hw, ['menu_path', 'page1']), IJ.command_s(hw, ['menu_path', 'page4'])
-        s.assertGreater(a, 125.0); s.assertGreater(b, a); s.assertGreater(IJ.command_s(hw, ['menu_path', 'name=page1']), 125.0)
+        s.assertGreater(a, hw.MENU_READY_S); s.assertGreater(b, a); s.assertGreater(IJ.command_s(hw, ['menu_path', 'name=page1']), hw.MENU_READY_S)
 
     def test_hk_job_may_set_good_only_the_restore_fallback(s):
         s.assertEqual(hw.HK_SET_GOOD, IJ.RESTORE_GOOD)
