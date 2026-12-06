@@ -3571,4 +3571,3 @@ function:src/gpu_hybrid.c:hy_pair	function	hy_pair: addresses one of the six scr
 function:src/gpu_hybrid.c:hy_snapshot	function	hy_snapshot: copies the screen bounds and rects into a six dword array.	Entry: static void (u32 *dst).
 function:src/gpu_hybrid.c:hy_apply	function	hy_apply: writes a six dword array back as the screen bounds and rects.	Entry: static void (const u32 *src).
 function:src/gpu_hybrid.c:hy_enter	function	hy_enter: records the new layout as active and sets the full viewport.	Entry: static void (at). Snapshot to g_hy_scaled, g_hy_active = 1, count, SetViewport(viewport_full).
-function:src/gpu_hybrid.c:hyu_syms	function	hyu_syms: gives the asm names for the hybrid state struct fields; never called.	Entry: void hyu_syms(void). Defines OCC_g_hy_* symbols from offsetof.

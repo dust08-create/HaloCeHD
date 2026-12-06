@@ -28,7 +28,6 @@
 #define HYU_DYN_MODE     6u                   /* dynamic resolution: the same path as 480P WIDE */
 #define HYU_WIN          (STK_RENDER_CAMERA + 0x2Cu)    /* window rect {y0, x0, y1, x1} then the safe rect (s16 each): 0x2FEBBC */
 #define HYU_SAFE         (STK_RENDER_CAMERA + 0x34u)    /* 0x2FEBC4 */
-#define HYU_SPLIT_MAX    2                    /* single player window only: the local player count word is < 2 */
 
 typedef const volatile u32 hy_cu32;
 struct hy_at {                                /* the asm's hy_at: the same order, one dword each */
@@ -64,14 +63,9 @@ static struct hyu_state {                      /* the other scalars; the asm rea
     u32 vp_buf[6];                            /* the viewport Halo set, mapped */
 } hyu = { .vp_num = 640, .vp_den = 854 };
 
-/* the asm's views of the struct (35_hybrid_480w.asm equ aliases, 10_core_hooks.asm, 31_present_pacing.asm); never called */
-#define HYSYM(sym, f) __asm__ volatile(".globl " #sym "\n\t.set " #sym ", hyu + %c0" :: "i"(__builtin_offsetof(struct hyu_state, f)))
-void hyu_syms(void)
-{
-    HYSYM(g_hy_save, save); HYSYM(g_hy_scaled, scaled);
-    HYSYM(g_hy_count, count); HYSYM(g_hy_ran, ran); HYSYM(g_hy_last, last);
-    HYSYM(g_vp_num, vp_num); HYSYM(g_vp_den, vp_den); HYSYM(g_vp_buf, vp_buf);
-}
+/* the asm's views of the struct (35_hybrid_480w.asm equ aliases, 10_core_hooks.asm, 31_present_pacing.asm): directives only, emitted inside hybrid_end */
+#define HYSYM(sym, f) __asm__ volatile(".globl " #sym "
+	.set " #sym ", hyu + %c0" :: "i"(__builtin_offsetof(struct hyu_state, f)))
 
 /* [p] = [p] * n / d (16 bit, signed, truncating: the asm's hy_scale_short) */
 static void hy_scale_short(volatile u16 *p, u32 n, u32 d)
@@ -142,7 +136,8 @@ void GC_STD hybrid_begin(const struct hy_at *at)
 {
     u32 mode = g_res_cur, ok = 0, i, xn, xd, yn, yd;
     if (g_hy_active) return;
-    if ((s16)*(volatile u16 *)(*(volatile u32 *)STK_LOCAL_PLAYERS + 0x24u) >= HYU_SPLIT_MAX) return;
+    FC_USE();
+    if (fc_w.split) return;                   /* single player window only (players_globals +0x24 < 2) */
     if (mode == HYU_ANA_MODE) { hybrid_ana(at); return; }
     if (mode != HYU_DYN_MODE && mode != HYU_WIDE_MODE) return;
     if (!*at->ir) return;
@@ -178,6 +173,8 @@ void GC_STD hybrid_begin(const struct hy_at *at)
 /* Once per frame from the present hook (the stub tests g_hy_active): put back what hybrid_begin saved, so the next frame starts from the 854x480 logical state. */
 void GC_STD hybrid_end(const struct hy_at *at)
 {
+    HYSYM(g_hy_save, save); HYSYM(g_hy_scaled, scaled); HYSYM(g_hy_count, count); HYSYM(g_hy_ran, ran); HYSYM(g_hy_last, last);
+    HYSYM(g_vp_num, vp_num); HYSYM(g_vp_den, vp_den); HYSYM(g_vp_buf, vp_buf);
     g_hy_active = 0;
     g_vp_on = 0;
     hy_apply(hyu.save);
