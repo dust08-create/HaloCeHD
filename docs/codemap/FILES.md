@@ -260,8 +260,8 @@
   Sparse, Fatx
 - `tests/pf_ids.py` (45 lines): pf_ids.py - the quantity ids of src/pf_q.h for one build (the emulator tests index pf_cyc / pf_cnt / pf_us by them; #339).
   level, qid, legacy, gt_block
-- `tests/uc_native.py` (418 lines): !/usr/bin/env python3
-  _RuleT, _FilterT, private_dir, build_so, _build, _load, native, _add, Counter, Filter, _ItscT, IntrTsc, _Watched, WatchSet, WatchDict, _selftest
+- `tests/uc_native.py` (449 lines): !/usr/bin/env python3
+  _RuleT, _FilterT, _owned_private, private_dir, _compilers, build_so, _build, _load, native, _add, Counter, Filter, _ItscT, IntrTsc, _Watched, WatchSet, WatchDict, _selftest
 - `tools/agent_cmd.py` (71 lines): !/usr/bin/env python3
   val, map_sym, dump, main
 - `tools/bug040_trap.py` (77 lines): !/usr/bin/env python3

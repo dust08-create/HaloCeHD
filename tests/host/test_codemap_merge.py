@@ -14,6 +14,25 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SIZES = "docs/codemap/sizes.tsv"
 CARD = "docs/codemap/cards/tooling.md"
 DESCR = "docs/codemap/descriptions.tsv"
+
+
+def find_sh():
+    """a POSIX shell: `sh` on PATH where there is one; on Windows Git for Windows' bash.exe (never System32's WSL launcher)"""
+    if os.name != 'nt':
+        return shutil.which('sh') or 'sh'
+    cands = [os.environ.get('H720_BASH')]
+    git = shutil.which('git')
+    if git:
+        root = os.path.dirname(os.path.dirname(os.path.realpath(git)))
+        cands += [os.path.join(root, 'bin', 'bash.exe'), os.path.join(os.path.dirname(root), 'bin', 'bash.exe')]
+    cands += [os.path.join(os.environ.get(v, ''), 'Git', 'bin', 'bash.exe') for v in ('ProgramFiles', 'ProgramW6432')]
+    bad = os.path.normcase(os.path.join(os.environ.get('SystemRoot', 'C:/Windows'), 'System32'))   # System32/bash.exe is the WSL launcher
+    for c in cands:
+        if c and os.path.isfile(c) and not os.path.normcase(os.path.realpath(c)).startswith(bad + os.sep):
+            return c
+    raise unittest.SkipTest('no Git for Windows bash found (set H720_BASH)')
+
+
 BASE_SIZES = "build\tsymbol\tstart\tbytes\tfile\tmodule\nmeta\tsource_sha256\t\t\taaaa\t\nrelease\t@used\t\t100\t\t\nrelease\tfoo\t1\t10\ta.c\tm\n"
 BASE_CARD = "# tooling\n\nbytes: 100\nrows: 3\n"
 BASE_DESCR = "id\tkind\towner_text\tagent_text\n" + "".join(f"function:f{i}\tfunction\towner {i}\tagent {i}\n" for i in range(1, 7))
@@ -176,7 +195,7 @@ class MergeMainScript(unittest.TestCase):
                    GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.invalid")
         if never_ok:
             env["STUB_NEVER_OK"] = "1"
-        return subprocess.run(["bash", "tools/merge_main.sh", *args], cwd=self.repo, env=env, capture_output=True, text=True)
+        return subprocess.run([find_sh(), "tools/merge_main.sh", *args], cwd=self.repo, env=env, capture_output=True, text=True)
 
     def test_fix_steps_exiting_1_do_not_stop_the_script(self):
         r = self.run_script("main")
