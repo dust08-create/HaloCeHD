@@ -172,20 +172,6 @@ res_switch:
     call    clear_front_buffers
     call    resolve_alloc
     call    hybrid_alloc
-    ; visibility-test divisor = AA sample count (flare/sun occlusion)
-    mov     eax, [g_pp + 0x10]
-    mov     ecx, 1
-    test    eax, 0x3000
-    jz      .vd
-    mov     ecx, eax
-    shr     ecx, 4
-    and     ecx, 0xF
-    and     eax, 0xF
-    imul    ecx, eax
-    test    ecx, ecx
-    jnz     .vd
-    inc     ecx
-.vd:mov     [g_vis_div], ecx
     mov     eax, [g_pp + 0x00]
     mov     [g_cur_physW], eax
     mov     eax, [g_pp + 0x04]

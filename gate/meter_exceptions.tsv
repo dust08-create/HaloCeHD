@@ -7,7 +7,6 @@
 src/asm/00_header.asm	asm-only	1
 src/asm/31_present_pacing.asm	asm-only	5
 src/asm/33_dyn_res.asm	asm-only	1
-src/asm/34_msaa_resolve.asm	asm-only	2
 src/asm/40_gpu_timing.asm	asm-only	2
 src/asm/42_gov_glue_ab.asm	asm-only	1
 src/asm/45_occ_glue.asm	asm-only	2
