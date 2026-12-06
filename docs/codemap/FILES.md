@@ -18,7 +18,7 @@
   dyn_request, dyn_write_mode, dyn_set_level, tsc_calibrate, dyn_clock, quarter_resize, dyn_test_shot, dyn_test_step, dyn_tick, clear_front_buffers
 - `src/asm/34_msaa_resolve.asm` (295 lines): MSAA RESOLVE FOR SCREEN EFFECTS
   gown_ab, gown_ae, resolve_alloc, aa1x_alloc, aa1x_present, vis_result_hook, vis_get, vis_poll, msaa_resolve, screen_tex_hook, aa1x_use
-- `src/asm/35_hybrid_480w.asm` (894 lines): 480P WIDE HYBRID  - "Riddick style": the 3D view renders at 854x480
+- `src/asm/35_hybrid_480w.asm` (895 lines): 480P WIDE HYBRID  - "Riddick style": the 3D view renders at 854x480
   hybrid_alloc, hy_alloc_swz, hy_rtt_begin, hy_rtt_end, hy_rtt_present, hybrid_free, hy_direct, hy_direct_end, hy_upscale, hybrid_begin, hybrid_end, hy_at_res_compute, hy_at_gmark, cine_overlay_hook, vp_halo_hook, flare_ana_hook, sun_ray_stub
 - `src/asm/36_tex_filter.asm` (124 lines): TEXTURE FILTER (ANTI-ALIASING page): CALL 0x1862B0 @0x187366 (D3D's
   tex_filter_hook, tf_eligible, settex_hook
@@ -128,8 +128,8 @@
   ar_page, ar_hb, ar_place, ar_pitch, ar_hdr, ar_stock_ok, ar_globals, ar_take, ar_give, ar_switch, arena_switch, mm_th, mm_q_live, mm_mode, mm_isz, mm_hdr, mm_build, mm_vp, mm_tex, mm_draw, mm_check, mm_check_bind, mm_frame, mm_window, mm_sort, mm_mark, mm_pack, mm_span, mm_batch_ok, mm_batch_get, mm_put, ar_close, ar_verify, arena_bind
 - `src/gpu_ctx.c` (266 lines): gpu_ctx.c - (1): save / restore of Halo's D3D state around a mod GPU pass (#included by occ.c, both
   gpu_ctx_save, gc_vs_reselect, gpu_ctx_vs_restore, gpu_vs_keep, gpu_vs_fix, gpu_ps_program, gpu_ctx_restore
-- `src/gpu_hybrid.c` (207 lines): gpu_hybrid.c - the hybrid UI state: 480P WIDE / DYNAMIC resolution (HUD and menus at 720p) and the 480P ANA viewport map (gpu module
-  hyu_syms, hy_scale_short, hy_pair, hy_snapshot, hy_apply, vp_scale_x, hy_enter, hybrid_ana, hybrid_begin, hybrid_end, cine_overlay, vp_halo
+- `src/gpu_hybrid.c` (204 lines): gpu_hybrid.c - the hybrid UI state: 480P WIDE / DYNAMIC resolution (HUD and menus at 720p) and the 480P ANA viewport map (gpu module
+  hy_scale_short, hy_pair, hy_snapshot, hy_apply, vp_scale_x, hy_enter, hybrid_ana, hybrid_begin, hybrid_end, cine_overlay, vp_halo
 - `src/gpu_own.c` (597 lines): gpu_own.c - : D3D ownership layer (#included by occ.c after gpu_push.c, every flavour). Design:
   gown_bump, gown_begin, gown_end, gown_landed, gown_rawok, gown_report, gown_idle, gown_stamp, gown_rt_size, gown_clamp_rects, gown_clear_real, gown_clear, gown_clrfix, b42_clear, gown_tkind, gown_unbind, gown_res_begin, gown_res_end, gown_ckf, gown_who, gown_inpage, gown_meth, gown_replay, gown_scan, gown_begin_chk, gown_region_done, gown_frame, gown_pbj_race, gown_dpc_hook, gown_ckf, gown_pbj_race
 - `src/gpu_push.c` (98 lines): gpu_push.c - (3): bounded-chunk push-buffer writer on top of D3D's MakeSpace (R-B6; #included by
@@ -240,7 +240,7 @@
   shb_tsc, shb_x_walk, shb_x_blur, shb_x_bindback, shb_texg, shb_texg_restore, shb_seek, shb_obj_hit, shb_walk_start, shb_setup, shb_blurs, shb_scratch, shb_tss, shb_cbind, shb_idle, shb_cast_walk, shb_frame_walk, shb_rdraw, shb_put, shb_putd, shb_tick
 - `src/shotfs.c` (343 lines): shotfs.c - stage A: screenshots (D:\screenshots) and playtest bug snapshots (D:\bugs) that survive a full drive,
   ss_cat, ss_dec4, ss_open, ss_close, ss_unlink, ss_rm, ss_bit, ss_set, ss_used, ss_pool_get, ss_boot, ss_gap, ss_num, ss_pfx, ss_account, ss_scan, ss_space_ok, ss_space, ss_del_item, ss_del_oldest, ss_room, ss_pick, ss_fail, ss_shot_begin, ss_shot_end, ss_occ_note, ss_bug_new, ss_poll
-- `src/stock/stock.h` (129 lines): L0 owns stock addresses, layouts, integer/pointer casts and calling contracts.
+- `src/stock/stock.h` (128 lines): L0 owns stock addresses, layouts, integer/pointer casts and calling contracts.
   stk_ptr, stk_off, stk_rd32, stk_rd16, stk_rdf, stk_dev, stk_frame, stk_dev_scis, stk_dev_vp, stk_d3d_set_scissors, stk_d3d_set_rt, stk_d3d_set_vp, stk_shadow, stk_cam, stk_bsp_ib, stk_slot_base, stk_vtype_stride
 - `src/stock/thunks_shadows.asm` (241 lines): L0 stock/ calling-convention thunks for features/shadows (B2; asm only in stock/). One thunk per
   shd_ccall, shd_t_walk, shd_t_blur, shd_t_texsel, shd_t_rdraw, shb_t_walk, shb_t_setup, shb_t_cbind, shb_t_bbind, shb_t_cdraw, shb_t_obj

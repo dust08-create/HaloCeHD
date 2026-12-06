@@ -535,7 +535,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`
   - Writers (candidate): `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`
 - **hy_at** — asm data;
-  - Allocation / declaration / doc: `src/asm/35_hybrid_480w.asm:844`; owner: `src/asm/35_hybrid_480w.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span> + (1) * (4) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (2) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (5) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (2) * <span title="4 bytes">4 B</span> + (1) * (4) * <span title="4 bytes">4 B</span></code>
+  - Allocation / declaration / doc: `src/asm/35_hybrid_480w.asm:844`; owner: `src/asm/35_hybrid_480w.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span> + (1) * (4) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (2) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (5) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (2) * <span title="4 bytes">4 B</span> + (1) * (4) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/35_hybrid_480w.asm:790 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:799 hybrid_end (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:817 cine_overlay_hook (address; indirect access unknown)`
   - Writers (candidate): `src/asm/35_hybrid_480w.asm:790 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:799 hybrid_end (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:817 cine_overlay_hook (address; indirect access unknown)`
@@ -932,8 +932,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **g_flare_s** — asm data;
   - Allocation / declaration / doc: `src/asm/50_zoom.asm:108`; owner: `src/asm/50_zoom.asm`; size/formula: <code>(1) * (2) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/35_hybrid_480w.asm:865 flare_ana_hook`
-  - Writers (candidate): `src/asm/35_hybrid_480w.asm:865 flare_ana_hook`
+  - Readers (candidate): `src/asm/35_hybrid_480w.asm:866 flare_ana_hook`
+  - Writers (candidate): `src/asm/35_hybrid_480w.asm:866 flare_ana_hook`
 - **g_hy_rect** — asm data;
   - Allocation / declaration / doc: `src/asm/50_zoom.asm:121`; owner: `src/asm/50_zoom.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -2753,8 +2753,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **at** — array;
   - Allocation / declaration / doc: `src/fsx.c:665`; owner: `src/fsx.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (!(!defined(FX_DEV))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:711 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:183 fx_io`, `src/fsx.c:197 fx_aread`, `src/fsx.c:639 fx_slot_write`, `src/gpu_hybrid.c:111 hy_enter`, `src/gpu_hybrid.c:121 hybrid_ana`, `src/gpu_hybrid.c:141 hybrid_begin`, `src/gpu_hybrid.c:179 hybrid_end`, `src/gpu_hybrid.c:191 cine_overlay`, `src/gpu_own.c:206 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload`, `src/seam.c:1940 se_wstep`, `src/seam_hyb.c:145 semh_sort`, `src/seam_hyb.c:166 semh_build`, `src/seam_hyb.c:300 semh_node`, `src/seam_hyb.c:431 semk_draw` (+6; see source)
-  - Writers (candidate): `src/dev/telem.c:711 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:639 fx_slot_write`, `src/gpu_hybrid.c:121 hybrid_ana`, `src/gpu_hybrid.c:141 hybrid_begin`, `src/gpu_hybrid.c:191 cine_overlay`, `src/gpu_own.c:206 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload`, `src/seam.c:1940 se_wstep`, `src/seam_hyb.c:145 semh_sort`, `src/seam_hyb.c:166 semh_build`, `src/seam_hyb.c:300 semh_node`, `src/seam_hyb.c:431 semk_draw`, `src/seam_model.c:1827 sem_lpack`, `src/seam_model.c:2345 sem_draw`, `src/seam_model_cache.c:173 sem_load`, `src/seam_model_cache.c:241 sem_arun` (+2; see source)
+  - Readers (candidate): `src/dev/telem.c:711 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:183 fx_io`, `src/fsx.c:197 fx_aread`, `src/fsx.c:639 fx_slot_write`, `src/gpu_hybrid.c:106 hy_enter`, `src/gpu_hybrid.c:116 hybrid_ana`, `src/gpu_hybrid.c:136 hybrid_begin`, `src/gpu_hybrid.c:174 hybrid_end`, `src/gpu_hybrid.c:188 cine_overlay`, `src/gpu_own.c:206 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload`, `src/seam.c:1940 se_wstep`, `src/seam_hyb.c:145 semh_sort`, `src/seam_hyb.c:166 semh_build`, `src/seam_hyb.c:300 semh_node`, `src/seam_hyb.c:431 semk_draw` (+6; see source)
+  - Writers (candidate): `src/dev/telem.c:711 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:639 fx_slot_write`, `src/gpu_hybrid.c:116 hybrid_ana`, `src/gpu_hybrid.c:136 hybrid_begin`, `src/gpu_hybrid.c:188 cine_overlay`, `src/gpu_own.c:206 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload`, `src/seam.c:1940 se_wstep`, `src/seam_hyb.c:145 semh_sort`, `src/seam_hyb.c:166 semh_build`, `src/seam_hyb.c:300 semh_node`, `src/seam_hyb.c:431 semk_draw`, `src/seam_model.c:1827 sem_lpack`, `src/seam_model.c:2345 sem_draw`, `src/seam_model_cache.c:173 sem_load`, `src/seam_model_cache.c:241 sem_arun` (+2; see source)
 
 ## src/gov.c
 
@@ -3068,7 +3068,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/gpu_hybrid.c
 
 - **g_hy_surf** — array;
-  - Allocation / declaration / doc: `src/gpu_hybrid.c:52`; owner: `src/gpu_hybrid.c`; size/formula: `(6) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_hybrid.c:53`; owner: `src/gpu_hybrid.c`; size/formula: `(6) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/35_hybrid_480w.asm:104 hy_alloc_swz`, `src/asm/35_hybrid_480w.asm:212 hy_rtt_begin`, `src/asm/35_hybrid_480w.asm:32 hybrid_alloc`, `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`
   - Writers (candidate): `src/asm/35_hybrid_480w.asm:104 hy_alloc_swz`, `src/asm/35_hybrid_480w.asm:212 hy_rtt_begin`, `src/asm/35_hybrid_480w.asm:272 hy_rtt_end`, `src/asm/35_hybrid_480w.asm:32 hybrid_alloc`, `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`

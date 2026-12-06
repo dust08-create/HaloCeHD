@@ -2122,7 +2122,7 @@ flowchart LR
 ## src/gpu_hybrid.c
 gpu_hybrid.c - the hybrid UI state: 480P WIDE / DYNAMIC resolution (HUD and menus at 720p) and the 480P ANA viewport map (gpu module
 
-- Exports / asm entry labels (source candidates): `cine_overlay`, `hybrid_begin`, `hybrid_end`, `hyu_syms`, `vp_halo`
+- Exports / asm entry labels (source candidates): `cine_overlay`, `hybrid_begin`, `hybrid_end`, `vp_halo`
 - Exported data (source candidates): `g_hy_active`, `g_hy_ou`, `g_hy_pitch`, `g_hy_rtt`, `g_hy_surf`, `g_hy_va`, `g_rtt_on`, `g_vp_on`
 - Calls modules: `src/asm/30_res_modes.asm`, `src/asm/35_hybrid_480w.asm`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/31_present_pacing.asm`, `src/asm/35_hybrid_480w.asm`

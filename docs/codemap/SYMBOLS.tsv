@@ -107,8 +107,8 @@ hy_at_res_compute	label	src/asm/35_hybrid_480w.asm	809	cdecl thunks for the asm 
 hy_at_gmark	label	src/asm/35_hybrid_480w.asm	812	-
 cine_overlay_hook	label	src/asm/35_hybrid_480w.asm	817	CINEMATIC OVERLAY WINDOW . 0x5D340 (letterbox bars + chapter title, window desc with flag): CALL 0x11A3A0 @0x5D3CF -> here (C: cine_overlay)
 vp_halo_hook	label	src/asm/35_hybrid_480w.asm	829	to C (vp_halo: x * 640 / 854, then SetViewport); everything else is D3D's. C is stdcall(vp*) too and returns to Halo's call site.
-flare_ana_hook	label	src/asm/35_hybrid_480w.asm	865	k = 0.75 on ANA (res_compute), else 1 (all no-ops).
-sun_ray_stub	label	src/asm/35_hybrid_480w.asm	885	-
+flare_ana_hook	label	src/asm/35_hybrid_480w.asm	866	k = 0.75 on ANA (res_compute), else 1 (all no-ops).
+sun_ray_stub	label	src/asm/35_hybrid_480w.asm	886	-
 tex_filter_hook	label	src/asm/36_tex_filter.asm	13	D3D's per-stage state copy, flush, then restore Halo's values.
 tf_eligible	label	src/asm/36_tex_filter.asm	83	EAX = texture -> AL = 1 if a swizzled 2D non-cube texture
 settex_hook	label	src/asm/36_tex_filter.asm	102	flush (dirty 0x10) only when this stage's eligibility changes.
@@ -889,18 +889,17 @@ gpu_vs_keep	func	src/gpu_ctx.c	191	re-sent by the restore; fixed function does n
 gpu_vs_fix	func	src/gpu_ctx.c	197	-
 gpu_ps_program	func	src/gpu_ctx.c	212	Every mod pass sets its pixel shaders through this, never SetPixelShaderProgram directly.
 gpu_ctx_restore	func	src/gpu_ctx.c	218	-
-hyu_syms	func	src/gpu_hybrid.c	69	-
-hy_scale_short	func	src/gpu_hybrid.c	77	[p] = [p] * n / d (16 bit, signed, truncating: the asm's hy_scale_short)
-hy_pair	func	src/gpu_hybrid.c	83	the 6 rect pairs {y, x} the UI state covers: bounds 0 / 1, then the window rect (2) and the safe rect (2)
-hy_snapshot	func	src/gpu_hybrid.c	88	-
-hy_apply	func	src/gpu_hybrid.c	94	-
-vp_scale_x	func	src/gpu_hybrid.c	101	ESI = viewport {X, Y, W, H, ..}: X and the right edge * hyu.vp_num / hyu.vp_den, rounded
-hy_enter	func	src/gpu_hybrid.c	111	the frame's snapshot of the UI state; the viewport the HUD is drawn into
-hybrid_ana	func	src/gpu_hybrid.c	121	480P ANA: the layout is 16:9 854x480, the surface 640 wide: x shorts * 854 / 640, then every viewport * 640 / 854
-hybrid_begin	func	src/gpu_hybrid.c	141	Start of the 3D view (single player view only): the GPU upscale, then Halo's 2D state -> 720P. ANA branches to hybrid_ana. Undone by hybrid_end.
-hybrid_end	func	src/gpu_hybrid.c	179	Once per frame from the present hook (the stub tests g_hy_active): put back what hybrid_begin saved, so the next frame starts from the 854x480 logical state.
-cine_overlay	func	src/gpu_hybrid.c	191	put the scaled bounds and rects back, and the full viewport.
-vp_halo	func	src/gpu_hybrid.c	199	CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport), ANA UI state, the screen case: the viewport Halo built, x * 640 / 854
+hy_scale_short	func	src/gpu_hybrid.c	72	[p] = [p] * n / d (16 bit, signed, truncating: the asm's hy_scale_short)
+hy_pair	func	src/gpu_hybrid.c	78	the 6 rect pairs {y, x} the UI state covers: bounds 0 / 1, then the window rect (2) and the safe rect (2)
+hy_snapshot	func	src/gpu_hybrid.c	83	-
+hy_apply	func	src/gpu_hybrid.c	89	-
+vp_scale_x	func	src/gpu_hybrid.c	96	ESI = viewport {X, Y, W, H, ..}: X and the right edge * hyu.vp_num / hyu.vp_den, rounded
+hy_enter	func	src/gpu_hybrid.c	106	the frame's snapshot of the UI state; the viewport the HUD is drawn into
+hybrid_ana	func	src/gpu_hybrid.c	116	480P ANA: the layout is 16:9 854x480, the surface 640 wide: x shorts * 854 / 640, then every viewport * 640 / 854
+hybrid_begin	func	src/gpu_hybrid.c	136	Start of the 3D view (single player view only): the GPU upscale, then Halo's 2D state -> 720P. ANA branches to hybrid_ana. Undone by hybrid_end.
+hybrid_end	func	src/gpu_hybrid.c	174	Once per frame from the present hook (the stub tests g_hy_active): put back what hybrid_begin saved, so the next frame starts from the 854x480 logical state.
+cine_overlay	func	src/gpu_hybrid.c	188	put the scaled bounds and rects back, and the full viewport.
+vp_halo	func	src/gpu_hybrid.c	196	CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport), ANA UI state, the screen case: the viewport Halo built, x * 640 / 854
 gown_bump	func	src/gpu_own.c	123	-
 gown_begin	func	src/gpu_own.c	130	-
 gown_end	func	src/gpu_own.c	145	-
@@ -1669,21 +1668,21 @@ ss_bug_new	func	src/shotfs.c	305	room (limit, free space for 'need' bytes: oldes
 ss_poll	func	src/shotfs.c	331	hw.py `shots prune keep=N`: poke ss_prune_keep = N; the console deletes the oldest shots down to N, a few per Present
 stk_ptr	func	src/stock/stock.h	14	-
 stk_off	func	src/stock/stock.h	15	-
-stk_rd32	func	src/stock/stock.h	81	-
-stk_rd16	func	src/stock/stock.h	82	-
-stk_rdf	func	src/stock/stock.h	83	-
-stk_dev	func	src/stock/stock.h	84	-
-stk_frame	func	src/stock/stock.h	85	-
-stk_dev_scis	func	src/stock/stock.h	86	-
-stk_dev_vp	func	src/stock/stock.h	88	-
-stk_d3d_set_scissors	func	src/stock/stock.h	90	-
-stk_d3d_set_rt	func	src/stock/stock.h	92	-
-stk_d3d_set_vp	func	src/stock/stock.h	94	-
-stk_shadow	func	src/stock/stock.h	96	-
-stk_cam	func	src/stock/stock.h	97	-
-stk_bsp_ib	func	src/stock/stock.h	109	receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor))
-stk_slot_base	func	src/stock/stock.h	110	-
-stk_vtype_stride	func	src/stock/stock.h	111	-
+stk_rd32	func	src/stock/stock.h	80	-
+stk_rd16	func	src/stock/stock.h	81	-
+stk_rdf	func	src/stock/stock.h	82	-
+stk_dev	func	src/stock/stock.h	83	-
+stk_frame	func	src/stock/stock.h	84	-
+stk_dev_scis	func	src/stock/stock.h	85	-
+stk_dev_vp	func	src/stock/stock.h	87	-
+stk_d3d_set_scissors	func	src/stock/stock.h	89	-
+stk_d3d_set_rt	func	src/stock/stock.h	91	-
+stk_d3d_set_vp	func	src/stock/stock.h	93	-
+stk_shadow	func	src/stock/stock.h	95	-
+stk_cam	func	src/stock/stock.h	96	-
+stk_bsp_ib	func	src/stock/stock.h	108	receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor))
+stk_slot_base	func	src/stock/stock.h	109	-
+stk_vtype_stride	func	src/stock/stock.h	110	-
 shd_ccall	label	src/stock/thunks_shadows.asm	8	clobbered (the thunks hold them in their pushad frame); xmm0-7 kept (SSE1 movups; the Pentium III has no SSE2).
 shd_t_walk	label	src/stock/thunks_shadows.asm	36	CALL 0x54430 @0x5B151 (collect + draw the receivers of one shadow; ECX, EDX + 2 stack args, ret 8; EBX = shadow + 0x34)
 shd_t_blur	label	src/stock/thunks_shadows.asm	73	CALL 0x6A630 @0x6AB70 (the shadow blur RT 2 -> RT 3; nothing after it reads its registers or flags)
