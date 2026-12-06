@@ -27,7 +27,7 @@ use crate::util::{asm_labels, label_at, line_of, load_allow, py_glob, py_int, py
 pub const BASELINE: &str = "tests/alloc_baseline.txt";
 const EXTS: [&str; 4] = [".c", ".h", ".asm", ".inc"];
 /// In regex alternation order (`MmAllocateContiguous(?:Memory(?:Ex)?)?` tried longest first).
-const NAMES: [&str; 12] = [
+const NAMES: [&str; 13] = [
     "MmAllocateContiguousMemoryEx",
     "MmAllocateContiguousMemory",
     "MmAllocateContiguous",
@@ -40,6 +40,7 @@ const NAMES: [&str; 12] = [
     "gsurf_mode_alloc",
     "fr_contig_alloc",
     "fb_pool_alloc",
+    "MEM_KALLOC",
 ];
 /// Stock kernel import slots of the two contiguous allocators.
 const SLOTS: [u128; 2] = [0x1D_6728, 0x1D_66D4];
@@ -641,6 +642,15 @@ mod tests {
         let (off, _, stale) = judge(&scan(&root), &allow.allow, &memory_files(&root).unwrap());
         assert_eq!(off.len(), 0, "{off:?}");
         assert_eq!(stale.len(), 0);
+    }
+
+    #[test]
+    fn cli_mem_kalloc_call_fails() {
+        let (ok, out) = run_tree(&[("src/ui_x.c", "void f(void) { g = MEM_KALLOC(4096, 0, 1, 0x1000, 4); }
+")], "");
+        assert!(!ok);
+        assert!(out.contains("FAIL src/ui_x.c:1 in f"), "{out}");
+        assert!(out.contains("MEM_KALLOC"), "{out}");
     }
 
     #[test]

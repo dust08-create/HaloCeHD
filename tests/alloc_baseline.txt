@@ -27,6 +27,7 @@ src/gpu_surf.c:gsurf_mode_alloc wrapper definition, contiguous allocator outside
 src/gpu_surf.c:gsurf_perm_alloc wrapper definition, contiguous allocator outside the memory module
 src/seam.c:se_cload calls se_kalloc, contiguous allocation outside the memory module
 src/seam.c:se_create calls se_kalloc, contiguous allocation outside the memory module
+src/ui_inject.c:ui_boot UI scratch block (192 KB, boot), calls MEM_KALLOC (the stock slot 0x1D6728); moved from 20_menu.asm mod_menu_boot_init, D-arch-123
 src/seam.c:se_cring calls se_kalloc, contiguous allocation outside the memory module
 src/seam.c:se_ginit calls gsurf_perm_alloc, contiguous allocation outside the memory module
 src/seam.c:se_kalloc wrapper definition, contiguous allocator outside the memory module
