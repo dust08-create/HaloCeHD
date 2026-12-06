@@ -270,7 +270,7 @@
   _ask, occ_off, cflags, layer_flags, build
 - `tools/capture_cap.py` (222 lines): capture_cap.py - size caps for the PC's capture folders (task #60, owner D-proc-80). stdlib only.
   _read_json, load_caps, running_outdirs, _recent, _is_link, _root_ok, _under, prune, enforce, agent_log_writer, running_jobs
-- `tools/check_isa.py` (76 lines): !/usr/bin/env python3
+- `tools/check_isa.py` (77 lines): !/usr/bin/env python3
   not_p3
 - `tools/cpu_slots.py` (143 lines): !/usr/bin/env python3
   pool_dir, pool_size, inherited, _mark, Slot, _note, try_acquire, holder, acquire, slot, main
