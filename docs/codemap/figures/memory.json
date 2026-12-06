@@ -9,9 +9,9 @@
           "label": "Kernel contiguous memory below 0x07FFAFFF",
           "citations": [
             {
-              "file": "src/asm/51_fb_pool.asm",
-              "line": 36,
-              "text": "push    0x07FFAFFF                    ; below D3D's (patched) limit"
+              "file": "src/fb_pool.c",
+              "line": 17,
+              "text": "#define FB_POOL_HIGH   0x07FFAFFFu      /* below D3D's (patched) contiguous limit */"
             }
           ],
           "highlight": false,
@@ -21,9 +21,9 @@
           "label": "Boot framebuffer pool \u00b7 44,564,480 B",
           "citations": [
             {
-              "file": "src/asm/51_fb_pool.asm",
-              "line": 10,
-              "text": "%define FB_POOL_HUGE    0x2A80000         ; 42.5MiB: 1080I TB = 3 x 0xAA0000 (10240 x 1088) + Z",
+              "file": "src/fb_pool.c",
+              "line": 16,
+              "text": "#define FB_POOL_HUGE   0x2A80000u       /* 42.5 MiB: 1080I TB = 3 x 0xAA0000 (10240 x 1088) + Z */",
               "symbol": "FB_POOL_HUGE"
             }
           ],
@@ -34,9 +34,9 @@
           "label": "D3D FB / depth / resolve bump allocations; reset when all freed",
           "citations": [
             {
-              "file": "src/asm/51_fb_pool.asm",
-              "line": 50,
-              "text": "fb_pool_alloc:",
+              "file": "src/fb_pool.c",
+              "line": 61,
+              "text": "u32 GC_STD fb_pool_alloc(u32 size, u32 lowest, u32 highest, u32 align, u32 prot)",
               "symbol": "fb_pool_alloc"
             }
           ],
@@ -94,20 +94,20 @@
       "caption": "The boot pool survives mode changes; the optional arena replaces stock offscreen backing and is off by default. Phase aliases share bytes only across disjoint masks.",
       "citations": [
         {
-          "file": "src/asm/51_fb_pool.asm",
-          "line": 36,
-          "text": "push    0x07FFAFFF                    ; below D3D's (patched) limit"
+          "file": "src/fb_pool.c",
+          "line": 17,
+          "text": "#define FB_POOL_HIGH   0x07FFAFFFu      /* below D3D's (patched) contiguous limit */"
         },
         {
-          "file": "src/asm/51_fb_pool.asm",
-          "line": 10,
-          "text": "%define FB_POOL_HUGE    0x2A80000         ; 42.5MiB: 1080I TB = 3 x 0xAA0000 (10240 x 1088) + Z",
+          "file": "src/fb_pool.c",
+          "line": 16,
+          "text": "#define FB_POOL_HUGE   0x2A80000u       /* 42.5 MiB: 1080I TB = 3 x 0xAA0000 (10240 x 1088) + Z */",
           "symbol": "FB_POOL_HUGE"
         },
         {
-          "file": "src/asm/51_fb_pool.asm",
-          "line": 50,
-          "text": "fb_pool_alloc:",
+          "file": "src/fb_pool.c",
+          "line": 61,
+          "text": "u32 GC_STD fb_pool_alloc(u32 size, u32 lowest, u32 highest, u32 align, u32 prot)",
           "symbol": "fb_pool_alloc"
         },
         {
@@ -243,9 +243,9 @@
           "label": "STOCK \u00b7 D3D frees / reallocates contiguous framebuffer storage each mode",
           "citations": [
             {
-              "file": "src/asm/51_fb_pool.asm",
-              "line": 18,
-              "text": "fb_pool_init:",
+              "file": "src/fb_pool.c",
+              "line": 45,
+              "text": "void fb_pool_init(void)",
               "symbol": "fb_pool_init"
             }
           ],
@@ -256,9 +256,9 @@
           "label": "MOD \u00b7 Reserve at boot; reuse pool across modes; optional S2 offscreen aliases",
           "citations": [
             {
-              "file": "src/asm/51_fb_pool.asm",
-              "line": 18,
-              "text": "fb_pool_init:",
+              "file": "src/fb_pool.c",
+              "line": 45,
+              "text": "void fb_pool_init(void)",
               "symbol": "fb_pool_init"
             }
           ],
@@ -270,15 +270,15 @@
       "caption": "D3D frees / reallocates contiguous framebuffer storage each mode. Reserve at boot; reuse pool across modes; optional S2 offscreen aliases.",
       "citations": [
         {
-          "file": "src/asm/51_fb_pool.asm",
-          "line": 18,
-          "text": "fb_pool_init:",
+          "file": "src/fb_pool.c",
+          "line": 45,
+          "text": "void fb_pool_init(void)",
           "symbol": "fb_pool_init"
         },
         {
-          "file": "src/asm/51_fb_pool.asm",
-          "line": 18,
-          "text": "fb_pool_init:",
+          "file": "src/fb_pool.c",
+          "line": 45,
+          "text": "void fb_pool_init(void)",
           "symbol": "fb_pool_init"
         }
       ]
@@ -288,9 +288,9 @@
     "label": "default-on in release \u00b7 FB pool; arena_on=0 (S2 off)",
     "citations": [
       {
-        "file": "src/asm/51_fb_pool.asm",
-        "line": 18,
-        "text": "fb_pool_init:",
+        "file": "src/fb_pool.c",
+        "line": 45,
+        "text": "void fb_pool_init(void)",
         "symbol": "fb_pool_init"
       },
       {
@@ -307,9 +307,9 @@
       "text": "Boot: FB_POOL_HUGE = 0x2A80000 = 44,564,480 B reserved once (allocation may fail; kernel fallback). Mode arena: page(Q)+90,112 B when enabled; Q=align64(W/2\u00d74)\u00d7H/2. Save 98,304 B against stock offscreen backing.",
       "citations": [
         {
-          "file": "src/asm/51_fb_pool.asm",
-          "line": 18,
-          "text": "fb_pool_init:",
+          "file": "src/fb_pool.c",
+          "line": 45,
+          "text": "void fb_pool_init(void)",
           "symbol": "fb_pool_init"
         },
         {
