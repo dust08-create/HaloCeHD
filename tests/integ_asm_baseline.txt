@@ -110,9 +110,6 @@ label f_tmp_attr	1
 label f_tmp_disp	1
 label f_tmp_opts	1
 label f_write	1
-label fb_pool_alloc	1
-label fb_pool_free	1
-label fb_pool_init	1
 label flare_ana_hook	1
 label fp_arm	1
 label fp_fwd	1
@@ -164,11 +161,9 @@ label g_cpu_bound	1
 label g_cr_ctx	1
 label g_cr_rec	1
 label g_crash_buf	1
-label g_cur_bbcount	1
 label g_cur_dynH	1
 label g_cur_dynmax	1
 label g_cur_flags	1
-label g_cur_ms	1
 label g_cur_physH	1
 label g_cur_physW	1
 label g_debug_log	1
@@ -197,14 +192,7 @@ label g_dyn_up_wait	1
 label g_dyn_valid	1
 label g_dyn_win	1
 label g_edit_list_tag	1
-label g_fbpool_base	1
-label g_fbpool_bump	1
-label g_fbpool_end	1
-label g_fbpool_kernel	1
-label g_fbpool_last	1
-label g_fbpool_live	1
 label g_flare_s	1
-label g_force_plain	1
 label g_force_reset	1
 label g_fp_src	1
 label g_fps_acc	1
@@ -316,9 +304,6 @@ label g_lm_iss	1
 label g_lm_ts	1
 label g_lm_tsc	1
 label g_lm_us	1
-label g_loading_override	1
-label g_loading_req	1
-label g_loading_seen	1
 label g_lsc_active	1
 label g_lsc_calls	1
 label g_lsc_cone	1
@@ -328,7 +313,6 @@ label g_lsc_last_c	1
 label g_lsc_last_k	1
 label g_lsc_last_n	1
 label g_lsc_sc	1
-label g_m64_fb	1
 label g_mdl_ctx	1
 label g_mod_settings	1
 label g_new_data	1
@@ -413,7 +397,6 @@ label g_res_UIw	1
 label g_res_W	1
 label g_res_bbcount	1
 label g_res_caps	1
-label g_res_cur	1
 label g_res_depth_desc	1
 label g_res_did_reset	1
 label g_res_fallbacks	1
@@ -422,7 +405,6 @@ label g_res_forced	1
 label g_res_last_hr	1
 label g_res_ms	1
 label g_res_msidx	1
-label g_res_pending	1
 label g_res_physH	1
 label g_res_physW	1
 label g_res_pitchW	1
@@ -438,7 +420,6 @@ label g_resolve_last_n	1
 label g_resolve_push	1
 label g_resolve_rect	1
 label g_resolve_state	1
-label g_resolve_surf	1
 label g_resolve_va	1
 label g_rs_fx	1
 label g_rs_fy	1
@@ -1291,7 +1272,6 @@ label streq	1
 label sun_ray_stub	1
 label sweep_uv_hook	1
 label sweep_uv_scaled	1
-label sync_screen_alias	1
 label t0d_pr	1
 label t0d_rw	1
 label t163_ccu	1
@@ -1378,11 +1358,11 @@ lines src/asm/00_header.asm	282
 lines src/asm/10_core_hooks.asm	934
 lines src/asm/11_patch_table.asm	382
 lines src/asm/20_menu.asm	1560
-lines src/asm/30_res_modes.asm	796
+lines src/asm/30_res_modes.asm	791
 lines src/asm/31_present_pacing.asm	409
 lines src/asm/32_res_switch.asm	398
 lines src/asm/33_dyn_res.asm	417
-lines src/asm/34_msaa_resolve.asm	544
+lines src/asm/34_msaa_resolve.asm	541
 lines src/asm/35_hybrid_480w.asm	999
 lines src/asm/36_tex_filter.asm	106
 lines src/asm/40_gpu_timing.asm	453
@@ -1395,7 +1375,7 @@ lines src/asm/47_waits_limiter.asm	212
 lines src/asm/48_alpha_test.asm	69
 lines src/asm/49_gpu_markers.asm	673
 lines src/asm/50_zoom.asm	138
-lines src/asm/51_fb_pool.asm	183
+lines src/asm/51_fb_pool.asm	50
 lines src/asm/52_cbsp.asm	156
 lines src/asm/53_cpu_levers.asm	297
 lines src/asm/60_debug_tools.asm	1451

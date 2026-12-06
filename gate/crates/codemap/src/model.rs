@@ -1081,7 +1081,7 @@ fn refine(ix: &Index, rows: &mut Vec<MemRow>, recs: &mut Records) -> Result<(), 
             row.lifetime_source = Some((f.to_owned(), line, needle.to_owned()));
             Ok(())
         };
-        if file == "src/asm/51_fb_pool.asm" && src == "fb_pool_init" {
+        if file == "src/fb_pool.c" && src == "fb_pool_init" {
             row.excluded = true;
             row.accounting = "same reservation as framebuffer pool backing (excluded from totals)".into();
         }
@@ -1194,13 +1194,13 @@ fn refine(ix: &Index, rows: &mut Vec<MemRow>, recs: &mut Records) -> Result<(), 
             )?;
             row.condition = Some("arena_on != 0 for arena backing; ar_give restores stock when leaving arena".into());
         }
-        if file == "src/asm/51_fb_pool.asm" && src == "fb_pool_alloc" {
+        if file == "src/fb_pool.c" && src == "fb_pool_alloc" {
             apply(
                 row,
                 "per mode change",
                 "kernel fallback only when boot pool absent/exhausted; otherwise suballocate reserved pool",
                 &file,
-                "fb_pool_alloc:",
+                "u32 GC_STD fb_pool_alloc(",
             )?;
             row.condition = Some("fallback; ordinary calls alias boot framebuffer pool".into());
         }
@@ -1208,12 +1208,12 @@ fn refine(ix: &Index, rows: &mut Vec<MemRow>, recs: &mut Records) -> Result<(), 
             apply(row, "persistent (lazy)", "capture staging buffer allocated behind g_shot_buf null guard", &file, "[g_shot_buf], 0")?;
         }
     }
-    let file = "src/asm/51_fb_pool.asm";
+    let file = "src/fb_pool.c";
     if !ix.files.contains_key(file) || ix.by_name.get("fb_pool_init").is_none_or(Vec::is_empty) {
         return Ok(());
     }
-    let line = evidence_line(ix, file, "push    esi")?;
-    let source_line = evidence_line(ix, file, "%define FB_POOL_HUGE")?;
+    let line = evidence_line(ix, file, "base = MEM_KALLOC(")?;
+    let source_line = evidence_line(ix, file, "#define FB_POOL_HUGE")?;
     let key = "allocation:fb-pool-reservation";
     let badges = ordered_names(ALL);
     let symbol = format!("function:{file}:fb_pool_init");
@@ -1232,7 +1232,7 @@ fn refine(ix: &Index, rows: &mut Vec<MemRow>, recs: &mut Records) -> Result<(), 
         badges: badges.clone(),
         accounting: "pool backing; child framebuffer allocations alias it".into(),
         condition: Some("reservation succeeds; otherwise kernel per-mode fallback".into()),
-        lifetime_source: Some((file.into(), source_line, "%define FB_POOL_HUGE".into())),
+        lifetime_source: Some((file.into(), source_line, "#define FB_POOL_HUGE".into())),
         ..MemRow::default()
     });
     recs.insert(Rec {
