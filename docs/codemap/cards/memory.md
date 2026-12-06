@@ -3,7 +3,7 @@
 Own every buffer the mod owns or adds: offscreen surfaces, GPU-visible buffers, CPU caches and arenas, the fb pool and diagnostic buffers, as the mod&#x27;s own memory arena in front of the kernel. Reserve and safely reuse backing memory for mod surfaces (`arena_switch`) and hand per-window grants to passes (MEM v0, `mm_batch_get`); Keep frame-buffer storage available across video mode changes (`fb_pool_init`); Simulate stock-memory pressure in development builds (`m64_boot`).
 
 State: default-on in release · FB pool; arena_on=0 (S2 off). verification not recorded.
-Release cave: <span title="8235 bytes">8.04 KB</span> (includes alignment).
+Release cave: <span title="8176 bytes">7.98 KB</span> (includes alignment).
 
 ## Routines
 
@@ -13,8 +13,8 @@ Release cave: <span title="8235 bytes">8.04 KB</span> (includes alignment).
 - `ar_hb` — ar_hb: finds the first stored frame header for one stock offscreen target (src/gpu_arena.c:79)
 - `arena_switch` — arena_switch applies the optional S2 offscreen layout during GPU-idle res_halo_apply (src/gpu_arena.c:241)
 - `mm_batch_get` — mm_batch_get: grants one shadow atlas per window from the largest free arena span and places every kept shadow in a slot and round (src/gpu_arena.c:478)
-- `fb_pool_init` — fb_pool_init: reserves the contiguous write-combined frame-buffer pool at boot, before stock D3D creates its buffers (src/fb_pool.c:45)
 - `mm_vp` — mm_vp: the slot&#x27;s viewport in the draw header (x, y, w, h) (src/gpu_arena.c:349)
+- `fb_pool_init` — fb_pool_init: reserves the contiguous write-combined frame-buffer pool at boot, before stock D3D creates its buffers (src/fb_pool.c:45)
 - `mm_batch_ok` — mm_batch_ok: would a batch request be granted now (arena on, one 128 block free)? The client asks BEFORE its probe walk, so a refusal costs no second gate run (src/gpu_arena.c:473)
 - `mm_put` — mm_put: returns a batch grant at the end of the shadow walk (src/gpu_arena.c:534)
 - `mm_q_live` — mm_q_live: reports whether the quarter target holds a live mirror image at this window&#x27;s shadow pass, read from Halo&#x27;s own window data (src/gpu_arena.c:312)
