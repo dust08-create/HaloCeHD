@@ -10,9 +10,10 @@ Manage render modes, resolution changes and presentation resources (`res_switch`
 
 The module map lists the `gpu_*` helpers other than `gpu_arena`, push replay `occ_pbj.c`, and display/resolve/zoom assembly.
 D3D device is [0x192390]; colour/depth targets are dev+0x40C/+0x410; viewport is dev+0xB00 (`GC_D`, `gpu_ctx.c`, `gpu_own.c`).
+`src/gpu_res.c` holds the resolution-switch state C owns (`g_res_cur`, `g_res_pending`, `g_cur_ms`, `g_cur_bbcount`, `g_force_plain`, the resolve surface header `g_resolve_surf`), the screen-alias sync run after every Present (`sync_screen_alias`) and the loading-screen override (`loading_tick`, `loading_present`; plain 720P while a loading frame shows). The asm keeps `equ` aliases and the register-preserving stubs in `src/asm/51_fb_pool.asm` (#397, D-arch-118).
 Clear 0x1830A0 is redirected to `gown_clear`; window stage hooks at 0x5D4C6/0x5D8C1 feed `gm_wb`/`gm_post` (patch table).
 
-Files: `src/asm/30_res_modes.asm`, `src/asm/32_res_switch.asm`, `src/asm/33_dyn_res.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/36_tex_filter.asm`, `src/asm/40_gpu_timing.asm`, `src/asm/41_clear.asm`, `src/asm/48_alpha_test.asm`, `src/asm/49_gpu_markers.asm`, `src/asm/50_zoom.asm`, `src/gpu_ctx.c`, `src/gpu_own.c`, `src/dev/gpu_pass.c`, `src/gpu_push.c`, `src/gpu_quad.c`, `src/gpu_rs.c`, `src/gpu_span.c`, `src/gpu_surf.c`, `src/occ_pbj.c`.
+Files: `src/asm/30_res_modes.asm`, `src/asm/32_res_switch.asm`, `src/asm/33_dyn_res.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/36_tex_filter.asm`, `src/asm/40_gpu_timing.asm`, `src/asm/41_clear.asm`, `src/asm/48_alpha_test.asm`, `src/asm/49_gpu_markers.asm`, `src/asm/50_zoom.asm`, `src/gpu_ctx.c`, `src/gpu_own.c`, `src/dev/gpu_pass.c`, `src/gpu_push.c`, `src/gpu_quad.c`, `src/gpu_rs.c`, `src/gpu_res.c`, `src/gpu_span.c`, `src/gpu_surf.c`, `src/occ_pbj.c`.
 
 ## Does NOT own
 

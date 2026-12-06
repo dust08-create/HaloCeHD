@@ -9,11 +9,11 @@ Simulate stock-memory pressure in development builds (`m64_boot`).
 
 ## Owns
 
-`src/gpu_arena.c`, `src/dev/mem64.c`, `src/asm/51_fb_pool.asm` and their blocks/headers (`ar_s`, `ar_h`, `m64_chunk`, the MEM v0 header sets).
+`src/fb_pool.c`, `src/gpu_arena.c`, `src/dev/mem64.c`, `src/asm/51_fb_pool.asm` (aliases and stubs only) and their blocks/headers (`ar_s`, `ar_h`, `m64_chunk`, the MEM v0 header sets).
 Arena targets use globals 0x2E35BC..0x2E35EC; allocation uses the stock contiguous-memory path at 0x184C00 (`ar_rt`, arena file header).
-Frame-buffer allocation sites 0x188B45/0x188C37/0x188D0F use the reserved pool (`fb_pool_alloc`, patch table).
+Frame-buffer allocation sites 0x188B45/0x188C37/0x188D0F use the reserved pool (`fb_pool_alloc`, patch table). The pool is C (`src/fb_pool.c`, #397): `fb_pool_alloc` / `fb_pool_free` are stdcall and the patch table calls them directly (D-arch-121); the asm callers (`aa1x_alloc`, `resolve_alloc`, `hybrid_alloc`, `shot_gpu_copy`, the culler's `occ_collect`) reach them through `equ` aliases in `src/asm/51_fb_pool.asm` until they are ported; `gpu_surf.c` calls them as plain C.
 
-Files: `src/asm/51_fb_pool.asm`, `src/gpu_arena.c`, `src/dev/mem64.c`.
+Files: `src/fb_pool.c`, `src/asm/51_fb_pool.asm`, `src/gpu_arena.c`, `src/dev/mem64.c`.
 
 ## Does NOT own
 
@@ -26,7 +26,7 @@ SEAM keeps its own budgeted arena and streaming cache (`se_budget`, `src/seam_mo
 `res_halo_apply` calls `arena_switch` during GPU-idle mode changes; `arena_on` requests the path, `arena_act` records the active result.
 `ar_place` validates slot ranges and overlapping lifetimes; `ar_hdr` overlays a compatible header.
 MEM v0: `mm_window` (from `gm_wb`, 40_gpu_timing.asm) counts windows and their kind; `mm_q_live` reports whether the quarter holds a live mirror; `mm_batch_get` / `mm_put` grant and return the per-window shadow atlas (client: `src/shd_batch.c`); `mm_frame` (Present, TELEM) runs the I1..I4 checks.
-`kernel_init` invokes `fb_pool_init`; FLIGHTREC builds invoke `m64_boot` before pool/game allocation (`src/asm/10_core_hooks.asm`, `src/asm/51_fb_pool.asm`).
+`kernel_init` invokes `fb_pool_init` (C, `src/fb_pool.c`); FLIGHTREC builds invoke `m64_boot` before pool/game allocation and store its result in `g_m64_fb` (`src/asm/10_core_hooks.asm`).
 
 ## Budgets
 

@@ -14,8 +14,13 @@ from xbe_info import parse
 EMU_STUB = 0x4F0000
 EMU_RET = EMU_STUB + 0xFFF0
 VT_CPI = 2                  # BUG-013: virtual TSC cycles per executed instruction
+class Syms(dict):
+    """the build's symbols; a name that moved to C (the asm keeps an equ alias, or none) falls back to its OCC_<name> equate once the build's .syms is merged (#397, D-arch-118)"""
+    def __missing__(s, k):
+        if 'OCC_' + k in s: return s['OCC_' + k]
+        raise KeyError(k)
 def load_syms(p):
-    S = {}
+    S = Syms()
     for line in open(p):
         q = line.split()
         if len(q) == 3:
