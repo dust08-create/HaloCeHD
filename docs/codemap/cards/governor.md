@@ -41,6 +41,7 @@ Called by: dev (5), gpu (4), shadows (3).
 
 ## Buffers and lifetime
 
+- `OCC_pbc_pool`: <span title="1048576 bytes">1 MB</span>; unknown
 - `gl_svd`: <span title="128 bytes">128 B</span>; static in the cave
 - `gov_gm_c`: <span title="104 bytes">104 B</span>; static in the cave
 - `gov_gm_g`: <span title="104 bytes">104 B</span>; static in the cave
@@ -53,7 +54,6 @@ Called by: dev (5), gpu (4), shadows (3).
 - `gph_jit`: <span title="50 bytes">50 B</span>; static in the cave
 - `rate_nm`: <span title="50 bytes">50 B</span>; static in the cave
 - `glr`: <span title="32 bytes">32 B</span>; static in the cave
-- `gov_last_met`: <span title="32 bytes">32 B</span>; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
@@ -82,7 +82,7 @@ More: [Module controls and context](../../../docs/modules/governor.md).
 - gov_frame: 324 lines, 136 branches (threshold 120 lines / 20 branches)
 - gov_step: 186 lines, 25 branches (threshold 120 lines / 20 branches)
 - lr_can: 43 lines, 21 branches (threshold 120 lines / 20 branches)
-- 6 buffers with unknown size
+- 5 buffers with unknown size
 - 7 hooks without named containing stock functions
 - 1 rules with no check
 

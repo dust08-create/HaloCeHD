@@ -33,16 +33,16 @@ CLEAN_S = 470.0             # D-proc-97 (#145) / #225 / #253: the most the bridg
 STALE_WAIT_S = 450.0        # #275: the most the bridge waits, before starting a job, for a finished job's unanswered console commands (a deploy_net: up to ~400 s) so that job's lease can be released
 KILL_WAIT_S = 30.0          # a killed job that has not exited by then is reported and left; the queue goes on
 HOLD_MAX_S = 600.0          # the hold after a budget kill / an unclean start: past this, each next job is refused naming the queue
-REF_URL = 'https://github.com/dust08-create/HaloCeHD.git'   # #275 case 5: where a job's "ref" is fetched from. The repo is public: no ssh alias (only WSL has `github-h720`), so it works with any git on the bridge's PATH. The one place that names it.
+REF_URL = 'https://github.com/dust08-create/HaloCeHD.git'   # #275 case 5: where a job's "ref" is fetched from. The repo is public: no ssh alias, so it works with any git on the bridge's PATH. The one place that names it.
 REF = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,99}')    # #111: a job's "ref" = the name of a branch on origin
 GIT_S = 120.0               # a git call of the ref worktree (fetch, worktree add / remove)
 git_argv = DS.git_argv                              # #146: one copy, in deploy_safety (its default-build check runs git the same way)
 
 
 def git_err(r):
-    """the tail of a failed git call's message, without the `wsl: Failed to translate ...` lines every wsl.exe call prints on stderr"""
+    """the last 200 characters of a failed git call's message"""
     text = r.stderr or r.stdout or ''
-    return '\n'.join(l for l in text.splitlines() if not l.startswith('wsl: Failed to translate')).strip()[-200:]
+    return text.strip()[-200:]
 
 
 def check_ref(ref):
@@ -212,7 +212,7 @@ class Bridge:
         args = data.get('args', [])
         if not isinstance(args, list) or not all(isinstance(a, str) and '\x00' not in a for a in args):
             raise ValueError('args must be an array of strings')
-        if '' in args:                                   # #253: an empty string is dropped or defaulted on its way through PowerShell / wsl (an empty flavour became telem)
+        if '' in args:                                   # #253: an empty string is dropped or defaulted on its way through PowerShell (an empty flavour became telem)
             raise ValueError('args: an empty-string argument (position %d); say what you mean, or leave it out' % args.index(''))
         # Ownership and mailbox paths are supplied by the bridge, never by argv.
         forbidden = ('--owner', '--agent-dir', '--lease')

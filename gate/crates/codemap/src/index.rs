@@ -224,6 +224,14 @@ pub fn masked(text: &str) -> String {
     r.replace_all(text, |c: &regex::Captures| blank(&c[0])).into_owned()
 }
 
+/// `masked` for an assembler file (#417): `;` comments and one-line quoted literals blanked. The C mask would read an apostrophe in
+/// a comment as the start of a character literal and blank everything up to the next apostrophe, newlines included.
+#[must_use]
+pub fn masked_asm(text: &str) -> String {
+    let r = re!(r#";[^\n]*|"[^"\n]*"|'[^'\n]*'"#);
+    r.replace_all(text, |c: &regex::Captures| blank(&c[0])).into_owned()
+}
+
 /// `split_args(text)`: top-level comma split, each part stripped.
 #[must_use]
 pub fn split_args(text: &str) -> Vec<String> {

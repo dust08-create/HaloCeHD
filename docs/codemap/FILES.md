@@ -286,7 +286,7 @@
   pool_dir, pool_size, inherited, _mark, Slot, _note, try_acquire, holder, acquire, slot, main
 - `tools/crashlog.py` (107 lines): !/usr/bin/env python3
   read_reports, render_report, save_reports
-- `tools/deploy_safety.py` (128 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
+- `tools/deploy_safety.py` (127 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
   git_argv, win_flags, Unsafe, crc32_file, _builds, known_crcs, banned_crcs, fallback_problem, parse_boot_flg, known_bad_problem, default_build_problem
 - `tools/fr_log.py` (68 lines): Task 053 flight recorder disk envelope: <u64 receive UTC ns, u32 bytes>, HTLMR v1 packet.
   valid, Recorder, records
@@ -294,7 +294,7 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (5514 lines): !/usr/bin/env python3
+- `tools/hw.py` (5526 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top ...
 - `tools/hw_bridge.py` (631 lines): !/usr/bin/env python3
   git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main
@@ -328,5 +328,5 @@
   parse, pct, summary, dump_windows, dump_events, jsummary, csv
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
-- `tools/xbox_agent.py` (1334 lines): !/usr/bin/env python3
+- `tools/xbox_agent.py` (1338 lines): !/usr/bin/env python3
   ppath, load_cfg, log, ip_bytes, local_ipv4s, prefix_len, BootLog, new_build_rows, boot_summary, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, c_deploy_ftp, c_restart, c_reload_config, upload, verify_upload, console_release, download_or_release ...

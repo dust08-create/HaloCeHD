@@ -18,7 +18,8 @@ Release cave: <span title="18239 bytes">17.8 KB</span> (includes alignment).
 - `att_pre` — att_pre: decides whether this object needs its attachment update on the current tick according to the workload setting and group priority (src/tick.c:454)
 - `nmx_post` — nmx_post: records the completed animation result and its measured cost after the original calculation runs (src/tick.c:391)
 - `fc_window` — fc_window: fills the window context once at window start from the stock camera: view, half-width tangent, window words, player split (src/fctx.c:41)
-- 51 more supporting routines; request `--card frame --routine NAME` for a contract.
+- `i3_mark` — Starts a stage clock (src/interp.c:83)
+- 50 more supporting routines; request `--card frame --routine NAME` for a contract.
 
 ## Hooks
 
@@ -38,19 +39,17 @@ Called by: culler (1), dev (1), geaa (2), governor (8).
 
 ## Buffers and lifetime
 
+- `OCC_ip_save`: <span title="262144 bytes">256 KB</span>; persistent (lazy)
+- `fr_pool_alloc result in ip_render_wrap`: <span title="262144 bytes">256 KB</span>; persistent (lazy)
+- `OCC_ip_aux`: <span title="83344 bytes">81.4 KB</span>; persistent (lazy)
+- `fr_pool_alloc result in ip_render_wrap`: <span title="49152 bytes">48 KB</span>; persistent (lazy)
+- `OCC_ip_save`: <span title="32768 bytes">32 KB</span>; persistent (lazy)
 - `ip_seen`: <span title="16384 bytes">16 KB</span>; persistent (lazy)
 - `obi_vb`: <span title="424 bytes">424 B</span>; static in the cave
 - `ip_cam_last`: <span title="208 bytes">208 B</span>; static in the cave
 - `ip_cam_prev`: <span title="208 bytes">208 B</span>; static in the cave
 - `ip_cam_save`: <span title="208 bytes">208 B</span>; static in the cave
 - `i3_c`: <span title="72 bytes">72 B</span>; static in the cave
-- `i3_m0`: <span title="72 bytes">72 B</span>; static in the cave
-- `i3_m1`: <span title="72 bytes">72 B</span>; static in the cave
-- `i3_n`: <span title="72 bytes">72 B</span>; static in the cave
-- `obi_rej`: <span title="48 bytes">48 B</span>; static in the cave
-- `tkg_lf`: <span title="48 bytes">48 B</span>; static in the cave
-- `tkg_lp`: <span title="48 bytes">48 B</span>; static in the cave
-- `att_ty`: <span title="32 bytes">32 B</span>; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
@@ -74,7 +73,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 ## Mechanical flags
 
 - ip_begin: 133 lines, 44 branches (threshold 120 lines / 20 branches)
-- 10 buffers with unknown size
+- 5 buffers with unknown size
 - 1 hooks without named containing stock functions
 - 1 rules with no check
 

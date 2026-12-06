@@ -14,7 +14,8 @@ Release cave: <span title="32498 bytes">31.7 KB</span> (includes alignment).
 - `clr_hook` — clr_hook: applies the current safe frame-clear decision while preserving the depth and stencil information needed by drawing (src/asm/41_clear.asm:9)
 - `at_flush` — at_flush: enables a zero-alpha rejection optimization only for compatible transparent draws after deferred state is flushed (src/asm/48_alpha_test.asm:22)
 - `zoom_vsc_hook` — zoom_vsc_hook: corrects screen-texture transforms so zoom effects stay centred under anamorphic or reduced-resolution rendering (src/asm/50_zoom.asm:1)
-- 187 more supporting routines; request `--card gpu --routine NAME` for a contract.
+- `gspan_end` — gspan_end: marks the end of a mod pass on the NV2A for later timing readback (src/gpu_span.c:56)
+- 186 more supporting routines; request `--card gpu --routine NAME` for a contract.
 
 ## Hooks
 
@@ -42,13 +43,12 @@ Called by: build (6), culler (50), dev (25), frame (18), geaa (50), governor (5)
 - `gown_ring`: <span title="512 bytes">512 B</span>; static in the cave
 - `vis_cache`: <span title="512 bytes">512 B</span>; static in the cave
 - `gs_ent`: <span title="384 bytes">384 B</span>; static in the cave
+- `g_gm_tsc`: <span title="312 bytes">312 B</span>; static in the cave
+- `g_gm_wts`: <span title="312 bytes">312 B</span>; static in the cave
 - `res_modes`: <span title="240 bytes">240 B</span>; static in the cave
 - `g_vsm`: <span title="128 bytes">128 B</span>; static in the cave
 - `g_vsm_win`: <span title="128 bytes">128 B</span>; static in the cave
 - `gown_rc`: <span title="128 bytes">128 B</span>; static in the cave
-- `gown_ck`: <span title="96 bytes">96 B</span>; static in the cave
-- `gown_dpc`: <span title="96 bytes">96 B</span>; static in the cave
-- `gown_fatal`: <span title="96 bytes">96 B</span>; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
@@ -76,7 +76,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - hy_upscale: 294 lines, 35 branches (threshold 120 lines / 20 branches)
 - res_compute: 293 lines, 24 branches (threshold 120 lines / 20 branches)
 - dyn_tick: 195 lines, 31 branches (threshold 120 lines / 20 branches)
-- 26 buffers with unknown size
+- 21 buffers with unknown size
 - 3 hooks without named containing stock functions
 - 3 rules with no check
 

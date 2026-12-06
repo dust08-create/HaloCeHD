@@ -120,6 +120,7 @@ GET_KBS, PUT_KBS = 40.0, 40.0                                          # plannin
 MOUNT_S_PER_MB = float(os.environ.get('HW_MOUNT_S_PER_MB', 2.0))        # real s per MB the agent's file write / read may
                                                                        # cost on its side (never scaled by TS; tests measure it)
 MIN_PONGS = 3                                                          # a speed verify gives up only after this many pongs
+INI_NAME = 'halo_hd.ini'                                                  # #417: the one ini `put` may write (backup first)
 NAME_OK = re.compile(r'[A-Za-z0-9_.-]{1,47}')                          # the console's upload name rule (telem.c tl_upload)
 SCENE_OK = re.compile(r'[A-Za-z0-9_-]{1,32}')                           # task 014: a scene name (telem.c tl_scene); the file is D:\scene_<name>.bin
 SCENE_LOCAL = 'mod/telemetry/scenes'                                  # default PC folder of scene fixtures (git-ignored, )
@@ -2927,19 +2928,30 @@ def get(name, local=None, overwrite=False):
 
 def put(local, name, overwrite=False):
     """PC file -> D:\\<name> (agent `upload`: CRC-checked, any size). name: [A-Za-z0-9_.-]{1,47}, no folder (so not
-    d:\\core\\core.bin: the console's upload accepts no '\\'); .xbe / .ini refused (ensure_build deploys). Refuses
-    to replace a listed file unless overwrite. Wait = 15 s + size / PUT_KBS."""
+    d:\\core\\core.bin: the console's upload accepts no '\\'); .xbe refused (ensure_build deploys). Refuses
+    to replace a listed file unless overwrite. Wait = 15 s + size / PUT_KBS.
+    #417: halo_hd.ini (and only that .ini: the game reads it at a fixed size with a crc, src/fsx.c fx_ini_load, so a stray ini is refused) may be put back,
+    e.g. the file a test changed: the console's current one is first fetched to mod/telemetry/console/halo_hd.ini.bak_<time> (reported as `backup`),
+    and the put is refused when that copy cannot be made."""
     need()
     if not NAME_OK.fullmatch(str(name)): raise HwError('put: name %r: [A-Za-z0-9_.-]{1,47}, no folders (the console\'s rule)' % name)
-    if str(name).lower().endswith(('.xbe', '.ini')): raise HwError('put: %s: .xbe / .ini are deploy files (ensure_build)' % name)
+    low = str(name).lower()
+    if low.endswith('.xbe') or (low.endswith('.ini') and low != INI_NAME): raise HwError('put: %s: .xbe / .ini are deploy files (ensure_build); only %s may be put (backup first, #417)' % (name, INI_NAME))
     here = os.path.abspath(local); root = proj()
     if os.path.commonpath([here, root]) != root: raise HwError('put: %s is outside %s (the agent reads only from there)' % (here, root))
     if not os.path.isfile(here): raise HwError('put: no file %s' % here)
     size = os.path.getsize(here); rel = os.path.relpath(here, root).replace(os.sep, '/')
     if not overwrite and any(e[0].lower() == str(name).lower() for e in _ls('', missing_ok=True)):
         raise HwError('put: D:\\%s exists on the console: overwrite=true' % name)
+    backup = None
+    if low == INI_NAME and any(e[0].lower() == low for e in _ls('', missing_ok=True)):         # #417: the console's ini is kept before it is replaced
+        backup = 'mod/telemetry/console/%s.bak_%s' % (INI_NAME, time.strftime('%Y%m%d_%H%M%S'))
+        try: get(name, local=backup)
+        except HwError as e: raise HwError('put: %s not replaced: its backup could not be fetched first (%s)' % (name, str(e)[:160]))
+        if not os.path.isfile(_local(backup)[1]) or os.path.getsize(_local(backup)[1]) == 0: raise HwError('put: %s not replaced: its backup %s is empty or missing' % (name, backup))
     r = agent('upload', 15 + size / 1024.0 / PUT_KBS, io_s=size / 1048576.0 * MOUNT_S_PER_MB, local=rel, name=name)
     out = {'name': 'D:\\' + name, 'local': here, 'bytes': r.get('bytes'), 'crc32': r.get('crc32'), 'seconds': r.get('seconds'), 'kb_s': r.get('kb_s')}
+    if backup: out['backup'] = backup
     log('hw', 'put', {'local': rel, 'name': name}, out); return out
 
 

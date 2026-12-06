@@ -799,7 +799,7 @@ def download(name, local, window=GET_WINDOW, limit=600, stall=GET_STALL_S):
     asked again after GET_RESEND_S each (not only when the whole queue is idle), and the read gives up when no new chunk came for `stall`
     s (or at `limit`), with the counts in the error so a refusal says how far it got."""
     while not NET.getq.empty(): NET.getq.get_nowait()
-    size = None; got = {}; sent = {}; t0 = time.time(); top = [0]; last = [t0]; seen = [0]
+    size = None; got = {}; sent = {}; errs = set(); t0 = time.time(); top = [0]; last = [t0]; seen = [0]
     def req(off): sent[off] = time.time(); top[0] = max(top[0], off); NET.send(b'G' + struct.pack('<I', off) + name.encode() + b'\0')
     def missing(): return [o for o in range(0, size if size is not None else top[0] + 1024, 1024) if o not in got]
     def resend():
@@ -810,7 +810,11 @@ def download(name, local, window=GET_WINDOW, limit=600, stall=GET_STALL_S):
         try: (off, sz, st), d = NET.getq.get(timeout=0.5)
         except queue.Empty: resend(); continue
         seen[0] += 1
-        if st < 0 or sz == 0: raise RuntimeError('console cannot read %s (status 0x%x)' % (name, st & 0xFFFFFFFF))
+        if st < 0 or sz == 0:                                                 # #417 (c): an error reply of an earlier read (no file name in it) must not end this one:
+            if off not in sent: continue                                      # one we did not ask for is dropped; the console answers every request of the first window
+            errs.add(off)                                                     # alike, so a real refusal shows as two different offsets (or the only chunk asked)
+            if len(errs) >= 2 or len(sent) <= 1: raise RuntimeError('console cannot read %s (status 0x%x)' % (name, st & 0xFFFFFFFF))
+            continue
         if sz != 0xFFFFFFFF and (off >= sz or (size is not None and sz != size) or len(d) != min(1024, sz - off)): continue     # a late reply of another file, or a damaged one
         if sz != 0xFFFFFFFF:
             if size is None: size = sz
