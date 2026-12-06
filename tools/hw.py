@@ -2245,7 +2245,7 @@ WIDGET_SLOTS = 0x2E4000
 MENU_LOOK_S = 22.0                              # one look = screenshot + get: p95 of the console log gaps (median 14 s)
 MENU_ROOT_B = 4                                # a menu found drawn may be a sub-page (the footer rule shows there too): B x4 reaches the main menu from MOD OPTIONS page N (profile list <- edit profile <- MOD OPTIONS <- page), then one look
 _PRESS_S = lambda b: MAILBOX_S * MENU_PRESS_K + MENU_NAP[b]
-MENU_READY_S = TO_MENU_S + (1 + len(MENU_READY_PRESSES)) * MENU_LOOK_S + sum(_PRESS_S(b) for b in MENU_READY_PRESSES) + MENU_ROOT_B * _PRESS_S('B') + MENU_LOOK_S + 2 * MAILBOX_S   # the fit check (the worst path: to_menu, three START / B tries, or the root guard)
+MENU_READY_S = TO_MENU_S + (1 + len(MENU_READY_PRESSES)) * MENU_LOOK_S + sum(_PRESS_S(b) for b in MENU_READY_PRESSES) + MENU_ROOT_B * _PRESS_S('B') + MENU_LOOK_S + 2 * MAILBOX_S   # the fit check (#428: the worst path, to_menu + three START / B tries, PLUS the root guard that now runs on every route)
 # NAME -> stages; a stage = (presses, label); the widget is looked at once after each stage. Root = the main menu. Read from the 411 / 412 job logs (412-a, 412-c):
 # DOWN DOWN A = profile list, A = Edit Profile, DOWN x4 A = MOD OPTIONS (root page), DOWN x (N-1) A = page N (1 RESOLUTION, 2 AA, 3 FPS, 4 ADVANCED, ui_opts.c mod_pages).
 _PATH_PROFILE = [(('DOWN', 'DOWN', 'A'), 'profile list'), (('A',), 'edit profile')]
@@ -2287,15 +2287,14 @@ def menu_ready():
     for i in range(len(MENU_READY_PRESSES) + 1):
         if v['screen'] == 'menu':
             wv = menu_widget_view()
-            if _need_widget(wv, 'menu_ready'):
-                if i == 0 and not notes:                         # found drawn with no press of ours: it may be a sub-page (same footer rule): back out to the main menu, look again
-                    for _ in range(MENU_ROOT_B): press('B', 6, 6); nap(MENU_NAP['B']); sent.append('B')
-                    wv = menu_widget_view(); notes.append('found drawn: B x%d to the main menu' % MENU_ROOT_B)
-                    if not _need_widget(wv, 'menu_ready (after B)'): v = _snap(); continue
-                break
+            if _need_widget(wv, 'menu_ready'): break
         else: wv = {}
         if i == len(MENU_READY_PRESSES): break
         b = MENU_READY_PRESSES[i]; press(b, 6, 6); nap(MENU_NAP[b]); sent.append(b); v = _snap()
+    if v['screen'] == 'menu' and wv.get('widget'):                   # #428: drawn by ANY route (found, after START / B, after to_menu): a START may have opened a sub-page (the footer rule shows there too): the root guard, once
+        for _ in range(MENU_ROOT_B): press('B', 6, 6); nap(MENU_NAP['B']); sent.append('B')
+        wv = menu_widget_view(); notes.append('root guard: B x%d to the main menu' % MENU_ROOT_B)
+        if not _need_widget(wv, 'menu_ready (after B)'): v = _snap()
     if not (v['screen'] == 'menu' and wv.get('widget')):
         raise HwError('menu_ready: no drawn menu (screen %s, widget %s, rule %s, screenshot %s) after %s: the menu is the attract video or a bare background; relaunch (cold reboot) and retry %s'
                       % (v['screen'], wv.get('widget'), wv.get('rule'), wv.get('shot'), ' '.join(sent) or 'no presses', notes))
@@ -5146,6 +5145,7 @@ class Sim:
             elif s.screen == 'menu' and not s.widget and getattr(s, 'start_eat', None) is not None:      # tests (#253): the first start_eat STARTs are eaten by a transition, the next draws the widget
                 if s.start_eat > 0: s.start_eat -= 1
                 else: s.widget = True
+                if s.widget and getattr(s, 'start_opens', False): s.mstate = 'profile'      # #428: on hardware the START that draws the menu can pick Campaign: a sub-page is open
         elif s.screen == 'menu' and s.widget:                                      # task 044: main -> profile -> carousel -> difficulty (a bare menu background hears nothing, #225)
             st = s.mstate or 'main'
             if A:

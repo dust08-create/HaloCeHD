@@ -35,7 +35,7 @@ class MenuReady(Base):
     def test_demo_first_start_eaten_then_drawn(s):
         m = s.sim(start_eat=1)                                           # the attract video: the first START is eaten by its transition, the next draws the menu
         r = hw.menu_ready()
-        s.assertTrue(m.widget); s.assertEqual(r['presses'], ['START', 'START']); s.assertTrue(r['widget'])
+        s.assertTrue(m.widget); s.assertEqual(r['presses'], ['START', 'START'] + ['B'] * hw.MENU_ROOT_B); s.assertTrue(r['widget'])    # (#428: the root guard runs on every route)
 
     def test_found_on_a_sub_page_backs_out_to_the_main_menu(s):
         m = s.sim(widget=True, mstate='carousel'); r = hw.menu_ready()           # the footer rule is on the sub-page too: the look alone would pass
@@ -47,6 +47,19 @@ class MenuReady(Base):
             real(port, d); m.widget = False
         m.pressed = drop
         with s.assertRaises(hw.HwError): hw.menu_ready()
+
+    def test_start_that_opens_a_sub_page_is_backed_out_to_the_root(s):          # #428: START drew the menu AND picked Campaign (hardware 425-b)
+        m = s.sim(start_eat=0, start_opens=True); r = hw.menu_ready()
+        s.assertIn(m.mstate, (None, 'main')); s.assertEqual(r['presses'], ['START'] + ['B'] * hw.MENU_ROOT_B); s.assertTrue(r['widget'])
+        s.assertEqual(sum(1 for n in r['notes'] if n.startswith('root guard')), 1)
+
+    def test_menu_path_after_a_start_that_opened_a_sub_page_walks_from_the_root(s):
+        m = s.sim(start_eat=0, start_opens=True, menu_dead_end=True); r = hw.menu_path('profile')
+        s.assertEqual(r['ready']['presses'], ['START'] + ['B'] * hw.MENU_ROOT_B); s.assertEqual(m.mstate, 'carousel')   # main -> profile list -> edit profile (the Sim's carousel)
+
+    def test_the_guard_runs_once_after_to_menu(s):
+        m = s.sim('game'); r = hw.menu_ready()
+        s.assertEqual(r['presses'], ['B'] * hw.MENU_ROOT_B); s.assertEqual(len(r['notes']), 2)
 
     def test_bare_background_that_no_press_draws_fails_the_job(s):
         s.sim(start_eat=None)                                            # after to_menu (load_map ui): nothing answers (#225)
