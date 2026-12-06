@@ -20,7 +20,6 @@ WSL_SIDE = {
     'build.py': 'the build driver shim: `python build.py` hands the caller console to h720-build (a hidden console would swallow its output)',
     'cpu_slots.py': '`run` passes the caller console through to the command it slots (a hidden console would swallow its output)',
     'packet_runner.py': '`chunk` re-runs itself per packet and passes the caller console through (a hidden console would swallow the output)',
-    'check_isa.py': 'objdump / nasm host check; Linux toolchain, run by the gate in WSL',
     'packet_check.py': 'clang syntax check of work packets; Linux toolchain, WSL only',
     'packet_make.py': 'makes work packets from the WSL checkout (git, clang)',
     'measure/sim/gov_sim.py': 'gcc-built host simulation; Linux only',

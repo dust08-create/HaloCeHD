@@ -156,7 +156,6 @@ pub(crate) fn open_shared(path: &Path) -> std::io::Result<File> {
     o.open(path)
 }
 
-
 /// The pid named by a `GATE_LOCK_HELD` value when it is honoured: `<pid>:<path>` with that pid alive, an ancestor of
 /// `me`, and the path equal to `canon` (the lock this process would take). None for anything else.
 fn inherited_from(value: &str, canon: &Path, me: u32) -> Option<u32> {

@@ -1,7 +1,8 @@
 //! Process facts the gate needs on both platforms (#393): the parent of a process, the descendants of a process, killing a
-//! list of processes. Linux reads /proc; Windows asks PowerShell for the process table (one `Get-CimInstance` call, a few
-//! hundred ms) and kills with `taskkill`. Windows has no process groups and the code is `unsafe`-free, so a job's tree is
-//! found by the parent links of one table snapshot.
+//! list of processes. Linux reads /proc. Windows takes the process table from one toolhelp snapshot made by the interpreter
+//! (`python -c` with ctypes, about 0.1 s) and falls back to PowerShell's `Get-CimInstance` (about 3 s) when that fails; it
+//! kills with `taskkill`. Windows has no process groups and the code is `unsafe`-free, so a job's tree is found by the
+//! parent links of one table snapshot.
 
 use std::process::{Command, Stdio};
 
@@ -141,8 +142,8 @@ pub fn home() -> std::path::PathBuf {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map_or_else(std::env::temp_dir, std::path::PathBuf::from)
 }
 
-/// The ancestors of `pid`, nearest first, from ONE process-table snapshot (on Windows every snapshot is a PowerShell start, so
-/// a walk must not take one per step). Empty when `pid` is gone.
+/// The ancestors of `pid`, nearest first, from ONE process-table snapshot (on Windows every snapshot starts a process, a Python
+/// interpreter or, as the fallback, PowerShell, so a walk must not take one per step). Empty when `pid` is gone.
 #[must_use]
 pub fn ancestors(pid: u32) -> Vec<u32> {
     let table = process_table();
