@@ -350,7 +350,7 @@
               "label": "upscale hybrid target",
               "citation": {
                 "file": "src/asm/35_hybrid_480w.asm",
-                "line": 492,
+                "line": 476,
                 "symbol": "hy_upscale",
                 "text": "hy_upscale:"
               }
@@ -369,7 +369,7 @@
           "citations": [
             {
               "file": "src/asm/35_hybrid_480w.asm",
-              "line": 492,
+              "line": 476,
               "symbol": "hy_upscale",
               "text": "hy_upscale:"
             },
@@ -534,7 +534,7 @@
         },
         {
           "file": "src/asm/35_hybrid_480w.asm",
-          "line": 492,
+          "line": 476,
           "symbol": "hy_upscale",
           "text": "hy_upscale:"
         },
