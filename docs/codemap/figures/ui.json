@@ -10,7 +10,7 @@
       "citations": [
         {
           "file": "docs/modules/ui.md",
-          "line": 30,
+          "line": 34,
           "text": "Per-frame GPU work: none."
         }
       ]

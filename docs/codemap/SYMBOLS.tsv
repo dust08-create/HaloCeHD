@@ -30,25 +30,17 @@ sweep_uv_hook	label	src/asm/10_core_hooks.asm	1338	(0xD431D-0xD43F8). Routes to 
 sweep_uv_scaled	label	src/asm/10_core_hooks.asm	1375	This maps 640x480-space UVs to 1280x720 backbuffer pillarbox coordinates.
 apply_static_patches	label	src/asm/11_patch_table.asm	9	============================================================================
 static_patch_table	label	src/asm/11_patch_table.asm	63	-
-mod_menu_boot_init	label	src/asm/20_menu.asm	99	boot: allocate scratch (called from kernel_init) -> ui_boot (src/ui_inject.c)
-ui_map_load_hook	label	src/asm/20_menu.asm	108	map load hook  (CALL at 0x58DD4 -> here). map_load is stdcall(1 arg).
-page_of_menu	label	src/asm/20_menu.asm	140	EDX = page index
-root_live_apply	label	src/asm/20_menu.asm	156	root_live_apply: EDX = focused row of the root page, EDI = its spinner
-aa_menu_skip	label	src/asm/20_menu.asm	183	-
-row_spinner	label	src/asm/20_menu.asm	269	row_spinner: ESI = row instance -> EDI = spinner instance or 0
-mod_opts_init	label	src/asm/20_menu.asm	282	event fn 3: init spinners from settings  (ECX = menu widget instance)
-mod_opts_save	label	src/asm/20_menu.asm	327	event fn 4: save this page's spinner values (A = accept + back)
-gdi2_dispatch	label	src/asm/20_menu.asm	384	mod pages -> help line = help_base[page][focused row] + spinner value
-mod_help_update	label	src/asm/20_menu.asm	388	-
-mod_edit_list_update	label	src/asm/20_menu.asm	438	desc text idx = focused index ; pic idx = edit_pic_map[focused]
-res_site_table	label	src/asm/30_res_modes.asm	187	-
-res_compute	label	src/asm/30_res_modes.asm	236	res_compute: EAX = effective mode index -> fill g_res_* + hook variables
-aa_ok	label	src/asm/30_res_modes.asm	563	Used by the menu to skip invalid entries. Preserves everything else.
-res_site_value	label	src/asm/30_res_modes.asm	589	writes the value for the current g_res_* into [EDI] (len per kind)
-res_apply_sites	label	src/asm/30_res_modes.asm	715	EAX != 0 -> verify stock/expected bytes first (boot), count mismatches
-res_boot_init	label	src/asm/30_res_modes.asm	791	boot: called from kernel_init (WP handled here)
-res_request_for_map	label	src/asm/30_res_modes.asm	813	res_request_for_map: pick MENU/SP/MP setting by current map type -> pending
-aa_copy_hook	label	src/asm/30_res_modes.asm	896	to the whole front buffer (= SetBackBufferScale of later XDKs).
+mod_menu_boot_init	label	src/asm/20_menu.asm	87	boot: allocate scratch (called from kernel_init) -> ui_boot (src/ui_inject.c)
+ui_map_load_hook	label	src/asm/20_menu.asm	96	map load hook  (CALL at 0x58DD4 -> here). map_load is stdcall(1 arg).
+mod_opts_save	label	src/asm/20_menu.asm	133	ui_opts_save (fastcall, ECX) copies the spinners into the settings and returns 1 when the page was found.
+gdi2_dispatch	label	src/asm/20_menu.asm	147	+ spinner value, with the AA skip. res_modes and ms_ss (30_res_modes.asm) are the AA skip's data; ui_gdi2 is stdcall (pops the 12 B).
+res_site_table	label	src/asm/30_res_modes.asm	188	-
+res_compute	label	src/asm/30_res_modes.asm	237	res_compute: EAX = effective mode index -> fill g_res_* + hook variables
+res_site_value	label	src/asm/30_res_modes.asm	563	writes the value for the current g_res_* into [EDI] (len per kind)
+res_apply_sites	label	src/asm/30_res_modes.asm	689	EAX != 0 -> verify stock/expected bytes first (boot), count mismatches
+res_boot_init	label	src/asm/30_res_modes.asm	765	boot: called from kernel_init (WP handled here)
+res_request_for_map	label	src/asm/30_res_modes.asm	787	res_request_for_map: pick MENU/SP/MP setting by current map type -> pending
+aa_copy_hook	label	src/asm/30_res_modes.asm	870	to the whole front buffer (= SetBackBufferScale of later XDKs).
 createdevice_hook	label	src/asm/31_present_pacing.asm	1	-
 present_hook	label	src/asm/31_present_pacing.asm	17	Present call hook (0x7EF85): present, then apply a pending mode switch
 dbg_overlay_late	label	src/asm/31_present_pacing.asm	128	UI bounds; HD modes: 854x480 layout on the full 16:9 viewport.
@@ -871,13 +863,13 @@ mm_put	func	src/gpu_arena.c	534	-
 ar_close	func	src/gpu_arena.c	554	-
 ar_verify	func	src/gpu_arena.c	573	(rasterizer_initialize re-run / a stray store would orphan them); violations counted, nothing changed
 arena_bind	func	src/gpu_arena.c	582	rt74_srt (62_telem.asm, entry of D3D SetRenderTarget) while arena_act: s = the surface argument
-gpu_ctx_save	func	src/gpu_ctx.c	111	-
-gc_vs_reselect	func	src/gpu_ctx.c	143	and the program the GPU runs agree again.
-gpu_ctx_vs_restore	func	src/gpu_ctx.c	175	-
-gpu_vs_keep	func	src/gpu_ctx.c	191	re-sent by the restore; fixed function does not use them).
-gpu_vs_fix	func	src/gpu_ctx.c	197	-
-gpu_ps_program	func	src/gpu_ctx.c	212	Every mod pass sets its pixel shaders through this, never SetPixelShaderProgram directly.
-gpu_ctx_restore	func	src/gpu_ctx.c	218	-
+gpu_ctx_save	func	src/gpu_ctx.c	112	-
+gc_vs_reselect	func	src/gpu_ctx.c	144	and the program the GPU runs agree again.
+gpu_ctx_vs_restore	func	src/gpu_ctx.c	176	-
+gpu_vs_keep	func	src/gpu_ctx.c	192	re-sent by the restore; fixed function does not use them).
+gpu_vs_fix	func	src/gpu_ctx.c	198	-
+gpu_ps_program	func	src/gpu_ctx.c	213	Every mod pass sets its pixel shaders through this, never SetPixelShaderProgram directly.
+gpu_ctx_restore	func	src/gpu_ctx.c	219	-
 gown_bump	func	src/gpu_own.c	123	-
 gown_begin	func	src/gpu_own.c	130	-
 gown_end	func	src/gpu_own.c	145	-
@@ -1718,6 +1710,15 @@ ui_wp_on	func	src/ui_inject.c	225	-
 ui_build	func	src/ui_inject.c	228	The write phase. 0 = out of scratch (the caller restores CR0 and leaves the tag array as it was).
 ui_inject	func	src/ui_inject.c	333	Runs after every map load (the hook in 20_menu.asm: pushad / pushfd around the call); acts on ui.map only.
 ui_boot	func	src/ui_inject.c	366	0x3A6000-0x19A6000).
+ui_page_of	func	src/ui_menu.c	47	the page whose menu widget this is (-1 = none): the menu tag ids the injection recorded
+ui_row_spinner	func	src/ui_menu.c	56	the spinner child of a row (0 = none)
+ui_opts_init	func	src/ui_menu.c	64	event fn 3: the spinners show the settings (AA rows: the display position of the ini value; out of range stays as is, the skip and the save clamp it)
+ui_opts_save	func	src/ui_menu.c	91	event fn 4 (A = accept + back): read this page's spinners back into the settings; 1 = the page was found (the stub then applies them)
+ui_aa_ok	func	src/ui_menu.c	117	supersample types only in the direct (non-IR) modes (was aa_ok, 30_res_modes.asm)
+ui_aa_skip	func	src/ui_menu.c	131	unusable entry. Called with the row's option index r (not a link).
+ui_edit_list	func	src/ui_menu.c	166	gdi fn 2 on the profile edit list: description text index = the focused item, pic index = edit_pic_map[focused]
+ui_help	func	src/ui_menu.c	188	gdi fn 2 on a mod page: help line = help_base[page][focused row] + spinner value, after the AA skip
+ui_gdi2	func	src/ui_menu.c	213	the gdi fn 2 dispatcher (stub gdi2_dispatch in 20_menu.asm: push ms_ss, res_modes, ECX)
 check	py	tests/emu_fs.py	25	-
 Boot	py	tests/emu_fs.py	37	-
 prefix_ok	py	tests/emu_fs.py	62	-
