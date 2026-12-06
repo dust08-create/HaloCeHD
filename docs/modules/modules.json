@@ -125,7 +125,8 @@
   ],
   "ui": [
     "src/ui_opts.c",
-    "src/ui_inject.c"
+    "src/ui_inject.c",
+    "src/ui_menu.c"
   ],
   "tooling": [
     "tools/*",

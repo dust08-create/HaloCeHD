@@ -6,11 +6,6 @@ label aa1x_use	1
 label aa_copy_hook	1
 label aa_copy_p1	1
 label aa_copy_ret	1
-label aa_menu_skip	1
-label aa_ok	1
-label aa_prev	1
-label aa_row_dyn	1
-label aa_row_res	1
 label ab_slots	1
 label addr_ok	1
 label aip_skip	1
@@ -730,10 +725,7 @@ label meter_return_value	1
 label meter_saved_bounds_0	1
 label meter_saved_bounds_1	1
 label meter_wrapper	1
-label mod_edit_list_update	1
-label mod_help_update	1
 label mod_menu_boot_init	1
-label mod_opts_init	1
 label mod_opts_save	1
 label ms_samples	1
 label ms_ss	1
@@ -781,7 +773,6 @@ label occ_xrest	1
 label occ_xsave	1
 label ovl_gmark	1
 label pad_held_mask	1
-label page_of_menu	1
 label part_res	1
 label part_wrap	1
 label patch_mem_limit_signature	1
@@ -887,8 +878,6 @@ label res_switch	1
 label resolve_alloc	1
 label resolve_kernel_exports	1
 label rm_lod_wrap	1
-label root_live_apply	1
-label row_spinner	1
 label rt74_arm	1
 label rt74_blk	1
 label rt74_frame	1
@@ -1184,8 +1173,8 @@ label zoom_vsc_hook	1
 lines src/asm/00_header.asm	258
 lines src/asm/10_core_hooks.asm	934
 lines src/asm/11_patch_table.asm	382
-lines src/asm/20_menu.asm	384
-lines src/asm/30_res_modes.asm	791
+lines src/asm/20_menu.asm	85
+lines src/asm/30_res_modes.asm	772
 lines src/asm/31_present_pacing.asm	409
 lines src/asm/32_res_switch.asm	385
 lines src/asm/33_dyn_res.asm	417

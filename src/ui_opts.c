@@ -17,7 +17,7 @@
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
 
-#define UI_LIST_COUNT   11u             /* MOD_LIST_COUNT in 20_menu.asm */
+#define UI_LIST_COUNT   11u             /* (the asm no longer mirrors the list, page and row counts: only C reads them since #413) */
 #define UI_PAGE_COUNT   5u              /* PAGE_COUNT */
 #define UI_PAGE_MAXR    6u              /* PAGE_MAXR */
 #define UI_OPT_COUNT    24u             /* MOD_OPT_COUNT */
@@ -187,7 +187,7 @@ const u32 *const mod_lists[UI_LIST_COUNT] UI_A4 = {
     (const u32 *)&list_fps, (const u32 *)&list_dmax, (const u32 *)&list_dmin, (const u32 *)&list_texf, (const u32 *)&list_stats,
     (const u32 *)&list_vsync,
 };
-_Static_assert(sizeof(mod_lists) / sizeof(mod_lists[0]) == 11, "MOD_LIST_COUNT (20_menu.asm)");
+_Static_assert(sizeof(mod_lists) / sizeof(mod_lists[0]) == 11, "MOD_LIST_COUNT");
 
 const u8 aa_p2i[10] UI_A2 = { 0, 9, 1, 3, 5, 6, 2, 4, 7, 8 };   /* spinner position -> ini value */
 const u8 aa_i2p[10] UI_A2 = { 0, 2, 6, 3, 7, 4, 5, 8, 9, 1 };   /* ini value -> spinner position */
@@ -292,17 +292,21 @@ enum {
     O_RES_MENU, O_RES_SP, O_RES_MP, O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_FILTER, O_STATS, O_SHOT, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP,
     O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP, O_POPTS, O_OCC
 };
+/* the root page: four rows that open the sub pages (links only: ui_menu.c asserts it, the live-apply of a root row is gone) */
+#define UI_ROOT_ROWS    UI_LINK(1), UI_LINK(2), UI_LINK(3), UI_LINK(4)
+#define UI_ROOT_N       4u
+#define UI_ROOT_ALL_LINKS ((UI_LINK(1) & UI_LINK(2) & UI_LINK(3) & UI_LINK(4) & 0x8000u) != 0 && sizeof((const u32[]){ UI_ROOT_ROWS }) == UI_ROOT_N * sizeof(u32))
 struct ui_page { const u16 *title; const u16 *link_help; u32 rows_n; u32 row[UI_PAGE_MAXR]; };
-_Static_assert(sizeof(struct ui_page) == 36 && UI_PAGE_MAXR == 6, "mod_pages row: PG_SZ = 12 + 4 * PAGE_MAXR (20_menu.asm)");
+_Static_assert(sizeof(struct ui_page) == 36 && UI_PAGE_MAXR == 6, "mod_pages row: 12 + 4 * PAGE_MAXR (read by ui_menu.c / ui_inject.c)");
 const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
-    { s_header, h_lk0, 4, { UI_LINK(1), UI_LINK(2), UI_LINK(3), UI_LINK(4), 0, 0 } },
+    { s_header, h_lk0, UI_ROOT_N, { UI_ROOT_ROWS, 0, 0 } },
     { s_pg_res, h_lk1, 6, { O_RES_MENU, O_RES_SP, O_RES_MP, O_FILTER, O_DYN_SP, O_DYN_MP } },
     { s_pg_aa,  h_lk2, 6, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP } },
     { s_pg_fps, h_lk3, 6, { O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP } },
     { s_pg_adv, h_lk4, 6, { O_POPTS, O_OCC, O_STATS, O_SHOT, O_DYN_MAX, O_DYN_MIN } },
 };
-_Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 5, "PAGE_COUNT (20_menu.asm)");
-_Static_assert(O_MSAA_MENU == 3 && UI_AA_LIST == 2, "O_MSAA_MENU / AA_LIST_ID (20_menu.asm)");
+_Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 5, "PAGE_COUNT");
+_Static_assert(O_MSAA_MENU == 3 && UI_AA_LIST == 2, "O_MSAA_MENU (ui_menu.c) / AA_LIST_ID (20_menu.asm, 60_debug_tools.asm)");
 /* new-tag count the injection allocates (ui_inject.c K_TOTAL): K_PAGES + PAGE_COUNT * PAGE_K = (1 + 2 * lists) + pages * (6 + 2 * PAGE_MAXR) */
 _Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) == 113, "K_TOTAL (ui_inject.c)");
 
