@@ -155,7 +155,7 @@ def build_so(c_src, stem):
         err = 'no C compiler (tried $CC, cc, gcc)'
         flags = ['-O2', '-shared', '-static-libgcc'] if os.name == 'nt' else ['-O2', '-shared', '-fPIC']
         try:
-            fd = os.open(src, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0), 0o600)
+            fd = os.open(src, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, 'w') as fh: fh.write(c_src)
             for cc in _compilers():
                 env = None
