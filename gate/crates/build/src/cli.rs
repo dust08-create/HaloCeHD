@@ -517,6 +517,51 @@ fn cave_check(root: &str, args: &[String]) -> Result<String, crate::proc::Fail> 
     ))
 }
 
+/// `--cave-fit TAG [flavour flags] [--opt L] [--cave-size N] [--cc CC] [--copt -OX]` (#372): the whole cave of one flavour as
+/// the build lays it out (C module + asm, no image): prints `cave <flavour>: size 0x.., used 0x.., free N B` and fails
+/// (exit 1) on negative free bytes. TAG is the build tag (its length is in the cave); the gate passes its own.
+fn cave_fit(root: &str, args: &[String]) -> Result<String, crate::proc::Fail> {
+    use crate::proc::hx;
+    let bad = |m: String| crate::proc::Fail { code: 2, msg: m };
+    let (kv, pos) = pairs(args, &FLAVOUR_SWITCHES).map_err(bad)?;
+    let [tag] = pos.as_slice() else {
+        return Err(bad("usage: h720-build --cave-fit TAG [--telem] [--playtest] [--agent] [--study] [--opt L] [--cave-size N]".into()));
+    };
+    let (mut f, mut opt_arg, mut cave_arg) = (Flags::default(), None, None);
+    for (k, v) in &kv {
+        match *k {
+            "--telem" => f.telem = true,
+            "--study" => f.study = true,
+            "--playtest" => f.playtest = true,
+            "--agent" => f.agent = true,
+            "--dbg-stats" => f.dbg_stats = true,
+            "--opt" => opt_arg = Some(*v),
+            "--cave-size" => cave_arg = Some(py_int0(v).ok_or_else(|| bad(format!("--cave-size: invalid {v}")))?),
+            "--cc" | "--copt" => {}
+            _ => return Err(bad(format!("--cave-fit: unknown {k}"))),
+        }
+    }
+    if f.study && !f.telem {
+        return Err(bad("--study needs --telem".into()));
+    }
+    let opt = flavour::optimization(opt_arg, &toolchain(&kv).copt).map_err(bad)?;
+    let (cave, used) = crate::image::cave_fit(root, &f, &opt, tag, cave_arg)?;
+    let line = fit_line(f.flavour(), cave, used);
+    if let Some(over) = crate::image::cave_over(cave, used) {
+        return Err(crate::proc::Fail::exit(format!(
+            "{line}\nFAIL: cave overflow by {over} bytes (0x{}). Fix (D-arch-13): grow the cave in flavour.rs (CAVE_SIZES, page-aligned)",
+            hx(over)
+        )));
+    }
+    Ok(line + "\n")
+}
+
+/// The one line of `--cave-fit`: `cave <flavour>: size 0x.., used 0x.., free N B` (N negative on an overflow).
+#[must_use]
+pub fn fit_line(name: &str, cave: i64, used: i64) -> String {
+    format!("cave {name}: size 0x{}, used 0x{}, free {} B", crate::proc::hx(cave), crate::proc::hx(used), cave - used)
+}
+
 /// `--gc-analysis OUT [flavour flags] [--opt L] [--cc CC] [--copt -OX]`: the analysis link of one flavour (`cmod::analysis`,
 /// #116) in a per-run temp dir; writes the sorted discarded symbols, one per line, to OUT. Builds nothing that ships.
 fn gc_analysis(root: &str, args: &[String]) -> Result<String, crate::proc::Fail> {
@@ -607,6 +652,13 @@ pub fn main(args: &[String]) -> (i32, String) {
             }
         },
         Some("--cave-check") => match cave_check(&root, &rest[1..]) {
+            Ok(o) => (0, o),
+            Err(f) => {
+                eprintln!("{}", f.msg);
+                (f.code, String::new())
+            }
+        },
+        Some("--cave-fit") => match cave_fit(&root, &rest[1..]) {
             Ok(o) => (0, o),
             Err(f) => {
                 eprintln!("{}", f.msg);
