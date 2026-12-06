@@ -17,6 +17,7 @@ dch_off	fixed	-	unclassified: owner - culler exact-optimisation A/B or experimen
 dec_goff	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
 g_aa1p	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
 g_aa1x_en	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
+g_fbpool_bump	fixed	-	memory sizing or enable, no per-frame work change
 g_fx_exp	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
 g_gm_cheap_set	fixed	-	governor measurement / on-off A/B, no cost trade
 g_gm_kick	fixed	-	governor measurement / on-off A/B, no cost trade
@@ -27,8 +28,11 @@ g_hy_rtt	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), cha
 g_hy_swz	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
 g_ip_en	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule); option or internal always-on
 g_lgt_live	fixed	-	governor measurement / on-off A/B, no cost trade
+g_loading_override	fixed	-	correctness state: the loading screen shows in plain 720P, no frame-cost lever
+g_m64_fb	fixed	-	debug / telemetry / test poke (dev flavours)
 g_occ_on	fixed	-	culler enable derived from the owner setting set_occ
 g_pf_dist	fixed	-	HW A/B showed no difference; kept stock
+g_res_pending	fixed	-	correctness state: a mode request applied after the next Present, no frame-cost lever
 g_slow_pm	fixed	-	debug / telemetry / test poke (dev flavours)
 g_tile_tmp	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
 gcs_hold	fixed	-	unclassified: owner - governor policy tuning (trigger, headroom, significance, order, restore wait)
