@@ -114,6 +114,8 @@ def command_s(hw, c, k=0):
     if n == 'to_game': return hw.to_game_step_s(100, 'menu')
     if n in ('scene-load', 'scene-prepare'): return hw.to_game_step_s(100, 'menu') + 3 * hw.cmd_s(10)
     if n == 'wait-map': return float(c[k + 1]) * hw.TS + hw.cmd_s(10) if len(c) > k + 1 and c[k + 1].replace('.', '', 1).isdigit() else 60 * hw.TS + hw.cmd_s(10)
+    if n == 'menu_path': return hw.menu_path_s(c[k + 1].split('=', 1)[-1]) if len(c) > k + 1 else hw.MENU_READY_S
+    if n == 'menu_ready': return hw.MENU_READY_S                              # (derived, not a second number)
     return PLAIN_S.get(n, PLAIN_DEFAULT_S)
 
 

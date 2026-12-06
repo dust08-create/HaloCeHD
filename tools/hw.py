@@ -383,6 +383,7 @@ BUDGET_MIN, HK_MIN = 30.0, 15.0
 BUDGET_FILE = os.path.join(MOD, 'docs', 'console_budget.tsv')
 TICKET_ID = re.compile(r'(\d{1,4})[a-z]?[-_]')
 HK_CMDS = ('health', 'state', 'release', 'keep', 'inflight')
+HK_SET_GOOD = 't291cpta'      # #425: the one tag an hk- job may set_good (= img319_job.RESTORE_GOOD, the restore fallback; a host test keeps them equal): a test that left good.xbe = the default build blocks ensure_build otherwise
 
 
 OPEN_FILE, OPEN_MAX_AGE = 'open_tickets.txt', 3 * 86400.0   # #110 S8: agent/open_tickets.txt, written by the PM: "# written <ISO time>", then one open issue number per line
@@ -503,8 +504,8 @@ def job_ticket(job, data=None, default=None):
                 if cur: cmds.append(cur); cur = []
             else: cur.append(x)
         ok = (data or {}).get('script') == 'tools/measure/hw_cmds_job.py' and cmds and all(
-            c[0] in HK_CMDS or (c[0] == 'ensure_build' and default and c[1:2] == [default] and set(c[2:]) <= {'--require-deployed'}) for c in cmds)
-        if not ok: raise NotSent('not sent: housekeeping job %s may only run hw_cmds_job.py ensure_build %s / %s' % (job, default, ' / '.join(HK_CMDS)))
+            c[0] in HK_CMDS or c == ['set_good', HK_SET_GOOD] or (c[0] == 'ensure_build' and default and c[1:2] == [default] and set(c[2:]) <= {'--require-deployed'}) for c in cmds)
+        if not ok: raise NotSent('not sent: housekeeping job %s may only run hw_cmds_job.py ensure_build %s / set_good %s / %s' % (job, default, HK_SET_GOOD, ' / '.join(HK_CMDS)))
         return 'hk'
     m = TICKET_ID.match(job)
     if not m: raise NotSent('not sent: job %s names no ticket (id must start with the issue number, e.g. 071-link; D-proc-88)' % job)
@@ -2233,6 +2234,87 @@ def to_menu(timeout=40):
     try: shot = screenshot(True).get('fetched', {}).get('local')
     except HwError: pass
     raise HwError('to_menu: still %s after START / UP / A (screenshot %s)' % (v['screen'], shot))
+
+
+# #425: menu_ready / menu_path. Presses into the attract demo or an undrawn menu waste console time (413-e, 413-h), so a menu check first brings the menu up and PROVES it.
+# The proof is the footer-rule screenshot reading (menu_widget_view, #225, checked on hardware: the one reading that told a drawn menu from the bare background and the
+# attract video). No widget / menu global tells the drawn menu from the bare background: g_ui_inject_status stays 1 once the injection ran (412 logs: 1 in every state),
+# and the widget slot table at WIDGET_SLOTS (widget_render_all's DAT_002e4000 list) is only reported in the result, never judged (no hardware reading of it yet).
+MENU_READY_PRESSES = ('START', 'START', 'B')    # tried in order, one look after each, until the widget is drawn
+WIDGET_SLOTS = 0x2E4000
+MENU_LOOK_S = 22.0                              # one look = screenshot + get: p95 of the console log gaps (median 14 s)
+MENU_ROOT_B = 4                                # a menu found drawn may be a sub-page (the footer rule shows there too): B x4 reaches the main menu from MOD OPTIONS page N (profile list <- edit profile <- MOD OPTIONS <- page), then one look
+_PRESS_S = lambda b: MAILBOX_S * MENU_PRESS_K + MENU_NAP[b]
+MENU_READY_S = TO_MENU_S + (1 + len(MENU_READY_PRESSES)) * MENU_LOOK_S + sum(_PRESS_S(b) for b in MENU_READY_PRESSES) + MENU_ROOT_B * _PRESS_S('B') + MENU_LOOK_S + 2 * MAILBOX_S   # the fit check (the worst path: to_menu, three START / B tries, or the root guard)
+# NAME -> stages; a stage = (presses, label); the widget is looked at once after each stage. Root = the main menu. Read from the 411 / 412 job logs (412-a, 412-c):
+# DOWN DOWN A = profile list, A = Edit Profile, DOWN x4 A = MOD OPTIONS (root page), DOWN x (N-1) A = page N (1 RESOLUTION, 2 AA, 3 FPS, 4 ADVANCED, ui_opts.c mod_pages).
+_PATH_PROFILE = [(('DOWN', 'DOWN', 'A'), 'profile list'), (('A',), 'edit profile')]
+_PATH_MOD = _PATH_PROFILE + [(('DOWN', 'DOWN', 'DOWN', 'DOWN', 'A'), 'MOD OPTIONS')]
+MENU_PATHS = {'profile': _PATH_PROFILE, 'mod_options': _PATH_MOD}
+for _n in (1, 2, 3, 4): MENU_PATHS['page%d' % _n] = _PATH_MOD + [(('DOWN',) * (_n - 1) + ('A',), 'page %d' % _n)]
+MENU_PATHS['resolution'] = MENU_PATHS['page1']
+
+
+def menu_path_s(name):
+    """#425: console s menu_path NAME may need (the fit check): each press MAILBOX_S x MENU_PRESS_K + its nap, one look per stage, plus a menu_ready"""
+    st = MENU_PATHS.get(name)
+    if st is None: return MENU_READY_S
+    return MENU_READY_S + sum(sum(MAILBOX_S * MENU_PRESS_K + MENU_NAP[b] * TS for b in pr) + MENU_LOOK_S for pr, _ in st)
+
+
+def _widget_slots():
+    """the first widget slots (DAT_002e4000 list), for the result only; None when unreadable"""
+    try: return _peek(WIDGET_SLOTS, 16).hex()
+    except (HwError, OSError, KeyError): return None
+
+
+def _need_widget(wv, what):
+    """True drawn, False not; an unreadable picture (None) cannot prove it: a failed check (the job must not go on blind)"""
+    if wv['widget'] is None: raise HwError('%s: cannot verify the menu widget (%s)' % (what, wv.get('note')))
+    return wv['widget']
+
+
+def menu_ready():
+    """#425: from any state (attract demo, bare background after to_menu / a deploy, a level) to a DRAWN main menu, verified: the globals say screen=menu AND the
+    footer-rule reading (menu_widget_view) shows the widget. In a level: to_menu (the pause menu's quit draws it). Not drawn: START, START, B (one look after each:
+    the demo's first START can be eaten by its transition, #253). Still not: HwError with the screenshot (the job stops, nothing after it presses blind)."""
+    need(); notes = []; v = _live_snap(); _vpad()
+    if v['screen'] == 'game':
+        try: to_menu(); notes.append('left the level via the pause menu')
+        except HwError as e: notes.append('to_menu failed (%s): START' % str(e)[:80]); press('START', 6, 6); nap(MENU_NAP['START'])
+        v = _snap()
+    wv = {}; sent = []
+    for i in range(len(MENU_READY_PRESSES) + 1):
+        if v['screen'] == 'menu':
+            wv = menu_widget_view()
+            if _need_widget(wv, 'menu_ready'):
+                if i == 0 and not notes:                         # found drawn with no press of ours: it may be a sub-page (same footer rule): back out to the main menu, look again
+                    for _ in range(MENU_ROOT_B): press('B', 6, 6); nap(MENU_NAP['B']); sent.append('B')
+                    wv = menu_widget_view(); notes.append('found drawn: B x%d to the main menu' % MENU_ROOT_B)
+                    if not _need_widget(wv, 'menu_ready (after B)'): v = _snap(); continue
+                break
+        else: wv = {}
+        if i == len(MENU_READY_PRESSES): break
+        b = MENU_READY_PRESSES[i]; press(b, 6, 6); nap(MENU_NAP[b]); sent.append(b); v = _snap()
+    if not (v['screen'] == 'menu' and wv.get('widget')):
+        raise HwError('menu_ready: no drawn menu (screen %s, widget %s, rule %s, screenshot %s) after %s: the menu is the attract video or a bare background; relaunch (cold reboot) and retry %s'
+                      % (v['screen'], wv.get('widget'), wv.get('rule'), wv.get('shot'), ' '.join(sent) or 'no presses', notes))
+    out = dict(screen='menu', widget=True, rule=wv.get('rule'), shot=wv.get('shot'), presses=sent, slots=_widget_slots(), notes=notes)
+    log('hw', 'menu_ready', {}, out); return out
+
+
+def menu_path(name):
+    """#425: menu_ready, then walk MENU_PATHS[name] from the main menu, looking at the widget after each stage (menu_widget_view); a stage whose look shows no widget
+    fails the job (HwError names the stage and the screenshot): what a press did is judged by the screenshots the job takes, this only proves the menu still answers."""
+    st = MENU_PATHS.get(name)
+    if st is None: raise HwError('menu_path %s: one of %s' % (name, ' '.join(sorted(MENU_PATHS))))
+    r = menu_ready(); seen = []
+    for presses, label in st:
+        for b in presses: press(b, 6, 6); nap(MENU_NAP[b])
+        wv = menu_widget_view(); seen.append(dict(stage=label, widget=wv['widget'], rule=wv.get('rule'), shot=wv.get('shot')))
+        if not _need_widget(wv, 'menu_path %s at %s' % (name, label)):
+            raise HwError('menu_path %s: no menu widget after %s (rule share %s, screenshot %s): the press went to a bare background; stages so far %s' % (name, label, wv.get('rule'), wv.get('shot'), seen))
+    out = dict(path=name, stages=seen, ready=r); log('hw', 'menu_path', {'name': name}, out); return out
 
 
 def _unsplit_menu(notes):
@@ -5333,7 +5415,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'get': [('name', R), ('local', None), ('overwrite', 'false')], 'pull-crashes': [('local', 'mod/telemetry/console/crashes')], 'run': [], 'put': [('local', R), ('name', R), ('overwrite', 'false')],
     'ensure_build': [('tag', R), ('retry', 'false')],
     'good_build': [], 'set_good': [('tag', R)], 'deploy_fault': [('tag', R), ('fault', 'tail')],
-    'to_game': [('map', R), ('difficulty', 'easy'), ('fresh', 'false'), ('players', '1'), ('ports', ''), ('via', 'auto'), ('allow_unverified', 'false')], 'to_menu': [],
+    'to_game': [('map', R), ('difficulty', 'easy'), ('fresh', 'false'), ('players', '1'), ('ports', ''), ('via', 'auto'), ('allow_unverified', 'false')], 'to_menu': [], 'menu_ready': [], 'menu_path': [('name', R)],
     'move': [('lx', R), ('ly', R), ('ticks', R), ('port', '0')], 'look': [('rx', R), ('ry', R), ('ticks', R), ('port', '0')],
     'buttons': [('names', R), ('frames', '6'), ('port', '0')], 'vpad': [('ports', R), ('exclusive', '')], 'pads': [], 'peek': [('addr', R), ('len', '4')], 'poke': [('addr', R), ('hex', R)],
     'capture': [('seconds', R)], 'log': [('n', '20'), ('job', None), ('limit', '500')],
@@ -5435,6 +5517,8 @@ def run(sub, a, flags):
     if sub == 'deploy_fault': return deploy_fault(a['tag'], a['fault'])
     if sub == 'ensure_build': return ensure_build(a['tag'], _b(a['retry']), flags.get('--require-deployed', False), boot_strict=flags.get('--boot-strict', False))
     if sub == 'to_menu': return to_menu()
+    if sub == 'menu_ready': return menu_ready()
+    if sub == 'menu_path': return menu_path(a['name'])
     if sub == 'to_game': return to_game(a['map'], a['difficulty'], _b(a['fresh']), players=a['players'], ports=a['ports'], via=a['via'], allow_unverified=_b(a['allow_unverified']))
     if sub == 'vpad': return vpad(a['ports'], a['exclusive'])
     if sub == 'pads': return pads()
