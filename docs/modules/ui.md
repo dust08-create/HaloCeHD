@@ -21,7 +21,7 @@ The asm reads `mod_lists`, `mod_options`, `mod_pages`, `mod_tmpl_check`, `n_newt
 
 ## Budgets
 
-Release bytes: asm -13,072 B, C +13,0xx B (see #411 for the measured delta). Dead data deleted as unread: `set_wideui`, `s_tftri`, `h_tf1`, `g_ui_inject_count`, the unread `g_mod_settings` version byte.
+Release bytes (#411): asm -13,072 B, C +12,960 B, net -112 B (playtest -176, telem -160). Dead data deleted as unread: `set_wideui`, `s_tftri`, `h_tf1`, `g_ui_inject_count`, the unread `g_mod_settings` version byte.
 
 Per-frame GPU work: none.
 
