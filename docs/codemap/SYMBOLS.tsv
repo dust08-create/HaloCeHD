@@ -1176,19 +1176,19 @@ ov_ph	func	src/pf_ov.c	204	-
 ov_n_l1	func	src/pf_ov.c	211	-
 ov_n_l2	func	src/pf_ov.c	224	-
 ov_n_l3	func	src/pf_ov.c	236	-
-ov_tag_tears	func	src/pf_ov.c	248	-
-ov_d_state	func	src/pf_ov.c	249	-
-ov_d_load	func	src/pf_ov.c	267	-
-ov_d_cpu	func	src/pf_ov.c	278	-
-ov_phs	func	src/pf_ov.c	288	-
-ov_d_gpu	func	src/pf_ov.c	294	-
-ov_d_idle	func	src/pf_ov.c	300	-
-ov_d_gov	func	src/pf_ov.c	317	-
-ov_d_occ	func	src/pf_ov.c	335	-
-ov_n_detail	func	src/pf_ov.c	353	-
-ov_new_reset	func	src/pf_ov.c	414	-
-ov_build_new	func	src/pf_ov.c	428	-
-pf_ov_build	func	src/pf_ov.c	448	-
+ov_tag_tears	func	src/pf_ov.c	253	-
+ov_d_state	func	src/pf_ov.c	254	-
+ov_d_load	func	src/pf_ov.c	272	-
+ov_d_cpu	func	src/pf_ov.c	283	-
+ov_phs	func	src/pf_ov.c	293	-
+ov_d_gpu	func	src/pf_ov.c	299	-
+ov_d_idle	func	src/pf_ov.c	305	-
+ov_d_gov	func	src/pf_ov.c	322	-
+ov_d_occ	func	src/pf_ov.c	340	-
+ov_n_detail	func	src/pf_ov.c	358	-
+ov_new_reset	func	src/pf_ov.c	419	-
+ov_build_new	func	src/pf_ov.c	433	-
+pf_ov_build	func	src/pf_ov.c	453	-
 pt_boot	label	src/playtest/64_playtest.asm	42	Boot (crash_init): buffers + the #UD gate .
 pt_idt_hook	label	src/playtest/64_playtest.asm	71	Cost: none until a #UD (one IDT entry rewritten at boot).
 pt_idt_restore	label	src/playtest/64_playtest.asm	108	telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).

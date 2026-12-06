@@ -179,7 +179,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `u32 fx_log_write(const char *path, u8 *buf, u32 len, u32 size, u32 eip)` — `src/fsx.c:658`; ; flavour: all
 - `static void scis_write(uint32_t n, const int32_t (*rects)[4])` — `src/hal/scis.c:21`; ; flavour: all
 - `PBJ_GR void pbj_gen_flush(void)` — `src/occ_pbj.c:116`; ; flavour: all
-- `static u16 *ov_d_load(u16 *d) /* CPU and GPU against the frame, the waits, the bottleneck */` — `src/pf_ov.c:267`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_d_load(u16 *d) /* CPU and GPU against the frame, the waits, the bottleneck */` — `src/pf_ov.c:272`; ; flavour: (defined(PFDBG))
 - `static void __attribute__((noinline)) pc_save(u32 which, u32 caller, const u32 *a) /* interrupts off, a stop: copy into the page */` — `src/playtest/pt_crash.c:41`; ; flavour: ((!defined(TELEM))) && (all)
 - `static u32 pc_write(void)` — `src/playtest/pt_crash.c:71`; (the caller keeps the page for the next boot). The slot is replaced by the rename itself (replace flag): the old report is never deleted without the new one in ; flavour: ((!defined(TELEM))) && (all)
 - `SE_NI u32 se_readable(u32 a, u32 n)` — `src/seam.c:1552`; Bulk headers only: reject wraparound and check EVERY page of an array before traversing it, including holes between its ends.; flavour: all
@@ -910,18 +910,18 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static u16 *ov_n_l1(u16 *d) /* line 1: FPS only (D-arch-116), then the state the release page keeps: resolution, AA, VSYNC mode, displayed (output) resolution */` — `src/pf_ov.c:211`; ; flavour: all
 - `static u16 *ov_n_l2(u16 *d) /* CPU: the total, the work buckets (they sum to it), then the CPU's waiting: on the GPU, and IDLE = the governor's slack (pace + vsync + flare) */` — `src/pf_ov.c:224`; ; flavour: all
 - `static u16 *ov_n_l3(u16 *d) /* GPU: the busy total (EST when it is the estimate), the phases, then the GPU's not-working time: STARVE (waiting on the CPU), PACE, FLIP */` — `src/pf_ov.c:236`; ; flavour: all
-- `static u16 *ov_tag_tears(u16 *d)` — `src/pf_ov.c:248`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_d_state(u16 *d) /* --dbg-stats: FRAME, TEARS, free memory, the A/B slots, IPK, the build tag */` — `src/pf_ov.c:249`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_d_cpu(u16 *d) /* the CPU buckets (the governor's lever meters: AI, TL = OBJ, PTL = FX, GEAA, OPATH = CULL, IP, LTRI = LCLIP inside REST) */` — `src/pf_ov.c:278`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_phs(u16 *d, const u32 *a, const char *nm) /* the columns of the GPU line (GPU us) and of the dev CPU-by-phase line (CPU us) */` — `src/pf_ov.c:288`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_d_gpu(u16 *d) /* the GPU phases (GM_* of 40_gpu_timing.asm: PRE = CLR SKY PREP, GLOW with SCOPE) */` — `src/pf_ov.c:294`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_d_idle(u16 *d) /* the GPU idle split, the real clocks, the overlay's own cost (and the dev CPU ledger) */` — `src/pf_ov.c:300`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_d_gov(u16 *d) /* the governor: target, CPU / GPU of its window, bottleneck, lever levels, probes / kept, the marker cost, ADAPTIVE QUALITY */` — `src/pf_ov.c:317`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_d_occ(u16 *d) /* the culler: counts of the last frame, from occ_last (their owner) */` — `src/pf_ov.c:335`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_n_detail(u16 *d) /* dev detail lines: the fine GPU phases, the GEAA counters (D-arch-113), the optimisations' state */` — `src/pf_ov.c:353`; ; flavour: (defined(PFDBG)) && (defined(OV_DETAIL))
-- `static void ov_new_reset(void) /* the asm-owned cells nothing shows any more: reset here so they stay bounded; the sample sums stay (window deltas, pf_wsamples) */` — `src/pf_ov.c:414`; ; flavour: all
-- `static u16 *ov_build_new(u16 *d)` — `src/pf_ov.c:428`; ; flavour: all
-- `void pf_ov_build(void *const *src)` — `src/pf_ov.c:448`; ; flavour: all
+- `static u16 *ov_tag_tears(u16 *d)` — `src/pf_ov.c:253`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_d_state(u16 *d) /* --dbg-stats: FRAME, TEARS, free memory, the A/B slots, IPK, the build tag */` — `src/pf_ov.c:254`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_d_cpu(u16 *d) /* the CPU buckets (the governor's lever meters: AI, TL = OBJ, PTL = FX, GEAA, OPATH = CULL, IP, LTRI = LCLIP inside REST) */` — `src/pf_ov.c:283`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_phs(u16 *d, const u32 *a, const char *nm) /* the columns of the GPU line (GPU us) and of the dev CPU-by-phase line (CPU us) */` — `src/pf_ov.c:293`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_d_gpu(u16 *d) /* the GPU phases (GM_* of 40_gpu_timing.asm: PRE = CLR SKY PREP, GLOW with SCOPE) */` — `src/pf_ov.c:299`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_d_idle(u16 *d) /* the GPU idle split, the real clocks, the overlay's own cost (and the dev CPU ledger) */` — `src/pf_ov.c:305`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_d_gov(u16 *d) /* the governor: target, CPU / GPU of its window, bottleneck, lever levels, probes / kept, the marker cost, ADAPTIVE QUALITY */` — `src/pf_ov.c:322`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_d_occ(u16 *d) /* the culler: counts of the last frame, from occ_last (their owner) */` — `src/pf_ov.c:340`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_n_detail(u16 *d) /* dev detail lines: the fine GPU phases, the GEAA counters (D-arch-113), the optimisations' state */` — `src/pf_ov.c:358`; ; flavour: (defined(PFDBG)) && (defined(OV_DETAIL))
+- `static void ov_new_reset(void) /* the asm-owned cells nothing shows any more: reset here so they stay bounded; the sample sums stay (window deltas, pf_wsamples) */` — `src/pf_ov.c:419`; ; flavour: all
+- `static u16 *ov_build_new(u16 *d)` — `src/pf_ov.c:433`; ; flavour: all
+- `void pf_ov_build(void *const *src)` — `src/pf_ov.c:453`; ; flavour: all
 - `static inline u16 pt_u16(u32 us)` — `src/playtest/playtest.c:25`; ; flavour: ((defined(PLAYTEST))) && (all)
 - `void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)` — `src/playtest/playtest.c:26`; ; flavour: ((defined(PLAYTEST))) && (all)
 - `static int pt_ok(u32 a, u32 n)` — `src/playtest/playtest.c:42`; ; flavour: ((defined(PLAYTEST))) && (all)
