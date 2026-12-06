@@ -93,14 +93,15 @@ LOADER_CMDS = ('to_game', 'scene-load', 'scene-prepare')
 
 
 # #422: estimated s per plain command, from the p95 of the console log gaps (agent/hw_log.jsonl, 12-05..06); the one table the fit check uses. ensure_build / set_good / loaders keep their step deadlines.
-PLAIN_S = {'press': 5.0, 'buttons': 5.0, 'peek': 8.0, 'poke': 8.0, 'screenshot': 8.0, 'health': 30.0, 'pads': 30.0, 'settle': 30.0, 'get': 30.0, 'put': 30.0}
+PLAIN_S = {'press': 5.0, 'buttons': 5.0, 'peek': 13.0, 'poke': 8.0, 'screenshot': 8.0, 'health': 30.0, 'pads': 30.0, 'settle': 30.0, 'get': 30.0, 'put': 30.0}
 PLAIN_DEFAULT_S = 15.0                                                        # a command not in the table: the old flat worst case
-RESTORE_MAX_S = (62.0, 392.0, 30.0)                                           # #422: measured max of set_good, ensure_build, health (+ ~16 s slack = 500 s)
+RESTORE_MAX_S = (62.0, 392.0, 155.0)                                          # #422: measured max of set_good, ensure_build, health
+RESTORE_SLACK_S = 11.0                                                        # (sum 609 + 11 = 620 s)
 
 
 def restore_s(hw):
-    """#417/#422: s the restore (set_good + a deploy wait + health) reserves before the commands run: the measured maxima, ~500 s (was 600 from the step deadlines)"""
-    return sum(RESTORE_MAX_S) + 16.0
+    """#417/#422: s the restore (set_good + a deploy wait + health) reserves before the commands run: the measured maxima, ~620 s (was 600 from the step deadlines)"""
+    return sum(RESTORE_MAX_S) + RESTORE_SLACK_S
 
 
 def command_s(hw, c, k=0):

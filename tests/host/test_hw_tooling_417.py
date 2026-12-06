@@ -25,15 +25,15 @@ class Fit(unittest.TestCase):
         self.assertIsNone(self.problem(['to_game c40'], None, 900))
 
     def test_restore_time_is_reserved_before_the_commands_run(self):
-        # 412-c: a deploy needs ~405 s; the commands fit alone (420 s) but not with the restore (500 s) in 700 s
+        # 412-c: a deploy needs ~405 s; the commands fit alone (420 s) but not with the restore (620 s) in 700 s
         self.assertIsNone(self.problem(['ensure_build t300c'], None, 700))
         why = self.problem(['ensure_build t300c'], 't261mrpta', 700)
         self.assertIsNotNone(why); self.assertIn('restore %.0f s reserved up front' % IJ.restore_s(hw), why)
         self.assertIsNone(self.problem(['ensure_build t300c'], 't261mrpta', 420 + IJ.restore_s(hw)))
 
     def test_restore_covers_set_good_a_deploy_and_health(self):
-        self.assertGreater(IJ.restore_s(hw), hw.DEPLOY_WAIT + 62)             # #422: the measured maxima (62 + 392 + 30 s) plus slack, ~500 s
-        self.assertEqual(IJ.restore_s(hw), 500.0)
+        self.assertGreater(IJ.restore_s(hw), hw.DEPLOY_WAIT + sum(IJ.RESTORE_MAX_S[::2]))                          # #422: deploy wait + measured set_good and health maxima
+        self.assertEqual(IJ.restore_s(hw), sum(IJ.RESTORE_MAX_S) + IJ.RESTORE_SLACK_S)
 
     def test_no_bridge_job_means_no_check_and_sleep_counts_its_seconds(self):
         self.assertIsNone(IJ.fit_problem(hw, [['to_game']], 't1', None))
@@ -45,7 +45,7 @@ class Fit(unittest.TestCase):
         self.assertIsNone(self.problem(plan, 't261mrpta', 1740))
         big = ['ensure_build a', 'ensure_build b', 'ensure_build c', 'to_game c40']
         why = self.problem(big, 't261mrpta', 1740)
-        self.assertIsNotNone(why); self.assertIn('restore 500 s reserved up front', why)
+        self.assertIsNotNone(why); self.assertIn('restore 620 s reserved up front', why)
 
     def test_flag_prefixes_are_skipped_when_naming_the_command(self):
         c = '--budget 600 to_game c40'.split()
