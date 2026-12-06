@@ -2376,18 +2376,18 @@ MENU_GATE_RETRY_S = 3.0
 
 
 def _menu_widget_gate(notes):
-    """#225: after the first menu press (START) the menu widget must be on screen (menu_widget_view). Not there: one more look after MENU_GATE_RETRY_S
+    """#225: after the first menu press (START) the menu widget must be on screen: footer rule OR main menu (menu_widget_view 'drawn', #428). Not there: one more look after MENU_GATE_RETRY_S
     (it may be animating in), #253: then START ONCE MORE (harmless on the main menu; the first one can be eaten by the attract video's transition,
     249-p2 / p3 / p5) and a third look, then HwError with the screenshot: the plan's other presses would go nowhere (216-h7..h9: 3 x 2.5 min of them, on a
     bare menu background). A view that cannot tell (None) lets the plan go on."""
     wv = menu_widget_view()
-    if wv['widget'] is False:
+    if wv['drawn'] is False:
         nap(MENU_GATE_RETRY_S); wv = menu_widget_view()
-    if wv['widget'] is False:
+    if wv['drawn'] is False:
         notes.append('menu widget not up after START (%s): START once more' % wv)
         press('START', 6, 6); nap(MENU_NAP['START']); wv = menu_widget_view()
     notes.append('menu widget after START: %s' % wv)
-    if wv['widget'] is False:
+    if wv['drawn'] is False:
         raise HwError('to_game via menu: no menu widget on screen after START (rule share %s, screenshot %s): the menu is a bare background or the attract video; '
                       'START was pressed twice; cold reboot the console (relaunch) first, or use via=pc for a load-only measure. %s' % (wv.get('rule'), wv.get('shot'), notes))
 

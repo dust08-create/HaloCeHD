@@ -3,6 +3,7 @@ and the real presses; only the console is the Sim. Plus the fit-check estimates 
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -12,14 +13,24 @@ import hw
 import img319_job as IJ
 
 
+class VirtualClock:
+    """#428: hw.time as a counter: sleep advances it, every read advances it a hair (so a polling loop ends), the wall clock is never read: a scheduler stall under
+    load cannot close to_menu's (TS-scaled, 80 ms real) window or move the Sim's own clock. Everything else is the real time module."""
+    def __init__(s): s.t = 1.0e9
+    def time(s): s.t += 0.0005; return s.t
+    def sleep(s, x): s.t += max(0.0, x)
+    def __getattr__(s, k): return getattr(time, k)
+
+
 class Base(unittest.TestCase):
     def setUp(s):
-        s.tmp = tempfile.TemporaryDirectory(); s.old = (hw.DRY, hw.TS, hw.MAILBOX_S, hw.MOD)
-        hw.TS, hw.MAILBOX_S = 0.002, 0.01; s.old_get = hw.get; s.n = 0
+        s.tmp = tempfile.TemporaryDirectory(); s.old = (hw.DRY, hw.TS, hw.MAILBOX_S, hw.MOD, hw.STALL_S, hw.time); hw.time = VirtualClock()
+        hw.TS, hw.MAILBOX_S = 0.002, 0.01; hw.STALL_S = 0.05;
+        s.old_get = hw.get; s.n = 0
         s.addCleanup(s.cleanup)
 
     def cleanup(s):
-        hw.DRY, hw.TS, hw.MAILBOX_S, hw.MOD = s.old; hw.get = s.old_get; s.tmp.cleanup()
+        hw.DRY, hw.TS, hw.MAILBOX_S, hw.MOD, hw.STALL_S, hw.time = s.old; hw.get = s.old_get; s.tmp.cleanup()
 
     def sim(s, screen='menu', widget=False, **kw):
         m = hw.Sim(screen, 'ui' if screen != 'game' else 'b30'); m.widget = widget
@@ -100,6 +111,17 @@ class MenuReady(Base):
     def test_in_a_level_whose_quit_leaves_a_bare_background_fails(s):
         s.sim('game', quit_bare=True)
         with s.assertRaises(hw.HwError): hw.menu_ready()
+
+
+class MenuGate(Base):
+    def test_gate_on_the_main_menu_root_passes_without_an_extra_start(s):    # #428: the root has no footer rule
+        m = s.sim(widget=True); notes = []
+        hw._menu_widget_gate(notes)
+        s.assertEqual(m.presses, []); s.assertFalse(any('START once more' in n for n in notes))
+
+    def test_gate_on_a_bare_background_still_fails(s):
+        s.sim(widget=False)
+        with s.assertRaises(hw.HwError): hw._menu_widget_gate([])
 
 
 class MainMenuRule(unittest.TestCase):
