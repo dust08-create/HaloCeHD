@@ -58,18 +58,17 @@ u8  g_rtt_on;                                 /* ... and it is on this frame */
 static struct hyu_state {                      /* the other scalars; the asm reads g_hy_scaled, g_hy_ran and g_hy_last (OCC_g_hy_* below) */
     u32 save[6];                              /* bounds (2 dwords) + window / safe rects (4) as Halo had them, put back by hybrid_end */
     u32 scaled[6];                            /* the same in the UI state (cine_overlay puts them back; 10_core_hooks reads scaled + 8) */
-    u32 xn, xd, yn, yd;                       /* the last rescale factors (x: num / den, y: num / den) */
     u32 count;                                /* hybrid frames since boot (telemetry) */
     u32 ran, last;                            /* a hybrid frame ran this frame / the last frame (stats) */
     u32 vp_num, vp_den;                       /* ANA: viewport x * num / den (physical 640 / UI 854) */
     u32 vp_buf[6];                            /* the viewport Halo set, mapped */
-} hyu = { .xn = 1, .xd = 1, .yn = 1, .yd = 1, .vp_num = 640, .vp_den = 854 };
+} hyu = { .vp_num = 640, .vp_den = 854 };
 
 /* the asm's views of the struct (35_hybrid_480w.asm equ aliases, 10_core_hooks.asm, 31_present_pacing.asm); never called */
 #define HYSYM(sym, f) __asm__ volatile(".globl " #sym "\n\t.set " #sym ", hyu + %c0" :: "i"(__builtin_offsetof(struct hyu_state, f)))
 void hyu_syms(void)
 {
-    HYSYM(g_hy_save, save); HYSYM(g_hy_scaled, scaled); HYSYM(g_hy_xn, xn); HYSYM(g_hy_xd, xd); HYSYM(g_hy_yn, yn); HYSYM(g_hy_yd, yd);
+    HYSYM(g_hy_save, save); HYSYM(g_hy_scaled, scaled);
     HYSYM(g_hy_count, count); HYSYM(g_hy_ran, ran); HYSYM(g_hy_last, last);
     HYSYM(g_vp_num, vp_num); HYSYM(g_vp_den, vp_den); HYSYM(g_vp_buf, vp_buf);
 }
@@ -121,12 +120,11 @@ static void hy_enter(const struct hy_at *at)
 /* 480P ANA: the layout is 16:9 854x480, the surface 640 wide: x shorts * 854 / 640, then every viewport * 640 / 854 */
 static void hybrid_ana(const struct hy_at *at)
 {
-    u32 i;
+    u32 i, xn, xd;
     hy_snapshot(hyu.save);
-    hyu.xn = *at->ui_w;                        /* 854 */
-    hyu.xd = *at->res_w;                       /* 640 */
-    hyu.yn = hyu.yd = 1;                        /* y unchanged: H is the same */
-    for (i = 0; i < 6u; i++) hy_scale_short(hy_pair(i) + 1, hyu.xn, hyu.xd);
+    xn = *at->ui_w;                           /* 854: y unchanged, H is the same */
+    xd = *at->res_w;                          /* 640 */
+    for (i = 0; i < 6u; i++) hy_scale_short(hy_pair(i) + 1, xn, xd);
     at->res_compute(HYU_ANA_UI_MODE);         /* hook vars for 854x480 (UIw 640, xoff 107) */
     hyu.vp_num = *at->res_physw;
     hyu.vp_den = *at->res_w;
@@ -142,7 +140,7 @@ static void hybrid_ana(const struct hy_at *at)
 /* Start of the 3D view (single player view only): the GPU upscale, then Halo's 2D state -> 720P. ANA branches to hybrid_ana. Undone by hybrid_end. */
 void GC_STD hybrid_begin(const struct hy_at *at)
 {
-    u32 mode = g_res_cur, ok = 0, i;
+    u32 mode = g_res_cur, ok = 0, i, xn, xd, yn, yd;
     if (g_hy_active) return;
     if ((s16)*(volatile u16 *)(*(volatile u32 *)STK_LOCAL_PLAYERS + 0x24u) >= HYU_SPLIT_MAX) return;
     if (mode == HYU_ANA_MODE) { hybrid_ana(at); return; }
@@ -155,14 +153,14 @@ void GC_STD hybrid_begin(const struct hy_at *at)
     if (!ok) return;
     /* ---- 2D state -> 720P */
     hy_snapshot(hyu.save);
-    hyu.xn = *at->res_physw;                   /* factors for re-scaling later rects */
-    hyu.xd = *at->res_w;
-    hyu.yn = *at->res_physh;
-    hyu.yd = *at->res_h;
+    xn = *at->res_physw;                      /* factors for re-scaling the rects */
+    xd = *at->res_w;
+    yn = *at->res_physh;
+    yd = *at->res_h;
     for (i = 0; i < 6u; i++) {                /* g_screen_bounds_0 / _1 = y0 | x0, y1 | x1 (shorts: y @+0, x @+2); window rect, safe rect */
         volatile u16 *p = hy_pair(i);
-        hy_scale_short(p, hyu.yn, hyu.yd);
-        hy_scale_short(p + 1, hyu.xn, hyu.xd);
+        hy_scale_short(p, yn, yd);
+        hy_scale_short(p + 1, xn, xd);
     }
     if (mode == HYU_DYN_MODE) {               /* title-safe rect straight from the physical size: scaling the low-res one (3/40 W truncated, then x phys/W
                                                * truncated) put the HUD 1-2 px off at most levels (H612: y0 52 vs 54, x0 95 vs 96) */
