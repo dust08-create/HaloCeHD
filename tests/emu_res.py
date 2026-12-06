@@ -19,6 +19,7 @@ class Syms(dict):
     def __missing__(s, k):
         if 'OCC_' + k in s: return s['OCC_' + k]
         raise KeyError(k)
+    def __contains__(s, k): return dict.__contains__(s, k) or dict.__contains__(s, 'OCC_' + k)   # (`'fb_pool_alloc' in S` guards whole sections: a moved name must not silently skip them)
 def load_syms(p):
     S = Syms()
     for line in open(p):
