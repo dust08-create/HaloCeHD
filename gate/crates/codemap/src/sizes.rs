@@ -255,7 +255,7 @@ impl<'a> Sizes<'a> {
         let field_re = re!(r"(?s)^\s*(\w+)\s*(?:=\s*(.+))?$");
         let td_re = re!(r"\btypedef\s+([\w\s*]+?)\s+(\w+)\s*;");
         for (rel, f) in &ix.files {
-            let clean = masked(&f.text);
+            let clean = if rel.ends_with(".asm") { crate::index::masked_asm(&f.text) } else { masked(&f.text) };
             let mut defs: Vec<(String, String)> = Vec::new();
             for c in def_re.captures_iter(&clean) {
                 defs.push((c[1].to_owned(), c[2].to_owned()));
@@ -501,5 +501,27 @@ mod tests {
         ] {
             assert_eq!(s.value(e, ""), v, "{e}");
         }
+    }
+
+    /// #417: an apostrophe in an assembler comment must not hide the `equ` lines after it.
+    #[test]
+    fn asm_apostrophe_in_a_comment_keeps_later_equ() {
+        let mut ix = Index::default();
+        let text = "A_BEFORE equ 3
+; the owner's note, one apostrophe
+A_AFTER equ 5
+B_NEXT equ A_AFTER + 1 ; it's
+msg db 'x;y'
+A_LAST equ 9
+";
+        ix.files.insert(
+            "src/asm/00_header.asm".to_owned(),
+            crate::index::FileRec { purpose: String::new(), lines: 6, text: text.to_owned(), conditions: vec![] },
+        );
+        let s = Sizes::new(&ix);
+        for (e, v) in [("A_BEFORE", 3), ("A_AFTER", 5), ("B_NEXT", 6), ("A_LAST", 9)] {
+            assert_eq!(s.value(e, "src/asm/00_header.asm"), Some(v), "{e}");
+        }
+        assert_eq!(crate::index::masked_asm(text).len(), text.len());
     }
 }
