@@ -384,7 +384,7 @@ if 'hybrid_begin' in S:
 
 # ===== v2.7j hybrid + MSAA =====
 print('\n== v2.7j hybrid with 2x MSAA')
-E.mu.mem_write(S['set_wideui'], b'\x00'); E.w32(S['g_req_msaa'], 1); E.w32(0x18F800, 0x1234); E.w32(S['g_force_reset'], 0)
+E.w32(S['g_req_msaa'], 1); E.w32(0x18F800, 0x1234); E.w32(S['g_force_reset'], 0)
 E.w32(0x18F800 + 0x2150 + 0x10, 0x9F2CF9FF)
 E.call(S['res_switch'], eax=2)
 print('  480W 2x: pp ms %x  hy temp %x  resolve %x' % (E.r32(S['g_pp'] + 0x10), E.r32(S['g_hy_va']), E.r32(S['g_resolve_va'])))

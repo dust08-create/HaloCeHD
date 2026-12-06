@@ -349,6 +349,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "crash_rel.c"                  /* release only (#290, D-arch-78): a kernel stop ends in the SMC cold reboot */
 #endif
 #include "fsx.c"                        /* the shared file layer, the Z: cache home, the ini and the crash / debug log writers (every flavour) */
+#include "ui_opts.c"                    /* the ui module: the MOD OPTIONS registry and settings (was 20_menu.asm data, #411) */
 #include "shotfs.c"                     /* screenshot / bug snapshot folders: scan once, limits, oldest-delete, free space, tmp + rename (every flavour) */
 #if defined(TELEM) || defined(PLAYTEST)
 #include "dev/hang.c"                       /* boot guard + hang watchdog (dev flavours only) */
