@@ -57,7 +57,7 @@ check('telem10: udp_input / ip_output entry JMPs into the cave, sendto broadcast
 check('telem1-9 patches gone (0x122E00 bypass flag, 0x1B2BCA secure wrap)', E.mem(0x122E00, 2) == b'\xc6\x44' and E.mem(0x1B2BCA, 2) == b'\x74\x35')
 
 # ---- wiring ----
-pmc_init = []; E.stubs[S['telem_pmc_init']] = ('telem_pmc_init', 0, lambda a: pmc_init.append(1))   # (WRMSR: not in unicorn)
+pmc_init = []; E.stubs[S['OCC_pf_pmc_boot']] = ('pf_pmc_boot', 0, lambda a: pmc_init.append(1))   # (WRMSR: not in unicorn)
 E.call(S['telem_boot'])
 check('telem_boot programs the PMCs (telem13)', pmc_init == [1])
 check('185 GEAA wait clock uses the cumulative GPU-only union', E.r32(S['OCC_gpu_wait_src']) == S['g_gw_gpu'])
@@ -132,7 +132,7 @@ def cmd(c, v): inbox.append((b'HTLM' + b'C' + bytes([c, 0, 0]) + struct.pack('<I
 # ---- frames through gov_step (what the game does every frame) ----
 TPU = 1400
 E.w32(S['OCC_gov_tsc_us'], TPU); E.mu.mem_write(0x2DEA24, struct.pack('<H', 0)); E.w32(S['g_loading_override'], 0)
-E.virt_tsc(['OCC_dev_begin', 'OCC_dev_end', 'gov_step', 'telem_burn', 'telem_burn_pt'] + (['OCC_gov_frame'] if 'OCC_telem_gov_cost' in S else []))
+E.virt_tsc(['OCC_dev_begin', 'OCC_dev_end', 'gov_step', 'telem_burn', 'telem_burn_pt', 'OCC_pf_tl_pmc', 'OCC_pf_pmc_rd'] + (['OCC_gov_frame'] if 'OCC_telem_gov_cost' in S else []))
 E.mu.mem_write(S['g_occ_on'], b'\2'); E.mu.mem_write(S['g_popts_on'], b'\1'); E.mu.mem_write(S['g_popts_mask'], b'\xff'); E.call(S['popts_update'])
 E.mu.mem_write(S['set_fps'], b'\0')
 E.mu.mem_write(S['g_tl_late'], b'\1')
@@ -873,7 +873,7 @@ def bp_reset(ago_ms, waits_ms):                # last burn point ago_ms back, wa
     E.w32(S['g_tl_bp'], (E.T - int(ago_ms * 1000 * TPU)) & 0xffffffff); E.w32(S['g_tl_bpw'], (E.r32(S['g_wait_all']) - int(waits_ms * 1000 * TPU)) & 0xffffffff)
 def point(lim):
     t0 = E.T; E.call(S['telem_burn'] if lim else S['telem_burn_pt'], eax=0); return (E.T - t0) / TPU / 1000.0
-E.mu.mem_write(S['g_tl_pmc_ok'], b'\0'); E.w32(S['g_tl_burn'], 0)
+E.mu.mem_write(S['OCC_pf_pmc_ok'], b'\0'); E.w32(S['g_tl_burn'], 0)
 E.w32(S['g_slow_pm'], 2000); E.w32(S['g_slow_mode'], 0)
 bp_reset(10, 4); b = point(1)
 print('  pm 2000, busy 6 ms at lim_wrap -> burnt %.2f ms' % b)
@@ -891,7 +891,7 @@ check('pm 1000: no burn', b < 0.05)
 E.w32(S['g_slow_pm'], 1500); bp_reset(2, 5); b = point(1)
 check('waits > elapsed (busy <= 0): no burn', b < 0.05)
 # PMC model: 6 ms busy, 20000 L2 misses x 160 cycles (= 2.29 ms at 1400) of stall -> burn (6 - 2.29) x 0.91
-E.mu.mem_write(S['g_tl_pmc_ok'], b'\1'); E.w32(S['g_slow_pm'], 1910); E.w32(S['g_slow_mode'], 3); E.w32(S['g_tl_memcyc'], 160)
+E.mu.mem_write(S['OCC_pf_pmc_ok'], b'\1'); E.w32(S['OCC_pf_pmc'], 1); E.w32(S['OCC_pf_pmc'] + 4, 1); E.w32(S['OCC_pf_pmc'] + 24, 1); E.w32(S['OCC_pf_pmc'] + 56, 0); E.w32(S['OCC_pf_pmc'] + 60, 0); E.w32(S['g_slow_pm'], 1910); E.w32(S['g_slow_mode'], 3); E.w32(S['g_tl_memcyc'], 160)
 E.PMC = [1000, 5000]; bp_reset(0, 0); point(0)                    # (sync the point's PMC baselines)
 E.w32(S['g_tl_l2'], 0); E.w32(S['g_tl_bo'], 0); E.w32(S['g_tl_busy'], 0)
 E.PMC = [21000, 9000]; bp_reset(6, 0); b = point(1)
@@ -900,7 +900,7 @@ check('mode 3 (PMC): burn = (busy - L2 misses x memcyc) x (pm - 1000)/1000 = %.2
 check('per-frame totals: L2 misses 20000, bus-outstanding 4000, busy ~6 ms', E.r32(S['g_tl_l2']) == 20000 and E.r32(S['g_tl_bo']) == 4000 and abs(E.r32(S['g_tl_busy']) / TPU / 1000.0 - 6.0) < 0.2)
 E.mu.reg_write(UC_X86_REG_EBP, E.T & 0xffffffff); E.call(S['telem_frame_start'])
 check('frame start: totals -> *_last, reset, burn point = this Present', E.r32(S['g_tl_l2_last']) == 20000 and E.r32(S['g_tl_l2']) == 0 and E.r32(S['g_tl_burn']) == 0 and E.r32(S['g_tl_bp']) == E.T & 0xffffffff)
-E.w32(S['g_slow_pm'], 1000); E.w32(S['g_slow_mode'], 1); E.mu.mem_write(S['g_tl_pmc_ok'], b'\0')
+E.w32(S['g_slow_pm'], 1000); E.w32(S['g_slow_mode'], 1); E.mu.mem_write(S['OCC_pf_pmc_ok'], b'\0')
 
 print('== ini: cpu_slow')
 E.w32(S['g_slow_pm'], 1000)

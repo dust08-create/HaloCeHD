@@ -68,7 +68,7 @@ telem_boot:                                   ; kernel_init: addresses the C sid
     mov     dword [edi + 4], g_vbl_per
     mov     dword [edi + 8], g_tl_burn
     mov     dword [edi + 12], set_fps
-    call    telem_pmc_init
+    call    OCC_pf_pmc_boot
     popad
     ret
 
@@ -81,20 +81,7 @@ telem_boot:                                   ; kernel_init: addresses the C sid
 ;   burn = busy x (pm - 1000) / 1000, spun, accumulated per frame (g_tl_burn, g_tl_busy, g_tl_l2, g_tl_pts).
 ; g_slow_mode bit 0 = 0: only the lim_wrap point burns (the -12 model, for A/B); bit 0 = 1: every point.
 ; PMCs (P6: PerfEvtSel0/1 MSR 0x186/0x187, counters via RDPMC): PMC0 = L2_LINES_IN (0x24), PMC1 =
-; BUS_REQ_OUTSTANDING (0x60, weighted cycles: logged for model fitting). Programmed by telem_pmc_init.
-telem_pmc_init:
-    pushad
-    mov     ecx, 0x187
-    mov     eax, 0x00030060                   ; BUS_REQ_OUTSTANDING, USR | OS
-    xor     edx, edx
-    wrmsr
-    mov     ecx, 0x186
-    mov     eax, 0x00430024                   ; L2_LINES_IN, USR | OS | EN (EN in sel0 enables both)
-    xor     edx, edx
-    wrmsr
-    mov     byte [g_tl_pmc_ok], 1
-    popad
-    ret
+; BUS_REQ_OUTSTANDING (0x60, weighted cycles: logged for model fitting). Programmed by pf_pmc_boot (src/pf.c, the lease).
 
 ; REGION POINT (g_slow_mode bit 2): slow_rpt at the entry and the exit of a metered region (before its
 ; start / end stamp). Every register and EFLAGS preserved (it sits right before an rdtsc / inside fa.c's thunks).
@@ -118,7 +105,7 @@ slow_rpt:
 telem_burn_pt:                                ; EAX = 1: the lim_wrap point (burns in every mode); 0: a marker; 2: a region (152)
     cmp     dword [g_slow_pm], 1000
     ja      .go
-    cmp     byte [g_tl_pmc_ok], 0             ; slow-down off: still account busy / misses for the record
+    cmp     byte [OCC_pf_pmc_ok], 0             ; slow-down off: still account busy / misses for the record
     je      .x
 .go:pushad
     mov     ebp, eax                          ; point kind
@@ -135,19 +122,11 @@ telem_burn_pt:                                ; EAX = 1: the lim_wrap point (bur
 .b: mov     esi, eax                          ; busy (TSC)
     add     [g_tl_busy], eax
     xor     edi, edi                          ; L2 misses since the last point
-    cmp     byte [g_tl_pmc_ok], 0
+    cmp     byte [OCC_pf_pmc_ok], 0
     je      .nm
-    xor     ecx, ecx
-    rdpmc
+    call    OCC_pf_tl_pmc                     ; EDX:EAX = PMC0 : PMC1 deltas (0 when the lease is not the boot pair's)
     mov     edi, eax
-    sub     edi, [g_tl_bpl2]
-    mov     [g_tl_bpl2], eax
     add     [g_tl_l2], edi
-    mov     ecx, 1
-    rdpmc
-    mov     edx, eax
-    sub     edx, [g_tl_bpbo]
-    mov     [g_tl_bpbo], eax
     add     [g_tl_bo], edx
 .nm:add     [g_tl_pbusy], esi                 ; pending (not yet burnt) busy + misses: mode 0 burns them all
     add     [g_tl_pl2], edi                   ; at lim_wrap (fix: mode 0 burnt only the last span)
@@ -748,8 +727,6 @@ g_tl_bsp:    dd 0
 g_tl_memcyc: dd 160                           ; TSC cycles charged per L2 miss (PMC model; fitted on HW)
 g_tl_bp:     dd 0                             ; last burn point TSC / g_wait_all / PMC0 / PMC1
 g_tl_bpw:    dd 0
-g_tl_bpl2:   dd 0
-g_tl_bpbo:   dd 0
 g_tl_pbusy:  dd 0                             ; busy / L2 misses since the last point that burnt
 g_tl_pl2:    dd 0
 g_tl_busy:   dd 0                             ; this frame: busy TSC (native), L2 misses, bus-outstanding
@@ -761,7 +738,6 @@ g_tl_l2_last:   dd 0
 g_tl_bo_last:   dd 0
 g_tl_pts:    db 0                             ; burn points that burnt this frame
 g_tl_pts_last: db 0
-g_tl_pmc_ok: db 0
 ALIGN 4
 g_tl_wait0:  dd 0                             ; g_wait_all at the frame start (vsync_apply)
 g_tl_burn:   dd 0                             ; TSC burnt this frame (reset at Present)
