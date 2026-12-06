@@ -223,7 +223,7 @@ res_switch: EAX = effective mode
 - Exported data (source candidates): `g_cur_dynH`, `g_cur_dynmax`, `g_force_reset`, `g_halo_noq`, `g_res_depth_desc`, `g_res_did_reset`, `g_res_switch_mode`
 - Calls modules: `src/asm/30_res_modes.asm`, `src/asm/33_dyn_res.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/51_fb_pool.asm`, `src/asm/70_crash.asm`, `src/gpu_arena.c`, `src/gpu_own.c`, `src/gpu_resolve.c`
 - Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/33_dyn_res.asm`
-- Reads (candidate): `arena_app`, `arena_on`, `g_cur_bbcount`, `g_cur_dynH`, `g_cur_dynmax`, `g_cur_flags`, `g_cur_ms`, `g_cur_physH`, `g_cur_physW`, `g_dyn_H`, `g_dyn_maxH`, `g_force_reset`, `g_halo_noq`, `g_hy_va`, `g_ir`, `g_pp`, `g_res_H`, `g_res_W`, `g_res_bbcount`, `g_res_cur`, `g_res_depth_desc`, `g_res_did_reset`, `g_res_fallbacks`, `g_res_flags`, `g_res_last_hr`, `g_res_ms`, `g_res_physH`, `g_res_physW`, `g_res_switch_mode`, `g_res_switches`, `g_res_tmp`, `g_resolve_surf`, `g_resolve_va`, `g_vis_div`
+- Reads (candidate): `arena_app`, `arena_on`, `g_cur_bbcount`, `g_cur_dynH`, `g_cur_dynmax`, `g_cur_flags`, `g_cur_ms`, `g_cur_physH`, `g_cur_physW`, `g_dyn_H`, `g_dyn_maxH`, `g_force_reset`, `g_halo_noq`, `g_hy_va`, `g_ir`, `g_pp`, `g_res_H`, `g_res_W`, `g_res_bbcount`, `g_res_cur`, `g_res_depth_desc`, `g_res_did_reset`, `g_res_fallbacks`, `g_res_flags`, `g_res_last_hr`, `g_res_ms`, `g_res_physH`, `g_res_physW`, `g_res_switch_mode`, `g_res_switches`, `g_res_tmp`, `g_resolve_surf`, `g_resolve_va`
 - Writes (candidate, includes pointer arguments): `g_cur_bbcount`, `g_cur_dynH`, `g_cur_dynmax`, `g_cur_flags`, `g_cur_ms`, `g_cur_physH`, `g_cur_physW`, `g_force_reset`, `g_pp`, `g_req_msaa`, `g_res_cur`, `g_res_depth_desc`, `g_res_did_reset`, `g_res_fallbacks`, `g_res_last_hr`, `g_res_pending`, `g_res_pitchW`, `g_res_switch_mode`, `g_res_switches`, `g_res_tmp`
 - Address references (indirect access unknown): `g_boot_pp`
 - Frame phases (call reachability, conditional): `GM_PRESENT`
@@ -293,17 +293,16 @@ flowchart LR
 ## src/asm/34_msaa_resolve.asm
 MSAA RESOLVE FOR SCREEN EFFECTS
 
-- Exports / asm entry labels (source candidates): `aa1x_alloc`, `aa1x_present`, `aa1x_use`, `gown_ab`, `gown_ae`, `msaa_resolve`, `resolve_alloc`, `screen_tex_hook`, `vis_get`, `vis_poll`, `vis_result_hook`
-- Exported data (source candidates): `g_vis_dbg_exp`, `g_vis_dbg_raw`, `g_vis_div`, `g_vis_force`, `g_vis_late`, `g_vis_late_l`, `vis_cache`, `vis_cnt`, `vis_pend`, `vis_ts`
-- Calls modules: `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/gpu_own.c`
-- Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/40_gpu_timing.asm`
-- Reads (candidate): `g_aa1x_en`, `g_aa1x_on`, `g_aa1x_va`, `g_hy_tmp`, `g_ir`, `g_pp`, `g_res_H`, `g_res_W`, `g_resolve_push`, `g_resolve_va`, `g_vis_dbg_exp`, `g_vis_div`, `g_vis_force`, `g_vis_late`, `g_vw_t0`, `g_wait_all`, `g_wait_run`, `vis_cache`, `vis_cnt`, `vis_pend`
-- Writes (candidate, includes pointer arguments): `g_vis_dbg_exp`, `g_vis_dbg_raw`, `g_vis_late`, `g_vw_t0`, `g_wait_all`, `g_wait_run`, `g_zoom_mask`, `vis_cache`, `vis_pend`
-- Address references (indirect access unknown): `cx`, `g_aa1p`, `g_aa1x_en`, `g_aa1x_on`, `g_aa1x_pass`, `g_aa1x_pres`, `g_aa1x_surf`, `g_aa1x_va`, `g_resolve_count`, `g_resolve_frame_n`, `g_resolve_last_n`, `g_resolve_push`, `g_resolve_state`, `g_resolve_surf`, `g_resolve_va`, `g_vsk`, `n`, `vis_ts`
-- Frame phases (call reachability, conditional): `GM_FLR`, `GM_PRESENT`
+- Exports / asm entry labels (source candidates): `aa1x_alloc`, `aa1x_present`, `aa1x_use`, `gown_ab`, `gown_ae`, `msaa_resolve`, `resolve_alloc`, `screen_tex_hook`, `vis_result_hook`
+- Exported data (source candidates): none observed
+- Calls modules: `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/gpu_own.c`, `src/gpu_resolve.c`
+- Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`, `src/asm/35_hybrid_480w.asm`
+- Reads (candidate): `g_aa1x_en`, `g_aa1x_on`, `g_aa1x_va`, `g_hy_tmp`, `g_ir`, `g_pp`, `g_res_H`, `g_res_W`, `g_resolve_push`, `g_resolve_va`
+- Writes (candidate, includes pointer arguments): `g_zoom_mask`
+- Address references (indirect access unknown): `cx`, `g_aa1p`, `g_aa1x_en`, `g_aa1x_on`, `g_aa1x_pass`, `g_aa1x_pres`, `g_aa1x_surf`, `g_aa1x_va`, `g_resolve_count`, `g_resolve_frame_n`, `g_resolve_last_n`, `g_resolve_push`, `g_resolve_state`, `g_resolve_surf`, `g_resolve_va`, `g_vis_dbg_exp`, `g_vis_dbg_raw`, `g_vis_div`, `g_vis_force`, `g_vis_late`, `g_vis_late_l`, `g_vsk`, `g_wait_run`
+- Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
 - Map evidence: none observed
-  - `GM_FLR` marker: src/asm/40_gpu_timing.asm:34
   - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
 
 ```mermaid
@@ -315,13 +314,13 @@ flowchart LR
   n2 --> n0
   n3["src/asm/35_hybrid_480w.asm"]
   n3 --> n0
-  n4["src/asm/40_gpu_timing.asm"]
-  n4 --> n0
-  n5["src/asm/70_crash.asm"]
+  n4["src/asm/70_crash.asm"]
+  n0 --> n4
+  n5["src/dev/62_telem.asm"]
   n0 --> n5
-  n6["src/dev/62_telem.asm"]
+  n6["src/gpu_own.c"]
   n0 --> n6
-  n7["src/gpu_own.c"]
+  n7["src/gpu_resolve.c"]
   n0 --> n7
 ```
 
@@ -387,7 +386,7 @@ GPU TIMING (PERF STATS overlay)
 
 - Exports / asm entry labels (source candidates): `cv0_p0`, `gm_bsp1`, `gm_bsp1e`, `gm_bspe`, `gm_common`, `gm_dc1`, `gm_dc2`, `gm_fog`, `gm_lgt`, `gm_lmap`, `gm_obj`, `gm_p2`, `gm_p3`, `gm_p4`, `gm_p6`, `gm_post`, `gm_prep`, `gm_shd`, `gm_sky`, `gm_spl`, `gm_tr1`, `gm_tr2`, `gm_trs`, `gm_wat`, `gm_wb`, `hyb_p0`, `nup_hook`, `scope_wrap`, `t0d_pr`, `t0d_rw`, `vsm_hook`
 - Exported data (source candidates): `g_xs_cull`, `g_xs_upsc`, `xs_c0`, `xs_w0`
-- Calls modules: `src/asm/34_msaa_resolve.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/41_clear.asm`, `src/asm/45_occ_glue.asm`, `src/asm/46_sky.asm`, `src/asm/49_gpu_markers.asm`, `src/dev/62_telem.asm`, `src/dev/burst.c`, `src/dev/gocc.c`, `src/dev/gpu_pass.c`, `src/dev/occ_hyb.c`, `src/gpu_arena.c`, `src/gpu_own.c`
+- Calls modules: `src/asm/35_hybrid_480w.asm`, `src/asm/41_clear.asm`, `src/asm/45_occ_glue.asm`, `src/asm/46_sky.asm`, `src/asm/49_gpu_markers.asm`, `src/dev/62_telem.asm`, `src/dev/burst.c`, `src/dev/gocc.c`, `src/dev/gpu_pass.c`, `src/dev/occ_hyb.c`, `src/gpu_arena.c`, `src/gpu_own.c`, `src/gpu_resolve.c`
 - Called by modules: `src/asm/31_present_pacing.asm`
 - Reads (candidate): `arena_act`, `burst_hook`, `g_c36`, `g_gcal`, `g_nup`, `g_res_H`, `g_res_W`, `g_res_pending`, `g_resolve_va`, `g_seam_on`, `g_vsm_inf`, `gocc_stage`, `gpass_on`, `hyb_on`, `set_pstats`, `set_stats`, `t163_on`
 - Writes (candidate, includes pointer arguments): `g_c36`, `g_nup`, `g_vsm_inf`, `g_wb_flag`
@@ -427,31 +426,31 @@ flowchart LR
   n0["src/asm/40_gpu_timing.asm"]
   n1["src/asm/31_present_pacing.asm"]
   n1 --> n0
-  n2["src/asm/34_msaa_resolve.asm"]
+  n2["src/asm/35_hybrid_480w.asm"]
   n0 --> n2
-  n3["src/asm/35_hybrid_480w.asm"]
+  n3["src/asm/41_clear.asm"]
   n0 --> n3
-  n4["src/asm/41_clear.asm"]
+  n4["src/asm/45_occ_glue.asm"]
   n0 --> n4
-  n5["src/asm/45_occ_glue.asm"]
+  n5["src/asm/46_sky.asm"]
   n0 --> n5
-  n6["src/asm/46_sky.asm"]
+  n6["src/asm/49_gpu_markers.asm"]
   n0 --> n6
-  n7["src/asm/49_gpu_markers.asm"]
+  n7["src/dev/62_telem.asm"]
   n0 --> n7
-  n8["src/dev/62_telem.asm"]
+  n8["src/dev/burst.c"]
   n0 --> n8
-  n9["src/dev/burst.c"]
+  n9["src/dev/gocc.c"]
   n0 --> n9
-  n10["src/dev/gocc.c"]
+  n10["src/dev/gpu_pass.c"]
   n0 --> n10
-  n11["src/dev/gpu_pass.c"]
+  n11["src/dev/occ_hyb.c"]
   n0 --> n11
-  n12["src/dev/occ_hyb.c"]
+  n12["src/gpu_arena.c"]
   n0 --> n12
-  n13["src/gpu_arena.c"]
+  n13["src/gpu_own.c"]
   n0 --> n13
-  n14["src/gpu_own.c"]
+  n14["src/gpu_resolve.c"]
   n0 --> n14
 ```
 
@@ -2304,18 +2303,19 @@ flowchart LR
 ```
 
 ## src/gpu_resolve.c
-gpu_resolve.c - the MSAA resolve surface, the per-frame resolve and the 1x composite (gpu module; #included by occ.c after gpu_own.c).
+gpu_resolve.c - the MSAA resolve surface, the per-frame resolve, the 1x composite and flare visibility (gpu module; #included by occ.c after gpu_own.c).
 
-- Exports / asm entry labels (source candidates): `aa1x_alloc`, `aa1x_begin`, `aa1x_free`, `aa1x_present`, `aa1x_setup_hook`, `msaa_resolve`, `resolve_alloc`, `resolve_free`, `tile1080_apply`
-- Exported data (source candidates): `g_aa1p`, `g_aa1x_count`, `g_aa1x_en`, `g_aa1x_halo_bb`, `g_aa1x_on`, `g_aa1x_pass`, `g_aa1x_pres`, `g_aa1x_surf`, `g_aa1x_va`, `g_resolve_count`, `g_resolve_frame_n`, `g_resolve_last_n`, `g_resolve_push`, `g_resolve_state`, `g_resolve_va`, `g_vsk`
-- Calls modules: `src/fb_pool.c`, `src/gpu_ctx.c`, `src/gpu_own.c`
-- Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`, `src/asm/35_hybrid_480w.asm`
-- Reads (candidate): `g_aa1x_count`, `g_aa1x_halo_bb`, `g_aa1x_pres`, `g_aa1x_surf`, `g_aa1x_va`, `g_res_cur`, `g_resolve_count`, `g_resolve_frame_n`, `g_resolve_state`, `g_resolve_surf`, `g_resolve_va`, `g_vsk`, `h`, `i`
-- Writes (candidate, includes pointer arguments): `g_aa1x_count`, `g_aa1x_halo_bb`, `g_aa1x_on`, `g_aa1x_pres`, `g_aa1x_surf`, `g_aa1x_va`, `g_res_cur`, `g_resolve_count`, `g_resolve_frame_n`, `g_resolve_push`, `g_resolve_state`, `g_resolve_surf`, `g_resolve_va`, `g_vsk`, `i`
+- Exports / asm entry labels (source candidates): `aa1x_alloc`, `aa1x_begin`, `aa1x_free`, `aa1x_present`, `aa1x_setup_hook`, `msaa_resolve`, `resolve_alloc`, `resolve_free`, `tile1080_apply`, `vis_poll`, `vis_result`
+- Exported data (source candidates): `g_aa1p`, `g_aa1x_count`, `g_aa1x_en`, `g_aa1x_halo_bb`, `g_aa1x_on`, `g_aa1x_pass`, `g_aa1x_pres`, `g_aa1x_surf`, `g_aa1x_va`, `g_resolve_count`, `g_resolve_frame_n`, `g_resolve_last_n`, `g_resolve_push`, `g_resolve_state`, `g_resolve_va`, `g_vis_dbg_exp`, `g_vis_dbg_raw`, `g_vis_div`, `g_vis_force`, `g_vis_late`, `g_vis_late_l`, `g_vsk`
+- Calls modules: `src/fb_pool.c`, `src/gpu_ctx.c`, `src/gpu_own.c`, `src/pf.h`
+- Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/40_gpu_timing.asm`
+- Reads (candidate): `dev_total`, `g_aa1x_count`, `g_aa1x_halo_bb`, `g_aa1x_pres`, `g_aa1x_surf`, `g_aa1x_va`, `g_res_cur`, `g_resolve_count`, `g_resolve_frame_n`, `g_resolve_state`, `g_resolve_surf`, `g_resolve_va`, `g_vis_dbg_exp`, `g_vis_div`, `g_vis_force`, `g_vis_late`, `g_vsk`, `h`, `i`, `pf_ps`, `pf_wait`, `vis_cache`, `vis_cnt`, `vis_pend`, `vis_ts`
+- Writes (candidate, includes pointer arguments): `g_aa1x_count`, `g_aa1x_halo_bb`, `g_aa1x_on`, `g_aa1x_pres`, `g_aa1x_surf`, `g_aa1x_va`, `g_res_cur`, `g_resolve_count`, `g_resolve_frame_n`, `g_resolve_push`, `g_resolve_state`, `g_resolve_surf`, `g_resolve_va`, `g_vis_dbg_exp`, `g_vis_dbg_raw`, `g_vis_div`, `g_vis_late`, `g_vsk`, `i`, `pf_ps`, `pf_wait`, `vis_cache`, `vis_cnt`, `vis_pend`, `vis_ts`
 - Address references (indirect access unknown): none observed
-- Frame phases (call reachability, conditional): `GM_PRESENT`
+- Frame phases (call reachability, conditional): `GM_FLR`, `GM_PRESENT`
 - Ownership regions (ids do not imply order): `GOR_HYRT=19 at src/gpu_own.c:51`, `GOR_RESOLVE=16 at src/gpu_own.c:48`
 - Map evidence: none observed
+  - `GM_FLR` marker: src/asm/40_gpu_timing.asm:34
   - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
 
 ```mermaid
@@ -2325,14 +2325,20 @@ flowchart LR
   n1 --> n0
   n2["src/asm/32_res_switch.asm"]
   n2 --> n0
-  n3["src/asm/35_hybrid_480w.asm"]
+  n3["src/asm/34_msaa_resolve.asm"]
   n3 --> n0
-  n4["src/fb_pool.c"]
-  n0 --> n4
-  n5["src/gpu_ctx.c"]
-  n0 --> n5
-  n6["src/gpu_own.c"]
+  n4["src/asm/35_hybrid_480w.asm"]
+  n4 --> n0
+  n5["src/asm/40_gpu_timing.asm"]
+  n5 --> n0
+  n6["src/fb_pool.c"]
   n0 --> n6
+  n7["src/gpu_ctx.c"]
+  n0 --> n7
+  n8["src/gpu_own.c"]
+  n0 --> n8
+  n9["src/pf.h"]
+  n0 --> n9
 ```
 
 ## src/gpu_rs.c

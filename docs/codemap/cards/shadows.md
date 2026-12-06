@@ -3,7 +3,7 @@
 Reduce shadow blur work when the shadow occupies little of the window (`shd_walk_begin`). Select the matching caster or blurred texture for receivers (`shd_tex_index`); Keep receiver scissoring isolated behind typed projection and target helpers (`shd_scis_life`); Draw every shadow of a window into one bound atlas grant, in rounds, instead of one target switch per shadow (`shb_frame_walk`, knob `shb_on`, default 0).
 
 State: default-on in release · SHD_RCV_SCIS=0 / SHD_RCV_SKIP=0. verification not recorded.
-Release cave: <span title="5862 bytes">5.72 KB</span> (includes alignment).
+Release cave: <span title="5863 bytes">5.73 KB</span> (includes alignment).
 
 ## Routines
 

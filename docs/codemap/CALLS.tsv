@@ -3443,7 +3443,9 @@ tu_wrap	tu_acc
 ui_map_load_hook	mod_ui_inject
 ui_map_load_hook	pt_last_state
 ui_map_load_hook	res_request_for_map
-vis_result_hook	vis_get
+vis_result	pf_now
+vis_result	vis_get
+vis_result_hook	vis_result
 vp_halo_hook	vp_scale_x
 vproj	vproj_miss
 vsync_apply	telem_frame_start
