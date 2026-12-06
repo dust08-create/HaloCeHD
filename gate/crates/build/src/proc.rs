@@ -172,10 +172,10 @@ pub fn run_quiet(argv: &[String], cwd: Option<&Path>) -> Res<(Option<i32>, Strin
 #[must_use]
 pub fn tool(kind: &str) -> String {
     let env = format!("H720_{}", kind.to_ascii_uppercase());
-    if let Ok(v) = std::env::var(&env) {
-        if !v.trim().is_empty() {
-            return v;
-        }
+    if let Ok(v) = std::env::var(&env)
+        && !v.trim().is_empty()
+    {
+        return v;
     }
     let bare = if kind == "cc" { "gcc" } else { kind };
     if cfg!(windows) {
