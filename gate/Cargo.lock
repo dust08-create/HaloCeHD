@@ -119,7 +119,6 @@ name = "gate"
 version = "0.1.0"
 dependencies = [
  "archcheck",
- "build",
  "checks",
  "codemap",
  "ctx",

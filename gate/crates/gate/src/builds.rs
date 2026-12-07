@@ -244,13 +244,38 @@ pub fn cache_key(commit: &str, pipeline: &[(String, Option<String>)], stock: &[u
     })
 }
 
+/// The program a build runs for `kind` (`cc`, `ld`, `nasm`): `H720_<KIND>`, else (Windows) `<prefix>-<tool>.exe` in
+/// `H720_TOOLCHAIN` or the first `toolchain/bin` above the current directory (as `build::proc::tool`), else the bare name.
+fn tool_path(kind: &str) -> String {
+    if let Ok(v) = std::env::var(format!("H720_{}", kind.to_ascii_uppercase()))
+        && !v.trim().is_empty()
+    {
+        return v;
+    }
+    let bare = if kind == "cc" { "gcc" } else { kind };
+    if cfg!(windows) && kind != "nasm" {
+        let env_dir = std::env::var_os("H720_TOOLCHAIN").map(PathBuf::from);
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let dirs = env_dir.into_iter().chain(cwd.ancestors().map(|a| a.join("toolchain").join("bin")));
+        for d in dirs {
+            for prefix in ["i686-elf-", "i386-elf-"] {
+                let f = d.join(format!("{prefix}{bare}.exe"));
+                if f.is_file() {
+                    return f.to_string_lossy().into_owned();
+                }
+            }
+        }
+    }
+    bare.to_owned()
+}
+
 /// The first `--version` line of the compiler, linker and assembler the builds run (`absent` for one that does not start).
 #[must_use]
 pub fn toolchain_id() -> String {
     ["cc", "ld", "nasm"]
         .iter()
         .map(|k| {
-            let tool = build::proc::tool(k);
+            let tool = tool_path(k);
             let line = std::process::Command::new(&tool)
                 .arg("--version")
                 .output()
