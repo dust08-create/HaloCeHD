@@ -790,12 +790,12 @@ hybrid_begin:
     cmp     dword [g_hy_active], 0        ; main: `hybrid_begin: pushad / cmp dword [g_hy_active], 0 / jne .x`: the already-on frame never builds the table
     jne     .r
     push    OCC_hybrid_begin
-    jmp     .at
+    call    .at
 .r: ret
-.at:                                      ; [esp] = return, [esp + 4] = the C entry (popped by ret 4); every register kept
+.at:                                      ; [esp] = return, [esp + 4] = the C entry (ret 4 pops it); every register kept
     pushad
     cld
-    mov     eax, [esp + 32]
+    mov     eax, [esp + 36]
     push    hy_gmark
     push    res_compute
     push    hy_upscale
@@ -824,7 +824,7 @@ hybrid_end:
     cmp     dword [g_hy_active], 0
     je      .r
     push    OCC_hybrid_end
-    jmp     hybrid_begin.at
+    call    hybrid_begin.at
 .r: ret
 
 ; CINEMATIC OVERLAY WINDOW . 0x5D340 (letterbox bars + chapter title, window desc with flag): CALL 0x11A3A0 @0x5D3CF -> here (C: cine_overlay)
