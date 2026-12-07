@@ -67,18 +67,18 @@ print('== ini: missing, saved in place, loaded back')
 b = Boot(); fs = b.fs
 b.load()
 check('no ini: the defaults stay, nothing loaded, state 0, no fault', b.u32('g_ini_loaded') == 0 and b.u32('OCC_fx_ini_state') == 0 and b.busy() == 0)
-b.setv('set_filter', 1); b.setv('set_stats', 3); b.E.w32(b.S['g_dyn_test'], 1); b.save()
+b.setv('set_filter', 1); b.setv('set_stats', 2); b.E.w32(b.S['g_dyn_test'], 1); b.save()
 ini = b.f(INI)
 check('first save: the file exists at the fixed size 4000, ends with "sum=XXXXXXXX\\r\\n" = crc32 of the 3986 bytes before',
       ini is not None and len(ini) == SIZE and ini[BODY:BODY + 4] == b'sum=' and ini[-2:] == b'\r\n'
       and int(ini[BODY + 4:BODY + 12], 16) == zlib.crc32(ini[:BODY]) & 0xFFFFFFFF, None if ini is None else (len(ini), ini[BODY:]))
 check('the text is the same key=value lines (list indices), padded with spaces, ASCII only', ini.startswith(b'; Halo HD mod settings') and b'; GEAA contrast default: HIER (all builds)\r\n' in ini and b'wide_filter=1\r\n' in ini
-      and b'; AA: 9=GEAA (Geometric Edge AA)\r\n' in ini and b'SEAM' not in ini and b'debug_stats=3\r\n' in ini and b'dyn_test=1\r\n' in ini and ini[:BODY].rstrip(b' ').endswith(b'\r\n') and all(c < 128 for c in ini), ini[:60])
+      and b'; AA: 9=GEAA (Geometric Edge AA)\r\n' in ini and b'SEAM' not in ini and b'debug_stats=2\r\n' in ini and b'dyn_test=1\r\n' in ini and ini[:BODY].rstrip(b' ').endswith(b'\r\n') and all(c < 128 for c in ini), ini[:60])
 opens = [x for x in fs.log if x[0] == 'open' and x[1].lower() == INI]
 check('written with FILE_OPEN_IF (3), never OVERWRITE_IF (5): the file is not truncated first', [x[2] for x in opens] == [3], opens)
 check('flushed, handle closed, busy flag balanced, counters', fs.flushes >= 1 and b.busy() == 0 and b.u32('OCC_fx_ini_saves') == 1 and b.u32('OCC_fx_ini_fail') == 0 and b.line() is None)
 b.setv('set_filter', 0); b.setv('set_stats', 0); b.E.w32(b.S['g_dyn_test'], 0); b.load()
-check('load: the trailer is ok (state 1), the settings are back', b.u32('OCC_fx_ini_state') == 1 and b.val('set_filter') == 1 and b.val('set_stats') == 3
+check('load: the trailer is ok (state 1), the settings are back', b.u32('OCC_fx_ini_state') == 1 and b.val('set_filter') == 1 and b.val('set_stats') == 2
       and b.u32('g_dyn_test') == 1, (b.u32('OCC_fx_ini_state'), b.val('set_filter'), b.val('set_stats')))
 b.setv('set_filter', 0); fs.log.clear(); fs.created.clear(); b.save()
 check('second save: same file, same size, no create, no OVERWRITE_IF, no new cluster', len(b.f(INI)) == SIZE and [x[2] for x in fs.log if x[0] == 'open'] == [3]
@@ -103,45 +103,45 @@ if TELEM:
 
 print('== ini: a full drive, a failure mid-write, a read-only drive')
 b = Boot(); fs = b.fs
-b.setv('set_stats', 3); b.save(); good = b.f(INI)
+b.setv('set_stats', 2); b.save(); good = b.f(INI)
 fs.set_free(0); b.setv('set_stats', 1); b.save()
 check('full drive, ini present (one cluster): saved in place - the file needs no new space', b.f(INI) != good and len(b.f(INI)) == SIZE and b.u32('OCC_fx_ini_fail') == 0 and b.line() is None)
 b = Boot(); fs = b.fs; fs.set_free(0)
-b.setv('set_stats', 3); b.save()
+b.setv('set_stats', 2); b.save()
 check('full drive, no ini yet: nothing written, no file left, the settings stay in RAM, line "SETTINGS NOT SAVED"',
-      INI not in fs.files and b.val('set_stats') == 3 and b.line() == 'SETTINGS NOT SAVED' and b.u32('OCC_fx_ini_fail') == 1 and b.busy() == 0, (INI in fs.files, b.line()))
+      INI not in fs.files and b.val('set_stats') == 2 and b.line() == 'SETTINGS NOT SAVED' and b.u32('OCC_fx_ini_fail') == 1 and b.busy() == 0, (INI in fs.files, b.line()))
 b.E.w32(b.S['g_cap_state'], 0); b.save()
 check('the notice shows once per boot (a second failure is silent)', b.line() is None and b.u32('OCC_fx_ini_fail') == 2)
 b = Boot(); fs = b.fs
-b.setv('set_stats', 3); b.save(); old = b.f(INI)
+b.setv('set_stats', 2); b.save(); old = b.f(INI)
 fs.cut['halo_hd.ini'] = 1; fs.cutn.clear(); b.setv('set_stats', 1); b.save()
 check('write cut at the first write: the old ini is intact (nothing was truncated), notice shown', b.f(INI) == old and b.line() == 'SETTINGS NOT SAVED', b.line())
 fs.cut.clear(); fs.cutn.clear(); fs.fail_after[INI] = 1500; b.E.w32(b.S['g_cap_state'], 0); b.setv('set_stats', 0); b.save(); torn = b.f(INI)
 check('write cut at 1500 bytes (torn in place): the file is 1500 new bytes + the old tail, size unchanged', len(torn) == SIZE and torn != old and torn[1500:] == old[1500:], len(torn))
-b.setv('set_stats', 3); b.setv('set_stats', 3); b.load()
+b.setv('set_stats', 2); b.setv('set_stats', 2); b.load()
 check('load of the torn file: bad trailer (state 2), every key still bounded, no fault', b.u32('OCC_fx_ini_state') == 2 and prefix_ok(b) and b.busy() == 0, b.u32('OCC_fx_ini_state'))
 fs.fail_after.clear()
 b = Boot(); fs = b.fs; fs.ro.add('d')
-b.setv('set_stats', 3); b.save()
-check('read-only volume (no file): not saved, no crash, notice, RAM settings kept', INI not in fs.files and b.val('set_stats') == 3 and b.line() == 'SETTINGS NOT SAVED')
+b.setv('set_stats', 2); b.save()
+check('read-only volume (no file): not saved, no crash, notice, RAM settings kept', INI not in fs.files and b.val('set_stats') == 2 and b.line() == 'SETTINGS NOT SAVED')
 
 print('== ini: corrupt, partial, legacy, out-of-range')
 b = Boot(); fs = b.fs
-b.setv('set_filter', 1); b.setv('set_stats', 3); b.save(); full = b.f(INI)
+b.setv('set_filter', 1); b.setv('set_stats', 2); b.save(); full = b.f(INI)
 bad = 0; worst = None
 for n in list(range(0, 300, 1)) + list(range(300, len(full), 37)) + [len(full) - 1]:
     fs.put(INI, full[:n]); b.setv('set_filter', 0); b.setv('set_stats', 0)
     try: b.load()
     except Exception as e: bad += 1; worst = (n, repr(e)[:60]); break
-    if not prefix_ok(b) or b.val('set_filter') not in (0, 1) or b.val('set_stats') not in (0, 3): bad += 1; worst = (n, b.val('set_filter'), b.val('set_stats'))
+    if not prefix_ok(b) or b.val('set_filter') not in (0, 1) or b.val('set_stats') not in (0, 2): bad += 1; worst = (n, b.val('set_filter'), b.val('set_stats'))
 check('the saved ini cut at every byte offset (0..300) and every 37th after: never a fault, only valid values (own or default)', not bad, worst)
 fs.put(INI, full[:1300]); b.setv('set_filter', 0); b.load()
 check('a cut inside the padding (all keys present): the keys are read, state 2 (no trailer)', b.val('set_filter') == 1 and b.u32('OCC_fx_ini_state') == 2)
-fs.put(INI, b'; legacy\r\nwide_filter=1\r\ndebug_stats=3'); b.setv('set_filter', 0); b.setv('set_stats', 0); b.load()
-check('legacy / hand-edited file (no trailer, last line without a newline): parsed key by key', b.val('set_filter') == 1 and b.val('set_stats') == 3 and b.u32('OCC_fx_ini_state') == 2)
-b.setv('set_filter', 0); b.setv('set_stats', 3); b.save(); sv = b.f(INI)
+fs.put(INI, b'; legacy\r\nwide_filter=1\r\ndebug_stats=2'); b.setv('set_filter', 0); b.setv('set_stats', 0); b.load()
+check('legacy / hand-edited file (no trailer, last line without a newline): parsed key by key', b.val('set_filter') == 1 and b.val('set_stats') == 2 and b.u32('OCC_fx_ini_state') == 2)
+b.setv('set_filter', 0); b.setv('set_stats', 2); b.save(); sv = b.f(INI)
 fs.put(INI, sv + b'wide_filter=1\r\n' + b'; stale\r\n' * 5); b.setv('set_filter', 1); b.load()
-check('review F1: a valid trailer ends the text: stale bytes after 4000 (an older, longer file) never override the saved value', b.u32('OCC_fx_ini_state') == 1 and b.val('set_filter') == 0 and b.val('set_stats') == 3, (b.u32('OCC_fx_ini_state'), b.val('set_filter')))
+check('review F1: a valid trailer ends the text: stale bytes after 4000 (an older, longer file) never override the saved value', b.u32('OCC_fx_ini_state') == 1 and b.val('set_filter') == 0 and b.val('set_stats') == 2, (b.u32('OCC_fx_ini_state'), b.val('set_filter')))
 big = (b'wide_filter=1\r\n' + b'; pad\r\n' * 1000)
 fs.put(INI, big); b.setv('set_filter', 0); b.load()
 check('a 7 KB file: the first 4095 bytes are read, no overrun', b.val('set_filter') == 1 and len(big) > 4095)
@@ -489,14 +489,14 @@ def crumbs(bb):
     n = bb.u32('g_bc_next'); base = bb.S['g_bc']
     return [(bb.E.r32(base + 16 * (i & 31) + 4), bb.E.r32(base + 16 * (i & 31) + 8), bb.E.r32(base + 16 * (i & 31) + 12)) for i in range(max(0, n - 32), n)]
 BC_DMAP, BC_INI = (14, 15) if PT else (8, 9)
-b0 = Boot(); b0.setv('set_filter', 1); b0.setv('set_stats', 3); b0.save(); INI_BYTES = b0.f(INI)
+b0 = Boot(); b0.setv('set_filter', 1); b0.setv('set_stats', 2); b0.save(); INI_BYTES = b0.f(INI)
 bb, st = dmap_boot('cdrom'); bb.fs.put(INI, INI_BYTES)
 bb.setv('set_filter', 0); bb.setv('set_stats', 0)
 bb.load()
 check('D: = empty DVD (open 0xC0000013): remapped (state 2), status kept', bb.u32('OCC_fx_dmap_state') == 2 and bb.u32('OCC_fx_dmap_status') == 0xC0000013, (bb.u32('OCC_fx_dmap_state'), hex(bb.u32('OCC_fx_dmap_status'))))
 check('the old link is deleted, then \\??\\D: -> the folder of XeImageFileName without the file name',
       [c[0] for c in st['calls'] if c[0] != 'open'] == ['delete', 'create'] and st['calls'][-1][1:] == ('\\??\\D:', '\\Device\\Harddisk0\\Partition1\\Apps\\Halo720') and st['calls'][-2] == ('delete', '\\??\\D:'), st['calls'])
-check('and the ini is then read from it (settings applied, state 1, open status 0)', bb.val('set_filter') == 1 and bb.val('set_stats') == 3 and bb.u32('OCC_fx_ini_state') == 1 and bb.u32('OCC_fx_ini_status') == 0 and bb.busy() == 0)
+check('and the ini is then read from it (settings applied, state 1, open status 0)', bb.val('set_filter') == 1 and bb.val('set_stats') == 2 and bb.u32('OCC_fx_ini_state') == 1 and bb.u32('OCC_fx_ini_status') == 0 and bb.busy() == 0)
 cr = crumbs(bb)
 check('breadcrumbs: D_MAP (2, 0xC0000013) then INI_LOAD (1, 0)', (BC_DMAP, 2, 0xC0000013) in cr and (BC_INI, 1, 0) in cr and cr.index((BC_DMAP, 2, 0xC0000013)) < cr.index((BC_INI, 1, 0)), cr)
 bb.setv('set_stats', 5); bb.save()
