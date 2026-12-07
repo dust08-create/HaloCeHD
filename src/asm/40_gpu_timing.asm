@@ -419,10 +419,10 @@ gm_post:
     call    occ_xsave
     cmp     byte [OCC_g_seam_on], 0           ; SEAM lines (src/seam.c), before burst_post (.after is also reached for
     je      .nsm                              ; burst_hook with SEAM off)
-    xor     eax, eax                          ; vis: the stats overlay shows SEAM's ms (set_stats LIGHT / FULL, or set_pstats);
-    cmp     byte [set_pstats], 0              ; FPS-only stats (1) shows no SEAM field, so no timers / sums for it
+    xor     eax, eax                          ; vis: the stats overlay shows SEAM's ms (st_lv DETAILED / DEV, or set_pstats);
+    cmp     byte [set_pstats], 0              ; FPS-only level (1) shows no SEAM field, so no timers / sums for it
     setne   al
-    cmp     byte [set_stats], 2
+    cmp     byte [st_lv], 2
     jb      .nvis
     mov     al, 1
 .nvis:

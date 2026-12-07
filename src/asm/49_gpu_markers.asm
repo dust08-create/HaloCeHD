@@ -490,8 +490,8 @@ gpu_frame:
     inc     esi
     cmp     esi, GM_PH
     jb      .ph
-    cmp     byte [set_pstats], 0              ; (FULL only; the governor's inputs above/below are not touched):
-    je      .pn0
+    cmp     byte [st_lv], 2                   ; (DETAILED and up; the governor's inputs above/below are not touched):
+    jb      .pn0
     ; UPSC (the HY slot pair) and IDLE (PRESENT stamp - LM stamp) get their own columns (pf_gph_us[GM_PH + 0 / 1]).
     ; The upscale and the limiter idle sit in whichever phases contain them: HUD normally, but GLOW (SCOPEA / SCOPEB are
     ; issued at Present, after the limiter) when Halo's 0x6C460 does not run. Each phase gives up its overlap with

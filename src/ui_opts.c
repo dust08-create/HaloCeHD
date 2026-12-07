@@ -38,8 +38,10 @@ static const u16 s_1080i[] UI_A2 = u"1080I";
 static const u16 s_off[] UI_A2 = u"OFF";
 static const u16 s_on[] UI_A2 = u"ON";
 static const u16 s_stf[] UI_A2 = u"FPS";
-static const u16 s_stl[] UI_A2 = u"LIGHT";
-static const u16 s_stfull[] UI_A2 = u"FULL";
+static const u16 s_stl[] UI_A2 = u"DETAILED";
+#if defined(TELEM) || defined(PLAYTEST)
+static const u16 s_stfull[] UI_A2 = u"DEV";
+#endif
 static const u16 s_2x[] UI_A2 = u"2X";
 static const u16 s_4x[] UI_A2 = u"4X";
 static const u16 s_2xq[] UI_A2 = u"2X QUINCUNX";
@@ -122,10 +124,12 @@ static const u16 h_po1[] UI_A2 = u"Light radius, flares and decals give a little
 static const u16 h_tf0[] UI_A2 = u"Texture filtering as the game sets it\r\n(trilinear).";
 static const u16 h_tf2[] UI_A2 = u"Anisotropic 2x: sharper textures at glancing\r\nangles. Costs fill rate.";
 static const u16 h_tf3[] UI_A2 = u"Anisotropic 4x (Xbox hardware maximum; 8x/16x\r\nare not supported). Heavy on fill rate.";
-static const u16 h_st0[] UI_A2 = u"No stats overlay. In game, hold BACK and\r\npress DOWN to cycle the stats modes.";
-static const u16 h_st1[] UI_A2 = u"Frame rate only (lowest overhead).\r\nIn game: BACK+DOWN cycles the modes.";
-static const u16 h_st2[] UI_A2 = u"FPS, resolution, AA, free memory, CPU and GPU\r\nload. In game: BACK+DOWN cycles the modes.";
-static const u16 h_st3[] UI_A2 = u"Everything, incl. GPU/CPU time per render phase\r\n(heavier). In game: BACK+DOWN cycles modes.";
+static const u16 h_st0[] UI_A2 = u"No stats overlay. This is the highest level\r\nBACK+DOWN can reach, so it shows nothing.";
+static const u16 h_st1[] UI_A2 = u"Highest level FPS: in game, BACK+DOWN turns\r\nthe frame rate readout on and off.";
+static const u16 h_st2[] UI_A2 = u"Highest level DETAILED: BACK+DOWN cycles OFF,\r\nFPS, then the full top line with CPU and GPU.";
+#if defined(TELEM) || defined(PLAYTEST)
+static const u16 h_st3[] UI_A2 = u"Highest level DEV: BACK+DOWN cycles OFF, FPS,\r\nDETAILED, then DEV (build, network, debug).";
+#endif
 static const u16 h_sk0[] UI_A2 = u"Screenshot (D:\\screenshots): hold BACK,\r\npress BLACK.";
 static const u16 h_sk1[] UI_A2 = u"Screenshot (D:\\screenshots): BACK alone.\r\n(BACK is also used by some menus.)";
 static const u16 h_sk2[] UI_A2 = u"Screenshot (D:\\screenshots): click both\r\nthumbsticks (L3+R3).";
@@ -174,7 +178,11 @@ UI_LIST(list_onoff, 2, s_off, s_on);
 UI_LIST(list_msaa, 10, s_off, s_seam, s_2x, s_2xq, s_2xss, s_2xssh, s_4x, s_4xg, s_4xss, s_4xssg);
 UI_LIST(list_texf,  3, s_tfdef, s_tfa2, s_tfa4);
 UI_LIST(list_filter, 2, s_linear, s_gauss);
-UI_LIST(list_stats, 4, s_off, s_stf, s_stl, s_stfull);
+#if defined(TELEM) || defined(PLAYTEST)
+UI_LIST(list_stats, 4, s_off, s_stf, s_stl, s_stfull);   /* the highest level BACK+DOWN cycles to (pf_ov.c: set_stats = the top, pf_ov_lv = the live level) */
+#else
+UI_LIST(list_stats, 3, s_off, s_stf, s_stl);              /* release: no DEV level */
+#endif
 UI_LIST(list_shot,  4, s_shk_bb, s_shk_back, s_shk_l3r3, s_shk_custom);
 UI_LIST(list_fps,   2, s_fps30, s_fps60);
 UI_LIST(list_vsync, 3, s_on, s_vsoft, s_vsad);   /* value = position: 0 ON / 1 SOFT / 2 ADAPTIVE (no uncapped mode, D-arch-77) */
@@ -202,7 +210,7 @@ u8 set_msaa_menu;                       /* OFF */
 u8 set_msaa_sp;
 u8 set_msaa_mp;
 u8 set_filter;                          /* LINEAR */
-u8 set_stats;                           /* OFF */
+u8 set_stats;                           /* OFF: the TOP stats level (saved; BACK+DOWN cycles the live level pf_ov_lv up to it) */
 u8 set_shot;                            /* BACK+BLACK */
 u8 set_vsync_menu;                      /* ON (per map type; 0 ON / 1 SOFT / 2 ADAPTIVE) */
 u8 set_vsync_sp;
@@ -237,7 +245,11 @@ static const u16 *const help_popts[] UI_A4    = { h_po0, h_po1 };
 static const u16 *const help_occ[] UI_A4      = { h_oc0, h_oc1 };
 static const u16 *const help_texf[] UI_A4     = { h_tf0, h_tf2, h_tf3 };
 static const u16 *const help_filter[] UI_A4   = { h_fl0, h_fl1 };
+#if defined(TELEM) || defined(PLAYTEST)
 static const u16 *const help_stats[] UI_A4    = { h_st0, h_st1, h_st2, h_st3 };
+#else
+static const u16 *const help_stats[] UI_A4    = { h_st0, h_st1, h_st2 };
+#endif
 static const u16 *const help_shot[] UI_A4     = { h_sk0, h_sk1, h_sk2, h_sk3 };
 static const u16 *const help_vsync[] UI_A4    = { h_vs1, h_vs3, h_vs2 };
 static const u16 *const help_fps[] UI_A4      = { h_fp0, h_fp1 };
