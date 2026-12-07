@@ -880,7 +880,6 @@ hy_rtt_begin	hy_zoomed
 hy_rtt_begin	hybrid_begin
 hy_rtt_begin	occ_xrest
 hy_rtt_begin	occ_xsave
-hy_rtt_begin	stk_frame
 hy_rtt_end	gown_begin
 hy_rtt_end	gown_end
 hy_rtt_present	hy_rtt_end

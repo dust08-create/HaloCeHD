@@ -2117,7 +2117,7 @@ gpu_hybrid.c - the hybrid: 480P WIDE / DYNAMIC resolution (the 3D view at intern
 
 - Exports / asm entry labels (source candidates): `cine_overlay`, `hy_rtt_begin`, `hy_rtt_present`, `hy_upscale_entry`, `hybrid_alloc`, `hybrid_begin`, `hybrid_end`, `hybrid_free`, `vp_halo`
 - Exported data (source candidates): `g_hy_active`, `g_hy_k`, `g_hy_ok`, `g_hy_ou`, `g_hy_ov`, `g_hy_pitch`, `g_hy_rtt`, `g_hy_surf`, `g_hy_va`, `g_rtt_count`, `g_rtt_on`, `g_vp_on`
-- Calls modules: `src/fb_pool.c`, `src/fctx.c`, `src/gpu_ctx.c`, `src/gpu_own.c`, `src/gpu_resolve.c`, `src/occ_objects.c`, `src/stock/stock.h`
+- Calls modules: `src/fb_pool.c`, `src/fctx.c`, `src/gpu_ctx.c`, `src/gpu_own.c`, `src/gpu_resolve.c`, `src/occ_objects.c`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/40_gpu_timing.asm`
 - Reads (candidate): `at`, `g_aa1p`, `g_aa1x_en`, `g_aa1x_surf`, `g_aa1x_va`, `g_hy_active`, `g_hy_k`, `g_hy_ou`, `g_hy_ov`, `g_hy_rtt`, `g_hy_surf`, `g_hy_va`, `g_res_cur`, `g_resolve_state`, `g_resolve_surf`, `g_resolve_va`, `g_rtt_count`, `g_rtt_on`, `g_vsk`, `h`, `hy_dc_1x`, `hy_dc_ms`, `hy_dc_scale`, `i`, `ok`, `rtt_alias`, `rtt_alias_data`, `rtt_halo_bb`, `rtt_size`, `set_filter`
 - Writes (candidate, includes pointer arguments): `at`, `g_aa1p`, `g_aa1x_pass`, `g_aa1x_va`, `g_hy_active`, `g_hy_k`, `g_hy_ok`, `g_hy_ou`, `g_hy_ov`, `g_hy_pitch`, `g_hy_surf`, `g_hy_va`, `g_res_cur`, `g_resolve_push`, `g_resolve_state`, `g_resolve_va`, `g_rtt_count`, `g_rtt_on`, `g_vp_on`, `g_vsk`, `h`, `i`, `ok`, `rtt_alias`, `rtt_alias_data`, `rtt_halo_bb`, `rtt_size`, `set_filter`
@@ -2153,8 +2153,6 @@ flowchart LR
   n0 --> n10
   n11["src/occ_objects.c"]
   n0 --> n11
-  n12["src/stock/stock.h"]
-  n0 --> n12
 ```
 
 ## src/gpu_own.c
