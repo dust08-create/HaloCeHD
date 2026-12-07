@@ -156,16 +156,17 @@ LOAD_LAST_N, LOAD_MIN_N, LOAD_PCT, LOAD_FLOOR_S = 30, 3, 0.9, 60.0              
 
 def load_wall_s(hw, kind, m, worst):
     """#480: (s, why) the fit check prices one `to_game` / `scene` (scene-load = scene-prepare) of map `m` at: the p90 of the last LOAD_LAST_N finished loads via the menus of that map
-    (agent/load_wall.tsv, written by hw.to_game / hw.scene_prepare: iso, kind, map, via, wall s), floored at LOAD_FLOOR_S and never above `worst` (the step deadline); fewer than LOAD_MIN_N samples,
+    (agent/load_wall.tsv in hw.AG, written by hw.to_game / hw.scene_prepare: iso, kind, map, via, wall s; unreadable bytes replaced, nan / inf / non-positive rows skipped), floored at LOAD_FLOOR_S and never above `worst` (the step deadline); fewer than LOAD_MIN_N samples,
     no map or no file: `worst`. The step deadline stays the run-time cap (hw._step_deadline), so a slower load is stopped by it, never by the estimate"""
     rows = []
     try:
-        with open(os.path.join(ledger_dir(hw) or hw.AG, 'load_wall.tsv')) as f:
+        with open(os.path.join(hw.AG, 'load_wall.tsv'), errors='replace') as f:           # (the writer's own path: hw._load_wall_note)
             for ln in f:
                 p = ln.rstrip('\n').split('\t')
                 if len(p) >= 5 and p[1] == kind and p[2] == m and p[3] == 'menu':
-                    try: rows.append(float(p[4]))
-                    except ValueError: pass
+                    try: v = float(p[4])
+                    except ValueError: continue
+                    if math.isfinite(v) and v > 0: rows.append(v)
     except (OSError, TypeError): pass
     rows = rows[-LOAD_LAST_N:]
     if not m or len(rows) < LOAD_MIN_N: return worst, 'worst case %.0f s (%d %s loads of %s on record, %d needed)' % (worst, len(rows), kind, m or '?', LOAD_MIN_N)
@@ -193,6 +194,23 @@ def _first_arg(c, k, key):
     return None
 
 
+def scene_names_problem(hw, names, what='scene-load'):
+    """#480 review: None, or the refusal text when one of `names` is not a key of agent/hw_scenes.json (the shared check: hw_cmds_job and the jobs that load scenes through hw.scene_prepare / the Rig, which call it
+    BEFORE hw.acquire). No scenes file found: None"""
+    tab = scene_table(hw)
+    if tab is None: return None
+    for n in names:
+        if n not in tab:
+            return '%s: %r is not a scene (agent/hw_scenes.json): the scene names are %s; a map name such as c40 is not one (to_game takes a map)' % (what, n, ' '.join(sorted(tab)))
+    return None
+
+
+def require_scenes(hw, names, what='scene-load'):
+    """#480 review: exit 2 (nothing sent, no lease) when scene_names_problem finds a name that is no scene; the jobs call it before taking the lease"""
+    bad = scene_names_problem(hw, names, what)
+    if bad: print('refused: ' + bad, file=sys.stderr); sys.exit(2)
+
+
 def scene_problem(hw, cmds, cmd_at=lambda c: 0):
     """#480: None, or the refusal text of the first scene-load / scene-prepare naming a scene that is not a key of agent/hw_scenes.json (job 465-a: `scene-load b30`, a MAP, was accepted and failed on
     the console). Lists the valid names. No file found: None (nothing to judge by)"""
@@ -201,9 +219,8 @@ def scene_problem(hw, cmds, cmd_at=lambda c: 0):
     for c in cmds:
         k = cmd_at(c)
         if c[k] not in ('scene-load', 'scene-prepare'): continue
-        n = _first_arg(c, k, 'name')
-        if n not in tab:
-            return '`%s`: %r is not a scene (agent/hw_scenes.json): the scene names are %s; a map name such as c40 is not one (to_game takes a map)' % (' '.join(c), n, ' '.join(sorted(tab)))
+        bad = scene_names_problem(hw, [_first_arg(c, k, 'name')], '`%s`' % ' '.join(c))
+        if bad: return bad
     return None
 
 

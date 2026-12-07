@@ -2218,7 +2218,7 @@ def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports=''
     budget; in job mode (JOB) the step carries its own deadline (_step_deadline).
     START is pressed at most once: when a load_map was not taken while the console sat on the ui map (the title:
     ASSUMPTIONS title_load), or for a pause menu with --start-pause."""
-    need(); t0 = time.time()
+    need(); t0 = tl0 = time.time()
     if via not in ('pc', 'menu', 'auto'): raise HwError('via=%s: pc (PC load_map), menu (the real menus, task 044) or auto (menu from the ui map, pc inside a level)' % via)
     try: players = int(players)
     except ValueError: raise HwError('players 1..4')
@@ -2245,7 +2245,7 @@ def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports=''
             if scr == 'menu': notes.append('auto: %s is not reachable through the one-player campaign menus: PC load_map from the ui map '
                                            '(the attract timer may bounce it back to the menu)' % (want if players == 1 else '%d players' % players))
     if timeout is None: timeout = 300 if via == 'menu' else 150
-    dn = _step_deadline(to_game_step_s(timeout, via), 'to_game')                       # (the whole to_game is bounded by timeout; via menu + the relaunches menu_room counts, #225 B3)
+    dn = _step_deadline(to_game_step_s(timeout, via) - (time.time() - tl0), 'to_game')                       # (the whole to_game is bounded by timeout; via menu + the relaunches menu_room counts, #225 B3)
     if dn: notes.append(dn)
     end = _end(timeout)
     if via == 'menu':
@@ -2300,8 +2300,8 @@ def release_room():
 
 def to_game_step_s(timeout, via):
     """real s of the job-mode step deadline of to_game: the call's own bound (timeout console s + 20 mailbox round trips); via menu also the MENU_RELAUNCHES
-    relaunches menu_room counts (#225 B3), else the step's own _room refuses the step it just sized (c40 at TS 1: 594 s needed, 400 without the allowance, 775 with)"""
-    return timeout * TS + 20 * MAILBOX_S + (MENU_RELAUNCHES * relaunch_s() + menu_gate_allow() if via == 'menu' else 0)
+    relaunches menu_room counts (#225 B3), + the wait for the telemetry link (#480: LINK_WAIT_S, which to_game spends before its step deadline starts, so the deadline is this minus the wait already spent), else the step's own _room refuses the step it just sized (c40 at TS 1: 594 s needed, 400 without the allowance, 775 with)"""
+    return timeout * TS + 20 * MAILBOX_S + LINK_WAIT_S * TS + (MENU_RELAUNCHES * relaunch_s() + menu_gate_allow() if via == 'menu' else 0)
 
 
 def menu_gate_allow():
@@ -2551,11 +2551,16 @@ def _to_game_loop(m, want, dv, difficulty, fresh, end, notes, sent, started, don
         except (NotSent, Unknown): raise
         except HwError as e:
             ok = False; notes.append(str(e)[:120])
-            if 'pong map None' in str(e) and not linkwait and _wait_link(end):  # #480: the agent refused for lack of a telemetry link (409-r2c): wait for it, send once more
-                linkwait.append(1); notes.append('telemetry link came up: load_map sent again')
-                try: agent('load_map', 25, map=m, difficulty=DIFFS[dv], timeout=15); ok = True
-                except (NotSent, Unknown): raise
-                except HwError as e2: notes.append(str(e2)[:120])
+            if 'pong map None' in str(e) and not linkwait and _wait_link(end):  # #480: the agent sent its L packet and then saw no pong with a map (409-r2c): the load may be IN PROGRESS, so not a refusal
+                linkwait.append(1)
+                if _wait_map(want, min(end, _end(LINK_WAIT_S))): ok = True; notes.append('telemetry link came up: the load had landed, load_map not sent again')
+                else:
+                    v = _snap()                                                 # still not in `want`: resend only when the console is not mid-load (the menu, or a level that is running)
+                    if v['map'] != want and (v['screen'] == 'menu' or v['ticks_advancing']):
+                        notes.append('telemetry link came up, %s not loaded: load_map sent again' % want)
+                        try: agent('load_map', 25, map=m, difficulty=DIFFS[dv], timeout=15); ok = True
+                        except (NotSent, Unknown): raise
+                        except HwError as e2: notes.append(str(e2)[:120])
         if not ok: ok = _wait_map(want, min(end, _end(10)))                    # a slow load: give it 10 s more
         if not ok:
             v = _snap()

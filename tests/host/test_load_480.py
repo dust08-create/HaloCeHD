@@ -72,6 +72,18 @@ class FitRefusesUnknownScene(Base):
         s.assertIsNone(IJ.scene_problem(hw, [['scene-load', 'c40']]))
 
 
+class OtherJobsRefuseToo(Base):
+    def test_e1b_guard_job_refuses_a_map_name_before_the_lease(s):
+        env = dict(os.environ, HW_AGENT_DIR=str(s.ag))
+        p = subprocess.run([sys.executable, str(ROOT / 'tools' / 'measure' / 'e1b_guard_job.py'), 'scene-load', 'b30'], capture_output=True, text=True, env=env, cwd=str(ROOT), timeout=120)
+        s.assertEqual(p.returncode, 2); s.assertIn("'b30' is not a scene", p.stderr); s.assertNotIn('lease {', p.stdout)
+
+    def test_require_scenes_passes_a_scene_and_lists_the_names_for_a_map(s):
+        IJ.require_scenes(hw, ['battle1', 'beach'])
+        with s.assertRaises(SystemExit) as c: IJ.require_scenes(hw, ['c40'], '--scenes')
+        s.assertEqual(c.exception.code, 2)
+
+
 class SceneLoadFromMenu(Base):
     def test_scene_prepare_from_the_menu_loads_the_scenes_map_itself_then_settles_then_loads_the_scene(s):
         calls = []
@@ -110,7 +122,7 @@ class ToGameWaitsForTheLink(Base):
         with mock.patch.object(hw, '_to_game_loop') as loop, s.assertRaisesRegex(hw.HwError, 'no telemetry link'): hw.to_game('c40', via='pc')
         loop.assert_not_called(); s.assertEqual(list(os.listdir(s.ag / 'inbox')), [])
 
-    def test_a_load_map_refused_for_lack_of_a_link_is_sent_once_more_after_the_link_is_up(s):
+    def test_a_load_map_that_saw_no_pong_is_sent_once_more_only_when_the_map_is_still_not_loaded_and_the_console_is_on_the_menu(s):
         s.status(pong('ui')); sent = []
         def agent(cmd, *a, **k):
             sent.append(cmd)
@@ -118,10 +130,42 @@ class ToGameWaitsForTheLink(Base):
             return {}
         notes = []; v = {'screen': 'menu', 'map': 'ui', 'paused': False, 'ticks_advancing': True}
         with mock.patch.object(hw, 'agent', agent), mock.patch.object(hw, '_live_snap', lambda: v), mock.patch.object(hw, '_snap', lambda *a, **k: v), \
-             mock.patch.object(hw, '_vpad'), mock.patch.object(hw, '_wait_map', lambda *a: True), mock.patch.object(hw, '_wait_ticking', lambda *a: v), \
+             mock.patch.object(hw, '_vpad'), mock.patch.object(hw, '_wait_ticking', lambda *a: v), \
              mock.patch.object(hw, '_players', lambda: (1, 0)), mock.patch.object(hw, '_difficulty', lambda: 1):
             r = hw._to_game_loop('c40', 'c40', 1, 'normal', False, time.time() + 5, notes, [], [], lambda loaded, n: {'loaded': loaded, 'attempts': n})
         s.assertEqual(sent, ['load_map', 'load_map']); s.assertEqual(r['attempts'], 1); s.assertTrue(any('link came up' in n for n in notes))
+
+
+    def loop(s, agent, v):
+        notes = []
+        with mock.patch.object(hw, 'agent', agent), mock.patch.object(hw, '_live_snap', lambda: v), mock.patch.object(hw, '_snap', lambda *a, **k: v),              mock.patch.object(hw, '_vpad'), mock.patch.object(hw, '_wait_ticking', lambda *a: v), mock.patch.object(hw, '_players', lambda: (1, 0)), mock.patch.object(hw, '_difficulty', lambda: 1):
+            r = hw._to_game_loop('c40', 'c40', 1, 'normal', False, time.time() + 5, notes, [], [], lambda loaded, n: {'loaded': loaded, 'attempts': n})
+        return r, notes
+
+    def test_a_load_that_lands_while_the_link_comes_up_is_not_sent_again(s):
+        s.status(pong(None)); sent = []
+        def agent(cmd, *a, **k):                                                    # the real agent sends its L packet, then waits for a pong with a map and gives up
+            sent.append(cmd); s.later(0.2, lambda: s.status(pong('c40')))           # the load lands (and the link with it) a moment after the error
+            raise hw.HwError('load_map: map levels\tc40\tc40 not reported loaded (last pong map None)')
+        r, notes = s.loop(agent, {'screen': 'menu', 'map': 'ui', 'paused': False, 'ticks_advancing': True})
+        s.assertEqual(sent, ['load_map']); s.assertEqual(r['attempts'], 1); s.assertTrue(any('had landed' in n for n in notes), notes)
+
+    def test_a_console_mid_load_is_not_sent_a_second_load_map(s):
+        s.status(pong(None)); sent = []
+        def agent(cmd, *a, **k):
+            sent.append(cmd); s.later(0.1, lambda: s.status(pong('a10')))            # a link, but another map, no ticks yet: still loading
+            if len(sent) == 1: raise hw.HwError('load_map: x not reported loaded (last pong map None)')
+            return {}
+        r, notes = s.loop(agent, {'screen': 'game', 'map': 'a10', 'paused': False, 'ticks_advancing': False})
+        s.assertEqual(sent[:1], ['load_map']); s.assertFalse(any('sent again' in n for n in notes), notes)
+
+    def test_the_link_wait_is_part_of_the_step_deadline_and_of_its_price(s):
+        s.assertAlmostEqual(hw.to_game_step_s(100, 'pc') - (100 * hw.TS + 20 * hw.MAILBOX_S), hw.LINK_WAIT_S * hw.TS)
+        s.status(pong(None)); s.later(0.3, lambda: s.status(pong('ui'))); got = []
+        v = {'screen': 'game', 'map': 'a10', 'paused': False}
+        with mock.patch.object(hw, '_snap', lambda *a, **k: v), mock.patch.object(hw, '_to_game_loop', lambda *a, **k: a[9](True, 1)),              mock.patch.object(hw, '_step_deadline', lambda real_s, what: got.append(real_s)):
+            hw.to_game('c40', via='pc')
+        s.assertLess(got[0], hw.to_game_step_s(150, 'pc') - 0.25)                   # the 0.3 s already spent waiting is taken off
 
 
 class StatusJson(Base):
@@ -135,6 +179,17 @@ class StatusJson(Base):
         with mock.patch.object(hw, 'STATUS_READ_S', 0.2), s.assertRaisesRegex(hw.HwError, 'unreadable for 0 s'): hw.status()
 
     def test_the_window_is_about_10_s(s): s.assertEqual(hw.STATUS_READ_S, 10.0)
+
+    def test_a_leftover_or_held_tmp_is_replaced_not_an_error(s):
+        with mock.patch.object(AGENT, 'AG', str(s.ag)):
+            (s.ag / 'status.json.tmp').write_text('stale')
+            s.assertTrue(AGENT.write_status({'n': 3})); s.assertEqual(json.loads((s.ag / 'status.json').read_text()), {'n': 3})
+            real = open
+            def held(f, mode='r', *a, **k):
+                if str(f).endswith('.tmp') and 'w' in mode: raise PermissionError(5, 'held')
+                return real(f, mode, *a, **k)
+            with mock.patch('builtins.open', held): s.assertFalse(AGENT.write_status({'n': 4}))         # dropped, no exception
+        s.assertEqual(json.loads((s.ag / 'status.json').read_text()), {'n': 3})
 
     def test_the_agent_never_writes_the_target_in_place(s):
         with mock.patch.object(AGENT, 'AG', str(s.ag)):
@@ -171,6 +226,11 @@ class LoadPrices(Base):
     def test_a_scene_is_priced_from_its_scenes_map_and_never_below_the_floor_or_above_the_cap(s):
         s.walls('scene', 'c40', 'menu', [20, 20, 20]); s.assertEqual(s.price('scene-load', 'battle1'), IJ.LOAD_FLOOR_S)
         s.walls('to_game', 'a10', 'menu', [9999] * 5); s.assertEqual(s.price('to_game', 'a10'), hw.to_game_step_s(100, 'menu'))
+
+    def test_unreadable_bytes_and_nan_inf_rows_do_not_spoil_the_price(s):
+        s.walls('to_game', 'c40', 'menu', [100, 100, 100])
+        with open(s.ag / 'load_wall.tsv', 'ab') as f: f.write(('x@Tto_game@Tc40@Tmenu@Tnan@N' + chr(0xff) + '@N2026@Tto_game@Tc40@Tmenu@Tinf@N2026@Tto_game@Tc40@Tmenu@T-5@N').replace('@N', chr(10)).replace('@T', chr(9)).encode('latin-1'))
+        s.assertEqual(s.price('to_game', 'c40'), 100.0)
 
     def test_the_fit_report_says_where_the_price_came_from(s):
         s.walls('to_game', 'c40', 'menu', [100, 100, 100]); out = []

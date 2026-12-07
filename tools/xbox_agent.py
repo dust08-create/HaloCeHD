@@ -1243,11 +1243,19 @@ def housekeeping_loop():                    # task 197q: OWN thread. It ran insi
         try: housekeeping()
         except Exception as e: log('housekeeping failed', e)
         time.sleep(600)
+WS_FAIL = [-1e9]                            # monotonic time of the last logged write_status failure
 def write_status(d):
     """status.json via tmp + replace; OneDrive / AV can hold the target for a moment (WinError 5): retry. #480: NEVER write the target in place (a reader saw it empty or torn: job 409-r2d,
     'Expecting value'): when the replace stays refused the last good file stays and this snapshot is dropped (the next one, a second later, tries again). Returns True when written."""
     tgt = os.path.join(AG, 'status.json'); tmp = tgt + '.tmp'
-    with open(tmp, 'w') as f: json.dump(d, f, indent=1)
+    for k in range(2):                                      # a leftover tmp of a failed round is replaced; one held by OneDrive / AV is removed and rewritten once, else this snapshot is dropped
+        try:
+            with open(tmp, 'w') as f: json.dump(d, f, indent=1)
+            break
+        except OSError:
+            if k: return False
+            try: os.remove(tmp)
+            except OSError: return False
     for i in range(8):
         try: os.replace(tmp, tgt); return True
         except PermissionError: time.sleep(0.05 * (i + 1))
@@ -1274,7 +1282,8 @@ def status_loop():                          # own thread: a long command (sweep,
         if os.path.exists(os.path.join(AG, 'stop.flag')): log('stop.flag: exiting'); os._exit(0)
         try:
             d = status_dict(); d['busy'] = busy_status()
-            write_status(d)
+            if not write_status(d) and time.monotonic() - WS_FAIL[0] > 60.0:      # #480: the last good status.json stays; one line a minute
+                WS_FAIL[0] = time.monotonic(); log('status.json not replaced (held by OneDrive / AV?): the last good file stays')
         except Exception as e: log('status write failed', e)
         dt = time.monotonic() - t0
         if dt > 5.0: hb_log('status write took %.1f s' % dt)
