@@ -2,7 +2,7 @@
 //! Rust `h720-build` of gate/crates/build since 048h, run through cargo), cached by commit plus a hash of the build
 //! pipeline files and the stock base xbe; and the byte delta between them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -242,6 +242,51 @@ pub fn cache_key(commit: &str, pipeline: &[(String, Option<String>)], stock: &[u
     })
 }
 
+/// The cache directory of `sha` (`<cache>/<sha12>-<key>`, [`cache_key`]) and whether all five flavours with every output are in it.
+/// The one shared main-build cache (#458): the gate and `gate main-builds` read and write nothing else.
+///
+/// # Errors
+/// The stock base file is missing.
+pub fn out_dir(repo: &Path, cache: &Path, sha: &str, pipeline: &BTreeSet<String>) -> Result<(PathBuf, bool), String> {
+    let stock =
+        fs::read(repo.join(STOCK)).map_err(|e| format!("{}: {e} (the stock xbe every build patches)", repo.join(STOCK).display()))?;
+    let files: Vec<(String, Option<String>)> = pipeline.iter().map(|p| (p.clone(), show(repo, sha, p))).collect();
+    let out = cache.join(format!("{}-{}", &sha[..12.min(sha.len())], cache_key(sha, &files, &stock)));
+    let cached = complete(&out);
+    Ok((out, cached))
+}
+
+/// How many builds of each side kind the cache keeps (#458: the last 3 shas of main).
+pub const KEEP: usize = 3;
+
+/// The side marker file in a cache directory: its text is the side label (`base` is main), its mtime the last use.
+const SIDE_FILE: &str = ".side";
+
+/// Removes the oldest cache directories beyond `keep` per side kind (never `current`). A directory is `<12 hex>-<16 hex>`
+/// with a [`SIDE_FILE`]; anything else in the cache (`wt/`, the lock) is left alone. Returns the removed names.
+pub fn prune(cache: &Path, current: &Path, keep: usize) -> Vec<String> {
+    let mut kinds: BTreeMap<String, Vec<(std::time::SystemTime, PathBuf)>> = BTreeMap::new();
+    for e in fs::read_dir(cache).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        let hex = |s: &str| s.bytes().all(|b| b.is_ascii_hexdigit());
+        let ok = name.split_once('-').is_some_and(|(a, b)| a.len() == 12 && b.len() == 16 && hex(a) && hex(b));
+        let marker = e.path().join(SIDE_FILE);
+        let (Some(kind), true) = (fs::read_to_string(&marker).ok(), ok) else { continue };
+        let when = fs::metadata(&marker).and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+        kinds.entry(kind.trim().to_owned()).or_default().push((when, e.path()));
+    }
+    let mut gone = Vec::new();
+    for mut v in kinds.into_values() {
+        v.sort_by_key(|a| std::cmp::Reverse(a.0));
+        for (_, p) in v.into_iter().skip(keep) {
+            if p != current && fs::remove_dir_all(&p).is_ok() {
+                gone.push(p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+            }
+        }
+    }
+    gone
+}
+
 /// Prepares one side: nothing when cached, else a worktree with the stock base file (or `reuse`, a worktree of the
 /// same commit made by the caller).
 ///
@@ -255,11 +300,8 @@ pub fn prepare(
     pipeline: &BTreeSet<String>,
     reuse: Option<&Path>,
 ) -> Result<Side, String> {
-    let stock =
-        fs::read(repo.join(STOCK)).map_err(|e| format!("{}: {e} (the stock xbe every build patches)", repo.join(STOCK).display()))?;
-    let files: Vec<(String, Option<String>)> = pipeline.iter().map(|p| (p.clone(), show(repo, sha, p))).collect();
-    let out = cache.join(format!("{}-{}", &sha[..12.min(sha.len())], cache_key(sha, &files, &stock)));
-    if BUILT.iter().all(|(f, ..)| OUTPUTS.iter().all(|x| out.join(format!("{f}.{x}")).is_file())) {
+    let (out, cached) = out_dir(repo, cache, sha, pipeline)?;
+    if cached {
         return Ok(Side { label, sha: sha.to_owned(), out, wt: None, owned: false });
     }
     let (wt, owned) = if let Some(r) = reuse {
@@ -301,6 +343,7 @@ pub fn jobs(side: &Side) -> Vec<Job> {
 /// After the jobs: copies each passed build into the cache, removes an owned worktree; one row per cached side.
 pub fn collect(repo: &Path, side: &Side, rows: &[Row]) -> Option<Row> {
     let Some(wt) = &side.wt else {
+        stamp(side);
         return Some(Row::new(format!("build {}", side.label), Verdict::Skip, format!("cached ({})", &side.sha[..12])));
     };
     let _ = fs::create_dir_all(&side.out);
@@ -321,7 +364,23 @@ pub fn collect(repo: &Path, side: &Side, rows: &[Row]) -> Option<Row> {
     if side.owned {
         worktree_remove(repo, wt);
     }
+    if complete(&side.out) {
+        stamp(side);
+    }
     None
+}
+
+/// Whether `out` holds every output of every flavour.
+fn complete(out: &Path) -> bool {
+    BUILT.iter().all(|(f, ..)| OUTPUTS.iter().all(|x| out.join(format!("{f}.{x}")).is_file()))
+}
+
+/// Marks `side.out` as used now (its kind and mtime) and prunes the cache to [`KEEP`] per kind.
+fn stamp(side: &Side) {
+    let _ = fs::write(side.out.join(SIDE_FILE), side.label);
+    if let Some(cache) = side.out.parent() {
+        prune(cache, &side.out, KEEP);
+    }
 }
 
 /// A copy of `img` with every occurrence of each tag zeroed (the build tag is not product content).
@@ -487,6 +546,82 @@ mod tests {
         assert!(!pta.iter().any(|a| a == "--force" || a == "gate-pta"), "{pta:?}");
         assert_eq!(jobs[2].env, [("CARGO_TARGET_DIR".to_owned(), format!("{ts}/gate/target"))]);
         let _ = fs::remove_dir_all(&t);
+    }
+
+    /// #458: the one shared main-build cache keeps the last [`KEEP`] builds per side kind, never the one in use, and leaves
+    /// anything else in the cache (wt/, the lock) alone.
+    #[test]
+    fn prune_keeps_the_last_three_per_kind() {
+        let c = std::env::temp_dir().join(format!("gate-prune-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&c);
+        let dir = |n: u32, kind: &str| {
+            let d = c.join(format!("{n:012x}-{n:016x}"));
+            fs::create_dir_all(&d).unwrap();
+            fs::write(d.join(SIDE_FILE), kind).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            d
+        };
+        let bases: Vec<PathBuf> = (1..=5).map(|n| dir(n, "base")).collect();
+        let head = dir(9, "head");
+        fs::create_dir_all(c.join("wt/keep")).unwrap();
+        fs::write(c.join("gate.lock"), "").unwrap();
+        let gone = prune(&c, &bases[4], KEEP);
+        assert_eq!(gone.len(), 2, "{gone:?}");
+        assert!(!bases[0].exists() && !bases[1].exists() && bases[2].exists() && bases[3].exists() && bases[4].exists());
+        assert!(head.exists() && c.join("wt/keep").exists() && c.join("gate.lock").exists());
+        // the directory in use survives even when it is the oldest
+        let old = dir(0xa, "base");
+        fs::write(old.join(SIDE_FILE), "base").unwrap();
+        let _ = prune(&c, &bases[2], 1);
+        assert!(bases[2].exists(), "the current directory is never removed");
+        let _ = fs::remove_dir_all(c);
+    }
+
+    /// #458: a complete cache directory is "cached" and a second `prepare` makes no worktree and no jobs; the cache hit also
+    /// stamps it (kind and last use) so [`prune`] counts it.
+    #[test]
+    fn a_complete_cache_directory_is_reused() {
+        let t = std::env::temp_dir().join(format!("gate-reuse-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&t);
+        let g = |args: &[&str]| {
+            let o = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&t)
+                .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(o.status.success(), "{args:?}");
+            String::from_utf8_lossy(&o.stdout).trim().to_owned()
+        };
+        fs::create_dir_all(t.join("base")).unwrap();
+        fs::write(t.join(STOCK), b"stock").unwrap();
+        fs::write(t.join("f.txt"), "f").unwrap();
+        g(&["init", "-q"]);
+        fs::write(t.join(".gitignore"), "base/
+").unwrap();
+        g(&["add", "-A"]);
+        g(&["commit", "-q", "-m", "x"]);
+        let sha = g(&["rev-parse", "HEAD"]);
+        let cache = t.join("cache");
+        let pipe: BTreeSet<String> = BTreeSet::new();
+        let (out, cached) = out_dir(&t, &cache, &sha, &pipe).unwrap();
+        assert!(!cached);
+        fs::create_dir_all(&out).unwrap();
+        for (f, ..) in BUILT {
+            for x in OUTPUTS {
+                fs::write(out.join(format!("{f}.{x}")), "x").unwrap();
+            }
+        }
+        let side = prepare(&t, &cache, "base", &sha, &pipe, None).unwrap();
+        assert!(side.wt.is_none() && jobs(&side).is_empty(), "a complete directory builds nothing");
+        let row = collect(&t, &side, &[]).expect("a cached side reports a row");
+        assert!(row.note.starts_with("cached ("), "{}", row.note);
+        assert_eq!(fs::read_to_string(out.join(SIDE_FILE)).unwrap(), "base");
+        // one output missing: not cached
+        fs::remove_file(out.join("release.map")).unwrap();
+        assert!(!out_dir(&t, &cache, &sha, &pipe).unwrap().1);
+        let _ = fs::remove_dir_all(t);
     }
 
     #[test]

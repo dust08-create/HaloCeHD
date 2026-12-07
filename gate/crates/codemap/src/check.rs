@@ -83,12 +83,14 @@ pub fn load(root: &Path) -> Result<Data, String> {
 /// The exact rows to append to docs/codemap/descriptions.tsv for the items that have none (tab separated:
 /// id, kind, owner_text, agent_text; the owner text is at most 320 characters, the agent text must not repeat it).
 fn missing_rows(items: &Items, at: &HashMap<String, usize>) -> Vec<String> {
-    let mut rows = vec!["add these rows to docs/codemap/descriptions.tsv (tab separated), then replace the two texts:".to_owned()];
+    // #458: both texts are the placeholder the check rejects, so a row pasted unchanged fails (never a stub that passes)
+    let mut rows = vec![
+        "add these rows to docs/codemap/descriptions.tsv (tab separated), then replace both texts (as printed they fail as placeholders):"
+            .to_owned(),
+    ];
     rows.extend(items.list.iter().filter(|i| !at.contains_key(&i.id)).map(|i| {
-        format!(
-            "  {}\t{}\t{}: what it does, for the owner.\t{}: contract, callers, what it reads and writes.",
-            i.id, i.kind, i.name, i.name
-        )
+        let text = if i.kind == "function" { descr::PLACEHOLDERS[0] } else { descr::PLACEHOLDERS[1] };
+        format!("  {}	{}	{text}	{text}", i.id, i.kind)
     }));
     rows
 }

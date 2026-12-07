@@ -24,7 +24,7 @@ Builds a SNAPSHOT of HEAD (D-proc-113, #347: a persistent detached worktree buil
 stay dirty (and be edited) during a long build; uncommitted edits are NOT in the build (a note says so). Every build.py process takes
 one slot of the box-wide 6-slot CPU pool (tools/cpu_slots.py) and the slot wait is printed apart from the build time. A builds/<tag>.xbe of the same commit + flavour is reused;
 one of another commit is refused unless --force. The --base ref (default main) is built once per sha into
-builds/.main_<sha12>/ (a temporary detached worktree, its own build.py defaults) and reused while that sha is unchanged;
+<gate cache>/main-sizes/<sha12>/ (~/.cache/halo720-gate, $GATE_CACHE; #458; a temporary detached worktree, its own build.py defaults) and reused while that sha is unchanged;
 a base flavour that does not build with its own default cave is retried with this tree's default (noted in the table).
 Prints flavour, tag, cave used/size, asm part used/free (below OCC_OFF), C module used/free (to the cave end) and the
 delta in used bytes vs base; writes the same table to builds/<TAG>.build_all.txt. Exit 1 if any flavour fails."""
@@ -179,8 +179,9 @@ def base_tag(sha, tag):
 
 
 def base_numbers(ref, sha, want, jobs, tag):
-    """{flavour name: (numbers, note)} for ref, cached in builds/.main_<sha12>/summary.json"""
-    cdir = os.path.join(ROOT, 'builds', '.main_' + sha[:12]); summ = os.path.join(cdir, 'summary.json')
+    """{flavour name: (numbers, note)} for ref, cached in <gate cache>/main-sizes/<sha12>/summary.json (#458: the gate's one shared cache folder; the last 3 shas are kept)"""
+    sizes = os.path.join(os.environ.get('GATE_CACHE') or os.path.expanduser('~/.cache/halo720-gate'), 'main-sizes')
+    cdir = os.path.join(sizes, sha[:12]); summ = os.path.join(cdir, 'summary.json')
     have = json.load(open(summ)) if os.path.exists(summ) else {}
     ck = lambda f: '%s:%d' % (f[1], len(tag))                  # cache key: flavour + tag length
     todo = [f for f in want if ck(f) not in have]
@@ -189,8 +190,8 @@ def base_numbers(ref, sha, want, jobs, tag):
             cc = sysutil.tool('cc')
             if os.path.isabs(cc): os.environ['H720_TOOLCHAIN'] = os.path.dirname(cc)
         os.makedirs(cdir, exist_ok=True)
-        for old in os.listdir(os.path.join(ROOT, 'builds')):     # one base cache at a time
-            if old.startswith('.main_') and old != os.path.basename(cdir): shutil.rmtree(os.path.join(ROOT, 'builds', old), ignore_errors=True)
+        olds = sorted((d for d in os.listdir(sizes) if os.path.join(sizes, d) != cdir), key=lambda d: os.path.getmtime(os.path.join(sizes, d)), reverse=True)
+        for old in olds[2:]: shutil.rmtree(os.path.join(sizes, old), ignore_errors=True)   # keep the last 3 shas (this one and 2 more)
         wt = tempfile.mkdtemp(prefix='h720-base-'); os.rmdir(wt)
         if git('worktree', 'add', '--detach', '-q', wt, sha) is None: sys.exit('build_all: git worktree add %s failed' % sha[:12])
         try:
