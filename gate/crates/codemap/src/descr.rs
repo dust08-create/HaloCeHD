@@ -158,7 +158,7 @@ pub fn read(root: &Path) -> Result<(Vec<Desc>, HashMap<String, usize>), String> 
     Ok((list, at))
 }
 
-const PLACEHOLDERS: [&str; 2] = [
+pub const PLACEHOLDERS: [&str; 2] = [
     "The specific effect and calling restrictions of this routine are not established.",
     "The meaning and update timing of this stored value or allocation are not established.",
 ];
