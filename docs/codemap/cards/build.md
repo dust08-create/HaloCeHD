@@ -8,15 +8,10 @@ Release cave: <span title="6548 bytes">6.39 KB</span> (includes alignment).
 ## Routines
 
 - `kernel_init` — kernel_init enters cave 0x3B5000 from the initial 0x15CB1 CALL before device creation (src/asm/10_core_hooks.asm:10)
-- `ui_map_load_hook` — ui_map_load_hook: continues the original map load and injects the mod options when the HUD map is loaded (src/asm/20_menu.asm:108)
-- `mod_opts_init` — mod_opts_init: sets option selectors from the current settings when a mod options page opens (src/asm/20_menu.asm:282)
-- `mod_opts_save` — mod_opts_save: reads the edited selectors back into settings when the player accepts and leaves an options page (src/asm/20_menu.asm:327)
-- `hud_draw_hook` — hud_draw_hook: switches from the main RT to the sharp HUD layout, enlarging the world first when the selected wide-frame path needs it (src/asm/10_core_hooks.asm:1143)
-- `gdi2_dispatch` — gdi2_dispatch: updates the help text for the focused mod option and its current selected value (src/asm/20_menu.asm:384)
 - `ui_map_load_hook` — ui_map_load_hook: continues the original map load and injects the mod options when the HUD map is loaded (src/asm/20_menu.asm:96)
 - `mod_opts_save` — mod_opts_save: reads the edited selectors back into settings when the player accepts and leaves an options page (src/asm/20_menu.asm:133)
 - `gdi2_dispatch` — gdi2_dispatch: stub of the help-line and edit-list update (src/asm/20_menu.asm:147)
-- `hud_draw_hook` — hud_draw_hook: switches from the main RT to the sharp HUD layout, enlarging the world first when the selected wide-frame path needs it (src/asm/10_core_hooks.asm:1145)
+- `hud_draw_hook` — hud_draw_hook: switches from the main RT to the sharp HUD layout, enlarging the world first when the selected wide-frame path needs it (src/asm/10_core_hooks.asm:1143)
 - `kx_export` — kx_export: finds or checks a console-kernel export when shared helpers need a system service (src/helpers.h:45)
 - `sse_sqrt` — sse_sqrt: calculates a square root for geometric helpers using the console’s supported scalar floating-point instruction (src/helpers.h:16)
 - `str_cat` — str_cat: appends a terminated string to a caller-supplied text buffer while file paths or messages are assembled (src/helpers.h:52)
@@ -39,10 +34,8 @@ Release cave: <span title="6548 bytes">6.39 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: crash (1), culler (2), dev (5), gpu (7), memory (3), playtest (1), ui (2).
-Called by: crash (6), culler (6), dev (66), filesystem (14), frame (1), geaa (22), memory (3), profiling (6).
 Calls: crash (1), culler (2), dev (5), gpu (5), memory (3), playtest (1), ui (4).
-Called by: crash (6), culler (6), dev (66), filesystem (14), frame (1), geaa (22), memory (2), profiling (6).
+Called by: crash (6), culler (6), dev (66), filesystem (14), frame (1), geaa (22), memory (3), profiling (6).
 
 ## Buffers and lifetime
 

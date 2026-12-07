@@ -244,18 +244,26 @@ pub fn build(root: &str, a: &Args) -> Res<()> {
     let src = abspath(a.src.as_deref().unwrap_or(&join(root, "src/halo720.asm")));
     // the git snapshot, taken once
     let commit = git(root, &["rev-parse", "HEAD"]);
-    let status = git(root, &["status", "--porcelain"]);
+    let status = crate::dirty::scan(Path::new(root)); // #452: the one dirty-tree rule
     let describe = git(root, &["describe", "--always", "--dirty"]);
     let why = if commit.is_none() {
         Some("not a git repo".to_owned())
-    } else if status.as_ref().is_none_or(|s| !s.is_empty()) {
-        Some(format!("working tree is dirty:\n{}", status.as_deref().unwrap_or("(git status failed)")))
+    } else if let Err(e) = &status {
+        Some(e.clone())
+    } else if let Some(d) = status.as_ref().ok().and_then(|r| r.refusal(Path::new(root))) {
+        Some(format!("working tree is dirty: {d}"))
     } else if git(root, &["ls-files", "--error-unmatch", "--", &src]).is_none() {
         Some(format!("--src {src} is not a tracked file of this repo"))
     } else {
         None
     };
     let dirty = why.is_some();
+    if let Some(w) = status.as_ref().ok().and_then(crate::dirty::Report::warning) {
+        println!("{w}");
+    }
+    if dirty && a.dirty {
+        println!("WARN: --dirty: building from a dirty tree or outside git (local experiment, never deploy it)");
+    }
     if let Some(why) = why.filter(|_| !a.dirty) {
         return Err(Fail::exit(format!(
             "refusing to build: {why}\ncommit first, or pass --dirty for a local experiment (never deploy it)"
