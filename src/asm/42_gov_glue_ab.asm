@@ -248,9 +248,7 @@ k_gov_100:      dd 0.001
 ; not DEV = window begin + end only, DEV = all)
 stats_tier:
     push    eax
-    pushad
-    call    OCC_pf_ov_sync
-    popad
+    call    OCC_pf_ov_sync                    ; (inside the pushad frame of popts_hotkey; pf_ov_sync must stay x87/MMX/SSE-free or be bracketed by occ_xsave/occ_xrest)
     mov     ah, [set_pstats]
     test    ah, ah                            ; (owner rule: the test recorder costs only on the DEV level):
     jnz     .pk                               ; DEV went off -> give the 384 KB record pool back
