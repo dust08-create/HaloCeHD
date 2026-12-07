@@ -4685,16 +4685,11 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 
 ## No observed readers (review candidates, not proof of unused memory)
 
-- `res_mode_dyn` at `src/asm/30_res_modes.asm:87` ((1) * (10) * <span title="4 bytes">4 B</span>)
-- `viewport_phys` at `src/asm/30_res_modes.asm:529` ((1) * (6) * <span title="4 bytes">4 B</span>)
-- `ms_samples` at `src/asm/30_res_modes.asm:546` ((1) * (10) * <span title="1 bytes">1 B</span>)
-- `s_ab_outl` at `src/asm/42_gov_glue_ab.asm:321` ((1) * (bytes('OUTLINE', 0)) * <span title="1 bytes">1 B</span>)
-- `s_ab_gov` at `src/asm/42_gov_glue_ab.asm:323` ((1) * (bytes('GOV', 0)) * <span title="1 bytes">1 B</span>)
 - `res_mode_dyn` at `src/asm/30_res_modes.asm:88` ((1) * (10) * <span title="4 bytes">4 B</span>)
 - `viewport_phys` at `src/asm/30_res_modes.asm:530` ((1) * (6) * <span title="4 bytes">4 B</span>)
 - `ms_samples` at `src/asm/30_res_modes.asm:547` ((1) * (10) * <span title="1 bytes">1 B</span>)
-- `s_ab_outl` at `src/asm/42_gov_glue_ab.asm:329` ((1) * (bytes('OUTLINE', 0)) * <span title="1 bytes">1 B</span>)
-- `s_ab_gov` at `src/asm/42_gov_glue_ab.asm:331` ((1) * (bytes('GOV', 0)) * <span title="1 bytes">1 B</span>)
+- `s_ab_outl` at `src/asm/42_gov_glue_ab.asm:321` ((1) * (bytes('OUTLINE', 0)) * <span title="1 bytes">1 B</span>)
+- `s_ab_gov` at `src/asm/42_gov_glue_ab.asm:323` ((1) * (bytes('GOV', 0)) * <span title="1 bytes">1 B</span>)
 - `lsc_sbuf` at `src/asm/45_occ_glue.asm:2139` ((8 * 4) * (1) * <span title="4 bytes">4 B</span>)
 - `g_sky_tiles` at `src/asm/46_sky.asm:417` ((1) * (4) * <span title="4 bytes">4 B</span>)
 - `gm_set_names` at `src/asm/49_gpu_markers.asm:238` ((1) * (8) * <span title="4 bytes">4 B</span>)
