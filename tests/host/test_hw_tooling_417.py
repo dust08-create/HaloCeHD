@@ -37,7 +37,7 @@ class Fit(unittest.TestCase):
 
     def test_no_bridge_job_means_no_check_and_sleep_counts_its_seconds(self):
         self.assertIsNone(IJ.fit_problem(hw, [['to_game']], 't1', None))
-        self.assertIsNone(self.problem(['sleep 100', 'health', 'keep'], None, 170))
+        self.assertIsNone(self.problem(['sleep 100', 'health', 'keep'], None, 210))
         self.assertIsNotNone(self.problem(['sleep 100', 'health'], None, 110))
 
     def test_413_plan_fits_1740_s_but_three_deploys_and_a_menu_load_do_not(self):      # #422

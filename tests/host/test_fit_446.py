@@ -47,26 +47,26 @@ def cmd_at(c):                                                                 #
     return i
 
 
-def plan_s(text, restore=None):
-    rows, run, link, rest = IJ.fit_plan(hw, split(text), restore, cmd_at)
-    return run + link + rest
+def plan_s(text, restore=None, link=True):
+    rows, run, lk, rest = IJ.fit_plan(hw, split(text), restore, cmd_at)
+    return run + (lk if link else 0.0) + rest
 
 
 class Estimate(unittest.TestCase):
     def test_428e_plan_is_within_1_5x_of_its_151_s(self):
-        s = plan_s(PLAN_428E)
+        s = plan_s(PLAN_428E, link=False)                                          # the commands: the 100 s link allowance is a reserve for a drop, not a time the run takes
         self.assertLessEqual(s, 1.5 * 151.1); self.assertGreaterEqual(s, 151.1 / 1.5)
 
     def test_413k_plan_is_within_1_5x_of_its_390_s(self):
-        s = plan_s(PLAN_413K)
+        s = plan_s(PLAN_413K, link=False)
         self.assertLessEqual(s, 1.5 * 390.4); self.assertGreaterEqual(s, 390.4 / 1.5)
 
     def test_the_link_allowance_is_counted_once_per_job(self):
         c = split('peek a len=1 ;; peek b len=1 ;; health ;; screenshot fetch=true')
-        self.assertEqual(IJ.link_allowance(hw, c), hw.LINK_RETRY_S)
+        self.assertEqual(IJ.link_allowance(hw, c), 100.0)
         self.assertEqual(IJ.link_allowance(hw, split('press A ;; poke x hex=01 ;; sleep 3')), 0.0)
         rows, run, link, rest = IJ.fit_plan(hw, c, None)
-        self.assertEqual(link, hw.LINK_RETRY_S); self.assertEqual(run, sum(s for _, s in rows))
+        self.assertEqual(link, IJ.LINK_ALLOWANCE_S); self.assertEqual(run, sum(s for _, s in rows))
 
     def test_recalibrated_commands_are_typical_times_with_the_margin(self):
         one = lambda t: IJ.command_s(hw, t.split())
@@ -74,6 +74,9 @@ class Estimate(unittest.TestCase):
         self.assertAlmostEqual(one('buttons names=A'), IJ.TYPICAL_S['buttons'] * IJ.FIT_MARGIN)
         self.assertGreater(one('buttons names=X,Y frames=24'), one('buttons names=A'))
         self.assertGreater(one('screenshot fetch=true'), one('screenshot'))
+        self.assertAlmostEqual(one('menu_path page1'), hw.menu_path_s('page1') * 0.31 * IJ.FIT_MARGIN)        # measured ratio
+        self.assertAlmostEqual(one('menu_path page2'), hw.menu_path_s('page2') * 0.5 * IJ.FIT_MARGIN)         # not measured: cautious ratio
+        self.assertAlmostEqual(one('menu_path resolution'), hw.menu_path_s('resolution') * 0.31 * IJ.FIT_MARGIN)
         self.assertEqual(one('sleep 7'), 7.0)                                      # sleep is exact: no margin
         self.assertLess(one('menu_path page1'), 0.5 * hw.menu_path_s('page1'))     # was the worst case (322 s)
         self.assertEqual(one('ensure_build tag=t1'), hw.DEPLOY_WAIT * hw.TS + 2 * hw.MAILBOX_S + hw.MARGIN)   # thin data: the worst case stays
@@ -136,6 +139,31 @@ class Ledger(unittest.TestCase):
         ok, out = s.run_fit('health', 0, restore='t261mrpta'); s.assertTrue(ok)
         ok, out = s.run_fit('health', 1800 - 700, restore='t261mrpta'); s.assertFalse(ok, out)   # cap 700: soft end 640, restore alone 620 + health + link
 
+    def test_a_missing_ledger_is_refused_not_zero_used(s):
+        (s.ag / 'hw_log.jsonl').unlink(missing_ok=True)
+        old = hw.MOD; hw.MOD = str(Path(s.tmp.name) / 'wt' / '446')                # no <ancestor>/agent/hw_log.jsonl above it
+        s.addCleanup(lambda: setattr(hw, 'MOD', old))
+        env = os.environ.pop('HW_AGENT_DIR', None); s.addCleanup(lambda: env and os.environ.__setitem__('HW_AGENT_DIR', env))
+        out = []; ok = IJ.fit_report(hw, split('health'), None, s.TICKET, cmd_at=cmd_at, out=out.append)
+        s.assertFalse(ok); s.assertEqual(out[-1], 'REFUSED'); s.assertIn('no ledger', out[-2])
+
+    def test_the_worktree_finds_the_checkouts_agent_dir_two_levels_up(s):
+        root = Path(s.tmp.name) / 'proj'; (root / 'agent').mkdir(parents=True); (root / 'wt' / '413').mkdir(parents=True)
+        old = (hw.MOD, hw.AG); hw.MOD = str(root / 'wt' / '413'); hw.AG = str(root / 'wt' / 'agent')     # hw.AG as hw.py computes it in a worktree: wt/agent (does not exist)
+        s.addCleanup(lambda: (setattr(hw, 'MOD', old[0]), setattr(hw, 'AG', old[1])))
+        env = os.environ.pop('HW_AGENT_DIR', None); s.addCleanup(lambda: env and os.environ.__setitem__('HW_AGENT_DIR', env))
+        s.assertIsNone(IJ.ledger_dir(hw))
+        (root / 'agent' / 'hw_log.jsonl').write_text(json.dumps(dict(ts=1e9, kind='job', cmd='end', args=dict(job='413-a', ticket=413), seconds=2345.0)) + chr(10))
+        s.assertEqual(IJ.ledger_dir(hw), str(root / 'agent'))
+        s.cfg.write_text('default' + chr(9) + 't261mrpta' + chr(10))
+        out = []; ok = IJ.fit_report(hw, split('health'), None, 413, cmd_at=cmd_at, out=out.append)
+        s.assertTrue(any('used 39.1 of 30 console min' in l for l in out), out)                    # the real ledger's 2345 s, not 0 s of a missing wt/agent
+
+    def test_continuation_plans_say_the_real_run_skips_the_check(s):
+        s.ledger(0); out = []
+        IJ.fit_report(hw, split('health'), None, s.TICKET, cmd_at=cmd_at, out=out.append, continuation='446-a')
+        s.assertIn('@446-a continuation', out[0])
+
 
 class Cli(unittest.TestCase):
     """`hw_cmds_job.py --fit --ticket N ...` as a process: nothing sent, no lease, no console (HW_AGENT_DIR is a temp dir that has no agent files)"""
@@ -153,6 +181,16 @@ class Cli(unittest.TestCase):
         s.assertNotIn('lease {', out); s.assertEqual(sorted(p.name for p in s.ag.iterdir()), ['hw_log.jsonl'])       # no lease record, no mailbox file
         rc, out, err = s.fit('--fit --ticket 446 ensure_build tag=t1 ;; sleep 20 ;; health'.split(), 1800 - 300)
         s.assertEqual(rc, 2); s.assertIn('REFUSED', out); s.assertIn('ticket budget left', out)
+
+    def test_fit_from_another_cwd_and_with_a_missing_ledger(s):
+        s.ledger(500)
+        env = dict(os.environ, HW_AGENT_DIR=str(s.ag))
+        with tempfile.TemporaryDirectory() as other:                               # run from a different cwd, as an agent in a worktree does
+            p = subprocess.run([sys.executable, str(ROOT / 'tools' / 'measure' / 'hw_cmds_job.py'), '--fit', '--ticket', '446', 'health'], capture_output=True, text=True, env=env, cwd=other, timeout=120)
+            s.assertEqual(p.returncode, 0, p.stderr); s.assertIn('used 500 s', p.stdout)
+            (s.ag / 'hw_log.jsonl').unlink()
+            p = subprocess.run([sys.executable, str(ROOT / 'tools' / 'measure' / 'hw_cmds_job.py'), '--fit', '--ticket', '446', 'health'], capture_output=True, text=True, env=env, cwd=other, timeout=120)
+            s.assertEqual(p.returncode, 2); s.assertIn('no ledger', p.stdout); s.assertIn('REFUSED', p.stdout); s.assertNotIn('FITS', p.stdout)
 
     def test_fit_needs_a_ticket(s):
         rc, out, err = s.fit('--fit health'.split(), 0); s.assertEqual(rc, 2); s.assertIn('--ticket', err)

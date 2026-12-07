@@ -72,7 +72,7 @@ bad = None if at else menu_wait_map(cmds)
 if bad:                                                                        # before the lease: nothing sent, nothing to undo
     print('hw_cmds_job: refused: `%s` with no to_game / scene-load / scene-prepare before it: wait-map waits for screen=game and the console sits on the menu after an ensure_build / relaunch; '
           'put the load first (scene-load / scene-prepare wait for the level themselves)' % ' '.join(bad), file=sys.stderr); sys.exit(2)
-if fit_only: sys.exit(0 if IJ.fit_report(hw, cmds, restore_tag, fit_ticket, cmd_at=cmd_at) else 2)   # #446: the same estimate and ledger as the check below; no lease, nothing sent
+if fit_only: sys.exit(0 if IJ.fit_report(hw, cmds, restore_tag, fit_ticket, cmd_at=cmd_at, continuation=at) else 2)   # #446: the same estimate and ledger as the check below; no lease, nothing sent
 fit_check = '--no-fit-check' not in argv
 bad = IJ.fit_problem(hw, cmds, restore_tag, hw.JOB_SOFT, cmd_at=cmd_at) if fit_check and not at else None
 if bad:                                                                        # #417: before the lease: a job whose commands + restore cannot fit its ticket time is refused, not started

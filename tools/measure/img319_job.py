@@ -102,7 +102,10 @@ LOADER_CMDS = ('to_game', 'scene-load', 'scene-prepare')
 FIT_MARGIN = 1.3                                                                # a stated margin over the typical (median) time of a command; sleep is exact, the worst cases carry theirs already
 TYPICAL_S = {'press': 1.4, 'buttons': 1.4, 'peek': 1.2, 'poke': 0.5, 'health': 3.2, 'screenshot': 4.0}   # s, medians (comment above); screenshot fetch=true: SCREENSHOT_FETCH_S
 SCREENSHOT_FETCH_S = 14.0                                                       # screenshot + the get of the picture (median of 8 fetched shots: 13.0 / 9.1 + 3.9 ...)
-MENU_TYPICAL = 0.31                                                             # typical / worst case of menu_ready and menu_path (page1: ~100 s real of 322 s modelled)
+MENU_TYPICAL = 0.31                                                             # typical / worst case of menu_ready and menu_path page1 (MEASURED: page1 ~100 s real of 322 s modelled; menu_ready 25 - 44 s of 186 s)
+MENU_PATH_UNMEASURED = 0.5                                                      # the other paths (profile, mod_options, page2..page4): NOT measured yet, a more cautious ratio until a run gives their time (page1 / resolution only have data)
+MENU_PATH_MEASURED = ('page1', 'resolution')
+LINK_ALLOWANCE_S = 100.0                                                        # #446 review: once per job; covers the worst link drop seen (94 s, 413-n, 12-07); the 60 s soft margin of the bridge is kept
 PLAIN_S = {'pads': 30.0, 'settle': 30.0, 'get': 30.0, 'put': 30.0}             # #422 p95 worst cases kept (no per-command data for them: the release's own pads / settle are in the job's 60 s margin)
 LINK_CMDS = ('screenshot', 'health', 'state', 'menu_ready', 'menu_path')                                  # #439: hw_cmds_job commands made of idempotent reads (health pings, state peeks, a screenshot's get): resent after a link drop
 PLAIN_DEFAULT_S = 15.0                                                        # a command not in a table: the old flat worst case
@@ -134,7 +137,9 @@ def command_s(hw, c, k=0):
     if n == 'to_game': return hw.to_game_step_s(100, 'menu')
     if n in ('scene-load', 'scene-prepare'): return hw.to_game_step_s(100, 'menu') + 3 * hw.cmd_s(10)
     if n == 'wait-map': return float(c[k + 1]) * hw.TS + hw.cmd_s(10) if len(c) > k + 1 and c[k + 1].replace('.', '', 1).isdigit() else 60 * hw.TS + hw.cmd_s(10)
-    if n == 'menu_path': return (hw.menu_path_s(c[k + 1].split('=', 1)[-1]) if len(c) > k + 1 else hw.MENU_READY_S) * MENU_TYPICAL * FIT_MARGIN
+    if n == 'menu_path':
+        name = c[k + 1].split('=', 1)[-1] if len(c) > k + 1 else None
+        return (hw.menu_path_s(name) if name else hw.MENU_READY_S) * (MENU_TYPICAL if name is None or name in MENU_PATH_MEASURED else MENU_PATH_UNMEASURED) * FIT_MARGIN
     if n == 'menu_ready': return hw.MENU_READY_S * MENU_TYPICAL * FIT_MARGIN  # (derived, not a second number)
     if n == 'screenshot': return (SCREENSHOT_FETCH_S if _arg(c, k, 'fetch') in ('true', '1', 'True') else TYPICAL_S[n]) * FIT_MARGIN
     if n in ('press', 'buttons'):
@@ -146,9 +151,9 @@ def command_s(hw, c, k=0):
 
 def link_allowance(hw, cmds, cmd_at=lambda c: 0):
     """#439 / #446: s the plan may lose to console link drops: each idempotent read (LINK_SAFE, or a command made of them: LINK_CMDS) can be sent again after a drop
-    (wait for the link + the read again, hw.LINK_RETRY_S). Counted ONCE per job (#446: it was hw.LINK_PLAN_DROPS = 2 times: 70 s, a drop every 1.5 - 5 min but a job rarely loses two)"""
+    (LINK_ALLOWANCE_S: the worst drop seen, 94 s). Counted ONCE per job (#446: it was hw.LINK_PLAN_DROPS = 2 times hw.LINK_RETRY_S = 70 s)"""
     k = sum(1 for c in cmds if c[cmd_at(c)] in hw.LINK_SAFE or c[cmd_at(c)] in LINK_CMDS)
-    return hw.LINK_RETRY_S if k else 0.0
+    return LINK_ALLOWANCE_S if k else 0.0
 
 
 def fit_plan(hw, cmds, restore_tag, cmd_at=lambda c: 0):
@@ -177,11 +182,31 @@ def ticket_left_s(hw, ticket, now=None):
     return cap - min(hw_bridge.JOB_MARGIN_S, cap / 4.0), b
 
 
-def fit_report(hw, cmds, restore_tag, ticket, cmd_at=lambda c: 0, out=print):
-    """#446: print the per-command estimates, the total, the ticket time left and FITS / REFUSED; True when it fits. Sends nothing to the console."""
+def ledger_dir(hw):
+    """#446 review: the agent dir whose hw_log.jsonl is the console-time ledger, or None. HW_AGENT_DIR when set (a missing ledger there is None: it was named on purpose); else hw.AG
+    (<parent of the checkout>/agent: right in the checkout, WRONG in a worktree wt/<t>, where it names wt/agent and budget_used would read 0 s); else the first <ancestor>/agent that has
+    the ledger, walking up from the checkout (wt/<t> -> the project folder)"""
+    env = os.environ.get('HW_AGENT_DIR')
+    if env: return env if os.path.isfile(os.path.join(env, 'hw_log.jsonl')) else None
+    if os.path.isfile(os.path.join(hw.AG, 'hw_log.jsonl')): return hw.AG
+    d = os.path.abspath(hw.MOD)
+    for _ in range(4):
+        d = os.path.dirname(d)
+        if os.path.isfile(os.path.join(d, 'agent', 'hw_log.jsonl')): return os.path.join(d, 'agent')
+    return None
+
+
+def fit_report(hw, cmds, restore_tag, ticket, cmd_at=lambda c: 0, out=print, continuation=None):
+    """#446: print the per-command estimates, the total, the ticket time left and FITS / REFUSED; True when it fits. Sends nothing to the console. The ledger is the real agent dir's
+    hw_log.jsonl (ledger_dir); without it the answer is REFUSED (budget_used would count 0 s used and say FITS). continuation = the job id of an `@JOB` plan: the real run skips the fit check then
+    (it continues a leased job), so the verdict is for information"""
     rows, run, link, rest = fit_plan(hw, cmds, restore_tag, cmd_at)
+    if continuation: out('@%s continuation: the real run skips the fit check (it reuses that lease); the verdict below is information only' % continuation)
     for text, s in rows: out('%7.1f s  %s' % (s, text[:100]))
     out('commands %.0f s + link allowance %.0f s%s = %.0f s (the lease release, ~%.0f s, runs inside the 60 s margin)' % (run, link, ' + restore %.0f s' % rest if rest else '', run + link + rest, RELEASE_S))
+    d = ledger_dir(hw)
+    if d is None: out('no ledger: agent/hw_log.jsonl not found (set HW_AGENT_DIR to the checkout agent dir); the ticket time used is unknown'); out('REFUSED'); return False
+    hw.AG = d
     try: left, b = ticket_left_s(hw, ticket)
     except hw.HwError as e:                                                    # (NotSent is an HwError: the ticket has no time at all)
         out('ticket #%d: %s' % (ticket, e)); out('REFUSED'); return False
