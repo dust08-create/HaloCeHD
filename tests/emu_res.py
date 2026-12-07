@@ -453,6 +453,7 @@ def hy_state(tag, fn, **kw):
     for r, v in sent.items(): E.mu.reg_write(r, v)
     E.call(S[fn], **kw)
     bad = [hex(r) for r, v in sent.items() if E.mu.reg_read(r) != v]
+    assert not bad and E.mu.reg_read(UC_X86_REG_ESP) == 0x50F000, '%s: registers clobbered %s / esp unbalanced' % (tag, bad)
     g = lambda n: E.r32(S[n]) if n in S else -1
     print('  %-34s clobbered %s esp %s | active %d ran %d count %d ir %d W %d H %d resolve_push %x | bounds %s win/safe %s' % (
         tag, bad, E.mu.reg_read(UC_X86_REG_ESP) == 0x50F000, g('g_hy_active'), g('g_hy_ran'), g('g_hy_count'), g('g_ir'), g('g_res_W'), g('g_res_H'), g('g_resolve_push'),
@@ -470,6 +471,38 @@ for mode, msaa in ((2, 0), (6, 0), (2, 1), (1, 0)):
                 hy_state('cine_overlay_hook (2nd, rescale)', fn)
             hy_state('hybrid_end', 'hybrid_end')
             hy_state('hybrid_end (idle)', 'hybrid_end')
+
+# the same states as checks (the loop above only prints, for the main-vs-branch diff): the values main's asm gives
+def hy_run(fn, mode, players, low24, df=False, direct=0, mark=0):
+    hy_ctx(mode, 0, players, True, 1, low24)
+    E.mu.mem_write(S['g_hy_direct'], bytes([direct])); E.mu.mem_write(S['g_hy_mark_at'], bytes([mark]))
+    cnt0 = E.r32(S['g_hy_count']); gm = []
+    h = E.mu.hook_add(UC_HOOK_CODE, lambda uc, a, sz, ud: gm.append(a), begin=S['hy_gmark'], end=S['hy_gmark'])
+    if df: E.mu.reg_write(UC_X86_REG_EFLAGS, E.mu.reg_read(UC_X86_REG_EFLAGS) | 0x400)     # DF set by the caller: the stub's cld must clear it
+    hy_state('check ' + fn, fn)
+    E.mu.hook_del(h)
+    return E.r32(S['g_hy_active']), E.r32(S['g_hy_count']) - cnt0, len(gm)
+B720 = (0, 0, 720, 1280); W720 = (0, 0, 720, 1280, 54, 47, 666, 1232)
+for fn in ('hybrid_begin', 'cine_overlay_hook', 'hud_draw_hook'):
+    a, dc, _ = hy_run(fn, 2, None, 2); assert (a, dc) == (0, 0), fn + ': word 0x24 = 2 must not start the UI state'
+    assert [l[0] for l in E.log] in ([], ['cine_draw'], ['hud_draw']), fn + ': no stub call but the hooked draw: %s' % [l[0] for l in E.log]
+    a, dc, _ = hy_run(fn, 2, None, 0)
+    assert (a, dc) == (1, 1), fn + ': players NULL + word 0: UI state on, count + 1'
+    assert struct.unpack('<4H', E.mem(0x2FC6F4, 8)) == B720 and struct.unpack('<8H', E.mem(0x2FEBBC, 16)) == W720, fn + ': 720P bounds / window / safe rect'
+    a, dc, _ = hy_run(fn, 2, None, 0, df=True); assert (a, dc) == (1, 1) and struct.unpack('<4H', E.mem(0x2FC6F4, 8)) == B720, fn + ': DF set by the caller'
+    a, dc, _ = hy_run(fn, 2, 2, 0)
+    assert (a, dc) == (0, 0) and struct.unpack('<4H', E.mem(0x2FC6F4, 8)) == (0, 0, 480, 854) and struct.unpack('<8H', E.mem(0x2FEBBC, 16)) == (0, 0, 480, 854, 36, 32, 444, 822), fn + ': split screen: no change'
+    E.call(S['hybrid_end'])
+for direct in (0, 1, 3):
+    for mark in (0, 1):
+        a, dc, ng = hy_run('hybrid_begin', 2, 1, 0, direct=direct, mark=mark)
+        assert (a, dc, ng) == (1, 1, 2 if mark else 1), 'g_hy_direct %d mark_at %d: active %d count %d gmark calls %d (expect 1 before the upscale, + 1 after with mark_at)' % (direct, mark, a, dc, ng)
+        E.call(S['hybrid_end'])
+E.mu.mem_write(S['g_hy_direct'], bytes(1)); E.mu.mem_write(S['g_hy_mark_at'], bytes(1))
+# already on: main's `cmp dword [g_hy_active], 0 / jne .x` costs 3 instructions; the stub must not build the table first
+hy_ctx(2, 0, 1, True, 1, 0); E.call(S['hybrid_begin']); n0 = E.vt_n; E.call(S['hybrid_begin']); n1 = E.vt_n - n0
+print('  hybrid_begin with the UI state already on: %d instructions' % n1); assert n1 <= 4, 'the already-on early-out must come before the table'
+E.call(S['hybrid_end'])
 
 # ===== v2.7m =====
 print('\n== v2.7m ANA screen-space circles')

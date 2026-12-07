@@ -784,13 +784,24 @@ k_dc_sso: dd 0.53125
 ; ---------------------------------------------------------------------------
 ; MOVED TO C (#408, slice A3a of #55): hybrid_begin / hybrid_end / hybrid_ana, the cinematic overlay, the ANA viewport map (vp_scale_x,
 ; vp_halo), hy_save_scaled and hy_scale_short are src/gpu_hybrid.c (gpu module). hy_alloc / hy_rtt / hy_direct / hy_upscale (the GPU half) stay here.
-; The stubs below keep their label names (10_core_hooks, 31_present_pacing and the patch table are unchanged) and pass the hy_at table to C (HY_AT_CALL below).
+; The stubs below keep their label names (10_core_hooks, 31_present_pacing and the patch table are unchanged) and pass the hy_at table to C (hybrid_begin.at below: one table builder for the three stubs).
 ; ---------------------------------------------------------------------------
 ; hy_at (D-arch-118, no asm label: D-arch-129): what gpu_hybrid.c cannot see of the asm, as a table the stub builds on the stack for the call
 ; (struct hy_at in gpu_hybrid.c, the same order, one dword each): the pointers g_ir, g_res_W / H / physW / physH, the mod's five viewports,
 ; the ANA UI width (res_modes[ANA_UI_MODE] + 20 = 854), g_hy_direct, g_hy_mark_at, then the code C calls with EAX (hy_direct, hy_upscale,
 ; res_compute, hy_gmark: all keep every register). The pointer to the table is the C entry's one stdcall argument.
-%macro HY_AT_CALL 1
+; hybrid_begin.at builds the table once for all three stubs: EAX = the C entry, every other register is the caller's (pushad frame), it returns after the entry.
+; (main's hybrid_begin tested g_hy_active before its pushad: the stub keeps that test ahead of the table, so the common already-on frame costs main's 2 instructions)
+hybrid_begin:
+    cmp     dword [g_hy_active], 0        ; main: `hybrid_begin: pushad / cmp dword [g_hy_active], 0 / jne .x`
+    jne     .r
+    pushad
+    cld
+    mov     eax, OCC_hybrid_begin
+    call    .at
+    popad
+.r: ret
+.at:
     push    hy_gmark
     push    res_compute
     push    hy_upscale
@@ -809,16 +820,8 @@ k_dc_sso: dd 0.53125
     push    g_res_W
     push    g_ir
     push    esp
-    call    %1
+    call    eax
     add     esp, 17*4
-%endmacro
-
-; The hybrid UI state: Halo's 2D state -> 720P (480P WIDE / DYN) or the ANA 16:9 layout; once per frame, from the HUD hook / cinematic overlay
-hybrid_begin:
-    pushad
-    cld
-    HY_AT_CALL OCC_hybrid_begin
-    popad
     ret
 
 ; Once per frame from present_hook: restore the window/viewport globals saved by hybrid_begin
@@ -827,7 +830,8 @@ hybrid_end:
     je      .r
     pushad
     cld
-    HY_AT_CALL OCC_hybrid_end
+    mov     eax, OCC_hybrid_end
+    call    hybrid_begin.at
     popad
 .r: ret
 
@@ -836,7 +840,8 @@ cine_overlay_hook:
     HOOK_ENTER cine_overlay_hook
     pushad
     cld
-    HY_AT_CALL OCC_cine_overlay
+    mov     eax, OCC_cine_overlay
+    call    hybrid_begin.at
     popad
     HOOK_EXIT cine_overlay_hook
     jmp     0x11A3A0
