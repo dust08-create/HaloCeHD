@@ -38,7 +38,7 @@
   ld_bot, gw_book, w3_spin, w10_spin, w10_end, ld_vbl, lim_wrap, ld_slp, ld_frame
 - `src/asm/48_alpha_test.asm` (80 lines): A2 ALPHA TEST for blended draws (exact): a fragment whose alpha
   at_flush, at_restore
-- `src/asm/49_gpu_markers.asm` (712 lines): ovl_gmark:
+- `src/asm/49_gpu_markers.asm` (711 lines): ovl_gmark:
   ovl_gmark, hy_gmark, pp_gmark, lm_gmark, gpu_mark, gpu_frame, gcal_feed, gns_us
 - `src/asm/50_zoom.asm` (114 lines): zoom_vsc_hook:
   zoom_vsc_hook, zoom_mask_bind1, zoom_mask_bind2, zoom_mask_bind3, zoom_mask_bind4
@@ -248,10 +248,9 @@
   nmx_obj, nmx_sum, nmx_nodes, nmx_full, nmx_cheap, nmx_fp, tkd_alloc, tkd_tick, tkg_obj, tkd_anim, tkg_root, tkg_tan, tkg_tadd, tkg_cams, tkg_drawn, tkg_mclass, tkg_gclass, tkd_vclass, tkd_pre, tkd_post, nmx_pre, nmx_post, aip_pre, aip_post, att_pre, att_post, obi_pre, obi_post
 - `src/ui_inject.c` (372 lines): ui_inject.c - the ui module's MOD OPTIONS tag injection (#412, slice U2 of #55; #included by occ.c after ui_opts.c).
   ui_cp, ui_zero, ui_tagid, ui_salloc, ui_clone, ui_wbytes, ui_ustr, ui_child, ui_row_label, ui_page, ui_wp_off, ui_wp_on, ui_build, ui_inject, ui_boot
-- `src/ui_opts.c` (348 lines): ui_opts.c - the ui module's option registry and settings (#411, slice U1 of #55; #included by occ.c after fsx.c).
 - `src/ui_menu.c` (220 lines): ui_menu.c - the ui module's MOD OPTIONS menu events (#413, slice U3 of #55; #included by occ.c after ui_inject.c).
   ui_page_of, ui_row_spinner, ui_opts_init, ui_opts_save, ui_aa_ok, ui_aa_skip, ui_edit_list, ui_help, ui_gdi2
-- `src/ui_opts.c` (340 lines): ui_opts.c - the ui module's option registry and settings (#411, slice U1 of #55; #included by occ.c after fsx.c).
+- `src/ui_opts.c` (352 lines): ui_opts.c - the ui module's option registry and settings (#411, slice U1 of #55; #included by occ.c after fsx.c).
 
 - `tests/emu_fs.py` (514 lines): !/usr/bin/env python3
   check, Boot, prefix_ok, _spy, dmap_boot, crumbs
@@ -261,7 +260,7 @@
   check, Kernel, slot, vm, mmq, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
-- `tests/emu_res.py` (940 lines): !/usr/bin/env python3
+- `tests/emu_res.py` (934 lines): !/usr/bin/env python3
   Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60, st_lines, st_page, st_lv, press
 - `tests/emu_telem.py` (1199 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc ...

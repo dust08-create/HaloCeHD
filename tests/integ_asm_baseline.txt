@@ -1118,7 +1118,7 @@ lines src/asm/45_occ_glue.asm	2126
 lines src/asm/46_sky.asm	413
 lines src/asm/47_waits_limiter.asm	212
 lines src/asm/48_alpha_test.asm	69
-lines src/asm/49_gpu_markers.asm	673
+lines src/asm/49_gpu_markers.asm	672
 lines src/asm/50_zoom.asm	103
 lines src/asm/51_fb_pool.asm	50
 lines src/asm/52_cbsp.asm	156
