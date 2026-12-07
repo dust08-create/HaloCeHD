@@ -1875,10 +1875,10 @@ flowchart LR
 ## src/fctx.c
 fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
 
-- Exports / asm entry labels (source candidates): `fc_window`
+- Exports / asm entry labels (source candidates): `fc_players`, `fc_window`
 - Exported data (source candidates): `fc_fills`, `fc_stale`, `fc_w`, `fc_wnd`
 - Calls modules: `src/hal/proj.c`
-- Called by modules: `src/occ_cull.c`
+- Called by modules: `src/gpu_hybrid.c`, `src/occ_cull.c`
 - Reads (candidate): `fc_fills`, `fc_w`, `fc_wnd`, `k`, `seq`, `v`
 - Writes (candidate, includes pointer arguments): `fc_fills`, `fc_w`, `k`, `ok`, `seq`, `v`
 - Address references (indirect access unknown): none observed
@@ -1890,10 +1890,12 @@ fctx.c - fc_window(): the window context, filled once per window (#139). Part of
 ```mermaid
 flowchart LR
   n0["src/fctx.c"]
-  n1["src/hal/proj.c"]
-  n0 --> n1
-  n2["src/occ_cull.c"]
-  n2 --> n0
+  n1["src/gpu_hybrid.c"]
+  n1 --> n0
+  n2["src/hal/proj.c"]
+  n0 --> n2
+  n3["src/occ_cull.c"]
+  n3 --> n0
 ```
 
 ## src/features/shadows.c
@@ -2118,7 +2120,7 @@ gpu_hybrid.c - the hybrid UI state: 480P WIDE / DYNAMIC resolution (HUD and menu
 
 - Exports / asm entry labels (source candidates): `cine_overlay`, `hybrid_begin`, `hybrid_end`, `vp_halo`
 - Exported data (source candidates): `g_hy_active`, `g_hy_ou`, `g_hy_pitch`, `g_hy_rtt`, `g_hy_surf`, `g_hy_va`, `g_rtt_on`, `g_vp_on`
-- Calls modules: none observed
+- Calls modules: `src/fctx.c`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/31_present_pacing.asm`, `src/asm/35_hybrid_480w.asm`
 - Reads (candidate): `at`, `g_hy_active`, `g_res_cur`, `i`, `ok`
 - Writes (candidate, includes pointer arguments): `at`, `g_hy_active`, `g_res_cur`, `g_resolve_push`, `g_vp_on`, `i`, `ok`
@@ -2137,6 +2139,8 @@ flowchart LR
   n2 --> n0
   n3["src/asm/35_hybrid_480w.asm"]
   n3 --> n0
+  n4["src/fctx.c"]
+  n0 --> n4
 ```
 
 ## src/gpu_own.c

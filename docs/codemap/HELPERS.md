@@ -209,7 +209,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static void gu_frame(u32 cpu, u32 g, u32 target_us, u32 probing)` — `src/gov.c:691`; policy 2, every frame: frame-history controller (no model; size ~ sqrt(aim / GPU time), Unreal's shape); flavour: all
 - `static float gov_sqrt(float x)` — `src/gov.c:782`; ; flavour: all
 - `static u32 mm_span(u32 qlive, u32 *lo)` — `src/gpu_arena.c:462`; (headers built) -> H, 0 = not one 128 x 128 block (E_FULL); flavour: all
-- `void GC_STD vp_halo(const u32 *vp)` — `src/gpu_hybrid.c:206`; CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport), ANA UI state, the screen case: the viewport Halo built, x * 640 / 854; flavour: all
+- `void GC_STD vp_halo(const u32 *vp)` — `src/gpu_hybrid.c:205`; CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport), ANA UI state, the screen case: the viewport Halo built, x * 640 / 854; flavour: all
 - `uint32_t proj_view(proj_view_t *pv)` — `src/hal/proj.c:6`; ; flavour: all
 - `proj_res_t proj_obb(const proj_view_t *pv, const struct stock_shadow *s, rect_ndc_t *out)` — `src/hal/proj.c:34`; ; flavour: all
 - `static void pj_clamp2(int32_t *lo, int32_t *hi, int32_t a, int32_t b) /* .clamp2: empty -> 1 px at the nearest edge */` — `src/hal/proj.c:57`; ; flavour: all
@@ -645,7 +645,8 @@ All C functions are included, including static helpers; purpose groups are name/
 - `u32 t163_check(const u32 *sp, u32 caller)` — `src/dev/trap163.c:98`; Returns the capture kind (0 = clean): the asm puts a breadcrumb in the crash-log ring.; flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all)
 - `void t163_tick(void)` — `src/dev/trap163.c:144`; ; flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all)
 - `static float fc_half_tan(void)` — `src/fctx.c:24`; retired half_tan of occ_objects.c (the host test compares bits); flavour: all
-- `void fc_window(void)` — `src/fctx.c:41`; ; flavour: all
+- `int32_t fc_players(void)` — `src/fctx.c:41`; ; flavour: all
+- `void fc_window(void)` — `src/fctx.c:47`; ; flavour: all
 - `static void shd_scis_life(enum shd_life_ev ev, const rect_ndc_t *r)` — `src/features/shadows.c:52`; Every event leaves scissoring unset while receiver clipping is disabled.; flavour: all
 - `void shd_walk_begin(uint32_t shadow)` — `src/features/shadows.c:77`; ; flavour: all
 - `uint32_t shd_rank(uint32_t shadow)` — `src/features/shadows.c:103`; blur is skipped (the rule of shd_walk_begin / shd_blur_wanted: rect valid and < SHD_BLUR_MAX_PX). No state change.; flavour: all
@@ -748,18 +749,18 @@ All C functions are included, including static helpers; purpose groups are name/
 - `void mm_put(mm_grant g)` — `src/gpu_arena.c:534`; ; flavour: all
 - `static void ar_close(void) /* frame end: bytes of the arena under this frame's targets (union of their slots) */` — `src/gpu_arena.c:554`; ; flavour: (defined(TELEM))
 - `static __attribute__((noinline)) void gc_vs_reselect(s32 cur, u32 vs_h, u32 clob)` — `src/gpu_ctx.c:143`; and the program the GPU runs agree again.; flavour: all
-- `static u32 hy_ret(void *fn)` — `src/gpu_hybrid.c:49`; the asm entries take EAX and keep every register: called through inline asm, no thunk; flavour: all
-- `static void hy_arg(void *fn, u32 eax)` — `src/gpu_hybrid.c:55`; ; flavour: all
-- `static void hy_scale_short(volatile u16 *p, u32 n, u32 d)` — `src/gpu_hybrid.c:82`; [p] = [p] * n / d (16 bit, signed, truncating: the asm's hy_scale_short); flavour: all
-- `static volatile u16 *hy_pair(u32 i)` — `src/gpu_hybrid.c:88`; the 6 rect pairs {y, x} the UI state covers: bounds 0 / 1, then the window rect (2) and the safe rect (2); flavour: all
-- `static void hy_snapshot(u32 *dst) /* bounds + window / safe rects -> 6 dwords */` — `src/gpu_hybrid.c:93`; ; flavour: all
-- `static void hy_apply(const u32 *src) /* 6 dwords -> bounds + window / safe rects */` — `src/gpu_hybrid.c:99`; ; flavour: all
-- `static void vp_scale_x(volatile u32 *vp)` — `src/gpu_hybrid.c:106`; ESI = viewport {X, Y, W, H, ..}: X and the right edge * hyu.vp_num / hyu.vp_den, rounded; flavour: all
-- `static void hy_enter(const struct hy_at *at)` — `src/gpu_hybrid.c:116`; the frame's snapshot of the UI state; the viewport the HUD is drawn into; flavour: all
-- `static void hybrid_ana(const struct hy_at *at)` — `src/gpu_hybrid.c:126`; 480P ANA: the layout is 16:9 854x480, the surface 640 wide: x shorts * 854 / 640, then every viewport * 640 / 854; flavour: all
-- `void GC_STD hybrid_begin(const struct hy_at *at)` — `src/gpu_hybrid.c:146`; Start of the 3D view (single player view only): the GPU upscale, then Halo's 2D state -> 720P. ANA branches to hybrid_ana. Undone by hybrid_end.; flavour: all
-- `void GC_STD hybrid_end(const struct hy_at *at)` — `src/gpu_hybrid.c:184`; Once per frame from the present hook (the stub tests g_hy_active): put back what hybrid_begin saved, so the next frame starts from the 854x480 logical state.; flavour: all
-- `void GC_STD cine_overlay(const struct hy_at *at)` — `src/gpu_hybrid.c:198`; put the scaled bounds and rects back, and the full viewport.; flavour: all
+- `static u32 hy_ret(void *fn)` — `src/gpu_hybrid.c:48`; the asm entries take EAX and keep every register: called through inline asm, no thunk; flavour: all
+- `static void hy_arg(void *fn, u32 eax)` — `src/gpu_hybrid.c:54`; ; flavour: all
+- `static void hy_scale_short(volatile u16 *p, u32 n, u32 d)` — `src/gpu_hybrid.c:81`; [p] = [p] * n / d (16 bit, signed, truncating: the asm's hy_scale_short); flavour: all
+- `static volatile u16 *hy_pair(u32 i)` — `src/gpu_hybrid.c:87`; the 6 rect pairs {y, x} the UI state covers: bounds 0 / 1, then the window rect (2) and the safe rect (2); flavour: all
+- `static void hy_snapshot(u32 *dst) /* bounds + window / safe rects -> 6 dwords */` — `src/gpu_hybrid.c:92`; ; flavour: all
+- `static void hy_apply(const u32 *src) /* 6 dwords -> bounds + window / safe rects */` — `src/gpu_hybrid.c:98`; ; flavour: all
+- `static void vp_scale_x(volatile u32 *vp)` — `src/gpu_hybrid.c:105`; ESI = viewport {X, Y, W, H, ..}: X and the right edge * hyu.vp_num / hyu.vp_den, rounded; flavour: all
+- `static void hy_enter(const struct hy_at *at)` — `src/gpu_hybrid.c:115`; the frame's snapshot of the UI state; the viewport the HUD is drawn into; flavour: all
+- `static void hybrid_ana(const struct hy_at *at)` — `src/gpu_hybrid.c:125`; 480P ANA: the layout is 16:9 854x480, the surface 640 wide: x shorts * 854 / 640, then every viewport * 640 / 854; flavour: all
+- `void GC_STD hybrid_begin(const struct hy_at *at)` — `src/gpu_hybrid.c:145`; Start of the 3D view (single player view only): the GPU upscale, then Halo's 2D state -> 720P. ANA branches to hybrid_ana. Undone by hybrid_end.; flavour: all
+- `void GC_STD hybrid_end(const struct hy_at *at)` — `src/gpu_hybrid.c:183`; Once per frame from the present hook (the stub tests g_hy_active): put back what hybrid_begin saved, so the next frame starts from the 854x480 logical state.; flavour: all
+- `void GC_STD cine_overlay(const struct hy_at *at)` — `src/gpu_hybrid.c:197`; put the scaled bounds and rects back, and the full viewport.; flavour: all
 - `void b42_clear(void)` — `src/gpu_own.c:303`; ; flavour: (defined(TELEM))
 - `void sync_screen_alias(void)` — `src/gpu_res.c:31`; frame at the back buffer that frame will render into.; flavour: all
 - `u32 loading_present(void)` — `src/gpu_res.c:68`; (res_request_for_map) with the override already off.; flavour: all
@@ -1413,10 +1414,10 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem add: `hl_add64` (src/dev/hl315.c:140), `pj_add` (src/hal/proj_int.h:26)
 - normalized name stem alloc: `hy_alloc` (src/dev/occ_hyb.c:256), `resolve_alloc` (src/gpu_resolve.c:77), `aa1x_alloc` (src/gpu_resolve.c:102), `dch_alloc` (src/occ_scenery.c:396), `sem_alloc` (src/seam_model.c:473), `tkd_alloc` (src/tick.c:129)
 - normalized name stem anim: `psub_anim` (src/dev/psub.c:91), `tkd_anim` (src/tick.c:147)
-- normalized name stem apply: `gcs_apply` (src/gov.c:308), `hy_apply` (src/gpu_hybrid.c:99), `tile1080_apply` (src/gpu_resolve.c:199), `rate_apply` (src/playtest/pt_rate.c:46)
+- normalized name stem apply: `gcs_apply` (src/gov.c:308), `hy_apply` (src/gpu_hybrid.c:98), `tile1080_apply` (src/gpu_resolve.c:199), `rate_apply` (src/playtest/pt_rate.c:46)
 - normalized name stem arm: `rc_arm` (src/crash_rel.c:57), `bu_arm` (src/dev/burst.c:150), `hg_arm` (src/dev/hang.c:135)
 - normalized name stem bc: `b8_bc` (src/occ_tests.c:77), `sc_bc` (src/seam_ctr.c:342)
-- normalized name stem begin: `hybrid_begin` (src/gpu_hybrid.c:146), `gown_begin` (src/gpu_own.c:130), `push_begin` (src/gpu_push.c:44), `aa1x_begin` (src/gpu_resolve.c:164), `gspan_begin` (src/gpu_span.c:55), `ip_begin` (src/interp.c:413), `dev_begin` (src/pf.h:223), `sc_begin` (src/seam_ctr.c:472), `seh_begin` (src/seam_model.c:2213)
+- normalized name stem begin: `hybrid_begin` (src/gpu_hybrid.c:145), `gown_begin` (src/gpu_own.c:130), `push_begin` (src/gpu_push.c:44), `aa1x_begin` (src/gpu_resolve.c:164), `gspan_begin` (src/gpu_span.c:55), `ip_begin` (src/interp.c:413), `dev_begin` (src/pf.h:223), `sc_begin` (src/seam_ctr.c:472), `seh_begin` (src/seam_model.c:2213)
 - normalized name stem bind: `arena_bind` (src/gpu_arena.c:582), `rt_bind` (src/hal/rt.c:43)
 - normalized name stem boot: `hg_boot` (src/dev/hang.c:148), `m64_boot` (src/dev/mem64.c:352), `ss_boot` (src/shotfs.c:84), `ui_boot` (src/ui_inject.c:366)
 - normalized name stem box: `range_box` (src/occ_level.c:239), `box8` (src/occ_tests.c:90), `sdb_box` (src/seam_hyb.c:618)
@@ -1446,8 +1447,8 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem edge: `se_edge` (src/seam.c:726), `sep_edge` (src/seam_p2.c:55)
 - normalized name stem el: `semh_el` (src/seam_hyb.c:62), `sem_el` (src/seam_model.c:427)
 - normalized name stem emit: `push_emit` (src/gpu_push.c:56), `semh_emit` (src/seam_hyb.c:96)
-- normalized name stem end: `bu_end` (src/dev/burst.c:142), `dkb_end` (src/dev/disk_sim.c:421), `bg_end` (src/dev/hang.c:208), `hybrid_end` (src/gpu_hybrid.c:184), `gown_end` (src/gpu_own.c:145), `push_end` (src/gpu_push.c:59), `gspan_end` (src/gpu_span.c:56), `ip_end` (src/interp.c:549), `dev_end` (src/pf.h:235), `sls_end` (src/seam_ls.c:77), `seh_end` (src/seam_model.c:2224)
-- normalized name stem enter: `cv_enter` (src/dev/cv0.c:98), `fr_enter` (src/dev/fr.c:19), `hy_enter` (src/gpu_hybrid.c:116)
+- normalized name stem end: `bu_end` (src/dev/burst.c:142), `dkb_end` (src/dev/disk_sim.c:421), `bg_end` (src/dev/hang.c:208), `hybrid_end` (src/gpu_hybrid.c:183), `gown_end` (src/gpu_own.c:145), `push_end` (src/gpu_push.c:59), `gspan_end` (src/gpu_span.c:56), `ip_end` (src/interp.c:549), `dev_end` (src/pf.h:235), `sls_end` (src/seam_ls.c:77), `seh_end` (src/seam_model.c:2224)
+- normalized name stem enter: `cv_enter` (src/dev/cv0.c:98), `fr_enter` (src/dev/fr.c:19), `hy_enter` (src/gpu_hybrid.c:115)
 - normalized name stem exact: `tri_exact` (src/occ_cull.c:85), `sems_exact` (src/seam_skin.c:330)
 - normalized name stem export: `rc_export` (src/crash_rel.c:46), `kx_export` (src/helpers.h:45), `pc_export` (src/playtest/pt_crash.c:33)
 - normalized name stem fail: `dk_fail` (src/dev/disk_sim.c:352), `m64_fail` (src/dev/mem64.c:132), `ss_fail` (src/shotfs.c:258)
@@ -1504,7 +1505,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem open: `dkb_open` (src/dev/disk_sim.c:413), `fx_open` (src/fsx.c:160), `ss_open` (src/shotfs.c:64)
 - normalized name stem p: `gr_p` (src/gov.c:599), `p10` (src/playtest/playtest.c:65), `pv3` (src/playtest/playtest.c:67)
 - normalized name stem page: `ar_page` (src/gpu_arena.c:78), `ui_page` (src/ui_inject.c:109)
-- normalized name stem pair: `hy_pair` (src/gpu_hybrid.c:88), `ov_pair` (src/pf_ov.c:68)
+- normalized name stem pair: `hy_pair` (src/gpu_hybrid.c:87), `ov_pair` (src/pf_ov.c:68)
 - normalized name stem part: `occ_part` (src/occ_objects.c:246), `part0` (src/occ_objects.c:268)
 - normalized name stem patches: `ps_patches` (src/dev/psub.c:196), `s9_patches` (src/dev/s291.c:56)
 - normalized name stem pc: `s291_pc` (src/pf.h:336), `pc` (src/playtest/playtest.c:50), `sems_pc` (src/seam_skin.c:24)
@@ -1558,7 +1559,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem setup: `aa1x_setup_hook` (src/gpu_resolve.c:190), `proj_setup` (src/occ_draw.c:14), `shb_setup` (src/shd_batch.c:149)
 - normalized name stem shadow: `occ_shadow` (src/occ_objects.c:10), `shadow0` (src/occ_objects.c:66), `stk_shadow` (src/stock/stock.h:98)
 - normalized name stem slot: `gspan_slot` (src/gpu_span.c:41), `range_slot` (src/occ_level.c:178), `dch_slot` (src/occ_scenery.c:408)
-- normalized name stem snapshot: `t0d_snapshot` (src/dev/t0d.c:559), `t163_snapshot` (src/dev/trap163.c:89), `hy_snapshot` (src/gpu_hybrid.c:93)
+- normalized name stem snapshot: `t0d_snapshot` (src/dev/t0d.c:559), `t163_snapshot` (src/dev/trap163.c:89), `hy_snapshot` (src/gpu_hybrid.c:92)
 - normalized name stem sort: `mm_sort` (src/gpu_arena.c:408), `semh_sort` (src/seam_hyb.c:145)
 - normalized name stem span: `mm_span` (src/gpu_arena.c:462), `span4` (src/occ_raster.c:30), `se_span` (src/seam.c:1323)
 - normalized name stem sqrt: `gov_sqrt` (src/gov.c:782), `sse_sqrt` (src/helpers.h:16)
@@ -1588,7 +1589,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem w: `sls_w` (src/seam_ls.c:44), `sem_w3` (src/seam_model.c:2254)
 - normalized name stem wait: `dk_wait` (src/dev/disk_sim.c:211), `t0d_wait` (src/dev/t0d.c:179)
 - normalized name stem wend: `fz_wend` (src/fsx.c:513), `se_wend` (src/seam.c:1931), `sem_wend` (src/seam_model_cache.c:72)
-- normalized name stem window: `telem_window` (src/dev/telem.c:1533), `fc_window` (src/fctx.c:41), `mm_window` (src/gpu_arena.c:398), `pf_window` (src/pf.c:396)
+- normalized name stem window: `telem_window` (src/dev/telem.c:1533), `fc_window` (src/fctx.c:47), `mm_window` (src/gpu_arena.c:398), `pf_window` (src/pf.c:396)
 - normalized name stem wr: `bu_wr` (src/dev/burst.c:330), `dk_wr2` (src/dev/disk_sim.c:270)
 - normalized name stem write: `bg_write` (src/dev/hang.c:90), `scis_write` (src/hal/scis.c:21), `pc_write` (src/playtest/pt_crash.c:71)
 - normalized name stem wstep: `se_wstep` (src/seam.c:1940), `sem_wstep` (src/seam_model_cache.c:308)

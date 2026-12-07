@@ -18,7 +18,7 @@
   dyn_request, dyn_write_mode, dyn_set_level, tsc_calibrate, dyn_clock, quarter_resize, dyn_test_shot, dyn_test_step, dyn_tick, clear_front_buffers
 - `src/asm/34_msaa_resolve.asm` (207 lines): MSAA RESOLVE FOR SCREEN EFFECTS
   gown_ab, gown_ae, resolve_alloc, aa1x_alloc, aa1x_present, vis_result_hook, msaa_resolve, screen_tex_hook, aa1x_use
-- `src/asm/35_hybrid_480w.asm` (899 lines): 480P WIDE HYBRID  - "Riddick style": the 3D view renders at 854x480
+- `src/asm/35_hybrid_480w.asm` (898 lines): 480P WIDE HYBRID  - "Riddick style": the 3D view renders at 854x480
   hybrid_alloc, hy_alloc_swz, hy_rtt_begin, hy_rtt_end, hy_rtt_present, hybrid_free, hy_direct, hy_direct_end, hy_upscale, hybrid_begin, hybrid_end, cine_overlay_hook, vp_halo_hook, flare_ana_hook, sun_ray_stub
 - `src/asm/36_tex_filter.asm` (124 lines): TEXTURE FILTER (ANTI-ALIASING page): CALL 0x1862B0 @0x187366 (D3D's
   tex_filter_hook, tf_eligible, settex_hook
@@ -106,9 +106,9 @@
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
 - `src/fb_pool.c` (97 lines): fb_pool.c - the frame-buffer pool (memory module; #included by occ.c after gpu_ctx.c). Ported from 51_fb_pool.asm (#397, D-arch-118).
   fb_pool_init, fb_pool_alloc, fb_pool_free
-- `src/fctx.c` (58 lines): fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
-  fc_half_tan, fc_window
-- `src/fctx.h` (9 lines): fctx.h - the filler of the window context (#139, parent #135): fc_window() computes fc_w ONCE per window; fc_w itself (struct,
+- `src/fctx.c` (64 lines): fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
+  fc_half_tan, fc_players, fc_window
+- `src/fctx.h` (13 lines): fctx.h - the filler of the window context (#139, parent #135): fc_window() computes fc_w ONCE per window; fc_w itself (struct,
 
 - `src/features/shadows.c` (219 lines): L3 shadow blur skip and receiver clipping. Design: docs/modules/shadows.md.
   shd_scis_life, shd_walk_begin, shd_rank, shd_walk_end, shd_in_walk, shd_blur_wanted, shd_tex_index, shd_tri_inputs, shd_rdraw
@@ -128,7 +128,7 @@
   ar_page, ar_hb, ar_place, ar_pitch, ar_hdr, ar_stock_ok, ar_globals, ar_take, ar_give, ar_switch, arena_switch, mm_th, mm_q_live, mm_mode, mm_isz, mm_hdr, mm_build, mm_vp, mm_tex, mm_draw, mm_check, mm_check_bind, mm_frame, mm_window, mm_sort, mm_mark, mm_pack, mm_span, mm_batch_ok, mm_batch_get, mm_put, ar_close, ar_verify, arena_bind
 - `src/gpu_ctx.c` (266 lines): gpu_ctx.c - (1): save / restore of Halo's D3D state around a mod GPU pass (#included by occ.c, both
   gpu_ctx_save, gc_vs_reselect, gpu_ctx_vs_restore, gpu_vs_keep, gpu_vs_fix, gpu_ps_program, gpu_ctx_restore
-- `src/gpu_hybrid.c` (214 lines): gpu_hybrid.c - the hybrid UI state: 480P WIDE / DYNAMIC resolution (HUD and menus at 720p) and the 480P ANA viewport map (gpu module
+- `src/gpu_hybrid.c` (213 lines): gpu_hybrid.c - the hybrid UI state: 480P WIDE / DYNAMIC resolution (HUD and menus at 720p) and the 480P ANA viewport map (gpu module
   hy_ret, hy_arg, hy_scale_short, hy_pair, hy_snapshot, hy_apply, vp_scale_x, hy_enter, hybrid_ana, hybrid_begin, hybrid_end, cine_overlay, vp_halo
 - `src/gpu_own.c` (597 lines): gpu_own.c - : D3D ownership layer (#included by occ.c after gpu_push.c, every flavour). Design:
   gown_bump, gown_begin, gown_end, gown_landed, gown_rawok, gown_report, gown_idle, gown_stamp, gown_rt_size, gown_clamp_rects, gown_clear_real, gown_clear, gown_clrfix, b42_clear, gown_tkind, gown_unbind, gown_res_begin, gown_res_end, gown_ckf, gown_who, gown_inpage, gown_meth, gown_replay, gown_scan, gown_begin_chk, gown_region_done, gown_frame, gown_pbj_race, gown_dpc_hook, gown_ckf, gown_pbj_race

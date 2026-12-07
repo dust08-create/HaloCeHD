@@ -950,6 +950,7 @@ hybrid_ana	hy_pair
 hybrid_ana	hy_scale_short
 hybrid_ana	hy_snapshot
 hybrid_ana	vp_scale_x
+hybrid_begin	fc_players
 hybrid_begin	hy_arg
 hybrid_begin	hy_enter
 hybrid_begin	hy_pair

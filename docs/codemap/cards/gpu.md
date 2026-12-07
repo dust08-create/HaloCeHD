@@ -3,18 +3,18 @@
 Provide reusable drawing, state restoration and timing primitives (`gpu_ctx_save`, `push_begin`). Keep mod commands consistent with the stock D3D device (`gown_begin/end`); Manage render modes, resolution changes and presentation resources (`res_switch`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="31804 bytes">31.1 KB</span> (includes alignment).
+Release cave: <span title="31807 bytes">31.1 KB</span> (includes alignment).
 
 ## Routines
 
 - `gown_clear` — gown_clear: limits clears to the valid colour-and-depth intersection before calling the original clear routine (src/gpu_own.c:263)
 - `gm_sky` — gm_sky at 0x5D4DD calls occ_fhook and clear correction before stock sky 0x17FCC0 (src/asm/40_gpu_timing.asm:304)
 - `gm_bsp1e` — gm_bsp1e: updates hidden-triangle and sky decisions after the first world pass, then continues with the next original stage (src/asm/40_gpu_timing.asm:346)
-- `cine_overlay_hook` — cine_overlay_hook: applies the same high-resolution HUD setup when a cinematic overlay is rendered (src/asm/35_hybrid_480w.asm:836)
+- `cine_overlay_hook` — cine_overlay_hook: applies the same high-resolution HUD setup when a cinematic overlay is rendered (src/asm/35_hybrid_480w.asm:835)
 - `vsm_hook` — vsm_hook: copies the exact camera-projection values sent by stock Halo so mod drawing uses the same view (src/asm/40_gpu_timing.asm:495)
 - `clr_hook` — clr_hook: applies the current safe frame-clear decision while preserving the depth and stencil information needed by drawing (src/asm/41_clear.asm:9)
 - `at_flush` — at_flush: enables a zero-alpha rejection optimization only for compatible transparent draws after deferred state is flushed (src/asm/48_alpha_test.asm:22)
-- `vp_halo_hook` — vp_halo_hook: scales the game’s viewport call when anamorphic HUD conversion is active (src/asm/35_hybrid_480w.asm:847)
+- `gm_post` — gm_post replaces the 0x5D8C1 call to stock sun glow 0x606B0 (GM_POST=22) (src/asm/40_gpu_timing.asm:373)
 - 195 more supporting routines; request `--card gpu --routine NAME` for a contract.
 
 ## Hooks
@@ -32,7 +32,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: crash (3), culler (23), dev (7), fx (2), governor (4), memory (13), profiling (1).
+Calls: crash (3), culler (23), dev (7), frame (1), fx (2), governor (4), memory (13), profiling (1).
 Called by: build (7), culler (50), dev (25), frame (19), geaa (50), governor (5), hal (2), memory (5), shadows (7).
 
 ## Buffers and lifetime
@@ -56,7 +56,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - `g_hy_swz=0` (src/asm/35_hybrid_480w.asm:200)
 - `g_hy_direct=0` (src/asm/35_hybrid_480w.asm:466)
 - `g_hy_exp=0` (src/asm/35_hybrid_480w.asm:766)
-- `g_hy_rtt=1` (src/gpu_hybrid.c:66)
+- `g_hy_rtt=1` (src/gpu_hybrid.c:65)
 - `g_res_pending=0xFFFFFFFFu` (src/gpu_res.c:14)
 - `g_loading_override=0 (C zero initialization)` (src/gpu_res.c:18)
 - `g_aa1x_en=1` (src/gpu_resolve.c:52)
