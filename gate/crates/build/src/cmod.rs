@@ -48,7 +48,8 @@ pub fn check_offsets(src: &str) -> Result<(), String> {
             Some(s) if s == built => {}
             Some(s) => {
                 return Err(format!(
-                    "h720-build is STALE: it was compiled with {name} = 0x{built:X} but gate/crates/build/src/cmod.rs now says 0x{s:X}                      (cargo missed the change). Fix: `touch gate/crates/build/src/cmod.rs` and re-run."
+                    "h720-build is STALE: it was compiled with {name} = 0x{built:X} but gate/crates/build/src/cmod.rs now says 0x{s:X} \
+                    (cargo missed the change). Fix: `touch gate/crates/build/src/cmod.rs` and re-run."
                 ));
             }
             None => return Err(format!("h720-build: cannot read {name} from gate/crates/build/src/cmod.rs; rebuild h720-build")),
@@ -622,9 +623,13 @@ mod tests {
         let own = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/cmod.rs")).unwrap();
         // #488: a binary compiled with other offsets than the source's refuses; the source's own text passes
         assert!(check_offsets(&own).is_ok());
-        let stale = own.replace("pub const OCC_OFF: i64 = 0x1_0EC0;", "pub const OCC_OFF: i64 = 0x1_1000;");
+        let line = own.lines().find(|l| l.starts_with("pub const OCC_OFF: i64 = ")).unwrap();
+        let stale = own.replace(line, &format!("pub const OCC_OFF: i64 = 0x{:X};", OCC_OFF + 0x40));
         let e = check_offsets(&stale).unwrap_err();
-        assert!(e.contains("STALE") && e.contains("0x10EC0") && e.contains("0x11000") && e.contains("touch"), "{e}");
+        assert!(
+            e.contains("STALE") && e.contains(&format!("0x{OCC_OFF:X}")) && e.contains(&format!("0x{:X}", OCC_OFF + 0x40)) && e.contains("touch"),
+            "{e}"
+        );
         assert!(check_offsets("nothing").unwrap_err().contains("cannot read"));
         assert_eq!(occ_off::<&str>(&[]), OCC_OFF);
         assert_eq!(occ_off(&["TELEM", "PLAYTEST", "PTAGENT"]), OCC_OFF_DEBUG);
