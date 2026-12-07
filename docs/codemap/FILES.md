@@ -180,7 +180,7 @@
   fr_lock, fr_unlock, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (388 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (389 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (245 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges

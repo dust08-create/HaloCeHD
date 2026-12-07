@@ -56,11 +56,7 @@ Called by: build (4).
 - `g_page_menu_tag`: <span title="20 bytes">20 B</span>; static in the cave
 - `aa_row_dyn`: <span title="12 bytes">12 B</span>; static in the cave
 - `aa_row_res`: <span title="12 bytes">12 B</span>; static in the cave
-- `kids`: size unknown; unknown
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
-- `p`: <span title="12 bytes">12 B</span>; unknown
-- `kids`: <span title="0 bytes">0 B</span>; unknown
-- `p`: <span title="0 bytes">0 B</span>; unknown
 
 ## Knobs (source defaults)
 
@@ -85,7 +81,6 @@ More: [All module rules](../../../docs/modules/ui.md).
 ## Mechanical flags
 
 - ui_page: 108 lines, 24 branches (threshold 120 lines / 20 branches)
-- 3 buffers with unknown size
 - 1 hooks without named containing stock functions
 
 ## Technique

@@ -866,13 +866,6 @@ gpu_vs_keep	func	src/gpu_ctx.c	192	re-sent by the restore; fixed function does n
 gpu_vs_fix	func	src/gpu_ctx.c	198	-
 gpu_ps_program	func	src/gpu_ctx.c	213	Every mod pass sets its pixel shaders through this, never SetPixelShaderProgram directly.
 gpu_ctx_restore	func	src/gpu_ctx.c	219	-
-gpu_ctx_save	func	src/gpu_ctx.c	111	-
-gc_vs_reselect	func	src/gpu_ctx.c	143	and the program the GPU runs agree again.
-gpu_ctx_vs_restore	func	src/gpu_ctx.c	175	-
-gpu_vs_keep	func	src/gpu_ctx.c	191	re-sent by the restore; fixed function does not use them).
-gpu_vs_fix	func	src/gpu_ctx.c	197	-
-gpu_ps_program	func	src/gpu_ctx.c	212	Every mod pass sets its pixel shaders through this, never SetPixelShaderProgram directly.
-gpu_ctx_restore	func	src/gpu_ctx.c	218	-
 hy_ret	func	src/gpu_hybrid.c	48	the asm entries take EAX and keep every register: called through inline asm, no thunk
 hy_arg	func	src/gpu_hybrid.c	54	-
 hy_scale_short	func	src/gpu_hybrid.c	81	[p] = [p] * n / d (16 bit, signed, truncating: the asm's hy_scale_short)
