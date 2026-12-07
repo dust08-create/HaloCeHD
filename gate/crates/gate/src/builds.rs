@@ -244,47 +244,30 @@ pub fn cache_key(commit: &str, pipeline: &[(String, Option<String>)], stock: &[u
     })
 }
 
-/// The program a build runs for `kind` (`cc`, `ld`, `nasm`): `H720_<KIND>`, else (Windows) `<prefix>-<tool>.exe` in
-/// `H720_TOOLCHAIN` or the first `toolchain/bin` above the current directory (as `build::proc::tool`), else the bare name.
-fn tool_path(kind: &str) -> String {
-    if let Ok(v) = std::env::var(format!("H720_{}", kind.to_ascii_uppercase()))
-        && !v.trim().is_empty()
-    {
-        return v;
-    }
-    let bare = if kind == "cc" { "gcc" } else { kind };
-    if cfg!(windows) && kind != "nasm" {
-        let env_dir = std::env::var_os("H720_TOOLCHAIN").map(PathBuf::from);
-        let cwd = std::env::current_dir().unwrap_or_default();
-        let dirs = env_dir.into_iter().chain(cwd.ancestors().map(|a| a.join("toolchain").join("bin")));
-        for d in dirs {
-            for prefix in ["i686-elf-", "i386-elf-"] {
-                let f = d.join(format!("{prefix}{bare}.exe"));
-                if f.is_file() {
-                    return f.to_string_lossy().into_owned();
-                }
-            }
-        }
-    }
-    bare.to_owned()
-}
+/// The build crate's own tool lookup (`build::proc::tool`), included as a file: one lookup, so the cache key names the
+/// compiler the build runs, without a new crate dependency (which would run the `gate deny` row).
+#[path = "../../build/src/toolpath.rs"]
+mod toolpath;
 
 /// The first `--version` line of the compiler, linker and assembler the builds run (`absent` for one that does not start).
 #[must_use]
-pub fn toolchain_id() -> String {
-    ["cc", "ld", "nasm"]
-        .iter()
-        .map(|k| {
-            let tool = tool_path(k);
-            let line = std::process::Command::new(&tool)
-                .arg("--version")
-                .output()
-                .ok()
-                .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().next().map(str::to_owned));
-            format!("{k}={}", line.unwrap_or_else(|| "absent".to_owned()))
-        })
-        .collect::<Vec<_>>()
-        .join(";")
+pub fn toolchain_id() -> &'static str {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(|| {
+        ["cc", "ld", "nasm"]
+            .iter()
+            .map(|k| {
+                let tool = toolpath::tool(k);
+                let line = std::process::Command::new(&tool)
+                    .arg("--version")
+                    .output()
+                    .ok()
+                    .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().next().map(str::to_owned));
+                format!("{k}={}", line.unwrap_or_else(|| "absent".to_owned()))
+            })
+            .collect::<Vec<_>>()
+            .join(";")
+    })
 }
 
 /// The cache directory of `sha` (`<cache>/<sha12>-<key>`, [`cache_key`]) and whether all five flavours with every output are in it.
@@ -296,7 +279,7 @@ pub fn out_dir(repo: &Path, cache: &Path, sha: &str, pipeline: &BTreeSet<String>
     let stock =
         fs::read(repo.join(STOCK)).map_err(|e| format!("{}: {e} (the stock xbe every build patches)", repo.join(STOCK).display()))?;
     let files: Vec<(String, Option<String>)> = pipeline.iter().map(|p| (p.clone(), show(repo, sha, p))).collect();
-    let out = cache.join(format!("{}-{}", &sha[..12.min(sha.len())], cache_key(sha, &files, &stock, &toolchain_id())));
+    let out = cache.join(format!("{}-{}", &sha[..12.min(sha.len())], cache_key(sha, &files, &stock, toolchain_id())));
     let cached = complete(&out);
     Ok((out, cached))
 }
