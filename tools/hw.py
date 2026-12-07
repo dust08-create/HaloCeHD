@@ -2720,6 +2720,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
         except HwError as e:                                                     # #72: why did it fail? the console's own boot record
             if e.args and not _fallback_refusal(e): e.args = ('%s; boot record: %s' % (e.args[0], _boot_record('deploy %s' % tag)),) + e.args[1:]
             raise
+    t_dep = time.time()                                                          # #468: the wall of this deploy goes to agent/deploy_wall.tsv (the fit check prices a deploy from it)
     try:
         try: r = deploy()
         except (Pending, NotSent): raise
@@ -2733,6 +2734,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
     finally: del _VPAD[:]                                                       # the reboot clears vpad
     default = reset_build()
     out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'was': v['build'], 'steps': r.get('steps')}
+    if default == tag: _deploy_wall_note(tag, time.time() - t_dep, xbe)
     bt = deploy_boots(r.get('steps'))
     if bt:
         out['boots'] = bt.get('boots'); out['back_after_s'] = bt.get('back_after_s')
@@ -2741,6 +2743,14 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
     if require_deployed and default != tag:
         raise HwError('ensure_build: HDD reset build is %r, not %s; deployment not confirmed (deployed.txt)' % (default, tag))
     return out
+
+
+def _deploy_wall_note(tag, wall, xbe):
+    """#468: one line `iso<TAB>tag<TAB>bytes<TAB>wall_s` per finished deploy in agent/deploy_wall.tsv (img319_job.deploy_wall_s reads the last ones); never fails the deploy"""
+    try:
+        size = os.path.getsize(os.path.join(data_dir(), 'builds', tag + '.xbe'))
+        with open(os.path.join(AG, 'deploy_wall.tsv'), 'a', newline='') as f: f.write('%s\t%s\t%d\t%.1f\n' % (time.strftime('%Y-%m-%dT%H:%M:%S'), tag, size, wall))
+    except OSError: pass
 
 
 def _fallback_refusal(e):

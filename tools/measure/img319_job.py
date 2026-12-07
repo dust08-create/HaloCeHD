@@ -8,6 +8,7 @@ failure STOPS the job (no further deploy, no restore: the console is looping) an
 build is put back (set_good t291cpta, ensure_build t261mrpta retry), then the lease release (itself a cold relaunch).
 Outcome lines (grep OUTCOME): `OUTCOME <tag> CLEAN n/n`, `... LOOP ... OWNER POWER CYCLE NEEDED` (only when no pong / no advancing presents), `... TAG MISMATCH` (alive, other build tag: the TAG must equal the file name and the sidecar tag; an -Os build is tagged <tag>-os by the builder unless the tag already ends so). Exit 0 = all clean."""
 import argparse
+import math
 import os
 import sys
 import time
@@ -114,6 +115,39 @@ RESTORE_SLACK_S = 11.0                                                        # 
 RELEASE_S = 80.0                                                              # #446: the job's own lease release (pads, cold relaunch, settle): 42 s (428-e) - 79 s (413-k); inside the bridge's 60 s soft margin plus the cap, not added to the fit
 
 
+DEPLOY_FLOOR_S = 150.0                                                          # #468: a deploy is never priced below this (the measured median is ~100 s, p90 ~133 s)
+DEPLOY_LAST_N, DEPLOY_MIN_N, DEPLOY_PCT = 30, 5, 0.9                            # the last 30 finished deploys, at least 5 of them, the nearest-rank 90th percentile
+DEPLOY_SIZE_BAND = 0.2                                                          # only deploys of an image within +-20 % of the build's size (upload time scales with it)
+
+
+def deploy_worst_s(hw):
+    """the old price of ensure_build, and the fallback without data: the step deadline (DEPLOY_WAIT + two mailbox trips + the lease margin) = 420 s"""
+    return hw.DEPLOY_WAIT * hw.TS + 2 * hw.MAILBOX_S + hw.MARGIN
+
+
+def deploy_wall_s(hw, tag=None):
+    """#468: (s, why) the fit check prices one ensure_build at: the p90 of the last DEPLOY_LAST_N finished deploys (agent/deploy_wall.tsv, written by hw.ensure_build: iso, tag, bytes, wall s;
+    of an image within DEPLOY_SIZE_BAND of build `tag`'s size when that file is found), floored at DEPLOY_FLOOR_S and never above the worst case; fewer than DEPLOY_MIN_N samples (or no file):
+    the worst case. A slower deploy is still stopped by the job's soft end (hw._step_deadline: min(own deadline, HW_JOB_SOFT); the wait ends as Pending, the job fails and releases), never by the estimate"""
+    worst = deploy_worst_s(hw); d = ledger_dir(hw); rows = []
+    try:
+        with open(os.path.join(d, 'deploy_wall.tsv')) as f:
+            for ln in f:
+                p = ln.rstrip('\n').split('\t')
+                if len(p) >= 4:
+                    try: rows.append((int(p[2]), float(p[3])))
+                    except ValueError: pass
+    except (OSError, TypeError): pass
+    rows = rows[-DEPLOY_LAST_N:]
+    try: size = os.path.getsize(os.path.join(hw.data_dir(), 'builds', tag + '.xbe')) if tag else 0
+    except OSError: size = 0
+    if size: rows = [r for r in rows if abs(r[0] - size) <= DEPLOY_SIZE_BAND * size]
+    if len(rows) < DEPLOY_MIN_N: return worst, 'worst case %.0f s (%d deploys on record, %d needed)' % (worst, len(rows), DEPLOY_MIN_N)
+    w = sorted(r[1] for r in rows); p = w[min(len(w) - 1, int(math.ceil(DEPLOY_PCT * len(w))) - 1)]
+    s = min(worst, max(DEPLOY_FLOOR_S, p))
+    return s, 'p90 %.0f s of the last %d deploys (median %.0f s, max %.0f s), floor %.0f s, worst case %.0f s' % (p, len(w), w[len(w) // 2], w[-1], DEPLOY_FLOOR_S, worst)
+
+
 def restore_s(hw):
     """#417/#422: s the restore (set_good + a deploy wait + health) reserves before the commands run: the measured maxima, ~620 s (was 600 from the step deadlines)"""
     return sum(RESTORE_MAX_S) + RESTORE_SLACK_S
@@ -132,7 +166,7 @@ def command_s(hw, c, k=0):
     n = c[k]
     if n == 'sleep': return float(c[k + 1]) if len(c) > k + 1 else 0.0
     if n in ('keep', 'release'): return 0.0
-    if n == 'ensure_build': return hw.DEPLOY_WAIT * hw.TS + 2 * hw.MAILBOX_S + hw.MARGIN
+    if n == 'ensure_build': return deploy_wall_s(hw, _arg(c, k, 'tag') or (c[k + 1] if len(c) > k + 1 and '=' not in c[k + 1] else None))[0]
     if n == 'set_good': return hw.cmd_s(150) + 10
     if n == 'to_game': return hw.to_game_step_s(100, 'menu')
     if n in ('scene-load', 'scene-prepare'): return hw.to_game_step_s(100, 'menu') + 3 * hw.cmd_s(10)
@@ -203,6 +237,9 @@ def fit_report(hw, cmds, restore_tag, ticket, cmd_at=lambda c: 0, out=print, con
     rows, run, link, rest = fit_plan(hw, cmds, restore_tag, cmd_at)
     if continuation: out('@%s continuation: the real run skips the fit check (it reuses that lease); the verdict below is information only' % continuation)
     for text, s in rows: out('%7.1f s  %s' % (s, text[:100]))
+    for c in cmds:
+        k = cmd_at(c)
+        if c[k] == 'ensure_build': out('ensure_build priced at %.0f s: %s' % (command_s(hw, c, k), deploy_wall_s(hw, _arg(c, k, 'tag') or (c[k + 1] if len(c) > k + 1 and '=' not in c[k + 1] else None))[1])); break
     out('commands %.0f s + link allowance %.0f s%s = %.0f s (the lease release, ~%.0f s, runs inside the 60 s margin)' % (run, link, ' + restore %.0f s' % rest if rest else '', run + link + rest, RELEASE_S))
     d = ledger_dir(hw)
     if d is None: out('no ledger: agent/hw_log.jsonl not found (set HW_AGENT_DIR to the checkout agent dir); the ticket time used is unknown'); out('REFUSED'); return False
