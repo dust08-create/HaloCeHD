@@ -10,6 +10,13 @@ Two rules (agent\\status.json is written once a second by the agent's own status
 HEARTBEAT_S = 45.0
 PROGRESS_S = 180.0
 
+def beat_age(now, *mtimes):
+    """#494: the heartbeat age = the youngest of the mtimes given (status.json, heartbeat.txt; None = missing). status.json alone starved when OneDrive / AV held it
+    (#480 keeps the last good file, so it aged past 45 s under a healthy agent); the agent also touches heartbeat.txt in place every tick. A missing file counts as age 0
+    only when none exists (a starting agent), as before."""
+    ages = [now - m for m in mtimes if m is not None]
+    return max(0.0, min(ages)) if ages else 0.0
+
 # Callers pass time.monotonic() as `now` (the supervisor does), so a clock step cannot fake or hide a stall.
 # self_changed() in agent_supervisor.pyw watches this file's mtime too: an edit here restarts the supervisor.
 class Watch:

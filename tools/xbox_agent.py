@@ -487,6 +487,26 @@ def progress_scope(fn):
         finally: PROGRESS[0] = None
     run.__name__ = fn.__name__; run.__doc__ = fn.__doc__
     return run
+UPSTATE = os.path.join(AG, 'upload_state.json')    # #494: {name: {'crc', 'verified'}}: set unverified BEFORE the first byte of an upload, verified only when verify_upload passed. Survives an agent restart
+def upload_state():
+    try:
+        with open(UPSTATE) as f: d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError): return {}
+def set_upload_state(name, crc, verified):
+    d = upload_state(); d[name] = {'crc': '0x%08x' % crc, 'verified': bool(verified)}
+    for i in range(5):
+        try:
+            with open(UPSTATE, 'w') as f: json.dump(d, f, indent=1)
+            return
+        except OSError: time.sleep(0.1 * (i + 1))
+    if not verified: raise DS.Unsafe('upload %s: the upload record %s cannot be written, so an interrupted upload could not be told from a good one: nothing uploaded' % (name, UPSTATE))
+def launch_problem(name):
+    """#494: why launching D:\name is refused, or None. A file whose upload began and was not verified to the end (the agent restarted or the upload failed) is never launched"""
+    r = upload_state().get(name)
+    if r is not None and not r.get('verified'):
+        return 'D:/%s was being uploaded (crc %s) and that upload was never verified (interrupted by an agent restart, or failed): treat the deploy as failed, not launching it; upload it again, or use the known good build' % (name, r.get('crc'))
+    return None
 @progress_scope
 def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
     with open(local, 'rb') as f: data = f.read()
@@ -498,6 +518,7 @@ def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
             except queue.Empty: return None
             if r[0] == ord(op): return r
         return None
+    set_upload_state(name, crc, False)                      # #494: before the console sees anything
     while not NET.upq.empty(): NET.upq.get_nowait()
     r = None
     for _ in range(5):
@@ -527,6 +548,7 @@ def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
     if not r: raise RuntimeError('upload close: no answer')
     if r[1]: raise RuntimeError('upload close: status %d (3 CRC, 4 size, 6 write) crc 0x%x want 0x%x' % (r[1], r[2], crc))
     how = verify_upload(name, data, crc, r[2])
+    set_upload_state(name, crc, True)
     dt = time.time() - t0
     return {'name': name, 'bytes': len(data), 'crc32': hex(crc), 'seconds': round(dt, 1), 'kb_s': round(len(data) / 1024 / max(dt, 0.01)), 'verified': how}
 def verify_upload(name, data, crc, closed_crc):
@@ -637,7 +659,9 @@ def keep_good(name, timeout=30):
     except queue.Empty: return {'reply': False}
     return {'reply': True, 'status': st, 'value': '0x%x' % val, 'via': via}
 def c_launch_net(a):
-    need_console(); NET.send(b'X' + a.get('name', 'dev.xbe').encode() + b'\0')
+    need_console(); bad = launch_problem(a.get('name', 'dev.xbe'))
+    if bad: raise DS.Unsafe(bad)
+    NET.send(b'X' + a.get('name', 'dev.xbe').encode() + b'\0')
     gone = wait_until(lambda: not NET.online(BOOT_SILENCE), 15, 0.3)
     return {'console_went_silent': gone}
 def pong(timeout=3):
@@ -1265,6 +1289,15 @@ FAULT = [None]                              # the open %TEMP% file for faulthand
 def busy_status():
     """the status.json 'busy' field: the running command + its progress counter (None unless a transfer loop is running)"""
     return dict(BUSY, progress=PROGRESS[0])
+HEARTBEAT = os.path.join(AG, 'heartbeat.txt')   # #494: the watchdog's liveness signal. Written IN PLACE every tick (50 bytes, nobody needs it whole), apart from status.json, whose replace OneDrive / AV can hold for minutes (#480)
+def write_heartbeat():
+    """one tick of the heartbeat; never raises. A refused open still moves the mtime (utime needs no write handle); both refused = no beat (the watchdog then kills after HEARTBEAT_S as for a hung agent)"""
+    try:
+        with open(HEARTBEAT, 'w') as f: f.write('%d %.0f\n' % (os.getpid(), time.time()))
+        return True
+    except OSError:
+        try: os.utime(HEARTBEAT, None); return True
+        except OSError: return False
 HB_LOG = os.path.join(os.environ.get('TEMP') or os.path.expanduser('~'), 'halo720_agent_hb.log')   # outside OneDrive: agent.log stalls with it (#453)
 def hb_log(msg):
     try:
@@ -1280,6 +1313,7 @@ def status_loop():                          # own thread: a long command (sweep,
             try: faulthandler.dump_traceback_later(30, repeat=True, file=FAULT[0])
             except Exception: FAULT[0] = None
         if os.path.exists(os.path.join(AG, 'stop.flag')): log('stop.flag: exiting'); os._exit(0)
+        write_heartbeat()                                   # #494: first, and independent of status.json
         try:
             d = status_dict(); d['busy'] = busy_status()
             if not write_status(d) and time.monotonic() - WS_FAIL[0] > 60.0:      # #480: the last good status.json stays; one line a minute

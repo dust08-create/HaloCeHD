@@ -95,8 +95,10 @@ while not os.path.exists(os.path.join(AG, 'stop.flag')) and not self_changed() a
             except OSError: pass
             break
         sf = os.path.join(AG, 'status.json')
-        try: age = time.time() - os.path.getmtime(sf)
-        except OSError: age = 0
+        def mt(f):
+            try: return os.path.getmtime(f)
+            except OSError: return None
+        age = watchdog_rule.beat_age(time.time(), mt(sf), mt(os.path.join(AG, 'heartbeat.txt')))      # #494: a held status.json must not look like a dead agent
         try:
             with open(sf) as f: busy = json.load(f).get('busy')
         except (OSError, ValueError, AttributeError): busy = None            # (a half-written or stale file: the age rule still applies)
