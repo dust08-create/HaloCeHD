@@ -30,25 +30,17 @@ sweep_uv_hook	label	src/asm/10_core_hooks.asm	1336	(0xD431D-0xD43F8). Routes to 
 sweep_uv_scaled	label	src/asm/10_core_hooks.asm	1373	This maps 640x480-space UVs to 1280x720 backbuffer pillarbox coordinates.
 apply_static_patches	label	src/asm/11_patch_table.asm	9	============================================================================
 static_patch_table	label	src/asm/11_patch_table.asm	63	-
-mod_menu_boot_init	label	src/asm/20_menu.asm	99	boot: allocate scratch (called from kernel_init) -> ui_boot (src/ui_inject.c)
-ui_map_load_hook	label	src/asm/20_menu.asm	108	map load hook  (CALL at 0x58DD4 -> here). map_load is stdcall(1 arg).
-page_of_menu	label	src/asm/20_menu.asm	140	EDX = page index
-root_live_apply	label	src/asm/20_menu.asm	156	root_live_apply: EDX = focused row of the root page, EDI = its spinner
-aa_menu_skip	label	src/asm/20_menu.asm	183	-
-row_spinner	label	src/asm/20_menu.asm	269	row_spinner: ESI = row instance -> EDI = spinner instance or 0
-mod_opts_init	label	src/asm/20_menu.asm	282	event fn 3: init spinners from settings  (ECX = menu widget instance)
-mod_opts_save	label	src/asm/20_menu.asm	327	event fn 4: save this page's spinner values (A = accept + back)
-gdi2_dispatch	label	src/asm/20_menu.asm	384	mod pages -> help line = help_base[page][focused row] + spinner value
-mod_help_update	label	src/asm/20_menu.asm	388	-
-mod_edit_list_update	label	src/asm/20_menu.asm	438	desc text idx = focused index ; pic idx = edit_pic_map[focused]
-res_site_table	label	src/asm/30_res_modes.asm	187	-
-res_compute	label	src/asm/30_res_modes.asm	236	res_compute: EAX = effective mode index -> fill g_res_* + hook variables
-aa_ok	label	src/asm/30_res_modes.asm	563	Used by the menu to skip invalid entries. Preserves everything else.
-res_site_value	label	src/asm/30_res_modes.asm	589	writes the value for the current g_res_* into [EDI] (len per kind)
-res_apply_sites	label	src/asm/30_res_modes.asm	715	EAX != 0 -> verify stock/expected bytes first (boot), count mismatches
-res_boot_init	label	src/asm/30_res_modes.asm	791	boot: called from kernel_init (WP handled here)
-res_request_for_map	label	src/asm/30_res_modes.asm	813	res_request_for_map: pick MENU/SP/MP setting by current map type -> pending
-aa_copy_hook	label	src/asm/30_res_modes.asm	896	to the whole front buffer (= SetBackBufferScale of later XDKs).
+mod_menu_boot_init	label	src/asm/20_menu.asm	87	boot: allocate scratch (called from kernel_init) -> ui_boot (src/ui_inject.c)
+ui_map_load_hook	label	src/asm/20_menu.asm	96	map load hook  (CALL at 0x58DD4 -> here). map_load is stdcall(1 arg).
+mod_opts_save	label	src/asm/20_menu.asm	133	ui_opts_save (fastcall, ECX) copies the spinners into the settings and returns 1 when the page was found.
+gdi2_dispatch	label	src/asm/20_menu.asm	147	+ spinner value, with the AA skip. res_modes and ms_ss (30_res_modes.asm) are the AA skip's data; ui_gdi2 is stdcall (pops the 12 B).
+res_site_table	label	src/asm/30_res_modes.asm	188	-
+res_compute	label	src/asm/30_res_modes.asm	237	res_compute: EAX = effective mode index -> fill g_res_* + hook variables
+res_site_value	label	src/asm/30_res_modes.asm	563	writes the value for the current g_res_* into [EDI] (len per kind)
+res_apply_sites	label	src/asm/30_res_modes.asm	689	EAX != 0 -> verify stock/expected bytes first (boot), count mismatches
+res_boot_init	label	src/asm/30_res_modes.asm	765	boot: called from kernel_init (WP handled here)
+res_request_for_map	label	src/asm/30_res_modes.asm	787	res_request_for_map: pick MENU/SP/MP setting by current map type -> pending
+aa_copy_hook	label	src/asm/30_res_modes.asm	870	to the whole front buffer (= SetBackBufferScale of later XDKs).
 createdevice_hook	label	src/asm/31_present_pacing.asm	1	-
 present_hook	label	src/asm/31_present_pacing.asm	17	Present call hook (0x7EF85): present, then apply a pending mode switch
 dbg_overlay_late	label	src/asm/31_present_pacing.asm	128	UI bounds; HD modes: 854x480 layout on the full 16:9 viewport.
@@ -133,9 +125,9 @@ clr_fix	label	src/asm/41_clear.asm	57	(alpha-tested holes, sky-less areas, gaps)
 popts_hotkey	label	src/asm/41_clear.asm	83	-
 gov_tick	label	src/asm/42_gov_glue_ab.asm	9	-
 gov_step	label	src/asm/42_gov_glue_ab.asm	40	-
-stats_tier	label	src/asm/42_gov_glue_ab.asm	249	(FULL), g_gmark (GPU markers: LIGHT = window begin + end only, FULL = all)
-stats_rec_free	label	src/asm/42_gov_glue_ab.asm	285	-
-popts_update	label	src/asm/42_gov_glue_ab.asm	307	stall, decal stacking limit and small-shadow blur skip check g_popts_on directly)
+stats_tier	label	src/asm/42_gov_glue_ab.asm	249	not DEV = window begin + end only, DEV = all)
+stats_rec_free	label	src/asm/42_gov_glue_ab.asm	277	-
+popts_update	label	src/asm/42_gov_glue_ab.asm	299	stall, decal stacking limit and small-shadow blur skip check g_popts_on directly)
 lsc_544d0	label	src/asm/43_lights.asm	22	-
 lsc_547a0	label	src/asm/43_lights.asm	27	-
 lsc_common	label	src/asm/43_lights.asm	31	-
@@ -876,13 +868,13 @@ mm_put	func	src/gpu_arena.c	534	-
 ar_close	func	src/gpu_arena.c	554	-
 ar_verify	func	src/gpu_arena.c	573	(rasterizer_initialize re-run / a stray store would orphan them); violations counted, nothing changed
 arena_bind	func	src/gpu_arena.c	582	rt74_srt (62_telem.asm, entry of D3D SetRenderTarget) while arena_act: s = the surface argument
-gpu_ctx_save	func	src/gpu_ctx.c	111	-
-gc_vs_reselect	func	src/gpu_ctx.c	143	and the program the GPU runs agree again.
-gpu_ctx_vs_restore	func	src/gpu_ctx.c	175	-
-gpu_vs_keep	func	src/gpu_ctx.c	191	re-sent by the restore; fixed function does not use them).
-gpu_vs_fix	func	src/gpu_ctx.c	197	-
-gpu_ps_program	func	src/gpu_ctx.c	212	Every mod pass sets its pixel shaders through this, never SetPixelShaderProgram directly.
-gpu_ctx_restore	func	src/gpu_ctx.c	218	-
+gpu_ctx_save	func	src/gpu_ctx.c	112	-
+gc_vs_reselect	func	src/gpu_ctx.c	144	and the program the GPU runs agree again.
+gpu_ctx_vs_restore	func	src/gpu_ctx.c	176	-
+gpu_vs_keep	func	src/gpu_ctx.c	192	re-sent by the restore; fixed function does not use them).
+gpu_vs_fix	func	src/gpu_ctx.c	198	-
+gpu_ps_program	func	src/gpu_ctx.c	213	Every mod pass sets its pixel shaders through this, never SetPixelShaderProgram directly.
+gpu_ctx_restore	func	src/gpu_ctx.c	219	-
 hy_ret	func	src/gpu_hybrid.c	48	the asm entries take EAX and keep every register: called through inline asm, no thunk
 hy_arg	func	src/gpu_hybrid.c	54	-
 hy_scale_short	func	src/gpu_hybrid.c	81	[p] = [p] * n / d (16 bit, signed, truncating: the asm's hy_scale_short)
@@ -1177,37 +1169,43 @@ rt_tsc	func	src/pf.h	305	-
 s291_leave	func	src/pf.h	325	-
 s291_pc	func	src/pf.h	336	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
 s291_memo	func	src/pf.h	340	-
-ov_dec	func	src/pf_ov.c	50	text
-ov_us	func	src/pf_ov.c	58	-
-ov_tenths	func	src/pf_ov.c	65	-
-ov_sl	func	src/pf_ov.c	66	-
-ov_pair	func	src/pf_ov.c	68	-
-ov_nv2a_mhz	func	src/pf_ov.c	69	-
-ov_avg	func	src/pf_ov.c	79	-
-ov_seam_line	func	src/pf_ov.c	85	the GEAA counters line (was stats_seam_line; FULL, GEAA on)
-ov_wrap	func	src/pf_ov.c	109	indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated)
-ov_line2	func	src/pf_ov.c	146	the whole text: tier FPS / LIGHT lines, then the load line and (FULL) the phase / GEAA / OPTS / OCC / tags lines -> st_text (was stats_build)
-ov_dash	func	src/pf_ov.c	189	-
-ov_wms	func	src/pf_ov.c	190	-
-ov_gms	func	src/pf_ov.c	191	-
-ov_pct	func	src/pf_ov.c	195	-
-ov_ph	func	src/pf_ov.c	204	-
-ov_n_l1	func	src/pf_ov.c	211	-
-ov_n_l2	func	src/pf_ov.c	224	-
-ov_n_l3	func	src/pf_ov.c	236	-
-ov_tag_tears	func	src/pf_ov.c	253	-
-ov_d_state	func	src/pf_ov.c	254	-
-ov_d_load	func	src/pf_ov.c	272	-
-ov_d_cpu	func	src/pf_ov.c	283	-
-ov_phs	func	src/pf_ov.c	293	-
-ov_d_gpu	func	src/pf_ov.c	299	-
-ov_d_idle	func	src/pf_ov.c	305	-
-ov_d_gov	func	src/pf_ov.c	322	-
-ov_d_occ	func	src/pf_ov.c	340	-
-ov_n_detail	func	src/pf_ov.c	358	-
-ov_new_reset	func	src/pf_ov.c	419	-
-ov_build_new	func	src/pf_ov.c	433	-
-pf_ov_build	func	src/pf_ov.c	453	-
+ov_dec	func	src/pf_ov.c	69	text
+ov_us	func	src/pf_ov.c	77	-
+ov_tenths	func	src/pf_ov.c	84	-
+ov_sl	func	src/pf_ov.c	85	-
+ov_pair	func	src/pf_ov.c	87	-
+ov_nv2a_mhz	func	src/pf_ov.c	88	-
+ov_avg	func	src/pf_ov.c	98	-
+ov_seam_line	func	src/pf_ov.c	104	the GEAA counters line (was stats_seam_line; FULL, GEAA on)
+ov_wrap	func	src/pf_ov.c	128	indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated)
+ov_line2	func	src/pf_ov.c	165	the whole text: tier FPS / LIGHT lines, then the load line and (FULL) the phase / GEAA / OPTS / OCC / tags lines -> st_text (was stats_build)
+ov_dash	func	src/pf_ov.c	208	-
+ov_wms	func	src/pf_ov.c	209	-
+ov_gms	func	src/pf_ov.c	210	-
+ov_pct	func	src/pf_ov.c	214	-
+ov_ph	func	src/pf_ov.c	223	-
+ov_n_l1	func	src/pf_ov.c	230	-
+ov_n_l2	func	src/pf_ov.c	244	-
+ov_n_l3	func	src/pf_ov.c	256	-
+ov_tag_tears	func	src/pf_ov.c	273	-
+ov_d_state	func	src/pf_ov.c	274	-
+ov_d_load	func	src/pf_ov.c	285	-
+ov_d_cpu	func	src/pf_ov.c	296	-
+ov_phs	func	src/pf_ov.c	306	-
+ov_d_gpu	func	src/pf_ov.c	312	-
+ov_d_idle	func	src/pf_ov.c	318	-
+ov_d_gov	func	src/pf_ov.c	335	-
+ov_d_occ	func	src/pf_ov.c	353	-
+ov_n_detail	func	src/pf_ov.c	371	-
+ov_dev_tag	func	src/pf_ov.c	423	-
+ov_dev_net	func	src/pf_ov.c	438	-
+ov_new_reset	func	src/pf_ov.c	454	-
+ov_build_new	func	src/pf_ov.c	469	-
+ov_text	func	src/pf_ov.c	495	-
+pf_ov_build	func	src/pf_ov.c	502	-
+ov_set_lv	func	src/pf_ov.c	514	-
+pf_ov_sync	func	src/pf_ov.c	519	-
+pf_ov_cycle	func	src/pf_ov.c	526	-
 pt_boot	label	src/playtest/64_playtest.asm	42	Boot (crash_init): buffers + the #UD gate .
 pt_idt_hook	label	src/playtest/64_playtest.asm	71	Cost: none until a #UD (one IDT entry rewritten at boot).
 pt_idt_restore	label	src/playtest/64_playtest.asm	108	telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).
@@ -1742,6 +1740,15 @@ ui_wp_on	func	src/ui_inject.c	225	-
 ui_build	func	src/ui_inject.c	228	The write phase. 0 = out of scratch (the caller restores CR0 and leaves the tag array as it was).
 ui_inject	func	src/ui_inject.c	333	Runs after every map load (the hook in 20_menu.asm: pushad / pushfd around the call); acts on ui.map only.
 ui_boot	func	src/ui_inject.c	366	0x3A6000-0x19A6000).
+ui_page_of	func	src/ui_menu.c	47	the page whose menu widget this is (-1 = none): the menu tag ids the injection recorded
+ui_row_spinner	func	src/ui_menu.c	56	the spinner child of a row (0 = none)
+ui_opts_init	func	src/ui_menu.c	64	event fn 3: the spinners show the settings (AA rows: the display position of the ini value; out of range stays as is, the skip and the save clamp it)
+ui_opts_save	func	src/ui_menu.c	91	event fn 4 (A = accept + back): read this page's spinners back into the settings; 1 = the page was found (the stub then applies them)
+ui_aa_ok	func	src/ui_menu.c	117	supersample types only in the direct (non-IR) modes (was aa_ok, 30_res_modes.asm)
+ui_aa_skip	func	src/ui_menu.c	131	unusable entry. Called with the row's option index r (not a link).
+ui_edit_list	func	src/ui_menu.c	166	gdi fn 2 on the profile edit list: description text index = the focused item, pic index = edit_pic_map[focused]
+ui_help	func	src/ui_menu.c	188	gdi fn 2 on a mod page: help line = help_base[page][focused row] + spinner value, after the AA skip
+ui_gdi2	func	src/ui_menu.c	213	the gdi fn 2 dispatcher (stub gdi2_dispatch in 20_menu.asm: push ms_ss, res_modes, ECX)
 check	py	tests/emu_fs.py	25	-
 Boot	py	tests/emu_fs.py	37	-
 prefix_ok	py	tests/emu_fs.py	62	-
@@ -1798,6 +1805,10 @@ ifb	py	tests/emu_res.py	606	-
 frames	py	tests/emu_res.py	670	-
 model	py	tests/emu_res.py	682	-
 model60	py	tests/emu_res.py	694	-
+st_lines	py	tests/emu_res.py	710	-
+st_page	py	tests/emu_res.py	711	-
+st_lv	py	tests/emu_res.py	718	-
+press	py	tests/emu_res.py	719	-
 _virt_tsc	py	tests/emu_telem.py	20	-
 _intr	py	tests/emu_telem.py	30	-
 check	py	tests/emu_telem.py	48	-
@@ -1897,7 +1908,7 @@ branch_flavour	py	tools/build_all.py	155	-
 last_err	py	tools/build_all.py	171	-
 base_tag	py	tools/build_all.py	176	-
 base_numbers	py	tools/build_all.py	181	-
-main	py	tools/build_all.py	215	-
+main	py	tools/build_all.py	218	-
 _ask	py	tools/build_c.py	11	-
 occ_off	py	tools/build_c.py	13	-
 cflags	py	tools/build_c.py	14	-

@@ -4,12 +4,12 @@ All C functions are included, including static helpers; purpose groups are name/
 
 ## GPU push / surfaces / state
 
-- `void gpu_ctx_save(struct gpu_ctx *c)` — `src/gpu_ctx.c:111`; ; flavour: all
-- `static void gpu_ctx_vs_restore(const struct gpu_ctx *c)` — `src/gpu_ctx.c:175`; ; flavour: all
-- `void gpu_vs_keep(struct gpu_vsk *k)` — `src/gpu_ctx.c:191`; re-sent by the restore; fixed function does not use them).; flavour: all
-- `void gpu_vs_fix(const struct gpu_vsk *k)` — `src/gpu_ctx.c:197`; ; flavour: all
-- `void gpu_ps_program(u32 *def)` — `src/gpu_ctx.c:212`; Every mod pass sets its pixel shaders through this, never SetPixelShaderProgram directly.; flavour: all
-- `void gpu_ctx_restore(const struct gpu_ctx *c)` — `src/gpu_ctx.c:218`; ; flavour: all
+- `void gpu_ctx_save(struct gpu_ctx *c)` — `src/gpu_ctx.c:112`; ; flavour: all
+- `static void gpu_ctx_vs_restore(const struct gpu_ctx *c)` — `src/gpu_ctx.c:176`; ; flavour: all
+- `void gpu_vs_keep(struct gpu_vsk *k)` — `src/gpu_ctx.c:192`; re-sent by the restore; fixed function does not use them).; flavour: all
+- `void gpu_vs_fix(const struct gpu_vsk *k)` — `src/gpu_ctx.c:198`; ; flavour: all
+- `void gpu_ps_program(u32 *def)` — `src/gpu_ctx.c:213`; Every mod pass sets its pixel shaders through this, never SetPixelShaderProgram directly.; flavour: all
+- `void gpu_ctx_restore(const struct gpu_ctx *c)` — `src/gpu_ctx.c:219`; ; flavour: all
 - `GO_GR void gown_bump(u32 mask)` — `src/gpu_own.c:123`; ; flavour: all
 - `GO_GR void gown_begin(u32 region)` — `src/gpu_own.c:130`; ; flavour: all
 - `GO_GR void gown_end(u32 region, u32 cls)` — `src/gpu_own.c:145`; ; flavour: all
@@ -195,7 +195,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `u32 loading_tick(void)` — `src/gpu_res.c:54`; loading_screen_wrapper, every loading frame. Returns 1 when the override started: the stub adds the BC_LOADING breadcrumb.; flavour: all
 - `static void scis_write(uint32_t n, const int32_t (*rects)[4])` — `src/hal/scis.c:21`; ; flavour: all
 - `PBJ_GR void pbj_gen_flush(void)` — `src/occ_pbj.c:116`; ; flavour: all
-- `static u16 *ov_d_load(u16 *d) /* CPU and GPU against the frame, the waits, the bottleneck */` — `src/pf_ov.c:272`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_d_load(u16 *d) /* CPU and GPU against the frame, the waits, the bottleneck */` — `src/pf_ov.c:285`; ; flavour: (defined(PFDBG))
 - `static void __attribute__((noinline)) pc_save(u32 which, u32 caller, const u32 *a) /* interrupts off, a stop: copy into the page */` — `src/playtest/pt_crash.c:41`; ; flavour: ((!defined(TELEM))) && (all)
 - `static u32 pc_write(void)` — `src/playtest/pt_crash.c:71`; (the caller keeps the page for the next boot). The slot is replaced by the rename itself (replace flag): the old report is never deleted without the new one in ; flavour: ((!defined(TELEM))) && (all)
 - `SE_NI u32 se_readable(u32 a, u32 n)` — `src/seam.c:1552`; Bulk headers only: reject wraparound and check EVERY page of an array before traversing it, including holes between its ends.; flavour: all
@@ -207,6 +207,8 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static s32 ss_open(u32 n, void **h, u32 access, u32 disp, u32 opts, u32 attr)` — `src/shotfs.c:64`; ss_p (length n) opened with the given access / disposition / options; flavour: all
 - `static u32 ss_del_item(u32 k, u32 n)` — `src/shotfs.c:197`; delete item n of store k (a shot with its occ dump, or a snapshot folder with its files). 1 = gone; flavour: all
 - `static u32 ss_pick(u32 k)` — `src/shotfs.c:251`; the next free number of store k (bits checked, FILE_CREATE is the authority); 10000 = none; flavour: all
+- `u32 GC_FAST ui_opts_save(u32 w)` — `src/ui_menu.c:91`; event fn 4 (A = accept + back): read this page's spinners back into the settings; 1 = the page was found (the stub then applies them); flavour: all
+- `static void ui_edit_list(u32 w)` — `src/ui_menu.c:166`; gdi fn 2 on the profile edit list: description text index = the focused item, pic index = edit_pic_map[focused]; flavour: all
 ## math
 
 - `static u32 bu_copy(const struct gsurf *rt, u32 rw, u32 rh, u32 pitch, u32 x, u32 y, u32 va, u32 sp)` — `src/dev/burst.c:182`; one crop copy: src view (texture) region rw x rh, crop at (x, y) -> ring block va; span id sp; 1 = done; flavour: ((defined(TELEM))) && (all)
@@ -268,6 +270,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_HOT SE_NI u32 sems_projx(const struct se_fr *f, const u8 *vd, u32 id, struct se_mc *mc, u32 key, u32 stamp)` — `src/seam_skin.c:259`; the axis, the bias class); the memo entry and the outcode as se_projx; flavour: all
 - `static u32 ss_space_ok(u32 k, u32 need, u32 floor)` — `src/shotfs.c:185`; free bytes on the volume of store k >= need + floor? A failing query counts as yes (the checked writes decide).; flavour: all
 - `NMX_GR static u32 nmx_full(const u8 *o, u32 n)` — `src/tick.c:61`; full output checksum: bounds + every node matrix; flavour: all
+- `u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)` — `src/ui_menu.c:64`; event fn 3: the spinners show the settings (AA rows: the display position of the ini value; out of range stays as is, the skip and the save clamp it); flavour: all
 ## packing
 
 - `static inline void t0d_xf1(const float *w, u32 *wp)` — `src/dev/t0d.c:476`; CPU-transform cost (B5 option 2): this window's occluder set to XYZRHW with the §4.2 depth encoding; flavour: ((defined(TELEM))) && (all)
@@ -757,7 +760,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `enum mm_err mm_batch_get(struct mm_batch *bt, mm_grant *g)` — `src/gpu_arena.c:478`; ; flavour: all
 - `void mm_put(mm_grant g)` — `src/gpu_arena.c:534`; ; flavour: all
 - `static void ar_close(void) /* frame end: bytes of the arena under this frame's targets (union of their slots) */` — `src/gpu_arena.c:554`; ; flavour: (defined(TELEM))
-- `static __attribute__((noinline)) void gc_vs_reselect(s32 cur, u32 vs_h, u32 clob)` — `src/gpu_ctx.c:143`; and the program the GPU runs agree again.; flavour: all
+- `static __attribute__((noinline)) void gc_vs_reselect(s32 cur, u32 vs_h, u32 clob)` — `src/gpu_ctx.c:144`; and the program the GPU runs agree again.; flavour: all
 - `static u32 hy_ret(void *fn)` — `src/gpu_hybrid.c:48`; the asm entries take EAX and keep every register: called through inline asm, no thunk; flavour: all
 - `static void hy_arg(void *fn, u32 eax)` — `src/gpu_hybrid.c:54`; ; flavour: all
 - `static void hy_scale_short(volatile u16 *p, u32 n, u32 d)` — `src/gpu_hybrid.c:81`; [p] = [p] * n / d (16 bit, signed, truncating: the asm's hy_scale_short); flavour: all
@@ -943,36 +946,42 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static inline __attribute__((always_inline)) void s291_leave(struct s291_sc *s)` — `src/pf.h:325`; ; flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)) && (defined(TELEM)))
 - `static inline u32 s291_pc(u32 v)` — `src/pf.h:336`; the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.; flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)) && (defined(TELEM)))
 - `static inline __attribute__((noinline)) void s291_memo(u32 blk, const float *r, u32 m0, u32 m1)` — `src/pf.h:340`; ; flavour: ((!defined(H720_HELPERS_H))) && ((!defined(H720_PF_H)) && (defined(TELEM)))
-- `static u16 *ov_dec(u16 *d, u32 v)` — `src/pf_ov.c:50`; text; flavour: all
-- `static u16 *ov_us(u16 *d, u32 us) /* put_us_ms_w: us -> 'ms.d' (truncated) */` — `src/pf_ov.c:58`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_tenths(u16 *d, u32 t)` — `src/pf_ov.c:65`; ; flavour: all
-- `static u16 *ov_sl(u16 *d, const char *s, u32 v)` — `src/pf_ov.c:66`; ; flavour: all
-- `static u16 *ov_pair(u16 *d, const char *s, u32 a, u32 b)` — `src/pf_ov.c:68`; ; flavour: (defined(PFDBG))
-- `static u32 ov_nv2a_mhz(void) /* the NV2A core clock from its PLL: 16.6667 MHz * N / (M << P) */` — `src/pf_ov.c:69`; ; flavour: (defined(PFDBG))
-- `static u32 ov_avg(u32 sum, u32 k, u32 n)` — `src/pf_ov.c:79`; ; flavour: (defined(OV_DETAIL))
-- `static u16 *ov_seam_line(u16 *d)` — `src/pf_ov.c:85`; the GEAA counters line (was stats_seam_line; FULL, GEAA on); flavour: (defined(OV_DETAIL))
-- `static void ov_wrap(u16 *text)` — `src/pf_ov.c:109`; indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated); flavour: all
-- `static u16 *ov_line2(u16 *d) /* size, AA by name, dynamic resolution */` — `src/pf_ov.c:146`; the whole text: tier FPS / LIGHT lines, then the load line and (FULL) the phase / GEAA / OPTS / OCC / tags lines -> st_text (was stats_build); flavour: all
-- `static u16 *ov_dash(u16 *d)` — `src/pf_ov.c:189`; ; flavour: all
-- `static u16 *ov_wms(u16 *d, u32 us)` — `src/pf_ov.c:190`; ; flavour: all
-- `static u16 *ov_gms(u16 *d, u32 us)` — `src/pf_ov.c:191`; ; flavour: all
-- `static u16 *ov_pct(u16 *d, u32 v, u32 fr, u32 ok) /* v as a percentage of the frame (the window means) */` — `src/pf_ov.c:195`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt) /* a GPU phase column: the window mean of GPU_PHASE (summed phases) of the GPU (pf_wph_us) or CPU (pf_wph_cpu) column */` — `src/pf_ov.c:204`; ; flavour: all
-- `static u16 *ov_n_l1(u16 *d) /* line 1: FPS only (D-arch-116), then the state the release page keeps: resolution, AA, VSYNC mode, displayed (output) resolution */` — `src/pf_ov.c:211`; ; flavour: all
-- `static u16 *ov_n_l2(u16 *d) /* CPU: the total, the work buckets (they sum to it), then the CPU's waiting: on the GPU, and IDLE = the governor's slack (pace + vsync + flare) */` — `src/pf_ov.c:224`; ; flavour: all
-- `static u16 *ov_n_l3(u16 *d) /* GPU: the busy total (EST when it is the estimate), the phases, then the GPU's not-working time: STARVE (waiting on the CPU), PACE, FLIP */` — `src/pf_ov.c:236`; ; flavour: all
-- `static u16 *ov_tag_tears(u16 *d)` — `src/pf_ov.c:253`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_d_state(u16 *d) /* --dbg-stats: FRAME, TEARS, free memory, the A/B slots, IPK, the build tag */` — `src/pf_ov.c:254`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_d_cpu(u16 *d) /* the CPU buckets (the governor's lever meters: AI, TL = OBJ, PTL = FX, GEAA, OPATH = CULL, IP, LTRI = LCLIP inside REST) */` — `src/pf_ov.c:283`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_phs(u16 *d, const u32 *a, const char *nm) /* the columns of the GPU line (GPU us) and of the dev CPU-by-phase line (CPU us) */` — `src/pf_ov.c:293`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_d_gpu(u16 *d) /* the GPU phases (GM_* of 40_gpu_timing.asm: PRE = CLR SKY PREP, GLOW with SCOPE) */` — `src/pf_ov.c:299`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_d_idle(u16 *d) /* the GPU idle split, the real clocks, the overlay's own cost (and the dev CPU ledger) */` — `src/pf_ov.c:305`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_d_gov(u16 *d) /* the governor: target, CPU / GPU of its window, bottleneck, lever levels, probes / kept, the marker cost, ADAPTIVE QUALITY */` — `src/pf_ov.c:322`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_d_occ(u16 *d) /* the culler: counts of the last frame, from occ_last (their owner) */` — `src/pf_ov.c:340`; ; flavour: (defined(PFDBG))
-- `static u16 *ov_n_detail(u16 *d) /* dev detail lines: the fine GPU phases, the GEAA counters (D-arch-113), the optimisations' state */` — `src/pf_ov.c:358`; ; flavour: (defined(PFDBG)) && (defined(OV_DETAIL))
-- `static void ov_new_reset(void) /* the asm-owned cells nothing shows any more: reset here so they stay bounded; the sample sums stay (window deltas, pf_wsamples) */` — `src/pf_ov.c:419`; ; flavour: all
-- `static u16 *ov_build_new(u16 *d)` — `src/pf_ov.c:433`; ; flavour: all
-- `void pf_ov_build(void *const *src)` — `src/pf_ov.c:453`; ; flavour: all
+- `static u16 *ov_dec(u16 *d, u32 v)` — `src/pf_ov.c:69`; text; flavour: all
+- `static u16 *ov_us(u16 *d, u32 us) /* put_us_ms_w: us -> 'ms.d' (truncated) */` — `src/pf_ov.c:77`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_tenths(u16 *d, u32 t)` — `src/pf_ov.c:84`; ; flavour: all
+- `static u16 *ov_sl(u16 *d, const char *s, u32 v)` — `src/pf_ov.c:85`; ; flavour: all
+- `static u16 *ov_pair(u16 *d, const char *s, u32 a, u32 b)` — `src/pf_ov.c:87`; ; flavour: (defined(PFDBG))
+- `static u32 ov_nv2a_mhz(void) /* the NV2A core clock from its PLL: 16.6667 MHz * N / (M << P) */` — `src/pf_ov.c:88`; ; flavour: (defined(PFDBG))
+- `static u32 ov_avg(u32 sum, u32 k, u32 n)` — `src/pf_ov.c:98`; ; flavour: (defined(OV_DETAIL))
+- `static u16 *ov_seam_line(u16 *d)` — `src/pf_ov.c:104`; the GEAA counters line (was stats_seam_line; FULL, GEAA on); flavour: (defined(OV_DETAIL))
+- `static void ov_wrap(u16 *text)` — `src/pf_ov.c:128`; indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated); flavour: all
+- `static u16 *ov_line2(u16 *d) /* size, AA by name, dynamic resolution */` — `src/pf_ov.c:165`; the whole text: tier FPS / LIGHT lines, then the load line and (FULL) the phase / GEAA / OPTS / OCC / tags lines -> st_text (was stats_build); flavour: all
+- `static u16 *ov_dash(u16 *d)` — `src/pf_ov.c:208`; ; flavour: all
+- `static u16 *ov_wms(u16 *d, u32 us)` — `src/pf_ov.c:209`; ; flavour: all
+- `static u16 *ov_gms(u16 *d, u32 us)` — `src/pf_ov.c:210`; ; flavour: all
+- `static u16 *ov_pct(u16 *d, u32 v, u32 fr, u32 ok) /* v as a percentage of the frame (the window means) */` — `src/pf_ov.c:214`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt) /* a GPU phase column: the window mean of GPU_PHASE (summed phases) of the GPU (pf_wph_us) or CPU (pf_wph_cpu) column */` — `src/pf_ov.c:223`; ; flavour: all
+- `static u16 *ov_n_l1(u16 *d, u32 lv) /* line 1: FPS only at the FPS level (D-arch-150), then at DETAILED the state the release page keeps: resolution, AA, VSYNC mode, displayed (output) resolution */` — `src/pf_ov.c:230`; ; flavour: all
+- `static u16 *ov_n_l2(u16 *d) /* CPU: the total, the work buckets (they sum to it), then the CPU's waiting: on the GPU, and IDLE = the governor's slack (pace + vsync + flare) */` — `src/pf_ov.c:244`; ; flavour: all
+- `static u16 *ov_n_l3(u16 *d) /* GPU: the busy total (EST when it is the estimate), the phases, then the GPU's not-working time: STARVE (waiting on the CPU), PACE, FLIP */` — `src/pf_ov.c:256`; ; flavour: all
+- `static u16 *ov_tag_tears(u16 *d)` — `src/pf_ov.c:273`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_d_state(u16 *d) /* --dbg-stats: FRAME, TEARS, free memory, IPK */` — `src/pf_ov.c:274`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_d_cpu(u16 *d) /* the CPU buckets (the governor's lever meters: AI, TL = OBJ, PTL = FX, GEAA, OPATH = CULL, IP, LTRI = LCLIP inside REST) */` — `src/pf_ov.c:296`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_phs(u16 *d, const u32 *a, const char *nm) /* the columns of the GPU line (GPU us) and of the dev CPU-by-phase line (CPU us) */` — `src/pf_ov.c:306`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_d_gpu(u16 *d) /* the GPU phases (GM_* of 40_gpu_timing.asm: PRE = CLR SKY PREP, GLOW with SCOPE) */` — `src/pf_ov.c:312`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_d_idle(u16 *d) /* the GPU idle split, the real clocks, the overlay's own cost (and the dev CPU ledger) */` — `src/pf_ov.c:318`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_d_gov(u16 *d) /* the governor: target, CPU / GPU of its window, bottleneck, lever levels, probes / kept, the marker cost, ADAPTIVE QUALITY */` — `src/pf_ov.c:335`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_d_occ(u16 *d) /* the culler: counts of the last frame, from occ_last (their owner) */` — `src/pf_ov.c:353`; ; flavour: (defined(PFDBG))
+- `static u16 *ov_n_detail(u16 *d) /* dev detail lines: the fine GPU phases, the GEAA counters (D-arch-113), the optimisations' state */` — `src/pf_ov.c:371`; ; flavour: (defined(PFDBG)) && (defined(OV_DETAIL))
+- `static u16 *ov_dev_tag(u16 *d) /* DEV level: the A/B slots and the build tag (was the tail of ov_d_state) */` — `src/pf_ov.c:423`; ; flavour: (defined(OV_DEVLINES))
+- `static u16 *ov_dev_net(u16 *d) /* DEV level, telem: the camo switch, the network state and the console's address with the packet counters */` — `src/pf_ov.c:438`; ; flavour: (defined(TELEM))
+- `static void ov_new_reset(void) /* the asm-owned cells nothing shows any more: reset here so they stay bounded; the sample sums stay (window deltas, pf_wsamples) */` — `src/pf_ov.c:454`; ; flavour: all
+- `static u16 *ov_build_new(u16 *d)` — `src/pf_ov.c:469`; ; flavour: all
+- `static void ov_text(void) /* the page -> st_text, wrapped */` — `src/pf_ov.c:495`; ; flavour: all
+- `void pf_ov_build(void *const *src)` — `src/pf_ov.c:502`; ; flavour: all
+- `static void ov_set_lv(u32 lv)` — `src/pf_ov.c:514`; ; flavour: all
+- `void pf_ov_sync(void) /* every frame (stats_tier): clamp the top to the build's, follow a change of it (menu, ini, a tool poke), derive set_pstats */` — `src/pf_ov.c:519`; ; flavour: all
+- `void pf_ov_cycle(void) /* BACK+DOWN: OFF -> FPS -> ... -> top -> OFF; neither set_stats nor the ini is written */` — `src/pf_ov.c:526`; ; flavour: all
 - `static inline u16 pt_u16(u32 us)` — `src/playtest/playtest.c:25`; ; flavour: ((defined(PLAYTEST))) && (all)
 - `void pt_frame(u32 frame_us, u32 cpu_us, u32 gpu_us)` — `src/playtest/playtest.c:26`; ; flavour: ((defined(PLAYTEST))) && (all)
 - `static int pt_ok(u32 a, u32 n)` — `src/playtest/playtest.c:42`; ; flavour: ((defined(PLAYTEST))) && (all)
@@ -1387,6 +1396,12 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static u32 ui_build(u32 orig)` — `src/ui_inject.c:228`; The write phase. 0 = out of scratch (the caller restores CR0 and leaves the tag array as it was).; flavour: all
 - `void ui_inject(void)` — `src/ui_inject.c:333`; Runs after every map load (the hook in 20_menu.asm: pushad / pushfd around the call); acts on ui.map only.; flavour: all
 - `void ui_boot(void)` — `src/ui_inject.c:366`; 0x3A6000-0x19A6000).; flavour: all
+- `static s32 ui_page_of(u32 w)` — `src/ui_menu.c:47`; the page whose menu widget this is (-1 = none): the menu tag ids the injection recorded; flavour: all
+- `static u32 ui_row_spinner(u32 row)` — `src/ui_menu.c:56`; the spinner child of a row (0 = none); flavour: all
+- `static u32 ui_aa_ok(u32 ini, u32 eff, const u32 *rm, const u8 *ss)` — `src/ui_menu.c:117`; supersample types only in the direct (non-IR) modes (was aa_ok, 30_res_modes.asm); flavour: all
+- `static void ui_aa_skip(u32 r, u32 sp, const u32 *rm, const u8 *ss)` — `src/ui_menu.c:131`; unusable entry. Called with the row's option index r (not a link).; flavour: all
+- `static void ui_help(u32 w, const u32 *rm, const u8 *ss)` — `src/ui_menu.c:188`; gdi fn 2 on a mod page: help line = help_base[page][focused row] + spinner value, after the AA skip; flavour: all
+- `void GC_STD ui_gdi2(u32 w, const u32 *rm, const u8 *ss)` — `src/ui_menu.c:213`; the gdi fn 2 dispatcher (stub gdi2_dispatch in 20_menu.asm: push ms_ss, res_modes, ECX); flavour: all
 ## timing
 
 - `static void bu_rdtsc(u32 *lo, u32 *hi)` — `src/dev/burst.c:123`; Capture timestamps need both TSC halves from one read; rdtsc32 discards the high half.; flavour: ((defined(TELEM))) && (all)
@@ -1425,6 +1440,8 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - identical small body hash 8c499f955c32: `minf` (src/hal/fmath.h:6), `sc_min` (src/seam_ctr.c:252)
 - normalized name stem : `dk_wrap` (src/dev/disk_sim.c:165), `fabsf_` (src/occ.c:173), `ov_wrap` (src/pf_ov.c:109), `c36_hook` (src/seam_model.c:293)
 - normalized name stem acc: `nm_acc` (src/dev/telem.c:1567), `tu_acc` (src/dev/telem.c:1581)
+- normalized name stem : `dk_wrap` (src/dev/disk_sim.c:165), `fabsf_` (src/occ.c:173), `ov_wrap` (src/pf_ov.c:128), `c36_hook` (src/seam_model.c:293)
+- normalized name stem acc: `nm_acc` (src/dev/telem.c:1573), `tu_acc` (src/dev/telem.c:1587)
 - normalized name stem account: `m64_account` (src/dev/mem64.c:122), `ss_account` (src/shotfs.c:116)
 - normalized name stem add: `hl_add64` (src/dev/hl315.c:140), `pj_add` (src/hal/proj_int.h:26)
 - normalized name stem alloc: `hy_alloc` (src/dev/occ_hyb.c:256), `resolve_alloc` (src/gpu_resolve.c:77), `aa1x_alloc` (src/gpu_resolve.c:102), `dch_alloc` (src/occ_scenery.c:396), `sem_alloc` (src/seam_model.c:473), `tkd_alloc` (src/tick.c:129)
@@ -1460,6 +1477,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem cut: `t0d_cut` (src/dev/t0d.c:181), `semh_cut` (src/seam_hyb.c:278)
 - normalized name stem dec: `bu_dec` (src/dev/burst.c:287), `ov_dec` (src/pf_ov.c:50), `ss_dec4` (src/shotfs.c:57)
 - normalized name stem dev: `dv_dev` (src/dev/dv_mem.c:30), `stk_dev` (src/stock/stock.h:86)
+- normalized name stem dec: `bu_dec` (src/dev/burst.c:291), `ov_dec` (src/pf_ov.c:69), `ss_dec4` (src/shotfs.c:57)
 - normalized name stem dims: `rt_dims` (src/hal/rt.c:6), `sc_dims` (src/seam_ctr.c:267)
 - normalized name stem draw: `mm_draw` (src/gpu_arena.c:356), `gquad_draw` (src/gpu_quad.c:36), `occ_draw` (src/occ_draw.c:95), `se_draw` (src/seam.c:1317), `sc_draw` (src/seam_ctr.c:546), `semk_draw` (src/seam_hyb.c:431), `sem_draw` (src/seam_model.c:2345), `sems_draw` (src/seam_skin.c:441)
 - normalized name stem drop: `fz_drop` (src/fsx.c:305), `semh_drop` (src/seam_hyb.c:65)
@@ -1478,6 +1496,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem fopen: `tl_fopen` (src/dev/telem.c:605), `tl_fopen2` (src/dev/telem.c:606)
 - normalized name stem fp: `range_fp` (src/occ_level.c:150), `nmx_fp` (src/tick.c:68)
 - normalized name stem frame: `burst_frame` (src/dev/burst.c:467), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:317), `fr_frame` (src/dev/fr.c:67), `hl_frame` (src/dev/hl315.c:142), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `s291_frame` (src/dev/s291.c:115), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1466), `gu_frame` (src/gov.c:691), `gf_frame` (src/gov.c:1118), `gov_frame` (src/gov.c:1148), `gov_frame` (src/gov.c:1497), `gov_frame` (src/gov.c:1515), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `occ_frame` (src/occ.c:229), `pf_frame` (src/pf.c:338), `dev_frame` (src/pf.h:266), `pt_frame` (src/playtest/playtest.c:26), `seam_frame` (src/seam.c:2416), `semh_frame` (src/seam_hyb.c:512), `sb_frame` (src/seam_model.c:1442), `rk_frame` (src/seam_model.c:1757), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:87)
+- normalized name stem frame: `burst_frame` (src/dev/burst.c:471), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:317), `fr_frame` (src/dev/fr.c:67), `hl_frame` (src/dev/hl315.c:142), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `s291_frame` (src/dev/s291.c:115), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1472), `gu_frame` (src/gov.c:691), `gf_frame` (src/gov.c:1118), `gov_frame` (src/gov.c:1148), `gov_frame` (src/gov.c:1497), `gov_frame` (src/gov.c:1515), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `occ_frame` (src/occ.c:229), `pf_frame` (src/pf.c:338), `dev_frame` (src/pf.h:266), `pt_frame` (src/playtest/playtest.c:26), `seam_frame` (src/seam.c:2416), `semh_frame` (src/seam_hyb.c:512), `sb_frame` (src/seam_model.c:1442), `rk_frame` (src/seam_model.c:1757), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:87)
 - normalized name stem frame_read: `gocc_frame_read` (src/dev/gocc.c:79), `gocc_frame_read2` (src/dev/gocc.c:171)
 - normalized name stem free: `aa1x_free` (src/gpu_resolve.c:93), `resolve_free` (src/gpu_resolve.c:116), `pbj_free` (src/occ_pbj.c:97), `se_free` (src/seam.c:536)
 - normalized name stem fsave: `tl_fsave` (src/dev/telem.c:1165), `sc_fsave` (src/seam_ctr.c:906)
@@ -1505,7 +1524,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem landed: `t0d_landed` (src/dev/t0d.c:259), `gown_landed` (src/gpu_own.c:166)
 - normalized name stem leave: `cv_leave` (src/dev/cv0.c:108), `hl_leave` (src/pf.h:201), `s291_leave` (src/pf.h:325)
 - normalized name stem len: `fx_len` (src/fsx.c:83), `sem_len3` (src/seam_model.c:2095)
-- normalized name stem line: `ov_line2` (src/pf_ov.c:146), `sb_line` (src/seam.c:1080)
+- normalized name stem line: `ov_line2` (src/pf_ov.c:165), `sb_line` (src/seam.c:1080)
 - normalized name stem lines: `se_lines` (src/seam.c:1351), `sc_lines` (src/seam_ctr.c:1026)
 - normalized name stem load: `fr_load` (src/dev/fr.c:151), `t163_load` (src/dev/trap163.c:124), `sem_load` (src/seam_model_cache.c:173)
 - normalized name stem lw_t: `pf_lw_t0` (src/pf.h:152), `pf_lw_t1` (src/pf.h:153)
@@ -1515,6 +1534,8 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem move: `rate_move` (src/playtest/pt_rate.c:40), `sem_move32` (src/seam_model.c:481)
 - normalized name stem n_l: `ov_n_l1` (src/pf_ov.c:211), `ov_n_l2` (src/pf_ov.c:224), `ov_n_l3` (src/pf_ov.c:236)
 - normalized name stem name: `bu_name` (src/dev/burst.c:316), `se_name` (src/seam.c:1775), `sem_name` (src/seam_model_cache.c:63)
+- normalized name stem n_l: `ov_n_l1` (src/pf_ov.c:230), `ov_n_l2` (src/pf_ov.c:244), `ov_n_l3` (src/pf_ov.c:256)
+- normalized name stem name: `bu_name` (src/dev/burst.c:320), `se_name` (src/seam.c:1775), `sem_name` (src/seam_model_cache.c:63)
 - normalized name stem node: `ip_node` (src/interp.c:280), `semh_node` (src/seam_hyb.c:300), `sem_node` (src/seam_model.c:668)
 - normalized name stem nodes: `ip_nodes` (src/interp.c:119), `nmx_nodes` (src/tick.c:47)
 - normalized name stem note: `fx_note` (src/fsx.c:82), `fz_note` (src/fsx.c:428)
@@ -1524,7 +1545,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem open: `dkb_open` (src/dev/disk_sim.c:413), `fx_open` (src/fsx.c:160), `ss_open` (src/shotfs.c:64)
 - normalized name stem p: `gr_p` (src/gov.c:599), `p10` (src/playtest/playtest.c:65), `pv3` (src/playtest/playtest.c:67)
 - normalized name stem page: `ar_page` (src/gpu_arena.c:78), `ui_page` (src/ui_inject.c:109)
-- normalized name stem pair: `hy_pair` (src/gpu_hybrid.c:87), `ov_pair` (src/pf_ov.c:68)
+- normalized name stem pair: `hy_pair` (src/gpu_hybrid.c:87), `ov_pair` (src/pf_ov.c:87)
 - normalized name stem part: `occ_part` (src/occ_objects.c:246), `part0` (src/occ_objects.c:268)
 - normalized name stem patches: `ps_patches` (src/dev/psub.c:196), `s9_patches` (src/dev/s291.c:56)
 - normalized name stem pc: `s291_pc` (src/pf.h:336), `pc` (src/playtest/playtest.c:50), `sems_pc` (src/seam_skin.c:24)
@@ -1601,6 +1622,9 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem unlink: `tl_unlink` (src/dev/telem.c:787), `fx_unlink` (src/fsx.c:181), `ss_unlink` (src/shotfs.c:66)
 - normalized name stem untrack: `fr_untrack` (src/dev/dv_mem.c:118), `m64_untrack` (src/dev/mem64.c:179)
 - normalized name stem us: `bu_us` (src/dev/burst.c:308), `cv_us16` (src/dev/cv0.c:122), `dk_us` (src/dev/disk_sim.c:156), `t0d_us` (src/dev/t0d.c:176), `tl_us` (src/dev/telem.c:214), `ov_us` (src/pf_ov.c:58), `semh_us` (src/seam_hyb.c:142)
+- normalized name stem unlink: `tl_unlink` (src/dev/telem.c:793), `fx_unlink` (src/fsx.c:181), `ss_unlink` (src/shotfs.c:66)
+- normalized name stem untrack: `fr_untrack` (src/dev/fr.c:190), `m64_untrack` (src/dev/mem64.c:179)
+- normalized name stem us: `bu_us` (src/dev/burst.c:312), `cv_us16` (src/dev/cv0.c:122), `dk_us` (src/dev/disk_sim.c:156), `t0d_us` (src/dev/t0d.c:176), `tl_us` (src/dev/telem.c:220), `ov_us` (src/pf_ov.c:77), `semh_us` (src/seam_hyb.c:142)
 - normalized name stem use: `hy_use` (src/dev/occ_hyb.c:220), `semh_use` (src/seam_hyb.c:267)
 - normalized name stem verify: `hyb_verify` (src/dev/occ_hyb.c:567), `ar_verify` (src/gpu_arena.c:573), `scis_verify` (src/hal/scis.c:80), `sem_verify` (src/seam_model_cache.c:102)
 - normalized name stem view: `gsurf_view` (src/gpu_surf.c:127), `proj_view` (src/hal/proj.c:6), `pj_view` (src/hal/proj_int.h:19), `view` (src/occ.c:177)
@@ -1610,6 +1634,8 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem wend: `fz_wend` (src/fsx.c:513), `se_wend` (src/seam.c:1931), `sem_wend` (src/seam_model_cache.c:72)
 - normalized name stem window: `telem_window` (src/dev/telem.c:1527), `fc_window` (src/fctx.c:50), `mm_window` (src/gpu_arena.c:398), `pf_window` (src/pf.c:428)
 - normalized name stem wr: `bu_wr` (src/dev/burst.c:326), `dk_wr2` (src/dev/disk_sim.c:270)
+- normalized name stem window: `telem_window` (src/dev/telem.c:1533), `fc_window` (src/fctx.c:50), `mm_window` (src/gpu_arena.c:398), `pf_window` (src/pf.c:428)
+- normalized name stem wr: `bu_wr` (src/dev/burst.c:330), `dk_wr2` (src/dev/disk_sim.c:270)
 - normalized name stem write: `bg_write` (src/dev/hang.c:90), `scis_write` (src/hal/scis.c:21), `pc_write` (src/playtest/pt_crash.c:71)
 - normalized name stem wstep: `se_wstep` (src/seam.c:1940), `sem_wstep` (src/seam_model_cache.c:308)
 - normalized name stem xf: `t0d_xf1` (src/dev/t0d.c:476), `se_xf` (src/seam.c:444)

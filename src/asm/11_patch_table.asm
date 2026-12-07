@@ -141,11 +141,11 @@ static_patch_table:
     ; --- MOD OPTIONS MENU  - see PART 2
     ; map_load call site: CALL 0x353B0 -> CALL ui_map_load_hook (rel32 at +1)
     PATCH_D32 0x058DD5, MAP_LOAD_FUNC - (MAP_LOAD_CALL + 5), ui_map_load_hook - (MAP_LOAD_CALL + 5)
-    ; event handler fn table slot 3 'unused' -> mod_opts_init
-    PATCH_D32 EVT_TABLE + 3*4, 0x000CA160, mod_opts_init
+    ; event handler fn table slot 3 'unused' -> ui_opts_init (src/ui_menu.c: a GC_FAST function, ECX = widget, ret 4; D-arch-121)
+    PATCH_D32 EVT_TABLE + 3*4, 0x000CA160, OCC_ui_opts_init
     ; event handler fn table slot 4 'unused1' -> mod_opts_save
     PATCH_D32 EVT_TABLE + 4*4, 0x000CA160, mod_opts_save
-    ; game data input fn table slot 2 'unused' -> mod_edit_list_update
+    ; game data input fn table slot 2 'unused' -> gdi2_dispatch (the stub of ui_gdi2)
     PATCH_D32 GDI_TABLE + 2*4, 0x000C7400, gdi2_dispatch
 
     ; --- RESOLUTION SWITCHING  - see PART 3

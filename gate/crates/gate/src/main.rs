@@ -4,6 +4,8 @@
 //! usage: cargo run --release -p gate -- [--base origin/main] [--head HEAD] [-j N] [--wall SECS] [--no-builds]
 //!        gate --static [--base origin/main] [-j N]      (#202: the static rule checks only, no builds, no emulator)
 //!        gate --fix-codemap [-j N]
+//!        gate prep [--base origin/main] [-j N]      (#458: the one pre-gate command: clean tree, clippy, code map, --static)
+//!        gate main-builds [--print] [--base origin/main] [-j N]      (#458: the shared main-build cache; the path is the last line)
 //!        gate check alloc|stack|hotpath|selfcheck|meter|refs|seamtab|relint [--root DIR] [--dump]
 //!        gate check frag --base REF --head REF [--root DIR]
 //!        gate check integ --base MB [--write-baseline] [--root DIR]
@@ -31,7 +33,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use runner::{Job, Row, Verdict};
 
-const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --static [--base REF] [-j N]      (the rule checks only, seconds, no builds; not a merge verdict)\n       gate --fix-codemap [-j N]\n       gate check alloc|stack|hotpath|selfcheck|meter|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate check dpath --xbe FILE [--stock FILE]\n       gate check integ --base MB [--write-baseline] [--no-analysis] [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--rename OLD=NEW [--rename ...]|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
+const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --static [--base REF] [-j N]      (the rule checks only, seconds, no builds; not a merge verdict)\n       gate --fix-codemap [-j N]\n       gate prep [--base REF] [-j N]      (clean tree, clippy, code map, --static: run before the gate)\n       gate main-builds [--print] [--base REF] [-j N]      (the shared main-build cache: builds origin/main when missing, prints its path)\n       gate check alloc|stack|hotpath|selfcheck|meter|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate check dpath --xbe FILE [--stock FILE]\n       gate check integ --base MB [--write-baseline] [--no-analysis] [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--rename OLD=NEW [--rename ...]|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
 /// D-proc-86 (was D-proc-78's 20 min): 10 min hard wall limit.
 const WALL_SECS: u64 = 10 * 60;
 
@@ -561,11 +563,16 @@ fn check_base(root: &Path) -> Result<(), String> {
 
 /// The box-wide lock (#74), with the wait reported; the wall of a run counts from the moment this returns.
 fn take_lock(root: &Path) -> Result<lock::Held, String> {
+    take_lock_to(root, &mut |l| println!("gate: {l}"))
+}
+
+/// [`take_lock`] saying its waits through `say` (`gate main-builds --print` keeps stdout for the path).
+fn take_lock_to(root: &Path, say: &mut dyn FnMut(&str)) -> Result<lock::Held, String> {
     // #202: the holder's name is what a waiting gate prints once ("waiting for the gate lock ... (<who>, pid, since)")
     let branch = git::git(root, &["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
     let who = format!("a gate run of branch {branch} in {}", root.display());
-    let held = lock::acquire(&lock::path(&cache_dir()), &who, &mut |l| println!("gate: {l}"))?;
-    println!("gate: lock wait {:.1} s (the wall below counts from the lock and the CPU slots, D-proc-113)", held.waited.as_secs_f64());
+    let held = lock::acquire(&lock::path(&cache_dir()), &who, say)?;
+    say(&format!("lock wait {:.1} s (the wall below counts from the lock and the CPU slots, D-proc-113)", held.waited.as_secs_f64()));
     Ok(held)
 }
 
@@ -1175,6 +1182,10 @@ fn gate(o: &Opts) -> Result<bool, String> {
         for &(label, sha, reuse) in wanted {
             match builds::prepare(&root, &cache, label, sha, pipeline, reuse) {
                 Ok(side) => {
+                    if label == "base" {
+                        let how = if side.wt.is_none() { "cached" } else { "not cached, building" };
+                        println!("main builds: {how} ({}) {}", short(&side.sha), side.out.display());
+                    }
                     jobs.extend(builds::jobs(&side));
                     sides.push(side);
                 }
@@ -1326,6 +1337,223 @@ fn gate_static(o: &Opts) -> Result<bool, String> {
     Ok(ok)
 }
 
+/// `git status --porcelain` of the checkout, as lines (untracked files included).
+fn porcelain(root: &Path) -> Result<Vec<String>, String> {
+    Ok(git::git(root, &["status", "--porcelain"])?.lines().map(str::to_owned).collect())
+}
+
+/// #458 (shares the #452 rule): the gate judges HEAD, so a dirty tree is refused with the cure.
+///
+/// # Errors
+/// git fails, or the tree has uncommitted or untracked files (listed).
+fn dirty_tree(root: &Path) -> Result<(), String> {
+    let dirty = porcelain(root)?;
+    if dirty.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{} uncommitted or untracked file(s) in {}: the builds and the gate judge HEAD, so a dirty tree is not what is checked. \
+         Fix: `git add -A && git commit`, then re-run.\n{}",
+        dirty.len(),
+        root.display(),
+        dirty.join("\n")
+    ))
+}
+
+/// One step of `gate prep`: its name and what it does (`Err` carries the fix).
+type PrepStep<'a> = (&'static str, Box<dyn FnMut() -> Result<(), String> + 'a>);
+
+/// Runs the steps in order and stops at the first failure: `Err` names the step and its fix, later steps never run.
+///
+/// # Errors
+/// The first failing step.
+fn run_steps(steps: &mut [PrepStep<'_>]) -> Result<(), String> {
+    let n = steps.len();
+    for (i, (name, run)) in steps.iter_mut().enumerate() {
+        let t = Instant::now();
+        println!("prep [{}/{n}] {name}", i + 1);
+        if let Err(e) = run() {
+            return Err(format!("prep FAILED at step {}/{n} ({name}): {e}", i + 1));
+        }
+        println!("prep [{}/{n}] {name}: ok ({:.0} s)", i + 1, t.elapsed().as_secs_f64());
+    }
+    Ok(())
+}
+
+/// `gate prep` (#458, D-proc-128): the one command to run before the gate, so the first gate run passes. Refuses a dirty
+/// tree, runs the gate's clippy (when gate/ changed), the code map (`--fix-drift`, the exact descriptions.tsv rows still
+/// missing, `--fix-codemap` when the size evidence is stale) and `--static`; stops at the first failure with the fix.
+fn prep_cmd(args: &[String]) -> ExitCode {
+    let o = match parse(args) {
+        Ok(o) if !o.fix_codemap && !o.static_only && o.head == "HEAD" => o,
+        Ok(_) => {
+            eprintln!("gate prep: takes only --base REF and -j N\n{USAGE}");
+            return ExitCode::from(2);
+        }
+        Err(e) => {
+            if !e.is_empty() {
+                eprintln!("gate prep: {e}");
+            }
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    match prep(&o) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("gate: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn prep(o: &Opts) -> Result<(), String> {
+    let root = repo_root()?;
+    let t0 = Instant::now();
+    let drift: std::cell::RefCell<Option<codemap::check::Outcome>> = std::cell::RefCell::new(None);
+    let static_o = Opts { fix_codemap: false, static_only: true, head: "HEAD".into(), base: o.base.clone(), ..*o };
+    let fix_o = Opts { fix_codemap: true, base: o.base.clone(), head: "HEAD".into(), ..*o };
+    let mut steps: Vec<PrepStep<'_>> = vec![
+        ("clean tree", Box::new(|| dirty_tree(&root))),
+        ("clippy", Box::new(|| prep_clippy(&root, &o.base))),
+        (
+            "code map drift",
+            Box::new(|| {
+                let r = codemap::check::fix_drift(&root);
+                r.lines.iter().for_each(|l| println!("{l}"));
+                *drift.borrow_mut() = Some(r);
+                Ok(())
+            }),
+        ),
+        (
+            "descriptions.tsv rows",
+            Box::new(|| {
+                let d = drift.borrow();
+                let r = d.as_ref().ok_or("code map step did not run")?;
+                if r.missing_descriptions {
+                    return Err("append the descriptions.tsv rows printed above to docs/codemap/descriptions.tsv and replace BOTH texts of each \
+                                (as printed they fail as placeholders), commit, re-run `gate prep`"
+                        .to_owned());
+                }
+                Ok(())
+            }),
+        ),
+        (
+            "fix-codemap",
+            Box::new(|| {
+                let stale = drift.borrow().as_ref().is_some_and(|r| r.stale_sizes);
+                if !stale {
+                    println!("prep: the size evidence is current; no flavour builds needed");
+                    return Ok(());
+                }
+                if fix_codemap(&fix_o)? { Ok(()) } else { Err("the code map check still fails after --fix-codemap (lines above)".to_owned()) }
+            }),
+        ),
+        (
+            "static",
+            Box::new(|| {
+                if gate_static(&static_o)? { Ok(()) } else { Err("findings above, all of them: fix, commit, re-run `gate prep`".to_owned()) }
+            }),
+        ),
+    ];
+    run_steps(&mut steps)?;
+    println!("prep: {:.0} s", t0.elapsed().as_secs_f64());
+    let n = porcelain(&root)?.len();
+    if n == 0 {
+        println!("prep OK: nothing to commit, run the gate");
+    } else {
+        println!("prep OK: commit {n} file(s) then run the gate");
+    }
+    Ok(())
+}
+
+/// The gate's own clippy (the same command and target dir as the `gate clippy` row), when the change touches gate/.
+fn prep_clippy(root: &Path, base: &str) -> Result<(), String> {
+    if !git::changed(root, base, "HEAD")?.iter().any(|f| f.starts_with("gate/")) {
+        println!("prep: nothing under gate/ changed; clippy skipped (as the gate)");
+        return Ok(());
+    }
+    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
+    let manifest = root.join("gate/Cargo.toml");
+    let st = std::process::Command::new(&cargo)
+        .args(["clippy", "--workspace", "--all-targets", "--manifest-path"])
+        .arg(&manifest)
+        .args(["--", "-D", "warnings", "-F", "unsafe_code"])
+        .env("CARGO_TARGET_DIR", root.join("gate/target/clippy"))
+        .env("CARGO_INCREMENTAL", "0")
+        .current_dir(root)
+        .status()
+        .map_err(|e| format!("{cargo}: {e}"))?;
+    if st.success() { Ok(()) } else { Err("fix every clippy warning above (pedantic, -D warnings), commit, re-run `gate prep`".to_owned()) }
+}
+
+/// `gate main-builds [--print] [--base REF] [-j N]` (#458): the one shared main-build cache. Prints the cache path of
+/// REF (default origin/main) as the last line of stdout, building the five flavours first when it is missing.
+fn main_builds_cmd(args: &[String]) -> ExitCode {
+    let (mut base, mut jobs) = ("origin/main".to_owned(), std::thread::available_parallelism().map_or(4, std::num::NonZero::get));
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            "--print" => {} // the path is always the last stdout line; the flag names that for a caller's script
+            "--base" => base = it.next().cloned().unwrap_or_default(),
+            "-j" => jobs = it.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+            _ => jobs = 0,
+        }
+    }
+    if jobs == 0 || base.is_empty() {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    }
+    match main_builds(&base, jobs) {
+        Ok(out) => {
+            // --print and the plain command both end with the path: stdout of a build run also carries the job lines
+            println!("{}", out.display());
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("gate main-builds: FAIL {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The cache directory of `base` with all five flavours, built under the gate lock when missing (a second run waits on
+/// the lock, then finds it built: one sha is never built twice). Status lines go to stderr.
+fn main_builds(base: &str, jobs: usize) -> Result<PathBuf, String> {
+    let root = repo_root()?;
+    check_base(&root)?;
+    let sha = git::commit(&root, base)?;
+    let pipe = merged_pipeline(&root, &sha, &sha);
+    let cache = cache_dir();
+    let report = |side: &builds::Side, how: &str| eprintln!("main builds: {how} ({}) {}", short(&side.sha), side.out.display());
+    let (out, cached) = builds::out_dir(&root, &cache, &sha, &pipe.files)?;
+    if !cached {
+        let _lock = take_lock_to(&root, &mut |l| eprintln!("gate: {l}"))?;
+        let side = builds::prepare(&root, &cache, "base", &sha, &pipe.files, None)?;
+        if side.wt.is_none() {
+            builds::collect(&root, &side, &[]);
+            report(&side, "cached, built by another run");
+            return Ok(side.out);
+        }
+        eprintln!("main builds: not cached, building {} flavour(s) of {}", builds::BUILT.len(), short(&sha));
+        let t0 = Instant::now();
+        let logdir = root.join("gate/target/gate-logs").join(format!("main-builds-{}", std::process::id()));
+        std::fs::create_dir_all(&logdir).map_err(|e| format!("{}: {e}", logdir.display()))?;
+        let rows = runner::run(builds::jobs(&side), jobs, t0 + Duration::from_secs(WALL_SECS), &wall_text(WALL_SECS), &logdir);
+        builds::collect(&root, &side, &rows);
+        let failed: Vec<&Row> = rows.iter().filter(|r| r.verdict != Verdict::Pass).collect();
+        if !failed.is_empty() || !builds::out_dir(&root, &cache, &sha, &pipe.files)?.1 {
+            return Err(format!("{} build(s) failed; logs in {}", failed.len(), logdir.display()));
+        }
+        eprintln!("main builds: built in {:.0} s", t0.elapsed().as_secs_f64());
+        return Ok(side.out);
+    }
+    let side = builds::prepare(&root, &cache, "base", &sha, &pipe.files, None)?;
+    builds::touch(&side); // no prune outside the gate lock (a run in progress may build on an older sha)
+    report(&side, "cached");
+    Ok(out)
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Some(code) = ctx::cli(&args) {
@@ -1349,6 +1577,12 @@ fn main() -> ExitCode {
     }
     if args.first().map(String::as_str) == Some("with-lock") {
         return lock::with_lock_cmd(&args[1..], &cache_dir());
+    }
+    if args.first().map(String::as_str) == Some("prep") {
+        return prep_cmd(&args[1..]);
+    }
+    if args.first().map(String::as_str) == Some("main-builds") {
+        return main_builds_cmd(&args[1..]);
     }
     if args.first().map(String::as_str) == Some("emu-run") {
         return emu::run_cmd(&args[1..]);
@@ -1596,6 +1830,60 @@ c	d
         let e = check_base(&d).unwrap_err();
         assert!(e.contains("wt_setup.sh") && e.contains("cp -a"), "{e}");
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// #458: `gate prep` refuses a dirty tree (untracked files too) and names the cure; a clean tree passes.
+    #[test]
+    fn prep_refuses_a_dirty_tree() {
+        let d = std::env::temp_dir().join(format!("gate-prepdirty-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("a.txt"), "a
+").unwrap();
+        let g = |args: &[&str]| {
+            let o = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&d)
+                .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(o.status.success(), "{args:?}");
+        };
+        g(&["init", "-q"]);
+        g(&["add", "-A"]);
+        g(&["commit", "-q", "-m", "x"]);
+        assert!(dirty_tree(&d).is_ok());
+        std::fs::write(d.join("b.txt"), "b
+").unwrap();
+        let e = dirty_tree(&d).unwrap_err();
+        assert!(e.contains("git add -A && git commit") && e.contains("b.txt") && e.contains("1 uncommitted"), "{e}");
+        std::fs::write(d.join("a.txt"), "changed
+").unwrap();
+        assert!(dirty_tree(&d).unwrap_err().contains("2 uncommitted"));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// #458: prep stops at the first failing step, names it and its fix, and never runs a later step.
+    #[test]
+    fn prep_stops_at_the_first_failure() {
+        let ran = std::cell::RefCell::new(Vec::new());
+        let step = |name: &'static str, res: Result<(), String>| -> PrepStep<'_> {
+            let ran = &ran;
+            (
+                name,
+                Box::new(move || {
+                    ran.borrow_mut().push(name);
+                    res.clone()
+                }),
+            )
+        };
+        let mut steps = vec![step("one", Ok(())), step("two", Err("do the fix".into())), step("three", Ok(()))];
+        let e = run_steps(&mut steps).unwrap_err();
+        assert!(e.contains("step 2/3") && e.contains("(two)") && e.contains("do the fix"), "{e}");
+        assert_eq!(*ran.borrow(), ["one", "two"], "step three must not run");
+        let mut ok = vec![step("a", Ok(())), step("b", Ok(()))];
+        assert!(run_steps(&mut ok).is_ok());
     }
 
     #[test]

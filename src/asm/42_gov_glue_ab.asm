@@ -244,23 +244,15 @@ g_gov_lv:       dd 0
 g_gov_rs:       dd 1.0
 g_cpu_bound:    db 0
 k_gov_100:      dd 0.001
-; stats_tier : set_stats 0 OFF 1 FPS 2 LIGHT 3 FULL -> set_pstats
-; (FULL), g_gmark (GPU markers: LIGHT = window begin + end only, FULL = all)
+; stats_tier : pf_ov_sync (pf_ov.c: the menu's top level -> the live level st_lv, -> set_pstats on the DEV level), then g_gmark (GPU markers:
+; not DEV = window begin + end only, DEV = all)
 stats_tier:
     push    eax
-    mov     al, [set_stats]
-    cmp     al, 3
-    jbe     .k
-    mov     al, 3
-    mov     [set_stats], al
-.k: xor     ah, ah
-    cmp     al, 3
-    jne     .p
-    inc     ah
-.p: mov     [set_pstats], ah
-    test    ah, ah                            ; (owner rule: the test recorder costs only while FULL is shown):
-    jnz     .pk                               ; FULL went off -> give the 384 KB record pool back
-    mov     dword [g_xs_cull], 0              ; (and drop the culler / upscale CPU sums: they only count while FULL)
+    call    OCC_pf_ov_sync                    ; (inside the pushad frame of popts_hotkey; pf_ov_sync must stay x87/MMX/SSE-free or be bracketed by occ_xsave/occ_xrest)
+    mov     ah, [set_pstats]
+    test    ah, ah                            ; (owner rule: the test recorder costs only on the DEV level):
+    jnz     .pk                               ; DEV went off -> give the 384 KB record pool back
+    mov     dword [g_xs_cull], 0              ; (and drop the culler / upscale CPU sums: they only count on DEV)
     mov     dword [g_xs_upsc], 0
     cmp     dword [OCC_occ_rec], 0
     je      .pk
@@ -269,8 +261,8 @@ stats_tier:
     mov     dword [g_gm_sel], GM_LITE         ; GPU frame span): window begin + Present only, all
     mov     ah, [g_gm_cheap_set]          ; governor cheap markers (governor FULL too - no pixel counts any more)
     mov     [g_gm_cheap], ah
-    cmp     al, 3                             ; markers with FULL stats
-    je      .all
+    cmp     byte [set_pstats], 0              ; markers with the DEV level
+    jne     .all
     test    ah, ah                            ; governor cheap markers: every frame is a phase sample
     jnz     .all
     inc     byte [g_gm_samp]                  ; governor every 8th frame all markers = a PHASE SAMPLE for

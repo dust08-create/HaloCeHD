@@ -1,0 +1,220 @@
+/* ui_menu.c - the ui module's MOD OPTIONS menu events (#413, slice U3 of #55; #included by occ.c after ui_inject.c).
+ * Ported from 20_menu.asm: mod_opts_init (event slot 3), mod_opts_save (slot 4), gdi2_dispatch (game-data-input slot 2: the profile edit list's
+ * description remap or the mod pages' help line), the AA skip (aa_menu_skip + aa_ok of 30_res_modes.asm), page_of_menu and row_spinner.
+ * Every function does what the asm did, step by step (the emulator identity run drives all three on synthetic widgets and compares).
+ *
+ * Calling conventions (D-arch-121):
+ *   ui_opts_init   the engine's EVT table entry itself (patch table 11): fn(ECX = menu widget instance, 1 stack arg) -> AL, ret 4. A GC_FAST
+ *                  function: ECX = w, EDX = a dummy the engine leaves there (kept so the stack argument lands where the callee pops it), the
+ *                  stack argument is popped by the callee (ret 4). Returns 1.
+ *   ui_opts_save   GC_FAST, ECX = w, no stack argument; called from the asm stub mod_opts_save, which owns the engine contract (ret 4, AL = 1)
+ *                  and the three asm calls the save ends with (res_request_for_map, g_ini_dirty, shot_opt_saved). Returns 1 when the page was
+ *                  found (the settings were written: the stub applies them), else 0.
+ *   ui_gdi2        stdcall (w, res_modes, ms_ss): the asm stub gdi2_dispatch pushes ms_ss (30_res_modes.asm), res_modes and ECX; the engine's
+ *                  gdi fn contract is fn(ECX = widget), ret. res_modes (RM_SIZE 40 B rows of 10 dwords: +4 physH, +16 effective mode, +28 IR)
+ *                  and ms_ss (supersample AA types, by ini value) stay asm data of 30_res_modes.asm until that file moves.
+ * Registers: C keeps ebx / esi / edi / ebp; the asm kept the same and cleared only eax / ecx / edx (the engine treats those as scratch).
+ * Widget instance (retail NTSC 1.0, see 20_menu.asm): +0 definition tag id, +0x0E type (2 = spinner), +0x2C next sibling, +0x34 first child,
+ * +0x38 focused child, +0x3C spinner index (word), +0x40 string index (word), +0x48 ext-desc widget, +0x50 bitmap index (word).
+ * Work: a button press / a menu frame, a handful of loads; Integer-only (no SSE / MMX). SIMD: rejected (not hot: loops over at most 6 rows /
+ * 10 AA entries per focus frame). Uses W32 / W16 of ui_inject.c. */
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
+#pragma GCC optimize("Os")
+
+#define UI_RES_MODES    5u              /* RES_MODE_COUNT (30_res_modes.asm, checked by a nasm %error there) */
+#define UI_DYN_MODE     6u              /* DYN_MODE (00_header.asm): the DYNAMIC RESOLUTION row of res_modes */
+#define UI_AA_N         10u             /* MS_IDX_COUNT (30_res_modes.asm): the AA entries */
+#define UI_AA_SEAM      9u              /* SEAM_IDX: post-AA GEAA, valid in every mode */
+#define UI_AA_ROWS      3u              /* the three ANTI-ALIASING rows (MENU / SP / MP) */
+#define UI_RM_H         1u              /* res_modes dword: physical height */
+#define UI_RM_EFF       4u              /* effective mode */
+#define UI_RM_IR        7u              /* IR (hybrid / dynamic upscale) */
+#define UI_RM_STRIDE    10u             /* dwords per row (RM_SIZE 40) */
+_Static_assert(UI_RES_MODES == 5 && RES_BOOT_MODE == 3, "RES_MODE_COUNT / RES_BOOT_MODE (30_res_modes.asm)");
+
+/* page 0 (the root) has link rows only, so the focused row of the root page never names a setting: the live apply the asm ran there
+ * (root_live_apply) never ran and is gone. Anything but links in the root page's rows must bring it back. */
+_Static_assert(UI_ROOT_ALL_LINKS, "root page rows are all links: root_live_apply (deleted, #413) would be needed");
+
+/* per AA row: the RESOLUTION setting of that map type and its DYNAMIC RESOLUTION setting (no dynamic resolution in the main menu) */
+static u8 *const aa_row_res[UI_AA_ROWS] = { &set_res_menu, &set_res_sp, &set_res_mp };
+static u8 *const aa_row_dyn[UI_AA_ROWS] = { 0, &set_dyn_sp, &set_dyn_mp };
+/* per AA row: the value last seen, 0xFF = not focused yet (reset by ui_opts_init) */
+u8 aa_prev[4] UI_A4 = { 0xFF, 0xFF, 0xFF, 0xFF };
+
+/* the page whose menu widget this is (-1 = none): the menu tag ids the injection recorded */
+static s32 ui_page_of(u32 w)
+{
+    u32 tag = W32(w, 0), p;
+    for (p = 0; p < UI_PAGE_COUNT; p++)
+        if (g_page_menu_tag[p] == tag) return (s32)p;
+    return -1;
+}
+
+/* the spinner child of a row (0 = none) */
+static u32 ui_row_spinner(u32 row)
+{
+    u32 c = W32(row, 0x34);
+    while (c && W16(c, 0x0E) != 2) c = W32(c, 0x2C);
+    return c;
+}
+
+/* event fn 3: the spinners show the settings (AA rows: the display position of the ini value; out of range stays as is, the skip and the save clamp it) */
+u32 GC_FAST ui_opts_init(u32 w, u32 dummy_edx, u32 arg)
+{
+    s32 pg;
+    FR_SCOPE(ui_opts_init);
+    (void)dummy_edx; (void)arg;
+    W32(aa_prev, 0) = 0xFFFFFFFFu;                  /* AA rows: first focus applies res_compute's clamp, not a direction */
+    pg = ui_page_of(w);
+    if (pg >= 0) {
+        const struct ui_page *p = &mod_pages[pg];
+        u32 row = W32(w, 0x34), b;
+        for (b = 0; row && b < p->rows_n; b++, row = W32(row, 0x2C)) {
+            u32 r = p->row[b], sp;
+            const struct ui_opt *o;
+            u32 v;
+            if (r & 0x8000u) continue;
+            sp = ui_row_spinner(row);
+            if (!sp) continue;
+            o = &mod_options[r];
+            v = *o->set;
+            if (o->list == UI_AA_LIST && v < UI_AA_N) v = aa_i2p[v];
+            W16(sp, 0x3C) = (u16)v;
+        }
+    }
+    return 1;
+}
+
+/* event fn 4 (A = accept + back): read this page's spinners back into the settings; 1 = the page was found (the stub then applies them) */
+u32 GC_FAST ui_opts_save(u32 w)
+{
+    s32 pg = ui_page_of(w);
+    FR_SCOPE(ui_opts_save);
+    if (pg >= 0) {
+        const struct ui_page *p = &mod_pages[pg];
+        u32 row = W32(w, 0x34), b;
+        for (b = 0; row && b < p->rows_n; b++, row = W32(row, 0x2C)) {
+            u32 r = p->row[b], sp, v;
+            const struct ui_opt *o;
+            if (r & 0x8000u) continue;
+            sp = ui_row_spinner(row);
+            if (!sp) continue;
+            o = &mod_options[r];
+            v = W16(sp, 0x3C);
+            if (v >= mod_lists[o->list][0]) v = 0;  /* clamp to the list count */
+            if (o->list == UI_AA_LIST) v = aa_p2i[v];   /* AA rows: display position -> ini value */
+            *o->set = (u8)v;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* does res_compute keep this AA type (an ini value) in the effective mode eff? 1080-class physical height has no D3D AA (SEAM is valid there);
+ * supersample types only in the direct (non-IR) modes (was aa_ok, 30_res_modes.asm) */
+static u32 ui_aa_ok(u32 ini, u32 eff, const u32 *rm, const u8 *ss)
+{
+    if (ini == 0) return 1;
+    if (ini >= UI_AA_N) return 0;
+    if (ini == UI_AA_SEAM) return 1;                /* every mode, 1080I included */
+    if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080) return 0;
+    if (ss[ini] == 0) return 1;
+    return rm[eff * UI_RM_STRIDE + UI_RM_IR] == 0;
+}
+
+/* The AA skip. Spinner values are display positions (aa_p2i -> ini value). If the focused row is one of the three ANTI-ALIASING rows and the
+ * spinner shows an AA type that res_compute would clamp in that row's resolution mode, move on to the next valid entry in the direction the
+ * player was turning (wraps; entry 0 OFF is always valid). Runs every frame the row is focused, so the native spinner never rests on an
+ * unusable entry. Called with the row's option index r (not a link). */
+static void ui_aa_skip(u32 r, u32 sp, const u32 *rm, const u8 *ss)
+{
+    u32 a = r - O_MSAA_MENU, res, eff, cur, prev, n;
+    s32 dir;
+    if (a >= UI_AA_ROWS) return;                    /* (a row below the first AA row wraps to a huge number) */
+    res = *aa_row_res[a];                           /* that map type's RESOLUTION setting -> effective mode */
+    if (res >= UI_RES_MODES) res = RES_BOOT_MODE;
+    eff = rm[res * UI_RM_STRIDE + UI_RM_EFF];
+    if (aa_row_dyn[a] && *aa_row_dyn[a]) eff = UI_DYN_MODE;   /* DYNAMIC RESOLUTION on for this map type -> mode 6 */
+    cur = W16(sp, 0x3C);                            /* value now */
+    if (cur >= UI_AA_N) return;
+    prev = aa_prev[a];                              /* value last frame (0xFF = first focus since the page opened) */
+    if (prev == 0xFFu) {                            /* first focus, nobody turned it yet: an invalid stored value goes to res_compute's own */
+        if (!ui_aa_ok(aa_p2i[cur], eff, rm, ss)) {  /* clamp target, so what is shown, saved and played agree */
+            if (rm[eff * UI_RM_STRIDE + UI_RM_H] >= 1080) cur = 0;   /* 1080-class: no AA (OFF, position 0) */
+            else cur = aa_i2p[1];                   /* supersample in an IR mode: res_compute plays 2X multisample */
+        }
+    } else {
+        dir = 1;                                    /* +1 unless the player turned down */
+        if (cur > prev) { if (prev == 0 && cur == UI_AA_N - 1) dir = -1; }   /* up - but last entry after 0 is a wrap backward */
+        else if (cur < prev) { if (cur != 0 || prev != UI_AA_N - 1) dir = -1; }   /* down - but 0 after the last entry is a wrap forward */
+        for (n = UI_AA_N; n; n--) {                 /* at most one lap (entry 0 is always valid) */
+            if (ui_aa_ok(aa_p2i[cur], eff, rm, ss)) goto done;   /* (cur is the display position, aa_ok takes the ini value) */
+            cur += (u32)dir;
+            if ((s32)cur < 0) cur = UI_AA_N - 1;
+            if (cur >= UI_AA_N) cur = 0;
+        }
+        cur = 0;
+    }
+done:
+    aa_prev[a] = (u8)cur;
+    W16(sp, 0x3C) = (u16)cur;
+}
+
+/* gdi fn 2 on the profile edit list: description text index = the focused item, pic index = edit_pic_map[focused] */
+static void ui_edit_list(u32 w)
+{
+    u32 it = W32(w, 0x34), idx = 0, d, t, pic;
+    if (it) {
+        u32 foc = W32(w, 0x38);
+        while (it != foc) {
+            it = W32(it, 0x2C);
+            idx++;
+            if (!it) break;
+        }
+    }
+    if (idx > 5) idx = 5;
+    d = W32(w, 0x48);
+    if (!d) return;
+    t = W32(d, 0x34);                               /* desc text */
+    if (!t) return;
+    W16(t, 0x40) = (u16)idx;
+    pic = W32(t, 0x2C);                             /* desc pic */
+    if (pic) W16(pic, 0x50) = edit_pic_map[idx];
+}
+
+/* gdi fn 2 on a mod page: help line = help_base[page][focused row] + spinner value, after the AA skip */
+static void ui_help(u32 w, const u32 *rm, const u8 *ss)
+{
+    s32 pg = ui_page_of(w);
+    u32 row, foc, idx = 0, sp, help, d;
+    if (pg < 0) return;
+    row = W32(w, 0x34);
+    foc = W32(w, 0x38);                             /* focused row */
+    for (;;) {                                      /* its index on the page (at most PAGE_MAXR rows) */
+        if (!row) return;
+        if (row == foc) break;
+        row = W32(row, 0x2C);
+        if (++idx >= UI_PAGE_MAXR) return;
+    }
+    help = g_help_base[pg * UI_PAGE_MAXR + idx];
+    sp = ui_row_spinner(row);
+    if (sp) {
+        u32 r = mod_pages[pg].row[idx];
+        if (!(r & 0x8000u)) ui_aa_skip(r, sp, rm, ss);   /* AA rows skip entries the mode can't use */
+        help += W16(sp, 0x3C);
+    }
+    d = W32(w, 0x48);                               /* ext-desc instance = help text box */
+    if (d) W16(d, 0x40) = (u16)help;                /* string index */
+}
+
+/* the gdi fn 2 dispatcher (stub gdi2_dispatch in 20_menu.asm: push ms_ss, res_modes, ECX) */
+void GC_STD ui_gdi2(u32 w, const u32 *rm, const u8 *ss)
+{
+    FR_SCOPE(ui_gdi2);
+    if (W32(w, 0) == g_edit_list_tag) ui_edit_list(w);
+    else ui_help(w, rm, ss);
+}
+
+#pragma GCC pop_options

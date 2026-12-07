@@ -17,7 +17,7 @@
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("Os")
 
-#define UI_LIST_COUNT   11u             /* MOD_LIST_COUNT in 20_menu.asm */
+#define UI_LIST_COUNT   11u             /* (the asm no longer mirrors the list, page and row counts: only C reads them since #413) */
 #define UI_PAGE_COUNT   5u              /* PAGE_COUNT */
 #define UI_PAGE_MAXR    6u              /* PAGE_MAXR */
 #define UI_OPT_COUNT    24u             /* MOD_OPT_COUNT */
@@ -38,8 +38,10 @@ static const u16 s_1080i[] UI_A2 = u"1080I";
 static const u16 s_off[] UI_A2 = u"OFF";
 static const u16 s_on[] UI_A2 = u"ON";
 static const u16 s_stf[] UI_A2 = u"FPS";
-static const u16 s_stl[] UI_A2 = u"LIGHT";
-static const u16 s_stfull[] UI_A2 = u"FULL";
+static const u16 s_stl[] UI_A2 = u"DETAILED";
+#if defined(TELEM) || defined(PLAYTEST)
+static const u16 s_stfull[] UI_A2 = u"DEV";
+#endif
 static const u16 s_2x[] UI_A2 = u"2X";
 static const u16 s_4x[] UI_A2 = u"4X";
 static const u16 s_2xq[] UI_A2 = u"2X QUINCUNX";
@@ -122,10 +124,12 @@ static const u16 h_po1[] UI_A2 = u"Light radius, flares and decals give a little
 static const u16 h_tf0[] UI_A2 = u"Texture filtering as the game sets it\r\n(trilinear).";
 static const u16 h_tf2[] UI_A2 = u"Anisotropic 2x: sharper textures at glancing\r\nangles. Costs fill rate.";
 static const u16 h_tf3[] UI_A2 = u"Anisotropic 4x (Xbox hardware maximum; 8x/16x\r\nare not supported). Heavy on fill rate.";
-static const u16 h_st0[] UI_A2 = u"No stats overlay. In game, hold BACK and\r\npress DOWN to cycle the stats modes.";
-static const u16 h_st1[] UI_A2 = u"Frame rate only (lowest overhead).\r\nIn game: BACK+DOWN cycles the modes.";
-static const u16 h_st2[] UI_A2 = u"FPS, resolution, AA, free memory, CPU and GPU\r\nload. In game: BACK+DOWN cycles the modes.";
-static const u16 h_st3[] UI_A2 = u"Everything, incl. GPU/CPU time per render phase\r\n(heavier). In game: BACK+DOWN cycles modes.";
+static const u16 h_st0[] UI_A2 = u"No stats overlay. This is the highest level\r\nBACK+DOWN can reach, so it shows nothing.";
+static const u16 h_st1[] UI_A2 = u"Highest level FPS: in game, BACK+DOWN turns\r\nthe frame rate readout on and off.";
+static const u16 h_st2[] UI_A2 = u"Highest level DETAILED: BACK+DOWN cycles OFF,\r\nFPS, then the full top line with CPU and GPU.";
+#if defined(TELEM) || defined(PLAYTEST)
+static const u16 h_st3[] UI_A2 = u"Highest level DEV: BACK+DOWN cycles OFF, FPS,\r\nDETAILED, then DEV (build, network, debug).";
+#endif
 static const u16 h_sk0[] UI_A2 = u"Screenshot (D:\\screenshots): hold BACK,\r\npress BLACK.";
 static const u16 h_sk1[] UI_A2 = u"Screenshot (D:\\screenshots): BACK alone.\r\n(BACK is also used by some menus.)";
 static const u16 h_sk2[] UI_A2 = u"Screenshot (D:\\screenshots): click both\r\nthumbsticks (L3+R3).";
@@ -174,7 +178,11 @@ UI_LIST(list_onoff, 2, s_off, s_on);
 UI_LIST(list_msaa, 10, s_off, s_seam, s_2x, s_2xq, s_2xss, s_2xssh, s_4x, s_4xg, s_4xss, s_4xssg);
 UI_LIST(list_texf,  3, s_tfdef, s_tfa2, s_tfa4);
 UI_LIST(list_filter, 2, s_linear, s_gauss);
-UI_LIST(list_stats, 4, s_off, s_stf, s_stl, s_stfull);
+#if defined(TELEM) || defined(PLAYTEST)
+UI_LIST(list_stats, 4, s_off, s_stf, s_stl, s_stfull);   /* the highest level BACK+DOWN cycles to (pf_ov.c: set_stats = the top, pf_ov_lv = the live level) */
+#else
+UI_LIST(list_stats, 3, s_off, s_stf, s_stl);              /* release: no DEV level */
+#endif
 UI_LIST(list_shot,  4, s_shk_bb, s_shk_back, s_shk_l3r3, s_shk_custom);
 UI_LIST(list_fps,   2, s_fps30, s_fps60);
 UI_LIST(list_vsync, 3, s_on, s_vsoft, s_vsad);   /* value = position: 0 ON / 1 SOFT / 2 ADAPTIVE (no uncapped mode, D-arch-77) */
@@ -187,7 +195,7 @@ const u32 *const mod_lists[UI_LIST_COUNT] UI_A4 = {
     (const u32 *)&list_fps, (const u32 *)&list_dmax, (const u32 *)&list_dmin, (const u32 *)&list_texf, (const u32 *)&list_stats,
     (const u32 *)&list_vsync,
 };
-_Static_assert(sizeof(mod_lists) / sizeof(mod_lists[0]) == 11, "MOD_LIST_COUNT (20_menu.asm)");
+_Static_assert(sizeof(mod_lists) / sizeof(mod_lists[0]) == 11, "MOD_LIST_COUNT");
 
 const u8 aa_p2i[10] UI_A2 = { 0, 9, 1, 3, 5, 6, 2, 4, 7, 8 };   /* spinner position -> ini value */
 const u8 aa_i2p[10] UI_A2 = { 0, 2, 6, 3, 7, 4, 5, 8, 9, 1 };   /* ini value -> spinner position */
@@ -202,7 +210,7 @@ u8 set_msaa_menu;                       /* OFF */
 u8 set_msaa_sp;
 u8 set_msaa_mp;
 u8 set_filter;                          /* LINEAR */
-u8 set_stats;                           /* OFF */
+u8 set_stats;                           /* OFF: the TOP stats level (saved; BACK+DOWN cycles the live level pf_ov_lv up to it) */
 u8 set_shot;                            /* BACK+BLACK */
 u8 set_vsync_menu;                      /* ON (per map type; 0 ON / 1 SOFT / 2 ADAPTIVE) */
 u8 set_vsync_sp;
@@ -237,7 +245,11 @@ static const u16 *const help_popts[] UI_A4    = { h_po0, h_po1 };
 static const u16 *const help_occ[] UI_A4      = { h_oc0, h_oc1 };
 static const u16 *const help_texf[] UI_A4     = { h_tf0, h_tf2, h_tf3 };
 static const u16 *const help_filter[] UI_A4   = { h_fl0, h_fl1 };
+#if defined(TELEM) || defined(PLAYTEST)
 static const u16 *const help_stats[] UI_A4    = { h_st0, h_st1, h_st2, h_st3 };
+#else
+static const u16 *const help_stats[] UI_A4    = { h_st0, h_st1, h_st2 };
+#endif
 static const u16 *const help_shot[] UI_A4     = { h_sk0, h_sk1, h_sk2, h_sk3 };
 static const u16 *const help_vsync[] UI_A4    = { h_vs1, h_vs3, h_vs2 };
 static const u16 *const help_fps[] UI_A4      = { h_fp0, h_fp1 };
@@ -292,17 +304,21 @@ enum {
     O_RES_MENU, O_RES_SP, O_RES_MP, O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_FILTER, O_STATS, O_SHOT, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP,
     O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP, O_POPTS, O_OCC
 };
+/* the root page: four rows that open the sub pages (links only: ui_menu.c asserts it, the live-apply of a root row is gone) */
+#define UI_ROOT_ROWS    UI_LINK(1), UI_LINK(2), UI_LINK(3), UI_LINK(4)
+#define UI_ROOT_N       4u
+#define UI_ROOT_ALL_LINKS ((UI_LINK(1) & UI_LINK(2) & UI_LINK(3) & UI_LINK(4) & 0x8000u) != 0 && sizeof((const u32[]){ UI_ROOT_ROWS }) == UI_ROOT_N * sizeof(u32))
 struct ui_page { const u16 *title; const u16 *link_help; u32 rows_n; u32 row[UI_PAGE_MAXR]; };
-_Static_assert(sizeof(struct ui_page) == 36 && UI_PAGE_MAXR == 6, "mod_pages row: PG_SZ = 12 + 4 * PAGE_MAXR (20_menu.asm)");
+_Static_assert(sizeof(struct ui_page) == 36 && UI_PAGE_MAXR == 6, "mod_pages row: 12 + 4 * PAGE_MAXR (read by ui_menu.c / ui_inject.c)");
 const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
-    { s_header, h_lk0, 4, { UI_LINK(1), UI_LINK(2), UI_LINK(3), UI_LINK(4), 0, 0 } },
+    { s_header, h_lk0, UI_ROOT_N, { UI_ROOT_ROWS, 0, 0 } },
     { s_pg_res, h_lk1, 6, { O_RES_MENU, O_RES_SP, O_RES_MP, O_FILTER, O_DYN_SP, O_DYN_MP } },
     { s_pg_aa,  h_lk2, 6, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP } },
     { s_pg_fps, h_lk3, 6, { O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP } },
     { s_pg_adv, h_lk4, 6, { O_POPTS, O_OCC, O_STATS, O_SHOT, O_DYN_MAX, O_DYN_MIN } },
 };
-_Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 5, "PAGE_COUNT (20_menu.asm)");
-_Static_assert(O_MSAA_MENU == 3 && UI_AA_LIST == 2, "O_MSAA_MENU / AA_LIST_ID (20_menu.asm)");
+_Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 5, "PAGE_COUNT");
+_Static_assert(O_MSAA_MENU == 3 && UI_AA_LIST == 2, "O_MSAA_MENU (ui_menu.c) / AA_LIST_ID (20_menu.asm, 60_debug_tools.asm)");
 /* new-tag count the injection allocates (ui_inject.c K_TOTAL): K_PAGES + PAGE_COUNT * PAGE_K = (1 + 2 * lists) + pages * (6 + 2 * PAGE_MAXR) */
 _Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) == 113, "K_TOTAL (ui_inject.c)");
 

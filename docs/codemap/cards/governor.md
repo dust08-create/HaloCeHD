@@ -3,7 +3,7 @@
 Measure the work limiting frame rate (`gov_frame`). Choose quality or CPU-work changes that can improve the frame (`gov_frame`); Keep or undo changes according to measured benefit (`lr_*`, `gcs_*`).
 
 State: default-on in release · g_gov_en=1. verification not recorded.
-Release cave: <span title="30896 bytes">30.2 KB</span> (includes alignment).
+Release cave: <span title="30893 bytes">30.2 KB</span> (includes alignment).
 
 ## Routines
 
@@ -37,6 +37,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 ## Neighbours
 
 Calls: crash (2), culler (6), dev (3), frame (8), geaa (1), gpu (5), memory (1), playtest (1), profiling (5).
+Calls: crash (2), culler (6), dev (4), frame (8), geaa (1), gpu (5), playtest (1), profiling (6).
 Called by: dev (5), gpu (4), shadows (3).
 
 ## Buffers and lifetime
@@ -58,9 +59,9 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `g_gm_cheap_set=1` (src/asm/42_gov_glue_ab.asm:298)
-- `g_gm_kick=0` (src/asm/42_gov_glue_ab.asm:300)
-- `g_gov_en=1` (src/asm/42_gov_glue_ab.asm:332)
+- `g_gm_cheap_set=1` (src/asm/42_gov_glue_ab.asm:290)
+- `g_gm_kick=0` (src/asm/42_gov_glue_ab.asm:292)
+- `g_gov_en=1` (src/asm/42_gov_glue_ab.asm:324)
 - `g_pf_dist=0x40` (src/asm/53_cpu_levers.asm:215)
 - `gov_shd_en=0 (C zero initialization)` (src/gov.c:106)
 - `gov_res_aim=86u` (src/gov.c:185)

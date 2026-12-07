@@ -1055,7 +1055,7 @@ _OO = ['off', 'on']
 SETTINGS = {
     'res_menu': ('set_res_menu', _RES), 'res_sp': ('set_res_sp', _RES), 'res_mp': ('set_res_mp', _RES),
     'msaa_menu': ('set_msaa_menu', _AA), 'msaa_sp': ('set_msaa_sp', _AA), 'msaa_mp': ('set_msaa_mp', _AA),
-    'wide_filter': ('set_filter', ['linear', 'gauss']), 'debug_stats': ('set_stats', ['off', 'fps', 'light', 'full']),
+    'wide_filter': ('set_filter', ['linear', 'gauss']), 'debug_stats': ('set_stats', ['off', 'fps', 'detailed', 'dev']),
     'vsyn3_menu': ('set_vsync_menu', ['on', 'soft', 'adaptive']), 'vsyn3_sp': ('set_vsync_sp', ['on', 'soft', 'adaptive']),
     'vsyn3_mp': ('set_vsync_mp', ['on', 'soft', 'adaptive']),
     'fps_menu': ('set_fps_menu', ['30', '60']), 'fps_sp': ('set_fps_sp', ['30', '60']), 'fps_mp': ('set_fps_mp', ['30', '60']),

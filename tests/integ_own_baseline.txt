@@ -8,7 +8,6 @@ call build->dev:ini_load	build calls dev's undeclared ini_load (grandfathered, #
 call build->dev:shot_opt_saved	build calls dev's undeclared shot_opt_saved (grandfathered, #113)
 call build->dev:telem_boot	build calls dev's undeclared telem_boot (grandfathered, #113)
 call build->dev:telem_fatal_trap	build calls dev's undeclared telem_fatal_trap (grandfathered, #113)
-call build->gpu:aa_ok	build calls gpu's undeclared aa_ok (grandfathered, #113)
 call build->gpu:hybrid_begin	build calls gpu's undeclared hybrid_begin (grandfathered, #113)
 call build->gpu:res_boot_init	build calls gpu's undeclared res_boot_init (grandfathered, #113)
 call build->gpu:res_request_for_map	build calls gpu's undeclared res_request_for_map (grandfathered, #113)

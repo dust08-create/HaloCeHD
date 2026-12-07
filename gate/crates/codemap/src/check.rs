@@ -83,12 +83,14 @@ pub fn load(root: &Path) -> Result<Data, String> {
 /// The exact rows to append to docs/codemap/descriptions.tsv for the items that have none (tab separated:
 /// id, kind, owner_text, agent_text; the owner text is at most 320 characters, the agent text must not repeat it).
 fn missing_rows(items: &Items, at: &HashMap<String, usize>) -> Vec<String> {
-    let mut rows = vec!["add these rows to docs/codemap/descriptions.tsv (tab separated), then replace the two texts:".to_owned()];
+    // #458: both texts are the placeholder the check rejects, so a row pasted unchanged fails (never a stub that passes)
+    let mut rows = vec![
+        "add these rows to docs/codemap/descriptions.tsv (tab separated), then replace both texts (as printed they fail as placeholders):"
+            .to_owned(),
+    ];
     rows.extend(items.list.iter().filter(|i| !at.contains_key(&i.id)).map(|i| {
-        format!(
-            "  {}\t{}\t{}: what it does, for the owner.\t{}: contract, callers, what it reads and writes.",
-            i.id, i.kind, i.name, i.name
-        )
+        let text = if i.kind == "function" { descr::PLACEHOLDERS[0] } else { descr::PLACEHOLDERS[1] };
+        format!("  {}	{}	{text}	{text}", i.id, i.kind)
     }));
     rows
 }
@@ -370,6 +372,7 @@ pub fn hooks_text(d: &Data, use_export: bool) -> Result<(String, Vec<hooks::Row>
 
 /// The result of `--check`: the lines it prints, the verdict, and whether the size evidence is what is stale.
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // independent findings of one check, read by name
 pub struct Outcome {
     pub lines: Vec<String>,
     pub ok: bool,
@@ -379,6 +382,8 @@ pub struct Outcome {
     pub drift_only: bool,
     /// files [`fix_drift`] rewrote
     pub regenerated: usize,
+    /// some code map item has no row in descriptions.tsv (the rows to add are in `lines`)
+    pub missing_descriptions: bool,
 }
 
 /// `--check`, and when the only errors are derived files out of date ([`Outcome::drift_only`]) regenerate them
@@ -429,7 +434,7 @@ pub fn fix_drift(root: &Path) -> Outcome {
     if let Some(e) = moved_err {
         o.lines.push(format!("codemap: re-anchoring citations failed: {e}"));
     }
-    let rows = o.lines.iter().any(|l| l.contains("descriptions.tsv"));
+    let rows = o.missing_descriptions;
     if !o.ok && (rows || o.stale_sizes) {
         o.lines.push(format!(
             "next (in this order): {}{}`git add -A src && git commit` (size evidence binds to HEAD), then `gate --fix-codemap`, then commit docs/codemap",
@@ -562,7 +567,8 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
         lines.push(format!("fix: regenerate the derived docs/codemap files; run: {FIX_WRITE}"));
     }
     let drift_only = !errors.is_empty() && !stale_sizes && errors.iter().all(|e| e.contains(FIX_WRITE));
-    Outcome { ok: errors.is_empty(), lines, stale_sizes, drift_only, regenerated: 0 }
+    let missing_descriptions = lines.iter().any(|l| l.contains("add these rows to docs/codemap/descriptions.tsv"));
+    Outcome { ok: errors.is_empty(), lines, stale_sizes, drift_only, regenerated: 0, missing_descriptions }
 }
 
 pub(crate) fn write_if(path: &Path, text: &str, wrote: &mut Vec<String>) -> Result<(), String> {

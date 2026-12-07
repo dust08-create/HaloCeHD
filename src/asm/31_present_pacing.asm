@@ -135,7 +135,7 @@ dbg_overlay_late:
     test    eax, eax
     jnz     .go
 %endif
-    mov     al, [set_stats]
+    mov     al, [st_lv]
     or      al, [set_pstats]
     jz      .x
 .go:cmp     byte [g_hd], 0

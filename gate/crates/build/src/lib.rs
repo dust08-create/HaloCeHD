@@ -24,4 +24,5 @@ pub mod fr;
 pub mod image;
 pub mod json;
 pub mod proc;
+mod toolpath;
 pub mod xbe;
