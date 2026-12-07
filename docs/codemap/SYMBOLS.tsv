@@ -2325,6 +2325,9 @@ generate	py	tools/seam_gen.py	70	-
 parser	py	tools/soak.py	30	-
 Runner	py	tools/soak.py	52	-
 main	py	tools/soak.py	276	-
+pid_alive	py	tools/sup_lock.py	6	-
+lock_held	py	tools/sup_lock.py	11	-
+heartbeat	py	tools/sup_lock.py	19	-
 lock_nb	py	tools/sysutil.py	20	-
 lock_wait	py	tools/sysutil.py	30	-
 note_path	py	tools/sysutil.py	39	-
