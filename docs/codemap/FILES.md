@@ -2,7 +2,7 @@
 
 - `src/asm/00_header.asm` (345 lines): PART 0  HEADER
 
-- `src/asm/10_core_hooks.asm` (1443 lines): PART 1  CORE HOOKS
+- `src/asm/10_core_hooks.asm` (1441 lines): PART 1  CORE HOOKS
   kernel_init, resolve_kernel_exports, install_mem_handler_patch, mem_handler_replacement, patch_mem_limit_signature, install_cold_boot_handler, cold_boot_handler, smc_reset_polled, install_widget_hook, install_text_uv_hook, text_uv_inset_hook, install_render_quad_hook, render_quad_hook, install_postgame_text_hook, postgame_stats_wrapper, widget_scale_entry, install_cinematic_title_hook, cinematic_title_hook, install_element_hook, element_wrapper, install_meter_hook, meter_wrapper, hud_draw_hook, install_scope_text_suppress, scope_text_gate, install_loading_hook, loading_screen_wrapper, sweep_uv_hook, sweep_uv_scaled
 - `src/asm/11_patch_table.asm` (477 lines): STATIC PATCH TABLE
   apply_static_patches, static_patch_table
@@ -62,7 +62,7 @@
   telem_boot, slow_rpt, telem_burn_pt, telem_frame_start, telem_burn, hg_coreload_hook, telem_kexec, tl_xin, tl_xgdc, tl_xopen, tl_xclose, tl_xset, telem_file_tick, tl_ipout, tl_udpin, tl_dc_dip, tl_dc_dv, nm_wrap, nm_rwrap, rt74_frame, rt74_site, rt74_rt, rt74_tex, gown_dpc_stub, rt74_srt, kbc_entry_ex, kbc_entry, kbc_reset, fr_timer_dpc, t163_ccu, t163_vis, t163_rw
 - `src/dev/63_tick_study.asm` (109 lines): Included by study (TICKSTUDY) builds.
   tu_wrap
-- `src/dev/burst.c` (554 lines): burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; telem, study
+- `src/dev/burst.c` (550 lines): burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; telem, study
   bu_rdtsc, bu_free_all, bu_end, bu_arm, bu_copy, bu_g0snap, bu_org, burst_post, bu_spans, bu_dec, bu_sdec, bu_fix6, bu_kv, bu_us, bu_name, bu_wr, bu_json, bu_exists, bu_scan, bu_rm_step, bu_write_step, burst_frame
 - `src/dev/camo.c` (51 lines): camo.c - the active-camo test switch (issue #51, D-proc-75). TELEM builds only (telem / study / ptagent): #included by occ.c
   cm_unit, cm_frame
@@ -72,13 +72,15 @@
   dm_stock, dm_seek, dm_xfer, dm_svc, dm_request, dm_sleep, dkb_stale
 - `src/dev/disk_sim.c` (500 lines): disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
   ds_probe, dk_us, dk_clear, dk_wrap, dk_wait, dk_sys, dk_wr2, dk_resolve, dk_install, dk_restore, dk_fail, dk_set_mode, dk_stop, dk_watch, dkb_open, dkb_end, dkb_tick, dk_tick
+- `src/dev/dv_mem.c` (176 lines): dv_mem.c - dev and playtest-only memory (memory module; TELEM and PLAYTEST builds only: the release has none of it, <span title="0 bytes">0 B</span>, D-arch-151).
+  dv_pool_sz, dv_book, dv_dev, fr_track, fr_check_word, fr_check_mem, fr_pool_alloc, fr_contig_alloc, fr_untrack, fr_unbook, fr_pool_free, fr_contig_free, dv_pool_alloc, dv_contig_alloc, dv_contig_free, dv_pool_alloc, dv_contig_alloc, dv_contig_free, dv_page_alloc
 - `src/dev/ea_skin.c` (109 lines): ea_skin.c - : HARDWARE EDGE AA for skinned characters, a dev-only EXPERIMENT. TELEM builds only (telem
   ea_dd, ea_far, ea_sel, ea_key, ea_pre, ea_post
-- `src/dev/fr.c` (344 lines): Included by telem / study (FLIGHTREC) builds.
-  fr_enter, fr_exit, fr_header, fr_send, fr_frame, fr_track, fr_check_word, fr_check_mem, fr_pool_alloc, fr_contig_alloc, fr_untrack, fr_unbook, fr_pool_free, fr_contig_free, fr_assert, fr_guard_step, fr_fb_note, fr_fb_poison, fr_read_asm, fr_peak, fr_load, fr_flush_loads, fr_arena_peaks, fr_kimport, fr_beacon, fr_timer_start, fr_timer_stop
+- `src/dev/fr.c` (237 lines): Included by telem / study (FLIGHTREC) builds.
+  fr_enter, fr_exit, fr_header, fr_send, fr_frame, fr_assert, fr_guard_step, fr_fb_note, fr_fb_poison, fr_read_asm, fr_peak, fr_load, fr_flush_loads, fr_arena_peaks, fr_kimport, fr_beacon, fr_timer_start, fr_timer_stop
 - `src/dev/gocc.c` (317 lines): gocc.c - governor GPU OCCLUDER BUFFER (study, debug builds; included from occ.c under TELEM).
   gocc_kick, gocc_surf, gocc_init, gocc_frame_pass, gocc_frame_read, gocc_post, gocc_frame_read2, gc_bin, gc_val, gocc_calib, gocc_fill
-- `src/dev/gpu_pass.c` (50 lines): gpu_pass.c - (6): the EMPTY PASS (debug builds only: #included by occ.c under TELEM, after gocc.c), the
+- `src/dev/gpu_pass.c` (51 lines): gpu_pass.c - (6): the EMPTY PASS (debug builds only: #included by occ.c under TELEM, after gocc.c), the
   gpass_run
 - `src/dev/hang.c` (249 lines): Included by playtest, ptagent, telem and study builds.
   bg_tick, bg_key, bg_eq, bg_fb, bg_write, bg_launch, hg_gate, hg_set, hg_cur, hg_arm, hg_boot, hg_ini, hg_tick, bg_end, hg_planned, hg_crashed, hg_sec, hg_stop
@@ -100,8 +102,8 @@
   sc_call, sc_service
 - `src/dev/t0d.c` (663 lines): t0d.c - governor stage T0d measurements (docs/modules/culler.md).
   t0d_k, t0d_us, t0d_nat, t0d_hist, t0d_wait, t0d_sdhist, t0d_cut, t0d_ev, t0d_refresh_us, t0d_hrb, t0d_qsubmit, t0d_verdict, t0d_qframe, t0d_report, t0d_fence, t0d_landed, t0d_collect, t0d_close, t0d_isready, t0d_eof_lat, t0d_eof_arm, t0d_eof_check, t0d_oc, t0d_pt_b, t0d_pt_wb, t0d_pt_a, t0d_pt_gp, t0d_pt_pr, t0d_pt_fh, t0d_pt_obj, t0d_chunk, t0d_test, t0d_xf1, t0d_xform, t0d_spinland, t0d_clkbound, t0d_clear, t0d_snapshot, t0d_gframe, t0d_msp_begin ...
-- `src/dev/telem.c` (1594 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
-  tl_dev_alloc, tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_codepoke, tl_poll, tl_readable, tl_crc_upd, tl_up_flush, tl_up_reply, tl_upload, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_dir, tl_get, tl_rename, tl_unlink, tl_rename_over, tl_scene_copy, tl_scene, tl_pong, telem_dpc_cmd ...
+- `src/dev/telem.c` (1588 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
+  tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_codepoke, tl_poll, tl_readable, tl_crc_upd, tl_up_flush, tl_up_reply, tl_upload, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_dir, tl_get, tl_rename, tl_unlink, tl_rename_over, tl_scene_copy, tl_scene, tl_pong, telem_dpc_cmd, telem_crash_send ...
 - `src/dev/trap163.c` (193 lines): Camera-cluster trap (FLIGHTREC: telem/study), armed by t163_on.
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
 - `src/fb_pool.c` (97 lines): fb_pool.c - the frame-buffer pool (memory module; #included by occ.c after gpu_ctx.c). Ported from 51_fb_pool.asm (#397, D-arch-118).
@@ -116,7 +118,7 @@
 
 - `src/features/shadows.json` (41 lines): module": "shadows",
 
-- `src/fr_state.c` (33 lines): no resident bytes or instructions outside --telem. Included after the basic types.
+- `src/fr_state.c` (42 lines): no resident bytes or instructions outside --telem. Included after the basic types.
   fr_scope_end
 - `src/fsx.c` (701 lines): fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, the ini and the crash / debug log.
   fx_note, fx_len, fx_hex, fx_crc, fx_ieq, fx_dmap, fx_ldp, fx_open, fx_close, fx_setinfo, fx_unlink, fx_io, fx_aread, fx_rd, fx_flush, fx_rename, fx_rm, fx_avail, fx_qdir, fx_each, fz_dirp, fz_find, fz_drop, fz_loading, fz_busy, fz_sfx, fz_scan_cb, fz_del_list, fz_clear_dir, fz_root_cb, fz_init, fz_evict_one, fz_ropen, fz_rbad, fz_wipe, fz_note, fz_mkdirs, fz_admit, fz_mok, fz_mbegin ...
@@ -180,6 +182,7 @@
   fr_lock, fr_unlock, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
+- `src/occ.c` (391 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
 - `src/occ.c` (389 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (245 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
@@ -210,7 +213,7 @@
   pt_boot, pt_idt_hook, pt_idt_restore, pt_ud_trap, pt_mkbugs, pt_new_folder, pt_file_path, pt_fwrite, pt_flush, pt_fwrite_acc, pt_write, pt_state_build, pt_put_settings, pt_in_gameplay, pt_snapshot, pt_tick, pt_finish, pt_tsc_us, pt_notice, pt_tick_ms, pt_overlay_flags, pt_draw, pt_ckpt_hook, pt_revert_hook, pt_coresave_hook, pt_coreload_hook, pt_last_state, pt_crash_write, pt_crash_shot, pt_test_crash
 - `src/playtest/playtest.c` (140 lines): Included by playtest / ptagent (PLAYTEST) builds.
   pt_u16, pt_frame, pt_ok, pc, ps, pd, pi, px, pf, p10, nl, pv3, rd32, pt_player0, pt_state_fmt
-- `src/playtest/pt_crash.c` (146 lines): pt_crash.c - the playtest flavour's kernel-stop record (#323, D-arch-91 / D-arch-92; parent #166, builds on #261).
+- `src/playtest/pt_crash.c` (145 lines): pt_crash.c - the playtest flavour's kernel-stop record (#323, D-arch-91 / D-arch-92; parent #166, builds on #261).
   pt_kbc_reset, pt_kbc_patch, pc_export, pc_save, pc_stop_ex, pc_stop_bc, pc_path, pc_s, pc_h, pc_write, pc_page_arm, pt_kbc_arm, rc_test_frame
 - `src/playtest/pt_rate.c` (88 lines): pt_rate.c - #330 (D-arch-95 slice A, parent #329): RATING BUILDS. #included by gov.c (before the gov_frame wrapper) ONLY when the build has
   rate_maxv, rate_move, rate_apply, rate_put, rate_putd, rate_key, rate_label
@@ -256,8 +259,8 @@
   check, Boot, prefix_ok, _spy, dmap_boot, crumbs
 - `tests/emu_hang.py` (536 lines): !/usr/bin/env python3
   check, Boot, dispatch_loop, mark_crash, flag_writes, kx_run, st, recx
-- `tests/emu_mem64.py` (297 lines): !/usr/bin/env python3
-  check, Kernel, slot, vm, mmq, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
+- `tests/emu_mem64.py` (313 lines): !/usr/bin/env python3
+  check, Kernel, slot, vm, mmq, dv_live, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
 - `tests/emu_res.py` (940 lines): !/usr/bin/env python3
@@ -300,7 +303,7 @@
   base, is_target, chain, scopes, in_scope, is_orphan, orphans, stale_dirs, process_list, kill, sweep, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (5728 lines): !/usr/bin/env python3
+- `tools/hw.py` (5762 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top ...
 - `tools/hw_bridge.py` (631 lines): !/usr/bin/env python3
   git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main

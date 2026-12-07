@@ -22,9 +22,13 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `recx` — recx: reads the boot record&#x27;s length and its two boot-stage words from the simulated disk for the hang test (tests/emu_hang.py:472)
 - `st` — st: checks whether the current watchdog fixture invoked its reset stub (tests/emu_hang.py:396)
 - `Kernel` — Kernel: models physical-page occupancy and top-down contiguous allocation for stock-memory simulation tests (tests/emu_mem64.py:25)
+- `boot` — boot: runs the memory-limit boot parser against supplied settings and development image size (tests/emu_mem64.py:85)
+- `cfn` — cfn: calls an exported memory-limit routine and returns its emulated integer result (tests/emu_mem64.py:83)
+- 727 more supporting routines; request `--card tooling --routine NAME` for a contract.
 - `boot` — boot: runs the memory-limit boot parser against supplied settings and development image size (tests/emu_mem64.py:81)
 - `cfn` — cfn: calls an exported memory-limit routine and returns its emulated integer result (tests/emu_mem64.py:79)
 - 742 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- 733 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 

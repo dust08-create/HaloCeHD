@@ -743,6 +743,14 @@ def _defer_release(cur):
     return bool(jid and DEADLINE and cur.get('job') == jid and time.time() + release_room() > DEADLINE)
 
 
+def _in_flight(owner, token):
+    """#468: what a release must wait for: the holder's logged commands without a result, and any deploy_net the agent still holds (queued, running, or sent). inflight() alone lets go 60 s
+    past the deploy's wait (400 s + 60 s) while the agent may still be uploading; the release is a cold reboot, so it would cut the upload (dev.xbe or test.xbe half written)"""
+    out = inflight(owner, token)
+    have = {e['id'] for e in out}
+    return out + [{'id': i, 'owner': owner, 'cmd': 'deploy_net'} for i, _x in _deploys() if i not in have]
+
+
 def release(owner=None, token=None, wait=30, _defer=True):
     """give the lease back; waits (bounded) while your own mailbox commands are still in flight, then refuses. A release that cannot also fit its cold reboot
     in this call's deadline keeps the lease for the bridge's release_job (`deferred`, _defer_release)"""
@@ -752,8 +760,8 @@ def release(owner=None, token=None, wait=30, _defer=True):
     if not _mine(cur, owner, token): raise HwError('not your lease (holder: %s%s)' % (cur['owner'], ', token mismatch' if cur['owner'] == owner else ''))
     end = time.time() + wait
     if DEADLINE: end = min(end, DEADLINE - 1)
-    while inflight(owner, token) and time.time() < end: time.sleep(0.25)
-    f = inflight(owner, token)
+    while _in_flight(owner, token) and time.time() < end: time.sleep(0.25)
+    f = _in_flight(owner, token)
     if f: raise HwError('not released: your commands are still in flight %s; release again when they are done' % f)
     if _defer and _defer_release(cur):
         left = DEADLINE - time.time(); log('lease', 'release', {'owner': owner}, 'deferred')
@@ -2685,9 +2693,13 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
         if DEADLINE: end = min(end, DEADLINE)
         n, cur = _top()
         if cur and cur.get('expires'): end = min(end, cur['expires'] - 5)
+        t_send = _send_ts(cid)                                         # #468: the wall counts from the FIRST send, not from this attach
         try: r = wait_result(cid, end)
-        except _Timeout: raise Pending('deploy %s still running; run ensure_build %s again to attach' % (cid, tag))
+        except _Timeout:
+            if t_send: _deploy_wall_note(tag, time.time() - t_send, 'pending', cid)
+            raise Pending('deploy %s still running; run ensure_build %s again to attach' % (cid, tag))
         del _VPAD[:]
+        if t_send and r.get('ok'): _deploy_wall_note(tag, time.time() - t_send, 'ok', cid)
         if not r.get('ok'): raise HwError('deploy %s failed: %s; boot record: %s' % (cid, r.get('error'), _boot_record('deploy %s' % cid)))
         _settle_mark('deploy of %s' % tag)
         log('hw', 'ensure_build', {'tag': tag}, {'attached': cid}); attached = cid
@@ -2720,19 +2732,24 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
         except HwError as e:                                                     # #72: why did it fail? the console's own boot record
             if e.args and not _fallback_refusal(e): e.args = ('%s; boot record: %s' % (e.args[0], _boot_record('deploy %s' % tag)),) + e.args[1:]
             raise
+    t_dep = time.time()                                                          # #468: the wall of this deploy goes to agent/deploy_wall.tsv (the fit check prices a deploy from it)
     try:
         try: r = deploy()
-        except (Pending, NotSent): raise
+        except NotSent: raise
+        except Pending as e:                                          # #468: a deploy cut at the soft end is a sample too (its elapsed time is a lower bound)
+            m = re.search(r'deploy_net (\S+) still running', str(e)); _deploy_wall_note(tag, time.time() - t_dep, 'pending', m.group(1) if m else '')
+            raise
         except HwError as e:
             if not _fallback_refusal(e): raise
             fb = _fallback_for(tag)                                  # #275: good.xbe holds this very build (another author's deploy moved the console on): a different known-good
             _step_deadline(cmd_s(150) + DEPLOY_WAIT * TS + 2 * MAILBOX_S + MARGIN, 'ensure_build fallback')     # build becomes the fallback, then the deploy goes ahead (nothing was uploaded)
             log('hw', 'ensure_build', {'tag': tag}, {'good_was': tag, 'set_good': fb})
-            set_good(fb); r = deploy()
+            t_dep = time.time(); set_good(fb); r = deploy()
         _settle_mark('deploy of %s' % tag)
     finally: del _VPAD[:]                                                       # the reboot clears vpad
     default = reset_build()
     out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'was': v['build'], 'steps': r.get('steps')}
+    _deploy_wall_note(tag, time.time() - t_dep, 'ok')                               # #468: every finished deploy, from its first send (promoted or not: the upload took this long)
     bt = deploy_boots(r.get('steps'))
     if bt:
         out['boots'] = bt.get('boots'); out['back_after_s'] = bt.get('back_after_s')
@@ -2741,6 +2758,23 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
     if require_deployed and default != tag:
         raise HwError('ensure_build: HDD reset build is %r, not %s; deployment not confirmed (deployed.txt)' % (default, tag))
     return out
+
+
+def _send_ts(cid):
+    """#468: the time the deploy command `cid` was first sent (its 'send' line in hw_log.jsonl), or None when the log no longer holds it"""
+    for e in reversed(log_tail(only='"kind": "send"')):
+        if e.get('id') == cid and e.get('kind') == 'send': return e.get('ts')
+    return None
+
+
+def _deploy_wall_note(tag, wall, outcome='ok', cid=''):
+    """#468: one line `iso<TAB>tag<TAB>bytes<TAB>wall_s<TAB>outcome<TAB>cid` in agent/deploy_wall.tsv (img319_job.deploy_wall_s reads the last ones). outcome `ok`: the deploy finished, wall
+    counted from its first send (an attach to a deploy already running uses that send's time). `pending`: still running when this call stopped waiting (soft end, deadline): wall is
+    a lower bound, and it counts as a sample at that value unless the same cid later finishes (then only the ok line counts). Never fails the deploy"""
+    try:
+        size = os.path.getsize(os.path.join(data_dir(), 'builds', tag + '.xbe'))
+        with open(os.path.join(AG, 'deploy_wall.tsv'), 'a', newline='') as f: f.write('%s\t%s\t%d\t%.1f\t%s\t%s\n' % (time.strftime('%Y-%m-%dT%H:%M:%S'), tag, size, wall, outcome, cid))
+    except OSError: pass
 
 
 def _fallback_refusal(e):
