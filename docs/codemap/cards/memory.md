@@ -1,6 +1,6 @@
 # memory
 
-Own every buffer the mod owns or adds: offscreen surfaces, GPU-visible buffers, CPU caches and arenas, the fb pool and diagnostic buffers, as the mod&#x27;s own memory arena in front of the kernel. Reserve and safely reuse backing memory for mod surfaces (`arena_switch`) and hand per-window grants to passes (MEM v0, `mm_batch_get`); Keep frame-buffer storage available across video mode changes (`fb_pool_init`); Simulate stock-memory pressure in development builds (`m64_boot`).
+Own every buffer the mod owns or adds: offscreen surfaces, GPU-visible buffers, CPU caches and arenas, the fb pool and diagnostic buffers, as the mod&#x27;s own memory arena in front of the kernel. Reserve and safely reuse backing memory for mod surfaces (`arena_switch`) and hand per-window grants to passes (MEM v0, `mm_batch_get`); Keep frame-buffer storage available across video mode changes (`fb_pool_init`); Simulate stock-memory pressure in development builds (`m64_boot`); Count exactly what the dev and playtest builds add over a release build (`dv_mem`, `dv_img`; #466, D-arch-151).
 
 State: default-on in release · FB pool; arena_on=0 (S2 off). verification not recorded.
 Release cave: <span title="8187 bytes">8 KB</span> (includes alignment).
@@ -20,8 +20,7 @@ Release cave: <span title="8187 bytes">8 KB</span> (includes alignment).
 - `mm_q_live` — mm_q_live: reports whether the quarter target holds a live mirror image at this window&#x27;s shadow pass, read from Halo&#x27;s own window data (src/gpu_arena.c:312)
 - `loading_override_tick` — loading_override_tick: requests the loading-screen display mode when loading starts so the enlarged gameplay buffers do not consume loading memory (src/asm/51_fb_pool.asm:40)
 - `mm_draw` — mm_draw: returns the atlas draw-surface header of a batch grant (src/gpu_arena.c:356)
-- `gsurf_mode_switch_free` — gsurf_mode_switch_free: releases the mod’s mode-dependent frame surfaces while the NV2A is idle for a display change (src/asm/51_fb_pool.asm:31)
-- 70 more supporting routines; request `--card memory --routine NAME` for a contract.
+- 90 more supporting routines; request `--card memory --routine NAME` for a contract.
 
 ## Hooks
 
@@ -34,8 +33,8 @@ Release cave: <span title="8187 bytes">8 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: build (2), crash (3), culler (7), dev (3), gpu (5).
-Called by: build (3), culler (1), dev (15), frame (2), gpu (13), shadows (10).
+Calls: build (3), crash (3), culler (8), dev (5), gpu (5).
+Called by: build (3), crash (1), culler (10), dev (19), frame (3), governor (1), gpu (17), playtest (2), shadows (10).
 
 ## Buffers and lifetime
 
@@ -72,7 +71,7 @@ More: [All module rules](../../../docs/modules/memory.md).
 ## Mechanical flags
 
 - mm_pack: 30 lines, 21 branches (threshold 120 lines / 20 branches)
-- 11 buffers with unknown size
+- 12 buffers with unknown size
 - 9 rules with no check
 
 ## Technique

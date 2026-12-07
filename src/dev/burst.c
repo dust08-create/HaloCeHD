@@ -68,12 +68,6 @@
  * for more than one ~1 MB write. */
 #include "../helpers.h"
 #define BU_KMAX           32u
-#ifdef FLIGHTREC
-extern u32 m64_dev;
-#define BU_DEV(x)         do { m64_dev++; x; m64_dev--; } while (0)   /* capture buffers are dev memory */
-#else
-#define BU_DEV(x)         do { x; } while (0)
-#endif
 #define BU_MAXB           0xC00000u                 /* 12 MB ring cap */
 #define BU_ARM_MAX        3600u                     /* Presents an ARM may wait for its TRIGGER */
 #define BU_CAP_MAX        300u                      /* Presents without a captured frame before the capture gives up */
@@ -110,6 +104,7 @@ u32 burst_span;                                     /* seam.c SE_SPAN_OWNED: thi
 struct bu_meta { u32 present, tick, tlo, thi, yaw, pitch, row, rw, rh, x, y, sp[2], cpu; };
 static struct bu_meta bu_m[BU_KMAX];
 static u32 bu_va[2][BU_KMAX];                       /* ring blocks [hook / final][frame] */
+static u32 bu_ab;                                  /* bytes of one ring block, set before the first allocation of an ARM (the frees of the next ARM and of an aborted one use it) */
 #ifdef BU_G0
 static u32 bu_g0[BU_KMAX];                          /* G0 blocks [frame] */
 #endif
@@ -132,9 +127,9 @@ static void bu_free_all(void)
     u32 s, i;
     for (s = 0; s < 2; s++)
         for (i = 0; i < BU_KMAX; i++)
-            if (bu_va[s][i]) { GS_KFREE(bu_va[s][i]); bu_va[s][i] = 0; }
+            if (bu_va[s][i]) { dv_contig_free(bu_va[s][i], bu_ab); bu_va[s][i] = 0; }
 #ifdef BU_G0
-    for (i = 0; i < BU_KMAX; i++) if (bu_g0[i]) { GS_KFREE(bu_g0[i]); bu_g0[i] = 0; }
+    for (i = 0; i < BU_KMAX; i++) if (bu_g0[i]) { dv_contig_free(bu_g0[i], BU_G0_BLK); bu_g0[i] = 0; }
 #endif
     burst_st[BS_BYTES] = 0;
 }
@@ -159,11 +154,12 @@ static void bu_arm(void)
 #endif
     if (k - 1u >= BU_KMAX || w - 16u > 1920u - 16u || (w & 15u) || h - 8u > 1088u - 8u || st - 1u >= 30u || src - 1u >= BU_SRCMAX
         || b1 * k * ns + nb2 > BU_MAXB) { bu_end(BU_ERROR, 1, 0); return; }         /* (b1 < 2^24, k * ns <= 128, nb2 <= 32 * 0x13000: no overflow) */
+    bu_ab = b1;
     for (s = 0; s < 2; s++) {
         if (!(src >> s & 1u)) continue;
         for (i = 0; i < k; i++) {
-            BU_DEV(va = GS_KALLOC(b1, 0, GS_HIGHEST, 0x1000, 0x404));
-            if (va && (va & 0x0FFFFFFFu) + b1 > GS_HIGHEST + 1u) { GS_KFREE(va); va = 0; }
+            va = dv_contig_alloc(b1, 0, GS_HIGHEST, 0x1000, 0x404);          /* capture buffers are dev memory (dv_mem) */
+            if (va && (va & 0x0FFFFFFFu) + b1 > GS_HIGHEST + 1u) { dv_contig_free(va, b1); va = 0; }
             if (!va) { u32 got = burst_st[BS_BYTES] / b1; bu_end(BU_ERROR, 2, got); return; }
             bu_va[s][i] = va; burst_st[BS_BYTES] += b1;
         }
@@ -171,8 +167,8 @@ static void bu_arm(void)
 #ifdef BU_G0
     if (src & 4u)
         for (i = 0; i < k; i++) {
-            BU_DEV(va = GS_KALLOC(BU_G0_BLK, 0, GS_HIGHEST, 0x1000, 0x404));
-            if (va && (va & 0x0FFFFFFFu) + BU_G0_BLK > GS_HIGHEST + 1u) { GS_KFREE(va); va = 0; }
+            va = dv_contig_alloc(BU_G0_BLK, 0, GS_HIGHEST, 0x1000, 0x404);
+            if (va && (va & 0x0FFFFFFFu) + BU_G0_BLK > GS_HIGHEST + 1u) { dv_contig_free(va, BU_G0_BLK); va = 0; }
             if (!va) { u32 got = burst_st[BS_BYTES] / b1; bu_end(BU_ERROR, 2, got); return; }
             bu_g0[i] = va; burst_st[BS_BYTES] += BU_G0_BLK;
         }
@@ -448,7 +444,7 @@ static void bu_write_step(void)
         bu_name('g', i);
         r = tl_fopen(bu_path, &h, 0x40100000u, 5 /* FILE_OVERWRITE_IF */);
         if (r >= 0) { r = bu_wr(h, (const void *)va, BU_G0_BYTES); ((k_close_t)kx_export(187))(h); }
-        GS_KFREE(va); bu_g0[i] = 0; burst_st[BS_BYTES] -= BU_G0_BLK;
+        dv_contig_free(va, BU_G0_BLK); bu_g0[i] = 0; burst_st[BS_BYTES] -= BU_G0_BLK;
         if (r < 0) { bu_end(BU_ERROR, 6, (u32)r); return; }
         burst_st[BS_FILES]++;
         return;
@@ -461,7 +457,7 @@ static void bu_write_step(void)
     bu_name(s ? 'f' : 'h', i);
     r = tl_fopen(bu_path, &h, 0x40100000u, 5 /* FILE_OVERWRITE_IF */);
     if (r >= 0) { r = bu_wr(h, (const void *)va, bu_w * bu_h * 4u); ((k_close_t)kx_export(187))(h); }
-    GS_KFREE(va); bu_va[s][i] = 0; burst_st[BS_BYTES] -= bu_bytes1;
+    dv_contig_free(va, bu_ab); bu_va[s][i] = 0; burst_st[BS_BYTES] -= bu_bytes1;
     if (r < 0) { bu_end(BU_ERROR, 6, (u32)r); return; }
     burst_st[BS_FILES]++;
 }

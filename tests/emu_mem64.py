@@ -73,7 +73,11 @@ slot(0x1D66FC, 'MmFreeSystemMemory', 2, lambda a: (K.free(a[0]), 0)[1])
 def mmq(a):
     E.mu.mem_write(a[0] + 4, struct.pack('<2I', K.total, K.free_pages())); return 0
 E.kx(181, 'MmQueryStatistics', 1, mmq)
+E.kx(166, 'MmAllocateContiguousMemoryEx', 5, lambda a: K.contig(a[0], a[1], a[2]))      # dv_page_alloc (the KBC / crash page): the export, never the counted slot
 
+def dv_live():
+    """dv_mem (dv_mem.c) against the ledger's dev class (m64_lg, summed over the contiguous / pool / VM / system imports): the two are kept apart"""
+    return E.r32(S['OCC_dv_mem']), sum(E.r32(S['OCC_m64_lg'] + 4 * ((imp * 3 + 2) * 2)) for imp in range(4))
 def rd(n, i=None): return E.r32(S['OCC_' + n] + (4 * i if i is not None else 0))
 def wr(n, v): E.w32(S['OCC_' + n], v)
 def cfn(n, *args): E.call(S['OCC_' + n], args=args); return E.mu.reg_read(UC_X86_REG_EAX)
@@ -230,13 +234,22 @@ wr('m64_dev', 1); va = cfn('fr_pool_alloc', 453 * 1024); wr('m64_dev', 0)
 check('dev pool allocation (453 KB): the wall shrinks, the game budget does not', va and rd('m64_held') < h0 and abs(game_seen() - g0) < 16 and game_seen() <= BUDGET,
       'held %d -> %d, game %d -> %d' % (h0, rd('m64_held'), g0, game_seen()))
 check('dev KB accounted (pool bytes rounded to pages)', st()['dev_kb'] == 456 + (DEV_IMG >> 10), str(st()['dev_kb']))
+d0 = dv_live()
+check('dv_mem = the ledger dev-class live bytes: 453 KB pool rounded to pages = 456 KB, nothing else dev yet', d0 == (456 << 10, 456 << 10), '%s' % (d0,))
 cfn('fr_pool_free', va)
 check('dev free: the wall takes the pages back', rd('m64_held') == h0 and abs(game_seen() - g0) < 16 and st()['dev_kb'] == DEV_IMG >> 10)
+check('dv_mem back to 0 with the ledger (the free credits what the allocation booked)', dv_live() == (0, 0), '%s' % (dv_live(),))
+# the dv_* entries (src/dev/dv_mem.c): tagged dev, booked in dv_mem and in the ledger alike
+vp = cfn('dv_pool_alloc', 100); vc = cfn('dv_contig_alloc', 0x48000, 0, 0x07FFAFFF, 0x4000, 4)
+check('dv_pool_alloc 100 B (16-byte rounding) + dv_contig_alloc 0x48000: dev class in the ledger, the same bytes in dv_mem', vp and vc and dv_live() == (112 + 0x48000, 112 + 0x48000), '%s' % (dv_live(),))
+cfn('dv_contig_free', vc, 0x48000); cfn('fr_pool_free', vp)
+check('dv_contig_free (size ignored under the table) and the pool free: both back to 0', dv_live() == (0, 0), '%s' % (dv_live(),))
 # dev scope (task 103 ledger) classifies too
 E.call(S['OCC_dev_begin'], args=(0x80F01000,))
 va = cfn('fr_contig_alloc', 0x48000, 0, 0x07FFAFFF, 0x4000, 4)
 E.call(S['OCC_dev_end'], args=(0x80F01000,))
 check('allocation inside a task-103 dev scope is dev memory (dev_depth)', va and rd('m64_held') < h0 and abs(game_seen() - g0) < 16 and rd('dev_depth') == 0)
+check('dv_mem = the ledger dev class for a dev-scope contiguous block too (0x48000)', dv_live() == (0x48000, 0x48000), '%s' % (dv_live(),))
 cfn('fr_contig_free', va)
 # 5. workload allocation (a culler pool, 1 MB) comes out of the budget
 f0 = K.free_pages(); va = cfn('fr_pool_alloc', 1 << 20)
@@ -270,9 +283,12 @@ wr('se_abud', 0); wr('seam_arkb', 0)
 b = cfn('se_budget')
 check('se_budget under mem64: the stock 64 MB decision (2 MB arena)', b == 2 << 20, hex(b))
 # 9. the KBC crash page at 0x06000000 (inside the wall): the chunk is handed back, the page is dev memory
-h1 = rd('m64_held'); cfn('m64_kbc', 0x06000000); kva = K.contig(0x1000, 0x06000000, 0x06000FFF); cfn('m64_kbc_done', 1 if kva else 0)
+h1 = rd('m64_held'); cfn('m64_kbc', 0x06000000); kva = cfn('dv_page_alloc', 0x06000000); cfn('m64_kbc_done', 1 if kva else 0)
 check('KBC page: its wall chunk handed back, the fixed page reserved, 4 KB dev, budget unchanged',
       kva == 0x86000000 and st()['dev_kb'] == (DEV_IMG >> 10) + 4 and abs(game_seen() - g0) < 16 and game_seen() <= BUDGET, 'held %d -> %d' % (h1, rd('m64_held')))
+d1 = dv_live()
+check('dv_page_alloc booked the KBC page in dv_mem (4 KB), which the ledger never sees (the kernel export, not the slot)', d1 == (0x1000, 0), '%s' % (d1,))
+check('dv_mem + dv_img = the mem64 dev total (dev_kb): both ledgers hold the same dev memory', (dv_live()[0] + 0xFFF >> 12) * 4 + (DEV_IMG >> 10) == st()['dev_kb'], '%d KB vs %d KB' % ((dv_live()[0] + 0xFFF >> 12) * 4 + (DEV_IMG >> 10), st()['dev_kb']))
 # 10. m64_frame catches up a skipped (busy) balance
 wr('m64_busy', 1); wr('m64_dev', 1); va = cfn('fr_pool_alloc', 256 << 10); wr('m64_dev', 0); wr('m64_busy', 0)
 skipped = st()['busy_skip']
