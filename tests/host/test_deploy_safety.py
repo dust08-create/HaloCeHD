@@ -204,7 +204,7 @@ class Wire(unittest.TestCase):
         self.csock.settimeout(0.05); self.fake.start()
         self.ag.NET.hello()                                                             # #127: the real hello, now, not at the loop's next 1 s tick
         t0 = time.time()
-        while not self.ag.NET.online(2) and time.time() - t0 < 8: time.sleep(0.01)
+        while not self.ag.NET.online(2) and time.time() - t0 < 120: time.sleep(0.01)   # (returns at once when heard; 120 s only bounds a real failure, loaded boxes took minutes, #455)
         self.assertTrue(self.ag.NET.online(2), 'the fake console is not heard')
 
     def deploy(self, tag='t200b'):
@@ -303,7 +303,7 @@ class Wire(unittest.TestCase):
         self.console(xbe('t300c')); self.fake.silent_until = time.time() + 30
         t0 = time.time()
         with self.assertRaisesRegex(RuntimeError, 'incomplete'): self.ag.c_get({'name': 'h720boot.flg', 'local': 'mod/telemetry/x.flg', 'limit': 0.5})
-        self.assertLess(time.time() - t0, 8)
+        self.assertLess(time.time() - t0, 25)                                               # (the silence lasts 30 s; the limit is 0.5 s; 25 s keeps a loaded box from failing it, #455)
 
     # ---- 2: a different, known-good fallback ---------------------------------------------------------------------
     def refused_before_upload(self, good, pattern, tag='t200b', **kw):
@@ -561,3 +561,6 @@ class Pure(unittest.TestCase):
         self.assertIsNone(p('dated', 'dated'))                                         # the build now installed as dev.xbe is a valid restore
         self.assertIn('not on origin/main', DS.default_build_problem('dated', os.path.join(d, 'builds'), d, 'fresh'))   # ...but only that one
 
+
+if __name__ == '__main__':
+    unittest.main()

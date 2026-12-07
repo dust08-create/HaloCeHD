@@ -18,6 +18,7 @@
 //! See gate/README.md for the checks and when each runs.
 #![forbid(unsafe_code)]
 
+mod admit;
 mod builds;
 mod emu;
 mod git;
@@ -1089,6 +1090,8 @@ fn integ_job(exe: &str, tree: &Path, mb: &str, analysis: &[Job], no_analysis: bo
 fn gate(o: &Opts) -> Result<bool, String> {
     let root = repo_root()?;
     check_base(&root)?;
+    // #455 (D-proc-129): measure the load before the lock and any build; the entry lists this run for the others until it ends
+    let _admitted = admit::admit(&cache_dir(), &mut |l| println!("gate: {l}"));
     let lock = take_lock(&root)?;
     // the wall counts from the lock (#74), not from when the command was typed
     let t0 = Instant::now();
