@@ -29,10 +29,13 @@ pub const ALLOW: &str = "tests/rel_kernel_allow.txt";
 /// The conditions that mark a region (assembly or C) as dev-only. Each is set only by a dev flavour: TELEM, PLAYTEST, PTAGENT,
 /// FLIGHTREC and TICKSTUDY by `c_defines`; OWNERTEST by `--owner-test` (the asm refuses it without TELEM or PLAYTEST);
 /// HANGG and SHB_DEV are `%define`d in src/asm/00_header.asm under TELEM / PLAYTEST only; HLPROF is added to telem / study only
-/// and RATE_LEV to owner-test playtest only (flavour.rs). None is set in a release build. RCTEST_* is not listed: the
-/// release test build sets it.
-const DEV_FLAGS: [&str; 10] =
-    ["TELEM", "PLAYTEST", "PTAGENT", "FLIGHTREC", "TICKSTUDY", "OWNERTEST", "HANGG", "SHB_DEV", "HLPROF", "RATE_LEV"];
+/// and RATE_LEV to owner-test playtest only (flavour.rs). RCTEST_STOP / RCTEST_EXC are added by `H720_RCTEST` to a release
+/// or playtest TEST build (the gate's playtest build, never shipped); the gate's release build and the shipped one leave
+/// it empty, so the test hooks (`rc_test_frame`) must not be in the release map. None is set in a release build.
+const DEV_FLAGS: [&str; 12] = [
+    "TELEM", "PLAYTEST", "PTAGENT", "FLIGHTREC", "TICKSTUDY", "OWNERTEST", "HANGG", "SHB_DEV", "HLPROF", "RATE_LEV", "RCTEST_STOP",
+    "RCTEST_EXC",
+];
 
 /// Floors of the cross-check (today's real numbers, #445: C and asm dev names derived, 699 and 27 seen in the dev maps
 /// (most asm dev labels are not map symbols), rounded down by about 15 % (C) and 25 % (asm)): the dev maps must contain at least this many of the derived C names and of the asm names.
@@ -144,9 +147,22 @@ fn asm_labels(text: &str, whole: bool, dev: &mut BTreeSet<String>, live: &mut BT
 
 const CHR_NL: char = '\n';
 
-/// The value of a `#if` expression in one view: a dev flag is `dev_on`; everything else (an unknown macro, a header guard) is
-/// taken as defined, so both views choose the same branch for it and only the dev flags tell them apart.
-fn eval_if(expr: &str, dev_on: bool) -> bool {
+/// What one view defines: `universe` is every dev flag (the static [`DEV_FLAGS`] and the derived ones), `defined` those of
+/// them this view has. Any other macro (an unknown one, a header guard) is taken as defined, so every view chooses the
+/// same branch for it and only the dev flags tell the views apart.
+struct Env<'a> {
+    universe: &'a BTreeSet<String>,
+    defined: &'a BTreeSet<String>,
+}
+
+impl Env<'_> {
+    fn is_def(&self, x: &str) -> bool {
+        !self.universe.contains(x) || self.defined.contains(x)
+    }
+}
+
+/// The value of a `#if` expression in one view.
+fn eval_if(expr: &str, env: &Env) -> bool {
     let b = expr.as_bytes();
     let (mut toks, mut i) = (Vec::<String>::new(), 0usize);
     while i < b.len() {
@@ -171,10 +187,10 @@ fn eval_if(expr: &str, dev_on: bool) -> bool {
         }
     }
     let mut p = 0;
-    or_expr(&toks, &mut p, dev_on)
+    or_expr(&toks, &mut p, env)
 }
 
-fn or_expr(t: &[String], p: &mut usize, d: bool) -> bool {
+fn or_expr(t: &[String], p: &mut usize, d: &Env) -> bool {
     let mut v = and_expr(t, p, d);
     while t.get(*p).is_some_and(|x| x == "||") {
         *p += 1;
@@ -183,7 +199,7 @@ fn or_expr(t: &[String], p: &mut usize, d: bool) -> bool {
     v
 }
 
-fn and_expr(t: &[String], p: &mut usize, d: bool) -> bool {
+fn and_expr(t: &[String], p: &mut usize, d: &Env) -> bool {
     let mut v = not_expr(t, p, d);
     // anything that is not `&&` / `||` / `)` after an operand (a comparison, a number) is skipped
     while let Some(x) = t.get(*p) {
@@ -199,7 +215,7 @@ fn and_expr(t: &[String], p: &mut usize, d: bool) -> bool {
     v
 }
 
-fn not_expr(t: &[String], p: &mut usize, d: bool) -> bool {
+fn not_expr(t: &[String], p: &mut usize, d: &Env) -> bool {
     match t.get(*p).map(String::as_str) {
         Some("!") => {
             *p += 1;
@@ -219,7 +235,7 @@ fn not_expr(t: &[String], p: &mut usize, d: bool) -> bool {
             if paren {
                 *p += 1;
             }
-            let v = t.get(*p).is_none_or(|x| !DEV_FLAGS.contains(&x.as_str()) || d);
+            let v = t.get(*p).is_none_or(|x| d.is_def(x));
             *p += 1;
             if paren && t.get(*p).is_some_and(|x| x == ")") {
                 *p += 1;
@@ -228,8 +244,8 @@ fn not_expr(t: &[String], p: &mut usize, d: bool) -> bool {
         }
         Some(x) => {
             *p += 1;
-            if DEV_FLAGS.contains(&x) {
-                d
+            if d.universe.contains(x) {
+                d.defined.contains(x)
             } else {
                 !x.parse::<u64>().is_ok_and(|n| n == 0)
             }
@@ -238,17 +254,34 @@ fn not_expr(t: &[String], p: &mut usize, d: bool) -> bool {
     }
 }
 
-/// One C file as one compile sees it: `dev_on` builds it with every dev flag defined (the dev flavours), else with none (the
-/// release). Unknown conditions take their then-branch in both views. Directives are dropped, so a view has balanced braces.
-fn c_view(text: &str, dev_on: bool) -> String {
-    // frame: (parent active, a branch was taken, this branch is active)
-    let mut frames: Vec<(bool, bool, bool)> = Vec::new();
-    let mut out = String::with_capacity(text.len());
-    let (mut cont, mut in_comment) = (false, false);
+/// One C file as one compile sees it.
+struct View {
+    /// The active lines; every other line (directive, inactive, comment tail) is blank, so line numbers are the file's.
+    text: String,
+    /// Per line: the line sits inside a conditional block (a header's include guard does not count).
+    cond: Vec<bool>,
+    /// The macros `#define`d on active lines.
+    defines: BTreeSet<String>,
+    /// The include guards of the file (`#ifndef X` / `#define X`): never a dev flag, whatever the file's view.
+    guards: BTreeSet<String>,
+}
+
+/// One C file as the compile of a flavour sees it (`env`: the dev flags it defines; none for the release). Conditions on
+/// other macros take their then-branch in every view. Directives are dropped, so a view has balanced braces.
+fn c_view(text: &str, env: &Env) -> View {
+    // frame: (parent active, a branch was taken, this branch is active, an include guard)
+    let mut frames: Vec<(bool, bool, bool, bool)> = Vec::new();
+    let mut v = View { text: String::with_capacity(text.len()), cond: Vec::new(), defines: BTreeSet::new(), guards: BTreeSet::new() };
+    let (mut cont, mut in_comment, mut code_seen) = (false, false, false);
+    // `#ifndef X` as the first thing of a file, followed by `#define X`: an include guard
+    let mut guard_name: Option<String> = None;
     for l in text.lines() {
         let t = l.trim_start();
+        let (inside, active) = (frames.iter().any(|f| !f.3), frames.last().is_none_or(|f| f.2));
+        v.cond.push(inside);
         if in_comment {
             in_comment = !l.contains("*/");
+            v.text.push(CHR_NL);
             continue;
         }
         if cont || t.starts_with('#') {
@@ -257,15 +290,16 @@ fn c_view(text: &str, dev_on: bool) -> String {
                 let w_end = d.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(d.len());
                 let (word, expr) = (&d[..w_end], d[w_end..].trim());
                 let truth = |w: &str| match w {
-                    "ifdef" | "elifdef" => !DEV_FLAGS.contains(&expr) || dev_on,
-                    "ifndef" | "elifndef" => !DEV_FLAGS.contains(&expr) || !dev_on,
-                    _ => eval_if(expr, dev_on),
+                    "ifdef" | "elifdef" => env.is_def(expr),
+                    "ifndef" | "elifndef" => !env.is_def(expr) || !env.universe.contains(expr),
+                    _ => eval_if(expr, env),
                 };
-                let active = frames.last().is_none_or(|f| f.2);
                 match word {
                     "if" | "ifdef" | "ifndef" => {
                         let c = truth(word);
-                        frames.push((active, c, active && c));
+                        let first = frames.is_empty() && !code_seen && word == "ifndef";
+                        guard_name = first.then(|| expr.to_owned());
+                        frames.push((active, c, active && c, false));
                     }
                     "elif" | "elifdef" | "elifndef" => {
                         if let Some(f) = frames.last_mut() {
@@ -283,19 +317,87 @@ fn c_view(text: &str, dev_on: bool) -> String {
                     "endif" => {
                         frames.pop();
                     }
+                    "define" => {
+                        let name: String = expr.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                        if guard_name.take().is_some_and(|g| g == name)
+                            && let Some(f) = frames.last_mut()
+                        {
+                            f.3 = true;
+                            v.guards.insert(name.clone());
+                        }
+                        if active && !name.is_empty() {
+                            v.defines.insert(name);
+                        }
+                    }
                     _ => {}
+                }
+                if word != "define" {
+                    guard_name = guard_name.filter(|_| word == "ifndef");
                 }
             }
             cont = l.trim_end().ends_with('\\');
             in_comment = l.rfind("/*").is_some_and(|a| l.rfind("*/").is_none_or(|b| b < a));
+            v.text.push(CHR_NL);
             continue;
         }
-        if frames.last().is_none_or(|f| f.2) {
-            out.push_str(l);
-            out.push(CHR_NL);
+        if !t.is_empty() {
+            code_seen = true;
+        }
+        if active {
+            v.text.push_str(l);
+        }
+        v.text.push(CHR_NL);
+    }
+    v
+}
+
+/// The dev flavours as the macros each defines (flavour.rs `c_defines`, `Flags::defines`; the asm `HANGG` / `SHB_DEV`
+/// `%define`s of 00_header.asm): telem (+ study and the hot-loop profile), playtest, playtest + agent, and the owner-test
+/// builds of telem and playtest (+ the rating lever). Every dev view is one of these, so a branch of mixed polarity
+/// (`RATE_LEV && !TELEM`) is in the view that really takes it.
+const FLAVOURS: [&[&str]; 7] = [
+    &["PLAYTEST", "HANGG", "RCTEST_STOP", "RCTEST_EXC"],
+    &["TELEM", "FLIGHTREC", "HANGG"],
+    &["TELEM", "FLIGHTREC", "HANGG", "TICKSTUDY", "HLPROF"],
+    &["PLAYTEST", "HANGG"],
+    &["TELEM", "PLAYTEST", "PTAGENT", "HANGG"],
+    &["PLAYTEST", "HANGG", "OWNERTEST", "SHB_DEV", "RATE_LEV"],
+    &["TELEM", "FLIGHTREC", "HANGG", "OWNERTEST", "SHB_DEV"],
+];
+
+/// The dev flags of a set of C sources: the static [`DEV_FLAGS`] and every macro `#define`d in a branch that some dev
+/// flavour's view takes and the release view does not (`FX_DEV`, `SC_FRESH`, `OCC_HYB`), to a fixpoint (a macro defined under
+/// a derived flag is derived too). Also what each flavour defines. `texts`: (whole-dev file, text); the files of the dev
+/// folders are not in the release view.
+fn derive_flags(texts: &[(bool, &str)]) -> (BTreeSet<String>, Vec<BTreeSet<String>>) {
+    let mut universe: BTreeSet<String> = DEV_FLAGS.iter().map(|s| (*s).to_owned()).collect();
+    let mut defined: Vec<BTreeSet<String>> = FLAVOURS.iter().map(|f| f.iter().map(|s| (*s).to_owned()).collect()).collect();
+    let none = BTreeSet::new();
+    loop {
+        let (mut all_dev, mut all_rel, mut guards) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
+        let mut seen: Vec<BTreeSet<String>> = vec![BTreeSet::new(); FLAVOURS.len()];
+        for (whole, t) in texts {
+            for (k, s) in seen.iter_mut().enumerate() {
+                let v = c_view(t, &Env { universe: &universe, defined: &defined[k] });
+                s.extend(v.defines);
+                guards.extend(v.guards);
+            }
+            if !whole {
+                all_rel.extend(c_view(t, &Env { universe: &universe, defined: &none }).defines);
+            }
+        }
+        for s in &seen {
+            all_dev.extend(s.iter().cloned());
+        }
+        let before = (universe.len(), defined.iter().map(BTreeSet::len).sum::<usize>());
+        universe.extend(all_dev.difference(&all_rel).filter(|m| !guards.contains(*m)).cloned());
+        for (d, s) in defined.iter_mut().zip(&seen) {
+            d.extend(s.iter().filter(|m| universe.contains(*m)).cloned());
+        }
+        if before == (universe.len(), defined.iter().map(BTreeSet::len).sum::<usize>()) {
+            return (universe, defined);
         }
     }
-    out
 }
 
 /// One C text split by its conditional regions: (the text inside a dev region, the live text). Directives are dropped.
@@ -346,7 +448,9 @@ fn label_of(line: &str) -> Option<&str> {
 // ----------------------------------------------------------------------- C
 
 /// Removes comments, string and character literals and preprocessor lines (with their continuations); keeps newlines.
-fn strip_c(src: &str) -> String {
+/// An assembly label that opens a string literal (`"b42_tick:\n    call .."`, a top-level `__asm__`) is a definition too: it goes
+/// to `labels` with its 0-based line.
+fn strip_c(src: &str, labels: &mut Vec<(String, usize)>) -> String {
     let b = src.as_bytes();
     let (mut out, mut i, mut bol) = (String::with_capacity(src.len()), 0usize, true);
     while i < b.len() {
@@ -367,8 +471,19 @@ fn strip_c(src: &str) -> String {
             }
         } else if c == b'"' || c == b'\'' {
             i += 1;
+            let start = i;
             while i < b.len() && b[i] != c && b[i] != b'\n' {
                 i += if b[i] == b'\\' { 2 } else { 1 };
+            }
+            if c == b'"' {
+                let lit = src.get(start..i.min(src.len())).unwrap_or("");
+                if let Some((name, rest)) = lit.split_once(':')
+                    && name.starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '_')
+                    && name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+                    && (rest.is_empty() || rest.starts_with("\\n"))
+                {
+                    labels.push((name.to_owned(), out.bytes().filter(|x| *x == b'\n').count()));
+                }
             }
             i += 1;
             out.push_str("0 ");
@@ -403,8 +518,9 @@ enum Tok {
     P(char),
 }
 
-fn tokens(s: &str) -> Vec<Tok> {
-    let (b, mut i, mut out) = (s.as_bytes(), 0usize, Vec::new());
+/// The tokens of a stripped text, and the 0-based line of each.
+fn tokens(s: &str) -> (Vec<Tok>, Vec<usize>) {
+    let (b, mut i, mut out, mut lines, mut line) = (s.as_bytes(), 0usize, Vec::new(), Vec::new(), 0usize);
     while i < b.len() {
         let c = b[i];
         if c.is_ascii_alphabetic() || c == b'_' {
@@ -413,20 +529,28 @@ fn tokens(s: &str) -> Vec<Tok> {
                 i += 1;
             }
             out.push(Tok::Id(s[st..i].to_owned()));
+            lines.push(line);
         } else if c.is_ascii_digit() {
             while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'.') {
                 i += 1;
             }
             out.push(Tok::Id("0".to_owned()));
+            lines.push(line);
         } else {
-            if !c.is_ascii_whitespace() {
+            if c == b'\n' {
+                line += 1;
+            } else if !c.is_ascii_whitespace() {
                 out.push(Tok::P(char::from(c)));
+                lines.push(line);
             }
             i += 1;
         }
     }
-    out
+    (out, lines)
 }
+
+/// Macros that define a function or a variable named by their first argument (`PF_THUNK(fa_s_ai, ..)`, src/pf.h).
+const DEF_MACROS: [&str; 1] = ["PF_THUNK"];
 
 const NOT_DECL: [&str; 6] = ["__attribute__", "__declspec", "__asm__", "asm", "sizeof", "_Alignas"];
 
@@ -460,7 +584,17 @@ fn statement_names(raw: &[Tok], body: bool, out: &mut BTreeSet<String>) {
     if st.iter().any(|t| word(t, "extern") || word(t, "typedef")) {
         return;
     }
-    let first_paren = st.iter().position(|t| *t == Tok::P('('));
+    if let [Tok::Id(m), Tok::P('('), Tok::Id(n), ..] = st
+        && DEF_MACROS.contains(&m.as_str())
+    {
+        out.insert(n.clone());
+        return;
+    }
+    let mut first_paren = st.iter().position(|t| *t == Tok::P('('));
+    // `u32 tab[1u + 2u * (N - 1u)];`: a bracket before the first parenthesis makes it an array, not a prototype
+    if !body && let (Some(p), Some(b)) = (first_paren, st.iter().position(|t| *t == Tok::P('['))) {
+        first_paren = (b > p).then_some(p);
+    }
     let has_assign = st.contains(&Tok::P('='));
     // a definition names itself in its last top-level parameter list (`MACRO_NOT_ENDED T name(args) {`: the first group is junk)
     let first_paren = if body {
@@ -546,16 +680,35 @@ fn statement_names(raw: &[Tok], body: bool, out: &mut BTreeSet<String>) {
     }
 }
 
-/// The file-scope definitions of one C file (functions with a body, variables), non-static.
+/// The file-scope definitions of one C text (functions with a body, variables, statics included, `PF_THUNK`s, assembly labels).
 #[must_use]
 pub fn c_defs(src: &str) -> BTreeSet<String> {
-    let toks = tokens(&strip_c(src));
-    let (mut out, mut st): (BTreeSet<String>, Vec<Tok>) = (BTreeSet::new(), Vec::new());
+    c_defs_at(src).into_keys().collect()
+}
+
+/// [`c_defs`] with the 0-based line each name's statement starts on (the first one, for a name defined twice).
+#[must_use]
+pub fn c_defs_at(src: &str) -> BTreeMap<String, usize> {
+    let mut labels = Vec::new();
+    let (toks, lines) = tokens(&strip_c(src, &mut labels));
+    let mut out: BTreeMap<String, usize> = labels.into_iter().collect();
+    let mut st: Vec<Tok> = Vec::new();
+    let mut st_line = 0;
+    let names = |st: &[Tok], body: bool, line: usize, out: &mut BTreeMap<String, usize>| {
+        let mut found = BTreeSet::new();
+        statement_names(st, body, &mut found);
+        for n in found {
+            out.entry(n).or_insert(line);
+        }
+    };
     let (mut i, mut parens) = (0, 0i32);
     while i < toks.len() {
+        if st.is_empty() {
+            st_line = lines[i];
+        }
         match &toks[i] {
             Tok::P(';') if parens == 0 => {
-                statement_names(&st, false, &mut out);
+                names(&st, false, st_line, &mut out);
                 st.clear();
             }
             Tok::P('{') => {
@@ -578,7 +731,7 @@ pub fn c_defs(src: &str) -> BTreeSet<String> {
                 let is_fn = st.contains(&Tok::P('(')) && !st.contains(&Tok::P('=')) && st.last() == Some(&Tok::P(')'))
                     || st.iter().any(|t| matches!(t, Tok::Id(x) if x == "__attribute__")) && st.contains(&Tok::P('(')) && !st.contains(&Tok::P('='));
                 if is_fn {
-                    statement_names(&st, true, &mut out);
+                    names(&st, true, st_line, &mut out);
                     st.clear();
                 } else {
                     // struct body or initializer: part of the statement
@@ -628,6 +781,10 @@ pub struct DevSet {
     pub known: BTreeSet<String>,
     /// Names defined in a dev region and in a live one (C and asm): exempt, and reported.
     pub both: BTreeSet<String>,
+    /// The dev flags beyond the static ones that the sources derive (`FX_DEV`, `SC_FRESH`, `OCC_HYB`, ...).
+    pub derived_flags: BTreeSet<String>,
+    /// Where the release view defines each C name (`OCC_..`): (file, 1-based line, inside a conditional block).
+    pub live_sites: BTreeMap<String, Vec<(String, usize, bool)>>,
 }
 
 /// The derived dev set: C file-scope definitions of `src/dev/**` and `src/playtest/**` and inside dev-flag regions of every
@@ -641,21 +798,35 @@ pub fn dev_symbols(root: &Path) -> Result<DevSet, String> {
     let (mut a_dev, mut a_live) = (BTreeSet::new(), BTreeSet::new());
     let mut files = Vec::new();
     walk(&src, &["c", "h", "asm", "inc"], &mut files);
+    // (relative path, whole-dev file, text) of every source but the generated ones
+    let mut texts: Vec<(String, bool, String)> = Vec::new();
     for f in &files {
         let rel = f.strip_prefix(root).unwrap_or(f).to_string_lossy().replace('\\', "/");
-        if rel.starts_with("src/gen/") {
+        if !rel.starts_with("src/gen/") {
+            let whole = rel.starts_with("src/dev/") || rel.starts_with("src/playtest/");
+            texts.push((rel, whole, std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?));
+        }
+    }
+    let c_texts: Vec<(bool, &str)> =
+        texts.iter().filter(|(r, ..)| !r.ends_with(".asm") && !r.ends_with(".inc")).map(|(_, w, t)| (*w, t.as_str())).collect();
+    let (universe, defined) = derive_flags(&c_texts);
+    let none = BTreeSet::new();
+    let mut live_sites: BTreeMap<String, Vec<(String, usize, bool)>> = BTreeMap::new();
+    for (rel, whole, t) in &texts {
+        if rel.ends_with(".asm") || rel.ends_with(".inc") {
+            asm_labels(t, *whole, &mut a_dev, &mut a_live);
             continue;
         }
-        let whole = rel.starts_with("src/dev/") || rel.starts_with("src/playtest/");
-        let t = std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?;
-        if rel.ends_with(".asm") || rel.ends_with(".inc") {
-            asm_labels(&t, whole, &mut a_dev, &mut a_live);
-        } else {
-            c_dev.extend(c_defs(&c_view(&t, true)));
-            if !whole {
-                c_live.extend(c_defs(&c_view(&t, false)));
-                c_frag.extend(c_defs(&c_regions(&t).0));
+        for d in &defined {
+            c_dev.extend(c_defs(&c_view(t, &Env { universe: &universe, defined: d }).text));
+        }
+        if !whole {
+            let v = c_view(t, &Env { universe: &universe, defined: &none });
+            for (n, line) in c_defs_at(&v.text) {
+                live_sites.entry(format!("OCC_{n}")).or_default().push((rel.clone(), line + 1, v.cond.get(line).copied().unwrap_or(false)));
+                c_live.insert(n);
             }
+            c_frag.extend(c_defs(&c_regions(t).0));
         }
     }
     let both: BTreeSet<String> =
@@ -664,7 +835,8 @@ pub fn dev_symbols(root: &Path) -> Result<DevSet, String> {
     let asm: BTreeSet<String> = a_dev.difference(&a_live).cloned().collect();
     let all = c.union(&asm).cloned().collect();
     let known = c_dev.union(&c_live).map(|n| format!("OCC_{n}")).collect();
-    Ok(DevSet { all, c, asm, known, both })
+    let derived_flags = universe.into_iter().filter(|f| !DEV_FLAGS.contains(&f.as_str())).collect();
+    Ok(DevSet { all, c, asm, known, both, derived_flags, live_sites })
 }
 
 // ------------------------------------------------------------- the check
@@ -762,7 +934,13 @@ pub struct Input<'a> {
     pub dev_maps: &'a [PathBuf],
     /// The cross-check floors: derived C names and asm labels the dev maps must contain ([`MIN_SEEN_C`], [`MIN_SEEN_ASM`]).
     pub floors: (usize, usize),
+    /// `--write-residue FILE`: write the residue group there (the baseline) instead of judging it.
+    pub residue_out: Option<&'a Path>,
 }
+
+/// The pinned residue, relative to the tree: the C names that the dev maps hold and the release map lacks, that the scan knows
+/// as live definitions, and that are not derived dev-only (unreferenced live code the release link drops).
+pub const RESIDUE: &str = "tests/rel_residue_baseline.txt";
 
 /// `part / whole` as a fraction.
 fn pct_of(part: usize, whole: usize) -> f64 {
@@ -795,7 +973,26 @@ pub fn dump(file: &Path) -> Result<Vec<String>, String> {
     }
     let norm = file.to_string_lossy().replace(char::from(92), "/");
     let whole = norm.contains("/dev/") || norm.contains("/playtest/");
-    let (dv, lv) = (c_defs(&c_view(&t, true)), if whole { BTreeSet::new() } else { c_defs(&c_view(&t, false)) });
+    // the dev flags come from the whole `src` tree the file sits in (else from the file alone)
+    let mut owned: Vec<(bool, String)> = vec![(whole, t.clone())];
+    if let Some(src) = file.ancestors().find(|a| a.file_name().is_some_and(|n| n == "src")) {
+        let mut cs = Vec::new();
+        walk(src, &["c", "h"], &mut cs);
+        owned = cs
+            .iter()
+            .filter_map(|p| {
+                let n = p.to_string_lossy().replace(char::from(92), "/");
+                Some((n.contains("/dev/") || n.contains("/playtest/"), std::fs::read_to_string(p).ok()?))
+            })
+            .collect();
+    }
+    let texts: Vec<(bool, &str)> = owned.iter().map(|(w, s)| (*w, s.as_str())).collect();
+    let (universe, defined) = derive_flags(&texts);
+    let mut dv = BTreeSet::new();
+    for d in &defined {
+        dv.extend(c_defs(&c_view(&t, &Env { universe: &universe, defined: d }).text));
+    }
+    let lv = if whole { BTreeSet::new() } else { c_defs(&c_view(&t, &Env { universe: &universe, defined: &BTreeSet::new() }).text) };
     let mut out: Vec<String> = dv.difference(&lv).map(|n| format!("dev  OCC_{n}")).collect();
     out.extend(dv.intersection(&lv).map(|n| format!("both OCC_{n}")));
     out.extend(lv.difference(&dv).map(|n| format!("live OCC_{n}")));
@@ -863,6 +1060,38 @@ pub fn check(i: &Input) -> (bool, Vec<String>) {
     if let Some(k) = dev.c.iter().find(|n| C_KEYWORDS.contains(&&n[4..])) {
         fail.push(format!("{k} is a C keyword, not a definition: the source scan read a statement fragment as a name"));
     }
+    // the residue: map-only names the scan knows but did not derive. Pinned; none may sit under a conditional block
+    let residue: BTreeSet<&String> = dev_occ.iter().filter(|n| dev.known.contains(*n) && !dev.c.contains(*n)).collect();
+    if let Some(out) = i.residue_out {
+        let body: String = residue.iter().fold(String::new(), |mut s, n| {
+            let _ = writeln!(s, "{n}");
+            s
+        });
+        let head = format!("# the C names the dev maps hold and the release map lacks, defined live and not derived dev-only: code the release link drops as unreferenced (#445, checks::reldev). Only shrinks.\n{body}");
+        if let Err(e) = std::fs::write(out, head) {
+            fail.push(format!("{}: {e}", out.display()));
+        }
+    } else {
+        let pinned: BTreeSet<String> = std::fs::read_to_string(i.root.join(RESIDUE))
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+            .map(|l| l.trim().to_owned())
+            .collect();
+        let grown: Vec<&&String> = residue.iter().filter(|n| !pinned.contains(**n)).collect();
+        if !grown.is_empty() {
+            fail.push(format!(
+                "{} residue name(s) are not in {RESIDUE} (live code the release link drops; a new one may be dev code behind a macro the scan missed): {}",
+                grown.len(),
+                grown.iter().take(60).map(|n| n.as_str()).collect::<Vec<_>>().join(" ")
+            ));
+        }
+        for n in &residue {
+            for (file, line, _) in dev.live_sites.get(*n).into_iter().flatten().filter(|s| s.2) {
+                fail.push(format!("residue name {n} is defined under a conditional block at {file}:{line}: a dev branch the scan took as live?"));
+            }
+        }
+    }
     let leaked = leaks(&dev.all, &release);
     for n in &leaked {
         fail.push(format!("dev symbol {n} is in the release link map {} (defined in src/dev, src/playtest or a TELEM/PLAYTEST-only asm region)", i.map.display()));
@@ -904,10 +1133,17 @@ pub fn check(i: &Input) -> (bool, Vec<String>) {
         let mut out = vec![l];
         out.extend(both_line(&dev));
         out.push(format!(
-            "  coverage: the scan knows {cover:.1} % of the {} OCC_ name(s) in the dev maps and not in release ({} unknown); {derived} are derived dev-only, the rest are live code the release link drops as unreferenced; unknown: {}",
+            "  coverage: the scan knows {cover:.1} % of the {} OCC_ name(s) in the dev maps and not in release ({} unknown); {derived} are derived dev-only; residue {} (live code the release link drops as unreferenced, pinned in {RESIDUE}); unknown: {}",
             dev_occ.len(),
             missed.len(),
+            residue.len(),
             missed.iter().take(40).map(|n| n.as_str()).collect::<Vec<_>>().join(" ")
+        ));
+        out.push(format!(
+            "  dev flags derived from the sources (beyond the {} static): {} {}",
+            DEV_FLAGS.len(),
+            dev.derived_flags.len(),
+            dev.derived_flags.iter().take(30).cloned().collect::<Vec<_>>().join(" ")
         ));
         return (true, out);
     }
@@ -1028,7 +1264,7 @@ mod tests {
         std::fs::write(t.0.join("stock.xbe"), xbe(&[1, 2, 3])).unwrap();
         let tm = if tel_syms.is_empty() { vec![] } else { vec![t.0.join("tel.map")] };
         let (map, x, s) = (t.0.join("rel.map"), t.0.join("rel.xbe"), t.0.join("stock.xbe"));
-        check(&Input { root: &t.0, xbe: &x, stock: Some(&s), map: &map, dev_maps: &tm, floors: (5, 2) })
+        check(&Input { root: &t.0, xbe: &x, stock: Some(&s), map: &map, dev_maps: &tm, floors: (5, 2), residue_out: None })
     }
 
     #[test]
@@ -1109,11 +1345,68 @@ int shared2;
     fn an_unbalanced_region_fragment_loses_nothing() {
         let src = "void f(int a, int b) {\n#ifdef TELEM\n    if (a) {\n#else\n    if (b) {\n#endif\n        int k = 1; for (k = 0; k < b; k++) { }\n    }\n}\n\
                    #ifdef TELEM\nstatic u32 dev_static;\nu32 dev_global;\n#endif\nu32 live_global;\n";
-        let (dv, lv) = (c_defs(&c_view(src, true)), c_defs(&c_view(src, false)));
+        let (dv, lv) = (view_defs(src, &["TELEM"]), view_defs(src, &[]));
         assert!(dv.contains("dev_static") && dv.contains("dev_global") && !lv.contains("dev_static") && lv.contains("live_global"));
         for n in ["if", "k", "a", "b"] {
             assert!(!dv.contains(n) && !lv.contains(n), "{n}");
         }
+    }
+
+    /// The definitions of `src` in a view where the static dev flags `on` are defined.
+    fn view_defs(src: &str, on: &[&str]) -> BTreeSet<String> {
+        let uni: BTreeSet<String> = DEV_FLAGS.iter().map(|s| (*s).to_owned()).collect();
+        let defined: BTreeSet<String> = on.iter().map(|s| (*s).to_owned()).collect();
+        c_defs(&c_view(src, &Env { universe: &uni, defined: &defined }).text)
+    }
+
+    /// A flag macro `#define`d under TELEM in one file and used as `#ifdef <macro>` in another (and one defined under that, to
+    /// a fixpoint) is a dev flag: the static under it is derived. A header's include guard is never one.
+    #[test]
+    fn a_macro_defined_only_under_a_dev_flag_is_a_dev_flag() {
+        let t = tree("reldev-flags");
+        t.put("src/m.h", "#ifndef M_H\n#define M_H\n#if defined(TELEM) || defined(PLAYTEST)\n#define MY_DEV 1\n#endif\n#ifdef MY_DEV\n#define MY_DEV2 1\n#endif\n#endif\n");
+        t.put("src/u.c", "#ifdef MY_DEV\nstatic u32 hidden_dev;\n#endif\n#ifdef MY_DEV2\nu32 hidden_dev2;\n#endif\nu32 plain;\n");
+        let d = dev_symbols(&t.0).unwrap();
+        assert!(d.c.contains("OCC_hidden_dev") && d.c.contains("OCC_hidden_dev2") && !d.c.contains("OCC_plain"), "{:?}", d.c);
+        assert!(d.derived_flags.contains("MY_DEV") && d.derived_flags.contains("MY_DEV2") && !d.derived_flags.contains("M_H"));
+        assert!(d.live_sites["OCC_plain"].iter().all(|s| !s.2), "{:?}", d.live_sites["OCC_plain"]);
+    }
+
+    /// `PF_THUNK(name, ..)`, an array whose size has parentheses, and an assembly label opening a string are definitions.
+    #[test]
+    fn macro_array_and_asm_label_definitions_are_seen() {
+        let d = c_defs("PF_THUNK(fa_s_x, PFI_X, 0x10);\nu32 tab[1u + 2u * (N - 1u)];\n__asm__(\".text\\n\" \"lbl_x:\\n ret\\n\" \"1: ret\\n\");\nvoid proto(int (a));\n");
+        for n in ["fa_s_x", "tab", "lbl_x"] {
+            assert!(d.contains(n), "{n} in {d:?}");
+        }
+        assert!(!d.contains("proto") && !d.contains("1"));
+    }
+
+    /// A branch of mixed polarity (`RATE_LEV && !TELEM`) is in the owner-test playtest view, so its definition is derived.
+    #[test]
+    fn a_mixed_polarity_branch_is_taken_by_its_flavour() {
+        let src = "#if defined(RATE_LEV) && !defined(TELEM)\nu32 rate_only;\n#endif\n";
+        assert!(view_defs(src, &["RATE_LEV", "PLAYTEST"]).contains("rate_only"));
+        assert!(!view_defs(src, &["TELEM", "RATE_LEV"]).contains("rate_only") && !view_defs(src, &[]).contains("rate_only"));
+        let t = tree("reldev-mixed");
+        t.put("src/r.c", src);
+        assert!(dev_symbols(&t.0).unwrap().c.contains("OCC_rate_only"));
+    }
+
+    /// The residue (map-only, known, not derived): a new name past the baseline FAILs; one under a conditional block FAILs.
+    #[test]
+    fn the_residue_is_pinned_and_never_conditional() {
+        let t = tree("reldev-residue");
+        let tel: Vec<&str> = DEVS.iter().copied().chain(["OCC_live_g"]).collect();
+        let (ok, out) = run(&t, &["live_l"], &tel, &[1, 2, 3]);
+        assert!(!ok && out.iter().any(|l| l.contains("not in tests/rel_residue_baseline.txt") && l.contains("OCC_live_g")), "{out:?}");
+        t.put(RESIDUE, "# pinned\nOCC_live_g\n");
+        let (ok, out) = run(&t, &["live_l"], &tel, &[1, 2, 3]);
+        assert!(ok, "{out:?}");
+        assert!(out.iter().any(|l| l.contains("residue 1")), "{out:?}");
+        t.put("src/x.c", "#ifdef SOME_UNKNOWN\nint live_g;\n#endif\n");
+        let (ok, out) = run(&t, &["live_l"], &tel, &[1, 2, 3]);
+        assert!(!ok && out.iter().any(|l| l.contains("under a conditional block") && l.contains("OCC_live_g")), "{out:?}");
     }
 
     #[test]
@@ -1126,9 +1419,19 @@ int shared2;
 
     #[test]
     fn eval_if_follows_the_dev_flags() {
-        assert!(eval_if("defined(TELEM) || defined(PLAYTEST)", true) && !eval_if("defined(TELEM) || defined(PLAYTEST)", false));
-        assert!(!eval_if("!defined(TELEM) && !defined(PLAYTEST)", true) && eval_if("!defined(TELEM) && !defined(PLAYTEST)", false));
-        assert!(eval_if("SOME_UNKNOWN_MACRO", false) && !eval_if("0", true));
+        let uni: BTreeSet<String> = DEV_FLAGS.iter().map(|s| (*s).to_owned()).collect();
+        let ev = |e: &str, on: &[&str]| {
+            let defined: BTreeSet<String> = on.iter().map(|s| (*s).to_owned()).collect();
+            eval_if(e, &Env { universe: &uni, defined: &defined })
+        };
+        let any = "defined(TELEM) || defined(PLAYTEST)";
+        assert!(ev(any, &["TELEM"]) && ev(any, &["PLAYTEST"]) && !ev(any, &[]));
+        let none = "!defined(TELEM) && !defined(PLAYTEST)";
+        assert!(!ev(none, &["TELEM"]) && ev(none, &[]));
+        // mixed polarity is true in the one flavour that takes it
+        let mixed = "defined(RATE_LEV) && !defined(TELEM)";
+        assert!(ev(mixed, &["RATE_LEV", "PLAYTEST"]) && !ev(mixed, &["TELEM"]) && !ev(mixed, &[]));
+        assert!(ev("SOME_UNKNOWN_MACRO", &[]) && !ev("0", &["TELEM"]));
     }
 
     /// The coverage guard: a dev map holding many `OCC_` names the scan did not derive FAILs and lists them.

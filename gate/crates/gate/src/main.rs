@@ -130,6 +130,7 @@ fn reldev_cmd(args: &[String]) -> ExitCode {
     }
     let (mut xbe, mut stock, mut map, mut root) = (None, None, None, PathBuf::from("."));
     let mut dev_maps = Vec::new();
+    let mut residue_out: Option<PathBuf> = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let v = it.next().map(PathBuf::from);
@@ -139,6 +140,7 @@ fn reldev_cmd(args: &[String]) -> ExitCode {
             ("--map", v) => map = v,
             ("--root", Some(v)) => root = v,
             ("--dev-map", Some(v)) => dev_maps.push(v),
+            ("--write-residue", v) => residue_out = v,
             _ => {
                 eprintln!("gate check reldev: bad argument {a}\n{USAGE}");
                 return ExitCode::from(2);
@@ -149,7 +151,15 @@ fn reldev_cmd(args: &[String]) -> ExitCode {
         eprintln!("gate check reldev needs --xbe FILE --map FILE\n{USAGE}");
         return ExitCode::from(2);
     };
-    let (ok, out) = checks::reldev::check(&checks::reldev::Input { root: &root, xbe: &x, stock: stock.as_deref(), map: &m, dev_maps: &dev_maps, floors: (checks::reldev::MIN_SEEN_C, checks::reldev::MIN_SEEN_ASM) });
+    let (ok, out) = checks::reldev::check(&checks::reldev::Input {
+        root: &root,
+        xbe: &x,
+        stock: stock.as_deref(),
+        map: &m,
+        dev_maps: &dev_maps,
+        floors: (checks::reldev::MIN_SEEN_C, checks::reldev::MIN_SEEN_ASM),
+        residue_out: residue_out.as_deref(),
+    });
     for l in out {
         println!("{l}");
     }
