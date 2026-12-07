@@ -123,6 +123,24 @@ mod tests {
         assert!(o.status.success(), "{args:?}");
     }
 
+    /// #488: the porcelain lines git really prints (renames, deletions, quoted paths) sort as the rule says.
+    #[test]
+    fn from_porcelain_over_literal_lines() {
+        let text = "R  src/a -> src/b
+ D src/x
+?? \"src/a b.c\"
+?? notes.txt
+!! gate/target/
+UU tools/m.py
+";
+        let r = Report::from_porcelain(text);
+        assert_eq!(r.tracked, ["R  src/a -> src/b", " D src/x", "UU tools/m.py"]);
+        assert_eq!(r.untracked_src, ["\"src/a b.c\""]);
+        assert!(r.refusal(Path::new("/r")).unwrap().contains("3 tracked"));
+        assert_eq!(Report::from_porcelain("?? scratch/x
+"), Report::default());
+    }
+
     #[test]
     fn clean_tree_runs() {
         let d = repo("clean");

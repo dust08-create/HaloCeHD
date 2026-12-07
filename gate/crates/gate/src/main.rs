@@ -1417,6 +1417,14 @@ fn prep(o: &Opts) -> Result<(), String> {
     let mut steps: Vec<PrepStep<'_>> = vec![
         ("clippy", Box::new(|| prep_clippy(&root, &o.base))),
         (
+            "archcheck pin",
+            Box::new(|| {
+                archcheck::pipeline::check_pinned(&|p: &str| std::fs::read_to_string(root.join(p)).ok())
+                    .map_err(|e| format!("{e}
+(the full gate's `pipeline::tests::real_pipeline_is_pinned` fails the same way)"))
+            }),
+        ),
+        (
             "code map drift",
             Box::new(|| {
                 let r = codemap::check::fix_drift(&root);

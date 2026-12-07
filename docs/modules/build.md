@@ -68,3 +68,12 @@ source copy with both optional folders absent.
 `tests/` or `docs/` refuse a build, one line per path; untracked scratch files
 do not, and an untracked file under `src/` prints a WARN. `--dirty` prints a
 WARN and builds anyway. Test: `gate/crates/build/tests/dirty_tree.rs`.
+
+#488: `h720-build` refuses a stale binary. Cargo's mtime check on OneDrive once
+missed a merged `cmod.rs` and the build used main's `OCC_OFF`. At start (all but
+`--isa-flags`, `--add-section`, `-h`) `cmod::check_fresh` reads
+`gate/crates/build/src/cmod.rs` of the `--root` and compares each
+`pub const OCC_OFF*` value with the one compiled in; a difference exits 3 with
+`h720-build is STALE ... Fix: touch gate/crates/build/src/cmod.rs`. A content
+comparison at run time cannot go stale itself (no build.rs, no extra build time);
+a root without that file is not checked. Test: `cmod::tests::offsets_and_symbols`.
