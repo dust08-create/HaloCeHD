@@ -11,8 +11,13 @@
 //!      rows of `tests/rel_kernel_allow.txt` (`ordinal<TAB>why`). A dev network or file import would show here. The game's
 //!      own XNet (system link) is in the stock table, so it is allowed by construction.
 //!
-//! Limit: a static function never reaches the map, and a declaration by a macro is not seen by the C scanner; the source
-//! folders stay the rule (`occ.c` opens `dev/` and `playtest/` only under build guards, the gate's folders test).
+//! The C scan reads each file as the dev flavours and as the release compile it (every dev flag defined or none, braces
+//! balanced), takes file-scope definitions, statics included (the map holds them as `OCC_<name>`), and keeps the names the
+//! dev view defines and the release view does not. A coverage guard compares that set to the `OCC_` names the dev maps hold
+//! and the release map lacks (at least 95 %).
+//!
+//! Limit: a static function the compiler inlined is not in the map, and a definition made by a macro is not seen by the C
+//! scanner; dev strings and assets are not checked; the source folders stay the rule (`occ.c` opens `dev/` and `playtest/` only under build guards, the gate's folders test).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -29,11 +34,19 @@ pub const ALLOW: &str = "tests/rel_kernel_allow.txt";
 const DEV_FLAGS: [&str; 10] =
     ["TELEM", "PLAYTEST", "PTAGENT", "FLIGHTREC", "TICKSTUDY", "OWNERTEST", "HANGG", "SHB_DEV", "HLPROF", "RATE_LEV"];
 
-/// Floors of the cross-check (today's real numbers, #445: 802 C and 292 asm dev names derived, 699 and 27 seen in the dev maps
+/// Floors of the cross-check (today's real numbers, #445: C and asm dev names derived, 699 and 27 seen in the dev maps
 /// (most asm dev labels are not map symbols), rounded down by about 15 % (C) and 25 % (asm)): the dev maps must contain at least this many of the derived C names and of the asm names.
 pub const MIN_SEEN_C: usize = 600;
 /// See [`MIN_SEEN_C`].
-pub const MIN_SEEN_ASM: usize = 20;
+pub const MIN_SEEN_ASM: usize = 24;
+
+/// The C scan must know (see every name defined in) this share of the `OCC_` names that the dev maps hold and the release map lacks.
+pub const MIN_COVER_PCT: f64 = 95.0;
+
+const C_KEYWORDS: [&str; 24] = [
+    "if", "else", "for", "while", "do", "switch", "case", "return", "break", "continue", "goto", "sizeof", "int", "char", "void",
+    "short", "long", "float", "double", "signed", "unsigned", "struct", "union", "enum",
+];
 
 /// The symbol names of a NASM map (`Value  Name` rows, value 8 hex digits).
 #[must_use]
@@ -127,6 +140,162 @@ fn asm_labels(text: &str, whole: bool, dev: &mut BTreeSet<String>, live: &mut BT
             live.insert(name.to_owned());
         }
     }
+}
+
+const CHR_NL: char = '\n';
+
+/// The value of a `#if` expression in one view: a dev flag is `dev_on`; everything else (an unknown macro, a header guard) is
+/// taken as defined, so both views choose the same branch for it and only the dev flags tell them apart.
+fn eval_if(expr: &str, dev_on: bool) -> bool {
+    let b = expr.as_bytes();
+    let (mut toks, mut i) = (Vec::<String>::new(), 0usize);
+    while i < b.len() {
+        let c = b[i];
+        if c.is_ascii_alphanumeric() || c == b'_' {
+            let st = i;
+            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
+                i += 1;
+            }
+            toks.push(expr[st..i].to_owned());
+        } else {
+            if !c.is_ascii_whitespace() {
+                // `&&`, `||` as one token; any other operator is one character
+                if (c == b'&' || c == b'|') && b.get(i + 1) == Some(&c) {
+                    toks.push(expr[i..i + 2].to_owned());
+                    i += 1;
+                } else {
+                    toks.push(char::from(c).to_string());
+                }
+            }
+            i += 1;
+        }
+    }
+    let mut p = 0;
+    or_expr(&toks, &mut p, dev_on)
+}
+
+fn or_expr(t: &[String], p: &mut usize, d: bool) -> bool {
+    let mut v = and_expr(t, p, d);
+    while t.get(*p).is_some_and(|x| x == "||") {
+        *p += 1;
+        v |= and_expr(t, p, d);
+    }
+    v
+}
+
+fn and_expr(t: &[String], p: &mut usize, d: bool) -> bool {
+    let mut v = not_expr(t, p, d);
+    // anything that is not `&&` / `||` / `)` after an operand (a comparison, a number) is skipped
+    while let Some(x) = t.get(*p) {
+        if x == "&&" {
+            *p += 1;
+            v &= not_expr(t, p, d);
+        } else if x == "||" || x == ")" {
+            break;
+        } else {
+            *p += 1;
+        }
+    }
+    v
+}
+
+fn not_expr(t: &[String], p: &mut usize, d: bool) -> bool {
+    match t.get(*p).map(String::as_str) {
+        Some("!") => {
+            *p += 1;
+            !not_expr(t, p, d)
+        }
+        Some("(") => {
+            *p += 1;
+            let v = or_expr(t, p, d);
+            if t.get(*p).is_some_and(|x| x == ")") {
+                *p += 1;
+            }
+            v
+        }
+        Some("defined") => {
+            *p += 1;
+            let paren = t.get(*p).is_some_and(|x| x == "(");
+            if paren {
+                *p += 1;
+            }
+            let v = t.get(*p).is_none_or(|x| !DEV_FLAGS.contains(&x.as_str()) || d);
+            *p += 1;
+            if paren && t.get(*p).is_some_and(|x| x == ")") {
+                *p += 1;
+            }
+            v
+        }
+        Some(x) => {
+            *p += 1;
+            if DEV_FLAGS.contains(&x) {
+                d
+            } else {
+                !x.parse::<u64>().is_ok_and(|n| n == 0)
+            }
+        }
+        None => true,
+    }
+}
+
+/// One C file as one compile sees it: `dev_on` builds it with every dev flag defined (the dev flavours), else with none (the
+/// release). Unknown conditions take their then-branch in both views. Directives are dropped, so a view has balanced braces.
+fn c_view(text: &str, dev_on: bool) -> String {
+    // frame: (parent active, a branch was taken, this branch is active)
+    let mut frames: Vec<(bool, bool, bool)> = Vec::new();
+    let mut out = String::with_capacity(text.len());
+    let (mut cont, mut in_comment) = (false, false);
+    for l in text.lines() {
+        let t = l.trim_start();
+        if in_comment {
+            in_comment = !l.contains("*/");
+            continue;
+        }
+        if cont || t.starts_with('#') {
+            if !cont {
+                let d = t[1..].trim_start();
+                let w_end = d.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(d.len());
+                let (word, expr) = (&d[..w_end], d[w_end..].trim());
+                let truth = |w: &str| match w {
+                    "ifdef" | "elifdef" => !DEV_FLAGS.contains(&expr) || dev_on,
+                    "ifndef" | "elifndef" => !DEV_FLAGS.contains(&expr) || !dev_on,
+                    _ => eval_if(expr, dev_on),
+                };
+                let active = frames.last().is_none_or(|f| f.2);
+                match word {
+                    "if" | "ifdef" | "ifndef" => {
+                        let c = truth(word);
+                        frames.push((active, c, active && c));
+                    }
+                    "elif" | "elifdef" | "elifndef" => {
+                        if let Some(f) = frames.last_mut() {
+                            let c = !f.1 && truth(word);
+                            f.2 = f.0 && c;
+                            f.1 |= c;
+                        }
+                    }
+                    "else" => {
+                        if let Some(f) = frames.last_mut() {
+                            f.2 = f.0 && !f.1;
+                            f.1 = true;
+                        }
+                    }
+                    "endif" => {
+                        frames.pop();
+                    }
+                    _ => {}
+                }
+            }
+            cont = l.trim_end().ends_with('\\');
+            in_comment = l.rfind("/*").is_some_and(|a| l.rfind("*/").is_none_or(|b| b < a));
+            continue;
+        }
+        if frames.last().is_none_or(|f| f.2) {
+            out.push_str(l);
+            out.push(CHR_NL);
+        }
+    }
+    out
 }
 
 /// One C text split by its conditional regions: (the text inside a dev region, the live text). Directives are dropped.
@@ -288,7 +457,7 @@ fn statement_names(raw: &[Tok], body: bool, out: &mut BTreeSet<String>) {
     let st = kept.as_slice();
     let ids = |t: &Tok| matches!(t, Tok::Id(_));
     let word = |t: &Tok, w: &str| matches!(t, Tok::Id(x) if x == w);
-    if st.iter().any(|t| word(t, "static") || word(t, "extern") || word(t, "typedef")) {
+    if st.iter().any(|t| word(t, "extern") || word(t, "typedef")) {
         return;
     }
     let first_paren = st.iter().position(|t| *t == Tok::P('('));
@@ -455,6 +624,8 @@ pub struct DevSet {
     /// Of those, the C names (`OCC_..`) and the assembly labels.
     pub c: BTreeSet<String>,
     pub asm: BTreeSet<String>,
+    /// Every C name the scan saw defined in either view (`OCC_..`): the dev-only ones, the live ones and the shared.
+    pub known: BTreeSet<String>,
     /// Names defined in a dev region and in a live one (C and asm): exempt, and reported.
     pub both: BTreeSet<String>,
 }
@@ -466,7 +637,7 @@ pub struct DevSet {
 /// A source file cannot be read.
 pub fn dev_symbols(root: &Path) -> Result<DevSet, String> {
     let src = root.join("src");
-    let (mut c_dev, mut c_live) = (BTreeSet::new(), BTreeSet::new());
+    let (mut c_dev, mut c_live, mut c_frag) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     let (mut a_dev, mut a_live) = (BTreeSet::new(), BTreeSet::new());
     let mut files = Vec::new();
     walk(&src, &["c", "h", "asm", "inc"], &mut files);
@@ -479,20 +650,21 @@ pub fn dev_symbols(root: &Path) -> Result<DevSet, String> {
         let t = std::fs::read_to_string(f).map_err(|e| format!("{}: {e}", f.display()))?;
         if rel.ends_with(".asm") || rel.ends_with(".inc") {
             asm_labels(&t, whole, &mut a_dev, &mut a_live);
-        } else if whole {
-            c_dev.extend(c_defs(&t));
         } else {
-            let (d, l) = c_regions(&t);
-            c_dev.extend(c_defs(&d));
-            c_live.extend(c_defs(&l));
+            c_dev.extend(c_defs(&c_view(&t, true)));
+            if !whole {
+                c_live.extend(c_defs(&c_view(&t, false)));
+                c_frag.extend(c_defs(&c_regions(&t).0));
+            }
         }
     }
     let both: BTreeSet<String> =
-        c_dev.intersection(&c_live).map(|n| format!("OCC_{n}")).chain(a_dev.intersection(&a_live).cloned()).collect();
+        c_frag.intersection(&c_live).map(|n| format!("OCC_{n}")).chain(a_dev.intersection(&a_live).cloned()).collect();
     let c: BTreeSet<String> = c_dev.difference(&c_live).map(|n| format!("OCC_{n}")).collect();
     let asm: BTreeSet<String> = a_dev.difference(&a_live).cloned().collect();
     let all = c.union(&asm).cloned().collect();
-    Ok(DevSet { all, c, asm, both })
+    let known = c_dev.union(&c_live).map(|n| format!("OCC_{n}")).collect();
+    Ok(DevSet { all, c, asm, known, both })
 }
 
 // ------------------------------------------------------------- the check
@@ -592,6 +764,44 @@ pub struct Input<'a> {
     pub floors: (usize, usize),
 }
 
+/// `part / whole` as a fraction.
+fn pct_of(part: usize, whole: usize) -> f64 {
+    let f = |n: usize| f64::from(u32::try_from(n).unwrap_or(u32::MAX));
+    f(part) / f(whole)
+}
+
+/// The `info:` line of the names defined in a dev region and a live one.
+fn both_line(dev: &DevSet) -> Option<String> {
+    (!dev.both.is_empty()).then(|| {
+        format!(
+            "  info: {} name(s) defined in a dev region and a live one (exempt): {}",
+            dev.both.len(),
+            dev.both.iter().cloned().collect::<Vec<_>>().join(" ")
+        )
+    })
+}
+
+/// What the scanner derives from one file (`gate check reldev --dump FILE`): C names of the dev view minus the release view
+/// (statics included), or the dev-region labels of an assembly file.
+///
+/// # Errors
+/// The file cannot be read.
+pub fn dump(file: &Path) -> Result<Vec<String>, String> {
+    let t = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    if file.extension().is_some_and(|e| e == "asm" || e == "inc") {
+        let (mut d, mut l) = (BTreeSet::new(), BTreeSet::new());
+        asm_labels(&t, false, &mut d, &mut l);
+        return Ok(d.difference(&l).map(|n| format!("asm {n}")).collect());
+    }
+    let norm = file.to_string_lossy().replace(char::from(92), "/");
+    let whole = norm.contains("/dev/") || norm.contains("/playtest/");
+    let (dv, lv) = (c_defs(&c_view(&t, true)), if whole { BTreeSet::new() } else { c_defs(&c_view(&t, false)) });
+    let mut out: Vec<String> = dv.difference(&lv).map(|n| format!("dev  OCC_{n}")).collect();
+    out.extend(dv.intersection(&lv).map(|n| format!("both OCC_{n}")));
+    out.extend(lv.difference(&dv).map(|n| format!("live OCC_{n}")));
+    Ok(out)
+}
+
 /// The check: (passed, report lines).
 #[must_use]
 pub fn check(i: &Input) -> (bool, Vec<String>) {
@@ -610,11 +820,12 @@ pub fn check(i: &Input) -> (bool, Vec<String>) {
         return (false, vec![format!("reldev: FAIL {}: only {} symbol(s): not a NASM map of a release build", i.map.display(), release.len())]);
     }
     // the derived set must find itself in the dev flavours' maps, by part and to a floor, or the scanners read too little
-    let (mut seen_c, mut seen_a) = (BTreeSet::new(), BTreeSet::new());
+    let (mut seen_c, mut seen_a, mut dev_occ) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     for m in i.dev_maps {
         match text(m) {
             Ok(t) => {
                 let names = map_names(&t);
+                dev_occ.extend(names.iter().filter(|n| n.starts_with("OCC_") && !release.contains(*n)).cloned());
                 seen_c.extend(dev.c.intersection(&names).cloned());
                 seen_a.extend(dev.asm.intersection(&names).cloned());
             }
@@ -636,6 +847,21 @@ pub fn check(i: &Input) -> (bool, Vec<String>) {
             seen_a.len(),
             i.floors.1
         ));
+    }
+    // coverage: the C names the dev maps hold and the release map lacks must be (almost all) names the source scan derived
+    let missed: Vec<&String> = dev_occ.iter().filter(|n| !dev.known.contains(*n)).collect();
+    let derived = dev_occ.iter().filter(|n| dev.c.contains(*n)).count();
+    let cover = if dev_occ.is_empty() { 100.0 } else { 100.0 * pct_of(dev_occ.len() - missed.len(), dev_occ.len()) };
+    if cover < MIN_COVER_PCT {
+        fail.push(format!(
+            "the C scan knows {cover:.1} % of the {} OCC_ name(s) the dev maps hold and the release map lacks (floor {MIN_COVER_PCT} %); unknown {}: {}",
+            dev_occ.len(),
+            missed.len(),
+            missed.iter().take(300).map(|n| n.as_str()).collect::<Vec<_>>().join(" ")
+        ));
+    }
+    if let Some(k) = dev.c.iter().find(|n| C_KEYWORDS.contains(&&n[4..])) {
+        fail.push(format!("{k} is a C keyword, not a definition: the source scan read a statement fragment as a name"));
     }
     let leaked = leaks(&dev.all, &release);
     for n in &leaked {
@@ -676,17 +902,18 @@ pub fn check(i: &Input) -> (bool, Vec<String>) {
             i.dev_maps.len()
         );
         let mut out = vec![l];
-        if !dev.both.is_empty() {
-            out.push(format!(
-                "  info: {} name(s) defined in a dev region and a live one (exempt): {}",
-                dev.both.len(),
-                dev.both.iter().cloned().collect::<Vec<_>>().join(" ")
-            ));
-        }
+        out.extend(both_line(&dev));
+        out.push(format!(
+            "  coverage: the scan knows {cover:.1} % of the {} OCC_ name(s) in the dev maps and not in release ({} unknown); {derived} are derived dev-only, the rest are live code the release link drops as unreferenced; unknown: {}",
+            dev_occ.len(),
+            missed.len(),
+            missed.iter().take(40).map(|n| n.as_str()).collect::<Vec<_>>().join(" ")
+        ));
         return (true, out);
     }
     let mut out = vec![format!("reldev: FAIL {} finding(s)", fail.len())];
     out.extend(fail.into_iter().map(|f| format!("  {f}")));
+    out.extend(both_line(&dev));
     (false, out)
 }
 
@@ -738,10 +965,10 @@ mod tests {
                    typedef struct { int z; } ty;\nvoid (*fp)(int);\nM(macro_made);\nconst char *msg = \"a;b{\"; /* int cmt; */\n\
                    u32 __attribute__((aligned(4))) attr_fn(void) { return 1; }\n";
         let d = c_defs(src);
-        for n in ["g1", "g2", "g3", "def", "tv", "anon", "fp", "msg", "attr_fn"] {
+        for n in ["g1", "g2", "g3", "def", "tv", "anon", "fp", "msg", "attr_fn", "s1", "sdef"] {
             assert!(d.contains(n), "{n} missing in {d:?}");
         }
-        for n in ["s1", "e1", "proto", "local", "sdef", "t", "ty", "cmt", "macro_made", "a", "q", "z"] {
+        for n in ["e1", "proto", "local", "t", "ty", "cmt", "macro_made", "a", "q", "z"] {
             assert!(!d.contains(n), "{n} wrongly in {d:?}");
         }
     }
@@ -873,5 +1100,45 @@ int shared2;
         let d = dev_symbols(&root).unwrap();
         assert!(d.c.contains("OCC_fc_wnd"), "fc_wnd missing: {} C names", d.c.len());
         assert!(d.c.len() >= MIN_SEEN_C && d.asm.len() >= MIN_SEEN_ASM, "{} C, {} asm", d.c.len(), d.asm.len());
+        assert!(d.c.iter().all(|n| !C_KEYWORDS.contains(&&n[4..])), "a keyword among the derived names");
+    }
+
+    /// `#ifdef TELEM if (a) { #else if (b) { #endif` leaves one `{` per view: a later dev definition is still found, and no
+    /// fragment name (`k`, `if`) is derived.
+    #[test]
+    fn an_unbalanced_region_fragment_loses_nothing() {
+        let src = "void f(int a, int b) {\n#ifdef TELEM\n    if (a) {\n#else\n    if (b) {\n#endif\n        int k = 1; for (k = 0; k < b; k++) { }\n    }\n}\n\
+                   #ifdef TELEM\nstatic u32 dev_static;\nu32 dev_global;\n#endif\nu32 live_global;\n";
+        let (dv, lv) = (c_defs(&c_view(src, true)), c_defs(&c_view(src, false)));
+        assert!(dv.contains("dev_static") && dv.contains("dev_global") && !lv.contains("dev_static") && lv.contains("live_global"));
+        for n in ["if", "k", "a", "b"] {
+            assert!(!dv.contains(n) && !lv.contains(n), "{n}");
+        }
+    }
+
+    #[test]
+    fn dump_names_statics_of_a_dev_file_and_a_dev_region() {
+        let t = tree("reldev-dump");
+        t.put("src/dev/s.c", "static u32 bu_k;\nstatic void sf(void) { }\n");
+        let d = dump(&t.0.join("src/dev/s.c")).unwrap();
+        assert!(d.iter().any(|l| l == "dev  OCC_bu_k") && d.iter().any(|l| l == "dev  OCC_sf"), "{d:?}");
+    }
+
+    #[test]
+    fn eval_if_follows_the_dev_flags() {
+        assert!(eval_if("defined(TELEM) || defined(PLAYTEST)", true) && !eval_if("defined(TELEM) || defined(PLAYTEST)", false));
+        assert!(!eval_if("!defined(TELEM) && !defined(PLAYTEST)", true) && eval_if("!defined(TELEM) && !defined(PLAYTEST)", false));
+        assert!(eval_if("SOME_UNKNOWN_MACRO", false) && !eval_if("0", true));
+    }
+
+    /// The coverage guard: a dev map holding many `OCC_` names the scan did not derive FAILs and lists them.
+    #[test]
+    fn low_coverage_of_the_dev_maps_fails() {
+        let t = tree("reldev-cover");
+        let mut tel: Vec<String> = DEVS.iter().map(|s| (*s).to_owned()).collect();
+        tel.extend((0..40).map(|i| format!("OCC_missed{i}")));
+        let tel: Vec<&str> = tel.iter().map(String::as_str).collect();
+        let (ok, out) = run(&t, &["live_l"], &tel, &[1, 2, 3]);
+        assert!(!ok && out.iter().any(|l| l.contains("scan knows") && l.contains("OCC_missed0")), "{out:?}");
     }
 }

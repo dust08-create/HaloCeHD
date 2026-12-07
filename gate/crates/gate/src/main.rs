@@ -112,6 +112,22 @@ fn dpath_cmd(args: &[String]) -> ExitCode {
 
 /// `gate check reldev --xbe FILE --stock FILE --map FILE [--dev-map FILE ...] [--root DIR]` (#445): the release image and map.
 fn reldev_cmd(args: &[String]) -> ExitCode {
+    if let [flag, file] = args
+        && flag == "--dump"
+    {
+        return match checks::reldev::dump(Path::new(file)) {
+            Ok(v) => {
+                for l in &v {
+                    println!("{l}");
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let (mut xbe, mut stock, mut map, mut root) = (None, None, None, PathBuf::from("."));
     let mut dev_maps = Vec::new();
     let mut it = args.iter();
