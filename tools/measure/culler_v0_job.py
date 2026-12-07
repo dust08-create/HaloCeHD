@@ -274,6 +274,7 @@ def main(argv=None):
     import hw
     rel = 'mod/telemetry/culler_v0/%s_%s' % (a.tag or a.build, time.strftime('%Y%m%d-%H%M%S'))
     out_dir = os.path.join((os.environ.get('HW_DATA_DIR') or MOD), *rel.split('/')[1:]); os.makedirs(out_dir, exist_ok=True)
+    import img319_job as IJ; IJ.require_scenes(hw, [x.strip() for x in a.scenes.split(',') if x.strip()], '--scenes')   # #480: a name that is no scene is refused before the lease
     tok = hw.acquire('pm', task='147b culler v0', ttl=3600); t = tok['token'] if isinstance(tok, dict) else hw.TOKEN
     os.environ['HW_OWNER'], os.environ['HW_TOKEN'] = 'pm', t; hw.OWNER, hw.TOKEN = 'pm', t
     rc = 2
