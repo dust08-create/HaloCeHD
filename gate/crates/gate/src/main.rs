@@ -1349,7 +1349,7 @@ fn gate_static(o: &Opts) -> Result<bool, String> {
 /// #452: the one dirty-tree rule (`build::dirty`), applied first, before the base check, the admission and the lock, so a
 /// refused run never waits for load. `Some(exit 2)` after printing the refusal (one line per dirty path).
 fn refuse_dirty(who: &str, allow: bool) -> Option<ExitCode> {
-    match repo_root().and_then(|r| build::dirty::enforce(&r, allow)) {
+    match repo_root().and_then(|r| ctx::dirty::enforce(&r, allow)) {
         Ok(()) => None,
         Err(e) => {
             eprintln!("{who}: REFUSED: {e}");
@@ -1458,7 +1458,7 @@ fn prep(o: &Opts) -> Result<(), String> {
     ];
     run_steps(&mut steps)?;
     println!("prep: {:.0} s", t0.elapsed().as_secs_f64());
-    let n = build::dirty::scan(&root)?.tracked.len();
+    let n = ctx::dirty::scan(&root)?.tracked.len();
     if n == 0 {
         println!("prep OK: nothing to commit, run the gate");
     } else {
