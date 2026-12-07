@@ -26,7 +26,7 @@
   t0d_rw, t0d_pr, cv0_p0, hyb_p0, gm_wb, gm_sky, gm_prep, gm_obj, gm_bsp1, gm_bsp1e, gm_lgt, gm_dc1, gm_shd, gm_dc2, gm_spl, gm_lmap, gm_p2, gm_p3, gm_p4, gm_trs, gm_p6, gm_bspe, gm_tr1, gm_wat, gm_tr2, gm_fog, gm_post, gm_common, scope_wrap, vsm_hook, nup_hook
 - `src/asm/41_clear.asm` (167 lines): A3: drop the redundant COLOUR clear of the main target at window
   clr_hook, clr_fix, popts_hotkey
-- `src/asm/42_gov_glue_ab.asm` (347 lines): GOVERNOR (PERF OPTIMIZATIONS on): per-frame CPU time from the TSC.
+- `src/asm/42_gov_glue_ab.asm` (345 lines): GOVERNOR (PERF OPTIMIZATIONS on): per-frame CPU time from the TSC.
   gov_tick, gov_step, stats_tier, stats_rec_free, popts_update
 - `src/asm/43_lights.asm` (420 lines): A1: scissor the dynamic light passes. dynamic lights 0x93C00 and
   lsc_544d0, lsc_547a0, lsc_common, lgt_rdraw, lgt_volume, scis_n

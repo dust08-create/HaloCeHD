@@ -134,8 +134,8 @@ popts_hotkey	label	src/asm/41_clear.asm	83	-
 gov_tick	label	src/asm/42_gov_glue_ab.asm	9	-
 gov_step	label	src/asm/42_gov_glue_ab.asm	40	-
 stats_tier	label	src/asm/42_gov_glue_ab.asm	249	not DEV = window begin + end only, DEV = all)
-stats_rec_free	label	src/asm/42_gov_glue_ab.asm	279	-
-popts_update	label	src/asm/42_gov_glue_ab.asm	301	stall, decal stacking limit and small-shadow blur skip check g_popts_on directly)
+stats_rec_free	label	src/asm/42_gov_glue_ab.asm	277	-
+popts_update	label	src/asm/42_gov_glue_ab.asm	299	stall, decal stacking limit and small-shadow blur skip check g_popts_on directly)
 lsc_544d0	label	src/asm/43_lights.asm	22	-
 lsc_547a0	label	src/asm/43_lights.asm	27	-
 lsc_common	label	src/asm/43_lights.asm	31	-

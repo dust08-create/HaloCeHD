@@ -58,9 +58,9 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `g_gm_cheap_set=1` (src/asm/42_gov_glue_ab.asm:292)
-- `g_gm_kick=0` (src/asm/42_gov_glue_ab.asm:294)
-- `g_gov_en=1` (src/asm/42_gov_glue_ab.asm:326)
+- `g_gm_cheap_set=1` (src/asm/42_gov_glue_ab.asm:290)
+- `g_gm_kick=0` (src/asm/42_gov_glue_ab.asm:292)
+- `g_gov_en=1` (src/asm/42_gov_glue_ab.asm:324)
 - `g_pf_dist=0x40` (src/asm/53_cpu_levers.asm:215)
 - `gov_shd_en=0 (C zero initialization)` (src/gov.c:106)
 - `gov_res_aim=86u` (src/gov.c:185)
