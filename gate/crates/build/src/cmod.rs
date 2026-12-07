@@ -32,7 +32,7 @@ pub const COMPILED_OFFSETS: [(&str, i64); 5] =
     [("OCC_OFF", OCC_OFF), ("OCC_OFF_DEBUG", OCC_OFF_DEBUG), ("OCC_OFF_FR", OCC_OFF_FR), ("OCC_OFF_PT", OCC_OFF_PT), ("OCC_OFF_STUDY", OCC_OFF_STUDY)];
 
 /// `Ok` when every `pub const OCC_OFF*: i64 = 0x...;` line of `src` (a `cmod.rs` text) equals what this binary was
-/// compiled with; `Err` is the one-line refusal (#488). Cargo's mtime check missed a merged `cmod.rs` on OneDrive and
+/// compiled with; `Err` is the one-line refusal (#488). Cargo's mtime check missed a merged `cmod.rs` on `OneDrive` and
 /// the stale binary built main's offset; this compares content at run time, so it cannot go stale itself.
 ///
 /// # Errors

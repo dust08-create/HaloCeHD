@@ -638,11 +638,11 @@ pub fn main(args: &[String]) -> (i32, String) {
         _ => (std::env::current_dir().map_or_else(|_| ".".into(), |d| d.to_string_lossy().into_owned()), args),
     };
     // #488: refuse a binary compiled before cmod.rs changed (not for the questions that never touch a cave offset)
-    if !matches!(rest.first().map(String::as_str), Some("--isa-flags" | "--add-section" | "-h" | "--help")) {
-        if let Err(e) = cmod::check_fresh(&root) {
-            eprintln!("{e}");
-            return (3, String::new());
-        }
+    if !matches!(rest.first().map(String::as_str), Some("--isa-flags" | "--add-section" | "-h" | "--help"))
+        && let Err(e) = cmod::check_fresh(&root)
+    {
+        eprintln!("{e}");
+        return (3, String::new());
     }
     let usage_err = |e: String| {
         eprintln!("h720-build: {e}");
