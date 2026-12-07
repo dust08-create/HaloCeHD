@@ -13,7 +13,7 @@ src/asm/45_occ_glue.asm	asm-only	2
 src/asm/47_waits_limiter.asm	asm-only	13
 src/asm/49_gpu_markers.asm	asm-only	6
 src/asm/60_debug_tools.asm	asm-only	2
-src/dev/62_telem.asm	asm-only	11
+src/dev/62_telem.asm	asm-only	7
 src/dev/63_tick_study.asm	asm-only	4
 src/dev/burst.c	c	1
 src/dev/fr.c	c	1

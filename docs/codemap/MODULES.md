@@ -1032,12 +1032,12 @@ flowchart LR
 ## src/dev/62_telem.asm
 ---------------------------------------------------------------------------
 
-- Exports / asm entry labels (source candidates): `fr_timer_dpc`, `gown_dpc_stub`, `hg_coreload_hook`, `kbc_entry`, `kbc_entry_ex`, `kbc_reset`, `nm_rwrap`, `nm_wrap`, `rt74_frame`, `rt74_rt`, `rt74_site`, `rt74_srt`, `rt74_tex`, `slow_rpt`, `t163_ccu`, `t163_rw`, `t163_vis`, `telem_boot`, `telem_burn`, `telem_burn_pt`, `telem_file_tick`, `telem_frame_start`, `telem_kexec`, `telem_pmc_init`, `tl_dc_dip`, `tl_dc_dv`, `tl_ipout`, `tl_udpin`, `tl_xclose`, `tl_xgdc`, `tl_xin`, `tl_xopen`, `tl_xset`
-- Exported data (source candidates): `g_hrtf_orig`, `g_slow_mode`, `g_slow_pm`, `g_tl_bin`, `g_tl_bo`, `g_tl_bo_last`, `g_tl_bp`, `g_tl_bpbo`, `g_tl_bpl2`, `g_tl_bpw`, `g_tl_bsp`, `g_tl_burn`, `g_tl_burn_last`, `g_tl_busy`, `g_tl_busy_last`, `g_tl_l2`, `g_tl_l2_last`, `g_tl_late`, `g_tl_memcyc`, `g_tl_next`, `g_tl_pbusy`, `g_tl_pl2`, `g_tl_pmc_ok`, `g_tl_pts`, `g_tl_pts_last`, `g_tl_wait0`, `k_cpu_slow`, `nm_h`, `nm_t0`, `nm_t1`, `rt74_arm`, `rt74_blk`, `rt74_tptr`, `s_tl_num`, `s_tl_path`, `s_tl_tag`, `t163_rw_ret`, `tl_dc_idx`, `tl_dc_n`, `tl_dc_phase`, `tl_dc_rec`, `tl_dc_ri`, `tl_dc_ring`, `tl_dc_vn`
-- Calls modules: `src/asm/10_core_hooks.asm`, `src/asm/30_res_modes.asm`, `src/asm/45_occ_glue.asm`, `src/asm/53_cpu_levers.asm`, `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/dev/fr.c`, `src/dev/hang.c`, `src/dev/telem.c`, `src/dev/trap163.c`, `src/gpu_arena.c`, `src/gpu_own.c`, `src/playtest/64_playtest.asm`
+- Exports / asm entry labels (source candidates): `fr_timer_dpc`, `gown_dpc_stub`, `hg_coreload_hook`, `kbc_entry`, `kbc_entry_ex`, `kbc_reset`, `nm_rwrap`, `nm_wrap`, `rt74_frame`, `rt74_rt`, `rt74_site`, `rt74_srt`, `rt74_tex`, `slow_rpt`, `t163_ccu`, `t163_rw`, `t163_vis`, `telem_boot`, `telem_burn`, `telem_burn_pt`, `telem_file_tick`, `telem_frame_start`, `telem_kexec`, `tl_dc_dip`, `tl_dc_dv`, `tl_ipout`, `tl_udpin`, `tl_xclose`, `tl_xgdc`, `tl_xin`, `tl_xopen`, `tl_xset`
+- Exported data (source candidates): `g_hrtf_orig`, `g_slow_mode`, `g_slow_pm`, `g_tl_bin`, `g_tl_bo`, `g_tl_bo_last`, `g_tl_bp`, `g_tl_bpw`, `g_tl_bsp`, `g_tl_burn`, `g_tl_burn_last`, `g_tl_busy`, `g_tl_busy_last`, `g_tl_l2`, `g_tl_l2_last`, `g_tl_late`, `g_tl_memcyc`, `g_tl_next`, `g_tl_pbusy`, `g_tl_pl2`, `g_tl_pts`, `g_tl_pts_last`, `g_tl_wait0`, `k_cpu_slow`, `nm_h`, `nm_t0`, `nm_t1`, `rt74_arm`, `rt74_blk`, `rt74_tptr`, `s_tl_num`, `s_tl_path`, `s_tl_tag`, `t163_rw_ret`, `tl_dc_idx`, `tl_dc_n`, `tl_dc_phase`, `tl_dc_rec`, `tl_dc_ri`, `tl_dc_ring`, `tl_dc_vn`
+- Calls modules: `src/asm/10_core_hooks.asm`, `src/asm/30_res_modes.asm`, `src/asm/45_occ_glue.asm`, `src/asm/53_cpu_levers.asm`, `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/dev/fr.c`, `src/dev/hang.c`, `src/dev/telem.c`, `src/dev/trap163.c`, `src/gpu_arena.c`, `src/gpu_own.c`, `src/pf.c`, `src/playtest/64_playtest.asm`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/31_present_pacing.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/40_gpu_timing.asm`, `src/asm/47_waits_limiter.asm`, `src/asm/49_gpu_markers.asm`, `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`
-- Reads (candidate): `ab_slots`, `arena_act`, `dev_depth`, `dev_total`, `f_status`, `g_pw_wait`, `g_slow_mode`, `g_slow_pm`, `g_tl_bin`, `g_tl_bo`, `g_tl_bp`, `g_tl_bpbo`, `g_tl_bpl2`, `g_tl_bpw`, `g_tl_bsp`, `g_tl_burn`, `g_tl_busy`, `g_tl_l2`, `g_tl_memcyc`, `g_tl_next`, `g_tl_pbusy`, `g_tl_pl2`, `g_tl_pmc_ok`, `g_tl_pts`, `g_wait_all`, `g_wait_run`, `hg_coreld`, `nm_h`, `nm_t0`, `nm_t1`, `prof_idt`, `prof_installed`, `prof_orig`, `prof_vec`, `ptr_HalReturnToFirmware`, `ptr_NtCreateFile`, `rt74_blk`, `t163_on`, `t163_rw_ret`, `t163_st`, `telem_applied`, `telem_apply_req`, `telem_flush_req`, `telem_launch_req`, `telem_map_go`, `telem_my_ip`, `telem_norumble`, `telem_pc_ip`, `telem_pc_mac`, `telem_pc_mac_ok`, `telem_presents`, `telem_reboot_req`, `telem_ring_head`, `telem_ring_n`, `telem_ring_ptr`, `telem_shot_req`, `telem_tx_bc`, `telem_tx_uni`, `telem_vp`, `tl_dc_idx` (+5; see source)
-- Writes (candidate, includes pointer arguments): `dev_total`, `fr_asm`, `fr_asm_guards`, `fr_asm_guards_end`, `fr_timer_entry`, `g_pw_wait`, `g_tl_bin`, `g_tl_bo`, `g_tl_bo_last`, `g_tl_bp`, `g_tl_bpbo`, `g_tl_bpl2`, `g_tl_bpw`, `g_tl_bsp`, `g_tl_burn`, `g_tl_burn_last`, `g_tl_busy`, `g_tl_busy_last`, `g_tl_l2`, `g_tl_l2_last`, `g_tl_next`, `g_tl_pbusy`, `g_tl_pl2`, `g_tl_pmc_ok`, `g_tl_pts`, `g_tl_pts_last`, `g_tl_wait0`, `g_wait_all`, `g_wait_run`, `gpu_wait_src`, `hg_coreld`, `nm_h`, `nm_t0`, `nm_t1`, `prof_installed`, `rt74_blk`, `slw_fn`, `t163_inr`, `t163_rw_ret`, `t163_snap`, `t163_st`, `telem_applied`, `telem_apply_req`, `telem_flush_req`, `telem_kbc_entry`, `telem_kexec_addr`, `telem_map_go`, `telem_pc_ip`, `telem_pc_mac`, `telem_pc_mac_ok`, `telem_ring_n`, `telem_shot_req`, `telem_tx_bc`, `telem_tx_uni`, `telem_vp`, `telem_where`, `telem_where_p`, `tl_dc_idx`, `tl_dc_rec`, `tl_dc_ri` (+1; see source)
+- Reads (candidate): `ab_slots`, `arena_act`, `dev_depth`, `dev_total`, `f_status`, `g_pw_wait`, `g_slow_mode`, `g_slow_pm`, `g_tl_bin`, `g_tl_bo`, `g_tl_bp`, `g_tl_bpw`, `g_tl_bsp`, `g_tl_burn`, `g_tl_busy`, `g_tl_l2`, `g_tl_memcyc`, `g_tl_next`, `g_tl_pbusy`, `g_tl_pl2`, `g_tl_pts`, `g_wait_all`, `g_wait_run`, `hg_coreld`, `nm_h`, `nm_t0`, `nm_t1`, `pf_pmc_ok`, `prof_idt`, `prof_installed`, `prof_orig`, `prof_vec`, `ptr_HalReturnToFirmware`, `ptr_NtCreateFile`, `rt74_blk`, `t163_on`, `t163_rw_ret`, `t163_st`, `telem_applied`, `telem_apply_req`, `telem_flush_req`, `telem_launch_req`, `telem_map_go`, `telem_my_ip`, `telem_norumble`, `telem_pc_ip`, `telem_pc_mac`, `telem_pc_mac_ok`, `telem_presents`, `telem_reboot_req`, `telem_ring_head`, `telem_ring_n`, `telem_ring_ptr`, `telem_shot_req`, `telem_tx_bc`, `telem_tx_uni`, `telem_vp`, `tl_dc_idx`, `tl_dc_n`, `tl_dc_phase` (+3; see source)
+- Writes (candidate, includes pointer arguments): `dev_total`, `fr_asm`, `fr_asm_guards`, `fr_asm_guards_end`, `fr_timer_entry`, `g_pw_wait`, `g_tl_bin`, `g_tl_bo`, `g_tl_bo_last`, `g_tl_bp`, `g_tl_bpw`, `g_tl_bsp`, `g_tl_burn`, `g_tl_burn_last`, `g_tl_busy`, `g_tl_busy_last`, `g_tl_l2`, `g_tl_l2_last`, `g_tl_next`, `g_tl_pbusy`, `g_tl_pl2`, `g_tl_pts`, `g_tl_pts_last`, `g_tl_wait0`, `g_wait_all`, `g_wait_run`, `gpu_wait_src`, `hg_coreld`, `nm_h`, `nm_t0`, `nm_t1`, `prof_installed`, `rt74_blk`, `slw_fn`, `t163_inr`, `t163_rw_ret`, `t163_snap`, `t163_st`, `telem_applied`, `telem_apply_req`, `telem_flush_req`, `telem_kbc_entry`, `telem_kexec_addr`, `telem_map_go`, `telem_pc_ip`, `telem_pc_mac`, `telem_pc_mac_ok`, `telem_ring_n`, `telem_shot_req`, `telem_tx_bc`, `telem_tx_uni`, `telem_vp`, `telem_where`, `telem_where_p`, `tl_dc_idx`, `tl_dc_rec`, `tl_dc_ri`, `tl_dc_ring`
 - Address references (indirect access unknown): `b`, `cx`, `fr_asm_guards`, `fr_asm_guards_end`, `g_cpu_bound`, `g_crash_buf`, `g_fbpool_base`, `g_fbpool_bump`, `g_gov_en`, `g_gw_gpu`, `g_hrtf_orig`, `g_occ_on`, `g_pw_wait`, `g_slow_mode`, `g_slow_pm`, `g_tl_burn`, `g_tl_busy_last`, `g_tl_late`, `g_tl_memcyc`, `g_ui_bump`, `g_ui_scratch`, `g_vbl_per`, `g_vbl_tsc`, `g_wait_all`, `k`, `n`, `on`, `rt74_tptr`, `s_tl_num`, `s_tl_path` (+2; see source)
 - Frame phases (call reachability, conditional): `GM_BSP1`, `GM_DC1`, `GM_DC2`, `GM_FLR`, `GM_FOG`, `GM_FXP`, `GM_LGT`, `GM_OBJ`, `GM_P1`, `GM_P2`, `GM_P3`, `GM_P4`, `GM_P6`, `GM_POST`, `GM_PREP`, `GM_PRESENT`, `GM_SCOPEA`, `GM_SCOPEB`, `GM_SHD`, `GM_SKY`, `GM_SPL`, `GM_TR1`, `GM_TR2`, `GM_TRS`, `GM_WAT`, `GM_WB`
 - Ownership regions (ids do not imply order): none observed
@@ -1109,8 +1109,10 @@ flowchart LR
   n0 --> n16
   n17["src/gpu_own.c"]
   n0 --> n17
-  n18["src/playtest/64_playtest.asm"]
+  n18["src/pf.c"]
   n0 --> n18
+  n19["src/playtest/64_playtest.asm"]
+  n0 --> n19
 ```
 
 ## src/dev/63_tick_study.asm
@@ -3016,33 +3018,60 @@ flowchart LR
 ## src/pf.c
 pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
 
-- Exports / asm entry labels (source candidates): `pf_cull_cyc`, `pf_rec_cyc`
-- Exported data (source candidates): `b42_stop_tick`, `pf_cnt`, `pf_cull_last_cyc`, `pf_cyc`, `pf_gi_n`, `pf_gi_wk`, `pf_gnw`, `pf_gph_cpu`, `pf_gph_us`, `pf_gpp`, `pf_gsnap`, `pf_jit`, `pf_max`, `pf_mean`, `pf_n`, `pf_nbk`, `pf_nsite`, `pf_pn`, `pf_ps`, `pf_ras_last`, `pf_ret`, `pf_seam_ovl`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_last`, `pf_stamps_rect_last`, `pf_t0`, `pf_tmp`, `pf_tsc_us`, `pf_us`, `pf_w0`, `pf_wait`, `pf_win`, `pf_wph_cpu`, `pf_wph_us`
+- Exports / asm entry labels (source candidates): `pf_cull_cyc`, `pf_pmc_boot`, `pf_pmc_rd`, `pf_rec_cyc`, `pf_tl_pmc`
+- Exported data (source candidates): `b42_stop_tick`, `pf_cnt`, `pf_cull_last_cyc`, `pf_cyc`, `pf_gi_n`, `pf_gi_wk`, `pf_gnw`, `pf_gph_cpu`, `pf_gph_us`, `pf_gpp`, `pf_gsnap`, `pf_jit`, `pf_max`, `pf_mean`, `pf_n`, `pf_nbk`, `pf_nsite`, `pf_pmc`, `pf_pmc_ok`, `pf_pn`, `pf_ps`, `pf_ras_last`, `pf_ret`, `pf_seam_ovl`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_last`, `pf_stamps_rect_last`, `pf_t0`, `pf_tmp`, `pf_tsc_us`, `pf_us`, `pf_w0`, `pf_wait`, `pf_win`, `pf_wph_cpu`, `pf_wph_us`
 - Calls modules: `src/pf.h`
-- Called by modules: `src/dev/t0d.c`, `src/gov.c`, `src/pf_ov.c`, `src/seam.c`, `src/seam_model.c`
-- Reads (candidate): `dev_overhead_us`, `gov_busy_pp`, `gov_cyc_ip`, `gov_gi_pace`, `gov_gi_seq`, `gov_gi_span`, `gov_gi_starve`, `gov_gi_wg`, `gov_gi_wk`, `gov_gpu_busy_last`, `gov_meter`, `i`, `k`, `pf_cnt`, `pf_cyc`, `pf_fl0`, `pf_gb`, `pf_gm`, `pf_gn`, `pf_gp`, `pf_gph_cpu`, `pf_gph_us`, `pf_gs`, `pf_gseq`, `pf_gsnap`, `pf_gwg`, `pf_gwk`, `pf_jit`, `pf_jskip`, `pf_mean`, `pf_pn`, `pf_ps`, `pf_seam_ovl`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_rec_last`, `pf_stamps_rect_last`, `pf_us`, `pf_vbl0`, `pf_wait`, `pf_win`, `pf_wm`, `pf_wn`, `pf_ws`, `seam_cpu_n`, `seam_cpu_us`, `struct`, `v`
-- Writes (candidate, includes pointer arguments): `gov_gi_seq`, `gov_gi_wg`, `gov_gpu_busy_last`, `i`, `k`, `pf_cnt`, `pf_cull_last_cyc`, `pf_cyc`, `pf_fl0`, `pf_gb`, `pf_gi_n`, `pf_gi_wk`, `pf_gm`, `pf_gn`, `pf_gnw`, `pf_gp`, `pf_gpp`, `pf_gs`, `pf_gseq`, `pf_gsnap`, `pf_gwg`, `pf_gwk`, `pf_jit`, `pf_max`, `pf_mean`, `pf_n`, `pf_pn`, `pf_ps`, `pf_ras_last`, `pf_seam_ovl`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_last`, `pf_stamps_rec_last`, `pf_stamps_rect_last`, `pf_us`, `pf_vbl0`, `pf_win`, `pf_wm`, `pf_wn`, `pf_wph_cpu`, `pf_wph_us`, `pf_ws`, `seam_cpu_n`, `seam_cpu_us`, `v`
+- Called by modules: `src/dev/62_telem.asm`, `src/dev/t0d.c`, `src/gov.c`, `src/pf_ov.c`, `src/seam.c`, `src/seam_model.c`
+- Reads (candidate): `dev_overhead_us`, `gov_busy_pp`, `gov_cyc_ip`, `gov_gi_pace`, `gov_gi_seq`, `gov_gi_span`, `gov_gi_starve`, `gov_gi_wg`, `gov_gi_wk`, `gov_gpu_busy_last`, `gov_meter`, `i`, `k`, `pf_cnt`, `pf_cyc`, `pf_fl0`, `pf_gb`, `pf_gm`, `pf_gn`, `pf_gp`, `pf_gph_cpu`, `pf_gph_us`, `pf_gs`, `pf_gseq`, `pf_gsnap`, `pf_gwg`, `pf_gwk`, `pf_jit`, `pf_jskip`, `pf_mean`, `pf_pmc`, `pf_pn`, `pf_ps`, `pf_seam_ovl`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_rec_last`, `pf_stamps_rect_last`, `pf_us`, `pf_vbl0`, `pf_wait`, `pf_win`, `pf_wm`, `pf_wn`, `pf_ws`, `seam_cpu_n`, `seam_cpu_us`, `struct`, `v`
+- Writes (candidate, includes pointer arguments): `gov_gi_seq`, `gov_gi_wg`, `gov_gpu_busy_last`, `i`, `k`, `pf_cnt`, `pf_cull_last_cyc`, `pf_cyc`, `pf_fl0`, `pf_gb`, `pf_gi_n`, `pf_gi_wk`, `pf_gm`, `pf_gn`, `pf_gnw`, `pf_gp`, `pf_gpp`, `pf_gs`, `pf_gseq`, `pf_gsnap`, `pf_gwg`, `pf_gwk`, `pf_jit`, `pf_max`, `pf_mean`, `pf_n`, `pf_pmc`, `pf_pmc_ok`, `pf_pn`, `pf_ps`, `pf_ras_last`, `pf_seam_ovl`, `pf_stamp_cy`, `pf_stamps`, `pf_stamps_last`, `pf_stamps_rec_last`, `pf_stamps_rect_last`, `pf_us`, `pf_vbl0`, `pf_win`, `pf_wm`, `pf_wn`, `pf_wph_cpu`, `pf_wph_us`, `pf_ws`, `seam_cpu_n`, `seam_cpu_us`, `v`
 - Address references (indirect access unknown): none observed
-- Frame phases (call reachability, conditional): `GM_PRESENT`
+- Frame phases (call reachability, conditional): `GM_BSP1`, `GM_DC1`, `GM_DC2`, `GM_FLR`, `GM_FOG`, `GM_FXP`, `GM_LGT`, `GM_OBJ`, `GM_P1`, `GM_P2`, `GM_P3`, `GM_P4`, `GM_P6`, `GM_POST`, `GM_PREP`, `GM_PRESENT`, `GM_SCOPEA`, `GM_SCOPEB`, `GM_SHD`, `GM_SKY`, `GM_SPL`, `GM_TR1`, `GM_TR2`, `GM_TRS`, `GM_WAT`, `GM_WB`
 - Ownership regions (ids do not imply order): none observed
 - Map evidence: none observed
+  - `GM_WB` marker: src/asm/40_gpu_timing.asm:29
+  - `GM_SKY` marker: src/asm/40_gpu_timing.asm:30
+  - `GM_PREP` marker: src/asm/40_gpu_timing.asm:31
+  - `GM_OBJ` marker: src/asm/40_gpu_timing.asm:32
+  - `GM_BSP1` marker: src/asm/40_gpu_timing.asm:33
+  - `GM_FLR` marker: src/asm/40_gpu_timing.asm:34
+  - `GM_LGT` marker: src/asm/40_gpu_timing.asm:35
+  - `GM_DC1` marker: src/asm/40_gpu_timing.asm:36
+  - `GM_SHD` marker: src/asm/40_gpu_timing.asm:37
+  - `GM_DC2` marker: src/asm/40_gpu_timing.asm:38
+  - `GM_SPL` marker: src/asm/40_gpu_timing.asm:39
+  - `GM_P1` marker: src/asm/40_gpu_timing.asm:40
+  - `GM_P2` marker: src/asm/40_gpu_timing.asm:41
+  - `GM_P3` marker: src/asm/40_gpu_timing.asm:42
+  - `GM_P4` marker: src/asm/40_gpu_timing.asm:43
+  - `GM_TRS` marker: src/asm/40_gpu_timing.asm:44
+  - `GM_P6` marker: src/asm/40_gpu_timing.asm:45
+  - `GM_FXP` marker: src/asm/40_gpu_timing.asm:46
+  - `GM_TR1` marker: src/asm/40_gpu_timing.asm:47
+  - `GM_WAT` marker: src/asm/40_gpu_timing.asm:48
+  - `GM_TR2` marker: src/asm/40_gpu_timing.asm:49
+  - `GM_FOG` marker: src/asm/40_gpu_timing.asm:50
+  - `GM_POST` marker: src/asm/40_gpu_timing.asm:51
+  - `GM_SCOPEA` marker: src/asm/40_gpu_timing.asm:52
+  - `GM_SCOPEB` marker: src/asm/40_gpu_timing.asm:53
   - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
 
 ```mermaid
 flowchart LR
   n0["src/pf.c"]
-  n1["src/dev/t0d.c"]
+  n1["src/dev/62_telem.asm"]
   n1 --> n0
-  n2["src/gov.c"]
+  n2["src/dev/t0d.c"]
   n2 --> n0
-  n3["src/pf.h"]
-  n0 --> n3
-  n4["src/pf_ov.c"]
-  n4 --> n0
-  n5["src/seam.c"]
+  n3["src/gov.c"]
+  n3 --> n0
+  n4["src/pf.h"]
+  n0 --> n4
+  n5["src/pf_ov.c"]
   n5 --> n0
-  n6["src/seam_model.c"]
+  n6["src/seam.c"]
   n6 --> n0
+  n7["src/seam_model.c"]
+  n7 --> n0
 ```
 
 ## src/pf_ov.c

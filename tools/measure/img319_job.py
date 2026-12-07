@@ -92,12 +92,26 @@ def one_image(hw, PTE, tag, relaunches, say):
 LOADER_CMDS = ('to_game', 'scene-load', 'scene-prepare')
 
 
-# #422: estimated s per plain command, from the p95 of the console log gaps (agent/hw_log.jsonl, 12-05..06); the one table the fit check uses. ensure_build / set_good / loaders keep their step deadlines.
-PLAIN_S = {'press': 5.0, 'buttons': 5.0, 'peek': 13.0, 'poke': 8.0, 'screenshot': 8.0, 'health': 30.0, 'pads': 30.0, 'settle': 30.0, 'get': 30.0, 'put': 30.0}
+# #446: the fit check's per-command estimates are REAL TYPICAL times x FIT_MARGIN, not worst cases (the old table was ~2x pessimistic: job 413-i was refused at 1044 s, the same
+# plan trimmed ran in 390 s). Source: the per-command gaps of agent/hw_log.jsonl in the jobs 428-e, 413-k, 413-n (2026-12-07, a gap = log line to log line, a hw.py process start included);
+# the job_s of agent/jobs/*.status.json (428-e 151 s, 413-k 390 s, 413-n 566 s) are the end-to-end checks (tests/host/test_fit_446.py). Medians of the clean runs:
+# peek 0.3 - 1.3 s (median 1.2 with the process start), poke 0.4, buttons / press 1.1 - 2.3 (median 1.4; +1 s per 60 frames held), health 2.7 - 3.6, screenshot 3.5 - 6
+# (the picture; fetch=true adds the get: 8.3 - 13, so ~14 s in all), menu_path page1 96 s and 106 s (the worst-case model hw.menu_path_s says 322 s: ratio 0.31).
+# Link drops are NOT in a median: one run had two (75 s and 94 s); they are the link allowance (once per job). A plan is never costed below its typical time x FIT_MARGIN.
+# Thin data keeps the old worst case: ensure_build / set_good / to_game / scene-load / wait-map (their own step deadlines), and the PLAIN_S commands below (get, put, pads, settle).
+FIT_MARGIN = 1.3                                                                # a stated margin over the typical (median) time of a command; sleep is exact, the worst cases carry theirs already
+TYPICAL_S = {'press': 1.4, 'buttons': 1.4, 'peek': 1.2, 'poke': 0.5, 'health': 3.2, 'screenshot': 4.0}   # s, medians (comment above); screenshot fetch=true: SCREENSHOT_FETCH_S
+SCREENSHOT_FETCH_S = 14.0                                                       # screenshot + the get of the picture (median of 8 fetched shots: 13.0 / 9.1 + 3.9 ...)
+MENU_TYPICAL = 0.31                                                             # typical / worst case of menu_ready and menu_path page1 (MEASURED: page1 ~100 s real of 322 s modelled; menu_ready 25 - 44 s of 186 s)
+MENU_PATH_UNMEASURED = 0.5                                                      # the other paths (profile, mod_options, page2..page4): NOT measured yet, a more cautious ratio until a run gives their time (page1 / resolution only have data)
+MENU_PATH_MEASURED = ('page1', 'resolution')
+LINK_ALLOWANCE_S = 100.0                                                        # #446 review: once per job; covers the worst link drop seen (94 s, 413-n, 12-07); the 60 s soft margin of the bridge is kept
+PLAIN_S = {'pads': 30.0, 'settle': 30.0, 'get': 30.0, 'put': 30.0}             # #422 p95 worst cases kept (no per-command data for them: the release's own pads / settle are in the job's 60 s margin)
 LINK_CMDS = ('screenshot', 'health', 'state', 'menu_ready', 'menu_path')                                  # #439: hw_cmds_job commands made of idempotent reads (health pings, state peeks, a screenshot's get): resent after a link drop
-PLAIN_DEFAULT_S = 15.0                                                        # a command not in the table: the old flat worst case
+PLAIN_DEFAULT_S = 15.0                                                        # a command not in a table: the old flat worst case
 RESTORE_MAX_S = (62.0, 392.0, 155.0)                                          # #422: measured max of set_good, ensure_build, health
 RESTORE_SLACK_S = 11.0                                                        # (sum 609 + 11 = 620 s)
+RELEASE_S = 80.0                                                              # #446: the job's own lease release (pads, cold relaunch, settle): 42 s (428-e) - 79 s (413-k); inside the bridge's 60 s soft margin plus the cap, not added to the fit
 
 
 def restore_s(hw):
@@ -105,8 +119,16 @@ def restore_s(hw):
     return sum(RESTORE_MAX_S) + RESTORE_SLACK_S
 
 
+def _arg(c, k, key):
+    """value of `key=V` among the args of command c (name at k), else None"""
+    for x in c[k + 1:]:
+        if x.startswith(key + '='): return x.split('=', 1)[1]
+    return None
+
+
 def command_s(hw, c, k=0):
-    """#417/#422: s one hw_cmds_job command is expected to need (its own job-mode step deadline for deploys and loaders, PLAIN_S for the rest); k = index of the command name in `c`"""
+    """#417/#422/#446: s one hw_cmds_job command is expected to need (its own job-mode step deadline for deploys and loaders; the typical time x FIT_MARGIN for peek / poke / buttons /
+    screenshot / health / menu_ready / menu_path; PLAIN_S for the rest); k = index of the command name in `c`"""
     n = c[k]
     if n == 'sleep': return float(c[k + 1]) if len(c) > k + 1 else 0.0
     if n in ('keep', 'release'): return 0.0
@@ -115,28 +137,82 @@ def command_s(hw, c, k=0):
     if n == 'to_game': return hw.to_game_step_s(100, 'menu')
     if n in ('scene-load', 'scene-prepare'): return hw.to_game_step_s(100, 'menu') + 3 * hw.cmd_s(10)
     if n == 'wait-map': return float(c[k + 1]) * hw.TS + hw.cmd_s(10) if len(c) > k + 1 and c[k + 1].replace('.', '', 1).isdigit() else 60 * hw.TS + hw.cmd_s(10)
-    if n == 'menu_path': return hw.menu_path_s(c[k + 1].split('=', 1)[-1]) if len(c) > k + 1 else hw.MENU_READY_S
-    if n == 'menu_ready': return hw.MENU_READY_S                              # (derived, not a second number)
+    if n == 'menu_path':
+        name = c[k + 1].split('=', 1)[-1] if len(c) > k + 1 else None
+        return (hw.menu_path_s(name) if name else hw.MENU_READY_S) * (MENU_TYPICAL if name is None or name in MENU_PATH_MEASURED else MENU_PATH_UNMEASURED) * FIT_MARGIN
+    if n == 'menu_ready': return hw.MENU_READY_S * MENU_TYPICAL * FIT_MARGIN  # (derived, not a second number)
+    if n == 'screenshot': return (SCREENSHOT_FETCH_S if _arg(c, k, 'fetch') in ('true', '1', 'True') else TYPICAL_S[n]) * FIT_MARGIN
+    if n in ('press', 'buttons'):
+        fr = _arg(c, k, 'frames'); extra = max(0.0, float(fr) - 6) / 60.0 if fr and fr.replace('.', '', 1).isdigit() else 0.0
+        return (TYPICAL_S[n] + extra) * FIT_MARGIN
+    if n in TYPICAL_S: return TYPICAL_S[n] * FIT_MARGIN
     return PLAIN_S.get(n, PLAIN_DEFAULT_S)
 
 
 def link_allowance(hw, cmds, cmd_at=lambda c: 0):
-    """#439: s the plan may lose to console link drops: each idempotent read (LINK_SAFE, or a command made of them: LINK_CMDS) can be sent again after a drop
-    (wait for the link + the read again, hw.LINK_RETRY_S); at most hw.LINK_PLAN_DROPS drops are allowed for per job"""
+    """#439 / #446: s the plan may lose to console link drops: each idempotent read (LINK_SAFE, or a command made of them: LINK_CMDS) can be sent again after a drop
+    (LINK_ALLOWANCE_S: the worst drop seen, 94 s). Counted ONCE per job (#446: it was hw.LINK_PLAN_DROPS = 2 times hw.LINK_RETRY_S = 70 s)"""
     k = sum(1 for c in cmds if c[cmd_at(c)] in hw.LINK_SAFE or c[cmd_at(c)] in LINK_CMDS)
-    return hw.LINK_RETRY_S * min(k, hw.LINK_PLAN_DROPS)
+    return LINK_ALLOWANCE_S if k else 0.0
+
+
+def fit_plan(hw, cmds, restore_tag, cmd_at=lambda c: 0):
+    """#446: ([(command text, s)], commands s, link allowance s, restore s): the one estimate the bridge-side check (fit_problem) and `hw_cmds_job --fit` share"""
+    rows = [(' '.join(c), command_s(hw, c, cmd_at(c))) for c in cmds]
+    return rows, sum(s for _, s in rows), link_allowance(hw, cmds, cmd_at), (restore_s(hw) if restore_tag else 0.0)
 
 
 def fit_problem(hw, cmds, restore_tag, soft, now=None, cmd_at=lambda c: 0):
-    """#417 (items 3 and 5): None when the job's commands (worst case) plus its restore fit in the time left to `soft` (the job's soft end, HW_JOB_SOFT; None = no
+    """#417 (items 3 and 5): None when the job's commands (typical x margin; worst case for deploys and loaders) plus its restore fit in the time left to `soft` (the job's soft end, HW_JOB_SOFT; None = no
     bridge job: no check); else the refusal text. A job that cannot fit used to be refused by the loader step only after the lease was taken and a deploy had run,
     or its restore was refused for lack of ticket time and left the console on the test build."""
     if soft is None: return None
     left = soft - (now if now is not None else time.time())
-    run = sum(command_s(hw, c, cmd_at(c)) for c in cmds); run += link_allowance(hw, cmds, cmd_at); rest = restore_s(hw) if restore_tag else 0.0
+    _, run, link, rest = fit_plan(hw, cmds, restore_tag, cmd_at); run += link
     if run + rest <= left: return None
     return ('the job may need %.0f s (commands %.0f s%s) but has %.0f s of its ticket budget left (D-proc-88); nothing sent. Shorten it%s, or run the restore as an hk- job'
             % (run + rest, run, ' + restore %.0f s reserved up front' % rest if rest else '', max(0.0, left), ' (drop --restore)' if rest else ''))
+
+
+def ticket_left_s(hw, ticket, now=None):
+    """#446: (s the bridge would give a job of `ticket` before its soft end, the budget dict): the bridge's own arithmetic, from the same ledger (hw.budget_gate: docs/console_budget.tsv
+    waivers + the 'job' lines of agent/hw_log.jsonl): cap = allowed - used, soft end = cap - min(JOB_MARGIN_S, cap / 4) (tools/hw_bridge.py). hw.NotSent when the ticket has nothing left"""
+    import hw_bridge
+    b = hw.budget_gate('%d-fit' % ticket, now=now); cap = b['cap_s']
+    return cap - min(hw_bridge.JOB_MARGIN_S, cap / 4.0), b
+
+
+def ledger_dir(hw):
+    """#446 review: the agent dir whose hw_log.jsonl is the console-time ledger, or None. HW_AGENT_DIR when set (a missing ledger there is None: it was named on purpose); else hw.AG
+    (<parent of the checkout>/agent: right in the checkout, WRONG in a worktree wt/<t>, where it names wt/agent and budget_used would read 0 s); else the first <ancestor>/agent that has
+    the ledger, walking up from the checkout (wt/<t> -> the project folder)"""
+    env = os.environ.get('HW_AGENT_DIR')
+    if env: return env if os.path.isfile(os.path.join(env, 'hw_log.jsonl')) else None
+    if os.path.isfile(os.path.join(hw.AG, 'hw_log.jsonl')): return hw.AG
+    d = os.path.abspath(hw.MOD)
+    for _ in range(4):
+        d = os.path.dirname(d)
+        if os.path.isfile(os.path.join(d, 'agent', 'hw_log.jsonl')): return os.path.join(d, 'agent')
+    return None
+
+
+def fit_report(hw, cmds, restore_tag, ticket, cmd_at=lambda c: 0, out=print, continuation=None):
+    """#446: print the per-command estimates, the total, the ticket time left and FITS / REFUSED; True when it fits. Sends nothing to the console. The ledger is the real agent dir's
+    hw_log.jsonl (ledger_dir); without it the answer is REFUSED (budget_used would count 0 s used and say FITS). continuation = the job id of an `@JOB` plan: the real run skips the fit check then
+    (it continues a leased job), so the verdict is for information"""
+    rows, run, link, rest = fit_plan(hw, cmds, restore_tag, cmd_at)
+    if continuation: out('@%s continuation: the real run skips the fit check (it reuses that lease); the verdict below is information only' % continuation)
+    for text, s in rows: out('%7.1f s  %s' % (s, text[:100]))
+    out('commands %.0f s + link allowance %.0f s%s = %.0f s (the lease release, ~%.0f s, runs inside the 60 s margin)' % (run, link, ' + restore %.0f s' % rest if rest else '', run + link + rest, RELEASE_S))
+    d = ledger_dir(hw)
+    if d is None: out('no ledger: agent/hw_log.jsonl not found (set HW_AGENT_DIR to the checkout agent dir); the ticket time used is unknown'); out('REFUSED'); return False
+    hw.AG = d
+    try: left, b = ticket_left_s(hw, ticket)
+    except hw.HwError as e:                                                    # (NotSent is an HwError: the ticket has no time at all)
+        out('ticket #%d: %s' % (ticket, e)); out('REFUSED'); return False
+    out('ticket #%d: used %.0f s of %.0f s, the job would get a %.0f s cap, %.0f s to its soft end (the bridge refuses a plan above that)' % (ticket, b['used_s'], b['allowed_s'], b['cap_s'], left))
+    bad = fit_problem(hw, cmds, restore_tag, left, now=0.0, cmd_at=cmd_at)
+    out('REFUSED: ' + bad if bad else 'FITS (%.0f s of %.0f s)' % (run + link + rest, left)); return bad is None
 
 
 def restore(hw, say, build=RESTORE_BUILD, good=RESTORE_GOOD):

@@ -1552,11 +1552,15 @@ pf_ov_build	ov_wrap
 pf_ov_build	pf_now
 pf_ov_build	pf_to_us
 pf_overhead	pf_now
+pf_pmc_boot	pf_pmc_prog
+pf_pmc_prog	pf_rdmsr
+pf_pmc_prog	pf_wrmsr
 pf_rec_cyc	pf_scale
 pf_rect_cyc	pf_scale
 pf_rg_enter	pf_now
 pf_rg_leave	pf_now
 pf_sp_leave	pf_now
+pf_tl_pmc	pf_pmc_rd
 pf_window	pf_clear
 pf_window	pf_wsamples
 pi	pc
@@ -3212,8 +3216,9 @@ take_screenshot	shot_gpu_copy
 take_screenshot	ss_shot_begin
 take_screenshot	ss_shot_end
 telem_boot	dev_boot
-telem_boot	telem_pmc_init
+telem_boot	pf_pmc_boot
 telem_burn	telem_burn_pt
+telem_burn_pt	pf_tl_pmc
 telem_crash_send	tl_copy
 telem_crash_send	tl_raw_send
 telem_dpc_cmd	telem_relaunch_arm

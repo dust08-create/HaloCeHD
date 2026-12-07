@@ -22,6 +22,7 @@ pub mod frag;
 pub mod integ;
 pub mod rc;
 pub mod refcheck;
+pub mod reldev;
 pub mod relint;
 pub mod seamtab;
 mod util;

@@ -177,6 +177,38 @@ u32 pf_seam_ovl;
 PF_CO u32 pf_cull_cyc(void) { return pf_cyc[PQ_CULL] + pf_rect_cyc(); }   /* (dev readers: t0d, cv0; release reads pf_us[PQ_CULL] only) */
 #endif
 
+#ifdef TELEM
+/* ---- the P6 counter lease (#426 S4a; pf.h). The boot pair (62_telem.asm, before this slice) is PMC0 = L2_LINES_IN, PMC1 = BUS_REQ_OUTSTANDING; the burn point reads them via pf_tl_pmc.
+ * pf_pmc_acquire / pf_pmc_release (the lease rules of #426) arrive with their first callers in S4b: the dead-code check refuses code nothing reaches. ---- */
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
+struct pf_pmc pf_pmc;
+u8 pf_pmc_ok;
+static inline u32 pf_rdmsr(u32 m) { u32 a, d; __asm__ volatile("rdmsr" : "=a"(a), "=d"(d) : "c"(m)); (void)d; return a; }
+static inline void pf_wrmsr(u32 m, u32 v) { __asm__ volatile("wrmsr" : : "c"(m), "a"(v), "d"(0u)); }
+u32 pf_pmc_rd(u32 i) { u32 a, d; __asm__ volatile("rdpmc" : "=a"(a), "=d"(d) : "c"(i)); (void)d; return a; }
+static void pf_pmc_prog(u32 e0, u32 e1)           /* EvtSel1 before EvtSel0 (EN lives in sel0); each write read back */
+{
+    pf_wrmsr(0x187u, e1); pf_wrmsr(0x186u, e0);
+    pf_pmc.ev0 = e0; pf_pmc.ev1 = e1; pf_pmc.rd0 = pf_rdmsr(0x186u); pf_pmc.rd1 = pf_rdmsr(0x187u);
+}
+void pf_pmc_boot(void)
+{
+    pf_pmc_prog(PMC_SEL_BOOT0, PMC_SEL_BOOT1);
+    pf_pmc.own = PMO_BOOT; pf_pmc.ref = ++pf_pmc.gen; pf_pmc_ok = 1;   /* (the counters count from 0 at the first point, as before) */
+}
+unsigned long long pf_tl_pmc(void)
+{
+    u32 a = pf_pmc_rd(0), b = pf_pmc_rd(1), d0, d1;
+    if (pf_pmc.own != PMO_BOOT || pf_pmc.ref != pf_pmc.gen) { pf_pmc.ref = pf_pmc.gen; pf_pmc.brd0 = a; pf_pmc.brd1 = b; return 0; }
+    d0 = a - pf_pmc.brd0; d1 = b - pf_pmc.brd1;
+    pf_pmc.brd0 = a; pf_pmc.brd1 = b;
+    return ((unsigned long long)d1 << 32) | d0;
+}
+#pragma GCC pop_options
+__asm__(".text\n.globl pf_tsc\npf_tsc:\n    rdtsc\n    ret\n");   /* the frozen asm's clock entry (S4c moves 62_telem's rdtsc here; nothing calls it in S4a) */
+#endif
+
 /* the layout of the frame block for the host readers (tools/hw.py frame attribution): PF_NSITE thunk sites, PF_NBK buckets, both from the id of TICK (pf_us / pf_mean / pf_max + 4 * TICK) */
 #ifdef TELEM
 #define PF_NSITE 23
