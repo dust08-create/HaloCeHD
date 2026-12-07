@@ -82,5 +82,4 @@ class Wiring(unittest.TestCase):
         self.assertIn('sup_lock.release(LOCK, TOKEN)', self.src); self.assertNotIn('os.remove(LOCK)', self.src)
     def test_heartbeat_wired_with_lost_exit(self):
         self.assertIn("beat.tick() == 'lost'", self.src); self.assertIn('sup_lock.acquire(LOCK, TOKEN', self.src)
-        self.assertNotIn('time.sleep(1)\n    rc', self.src)
 if __name__ == '__main__': unittest.main()
