@@ -110,6 +110,38 @@ fn dpath_cmd(args: &[String]) -> ExitCode {
     if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
+/// `gate check reldev --xbe FILE --stock FILE --map FILE [--dev-map FILE ...] [--root DIR]` (#445): the release image and map.
+fn reldev_cmd(args: &[String]) -> ExitCode {
+    let (mut xbe, mut stock, mut map, mut root) = (None, None, None, PathBuf::from("."));
+    let mut dev_maps = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let v = it.next().map(PathBuf::from);
+        match (a.as_str(), v) {
+            ("--xbe", v) => xbe = v,
+            ("--stock", v) => stock = v,
+            ("--map", v) => map = v,
+            ("--root", Some(v)) => root = v,
+            ("--dev-map", Some(v)) => dev_maps.push(v),
+            _ => {
+                eprintln!("gate check reldev: bad argument {a}
+{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let (Some(x), Some(m)) = (xbe, map) else {
+        eprintln!("gate check reldev needs --xbe FILE --map FILE
+{USAGE}");
+        return ExitCode::from(2);
+    };
+    let (ok, out) = checks::reldev::check(&checks::reldev::Input { root: &root, xbe: &x, stock: stock.as_deref(), map: &m, dev_maps: &dev_maps });
+    for l in out {
+        println!("{l}");
+    }
+    if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
+
 /// `gate check NAME`: one architecture check in this process.
 fn check(args: &[String]) -> ExitCode {
     let Some(name) = args.first() else {
@@ -118,6 +150,9 @@ fn check(args: &[String]) -> ExitCode {
     };
     if name == "dpath" {
         return dpath_cmd(&args[1..]);
+    }
+    if name == "reldev" {
+        return reldev_cmd(&args[1..]);
     }
     let mut root = None;
     let (mut dump, mut write_baseline, mut no_analysis) = (false, false, false);
@@ -1148,6 +1183,44 @@ fn gate(o: &Opts) -> Result<bool, String> {
             "--no-builds"
         };
         rows.push(Row::new("dpath release", Verdict::Skip, why));
+    }
+
+    // #445: the release image and map hold no dev or playtest code (see checks::reldev)
+    if let Some((xbe, map, need)) = head_side.and_then(|h| builds::image(h, "release")).filter(|_| head_side.is_some()) {
+        let (xbe_s, map_s) = (xbe.to_string_lossy().into_owned(), map.to_string_lossy().into_owned());
+        let stock_s = tree.join(builds::STOCK).to_string_lossy().into_owned();
+        let tree_s = tree.to_string_lossy().into_owned();
+        let mut argv = vec![
+            exe_s.clone(),
+            "check".to_owned(),
+            "reldev".to_owned(),
+            "--xbe".to_owned(),
+            xbe_s,
+            "--stock".to_owned(),
+            stock_s,
+            "--map".to_owned(),
+            map_s,
+            "--root".to_owned(),
+            tree_s,
+        ];
+        let mut needs: Vec<String> = need.into_iter().collect();
+        if let Some(h) = head_side {
+            for (f, ..) in builds::BUILT.iter().filter(|(f, ..)| *f != "release") {
+                if let Some((_, m, n)) = builds::image(h, f) {
+                    argv.extend(["--dev-map".to_owned(), m.to_string_lossy().into_owned()]);
+                    needs.extend(n);
+                }
+            }
+        }
+        let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+        jobs.push(needs.iter().fold(Job::new("reldev release", &refs, &tree, 1), |j, n| j.needs(n)));
+    } else {
+        let why = if o.builds {
+            "no head release build in this run (no product code changed and no emulator suite selected)"
+        } else {
+            "--no-builds"
+        };
+        rows.push(Row::new("reldev release", Verdict::Skip, why));
     }
 
     let regenerated = codemap_run.finish(&mut rows, &logdir, deadline, in_place.then_some(root.as_path()));
