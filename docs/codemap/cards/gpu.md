@@ -3,7 +3,7 @@
 Provide reusable drawing, state restoration and timing primitives (`gpu_ctx_save`, `push_begin`). Keep mod commands consistent with the stock D3D device (`gown_begin/end`); Manage render modes, resolution changes and presentation resources (`res_switch`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="31709 bytes">31 KB</span> (includes alignment).
+Release cave: <span title="31711 bytes">31 KB</span> (includes alignment).
 
 ## Routines
 
