@@ -42,6 +42,8 @@ Per-mode allocations and permanent allocation counters are exposed by `gsurf_mod
 - D-geaa-8: keep V2 triple buffered; use double buffering only for diagnostics. [no check yet]
 - D-geaa-9: a crash-197 fix keeps the triple-buffer benefit in every present mode (ON / SOFT / ADAPTIVE / OFF); stock functions may change as needed for proper triple buffering. [no check yet]
 - Restore exactly the GPU state classes touched by each ownership region. [no check yet]
+- D-arch-139 (owner 12-07, #435, Q5): the PBJ cache belongs to gpu.
+- D-arch-140 (owner 12-07, #435, Q6): the HUD scaling hooks belong to gpu.
 
 ## Design
 
