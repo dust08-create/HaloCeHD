@@ -6,4 +6,9 @@
 
 /* once per window, at window start (occ_restore_win, after stock 0x800E0 has copied the window params) */
 void fc_window(void);
+
+/* the local player count word read live (guard 0: as the stock code reads it, with no NULL test, so without the players block it is the word at
+ * 0x24; guard 1: 0 without the block): one read. fc_w.split is per window and stale at the HUD / cinematic hooks (gpu_hybrid.c); the cell 0x2FAD20 is
+ * spelled only here (docs/modules/pure.tsv). */
+int32_t fc_players(int guard);
 #endif

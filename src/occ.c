@@ -341,6 +341,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "gpu_push.c"                   /* bounded-chunk push writer on MakeSpace */
 #include "gpu_own.c"                    /* D3D ownership layer (regions, dirtying, generations, CHECK) */
 #include "gpu_resolve.c"                /* the MSAA resolve surface, per-frame resolve, 1x composite, 1080I tiling (was 34_msaa_resolve.asm, #403) */
+#include "gpu_hybrid.c"                 /* the hybrid UI state (480P WIDE / DYN HUD at 720p, the ANA viewport map; hy_at asm_tab; was 35_hybrid_480w.asm, #408) */
 #include "shd_batch.c"                  /* arena S3 shadow batch (MEM v0 client in gpu_arena.c; knob shb_on, default 0) */
 #include "gpu_span.c"                   /* GPU span meter on registry report slots */
 #include "gpu_quad.c"                   /* screen quad via Begin / SetVertexData / End (every flavour; used by seam_ctr.c downsample and burst.c) */

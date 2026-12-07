@@ -109,16 +109,7 @@ g_flare_s:   dd 1.0, 1.0
     FR_GUARD_END g_flare_s
 
 ALIGN 4
-g_hy_va:     dd 0
-g_hy_pitch:  dd 0
-g_hy_active: dd 0
-g_hy_count:  dd 0
-    FR_GUARD_BEGIN g_hy_surf
-g_hy_surf:   times 6 dd 0
-    FR_GUARD_END g_hy_surf
-    FR_GUARD_BEGIN g_hy_save
-g_hy_save:   times 6 dd 0
-    FR_GUARD_END g_hy_save
+; the hybrid UI state (g_hy_va .. g_vp_buf) is C: gpu_hybrid.c (#408), aliases in 35_hybrid_480w.asm
 g_hy_fx:     dd 1
 g_hy_fy:     dd 1
 g_hy_tsx:    dd 0
@@ -126,23 +117,8 @@ g_hy_tsy:    dd 0
 g_hy_psx:    dd 1.0
 g_hy_psy:    dd 1.0
 g_hy_tmp:    dd 0
-    FR_GUARD_BEGIN g_hy_scaled
-g_hy_scaled: times 6 dd 0             ; bounds (2 dw) + window/safe rects (4 dw) in UI state
-    FR_GUARD_END g_hy_scaled
-g_hy_xn:     dd 1
-g_hy_xd:     dd 1
-g_hy_yn:     dd 1
-g_hy_yd:     dd 1
     FR_GUARD_BEGIN g_hy_rect
 g_hy_rect:   dd 0, 0, 854, 480
     FR_GUARD_END g_hy_rect
-g_hy_ran:    dd 0                     ; set when a hybrid frame ran (stats)
-g_hy_last:   dd 0
-g_vp_on:     dd 0                     ; Halo viewports: x,w * g_vp_num / g_vp_den
-g_vp_num:    dd 640
-g_vp_den:    dd 854
-    FR_GUARD_BEGIN g_vp_buf
-g_vp_buf:    times 6 dd 0
-    FR_GUARD_END g_vp_buf
 
 ; ---------------------------------------------------------------------------
