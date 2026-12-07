@@ -38,6 +38,7 @@ const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] 
 /// D-proc-86 (was D-proc-78's 20 min): 10 min hard wall limit.
 const WALL_SECS: u64 = 10 * 60;
 
+#[allow(clippy::struct_excessive_bools)] // independent command-line switches
 struct Opts {
     base: String,
     head: String,
@@ -1596,10 +1597,11 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if !o.static_only && !o.fix_codemap {
-        if let Some(code) = refuse_dirty("gate", o.allow_dirty) {
-            return code;
-        }
+    if !o.static_only
+        && !o.fix_codemap
+        && let Some(code) = refuse_dirty("gate", o.allow_dirty)
+    {
+        return code;
     }
     match if o.fix_codemap {
         fix_codemap(&o)
