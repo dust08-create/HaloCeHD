@@ -221,7 +221,9 @@ class Wire(unittest.TestCase):
 
     # ---- #311: every boot after the launch is counted, logged (BOOT lines in agent.log) and judged ------------------------------
     def agent_log(self):
-        with open(os.path.join(self.ag.AG, 'agent.log')) as f: return f.read()
+        try:
+            with open(os.path.join(self.ag.AG, 'agent.log')) as f: return f.read()
+        except FileNotFoundError: return ''                                                  # (no line written yet: a fresh agent dir, #455)
 
     def test_a_clean_deploy_reports_one_boot_and_no_warning(self):
         self.console(xbe('t300c'))
