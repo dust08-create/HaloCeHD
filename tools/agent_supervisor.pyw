@@ -9,7 +9,7 @@ at the keyboard.
   - watchdog: agent\\status.json not rewritten for 45 s -> kill + restart;
   - its own .pyw changed -> stops the agent and exits; the minute task starts the new code (agent\\task_heartbeat.txt
     is rewritten by every scheduled start that finds a supervisor running: proof the task is alive);
-  - one supervisor only (agent\\supervisor.lock holds its pid while alive; its mtime is a heartbeat, stale after 180 s: tools\\sup_lock.py, #444); log: agent\\supervisor.log;
+  - one supervisor only (agent\\supervisor.lock holds 'pid token' while alive; its mtime is a heartbeat every 15 s, stale after 180 s; only the owner removes it: tools\\sup_lock.py, #444); log: agent\\supervisor.log;
   - capture caps (task #60): mod\\telemetry and mod\\screenshots are pruned oldest-first to 90 % of their cap, at start-up, every
     10 min and after each job finishes (tools\\capture_cap.py, which documents the protected set); one line per prune in agent\\agent.log.
     The caps are the setting "capture_caps": {"telemetry_gb": 2, "screenshots_gb": 1} in agent\\settings.json (or bridge.json).
@@ -21,13 +21,12 @@ def log(*a):
     with open(os.path.join(AG, 'supervisor.log'), 'a') as f: f.write('%s %s\n' % (datetime.datetime.now().isoformat(timespec='seconds'), ' '.join(map(str, a))))
 LOCK = os.path.join(AG, 'supervisor.lock')
 sys.path.insert(0, os.path.join(MOD, 'tools')); import sup_lock
-if os.path.exists(LOCK):
-    if sup_lock.lock_held(LOCK):                                           # already supervised (the minute task)
-        hb = os.path.join(AG, 'task_heartbeat.txt')
-        open(hb, 'w').write(datetime.datetime.now().isoformat(timespec='seconds') + ' scheduled start: supervisor already running\n')
-        sys.exit(0)
-    log('stale lock', open(LOCK).read().strip(), '- taking over')
-open(LOCK, 'w').write(str(os.getpid()))
+TOKEN = sup_lock.new_token()
+if not sup_lock.acquire(LOCK, TOKEN, log=log):                             # already supervised (the minute task)
+    hb = os.path.join(AG, 'task_heartbeat.txt')
+    open(hb, 'w').write(datetime.datetime.now().isoformat(timespec='seconds') + ' scheduled start: supervisor already running\n')
+    sys.exit(0)
+beat = sup_lock.Beat(LOCK, TOKEN, log=log); lost = False
 py = sys.executable
 if os.path.basename(py).lower() == 'python.exe' and os.path.exists(os.path.join(os.path.dirname(py), 'pythonw.exe')):
     py = os.path.join(os.path.dirname(py), 'pythonw.exe')
@@ -79,7 +78,7 @@ def capture_cap_loop():
         bridge_stop.wait(15)
 cap_thread = threading.Thread(target=capture_cap_loop, daemon=True)
 cap_thread.start()
-while not os.path.exists(os.path.join(AG, 'stop.flag')) and not self_changed():
+while not os.path.exists(os.path.join(AG, 'stop.flag')) and not self_changed() and not lost:
     t0 = time.time()
     p = subprocess.Popen([py, os.path.join(MOD, 'tools', 'xbox_agent.py'), '--quiet'], cwd=MOD, env=env, creationflags=0x08000000)
     log('agent started, pid', p.pid)
@@ -94,11 +93,12 @@ while not os.path.exists(os.path.join(AG, 'stop.flag')) and not self_changed():
         try: age = time.time() - os.path.getmtime(os.path.join(AG, 'status.json'))
         except OSError: age = 0
         if time.time() - t0 > 60 and age > 45: log('watchdog: status.json %d s old -> kill' % age); p.kill(); break
-        sup_lock.heartbeat(LOCK); time.sleep(1)
+        if beat.tick() == 'lost': lost = True; p.terminate(); break      # our own child only: the new owner manages its agent
+        time.sleep(1)
     rc = p.poll(); log('agent exited, code', rc)
     rc = p.wait(); fails = fails + 1 if time.time() - t0 < 10 and rc != 3 else 0
-    sup_lock.heartbeat(LOCK); time.sleep(min(60, 2 * (1 + fails)))                                      # back off if it keeps crashing at start
+    time.sleep(min(60, 2 * (1 + fails)))                                      # back off if it keeps crashing at start
+    if beat.tick() == 'lost': lost = True
 bridge_stop.set(); bridge_thread.join(20); cap_thread.join(5)
-log('supervisor exiting (%s)' % ('own code changed: the scheduled task restarts it' if self_changed() else 'stop.flag'))
-try: os.remove(LOCK)
-except OSError: pass
+log('supervisor exiting (%s)' % ('own code changed: the scheduled task restarts it' if self_changed() else 'lost lock' if lost else 'stop.flag'))
+sup_lock.release(LOCK, TOKEN)                                             # only if the lock still names us

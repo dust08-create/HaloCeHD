@@ -3510,4 +3510,11 @@ function:tools/hw.py:_link_back	function	_link_back: waits up to LINK_BOUND_S fo
 file:tools/sup_lock.py	file	Supervisor lock check: a lock counts only if its pid is alive and its heartbeat is fresh.	Lock file holds the pid, mtime is the heartbeat (stale after 180 s, #444); used by tools/agent_supervisor.pyw; reads and touches agent/supervisor.lock.
 function:tools/sup_lock.py:pid_alive	function	Asks Windows whether a process id exists.	tasklist lookup by pid; returns False on any error; injectable in lock_held for tests.
 function:tools/sup_lock.py:lock_held	function	Says whether another supervisor really holds the lock.	True only if the lock parses, its mtime is within STALE_S of now, and alive(pid); now/alive injectable.
-function:tools/sup_lock.py:heartbeat	function	Marks the lock as freshly alive.	Touches the lock file mtime; called from the supervisor loop every second; ignores OSError.
+function:tools/sup_lock.py:Beat	function	Heartbeat object: refreshes our lock every 15 s and reports when another supervisor owns it.	tick() returns 'lost' if the lock token is not ours, touches mtime otherwise, logs after 3 failed touches; clock injectable.
+function:tools/sup_lock.py:_now	function	Picks the injected clock or the real one.	Helper for lock_held.
+function:tools/sup_lock.py:acquire	function	Takes the lock if free or stale; waits 30 s and re-checks before taking over a stale lock with a live pid.	Atomic write_lock on success; False when a live holder exists or the lock changed during the recheck.
+function:tools/sup_lock.py:new_token	function	Makes a random token that names one supervisor run.	uuid4 hex; stored in the lock after the pid.
+function:tools/sup_lock.py:owns	function	Says whether the lock names our token.	Reads the lock via read_lock; used by Beat and release.
+function:tools/sup_lock.py:read_lock	function	Reads the lock: pid, token, heartbeat time.	None when missing, unparsable or pid <= 0.
+function:tools/sup_lock.py:release	function	Removes the lock on exit only if it is ours.	Leaves a foreign lock untouched; True if removed.
+function:tools/sup_lock.py:write_lock	function	Writes the lock atomically.	Temp file in the same folder then os.replace, so no empty-file window.
