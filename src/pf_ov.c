@@ -82,7 +82,7 @@ static u16 *ov_us(u16 *d, u32 us)                         /* put_us_ms_w: us -> 
 }
 #endif
 static u16 *ov_tenths(u16 *d, u32 t) { d = ov_dec(d, t / 10u); *d++ = '.'; return ov_dec(d, t % 10u); }
-static u16 *ov_sl(u16 *d, const char *s, u32 v) { return ov_dec(pf_put(d, s), v); }            /* SR_VAL: label + number */
+__attribute__((noinline)) static u16 *ov_sl(u16 *d, const char *s, u32 v) { return ov_dec(pf_put(d, s), v); }            /* SR_VAL: label + number */
 #ifdef PFDBG
 static u16 *ov_pair(u16 *d, const char *s, u32 a, u32 b) { d = ov_sl(d, s, a); *d++ = '/'; return ov_dec(d, b); }   /* OV_PAIR */
 static u32 ov_nv2a_mhz(void)                              /* the NV2A core clock from its PLL: 16.6667 MHz * N / (M << P) */
