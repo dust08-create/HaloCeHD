@@ -1049,26 +1049,10 @@ s_shotname_ext: db '.bmp', 0
 ; ---------------------------------------------------------------------------
 ini_save:
     pushad
-    mov     edi, g_ini_buf
-    mov     esi, s_ini_head
-    call    str_copy
-    xor     ebx, ebx
-.opt:
-    cmp     ebx, MOD_OPT_COUNT
-    jae     .write
-    imul    edx, ebx, OPT_SZ
-    mov     esi, [mod_options + edx + 16]     ; key
-    call    str_copy
-    mov     al, '='
-    stosb
-    mov     eax, [mod_options + edx + 8]
-    movzx   eax, byte [eax]
-    call    put_dec_a
-    mov     ax, 0x0A0D
-    stosw
-    inc     ebx
-    jmp     .opt
-.write:
+    push    g_ini_buf
+    call    OCC_fs_ini_put_opts           ; (fs_ini.c): the header and the registry's key=value lines; EAX = the end
+    add     esp, 4
+    mov     edi, eax
     mov     esi, k_shot_custom            ; recorded custom screenshot combo
     call    str_copy
     mov     al, '='
@@ -1178,70 +1162,9 @@ ini_load:
     mov     edx, [OCC_fx_ini_state]
     mov     ecx, [OCC_fx_ini_status]
     call    bc_add
-    ; parse lines
-    mov     esi, g_ini_buf
-.line:
-    cmp     byte [esi], 0
-    je      .x
-    ; try every key
-    xor     ebx, ebx
-.key:
-    cmp     ebx, MOD_OPT_COUNT
-    jae     .skip
-    imul    edx, ebx, OPT_SZ
-    mov     edi, [mod_options + edx + 16]
-    push    esi
-.cmp:
-    mov     al, [edi]
-    test    al, al
-    jz      .keyend
-    cmp     al, [esi]
-    jne     .nomatch
-    inc     esi
-    inc     edi
-    jmp     .cmp
-.keyend:
-    cmp     byte [esi], '='
-    jne     .nomatch
-    inc     esi
-    xor     eax, eax
-.num:
-    movzx   ecx, byte [esi]
-    sub     ecx, '0'
-    cmp     ecx, 9
-    ja      .numend
-    imul    eax, eax, 10
-    add     eax, ecx
-    inc     esi
-    jmp     .num
-.numend:
-    cmp     eax, SEAM_RETIRED_IDX             ; an AA row's 10 (the retired SEAM ADAPTIVE) loads as SEAM (9); the next save writes 9
-    jne     .nr10
-    cmp     dword [mod_options + edx + 4], AA_LIST_ID
-    jne     .nr10
-    mov     al, SEAM_IDX
-.nr10:
-    ; clamp to list count
-    mov     ecx, [mod_options + edx + 4]
-    mov     ecx, [mod_lists + ecx*4]
-    cmp     eax, [ecx]
-    jae     .nomatch
-    mov     ecx, [mod_options + edx + 8]
-    mov     [ecx], al
-    inc     dword [g_ini_loaded]
-.nomatch:
-    pop     esi
-    inc     ebx
-    jmp     .key
-.skip:
-    ; next line
-    mov     al, [esi]
-    test    al, al
-    jz      .x
-    inc     esi
-    cmp     al, 0x0A
-    jne     .skip
-    jmp     .line
+    push    g_ini_buf
+    call    OCC_fs_ini_parse_opts         ; (fs_ini.c): every line against the registry's keys
+    add     esp, 4
 .x: call    ini_extra_load
 %ifdef PLAYTEST
     call    occ_xsave                     ; the GEAA debug colours (geaa_debug=N, seam_hyb.c seam_ini; playtest only)
@@ -1576,14 +1499,9 @@ put_str_w:
     ret
 
 ALIGN 4
-g_ini_dirty:   dd 0
-g_ini_loaded:  dd 0
-s_ini_head:    db '; Halo HD mod settings (values are list indices, see mod menu)', 13, 10
-               db '; GEAA contrast default: HIER (all builds)', 13, 10
-               db '; AA: 9=GEAA (Geometric Edge AA)', 13, 10, 0
-    FR_GUARD_BEGIN g_ini_buf
-g_ini_buf:     times 4096 db 0
-    FR_GUARD_END g_ini_buf
+g_ini_dirty    equ OCC_g_ini_dirty             ; the ini state moved to src/fs_ini.c (#414)
+g_ini_loaded   equ OCC_g_ini_loaded
+g_ini_buf      equ OCC_g_ini_buf
 
 ; ---------------------------------------------------------------------------
 %ifdef HANGG

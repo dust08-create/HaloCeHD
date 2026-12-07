@@ -354,6 +354,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "ui_inject.c"                  /* the ui module: the MOD OPTIONS tag injection at every map load (was 20_menu.asm code, #412) */
 #include "ui_menu.c"                    /* the ui module: the MOD OPTIONS menu events, the AA skip (was 20_menu.asm code, #413) */
 #include "shotfs.c"                     /* screenshot / bug snapshot folders: scan once, limits, oldest-delete, free space, tmp + rename (every flavour) */
+#include "fs_ini.c"                     /* the filesystem module's ini option text: the buffer and the registry write / parse (was 60_debug_tools.asm, #414) */
 #if defined(TELEM) || defined(PLAYTEST)
 #include "dev/hang.c"                       /* boot guard + hang watchdog (dev flavours only) */
 #endif

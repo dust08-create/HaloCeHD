@@ -103,7 +103,8 @@
   ],
   "filesystem": [
     "src/fsx.c",
-    "src/shotfs.c"
+    "src/shotfs.c",
+    "src/fs_ini.c"
   ],
   "fx": [
     "src/asm/43_lights.asm",

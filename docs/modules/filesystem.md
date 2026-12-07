@@ -8,10 +8,12 @@ Handle full disks and FATX directory limits predictably (`shotfs.c`).
 
 ## Owns
 
-`src/fsx.c` and `src/shotfs.c`, file-operation busy state, name/folder scans and temporary-file promotion.
+`src/fsx.c`, `src/shotfs.c` and `src/fs_ini.c`, file-operation busy state, name/folder scans and temporary-file promotion.
 Kernel export/import calls are resolved by `kx_export` and file wrappers (`src/fsx.c`); no stock render hook is owned.
 
-Files: `src/fsx.c`, `src/shotfs.c`.
+Files: `src/fsx.c`, `src/shotfs.c`, `src/fs_ini.c`.
+
+`src/fs_ini.c` (#414, slice U4 of #55; D-arch-120, D-arch-132): the ini's option text. `fsx.c` keeps the file itself (`fx_ini_load` / `fx_ini_save`: bounded read, cleaning, crc32 trailer, in-place write); `fs_ini.c` is the text codec over the ui registry (`mod_options`, `ui_opts.c`), so it is included after `ui_opts.c` (a separate file in this module, as `shotfs.c` is for screenshots: the file layer in `fsx.c` does not depend on the ui registry). It owns `g_ini_buf` (4 KB, C data: a GUARD build brackets it with the canaries of every C data section), `g_ini_dirty`, `g_ini_loaded` and the header comment, and the two walks `fs_ini_put_opts` (header, then one `key=value` CR LF line per registry row; returns the end pointer) and `fs_ini_parse_opts` (every line against every row's key; a value past the row's list is dropped; an AA row's 10 loads as 9). `ini_save` / `ini_load` in `60_debug_tools.asm` call them, keep the extra keys (`screenshot_custom`, `debug_log`, ... `ini_extra_load`, until the 60 slices) and the names `g_ini_*` through `equ` aliases. The bytes written are identical to the asm's (emulator run of both builds, 5 save patterns and 6 load texts, byte-compared). Release bytes: asm -4424 B, C +4598 B (net +0.17 KB).
 
 ## Does NOT own
 
