@@ -879,22 +879,6 @@ aa_copy_hook:
     call    D3D_AA_QUAD
     jmp     .x
 .n1:call    D3D_AA_QUAD
-    cmp     dword [g_hd_skip], 0          ; governor hy_direct already filled this front buffer -> empty quad
-    je      .nd
-    mov     dword [g_hd_skip], 0
-    mov     edx, [aa_copy_p1]
-    lea     ecx, [edx + 0x26*4]
-    cmp     eax, ecx
-    jne     .x
-    xor     ecx, ecx
-    mov     [edx + 0x18*4], ecx           ; all 3 positions = (0,0): no pixels
-    mov     [edx + 0x19*4], ecx
-    mov     [edx + 0x1C*4], ecx
-    mov     [edx + 0x1D*4], ecx
-    mov     [edx + 0x20*4], ecx
-    mov     [edx + 0x21*4], ecx
-    jmp     .x
-.nd:
     cmp     dword [g_ir], 0
     je      .x
     mov     edx, [aa_copy_p1]

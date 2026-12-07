@@ -261,6 +261,6 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
         let (ok, line) = check(&root);
         assert!(ok, "{line}");
-        assert!(line.ends_with("27 named stock symbols covered"), "{line}");
+        assert!(line.ends_with("28 named stock symbols covered"), "{line}");
     }
 }

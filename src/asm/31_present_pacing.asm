@@ -48,7 +48,6 @@ present_hook:
     call    late_upscale                  ; split screen 480W + MSAA
     call    vsync_apply                   ; VSYNC: right before the flip
     call    hy_rtt_present                ; governor 3D still in the temp (no HUD hook this frame) -> stretch now
-    call    hy_direct_end                 ; governor render target back to the back buffer, Present copy empty
     call    aa1x_present                  ; governor AA + dyn: targets back, Present copies the 1x composite
 %ifdef TELEM
     call    cv0_p0                        ; culler v2 V0 fence right before the flip (40_gpu_timing.asm)
@@ -101,9 +100,6 @@ present_hook:
     mov     eax, [g_resolve_frame_n]      ; stats: resolves / hybrid this frame
     mov     [g_resolve_last_n], eax
     mov     dword [g_resolve_frame_n], 0
-    mov     eax, [g_hy_ran]
-    mov     [g_hy_last], eax
-    mov     dword [g_hy_ran], 0
     call    hybrid_end                    ; back to the 854x480 state for the next frame
     mov     eax, [g_res_pending]
     cmp     eax, -1

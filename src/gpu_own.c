@@ -46,9 +46,8 @@
 #define GOR_PASS     10u
 #define GOR_FRAME    15u                  /* the frame scan (attribution: D3D / Halo) */
 #define GOR_RESOLVE  16u                  /* 34_msaa_resolve.asm msaa_resolve (D3D's AA-copy protocol mid-frame) */
-#define GOR_HYUP     17u                  /* 35_hybrid_480w.asm hy_upscale (passes 1 + 2) */
-#define GOR_HYDIR    18u                  /* hy_direct (copy into the next front + SetRenderTarget(front, no Z)) */
-#define GOR_HYRT     19u                  /* render-target hand-backs: hy_rtt_end, hy_direct_end, aa1x_begin, aa1x_present */
+#define GOR_HYUP     17u                  /* gpu_hybrid.c hy_upscale (passes 1 + 2) */
+#define GOR_HYRT     19u                  /* render-target hand-backs: hy_rtt_end, aa1x_begin, aa1x_present */
 #define GOR_SCPOST   20u                  /* seam_ctr.c sc_post (inside SEAM's gpu_ctx bracket) */
 #define GOR_SHOT     21u                  /* 60_debug_tools.asm shot_gpu_copy */
 #define GOR_SKY      22u                  /* 46_sky.asm sky_probe (Halo's flare state + D3D quads + visibility tests) */

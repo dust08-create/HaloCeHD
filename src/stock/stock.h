@@ -26,6 +26,7 @@ static inline stock_ptr_t stk_off(stock_ptr_t p, uint32_t off) { stock_ptr_t q =
 #define STK_D3D_FLUSH_STATE 0x187330u   /* D3D_FlushDirtyState (no arguments; the device is the global): apply the dev+8 dirty classes */
 #define STK_D3D_STARTPUSH   0x188660u   /* XMETAL_StartPush stdcall(dev) -> the push pointer (128 dwords guaranteed) */
 #define STK_D3D_GETVIS      0x1810F0u   /* D3DDevice_GetVisibilityTestResult stdcall(slot, u32 *count, u64 *timestamp) -> 0 = the report is ready (one status check, no wait) */
+#define STK_SCREEN_ALIAS    0x2E359Cu   /* g_fb_alias_desc: two pointers to surface descriptors (data +4), the "screen" texture = alias[frame & 1] (0x7E790 case 0) */
 #define STK_SCREEN_BB       0x2E35A4u   /* g_backbuffer_surface: Halo's "screen" target surface pointer */
 #define STK_INITFB_COLOR_TILE 0x188BA8u /* InitFB's jz over SetTile (colour) at width 0x780: the 1080I tiling patch NOPs it (2 bytes) */
 #define STK_INITFB_DEPTH_TILE 0x188C6Au /* the same for depth */
