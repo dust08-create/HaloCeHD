@@ -40,14 +40,22 @@ kernel_init:
     ; Patch memory limit signature
     call    patch_mem_limit_signature
 
+%ifdef TELEM
+%define DV_IMG 1
+%elifdef PLAYTEST
+%define DV_IMG 1
+%endif
+%ifdef DV_IMG
+%ifndef CAVE_SIZE_REL
+%define CAVE_SIZE_REL CAVE_SIZE
+%endif
+    mov     dword [OCC_dv_img], CAVE_SIZE - CAVE_SIZE_REL   ; the dev image's extra bytes over the release (dv_mem.c)
+%endif
 %ifdef FLIGHTREC
     ; mem64 = the stock 64 MB budget (ini mem64=1): the wall of upper pages, BEFORE the FB pool and Halo's
     ; fixed XPhysicalAlloc blocks. Returns the FB pool size under mem64 (0 = none) or -1 (mem64 off: FB_POOL_HUGE).
     call    occ_xsave
-%ifndef CAVE_SIZE_REL
-%define CAVE_SIZE_REL CAVE_SIZE
-%endif
-    push    CAVE_SIZE - CAVE_SIZE_REL     ; the dev cave's extra image pages (dev memory)
+    push    dword [OCC_dv_img]            ; the dev cave's extra image pages (dev memory)
     push    g_ini_buf
     call    OCC_m64_boot
     add     esp, 8

@@ -42,10 +42,10 @@ PT_CTX_EDI      equ 0x208             ; Xbox CONTEXT: Edi..SegSs (= CTX_EDI, 70_
 pt_boot:
     pushad
     push    PT_BUF_SIZE
-    FR_KCALL call, KIMP_EXALLOCATEPOOL, fr_pool_alloc
+    call    OCC_dv_pool_alloc             ; dev memory, counted in dv_mem (dv_mem.c)
     mov     [g_pt_buf], eax
     push    PT_CHUNK
-    FR_KCALL call, KIMP_EXALLOCATEPOOL, fr_pool_alloc
+    call    OCC_dv_pool_alloc             ; dev memory, counted in dv_mem (dv_mem.c)
     mov     [g_pt_cbuf], eax
     call    occ_xsave
     call    OCC_ss_boot                   ; the number bitmaps (the crash path must not allocate)

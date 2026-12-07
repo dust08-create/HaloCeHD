@@ -6,17 +6,19 @@
 //!     `ptr_MmAllocateContiguous`), `XPhysicalAlloc`, `D3D_AllocContiguousMemory`, and the contiguous wrappers of this
 //!     tree: `se_kalloc`, `GS_KALLOC`, `gsurf_perm_alloc`, `gsurf_fbp_alloc`, `gsurf_mode_alloc`, `fr_contig_alloc`,
 //!     `fb_pool_alloc`; and (#438) the other kernel allocators: `ExAllocatePool`, `ExAllocatePoolWithTag`,
-//!     `MmAllocateSystemMemory`, `NtAllocateVirtualMemory`, with the pool wrappers of this tree `EXALLOC`,
-//!     `EXALLOC_OCC`, `fr_pool_alloc`, `tl_dev_alloc` and the asm define `KIMP_EXALLOCATEPOOL`;
+//!     `MmAllocateSystemMemory`, `NtAllocateVirtualMemory`, with the pool wrappers of this tree `EXALLOC_OCC`,
+//!     `fr_pool_alloc` and the asm define `KIMP_EXALLOCATEPOOL` (`EXALLOC` of src/dev is `dv_pool_alloc`, #466: not a primitive);
 //!   - a numeric literal (any spelling: 0x1D6728, 0x001D6728, 1926952, 1D6728h) equal to a stock import slot:
 //!     0x1D6728 (`MmAllocateContiguousMemoryEx`), 0x1D66D4 (`MmAllocateContiguousMemory`), 0x1D66A0 (`ExAllocatePool`),
 //!     0x1D67DC (`ExAllocatePoolWithTag`), 0x1D6704 (`MmAllocateSystemMemory`) or 0x1D6688 (`NtAllocateVirtualMemory`),
 //!     or the call encoding
 //!     slot << 8 | 0x15 (0x1D672815, FF 15 imm32 read as a dword in the patch tables);
-//!   - a kernel export ordinal through `kx_export(...)` equal to 165 / 166 (contiguous), 14 / 15 (pool), 167 (system memory) or 184 (virtual memory), any spelling.
+//!   - a kernel export ordinal through `kx_export(...)` / `fr_kimport(...)` / `pc_export(...)` equal to 165 / 166 (contiguous), 14 / 15 (pool), 167 (system memory) or 184 (virtual memory), any spelling.
 //!
 //! Comments and string / char literals are blanked first, so a mention in a comment does not count. The memory module
-//! (the "memory" entry of docs/modules/modules.json) is exempt. Any other site must be listed in
+//! (the "memory" entry of docs/modules/modules.json) is exempt. DEV AND PLAYTEST CODE has no baseline (D-arch-151, #466): a site under
+//! src/dev/ or src/playtest/ outside the memory module fails even when listed; it goes through `dv_pool_alloc` / `dv_contig_alloc` /
+//! `dv_page_alloc` (src/dev/dv_mem.c, which keeps `dv_mem`). Any other site must be listed in
 //! tests/alloc_baseline.txt as `path:function reason`, function = the innermost enclosing C function (a prototype or a
 //! definition header counts as its own function; file scope: '<top>') or the nearest asm label. One line covers every
 //! site in that function. A baseline line that matches no site is reported as stale (a note, not a failure).
@@ -33,7 +35,7 @@ use crate::util::{asm_labels, label_at, line_of, load_allow, py_glob, py_int, py
 pub const BASELINE: &str = "tests/alloc_baseline.txt";
 const EXTS: [&str; 4] = [".c", ".h", ".asm", ".inc"];
 /// In regex alternation order (`MmAllocateContiguous(?:Memory(?:Ex)?)?` tried longest first).
-const NAMES: [&str; 22] = [
+const NAMES: [&str; 20] = [
     "MmAllocateContiguousMemoryEx",
     "MmAllocateContiguousMemory",
     "MmAllocateContiguous",
@@ -52,9 +54,7 @@ const NAMES: [&str; 22] = [
     "MmAllocateSystemMemory",
     "NtAllocateVirtualMemory",
     "EXALLOC_OCC",
-    "EXALLOC",
     "fr_pool_alloc",
-    "tl_dev_alloc",
     "KIMP_EXALLOCATEPOOL",
 ];
 /// Stock kernel import slots: the two contiguous allocators, then ExAllocatePool, ExAllocatePoolWithTag,
@@ -283,13 +283,11 @@ fn num_at(t: &[char], i: usize) -> Option<usize> {
     free(e).then_some(e)
 }
 
-/// `kx_export\(\s*([0-9A-Za-z_]+)\s*\)` at `i`: (end of the match, the argument token).
+/// `(kx_export|fr_kimport|pc_export)\(\s*([0-9A-Za-z_]+)\s*\)` at `i`: (end of the match, the argument token).
 fn ord_at(t: &[char], i: usize) -> Option<(usize, String)> {
-    if !starts_at(t, i, "kx_export(") {
-        return None;
-    }
+    let head = ["kx_export(", "fr_kimport(", "pc_export("].into_iter().find(|h| starts_at(t, i, h))?;
     let n = t.len();
-    let mut k = i + 10;
+    let mut k = i + head.len();
     while k < n && py_space(t[k]) {
         k += 1;
     }
@@ -407,6 +405,12 @@ pub fn memory_files(root: &Path) -> Result<BTreeSet<String>, String> {
     Ok(out)
 }
 
+/// Dev and playtest code: no baseline, the memory module (src/dev/dv_mem.c) is the only place that names a kernel allocator (#466).
+#[must_use]
+pub fn is_dev_path(p: &str) -> bool {
+    p.starts_with("src/dev/") || p.starts_with("src/playtest/")
+}
+
 /// (new offenders, allowlisted count, stale allowlist keys).
 #[must_use]
 pub fn judge(sites: &[Site], allow: &BTreeMap<String, String>, exempt: &BTreeSet<String>) -> (Vec<Site>, usize, Vec<String>) {
@@ -418,7 +422,7 @@ pub fn judge(sites: &[Site], allow: &BTreeMap<String, String>, exempt: &BTreeSet
             continue;
         }
         let key = format!("{}:{}", s.path, s.func);
-        if allow.contains_key(&key) {
+        if !is_dev_path(&s.path) && allow.contains_key(&key) {
             used.insert(key);
             allowed += 1;
         } else {
@@ -453,6 +457,10 @@ pub fn run(root: &Path) -> Report {
             "FAIL {}:{} in {}: direct kernel allocation ({} {}) outside the memory module",
             s.path, s.line, s.func, s.kind, s.token
         ));
+        if is_dev_path(&s.path) {
+            r.lines.push("     fix: dev / playtest code has no baseline: use dv_pool_alloc / dv_contig_alloc / dv_page_alloc (src/dev/dv_mem.c, #466)".into());
+            continue;
+        }
         r.lines.push(format!(
             "     fix: go through the memory module (src/dev/mem64.c), or allowlist `{}:{} <reason>` in tests/alloc_baseline.txt",
             s.path, s.func
@@ -617,10 +625,8 @@ mod tests {
             "ExAllocatePoolWithTag",
             "MmAllocateSystemMemory",
             "NtAllocateVirtualMemory",
-            "EXALLOC",
             "EXALLOC_OCC",
             "fr_pool_alloc",
-            "tl_dev_alloc",
             "KIMP_EXALLOCATEPOOL",
         ] {
             assert_eq!(sites(&format!("void f(void) {{ p = {name}(64); }}
@@ -668,6 +674,39 @@ mod tests {
         assert!(!ok && out.contains("src/hang.c") && out.contains("direct kernel allocation"), "{out}");
         let (ok, out) = run_tree(&[("src/mem64.c", src)], "");
         assert!(ok, "{out}");
+    }
+
+    #[test]
+    fn dev_and_playtest_paths_have_no_baseline() {
+        let t = write_tree(
+            &[
+                ("src/dev/x.c", "void f(void) { GS_KALLOC(4096, 0, 1, 0x1000, 4); }
+"),
+                ("src/playtest/y.c", "void g(void) { p = fr_pool_alloc(8); }
+"),
+                ("src/z.c", "void h(void) { XPhysicalAlloc(1); }
+"),
+            ],
+            None,
+        );
+        let allow = BTreeMap::from([
+            ("src/dev/x.c:f".to_string(), "r".to_string()),
+            ("src/playtest/y.c:g".to_string(), "r".to_string()),
+            ("src/z.c:h".to_string(), "r".to_string()),
+        ]);
+        let (off, allowed, stale) = judge(&scan(&t.0), &allow, &BTreeSet::new());
+        let got: Vec<&str> = off.iter().map(|o| o.path.as_str()).collect();
+        assert_eq!((got, allowed, stale.len()), (vec!["src/dev/x.c", "src/playtest/y.c"], 1, 2));
+        let mem = BTreeSet::from(["src/dev/x.c".to_string()]);
+        assert_eq!(judge(&scan(&t.0), &BTreeMap::new(), &mem).0.len(), 2);
+    }
+
+    #[test]
+    fn dv_wrappers_are_not_primitives_and_fr_kimport_ordinals_are() {
+        assert_eq!(sites("void f(void) { p = dv_pool_alloc(64); q = EXALLOC(8); dv_contig_alloc(1, 2, 3, 4, 5); dv_page_alloc(0x6000000); }
+", false).len(), 0);
+        assert_eq!(sites("void f(void) { a = fr_kimport(166); b = pc_export(0xA6); c = fr_kimport(181); }
+", false).len(), 2);
     }
 
     #[test]

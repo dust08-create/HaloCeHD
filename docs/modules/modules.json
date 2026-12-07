@@ -52,6 +52,7 @@
   "memory": [
     "src/fb_pool.c",
     "src/dev/mem64.c",
+    "src/dev/dv_mem.c",
     "src/gpu_arena.c",
     "src/asm/51_fb_pool.asm"
   ],

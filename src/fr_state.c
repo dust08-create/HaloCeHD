@@ -31,3 +31,12 @@ static void fr_scope_end(u32 *id) { fr_exit(*id); }
 #define FR_SCOPE(name)
 #define M64_TOTAL(x) (x)
 #endif
+#if defined(TELEM) || defined(PLAYTEST)
+/* (dv_mem.c, memory module) every dev / playtest allocation goes through these; dv_mem = their live bytes, dv_img = the dev image's extra bytes */
+extern u32 dv_mem, dv_img;
+u32 dv_pool_sz(u32 n);
+void *__attribute__((stdcall)) dv_pool_alloc(u32 n);
+u32 __attribute__((stdcall)) dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot);
+void __attribute__((stdcall)) dv_contig_free(u32 va, u32 n);
+u32 __attribute__((stdcall)) dv_page_alloc(u32 phys);
+#endif
