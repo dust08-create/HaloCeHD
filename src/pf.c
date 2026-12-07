@@ -178,7 +178,8 @@ PF_CO u32 pf_cull_cyc(void) { return pf_cyc[PQ_CULL] + pf_rect_cyc(); }   /* (de
 #endif
 
 #ifdef TELEM
-/* ---- the P6 counter lease (#426 S4a; pf.h). The boot pair (62_telem.asm, before this slice) is PMC0 = L2_LINES_IN, PMC1 = BUS_REQ_OUTSTANDING; the burn point reads them via pf_tl_pmc. ---- */
+/* ---- the P6 counter lease (#426 S4a; pf.h). The boot pair (62_telem.asm, before this slice) is PMC0 = L2_LINES_IN, PMC1 = BUS_REQ_OUTSTANDING; the burn point reads them via pf_tl_pmc.
+ * pf_pmc_acquire / pf_pmc_release (the lease rules of #426) arrive with their first callers in S4b: the dead-code check refuses code nothing reaches. ---- */
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
 struct pf_pmc pf_pmc;
@@ -201,7 +202,6 @@ void pf_pmc_boot(void)
     pf_pmc_prog(PMC_SEL_BOOT0, PMC_SEL_BOOT1);
     pf_pmc.own = PMO_BOOT; pf_pmc.ref = ++pf_pmc.gen; pf_pmc_ok = 1;   /* (the counters count from 0 at the first point, as before) */
 }
-/* pf_pmc_acquire / pf_pmc_release (the lease rules of #426) arrive with their first callers in S4b: the dead-code check refuses code nothing reaches. */
 unsigned long long pf_tl_pmc(void)
 {
     u32 a = pf_pmc_rd(0), b = pf_pmc_rd(1), d0, d1;

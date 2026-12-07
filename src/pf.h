@@ -386,7 +386,7 @@ extern struct pf_pmc pf_pmc;
 extern u8 pf_pmc_ok;                /* 1 once the boot pair is programmed */
 void pf_pmc_boot(void);
 u32 pf_pmc_rd(u32 i);
-u32 pf_tsc(void);                   /* asm entry for the frozen asm: rdtsc; ret (EDX:EAX) */
+unsigned long long pf_tsc(void);    /* asm entry for the frozen asm: rdtsc; ret (EDX:EAX; a C caller sees the whole 64 bits) */
 unsigned long long pf_tl_pmc(void);                /* EDX:EAX = the PMC0 : PMC1 deltas since the last call; 0 : 0 when the owner is not BOOT or the event changed */
 #else
 #define pf_pmc_ok 0u
