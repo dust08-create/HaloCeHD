@@ -5,7 +5,9 @@ Commands are separated by ';;' (e.g. ensure_build tag=X ;; poke addr=sym hex=01 
 Task 164: every hw.py runs in job mode (HW_JOB=1): long steps (to_game via the menus, scene-load) carry their own deadline, so
 scene-load works after other commands; --budget may go up to 900. 'scene-load NAME' runs scene-prepare (map via=auto + deathless).
 #328: 'wait-map [S]' waits (bounded, default 60 s, passive) until the console reports a map other than ui AND the screen is the game. It is only for AFTER a command that loads a level (to_game, scene-load, scene-prepare): right after an ensure_build / relaunch the console sits on the menu and it times out, so the job REFUSES (rc 2, no lease, nothing sent) a wait-map with no such command before it (a job that continues another one with @JOB is not checked). scene-load / scene-prepare wait for the level themselves (hw.scene_load: up to 90 s), no wait-map needed before them.
-#417: BEFORE the lease, the job is refused (rc 2, nothing sent) when its commands (worst-case seconds per command: ensure_build ~420, set_good ~155, to_game / scene-load ~612, press 5, peek 13, poke/screenshot 8, health/settle/get/put 30: measured p95, #422)
+#446: `--fit --ticket N CMD...` (also --restore TAG) sends nothing and takes no lease: it prints the estimate per command, the total, the ticket time left to the job's soft end (the bridge's own ledger and 60 s margin) and FITS (rc 0) / REFUSED (rc 2).
+Estimates are typical times x 1.3 (img319_job.TYPICAL_S, source and date there), the link-drop allowance once per job; deploys and loaders keep their worst case.
+#417: BEFORE the lease, the job is refused (rc 2, nothing sent) when its commands (seconds per command: ensure_build ~420, set_good ~155, to_game / scene-load ~612 worst cases; peek ~1.6, buttons ~1.8, poke ~0.7, health ~4, screenshot ~5 (fetch=true ~18), menu_path page1 ~130 typical x1.3, #446; settle/get/put 30: p95, #422)
 plus, with --restore, the restore (~620 s) do not fit the ticket time left to the job's soft end (the bridge's HW_JOB_SOFT: ticket budget 30 min + waivers, minus what the ticket used). The default per-command --budget (150 s)
 is no cause: a loader or deploy carries its own step deadline, but only up to that soft end, so a job that has 261 s of ticket left cannot run a ~612 s menu load (job 411): give the job its own small ticket slice or a waiver, not a bigger --budget.
 --no-fit-check skips this check. With --restore the restore time is reserved: the commands' soft end is set that much earlier, so they cannot use it up.
@@ -13,7 +15,7 @@ Job files are `<id>.json` in agent/jobs (a `.request.json` is never picked up). 
 Every job ends with a cold reboot at the lease release (the bridge runs it after the job; it is not part of the commands above).
 --restore TAG: after the last command, also after a failed one or a job error, put the default build back (img319_job.restore: set_good t291cpta, ensure_build TAG retry + require_deployed, health; it prints `restore ...` lines and a RESTORE FAILED line); the job's rc stays the failing command's, or 3 when only the restore failed.
 set_good and ensure_build carry their own job-mode deadline (about 155 s / the deploy wait), still inside the job's ticket budget.
-#425: 'menu_ready' brings the console to a DRAWN main menu from the attract demo / a bare background / a level (START, START, B as needed, to_menu in a level) and fails the job when the footer-rule screenshot reading (hw.menu_widget_view) shows no widget; 'menu_path NAME' (profile | mod_options | page1..page4 | resolution) does menu_ready, then walks the 411/412 presses with one such look per stage. Fit estimates: img319_job PLAIN_S / hw.menu_path_s.
+#425: 'menu_ready' brings the console to a DRAWN main menu from the attract demo / a bare background / a level (START, START, B as needed, to_menu in a level) and fails the job when the footer-rule screenshot reading (hw.menu_widget_view) shows no widget; 'menu_path NAME' (profile | mod_options | page1..page4 | resolution) does menu_ready, then walks the 411/412 presses with one such look per stage. Fit estimates: img319_job TYPICAL_S / hw.menu_path_s.
 #283: 'profile stock|owner [WAIT_S]' puts the console in a hardware profile (stock = slow disk mode 1 + g_slow_pm 1910, owner = disk off + 1000), prints one `profile {json}` line
 (before / after / in_force) and fails unless both are in force; 'profile status' prints the live state. The job puts both back when it ends, also after a failed command.
 A reboot (ensure_build, relaunch, a crash) resets the profile: give `profile` after the last one. tools/measure/stock_profile.py has the details."""
@@ -32,6 +34,13 @@ if '--restore' in argv:                                                       # 
     i = argv.index('--restore')
     if i + 1 >= len(argv) or argv[i + 1].startswith('-') or argv[i + 1] == ';;': print('hw_cmds_job: --restore needs a build TAG', file=sys.stderr); sys.exit(2)
     restore_tag = argv[i + 1]; argv = argv[:i] + argv[i + 2:]
+fit_only, fit_ticket = '--fit' in argv, None                                  # #446: --fit --ticket N: print the estimate, the ticket time left and FITS / REFUSED; sends nothing, takes no lease
+if fit_only: argv = [x for x in argv if x != '--fit']
+if '--ticket' in argv:
+    i = argv.index('--ticket')
+    if i + 1 >= len(argv) or not argv[i + 1].isdigit(): print('hw_cmds_job: --ticket needs the issue number', file=sys.stderr); sys.exit(2)
+    fit_ticket = int(argv[i + 1]); argv = argv[:i] + argv[i + 2:]
+if fit_only and fit_ticket is None: print('hw_cmds_job: --fit needs --ticket N (the ticket whose console time is checked)', file=sys.stderr); sys.exit(2)
 crash_hunt = '--crash-hunt' in argv
 cmds, cur = [], []
 for a in (x for x in argv if x not in ('--crash-hunt', '--no-fit-check')):
@@ -63,6 +72,7 @@ bad = None if at else menu_wait_map(cmds)
 if bad:                                                                        # before the lease: nothing sent, nothing to undo
     print('hw_cmds_job: refused: `%s` with no to_game / scene-load / scene-prepare before it: wait-map waits for screen=game and the console sits on the menu after an ensure_build / relaunch; '
           'put the load first (scene-load / scene-prepare wait for the level themselves)' % ' '.join(bad), file=sys.stderr); sys.exit(2)
+if fit_only: sys.exit(0 if IJ.fit_report(hw, cmds, restore_tag, fit_ticket, cmd_at=cmd_at, continuation=at) else 2)   # #446: the same estimate and ledger as the check below; no lease, nothing sent
 fit_check = '--no-fit-check' not in argv
 bad = IJ.fit_problem(hw, cmds, restore_tag, hw.JOB_SOFT, cmd_at=cmd_at) if fit_check and not at else None
 if bad:                                                                        # #417: before the lease: a job whose commands + restore cannot fit its ticket time is refused, not started
