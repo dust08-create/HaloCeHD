@@ -24,9 +24,9 @@
   tex_filter_hook, tf_eligible, settex_hook
 - `src/asm/40_gpu_timing.asm` (551 lines): GPU TIMING (PERF STATS overlay)
   t0d_rw, t0d_pr, cv0_p0, hyb_p0, gm_wb, gm_sky, gm_prep, gm_obj, gm_bsp1, gm_bsp1e, gm_lgt, gm_dc1, gm_shd, gm_dc2, gm_spl, gm_lmap, gm_p2, gm_p3, gm_p4, gm_trs, gm_p6, gm_bspe, gm_tr1, gm_wat, gm_tr2, gm_fog, gm_post, gm_common, scope_wrap, vsm_hook, nup_hook
-- `src/asm/41_clear.asm` (171 lines): A3: drop the redundant COLOUR clear of the main target at window
+- `src/asm/41_clear.asm` (167 lines): A3: drop the redundant COLOUR clear of the main target at window
   clr_hook, clr_fix, popts_hotkey
-- `src/asm/42_gov_glue_ab.asm` (353 lines): GOVERNOR (PERF OPTIMIZATIONS on): per-frame CPU time from the TSC.
+- `src/asm/42_gov_glue_ab.asm` (345 lines): GOVERNOR (PERF OPTIMIZATIONS on): per-frame CPU time from the TSC.
   gov_tick, gov_step, stats_tier, stats_rec_free, popts_update
 - `src/asm/43_lights.asm` (420 lines): A1: scissor the dynamic light passes. dynamic lights 0x93C00 and
   lsc_544d0, lsc_547a0, lsc_common, lgt_rdraw, lgt_volume, scis_n
@@ -202,8 +202,8 @@
   pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_rdmsr, pf_wrmsr, pf_pmc_rd, pf_pmc_prog, pf_pmc_boot, pf_tl_pmc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms
 - `src/pf.h` (395 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
   pf_now, pf_clk, pf_to_us, pf_k, pf_sp_leave, pf_rg_enter, pf_rg_leave, pf_lf_enter, pf_lf_leave, pf_lw_t0, pf_lw_t1, pf_lw_enter, pf_lw_leave, hl_leave, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo
-- `src/pf_ov.c` (465 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
-  ov_dec, ov_us, ov_tenths, ov_sl, ov_pair, ov_nv2a_mhz, ov_avg, ov_seam_line, ov_wrap, ov_line2, ov_dash, ov_wms, ov_gms, ov_pct, ov_ph, ov_n_l1, ov_n_l2, ov_n_l3, ov_tag_tears, ov_d_state, ov_d_load, ov_d_cpu, ov_phs, ov_d_gpu, ov_d_idle, ov_d_gov, ov_d_occ, ov_n_detail, ov_new_reset, ov_build_new, pf_ov_build
+- `src/pf_ov.c` (532 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
+  ov_dec, ov_us, ov_tenths, ov_sl, ov_pair, ov_nv2a_mhz, ov_avg, ov_seam_line, ov_wrap, ov_line2, ov_dash, ov_wms, ov_gms, ov_pct, ov_ph, ov_n_l1, ov_n_l2, ov_n_l3, ov_tag_tears, ov_d_state, ov_d_load, ov_d_cpu, ov_phs, ov_d_gpu, ov_d_idle, ov_d_gov, ov_d_occ, ov_n_detail, ov_dev_tag, ov_dev_net, ov_new_reset, ov_build_new, ov_text, pf_ov_build, ov_set_lv, pf_ov_sync, pf_ov_cycle
 - `src/pf_q.h` (161 lines): pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
 
 - `src/playtest/64_playtest.asm` (1221 lines): PART 4b  PLAYTEST FLAVOUR (build.py --playtest only; design docs/modules/playtest.md, )
@@ -248,6 +248,7 @@
   nmx_obj, nmx_sum, nmx_nodes, nmx_full, nmx_cheap, nmx_fp, tkd_alloc, tkd_tick, tkg_obj, tkd_anim, tkg_root, tkg_tan, tkg_tadd, tkg_cams, tkg_drawn, tkg_mclass, tkg_gclass, tkd_vclass, tkd_pre, tkd_post, nmx_pre, nmx_post, aip_pre, aip_post, att_pre, att_post, obi_pre, obi_post
 - `src/ui_inject.c` (372 lines): ui_inject.c - the ui module's MOD OPTIONS tag injection (#412, slice U2 of #55; #included by occ.c after ui_opts.c).
   ui_cp, ui_zero, ui_tagid, ui_salloc, ui_clone, ui_wbytes, ui_ustr, ui_child, ui_row_label, ui_page, ui_wp_off, ui_wp_on, ui_build, ui_inject, ui_boot
+- `src/ui_opts.c` (348 lines): ui_opts.c - the ui module's option registry and settings (#411, slice U1 of #55; #included by occ.c after fsx.c).
 - `src/ui_menu.c` (220 lines): ui_menu.c - the ui module's MOD OPTIONS menu events (#413, slice U3 of #55; #included by occ.c after ui_inject.c).
   ui_page_of, ui_row_spinner, ui_opts_init, ui_opts_save, ui_aa_ok, ui_aa_skip, ui_edit_list, ui_help, ui_gdi2
 - `src/ui_opts.c` (340 lines): ui_opts.c - the ui module's option registry and settings (#411, slice U1 of #55; #included by occ.c after fsx.c).
@@ -260,8 +261,8 @@
   check, Kernel, slot, vm, mmq, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
-- `tests/emu_res.py` (897 lines): !/usr/bin/env python3
-  Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60
+- `tests/emu_res.py` (940 lines): !/usr/bin/env python3
+  Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60, st_lines, st_page, st_lv, press
 - `tests/emu_telem.py` (1199 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc ...
 - `tests/emu_xnet.py` (200 lines): !/usr/bin/env python3

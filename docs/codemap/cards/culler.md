@@ -4,6 +4,7 @@ Decide which game geometry cannot contribute visible pixels (`occ_cull`, `occ_ob
 
 State: default-on in release · g_occ_on=2. verification not recorded.
 Release cave: <span title="140767 bytes">137 KB</span> (includes alignment).
+Release cave: <span title="140755 bytes">137 KB</span> (includes alignment).
 
 ## Routines
 
@@ -33,7 +34,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 ## Neighbours
 
 Calls: build (6), dev (9), frame (1), fx (3), geaa (9), gpu (50), hal (20), memory (1), profiling (8).
-Called by: build (2), crash (2), dev (23), frame (6), fx (9), geaa (50), governor (6), gpu (23), memory (7), playtest (8), shadows (1).
+Called by: build (2), crash (2), dev (23), frame (6), fx (9), geaa (50), governor (6), gpu (25), memory (7), playtest (8), shadows (1).
 
 ## Buffers and lifetime
 
