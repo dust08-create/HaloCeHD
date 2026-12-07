@@ -446,6 +446,7 @@ fn fix_codemap(o: &Opts) -> Result<bool, String> {
     // first, before the base check and the lock wait: the one thing the author must know is to commit src/ (#155)
     uncommitted_src(&root)?;
     check_base(&root)?;
+    let _admitted = admit::admit(&cache_dir(), &mut |l| println!("gate: {l}"));
     let _lock = take_lock(&root)?;
     let t0 = Instant::now();
     let head = git::commit(&root, "HEAD")?;

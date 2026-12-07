@@ -235,7 +235,7 @@ mod tests {
     #[test]
     fn a_long_wait_never_starves() {
         let busy = Load { busy_pct: 100, free_mb: 100 };
-        assert!(matches!(decide(busy, 5, MAX_WAIT - Duration::from_secs(1), 9), Decision::Wait { .. }));
+        assert!(matches!(decide(busy, 5, MAX_WAIT.saturating_sub(Duration::from_secs(1)), 9), Decision::Wait { .. }));
         assert!(matches!(decide(busy, 5, MAX_WAIT, 9), Decision::Run(n) if n.contains("going on anyway")));
     }
 
