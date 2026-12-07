@@ -313,10 +313,8 @@ ds_probe	tl_readable
 dump_dwords	addr_ok
 dump_dwords	crlf
 dump_dwords	put_hex8_a
-dv_contig_alloc	ar_page
 dv_contig_alloc	dv_book
 dv_contig_alloc	fr_contig_alloc
-dv_contig_free	ar_page
 dv_contig_free	dv_book
 dv_contig_free	fr_contig_free
 dv_dev	dv_book
@@ -324,11 +322,9 @@ dv_dev	dv_pool_sz
 dv_dev	m64_account
 dv_page_alloc	dv_book
 dv_page_alloc	kx_export
-dv_page_alloc	kx_has
 dv_pool_alloc	dv_book
 dv_pool_alloc	dv_pool_sz
 dv_pool_alloc	fr_pool_alloc
-dv_pool_sz	ar_page
 dyn_request	dyn_write_mode
 dyn_set_level	dyn_write_mode
 dyn_set_level	quarter_resize

@@ -72,7 +72,7 @@
   dm_stock, dm_seek, dm_xfer, dm_svc, dm_request, dm_sleep, dkb_stale
 - `src/dev/disk_sim.c` (500 lines): disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
   ds_probe, dk_us, dk_clear, dk_wrap, dk_wait, dk_sys, dk_wr2, dk_resolve, dk_install, dk_restore, dk_fail, dk_set_mode, dk_stop, dk_watch, dkb_open, dkb_end, dkb_tick, dk_tick
-- `src/dev/dv_mem.c` (174 lines): dv_mem.c - dev and playtest-only memory (memory module; TELEM and PLAYTEST builds only: the release has none of it, <span title="0 bytes">0 B</span>, D-arch-151).
+- `src/dev/dv_mem.c` (176 lines): dv_mem.c - dev and playtest-only memory (memory module; TELEM and PLAYTEST builds only: the release has none of it, <span title="0 bytes">0 B</span>, D-arch-151).
   dv_pool_sz, dv_book, dv_dev, fr_track, fr_check_word, fr_check_mem, fr_pool_alloc, fr_contig_alloc, fr_untrack, fr_unbook, fr_pool_free, fr_contig_free, dv_pool_alloc, dv_contig_alloc, dv_contig_free, dv_pool_alloc, dv_contig_alloc, dv_contig_free, dv_page_alloc
 - `src/dev/ea_skin.c` (109 lines): ea_skin.c - : HARDWARE EDGE AA for skinned characters, a dev-only EXPERIMENT. TELEM builds only (telem
   ea_dd, ea_far, ea_sel, ea_key, ea_pre, ea_post

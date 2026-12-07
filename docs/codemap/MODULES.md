@@ -1278,7 +1278,7 @@ dv_mem.c - dev and playtest-only memory (memory module; TELEM and PLAYTEST build
 
 - Exports / asm entry labels (source candidates): `dv_contig_alloc`, `dv_contig_free`, `dv_page_alloc`, `dv_pool_alloc`, `dv_pool_sz`, `fr_contig_alloc`, `fr_contig_free`, `fr_pool_alloc`, `fr_pool_free`
 - Exported data (source candidates): `dv_img`, `dv_mem`, `fr_mem_live`, `fr_mem_overflow`, `fr_mem_peak`, `fr_mem_used`
-- Calls modules: `src/dev/fr.c`, `src/dev/mem64.c`, `src/gpu_arena.c`, `src/helpers.h`, `src/occ.c`
+- Calls modules: `src/dev/fr.c`, `src/dev/mem64.c`, `src/helpers.h`, `src/occ.c`
 - Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/45_occ_glue.asm`, `src/dev/burst.c`, `src/dev/fr.c`, `src/dev/gpu_pass.c`, `src/dev/mem64.c`, `src/dev/occ_hyb.c`, `src/dev/telem.c`, `src/playtest/64_playtest.asm`, `src/playtest/pt_crash.c`
 - Reads (candidate): `dv_mem`, `fr_mem`, `fr_mem_live`, `fr_mem_overflow`, `fr_mem_peak`, `fr_mem_used`, `i`, `k`, `m64_dev`, `m64_on`
 - Writes (candidate, includes pointer arguments): `dv_mem`, `fr_mem`, `fr_mem_live`, `fr_mem_overflow`, `fr_mem_peak`, `fr_mem_used`, `i`, `k`, `m64_dev`, `m64_on`
@@ -1313,16 +1313,14 @@ flowchart LR
   n8 --> n0
   n9["src/dev/telem.c"]
   n9 --> n0
-  n10["src/gpu_arena.c"]
+  n10["src/helpers.h"]
   n0 --> n10
-  n11["src/helpers.h"]
+  n11["src/occ.c"]
   n0 --> n11
-  n12["src/occ.c"]
-  n0 --> n12
-  n13["src/playtest/64_playtest.asm"]
+  n12["src/playtest/64_playtest.asm"]
+  n12 --> n0
+  n13["src/playtest/pt_crash.c"]
   n13 --> n0
-  n14["src/playtest/pt_crash.c"]
-  n14 --> n0
 ```
 
 ## src/dev/ea_skin.c
@@ -2110,16 +2108,14 @@ gpu_arena.c - the OFFSCREEN ARENA, stage S2 (design docs/modules/memory.md; owne
 - Exports / asm entry labels (source candidates): `ar_hdr`, `ar_place`, `arena_bind`, `arena_switch`, `mm_batch_get`, `mm_batch_ok`, `mm_draw`, `mm_frame`, `mm_put`, `mm_q_live`, `mm_tex`, `mm_vp`, `mm_window`
 - Exported data (source candidates): `ar_qbpp`, `arena_act`, `arena_app`, `arena_on`, `arena_st`, `mm_hmax`, `mm_st`
 - Calls modules: `src/gpu_surf.c`, `src/occ.c`
-- Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`, `src/asm/40_gpu_timing.asm`, `src/dev/62_telem.asm`, `src/dev/dv_mem.c`, `src/shd_batch.c`
+- Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`, `src/asm/40_gpu_timing.asm`, `src/dev/62_telem.asm`, `src/shd_batch.c`
 - Reads (candidate): `ar_bytes`, `ar_h`, `ar_hslot`, `ar_lay`, `ar_lrel`, `ar_qbpp`, `ar_rt`, `ar_s`, `ar_touch`, `ar_va`, `arena_act`, `arena_on`, `arena_st`, `fc_wnd`, `h`, `i`, `k`, `mm_gen`, `mm_hmax`, `mm_ix`, `mm_lbytes`, `mm_live_gen`, `mm_loff`, `mm_lva`, `mm_s`, `mm_st`, `ok`, `slot`, `struct`, `v`
 - Writes (candidate, includes pointer arguments): `ar_bytes`, `ar_h`, `ar_lay`, `ar_lrel`, `ar_rt`, `ar_s`, `ar_touch`, `ar_va`, `arena_act`, `arena_app`, `arena_st`, `fc_wnd`, `h`, `i`, `k`, `mm_gen`, `mm_ix`, `mm_lbytes`, `mm_live_gen`, `mm_loff`, `mm_lva`, `mm_s`, `mm_st`, `ok`, `v`
 - Address references (indirect access unknown): none observed
-- Frame phases (call reachability, conditional): `GM_POST`, `GM_PRESENT`, `GM_SKY`, `GM_WB`
+- Frame phases (call reachability, conditional): `GM_PRESENT`, `GM_WB`
 - Ownership regions (ids do not imply order): none observed
 - Map evidence: none observed
   - `GM_WB` marker: src/asm/40_gpu_timing.asm:29
-  - `GM_SKY` marker: src/asm/40_gpu_timing.asm:30
-  - `GM_POST` marker: src/asm/40_gpu_timing.asm:51
   - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
 
 ```mermaid
@@ -2133,14 +2129,12 @@ flowchart LR
   n3 --> n0
   n4["src/dev/62_telem.asm"]
   n4 --> n0
-  n5["src/dev/dv_mem.c"]
-  n5 --> n0
-  n6["src/gpu_surf.c"]
+  n5["src/gpu_surf.c"]
+  n0 --> n5
+  n6["src/occ.c"]
   n0 --> n6
-  n7["src/occ.c"]
-  n0 --> n7
-  n8["src/shd_batch.c"]
-  n8 --> n0
+  n7["src/shd_batch.c"]
+  n7 --> n0
 ```
 
 ## src/gpu_ctx.c

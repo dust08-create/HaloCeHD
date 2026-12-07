@@ -20,7 +20,7 @@ Release cave: <span title="7334 bytes">7.16 KB</span> (includes alignment).
 - `sse_rsqrt` — sse_rsqrt: calculates a fast reciprocal square root for per-triangle, per-edge and per-query geometry using one hardware estimate and one refinement step (src/helpers.h:33)
 - `cold_boot_handler` — cold_boot_handler: performs a full console reset through bounded low-level hardware operations when a cold restart is required (src/asm/10_core_hooks.asm:277)
 - `smc_reset_polled` — smc_reset_polled: performs a full console reset through bounded low-level hardware operations when a cold restart is required (src/asm/10_core_hooks.asm:331)
-- `kx_has` — kx_has: finds or checks a console-kernel export when shared helpers need a system service (src/helpers.h:51)
+- `occ_node_r` — occ_node_r: gives the culler the safe bound radius (never too small) for one node from its squared distance (src/helpers.h:26)
 - 42 more supporting routines; request `--card build --routine NAME` for a contract.
 
 ## Hooks
@@ -36,7 +36,7 @@ Release cave: <span title="7334 bytes">7.16 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: crash (1), culler (2), dev (5), gpu (7), memory (3), playtest (1), ui (2).
-Called by: crash (6), culler (6), dev (66), filesystem (14), frame (1), geaa (22), memory (4), profiling (6).
+Called by: crash (6), culler (6), dev (66), filesystem (14), frame (1), geaa (22), memory (3), profiling (6).
 
 ## Buffers and lifetime
 

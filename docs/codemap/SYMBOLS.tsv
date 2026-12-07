@@ -390,25 +390,25 @@ dkb_open	func	src/dev/disk_sim.c	413	-
 dkb_end	func	src/dev/disk_sim.c	421	-
 dkb_tick	func	src/dev/disk_sim.c	427	-
 dk_tick	func	src/dev/disk_sim.c	486	-
-dv_pool_sz	func	src/dev/dv_mem.c	25	-
-dv_book	func	src/dev/dv_mem.c	26	-
-dv_dev	func	src/dev/dv_mem.c	29	-
-fr_track	func	src/dev/dv_mem.c	42	-
-fr_check_word	func	src/dev/dv_mem.c	63	-
-fr_check_mem	func	src/dev/dv_mem.c	68	-
-fr_pool_alloc	func	src/dev/dv_mem.c	74	-
-fr_contig_alloc	func	src/dev/dv_mem.c	95	-
-fr_untrack	func	src/dev/dv_mem.c	117	-
-fr_unbook	func	src/dev/dv_mem.c	132	-
-fr_pool_free	func	src/dev/dv_mem.c	137	-
-fr_contig_free	func	src/dev/dv_mem.c	138	-
-dv_pool_alloc	func	src/dev/dv_mem.c	140	-
-dv_contig_alloc	func	src/dev/dv_mem.c	141	-
-dv_contig_free	func	src/dev/dv_mem.c	143	-
-dv_pool_alloc	func	src/dev/dv_mem.c	145	-
-dv_contig_alloc	func	src/dev/dv_mem.c	151	-
-dv_contig_free	func	src/dev/dv_mem.c	157	-
-dv_page_alloc	func	src/dev/dv_mem.c	165	mem64's ledger does not see it; mem64 hands the wall chunk back around it, m64_kbc). Cached RW, 4 KB aligned. 0 = the kernel refused.
+dv_pool_sz	func	src/dev/dv_mem.c	26	-
+dv_book	func	src/dev/dv_mem.c	27	-
+dv_dev	func	src/dev/dv_mem.c	30	-
+fr_track	func	src/dev/dv_mem.c	43	-
+fr_check_word	func	src/dev/dv_mem.c	64	-
+fr_check_mem	func	src/dev/dv_mem.c	69	-
+fr_pool_alloc	func	src/dev/dv_mem.c	75	-
+fr_contig_alloc	func	src/dev/dv_mem.c	96	-
+fr_untrack	func	src/dev/dv_mem.c	118	-
+fr_unbook	func	src/dev/dv_mem.c	133	-
+fr_pool_free	func	src/dev/dv_mem.c	138	-
+fr_contig_free	func	src/dev/dv_mem.c	139	-
+dv_pool_alloc	func	src/dev/dv_mem.c	141	-
+dv_contig_alloc	func	src/dev/dv_mem.c	142	-
+dv_contig_free	func	src/dev/dv_mem.c	144	-
+dv_pool_alloc	func	src/dev/dv_mem.c	146	-
+dv_contig_alloc	func	src/dev/dv_mem.c	152	-
+dv_contig_free	func	src/dev/dv_mem.c	158	-
+dv_page_alloc	func	src/dev/dv_mem.c	166	mem64's ledger does not see it; mem64 hands the wall chunk back around it, m64_kbc). Cached RW, 4 KB aligned. 0 = the kernel refused.
 ea_dd	func	src/dev/ea_skin.c	43	the object sphere (ctx +0xAC) of a biped's own part: squared distance to the camera, else -1
 ea_far	func	src/dev/ea_skin.c	54	-
 ea_sel	func	src/dev/ea_skin.c	57	occ_scen_part (part_wrap's capture path, before the GEAA record): 1 = wrap this part; 2 = also skip its GEAA record

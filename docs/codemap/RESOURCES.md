@@ -1473,25 +1473,25 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/dev/dv_mem.c
 
 - **fr_mem** — array;
-  - Allocation / declaration / doc: `src/dev/dv_mem.c:38`; owner: `src/dev/dv_mem.c`; size/formula: `(FR_MEM_N) * sizeof(struct fr_mem)`
+  - Allocation / declaration / doc: `src/dev/dv_mem.c:39`; owner: `src/dev/dv_mem.c`; size/formula: `(FR_MEM_N) * sizeof(struct fr_mem)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM) \|\| defined(PLAYTEST)) && (defined(FLIGHTREC))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/dv_mem.c:117 fr_untrack`, `src/dev/dv_mem.c:42 fr_track`, `src/dev/fr.c:119 fr_guard_step`, `src/dev/fr.c:151 fr_load`
-  - Writers (candidate): `src/dev/dv_mem.c:117 fr_untrack`, `src/dev/dv_mem.c:42 fr_track`, `src/dev/fr.c:119 fr_guard_step`
+  - Readers (candidate): `src/dev/dv_mem.c:118 fr_untrack`, `src/dev/dv_mem.c:43 fr_track`, `src/dev/fr.c:119 fr_guard_step`, `src/dev/fr.c:151 fr_load`
+  - Writers (candidate): `src/dev/dv_mem.c:118 fr_untrack`, `src/dev/dv_mem.c:43 fr_track`, `src/dev/fr.c:119 fr_guard_step`
 - **fr_mem_used** — array;
-  - Allocation / declaration / doc: `src/dev/dv_mem.c:39`; owner: `src/dev/dv_mem.c`; size/formula: `(2) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/dev/dv_mem.c:40`; owner: `src/dev/dv_mem.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM) \|\| defined(PLAYTEST)) && (defined(FLIGHTREC))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/dv_mem.c:117 fr_untrack`, `src/dev/dv_mem.c:42 fr_track`, `src/dev/fr.c:151 fr_load`
-  - Writers (candidate): `src/dev/dv_mem.c:117 fr_untrack`, `src/dev/dv_mem.c:42 fr_track`
+  - Readers (candidate): `src/dev/dv_mem.c:118 fr_untrack`, `src/dev/dv_mem.c:43 fr_track`, `src/dev/fr.c:151 fr_load`
+  - Writers (candidate): `src/dev/dv_mem.c:118 fr_untrack`, `src/dev/dv_mem.c:43 fr_track`
 - **fr_mem_peak** — array;
-  - Allocation / declaration / doc: `src/dev/dv_mem.c:39`; owner: `src/dev/dv_mem.c`; size/formula: `(2) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/dev/dv_mem.c:40`; owner: `src/dev/dv_mem.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM) \|\| defined(PLAYTEST)) && (defined(FLIGHTREC))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/dv_mem.c:42 fr_track`, `src/dev/fr.c:151 fr_load`
-  - Writers (candidate): `src/dev/dv_mem.c:42 fr_track`
+  - Readers (candidate): `src/dev/dv_mem.c:43 fr_track`, `src/dev/fr.c:151 fr_load`
+  - Writers (candidate): `src/dev/dv_mem.c:43 fr_track`
 - **p** — allocation via fr_pool_alloc;
-  - Allocation / declaration / doc: `src/dev/dv_mem.c:140`; owner: `src/dev/dv_mem.c`; size/formula: `n`
+  - Allocation / declaration / doc: `src/dev/dv_mem.c:141`; owner: `src/dev/dv_mem.c`; size/formula: `n`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(TELEM) \|\| defined(PLAYTEST)) && (defined(FLIGHTREC))) && (defined(TELEM) \|\| defined(PLAYTEST)) && (defined(FLIGHTREC)); lifetime: unknown (inspect free/reset path)
   - Readers (candidate): none observed
-  - Writers (candidate): `src/dev/dv_mem.c:140 dv_pool_alloc`
+  - Writers (candidate): `src/dev/dv_mem.c:141 dv_pool_alloc`
 
 ## src/dev/ea_skin.c
 
