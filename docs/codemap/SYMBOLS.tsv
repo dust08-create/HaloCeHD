@@ -133,9 +133,9 @@ clr_fix	label	src/asm/41_clear.asm	57	(alpha-tested holes, sky-less areas, gaps)
 popts_hotkey	label	src/asm/41_clear.asm	83	-
 gov_tick	label	src/asm/42_gov_glue_ab.asm	9	-
 gov_step	label	src/asm/42_gov_glue_ab.asm	40	-
-stats_tier	label	src/asm/42_gov_glue_ab.asm	249	(FULL), g_gmark (GPU markers: LIGHT = window begin + end only, FULL = all)
-stats_rec_free	label	src/asm/42_gov_glue_ab.asm	285	-
-popts_update	label	src/asm/42_gov_glue_ab.asm	307	stall, decal stacking limit and small-shadow blur skip check g_popts_on directly)
+stats_tier	label	src/asm/42_gov_glue_ab.asm	249	not DEV = window begin + end only, DEV = all)
+stats_rec_free	label	src/asm/42_gov_glue_ab.asm	279	-
+popts_update	label	src/asm/42_gov_glue_ab.asm	301	stall, decal stacking limit and small-shadow blur skip check g_popts_on directly)
 lsc_544d0	label	src/asm/43_lights.asm	22	-
 lsc_547a0	label	src/asm/43_lights.asm	27	-
 lsc_common	label	src/asm/43_lights.asm	31	-
@@ -1168,37 +1168,43 @@ rt_tsc	func	src/pf.h	305	-
 s291_leave	func	src/pf.h	325	-
 s291_pc	func	src/pf.h	336	the nodes composed so far as a mask. hit_last = nodes the previous call's key already had, hit_full = nodes any earlier call of the frame had.
 s291_memo	func	src/pf.h	340	-
-ov_dec	func	src/pf_ov.c	50	text
-ov_us	func	src/pf_ov.c	58	-
-ov_tenths	func	src/pf_ov.c	65	-
-ov_sl	func	src/pf_ov.c	66	-
-ov_pair	func	src/pf_ov.c	68	-
-ov_nv2a_mhz	func	src/pf_ov.c	69	-
-ov_avg	func	src/pf_ov.c	79	-
-ov_seam_line	func	src/pf_ov.c	85	the GEAA counters line (was stats_seam_line; FULL, GEAA on)
-ov_wrap	func	src/pf_ov.c	109	indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated)
-ov_line2	func	src/pf_ov.c	146	the whole text: tier FPS / LIGHT lines, then the load line and (FULL) the phase / GEAA / OPTS / OCC / tags lines -> st_text (was stats_build)
-ov_dash	func	src/pf_ov.c	189	-
-ov_wms	func	src/pf_ov.c	190	-
-ov_gms	func	src/pf_ov.c	191	-
-ov_pct	func	src/pf_ov.c	195	-
-ov_ph	func	src/pf_ov.c	204	-
-ov_n_l1	func	src/pf_ov.c	211	-
-ov_n_l2	func	src/pf_ov.c	224	-
-ov_n_l3	func	src/pf_ov.c	236	-
-ov_tag_tears	func	src/pf_ov.c	253	-
-ov_d_state	func	src/pf_ov.c	254	-
-ov_d_load	func	src/pf_ov.c	272	-
-ov_d_cpu	func	src/pf_ov.c	283	-
-ov_phs	func	src/pf_ov.c	293	-
-ov_d_gpu	func	src/pf_ov.c	299	-
-ov_d_idle	func	src/pf_ov.c	305	-
-ov_d_gov	func	src/pf_ov.c	322	-
-ov_d_occ	func	src/pf_ov.c	340	-
-ov_n_detail	func	src/pf_ov.c	358	-
-ov_new_reset	func	src/pf_ov.c	419	-
-ov_build_new	func	src/pf_ov.c	433	-
-pf_ov_build	func	src/pf_ov.c	453	-
+ov_dec	func	src/pf_ov.c	69	text
+ov_us	func	src/pf_ov.c	77	-
+ov_tenths	func	src/pf_ov.c	84	-
+ov_sl	func	src/pf_ov.c	85	-
+ov_pair	func	src/pf_ov.c	87	-
+ov_nv2a_mhz	func	src/pf_ov.c	88	-
+ov_avg	func	src/pf_ov.c	98	-
+ov_seam_line	func	src/pf_ov.c	104	the GEAA counters line (was stats_seam_line; FULL, GEAA on)
+ov_wrap	func	src/pf_ov.c	128	indented 4 spaces; rebuilt in st_wbuf (asm-owned, like st_text) and copied back (both OV_TEXT_N wchars; the output is cut at the end, always NUL NUL terminated)
+ov_line2	func	src/pf_ov.c	165	the whole text: tier FPS / LIGHT lines, then the load line and (FULL) the phase / GEAA / OPTS / OCC / tags lines -> st_text (was stats_build)
+ov_dash	func	src/pf_ov.c	208	-
+ov_wms	func	src/pf_ov.c	209	-
+ov_gms	func	src/pf_ov.c	210	-
+ov_pct	func	src/pf_ov.c	214	-
+ov_ph	func	src/pf_ov.c	223	-
+ov_n_l1	func	src/pf_ov.c	230	-
+ov_n_l2	func	src/pf_ov.c	244	-
+ov_n_l3	func	src/pf_ov.c	256	-
+ov_tag_tears	func	src/pf_ov.c	273	-
+ov_d_state	func	src/pf_ov.c	274	-
+ov_d_load	func	src/pf_ov.c	285	-
+ov_d_cpu	func	src/pf_ov.c	296	-
+ov_phs	func	src/pf_ov.c	306	-
+ov_d_gpu	func	src/pf_ov.c	312	-
+ov_d_idle	func	src/pf_ov.c	318	-
+ov_d_gov	func	src/pf_ov.c	335	-
+ov_d_occ	func	src/pf_ov.c	353	-
+ov_n_detail	func	src/pf_ov.c	371	-
+ov_dev_tag	func	src/pf_ov.c	423	-
+ov_dev_net	func	src/pf_ov.c	438	-
+ov_new_reset	func	src/pf_ov.c	454	-
+ov_build_new	func	src/pf_ov.c	469	-
+ov_text	func	src/pf_ov.c	495	-
+pf_ov_build	func	src/pf_ov.c	502	-
+ov_set_lv	func	src/pf_ov.c	514	-
+pf_ov_sync	func	src/pf_ov.c	519	-
+pf_ov_cycle	func	src/pf_ov.c	526	-
 pt_boot	label	src/playtest/64_playtest.asm	42	Boot (crash_init): buffers + the #UD gate .
 pt_idt_hook	label	src/playtest/64_playtest.asm	71	Cost: none until a #UD (one IDT entry rewritten at boot).
 pt_idt_restore	label	src/playtest/64_playtest.asm	108	telem_kexec (PTAGENT): put the kernel's #UD entry back before the warm reboot. Registers clobbered (kexec never returns).
@@ -1788,6 +1794,10 @@ ifb	py	tests/emu_res.py	606	-
 frames	py	tests/emu_res.py	670	-
 model	py	tests/emu_res.py	682	-
 model60	py	tests/emu_res.py	694	-
+st_lines	py	tests/emu_res.py	710	-
+st_page	py	tests/emu_res.py	711	-
+st_lv	py	tests/emu_res.py	718	-
+press	py	tests/emu_res.py	719	-
 _virt_tsc	py	tests/emu_telem.py	20	-
 _intr	py	tests/emu_telem.py	30	-
 check	py	tests/emu_telem.py	48	-
