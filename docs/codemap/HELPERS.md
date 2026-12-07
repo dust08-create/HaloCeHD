@@ -645,8 +645,8 @@ All C functions are included, including static helpers; purpose groups are name/
 - `u32 t163_check(const u32 *sp, u32 caller)` — `src/dev/trap163.c:98`; Returns the capture kind (0 = clean): the asm puts a breadcrumb in the crash-log ring.; flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all)
 - `void t163_tick(void)` — `src/dev/trap163.c:144`; ; flavour: ((defined(TELEM)) && (defined(FLIGHTREC))) && (all)
 - `static float fc_half_tan(void)` — `src/fctx.c:24`; retired half_tan of occ_objects.c (the host test compares bits); flavour: all
-- `int32_t fc_players(void)` — `src/fctx.c:41`; ; flavour: all
-- `void fc_window(void)` — `src/fctx.c:47`; ; flavour: all
+- `int32_t fc_players(int guard)` — `src/fctx.c:44`; guard = 1: 0 without the block (fc_window); flavour: all
+- `void fc_window(void)` — `src/fctx.c:50`; ; flavour: all
 - `static void shd_scis_life(enum shd_life_ev ev, const rect_ndc_t *r)` — `src/features/shadows.c:52`; Every event leaves scissoring unset while receiver clipping is disabled.; flavour: all
 - `void shd_walk_begin(uint32_t shadow)` — `src/features/shadows.c:77`; ; flavour: all
 - `uint32_t shd_rank(uint32_t shadow)` — `src/features/shadows.c:103`; blur is skipped (the rule of shd_walk_begin / shd_blur_wanted: rect valid and < SHD_BLUR_MAX_PX). No state change.; flavour: all
@@ -1589,7 +1589,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem w: `sls_w` (src/seam_ls.c:44), `sem_w3` (src/seam_model.c:2254)
 - normalized name stem wait: `dk_wait` (src/dev/disk_sim.c:211), `t0d_wait` (src/dev/t0d.c:179)
 - normalized name stem wend: `fz_wend` (src/fsx.c:513), `se_wend` (src/seam.c:1931), `sem_wend` (src/seam_model_cache.c:72)
-- normalized name stem window: `telem_window` (src/dev/telem.c:1533), `fc_window` (src/fctx.c:47), `mm_window` (src/gpu_arena.c:398), `pf_window` (src/pf.c:396)
+- normalized name stem window: `telem_window` (src/dev/telem.c:1533), `fc_window` (src/fctx.c:50), `mm_window` (src/gpu_arena.c:398), `pf_window` (src/pf.c:396)
 - normalized name stem wr: `bu_wr` (src/dev/burst.c:330), `dk_wr2` (src/dev/disk_sim.c:270)
 - normalized name stem write: `bg_write` (src/dev/hang.c:90), `scis_write` (src/hal/scis.c:21), `pc_write` (src/playtest/pt_crash.c:71)
 - normalized name stem wstep: `se_wstep` (src/seam.c:1940), `sem_wstep` (src/seam_model_cache.c:308)

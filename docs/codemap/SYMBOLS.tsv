@@ -704,8 +704,8 @@ fb_pool_init	func	src/fb_pool.c	45	resolve surface is carved from, so a mode swi
 fb_pool_alloc	func	src/fb_pool.c	61	stdcall(size, lowest, highest, alignment, protect) like MmAllocateContiguousMemoryEx
 fb_pool_free	func	src/fb_pool.c	83	stdcall(ptr) like MmFreeContiguousMemory: a pool block, else the kernel's
 fc_half_tan	func	src/fctx.c	24	retired half_tan of occ_objects.c (the host test compares bits)
-fc_players	func	src/fctx.c	41	-
-fc_window	func	src/fctx.c	47	-
+fc_players	func	src/fctx.c	44	guard = 1: 0 without the block (fc_window)
+fc_window	func	src/fctx.c	50	-
 shd_scis_life	func	src/features/shadows.c	52	Every event leaves scissoring unset while receiver clipping is disabled.
 shd_walk_begin	func	src/features/shadows.c	77	-
 shd_rank	func	src/features/shadows.c	103	blur is skipped (the rule of shd_walk_begin / shd_blur_wanted: rect valid and < SHD_BLUR_MAX_PX). No state change.
@@ -1774,12 +1774,14 @@ apply	py	tests/emu_res.py	138	-
 createtex	py	tests/emu_res.py	169	-
 getsurf	py	tests/emu_res.py	170	-
 quad2	py	tests/emu_res.py	406	-
-present_tail	py	tests/emu_res.py	498	-
-kalloc2	py	tests/emu_res.py	520	-
-ifb	py	tests/emu_res.py	532	-
-frames	py	tests/emu_res.py	596	-
-model	py	tests/emu_res.py	608	-
-model60	py	tests/emu_res.py	620	-
+hy_ctx	py	tests/emu_res.py	436	-
+hy_state	py	tests/emu_res.py	450	-
+present_tail	py	tests/emu_res.py	539	-
+kalloc2	py	tests/emu_res.py	561	-
+ifb	py	tests/emu_res.py	573	-
+frames	py	tests/emu_res.py	637	-
+model	py	tests/emu_res.py	649	-
+model60	py	tests/emu_res.py	661	-
 _virt_tsc	py	tests/emu_telem.py	20	-
 _intr	py	tests/emu_telem.py	30	-
 check	py	tests/emu_telem.py	48	-
