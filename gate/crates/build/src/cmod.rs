@@ -22,7 +22,7 @@ pub const OCC_OFF: i64 = 0x1_0300;
 /// TELEM (ptagent included) C offset.
 pub const OCC_OFF_DEBUG: i64 = 0x1_4E80;
 /// FLIGHTREC (telem) C offset.
-pub const OCC_OFF_FR: i64 = 0x1_47C0;
+pub const OCC_OFF_FR: i64 = 0x1_4DC0;
 /// Playtest C offset; ptagent uses the TELEM offset.
 pub const OCC_OFF_PT: i64 = 0x1_1DC0;
 /// Study C offset; keeps 64-byte alignment.
