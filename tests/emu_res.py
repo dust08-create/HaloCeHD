@@ -430,6 +430,47 @@ print('   vp hook ->', calls)
 E.call(S['hybrid_end'])
 print('  after present: W %d ana %d vp_on %d vp full %s bounds %s' % (E.r32(S['g_res_W']), E.r32(S['g_ana']), E.r32(S['g_vp_on']), vp('viewport_full'), struct.unpack('<4H', E.mem(0x2FC6F4, 8))))
 
+# ===== #408 hybrid UI state in the map-load states (loading screen, no temp, first game frame) =====
+# main (asm) and the branch (C) must agree on every one of these: the same stub calls, the same 2D state afterwards, the same registers.
+print('\n== #408 hybrid_begin / cine_overlay_hook / hud_draw_hook / hybrid_end in the map-load states')
+def hy_ctx(mode, msaa, players, temp, ir, low24=0):
+    E.w32(S['g_req_msaa'], msaa); E.w32(0x18F800, 0x1234); E.w32(S['g_force_reset'], 0); E.w32(S['g_fbpool_big'], 1 if msaa == 2 else 0)
+    E.w32(0x18F800 + 0x2150 + 0x10, {0: 0x4F2CF4FF, 1: 0x9F2CF9FF, 2: 0x9F59F9FF}[msaa])
+    E.call(S['res_switch'], eax=mode)
+    if not temp: E.call(S['hybrid_free'])
+    E.w32(S['g_ir'], ir); E.w32(S['g_hy_active'], 0)
+    E.mu.mem_write(0x24, struct.pack('<H', low24))     # what main's `mov eax,[0x2FAD20] / cmp word [eax+0x24],2` reads when the players block is not there yet
+    if players is None: E.w32(0x2FAD20, 0)
+    else: E.w32(0x2FAD20, 0x80C00000); E.mu.mem_write(0x80C00000 + 0x24, struct.pack('<H', players))
+    h = 480 if mode in (1, 2) else 720
+    E.mu.mem_write(0x2FC6F4, struct.pack('<4H', 0, 0, h, 854 if mode != 1 else 640))
+    E.mu.mem_write(0x2FEBBC, struct.pack('<8H', 0, 0, h, 854 if mode != 1 else 640, 36, 32, 444, 822))
+E.stubs[0xE3330] = ('hud_draw', 0, None); E.stubs[0x11A3A0] = ('cine_draw', 0, None)
+E.stubs[0x1817F0] = ('SetViewport', 1, lambda a: calls.append(('vp', struct.unpack('<4i', E.mem(a[0], 16)))) or 0)
+def hy_state(tag, fn, **kw):
+    calls.clear(); rects.clear(); E.log.clear()
+    sent = {UC_X86_REG_EBX: 0xB1B1B1B1, UC_X86_REG_ESI: 0x51515151, UC_X86_REG_EDI: 0xD1D1D1D1, UC_X86_REG_EBP: 0xB9B9B9B9, UC_X86_REG_ECX: 0xC1C1C1C1, UC_X86_REG_EDX: 0xD2D2D2D2}
+    for r, v in sent.items(): E.mu.reg_write(r, v)
+    E.call(S[fn], **kw)
+    bad = [hex(r) for r, v in sent.items() if E.mu.reg_read(r) != v]
+    g = lambda n: E.r32(S[n]) if n in S else -1
+    print('  %-34s clobbered %s esp %s | active %d ran %d count %d ir %d W %d H %d resolve_push %x | bounds %s win/safe %s' % (
+        tag, bad, E.mu.reg_read(UC_X86_REG_ESP) == 0x50F000, g('g_hy_active'), g('g_hy_ran'), g('g_hy_count'), g('g_ir'), g('g_res_W'), g('g_res_H'), g('g_resolve_push'),
+        struct.unpack('<4H', E.mem(0x2FC6F4, 8)), struct.unpack('<8H', E.mem(0x2FEBBC, 16))))
+    print('      stub calls %s' % ([l[0] for l in E.log],), 'vp/quad calls', [c if c[0] == 'vp' else c[:1] + tuple(x for x in c[1:] if not isinstance(x, str)) for c in calls[:6]], 'rects', rects[:4])
+for mode, msaa in ((2, 0), (6, 0), (2, 1), (1, 0)):
+    for name, players, temp, ir, low24 in (('loading, players NULL', None, True, 1, 0), ('loading, players NULL, no temp', None, False, 1, 0),
+                                           ('loading, players NULL, word at 0x24 = 2', None, True, 1, 2), ('loading, players NULL, word at 0x24 = 0xFFFF', None, True, 1, 0xFFFF),
+                                           ('no temp, ir on', 1, False, 1, 0), ('no temp, ir off', 1, False, 0, 0), ('first game frame', 1, True, 1, 0), ('split screen', 2, True, 1, 0)):
+        print(' mode %d msaa %d: %s' % (mode, msaa, name))
+        for fn, kw in (('hybrid_begin', {}), ('cine_overlay_hook', {}), ('hud_draw_hook', {})):
+            hy_ctx(mode, msaa, players, temp, ir, low24)
+            hy_state(fn, fn, **kw)
+            if fn == 'cine_overlay_hook':
+                hy_state('cine_overlay_hook (2nd, rescale)', fn)
+            hy_state('hybrid_end', 'hybrid_end')
+            hy_state('hybrid_end (idle)', 'hybrid_end')
+
 # ===== v2.7m =====
 print('\n== v2.7m ANA screen-space circles')
 print('  patched bytes 63E80', E.mem(0x63E80, 7).hex(), '71F62', E.mem(0x71F62, 4).hex(), '7244C', E.mem(0x72448, 9).hex(), '7248F', E.mem(0x7248F, 4).hex(), '724AE', E.mem(0x724AE, 4).hex())

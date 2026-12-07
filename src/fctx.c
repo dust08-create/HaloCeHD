@@ -38,18 +38,20 @@ static float fc_half_tan(void)
     return (tmax > 0.01f && tmax < 100.0f) ? tmax : 0.0f;
 }
 
+/* exactly the asm's `mov eax, [0x2FAD20] / cmp word [eax + 0x24], 2 / jge`: signed, and with no NULL test (the players block is absent on the
+ * loading screen; the stock read of the word at 0x24 decided there, and a 0 here let the hybrid upscale run on the loading screen: #408) */
 int32_t fc_players(void)
 {
-    uint32_t pg = FC_RD32(FC_PLAYERS);
-    return pg ? (int16_t)FC_RD16(pg + 0x24u) : 0;
+    return (int16_t)FC_RD16(FC_RD32(FC_PLAYERS) + 0x24u);
 }
 
 void fc_window(void)
 {
-    uint32_t w = FC_RD32(FC_WIN_WORDS);
+    uint32_t pg, w = FC_RD32(FC_WIN_WORDS);
     fc_w.mirror = (uint16_t)w;                 /* both window words in one read */
     fc_w.idx = (uint16_t)(w >> 16);
-    fc_w.split = fc_players() > 1;
+    pg = FC_RD32(FC_PLAYERS);
+    fc_w.split = pg && FC_RD16(pg + 0x24u) > 1u;
     fc_w.frame = FC_RD32(FC_FRAME_COUNT);
     fc_w.htan = fc_half_tan();
     if (!w) fc_w.htan_scr = fc_w.htan;         /* a screen window 0 */
