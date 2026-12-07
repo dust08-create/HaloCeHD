@@ -478,6 +478,16 @@ def c_reload_config(a):
 # upload 1 MB window 4 / 8 / 12 = 108 / 180 / 230 KB/s, screenshot 3.6 MB window 8 / 16 / 24 = 179 / 219 / 254 KB/s, no loss. An upload
 # window stays under the console's 16 KB socket receive buffer (XNet default cfgSockDefaultRecvBufsizeInK); 'G' requests are ~40 B each.
 UP_WINDOW, GET_WINDOW = 12, 24
+PROGRESS = [None]                           # #453: a transfer loop bumps it (chunks / bytes done); None = this command does not report progress. The supervisor kills on no change (tools/watchdog_rule.py)
+def tick(n): PROGRESS[0] = n
+def progress_scope(fn):
+    """a transfer loop owns PROGRESS only while it runs: cleared on every exit, so a later wait (deploy_net boot wait) is not judged as 'no progress'"""
+    def run(*a, **k):
+        try: return fn(*a, **k)
+        finally: PROGRESS[0] = None
+    run.__name__ = fn.__name__; run.__doc__ = fn.__doc__
+    return run
+@progress_scope
 def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
     with open(local, 'rb') as f: data = f.read()
     crc = zlib.crc32(data) & 0xFFFFFFFF
@@ -505,7 +515,7 @@ def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
             if stalls > 40: raise RuntimeError('upload stalled at %d / %d' % (acked, len(data)))
             continue
         stalls = 0
-        if r[1] == 0: acked = max(acked, r[2])
+        if r[1] == 0: acked = max(acked, r[2]); tick(acked)
         elif r[1] == 2:                                     # out of order: the console wants r[2]; rewind once per gap
             acked = max(acked, r[2])
             if r[2] != rewind[0] or time.time() - rewind[1] > 0.5: sent = acked; rewind = (r[2], time.time())
@@ -792,6 +802,7 @@ def c_play(a):
     else: NET.cmd(9, 1)
     time.sleep(0.5); return pong(2)
 GET_RESEND_S, GET_STALL_S = 1.5, 30.0                       # #402: a chunk asked and not answered this long is asked again; no new chunk for GET_STALL_S ends the read
+@progress_scope
 def download(name, local, window=GET_WINDOW, limit=600, stall=GET_STALL_S):
     """console file -> PC. telem17: size may be unknown (0xFFFFFFFF): the end is the first chunk shorter than 1 KB.
     #402: replies carry no file name, so a late reply of an earlier read (a boot flag file read just before: its past-the-end chunks answer
@@ -821,7 +832,7 @@ def download(name, local, window=GET_WINDOW, limit=600, stall=GET_STALL_S):
         elif len(d) < 1024 and (size is None or off + len(d) < size): size = off + len(d)
         if size is not None:
             for o in [o for o in sent if o >= size]: del sent[o]              # asked past the end before the size was known
-        if off not in got: got[off] = d; last[0] = time.time()
+        if off not in got: got[off] = d; last[0] = time.time(); tick(len(got))
         sent.pop(off, None)                                                   # sent = asked and not answered (#71: no O(n^2) scan per reply)
         if size is not None and len(got) >= -(-size // 1024) and not missing(): break     # (the full scan only once every chunk could be in)
         inflight = len(sent)
@@ -1240,13 +1251,32 @@ def write_status(d):
         try: os.replace(tmp, tgt); return
         except PermissionError: time.sleep(0.05 * (i + 1))
     with open(tgt, 'w') as f: json.dump(d, f, indent=1)
+import faulthandler
+FAULT = [None]                              # the open %TEMP% file for faulthandler (set in __main__)
+def busy_status():
+    """the status.json 'busy' field: the running command + its progress counter (None unless a transfer loop is running)"""
+    return dict(BUSY, progress=PROGRESS[0])
+HB_LOG = os.path.join(os.environ.get('TEMP') or os.path.expanduser('~'), 'halo720_agent_hb.log')   # outside OneDrive: agent.log stalls with it (#453)
+def hb_log(msg):
+    try:
+        with open(HB_LOG, 'a') as f: f.write('%s %s\n' % (datetime.datetime.now().isoformat(timespec='seconds'), msg))
+    except OSError: pass
 def status_loop():                          # own thread: a long command (sweep, deploy) must not stall it (watchdog)
+    last = time.monotonic()
     while True:
+        t0 = time.monotonic()
+        if t0 - last > 5.0: hb_log('status loop gap %.1f s' % (t0 - last))
+        last = t0
+        if FAULT[0]:
+            try: faulthandler.dump_traceback_later(30, repeat=True, file=FAULT[0])
+            except Exception: FAULT[0] = None
         if os.path.exists(os.path.join(AG, 'stop.flag')): log('stop.flag: exiting'); os._exit(0)
         try:
-            d = status_dict(); d['busy'] = BUSY
+            d = status_dict(); d['busy'] = busy_status()
             write_status(d)
         except Exception as e: log('status write failed', e)
+        dt = time.monotonic() - t0
+        if dt > 5.0: hb_log('status write took %.1f s' % dt)
         time.sleep(1.0)
 INFLIGHT = os.path.join(AG, 'inflight.json')     # task 197q: the command being run (one at a time)
 def fail_inflight():
@@ -1277,7 +1307,7 @@ def mailbox():
             except OSError: pass
             if a is None: continue
             log('cmd', cid, json.dumps(a)[:200])
-            t0 = time.time(); BUSY.update(cmd=cid, since=datetime.datetime.now().isoformat(timespec='seconds'))
+            t0 = time.time(); BUSY.update(cmd=cid, since=datetime.datetime.now().isoformat(timespec='seconds')); PROGRESS[0] = None
             try: json.dump({'id': cid, 'cmd': a.get('cmd'), 'since': BUSY['since']}, open(INFLIGHT, 'w'))     # task 197q: a restart answers it (fail_inflight)
             except OSError as e: log('inflight write failed', e)
             if a.get('cmd') == 'restart':                                   # answer first, then go
@@ -1288,7 +1318,7 @@ def mailbox():
                 res = {'id': cid, 'ok': True, 'result': fn(a)}
             except Exception as e:
                 res = {'id': cid, 'ok': False, 'error': '%s: %s' % (type(e).__name__, e), 'trace': traceback.format_exc()[-1500:]}
-            res['seconds'] = round(time.time() - t0, 2); BUSY.update(cmd=None, since=None)
+            res['seconds'] = round(time.time() - t0, 2); BUSY.update(cmd=None, since=None); PROGRESS[0] = None
             json.dump(res, open(os.path.join(DONE, cid + '.result.json'), 'w'), indent=1)
             try: os.remove(INFLIGHT)
             except OSError: pass
@@ -1319,8 +1349,12 @@ if __name__ == '__main__':
     NET = Net()
     log('%s up. console %s, adapters %s, mailbox %s' % (VERSION, CFG['console_ip'], NET.st['tx_ips'], INBOX))
     if not CFG['halo_dir']: log('NOTE: set "halo_dir" in', CFG_PATH, '(FTP path of the game folder) for deploy / fetch_shots')
+    try:                                                               # #453: a stall shows the blocked thread in %TEMP%, not in OneDrive (pythonw has no stderr: a real file)
+        FH = open(os.path.join(os.path.dirname(HB_LOG), 'halo720_agent_fault.log'), 'a')
+        FAULT[0] = FH                                                  # status_loop re-arms the 30 s timer every second: it fires only when that loop stalls
+    except Exception as e: log('faulthandler off:', e)
     threading.Thread(target=status_loop, daemon=True).start()
-    fail_inflight()                                                    # task 197q: before the mailbox takes the next command
+    fail_inflight()                                                   # task 197q: before the mailbox takes the next command
     threading.Thread(target=housekeeping_loop, daemon=True).start()   # task 197q: never in the status thread
     threading.Thread(target=mailbox, daemon=True).start()
     if not QUIET and sys.stdin and sys.stdin.isatty(): threading.Thread(target=keys, daemon=True).start()
