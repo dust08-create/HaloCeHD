@@ -127,6 +127,12 @@ SCENE_OK = re.compile(r'[A-Za-z0-9_-]{1,32}')                           # task 0
 SCENE_LOCAL = 'mod/telemetry/scenes'                                  # default PC folder of scene fixtures (git-ignored, )
 COPY_WAIT = 40                                                        # console s allowed to a scene copy (3.4 MB read + write + rename; the agent waits 30)
 READ_ONLY = ('peek', 'peek_many', 'dir')                               # retried on "no reply"; nothing else is
+LINK_SAFE = READ_ONLY + ('get', 'ping', 'eping', 'epeek')              # #439: idempotent reads: sent again after a console link drop that recovers within LINK_BOUND_S. press / poke / put / ensure_build / ... never are
+LINK_BOUND_S = 20.0                                                    # #439: console s a drop may last: the agent logs 11-46 drops an hour, each back in 1-4 s
+LINK_RETRIES = 2                                                       # #439: link-drop resends of one call
+LINK_FRESH_S = 4.0                                                     # #439: the console counts as heard again when its last datagram is this young (pongs come every 2 s)
+LINK_PLAN_DROPS = 2                                                    # #439: link drops the fit check allows for in one job (a drop every 1.5-5 min, each back in 1-4 s: the allowance is per job, not per command)
+LINK_RETRY_S = LINK_BOUND_S + 15.0                                     # #439: what the fit check adds per drop (x LINK_PLAN_DROPS per job): the wait for the link + one more get / peek (p95 gap ~15 s)
 DIFFS = ['easy', 'normal', 'heroic', 'legendary']
 BUTTONS = 'UP DOWN LEFT RIGHT START BACK L3 R3 A B X Y BLACK WHITE LT RT'.split()
 
@@ -1252,8 +1258,57 @@ LAST_COMMAND = None
 
 def agent(cmd, wait=30, resumable=False, retries=0, io_s=0.0, **a):
     """one mailbox command; retries > 0 only for READ_ONLY commands: each "no reply" is sent again as a new command
-    (a new mailbox id, logged) while the budget allows. Writes are never retried (a poke may have landed)."""
+    (a new mailbox id, logged) while the budget allows. Writes are never retried (a poke may have landed).
+    #439: a LINK_SAFE read that is lost to a console link drop (no result in time, no reply, a get that stopped) is sent again, at most LINK_RETRIES
+    times, once the agent hears the console again within LINK_BOUND_S; every resend is logged. Anything else keeps the "outcome unknown" stop."""
     if retries and cmd not in READ_ONLY: raise HwError('agent: %s is not read-only: no retries' % cmd)
+    first = None
+    for k in range(LINK_RETRIES + 1):
+        try: return _agent_nr(cmd, wait, resumable, retries, io_s, **a)
+        except NotSent as ns:
+            if first is None: raise
+            raise first.__class__('%s (link resend not sent: %s)' % (first, ns))      # a resend that cannot go: the original error
+        except HwError as e:
+            if first is None: first = e
+            if cmd not in LINK_SAFE or resumable or k == LINK_RETRIES or not _link_lost(cmd, e) or not _link_back(cmd, a, e, k + 1): raise
+            first = e
+
+
+def _link_lost(cmd, e):
+    """#439: the error is a lost reply (the link may have dropped), not an answer: Unknown (no result in time), NoReply, or a get / download that stopped part-way"""
+    if isinstance(e, (ConsoleDown, Pending)): return False
+    return isinstance(e, (Unknown, NoReply)) or (cmd == 'get' and 'incomplete' in str(e))
+
+
+def _link_up(s):
+    h = s.get('console_heard_from'); age = s.get('rx_age_s')
+    return bool(h) and age is not None and age <= LINK_FRESH_S
+
+
+def _link_back(cmd, a, e, k):
+    """#439: wait (at most LINK_BOUND_S console s, never past the call's or the job's end) until agent/status.json says the console is heard again (and the agent
+    is idle), then True: the caller sends the read again. False: still down at the bound. Logged: hw log, the job's stderr, the result journal."""
+    end = time.time() + LINK_BOUND_S * TS
+    if DEADLINE: end = min(end, DEADLINE)
+    if JOB_END: end = min(end, JOB_END)
+    event = {'kind': 'link-drop', 'time': iso(time.time()), 'cmd': cmd, 'attempt': k, 'error': str(e)[:160], 'outcome': 'waiting'}
+    AGENT_RETRIES.append(event); log('hw', 'link_drop', {'cmd': cmd, 'args': a, 'attempt': k}, event['error'], must=True)
+    print('hw.py: link drop on %s (%s): waiting up to %g s for the console, then resending (%d of %d)' % (cmd, event['error'][:100], LINK_BOUND_S, k, LINK_RETRIES), file=sys.stderr)
+    while True:
+        need()
+        try: s = status()
+        except HwError: s = {}
+        if _link_up(s) and (DRY is not None or not queue()): outcome = 'resent'; break
+        if time.time() >= end: outcome = 'still-down'; break
+        time.sleep(min(1.0 * TS, max(0.0, end - time.time())))
+    event['outcome'] = outcome
+    log('hw', 'link_retry', {'cmd': cmd, 'attempt': k}, outcome, must=True)
+    print('hw.py: link %s: %s %s' % (outcome, cmd, 'sent again' if outcome == 'resent' else 'NOT resent (the console stayed silent past the bound)'), file=sys.stderr)
+    return outcome == 'resent'
+
+
+def _agent_nr(cmd, wait, resumable, retries, io_s, **a):
+    """agent() without the link-drop resend: the "no reply" retries of the READ_ONLY commands"""
     err = None
     for i in range(retries + 1):
         try: return _agent1(cmd, wait, resumable, io_s, **a)
@@ -1296,6 +1351,7 @@ def _agent1(cmd, wait=30, resumable=False, io_s=0.0, **a):
     line = 'agent %s --timeout %d' % (' '.join([cmd] + ['%s=%s' % (k, _fmt(v)) for k, v in a.items()]), wait)
     if DRY is not None:
         CALLS.append(line); print('DRY ' + line, file=sys.stderr); r = DRY.cmd(dict(a, cmd=cmd))
+        if r.get('timeout'): raise Unknown('%s sent (sim), no result: outcome unknown. Do NOT re-run blindly: check `inflight` and `state`' % cmd)     # (#439: the Sim's lost reply)
     else:
         need_job('agent ' + cmd)                        # #110 S2: the one place a command is written to the mailbox
         if cmd in SETTLE_CMDS: _settle()                # #275: first telemetry command after a deploy / reboot: wait for a live reply (before the deadline checks below)
@@ -5038,6 +5094,7 @@ class Sim:
         s.pong, s.pong_t, s.lock = None, -9, threading.RLock()
         s.release, s.deploy_gate, s.speed_ignored = threading.Event(), None, False   # speed_ignored: tests, a failed pause
         s.noreply = s.noreply_poke = s.noreply_lost = 0                 # tests: the next n peeks / pokes get the agent's "no reply" (noreply_poke: written, reply lost; noreply_lost: neither)
+        s.link_until = None; s.link_drop = None; s.link_drop_on = None                         # #439 tests: the link is down until this console s (every command is lost); link_drop = (kind, s): the next command starts a drop of s console s, kind 'timeout' (no result) or 'noreply'
         s.unreadable = set()                           # tests (#81): a peek starting here is answered ok with an empty hex, as the console agent does for address 0
         s.files = {}; s.proj = None; s.play = None; s.core_stuck = False; s.players = 1; s.in_vehicle = False
         s.shot_no = 0; s.drain = 0.0; s.drain_until = 0.0  # drain: s the ticks run on after a game_speed write (HW 003)
@@ -5141,14 +5198,20 @@ class Sim:
 
     def status(s):
         s.update(); n = s.now(); silent = s.screen in ('hung', 'dead')
-        return {'agent': 'sim', 'time': round(n, 2), 'in_game': not silent or n - s.pong_t < 5,
-                'rx_age_s': round(n - s.pong_t, 1), 'pong': s.pong, 'pong_age_s': round(n - s.pong_t, 1), 'busy': {'cmd': None}}
+        down = s.link_until is not None and n < s.link_until
+        return {'agent': 'sim', 'time': round(n, 2), 'in_game': not silent or n - s.pong_t < 5, 'console_heard_from': None if down or silent else '192.168.0.2',
+                'rx_age_s': 99.0 if down else round(n - s.pong_t, 1), 'pong': s.pong, 'pong_age_s': round(n - s.pong_t, 1), 'busy': {'cmd': None}}
 
     def load(s, m, widget=False):
         s.load_to = short(m); s.screen = 'loading'; s.load_end = s.now() + s.load_s; s.load_widget = widget
 
     def cmd(s, c):
         s.update(); s.log.append(dict(c, _t=time.time())); k = c['cmd']
+        if s.link_drop and s.link_until is None and k in (s.link_drop_on or (k,)): s.link_until = s.now() + s.link_drop[1]       # #439: a drop starts under this command
+        if s.link_until is not None and s.now() < s.link_until:                              # ... and every command inside it is lost
+            if k == 'get': return {'ok': False, 'error': 'RuntimeError: download %s incomplete (701 of 900 chunks in 129 s, 5000 replies, no new chunk for 20 s)' % c.get('name')}
+            if s.link_drop and s.link_drop[0] == 'noreply': return {'ok': False, 'error': 'RuntimeError: no reply'}
+            return {'ok': False, 'timeout': True, 'error': 'no result'}
         try:
             with s.lock: fn = getattr(s, 'c_' + k)
             return {'ok': True, 'result': fn(c)}

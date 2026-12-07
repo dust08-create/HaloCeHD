@@ -94,6 +94,7 @@ LOADER_CMDS = ('to_game', 'scene-load', 'scene-prepare')
 
 # #422: estimated s per plain command, from the p95 of the console log gaps (agent/hw_log.jsonl, 12-05..06); the one table the fit check uses. ensure_build / set_good / loaders keep their step deadlines.
 PLAIN_S = {'press': 5.0, 'buttons': 5.0, 'peek': 13.0, 'poke': 8.0, 'screenshot': 8.0, 'health': 30.0, 'pads': 30.0, 'settle': 30.0, 'get': 30.0, 'put': 30.0}
+LINK_CMDS = ('screenshot', 'health', 'state', 'menu_ready', 'menu_path')                                  # #439: hw_cmds_job commands made of idempotent reads (health pings, state peeks, a screenshot's get): resent after a link drop
 PLAIN_DEFAULT_S = 15.0                                                        # a command not in the table: the old flat worst case
 RESTORE_MAX_S = (62.0, 392.0, 155.0)                                          # #422: measured max of set_good, ensure_build, health
 RESTORE_SLACK_S = 11.0                                                        # (sum 609 + 11 = 620 s)
@@ -119,13 +120,20 @@ def command_s(hw, c, k=0):
     return PLAIN_S.get(n, PLAIN_DEFAULT_S)
 
 
+def link_allowance(hw, cmds, cmd_at=lambda c: 0):
+    """#439: s the plan may lose to console link drops: each idempotent read (LINK_SAFE, or a command made of them: LINK_CMDS) can be sent again after a drop
+    (wait for the link + the read again, hw.LINK_RETRY_S); at most hw.LINK_PLAN_DROPS drops are allowed for per job"""
+    k = sum(1 for c in cmds if c[cmd_at(c)] in hw.LINK_SAFE or c[cmd_at(c)] in LINK_CMDS)
+    return hw.LINK_RETRY_S * min(k, hw.LINK_PLAN_DROPS)
+
+
 def fit_problem(hw, cmds, restore_tag, soft, now=None, cmd_at=lambda c: 0):
     """#417 (items 3 and 5): None when the job's commands (worst case) plus its restore fit in the time left to `soft` (the job's soft end, HW_JOB_SOFT; None = no
     bridge job: no check); else the refusal text. A job that cannot fit used to be refused by the loader step only after the lease was taken and a deploy had run,
     or its restore was refused for lack of ticket time and left the console on the test build."""
     if soft is None: return None
     left = soft - (now if now is not None else time.time())
-    run = sum(command_s(hw, c, cmd_at(c)) for c in cmds); rest = restore_s(hw) if restore_tag else 0.0
+    run = sum(command_s(hw, c, cmd_at(c)) for c in cmds); run += link_allowance(hw, cmds, cmd_at); rest = restore_s(hw) if restore_tag else 0.0
     if run + rest <= left: return None
     return ('the job may need %.0f s (commands %.0f s%s) but has %.0f s of its ticket budget left (D-proc-88); nothing sent. Shorten it%s, or run the restore as an hk- job'
             % (run + rest, run, ' + restore %.0f s reserved up front' % rest if rest else '', max(0.0, left), ' (drop --restore)' if rest else ''))
