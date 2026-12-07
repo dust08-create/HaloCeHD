@@ -76,6 +76,7 @@ res_modes:
     dd 1280,  720, 0x51, 1, 3, 1280,  720, 0, 0x20000, 0   ; 3 720P
     dd 1920, 1080, 0x31, 1, 4, 1920, 1080, 0, 0x40000, 0   ; 4 1080I (experimental)
 RES_MODE_COUNT equ ($ - res_modes) / RM_SIZE
+    times (RES_MODE_COUNT == 5) - 1 db 0              ; (a build error when the count changes: src/ui_menu.c UI_RES_MODES mirrors it)
     ; internal UI-state entry (not selectable): 480P ANA HUD/UI drawn in a
     ; 16:9 854x480 layout, squeezed onto the 640x480 surface by the viewport
     dd  640,  480, 0x51, 1, 1,  854,  480, 0, 0x80000, 0   ; 5 ANA UI state
@@ -546,41 +547,14 @@ ms_types:       dd 0, 0x1021, 0x1022, 0x1121, 0x1222, 0x2012, 0x2021, 0x2022, 0x
 ms_samples:     db 1, 2, 4, 2, 4, 2, 2, 4, 4, 1
     FR_GUARD_END ms_samples
     FR_GUARD_BEGIN ms_ss
-ms_ss:          db 0, 0, 0, 0, 0, 1, 1, 1, 1, 0  ; supersample types (direct modes only, see aa_ok)
+ms_ss:          db 0, 0, 0, 0, 0, 1, 1, 1, 1, 0  ; supersample types (direct modes only, see ui_aa_ok in src/ui_menu.c)
     FR_GUARD_END ms_ss
 MS_IDX_COUNT equ 10
+    times (MS_IDX_COUNT == 10) - 1 db 0               ; (a build error when the count changes: src/ui_menu.c UI_AA_N mirrors it)
 SEAM_RETIRED_IDX equ 10                     ; Reserved SEAM ADAPTIVE compatibility setting: an ini
                                             ; value 10 loads as SEAM_IDX (ini_load, 60_debug_tools.asm); a new AA type takes 11 (fill 10 in the tables)
 SEAM_IDX   equ 9                            ; post-AA SEAM (src/seam.c), not a D3D type
 ALIGN 4
-
-; ---------------------------------------------------------------------------
-; aa_ok : EAX = AA index (ms_types), EBX = effective mode (res_modes row) -> EAX = 1 if res_compute keeps
-; that AA type in that mode, 0 if it would clamp it. The same rules as res_compute above: 1080-class physical
-; height has no D3D AA (SEAM is valid there, ); supersample types only in the direct (non-IR) modes.
-; Used by the menu to skip invalid entries. Preserves everything else.
-; ---------------------------------------------------------------------------
-aa_ok:
-    push    ecx
-    test    eax, eax
-    jz      .y
-    cmp     eax, MS_IDX_COUNT
-    jae     .n
-    cmp     eax, SEAM_IDX                   ; every mode, 1080I included
-    je      .y
-    imul    ecx, ebx, RM_SIZE
-    cmp     dword [res_modes + ecx + 4], 1080
-    jae     .n
-    cmp     byte [ms_ss + eax], 0
-    je      .y
-    cmp     dword [res_modes + ecx + 28], 0   ; IR (hybrid / dynamic upscale)
-    jne     .n
-.y: mov     eax, 1
-    pop     ecx
-    ret
-.n: xor     eax, eax
-    pop     ecx
-    ret
 
 ; ---------------------------------------------------------------------------
 ; res_site_value: EBX = kind, ESI = record orig bytes, EDI = dest buffer

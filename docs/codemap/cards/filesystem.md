@@ -4,6 +4,7 @@ Make ordinary mod file operations reusable (`fx_*`). Keep cache, ini, screenshot
 
 State: default-on in release. hardware-verified.
 Release cave: <span title="17635 bytes">17.2 KB</span> (includes alignment).
+Release cave: <span title="17609 bytes">17.2 KB</span> (includes alignment).
 
 ## Routines
 
