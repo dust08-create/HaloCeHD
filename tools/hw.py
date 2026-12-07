@@ -2711,7 +2711,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
         out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'attached': attached, 'recent_deploy': last[0] if last and last[1].get('ok') else None}
         log('hw', 'ensure_build', {'tag': tag}, out); return out
     last = _last_deploy(xbe)
-    if last and not last[1].get('ok') and not retry:
+    if last and not last[1].get('ok') and not retry and not (dflt and tag == dflt):        # #460: a failed deploy of the standing default build never blocks restoring it
         raise HwError('the last deploy of %s (%s) failed: %s; retry=true to deploy again' % (tag, last[0], str(last[1].get('error'))[:200]))
     missing = ['builds/%s%s' % (tag, ext) for ext in ('.xbe', '.map', '.syms', '.nm', '.json')
                if not os.path.isfile(os.path.join(data_dir(), 'builds', tag + ext))]
@@ -2786,7 +2786,8 @@ def _fallback_for(tag):
     """#275: the build to install as good.xbe so a deploy of `tag` can go ahead: ONLY the standing default build (docs/console_budget.tsv, a fresh build of main,
     #72), and only when it passes deploy_safety.default_build_problem, is not `tag`, is not banned and has builds/<t>.xbe + .json of a net agent and a clean
     tree. Anything else (no default, the default is `tag`, a failed check) is the error and nothing is sent: the build the console happens to run is not known good."""
-    t = budget_config()[1]; why = None
+    t = budget_config()[1]; why = None; std = True
+    if t and t == tag and tag != HK_SET_GOOD: t, std = HK_SET_GOOD, False      # #460: restoring the default while good.xbe holds it: the standing restore fallback (HK_SET_GOOD) takes its place, so the default is never its own fallback
     if not t: why = 'there is no standing default build in docs/console_budget.tsv'
     elif t == tag: why = 'the standing default build is %s itself' % tag
     elif t in BANNED_DEFAULTS: why = '%s is banned' % t
@@ -2798,7 +2799,7 @@ def _fallback_for(tag):
         fl = (meta or {}).get('flags', {})
         if meta is None or not os.path.isfile(os.path.join(data_dir(), 'builds', t + '.xbe')): why = 'builds/%s.xbe + .json are missing or unreadable' % t
         elif meta.get('dirty') or not (fl.get('telem') or fl.get('agent')): why = 'builds/%s is a dirty tree or has no net agent' % t
-        else:
+        elif std:
             bad = DS.default_build_problem(t, os.path.join(data_dir(), 'builds'), MOD, reset_build())
             if bad: why = 'the default build %s fails its check: %s' % (t, bad)
     if why: raise HwError('ensure_build: D:\\good.xbe holds %s and the fallback cannot be replaced: %s; nothing was sent: set_good a known-good build' % (tag, why))
