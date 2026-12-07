@@ -13,6 +13,19 @@
 ; ---------------------------------------------------------------------------
 %define HY_MODE     2                     ; 480P WIDE
 
+; The hybrid UI state is C (gpu_hybrid.c, #408); the asm that still reads it keeps these aliases.
+g_hy_va         equ OCC_g_hy_va
+g_hy_pitch      equ OCC_g_hy_pitch
+g_hy_active     equ OCC_g_hy_active
+g_hy_surf       equ OCC_g_hy_surf
+g_hy_ou         equ OCC_g_hy_ou
+g_hy_rtt        equ OCC_g_hy_rtt
+g_rtt_on        equ OCC_g_rtt_on
+g_hy_scaled     equ OCC_g_hy_scaled
+g_hy_ran        equ OCC_g_hy_ran
+g_hy_last       equ OCC_g_hy_last
+g_vp_on         equ OCC_g_vp_on
+
 ; 480P WIDE / DYN without MSAA: allocate the pass-1 render target (the 3D
 ; view at internal resolution) from the fb pool. With MSAA the resolve
 ; surface is reused instead.
@@ -290,8 +303,6 @@ g_rtt_halo_bb: dd 0
 g_rtt_alias_desc: dd 0
 g_rtt_alias:   dd 0
 g_rtt_count:   dd 0
-g_hy_rtt:      db 1                       ; Render 3D directly into the temp (PC poke; default on; zoom handled by hy_zoomed)
-g_rtt_on:      db 0
 ALIGN 4
 
 ; Release the hybrid pass-1 surface back to the fb pool.
@@ -304,24 +315,6 @@ hybrid_free:
     push    eax
     call    fb_pool_free
 .x: popad
-    ret
-
-; scale a rect of 4 shorts {a0,b0,a1,b1} at EDI: a* by EBX/ECX? -> generic:
-; hy_scale_short: [EDI] = [EDI] * EAX / EDX  (16-bit)
-hy_scale_short:
-    push    eax
-    push    edx
-    push    ecx
-    mov     ecx, edx
-    movsx   edx, word [edi]
-    imul    edx, eax
-    mov     eax, edx
-    cdq
-    idiv    ecx
-    mov     [edi], ax
-    pop     ecx
-    pop     edx
-    pop     eax
     ret
 
 ; hy_upscale (split out of hybrid_begin): the logical W x H region of
@@ -772,7 +765,6 @@ ALIGN 4
 g_hy_size_save: dd 0
 g_hy_exp:     db 0                        ; governor measurements: 1 passes at max size, 2 point filter, 4 no pass 1
 ALIGN 4
-g_hy_ou:  dd 0
 g_hy_k:   dd 1.0
 g_hy_cu:  dd 0                            ; W/2, H/2 (temp texels)
 g_hy_cv:  dd 0
@@ -789,302 +781,73 @@ k_dc_ms:  dd -0.35, -0.35, -0.48, -0.35     ; from UNZOOMED sweeps (zoom path fi
     FR_GUARD_END k_dc_ms
 k_dc_sso: dd 0.53125
 
-; Start of the 3D view (single player view only): redirect rendering to the
-; internal-resolution target and shrink the viewport/window globals; ANA mode
-; branches to hybrid_ana. Undone by hybrid_end.
+; ---------------------------------------------------------------------------
+; MOVED TO C (#408, slice A3a of #55): hybrid_begin / hybrid_end / hybrid_ana, the cinematic overlay, the ANA viewport map, hy_save_scaled, hy_scale_short: src/gpu_hybrid.c.
+; hy_alloc / hy_rtt / hy_direct / hy_upscale (the GPU half) stay here. The three stubs keep their labels and pass C the hy_at table (D-arch-118, D-arch-129: no asm label),
+; built on the stack by hybrid_begin.at (EAX = C entry; same order as struct hy_at: g_ir, g_res_W / H / physW / physH, the 5 viewports, the ANA UI width 854, g_hy_direct,
+; g_hy_mark_at, then hy_direct, hy_upscale, res_compute, hy_gmark: the asm code C calls with EAX, every register kept). The table pointer is the entry's one stdcall argument.
 hybrid_begin:
+    cmp     dword [g_hy_active], 0        ; main: `hybrid_begin: pushad / cmp dword [g_hy_active], 0 / jne .x`: the already-on frame never builds the table
+    jne     .r
+    push    OCC_hybrid_begin
+    call    .at
+.r: ret
+.at:                                      ; [esp] = return, [esp + 4] = the C entry (ret 4 pops it); every register kept
     pushad
-    cmp     dword [g_hy_active], 0
-    jne     .x
-    mov     eax, [0x2FAD20]               ; single player window only
-    cmp     word [eax + 0x24], 2
-    jge     .x
-    cmp     dword [g_res_cur], ANA_MODE
-    je      hybrid_ana
-    cmp     dword [g_res_cur], DYN_MODE   ; dynamic resolution = same path
-    je      .hy
-    cmp     dword [g_res_cur], HY_MODE
-    jne     .x
-.hy:cmp     dword [g_ir], 0
-    je      .x
-    xor     eax, eax                      ; governor GPU time of the upscale (two report slots)
-    call    hy_gmark
-    cmp     byte [g_hy_direct], 0         ; governor one scaled copy straight into the next front buffer
-    je      .two
-    call    hy_direct
-    test    eax, eax
-    jnz     .up
-.two:
-    call    hy_upscale
-.up:
-    push    eax
-    mov     eax, 1
-    cmp     byte [g_hy_mark_at], 0
-    je      .nm
-    call    hy_gmark
-.nm:pop     eax
-    test    eax, eax
-    jz      .x
-    ; ---- 2D state -> 720P
-    mov     eax, [0x2FC6F4]
-    mov     [g_hy_save + 0], eax
-    mov     eax, [0x2FC6F8]
-    mov     [g_hy_save + 4], eax
-    mov     esi, 0x2FEBBC
-    mov     edi, g_hy_save + 8
-    mov     ecx, 4
-    rep     movsd
-    mov     ebx, [g_res_physW]
-    mov     ebp, [g_res_W]
-    mov     [g_hy_xn], ebx                ; factors for re-scaling later rects
-    mov     [g_hy_xd], ebp
-    mov     eax, [g_res_physH]
-    mov     [g_hy_yn], eax
-    mov     eax, [g_res_H]
-    mov     [g_hy_yd], eax
-    ; g_screen_bounds: _0 = x0<<16|y0, _1 = x1<<16|y1 (shorts: y @+0, x @+2)
-    mov     edi, 0x2FC6F4
-    call    .yx
-    mov     edi, 0x2FC6F8
-    call    .yx
-    ; window rect {y0,x0,y1,x1} + safe rect {y0,x0,y1,x1}
-    mov     edi, 0x2FEBBC
-    call    .yx
-    mov     edi, 0x2FEBC0
-    call    .yx
-    mov     edi, 0x2FEBC4
-    call    .yx
-    mov     edi, 0x2FEBC8
-    call    .yx
-    ; dynamic res -> title-safe rect straight from the physical size.
-    ; Scaling the low-res one (3/40 W truncated, then x phys/W truncated) put
-    ; the HUD 1-2 px off at most levels (H612: y0 52 vs 54, x0 95 vs 96).
-    cmp     dword [g_res_cur], 6          ; DYN_MODE
-    jne     .nsafe
-    mov     ecx, 40
-    imul    eax, [g_res_physH], 3
-    xor     edx, edx
-    div     ecx
-    mov     [0x2FEBC4], ax                ; y0
-    imul    eax, [g_res_physW], 3
-    xor     edx, edx
-    div     ecx
-    mov     [0x2FEBC6], ax                ; x0
-    imul    eax, [g_res_physH], 37
-    xor     edx, edx
-    div     ecx
-    mov     [0x2FEBC8], ax                ; y1
-    imul    eax, [g_res_physW], 37
-    xor     edx, edx
-    div     ecx
-    mov     [0x2FEBCA], ax                ; x1
-.nsafe:
-    mov     eax, HY_MODE + 1              ; 720P hook variables
-    call    res_compute
-    mov     dword [g_resolve_push], 0     ; Resolve surface serves as the temp
-    call    hy_save_scaled
-    mov     dword [g_hy_active], 1
-    mov     dword [g_hy_ran], 1
-    inc     dword [g_hy_count]
-    push    viewport_full                 ; now (0,0,1280,720)
-    mov     eax, D3D_SetViewport
+    cld
+    mov     eax, [esp + 36]
+    push    hy_gmark
+    push    res_compute
+    push    hy_upscale
+    push    hy_direct
+    push    g_hy_mark_at
+    push    g_hy_direct
+    push    res_modes + ANA_UI_MODE*RM_SIZE + 20
+    push    viewport_sniper_numbers
+    push    viewport_sniper
+    push    viewport_loading
+    push    viewport_scaled
+    push    viewport_full
+    push    g_res_physH
+    push    g_res_physW
+    push    g_res_H
+    push    g_res_W
+    push    g_ir
+    push    esp
     call    eax
-.x: popad
-    ret
-.yx:                                      ; [EDI] y (short), [EDI+2] x (short)
-    mov     eax, [g_res_physH]
-    mov     edx, [g_res_H]
-    call    hy_scale_short
-    add     edi, 2
-    mov     eax, ebx
-    mov     edx, ebp
-    call    hy_scale_short
-    ret
+    add     esp, 17*4
+    popad
+    ret     4
 
-; Once per frame from present_hook: restore the window/viewport globals saved
-; by hybrid_begin so the next frame starts from the 854x480 logical state.
+; Once per frame from present_hook: restore the window/viewport globals saved by hybrid_begin
 hybrid_end:
     cmp     dword [g_hy_active], 0
     je      .r
-    pushad
-    mov     dword [g_hy_active], 0
-    mov     dword [g_vp_on], 0
-    mov     eax, [g_hy_save + 0]
-    mov     [0x2FC6F4], eax
-    mov     eax, [g_hy_save + 4]
-    mov     [0x2FC6F8], eax
-    mov     esi, g_hy_save + 8
-    mov     edi, 0x2FEBBC
-    mov     ecx, 4
-    rep     movsd
-    mov     eax, [g_res_cur]
-    call    res_compute
-    popad
+    push    OCC_hybrid_end
+    call    hybrid_begin.at
 .r: ret
 
-; ---------------------------------------------------------------------------
-; 480P ANA UI : the 3D view is native 640x480 (anamorphic projection);
-; for the HUD/UI Halo's 2D state is switched to a 16:9 854x480 layout
-; (square-pixel coordinates, like 480P WIDE) and every viewport Halo or the
-; mod sets is mapped x * 640/854, so the clip-space transform squeezes the
-; whole UI onto the 640 wide surface (= correct shapes on the anamorphic TV,
-; HUD spread to the 16:9 edges, menus 4:3-pillarboxed). Replaces the old
-; HUD-only squeeze into the 4:3 centre (misaligned radar pulse / pause dim:
-; the motion sensor's blip pass switches render targets, and 0x7E8A0 then
-; reset the viewport from g_screen_bounds -> vp_halo_hook scales that too).
-; No copy passes. Single player window only. Restored by hybrid_end.
-; ---------------------------------------------------------------------------
-hybrid_ana:                               ; jumped to from hybrid_begin (pushad frame)
-    mov     eax, [0x2FC6F4]
-    mov     [g_hy_save + 0], eax
-    mov     eax, [0x2FC6F8]
-    mov     [g_hy_save + 4], eax
-    mov     esi, 0x2FEBBC
-    mov     edi, g_hy_save + 8
-    mov     ecx, 4
-    rep     movsd
-    mov     eax, [res_modes + ANA_UI_MODE*RM_SIZE + 20]   ; 854
-    mov     edx, [g_res_W]                                ; 640
-    mov     [g_hy_xn], eax
-    mov     [g_hy_xd], edx
-    mov     dword [g_hy_yn], 1
-    mov     dword [g_hy_yd], 1
-    mov     edi, 0x2FC6F4 + 2             ; x shorts only (y unchanged: H same)
-    call    hy_scale_short
-    mov     edi, 0x2FC6F8 + 2
-    call    hy_scale_short
-    mov     edi, 0x2FEBBC + 2
-    call    hy_scale_short
-    mov     edi, 0x2FEBC0 + 2
-    call    hy_scale_short
-    mov     edi, 0x2FEBC4 + 2
-    call    hy_scale_short
-    mov     edi, 0x2FEBC8 + 2
-    call    hy_scale_short
-    mov     eax, ANA_UI_MODE
-    call    res_compute                   ; hook vars for 854x480 (UIw 640, xoff 107)
-    mov     eax, [g_res_physW]
-    mov     [g_vp_num], eax
-    mov     eax, [g_res_W]
-    mov     [g_vp_den], eax
-    ; the mod's own viewports -> physical
-    mov     esi, viewport_full
-    call    vp_scale_x
-    mov     esi, viewport_scaled
-    call    vp_scale_x
-    mov     esi, viewport_loading
-    call    vp_scale_x
-    mov     esi, viewport_sniper
-    call    vp_scale_x
-    mov     esi, viewport_sniper_numbers
-    call    vp_scale_x
-    mov     dword [g_vp_on], 1
-    call    hy_save_scaled
-    mov     dword [g_hy_active], 1
-    mov     dword [g_hy_ran], 1
-    inc     dword [g_hy_count]
-    push    viewport_full                 ; (0,0,640,480)
-    mov     eax, D3D_SetViewport
-    call    eax
-    jmp     hybrid_begin.x
-
-; CINEMATIC OVERLAY WINDOW . 0x5D340 (letterbox bars + chapter title,
-; window desc with flag) copies the window desc into 0x2FEB90.. (window rect
-; 0x2FEBBC, safe 0x2FEBC4) and then draws 0x11A3A0. It runs with no HUD, so
-; apply hybrid UI state (480W 720p UI / ANA 16:9 layout) and rescale the freshly
-; copied rectangles even without HUD drawing. CALL 0x11A3A0 @0x5D3CF -> here.
+; CINEMATIC OVERLAY WINDOW . 0x5D340 (letterbox bars + chapter title, window desc with flag): CALL 0x11A3A0 @0x5D3CF -> here (C: cine_overlay)
 cine_overlay_hook:
     HOOK_ENTER cine_overlay_hook
-    cmp     dword [g_hy_active], 0
-    jne     .rescale
-    call    hybrid_begin
-    HOOK_EXIT cine_overlay_hook
-    jmp     0x11A3A0
-.rescale:
-    ; 0x5D340 also reset g_screen_bounds and (0x800E0 -> 0x7E8A0) the
-    ; viewport from them -> bars/title clipped to 75% (ANA) / 66% (480W).
-    ; Put back the hybrid's scaled bounds + rects and its full viewport.
-    pushad
-    mov     esi, g_hy_scaled
-    mov     edi, 0x2FC6F4
-    movsd
-    movsd
-    mov     edi, 0x2FEBBC
-    mov     ecx, 4
-    rep     movsd
-    push    viewport_full
-    mov     eax, D3D_SetViewport
-    call    eax
-    popad
+    push    OCC_cine_overlay
+    call    hybrid_begin.at
     HOOK_EXIT cine_overlay_hook
     jmp     0x11A3A0
 
-; Snapshot the scaled window (0x2FC6F4/F8) and title-safe rect (0x2FEBBC)
-; into g_hy_scaled for the UI pass.
-hy_save_scaled:
-    pushad
-    mov     esi, 0x2FC6F4
-    mov     edi, g_hy_scaled
-    movsd
-    movsd
-    mov     esi, 0x2FEBBC
-    mov     ecx, 4
-    rep     movsd
-    popad
-    ret
-
-; ESI = viewport {X,Y,W,H,..}: X,W (edges) * g_vp_num / g_vp_den
-vp_scale_x:
-    push    eax
-    push    ecx
-    push    edx
-    mov     ecx, [esi + 0]
-    add     ecx, [esi + 8]                ; right edge
-    mov     eax, [esi + 0]
-    call    .mul
-    mov     [esi + 0], eax
-    mov     eax, ecx
-    call    .mul
-    sub     eax, [esi + 0]
-    mov     [esi + 8], eax
-    pop     edx
-    pop     ecx
-    pop     eax
-    ret
-.mul:                                     ; eax = round(eax * num / den)
-    imul    dword [g_vp_num]
-    push    ecx
-    mov     ecx, [g_vp_den]
-    shr     ecx, 1
-    add     eax, ecx
-    adc     edx, 0
-    pop     ecx
-    idiv    dword [g_vp_den]
-    ret
-
-; CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport): stdcall(vp*)
+; CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport): stdcall(vp*). The ANA screen case (DI = 0, viewport from g_screen_bounds) goes
+; to C (vp_halo: x * 640 / 854, then SetViewport); everything else is D3D's. C is stdcall(vp*) too and returns to Halo's call site.
 vp_halo_hook:
     HOOK_ENTER vp_halo_hook
     cmp     dword [g_vp_on], 0
     je      .p
-    test    di, di                        ; DI = render target case: only 0 (screen,
-    jz      .s                            ; viewport from g_screen_bounds); offscreen
+    test    di, di                        ; DI = render target case: only 0 (screen), offscreen targets keep their viewport
+    jnz     .p
+    HOOK_EXIT vp_halo_hook
+    jmp     OCC_vp_halo
 .p:
     HOOK_EXIT vp_halo_hook
     jmp D3D_SetViewport
-.s: pushad
-    mov     esi, [esp + 36]
-    mov     edi, g_vp_buf
-    mov     ecx, 6
-    rep     movsd
-    mov     esi, g_vp_buf
-    call    vp_scale_x
-    push    g_vp_buf
-    mov     eax, D3D_SetViewport
-    call    eax
-    popad
-    HOOK_EXIT vp_halo_hook
-    ret     4
 
 ; ---------------------------------------------------------------------------
 ; ANAMORPHIC SCREEN-SPACE CIRCLES . 3D-time effects build circles in

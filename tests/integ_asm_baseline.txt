@@ -206,8 +206,6 @@ label g_hd_halo_z	1
 label g_hd_on	1
 label g_hd_skip	1
 label g_hrtf_orig	1
-label g_hy_active	1
-label g_hy_count	1
 label g_hy_cu	1
 label g_hy_cv	1
 label g_hy_direct	1
@@ -218,21 +216,13 @@ label g_hy_inv_u	1
 label g_hy_inv_v	1
 label g_hy_iss	1
 label g_hy_k	1
-label g_hy_last	1
 label g_hy_mark_at	1
-label g_hy_ou	1
 label g_hy_ov	1
-label g_hy_pitch	1
 label g_hy_psx	1
 label g_hy_psy	1
-label g_hy_ran	1
 label g_hy_rect	1
-label g_hy_rtt	1
-label g_hy_save	1
-label g_hy_scaled	1
 label g_hy_size	1
 label g_hy_size_save	1
-label g_hy_surf	1
 label g_hy_swz	1
 label g_hy_swz_on	1
 label g_hy_te	1
@@ -240,11 +230,6 @@ label g_hy_tmp	1
 label g_hy_ts0	1
 label g_hy_tsx	1
 label g_hy_tsy	1
-label g_hy_va	1
-label g_hy_xd	1
-label g_hy_xn	1
-label g_hy_yd	1
-label g_hy_yn	1
 label g_in_crash	1
 label g_in_obj	1
 label g_ini_buf	1
@@ -383,7 +368,6 @@ label g_rtt_alias	1
 label g_rtt_alias_desc	1
 label g_rtt_count	1
 label g_rtt_halo_bb	1
-label g_rtt_on	1
 label g_rtt_size	1
 label g_seam_occ	1
 label g_shot_buf	1
@@ -427,8 +411,6 @@ label g_tl_bin	1
 label g_tl_bo	1
 label g_tl_bo_last	1
 label g_tl_bp	1
-label g_tl_bpbo	1
-label g_tl_bpl2	1
 label g_tl_bpw	1
 label g_tl_bsp	1
 label g_tl_burn	1
@@ -442,7 +424,6 @@ label g_tl_memcyc	1
 label g_tl_next	1
 label g_tl_pbusy	1
 label g_tl_pl2	1
-label g_tl_pmc_ok	1
 label g_tl_pts	1
 label g_tl_pts_last	1
 label g_tl_wait0	1
@@ -452,10 +433,6 @@ label g_uv_inset_v	1
 label g_vbl_lim	1
 label g_vbl_per	1
 label g_vbl_tsc	1
-label g_vp_buf	1
-label g_vp_den	1
-label g_vp_num	1
-label g_vp_on	1
 label g_vw_t0	1
 label g_wait_all	1
 label g_wait_run	1
@@ -517,13 +494,10 @@ label hy_open	1
 label hy_rtt_begin	1
 label hy_rtt_end	1
 label hy_rtt_present	1
-label hy_save_scaled	1
-label hy_scale_short	1
 label hy_upscale	1
 label hy_w0	1
 label hyb_p0	1
 label hybrid_alloc	1
-label hybrid_ana	1
 label hybrid_begin	1
 label hybrid_end	1
 label hybrid_free	1
@@ -1112,7 +1086,6 @@ label telem_burn_pt	1
 label telem_file_tick	1
 label telem_frame_start	1
 label telem_kexec	1
-label telem_pmc_init	1
 label tex_filter_hook	1
 label text_uv_inset_hook	1
 label tf_aniso	1
@@ -1151,7 +1124,6 @@ label viewport_sniper	1
 label viewport_sniper_numbers	1
 label vis_result_hook	1
 label vp_halo_hook	1
-label vp_scale_x	1
 label vsm_hook	1
 label vsync_apply	1
 label w10_end	1
@@ -1179,7 +1151,7 @@ lines src/asm/31_present_pacing.asm	409
 lines src/asm/32_res_switch.asm	385
 lines src/asm/33_dyn_res.asm	417
 lines src/asm/34_msaa_resolve.asm	163
-lines src/asm/35_hybrid_480w.asm	982
+lines src/asm/35_hybrid_480w.asm	776
 lines src/asm/36_tex_filter.asm	106
 lines src/asm/40_gpu_timing.asm	453
 lines src/asm/41_clear.asm	145
@@ -1190,7 +1162,7 @@ lines src/asm/46_sky.asm	413
 lines src/asm/47_waits_limiter.asm	212
 lines src/asm/48_alpha_test.asm	69
 lines src/asm/49_gpu_markers.asm	673
-lines src/asm/50_zoom.asm	138
+lines src/asm/50_zoom.asm	113
 lines src/asm/51_fb_pool.asm	50
 lines src/asm/52_cbsp.asm	156
 lines src/asm/53_cpu_levers.asm	297
@@ -1198,7 +1170,7 @@ lines src/asm/60_debug_tools.asm	1451
 lines src/asm/61_stats.asm	211
 lines src/asm/70_crash.asm	512
 lines src/asm/80_data.asm	209
-lines src/dev/62_telem.asm	1129
+lines src/dev/62_telem.asm	1105
 lines src/dev/63_tick_study.asm	103
 lines src/halo720.asm	44
 lines src/playtest/64_playtest.asm	1104

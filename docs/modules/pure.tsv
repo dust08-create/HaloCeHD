@@ -9,7 +9,7 @@ proj_view	fn	fc_w.pv	fc_window	camera projection and view-projection: once per w
 fc_half_tan	fn	fc_w.htan	fc_window	half screen width tangent: once per window (#139)
 0x2FC6C0	in	fc_w.mirror	fc_window	g_rasterizer_window mirror kind word, read once per window with 0x2FC6C2 (#139)
 0x2FC6C2	in	fc_w.idx	fc_window	render_window_index, the high half of the window word (#139)
-0x2FAD20	in	fc_w.split	fc_window	g_local_player_info_ptr: [ptr + 0x24] > 1 is a split screen (#139)
+0x2FAD20	in	fc_w.split	fc_players	g_local_player_info_ptr: [ptr + 0x24] > 1 is a split screen (#139); fc_players(guard) (fctx.c, the filler of this cell) reads the count live for the HUD / cinematic hooks (#408)
 src/tick.c	tick	-	-	the tick work of the governor: every function of the file starts a tick-path walk
 ip_tick_wrap	tick	-	-	interpolation snapshot before each tick (asm hook)
 nm_wrap	tick	-	-	tick study: node matrices (asm hook)

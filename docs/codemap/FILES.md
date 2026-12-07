@@ -18,8 +18,8 @@
   dyn_request, dyn_write_mode, dyn_set_level, tsc_calibrate, dyn_clock, quarter_resize, dyn_test_shot, dyn_test_step, dyn_tick, clear_front_buffers
 - `src/asm/34_msaa_resolve.asm` (207 lines): MSAA RESOLVE FOR SCREEN EFFECTS
   gown_ab, gown_ae, resolve_alloc, aa1x_alloc, aa1x_present, vis_result_hook, msaa_resolve, screen_tex_hook, aa1x_use
-- `src/asm/35_hybrid_480w.asm` (1129 lines): 480P WIDE HYBRID  - "Riddick style": the 3D view renders at 854x480
-  hybrid_alloc, hy_alloc_swz, hy_rtt_begin, hy_rtt_end, hy_rtt_present, hybrid_free, hy_scale_short, hy_direct, hy_direct_end, hy_upscale, hybrid_begin, hybrid_end, hybrid_ana, cine_overlay_hook, hy_save_scaled, vp_scale_x, vp_halo_hook, flare_ana_hook, sun_ray_stub
+- `src/asm/35_hybrid_480w.asm` (892 lines): 480P WIDE HYBRID  - "Riddick style": the 3D view renders at 854x480
+  hybrid_alloc, hy_alloc_swz, hy_rtt_begin, hy_rtt_end, hy_rtt_present, hybrid_free, hy_direct, hy_direct_end, hy_upscale, hybrid_begin, hybrid_end, cine_overlay_hook, vp_halo_hook, flare_ana_hook, sun_ray_stub
 - `src/asm/36_tex_filter.asm` (124 lines): TEXTURE FILTER (ANTI-ALIASING page): CALL 0x1862B0 @0x187366 (D3D's
   tex_filter_hook, tf_eligible, settex_hook
 - `src/asm/40_gpu_timing.asm` (551 lines): GPU TIMING (PERF STATS overlay)
@@ -40,7 +40,7 @@
   at_flush, at_restore
 - `src/asm/49_gpu_markers.asm` (712 lines): ovl_gmark:
   ovl_gmark, hy_gmark, pp_gmark, lm_gmark, gpu_mark, gpu_frame, gcal_feed, gns_us
-- `src/asm/50_zoom.asm` (148 lines): zoom_vsc_hook:
+- `src/asm/50_zoom.asm` (124 lines): zoom_vsc_hook:
   zoom_vsc_hook, zoom_mask_bind1, zoom_mask_bind2, zoom_mask_bind3, zoom_mask_bind4
 - `src/asm/51_fb_pool.asm` (64 lines): FRAME BUFFER POOL / RESOLUTION STATE: the C side (#397, D-arch-118)
   gsurf_mode_switch_free, loading_override_tick, loading_override_present
@@ -58,8 +58,8 @@
   install_geometry_wrapper, geom_conditional, install_render_skip_hook, render_skip_gate, fr_asm_guards_end
 - `src/crash_rel.c` (77 lines): crash_rel.c - release (no TELEM, no PLAYTEST): a kernel stop ends in a cold reboot, never in a halt (#290, D-arch-78, parent #166).
   rc_outb, rc_inb, rc_inw, rc_reset, rc_patch, rc_export, rc_arm, rc_test_frame
-- `src/dev/62_telem.asm` (1268 lines): ---------------------------------------------------------------------------
-  telem_boot, telem_pmc_init, slow_rpt, telem_burn_pt, telem_frame_start, telem_burn, hg_coreload_hook, telem_kexec, tl_xin, tl_xgdc, tl_xopen, tl_xclose, tl_xset, telem_file_tick, tl_ipout, tl_udpin, tl_dc_dip, tl_dc_dv, nm_wrap, nm_rwrap, rt74_frame, rt74_site, rt74_rt, rt74_tex, gown_dpc_stub, rt74_srt, kbc_entry_ex, kbc_entry, kbc_reset, fr_timer_dpc, t163_ccu, t163_vis, t163_rw
+- `src/dev/62_telem.asm` (1244 lines): ---------------------------------------------------------------------------
+  telem_boot, slow_rpt, telem_burn_pt, telem_frame_start, telem_burn, hg_coreload_hook, telem_kexec, tl_xin, tl_xgdc, tl_xopen, tl_xclose, tl_xset, telem_file_tick, tl_ipout, tl_udpin, tl_dc_dip, tl_dc_dv, nm_wrap, nm_rwrap, rt74_frame, rt74_site, rt74_rt, rt74_tex, gown_dpc_stub, rt74_srt, kbc_entry_ex, kbc_entry, kbc_reset, fr_timer_dpc, t163_ccu, t163_vis, t163_rw
 - `src/dev/63_tick_study.asm` (109 lines): Included by study (TICKSTUDY) builds.
   tu_wrap
 - `src/dev/burst.c` (554 lines): burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; telem, study
@@ -106,9 +106,9 @@
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
 - `src/fb_pool.c` (97 lines): fb_pool.c - the frame-buffer pool (memory module; #included by occ.c after gpu_ctx.c). Ported from 51_fb_pool.asm (#397, D-arch-118).
   fb_pool_init, fb_pool_alloc, fb_pool_free
-- `src/fctx.c` (58 lines): fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
-  fc_half_tan, fc_window
-- `src/fctx.h` (9 lines): fctx.h - the filler of the window context (#139, parent #135): fc_window() computes fc_w ONCE per window; fc_w itself (struct,
+- `src/fctx.c` (66 lines): fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
+  fc_half_tan, fc_players, fc_window
+- `src/fctx.h` (14 lines): fctx.h - the filler of the window context (#139, parent #135): fc_window() computes fc_w ONCE per window; fc_w itself (struct,
 
 - `src/features/shadows.c` (219 lines): L3 shadow blur skip and receiver clipping. Design: docs/modules/shadows.md.
   shd_scis_life, shd_walk_begin, shd_rank, shd_walk_end, shd_in_walk, shd_blur_wanted, shd_tex_index, shd_tri_inputs, shd_rdraw
@@ -128,6 +128,8 @@
   ar_page, ar_hb, ar_place, ar_pitch, ar_hdr, ar_stock_ok, ar_globals, ar_take, ar_give, ar_switch, arena_switch, mm_th, mm_q_live, mm_mode, mm_isz, mm_hdr, mm_build, mm_vp, mm_tex, mm_draw, mm_check, mm_check_bind, mm_frame, mm_window, mm_sort, mm_mark, mm_pack, mm_span, mm_batch_ok, mm_batch_get, mm_put, ar_close, ar_verify, arena_bind
 - `src/gpu_ctx.c` (267 lines): gpu_ctx.c - (1): save / restore of Halo's D3D state around a mod GPU pass (#included by occ.c, both
   gpu_ctx_save, gc_vs_reselect, gpu_ctx_vs_restore, gpu_vs_keep, gpu_vs_fix, gpu_ps_program, gpu_ctx_restore
+- `src/gpu_hybrid.c` (213 lines): gpu_hybrid.c - the hybrid UI state: 480P WIDE / DYNAMIC resolution (HUD and menus at 720p) and the 480P ANA viewport map (gpu module
+  hy_ret, hy_arg, hy_scale_short, hy_pair, hy_snapshot, hy_apply, vp_scale_x, hy_enter, hybrid_ana, hybrid_begin, hybrid_end, cine_overlay, vp_halo
 - `src/gpu_own.c` (597 lines): gpu_own.c - : D3D ownership layer (#included by occ.c after gpu_push.c, every flavour). Design:
   gown_bump, gown_begin, gown_end, gown_landed, gown_rawok, gown_report, gown_idle, gown_stamp, gown_rt_size, gown_clamp_rects, gown_clear_real, gown_clear, gown_clrfix, b42_clear, gown_tkind, gown_unbind, gown_res_begin, gown_res_end, gown_ckf, gown_who, gown_inpage, gown_meth, gown_replay, gown_scan, gown_begin_chk, gown_region_done, gown_frame, gown_pbj_race, gown_dpc_hook, gown_ckf, gown_pbj_race
 - `src/gpu_push.c` (98 lines): gpu_push.c - (3): bounded-chunk push-buffer writer on top of D3D's MakeSpace (R-B6; #included by
@@ -196,9 +198,9 @@
   sh_clear, sc_same, has_sub, shader_opaque, occ_scen_begin, occ_scen_part, occ_scen_end, occ_scen_raster, occ_dump_prep, flr, dec_ghash, dec_match, dch_alloc, dch_slot, occ_decal, occ_ptl_pre
 - `src/occ_tests.c` (369 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
   vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, occ_sky_rects
-- `src/pf.c` (424 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
-  pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms
-- `src/pf.h` (368 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
+- `src/pf.c` (456 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
+  pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_rdmsr, pf_wrmsr, pf_pmc_rd, pf_pmc_prog, pf_pmc_boot, pf_tl_pmc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms
+- `src/pf.h` (395 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
   pf_now, pf_clk, pf_to_us, pf_k, pf_sp_leave, pf_rg_enter, pf_rg_leave, pf_lf_enter, pf_lf_leave, pf_lw_t0, pf_lw_t1, pf_lw_enter, pf_lw_leave, hl_leave, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo
 - `src/pf_ov.c` (465 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
   ov_dec, ov_us, ov_tenths, ov_sl, ov_pair, ov_nv2a_mhz, ov_avg, ov_seam_line, ov_wrap, ov_line2, ov_dash, ov_wms, ov_gms, ov_pct, ov_ph, ov_n_l1, ov_n_l2, ov_n_l3, ov_tag_tears, ov_d_state, ov_d_load, ov_d_cpu, ov_phs, ov_d_gpu, ov_d_idle, ov_d_gov, ov_d_occ, ov_n_detail, ov_new_reset, ov_build_new, pf_ov_build
@@ -238,7 +240,7 @@
   shb_tsc, shb_x_walk, shb_x_blur, shb_x_bindback, shb_texg, shb_texg_restore, shb_seek, shb_obj_hit, shb_walk_start, shb_setup, shb_blurs, shb_scratch, shb_tss, shb_cbind, shb_idle, shb_cast_walk, shb_frame_walk, shb_rdraw, shb_put, shb_putd, shb_tick
 - `src/shotfs.c` (343 lines): shotfs.c - stage A: screenshots (D:\screenshots) and playtest bug snapshots (D:\bugs) that survive a full drive,
   ss_cat, ss_dec4, ss_open, ss_close, ss_unlink, ss_rm, ss_bit, ss_set, ss_used, ss_pool_get, ss_boot, ss_gap, ss_num, ss_pfx, ss_account, ss_scan, ss_space_ok, ss_space, ss_del_item, ss_del_oldest, ss_room, ss_pick, ss_fail, ss_shot_begin, ss_shot_end, ss_occ_note, ss_bug_new, ss_poll
-- `src/stock/stock.h` (130 lines): L0 owns stock addresses, layouts, integer/pointer casts and calling contracts.
+- `src/stock/stock.h` (131 lines): L0 owns stock addresses, layouts, integer/pointer casts and calling contracts.
   stk_ptr, stk_off, stk_rd32, stk_rd16, stk_rdf, stk_dev, stk_frame, stk_dev_scis, stk_dev_vp, stk_d3d_set_scissors, stk_d3d_set_rt, stk_d3d_set_vp, stk_shadow, stk_cam, stk_bsp_ib, stk_slot_base, stk_vtype_stride
 - `src/stock/thunks_shadows.asm` (241 lines): L0 stock/ calling-convention thunks for features/shadows (B2; asm only in stock/). One thunk per
   shd_ccall, shd_t_walk, shd_t_blur, shd_t_texsel, shd_t_rdraw, shb_t_walk, shb_t_setup, shb_t_cbind, shb_t_bbind, shb_t_cdraw, shb_t_obj
@@ -258,8 +260,8 @@
   check, Kernel, slot, vm, mmq, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
-- `tests/emu_res.py` (823 lines): !/usr/bin/env python3
-  Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, present_tail, kalloc2, ifb, frames, model, model60
+- `tests/emu_res.py` (897 lines): !/usr/bin/env python3
+  Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60
 - `tests/emu_telem.py` (1199 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc ...
 - `tests/emu_xnet.py` (200 lines): !/usr/bin/env python3
@@ -288,7 +290,7 @@
   pool_dir, pool_size, inherited, _mark, Slot, _note, try_acquire, holder, acquire, slot, main
 - `tools/crashlog.py` (107 lines): !/usr/bin/env python3
   read_reports, render_report, save_reports
-- `tools/deploy_safety.py` (128 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
+- `tools/deploy_safety.py` (127 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around
   git_argv, win_flags, Unsafe, crc32_file, _builds, known_crcs, banned_crcs, fallback_problem, parse_boot_flg, known_bad_problem, default_build_problem
 - `tools/fr_log.py` (68 lines): Task 053 flight recorder disk envelope: <u64 receive UTC ns, u32 bytes>, HTLMR v1 packet.
   valid, Recorder, records
@@ -296,7 +298,7 @@
   decode, report, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (5514 lines): !/usr/bin/env python3
+- `tools/hw.py` (5728 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec, _top ...
 - `tools/hw_bridge.py` (631 lines): !/usr/bin/env python3
   git_err, check_ref, _rm_readonly, now, read, write, Bridge, handler, main
@@ -324,11 +326,15 @@
 
 - `tools/soak.py` (302 lines): !/usr/bin/env python3
   parser, Runner, main
+- `tools/sup_lock.py` (74 lines): sup_lock.py - supervisor lock with ownership and heartbeat (#444). The lock file holds "pid token" (token = random, unique per
+  new_token, pid_alive, read_lock, _now, lock_held, write_lock, owns, release, acquire, Beat
 - `tools/sysutil.py` (206 lines): Portable process and lock helpers for the tooling (#393, D-proc-119: tooling runs Windows-native, Linux still works).
   lock_nb, lock_wait, note_path, read_note, write_note, _table, parent_of, alive, ancestors, descendants, kill_tree, new_group_kwargs, kill_group, tool, link_file, python
 - `tools/telem_parse.py` (167 lines): !/usr/bin/env python3
   parse, pct, summary, dump_windows, dump_events, jsummary, csv
+- `tools/watchdog_rule.py` (28 lines): watchdog_rule.py - when the supervisor kills a running agent (#453). Pure: time and the status.json content are passed in.
+  Watch
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
-- `tools/xbox_agent.py` (1334 lines): !/usr/bin/env python3
-  ppath, load_cfg, log, ip_bytes, local_ipv4s, prefix_len, BootLog, new_build_rows, boot_summary, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, c_deploy_ftp, c_restart, c_reload_config, upload, verify_upload, console_release, download_or_release ...
+- `tools/xbox_agent.py` (1372 lines): !/usr/bin/env python3
+  ppath, load_cfg, log, ip_bytes, local_ipv4s, prefix_len, BootLog, new_build_rows, boot_summary, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, c_deploy_ftp, c_restart, c_reload_config, tick, progress_scope, upload, verify_upload ...

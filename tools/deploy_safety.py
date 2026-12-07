@@ -5,7 +5,6 @@ Incident 11-29 14:25: a restore deployed builds/t215p.xbe as test.xbe, 7,168 B s
 console's boot guard (src/dev/hang.c) had no different fallback to fall back to, and the console looped."""
 import json
 import os
-import re
 import shutil
 import struct
 import subprocess
@@ -121,7 +120,7 @@ def default_build_problem(tag, builds_dir, repo, dev_tag=None):
     c = meta.get('commit')
     if meta.get('dirty') or not isinstance(c, str) or len(c) < 7 or not all(x in '0123456789abcdef' for x in c):
         return 'builds/%s.json: a dirty tree or no commit: not a build of main' % tag
-    try: rc = subprocess.run(git_argv(repo) + ['merge-base', '--is-ancestor', c, 'origin/main'], capture_output=True, timeout=50, creationflags=win_flags()).returncode   # 50 s: a cold WSL VM start (#123)
+    try: rc = subprocess.run(git_argv(repo) + ['merge-base', '--is-ancestor', c, 'origin/main'], capture_output=True, timeout=50, creationflags=win_flags()).returncode   # 50 s (#123)
     except (OSError, subprocess.SubprocessError): return 'git cannot be run here: cannot tell that %s (commit %s) is on origin/main' % (tag, c[:8])
     if rc == 0: return None
     return '%s (commit %s) is %s: the default must be a fresh build of main, or the build installed as dev.xbe (%s)' % (

@@ -6,33 +6,28 @@ at the keyboard.
     (the agent's `restart` command exits with code 3 after its .py changed: the new code is what starts);
   - agent\\stop.flag present -> stops the agent and itself (delete the flag to allow starting again);
   - agent\\restart.flag -> kill the agent (even a hung one) and start it again (Claude: after updating the .py);
-  - watchdog: agent\\status.json not rewritten for 45 s -> kill + restart;
+  - watchdog (tools\\watchdog_rule.py, #453): agent\\status.json not rewritten for 45 s, or a command whose transfer loop reports progress
+    with the counter unchanged for 180 s -> kill + restart (the log line names the command);
   - its own .pyw changed -> stops the agent and exits; the minute task starts the new code (agent\\task_heartbeat.txt
     is rewritten by every scheduled start that finds a supervisor running: proof the task is alive);
-  - one supervisor only (agent\\supervisor.lock holds its pid while alive); log: agent\\supervisor.log;
+  - one supervisor only (agent\\supervisor.lock holds 'pid token' while alive; its mtime is a heartbeat every 15 s, stale after 180 s; only the owner removes it: tools\\sup_lock.py, #444); log: agent\\supervisor.log;
   - capture caps (task #60): mod\\telemetry and mod\\screenshots are pruned oldest-first to 90 % of their cap, at start-up, every
     10 min and after each job finishes (tools\\capture_cap.py, which documents the protected set); one line per prune in agent\\agent.log.
     The caps are the setting "capture_caps": {"telemetry_gb": 2, "screenshots_gb": 1} in agent\\settings.json (or bridge.json).
 """
-import os, sys, time, subprocess, datetime, threading
+import os, sys, time, subprocess, datetime, threading, json
 MOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); AG = os.path.join(os.path.dirname(MOD), 'agent')
 os.makedirs(AG, exist_ok=True)
 def log(*a):
     with open(os.path.join(AG, 'supervisor.log'), 'a') as f: f.write('%s %s\n' % (datetime.datetime.now().isoformat(timespec='seconds'), ' '.join(map(str, a))))
 LOCK = os.path.join(AG, 'supervisor.lock')
-def alive(pid):
-    try:
-        out = subprocess.run(['tasklist', '/FI', 'PID eq %d' % pid, '/NH'], capture_output=True, text=True, creationflags=0x08000000).stdout
-        return str(pid) in out
-    except Exception: return False
-if os.path.exists(LOCK):
-    try:
-        if alive(int(open(LOCK).read().strip() or 0)):                     # already supervised (the minute task)
-            hb = os.path.join(AG, 'task_heartbeat.txt')
-            open(hb, 'w').write(datetime.datetime.now().isoformat(timespec='seconds') + ' scheduled start: supervisor already running\n')
-            sys.exit(0)
-    except ValueError: pass
-open(LOCK, 'w').write(str(os.getpid()))
+sys.path.insert(0, os.path.join(MOD, 'tools')); import sup_lock, watchdog_rule
+TOKEN = sup_lock.new_token()
+if not sup_lock.acquire(LOCK, TOKEN, log=log):                             # already supervised (the minute task)
+    hb = os.path.join(AG, 'task_heartbeat.txt')
+    open(hb, 'w').write(datetime.datetime.now().isoformat(timespec='seconds') + ' scheduled start: supervisor already running\n')
+    sys.exit(0)
+beat = sup_lock.Beat(LOCK, TOKEN, log=log); lost = False
 py = sys.executable
 if os.path.basename(py).lower() == 'python.exe' and os.path.exists(os.path.join(os.path.dirname(py), 'pythonw.exe')):
     py = os.path.join(os.path.dirname(py), 'pythonw.exe')
@@ -40,8 +35,11 @@ env = dict(os.environ, HALO720_SUPERVISED='1')
 log('supervisor up, pid', os.getpid(), 'python', py)
 fails = 0
 ME = os.path.abspath(__file__); ME_T = os.path.getmtime(ME)
+WR = os.path.join(MOD, 'tools', 'watchdog_rule.py')                      # imported once: an edit to it needs a new supervisor (#453)
+try: WR_T = os.path.getmtime(WR)
+except OSError: WR_T = None
 def self_changed():
-    try: return os.path.getmtime(ME) != ME_T
+    try: return os.path.getmtime(ME) != ME_T or os.path.getmtime(WR) != WR_T
     except OSError: return False
 bridge_stop = threading.Event()
 def bridge_loop():
@@ -84,10 +82,10 @@ def capture_cap_loop():
         bridge_stop.wait(15)
 cap_thread = threading.Thread(target=capture_cap_loop, daemon=True)
 cap_thread.start()
-while not os.path.exists(os.path.join(AG, 'stop.flag')) and not self_changed():
+while not os.path.exists(os.path.join(AG, 'stop.flag')) and not self_changed() and not lost:
     t0 = time.time()
     p = subprocess.Popen([py, os.path.join(MOD, 'tools', 'xbox_agent.py'), '--quiet'], cwd=MOD, env=env, creationflags=0x08000000)
-    log('agent started, pid', p.pid)
+    log('agent started, pid', p.pid); wd = watchdog_rule.Watch()
     while p.poll() is None:
         if os.path.exists(os.path.join(AG, 'stop.flag')) or self_changed(): p.terminate(); break
         rf = os.path.join(AG, 'restart.flag')
@@ -96,14 +94,20 @@ while not os.path.exists(os.path.join(AG, 'stop.flag')) and not self_changed():
             try: os.remove(rf)
             except OSError: pass
             break
-        try: age = time.time() - os.path.getmtime(os.path.join(AG, 'status.json'))
+        sf = os.path.join(AG, 'status.json')
+        try: age = time.time() - os.path.getmtime(sf)
         except OSError: age = 0
-        if time.time() - t0 > 60 and age > 45: log('watchdog: status.json %d s old -> kill' % age); p.kill(); break
+        try:
+            with open(sf) as f: busy = json.load(f).get('busy')
+        except (OSError, ValueError, AttributeError): busy = None            # (a half-written or stale file: the age rule still applies)
+        why = wd.decide(time.monotonic(), age, busy) if time.time() - t0 > 60 else None
+        if why: log('watchdog: %s -> kill' % why); p.kill(); break
+        if beat.tick() == 'lost': lost = True; p.terminate(); break      # our own child only: the new owner manages its agent
         time.sleep(1)
     rc = p.poll(); log('agent exited, code', rc)
     rc = p.wait(); fails = fails + 1 if time.time() - t0 < 10 and rc != 3 else 0
     time.sleep(min(60, 2 * (1 + fails)))                                      # back off if it keeps crashing at start
+    if beat.tick() == 'lost': lost = True
 bridge_stop.set(); bridge_thread.join(20); cap_thread.join(5)
-log('supervisor exiting (%s)' % ('own code changed: the scheduled task restarts it' if self_changed() else 'stop.flag'))
-try: os.remove(LOCK)
-except OSError: pass
+log('supervisor exiting (%s)' % ('own code changed: the scheduled task restarts it' if self_changed() else 'lost lock' if lost else 'stop.flag'))
+sup_lock.release(LOCK, TOKEN)                                             # only if the lock still names us

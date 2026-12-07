@@ -34,6 +34,7 @@
     "src/gpu_span.c",
     "src/gpu_res.c",
     "src/gpu_resolve.c",
+    "src/gpu_hybrid.c",
     "src/gpu_surf.c",
     "src/occ_pbj.c",
     "src/asm/30_res_modes.asm",

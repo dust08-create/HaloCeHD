@@ -435,6 +435,54 @@ class Wire(unittest.TestCase):
         with mock.patch.object(self.ag, 'READBACK_LIMIT', 0.5), self.assertRaisesRegex(DS.Unsafe, 'cannot be read back whole'): self.deploy()
         self.assertFalse([o for o in self.fake.ops if o.startswith('X')]); self.assert_name_free('test.xbe')
 
+    # ---- #402 review follow-ups (#417): download() on a flapping link ------------------------------------------------------------
+    def test_download_asks_a_lost_chunk_again(self):
+        self.put('x.bin', 5000, g_dead=(2048, 3072))                                     # the request for chunk 2 is lost
+        threading.Timer(0.5, lambda: self.fake.knobs.pop('g_dead', None)).start()       # the link comes back
+        p = os.path.join(self.tmp, 'resend.bin')
+        with mock.patch.object(self.ag, 'GET_RESEND_S', 0.2):
+            out = self.ag.download('x.bin', p, window=4, limit=20, stall=10)
+        with open(p, 'rb') as f: self.assertEqual(f.read(), self.fake.files['x.bin'])
+        self.assertEqual(out['bytes'], 5000); self.assertGreater(self.fake.ops.count('G x.bin 2048'), 0)       # (a resent full chunk may reopen the console's handle: callers close it, #111)
+
+    def test_download_drops_a_stale_reply_and_a_single_stale_error(self):
+        self.put('x.bin', 5000)
+        orig = self.ag.NET.send; fired = []
+        def send(b):
+            if b[:1] == b'G' and not fired:                                              # replies of an EARLIER read arrive first: past-the-end 0 B chunk of a 500 B file, then an error status
+                fired.append(1); self.ag.NET.getq.put(((1024, 500, 0), b'')); self.ag.NET.getq.put(((2048, 0, -1), b''))
+            orig(b)
+        p = os.path.join(self.tmp, 'stale.bin')
+        with mock.patch.object(self.ag.NET, 'send', side_effect=send):
+            out = self.ag.download('x.bin', p, window=4, limit=20, stall=10)
+        with open(p, 'rb') as f: self.assertEqual(f.read(), self.fake.files['x.bin'])
+        self.assertEqual(out['bytes'], 5000)
+
+    def test_download_of_an_unreadable_file_still_says_cannot_read(self):
+        self.console(xbe('t300c'))
+        with self.assertRaisesRegex(RuntimeError, 'cannot read'): self.ag.download('nothing.bin', os.path.join(self.tmp, 'n.bin'), window=4, limit=5, stall=2)
+        self.assert_name_free('nothing.bin')
+
+    def test_download_stall_error_carries_the_counts(self):
+        self.put('x.bin', 5000, g_dead=(1024, 0xFFFF0000))                               # chunk 0 arrives, nothing after it
+        with mock.patch.object(self.ag, 'GET_RESEND_S', 0.1), self.assertRaisesRegex(RuntimeError, r'download x\.bin incomplete \(1 of 5 chunks in .*no new chunk for') as e:
+            self.ag.download('x.bin', os.path.join(self.tmp, 's.bin'), window=4, limit=20, stall=0.6)
+        self.assertIn('replies', str(e.exception))
+
+    def test_whole_read_is_tried_once_more_but_not_after_cannot_read(self):
+        self.put('x.bin', 5000, size_unknown=True, g_dead=(1024, 0xFFFF0000, 'x.bin'))
+        threading.Timer(1.0, lambda: self.fake.knobs.pop('g_dead', None)).start()       # the first read stalls, the second one finds the link back
+        real = self.ag.download
+        with mock.patch.object(self.ag, 'download', lambda n, l, limit=600: real(n, l, limit=limit, stall=0.6)):
+            crc, tag, why = self.ag.console_identity('x.bin')
+        self.assertEqual(crc, zlib.crc32(self.fake.files['x.bin']) & 0xFFFFFFFF); self.assertIn('not any known build', why)
+        calls = []
+        def refused(n, l, limit=600): calls.append(n); raise RuntimeError('console cannot read %s (status 0xc0000034)' % n)
+        with mock.patch.object(self.ag, 'download', refused):
+            self.assertIn('unreadable on the console', self.ag.console_identity('x.bin')[2])
+        self.assertEqual(len(calls), 1)
+        self.assert_name_free('x.bin')
+
     # same size, different bytes: a size alone does not make a known build
     def test_same_size_fallback_with_a_different_last_chunk_is_not_known(self):
         good = xbe('t300c'); self.console(good[:-1] + bytes([good[-1] ^ 0xFF]))            # t300c is the only build of 41000 B; its last byte differs

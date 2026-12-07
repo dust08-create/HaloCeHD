@@ -204,6 +204,7 @@ fn a_gate_run_waits_for_the_lock_and_its_wall_starts_after_it() {
     let release = d.join("release");
     let holder = with_lock(&lock, &format!("while [ ! -e {} ]; do sleep 0.05; done", sh_path(&release)));
     wait_holder(&lock, holder.id());
+    let t_spawn = Instant::now();
     let mut run = posix(GATE)
         .args(["--no-builds", "--base", "HEAD", "--head", "HEAD"])
         .current_dir(&d)
@@ -236,9 +237,12 @@ fn a_gate_run_waits_for_the_lock_and_its_wall_starts_after_it() {
         assert!(t0.elapsed() < Duration::from_secs(300), "the gate run never said it waits");
         std::thread::sleep(Duration::from_millis(50));
     }
+    let t_said = Instant::now();
     std::thread::sleep(Duration::from_secs(if cfg!(windows) { 30 } else { 4 })); // a wait far longer than the run's own wall
+    let hold = t_said.elapsed().as_secs_f64();
     std::fs::write(&release, "go").expect("release");
     run.wait().expect("gate run");
+    let total = t_spawn.elapsed().as_secs_f64();
     let so = text(&reader.join().expect("reader"));
     let _ = holder.wait_with_output();
     assert!(so.contains("waiting for the gate lock"), "{so}");
@@ -251,7 +255,16 @@ fn a_gate_run_waits_for_the_lock_and_its_wall_starts_after_it() {
     // the summary reports the wall from the lock and the wait apart; the wall does not include the 2 s wait
     let summary = so.lines().find(|l| l.contains("from the lock (limit")).expect("summary line");
     let wall: f64 = summary.split("wall ").nth(1).and_then(|s| s.split(' ').next()?.parse().ok()).expect("wall");
-    assert!(wall < waited, "wall {wall} counts the wait {waited}: {summary}");
+    // the wall excludes the wait: the run's whole time, less the wait, bounds it (2 s slack)
+    assert!(
+        wall <= total - waited + 2.0,
+        "wall {wall} is more than the run {total} less the wait {waited} (hold {hold}): {summary}"
+    );
+    // the wait is real: the holder let go about `hold` s after the gate run said it waits
+    assert!(
+        waited >= hold - 1.0,
+        "waited {waited} is short of the hold {hold} (wall {wall}, total {total}): {summary}"
+    );
     assert!(summary.contains("lock wait "), "{summary}");
     let _ = std::fs::remove_dir_all(&d);
 }

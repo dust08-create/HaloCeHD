@@ -110,15 +110,68 @@ fn dpath_cmd(args: &[String]) -> ExitCode {
     if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
+/// `gate check reldev --xbe FILE --stock FILE --map FILE [--dev-map FILE ...] [--root DIR]` (#445): the release image and map.
+fn reldev_cmd(args: &[String]) -> ExitCode {
+    if let [flag, file] = args
+        && flag == "--dump"
+    {
+        return match checks::reldev::dump(Path::new(file)) {
+            Ok(v) => {
+                for l in &v {
+                    println!("{l}");
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    let (mut xbe, mut stock, mut map, mut root) = (None, None, None, PathBuf::from("."));
+    let mut dev_maps = Vec::new();
+    let mut residue_out: Option<PathBuf> = None;
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let v = it.next().map(PathBuf::from);
+        match (a.as_str(), v) {
+            ("--xbe", v) => xbe = v,
+            ("--stock", v) => stock = v,
+            ("--map", v) => map = v,
+            ("--root", Some(v)) => root = v,
+            ("--dev-map", Some(v)) => dev_maps.push(v),
+            ("--write-residue", v) => residue_out = v,
+            _ => {
+                eprintln!("gate check reldev: bad argument {a}\n{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let (Some(x), Some(m)) = (xbe, map) else {
+        eprintln!("gate check reldev needs --xbe FILE --map FILE\n{USAGE}");
+        return ExitCode::from(2);
+    };
+    let (ok, out) = checks::reldev::check(&checks::reldev::Input {
+        root: &root,
+        xbe: &x,
+        stock: stock.as_deref(),
+        map: &m,
+        dev_maps: &dev_maps,
+        floors: (checks::reldev::MIN_SEEN_C, checks::reldev::MIN_SEEN_ASM),
+        residue_out: residue_out.as_deref(),
+    });
+    for l in out {
+        println!("{l}");
+    }
+    if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+}
+
 /// `gate check NAME`: one architecture check in this process.
 fn check(args: &[String]) -> ExitCode {
     let Some(name) = args.first() else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    if name == "dpath" {
-        return dpath_cmd(&args[1..]);
-    }
     let mut root = None;
     let (mut dump, mut write_baseline, mut no_analysis) = (false, false, false);
     let (mut base, mut head) = (None, None);
@@ -1150,6 +1203,44 @@ fn gate(o: &Opts) -> Result<bool, String> {
         rows.push(Row::new("dpath release", Verdict::Skip, why));
     }
 
+    // #445: the release image and map hold no dev or playtest code (see checks::reldev)
+    if let Some((xbe, map, need)) = head_side.and_then(|h| builds::image(h, "release")) {
+        let (xbe_s, map_s) = (xbe.to_string_lossy().into_owned(), map.to_string_lossy().into_owned());
+        let stock_s = tree.join(builds::STOCK).to_string_lossy().into_owned();
+        let tree_s = tree.to_string_lossy().into_owned();
+        let mut argv = vec![
+            exe_s.clone(),
+            "check".to_owned(),
+            "reldev".to_owned(),
+            "--xbe".to_owned(),
+            xbe_s,
+            "--stock".to_owned(),
+            stock_s,
+            "--map".to_owned(),
+            map_s,
+            "--root".to_owned(),
+            tree_s,
+        ];
+        let mut needs: Vec<String> = need.into_iter().collect();
+        if let Some(h) = head_side {
+            for (f, ..) in builds::BUILT.iter().filter(|(f, ..)| *f != "release") {
+                if let Some((_, m, n)) = builds::image(h, f) {
+                    argv.extend(["--dev-map".to_owned(), m.to_string_lossy().into_owned()]);
+                    needs.extend(n);
+                }
+            }
+        }
+        let refs: Vec<&str> = argv.iter().map(String::as_str).collect();
+        jobs.push(needs.iter().fold(Job::new("reldev release", &refs, &tree, 1), |j, n| j.needs(n)));
+    } else {
+        let why = if o.builds {
+            "no head release build in this run (no product code changed and no emulator suite selected)"
+        } else {
+            "--no-builds"
+        };
+        rows.push(Row::new("reldev release", Verdict::Skip, why));
+    }
+
     let regenerated = codemap_run.finish(&mut rows, &logdir, deadline, in_place.then_some(root.as_path()));
     let wall_text = wall_text(o.wall);
     println!("running {} check(s), -j {}, wall limit {} s; logs in {}", jobs.len(), o.jobs, o.wall, logdir.display());
@@ -1195,7 +1286,8 @@ const STATIC_SKIPS: [(&str, &str); 8] = [
 /// `dupbin` are not judged: `integ --no-analysis`). Every job runs to the end, so one pass reports every finding, each
 /// failed job with its whole report. Fragcheck (HEAD against the merge base) and the code map dirty check judge the
 /// committed HEAD; the other jobs read the working tree, uncommitted files included (they are what the author is
-/// fixing). It takes no gate lock, builds nothing, regenerates nothing and writes only logs under `gate/target`; it is
+/// fixing). It also runs the cave fit of each flavour (#372: C module link + nasm, no image; FAIL on negative free
+/// bytes). It takes no gate lock, builds no image, regenerates nothing and writes only logs under `gate/target`; it is
 /// not a merge verdict.
 fn gate_static(o: &Opts) -> Result<bool, String> {
     let root = repo_root()?;
@@ -1212,6 +1304,7 @@ fn gate_static(o: &Opts) -> Result<bool, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let (exe_s, root_s) = (exe.to_string_lossy().into_owned(), root.to_string_lossy().into_owned());
     let mut jobs = static_jobs(&root, &exe_s);
+    jobs.extend(builds::cave_jobs(&root)); // #372: each flavour's cave size / used / free, FAIL on negative free
     jobs.push(Job::new("fragcheck", &[&exe_s, "check", "frag", "--base", &mb, "--head", &head, "--root", &root_s], &root, 6));
     jobs.push(integ_job(&exe_s, &root, &mb, &[], true));
     let mut rows: Vec<Row> = Vec::new();
@@ -1239,7 +1332,11 @@ fn main() -> ExitCode {
         return ExitCode::from(u8::try_from(code).unwrap_or(1));
     }
     if args.first().map(String::as_str) == Some("check") {
-        return check(&args[1..]);
+        return match args.get(1).map(String::as_str) {
+            Some("dpath") => dpath_cmd(&args[2..]),
+            Some("reldev") => reldev_cmd(&args[2..]),
+            _ => check(&args[1..]),
+        };
     }
     if args.first().map(String::as_str) == Some("codemap") {
         return codemap_cmd(&args[1..]);

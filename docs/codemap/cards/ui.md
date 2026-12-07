@@ -58,6 +58,9 @@ Called by: build (4).
 - `aa_row_res`: <span title="12 bytes">12 B</span>; static in the cave
 - `kids`: size unknown; unknown
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
+- `p`: <span title="12 bytes">12 B</span>; unknown
+- `kids`: <span title="0 bytes">0 B</span>; unknown
+- `p`: <span title="0 bytes">0 B</span>; unknown
 
 ## Knobs (source defaults)
 

@@ -4,6 +4,7 @@ Provide reusable drawing, state restoration and timing primitives (`gpu_ctx_save
 
 State: default-on in release. verification not recorded.
 Release cave: <span title="32436 bytes">31.7 KB</span> (includes alignment).
+Release cave: <span title="31711 bytes">31 KB</span> (includes alignment).
 
 ## Routines
 
@@ -15,6 +16,8 @@ Release cave: <span title="32436 bytes">31.7 KB</span> (includes alignment).
 - `at_flush` — at_flush: enables a zero-alpha rejection optimization only for compatible transparent draws after deferred state is flushed (src/asm/48_alpha_test.asm:22)
 - `zoom_vsc_hook` — zoom_vsc_hook: corrects screen-texture transforms so zoom effects stay centred under anamorphic or reduced-resolution rendering (src/asm/50_zoom.asm:1)
 - 186 more supporting routines; request `--card gpu --routine NAME` for a contract.
+- `gm_post` — gm_post replaces the 0x5D8C1 call to stock sun glow 0x606B0 (GM_POST=22) (src/asm/40_gpu_timing.asm:373)
+- 195 more supporting routines; request `--card gpu --routine NAME` for a contract.
 
 ## Hooks
 
@@ -33,6 +36,8 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 Calls: crash (3), culler (23), dev (7), fx (2), governor (4), memory (13), profiling (1).
 Called by: build (4), culler (50), dev (25), frame (18), geaa (50), governor (5), hal (2), memory (5), shadows (7).
+Calls: crash (3), culler (23), dev (7), frame (1), fx (2), governor (4), memory (13), profiling (1).
+Called by: build (7), culler (50), dev (25), frame (19), geaa (50), governor (5), hal (2), memory (5), shadows (7).
 
 ## Buffers and lifetime
 
@@ -49,14 +54,20 @@ Called by: build (4), culler (50), dev (25), frame (18), geaa (50), governor (5)
 - `gown_dpc`: <span title="96 bytes">96 B</span>; static in the cave
 - `gown_fatal`: <span title="96 bytes">96 B</span>; static in the cave
 - `g_boot_pp`: <span title="64 bytes">64 B</span>; static in the cave
+- `g_gm_tsc`: <span title="312 bytes">312 B</span>; static in the cave
+- `g_gm_wts`: <span title="312 bytes">312 B</span>; static in the cave
+- `res_modes`: <span title="240 bytes">240 B</span>; static in the cave
+- `g_vsm`: <span title="128 bytes">128 B</span>; static in the cave
+- `g_vsm_win`: <span title="128 bytes">128 B</span>; static in the cave
+- `gown_rc`: <span title="128 bytes">128 B</span>; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `g_hy_swz=0` (src/asm/35_hybrid_480w.asm:187)
-- `g_hy_rtt=1` (src/asm/35_hybrid_480w.asm:293)
-- `g_hy_direct=0` (src/asm/35_hybrid_480w.asm:473)
-- `g_hy_exp=0` (src/asm/35_hybrid_480w.asm:773)
+- `g_hy_swz=0` (src/asm/35_hybrid_480w.asm:200)
+- `g_hy_direct=0` (src/asm/35_hybrid_480w.asm:466)
+- `g_hy_exp=0` (src/asm/35_hybrid_480w.asm:766)
+- `g_hy_rtt=1` (src/gpu_hybrid.c:65)
 - `g_res_pending=0xFFFFFFFFu` (src/gpu_res.c:14)
 - `g_loading_override=0 (C zero initialization)` (src/gpu_res.c:18)
 - `g_aa1x_en=1` (src/gpu_resolve.c:52)
@@ -77,6 +88,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - res_compute: 293 lines, 24 branches (threshold 120 lines / 20 branches)
 - dyn_tick: 195 lines, 31 branches (threshold 120 lines / 20 branches)
 - 28 buffers with unknown size
+- 21 buffers with unknown size
 - 3 hooks without named containing stock functions
 - 3 rules with no check
 

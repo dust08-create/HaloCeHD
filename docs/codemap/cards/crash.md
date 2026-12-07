@@ -38,7 +38,9 @@ Called by: build (1), dev (14), filesystem (2), governor (2), gpu (3), memory (3
 
 ## Buffers and lifetime
 
+- `g_crash_buf`: <span title="16384 bytes">16 KB</span>; allocated at boot
 - `t163_cap`: <span title="1536 bytes">1.5 KB</span>; static in the cave
+- `g_bc`: <span title="512 bytes">512 B</span>; static in the cave
 - `t163_wring`: <span title="512 bytes">512 B</span>; static in the cave
 - `t163_cn`: <span title="192 bytes">192 B</span>; static in the cave
 - `t163_lring`: <span title="192 bytes">192 B</span>; static in the cave
@@ -49,8 +51,6 @@ Called by: build (1), dev (14), filesystem (2), governor (2), gpu (3), memory (3
 - `cr_regnames`: <span title="48 bytes">48 B</span>; static in the cave
 - `s_bcdm`: <span title="42 bytes">42 B</span>; static in the cave
 - `bg_me`: <span title="40 bytes">40 B</span>; static in the cave
-- `pc_p`: <span title="40 bytes">40 B</span>; static in the cave
-- `s_cr_bc`: <span title="40 bytes">40 B</span>; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
@@ -66,7 +66,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 ## Mechanical flags
 
 - crash_filter: 152 lines, 17 branches (threshold 120 lines / 20 branches)
-- 3 buffers with unknown size
+- 1 buffers with unknown size
 - 1 rules with no check
 
 ## Technique

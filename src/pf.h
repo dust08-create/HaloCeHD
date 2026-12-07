@@ -365,4 +365,31 @@ static inline __attribute__((noinline)) void s291_memo(u32 blk, const float *r, 
 #define S291_MEMO(blk, r, m0, m1) do { } while (0)
 #endif
 
+/* ---- the P6 counter lease (#426 S4a; D-arch-86): PMC0 / PMC1 have ONE owner at a time. TELEM only (every counter user is a dev build); release / playtest: constant 0, no bytes. ---------------------------- */
+#ifdef TELEM
+#define PMO_NONE  0u
+#define PMO_BOOT  1u
+#define PMO_SEAM  2u
+#define PMO_S291  3u
+#define PMO_HL315 4u
+#define PMC_SEL_BOOT0 0x00430024u   /* EvtSel0: L2_LINES_IN, USR | OS | EN (EN in sel0 enables both counters) */
+#define PMC_SEL_BOOT1 0x00030060u   /* EvtSel1: BUS_REQ_OUTSTANDING, USR | OS */
+struct pf_pmc {                     /* 64 B (`peek pf_pmc 64`) */
+    u32 own, gen;                   /* the holder (PMO_*); bumped at every event change */
+    u32 ev0, ev1;                   /* the EvtSel values written last */
+    u32 rd0, rd1;                   /* the EvtSel values read back after the write */
+    u32 ref, nref;                  /* gen at the last burn-point read; acquires refused */
+    u32 rsv[6];                     /* reserved, 0 (the boot-time pre-reads that filled it hung the boot on hardware once: #431) */
+    u32 brd0, brd1;                 /* the counters at the last burn-point read */
+};
+extern struct pf_pmc pf_pmc;
+extern u8 pf_pmc_ok;                /* 1 once the boot pair is programmed */
+void pf_pmc_boot(void);
+u32 pf_pmc_rd(u32 i);
+unsigned long long pf_tsc(void);    /* asm entry for the frozen asm: rdtsc; ret (EDX:EAX; a C caller sees the whole 64 bits) */
+unsigned long long pf_tl_pmc(void);                /* EDX:EAX = the PMC0 : PMC1 deltas since the last call; 0 : 0 when the owner is not BOOT or the event changed */
+#else
+#define pf_pmc_ok 0u
+#endif
+
 #endif

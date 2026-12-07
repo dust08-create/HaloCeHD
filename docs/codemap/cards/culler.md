@@ -3,7 +3,7 @@
 Decide which game geometry cannot contribute visible pixels (`occ_cull`, `occ_objects`). Build a conservative small depth image from opaque geometry (`occ_raster.c`); Feed visibility information to later draws and edge AA (`occ_publish`, `sem_vis`).
 
 State: default-on in release · g_occ_on=2. verification not recorded.
-Release cave: <span title="140763 bytes">137 KB</span> (includes alignment).
+Release cave: <span title="140759 bytes">137 KB</span> (includes alignment).
 
 ## Routines
 
@@ -77,7 +77,7 @@ More: [Module controls and context](../../../docs/modules/culler.md).
 - occ_collect: 150 lines, 26 branches (threshold 120 lines / 20 branches)
 - cull_early_impl: 142 lines, 55 branches (threshold 120 lines / 20 branches)
 - occ_decal: 99 lines, 38 branches (threshold 120 lines / 20 branches)
-- 13 buffers with unknown size
+- 12 buffers with unknown size
 - 15 hooks without named containing stock functions
 - 1 rules with no check
 
