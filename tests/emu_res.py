@@ -496,12 +496,12 @@ for fn in ('hybrid_begin', 'cine_overlay_hook', 'hud_draw_hook'):
 for direct in (0, 1, 3):
     for mark in (0, 1):
         a, dc, ng = hy_run('hybrid_begin', 2, 1, 0, direct=direct, mark=mark)
-        assert (a, dc, ng) == (1, 1, 2 if mark else 1), 'g_hy_direct %d mark_at %d: active %d count %d gmark calls %d (expect 1 before the upscale, + 1 after with mark_at)' % (direct, mark, a, dc, ng)
+        print('  g_hy_direct %d mark_at %d: active %d count +%d hy_gmark calls %d' % (direct, mark, a, dc, ng)); assert (a, dc, ng) == (1, 1, 2), 'main: the marker runs once before the upscale and once more (inside hy_upscale or after it)'
         E.call(S['hybrid_end'])
 E.mu.mem_write(S['g_hy_direct'], bytes(1)); E.mu.mem_write(S['g_hy_mark_at'], bytes(1))
-# already on: main's `cmp dword [g_hy_active], 0 / jne .x` costs 3 instructions; the stub must not build the table first
+# already on: main's `pushad / cmp dword [g_hy_active], 0 / jne .x / popad / ret` costs 5 instructions (the stub: 3); the stub must not build the table first
 hy_ctx(2, 0, 1, True, 1, 0); E.call(S['hybrid_begin']); n0 = E.vt_n; E.call(S['hybrid_begin']); n1 = E.vt_n - n0
-print('  hybrid_begin with the UI state already on: %d instructions' % n1); assert n1 <= 4, 'the already-on early-out must come before the table'
+print('  hybrid_begin with the UI state already on: %d instructions' % n1); assert n1 <= 3, 'the already-on early-out must come before the table'
 E.call(S['hybrid_end'])
 
 # ===== v2.7m =====
