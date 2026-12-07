@@ -372,6 +372,7 @@ pub fn hooks_text(d: &Data, use_export: bool) -> Result<(String, Vec<hooks::Row>
 
 /// The result of `--check`: the lines it prints, the verdict, and whether the size evidence is what is stale.
 #[derive(Debug, Default)]
+#[allow(clippy::struct_excessive_bools)] // independent findings of one check, read by name
 pub struct Outcome {
     pub lines: Vec<String>,
     pub ok: bool,
