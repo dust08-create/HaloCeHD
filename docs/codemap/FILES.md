@@ -6,10 +6,10 @@
   kernel_init, resolve_kernel_exports, install_mem_handler_patch, mem_handler_replacement, patch_mem_limit_signature, install_cold_boot_handler, cold_boot_handler, smc_reset_polled, install_widget_hook, install_text_uv_hook, text_uv_inset_hook, install_render_quad_hook, render_quad_hook, install_postgame_text_hook, postgame_stats_wrapper, widget_scale_entry, install_cinematic_title_hook, cinematic_title_hook, install_element_hook, element_wrapper, install_meter_hook, meter_wrapper, hud_draw_hook, install_scope_text_suppress, scope_text_gate, install_loading_hook, loading_screen_wrapper, sweep_uv_hook, sweep_uv_scaled
 - `src/asm/11_patch_table.asm` (477 lines): STATIC PATCH TABLE
   apply_static_patches, static_patch_table
-- `src/asm/20_menu.asm` (473 lines): PART 2  MOD OPTIONS MENU
-  mod_menu_boot_init, ui_map_load_hook, page_of_menu, root_live_apply, aa_menu_skip, row_spinner, mod_opts_init, mod_opts_save, gdi2_dispatch, mod_help_update, mod_edit_list_update
-- `src/asm/30_res_modes.asm` (965 lines): PART 3  DISPLAY & RENDER
-  res_site_table, res_compute, aa_ok, res_site_value, res_apply_sites, res_boot_init, res_request_for_map, aa_copy_hook
+- `src/asm/20_menu.asm` (154 lines): PART 2  MOD OPTIONS MENU
+  mod_menu_boot_init, ui_map_load_hook, mod_opts_save, gdi2_dispatch
+- `src/asm/30_res_modes.asm` (939 lines): PART 3  DISPLAY & RENDER
+  res_site_table, res_compute, res_site_value, res_apply_sites, res_boot_init, res_request_for_map, aa_copy_hook
 - `src/asm/31_present_pacing.asm` (455 lines): createdevice_hook:
   createdevice_hook, present_hook, dbg_overlay_late, late_upscale, vsync_apply, vbl_hook, ip_tick_wrap, ip_render_wrap
 - `src/asm/32_res_switch.asm` (444 lines): res_switch: EAX = effective mode
@@ -126,7 +126,7 @@
   gb_step, gov_gpu_busy, gov_gpu_evidence, gcs_apply, cl_est_ft, cl_est, lr_own, lr_start, lr_put, lr_judge, lr_pv, gov_sig, gov_room, lr_eff, gov_wins, gov_phase_us, gl_radf, gov_gpu_est, gl_pred, gov_can_rest, gov_omni_us, gov_aqf, gov_can_shed, gov_sb_can, gov_gpu_lever_left, gr_on, gr_p, gr_hy, gr_scene, gr_predict, gr_predict_s, gr_lvnow, gr_hpush, gr_med, gr_set, gr_judge, gu_frame, gr_cut_n, gr_cut_to, gr_down ...
 - `src/gpu_arena.c` (592 lines): gpu_arena.c - the OFFSCREEN ARENA, stage S2 (design docs/modules/memory.md; owner
   ar_page, ar_hb, ar_place, ar_pitch, ar_hdr, ar_stock_ok, ar_globals, ar_take, ar_give, ar_switch, arena_switch, mm_th, mm_q_live, mm_mode, mm_isz, mm_hdr, mm_build, mm_vp, mm_tex, mm_draw, mm_check, mm_check_bind, mm_frame, mm_window, mm_sort, mm_mark, mm_pack, mm_span, mm_batch_ok, mm_batch_get, mm_put, ar_close, ar_verify, arena_bind
-- `src/gpu_ctx.c` (266 lines): gpu_ctx.c - (1): save / restore of Halo's D3D state around a mod GPU pass (#included by occ.c, both
+- `src/gpu_ctx.c` (267 lines): gpu_ctx.c - (1): save / restore of Halo's D3D state around a mod GPU pass (#included by occ.c, both
   gpu_ctx_save, gc_vs_reselect, gpu_ctx_vs_restore, gpu_vs_keep, gpu_vs_fix, gpu_ps_program, gpu_ctx_restore
 - `src/gpu_hybrid.c` (213 lines): gpu_hybrid.c - the hybrid UI state: 480P WIDE / DYNAMIC resolution (HUD and menus at 720p) and the 480P ANA viewport map (gpu module
   hy_ret, hy_arg, hy_scale_short, hy_pair, hy_snapshot, hy_apply, vp_scale_x, hy_enter, hybrid_ana, hybrid_begin, hybrid_end, cine_overlay, vp_halo
@@ -180,7 +180,7 @@
   fr_lock, fr_unlock, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (388 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (389 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (245 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges
@@ -248,7 +248,9 @@
   nmx_obj, nmx_sum, nmx_nodes, nmx_full, nmx_cheap, nmx_fp, tkd_alloc, tkd_tick, tkg_obj, tkd_anim, tkg_root, tkg_tan, tkg_tadd, tkg_cams, tkg_drawn, tkg_mclass, tkg_gclass, tkd_vclass, tkd_pre, tkd_post, nmx_pre, nmx_post, aip_pre, aip_post, att_pre, att_post, obi_pre, obi_post
 - `src/ui_inject.c` (372 lines): ui_inject.c - the ui module's MOD OPTIONS tag injection (#412, slice U2 of #55; #included by occ.c after ui_opts.c).
   ui_cp, ui_zero, ui_tagid, ui_salloc, ui_clone, ui_wbytes, ui_ustr, ui_child, ui_row_label, ui_page, ui_wp_off, ui_wp_on, ui_build, ui_inject, ui_boot
-- `src/ui_opts.c` (336 lines): ui_opts.c - the ui module's option registry and settings (#411, slice U1 of #55; #included by occ.c after fsx.c).
+- `src/ui_menu.c` (220 lines): ui_menu.c - the ui module's MOD OPTIONS menu events (#413, slice U3 of #55; #included by occ.c after ui_inject.c).
+  ui_page_of, ui_row_spinner, ui_opts_init, ui_opts_save, ui_aa_ok, ui_aa_skip, ui_edit_list, ui_help, ui_gdi2
+- `src/ui_opts.c` (340 lines): ui_opts.c - the ui module's option registry and settings (#411, slice U1 of #55; #included by occ.c after fsx.c).
 
 - `tests/emu_fs.py` (514 lines): !/usr/bin/env python3
   check, Boot, prefix_ok, _spy, dmap_boot, crumbs

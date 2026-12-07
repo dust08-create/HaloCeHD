@@ -10,7 +10,7 @@
           "citations": [
             {
               "file": "src/gpu_ctx.c",
-              "line": 111,
+              "line": 112,
               "text": "void gpu_ctx_save(struct gpu_ctx *c)",
               "symbol": "gpu_ctx_save"
             }
@@ -36,7 +36,7 @@
           "citations": [
             {
               "file": "src/gpu_ctx.c",
-              "line": 111,
+              "line": 112,
               "text": "void gpu_ctx_save(struct gpu_ctx *c)",
               "symbol": "gpu_ctx_save"
             }
@@ -49,7 +49,7 @@
           "citations": [
             {
               "file": "src/gpu_ctx.c",
-              "line": 218,
+              "line": 219,
               "text": "void gpu_ctx_restore(const struct gpu_ctx *c)",
               "symbol": "gpu_ctx_restore"
             }
@@ -97,7 +97,7 @@
       "citations": [
         {
           "file": "src/gpu_ctx.c",
-          "line": 111,
+          "line": 112,
           "text": "void gpu_ctx_save(struct gpu_ctx *c)",
           "symbol": "gpu_ctx_save"
         },
@@ -109,13 +109,13 @@
         },
         {
           "file": "src/gpu_ctx.c",
-          "line": 111,
+          "line": 112,
           "text": "void gpu_ctx_save(struct gpu_ctx *c)",
           "symbol": "gpu_ctx_save"
         },
         {
           "file": "src/gpu_ctx.c",
-          "line": 218,
+          "line": 219,
           "text": "void gpu_ctx_restore(const struct gpu_ctx *c)",
           "symbol": "gpu_ctx_restore"
         },

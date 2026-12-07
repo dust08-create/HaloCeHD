@@ -40,6 +40,7 @@
  * 0x1F912E.. (no D3D state; Halo's own selector writes them the same way) and dev+0x464..0x46C when the saved pixel
  * shader is not the embedded handle (SetPixelShader(h) leaves that def pointer at whatever our pass set). */
 #define GC_STD            __attribute__((stdcall))
+#define GC_FAST           __attribute__((fastcall))            /* ECX, EDX = the first two arguments; the callee pops the rest (ui_menu.c: the engine event table's targets) */
 #define GC_DEV            0x18F800u
 #define GC_D(o)           (*(volatile u32 *)(GC_DEV + (o)))
 #define GC_TSS            ((volatile u32 *)0x18F180)              /* [stage * 32 + idx] */
