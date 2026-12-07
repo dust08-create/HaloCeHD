@@ -1,0 +1,1 @@
+# kernel imports the release image may hold beyond the stock xbe (#445, checks::reldev): ordinal<TAB>why. A row is deleted once the import is gone. Empty today: the release table equals the stock one.
