@@ -322,6 +322,8 @@
 
 - `tools/soak.py` (302 lines): !/usr/bin/env python3
   parser, Runner, main
+- `tools/sup_lock.py` (74 lines): sup_lock.py - supervisor lock with ownership and heartbeat (#444). The lock file holds "pid token" (token = random, unique per
+  new_token, pid_alive, read_lock, _now, lock_held, write_lock, owns, release, acquire, Beat
 - `tools/sysutil.py` (206 lines): Portable process and lock helpers for the tooling (#393, D-proc-119: tooling runs Windows-native, Linux still works).
   lock_nb, lock_wait, note_path, read_note, write_note, _table, parent_of, alive, ancestors, descendants, kill_tree, new_group_kwargs, kill_group, tool, link_file, python
 - `tools/telem_parse.py` (167 lines): !/usr/bin/env python3
