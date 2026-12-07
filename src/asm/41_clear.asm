@@ -144,13 +144,9 @@ popts_hotkey:
     jne     .nc
     test    edx, 0x2200
     jz      .nc
-    movzx   eax, byte [set_stats]             ; BACK+DOWN cycles the stats
-    inc     eax                               ; overlay OFF / FPS / LIGHT / FULL (saved)
-    cmp     eax, 4
-    jb      .ns
-    xor     eax, eax
-.ns:mov     [set_stats], al
-    mov     dword [g_ini_dirty], 1
+    call    occ_xsave                         ; BACK+DOWN cycles the live stats level OFF .. the menu's top level (pf_ov.c; not saved)
+    call    OCC_pf_ov_cycle
+    call    occ_xrest
     call    stats_tier
     jmp     .x
 .nc:

@@ -703,8 +703,51 @@ for c in (40, 70, 110):
     L = model60(c, 300); print('  60 cap, target 20, GPU %d ms @720 (holds 20 at H <= %d): H %s' % (c, min(720, int(720 * math.sqrt(50 / c))), L[::20]))
 E.w32(S['g_dyn_fps'], fps0)
 print('  TSC calibration: %d cycles/us (CPU 1400 MHz)' % E.r32(S['OCC_gov_tsc_us']))
-E.w32(S['g_res_cur'], 6); E.mu.mem_write(S['set_stats'], b'\x03'); E.call(S['stats_tier']); E.call(S['stats_build']); E.mu.mem_write(S['set_stats'], b'\x00'); E.call(S['stats_tier'])
+try: E.mu.mem_map(0xFD680000, 0x1000); E.w32(0xFD680500, 0x00011C01)   # NV2A PLL (the --dbg-stats page reads it: nv2a_mhz)
+except Exception: pass
+E.w32(S['g_res_cur'], 6); E.mu.mem_write(S['set_stats'], b'\x07'); E.call(S['stats_tier']); STATS_TOP = E.mem(S['set_stats'], 1)[0]; E.call(S['stats_build'])
+HINT = 'BACK+DOWN: cycle stats'
+def st_lines(): return [l for l in E.mem(S['st_text'], 8192).decode('utf-16-le').split('\0')[:40]]
+def st_page():
+    L = st_lines(); return L[:L.index('')] if '' in L else L
+assert STATS_TOP == (3 if 'OCC_telem_net_state' in S or 'telem_net_state' in S else 2), STATS_TOP        # (the build's top: DEV in dev flavours, DETAILED in release; a poke above it is clamped)
+assert HINT in st_page(), ('first page after boot carries the hint', st_page())
+E.mu.mem_write(S['set_stats'], b'\x00'); E.call(S['stats_tier'])
 print('  overlay:', ' / '.join(l for l in E.mem(S['st_text'], 512).decode('utf-16-le').split('\0')[:2]))
+# #465 / D-arch-150: set_stats = the TOP level (menu), pf_ov_lv = the LIVE level, BACK+DOWN (popts_hotkey, pad_held_mask stubbed) cycles OFF .. top, the page of each level, the hint
+def st_lv(): return E.mem(S['pf_ov_lv'], 1)[0]
+def press():
+    pad = lambda a: (E.mu.reg_write(UC_X86_REG_EDX, 0x2200), 0x2200)[1]
+    E.stubs[S['pad_held_mask']] = ('pad', 0, pad); E.call(S['popts_hotkey']); del E.stubs[S['pad_held_mask']]
+print('  STATS LEVELS (build top %d): the page of each level and the BACK+DOWN cycle from each top level' % STATS_TOP)
+for top in range(1, STATS_TOP + 1):
+    E.mu.mem_write(S['set_stats'], bytes([top])); E.call(S['stats_tier'])
+    assert st_lv() == top, ('the live level follows the menu top', top, st_lv())
+    E.w32(S['g_ini_dirty'], 0); order = [st_lv()]; pages = {}
+    for i in range(top + 1):
+        press(); order.append(st_lv()); assert E.mem(S['set_stats'], 1)[0] == top and E.r32(S['g_ini_dirty']) == 0, 'a BACK+DOWN press writes neither set_stats nor the ini'
+        if st_lv(): pages[st_lv()] = st_page(); assert pages[st_lv()][-1] == HINT, ('the hint follows a change at once', pages[st_lv()])
+        assert E.mem(S['set_pstats'], 1)[0] == (1 if st_lv() == STATS_TOP and STATS_TOP == 3 else 0), ('set_pstats only on the DEV level', st_lv())
+    assert order == [top] + [(top + 1 + i) % (top + 1) for i in range(top + 1)], order      # top -> OFF -> FPS -> .. -> top
+    print('    top %d: cycle %s' % (top, ' -> '.join(('OFF', 'FPS', 'DETAILED', 'DEV')[v] for v in order)))
+    for lv_, pg in sorted(pages.items()):
+        print('    level %s page (%d lines):' % (('OFF', 'FPS', 'DETAILED', 'DEV')[lv_], len(pg)))
+        for l in pg: print('    | ' + l)
+        body = pg[:-1]
+        if lv_ == 1: assert len(body) == 1 and body[0].startswith('FPS ') and 'VSYNC' not in body[0] and 'x' not in body[0], body        # FPS and nothing else
+        if lv_ >= 2: assert 'VSYNC' in body[0] and any(x.startswith('CPU ') for x in body) and any(x.startswith('GPU ') for x in body), body       # (long lines wrap: the line count is not asserted)
+        if lv_ == 3: assert (any(' NET ' in x and ' LAN ' in x for x in body)) == ('telem_net_state' in S), body              # (telem: the NET / LAN line is on the DEV page)
+        if lv_ < 3: assert not any(' NET ' in x or 'CAMO' in x for x in body), body                                    # (the DEV lines only on the DEV level)
+    # the hint: shown by the forced build and the next three 1 s builds, gone at the fourth
+    press(); press()                                      # top -> OFF -> FPS: a change shows the hint
+    shown = [HINT in st_page()]
+    for i in range(4): E.call(S['stats_build']); shown.append(HINT in st_page())
+    assert shown == [True, True, True, True, False], ('hint timing: forced + 3 ticks, then hidden', shown)
+    while st_lv(): press()
+    E.call(S['stats_build']); assert st_page() == [], ('OFF draws nothing', st_page())
+E.mu.mem_write(S['set_stats'], b'\x00'); E.call(S['stats_tier']); assert st_lv() == 0
+E.mu.mem_write(S['set_stats'], b'\x02'); E.call(S['stats_tier']); E.mu.mem_write(S['set_stats'], b'\x01'); E.call(S['stats_tier']); assert st_lv() == 1, 'a menu change of the top moves the live level'
+E.mu.mem_write(S['set_stats'], b'\x00'); E.call(S['stats_tier'])
 E.w32(0x80300000 + 0x10, 0x4F2CF27F); E.w32(0x2E35AC, 0x80300000); E.w32(0x2E35B4, 0x80300040); E.w32(0x80300040 + 0x10, 0x4F2CF27F)
 E.call(S['dyn_set_level'], eax=720)
 ct = []
@@ -875,12 +918,12 @@ if 'tex_filter_hook' in S:
     E.w32(S['g_vw_cyc'], 1400 * 300 * 6); E.w32(S['g_resolve_last_n'], 3); E.w32(S['g_res_cur'], 3)
     try: E.mu.mem_map(0xFD680000, 0x1000); E.w32(0xFD680500, 0x00011C01)   # NV2A PLL (nv2a_mhz reads it)
     except Exception: pass
-    for st in (1, 2, 3):           # v2.11-perf30: stats tiers FPS / LIGHT / FULL
+    for st in range(1, STATS_TOP + 1):           # the stats levels FPS / DETAILED / (dev) DEV
         gt_save = [(a_, E.mem(a_, 4 * n_)) for a_, n_ in pf_ids.gt_block(S)]
         E.mu.mem_write(S['set_stats'], bytes([st])); E.call(S['stats_tier'])
         E.call(S['stats_build'])
         for a_, b_ in gt_save: E.mu.mem_write(a_, b_)
-        print('    overlay STATS tier %d:' % st)
+        print('    overlay STATS level %d:' % st)
         for l in E.mem(S['st_text'], 3072).decode('utf-16-le').split('\0')[:13]:
             if not l: break
             print('    | ' + l)
