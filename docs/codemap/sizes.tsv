@@ -5,8 +5,8 @@ release	@capacity		454656
 release	@asm		65332		
 release	@offset		69312		
 release	@c		379680		
-release	@tag			cm944b9cer	
-release	@commit			944b9ce1e65b5d2627197d1a39b3adf1f31261c5	
+release	@tag			cm0bcb7f6r	
+release	@commit			0bcb7f60f3fa21850cc1ec62dc432d1d09373d50	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -3456,8 +3456,8 @@ playtest	@capacity		491520
 playtest	@asm		72340		
 playtest	@offset		76160		
 playtest	@c		407392		
-playtest	@tag			cm944b9cep	
-playtest	@commit			944b9ce1e65b5d2627197d1a39b3adf1f31261c5	
+playtest	@tag			cm0bcb7f6p	
+playtest	@commit			0bcb7f60f3fa21850cc1ec62dc432d1d09373d50	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5078	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B5124	45	src/asm/10_core_hooks.asm	build
@@ -7254,8 +7254,8 @@ telem	@capacity		770048
 telem	@asm		84060		
 telem	@offset		88448		
 telem	@c		671792		
-telem	@tag			cm944b9ce	
-telem	@commit			944b9ce1e65b5d2627197d1a39b3adf1f31261c5	
+telem	@tag			cm0bcb7f6	
+telem	@commit			0bcb7f60f3fa21850cc1ec62dc432d1d09373d50	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -12179,8 +12179,8 @@ study	@capacity		774144
 study	@asm		89972		
 study	@offset		94400		
 study	@c		671792		
-study	@tag			cm944b9ces	
-study	@commit			944b9ce1e65b5d2627197d1a39b3adf1f31261c5	
+study	@tag			cm0bcb7f6s	
+study	@commit			0bcb7f60f3fa21850cc1ec62dc432d1d09373d50	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50C2	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B516E	45	src/asm/10_core_hooks.asm	build
@@ -17226,8 +17226,8 @@ ptagent	@capacity		720896
 ptagent	@asm		83480		
 ptagent	@offset		88640		
 ptagent	@c		629552		
-ptagent	@tag			cm944b9cepta	
-ptagent	@commit			944b9ce1e65b5d2627197d1a39b3adf1f31261c5	
+ptagent	@tag			cm0bcb7f6pta	
+ptagent	@commit			0bcb7f60f3fa21850cc1ec62dc432d1d09373d50	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B507D	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5129	45	src/asm/10_core_hooks.asm	build
