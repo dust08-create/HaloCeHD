@@ -782,26 +782,20 @@ k_dc_ms:  dd -0.35, -0.35, -0.48, -0.35     ; from UNZOOMED sweeps (zoom path fi
 k_dc_sso: dd 0.53125
 
 ; ---------------------------------------------------------------------------
-; MOVED TO C (#408, slice A3a of #55): hybrid_begin / hybrid_end / hybrid_ana, the cinematic overlay, the ANA viewport map (vp_scale_x,
-; vp_halo), hy_save_scaled and hy_scale_short are src/gpu_hybrid.c (gpu module). hy_alloc / hy_rtt / hy_direct / hy_upscale (the GPU half) stay here.
-; The stubs below keep their label names (10_core_hooks, 31_present_pacing and the patch table are unchanged) and pass the hy_at table to C (hybrid_begin.at below: one table builder for the three stubs).
-; ---------------------------------------------------------------------------
-; hy_at (D-arch-118, no asm label: D-arch-129): what gpu_hybrid.c cannot see of the asm, as a table the stub builds on the stack for the call
-; (struct hy_at in gpu_hybrid.c, the same order, one dword each): the pointers g_ir, g_res_W / H / physW / physH, the mod's five viewports,
-; the ANA UI width (res_modes[ANA_UI_MODE] + 20 = 854), g_hy_direct, g_hy_mark_at, then the code C calls with EAX (hy_direct, hy_upscale,
-; res_compute, hy_gmark: all keep every register). The pointer to the table is the C entry's one stdcall argument.
-; hybrid_begin.at builds the table once for all three stubs: EAX = the C entry, every other register is the caller's (pushad frame), it returns after the entry.
-; (main's hybrid_begin tested g_hy_active before its pushad: the stub keeps that test ahead of the table, so the common already-on frame costs main's 2 instructions)
+; MOVED TO C (#408, slice A3a of #55): hybrid_begin / hybrid_end / hybrid_ana, the cinematic overlay, the ANA viewport map, hy_save_scaled, hy_scale_short: src/gpu_hybrid.c.
+; hy_alloc / hy_rtt / hy_direct / hy_upscale (the GPU half) stay here. The three stubs keep their labels and pass C the hy_at table (D-arch-118, D-arch-129: no asm label),
+; built on the stack by hybrid_begin.at (EAX = C entry; same order as struct hy_at: g_ir, g_res_W / H / physW / physH, the 5 viewports, the ANA UI width 854, g_hy_direct,
+; g_hy_mark_at, then hy_direct, hy_upscale, res_compute, hy_gmark: the asm code C calls with EAX, every register kept). The table pointer is the entry's one stdcall argument.
 hybrid_begin:
-    cmp     dword [g_hy_active], 0        ; main: `hybrid_begin: pushad / cmp dword [g_hy_active], 0 / jne .x`
+    cmp     dword [g_hy_active], 0        ; main: `hybrid_begin: pushad / cmp dword [g_hy_active], 0 / jne .x`: the already-on frame never builds the table
     jne     .r
+    push    OCC_hybrid_begin
+    jmp     .at
+.r: ret
+.at:                                      ; [esp] = return, [esp + 4] = the C entry (popped by ret 4); every register kept
     pushad
     cld
-    mov     eax, OCC_hybrid_begin
-    call    .at
-    popad
-.r: ret
-.at:
+    mov     eax, [esp + 32]
     push    hy_gmark
     push    res_compute
     push    hy_upscale
@@ -822,27 +816,22 @@ hybrid_begin:
     push    esp
     call    eax
     add     esp, 17*4
-    ret
+    popad
+    ret     4
 
 ; Once per frame from present_hook: restore the window/viewport globals saved by hybrid_begin
 hybrid_end:
     cmp     dword [g_hy_active], 0
     je      .r
-    pushad
-    cld
-    mov     eax, OCC_hybrid_end
-    call    hybrid_begin.at
-    popad
+    push    OCC_hybrid_end
+    jmp     hybrid_begin.at
 .r: ret
 
 ; CINEMATIC OVERLAY WINDOW . 0x5D340 (letterbox bars + chapter title, window desc with flag): CALL 0x11A3A0 @0x5D3CF -> here (C: cine_overlay)
 cine_overlay_hook:
     HOOK_ENTER cine_overlay_hook
-    pushad
-    cld
-    mov     eax, OCC_cine_overlay
+    push    OCC_cine_overlay
     call    hybrid_begin.at
-    popad
     HOOK_EXIT cine_overlay_hook
     jmp     0x11A3A0
 
