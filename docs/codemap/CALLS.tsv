@@ -139,6 +139,7 @@ cbsp_selftest	cbsp_rnd
 cbsp_selftest	cbsp_scall
 cine_overlay	hy_apply
 cine_overlay	hybrid_begin
+cine_overlay_hook	hybrid_begin
 cl_est	cl_est_ft
 clr_fix	gown_clrfix
 clr_fix	occ_xrest
@@ -961,6 +962,7 @@ hybrid_begin	hy_snapshot
 hybrid_begin	hybrid_ana
 hybrid_end	hy_apply
 hybrid_end	hy_arg
+hybrid_end	hybrid_begin
 hybrid_free	fb_pool_free
 i3_lap	i3_mark
 i3_lap	i3_pmc

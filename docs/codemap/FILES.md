@@ -18,7 +18,7 @@
   dyn_request, dyn_write_mode, dyn_set_level, tsc_calibrate, dyn_clock, quarter_resize, dyn_test_shot, dyn_test_step, dyn_tick, clear_front_buffers
 - `src/asm/34_msaa_resolve.asm` (207 lines): MSAA RESOLVE FOR SCREEN EFFECTS
   gown_ab, gown_ae, resolve_alloc, aa1x_alloc, aa1x_present, vis_result_hook, msaa_resolve, screen_tex_hook, aa1x_use
-- `src/asm/35_hybrid_480w.asm` (898 lines): 480P WIDE HYBRID  - "Riddick style": the 3D view renders at 854x480
+- `src/asm/35_hybrid_480w.asm` (892 lines): 480P WIDE HYBRID  - "Riddick style": the 3D view renders at 854x480
   hybrid_alloc, hy_alloc_swz, hy_rtt_begin, hy_rtt_end, hy_rtt_present, hybrid_free, hy_direct, hy_direct_end, hy_upscale, hybrid_begin, hybrid_end, cine_overlay_hook, vp_halo_hook, flare_ana_hook, sun_ray_stub
 - `src/asm/36_tex_filter.asm` (124 lines): TEXTURE FILTER (ANTI-ALIASING page): CALL 0x1862B0 @0x187366 (D3D's
   tex_filter_hook, tf_eligible, settex_hook
@@ -258,8 +258,8 @@
   check, Kernel, slot, vm, mmq, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
-- `tests/emu_res.py` (864 lines): !/usr/bin/env python3
-  Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, present_tail, kalloc2, ifb, frames, model, model60
+- `tests/emu_res.py` (897 lines): !/usr/bin/env python3
+  Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60
 - `tests/emu_telem.py` (1199 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc ...
 - `tests/emu_xnet.py` (200 lines): !/usr/bin/env python3

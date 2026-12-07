@@ -88,12 +88,12 @@ hybrid_free	label	src/asm/35_hybrid_480w.asm	309	Release the hybrid pass-1 surfa
 hy_direct	label	src/asm/35_hybrid_480w.asm	333	Single-pass upscale instead of hy_upscale's two passes. EAX = 1 done / 0 not possible.
 hy_direct_end	label	src/asm/35_hybrid_480w.asm	439	present_hook, right before D3D_PRESENT
 hy_upscale	label	src/asm/35_hybrid_480w.asm	469	-
-hybrid_begin	label	src/asm/35_hybrid_480w.asm	817	The hybrid UI state: Halo's 2D state -> 720P (480P WIDE / DYN) or the ANA 16:9 layout; once per frame, from the HUD hook / cinematic overlay
-hybrid_end	label	src/asm/35_hybrid_480w.asm	825	Once per frame from present_hook: restore the window/viewport globals saved by hybrid_begin
-cine_overlay_hook	label	src/asm/35_hybrid_480w.asm	835	CINEMATIC OVERLAY WINDOW . 0x5D340 (letterbox bars + chapter title, window desc with flag): CALL 0x11A3A0 @0x5D3CF -> here (C: cine_overlay)
-vp_halo_hook	label	src/asm/35_hybrid_480w.asm	846	to C (vp_halo: x * 640 / 854, then SetViewport); everything else is D3D's. C is stdcall(vp*) too and returns to Halo's call site.
-flare_ana_hook	label	src/asm/35_hybrid_480w.asm	869	k = 0.75 on ANA (res_compute), else 1 (all no-ops).
-sun_ray_stub	label	src/asm/35_hybrid_480w.asm	889	-
+hybrid_begin	label	src/asm/35_hybrid_480w.asm	789	g_hy_mark_at, then hy_direct, hy_upscale, res_compute, hy_gmark: the asm code C calls with EAX, every register kept). The table pointer is the entry's one stdca
+hybrid_end	label	src/asm/35_hybrid_480w.asm	823	Once per frame from present_hook: restore the window/viewport globals saved by hybrid_begin
+cine_overlay_hook	label	src/asm/35_hybrid_480w.asm	831	CINEMATIC OVERLAY WINDOW . 0x5D340 (letterbox bars + chapter title, window desc with flag): CALL 0x11A3A0 @0x5D3CF -> here (C: cine_overlay)
+vp_halo_hook	label	src/asm/35_hybrid_480w.asm	840	to C (vp_halo: x * 640 / 854, then SetViewport); everything else is D3D's. C is stdcall(vp*) too and returns to Halo's call site.
+flare_ana_hook	label	src/asm/35_hybrid_480w.asm	863	k = 0.75 on ANA (res_compute), else 1 (all no-ops).
+sun_ray_stub	label	src/asm/35_hybrid_480w.asm	883	-
 tex_filter_hook	label	src/asm/36_tex_filter.asm	13	D3D's per-stage state copy, flush, then restore Halo's values.
 tf_eligible	label	src/asm/36_tex_filter.asm	83	EAX = texture -> AL = 1 if a swizzled 2D non-cube texture
 settex_hook	label	src/asm/36_tex_filter.asm	102	flush (dirty 0x10) only when this stage's eligibility changes.
@@ -1776,12 +1776,13 @@ getsurf	py	tests/emu_res.py	170	-
 quad2	py	tests/emu_res.py	406	-
 hy_ctx	py	tests/emu_res.py	436	-
 hy_state	py	tests/emu_res.py	450	-
-present_tail	py	tests/emu_res.py	539	-
-kalloc2	py	tests/emu_res.py	561	-
-ifb	py	tests/emu_res.py	573	-
-frames	py	tests/emu_res.py	637	-
-model	py	tests/emu_res.py	649	-
-model60	py	tests/emu_res.py	661	-
+hy_run	py	tests/emu_res.py	476	-
+present_tail	py	tests/emu_res.py	572	-
+kalloc2	py	tests/emu_res.py	594	-
+ifb	py	tests/emu_res.py	606	-
+frames	py	tests/emu_res.py	670	-
+model	py	tests/emu_res.py	682	-
+model60	py	tests/emu_res.py	694	-
 _virt_tsc	py	tests/emu_telem.py	20	-
 _intr	py	tests/emu_telem.py	30	-
 check	py	tests/emu_telem.py	48	-
