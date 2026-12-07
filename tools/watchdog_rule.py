@@ -1,0 +1,26 @@
+"""watchdog_rule.py - when the supervisor kills a running agent (#453). Pure: time and the status.json content are passed in.
+
+Two rules (agent\\status.json is written once a second by the agent's own status thread; busy = {cmd, since, progress}):
+  1. heartbeat: status.json not rewritten for HEARTBEAT_S (45 s) -> the process is dead or hung -> kill.
+  2. progress: a command whose transfer loop reports progress (busy.progress is not None: get / put / upload bump it per chunk)
+     with that counter unchanged for PROGRESS_S (180 s) -> kill. The transfer code itself gives up after 30 s without a new
+     chunk (GET_STALL_S) and an upload after 40 x 0.6 s, so 180 s means those guards failed too. Commands that never report
+     progress (sweeps, waits) are judged by the heartbeat only: no time limit is invented for them.
+"""
+HEARTBEAT_S = 45.0
+PROGRESS_S = 180.0
+
+class Watch:
+    """keeps (cmd, progress, time it last changed); decide() returns None (leave it) or the kill reason text"""
+    def __init__(self): self.key = None; self.since = 0.0
+    def decide(self, now, status_age, busy):
+        if status_age > HEARTBEAT_S:
+            cmd = (busy or {}).get('cmd')
+            return 'status.json %d s old (no heartbeat), running command: %s' % (status_age, cmd or 'none')
+        busy = busy or {}
+        if not busy.get('cmd') or busy.get('progress') is None: self.key = None; return None
+        key = (busy['cmd'], busy['progress'])
+        if key != self.key: self.key = key; self.since = now; return None
+        if now - self.since > PROGRESS_S:
+            return 'command %s no progress for %d s (counter stuck at %s)' % (busy['cmd'], now - self.since, busy['progress'])
+        return None

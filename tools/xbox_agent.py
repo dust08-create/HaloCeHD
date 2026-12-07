@@ -505,7 +505,7 @@ def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
             if stalls > 40: raise RuntimeError('upload stalled at %d / %d' % (acked, len(data)))
             continue
         stalls = 0
-        if r[1] == 0: acked = max(acked, r[2])
+        if r[1] == 0: acked = max(acked, r[2]); tick(acked)
         elif r[1] == 2:                                     # out of order: the console wants r[2]; rewind once per gap
             acked = max(acked, r[2])
             if r[2] != rewind[0] or time.time() - rewind[1] > 0.5: sent = acked; rewind = (r[2], time.time())
@@ -821,7 +821,7 @@ def download(name, local, window=GET_WINDOW, limit=600, stall=GET_STALL_S):
         elif len(d) < 1024 and (size is None or off + len(d) < size): size = off + len(d)
         if size is not None:
             for o in [o for o in sent if o >= size]: del sent[o]              # asked past the end before the size was known
-        if off not in got: got[off] = d; last[0] = time.time()
+        if off not in got: got[off] = d; last[0] = time.time(); tick(len(got))
         sent.pop(off, None)                                                   # sent = asked and not answered (#71: no O(n^2) scan per reply)
         if size is not None and len(got) >= -(-size // 1024) and not missing(): break     # (the full scan only once every chunk could be in)
         inflight = len(sent)
@@ -1207,6 +1207,8 @@ def status_dict():
             'adapters': st['tx_ips'], 'config': CFG, 'guard': {'state': GUARD['state'], 'events': GUARD['events'][-5:]}}
 
 BUSY = {'cmd': None, 'since': None}
+PROGRESS = [None]                           # #453: a transfer loop bumps it (chunks / bytes done); None = this command does not report progress. The supervisor kills on no change (tools/watchdog_rule.py)
+def tick(n): PROGRESS[0] = n
 DONE_DAYS = 1                               # agent\done: command / result files older than this deleted (task 197q: was 7; a soak writes ~2 files per peek)
 DONE_PRUNE_MAX = 5000                       # task 197q: at most this many deletions per housekeeping pass (bounded, os.scandir, no glob + getmtime of the whole folder)
 def housekeeping():
@@ -1244,7 +1246,7 @@ def status_loop():                          # own thread: a long command (sweep,
     while True:
         if os.path.exists(os.path.join(AG, 'stop.flag')): log('stop.flag: exiting'); os._exit(0)
         try:
-            d = status_dict(); d['busy'] = BUSY
+            d = status_dict(); d['busy'] = dict(BUSY, progress=PROGRESS[0])
             write_status(d)
         except Exception as e: log('status write failed', e)
         time.sleep(1.0)
@@ -1277,7 +1279,7 @@ def mailbox():
             except OSError: pass
             if a is None: continue
             log('cmd', cid, json.dumps(a)[:200])
-            t0 = time.time(); BUSY.update(cmd=cid, since=datetime.datetime.now().isoformat(timespec='seconds'))
+            t0 = time.time(); BUSY.update(cmd=cid, since=datetime.datetime.now().isoformat(timespec='seconds')); PROGRESS[0] = None
             try: json.dump({'id': cid, 'cmd': a.get('cmd'), 'since': BUSY['since']}, open(INFLIGHT, 'w'))     # task 197q: a restart answers it (fail_inflight)
             except OSError as e: log('inflight write failed', e)
             if a.get('cmd') == 'restart':                                   # answer first, then go
@@ -1288,7 +1290,7 @@ def mailbox():
                 res = {'id': cid, 'ok': True, 'result': fn(a)}
             except Exception as e:
                 res = {'id': cid, 'ok': False, 'error': '%s: %s' % (type(e).__name__, e), 'trace': traceback.format_exc()[-1500:]}
-            res['seconds'] = round(time.time() - t0, 2); BUSY.update(cmd=None, since=None)
+            res['seconds'] = round(time.time() - t0, 2); BUSY.update(cmd=None, since=None); PROGRESS[0] = None
             json.dump(res, open(os.path.join(DONE, cid + '.result.json'), 'w'), indent=1)
             try: os.remove(INFLIGHT)
             except OSError: pass
