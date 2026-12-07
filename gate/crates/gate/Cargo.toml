@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 archcheck.workspace = true
+build.workspace = true
 checks.workspace = true
 codemap.workspace = true
 ctx.workspace = true

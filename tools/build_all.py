@@ -28,7 +28,7 @@ one of another commit is refused unless --force. The --base ref (default main) i
 a base flavour that does not build with its own default cave is retried with this tree's default (noted in the table).
 Prints flavour, tag, cave used/size, asm part used/free (below OCC_OFF), C module used/free (to the cave end) and the
 delta in used bytes vs base; writes the same table to builds/<TAG>.build_all.txt. Exit 1 if any flavour fails."""
-import argparse, json, os, re, shutil, subprocess, sys, tempfile, threading
+import argparse, json, os, re, shutil, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
@@ -183,6 +183,7 @@ def base_numbers(ref, sha, want, jobs, tag):
     sizes = os.path.join(os.environ.get('GATE_CACHE') or os.path.expanduser('~/.cache/halo720-gate'), 'main-sizes')
     cdir = os.path.join(sizes, sha[:12]); summ = os.path.join(cdir, 'summary.json')
     have = json.load(open(summ)) if os.path.exists(summ) else {}
+    if os.path.isdir(cdir): os.utime(cdir)                      # a hit counts as a use: the order of the last 3 is last USED
     ck = lambda f: '%s:%d' % (f[1], len(tag))                  # cache key: flavour + tag length
     todo = [f for f in want if ck(f) not in have]
     if todo:
@@ -191,7 +192,8 @@ def base_numbers(ref, sha, want, jobs, tag):
             if os.path.isabs(cc): os.environ['H720_TOOLCHAIN'] = os.path.dirname(cc)
         os.makedirs(cdir, exist_ok=True)
         olds = sorted((d for d in os.listdir(sizes) if os.path.join(sizes, d) != cdir), key=lambda d: os.path.getmtime(os.path.join(sizes, d)), reverse=True)
-        for old in olds[2:]: shutil.rmtree(os.path.join(sizes, old), ignore_errors=True)   # keep the last 3 shas (this one and 2 more)
+        for old in olds[2:]:   # keep the last 3 USED shas (this one and 2 more); one used in the last 15 min may be in a run's hands (no lock here): kept
+            if time.time() - os.path.getmtime(os.path.join(sizes, old)) > 15 * 60: shutil.rmtree(os.path.join(sizes, old), ignore_errors=True)
         wt = tempfile.mkdtemp(prefix='h720-base-'); os.rmdir(wt)
         if git('worktree', 'add', '--detach', '-q', wt, sha) is None: sys.exit('build_all: git worktree add %s failed' % sha[:12])
         try:

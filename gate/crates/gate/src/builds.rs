@@ -217,12 +217,14 @@ pub fn image(side: &Side, flavour: &str) -> Option<(PathBuf, PathBuf, Option<Str
     })
 }
 
-/// The cache key of one side: sha256 over the commit, each build pipeline file at that commit (path and bytes) and
-/// the stock base xbe, so a different stock image or pipeline never reuses a build.
+/// The cache key of one side: sha256 over the commit, the toolchain identity ([`toolchain_id`]), each build pipeline file at
+/// that commit (path and bytes) and the stock base xbe, so a different stock image or pipeline never reuses a build.
 #[must_use]
-pub fn cache_key(commit: &str, pipeline: &[(String, Option<String>)], stock: &[u8]) -> String {
+pub fn cache_key(commit: &str, pipeline: &[(String, Option<String>)], stock: &[u8], toolchain: &str) -> String {
     let mut h = Sha256::new();
     h.update(commit.as_bytes());
+    // #458: the compiler, linker and assembler (the toolchain folder is untracked), so a new gcc never reuses an older image
+    h.update(toolchain.as_bytes());
     for (path, text) in pipeline {
         h.update([0u8]);
         h.update(path.as_bytes());
@@ -242,6 +244,24 @@ pub fn cache_key(commit: &str, pipeline: &[(String, Option<String>)], stock: &[u
     })
 }
 
+/// The first `--version` line of the compiler, linker and assembler the builds run (`absent` for one that does not start).
+#[must_use]
+pub fn toolchain_id() -> String {
+    ["cc", "ld", "nasm"]
+        .iter()
+        .map(|k| {
+            let tool = build::proc::tool(k);
+            let line = std::process::Command::new(&tool)
+                .arg("--version")
+                .output()
+                .ok()
+                .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().next().map(str::to_owned));
+            format!("{k}={}", line.unwrap_or_else(|| "absent".to_owned()))
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
 /// The cache directory of `sha` (`<cache>/<sha12>-<key>`, [`cache_key`]) and whether all five flavours with every output are in it.
 /// The one shared main-build cache (#458): the gate and `gate main-builds` read and write nothing else.
 ///
@@ -251,7 +271,7 @@ pub fn out_dir(repo: &Path, cache: &Path, sha: &str, pipeline: &BTreeSet<String>
     let stock =
         fs::read(repo.join(STOCK)).map_err(|e| format!("{}: {e} (the stock xbe every build patches)", repo.join(STOCK).display()))?;
     let files: Vec<(String, Option<String>)> = pipeline.iter().map(|p| (p.clone(), show(repo, sha, p))).collect();
-    let out = cache.join(format!("{}-{}", &sha[..12.min(sha.len())], cache_key(sha, &files, &stock)));
+    let out = cache.join(format!("{}-{}", &sha[..12.min(sha.len())], cache_key(sha, &files, &stock, &toolchain_id())));
     let cached = complete(&out);
     Ok((out, cached))
 }
@@ -259,12 +279,16 @@ pub fn out_dir(repo: &Path, cache: &Path, sha: &str, pipeline: &BTreeSet<String>
 /// How many builds of each side kind the cache keeps (#458: the last 3 shas of main).
 pub const KEEP: usize = 3;
 
+/// A cache directory used more recently than this is never pruned (a run in progress may be building on it).
+pub const MIN_AGE: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
 /// The side marker file in a cache directory: its text is the side label (`base` is main), its mtime the last use.
 const SIDE_FILE: &str = ".side";
 
-/// Removes the oldest cache directories beyond `keep` per side kind (never `current`). A directory is `<12 hex>-<16 hex>`
+/// Removes the oldest cache directories beyond `keep` per side kind (never `current`, never one used in the last `min_age`).
+/// Call it only under the gate lock ([`collect`] runs under it; [`touch`] is the lock-free cache hit). A directory is `<12 hex>-<16 hex>`
 /// with a [`SIDE_FILE`]; anything else in the cache (`wt/`, the lock) is left alone. Returns the removed names.
-pub fn prune(cache: &Path, current: &Path, keep: usize) -> Vec<String> {
+pub fn prune(cache: &Path, current: &Path, keep: usize, min_age: std::time::Duration) -> Vec<String> {
     let mut kinds: BTreeMap<String, Vec<(std::time::SystemTime, PathBuf)>> = BTreeMap::new();
     for e in fs::read_dir(cache).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
@@ -279,7 +303,9 @@ pub fn prune(cache: &Path, current: &Path, keep: usize) -> Vec<String> {
     for mut v in kinds.into_values() {
         v.sort_by_key(|a| std::cmp::Reverse(a.0));
         for (_, p) in v.into_iter().skip(keep) {
-            if p != current && fs::remove_dir_all(&p).is_ok() {
+            // a directory used in the last `min_age` may be the base of a run in progress: never removed (#458 round 2)
+            let fresh = fs::metadata(p.join(SIDE_FILE)).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|a| a < min_age);
+            if p != current && !fresh && fs::remove_dir_all(&p).is_ok() {
                 gone.push(p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
             }
         }
@@ -372,14 +398,19 @@ pub fn collect(repo: &Path, side: &Side, rows: &[Row]) -> Option<Row> {
 
 /// Whether `out` holds every output of every flavour.
 fn complete(out: &Path) -> bool {
-    BUILT.iter().all(|(f, ..)| OUTPUTS.iter().all(|x| out.join(format!("{f}.{x}")).is_file()))
+    BUILT.iter().all(|(f, ..)| OUTPUTS.iter().all(|x| fs::metadata(out.join(format!("{f}.{x}"))).is_ok_and(|m| m.is_file() && m.len() > 0)))
+}
+
+/// Marks `side.out` as used now without pruning (a cache hit outside the gate lock).
+pub fn touch(side: &Side) {
+    let _ = fs::write(side.out.join(SIDE_FILE), side.label);
 }
 
 /// Marks `side.out` as used now (its kind and mtime) and prunes the cache to [`KEEP`] per kind.
 fn stamp(side: &Side) {
     let _ = fs::write(side.out.join(SIDE_FILE), side.label);
     if let Some(cache) = side.out.parent() {
-        prune(cache, &side.out, KEEP);
+        prune(cache, &side.out, KEEP, MIN_AGE);
     }
 }
 
@@ -445,12 +476,13 @@ mod tests {
     #[test]
     fn cache_key_covers_pipeline_and_stock() {
         let pipe = vec![("tools/build.py".to_string(), Some("a".to_string()))];
-        let k = cache_key("c0ffee", &pipe, b"stock");
+        let k = cache_key("c0ffee", &pipe, b"stock", "gcc 13");
         assert_eq!(k.len(), 16);
-        assert_eq!(k, cache_key("c0ffee", &pipe, b"stock"));
-        assert_ne!(k, cache_key("c0ffee", &pipe, b"stock2"));
-        assert_ne!(k, cache_key("c0ffee", &[("tools/build.py".to_string(), Some("b".to_string()))], b"stock"));
-        assert_ne!(k, cache_key("c0ffef", &pipe, b"stock"));
+        assert_eq!(k, cache_key("c0ffee", &pipe, b"stock", "gcc 13"));
+        assert_ne!(k, cache_key("c0ffee", &pipe, b"stock", "gcc 14"), "a new compiler is a new key");
+        assert_ne!(k, cache_key("c0ffee", &pipe, b"stock2", "gcc 13"));
+        assert_ne!(k, cache_key("c0ffee", &[("tools/build.py".to_string(), Some("b".to_string()))], b"stock", "gcc 13"));
+        assert_ne!(k, cache_key("c0ffef", &pipe, b"stock", "gcc 13"));
     }
 
     #[test]
@@ -565,14 +597,14 @@ mod tests {
         let head = dir(9, "head");
         fs::create_dir_all(c.join("wt/keep")).unwrap();
         fs::write(c.join("gate.lock"), "").unwrap();
-        let gone = prune(&c, &bases[4], KEEP);
+        let gone = prune(&c, &bases[4], KEEP, std::time::Duration::ZERO);
         assert_eq!(gone.len(), 2, "{gone:?}");
         assert!(!bases[0].exists() && !bases[1].exists() && bases[2].exists() && bases[3].exists() && bases[4].exists());
         assert!(head.exists() && c.join("wt/keep").exists() && c.join("gate.lock").exists());
         // the directory in use survives even when it is the oldest
         let old = dir(0xa, "base");
         fs::write(old.join(SIDE_FILE), "base").unwrap();
-        let _ = prune(&c, &bases[2], 1);
+        let _ = prune(&c, &bases[2], 1, std::time::Duration::ZERO);
         assert!(bases[2].exists(), "the current directory is never removed");
         let _ = fs::remove_dir_all(c);
     }
@@ -622,6 +654,48 @@ mod tests {
         fs::remove_file(out.join("release.map")).unwrap();
         assert!(!out_dir(&t, &cache, &sha, &pipe).unwrap().1);
         let _ = fs::remove_dir_all(t);
+    }
+
+    /// #458 round 2: a directory used in the last 15 min is never pruned (a run in progress may build on it), and a cache
+    /// hit ([`touch`]) moves a directory to the front of the order, so "last 3" means last used.
+    #[test]
+    fn a_fresh_marker_is_not_pruned_and_a_hit_refreshes_the_order() {
+        let c = std::env::temp_dir().join(format!("gate-fresh-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&c);
+        let side = |n: u32| {
+            let d = c.join(format!("{n:012x}-{n:016x}"));
+            fs::create_dir_all(&d).unwrap();
+            fs::write(d.join(SIDE_FILE), "base").unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            Side { label: "base", sha: format!("{n:040x}"), out: d, wt: None, owned: false }
+        };
+        let s: Vec<Side> = (1..=3).map(side).collect();
+        let none = c.join("none");
+        assert!(prune(&c, &none, 0, MIN_AGE).is_empty(), "every marker is fresh: nothing goes");
+        assert!(s.iter().all(|x| x.out.exists()));
+        // the oldest is used again: with room for one, it stays and the two newer ones go
+        touch(&s[0]);
+        let gone = prune(&c, &none, 1, std::time::Duration::ZERO);
+        assert_eq!(gone.len(), 2, "{gone:?}");
+        assert!(s[0].out.exists() && !s[1].out.exists() && !s[2].out.exists());
+        let _ = fs::remove_dir_all(&c);
+    }
+
+    /// #458 round 2: an empty output file does not make a cache directory complete.
+    #[test]
+    fn an_empty_output_is_not_complete() {
+        let d = std::env::temp_dir().join(format!("gate-empty-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        for (f, ..) in BUILT {
+            for x in OUTPUTS {
+                fs::write(d.join(format!("{f}.{x}")), "x").unwrap();
+            }
+        }
+        assert!(complete(&d));
+        fs::write(d.join("release.xbe"), "").unwrap();
+        assert!(!complete(&d));
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

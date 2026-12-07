@@ -1430,7 +1430,7 @@ fn prep(o: &Opts) -> Result<(), String> {
             Box::new(|| {
                 let d = drift.borrow();
                 let r = d.as_ref().ok_or("code map step did not run")?;
-                if r.lines.iter().any(|l| l.contains("descriptions.tsv")) {
+                if r.missing_descriptions {
                     return Err("append the descriptions.tsv rows printed above to docs/codemap/descriptions.tsv and replace BOTH texts of each \
                                 (as printed they fail as placeholders), commit, re-run `gate prep`"
                         .to_owned());
@@ -1549,7 +1549,7 @@ fn main_builds(base: &str, jobs: usize) -> Result<PathBuf, String> {
         return Ok(side.out);
     }
     let side = builds::prepare(&root, &cache, "base", &sha, &pipe.files, None)?;
-    builds::collect(&root, &side, &[]);
+    builds::touch(&side); // no prune outside the gate lock (a run in progress may build on an older sha)
     report(&side, "cached");
     Ok(out)
 }

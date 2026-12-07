@@ -381,6 +381,8 @@ pub struct Outcome {
     pub drift_only: bool,
     /// files [`fix_drift`] rewrote
     pub regenerated: usize,
+    /// some code map item has no row in descriptions.tsv (the rows to add are in `lines`)
+    pub missing_descriptions: bool,
 }
 
 /// `--check`, and when the only errors are derived files out of date ([`Outcome::drift_only`]) regenerate them
@@ -431,7 +433,7 @@ pub fn fix_drift(root: &Path) -> Outcome {
     if let Some(e) = moved_err {
         o.lines.push(format!("codemap: re-anchoring citations failed: {e}"));
     }
-    let rows = o.lines.iter().any(|l| l.contains("descriptions.tsv"));
+    let rows = o.missing_descriptions;
     if !o.ok && (rows || o.stale_sizes) {
         o.lines.push(format!(
             "next (in this order): {}{}`git add -A src && git commit` (size evidence binds to HEAD), then `gate --fix-codemap`, then commit docs/codemap",
@@ -564,7 +566,8 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
         lines.push(format!("fix: regenerate the derived docs/codemap files; run: {FIX_WRITE}"));
     }
     let drift_only = !errors.is_empty() && !stale_sizes && errors.iter().all(|e| e.contains(FIX_WRITE));
-    Outcome { ok: errors.is_empty(), lines, stale_sizes, drift_only, regenerated: 0 }
+    let missing_descriptions = lines.iter().any(|l| l.contains("add these rows to docs/codemap/descriptions.tsv"));
+    Outcome { ok: errors.is_empty(), lines, stale_sizes, drift_only, regenerated: 0, missing_descriptions }
 }
 
 pub(crate) fn write_if(path: &Path, text: &str, wrote: &mut Vec<String>) -> Result<(), String> {
