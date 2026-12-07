@@ -1543,8 +1543,6 @@ pf_ov_build	pf_now
 pf_ov_build	pf_to_us
 pf_overhead	pf_now
 pf_pmc_boot	pf_pmc_prog
-pf_pmc_boot	pf_pmc_rd
-pf_pmc_boot	pf_rdmsr
 pf_pmc_prog	pf_rdmsr
 pf_pmc_prog	pf_wrmsr
 pf_rec_cyc	pf_scale
