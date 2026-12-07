@@ -36,4 +36,33 @@ class Watchdog(unittest.TestCase):
         self.assertIsNone(w.decide(501.0, 0.5, busy))                              # same counter, new command run: starts fresh
         self.assertIsNone(w.decide(600.0, 0.5, busy))
 
+    def test_progress_cleared_then_long_wait_not_killed(self):       # upload() returns, then deploy_net waits 150 s for the boot
+        w = W.Watch()
+        self.assertIsNone(w.decide(0.0, 0.5, {'cmd': 'deploy', 'progress': 900}))
+        for t in range(1, 400, 10): self.assertIsNone(w.decide(float(t), 0.5, {'cmd': 'deploy', 'progress': None}), 't=%d' % t)
+
+class AgentSide(unittest.TestCase):
+    """the real agent module, in an isolated agent folder: status 'busy' as status_loop builds it, and progress_scope"""
+    @classmethod
+    def setUpClass(cls):
+        import tempfile
+        os.environ['HW_AGENT_DIR'] = tempfile.mkdtemp()
+        import xbox_agent; cls.A = xbox_agent
+    def test_busy_status_set_then_cleared(self):
+        A = self.A
+        A.BUSY.update(cmd='c1', since='x'); A.tick(7)
+        self.assertEqual(A.busy_status()['progress'], 7); self.assertEqual(A.busy_status()['cmd'], 'c1')
+        A.PROGRESS[0] = None
+        self.assertIsNone(A.busy_status()['progress']); A.BUSY.update(cmd=None, since=None)
+    def test_progress_scope_clears_on_return_and_error(self):
+        A = self.A
+        @A.progress_scope
+        def ok(): A.tick(5); return 1
+        @A.progress_scope
+        def bad(): A.tick(5); raise RuntimeError('x')
+        self.assertEqual(ok(), 1); self.assertIsNone(A.PROGRESS[0])
+        with self.assertRaises(RuntimeError): bad()
+        self.assertIsNone(A.PROGRESS[0])
+        self.assertTrue(hasattr(A.upload, '__name__') and A.upload.__name__ == 'upload' and A.download.__name__ == 'download')
+
 if __name__ == '__main__': unittest.main()

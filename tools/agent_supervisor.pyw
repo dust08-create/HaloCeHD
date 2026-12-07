@@ -35,8 +35,11 @@ env = dict(os.environ, HALO720_SUPERVISED='1')
 log('supervisor up, pid', os.getpid(), 'python', py)
 fails = 0
 ME = os.path.abspath(__file__); ME_T = os.path.getmtime(ME)
+WR = os.path.join(MOD, 'tools', 'watchdog_rule.py')                      # imported once: an edit to it needs a new supervisor (#453)
+try: WR_T = os.path.getmtime(WR)
+except OSError: WR_T = None
 def self_changed():
-    try: return os.path.getmtime(ME) != ME_T
+    try: return os.path.getmtime(ME) != ME_T or os.path.getmtime(WR) != WR_T
     except OSError: return False
 bridge_stop = threading.Event()
 def bridge_loop():
@@ -97,7 +100,7 @@ while not os.path.exists(os.path.join(AG, 'stop.flag')) and not self_changed() a
         try:
             with open(sf) as f: busy = json.load(f).get('busy')
         except (OSError, ValueError, AttributeError): busy = None            # (a half-written or stale file: the age rule still applies)
-        why = wd.decide(time.time(), age, busy) if time.time() - t0 > 60 else None
+        why = wd.decide(time.monotonic(), age, busy) if time.time() - t0 > 60 else None
         if why: log('watchdog: %s -> kill' % why); p.kill(); break
         if beat.tick() == 'lost': lost = True; p.terminate(); break      # our own child only: the new owner manages its agent
         time.sleep(1)

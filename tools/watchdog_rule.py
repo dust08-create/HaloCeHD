@@ -10,6 +10,8 @@ Two rules (agent\\status.json is written once a second by the agent's own status
 HEARTBEAT_S = 45.0
 PROGRESS_S = 180.0
 
+# Callers pass time.monotonic() as `now` (the supervisor does), so a clock step cannot fake or hide a stall.
+# self_changed() in agent_supervisor.pyw watches this file's mtime too: an edit here restarts the supervisor.
 class Watch:
     """keeps (cmd, progress, time it last changed); decide() returns None (leave it) or the kill reason text"""
     def __init__(self): self.key = None; self.since = 0.0
