@@ -62,3 +62,9 @@ opens neither optional folder. `src/fr_state.c` remains a shared interface,
 including release macros. The build crate's folder test
 (`gate/crates/build/tests/folders.rs`) builds a complete release image from a
 source copy with both optional folders absent.
+
+#452: `h720-build` uses the shared dirty-tree rule `build::dirty` (also used by
+`gate` and `gate prep`). Only tracked changes under `src/`, `gate/`, `tools/`,
+`tests/` or `docs/` refuse a build, one line per path; untracked scratch files
+do not, and an untracked file under `src/` prints a WARN. `--dirty` prints a
+WARN and builds anyway. Test: `gate/crates/build/tests/dirty_tree.rs`.
