@@ -146,7 +146,7 @@ void GC_STD hybrid_begin(const struct hy_at *at)
 {
     u32 mode = g_res_cur, ok = 0, i, xn, xd, yn, yd;
     if (g_hy_active) return;
-    if (fc_players() >= HYU_SPLIT_MAX) return;   /* single player window only */
+    if (fc_players(0) >= HYU_SPLIT_MAX) return;   /* single player window only */
     if (mode == HYU_ANA_MODE) { hybrid_ana(at); return; }
     if (mode != HYU_DYN_MODE && mode != HYU_WIDE_MODE) return;
     if (!*at->ir) return;
