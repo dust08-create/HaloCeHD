@@ -3553,3 +3553,5 @@ function:tests/emu_res.py:st_lines	function	st_lines: reads the stats text buffe
 function:tests/emu_res.py:st_page	function	st_page: the lines of the current stats page up to the empty line that ends it.	Host Python test helper. Uses st_lines. Host Python; no game hook.
 function:tests/emu_res.py:st_lv	function	st_lv: reads the live stats level pf_ov_lv from the emulated image.	Host Python test helper. Reads pf_ov_lv. Host Python; no game hook.
 function:tests/emu_res.py:press	function	press: simulates one BACK+DOWN press by stubbing pad_held_mask and running popts_hotkey.	Host Python test helper. Calls popts_hotkey with the stub. Host Python; no game hook.
+function:tools/hw.py:_in_flight	function	_in_flight: the commands a lease release must wait for: the holder logged commands without a result plus every deploy_net the agent still holds.	Host Python tooling. Calls inflight and _deploys. Host Python; no game hook.
+function:tools/hw.py:_send_ts	function	_send_ts: the time a mailbox command id was first sent, read from its send line in hw_log.jsonl.	Host Python tooling. Reads log_tail. Host Python; no game hook.
