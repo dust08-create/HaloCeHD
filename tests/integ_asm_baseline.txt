@@ -432,8 +432,6 @@ label g_tl_bin	1
 label g_tl_bo	1
 label g_tl_bo_last	1
 label g_tl_bp	1
-label g_tl_bpbo	1
-label g_tl_bpl2	1
 label g_tl_bpw	1
 label g_tl_bsp	1
 label g_tl_burn	1
@@ -447,7 +445,6 @@ label g_tl_memcyc	1
 label g_tl_next	1
 label g_tl_pbusy	1
 label g_tl_pl2	1
-label g_tl_pmc_ok	1
 label g_tl_pts	1
 label g_tl_pts_last	1
 label g_tl_wait0	1
@@ -1123,7 +1120,6 @@ label telem_burn_pt	1
 label telem_file_tick	1
 label telem_frame_start	1
 label telem_kexec	1
-label telem_pmc_init	1
 label tex_filter_hook	1
 label text_uv_inset_hook	1
 label tf_aniso	1
@@ -1209,7 +1205,7 @@ lines src/asm/60_debug_tools.asm	1451
 lines src/asm/61_stats.asm	211
 lines src/asm/70_crash.asm	512
 lines src/asm/80_data.asm	209
-lines src/dev/62_telem.asm	1129
+lines src/dev/62_telem.asm	1105
 lines src/dev/63_tick_study.asm	103
 lines src/halo720.asm	44
 lines src/playtest/64_playtest.asm	1104

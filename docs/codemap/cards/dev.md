@@ -13,7 +13,7 @@ Release cave: <span title="25936 bytes">25.3 KB</span> (includes alignment).
 - `put_hex8_a` — put_hex8_a: writes an eight-digit hexadecimal value into an ASCII diagnostic string (src/asm/60_debug_tools.asm:996)
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
 - `hl_service` — Arms or disarms the recorder (src/dev/hl315.c:125)
-- 295 more supporting routines; request `--card dev --routine NAME` for a contract.
+- 294 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
@@ -30,7 +30,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (66), crash (14), culler (23), filesystem (11), frame (1), geaa (3), governor (5), gpu (25), memory (15), playtest (5), profiling (7).
+Calls: build (66), crash (14), culler (23), filesystem (11), frame (1), geaa (3), governor (5), gpu (25), memory (15), playtest (5), profiling (9).
 Called by: build (5), crash (17), culler (9), frame (5), geaa (5), governor (4), gpu (7), memory (3), playtest (26), profiling (3).
 
 ## Buffers and lifetime
@@ -50,7 +50,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `g_slow_pm=1000` (src/dev/62_telem.asm:743)
+- `g_slow_pm=1000` (src/dev/62_telem.asm:722)
 - `cm_n_off=0 (C zero initialization)` (src/dev/camo.c:20)
 - `cm_n_on=0 (C zero initialization)` (src/dev/camo.c:20)
 - `cm_on=0 (C zero initialization)` (src/dev/camo.c:20)
