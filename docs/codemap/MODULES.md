@@ -129,7 +129,7 @@ PART 3  DISPLAY & RENDER
 - Exports / asm entry labels (source candidates): `aa_copy_hook`, `aa_ok`, `res_apply_sites`, `res_boot_init`, `res_compute`, `res_request_for_map`, `res_site_table`, `res_site_value`
 - Exported data (source candidates): `aa_copy_p1`, `aa_copy_ret`, `g_ana`, `g_bbscale_x`, `g_bbscale_y`, `g_boot_pp`, `g_cur_flags`, `g_cur_physH`, `g_cur_physW`, `g_hd`, `g_ir`, `g_ir_flip`, `g_ovl_fr`, `g_ovl_iss`, `g_ovl_t0`, `g_ovl_w0`, `g_pp`, `g_req_msaa`, `g_res_343`, `g_res_H`, `g_res_UIw`, `g_res_W`, `g_res_bbcount`, `g_res_caps`, `g_res_fallbacks`, `g_res_flags`, `g_res_forced`, `g_res_last_hr`, `g_res_ms`, `g_res_msidx`, `g_res_physH`, `g_res_physW`, `g_res_pitchW`, `g_res_site_mismatch`, `g_res_switches`, `g_res_tmp`, `g_res_xoff`, `g_uv_inset_on`, `g_uv_inset_u`, `g_uv_inset_v`, `k_0_15`, `k_0_45`, `k_0_5`, `k_0_99`, `k_1_01`, `k_343_u`, `k_343_v`, `ms_samples`, `ms_ss`, `ms_types` (+3; see source)
 - Calls modules: `src/asm/33_dyn_res.asm`, `src/asm/70_crash.asm`
-- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/20_menu.asm`, `src/asm/32_res_switch.asm`, `src/asm/33_dyn_res.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/51_fb_pool.asm`, `src/dev/62_telem.asm`, `src/gpu_hybrid.c`
+- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/20_menu.asm`, `src/asm/32_res_switch.asm`, `src/asm/33_dyn_res.asm`, `src/asm/51_fb_pool.asm`, `src/dev/62_telem.asm`
 - Reads (candidate): `aa_copy_p1`, `aa_copy_ret`, `constants_vec23_2x`, `g_aa1x_pres`, `g_ana`, `g_bbscale_x`, `g_bbscale_y`, `g_force_plain`, `g_hd`, `g_hd_skip`, `g_ir`, `g_ir_flip`, `g_loading_override`, `g_req_msaa`, `g_res_H`, `g_res_UIw`, `g_res_W`, `g_res_flags`, `g_res_forced`, `g_res_ms`, `g_res_physH`, `g_res_physW`, `g_res_pitchW`, `g_res_site_mismatch`, `g_res_tmp`, `g_res_xoff`, `g_seam_force`, `g_seam_on`, `g_uv_inset_u`, `g_uv_inset_v`, `k_0_15`, `k_0_45`, `k_0_5`, `k_0_99`, `k_1_01`, `k_343_u`, `k_343_v`, `loading_scale`, `loading_x_off`, `ms_ss`, `ms_types`, `res_modes`, `scale_factor`, `scale_x`, `set_filter`, `set_fps`, `set_fps_menu`, `set_fps_mp`, `set_fps_sp`, `set_msaa_menu`, `set_msaa_mp`, `set_msaa_sp`, `set_res_menu`, `set_res_mp`, `set_res_sp`, `set_texf_menu`, `set_texf_mp`, `set_texf_sp`, `set_texfilt`, `set_vsync_menu` (+3; see source)
 - Writes (candidate, includes pointer arguments): `aa_copy_p1`, `aa_copy_ret`, `g_ana`, `g_ana_1mik`, `g_ana_ik`, `g_ana_k`, `g_hd`, `g_hd_skip`, `g_ir`, `g_loading_req`, `g_req_msaa`, `g_res_343`, `g_res_H`, `g_res_UIw`, `g_res_W`, `g_res_bbcount`, `g_res_caps`, `g_res_flags`, `g_res_forced`, `g_res_ms`, `g_res_msidx`, `g_res_pending`, `g_res_physH`, `g_res_physW`, `g_res_pitchW`, `g_res_site_mismatch`, `g_res_tmp`, `g_res_xoff`, `g_seam_menu`, `g_sun_hx`, `g_uv_inset_on`, `g_uv_inset_u`, `g_uv_inset_v`, `set_vsync`, `viewport_full`, `viewport_loading`, `viewport_phys`, `viewport_scaled`, `viewport_sniper`, `viewport_sniper_numbers`
 - Address references (indirect access unknown): `f1`, `n`, `ok`, `res_modes`
@@ -150,16 +150,12 @@ flowchart LR
   n4["src/asm/33_dyn_res.asm"]
   n0 --> n4
   n4 --> n0
-  n5["src/asm/35_hybrid_480w.asm"]
+  n5["src/asm/51_fb_pool.asm"]
   n5 --> n0
-  n6["src/asm/51_fb_pool.asm"]
-  n6 --> n0
-  n7["src/asm/70_crash.asm"]
-  n0 --> n7
-  n8["src/dev/62_telem.asm"]
-  n8 --> n0
-  n9["src/gpu_hybrid.c"]
-  n9 --> n0
+  n6["src/asm/70_crash.asm"]
+  n0 --> n6
+  n7["src/dev/62_telem.asm"]
+  n7 --> n0
 ```
 
 ## src/asm/31_present_pacing.asm
@@ -335,13 +331,13 @@ flowchart LR
 ## src/asm/35_hybrid_480w.asm
 480P WIDE HYBRID  - "Riddick style": the 3D view renders at 854x480
 
-- Exports / asm entry labels (source candidates): `cine_overlay_hook`, `flare_ana_hook`, `hy_alloc_swz`, `hy_at_gmark`, `hy_at_res_compute`, `hy_direct`, `hy_direct_end`, `hy_rtt_begin`, `hy_rtt_end`, `hy_rtt_present`, `hy_upscale`, `hybrid_alloc`, `hybrid_begin`, `hybrid_end`, `hybrid_free`, `sun_ray_stub`, `vp_halo_hook`
-- Exported data (source candidates): `g_hd_copies`, `g_hd_count`, `g_hd_dst`, `g_hd_halo_bb`, `g_hd_halo_z`, `g_hd_on`, `g_hd_skip`, `g_hy_cu`, `g_hy_cv`, `g_hy_direct`, `g_hy_exp`, `g_hy_inv_u`, `g_hy_inv_v`, `g_hy_k`, `g_hy_mark_at`, `g_hy_ov`, `g_hy_size`, `g_hy_size_save`, `g_hy_swz`, `g_hy_swz_on`, `g_rtt_alias`, `g_rtt_alias_desc`, `g_rtt_count`, `g_rtt_halo_bb`, `g_rtt_size`, `hy_at`, `k_dc_1x`, `k_dc_ms`, `k_dc_scale`, `k_dc_sso`
-- Calls modules: `src/asm/30_res_modes.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/45_occ_glue.asm`, `src/asm/49_gpu_markers.asm`, `src/fb_pool.c`, `src/gpu_hybrid.c`, `src/gpu_resolve.c`, `src/occ_objects.c`
-- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`, `src/asm/40_gpu_timing.asm`, `src/gpu_hybrid.c`
+- Exports / asm entry labels (source candidates): `cine_overlay_hook`, `flare_ana_hook`, `hy_alloc_swz`, `hy_direct`, `hy_direct_end`, `hy_rtt_begin`, `hy_rtt_end`, `hy_rtt_present`, `hy_upscale`, `hybrid_alloc`, `hybrid_begin`, `hybrid_end`, `hybrid_free`, `sun_ray_stub`, `vp_halo_hook`
+- Exported data (source candidates): `g_hd_copies`, `g_hd_count`, `g_hd_dst`, `g_hd_halo_bb`, `g_hd_halo_z`, `g_hd_on`, `g_hd_skip`, `g_hy_cu`, `g_hy_cv`, `g_hy_direct`, `g_hy_exp`, `g_hy_inv_u`, `g_hy_inv_v`, `g_hy_k`, `g_hy_mark_at`, `g_hy_ov`, `g_hy_size`, `g_hy_size_save`, `g_hy_swz`, `g_hy_swz_on`, `g_rtt_alias`, `g_rtt_alias_desc`, `g_rtt_count`, `g_rtt_halo_bb`, `g_rtt_size`, `k_dc_1x`, `k_dc_ms`, `k_dc_scale`, `k_dc_sso`
+- Calls modules: `src/asm/34_msaa_resolve.asm`, `src/asm/45_occ_glue.asm`, `src/asm/49_gpu_markers.asm`, `src/fb_pool.c`, `src/gpu_hybrid.c`, `src/gpu_resolve.c`, `src/occ_objects.c`
+- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/31_present_pacing.asm`, `src/asm/32_res_switch.asm`, `src/asm/40_gpu_timing.asm`
 - Reads (candidate): `g_aa1p`, `g_aa1x_pass`, `g_ana`, `g_ana_k`, `g_bbscale_x`, `g_bbscale_y`, `g_flare_s`, `g_hd_copies`, `g_hd_count`, `g_hd_dst`, `g_hd_halo_bb`, `g_hd_halo_z`, `g_hd_on`, `g_hy_active`, `g_hy_cu`, `g_hy_cv`, `g_hy_direct`, `g_hy_exp`, `g_hy_fx`, `g_hy_fy`, `g_hy_inv_u`, `g_hy_inv_v`, `g_hy_k`, `g_hy_mark_at`, `g_hy_ou`, `g_hy_ov`, `g_hy_pitch`, `g_hy_psx`, `g_hy_psy`, `g_hy_rtt`, `g_hy_size_save`, `g_hy_surf`, `g_hy_swz`, `g_hy_swz_on`, `g_hy_tmp`, `g_hy_tsx`, `g_hy_tsy`, `g_hy_va`, `g_ir`, `g_pp`, `g_res_H`, `g_res_W`, `g_res_cur`, `g_res_physH`, `g_res_physW`, `g_res_tmp`, `g_resolve_va`, `g_rtt_alias`, `g_rtt_alias_desc`, `g_rtt_count`, `g_rtt_halo_bb`, `g_rtt_on`, `g_rtt_size`, `g_vp_on`, `k_dc_scale`, `k_dc_sso`, `set_filter`
 - Writes (candidate, includes pointer arguments): `g_aa1x_pass`, `g_flare_s`, `g_hd_copies`, `g_hd_count`, `g_hd_halo_bb`, `g_hd_halo_z`, `g_hd_on`, `g_hd_skip`, `g_hy_cu`, `g_hy_cv`, `g_hy_fx`, `g_hy_fy`, `g_hy_inv_u`, `g_hy_inv_v`, `g_hy_k`, `g_hy_ou`, `g_hy_ov`, `g_hy_pitch`, `g_hy_rect`, `g_hy_size`, `g_hy_size_save`, `g_hy_surf`, `g_hy_swz_on`, `g_hy_tmp`, `g_hy_va`, `g_res_tmp`, `g_rtt_alias`, `g_rtt_alias_desc`, `g_rtt_count`, `g_rtt_halo_bb`, `g_rtt_on`, `g_rtt_size`
-- Address references (indirect access unknown): `cx`, `f1`, `ff`, `g_aa1x_surf`, `g_hy_surf`, `g_resolve_state`, `g_resolve_surf`, `hy_at`, `k_dc_1x`, `k_dc_ms`, `sc`
+- Address references (indirect access unknown): `cx`, `f1`, `ff`, `g_aa1x_surf`, `g_hy_surf`, `g_resolve_state`, `g_resolve_surf`, `k_dc_1x`, `k_dc_ms`, `sc`
 - Frame phases (call reachability, conditional): `GM_PRESENT`, `GM_WB`
 - Ownership regions (ids do not imply order): `GOR_HYDIR=18 at src/gpu_own.c:50`, `GOR_HYRT=19 at src/gpu_own.c:51`, `GOR_HYUP=17 at src/gpu_own.c:49`
 - Map evidence: none observed
@@ -353,29 +349,26 @@ flowchart LR
   n0["src/asm/35_hybrid_480w.asm"]
   n1["src/asm/10_core_hooks.asm"]
   n1 --> n0
-  n2["src/asm/30_res_modes.asm"]
-  n0 --> n2
-  n3["src/asm/31_present_pacing.asm"]
+  n2["src/asm/31_present_pacing.asm"]
+  n2 --> n0
+  n3["src/asm/32_res_switch.asm"]
   n3 --> n0
-  n4["src/asm/32_res_switch.asm"]
-  n4 --> n0
-  n5["src/asm/34_msaa_resolve.asm"]
-  n0 --> n5
-  n6["src/asm/40_gpu_timing.asm"]
-  n6 --> n0
-  n7["src/asm/45_occ_glue.asm"]
+  n4["src/asm/34_msaa_resolve.asm"]
+  n0 --> n4
+  n5["src/asm/40_gpu_timing.asm"]
+  n5 --> n0
+  n6["src/asm/45_occ_glue.asm"]
+  n0 --> n6
+  n7["src/asm/49_gpu_markers.asm"]
   n0 --> n7
-  n8["src/asm/49_gpu_markers.asm"]
+  n8["src/fb_pool.c"]
   n0 --> n8
-  n9["src/fb_pool.c"]
+  n9["src/gpu_hybrid.c"]
   n0 --> n9
-  n10["src/gpu_hybrid.c"]
+  n10["src/gpu_resolve.c"]
   n0 --> n10
-  n10 --> n0
-  n11["src/gpu_resolve.c"]
+  n11["src/occ_objects.c"]
   n0 --> n11
-  n12["src/occ_objects.c"]
-  n0 --> n12
 ```
 
 ## src/asm/36_tex_filter.asm
@@ -2125,7 +2118,7 @@ gpu_hybrid.c - the hybrid UI state: 480P WIDE / DYNAMIC resolution (HUD and menu
 
 - Exports / asm entry labels (source candidates): `cine_overlay`, `hybrid_begin`, `hybrid_end`, `vp_halo`
 - Exported data (source candidates): `g_hy_active`, `g_hy_ou`, `g_hy_pitch`, `g_hy_rtt`, `g_hy_surf`, `g_hy_va`, `g_rtt_on`, `g_vp_on`
-- Calls modules: `src/asm/30_res_modes.asm`, `src/asm/35_hybrid_480w.asm`
+- Calls modules: none observed
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/31_present_pacing.asm`, `src/asm/35_hybrid_480w.asm`
 - Reads (candidate): `at`, `g_hy_active`, `g_res_cur`, `i`, `ok`
 - Writes (candidate, includes pointer arguments): `at`, `g_hy_active`, `g_res_cur`, `g_resolve_push`, `g_vp_on`, `i`, `ok`
@@ -2140,13 +2133,10 @@ flowchart LR
   n0["src/gpu_hybrid.c"]
   n1["src/asm/10_core_hooks.asm"]
   n1 --> n0
-  n2["src/asm/30_res_modes.asm"]
-  n0 --> n2
-  n3["src/asm/31_present_pacing.asm"]
+  n2["src/asm/31_present_pacing.asm"]
+  n2 --> n0
+  n3["src/asm/35_hybrid_480w.asm"]
   n3 --> n0
-  n4["src/asm/35_hybrid_480w.asm"]
-  n0 --> n4
-  n4 --> n0
 ```
 
 ## src/gpu_own.c
