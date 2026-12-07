@@ -124,18 +124,16 @@ fn reldev_cmd(args: &[String]) -> ExitCode {
             ("--root", Some(v)) => root = v,
             ("--dev-map", Some(v)) => dev_maps.push(v),
             _ => {
-                eprintln!("gate check reldev: bad argument {a}
-{USAGE}");
+                eprintln!("gate check reldev: bad argument {a}\n{USAGE}");
                 return ExitCode::from(2);
             }
         }
     }
     let (Some(x), Some(m)) = (xbe, map) else {
-        eprintln!("gate check reldev needs --xbe FILE --map FILE
-{USAGE}");
+        eprintln!("gate check reldev needs --xbe FILE --map FILE\n{USAGE}");
         return ExitCode::from(2);
     };
-    let (ok, out) = checks::reldev::check(&checks::reldev::Input { root: &root, xbe: &x, stock: stock.as_deref(), map: &m, dev_maps: &dev_maps });
+    let (ok, out) = checks::reldev::check(&checks::reldev::Input { root: &root, xbe: &x, stock: stock.as_deref(), map: &m, dev_maps: &dev_maps, floors: (checks::reldev::MIN_SEEN_C, checks::reldev::MIN_SEEN_ASM) });
     for l in out {
         println!("{l}");
     }
@@ -1180,7 +1178,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
     }
 
     // #445: the release image and map hold no dev or playtest code (see checks::reldev)
-    if let Some((xbe, map, need)) = head_side.and_then(|h| builds::image(h, "release")).filter(|_| head_side.is_some()) {
+    if let Some((xbe, map, need)) = head_side.and_then(|h| builds::image(h, "release")) {
         let (xbe_s, map_s) = (xbe.to_string_lossy().into_owned(), map.to_string_lossy().into_owned());
         let stock_s = tree.join(builds::STOCK).to_string_lossy().into_owned();
         let tree_s = tree.to_string_lossy().into_owned();
