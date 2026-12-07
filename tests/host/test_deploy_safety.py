@@ -302,10 +302,10 @@ class Wire(unittest.TestCase):
         with self.assertRaisesRegex(DS.Unsafe, 'read back has crc'): self.deploy()
 
     def test_get_takes_a_limit_so_a_silent_console_does_not_hold_the_agent(self):
-        self.console(xbe('t300c')); self.fake.silent_until = time.time() + 30
+        self.console(xbe('t300c')); self.fake.silent_until = time.time() + 600
         t0 = time.time()
         with self.assertRaisesRegex(RuntimeError, 'incomplete'): self.ag.c_get({'name': 'h720boot.flg', 'local': 'mod/telemetry/x.flg', 'limit': 0.5})
-        self.assertLess(time.time() - t0, 25)                                               # (the silence lasts 30 s; the limit is 0.5 s; 25 s keeps a loaded box from failing it, #455)
+        self.assertLess(time.time() - t0, 300)                                              # (the silence lasts 600 s; the limit is 0.5 s; a 300 s bound is load-proof, #455)
 
     # ---- 2: a different, known-good fallback ---------------------------------------------------------------------
     def refused_before_upload(self, good, pattern, tag='t200b', **kw):

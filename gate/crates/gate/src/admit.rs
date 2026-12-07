@@ -89,31 +89,29 @@ pub fn register(cache: &Path) -> Entry {
     if std::fs::create_dir_all(&d).is_ok() && std::fs::write(&p, b"").is_ok() { Entry(Some(p)) } else { Entry(None) }
 }
 
-/// Pids named by the entries of `names` that are not in `alive`, and the count of those that are (other than `me`).
+/// The entries of `names` that are other live gate runs (counted) and the ones that are stale (listed): a pid that is gone, or
+/// that now names a program other than a gate (pid reuse after a Ctrl-C or kill, when `Drop` never ran).
 #[must_use]
-pub fn count_others(names: &[String], alive: &[u32], me: u32) -> (usize, Vec<String>) {
+pub fn count_others(names: &[String], alive: &[(u32, String)], me: u32) -> (usize, Vec<String>) {
     let mut n = 0;
     let mut stale = Vec::new();
     for s in names {
         match s.parse::<u32>() {
             Ok(p) if p == me => {}
-            Ok(p) if alive.contains(&p) => n += 1,
+            Ok(p) if alive.iter().any(|(q, name)| *q == p && name.starts_with("gate")) => n += 1,
             _ => stale.push(s.clone()),
         }
     }
     (n, stale)
 }
 
-/// Admitted runs other than this one; entries of dead processes are removed.
+/// Admitted runs other than this one (this one is already listed); stale entries are removed.
 fn others(cache: &Path) -> usize {
     let d = queue_dir(cache);
     let names: Vec<String> = std::fs::read_dir(&d).map(|rd| rd.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()).unwrap_or_default();
-    if names.is_empty() {
-        return 0;
-    }
-    let alive: Vec<u32> = crate::sys::process_table().into_iter().map(|(p, _)| p).collect();
-    // an empty table means the snapshot failed: count the entries rather than call them all dead
-    let (n, stale) = if alive.is_empty() { (names.len(), Vec::new()) } else { count_others(&names, &alive, std::process::id()) };
+    let alive = crate::sys::process_names();
+    // an empty table means the probe failed: count the entries (minus our own) rather than call them all dead
+    let (n, stale) = if alive.is_empty() { (names.len().saturating_sub(1), Vec::new()) } else { count_others(&names, &alive, std::process::id()) };
     for s in stale {
         let _ = std::fs::remove_file(d.join(s));
     }
@@ -180,7 +178,9 @@ fn skipped() -> bool {
     std::env::var("GATE_ADMIT").is_ok_and(|v| v == "off") || std::env::var_os("GATE_LOCK").is_some() || std::env::var_os("GATE_LOCK_HELD").is_some()
 }
 
-/// Waits until [`decide`] says run, then lists this run as admitted. The entry must live as long as the run.
+/// Waits until [`decide`] says run, then keeps this run listed as admitted (the entry must live as long as the run). The run lists
+/// itself first and counts the others after the sample, so runs started together see each other; a run that must wait drops its
+/// entry while it sleeps (waiters never count each other) and a pid-based jitter keeps simultaneous waiters from retrying in step.
 pub fn admit(cache: &Path, say: &mut dyn FnMut(&str)) -> Entry {
     if skipped() {
         return Entry(None);
@@ -188,27 +188,29 @@ pub fn admit(cache: &Path, say: &mut dyn FnMut(&str)) -> Entry {
     let t0 = std::time::Instant::now();
     let mut attempt = 0u32;
     loop {
-        let n = others(cache);
+        let entry = register(cache);
         let Some(load) = sample() else {
             say("admission: load unreadable, going on");
-            break;
+            return entry;
         };
+        let n = others(cache);
         match decide(load, n, t0.elapsed(), attempt) {
             Decision::Run(note) => {
                 if !note.is_empty() {
                     say(&format!("admission: {note}"));
                 }
                 say(&format!("admitted: cpu {} % busy, free RAM {} MB, {n} other gate(s)", load.busy_pct, load.free_mb));
-                break;
+                return entry;
             }
             Decision::Wait { retry_s, why } => {
+                drop(entry);
+                let retry_s = retry_s + u64::from(std::process::id() % 7);
                 say(&format!("gate waiting: load {} % cpu, {n} gate(s) running: {why}; retry in {retry_s} s (waited {} s)", load.busy_pct, t0.elapsed().as_secs()));
                 std::thread::sleep(Duration::from_secs(retry_s));
                 attempt += 1;
             }
         }
     }
-    register(cache)
 }
 
 #[cfg(test)]
@@ -244,9 +246,13 @@ mod tests {
         assert_eq!(parse_sample("42 6000\n"), Some(Load { busy_pct: 42, free_mb: 6000 }));
         assert_eq!(parse_sample(""), None);
         let names: Vec<String> = ["10", "20", "30", "junk"].iter().map(|s| (*s).to_owned()).collect();
-        let (n, stale) = count_others(&names, &[10, 30], 10);
+        let alive = [(10, "gate.exe".to_owned()), (30, "gate.exe".to_owned()), (40, "chrome.exe".to_owned())];
+        let (n, stale) = count_others(&names, &alive, 10);
         assert_eq!(n, 1); // 30 alive and not me; 10 is me; 20 dead; junk stale
         assert_eq!(stale, ["20", "junk"]);
+        // pid reuse: 40 now names a browser, so its leftover entry is stale
+        let (n, stale) = count_others(&["40".to_owned()], &alive, 10);
+        assert_eq!((n, stale), (0, vec!["40".to_owned()]));
     }
 
     /// the real probe on this machine (nothing stubbed): a plausible reading

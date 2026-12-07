@@ -9,8 +9,11 @@ NOW = 1_000_000.0
 OLD = NOW - 3600
 
 
-def P(pid, ppid, name, started=OLD, cmd=''):
-    return {'pid': pid, 'ppid': ppid, 'name': name, 'started': started, 'cmd': cmd}
+SC = ['c:/proj/wt/']
+
+
+def P(pid, ppid, name, started=OLD, cmd='', exe='C:/proj/wt/455/gate/target/release/x.exe'):
+    return {'pid': pid, 'ppid': ppid, 'name': name, 'started': started, 'cmd': cmd, 'exe': exe}
 
 
 class Sweep(unittest.TestCase):
@@ -18,7 +21,7 @@ class Sweep(unittest.TestCase):
         killed = []
         tmp = tmp or tempfile.mkdtemp(prefix='sw455_'); self.addCleanup(shutil.rmtree, tmp, True)
         lines = []
-        k, r = S.sweep(procs, NOW, tmp, kill=killed.append, say=lines.append)
+        k, r = S.sweep(procs, NOW, tmp, kill=killed.append, say=lines.append, scope=SC)
         self.assertEqual(k, killed); return killed, r, lines
 
     def test_an_old_orphan_is_killed_with_one_line_each(self):
@@ -28,11 +31,11 @@ class Sweep(unittest.TestCase):
         self.assertIn('killed pid 10 gate.exe', lines[0])
 
     def test_a_live_chain_is_left_alone(self):
-        procs = [P(1, 0, 'claude.exe'), P(2, 1, 'powershell.exe'), P(10, 2, 'gate.exe'), P(11, 10, 'cargo.exe'), P(12, 11, 'rustc.exe')]
+        procs = [P(1, 0, 'claude.exe', started=OLD - 100), P(2, 1, 'powershell.exe', started=OLD - 50), P(10, 2, 'gate.exe'), P(11, 10, 'cargo.exe'), P(12, 11, 'rustc.exe')]
         self.assertEqual(self.run_sweep(procs)[0], [])
 
     def test_the_console_agent_and_other_names_are_never_killed(self):
-        procs = [P(5, 0, 'agent_supervisor.pyw'), P(6, 5, 'pythonw.exe', cmd='pythonw tools/agent_supervisor.pyw'), P(7, 6, 'cargo.exe'),
+        procs = [P(5, 0, 'agent_supervisor.pyw', started=OLD - 100), P(6, 5, 'pythonw.exe', started=OLD - 50, cmd='pythonw tools/agent_supervisor.pyw'), P(7, 6, 'cargo.exe'),
                  P(8, 999, 'python.exe', cmd='python tools/xbox_agent.py'), P(9, 999, 'git.exe'), P(14, 999, 'claude.exe')]
         self.assertEqual(self.run_sweep(procs)[0], [])
 
@@ -50,11 +53,30 @@ class Sweep(unittest.TestCase):
         self.assertEqual([os.path.basename(d) for d in removed], ['gate-checks-old'])
         self.assertEqual(sorted(os.listdir(tmp)), ['gate-checks-new', 'other-old'])
 
-    def test_the_real_kill_ends_a_real_process(self):
+    def test_a_hand_started_cargo_under_a_live_shell_survives(self):
+        procs = [P(1, 0, 'explorer.exe', started=OLD - 500), P(2, 1, 'powershell.exe', started=OLD - 100), P(10, 2, 'cargo.exe'), P(11, 10, 'rustc.exe')]
+        self.assertEqual(self.run_sweep(procs)[0], [])
+
+    def test_a_target_outside_the_project_survives(self):
+        self.assertEqual(self.run_sweep([P(10, 999, 'cargo.exe', exe='C:/other/cargo.exe', cmd='cargo build --manifest-path C:/x/Cargo.toml')])[0], [])
+        self.assertEqual(self.run_sweep([P(10, 999, 'rustc.exe', exe='C:/u/.cargo/bin/rustc.exe', cmd='rustc C:/proj/wt/455/a.rs')])[0], [10])
+
+    def test_a_reused_parent_pid_is_still_an_orphan(self):
+        procs = [P(2, 1, 'powershell.exe', started=NOW - 10), P(10, 2, 'gate.exe')]       # pid 2 now names a newer shell than the gate's
+        self.assertEqual(self.run_sweep(procs)[0], [10])
+
+    def test_the_real_kill_ends_a_real_orphan_process(self):
         p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
         self.addCleanup(p.kill)
-        S.kill(p.pid); p.wait(timeout=20)
-        self.assertIsNotNone(p.poll())
+        row = P(p.pid, 99999999, 'cargo.exe')                                              # synthetic table row for a real pid: its parent is gone
+        killed, _, _ = self.run_sweep_real([row])
+        p.wait(timeout=20)
+        self.assertEqual(killed, [p.pid]); self.assertIsNotNone(p.poll())
+
+    def run_sweep_real(self, procs):
+        tmp = tempfile.mkdtemp(prefix='sw455r_'); self.addCleanup(shutil.rmtree, tmp, True)
+        k, r = S.sweep(procs, NOW, tmp, scope=SC, say=lambda l: None)
+        return k, r, []
 
 
 if __name__ == '__main__':
