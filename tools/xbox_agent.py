@@ -1244,13 +1244,14 @@ def housekeeping_loop():                    # task 197q: OWN thread. It ran insi
         except Exception as e: log('housekeeping failed', e)
         time.sleep(600)
 def write_status(d):
-    """status.json via tmp + replace; OneDrive / AV can hold the target for a moment (WinError 5): retry, then write in place"""
+    """status.json via tmp + replace; OneDrive / AV can hold the target for a moment (WinError 5): retry. #480: NEVER write the target in place (a reader saw it empty or torn: job 409-r2d,
+    'Expecting value'): when the replace stays refused the last good file stays and this snapshot is dropped (the next one, a second later, tries again). Returns True when written."""
     tgt = os.path.join(AG, 'status.json'); tmp = tgt + '.tmp'
     with open(tmp, 'w') as f: json.dump(d, f, indent=1)
-    for i in range(5):
-        try: os.replace(tmp, tgt); return
+    for i in range(8):
+        try: os.replace(tmp, tgt); return True
         except PermissionError: time.sleep(0.05 * (i + 1))
-    with open(tgt, 'w') as f: json.dump(d, f, indent=1)
+    return False
 import faulthandler
 FAULT = [None]                              # the open %TEMP% file for faulthandler (set in __main__)
 def busy_status():

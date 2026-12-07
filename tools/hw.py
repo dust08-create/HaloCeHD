@@ -1392,12 +1392,15 @@ def _agent1(cmd, wait=30, resumable=False, io_s=0.0, **a):
     return r['result']
 
 
+STATUS_READ_S = 10.0                               # #480: the reader retries a missing / empty / torn status.json this long (real s); the agent never writes it in place any more (job 409-r2d: 3 s was too short)
+
+
 def status():
     """agent/status.json (rewritten every second by the agent); a stopped agent shows as stale in _snap"""
     if DRY is not None: return DRY.status()
-    try: return read_json(P('status.json'))
-    except FileNotFoundError: raise HwError('no %s for 3 s: is xbox_agent.py running on the PC?' % P('status.json'))
-    except (OSError, ValueError) as e: raise HwError('status.json unreadable for 3 s: %s' % e)
+    try: return read_json(P('status.json'), STATUS_READ_S)
+    except FileNotFoundError: raise HwError('no %s for %.0f s: is xbox_agent.py running on the PC?' % (P('status.json'), STATUS_READ_S))
+    except (OSError, ValueError) as e: raise HwError('status.json unreadable for %.0f s: %s' % (STATUS_READ_S, e))
 
 
 # ------------------------------------------------------------------------------------------------ L1 primitives
@@ -2180,6 +2183,20 @@ def wait_map(timeout=60.0):
     raise HwError('wait-map: after %.0f s the console still reports %s (screen %s), not a map' % (time.time() - t0, (v or {}).get('map') or 'no map', (v or {}).get('screen')))
 
 
+LINK_WAIT_S = 45                                   # #480: console s to_game waits for the telemetry link (a pong that names a map) before it sends, and once more after a load_map the agent refused for lack of one
+
+
+def _wait_link(end, max_s=LINK_WAIT_S):
+    """#480: wait (passive, bounded by `max_s` console s and `end`) until the console is heard AND its pong names a map. Right after a fresh deploy the console is up before the telemetry
+    link is: a load_map then fails in the agent with 'last pong map None' (job 409-r2c, after ensure_build + sleep 20). True when the link is up."""
+    w = _Win(min(end, _end(max_s)))
+    while True:
+        keep(); st = status(); v = _view(st, st, True)
+        if v['console_heard'] and v['map']: return True
+        if not w.open(): return False
+        nap(1.0)
+
+
 def _wait_ticking(end):
     w = _Win(end)
     while w.open():
@@ -2217,7 +2234,9 @@ def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports=''
         out = dict(map=want, difficulty=DIFFS[dv], loaded=loaded or bool(sent), attempts=attempt, seconds=round(time.time() - t0, 1), via=via, notes=notes)
         if players != 1: out.update(players=players, ports=seats)
         if via == 'pc': _menu_last_set(want)                                              # the carousel opens on the last level played, any load (HW 11-11)
+        if loaded: _load_wall_note('to_game', want, via, out['seconds'])                  # #480: the price of the next fit check
         log('hw', 'to_game', {'map': m, 'difficulty': difficulty, 'players': players, 'via': via}, out); return out
+    if not _wait_link(_end(LINK_WAIT_S)): raise HwError('to_game %s: no telemetry link (a pong with a map) after %d s: not sent (a fresh deploy may still be booting; wait or health first)' % (m, LINK_WAIT_S))
     if via == 'auto':
         scr = _snap()['screen']
         if players == 1 and want in LEVELS and scr == 'menu': via = 'menu'                # the menus only from the ui map / title
@@ -2514,6 +2533,7 @@ def _wait_game(end):
 
 def _to_game_loop(m, want, dv, difficulty, fresh, end, notes, sent, started, done, players=1, seats=(0,)):
     stale = []                                      # a one-player start came up split: the request globals are stale (task 023)
+    linkwait = []                                   # #480: the one resend after waiting for the telemetry link
     for attempt in range(1, 4):
         keep(); v = _live_snap()
         _vpad()
@@ -2531,6 +2551,11 @@ def _to_game_loop(m, want, dv, difficulty, fresh, end, notes, sent, started, don
         except (NotSent, Unknown): raise
         except HwError as e:
             ok = False; notes.append(str(e)[:120])
+            if 'pong map None' in str(e) and not linkwait and _wait_link(end):  # #480: the agent refused for lack of a telemetry link (409-r2c): wait for it, send once more
+                linkwait.append(1); notes.append('telemetry link came up: load_map sent again')
+                try: agent('load_map', 25, map=m, difficulty=DIFFS[dv], timeout=15); ok = True
+                except (NotSent, Unknown): raise
+                except HwError as e2: notes.append(str(e2)[:120])
         if not ok: ok = _wait_map(want, min(end, _end(10)))                    # a slow load: give it 10 s more
         if not ok:
             v = _snap()
@@ -2777,6 +2802,15 @@ def _deploy_wall_note(tag, wall, outcome='ok', cid=''):
     try:
         size = os.path.getsize(os.path.join(data_dir(), 'builds', tag + '.xbe'))
         with open(os.path.join(AG, 'deploy_wall.tsv'), 'a', newline='') as f: f.write('%s\t%s\t%d\t%.1f\t%s\t%s\n' % (time.strftime('%Y-%m-%dT%H:%M:%S'), tag, size, wall, outcome, cid))
+    except OSError: pass
+
+
+def _load_wall_note(kind, m, via, wall):
+    """#480: one line `iso<TAB>kind<TAB>map<TAB>via<TAB>wall_s` in agent/load_wall.tsv for a level load that FINISHED (kind `to_game`: the whole call; `scene`: the whole scene-prepare, load + core-load;
+    via `menu` = the real menus from the ui map, `pc` = a PC load_map). img319_job.load_wall_s prices the fit check from the last ones. Never fails the call"""
+    if DRY is not None: return
+    try:
+        with open(os.path.join(AG, 'load_wall.tsv'), 'a', newline='') as f: f.write('%s\t%s\t%s\t%s\t%.1f\n' % (time.strftime('%Y-%m-%dT%H:%M:%S'), kind, short(m), via, wall))
     except OSError: pass
 
 
@@ -3333,6 +3367,9 @@ def _deathless_handback():
     except HwError as e: return {'error': str(e)[:160]}
 
 
+LOAD_SETTLE_S = 6                                  # #480: real s after a level load before the core-load: `to_game ;; wait-map ;; sleep 6` is the working recipe (job 409-hwD died without the 6 s)
+
+
 def scene_prepare(name, sc=None, paused_load=False, current_state=None, via='auto', deathless=True):
     """Prepare a job's saved scene from any screen/map, retrying one confirmed core-load failure.
     Prefer agent/hw_scenes.json's map/difficulty/pose; sc supplies legacy sweep defaults.
@@ -3346,14 +3383,15 @@ def scene_prepare(name, sc=None, paused_load=False, current_state=None, via='aut
     if d is None: raise HwError('scene %s: no difficulty in agent/hw_scenes.json nor in the scenes file (load each scene at ITS difficulty)' % name)
     dname = DIFFS[d] if isinstance(d, int) and 0 <= d < 4 else (d or 'normal')
     st = current_state if current_state is not None else state(False)
-    loads = 0
+    loads = 0; t0 = time.time(); fromscr = st.get('screen')
     if st.get('screen') != 'game' or st.get('map') != m:
-        to_game(m, dname, via=via); loads += 1; time.sleep(3)
+        to_game(m, dname, via=via); loads += 1; time.sleep(LOAD_SETTLE_S)
     for attempt in range(2):
         if paused_load: pause()
         loads += 1
         try:
             r = scene_load(name, expect=sc.get('expect') or rec.get('pos'), tol=sc.get('tol', 0.05), deathless=deathless)
+            if loads > 1 or fromscr != 'game': _load_wall_note('scene', m, 'menu' if fromscr == 'menu' else 'pc', time.time() - t0)   # #480
             return {'map': m, 'difficulty': dname, 'load': r, 'loads': loads}
         except CoreLoadFailed:
             if attempt: raise
