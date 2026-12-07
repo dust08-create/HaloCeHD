@@ -200,7 +200,7 @@ ld_slp:
 
 ; ld_frame: from gpu_frame (after every Present): frame time (TSC)
 ld_frame:
-    mov     al, [set_stats]
+    mov     al, [st_lv]
     or      al, [set_pstats]
     jnz     .on
     xor     eax, eax                          ; overlays off: keep the sums empty

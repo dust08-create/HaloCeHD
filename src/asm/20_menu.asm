@@ -55,7 +55,7 @@ set_msaa_menu    equ OCC_set_msaa_menu
 set_msaa_sp      equ OCC_set_msaa_sp
 set_msaa_mp      equ OCC_set_msaa_mp
 set_filter       equ OCC_set_filter
-set_stats        equ OCC_set_stats
+st_lv           equ OCC_pf_ov_lv            ; the live stats level (pf_ov.c; set_stats is the top level, C only)
 set_shot         equ OCC_set_shot
 set_vsync_menu   equ OCC_set_vsync_menu
 set_vsync_sp     equ OCC_set_vsync_sp

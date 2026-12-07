@@ -490,7 +490,7 @@ gpu_frame:
     inc     esi
     cmp     esi, GM_PH
     jb      .ph
-    cmp     byte [set_pstats], 0              ; (FULL only; the governor's inputs above/below are not touched):
+    cmp     byte [set_pstats], 0              ; (DEV level only; the governor's inputs above/below are not touched):
     je      .pn0
     ; UPSC (the HY slot pair) and IDLE (PRESENT stamp - LM stamp) get their own columns (pf_gph_us[GM_PH + 0 / 1]).
     ; The upscale and the limiter idle sit in whichever phases contain them: HUD normally, but GLOW (SCOPEA / SCOPEB are
