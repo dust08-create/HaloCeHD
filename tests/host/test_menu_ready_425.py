@@ -177,9 +177,10 @@ class MenuPath(Base):
 
 class FitAndHk(unittest.TestCase):
     def test_estimates(s):
-        s.assertEqual(IJ.command_s(hw, ['menu_ready']), hw.MENU_READY_S); s.assertNotIn('menu_ready', IJ.PLAIN_S); s.assertEqual(hw.MENU_LOOK_S, 22.0)
+        k = IJ.MENU_TYPICAL * IJ.FIT_MARGIN                                           # #446: typical x margin of the worst-case model
+        s.assertAlmostEqual(IJ.command_s(hw, ['menu_ready']), hw.MENU_READY_S * k); s.assertNotIn('menu_ready', IJ.PLAIN_S); s.assertEqual(hw.MENU_LOOK_S, 22.0)
         a, b = IJ.command_s(hw, ['menu_path', 'page1']), IJ.command_s(hw, ['menu_path', 'page4'])
-        s.assertGreater(a, hw.MENU_READY_S); s.assertGreater(b, a); s.assertGreater(IJ.command_s(hw, ['menu_path', 'name=page1']), hw.MENU_READY_S)
+        s.assertGreater(a, IJ.command_s(hw, ['menu_ready'])); s.assertGreater(b, a); s.assertGreater(IJ.command_s(hw, ['menu_path', 'name=page1']), IJ.command_s(hw, ['menu_ready']))
 
     def test_hk_job_may_set_good_only_the_restore_fallback(s):
         s.assertEqual(hw.HK_SET_GOOD, IJ.RESTORE_GOOD)

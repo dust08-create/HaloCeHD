@@ -84,7 +84,7 @@ class Drop(unittest.TestCase):
         c = lambda *l: [x.split() for x in l]
         s.assertEqual(IJ.link_allowance(hw, c('press A', 'poke x 01', 'ensure_build t1')), 0.0)       # writes are never resent: no allowance
         s.assertEqual(IJ.link_allowance(hw, c('peek x')), hw.LINK_RETRY_S)
-        s.assertEqual(IJ.link_allowance(hw, c(*['peek x'] * 9, 'get a')), hw.LINK_PLAN_DROPS * hw.LINK_RETRY_S)      # per job, capped
+        s.assertEqual(IJ.link_allowance(hw, c(*['peek x'] * 9, 'get a')), hw.LINK_RETRY_S)      # once per job (#446: was LINK_PLAN_DROPS = 2 drops)
         s.assertEqual(IJ.link_allowance(hw, [['--budget', '600', 'menu_path', 'page1']], cmd_at=lambda x: 2), hw.LINK_RETRY_S)
         plain = IJ.command_s(hw, ['health'])
         s.assertIsNotNone(IJ.fit_problem(hw, c('health'), None, 1000.0 + plain + 1, now=1000.0))        # fits the command alone, not with a drop allowed for
