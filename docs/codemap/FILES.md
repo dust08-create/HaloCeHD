@@ -296,6 +296,8 @@
   valid, Recorder, records
 - `tools/fr_view.py` (110 lines): !/usr/bin/env python3
   decode, report, main
+- `tools/gate_sweep.py` (120 lines): Orphan sweep for gate processes (#455).
+  base, is_target, chain, orphans, stale_dirs, process_list, kill, sweep, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
 - `tools/hw.py` (5728 lines): !/usr/bin/env python3
