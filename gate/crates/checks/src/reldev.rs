@@ -42,9 +42,9 @@ pub fn map_names(text: &str) -> BTreeSet<String> {
 fn asm_labels(text: &str, whole: bool, dev: &mut BTreeSet<String>, live: &mut BTreeSet<String>) {
     // one frame per open %if: (the current branch is a dev branch, the else branch will be)
     let mut frames: Vec<(bool, bool)> = Vec::new();
-    for raw in text.lines() {
-        let line = raw.split(';').next().unwrap_or("").trim();
-        if let Some(rest) = line.strip_prefix('%') {
+    for src_line in text.lines() {
+        let code = src_line.split(';').next().unwrap_or("").trim();
+        if let Some(rest) = code.strip_prefix('%') {
             let (word, arg) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
             let flag = DEV_FLAGS.contains(&arg.trim());
             match word {
@@ -66,7 +66,7 @@ fn asm_labels(text: &str, whole: bool, dev: &mut BTreeSet<String>, live: &mut BT
             }
             continue;
         }
-        let Some(name) = label_of(line) else { continue };
+        let Some(name) = label_of(code) else { continue };
         if whole || frames.iter().any(|f| f.0) {
             dev.insert(name.to_owned());
         } else {
@@ -209,7 +209,7 @@ fn statement_names(raw: &[Tok], body: bool, out: &mut BTreeSet<String>) {
         return;
     }
     let first_paren = st.iter().position(|t| *t == Tok::P('('));
-    let has_assign = st.iter().any(|t| *t == Tok::P('='));
+    let has_assign = st.contains(&Tok::P('='));
     if let Some(p) = first_paren.filter(|_| !has_assign || body) {
         // a function definition has a body; a call-like macro or prototype has none
         let name = match st.get(p + 1) {
@@ -217,9 +217,8 @@ fn statement_names(raw: &[Tok], body: bool, out: &mut BTreeSet<String>) {
             _ => st[..p].iter().rev().find(|t| ids(t)).cloned(),
         };
         if let Some(Tok::Id(n)) = name {
-            if body && !NOT_DECL.contains(&n.as_str()) && !matches!(st.get(p + 1), Some(Tok::P('*'))) {
-                out.insert(n);
-            } else if !body && matches!(st.get(p + 1), Some(Tok::P('*'))) {
+            let fn_ptr = matches!(st.get(p + 1), Some(Tok::P('*')));
+            if (body && !NOT_DECL.contains(&n.as_str()) && !fn_ptr) || (!body && fn_ptr) {
                 out.insert(n);
             }
         }
@@ -265,10 +264,8 @@ fn statement_names(raw: &[Tok], body: bool, out: &mut BTreeSet<String>) {
         }
         let idents: Vec<&String> = head.iter().filter_map(|t| if let Tok::Id(s) = t { Some(s) } else { None }).collect();
         // the first declarator needs a type before the name unless a struct body or tag supplied it
-        if let Some(name) = idents.last() {
-            if idents.len() >= 2 || n > 0 || tagged {
-                out.insert((*name).clone());
-            }
+        if let Some(name) = idents.last().filter(|_| idents.len() >= 2 || n > 0 || tagged) {
+            out.insert((*name).clone());
         }
     }
 }
@@ -302,8 +299,8 @@ pub fn c_defs(src: &str) -> BTreeSet<String> {
                     }
                     j += 1;
                 }
-                let is_fn = st.iter().any(|t| *t == Tok::P('(')) && !st.iter().any(|t| *t == Tok::P('=')) && st.last() == Some(&Tok::P(')'))
-                    || st.iter().any(|t| matches!(t, Tok::Id(x) if x == "__attribute__")) && st.iter().any(|t| *t == Tok::P('(')) && !st.iter().any(|t| *t == Tok::P('='));
+                let is_fn = st.contains(&Tok::P('(')) && !st.contains(&Tok::P('=')) && st.last() == Some(&Tok::P(')'))
+                    || st.iter().any(|t| matches!(t, Tok::Id(x) if x == "__attribute__")) && st.contains(&Tok::P('(')) && !st.contains(&Tok::P('='));
                 if is_fn {
                     statement_names(&st, true, &mut out);
                     st.clear();
@@ -611,13 +608,13 @@ mod tests {
         let stock = kernel_imports(&xbe(&[1, 2, 3])).unwrap();
         assert_eq!(stock, [1, 2, 3].into_iter().collect());
         let same = kernel_imports(&xbe(&[3, 2, 1])).unwrap();
-        assert!(import_findings(&same, &stock, &BTreeMap::new()).is_empty());
+        assert_eq!(import_findings(&same, &stock, &BTreeMap::new()), Vec::<String>::new());
         let extra = kernel_imports(&xbe(&[1, 2, 3, 99])).unwrap();
         let f = import_findings(&extra, &stock, &BTreeMap::new());
         assert_eq!(f.len(), 1, "{f:?}");
         assert!(f[0].contains("ordinal 99"));
         let al = allow("# c\n99\tneeded for x\n").unwrap();
-        assert!(import_findings(&extra, &stock, &al).is_empty());
+        assert_eq!(import_findings(&extra, &stock, &al), Vec::<String>::new());
         let f = import_findings(&same, &stock, &al);
         assert!(f[0].contains("delete the row"), "{f:?}");
         assert!(allow("99\t\n").is_err() && allow("x\twhy\n").is_err() && allow("1\ta\n1\tb\n").is_err());

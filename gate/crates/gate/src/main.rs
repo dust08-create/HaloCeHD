@@ -148,12 +148,6 @@ fn check(args: &[String]) -> ExitCode {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    if name == "dpath" {
-        return dpath_cmd(&args[1..]);
-    }
-    if name == "reldev" {
-        return reldev_cmd(&args[1..]);
-    }
     let mut root = None;
     let (mut dump, mut write_baseline, mut no_analysis) = (false, false, false);
     let (mut base, mut head) = (None, None);
@@ -1314,7 +1308,11 @@ fn main() -> ExitCode {
         return ExitCode::from(u8::try_from(code).unwrap_or(1));
     }
     if args.first().map(String::as_str) == Some("check") {
-        return check(&args[1..]);
+        return match args.get(1).map(String::as_str) {
+            Some("dpath") => dpath_cmd(&args[2..]),
+            Some("reldev") => reldev_cmd(&args[2..]),
+            _ => check(&args[1..]),
+        };
     }
     if args.first().map(String::as_str) == Some("codemap") {
         return codemap_cmd(&args[1..]);
