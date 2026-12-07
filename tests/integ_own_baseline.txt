@@ -171,7 +171,6 @@ call frame->gpu:dyn_tick	frame calls gpu's undeclared dyn_tick (grandfathered, #
 call frame->gpu:gpu_frame	frame calls gpu's undeclared gpu_frame (grandfathered, #113)
 call frame->gpu:gpu_mark	frame calls gpu's undeclared gpu_mark (grandfathered, #113)
 call frame->gpu:gspan_frame	frame calls gpu's undeclared gspan_frame (grandfathered, #113)
-call frame->gpu:hy_direct_end	frame calls gpu's undeclared hy_direct_end (grandfathered, #113)
 call frame->gpu:hy_rtt_present	frame calls gpu's undeclared hy_rtt_present (grandfathered, #113)
 call frame->gpu:hy_upscale	frame calls gpu's undeclared hy_upscale (grandfathered, #113)
 call frame->gpu:hyb_p0	frame calls gpu's undeclared hyb_p0 (grandfathered, #113)

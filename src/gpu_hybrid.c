@@ -193,7 +193,7 @@ void GC_STD hy_rtt_begin(const struct hy_at *at)
     g_hy_surf[4] = (rtt_size & 0xFF000000u) | ((h - 1u) << 12) | (w - 1u);
     rtt_halo_bb = *bb;
     *bb = (u32)g_hy_surf;
-    d = (volatile u32 *)*(volatile u32 *)(STK_SCREEN_ALIAS + 4u * (stk_frame() & 1u));
+    d = (volatile u32 *)*(volatile u32 *)(STK_SCREEN_ALIAS + 4u * (*(volatile u32 *)STK_FRAME_COUNT & 1u));
     rtt_alias = (u32)d;
     if (d) { rtt_alias_data = d[1]; d[1] = g_hy_surf[1]; }
     g_rtt_on = 1;
@@ -231,7 +231,7 @@ static const float hy_dc_scale[11] = { 0.0f, -0.000645f, 0.000261f, 0.001517f, -
 
 static u32 hy_upscale(const struct hy_at *at)
 {
-    u32 *tmp, *src, *dst, ms = at->pp[4], aa = ms & 0x3000u, filter, q, e, i;
+    u32 *tmp, *dst, src, ms = at->pp[4], aa = ms & 0x3000u, filter, q, e, i;
     s32 fx = 1, fy = 1, w = (s32)*at->res_w, h = (s32)*at->res_h, size_save, sz, cu = w >> 1, cv = h >> 1, rect[4];
     float tsx, tsy, psx = 1.0f, psy = 1.0f, bbx = *at->bbx, bby = *at->bby, *f;
     u32 pass;                                 /* this frame's HUD goes into the 1x composite S (the old aa1x_use: S exists, with MSAA, and the temp is the resolve surface) */
@@ -280,7 +280,7 @@ static u32 hy_upscale(const struct hy_at *at)
         RS_STATE_RESTORE(g_resolve_state);
     }
     /* pass 2: temp -> the whole back buffer (texcoords x logical / physical); the source is the AA back buffer itself with one pass, the target S under the composite */
-    src = (pass && g_aa1p) ? (u32 *)(GC_DEV + STK_DEV_BACKBUF) : tmp;
+    src = (pass && g_aa1p) ? GC_DEV + STK_DEV_BACKBUF : (u32)tmp;
     dst = pass ? g_aa1x_surf : (u32 *)(GC_DEV + STK_DEV_BACKBUF);
     RS_STATE_SAVE(g_resolve_state);
     RS_AACOPY_SETUP(g_resolve_state, dst, src, set_filter ? 5u : RS_FILTER);   /* linear / gaussian (480P WIDE SCALING) */
