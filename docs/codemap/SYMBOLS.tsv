@@ -2363,6 +2363,7 @@ dump_windows	py	tools/telem_parse.py	120	-
 dump_events	py	tools/telem_parse.py	131	-
 jsummary	py	tools/telem_parse.py	136	-
 csv	py	tools/telem_parse.py	145	-
+Watch	py	tools/watchdog_rule.py	13	-
 parse	py	tools/xbe_info.py	2	-
 ppath	py	tools/xbox_agent.py	28	-
 load_cfg	py	tools/xbox_agent.py	57	-
@@ -2451,10 +2452,11 @@ c_mbench	py	tools/xbox_agent.py	1143	-
 _summ	py	tools/xbox_agent.py	1154	-
 c_matrix	py	tools/xbox_agent.py	1172	-
 status_dict	py	tools/xbox_agent.py	1201	-
-housekeeping	py	tools/xbox_agent.py	1212	-
-housekeeping_loop	py	tools/xbox_agent.py	1230	-
-write_status	py	tools/xbox_agent.py	1235	-
-status_loop	py	tools/xbox_agent.py	1243	-
-fail_inflight	py	tools/xbox_agent.py	1252	-
-mailbox	py	tools/xbox_agent.py	1264	-
-keys	py	tools/xbox_agent.py	1298	-
+tick	py	tools/xbox_agent.py	1211	-
+housekeeping	py	tools/xbox_agent.py	1214	-
+housekeeping_loop	py	tools/xbox_agent.py	1232	-
+write_status	py	tools/xbox_agent.py	1237	-
+status_loop	py	tools/xbox_agent.py	1245	-
+fail_inflight	py	tools/xbox_agent.py	1254	-
+mailbox	py	tools/xbox_agent.py	1266	-
+keys	py	tools/xbox_agent.py	1300	-
