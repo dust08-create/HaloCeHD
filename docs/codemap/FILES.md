@@ -106,7 +106,7 @@
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
 - `src/fb_pool.c` (97 lines): fb_pool.c - the frame-buffer pool (memory module; #included by occ.c after gpu_ctx.c). Ported from 51_fb_pool.asm (#397, D-arch-118).
   fb_pool_init, fb_pool_alloc, fb_pool_free
-- `src/fctx.c` (64 lines): fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
+- `src/fctx.c` (63 lines): fctx.c - fc_window(): the window context, filled once per window (#139). Part of the C module: #included by src/occ_cull.c
   fc_half_tan, fc_players, fc_window
 - `src/fctx.h` (13 lines): fctx.h - the filler of the window context (#139, parent #135): fc_window() computes fc_w ONCE per window; fc_w itself (struct,
 

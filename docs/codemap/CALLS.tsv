@@ -330,6 +330,7 @@ ea_sel	ea_far
 fb_pool_alloc	fr_fb_note
 fb_pool_free	fr_fb_poison
 fc_window	fc_half_tan
+fc_window	fc_players
 fc_window	proj_view
 fp_wpn	fp_fwd
 fr_arena_peaks	fr_peak
