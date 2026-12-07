@@ -800,7 +800,7 @@
           "evidence": [
             {
               "file": "src/asm/10_core_hooks.asm",
-              "line": 1153,
+              "line": 1143,
               "text": "hud_draw_hook:"
             },
             {
