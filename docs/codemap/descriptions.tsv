@@ -3542,3 +3542,13 @@ function:tools/xbox_agent.py:tick	function	Reports transfer progress for the wat
 function:tools/xbox_agent.py:progress_scope	function	Clears transfer progress when a transfer ends.	Decorator on upload and download: PROGRESS is None on return or error.
 function:tools/xbox_agent.py:busy_status	function	Builds the busy field of status.json.	Running command plus progress counter; read by the status thread and the supervisor watchdog.
 function:tools/xbox_agent.py:hb_log	function	Logs a stall note outside OneDrive.	Appends to %TEMP%\halo720_agent_hb.log; never raises.
+file:tools/gate_sweep.py	file	Kills orphaned gate, cargo, rustc and checks processes and removes old gate temp dirs.	Run by the PM hook; never touches a chain with a live claude.exe or the console agent.
+function:tools/gate_sweep.py:base	function	Lower-cases a process name and drops .exe.	Used by every name test in this file.
+function:tools/gate_sweep.py:is_target	function	True for gate, cargo, rustc and checks-* names.	The only names the sweep may kill.
+function:tools/gate_sweep.py:chain	function	Lists a process's ancestors from the table, nearest first.	Ends at a parent that is gone; that gap is what an orphan is.
+function:tools/gate_sweep.py:orphans	function	Picks the targets older than the minimum age with no live claude.exe or console agent above them.	Pure; takes the process table and the clock.
+function:tools/gate_sweep.py:stale_dirs	function	Lists gate-checks-* temp dirs older than a day.	Reads mtimes through injectable calls.
+function:tools/gate_sweep.py:process_list	function	Reads every process with pid, parent, name, start time and command line.	PowerShell CIM on Windows, /proc elsewhere.
+function:tools/gate_sweep.py:kill	function	Kills one process and its children.	taskkill /F /T on Windows, SIGKILL elsewhere.
+function:tools/gate_sweep.py:sweep	function	Kills the orphans and removes the old temp dirs, one log line each.	Dry mode only reports; kill and rmtree are injected for tests.
+function:tools/gate_sweep.py:main	function	Command line entry: --dry-run and --min-age.	Always exits 0.
