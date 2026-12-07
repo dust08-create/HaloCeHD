@@ -194,11 +194,6 @@ static void pf_pmc_prog(u32 e0, u32 e1)           /* EvtSel1 before EvtSel0 (EN 
 }
 void pf_pmc_boot(void)
 {
-    u32 lo, hi;
-    pf_pmc.seen[0] = pf_rdmsr(0x186u); pf_pmc.seen[1] = pf_rdmsr(0x187u);
-    pf_pmc.seen[2] = pf_pmc_rd(0); pf_pmc.seen[3] = pf_pmc_rd(1);
-    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
-    pf_pmc.seen[4] = lo; pf_pmc.seen[5] = hi;
     pf_pmc_prog(PMC_SEL_BOOT0, PMC_SEL_BOOT1);
     pf_pmc.own = PMO_BOOT; pf_pmc.ref = ++pf_pmc.gen; pf_pmc_ok = 1;   /* (the counters count from 0 at the first point, as before) */
 }

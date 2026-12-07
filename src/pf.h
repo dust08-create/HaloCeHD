@@ -379,7 +379,7 @@ struct pf_pmc {                     /* 64 B (`peek pf_pmc 64`) */
     u32 ev0, ev1;                   /* the EvtSel values written last */
     u32 rd0, rd1;                   /* the EvtSel values read back after the write */
     u32 ref, nref;                  /* gen at the last burn-point read; acquires refused */
-    u32 seen[6];                    /* found at boot: EvtSel0, EvtSel1, PMC0, PMC1, TSC lo, TSC hi (a cold boot reads 0 / 0 / small / small TSC) */
+    u32 rsv[6];                     /* reserved, 0 (the boot-time pre-reads that filled it hung the boot on hardware once: #431) */
     u32 brd0, brd1;                 /* the counters at the last burn-point read */
 };
 extern struct pf_pmc pf_pmc;
