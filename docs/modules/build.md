@@ -39,7 +39,7 @@ Baseline O2 release cave used/capacity: 0x6B4E0/0x6C000; assembly 0x1774C, C blo
 - D-arch-6a / D-arch-13: grow the cave per feature as needed, with no release byte limit; tickets report the byte delta, and every build flavour keeps page-table verification and per-module size reports. [no check yet]
 - D-arch-15: reclaim the pages of superseded stock code at boot (before other allocations), move cave code into them and restore write protection (Issue #49). [no check yet]
 - D-proc-30: distribute V2 only as a PatchHub .jmp-style patch plus manual cave/HxD instructions; exclude game files and patched images. [no check yet]
-- D-proc-32: select dev/playtest sources through the shared build flavour definitions (src/dev, src/playtest); comments state what the code does and why, never task, job or date history. [no check yet]
+- D-proc-32: select dev/playtest sources through the shared build flavour definitions (src/dev, src/playtest). [no check yet]
 - D-arch-17: asm module logic moves to C so it can use the memory manager (#54) and the C-side checks; only the hook entry/exit stubs, the patch table, the image header and stock-addressed data labels stay in asm; the allocating modules go first (#55). [no check yet]
 
 ## Design
