@@ -430,6 +430,80 @@ print('   vp hook ->', calls)
 E.call(S['hybrid_end'])
 print('  after present: W %d ana %d vp_on %d vp full %s bounds %s' % (E.r32(S['g_res_W']), E.r32(S['g_ana']), E.r32(S['g_vp_on']), vp('viewport_full'), struct.unpack('<4H', E.mem(0x2FC6F4, 8))))
 
+# ===== #408 hybrid UI state in the map-load states (loading screen, no temp, first game frame) =====
+# main (asm) and the branch (C) must agree on every one of these: the same stub calls, the same 2D state afterwards, the same registers.
+print('\n== #408 hybrid_begin / cine_overlay_hook / hud_draw_hook / hybrid_end in the map-load states')
+def hy_ctx(mode, msaa, players, temp, ir, low24=0):
+    E.w32(S['g_req_msaa'], msaa); E.w32(0x18F800, 0x1234); E.w32(S['g_force_reset'], 0); E.w32(S['g_fbpool_big'], 1 if msaa == 2 else 0)
+    E.w32(0x18F800 + 0x2150 + 0x10, {0: 0x4F2CF4FF, 1: 0x9F2CF9FF, 2: 0x9F59F9FF}[msaa])
+    E.call(S['res_switch'], eax=mode)
+    if not temp: E.call(S['hybrid_free'])
+    E.w32(S['g_ir'], ir); E.w32(S['g_hy_active'], 0)
+    E.mu.mem_write(0x24, struct.pack('<H', low24))     # what main's `mov eax,[0x2FAD20] / cmp word [eax+0x24],2` reads when the players block is not there yet
+    if players is None: E.w32(0x2FAD20, 0)
+    else: E.w32(0x2FAD20, 0x80C00000); E.mu.mem_write(0x80C00000 + 0x24, struct.pack('<H', players))
+    h = 480 if mode in (1, 2) else 720
+    E.mu.mem_write(0x2FC6F4, struct.pack('<4H', 0, 0, h, 854 if mode != 1 else 640))
+    E.mu.mem_write(0x2FEBBC, struct.pack('<8H', 0, 0, h, 854 if mode != 1 else 640, 36, 32, 444, 822))
+E.stubs[0xE3330] = ('hud_draw', 0, None); E.stubs[0x11A3A0] = ('cine_draw', 0, None)
+E.stubs[0x1817F0] = ('SetViewport', 1, lambda a: calls.append(('vp', struct.unpack('<4i', E.mem(a[0], 16)))) or 0)
+def hy_state(tag, fn, **kw):
+    calls.clear(); rects.clear(); E.log.clear()
+    sent = {UC_X86_REG_EBX: 0xB1B1B1B1, UC_X86_REG_ESI: 0x51515151, UC_X86_REG_EDI: 0xD1D1D1D1, UC_X86_REG_EBP: 0xB9B9B9B9, UC_X86_REG_ECX: 0xC1C1C1C1, UC_X86_REG_EDX: 0xD2D2D2D2}
+    for r, v in sent.items(): E.mu.reg_write(r, v)
+    E.call(S[fn], **kw)
+    bad = [hex(r) for r, v in sent.items() if E.mu.reg_read(r) != v]
+    assert not bad and E.mu.reg_read(UC_X86_REG_ESP) == 0x50F000, '%s: registers clobbered %s / esp unbalanced' % (tag, bad)
+    g = lambda n: E.r32(S[n]) if n in S else -1
+    print('  %-34s clobbered %s esp %s | active %d ran %d count %d ir %d W %d H %d resolve_push %x | bounds %s win/safe %s' % (
+        tag, bad, E.mu.reg_read(UC_X86_REG_ESP) == 0x50F000, g('g_hy_active'), g('g_hy_ran'), g('g_hy_count'), g('g_ir'), g('g_res_W'), g('g_res_H'), g('g_resolve_push'),
+        struct.unpack('<4H', E.mem(0x2FC6F4, 8)), struct.unpack('<8H', E.mem(0x2FEBBC, 16))))
+    print('      stub calls %s' % ([l[0] for l in E.log],), 'vp/quad calls', [c if c[0] == 'vp' else c[:1] + tuple(x for x in c[1:] if not isinstance(x, str)) for c in calls[:6]], 'rects', rects[:4])
+for mode, msaa in ((2, 0), (6, 0), (2, 1), (1, 0)):
+    for name, players, temp, ir, low24 in (('loading, players NULL', None, True, 1, 0), ('loading, players NULL, no temp', None, False, 1, 0),
+                                           ('loading, players NULL, word at 0x24 = 2', None, True, 1, 2), ('loading, players NULL, word at 0x24 = 0xFFFF', None, True, 1, 0xFFFF),
+                                           ('no temp, ir on', 1, False, 1, 0), ('no temp, ir off', 1, False, 0, 0), ('first game frame', 1, True, 1, 0), ('split screen', 2, True, 1, 0)):
+        print(' mode %d msaa %d: %s' % (mode, msaa, name))
+        for fn, kw in (('hybrid_begin', {}), ('cine_overlay_hook', {}), ('hud_draw_hook', {})):
+            hy_ctx(mode, msaa, players, temp, ir, low24)
+            hy_state(fn, fn, **kw)
+            if fn == 'cine_overlay_hook':
+                hy_state('cine_overlay_hook (2nd, rescale)', fn)
+            hy_state('hybrid_end', 'hybrid_end')
+            hy_state('hybrid_end (idle)', 'hybrid_end')
+
+# the same states as checks (the loop above only prints, for the main-vs-branch diff): the values main's asm gives
+def hy_run(fn, mode, players, low24, df=False, direct=0, mark=0):
+    hy_ctx(mode, 0, players, True, 1, low24)
+    E.mu.mem_write(S['g_hy_direct'], bytes([direct])); E.mu.mem_write(S['g_hy_mark_at'], bytes([mark]))
+    cnt0 = E.r32(S['g_hy_count']); gm = []
+    h = E.mu.hook_add(UC_HOOK_CODE, lambda uc, a, sz, ud: gm.append(a), begin=S['hy_gmark'], end=S['hy_gmark'])
+    if df: E.mu.reg_write(UC_X86_REG_EFLAGS, E.mu.reg_read(UC_X86_REG_EFLAGS) | 0x400)     # DF set by the caller: the stub's cld must clear it
+    hy_state('check ' + fn, fn)
+    E.mu.hook_del(h)
+    return E.r32(S['g_hy_active']), E.r32(S['g_hy_count']) - cnt0, len(gm)
+B720 = (0, 0, 720, 1280); W720 = (0, 0, 720, 1280, 54, 47, 666, 1232)
+for fn in ('hybrid_begin', 'cine_overlay_hook', 'hud_draw_hook'):
+    a, dc, _ = hy_run(fn, 2, None, 2); assert (a, dc) == (0, 0), fn + ': word 0x24 = 2 must not start the UI state'
+    assert [l[0] for l in E.log] in ([], ['cine_draw'], ['hud_draw']), fn + ': no stub call but the hooked draw: %s' % [l[0] for l in E.log]
+    a, dc, _ = hy_run(fn, 2, None, 0)
+    assert (a, dc) == (1, 1), fn + ': players NULL + word 0: UI state on, count + 1'
+    assert struct.unpack('<4H', E.mem(0x2FC6F4, 8)) == B720 and struct.unpack('<8H', E.mem(0x2FEBBC, 16)) == W720, fn + ': 720P bounds / window / safe rect'
+    a, dc, _ = hy_run(fn, 2, None, 0, df=True); assert (a, dc) == (1, 1) and struct.unpack('<4H', E.mem(0x2FC6F4, 8)) == B720, fn + ': DF set by the caller'
+    a, dc, _ = hy_run(fn, 2, 2, 0)
+    assert (a, dc) == (0, 0) and struct.unpack('<4H', E.mem(0x2FC6F4, 8)) == (0, 0, 480, 854) and struct.unpack('<8H', E.mem(0x2FEBBC, 16)) == (0, 0, 480, 854, 36, 32, 444, 822), fn + ': split screen: no change'
+    E.call(S['hybrid_end'])
+for direct in (0, 1, 3):
+    for mark in (0, 1):
+        a, dc, ng = hy_run('hybrid_begin', 2, 1, 0, direct=direct, mark=mark)
+        print('  g_hy_direct %d mark_at %d: active %d count +%d hy_gmark calls %d' % (direct, mark, a, dc, ng)); assert (a, dc, ng) == (1, 1, 2), 'main: the marker runs once before the upscale and once more (inside hy_upscale or after it)'
+        E.call(S['hybrid_end'])
+E.mu.mem_write(S['g_hy_direct'], bytes(1)); E.mu.mem_write(S['g_hy_mark_at'], bytes(1))
+# already on: main's `pushad / cmp dword [g_hy_active], 0 / jne .x / popad / ret` costs 5 instructions (the stub: 3); the stub must not build the table first
+hy_ctx(2, 0, 1, True, 1, 0); E.call(S['hybrid_begin']); n0 = E.vt_n; E.call(S['hybrid_begin']); n1 = E.vt_n - n0
+print('  hybrid_begin with the UI state already on: %d instructions' % n1); assert n1 <= 3, 'the already-on early-out must come before the table'
+E.call(S['hybrid_end'])
+
 # ===== v2.7m =====
 print('\n== v2.7m ANA screen-space circles')
 print('  patched bytes 63E80', E.mem(0x63E80, 7).hex(), '71F62', E.mem(0x71F62, 4).hex(), '7244C', E.mem(0x72448, 9).hex(), '7248F', E.mem(0x7248F, 4).hex(), '724AE', E.mem(0x724AE, 4).hex())
