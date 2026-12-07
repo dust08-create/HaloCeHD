@@ -5,6 +5,8 @@ release	@capacity		454656
 release	@asm		68324		
 release	@offset		69312		
 release	@c		377952		
+release	@tag			cm7005774r	
+release	@commit			70057745d0d6af976f2ecfa7d48fec1808dd98ac	
 release	@tag			cm5d98fbcr	
 release	@commit			5d98fbc307bcceb9e360613163fcbc2e8e08f7fe	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
@@ -3529,6 +3531,8 @@ playtest	@capacity		491520
 playtest	@asm		75348		
 playtest	@offset		76160		
 playtest	@c		406304		
+playtest	@tag			cm7005774p	
+playtest	@commit			70057745d0d6af976f2ecfa7d48fec1808dd98ac	
 playtest	@tag			cm5d98fbcp	
 playtest	@commit			5d98fbc307bcceb9e360613163fcbc2e8e08f7fe	
 playtest	kernel_init	0x003B5000	130	src/asm/10_core_hooks.asm	build
@@ -7409,6 +7413,8 @@ telem	@capacity		770048
 telem	@asm		87052		
 telem	@offset		88448		
 telem	@c		671056		
+telem	@tag			cm7005774	
+telem	@commit			70057745d0d6af976f2ecfa7d48fec1808dd98ac	
 telem	@tag			cm5d98fbc	
 telem	@commit			5d98fbc307bcceb9e360613163fcbc2e8e08f7fe	
 telem	kernel_init	0x003B5000	205	src/asm/10_core_hooks.asm	build
@@ -12417,6 +12423,8 @@ study	@capacity		774144
 study	@asm		92964		
 study	@offset		94400		
 study	@c		671056		
+study	@tag			cm7005774s	
+study	@commit			70057745d0d6af976f2ecfa7d48fec1808dd98ac	
 study	@tag			cm5d98fbcs	
 study	@commit			5d98fbc307bcceb9e360613163fcbc2e8e08f7fe	
 study	kernel_init	0x003B5000	205	src/asm/10_core_hooks.asm	build
@@ -17547,6 +17555,8 @@ ptagent	@capacity		720896
 ptagent	@asm		86472		
 ptagent	@offset		88640		
 ptagent	@c		628848		
+ptagent	@tag			cm7005774pta	
+ptagent	@commit			70057745d0d6af976f2ecfa7d48fec1808dd98ac	
 ptagent	@tag			cm5d98fbcpta	
 ptagent	@commit			5d98fbc307bcceb9e360613163fcbc2e8e08f7fe	
 ptagent	kernel_init	0x003B5000	135	src/asm/10_core_hooks.asm	build
