@@ -3542,3 +3542,4 @@ function:tools/xbox_agent.py:tick	function	Reports transfer progress for the wat
 function:tools/xbox_agent.py:progress_scope	function	Clears transfer progress when a transfer ends.	Decorator on upload and download: PROGRESS is None on return or error.
 function:tools/xbox_agent.py:busy_status	function	Builds the busy field of status.json.	Running command plus progress counter; read by the status thread and the supervisor watchdog.
 function:tools/xbox_agent.py:hb_log	function	Logs a stall note outside OneDrive.	Appends to %TEMP%\halo720_agent_hb.log; never raises.
+function:tools/hw.py:_deploy_wall_note	function	Appends one finished deploy wall to agent/deploy_wall.tsv.	Writes time, tag, image bytes and seconds; read by the fit check; an OSError is swallowed.
