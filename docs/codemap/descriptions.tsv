@@ -3526,3 +3526,6 @@ function:tools/sup_lock.py:write_lock	function	Writes the lock atomically.	Temp 
 file:tools/watchdog_rule.py	file	When the supervisor kills a running agent.	Pure decision: stale heartbeat (45 s) or a progress-reporting command stuck 180 s; used by agent_supervisor.pyw.
 function:tools/watchdog_rule.py:Watch	function	Remembers the command progress and decides kill or leave.	decide(now, status_age, busy) returns None or the kill reason naming the command.
 function:tools/xbox_agent.py:tick	function	Reports transfer progress for the watchdog.	Sets PROGRESS, written to status.json busy.progress by the status thread; called by upload and download.
+function:tools/xbox_agent.py:progress_scope	function	Clears transfer progress when a transfer ends.	Decorator on upload and download: PROGRESS is None on return or error.
+function:tools/xbox_agent.py:busy_status	function	Builds the busy field of status.json.	Running command plus progress counter; read by the status thread and the supervisor watchdog.
+function:tools/xbox_agent.py:hb_log	function	Logs a stall note outside OneDrive.	Appends to %TEMP%\halo720_agent_hb.log; never raises.
