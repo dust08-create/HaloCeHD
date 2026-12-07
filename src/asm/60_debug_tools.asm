@@ -277,7 +277,7 @@ dbg_present_tick:
     mov     dword [g_ini_dirty], 0
     call    ini_save
 .noini:
-    mov     al, [set_stats]               ; overlay refresh (either overlay)
+    mov     al, [st_lv]                   ; overlay refresh (either overlay)
     or      al, [set_pstats]
     jz      .x
     call    stats_tick

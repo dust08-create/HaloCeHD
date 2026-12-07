@@ -2,8 +2,9 @@
  * Was src/asm/61_stats.asm stats_build / st_wrap / put_* and 47_waits_limiter.asm stats_load_line: the SAME text in every flavour and tier, byte for byte
  * (emu_ovfmt replays the recorded inputs on the real formatter and compares with the text main produced). The asm keeps stats_tick (the 1 s clock),
  * the draw (dbg_draw_overlay: one SET_DRAW_MODE + TEXT_RENDER per line) and the data it owns; pf_ov_build reads and clears that data through the table
- * stats_build (61_stats.asm) passes: one pointer per asm-owned variable, in the order of the OVS_ enum below. Tiers (set_stats): 0 OFF, 1 FPS, 2 LIGHT, 3 FULL;
- * set_pstats adds the GPU / CPU phase lines + the GEAA / OPTS / OCC lines + the debug tags line (FULL). Lines are NUL separated, an empty line ends the list.
+ * stats_build (61_stats.asm) passes: one pointer per asm-owned variable, in the order of the OVS_ enum below. Levels (D-arch-150): set_stats is the TOP level (menu, saved):
+ * 0 OFF, 1 FPS, 2 DETAILED, 3 DEV (dev flavours only); pf_ov_lv is the LIVE level BACK+DOWN cycles from OFF up to the top (not saved); the asm reads pf_ov_lv as st_lv.
+ * set_pstats (the GPU / CPU phase markers, the culler test recorder) is on only at the DEV level (release --dbg-stats: DETAILED; plain release: never). Lines are NUL separated, an empty line ends the list.
  * S5b (#350): the TIMINGS and event counts come from the profiling module's rows (src/pf_q.h: PACE_WAIT, GPU_BUSY, GPU_SPAN, GPU_PERIOD, GPU_PHASE, OVL_CPU, OVL_GPU, MK, UPSC (the page column of
  * GPU_PHASE), the idle split in the ATTR line); the state fields (resolution, AA, DYN, memory, lever levels, culler counts) stay read from their owners (D-arch-112), and so do the
  * waits and clocks of the load line that S5c replaces (g_ld_*, g_vw_cyc, g_xs_*). Each line says which pf row it shows in docs/modules/profiling.md.
@@ -18,6 +19,24 @@ u8 ov_rel;                                                /* dev --dbg-stats ima
 #if defined(PFDBG) && (defined(TELEM) || defined(PLAYTEST))
 #define OV_DETAIL 1                                       /* the dev detail lines (ov_n_detail) and everything only they read */
 #endif
+#if defined(TELEM) || defined(PLAYTEST)
+#define OV_TOP 3u                                         /* the highest level of the build: DEV */
+#define OV_PS_LV 3u                                       /* the level that turns set_pstats on */
+#else
+#define OV_TOP 2u                                         /* release: DETAILED */
+#ifdef PFDBG
+#define OV_PS_LV 2u
+#else
+#define OV_PS_LV 0xFFu                                    /* plain release: no profiler markers at any level */
+#endif
+#endif
+#if defined(PFDBG) || defined(TELEM) || defined(PLAYTEST)
+#define OV_DEVLINES 1                                     /* the lines of the top level: build tag, (telem) network, (--dbg-stats) the debug page */
+#endif
+#define OV_HINT_TICKS 4u                                  /* the hint stays up for 3 to 4 s: the forced build at the change, then a decrement per 1 s build */
+#ifndef OV_TEST_LINES
+#define OV_TEST_LINES(d)                                  /* the playtest page's extra lines go here (an empty hook, 0 bytes) */
+#endif
 #define OV_TEXT_N 4096u                                   /* wchars of the text buffer and of the wrap buffer */
 #define OV_DYN_MODE 6u                                    /* 00_header.asm DYN_MODE: the DYNAMIC RESOLUTION row of res_modes */
 #define OV_PH 25u                                         /* 40_gpu_timing.asm GM_PH: fine GPU phases; the CPU / GPU sums have GM_PH + 3 slots (UPSC / IDLE / CULL: PF_GPH_N) */
@@ -25,7 +44,7 @@ _Static_assert(OV_PH + 3u == PF_GPH_N && OV_PH + 0u == PF_GPH_UPSC && OV_PH + 1u
 
 /* the asm-owned variables, in the order of stats_build's table (61_stats.asm stats_build.src) */
 enum {
-    OVS_SET_STATS, OVS_SET_PSTATS, OVS_TEXT, OVS_FPS10, OVS_TEARS, OVS_IPK, OVS_MMSTATS, OVS_RES_W, OVS_RES_H, OVS_CUR_MS, OVS_RES_CUR,
+    OVS_LV, OVS_SET_PSTATS, OVS_TEXT, OVS_FPS10, OVS_TEARS, OVS_IPK, OVS_MMSTATS, OVS_RES_W, OVS_RES_H, OVS_CUR_MS, OVS_RES_CUR,
     OVS_DYN_H, OVS_DYN_MAXH, OVS_DYN_CHG, OVS_VIS_EXP, OVS_VIS_RAW, OVS_GT_FRAMES, OVS_TSC_US, OVS_VSYNC, OVS_PHYS,
     OVS_POPTS_ON, OVS_LSC_N, OVS_LSC_C, OVS_LSC_K, OVS_LGT_T, OVS_LGT_US, OVS_LGT_M, OVS_LGT_N, OVS_VIS_LATE, OVS_OCC_ON,
     OVS_OC_N, OVS_OC_SUM, OVS_AB, OVS_IP_EN, OVS_LD_GPU, OVS_LD_VBL, OVS_LD_FRAME, OVS_LD_N, OVS_X1, OVS_BLD, OVS_WBUF,
@@ -63,7 +82,7 @@ static u16 *ov_us(u16 *d, u32 us)                         /* put_us_ms_w: us -> 
 }
 #endif
 static u16 *ov_tenths(u16 *d, u32 t) { d = ov_dec(d, t / 10u); *d++ = '.'; return ov_dec(d, t % 10u); }
-static u16 *ov_sl(u16 *d, const char *s, u32 v) { return ov_dec(pf_put(d, s), v); }            /* SR_VAL: label + number */
+__attribute__((noinline)) static u16 *ov_sl(u16 *d, const char *s, u32 v) { return ov_dec(pf_put(d, s), v); }            /* SR_VAL: label + number */
 #ifdef PFDBG
 static u16 *ov_pair(u16 *d, const char *s, u32 a, u32 b) { d = ov_sl(d, s, a); *d++ = '/'; return ov_dec(d, b); }   /* OV_PAIR */
 static u32 ov_nv2a_mhz(void)                              /* the NV2A core clock from its PLL: 16.6667 MHz * N / (M << P) */
@@ -208,11 +227,12 @@ static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt)     
     for (j = 0; j < cnt; j++) s += a[first + j];
     return ov_gms(d, s);
 }
-static u16 *ov_n_l1(u16 *d)                               /* line 1: FPS only (D-arch-116), then the state the release page keeps: resolution, AA, VSYNC mode, displayed (output) resolution */
+static u16 *ov_n_l1(u16 *d, u32 lv)                       /* line 1: FPS only at the FPS level (D-arch-150), then at DETAILED the state the release page keeps: resolution, AA, VSYNC mode, displayed (output) resolution */
 {
     const u32 *ph = OV_A32(OVS_PHYS);                       /* g_cur_physW / g_cur_physH: the frame buffers in use */
     u32 vs = OV_U8(OVS_VSYNC);
     d = pf_put(d, "FPS "); d = ov_tenths(d, OV_U32(OVS_FPS10));
+    if (lv < 2u) { *d++ = 0; return d; }
     d = pf_put(d, "  ");
     d = ov_line2(d);
     if (vs > 2u || ph[1] >= 1080u) vs = 0u;                 /* as vsync_apply: any other value and 1080I are always ON */
@@ -251,21 +271,14 @@ static u16 *ov_n_l3(u16 *d)                               /* GPU: the busy total
 }
 #ifdef PFDBG
 static u16 *ov_tag_tears(u16 *d) { return OV_U32(OVS_TEARS) ? ov_sl(d, " TEARS ", OV_U32(OVS_TEARS)) : d; }   /* FRAME tag: late frames flipped at once, per s */
-static u16 *ov_d_state(u16 *d)                            /* --dbg-stats: FRAME, TEARS, free memory, the A/B slots, IPK, the build tag */
+static u16 *ov_d_state(u16 *d)                            /* --dbg-stats: FRAME, TEARS, free memory, IPK */
 {
-    const u32 *ab = OV_A32(OVS_AB), *mm = OV_A32(OVS_MMSTATS);
-    u32 i;
+    const u32 *mm = OV_A32(OVS_MMSTATS);
     d = ov_lab(d, "DBG FRAME ", OV_W(FRAME_WALL));
     d = ov_tag_tears(d);
     d = pf_put(d, "  FREE "); d = ov_tenths(d, (mm[2] * 10u) >> 8);   /* available pages -> MB.x */
     d = ov_sl(d, "/", mm[1] >> 8); d = pf_put(d, "MB");    /* total pages -> MB */
-    for (i = 0; i < 2u; i++) {
-        if (!ab[2u * i]) continue;
-        d = pf_put(d, i ? "  L:" : "  R:"); d = pf_put(d, (const char *)ab[2u * i + 1u]);
-        d = pf_put(d, *(const u8 *)ab[2u * i] ? " ON" : " OFF");
-    }
     if (OV_U8(OVS_IP_EN)) d = ov_sl(d, "  IPK ", OV_U32(OVS_IPK));
-    d = pf_put(d, (const char *)ov_s[OVS_BLD]);
     *d++ = 0;
     return d;
 }
@@ -400,22 +413,44 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
         d = ov_lab(d, "  GEAA REC ", OV_W(GEAA_REC)); d = ov_lab(d, "  PFOVH ", OV_W(PFOVH));
         d = pf_put(d, "  OVL FMT "); d = ov_us(d, pf_us[PQ_OVL_FMT]);
         *d++ = 0;
-        d = pf_put(d, "CAMO"); d = pf_put(d, cm_on ? " ON" : " OFF");   /* the BACK+L3 test switch (#51, src/dev/camo.c cm_on) */
-        d = ov_sl(d, " NET ", telem_net_state);              /* '0' Halo net down, 1 up / no socket, 2 socket, 3 PC heard; En = socket errors */
-        *d++ = ' '; *d++ = 'E'; d = ov_dec(d, telem_stat[3]);
-        if (telem_stat[2]) { *d++ = ' '; *d++ = 'W'; d = ov_dec(d, telem_stat[2] >> 16); *d++ = ':'; d = ov_dec(d, telem_stat[2] & 0xFFFFu); }
-        d = pf_put(d, "  LAN ");
-        for (i = 0; i < 4u; i++) { if (i) *d++ = '.'; d = ov_dec(d, (telem_my_ip >> (8u * i)) & 0xFFu); }
-        *d++ = ' '; *d++ = 'R'; d = ov_dec(d, telem_rx);
-        d = ov_sl(d, " T", telem_tx_uni + telem_tx_bc);
-        if (telem_pc_mac_ok) *d++ = '*';
-        *d++ = 0;
     }
 #endif
     return d;
 }
 #endif
 #endif                                                    /* PFDBG */
+#ifdef OV_DEVLINES
+static u16 *ov_dev_tag(u16 *d)                            /* DEV level: the A/B slots and the build tag (was the tail of ov_d_state) */
+{
+    const u32 *ab = OV_A32(OVS_AB);
+    u32 i;
+    for (i = 0; i < 2u; i++) {
+        if (!ab[2u * i]) continue;
+        d = pf_put(d, i ? "  L:" : "  R:"); d = pf_put(d, (const char *)ab[2u * i + 1u]);
+        d = pf_put(d, *(const u8 *)ab[2u * i] ? " ON" : " OFF");
+    }
+    d = pf_put(d, (const char *)ov_s[OVS_BLD]);
+    *d++ = 0;
+    return d;
+}
+#endif
+#ifdef TELEM
+static u16 *ov_dev_net(u16 *d)                            /* DEV level, telem: the camo switch, the network state and the console's address with the packet counters */
+{
+    u32 i;
+    d = pf_put(d, "CAMO"); d = pf_put(d, cm_on ? " ON" : " OFF");   /* the BACK+L3 test switch (#51, src/dev/camo.c cm_on) */
+    d = ov_sl(d, " NET ", telem_net_state);              /* '0' Halo net down, 1 up / no socket, 2 socket, 3 PC heard; En = socket errors */
+    *d++ = ' '; *d++ = 'E'; d = ov_dec(d, telem_stat[3]);
+    if (telem_stat[2]) { *d++ = ' '; *d++ = 'W'; d = ov_dec(d, telem_stat[2] >> 16); *d++ = ':'; d = ov_dec(d, telem_stat[2] & 0xFFFFu); }
+    d = pf_put(d, "  LAN ");
+    for (i = 0; i < 4u; i++) { if (i) *d++ = '.'; d = ov_dec(d, (telem_my_ip >> (8u * i)) & 0xFFu); }
+    *d++ = ' '; *d++ = 'R'; d = ov_dec(d, telem_rx);
+    d = ov_sl(d, " T", telem_tx_uni + telem_tx_bc);
+    if (telem_pc_mac_ok) *d++ = '*';
+    *d++ = 0;
+    return d;
+}
+#endif
 static void ov_new_reset(void)                            /* the asm-owned cells nothing shows any more: reset here so they stay bounded; the sample sums stay (window deltas, pf_wsamples) */
 {
     OV_U32(OVS_LD_GPU) = 0; OV_U32(OVS_LD_FRAME) = 0; OV_U32(OVS_LD_N) = 0; OV_U32(OVS_GT_FRAMES) = 0;   /* (the VBL_WAIT / FLARE_WAIT sums are cleared below) */
@@ -430,36 +465,68 @@ static void ov_new_reset(void)                            /* the asm-owned cells
     seam_rigid_us = 0; seam_rigid_n = 0; seam_skin_us = 0; seam_skin_n = 0;
 #endif
 }
+static u32 ov_hint;                                       /* ticks of the "BACK+DOWN: cycle stats" hint left (0 = hidden) */
 static u16 *ov_build_new(u16 *d)
 {
-    u32 tier = OV_U8(OVS_SET_STATS);
-    if (OV_U8(OVS_SET_PSTATS)) tier = 3u;                   /* (PERF STATS shows the whole page) */
-    if (tier) {
-        if (tier == 1u) { d = ov_n_l1(d); goto end; }       /* FPS only */
-        d = ov_n_l1(d); d = ov_n_l2(d); d = ov_n_l3(d);     /* LIGHT and FULL = the 3 lines (D-arch-115) */
+    u32 lv = OV_U8(OVS_LV);
+    if (lv) {
+        d = ov_n_l1(d, lv);                                 /* FPS: that alone (D-arch-150) */
+        if (lv >= 2u) { d = ov_n_l2(d); d = ov_n_l3(d); }   /* DETAILED: the top line and the CPU and GPU lines */
+#ifdef OV_DEVLINES
+        if (lv >= OV_TOP) {                                 /* the top level of a dev (or --dbg-stats) build */
+            d = ov_dev_tag(d);
+#ifdef TELEM
+            d = ov_dev_net(d);
+#endif
+            OV_TEST_LINES(d);
 #ifdef PFDBG
-        if (tier >= 3u) {                                   /* --dbg-stats: the debug lines, after the 3 */
-            d = ov_d_state(d); d = ov_d_load(d); d = ov_d_cpu(d); d = ov_d_gpu(d); d = ov_d_idle(d); d = ov_d_gov(d); d = ov_d_occ(d);
+            d = ov_d_state(d); d = ov_d_load(d); d = ov_d_cpu(d); d = ov_d_gpu(d); d = ov_d_idle(d); d = ov_d_gov(d); d = ov_d_occ(d);   /* --dbg-stats: the debug lines */
 #if defined(TELEM) || defined(PLAYTEST)
             if (!ov_rel) d = ov_n_detail(d);
 #endif
+#endif
         }
 #endif
+        if (ov_hint) { d = pf_put(d, "BACK+DOWN: cycle stats"); *d++ = 0; }
     }
-end:
     ov_new_reset();
     return d;
 }
-void pf_ov_build(void *const *src)
+static void ov_text(void)                                 /* the page -> st_text, wrapped */
 {
-    u16 *t, *d;
-    u32 t0 = PF_T0(OVL_FMT);                                /* OVL_FMT (dev): the cost of this text build, us (the dev detail line shows it; a constant 0 in release) */
-    ov_s = src;
-    t = d = (u16 *)ov_s[OVS_TEXT];
-    d = ov_build_new(d);
+    u16 *t = (u16 *)ov_s[OVS_TEXT], *d = ov_build_new(t);
     OV_U32(OVS_VIS_EXP) = 0; OV_U32(OVS_VIS_RAW) = 0;
     *d++ = 0;
     ov_wrap(t);
+}
+void pf_ov_build(void *const *src)
+{
+    u32 t0 = PF_T0(OVL_FMT);                                /* OVL_FMT (dev): the cost of this text build, us (the dev detail line shows it; a constant 0 in release) */
+    ov_s = src;
+    if (ov_hint) ov_hint--;                                 /* the 1 s builds time the hint */
+    ov_text();
     if (PF_ON(OVL_FMT)) pf_us[PQ_OVL_FMT] = pf_to_us(pf_now() - t0);
+}
+
+/* ---- the levels (D-arch-150): set_stats = the top (menu), pf_ov_lv = the live level, BACK+DOWN goes from OFF up to the top and back to OFF ------------------------------------- */
+u8 pf_ov_lv;                                              /* the live level (asm: st_lv) */
+static u8 ov_top = 0xFFu;                                 /* the top level pf_ov_lv last followed (0xFF: none yet) */
+static void ov_set_lv(u32 lv)
+{
+    pf_ov_lv = (u8)lv;
+    ov_hint = lv ? OV_HINT_TICKS : 0u;                      /* the hint shows after every change (and on the first page after boot); OFF draws nothing */
+}
+void pf_ov_sync(void)                                     /* every frame (stats_tier): clamp the top to the build's, follow a change of it (menu, ini, a tool poke), derive set_pstats */
+{
+    u32 top = set_stats;
+    if (top > OV_TOP) { top = OV_TOP; set_stats = (u8)top; }
+    if (top != ov_top) { ov_top = (u8)top; ov_set_lv(top); }
+    set_pstats = pf_ov_lv == OV_PS_LV;
+}
+void pf_ov_cycle(void)                                    /* BACK+DOWN: OFF -> FPS -> ... -> top -> OFF; neither set_stats nor the ini is written */
+{
+    u32 top = set_stats > OV_TOP ? OV_TOP : set_stats;
+    ov_set_lv(pf_ov_lv >= top ? 0u : pf_ov_lv + 1u);
+    if (ov_s && pf_ov_lv) ov_text();                        /* the new page at once (after a first 1 s build has given the data tables); the hint is not timed by this build */
 }
 #pragma GCC pop_options

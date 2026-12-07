@@ -60,17 +60,17 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `set_res_menu=3` (src/ui_opts.c:198)
-- `set_res_sp=3` (src/ui_opts.c:199)
-- `set_res_mp=3` (src/ui_opts.c:200)
-- `set_msaa_menu=0 (C zero initialization)` (src/ui_opts.c:201)
-- `set_msaa_sp=0 (C zero initialization)` (src/ui_opts.c:202)
-- `set_msaa_mp=0 (C zero initialization)` (src/ui_opts.c:203)
-- `set_filter=0 (C zero initialization)` (src/ui_opts.c:204)
-- `set_stats=0 (C zero initialization)` (src/ui_opts.c:205)
-- `set_shot=0 (C zero initialization)` (src/ui_opts.c:206)
-- `set_vsync_menu=0 (C zero initialization)` (src/ui_opts.c:207)
-- `set_vsync_sp=0 (C zero initialization)` (src/ui_opts.c:208)
+- `set_res_menu=3` (src/ui_opts.c:206)
+- `set_res_sp=3` (src/ui_opts.c:207)
+- `set_res_mp=3` (src/ui_opts.c:208)
+- `set_msaa_menu=0 (C zero initialization)` (src/ui_opts.c:209)
+- `set_msaa_sp=0 (C zero initialization)` (src/ui_opts.c:210)
+- `set_msaa_mp=0 (C zero initialization)` (src/ui_opts.c:211)
+- `set_filter=0 (C zero initialization)` (src/ui_opts.c:212)
+- `set_stats=0 (C zero initialization)` (src/ui_opts.c:213)
+- `set_shot=0 (C zero initialization)` (src/ui_opts.c:214)
+- `set_vsync_menu=0 (C zero initialization)` (src/ui_opts.c:215)
+- `set_vsync_sp=0 (C zero initialization)` (src/ui_opts.c:216)
 More: [Module controls and context](../../../docs/modules/ui.md).
 
 ## Rules and check status

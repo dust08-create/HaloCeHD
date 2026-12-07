@@ -976,7 +976,7 @@ part_wrap:
     xor     eax, eax                         ; recording precedes gm_post: use this frame's overlay setting
     cmp     byte [set_pstats], 0
     setne   al
-    cmp     byte [set_stats], 2
+    cmp     byte [st_lv], 2
     jb      .vis_set
     mov     al, 1
 .vis_set:
