@@ -46,11 +46,10 @@ int32_t fc_players(void)
 
 void fc_window(void)
 {
-    uint32_t pg, w = FC_RD32(FC_WIN_WORDS);
+    uint32_t w = FC_RD32(FC_WIN_WORDS);
     fc_w.mirror = (uint16_t)w;                 /* both window words in one read */
     fc_w.idx = (uint16_t)(w >> 16);
-    pg = FC_RD32(FC_PLAYERS);
-    fc_w.split = pg && FC_RD16(pg + 0x24u) > 1u;
+    fc_w.split = fc_players() > 1;
     fc_w.frame = FC_RD32(FC_FRAME_COUNT);
     fc_w.htan = fc_half_tan();
     if (!w) fc_w.htan_scr = fc_w.htan;         /* a screen window 0 */

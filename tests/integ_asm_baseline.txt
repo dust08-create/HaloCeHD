@@ -1166,7 +1166,7 @@ lines src/asm/31_present_pacing.asm	409
 lines src/asm/32_res_switch.asm	385
 lines src/asm/33_dyn_res.asm	417
 lines src/asm/34_msaa_resolve.asm	163
-lines src/asm/35_hybrid_480w.asm	777
+lines src/asm/35_hybrid_480w.asm	776
 lines src/asm/36_tex_filter.asm	106
 lines src/asm/40_gpu_timing.asm	453
 lines src/asm/41_clear.asm	145
