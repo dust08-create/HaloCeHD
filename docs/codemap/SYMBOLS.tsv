@@ -237,14 +237,14 @@ shot_gpu_copy	label	src/asm/60_debug_tools.asm	905	buffers have pitch 10240 -> 1
 put_dec4_a	label	src/asm/60_debug_tools.asm	974	put_dec4_a: EAX (0..9999) -> 4 ascii digits at EDI
 put_hex8_a	label	src/asm/60_debug_tools.asm	996	put_hex8_a: EAX -> 8 ascii hex digits at EDI
 ini_save	label	src/asm/60_debug_tools.asm	1050	settings .ini  (key=value, value = index into the option's list)
-ini_load	label	src/asm/60_debug_tools.asm	1156	ini_load: called from kernel_init (before the game reads any setting)
-ini_extra_load	label	src/asm/60_debug_tools.asm	1257	extra (non-list) keys: screenshot_custom=<mask>
-ini_num_key	label	src/asm/60_debug_tools.asm	1443	ini_num_key: ESI = line start, EDI = key -> CF = 1 and EAX = the number if the line is 'key=<digits>' (at most 6 digits)
-str_copy	label	src/asm/60_debug_tools.asm	1508	str_copy: ESI -> EDI (no terminator copied), EDI advanced
-put_dec_a	label	src/asm/60_debug_tools.asm	1519	put_dec_a: EAX unsigned -> ascii at EDI
-put_dec_w	label	src/asm/60_debug_tools.asm	1543	put_dec_w: EAX unsigned -> utf16 at EDI
-put_str_w	label	src/asm/60_debug_tools.asm	1567	put_str_w: ESI ascii -> utf16 at EDI
-dev_boot	label	src/asm/60_debug_tools.asm	1591	Same source pointers as tl_src; also wired for plain playtest (no TELEM boot).
+ini_load	label	src/asm/60_debug_tools.asm	1140	ini_load: called from kernel_init (before the game reads any setting)
+ini_extra_load	label	src/asm/60_debug_tools.asm	1180	extra (non-list) keys: screenshot_custom=<mask>
+ini_num_key	label	src/asm/60_debug_tools.asm	1366	ini_num_key: ESI = line start, EDI = key -> CF = 1 and EAX = the number if the line is 'key=<digits>' (at most 6 digits)
+str_copy	label	src/asm/60_debug_tools.asm	1431	str_copy: ESI -> EDI (no terminator copied), EDI advanced
+put_dec_a	label	src/asm/60_debug_tools.asm	1442	put_dec_a: EAX unsigned -> ascii at EDI
+put_dec_w	label	src/asm/60_debug_tools.asm	1466	put_dec_w: EAX unsigned -> utf16 at EDI
+put_str_w	label	src/asm/60_debug_tools.asm	1490	put_str_w: ESI ascii -> utf16 at EDI
+dev_boot	label	src/asm/60_debug_tools.asm	1509	Same source pointers as tl_src; also wired for plain playtest (no TELEM boot).
 stats_tick	label	src/asm/61_stats.asm	3	stats
 mem_query	label	src/asm/61_stats.asm	39	(called ordinal 49 = HalReturnToFirmware here by mistake -> reboot)
 stats_build	label	src/asm/61_stats.asm	52	reads and clears, one pointer each, in the order of the OVS_ enum of pf_ov.c.
@@ -716,6 +716,8 @@ shd_tex_index	func	src/features/shadows.c	150	-
 shd_tri_inputs	func	src/features/shadows.c	154	the triangle clip's inputs for this draw (old st_rdraw .clip): 0 = not clipped (drawn as stock)
 shd_rdraw	func	src/features/shadows.c	178	-
 fr_scope_end	func	src/fr_state.c	28	-
+fs_ini_put_opts	func	src/fs_ini.c	30	the header and one `key=value\r\n` line per registry row at d; the end pointer (the asm adds its extra keys there)
+fs_ini_parse_opts	func	src/fs_ini.c	47	every line of the NUL terminated text p against every row's key: `key=<digits>` sets the row's setting byte when the value is inside its list
 fx_note	func	src/fsx.c	82	-
 fx_len	func	src/fsx.c	83	-
 fx_hex	func	src/fsx.c	84	-

@@ -48,7 +48,7 @@
   cbsp_node, cbsp_sph
 - `src/asm/53_cpu_levers.asm` (346 lines): ---------------------------------------------------------------------------
   ptl_new_wrap, rm_lod_wrap, div_hook, pbj_getfix, pf_loop, nmx_wrap, ptl_upd_wrap, aip_wrap, att_wrap, obi_wrap
-- `src/asm/60_debug_tools.asm` (1597 lines): PART 4  DEBUG TOOLS
+- `src/asm/60_debug_tools.asm` (1515 lines): PART 4  DEBUG TOOLS
   f_open, f_write, f_read, f_close, gpu_idle, dbg_present_tick, pad_held_mask, shot_combo_mask, shot_opt_saved, input_update_hook, cap_build_text, take_screenshot, shot_fail, cap_line, ini_fail, occ_dump_write, shot_gpu_copy, put_dec4_a, put_hex8_a, ini_save, ini_load, ini_extra_load, ini_num_key, str_copy, put_dec_a, put_dec_w, put_str_w, dev_boot
 - `src/asm/61_stats.asm` (226 lines): ---------------------------------------------------------------------------
   stats_tick, mem_query, stats_build, dbg_draw_overlay
@@ -120,6 +120,8 @@
 
 - `src/fr_state.c` (42 lines): no resident bytes or instructions outside --telem. Included after the basic types.
   fr_scope_end
+- `src/fs_ini.c` (64 lines): fs_ini.c - the filesystem module's ini option text (#414, slice U4 of #55; D-arch-120: the filesystem module owns the ini; #included by occ.c
+  fs_ini_put_opts, fs_ini_parse_opts
 - `src/fsx.c` (701 lines): fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, the ini and the crash / debug log.
   fx_note, fx_len, fx_hex, fx_crc, fx_ieq, fx_dmap, fx_ldp, fx_open, fx_close, fx_setinfo, fx_unlink, fx_io, fx_aread, fx_rd, fx_flush, fx_rename, fx_rm, fx_avail, fx_qdir, fx_each, fz_dirp, fz_find, fz_drop, fz_loading, fz_busy, fz_sfx, fz_scan_cb, fz_del_list, fz_clear_dir, fz_root_cb, fz_init, fz_evict_one, fz_ropen, fz_rbad, fz_wipe, fz_note, fz_mkdirs, fz_admit, fz_mok, fz_mbegin ...
 - `src/game_helpers.h` (8 lines): Retail NTSC 1.0 helpers; mirror the equates in asm/00_header.asm, like the D3D calls.
@@ -182,7 +184,7 @@
   fr_lock, fr_unlock, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (392 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (393 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (245 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges

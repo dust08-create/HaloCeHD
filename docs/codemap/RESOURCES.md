@@ -738,55 +738,45 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): none observed
   - Writers (candidate): none observed
 - **k_shot_max** — asm data;
-  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1480`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;shot_max&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1403`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;shot_max&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1443 ini_num_key (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1443 ini_num_key (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1366 ini_num_key (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1366 ini_num_key (address; indirect access unknown)`
 - **k_bug_max** — asm data;
-  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1485`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;bug_max&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1408`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;bug_max&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: (defined(PLAYTEST)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`
 - **k_geaa_debug** — asm data;
-  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1488`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;geaa_debug&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1411`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;geaa_debug&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: (defined(PLAYTEST)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`
   - Writers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`
 - **k_shot_custom** — asm data;
-  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1492`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;screenshot_custom&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1415`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;screenshot_custom&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`, `src/playtest/64_playtest.asm:367 pt_put_settings (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`, `src/playtest/64_playtest.asm:367 pt_put_settings (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`, `src/playtest/64_playtest.asm:367 pt_put_settings (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`, `src/playtest/64_playtest.asm:367 pt_put_settings (address; indirect access unknown)`
 - **k_debug_log** — asm data;
-  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1495`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;debug_log&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1418`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;debug_log&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`
 - **k_dyn_test** — asm data;
-  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1498`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;dyn_test&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1421`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;dyn_test&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`
 - **k_perf_opts** — asm data;
-  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1501`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;perf_disable&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1424`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;perf_disable&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`
 - **k_vis_div** — asm data;
-  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1504`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;vis_div&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1427`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;vis_div&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
   - Writers (candidate): none observed
-- **s_ini_head** — asm data;
-  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1581`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(1) * (bytes(&#x27;)) * <span title="1 bytes">1 B</span> + (1) * (bytes(&#x27;)) * <span title="1 bytes">1 B</span> + (1) * (bytes(&#x27;)) * <span title="1 bytes">1 B</span></code>
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`
-- **g_ini_buf** — asm data;
-  - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:1585`; owner: `src/asm/60_debug_tools.asm`; size/formula: <code>(4096) * (1) * <span title="1 bytes">1 B</span></code>
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/10_core_hooks.asm:10 kernel_init (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1156 ini_load (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/10_core_hooks.asm:10 kernel_init (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1050 ini_save (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1156 ini_load (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
 - **g_shot_buf** — allocation via KIMP_EXALLOCATEPOOL;
   - Allocation / declaration / doc: `src/asm/60_debug_tools.asm:542`; owner: `src/asm/60_debug_tools.asm`; size/formula: `SHOT_BUF_SIZE`
   - Flavour: all; lifetime: per-frame/transient (hint)
@@ -1021,8 +1011,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **s_cr_head** — asm data;
   - Allocation / declaration / doc: `src/asm/70_crash.asm:547`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;HALO HD CRASH LOG (&#x27;, BUILD_TAG, &#x27;)&#x27;, 13, 10, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/60_debug_tools.asm:1156 ini_load (address; indirect access unknown)`, `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/60_debug_tools.asm:1156 ini_load (address; indirect access unknown)`, `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/60_debug_tools.asm:1140 ini_load (address; indirect access unknown)`, `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/60_debug_tools.asm:1140 ini_load (address; indirect access unknown)`, `src/asm/70_crash.asm:119 crash_filter (address; indirect access unknown)`
 - **s_dbg_head** — asm data;
   - Allocation / declaration / doc: `src/asm/70_crash.asm:548`; owner: `src/asm/70_crash.asm`; size/formula: <code>(1) * (bytes(&#x27;HALO HD DEBUG LOG (&#x27;, BUILD_TAG, &#x27;)&#x27;, 13, 10, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -1227,8 +1217,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **k_cpu_slow** — asm data;
   - Allocation / declaration / doc: `src/dev/62_telem.asm:753`; owner: `src/dev/62_telem.asm`; size/formula: <code>(1) * (bytes(&#x27;cpu_slow&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`
 - **tl_dc_n** — asm data;
   - Allocation / declaration / doc: `src/dev/62_telem.asm:857`; owner: `src/dev/62_telem.asm`; size/formula: <code>(26) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: ((defined(TELEM))) && ((defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
@@ -2269,6 +2259,14 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/fb_pool.c:83 fb_pool_free`
   - Writers (candidate): `src/fb_pool.c:61 fb_pool_alloc`, `src/fb_pool.c:83 fb_pool_free`
+
+## src/fs_ini.c
+
+- **s_ini_head** — array;
+  - Allocation / declaration / doc: `src/fs_ini.c:24`; owner: `src/fs_ini.c`; size/formula: `sizeof(s_ini_head) (inferred array bounds)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/fs_ini.c:30 fs_ini_put_opts`
+  - Writers (candidate): none observed
 
 ## src/fsx.c
 
@@ -3621,8 +3619,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **k_pt_test_crash** — asm data;
   - Allocation / declaration / doc: `src/playtest/64_playtest.asm:1197`; owner: `src/playtest/64_playtest.asm`; size/formula: <code>(1) * (bytes(&#x27;pt_test_crash&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
   - Flavour: ((defined(PLAYTEST))) && (all); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/60_debug_tools.asm:1257 ini_extra_load (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/60_debug_tools.asm:1180 ini_extra_load (address; indirect access unknown)`
 - **g_pt_tagtext** — asm data;
   - Allocation / declaration / doc: `src/playtest/64_playtest.asm:1202`; owner: `src/playtest/64_playtest.asm`; size/formula: <code>(1) * (3) * <span title="2 bytes">2 B</span></code>
   - Flavour: ((defined(PLAYTEST))) && ((defined(PTAGENT))) \|\| ((defined(PLAYTEST))) && ((!(defined(PTAGENT)))); lifetime: boot (static storage; contents may change each frame)
@@ -4746,7 +4744,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `s_shotpath` at `src/asm/60_debug_tools.asm:1042` ((1) * (bytes('\??\D:\screenshots\shot')) * <span title="1 bytes">1 B</span>)
 - `s_shotname_num` at `src/asm/60_debug_tools.asm:1043` ((1) * (bytes('0000')) * <span title="1 bytes">1 B</span>)
 - `s_shotname_ext` at `src/asm/60_debug_tools.asm:1044` ((1) * (bytes('.bmp', 0)) * <span title="1 bytes">1 B</span>)
-- `k_vis_div` at `src/asm/60_debug_tools.asm:1504` ((1) * (bytes('vis_div', 0)) * <span title="1 bytes">1 B</span>)
+- `k_vis_div` at `src/asm/60_debug_tools.asm:1427` ((1) * (bytes('vis_div', 0)) * <span title="1 bytes">1 B</span>)
 - `st_lbounds` at `src/asm/61_stats.asm:209` ((1) * (4) * <span title="2 bytes">2 B</span>)
 - `s_bct163` at `src/asm/70_crash.asm:515` ((1) * (bytes('T163_TRAP    kind/cluster', 0)) * <span title="1 bytes">1 B</span>)
 - `s_bc7` at `src/asm/70_crash.asm:518` ((1) * (bytes('CHECKPOINT   ok', 0)) * <span title="1 bytes">1 B</span>)

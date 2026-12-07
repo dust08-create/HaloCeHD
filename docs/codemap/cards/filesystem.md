@@ -3,7 +3,7 @@
 Make ordinary mod file operations reusable (`fx_*`). Keep cache, ini, screenshot and bug-report writes recoverable (`sf_*`); Handle full disks and FATX directory limits predictably (`shotfs.c`).
 
 State: default-on in release. hardware-verified.
-Release cave: <span title="17611 bytes">17.2 KB</span> (includes alignment).
+Release cave: <span title="18107 bytes">17.7 KB</span> (includes alignment).
 
 ## Routines
 
@@ -25,7 +25,7 @@ Release cave: <span title="17611 bytes">17.2 KB</span> (includes alignment).
 - `fz_init` — fz_init: prepares the cache folder on first use and verifies stock reserved cache storage (src/fsx.c:376)
 - `fx_ini_save` — fx_ini_save: saves settings in a fixed-sized checked format without truncating the old file first (src/fsx.c:593)
 - `ss_boot` — ss_boot: prepares capture-directory tracking storage before it is needed (src/shotfs.c:84)
-- 61 more supporting routines; request `--card filesystem --routine NAME` for a contract.
+- 63 more supporting routines; request `--card filesystem --routine NAME` for a contract.
 
 ## Hooks
 
@@ -36,7 +36,7 @@ Release cave: <span title="17611 bytes">17.2 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: build (14), crash (2).
-Called by: crash (21), dev (11), geaa (37), playtest (3).
+Called by: crash (21), dev (13), geaa (37), playtest (3).
 
 ## Buffers and lifetime
 
@@ -44,6 +44,7 @@ Called by: crash (21), dev (11), geaa (37), playtest (3).
 - `pbuf`: <span title="4096 bytes">4 KB</span>; unknown
 - `fx_dbuf`: <span title="2048 bytes">2 KB</span>; static in the cave
 - `fx_dm_dir`: <span title="256 bytes">256 B</span>; static in the cave
+- `s_ini_head`: <span title="143 bytes">143 B</span>; static in the cave
 - `fx_pb`: <span title="96 bytes">96 B</span>; static in the cave
 - `ss_p`: <span title="96 bytes">96 B</span>; static in the cave
 - `fz_pin`: <span title="44 bytes">44 B</span>; static in the cave
@@ -52,7 +53,6 @@ Called by: crash (21), dev (11), geaa (37), playtest (3).
 - `fx_debug_path`: <span title="17 bytes">17 B</span>; static in the cave
 - `fz_dir`: <span title="17 bytes">17 B</span>; static in the cave
 - `ss_sk`: <span title="16 bytes">16 B</span>; static in the cave
-- `fl`: <span title="12 bytes">12 B</span>; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)

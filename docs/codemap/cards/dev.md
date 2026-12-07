@@ -3,12 +3,12 @@
 Expose what the game and mod did through counters and records (`telem_frame`). Sample CPU execution (`prof_isr`); the frame attribution (`fa_*`) is profiling&#x27;s (`src/pf.c`); Capture short frame bursts and developer diagnostics (`burst_post`, `fr_frame`).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="25936 bytes">25.3 KB</span> (includes alignment).
+Release cave: <span title="21512 bytes">21 KB</span> (includes alignment).
 
 ## Routines
 
 - `input_update_hook` — input_update_hook: captures a custom screenshot shortcut after the simulation ticks controller input and suppresses captured buttons from gameplay (src/asm/60_debug_tools.asm:360)
-- `str_copy` — str_copy: appends an ASCII string without its terminator while formatting settings or reports (src/asm/60_debug_tools.asm:1508)
+- `str_copy` — str_copy: appends an ASCII string without its terminator while formatting settings or reports (src/asm/60_debug_tools.asm:1431)
 - `f_open` — f_open: opens a synchronous file for screenshots, logs or settings using the resolved kernel file HUD (src/asm/60_debug_tools.asm:58)
 - `put_hex8_a` — put_hex8_a: writes an eight-digit hexadecimal value into an ASCII diagnostic string (src/asm/60_debug_tools.asm:996)
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
@@ -30,7 +30,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (66), crash (14), culler (22), filesystem (11), frame (1), geaa (3), governor (5), gpu (25), memory (19), playtest (5), profiling (9).
+Calls: build (66), crash (14), culler (22), filesystem (13), frame (1), geaa (3), governor (5), gpu (25), memory (19), playtest (5), profiling (9).
 Called by: build (5), crash (17), culler (8), frame (4), geaa (5), governor (3), gpu (7), memory (5), playtest (26), profiling (3).
 
 ## Buffers and lifetime
@@ -75,7 +75,7 @@ More: [Module controls and context](../../../docs/modules/dev.md).
 - ini_extra_load: 186 lines, 39 branches (threshold 120 lines / 20 branches)
 - tl_poll: 106 lines, 74 branches (threshold 120 lines / 20 branches)
 - telem_frame: 59 lines, 37 branches (threshold 120 lines / 20 branches)
-- 19 buffers with unknown size
+- 18 buffers with unknown size
 - 20 hooks without named containing stock functions
 - 3 rules with no check
 

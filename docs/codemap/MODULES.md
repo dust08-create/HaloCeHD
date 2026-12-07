@@ -33,7 +33,7 @@ PART 1  CORE HOOKS
 - Called by modules: `src/dev/62_telem.asm`
 - Reads (candidate): `dv_img`, `element_return_addr`, `element_return_value`, `element_saved_bounds_0`, `element_saved_bounds_1`, `g_hd`, `g_hy_active`, `g_res_H`, `g_res_UIw`, `g_res_cur`, `g_res_xoff`, `g_uv_inset_on`, `g_uv_inset_u`, `g_uv_inset_v`, `hud_vp_restore`, `loading_saved_bounds_0`, `loading_saved_bounds_1`, `loading_scale`, `loading_wrapper_ret`, `loading_x_off`, `meter_return_addr`, `meter_return_value`, `meter_saved_bounds_0`, `meter_saved_bounds_1`, `postgame_saved_bounds_0`, `postgame_saved_bounds_1`, `ptr_HalReturnToFirmware`, `ptr_HalWriteSMBusValue`, `ptr_MmAllocateContiguous`, `saved_bounds_0`, `saved_bounds_1`, `scale_factor`, `scale_x`, `scaled_title_bounds`, `x_offset`
 - Writes (candidate, includes pointer arguments): `dv_img`, `element_return_addr`, `element_return_value`, `element_saved_bounds_0`, `element_saved_bounds_1`, `g_hrtf_orig`, `g_m64_fb`, `loading_saved_bounds_0`, `loading_saved_bounds_1`, `loading_wrapper_ret`, `meter_return_addr`, `meter_return_value`, `meter_saved_bounds_0`, `meter_saved_bounds_1`, `postgame_saved_bounds_0`, `postgame_saved_bounds_1`, `ptr_HalReturnToFirmware`, `ptr_HalWriteSMBusValue`, `ptr_MmAllocateContiguous`, `ptr_MmQueryStatistics`, `ptr_NtClose`, `ptr_NtCreateFile`, `ptr_NtReadFile`, `ptr_NtWriteFile`, `saved_bounds_0`, `saved_bounds_1`, `scaled_title_bounds`
-- Address references (indirect access unknown): `g_ini_buf`, `h`, `viewport_full`, `viewport_loading`, `viewport_scaled`, `viewport_sniper`, `viewport_sniper_numbers`
+- Address references (indirect access unknown): `h`, `viewport_full`, `viewport_loading`, `viewport_scaled`, `viewport_sniper`, `viewport_sniper_numbers`
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
 - Map evidence: none observed
@@ -859,12 +859,12 @@ flowchart LR
 PART 4  DEBUG TOOLS
 
 - Exports / asm entry labels (source candidates): `cap_build_text`, `cap_line`, `dbg_present_tick`, `dev_boot`, `f_close`, `f_open`, `f_read`, `f_write`, `gpu_idle`, `ini_extra_load`, `ini_fail`, `ini_load`, `ini_num_key`, `ini_save`, `input_update_hook`, `occ_dump_write`, `pad_held_mask`, `put_dec4_a`, `put_dec_a`, `put_dec_w`, `put_hex8_a`, `put_str_w`, `shot_combo_mask`, `shot_fail`, `shot_gpu_copy`, `shot_opt_saved`, `str_copy`, `take_screenshot`
-- Exported data (source candidates): `bmp_hdr`, `bn_a`, `bn_b`, `bn_back`, `bn_black`, `bn_down`, `bn_l3`, `bn_left`, `bn_lt`, `bn_r3`, `bn_right`, `bn_rt`, `bn_start`, `bn_up`, `bn_white`, `bn_x`, `bn_y`, `btn_names`, `f_handle`, `f_iosb`, `f_oattr`, `f_ostr`, `f_status`, `f_tmp_access`, `f_tmp_attr`, `f_tmp_disp`, `f_tmp_opts`, `g_cap_frames`, `g_cap_mask`, `g_cap_state`, `g_cap_text_done`, `g_cap_text_rec`, `g_cap_text_wait`, `g_cap_timeout`, `g_fw_err`, `g_ini_buf`, `g_ini_dirty`, `g_ini_loaded`, `g_ini_warned`, `g_shot_buf`, `g_shot_count`, `g_shot_custom`, `g_shot_f`, `g_shot_h`, `g_shot_handle`, `g_shot_last`, `g_shot_next`, `g_shot_ok`, `g_shot_pitch`, `g_shot_prev` (+34; see source)
-- Calls modules: `src/asm/33_dyn_res.asm`, `src/asm/41_clear.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/45_occ_glue.asm`, `src/asm/61_stats.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/hang.c`, `src/dev/mem64.c`, `src/fb_pool.c`, `src/fsx.c`, `src/occ_scenery.c`, `src/playtest/64_playtest.asm`, `src/seam_hyb.c`, `src/shotfs.c`
+- Exported data (source candidates): `bmp_hdr`, `bn_a`, `bn_b`, `bn_back`, `bn_black`, `bn_down`, `bn_l3`, `bn_left`, `bn_lt`, `bn_r3`, `bn_right`, `bn_rt`, `bn_start`, `bn_up`, `bn_white`, `bn_x`, `bn_y`, `btn_names`, `f_handle`, `f_iosb`, `f_oattr`, `f_ostr`, `f_status`, `f_tmp_access`, `f_tmp_attr`, `f_tmp_disp`, `f_tmp_opts`, `g_cap_frames`, `g_cap_mask`, `g_cap_state`, `g_cap_text_done`, `g_cap_text_rec`, `g_cap_text_wait`, `g_cap_timeout`, `g_fw_err`, `g_ini_warned`, `g_shot_buf`, `g_shot_count`, `g_shot_custom`, `g_shot_f`, `g_shot_h`, `g_shot_handle`, `g_shot_last`, `g_shot_next`, `g_shot_ok`, `g_shot_pitch`, `g_shot_prev`, `g_shot_src`, `g_shot_surf`, `g_shot_tpitch` (+30; see source)
+- Calls modules: `src/asm/33_dyn_res.asm`, `src/asm/41_clear.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/45_occ_glue.asm`, `src/asm/61_stats.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/hang.c`, `src/dev/mem64.c`, `src/fb_pool.c`, `src/fs_ini.c`, `src/fsx.c`, `src/occ_scenery.c`, `src/playtest/64_playtest.asm`, `src/seam_hyb.c`, `src/shotfs.c`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/20_menu.asm`, `src/asm/31_present_pacing.asm`, `src/asm/33_dyn_res.asm`, `src/asm/41_clear.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/playtest/64_playtest.asm`
-- Reads (candidate): `btn_names`, `f_handle`, `f_iosb`, `f_tmp_access`, `f_tmp_attr`, `f_tmp_disp`, `f_tmp_opts`, `fx_busy`, `fx_dmap_state`, `fx_dmap_status`, `fx_ini_state`, `fx_ini_status`, `g_cap_frames`, `g_cap_mask`, `g_cap_state`, `g_cap_timeout`, `g_cur_physH`, `g_debug_log`, `g_dyn_tcount`, `g_dyn_test`, `g_fw_err`, `g_in_crash`, `g_ini_dirty`, `g_ini_loaded`, `g_ini_warned`, `g_popts_dis`, `g_pt_idle_t0`, `g_pt_idle_to`, `g_pt_shot_path`, `g_res_cur`, `g_res_physH`, `g_res_physW`, `g_shot_buf`, `g_shot_count`, `g_shot_custom`, `g_shot_f`, `g_shot_h`, `g_shot_handle`, `g_shot_last`, `g_shot_ok`, `g_shot_pitch`, `g_shot_prev`, `g_shot_src`, `g_shot_surf`, `g_shot_tpitch`, `g_shot_tsurf`, `g_shot_tva`, `g_shot_w`, `occ_rec`, `occ_rec_n`, `occ_rec_on`, `occ_zb`, `ptr_NtClose`, `ptr_NtCreateFile`, `ptr_NtReadFile`, `ptr_NtWriteFile`, `seam_dbg`, `set_pstats`, `set_shot`, `shot_fail_txt` (+5; see source)
-- Writes (candidate, includes pointer arguments): `bmp_hdr`, `dev_pw_wait`, `dev_tsc_us`, `dev_wait_all`, `dev_wait_run`, `f_handle`, `f_iosb`, `f_oattr`, `f_ostr`, `f_status`, `f_tmp_access`, `f_tmp_attr`, `f_tmp_disp`, `f_tmp_opts`, `fx_busy`, `g_cap_frames`, `g_cap_mask`, `g_cap_state`, `g_cap_timeout`, `g_debug_log`, `g_dyn_test`, `g_fw_err`, `g_ini_dirty`, `g_ini_loaded`, `g_ini_warned`, `g_popts_mask`, `g_pt_idle_t0`, `g_pt_idle_to`, `g_pt_test_crash`, `g_shot_buf`, `g_shot_count`, `g_shot_custom`, `g_shot_f`, `g_shot_h`, `g_shot_handle`, `g_shot_last`, `g_shot_next`, `g_shot_ok`, `g_shot_pitch`, `g_shot_prev`, `g_shot_src`, `g_shot_surf`, `g_shot_tpitch`, `g_shot_tsurf`, `g_shot_tva`, `g_shot_w`, `g_slow_pm`, `s_occname_ext`, `ss_bug_max`, `ss_shot_max`
-- Address references (indirect access unknown): `b`, `cx`, `f_iosb`, `g_cap_text_done`, `g_ini_buf`, `g_pw_wait`, `g_resolve_state`, `g_wait_all`, `g_wait_run`, `h`, `k`, `k_bug_max`, `k_cpu_slow`, `k_debug_log`, `k_dyn_test`, `k_geaa_debug`, `k_perf_opts`, `k_pt_test_crash`, `k_shot_custom`, `k_shot_max`, `n`, `ok`, `s_cap_done`, `s_cr_head`, `s_ini_head`, `s_occname_num`, `s_occpath`, `sft_ini`, `shot_presets`
+- Reads (candidate): `btn_names`, `f_handle`, `f_iosb`, `f_tmp_access`, `f_tmp_attr`, `f_tmp_disp`, `f_tmp_opts`, `fx_busy`, `fx_dmap_state`, `fx_dmap_status`, `fx_ini_state`, `fx_ini_status`, `g_cap_frames`, `g_cap_mask`, `g_cap_state`, `g_cap_timeout`, `g_cur_physH`, `g_debug_log`, `g_dyn_tcount`, `g_dyn_test`, `g_fw_err`, `g_in_crash`, `g_ini_dirty`, `g_ini_warned`, `g_popts_dis`, `g_pt_idle_t0`, `g_pt_idle_to`, `g_pt_shot_path`, `g_res_cur`, `g_res_physH`, `g_res_physW`, `g_shot_buf`, `g_shot_count`, `g_shot_custom`, `g_shot_f`, `g_shot_h`, `g_shot_handle`, `g_shot_last`, `g_shot_ok`, `g_shot_pitch`, `g_shot_prev`, `g_shot_src`, `g_shot_surf`, `g_shot_tpitch`, `g_shot_tsurf`, `g_shot_tva`, `g_shot_w`, `occ_rec`, `occ_rec_n`, `occ_rec_on`, `occ_zb`, `ptr_NtClose`, `ptr_NtCreateFile`, `ptr_NtReadFile`, `ptr_NtWriteFile`, `seam_dbg`, `set_pstats`, `set_shot`, `shot_fail_txt`, `shot_presets` (+4; see source)
+- Writes (candidate, includes pointer arguments): `bmp_hdr`, `dev_pw_wait`, `dev_tsc_us`, `dev_wait_all`, `dev_wait_run`, `f_handle`, `f_iosb`, `f_oattr`, `f_ostr`, `f_status`, `f_tmp_access`, `f_tmp_attr`, `f_tmp_disp`, `f_tmp_opts`, `fx_busy`, `g_cap_frames`, `g_cap_mask`, `g_cap_state`, `g_cap_timeout`, `g_debug_log`, `g_dyn_test`, `g_fw_err`, `g_ini_dirty`, `g_ini_warned`, `g_popts_mask`, `g_pt_idle_t0`, `g_pt_idle_to`, `g_pt_test_crash`, `g_shot_buf`, `g_shot_count`, `g_shot_custom`, `g_shot_f`, `g_shot_h`, `g_shot_handle`, `g_shot_last`, `g_shot_next`, `g_shot_ok`, `g_shot_pitch`, `g_shot_prev`, `g_shot_src`, `g_shot_surf`, `g_shot_tpitch`, `g_shot_tsurf`, `g_shot_tva`, `g_shot_w`, `g_slow_pm`, `s_occname_ext`, `ss_bug_max`, `ss_shot_max`
+- Address references (indirect access unknown): `b`, `cx`, `f_iosb`, `g_cap_text_done`, `g_ini_dirty`, `g_ini_loaded`, `g_pw_wait`, `g_resolve_state`, `g_wait_all`, `g_wait_run`, `h`, `k`, `k_bug_max`, `k_cpu_slow`, `k_debug_log`, `k_dyn_test`, `k_geaa_debug`, `k_perf_opts`, `k_pt_test_crash`, `k_shot_custom`, `k_shot_max`, `n`, `ok`, `s_cap_done`, `s_cr_head`, `s_occname_num`, `s_occpath`, `sft_ini`, `shot_presets`
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): `GOR_SHOT=21 at src/gpu_own.c:53`
 - Map evidence: none observed
@@ -903,17 +903,19 @@ flowchart LR
   n0 --> n12
   n13["src/fb_pool.c"]
   n0 --> n13
-  n14["src/fsx.c"]
+  n14["src/fs_ini.c"]
   n0 --> n14
-  n15["src/occ_scenery.c"]
+  n15["src/fsx.c"]
   n0 --> n15
-  n16["src/playtest/64_playtest.asm"]
+  n16["src/occ_scenery.c"]
   n0 --> n16
-  n16 --> n0
-  n17["src/seam_hyb.c"]
+  n17["src/playtest/64_playtest.asm"]
   n0 --> n17
-  n18["src/shotfs.c"]
+  n17 --> n0
+  n18["src/seam_hyb.c"]
   n0 --> n18
+  n19["src/shotfs.c"]
+  n0 --> n19
 ```
 
 ## src/asm/61_stats.asm
@@ -2016,6 +2018,28 @@ flowchart LR
   n0["src/fr_state.c"]
   n1["src/dev/fr.c"]
   n0 --> n1
+```
+
+## src/fs_ini.c
+fs_ini.c - the filesystem module's ini option text (#414, slice U4 of #55; D-arch-120: the filesystem module owns the ini; #included by occ.c
+
+- Exports / asm entry labels (source candidates): `fs_ini_parse_opts`, `fs_ini_put_opts`
+- Exported data (source candidates): `g_ini_dirty`, `g_ini_loaded`
+- Calls modules: none observed
+- Called by modules: `src/asm/60_debug_tools.asm`
+- Reads (candidate): `g_ini_loaded`, `k`, `s_ini_head`, `struct`, `v`
+- Writes (candidate, includes pointer arguments): `g_ini_loaded`, `k`, `v`
+- Address references (indirect access unknown): none observed
+- Frame phases (call reachability, conditional): `GM_PRESENT`
+- Ownership regions (ids do not imply order): none observed
+- Map evidence: none observed
+  - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
+
+```mermaid
+flowchart LR
+  n0["src/fs_ini.c"]
+  n1["src/asm/60_debug_tools.asm"]
+  n1 --> n0
 ```
 
 ## src/fsx.c

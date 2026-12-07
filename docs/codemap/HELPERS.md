@@ -375,6 +375,7 @@ All C functions are included, including static helpers; purpose groups are name/
 
 - `static u32 bu_name(char c, u32 i) /* bu_path = "burst\NNNN\cII.raw" */` — `src/dev/burst.c:316`; ; flavour: ((defined(TELEM))) && (all)
 - `static u32 tl_fstr(u8 *d, u32 cap, u32 k, const char *s)` — `src/dev/telem.c:967`; ; flavour: ((defined(TELEM))) && ((defined(TELEM)))
+- `u8 *fs_ini_put_opts(u8 *d)` — `src/fs_ini.c:30`; the header and one `key=value\r\n` line per registry row at d; the end pointer (the asm adds its extra keys there); flavour: all
 - `static void ar_verify(void)` — `src/gpu_arena.c:573`; (rasterizer_initialize re-run / a stray store would orphan them); violations counted, nothing changed; flavour: (defined(TELEM))
 - `static u32 str_cat(char *d, u32 k, const char *s)` — `src/helpers.h:52`; ; flavour: (!defined(H720_HELPERS_H))
 - `PBJ_GR u32 pbj_pick(u32 count, const u16 *idx)` — `src/occ_pbj.c:165`; > JUMP word to a free copy of this draw's index stream (pbj_cur = the copy), 0 = draw stock; flavour: all
@@ -668,6 +669,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `uint32_t shd_tex_index(void)` — `src/features/shadows.c:150`; ; flavour: all
 - `static uint32_t shd_tri_inputs(uint32_t tris, uint32_t list, uint32_t first, uint32_t desc, stock_ptr_t *idx, stock_ptr_t *vb, uint32_t *stride)` — `src/features/shadows.c:154`; the triangle clip's inputs for this draw (old st_rdraw .clip): 0 = not clipped (drawn as stock); flavour: (SHD_RCV_SKIP || SHD_RCV_SCIS)
 - `uint32_t shd_rdraw(uint32_t tris, uint32_t list, uint32_t first, uint32_t desc)` — `src/features/shadows.c:178`; ; flavour: all
+- `void fs_ini_parse_opts(const u8 *p)` — `src/fs_ini.c:47`; every line of the NUL terminated text p against every row's key: `key=<digits>` sets the row's setting byte when the value is inside its list; flavour: all
 - `static void gb_step(u32 g, u32 c, u32 k)` — `src/gov.c:149`; ; flavour: all
 - `u32 gov_gpu_busy(void)` — `src/gov.c:161`; ; flavour: all
 - `u32 gov_gpu_evidence(u32 frame, u32 cpu, u32 gw, u32 gpu, u32 target)` — `src/gov.c:229`; dyn_tick, not gov_lv[GL_RES]; flavour: all

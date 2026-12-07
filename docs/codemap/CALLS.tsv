@@ -994,12 +994,14 @@ ini_extra_load	ini_num_key
 ini_extra_load	popts_update
 ini_fail	cap_line
 ini_load	bc_add
+ini_load	fs_ini_parse_opts
 ini_load	fx_ini_load
 ini_load	hg_boot
 ini_load	ini_extra_load
 ini_load	occ_xrest
 ini_load	occ_xsave
 ini_load	seam_ini
+ini_save	fs_ini_put_opts
 ini_save	fx_ini_save
 ini_save	ini_fail
 ini_save	m64_ini_put

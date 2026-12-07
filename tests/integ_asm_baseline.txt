@@ -232,9 +232,6 @@ label g_hy_tsx	1
 label g_hy_tsy	1
 label g_in_crash	1
 label g_in_obj	1
-label g_ini_buf	1
-label g_ini_dirty	1
-label g_ini_loaded	1
 label g_ini_warned	1
 label g_ip_low	1
 label g_ir	1
@@ -909,7 +906,6 @@ label s_gms3	1
 label s_gms4	1
 label s_gms5	1
 label s_gms6	1
-label s_ini_head	1
 label s_k_bb	1
 label s_k_frame	1
 label s_k_hr	1
@@ -1166,7 +1162,7 @@ lines src/asm/50_zoom.asm	113
 lines src/asm/51_fb_pool.asm	50
 lines src/asm/52_cbsp.asm	156
 lines src/asm/53_cpu_levers.asm	297
-lines src/asm/60_debug_tools.asm	1451
+lines src/asm/60_debug_tools.asm	1373
 lines src/asm/61_stats.asm	211
 lines src/asm/70_crash.asm	512
 lines src/asm/80_data.asm	209
