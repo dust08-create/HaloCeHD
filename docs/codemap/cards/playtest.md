@@ -35,7 +35,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 
 ## Neighbours
 
-Calls: crash (14), culler (8), dev (26), filesystem (3).
+Calls: crash (14), culler (8), dev (26), filesystem (3), memory (2).
 Called by: build (1), crash (2), dev (5), frame (1), governor (1).
 
 ## Buffers and lifetime

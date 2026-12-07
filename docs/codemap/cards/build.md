@@ -11,16 +11,16 @@ Release cave: <span title="7334 bytes">7.16 KB</span> (includes alignment).
 - `ui_map_load_hook` — ui_map_load_hook: continues the original map load and injects the mod options when the HUD map is loaded (src/asm/20_menu.asm:108)
 - `mod_opts_init` — mod_opts_init: sets option selectors from the current settings when a mod options page opens (src/asm/20_menu.asm:282)
 - `mod_opts_save` — mod_opts_save: reads the edited selectors back into settings when the player accepts and leaves an options page (src/asm/20_menu.asm:327)
-- `hud_draw_hook` — hud_draw_hook: switches from the main RT to the sharp HUD layout, enlarging the world first when the selected wide-frame path needs it (src/asm/10_core_hooks.asm:1145)
+- `hud_draw_hook` — hud_draw_hook: switches from the main RT to the sharp HUD layout, enlarging the world first when the selected wide-frame path needs it (src/asm/10_core_hooks.asm:1143)
 - `gdi2_dispatch` — gdi2_dispatch: updates the help text for the focused mod option and its current selected value (src/asm/20_menu.asm:384)
 - `kx_export` — kx_export: finds or checks a console-kernel export when shared helpers need a system service (src/helpers.h:45)
 - `sse_sqrt` — sse_sqrt: calculates a square root for geometric helpers using the console’s supported scalar floating-point instruction (src/helpers.h:16)
 - `str_cat` — str_cat: appends a terminated string to a caller-supplied text buffer while file paths or messages are assembled (src/helpers.h:52)
 - `fbits` — fbits: copies a floating-point value’s exact bit pattern into an integer for graphics constants and comparisons (src/helpers.h:40)
 - `sse_rsqrt` — sse_rsqrt: calculates a fast reciprocal square root for per-triangle, per-edge and per-query geometry using one hardware estimate and one refinement step (src/helpers.h:33)
-- `cold_boot_handler` — cold_boot_handler: performs a full console reset through bounded low-level hardware operations when a cold restart is required (src/asm/10_core_hooks.asm:279)
-- `smc_reset_polled` — smc_reset_polled: performs a full console reset through bounded low-level hardware operations when a cold restart is required (src/asm/10_core_hooks.asm:333)
-- `occ_node_r` — occ_node_r: gives the culler the safe bound radius (never too small) for one node from its squared distance (src/helpers.h:26)
+- `cold_boot_handler` — cold_boot_handler: performs a full console reset through bounded low-level hardware operations when a cold restart is required (src/asm/10_core_hooks.asm:277)
+- `smc_reset_polled` — smc_reset_polled: performs a full console reset through bounded low-level hardware operations when a cold restart is required (src/asm/10_core_hooks.asm:331)
+- `kx_has` — kx_has: finds or checks a console-kernel export when shared helpers need a system service (src/helpers.h:51)
 - 42 more supporting routines; request `--card build --routine NAME` for a contract.
 
 ## Hooks
@@ -36,7 +36,7 @@ Release cave: <span title="7334 bytes">7.16 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: crash (1), culler (2), dev (5), gpu (7), memory (3), playtest (1), ui (2).
-Called by: crash (6), culler (6), dev (66), filesystem (14), frame (1), geaa (22), memory (2), profiling (6).
+Called by: crash (6), culler (6), dev (66), filesystem (14), frame (1), geaa (22), memory (4), profiling (6).
 
 ## Buffers and lifetime
 

@@ -67,6 +67,8 @@ box_hidden0	clampi
 box_hidden0	floori
 bu_arm	bu_end
 bu_arm	bu_free_all
+bu_arm	dv_contig_alloc
+bu_arm	dv_contig_free
 bu_copy	gown_begin
 bu_copy	gown_end
 bu_copy	gpu_ctx_restore
@@ -84,6 +86,7 @@ bu_exists	bu_name
 bu_exists	kx_export
 bu_exists	tl_fopen2
 bu_fix6	bu_dec
+bu_free_all	dv_contig_free
 bu_g0snap	fbits
 bu_json	bu_end
 bu_json	bu_fix6
@@ -112,6 +115,7 @@ bu_write_step	bu_json
 bu_write_step	bu_name
 bu_write_step	bu_scan
 bu_write_step	bu_wr
+bu_write_step	dv_contig_free
 bu_write_step	kx_export
 bu_write_step	tl_fopen
 bu_write_step	tl_fopen2
@@ -309,6 +313,22 @@ ds_probe	tl_readable
 dump_dwords	addr_ok
 dump_dwords	crlf
 dump_dwords	put_hex8_a
+dv_contig_alloc	ar_page
+dv_contig_alloc	dv_book
+dv_contig_alloc	fr_contig_alloc
+dv_contig_free	ar_page
+dv_contig_free	dv_book
+dv_contig_free	fr_contig_free
+dv_dev	dv_book
+dv_dev	dv_pool_sz
+dv_dev	m64_account
+dv_page_alloc	dv_book
+dv_page_alloc	kx_export
+dv_page_alloc	kx_has
+dv_pool_alloc	dv_book
+dv_pool_alloc	dv_pool_sz
+dv_pool_alloc	fr_pool_alloc
+dv_pool_sz	ar_page
 dyn_request	dyn_write_mode
 dyn_set_level	dyn_write_mode
 dyn_set_level	quarter_resize
@@ -342,6 +362,7 @@ fr_beacon	fr_header
 fr_beacon	fr_send
 fr_check_mem	fr_check_word
 fr_check_word	fr_assert
+fr_contig_alloc	dv_dev
 fr_contig_alloc	fr_track
 fr_contig_alloc	m64_account
 fr_contig_alloc	m64_failed
@@ -384,6 +405,7 @@ fr_load	t163_load
 fr_load	tl_copy
 fr_load	tl_readable
 fr_load	tl_zero
+fr_pool_alloc	dv_dev
 fr_pool_alloc	fr_track
 fr_pool_alloc	m64_account
 fr_pool_alloc	m64_failed
@@ -396,6 +418,7 @@ fr_timer_dpc	fr_beacon
 fr_timer_dpc	t163_wlog
 fr_timer_start	fr_kimport
 fr_track	fr_assert
+fr_unbook	dv_dev
 fr_unbook	m64_account
 fr_untrack	fr_check_mem
 fr_untrack	memset
@@ -711,6 +734,8 @@ gown_stamp	gown_end
 gown_stamp	gown_rawok
 gown_stamp	push_packet
 gown_unbind	gown_tkind
+gpass_run	dv_contig_alloc
+gpass_run	dv_contig_free
 gpass_run	gown_begin
 gpass_run	gown_end
 gpass_run	gpu_ctx_restore
@@ -719,7 +744,6 @@ gpass_run	gspan_begin
 gpass_run	gspan_end
 gpass_run	gsurf_depth16
 gpass_run	gsurf_hdr
-gpass_run	gsurf_perm_alloc
 gpu_ctx_restore	gpu_ctx_vs_restore
 gpu_ctx_save	memcpy
 gpu_ctx_vs_restore	gc_vs_reselect
@@ -858,6 +882,7 @@ hs_glin	pbj_track
 hs_record	pbj_lin
 hs_record	pbj_track
 hud_draw_hook	hybrid_begin
+hy_alloc	dv_contig_alloc
 hy_alloc	gsurf_depth16
 hy_alloc	gsurf_hdr
 hy_alloc	hy_qbytes
@@ -866,6 +891,7 @@ hy_apply	hy_pair
 hy_body	hy_ix
 hy_body	hy_nt
 hy_body	hy_use
+hy_body_alloc	dv_contig_alloc
 hy_cam_e	hy_cam_from
 hy_cam_from	maxf
 hy_cam_from	minf
@@ -1125,6 +1151,7 @@ m64_lowwater	m64_query
 m64_publish	m64_kb_of
 m64_publish	m64_target
 m64_query	kx_export
+m64_round	dv_pool_sz
 m64_sample	m64_largest
 m64_sample	m64_publish
 m64_sample	m64_query
@@ -1276,6 +1303,8 @@ occ_cb	occ_bsp_range
 occ_cb	occ_vbdesc
 occ_cb	occ_xrest
 occ_cb	occ_xsave
+occ_collect	dv_contig_alloc
+occ_collect	dv_pool_alloc
 occ_collect	fb_pool_alloc
 occ_collect	fr_pool_alloc
 occ_collect	gocc_frame_pass
@@ -1508,6 +1537,7 @@ pbj_pick	pbj_track
 pc_export	kx_export
 pc_h	fx_hex
 pc_h	pc_s
+pc_page_arm	dv_page_alloc
 pc_page_arm	fx_crc
 pc_page_arm	pc_export
 pc_page_arm	pc_write
@@ -1621,6 +1651,7 @@ psub_service	ps_patches
 psub_service	ps_store
 psub_service	ps_zero
 psub_service	tl_readable
+pt_boot	dv_pool_alloc
 pt_boot	kexport
 pt_boot	occ_xrest
 pt_boot	occ_xsave
@@ -3312,7 +3343,6 @@ tkg_root	tkg_obj
 tl_codepoke	tl_readable
 tl_codepoke	tl_send
 tl_dc_dip	div_hook
-tl_dev_alloc	fr_pool_alloc
 tl_dir	kx_export
 tl_dir	tl_fopen2
 tl_dir	tl_send
@@ -3338,6 +3368,7 @@ tl_get	tl_zero
 tl_input0	tl_copy
 tl_input0	tl_recplay_update
 tl_input0	tl_ticks
+tl_kbc_arm	dv_page_alloc
 tl_kbc_arm	fr_kimport
 tl_kbc_arm	m64_kbc
 tl_kbc_arm	m64_kbc_done
