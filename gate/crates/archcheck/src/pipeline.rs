@@ -505,14 +505,14 @@ mod tests {
     #[test]
     fn an_unpinned_build_module_fails_the_pin() {
         let root = repo_root();
-        let real = |p: &str| std::fs::read_to_string(root.join(p)).ok();
-        let lib = real("gate/crates/build/src/lib.rs").unwrap() + "
+        let disk = |p: &str| std::fs::read_to_string(root.join(p)).ok();
+        let lib = disk("gate/crates/build/src/lib.rs").unwrap() + "
 pub mod brand_new;
 ";
         let read = |p: &str| match p {
             "gate/crates/build/src/lib.rs" => Some(lib.clone()),
             "gate/crates/build/src/brand_new.rs" => Some(String::new()),
-            _ => real(p),
+            _ => disk(p),
         };
         let e = check_pinned(&read).unwrap_err();
         assert!(e.contains("unpinned pipeline file gate/crates/build/src/brand_new.rs") && e.contains("PINNED_MODULES"), "{e}");
