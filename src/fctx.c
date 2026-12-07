@@ -38,6 +38,12 @@ static float fc_half_tan(void)
     return (tmax > 0.01f && tmax < 100.0f) ? tmax : 0.0f;
 }
 
+int32_t fc_players(void)
+{
+    uint32_t pg = FC_RD32(FC_PLAYERS);
+    return pg ? (int16_t)FC_RD16(pg + 0x24u) : 0;
+}
+
 void fc_window(void)
 {
     uint32_t pg, w = FC_RD32(FC_WIN_WORDS);

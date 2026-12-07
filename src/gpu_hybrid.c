@@ -42,7 +42,6 @@ struct hy_at {                                /* the table the asm stub builds o
     void *hy_upscale;                         /* asm, the same */
     void *res_compute;                        /* asm: EAX = mode, every register kept */
     void *gmark;                              /* asm hy_gmark: EAX = 0 before / 1 after the upscale, every register kept */
-    hy_cu32 *players;                         /* g_local_player_info_ptr (0x2FAD20): [ptr + 0x24] word = the local player count, read live (fc_w.split is per window: stale at the HUD / cinematic hooks) */
 };
 
 /* the asm entries take EAX and keep every register: called through inline asm, no thunk */
@@ -147,7 +146,7 @@ void GC_STD hybrid_begin(const struct hy_at *at)
 {
     u32 mode = g_res_cur, ok = 0, i, xn, xd, yn, yd;
     if (g_hy_active) return;
-    if ((s16)*(volatile u16 *)(*at->players + 0x24u) >= HYU_SPLIT_MAX) return;   /* single player window only */
+    if (fc_players() >= HYU_SPLIT_MAX) return;   /* single player window only */
     if (mode == HYU_ANA_MODE) { hybrid_ana(at); return; }
     if (mode != HYU_DYN_MODE && mode != HYU_WIDE_MODE) return;
     if (!*at->ir) return;

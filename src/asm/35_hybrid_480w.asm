@@ -789,9 +789,8 @@ k_dc_sso: dd 0.53125
 ; hy_at (D-arch-118, no asm label: D-arch-129): what gpu_hybrid.c cannot see of the asm, as a table the stub builds on the stack for the call
 ; (struct hy_at in gpu_hybrid.c, the same order, one dword each): the pointers g_ir, g_res_W / H / physW / physH, the mod's five viewports,
 ; the ANA UI width (res_modes[ANA_UI_MODE] + 20 = 854), g_hy_direct, g_hy_mark_at, then the code C calls with EAX (hy_direct, hy_upscale,
-; res_compute, hy_gmark: all keep every register), and last 0x2FAD20 (g_local_player_info_ptr). The pointer to the table is the C entry's one stdcall argument.
+; res_compute, hy_gmark: all keep every register). The pointer to the table is the C entry's one stdcall argument.
 %macro HY_AT_CALL 1
-    push    0x2FAD20                      ; g_local_player_info_ptr (read live by C: the split-screen test)
     push    hy_gmark
     push    res_compute
     push    hy_upscale
@@ -811,7 +810,7 @@ k_dc_sso: dd 0.53125
     push    g_ir
     push    esp
     call    %1
-    add     esp, 18*4
+    add     esp, 17*4
 %endmacro
 
 ; The hybrid UI state: Halo's 2D state -> 720P (480P WIDE / DYN) or the ANA 16:9 layout; once per frame, from the HUD hook / cinematic overlay
