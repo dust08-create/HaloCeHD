@@ -754,7 +754,7 @@
           "evidence": [
             {
               "file": "src/dev/burst.c",
-              "line": 240,
+              "line": 236,
               "text": "void burst_post(u32 W, u32 H, u32 gcal)"
             },
             {
@@ -800,7 +800,7 @@
           "evidence": [
             {
               "file": "src/asm/10_core_hooks.asm",
-              "line": 1145,
+              "line": 1153,
               "text": "hud_draw_hook:"
             },
             {
@@ -868,7 +868,7 @@
           "evidence": [
             {
               "file": "src/dev/telem.c",
-              "line": 1472,
+              "line": 1466,
               "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)"
             }
           ]

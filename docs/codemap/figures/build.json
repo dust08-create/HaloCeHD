@@ -49,7 +49,7 @@
           "citations": [
             {
               "file": "src/asm/10_core_hooks.asm",
-              "line": 107,
+              "line": 115,
               "text": "call    PATCH_ORIG_INIT"
             }
           ],
@@ -96,7 +96,7 @@
         },
         {
           "file": "src/asm/10_core_hooks.asm",
-          "line": 107,
+          "line": 115,
           "text": "call    PATCH_ORIG_INIT"
         }
       ]

@@ -22,8 +22,7 @@
 #pragma GCC target("no-sse,no-mmx")
 #pragma GCC optimize("no-tree-vectorize")
 u32 dv_mem, dv_img;
-static u32 dv_pg(u32 n) { return (n + 0xFFFu) & ~0xFFFu; }
-u32 dv_pool_sz(u32 n) { return n >= 0xFF0u ? dv_pg(n) : (n + 15u) & ~15u; }   /* pool: whole pages from ~1 page (mem64's rounding of the same call) */
+u32 dv_pool_sz(u32 n) { return n >= 0xFF0u ? ar_page(n) : (n + 15u) & ~15u; }   /* pool: whole pages from ~1 page (mem64's rounding of the same call) */
 static void dv_book(s32 d) { if (d) __atomic_fetch_add(&dv_mem, (u32)d, __ATOMIC_RELAXED); }   /* DPC-safe; a credit wraps back exactly */
 #ifdef FLIGHTREC
 extern u32 m64_dev;
@@ -152,20 +151,22 @@ void *WS_STDCALL dv_pool_alloc(u32 n)
 u32 WS_STDCALL dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot)
 {
     u32 va = (*(u32 (WS_STDCALL **)(u32, u32, u32, u32, u32))0x1D6728)(n, lo, hi, align, prot);   /* MmAllocateContiguousMemoryEx */
-    if (va) dv_book((s32)dv_pg(n));
+    if (va) dv_book((s32)ar_page(n));
     return va;
 }
 void WS_STDCALL dv_contig_free(u32 va, u32 n)                       /* n = the size allocated (the caller keeps it) */
 {
     (*(void (WS_STDCALL **)(u32))0x1D66DC)(va);                    /* MmFreeContiguousMemory */
-    dv_book(-(s32)dv_pg(n));
+    dv_book(-(s32)ar_page(n));
 }
 #endif
 /* the crash record page (telem.c tl_kbc_arm, pt_crash.c pc_page_arm): one page at a fixed physical address, through the kernel export (never the slot, so
  * mem64's ledger does not see it; mem64 hands the wall chunk back around it, m64_kbc). Cached RW, 4 KB aligned. 0 = the kernel refused. */
 u32 WS_STDCALL dv_page_alloc(u32 phys)
 {
-    u32 va = ((u32 (WS_STDCALL *)(u32, u32, u32, u32, u32))kx_export(166))(0x1000u, phys, phys + 0xFFFu, 0x1000u, 4u);   /* MmAllocateContiguousMemoryEx */
+    u32 va;
+    if (!kx_has(166)) return 0;                                    /* (an absent export has RVA 0: the emulator's table) */
+    va = ((u32 (WS_STDCALL *)(u32, u32, u32, u32, u32))kx_export(166))(0x1000u, phys, phys + 0xFFFu, 0x1000u, 4u);   /* MmAllocateContiguousMemoryEx */
     if (va) dv_book(0x1000);
     return va;
 }
