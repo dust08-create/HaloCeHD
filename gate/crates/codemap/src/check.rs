@@ -456,6 +456,20 @@ fn stale_report_files(ix: &Index, root: &Path, generator: &str) -> Result<Vec<St
     Ok(out)
 }
 
+/// sizes.tsv must be exactly what `write_sizes` would serialise from what `read_sizes` reads: a union merge that
+/// leaves two `@tag`/`@commit` rows for one build, a row from each side, or a hand edit reorders or reformats rows
+/// and fails here (#491). It does not prove the sizes are current for src/ (the source_sha256 digest does).
+fn sizes_round_trip_error(root: &Path) -> Option<String> {
+    let path = root.join(shape::SIZES);
+    let raw = std::fs::read_to_string(&path).ok()?;
+    let fix = format!("run: {FIX_SIZES}");
+    match shape::read_sizes(root) {
+        Ok(m) if shape::sizes_text(&m) == py::newlines(&raw) => None,
+        Ok(_) => Some(format!("stale {} (rows differ from their own round trip; {fix})", shape::SIZES)),
+        Err(e) => Some(format!("{}: {e} ({fix})", shape::SIZES)),
+    }
+}
+
 /// `codemap --check`.
 #[must_use]
 pub fn check(root: &Path) -> Outcome {
@@ -471,6 +485,7 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
     let mut hints: Vec<String> = Vec::new();
     let run = |errors: &mut Vec<String>, lines: &mut Vec<String>, stale_sizes: &mut bool, hints: &mut Vec<String>| -> Result<(), String> {
         let ix = index::build(root, None)?;
+        errors.extend(sizes_round_trip_error(root));
         let items = descr::inventory(&ix)?;
         let (descs, desc_at) = descr::read(root)?;
         if items.list.iter().any(|i| !desc_at.contains_key(&i.id)) {
@@ -558,6 +573,9 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
         lines.push(format!(
             "fix: cited lines moved; run: {FIX_DRIFT} (re-anchors figure and flow citations by their text; works on an uncommitted tree)"
         ));
+    }
+    if errors.iter().any(|e| e.contains("rows differ from their own round trip")) {
+        lines.push(format!("fix: sizes.tsv has duplicate, reordered or reformatted rows (a merge or hand edit); regenerate it: {FIX_SIZES}"));
     }
     if stale_sizes {
         lines.push(format!(

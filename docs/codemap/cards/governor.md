@@ -12,11 +12,7 @@ Release cave: <span title="30893 bytes">30.2 KB</span> (includes alignment).
 - `nmx_wrap` — nmx_wrap: avoids rebuilding unchanged node matrices and measures actual rebuilds for later reuse decisions (src/asm/53_cpu_levers.asm:222)
 - `aip_wrap` — aip_wrap: skips eligible perception updates at the selected reduction rate and measures updates that still run (src/asm/53_cpu_levers.asm:261)
 - `ptl_new_wrap` — ptl_new_wrap: keeps only the configured fraction of new particles when the controller reduces particle workload (src/asm/53_cpu_levers.asm:6)
-- `ld_vbl` — ld_vbl: measures the game’s wait for display synchronization (src/asm/47_waits_limiter.asm:104)
-- `ld_slp` — ld_slp: measures the game’s sleep interval for frame pacing statistics (src/asm/47_waits_limiter.asm:177)
-- `w10_end` — w10_end: closes command-buffer pressure timing and resumes the stock wait path (src/asm/47_waits_limiter.asm:78)
-- `ld_bot` — ld_bot: measures time blocked in the graphics buffer wait helper without changing its return value (src/asm/47_waits_limiter.asm:11)
-- 89 more supporting routines; request `--card governor --routine NAME` for a contract.
+- 93 more supporting routines; request `--card governor --routine NAME` for a contract.
 
 ## Hooks
 
@@ -76,6 +72,8 @@ More: [Module controls and context](../../../docs/modules/governor.md).
 ## Rules and check status
 
 - D-arch-1: scheduling (a module separate from the governor) selects when and by which path work runs before the governor reduces eligible work; both use one cost model. [no check yet]
+- D-arch-126 (owner 12-06, #316): `occ_decal`&#x27;s cost is split by purpose. The stacking limit (no more than 2 overlapping decals; a performance knob) and the governor&#x27;s decal LOD count as governor time; the occlusion test counts as culling. Quote: &quot;Count as governor time, this should be a performance knob to not draw overlapping decals up to the limit of 2 overlapping, if you mean culling the decals then that should be under culling.&quot; The decal code is split by owning module (D-arch-131, #434).
+More: [All module rules](../../../docs/modules/governor.md).
 
 ## Mechanical flags
 
@@ -84,7 +82,7 @@ More: [Module controls and context](../../../docs/modules/governor.md).
 - lr_can: 43 lines, 21 branches (threshold 120 lines / 20 branches)
 - 5 buffers with unknown size
 - 7 hooks without named containing stock functions
-- 1 rules with no check
+- 5 rules with no check
 
 ## Technique
 

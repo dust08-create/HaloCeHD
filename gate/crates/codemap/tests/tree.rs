@@ -475,6 +475,26 @@ fn drift_only_is_regenerated() {
     let _ = std::fs::remove_dir_all(&t);
 }
 
+/// #491: a union merge leaves two `@tag`/`@commit` rows for one build; `--check` must refuse that sizes.tsv and name the fix.
+#[test]
+fn duplicated_sizes_rows_fail_the_check() {
+    let t = copy_tree("sizes-dup");
+    let path = t.join(shape::SIZES);
+    let good = std::fs::read_to_string(&path).expect("sizes.tsv");
+    let ok = check::check(&t);
+    assert!(ok.ok, "{}", ok.lines.join("
+"));
+    let row = good.lines().find(|l| l.contains("\t@tag\t")).expect("@tag row");
+    std::fs::write(&path, good.replacen(row, &format!("{row}
+{row}"), 1)).expect("write");
+    let o = check::check(&t);
+    assert!(!o.ok, "{}", o.lines.join("
+"));
+    assert!(o.lines.iter().any(|l| l.contains("rows differ from their own round trip")), "{:?}", o.lines);
+    assert!(o.lines.iter().any(|l| l.starts_with("fix:") && l.contains("--fix-codemap")), "{:?}", o.lines);
+    let _ = std::fs::remove_dir_all(&t);
+}
+
 /// Shifts the first cited line of `rel` (a docs/codemap json file) by `by`, as an edit above the cited text would.
 fn shift_first_citation(t: &Path, rel: &str, by: usize) -> Vec<u8> {
     let p = t.join(rel);

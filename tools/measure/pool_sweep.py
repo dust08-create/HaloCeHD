@@ -23,6 +23,8 @@ def route():
 
 cap, phase = int(sys.argv[1]), sys.argv[2]
 scene = sys.argv[3] if len(sys.argv) > 3 else 'beach'
+if phase == 'warm' and not os.environ.get('NOLOAD'):                  # #480: a name that is no scene is refused before anything is sent
+    import hw as HW, img319_job as IJ; IJ.require_scenes(HW, [scene], 'scene-load')
 if phase == 'warm':
     if not os.environ.get('NOLOAD'):                  # NOLOAD=1: keep the loaded scene, step the cap live (fewer loads per boot: BUG-040)
         hw('scene-load', scene, 'tol=%s' % os.environ.get('SCENE_TOL', '0.01'))   # (deathless: scene-load sets it, task 164)
