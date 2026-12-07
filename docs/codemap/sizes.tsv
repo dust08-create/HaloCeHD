@@ -3,6 +3,12 @@ meta	source_sha256			ba5e29363abd6fc038ad579d0c020885a94668b039ef2dcb8f54a003b8d
 release	@used		447264		
 release	@capacity		454656		
 release	@asm		68324		
+release	@offset		69312		
+release	@c		377952		
+release	@tag			cm00ded52r	
+release	@commit			00ded524e5f7ffb0b72055f68fe97ba97c8bc47b	
+release	@capacity		454656		
+release	@asm		68324		
 meta	source_sha256			61608748c2e840ad42bba75f349b3ba6864182f3fd9ac111655e9ba663b936a4	
 release	@used		447264		
 meta	source_sha256			fb1fe15c38bb05713e753e966f8457d88fc12af469ed2f5c9d0dfd132e0aa174	
@@ -9945,6 +9951,8 @@ playtest	@capacity		491520
 playtest	@asm		75332		
 playtest	@offset		76160		
 playtest	@c		405920		
+playtest	@tag			cm00ded52p	
+playtest	@commit			00ded524e5f7ffb0b72055f68fe97ba97c8bc47b	
 playtest	@tag			cmc066cf2p	
 playtest	@commit			c066cf25896d5ccb0f045131e1b3fe1b5e84ce3d	
 playtest	kernel_init	0x003B5000	120	src/asm/10_core_hooks.asm	build
@@ -20061,6 +20069,8 @@ telem	@capacity		770048
 telem	@asm		87036		
 telem	@offset		88448		
 telem	@c		670576		
+telem	@tag			cm00ded52	
+telem	@commit			00ded524e5f7ffb0b72055f68fe97ba97c8bc47b	
 telem	@tag			cmc066cf2	
 telem	@commit			c066cf25896d5ccb0f045131e1b3fe1b5e84ce3d	
 telem	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
@@ -34918,6 +34928,8 @@ study	@capacity		774144
 study	@asm		92948		
 study	@offset		94400		
 study	@c		670576		
+study	@tag			cm00ded52s	
+study	@commit			00ded524e5f7ffb0b72055f68fe97ba97c8bc47b	
 study	@tag			cmc066cf2s	
 study	@commit			c066cf25896d5ccb0f045131e1b3fe1b5e84ce3d	
 study	kernel_init	0x003B5000	194	src/asm/10_core_hooks.asm	build
@@ -50095,6 +50107,8 @@ ptagent	@capacity		720896
 ptagent	@asm		86456		
 ptagent	@offset		88640		
 ptagent	@c		628368		
+ptagent	@tag			cm00ded52pta	
+ptagent	@commit			00ded524e5f7ffb0b72055f68fe97ba97c8bc47b	
 ptagent	@tag			cmc066cf2pta	
 ptagent	@commit			c066cf25896d5ccb0f045131e1b3fe1b5e84ce3d	
 ptagent	kernel_init	0x003B5000	125	src/asm/10_core_hooks.asm	build
