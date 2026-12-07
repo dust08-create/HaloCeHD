@@ -3,7 +3,7 @@
 Own every buffer the mod owns or adds: offscreen surfaces, GPU-visible buffers, CPU caches and arenas, the fb pool and diagnostic buffers, as the mod&#x27;s own memory arena in front of the kernel. Reserve and safely reuse backing memory for mod surfaces (`arena_switch`) and hand per-window grants to passes (MEM v0, `mm_batch_get`); Keep frame-buffer storage available across video mode changes (`fb_pool_init`); Simulate stock-memory pressure in development builds (`m64_boot`).
 
 State: default-on in release · FB pool; arena_on=0 (S2 off). verification not recorded.
-Release cave: <span title="8187 bytes">8 KB</span> (includes alignment).
+Release cave: <span title="8163 bytes">7.97 KB</span> (includes alignment).
 
 ## Routines
 
@@ -35,7 +35,7 @@ Release cave: <span title="8187 bytes">8 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: build (2), crash (3), culler (7), dev (3), gpu (5).
-Called by: build (3), culler (1), dev (15), frame (2), gpu (13), shadows (10).
+Called by: build (3), culler (1), dev (15), frame (2), gpu (12), shadows (10).
 
 ## Buffers and lifetime
 

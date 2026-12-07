@@ -9,8 +9,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **res_modes** — asm data;
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:72`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (10) * <span title="4 bytes">4 B</span> + (1) * (10) * <span title="4 bytes">4 B</span> + (1) * (10) * <span title="4 bytes">4 B</span> + (1) * (10) * <span title="4 bytes">4 B</span> + (1) * (10) * <span title="4 bytes">4 B</span> + ((RES_MODE_COUNT == 5) - 1) * (1) * <span title="1 bytes">1 B</span> + (1) * (10) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/20_menu.asm:147 gdi2_dispatch (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute (address; indirect access unknown)`, `src/asm/30_res_modes.asm:787 res_request_for_map`, `src/asm/35_hybrid_480w.asm:789 hybrid_begin (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/20_menu.asm:147 gdi2_dispatch (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:789 hybrid_begin (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/20_menu.asm:147 gdi2_dispatch (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute (address; indirect access unknown)`, `src/asm/30_res_modes.asm:787 res_request_for_map`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/20_menu.asm:147 gdi2_dispatch (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
 - **res_mode_dyn** — asm data; exactly like 480P WIDE (hybrid), HUD/UI at 720p.
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:88`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (10) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -19,18 +19,18 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **g_boot_pp** — asm data;
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:136`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(16) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/31_present_pacing.asm:1 createdevice_hook (address; indirect access unknown)`, `src/asm/31_present_pacing.asm:17 present_hook`, `src/asm/31_present_pacing.asm:199 vsync_apply`, `src/asm/32_res_switch.asm:3 res_switch (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/31_present_pacing.asm:1 createdevice_hook (address; indirect access unknown)`, `src/asm/31_present_pacing.asm:17 present_hook`, `src/asm/31_present_pacing.asm:195 vsync_apply`, `src/asm/32_res_switch.asm:3 res_switch (address; indirect access unknown)`
   - Writers (candidate): `src/asm/31_present_pacing.asm:1 createdevice_hook (address; indirect access unknown)`, `src/asm/32_res_switch.asm:3 res_switch (address; indirect access unknown)`
 - **g_pp** — asm data;
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:139`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(16) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/31_present_pacing.asm:167 late_upscale`, `src/asm/32_res_switch.asm:3 res_switch`, `src/asm/34_msaa_resolve.asm:102 resolve_alloc`, `src/asm/34_msaa_resolve.asm:155 msaa_resolve`, `src/asm/35_hybrid_480w.asm:333 hy_direct`, `src/asm/35_hybrid_480w.asm:469 hy_upscale`
-  - Writers (candidate): `src/asm/32_res_switch.asm:3 res_switch`
+  - Readers (candidate): `src/asm/31_present_pacing.asm:163 late_upscale`, `src/asm/32_res_switch.asm:3 res_switch`, `src/asm/34_msaa_resolve.asm:152 msaa_resolve`, `src/asm/34_msaa_resolve.asm:99 resolve_alloc`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/32_res_switch.asm:3 res_switch`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
 - **g_res_tmp** — asm data;
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:141`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (-((%%n - %%o) - ($ - %%n)) * ((%%n - %%o) - ($ - %%n))) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (1) * (1) * <span title="1 bytes">1 B</span> + (-((%%n - %%o) - ($ - %%n)) * ((%%n - %%o) - ($ - %%n))) * (1) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/30_res_modes.asm:563 res_site_value`, `src/asm/32_res_switch.asm:3 res_switch`, `src/asm/33_dyn_res.asm:223 dyn_tick`, `src/asm/35_hybrid_480w.asm:104 hy_alloc_swz`
-  - Writers (candidate): `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/30_res_modes.asm:563 res_site_value`, `src/asm/32_res_switch.asm:3 res_switch`, `src/asm/33_dyn_res.asm:223 dyn_tick`, `src/asm/35_hybrid_480w.asm:104 hy_alloc_swz`
+  - Readers (candidate): `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/30_res_modes.asm:563 res_site_value`, `src/asm/32_res_switch.asm:3 res_switch`, `src/asm/33_dyn_res.asm:223 dyn_tick`
+  - Writers (candidate): `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/30_res_modes.asm:563 res_site_value`, `src/asm/32_res_switch.asm:3 res_switch`, `src/asm/33_dyn_res.asm:223 dyn_tick`
 - **viewport_phys** — asm data;
   - Allocation / declaration / doc: `src/asm/30_res_modes.asm:530`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (6) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -52,7 +52,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Readers (candidate): `src/asm/20_menu.asm:147 gdi2_dispatch (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute`
   - Writers (candidate): `src/asm/20_menu.asm:147 gdi2_dispatch (address; indirect access unknown)`
 - **g_ovl_iss** — asm data;
-  - Allocation / declaration / doc: `src/asm/30_res_modes.asm:932`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (4) * <span title="1 bytes">1 B</span></code>
+  - Allocation / declaration / doc: `src/asm/30_res_modes.asm:916`; owner: `src/asm/30_res_modes.asm`; size/formula: <code>(1) * (4) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/49_gpu_markers.asm:250 gpu_frame`
   - Writers (candidate): `src/asm/49_gpu_markers.asm:1 ovl_gmark`, `src/asm/49_gpu_markers.asm:250 gpu_frame`
@@ -60,10 +60,10 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/asm/31_present_pacing.asm
 
 - **OCC_ip_aux** — allocation via fr_pool_alloc;
-  - Allocation / declaration / doc: `src/asm/31_present_pacing.asm:412`; owner: `src/asm/31_present_pacing.asm`; size/formula: `IP_AUX_BYTES_`
+  - Allocation / declaration / doc: `src/asm/31_present_pacing.asm:408`; owner: `src/asm/31_present_pacing.asm`; size/formula: `IP_AUX_BYTES_`
   - Flavour: all; lifetime: per-frame/transient (hint)
   - Readers (candidate): `src/interp.c:413 ip_begin`
-  - Writers (candidate): `src/asm/31_present_pacing.asm:373 ip_render_wrap`, `src/interp.c:413 ip_begin`
+  - Writers (candidate): `src/asm/31_present_pacing.asm:369 ip_render_wrap`, `src/interp.c:413 ip_begin`
 
 ## src/asm/32_res_switch.asm
 
@@ -90,24 +90,6 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/33_dyn_res.asm:223 dyn_tick`
   - Writers (candidate): `src/asm/33_dyn_res.asm:223 dyn_tick`
-
-## src/asm/35_hybrid_480w.asm
-
-- **k_dc_scale** — asm data;
-  - Allocation / declaration / doc: `src/asm/35_hybrid_480w.asm:773`; owner: `src/asm/35_hybrid_480w.asm`; size/formula: <code>(1) * (11) * <span title="4 bytes">4 B</span></code>
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/35_hybrid_480w.asm:469 hy_upscale`
-  - Writers (candidate): none observed
-- **k_dc_1x** — asm data;
-  - Allocation / declaration / doc: `src/asm/35_hybrid_480w.asm:777`; owner: `src/asm/35_hybrid_480w.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`
-- **k_dc_ms** — asm data;
-  - Allocation / declaration / doc: `src/asm/35_hybrid_480w.asm:780`; owner: `src/asm/35_hybrid_480w.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`
 
 ## src/asm/42_gov_glue_ab.asm
 
@@ -497,17 +479,12 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Allocation / declaration / doc: `src/asm/50_zoom.asm:99`; owner: `src/asm/50_zoom.asm`; size/formula: <code>(1) * (4) * <span title="1 bytes">1 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/50_zoom.asm:1 zoom_vsc_hook`
-  - Writers (candidate): `src/asm/34_msaa_resolve.asm:171 screen_tex_hook`, `src/asm/50_zoom.asm:1 zoom_vsc_hook`, `src/asm/50_zoom.asm:77 zoom_mask_bind1`, `src/asm/50_zoom.asm:82 zoom_mask_bind2`, `src/asm/50_zoom.asm:87 zoom_mask_bind3`, `src/asm/50_zoom.asm:92 zoom_mask_bind4`
+  - Writers (candidate): `src/asm/34_msaa_resolve.asm:168 screen_tex_hook`, `src/asm/50_zoom.asm:1 zoom_vsc_hook`, `src/asm/50_zoom.asm:77 zoom_mask_bind1`, `src/asm/50_zoom.asm:82 zoom_mask_bind2`, `src/asm/50_zoom.asm:87 zoom_mask_bind3`, `src/asm/50_zoom.asm:92 zoom_mask_bind4`
 - **g_flare_s** — asm data;
   - Allocation / declaration / doc: `src/asm/50_zoom.asm:108`; owner: `src/asm/50_zoom.asm`; size/formula: <code>(1) * (2) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/35_hybrid_480w.asm:863 flare_ana_hook`
-  - Writers (candidate): `src/asm/35_hybrid_480w.asm:863 flare_ana_hook`
-- **g_hy_rect** — asm data;
-  - Allocation / declaration / doc: `src/asm/50_zoom.asm:121`; owner: `src/asm/50_zoom.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span></code>
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): none observed
-  - Writers (candidate): `src/asm/35_hybrid_480w.asm:469 hy_upscale`
+  - Readers (candidate): `src/asm/35_hybrid_480w.asm:138 flare_ana_hook`
+  - Writers (candidate): `src/asm/35_hybrid_480w.asm:138 flare_ana_hook`
 
 ## src/asm/52_cbsp.asm
 
@@ -522,8 +499,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **OCC_pbc_pool** — allocation via ptr_MmAllocateContiguous;
   - Allocation / declaration / doc: `src/asm/53_cpu_levers.asm:85`; owner: `src/asm/53_cpu_levers.asm`; size/formula: `PBC_POOL_BYTES`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:447 gown_replay`, `src/gpu_own.c:472 gown_scan`, `src/occ_pbj.c:103 pbj_new`, `src/occ_pbj.c:165 pbj_pick`
-  - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:447 gown_replay`, `src/gpu_own.c:472 gown_scan`
+  - Readers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/occ_pbj.c:103 pbj_new`, `src/occ_pbj.c:165 pbj_pick`
+  - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`
 
 ## src/asm/60_debug_tools.asm
 
@@ -1169,28 +1146,28 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **viewport_scaled** — asm data; Viewport for scaled widgets: (160, 0, 960, 720) with pillarbox
   - Allocation / declaration / doc: `src/asm/80_data.asm:61`; owner: `src/asm/80_data.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/10_core_hooks.asm:670 postgame_stats_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:737 widget_scale_entry (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:789 hybrid_begin (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/10_core_hooks.asm:670 postgame_stats_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:737 widget_scale_entry (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/35_hybrid_480w.asm:789 hybrid_begin (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/10_core_hooks.asm:670 postgame_stats_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:737 widget_scale_entry (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/10_core_hooks.asm:670 postgame_stats_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:737 widget_scale_entry (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
 - **viewport_sniper** — asm data; Viewport for sniper scope ticks
   - Allocation / declaration / doc: `src/asm/80_data.asm:70`; owner: `src/asm/80_data.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/10_core_hooks.asm:971 element_wrapper (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:789 hybrid_begin (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/10_core_hooks.asm:971 element_wrapper (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/35_hybrid_480w.asm:789 hybrid_begin (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/10_core_hooks.asm:971 element_wrapper (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/10_core_hooks.asm:971 element_wrapper (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
 - **viewport_sniper_numbers** — asm data; Viewport for sniper scope numbers - 2px lower
   - Allocation / declaration / doc: `src/asm/80_data.asm:79`; owner: `src/asm/80_data.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/10_core_hooks.asm:1072 meter_wrapper (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:789 hybrid_begin (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/10_core_hooks.asm:1072 meter_wrapper (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/35_hybrid_480w.asm:789 hybrid_begin (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/10_core_hooks.asm:1072 meter_wrapper (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/10_core_hooks.asm:1072 meter_wrapper (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
 - **viewport_loading** — asm data; Viewport for loading screen: pillarbox (160, 0, 960, 720)
   - Allocation / declaration / doc: `src/asm/80_data.asm:88`; owner: `src/asm/80_data.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/10_core_hooks.asm:1286 loading_screen_wrapper (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:789 hybrid_begin (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/10_core_hooks.asm:1286 loading_screen_wrapper (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/35_hybrid_480w.asm:789 hybrid_begin (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/10_core_hooks.asm:1286 loading_screen_wrapper (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/10_core_hooks.asm:1286 loading_screen_wrapper (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
 - **viewport_full** — asm data; Viewport for full backbuffer: (0, 0, 1280, 720)
   - Allocation / declaration / doc: `src/asm/80_data.asm:97`; owner: `src/asm/80_data.asm`; size/formula: <code>(1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span> + (1) * (1) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/10_core_hooks.asm:1286 loading_screen_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:670 postgame_stats_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:737 widget_scale_entry (address; indirect access unknown)`, `src/asm/31_present_pacing.asm:128 dbg_overlay_late (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:789 hybrid_begin (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/10_core_hooks.asm:1286 loading_screen_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:670 postgame_stats_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:737 widget_scale_entry (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/31_present_pacing.asm:128 dbg_overlay_late (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:789 hybrid_begin (address; indirect access unknown)`
+  - Readers (candidate): `src/asm/10_core_hooks.asm:1286 loading_screen_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:670 postgame_stats_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:737 widget_scale_entry (address; indirect access unknown)`, `src/asm/31_present_pacing.asm:124 dbg_overlay_late (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
+  - Writers (candidate): `src/asm/10_core_hooks.asm:1286 loading_screen_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:670 postgame_stats_wrapper (address; indirect access unknown)`, `src/asm/10_core_hooks.asm:737 widget_scale_entry (address; indirect access unknown)`, `src/asm/30_res_modes.asm:237 res_compute`, `src/asm/31_present_pacing.asm:124 dbg_overlay_late (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`
 - **constants_vec23_2x** — asm data;
   - Allocation / declaration / doc: `src/asm/80_data.asm:211`; owner: `src/asm/80_data.asm`; size/formula: <code>(1) * (4) * <span title="4 bytes">4 B</span> + (1) * (4) * <span title="4 bytes">4 B</span></code>
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -2322,8 +2299,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **at** — array;
   - Allocation / declaration / doc: `src/fsx.c:665`; owner: `src/fsx.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (!(!defined(FX_DEV))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/35_hybrid_480w.asm:789 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:823 hybrid_end (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:831 cine_overlay_hook (address; indirect access unknown)`, `src/dev/telem.c:711 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:183 fx_io`, `src/fsx.c:197 fx_aread`, `src/fsx.c:639 fx_slot_write`, `src/gpu_hybrid.c:115 hy_enter`, `src/gpu_hybrid.c:125 hybrid_ana`, `src/gpu_hybrid.c:145 hybrid_begin`, `src/gpu_hybrid.c:183 hybrid_end`, `src/gpu_hybrid.c:197 cine_overlay`, `src/gpu_own.c:206 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload`, `src/seam.c:1940 se_wstep`, `src/seam_hyb.c:145 semh_sort` (+9; see source)
-  - Writers (candidate): `src/asm/35_hybrid_480w.asm:789 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:823 hybrid_end (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:831 cine_overlay_hook (address; indirect access unknown)`, `src/dev/telem.c:711 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:639 fx_slot_write`, `src/gpu_hybrid.c:125 hybrid_ana`, `src/gpu_hybrid.c:145 hybrid_begin`, `src/gpu_hybrid.c:183 hybrid_end`, `src/gpu_hybrid.c:197 cine_overlay`, `src/gpu_own.c:206 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload`, `src/seam.c:1940 se_wstep`, `src/seam_hyb.c:145 semh_sort`, `src/seam_hyb.c:166 semh_build`, `src/seam_hyb.c:300 semh_node`, `src/seam_hyb.c:431 semk_draw` (+6; see source)
+  - Readers (candidate): `src/asm/35_hybrid_480w.asm:106 cine_overlay_hook (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:38 hy_rtt_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:47 hy_rtt_present (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:54 hy_upscale (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:98 hybrid_end (address; indirect access unknown)`, `src/dev/telem.c:711 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:183 fx_io`, `src/fsx.c:197 fx_aread`, `src/fsx.c:639 fx_slot_write`, `src/gpu_hybrid.c:121 hy_enter`, `src/gpu_hybrid.c:130 hybrid_ana`, `src/gpu_hybrid.c:182 hy_rtt_begin`, `src/gpu_hybrid.c:232 hy_upscale`, `src/gpu_hybrid.c:309 hy_upscale_entry`, `src/gpu_hybrid.c:315 hy_rtt_present`, `src/gpu_hybrid.c:322 hybrid_begin` (+16; see source)
+  - Writers (candidate): `src/asm/35_hybrid_480w.asm:106 cine_overlay_hook (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:38 hy_rtt_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:47 hy_rtt_present (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:54 hy_upscale (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:98 hybrid_end (address; indirect access unknown)`, `src/dev/telem.c:711 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:639 fx_slot_write`, `src/gpu_hybrid.c:130 hybrid_ana`, `src/gpu_hybrid.c:309 hy_upscale_entry`, `src/gpu_hybrid.c:315 hy_rtt_present`, `src/gpu_hybrid.c:322 hybrid_begin`, `src/gpu_hybrid.c:359 hybrid_end`, `src/gpu_hybrid.c:373 cine_overlay`, `src/gpu_own.c:205 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload` (+11; see source)
 
 ## src/gov.c
 
@@ -2637,128 +2614,148 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/gpu_hybrid.c
 
 - **g_hy_surf** — array;
-  - Allocation / declaration / doc: `src/gpu_hybrid.c:62`; owner: `src/gpu_hybrid.c`; size/formula: `(6) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_hybrid.c:67`; owner: `src/gpu_hybrid.c`; size/formula: `(6) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/35_hybrid_480w.asm:104 hy_alloc_swz`, `src/asm/35_hybrid_480w.asm:212 hy_rtt_begin`, `src/asm/35_hybrid_480w.asm:32 hybrid_alloc`, `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`
-  - Writers (candidate): `src/asm/35_hybrid_480w.asm:104 hy_alloc_swz`, `src/asm/35_hybrid_480w.asm:212 hy_rtt_begin`, `src/asm/35_hybrid_480w.asm:272 hy_rtt_end`, `src/asm/35_hybrid_480w.asm:32 hybrid_alloc`, `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`
+  - Readers (candidate): `src/gpu_hybrid.c:153 hybrid_alloc`, `src/gpu_hybrid.c:182 hy_rtt_begin`, `src/gpu_hybrid.c:232 hy_upscale`
+  - Writers (candidate): `src/gpu_hybrid.c:153 hybrid_alloc`, `src/gpu_hybrid.c:182 hy_rtt_begin`, `src/gpu_hybrid.c:204 hy_rtt_end`
+- **hy_dc_1x** — array; x / y and in every AA mode, measured on the dyn7 sweeps): k = 1 + table[i].
+  - Allocation / declaration / doc: `src/gpu_hybrid.c:227`; owner: `src/gpu_hybrid.c`; size/formula: `(4) * sizeof(const float)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/gpu_hybrid.c:232 hy_upscale`
+  - Writers (candidate): none observed
+- **hy_dc_ms** — array;
+  - Allocation / declaration / doc: `src/gpu_hybrid.c:228`; owner: `src/gpu_hybrid.c`; size/formula: `(4) * sizeof(const float)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/gpu_hybrid.c:232 hy_upscale`
+  - Writers (candidate): none observed
+- **hy_dc_scale** — array;
+  - Allocation / declaration / doc: `src/gpu_hybrid.c:229`; owner: `src/gpu_hybrid.c`; size/formula: `(11) * sizeof(const float)`
+  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/gpu_hybrid.c:232 hy_upscale`
+  - Writers (candidate): none observed
+- **va** — allocation via fb_pool_alloc;
+  - Allocation / declaration / doc: `src/gpu_hybrid.c:159`; owner: `src/gpu_hybrid.c`; size/formula: `(pitch * h + 0x3FFFu) & ~0x3FFFu`
+  - Flavour: all; lifetime: unknown (inspect free/reset path)
+  - Readers (candidate): none observed
+  - Writers (candidate): `src/gpu_hybrid.c:153 hybrid_alloc`
 
 ## src/gpu_own.c
 
 - **gr** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:567`; owner: `src/gpu_own.c`; size/formula: `sizeof(gr) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/gpu_own.c:566`; owner: `src/gpu_own.c`; size/formula: `sizeof(gr) (inferred array bounds)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:564 gown_dpc_hook`
-  - Writers (candidate): `src/gpu_own.c:564 gown_dpc_hook`
+  - Readers (candidate): `src/gpu_own.c:563 gown_dpc_hook`
+  - Writers (candidate): `src/gpu_own.c:563 gown_dpc_hook`
 - **ff** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:568`; owner: `src/gpu_own.c`; size/formula: `sizeof(ff) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/gpu_own.c:567`; owner: `src/gpu_own.c`; size/formula: `sizeof(ff) (inferred array bounds)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:564 gown_dpc_hook`
-  - Writers (candidate): `src/gpu_own.c:564 gown_dpc_hook`
+  - Readers (candidate): `src/gpu_own.c:563 gown_dpc_hook`
+  - Writers (candidate): `src/gpu_own.c:563 gown_dpc_hook`
 - **gown_gen** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:110`; owner: `src/gpu_own.c`; size/formula: `(GOG_N) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:109`; owner: `src/gpu_own.c`; size/formula: `(GOG_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:123 gown_bump`
-  - Writers (candidate): `src/gpu_own.c:123 gown_bump`
+  - Readers (candidate): `src/gpu_own.c:122 gown_bump`
+  - Writers (candidate): `src/gpu_own.c:122 gown_bump`
 - **gown_vp** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:111`; owner: `src/gpu_own.c`; size/formula: `(6) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:110`; owner: `src/gpu_own.c`; size/formula: `(6) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:145 gown_end`
-  - Writers (candidate): `src/gpu_own.c:130 gown_begin`, `src/gpu_own.c:347 gown_res_begin`
+  - Readers (candidate): `src/gpu_own.c:144 gown_end`
+  - Writers (candidate): `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:346 gown_res_begin`
 - **gown_ck** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:112`; owner: `src/gpu_own.c`; size/formula: `(GOK_N) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:111`; owner: `src/gpu_own.c`; size/formula: `(GOK_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:130 gown_begin`, `src/gpu_own.c:169 gown_rawok`, `src/gpu_own.c:382 gown_ckf`, `src/gpu_own.c:447 gown_replay`, `src/gpu_own.c:472 gown_scan`, `src/gpu_own.c:503 gown_begin_chk`, `src/gpu_own.c:520 gown_region_done`, `src/gpu_own.c:542 gown_frame`, `src/gpu_own.c:552 gown_pbj_race`, `src/gpu_own.c:564 gown_dpc_hook`
-  - Writers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:130 gown_begin`, `src/gpu_own.c:169 gown_rawok`, `src/gpu_own.c:382 gown_ckf`, `src/gpu_own.c:447 gown_replay`, `src/gpu_own.c:472 gown_scan`, `src/gpu_own.c:542 gown_frame`, `src/gpu_own.c:552 gown_pbj_race`
+  - Readers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:168 gown_rawok`, `src/gpu_own.c:381 gown_ckf`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/gpu_own.c:502 gown_begin_chk`, `src/gpu_own.c:519 gown_region_done`, `src/gpu_own.c:541 gown_frame`, `src/gpu_own.c:551 gown_pbj_race`, `src/gpu_own.c:563 gown_dpc_hook`
+  - Writers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:168 gown_rawok`, `src/gpu_own.c:381 gown_ckf`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/gpu_own.c:541 gown_frame`, `src/gpu_own.c:551 gown_pbj_race`
 - **gown_rc** — array; 0 none open, n band rects, -1 mostly open = the full clear)
-  - Allocation / declaration / doc: `src/gpu_own.c:276`; owner: `src/gpu_own.c`; size/formula: `(8 * 4) * sizeof(s32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:275`; owner: `src/gpu_own.c`; size/formula: `(8 * 4) * sizeof(s32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:277 gown_clrfix`
-  - Writers (candidate): `src/gpu_own.c:277 gown_clrfix`
+  - Readers (candidate): `src/gpu_own.c:276 gown_clrfix`
+  - Writers (candidate): `src/gpu_own.c:276 gown_clrfix`
 - **gown_tcen** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:317`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:316`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:336 gown_unbind`
-  - Writers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:336 gown_unbind`
+  - Readers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:335 gown_unbind`
+  - Writers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:335 gown_unbind`
 - **gown_tlast** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:317`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:316`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/telem.c:1039 tl_freport`
-  - Writers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:336 gown_unbind`
+  - Writers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:335 gown_unbind`
 - **gown_fbold** — array; memory / other (bitmap); the last switch's 4 stage pointers
-  - Allocation / declaration / doc: `src/gpu_own.c:319`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:318`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:503 gown_begin_chk`
-  - Writers (candidate): `src/gpu_own.c:347 gown_res_begin`
+  - Readers (candidate): `src/gpu_own.c:502 gown_begin_chk`
+  - Writers (candidate): `src/gpu_own.c:346 gown_res_begin`
 - **gown_halo_rt** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:320`; owner: `src/gpu_own.c`; size/formula: `(9) * sizeof(const u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:319`; owner: `src/gpu_own.c`; size/formula: `(9) * sizeof(const u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:322 gown_tkind`
+  - Readers (candidate): `src/gpu_own.c:321 gown_tkind`
   - Writers (candidate): none observed
 - **gown_fbo** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:321`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(const u16)`
+  - Allocation / declaration / doc: `src/gpu_own.c:320`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(const u16)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:322 gown_tkind`, `src/gpu_own.c:347 gown_res_begin`, `src/gpu_own.c:503 gown_begin_chk`
-  - Writers (candidate): `src/gpu_own.c:322 gown_tkind`, `src/gpu_own.c:347 gown_res_begin`, `src/gpu_own.c:503 gown_begin_chk`
+  - Readers (candidate): `src/gpu_own.c:321 gown_tkind`, `src/gpu_own.c:346 gown_res_begin`, `src/gpu_own.c:502 gown_begin_chk`
+  - Writers (candidate): `src/gpu_own.c:321 gown_tkind`, `src/gpu_own.c:346 gown_res_begin`, `src/gpu_own.c:502 gown_begin_chk`
 - **gown_first** — array; gown_chk (declared above) - poke: 0 off, 1 rules + region scan, 2 + frame scan
-  - Allocation / declaration / doc: `src/gpu_own.c:373`; owner: `src/gpu_own.c`; size/formula: `(8) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:372`; owner: `src/gpu_own.c`; size/formula: `(8) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:382 gown_ckf`
-  - Writers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:382 gown_ckf`
+  - Readers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:381 gown_ckf`
+  - Writers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:381 gown_ckf`
 - **gown_ring** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:374`; owner: `src/gpu_own.c`; size/formula: `(32) * (4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:373`; owner: `src/gpu_own.c`; size/formula: `(32) * (4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:394 gown_who`, `src/gpu_own.c:520 gown_region_done`, `src/gpu_own.c:564 gown_dpc_hook`
-  - Writers (candidate): `src/gpu_own.c:394 gown_who`
+  - Readers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:393 gown_who`, `src/gpu_own.c:519 gown_region_done`, `src/gpu_own.c:563 gown_dpc_hook`
+  - Writers (candidate): `src/gpu_own.c:393 gown_who`
 - **gown_dpc** — array;
+  - Allocation / declaration / doc: `src/gpu_own.c:374`; owner: `src/gpu_own.c`; size/formula: `(24) * sizeof(u32)`
+  - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:563 gown_dpc_hook`
+  - Writers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:563 gown_dpc_hook`
+- **gown_fatal** — array;
   - Allocation / declaration / doc: `src/gpu_own.c:375`; owner: `src/gpu_own.c`; size/formula: `(24) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:564 gown_dpc_hook`
-  - Writers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:564 gown_dpc_hook`
-- **gown_fatal** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:376`; owner: `src/gpu_own.c`; size/formula: `(24) * sizeof(u32)`
-  - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:564 gown_dpc_hook`
+  - Readers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:563 gown_dpc_hook`
   - Writers (candidate): `src/dev/telem.c:1039 tl_freport`
 - **gown_fatal_ring** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:376`; owner: `src/gpu_own.c`; size/formula: `(32) * (4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:375`; owner: `src/gpu_own.c`; size/formula: `(32) * (4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:564 gown_dpc_hook`
+  - Readers (candidate): `src/dev/telem.c:1039 tl_freport`, `src/gpu_own.c:563 gown_dpc_hook`
   - Writers (candidate): none observed
 - **gs_clip** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:378`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:377`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:415 gown_meth`
-  - Writers (candidate): `src/gpu_own.c:415 gown_meth`
+  - Readers (candidate): `src/gpu_own.c:414 gown_meth`
+  - Writers (candidate): `src/gpu_own.c:414 gown_meth`
 - **gs_rect** — array;
+  - Allocation / declaration / doc: `src/gpu_own.c:377`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
+  - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/gpu_own.c:414 gown_meth`
+  - Writers (candidate): `src/gpu_own.c:414 gown_meth`
+- **gs_surf** — array;
+  - Allocation / declaration / doc: `src/gpu_own.c:377`; owner: `src/gpu_own.c`; size/formula: `(3) * sizeof(u32)`
+  - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
+  - Readers (candidate): `src/gpu_own.c:519 gown_region_done`
+  - Writers (candidate): `src/gpu_own.c:414 gown_meth`, `src/gpu_own.c:519 gown_region_done`
+- **gown_rt0** — array;
   - Allocation / declaration / doc: `src/gpu_own.c:378`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:415 gown_meth`
-  - Writers (candidate): `src/gpu_own.c:415 gown_meth`
-- **gs_surf** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:378`; owner: `src/gpu_own.c`; size/formula: `(3) * sizeof(u32)`
-  - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:520 gown_region_done`
-  - Writers (candidate): `src/gpu_own.c:415 gown_meth`, `src/gpu_own.c:520 gown_region_done`
-- **gown_rt0** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:379`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
-  - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:520 gown_region_done`
-  - Writers (candidate): `src/gpu_own.c:503 gown_begin_chk`, `src/gpu_own.c:520 gown_region_done`
+  - Readers (candidate): `src/gpu_own.c:519 gown_region_done`
+  - Writers (candidate): `src/gpu_own.c:502 gown_begin_chk`, `src/gpu_own.c:519 gown_region_done`
 - **gown_rth** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:380`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:379`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:503 gown_begin_chk`
-  - Writers (candidate): `src/gpu_own.c:503 gown_begin_chk`, `src/gpu_own.c:520 gown_region_done`
+  - Readers (candidate): `src/gpu_own.c:502 gown_begin_chk`
+  - Writers (candidate): `src/gpu_own.c:502 gown_begin_chk`, `src/gpu_own.c:519 gown_region_done`
 - **gown_cov** — array; every Present (telem.c): mode 2 scans the frame's words since the last Present, attributing each violation
-  - Allocation / declaration / doc: `src/gpu_own.c:540`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:539`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
-  - Writers (candidate): `src/gpu_own.c:542 gown_frame`
+  - Writers (candidate): `src/gpu_own.c:541 gown_frame`
 - **gown_cov0** — array; every Present (telem.c): mode 2 scans the frame's words since the last Present, attributing each violation
-  - Allocation / declaration / doc: `src/gpu_own.c:540`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:539`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:542 gown_frame`
-  - Writers (candidate): `src/gpu_own.c:542 gown_frame`
+  - Readers (candidate): `src/gpu_own.c:541 gown_frame`
+  - Writers (candidate): `src/gpu_own.c:541 gown_frame`
 
 ## src/gpu_quad.c
 
@@ -2773,21 +2770,21 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **g_resolve_surf** — array;
   - Allocation / declaration / doc: `src/gpu_res.c:17`; owner: `src/gpu_res.c`; size/formula: `(6) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/32_res_switch.asm:266 res_halo_apply`, `src/asm/34_msaa_resolve.asm:196 aa1x_use (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`, `src/gpu_res.c:31 sync_screen_alias`, `src/gpu_resolve.c:130 msaa_resolve`, `src/gpu_resolve.c:77 resolve_alloc`
-  - Writers (candidate): `src/asm/34_msaa_resolve.asm:196 aa1x_use (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`, `src/gpu_resolve.c:116 resolve_free`, `src/gpu_resolve.c:130 msaa_resolve`, `src/gpu_resolve.c:77 resolve_alloc`
+  - Readers (candidate): `src/asm/32_res_switch.asm:266 res_halo_apply`, `src/gpu_hybrid.c:232 hy_upscale`, `src/gpu_res.c:31 sync_screen_alias`, `src/gpu_resolve.c:130 msaa_resolve`, `src/gpu_resolve.c:77 resolve_alloc`
+  - Writers (candidate): `src/gpu_resolve.c:116 resolve_free`, `src/gpu_resolve.c:130 msaa_resolve`, `src/gpu_resolve.c:77 resolve_alloc`
 
 ## src/gpu_resolve.c
 
 - **g_resolve_state** — array;
   - Allocation / declaration / doc: `src/gpu_resolve.c:46`; owner: `src/gpu_resolve.c`; size/formula: `(0x260 / 4) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/34_msaa_resolve.asm:65 gown_ae (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:333 hy_direct (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:905 shot_gpu_copy (address; indirect access unknown)`, `src/gpu_resolve.c:130 msaa_resolve`
-  - Writers (candidate): `src/asm/34_msaa_resolve.asm:65 gown_ae (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:333 hy_direct (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:905 shot_gpu_copy (address; indirect access unknown)`, `src/gpu_resolve.c:130 msaa_resolve`
+  - Readers (candidate): `src/asm/34_msaa_resolve.asm:65 gown_ae (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:905 shot_gpu_copy (address; indirect access unknown)`, `src/gpu_hybrid.c:232 hy_upscale`, `src/gpu_resolve.c:130 msaa_resolve`
+  - Writers (candidate): `src/asm/34_msaa_resolve.asm:65 gown_ae (address; indirect access unknown)`, `src/asm/60_debug_tools.asm:905 shot_gpu_copy (address; indirect access unknown)`, `src/gpu_hybrid.c:232 hy_upscale`, `src/gpu_resolve.c:130 msaa_resolve`
 - **g_aa1x_surf** — array;
   - Allocation / declaration / doc: `src/gpu_resolve.c:49`; owner: `src/gpu_resolve.c`; size/formula: `(6) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/34_msaa_resolve.asm:65 gown_ae (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`, `src/gpu_resolve.c:102 aa1x_alloc`, `src/gpu_resolve.c:164 aa1x_begin`, `src/gpu_resolve.c:190 aa1x_setup_hook`
-  - Writers (candidate): `src/asm/34_msaa_resolve.asm:65 gown_ae (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:469 hy_upscale (address; indirect access unknown)`, `src/gpu_resolve.c:102 aa1x_alloc`, `src/gpu_resolve.c:93 aa1x_free`
+  - Readers (candidate): `src/asm/34_msaa_resolve.asm:65 gown_ae (address; indirect access unknown)`, `src/gpu_hybrid.c:232 hy_upscale`, `src/gpu_resolve.c:102 aa1x_alloc`, `src/gpu_resolve.c:164 aa1x_begin`, `src/gpu_resolve.c:190 aa1x_setup_hook`
+  - Writers (candidate): `src/asm/34_msaa_resolve.asm:65 gown_ae (address; indirect access unknown)`, `src/gpu_resolve.c:102 aa1x_alloc`, `src/gpu_resolve.c:93 aa1x_free`
 - **vis_ts** — array;
   - Allocation / declaration / doc: `src/gpu_resolve.c:219`; owner: `src/gpu_resolve.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
@@ -2882,12 +2879,12 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Allocation / declaration / doc: `src/interp.c:38`; owner: `src/interp.c`; size/formula: `sizeof(float)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/interp.c:180 ip_tick`, `src/interp.c:413 ip_begin`
-  - Writers (candidate): `src/asm/31_present_pacing.asm:373 ip_render_wrap`, `src/interp.c:180 ip_tick`
+  - Writers (candidate): `src/asm/31_present_pacing.asm:369 ip_render_wrap`, `src/interp.c:180 ip_tick`
 - **ip_pool_n** — global;
   - Allocation / declaration / doc: `src/interp.c:38`; owner: `src/interp.c`; size/formula: `sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/interp.c:180 ip_tick`
-  - Writers (candidate): `src/asm/31_present_pacing.asm:373 ip_render_wrap`
+  - Writers (candidate): `src/asm/31_present_pacing.asm:369 ip_render_wrap`
 - **i3_n** — array;
   - Allocation / declaration / doc: `src/interp.c:79`; owner: `src/interp.c`; size/formula: `(I3_N) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
@@ -3059,12 +3056,12 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **pbc_pool** — global;
   - Allocation / declaration / doc: `src/occ_pbj.c:37`; owner: `src/occ_pbj.c`; size/formula: `sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:447 gown_replay`, `src/gpu_own.c:472 gown_scan`, `src/occ_pbj.c:103 pbj_new`, `src/occ_pbj.c:165 pbj_pick`
-  - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:447 gown_replay`, `src/gpu_own.c:472 gown_scan`
+  - Readers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/occ_pbj.c:103 pbj_new`, `src/occ_pbj.c:165 pbj_pick`
+  - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`
 - **pbc_pool_sz** — global;
   - Allocation / declaration / doc: `src/occ_pbj.c:37`; owner: `src/occ_pbj.c`; size/formula: `sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:447 gown_replay`, `src/gpu_own.c:472 gown_scan`, `src/occ_pbj.c:103 pbj_new`
+  - Readers (candidate): `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/occ_pbj.c:103 pbj_new`
   - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`
 - **pbj_t5** — array;
   - Allocation / declaration / doc: `src/occ_pbj.c:45`; owner: `src/occ_pbj.c`; size/formula: `(8) * sizeof(u32)`
@@ -3074,7 +3071,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **pbj_cov** — array; the index counts of each; fresh = total - replay (the stock copy: ~count / 2 + count / 1022 + 1 ring dwords written by the CPU).
   - Allocation / declaration / doc: `src/occ_pbj.c:163`; owner: `src/occ_pbj.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:542 gown_frame`, `src/occ_pbj.c:165 pbj_pick`
+  - Readers (candidate): `src/gpu_own.c:541 gown_frame`, `src/occ_pbj.c:165 pbj_pick`
   - Writers (candidate): `src/occ_pbj.c:165 pbj_pick`
 - **pbc_t** — allocation via EXALLOC_OCC;
   - Allocation / declaration / doc: `src/occ_pbj.c:127`; owner: `src/occ_pbj.c`; size/formula: `PBC_N * sizeof(struct pbc_e)`
@@ -4700,7 +4697,6 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `s_gms4` at `src/asm/49_gpu_markers.asm:243` ((1) * (bytes('OLD+BSPN', 0)) * <span title="1 bytes">1 B</span>)
 - `s_gms5` at `src/asm/49_gpu_markers.asm:244` ((1) * (bytes('OLD+FX', 0)) * <span title="1 bytes">1 B</span>)
 - `s_gms6` at `src/asm/49_gpu_markers.asm:245` ((1) * (bytes('NONE', 0)) * <span title="1 bytes">1 B</span>)
-- `g_hy_rect` at `src/asm/50_zoom.asm:121` ((1) * (4) * <span title="4 bytes">4 B</span>)
 - `f_ostr` at `src/asm/60_debug_tools.asm:161` ((1) * (2) * <span title="2 bytes">2 B</span> + (1) * (1) * <span title="4 bytes">4 B</span>)
 - `f_oattr` at `src/asm/60_debug_tools.asm:165` ((1) * (3) * <span title="4 bytes">4 B</span>)
 - `bn_a` at `src/asm/60_debug_tools.asm:463` ((1) * (bytes('A', 0)) * <span title="1 bytes">1 B</span>)
@@ -4781,7 +4777,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `gov_gf_ord` at `src/gov.c:978` ((GF_NP) * sizeof(u8))
 - `mm_t0` at `src/gpu_arena.c:305` ((5u * MM_NB) * sizeof(struct gsurf))
 - `mm_t1` at `src/gpu_arena.c:305` ((5u * MM_NBM) * sizeof(struct gsurf))
-- `gown_cov` at `src/gpu_own.c:540` ((4) * sizeof(u32))
+- `gown_cov` at `src/gpu_own.c:539` ((4) * sizeof(u32))
 - `occ_pdbg` at `src/occ_objects.c:241` ((8) * sizeof(s32))
 - `pf_t0` at `src/pf.c:122` ((PF_NS) * sizeof(u32))
 - `pf_w0` at `src/pf.c:122` ((PF_NS) * sizeof(u32))
