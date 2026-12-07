@@ -384,7 +384,7 @@ if 'hybrid_begin' in S:
 
 # ===== v2.7j hybrid + MSAA =====
 print('\n== v2.7j hybrid with 2x MSAA')
-E.mu.mem_write(S['set_wideui'], b'\x00'); E.w32(S['g_req_msaa'], 1); E.w32(0x18F800, 0x1234); E.w32(S['g_force_reset'], 0)
+E.w32(S['g_req_msaa'], 1); E.w32(0x18F800, 0x1234); E.w32(S['g_force_reset'], 0)
 E.w32(0x18F800 + 0x2150 + 0x10, 0x9F2CF9FF)
 E.call(S['res_switch'], eax=2)
 print('  480W 2x: pp ms %x  hy temp %x  resolve %x' % (E.r32(S['g_pp'] + 0x10), E.r32(S['g_hy_va']), E.r32(S['g_resolve_va'])))
@@ -776,6 +776,28 @@ if 'tex_filter_hook' in S:
         E.mu.mem_write(S['set_pstats'], bytes([ps])); E.mu.mem_write(S['g_gmark'], bytes([ps])); E.w32(S['g_vw_cyc'], 0); E.call(S['vis_result_hook'], eax=10); vw.append(E.r32(S['g_vw_cyc']) > 0)
     del E.stubs[0x063460]
     print('    VIS WAIT accumulates: perf stats off %s, on %s' % tuple(vw))
+    # #404: flare visibility in C (gpu_resolve.c vis_result / vis_poll) through the asm stub, with D3D's status call stubbed (stock code, not ours)
+    vs = {'ready': True, 'cnt': 800}; keep = E.stubs[0x1810F0]
+    def vget(a):
+        if vs['ready']: E.w32(a[1], vs['cnt'])
+        return 0 if vs['ready'] else 1
+    E.stubs[0x1810F0] = ('getvis', 3, vget)
+    def vread(i, exp):
+        for r, v in ((UC_X86_REG_ESI, i), (UC_X86_REG_EDI, 0xE1), (UC_X86_REG_EBX, 0xB1), (UC_X86_REG_EBP, 0xB9)): E.mu.reg_write(r, v)
+        E.call(S['vis_result_hook'], eax=exp)
+        assert [E.mu.reg_read(r) for r in (UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBX, UC_X86_REG_EBP)] == [i, 0xE1, 0xB1, 0xB9], 'vis hook clobbered a callee-saved register'
+        return E.mu.reg_read(UC_X86_REG_EAX)
+    E.w32(S['g_vis_div'], 4); E.w32(S['g_vis_force'], 0); E.w32(S['g_vis_late'], 0); E.w32(S['g_vis_dbg_exp'], 0)
+    ok = [vread(5, 300)]                                  # ready: 800 samples / 4
+    vs['ready'] = False; vs['cnt'] = 1000
+    ok += [vread(5, 50), vread(200, 50)]                   # late: id 5 reads its cache (800 / 4), id 200 (no cache) reads 0
+    E.call(S['vis_poll']); ok += [E.r32(S['g_vis_late']), E.r32(S['g_vis_dbg_exp']), E.r32(S['g_vis_dbg_raw'])]
+    vs['ready'] = True; E.call(S['vis_poll']); vs['ready'] = False  # the poll while ready collects id 5's report (1000)
+    ok += [vread(5, 50)]
+    E.w32(S['g_vis_force'], 2); ok += [vread(5, 50)]       # ini override
+    print('    VIS read (ready, late, late uncached, late count, biggest test, its raw, after poll, forced): %s' % ok)
+    assert ok == [200, 200, 0, 2, 300, 800, 250, 500], ok
+    E.stubs[0x1810F0] = keep
     E.w32(S['g_vw_cyc'], 1400 * 300 * 6); E.w32(S['g_resolve_last_n'], 3); E.w32(S['g_res_cur'], 3)
     try: E.mu.mem_map(0xFD680000, 0x1000); E.w32(0xFD680500, 0x00011C01)   # NV2A PLL (nv2a_mhz reads it)
     except Exception: pass

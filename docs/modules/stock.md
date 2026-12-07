@@ -10,7 +10,7 @@ Keep unsafe integer-to-pointer operations at the retail boundary.
 
 `src/stock/stock.h`: shadow/camera/BSP/device layouts, offsets and stock-call declarations with static assertions.
 Camera 0x2FC6C8, window bounds 0x2FC6F4, frustum vertices 0x2FC7FC, frame counter 0x1F8C70 and device [0x192390] (`stk_cam`, `stk_frame`, `stk_dev`).
-D3D's AA-copy protocol addresses (`STK_D3D_AACOPY_SETUP` / `_SAVE` / `_RESTORE`, `STK_D3D_AA_QUAD`, `STK_D3D_FLUSH_STATE`, `STK_D3D_STARTPUSH`), Halo's screen target 0x2E35A4 (`STK_SCREEN_BB`) and the two InitFB tile-skip branches the 1080I patch NOPs (`STK_INITFB_COLOR_TILE` / `_DEPTH_TILE`), used by `src/gpu_resolve.c` (#403, each in `re/names.tsv`).
+D3D's AA-copy protocol addresses (`STK_D3D_AACOPY_SETUP` / `_SAVE` / `_RESTORE`, `STK_D3D_AA_QUAD`, `STK_D3D_FLUSH_STATE`, `STK_D3D_STARTPUSH`, and `STK_D3D_GETVIS`, the flare visibility status call of #404), Halo's screen target 0x2E35A4 (`STK_SCREEN_BB`) and the two InitFB tile-skip branches the 1080I patch NOPs (`STK_INITFB_COLOR_TILE` / `_DEPTH_TILE`), used by `src/gpu_resolve.c` (#403, each in `re/names.tsv`).
 The render camera copy 0x2FEB90 (window rect +0x2C = 0x2FEBBC, title-safe rect +0x34 = 0x2FEBC4: `STK_RENDER_CAMERA`), used by `src/gpu_hybrid.c` (#408, each in `re/names.tsv`).
 The associated shadow assembly thunks are owned by shadows in the module map, while implementing this layer’s ABI contract.
 

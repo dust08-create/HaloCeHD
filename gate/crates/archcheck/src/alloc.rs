@@ -1,21 +1,27 @@
-//! alloc - task 044a (issue #44 rule 1): a direct contiguous-memory allocation lives in the memory module only.
+//! alloc - task 044a (issue #44 rule 1, #438): a direct kernel allocation (contiguous memory, kernel pool, system memory,
+//! virtual memory) lives in the memory module only.
 //!
 //! Scans src/ (.c .h .asm .inc; src/gen is generated and skipped) for a use of
 //!   - a name: `MmAllocateContiguousMemory` / `MmAllocateContiguousMemoryEx` (also the asm pointer
 //!     `ptr_MmAllocateContiguous`), `XPhysicalAlloc`, `D3D_AllocContiguousMemory`, and the contiguous wrappers of this
 //!     tree: `se_kalloc`, `GS_KALLOC`, `gsurf_perm_alloc`, `gsurf_fbp_alloc`, `gsurf_mode_alloc`, `fr_contig_alloc`,
-//!     `fb_pool_alloc`;
+//!     `fb_pool_alloc`; and (#438) the other kernel allocators: `ExAllocatePool`, `ExAllocatePoolWithTag`,
+//!     `MmAllocateSystemMemory`, `NtAllocateVirtualMemory`, with the pool wrappers of this tree `EXALLOC`,
+//!     `EXALLOC_OCC`, `fr_pool_alloc`, `tl_dev_alloc` and the asm define `KIMP_EXALLOCATEPOOL`;
 //!   - a numeric literal (any spelling: 0x1D6728, 0x001D6728, 1926952, 1D6728h) equal to a stock import slot:
-//!     0x1D6728 (`MmAllocateContiguousMemoryEx`) or 0x1D66D4 (`MmAllocateContiguousMemory`), or the call encoding
+//!     0x1D6728 (`MmAllocateContiguousMemoryEx`), 0x1D66D4 (`MmAllocateContiguousMemory`), 0x1D66A0 (`ExAllocatePool`),
+//!     0x1D67DC (`ExAllocatePoolWithTag`), 0x1D6704 (`MmAllocateSystemMemory`) or 0x1D6688 (`NtAllocateVirtualMemory`),
+//!     or the call encoding
 //!     slot << 8 | 0x15 (0x1D672815, FF 15 imm32 read as a dword in the patch tables);
-//!   - a kernel export ordinal through `kx_export(...)` equal to 165 or 166 (any spelling).
+//!   - a kernel export ordinal through `kx_export(...)` equal to 165 / 166 (contiguous), 14 / 15 (pool), 167 (system memory) or 184 (virtual memory), any spelling.
 //!
 //! Comments and string / char literals are blanked first, so a mention in a comment does not count. The memory module
 //! (the "memory" entry of docs/modules/modules.json) is exempt. Any other site must be listed in
 //! tests/alloc_baseline.txt as `path:function reason`, function = the innermost enclosing C function (a prototype or a
 //! definition header counts as its own function; file scope: '<top>') or the nearest asm label. One line covers every
 //! site in that function. A baseline line that matches no site is reported as stale (a note, not a failure).
-//! Out of scope (known holes): D3D `CreateTexture` / `CreateSurface` / `CreateVertexBuffer`, `XMemAlloc`, names pasted
+//! Out of scope (known holes): the other kernel allocators (`ExAllocatePool` is covered, `MmAllocateContiguousMemory`
+//! is covered, but e.g. `MmCreateKernelStack`, `ObCreateObject`, `RtlAllocateHeap`), D3D `CreateTexture` / `CreateSurface` / `CreateVertexBuffer`, `XMemAlloc`, names pasted
 //! together by the preprocessor, and an indirect call through a register loaded with a slot value elsewhere.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -27,7 +33,7 @@ use crate::util::{asm_labels, label_at, line_of, load_allow, py_glob, py_int, py
 pub const BASELINE: &str = "tests/alloc_baseline.txt";
 const EXTS: [&str; 4] = [".c", ".h", ".asm", ".inc"];
 /// In regex alternation order (`MmAllocateContiguous(?:Memory(?:Ex)?)?` tried longest first).
-const NAMES: [&str; 12] = [
+const NAMES: [&str; 22] = [
     "MmAllocateContiguousMemoryEx",
     "MmAllocateContiguousMemory",
     "MmAllocateContiguous",
@@ -40,11 +46,23 @@ const NAMES: [&str; 12] = [
     "gsurf_mode_alloc",
     "fr_contig_alloc",
     "fb_pool_alloc",
+    "MEM_KALLOC",
+    "ExAllocatePoolWithTag",
+    "ExAllocatePool",
+    "MmAllocateSystemMemory",
+    "NtAllocateVirtualMemory",
+    "EXALLOC_OCC",
+    "EXALLOC",
+    "fr_pool_alloc",
+    "tl_dev_alloc",
+    "KIMP_EXALLOCATEPOOL",
 ];
-/// Stock kernel import slots of the two contiguous allocators.
-const SLOTS: [u128; 2] = [0x1D_6728, 0x1D_66D4];
-/// `MmAllocateContiguousMemory`, `MmAllocateContiguousMemoryEx`.
-const ORDINALS: [u128; 2] = [165, 166];
+/// Stock kernel import slots: the two contiguous allocators, then ExAllocatePool, ExAllocatePoolWithTag,
+/// MmAllocateSystemMemory, NtAllocateVirtualMemory (#438).
+const SLOTS: [u128; 6] = [0x1D_6728, 0x1D_66D4, 0x1D_66A0, 0x1D_67DC, 0x1D_6704, 0x1D_6688];
+/// `MmAllocateContiguousMemory`, `MmAllocateContiguousMemoryEx`, `ExAllocatePool`, `ExAllocatePoolWithTag`,
+/// `MmAllocateSystemMemory`, `NtAllocateVirtualMemory`.
+const ORDINALS: [u128; 6] = [165, 166, 14, 15, 167, 184];
 const C_KEYWORDS: [&str; 8] = ["if", "while", "for", "switch", "sizeof", "return", "__attribute__", "defined"];
 const C_TYPES: [&str; 13] =
     ["void", "int", "char", "float", "double", "long", "short", "unsigned", "signed", "struct", "const", "static", "inline"];
@@ -432,7 +450,7 @@ pub fn run(root: &Path) -> Report {
     }
     for s in &offenders {
         r.lines.push(format!(
-            "FAIL {}:{} in {}: direct contiguous allocation ({} {}) outside the memory module",
+            "FAIL {}:{} in {}: direct kernel allocation ({} {}) outside the memory module",
             s.path, s.line, s.func, s.kind, s.token
         ));
         r.lines.push(format!(
@@ -593,6 +611,66 @@ mod tests {
     }
 
     #[test]
+    fn kernel_pool_names_are_sites() {
+        for name in [
+            "ExAllocatePool",
+            "ExAllocatePoolWithTag",
+            "MmAllocateSystemMemory",
+            "NtAllocateVirtualMemory",
+            "EXALLOC",
+            "EXALLOC_OCC",
+            "fr_pool_alloc",
+            "tl_dev_alloc",
+            "KIMP_EXALLOCATEPOOL",
+        ] {
+            assert_eq!(sites(&format!("void f(void) {{ p = {name}(64); }}
+"), false), vec![s3("f", "name", name)], "{name}");
+        }
+        assert_eq!(sites("void f(void) { p = EXALLOC_OCCX(64); q = MY_EXALLOC(1); }
+", false).len(), 0);
+    }
+
+    #[test]
+    fn kernel_pool_slot_spellings() {
+        for slot in [0x1D_66A0u32, 0x1D_67DC, 0x1D_6704, 0x1D_6688] {
+            for tok in [format!("0x{slot:X}"), format!("0x00{slot:x}"), slot.to_string(), format!("{slot:X}h")] {
+                assert_eq!(sites(&format!("p = {tok};
+"), false).len(), 1, "{tok}");
+            }
+        }
+        assert_eq!(sites("p = 0x1D66A4;
+", false).len(), 0);
+    }
+
+    #[test]
+    fn kernel_pool_ordinals() {
+        for tok in ["14", "0xE", "15", "0x0F", "167", "0xA7", "184", "0xB8"] {
+            assert_eq!(sites(&format!("f = kx_export({tok});
+"), false).len(), 1, "{tok}");
+        }
+        assert_eq!(sites("f = kx_export(16);
+", false).len(), 0);
+    }
+
+    #[test]
+    fn pool_slot_call_encoding_in_asm() {
+        assert_eq!(sites("PATCH_D32 0x188B46, 0x1D66A015, x
+", true).len(), 1);
+        assert_eq!(sites("FR_KCALL call, 0x1D66A0, fr_pool_alloc
+", true).len(), 2);
+    }
+
+    #[test]
+    fn cli_pool_alloc_outside_memory_fails_inside_passes() {
+        let src = "void f(void) { p = (*(void *(**)(u32))0x1D66A0)(64); }
+";
+        let (ok, out) = run_tree(&[("src/hang.c", src)], "");
+        assert!(!ok && out.contains("src/hang.c") && out.contains("direct kernel allocation"), "{out}");
+        let (ok, out) = run_tree(&[("src/mem64.c", src)], "");
+        assert!(ok, "{out}");
+    }
+
+    #[test]
     fn deliberate_violation_fails() {
         let t =
             write_tree(&[("src/hang.c", "void f(void) { MmAllocateContiguousMemory(4096); }\n")], Some(r#"{"memory": ["src/mem64.c"]}"#));
@@ -641,6 +719,15 @@ mod tests {
         let (off, _, stale) = judge(&scan(&root), &allow.allow, &memory_files(&root).unwrap());
         assert_eq!(off.len(), 0, "{off:?}");
         assert_eq!(stale.len(), 0);
+    }
+
+    #[test]
+    fn cli_mem_kalloc_call_fails() {
+        let (ok, out) = run_tree(&[("src/ui_x.c", "void f(void) { g = MEM_KALLOC(4096, 0, 1, 0x1000, 4); }
+")], "");
+        assert!(!ok);
+        assert!(out.contains("FAIL src/ui_x.c:1 in f"), "{out}");
+        assert!(out.contains("MEM_KALLOC"), "{out}");
     }
 
     #[test]

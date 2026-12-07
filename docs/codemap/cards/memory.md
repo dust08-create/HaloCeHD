@@ -4,6 +4,7 @@ Own every buffer the mod owns or adds: offscreen surfaces, GPU-visible buffers, 
 
 State: default-on in release · FB pool; arena_on=0 (S2 off). verification not recorded.
 Release cave: <span title="8160 bytes">7.97 KB</span> (includes alignment).
+Release cave: <span title="8163 bytes">7.97 KB</span> (includes alignment).
 
 ## Routines
 

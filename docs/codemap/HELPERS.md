@@ -81,10 +81,10 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static void ar_take(void)` — `src/gpu_arena.c:135`; arena on: Halo's D3D quarter goes (as the stock path would release it), RT 2..6 headers cloned, then the stock textures Released; flavour: all
 - `u32 arena_switch(u32 w, u32 h)` — `src/gpu_arena.c:241`; ; flavour: all
 - `void arena_bind(u32 s)` — `src/gpu_arena.c:582`; rt74_srt (62_telem.asm, entry of D3D SetRenderTarget) while arena_act: s = the surface argument; flavour: (defined(TELEM))
-- `u32 resolve_alloc(u32 ms)` — `src/gpu_resolve.c:75`; (720P 4x does not fit the pool). 1 = allocated (the stub adds the BC_RESOLVE breadcrumb).; flavour: all
-- `void aa1x_free(void)` — `src/gpu_resolve.c:90`; the 1x composite surface for AA + dynamic resolution (every switch): S when the resolve surface and the IR mode exist, else freed; flavour: all
-- `void aa1x_alloc(u32 ir)` — `src/gpu_resolve.c:99`; ; flavour: all
-- `void resolve_free(void)` — `src/gpu_resolve.c:113`; the resolve surface back to the pool (before a switch; S first); flavour: all
+- `u32 resolve_alloc(u32 ms)` — `src/gpu_resolve.c:77`; (720P 4x does not fit the pool). 1 = allocated (the stub adds the BC_RESOLVE breadcrumb).; flavour: all
+- `void aa1x_free(void)` — `src/gpu_resolve.c:93`; the 1x composite surface for AA + dynamic resolution (every switch): S when the resolve surface and the IR mode exist, else freed; flavour: all
+- `void aa1x_alloc(u32 ir)` — `src/gpu_resolve.c:102`; ; flavour: all
+- `void resolve_free(void)` — `src/gpu_resolve.c:116`; the resolve surface back to the pool (before a switch; S first); flavour: all
 - `PBJ_GR static u32 pbj_free(const u32 *dev, u32 ci)` — `src/occ_pbj.c:97`; ; flavour: all
 - `static u32 dch_alloc(void)` — `src/occ_scenery.c:396`; ; flavour: all
 - `SE_NI u32 se_kalloc(u32 n, u32 prot)` — `src/seam.c:470`; ; flavour: all
@@ -105,6 +105,7 @@ All C functions are included, including static helpers; purpose groups are name/
 - `SE_NI u32 sems_build(struct sem_part *p, const struct sem_rec *r)` — `src/seam_skin.c:106`; build (first draw; the scratch is one transient allocation); flavour: all
 - `static void ss_pool_get(void)` — `src/shotfs.c:74`; ; flavour: all
 - `static int tkd_alloc(void)` — `src/tick.c:129`; ; flavour: all
+- `static u32 ui_salloc(u32 n) /* zeroed, 4-aligned; 0 on overflow */` — `src/ui_inject.c:69`; ; flavour: all
 ## file IO
 
 - `static u32 bu_dec(char *d, u32 k, u32 v)` — `src/dev/burst.c:291`; writing: JSON + raw files; flavour: ((defined(TELEM))) && (all)
@@ -227,11 +228,11 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static inline void ip_q2m(const float *q, float *m)` — `src/interp.c:271`; ; flavour: all
 - `static inline void ip_node(float *d, const float *p, const float *c, float a)` — `src/interp.c:280`; one node: d = blend(p, c); position / scale lerp; flavour: all
 - `static inline void ip_follow(float *d, const float *b0, const float *c0, const float *c)` — `src/interp.c:307`; node k follows the blended root: d = B0 * C0^-1 * C (rigid, with the root's scale ratio); flavour: all
-- `static inline int clampi(int v, int lo, int hi)` — `src/occ.c:171`; ; flavour: all
-- `static inline int floori(float v)` — `src/occ.c:176`; floor for |v| < 2^30 without libm; flavour: all
-- `static inline void dec_normal(u32 w, float *n)` — `src/occ.c:187`; compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed); flavour: all
-- `static inline void proj(const float *v, float *s)` — `src/occ.c:194`; view -> screen x, y (buffer pixels) and q; flavour: all
-- `static inline void zspan(int y, int xl, int xr)` — `src/occ.c:215`; ; flavour: all
+- `static inline int clampi(int v, int lo, int hi)` — `src/occ.c:170`; ; flavour: all
+- `static inline int floori(float v)` — `src/occ.c:175`; floor for |v| < 2^30 without libm; flavour: all
+- `static inline void dec_normal(u32 w, float *n)` — `src/occ.c:186`; compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed); flavour: all
+- `static inline void proj(const float *v, float *s)` — `src/occ.c:193`; view -> screen x, y (buffer pixels) and q; flavour: all
+- `static inline void zspan(int y, int xl, int xr)` — `src/occ.c:214`; ; flavour: all
 - `static void proj_setup(void)` — `src/occ_draw.c:14`; ; flavour: all
 - `static __attribute__((noinline)) const float *vproj_miss(const u8 *vb, u32 stride, u16 ix, u32 k)` — `src/occ_draw.c:27`; ; flavour: all
 - `static inline __attribute__((always_inline)) const float *vproj(const u8 *vb, u32 stride, u16 ix)` — `src/occ_draw.c:48`; ; flavour: all
@@ -382,6 +383,9 @@ All C functions are included, including static helpers; purpose groups are name/
 - `PF_CO u32 sem_pfpart(const u8 *part, const u8 *sh, u32 cl, const float *sc)` — `src/seam_pf.c:70`; one part of a candidate: 0 nothing to do, 1 built / streaming, 2 refused (budget / pool: stop); flavour: all
 - `static u32 ss_cat(u32 k, const char *s)` — `src/shotfs.c:56`; Keep the implicit ss_p argument: str_cat's extra destination argument grows release .; flavour: all
 - `static inline int32_t stk_vtype_stride(uint32_t t)` — `src/stock/stock.h:110`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline int32_t stk_vtype_stride(uint32_t t)` — `src/stock/stock.h:112`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static u32 ui_ustr(const u32 *s, u32 n, u32 ref)` — `src/ui_inject.c:82`; a ustr tag from n UTF-16 pointers, every ref copied from the template ref; flavour: all
+- `static u32 ui_page(u32 pg)` — `src/ui_inject.c:109`; one page: main ustr, help ustr + help box, labels + rows, header, menu, screen (inside ui_inject, WP off). 0 = out of scratch; flavour: all
 ## subsystem helpers
 
 - `static inline void rc_outb(u16 p, u8 v)` — `src/crash_rel.c:20`; ; flavour: ((!defined(TELEM) && !defined(PLAYTEST))) && (all)
@@ -758,13 +762,16 @@ All C functions are included, including static helpers; purpose groups are name/
 - `void b42_clear(void)` — `src/gpu_own.c:303`; ; flavour: (defined(TELEM))
 - `void sync_screen_alias(void)` — `src/gpu_res.c:31`; frame at the back buffer that frame will render into.; flavour: all
 - `u32 loading_present(void)` — `src/gpu_res.c:68`; (res_request_for_map) with the override already off.; flavour: all
-- `static u32 rs_size(void)` — `src/gpu_resolve.c:55`; the pitch-aligned size of a 1x surface like the front buffer template (dev+0x2168), from its Size word; 0 = no template; flavour: all
-- `static void rs_header(u32 *surf, u32 va)` — `src/gpu_resolve.c:63`; the surface header for a block: the front buffer's, Data = the physical address, no fence, no refcount below 0x100; flavour: all
-- `void msaa_resolve(u32 ms, u32 w, u32 h)` — `src/gpu_resolve.c:127`; 0x719B0 reads it back through the screen texture, so ALPHA is copied too (D3D's copy sets ALPHAOP = DISABLE: RGB only).; flavour: all
-- `void aa1x_begin(void)` — `src/gpu_resolve.c:161`; end of hy_upscale (state restored): the render target and Halo's screen target = S for the HUD; flavour: all
-- `void aa1x_present(void)` — `src/gpu_resolve.c:174`; present_hook before D3D_PRESENT (the stub tests g_aa1x_on): targets back; Present copies from S (aa1x_setup_hook); flavour: all
-- `void GC_STD aa1x_setup_hook(u32 *state, const u32 *dst, u32 src, u32 filter)` — `src/gpu_resolve.c:187`; esi for StartPush; edx and ecx are reloaded from the stack), and C keeps ebx / esi / edi / ebp.; flavour: all
-- `void tile1080_apply(void)` — `src/gpu_resolve.c:196`; become NOPs. Called every res_switch (idempotent); CR0.WP off around the stores, as crash_rel.c rc_patch.; flavour: all
+- `static u32 rs_size(void)` — `src/gpu_resolve.c:57`; the pitch-aligned size of a 1x surface like the front buffer template (dev+0x2168), from its Size word; 0 = no template; flavour: all
+- `static void rs_header(u32 *surf, u32 va)` — `src/gpu_resolve.c:65`; the surface header for a block: the front buffer's, Data = the physical address, no fence, no refcount below 0x100; flavour: all
+- `void msaa_resolve(u32 ms, u32 w, u32 h)` — `src/gpu_resolve.c:130`; 0x719B0 reads it back through the screen texture, so ALPHA is copied too (D3D's copy sets ALPHAOP = DISABLE: RGB only).; flavour: all
+- `void aa1x_begin(void)` — `src/gpu_resolve.c:164`; end of hy_upscale (state restored): the render target and Halo's screen target = S for the HUD; flavour: all
+- `void aa1x_present(void)` — `src/gpu_resolve.c:177`; present_hook before D3D_PRESENT (the stub tests g_aa1x_on): targets back; Present copies from S (aa1x_setup_hook); flavour: all
+- `void GC_STD aa1x_setup_hook(u32 *state, const u32 *dst, u32 src, u32 filter)` — `src/gpu_resolve.c:190`; esi for StartPush; edx and ecx are reloaded from the stack), and C keeps ebx / esi / edi / ebp.; flavour: all
+- `void tile1080_apply(void)` — `src/gpu_resolve.c:199`; become NOPs. Called every res_switch (idempotent); CR0.WP off around the stores, as crash_rel.c rc_patch.; flavour: all
+- `static u32 vis_get(u32 id)` — `src/gpu_resolve.c:226`; ; flavour: all
+- `u32 vis_result(u32 id, u32 expected, u32 *wait_run)` — `src/gpu_resolve.c:241`; as a wait (FLARE_WAIT, g_wait_all, g_wait_run: phase CPU does not count it); in the dev flavours the dev scopes inside it are taken out.; flavour: all
+- `void vis_poll(void)` — `src/gpu_resolve.c:261`; gm_bsp1e (before the culler): collect the late reports of the previous frame (the stub keeps every register); flavour: all
 - `static inline float minf(float a, float b)` — `src/hal/fmath.h:6`; ; flavour: (!defined(H720_HAL_FMATH_H))
 - `static inline float maxf(float a, float b)` — `src/hal/fmath.h:7`; ; flavour: (!defined(H720_HAL_FMATH_H))
 - `static int32_t pj_pix(float f, int32_t origin, int32_t size) /* .pix */` — `src/hal/proj.c:51`; ; flavour: all
@@ -802,13 +809,13 @@ All C functions are included, including static helpers; purpose groups are name/
 - `void ip_begin(void)` — `src/interp.c:413`; ; flavour: all
 - `void ip_end(void)` — `src/interp.c:549`; skips it if the object was deleted or its slot recycled while rendering (no write through a stale pointer).; flavour: all
 - `void occ_ov_syms(void)` — `src/occ.c:92`; ; flavour: all
-- `void *memset(void *d, int c, u32 n)` — `src/occ.c:127`; ; flavour: all
-- `void *memcpy(void *d, const void *s, u32 n)` — `src/occ.c:128`; ; flavour: all
-- `static inline void cv_leave_i(u32 *p)` — `src/occ.c:157`; ; flavour: (defined(TELEM))
-- `static inline float fabsf_(float a)` — `src/occ.c:174`; ; flavour: all
-- `static inline void view(const float *w, float *o)` — `src/occ.c:178`; ; flavour: all
-- `u32 occ_frame(void)` — `src/occ.c:230`; ; flavour: all
-- `void occ_publish(void)` — `src/occ.c:294`; ; flavour: all
+- `void *memset(void *d, int c, u32 n)` — `src/occ.c:126`; ; flavour: all
+- `void *memcpy(void *d, const void *s, u32 n)` — `src/occ.c:127`; ; flavour: all
+- `static inline void cv_leave_i(u32 *p)` — `src/occ.c:156`; ; flavour: (defined(TELEM))
+- `static inline float fabsf_(float a)` — `src/occ.c:173`; ; flavour: all
+- `static inline void view(const float *w, float *o)` — `src/occ.c:177`; ; flavour: all
+- `u32 occ_frame(void)` — `src/occ.c:229`; ; flavour: all
+- `void occ_publish(void)` — `src/occ.c:293`; ; flavour: all
 - `void occ_bsp_range(u16 *idx, u32 ntri, const u8 *vb, u32 stride, u32 alpha)` — `src/occ_cull.c:27`; ; flavour: all
 - `void occ_restore(void)` — `src/occ_cull.c:50`; ; flavour: all
 - `void occ_restore_win(void)` — `src/occ_cull.c:70`; for a BSP-less shot), then the undo of the last window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.; flavour: all
@@ -1326,6 +1333,20 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static inline void stk_cam(struct stock_cam *o)` — `src/stock/stock.h:96`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
 - `static inline stock_ptr_t stk_bsp_ib(void)` — `src/stock/stock.h:108`; receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor)); flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
 - `static inline uint32_t stk_slot_base(uint32_t list)` — `src/stock/stock.h:109`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline uint32_t stk_rd32(stock_ptr_t p)` — `src/stock/stock.h:82`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline uint16_t stk_rd16(stock_ptr_t p)` — `src/stock/stock.h:83`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline float stk_rdf(stock_ptr_t p)` — `src/stock/stock.h:84`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline stock_ptr_t stk_dev(void)` — `src/stock/stock.h:85`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline uint32_t stk_frame(void)` — `src/stock/stock.h:86`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline void stk_dev_scis(stock_ptr_t dev, struct stock_d3d_scis *o)` — `src/stock/stock.h:87`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline void stk_dev_vp(stock_ptr_t dev, struct stock_d3d_vp *o)` — `src/stock/stock.h:89`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline void stk_d3d_set_scissors(uint32_t n, uint32_t exclusive, const int32_t (*rects)[4])` — `src/stock/stock.h:91`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline void stk_d3d_set_rt(stock_ptr_t colour, stock_ptr_t depth)` — `src/stock/stock.h:93`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline void stk_d3d_set_vp(const struct stock_d3d_vp *vp)` — `src/stock/stock.h:95`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline void stk_shadow(stock_ptr_t p, struct stock_shadow *o)` — `src/stock/stock.h:97`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline void stk_cam(struct stock_cam *o)` — `src/stock/stock.h:98`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline stock_ptr_t stk_bsp_ib(void)` — `src/stock/stock.h:110`; receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor)); flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
+- `static inline uint32_t stk_slot_base(uint32_t list)` — `src/stock/stock.h:111`; ; flavour: (!defined(H720_STOCK_H)) && (!defined(STOCK_MODEL))
 - `NMX_GR static const u8 *nmx_obj(u32 handle, u32 *hdr_out)` — `src/tick.c:28`; ; flavour: all
 - `NMX_GR static u32 nmx_sum(const u32 *p, u32 n, u32 s)` — `src/tick.c:40`; ; flavour: all
 - `NMX_GR static u32 nmx_nodes(const u8 *o)` — `src/tick.c:47`; node count (model tag) - 0 = not usable; flavour: all
@@ -1351,6 +1372,18 @@ All C functions are included, including static helpers; purpose groups are name/
 - `void att_post(u32 cyc)` — `src/tick.c:484`; ; flavour: all
 - `u32 obi_pre(u32 handle)` — `src/tick.c:505`; ; flavour: all
 - `void obi_post(void)` — `src/tick.c:544`; ; flavour: all
+- `static inline void ui_cp(u32 d, u32 s, u32 n)` — `src/ui_inject.c:64`; rep movsb / stosb: the asm's copies (the module memcpy is a byte loop); flavour: all
+- `static inline void ui_zero(u32 d, u32 n)` — `src/ui_inject.c:65`; ; flavour: all
+- `static u32 ui_tagid(u32 k)` — `src/ui_inject.c:67`; ; flavour: all
+- `static u32 ui_clone(u32 s, u32 n)` — `src/ui_inject.c:77`; ; flavour: all
+- `static u32 ui_wbytes(const u16 *s)` — `src/ui_inject.c:79`; ; flavour: all
+- `static void ui_child(u32 src, u32 dst, u32 id, s32 dy)` — `src/ui_inject.c:99`; a child ref copied from the template, its dependency id set, and its v offset when dy != -1; flavour: all
+- `static u32 ui_row_label(u32 v)` — `src/ui_inject.c:106`; ; flavour: all
+- `static inline u32 ui_wp_off(void)` — `src/ui_inject.c:219`; CR0.WP off + cli (crash_rel.c pattern); the hook's popfd restores IF; flavour: all
+- `static inline void ui_wp_on(u32 c)` — `src/ui_inject.c:225`; ; flavour: all
+- `static u32 ui_build(u32 orig)` — `src/ui_inject.c:228`; The write phase. 0 = out of scratch (the caller restores CR0 and leaves the tag array as it was).; flavour: all
+- `void ui_inject(void)` — `src/ui_inject.c:333`; Runs after every map load (the hook in 20_menu.asm: pushad / pushfd around the call); acts on ui.map only.; flavour: all
+- `void ui_boot(void)` — `src/ui_inject.c:366`; 0x3A6000-0x19A6000).; flavour: all
 ## timing
 
 - `static void bu_rdtsc(u32 *lo, u32 *hi)` — `src/dev/burst.c:128`; Capture timestamps need both TSC halves from one read; rdtsc32 discards the high half.; flavour: ((defined(TELEM))) && (all)
@@ -1387,20 +1420,24 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - identical small body hash 1527590e9ac4: `i3_pmc` (src/interp.c:81), `se_rdpmc` (src/seam_model.c:2165)
 - identical small body hash 2141d0fd292d: `i3_tsc` (src/interp.c:82), `pf_now` (src/pf.h:32)
 - identical small body hash 8c499f955c32: `minf` (src/hal/fmath.h:6), `sc_min` (src/seam_ctr.c:252)
-- normalized name stem : `dk_wrap` (src/dev/disk_sim.c:165), `fabsf_` (src/occ.c:174), `ov_wrap` (src/pf_ov.c:109), `c36_hook` (src/seam_model.c:293)
+- normalized name stem : `dk_wrap` (src/dev/disk_sim.c:165), `fabsf_` (src/occ.c:173), `ov_wrap` (src/pf_ov.c:109), `c36_hook` (src/seam_model.c:293)
 - normalized name stem acc: `nm_acc` (src/dev/telem.c:1573), `tu_acc` (src/dev/telem.c:1587)
 - normalized name stem account: `m64_account` (src/dev/mem64.c:122), `ss_account` (src/shotfs.c:116)
 - normalized name stem add: `hl_add64` (src/dev/hl315.c:140), `pj_add` (src/hal/proj_int.h:26)
-- normalized name stem alloc: `hy_alloc` (src/dev/occ_hyb.c:256), `resolve_alloc` (src/gpu_resolve.c:75), `aa1x_alloc` (src/gpu_resolve.c:99), `dch_alloc` (src/occ_scenery.c:396), `sem_alloc` (src/seam_model.c:473), `tkd_alloc` (src/tick.c:129)
+- normalized name stem alloc: `hy_alloc` (src/dev/occ_hyb.c:256), `resolve_alloc` (src/gpu_resolve.c:77), `aa1x_alloc` (src/gpu_resolve.c:102), `dch_alloc` (src/occ_scenery.c:396), `sem_alloc` (src/seam_model.c:473), `tkd_alloc` (src/tick.c:129)
 - normalized name stem anim: `psub_anim` (src/dev/psub.c:91), `tkd_anim` (src/tick.c:147)
 - normalized name stem apply: `gcs_apply` (src/gov.c:308), `hy_apply` (src/gpu_hybrid.c:89), `tile1080_apply` (src/gpu_resolve.c:196), `rate_apply` (src/playtest/pt_rate.c:46)
 - normalized name stem arm: `rc_arm` (src/crash_rel.c:57), `bu_arm` (src/dev/burst.c:150), `hg_arm` (src/dev/hang.c:135)
 - normalized name stem bc: `b8_bc` (src/occ_tests.c:77), `sc_bc` (src/seam_ctr.c:342)
 - normalized name stem begin: `hybrid_begin` (src/gpu_hybrid.c:136), `gown_begin` (src/gpu_own.c:130), `push_begin` (src/gpu_push.c:44), `aa1x_begin` (src/gpu_resolve.c:161), `gspan_begin` (src/gpu_span.c:55), `ip_begin` (src/interp.c:413), `dev_begin` (src/pf.h:223), `sc_begin` (src/seam_ctr.c:472), `seh_begin` (src/seam_model.c:2213)
+- normalized name stem apply: `gcs_apply` (src/gov.c:308), `tile1080_apply` (src/gpu_resolve.c:199), `rate_apply` (src/playtest/pt_rate.c:46)
+- normalized name stem arm: `rc_arm` (src/crash_rel.c:57), `bu_arm` (src/dev/burst.c:150), `hg_arm` (src/dev/hang.c:135)
+- normalized name stem bc: `b8_bc` (src/occ_tests.c:77), `sc_bc` (src/seam_ctr.c:342)
+- normalized name stem begin: `gown_begin` (src/gpu_own.c:130), `push_begin` (src/gpu_push.c:44), `aa1x_begin` (src/gpu_resolve.c:164), `gspan_begin` (src/gpu_span.c:55), `ip_begin` (src/interp.c:413), `dev_begin` (src/pf.h:223), `sc_begin` (src/seam_ctr.c:472), `seh_begin` (src/seam_model.c:2213)
 - normalized name stem bind: `arena_bind` (src/gpu_arena.c:582), `rt_bind` (src/hal/rt.c:43)
-- normalized name stem boot: `hg_boot` (src/dev/hang.c:148), `m64_boot` (src/dev/mem64.c:352), `ss_boot` (src/shotfs.c:84)
+- normalized name stem boot: `hg_boot` (src/dev/hang.c:148), `m64_boot` (src/dev/mem64.c:352), `ss_boot` (src/shotfs.c:84), `ui_boot` (src/ui_inject.c:366)
 - normalized name stem box: `range_box` (src/occ_level.c:239), `box8` (src/occ_tests.c:90), `sdb_box` (src/seam_hyb.c:618)
-- normalized name stem build: `mm_build` (src/gpu_arena.c:334), `sc_build` (src/seam_ctr.c:369), `semh_build` (src/seam_hyb.c:166), `semk_build` (src/seam_hyb.c:354), `sem_build` (src/seam_model.c:908), `sems_build` (src/seam_skin.c:106)
+- normalized name stem build: `mm_build` (src/gpu_arena.c:334), `sc_build` (src/seam_ctr.c:369), `semh_build` (src/seam_hyb.c:166), `semk_build` (src/seam_hyb.c:354), `sem_build` (src/seam_model.c:908), `sems_build` (src/seam_skin.c:106), `ui_build` (src/ui_inject.c:228)
 - normalized name stem bump: `gown_bump` (src/gpu_own.c:123), `seh_bump` (src/seam_model.c:2223)
 - normalized name stem calibrate: `hl_calibrate` (src/dev/hl315.c:112), `s9_calibrate` (src/dev/s291.c:78)
 - normalized name stem call: `psub_call` (src/dev/psub.c:55), `sc_call` (src/dev/scall.c:30), `cbsp_call` (src/dev/telem.c:1339)
@@ -1416,6 +1453,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem collect: `hyb_collect` (src/dev/occ_hyb.c:540), `t0d_collect` (src/dev/t0d.c:275)
 - normalized name stem copy: `bu_copy` (src/dev/burst.c:186), `tl_copy` (src/dev/telem.c:219), `ip_copy` (src/interp.c:141), `range_copy` (src/occ_level.c:78), `sc_copy1` (src/seam_ctr.c:293), `sc_copy` (src/seam_ctr.c:335)
 - normalized name stem count: `t163_count` (src/dev/trap163.c:66), `scis_count` (src/hal/scis.c:19)
+- normalized name stem cp: `se_cp3` (src/seam.c:442), `ui_cp` (src/ui_inject.c:64)
 - normalized name stem crc: `tl_crc` (src/dev/telem.c:1160), `fx_crc` (src/fsx.c:85)
 - normalized name stem cut: `t0d_cut` (src/dev/t0d.c:181), `semh_cut` (src/seam_hyb.c:278)
 - normalized name stem dec: `bu_dec` (src/dev/burst.c:291), `ov_dec` (src/pf_ov.c:50), `ss_dec4` (src/shotfs.c:57)
@@ -1437,15 +1475,17 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem fopen: `tl_fopen` (src/dev/telem.c:611), `tl_fopen2` (src/dev/telem.c:612)
 - normalized name stem fp: `range_fp` (src/occ_level.c:150), `nmx_fp` (src/tick.c:68)
 - normalized name stem frame: `burst_frame` (src/dev/burst.c:471), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:317), `fr_frame` (src/dev/fr.c:67), `hl_frame` (src/dev/hl315.c:142), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `s291_frame` (src/dev/s291.c:115), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1472), `gu_frame` (src/gov.c:691), `gf_frame` (src/gov.c:1118), `gov_frame` (src/gov.c:1148), `gov_frame` (src/gov.c:1497), `gov_frame` (src/gov.c:1515), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `occ_frame` (src/occ.c:230), `pf_frame` (src/pf.c:306), `dev_frame` (src/pf.h:266), `pt_frame` (src/playtest/playtest.c:26), `seam_frame` (src/seam.c:2416), `semh_frame` (src/seam_hyb.c:512), `sb_frame` (src/seam_model.c:1442), `rk_frame` (src/seam_model.c:1757), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:84)
+- normalized name stem frame: `burst_frame` (src/dev/burst.c:471), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:317), `fr_frame` (src/dev/fr.c:67), `hl_frame` (src/dev/hl315.c:142), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `s291_frame` (src/dev/s291.c:115), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1472), `gu_frame` (src/gov.c:691), `gf_frame` (src/gov.c:1118), `gov_frame` (src/gov.c:1148), `gov_frame` (src/gov.c:1497), `gov_frame` (src/gov.c:1515), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `occ_frame` (src/occ.c:229), `pf_frame` (src/pf.c:306), `dev_frame` (src/pf.h:266), `pt_frame` (src/playtest/playtest.c:26), `seam_frame` (src/seam.c:2416), `semh_frame` (src/seam_hyb.c:512), `sb_frame` (src/seam_model.c:1442), `rk_frame` (src/seam_model.c:1757), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:86)
 - normalized name stem frame_read: `gocc_frame_read` (src/dev/gocc.c:79), `gocc_frame_read2` (src/dev/gocc.c:171)
-- normalized name stem free: `aa1x_free` (src/gpu_resolve.c:90), `resolve_free` (src/gpu_resolve.c:113), `pbj_free` (src/occ_pbj.c:97), `se_free` (src/seam.c:536)
+- normalized name stem free: `aa1x_free` (src/gpu_resolve.c:93), `resolve_free` (src/gpu_resolve.c:116), `pbj_free` (src/occ_pbj.c:97), `se_free` (src/seam.c:536)
 - normalized name stem fsave: `tl_fsave` (src/dev/telem.c:1171), `sc_fsave` (src/seam_ctr.c:906)
 - normalized name stem full: `sc_full` (src/seam_ctr.c:167), `nmx_full` (src/tick.c:61)
 - normalized name stem fus: `sc_fus` (src/seam_ctr.c:211), `sc_fus16` (src/seam_ctr.c:212)
+- normalized name stem get: `tl_get` (src/dev/telem.c:741), `vis_get` (src/gpu_resolve.c:226)
 - normalized name stem glin: `hs_glin` (src/dev/occ_hyb.c:86), `pbj_glin` (src/occ_pbj.c:91)
 - normalized name stem h: `m64_h` (src/dev/mem64.c:164), `ip_h` (src/interp.c:299), `pc_h` (src/playtest/pt_crash.c:66)
 - normalized name stem hdr: `ar_hdr` (src/gpu_arena.c:99), `mm_hdr` (src/gpu_arena.c:323), `push_hdr` (src/gpu_push.c:57), `gsurf_hdr` (src/gpu_surf.c:115)
-- normalized name stem header: `fr_header` (src/dev/fr.c:41), `rs_header` (src/gpu_resolve.c:63)
+- normalized name stem header: `fr_header` (src/dev/fr.c:41), `rs_header` (src/gpu_resolve.c:65)
 - normalized name stem hidden: `tri_hidden` (src/occ_cull.c:154), `tri_hidden0` (src/occ_cull.c:166), `box_hidden` (src/occ_raster.c:312), `box_hidden0` (src/occ_raster.c:327)
 - normalized name stem hist: `cv_hist` (src/dev/cv0.c:123), `t0d_hist` (src/dev/t0d.c:178)
 - normalized name stem idle: `gown_idle` (src/gpu_own.c:182), `shb_idle` (src/shd_batch.c:237)
@@ -1482,6 +1522,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem open: `dkb_open` (src/dev/disk_sim.c:413), `fx_open` (src/fsx.c:160), `ss_open` (src/shotfs.c:64)
 - normalized name stem p: `gr_p` (src/gov.c:599), `p10` (src/playtest/playtest.c:65), `pv3` (src/playtest/playtest.c:67)
 - normalized name stem pair: `hy_pair` (src/gpu_hybrid.c:78), `ov_pair` (src/pf_ov.c:68)
+- normalized name stem page: `ar_page` (src/gpu_arena.c:78), `ui_page` (src/ui_inject.c:109)
 - normalized name stem part: `occ_part` (src/occ_objects.c:246), `part0` (src/occ_objects.c:268)
 - normalized name stem patches: `ps_patches` (src/dev/psub.c:196), `s9_patches` (src/dev/s291.c:56)
 - normalized name stem pc: `s291_pc` (src/pf.h:336), `pc` (src/playtest/playtest.c:50), `sems_pc` (src/seam_skin.c:24)
@@ -1489,17 +1530,17 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem pfree: `se_pfree` (src/seam.c:530), `sem_pfree` (src/seam_model.c:500)
 - normalized name stem pick: `gv_pick` (src/gov.c:926), `pbj_pick` (src/occ_pbj.c:165), `ss_pick` (src/shotfs.c:251)
 - normalized name stem pmc: `i303_pmc1` (src/dev/i303.c:17), `i3_pmc` (src/interp.c:81)
-- normalized name stem poll: `cv_poll` (src/dev/cv0.c:220), `tl_poll` (src/dev/telem.c:377), `sc_poll` (src/seam_ctr.c:414), `ss_poll` (src/shotfs.c:331)
+- normalized name stem poll: `cv_poll` (src/dev/cv0.c:220), `tl_poll` (src/dev/telem.c:377), `vis_poll` (src/gpu_resolve.c:261), `sc_poll` (src/seam_ctr.c:414), `ss_poll` (src/shotfs.c:331)
 - normalized name stem pool_alloc: `fr_pool_alloc` (src/dev/fr.c:143), `fb_pool_alloc` (src/fb_pool.c:61)
 - normalized name stem pool_free: `fr_pool_free` (src/dev/fr.c:211), `fb_pool_free` (src/fb_pool.c:83)
 - normalized name stem pop: `hl_pop` (src/dev/hl315.c:55), `hy_pop` (src/dev/occ_hyb.c:388)
 - normalized name stem post: `burst_post` (src/dev/burst.c:240), `ea_post` (src/dev/ea_skin.c:97), `gocc_post` (src/dev/gocc.c:128), `seam_post` (src/seam.c:2147), `sc_post` (src/seam_ctr.c:657), `sls_post` (src/seam_ls.c:68), `tkd_post` (src/tick.c:312), `nmx_post` (src/tick.c:391), `aip_post` (src/tick.c:439), `att_post` (src/tick.c:484), `obi_post` (src/tick.c:544)
 - normalized name stem pre: `ea_pre` (src/dev/ea_skin.c:86), `sls_pre` (src/seam_ls.c:53), `tkd_pre` (src/tick.c:284), `nmx_pre` (src/tick.c:331), `aip_pre` (src/tick.c:420), `att_pre` (src/tick.c:454), `obi_pre` (src/tick.c:505)
-- normalized name stem present: `hyb_present` (src/dev/occ_hyb.c:484), `loading_present` (src/gpu_res.c:68), `aa1x_present` (src/gpu_resolve.c:174)
+- normalized name stem present: `hyb_present` (src/dev/occ_hyb.c:484), `loading_present` (src/gpu_res.c:68), `aa1x_present` (src/gpu_resolve.c:177)
 - normalized name stem probe: `ds_probe` (src/dev/disk_sim.c:34), `se_probe` (src/seam.c:1454)
 - normalized name stem projx: `se_projx` (src/seam.c:953), `sems_projx` (src/seam_skin.c:259)
 - normalized name stem pt_p: `cv0_pt_p0` (src/dev/cv0.c:252), `cv0_pt_p1` (src/dev/cv0.c:259)
-- normalized name stem publish: `m64_publish` (src/dev/mem64.c:91), `occ_publish` (src/occ.c:294)
+- normalized name stem publish: `m64_publish` (src/dev/mem64.c:91), `occ_publish` (src/occ.c:293)
 - normalized name stem push: `hl_push` (src/dev/hl315.c:45), `gwhy_push` (src/gov.c:1485)
 - normalized name stem put: `lr_put` (src/gov.c:413), `mm_put` (src/gpu_arena.c:534), `pf_put` (src/pf.c:415), `rate_put` (src/playtest/pt_rate.c:70), `shb_put` (src/shd_batch.c:379)
 - normalized name stem putd: `rate_putd` (src/playtest/pt_rate.c:71), `shb_putd` (src/shd_batch.c:380)
@@ -1507,6 +1548,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem query: `m64_query` (src/dev/mem64.c:69), `scis_query` (src/hal/scis.c:59)
 - normalized name stem rank: `shd_rank` (src/features/shadows.c:103), `lr_rank` (src/gov.c:1048)
 - normalized name stem rd: `fx_rd` (src/fsx.c:206), `rd32` (src/playtest/playtest.c:68), `sem_rd32` (src/seam_model.c:2277), `stk_rd32` (src/stock/stock.h:80), `stk_rd16` (src/stock/stock.h:81)
+- normalized name stem rd: `fx_rd` (src/fsx.c:206), `rd32` (src/playtest/playtest.c:68), `sem_rd32` (src/seam_model.c:2277), `stk_rd32` (src/stock/stock.h:82), `stk_rd16` (src/stock/stock.h:83)
 - normalized name stem rdpmc: `hl_rdpmc` (src/dev/hl315.c:44), `se_rdpmc` (src/seam_model.c:2165)
 - normalized name stem rdraw: `shd_rdraw` (src/features/shadows.c:178), `shb_rdraw` (src/shd_batch.c:356)
 - normalized name stem readable: `tl_readable` (src/dev/telem.c:490), `se_readable` (src/seam.c:1552)
@@ -1515,7 +1557,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem rename: `tl_rename` (src/dev/telem.c:784), `fx_rename` (src/fsx.c:222)
 - normalized name stem report: `cv_report` (src/dev/cv0.c:180), `t0d_report` (src/dev/t0d.c:237), `gown_report` (src/gpu_own.c:174)
 - normalized name stem reset: `rc_reset` (src/crash_rel.c:25), `gov_reset` (src/gov.c:1523), `scis_reset` (src/hal/scis.c:47), `tv_reset` (src/occ_level.c:66), `rt_reset` (src/occ_raster.c:27), `sem_reset` (src/seam_model.c:650)
-- normalized name stem resolve: `cv_resolve` (src/dev/cv0.c:190), `dk_resolve` (src/dev/disk_sim.c:280), `msaa_resolve` (src/gpu_resolve.c:127)
+- normalized name stem resolve: `cv_resolve` (src/dev/cv0.c:190), `dk_resolve` (src/dev/disk_sim.c:280), `msaa_resolve` (src/gpu_resolve.c:130)
 - normalized name stem restore: `dk_restore` (src/dev/disk_sim.c:343), `occ_restore` (src/occ_cull.c:50)
 - normalized name stem rm: `fx_rm` (src/fsx.c:229), `ss_rm` (src/shotfs.c:68)
 - normalized name stem room: `gov_room` (src/gov.c:451), `sem_room` (src/seam_model.c:610), `ss_room` (src/shotfs.c:236)
@@ -1534,6 +1576,8 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem set: `hg_set` (src/dev/hang.c:119), `gr_set` (src/gov.c:654), `scis_set` (src/hal/scis.c:28), `ss_set` (src/shotfs.c:72)
 - normalized name stem setup: `aa1x_setup_hook` (src/gpu_resolve.c:187), `proj_setup` (src/occ_draw.c:14), `shb_setup` (src/shd_batch.c:149)
 - normalized name stem shadow: `occ_shadow` (src/occ_objects.c:10), `shadow0` (src/occ_objects.c:66), `stk_shadow` (src/stock/stock.h:95)
+- normalized name stem setup: `aa1x_setup_hook` (src/gpu_resolve.c:190), `proj_setup` (src/occ_draw.c:14), `shb_setup` (src/shd_batch.c:149)
+- normalized name stem shadow: `occ_shadow` (src/occ_objects.c:10), `shadow0` (src/occ_objects.c:66), `stk_shadow` (src/stock/stock.h:97)
 - normalized name stem slot: `gspan_slot` (src/gpu_span.c:41), `range_slot` (src/occ_level.c:178), `dch_slot` (src/occ_scenery.c:408)
 - normalized name stem snapshot: `t0d_snapshot` (src/dev/t0d.c:559), `t163_snapshot` (src/dev/trap163.c:89), `hy_snapshot` (src/gpu_hybrid.c:83)
 - normalized name stem sort: `mm_sort` (src/gpu_arena.c:408), `semh_sort` (src/seam_hyb.c:145)
@@ -1560,7 +1604,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem us: `bu_us` (src/dev/burst.c:312), `cv_us16` (src/dev/cv0.c:122), `dk_us` (src/dev/disk_sim.c:156), `t0d_us` (src/dev/t0d.c:176), `tl_us` (src/dev/telem.c:220), `ov_us` (src/pf_ov.c:58), `semh_us` (src/seam_hyb.c:142)
 - normalized name stem use: `hy_use` (src/dev/occ_hyb.c:220), `semh_use` (src/seam_hyb.c:267)
 - normalized name stem verify: `hyb_verify` (src/dev/occ_hyb.c:567), `ar_verify` (src/gpu_arena.c:573), `scis_verify` (src/hal/scis.c:80), `sem_verify` (src/seam_model_cache.c:102)
-- normalized name stem view: `gsurf_view` (src/gpu_surf.c:127), `proj_view` (src/hal/proj.c:6), `pj_view` (src/hal/proj_int.h:19), `view` (src/occ.c:178)
+- normalized name stem view: `gsurf_view` (src/gpu_surf.c:127), `proj_view` (src/hal/proj.c:6), `pj_view` (src/hal/proj_int.h:19), `view` (src/occ.c:177)
 - normalized name stem vp: `mm_vp` (src/gpu_arena.c:349), `sem_vp` (src/seam_model.c:428)
 - normalized name stem w: `sls_w` (src/seam_ls.c:44), `sem_w3` (src/seam_model.c:2254)
 - normalized name stem wait: `dk_wait` (src/dev/disk_sim.c:211), `t0d_wait` (src/dev/t0d.c:179)
@@ -1570,4 +1614,4 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem write: `bg_write` (src/dev/hang.c:90), `scis_write` (src/hal/scis.c:21), `pc_write` (src/playtest/pt_crash.c:71)
 - normalized name stem wstep: `se_wstep` (src/seam.c:1940), `sem_wstep` (src/seam_model_cache.c:308)
 - normalized name stem xf: `t0d_xf1` (src/dev/t0d.c:476), `se_xf` (src/seam.c:444)
-- normalized name stem zero: `hl_zero` (src/dev/hl315.c:70), `i303_zero` (src/dev/i303.c:11), `ps_zero` (src/dev/psub.c:116), `s9_zero` (src/dev/s291.c:69), `tl_zero` (src/dev/telem.c:218), `se_zero32` (src/seam.c:469)
+- normalized name stem zero: `hl_zero` (src/dev/hl315.c:70), `i303_zero` (src/dev/i303.c:11), `ps_zero` (src/dev/psub.c:116), `s9_zero` (src/dev/s291.c:69), `tl_zero` (src/dev/telem.c:218), `se_zero32` (src/seam.c:469), `ui_zero` (src/ui_inject.c:65)

@@ -4,6 +4,7 @@ Reduce shadow blur work when the shadow occupies little of the window (`shd_walk
 
 State: default-on in release · SHD_RCV_SCIS=0 / SHD_RCV_SKIP=0. verification not recorded.
 Release cave: <span title="5880 bytes">5.74 KB</span> (includes alignment).
+Release cave: <span title="5863 bytes">5.73 KB</span> (includes alignment).
 
 ## Routines
 

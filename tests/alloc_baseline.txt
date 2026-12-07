@@ -2,12 +2,12 @@
 # Format: path:function reason   (function = innermost C function, asm label, or '<top>' at file scope). The memory module
 # (docs/modules/modules.json "memory") is exempt and not listed. A new site must go through the memory module; do not add a
 # line here without the owner's line on the ticket. Each line covers every site in that function.
+# #438: the kernel pool rows (ExAllocatePool and friends, D-arch-133) are debt tracked by #435; each #435 slice removes its lines.
 # D-arch-16: every row is debt tracked by #54 (moves to the memory manager; the baseline only shrinks, to zero), except
 # stock-hook rows, which get their reason on #54; the asm rows also depend on #55 (asm module logic moves to C, D-arch-17).
 src/asm/10_core_hooks.asm:patch_mem_limit_signature touches the stock MmAllocateContiguousMemory limit (64 MB) patch
 src/asm/10_core_hooks.asm:resolve_kernel_exports stores the kernel MmAllocateContiguousMemoryEx pointer (import resolution)
 src/asm/11_patch_table.asm:static_patch_table PATCH_D32 on the stock call [0x1D6728] sites (InitFB), redirected to fb_pool_alloc
-src/asm/20_menu.asm:mod_menu_boot_init direct call through the kernel pointer ptr_MmAllocateContiguous (boot scratch)
 src/asm/35_hybrid_480w.asm:hy_alloc_swz calls fb_pool_alloc, contiguous allocation outside the memory module
 src/asm/35_hybrid_480w.asm:hybrid_alloc calls fb_pool_alloc, contiguous allocation outside the memory module
 src/asm/45_occ_glue.asm:occ_collect direct call through the kernel pointer ptr_MmAllocateContiguous
@@ -28,6 +28,7 @@ src/gpu_surf.c:gsurf_mode_alloc wrapper definition, contiguous allocator outside
 src/gpu_surf.c:gsurf_perm_alloc wrapper definition, contiguous allocator outside the memory module
 src/seam.c:se_cload calls se_kalloc, contiguous allocation outside the memory module
 src/seam.c:se_create calls se_kalloc, contiguous allocation outside the memory module
+src/ui_inject.c:ui_boot UI scratch block (192 KB, boot), calls MEM_KALLOC (the stock slot 0x1D6728); moved from 20_menu.asm mod_menu_boot_init, D-arch-123
 src/seam.c:se_cring calls se_kalloc, contiguous allocation outside the memory module
 src/seam.c:se_ginit calls gsurf_perm_alloc, contiguous allocation outside the memory module
 src/seam.c:se_kalloc wrapper definition, contiguous allocator outside the memory module
@@ -47,3 +48,36 @@ src/seam_model.c:sem_talk calls se_kalloc, contiguous allocation outside the mem
 src/seam_model_cache.c:sem_aalloc calls se_kalloc, contiguous allocation outside the memory module (debt: moves to the memory manager, #54; no exemption)
 src/seam_p2.c:sep_run calls se_kalloc, contiguous allocation outside the memory module
 src/seam_skin.c:sems_build calls se_kalloc, contiguous allocation outside the memory module
+src/asm/31_present_pacing.asm:ip_render_wrap kernel pool, moves to the memory manager (#435)
+src/asm/60_debug_tools.asm:<top> kernel pool, moves to the memory manager (#435)
+src/asm/60_debug_tools.asm:take_screenshot kernel pool, moves to the memory manager (#435)
+src/asm/70_crash.asm:crash_init kernel pool, moves to the memory manager (#435)
+src/dev/disk_sim.c:dkb_tick kernel pool, moves to the memory manager (#435)
+src/dev/fr.c:fr_frame kernel pool, moves to the memory manager (#435)
+src/dev/fr.c:fr_pool_alloc kernel pool, moves to the memory manager (#435)
+src/dev/hl315.c:hl_service kernel pool, moves to the memory manager (#435)
+src/dev/prof.c:prof_hcfg kernel pool, moves to the memory manager (#435)
+src/dev/prof.c:prof_service kernel pool, moves to the memory manager (#435)
+src/dev/psub.c:psub_service kernel pool, moves to the memory manager (#435)
+src/dev/s291.c:s291_service kernel pool, moves to the memory manager (#435)
+src/dev/telem.c:EXALLOC kernel pool, moves to the memory manager (#435)
+src/dev/telem.c:telem_frame kernel pool, moves to the memory manager (#435)
+src/dev/telem.c:telem_net_tick kernel pool, moves to the memory manager (#435)
+src/dev/telem.c:tl_codepoke kernel pool, moves to the memory manager (#435)
+src/dev/telem.c:tl_dev_alloc kernel pool, moves to the memory manager (#435)
+src/dev/telem.c:tl_play_load kernel pool, moves to the memory manager (#435)
+src/dev/telem.c:tl_poll kernel pool, moves to the memory manager (#435)
+src/dev/telem.c:tl_raw_send kernel pool, moves to the memory manager (#435)
+src/dev/telem.c:tl_recplay_update kernel pool, moves to the memory manager (#435)
+src/dev/telem.c:tl_scene kernel pool, moves to the memory manager (#435)
+src/dev/telem.c:tl_upload kernel pool, moves to the memory manager (#435)
+src/interp.c:ip_tick kernel pool, moves to the memory manager (#435)
+src/occ.c:EXALLOC_OCC kernel pool, moves to the memory manager (#435)
+src/occ_pbj.c:pbj_init kernel pool, moves to the memory manager (#435)
+src/occ_scenery.c:EXALLOC_OCC kernel pool, moves to the memory manager (#435)
+src/occ_scenery.c:dch_alloc kernel pool, moves to the memory manager (#435)
+src/playtest/64_playtest.asm:pt_boot kernel pool, moves to the memory manager (#435)
+src/shotfs.c:ss_poll kernel pool, moves to the memory manager (#435)
+src/shotfs.c:ss_pool_get kernel pool, moves to the memory manager (#435)
+src/tick.c:nmx_pre kernel pool, moves to the memory manager (#435)
+src/tick.c:tkd_alloc kernel pool, moves to the memory manager (#435)

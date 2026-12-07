@@ -120,6 +120,8 @@ GET_KBS, PUT_KBS = 40.0, 40.0                                          # plannin
 MOUNT_S_PER_MB = float(os.environ.get('HW_MOUNT_S_PER_MB', 2.0))        # real s per MB the agent's file write / read may
                                                                        # cost on its side (never scaled by TS; tests measure it)
 MIN_PONGS = 3                                                          # a speed verify gives up only after this many pongs
+INI_SIZE = 4000                                                            # #417: FX_INI_SIZE (src/fsx.c)
+INI_NAME = 'halo_hd.ini'                                                  # #417: the one ini `put` may write (backup first)
 NAME_OK = re.compile(r'[A-Za-z0-9_.-]{1,47}')                          # the console's upload name rule (telem.c tl_upload)
 SCENE_OK = re.compile(r'[A-Za-z0-9_-]{1,32}')                           # task 014: a scene name (telem.c tl_scene); the file is D:\scene_<name>.bin
 SCENE_LOCAL = 'mod/telemetry/scenes'                                  # default PC folder of scene fixtures (git-ignored, )
@@ -381,6 +383,7 @@ BUDGET_MIN, HK_MIN = 30.0, 15.0
 BUDGET_FILE = os.path.join(MOD, 'docs', 'console_budget.tsv')
 TICKET_ID = re.compile(r'(\d{1,4})[a-z]?[-_]')
 HK_CMDS = ('health', 'state', 'release', 'keep', 'inflight')
+HK_SET_GOOD = 't291cpta'      # #425: the one tag an hk- job may set_good (= img319_job.RESTORE_GOOD, the restore fallback; a host test keeps them equal): a test that left good.xbe = the default build blocks ensure_build otherwise
 
 
 OPEN_FILE, OPEN_MAX_AGE = 'open_tickets.txt', 3 * 86400.0   # #110 S8: agent/open_tickets.txt, written by the PM: "# written <ISO time>", then one open issue number per line
@@ -501,8 +504,8 @@ def job_ticket(job, data=None, default=None):
                 if cur: cmds.append(cur); cur = []
             else: cur.append(x)
         ok = (data or {}).get('script') == 'tools/measure/hw_cmds_job.py' and cmds and all(
-            c[0] in HK_CMDS or (c[0] == 'ensure_build' and default and c[1:2] == [default] and set(c[2:]) <= {'--require-deployed'}) for c in cmds)
-        if not ok: raise NotSent('not sent: housekeeping job %s may only run hw_cmds_job.py ensure_build %s / %s' % (job, default, ' / '.join(HK_CMDS)))
+            c[0] in HK_CMDS or c == ['set_good', HK_SET_GOOD] or (c[0] == 'ensure_build' and default and c[1:2] == [default] and set(c[2:]) <= {'--require-deployed'}) for c in cmds)
+        if not ok: raise NotSent('not sent: housekeeping job %s may only run hw_cmds_job.py ensure_build %s / set_good %s / %s' % (job, default, HK_SET_GOOD, ' / '.join(HK_CMDS)))
         return 'hk'
     m = TICKET_ID.match(job)
     if not m: raise NotSent('not sent: job %s names no ticket (id must start with the issue number, e.g. 071-link; D-proc-88)' % job)
@@ -1848,12 +1851,7 @@ WIDGET_RULE_MIN = 0.5      # #225: share of the menu footer rule row (blue line 
 WIDGET_RULE_X = (170, 1110)
 
 
-def widget_fraction(path):
-    """#225: the share of the menu panel's footer rule that is blue in the screenshot at `path` (PNG or BMP, any size: the 1280x720 coordinates are
-    scaled). Measured 12-01: 1.0 on the profile list and the level carousel (shot1546..1548), 0.0 on the bare menu background that load_map ui leaves
-    (shot1533 / 1539 / 1543: the globals say menu, the GPU is busy, no widget), on the attract video and in a level. ValueError / OSError: unreadable."""
-    import pngio
-    w, h, rgb = pngio.read_rgb(path)
+def _footer_rule(w, h, rgb):
     sx, sy = w / 1280.0, h / 720.0
     x0, x1 = int(WIDGET_RULE_X[0] * sx), int(WIDGET_RULE_X[1] * sx); step = max(1, (x1 - x0) // 470)
     best = 0.0
@@ -1866,18 +1864,66 @@ def widget_fraction(path):
     return best
 
 
+def widget_fraction(path):
+    """#225: the share of the menu panel's footer rule that is blue in the screenshot at `path` (PNG or BMP, any size: the 1280x720 coordinates are
+    scaled). Measured 12-01: 1.0 on the profile list and the level carousel (shot1546..1548), 0.0 on the bare menu background that load_map ui leaves
+    (shot1533 / 1539 / 1543: the globals say menu, the GPU is busy, no widget), on the attract video and in a level. ValueError / OSError: unreadable."""
+    import pngio
+    w, h, rgb = pngio.read_rgb(path)
+    return _footer_rule(w, h, rgb)
+
+
+MAIN_MENU_MIN = 1.0       # #428: main_menu_fraction must pass every check (the 5 checks below)
+MAIN_ITEM_ROWS = ((372, 414), (428, 468), (480, 520), (532, 574))   # y bands (1280x720) of CAMPAIGN / MULTIPLAYER / SETTINGS / GAME DEMOS, text x 490..800
+MAIN_ITEM_X = (490, 800)
+MAIN_LOGO_BOX = (240, 1050, 180, 300)                                # the HALO logo band
+
+
+def _main_menu(w, h, rgb):
+    sx, sy = w / 1280.0, h / 720.0
+
+    def share(x0, x1, y0, y1, f):
+        n = k = 0
+        for y in range(int(y0 * sy), max(int(y1 * sy), int(y0 * sy) + 1), 2):
+            for x in range(int(x0 * sx), max(int(x1 * sx), int(x0 * sx) + 1), 2):
+                o = (y * w + x) * 3; n += 1; k += f(rgb[o], rgb[o + 1], rgb[o + 2])
+        return k / float(n or 1)
+    blue = lambda r, g, b: b > 100 and b > r + 60 and b > g + 30                  # the menu item blue (about 30 80 130)
+    lit = lambda r, g, b: blue(r, g, b) or (r > 200 and g > 200 and b > 200)      # ... or the white highlighted item
+    rows = [(share(MAIN_ITEM_X[0], MAIN_ITEM_X[1], a, b, lit), share(MAIN_ITEM_X[0], MAIN_ITEM_X[1], a, b, blue)) for a, b in MAIN_ITEM_ROWS]
+    logo = share(*(MAIN_LOGO_BOX + (lambda r, g, b: b > 150 and r > 120 and g > 130,)))
+    blue_ok = sum(0.08 <= bl <= 0.6 for _, bl in rows)                            # the three un-highlighted items: some blue text, not a blue sky
+    checks = min(blue_ok, 3) + (1 if all(l >= 0.08 for l, _ in rows) else 0) + (1 if 0.05 <= logo <= 0.30 else 0)
+    return checks / 5.0
+
+
+def main_menu_fraction(path):
+    """#428: how much of the drawn MAIN MENU is in the screenshot at `path`: 5 checks, each 0.2: three of the four centred item rows (CAMPAIGN .. GAME DEMOS,
+    y 372..574, x 490..800 at 1280x720) hold menu-blue text (8 to 60 % of the row), every row is lit (blue or the white highlight, at least 8 %), and the HALO
+    logo band is 5 to 30 % bright white-blue. 1.0 = drawn. The main menu has NO footer rule, so widget_fraction reads 0.0 there. Measured on 346 shots (shot1449..1806):
+    the 63 shots passing are all main menus; nearest misses: a level 1658 (rows lit 6 %), the Load Level page 1801 (last row 1 %), a level with a
+    green glow 1458 (no blue rows), blue sky 1699 (rows 61 / 87 %), white snow 1647 / Microsoft logo 1739 (logo or rows too bright). ValueError / OSError: unreadable."""
+    import pngio
+    w, h, rgb = pngio.read_rgb(path)
+    return _main_menu(w, h, rgb)
+
+
 def menu_widget_view():
     """#225: is the menu widget (profile list / carousel / main menu panel) drawn? A screenshot (about 12 s) and widget_fraction. {'widget': True / False,
     'rule': share, 'shot': local png}; 'widget': None and a note when no readable picture came back (cannot tell). The GPU-busy check (#157) alone
-    cannot tell: a bare background and the attract video both keep the GPU busy."""
+    cannot tell: a bare background and the attract video both keep the GPU busy. #428: also 'root' (the main menu, main_menu_fraction, the same picture) and
+    'drawn' (a sub-page footer rule OR the main menu): the main menu has no footer rule."""
     try:
         r = screenshot(False)
         loc = (get(r['file'], overwrite=True) or {}).get('local') if r.get('file') else None        # (a shot number can repeat after a reboot: the older local copy is replaced)
-    except HwError as e: return {'widget': None, 'note': 'screenshot failed: %s' % str(e)[:120]}
-    if not loc: return {'widget': None, 'note': 'no screenshot came back'}
-    try: f = widget_fraction(loc)
-    except (OSError, ValueError, IndexError, ImportError) as e: return {'widget': None, 'shot': loc, 'note': 'unreadable screenshot: %s' % str(e)[:100]}
-    return {'widget': f >= WIDGET_RULE_MIN, 'rule': round(f, 2), 'shot': loc}
+    except HwError as e: return {'widget': None, 'drawn': None, 'root': None, 'note': 'screenshot failed: %s' % str(e)[:120]}
+    if not loc: return {'widget': None, 'drawn': None, 'root': None, 'note': 'no screenshot came back'}
+    try:
+        import pngio
+        w, h, rgb = pngio.read_rgb(loc); f = _footer_rule(w, h, rgb); m = _main_menu(w, h, rgb)
+    except (OSError, ValueError, IndexError, ImportError) as e: return {'widget': None, 'drawn': None, 'root': None, 'shot': loc, 'note': 'unreadable screenshot: %s' % str(e)[:100]}
+    wid, root = f >= WIDGET_RULE_MIN, m >= MAIN_MENU_MIN
+    return {'widget': wid, 'rule': round(f, 2), 'root': root, 'main': round(m, 2), 'drawn': wid or root, 'shot': loc}
 
 
 def _cold_reboot(out, key, why):
@@ -2233,6 +2279,88 @@ def to_menu(timeout=40):
     raise HwError('to_menu: still %s after START / UP / A (screenshot %s)' % (v['screen'], shot))
 
 
+# #425: menu_ready / menu_path. Presses into the attract demo or an undrawn menu waste console time (413-e, 413-h), so a menu check first brings the menu up and PROVES it.
+# The proof is the footer-rule screenshot reading (menu_widget_view, #225, checked on hardware: the one reading that told a drawn menu from the bare background and the
+# attract video). No widget / menu global tells the drawn menu from the bare background: g_ui_inject_status stays 1 once the injection ran (412 logs: 1 in every state),
+# and the widget slot table at WIDGET_SLOTS (widget_render_all's DAT_002e4000 list) is only reported in the result, never judged (no hardware reading of it yet).
+MENU_READY_PRESSES = ('START', 'START', 'B')    # tried in order, one look after each, until the widget is drawn
+WIDGET_SLOTS = 0x2E4000
+MENU_LOOK_S = 22.0                              # one look = screenshot + get: p95 of the console log gaps (median 14 s)
+MENU_ROOT_B = 4                                # a menu found drawn may be a sub-page (the footer rule shows there too): B x4 reaches the main menu from MOD OPTIONS page N (profile list <- edit profile <- MOD OPTIONS <- page), then one look
+_PRESS_S = lambda b: MAILBOX_S * MENU_PRESS_K + MENU_NAP[b]
+MENU_READY_S = TO_MENU_S + (1 + len(MENU_READY_PRESSES)) * MENU_LOOK_S + sum(_PRESS_S(b) for b in MENU_READY_PRESSES) + MENU_ROOT_B * _PRESS_S('B') + MENU_LOOK_S + 2 * MAILBOX_S   # the fit check (#428: the worst path, to_menu + three START / B tries, PLUS the root guard that now runs on every route)
+# NAME -> stages; a stage = (presses, label); the widget is looked at once after each stage. Root = the main menu. Read from the 411 / 412 job logs (412-a, 412-c):
+# DOWN DOWN A = profile list, A = Edit Profile, DOWN x4 A = MOD OPTIONS (root page), DOWN x (N-1) A = page N (1 RESOLUTION, 2 AA, 3 FPS, 4 ADVANCED, ui_opts.c mod_pages).
+_PATH_PROFILE = [(('DOWN', 'DOWN', 'A'), 'profile list'), (('A',), 'edit profile')]
+_PATH_MOD = _PATH_PROFILE + [(('DOWN', 'DOWN', 'DOWN', 'DOWN', 'A'), 'MOD OPTIONS')]
+MENU_PATHS = {'profile': _PATH_PROFILE, 'mod_options': _PATH_MOD}
+for _n in (1, 2, 3, 4): MENU_PATHS['page%d' % _n] = _PATH_MOD + [(('DOWN',) * (_n - 1) + ('A',), 'page %d' % _n)]
+MENU_PATHS['resolution'] = MENU_PATHS['page1']
+
+
+def menu_path_s(name):
+    """#425: console s menu_path NAME may need (the fit check): each press MAILBOX_S x MENU_PRESS_K + its nap, one look per stage, plus a menu_ready"""
+    st = MENU_PATHS.get(name)
+    if st is None: return MENU_READY_S
+    return MENU_READY_S + sum(sum(MAILBOX_S * MENU_PRESS_K + MENU_NAP[b] * TS for b in pr) + MENU_LOOK_S for pr, _ in st)
+
+
+def _widget_slots():
+    """the first widget slots (DAT_002e4000 list), for the result only; None when unreadable"""
+    try: return _peek(WIDGET_SLOTS, 16).hex()
+    except (HwError, OSError, KeyError): return None
+
+
+def _need_widget(wv, what, key='widget'):
+    """True drawn, False not; an unreadable picture (None) cannot prove it: a failed check (the job must not go on blind). key: 'widget' = the sub-page footer rule
+    (menu_path stages), 'drawn' = footer rule or main menu, 'root' = the main menu (#428)"""
+    if wv[key] is None: raise HwError('%s: cannot verify the menu widget (%s)' % (what, wv.get('note')))
+    return wv[key]
+
+
+def menu_ready():
+    """#425: from any state (attract demo, bare background after to_menu / a deploy, a level) to a DRAWN main menu, verified: the globals say screen=menu AND the
+    main-menu reading (menu_widget_view 'root', #428: the main menu has no footer rule) after the root guard. In a level: to_menu (the pause menu's quit draws it). Not drawn: START, START, B (one look after each:
+    the demo's first START can be eaten by its transition, #253). Still not: HwError with the screenshot (the job stops, nothing after it presses blind)."""
+    need(); notes = []; v = _live_snap(); _vpad()
+    if v['screen'] == 'game':
+        try: to_menu(); notes.append('left the level via the pause menu')
+        except HwError as e: notes.append('to_menu failed (%s): START' % str(e)[:80]); press('START', 6, 6); nap(MENU_NAP['START'])
+        v = _snap()
+    wv = {}; sent = []; guarded = False
+    for i in range(len(MENU_READY_PRESSES) + 1):
+        if v['screen'] == 'menu':
+            wv = menu_widget_view()
+            if _need_widget(wv, 'menu_ready', 'drawn'): break
+        else: wv = {}
+        if i == len(MENU_READY_PRESSES): break
+        b = MENU_READY_PRESSES[i]; press(b, 6, 6); nap(MENU_NAP[b]); sent.append(b); v = _snap()
+    if v['screen'] == 'menu' and wv.get('drawn'):                    # #428: drawn by ANY route (found, after START / B, after to_menu): a START may have opened a sub-page (the footer rule shows there too): the root guard, once, ends on the MAIN MENU reading (main_menu_fraction: drawn, no footer rule)
+        for _ in range(MENU_ROOT_B): press('B', 6, 6); nap(MENU_NAP['B']); sent.append('B')
+        wv = menu_widget_view(); guarded = True; notes.append('root guard: B x%d to the main menu' % MENU_ROOT_B)
+        if _need_widget(wv, 'menu_ready (after B)', 'root'): v = _snap()
+        else: wv = dict(wv, drawn=False)
+    if not (v['screen'] == 'menu' and wv.get('drawn') and (guarded and wv.get('root'))):
+        raise HwError('menu_ready: no drawn menu (screen %s, widget %s, rule %s, main menu %s, screenshot %s) after %s: the menu is the attract video or a bare background; relaunch (cold reboot) and retry %s'
+                      % (v['screen'], wv.get('widget'), wv.get('rule'), wv.get('main'), wv.get('shot'), ' '.join(sent) or 'no presses', notes))
+    out = dict(screen='menu', widget=True, root=True, rule=wv.get('rule'), main=wv.get('main'), shot=wv.get('shot'), presses=sent, slots=_widget_slots(), notes=notes)
+    log('hw', 'menu_ready', {}, out); return out
+
+
+def menu_path(name):
+    """#425: menu_ready, then walk MENU_PATHS[name] from the main menu, looking at the widget after each stage (menu_widget_view); a stage whose look shows no widget
+    fails the job (HwError names the stage and the screenshot): what a press did is judged by the screenshots the job takes, this only proves the menu still answers."""
+    st = MENU_PATHS.get(name)
+    if st is None: raise HwError('menu_path %s: one of %s' % (name, ' '.join(sorted(MENU_PATHS))))
+    r = menu_ready(); seen = []
+    for presses, label in st:
+        for b in presses: press(b, 6, 6); nap(MENU_NAP[b])
+        wv = menu_widget_view(); seen.append(dict(stage=label, widget=wv['widget'], rule=wv.get('rule'), shot=wv.get('shot')))
+        if not _need_widget(wv, 'menu_path %s at %s' % (name, label)):
+            raise HwError('menu_path %s: no menu widget after %s (rule share %s, screenshot %s): the press went to a bare background; stages so far %s' % (name, label, wv.get('rule'), wv.get('shot'), seen))
+    out = dict(path=name, stages=seen, ready=r); log('hw', 'menu_path', {'name': name}, out); return out
+
+
 def _unsplit_menu(notes):
     """HW 139 (#145): a ui map whose live local-player word [[0x2FAD20]+0x24] is above 1 renders split and the menu plan's presses go wrong (3 attempts, no
     level). A poke of 1 does not hold (the game rewrites it): reset the request globals, relaunch once (kexec to the title), check again. True when it relaunched."""
@@ -2248,18 +2376,18 @@ MENU_GATE_RETRY_S = 3.0
 
 
 def _menu_widget_gate(notes):
-    """#225: after the first menu press (START) the menu widget must be on screen (menu_widget_view). Not there: one more look after MENU_GATE_RETRY_S
+    """#225: after the first menu press (START) the menu widget must be on screen: footer rule OR main menu (menu_widget_view 'drawn', #428). Not there: one more look after MENU_GATE_RETRY_S
     (it may be animating in), #253: then START ONCE MORE (harmless on the main menu; the first one can be eaten by the attract video's transition,
     249-p2 / p3 / p5) and a third look, then HwError with the screenshot: the plan's other presses would go nowhere (216-h7..h9: 3 x 2.5 min of them, on a
     bare menu background). A view that cannot tell (None) lets the plan go on."""
     wv = menu_widget_view()
-    if wv['widget'] is False:
+    if wv['drawn'] is False:
         nap(MENU_GATE_RETRY_S); wv = menu_widget_view()
-    if wv['widget'] is False:
+    if wv['drawn'] is False:
         notes.append('menu widget not up after START (%s): START once more' % wv)
         press('START', 6, 6); nap(MENU_NAP['START']); wv = menu_widget_view()
     notes.append('menu widget after START: %s' % wv)
-    if wv['widget'] is False:
+    if wv['drawn'] is False:
         raise HwError('to_game via menu: no menu widget on screen after START (rule share %s, screenshot %s): the menu is a bare background or the attract video; '
                       'START was pressed twice; cold reboot the console (relaunch) first, or use via=pc for a load-only measure. %s' % (wv.get('rule'), wv.get('shot'), notes))
 
@@ -2903,7 +3031,7 @@ def get(name, local=None, overwrite=False):
         elif ents and sum(len(e[0]) + len(e[1]) + 4 for e in ents) < 900:
             raise HwError('%s not on the console (ls %s: %s)' % (n, parent or '.', [e[0] for e in ents][:20]))
     wait = 15 + (size if size is not None else 4 << 20) / 1024.0 / GET_KBS
-    r = agent('get', wait, io_s=(size if size is not None else 4 << 20) / 1048576.0 * MOUNT_S_PER_MB, name=n, local=rel)
+    r = agent('get', wait, io_s=(size if size is not None else 4 << 20) / 1048576.0 * MOUNT_S_PER_MB, name=n, local=rel, limit=wait * TS)   # #402: the agent stops reading before this call gives up (else it keeps downloading for its default 600 s and the next command meets 'agent busy')
     if size is not None and r.get('bytes') != size: raise HwError('get %s: %s bytes, the listing said %d' % (n, r.get('bytes'), size))
     out = {'name': n, 'local': here, 'bytes': r.get('bytes'), 'seconds': r.get('seconds'),
            'kb_s': round(r.get('bytes', 0) / 1024.0 / max(r.get('seconds') or 0.01, 0.01))}
@@ -2927,19 +3055,31 @@ def get(name, local=None, overwrite=False):
 
 def put(local, name, overwrite=False):
     """PC file -> D:\\<name> (agent `upload`: CRC-checked, any size). name: [A-Za-z0-9_.-]{1,47}, no folder (so not
-    d:\\core\\core.bin: the console's upload accepts no '\\'); .xbe / .ini refused (ensure_build deploys). Refuses
-    to replace a listed file unless overwrite. Wait = 15 s + size / PUT_KBS."""
+    d:\\core\\core.bin: the console's upload accepts no '\\'); .xbe refused (ensure_build deploys). Refuses
+    to replace a listed file unless overwrite. Wait = 15 s + size / PUT_KBS.
+    #417: halo_hd.ini (and only that .ini: the game reads it at a fixed size with a crc, src/fsx.c fx_ini_load, so a stray ini is refused) may be put back,
+    e.g. the file a test changed: the console's current one is first fetched to mod/telemetry/console/halo_hd.ini.bak_<time> (reported as `backup`),
+    and the put is refused when that copy cannot be made."""
     need()
     if not NAME_OK.fullmatch(str(name)): raise HwError('put: name %r: [A-Za-z0-9_.-]{1,47}, no folders (the console\'s rule)' % name)
-    if str(name).lower().endswith(('.xbe', '.ini')): raise HwError('put: %s: .xbe / .ini are deploy files (ensure_build)' % name)
+    low = str(name).lower()
+    if low.endswith('.xbe') or (low.endswith('.ini') and low != INI_NAME): raise HwError('put: %s: .xbe / .ini are deploy files (ensure_build); only %s may be put (backup first, #417)' % (name, INI_NAME))
     here = os.path.abspath(local); root = proj()
     if os.path.commonpath([here, root]) != root: raise HwError('put: %s is outside %s (the agent reads only from there)' % (here, root))
     if not os.path.isfile(here): raise HwError('put: no file %s' % here)
     size = os.path.getsize(here); rel = os.path.relpath(here, root).replace(os.sep, '/')
+    if low == INI_NAME and size != INI_SIZE: raise HwError('put: %s must be exactly %d B (FX_INI_SIZE, src/fsx.c: fx_ini_load resets the settings to defaults on another size); %s is %d B' % (name, INI_SIZE, here, size))
     if not overwrite and any(e[0].lower() == str(name).lower() for e in _ls('', missing_ok=True)):
         raise HwError('put: D:\\%s exists on the console: overwrite=true' % name)
+    backup = None
+    if low == INI_NAME and any(e[0].lower() == low for e in _ls('', missing_ok=True)):         # #417: the console's ini is kept before it is replaced
+        backup = 'mod/telemetry/console/%s.bak_%s' % (INI_NAME, time.strftime('%Y%m%d_%H%M%S'))
+        try: get(name, local=backup)
+        except HwError as e: raise HwError('put: %s not replaced: its backup could not be fetched first (%s)' % (name, str(e)[:160]))
+        if not os.path.isfile(_local(backup)[1]) or os.path.getsize(_local(backup)[1]) == 0: raise HwError('put: %s not replaced: its backup %s is empty or missing' % (name, backup))
     r = agent('upload', 15 + size / 1024.0 / PUT_KBS, io_s=size / 1048576.0 * MOUNT_S_PER_MB, local=rel, name=name)
     out = {'name': 'D:\\' + name, 'local': here, 'bytes': r.get('bytes'), 'crc32': r.get('crc32'), 'seconds': r.get('seconds'), 'kb_s': r.get('kb_s')}
+    if backup: out['backup'] = backup
     log('hw', 'put', {'local': rel, 'name': name}, out); return out
 
 
@@ -5050,6 +5190,7 @@ class Sim:
             elif s.screen == 'menu' and not s.widget and getattr(s, 'start_eat', None) is not None:      # tests (#253): the first start_eat STARTs are eaten by a transition, the next draws the widget
                 if s.start_eat > 0: s.start_eat -= 1
                 else: s.widget = True
+                if s.widget and getattr(s, 'start_opens', False): s.mstate = 'profile'      # #428: on hardware the START that draws the menu can pick Campaign: a sub-page is open
         elif s.screen == 'menu' and s.widget:                                      # task 044: main -> profile -> carousel -> difficulty (a bare menu background hears nothing, #225)
             st = s.mstate or 'main'
             if A:
@@ -5199,8 +5340,16 @@ class Sim:
         w, h = 320, 180; rows = []
         for y in range(h - 1, -1, -1):                                              # bottom-up
             if s.black: rows.append(bytes(3 * w)); continue                         # #253: the black screen (tests) is black in the picture too
-            blue = s.widget and s.screen == 'menu' and 150 <= y < 158
-            rows.append(bytes((20, 12, 10)) * 42 + bytes((200, 120, 30)) * 236 + bytes((20, 12, 10)) * 42 if blue else bytes((20, 12, 10)) * w)
+            sub = s.widget and s.screen == 'menu' and (s.mstate or 'main') != 'main'          # #428: a sub-page has the footer rule, the main menu (the root) has NOT
+            root = s.widget and s.screen == 'menu' and not sub
+            blue = sub and 150 <= y < 158
+            row = bytes((20, 12, 10)) * w
+            if blue: row = bytes((20, 12, 10)) * 42 + bytes((200, 120, 30)) * 236 + bytes((20, 12, 10)) * 42
+            elif root and 50 <= y < 58: row = bytes((20, 12, 10)) * 70 + bytes((240, 235, 230)) * 120 + bytes((20, 12, 10)) * 130      # the HALO logo band (BGR)
+            elif root and any(a <= y < a + 3 for a in (95, 108, 121, 134)):                 # the four item rows: the first white (highlighted), the others blue (BGR 130 80 30)
+                c = bytes((240, 240, 240)) if y < 98 else bytes((130, 80, 30))
+                row = bytes((20, 12, 10)) * 140 + c * 40 + bytes((20, 12, 10)) * 140
+            rows.append(row)
         px = b''.join(rows)
         return b'BM' + struct.pack('<IHHI', 54 + len(px), 0, 0, 54) + struct.pack('<IiiHHIIiiII', 40, w, h, 1, 24, 0, len(px), 2835, 2835, 0, 0) + px
 
@@ -5319,7 +5468,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'get': [('name', R), ('local', None), ('overwrite', 'false')], 'pull-crashes': [('local', 'mod/telemetry/console/crashes')], 'run': [], 'put': [('local', R), ('name', R), ('overwrite', 'false')],
     'ensure_build': [('tag', R), ('retry', 'false')],
     'good_build': [], 'set_good': [('tag', R)], 'deploy_fault': [('tag', R), ('fault', 'tail')],
-    'to_game': [('map', R), ('difficulty', 'easy'), ('fresh', 'false'), ('players', '1'), ('ports', ''), ('via', 'auto'), ('allow_unverified', 'false')], 'to_menu': [],
+    'to_game': [('map', R), ('difficulty', 'easy'), ('fresh', 'false'), ('players', '1'), ('ports', ''), ('via', 'auto'), ('allow_unverified', 'false')], 'to_menu': [], 'menu_ready': [], 'menu_path': [('name', R)],
     'move': [('lx', R), ('ly', R), ('ticks', R), ('port', '0')], 'look': [('rx', R), ('ry', R), ('ticks', R), ('port', '0')],
     'buttons': [('names', R), ('frames', '6'), ('port', '0')], 'vpad': [('ports', R), ('exclusive', '')], 'pads': [], 'peek': [('addr', R), ('len', '4')], 'poke': [('addr', R), ('hex', R)],
     'capture': [('seconds', R)], 'log': [('n', '20'), ('job', None), ('limit', '500')],
@@ -5421,6 +5570,8 @@ def run(sub, a, flags):
     if sub == 'deploy_fault': return deploy_fault(a['tag'], a['fault'])
     if sub == 'ensure_build': return ensure_build(a['tag'], _b(a['retry']), flags.get('--require-deployed', False), boot_strict=flags.get('--boot-strict', False))
     if sub == 'to_menu': return to_menu()
+    if sub == 'menu_ready': return menu_ready()
+    if sub == 'menu_path': return menu_path(a['name'])
     if sub == 'to_game': return to_game(a['map'], a['difficulty'], _b(a['fresh']), players=a['players'], ports=a['ports'], via=a['via'], allow_unverified=_b(a['allow_unverified']))
     if sub == 'vpad': return vpad(a['ports'], a['exclusive'])
     if sub == 'pads': return pads()

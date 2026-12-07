@@ -48,8 +48,8 @@ fn a_cave_with_room_passes_and_reports_free_bytes() {
 #[test]
 fn an_overflow_fails_with_the_bytes_and_the_fix() {
     let root = tree("over");
-    // study: the C offset is 0x1B9C0; a cave of C offset + 16 bytes cannot hold a 4 KB table
-    let (run, text) = check(&root, &["--telem", "--study", "--cave-size", "0x1B9D0"]);
+    // study: the C offset is 0x17840; a cave of C offset + 16 bytes cannot hold a 4 KB table
+    let (run, text) = check(&root, &["--telem", "--study", "--cave-size", "0x17850"]);
     let _ = std::fs::remove_dir_all(&root);
     assert!(!run.status.success(), "{text}");
     assert_eq!(run.status.code(), Some(1), "{text}");

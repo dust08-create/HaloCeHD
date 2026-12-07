@@ -89,6 +89,48 @@ def one_image(hw, PTE, tag, relaunches, say):
     return relaunches, None, None
 
 
+LOADER_CMDS = ('to_game', 'scene-load', 'scene-prepare')
+
+
+# #422: estimated s per plain command, from the p95 of the console log gaps (agent/hw_log.jsonl, 12-05..06); the one table the fit check uses. ensure_build / set_good / loaders keep their step deadlines.
+PLAIN_S = {'press': 5.0, 'buttons': 5.0, 'peek': 13.0, 'poke': 8.0, 'screenshot': 8.0, 'health': 30.0, 'pads': 30.0, 'settle': 30.0, 'get': 30.0, 'put': 30.0}
+PLAIN_DEFAULT_S = 15.0                                                        # a command not in the table: the old flat worst case
+RESTORE_MAX_S = (62.0, 392.0, 155.0)                                          # #422: measured max of set_good, ensure_build, health
+RESTORE_SLACK_S = 11.0                                                        # (sum 609 + 11 = 620 s)
+
+
+def restore_s(hw):
+    """#417/#422: s the restore (set_good + a deploy wait + health) reserves before the commands run: the measured maxima, ~620 s (was 600 from the step deadlines)"""
+    return sum(RESTORE_MAX_S) + RESTORE_SLACK_S
+
+
+def command_s(hw, c, k=0):
+    """#417/#422: s one hw_cmds_job command is expected to need (its own job-mode step deadline for deploys and loaders, PLAIN_S for the rest); k = index of the command name in `c`"""
+    n = c[k]
+    if n == 'sleep': return float(c[k + 1]) if len(c) > k + 1 else 0.0
+    if n in ('keep', 'release'): return 0.0
+    if n == 'ensure_build': return hw.DEPLOY_WAIT * hw.TS + 2 * hw.MAILBOX_S + hw.MARGIN
+    if n == 'set_good': return hw.cmd_s(150) + 10
+    if n == 'to_game': return hw.to_game_step_s(100, 'menu')
+    if n in ('scene-load', 'scene-prepare'): return hw.to_game_step_s(100, 'menu') + 3 * hw.cmd_s(10)
+    if n == 'wait-map': return float(c[k + 1]) * hw.TS + hw.cmd_s(10) if len(c) > k + 1 and c[k + 1].replace('.', '', 1).isdigit() else 60 * hw.TS + hw.cmd_s(10)
+    if n == 'menu_path': return hw.menu_path_s(c[k + 1].split('=', 1)[-1]) if len(c) > k + 1 else hw.MENU_READY_S
+    if n == 'menu_ready': return hw.MENU_READY_S                              # (derived, not a second number)
+    return PLAIN_S.get(n, PLAIN_DEFAULT_S)
+
+
+def fit_problem(hw, cmds, restore_tag, soft, now=None, cmd_at=lambda c: 0):
+    """#417 (items 3 and 5): None when the job's commands (worst case) plus its restore fit in the time left to `soft` (the job's soft end, HW_JOB_SOFT; None = no
+    bridge job: no check); else the refusal text. A job that cannot fit used to be refused by the loader step only after the lease was taken and a deploy had run,
+    or its restore was refused for lack of ticket time and left the console on the test build."""
+    if soft is None: return None
+    left = soft - (now if now is not None else time.time())
+    run = sum(command_s(hw, c, cmd_at(c)) for c in cmds); rest = restore_s(hw) if restore_tag else 0.0
+    if run + rest <= left: return None
+    return ('the job may need %.0f s (commands %.0f s%s) but has %.0f s of its ticket budget left (D-proc-88); nothing sent. Shorten it%s, or run the restore as an hk- job'
+            % (run + rest, run, ' + restore %.0f s reserved up front' % rest if rest else '', max(0.0, left), ' (drop --restore)' if rest else ''))
+
+
 def restore(hw, say, build=RESTORE_BUILD, good=RESTORE_GOOD):
     """#328: put the default build back (`build`, default t261mrpta; hw_cmds_job --restore TAG): set_good, ensure_build (retry, require_deployed: dev.xbe on D: must be the default too, not only the running image),
     health. Returns 0 when all held, else 3 at the first failure (the later steps are skipped: the console state is then unknown)."""

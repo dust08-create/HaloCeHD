@@ -784,14 +784,41 @@ k_dc_sso: dd 0.53125
 ; ---------------------------------------------------------------------------
 ; MOVED TO C (#408, slice A3a of #55): hybrid_begin / hybrid_end / hybrid_ana, the cinematic overlay, the ANA viewport map (vp_scale_x,
 ; vp_halo), hy_save_scaled and hy_scale_short are src/gpu_hybrid.c (gpu module). hy_alloc / hy_rtt / hy_direct / hy_upscale (the GPU half) stay here.
-; The stubs below keep their label names (10_core_hooks, 31_present_pacing and the patch table are unchanged) and pass hy_at to C.
+; The stubs below keep their label names (10_core_hooks, 31_present_pacing and the patch table are unchanged) and pass the hy_at table to C (HY_AT_CALL below).
 ; ---------------------------------------------------------------------------
+; hy_at (D-arch-118, no asm label: D-arch-129): what gpu_hybrid.c cannot see of the asm, as a table the stub builds on the stack for the call
+; (struct hy_at in gpu_hybrid.c, the same order, one dword each): the pointers g_ir, g_res_W / H / physW / physH, the mod's five viewports,
+; the ANA UI width (res_modes[ANA_UI_MODE] + 20 = 854), g_hy_direct, g_hy_mark_at, then the code C calls with EAX (hy_direct, hy_upscale,
+; res_compute, hy_gmark: all keep every register), and last 0x2FAD20 (g_local_player_info_ptr). The pointer to the table is the C entry's one stdcall argument.
+%macro HY_AT_CALL 1
+    push    0x2FAD20                      ; g_local_player_info_ptr (read live by C: the split-screen test)
+    push    hy_gmark
+    push    res_compute
+    push    hy_upscale
+    push    hy_direct
+    push    g_hy_mark_at
+    push    g_hy_direct
+    push    res_modes + ANA_UI_MODE*RM_SIZE + 20
+    push    viewport_sniper_numbers
+    push    viewport_sniper
+    push    viewport_loading
+    push    viewport_scaled
+    push    viewport_full
+    push    g_res_physH
+    push    g_res_physW
+    push    g_res_H
+    push    g_res_W
+    push    g_ir
+    push    esp
+    call    %1
+    add     esp, 18*4
+%endmacro
+
 ; The hybrid UI state: Halo's 2D state -> 720P (480P WIDE / DYN) or the ANA 16:9 layout; once per frame, from the HUD hook / cinematic overlay
 hybrid_begin:
     pushad
     cld
-    push    hy_at
-    call    OCC_hybrid_begin
+    HY_AT_CALL OCC_hybrid_begin
     popad
     ret
 
@@ -801,25 +828,16 @@ hybrid_end:
     je      .r
     pushad
     cld
-    push    hy_at
-    call    OCC_hybrid_end
+    HY_AT_CALL OCC_hybrid_end
     popad
 .r: ret
-; cdecl thunks for the asm C reaches through hy_at (res_compute / hy_gmark take EAX and keep every register)
-hy_at_res_compute:                        ; (global labels: D-arch-118 asm_tab, owner waiver pending on #408)
-    mov     eax, [esp + 4]
-    jmp     res_compute
-hy_at_gmark:
-    mov     eax, [esp + 4]
-    jmp     hy_gmark
 
 ; CINEMATIC OVERLAY WINDOW . 0x5D340 (letterbox bars + chapter title, window desc with flag): CALL 0x11A3A0 @0x5D3CF -> here (C: cine_overlay)
 cine_overlay_hook:
     HOOK_ENTER cine_overlay_hook
     pushad
     cld
-    push    hy_at
-    call    OCC_cine_overlay
+    HY_AT_CALL OCC_cine_overlay
     popad
     HOOK_EXIT cine_overlay_hook
     jmp     0x11A3A0
@@ -837,20 +855,6 @@ vp_halo_hook:
 .p:
     HOOK_EXIT vp_halo_hook
     jmp D3D_SetViewport
-
-; hy_at: the asm_tab of the hybrid (D-arch-118): what gpu_hybrid.c cannot see of the asm. The order is struct hy_at's (gpu_hybrid.c).
-; (3 new global labels: hy_at, hy_at_res_compute, hy_at_gmark; the asm freeze check FAILs on them until the owner waives it)
-ALIGN 4
-hy_at:  dd      g_ir
-    dd      g_res_W, g_res_H, g_res_physW, g_res_physH
-    dd      g_pp
-    dd      g_bbscale_x, g_bbscale_y
-    dd      set_filter
-    dd      viewport_full, viewport_scaled, viewport_loading, viewport_sniper, viewport_sniper_numbers
-    dd      res_modes + ANA_UI_MODE*RM_SIZE + 20
-    dd      g_hy_direct, g_hy_mark_at
-    dd      hy_direct, hy_upscale, hy_at_res_compute, hy_at_gmark
-    dd      0x2FAD20                      ; g_local_player_info_ptr (read live: the split-screen test)
 
 ; ---------------------------------------------------------------------------
 ; ANAMORPHIC SCREEN-SPACE CIRCLES . 3D-time effects build circles in

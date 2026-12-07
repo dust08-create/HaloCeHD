@@ -142,6 +142,38 @@ class Database:
                        f"{self.label(x['to_func'])} @{x['to_addr']} [edge trust=provisional evidence=Ghidra export: xrefs.tsv]")
 
 
+def disassemble(db, addr, count, xbe=None):
+    """Yield capstone listing lines for COUNT instructions at virtual address ADDR of the local xbe (never committed)."""
+    a = address(addr)
+    if a is None or count < 1:
+        raise ValueError(f'asm: need a hex address and a positive count: {addr} {count}')
+    try:
+        import capstone
+    except ImportError:
+        raise ValueError('asm: capstone is not importable (pip install capstone)')
+    root = Path(__file__).resolve().parents[2]
+    xbe = Path(xbe) if xbe else root / 'base' / 'defaultHaloCE.xbe'
+    if not xbe.is_file():
+        raise ValueError(f'asm: no xbe at {xbe} (base/ is local only)')
+    sys.path.insert(0, str(root / 'tools'))
+    from prof_attr import load_xbe
+    for name, va, vs, data in load_xbe(str(xbe)):
+        if va <= a < va + len(data):
+            break
+    else:
+        raise ValueError(f'asm: {a:#x} is not inside a raw xbe section')
+    owner = next((f for f in db.functions if address(f['entry']) <= a < address(f['entry']) + int(f['size'] or 0)), None)
+    if owner:
+        yield f"; section {name}; in {db.label(owner['entry'])} +{a - address(owner['entry']):#x}"
+    else:
+        yield f'; section {name}; no known function contains {a:#x}'
+    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
+    for k, i in enumerate(md.disasm(data[a - va:a - va + count * 15], a)):
+        if k >= count:
+            break
+        yield '%08x  %-20s %s %s' % (i.address, i.bytes.hex(), i.mnemonic, i.op_str)
+
+
 def main(argv=None):
     # A common parent permits options both before and after the command.
     common = argparse.ArgumentParser(add_help=False)
@@ -156,6 +188,10 @@ def main(argv=None):
         if command != 'stats':
             p.add_argument('target')
     sub.add_parser('lint', parents=[common], help='runs gate check relint')
+    pa = sub.add_parser('asm', parents=[common], help='disassemble N instructions at a virtual address of the local base xbe')
+    pa.add_argument('addr')
+    pa.add_argument('count', nargs='?', type=int, default=24)
+    pa.add_argument('--xbe', type=Path, default=None, help='xbe to read (default base/defaultHaloCE.xbe)')
     args = ap.parse_args(argv)
     lines = getattr(args, 'lines', None if getattr(args, 'full', False) else 40)
     if lines is not None and lines < 0:
@@ -168,6 +204,11 @@ def main(argv=None):
             if not gate.is_file() or new and gate.stat().st_mtime < new:
                 sys.exit('re: no gate binary, or older than gate/crates; build it: cargo build --release -p gate --manifest-path gate/Cargo.toml')
             return subprocess.call([str(gate), 'check', 'relint', '--root', str(root)])
+        if args.command == 'asm':
+            db = Database(getattr(args, 'export', DEFAULT_EXPORT), getattr(args, 'knowledge', None))
+            for line in disassemble(db, args.addr, args.count, args.xbe):
+                print(line)
+            return 0
         db = Database(getattr(args, 'export', DEFAULT_EXPORT), getattr(args, 'knowledge', None))
         result = iter(db.query(args.command, getattr(args, 'target', ''), lines))
         if getattr(args, 'full', False):

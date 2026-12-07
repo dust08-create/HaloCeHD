@@ -97,7 +97,6 @@ void occ_ov_syms(void)
     PFSYM(pf_c_pace, pf_cyc, PQ_PACE_WAIT);   /* cycles of the limiter / Sleep waits this frame (47_waits_limiter.asm) */
     PFSYM(pf_c_ovl, pf_cyc, PQ_OVL_CPU);      /* cycles of the overlay draw this frame (31_present_pacing.asm present_hook) */
     PFSYM(pf_s_vbl, pf_ps, PQ_VBL_WAIT);      /* the vertical-blank wait sum (cycles; 47_waits_limiter.asm adds at the wait, the old page's g_ld_vbl; pf_frame derives pf_us[VBL_WAIT]) */
-    PFSYM(pf_s_flare, pf_ps, PQ_FLARE_WAIT);  /* Halo's visibility spin-wait sum (cycles; 34_msaa_resolve.asm, the old page's g_vw_cyc; pf_frame derives pf_us[FLARE_WAIT]) */
     PFSYM(pf_n_tear, pf_cnt, PQ_TEAR);        /* late frames flipped at once (31_present_pacing.asm) */
     PFSYM(pf_u_mk, pf_us, PQ_MK);             /* the markers' CPU of the last frame, us (49_gpu_markers.asm gpu_frame) */
     PFSYM(pf_u_upsc, pf_us, PQ_UPSC);         /* the upscale's CPU of the last sample, us (49_gpu_markers.asm gpu_frame) */
@@ -351,6 +350,8 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #include "crash_rel.c"                  /* release only (#290, D-arch-78): a kernel stop ends in the SMC cold reboot */
 #endif
 #include "fsx.c"                        /* the shared file layer, the Z: cache home, the ini and the crash / debug log writers (every flavour) */
+#include "ui_opts.c"                    /* the ui module: the MOD OPTIONS registry and settings (was 20_menu.asm data, #411) */
+#include "ui_inject.c"                  /* the ui module: the MOD OPTIONS tag injection at every map load (was 20_menu.asm code, #412) */
 #include "shotfs.c"                     /* screenshot / bug snapshot folders: scan once, limits, oldest-delete, free space, tmp + rename (every flavour) */
 #if defined(TELEM) || defined(PLAYTEST)
 #include "dev/hang.c"                       /* boot guard + hang watchdog (dev flavours only) */

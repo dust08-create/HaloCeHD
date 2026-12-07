@@ -30,28 +30,17 @@ sweep_uv_hook	label	src/asm/10_core_hooks.asm	1338	(0xD431D-0xD43F8). Routes to 
 sweep_uv_scaled	label	src/asm/10_core_hooks.asm	1375	This maps 640x480-space UVs to 1280x720 backbuffer pillarbox coordinates.
 apply_static_patches	label	src/asm/11_patch_table.asm	9	============================================================================
 static_patch_table	label	src/asm/11_patch_table.asm	63	-
-mod_menu_boot_init	label	src/asm/20_menu.asm	559	boot: allocate scratch (called from kernel_init)
-ui_map_load_hook	label	src/asm/20_menu.asm	576	map load hook  (CALL at 0x58DD4 -> here). map_load is stdcall(1 arg).
-salloc	label	src/asm/20_menu.asm	610	salloc: ECX=size -> EAX=ptr (zeroed, 4-aligned). CF=1 on overflow.
-clone	label	src/asm/20_menu.asm	638	clone: ESI=src, ECX=size -> EAX=copy
-streq	label	src/asm/20_menu.asm	654	streq: ESI, EDI zero-terminated -> ZF=1 if equal
-wbytes	label	src/asm/20_menu.asm	671	wbytes: ESI=utf16 str -> EAX = byte size incl. terminator
-set_refl	label	src/asm/20_menu.asm	681	set_refl: EDI = reflexive ptr, EAX = count, EDX = array ptr
-tagid	label	src/asm/20_menu.asm	687	tagid: EAX = k -> EAX = TAG_ID(k)   (salt and index both step by 1)
-build_ustr	label	src/asm/20_menu.asm	698	> EAX = ustr tag data {count, ptr, 0, refs[count]}, CF on oom
-child_ref	label	src/asm/20_menu.asm	742	EDX = vertical offset or -1 to keep. Preserves all but flags.
-mod_ui_inject	label	src/asm/20_menu.asm	760	mod_ui_inject - build everything (runs after every map load; acts on ui.map)
-build_page	label	src/asm/20_menu.asm	1059	CF on failure. (runs inside mod_ui_inject with WP off)
-row_label	label	src/asm/20_menu.asm	1409	row_label: EAX = row value -> EAX = utf16 label
-page_of_menu	label	src/asm/20_menu.asm	1427	EDX = page index
-root_live_apply	label	src/asm/20_menu.asm	1443	root_live_apply: EDX = focused row of the root page, EDI = its spinner
-aa_menu_skip	label	src/asm/20_menu.asm	1470	-
-row_spinner	label	src/asm/20_menu.asm	1556	row_spinner: ESI = row instance -> EDI = spinner instance or 0
-mod_opts_init	label	src/asm/20_menu.asm	1569	event fn 3: init spinners from settings  (ECX = menu widget instance)
-mod_opts_save	label	src/asm/20_menu.asm	1614	event fn 4: save this page's spinner values (A = accept + back)
-gdi2_dispatch	label	src/asm/20_menu.asm	1671	mod pages -> help line = help_base[page][focused row] + spinner value
-mod_help_update	label	src/asm/20_menu.asm	1675	-
-mod_edit_list_update	label	src/asm/20_menu.asm	1725	desc text idx = focused index ; pic idx = edit_pic_map[focused]
+mod_menu_boot_init	label	src/asm/20_menu.asm	99	boot: allocate scratch (called from kernel_init) -> ui_boot (src/ui_inject.c)
+ui_map_load_hook	label	src/asm/20_menu.asm	108	map load hook  (CALL at 0x58DD4 -> here). map_load is stdcall(1 arg).
+page_of_menu	label	src/asm/20_menu.asm	140	EDX = page index
+root_live_apply	label	src/asm/20_menu.asm	156	root_live_apply: EDX = focused row of the root page, EDI = its spinner
+aa_menu_skip	label	src/asm/20_menu.asm	183	-
+row_spinner	label	src/asm/20_menu.asm	269	row_spinner: ESI = row instance -> EDI = spinner instance or 0
+mod_opts_init	label	src/asm/20_menu.asm	282	event fn 3: init spinners from settings  (ECX = menu widget instance)
+mod_opts_save	label	src/asm/20_menu.asm	327	event fn 4: save this page's spinner values (A = accept + back)
+gdi2_dispatch	label	src/asm/20_menu.asm	384	mod pages -> help line = help_base[page][focused row] + spinner value
+mod_help_update	label	src/asm/20_menu.asm	388	-
+mod_edit_list_update	label	src/asm/20_menu.asm	438	desc text idx = focused index ; pic idx = edit_pic_map[focused]
 res_site_table	label	src/asm/30_res_modes.asm	187	-
 res_compute	label	src/asm/30_res_modes.asm	236	res_compute: EAX = effective mode index -> fill g_res_* + hook variables
 aa_ok	label	src/asm/30_res_modes.asm	563	Used by the menu to skip invalid entries. Preserves everything else.
@@ -69,8 +58,8 @@ vbl_hook	label	src/asm/31_present_pacing.asm	314	Keeps the TSC of the last vblan
 ip_tick_wrap	label	src/asm/31_present_pacing.asm	351	snapshot the state the tick replaces.
 ip_render_wrap	label	src/asm/31_present_pacing.asm	373	CALL 0xBCB30 @0xBD977 (render frame, stdcall: double dt): blend -> render -> restore.
 res_switch	label	src/asm/32_res_switch.asm	3	res_switch: EAX = effective mode
-res_gpu_idle	label	src/asm/32_res_switch.asm	256	flush + wait until the GPU fetched everything (Put == GET); EAX / ECX / EDX clobbered
-res_halo_apply	label	src/asm/32_res_switch.asm	280	g_halo_noq) and the resolution site table for the current g_res_* state.
+res_gpu_idle	label	src/asm/32_res_switch.asm	242	flush + wait until the GPU fetched everything (Put == GET); EAX / ECX / EDX clobbered
+res_halo_apply	label	src/asm/32_res_switch.asm	266	g_halo_noq) and the resolution site table for the current g_res_* state.
 dyn_request	label	src/asm/33_dyn_res.asm	17	called inside res_request_for_map (pushad frame there): EBX = mode in/out
 dyn_write_mode	label	src/asm/33_dyn_res.asm	62	res_mode_dyn W/H from g_dyn_H
 dyn_set_level	label	src/asm/33_dyn_res.asm	81	EAX = new H -> apply without a D3D reset
@@ -109,6 +98,29 @@ cine_overlay_hook	label	src/asm/35_hybrid_480w.asm	817	CINEMATIC OVERLAY WINDOW 
 vp_halo_hook	label	src/asm/35_hybrid_480w.asm	829	to C (vp_halo: x * 640 / 854, then SetViewport); everything else is D3D's. C is stdcall(vp*) too and returns to Halo's call site.
 flare_ana_hook	label	src/asm/35_hybrid_480w.asm	866	k = 0.75 on ANA (res_compute), else 1 (all no-ops).
 sun_ray_stub	label	src/asm/35_hybrid_480w.asm	886	-
+vis_result_hook	label	src/asm/34_msaa_resolve.asm	138	at the 0x5D4FB call site and 0x60560 reads no register; C keeps ebx / esi / edi / ebp.
+msaa_resolve	label	src/asm/34_msaa_resolve.asm	155	(D3D push pointer unchanged); the copy itself is C (gpu_resolve.c msaa_resolve(ms, W, H))
+screen_tex_hook	label	src/asm/34_msaa_resolve.asm	171	-
+aa1x_use	label	src/asm/34_msaa_resolve.asm	196	hy_upscale: use the 1x composite this frame? EAX = 1 / 0
+hybrid_alloc	label	src/asm/35_hybrid_480w.asm	19	surface is reused instead.
+hy_alloc_swz	label	src/asm/35_hybrid_480w.asm	91	EAX = 1 done, 0 = not possible (front format not A8R8G8B8 / X8R8G8B8 linear, no memory).
+hy_rtt_begin	label	src/asm/35_hybrid_480w.asm	199	parity after the flip rotates Data (before Halo increments the frame counter). No additional GPU copy.
+hy_rtt_end	label	src/asm/35_hybrid_480w.asm	259	-
+hy_rtt_present	label	src/asm/35_hybrid_480w.asm	281	present_hook before D3D_PRESENT: the HUD hook never ran this frame -> stretch now
+hybrid_free	label	src/asm/35_hybrid_480w.asm	298	Release the hybrid pass-1 surface back to the fb pool.
+hy_scale_short	label	src/asm/35_hybrid_480w.asm	311	hy_scale_short: [EDI] = [EDI] * EAX / EDX  (16-bit)
+hy_direct	label	src/asm/35_hybrid_480w.asm	340	Single-pass upscale instead of hy_upscale's two passes. EAX = 1 done / 0 not possible.
+hy_direct_end	label	src/asm/35_hybrid_480w.asm	446	present_hook, right before D3D_PRESENT
+hy_upscale	label	src/asm/35_hybrid_480w.asm	476	-
+hybrid_begin	label	src/asm/35_hybrid_480w.asm	795	branches to hybrid_ana. Undone by hybrid_end.
+hybrid_end	label	src/asm/35_hybrid_480w.asm	906	by hybrid_begin so the next frame starts from the 854x480 logical state.
+hybrid_ana	label	src/asm/35_hybrid_480w.asm	937	No copy passes. Single player window only. Restored by hybrid_end.
+cine_overlay_hook	label	src/asm/35_hybrid_480w.asm	996	copied rectangles even without HUD drawing. CALL 0x11A3A0 @0x5D3CF -> here.
+hy_save_scaled	label	src/asm/35_hybrid_480w.asm	1024	into g_hy_scaled for the UI pass.
+vp_scale_x	label	src/asm/35_hybrid_480w.asm	1037	ESI = viewport {X,Y,W,H,..}: X,W (edges) * g_vp_num / g_vp_den
+vp_halo_hook	label	src/asm/35_hybrid_480w.asm	1066	CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport): stdcall(vp*)
+flare_ana_hook	label	src/asm/35_hybrid_480w.asm	1100	k = 0.75 on ANA (res_compute), else 1 (all no-ops).
+sun_ray_stub	label	src/asm/35_hybrid_480w.asm	1120	-
 tex_filter_hook	label	src/asm/36_tex_filter.asm	13	D3D's per-stage state copy, flush, then restore Halo's values.
 tf_eligible	label	src/asm/36_tex_filter.asm	83	EAX = texture -> AL = 1 if a swizzled 2D non-cube texture
 settex_hook	label	src/asm/36_tex_filter.asm	102	flush (dirty 0x10) only when this stage's eligibility changes.
@@ -943,17 +955,20 @@ gquad_draw	func	src/gpu_quad.c	36	-
 sync_screen_alias	func	src/gpu_res.c	31	frame at the back buffer that frame will render into.
 loading_tick	func	src/gpu_res.c	54	loading_screen_wrapper, every loading frame. Returns 1 when the override started: the stub adds the BC_LOADING breadcrumb.
 loading_present	func	src/gpu_res.c	68	(res_request_for_map) with the override already off.
-rs_size	func	src/gpu_resolve.c	55	the pitch-aligned size of a 1x surface like the front buffer template (dev+0x2168), from its Size word; 0 = no template
-rs_header	func	src/gpu_resolve.c	63	the surface header for a block: the front buffer's, Data = the physical address, no fence, no refcount below 0x100
-resolve_alloc	func	src/gpu_resolve.c	75	(720P 4x does not fit the pool). 1 = allocated (the stub adds the BC_RESOLVE breadcrumb).
-aa1x_free	func	src/gpu_resolve.c	90	the 1x composite surface for AA + dynamic resolution (every switch): S when the resolve surface and the IR mode exist, else freed
-aa1x_alloc	func	src/gpu_resolve.c	99	-
-resolve_free	func	src/gpu_resolve.c	113	the resolve surface back to the pool (before a switch; S first)
-msaa_resolve	func	src/gpu_resolve.c	127	0x719B0 reads it back through the screen texture, so ALPHA is copied too (D3D's copy sets ALPHAOP = DISABLE: RGB only).
-aa1x_begin	func	src/gpu_resolve.c	161	end of hy_upscale (state restored): the render target and Halo's screen target = S for the HUD
-aa1x_present	func	src/gpu_resolve.c	174	present_hook before D3D_PRESENT (the stub tests g_aa1x_on): targets back; Present copies from S (aa1x_setup_hook)
-aa1x_setup_hook	func	src/gpu_resolve.c	187	esi for StartPush; edx and ecx are reloaded from the stack), and C keeps ebx / esi / edi / ebp.
-tile1080_apply	func	src/gpu_resolve.c	196	become NOPs. Called every res_switch (idempotent); CR0.WP off around the stores, as crash_rel.c rc_patch.
+rs_size	func	src/gpu_resolve.c	57	the pitch-aligned size of a 1x surface like the front buffer template (dev+0x2168), from its Size word; 0 = no template
+rs_header	func	src/gpu_resolve.c	65	the surface header for a block: the front buffer's, Data = the physical address, no fence, no refcount below 0x100
+resolve_alloc	func	src/gpu_resolve.c	77	(720P 4x does not fit the pool). 1 = allocated (the stub adds the BC_RESOLVE breadcrumb).
+aa1x_free	func	src/gpu_resolve.c	93	the 1x composite surface for AA + dynamic resolution (every switch): S when the resolve surface and the IR mode exist, else freed
+aa1x_alloc	func	src/gpu_resolve.c	102	-
+resolve_free	func	src/gpu_resolve.c	116	the resolve surface back to the pool (before a switch; S first)
+msaa_resolve	func	src/gpu_resolve.c	130	0x719B0 reads it back through the screen texture, so ALPHA is copied too (D3D's copy sets ALPHAOP = DISABLE: RGB only).
+aa1x_begin	func	src/gpu_resolve.c	164	end of hy_upscale (state restored): the render target and Halo's screen target = S for the HUD
+aa1x_present	func	src/gpu_resolve.c	177	present_hook before D3D_PRESENT (the stub tests g_aa1x_on): targets back; Present copies from S (aa1x_setup_hook)
+aa1x_setup_hook	func	src/gpu_resolve.c	190	esi for StartPush; edx and ecx are reloaded from the stack), and C keeps ebx / esi / edi / ebp.
+tile1080_apply	func	src/gpu_resolve.c	199	become NOPs. Called every res_switch (idempotent); CR0.WP off around the stores, as crash_rel.c rc_patch.
+vis_get	func	src/gpu_resolve.c	226	-
+vis_result	func	src/gpu_resolve.c	241	as a wait (FLARE_WAIT, g_wait_all, g_wait_run: phase CPU does not count it); in the dev flavours the dev scopes inside it are taken out.
+vis_poll	func	src/gpu_resolve.c	261	gm_bsp1e (before the culler): collect the late reports of the previous frame (the stub keeps every register)
 tf_stage	func	src/gpu_rs.c	64	-
 gspan_slot	func	src/gpu_span.c	41	-
 gspan_mark	func	src/gpu_span.c	46	-
@@ -1030,18 +1045,18 @@ ip_cams	func	src/interp.c	382	(pace1-3 used a over k ticks: the camera lagged th
 ip_begin	func	src/interp.c	413	-
 ip_end	func	src/interp.c	549	skips it if the object was deleted or its slot recycled while rendering (no write through a stale pointer).
 occ_ov_syms	func	src/occ.c	92	-
-memset	func	src/occ.c	127	-
-memcpy	func	src/occ.c	128	-
-cv_leave_i	func	src/occ.c	157	-
-clampi	func	src/occ.c	171	-
-fabsf_	func	src/occ.c	174	-
-floori	func	src/occ.c	176	floor for |v| < 2^30 without libm
-view	func	src/occ.c	178	-
-dec_normal	func	src/occ.c	187	compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed)
-proj	func	src/occ.c	194	view -> screen x, y (buffer pixels) and q
-zspan	func	src/occ.c	215	-
-occ_frame	func	src/occ.c	230	-
-occ_publish	func	src/occ.c	294	-
+memset	func	src/occ.c	126	-
+memcpy	func	src/occ.c	127	-
+cv_leave_i	func	src/occ.c	156	-
+clampi	func	src/occ.c	170	-
+fabsf_	func	src/occ.c	173	-
+floori	func	src/occ.c	175	floor for |v| < 2^30 without libm
+view	func	src/occ.c	177	-
+dec_normal	func	src/occ.c	186	compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed)
+proj	func	src/occ.c	193	view -> screen x, y (buffer pixels) and q
+zspan	func	src/occ.c	214	-
+occ_frame	func	src/occ.c	229	-
+occ_publish	func	src/occ.c	293	-
 occ_bsp_range	func	src/occ_cull.c	27	-
 occ_restore	func	src/occ_cull.c	50	-
 occ_restore_win	func	src/occ_cull.c	70	for a BSP-less shot), then the undo of the last window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.
@@ -1683,6 +1698,21 @@ stk_cam	func	src/stock/stock.h	96	-
 stk_bsp_ib	func	src/stock/stock.h	108	receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor))
 stk_slot_base	func	src/stock/stock.h	109	-
 stk_vtype_stride	func	src/stock/stock.h	110	-
+stk_rd32	func	src/stock/stock.h	82	-
+stk_rd16	func	src/stock/stock.h	83	-
+stk_rdf	func	src/stock/stock.h	84	-
+stk_dev	func	src/stock/stock.h	85	-
+stk_frame	func	src/stock/stock.h	86	-
+stk_dev_scis	func	src/stock/stock.h	87	-
+stk_dev_vp	func	src/stock/stock.h	89	-
+stk_d3d_set_scissors	func	src/stock/stock.h	91	-
+stk_d3d_set_rt	func	src/stock/stock.h	93	-
+stk_d3d_set_vp	func	src/stock/stock.h	95	-
+stk_shadow	func	src/stock/stock.h	97	-
+stk_cam	func	src/stock/stock.h	98	-
+stk_bsp_ib	func	src/stock/stock.h	110	receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor))
+stk_slot_base	func	src/stock/stock.h	111	-
+stk_vtype_stride	func	src/stock/stock.h	112	-
 shd_ccall	label	src/stock/thunks_shadows.asm	8	clobbered (the thunks hold them in their pushad frame); xmm0-7 kept (SSE1 movups; the Pentium III has no SSE2).
 shd_t_walk	label	src/stock/thunks_shadows.asm	36	CALL 0x54430 @0x5B151 (collect + draw the receivers of one shadow; ECX, EDX + 2 stack args, ret 8; EBX = shadow + 0x34)
 shd_t_blur	label	src/stock/thunks_shadows.asm	73	CALL 0x6A630 @0x6AB70 (the shadow blur RT 2 -> RT 3; nothing after it reads its registers or flags)
@@ -1722,6 +1752,21 @@ att_pre	func	src/tick.c	454	-
 att_post	func	src/tick.c	484	-
 obi_pre	func	src/tick.c	505	-
 obi_post	func	src/tick.c	544	-
+ui_cp	func	src/ui_inject.c	64	rep movsb / stosb: the asm's copies (the module memcpy is a byte loop)
+ui_zero	func	src/ui_inject.c	65	-
+ui_tagid	func	src/ui_inject.c	67	-
+ui_salloc	func	src/ui_inject.c	69	-
+ui_clone	func	src/ui_inject.c	77	-
+ui_wbytes	func	src/ui_inject.c	79	-
+ui_ustr	func	src/ui_inject.c	82	a ustr tag from n UTF-16 pointers, every ref copied from the template ref
+ui_child	func	src/ui_inject.c	99	a child ref copied from the template, its dependency id set, and its v offset when dy != -1
+ui_row_label	func	src/ui_inject.c	106	-
+ui_page	func	src/ui_inject.c	109	one page: main ustr, help ustr + help box, labels + rows, header, menu, screen (inside ui_inject, WP off). 0 = out of scratch
+ui_wp_off	func	src/ui_inject.c	219	CR0.WP off + cli (crash_rel.c pattern); the hook's popfd restores IF
+ui_wp_on	func	src/ui_inject.c	225	-
+ui_build	func	src/ui_inject.c	228	The write phase. 0 = out of scratch (the caller restores CR0 and leaves the tag array as it was).
+ui_inject	func	src/ui_inject.c	333	Runs after every map load (the hook in 20_menu.asm: pushad / pushfd around the call); acts on ui.map only.
+ui_boot	func	src/ui_inject.c	366	0x3A6000-0x19A6000).
 check	py	tests/emu_fs.py	25	-
 Boot	py	tests/emu_fs.py	37	-
 prefix_ok	py	tests/emu_fs.py	62	-
@@ -1905,19 +1950,17 @@ main	py	tools/cpu_slots.py	122	-
 read_reports	py	tools/crashlog.py	17	-
 render_report	py	tools/crashlog.py	53	-
 save_reports	py	tools/crashlog.py	88	-
-to_wsl	py	tools/deploy_safety.py	19	-
-from_wsl	py	tools/deploy_safety.py	25	-
-git_argv	py	tools/deploy_safety.py	31	-
-win_flags	py	tools/deploy_safety.py	42	-
-Unsafe	py	tools/deploy_safety.py	55	-
-crc32_file	py	tools/deploy_safety.py	62	-
-_builds	py	tools/deploy_safety.py	70	-
-known_crcs	py	tools/deploy_safety.py	79	-
-banned_crcs	py	tools/deploy_safety.py	90	-
-fallback_problem	py	tools/deploy_safety.py	100	-
-parse_boot_flg	py	tools/deploy_safety.py	110	-
-known_bad_problem	py	tools/deploy_safety.py	124	-
-default_build_problem	py	tools/deploy_safety.py	134	-
+git_argv	py	tools/deploy_safety.py	13	-
+win_flags	py	tools/deploy_safety.py	20	-
+Unsafe	py	tools/deploy_safety.py	33	-
+crc32_file	py	tools/deploy_safety.py	40	-
+_builds	py	tools/deploy_safety.py	48	-
+known_crcs	py	tools/deploy_safety.py	57	-
+banned_crcs	py	tools/deploy_safety.py	68	-
+fallback_problem	py	tools/deploy_safety.py	78	-
+parse_boot_flg	py	tools/deploy_safety.py	88	-
+known_bad_problem	py	tools/deploy_safety.py	102	-
+default_build_problem	py	tools/deploy_safety.py	112	-
 valid	py	tools/fr_log.py	14	-
 Recorder	py	tools/fr_log.py	19	-
 records	py	tools/fr_log.py	52	-
@@ -1925,315 +1968,323 @@ decode	py	tools/fr_view.py	15	-
 report	py	tools/fr_view.py	24	-
 main	py	tools/fr_view.py	105	-
 HaloMap	py	tools/halomap.py	5	-
-_A	py	tools/hw.py	132	-
-HwError	py	tools/hw.py	216	-
-NotSent	py	tools/hw.py	217	-
-Unknown	py	tools/hw.py	218	-
-Pending	py	tools/hw.py	219	-
-CoreLoadFailed	py	tools/hw.py	220	-
-ConsoleDown	py	tools/hw.py	221	-
-_Timeout	py	tools/hw.py	222	-
-nap	py	tools/hw.py	225	-
-P	py	tools/hw.py	226	-
-lease_path	py	tools/hw.py	227	-
-lease_dir	py	tools/hw.py	228	-
-data_dir	py	tools/hw.py	229	-
-short	py	tools/hw.py	233	-
-iso	py	tools/hw.py	234	-
-sid	py	tools/hw.py	235	-
-_end	py	tools/hw.py	236	-
-_Win	py	tools/hw.py	244	-
-cmd_s	py	tools/hw.py	254	-
-_room	py	tools/hw.py	259	-
-_step_deadline	py	tools/hw.py	265	-
-_Sent	py	tools/hw.py	280	-
-_after_write	py	tools/hw.py	291	-
-log	py	tools/hw.py	300	-
-log_tail	py	tools/hw.py	314	-
-job_log	py	tools/hw.py	328	-
-mock_agent_dir	py	tools/hw.py	393	-
-in_bridge_job	py	tools/hw.py	399	-
-job_identity	py	tools/hw.py	415	-
-job_running	py	tools/hw.py	422	-
-need_job	py	tools/hw.py	431	-
-open_tickets	py	tools/hw.py	438	-
-ticket_gate	py	tools/hw.py	463	-
-budget_config	py	tools/hw.py	474	-
-job_ticket	py	tools/hw.py	495	-
-budget_used	py	tools/hw.py	512	-
-budget_gate	py	tools/hw.py	536	-
-read_json	py	tools/hw.py	549	-
-_rec	py	tools/hw.py	567	-
-_top	py	tools/hw.py	582	-
-_change	py	tools/hw.py	595	-
-_compact	py	tools/hw.py	621	-
-_rv	py	tools/hw.py	631	-
-_ttl	py	tools/hw.py	635	-
-_mine	py	tools/hw.py	642	-
-inflight	py	tools/hw.py	645	-
-queue	py	tools/hw.py	659	-
-acquire	py	tools/hw.py	670	-
-_renew	py	tools/hw.py	707	-
-renew	py	tools/hw.py	716	-
-_loud	py	tools/hw.py	719	-
-_defer_release	py	tools/hw.py	728	-
-release	py	tools/hw.py	737	-
-release_stale	py	tools/hw.py	766	-
-release_job	py	tools/hw.py	793	-
-release_orphan	py	tools/hw.py	814	-
-lease_status	py	tools/hw.py	842	-
-latch_path	py	tools/hw.py	852	-
-latched	py	tools/hw.py	855	-
-_down_msg	py	tools/hw.py	861	-
-_agent_guard_lines	py	tools/hw.py	867	-
-_evidence	py	tools/hw.py	877	-
-set_latch	py	tools/hw.py	897	-
-_probe_file	py	tools/hw.py	913	-
-probes	py	tools/hw.py	916	-
-_probe_time	py	tools/hw.py	926	-
-_probe_gate	py	tools/hw.py	936	-
-_probe	py	tools/hw.py	951	-
-_pongs_advance	py	tools/hw.py	976	-
-_live_pongs	py	tools/hw.py	986	-
-_boot_id	py	tools/hw.py	999	-
-_record_names	py	tools/hw.py	1010	-
-_crash_record	py	tools/hw.py	1021	-
-_pull_crash_log	py	tools/hw.py	1028	-
-pull_crash_reports	py	tools/hw.py	1040	-
-_self_recover	py	tools/hw.py	1052	-
-console_up	py	tools/hw.py	1094	-
-need	py	tools/hw.py	1135	-
-keep	py	tools/hw.py	1162	-
-_fmt	py	tools/hw.py	1170	-
-wait_result	py	tools/hw.py	1173	-
-_settle_path	py	tools/hw.py	1189	-
-_settle_mark	py	tools/hw.py	1192	-
-_settle	py	tools/hw.py	1203	-
-NoReply	py	tools/hw.py	1235	-
-AgentUnavailable	py	tools/hw.py	1238	-
-agent	py	tools/hw.py	1250	-
-_own_queue_wait	py	tools/hw.py	1265	-
-_write_inbox	py	tools/hw.py	1280	-
-_agent1	py	tools/hw.py	1286	-
-status	py	tools/hw.py	1328	-
-_view	py	tools/hw.py	1337	-
-_snap	py	tools/hw.py	1352	-
-_live_snap	py	tools/hw.py	1364	-
-_peek	py	tools/hw.py	1409	-
-_u8	py	tools/hw.py	1424	-
-_u16	py	tools/hw.py	1425	-
-_u32	py	tools/hw.py	1426	-
-_speed_addr	py	tools/hw.py	1429	-
-_speed	py	tools/hw.py	1435	-
-state	py	tools/hw.py	1438	-
-_players	py	tools/hw.py	1445	-
-_game_detail	py	tools/hw.py	1453	-
-_state	py	tools/hw.py	1459	-
-_resolve	py	tools/hw.py	1473	-
-_symtab	py	tools/hw.py	1489	-
-peek	py	tools/hw.py	1505	-
-guarded	py	tools/hw.py	1510	-
-in_code	py	tools/hw.py	1513	-
-_code_refusal	py	tools/hw.py	1516	-
-poke_many	py	tools/hw.py	1524	-
-poke	py	tools/hw.py	1544	-
-_poke_lost	py	tools/hw.py	1574	-
-_port	py	tools/hw.py	1588	-
-_portmask	py	tools/hw.py	1595	-
-_ports_of	py	tools/hw.py	1607	-
-_vp_base	py	tools/hw.py	1610	-
-_vp_write	py	tools/hw.py	1616	-
-_vpad	py	tools/hw.py	1639	-
-_hold_wait	py	tools/hw.py	1652	-
-press	py	tools/hw.py	1661	-
-move	py	tools/hw.py	1694	-
-look	py	tools/hw.py	1695	-
-buttons	py	tools/hw.py	1696	-
-pads	py	tools/hw.py	1699	-
-vpad	py	tools/hw.py	1714	-
-_seat_ports	py	tools/hw.py	1728	-
-vpad_off	py	tools/hw.py	1735	-
-_clean_view	py	tools/hw.py	1753	-
-_is_clean	py	tools/hw.py	1763	-
-_drawn_view	py	tools/hw.py	1771	-
-_is_drawn	py	tools/hw.py	1792	-
-_wait_drawn	py	tools/hw.py	1795	-
-picture_fraction	py	tools/hw.py	1810	-
-screen_picture_view	py	tools/hw.py	1820	-
-_recheck_drawn	py	tools/hw.py	1833	-
-widget_fraction	py	tools/hw.py	1851	-
-menu_widget_view	py	tools/hw.py	1869	-
-_cold_reboot	py	tools/hw.py	1883	-
-_vpad_handback	py	tools/hw.py	1901	-
-_reset_split	py	tools/hw.py	1950	-
-_set_split	py	tools/hw.py	1956	-
-_in_game	py	tools/hw.py	1963	-
-_start_toggle	py	tools/hw.py	1969	-
-pause	py	tools/hw.py	1980	-
-_ticks_follow	py	tools/hw.py	1998	-
-_set_speed	py	tools/hw.py	2018	-
-resume	py	tools/hw.py	2032	-
-_difficulty	py	tools/hw.py	2047	-
-_wait_map	py	tools/hw.py	2052	-
-wait_map	py	tools/hw.py	2061	-
-_wait_ticking	py	tools/hw.py	2073	-
-to_game	py	tools/hw.py	2081	-
-menu_plan	py	tools/hw.py	2133	-
-relaunch_s	py	tools/hw.py	2159	-
-release_room	py	tools/hw.py	2164	-
-to_game_step_s	py	tools/hw.py	2172	-
-menu_gate_allow	py	tools/hw.py	2178	-
-menu_room	py	tools/hw.py	2183	-
-_menu_rec	py	tools/hw.py	2193	-
-_menu_last_set	py	tools/hw.py	2199	-
-to_menu	py	tools/hw.py	2212	-
-_unsplit_menu	py	tools/hw.py	2236	-
-_menu_widget_gate	py	tools/hw.py	2250	-
-_to_game_menu	py	tools/hw.py	2267	-
-_wait_game	py	tools/hw.py	2314	-
-_to_game_loop	py	tools/hw.py	2323	-
-_cmd_of	py	tools/hw.py	2362	-
-_deploys	py	tools/hw.py	2369	-
-_last_deploy	py	tools/hw.py	2381	-
-reset_build	py	tools/hw.py	2392	-
-_boot_record	py	tools/hw.py	2407	-
-known_bad_refusal	py	tools/hw.py	2421	-
-good_build	py	tools/hw.py	2435	-
-set_good	py	tools/hw.py	2440	-
-deploy_fault	py	tools/hw.py	2451	-
-deploy_boots	py	tools/hw.py	2465	-
-_sidecar_tag	py	tools/hw.py	2473	-
-ensure_build	py	tools/hw.py	2481	-
-_fallback_refusal	py	tools/hw.py	2562	-
-_fallback_for	py	tools/hw.py	2567	-
-relaunch	py	tools/hw.py	2593	-
-_sym_u32	py	tools/hw.py	2613	-
-screenshot	py	tools/hw.py	2625	-
-shots	py	tools/hw.py	2659	-
-_f3	py	tools/hw.py	2683	-
-_datum	py	tools/hw.py	2687	-
-_object	py	tools/hw.py	2697	-
-_player	py	tools/hw.py	2705	-
-player	py	tools/hw.py	2735	-
-slot_path	py	tools/hw.py	2742	-
-core_slot	py	tools/hw.py	2745	-
-_core_request	py	tools/hw.py	2751	-
-core_save	py	tools/hw.py	2768	-
-core_load	py	tools/hw.py	2790	-
-proj	py	tools/hw.py	2815	-
-modrel	py	tools/hw.py	2820	-
-_cname	py	tools/hw.py	2834	-
-_ls	py	tools/hw.py	2842	-
-ls_digest	py	tools/hw.py	2858	-
-ls	py	tools/hw.py	2863	-
-_local	py	tools/hw.py	2876	-
-get	py	tools/hw.py	2887	-
-put	py	tools/hw.py	2928	-
-_scene_name	py	tools/hw.py	2954	-
-scene_file	py	tools/hw.py	2959	-
-scenes_path	py	tools/hw.py	2962	-
-_scenes	py	tools/hw.py	2965	-
-_scenes_set	py	tools/hw.py	2972	-
-_slot_put	py	tools/hw.py	2982	-
-_root_ls	py	tools/hw.py	2990	-
-_scene_size	py	tools/hw.py	2995	-
-_scene_copy	py	tools/hw.py	3000	-
-scene_ls	py	tools/hw.py	3020	-
-scene_put	py	tools/hw.py	3031	-
-scene_get	py	tools/hw.py	3047	-
-deathless_path	py	tools/hw.py	3061	-
-set_deathless	py	tools/hw.py	3064	-
-_deathless_handback	py	tools/hw.py	3086	-
-scene_prepare	py	tools/hw.py	3102	-
-scene_load	py	tools/hw.py	3133	-
-scene_save	py	tools/hw.py	3197	-
-_crop	py	tools/hw.py	3244	-
-burst_check	py	tools/hw.py	3252	-
-_burst_st	py	tools/hw.py	3265	-
-_burst_wait	py	tools/hw.py	3274	-
-_burst_cmd_idle	py	tools/hw.py	3282	-
-burst_status	py	tools/hw.py	3290	-
-burst_arm	py	tools/hw.py	3295	-
-burst_trigger	py	tools/hw.py	3314	-
-burst_cancel	py	tools/hw.py	3328	-
-burst_fetch	py	tools/hw.py	3336	-
-burst_rm	py	tools/hw.py	3370	-
-burst	py	tools/hw.py	3388	-
-_ar_u32s	py	tools/hw.py	3398	-
-occ_status	py	tools/hw.py	3411	-
-occ	py	tools/hw.py	3419	-
-seam_skin_timing_decode	py	tools/hw.py	3534	-
-seam_hook_max_decode	py	tools/hw.py	3547	-
-seam_spike	py	tools/hw.py	3587	-
-_f2u	py	tools/hw.py	3618	-
-_u2f	py	tools/hw.py	3619	-
-_s32	py	tools/hw.py	3620	-
-seam_budget_decode	py	tools/hw.py	3623	-
-seam_contrast_mode	py	tools/hw.py	3652	-
-seam_contrast_decode	py	tools/hw.py	3659	-
-seam_ctrdump_both	py	tools/hw.py	3689	-
-seam_ctrdump	py	tools/hw.py	3714	-
-seam_status	py	tools/hw.py	3725	-
-pf_qid	py	tools/hw.py	3869	-
-fa_names	py	tools/hw.py	3881	-
-fa_decode	py	tools/hw.py	3885	-
-gov_why_decode	py	tools/hw.py	3965	-
-cv0_tl_names	py	tools/hw.py	4011	-
-cv0_pos_names	py	tools/hw.py	4016	-
-_hq	py	tools/hw.py	4020	-
-cv0_decode	py	tools/hw.py	4031	-
-cv0	py	tools/hw.py	4089	-
-hyb_decode	py	tools/hw.py	4123	-
-hyb	py	tools/hw.py	4142	-
-_s32	py	tools/hw.py	4176	-
-trap_decode	py	tools/hw.py	4177	-
-trap	py	tools/hw.py	4203	-
-frame	py	tools/hw.py	4245	-
-batched_u32s	py	tools/hw.py	4250	-
-seam_gpu_decode	py	tools/hw.py	4284	-
-seam_gpu	py	tools/hw.py	4303	-
-seam_hyb_decode	py	tools/hw.py	4318	-
-seam_set	py	tools/hw.py	4334	-
-seam_onoff	py	tools/hw.py	4354	-
-seam_fetch	py	tools/hw.py	4362	-
-_peek_many	py	tools/hw.py	4400	-
-seam_slog	py	tools/hw.py	4436	-
-seam_p2_decode	py	tools/hw.py	4491	-
-seam_p2	py	tools/hw.py	4511	-
-seam	py	tools/hw.py	4527	-
-vsm_status	py	tools/hw.py	4556	-
-_hold_rec	py	tools/hw.py	4573	-
-move_sample	py	tools/hw.py	4581	-
-_move_samples	py	tools/hw.py	4625	-
-capture	py	tools/hw.py	4634	-
-where_hung	py	tools/hw.py	4653	-
-hang_test	py	tools/hw.py	4669	-
-guard	py	tools/hw.py	4680	-
-health	py	tools/hw.py	4693	-
-_health	py	tools/hw.py	4699	-
-recover	py	tools/hw.py	4741	-
-_RunError	py	tools/hw.py	4761	-
-run_stop_s	py	tools/hw.py	4765	-
-run_tool	py	tools/hw.py	4771	-
-run_agent	py	tools/hw.py	4829	-
-sim_core_bytes	py	tools/hw.py	4853	-
-_sim_core_parse	py	tools/hw.py	4859	-
-Sim	py	tools/hw.py	4865	-
-sim_from	py	tools/hw.py	5295	-
-parse	py	tools/hw.py	5342	-
-_b	py	tools/hw.py	5383	-
-_exit5	py	tools/hw.py	5389	-
-run	py	tools/hw.py	5395	-
-main	py	tools/hw.py	5474	-
-git_err	py	tools/hw_bridge.py	43	-
-check_ref	py	tools/hw_bridge.py	49	-
-_rm_readonly	py	tools/hw_bridge.py	56	-
-now	py	tools/hw_bridge.py	60	-
-read	py	tools/hw_bridge.py	64	-
-write	py	tools/hw_bridge.py	69	-
-Bridge	py	tools/hw_bridge.py	76	-
-handler	py	tools/hw_bridge.py	552	-
-main	py	tools/hw_bridge.py	605	-
+_A	py	tools/hw.py	134	-
+HwError	py	tools/hw.py	218	-
+NotSent	py	tools/hw.py	219	-
+Unknown	py	tools/hw.py	220	-
+Pending	py	tools/hw.py	221	-
+CoreLoadFailed	py	tools/hw.py	222	-
+ConsoleDown	py	tools/hw.py	223	-
+_Timeout	py	tools/hw.py	224	-
+nap	py	tools/hw.py	227	-
+P	py	tools/hw.py	228	-
+lease_path	py	tools/hw.py	229	-
+lease_dir	py	tools/hw.py	230	-
+data_dir	py	tools/hw.py	231	-
+short	py	tools/hw.py	235	-
+iso	py	tools/hw.py	236	-
+sid	py	tools/hw.py	237	-
+_end	py	tools/hw.py	238	-
+_Win	py	tools/hw.py	246	-
+cmd_s	py	tools/hw.py	256	-
+_room	py	tools/hw.py	261	-
+_step_deadline	py	tools/hw.py	267	-
+_Sent	py	tools/hw.py	282	-
+_after_write	py	tools/hw.py	293	-
+log	py	tools/hw.py	302	-
+log_tail	py	tools/hw.py	316	-
+job_log	py	tools/hw.py	330	-
+mock_agent_dir	py	tools/hw.py	396	-
+in_bridge_job	py	tools/hw.py	402	-
+job_identity	py	tools/hw.py	418	-
+job_running	py	tools/hw.py	425	-
+need_job	py	tools/hw.py	434	-
+open_tickets	py	tools/hw.py	441	-
+ticket_gate	py	tools/hw.py	466	-
+budget_config	py	tools/hw.py	477	-
+job_ticket	py	tools/hw.py	498	-
+budget_used	py	tools/hw.py	515	-
+budget_gate	py	tools/hw.py	539	-
+read_json	py	tools/hw.py	552	-
+_rec	py	tools/hw.py	570	-
+_top	py	tools/hw.py	585	-
+_change	py	tools/hw.py	598	-
+_compact	py	tools/hw.py	624	-
+_rv	py	tools/hw.py	634	-
+_ttl	py	tools/hw.py	638	-
+_mine	py	tools/hw.py	645	-
+inflight	py	tools/hw.py	648	-
+queue	py	tools/hw.py	662	-
+acquire	py	tools/hw.py	673	-
+_renew	py	tools/hw.py	710	-
+renew	py	tools/hw.py	719	-
+_loud	py	tools/hw.py	722	-
+_defer_release	py	tools/hw.py	731	-
+release	py	tools/hw.py	740	-
+release_stale	py	tools/hw.py	769	-
+release_job	py	tools/hw.py	796	-
+release_orphan	py	tools/hw.py	817	-
+lease_status	py	tools/hw.py	845	-
+latch_path	py	tools/hw.py	855	-
+latched	py	tools/hw.py	858	-
+_down_msg	py	tools/hw.py	864	-
+_agent_guard_lines	py	tools/hw.py	870	-
+_evidence	py	tools/hw.py	880	-
+set_latch	py	tools/hw.py	900	-
+_probe_file	py	tools/hw.py	916	-
+probes	py	tools/hw.py	919	-
+_probe_time	py	tools/hw.py	929	-
+_probe_gate	py	tools/hw.py	939	-
+_probe	py	tools/hw.py	954	-
+_pongs_advance	py	tools/hw.py	979	-
+_live_pongs	py	tools/hw.py	989	-
+_boot_id	py	tools/hw.py	1002	-
+_record_names	py	tools/hw.py	1013	-
+_crash_record	py	tools/hw.py	1024	-
+_pull_crash_log	py	tools/hw.py	1031	-
+pull_crash_reports	py	tools/hw.py	1043	-
+_self_recover	py	tools/hw.py	1055	-
+console_up	py	tools/hw.py	1097	-
+need	py	tools/hw.py	1138	-
+keep	py	tools/hw.py	1165	-
+_fmt	py	tools/hw.py	1173	-
+wait_result	py	tools/hw.py	1176	-
+_settle_path	py	tools/hw.py	1192	-
+_settle_mark	py	tools/hw.py	1195	-
+_settle	py	tools/hw.py	1206	-
+NoReply	py	tools/hw.py	1238	-
+AgentUnavailable	py	tools/hw.py	1241	-
+agent	py	tools/hw.py	1253	-
+_own_queue_wait	py	tools/hw.py	1268	-
+_write_inbox	py	tools/hw.py	1283	-
+_agent1	py	tools/hw.py	1289	-
+status	py	tools/hw.py	1331	-
+_view	py	tools/hw.py	1340	-
+_snap	py	tools/hw.py	1355	-
+_live_snap	py	tools/hw.py	1367	-
+_peek	py	tools/hw.py	1412	-
+_u8	py	tools/hw.py	1427	-
+_u16	py	tools/hw.py	1428	-
+_u32	py	tools/hw.py	1429	-
+_speed_addr	py	tools/hw.py	1432	-
+_speed	py	tools/hw.py	1438	-
+state	py	tools/hw.py	1441	-
+_players	py	tools/hw.py	1448	-
+_game_detail	py	tools/hw.py	1456	-
+_state	py	tools/hw.py	1462	-
+_resolve	py	tools/hw.py	1476	-
+_symtab	py	tools/hw.py	1492	-
+peek	py	tools/hw.py	1508	-
+guarded	py	tools/hw.py	1513	-
+in_code	py	tools/hw.py	1516	-
+_code_refusal	py	tools/hw.py	1519	-
+poke_many	py	tools/hw.py	1527	-
+poke	py	tools/hw.py	1547	-
+_poke_lost	py	tools/hw.py	1577	-
+_port	py	tools/hw.py	1591	-
+_portmask	py	tools/hw.py	1598	-
+_ports_of	py	tools/hw.py	1610	-
+_vp_base	py	tools/hw.py	1613	-
+_vp_write	py	tools/hw.py	1619	-
+_vpad	py	tools/hw.py	1642	-
+_hold_wait	py	tools/hw.py	1655	-
+press	py	tools/hw.py	1664	-
+move	py	tools/hw.py	1697	-
+look	py	tools/hw.py	1698	-
+buttons	py	tools/hw.py	1699	-
+pads	py	tools/hw.py	1702	-
+vpad	py	tools/hw.py	1717	-
+_seat_ports	py	tools/hw.py	1731	-
+vpad_off	py	tools/hw.py	1738	-
+_clean_view	py	tools/hw.py	1756	-
+_is_clean	py	tools/hw.py	1766	-
+_drawn_view	py	tools/hw.py	1774	-
+_is_drawn	py	tools/hw.py	1795	-
+_wait_drawn	py	tools/hw.py	1798	-
+picture_fraction	py	tools/hw.py	1813	-
+screen_picture_view	py	tools/hw.py	1823	-
+_recheck_drawn	py	tools/hw.py	1836	-
+_footer_rule	py	tools/hw.py	1854	-
+widget_fraction	py	tools/hw.py	1867	-
+_main_menu	py	tools/hw.py	1882	-
+main_menu_fraction	py	tools/hw.py	1900	-
+menu_widget_view	py	tools/hw.py	1911	-
+_cold_reboot	py	tools/hw.py	1929	-
+_vpad_handback	py	tools/hw.py	1947	-
+_reset_split	py	tools/hw.py	1996	-
+_set_split	py	tools/hw.py	2002	-
+_in_game	py	tools/hw.py	2009	-
+_start_toggle	py	tools/hw.py	2015	-
+pause	py	tools/hw.py	2026	-
+_ticks_follow	py	tools/hw.py	2044	-
+_set_speed	py	tools/hw.py	2064	-
+resume	py	tools/hw.py	2078	-
+_difficulty	py	tools/hw.py	2093	-
+_wait_map	py	tools/hw.py	2098	-
+wait_map	py	tools/hw.py	2107	-
+_wait_ticking	py	tools/hw.py	2119	-
+to_game	py	tools/hw.py	2127	-
+menu_plan	py	tools/hw.py	2179	-
+relaunch_s	py	tools/hw.py	2205	-
+release_room	py	tools/hw.py	2210	-
+to_game_step_s	py	tools/hw.py	2218	-
+menu_gate_allow	py	tools/hw.py	2224	-
+menu_room	py	tools/hw.py	2229	-
+_menu_rec	py	tools/hw.py	2239	-
+_menu_last_set	py	tools/hw.py	2245	-
+to_menu	py	tools/hw.py	2258	-
+menu_path_s	py	tools/hw.py	2301	-
+_widget_slots	py	tools/hw.py	2308	-
+_need_widget	py	tools/hw.py	2314	-
+menu_ready	py	tools/hw.py	2321	-
+menu_path	py	tools/hw.py	2350	-
+_unsplit_menu	py	tools/hw.py	2364	-
+_menu_widget_gate	py	tools/hw.py	2378	-
+_to_game_menu	py	tools/hw.py	2395	-
+_wait_game	py	tools/hw.py	2442	-
+_to_game_loop	py	tools/hw.py	2451	-
+_cmd_of	py	tools/hw.py	2490	-
+_deploys	py	tools/hw.py	2497	-
+_last_deploy	py	tools/hw.py	2509	-
+reset_build	py	tools/hw.py	2520	-
+_boot_record	py	tools/hw.py	2535	-
+known_bad_refusal	py	tools/hw.py	2549	-
+good_build	py	tools/hw.py	2563	-
+set_good	py	tools/hw.py	2568	-
+deploy_fault	py	tools/hw.py	2579	-
+deploy_boots	py	tools/hw.py	2593	-
+_sidecar_tag	py	tools/hw.py	2601	-
+ensure_build	py	tools/hw.py	2609	-
+_fallback_refusal	py	tools/hw.py	2690	-
+_fallback_for	py	tools/hw.py	2695	-
+relaunch	py	tools/hw.py	2721	-
+_sym_u32	py	tools/hw.py	2741	-
+screenshot	py	tools/hw.py	2753	-
+shots	py	tools/hw.py	2787	-
+_f3	py	tools/hw.py	2811	-
+_datum	py	tools/hw.py	2815	-
+_object	py	tools/hw.py	2825	-
+_player	py	tools/hw.py	2833	-
+player	py	tools/hw.py	2863	-
+slot_path	py	tools/hw.py	2870	-
+core_slot	py	tools/hw.py	2873	-
+_core_request	py	tools/hw.py	2879	-
+core_save	py	tools/hw.py	2896	-
+core_load	py	tools/hw.py	2918	-
+proj	py	tools/hw.py	2943	-
+modrel	py	tools/hw.py	2948	-
+_cname	py	tools/hw.py	2962	-
+_ls	py	tools/hw.py	2970	-
+ls_digest	py	tools/hw.py	2986	-
+ls	py	tools/hw.py	2991	-
+_local	py	tools/hw.py	3004	-
+get	py	tools/hw.py	3015	-
+put	py	tools/hw.py	3056	-
+_scene_name	py	tools/hw.py	3094	-
+scene_file	py	tools/hw.py	3099	-
+scenes_path	py	tools/hw.py	3102	-
+_scenes	py	tools/hw.py	3105	-
+_scenes_set	py	tools/hw.py	3112	-
+_slot_put	py	tools/hw.py	3122	-
+_root_ls	py	tools/hw.py	3130	-
+_scene_size	py	tools/hw.py	3135	-
+_scene_copy	py	tools/hw.py	3140	-
+scene_ls	py	tools/hw.py	3160	-
+scene_put	py	tools/hw.py	3171	-
+scene_get	py	tools/hw.py	3187	-
+deathless_path	py	tools/hw.py	3201	-
+set_deathless	py	tools/hw.py	3204	-
+_deathless_handback	py	tools/hw.py	3226	-
+scene_prepare	py	tools/hw.py	3242	-
+scene_load	py	tools/hw.py	3273	-
+scene_save	py	tools/hw.py	3337	-
+_crop	py	tools/hw.py	3384	-
+burst_check	py	tools/hw.py	3392	-
+_burst_st	py	tools/hw.py	3405	-
+_burst_wait	py	tools/hw.py	3414	-
+_burst_cmd_idle	py	tools/hw.py	3422	-
+burst_status	py	tools/hw.py	3430	-
+burst_arm	py	tools/hw.py	3435	-
+burst_trigger	py	tools/hw.py	3454	-
+burst_cancel	py	tools/hw.py	3468	-
+burst_fetch	py	tools/hw.py	3476	-
+burst_rm	py	tools/hw.py	3510	-
+burst	py	tools/hw.py	3528	-
+_ar_u32s	py	tools/hw.py	3538	-
+occ_status	py	tools/hw.py	3551	-
+occ	py	tools/hw.py	3559	-
+seam_skin_timing_decode	py	tools/hw.py	3674	-
+seam_hook_max_decode	py	tools/hw.py	3687	-
+seam_spike	py	tools/hw.py	3727	-
+_f2u	py	tools/hw.py	3758	-
+_u2f	py	tools/hw.py	3759	-
+_s32	py	tools/hw.py	3760	-
+seam_budget_decode	py	tools/hw.py	3763	-
+seam_contrast_mode	py	tools/hw.py	3792	-
+seam_contrast_decode	py	tools/hw.py	3799	-
+seam_ctrdump_both	py	tools/hw.py	3829	-
+seam_ctrdump	py	tools/hw.py	3854	-
+seam_status	py	tools/hw.py	3865	-
+pf_qid	py	tools/hw.py	4009	-
+fa_names	py	tools/hw.py	4021	-
+fa_decode	py	tools/hw.py	4025	-
+gov_why_decode	py	tools/hw.py	4105	-
+cv0_tl_names	py	tools/hw.py	4151	-
+cv0_pos_names	py	tools/hw.py	4156	-
+_hq	py	tools/hw.py	4160	-
+cv0_decode	py	tools/hw.py	4171	-
+cv0	py	tools/hw.py	4229	-
+hyb_decode	py	tools/hw.py	4263	-
+hyb	py	tools/hw.py	4282	-
+_s32	py	tools/hw.py	4316	-
+trap_decode	py	tools/hw.py	4317	-
+trap	py	tools/hw.py	4343	-
+frame	py	tools/hw.py	4385	-
+batched_u32s	py	tools/hw.py	4390	-
+seam_gpu_decode	py	tools/hw.py	4424	-
+seam_gpu	py	tools/hw.py	4443	-
+seam_hyb_decode	py	tools/hw.py	4458	-
+seam_set	py	tools/hw.py	4474	-
+seam_onoff	py	tools/hw.py	4494	-
+seam_fetch	py	tools/hw.py	4502	-
+_peek_many	py	tools/hw.py	4540	-
+seam_slog	py	tools/hw.py	4576	-
+seam_p2_decode	py	tools/hw.py	4631	-
+seam_p2	py	tools/hw.py	4651	-
+seam	py	tools/hw.py	4667	-
+vsm_status	py	tools/hw.py	4696	-
+_hold_rec	py	tools/hw.py	4713	-
+move_sample	py	tools/hw.py	4721	-
+_move_samples	py	tools/hw.py	4765	-
+capture	py	tools/hw.py	4774	-
+where_hung	py	tools/hw.py	4793	-
+hang_test	py	tools/hw.py	4809	-
+guard	py	tools/hw.py	4820	-
+health	py	tools/hw.py	4833	-
+_health	py	tools/hw.py	4839	-
+recover	py	tools/hw.py	4881	-
+_RunError	py	tools/hw.py	4901	-
+run_stop_s	py	tools/hw.py	4905	-
+run_tool	py	tools/hw.py	4911	-
+run_agent	py	tools/hw.py	4969	-
+sim_core_bytes	py	tools/hw.py	4993	-
+_sim_core_parse	py	tools/hw.py	4999	-
+Sim	py	tools/hw.py	5005	-
+sim_from	py	tools/hw.py	5444	-
+parse	py	tools/hw.py	5491	-
+_b	py	tools/hw.py	5532	-
+_exit5	py	tools/hw.py	5538	-
+run	py	tools/hw.py	5544	-
+main	py	tools/hw.py	5625	-
+git_err	py	tools/hw_bridge.py	42	-
+check_ref	py	tools/hw_bridge.py	48	-
+_rm_readonly	py	tools/hw_bridge.py	55	-
+now	py	tools/hw_bridge.py	59	-
+read	py	tools/hw_bridge.py	63	-
+write	py	tools/hw_bridge.py	68	-
+Bridge	py	tools/hw_bridge.py	75	-
+handler	py	tools/hw_bridge.py	548	-
+main	py	tools/hw_bridge.py	601	-
 shader_opaque	py	tools/occ_proxy.py	33	-
 dec_normal	py	tools/occ_proxy.py	52	-
 load_models	py	tools/occ_proxy.py	58	-
@@ -2381,59 +2432,59 @@ c_restart	py	tools/xbox_agent.py	467	-
 c_reload_config	py	tools/xbox_agent.py	471	-
 upload	py	tools/xbox_agent.py	481	-
 verify_upload	py	tools/xbox_agent.py	522	-
-console_release	py	tools/xbox_agent.py	559	-
-download_or_release	py	tools/xbox_agent.py	565	-
-console_get1	py	tools/xbox_agent.py	570	-
-console_probe	py	tools/xbox_agent.py	581	-
-c_upload	py	tools/xbox_agent.py	603	-
-c_scene_copy	py	tools/xbox_agent.py	605	-
-keep_good	py	tools/xbox_agent.py	619	-
-c_launch_net	py	tools/xbox_agent.py	626	-
-pong	py	tools/xbox_agent.py	630	-
-console_identity	py	tools/xbox_agent.py	632	-
-check_fallback	py	tools/xbox_agent.py	659	-
-c_good_tag	py	tools/xbox_agent.py	665	-
-c_set_good	py	tools/xbox_agent.py	668	-
-c_deploy_fault	py	tools/xbox_agent.py	681	-
-c_deploy_net	py	tools/xbox_agent.py	705	-
-c_load_map	py	tools/xbox_agent.py	757	-
-c_record	py	tools/xbox_agent.py	778	-
-c_play	py	tools/xbox_agent.py	781	-
-download	py	tools/xbox_agent.py	788	-
-c_dir	py	tools/xbox_agent.py	815	-
-c_get	py	tools/xbox_agent.py	822	-
-c_bench	py	tools/xbox_agent.py	825	-
-c_sweep	py	tools/xbox_agent.py	845	-
-c_eping	py	tools/xbox_agent.py	874	-
-c_epeek	py	tools/xbox_agent.py	880	-
-c_ereset	py	tools/xbox_agent.py	885	-
-c_vpad	py	tools/xbox_agent.py	890	-
-c_rumble	py	tools/xbox_agent.py	893	-
-c_press	py	tools/xbox_agent.py	898	-
-c_io	py	tools/xbox_agent.py	914	-
-c_install_task	py	tools/xbox_agent.py	924	-
-c_dump	py	tools/xbox_agent.py	963	-
-build_syms	py	tools/xbox_agent.py	988	-
-sym_addr	py	tools/xbox_agent.py	1001	-
-peek_bytes	py	tools/xbox_agent.py	1006	-
-poke_bytes	py	tools/xbox_agent.py	1010	-
-c_settings	py	tools/xbox_agent.py	1035	-
-guard_event	py	tools/xbox_agent.py	1073	-
-guard_eping	py	tools/xbox_agent.py	1076	-
-guard_loop	py	tools/xbox_agent.py	1079	-
-c_guard	py	tools/xbox_agent.py	1100	-
-c_autorecover	py	tools/xbox_agent.py	1104	-
-c_crashtest	py	tools/xbox_agent.py	1107	-
-c_erelaunch	py	tools/xbox_agent.py	1110	-
-c_ccmd	py	tools/xbox_agent.py	1114	-
-c_mbench	py	tools/xbox_agent.py	1117	-
-_summ	py	tools/xbox_agent.py	1128	-
-c_matrix	py	tools/xbox_agent.py	1146	-
-status_dict	py	tools/xbox_agent.py	1175	-
-housekeeping	py	tools/xbox_agent.py	1186	-
-housekeeping_loop	py	tools/xbox_agent.py	1204	-
-write_status	py	tools/xbox_agent.py	1209	-
-status_loop	py	tools/xbox_agent.py	1217	-
-fail_inflight	py	tools/xbox_agent.py	1226	-
-mailbox	py	tools/xbox_agent.py	1238	-
-keys	py	tools/xbox_agent.py	1272	-
+console_release	py	tools/xbox_agent.py	562	-
+download_or_release	py	tools/xbox_agent.py	568	-
+console_get1	py	tools/xbox_agent.py	573	-
+console_probe	py	tools/xbox_agent.py	584	-
+c_upload	py	tools/xbox_agent.py	606	-
+c_scene_copy	py	tools/xbox_agent.py	608	-
+keep_good	py	tools/xbox_agent.py	622	-
+c_launch_net	py	tools/xbox_agent.py	629	-
+pong	py	tools/xbox_agent.py	633	-
+console_identity	py	tools/xbox_agent.py	635	-
+check_fallback	py	tools/xbox_agent.py	665	-
+c_good_tag	py	tools/xbox_agent.py	671	-
+c_set_good	py	tools/xbox_agent.py	674	-
+c_deploy_fault	py	tools/xbox_agent.py	687	-
+c_deploy_net	py	tools/xbox_agent.py	711	-
+c_load_map	py	tools/xbox_agent.py	763	-
+c_record	py	tools/xbox_agent.py	784	-
+c_play	py	tools/xbox_agent.py	787	-
+download	py	tools/xbox_agent.py	795	-
+c_dir	py	tools/xbox_agent.py	841	-
+c_get	py	tools/xbox_agent.py	848	-
+c_bench	py	tools/xbox_agent.py	851	-
+c_sweep	py	tools/xbox_agent.py	871	-
+c_eping	py	tools/xbox_agent.py	900	-
+c_epeek	py	tools/xbox_agent.py	906	-
+c_ereset	py	tools/xbox_agent.py	911	-
+c_vpad	py	tools/xbox_agent.py	916	-
+c_rumble	py	tools/xbox_agent.py	919	-
+c_press	py	tools/xbox_agent.py	924	-
+c_io	py	tools/xbox_agent.py	940	-
+c_install_task	py	tools/xbox_agent.py	950	-
+c_dump	py	tools/xbox_agent.py	989	-
+build_syms	py	tools/xbox_agent.py	1014	-
+sym_addr	py	tools/xbox_agent.py	1027	-
+peek_bytes	py	tools/xbox_agent.py	1032	-
+poke_bytes	py	tools/xbox_agent.py	1036	-
+c_settings	py	tools/xbox_agent.py	1061	-
+guard_event	py	tools/xbox_agent.py	1099	-
+guard_eping	py	tools/xbox_agent.py	1102	-
+guard_loop	py	tools/xbox_agent.py	1105	-
+c_guard	py	tools/xbox_agent.py	1126	-
+c_autorecover	py	tools/xbox_agent.py	1130	-
+c_crashtest	py	tools/xbox_agent.py	1133	-
+c_erelaunch	py	tools/xbox_agent.py	1136	-
+c_ccmd	py	tools/xbox_agent.py	1140	-
+c_mbench	py	tools/xbox_agent.py	1143	-
+_summ	py	tools/xbox_agent.py	1154	-
+c_matrix	py	tools/xbox_agent.py	1172	-
+status_dict	py	tools/xbox_agent.py	1201	-
+housekeeping	py	tools/xbox_agent.py	1212	-
+housekeeping_loop	py	tools/xbox_agent.py	1230	-
+write_status	py	tools/xbox_agent.py	1235	-
+status_loop	py	tools/xbox_agent.py	1243	-
+fail_inflight	py	tools/xbox_agent.py	1252	-
+mailbox	py	tools/xbox_agent.py	1264	-
+keys	py	tools/xbox_agent.py	1298	-

@@ -25,9 +25,12 @@ static inline stock_ptr_t stk_off(stock_ptr_t p, uint32_t off) { stock_ptr_t q =
 #define STK_D3D_AA_QUAD     0x185100u   /* D3D_aa_copy_quad stdcall(push, sx, sy, rect*) -> end of the quad's words */
 #define STK_D3D_FLUSH_STATE 0x187330u   /* D3D_FlushDirtyState (no arguments; the device is the global): apply the dev+8 dirty classes */
 #define STK_D3D_STARTPUSH   0x188660u   /* XMETAL_StartPush stdcall(dev) -> the push pointer (128 dwords guaranteed) */
+#define STK_D3D_GETVIS      0x1810F0u   /* D3DDevice_GetVisibilityTestResult stdcall(slot, u32 *count, u64 *timestamp) -> 0 = the report is ready (one status check, no wait) */
 #define STK_SCREEN_BB       0x2E35A4u   /* g_backbuffer_surface: Halo's "screen" target surface pointer */
 #define STK_INITFB_COLOR_TILE 0x188BA8u /* InitFB's jz over SetTile (colour) at width 0x780: the 1080I tiling patch NOPs it (2 bytes) */
 #define STK_INITFB_DEPTH_TILE 0x188C6Au /* the same for depth */
+#define STK_TAG_HEADER      0x2DF1C4u   /* g_tag_header: the tag index header pointer (+0xC = tag count); map_load sets it (re/names.tsv) */
+#define STK_TAG_ARRAY       0x39CE24u   /* g_tag_array: the tag entry array pointer, 32 B per tag (re/names.tsv) */
 #define STK_FRAME_COUNT     0x1F8C70u   /* g_frame_count, +1 after each Present (re/names.tsv; reviewed) */
 #define STK_CAM_POS         0x2FC6C8u   /* rasterizer_camera: pos (3 f32), fwd +0xC, up +0x18, mirrored byte +0x24 (re/names.tsv; reviewed) */
 #define STK_CAM_FWD         0x2FC6D4u

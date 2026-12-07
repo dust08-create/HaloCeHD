@@ -3,7 +3,7 @@
 Find edges and soften them through a shared depth mask and resolve (`seam_post`). Support world, rigid and skinned geometry (`seam.c`, `seam_model.c`, `seam_skin.c`); Choose CPU or hybrid execution without changing the intended edge coverage (`seam_hyb_path`).
 
 State: present but off by default · set_msaa_sp/mp/menu=0 (GEAA is index 9). verification not recorded.
-Release cave: <span title="125253 bytes">122 KB</span> (includes alignment).
+Release cave: <span title="125261 bytes">122 KB</span> (includes alignment).
 
 ## Routines
 
@@ -17,7 +17,7 @@ Release cave: <span title="125253 bytes">122 KB</span> (includes alignment).
 - `se_aused` — se_aused: counts the storage currently charged to the world-edge arena (src/seam.c:480)
 - `sem_select` — sem_select: selects the model’s visible silhouettes and creases for the current camera and detail rules (src/seam_model.c:2023)
 - `se_select` — se_select: selects eligible visible world edges from the table using the current camera and edge priorities (src/seam.c:1178)
-- `se_cload` — se_cload: loads a world-edge table only after validating its cache layout and checksums (src/seam.c:1836)
+- `sems_build` — sems_build: builds shared edge tables for deforming model parts from their bind positions and skinning data (src/seam_skin.c:106)
 - 344 more supporting routines; request `--card geaa --routine NAME` for a contract.
 
 ## Hooks
@@ -47,9 +47,6 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `set_msaa_menu=0` (src/asm/20_menu.asm:416)
-- `set_msaa_sp=0` (src/asm/20_menu.asm:417)
-- `set_msaa_mp=0` (src/asm/20_menu.asm:418)
 - `seam_tcoff=0 (C zero initialization)` (src/seam_model.c:338)
 - `seam_pf_on=1u` (src/seam_pf.c:40)
 - `seam_src=15u` (src/seam.c:167)
@@ -60,6 +57,8 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - `seam_arkb=0 (C zero initialization)` (src/seam.c:179)
 - `seam_pkb=0 (C zero initialization)` (src/seam.c:180)
 - `seam_tca=0 (C zero initialization)` (src/seam.c:181)
+- `seam_pmc=0 (C zero initialization)` (src/seam.c:182)
+- `seam_pmc1=0 (C zero initialization)` (src/seam.c:182)
 More: [Module controls and context](../../../docs/modules/geaa.md).
 
 ## Rules and check status

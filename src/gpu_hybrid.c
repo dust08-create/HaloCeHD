@@ -8,9 +8,10 @@
  * asm stub at the SetViewport call 0x7E98D). hybrid_end (once per frame, from the present hook) puts the logical state back.
  * cine_overlay (CALL 0x11A3A0 @0x5D3CF, the letterbox bars and chapter title, no HUD) applies the UI state, or re-applies the scaled one.
  *
- * hy_at (the first asm_tab, D-arch-118): the asm stubs in 35_hybrid_480w.asm pass C a table of the asm data and code it cannot see (the
- * resolution values, the mod's viewports, hy_direct / hy_upscale, cdecl thunks for res_compute and hy_gmark); every entry is
- * GC_STD f(const struct hy_at *). The table is declared twice, here and in the asm (hy_at:); the order below is the asm's order.
+ * hy_at (the first asm_tab, D-arch-118, with no new asm label, D-arch-129): the asm stubs in 35_hybrid_480w.asm build on the stack, for the
+ * call, a table of the asm data and code C cannot see (the resolution values, the mod's viewports, the addresses of hy_direct / hy_upscale /
+ * res_compute / hy_gmark, which C calls with EAX through inline asm); every entry is GC_STD f(const struct hy_at *). The table is declared
+ * twice, here and in the asm (macro HY_AT_CALL); the order below is the asm's order.
  * Ordering: res_compute runs before the scaled snapshot and before SetViewport(viewport_full) (it rewrites the viewports and the
  * hook variables); every access to Halo's globals is volatile, so the compiler keeps that order.
  * C owns the data; the asm keeps `equ` aliases (35_hybrid_480w.asm): the globals tools poke by name are standalone, the other scalars
@@ -31,21 +32,30 @@
 #define HYU_SAFE         (STK_RENDER_CAMERA + 0x34u)    /* 0x2FEBC4 */
 
 typedef const volatile u32 hy_cu32;
-struct hy_at {                                /* the asm's hy_at: the same order, one dword each */
+struct hy_at {                                /* the table the asm stub builds on the stack (HY_AT_CALL in 35_hybrid_480w.asm): the same order, one dword each */
     hy_cu32 *ir;                              /* g_ir: internal-resolution (backbuffer scale) active */
     hy_cu32 *res_w, *res_h, *res_physw, *res_physh;   /* g_res_W / H (logical), g_res_physW / H (physical) */
-    hy_cu32 *pp;                              /* g_pp: the present parameters (+0x10 = MultiSampleType) */
-    const volatile float *bbscale_x, *bbscale_y;      /* g_bbscale_x / y: logical / physical (the upscale's texcoords; hy_upscale) */
-    const volatile u8 *filter;                /* set_filter (480P WIDE SCALING: linear / gaussian; hy_upscale) */
     volatile u32 *vp_full, *vp_scaled, *vp_loading, *vp_sniper, *vp_numbers;   /* the mod's viewports (D3DVIEWPORT8, 6 dwords) */
     hy_cu32 *ui_w;                            /* res_modes[ANA_UI_MODE] logical width: 854 */
     const volatile u8 *direct, *mark_at;      /* g_hy_direct (staged copy into the next front), g_hy_mark_at (governor markers) */
-    u32 (*hy_direct)(void);                   /* asm, every register kept but EAX = 1 done / 0 not possible */
-    u32 (*hy_upscale)(void);                  /* asm, the same */
-    void (*res_compute)(u32 mode);            /* cdecl thunk: res_compute (EAX = mode) */
-    void (*gmark)(u32 end);                   /* cdecl thunk: hy_gmark (EAX = 0 before / 1 after the upscale) */
+    void *hy_direct;                          /* asm, every register kept but EAX = 1 done / 0 not possible */
+    void *hy_upscale;                         /* asm, the same */
+    void *res_compute;                        /* asm: EAX = mode, every register kept */
+    void *gmark;                              /* asm hy_gmark: EAX = 0 before / 1 after the upscale, every register kept */
     hy_cu32 *players;                         /* g_local_player_info_ptr (0x2FAD20): [ptr + 0x24] word = the local player count, read live (fc_w.split is per window: stale at the HUD / cinematic hooks) */
 };
+
+/* the asm entries take EAX and keep every register: called through inline asm, no thunk */
+static u32 hy_ret(void *fn)
+{
+    u32 r;
+    __asm__ volatile("call *%1" : "=a"(r) : "r"(fn) : "memory", "cc");
+    return r;
+}
+static void hy_arg(void *fn, u32 eax)
+{
+    __asm__ volatile("call *%1" : "+a"(eax) : "r"(fn) : "memory", "cc");
+}
 
 u32 g_hy_va;                                  /* the pass-1 temp's pool block (hybrid_alloc / hybrid_free); 0 = none */
 u32 g_hy_pitch;                               /* its pitch */
@@ -120,7 +130,7 @@ static void hybrid_ana(const struct hy_at *at)
     xn = *at->ui_w;                           /* 854: y unchanged, H is the same */
     xd = *at->res_w;                          /* 640 */
     for (i = 0; i < 6u; i++) hy_scale_short(hy_pair(i) + 1, xn, xd);
-    at->res_compute(HYU_ANA_UI_MODE);         /* hook vars for 854x480 (UIw 640, xoff 107) */
+    hy_arg(at->res_compute, HYU_ANA_UI_MODE);         /* hook vars for 854x480 (UIw 640, xoff 107) */
     hyu.vp_num = *at->res_physw;
     hyu.vp_den = *at->res_w;
     vp_scale_x(at->vp_full);                  /* the mod's own viewports -> physical */
@@ -141,10 +151,10 @@ void GC_STD hybrid_begin(const struct hy_at *at)
     if (mode == HYU_ANA_MODE) { hybrid_ana(at); return; }
     if (mode != HYU_DYN_MODE && mode != HYU_WIDE_MODE) return;
     if (!*at->ir) return;
-    at->gmark(0);                             /* GPU time of the upscale (two report slots) */
-    if (*at->direct) ok = at->hy_direct();    /* governor: one scaled copy straight into the next front buffer */
-    if (!ok) ok = at->hy_upscale();
-    if (*at->mark_at) at->gmark(1);
+    hy_arg(at->gmark, 0);                             /* GPU time of the upscale (two report slots) */
+    if (*at->direct) ok = hy_ret(at->hy_direct);    /* governor: one scaled copy straight into the next front buffer */
+    if (!ok) ok = hy_ret(at->hy_upscale);
+    if (*at->mark_at) hy_arg(at->gmark, 1);
     if (!ok) return;
     /* ---- 2D state -> 720P */
     hy_snapshot(hyu.save);
@@ -165,7 +175,7 @@ void GC_STD hybrid_begin(const struct hy_at *at)
         s[2] = (u16)(*at->res_physh * 37u / 40u);         /* y1 */
         s[3] = (u16)(*at->res_physw * 37u / 40u);         /* x1 */
     }
-    at->res_compute(HYU_720_MODE);            /* 720P hook variables (before the snapshot below and the viewport: it rewrites both) */
+    hy_arg(at->res_compute, HYU_720_MODE);            /* 720P hook variables (before the snapshot below and the viewport: it rewrites both) */
     g_resolve_push = 0;                       /* the resolve surface serves as the temp */
     hy_enter(at);                             /* (0, 0, 1280, 720) */
 }
@@ -178,7 +188,7 @@ void GC_STD hybrid_end(const struct hy_at *at)
     g_hy_active = 0;
     g_vp_on = 0;
     hy_apply(hyu.save);
-    at->res_compute(g_res_cur);
+    hy_arg(at->res_compute, g_res_cur);
 }
 
 /* CINEMATIC OVERLAY WINDOW 0x5D340 (letterbox bars + chapter title) copies the window desc into 0x2FEB90.. (window rect 0x2FEBBC, safe 0x2FEBC4) and

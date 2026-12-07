@@ -24,7 +24,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `Kernel` — Kernel: models physical-page occupancy and top-down contiguous allocation for stock-memory simulation tests (tests/emu_mem64.py:25)
 - `boot` — boot: runs the memory-limit boot parser against supplied settings and development image size (tests/emu_mem64.py:81)
 - `cfn` — cfn: calls an exported memory-limit routine and returns its emulated integer result (tests/emu_mem64.py:79)
-- 698 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- 704 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 
@@ -54,8 +54,8 @@ More: [All module rules](../../../docs/modules/tooling.md).
 
 ## Mechanical flags
 
-- Bridge: 474 lines, 0 branches (threshold 120 lines / 20 branches)
-- Sim: 428 lines, 0 branches (threshold 120 lines / 20 branches)
+- Bridge: 471 lines, 0 branches (threshold 120 lines / 20 branches)
+- Sim: 437 lines, 0 branches (threshold 120 lines / 20 branches)
 - Runner: 222 lines, 0 branches (threshold 120 lines / 20 branches)
 - 5 rules with no check
 

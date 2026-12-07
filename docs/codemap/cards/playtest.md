@@ -40,6 +40,8 @@ Called by: build (1), crash (2), dev (5), frame (1), governor (1).
 
 ## Buffers and lifetime
 
+- `g_pt_buf`: <span title="98304 bytes">96 KB</span>; allocated at boot
+- `g_pt_cbuf`: <span title="65536 bytes">64 KB</span>; allocated at boot
 - `pt_ft`: <span title="6144 bytes">6 KB</span>; static in the cave
 - `pt_ud_ctx`: <span title="576 bytes">576 B</span>; static in the cave
 - `g_pt_ntext`: <span title="128 bytes">128 B</span>; static in the cave
@@ -50,8 +52,6 @@ Called by: build (1), crash (2), dev (5), frame (1), governor (1).
 - `s_core_cleared`: <span title="74 bytes">74 B</span>; static in the cave
 - `s_core_open`: <span title="68 bytes">68 B</span>; static in the cave
 - `s_core_notgame`: <span title="67 bytes">67 B</span>; static in the cave
-- `pt_dir`: <span title="64 bytes">64 B</span>; static in the cave
-- `pt_nbuf`: <span title="64 bytes">64 B</span>; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
@@ -65,7 +65,7 @@ No explicit knobs derived.
 
 ## Mechanical flags
 
-- 8 buffers with unknown size
+- 6 buffers with unknown size
 - 2 rules with no check
 
 ## Technique

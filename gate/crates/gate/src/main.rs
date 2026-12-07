@@ -1195,7 +1195,8 @@ const STATIC_SKIPS: [(&str, &str); 8] = [
 /// `dupbin` are not judged: `integ --no-analysis`). Every job runs to the end, so one pass reports every finding, each
 /// failed job with its whole report. Fragcheck (HEAD against the merge base) and the code map dirty check judge the
 /// committed HEAD; the other jobs read the working tree, uncommitted files included (they are what the author is
-/// fixing). It takes no gate lock, builds nothing, regenerates nothing and writes only logs under `gate/target`; it is
+/// fixing). It also runs the cave fit of each flavour (#372: C module link + nasm, no image; FAIL on negative free
+/// bytes). It takes no gate lock, builds no image, regenerates nothing and writes only logs under `gate/target`; it is
 /// not a merge verdict.
 fn gate_static(o: &Opts) -> Result<bool, String> {
     let root = repo_root()?;
@@ -1212,6 +1213,7 @@ fn gate_static(o: &Opts) -> Result<bool, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let (exe_s, root_s) = (exe.to_string_lossy().into_owned(), root.to_string_lossy().into_owned());
     let mut jobs = static_jobs(&root, &exe_s);
+    jobs.extend(builds::cave_jobs(&root)); // #372: each flavour's cave size / used / free, FAIL on negative free
     jobs.push(Job::new("fragcheck", &[&exe_s, "check", "frag", "--base", &mb, "--head", &head, "--root", &root_s], &root, 6));
     jobs.push(integ_job(&exe_s, &root, &mb, &[], true));
     let mut rows: Vec<Row> = Vec::new();

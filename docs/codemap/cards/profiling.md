@@ -44,7 +44,7 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 ## Neighbours
 
 Calls: build (6), dev (3).
-Called by: culler (8), dev (7), geaa (34), governor (5).
+Called by: culler (8), dev (7), geaa (34), governor (5), gpu (1).
 
 ## Buffers and lifetime
 
