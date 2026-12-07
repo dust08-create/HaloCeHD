@@ -6,14 +6,15 @@ Own every buffer the mod owns or adds: offscreen surfaces, GPU-visible buffers, 
 Reserve and safely reuse backing memory for mod surfaces (`arena_switch`) and hand per-window grants to passes (MEM v0, `mm_batch_get`).
 Keep frame-buffer storage available across video mode changes (`fb_pool_init`).
 Simulate stock-memory pressure in development builds (`m64_boot`).
+Count exactly what the dev and playtest builds add over a release build (`dv_mem`, `dv_img`; #466, D-arch-151).
 
 ## Owns
 
-`src/fb_pool.c`, `src/gpu_arena.c`, `src/dev/mem64.c`, `src/asm/51_fb_pool.asm` (aliases and stubs only) and their blocks/headers (`ar_s`, `ar_h`, `m64_chunk`, the MEM v0 header sets).
+`src/fb_pool.c`, `src/gpu_arena.c`, `src/dev/mem64.c`, `src/dev/dv_mem.c`, `src/asm/51_fb_pool.asm` (aliases and stubs only) and their blocks/headers (`ar_s`, `ar_h`, `m64_chunk`, the MEM v0 header sets).
 Arena targets use globals 0x2E35BC..0x2E35EC; allocation uses the stock contiguous-memory path at 0x184C00 (`ar_rt`, arena file header).
 Frame-buffer allocation sites 0x188B45/0x188C37/0x188D0F use the reserved pool (`fb_pool_alloc`, patch table). The pool is C (`src/fb_pool.c`, #397): `fb_pool_alloc` / `fb_pool_free` are stdcall and the patch table calls them directly (D-arch-121); the asm callers (`aa1x_alloc`, `resolve_alloc`, `hybrid_alloc`, `shot_gpu_copy`, the culler's `occ_collect`) reach them through `equ` aliases in `src/asm/51_fb_pool.asm` until they are ported; `gpu_surf.c` calls them as plain C.
 
-Files: `src/fb_pool.c`, `src/asm/51_fb_pool.asm`, `src/gpu_arena.c`, `src/dev/mem64.c`.
+Files: `src/fb_pool.c`, `src/asm/51_fb_pool.asm`, `src/gpu_arena.c`, `src/dev/mem64.c`, `src/dev/dv_mem.c`.
 
 ## Does NOT own
 
@@ -50,6 +51,8 @@ Per-frame GPU work: arena window ripple regeneration is required when aliases ov
 - D-proc-52: memory rules are gate checks with baselines that can only shrink. [check: gate/crates/archcheck/src/alloc.rs, gate/crates/archcheck/src/stack.rs, uc_wcread]
 - D-arch-16: every allocation the mod adds or has taken over goes through the contract manager; no module exemptions; the alloc baseline only shrinks to zero; when the manager reduces a grant within its elastic bounds, the owner learns it before its next use (handle granted/gen read at the owner's safe point; reclaim by want + ack after the last GPU read). [check: gate/crates/archcheck/src/alloc.rs; shrink path: #54]
 - D-proc-69: after the memory manager slice (#32) and its gate checks (#44) land, the module is frozen until the 64 MB version; the freeze applies after #54 (D-arch-16) lands. [no check yet]
+- D-arch-136 (#435 comments, Q2): dev and playtest builds are not under the allocation restrictions; their allocations go on a dev-only baseline. Quote: "dev only doesn't have these restrictions, same for play test". Since #466 that baseline is the `dv_*` family (below): no baseline rows for src/dev or src/playtest, the gate fails any other allocator there. [check: gate/crates/archcheck/src/alloc.rs]
+- D-arch-151: memory usage excludes anything dev or playtest build only; the dev tier shows the total including it. Quote: "memory usage should exclude anything dev or playtest build only, that can be an additional line on the 4th debug/dev tier of stats showing total memory usage inclusive of debug/playtest additional memory usage." [check: tests/emu_mem64.py (dv_mem = the ledger's dev class), alloc.rs]
 - Register every new buffer in the inventory below in the same change. [no check yet]
 
 ## Design
@@ -74,6 +77,13 @@ Allocation ledger (#141, D-arch-35; FLIGHTREC only, ini `m64_count`, default 1, 
 - Words 24..35: allocations, frees, unknown frees (block unknown to the table: allocated before the hooks or table full; never credited), table overflows (tracked blocks capped at 2047), live table entries, total live bytes, total peak bytes, VM region overflows, contiguous frees, pool frees, contiguous frees that were not page aligned, longest hash probe seen.
 - `m64_st[AVAIL_MIN_KB]` is the AvailablePages low-water, sampled after every allocation (and every 30 frames); `m64_count` is 0 when the hooks are off.
 - The table is `m64_tb_va` / `m64_tb_sz` (2 x 8 KB, linear probing, backward-shift deletion); the VM regions are `m64_vr_*` (192). Telem BSS and code about +21 KB; release bytes +0. The test is `tests/emu_mem64.py` (charge / credit balance, the class split, failed VM calls, size-0 decommit, probe length under churn).
+
+Dev and playtest memory (`src/dev/dv_mem.c`, TELEM and PLAYTEST only, 0 release bytes; #466, slice B of #443): `dv_pool_alloc(n)`, `dv_contig_alloc(n, lo, hi, align, prot)`, `dv_contig_free(va, n)` and `dv_page_alloc(phys)` are the only way dev or playtest code takes memory from the kernel, and they keep two numbers:
+- `dv_mem`: live bytes of dev memory as the kernel rounds them (a pool block of a page or more and every contiguous block whole pages, a smaller pool block to 16 bytes; the same rounding as the ledger), the GUARD canary padding of every `fr_*` allocation (dev or not) and the two crash pages. Updated atomically on every allocation and free.
+- `dv_img`: the dev image's extra bytes over the release image, `CAVE_SIZE - CAVE_SIZE_REL`, stored once at boot by `10_core_hooks.asm` (the value `m64_boot` already receives). TELEM and PLAYTEST: dev cave over the release cave.
+- Telem (FLIGHTREC): the calls go through the tracking layer that moved here from `fr.c` (`fr_pool_alloc` / `fr_contig_alloc` / the frees, the 256-entry allocation table, GUARD canaries), tagged dev with `m64_dev`; `dv_mem` is booked beside `m64_dev_bytes`. Playtest and ptagent: the stock import slots directly. `tests/emu_mem64.py` proves `dv_mem` equals the ledger's dev-class live bytes (plus the 4 KB KBC page, which the ledger never sees: it is the kernel export, not the slot) and that `dv_mem + dv_img` is `m64_st[M64_DEV_KB]`.
+- Every dev allocator, by route: `dv_pool_alloc` (the `EXALLOC` macro of telem.c): the telem buffers `tl_tx` (send ring, also in fr.c `fr_frame`), `tl_rep`, `tl_up.buf`, `tl_playb` / `tl_recb`, `tl_rx`, `tl_ring` (266 KB); the profiler `prof_hist`, `prof_chist`, `prof_buf` (prof.c); `psub_buf`, `s291_buf`, `hl_buf`, `dkb_buf` (disk_sim.c); playtest `g_pt_buf` and `g_pt_cbuf` (`64_playtest.asm` `pt_boot`); the gocc staging copy `OCC_gocc_copy` (asm `45_occ_glue`, 0x24000 B). `dv_contig_alloc`: burst ring and G0 blocks (`bu_arm`, freed per file with `dv_contig_free`), the hybrid culler `hyb_va` / `hyb_bva` (occ_hyb.c), the empty pass targets `gpass_va` (gpu_pass.c), the gocc colour pair `OCC_gocc_cva` (asm `45_occ_glue`, 0x48000 B). `dv_page_alloc`: the KBC crash page (`tl_kbc_arm`) and the playtest record page (`pc_page_arm`). Padding of `fr_*` allocations under GUARD: `fr_pool_alloc` / `fr_contig_alloc`.
+- Not counted, on purpose: `gocc_va` (`fb_pool_alloc` carves it from the reserved fb pool: the pages are already used); buffers that stock code allocates inside a call we make (XNet socket buffers in `ws_socket`, design risk 1 of #443: measured once on hardware with the mem64 ledger; a non-zero result becomes a named constant at socket open).
 
 Buffer inventory (720p, release unless T = dev only; sizes in bytes):
 

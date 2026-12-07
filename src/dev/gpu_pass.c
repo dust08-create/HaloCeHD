@@ -10,7 +10,7 @@
  * After every Present (31_present_pacing.asm) gspan_frame(g_gcal) runs while the poke is on: GPU time of the pass in
  * gspan_us[0] (two frames later; gspan_valid bit 0, gspan_miss), passes run in gpass_n, failed target allocations in
  * gpass_nomem (the pass is then skipped).
- * Targets: gsurf_perm_alloc(2 x 72 KB, WC) on the first pass that runs, never freed (survives mode switches and map
+ * Targets: dv_contig_alloc(2 x 72 KB, WC) on the first pass that runs, never freed (survives mode switches and map
  * loads by design, governor r1 §4.2); gpass_va = their VA (0 = not allocated yet).
  * Release builds: none of this exists (the poke is telem-only;  "Empty pass"). */
 #define GP_W              256u
@@ -32,7 +32,8 @@ void gpass_run(void)
     FR_SCOPE(gpass_run);
     if (!gpass_on) return;
     if (!gpass_va) {
-        gpass_va = gsurf_perm_alloc(2u * GP_BYTES, 0x404);
+        gpass_va = dv_contig_alloc(2u * GP_BYTES, 0, GS_HIGHEST, 0x1000, 0x404);                /* dev memory (dv_mem); 2 x 72 KB, whole pages */
+        if (gpass_va && (gpass_va & 0x0FFFFFFFu) + 2u * GP_BYTES > GS_HIGHEST + 1u) { dv_contig_free(gpass_va, 2u * GP_BYTES); gpass_va = 0; }
         if (!gpass_va) { gpass_nomem++; return; }
         gsurf_hdr(&gp_col, GS_SURFACE, GS_LIN_R5G6B5, gpass_va, GP_W, GP_H, GP_W * 2u);
         gsurf_depth16(&gp_z, gpass_va + GP_BYTES, GP_W, GP_H);

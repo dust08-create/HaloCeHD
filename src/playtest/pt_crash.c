@@ -30,7 +30,7 @@ static __attribute__((noinline)) void pt_kbc_patch(u8 *f, u32 to)   /* push to; 
                      "movl %%edx, %%cr0; popfl"
                      :: "r"(to), "r"(f) : "eax", "ecx", "edx", "memory", "cc");
 }
-static u8 *pc_export(u32 ord) { void *p = kx_export(ord); return (u32)p == 0x80010000u ? 0 : (u8 *)p; }   /* helpers.h; an absent export has RVA 0 (telem.c fr_kimport); the ordinals used here (95 96 166 181) are in every kernel's range */
+static u8 *pc_export(u32 ord) { void *p = kx_export(ord); return (u32)p == 0x80010000u ? 0 : (u8 *)p; }   /* helpers.h; an absent export has RVA 0 (telem.c fr_kimport); the ordinals used here (95 96 181) are in every kernel's range */
 
 #define PC_MAGIC 0x32333350u               /* 'P323' */
 #define PC_WORDS 40u                       /* which, code, p1..p4, caller, words kept, 32 stack words from the stop's return address up */
@@ -105,14 +105,13 @@ static u32 pc_write(void)
  * write it to D:\crashes, then clear it (only after the write succeeded). */
 static void pc_page_arm(void)
 {
-    u32 (__attribute__((stdcall)) *al)(u32, u32, u32, u32, u32) = (void *)pc_export(166);     /* MmAllocateContiguousMemoryEx */
     u32 (__attribute__((stdcall)) *q)(u32 *) = (void *)pc_export(181), i, mm[9];              /* MmQueryStatistics */
-    if (!al || !q) return;
+    if (!q) return;
     for (i = 0; i < 9u; i++) mm[i] = 0;
     mm[0] = sizeof mm; q(mm);
     for (i = 0; i < 4u && !pc_pg; i++) {
         if (mm[1] && pc_phys[i] + 0x1000u > mm[1] * 0x1000u) continue;            /* not on this console */
-        pc_pg = (u32 *)al(0x1000u, pc_phys[i], pc_phys[i] + 0xFFFu, 0x1000u, 4u);
+        pc_pg = (u32 *)dv_page_alloc(pc_phys[i]);                           /* cached RW, 4 KB aligned; counted in dv_mem */
     }
     if (!pc_pg) return;
     if (pc_pg[0] == PC_MAGIC) {
