@@ -164,60 +164,7 @@ pub fn run_quiet(argv: &[String], cwd: Option<&Path>) -> Res<(Option<i32>, Strin
     Ok((o.status.code(), text(&o.stdout)))
 }
 
-/// The program for a build tool: `kind` is one of `cc`, `ld`, `objcopy`, `nm`, `nasm` (#393). Order: the env var
-/// `H720_<KIND>` (`H720_CC`, `H720_LD`, `H720_OBJCOPY`, `H720_NM`, `H720_NASM`); on Windows the cross toolchain in
-/// `H720_TOOLCHAIN` (default: the `toolchain\bin` beside the checkout, see `default_toolchain_dir`) as `<prefix>-<tool>.exe` for the prefixes `i686-elf-` and
-/// `i386-elf-` (nasm: the NASM install under `%LOCALAPPDATA%\bin\NASM` or Program Files when it is not on PATH);
-/// else the bare name (`gcc`, `ld`, `objcopy`, `nm`, `nasm`), the Linux default.
-#[must_use]
-pub fn tool(kind: &str) -> String {
-    let env = format!("H720_{}", kind.to_ascii_uppercase());
-    if let Ok(v) = std::env::var(&env)
-        && !v.trim().is_empty()
-    {
-        return v;
-    }
-    let bare = if kind == "cc" { "gcc" } else { kind };
-    if cfg!(windows) {
-        if kind == "nasm" {
-            if on_path("nasm") {
-                return "nasm".to_owned();
-            }
-            let local = std::env::var("LOCALAPPDATA").map(|l| format!("{l}\\bin\\NASM\\nasm.exe")).unwrap_or_default();
-            let found = [local.as_str(), "C:\\Program Files\\NASM\\nasm.exe"].into_iter().find(|p| !p.is_empty() && Path::new(p).is_file());
-            return found.unwrap_or("nasm").to_owned();
-        }
-        let dir = std::env::var("H720_TOOLCHAIN").unwrap_or_else(|_| default_toolchain_dir());
-        for prefix in ["i686-elf-", "i386-elf-"] {
-            let f = Path::new(&dir).join(format!("{prefix}{bare}.exe"));
-            if f.is_file() {
-                return f.to_string_lossy().into_owned();
-            }
-        }
-    }
-    bare.to_owned()
-}
-
-/// `<project>\toolchain\bin`: the first parent of the current directory (then of this program) that holds one, which is the
-/// project folder beside the checkout and its `wt` worktrees; `C:\h720\toolchain\bin` when none does.
-fn default_toolchain_dir() -> String {
-    let starts = [std::env::current_dir().ok(), std::env::current_exe().ok()];
-    for start in starts.into_iter().flatten() {
-        for a in start.ancestors() {
-            let d = a.join("toolchain").join("bin");
-            if d.join("i686-elf-gcc.exe").is_file() || d.join("i386-elf-gcc.exe").is_file() {
-                return d.to_string_lossy().into_owned();
-            }
-        }
-    }
-    "C:\\h720\\toolchain\\bin".to_owned()
-}
-
-/// Whether `name` (with an executable extension on Windows) is a file in a directory of PATH.
-fn on_path(name: &str) -> bool {
-    let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat"] } else { &[""] };
-    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| exts.iter().any(|e| d.join(format!("{name}{e}")).is_file())))
-}
+pub use crate::toolpath::tool;
 
 /// `[tool(kind), args...]` as an owned argv.
 #[must_use]
