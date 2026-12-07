@@ -407,7 +407,7 @@ def quad2(a):
     rects.append((a[1], a[2], struct.unpack('<4i', E.mem(a[3], 16)) if a[3] else None)); return quad(a)
 E.stubs[0x185100] = ('quad', 4, quad2)
 calls.clear(); E.w32(S['g_hy_active'], 0); E.call(S['hybrid_begin'])
-print('  hybrid ran %d, quads (sx,sy,rect):' % E.r32(S['g_hy_ran']), rects)
+print('  hybrid frames %d, quads (sx,sy,rect):' % E.r32(S['g_hy_count']), rects)
 E.call(S['hybrid_end'])
 E.stubs[0x182800] = ('tss', 3, None); E.stubs[0x187330] = ('flush', 0, None)
 rects.clear(); E.w32(0x18F800, 0x80600000); E.w32(S['g_resolve_push'], 0); E.call(S['msaa_resolve'])
@@ -473,9 +473,8 @@ for mode, msaa in ((2, 0), (6, 0), (2, 1), (1, 0)):
             hy_state('hybrid_end (idle)', 'hybrid_end')
 
 # the same states as checks (the loop above only prints, for the main-vs-branch diff): the values main's asm gives
-def hy_run(fn, mode, players, low24, df=False, direct=0, mark=0):
+def hy_run(fn, mode, players, low24, df=False):
     hy_ctx(mode, 0, players, True, 1, low24)
-    E.mu.mem_write(S['g_hy_direct'], bytes([direct])); E.mu.mem_write(S['g_hy_mark_at'], bytes([mark]))
     cnt0 = E.r32(S['g_hy_count']); gm = []
     h = E.mu.hook_add(UC_HOOK_CODE, lambda uc, a, sz, ud: gm.append(a), begin=S['hy_gmark'], end=S['hy_gmark'])
     if df: E.mu.reg_write(UC_X86_REG_EFLAGS, E.mu.reg_read(UC_X86_REG_EFLAGS) | 0x400)     # DF set by the caller: the stub's cld must clear it
@@ -493,12 +492,9 @@ for fn in ('hybrid_begin', 'cine_overlay_hook', 'hud_draw_hook'):
     a, dc, _ = hy_run(fn, 2, 2, 0)
     assert (a, dc) == (0, 0) and struct.unpack('<4H', E.mem(0x2FC6F4, 8)) == (0, 0, 480, 854) and struct.unpack('<8H', E.mem(0x2FEBBC, 16)) == (0, 0, 480, 854, 36, 32, 444, 822), fn + ': split screen: no change'
     E.call(S['hybrid_end'])
-for direct in (0, 1, 3):
-    for mark in (0, 1):
-        a, dc, ng = hy_run('hybrid_begin', 2, 1, 0, direct=direct, mark=mark)
-        print('  g_hy_direct %d mark_at %d: active %d count +%d hy_gmark calls %d' % (direct, mark, a, dc, ng)); assert (a, dc, ng) == (1, 1, 2), 'main: the marker runs once before the upscale and once more (inside hy_upscale or after it)'
-        E.call(S['hybrid_end'])
-E.mu.mem_write(S['g_hy_direct'], bytes(1)); E.mu.mem_write(S['g_hy_mark_at'], bytes(1))
+a, dc, ng = hy_run('hybrid_begin', 2, 1, 0)       # hy_direct, g_hy_direct and g_hy_mark_at are deleted (D-arch-128): one path, the marker brackets the upscale
+print('  hybrid_begin: active %d count +%d hy_gmark calls %d' % (a, dc, ng)); assert (a, dc, ng) == (1, 1, 2), 'the marker runs once before the upscale and once after it'
+E.call(S['hybrid_end'])
 # already on: main's `pushad / cmp dword [g_hy_active], 0 / jne .x / popad / ret` costs 5 instructions (the stub: 3); the stub must not build the table first
 hy_ctx(2, 0, 1, True, 1, 0); E.call(S['hybrid_begin']); n0 = E.vt_n; E.call(S['hybrid_begin']); n1 = E.vt_n - n0
 print('  hybrid_begin with the UI state already on: %d instructions' % n1); assert n1 <= 3, 'the already-on early-out must come before the table'
@@ -888,10 +884,8 @@ if 'tex_filter_hook' in S:
           E.r32(S['g_gt_frames']), E.r32(S['g_gm_set']), [hex(E.r32(S['g_gm_mask'] + 4 * i)) for i in range(3)]))
     # VIS WAIT accumulates only with PERF STATS on
     vw = []
-    E.stubs[0x063460] = ('getvisres', 0, lambda a: 5)
     for ps in (0, 1):
         E.mu.mem_write(S['set_pstats'], bytes([ps])); E.mu.mem_write(S['g_gmark'], bytes([ps])); E.w32(S['g_vw_cyc'], 0); E.call(S['vis_result_hook'], eax=10); vw.append(E.r32(S['g_vw_cyc']) > 0)
-    del E.stubs[0x063460]
     print('    VIS WAIT accumulates: perf stats off %s, on %s' % tuple(vw))
     # #404: flare visibility in C (gpu_resolve.c vis_result / vis_poll) through the asm stub, with D3D's status call stubbed (stock code, not ours)
     vs = {'ready': True, 'cnt': 800}; keep = E.stubs[0x1810F0]

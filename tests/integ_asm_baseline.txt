@@ -399,7 +399,6 @@ label g_uv_inset_v	1
 label g_vbl_lim	1
 label g_vbl_per	1
 label g_vbl_tsc	1
-label g_vw_t0	1
 label g_wait_all	1
 label g_wait_run	1
 label g_wb_flag	1
