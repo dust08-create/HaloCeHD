@@ -126,7 +126,7 @@ def deploy_worst_s(hw):
 
 
 def deploy_wall_s(hw, tag=None):
-    """#468: (s, why) the fit check prices one ensure_build at: the p90 of the last DEPLOY_LAST_N finished deploys (agent/deploy_wall.tsv, written by hw.ensure_build: iso, tag, bytes, wall s;
+    """#468: (s, why) the fit check prices one ensure_build at: the p90 of the last DEPLOY_LAST_N deploys (agent/deploy_wall.tsv, written by hw.ensure_build: iso, tag, bytes, wall s from the first send, outcome ok | pending, cid; a deploy cut at the soft end enters as a pending lower bound;
     of an image within DEPLOY_SIZE_BAND of build `tag`'s size when that file is found), floored at DEPLOY_FLOOR_S and never above the worst case; fewer than DEPLOY_MIN_N samples (or no file):
     the worst case. A slower deploy is still stopped by the job's soft end (hw._step_deadline: min(own deadline, HW_JOB_SOFT); the wait ends as Pending, the job fails and releases), never by the estimate"""
     worst = deploy_worst_s(hw); d = ledger_dir(hw); rows = []
@@ -135,9 +135,11 @@ def deploy_wall_s(hw, tag=None):
             for ln in f:
                 p = ln.rstrip('\n').split('\t')
                 if len(p) >= 4:
-                    try: rows.append((int(p[2]), float(p[3])))
+                    try: rows.append((int(p[2]), float(p[3]), p[4] if len(p) > 4 else 'ok', p[5] if len(p) > 5 else ''))
                     except ValueError: pass
     except (OSError, TypeError): pass
+    done = {r[3] for r in rows if r[2] == 'ok' and r[3]}                           # a pending line is a lower bound: dropped once the same deploy (cid) finished and logged its own wall
+    rows = [(r[0], r[1]) for r in rows if not (r[2] == 'pending' and r[3] in done)]
     rows = rows[-DEPLOY_LAST_N:]
     try: size = os.path.getsize(os.path.join(hw.data_dir(), 'builds', tag + '.xbe')) if tag else 0
     except OSError: size = 0
@@ -160,13 +162,57 @@ def _arg(c, k, key):
     return None
 
 
+def _ensure_tag(c, k):
+    """the build tag of an ensure_build command (tag=X, or the first bare argument that is not a --flag), else None"""
+    t = _arg(c, k, 'tag')
+    if t: return t
+    for x in c[k + 1:]:
+        if '=' not in x and not x.startswith('--'): return x
+    return None
+
+
+def deployed_state(hw):
+    """#468 (friction 465): (build the console runs now, the HDD reset build) read from the agent's own files only, no console time: agent/status.json (rewritten every second by the agent:
+    the last pong's build tag; refused when the file is older than 30 s, the console is not heard, the agent is busy or a deploy is queued) and agent/deployed.txt (hw.reset_build). None when
+    unknown. It is the state hw.ensure_build itself reads first (a running build equal to the tag, and with require_deployed the reset build too, ends it without a deploy)"""
+    try:
+        if not os.path.isfile(hw.P('status.json')): return None                      # (hw.status() retries a missing file for 3 s)
+        if hw._deploys(): return None
+        s = hw.status(); pong = s.get('pong') or {}
+        age = s.get('pong_age_s'); heard = bool(s.get('in_game')) and (age if age is not None else 99) < 6
+        if time.time() - os.path.getmtime(hw.P('status.json')) > 30 or not heard or s.get('busy') or not pong.get('build'): return None
+        return pong['build'], hw.reset_build()
+    except (hw.HwError, OSError, ValueError, AttributeError, TypeError): return None
+
+
+def ensure_prices(hw, cmds, cmd_at=lambda c: 0, state=False):
+    """#468: [(s, why) or None] per command: an ensure_build the console already runs (build tag = the tag or its sidecar tag, and with --require-deployed the reset build too) is priced at the health
+    cost (what ensure_build spends then: the snapshot), else at deploy_wall_s; the state moves on through the plan (after a deploy the console runs that tag, a relaunch boots the reset build).
+    `state` False: read it now (deployed_state); None = unknown (every ensure_build keeps its deploy price). The state is a read of the agent's files at fit time: a job queued before this one can
+    change it, so a wrong 'already there' is a deploy the soft end then stops (Pending, safe: the release waits for it, hw.release) - the price only decides the refusal"""
+    st = deployed_state(hw) if state is False else state; out = []
+    for c in cmds:
+        k = cmd_at(c); n = c[k]
+        if n == 'relaunch': st = (st[1], st[1]) if st and st[1] else None
+        if n != 'ensure_build': out.append(None); continue
+        tag = _ensure_tag(c, k); req = any(x.lstrip('-').replace('_', '-') in ('require-deployed',) or x.startswith(('require_deployed=', '--require-deployed=')) for x in c[k + 1:])
+        side = None
+        try: side = hw._sidecar_tag(tag) if tag else None
+        except (OSError, ValueError, AttributeError): pass
+        if tag and st and st[0] in (tag, side) and (not req or st[1] == tag):
+            out.append((TYPICAL_S['health'] * FIT_MARGIN, 'the console already runs %s (agent/status.json%s): health-check cost, no deploy' % (st[0], ', reset build ' + st[1] if req else '')))
+        else:
+            out.append(deploy_wall_s(hw, tag)); st = (tag, tag) if tag else None
+    return out
+
+
 def command_s(hw, c, k=0):
     """#417/#422/#446: s one hw_cmds_job command is expected to need (its own job-mode step deadline for deploys and loaders; the typical time x FIT_MARGIN for peek / poke / buttons /
     screenshot / health / menu_ready / menu_path; PLAIN_S for the rest); k = index of the command name in `c`"""
     n = c[k]
     if n == 'sleep': return float(c[k + 1]) if len(c) > k + 1 else 0.0
     if n in ('keep', 'release'): return 0.0
-    if n == 'ensure_build': return deploy_wall_s(hw, _arg(c, k, 'tag') or (c[k + 1] if len(c) > k + 1 and '=' not in c[k + 1] else None))[0]
+    if n == 'ensure_build': return deploy_wall_s(hw, _ensure_tag(c, k))[0]               # (the deploy price; fit_plan prices one the console already runs at the health cost: ensure_prices)
     if n == 'set_good': return hw.cmd_s(150) + 10
     if n == 'to_game': return hw.to_game_step_s(100, 'menu')
     if n in ('scene-load', 'scene-prepare'): return hw.to_game_step_s(100, 'menu') + 3 * hw.cmd_s(10)
@@ -192,7 +238,8 @@ def link_allowance(hw, cmds, cmd_at=lambda c: 0):
 
 def fit_plan(hw, cmds, restore_tag, cmd_at=lambda c: 0):
     """#446: ([(command text, s)], commands s, link allowance s, restore s): the one estimate the bridge-side check (fit_problem) and `hw_cmds_job --fit` share"""
-    rows = [(' '.join(c), command_s(hw, c, cmd_at(c))) for c in cmds]
+    pr = ensure_prices(hw, cmds, cmd_at)
+    rows = [(' '.join(c), pr[i][0] if pr[i] else command_s(hw, c, cmd_at(c))) for i, c in enumerate(cmds)]
     return rows, sum(s for _, s in rows), link_allowance(hw, cmds, cmd_at), (restore_s(hw) if restore_tag else 0.0)
 
 
@@ -237,9 +284,8 @@ def fit_report(hw, cmds, restore_tag, ticket, cmd_at=lambda c: 0, out=print, con
     rows, run, link, rest = fit_plan(hw, cmds, restore_tag, cmd_at)
     if continuation: out('@%s continuation: the real run skips the fit check (it reuses that lease); the verdict below is information only' % continuation)
     for text, s in rows: out('%7.1f s  %s' % (s, text[:100]))
-    for c in cmds:
-        k = cmd_at(c)
-        if c[k] == 'ensure_build': out('ensure_build priced at %.0f s: %s' % (command_s(hw, c, k), deploy_wall_s(hw, _arg(c, k, 'tag') or (c[k + 1] if len(c) > k + 1 and '=' not in c[k + 1] else None))[1])); break
+    for (text, sec), pw in zip(rows, ensure_prices(hw, cmds, cmd_at)):
+        if pw: out('ensure_build priced at %.0f s: %s' % (pw[0], pw[1]))
     out('commands %.0f s + link allowance %.0f s%s = %.0f s (the lease release, ~%.0f s, runs inside the 60 s margin)' % (run, link, ' + restore %.0f s' % rest if rest else '', run + link + rest, RELEASE_S))
     d = ledger_dir(hw)
     if d is None: out('no ledger: agent/hw_log.jsonl not found (set HW_AGENT_DIR to the checkout agent dir); the ticket time used is unknown'); out('REFUSED'); return False

@@ -241,10 +241,10 @@ class DeployPrice468(unittest.TestCase):
         with tempfile.TemporaryDirectory() as dd:
             os.makedirs(os.path.join(dd, 'builds')); Path(dd, 'builds', 'tz.xbe').write_bytes(b'x' * 1234)
             od = os.environ.get('HW_DATA_DIR'); os.environ['HW_DATA_DIR'] = dd
-            try: hw._deploy_wall_note('tz', 101.26, 'mod/builds/tz.xbe')
+            try: hw._deploy_wall_note('tz', 101.26)
             finally: os.environ.pop('HW_DATA_DIR') if od is None else os.environ.__setitem__('HW_DATA_DIR', od)
         row = (s.ag / 'deploy_wall.tsv').read_text().rstrip('\n').split('\t')
-        s.assertEqual(row[1:], ['tz', '1234', '101.3'])
+        s.assertEqual(row[1:], ['tz', '1234', '101.3', 'ok', ''])
 
 
 if __name__ == '__main__':
