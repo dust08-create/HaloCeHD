@@ -34,10 +34,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use runner::{Job, Row, Verdict};
 
-const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds]\n       gate --static [--base REF] [-j N]      (the rule checks only, seconds, no builds; not a merge verdict)\n       gate --fix-codemap [-j N]\n       gate prep [--base REF] [-j N]      (clean tree, clippy, code map, --static: run before the gate)\n       gate main-builds [--print] [--base REF] [-j N]      (the shared main-build cache: builds origin/main when missing, prints its path)\n       gate check alloc|stack|hotpath|selfcheck|meter|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate check dpath --xbe FILE [--stock FILE]\n       gate check integ --base MB [--write-baseline] [--no-analysis] [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--rename OLD=NEW [--rename ...]|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
+const USAGE: &str = "usage: gate [--base REF] [--head REF] [-j N] [--wall SECS] [--no-builds] [--allow-dirty]\n       gate --static [--base REF] [-j N]      (the rule checks only, seconds, no builds; not a merge verdict)\n       gate --fix-codemap [-j N]\n       gate prep [--base REF] [-j N] [--allow-dirty]      (clean tree, clippy, code map, --static: run before the gate)\n       gate main-builds [--print] [--base REF] [-j N]      (the shared main-build cache: builds origin/main when missing, prints its path)\n       gate check alloc|stack|hotpath|selfcheck|meter|refs|seamtab|relint [--root DIR] [--dump]\n       gate check frag --base REF --head REF [--root DIR]\n       gate check dpath --xbe FILE [--stock FILE]\n       gate check integ --base MB [--write-baseline] [--no-analysis] [--root DIR]\n       gate frag BASE [HEAD] [--root DIR]\n       gate seamtab --write|--print [--root DIR]\n       gate codemap [--root DIR] --check|--fix-drift|--write|--hooks|--rename OLD=NEW [--rename ...]|--sizes TAG [--builds DIR]|--card MODULE [--routine NAME]\n       gate with-lock [--] CMD [ARGS...]\n       gate emu-run --tree DIR --suite NAME --flavour F --xbe X --map M --cache DIR --out DIR\n       gate map [--root DIR] [--capture-sizes TAG]\n       gate pack TASK [--max-tokens N] [--repo DIR] [-o FILE] [--module M ...]\n       gate ask QUESTION [--box HOST] [--haiku] [--repo DIR]\n       gate commentdiff BEFORE AFTER\n       gate rules [--root DIR]\n       gate paint --browser CHROME --out DIR [--root DIR]";
 /// D-proc-86 (was D-proc-78's 20 min): 10 min hard wall limit.
 const WALL_SECS: u64 = 10 * 60;
 
+#[allow(clippy::struct_excessive_bools)] // independent command-line switches
 struct Opts {
     base: String,
     head: String,
@@ -47,6 +48,8 @@ struct Opts {
     fix_codemap: bool,
     /// #202: only the static rule checks, no builds, no emulator, no test jobs
     static_only: bool,
+    /// #452: run on a dirty tree (local experiments); prints a WARN
+    allow_dirty: bool,
 }
 
 fn parse(args: &[String]) -> Result<Opts, String> {
@@ -58,6 +61,7 @@ fn parse(args: &[String]) -> Result<Opts, String> {
         builds: true,
         fix_codemap: false,
         static_only: false,
+        allow_dirty: false,
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -70,6 +74,7 @@ fn parse(args: &[String]) -> Result<Opts, String> {
             "--no-builds" => o.builds = false,
             "--fix-codemap" => o.fix_codemap = true,
             "--static" => o.static_only = true,
+            "--allow-dirty" => o.allow_dirty = true,
             "-h" | "--help" => return Err(String::new()),
             _ => return Err(format!("unknown argument {a}")),
         }
@@ -1341,27 +1346,16 @@ fn gate_static(o: &Opts) -> Result<bool, String> {
     Ok(ok)
 }
 
-/// `git status --porcelain` of the checkout, as lines (untracked files included).
-fn porcelain(root: &Path) -> Result<Vec<String>, String> {
-    Ok(git::git(root, &["status", "--porcelain"])?.lines().map(str::to_owned).collect())
-}
-
-/// #458 (shares the #452 rule): the gate judges HEAD, so a dirty tree is refused with the cure.
-///
-/// # Errors
-/// git fails, or the tree has uncommitted or untracked files (listed).
-fn dirty_tree(root: &Path) -> Result<(), String> {
-    let dirty = porcelain(root)?;
-    if dirty.is_empty() {
-        return Ok(());
+/// #452: the one dirty-tree rule (`build::dirty`), applied first, before the base check, the admission and the lock, so a
+/// refused run never waits for load. `Some(exit 2)` after printing the refusal (one line per dirty path).
+fn refuse_dirty(who: &str, allow: bool) -> Option<ExitCode> {
+    match repo_root().and_then(|r| ctx::dirty::enforce(&r, allow)) {
+        Ok(()) => None,
+        Err(e) => {
+            eprintln!("{who}: REFUSED: {e}");
+            Some(ExitCode::from(2))
+        }
     }
-    Err(format!(
-        "{} uncommitted or untracked file(s) in {}: the builds and the gate judge HEAD, so a dirty tree is not what is checked. \
-         Fix: `git add -A && git commit`, then re-run.\n{}",
-        dirty.len(),
-        root.display(),
-        dirty.join("\n")
-    ))
 }
 
 /// One step of `gate prep`: its name and what it does (`Err` carries the fix).
@@ -1391,7 +1385,7 @@ fn prep_cmd(args: &[String]) -> ExitCode {
     let o = match parse(args) {
         Ok(o) if !o.fix_codemap && !o.static_only && o.head == "HEAD" => o,
         Ok(_) => {
-            eprintln!("gate prep: takes only --base REF and -j N\n{USAGE}");
+            eprintln!("gate prep: takes only --base REF, -j N and --allow-dirty\n{USAGE}");
             return ExitCode::from(2);
         }
         Err(e) => {
@@ -1402,6 +1396,9 @@ fn prep_cmd(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Some(code) = refuse_dirty("gate prep", o.allow_dirty) {
+        return code;
+    }
     match prep(&o) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -1418,7 +1415,6 @@ fn prep(o: &Opts) -> Result<(), String> {
     let static_o = Opts { fix_codemap: false, static_only: true, head: "HEAD".into(), base: o.base.clone(), ..*o };
     let fix_o = Opts { fix_codemap: true, base: o.base.clone(), head: "HEAD".into(), ..*o };
     let mut steps: Vec<PrepStep<'_>> = vec![
-        ("clean tree", Box::new(|| dirty_tree(&root))),
         ("clippy", Box::new(|| prep_clippy(&root, &o.base))),
         (
             "code map drift",
@@ -1462,7 +1458,7 @@ fn prep(o: &Opts) -> Result<(), String> {
     ];
     run_steps(&mut steps)?;
     println!("prep: {:.0} s", t0.elapsed().as_secs_f64());
-    let n = porcelain(&root)?.len();
+    let n = ctx::dirty::scan(&root)?.tracked.len();
     if n == 0 {
         println!("prep OK: nothing to commit, run the gate");
     } else {
@@ -1601,6 +1597,12 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if !o.static_only
+        && !o.fix_codemap
+        && let Some(code) = refuse_dirty("gate", o.allow_dirty)
+    {
+        return code;
+    }
     match if o.fix_codemap {
         fix_codemap(&o)
     } else if o.static_only {
@@ -1801,7 +1803,7 @@ c	d
         let dirty = codemap_row(&clean, 1.0, &d, " M docs/codemap/SYMBOLS.tsv");
         assert_eq!(dirty.verdict, Verdict::Fail, "a rerun on uncommitted regenerated files must not pass");
         assert!(dirty.note.contains("commit docs/codemap"), "{}", dirty.note);
-        let o = Opts { base: "a".into(), head: "b".into(), jobs: 1, wall: 1, builds: false, fix_codemap: false, static_only: false };
+        let o = Opts { base: "a".into(), head: "b".into(), jobs: 1, wall: 1, builds: false, fix_codemap: false, static_only: false, allow_dirty: false };
         assert!(!report(&mut [row], &o, Instant::now(), Duration::ZERO, &d), "the gate exits non-zero");
         let _ = std::fs::remove_dir_all(d);
     }
@@ -1836,36 +1838,12 @@ c	d
         let _ = std::fs::remove_dir_all(d);
     }
 
-    /// #458: `gate prep` refuses a dirty tree (untracked files too) and names the cure; a clean tree passes.
+    /// #452: `--allow-dirty` parses for the gate and for prep.
     #[test]
-    fn prep_refuses_a_dirty_tree() {
-        let d = std::env::temp_dir().join(format!("gate-prepdirty-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("a.txt"), "a
-").unwrap();
-        let g = |args: &[&str]| {
-            let o = std::process::Command::new("git")
-                .arg("-C")
-                .arg(&d)
-                .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
-                .args(args)
-                .output()
-                .unwrap();
-            assert!(o.status.success(), "{args:?}");
-        };
-        g(&["init", "-q"]);
-        g(&["add", "-A"]);
-        g(&["commit", "-q", "-m", "x"]);
-        assert!(dirty_tree(&d).is_ok());
-        std::fs::write(d.join("b.txt"), "b
-").unwrap();
-        let e = dirty_tree(&d).unwrap_err();
-        assert!(e.contains("git add -A && git commit") && e.contains("b.txt") && e.contains("1 uncommitted"), "{e}");
-        std::fs::write(d.join("a.txt"), "changed
-").unwrap();
-        assert!(dirty_tree(&d).unwrap_err().contains("2 uncommitted"));
-        let _ = std::fs::remove_dir_all(d);
+    fn allow_dirty_parses() {
+        let a = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert!(parse(&a(&["--allow-dirty"])).unwrap().allow_dirty);
+        assert!(!parse(&a(&[])).unwrap().allow_dirty);
     }
 
     /// #458: prep stops at the first failing step, names it and its fix, and never runs a later step.
