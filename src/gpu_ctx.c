@@ -180,7 +180,7 @@ static void gpu_ctx_vs_restore(const struct gpu_ctx *c)
     gc_vs_reselect(c->halo_vs, c->vs_h, 136u);                 /* our pass may have loaded anything anywhere */
 }
 
-/* at the sites that bracket a D3D copy with D3D's own save / restore 0x184E50 / 0x184FE0 (msaa_resolve, hy_direct,
+/* at the sites that bracket a D3D copy with D3D's own save / restore 0x184E50 / 0x184FE0 (msaa_resolve,
  * hy_upscale, shot_gpu_copy, gocc): the minimal part of the recipe; everything else stays D3D's restore (cdecl, from asm
  * through the VSK_KEEP / VSK_FIX macros). gpu_vs_keep before the save; gpu_vs_fix after the restore. Between them only
  * D3D's AA copy (setup 0x184D80 + quad 0x185100: its XYZRHW passthrough, slots 0..11 + hw c0 / c1 unshadowed) or a
