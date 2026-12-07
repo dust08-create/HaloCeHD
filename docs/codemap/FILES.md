@@ -274,7 +274,7 @@
   symbols, name, annotate, main
 - `tools/build.py` (23 lines): !/usr/bin/env python3
   ask, info, isa_flags
-- `tools/build_all.py` (291 lines): !/usr/bin/env python3
+- `tools/build_all.py` (292 lines): !/usr/bin/env python3
   git, hexint, parse, from_manifest, run_build, seed_target, tree_bytes, clean_snapshot, snapshot, branch_flavour, last_err, base_tag, base_numbers, main
 - `tools/build_c.py` (21 lines): !/usr/bin/env python3
   _ask, occ_off, cflags, layer_flags, build
