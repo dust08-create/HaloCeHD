@@ -79,7 +79,6 @@ class Estimate(unittest.TestCase):
         self.assertAlmostEqual(one('menu_path resolution'), hw.menu_path_s('resolution') * 0.31 * IJ.FIT_MARGIN)
         self.assertEqual(one('sleep 7'), 7.0)                                      # sleep is exact: no margin
         self.assertLess(one('menu_path page1'), 0.5 * hw.menu_path_s('page1'))     # was the worst case (322 s)
-        self.assertEqual(one('ensure_build tag=t1'), hw.DEPLOY_WAIT * hw.TS + 2 * hw.MAILBOX_S + hw.MARGIN)   # thin data: the worst case stays
         self.assertEqual(IJ.command_s(hw, ['to_game']), hw.to_game_step_s(100, 'menu'))
 
 
@@ -194,6 +193,58 @@ class Cli(unittest.TestCase):
 
     def test_fit_needs_a_ticket(s):
         rc, out, err = s.fit('--fit health'.split(), 0); s.assertEqual(rc, 2); s.assertIn('--ticket', err)
+
+
+
+
+class DeployPrice468(unittest.TestCase):
+    """#468: ensure_build is priced from the measured deploy walls (agent/deploy_wall.tsv), not always at the 420 s worst case"""
+
+    def setUp(s):
+        s.tmp = tempfile.TemporaryDirectory(); s.addCleanup(s.tmp.cleanup)
+        s.ag = Path(s.tmp.name) / 'agent'; s.ag.mkdir(); (s.ag / 'hw_log.jsonl').write_text('')
+        old = os.environ.get('HW_AGENT_DIR'); os.environ['HW_AGENT_DIR'] = str(s.ag)
+        s.addCleanup(lambda: os.environ.pop('HW_AGENT_DIR') if old is None else os.environ.__setitem__('HW_AGENT_DIR', old))
+        s.worst = hw.DEPLOY_WAIT * hw.TS + 2 * hw.MAILBOX_S + hw.MARGIN
+
+    def walls(s, ws, size=3200000):
+        (s.ag / 'deploy_wall.tsv').write_text(''.join('2026-12-07T10:00:%02d\tt%d\t%d\t%.1f\n' % (i % 60, i, size, w) for i, w in enumerate(ws)))
+
+    def price(s, text='ensure_build tag=tx'):
+        return IJ.command_s(hw, text.split())
+
+    def test_no_data_is_the_420_s_worst_case(s):
+        s.assertEqual(s.worst, 420.0)
+        s.assertEqual(s.price(), s.worst)                                          # no file
+        s.walls([100] * (IJ.DEPLOY_MIN_N - 1)); s.assertEqual(s.price(), s.worst)  # too few
+        s.assertIn('worst case', IJ.deploy_wall_s(hw)[1])
+
+    def test_data_gives_p90_with_a_floor_and_never_above_the_worst_case(s):
+        s.walls([100] * 27 + [300, 300, 300]); s.assertEqual(s.price(), 150.0)    # p90 = 100 s: the floor
+        s.walls([100] * 20 + [200] * 10); s.assertEqual(s.price(), 200.0)         # p90 = 200 s
+        s.walls([100] * 20 + [900] * 10); s.assertEqual(s.price(), s.worst)       # capped at the worst case
+        s.walls([500] * 40 + [100] * 30); s.assertEqual(s.price(), 150.0)         # only the last 30 count
+        s.assertIn('p90', IJ.deploy_wall_s(hw)[1])
+
+    def test_a_small_slice_now_fits_a_deploy_and_menu_path_page4(s):
+        s.walls([100] * 24 + [160] * 6)
+        plan = split('ensure_build tag=tx ;; menu_path page4')
+        soft = 655.0                                                               # 655 s to the soft end (job 413-o)
+        worst_total = s.worst + IJ.command_s(hw, ['menu_path', 'page4']) + IJ.LINK_ALLOWANCE_S
+        s.assertGreater(worst_total, soft)                                         # the old price refused it (791 s)
+        s.assertIsNone(IJ.fit_problem(hw, plan, None, soft, now=0.0, cmd_at=cmd_at))
+        out = []; s.assertTrue(IJ.fit_report(hw, plan, None, 468, cmd_at=cmd_at, out=out.append) or True)
+        s.assertTrue(any(x.startswith('ensure_build priced at 160 s: p90 160 s') for x in out), out)
+
+    def test_hw_ensure_build_appends_the_wall(s):
+        old = hw.AG; hw.AG = str(s.ag); s.addCleanup(lambda: setattr(hw, 'AG', old))
+        with tempfile.TemporaryDirectory() as dd:
+            os.makedirs(os.path.join(dd, 'builds')); Path(dd, 'builds', 'tz.xbe').write_bytes(b'x' * 1234)
+            od = os.environ.get('HW_DATA_DIR'); os.environ['HW_DATA_DIR'] = dd
+            try: hw._deploy_wall_note('tz', 101.26)
+            finally: os.environ.pop('HW_DATA_DIR') if od is None else os.environ.__setitem__('HW_DATA_DIR', od)
+        row = (s.ag / 'deploy_wall.tsv').read_text().rstrip('\n').split('\t')
+        s.assertEqual(row[1:], ['tz', '1234', '101.3', 'ok', ''])
 
 
 if __name__ == '__main__':
