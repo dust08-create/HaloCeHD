@@ -33,7 +33,7 @@ Release cave: <span title="2811 bytes">2.75 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: build (6), culler (2), dev (17), filesystem (21), playtest (2).
+Calls: build (6), culler (2), dev (17), filesystem (21), memory (1), playtest (2).
 Called by: build (1), dev (14), filesystem (2), governor (2), gpu (3), memory (3), playtest (14).
 
 ## Buffers and lifetime
@@ -66,7 +66,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 ## Mechanical flags
 
 - crash_filter: 152 lines, 17 branches (threshold 120 lines / 20 branches)
-- 1 buffers with unknown size
+- 2 buffers with unknown size
 - 1 rules with no check
 
 ## Technique

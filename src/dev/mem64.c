@@ -58,7 +58,7 @@ static u32 m64_orig[10];                          /* the original import targets
 typedef u32 (WS_STDCALL *m64_cex_t)(u32, u32, u32, u32, u32);
 
 static u32 m64_kb_of(u32 bytes) { return (bytes + 1023u) >> 10; }
-static u32 m64_round(u32 n) { return n >= 0xFF0u ? (n + 0xFFFu) & ~0xFFFu : (n + 15u) & ~15u; }   /* pool: whole pages from ~1 page */
+static u32 m64_round(u32 n) { return dv_pool_sz(n); }   /* pool: whole pages from ~1 page (dv_mem.c: the one rounding of dv_mem and the ledger) */
 static u32 m64_cex(u32 n, u32 lo, u32 hi, u32 align, u32 prot)     /* the kernel's own MmAllocateContiguousMemoryEx (never counted) */
 {
     u32 f = m64_orig[0] ? m64_orig[0] : *(u32 *)M64_SLOT_CONTIG_EX;

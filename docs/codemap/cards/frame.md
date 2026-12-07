@@ -36,6 +36,8 @@ Release cave: <span title="18261 bytes">17.8 KB</span> (includes alignment).
 
 Calls: build (1), culler (6), dev (5), gpu (19), hal (1), memory (2), playtest (1), shadows (1).
 Called by: culler (1), dev (1), geaa (2), governor (8), gpu (2).
+Calls: build (1), culler (6), dev (4), gpu (19), hal (1), memory (3), playtest (1), shadows (1).
+Called by: culler (1), dev (1), geaa (2), governor (8), gpu (1).
 
 ## Buffers and lifetime
 

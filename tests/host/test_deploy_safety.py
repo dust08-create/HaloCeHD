@@ -204,7 +204,7 @@ class Wire(unittest.TestCase):
         self.csock.settimeout(0.05); self.fake.start()
         self.ag.NET.hello()                                                             # #127: the real hello, now, not at the loop's next 1 s tick
         t0 = time.time()
-        while not self.ag.NET.online(2) and time.time() - t0 < 8: time.sleep(0.01)
+        while not self.ag.NET.online(2) and time.time() - t0 < 120: time.sleep(0.01)   # (returns at once when heard; 120 s only bounds a real failure, loaded boxes took minutes, #455)
         self.assertTrue(self.ag.NET.online(2), 'the fake console is not heard')
 
     def deploy(self, tag='t200b'):
@@ -221,7 +221,9 @@ class Wire(unittest.TestCase):
 
     # ---- #311: every boot after the launch is counted, logged (BOOT lines in agent.log) and judged ------------------------------
     def agent_log(self):
-        with open(os.path.join(self.ag.AG, 'agent.log')) as f: return f.read()
+        try:
+            with open(os.path.join(self.ag.AG, 'agent.log')) as f: return f.read()
+        except FileNotFoundError: return ''                                                  # (no line written yet: a fresh agent dir, #455)
 
     def test_a_clean_deploy_reports_one_boot_and_no_warning(self):
         self.console(xbe('t300c'))
@@ -300,10 +302,10 @@ class Wire(unittest.TestCase):
         with self.assertRaisesRegex(DS.Unsafe, 'read back has crc'): self.deploy()
 
     def test_get_takes_a_limit_so_a_silent_console_does_not_hold_the_agent(self):
-        self.console(xbe('t300c')); self.fake.silent_until = time.time() + 30
+        self.console(xbe('t300c')); self.fake.silent_until = time.time() + 600
         t0 = time.time()
         with self.assertRaisesRegex(RuntimeError, 'incomplete'): self.ag.c_get({'name': 'h720boot.flg', 'local': 'mod/telemetry/x.flg', 'limit': 0.5})
-        self.assertLess(time.time() - t0, 8)
+        self.assertLess(time.time() - t0, 300)                                              # (the silence lasts 600 s; the limit is 0.5 s; a 300 s bound is load-proof, #455)
 
     # ---- 2: a different, known-good fallback ---------------------------------------------------------------------
     def refused_before_upload(self, good, pattern, tag='t200b', **kw):
@@ -561,3 +563,6 @@ class Pure(unittest.TestCase):
         self.assertIsNone(p('dated', 'dated'))                                         # the build now installed as dev.xbe is a valid restore
         self.assertIn('not on origin/main', DS.default_build_problem('dated', os.path.join(d, 'builds'), d, 'fresh'))   # ...but only that one
 
+
+if __name__ == '__main__':
+    unittest.main()

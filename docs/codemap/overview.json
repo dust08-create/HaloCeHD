@@ -319,7 +319,7 @@
               "label": "capture post-AA crop",
               "citation": {
                 "file": "src/dev/burst.c",
-                "line": 240,
+                "line": 236,
                 "symbol": "burst_post",
                 "text": "void burst_post(u32 W, u32 H, u32 gcal)"
               }
@@ -334,7 +334,7 @@
             },
             {
               "file": "src/dev/burst.c",
-              "line": 240,
+              "line": 236,
               "symbol": "burst_post",
               "text": "void burst_post(u32 W, u32 H, u32 gcal)"
             }
@@ -360,7 +360,7 @@
               "label": "adapt HUD drawing",
               "citation": {
                 "file": "src/asm/10_core_hooks.asm",
-                "line": 1145,
+                "line": 1143,
                 "symbol": "hud_draw_hook",
                 "text": "hud_draw_hook:"
               }
@@ -375,7 +375,7 @@
             },
             {
               "file": "src/asm/10_core_hooks.asm",
-              "line": 1145,
+              "line": 1143,
               "symbol": "hud_draw_hook",
               "text": "hud_draw_hook:"
             }

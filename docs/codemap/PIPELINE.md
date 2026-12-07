@@ -92,7 +92,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  p0["WB / SKY: fr_assert, fr_fb_note, fr_pool_alloc, t0d_chunk"]
+  p0["WB / SKY: fr_assert, fr_contig_alloc, fr_fb_note, fr_pool_alloc"]
   p1["PREP / OBJ: telem_burn_pt"]
   p0 --> p1
   p2["BSP1 / FLR: telem_burn_pt"]
@@ -113,9 +113,9 @@ flowchart LR
   p8 --> p9
   p10["TR2 / FOG: telem_burn_pt"]
   p9 --> p10
-  p11["POST / SCOPEA: gspan_mark, burst_post, gspan_begin, gspan_end"]
+  p11["POST / SCOPEA: gspan_mark, burst_post, fr_assert, fr_contig_alloc"]
   p10 --> p11
-  p12["SCOPEB / PRESENT: gspan_mark, burst_frame, fr_assert, fr_fb_note"]
+  p12["SCOPEB / PRESENT: gspan_mark, burst_frame, fr_assert, fr_contig_alloc"]
   p11 --> p12
 ```
 
@@ -270,7 +270,7 @@ flowchart LR
 - `screen_tex_hook` @ `0x07E791` → `src/asm/34_msaa_resolve.asm:168` (src/asm/11_patch_table.asm:372)
 - `vis_result_hook` @ `0x0604DB` → `src/asm/34_msaa_resolve.asm:135` (src/asm/11_patch_table.asm:373)
 - `input_update_hook` @ `0x0BD747` → `src/asm/60_debug_tools.asm:360` (src/asm/11_patch_table.asm:374)
-- `hud_draw_hook` @ `HUD_DRAW_CALL + 1` → `src/asm/10_core_hooks.asm:1145` (src/asm/11_patch_table.asm:375)
+- `hud_draw_hook` @ `HUD_DRAW_CALL + 1` → `src/asm/10_core_hooks.asm:1143` (src/asm/11_patch_table.asm:375)
 - `createdevice_hook` @ `CREATEDEVICE_CALL + 1` → `src/asm/31_present_pacing.asm:1` (src/asm/11_patch_table.asm:376)
 - `tl_udpin` @ `0x1B2593` → `src/dev/62_telem.asm:654` (src/asm/11_patch_table.asm:393)
 - `tl_ipout` @ `0x1B2BAE` → `src/dev/62_telem.asm:576` (src/asm/11_patch_table.asm:395)

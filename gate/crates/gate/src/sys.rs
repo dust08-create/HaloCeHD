@@ -178,3 +178,50 @@ pub fn toolchain_dir() -> Option<String> {
     }
     None
 }
+
+/// `(pid, executable name)` of every process (lower-cased), for checks that a pid still names the program it did (pid reuse, #455).
+#[cfg(unix)]
+#[must_use]
+pub fn process_names() -> Vec<(u32, String)> {
+    let mut out = Vec::new();
+    if let Ok(rd) = std::fs::read_dir("/proc") {
+        for e in rd.flatten() {
+            let Some(p) = e.file_name().to_str().and_then(|s| s.parse::<u32>().ok()) else { continue };
+            if let Ok(c) = std::fs::read_to_string(e.path().join("comm")) {
+                out.push((p, c.trim().to_lowercase()));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(windows)]
+const NAMES_PY: &str = "import ctypes, ctypes.wintypes as w
+class P(ctypes.Structure): _fields_ = [('s', w.DWORD), ('u', w.DWORD), ('id', w.DWORD), ('h', ctypes.c_size_t), ('m', w.DWORD), ('t', w.DWORD), ('pp', w.DWORD), ('c', ctypes.c_long), ('f', w.DWORD), ('e', ctypes.c_wchar * 260)]
+k = ctypes.WinDLL('kernel32')
+k.CreateToolhelp32Snapshot.restype = w.HANDLE
+k.CreateToolhelp32Snapshot.argtypes = [w.DWORD, w.DWORD]
+k.Process32FirstW.argtypes = k.Process32NextW.argtypes = [w.HANDLE, ctypes.POINTER(P)]
+h = k.CreateToolhelp32Snapshot(2, 0)
+e = P(); e.s = ctypes.sizeof(P)
+ok = k.Process32FirstW(h, ctypes.byref(e))
+while ok:
+    print(e.id, e.e.lower().replace(' ', '_'))
+    ok = k.Process32NextW(h, ctypes.byref(e))
+";
+
+#[cfg(windows)]
+#[must_use]
+pub fn process_names() -> Vec<(u32, String)> {
+    let mut py = Command::new(python());
+    py.args(["-I", "-c", NAMES_PY]);
+    no_window(&mut py);
+    let Ok(o) = py.stdin(Stdio::null()).stderr(Stdio::null()).output() else { return Vec::new() };
+    String::from_utf8_lossy(&o.stdout)
+        .lines()
+        .filter_map(|l| {
+            let mut w = l.split_whitespace();
+            Some((w.next()?.parse().ok()?, w.next()?.to_owned()))
+        })
+        .collect()
+}

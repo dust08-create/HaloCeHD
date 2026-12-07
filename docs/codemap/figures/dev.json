@@ -10,7 +10,7 @@
           "citations": [
             {
               "file": "src/dev/telem.c",
-              "line": 1472,
+              "line": 1466,
               "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
               "symbol": "telem_frame"
             }
@@ -23,7 +23,7 @@
           "citations": [
             {
               "file": "src/dev/telem.c",
-              "line": 1472,
+              "line": 1466,
               "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
               "symbol": "telem_frame"
             }
@@ -36,7 +36,7 @@
           "citations": [
             {
               "file": "src/dev/telem.c",
-              "line": 270,
+              "line": 264,
               "text": "static void tl_flush_batch(void)",
               "symbol": "tl_flush_batch"
             }
@@ -49,7 +49,7 @@
           "citations": [
             {
               "file": "src/dev/telem.c",
-              "line": 265,
+              "line": 259,
               "text": "static void tl_send(const void *b, u32 n, struct ws_sockaddr_in *to)",
               "symbol": "tl_send"
             }
@@ -79,25 +79,25 @@
       "citations": [
         {
           "file": "src/dev/telem.c",
-          "line": 1472,
+          "line": 1466,
           "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
           "symbol": "telem_frame"
         },
         {
           "file": "src/dev/telem.c",
-          "line": 1472,
+          "line": 1466,
           "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
           "symbol": "telem_frame"
         },
         {
           "file": "src/dev/telem.c",
-          "line": 270,
+          "line": 264,
           "text": "static void tl_flush_batch(void)",
           "symbol": "tl_flush_batch"
         },
         {
           "file": "src/dev/telem.c",
-          "line": 265,
+          "line": 259,
           "text": "static void tl_send(const void *b, u32 n, struct ws_sockaddr_in *to)",
           "symbol": "tl_send"
         }
@@ -112,7 +112,7 @@
           "citations": [
             {
               "file": "src/dev/telem.c",
-              "line": 1472,
+              "line": 1466,
               "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
               "symbol": "telem_frame"
             }
@@ -125,7 +125,7 @@
           "citations": [
             {
               "file": "src/dev/telem.c",
-              "line": 1472,
+              "line": 1466,
               "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
               "symbol": "telem_frame"
             }
@@ -139,13 +139,13 @@
       "citations": [
         {
           "file": "src/dev/telem.c",
-          "line": 1472,
+          "line": 1466,
           "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
           "symbol": "telem_frame"
         },
         {
           "file": "src/dev/telem.c",
-          "line": 1472,
+          "line": 1466,
           "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
           "symbol": "telem_frame"
         }
@@ -158,13 +158,13 @@
       "citations": [
         {
           "file": "src/dev/telem.c",
-          "line": 1472,
+          "line": 1466,
           "text": "static void telem_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target_us, u32 active)",
           "symbol": "telem_frame"
         },
         {
           "file": "src/dev/telem.c",
-          "line": 270,
+          "line": 264,
           "text": "static void tl_flush_batch(void)",
           "symbol": "tl_flush_batch"
         }

@@ -381,6 +381,9 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 #endif
 #include "pf_ov.c"                       /* the stats overlay text formatter (#349; was 61_stats.asm stats_build; reads the C sources, last of the subsystems) */
 
+#if defined(TELEM) || defined(PLAYTEST)
+#include "dev/dv_mem.c"                     /* dev / playtest-only memory: the dv_* allocators and the dv_mem counter (memory module; before fr.c, which reads its allocation table) */
+#endif
 #if defined(FLIGHTREC)
 #include "dev/fr.c"                         /* telem-only flight recorder, after subsystem statics */
 #endif

@@ -258,7 +258,7 @@ static u32 hy_alloc(void)
     u32 q = HY_QSURF, d, k;
     if (!q || !(d = *(volatile const u32 *)(q + 4u) & 0x0FFFFFFFu) || hy_qbytes(q) < HY_BYTES) return 0;
     if (!hyb_va) {
-        hyb_va = GS_KALLOC(2u * HY_BYTES, 0, GS_HIGHEST, 0x1000, 0x04);   /* PAGE_READWRITE: cached */
+        hyb_va = dv_contig_alloc(2u * HY_BYTES, 0, GS_HIGHEST, 0x1000, 0x04);   /* PAGE_READWRITE: cached; dev memory (dv_mem) */
         if (!hyb_va) return 0;
         for (k = 0; k < 2u; k++) gsurf_depth16(&hy_z[k], hyb_va + k * HY_BYTES, HY_W, HY_H);
         for (k = 0; k < 2u; k++) { hy_vbh[k].common = 0x100u; hy_vbh[k].lock = 0; }
@@ -269,7 +269,7 @@ static u32 hy_alloc(void)
 static u32 hy_body_alloc(void)
 {
     if (hyb_bva) return 1;                              /* push-fetched: contiguous WC BELOW 64 MB (above = hard lock) */
-    hyb_bva = GS_KALLOC(HY_BODY, 0, 0x03FFAFFFu, 0x1000, 0x404);
+    hyb_bva = dv_contig_alloc(HY_BODY, 0, 0x03FFAFFFu, 0x1000, 0x404);
     return hyb_bva != 0;
 }
 /* eligibility of this frame at E (count = render_windows' 2nd argument: player windows + the overlay); 8 reason counters */

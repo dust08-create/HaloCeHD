@@ -50,14 +50,8 @@ typedef u32 (WS_STDCALL *ws_lasterr_t)(void);
 #define ws_lasterr   ((ws_lasterr_t)0x1AF688)   /* XNET section's GetLastError = WSAGetLastError */
 #define FIONBIO      0x8004667Eu
 #define HALO_NET_UP  (*(volatile u8 *)0x2F93C4)
-#ifdef FLIGHTREC
-extern u32 m64_dev;
-/* everything telem.c / prof.c allocate is dev memory (mem64: taken out of the wall, not the 64 MB budget) */
-static void *tl_dev_alloc(u32 n) { void *p; m64_dev++; p = fr_pool_alloc(n); m64_dev--; return p; }
-#define EXALLOC tl_dev_alloc
-#else
-#define EXALLOC      (*(void *(WS_STDCALL **)(u32))0x1D66A0)   /* ExAllocatePool import slot */
-#endif
+/* everything telem.c / prof.c / disk_sim.c ... allocate is dev memory: counted in dv_mem (dv_mem.c, #466); under mem64 taken out of the wall, not the 64 MB budget */
+#define EXALLOC dv_pool_alloc
 
 struct ws_sockaddr_in { u16 family; u16 port; u32 addr; u8 zero[8]; };
 
@@ -1244,7 +1238,7 @@ static const u32 kbc_phys[4] = { 0x06000000u, 0x07000000u, 0x05000000u, 0x03F000
 static void tl_kbc_arm(u32 entry_ex, u32 entry)
 {
     u32 *h, n, i, mm[9];
-    void *alloc = fr_kimport(166), *query = fr_kimport(181);
+    void *query = fr_kimport(181);
     telem_kbc_state |= 0x800u;                                          /* armed (once) */
     if (!telem_kbc_fn[0] && !telem_kbc_fn[1]) {
         u32 ex = (u32)fr_kimport(96), bc = (u32)fr_kimport(95);
@@ -1252,12 +1246,12 @@ static void tl_kbc_arm(u32 entry_ex, u32 entry)
         if (telem_kbc_fn[0] && telem_kbc_fn[1]) telem_kbc_state |= 2u;
     }
     if (query) { for (i = 0; i < 9u; i++) mm[i] = 0; mm[0] = sizeof mm; if (((s32 (KS *)(u32 *))query)(mm) >= 0) telem_kbc_prev[5] = mm[1]; }
-    for (i = 0; alloc && !telem_kbc_page && i < 4u; i++) {
+    for (i = 0; !telem_kbc_page && i < 4u; i++) {
         if (telem_kbc_prev[5] && kbc_phys[i] + 0x1000u > telem_kbc_prev[5] * 0x1000u) continue;   /* not on this console */
 #ifdef FLIGHTREC
         m64_kbc(kbc_phys[i]);             /* under mem64 the page may sit in the wall: that chunk is handed back */
 #endif
-        telem_kbc_page = (u8 *)((u32 (KS *)(u32, u32, u32, u32, u32))alloc)(0x1000u, kbc_phys[i], kbc_phys[i] + 0xFFFu, 0x1000u, 4u);
+        telem_kbc_page = (u8 *)dv_page_alloc(kbc_phys[i]);              /* cached RW, 4 KB aligned; counted in dv_mem */
 #ifdef FLIGHTREC
         m64_kbc_done(telem_kbc_page != 0);  /* (the 4 KB page is dev memory; the wall rebalances) */
 #endif

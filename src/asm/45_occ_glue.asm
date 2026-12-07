@@ -203,12 +203,12 @@ occ_collect:                                  ; -> ZF = 0 when this window has a
     push    0x07FFAFFF
     push    0
     push    0x48000                           ; 2 x 147 KB A8R8G8B8
-    FR_KCALL call, ptr_MmAllocateContiguous, fr_contig_alloc
+    call    OCC_dv_contig_alloc               ; dev memory (dv_mem)
     mov     [OCC_gocc_cva], eax
 .g6:cmp     dword [OCC_gocc_copy], 0
     jne     .g7
     push    0x24000                           ; (stage 2: 147 KB A8R8G8B8 staging)
-    FR_KCALL call, 0x1D66A0, fr_pool_alloc                        ; ExAllocatePool (cached)
+    call    OCC_dv_pool_alloc                 ; (cached) dev memory (dv_mem)
     mov     [OCC_gocc_copy], eax
 .g7:
 %ifdef FLIGHTREC
