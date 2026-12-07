@@ -885,12 +885,12 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static u32 pf_rect_cyc(void) /* obj_rect0's cycles x calls / timed calls (calls 0, 8, 16 ... are timed: (n + 7) / 8) */` — `src/pf.c:164`; ; flavour: all
 - `PF_CO u32 pf_rec_cyc(void)` — `src/pf.c:170`; the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll; flavour: all
 - `PF_CO u32 pf_cull_cyc(void)` — `src/pf.c:177`; ; flavour: (defined(TELEM))
-- `static inline u32 pf_rdmsr(u32 m)` — `src/pf.c:186`; ; flavour: (defined(TELEM))
-- `static inline void pf_wrmsr(u32 m, u32 v)` — `src/pf.c:187`; ; flavour: (defined(TELEM))
-- `u32 pf_pmc_rd(u32 i)` — `src/pf.c:188`; ; flavour: (defined(TELEM))
-- `static void pf_pmc_prog(u32 e0, u32 e1) /* EvtSel1 before EvtSel0 (EN lives in sel0); each write read back */` — `src/pf.c:189`; ; flavour: (defined(TELEM))
-- `void pf_pmc_boot(void)` — `src/pf.c:194`; ; flavour: (defined(TELEM))
-- `unsigned long long pf_tl_pmc(void)` — `src/pf.c:205`; pf_pmc_acquire / pf_pmc_release (the lease rules of #426) arrive with their first callers in S4b: the dead-code check refuses code nothing reaches.; flavour: (defined(TELEM))
+- `static inline u32 pf_rdmsr(u32 m)` — `src/pf.c:187`; ; flavour: (defined(TELEM))
+- `static inline void pf_wrmsr(u32 m, u32 v)` — `src/pf.c:188`; ; flavour: (defined(TELEM))
+- `u32 pf_pmc_rd(u32 i)` — `src/pf.c:189`; ; flavour: (defined(TELEM))
+- `static void pf_pmc_prog(u32 e0, u32 e1) /* EvtSel1 before EvtSel0 (EN lives in sel0); each write read back */` — `src/pf.c:190`; ; flavour: (defined(TELEM))
+- `void pf_pmc_boot(void)` — `src/pf.c:195`; ; flavour: (defined(TELEM))
+- `unsigned long long pf_tl_pmc(void)` — `src/pf.c:205`; ; flavour: (defined(TELEM))
 - `static __attribute__((noinline)) void pf_gov_end(struct pf_sc *s)` — `src/pf.c:303`; ; flavour: all
 - `static inline __attribute__((always_inline)) struct pf_sc pf_gov_begin(void)` — `src/pf.c:309`; ; flavour: (defined(TELEM))
 - `PF_CO static void pf_clear(void)` — `src/pf.c:315`; ; flavour: all

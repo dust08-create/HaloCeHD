@@ -1118,12 +1118,12 @@ pf_scale	func	src/pf.c	156	the culler's cost in cycles (see pf.h): the sampled l
 pf_rect_cyc	func	src/pf.c	164	-
 pf_rec_cyc	func	src/pf.c	170	the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll
 pf_cull_cyc	func	src/pf.c	177	-
-pf_rdmsr	func	src/pf.c	186	-
-pf_wrmsr	func	src/pf.c	187	-
-pf_pmc_rd	func	src/pf.c	188	-
-pf_pmc_prog	func	src/pf.c	189	-
-pf_pmc_boot	func	src/pf.c	194	-
-pf_tl_pmc	func	src/pf.c	205	pf_pmc_acquire / pf_pmc_release (the lease rules of #426) arrive with their first callers in S4b: the dead-code check refuses code nothing reaches.
+pf_rdmsr	func	src/pf.c	187	-
+pf_wrmsr	func	src/pf.c	188	-
+pf_pmc_rd	func	src/pf.c	189	-
+pf_pmc_prog	func	src/pf.c	190	-
+pf_pmc_boot	func	src/pf.c	195	-
+pf_tl_pmc	func	src/pf.c	205	-
 pf_gov_end	func	src/pf.c	303	-
 pf_gov_begin	func	src/pf.c	309	-
 pf_clear	func	src/pf.c	315	-
