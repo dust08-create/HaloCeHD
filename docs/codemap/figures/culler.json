@@ -9,9 +9,9 @@
           "label": "Stock BSP1 surfaces + camera",
           "citations": [
             {
-              "file": "src/asm/45_occ_glue.asm",
-              "line": 86,
-              "text": "occ_collect:                                  ; -> ZF = 0 when this window has a depth buffer to fill (occ_valid)",
+              "file": "src/occ_cull.c",
+              "line": 411,
+              "text": "static u32 occ_collect(void)",
               "symbol": "occ_collect"
             }
           ],
@@ -96,9 +96,9 @@
       "caption": "Opaque geometry supplies conservative depth; alpha-tested holes cannot act as opaque occluders. The next window restores edited indices before reuse.",
       "citations": [
         {
-          "file": "src/asm/45_occ_glue.asm",
-          "line": 86,
-          "text": "occ_collect:                                  ; -> ZF = 0 when this window has a depth buffer to fill (occ_valid)",
+          "file": "src/occ_cull.c",
+          "line": 411,
+          "text": "static u32 occ_collect(void)",
           "symbol": "occ_collect"
         },
         {
@@ -135,9 +135,9 @@
           "label": "STOCK \u00b7 Collect BSP1 after objects; submit later env draws",
           "citations": [
             {
-              "file": "src/asm/45_occ_glue.asm",
-              "line": 86,
-              "text": "occ_collect:                                  ; -> ZF = 0 when this window has a depth buffer to fill (occ_valid)",
+              "file": "src/occ_cull.c",
+              "line": 411,
+              "text": "static u32 occ_collect(void)",
               "symbol": "occ_collect"
             }
           ],
@@ -148,9 +148,9 @@
           "label": "MOD \u00b7 Collect early; test against CPU depth; submit surviving indices",
           "citations": [
             {
-              "file": "src/asm/45_occ_glue.asm",
-              "line": 86,
-              "text": "occ_collect:                                  ; -> ZF = 0 when this window has a depth buffer to fill (occ_valid)",
+              "file": "src/occ_cull.c",
+              "line": 411,
+              "text": "static u32 occ_collect(void)",
               "symbol": "occ_collect"
             }
           ],
@@ -162,15 +162,15 @@
       "caption": "Collect BSP1 after objects; submit later env draws. Collect early; test against CPU depth; submit surviving indices.",
       "citations": [
         {
-          "file": "src/asm/45_occ_glue.asm",
-          "line": 86,
-          "text": "occ_collect:                                  ; -> ZF = 0 when this window has a depth buffer to fill (occ_valid)",
+          "file": "src/occ_cull.c",
+          "line": 411,
+          "text": "static u32 occ_collect(void)",
           "symbol": "occ_collect"
         },
         {
-          "file": "src/asm/45_occ_glue.asm",
-          "line": 86,
-          "text": "occ_collect:                                  ; -> ZF = 0 when this window has a depth buffer to fill (occ_valid)",
+          "file": "src/occ_cull.c",
+          "line": 411,
+          "text": "static u32 occ_collect(void)",
           "symbol": "occ_collect"
         }
       ]
@@ -195,7 +195,7 @@
         {
           "file": "src/asm/45_occ_glue.asm",
           "line": 6,
-          "text": "OCC_ZB_BYTES equ 256 * 144 * 2",
+          "text": "OCC_ZB_BYTES equ 256 * 144 * 2                   ; (occ_cull.c OCC_ZB_BYTES_C; 60_debug_tools reads this one)",
           "symbol": "OCC_ZB_BYTES"
         },
         {

@@ -8,7 +8,7 @@ OCC_ZB_BYTES equ 256 * 144 * 2                   ; (occ_cull.c OCC_ZB_BYTES_C; 6
 ; collection, the pools, the depth source, the early cull), occ_walk_cb (the BSP walk callback), occ_cull_win (the post-BSP1 cull), occ_present
 ; (restore, publish, the mismatch latch) and occ_bsp_collect (the patch row 0x5D4F2 targets it directly). These are the three hook stubs: they
 ; keep every register (pushad) and run the C inside one xmm save (occ_xsave / occ_xrest: scalar SSE is fine in there).
-occ_fhook:                                    ; window start (gm_sky, before the stock sky)
+occ_fhook:
     HOOK_ENTER occ_fhook
     pushad
     call    occ_xsave
