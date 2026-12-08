@@ -941,6 +941,7 @@ FINAL_PONG_S = 20                                  # the promote waits up to thi
 PROMO_SAVE_S = 5                                   # the watch rewrites its base (boot id / presents) this often, so a restarted agent can tell a reboot from the same boot
 PROMO = {'pend': None, 'notes': [], 'w': None, 'mk': None}
 PLOCK = threading.RLock()
+SAVE_LOCK = threading.Lock()
 BOOT_UPLOAD_NAMES = ('dev.xbe', 'test.xbe', 'good.xbe')
 def boots_something(a):
     """does command `a` (re)boot, replace or rename a boot file? Then a pending promote must be settled before it runs"""
@@ -954,11 +955,12 @@ def boots_something(a):
 def promo_save():
     with PLOCK: d = {'pend': PROMO['pend'], 'notes': list(PROMO['notes'])}
     tmp = PROMO_STATE + '.tmp'
-    for i in range(5):
-        try:
-            with open(tmp, 'w') as f: json.dump(d, f, indent=1)
-            os.replace(tmp, PROMO_STATE); return True
-        except OSError: time.sleep(0.1 * (i + 1))
+    with SAVE_LOCK:                                                     # L1: the link thread (note_pong) and the mailbox thread both save: one tmp file at a time
+        for i in range(5):
+            try:
+                with open(tmp, 'w') as f: json.dump(d, f, indent=1)
+                os.replace(tmp, PROMO_STATE); return True
+            except OSError: time.sleep(0.1 * (i + 1))
     log('PROMOTE record %s not written: a pending promote would not survive an agent restart (it is then simply never promoted)' % PROMO_STATE); return False
 def promo_view(pend):
     """what `status` and the deploy result show: {tag, since, due, due_in_s}"""
@@ -1014,6 +1016,8 @@ def promo_problem(final):
     if not q or q.get('build') != pend['tag']: return 'the build does not answer as %s at the promote (last pong %s)' % (pend['tag'], q and q.get('build'))
     with PLOCK: w = PROMO['w']
     if w and w['bad']: return w['bad']
+    why = presents_stuck(pend['tag'], q, t_end)                         # M2: the network side can answer while the game thread is frozen (guard_loop's "presents stuck" rule)
+    if why: return why
     if DS.crc32_file(ppath(pend['xbe'])) != int(pend['crc'], 16): return 'the PC file %s changed since it was tested' % pend['xbe']
     if mk is not None:                                                  # (a restored promote has no boot rows: its own watch above is the evidence)
         rows, flaps = BOOTS.since(mk); nb = new_build_rows(rows, pend['tag'])
@@ -1024,6 +1028,21 @@ def promo_problem(final):
             log('WARN boot loop: ' + rep['warn'])
             if pend['strict']: return 'boot loop: %s' % rep['warn']
     return None
+PRESENT_GAP_S = 1.0                                # two pongs this far apart must show `presents` rising (a module constant so tests/host can shorten it)
+def presents_stuck(tag, q1, t_end):
+    """why the game thread looks frozen at the promote, or None: between two pongs >= PRESENT_GAP_S apart (same tag, same boot id) `presents` must rise, like guard_loop's rule
+    (presents stuck = hung). A level load stalls presents for a while: pairs are tried until t_end. A pong without presents (an older build) cannot be judged: not refused."""
+    while True:
+        if not isinstance(q1.get('presents'), int): return None
+        time.sleep(PRESENT_GAP_S); q2 = pong(3)
+        if q2 and q2.get('build') == tag and isinstance(q2.get('presents'), int):
+            b1, b2 = q1.get('boot'), q2.get('boot')
+            if b1 is not None and b2 is not None and b1 != b2: return 'the build rebooted at the promote (boot id %s -> %s)' % (b1, b2)
+            if q2['presents'] < q1['presents']: return 'the build rebooted at the promote (presents %d -> %d)' % (q1['presents'], q2['presents'])
+            if q2['presents'] > q1['presents']: return None
+            q1 = q2
+        elif q2 and q2.get('build') != tag: return 'another build answered at the promote (%s)' % q2.get('build')
+        if time.time() >= t_end: return 'presents are stuck at %s for %.0f s: the game thread is frozen though the network still answers' % (q1.get('presents'), PRESENT_GAP_S)
 def promo_refuse(why):
     with PLOCK: pend = PROMO['pend']
     promo_clear()

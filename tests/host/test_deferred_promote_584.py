@@ -3,6 +3,7 @@ run_cmd, c_status) runs against the fake console of test_deploy_safety.py (the c
 a build that falls silent, reboots, is replaced or is changed on the PC must leave dev.xbe the OLD build; one that stays up is promoted, before any command that boots
 something else. Safety review: #72 (verified upload, different known fallback), #86 (size + crc read-back, never launch an unverified file), #494 (upload record, restart)."""
 import os
+import shutil
 import sys
 import time
 import unittest
@@ -16,6 +17,15 @@ import test_deploy_safety as T
 DS = T.DS
 
 
+class AdvFake(T.Fake):
+    """the fake console whose game thread runs: `presents` rises with every answer (a real console presents ~60 / s), unless `frozen` (the network side still answers)"""
+    frozen = False
+
+    def pong(s, tag=None):
+        if not s.frozen and 'loops' not in s.knobs: s.presents += 10
+        super().pong(tag)
+
+
 class Deferred(T.Wire):
     HOLD = 0.8                                   # promote_after of these tests (s); production 30
     GAP = 3.0                                    # HOLD_GAP_S of these tests (s): the agent's hello is every 1 s, so a live fake never gaps this long
@@ -25,6 +35,8 @@ class Deferred(T.Wire):
         a = self.ag
         self.addCleanup(setattr, a, 'HOLD_GAP_S', a.HOLD_GAP_S); a.HOLD_GAP_S = self.GAP
         self.addCleanup(setattr, a, 'FINAL_PONG_S', a.FINAL_PONG_S); a.FINAL_PONG_S = 1.5
+        self.addCleanup(setattr, a, 'PRESENT_GAP_S', a.PRESENT_GAP_S); a.PRESENT_GAP_S = 0.3
+        self.addCleanup(setattr, T, 'Fake', T.Fake); T.Fake = AdvFake
         a.PROMO.update(pend=None, w=None, mk=None, notes=[])
         for p in (a.PROMO_STATE, a.PROMO_STATE + '.tmp'):
             try: os.remove(p)
@@ -156,12 +168,47 @@ class Deferred(T.Wire):
         self.assertTrue(self.ag.NET.online(2), 'the fake did not come back'); self.wait_due(); self.ag.promo_tick()
         self.assertIsNone(self.pend()); self.assertEqual(self.fake.files['dev.xbe'], T.xbe('t200b')); self.assertRegex(' '.join(self.ag.promo_take_notes()), 'promoted t200b')
 
-    def test_a_hung_build_is_refused_at_the_relaunch_after_the_wait(self):
-        self.console(T.xbe('t300c')); self.defer(hold=0.5)
-        self.fake.silent_until = time.time() + 1000
-        with mock.patch.object(self.ag, 'need_console', lambda: None):
-            r = self.cmd('launch_net', name='good.xbe', boot_wait=0.5)
-        self.assertIsNone(self.pend()); self.dev_untouched(); self.assertRegex(' '.join(r['promote_notes']), 'NOT promoted t200b: the build does not answer')
+    def test_a_relaunch_on_a_hung_build_is_refused_its_promote_still_runs_and_its_result_carries_the_note(self):
+        """(c) the console hangs after the deploy; the relaunch arrives during the hold: it waits, the promote is refused (nothing answers), the relaunch itself runs (the console is back by then)"""
+        self.console(T.xbe('t300c')); self.defer(hold=1.5)
+        self.fake.silent_until = time.time() + 5.0                                     # hung through the hold and the promote's own 3 s wait for an answer
+        r = self.cmd('launch_net', name='good.xbe', boot_wait=1.0)                    # (the real need_console: the console was silent < 6 s)
+        self.assertTrue(r['ok'], r); self.assertIsNone(self.pend()); self.dev_untouched(); self.assertNotIn('FG dev.xbe', self.fake.ops)
+        self.assertRegex(' '.join(r['promote_notes']), 'NOT promoted t200b: the build does not answer'); self.assertIn('boot_after_s', r['result'])             # the relaunch itself ran to its end
+
+    def test_pongs_that_keep_coming_with_presents_stuck_are_not_promoted(self):
+        """(d) M2: the network side answers, the game thread is frozen"""
+        self.console(T.xbe('t300c')); self.defer(hold=0.8); self.fake.frozen = True
+        self.wait_due(); self.ag.promo_tick()
+        self.assertIsNone(self.pend()); self.dev_untouched(); self.assertRegex(' '.join(self.ag.promo_take_notes()), r'NOT promoted t200b: presents are stuck at')
+
+    def test_an_agent_restart_during_a_freeze_is_refused(self):
+        """(a)"""
+        self.console(T.xbe('t300c')); self.defer(hold=1.0); a = self.ag; self.fake.frozen = True
+        a.PROMO.update(pend=None, w=None, mk=None, notes=[]); a.promo_restore(); self.assertTrue(self.pend()['restored'])
+        self.wait_due(); a.promo_tick()
+        self.assertIsNone(self.pend()); self.dev_untouched(); self.assertRegex(' '.join(a.promo_take_notes()), r'NOT promoted t200b: presents are stuck')
+
+    def test_an_agent_restart_then_a_power_cycle_into_the_old_build_is_refused(self):
+        """(b) the restart loses the boot rows; the console then comes back as the OLD build (dev.xbe) with a new boot: the restored watch sees another build"""
+        self.console(T.xbe('t300c')); self.defer(hold=1.5); a = self.ag
+        a.PROMO.update(pend=None, w=None, mk=None, notes=[]); a.promo_restore()
+        self.fake.tag = 't100a'; self.fake.presents = 0                                # power cycle: the old build, a fresh boot
+        t0 = time.time()
+        while (a.NET.st.get('pong') or {}).get('build') != 't100a' and time.time() - t0 < 8: time.sleep(0.1)
+        self.wait_due(); a.promo_tick()
+        self.assertIsNone(self.pend()); self.dev_untouched(); self.assertNotIn('FG dev.xbe', self.fake.ops)
+        self.assertRegex(' '.join(a.promo_take_notes()), r'NOT promoted t200b: another build answered \(t100a\)')
+
+    def test_concurrent_saves_do_not_collide(self):
+        self.console(T.xbe('t300c')); self.defer(hold=30); a = self.ag; errs = []
+        def hammer():
+            try:
+                for _ in range(40): a.promo_save()
+            except Exception as e: errs.append(e)
+        import threading
+        ts = [threading.Thread(target=hammer) for _ in range(4)]; [t.start() for t in ts]; [t.join() for t in ts]
+        self.assertEqual(errs, []); import json; self.assertEqual(json.load(open(a.PROMO_STATE))['pend']['tag'], 't200b')
 
     def test_a_build_that_reboots_after_its_first_answer_is_never_promoted(self):
         self.console(T.xbe('t300c'), loops=3); self.defer(hold=1.0)
@@ -234,6 +281,8 @@ class Deferred(T.Wire):
             for k, v in saved.items(): setattr(hw, k, v)
             os.environ.pop('HW_DATA_DIR') if env is None else os.environ.__setitem__('HW_DATA_DIR', env)
         self.addCleanup(undo)
+        for f in os.listdir(a.AG):                                                       # a lease left by an earlier test of this class (one agent folder)
+            if 'lease' in f.lower(): shutil.rmtree(os.path.join(a.AG, f), True) if os.path.isdir(os.path.join(a.AG, f)) else os.remove(os.path.join(a.AG, f))
         lease = hw.acquire('t584', 'test', ttl=900); hw.OWNER, hw.TOKEN = 't584', lease['token']
         sent = []
         def agent(cmd, wait=30, resumable=False, retries=0, io_s=0.0, **kw):
@@ -256,6 +305,19 @@ class Deferred(T.Wire):
         again = hw.ensure_build('t200b', require_deployed=True)                                                                  # the build runs and its promote is pending: nothing to deploy
         self.assertTrue(again['deployed']); self.assertEqual([c for c, k in sent], ['deploy_net'])
         self.wait_due(); self.ag.promo_tick(); self.assertEqual(hw.reset_build(), 't200b'); self.assertIsNone(hw.pending_promote())
+
+    def test_hw_learns_of_a_later_refusal_and_does_not_call_the_build_deployed(self):
+        """M3: a refusal comes back on a later command's result; hw logs it, and ensure_build (require_deployed) deploys again instead of trusting the earlier deployed: true"""
+        self.console(T.xbe('t300c')); hw, sent = self.hw_env()
+        self.assertTrue(hw.ensure_build('t200b', require_deployed=True)['deployed'])
+        self.fake.frozen = True                                                        # the game thread freezes inside the hold
+        r = self.cmd('launch_net', name='good.xbe', boot_wait=0.5)                    # the next command's result carries the refusal
+        self.assertRegex(' '.join(r['promote_notes']), 'NOT promoted t200b: presents are stuck')
+        with mock.patch('sys.stderr') as err: hw._promote_notes('launch_net', r)
+        self.assertIn('NOT promoted t200b', ''.join(c.args[0] for c in err.write.call_args_list))
+        self.fake.frozen = False; self.assertIsNone(hw.reset_build())
+        out = hw.ensure_build('t200b', require_deployed=True)
+        self.assertEqual([c for c, k in sent], ['deploy_net', 'deploy_net'], 'the refused build was not deployed again'); self.assertTrue(out['deployed'])
 
     def test_agent_cmd_map_sym_follows_the_pending_tag(self):
         import json
