@@ -282,7 +282,12 @@ extern u8 set_pstats;
 extern u32 gov_occ_path;                                   /* gov.c: OCC_PATH_*; 1 = GPU */
 void occ_cull_early(void);
 void occ_scen_raster(void);
-void push_kick(void);                                      /* gpu_push.c: KickOff on the device */
+/* KickOff (0x188180, ECX = the device 0x18F800): hand the GPU what is queued (the inline-asm form of src/dev's old gocc_kick, as gpu_push.c push_kick) */
+static inline __attribute__((always_inline)) void occ_kick(void)
+{
+    u32 c = 0x18F800u;
+    __asm__ volatile ("call *%1" : "+c"(c) : "r"(0x188180u) : "eax", "edx", "memory", "cc");
+}
 void gres_vis_latch(void);                                 /* gpu_resolve.c: late-read counter latch */
 void pf_cull_sum(u32 c_bsp, u32 c_scn, u32 c_env);         /* pf.c: the stats page's per-second culler sums */
 #ifdef OCC_HYB
@@ -360,7 +365,7 @@ static void occ_walk(void)
                       : [nop] "i"(occ_nop), [cb] "i"(occ_walk_cb), [k] "r"(k), [fn] "r"(0x054010u)
                       : "edx", "memory", "cc", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7");
 }
-static void occ_src_cpu(void)
+static inline __attribute__((always_inline)) void occ_src_cpu(void)   /* (inlined: a standalone copy exists in the dev flavours only: reldev) */
 {
 #ifdef TELEM
     if (cv0_on) cv0_walk(1);                       /* the range walk's own time (src/dev/cv0.c CV_WALK) */
@@ -393,11 +398,9 @@ static u32 occ_pools(void)
     if (!occ_sctri) occ_sctri = EXALLOC_OCC(OCC_SCTRI_BYTES);
     if (!occ_rbc) occ_rbc = EXALLOC_OCC(OCC_RBC_BYTES);
     if (!occ_pcache) {
-        u32 *z = EXALLOC_OCC(OCC_PCACHE_BYTES), i;
-        if (z) {
-            for (i = 0; i < OCC_PCACHE_BYTES / 4u; i++) z[i] = 0;    /* zeroed before it is published */
-            occ_pcache = (struct pinfo *)z;
-        }
+        u32 i;
+        occ_pcache = EXALLOC_OCC(OCC_PCACHE_BYTES);
+        if (occ_pcache) for (i = 0; i < OCC_PCACHE_BYTES / 4u; i++) ((u32 *)occ_pcache)[i] = 0;   /* (zeroed) */
     }
     occ_rec_on = set_pstats;                       /* test recorder (FULL stats only) */
     if (occ_rec_on && !occ_rec) occ_rec = EXALLOC_OCC(OCC_REC_BYTES);
@@ -420,7 +423,7 @@ static u32 occ_collect(void)
 #endif
     if (!OCC_BSP1_ON) return 0;                    /* a BSP-less shot: no list, no buffer (#305) */
     if (!occ_pools()) return 0;
-    push_kick();                                   /* hand the GPU what is queued before ms of CPU work (no idle bubble) */
+    occ_kick();                                    /* hand the GPU what is queued before ms of CPU work (no idle bubble) */
     occ_frame();                                   /* shared core: camera from Halo's render camera, buffer clear */
     return occ_valid != 0;
 }
@@ -440,7 +443,7 @@ void occ_cull_win(void)
     FR_SCOPE(occ_cull_win);
     OCC_M0_BEGIN();
     if (occ_valid) {
-        push_kick();                               /* BSP1's draws to the GPU first (it idled during the cull: BSP1 +0.5 ms) */
+        occ_kick();                                /* BSP1's draws to the GPU first (it idled during the cull: BSP1 +0.5 ms) */
         occ_cull_ranges();
     }
     OCC_M0_END(1);

@@ -120,7 +120,7 @@
           "evidence": [
             {
               "file": "src/asm/45_occ_glue.asm",
-              "line": 74,
+              "line": 11,
               "text": "occ_fhook:"
             },
             {
@@ -686,7 +686,7 @@
             },
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 393,
+              "line": 380,
               "text": "call    OCC_gpass_run"
             }
           ]
@@ -713,7 +713,7 @@
             },
             {
               "file": "src/pf.c",
-              "line": 274,
+              "line": 286,
               "text": "PF_THUNK(fa_s_seam, PFI_SEAM, seam_post);"
             }
           ]
@@ -759,7 +759,7 @@
             },
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 444,
+              "line": 431,
               "text": "call    OCC_burst_post"
             }
           ]
@@ -781,7 +781,7 @@
           "evidence": [
             {
               "file": "src/asm/40_gpu_timing.asm",
-              "line": 466,
+              "line": 453,
               "text": "scope_wrap:"
             },
             {

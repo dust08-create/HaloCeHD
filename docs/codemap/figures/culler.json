@@ -36,7 +36,7 @@
           "citations": [
             {
               "file": "src/occ_draw.c",
-              "line": 163,
+              "line": 160,
               "text": "static void occ_objects(void)",
               "symbol": "occ_objects"
             }
@@ -49,7 +49,7 @@
           "citations": [
             {
               "file": "src/asm/45_occ_glue.asm",
-              "line": 342,
+              "line": 20,
               "text": "occ_cull:                                     ; after BSP1 (gm_bsp1e)",
               "symbol": "occ_cull"
             }
@@ -62,7 +62,7 @@
           "citations": [
             {
               "file": "src/occ.c",
-              "line": 294,
+              "line": 286,
               "text": "void occ_publish(void)",
               "symbol": "occ_publish"
             }
@@ -109,19 +109,19 @@
         },
         {
           "file": "src/occ_draw.c",
-          "line": 163,
+          "line": 160,
           "text": "static void occ_objects(void)",
           "symbol": "occ_objects"
         },
         {
           "file": "src/asm/45_occ_glue.asm",
-          "line": 342,
+          "line": 20,
           "text": "occ_cull:                                     ; after BSP1 (gm_bsp1e)",
           "symbol": "occ_cull"
         },
         {
           "file": "src/occ.c",
-          "line": 294,
+          "line": 286,
           "text": "void occ_publish(void)",
           "symbol": "occ_publish"
         }
@@ -200,13 +200,13 @@
         },
         {
           "file": "src/occ_draw.c",
-          "line": 163,
+          "line": 160,
           "text": "static void occ_objects(void)",
           "symbol": "occ_objects"
         },
         {
           "file": "src/asm/45_occ_glue.asm",
-          "line": 342,
+          "line": 20,
           "text": "occ_cull:                                     ; after BSP1 (gm_bsp1e)",
           "symbol": "occ_cull"
         }

@@ -9,6 +9,7 @@
 src/asm/10_core_hooks.asm:patch_mem_limit_signature touches the stock MmAllocateContiguousMemory limit (64 MB) patch
 src/asm/10_core_hooks.asm:resolve_kernel_exports stores the kernel MmAllocateContiguousMemoryEx pointer (import resolution)
 src/asm/11_patch_table.asm:static_patch_table PATCH_D32 on the stock call [0x1D6728] sites (InitFB), redirected to fb_pool_alloc
+src/occ_cull.c:occ_pools the culler's seven ExAllocatePool pools (EXALLOC_OCC, once, kept); moved from 45_occ_glue.asm occ_collect, D-arch-123, #435
 src/asm/53_cpu_levers.asm:div_hook direct call through the kernel pointer ptr_MmAllocateContiguous
 src/asm/60_debug_tools.asm:shot_gpu_copy calls fb_pool_alloc, contiguous allocation outside the memory module
 src/asm/80_data.asm:ptr_MmAllocateContiguous kernel pointer slot (data label, filled at boot)

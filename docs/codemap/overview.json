@@ -33,7 +33,7 @@
               "label": "CPU depth / early cull",
               "citation": {
                 "file": "src/asm/45_occ_glue.asm",
-                "line": 74,
+                "line": 11,
                 "symbol": "occ_fhook",
                 "text": "occ_fhook:"
               }
@@ -54,7 +54,7 @@
             },
             {
               "file": "src/asm/45_occ_glue.asm",
-              "line": 74,
+              "line": 11,
               "symbol": "occ_fhook",
               "text": "occ_fhook:"
             }
@@ -95,7 +95,7 @@
               "label": "edit hidden env indices",
               "citation": {
                 "file": "src/asm/45_occ_glue.asm",
-                "line": 342,
+                "line": 20,
                 "symbol": "occ_cull",
                 "text": "occ_cull:                                     ; after BSP1 (gm_bsp1e)"
               }
@@ -114,7 +114,7 @@
           "citations": [
             {
               "file": "src/asm/45_occ_glue.asm",
-              "line": 342,
+              "line": 20,
               "symbol": "occ_cull",
               "text": "occ_cull:                                     ; after BSP1 (gm_bsp1e)"
             },
@@ -202,7 +202,7 @@
               "label": "test later env draws",
               "citation": {
                 "file": "src/asm/45_occ_glue.asm",
-                "line": 528,
+                "line": 173,
                 "symbol": "o3_sub",
                 "text": "o3_sub:"
               }
@@ -221,7 +221,7 @@
           "citations": [
             {
               "file": "src/asm/45_occ_glue.asm",
-              "line": 528,
+              "line": 173,
               "symbol": "o3_sub",
               "text": "o3_sub:"
             },
@@ -492,7 +492,7 @@
         },
         {
           "file": "src/asm/45_occ_glue.asm",
-          "line": 342,
+          "line": 20,
           "symbol": "occ_cull",
           "text": "occ_cull:                                     ; after BSP1 (gm_bsp1e)"
         },
@@ -510,7 +510,7 @@
         },
         {
           "file": "src/asm/45_occ_glue.asm",
-          "line": 528,
+          "line": 173,
           "symbol": "o3_sub",
           "text": "o3_sub:"
         },
