@@ -54,7 +54,7 @@ More: [All module rules](../../../docs/modules/tooling.md).
 
 ## Mechanical flags
 
-- Bridge: 471 lines, 0 branches (threshold 120 lines / 20 branches)
+- Bridge: 501 lines, 0 branches (threshold 120 lines / 20 branches)
 - Sim: 444 lines, 0 branches (threshold 120 lines / 20 branches)
 - Runner: 222 lines, 0 branches (threshold 120 lines / 20 branches)
 - 5 rules with no check
