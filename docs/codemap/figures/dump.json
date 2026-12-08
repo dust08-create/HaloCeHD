@@ -1,0 +1,26 @@
+{
+  "module": "dump",
+  "skip": true,
+  "reason": "Debug-only probe (#611): a poke-driven RAM survival measurement; no independently scheduled technique or stock pass replacement in any shipped build.",
+  "figures": [],
+  "touches": "Reads all physical RAM through the kernel's direct mapping; writes only D:\\rsurv_tab.bin / rsurv_res.bin and its own marker blocks; the reset paths reuse hg_reset and telem_launch_req.",
+  "costs": [
+    {
+      "text": "Release bytes +0 (TELEM only). One-off CPU work when the PC pokes rs_req: a scalar hash of every 4 KB page (memory-bound, about a third of a second for 128 MB); no per-frame GPU or CPU work otherwise.",
+      "citations": [
+        {
+          "file": "src/dev/rsurv.c",
+          "line": 42,
+          "text": "static u32 rs_hash_page(const u32 *p)",
+          "symbol": "rs_hash_page"
+        },
+        {
+          "file": "src/dev/rsurv.c",
+          "line": 106,
+          "text": "static void rs_go(void)",
+          "symbol": "rs_go"
+        }
+      ]
+    }
+  ]
+}

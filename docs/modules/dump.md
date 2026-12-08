@@ -1,15 +1,42 @@
-# dump (RAM survival and the in-place dumper)
+# dump
 
-Owner module for #609 (design on that ticket) under D-arch-174, D-arch-176, D-arch-177 and D-arch-178 (on #593). This page starts with its first slice, **D1 (#611): the RAM
-survival map probe (P1)**. The later slices (D2 polled ATA, D3 dumper, D4 next-boot ingest) add their own sections here.
+## Purpose
 
-## Why
+Find out which RAM survives a restart, and later dump RAM in place before a fatal reset (#609, D-arch-174, D-arch-176, D-arch-177, D-arch-178 on #593).
+The first slice is D1 (#611): the RAM survival map probe (P1). The later slices (D2 polled ATA, D3 dumper, D4 next-boot ingest) add their own sections here.
+
+## Owns
+
+`src/dev/rsurv.c` (D1, #611; included by `src/occ.c` after `dev/dv_mem.c`, TELEM builds only): the survival probe, its two D: files and the `rs_*` pokes and globals. `tools/measure/rsurv_job.py` and `tests/host/test_rsurv_611.py` (listed in tooling).
+
+Files: `src/dev/rsurv.c` (owner line: dump, D1 #611).
+
+## Does NOT own
+
+The reset funnel `smc_reset_polled` and the hang watchdog (`crash`: `hg_reset`, `hg_planned`), the quick reboot `telem_kexec` / `tl_launch_prep` (`dev`), the allocators `dv_contig_alloc` (`memory`) and the file layer (`filesystem`: `fx_busy`, `fx_ini_load` carries the one `rs_early` call).
+
+## Entry points and who calls them
+
+`rs_early` (called from `fx_ini_load` right after `hg_ini`, TELEM) and `rs_tick` (called from `dk_tick`, once per Present); both declared in `docs/modules/entries.toml`. The PC drives the probe with the pokes `rs_req`, `rs_seq`, `rs_xbe`, `rs_w_mb`, `rs_w_kb`.
+
+## Budgets
+
+Release bytes: 0 (the file is TELEM-only; the `fx_ini_load` call is under `#ifdef TELEM`). TELEM: about 7 KB of cave (the telem, study and ptagent caves grew by 0x1000, 0x1000 and 0x2000 for it). GPU work per frame: none; CPU: one `rs_tick` test per Present, and a one-off hash pass (about 0.3 s for 128 MB) when the PC pokes `rs_req`.
+
+## Rules
+
+- D-arch-178: the persist path (4) flushes its stage word to `D:\rsurv_tab.bin` before every `MmPersistContiguousMemory` call, so a refusal or hang leaves how far it got. [no check yet]
+- A file error stops the probe before any reset (`rs_s.state` 0x22): nothing resets on a half-written table. [no check yet]
+
+## Design
+
+### Why
 
 A dumper that runs in front of the reset (D3) only helps if RAM can be read from the next boot as well, for the hangs it cannot get out of (`cli`, GPU bus stall, once the DSP
 can trigger the reset, #604). So the first question is which physical pages keep their contents over each way we can restart: (1) a quick reboot into an xbe, (2) the warm
 SMC reset, (3) the 0xCF9 reset, and (4) a quick reboot after the pages were pinned with `MmPersistContiguousMemory` (D-arch-178).
 
-## P1 probe (src/dev/rsurv.c, TELEM builds only)
+### P1 probe (src/dev/rsurv.c, TELEM builds only)
 
 0 release bytes: the file is compiled in TELEM / study / ptagent builds only (the `fsx.c` call is under `#ifdef TELEM`, the `disk_sim.c` call is in a TELEM-only file).
 TELEM cost: about 7 KB of the telem cave (code about 3.5 KB, static buffers 3.3 KB; the buffers are zero bytes inside the cave image). The telem cave has 0x430 bytes left after it (build t611t), so the next telem addition needs the cave grown (D-arch-13).
@@ -46,7 +73,7 @@ belong to the GPU (the framebuffer and NV2A instance memory) and may change on t
 **Hash speed.** Scalar Fletcher-style loop (two adds per dword plus an OR; 4 KB in about 4 K cycles of ALU work). It is bound by the memory read (FSB 133 MHz x 64 bit), so MMX / SSE would not move it: rejected without a measurement.
 Each pass records its cycle count (rdtsc around the hash only); the report prints MB/s. Estimate on the P3: 300 to 500 MB/s, 0.25 to 0.4 s for 128 MB.
 
-## Running it (the PM, console job, about 25 min for paths 1 to 3, +5 min for path 4)
+### Running it (the PM, console job, about 25 min for paths 1 to 3, +5 min for path 4)
 
 ```
 python tools\measure\rsurv_job.py t611t --paths 1,2,3          # then, separately and last:
@@ -58,7 +85,7 @@ python tools\measure\rsurv_job.py --recover                    # after a path 4 
 It deploys the build, waits for Present 700, pokes the probe, waits for the console to answer again, pulls `D:\rsurv_res.bin` to `telemetry/rsurv/`, prints the report. Local only: the files are
 telemetry and never go in the repo (no game bytes).
 
-## Results (the PM fills this in)
+### Results (the PM fills this in)
 
 | Path | Date / job | Survived (same, non-zero) | Markers intact | Changed outside the image extent | Notes |
 |---|---|---|---|---|---|
@@ -73,3 +100,8 @@ Survival ranges (physical, from the report):
 | Path | Range | Size | Kept / lost |
 |---|---|---|---|
 | | | | |
+
+## Open questions
+
+- Does MmPersistContiguousMemory accept ranges that were never allocated as contiguous memory, and does the relaunch still boot (path 4)? Answered by the first path 4 run.
+- How much of the old game RAM does a quick reboot into a small image leave intact? Path 1 with the same xbe and with --xbe gives the split; the table above holds the answer.
