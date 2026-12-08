@@ -991,8 +991,15 @@ if 'tex_filter_hook' in S:
         E.call(S['occ_clear_tiles'], args=[RCD + 0x100]); n = eax()
         return n, rects(E.r32(RCD + 0x100), n)
     cl = lambda v, lo, hi: max(lo, min(hi, v))
+    VP = [0, 0, VW, VH]                                                 # the viewport words in the device (x, y, w, h)
+    SPAN = [0, OWc - 1]                                                 # the written column span of every buffer row (zx0, zx1): tiles outside it are open
+    def setenv(vp, span):
+        VP[:] = vp; SPAN[:] = span
+        for i, v in enumerate(vp): E.w32(VPA + 4 * i, v)
+        E.mu.mem_write(S['zx0'], bytes([span[0]]) * OHc); E.mu.mem_write(S['zx1'], bytes([span[1]]) * OHc)
     def boxpx(c0, r0, c1, r1):                                          # texels (inclusive, dilated + clamped) -> viewport pixels: the C conversion
-        return (cl((c0 * VW) // OWc - 2, 0, VW), cl((r0 * VH) // OHc - 2, 0, VH), cl(((c1 + 1) * VW + OWc - 1) // OWc + 2, 0, VW), cl(((r1 + 1) * VH + OHc - 1) // OHc + 2, 0, VH))
+        vx, vy, vw, vh = VP
+        return (cl(vx + (c0 * vw) // OWc - 2, vx, vx + vw), cl(vy + (r0 * vh) // OHc - 2, vy, vy + vh), cl(vx + ((c1 + 1) * vw + OWc - 1) // OWc + 2, vx, vx + vw), cl(vy + ((r1 + 1) * vh + OHc - 1) // OHc + 2, vy, vy + vh))
     def mask_of(rs):                                                    # a pixel mask: one int (bit per column) per row
         m = [0] * VH
         for x0, y0, x1, y1 in rs:
@@ -1001,7 +1008,7 @@ if 'tex_filter_hook' in S:
         return m
     area = lambda m: sum(bin(r).count('1') for r in m)
     uncovered = lambda need, m: any(n & ~r for n, r in zip(need, m))
-    def open_tiles(Z): return [[any(Z[ty * 8 + j][tx * 8 + i] == 0 for j in range(8) for i in range(8)) for tx in range(32)] for ty in range(18)]
+    def open_tiles(Z): return [[tx < SPAN[0] // 8 or tx > SPAN[1] // 8 or any(Z[ty * 8 + j][tx * 8 + i] == 0 for j in range(8) for i in range(8)) for tx in range(32)] for ty in range(18)]
     def need_mask(ot):                                                  # every open tile, dilated one texel, in pixels (what must stay covered)
         return mask_of([boxpx(max(tx * 8 - 1, 0), max(ty * 8 - 1, 0), min(tx * 8 + 8, OWc - 1), min(ty * 8 + 8, OHc - 1)) for ty in range(18) for tx in range(32) if ot[ty][tx]])
     def exact_rects(ot):                                                # the exact tile runs, merged downward (the reference of tr_runs)
@@ -1044,9 +1051,19 @@ if 'tex_filter_hook' in S:
         for tx in range(32):
             if rng.random() >= 0.55: fill(Z, ty * 8, ty * 8 + 8, tx * 8, tx * 8 + 8, 0)
     pats['scatter'] = Z                                                                       # random open tiles
+    pats['slant_split'] = pats['slant']                                                       # the slant in a split-screen viewport with a non-zero origin
+    Z = full(1); fill(Z, 40, 100, 100, 130, 0); pats['span'] = Z                              # a narrow written span (columns 96..159): the buffer is closed, the tiles outside the span are open
+    Z = full(0); k_ = 0
+    for ty in range(18):
+        for tx in range(32):
+            if k_ < 58: fill(Z, ty * 8, ty * 8 + 8, tx * 8, tx * 8 + 8, 1)                    # 58 closed tiles = 518 of 576 open: not yet more than 90 %
+            k_ += 1
+    pats['open518'] = Z
+    envs = {'slant_split': ((640, 360, 640, 360), (0, OWc - 1)), 'span': ((0, 0, VW, VH), (96, 159))}
     kinds = {}
     for pi, (name, Z) in enumerate(pats.items()):
-        E.w32(S['occ_win_id'], 100 + pi); E.w32(S['hiz_ok'], 1)                                # (a stale tile set of the last pattern is still marked valid ...)
+        setenv(*envs.get(name, ((0, 0, VW, VH), (0, OWc - 1))))
+        E.w32(S['occ_win_id'], 100 + pi); E.w32(S['hiz_ok'], 1)                               # (a stale tile set of the last pattern is still marked valid ...)
         setzb(Z); ot = open_tiles(Z); kex = len(exact_rects(ot)); need = need_mask(ot)          # ... until the raster that wrote this one cleared the mark: the sky must rebuild it
         ns = get(); sk = rects(RCD + 0x200, ns); nc, cr = clr()
         assert E.r32(S['hiz_ok']) == 1, name + ': the tiles were rebuilt'
@@ -1058,9 +1075,17 @@ if 'tex_filter_hook' in S:
         if kex <= 16: assert nc == kex and cm == need, '%s: the clear is the exact tile area (n %d, exact %d)' % (name, nc, kex)
         else: assert nc == ns and cr == sk, name + ': more than 16 exact rects: the clear takes the sky\'s'
         ob = old_bands(Z); kinds[name] = kex; tot = float(VW * VH)
-        if name in ('slant', 'skylight'): assert area(sm) < area(ob), '%s: sky area %d below the old bands %d' % (name, area(sm), area(ob))
+        if name in ('slant', 'skylight', 'slant_split'): assert area(sm) < area(ob), '%s: sky area %d below the old bands %d' % (name, area(sm), area(ob))
         print('    sky tiles %-8s open tiles %3d exact rects %3d: sky n %d area %5.2f%% (old bands %5.2f%%), clear n %d area %5.2f%% (need %5.2f%%)' % (name, sum(map(sum, ot)), kex, ns, 100 * area(sm) / tot, 100 * area(ob) / tot, nc, 100 * area(cm) / tot, 100 * area(need) / tot))
     assert any(9 <= k <= 12 for k in kinds.values()) and any(k > 16 for k in kinds.values()), 'the patterns reach the pair merge (9-12 exact rects) and the row spans / clear fallback (> 16): %s' % kinds
+    setenv((0, 0, VW, VH), (0, OWc - 1))
+    Z = full(0); k_ = 0                                                 # the 90 % rule at its boundary: 57 closed tiles = 519 of 576 open (more than 90 %) -> -1 for sky and clear
+    for ty in range(18):
+        for tx in range(32):
+            if k_ < 57: fill(Z, ty * 8, ty * 8 + 8, tx * 8, tx * 8 + 8, 1)
+            k_ += 1
+    E.w32(S['occ_win_id'], 150); setzb(Z); nb, ncb = get(), clr()[0]
+    assert (nb, ncb) == (-1, -1), '519 of 576 tiles open: whole sky and full clear, got %s' % ((nb, ncb),)
     # once per window: the sky first computes, clr_fix after it and the sky again read the cache even when the buffer changed under it
     E.w32(S['occ_win_id'], 40); setzb(pats['half'])
     E.call(S['occ_sky_rects'], args=[VPA, RCD]); n_direct = eax(); rect_d = E.mem(RCD, 16 * max(n_direct, 0))

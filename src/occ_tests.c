@@ -361,14 +361,15 @@ s32 occ_sky_rects(const s32 *vp, s32 *rc)
     struct trect R[TR_MAX + 1];
     u32 rm[TH];
     int ty, tx, k, n = 0, kc;
-    u32 t0 = PF_R0(CULL), open = 0, area = 0, carea = 0, varea;
+    u32 t0, open = 0, area = 0, carea = 0, varea;
     T0D_EV(6);
     clr_n = -1; clr_keep = 1000;
     if (!occ_valid || vp[2] <= 0 || vp[3] <= 0) return -1;
 #ifdef OCC_HYB
     if (hyb_used) return -1;                   /* (D5): GPU depth from last frame's ranges -> stock full clear / sky */
 #endif
-    if (!hiz_ok) { occ_hiz_build(); if (!hiz_ok) return -1; }   /* a raster since the build made the tiles stale: rebuild them */
+    if (!hiz_ok) { occ_hiz_build(); if (!hiz_ok) return -1; }   /* a raster since the build made the tiles stale: rebuild them (its own CULL span closes before ours opens) */
+    t0 = PF_R0(CULL);
     for (ty = 0; ty < TH; ty++) {              /* row masks of the open tiles (min q == 0), and their count */
         u32 m = 0, c;
         for (tx = 0; tx < TW; tx++) if (!hiz[ty * TW + tx]) m |= 1u << tx;

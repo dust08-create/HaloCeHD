@@ -288,7 +288,7 @@ u32 gown_clrfix(u32 color)
     n = gown_clamp_rects(gown_rc, n);
     if (!n) return 0;
     gown_begin(GOR_CLRFIX);
-    GO_CLEAR((u32)n, gown_rc, 0xF0u, color, 0x3F800000u, 0);
+    if (GC_D(0x40C)) gown_clear_real((u32)n, gown_rc, 0xF0u, color, 0x3F800000u, 0);   /* the rects are clamped above: one retail Clear for all of them (gown_clear would issue one per rect with a depth buffer) */
     gown_end(GOR_CLRFIX, GO_KEEPRT);
     gown_clrfix_n++;
     return 1;
