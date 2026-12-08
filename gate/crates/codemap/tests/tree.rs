@@ -436,18 +436,48 @@ fn collect_rust_files(v: &Value, out: &mut BTreeSet<String>) {
     }
 }
 
-/// A copy of the tree's files (tracked and new, not ignored) to mutate.
-fn copy_tree(name: &str) -> PathBuf {
-    let t = tmp(name);
+/// The tree's files (tracked and new, not ignored), copied once per test process: the pristine tree no test writes.
+static PRISTINE: LazyLock<(PathBuf, Vec<String>)> = LazyLock::new(|| {
+    let t = tmp("pristine");
     let out = std::process::Command::new("git")
         .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
         .current_dir(root())
         .output()
         .expect("git ls-files");
+    let mut rels = Vec::new();
     for rel in String::from_utf8(out.stdout).expect("utf8 paths").split('\0').filter(|r| !r.is_empty()) {
         let (from, to) = (root().join(rel), t.join(rel));
         if from.is_file() {
             std::fs::create_dir_all(to.parent().expect("parent")).expect("dir");
+            std::fs::copy(&from, &to).expect("copy");
+            if !rel.starts_with("docs/") {
+                // linked into every test tree: read-only, so a write through a link fails instead of spreading
+                let mut perm = std::fs::metadata(&to).expect("metadata").permissions();
+                perm.set_readonly(true);
+                std::fs::set_permissions(&to, perm).expect("read-only");
+            }
+            rels.push(rel.to_owned());
+        }
+    }
+    (t, rels)
+});
+
+/// A copy of the tree's files (tracked and new, not ignored) to mutate. The code map writes only under `docs/`, so
+/// those files are copied from the pristine tree; every other file (`src/`, `gate/`, `tools/`, `tests/`, `re/`, the
+/// root files) is a hard link to the pristine one (a copy where linking fails): read-only, so a test that edits one
+/// goes through `rewrite`, which replaces the link. A fresh file is slow to read once (the virus scanner), a link is
+/// not, which is why the copy is kept small.
+fn copy_tree(name: &str) -> PathBuf {
+    let t = tmp(name);
+    let (pristine, rels) = &*PRISTINE;
+    let mut made = BTreeSet::new();
+    for rel in rels {
+        let (from, to) = (pristine.join(rel), t.join(rel));
+        let dir = to.parent().expect("parent");
+        if made.insert(dir.to_path_buf()) {
+            std::fs::create_dir_all(dir).expect("dir");
+        }
+        if rel.starts_with("docs/") || std::fs::hard_link(&from, &to).is_err() {
             std::fs::copy(&from, &to).expect("copy");
         }
     }
@@ -737,6 +767,13 @@ fn changed_caption_evidence_fails() {
     assert_ne!(shape::validate_figures(&DATA.ix, &figs).expect("validate"), [] as [std::string::String; 0]);
 }
 
+/// Writes `bytes` as a new file at `p`: the old file is unlinked first, so a hard link to the pristine tree is
+/// replaced, never written through (a write through it would change every other test's tree).
+fn rewrite(p: &Path, bytes: &[u8]) {
+    std::fs::remove_file(p).expect("unlink");
+    std::fs::write(p, bytes).expect("write");
+}
+
 /// Applies a source rename to every file under `dir`, as an editor's whole-word replace would (its own regex, not the
 /// code under test).
 fn rename_in_src(dir: &Path, old: &str, new: &str) -> usize {
@@ -749,7 +786,7 @@ fn rename_in_src(dir: &Path, old: &str, new: &str) -> usize {
         } else if let Ok(text) = std::fs::read_to_string(&p)
             && re.is_match(&text)
         {
-            std::fs::write(&p, re.replace_all(&text, new).as_bytes()).expect("write");
+            rewrite(&p, re.replace_all(&text, new).as_bytes());
             changed += 1;
         }
     }
@@ -936,7 +973,7 @@ fn rename_with_other_src_changes_leaves_sizes_stale() {
     assert!(rename_in_src(&t.join("src"), "hg_sec", "hg_sec_renamed") >= 1);
     let hang = t.join("src/dev/hang.c");
     let text = std::fs::read_to_string(&hang).expect("hang.c");
-    std::fs::write(&hang, format!("{text}\n/* an unrelated edit */\n")).expect("write");
+    rewrite(&hang, format!("{text}\n/* an unrelated edit */\n").as_bytes());
     let sizes = std::fs::read(t.join(shape::SIZES)).expect("sizes.tsv");
     let rep = codemap::rename::rename(&t, &[("hg_sec".into(), "hg_sec_renamed".into())]).expect("rename");
     assert!(rep.notes.iter().any(|n| n.contains("size evidence is stale")), "{:?}", rep.notes);
