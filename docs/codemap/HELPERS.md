@@ -1641,7 +1641,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem switch: `ar_switch` (src/gpu_arena.c:201), `arena_switch` (src/gpu_arena.c:241)
 - normalized name stem take: `m64_take` (src/dev/mem64.c:85), `ar_take` (src/gpu_arena.c:135)
 - normalized name stem target: `m64_target` (src/dev/mem64.c:77), `sc_target` (src/seam_ctr.c:525)
-- normalized name stem text: `hg_text` (src/dev/hang.c:316), `ov_text` (src/pf_ov.c:495)
+- normalized name stem text: `hg_text` (src/dev/hang.c:316), `ov_text` (src/pf_ov.c:517)
 - normalized name stem tick: `dkb_tick` (src/dev/disk_sim.c:427), `dk_tick` (src/dev/disk_sim.c:486), `bg_tick` (src/dev/hang.c:75), `hg_tick` (src/dev/hang.c:211), `t163_tick` (src/dev/trap163.c:144), `loading_tick` (src/gpu_res.c:54), `ip_tick` (src/interp.c:180), `shb_tick` (src/shd_batch.c:389), `tkd_tick` (src/tick.c:138)
 - normalized name stem track: `fr_track` (src/dev/dv_mem.c:43), `m64_track` (src/dev/mem64.c:166), `pbj_track` (src/occ_pbj.c:51)
 - normalized name stem tsc: `hl_tsc` (src/dev/hl315.c:43), `cpu_tsc` (src/hal/cpu.h:6), `i3_tsc` (src/interp.c:82), `rt_tsc` (src/pf.h:305), `se_tsc` (src/seam.c:853), `shb_tsc` (src/shd_batch.c:97)

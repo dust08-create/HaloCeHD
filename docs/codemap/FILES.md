@@ -260,9 +260,6 @@
   check, Boot, prefix_ok, _spy, dmap_boot, crumbs
 - `tests/emu_hang.py` (615 lines): !/usr/bin/env python3
   check, Boot, dispatch_loop, hpage, hrec, hang_to_disk, D, mark_crash, flag_writes, kx_run, st, recx
-- `tests/emu_mem64.py` (313 lines): !/usr/bin/env python3
-- `tests/emu_hang.py` (536 lines): !/usr/bin/env python3
-  check, Boot, dispatch_loop, mark_crash, flag_writes, kx_run, st, recx
 - `tests/emu_mem64.py` (328 lines): !/usr/bin/env python3
   check, Kernel, slot, vm, mmq, dv_live, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
