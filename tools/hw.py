@@ -3161,7 +3161,7 @@ def _local(rel):
     rel = str(rel).replace('\\', '/')
     if os.path.isabs(rel) or rel.startswith('/') or any(p == '..' or ':' in p for p in rel.split('/')): raise HwError('local=%s: a path relative to %s (e.g. mod/telemetry/x.bin)' % (rel, proj()))
     if rel == 'mod' or rel.startswith('mod/'): rel = modrel() + rel[3:]     # mod/ = this checkout, whatever its folder name
-    else: rel = modrel() + '/' + rel.lstrip('/')                           # #462: any other relative path is under this checkout too (data_dir()), never a new folder at the project root
+    else: rel = modrel() + '/' + (rel if rel == 'telemetry' or rel.startswith('telemetry/') else 'telemetry/' + rel)    # #462: any other relative path is under this checkout's telemetry/ (gitignored), never the project root or a dirty checkout
     here = os.path.join(proj(), *rel.split('/'))
     if not os.path.realpath(here).startswith(os.path.realpath(proj()) + os.sep):    # also a symlink out of proj()
         raise HwError('local=%s: resolves outside %s' % (rel, proj()))

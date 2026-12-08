@@ -33,12 +33,20 @@ class LocalPath(unittest.TestCase):
 
     def test_mod_unchanged(s): s.check('mod/x', 'HaloCeHD/x')
     def test_telemetry_under_checkout(s): s.check('telemetry/x', 'HaloCeHD/telemetry/x')
-    def test_bare_name_under_checkout(s): s.check('x.bin', 'HaloCeHD/x.bin')
+    def test_bare_name_under_checkout(s): s.check('x.bin', 'HaloCeHD/telemetry/x.bin')
+    def test_nested_bare_path(s): s.check('scenes/a.bin', 'HaloCeHD/telemetry/scenes/a.bin')
     def test_backslashes(s): s.check('telemetry\\console\\x.flg', 'HaloCeHD/telemetry/console/x.flg')
 
     def test_nothing_at_project_root(s):
         for g in ('telemetry/x', 'x.bin', 'mod/x'):
             s.assertFalse(os.path.relpath(hw._local(g)[1], s.proj).startswith('telemetry'))
+
+    def test_only_mod_or_telemetry(s):
+        # bare and telemetry/ names land only inside the checkout's telemetry/ (gitignored); mod/... is the caller's explicit choice of the checkout
+        for g in ('telemetry/x', 'x.bin', 'scenes/a.bin', 'a/b/c'):
+            top = os.path.relpath(hw._local(g)[1], s.mod).replace(os.sep, '/').split('/')
+            s.assertEqual(top[0], 'telemetry', g)
+        s.assertTrue(hw._local('mod/x')[0].startswith('HaloCeHD/'))
 
     def test_refused(s):
         for bad in (os.path.join(s.proj, 'x.bin'), '/etc/x', 'C:/x', 'telemetry/../x', '../x', 'mod/../../x'):
