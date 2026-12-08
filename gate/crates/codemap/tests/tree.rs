@@ -705,6 +705,12 @@ fn missing_description_rows_carry_the_leading_comment_as_a_draft() {
         assert_ne!(f[2], f[3]);
     }
     assert_eq!(std::fs::read(&p).expect("read"), before, "the check never writes rows");
+    // an owner text written but the DRAFT kept as the agent text still fails
+    let d = drafted[0].trim_start().split('\t').collect::<Vec<_>>();
+    let half = format!("{}{}\t{}\tWrites the thing for the player.\t{}\n", kept.join("\n") + "\n", d[0], d[1], d[3]);
+    std::fs::write(&p, half).expect("write");
+    let o = check::check(&t);
+    assert!(o.lines.iter().any(|l| l.contains("unrewritten DRAFT description")), "{}", o.lines.join("\n"));
     // pasting the printed rows unchanged still fails as placeholders
     let mut pasted = kept.join("\n") + "\n";
     for r in &rows {

@@ -32,16 +32,29 @@ def find(issues, decision_id):
     return out
 
 
+LIMIT = 2000
+
+
 def fetch(repo):
-    r = subprocess.run(['gh', 'issue', 'list', '-R', repo, '--state', 'all', '--limit', '2000',
-                        '--json', 'number,title,url,body,comments'], capture_output=True, text=True, encoding='utf-8', creationflags=DS.win_flags())
+    try:
+        r = subprocess.run(['gh', 'issue', 'list', '-R', repo, '--state', 'all', '--limit', str(LIMIT),
+                            '--json', 'number,title,url,body,comments'], capture_output=True, text=True, encoding='utf-8',
+                           creationflags=DS.win_flags())
+    except OSError as e:
+        sys.exit('decision.py: cannot run gh (%s); install the GitHub CLI or pass --json FILE' % e)
     if r.returncode != 0:
         sys.exit('decision.py: gh failed: ' + r.stderr.strip())
     return json.loads(r.stdout)
 
 
 def main(argv):
-    ids = [a for a in argv if not a.startswith('--') and argv[argv.index(a) - 1] not in ('--repo', '--json')]
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')    # a cp1252 console cannot print an arrow or a dash
+    for flag in ('--repo', '--json'):
+        if flag in argv and argv.index(flag) + 1 >= len(argv):
+            print('decision.py: %s needs a value' % flag, file=sys.stderr)
+            return 2
+    ids = [a for i, a in enumerate(argv) if not a.startswith('--') and (i == 0 or argv[i - 1] not in ('--repo', '--json'))]
     if len(ids) != 1 or not re.fullmatch(r'D-[A-Za-z0-9]+(-[A-Za-z0-9]+)*', ids[0]):
         sys.exit(__doc__)
     repo = argv[argv.index('--repo') + 1] if '--repo' in argv else REPO
@@ -50,6 +63,8 @@ def main(argv):
             issues = json.load(f)
     else:
         issues = fetch(repo)
+        if len(issues) >= LIMIT:
+            print('decision.py: gh returned %d issues, the limit: older ones may be missing' % LIMIT, file=sys.stderr)
     lines = find(issues, ids[0])
     print('\n'.join(lines) if lines else 'decision.py: no issue or comment states %s' % ids[0])
     return 0 if lines else 1
