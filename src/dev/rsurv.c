@@ -37,7 +37,6 @@ static const u32 rs_win[RS_NM][2] = {        /* [lo, hi) physical windows: low R
     { 0x00100000u, 0x00800000u }, { 0x01F00000u, 0x02100000u }, { 0x03F00000u, 0x04100000u }, { 0x04100000u, 0x04400000u },
     { 0x05E00000u, 0x06000000u }, { 0x06001000u, 0x06100000u }, { 0, 0 } /* the top: filled at run time */ };
 
-static u32 rs_tick_ms(void) { return *(volatile u32 *)kx_export(156); }
 static u32 rs_pat(u32 pa) { return (pa * 0x9E3779B1u) ^ 0xC3A5F00Du; }
 /* one page: 2 x 32-bit lanes (a = sum, b = sum of sums: position sensitive), 0 for an all-zero page, else bit 0 set. Scalar: the loop is bound by the memory read, MMX would not help (docs/modules/dump.md) */
 static u32 rs_hash_page(const u32 *p)
@@ -116,7 +115,7 @@ static void rs_go(void)
     rs_fill_markers(top << 12);
     rs_img(&ib, &is);
     for (i = 0; i < 128u; i++) rs_hdr[i] = 0;
-    rs_hdr[0] = RS_TMAGIC; rs_hdr[1] = 1; rs_hdr[2] = path; rs_hdr[3] = top; rs_hdr[4] = rs_seq; rs_hdr[5] = rs_tick_ms(); rs_hdr[6] = rs_s.nmark;
+    rs_hdr[0] = RS_TMAGIC; rs_hdr[1] = 1; rs_hdr[2] = path; rs_hdr[3] = top; rs_hdr[4] = rs_seq; rs_hdr[5] = bg_tick(); rs_hdr[6] = rs_s.nmark;
     rs_hdr[8] = ib; rs_hdr[9] = is; rs_hdr[10] = avail; rs_hdr[11] = top; rs_hdr[14] = rs_w_mb; rs_hdr[15] = rs_w_kb;
     for (i = 0; i < rs_s.nmark; i++) { rs_hdr[16 + 2 * i] = rs_mkphys[i]; rs_hdr[17 + 2 * i] = rs_mkn[i]; }
     r = tl_fopen("rsurv_tab.bin", &h, 0x40100000u, 5 /* FILE_OVERWRITE_IF */);
@@ -215,7 +214,7 @@ static void rs_compare(u32 when)
     }
     if (r < 0) { ((k_close_t)kx_export(187))(hr); rs_fail(0x13, r, h); return; }
     rs_img(&ib, &is);
-    rs_rhdr[0] = RS_RMAGIC; rs_rhdr[1] = 1; rs_rhdr[2] = rs_hdr[2]; rs_rhdr[3] = rs_s.npages; rs_rhdr[4] = rs_hdr[4]; rs_rhdr[5] = rs_hdr[5]; rs_rhdr[6] = rs_tick_ms(); rs_rhdr[7] = when;
+    rs_rhdr[0] = RS_RMAGIC; rs_rhdr[1] = 1; rs_rhdr[2] = rs_hdr[2]; rs_rhdr[3] = rs_s.npages; rs_rhdr[4] = rs_hdr[4]; rs_rhdr[5] = rs_hdr[5]; rs_rhdr[6] = bg_tick(); rs_rhdr[7] = when;
     rs_rhdr[8] = rs_hdr[8]; rs_rhdr[9] = rs_hdr[9]; rs_rhdr[10] = ib; rs_rhdr[11] = is;      /* image before / after (base, size) */
     rs_total_pages(&avail); rs_rhdr[12] = rs_hdr[10]; rs_rhdr[13] = avail;                    /* available pages before / after */
     for (i = 0; i < 4u; i++) rs_rhdr[14 + i] = rs_s.cnt[i];

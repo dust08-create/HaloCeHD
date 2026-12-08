@@ -22,6 +22,7 @@ Use `tools/build_all.py`, host unittest discovery, `gate pack` and `tools/re/re.
 `tools/crashlog.py` (#594, D-arch-168) reads a pulled `D:\crash.log` or one `D:\crashes` report and, for a hang record, prints the interrupted EIP, stack and breadcrumbs symbolized from `builds/<tag>.{nm,map}` and `re/names.tsv` (`python tools/crashlog.py FILE [--builds DIR] [--names TSV]`; format in `docs/modules/crash.md`).
 `gate map` reads module globs and source/document summaries; `gate pack` retrieves current architecture/modules instead of removed operations material.
 `tools/measure/crash_test_job.py` (#160): the planted-crash test polls with ping only; silence is a HANG (exit 3, latch left set, never cleared by the job); `--recover NAME` after the owner's power cycle and the PM's console-up first fetches `h720boot.flg` to `telemetry/console/NAME.flg`.
+`tools/measure/rsurv_job.py` (#611): the RAM survival map job: pokes the TELEM probe (`rs_req` 1 quick reboot, 2 SMC reset, 3 0xCF9, 4 persist + quick reboot), waits for the console, pulls `D:\rsurv_res.bin` and prints the surviving ranges; `--recover` reads the persist stage after a hang. Decoding is host-tested (`tests/host/test_rsurv_611.py`); how to read the result: `docs/modules/dump.md`.
 
 ## Budgets
 
