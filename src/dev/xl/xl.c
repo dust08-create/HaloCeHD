@@ -12,14 +12,16 @@
  * op / session / sequence with flags bit 0 set; its payload starts with u32 status (0 ok). The PC picks the session id (nonzero) in its hello.
  * Per session the last 32 small replies are cached by sequence: a resent sequence replays the stored reply and is never executed again
  * (a reply over XL_CMAX bytes, i.e. a big peek, is not cached: peek is idempotent and is re-run).
- * Ops: 1 hello, 2 status, 3 peek (batched), 4 poke (batched), 5 cpoke (code poke, CR0.WP path of tl_codepoke), 6 reboot.
+ * Ops: 1 hello, 2 status, 3 peek (batched), 4 poke (batched), 5 cpoke (code poke, CR0.WP path of tl_codepoke), 6 reboot (mode 0 only: telem_reboot_req, the game thread's SMC cold boot; a 0xCF9 reset from the DPC locked the console on hardware, so it is gone).
+ * pkt (the receive packet): +0 IP header pointer (the 14 B Ethernet header precedes it), +4 u16 the RECEIVED length from the IP header on (XNet checks
+ * the header's total length against it at 0x1B2AA0, then overwrites it with the total length), +6 flags.
  * ARP: the console has no ARP responder, so on hello and then every 0.5 s while a session is active it sends an unsolicited ARP reply to the PC
  * (tha = the PC's MAC, learned from the request frame), so the PC can send unicast.
  * Everything in the DPC path is integer code (no SSE / MMX: the interrupted thread's state is unknown). The one-ones-complement checksum is a
  * 32-bit add loop: MMX would need fnsave / frstor around it on a DPC (the game thread owns the x87 state), which costs more than the loop. */
 #ifdef TELEM
 #pragma GCC push_options
-#pragma GCC target("no-sse,no-mmx")
+#pragma GCC target("general-regs-only")
 #pragma GCC optimize("no-tree-vectorize")
 
 #define XL_PORT    7721u
@@ -67,7 +69,11 @@ static void xl_cpy(void *d, const void *s, u32 n)
     __asm__ volatile("cld; rep movsl" : "+D"(d), "+S"(s), "+c"(q) :: "memory");
     n &= 3u; __asm__ volatile("rep movsb" : "+D"(d), "+S"(s), "+c"(n) :: "memory");
 }
-static u32 xl_us(u32 us) { return us * (pf_tsc_us ? pf_tsc_us : 733u); }
+static u32 xl_us(u32 us)                  /* us -> TSC cycles; the rate is capped so 2 s (XL_ACT_US) cannot pass 2^32 */
+{
+    u32 k = pf_tsc_us ? pf_tsc_us : 733u;
+    return us * (k > 2147u ? 2147u : k);
+}
 static u32 xl_readable(u32 a, u32 len)
 {
     u32 p, last;
@@ -183,6 +189,18 @@ static u32 xl_op_peek(const u8 *q, u32 n, u8 *r)
     }
     return o;
 }
+__attribute__((used, noinline)) u32 xl_rx(const struct tl_pkt *pk);
+__attribute__((naked)) void xl_ipin(void);
+/* a plain poke may not touch what keeps the link alive: the pages of the hook stub and of xl_rx (and the one after it, xl_rx has the handler inlined), xl_m */
+static u32 xl_guard(u32 a, u32 l)
+{
+    u32 e = a + l - 1u;
+    if (e < a) return 1;
+    if (xl_m && a < (u32)xl_m + sizeof *xl_m && e >= (u32)xl_m) return 1;
+    if (a < (((u32)xl_ipin & ~0xFFFu) + 0x1000u) && e >= ((u32)xl_ipin & ~0xFFFu)) return 1;
+    if (a < (((u32)xl_rx & ~0xFFFu) + 0x2000u) && e >= ((u32)xl_rx & ~0xFFFu)) return 1;
+    return 0;
+}
 static u32 xl_op_poke(const u8 *q, u32 n, u8 *r)
 {
     u32 cnt, k, o = 8; u32 used;
@@ -200,6 +218,7 @@ static u32 xl_op_poke(const u8 *q, u32 n, u8 *r)
         used += 8u + l;
         if (!l) st = 3;
         else if (tl_ro(a, l)) st = 1;                                               /* read-only image: cpoke */
+        else if (xl_guard(a, l)) st = 4;                                            /* our own DPC code pages, the frame pool, the sessions */
         else if (!xl_readable(a, l)) st = 2;
         else xl_cpy((void *)a, d, l);
         *(u16 *)(r + o) = (u16)st; o += 2;
@@ -239,24 +258,18 @@ static struct xl_sess *xl_find(u32 id, u32 now, u32 create)
     { struct xl_sess *s = &m->s[best]; u32 j; u8 *z = (u8 *)s; for (j = 0; j < sizeof *s; j++) z[j] = 0; s->id = id; }
     return &m->s[best];
 }
-static void xl_cold(void)
-{
-    __asm__ volatile("movw $0xCF9, %%dx\n\tmovb $0x0E, %%al\n\toutb %%al, %%dx" ::: "eax", "edx");
-}
 static void xl_handle(const u8 *ip, const u8 *udp, u32 n)
 {
     const u8 *q = udp + 8; u8 *rb = xl_m->rb, *r = rb + XL_HDR; struct xl_sess *s; struct xl_cent *c;
-    u32 op, session, seq, now, rl, due, hard = 0;
+    u32 op, session, seq, now, rl, due, dst;
     DEV_SCOPE();
     if (n < XL_HDR || *(const u32 *)q != XL_MAGIC || q[4] != XL_VER) { xl_cnt[4]++; return; }
     op = q[5]; session = *(const u32 *)(q + 8); seq = *(const u32 *)(q + 12);
     xl_pc_ip = *(const u32 *)(ip + 12); xl_cpy(xl_pc_mac, ip - 8, 6); xl_pc_port = *(const u16 *)udp; xl_pc_ok = 1;   /* the last client */
-    if (*(const u32 *)(ip + 16) != 0xFFFFFFFFu && ip[19] != 0xFFu) xl_my_ip = *(const u32 *)(ip + 16);                 /* unicast: the address it used for us */
-    else {                                                                                                              /* broadcast: the hello names the console's IP, else the old agent's, else the default */
-        xl_cnt[8]++;
-        if (op == 1u && n >= XL_HDR + 4u && *(const u32 *)(q + XL_HDR)) xl_my_ip = *(const u32 *)(q + XL_HDR);
-        else if (!xl_my_ip) xl_my_ip = telem_my_ip ? telem_my_ip : 0x144DFEA9u;
-    }
+    dst = *(const u32 *)(ip + 16);
+    if (dst == 0xFFFFFFFFu) xl_cnt[8]++;
+    if (op == 1u && n >= XL_HDR + 4u && *(const u32 *)(q + XL_HDR)) xl_my_ip = *(const u32 *)(q + XL_HDR);   /* the hello names the console's IP */
+    else if (!xl_my_ip) xl_my_ip = dst != 0xFFFFFFFFu ? dst : telem_my_ip ? telem_my_ip : 0x144DFEA9u;       /* else the address it used, the old agent's, the default */
     xl_cnt[0]++;
     now = rdtsc32();
     s = session ? xl_find(session, now, op == 1u) : 0;
@@ -279,22 +292,13 @@ static void xl_handle(const u8 *ip, const u8 *udp, u32 n)
     case 5: rl = xl_op_cpoke(q + XL_HDR, n - XL_HDR, r); break;
     case 6:
         if (n - XL_HDR < 4u || *(const u32 *)(q + XL_HDR) != 0x544F4F42u) { *(u32 *)r = XL_E_BAD; rl = 4; }   /* 'BOOT' */
-        else {                                                                      /* mode 0: the game thread's reboot request (the mod's cold-boot path, SMC reset); mode 1: the 0xCF9 reset from here */
-            u32 mode = n - XL_HDR >= 8u ? *(const u32 *)(q + XL_HDR + 4) : 0u;
-            if (mode > 1u) { *(u32 *)r = XL_E_BAD; rl = 4; }
-            else { *(u32 *)r = 0; rl = 4; if (mode) hard = 1; else telem_reboot_req = 1; }
-        }
+        else if (n - XL_HDR >= 8u && *(const u32 *)(q + XL_HDR + 4)) { *(u32 *)r = XL_E_BAD; rl = 4; }   /* only mode 0: a 0xCF9 reset from the DPC locked the console (hardware 12-08) */
+        else { *(u32 *)r = 0; rl = 4; telem_reboot_req = 1; }                        /* the game thread's reboot request: the mod's cold-boot path (SMC reset) */
         break;
     default: *(u32 *)r = XL_E_OP; rl = 4; break;
     }
     if (XL_HDR + rl <= XL_CMAX) { c->seq = seq; c->len = (u16)(XL_HDR + rl); xl_cpy(c->d, rb, XL_HDR + rl); }
     xl_send(rb, XL_HDR + rl);
-    if (hard) {                                            /* cold reset: let the reply reach the NIC first (as telem_crash_send) */
-        u8 *inst = XN_INST; volatile u32 t = 0;
-        if (inst) ((xn_txdpc_t)0x1B40D4)(inst);
-        while (t < 4000000u) t++;
-        xl_cold();
-    }
 }
 
 /* the hook's C half: 1 = consumed */
@@ -304,7 +308,8 @@ __attribute__((used, noinline)) u32 xl_rx(const struct tl_pkt *pk)
     if (len < 28u + XL_HDR || ip[0] != 0x45 || ip[9] != 17 || (ip[6] & 0x3Fu) || ip[7] || ip[22] != (u8)(XL_PORT >> 8) || ip[23] != (u8)XL_PORT) return 0;
     tot = ((u32)ip[2] << 8) | ip[3]; ul = ((u32)ip[24] << 8) | ip[25]; udp = ip + 20;
     if (!xl_m || tot > len || ul != tot - 20u) return 0;
-    if (*(const u16 *)(udp + 6) && xl_udpsum(ip, udp, ul) != 0xFFFFu) { xl_cnt[3]++; return 1; }
+    /* XNet's own IP checks come after this hook, so both checksums are ours: a bad IP header sum, a missing (0) or a wrong UDP sum is dropped */
+    if (xl_sum(ip, 20, 0) != 0xFFFFu || !*(const u16 *)(udp + 6) || xl_udpsum(ip, udp, ul) != 0xFFFFu) { xl_cnt[3]++; return 1; }
     xl_handle(ip, udp, ul - 8u);
     return 1;
 }
