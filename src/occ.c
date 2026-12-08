@@ -385,6 +385,7 @@ u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE nod
 
 #if defined(TELEM) || defined(PLAYTEST)
 #include "dev/dv_mem.c"                     /* dev / playtest-only memory: the dv_* allocators and the dv_mem counter (memory module; before fr.c, which reads its allocation table) */
+#include "dev/rsurv.c"                      /* #611: the RAM survival map probe behind the rs_req poke (TELEM builds only; docs/modules/dump.md) */
 #endif
 #if defined(FLIGHTREC)
 #include "dev/fr.c"                         /* telem-only flight recorder, after subsystem statics */

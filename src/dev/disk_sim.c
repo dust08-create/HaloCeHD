@@ -487,6 +487,7 @@ static void dk_tick(void)
 {
     u32 r = dk_req, now;
     if (!ap_done) ap_run();                                                    /* #599: the read-only APIC / NMI facts, once (apic_probe.c) */
+    { extern void rs_tick(void); rs_tick(); }                                  /* #611: the RAM survival probe (rsurv.c): the boot compare once, the rs_req poke */
     if (dkb_req || dkb_c.state == 1u) dkb_tick();                              /* #274: the bench, a slice per Present */
     if (hg_disk_slow < 3u) { if (!r) r = dk_req = hg_disk_slow + 1u; hg_disk_slow = 3u; }   /* the ini key disk_slow, read once (hang.c hg_ini) */
     if (!r) return;

@@ -563,7 +563,12 @@ static void fx_ini_clean(u8 *b, u32 n)
 #if defined(PLAYTEST) || defined(TELEM)
 void hg_ini(const u8 *ini);                                                  /* hang.c (#192): the ini's hang_s and the boot guard, once the ini is read */
 static u32 fx_ini_load0(u8 *buf, u32 cap);
+#ifdef TELEM
+void rs_early(void);                                                         /* rsurv.c (#611): the RAM survival compare, as early as D: allows */
+u32 fx_ini_load(u8 *buf, u32 cap) { u32 n = fx_ini_load0(buf, cap); hg_ini(buf); rs_early(); return n; }
+#else
 u32 fx_ini_load(u8 *buf, u32 cap) { u32 n = fx_ini_load0(buf, cap); hg_ini(buf); return n; }
+#endif
 static u32 fx_ini_load0(u8 *buf, u32 cap)
 #else
 static u32 fx_ini_load0(u8 *buf, u32 cap);
