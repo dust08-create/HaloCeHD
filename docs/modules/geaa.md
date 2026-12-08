@@ -154,3 +154,6 @@ Follow-up candidates (no fixes in #315; the owner's D-proc-108 lifts only when t
 5. sem_record (1.1 ms): branchy table lookup; a flat open-addressed key would cut the 22 mispredicts per 1k.
 6. Skinned exact + projection (1.1 - 1.3 ms combined): batch four vertices per SSE op (sems_projx is per vertex).
 7. CV_OUT / decal / occ_part / scenery record (~1.8 ms, memory bound by rule): prefetch the next record (P3 has no hardware prefetch) before the hash probe.
+
+## Fake VB headers (#622)
+Our VB headers (se_set.vbh, se_cvbh, semh_vbh, sep.vbh) are bound with D3DDevice_SetStreamSource, so D3D AddRefs and later Releases them. A header whose Common low bits are 0 reaches D3D destroy on the Release and is HeapFreed (C0000005 at 0x1637E, hw 12-08, msaa_menu=9: rigid-only menu draws bound the empty se_cur header). Rule: se_state binds the static se_nvbh while a set has no VB, and every memset of a set restores vbh.common = 0x100.

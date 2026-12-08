@@ -397,6 +397,9 @@ static u16 *se_list[SE_NL];
  * the last selection (positions, list) */
 static u32 se_crb, se_crbad, se_cfe[SE_CLN], se_cfa[SE_CLN], se_csl, se_chead, se_cok, se_ccn[SE_NL], se_cbn, se_cmn;
 static struct se_vbh se_cvbh[SE_CLN];
+/* Stream 0 while a set has no VB. D3D AddRefs / Releases whatever header it is given; a header whose count bits are 0 reaches D3D's destroy
+ * (free of the header's address) on the next SetStreamSource. Rigid-only draws (menu GEAA: no BSP set) must never bind an empty set's zeroed header (#622). */
+static struct se_vbh se_nvbh = { 0x100u, 0, 0 };
 static u16 *se_cl[SE_NL];
 static float *se_cbp;
 static u8 *se_cbk;
@@ -538,7 +541,7 @@ SE_NI void se_free(struct se_set *s)
     se_pfree(&s->p);
     if (s->vb) GS_KFREE(s->vb);
     if (s->vh) GS_KFREE(s->vh);
-    memset(s, 0, sizeof *s);
+    memset(s, 0, sizeof *s); s->vbh.common = 0x100u;               /* (a stale stream-0 binding of this header must never reach count 0) */
     if (SE_COUNT) { DEV_SCOPE(); seam_bst[SB_FREED]++; }
     se_apeak();
 }
@@ -1312,7 +1315,7 @@ SE_NI void se_state(const struct se_set *s, const struct se_fr *f, u32 *ps, u32 
     GC_SETRS(TF_RS_ABLEND, blend);
     if (blend) { GC_SETRS(TF_RS_SRCBLEND, TF_BL_SRCALPHA); GC_SETRS(TF_RS_DSTBLEND, TF_BL_INVSRCALPHA); GC_SETRS(TF_RS_BLENDOP, TF_BOP_ADD); }
     GC_SETRS(TF_RS_CWRITE, cw);
-    GC_SETVS(se_hr); GC_SETSTREAM(0, (u32)&s->vbh, 12); GC_SETINDICES(0, 0);
+    GC_SETVS(se_hr); GC_SETSTREAM(0, s->vb ? (u32)&s->vbh : (u32)&se_nvbh, 12); GC_SETINDICES(0, 0);
 }
 SE_NI void se_draw(const u16 *ix, u32 lines) { if (lines) { SE_DRAWIDX(SE_LINELIST, 2u * lines, ix); if (SE_COUNT) { DEV_SCOPE(); seam_st[SM_DRAWS]++; } } }
 #ifdef TELEM
@@ -2011,7 +2014,7 @@ SE_NI u32 se_retire(struct se_set *s)
     if (s == &se_cur) { se_dirty = 0; if (se_w.h) se_w.cancel = 1; }
     if (!s->drawn) { se_free(s); seam_bst[SB_RETIRED]++; return 1; }
     if (se_old.st) return 0;                                         /* a second drawn set cannot displace a pending old one */
-    se_old = *s; memset(s, 0, sizeof *s); seam_bst[SB_RETIRED]++;
+    se_old = *s; memset(s, 0, sizeof *s); s->vbh.common = 0x100u; seam_bst[SB_RETIRED]++;
     se_fdrawn = 1;
     return 1;
 }
