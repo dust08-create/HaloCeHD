@@ -108,7 +108,7 @@ _Static_assert(PQ_SND == PFI_SND && PQ_NETG == PFI_NETG && PQ_NETF == PFI_NETF &
 #define PQ_CULL_LAST PQ_CULL_RECT
 #endif
 _Static_assert(PQ_CULL_TRI == PQ_CULL_RECT + 1 && PQ_CULL_RAS == PQ_CULL_RECT + 2 && PQ_CULL_HYB == PQ_CULL_RECT + 3 || PQT_CULL_TRI > PF_LEVEL, "pf.c: the culler's parts are contiguous rows of pf_q.h");
-_Static_assert(PQ_CULL_DEC == PQ_DEC_BOX + 1 && PQ_GOV_DEC == PQ_DEC_BOX + 2, "pf.c: the decal meters are contiguous rows of pf_q.h");
+_Static_assert(PQ_CULL_DEC == PQ_DEC_BOX + 1 && PQ_GOV_DEC == PQ_DEC_BOX + 2 || PQT_DEC_BOX > PF_LEVEL, "pf.c: the decal meters are contiguous rows of pf_q.h");
 _Static_assert(PQ_REST == PF_SITE_LAST + 5 && PQ_CULL == PF_SITE_LAST + 1 && PQ_TICK == 4, "pf.c: the legacy fa_* aliases need the bucket order of pf_q.h");
 
 u32 pf_tsc_us = 733;                                 /* the ONE TSC per us (#370): valid from boot (733 until measured); asm tsc_calibrate writes it directly (asm g_tsc_per_us is an alias, gov_tsc_us the patch name) */
@@ -355,11 +355,13 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
     pf_us[PQ_FRAME_CPU] = cpu_us; pf_us[PQ_FRAME_WALL] = frame_us; pf_us[PQ_GPU_WAITED] = gw_us;
     {   /* the culler (#339 S2): its spans + the sampled obj_rect0 leaf scaled by its exact count; the children are inside it */
 #ifdef TELEM
-        pf_stamps_rect_last = 2u * (((pf_cnt[PQ_CULL_RECT] + 7u) >> 3) + ((pf_cnt[PQ_CULL_DEC] + 7u) >> 3) + ((pf_cnt[PQ_DEC_BOX] + 7u) >> 3) + ((pf_cnt[PQ_GOV_DEC] + 7u) >> 3));
+        pf_stamps_rect_last = 2u * (((pf_cnt[PQ_CULL_RECT] + 7u) >> 3) + ((pf_cnt[PQ_CULL_DEC] + 7u) >> 3) + ((pf_cnt[PQ_DEC_BOX] + 7u) >> 3) + ((pf_cnt[PQ_GOV_DEC] + 7u) >> 3));   /* (the decal rows are at least PLAY: a TELEM build has them) */
 #endif
-        for (i = PQ_DEC_BOX; i <= PQ_GOV_DEC; i++) pf_cyc[i] = pf_leaf_cyc(i);   /* the decal leaves (#542; contiguous in pf_q.h), scaled in place */
-        pf_cyc[PQ_CULL] += pf_cyc[PQ_CULL_DEC]; pf_cyc[PQ_GOV] += pf_cyc[PQ_GOV_DEC];   /* the occlusion test is culling, the LOD and the stacking limit are governor time (D-arch-126) */
-        for (i = PQ_DEC_BOX; i <= PQ_GOV_DEC; i++) { pf_us[i] = pf_cyc[i] / k; pf_cyc[i] = pf_cnt[i] = 0; }
+        if (PF_ON(DEC_BOX)) {                             /* the decal leaves (#542; three contiguous rows of pf_q.h, one tier), scaled in place */
+            for (i = PQ_DEC_BOX; i <= PQ_GOV_DEC; i++) pf_cyc[i] = pf_leaf_cyc(i);
+            pf_cyc[PQ_CULL] += pf_cyc[PQ_CULL_DEC]; pf_cyc[PQ_GOV] += pf_cyc[PQ_GOV_DEC];   /* the occlusion test is culling, the LOD and the stacking limit are governor time (D-arch-126) */
+            for (i = PQ_DEC_BOX; i <= PQ_GOV_DEC; i++) { pf_us[i] = pf_cyc[i] / k; pf_cyc[i] = pf_cnt[i] = 0; }
+        }
         pf_cyc[PQ_CULL_RECT] = pf_leaf_cyc(PQ_CULL_RECT);             /* (the leaf scaled in place) */
         pf_cyc[PQ_CULL] += pf_cyc[PQ_CULL_RECT];          /* (spans + the scaled leaf) */
 #ifdef TELEM
