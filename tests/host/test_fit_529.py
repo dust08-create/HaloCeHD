@@ -1,0 +1,158 @@
+"""#529 (#487 S4): the fit check prices the restore from measured walls, checks every command against its own per-call --budget, and a job deploy step is capped.
+Fixture TSV / jsonl ledgers in a temp agent dir (HW_AGENT_DIR); no console, no lease."""
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'tools')); sys.path.insert(0, str(ROOT / 'tools' / 'measure'))
+import hw
+import img319_job as IJ
+
+
+def split(text):
+    cmds, cur = [], []
+    for x in text.split():
+        if x == ';;':
+            if cur: cmds.append(cur); cur = []
+        else: cur.append(x)
+    if cur: cmds.append(cur)
+    return cmds
+
+
+def cmd_at(c):
+    i = 0
+    while i < len(c) - 1 and c[i].startswith('--'): i += 2 if c[i] in hw.VALUE_FLAGS else 1
+    return i
+
+
+class Base(unittest.TestCase):
+    def setUp(s):
+        s.tmp = tempfile.TemporaryDirectory(); s.addCleanup(s.tmp.cleanup)
+        s.ag = Path(s.tmp.name) / 'agent'; s.ag.mkdir(); (s.ag / 'hw_log.jsonl').write_text('')
+        old = os.environ.get('HW_AGENT_DIR'); os.environ['HW_AGENT_DIR'] = str(s.ag)
+        s.addCleanup(lambda: os.environ.pop('HW_AGENT_DIR') if old is None else os.environ.__setitem__('HW_AGENT_DIR', old))
+
+
+class RestorePrice(Base):
+    OLD = 620.0
+
+    def steps(s, walls, rc='0', word='restore'):
+        (s.ag / 'step_wall.tsv').write_text(''.join('hk-%d\t\t3\t%s\tabc\t%s\t%.1f\t2026-12-07T10:00:00Z\n' % (i, word, rc, w) for i, w in enumerate(walls)))
+
+    def hk(s, jobs):
+        with open(s.ag / 'hw_log.jsonl', 'w') as f:
+            for name, rc, sec in jobs:
+                f.write(json.dumps({'t': 'x', 'kind': 'job', 'cmd': 'start', 'args': {'job': name}}) + '\n')
+                f.write(json.dumps({'t': 'x', 'kind': 'job', 'cmd': 'end', 'args': {'job': name}, 'result': json.dumps({'rc': rc}), 'seconds': sec}) + '\n')
+
+    def test_no_data_or_too_few_is_the_old_620_s(s):
+        s.assertEqual(IJ.restore_s(hw), s.OLD)
+        s.steps([150] * (IJ.RESTORE_MIN_N - 1)); s.assertEqual(IJ.restore_s(hw), s.OLD)
+        s.assertIn('worst case', IJ.restore_wall_s(hw)[1])
+
+    def test_step_rows_give_p90_with_a_floor_never_above_the_old_value(s):
+        s.steps([150] * 18 + [190, 190]); s.assertEqual(IJ.restore_s(hw), 200.0)        # p90 190: the 200 s floor
+        s.steps([150] * 15 + [250] * 5); s.assertEqual(IJ.restore_s(hw), 250.0)
+        s.steps([150] * 15 + [900] * 5); s.assertEqual(IJ.restore_s(hw), s.OLD)
+        s.steps([900] * 30 + [210] * 20); s.assertEqual(IJ.restore_s(hw), 210.0)       # only the last 20 count
+        s.assertIn('p90 210 s', IJ.restore_wall_s(hw)[1])
+
+    def test_failed_steps_and_other_words_are_ignored(s):
+        s.steps([100] * 30, rc='1'); s.assertEqual(IJ.restore_s(hw), s.OLD)
+        s.steps([100] * 30, word='ensure_build'); s.assertEqual(IJ.restore_s(hw), s.OLD)
+
+    def test_hk_restore_jobs_are_the_fallback_ledger(s):
+        jobs = [('hk-restore-%d' % i, 0, w) for i, w in enumerate([166, 166, 172, 172, 184, 202, 205, 207])] + [('hk-restore-x', 1, 493.0), ('hk-071-default', 0, 999.0), ('409-r5b', 0, 999.0)]
+        s.hk(jobs); s.assertEqual(IJ.restore_s(hw), 207.0)                              # today's data: p90 of the clean restores
+        s.steps([300] * 6); s.assertEqual(IJ.restore_s(hw), 300.0)                      # step rows win when present
+
+    def test_the_restore_is_reserved_only_with_restore(s):
+        s.steps([210] * 10)
+        rows, run, link, rest = IJ.fit_plan(hw, split('health'), None, cmd_at); s.assertEqual(rest, 0.0)
+        rows, run, link, rest = IJ.fit_plan(hw, split('health'), 't261mrpta', cmd_at); s.assertEqual(rest, 210.0)
+
+
+class BudgetCheck(Base):
+    def walls(s, ws, size=3200000):
+        (s.ag / 'deploy_wall.tsv').write_text(''.join('2026-12-07T10:00:%02d\tt%d\t%d\t%.1f\n' % (i % 60, i, size, w) for i, w in enumerate(ws)))
+
+    def test_r5b_style_plan_warns_for_the_150_s_budget(s):
+        out = IJ.budget_problems(hw, split('ensure_build tag=t409r2pta retry=true ;; sleep 12 ;; to_game map=c40 ;; wait-map 90 ;; poke addr=x hex=01 ;; screenshot fetch=true'), cmd_at)
+        s.assertEqual(len(out), 2, out)                                                   # the deploy (420 s worst case) and to_game (step deadline); the shot, poke, sleep fit 150 s
+        s.assertIn('add --budget 900 before ensure_build', out[0]); s.assertIn('add --budget 900 before to_game', out[1])
+
+    def test_a_budget_flag_silences_it_and_the_measured_price_is_used(s):
+        plan = '--budget 900 ensure_build tag=t409r2pta retry=true ;; --budget 900 to_game map=c40'
+        s.assertEqual(IJ.budget_problems(hw, split(plan), cmd_at), [])
+        s.walls([100] * 30)                                                               # measured p90 100 s: floor 150 s, not above the 150 s default budget
+        s.assertEqual(IJ.budget_problems(hw, split('ensure_build tag=t409r2pta'), cmd_at), [])
+        s.assertEqual(len(IJ.budget_problems(hw, split('--budget 100 ensure_build tag=t409r2pta'), cmd_at)), 1)
+
+    def test_fit_report_prints_warn_lines_and_still_fits_the_ticket_level(s):
+        (s.ag / 'hw_log.jsonl').write_text('')
+        out = []; ok = IJ.fit_report(hw, split('ensure_build tag=tx ;; health'), None, 529, cmd_at=cmd_at, out=out.append)
+        s.assertTrue(ok, out); s.assertTrue(any(x.startswith('WARN per-call budget') and 'add --budget 900 before ensure_build' in x for x in out), out)
+        s.assertTrue(out[-1].startswith('FITS'))
+
+
+class TicketLevel(unittest.TestCase):
+    """the r4b / r5b-style plan at the 3000 s ticket level (30 min + a 20 min waiver), with a restore priced from measured walls"""
+    PLAN = ('ensure_build tag=t409r2pta retry=true ;; sleep 12 ;; to_game map=c40 ;; wait-map 90 ;; sleep 6 ;; poke addr=set_res_sp hex=02 ;; poke addr=telem_apply_req hex=01 ;; sleep 20 ;; health '
+            ';; screenshot fetch=true ;; health ;; peek addr=g_rtt_count ;; screenshot fetch=true ;; health ;; screenshot fetch=true ;; health')
+
+    def setUp(s):
+        s.tmp = tempfile.TemporaryDirectory(); s.addCleanup(s.tmp.cleanup)
+        s.ag = Path(s.tmp.name) / 'agent'; s.ag.mkdir(); s.cfg = Path(s.tmp.name) / 'console_budget.tsv'
+        old = (hw.AG, hw.BUDGET_FILE, os.environ.get('HW_AGENT_DIR'))
+        def undo():
+            hw.AG, hw.BUDGET_FILE = old[0], old[1]
+            os.environ.pop('HW_AGENT_DIR') if old[2] is None else os.environ.__setitem__('HW_AGENT_DIR', old[2])
+        s.addCleanup(undo); hw.AG = str(s.ag); hw.BUDGET_FILE = str(s.cfg); os.environ['HW_AGENT_DIR'] = str(s.ag)
+        (s.ag / 'hw_log.jsonl').write_text(''); s.cfg.write_text('default\tt261mrpta\nwaiver\t409\t20\towner test\n')
+        (s.ag / 'step_wall.tsv').write_text(''.join('hk-%d\t\t3\trestore\tabc\t0\t%.1f\t2026-12-07T10:00:00Z\n' % (i, w) for i, w in enumerate([166, 166, 172, 172, 184, 202, 205, 207])))
+
+    def fit(s, text, restore=None):
+        out = []; ok = IJ.fit_report(hw, split(text), restore, 409, cmd_at=cmd_at, out=out.append); return ok, out
+
+    def test_fits_at_3000_s_with_the_restore_priced_from_history(s):
+        ok, out = s.fit('--budget 900 ' + s.PLAN.replace(';; to_game', ';; --budget 900 to_game'), restore='t261mrpta')
+        s.assertTrue(ok, out); s.assertTrue(out[-1].startswith('FITS'), out)
+        s.assertFalse([x for x in out if x.startswith('WARN')], out)
+        s.assertTrue(any(x.startswith('restore reserved at 207 s: p90 207 s') for x in out), out)
+
+    def test_r5b_plan_fits_but_warns_about_its_150_s_budget(s):
+        ok, out = s.fit('--budget 150 ' + s.PLAN)
+        s.assertTrue(ok, out); w = [x for x in out if x.startswith('WARN')]
+        s.assertTrue(any('add --budget 900 before ensure_build' in x for x in w), w); s.assertTrue(any('before to_game' in x for x in w), w)
+        s.assertEqual(IJ.restore_s(hw), 207.0)
+
+
+class DeployStepCap(unittest.TestCase):
+    def test_constant_is_300_and_inside_the_deploy_wait(s):
+        s.assertEqual(hw.DEPLOY_STEP_CAP_S, 300.0); s.assertLess(hw.DEPLOY_STEP_CAP_S, hw.DEPLOY_WAIT)
+
+    def test_a_job_deploy_wait_ends_pending_at_the_cap(s):
+        """the real hw._agent1 with a mailbox that never answers: the wait is cut at the cap (shrunk through TS) and ends as Pending naming the attach path"""
+        seen = []
+        saved = {k: getattr(hw, k) for k in ('JOB', 'DRY', 'wait_result', 'need_job', 'need', '_own_queue_wait', '_write_inbox', 'log', 'DEADLINE', 'JOB_END', 'TS', 'MAILBOX_S', 'DEPLOY_STEP_CAP_S')}
+        def wr(cid, end): seen.append(end - time.time()); raise hw._Timeout()
+        try:
+            hw.JOB, hw.DRY, hw.DEADLINE, hw.JOB_END, hw.TS, hw.MAILBOX_S = True, None, None, None, 1.0, 5.0
+            hw.wait_result, hw.need_job, hw.need, hw._own_queue_wait, hw._write_inbox, hw.log = wr, lambda *a, **k: None, lambda *a, **k: None, lambda *a, **k: None, lambda *a, **k: None, lambda *a, **k: None
+            with s.assertRaises(hw.Pending) as cm: hw._agent1('deploy_net', hw.DEPLOY_WAIT, resumable=True, xbe='mod/builds/x.xbe')
+            s.assertIn('ensure_build again to attach', str(cm.exception)); s.assertIn('300 s step cap', str(cm.exception))
+            s.assertAlmostEqual(seen[0], 300.0, delta=2.0)                                # cut at the cap, not at the 405 s wait
+            hw.JOB = False; del seen[:]                                                   # outside a job: unchanged
+            with s.assertRaises(hw.Pending) as cm: hw._agent1('deploy_net', hw.DEPLOY_WAIT, resumable=True, xbe='mod/builds/x.xbe')
+            s.assertAlmostEqual(seen[0], hw.DEPLOY_WAIT + 5.0, delta=2.0); s.assertNotIn('step cap', str(cm.exception))
+        finally:
+            for k, v in saved.items(): setattr(hw, k, v)
+
+
+if __name__ == '__main__':
+    unittest.main()

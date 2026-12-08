@@ -86,6 +86,7 @@ TTL, BUDGET = 600, 150.0                           # ttl must be >= 2 x BUDGET (
 VOID_AGE = 10.0                                    # an empty lease record older than this (by mtime): its writer died
 MARGIN = 10.0                                      # s of lease left over after any command
 CAPTURE_PIECE, DEPLOY_WAIT = 110.0, 400            # capture piece (fits one default call), deploy_net wait (s)
+DEPLOY_STEP_CAP_S = 300.0                          # #529: in a job one deploy step (a send, or an attach) waits at most this long (x TS), then ends as Pending: `ensure_build again attaches` (r5e: a hung deploy ate a whole job)
 SNAP_IO_S = 2.0                                    # real s added to a status.json snapshot window (mount latency)
 MAILBOX_S = float(os.environ.get('HW_MAILBOX_S', 5.0))                                   # real s on top of every command's wait, never scaled by TS: the agent's
                                                    # inbox poll (0.5 s) + read delay (0.2 s) + result write + 10-50 ms per
@@ -1382,9 +1383,11 @@ def _agent1(cmd, wait=30, resumable=False, io_s=0.0, **a):
             raise
         end = time.time() + allow
         if DEADLINE: end = min(end, DEADLINE)          # (non-resumable: the pre-check already keeps it inside)
+        capped = resumable and JOB and cmd == 'deploy_net' and time.time() + DEPLOY_STEP_CAP_S * TS < end      # #529: one hung deploy must not eat the job
+        if capped: end = time.time() + DEPLOY_STEP_CAP_S * TS
         try: r = wait_result(cid, end)
         except _Timeout:
-            if resumable: raise Pending('%s %s still running; run ensure_build again to attach to it' % (cmd, cid))
+            if resumable: raise Pending('%s %s still running%s; run ensure_build again to attach to it' % (cmd, cid, ' after the %.0f s step cap' % DEPLOY_STEP_CAP_S if capped else ''))
             raise Unknown('%s sent as %s, no result in %.1f s: outcome unknown. Do NOT re-run blindly: check `inflight` and `state`' % (cmd, cid, allow))
         log('result', cmd, a, r if r.get('ok') else {'error': r.get('error')}, id=cid)
     if not r.get('ok'):
@@ -2765,6 +2768,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
     for cid, x in _deploys():
         if x != xbe: raise HwError('the agent is deploying %s (%s); not starting %s' % (x, cid, xbe))
         end = time.time() + DEPLOY_WAIT * TS + MAILBOX_S
+        if JOB: end = min(end, time.time() + DEPLOY_STEP_CAP_S * TS)       # #529: an attach waits at most one step cap, then Pending again
         if DEADLINE: end = min(end, DEADLINE)
         n, cur = _top()
         if cur and cur.get('expires'): end = min(end, cur['expires'] - 5)
