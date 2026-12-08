@@ -18,9 +18,9 @@
 #pragma GCC optimize("Os")
 
 #define UI_LIST_COUNT   11u             /* (the asm no longer mirrors the list, page and row counts: only C reads them since #413) */
-#define UI_PAGE_COUNT   5u              /* PAGE_COUNT */
+#define UI_PAGE_COUNT   6u             /* PAGE_COUNT */
 #define UI_PAGE_MAXR    6u              /* PAGE_MAXR */
-#define UI_OPT_COUNT    24u             /* MOD_OPT_COUNT */
+#define UI_OPT_COUNT    25u            /* MOD_OPT_COUNT */
 /* GCC pads every array of 32 B or more to 32 B on x86 unless an alignment is stated: the strings and tables ask for what the asm had */
 #define UI_A2           __attribute__((aligned(2)))
 #define UI_A4           __attribute__((aligned(4)))
@@ -78,13 +78,15 @@ static const u16 s_pg_res[] UI_A2 = u"RESOLUTION";
 static const u16 s_pg_aa[] UI_A2 = u"ANTI-ALIASING";
 static const u16 s_pg_fps[] UI_A2 = u"FRAME RATE & VSYNC";
 static const u16 s_pg_adv[] UI_A2 = u"ADVANCED";
+static const u16 s_pg_dyn[] UI_A2 = u"DYNAMIC RESOLUTION";
 static const u16 h_lk0[] UI_A2 = u"Halo HD mod settings.";
-static const u16 h_lk1[] UI_A2 = u"Resolution for the main menu, campaign and\r\nmultiplayer, upscale filter, dynamic resolution.";
+static const u16 h_lk1[] UI_A2 = u"Resolution for the main menu, campaign and\r\nmultiplayer, and the upscale filter.";
 static const u16 h_lk2[] UI_A2 = u"Anti-aliasing for the main menu, campaign and\r\nmultiplayer, and texture filtering.";
 static const u16 h_lk3[] UI_A2 = u"Target frame rate and v-sync for the main menu,\r\ncampaign and multiplayer.";
-static const u16 h_lk4[] UI_A2 = u"Adaptive quality, culling, stats overlay,\r\nscreenshot buttons, dynamic resolution range.";
+static const u16 h_lk4[] UI_A2 = u"Adaptive quality, culling, stats overlay,\r\nscreenshot buttons.";
+static const u16 h_lk5[] UI_A2 = u"Dynamic resolution for the main menu, campaign and\r\nmultiplayer, and its highest and lowest resolution.";
 static const u16 h_dy0[] UI_A2 = u"Fixed resolution (the RESOLUTION setting for\r\nthis mode).";
-static const u16 h_dy1[] UI_A2 = u"3D resolution drops toward MIN (ADVANCED) to hold\r\nthe FRAME RATE. HUD stays sharp. Forces V-sync.";
+static const u16 h_dy1[] UI_A2 = u"3D resolution drops toward DYN RES MIN to hold\r\nthe FRAME RATE. HUD stays sharp. Forces V-sync.";
 static const u16 h_dx0[] UI_A2 = u"Highest 3D resolution (720p output; HUD/UI\r\nalways at 720p).";
 static const u16 h_dn0[] UI_A2 = u"Lowest 3D resolution it may drop to.";
 static const u16 h_fp0[] UI_A2 = u"30 FPS target (original cap). Slow frames are\r\npaced evenly; objects drawn between game ticks.";
@@ -147,6 +149,7 @@ static const u16 s_lbl_stats[] UI_A2 = u"STATS OVERLAY:";
 static const u16 s_lbl_shot[] UI_A2 = u"SCREENSHOT KEYS:";
 static const u16 s_lbl_vsync_menu[] UI_A2 = u"VSYNC (MENU):";
 static const u16 s_lbl_fps_menu[] UI_A2 = u"FRAME RATE (MENU):";
+static const u16 s_lbl_dyn_menu[] UI_A2 = u"DYNAMIC RES (MENU):";
 static const u16 s_lbl_dyn_sp[] UI_A2 = u"DYNAMIC RES (SP):";
 static const u16 s_lbl_dyn_mp[] UI_A2 = u"DYNAMIC RES (MP):";
 static const u16 s_lbl_dyn_max[] UI_A2 = u"DYN RES MAX:";
@@ -216,6 +219,7 @@ u8 set_vsync_menu;                      /* ON (per map type; 0 ON / 1 SOFT / 2 A
 u8 set_vsync_sp;
 u8 set_vsync_mp;
 u8 set_fps_menu;                        /* 30 (per map type) */
+u8 set_dyn_menu;                        /* dynamic resolution, main menu (OFF; ini dynres_menu, #514) */
 u8 set_dyn_sp;                          /* dynamic resolution */
 u8 set_dyn_mp;
 u8 set_dyn_max;                         /* 1280x720 */
@@ -292,10 +296,11 @@ const struct ui_opt mod_options[UI_OPT_COUNT] UI_A4 = {
     UI_OPT(s_lbl_texf_mp,    8, set_texf_mp,    help_texf,     "texture_filter_mp"),
     UI_OPT(s_lbl_popts,      1, set_popts,      help_popts,    "adaptive_quality"),   /* governor ADAPTIVE QUALITY */
     UI_OPT(s_lbl_occ,        1, set_occ,        help_occ,      "occlusion_culling"),
+    UI_OPT(s_lbl_dyn_menu,   1, set_dyn_menu,   help_dyn,      "dynres_menu"),   /* appended (#514): ini key order = row order */
     /* Triple buffering and interpolation are always on. Dynamic resolution uses FRAME RATE; AA follows the mode, FULL STATS supplies
      * performance counters, and VSYNC SOFT controls top-band tearing. */
 };
-_Static_assert(sizeof(mod_options) / sizeof(mod_options[0]) == 24, "MOD_OPT_COUNT (20_menu.asm)");
+_Static_assert(sizeof(mod_options) / sizeof(mod_options[0]) == 25, "MOD_OPT_COUNT (20_menu.asm)");
 
 /* ---------------------------------------------------------------------------
  * Pages: root + sub menus. A row is an option index (into mod_options) or UI_LINK(p) = a row that opens page p. Page 0 = root (opened by
@@ -303,25 +308,26 @@ _Static_assert(sizeof(mod_options) / sizeof(mod_options[0]) == 24, "MOD_OPT_COUN
  * ------------------------------------------------------------------------- */
 enum {
     O_RES_MENU, O_RES_SP, O_RES_MP, O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_FILTER, O_STATS, O_SHOT, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP,
-    O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP, O_POPTS, O_OCC
+    O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP, O_POPTS, O_OCC, O_DYN_MENU
 };
 /* the root page: four rows that open the sub pages (links only: ui_menu.c asserts it, the live-apply of a root row is gone) */
-#define UI_ROOT_ROWS    UI_LINK(1), UI_LINK(2), UI_LINK(3), UI_LINK(4)
-#define UI_ROOT_N       4u
-#define UI_ROOT_ALL_LINKS ((UI_LINK(1) & UI_LINK(2) & UI_LINK(3) & UI_LINK(4) & 0x8000u) != 0 && sizeof((const u32[]){ UI_ROOT_ROWS }) == UI_ROOT_N * sizeof(u32))
+#define UI_ROOT_ROWS    UI_LINK(1), UI_LINK(2), UI_LINK(3), UI_LINK(4), UI_LINK(5)
+#define UI_ROOT_N       5u
+#define UI_ROOT_ALL_LINKS ((UI_LINK(1) & UI_LINK(2) & UI_LINK(3) & UI_LINK(4) & UI_LINK(5) & 0x8000u) != 0 && sizeof((const u32[]){ UI_ROOT_ROWS }) == UI_ROOT_N * sizeof(u32))
 struct ui_page { const u16 *title; const u16 *link_help; u32 rows_n; u32 row[UI_PAGE_MAXR]; };
 _Static_assert(sizeof(struct ui_page) == 36 && UI_PAGE_MAXR == 6, "mod_pages row: 12 + 4 * PAGE_MAXR (read by ui_menu.c / ui_inject.c)");
 const struct ui_page mod_pages[UI_PAGE_COUNT] UI_A4 = {
     { s_header, h_lk0, UI_ROOT_N, { UI_ROOT_ROWS, 0, 0 } },
-    { s_pg_res, h_lk1, 6, { O_RES_MENU, O_RES_SP, O_RES_MP, O_FILTER, O_DYN_SP, O_DYN_MP } },
+    { s_pg_res, h_lk1, 4, { O_RES_MENU, O_RES_SP, O_RES_MP, O_FILTER, 0, 0 } },
     { s_pg_aa,  h_lk2, 6, { O_MSAA_MENU, O_MSAA_SP, O_MSAA_MP, O_TEXF_MENU, O_TEXF_SP, O_TEXF_MP } },
     { s_pg_fps, h_lk3, 6, { O_FPS_MENU, O_FPS_SP, O_FPS_MP, O_VSYNC_MENU, O_VSYNC_SP, O_VSYNC_MP } },
-    { s_pg_adv, h_lk4, 6, { O_POPTS, O_OCC, O_STATS, O_SHOT, O_DYN_MAX, O_DYN_MIN } },
+    { s_pg_adv, h_lk4, 4, { O_POPTS, O_OCC, O_STATS, O_SHOT, 0, 0 } },
+    { s_pg_dyn, h_lk5, 5, { O_DYN_MENU, O_DYN_SP, O_DYN_MP, O_DYN_MAX, O_DYN_MIN, 0 } },
 };
-_Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 5, "PAGE_COUNT");
+_Static_assert(sizeof(mod_pages) / sizeof(mod_pages[0]) == 6, "PAGE_COUNT");
 _Static_assert(O_MSAA_MENU == 3 && UI_AA_LIST == 2, "O_MSAA_MENU (ui_menu.c) / AA_LIST_ID (20_menu.asm, 60_debug_tools.asm)");
 /* new-tag count the injection allocates (ui_inject.c K_TOTAL): K_PAGES + PAGE_COUNT * PAGE_K = (1 + 2 * lists) + pages * (6 + 2 * PAGE_MAXR) */
-_Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) == 113, "K_TOTAL (ui_inject.c)");
+_Static_assert(1 + 2 * UI_LIST_COUNT + UI_PAGE_COUNT * (6 + 2 * UI_PAGE_MAXR) == 131, "K_TOTAL (ui_inject.c)");
 
 /* description pic remap for the 6-item profile edit list (the bitmap has 5 pics) */
 const u16 edit_pic_map[6] UI_A2 = { 0, 1, 2, 3, 2, 4 };
