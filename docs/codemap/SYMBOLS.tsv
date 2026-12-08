@@ -115,9 +115,9 @@ gm_common	label	src/asm/40_gpu_timing.asm	452	-
 scope_wrap	label	src/asm/40_gpu_timing.asm	466	markers 23/24 around it so the old POST phase splits into GLOW / SCOPE / HUD
 vsm_hook	label	src/asm/40_gpu_timing.asm	495	Entry stack: [esp] 0x7E410, +4 -96, +8 rows, +0xC 8; 0x7E2F0's own arguments z0 / z1 at +0xA0 / +0xA4.
 nup_hook	label	src/asm/40_gpu_timing.asm	533	reads only its stack arguments, 0x7E530 returns next). ~12 instructions per object (+ the hw 60.. row coverage, g_c36[0]).
-clr_hook	label	src/asm/41_clear.asm	9	PERF OPTS on + bit 0.
-clr_fix	label	src/asm/41_clear.asm	57	(alpha-tested holes, sky-less areas, gaps). No buffer this window -> the full colour clear.
-popts_hotkey	label	src/asm/41_clear.asm	81	-
+clr_hook	label	src/asm/41_clear.asm	5	colour clear is owed to clr_fix). Glue only: target 0 (DI), inside render_window's window begin (g_wb_flag from gm_wb).
+clr_fix	label	src/asm/41_clear.asm	30	dropped (gown_clrfix, C: the culler's open tiles, or the full clear with no buffer this window).
+popts_hotkey	label	src/asm/41_clear.asm	44	perf_disable; also applies the menu's OCCLUSION CULLING and runs the remaining BACK combos (A/B slots, stats tier)
 gov_tick	label	src/asm/42_gov_glue_ab.asm	9	-
 gov_step	label	src/asm/42_gov_glue_ab.asm	40	-
 stats_tier	label	src/asm/42_gov_glue_ab.asm	247	not DEV = window begin + end only, DEV = all)
@@ -890,37 +890,38 @@ hybrid_begin	func	src/gpu_hybrid.c	322	Start of the 3D view (single player view 
 hybrid_end	func	src/gpu_hybrid.c	359	Once per frame from the present hook (the stub tests g_hy_active): put back what hybrid_begin saved, so the next frame starts from the 854x480 logical state.
 cine_overlay	func	src/gpu_hybrid.c	373	put the scaled bounds and rects back, and the full viewport.
 vp_halo	func	src/gpu_hybrid.c	381	CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport), ANA UI state, the screen case: the viewport Halo built, x * 640 / 854
-gown_bump	func	src/gpu_own.c	122	-
-gown_begin	func	src/gpu_own.c	129	-
-gown_end	func	src/gpu_own.c	144	-
-gown_landed	func	src/gpu_own.c	165	a report entry (gown_report / gown_stamp) the GPU has written: status != -1 (shared by cv0.c and occ_hyb.c)
-gown_rawok	func	src/gpu_own.c	168	rule R1 for every raw report / zpass word (also the zpass enable / CLEAR_REPORT_VALUE of seam.c's telem probes)
-gown_report	func	src/gpu_own.c	173	-
-gown_idle	func	src/gpu_own.c	181	back. -> 1 = pushed
-gown_stamp	func	src/gpu_own.c	191	-
-gown_rt_size	func	src/gpu_own.c	205	no depth, unsupported depth layout / format, bad pitch or unknown scale. No new surface binding or shadow writes.
-gown_clamp_rects	func	src/gpu_own.c	237	-
-gown_clear_real	func	src/gpu_own.c	258	body still clips each rectangle to the viewport and converts to inclusive GPU coordinates.
-gown_clear	func	src/gpu_own.c	262	-
-gown_clrfix	func	src/gpu_own.c	276	-
-b42_clear	func	src/gpu_own.c	302	-
-gown_tkind	func	src/gpu_own.c	321	-
-gown_unbind	func	src/gpu_own.c	335	(SetTexture(s, NULL) x 4): stock never relies on a binding surviving into the next frame.
-gown_res_begin	func	src/gpu_own.c	346	-
-gown_res_end	func	src/gpu_own.c	356	-
-gown_ckf	func	src/gpu_own.c	381	-
-gown_who	func	src/gpu_own.c	393	the region whose words contain address a (newest first), else GOR_FRAME (D3D / Halo)
-gown_inpage	func	src/gpu_own.c	403	-
-gown_meth	func	src/gpu_own.c	414	-
-gown_replay	func	src/gpu_own.c	446	(legal once the GPU passed this use: pbj_free), to that later use's END (the word before it is a JUMP to the same copy).
-gown_scan	func	src/gpu_own.c	471	as a replay and the scan goes on after it; anything else that is not a method packet is a violation and stops the scan
-gown_begin_chk	func	src/gpu_own.c	502	reset freed (a texture header whose Data is an old frame buffer that is not one of the current ones)
-gown_region_done	func	src/gpu_own.c	519	-
-gown_frame	func	src/gpu_own.c	541	draws, indices, replayed indices
-gown_pbj_race	func	src/gpu_own.c	551	index-cache race check (occ_pbj.c, CHECK only): 1 = the GPU is inside [va, end) right now (do not re-patch that copy)
-gown_dpc_hook	func	src/gpu_own.c	563	This is an entry-time candidate, not proof that D3D's later re-read still takes the int3.
-gown_ckf	func	src/gpu_own.c	594	-
-gown_pbj_race	func	src/gpu_own.c	595	-
+gown_bump	func	src/gpu_own.c	123	-
+gown_begin	func	src/gpu_own.c	130	-
+gown_end	func	src/gpu_own.c	145	-
+gown_landed	func	src/gpu_own.c	166	a report entry (gown_report / gown_stamp) the GPU has written: status != -1 (shared by cv0.c and occ_hyb.c)
+gown_rawok	func	src/gpu_own.c	169	rule R1 for every raw report / zpass word (also the zpass enable / CLEAR_REPORT_VALUE of seam.c's telem probes)
+gown_report	func	src/gpu_own.c	174	-
+gown_idle	func	src/gpu_own.c	182	back. -> 1 = pushed
+gown_stamp	func	src/gpu_own.c	192	-
+gown_rt_size	func	src/gpu_own.c	206	no depth, unsupported depth layout / format, bad pitch or unknown scale. No new surface binding or shadow writes.
+gown_clamp_rects	func	src/gpu_own.c	238	-
+gown_clear_real	func	src/gpu_own.c	259	body still clips each rectangle to the viewport and converts to inclusive GPU coordinates.
+gown_clear	func	src/gpu_own.c	263	-
+gown_clr_hook	func	src/gpu_own.c	282	-
+gown_clrfix	func	src/gpu_own.c	290	-
+b42_clear	func	src/gpu_own.c	318	-
+gown_tkind	func	src/gpu_own.c	337	-
+gown_unbind	func	src/gpu_own.c	351	(SetTexture(s, NULL) x 4): stock never relies on a binding surviving into the next frame.
+gown_res_begin	func	src/gpu_own.c	362	-
+gown_res_end	func	src/gpu_own.c	372	-
+gown_ckf	func	src/gpu_own.c	397	-
+gown_who	func	src/gpu_own.c	409	the region whose words contain address a (newest first), else GOR_FRAME (D3D / Halo)
+gown_inpage	func	src/gpu_own.c	419	-
+gown_meth	func	src/gpu_own.c	430	-
+gown_replay	func	src/gpu_own.c	462	(legal once the GPU passed this use: pbj_free), to that later use's END (the word before it is a JUMP to the same copy).
+gown_scan	func	src/gpu_own.c	487	as a replay and the scan goes on after it; anything else that is not a method packet is a violation and stops the scan
+gown_begin_chk	func	src/gpu_own.c	518	reset freed (a texture header whose Data is an old frame buffer that is not one of the current ones)
+gown_region_done	func	src/gpu_own.c	535	-
+gown_frame	func	src/gpu_own.c	557	draws, indices, replayed indices
+gown_pbj_race	func	src/gpu_own.c	567	index-cache race check (occ_pbj.c, CHECK only): 1 = the GPU is inside [va, end) right now (do not re-patch that copy)
+gown_dpc_hook	func	src/gpu_own.c	579	This is an entry-time candidate, not proof that D3D's later re-read still takes the int3.
+gown_ckf	func	src/gpu_own.c	610	-
+gown_pbj_race	func	src/gpu_own.c	611	-
 push_begin	func	src/gpu_push.c	44	-
 push_emit	func	src/gpu_push.c	56	-
 push_hdr	func	src/gpu_push.c	57	-
