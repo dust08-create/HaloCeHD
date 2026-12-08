@@ -23,7 +23,7 @@ Release cave: <span title="2811 bytes">2.75 KB</span> (includes alignment).
 - `write_buf_file` — write_buf_file: saves a prepared crash or diagnostic report through the checked rotating-log writer, avoiding file access if an operation was already active (src/asm/70_crash.asm:470)
 - `put_kv` — put_kv: adds a named numeric value to a crash or diagnostic report (src/asm/70_crash.asm:344)
 - `dump_dwords` — dump_dwords: adds readable memory words to a crash report while avoiding pages the kernel says cannot be read (src/asm/70_crash.asm:271)
-- 49 more supporting routines; request `--card crash --routine NAME` for a contract.
+- 50 more supporting routines; request `--card crash --routine NAME` for a contract.
 
 ## Hooks
 
@@ -33,7 +33,7 @@ Release cave: <span title="2811 bytes">2.75 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: build (8), culler (2), dev (16), filesystem (24), memory (6), playtest (2).
+Calls: build (8), culler (2), dev (16), filesystem (22), memory (6), playtest (2).
 Called by: build (1), dev (14), filesystem (2), governor (3), gpu (3), memory (3), playtest (14).
 
 ## Buffers and lifetime
@@ -55,6 +55,9 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
+- `hg_drop=0 (C zero initialization)` (src/dev/hang.c:72)
+- `hg_pgat=60u` (src/dev/hang.c:72)
+- `hg_tries=0 (C zero initialization)` (src/dev/hang.c:72)
 - `t163_on=0 (C zero initialization)` (src/dev/trap163.c:39)
 - `t163_force=0 (C zero initialization)` (src/dev/trap163.c:41)
 - `t163_force_cl=11u` (src/dev/trap163.c:41)
@@ -66,7 +69,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 ## Mechanical flags
 
 - crash_filter: 152 lines, 17 branches (threshold 120 lines / 20 branches)
-- hg_ini: 47 lines, 22 branches (threshold 120 lines / 20 branches)
+- hg_ini: 48 lines, 24 branches (threshold 120 lines / 20 branches)
 - 3 buffers with unknown size
 - 1 rules with no check
 

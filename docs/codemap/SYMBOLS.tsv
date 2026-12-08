@@ -432,33 +432,34 @@ gc_val	func	src/dev/gocc.c	221	-
 gocc_calib	func	src/dev/gocc.c	222	-
 gocc_fill	func	src/dev/gocc.c	261	-
 gpass_run	func	src/dev/gpu_pass.c	30	-
-bg_tick	func	src/dev/hang.c	74	-
-bg_key	func	src/dev/hang.c	76	key=<digits> at a line start of the (cleaned) ini text; def when absent
-bg_eq	func	src/dev/hang.c	86	-
-bg_fb	func	src/dev/hang.c	87	-
-bg_write	func	src/dev/hang.c	89	-
-bg_launch	func	src/dev/hang.c	101	-
-hg_gate	func	src/dev/hang.c	112	-
-hg_set	func	src/dev/hang.c	118	-
-hg_cur	func	src/dev/hang.c	125	-
-hg_arm	func	src/dev/hang.c	134	-
-hg_boot	func	src/dev/hang.c	147	Interrupts are as kernel_init got them; hg_arm only writes the IDT gate (interrupts off for the store). The boot guard is hg_ini.
-hg_ini	func	src/dev/hang.c	158	(may quick-reboot into the fallback: nothing is patched yet)
-hg_tick	func	src/dev/hang.c	208	-
-bg_end	func	src/dev/hang.c	214	-
-hg_planned	func	src/dev/hang.c	216	asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread)
-hg_crashed	func	src/dev/hang.c	223	Skipped with a mod file call in flight (a write there could hang). The watchdog ISR cannot (interrupt: no file call; its reset ends at the dashboard, no loop)
-hg_save	func	src/dev/hang.c	244	-
-hg_path	func	src/dev/hang.c	274	-
-hg_s	func	src/dev/hang.c	281	-
-hg_h	func	src/dev/hang.c	282	-
-hg_rep_write	func	src/dev/hang.c	286	1 = on D:, 0 = not. The slot is replaced by the rename itself (replace flag): the old report is never deleted without the new one in place. Full storage (< 64 M
-hg_text	func	src/dev/hang.c	312	the record as text (tools/crashlog.py parses it; every number is 8 hex digits). Returns the length.
-hg_report	func	src/dev/hang.c	331	-
-hg_page_arm	func	src/dev/hang.c	344	-
-rc_test_frame	func	src/dev/hang.c	370	-
-hg_sec	func	src/dev/hang.c	382	from hg_isr (clock interrupt, interrupts off), once per 1000 ms of KeTickCount. Memory only: no D3D / game / file / XNet call
-hg_stop	func	src/dev/hang.c	398	Only if the gate still is hg_isr (the profiler's hook is out by then: telem_kexec takes it out first). Until then hg_isr stays a harmless pass-through.
+bg_tick	func	src/dev/hang.c	75	-
+bg_key	func	src/dev/hang.c	77	key=<digits> at a line start of the (cleaned) ini text; def when absent
+bg_eq	func	src/dev/hang.c	87	-
+bg_fb	func	src/dev/hang.c	88	-
+bg_write	func	src/dev/hang.c	90	-
+bg_launch	func	src/dev/hang.c	102	-
+hg_gate	func	src/dev/hang.c	113	-
+hg_set	func	src/dev/hang.c	119	-
+hg_cur	func	src/dev/hang.c	126	-
+hg_arm	func	src/dev/hang.c	135	-
+hg_boot	func	src/dev/hang.c	148	Interrupts are as kernel_init got them; hg_arm only writes the IDT gate (interrupts off for the store). The boot guard is hg_ini.
+hg_ini	func	src/dev/hang.c	159	(may quick-reboot into the fallback: nothing is patched yet)
+hg_tick	func	src/dev/hang.c	211	-
+bg_end	func	src/dev/hang.c	217	-
+hg_planned	func	src/dev/hang.c	219	asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread)
+hg_crashed	func	src/dev/hang.c	226	Skipped with a mod file call in flight (a write there could hang). The watchdog ISR cannot (interrupt: no file call; its reset ends at the dashboard, no loop)
+hg_crc	func	src/dev/hang.c	247	-
+hg_save	func	src/dev/hang.c	253	-
+hg_path	func	src/dev/hang.c	284	-
+hg_s	func	src/dev/hang.c	291	-
+hg_h	func	src/dev/hang.c	292	-
+hg_rep_write	func	src/dev/hang.c	296	1 = on D:, 0 = not. The slot is replaced by the rename itself (replace flag): the old report is never deleted without the new one in place. Full storage (< 64 M
+hg_text	func	src/dev/hang.c	322	the record as text (tools/crashlog.py parses it; every number is 8 hex digits). Returns the length.
+hg_report	func	src/dev/hang.c	341	-
+hg_page_arm	func	src/dev/hang.c	354	-
+rc_test_frame	func	src/dev/hang.c	381	-
+hg_sec	func	src/dev/hang.c	393	from hg_isr (clock interrupt, interrupts off), once per 1000 ms of KeTickCount. Memory only: no D3D / game / file / XNet call
+hg_stop	func	src/dev/hang.c	409	Only if the gate still is hg_isr (the profiler's hook is out by then: telem_kexec takes it out first). Until then hg_isr stays a harmless pass-through.
 hl_tsc	func	src/dev/hl315.c	43	"(the ""memory"" clobbers keep the compiler from moving the reads across the calls and stores they bracket)"
 hl_rdpmc	func	src/dev/hl315.c	44	-
 hl_push	func	src/dev/hl315.c	45	-
@@ -1775,16 +1776,16 @@ dmap_boot	py	tests/emu_fs.py	468	-
 crumbs	py	tests/emu_fs.py	488	-
 check	py	tests/emu_hang.py	23	-
 Boot	py	tests/emu_hang.py	39	-
-dispatch_loop	py	tests/emu_hang.py	135	-
-hpage	py	tests/emu_hang.py	161	-
-hrec	py	tests/emu_hang.py	162	-
-hang_to_disk	py	tests/emu_hang.py	170	-
-D	py	tests/emu_hang.py	195	-
-mark_crash	py	tests/emu_hang.py	296	-
-flag_writes	py	tests/emu_hang.py	312	-
-kx_run	py	tests/emu_hang.py	398	-
-st	py	tests/emu_hang.py	467	-
-recx	py	tests/emu_hang.py	534	-
+dispatch_loop	py	tests/emu_hang.py	136	-
+hpage	py	tests/emu_hang.py	162	-
+hrec	py	tests/emu_hang.py	163	-
+hang_to_disk	py	tests/emu_hang.py	171	-
+D	py	tests/emu_hang.py	196	-
+mark_crash	py	tests/emu_hang.py	312	-
+flag_writes	py	tests/emu_hang.py	328	-
+kx_run	py	tests/emu_hang.py	414	-
+st	py	tests/emu_hang.py	483	-
+recx	py	tests/emu_hang.py	550	-
 check	py	tests/emu_mem64.py	16	-
 Kernel	py	tests/emu_mem64.py	25	-
 slot	py	tests/emu_mem64.py	56	-

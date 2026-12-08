@@ -1579,38 +1579,38 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **bg_me** — array;
   - Allocation / declaration / doc: `src/dev/hang.c:70`; owner: `src/dev/hang.c`; size/formula: `(BG_ID) * sizeof(char)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:158 hg_ini`
-  - Writers (candidate): `src/dev/hang.c:158 hg_ini`
+  - Readers (candidate): `src/dev/hang.c:159 hg_ini`
+  - Writers (candidate): `src/dev/hang.c:159 hg_ini`
 - **bg_path** — array;
   - Allocation / declaration / doc: `src/dev/hang.c:71`; owner: `src/dev/hang.c`; size/formula: `sizeof(bg_path) (inferred array bounds)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:158 hg_ini`, `src/dev/hang.c:89 bg_write`
-  - Writers (candidate): `src/dev/hang.c:158 hg_ini`, `src/dev/hang.c:89 bg_write`
+  - Readers (candidate): `src/dev/hang.c:159 hg_ini`, `src/dev/hang.c:90 bg_write`
+  - Writers (candidate): `src/dev/hang.c:159 hg_ini`, `src/dev/hang.c:90 bg_write`
 - **bg_good** — array;
   - Allocation / declaration / doc: `src/dev/hang.c:71`; owner: `src/dev/hang.c`; size/formula: `sizeof(bg_good) (inferred array bounds)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:158 hg_ini`
-  - Writers (candidate): `src/dev/hang.c:158 hg_ini`
+  - Readers (candidate): `src/dev/hang.c:159 hg_ini`
+  - Writers (candidate): `src/dev/hang.c:159 hg_ini`
 - **hg_p** — array;
-  - Allocation / declaration / doc: `src/dev/hang.c:273`; owner: `src/dev/hang.c`; size/formula: `(40) * sizeof(char)`
+  - Allocation / declaration / doc: `src/dev/hang.c:283`; owner: `src/dev/hang.c`; size/formula: `(40) * sizeof(char)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:286 hg_rep_write`
-  - Writers (candidate): `src/dev/hang.c:274 hg_path`, `src/dev/hang.c:286 hg_rep_write`
+  - Readers (candidate): `src/dev/hang.c:296 hg_rep_write`
+  - Writers (candidate): `src/dev/hang.c:284 hg_path`, `src/dev/hang.c:296 hg_rep_write`
 - **hg_slot** — array;
-  - Allocation / declaration / doc: `src/dev/hang.c:283`; owner: `src/dev/hang.c`; size/formula: `(2) * (15) * sizeof(const char)`
+  - Allocation / declaration / doc: `src/dev/hang.c:293`; owner: `src/dev/hang.c`; size/formula: `(2) * (15) * sizeof(const char)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:286 hg_rep_write`
-  - Writers (candidate): `src/dev/hang.c:286 hg_rep_write`
+  - Readers (candidate): `src/dev/hang.c:296 hg_rep_write`
+  - Writers (candidate): `src/dev/hang.c:296 hg_rep_write`
 - **hg_phys** — array;
-  - Allocation / declaration / doc: `src/dev/hang.c:343`; owner: `src/dev/hang.c`; size/formula: `(4) * sizeof(const u32)`
+  - Allocation / declaration / doc: `src/dev/hang.c:353`; owner: `src/dev/hang.c`; size/formula: `(4) * sizeof(const u32)`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:344 hg_page_arm`
-  - Writers (candidate): `src/dev/hang.c:344 hg_page_arm`
+  - Readers (candidate): `src/dev/hang.c:354 hg_page_arm`
+  - Writers (candidate): `src/dev/hang.c:354 hg_page_arm`
 - **hg_pg** — allocation via dv_page_alloc;
-  - Allocation / declaration / doc: `src/dev/hang.c:354`; owner: `src/dev/hang.c`; size/formula: `hg_phys[i]`
+  - Allocation / declaration / doc: `src/dev/hang.c:364`; owner: `src/dev/hang.c`; size/formula: `hg_phys[i]`
   - Flavour: ((defined(TELEM) \|\| defined(PLAYTEST))) && ((defined(PLAYTEST) \|\| defined(TELEM))) && (defined(PLAYTEST) \|\| defined(TELEM)); lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/dev/hang.c:244 hg_save`, `src/dev/hang.c:344 hg_page_arm`
-  - Writers (candidate): `src/dev/hang.c:244 hg_save`, `src/dev/hang.c:344 hg_page_arm`
+  - Readers (candidate): `src/dev/hang.c:253 hg_save`, `src/dev/hang.c:354 hg_page_arm`
+  - Writers (candidate): `src/dev/hang.c:253 hg_save`, `src/dev/hang.c:354 hg_page_arm`
 
 ## src/dev/hl315.c
 
@@ -2332,8 +2332,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **fx_crash_path** — array;
   - Allocation / declaration / doc: `src/fsx.c:617`; owner: `src/fsx.c`; size/formula: `sizeof(fx_crash_path) (inferred array bounds)`
   - Flavour: (defined(FX_DEV)) \|\| (!(defined(FX_DEV))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/hang.c:331 hg_report`
-  - Writers (candidate): `src/dev/hang.c:331 hg_report`
+  - Readers (candidate): `src/dev/hang.c:341 hg_report`
+  - Writers (candidate): `src/dev/hang.c:341 hg_report`
 - **fx_debug_path** — array;
   - Allocation / declaration / doc: `src/fsx.c:617`; owner: `src/fsx.c`; size/formula: `sizeof(fx_debug_path) (inferred array bounds)`
   - Flavour: (defined(FX_DEV)) \|\| (!(defined(FX_DEV))); lifetime: boot (static storage; contents may change each frame)
