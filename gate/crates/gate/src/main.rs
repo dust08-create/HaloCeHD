@@ -972,11 +972,14 @@ fn wall_text(secs: u64) -> String {
 /// The codemap check as a table row (its output goes to `codemap.log`; a failing one is printed too). `dirty` is
 /// `git status --porcelain -- docs/codemap` of the checkout the check read (empty when it read a clean worktree): the
 /// gate judges what is committed, so a map that only passes on uncommitted files FAILs.
-fn codemap_row(o: &codemap::check::Outcome, secs: f64, logdir: &Path, dirty: &str) -> Row {
+fn codemap_row(o: &codemap::check::Outcome, secs: f64, logdir: &Path, dirty: &str, sizes_deleted: bool) -> Row {
     let text = o.lines.join("\n");
     let _ = std::fs::write(logdir.join("codemap.log"), format!("{text}\n"));
     let first = o.lines.first().map_or("(no output)", String::as_str);
-    let (verdict, note) = if o.regenerated > 0 {
+    let (verdict, note) = if sizes_deleted {
+        println!("{text}");
+        (Verdict::Fail, SIZES_DELETED.to_owned())
+    } else if o.regenerated > 0 {
         // the committed code map was stale: fixed in place, but what is committed is what merges, so this run FAILs
         println!("{text}");
         (Verdict::Fail, format!("regenerated {} derived file(s): commit docs/codemap and rerun", o.regenerated))
@@ -993,10 +996,27 @@ fn codemap_row(o: &codemap::check::Outcome, secs: f64, logdir: &Path, dirty: &st
             Verdict::Fail,
             "docs/codemap has uncommitted changes (the gate judges what is committed): commit docs/codemap and rerun".to_owned(),
         )
+    } else if o.no_size_evidence {
+        (Verdict::Pass, format!("{first} | no size evidence ({}) absent: the size checks were skipped", codemap::shape::SIZES))
     } else {
         (Verdict::Pass, first.to_owned())
     };
     Row { name: "codemap".into(), verdict, secs: Some(secs), start: None, cpu: None, note }
+}
+
+/// The sizes-deleted check (#553 review M1): a branch that removes `docs/codemap/sizes.tsv` would silently skip the
+/// size gate, so the codemap row FAILs when the base has the file and the head has not. #554 (S3, owner OK) removes
+/// this check and the `SIZES_DELETED` message deliberately, together with the file.
+const SIZES_DELETED: &str = "sizes.tsv deleted on this branch: size evidence removed; only #554 (S3, owner OK) may do this";
+
+/// Whether `rev` has `docs/codemap/sizes.tsv` committed.
+fn has_sizes(root: &Path, rev: &str) -> bool {
+    git::git(root, &["cat-file", "-e", &format!("{rev}:{}", codemap::shape::SIZES)]).is_ok()
+}
+
+/// The sizes-deleted check: the base has sizes.tsv and the head has not (neither having it is the post-#554 world).
+fn sizes_deleted(root: &Path, base: &str, head: &str) -> bool {
+    has_sizes(root, base) && !has_sizes(root, head)
 }
 
 /// #278: the one line that names the fix when the size evidence is stale, printed before any job runs: the ctx and codemap
@@ -1035,12 +1055,12 @@ impl CodemapRun {
 
     /// Waits for the check until the wall `deadline`, adds its row; returns how many derived files it regenerated.
     /// `read` is the checkout it read, when that is the working checkout (its docs/codemap must be committed).
-    fn finish(mut self, rows: &mut Vec<Row>, logdir: &Path, deadline: Instant, read: Option<&Path>) -> usize {
+    fn finish(mut self, rows: &mut Vec<Row>, logdir: &Path, deadline: Instant, read: Option<&Path>, deleted: bool) -> usize {
         match self.rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
             Ok((out, secs)) => {
                 let dirty =
                     read.map_or(String::new(), |r| git::git(r, &["status", "--porcelain", "--", "docs/codemap"]).unwrap_or_default());
-                rows.push(codemap_row(&out, secs, logdir, &dirty));
+                rows.push(codemap_row(&out, secs, logdir, &dirty, deleted));
                 out.regenerated
             }
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
@@ -1260,7 +1280,7 @@ fn gate(o: &Opts) -> Result<bool, String> {
         rows.push(Row::new("reldev release", Verdict::Skip, why));
     }
 
-    let regenerated = codemap_run.finish(&mut rows, &logdir, deadline, in_place.then_some(root.as_path()));
+    let regenerated = codemap_run.finish(&mut rows, &logdir, deadline, in_place.then_some(root.as_path()), sizes_deleted(&root, &base, &head));
     let wall_text = wall_text(o.wall);
     println!("running {} check(s), -j {}, wall limit {} s; logs in {}", jobs.len(), o.jobs, o.wall, logdir.display());
     rows.extend(runner::run(jobs, o.jobs, deadline, &wall_text, &logdir));
@@ -1331,7 +1351,7 @@ fn gate_static(o: &Opts) -> Result<bool, String> {
     println!("running {} check(s) and the code map check, -j {}, wall limit {} s; logs in {}", jobs.len(), o.jobs, o.wall, logdir.display());
     // the code map check (the longest, it never writes here) runs beside the jobs, not before them
     rows.extend(runner::run_tail(jobs, o.jobs, deadline, &wall_text(o.wall), &logdir, STATIC_TAIL_LINES));
-    codemap_run.finish(&mut rows, &logdir, deadline, None);
+    codemap_run.finish(&mut rows, &logdir, deadline, None, sizes_deleted(&root, &base, &head));
     for (name, why) in STATIC_SKIPS {
         rows.push(Row::new(name, Verdict::Skip, format!("--static: {why}")));
     }
@@ -1882,9 +1902,56 @@ c	d
         let o = codemap::check::Outcome { ok: false, stale_sizes: true, lines: vec!["codemap FAIL".into(), fix], ..Default::default() };
         let line = stale_sizes_line(&o).expect("a line for stale evidence");
         assert!(line.contains("gate --fix-codemap --base origin/main"), "{line}");
-        assert!(codemap_row(&o, 1.0, &d, "").note.contains("--fix-codemap --base origin/main"));
+        assert!(codemap_row(&o, 1.0, &d, "", false).note.contains("--fix-codemap --base origin/main"));
         assert!(codemap::shape::STALE_DIGEST.contains("--fix-codemap --base origin/main"), "the test panics carry the fix too");
         assert_eq!(stale_sizes_line(&codemap::check::Outcome { ok: true, ..Default::default() }), None);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// #553 review M1: a branch that deletes the committed sizes.tsv FAILs the codemap row; both trees having it, or
+    /// neither (the world after #554), pass; the no-evidence note shows on the row.
+    #[test]
+    fn deleting_sizes_tsv_fails_the_codemap_row() {
+        let d = std::env::temp_dir().join(format!("gate-cm-sizes-del-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("docs/codemap")).unwrap();
+        let g = |args: &[&str]| {
+            let o = std::process::Command::new("git")
+                .arg("-C")
+                .arg(&d)
+                .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(o.status.success(), "{args:?}: {}", String::from_utf8_lossy(&o.stderr));
+        };
+        g(&["init", "-q"]);
+        std::fs::write(d.join("docs/codemap/sizes.tsv"), "x\n").unwrap();
+        std::fs::write(d.join("a.txt"), "a\n").unwrap();
+        g(&["add", "-A"]);
+        g(&["commit", "-q", "-m", "with"]);
+        g(&["tag", "with"]);
+        std::fs::write(d.join("a.txt"), "b\n").unwrap();
+        g(&["commit", "-qam", "still with"]);
+        g(&["tag", "with2"]);
+        g(&["rm", "-q", "docs/codemap/sizes.tsv"]);
+        g(&["commit", "-q", "-m", "without"]);
+        g(&["tag", "without"]);
+        std::fs::write(d.join("a.txt"), "c\n").unwrap();
+        g(&["commit", "-qam", "still without"]);
+        g(&["tag", "without2"]);
+        let clean = codemap::check::Outcome { ok: true, lines: vec!["codemap OK: x".into()], ..Default::default() };
+        let row = |base: &str, head: &str| codemap_row(&clean, 1.0, &d, "", sizes_deleted(&d, base, head));
+        let bad = row("with", "without");
+        assert_eq!(bad.verdict, Verdict::Fail);
+        assert_eq!(bad.note, "sizes.tsv deleted on this branch: size evidence removed; only #554 (S3, owner OK) may do this");
+        assert_eq!(row("with", "with2").verdict, Verdict::Pass);
+        assert_eq!(row("without", "without2").verdict, Verdict::Pass);
+        assert_eq!(row("without", "with").verdict, Verdict::Pass, "adding the file back is fine");
+        let none = codemap::check::Outcome { ok: true, lines: vec!["codemap OK: x".into()], no_size_evidence: true, ..Default::default() };
+        let r = codemap_row(&none, 1.0, &d, "", false);
+        assert_eq!(r.verdict, Verdict::Pass);
+        assert!(r.note.contains("no size evidence"), "{}", r.note);
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -1894,12 +1961,12 @@ c	d
         let d = std::env::temp_dir().join(format!("gate-cm-row-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let drift = codemap::check::Outcome { ok: true, lines: vec!["codemap OK: x".into()], regenerated: 3, ..Default::default() };
-        let row = codemap_row(&drift, 1.0, &d, "");
+        let row = codemap_row(&drift, 1.0, &d, "", false);
         assert_eq!(row.verdict, Verdict::Fail);
         assert_eq!(row.note, "regenerated 3 derived file(s): commit docs/codemap and rerun");
         let clean = codemap::check::Outcome { ok: true, lines: vec!["codemap OK: x".into()], ..Default::default() };
-        assert_eq!(codemap_row(&clean, 1.0, &d, "").verdict, Verdict::Pass);
-        let dirty = codemap_row(&clean, 1.0, &d, " M docs/codemap/SYMBOLS.tsv");
+        assert_eq!(codemap_row(&clean, 1.0, &d, "", false).verdict, Verdict::Pass);
+        let dirty = codemap_row(&clean, 1.0, &d, " M docs/codemap/SYMBOLS.tsv", false);
         assert_eq!(dirty.verdict, Verdict::Fail, "a rerun on uncommitted regenerated files must not pass");
         assert!(dirty.note.contains("commit docs/codemap"), "{}", dirty.note);
         let o = Opts { base: "a".into(), head: "b".into(), jobs: 1, wall: 1, builds: false, fix_codemap: false, static_only: false, allow_dirty: false };

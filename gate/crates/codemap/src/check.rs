@@ -407,6 +407,8 @@ pub struct Outcome {
     pub regenerated: usize,
     /// some code map item has no row in descriptions.tsv (the rows to add are in `lines`)
     pub missing_descriptions: bool,
+    /// the tree has no sizes.tsv (#553): the size checks were skipped and the cards read n/a
+    pub no_size_evidence: bool,
 }
 
 /// `--check`, and when the only errors are derived files out of date ([`Outcome::drift_only`]) regenerate them
@@ -641,7 +643,7 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
     let drift_only = !errors.is_empty() && !stale_sizes && errors.iter().all(|e| e.contains(FIX_WRITE));
     let missing_descriptions = lines.iter().any(|l| l.contains("add these rows to docs/codemap/descriptions.tsv"));
     let sizes_round_trip = errors.iter().any(|e| e.strip_prefix(shape::SIZES).is_some() || e.strip_prefix("stale ").is_some_and(|r| r.starts_with(shape::SIZES)));
-    Outcome { ok: errors.is_empty(), lines, stale_sizes, sizes_round_trip, drift_only, regenerated: 0, missing_descriptions }
+    Outcome { ok: errors.is_empty(), lines, stale_sizes, sizes_round_trip, drift_only, regenerated: 0, missing_descriptions, no_size_evidence: !root.join(shape::SIZES).exists() }
 }
 
 pub(crate) fn write_if(path: &Path, text: &str, wrote: &mut Vec<String>) -> Result<(), String> {

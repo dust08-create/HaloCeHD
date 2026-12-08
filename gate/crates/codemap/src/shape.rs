@@ -1062,7 +1062,7 @@ pub fn synthesize(
             .map(|(k, si)| {
                 obj(vec![
                     ("id", (*k).into()),
-                    ("bytes", size_of(*si).into()),
+                    ("bytes", if measured.absent { Value::Null } else { size_of(*si).into() }),
                     ("fanin", fan.get(k).copied().unwrap_or(0).into()),
                     ("clause", clause(k).into()),
                 ])
