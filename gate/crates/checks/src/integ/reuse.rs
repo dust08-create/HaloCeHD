@@ -415,11 +415,11 @@ fn asm_sites(ix: &Index, rows: &[Row], out: &mut BTreeMap<String, String>) -> Ve
     loop {
         let mut grew = false;
         for (name, body) in &defs {
-            if !alias.contains_key(name) {
-                if let Some(v) = asm_word_re().find_iter(body).find_map(|m| val(m.as_str(), &alias)) {
-                    alias.insert(name.clone(), v);
-                    grew = true;
-                }
+            if !alias.contains_key(name)
+                && let Some(v) = asm_word_re().find_iter(body).find_map(|m| val(m.as_str(), &alias))
+            {
+                alias.insert(name.clone(), v);
+                grew = true;
             }
         }
         if !grew {
