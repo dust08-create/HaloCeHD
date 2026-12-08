@@ -1382,6 +1382,32 @@ fn prep_dirty(root: &Path, allow: bool, regen: &mut dyn FnMut(&Path)) -> Result<
     ctx::dirty::enforce(root, false)
 }
 
+/// The commit message of the code map regeneration `gate prep` commits itself (#505).
+const PREP_COMMIT_MSG: &str = "regenerate code map (gate prep, #505)";
+
+/// #505: the sizes step of prep. `needed` (sizes.tsv fails its round trip or its digest is stale, e.g. right after a
+/// `merge=union` merge of main) runs `regen` (the builds and the sizes regeneration, as `--fix-codemap`) and, when that
+/// leaves only docs/codemap files dirty, commits them with the worktree's git identity and prints one line, so the
+/// remaining steps run in the same prep. Any other dirt is left uncommitted for the author (the #498 refusal's rule).
+fn prep_sizes(root: &Path, needed: bool, regen: &mut dyn FnMut() -> Result<bool, String>) -> Result<(), String> {
+    if !needed {
+        println!("prep: the size evidence is current; no flavour builds needed");
+        return Ok(());
+    }
+    if !regen()? {
+        return Err("the code map check still fails after --fix-codemap (lines above)".to_owned());
+    }
+    let rep = ctx::dirty::scan(root)?;
+    let only_map = rep.tracked.iter().all(|l| l.get(3..).is_some_and(|p| p.trim_matches('"').starts_with("docs/codemap/")));
+    if rep.tracked.is_empty() || !only_map {
+        return Ok(()); // nothing regenerated, or other dirt: the author commits (prep's last line says how many files)
+    }
+    git::git(root, &["add", "--", "docs/codemap"])?;
+    git::git(root, &["commit", "-q", "-m", PREP_COMMIT_MSG, "--", "docs/codemap"])?;
+    println!("prep: regenerated the size evidence and committed {} docs/codemap file(s) as \"{PREP_COMMIT_MSG}\"", rep.tracked.len());
+    Ok(())
+}
+
 /// One step of `gate prep`: its name and what it does (`Err` carries the fix).
 type PrepStep<'a> = (&'static str, Box<dyn FnMut() -> Result<(), String> + 'a>);
 
@@ -1492,12 +1518,8 @@ fn prep(o: &Opts) -> Result<(), String> {
         (
             "fix-codemap",
             Box::new(|| {
-                let stale = drift.borrow().as_ref().is_some_and(|r| r.stale_sizes);
-                if !stale {
-                    println!("prep: the size evidence is current; no flavour builds needed");
-                    return Ok(());
-                }
-                if fix_codemap(&fix_o)? { Ok(()) } else { Err("the code map check still fails after --fix-codemap (lines above)".to_owned()) }
+                let stale = drift.borrow().as_ref().is_some_and(|r| r.stale_sizes || r.sizes_round_trip);
+                prep_sizes(&root, stale, &mut || fix_codemap(&fix_o))
             }),
         ),
         (
@@ -1964,6 +1986,73 @@ c	d
         let e = prep_dirty(&d, false, &mut regen).unwrap_err();
         assert!(e.contains("tracked file(s) changed") && e.contains("src/a.c"), "a source change keeps the generic refusal: {e}");
         assert!(prep_dirty(&d, true, &mut regen).is_ok(), "--allow-dirty passes");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// #505: two diverged branches that both changed sizes.tsv (each build's `@commit` row) merge cleanly under
+    /// `merge=union` into a file that fails its round trip; the prep sizes step regenerates it (the real sizes capture
+    /// over fixture build outputs; the flavour compilers are the only thing not run) and HEAD gains ONE commit that
+    /// touches only docs/codemap. Other dirt left by the regeneration is not committed. Real git, real merge.
+    #[test]
+    fn prep_sizes_commits_the_regenerated_code_map_after_a_union_merge() {
+        let d = std::env::temp_dir().join(format!("gate-prep-sizes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for sub in ["builds", "docs/modules", "docs/codemap", "src"] {
+            std::fs::create_dir_all(d.join(sub)).unwrap();
+        }
+        let git = |a: &[&str]| git::git(&d, a).unwrap();
+        let builds = |commit: &str| {
+            for (suffix, flavour) in [("r", "release"), ("p", "playtest"), ("", "telem"), ("s", "study"), ("pta", "ptagent")] {
+                let stem = d.join(format!("builds/test{suffix}"));
+                let manifest = format!(
+                    r#"{{"flags": {{"flavour": "{flavour}"}}, "cave_used": 32, "cave_size": 64, "asm_used": 8, "occ_size": 16, "commit": "{commit}"}}"#
+                );
+                std::fs::write(stem.with_extension("json"), manifest).unwrap();
+                std::fs::write(stem.with_extension("map"), "00000010  OCC_OFF\nSection .text\n00000000 003B5000 unit\n").unwrap();
+                std::fs::write(stem.with_extension("nm"), "003b5010 T unit\n").unwrap();
+            }
+            codemap::check::write_sizes(&d, "test", None).unwrap();
+        };
+        std::fs::write(d.join("docs/modules/modules.json"), r#"{"fixture": ["src/fixture.*"]}"#).unwrap();
+        std::fs::write(d.join("src/fixture.c"), "void unit(void) {}\n").unwrap();
+        std::fs::write(d.join(".gitattributes"), "docs/codemap/sizes.tsv merge=union\n").unwrap();
+        git(&["init", "-q", "-b", "main"]);
+        git(&["config", "user.name", "prep test"]);
+        git(&["config", "user.email", "prep@test.local"]);
+        builds("base");
+        git(&["add", "-A", "--", ".gitattributes", "docs", "src"]);
+        git(&["commit", "-q", "-m", "base"]);
+        git(&["checkout", "-q", "-b", "a"]);
+        builds("aaaa");
+        git(&["commit", "-q", "-am", "a sizes"]);
+        git(&["checkout", "-q", "-b", "b", "main"]);
+        builds("bbbb");
+        git(&["commit", "-q", "-am", "b sizes"]);
+        git(&["merge", "-q", "--no-edit", "a"]);
+        let e = codemap::check::sizes_round_trip_error(&d).expect("the union merge leaves two @commit rows per build");
+        assert!(e.contains("rows differ from their own round trip"), "{e}");
+        let count = || git(&["rev-list", "--count", "HEAD"]).parse::<usize>().unwrap();
+        let before = count();
+        let mut regen = || {
+            builds("merged");
+            Ok(codemap::check::sizes_round_trip_error(&d).is_none())
+        };
+        assert!(prep_sizes(&d, false, &mut regen).is_ok());
+        assert_eq!(count(), before, "not needed: nothing runs");
+        prep_sizes(&d, true, &mut regen).unwrap();
+        assert_eq!(count(), before + 1, "one commit");
+        assert_eq!(git(&["diff", "--name-only", "HEAD~1", "HEAD"]), "docs/codemap/sizes.tsv");
+        assert_eq!(git(&["log", "-1", "--format=%s"]), PREP_COMMIT_MSG);
+        assert!(git(&["status", "--porcelain", "--untracked-files=no"]).is_empty() && codemap::check::sizes_round_trip_error(&d).is_none());
+        // other dirt beside the regenerated map is not committed: the author decides
+        let mut regen = || {
+            builds("again");
+            std::fs::write(d.join("src/fixture.c"), "void unit(void) { }\n").unwrap();
+            Ok(true)
+        };
+        prep_sizes(&d, true, &mut regen).unwrap();
+        assert_eq!(count(), before + 1, "no commit with src/ dirt");
+        assert!(git(&["status", "--porcelain", "--untracked-files=no"]).contains("src/fixture.c"));
         let _ = std::fs::remove_dir_all(d);
     }
 
