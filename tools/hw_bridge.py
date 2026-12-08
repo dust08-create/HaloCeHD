@@ -5,6 +5,7 @@ Requires agent/bridge_token.txt; optional bridge.json: {"allowlist": ["<client a
 Agent directory defaults to ../agent (HW_AGENT_DIR overrides it for isolated tests).
 """
 import argparse
+import ast
 from collections import deque
 from datetime import datetime, timezone
 import hmac
@@ -56,12 +57,35 @@ def check_ref(ref):
 AGENT_CALL = re.compile(r"""\bagent\(\s*['"]([A-Za-z0-9_]+)['"]""")    # #532: hw.agent('<command>' call sites; a command named by a variable is not seen
 
 
-def agent_calls(*files):
-    """#532: the agent command names that the given Python files call as hw.agent('<name>' (a missing or unreadable file adds none)"""
+DOCSTRING = re.compile(r"""("\"\"|''')(?:.|\n)*?\1""")    # #577: the fallback strips triple-quoted strings
+
+
+def scan_agent_calls(text):
+    """#577: (names, path): the command names called as agent('<name>' or <x>.agent('<name>' in real Call nodes (path 'ast'; a comment or docstring never counts).
+    A text that does not parse falls back to the #532 regex over the text without comment lines and triple-quoted strings (path 'regex')."""
+    try: tree = ast.parse(text)
+    except (SyntaxError, ValueError):
+        body = '\n'.join(l for l in DOCSTRING.sub('', text).splitlines() if not l.lstrip().startswith('#'))
+        return set(AGENT_CALL.findall(body)), 'regex'
+    names = set()
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.Call) and n.args): continue
+        f = n.func
+        if (isinstance(f, ast.Name) and f.id == 'agent') or (isinstance(f, ast.Attribute) and f.attr == 'agent'):
+            a = n.args[0]
+            if isinstance(a, ast.Constant) and isinstance(a.value, str) and re.fullmatch(r'[A-Za-z0-9_]+', a.value): names.add(a.value)
+    return names, 'ast'
+
+
+def agent_calls(*files, paths=None):
+    """#532: the agent command names that the given Python files call as hw.agent('<name>' (a missing or unreadable file adds none).
+    #577: paths, if a dict, gets file -> 'ast' or 'regex' (which scan ran)"""
     names = set()
     for f in files:
-        try: names.update(AGENT_CALL.findall(Path(f).read_text(encoding='utf-8', errors='replace')))
-        except OSError: pass
+        try: found, how = scan_agent_calls(Path(f).read_text(encoding='utf-8', errors='replace'))
+        except OSError: continue
+        names.update(found)
+        if paths is not None: paths[str(f)] = how
     return names
 
 
