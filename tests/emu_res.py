@@ -1121,7 +1121,9 @@ if 'tex_filter_hook' in S:
         cleared.append((n, [struct.unpack('<4i', E.mem(a[1] + 16 * i, 16)) for i in range(n)], a[2], a[3]))
         uc.reg_write(UC_X86_REG_ESP, sp + 0x40 + 4 + 0x18); uc.reg_write(UC_X86_REG_EIP, ret); uc.reg_write(UC_X86_REG_EAX, 0)
     E.mu.hook_add(UC_HOOK_CODE, clr_cap, begin=0x1830A5, end=0x1830A5)
-    E.w32(DEV + 0x40C, 0x80300400); E.w32(DEV + 0x410, 0)
+    RTH, ZH = RCD + 0x1000, RCD + 0x1100                                # real surface headers for gown_clamp_rects: 1280 x 720 colour + D24S8 depth, scale 1.0
+    for h, f in ((RTH, 0x0), (ZH, 0x2E00)): E.w32(h + 0xC, f); E.w32(h + 4, 0x1000); E.w32(h + 0x10, 1279 | (719 << 12) | (79 << 24))
+    E.w32(DEV + 0x40C, RTH); E.w32(DEV + 0x410, ZH); E.w32(DEV + 0x500, 0x3F800000); E.w32(DEV + 0x504, 0x3F800000)
     def hook(di, wb, video, col, mapt=0, cine=0):
         E.mu.mem_write(S['g_wb_flag'], bytes([wb])); E.w32(0x2E3198, video); E.mu.mem_write(0x2DEA24, struct.pack('<H', mapt)); E.w32(0x2F9138, cine)
         E.w32(S['gown_clr_pend'], 0); E.mu.reg_write(UC_X86_REG_EDI, di); E.mu.reg_write(UC_X86_REG_ECX, 0xC1); E.mu.reg_write(UC_X86_REG_EDX, 0xD1)
