@@ -24,7 +24,7 @@
   tex_filter_hook, tf_eligible, settex_hook
 - `src/asm/40_gpu_timing.asm` (551 lines): GPU TIMING (PERF STATS overlay)
   t0d_rw, t0d_pr, cv0_p0, hyb_p0, gm_wb, gm_sky, gm_prep, gm_obj, gm_bsp1, gm_bsp1e, gm_lgt, gm_dc1, gm_shd, gm_dc2, gm_spl, gm_lmap, gm_p2, gm_p3, gm_p4, gm_trs, gm_p6, gm_bspe, gm_tr1, gm_wat, gm_tr2, gm_fog, gm_post, gm_common, scope_wrap, vsm_hook, nup_hook
-- `src/asm/41_clear.asm` (144 lines): A3: drop the redundant COLOUR clear of the main target at window
+- `src/asm/41_clear.asm` (107 lines): Colour clear of the main target (#592, D-arch-157/167): the decision is C (gpu_own.c gown_clr_hook / gown_clrfix).
   clr_hook, clr_fix, popts_hotkey
 - `src/asm/42_gov_glue_ab.asm` (342 lines): GOVERNOR (PERF OPTIMIZATIONS on): per-frame CPU time from the TSC.
   gov_tick, gov_step, stats_tier, stats_rec_free, popts_update
@@ -62,6 +62,8 @@
   telem_boot, slow_rpt, telem_burn_pt, telem_frame_start, telem_burn, hg_coreload_hook, telem_kexec, tl_xin, tl_xgdc, tl_xopen, tl_xclose, tl_xset, telem_file_tick, tl_ipout, tl_udpin, tl_dc_dip, tl_dc_dv, nm_wrap, nm_rwrap, rt74_frame, rt74_site, rt74_rt, rt74_tex, gown_dpc_stub, rt74_srt, kbc_entry_ex, kbc_entry, kbc_reset, fr_timer_dpc, t163_ccu, t163_vis, t163_rw
 - `src/dev/63_tick_study.asm` (109 lines): Included by study (TICKSTUDY) builds.
   tu_wrap
+- `src/dev/apic_probe.c` (23 lines): apic_probe.c - #599 (#593 S5a): READ-ONLY probe of the local APIC / NMI facts for the NMI watchdog. TELEM builds only (telem / study / ptagent); the release has none of it (<span title="0 bytes">0 B</span>).
+  ap_rd, ap_run
 - `src/dev/burst.c` (550 lines): burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; telem, study
   bu_rdtsc, bu_free_all, bu_end, bu_arm, bu_copy, bu_g0snap, bu_org, burst_post, bu_spans, bu_dec, bu_sdec, bu_fix6, bu_kv, bu_us, bu_name, bu_wr, bu_json, bu_exists, bu_scan, bu_rm_step, bu_write_step, burst_frame
 - `src/dev/camo.c` (51 lines): camo.c - the active-camo test switch (issue #51, D-proc-75). TELEM builds only (telem / study / ptagent): #included by occ.c
@@ -70,7 +72,7 @@
   cv_book, cv_enter, cv_leave, cv0_walk, cv_us16, cv_hist, cv_split_frame, cv_tl, cv_lin_w, cv_ts, cv_ok, cv_rec, cv_report, cv_put_at, cv_resolve, cv_poll, cv_age, cv_frame_hit, cv_ranges_hit, cv0_mark, cv0_pt_p0, cv0_pt_p1, cv0_pt_e, cv_frame_reset, cv_clear, cv0_frame
 - `src/dev/disk_model.h` (74 lines): disk_model.h - #258 (D-proc-101, D-arch-68/69): the virtual hard drive of the slow-disk simulation, a PURE function of its inputs: no kernel
   dm_stock, dm_seek, dm_xfer, dm_svc, dm_request, dm_sleep, dkb_stale
-- `src/dev/disk_sim.c` (500 lines): disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
+- `src/dev/disk_sim.c` (501 lines): disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
   ds_probe, dk_us, dk_clear, dk_wrap, dk_wait, dk_sys, dk_wr2, dk_resolve, dk_install, dk_restore, dk_fail, dk_set_mode, dk_stop, dk_watch, dkb_open, dkb_end, dkb_tick, dk_tick
 - `src/dev/dv_mem.c` (176 lines): dv_mem.c - dev and playtest-only memory (memory module; TELEM and PLAYTEST builds only: the release has none of it, <span title="0 bytes">0 B</span>, D-arch-151).
   dv_pool_sz, dv_book, dv_dev, fr_track, fr_check_word, fr_check_mem, fr_pool_alloc, fr_contig_alloc, fr_untrack, fr_unbook, fr_pool_free, fr_contig_free, dv_pool_alloc, dv_contig_alloc, dv_contig_free, dv_pool_alloc, dv_contig_alloc, dv_contig_free, dv_page_alloc
@@ -132,8 +134,8 @@
   gpu_ctx_save, gc_vs_reselect, gpu_ctx_vs_restore, gpu_vs_keep, gpu_vs_fix, gpu_ps_program, gpu_ctx_restore
 - `src/gpu_hybrid.c` (389 lines): gpu_hybrid.c - the hybrid: 480P WIDE / DYNAMIC resolution (the 3D view at internal resolution, HUD and menus at 720p) and the 480P ANA viewport map
   hy_arg, hy_scale_short, hy_pair, hy_snapshot, hy_apply, vp_scale_x, hy_enter, hybrid_ana, hybrid_alloc, hybrid_free, hy_rtt_begin, hy_rtt_end, hy_upscale, hy_upscale_entry, hy_rtt_present, hybrid_begin, hybrid_end, cine_overlay, vp_halo
-- `src/gpu_own.c` (596 lines): gpu_own.c - : D3D ownership layer (#included by occ.c after gpu_push.c, every flavour). Design:
-  gown_bump, gown_begin, gown_end, gown_landed, gown_rawok, gown_report, gown_idle, gown_stamp, gown_rt_size, gown_clamp_rects, gown_clear_real, gown_clear, gown_clrfix, b42_clear, gown_tkind, gown_unbind, gown_res_begin, gown_res_end, gown_ckf, gown_who, gown_inpage, gown_meth, gown_replay, gown_scan, gown_begin_chk, gown_region_done, gown_frame, gown_pbj_race, gown_dpc_hook, gown_ckf, gown_pbj_race
+- `src/gpu_own.c` (612 lines): gpu_own.c - : D3D ownership layer (#included by occ.c after gpu_push.c, every flavour). Design:
+  gown_bump, gown_begin, gown_end, gown_landed, gown_rawok, gown_report, gown_idle, gown_stamp, gown_rt_size, gown_clamp_rects, gown_clear_real, gown_clear, gown_clr_hook, gown_clrfix, b42_clear, gown_tkind, gown_unbind, gown_res_begin, gown_res_end, gown_ckf, gown_who, gown_inpage, gown_meth, gown_replay, gown_scan, gown_begin_chk, gown_region_done, gown_frame, gown_pbj_race, gown_dpc_hook, gown_ckf, gown_pbj_race
 - `src/gpu_push.c` (98 lines): gpu_push.c - (3): bounded-chunk push-buffer writer on top of D3D's MakeSpace (R-B6; #included by
   push_begin, push_emit, push_hdr, push_end, push_packet, push_data, push_kick
 - `src/gpu_quad.c` (48 lines): gpu_quad.c - (5): screen-space quad through D3D's immediate-mode Begin / SetVertexData / End (#included by
@@ -182,7 +184,7 @@
   fr_lock, fr_unlock, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (393 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (394 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (262 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges, occ_on_tick
@@ -262,7 +264,7 @@
   check, Kernel, slot, vm, mmq, dv_live, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
-- `tests/emu_res.py` (1160 lines): !/usr/bin/env python3
+- `tests/emu_res.py` (1199 lines): !/usr/bin/env python3
   Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60, st_lines, st_page, st_lv, press
 - `tests/emu_telem.py` (1236 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, _occ, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub ...
@@ -274,7 +276,7 @@
   level, qid, legacy, gt_block
 - `tests/uc_native.py` (449 lines): !/usr/bin/env python3
   _RuleT, _FilterT, _owned_private, private_dir, _compilers, build_so, _build, _load, native, _add, Counter, Filter, _ItscT, IntrTsc, _Watched, WatchSet, WatchDict, _selftest
-- `tools/agent_cmd.py` (71 lines): !/usr/bin/env python3
+- `tools/agent_cmd.py` (75 lines): !/usr/bin/env python3
   val, map_sym, dump, main
 - `tools/bug040_trap.py` (77 lines): !/usr/bin/env python3
   symbols, name, annotate, main
@@ -304,7 +306,7 @@
   base, is_target, chain, scopes, in_scope, is_orphan, orphans, stale_dirs, process_list, kill, sweep, main
 - `tools/halomap.py` (37 lines): !/usr/bin/env python3
   HaloMap
-- `tools/hw.py` (6232 lines): !/usr/bin/env python3
+- `tools/hw.py` (6306 lines): !/usr/bin/env python3
   _A, HwError, NotSent, Unknown, Pending, CoreLoadFailed, ConsoleDown, _Timeout, nap, P, agent_dir_check, lease_path, lease_dir, data_dir, short, iso, sid, _end, _Win, cmd_s, _room, _step_deadline, _Sent, _after_write, log, log_tail, job_log, mock_agent_dir, in_bridge_job, job_identity, job_running, need_job, open_tickets, ticket_gate, budget_config, job_ticket, budget_used, budget_gate, read_json, _rec ...
 - `tools/hw_bridge.py` (744 lines): !/usr/bin/env python3
   git_err, check_ref, scan_agent_calls, _command_consts, agent_calls, live_commands, missing_commands, _rm_readonly, now, read, write, Bridge, handler, main
@@ -342,5 +344,5 @@
   beat_age, Watch, state_dir, state_path, heartbeat_path, read_busy
 - `tools/xbe_info.py` (19 lines): import struct,sys
   parse
-- `tools/xbox_agent.py` (1558 lines): !/usr/bin/env python3
+- `tools/xbox_agent.py` (1759 lines): !/usr/bin/env python3
   ppath, load_cfg, log, ip_bytes, local_ipv4s, link_local, prefix_len, BootLog, new_build_rows, boot_summary, Net, ftp, ftp_up, xbmc_path, xbmc_http, wait_until, need_console, c_status, c_ping, c_peek, c_peek_many, c_poke, c_cpoke, c_slow, c_ab, c_screenshot, c_capture, c_reboot, c_wait, c_ftp_ls, c_ftp_get, c_ftp_put, c_launch, c_fetch_shots, rm_refusal, dir_all, c_rm, c_restart, c_reload_config, tick ...

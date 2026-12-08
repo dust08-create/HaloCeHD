@@ -14,6 +14,7 @@ aip_wrap	aip_post
 aip_wrap	aip_pre
 aip_wrap	occ_xrest
 aip_wrap	occ_xsave
+ap_run	ap_rd
 ar_give	memset
 ar_globals	ar_hb
 ar_hdr	ar_pitch
@@ -147,6 +148,7 @@ cl_est	cl_est_ft
 clr_fix	gown_clrfix
 clr_fix	occ_xrest
 clr_fix	occ_xsave
+clr_hook	gown_clr_hook
 cm_frame	cm_unit
 cold_boot_handler	smc_reset_polled
 cold_boot_handler	telem_fatal_trap
@@ -288,6 +290,7 @@ dk_sys	dm_sleep
 dk_sys	fr_lock
 dk_sys	fr_unlock
 dk_sys	kx_export
+dk_tick	ap_run
 dk_tick	dk_set_mode
 dk_tick	dkb_tick
 dk_tick	kx_export

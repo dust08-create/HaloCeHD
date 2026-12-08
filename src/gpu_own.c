@@ -26,7 +26,8 @@
  *   s32 gown_clamp_rects(rc, n)   mod Clear rects (x0, y0, x1, y1) clamped to colour / zeta intersection; empty ones
  *                                   dropped; returns the new count
  *   gown_clear(n, rects, mask, color, z, stencil)  stdcall replacement for retail Clear; all issuers share the clamp (131e)
- *   u32 gown_clrfix(color)        41_clear.asm clr_fix: the band colour clear as one region (1 = a Clear was issued)
+ *   u32 gown_clr_hook(color)      41_clear.asm clr_hook (window begin, target 0): 0x03 = colour clear owed to clr_fix, 0xF3 = stock
+ *   u32 gown_clrfix(void)         41_clear.asm clr_fix: the owed colour clear over the culler's tiles as one region (1 = a Clear was issued)
  *   gown_res_begin / gown_res_end(did_reset)   32_res_switch.asm res_switch (GPU idle at begin, both paths); begin unbinds
  *                                   every texture stage (gown_unbind: the switch frees what they may point at; telem census)
  * CHECK mode (TELEM builds: telem, study, ptagent; poke gown_chk: 1 = rules + region scan, 2 = + a frame scan every Present):
@@ -270,12 +271,27 @@ GO_GR __attribute__((optimize("Os"))) void GC_STD gown_clear(u32 n, const s32 *r
     } while (++i < n);
 }
 
-/* clr_fix (41_clear.asm, from gm_sky): the colour clear A3 dropped, for the screen tiles with no opaque occluder (occ_clear_tiles, #516:
- * 0 none open, n exact tile-run rects (at most 16), -1 mostly open = the full clear) */
+/* The colour clear of a window's main target (D-arch-157, D-arch-167, #592): decided here, in one place.
+ * gown_clr_hook (41_clear.asm clr_hook: target 0, inside window begin) drops the colour clear (0xF3 -> 0x03, Z + stencil stay) exactly
+ * when gown_clrfix will issue it later: render_window reaches the sky call (gm_sky -> clr_fix) only when [0x2E3198] (a video plays)
+ * is 0, else the stock 0xF3 stays. gown_clrfix clears the culler's open tiles (occ_clear_tiles, #516: 0 none open, n exact tile-run
+ * rects (at most 16), -1 mostly open = the full clear) and the whole viewport when the window has no culler buffer (main menu: culling
+ * skipped, hybrid depth, a failed build). So no map or cinematic special case: a pixel with no opaque occluder over it is cleared. */
+u32 gown_clr_pend;                                               /* set while a colour clear is owed to this window (clr_fix reads it) */
+static u32 gown_clr_color;
+u32 gown_clr_hook(u32 color)
+{
+    if (*(volatile u32 *)0x2E3198u) return 0xF3u;
+    gown_clr_color = color;
+    gown_clr_pend = 1;
+    return 0x03u;
+}
 static s32 gown_rc[16 * 4];
-u32 gown_clrfix(u32 color)
+u32 gown_clrfix(void)
 {
     s32 n = -1;
+    if (!gown_clr_pend) return 0;
+    gown_clr_pend = 0;
     if (occ_valid) {
         const s32 *tc;                                           /* the window's cached tiles (occ_clear_tiles): copied, the clamp edits */
         n = occ_clear_tiles(&tc);
@@ -288,7 +304,7 @@ u32 gown_clrfix(u32 color)
     n = gown_clamp_rects(gown_rc, n);
     if (!n) return 0;
     gown_begin(GOR_CLRFIX);
-    if (GC_D(0x40C)) gown_clear_real((u32)n, gown_rc, 0xF0u, color, 0x3F800000u, 0);   /* the rects are clamped above: one retail Clear for all of them (gown_clear would issue one per rect with a depth buffer) */
+    if (GC_D(0x40C)) gown_clear_real((u32)n, gown_rc, 0xF0u, gown_clr_color, 0x3F800000u, 0);   /* the rects are clamped above: one retail Clear for all of them (gown_clear would issue one per rect with a depth buffer) */
     gown_end(GOR_CLRFIX, GO_KEEPRT);
     gown_clrfix_n++;
     return 1;

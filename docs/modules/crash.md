@@ -8,11 +8,11 @@ Capture a focused camera-cluster failure record (`t163_*`).
 
 ## Owns
 
-`src/asm/70_crash.asm`, `src/dev/hang.c`, `src/dev/trap163.c`, `src/crash_rel.c`, `src/playtest/pt_crash.c`; breadcrumbs and crash context, boot-guard and timer state.
+`src/asm/70_crash.asm`, `src/dev/apic_probe.c`, `src/dev/hang.c`, `src/dev/trap163.c`, `src/crash_rel.c`, `src/playtest/pt_crash.c`; breadcrumbs and crash context, boot-guard and timer state.
 D3D PGRAPH fatal context is recorded at 0x18A630/0x18A760 by the GPU ownership layer (`gown_dpc_hook`, `src/gpu_own.c`).
 Camera trap watches cluster [0x2FEDC4], BSP [0x39BE58] and flood fault 0x533DA (`src/dev/trap163.c`).
 
-Files: `src/asm/70_crash.asm`, `src/crash_rel.c`, `src/dev/hang.c`, `src/dev/trap163.c`, `src/playtest/pt_crash.c`.
+Files: `src/asm/70_crash.asm`, `src/crash_rel.c`, `src/dev/apic_probe.c`, `src/dev/hang.c`, `src/dev/trap163.c`, `src/playtest/pt_crash.c`.
 
 ## Does NOT own
 
@@ -63,6 +63,8 @@ Hang record in every dev flavour (#594, slice S1 of #593; D-arch-168, owner 12-0
 - Proof switch (never in a shipped build): `H720_RCTEST=HANG_PASSIVE | HANG_DISPATCH | HANG_FXBUSY | HANG_HIGH[:FRAMES]` for the playtest, ptagent and telem flavours (`gate/crates/build/src/flavour.rs` adds `RCTEST_HANG=1..4`; `rc_test_frame` in `hang.c`, called from `gov_frame`, spins after `RCTEST_FRAMES` = 900 frames: a plain spin, `KfRaiseIrql(2)` + spin, `fx_busy = 1` + spin, `KfRaiseIrql(31)` + spin). The GPU-semaphore wait case of ptagent is not built. Run: build with the switch, deploy, wait for the spin; the watchdog resets within 10 s (60 s for FXBUSY; HIGH should not reset); on the next boot at Present 60 (`hang_pg`) the report is written; pull `D:\crash.log` and `D:\crashes` and run `crashlog.py`: EIP must name `rc_test_frame`.
 - D-arch-169 (owner 12-08): a playtest build refuses `hang_s=0` (`hg_ini`, `PLAYTEST` without `TELEM`): 0 keeps the default 10 s limit and the watchdog stays armed; ptagent and telem keep 0 as a dev switch.
 - Proof: `tests/emu_hang.py` (flavours telem, ptagent, playtest in `gate/emu_suites.toml`): the real ISR through the emulated IDT gate writes the record (every field; the NV2A window unmapped so any MMIO read faults the run), the next boot (the real `hg_tick` -> `hg_page_arm`, the real file layer on the simulated FATX volume) writes both files and clears the page, a second report takes slot 2, a bad CRC is dropped, a read-only volume keeps the record and a later Present writes it, DF=1, the `fx_busy` class, no page before Present 60, `hang_pg` clamping, a hang at about Present 300 recorded and reported, the stack walk stopping at an invalid second page, the 4-try cap and the kept-first rule, `crashlog.py` symbolization and ring order, and the `hang_s=0` cases of D-arch-169 through the real ini path.
+
+APIC / NMI probe (#599, S5a of #593; `src/dev/apic_probe.c`, TELEM builds: telem / study / ptagent, not plain playtest; release 0 B). `ap_run` runs once, from `dk_tick` at the first Present, and only reads: CPUID.1, `sidt`, `rdmsr` (each behind its CPUID bit: MSR bit 5, plus APIC bit 9 for 0x1B and MTRR bit 12 for 0xFE / 0x2FF); no `wrmsr`, no APIC MMIO, no IDT write. Peek the u32 globals (`hw.py peek NAME`; a value reads as 4 bytes, little endian): `ap_done` (bit 31 set when finished; bits 0..4 = CPUID, IDT, MSR 0x1B, MTRR MSRs, MSR 0x186 were read), `ap_cpuid1_eax` / `ap_cpuid1_edx` (EDX bit 9 = local APIC), `ap_msr1b_lo` / `_hi` (IA32_APIC_BASE: bit 11 enable, bits 12+ the base), `ap_idt_base` / `ap_idt_lim` (sidt), `ap_idt2_lo` / `_hi` (the vector 2 gate: offset low = lo & 0xFFFF, selector = lo >> 16, hi >> 16 = offset high, hi bits 8..15 = type / present: 0x8E00 interrupt gate, 0x8500 task gate, 0 = not present), `ap_msrfe_lo` / `_hi` (MTRRcap), `ap_msr2ff_lo` / `_hi` (MTRRdefType), `ap_msr186` (PerfEvtSel0 as found).
 
 ## Open questions
 

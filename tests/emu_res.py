@@ -1113,6 +1113,45 @@ if 'tex_filter_hook' in S:
         E.w32(S['hyb_used'], 1); E.call(S['occ_sky_rects'], args=[VPA, RCD]); rh = eax(); E.w32(S['hyb_used'], 0)
         assert rh == -1, 'GPU depth in use: -1'
     print('    sky tiles: once per window ok (direct %d, sky-first %d, cached %d/%d, next window %d/%d/%d, other viewport %d); all closed %d/%d, mostly open %d/%d, no buffer %d/%d' % (n_direct, n1, n2, n3, n4, n5, n6, n7, n8, nc8, n9, nc9, n10, rv))
+    # #592: the colour-clear decision (the real clr_hook glue + gown_clr_hook, then the real clr_fix + gown_clrfix + occ_clear_tiles; only the retail Clear body 0x1830A5 is captured)
+    cleared = []
+    def clr_cap(uc, addr, size, ud):
+        sp = uc.reg_read(UC_X86_REG_ESP); ret = E.r32(sp + 0x40)
+        a = struct.unpack('<6I', E.mem(sp + 0x44, 24)); n = a[0]
+        cleared.append((n, [struct.unpack('<4i', E.mem(a[1] + 16 * i, 16)) for i in range(n)], a[2], a[3]))
+        uc.reg_write(UC_X86_REG_ESP, sp + 0x40 + 4 + 0x18); uc.reg_write(UC_X86_REG_EIP, ret); uc.reg_write(UC_X86_REG_EAX, 0)
+    E.mu.hook_add(UC_HOOK_CODE, clr_cap, begin=0x1830A5, end=0x1830A5)
+    RTH, ZH = RCD + 0x1000, RCD + 0x1100                                # real surface headers for gown_clamp_rects: 1280 x 720 colour + D24S8 depth, scale 1.0
+    for h, f in ((RTH, 0x0), (ZH, 0x2E00)): E.w32(h + 0xC, f); E.w32(h + 4, 0x1000); E.w32(h + 0x10, 1279 | (719 << 12) | (79 << 24))
+    E.w32(DEV + 0x40C, RTH); E.w32(DEV + 0x410, ZH); E.w32(DEV + 0x500, 0x3F800000); E.w32(DEV + 0x504, 0x3F800000)
+    def hook(di, wb, video, col, mapt=0, cine=0):
+        E.mu.mem_write(S['g_wb_flag'], bytes([wb])); E.w32(0x2E3198, video); E.mu.mem_write(0x2DEA24, struct.pack('<H', mapt)); E.w32(0x2F9138, cine)
+        E.w32(S['gown_clr_pend'], 0); E.mu.reg_write(UC_X86_REG_EDI, di); E.mu.reg_write(UC_X86_REG_ECX, 0xC1); E.mu.reg_write(UC_X86_REG_EDX, 0xD1)
+        s0 = E.r32(S['g_clr_skip']); E.call(S['clr_hook'], args=[0] * 15 + [col])
+        assert (E.mu.reg_read(UC_X86_REG_ECX), E.mu.reg_read(UC_X86_REG_EDX)) == (0xC1, 0xD1), 'clr_hook kept ECX / EDX'
+        return E.mu.reg_read(UC_X86_REG_EAX), E.r32(S['gown_clr_pend']), E.r32(S['g_clr_skip']) - s0, E.mu.mem_read(S['g_wb_flag'], 1)[0]
+    assert hook(0, 1, 0, 0xAB) == (0x03, 1, 1, 0), 'target 0, window begin, scene drawn: the colour clear is owed to clr_fix'
+    assert hook(1, 1, 0, 0xAB)[:3] == (0xF3, 0, 0), 'target 1: stock'
+    assert hook(0, 0, 0, 0xAB)[:3] == (0xF3, 0, 0), 'a clear outside window begin: stock'
+    assert hook(0, 1, 1, 0xAB) == (0xF3, 0, 0, 0), 'a video plays (no sky call this window): stock'
+    assert hook(0, 1, 0, 0xAB, mapt=2)[:3] == (0x03, 1, 1), 'the UI map has no exclusion any more: the clear is owed'
+    assert hook(0, 1, 0, 0xAB, cine=0x2F9000)[:3] == (0x03, 1, 1), 'cinematics have no exclusion any more'
+    def fix(valid, cases):
+        E.w32(S['occ_valid'], valid); cleared.clear(); E.w32(S['occ_win_id'], cases[0]); cases[1]()
+        E.w32(S['gown_clr_pend'], 1); E.call(S['clr_fix']); return list(cleared)
+    hook(0, 1, 0, 0x55AA55)
+    c_none = fix(0, (300, lambda: None))                                   # no culler buffer: the full colour clear, the colour clr_hook saw
+    assert len(c_none) == 1 and c_none[0][0] == 1 and c_none[0][1][0] == (0, 0, VW, VH) and c_none[0][2] == 0xF0 and c_none[0][3] == 0x55AA55, 'no culler buffer: one full clear %s' % (c_none,)
+    assert E.r32(S['gown_clr_pend']) == 0, 'clr_fix consumes the owed clear'
+    E.w32(S['gown_clr_pend'], 0); cleared.clear(); E.call(S['clr_fix']); assert not cleared, 'nothing owed: no Clear'
+    c_half = fix(1, (302, lambda: setzb(pats['half'])))                    # a culler buffer, the right half closed: only the open tiles
+    E.w32(S['occ_win_id'], 302); exp_n, exp_rc = clr()
+    assert len(c_half) == 1 and c_half[0][0] == exp_n > 0 and c_half[0][1] == [tuple(r) for r in exp_rc], 'culler tiles: one Clear over exactly occ_clear_tiles %s vs %s' % (c_half, exp_rc)
+    assert not fix(1, (303, lambda: setzb(full(1)))), 'every tile closed (0): no clear at all'
+    c_all = fix(1, (304, lambda: (lambda Z: (fill(Z, 0, 16, 0, 16, 1), setzb(Z)))(full(0))))   # mostly open: -1, the full clear
+    assert len(c_all) == 1 and c_all[0][1][0] == (0, 0, VW, VH), 'mostly open: the full clear'
+    E.w32(S['occ_valid'], 1)
+    print('    clear decision: hook %s, no buffer -> full, culler tiles -> %d rect(s), all closed -> none' % ('0x03 / 0xF3 per window', exp_n))
     # #404: flare visibility in C (gpu_resolve.c vis_result / vis_poll) through the asm stub, with D3D's status call stubbed (stock code, not ours)
     vs = {'ready': True, 'cnt': 800}; keep = E.stubs[0x1810F0]
     def vget(a):
