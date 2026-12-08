@@ -92,8 +92,9 @@ class LaunchGuard(unittest.TestCase):
         self.sent = []; sent = self.sent
         class Net:
             upq = queue.Queue(); send = staticmethod(sent.append); online = staticmethod(lambda *a: False)
+            st = {}; send_ping = staticmethod(lambda: None); wait = staticmethod(lambda *a: None)      # (#580: a launch now pings and waits for the new boot's pong; this console never answers, the cap is shortened below)
         self.net = Net
-        self.p = [mock.patch.object(A, 'need_console'), mock.patch.object(A, 'NET', Net)]
+        self.p = [mock.patch.object(A, 'need_console'), mock.patch.object(A, 'NET', Net), mock.patch.object(A, 'BOOT_WAIT_S', 0.3)]
         for p in self.p: p.start()
         self.addCleanup(lambda: [p.stop() for p in self.p])
 
