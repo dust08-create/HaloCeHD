@@ -34,7 +34,7 @@
 #define XL_CMAX    176u                   /* header + payload of a cacheable reply */
 #define XL_F_REPLY 1u
 #define XL_HOOK_VA 0x1B2A40u
-#define XL_ACT_US  3000000u               /* a session is active 3 s after its last request */
+#define XL_ACT_US  2000000u               /* a session is active 2 s after its last request (the TSC runs at 1.4 GHz: u32 cycles wrap after 3 s) */
 #define XL_ARP_US  500000u
 #define XL_E_NOSESS 0x10u
 #define XL_E_BAD    0x11u
@@ -185,7 +185,7 @@ static u32 xl_op_peek(const u8 *q, u32 n, u8 *r)
 }
 static u32 xl_op_poke(const u8 *q, u32 n, u8 *r)
 {
-    u32 cnt, k, o = 4; u32 used;
+    u32 cnt, k, o = 8; u32 used;
     if (n < 4u) return *(u32 *)r = XL_E_BAD, 4u;
     cnt = *(const u16 *)q;
     if (!cnt || cnt > 64u) return *(u32 *)r = XL_E_BAD, 4u;
