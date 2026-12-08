@@ -19,6 +19,7 @@ src/dev/burst.c	c	1
 src/dev/fr.c	c	1
 src/dev/hl315.c	c	6
 src/dev/i303.c	c	1
+src/dev/rsurv.c	c	1
 src/dev/s291.c	c	2
 src/dev/telem.c	c	3
 src/hal/cpu.h	clock	1

@@ -102,6 +102,9 @@
     "src/playtest/pt_crash.c",
     "src/asm/70_crash.asm"
   ],
+  "dump": [
+    "src/dev/rsurv.c"
+  ],
   "filesystem": [
     "src/fsx.c",
     "src/shotfs.c"

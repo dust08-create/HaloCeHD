@@ -15,10 +15,10 @@ pub const OPT_LEVELS: [&str; 3] = ["O2", "Os", "O3"];
 /// Default cave size by flavour (image end = ORG + size; caves grow as features
 /// require, D-arch-13 / D-arch-124: no image-end limit). MEM v0 + the shadow round batch (every flavour; release C about +0x2C00 with about 7 KB BSS-in-image).
 pub const CAVE_SIZES: [(&str, i64); 5] =
-    [("release", 0x6_F000), ("telem", 0xB_C000), ("study", 0xB_D000), ("playtest", 0x7_8000), ("ptagent", 0xB_0000)];
+    [("release", 0x6_F000), ("telem", 0xB_D000), ("study", 0xB_E000), ("playtest", 0x7_8000), ("ptagent", 0xB_2000)];   // telem / study +0x1000, ptagent +0x2000: #611 rsurv.c (TELEM probe, ~7 KB)
 /// O3: the same page growth as O2, unmeasured at O3.
 pub const CAVE_SIZES_O3: [(&str, i64); 5] =
-    [("release", 0x7_8000), ("playtest", 0x8_2000), ("telem", 0xC_9000), ("study", 0xC_B000), ("ptagent", 0xC_1000)];
+    [("release", 0x7_8000), ("playtest", 0x8_2000), ("telem", 0xC_A000), ("study", 0xC_C000), ("ptagent", 0xC_3000)];
 
 /// `H720_HL=1`: the #315 hot-loop profile is compiled into telem / study (HLPROF) and their cave grows by [`HL_CAVE`].
 #[must_use]

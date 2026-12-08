@@ -230,16 +230,21 @@ static void rs_compare(u32 when)
     ((k_close_t)kx_export(187))(hr);
     rs_s.state = r < 0 ? 0x13u : 0x10u; rs_s.err = (u32)(r < 0 ? r : 0);
 }
+static void rs_compare_b(u32 when)                              /* the file calls run with fx_busy raised (the crash filter then starts no file I/O of its own) */
+{
+    if (!kx_has(190) || !kx_has(219) || !kx_has(236) || !kx_has(187) || !kx_has(198)) { rs_s.state = 0x11; return; }   /* (the emulators' kernels lack some) */
+    fx_busy++; rs_compare(when); fx_busy--;
+}
 void rs_early(void)                                              /* fsx.c fx_ini_load, after hg_ini: the D: file layer is up, the game is not */
 {
     if (rs_booted) return;
     rs_booted = 1;
-    rs_compare(1);
+    rs_compare_b(1);
 }
 void rs_tick(void)                                               /* disk_sim.c dk_tick, once per Present */
 {
-    if (!rs_booted) { rs_booted = 1; rs_compare(2); }            /* (no early call: the compare at the first Present) */
-    if (rs_req && telem_presents >= 600u) rs_go();
+    if (!rs_booted) { rs_booted = 1; rs_compare_b(2); }          /* (no early call: the compare at the first Present) */
+    if (rs_req && telem_presents >= 600u) { fx_busy++; rs_go(); fx_busy--; }
 }
 #pragma GCC pop_options
 #endif
