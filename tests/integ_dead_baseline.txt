@@ -1,6 +1,5 @@
 # dead code (#120, D-arch-18 check 3, #56): a symbol the analysis link (`gate` row `analysis <flavour>`, ld --gc-sections with the assembly's names as roots) discarded in the flavours named. No linked code or assembly reaches it (the objects are built with inlining and cloning off; host-side C, tests and tools are not scanned): check for a host or test reader, then delete it or move it to the host tool. A symbol a tool reads by name goes in tests/integ_dead_allow.txt (symbol, reader file, why).
 # A baseline only shrinks: delete the symbol (or make it live), then delete the row.
-gov_reset	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
 gsurf_mode_alloc	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
 gsurf_mode_free	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
 occ_ov_syms	unreached in ptagent,release,telem (host and test readers not scanned; grandfathered, #120)
