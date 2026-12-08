@@ -130,7 +130,7 @@ flowchart LR
   p0 --> p1
   p2["LGT: gov_gpu_busy, gb_step"]
   p1 --> p2
-  p3["PRESENT: gov_frame, gov_gpu_busy, gov_gpu_evidence, gov_step"]
+  p3["PRESENT: gov_frame, gov_gpu_busy, gov_gpu_evidence, gov_reset"]
   p2 --> p3
 ```
 
