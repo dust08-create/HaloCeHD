@@ -53,51 +53,19 @@ static void __attribute__((noinline)) pc_save(u32 which, u32 caller, const u32 *
 static void __attribute__((noreturn, noinline)) pc_stop_ex(u32 code, u32 p1, u32 p2, u32 p3, u32 p4) { __asm__ volatile("cli" ::: "memory"); pc_save(0, (u32)__builtin_return_address(0), &code); pt_kbc_reset(); }
 static void __attribute__((noreturn, noinline)) pc_stop_bc(u32 code) { __asm__ volatile("cli" ::: "memory"); pc_save(1, (u32)__builtin_return_address(0), &code); pt_kbc_reset(); }
 
-#define PC_DIR "\\??\\D:\\crashes"
-static char pc_p[40];
-static u32 pc_path(const char *leaf)       /* PC_DIR + leaf into pc_p; the length */
-{
-    u32 n = 0; const char *s = PC_DIR;
-    while (*s) pc_p[n++] = *s++;
-    s = leaf; while (*s) pc_p[n++] = *s++;
-    pc_p[n] = 0; return n;
-}
-static u8 *pc_s(u8 *d, const char *s) { while (*s) *d++ = (u8)*s++; return d; }
-static u8 *pc_h(u8 *d, const char *s, u32 v) { d = pc_s(d, s); fx_hex(d, v); return d + 8; }
-static const char pc_slot[2][15] = { "\\crash0001.txt", "\\crash0002.txt" };
-
 /* the record in the page is valid: format it into the page's upper 3 KB and write it (see the header); every step may fail: 1 = the report is on D:, 0 = it is not
- * (the caller keeps the page for the next boot). The slot is replaced by the rename itself (replace flag): the old report is never deleted without the new one in place. */
+ * (the caller keeps the page for the next boot). The two-slot writer (folder, free-space floor, slot choice, temp + rename) is hang.c's hg_rep_write since #594: the hang
+ * record uses it too. The text is the same: "P323 SEQ=n", then the body from t + 17. */
 static u32 pc_write(void)
 {
-    u8 *t = (u8 *)pc_pg + 0x400, *d = t, c[17]; void *h; u32 n, i, e[2], sq[2], seq, tgt; unsigned long long av;
+    u8 *t = (u8 *)pc_pg + 0x400, *d = t + 17; u32 i;
     const u32 *w = pc_pg + 4;
-    n = pc_path(""); if (fx_open(pc_p, n, &h, 0x00100001u, 3, 0x21, 0x10) < 0) return 0;      /* the folder, created when missing */
-    i = fx_avail(h, &av); fx_close(h);
-    if (i && av < 0x04000000ull + 0x1000u) return 0;                                           /* full storage: give up (the 64 MiB floor of shotfs.c) */
-    for (i = 0; i < 2u; i++) {                                                               /* which slots exist, and their sequence numbers */
-        n = pc_path(pc_slot[i]); e[i] = fx_open(pc_p, n, &h, 0x00100001u, 1, 0x60, 0x80) >= 0; sq[i] = 0;
-        if (e[i]) {
-            if (fx_rd(h, c, 17) == 17u) { u32 k; for (k = 9; k < 17u; k++) sq[i] = sq[i] << 4 | (u32)((c[k] & 15u) + (c[k] > '9' ? 9u : 0u)); }
-            fx_close(h);
-        }
-    }
-    seq = (e[0] && sq[0] > sq[1] ? sq[0] : e[1] ? sq[1] : sq[0]) + 1u;
-    tgt = !e[0] ? 0u : !e[1] ? 1u : (s32)(sq[0] - sq[1]) < 0 ? 0u : 1u;                      /* a free slot, else the older report */
-    d = pc_h(pc_s(d, "P323 SEQ="), "", seq);
-    d = pc_s(d, w[0] ? "\r\nKeBugCheck" : "\r\nKeBugCheckEx");
-    d = pc_h(d, " code=", w[1]); d = pc_h(d, " p1=", w[2]); d = pc_h(d, " p2=", w[3]); d = pc_h(d, " p3=", w[4]); d = pc_h(d, " p4=", w[5]);
-    d = pc_h(d, " caller=", w[6]); d = pc_h(d, "\r\nstack words=", w[7]);
-    for (i = 0; i < 32u && i < w[7]; i++) d = pc_h(pc_s(d, i & 7u ? " " : "\r\n"), "", w[8 + i]);
-    d = pc_s(d, "\r\n");
-    n = pc_path("\\crash0000.tmp");
-    if (fx_open(pc_p, n, &h, 0x40110000u, 5, 0x60, 0x80) < 0) return 0;                        /* a stray temp of a failed earlier write is overwritten */
-    if (!fx_io(h, 1, t, (u32)(d - t), 0) || !fx_flush(h)) { fx_unlink(h); fx_close(h); return 0; }
-    n = pc_path(pc_slot[tgt]);
-    i = fx_rename(h, pc_p, n, e[tgt]) >= 0;                                                   /* over the oldest report: a failure keeps it, and the temp goes */
-    if (!i) fx_unlink(h);
-    fx_close(h);
-    return i;
+    d = hg_s(d, w[0] ? "\r\nKeBugCheck" : "\r\nKeBugCheckEx");
+    d = hg_h(d, " code=", w[1]); d = hg_h(d, " p1=", w[2]); d = hg_h(d, " p2=", w[3]); d = hg_h(d, " p3=", w[4]); d = hg_h(d, " p4=", w[5]);
+    d = hg_h(d, " caller=", w[6]); d = hg_h(d, "\r\nstack words=", w[7]);
+    for (i = 0; i < 32u && i < w[7]; i++) d = hg_h(hg_s(d, i & 7u ? " " : "\r\n"), "", w[8 + i]);
+    d = hg_s(d, "\r\n");
+    return hg_rep_write(t, (u32)(d - t), "P323");
 }
 
 /* once, at frame 600 (D-arch-88: as telem.c tl_kbc_arm): reserve the record page through the allocator, the first candidate this console grants (cached RW; a fixed page nobody

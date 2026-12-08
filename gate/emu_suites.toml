@@ -20,7 +20,7 @@ est = 12
 
 [keep.hang]
 modules = ["crash", "filesystem", "dev", "stock", "build"]
-flavours = ["telem", "ptagent"]
+flavours = ["telem", "ptagent", "playtest"]   # #594: playtest too (the hang record and the hang_s=0 refusal, D-arch-168 / D-arch-169)
 why = "the boot-attempt guard and watchdog are the recovery when a build hangs or crashes before telemetry: if they break, a bad build boot-loops and the console needs hands"
 est = 6
 

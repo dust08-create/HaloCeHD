@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools')); sys.
 src = open(os.path.join(os.path.dirname(__file__), 'emu_res.py')).read().split("E = Emu(sys.argv[1]")[0]
 exec(src)
 from fatx_sim import Fatx
-from crashlog import render_report
+from crashlog import render_report, read_reports, parse_hang
 XBE, MAP = sys.argv[1], sys.argv[2]
 fails = []
 def check(name, ok, info=''):
@@ -29,6 +29,8 @@ for _l in open(os.path.splitext(MAP)[0] + '.syms'):
     if _m: _syms[_m.group(1)] = int(_m.group(2), 16)
 if 'OCC_hg_boot' not in _syms:
     print('nothing to test: no task 093 guard in this build (release)'); print('ALL OK'); sys.exit(0)
+try: _flv = json.load(open(os.path.splitext(MAP)[0] + '.json'))['flags']['flavour']         # build.py's manifest: the flavour the build was made as
+except Exception: _flv = None
 FLG = '\\??\\d:\\h720boot.flg'; GOOD = '\\??\\d:\\good.xbe'
 DIR = b'\\Device\\Harddisk0\\Partition1\\Apps\\Halo720'
 RESET = EMU_STUB + 0xF900
@@ -36,7 +38,7 @@ IDT = 0x6E0000; HGV = 0x30; KERN = 0x80012340; CSTK = 0x6D0F00                  
 
 class Boot:
     """one power-on: a fresh emulator; disk = {lower path: bytes} carried from the previous boot"""
-    def __init__(s, disk, leaf=b'dev.xbe', tag=None, ini=b'', ro=False, gate=None, gtype=0x8E00, nowrite=False, hangio=False, hangini=False):
+    def __init__(s, disk, leaf=b'dev.xbe', tag=None, ini=b'', ro=False, gate=None, gtype=0x8E00, nowrite=False, hangio=False, hangini=False, ram=None):
         s.irql = 2                                                                    # KeGetCurrentIrql: DISPATCH (the clock ISR sits on the interrupted IRQL); the crash catcher's test sets 0
         s.E = E = Emu(XBE, MAP); s.S = S = E.S; S.update(_syms)
         # #184: the watchdog is the clock-interrupt ISR: a real IDT in emulated memory, vector 0x30 = the kernel's handler (the one modelled kernel part:
@@ -56,7 +58,9 @@ class Boot:
                 if _what in fs._path(a[2]).lower(): s.hung = True; E.mu.emu_stop(); return 0
                 return _fn(a)
             E.stubs[fs.addr['NtCreateFile']] = (_nm, _n, _hang)
-        for k, v in disk.items(): fs.put(k, v)
+        for k, v in disk.items():
+            if k.rsplit('\\', 1)[0].lower() not in fs.dirs: fs.mkdir(k.rsplit('\\', 1)[0])           # (a power cycle keeps D:\crashes)
+            fs.put(k, v)
         if ini: fs.put('\\??\\D:\\halo_hd.ini', ini)
         if ro: fs.ro.add('d')
         if nowrite: fs.fail_after[FLG] = 0                                            # every write to the flag fails (device error / full)
@@ -77,8 +81,16 @@ class Boot:
             s.launched = E.mem(ldp + 8, 200).split(b'\0')[0] if ldp else b'?'
             s.ldp_hdr = struct.unpack('<II', E.mem(ldp, 8)) if ldp else None
             return 0                                                                  # (the emulator returns: hang.c boots on)
+        # #594: the hang page (dv_page_alloc -> MmAllocateContiguousMemoryEx(size, lo = the page's physical address, ...), MmQueryStatistics: a 128 MB console) and the report buffer
+        # (dv_contig_alloc: the import slot 0x1D6728); `ram` = the hang page's bytes the previous boot left (the same physical page returns with them across the SMC reset)
+        s.allocs = []; s.bufs = []
+        kx(166, 'MmAllocateContiguousMemoryEx', 5, lambda a: (s.allocs.append(a[1]), 0x80F00000 + (a[1] & 0xFFFFF))[1])
+        kx(181, 'MmQueryStatistics', 1, lambda a: (E.w32(a[0] + 4, 0x8000), 0)[1])
+        E.w32(0x1D6728, EMU_STUB + 0xD030); E.stubs[EMU_STUB + 0xD030] = ('MmAllocateContiguousMemoryEx', 5, lambda a: (s.bufs.append(a[0]), 0x80F20000)[1])
+        E.w32(0x1D66DC, EMU_STUB + 0xD040); E.stubs[EMU_STUB + 0xD040] = ('MmFreeContiguousMemory', 1, lambda a: 0)
+        if ram: E.mu.mem_write(0x80F01000, ram)
         kx(165, 'MmAllocateContiguousMemory', 1, contig); kx(178, 'MmPersistContiguousMemory', 3, lambda a: s.calls.append('persist'))
-        kx(49, 'HalReturnToFirmware', 1, hrtf); kx(174, 'MmIsAddressValid', 1, lambda a: 1 if 0x500000 <= a[0] < 0x510000 else 0); kx(103, 'KeGetCurrentIrql', 0, lambda a: s.irql)
+        kx(49, 'HalReturnToFirmware', 1, hrtf); kx(174, 'MmIsAddressValid', 1, lambda a: 1 if 0x500000 <= a[0] < 0x510000 or 0x6D0000 <= a[0] < 0x6E0000 else 0); kx(103, 'KeGetCurrentIrql', 0, lambda a: s.irql)
         # (no KeInitializeTimerEx / KeInitializeDpc / KeSetTimerEx / KeCancelTimer stubs any more: the watchdog must not use a timer or a DPC)
         E.stubs[RESET] = ('RESET', 0, lambda a: (s.calls.append('RESET'), E.mu.emu_stop()) and 0)   # reached by a jmp: never returns
         if tag is not None:                                                               # another build tag (BUILD_TAG text inside s_cr_head)
@@ -135,34 +147,92 @@ check('#184 ... exactly once, from the clock interrupt: hg_fired 1, one ISR entr
       b.u32('OCC_hg_fired') == 1 and b.u32('OCC_hg_ints') == ms, (b.u32('OCC_hg_fired'), b.u32('OCC_hg_ints')))
 b = Boot({}, ini=b'hang_s=3\r\n'); ms = dispatch_loop(b)
 check('#184 hang_s=3: the same loop resets within [3, 4] s: %s ms' % ms, ms is not None and 3000 <= ms <= 4010, ms)
-b = Boot({}, ini=b'hang_s=0\r\n'); ms = dispatch_loop(b, 20000)
-check('#184 hang_s=0: the loop is never reset (watchdog off)', ms is None)
+ZO = _flv != 'playtest'                                                               # D-arch-169: a playtest build refuses hang_s=0 (tested below); the dev flavours keep 0 = off
+if ZO:
+    b = Boot({}, ini=b'hang_s=0\r\n'); ms = dispatch_loop(b, 20000)
+    check('#184 hang_s=0: the loop is never reset (watchdog off)', ms is None)
 b = Boot({}); b.present(1)
 for _ in range(20): b.clk(1, 500); b.present(1)
 check('#184 a Present every 0.5 s through the same gate: never fires', 'RESET' not in b.calls and b.u32('OCC_hg_fired') == 0)
-if 'OCC_telem_hang_rec' in _syms:
-    def send_rig(b):                                                                  # the XNet send path of the fatal report, with its two kernel-ish calls stubbed
-        E, S = b.E, b.S
-        E.w32(S['OCC_telem_fatal_spin'], 1); E.w32(S['OCC_telem_pc_mac_ok'], 1); E.w32(S['OCC_tl_tx'], 0x680000); E.mu.mem_write(0x680000, bytes(16 * 1536))
-        E.w32(0x262A78, 0x6C0000); E.mu.mem_write(0x6C0000, bytes(0x400))
-        E.stubs[0x1B3FE9] = ('XN_TXQ', 2, lambda a: 0); E.stubs[0x1B40D4] = ('XN_TXDPC', 0, lambda a: 0)
-        E.mu.mem_write(0x80F00000, bytes(0x1000)); E.w32(S['OCC_telem_kbc_page'], 0x80F00000); E.w32(S['OCC_telem_kbc_mode'], 1)   # the page + mode bit 0: 'also send'
-    b = Boot({}); send_rig(b); b.E.mu.mem_write(0x508000, bytes(0x400)); b.E.call(b.S['OCC_telem_kbc'], args=(0x508000, 1, 0x202))
-    check('#184 control: the bugcheck record with the page + mode 1 DOES send (telem_tx_raw rises), so the rig can see a send', b.u32('OCC_telem_tx_raw') > 0, b.u32('OCC_telem_tx_raw'))
-    b = Boot({}); send_rig(b); ms = dispatch_loop(b)
-    h = struct.unpack('<4I', b.E.mem(0x80F00000, 16)); txt = b.E.mem(0x80F00010, h[1]) if h[1] < 0xF00 else b''
-    check('#184 the hang record from the clock ISR: written to the persistent page (HANG, irql 2, the interrupted stack), NO send (an XNet send at IRQL 2 may be what it interrupted)',
-          ms is not None and b.u32('OCC_telem_tx_raw') == 0 and h[0] == 0x4B303442 and render_report(txt).startswith(b'HANG WATCHDOG') and b'irql=00000002' in txt, (ms, b.u32('OCC_telem_tx_raw'), hex(h[0])))
-    import zlib
-    b = Boot({}); send_rig(b); ms = dispatch_loop(b, df=True)
-    h = struct.unpack('<4I', b.E.mem(0x80F00000, 16)); txt = b.E.mem(0x80F00010, h[1]) if h[1] < 0xF00 else b''
-    check('#184 F1 interrupted with DF=1 (mid `std; rep movs`): the ISR clears it, the hang record is intact (page CRC, HANG text, idle_s 0a) and the reset fires',
-          ms is not None and h[0] == 0x4B303442 and zlib.crc32(txt) & 0xFFFFFFFF == h[2] and render_report(txt).startswith(b'HANG WATCHDOG') and b'idle_s=0000000a' in txt, (ms, hex(h[0])))
-    b = Boot({}); send_rig(b); b.E.w32(b.S['OCC_telem_kbc_page'], 0); b.E.mu.mem_write(0x508000, bytes(0x400)); b.E.call(b.S['OCC_telem_kbc'], args=(0x508000, 1, 0x202))
-    check('#184 F2 control: with NO page the bugcheck record sends (telem_tx_raw rises)', b.u32('OCC_telem_tx_raw') > 0, b.u32('OCC_telem_tx_raw'))
-    b = Boot({}); send_rig(b); b.E.w32(b.S['OCC_telem_kbc_page'], 0); ms = dispatch_loop(b)
-    check('#184 F2 no page (early boot): the clock ISR sends NOTHING (the record is lost) and the reset still fires; tl_kbc_nosend is cleared again',
-          ms is not None and 10000 <= ms <= 11010 and b.u32('OCC_telem_tx_raw') == 0 and b.u32('OCC_telem_kbc_n') == 1 and b.u32('OCC_tl_kbc_nosend') == 0, (ms, b.u32('OCC_telem_tx_raw')))
+print('== #594 (D-arch-168): the hang record, in every dev flavour: the real ISR writes it (memory only), the next boot reports it (D:\\crash.log slot + D:\\crashes report)')
+import zlib
+HPG = 0x80F01000                                                                      # the hang page the harness hands out for the first candidate (physical 0x06001000)
+STK0 = CSTK + 12                                                                      # the interrupted ESP of Boot.clk(): the frame the ISR pushes is [edx ecx eax] + the three words clk() writes
+def hpage(b): return b.E.mem(HPG, 0x1000)
+def hrec(pg):
+    """the page -> (valid, fields): magic 'H7HR', length, CRC-32 of the record, then the struct hg_rec words"""
+    m, n, c = struct.unpack('<III', pg[:12])
+    if m != 0x52483748 or n != 900 or zlib.crc32(pg[16:16 + n]) & 0xFFFFFFFF != c: return None
+    w = struct.unpack('<%dI' % (n // 4), pg[16:16 + n])
+    return dict(ver=w[0], eip=w[1], cs=w[2], eflags=w[3], esp=w[4], eax=w[5], ecx=w[6], edx=w[7], irql=w[8], beat=w[9], idle=w[10], limit=w[11], hold=w[12], fxb=w[13],
+                ints=w[14], fired=w[15], mode=w[16], stage=w[17], seq=w[18], tick=w[19], halo=w[20], kern=w[21], idt30=w[22:24], idt2=w[24:26], nst=w[26], st=w[27:27 + 64],
+                tag=pg[16 + 4 * 91:16 + 4 * 91 + 24].split(b'\0')[0], bc=w[97:97 + 128])
+def hang_to_disk(spin, ini=b'', **kw):
+    """boot, reach Present 600 (the page is reserved), plant the interrupted stack and the breadcrumb ring, unmap the NV2A window (a read there in the fire path would fault the
+    run: the record path must be memory only), spin until the ISR fires; returns (boot, ms to the reset)"""
+    b = Boot({}, ini=ini); b.present(600, ms=70000, mapgen=2); b.E.mu.mem_unmap(0xFD000000, 0x1000000)
+    b.E.mu.mem_write(STK0, b''.join(struct.pack('<I', 0xC0DE0000 + i) for i in range(70)))
+    b.E.mu.mem_write(b.S['g_bc'], b''.join(struct.pack('<I', 0xB0000000 + i) for i in range(128)))
+    spin(b); r = dispatch_loop(b, **kw)
+    return b, r
+b, ms = hang_to_disk(lambda b: None)
+check('#594 Present 600 reserves the hang page once (physical 0x06001000: the crash pages\' candidate + 0x1000)', b.allocs == [0x06001000], [hex(x) for x in b.allocs])
+rec = hrec(hpage(b))
+check('#594 the ISR\'s fire path wrote the record (magic last, CRC ok) and the reset still ran: %s ms' % ms, ms is not None and 10000 <= ms <= 11010 and rec is not None and 'RESET' in b.calls, ms)
+rec = rec or {}
+check('#594 ... the interrupted EIP / CS / EFLAGS from the ISR frame (hg_isp), IRQL 2, ESP just above the frame, the interrupted registers',
+      rec.get('eip') == 0x3C1234 and rec.get('cs') == 8 and rec.get('eflags') == 2 and rec.get('irql') == 2 and rec.get('esp') == STK0, {k: hex(v) for k, v in rec.items() if k in ('eip', 'cs', 'eflags', 'irql', 'esp')})
+check('#594 ... the watchdog state: beat 1 (one Present since 600... the hang began at the last), idle 10, limit 10, hold 0, fx_busy 0, fired 1, clock interrupts counted, stage, boot sequence 1',
+      rec.get('idle') == 10 and rec.get('limit') == 10 and rec.get('hold') == 0 and rec.get('fxb') == 0 and rec.get('fired') == 1 and rec.get('ints') == b.u32('OCC_hg_ints') and rec.get('seq') == 1
+      and rec.get('beat') == b.u32('OCC_hg_beat') and rec.get('stage') == b.u32('OCC_hg_stage'), (rec.get('idle'), rec.get('seq'), rec.get('beat')))
+check('#594 ... IDT[0x30] = the watchdog\'s own gate (hg_isr), IDT[2] read from the same table, the kernel handler saved', rec.get('idt30') is not None and (rec['idt30'][0] & 0xFFFF) | (rec['idt30'][1] & 0xFFFF0000) == b.S['OCC_hg_isr']
+      and rec.get('kern') == KERN and tuple(rec.get('idt2', (1, 1))) == (0, 0), rec.get('idt30'))
+check('#594 ... 64 validated stack words from the interrupted ESP (the page-crossing word is checked: the stack here spans two pages), the g_bc ring copied whole, the build tag',
+      rec.get('nst') == 64 and list(rec['st']) == [0xC0DE0000 + i for i in range(64)] and list(rec['bc']) == [0xB0000000 + i for i in range(128)] and rec.get('tag') == b.rec()[2].split(b'|')[1], (rec.get('nst'), rec.get('tag')))
+ram = hpage(b)
+bn = Boot(b.disk(), ram=ram); okpre = hrec(hpage(bn)) is not None
+bn.present(600, ms=70000, mapgen=2)
+def D(b): return {k.lower(): v for k, v in b.disk().items()}                          # the disk by lower-case path
+CRL, C1, C2 = '\\??\\d:\\crash.log', '\\??\\d:\\crashes\\crash0001.txt', '\\??\\d:\\crashes\\crash0002.txt'
+cl = D(bn).get(CRL, b'')
+reps = read_reports(cl) if cl else []
+cr = D(bn).get(C1, b'')
+check('#594 next boot at Present 600: the record is on D: as one crash.log slot (HANG REC v1, the build tag, boot 1) and one D:\\crashes report (HANG SEQ=00000001), the page cleared',
+      okpre and len(reps) == 1 and reps[0]['body'].startswith(b'HANG REC v1 build=' + b.rec()[2].split(b'|')[1] + b' boot=00000001') and cr.startswith(b'HANG SEQ=00000001\r\nHANG REC v1 ') and hrec(hpage(bn)) is None
+      and struct.unpack('<I', hpage(bn)[:4])[0] == 0, (okpre, len(reps), cr[:30], len(cl)))
+syms = sorted([(0x3C1230, 'spin_site'), (0x3C0000, 'spin_start')])
+import crashlog
+_ring = [(f, 0x10 + f, 0, 0) for f in (30, 31, 32, 33, 20, 21, 22, 23)] + [(0, 0, 0, 0)] * 24                  # wrapped: entries 20..23 are the oldest, the zero entries (never written) drop out
+check('#594 crashlog orders the ring oldest -> newest across the wrap point', [e[0] for e in crashlog._order_bc([w for e in _ring for w in e])] == [20, 21, 22, 23, 30, 31, 32, 33])
+dec = render_report(reps[0]['body'], syms).decode() if reps else ''
+check('#594 tools/crashlog.py decodes it: the interrupted EIP is named (spin_site+0x4), IRQL, interrupts state, the stack words and the ordered breadcrumbs (oldest first)',
+      'eip=003c1234 (spin_site+0x4)' in dec and '(irql 2, interrupts OFF)' in dec and '[63] c0de003f' in dec and 'breadcrumbs, oldest first' in dec and dec.index('b0000000') < dec.index('b000007c'), dec[:200])
+ds = [r for r in (parse_hang(cr[cr.find(b'HANG REC'):]),) if r]
+check('#594 ... the D:\\crashes report parses the same (same decode), and the hang is read from the stack: the first stack word', ds and ds[0]['stack'][0] == 0xC0DE0000 and ds[0]['boot'] == 1, ds and ds[0]['boot'])
+b2, ms2 = hang_to_disk(lambda b: None); b3 = Boot(b2.disk(), ram=hpage(b2)); b3.present(600, ms=70000, mapgen=2)
+b4, _ = hang_to_disk(lambda b: None); b4 = Boot(b3.disk(), ram=hpage(b4)); b4.present(600, ms=70000, mapgen=2)
+check('#594 two hangs in a row: the second report goes to slot 2 (SEQ 2), the log gets a second slot; each boot counts its own sequence number',
+      D(b4).get(C2, b'').startswith(b'HANG SEQ=00000002') and len(read_reports(D(b4).get(CRL, b''))) == 2, list(D(b4)))
+bd, _ = hang_to_disk(lambda b: None, df=True); rd = hrec(hpage(bd))
+check('#594 interrupted with DF=1 (mid `std; rep movs`): the record is intact (CRC) and the reset fires', rd is not None and rd['idle'] == 10 and 'RESET' in bd.calls)
+bf, msf = hang_to_disk(lambda b: b.E.w32(b.S['OCC_fx_busy'], 1), max_ms=70000); rf = hrec(hpage(bf))
+check('#594 the fx_busy class: the limit is x6 (60 s: %s ms), the record has fx_busy 1 and the 60 s limit; classified, not a missing record' % msf, msf is not None and 60000 <= msf <= 61010 and rf and rf['fxb'] == 1 and rf['idle'] == 60 and rf['limit'] == 10, (msf, rf and rf['idle']))
+bt = Boot({}); bt.present(1); mt = dispatch_loop(bt)
+check('#594 a hang before Present 600 has no page: no record (the page is reserved at 600), the reset still fires', mt is not None and bt.allocs == [] and 'RESET' in bt.calls, bt.allocs)
+bad = bytearray(ram); bad[16 + 40] ^= 1; bb = Boot(b.disk(), ram=bytes(bad)); bb.present(600, ms=70000, mapgen=2)
+check('#594 a record with a bad CRC is dropped without a write: nothing on D:\\crashes, the page cleared (never read twice)', C1 not in D(bb) and CRL not in D(bb) and struct.unpack('<I', hpage(bb)[:4])[0] == 0, list(D(bb)))
+bro = Boot(b.disk(), ram=ram, ro=True); bro.present(600, ms=70000, mapgen=2)
+check('#594 a failed D: write (read-only volume) keeps the record in the page; it is retried (every 1024 Presents) and lands once D: is writable again', hrec(hpage(bro)) is not None and C1 not in D(bro), list(D(bro)))
+bro.fs.ro.discard('d'); bro.present(1024, ms=70000)
+check('#594 ... retried after 1024 Presents: written, the page cleared', hrec(hpage(bro)) is None and C1 in D(bro) and CRL in D(bro), list(D(bro)))
+print('== D-arch-169 (#594): a playtest build refuses hang_s=0; ptagent / telem keep 0 as a dev switch (the real ini path, hg_ini)')
+bz = Boot({}, ini=b'hang_s=0\r\n')
+if _flv == 'playtest':
+    check('D-arch-169 playtest: hang_s=0 keeps the default limit (10 s) and the watchdog armed (the gate = hg_isr)', bz.u32('OCC_hg_limit') == 10 and bz.u32('OCC_hg_armed') == 1 and bz.gate() == bz.S['OCC_hg_isr'], (bz.u32('OCC_hg_limit'), bz.u32('OCC_hg_armed')))
+    bz.present(1); mz = dispatch_loop(bz)
+    check('D-arch-169 playtest: ... and it still resets a hang at 10 s (%s ms)' % mz, mz is not None and 10000 <= mz <= 11010, mz)
+else:
+    check('D-arch-169 %s: hang_s=0 still disarms the watchdog (the gate stays the kernel\'s)' % _flv, bz.u32('OCC_hg_limit') == 0 and bz.u32('OCC_hg_armed') == 0 and bz.gate() == KERN, (bz.u32('OCC_hg_limit'), bz.u32('OCC_hg_armed')))
 if 'OCC_prof_isr' in _syms:
     print('== #184: the profiler chain with the watchdog on (IDT -> prof_isr -> hg_isr -> kernel handler)')
     ARENA = 0x600000
@@ -384,8 +454,9 @@ b = Boot(hung, nowrite=True)
 check('flag unwritable: the pending record is read, the fallback is NOT launched (it could loop), boots on', b.launched is None and ('HalReturnToFirmware', 2) not in b.calls, b.calls)
 b = Boot({}, ro=True)
 check('D: read-only, fresh: no guard (state 6), no launch, no fault', b.launched is None and b.u32('OCC_bg_st') == 6 and b.u32('OCC_bg_on') == 0)
-b = Boot({}, ini=b'hang_s=0\r\n')
-check('hang_s=0: watchdog off (the clock gate untouched), the boot guard still runs', b.gate() == KERN and b.u32('OCC_hg_armed') == 0 and b.rec()[1] == 1, b.calls)
+if ZO:
+    b = Boot({}, ini=b'hang_s=0\r\n')
+    check('hang_s=0: watchdog off (the clock gate untouched), the boot guard still runs', b.gate() == KERN and b.u32('OCC_hg_armed') == 0 and b.rec()[1] == 1, b.calls)
 b = Boot({}, gate=0x00400123)
 check('#184 a clock gate that is not a kernel handler (stale / unknown): not armed, gate untouched, no fault', b.u32('OCC_hg_armed') == 0 and b.gate() == 0x00400123 and b.rec()[1] == 1)
 b = Boot({}, gtype=0x0E00)
@@ -409,8 +480,9 @@ check('#160 the first Present at 100 s ends the pre-Present count: the idle rest
 pp = Boot({}, ini=b'hang_s=3\r\n'); pp.sec(35)
 ok35 = 'RESET' not in pp.calls; pp.sec(1)
 check('#160 hang_s=3: the pre-Present limit scales (36 s)', ok35 and 'RESET' in pp.calls)
-pp = Boot({}, ini=b'hang_s=0\r\n'); pp.sec(500)
-check('#160 hang_s=0: pre-Present stall never fires (watchdog off)', 'RESET' not in pp.calls)
+if ZO:
+    pp = Boot({}, ini=b'hang_s=0\r\n'); pp.sec(500)
+    check('#160 hang_s=0: pre-Present stall never fires (watchdog off)', 'RESET' not in pp.calls)
 pp = Boot({}); pp.sec(60); n0 = pp.u32('OCC_hg_idle')
 check('#160 the idle count runs from arm time with beat 0 (hg_idle == 60 after 60 DPCs)', n0 == 60, n0)
 b.present(1); b.sec(9)
@@ -431,17 +503,6 @@ b = Boot({}); W = b.S; E = b.E
 b.present(1); b.sec(1); b.sec(9)
 ok9 = 'RESET' not in b.calls; b.sec(1)
 check('10 s without a Present (default hang_s=10): fires once, jumps to the reset address', ok9 and 'RESET' in b.calls and b.u32('OCC_hg_fired') == 1, b.calls[-3:])
-if 'OCC_telem_hang_rec' in W:
-    captured = render_report(E.mem(W['OCC_tl_fatal_buf'], 3584))
-    check('flight-recorder build: the catcher record was made (telem_kbc_n, code HANG text)', b.u32('OCC_telem_kbc_n') == 1 and captured.startswith(b'HANG WATCHDOG (task 093)')
-          and b'code=474e4148' in captured and b'capture recorder_sp=' in captured, captured[:120])
-    b = Boot({}); W = b.S; E = b.E; E.mu.mem_write(0x80F00000, bytes(0x1000)); E.w32(W['OCC_telem_kbc_page'], 0x80F00000)
-    b.present(1); b.sec(12)
-    h = struct.unpack('<4I', E.mem(0x80F00000, 16)); txt = E.mem(0x80F00010, h[1])
-    import zlib
-    check('... with the persistent page: magic B40K, length, CRC-32, the HANG text (next boot reports it like a bugcheck)', h[0] == 0x4B303442 and zlib.crc32(txt) & 0xFFFFFFFF == h[2]
-          and render_report(txt).startswith(b'HANG WATCHDOG') and b'idle_s=0000000a' in txt
-          and b'capture recorder_sp=' in render_report(txt), (hex(h[0]), txt[:80]))
 b = Boot({}, ini=b'hang_s=3\r\n'); b.present(1); b.sec(4)
 check('hang_s=3: fires after 3 s', 'RESET' in b.calls)
 b = Boot({}); b.present(1); b.E.call(b.S['OCC_hg_stop']); b.sec(30)
@@ -466,8 +527,9 @@ check('#183 flag open never returns: the boot did stop there, the watchdog is al
 b.E.w32(b.S['OCC_hg_reset'], RESET); b.sec(119)
 ok119 = 'RESET' not in b.calls; b.sec(1)
 check('#183 ... the clock ISR resets at the pre-Present limit (120 s); on main hg_arm sat behind the file I/O and was never reached', ok119 and 'RESET' in b.calls and b.u32('OCC_hg_fired') == 1, b.calls[-3:])
-b = Boot({}, hangio=True, ini=b'hang_s=0\r\n'); b.sec(500)
-check('#183 hang_s=0 with a hung flag open: still not armed (gate untouched), never resets', b.hung and b.gate() == KERN and 'RESET' not in b.calls, b.calls)
+if ZO:
+    b = Boot({}, hangio=True, ini=b'hang_s=0\r\n'); b.sec(500)
+    check('#183 hang_s=0 with a hung flag open: still not armed (gate untouched), never resets', b.hung and b.gate() == KERN and 'RESET' not in b.calls, b.calls)
 print('== #192: the boot path before the first Present: early arm, stage word, previous boot\'s stage')
 def recx(b):                                                                          # the raw record: (len, stage, prev)
     d = b.fs.files.get(FLG); d = bytes(d[1]) if d else b''
@@ -491,8 +553,9 @@ else:
     b = Boot({}); b.sec(15)
     ok15 = 'RESET' not in b.calls; b.sec(104); ok119 = 'RESET' not in b.calls; b.sec(1)
     check('#192 ini adopted (hang_s 10): the idle count restarts there, the pre-Present limit is 120 s from it (hg_idle fresh)', ok15 and ok119 and 'RESET' in b.calls, b.calls[-3:])
-    b = Boot({}, ini=b'hang_s=0\r\n')
-    check('#192 hang_s=0 in the ini: the early arm is undone (gate back to the kernel, armed 0), never resets', b.gate() == KERN and b.u32('OCC_hg_armed') == 0 and b.sec(500) is None and 'RESET' not in b.calls)
+    if ZO:
+        b = Boot({}, ini=b'hang_s=0\r\n')
+        check('#192 hang_s=0 in the ini: the early arm is undone (gate back to the kernel, armed 0), never resets', b.gate() == KERN and b.u32('OCC_hg_armed') == 0 and b.sec(500) is None and 'RESET' not in b.calls)
     # ini_load's order, from its real bytes: hg_boot (arm) is called BEFORE fx_ini_load (the first D: I/O); the boot guard is hg_ini, called from inside fx_ini_load (asm has no second call)
     k = b.E.mem(b.S['ini_load'], 0x100); ev = []
     for i in range(len(k) - 5):
@@ -505,31 +568,31 @@ else:
     # (b) the stage word on a normal boot
     b = Boot({})
     check('#192 (b) after ini_load: stage 3 (the boot guard decided); the pending record on D: carries 2 (written inside hg_ini), prev 0 (no earlier record); 100 B',
-          b.u32('OCC_hg_stage') == 3 and recx(b) == (100, 2, 0), (b.u32('OCC_hg_stage'), recx(b)))
+          b.u32('OCC_hg_stage') == 3 and recx(b) == (104, 2, 0), (b.u32('OCC_hg_stage'), recx(b)))
     w0 = flag_writes(b); b.present(1)
-    check('#192 (b) the first Present: stage 4, one record write carrying it (state stays pending)', b.u32('OCC_hg_stage') == 4 and recx(b) == (100, 4, 0) and b.rec()[1] == 1 and flag_writes(b) == w0 + 1, (recx(b), flag_writes(b) - w0))
+    check('#192 (b) the first Present: stage 4, one record write carrying it (state stays pending)', b.u32('OCC_hg_stage') == 4 and recx(b) == (104, 4, 0) and b.rec()[1] == 1 and flag_writes(b) == w0 + 1, (recx(b), flag_writes(b) - w0))
     b.present(5, ms=30000); w1 = flag_writes(b)
     check('#192 (b) later Presents: no further write, stage stays 4', flag_writes(b) == w1 and b.u32('OCC_hg_stage') == 4)
     b.present(600, ms=70000, mapgen=2)
-    check('#192 (b) healthy: stage 5, the record carries it (state 0)', b.u32('OCC_hg_stage') == 5 and recx(b) == (100, 5, 0) and b.rec()[1] == 0, recx(b))
+    check('#192 (b) healthy: stage 5, the record carries it (state 0)', b.u32('OCC_hg_stage') == 5 and recx(b) == (104, 5, 0) and b.rec()[1] == 0, recx(b))
     # (c) the next boot reports where the previous one stopped
     nxt = Boot(b.disk())
-    check('#192 (c) next boot after a healthy run: its record says prev 5 (healthy), its own stage 2', recx(nxt) == (100, 2, 5), recx(nxt))
+    check('#192 (c) next boot after a healthy run: its record says prev 5 (healthy), its own stage 2', recx(nxt) == (104, 2, 5), recx(nxt))
     s7 = Boot({}); s7.present(1); s7d = s7.disk()                                       # reached the first Present, then reset / power cycle
     n7 = Boot(s7d); good7 = dict(s7d); good7[GOOD] = b'GOODXBE'; f7 = Boot(good7)
-    check('#192 (c) a boot that stopped after the first Present: the next boot reports prev 4 (also when it falls back to good.xbe: written before the launch)', recx(n7) == (100, 2, 4) and f7.launched == DIR + b';good.xbe' and recx(f7)[2] == 4, (recx(n7), recx(f7)))
+    check('#192 (c) a boot that stopped after the first Present: the next boot reports prev 4 (also when it falls back to good.xbe: written before the launch)', recx(n7) == (104, 2, 4) and f7.launched == DIR + b';good.xbe' and recx(f7)[2] == 4, (recx(n7), recx(f7)))
     s3 = Boot({}); n3 = Boot(s3.disk())
-    check('#192 (c) a boot that stopped before the first Present (record written at stage 2): prev 2', recx(n3) == (100, 2, 2), recx(n3))
+    check('#192 (c) a boot that stopped before the first Present (record written at stage 2): prev 2', recx(n3) == (104, 2, 2), recx(n3))
     dd = Boot(gp, leaf=b'good.xbe')
-    check('#192 (c) the dashboard path (the fallback hung too: cleared record, cold reset) still carries prev (2)', 'RESET' in dd.calls and recx(dd) == (100, 2, 2), (dd.calls[-2:], recx(dd)))
+    check('#192 (c) the dashboard path (the fallback hung too: cleared record, cold reset) still carries prev (2)', 'RESET' in dd.calls and recx(dd) == (104, 2, 2), (dd.calls[-2:], recx(dd)))
     # the bytes the host side parses (tools/deploy_safety.parse_boot_flg, tests/host/test_crash_test_job.py): the layout offsets 92 / 96
     raw = bytes(n7.fs.files[FLG][1])
-    check('#192 (c) the record bytes: stage at 92, prev at 96 (what crash_test_job --recover prints as stage / prev_stage)', len(raw) == 100 and struct.unpack('<II', raw[92:100]) == (2, 4), raw[88:].hex())
+    check('#192 (c) the record bytes: stage at 92, prev at 96 (what crash_test_job --recover prints as stage / prev_stage)', len(raw) == 104 and struct.unpack('<II', raw[92:100]) == (2, 4), raw[88:].hex())
     # compatibility: a 92 B record (before #192) is read as it is (state / strikes honoured), the stage fields 0; an 88 B one is still torn
     fk = [k for k in hung if k.lower() == FLG][0]                                       # (the disk's key keeps the path's own case)
     old = dict(hung); old[fk] = old[fk][:92]
     o = Boot(dict(old, **{GOOD: b'GOODXBE'}))
-    check('#192 compat: a 92 B pending record of an older build is honoured (own attempt pending -> good.xbe), prev 0, rewritten at 100 B', o.launched == DIR + b';good.xbe' and recx(o) == (100, 2, 0), (o.launched, recx(o)))
+    check('#192 compat: a 92 B pending record of an older build is honoured (own attempt pending -> good.xbe), prev 0, rewritten at 100 B', o.launched == DIR + b';good.xbe' and recx(o) == (104, 2, 0), (o.launched, recx(o)))
     old88 = dict(hung); old88[fk] = old88[fk][:88]; o = Boot(dict(old88, **{GOOD: b'GOODXBE'}))
     check('#192 compat: an 88 B record still reads as torn (cleared once: a normal boot)', o.launched is None and o.rec()[1] == 1, o.launched)
 print('\nALL OK' if not fails else 'FAILED: %d (%s)' % (len(fails), '; '.join(fails)))
