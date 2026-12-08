@@ -241,24 +241,6 @@ GO_COPY     equ GO_DEFER | GO_RS | GO_PS | GO_VS | GO_TEX     ; D3D's AA-copy pr
     %1 [%2]
 %endif
 %endmacro
-; the culler test recorder pool (45_occ_glue .b2, 42_gov_glue_ab stats_rec_free): dev memory in the dev flavours (dv_mem, #467: dv_pool_alloc / dv_pool_free take the size), the kernel slot in release --dbg-stats
-%macro REC_ALLOC 0
-%ifdef HANGG
-    call    OCC_dv_pool_alloc
-%else
-    call    [0x1D66A0]
-%endif
-%endmacro
-%macro REC_FREE 0                                 ; eax = the pool
-%ifdef HANGG
-    push    OCC_REC_BYTES
-    push    eax
-    call    OCC_dv_pool_free
-%else
-    push    eax
-    call    [0x1D677C]
-%endif
-%endmacro
 ; Load hooks can run with live integer, SSE and x87 state. Use local FX storage;
 ; the shared occ_xmm save area is deliberately not used by the recorder.
 %macro FR_LOAD 1
