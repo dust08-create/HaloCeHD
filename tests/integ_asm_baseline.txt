@@ -125,12 +125,9 @@ label g_cap_text_rec	1
 label g_cap_text_wait	1
 label g_cap_timeout	1
 label g_clip_frame	1
-label g_clr_color	1
-label g_clr_fixn	1
 label g_clr_last_n	1
 label g_clr_last_s	1
 label g_clr_n	1
-label g_clr_pend	1
 label g_clr_skip	1
 label g_cpu_bound	1
 label g_cr_ctx	1

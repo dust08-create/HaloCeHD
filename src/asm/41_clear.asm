@@ -1,10 +1,6 @@
-; A3: drop the redundant COLOUR clear of the main target at window
-; begin (sky + BSP cover the frame). 0x7E9AB 'mov eax,0xF3' (clear flags for
-; targets 0/1) -> CALL clr_hook: EAX = 0xF3 (stock) or 0x03 (Z + stencil).
-; Only for target 0 (DI), only the clear issued inside render_window's
-; window begin (g_wb_flag from gm_wb), only when render_window then draws the
-; 3D scene ([0x2E3198] == 0), not on the UI map (main menu), only with
-; PERF OPTS on + bit 0.
+; Colour clear of the main target (#592, D-arch-157/167): the decision is C (gpu_own.c gown_clr_hook / gown_clrfix).
+; 0x7E9AB 'mov eax,0xF3' (clear flags for targets 0/1) -> CALL clr_hook: EAX = 0xF3 (stock) or 0x03 (Z + stencil; the
+; colour clear is owed to clr_fix). Glue only: target 0 (DI), inside render_window's window begin (g_wb_flag from gm_wb).
 ; ---------------------------------------------------------------------------
 clr_hook:
     HOOK_ENTER clr_hook
@@ -15,69 +11,36 @@ clr_hook:
     cmp     byte [g_wb_flag], 0
     je      .r
     mov     byte [g_wb_flag], 0
-    test    byte [g_popts_eff], POPT_CLR
-    jz      .r
-    cmp     dword [0x2E3198], 0
+    push    ecx
+    push    edx
+    push    dword [esp + 0x48]                ; the clear colour (caller's [esp+0x3C]; 2 saves + the argument)
+    call    OCC_gown_clr_hook                 ; integer only: no XMM save
+    add     esp, 4
+    pop     edx
+    pop     ecx
+    cmp     eax, 0x03
     jne     .r
-    ; (kept the colour clear on A4 sky-skipped frames; hw with
-    ;  the CLR FORCE test toggle: no visible difference on fast swings into the sky ->
-    ;  skips it there too)
-    cmp     word [MAP_TYPE_ADDR], 2           ; never on the UI map (main menu
-    je      .r                                ; 3D scene doesn't cover the screen)
-    push    ecx                               ; never in cinematics (a10 space
-    mov     ecx, [0x2F9138]                   ; intro: sky doesn't cover). cinematic globals:
-    test    ecx, ecx                          ; +0 letterbox fraction, +8 show letterbox,
-    jz      .nc                               ; +9 cinematic in progress
-    cmp     byte [ecx + 8], 0
-    jne     .cin
-    cmp     byte [ecx + 9], 0
-    jne     .cin
-    test    dword [ecx], 0x7FFFFFFF
-    jnz     .cin
-.nc:pop     ecx
-    mov     eax, [esp + 0x40]                 ; the clear colour (caller's [esp+0x3C])
-    mov     [g_clr_color], eax
-    mov     byte [g_clr_pend], 1              ; colour cleared later where nothing opaque is (clr_fix)
-    mov     eax, 0x03
     inc     dword [g_clr_skip]
 .r:
     HOOK_EXIT clr_hook
     ret
 
-
-.cin:
-    pop     ecx
-    HOOK_EXIT clr_hook
-    ret
-
-; clr_fix (from gm_sky after the occluder pass, before the sky): the colour clear
-; A3 dropped is issued for the screen bands where the CPU buffer has NO opaque occluder (q 0,
-; dilated, as the sky tiles): fixes every spot where the sky + BSP did not cover the frame
-; (alpha-tested holes, sky-less areas, gaps). No buffer this window -> the full colour clear.
+; clr_fix (from gm_sky after the occluder pass, before the sky): issues the colour clear clr_hook
+; dropped (gown_clrfix, C: the culler's open tiles, or the full clear with no buffer this window).
 clr_fix:
-    cmp     byte [g_clr_pend], 0
+    cmp     dword [OCC_gown_clr_pend], 0
     je      .x
-    mov     byte [g_clr_pend], 0
-    pushad                                    ; the band rects (occ_sky_rects), clamped to colour AND zeta, and the
-    call    occ_xsave                         ; Clear as one gpu_own.c region (gown_clrfix)
-    push    dword [g_clr_color]
+    pushad
+    call    occ_xsave
     call    OCC_gown_clrfix
-    add     esp, 4
-    add     [g_clr_fixn], eax
     call    occ_xrest
     popad
 .x: ret
-ALIGN 4
-g_clr_color:  dd 0
-g_clr_fixn:   dd 0
-g_clr_pend:   db 0
-ALIGN 4
 
 
 ; (the BACK+L3 / BACK+R3 A/B slots 3 / 4 are retired in every flavour: only BACK+RIGHT / BACK+LEFT remain)
 ; PERF OPTS : ADAPTIVE QUALITY master (menu / ini adaptive_quality; no BACK+UP live toggle) x ini mask
 ; perf_disable; also applies the menu's OCCLUSION CULLING and runs the remaining BACK combos (A/B slots, stats tier)
-POPT_CLR    equ 0x01                          ; A3 colour clear
 popts_hotkey:
     pushad
     call    stats_tier                        ; (menu / ini changes too)
