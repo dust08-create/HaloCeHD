@@ -4,6 +4,7 @@ Decide which game geometry cannot contribute visible pixels (`occ_cull`, `occ_ob
 
 State: default-on in release · g_occ_on=2. verification not recorded.
 Release cave: <span title="140763 bytes">137 KB</span> (includes alignment).
+Release cave: <span title="141347 bytes">138 KB</span> (includes alignment).
 
 ## Routines
 
@@ -12,7 +13,7 @@ Release cave: <span title="140763 bytes">137 KB</span> (includes alignment).
 - `obj_wrap` — obj_wrap: rejects hidden objects or limits a partially visible object draw to its visible rectangle (src/asm/45_occ_glue.asm:800)
 - `ptl_s0` — ptl_s0: skips a hidden particle draw when software visibility is active (src/asm/45_occ_glue.asm:728)
 - `fx_wrap` — fx_wrap: rejects hidden transparent effects before entering the stock effect renderer (src/asm/45_occ_glue.asm:654)
-- 202 more supporting routines; request `--card culler --routine NAME` for a contract.
+- 205 more supporting routines; request `--card culler --routine NAME` for a contract.
 
 ## Hooks
 
@@ -78,7 +79,7 @@ More: [All module rules](../../../docs/modules/culler.md).
 - occ_decal: 99 lines, 38 branches (threshold 120 lines / 20 branches)
 - 12 buffers with unknown size
 - 15 hooks without named containing stock functions
-- 7 rules with no check
+- 8 rules with no check
 
 ## Technique
 

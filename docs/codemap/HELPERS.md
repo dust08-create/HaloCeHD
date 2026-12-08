@@ -907,6 +907,9 @@ All C functions are included, including static helpers; purpose groups are name/
 - `u32 occ_obj_rect(const float *datum, const s32 *vp, s32 *rc)` — `src/occ_tests.c:156`; ; flavour: all
 - `static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)` — `src/occ_tests.c:174`; ; flavour: all
 - `s32 occ_sky_rects(const s32 *vp, s32 *rc)` — `src/occ_tests.c:287`; ; flavour: all
+- `static inline int skc_hit(const s32 *vp) /* cached for this window and viewport */` — `src/occ_tests.c:377`; ; flavour: all
+- `s32 occ_sky_tiles(const s32 **rc)` — `src/occ_tests.c:381`; ; flavour: all
+- `s32 occ_sky_get(const s32 *vp, s32 *rc) /* the sky draw hook (46_sky.asm, under occ_xsave): this window's tiles, computed here when clr_fix has not */` — `src/occ_tests.c:393`; ; flavour: all
 - `static u32 pf_scale(u32 c, u32 n, u32 s) /* c cycles of s timed calls, n calls in all: c x n / s (s <= n <= 8 s: the 64-bit product / s fits u32) */` — `src/pf.c:156`; the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count; flavour: all
 - `static u32 pf_rect_cyc(void) /* obj_rect0's cycles x calls / timed calls (calls 0, 8, 16 ... are timed: (n + 7) / 8) */` — `src/pf.c:164`; ; flavour: all
 - `PF_CO u32 pf_rec_cyc(void)` — `src/pf.c:170`; the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll; flavour: all

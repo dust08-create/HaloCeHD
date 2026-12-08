@@ -319,7 +319,7 @@ sky_draw_hook:
     add     eax, 0xB00
     push    occ_sky_rc
     push    eax
-    call    OCC_occ_sky_rects
+    call    OCC_occ_sky_get
     add     esp, 8
     call    occ_xrest
     mov     [occ_sky_res], eax                ; NOT in EAX - 0xA26B0 takes
