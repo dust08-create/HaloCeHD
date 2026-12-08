@@ -156,7 +156,7 @@ LOAD_LAST_N, LOAD_MIN_N, LOAD_PCT, LOAD_FLOOR_S = 30, 3, 0.9, 60.0              
 
 
 def load_wall_s(hw, kind, m, worst):
-    """#480: (s, why) the fit check prices one `to_game` / `scene` (scene-load = scene-prepare) of map `m` at: the p90 of the last LOAD_LAST_N finished loads via the menus of that map
+    """#480: (s, why) the fit check prices one `to_game` / `scene` (scene-load = scene-prepare) of map `m` at: the p90 of the last LOAD_LAST_N finished loads via the menus (via `menu` or, #579, `highlight`) of that map
     (agent/load_wall.tsv in hw.AG, written by hw.to_game / hw.scene_prepare: iso, kind, map, via, wall s; unreadable bytes replaced, nan / inf / non-positive rows skipped), floored at LOAD_FLOOR_S and never above `worst` (the step deadline); fewer than LOAD_MIN_N samples,
     no map or no file: `worst`. The step deadline stays the run-time cap (hw._step_deadline), so a slower load is stopped by it, never by the estimate"""
     rows = []
@@ -164,7 +164,7 @@ def load_wall_s(hw, kind, m, worst):
         with open(os.path.join(hw.AG, 'load_wall.tsv'), errors='replace') as f:           # (the writer's own path: hw._load_wall_note)
             for ln in f:
                 p = ln.rstrip('\n').split('\t')
-                if len(p) >= 5 and p[1] == kind and p[2] == m and p[3] == 'menu':
+                if len(p) >= 5 and p[1] == kind and p[2] == m and p[3] in ('menu', 'highlight'):
                     try: v = float(p[4])
                     except ValueError: continue
                     if math.isfinite(v) and v > 0: rows.append(v)

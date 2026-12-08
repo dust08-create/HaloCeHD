@@ -15,7 +15,7 @@ Run from mod/ in the PC's Linux VM (stdlib only, Python 3.10). Every command pri
   python3 tools/hw.py --owner w5 --token T deploy_fault TAG [fault=tail|short]   (#86, hw-bridge jobs only: a damaged upload as D:\\fault_test.xbe that must be refused)
   python3 tools/hw.py release_orphan JOB   (#275, bridge jobs only: the bridge frees the lease a FINISHED job JOB (any ticket) left behind, before it starts the next job)
   python3 tools/hw.py release_stale   (#111, bridge jobs only, no token: release a lease whose holder job ended, if that lease was taken by a job of this job's ticket)
-  python3 tools/hw.py --owner w5 --token T to_game b30 [easy] [fresh=true] [via=auto|menu|pc]   any state -> the map, ticking
+  python3 tools/hw.py --owner w5 --token T to_game b30 [easy] [fresh=true] [via=auto|highlight|menu|pc] [load_after=drawn|early]   any state -> the map, ticking
                           (task 164: via=auto everywhere = the real menus from the ui map / title, a PC load_map inside a level)
   python3 tools/hw.py --owner w5 --token T pause | resume       game_speed 0 / 1 (no menu); --start-pause: START menu
   python3 tools/hw.py ... move LX LY TICKS [port=N] [--sample N] | look RX RY TICKS [port=N] | buttons A,X [FRAMES] [port=N]
@@ -2271,21 +2271,28 @@ def _wait_ticking(end):
     return None
 
 
-def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports='', via='auto', allow_unverified=False):
+def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports='', via='auto', allow_unverified=False, load_after=None):
     """from any state (title, menu, another map, paused) into map m at difficulty, unpaused, ticks advancing, `players`
     local players (default 1). players > 1 (task 023, via=pc: the PC fast path): the player count and join list globals are
     written before the load (ports= the seat ports, default 0..N-1; ASSUMPTIONS split_pc_path, unverified: HW checklist
     item 5; refused unless allow_unverified=true while it is unverified); the seats without a real pad need `vpad ports=...` first.
-    via (task 164: default auto everywhere, the library too): auto = the real menus (task 044) from the ui map / title for a
+    via (task 164: default auto everywhere, the library too): auto = highlight (#579, below) from the ui map / title for a
     one-player campaign level, a PC load_map inside a level (no attract timer there) or for anything the menus cannot reach
     (noted: from the ui map that load may be bounced by the attract timer); menu = always the menus (leaves a level first);
     pc = always a PC load_map (explicit opt-in; from the ui map the attract timer stays armed: task 044 / BUG-046 suspicion).
+    highlight (#579, owner D-proc-135: a load through the main menu disarms the menu attract timer, a load_map sent from the ui map leaves it armed):
+    START, A, A, A, A (Campaign, profile, whatever level and difficulty are highlighted: no carousel or difficulty walk, no menu picture unless a
+    step fails), wait until the console has left the ui map (load_after: `drawn` = the first level is drawn and ticking, the default, HIGHLIGHT_LOAD_AFTER;
+    `early` = as soon as it names a map, a hook until hardware proves it), then the PC load_map of map / difficulty, verified as via=pc is; nothing
+    is sent when the highlighted level is already the wanted map and difficulty. A failed step falls back to the full via=menu walk.
     fresh: reload even when already there. Bounded: 3 attempts, timeout (s; default 150, 300 via the menus) and the call
     budget; in job mode (JOB) the step carries its own deadline (_step_deadline).
     START is pressed at most once: when a load_map was not taken while the console sat on the ui map (the title:
     ASSUMPTIONS title_load), or for a pause menu with --start-pause."""
     need(); t0 = tl0 = time.time()
-    if via not in ('pc', 'menu', 'auto'): raise HwError('via=%s: pc (PC load_map), menu (the real menus, task 044) or auto (menu from the ui map, pc inside a level)' % via)
+    if via not in ('pc', 'menu', 'auto', 'highlight'): raise HwError('via=%s: pc (PC load_map), menu (the real menus, task 044), highlight (5 presses, then a PC load_map, #579) or auto (highlight from the ui map, pc inside a level)' % via)
+    if load_after in (None, 'default'): load_after = HIGHLIGHT_LOAD_AFTER
+    if load_after not in LOAD_POLICIES: raise HwError('load_after=%s: %s' % (load_after, ' or '.join(LOAD_POLICIES)))
     try: players = int(players)
     except ValueError: raise HwError('players 1..4')
     if not 1 <= players <= 4: raise HwError('players 1..4')
@@ -2299,21 +2306,24 @@ def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports=''
     def done(loaded, attempt):
         out = dict(map=want, difficulty=DIFFS[dv], loaded=loaded or bool(sent), attempts=attempt, seconds=round(time.time() - t0, 1), via=via, notes=notes)
         if players != 1: out.update(players=players, ports=seats)
-        if via == 'pc': _menu_last_set(want)                                              # the carousel opens on the last level played, any load (HW 11-11)
+        if via in ('pc', 'highlight'): _menu_last_set(want)                                             # the carousel opens on the last level played, any load (HW 11-11)
         if loaded: _load_wall_note('to_game', want, via, out['seconds'])                  # #480: the price of the next fit check
         log('hw', 'to_game', {'map': m, 'difficulty': difficulty, 'players': players, 'via': via}, out); return out
     if not _wait_link(_end(LINK_WAIT_S)): raise HwError('to_game %s: no telemetry link (a pong with a map) after %d s: not sent (a fresh deploy may still be booting; wait or health first)' % (m, LINK_WAIT_S))
     if via == 'auto':
         scr = _snap()['screen']
-        if players == 1 and want in LEVELS and scr == 'menu': via = 'menu'                # the menus only from the ui map / title
+        if players == 1 and want in LEVELS and scr == 'menu': via = 'highlight'           # the menus only from the ui map / title (#579: 5 presses, then the PC load)
         else:
             via = 'pc'
             if scr == 'menu': notes.append('auto: %s is not reachable through the one-player campaign menus: PC load_map from the ui map '
                                            '(the attract timer may bounce it back to the menu)' % (want if players == 1 else '%d players' % players))
-    if timeout is None: timeout = 300 if via == 'menu' else 150
+    if timeout is None: timeout = 300 if via in ('menu', 'highlight') else 150
     dn = _step_deadline(to_game_step_s(timeout, via) - (time.time() - tl0), 'to_game')                       # (the whole to_game is bounded by timeout; via menu + the relaunches menu_room counts, #225 B3)
     if dn: notes.append(dn)
     end = _end(timeout)
+    if via == 'highlight':
+        if players != 1: raise HwError('via=highlight: one local player only (players=%d: use via=pc)' % players)
+        with _Sent('to_game %s via highlight' % m, lambda: bool(sent) or any(n.startswith('left the level') for n in notes)): return _to_game_highlight(m, want, dv, difficulty, fresh, end, notes, sent, done, load_after)
     if via == 'menu':
         if players != 1: raise HwError('via=menu: one local player only (players=%d: use via=pc)' % players)
         with _Sent('to_game %s via menu' % m, lambda: bool(sent) or any(n.startswith('left the level') for n in notes)): return _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done)
@@ -2323,6 +2333,23 @@ def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports=''
 LEVELS = ['a10', 'a30', 'a50', 'b30', 'b40', 'c10', 'c20', 'c40', 'd20', 'd40']   # the campaign carousel, left to right (does not wrap: owner 11-30, #156)
 MENU_DIFF_START = 1          # the difficulty list opens on the profile's saved difficulty (normal = 1); the list wraps
 MENU_NAP = dict(START=2.0, A=2.5, B=1.5, LEFT=1.0, RIGHT=1.0, UP=0.5, DOWN=0.5)
+HIGHLIGHT_PRESSES = ('START', 'A', 'A', 'A', 'A')   # #579: title -> main menu, Campaign, the first profile, the highlighted level, the highlighted difficulty
+LOAD_EARLY = 'early'     # policy (a): send the PC load_map as soon as the console names a map (the first level is still loading). UNPROVEN on hardware: a measure job passes load_after=early
+LOAD_DRAWN = 'drawn'     # policy (b): send it once the first level is up and its ticks advance
+LOAD_POLICIES = (LOAD_DRAWN, LOAD_EARLY)
+HIGHLIGHT_LOAD_AFTER = LOAD_DRAWN   # the earliest safe point: (b) until hardware proves (a); change this one name to flip the default
+HIGHLIGHT_PC_S = 45.0    # console s the PC load_map and its verification take after the first level is up
+
+
+def highlight_plan():
+    """pure (#579): the 5 presses [(button, nap_s)] of via=highlight: no carousel walk, no difficulty walk"""
+    return [(b, MENU_NAP[b]) for b in HIGHLIGHT_PRESSES]
+
+
+def highlight_ready(policy, v):
+    """pure (#579): is the earliest safe point of `policy` reached in the view `v`? early: the console has left the ui map (it names a game map); drawn: and the level ticks"""
+    if v['screen'] != 'game': return False
+    return True if policy == LOAD_EARLY else bool(v['ticks_advancing'])
 
 
 def menu_plan(want, dv, start_diff=MENU_DIFF_START, last=None):
@@ -2372,7 +2399,7 @@ def release_room():
 def to_game_step_s(timeout, via):
     """real s of the job-mode step deadline of to_game: the call's own bound (timeout console s + 20 mailbox round trips); via menu also the MENU_RELAUNCHES
     relaunches menu_room counts (#225 B3), + the wait for the telemetry link (#480: LINK_WAIT_S, which to_game spends before its step deadline starts, so the deadline is this minus the wait already spent), else the step's own _room refuses the step it just sized (c40 at TS 1: 594 s needed, 400 without the allowance, 775 with)"""
-    return timeout * TS + 20 * MAILBOX_S + LINK_WAIT_S * TS + (MENU_RELAUNCHES * relaunch_s() + menu_gate_allow() if via == 'menu' else 0)
+    return timeout * TS + 20 * MAILBOX_S + LINK_WAIT_S * TS + (MENU_RELAUNCHES * relaunch_s() + menu_gate_allow() if via in ('menu', 'highlight') else 0)   # (#579: highlight is priced as menu: its fallback is the full walk)
 
 
 def menu_gate_allow():
@@ -2388,6 +2415,11 @@ def menu_room(plan, leave=False):
     three are counted so a budget that cannot also pay for the worst case is refused before the first press."""
     k = len(plan) + 1 + (3 if leave else 0)                               # (+ 1: the gate's second START, #253)
     return k * MENU_PRESS_K * MAILBOX_S + 4 * MAILBOX_S + MENU_RELAUNCHES * relaunch_s() + (sum(t for _, t in plan) + MENU_LOAD_S + MENU_GATE_S + (TO_MENU_S + MENU_NAP['START'] + MENU_NAP['UP'] + MENU_NAP['A'] if leave else 0)) * TS
+
+
+def highlight_room():
+    """real s via=highlight needs from its first press to the verified load (#579): the 5 presses as menu_room counts them, then the PC load_map and its checks"""
+    return menu_room(highlight_plan()) + cmd_s(25) + HIGHLIGHT_PC_S * TS
 
 
 def _menu_rec():
@@ -2671,6 +2703,52 @@ def _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done):
             _menu_last_set(want)                                 # the difficulty list still opens on what the MENU chose
         return done(True, attempt)
     raise HwError('to_game %s via menu failed after 3 attempts: %s' % (m, notes))
+
+
+def _wait_highlight_ready(policy, end):
+    """the view at the earliest safe point of `policy` (highlight_ready), or None at `end`"""
+    w = _Win(end)
+    while w.open():
+        v = _snap()
+        if highlight_ready(policy, v): return v
+        nap(1.5)
+    return None
+
+
+def _to_game_highlight(m, want, dv, difficulty, fresh, end, notes, sent, done, policy=HIGHLIGHT_LOAD_AFTER):
+    """#579 (owner D-proc-135): a level load through the main menu disarms the menu attract timer. Prove the drawn menu (as via=menu), press START, A, A, A, A
+    (whatever level and difficulty are highlighted), wait for the earliest safe point of `policy`, then the PC load_map of `want` / `dv` verified by _to_game_loop
+    (map, difficulty, ticks, unpaused); a highlighted level that is already right sends nothing. A failed step with the console still on the ui map: B x 3 and the full
+    via=menu walk (_to_game_menu). Not on the ui map to begin with (a level, already there): _to_game_menu as well."""
+    keep(); v = _live_snap()
+    if v['screen'] != 'menu':
+        notes.append('highlight: console is not on the ui map: the full menu walk'); return _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done)
+    plan = highlight_plan()
+    _room(highlight_room(), 'to_game %s via highlight (%d presses + the PC load)' % (m, len(plan)))
+    _vpad()
+    if _unsplit_menu(notes): _vpad()                              # (the relaunch cleared the virtual pads)
+    sent.append(1); notes.append('highlight plan: %s, then load_map after %s' % (' '.join(b for b, _ in plan), policy)); v = None
+    try:
+        for i, (b, t) in enumerate(plan):
+            press(b, 6, 6); nap(t)
+            if i == 0: _menu_widget_gate(notes)                   # #225: the menu widget must be up after START
+        v = _wait_highlight_ready(policy, min(end, _end(MENU_LOAD_S)))
+        if v is None: raise HwError('no level left the ui map in %d s after the %d presses' % (MENU_LOAD_S, len(plan)))
+    except (NotSent, Unknown, Pending): raise
+    except HwError as e:
+        try: last = _snap()                                       # the last look before the B presses (a level may have come up while we failed)
+        except HwError: raise e                                   # an unreadable console must not mask the original error, nor get blind B presses
+        if last['screen'] == 'game': notes.append('highlight: %s; a level is up, the PC load follows' % str(e)[:100]); v = None
+        else:
+            notes.append('highlight failed (%s): the full menu walk' % str(e)[:140])
+            for b in ('B', 'B', 'B'): press(b, 6, 6); nap(MENU_NAP['B'])          # a half-way menu from the failed presses
+            return _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done)
+        if last.get('map') in LEVELS: _menu_last_set(last['map'])
+    if v and v.get('map') in LEVELS:                              # the carousel opens on the level last played; the difficulty list on what the menu chose (read only once the level ticks: policy drawn)
+        if policy == LOAD_DRAWN: _menu_last_set(v['map'], _difficulty())
+        else: _menu_last_set(v['map'])
+    notes.append('highlight: %s up (%s): PC load of %s' % (policy, (v or {}).get('map'), want))
+    return _to_game_loop(m, want, dv, difficulty, fresh, end, notes, sent, [], done)
 
 
 def _wait_game(end):
@@ -3100,7 +3178,7 @@ def _deploy_wall_note(tag, wall, outcome='ok', cid=''):
 
 def _load_wall_note(kind, m, via, wall):
     """#480: one line `iso<TAB>kind<TAB>map<TAB>via<TAB>wall_s` in agent/load_wall.tsv for a level load that FINISHED (kind `to_game`: the whole call; `scene`: the whole scene-prepare, load + core-load;
-    via `menu` = the real menus from the ui map, `pc` = a PC load_map). img319_job.load_wall_s prices the fit check from the last ones. Never fails the call"""
+    via `menu` = the real menus from the ui map, `highlight` = 5 presses + a PC load_map (#579), `pc` = a PC load_map). img319_job.load_wall_s (menu and highlight rows) prices the fit check from the last ones. Never fails the call"""
     if DRY is not None: return
     try:
         with open(os.path.join(AG, 'load_wall.tsv'), 'a', newline='') as f: f.write('%s\t%s\t%s\t%s\t%.1f\n' % (time.strftime('%Y-%m-%dT%H:%M:%S'), kind, short(m), via, wall))
@@ -5955,7 +6033,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'ensure_build': [('tag', R), ('retry', 'false')],
     'good_build': [], 'set_good': [('tag', R)], 'deploy_fault': [('tag', R), ('fault', 'tail')],
     'rm': [('names', R)],
-    'to_game': [('map', R), ('difficulty', 'easy'), ('fresh', 'false'), ('players', '1'), ('ports', ''), ('via', 'auto'), ('allow_unverified', 'false')], 'to_menu': [], 'menu_ready': [], 'menu_path': [('name', R)], 'menu_value': [('row', R)],
+    'to_game': [('map', R), ('difficulty', 'easy'), ('fresh', 'false'), ('players', '1'), ('ports', ''), ('via', 'auto'), ('allow_unverified', 'false'), ('load_after', 'default')], 'to_menu': [], 'menu_ready': [], 'menu_path': [('name', R)], 'menu_value': [('row', R)],
     'move': [('lx', R), ('ly', R), ('ticks', R), ('port', '0')], 'look': [('rx', R), ('ry', R), ('ticks', R), ('port', '0')],
     'buttons': [('names', R), ('frames', '6'), ('port', '0')], 'vpad': [('ports', R), ('exclusive', '')], 'pads': [], 'peek': [('addr', R), ('len', '4')], 'poke': [('addr', R), ('hex', R)],
     'capture': [('seconds', R)], 'log': [('n', '20'), ('job', None), ('limit', '500')],
@@ -6061,7 +6139,7 @@ def run(sub, a, flags):
     if sub == 'menu_ready': return menu_ready()
     if sub == 'menu_path': return menu_path(a['name'])
     if sub == 'menu_value': return menu_value(a['row'])
-    if sub == 'to_game': return to_game(a['map'], a['difficulty'], _b(a['fresh']), players=a['players'], ports=a['ports'], via=a['via'], allow_unverified=_b(a['allow_unverified']))
+    if sub == 'to_game': return to_game(a['map'], a['difficulty'], _b(a['fresh']), players=a['players'], ports=a['ports'], via=a['via'], allow_unverified=_b(a['allow_unverified']), load_after=a['load_after'])
     if sub == 'vpad': return vpad(a['ports'], a['exclusive'])
     if sub == 'pads': return pads()
     if sub == 'pause': return pause()
