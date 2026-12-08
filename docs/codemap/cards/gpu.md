@@ -4,6 +4,7 @@ Provide reusable drawing, state restoration and timing primitives (`gpu_ctx_save
 
 State: default-on in release. verification not recorded.
 Release cave: <span title="28524 bytes">27.9 KB</span> (includes alignment).
+Release cave: <span title="28672 bytes">28 KB</span> (includes alignment).
 
 ## Routines
 
@@ -44,9 +45,9 @@ Called by: build (5), culler (50), dev (25), frame (19), geaa (50), governor (5)
 - `gs_ent`: <span title="384 bytes">384 B</span>; static in the cave
 - `g_gm_tsc`: <span title="312 bytes">312 B</span>; static in the cave
 - `g_gm_wts`: <span title="312 bytes">312 B</span>; static in the cave
+- `gown_rc`: <span title="256 bytes">256 B</span>; static in the cave
 - `g_vsm`: <span title="128 bytes">128 B</span>; static in the cave
 - `g_vsm_win`: <span title="128 bytes">128 B</span>; static in the cave
-- `gown_rc`: <span title="128 bytes">128 B</span>; static in the cave
 - `gt_tsa`: <span title="104 bytes">104 B</span>; static in the cave
 - `gt_tsc`: <span title="104 bytes">104 B</span>; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).

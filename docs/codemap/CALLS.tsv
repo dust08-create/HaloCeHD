@@ -695,8 +695,9 @@ gown_clear	gown_clamp_rects
 gown_clear	gown_clear_real
 gown_clrfix	gown_begin
 gown_clrfix	gown_clamp_rects
+gown_clrfix	gown_clear_real
 gown_clrfix	gown_end
-gown_clrfix	occ_sky_tiles
+gown_clrfix	occ_clear_tiles
 gown_dpc_hook	gown_who
 gown_dpc_stub	gown_dpc_hook
 gown_end	gown_region_done
@@ -1300,6 +1301,7 @@ occ_cb	occ_bsp_range
 occ_cb	occ_vbdesc
 occ_cb	occ_xrest
 occ_cb	occ_xsave
+occ_clear_tiles	occ_sky_tiles
 occ_collect	dv_contig_alloc
 occ_collect	dv_pool_alloc
 occ_collect	fb_pool_alloc
@@ -1421,7 +1423,11 @@ occ_shadow	vt_recent
 occ_shadow_gate	occ_shadow
 occ_shadow_gate	shd_lod_skip
 occ_sky_get	occ_sky_tiles
-occ_sky_rects	clampi
+occ_sky_rects	occ_hiz_build
+occ_sky_rects	tr_merge
+occ_sky_rects	tr_px
+occ_sky_rects	tr_rows
+occ_sky_rects	tr_runs
 occ_sky_tiles	occ_sky_rects
 occ_sky_tiles	skc_hit
 occ_sphere	box_hidden
@@ -3472,6 +3478,8 @@ tl_us	pf_to_us
 tl_xin	occ_xrest
 tl_xin	occ_xsave
 tl_xin	telem_input
+tr_merge	tr_area
+tr_px	clampi
 tri_exact	clampi
 tri_exact	fabsf_
 tri_exact	floori
