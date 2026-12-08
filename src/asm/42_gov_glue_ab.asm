@@ -279,14 +279,8 @@ stats_rec_free:
     xchg    eax, [OCC_occ_rec]
     test    eax, eax
     jz      .x
-%ifdef HANGG
-    push    OCC_REC_BYTES                                        ; dev flavours: dv_pool_free(va, n) credits dv_mem
-    push    eax
-    call    OCC_dv_pool_free
-%else
     push    eax
     FR_KCALL call, KIMP_EXFREEPOOL, fr_pool_free                 ; stdcall (1)
-%endif
 .x: popad
     ret
 g_gmark:      db 1

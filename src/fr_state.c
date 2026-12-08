@@ -36,7 +36,6 @@ static void fr_scope_end(u32 *id) { fr_exit(*id); }
 extern u32 dv_mem, dv_img;
 u32 dv_pool_sz(u32 n);
 void *__attribute__((stdcall)) dv_pool_alloc(u32 n);
-void __attribute__((stdcall)) dv_pool_free(u32 va, u32 n);
 u32 __attribute__((stdcall)) dv_contig_alloc(u32 n, u32 lo, u32 hi, u32 align, u32 prot);
 void __attribute__((stdcall)) dv_contig_free(u32 va, u32 n);
 u32 __attribute__((stdcall)) dv_page_alloc(u32 phys);

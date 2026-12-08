@@ -301,9 +301,9 @@ check('stats DEV page: `MEM ALL a DEV d` = used incl. the wall-excluded pages, d
 check('stats top MEM = ALL - DEV, over the 64 MB budget (a release build would show the same)', bool(top_ and all_) and int(top_[1]) * 10 + int(top_[2]) == tenths(all_pg - dev_pg) and int(top_[3]) == BUDGET >> 8
       and abs(int(top_[1]) * 10 + int(top_[2]) - tenths(BUDGET - K.free_pages())) <= 1, '%s' % (top_ and top_[0],))
 E.mu.mem_write(S['OCC_pf_ov_lv'], b'\x00')
-m0 = dv_live()[0]; rec = cfn('dv_pool_alloc', 16384 * 24); E.w32(S['OCC_occ_rec'], rec); m1 = dv_live()[0]      # the culler test recorder pool is dev memory: stats_rec_free (REC_FREE) credits it
-E.call(S['stats_rec_free'])
-check('culler test recorder pool: booked as dev (384 KB) and credited by stats_rec_free', rec and m1 - m0 == 16384 * 24 and dv_live()[0] == m0 and E.r32(S['OCC_occ_rec']) == 0, '%d -> %d -> %d' % (m0, m1, dv_live()[0]))
+E.w32(S['OCC_occ_rec'], 0x80F00000); E.mu.mem_write(S['OCC_pf_ov_lv'], b'\x03'); E.call(S['stats_build']); E.w32(S['OCC_occ_rec'], 0); E.mu.mem_write(S['OCC_pf_ov_lv'], b'\x00')   # the culler test recorder pool (asm-allocated, DEV level only) counts as dev: +96 pages in the DEV term
+rp_ = re.search(r'MEM ALL (\d+)\.(\d) DEV (\d+)\.(\d)MB', ' '.join(E.mem(S['st_text'], 8192).decode('utf-16-le').split('\0')[:40]))
+check('stats DEV term includes the culler test recorder pool (384 KB = 96 pages) while occ_rec is set', bool(rp_) and int(rp_[3]) * 10 + int(rp_[4]) == tenths(dev_pg + 96), '%s' % (rp_ and rp_[0],))
 # 10. m64_frame catches up a skipped (busy) balance
 wr('m64_busy', 1); wr('m64_dev', 1); va = cfn('fr_pool_alloc', 256 << 10); wr('m64_dev', 0); wr('m64_busy', 0)
 skipped = st()['busy_skip']

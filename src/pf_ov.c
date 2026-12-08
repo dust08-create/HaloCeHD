@@ -230,7 +230,7 @@ static u16 *ov_ph(u16 *d, const u32 *a, const char *nm, u32 first, u32 cnt)     
 /* MEM (D-arch-150/151, #467): the used / total a release build would show. used_all = pages in use = total - available - the mem64 wall (a hold-back, neither free nor used); the dev term = the dev / playtest memory
  * (dv_mem live bytes + the dev image's extra bytes, 4 KB pages: memory.md) and is the constant 0 in release; top MEM = used_all - dev, total = the budget while the wall is up. */
 #if defined(TELEM) || defined(PLAYTEST)
-#define OV_DEV_PG ((dv_mem + dv_img + 0xFFFu) >> 12)
+#define OV_DEV_PG ((dv_mem + dv_img + (occ_rec ? OREC_N * (u32)sizeof(struct orec) : 0u) + 0xFFFu) >> 12)   /* (the culler test recorder pool is asm-allocated, DEV level only: its 384 KB are added here, not booked in dv_mem) */
 #else
 #define OV_DEV_PG 0u
 #endif
@@ -240,7 +240,7 @@ extern u32 m64_held;                                    /* the wall's 64 KB chun
 #else
 #define OV_WALL_PG 0u
 #endif
-static u32 ov_used_all(void) { const u32 *mm = OV_A32(OVS_MMSTATS); return mm[1] - mm[2] - OV_WALL_PG; }   /* pages */
+#define OV_USED_ALL (OV_A32(OVS_MMSTATS)[1] - OV_A32(OVS_MMSTATS)[2] - OV_WALL_PG)   /* pages in use (a macro: no symbol of its own in release) */
 static u16 *ov_mb(u16 *d, u32 pg) { return ov_tenths(d, (pg * 10u) >> 8); }                                 /* pages -> MB.x */
 static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at the FPS level (D-arch-150), then at DETAILED the state the release page keeps: resolution, AA, VSYNC mode, displayed (output) resolution */
 {
@@ -253,7 +253,7 @@ static u16 *ov_n_l1(u16 *d, u32 lv)                     /* line 1: FPS only at t
     if (vs > 2u || ph[1] >= 1080u) vs = 0u;                 /* as vsync_apply: any other value and 1080I are always ON */
     d = pf_put(d, vs == 1u ? "  VSYNC SOFT" : vs == 2u ? "  VSYNC ADAPTIVE" : "  VSYNC ON");
     d = pf_put(d, "  OUT "); d = ov_dec(d, ph[0]); *d++ = 'x'; d = ov_dec(d, ph[1]);
-    d = pf_put(d, "  MEM "); d = ov_mb(d, ov_used_all() - OV_DEV_PG); d = ov_sl(d, "/", M64_TOTAL(OV_A32(OVS_MMSTATS)[1]) >> 8); d = pf_put(d, "MB");   /* top MEM = ALL - DEV */
+    d = pf_put(d, "  MEM "); d = ov_mb(d, OV_USED_ALL - OV_DEV_PG); d = ov_sl(d, "/", M64_TOTAL(OV_A32(OVS_MMSTATS)[1]) >> 8); d = pf_put(d, "MB");   /* top MEM = ALL - DEV */
     *d++ = 0;
     return d;
 }
@@ -438,7 +438,7 @@ static u16 *ov_n_detail(u16 *d)                           /* dev detail lines: t
 #ifdef OV_DEVLINES
 static u16 *ov_dev_mem(u16 *d)                            /* DEV level: MEM ALL (everything in use) and DEV (the dev / playtest part: dv_mem + the dev image; 0 in release) */
 {
-    d = pf_put(d, "MEM ALL "); d = ov_mb(d, ov_used_all()); d = pf_put(d, " DEV "); d = ov_mb(d, OV_DEV_PG); d = pf_put(d, "MB");
+    d = pf_put(d, "MEM ALL "); d = ov_mb(d, OV_USED_ALL); d = pf_put(d, " DEV "); d = ov_mb(d, OV_DEV_PG); d = pf_put(d, "MB");
     *d++ = 0;
     return d;
 }
