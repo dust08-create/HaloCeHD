@@ -13,7 +13,7 @@ Release cave: <span title="25936 bytes">25.3 KB</span> (includes alignment).
 - `put_hex8_a` — put_hex8_a: writes an eight-digit hexadecimal value into an ASCII diagnostic string (src/asm/60_debug_tools.asm:996)
 - `take_screenshot` — take_screenshot: captures the presented frame and writes a numbered image, optionally paired with visibility data (src/asm/60_debug_tools.asm:525)
 - `hl_service` — Arms or disarms the recorder (src/dev/hl315.c:125)
-- 284 more supporting routines; request `--card dev --routine NAME` for a contract.
+- 285 more supporting routines; request `--card dev --routine NAME` for a contract.
 
 ## Hooks
 
@@ -30,18 +30,18 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (66), crash (14), culler (22), filesystem (11), frame (1), geaa (3), governor (5), gpu (25), memory (19), playtest (5), profiling (9).
+Calls: build (67), crash (14), culler (22), filesystem (11), frame (1), geaa (3), governor (5), gpu (25), memory (19), playtest (5), profiling (9).
 Called by: build (5), crash (17), culler (8), frame (4), geaa (5), governor (3), gpu (7), memory (5), playtest (26), profiling (3).
 
 ## Buffers and lifetime
 
-- `buf`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:642)
+- `buf`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:646)
 - `telem_vp`: <span title="84 bytes">84 B</span>; static in the cave (src/dev/telem.c:196)
 - `tl_cur`: <span title="1040 bytes">1.02 KB</span>; static in the cave (src/dev/telem.c:207)
 - `tl_ring`: <span title="1040 bytes">1.02 KB</span>; static in the cave (src/dev/telem.c:208)
-- `tl_recb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:598)
-- `tl_playb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:598)
-- `tl_hdr`: <span title="64 bytes">64 B</span>; static in the cave (src/dev/telem.c:600)
+- `tl_recb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:602)
+- `tl_playb`: <span title="24 bytes">24 B</span>; static in the cave (src/dev/telem.c:602)
+- `tl_hdr`: <span title="64 bytes">64 B</span>; static in the cave (src/dev/telem.c:604)
 - `buf`: <span title="1048560 bytes">1020 KB</span>; unknown
 - `tl_recb`: <span title="1048560 bytes">1020 KB</span>; unknown
 - `hl_buf`: <span title="685008 bytes">669 KB</span>; unknown
@@ -73,9 +73,9 @@ More: [Module controls and context](../../../docs/modules/dev.md).
 
 - take_screenshot: 257 lines, 30 branches (threshold 120 lines / 20 branches)
 - ini_extra_load: 186 lines, 39 branches (threshold 120 lines / 20 branches)
-- tl_poll: 106 lines, 74 branches (threshold 120 lines / 20 branches)
+- tl_poll: 109 lines, 77 branches (threshold 120 lines / 20 branches)
 - telem_frame: 59 lines, 37 branches (threshold 120 lines / 20 branches)
-- 19 buffers with unknown size
+- 20 buffers with unknown size
 - 20 hooks without named containing stock functions
 - 3 rules with no check
 
