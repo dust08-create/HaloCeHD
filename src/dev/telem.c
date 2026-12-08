@@ -1421,7 +1421,8 @@ void cbsp_selftest(u32 n)
 }
 #include "prof.c"                       /* governor sampling profiler */
 #include "disk_sim.c"                   /* #254: read-only HDD / DVD driver + timer probe behind the ds_req poke; #258: the slow-disk simulation (dk_*) */
-#include "psub.c"                       /* #268: half-step player biped measurement behind the psub_cmd poke (run-time patches) */
+#include "xl/xl.c"                      /* #626: the xl link, UDP 7721 (receive hook in XNet's ip_input, own transmit pool) */
+#include "psub.c"                     /* #268: half-step player biped measurement behind the psub_cmd poke (run-time patches) */
 #include "i303.c"                       /* #303: interpolation stage rows, written beside the #291 row (s291.c calls it) */
 #include "s291.c"                       /* #291: per-frame inventory of the node-matrix consumers behind the s291_cmd / s291_run pokes */
 #ifdef HLPROF
@@ -1460,7 +1461,8 @@ void telem_net_tick(void)
     }
     if (ds_req) ds_probe();                       /* #254: one read-only probe on the game thread */
     dk_tick();                                    /* #258: a pending disk_slow mode request (ini, poke dk_req, PC command 19) */
-    if (psub_cmd) psub_service();                 /* #268: arm / disarm the half-step patches (game thread, between ticks) */
+    xl_tick();                                    /* #626: the xl link (src/dev/xl): install the ip_input hook once, the ARP announce */
+    if (psub_cmd) psub_service();               /* #268: arm / disarm the half-step patches (game thread, between ticks) */
     s291_frame();                                 /* #291: arm / disarm the 0x7E530 timing patches, close the frame's row */
 #ifdef HLPROF
     hl_frame();                                   /* #315: arm / disarm the event pairs, close the hot-loop row, rotate the pair */
