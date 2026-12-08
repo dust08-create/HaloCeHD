@@ -35,7 +35,7 @@ class Fit(unittest.TestCase):
         self.assertIsNone(self.problem(['ensure_build t300c'], None, 700))
         why = self.problem(['ensure_build t300c'], 't261mrpta', 700)
         self.assertIsNotNone(why); self.assertIn('restore %.0f s reserved up front' % IJ.restore_s(hw), why)
-        self.assertIsNone(self.problem(['ensure_build t300c'], 't261mrpta', IJ.deploy_worst_s(hw) + IJ.restore_s(hw)))      # (#531: the worst case counts the readiness wait)
+        self.assertIsNone(self.problem(['ensure_build t300c'], 't261mrpta', IJ.deploy_worst_s(hw) + IJ.ATTACH_S * IJ.attach_extra(hw, IJ.deploy_worst_s(hw)) + IJ.restore_s(hw)))      # (#531: the worst case counts the readiness wait; #567: + the re-attach of a deploy above the step cap)
 
     def test_restore_covers_set_good_a_deploy_and_health(self):
         self.assertGreater(IJ.restore_s(hw), hw.DEPLOY_WAIT + sum(IJ.RESTORE_MAX_S[::2]))                          # #422: deploy wait + measured set_good and health maxima
