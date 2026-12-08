@@ -2736,12 +2736,17 @@ def _to_game_highlight(m, want, dv, difficulty, fresh, end, notes, sent, done, p
         if v is None: raise HwError('no level left the ui map in %d s after the %d presses' % (MENU_LOAD_S, len(plan)))
     except (NotSent, Unknown, Pending): raise
     except HwError as e:
-        if _snap()['screen'] == 'game': notes.append('highlight: %s; a level is up, the PC load follows' % str(e)[:100])
+        try: last = _snap()                                       # the last look before the B presses (a level may have come up while we failed)
+        except HwError: raise e                                   # an unreadable console must not mask the original error, nor get blind B presses
+        if last['screen'] == 'game': notes.append('highlight: %s; a level is up, the PC load follows' % str(e)[:100]); v = None
         else:
             notes.append('highlight failed (%s): the full menu walk' % str(e)[:140])
             for b in ('B', 'B', 'B'): press(b, 6, 6); nap(MENU_NAP['B'])          # a half-way menu from the failed presses
             return _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done)
-    if v and v.get('map') in LEVELS: _menu_last_set(v['map'])    # the carousel opens on the level last played (the difficulty list: unchanged)
+        if last.get('map') in LEVELS: _menu_last_set(last['map'])
+    if v and v.get('map') in LEVELS:                              # the carousel opens on the level last played; the difficulty list on what the menu chose (read only once the level ticks: policy drawn)
+        if policy == LOAD_DRAWN: _menu_last_set(v['map'], _difficulty())
+        else: _menu_last_set(v['map'])
     notes.append('highlight: %s up (%s): PC load of %s' % (policy, (v or {}).get('map'), want))
     return _to_game_loop(m, want, dv, difficulty, fresh, end, notes, sent, [], done)
 
@@ -3173,7 +3178,7 @@ def _deploy_wall_note(tag, wall, outcome='ok', cid=''):
 
 def _load_wall_note(kind, m, via, wall):
     """#480: one line `iso<TAB>kind<TAB>map<TAB>via<TAB>wall_s` in agent/load_wall.tsv for a level load that FINISHED (kind `to_game`: the whole call; `scene`: the whole scene-prepare, load + core-load;
-    via `menu` = the real menus from the ui map, `pc` = a PC load_map). img319_job.load_wall_s prices the fit check from the last ones. Never fails the call"""
+    via `menu` = the real menus from the ui map, `highlight` = 5 presses + a PC load_map (#579), `pc` = a PC load_map). img319_job.load_wall_s (menu and highlight rows) prices the fit check from the last ones. Never fails the call"""
     if DRY is not None: return
     try:
         with open(os.path.join(AG, 'load_wall.tsv'), 'a', newline='') as f: f.write('%s\t%s\t%s\t%s\t%.1f\n' % (time.strftime('%Y-%m-%dT%H:%M:%S'), kind, short(m), via, wall))

@@ -38,12 +38,12 @@ class Console:
 
 
 class Highlight(unittest.TestCase):
-    def run_it(s, con, want='c40', dv=1, policy=hw.LOAD_DRAWN, fresh=False, rec=None):
+    def run_it(s, con, want='c40', dv=1, policy=hw.LOAD_DRAWN, fresh=False, rec=None, gate=lambda notes: None):
         notes, sent, last = [], [], []
         def done(loaded, attempt): return dict(loaded=loaded or bool(sent), attempts=attempt, map=con.map, notes=notes)
         patches = [mock.patch.object(hw, n, v) for n, v in dict(
             press=con.press, nap=lambda *a: None, keep=lambda: None, _vpad=lambda: None, _snap=con.snap, _live_snap=con.snap, agent=con.agent,
-            _unsplit_menu=lambda notes: False, _menu_widget_gate=lambda notes: None, _menu_last_set=lambda m, dv=None: last.append(m),
+            _unsplit_menu=lambda notes: False, _menu_widget_gate=gate, _menu_last_set=lambda m, dv=hw._KEEP_DIFF: last.append((m, dv)),
             _wait_map=lambda want, end: con.map == want, _wait_ticking=lambda end: con.snap(), _difficulty=lambda: con.diff, _players=lambda: (1, 0),
             _menu_rec=lambda: rec or {}, resume=lambda: None, to_menu=lambda: None).items()]
         for p in patches: p.start(); s.addCleanup(p.stop)
@@ -99,6 +99,43 @@ class Highlight(unittest.TestCase):
         with mock.patch.object(hw, '_to_game_menu', lambda *a, **k: called.append(1) or 'walked'):
             r, notes = s.run_it(con)
         s.assertEqual(called, [1]); s.assertEqual(con.log, [])                                      # not one press from the highlight path
+
+    def test_the_menu_records_the_level_and_under_drawn_also_the_difficulty(s):
+        con = Console(first=('a10', 2)); s.run_it(con); s.assertEqual(s.last[0], ('a10', 2))          # what the menu chose, read once the level ticks
+        con = Console(first=('a10', 2)); s.run_it(con, policy=hw.LOAD_EARLY); s.assertEqual(s.last[0], ('a10', hw._KEEP_DIFF))   # early: the difficulty is not read mid-load
+
+    def test_a_lost_first_press_falls_back(s):
+        con = Console(fail_at=0); called = []
+        with mock.patch.object(hw, '_to_game_menu', lambda *a, **k: called.append(1) or 'walked'): r, notes = s.run_it(con)
+        s.assertEqual((r, called, con.log[-3:]), ('walked', [1], ['B', 'B', 'B']))
+
+    def test_a_failed_widget_gate_falls_back(s):
+        def gate(notes): raise hw.HwError('no menu widget on screen after START')
+        con = Console(); called = []
+        with mock.patch.object(hw, '_to_game_menu', lambda *a, **k: called.append(1) or 'walked'): r, notes = s.run_it(con, gate=gate)
+        s.assertEqual((r, called, con.log), ('walked', [1], ['START', 'B', 'B', 'B']))
+
+    def test_a_timeout_while_the_level_is_already_up_goes_on_to_the_pc_load(s):
+        con = Console(tick_after=10 ** 6); called = []
+        with mock.patch.object(hw, '_to_game_menu', lambda *a, **k: called.append(1)), mock.patch.object(hw, 'MENU_LOAD_S', 0.05), mock.patch.object(hw, 'TS', 0.02):
+            r, notes = s.run_it(con)
+        s.assertEqual(called, []); s.assertEqual(con.log, ['START', 'A', 'A', 'A', 'A', 'agent:load_map:c40:normal']); s.assertEqual(s.last[0], ('a10', hw._KEEP_DIFF))
+
+    def test_an_unreadable_console_does_not_mask_the_original_error_nor_press_blind(s):
+        con = Console(never_leaves=True); real = con.snap; n = []
+        def snap(*a, **k):
+            n.append(1)
+            if len(n) > 1: raise hw.HwError('status unreadable')
+            return real()
+        con.snap = snap
+        with mock.patch.object(hw, '_to_game_menu', lambda *a, **k: 'walked'), mock.patch.object(hw, 'MENU_LOAD_S', 0.05), mock.patch.object(hw, 'TS', 0.02), \
+             s.assertRaises(hw.HwError):
+            s.run_it(con)
+        s.assertNotIn('B', con.log)
+
+    def test_fresh_reloads_a_matching_level(s):
+        con = Console(first=('c40', 1)); s.run_it(con, fresh=True)
+        s.assertEqual(con.log[-1], 'agent:load_map:c40:normal')
 
     def test_auto_from_the_ui_map_picks_highlight_and_pc_stays_pc(s):
         got = []

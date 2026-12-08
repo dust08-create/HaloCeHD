@@ -238,5 +238,16 @@ class LoadPrices(Base):
         IJ.fit_report(hw, [['to_game', 'c40']], None, 480, out=out.append); s.assertTrue(any(l.startswith('to_game priced at 100 s: p90') for l in out), out)
 
 
+class LoadWallHighlight579(Base):
+    def walls(s, m, via, vals):
+        with open(s.ag / 'load_wall.tsv', 'a') as f:
+            for v in vals: f.write('2026-12-07T10:00:00\tto_game\t%s\t%s\t%.1f\n' % (m, via, v))
+
+    def test_highlight_rows_refresh_the_price_like_menu_rows_and_pc_rows_do_not(s):
+        s.walls('c40', 'highlight', [200] * 3); s.walls('c40', 'pc', [900] * 9)
+        s.assertEqual(IJ.load_wall_s(hw, 'to_game', 'c40', 1000.0)[0], 200.0)
+        s.walls('c40', 'menu', [300] * 7); s.assertEqual(IJ.load_wall_s(hw, 'to_game', 'c40', 1000.0)[0], 300.0)       # p90 of 3 x 200 + 7 x 300
+
+
 if __name__ == '__main__':
     unittest.main()
