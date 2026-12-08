@@ -190,6 +190,7 @@ class Net:
         for t in (list(s.tx.values()) if all_adapters else s.best_tx()):
             try: t.sendto(MAGIC + payload, (CFG.get('bcast', '255.255.255.255'), CFG.get('console_port', PORT)))
             except OSError as e: log('send failed from', t.getsockname()[0], e)
+    def send_ping(s): s.send(b'P')
     def hello(s):
         s.send(b'H' + ip_bytes(CFG['console_ip']), all_adapters=not s.st['heard_from'])
     def cmd(s, c, v): s.send(b'C' + bytes([c, 0, 0]) + struct.pack('<I', v & 0xFFFFFFFF))
@@ -748,9 +749,40 @@ def c_launch_net(a):
     need_console(); name = a.get('name', 'dev.xbe'); bad = launch_problem(name)
     if bad and name.lower() == 'dev.xbe' and (upload_state() or {}).get(name) is None: bad = seed_dev_record(name)     # no record at all (first run after the update, a lost record file): ask the console
     if bad: raise DS.Unsafe(bad)
-    NET.send(b'X' + a.get('name', 'dev.xbe').encode() + b'\0')
-    gone = wait_until(lambda: not NET.online(BOOT_SILENCE), 15, 0.3)
-    return {'console_went_silent': gone}
+    base = boot_base(); NET.send(b'X' + a.get('name', 'dev.xbe').encode() + b'\0')
+    r = await_new_boot(base, float(a.get('boot_wait', BOOT_WAIT_S)), NET.send_ping, pong_wait)
+    gone = r['booted'] or not NET.online(BOOT_SILENCE)                            # #580: the new boot answered = the console went away and came back; on the cap, the old silence check
+    return {'console_went_silent': gone, 'boot_seen': r['booted'], 'boot_after_s': r['after_s']}
+BOOT_WAIT_S = 15                                   # #580: the cap on the wait for the new boot after a launch (the old silence wait's 15 s); a module constant so tests/host can shorten it
+BOOT_PING_S = 0.25                                # #580: the ping cadence while a launch waits for the new boot (the agent loop's own ping is every 2 s)
+def boot_base():
+    """#580: what the console last said before a launch (build, boot id, presents): the new boot is told apart from the old one by these"""
+    p = NET.st.get('pong') or {}
+    return {'build': p.get('build'), 'boot': p.get('boot'), 'presents': p.get('presents')}
+def is_new_boot(p, base, missed=False):
+    """#580: does this pong come from a boot other than the one in `base`? A different build tag, a different boot id, or `presents` below the pre-launch value
+    (it only rises within a boot). With no pre-launch pong to compare (base has no build) the first pong after a missed ping counts. An old build still answering
+    (same tag, same boot id, presents not lower) is NOT a new boot."""
+    b = p.get('build'); bid = p.get('boot'); pr = p.get('presents')
+    if b is None: return False
+    if base.get('build') is None: return missed
+    if b != base['build']: return True
+    if bid is not None and base.get('boot') is not None and bid != base['boot']: return True
+    return isinstance(pr, int) and isinstance(base.get('presents'), int) and pr < base['presents']
+def pong_wait(timeout):
+    return NET.wait('pong', lambda d: True, timeout)
+def await_new_boot(base, cap, ping, get_pong, step=BOOT_PING_S, clock=time.time, sleep=time.sleep):
+    """#580: ping every `step` s until a pong from a NEW boot (is_new_boot) or `cap` s: replaces the 15 s wait for 2 s of silence after a launch ('X'), which ran
+    out in 4 of 6 relaunches. get_pong(timeout) -> the pong dict or None. -> {'booted', 'after_s', 'pings', 'pong'}; booted False = the cap ran out (a console that never answers)."""
+    t0 = clock(); missed = False; n = 0
+    while clock() - t0 < cap:
+        t = clock(); ping(); n += 1; p = get_pong(step)
+        if p:
+            if is_new_boot(p, base, missed): return {'booted': True, 'after_s': round(clock() - t0, 2), 'pings': n, 'pong': p}
+        else: missed = True
+        rest = step - (clock() - t)
+        if rest > 0: sleep(rest)
+    return {'booted': False, 'after_s': round(clock() - t0, 2), 'pings': n, 'pong': None}
 def pong(timeout=3):
     NET.send(b'P'); return NET.wait('pong', lambda d: True, timeout)
 def console_identity(name, new_crc=None, whole=False):
@@ -843,9 +875,9 @@ def c_deploy_net(a):
     new_crc = DS.crc32_file(ppath(xbe))
     if guarded: steps.append(('fallback', check_fallback(tag, new_crc)))       # #72: before anything is uploaded or launched
     steps.append(('upload', upload(ppath(xbe), name, int(a.get('window', UP_WINDOW)))))
+    base = boot_base(); mk = BOOTS.mark(); t0 = time.time(); p = None               # #311: every boot that answers from here on is a BOOT line in agent.log (#580: the mark and t0 are the launch's)
     NET.send(b'X' + name.encode() + b'\0'); steps.append('launch ' + name)
-    wait_until(lambda: not NET.online(BOOT_SILENCE), 15, 0.3)
-    mk = BOOTS.mark(); t0 = time.time(); p = None                                   # #311: every boot that answers from here on is a BOOT line in agent.log
+    await_new_boot(base, BOOT_WAIT_S, NET.send_ping, pong_wait)                              # #580: the new boot's first pong ends the wait (was: 15 s for 2 s of silence)
     while time.time() - t0 < float(a.get('wait_boot', 120)):
         if NET.online(BOOT_SILENCE):
             p = pong(2)
