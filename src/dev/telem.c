@@ -321,6 +321,8 @@ static void tl_launch_prep(const char *name);
 extern u32 dk_req;                         /* disk_sim.c (#258): the slow-disk mode request, mode + 1 */
 static void tl_pong(struct ws_sockaddr_in *to);
 static void tl_get(u8 *buf, s32 n);
+static u32 tl_xfer_open(void);             /* #527: an upload or a 'G' read handle is open */
+static void tl_up_ackflush(void);          /* #527: the one coalesced upload ack of this poll */
 static void tl_scene(u8 *buf, s32 n, struct ws_sockaddr_in *to);
 static void tl_dir(u8 *buf, s32 n, struct ws_sockaddr_in *to);
 static void tl_rm(u8 *buf, s32 n, struct ws_sockaddr_in *to);
@@ -369,12 +371,22 @@ static void tl_codepoke(u8 *buf, s32 n, struct ws_sockaddr_in *from)
     *(u32 *)tl_rep = TL_MAGIC; tl_rep[4] = 'k'; *(u32 *)(tl_rep + 5) = addr; tl_rep[9] = (u8)st;
     tl_send(tl_rep, 10u + ((st == 0 || st == 4) ? len : 0u), from);
 }
+static u32 tl_txfree(void)                /* #527: a free TX slot exists (a plain read: slots are freed by the TX completion) */
+{
+    u32 i; if (!tl_tx) return 1;
+    for (i = 0; i < TL_TXN; i++) if (!tl_tx[i * TL_TXSZ]) return 1;
+    return 0;
+}
+/* #527: while an upload or a 'G' read is open the link is the bottleneck (XNet's 16 KB receive buffer holds <= 14 chunks of 1034 B), so one call
+ * drains up to 32 datagrams (else 8: game-thread time per frame). In a transfer a datagram is left in the socket when no TX slot is free
+ * (its reply would be dropped: telem_tx_drop); it is read next call. */
 static void tl_poll(void)
 {
     u8 sbuf[64], *buf = tl_rx ? tl_rx : sbuf; s32 bufn = tl_rx ? TL_RXN : (s32)sizeof sbuf;
-    struct ws_sockaddr_in from; s32 fl = sizeof from, n, guard = 8;
+    struct ws_sockaddr_in from; s32 fl = sizeof from, n, guard = tl_xfer_open() ? 32 : 8, xfer = guard > 8;
     if (tl_sock == -1) return;
     while (guard--) {
+        if (xfer && guard < 31 && !tl_txfree()) break;   /* the first read of a call always happens: a stuck slot must not starve the commands */
         fl = sizeof from;
         n = ws_recvfrom(tl_sock, buf, bufn, 0, &from, &fl);
         if (n < 0) { u32 e = ws_lasterr() & 0xFFFFu; if (e != 10035u) telem_stat[2] = 0x60000u | e; break; }   /* step 6 = recvfrom (10035 = would block: normal) */
@@ -477,6 +489,7 @@ static void tl_poll(void)
         }
         tl_at(TW_POLL);
     }
+    tl_up_ackflush();
 }
 
 
@@ -529,11 +542,24 @@ static u32 tl_up_flush(void)
     tl_up.nbuf = 0;
     return r < 0 ? (u32)r : 0;
 }
-static void tl_up_reply(struct ws_sockaddr_in *to, u8 op, u32 st, u32 val)
+/* #527: 'D' acks are coalesced: the PC takes the highest ack (xbox_agent.py upload), so one reply per tl_poll carries the latest status + offset. Any other op sends the pending ack
+ * first, so a late 'D' ack can never follow the next transfer's open reply. An old PC (one chunk, wait for its ack) still works: it gets its ack at the end of the same poll. */
+static u32 tl_up_pend, tl_up_pst, tl_up_pval;
+static void tl_up_send(u8 op, u32 st, u32 val)
 {
     u8 rep[16]; *(u32 *)rep = TL_MAGIC; rep[4] = 'u'; rep[5] = op; rep[6] = rep[7] = 0;
     *(u32 *)(rep + 8) = st; *(u32 *)(rep + 12) = val;
-    tl_send(rep, sizeof rep, to);
+    tl_send(rep, sizeof rep, 0);
+}
+static void tl_up_ackflush(void)
+{
+    if (tl_up_pend) { tl_up_pend = 0; tl_up_send('D', tl_up_pst, tl_up_pval); }
+}
+static void tl_up_reply(struct ws_sockaddr_in *to, u8 op, u32 st, u32 val)
+{
+    (void)to;
+    if (op == 'D') { tl_up_pend = 1; tl_up_pst = st; tl_up_pval = val; return; }
+    tl_up_ackflush(); tl_up_send(op, st, val);
 }
 static void tl_upload(u8 *buf, s32 n, struct ws_sockaddr_in *to)
 {
@@ -740,6 +766,7 @@ static void tl_dir(u8 *buf, s32 n, struct ws_sockaddr_in *to)
     tl_send(rep, k, to);
 }
 static void *tl_gh; static char tl_gcur[112]; static u32 tl_gsize;   /* file scope: the scene copy closes the handle */
+static u32 tl_xfer_open(void) { return tl_up.h || tl_gh; }
 static void tl_get(u8 *buf, s32 n)
 {
     u8 *rep = tl_rep; char nm[112]; u32 i, off = *(u32 *)(buf + 5); struct tl_iosb io; s32 r = 0; u32 got = 0;

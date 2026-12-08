@@ -523,7 +523,9 @@ def c_reload_config(a):
 # #71 (HW 11-29, t006a on the ui map, job 071-link2): KB in flight sets the rate (the console answers in tl_poll, once or twice a Present):
 # upload 1 MB window 4 / 8 / 12 = 108 / 180 / 230 KB/s, screenshot 3.6 MB window 8 / 16 / 24 = 179 / 219 / 254 KB/s, no loss. An upload
 # window stays under the console's 16 KB socket receive buffer (XNet default cfgSockDefaultRecvBufsizeInK); 'G' requests are ~40 B each.
-UP_WINDOW, GET_WINDOW = 12, 24
+# #527: 14 x (1024 B data + 10 B header) = 14,476 B < 16,384 (16 x 1034 = 16,544 would not fit). Works on an old console build too (it only drains 8 per Present, so the rate there
+# stays what it was); a new one acks once per tl_poll and the PC takes the highest ack, so nothing here relies on the new behaviour.
+UP_WINDOW, GET_WINDOW = 14, 24
 PROGRESS = [None]                           # #453: a transfer loop bumps it (chunks / bytes done); None = this command does not report progress. The supervisor kills on no change (tools/watchdog_rule.py)
 def tick(n): PROGRESS[0] = n
 def progress_scope(fn):
