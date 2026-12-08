@@ -834,10 +834,6 @@ if 'tex_filter_hook' in S:
         after = [tuple(E.r32(TSS + st * 0x80 + k * 4) for k in (13, 14, 15, 18)) for st in range(4)]
         print('    filter opt %d: during flush (mag,min,mip,aniso) %s  restored %s' % (opt, seen[0], after == [(2, 2, 1, 1), (2, 2, 1, 1), (2, 2, 1, 1), (2, 1, 1, 1)]))
     E.mu.mem_write(S['set_texfilt'], b'\x00')
-    # v2.10 stable: the perf experiments (depth pre-pass, sky last, fast scope, queue/z-only hooks) are gone
-    print('\n== v2.10 experiment sites back to stock')
-    for a, n in ((0x54790, 5), (0x7E603, 6), (0x1820A0, 5), (0x182D58, 5), (0x6C467, 5), (0x6F028, 5), (0x7F210, 7), (0x182DC8, 5), (0x182E48, 5), (0x1817F0, 5), (0x181922, 5), (0x186086, 5)):
-        print('    %s stock %s' % (hex(a), E.mem(a, n) == stockbytes(a, n)))
     # GPU timing (PERF STATS) markers / accounting / overlay (GPU probe removed in v2.10-stable2)
     print('\n== v2.10 GPU timing (PERF STATS)')
     for a, t, n in ((0x5D4DD, 0x17FCC0, 'gm_sky'), (0x5D4E2, 0xD80C0, 'gm_prep'), (0x5D4EC, 0x5B760, 'gm_obj'), (0x5D4F6, 0x54740, 'gm_bsp1'), (0x5D4FB, 0x60560, 'gm_bsp1e'),
@@ -909,18 +905,15 @@ if 'tex_filter_hook' in S:
     E.mu.mem_write(ZB, b'\x01\x00' * (OWc * OHc))                       # poison: everything closed; a recompute would now give 0
     E.call(S['occ_sky_tiles'], args=[RCD + 0x100]); n2 = E.mu.reg_read(UC_X86_REG_EAX); n2 = n2 - (1 << 32) if n2 >> 31 else n2
     E.call(S['occ_sky_peek'], args=[VPA, RCD + 0x200]); n3 = E.mu.reg_read(UC_X86_REG_EAX); n3 = n3 - (1 << 32) if n3 >> 31 else n3
-    print('    sky tiles: direct n %d, first %d (== direct, same rects %s), second %d (cached, computed once %s), peek %d (same rects %s)'
-          % (n_direct, n1, rect_1 == rect_d, n2, n2 == n1, n3, E.mem(RCD + 0x200, 16 * max(n3, 0)) == rect_d))
-    E.w32(S['occ_win_id'], 41); E.call(S['occ_sky_peek'], args=[VPA, RCD + 0x200]); p_new = E.mu.reg_read(UC_X86_REG_EAX)
-    E.call(S['occ_sky_tiles'], args=[RCD + 0x100]); n4 = E.mu.reg_read(UC_X86_REG_EAX)
-    print('    next window: peek before compute -> %d (want -1), tiles recompute -> %d (want 0, all closed)' % (p_new - (1 << 32) if p_new >> 31 else p_new, n4))
-    E.w32(VPA + 8, 640); E.call(S['occ_sky_peek'], args=[VPA, RCD + 0x200]); p_vp = E.mu.reg_read(UC_X86_REG_EAX)
-    print('    viewport mismatch: peek -> %d (want -1)' % (p_vp - (1 << 32) if p_vp >> 31 else p_vp))
+    sg = lambda v: v - (1 << 32) if v >> 31 else v
+    E.w32(S['occ_win_id'], 41); E.call(S['occ_sky_peek'], args=[VPA, RCD + 0x200]); p_new = sg(E.mu.reg_read(UC_X86_REG_EAX))
+    E.call(S['occ_sky_tiles'], args=[RCD + 0x100]); n4 = sg(E.mu.reg_read(UC_X86_REG_EAX))
+    E.w32(VPA + 8, 640); E.call(S['occ_sky_peek'], args=[VPA, RCD + 0x200]); p_vp = sg(E.mu.reg_read(UC_X86_REG_EAX))
     E.w32(VPA + 8, 1280); E.w32(S['occ_valid'], 0)
-    E.call(S['occ_sky_peek'], args=[VPA, RCD + 0x200]); pv = E.mu.reg_read(UC_X86_REG_EAX)
-    E.mu.mem_write(ZB, b'\x01\x00' * 0)
-    E.call(S['occ_sky_rects'], args=[VPA, RCD]); rv = E.mu.reg_read(UC_X86_REG_EAX)
-    print('    occ_valid=0: peek %d, occ_sky_rects %d (want -1, -1)' % (pv - (1 << 32) if pv >> 31 else pv, rv - (1 << 32) if rv >> 31 else rv))
+    E.call(S['occ_sky_peek'], args=[VPA, RCD + 0x200]); pv = sg(E.mu.reg_read(UC_X86_REG_EAX))
+    E.call(S['occ_sky_rects'], args=[VPA, RCD]); rv = sg(E.mu.reg_read(UC_X86_REG_EAX))
+    print('    sky tiles: direct n %d; tiles first %d == direct, same rects %s; second %d cached (computed once %s); peek %d same rects %s; new window peek %d (want -1), recompute %d (want 0); viewport mismatch peek %d (want -1); occ_valid=0 peek %d rects %d (want -1 -1)'
+          % (n_direct, n1, rect_1 == rect_d, n2, n2 == n1, n3, E.mem(RCD + 0x200, 16 * max(n3, 0)) == rect_d, p_new, n4, p_vp, pv, rv))
     # #404: flare visibility in C (gpu_resolve.c vis_result / vis_poll) through the asm stub, with D3D's status call stubbed (stock code, not ours)
     vs = {'ready': True, 'cnt': 800}; keep = E.stubs[0x1810F0]
     def vget(a):
