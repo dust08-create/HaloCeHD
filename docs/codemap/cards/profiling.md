@@ -75,7 +75,7 @@ More: [All module rules](../../../docs/modules/profiling.md).
 ## Mechanical flags
 
 - 16 buffers with unknown size
-- 2 rules with no check
+- 8 rules with no check
 
 ## Technique
 

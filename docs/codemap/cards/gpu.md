@@ -13,8 +13,7 @@ Release cave: <span title="31634 bytes">30.9 KB</span> (includes alignment).
 - `vsm_hook` — vsm_hook: copies the exact camera-projection values sent by stock Halo so mod drawing uses the same view (src/asm/40_gpu_timing.asm:495)
 - `clr_hook` — clr_hook: applies the current safe frame-clear decision while preserving the depth and stencil information needed by drawing (src/asm/41_clear.asm:9)
 - `at_flush` — at_flush: enables a zero-alpha rejection optimization only for compatible transparent draws after deferred state is flushed (src/asm/48_alpha_test.asm:22)
-- `zoom_vsc_hook` — zoom_vsc_hook: corrects screen-texture transforms so zoom effects stay centred under anamorphic or reduced-resolution rendering (src/asm/50_zoom.asm:1)
-- 195 more supporting routines; request `--card gpu --routine NAME` for a contract.
+- 196 more supporting routines; request `--card gpu --routine NAME` for a contract.
 
 ## Hooks
 
@@ -69,6 +68,8 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - D-geaa-8: keep V2 triple buffered; use double buffering only for diagnostics. [no check yet]
 - D-geaa-9: a crash-197 fix keeps the triple-buffer benefit in every present mode (ON / SOFT / ADAPTIVE / OFF); stock functions may change as needed for proper triple buffering. [no check yet]
 - Restore exactly the GPU state classes touched by each ownership region. [no check yet]
+- D-arch-139 (owner 12-07, #435, Q5): the PBJ cache belongs to gpu.
+- D-arch-140 (owner 12-07, #435, Q6): the HUD scaling hooks belong to gpu.
 
 ## Mechanical flags
 
@@ -78,7 +79,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - dyn_tick: 195 lines, 31 branches (threshold 120 lines / 20 branches)
 - 23 buffers with unknown size
 - 3 hooks without named containing stock functions
-- 3 rules with no check
+- 5 rules with no check
 
 ## Technique
 

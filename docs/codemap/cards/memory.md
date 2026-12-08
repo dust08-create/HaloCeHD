@@ -72,7 +72,7 @@ More: [All module rules](../../../docs/modules/memory.md).
 
 - mm_pack: 30 lines, 21 branches (threshold 120 lines / 20 branches)
 - 12 buffers with unknown size
-- 9 rules with no check
+- 19 rules with no check
 
 ## Technique
 

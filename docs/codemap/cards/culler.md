@@ -12,9 +12,7 @@ Release cave: <span title="140755 bytes">137 KB</span> (includes alignment).
 - `obj_wrap` — obj_wrap: rejects hidden objects or limits a partially visible object draw to its visible rectangle (src/asm/45_occ_glue.asm:800)
 - `ptl_s0` — ptl_s0: skips a hidden particle draw when software visibility is active (src/asm/45_occ_glue.asm:728)
 - `fx_wrap` — fx_wrap: rejects hidden transparent effects before entering the stock effect renderer (src/asm/45_occ_glue.asm:654)
-- `o2_bsp1` — o2_bsp1: checks opaque world triangle indices before routing the stock draw through visibility redirection (src/asm/45_occ_glue.asm:430)
-- `part_wrap` — part_wrap: tests and records individual model parts before drawing them, including protected first-person geometry (src/asm/45_occ_glue.asm:930)
-- 200 more supporting routines; request `--card culler --routine NAME` for a contract.
+- 202 more supporting routines; request `--card culler --routine NAME` for a contract.
 
 ## Hooks
 
@@ -27,7 +25,6 @@ Release cave: <span title="140755 bytes">137 KB</span> (includes alignment).
 | 0x0005B6F6 / 0x0005B4A0 q_render_object_shadow | `obj_wrap` | one object in shadow mode: gates 0x5A9A0 / object flags +4 / distance fade (0x5A430, 0x5AE10 -&gt; ctx+4, thresholds 0x1F0AA8 / 0x1F1184), then CALL 0x5A860 (setup) |
 | 0x0005B775 / 0x0005B760 render_objects | `obj_sortw` | first-person weapon (0xD8C40) then visible objects (0x5B4A0 each) |
 | 0x0005D4F1 / 0x0005D410 render_window | `bsp_collect` | sky 0x17FCC0, objects 0x5B760, BSP first pass 0x54740, lights 0x93C00, decals 0x7C200/0x7BFE0, BSP passes via 0x54010 |
-| 0x0005E32E / 0x0005E270 rasterizer_transparent_geometry_draw | `fx_wrap` | sorted transparent list (0x2E34C0 count) -&gt; 0x66510 |
 More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.tsv).
 
 ## Neighbours
@@ -70,6 +67,8 @@ More: [Module controls and context](../../../docs/modules/culler.md).
 ## Rules and check status
 
 - Keep uncertain visibility conservative and restore stock indices before their next consumer. [no check yet]
+- D-arch-144 (owner 12-07, #434; also fixes #28, the black pixel static was sub-pixel decals): cull decals at 4 px or less of projected screen size, an always-on optimization (knobs class `opt`, D-arch-138). Quote: &quot;we should cull decals when they reach 4 pixels or less in screen size as an optimization, this can be always on but may work better going through the culler? Or is there a cheaper way to have the projected screen size to easily set this?&quot;
+More: [All module rules](../../../docs/modules/culler.md).
 
 ## Mechanical flags
 
@@ -79,7 +78,7 @@ More: [Module controls and context](../../../docs/modules/culler.md).
 - occ_decal: 99 lines, 38 branches (threshold 120 lines / 20 branches)
 - 12 buffers with unknown size
 - 15 hooks without named containing stock functions
-- 1 rules with no check
+- 7 rules with no check
 
 ## Technique
 

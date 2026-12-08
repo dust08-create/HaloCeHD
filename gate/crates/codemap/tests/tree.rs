@@ -318,7 +318,7 @@ fn capture_reads_builds_and_writes_only_compact_input() {
 fn cards_are_small_complete_renderings_and_can_add_contract() {
     let d = &*DATA;
     for (m, text) in check::all_cards(d).expect("cards") {
-        assert!(py::len(&text) < 6000, "{m}");
+        assert!(py::len(&text) < check::CARD_LIMIT, "{m}");
         let committed = py::read_text(&root().join(format!("docs/codemap/cards/{m}.md"))).expect("committed card");
         assert_eq!(text, committed, "{m}");
     }
@@ -472,6 +472,47 @@ fn drift_only_is_regenerated() {
     assert_eq!(std::fs::read(&sym).expect("SYMBOLS.tsv"), good);
     // a clean map is left alone
     assert_eq!(check::fix_drift(&t).regenerated, 0);
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+/// #491: a union merge leaves two `@tag`/`@commit` rows for one build; `--check` must refuse that sizes.tsv and name the fix.
+#[test]
+fn duplicated_sizes_rows_fail_the_check() {
+    let t = copy_tree("sizes-dup");
+    let path = t.join(shape::SIZES);
+    let good = std::fs::read_to_string(&path).expect("sizes.tsv");
+    let ok = check::check(&t);
+    assert!(ok.ok, "{}", ok.lines.join("
+"));
+    let row = good.lines().find(|l| l.contains("\t@tag\t")).expect("@tag row");
+    std::fs::write(&path, good.replacen(row, &format!("{row}
+{row}"), 1)).expect("write");
+    let o = check::check(&t);
+    assert!(!o.ok, "{}", o.lines.join("
+"));
+    assert!(o.lines.iter().any(|l| l.contains("rows differ from their own round trip")), "{:?}", o.lines);
+    assert!(o.lines.iter().any(|l| l.starts_with("fix:") && l.contains("--fix-codemap")), "{:?}", o.lines);
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+/// #497: a card of 6000 characters or more fails `--check` with a fix line (a purpose too long to trim drives the real check).
+#[test]
+fn oversize_card_fails_the_check() {
+    let t = copy_tree("card-size");
+    assert!(check::check(&t).ok, "clean copy");
+    let doc = t.join("docs/modules/culler.md");
+    let good = std::fs::read_to_string(&doc).expect("culler.md");
+    let long = "Decide filler words that nobody trims. ".repeat(80);
+    std::fs::write(&doc, good.replacen("## Purpose
+
+", &format!("## Purpose
+
+{long}
+"), 1)).expect("write");
+    let o = check::check(&t);
+    assert!(!o.ok, "{}", o.lines.join("
+"));
+    assert!(o.lines.iter().any(|l| l.contains("card too long: culler") && l.contains("fix:")), "{:?}", o.lines);
     let _ = std::fs::remove_dir_all(&t);
 }
 

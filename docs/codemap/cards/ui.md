@@ -82,6 +82,7 @@ More: [All module rules](../../../docs/modules/ui.md).
 
 - ui_page: 108 lines, 24 branches (threshold 120 lines / 20 branches)
 - 1 hooks without named containing stock functions
+- 1 rules with no check
 
 ## Technique
 
