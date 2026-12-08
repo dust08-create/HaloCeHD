@@ -2010,6 +2010,24 @@ def _main_menu(w, h, rgb):
     return checks / 5.0
 
 
+MENU_FOCUS_MIN = 0.08      # #568: white share of the focused item's row (the other rows are blue text)
+
+
+def _main_focus(w, h, rgb):
+    """#568: which of the four main-menu items (0 CAMPAIGN, 1 MULTIPLAYER, 2 SETTINGS, 3 GAME DEMOS) holds the focus: the white highlighted row (the same item rows _main_menu reads).
+    The one row with the most white (r, g, b > 200), at least MENU_FOCUS_MIN and twice the next; None when no row stands out (not the main menu, or cannot tell: never a guess)."""
+    sx, sy = w / 1280.0, h / 720.0
+    sh = []
+    for a, b in MAIN_ITEM_ROWS:
+        n = k = 0
+        for y in range(int(a * sy), max(int(b * sy), int(a * sy) + 1), 2):
+            for x in range(int(MAIN_ITEM_X[0] * sx), max(int(MAIN_ITEM_X[1] * sx), int(MAIN_ITEM_X[0] * sx) + 1), 2):
+                o = (y * w + x) * 3; n += 1; k += rgb[o] > 200 and rgb[o + 1] > 200 and rgb[o + 2] > 200
+        sh.append(k / float(n or 1))
+    best = max(range(len(sh)), key=lambda i: sh[i]); rest = max(v for i, v in enumerate(sh) if i != best)
+    return best if sh[best] >= MENU_FOCUS_MIN and sh[best] >= 2 * rest else None
+
+
 def main_menu_fraction(path):
     """#428: how much of the drawn MAIN MENU is in the screenshot at `path`: 5 checks, each 0.2: three of the four centred item rows (CAMPAIGN .. GAME DEMOS,
     y 372..574, x 490..800 at 1280x720) hold menu-blue text (8 to 60 % of the row), every row is lit (blue or the white highlight, at least 8 %), and the HALO
@@ -2036,7 +2054,7 @@ def menu_widget_view():
         w, h, rgb = pngio.read_rgb(loc); f = _footer_rule(w, h, rgb); m = _main_menu(w, h, rgb)
     except (OSError, ValueError, IndexError, ImportError) as e: return {'widget': None, 'drawn': None, 'root': None, 'shot': loc, 'note': 'unreadable screenshot: %s' % str(e)[:100]}
     wid, root = f >= WIDGET_RULE_MIN, m >= MAIN_MENU_MIN
-    return {'widget': wid, 'rule': round(f, 2), 'root': root, 'main': round(m, 2), 'drawn': wid or root, 'shot': loc}
+    return {'widget': wid, 'rule': round(f, 2), 'root': root, 'main': round(m, 2), 'drawn': wid or root, 'shot': loc, 'focus': _main_focus(w, h, rgb) if root else None}   # #568: focus = the highlighted main-menu item (root only)
 
 
 def _cold_reboot(out, key, why):
@@ -2437,15 +2455,19 @@ MENU_READY_S = TO_MENU_S + (1 + len(MENU_READY_PRESSES)) * MENU_LOOK_S + sum(_PR
 _PATH_PROFILE = [(('DOWN', 'DOWN', 'A'), 'profile list'), (('A',), 'edit profile')]
 _PATH_MOD = _PATH_PROFILE + [(('DOWN', 'DOWN', 'DOWN', 'DOWN', 'A'), 'MOD OPTIONS')]
 MENU_PATHS = {'profile': _PATH_PROFILE, 'mod_options': _PATH_MOD}
-for _n in (1, 2, 3, 4): MENU_PATHS['page%d' % _n] = _PATH_MOD + [(('DOWN',) * (_n - 1) + ('A',), 'page %d' % _n)]
+for _n in (1, 2, 3, 4, 5): MENU_PATHS['page%d' % _n] = _PATH_MOD + [(('DOWN',) * (_n - 1) + ('A',), 'page %d' % _n)]     # #568: page 5 = DYNAMIC RESOLUTION (ui_opts.c mod_pages[5], the 5th root link)
 MENU_PATHS['resolution'] = MENU_PATHS['page1']
+MENU_FOCUS_UPS = 3                                  # #568: the main menu has four items: UP x focus (at most 3) reaches CAMPAIGN, wrapping or not
+MENU_FOCUS_TRIES = 2                                # #568: reset rounds (UP presses + a look) before the path gives up
 
 
 def menu_path_s(name):
-    """#425: console s menu_path NAME may need (the fit check): each press MAILBOX_S x MENU_PRESS_K + its nap, one look per stage, plus a menu_ready"""
+    """#425: console s menu_path NAME may need (the fit check): each press MAILBOX_S x MENU_PRESS_K + its nap, one look per stage, plus a menu_ready.
+    #568: plus the focus reset (UP x MENU_FOCUS_UPS and one look, MENU_FOCUS_TRIES times at worst)"""
     st = MENU_PATHS.get(name)
     if st is None: return MENU_READY_S
-    return MENU_READY_S + sum(sum(MAILBOX_S * MENU_PRESS_K + MENU_NAP[b] * TS for b in pr) + MENU_LOOK_S for pr, _ in st)
+    reset = MENU_FOCUS_TRIES * (MENU_FOCUS_UPS * _PRESS_S('UP') + MENU_LOOK_S)
+    return MENU_READY_S + reset + sum(sum(MAILBOX_S * MENU_PRESS_K + MENU_NAP[b] * TS for b in pr) + MENU_LOOK_S for pr, _ in st)
 
 
 def _widget_slots():
@@ -2465,7 +2487,7 @@ def menu_ready():
     """#425: from any state (attract demo, bare background after to_menu / a deploy, a level) to a DRAWN main menu, verified: the globals say screen=menu AND the
     main-menu reading (menu_widget_view 'root', #428: the main menu has no footer rule) after the root guard. In a level: to_menu (the pause menu's quit draws it). Not drawn: START, START, B (one look after each:
     the demo's first START can be eaten by its transition, #253). Still not: HwError with the screenshot (the job stops, nothing after it presses blind)."""
-    need(); notes = []; v = _live_snap(); _vpad()
+    need(); notes = []; _step_deadline(MENU_READY_S, 'menu_ready'); v = _live_snap(); _vpad()      # #568: its own job-mode deadline (the worst case, as the fit prices it), not the 150 s call budget
     if v['screen'] == 'game':
         try: to_menu(); notes.append('left the level via the pause menu')
         except HwError as e: notes.append('to_menu failed (%s): START' % str(e)[:80]); press('START', 6, 6); nap(MENU_NAP['START'])
@@ -2486,8 +2508,23 @@ def menu_ready():
     if not (v['screen'] == 'menu' and wv.get('drawn') and (guarded and wv.get('root'))):
         raise HwError('menu_ready: no drawn menu (screen %s, widget %s, rule %s, main menu %s, screenshot %s) after %s: the menu is the attract video or a bare background; relaunch (cold reboot) and retry %s'
                       % (v['screen'], wv.get('widget'), wv.get('rule'), wv.get('main'), wv.get('shot'), ' '.join(sent) or 'no presses', notes))
-    out = dict(screen='menu', widget=True, root=True, rule=wv.get('rule'), main=wv.get('main'), shot=wv.get('shot'), presses=sent, slots=_widget_slots(), notes=notes)
+    out = dict(screen='menu', widget=True, root=True, rule=wv.get('rule'), main=wv.get('main'), shot=wv.get('shot'), focus=wv.get('focus'), presses=sent, slots=_widget_slots(), notes=notes)   # (#568: focus = the highlighted item of that look)
     log('hw', 'menu_ready', {}, out); return out
+
+
+def _menu_focus_reset(r):
+    """#568: the main menu remembers its focus (job 515-e: SETTINGS after menu_ready, so DOWN DOWN A opened GAME DEMOS). The root walk assumes CAMPAIGN. From the focus the last look read (menu_ready's
+    root look, r['focus']): UP x focus, then a look that must read CAMPAIGN (0); at most MENU_FOCUS_TRIES rounds. A focus no look can read (None) is an HwError, never a guess. Returns {'from', 'ups', 'looks'}."""
+    f = r.get('focus'); first = f; ups = looks = 0
+    for _ in range(MENU_FOCUS_TRIES + 1):
+        if f == 0: return {'from': first, 'ups': ups, 'looks': looks}
+        if f is None: raise HwError('menu_path: cannot read which main-menu item has the focus (highlight not found, screenshot %s): not walking from an assumed CAMPAIGN' % r.get('shot'))
+        if looks >= MENU_FOCUS_TRIES: break
+        for _ in range(min(f, MENU_FOCUS_UPS)): press('UP', 6, 6); nap(MENU_NAP['UP']); ups += 1
+        wv = menu_widget_view(); looks += 1
+        if _need_widget(wv, 'menu_path (focus reset)', 'root') is False: raise HwError('menu_path: the main menu is gone after the focus reset (rule %s, screenshot %s)' % (wv.get('rule'), wv.get('shot')))
+        f = wv.get('focus'); r = dict(r, shot=wv.get('shot'))
+    raise HwError('menu_path: the focus is %s, not CAMPAIGN, after %d UP presses and %d looks (screenshot %s)' % (f, ups, looks, r.get('shot')))
 
 
 def menu_path(name):
@@ -2495,13 +2532,36 @@ def menu_path(name):
     fails the job (HwError names the stage and the screenshot): what a press did is judged by the screenshots the job takes, this only proves the menu still answers."""
     st = MENU_PATHS.get(name)
     if st is None: raise HwError('menu_path %s: one of %s' % (name, ' '.join(sorted(MENU_PATHS))))
-    r = menu_ready(); seen = []
+    need(); _step_deadline(menu_path_s(name), 'menu_path')                          # #568: its own job-mode deadline (the fit's worst case), as ensure_build has
+    r = menu_ready(); seen = []; r['focus_reset'] = _menu_focus_reset(r)
     for presses, label in st:
         for b in presses: press(b, 6, 6); nap(MENU_NAP[b])
         wv = menu_widget_view(); seen.append(dict(stage=label, widget=wv['widget'], rule=wv.get('rule'), shot=wv.get('shot')))
         if not _need_widget(wv, 'menu_path %s at %s' % (name, label)):
             raise HwError('menu_path %s: no menu widget after %s (rule share %s, screenshot %s): the press went to a bare background; stages so far %s' % (name, label, wv.get('rule'), wv.get('shot'), seen))
     out = dict(path=name, stages=seen, ready=r); log('hw', 'menu_path', {'name': name}, out); return out
+
+
+def _opt_rows():
+    """#568: the mod options table of src/ui_opts.c (UI_OPT rows, in order): [(set symbol, list id, ini key)], and the AA ini value -> spinner position table (aa_i2p); read from the source next to this tool"""
+    with open(os.path.join(MOD, 'src', 'ui_opts.c'), encoding='utf-8', errors='replace') as f: text = f.read()
+    rows = []
+    for m in re.finditer(r'UI_OPT\(\s*\w+\s*,\s*(\d+)\s*,\s*(set_\w+)\s*,\s*\w+\s*,\s*"(\w+)"\s*\)', text): rows.append((m.group(2), int(m.group(1)), m.group(3)))
+    m = re.search(r'aa_i2p\[\d+\][^{]*\{([^}]*)\}', text)
+    return rows, ([int(x) for x in m.group(1).split(',') if x.strip()] if m else [])
+
+
+def menu_value(row):
+    """#568: read-back of a mod-options row: the setting byte the row writes (peek of its set_* symbol through the build's map, as `peek set_dyn_menu`), so a menu walk can confirm a spinner moved.
+    ROW = the ini key (msaa_menu, dynres_menu), the symbol (set_dyn_menu) or its name without set_ (dyn_menu), or the row's index in the table. The AA rows (list 2) also give `position`,
+    the spinner's display position (aa_i2p). The setting is saved when A leaves the page (ui_opts_save), so read it after the page is left. No agent change: one peek."""
+    rows, i2p = _opt_rows(); key = str(row).strip()
+    hit = [i for i, (sym, _, ini) in enumerate(rows) if key in (ini, sym, sym[4:])] or ([int(key)] if key.isdigit() and int(key) < len(rows) else [])
+    if not hit: raise NotSent('not sent: menu_value %s: not a row; one of %s' % (key, ' '.join(r[2] for r in rows)))
+    sym, lst, ini = rows[hit[0]]; need(); v = _peek(_resolve(sym)[0], 1)[0]
+    out = {'row': ini, 'sym': sym, 'index': hit[0], 'value': v}
+    if lst == 2 and v < len(i2p): out['position'] = i2p[v]
+    log('hw', 'menu_value', {'row': key}, out); return out
 
 
 def _unsplit_menu(notes):
@@ -2822,20 +2882,27 @@ def _sidecar_tag(tag):
 
 
 READY_FILE = 'deploy_ready.txt'
+READY_KEEP = 200                                                   # #568: lines kept in it
 
 
 def _ready_seen(cid):
     """#567: True when the #531 readiness wait of deploy `cid` ended drawn (its id is a line of agent/deploy_ready.txt). The marker of a deploy whose readiness is unconfirmed: a deploy that ended in the gap
     between a Pending cut and the re-call (nobody attached to it), or one sent by another tool, has no line, so the next ensure_build of that build waits for the console once (cheap when it is up)"""
     try:
-        with open(P(READY_FILE)) as f: return cid in f.read().split()
-    except OSError: return False
+        with open(P(READY_FILE), encoding='utf-8') as f: return cid in f.read().split()
+    except (OSError, ValueError): return False                     # (#568: a corrupt file, e.g. bytes that do not decode, reads as "not seen")
 
 
 def _ready_mark(cid):
-    """#567: record that deploy `cid` was seen ready (best effort: a failed write only means one more cheap readiness wait later)"""
+    """#567: record that deploy `cid` had its readiness wait (best effort: a failed write only means one more cheap readiness wait later). #568: the file keeps its last READY_KEEP lines (it was append-only)"""
     try:
-        with open(P(READY_FILE), 'a') as f: f.write(cid + '\n')
+        try:
+            with open(P(READY_FILE), encoding='utf-8') as f: lines = f.read().split()
+        except (OSError, ValueError): lines = []
+        lines = (lines + [cid])[-READY_KEEP:]
+        tmp = P(READY_FILE) + '.tmp'
+        with open(tmp, 'w', encoding='utf-8', newline='\n') as f: f.write(''.join(x + '\n' for x in lines))
+        os.replace(tmp, P(READY_FILE))
     except OSError: pass
 
 
@@ -2926,7 +2993,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
         rcid = attached or (last[0] if last and last[1].get('ok') and not _ready_seen(last[0]) else None)    # #567: a deploy that ended in the gap between a cut and the re-call (nobody attached) has its readiness unconfirmed too
         if rcid:
             _wait_deploy_ready(out, tag)                                   # #531: the deploy this call waited out (or found just finished)
-            if (out.get('ready') or {}).get('drawn') is True: _ready_mark(rcid)
+            _ready_mark(rcid)                                              # #568: marked once the wait has run, whatever it saw (out['ready'] says drawn or not): a deploy from another tool, or one never seen drawn, must not repeat the wait (900 s) on every ensure_build
         log('hw', 'ensure_build', {'tag': tag}, out); return out
     last = _last_deploy(xbe)
     if last and not last[1].get('ok') and not retry and dflt and tag == dflt:                # #460: a failed deploy of the standing default build never blocks restoring it
@@ -5423,7 +5490,7 @@ class Sim:
         s.files = {}; s.proj = None; s.play = None; s.core_stuck = False; s.players = 1; s.in_vehicle = False
         s.shot_no = 0; s.drain = 0.0; s.drain_until = 0.0  # drain: s the ticks run on after a game_speed write (HW 003)
         # task 164: the ui map's menus (task 044 recipe), the pause menu, the attract timer
-        s.mstate = None; s.car = 'b30'; s.car_start = None; s.mdiff = 1; s.mpos = s.dpos = 0; s.pm_sel = 0   # carousel opens on car, the difficulty list on mdiff
+        s.mstate = None; s.mfocus = 0; s.car = 'b30'; s.car_start = None; s.mdiff = 1; s.mpos = s.dpos = 0; s.pm_sel = 0   # carousel opens on car, the difficulty list on mdiff
         s.attract_s = None; s.attract_at = None; s.bounces = 0                     # attract_s (tests): a PC load from the ui map bounces back after it
         s.widget = screen == 'menu'; s.load_widget = False                         # #225: the menu widget layer is drawn. HW 12-01: a load_map ui (the old lease release) leaves the bare background (False): the globals say menu, nothing answers the buttons; the game's own quit (pause menu) and a START on the title draw it
         if screen == 'game': s.spawn()
@@ -5581,11 +5648,12 @@ class Sim:
         elif s.screen == 'menu' and s.widget:                                      # task 044: main -> profile -> carousel -> difficulty (a bare menu background hears nothing, #225)
             st = s.mstate or 'main'
             if A:
-                if st == 'main': s.mstate = 'profile'
+                if st == 'main': s.mstate = 'demos' if s.mfocus in (1, 3) else 'profile'      # #568: CAMPAIGN (0) and SETTINGS (2) reach the profile list; the main menu remembers its focus (mfocus)
                 elif st == 'profile': s.mstate = 'carousel'; s.mpos = LEVELS.index(s.car_start or LEVELS[(LEVELS.index(s.car) + 3) % len(LEVELS)])   # #156: the opening level is not knowable: default = NOT the last played, tests may pin it (car_start)
                 elif st == 'carousel': s.mstate = 'diff'; s.dpos = s.mdiff
                 elif not getattr(s, 'menu_dead_end', False): s.mdiff = s.diff_new = s.dpos; s.attract_at = None; s.load(LEVELS[s.mpos])   # a menu start: no attract timer (tests, #225: menu_dead_end = the last A starts nothing)
             elif B: s.mstate = {'diff': 'carousel', 'carousel': 'profile', 'profile': None}.get(st)
+            elif st == 'main' and btn & 3 and not getattr(s, 'focus_stuck', False): s.mfocus = (s.mfocus + (1 if btn & 2 else -1)) % 4   # #568: UP / DOWN move the main-menu focus (wraps); tests: focus_stuck = presses lost
             elif st == 'carousel' and btn & 0xC: s.mpos = min(len(LEVELS) - 1, max(0, s.mpos + (1 if btn & 8 else -1)))   # #156: the carousel does not wrap
             elif st == 'diff' and btn & 3: s.dpos = (s.dpos + (1 if btn & 2 else -1)) % 4
         elif s.screen == 'game' and s.menu:                                        # the pause menu: RESUME / SAVE AND QUIT (UP wraps)
@@ -5734,7 +5802,7 @@ class Sim:
             if blue: row = bytes((20, 12, 10)) * 42 + bytes((200, 120, 30)) * 236 + bytes((20, 12, 10)) * 42
             elif root and 50 <= y < 58: row = bytes((20, 12, 10)) * 70 + bytes((240, 235, 230)) * 120 + bytes((20, 12, 10)) * 130      # the HALO logo band (BGR)
             elif root and any(a <= y < a + 3 for a in (95, 108, 121, 134)):                 # the four item rows: the first white (highlighted), the others blue (BGR 130 80 30)
-                c = bytes((240, 240, 240)) if y < 98 else bytes((130, 80, 30))
+                c = bytes((240, 240, 240)) if y // 13 - 7 == s.mfocus else bytes((130, 80, 30))      # (#568: the focused item is the white one; rows start at y 95 / 108 / 121 / 134)
                 row = bytes((20, 12, 10)) * 140 + c * 40 + bytes((20, 12, 10)) * 140
             rows.append(row)
         px = b''.join(rows)
@@ -5856,7 +5924,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'ensure_build': [('tag', R), ('retry', 'false')],
     'good_build': [], 'set_good': [('tag', R)], 'deploy_fault': [('tag', R), ('fault', 'tail')],
     'rm': [('names', R)],
-    'to_game': [('map', R), ('difficulty', 'easy'), ('fresh', 'false'), ('players', '1'), ('ports', ''), ('via', 'auto'), ('allow_unverified', 'false')], 'to_menu': [], 'menu_ready': [], 'menu_path': [('name', R)],
+    'to_game': [('map', R), ('difficulty', 'easy'), ('fresh', 'false'), ('players', '1'), ('ports', ''), ('via', 'auto'), ('allow_unverified', 'false')], 'to_menu': [], 'menu_ready': [], 'menu_path': [('name', R)], 'menu_value': [('row', R)],
     'move': [('lx', R), ('ly', R), ('ticks', R), ('port', '0')], 'look': [('rx', R), ('ry', R), ('ticks', R), ('port', '0')],
     'buttons': [('names', R), ('frames', '6'), ('port', '0')], 'vpad': [('ports', R), ('exclusive', '')], 'pads': [], 'peek': [('addr', R), ('len', '4')], 'poke': [('addr', R), ('hex', R)],
     'capture': [('seconds', R)], 'log': [('n', '20'), ('job', None), ('limit', '500')],
@@ -5961,6 +6029,7 @@ def run(sub, a, flags):
     if sub == 'to_menu': return to_menu()
     if sub == 'menu_ready': return menu_ready()
     if sub == 'menu_path': return menu_path(a['name'])
+    if sub == 'menu_value': return menu_value(a['row'])
     if sub == 'to_game': return to_game(a['map'], a['difficulty'], _b(a['fresh']), players=a['players'], ports=a['ports'], via=a['via'], allow_unverified=_b(a['allow_unverified']))
     if sub == 'vpad': return vpad(a['ports'], a['exclusive'])
     if sub == 'pads': return pads()

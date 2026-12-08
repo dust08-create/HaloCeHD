@@ -136,14 +136,14 @@ class AttachInJob(Base):
         s.assertIn(e['id'], (s.ag / hw.READY_FILE).read_text().split())               # marker: the deploy id of a readiness seen drawn
         hw.ensure_build(TAG); s.assertEqual(len(s.ready_calls), 1)                      # a third call does not wait again
 
-    def test_a_deploy_whose_readiness_was_not_seen_drawn_is_waited_for_again(s):
+    def test_a_deploy_whose_readiness_was_not_seen_drawn_is_waited_for_once_only(s):      # #568: marked once the wait has run, whatever it saw
         hw.DEADLINE = time.time() + 0.4
         with s.assertRaises(hw.Pending): hw.ensure_build(TAG)
         (e,) = s.deploys(); s.done = True; s.finish(e['id']); hw.DEADLINE = None
         def not_drawn(out, tag): s.ready_calls.append((tag, s.done)); out['ready'] = {'drawn': False}
         with mock.patch.object(hw, '_wait_deploy_ready', not_drawn): hw.ensure_build(TAG)
-        s.assertFalse((s.ag / hw.READY_FILE).exists())
-        hw.ensure_build(TAG); s.assertEqual(len(s.ready_calls), 2)
+        s.assertIn(e['id'], (s.ag / hw.READY_FILE).read_text().split())
+        hw.ensure_build(TAG); s.assertEqual(len(s.ready_calls), 1)                      # no second 900 s wait on every ensure_build
 
 
 FAKE_HW = '''import json, os, sys
