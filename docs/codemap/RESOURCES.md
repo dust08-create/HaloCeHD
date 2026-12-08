@@ -2687,14 +2687,10 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **gown_ck** — array;
   - Allocation / declaration / doc: `src/gpu_own.c:111`; owner: `src/gpu_own.c`; size/formula: `(GOK_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:1033 tl_freport`, `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:168 gown_rawok`, `src/gpu_own.c:381 gown_ckf`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/gpu_own.c:502 gown_begin_chk`, `src/gpu_own.c:519 gown_region_done`, `src/gpu_own.c:541 gown_frame`, `src/gpu_own.c:551 gown_pbj_race`, `src/gpu_own.c:563 gown_dpc_hook`
-  - Writers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:1033 tl_freport`, `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:168 gown_rawok`, `src/gpu_own.c:381 gown_ckf`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/gpu_own.c:541 gown_frame`, `src/gpu_own.c:551 gown_pbj_race`
-- **gown_rc** — array; 0 none open, n exact tile-run rects (at most 16), -1 mostly open = the full clear)
-  - Allocation / declaration / doc: `src/gpu_own.c:275`; owner: `src/gpu_own.c`; size/formula: `(16 * 4) * sizeof(s32)`
   - Readers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:168 gown_rawok`, `src/gpu_own.c:381 gown_ckf`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/gpu_own.c:502 gown_begin_chk`, `src/gpu_own.c:519 gown_region_done`, `src/gpu_own.c:541 gown_frame`, `src/gpu_own.c:551 gown_pbj_race`, `src/gpu_own.c:563 gown_dpc_hook`
   - Writers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:168 gown_rawok`, `src/gpu_own.c:381 gown_ckf`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/gpu_own.c:541 gown_frame`, `src/gpu_own.c:551 gown_pbj_race`
-- **gown_rc** — array; 0 none open, n band rects, -1 mostly open = the full clear)
-  - Allocation / declaration / doc: `src/gpu_own.c:275`; owner: `src/gpu_own.c`; size/formula: `(8 * 4) * sizeof(s32)`
+- **gown_rc** — array; 0 none open, n exact tile-run rects (at most 16), -1 mostly open = the full clear)
+  - Allocation / declaration / doc: `src/gpu_own.c:275`; owner: `src/gpu_own.c`; size/formula: `(16 * 4) * sizeof(s32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/gpu_own.c:276 gown_clrfix`
   - Writers (candidate): `src/gpu_own.c:276 gown_clrfix`
@@ -3197,8 +3193,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **clr_rc** — array;
   - Allocation / declaration / doc: `src/occ_tests.c:286`; owner: `src/occ_tests.c`; size/formula: `(CLR_RECTS * 4) * sizeof(s32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ_tests.c:358 occ_sky_rects`, `src/occ_tests.c:415 occ_sky_tiles`
-  - Writers (candidate): `src/occ_tests.c:358 occ_sky_rects`, `src/occ_tests.c:415 occ_sky_tiles`
+  - Readers (candidate): `src/occ_tests.c:358 occ_sky_rects`, `src/occ_tests.c:416 occ_sky_tiles`
+  - Writers (candidate): `src/occ_tests.c:358 occ_sky_rects`, `src/occ_tests.c:416 occ_sky_tiles`
 
 ## src/pf.c
 

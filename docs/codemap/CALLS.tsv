@@ -695,6 +695,7 @@ gown_clear	gown_clamp_rects
 gown_clear	gown_clear_real
 gown_clrfix	gown_begin
 gown_clrfix	gown_clamp_rects
+gown_clrfix	gown_clear_real
 gown_clrfix	gown_end
 gown_clrfix	occ_clear_tiles
 gown_dpc_hook	gown_who
