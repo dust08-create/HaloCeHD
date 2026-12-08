@@ -521,15 +521,33 @@ def dash_known_dir(a):
             with open(os.path.join(AG, 'dash_dir.txt')) as fh: d = fh.read().strip()
         except OSError: d = None
     return dash_norm_dir(d)
+def dash_wait(wait_s, went_silent, game_polls=3):
+    """#517: after the reboot command, wait for the dashboard FTP, but fail fast with the true reason when the console is back IN THE GAME instead (job 507-b, 12-07: the cold reboot
+    was followed 5 s later by BOOT #2 presents=25, the game answered the whole 120 s, FTP never came up). The dashboard sends no telemetry, so a heard datagram (game_polls polls in a row,
+    ~3 s apart) after the reboot means the game is up. Returns None when the FTP is up, else the reason text."""
+    t0 = time.time(); heard = 0
+    while time.time() - t0 < wait_s:
+        if ftp_up(): return None
+        heard = heard + 1 if NET.online(3) else 0
+        if heard >= game_polls:
+            return ('the console is back in the game, not at the dashboard: telemetry answers %.0f s after the reboot command%s and the dashboard FTP is not up (a cold reboot now boots the game; '
+                    'the reboot-to-dashboard route does not work on this console state: no dashboard access from here, the owner reaches it by hand)'
+                    % (time.time() - t0, '' if went_silent else ' (the game never went silent: the reboot command may not have run)'))
+        time.sleep(1.0)
+    return 'dashboard FTP never came up (the console did not reach the dashboard)'
 def dash_session(a, work):
     """reboot to the dashboard (as c_deploy_ftp does), run work(ftp, dir, res) over FTP, then ALWAYS try to start dev.xbe again and wait for the telemetry, whatever went wrong after the
     reboot. The folder is taken from dir= / halo_dir / agent/dash_dir.txt before the reboot, else found over FTP. One reboot for the whole list. An error is raised after the relaunch, with what was done."""
     steps, res, err, f = [], {}, None, None
     d = dash_known_dir(a); rebooted = False
     if NET.online(4):
-        NET.cmd(5, 0); rebooted = True; steps.append('reboot sent'); wait_until(lambda: not NET.online(3), 15, 0.5)
+        NET.cmd(5, 0); rebooted = True; steps.append('reboot sent'); went_silent = wait_until(lambda: not NET.online(3), 15, 0.5)
+    in_game = False
     try:
-        if not wait_until(ftp_up, float(a.get('wait_ftp', 120)), 3.0): raise RuntimeError('dashboard FTP never came up (the console did not reach the dashboard)')
+        if rebooted:
+            why = dash_wait(float(a.get('wait_ftp', 120)), went_silent)          # #517: the telemetry answering again = the console is in the game, not at the dashboard
+            if why: in_game = why.startswith('the console is back in the game'); raise RuntimeError(why)
+        elif not wait_until(ftp_up, float(a.get('wait_ftp', 120)), 3.0): raise RuntimeError('dashboard FTP never came up (the console did not reach the dashboard)')
         steps.append('ftp up'); f = ftp(30)
         if not d:
             found = dash_find_dir(f)
@@ -546,7 +564,8 @@ def dash_session(a, work):
         try:
             if f: f.quit()
         except Exception: pass
-    if d:
+    if in_game: steps.append('no relaunch: the game is already running (telemetry heard)')
+    elif d:
         try:
             steps.append('launch: ' + json.dumps(c_launch({'xbe': d + '/dev.xbe'})))
             ok = wait_until(lambda: NET.online(3), float(a.get('wait_game', 180)), 2.0)

@@ -1,6 +1,6 @@
 """#507: console game-folder cleanup over the dashboard FTP (tools/xbox_agent.py dash_ls / dash_rm, tools/hw.py ftp-ls / ftp-rm).
 The real agent code runs; only the edges are fake: an FTP server (a dict of paths), the telemetry link (NET) and the XBMC launch call."""
-import ftplib
+import time, ftplib
 import importlib.util
 import json
 import os
@@ -112,6 +112,20 @@ class DashLs(AgentCase):
         ftp, launched, net = s.session(halo_dir=GAME)
         with mock.patch.object(s.ag, 'ftp_up', lambda timeout=3: False), s.assertRaisesRegex(RuntimeError, 'never came up'): s.ag.c_dash_ls({'wait_ftp': 0.1, 'wait_game': 1})
         s.assertEqual(len(launched), 1); s.assertIn('dev.xbe', launched[0])
+
+    def test_back_in_the_game_after_the_reboot_fails_fast_with_the_true_reason_and_does_not_relaunch(s):      # #517 (job 507-b: the cold reboot booted the game, FTP never came up for 120 s)
+        ftp, launched, net = s.session(halo_dir=GAME)
+        def cmd(*a): net.cmds.append(a); net.on = False
+        net.cmd = cmd
+        calls = {'n': 0}
+        def up(timeout=3): return False
+        def online(within=5.0):
+            calls['n'] += 1; return calls['n'] != 2                                    # online, silent once (the wait_until), then the game answers again
+        net.online = online
+        t0 = time.time()
+        with mock.patch.object(s.ag, 'ftp_up', up), mock.patch.object(s.ag.time, 'sleep', lambda x: None), s.assertRaisesRegex(RuntimeError, 'back in the game, not at the dashboard.*no relaunch: the game is already running'):
+            s.ag.c_dash_ls({'wait_ftp': 120, 'wait_game': 1})
+        s.assertEqual(launched, []); s.assertEqual(net.cmds, [(5, 0)]); s.assertLess(time.time() - t0, 10)
 
     def test_a_connect_failure_still_relaunches_and_the_found_folder_is_remembered_for_the_next_time(s):
         ftp, launched, net = s.session()
