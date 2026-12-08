@@ -487,25 +487,34 @@ def progress_scope(fn):
         finally: PROGRESS[0] = None
     run.__name__ = fn.__name__; run.__doc__ = fn.__doc__
     return run
-UPSTATE = os.path.join(AG, 'upload_state.json')    # #494: {name: {'crc', 'verified'}}: set unverified BEFORE the first byte of an upload, verified only when verify_upload passed. Survives an agent restart
+import watchdog_rule as WR
+if os.environ.get('HW_AGENT_DIR') and not os.environ.get('HW_STATE_DIR'): os.environ['HW_STATE_DIR'] = AG      # an isolated test agent keeps its state in its own folder, never in the live one's
+UPSTATE = WR.state_path(AG, 'upload_state')       # #494: {name: {'crc', 'verified'}}: set unverified BEFORE the first byte of an upload, verified only when verify_upload passed. Outside OneDrive (tmp + replace works there); survives an agent restart
+HEARTBEAT = WR.heartbeat_path(AG)                 # #494: the watchdog's liveness + busy signal (supervisor reads it), same path as the supervisor's (watchdog_rule.heartbeat_path)
 def upload_state():
+    """the record of every upload, {} when there is none yet, or None = UNKNOWN (the file is missing, torn or not an object: nothing can be said about any upload)"""
     try:
         with open(UPSTATE) as f: d = json.load(f)
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError): return {}
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError): return None
 def set_upload_state(name, crc, verified):
-    d = upload_state(); d[name] = {'crc': '0x%08x' % crc, 'verified': bool(verified)}
+    d = upload_state() or {}; d[name] = {'crc': '0x%08x' % crc, 'verified': bool(verified)}
+    tmp = UPSTATE + '.tmp'
     for i in range(5):
         try:
-            with open(UPSTATE, 'w') as f: json.dump(d, f, indent=1)
-            return
+            with open(tmp, 'w') as f: json.dump(d, f, indent=1)
+            os.replace(tmp, UPSTATE); return
         except OSError: time.sleep(0.1 * (i + 1))
     if not verified: raise DS.Unsafe('upload %s: the upload record %s cannot be written, so an interrupted upload could not be told from a good one: nothing uploaded' % (name, UPSTATE))
+    log('upload record of %s not written (%s): it stays unverified, so it will not be launched' % (name, UPSTATE))
 def launch_problem(name):
-    """#494: why launching D:\name is refused, or None. A file whose upload began and was not verified to the end (the agent restarted or the upload failed) is never launched"""
-    r = upload_state().get(name)
+    """#494: why launching D:/name is refused, or None. A file whose upload began and was not verified to the end (an agent restart, a failed upload) is never launched. The deploy
+    target dev.xbe also needs a VERIFIED record: with the record file missing or unreadable (UNKNOWN) it is refused too. Other names (good.xbe ...) launch unless recorded unverified."""
+    d = upload_state(); r = (d or {}).get(name)
     if r is not None and not r.get('verified'):
-        return 'D:/%s was being uploaded (crc %s) and that upload was never verified (interrupted by an agent restart, or failed): treat the deploy as failed, not launching it; upload it again, or use the known good build' % (name, r.get('crc'))
+        return 'D:/%s was being uploaded (crc %s) and that upload was never verified (interrupted by an agent restart, or failed): treat the deploy as failed, not launching it; restore the known good build' % (name, r.get('crc'))
+    if name.lower() == 'dev.xbe' and not (r and r.get('verified')):
+        return 'D:/dev.xbe has no verified upload record (%s): not launching an unknown build; deploy a known good build first' % ('record file missing or unreadable' if d is None else 'no entry')
     return None
 @progress_scope
 def upload(local, name, window=UP_WINDOW, chunk=1024, log_every=512 * 1024):
@@ -1289,11 +1298,17 @@ FAULT = [None]                              # the open %TEMP% file for faulthand
 def busy_status():
     """the status.json 'busy' field: the running command + its progress counter (None unless a transfer loop is running)"""
     return dict(BUSY, progress=PROGRESS[0])
-HEARTBEAT = os.path.join(AG, 'heartbeat.txt')   # #494: the watchdog's liveness signal. Written IN PLACE every tick (50 bytes, nobody needs it whole), apart from status.json, whose replace OneDrive / AV can hold for minutes (#480)
-def write_heartbeat():
-    """one tick of the heartbeat; never raises. A refused open still moves the mtime (utime needs no write handle); both refused = no beat (the watchdog then kills after HEARTBEAT_S as for a hung agent)"""
+def write_heartbeat(busy=None):
+    """one tick of the heartbeat {pid, t, busy: {cmd, since, progress}}; never raises. tmp + replace (outside OneDrive, so it works), else in place, else a utime touch (moves the mtime only);
+    nothing landing = no beat (the watchdog then kills after HEARTBEAT_S as for a hung agent). The supervisor treats a torn read as unknown"""
+    body = json.dumps({'pid': os.getpid(), 't': round(time.time(), 1), 'busy': busy if busy is not None else busy_status()})
+    tmp = HEARTBEAT + '.tmp'
     try:
-        with open(HEARTBEAT, 'w') as f: f.write('%d %.0f\n' % (os.getpid(), time.time()))
+        with open(tmp, 'w') as f: f.write(body)
+        os.replace(tmp, HEARTBEAT); return True
+    except OSError: pass
+    try:
+        with open(HEARTBEAT, 'w') as f: f.write(body)
         return True
     except OSError:
         try: os.utime(HEARTBEAT, None); return True
