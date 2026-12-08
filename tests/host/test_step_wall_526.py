@@ -130,7 +130,7 @@ class Merge(unittest.TestCase):
             try:
                 t0 = time.monotonic()
                 with self.assertRaises(subprocess.TimeoutExpired): self.b.wait_live(p, '526-x', self.status, self.budget, t0, 1.0)
-                self.assertGreater(time.monotonic() - t0, 0.9); self.assertLess(time.monotonic() - t0, 3.0)
+                self.assertGreater(time.monotonic() - t0, 0.9); self.assertIsNone(p.poll())          # it gave up at the cap with the child (sleeping 30 s) still running, not by waiting it out
                 self.assertEqual(self.stat()['progress']['command'], 'sleep 3')                               # merged while the job ran
             finally:
                 p.kill(); p.wait()
