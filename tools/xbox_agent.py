@@ -750,10 +750,11 @@ def c_launch_net(a):
     if bad and name.lower() == 'dev.xbe' and (upload_state() or {}).get(name) is None: bad = seed_dev_record(name)     # no record at all (first run after the update, a lost record file): ask the console
     if bad: raise DS.Unsafe(bad)
     base = boot_base(); NET.send(b'X' + a.get('name', 'dev.xbe').encode() + b'\0')
-    r = await_new_boot(base, float(a.get('boot_wait', 15)), NET.send_ping, pong_wait)
+    r = await_new_boot(base, float(a.get('boot_wait', BOOT_WAIT_S)), NET.send_ping, pong_wait)
     gone = r['booted'] or not NET.online(BOOT_SILENCE)                            # #580: the new boot answered = the console went away and came back; on the cap, the old silence check
     return {'console_went_silent': gone, 'boot_seen': r['booted'], 'boot_after_s': r['after_s']}
-BOOT_PING_S = 0.25                                 # #580: the ping cadence while a launch waits for the new boot (the agent loop's own ping is every 2 s)
+BOOT_WAIT_S = 15                                   # #580: the cap on the wait for the new boot after a launch (the old silence wait's 15 s); a module constant so tests/host can shorten it
+BOOT_PING_S = 0.25                                # #580: the ping cadence while a launch waits for the new boot (the agent loop's own ping is every 2 s)
 def boot_base():
     """#580: what the console last said before a launch (build, boot id, presents): the new boot is told apart from the old one by these"""
     p = NET.st.get('pong') or {}
@@ -876,7 +877,7 @@ def c_deploy_net(a):
     steps.append(('upload', upload(ppath(xbe), name, int(a.get('window', UP_WINDOW)))))
     base = boot_base(); mk = BOOTS.mark(); t0 = time.time(); p = None               # #311: every boot that answers from here on is a BOOT line in agent.log (#580: the mark and t0 are the launch's)
     NET.send(b'X' + name.encode() + b'\0'); steps.append('launch ' + name)
-    await_new_boot(base, 15, NET.send_ping, pong_wait)                              # #580: the new boot's first pong ends the wait (was: 15 s for 2 s of silence)
+    await_new_boot(base, BOOT_WAIT_S, NET.send_ping, pong_wait)                              # #580: the new boot's first pong ends the wait (was: 15 s for 2 s of silence)
     while time.time() - t0 < float(a.get('wait_boot', 120)):
         if NET.online(BOOT_SILENCE):
             p = pong(2)
