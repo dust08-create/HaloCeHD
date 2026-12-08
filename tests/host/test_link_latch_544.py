@@ -100,6 +100,12 @@ class Latch(unittest.TestCase):
         l = [x for x in s.lines if x.startswith('console silent 5 s')]
         s.assertEqual(len(l), 1); s.assertIn('was -', l[0]); s.assertIn('presents=1', l[0])
 
+    def test_link_up_needs_only_a_fresh_rx_not_a_latched_address(s):
+        import hw
+        s.assertTrue(hw._link_up({'console_heard_from': None, 'rx_age_s': 0.5}))            # alive, answering from 169.254.x only
+        s.assertFalse(hw._link_up({'console_heard_from': None, 'rx_age_s': hw.LINK_FRESH_S + 1}))
+        s.assertFalse(hw._link_up({'console_heard_from': CON, 'rx_age_s': None}))
+
     def test_log_line_carries_the_date(s):
         import re
         mock.patch.stopall(); A.QUIET = True

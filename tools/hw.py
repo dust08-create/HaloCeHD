@@ -1291,8 +1291,8 @@ def _link_lost(cmd, e):
 
 
 def _link_up(s):
-    h = s.get('console_heard_from'); age = s.get('rx_age_s')
-    return bool(h) and age is not None and age <= LINK_FRESH_S
+    age = s.get('rx_age_s')                                   # #544: freshness only: a console answering from its link-local fallback leaves console_heard_from unset but is alive
+    return age is not None and age <= LINK_FRESH_S
 
 
 def _link_back(cmd, a, e, k):
