@@ -450,10 +450,10 @@ class Wire(unittest.TestCase):
     def test_download_drops_a_stale_reply_and_a_single_stale_error(self):
         self.put('x.bin', 5000)
         orig = self.ag.NET.send; fired = []
-        def send(b):
+        def send(b, **k):                                                                # (**k: the agent's hello thread calls NET.send(..., all_adapters=...) once the test runs past 1 s)
             if b[:1] == b'G' and not fired:                                              # replies of an EARLIER read arrive first: past-the-end 0 B chunk of a 500 B file, then an error status
                 fired.append(1); self.ag.NET.getq.put(((1024, 500, 0), b'')); self.ag.NET.getq.put(((2048, 0, -1), b''))
-            orig(b)
+            orig(b, **k)
         p = os.path.join(self.tmp, 'stale.bin')
         with mock.patch.object(self.ag.NET, 'send', side_effect=send):
             out = self.ag.download('x.bin', p, window=4, limit=20, stall=10)
@@ -473,11 +473,15 @@ class Wire(unittest.TestCase):
 
     def test_whole_read_is_tried_once_more_but_not_after_cannot_read(self):
         self.put('x.bin', 5000, size_unknown=True, g_dead=(1024, 0xFFFF0000, 'x.bin'))
-        threading.Timer(1.0, lambda: self.fake.knobs.pop('g_dead', None)).start()       # the first read stalls, the second one finds the link back
-        real = self.ag.download
-        with mock.patch.object(self.ag, 'download', lambda n, l, limit=600: real(n, l, limit=limit, stall=0.6)):
+        real = self.ag.download; reads = []
+        def stalled_then_back(n, l, limit=600):                                          # the first read stalls; the link comes back when it has failed (an event, not a timer a loaded host can reorder)
+            reads.append(n)
+            try: return real(n, l, limit=limit, stall=0.6)
+            except RuntimeError: self.fake.knobs.pop('g_dead', None); raise
+        with mock.patch.object(self.ag, 'download', stalled_then_back):
             crc, tag, why = self.ag.console_identity('x.bin')
         self.assertEqual(crc, zlib.crc32(self.fake.files['x.bin']) & 0xFFFFFFFF); self.assertIn('not any known build', why)
+        self.assertEqual(len(reads), 2)                                                  # the stalled read, then exactly one more
         calls = []
         def refused(n, l, limit=600): calls.append(n); raise RuntimeError('console cannot read %s (status 0xc0000034)' % n)
         with mock.patch.object(self.ag, 'download', refused):

@@ -69,8 +69,12 @@ class SoftEndPending(Base):
         (e,) = s.sent(); cid = e['id']
         s.assertIn(cid, str(c.exception))
         (row,) = s.rows(); s.assertEqual(row[1], TAG); s.assertEqual(row[4], 'pending'); s.assertEqual(row[5], cid)
-        s.assertGreater(float(row[3]), 0.0)                                   # the elapsed time of the cut deploy, not dropped from the sample
+        s.assertGreaterEqual(float(row[3]), 0.0)                              # the elapsed field is there and a number (its size is scheduling: a loaded host can cut the deploy within 0.05 s, which rounds to 0.0)
         s.assertEqual([f for f in os.listdir(s.ag / 'inbox')], [cid + '.json'])  # the command is still queued: nothing was cancelled or doubled
+        hw.DEADLINE = time.time() + 0.4; s.age_send(170)                      # the same cut, attached to later: the elapsed wall counts from the first send, so its size is set by the test, not the clock
+        with s.assertRaises(hw.Pending): hw.ensure_build(TAG)
+        rows = s.rows(); s.assertEqual([r[4] for r in rows], ['pending', 'pending']); s.assertEqual({r[5] for r in rows}, {cid})
+        s.assertGreaterEqual(float(rows[1][3]), 170.0)                        # the cut deploy's elapsed wall is logged, not dropped
 
     def test_the_release_refuses_while_the_cut_deploy_is_in_flight_and_never_reboots(s):
         hw.DEADLINE = time.time() + 0.4

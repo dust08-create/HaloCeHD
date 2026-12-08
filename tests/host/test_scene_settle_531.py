@@ -107,10 +107,14 @@ class Ready(Base):
             raise hw.NoReply('no reply')
         s.agent = deploy_then_silence
         with mock.patch.object(hw, '_u32', lambda a: struct.unpack('<I', hw._peek(a, 4))[0]):             # (the real _u32: through _peek and the mailbox command)
-            t0 = time.time(); out, err = s.run_ensure(); wall = time.time() - t0
+            real_settle = hw._settle; settles = []
+            def counted_settle(*a, **k):                                # every telemetry command calls _settle; a WAIT is a call that finds the marker and is not already inside one
+                if not hw._SETTLING[0] and os.path.exists(hw._settle_path()): settles.append(1)
+                return real_settle(*a, **k)                              # the real wait still runs; it is counted, not timed (a loaded host cannot move a count)
+            with mock.patch.object(hw, '_settle', counted_settle): out, err = s.run_ensure()
         s.assertTrue(out['deployed']); s.assertIsNone(out['ready']['drawn']); s.assertIn('no live reply', out['ready']['note'])
         s.assertFalse(os.path.exists(hw._settle_path()))               # one wait per marker: the readiness wait must not mark the console unsettled again (a second 120 s for the next command)
-        s.assertLess(wall, hw.SETTLE_S * hw.TS * 1.9)                  # one settle wait, not two
+        s.assertEqual(len(settles), 1)                                 # one settle wait, not two
 
     def test_a_console_already_on_the_build_waits_for_nothing(s):
         with mock.patch.object(hw, '_snap', lambda *a, **k: {'build': TAG}):
