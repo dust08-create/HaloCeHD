@@ -2974,15 +2974,13 @@ SHOT_PRUNE_EVERY, SHOT_PRUNE_KEEP = 20, 20      # #530: after a fetched shot who
 
 
 def _shot_prune(keep):
-    """#530: the console deletes the oldest screenshots down to `keep` (the poke mailbox of shots prune, without its two 9-symbol status reads); the number deleted is not read"""
+    """#530: queue a prune: poke ss_prune_keep and return at once (the console deletes the oldest screenshots down to `keep`, a few per Present, src/shotfs.c ss_poll;
+    no wait, so a paused game costs nothing). True = queued; False = the mailbox is still pending from the last prune (not poked again; one read)"""
     a0, _ = _resolve('ss_prune_keep')
+    if _u32(a0) != 0xFFFFFFFF: return False
     with _Sent('shot prune'):
         poke(a0, struct.pack('<I', int(keep)).hex(), verify=False)
-        end = _end(30)
-        while time.time() < end:
-            nap(0.5)
-            if _u32(a0) == 0xFFFFFFFF: return
-    raise HwError('shot prune: the console did not finish in 30 s')
+    return True
 
 
 def screenshot(fetch=False):
@@ -2991,18 +2989,25 @@ def screenshot(fetch=False):
     without those symbols: the old listing before / after (best effort: a listing holds ~40 names). fetch: get it into mod/screenshots/"""
     need(); c0 = _sym_u32('g_shot_count')
     if c0 is not None:
-        out = agent('screenshot', 15); end = _end(14); c = c0
+        pair = None                                                 # #530: g_shot_count / g_shot_last adjacent (+0 / +4): one 8-byte peek per poll; else two reads
+        try:
+            ac, al = _resolve('g_shot_count')[0], _resolve('g_shot_last')[0]
+            if al == ac + 4: pair = ac
+        except HwError: pass
+        out = agent('screenshot', 15); end = _end(14); c = c0; n = None
         while time.time() < end:
-            nap(0.5); c = _sym_u32('g_shot_count')
+            nap(0.5)
+            if pair: c, n = struct.unpack('<2I', _peek(pair, 8))
+            else: c = _sym_u32('g_shot_count')
             if c != c0: break
         if c != c0:
-            n = _sym_u32('g_shot_last')
+            if not pair: n = _sym_u32('g_shot_last')
             if n is None: raise HwError('screenshot: this build has no g_shot_last (pre-033a build)')
             out['file'] = 'screenshots\\shot%04d.bmp' % n; out['shot'] = n
             if fetch:
                 out['fetched'] = get(out['file'])                   # #530: no folder listing (get takes the size from the BMP header after the transfer)
                 if n % SHOT_PRUNE_EVERY == 0:                       # fetched: the console copy is spare; bounded folder at ~1 poke per 20 shots
-                    try: _shot_prune(SHOT_PRUNE_KEEP); out['pruned_to'] = SHOT_PRUNE_KEEP
+                    try: out['prune_queued'] = _shot_prune(SHOT_PRUNE_KEEP)
                     except HwError as e: out['prune_error'] = str(e)[:160]
         else:
             e = _sym_u32('ss_err'); out['file'] = None
@@ -3248,7 +3253,7 @@ def get(name, local=None, overwrite=False):
     """console file -> PC (agent `get`: 1 KB 'G' reads, any size). Default local: mod/screenshots/<file> for
     screenshots, else mod/telemetry/console/<file> (both git-ignored). core\\core.bin also writes <local>.json
     (the slot record + build). crash.log / debug.log also archive all CRC-valid slots, newest first,
-    as telemetry/crash_<time>.txt / debug_<time>.txt. Wait = 15 s + size / GET_KBS (size from a listing first)."""
+    as telemetry/crash_<time>.txt / debug_<time>.txt. Wait = 15 s + size / GET_KBS (a shot: no listing, its size is checked against its own BMP header; other files: size from a listing first)."""
     need(); n = _cname(name); base = n.split('\\')[-1]
     if local is None: local = ('mod/screenshots/' if n.lower().startswith('screenshots\\') else 'mod/telemetry/console/') + base
     rel, here = _local(local)

@@ -34,10 +34,15 @@ class ShotFetch(unittest.TestCase):
                 return {'bytes': len(data), 'seconds': 1.0}
             raise AssertionError('unexpected agent command ' + cmd)
         def ls(*a, **k): raise AssertionError('a folder listing was issued (hw._ls)')
-        def poke(addr, hx, verify=True, **k): self.pokes.append((addr, hx)); self.mem['ss_prune_keep'] = 0xFFFFFFFF
-        for n, v in (('need', lambda: None), ('agent', agent), ('_ls', ls), ('log', lambda *a, **k: None), ('nap', lambda s: None),
-                     ('_sym_u32', lambda name: self.mem.get(name)), ('_resolve', lambda a: (0x1000, 4)), ('poke', poke),
-                     ('_u32', lambda a: 0xFFFFFFFF)):
+        self.mem['ss_prune_keep'] = 0xFFFFFFFF; self.addr = {'g_shot_count': 0x2000, 'g_shot_last': 0x2004, 'ss_prune_keep': 0x1000}
+        self.mbox_reads, self.sym_reads, self.peeks, self.naps = 0, [], [], []
+        def poke(addr, hx, verify=True, **k): self.pokes.append((addr, hx)); self.mem['ss_prune_keep'] = struct.unpack('<I', bytes.fromhex(hx))[0]      # pending until the console runs it
+        def u32(a):
+            self.assertEqual(a, 0x1000); self.mbox_reads += 1; return self.mem['ss_prune_keep']
+        def peek(a, n): self.peeks.append((a, n)); return struct.pack('<2I', self.mem['g_shot_count'], self.mem['g_shot_last'])
+        def sym(name): self.sym_reads.append(name); return self.mem.get(name)
+        for n, v in (('need', lambda: None), ('agent', agent), ('_ls', ls), ('log', lambda *a, **k: None), ('nap', lambda s: self.naps.append(s)),
+                     ('_sym_u32', sym), ('_resolve', lambda a: (self.addr[a], 4)), ('poke', poke), ('_u32', u32), ('_peek', peek)):
             p = mock.patch.object(hw, n, v); p.start(); self.addCleanup(p.stop)
 
     def tearDown(self):
@@ -75,16 +80,38 @@ class ShotFetch(unittest.TestCase):
     def test_the_console_folder_is_pruned_to_the_newest_keep_every_nth_fetched_shot(self):
         self.next_n = 19                                                              # the next shot is number 20
         out = hw.screenshot(fetch=True)
-        self.assertEqual(out['file'], 'screenshots\\shot0020.bmp'); self.assertEqual(out['pruned_to'], hw.SHOT_PRUNE_KEEP)
+        self.assertEqual(out['file'], 'screenshots\\shot0020.bmp'); self.assertIs(out['prune_queued'], True)
         self.assertEqual(self.pokes, [(0x1000, struct.pack('<I', hw.SHOT_PRUNE_KEEP).hex())])
         self.assertEqual(self.calls, ['screenshot', 'get'])                           # the prune is a poke, no extra agent command, no listing
+        self.assertEqual(self.mbox_reads, 1)                                           # one read of the mailbox, no poll loop
+        self.assertEqual(self.naps, [0.5])                                             # only the shot wait slept; the prune never waits (a paused game would cost 30 s)
 
-    def test_a_failed_prune_does_not_lose_the_fetched_shot(self):
+    def test_a_pending_mailbox_is_not_poked_twice(self):
+        self.next_n = 19; hw.screenshot(fetch=True); self.assertEqual(len(self.pokes), 1)       # the console has not run it (paused game): still pending
+        self.next_n = 39; out = hw.screenshot(fetch=True)
+        self.assertEqual(len(self.pokes), 1); self.assertIs(out['prune_queued'], False); self.assertTrue(os.path.isfile(out['fetched']['local']))
+        self.mem['ss_prune_keep'] = 0xFFFFFFFF                                          # the console finished it
+        self.next_n = 59; out = hw.screenshot(fetch=True); self.assertEqual(len(self.pokes), 2); self.assertIs(out['prune_queued'], True)
+
+    def test_a_failed_prune_poke_does_not_lose_the_fetched_shot(self):
         self.next_n = 39
-        real_end = hw._end
-        with mock.patch.object(hw, '_u32', lambda a: 0), mock.patch.object(hw, '_end', lambda s: real_end(s) if s == 14 else 0):      # 14 = the shot wait; the prune's 30 s wait expires at once
-            out = hw.screenshot(fetch=True)
-        self.assertIn('did not finish', out['prune_error']); self.assertTrue(os.path.isfile(out['fetched']['local']))
+        def bad(*a, **k): raise hw.HwError('poke failed')
+        with mock.patch.object(hw, 'poke', bad): out = hw.screenshot(fetch=True)
+        self.assertIn('poke failed', out['prune_error']); self.assertTrue(os.path.isfile(out['fetched']['local']))
+
+    def test_count_and_last_are_read_with_one_8_byte_peek_per_poll(self):
+        hw.screenshot(fetch=False)
+        self.assertEqual(self.peeks, [(0x2000, 8)]); self.assertEqual(self.sym_reads, ['g_shot_count'])     # (the initial count only)
+
+    def test_symbols_not_4_apart_fall_back_to_two_reads(self):
+        self.addr['g_shot_last'] = 0x3000
+        out = hw.screenshot(fetch=False)
+        self.assertEqual(self.peeks, []); self.assertEqual(self.sym_reads, ['g_shot_count', 'g_shot_count', 'g_shot_last']); self.assertEqual(out['file'], 'screenshots\\shot0005.bmp')
+
+    def test_a_transfer_cut_inside_the_first_6_bytes_is_refused(self):
+        self.truncate = len(bmp()) - 3
+        with self.assertRaisesRegex(hw.HwError, 'short transfer'): hw.screenshot(fetch=True)
+        self.assertEqual(os.listdir(os.path.join(self.mod, 'screenshots')), [])
 
     def test_no_prune_without_a_fetch(self):
         self.next_n = 19; hw.screenshot(fetch=False); self.assertEqual(self.pokes, [])
