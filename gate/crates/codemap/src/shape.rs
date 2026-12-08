@@ -47,6 +47,8 @@ impl Build {
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Measured {
+    /// no sizes.tsv in the tree: "no size evidence" (#553); the digest, coverage, partition and capacity checks are skipped
+    pub absent: bool,
     pub source_sha256: String,
     pub builds: Vec<(String, Build)>,
 }
@@ -87,6 +89,9 @@ pub fn digest_of<'a>(files: impl Iterator<Item = (&'a str, &'a str)>) -> String 
 /// # Errors
 /// Unreadable, a wrong header, or a malformed number.
 pub fn read_sizes(root: &Path) -> Result<Measured, String> {
+    if !root.join(SIZES).exists() {
+        return Ok(Measured { absent: true, ..Measured::default() });
+    }
     let text = py::read_raw(&root.join(SIZES))?;
     let (header, rows) = py::dict_rows(&text);
     if header != ["build", "symbol", "start", "bytes", "file", "module"] {
@@ -176,7 +181,7 @@ pub fn capture(ix: &Index, tag: &str, builds: Option<&Path>) -> Result<String, S
     for g in &ix.globals {
         symbols.entry(&g.name).or_default().insert(&g.file);
     }
-    let mut m = Measured { source_sha256: source_digest(ix), builds: vec![] };
+    let mut m = Measured { absent: false, source_sha256: source_digest(ix), builds: vec![] };
     for suffix in ["r", "p", "", "s", "pta"] {
         let stem = format!("{tag}{suffix}");
         let manifest = json::parse(&py::read_text(&dir.join(format!("{stem}.json")))?)?;
@@ -394,6 +399,9 @@ pub fn validate_figures(ix: &Index, figures: &[(String, Value)]) -> Result<Vec<S
 #[must_use]
 pub fn attribution_errors(m: &Measured, modules: &[String]) -> Vec<String> {
     let mut errors = Vec::new();
+    if m.absent {
+        return errors;
+    }
     let Some(release) = m.build("release") else { return vec!["'release'".into()] };
     let known: i128 = release.spans.iter().filter(|s| modules.contains(&s.module)).map(|s| s.bytes).sum();
     if 100 * known < 90 * release.num("used") {
@@ -640,7 +648,8 @@ pub struct Brief {
     pub purpose: String,
     pub state: String,
     pub verification: String,
-    pub release_bytes: i128,
+    /// None when the tree has no size evidence (cards print n/a)
+    pub release_bytes: Option<i128>,
     pub routines: Vec<Routine>,
     pub helpers: Vec<String>,
     pub stock_paths: Vec<BTreeMap<String, String>>,
@@ -755,15 +764,15 @@ pub fn synthesize(
             errors.push(format!("measured cave capacity disagrees with the build (gate/crates/build CAVE_SIZES): {b}"));
         }
     }
-    if measured.source_sha256 != source_digest(ix) {
+    if !measured.absent && measured.source_sha256 != source_digest(ix) {
         errors.push(STALE_DIGEST.into());
     }
-    let release = measured.build("release").ok_or("'release'")?.clone();
+    let release = if measured.absent { Build::default() } else { measured.build("release").ok_or("'release'")?.clone() };
     let attributed: i128 = release.spans.iter().filter(|s| s.module != "unattributed").map(|s| s.bytes).sum();
     let used = release.num("used");
     #[allow(clippy::cast_precision_loss)]
     let coverage = if used == 0 { f64::INFINITY } else { 100.0 * attributed as f64 / used as f64 };
-    if coverage < 90.0 {
+    if !measured.absent && coverage < 90.0 {
         errors.push(format!("release attribution coverage below 90%: {}", py::f2(coverage)));
     }
     let knobs = controls(ix, av, &modules);
@@ -1053,7 +1062,7 @@ pub fn synthesize(
             .map(|(k, si)| {
                 obj(vec![
                     ("id", (*k).into()),
-                    ("bytes", size_of(*si).into()),
+                    ("bytes", if measured.absent { Value::Null } else { size_of(*si).into() }),
                     ("fanin", fan.get(k).copied().unwrap_or(0).into()),
                     ("clause", clause(k).into()),
                 ])
@@ -1115,7 +1124,7 @@ pub fn synthesize(
                 purpose,
                 state,
                 verification: verification(&doc).into(),
-                release_bytes: release.spans.iter().filter(|s| s.module == *module).map(|s| s.bytes).sum(),
+                release_bytes: (!measured.absent).then(|| release.spans.iter().filter(|s| s.module == *module).map(|s| s.bytes).sum()),
                 routines: ordered.iter().take(5).map(|(k, _)| Routine { id: (*k).to_owned(), clause: clause(k) }).collect(),
                 helpers: ordered.iter().skip(5).map(|(k, _)| (*k).to_owned()).collect(),
                 stock_paths: hook_facts.iter().filter(|h| h.get("module").map(String::as_str) == Some(module)).cloned().collect(),
@@ -1149,7 +1158,7 @@ pub fn synthesize(
         ("modules", Value::Obj(full_modules)),
         ("overview", overview.clone()),
         ("measured", measured_json(&measured)),
-        ("coverage", Value::Float(coverage)),
+        ("coverage", if measured.absent { Value::Null } else { Value::Float(coverage) }),
         ("knob_count", knobs.len().into()),
         ("hook_count", hooks_all.iter().filter(|e| e.badges.iter().any(|b| b == "release")).count().into()),
         ("all_hook_count", hooks_all.len().into()),

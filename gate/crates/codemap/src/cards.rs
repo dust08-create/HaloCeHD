@@ -47,7 +47,7 @@ fn card_budget(recs: &Records, views: &Views, shape: &Shape, module: &str, routi
         p(&m.purpose)?,
         String::new(),
         format!("State: {}. {}.", p(&m.state)?, m.verification),
-        format!("Release cave: {} (includes alignment).", size(m.release_bytes)),
+        format!("Release cave: {} (includes alignment).", m.release_bytes.map_or_else(|| "n/a".to_owned(), size)),
         String::new(),
         "## Routines".into(),
         String::new(),
