@@ -16,16 +16,6 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `Boot` — Boot: models one fresh boot with persistent disk content for watchdog and restart tests (tests/emu_hang.py:39)
 - `D` — D: test helper that lists the files on the simulated console disk by lower-case path (tests/emu_hang.py:196)
 - `check` — check: reports a watchdog persistence assertion and records failed cases (tests/emu_hang.py:23)
-- `dispatch_loop` — dispatch_loop: feeds a stalled DISPATCH-level game thread only 1 ms clock interrupts through the emulated gate and reports how long until the watchdog resets (tests/emu_hang.py:123)
-- `flag_writes` — flag_writes: counts opens of the persistent watchdog flag during a boot test (tests/emu_hang.py:242)
-- `kx_run` — kx_run: runs an emulated restart path whose real console counterpart never returns (tests/emu_hang.py:328)
-- `mark_crash` — mark_crash: runs the real hg_crashed in a booted emulator, as the crash catcher does before its relaunch (tests/emu_hang.py:226)
-- `recx` — recx: reads the boot record&#x27;s length and its two boot-stage words from the simulated disk for the hang test (tests/emu_hang.py:472)
-- `st` — st: checks whether the current watchdog fixture invoked its reset stub (tests/emu_hang.py:396)
-- `Kernel` — Kernel: models physical-page occupancy and top-down contiguous allocation for stock-memory simulation tests (tests/emu_mem64.py:25)
-- `boot` — boot: runs the memory-limit boot parser against supplied settings and development image size (tests/emu_mem64.py:85)
-- `cfn` — cfn: calls an exported memory-limit routine and returns its emulated integer result (tests/emu_mem64.py:83)
-- 836 more supporting routines; request `--card tooling --routine NAME` for a contract.
 - `dispatch_loop` — dispatch_loop: feeds a stalled DISPATCH-level game thread only 1 ms clock interrupts through the emulated gate and reports how long until the watchdog resets (tests/emu_hang.py:136)
 - `flag_writes` — flag_writes: counts opens of the persistent watchdog flag during a boot test (tests/emu_hang.py:328)
 - `hang_to_disk` — Test helper that runs a console to the 600th frame and then hangs it so the watchdog fires (tests/emu_hang.py:171)
@@ -35,7 +25,7 @@ Release cave: <span title="0 bytes">0 B</span> (includes alignment).
 - `mark_crash` — mark_crash: runs the real hg_crashed in a booted emulator, as the crash catcher does before its relaunch (tests/emu_hang.py:312)
 - `recx` — recx: reads the boot record&#x27;s length and its two boot-stage words from the simulated disk for the hang test (tests/emu_hang.py:550)
 - `read` — read: reads a JSON file (tools/hw_bridge.py:131)
-- 844 more supporting routines; request `--card tooling --routine NAME` for a contract.
+- 845 more supporting routines; request `--card tooling --routine NAME` for a contract.
 
 ## Hooks
 

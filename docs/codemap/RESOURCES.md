@@ -2282,8 +2282,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **gov_meter** — array;
   - Allocation / declaration / doc: `src/gov.c:116`; owner: `src/gov.c`; size/formula: `(GL_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1504 telem_frame`, `src/gov.c:1151 gov_frame`, `src/pf.c:350 pf_frame`
-  - Readers (candidate): `src/dev/telem.c:1491 telem_frame`, `src/gov.c:1151 gov_frame`, `src/pf.c:338 pf_frame`
+  - Readers (candidate): `src/dev/telem.c:1491 telem_frame`, `src/gov.c:1151 gov_frame`, `src/pf.c:350 pf_frame`
   - Writers (candidate): `src/asm/42_gov_glue_ab.asm:40 gov_step`, `src/gov.c:1528 gov_reset`
 - **gov_ph** — array;
   - Allocation / declaration / doc: `src/gov.c:126`; owner: `src/gov.c`; size/formula: `(GPH_N) * sizeof(u32)`
@@ -2889,8 +2888,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **ip_seen** — allocation via EXALLOC_OCC;
   - Allocation / declaration / doc: `src/interp.c:195`; owner: `src/interp.c`; size/formula: `8u << IP_SEEN_BITS`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:491 ip_mark`, `src/dev/telem.c:1589 nm_bucket`, `src/interp.c:162 ip_was_seen`, `src/interp.c:180 ip_tick`, `src/seam_pf.c:138 sem_pfdrawn`, `src/tick.c:226 tkg_drawn`, `src/tick.c:277 tkd_vclass`, `src/tick.c:420 aip_pre`, `src/tick.c:454 att_pre`
-  - Readers (candidate): `src/asm/45_occ_glue.asm:846 ip_mark`, `src/dev/telem.c:1576 nm_bucket`, `src/interp.c:162 ip_was_seen`, `src/interp.c:180 ip_tick`, `src/seam_pf.c:138 sem_pfdrawn`, `src/tick.c:226 tkg_drawn`, `src/tick.c:277 tkd_vclass`, `src/tick.c:420 aip_pre`, `src/tick.c:454 att_pre`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:491 ip_mark`, `src/dev/telem.c:1576 nm_bucket`, `src/interp.c:162 ip_was_seen`, `src/interp.c:180 ip_tick`, `src/seam_pf.c:138 sem_pfdrawn`, `src/tick.c:226 tkg_drawn`, `src/tick.c:277 tkd_vclass`, `src/tick.c:420 aip_pre`, `src/tick.c:454 att_pre`
   - Writers (candidate): `src/interp.c:162 ip_was_seen`, `src/interp.c:180 ip_tick`
 
 ## src/occ.c
@@ -3205,10 +3203,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **pf_us** — array; (the asm readers of the culler value, 61_stats MTR and 45_occ_glue per-second sum, name it pf_cull_us = &pf_us[PQ_CULL]: defined beside the ovf_* symbols in occ
   - Allocation / declaration / doc: `src/pf.c:126`; owner: `src/pf.c`; size/formula: `(PQ_LIVE) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/t0d.c:617 t0d_mframe`, `src/dev/telem.c:1504 telem_frame`, `src/gov.c:1151 gov_frame`, `src/occ.c:93 occ_ov_syms`, `src/pf.c:180 pf_cull_sum`, `src/pf.c:350 pf_frame`, `src/pf_ov.c:387 ov_n_detail`
+  - Readers (candidate): `src/dev/t0d.c:617 t0d_mframe`, `src/dev/telem.c:1491 telem_frame`, `src/gov.c:1151 gov_frame`, `src/occ.c:93 occ_ov_syms`, `src/pf.c:180 pf_cull_sum`, `src/pf.c:350 pf_frame`, `src/pf_ov.c:387 ov_n_detail`
   - Writers (candidate): `src/occ.c:93 occ_ov_syms`, `src/pf.c:332 pf_overhead`, `src/pf.c:350 pf_frame`, `src/pf_ov.c:387 ov_n_detail`, `src/pf_ov.c:524 pf_ov_build`
-  - Readers (candidate): `src/dev/t0d.c:604 t0d_mframe`, `src/dev/telem.c:1491 telem_frame`, `src/gov.c:1151 gov_frame`, `src/occ.c:93 occ_ov_syms`, `src/pf.c:338 pf_frame`, `src/pf_ov.c:387 ov_n_detail`
-  - Writers (candidate): `src/occ.c:93 occ_ov_syms`, `src/pf.c:320 pf_overhead`, `src/pf.c:338 pf_frame`, `src/pf_ov.c:387 ov_n_detail`, `src/pf_ov.c:524 pf_ov_build`
 - **pf_ws** — array;
   - Allocation / declaration / doc: `src/pf.c:127`; owner: `src/pf.c`; size/formula: `(PQ_LIVE) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
