@@ -1398,13 +1398,31 @@ fn prep_sizes(root: &Path, needed: bool, regen: &mut dyn FnMut() -> Result<bool,
         return Err("the code map check still fails after --fix-codemap (lines above)".to_owned());
     }
     let rep = ctx::dirty::scan(root)?;
-    let only_map = rep.tracked.iter().all(|l| l.get(3..).is_some_and(|p| p.trim_matches('"').starts_with("docs/codemap/")));
-    if rep.tracked.is_empty() || !only_map {
+    // a rename line is `R  old -> new`: both paths count
+    let in_map = |l: &String| l.get(3..).is_some_and(|p| p.split(" -> ").all(|q| q.trim_matches('"').starts_with("docs/codemap/")));
+    if rep.tracked.is_empty() || !rep.tracked.iter().all(in_map) {
         return Ok(()); // nothing regenerated, or other dirt: the author commits (prep's last line says how many files)
     }
-    git::git(root, &["add", "--", "docs/codemap"])?;
-    git::git(root, &["commit", "-q", "-m", PREP_COMMIT_MSG, "--", "docs/codemap"])?;
+    // never commit on main (the console agent pulls it with --ff-only) or on a detached HEAD
+    let branch = git::git(root, &["symbolic-ref", "-q", "--short", "HEAD"]).unwrap_or_default();
+    if matches!(branch.as_str(), "" | "main" | "master") {
+        return Err(format!(
+            "only the generated code map is uncommitted ({} file(s) under docs/codemap/): commit the regenerated code map, then rerun prep \
+             (prep does not commit on main or a detached HEAD)",
+            rep.tracked.len()
+        ));
+    }
+    let untracked: Vec<String> = git::git(root, &["status", "--porcelain", "--untracked-files=all", "--", "docs/codemap"])?
+        .lines()
+        .filter_map(|l| l.strip_prefix("?? ").map(|p| p.trim_matches('"').to_owned()))
+        .collect();
+    git::git(root, &["add", "-u", "--", "docs/codemap"])?;
+    git::git(root, &["commit", "-q", "-m", PREP_COMMIT_MSG, "--", "docs/codemap"])
+        .map_err(|e| format!("{e} (set the identity: `git config user.email agent@halo720.local`)"))?;
     println!("prep: regenerated the size evidence and committed {} docs/codemap file(s) as \"{PREP_COMMIT_MSG}\"", rep.tracked.len());
+    if !untracked.is_empty() {
+        println!("prep: NOT committed, new untracked docs/codemap file(s): {} (git add them and commit)", untracked.join(", "));
+    }
     Ok(())
 }
 
@@ -2053,6 +2071,32 @@ c	d
         prep_sizes(&d, true, &mut regen).unwrap();
         assert_eq!(count(), before + 1, "no commit with src/ dirt");
         assert!(git(&["status", "--porcelain", "--untracked-files=no"]).contains("src/fixture.c"));
+        git(&["checkout", "-q", "--", "src"]);
+        // an untracked new docs/codemap file is not staged and is named in the output; the tracked map is committed
+        let mut regen = || {
+            builds("fresh");
+            std::fs::write(d.join("docs/codemap/new_card.md"), "new\n").unwrap();
+            Ok(true)
+        };
+        prep_sizes(&d, true, &mut regen).unwrap();
+        assert_eq!(count(), before + 2, "the tracked map is committed");
+        assert!(git(&["status", "--porcelain"]).contains("?? docs/codemap/new_card.md"), "the untracked file stays untracked");
+        assert_eq!(git(&["diff", "--name-only", "HEAD~1", "HEAD"]), "docs/codemap/sizes.tsv");
+        // never a commit on main or a detached HEAD: the old one-line refusal
+        let mut regen = || {
+            builds("guard");
+            Ok(true)
+        };
+        let total = count();
+        git(&["checkout", "-q", "main"]);
+        let e = prep_sizes(&d, true, &mut regen).unwrap_err();
+        assert!(e.contains("commit the regenerated code map, then rerun prep") && !e.contains('\n'), "{e}");
+        assert_eq!(git(&["rev-list", "--count", "HEAD"]), "1", "main is untouched (still its base commit)");
+        git(&["checkout", "-q", "--", "docs"]);
+        git(&["checkout", "-q", "--detach", "b"]);
+        let e = prep_sizes(&d, true, &mut regen).unwrap_err();
+        assert!(e.contains("commit the regenerated code map, then rerun prep"), "{e}");
+        assert_eq!(count(), total, "no commit on a detached HEAD");
         let _ = std::fs::remove_dir_all(d);
     }
 
