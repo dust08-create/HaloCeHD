@@ -2821,6 +2821,38 @@ def _sidecar_tag(tag):
     return t if isinstance(t, str) and t else None
 
 
+BUILD_EXTS = ('.xbe', '.map', '.syms', '.nm', '.json')
+
+
+def worktree_root():
+    """#567: the wt/ folder of worktrees next to (or above) this checkout (HW_WT_DIR overrides), or None"""
+    env = os.environ.get('HW_WT_DIR')
+    if env: return env if os.path.isdir(env) else None
+    for base in (os.path.dirname(MOD), os.path.dirname(os.path.dirname(MOD))):
+        d = os.path.join(base, 'wt')
+        if os.path.isdir(d): return d
+    return None
+
+
+def stage_worktree_build(tag):
+    """#567: ensure_build NAME when <data dir>/builds has no NAME.xbe: look for wt/*/builds/NAME.xbe. Exactly one match: its NAME.xbe and every sidecar are copied into the data dir's builds/
+    (the agent maps mod/ onto the checkout, so the file must be there; an existing file is never overwritten) and a one-line note (the worktree, size, age) is returned. Two or more matches
+    (the same name in two worktrees) is a NotSent naming them: never guess which one. No match: None (the caller's own "required build files not found" error follows)."""
+    dst = os.path.join(data_dir(), 'builds')
+    if os.path.isfile(os.path.join(dst, tag + '.xbe')) or not re.fullmatch(r'[A-Za-z0-9_.-]+', tag): return None
+    wt = worktree_root()
+    hits = sorted(glob.glob(os.path.join(wt, '*', 'builds', tag + '.xbe'))) if wt else []
+    if not hits: return None
+    if len(hits) > 1: raise NotSent('not sent: build %s is in %d worktrees (%s): ambiguous, copy the right one into builds/ by hand' % (tag, len(hits), ', '.join('wt/' + os.path.relpath(h, wt).split(os.sep)[0] for h in hits)))
+    src = os.path.dirname(hits[0]); gone = [e for e in BUILD_EXTS if not os.path.isfile(os.path.join(src, tag + e))]
+    if gone: raise NotSent('not sent: worktree build %s lacks %s: build it completely first' % (hits[0], ', '.join(tag + e for e in gone)))
+    os.makedirs(dst, exist_ok=True)
+    for e in BUILD_EXTS[1:] + BUILD_EXTS[:1]:                          # the .xbe last: it is the "this build exists" marker
+        tmp = os.path.join(dst, tag + e + '.stage'); shutil.copy2(os.path.join(src, tag + e), tmp); os.replace(tmp, os.path.join(dst, tag + e))
+    st = os.stat(hits[0])
+    return 'staged %s from worktree %s (%d bytes, built %s)' % (tag, os.path.relpath(src, wt).split(os.sep)[0], st.st_size, iso(st.st_mtime))
+
+
 def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, boot_strict=False):
     """deploy_net builds/<tag>.xbe only if the console reports another build. The one resumable command: a deploy
     already queued / running is attached to (never a second one); a recent failed deploy of tag needs retry=True (not for the standing default build, #460: a restore
@@ -2869,6 +2901,8 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
         print('hw.py: the last deploy of %s (%s) failed: %s; restoring the default build anyway' % (tag, last[0], str(last[1].get('error'))[:200]), file=sys.stderr)
     elif last and not last[1].get('ok') and not retry:
         raise HwError('the last deploy of %s (%s) failed: %s; retry=true to deploy again' % (tag, last[0], str(last[1].get('error'))[:200]))
+    staged = stage_worktree_build(tag)                                 # #567: no such build in the checkout: the one wt/*/builds/<tag>.* is copied in (the agent reads mod/builds); an ambiguous match is a NotSent
+    if staged: print('hw.py: %s' % staged, file=sys.stderr)
     missing = ['builds/%s%s' % (tag, ext) for ext in ('.xbe', '.map', '.syms', '.nm', '.json')
                if not os.path.isfile(os.path.join(data_dir(), 'builds', tag + ext))]
     if missing: raise HwError('ensure_build: required build files not found: %s; copy the .xbe and ALL sidecars before deploying' % ', '.join(missing))

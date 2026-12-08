@@ -306,6 +306,49 @@ def deployed_state(hw):
     except (hw.HwError, OSError, ValueError, AttributeError, TypeError): return None
 
 
+ALREADY_RUNS = 'the console already runs'                                       # the start of the ensure_prices reason of an ensure_build that deploys nothing
+ATTACH_S = 20.0                                                                 # #567: one re-attach of a Pending ensure_build in a job: the new hw.py process, its checks and the lease read (the deploy's own wait is already in the deploy price)
+
+
+def attach_extra(hw, price):
+    """#567: how many times a deploy priced at `price` s may be cut at the job's step cap (hw.DEPLOY_STEP_CAP_S) and re-attached by hw_cmds_job: ceil(price / cap) - 1, never below 0"""
+    return max(0, int(math.ceil(price / hw.DEPLOY_STEP_CAP_S)) - 1)
+
+
+def attach_allowance(hw, cmds, cmd_at=lambda c: 0, prices=None):
+    """#567: s the plan may spend on re-attaches: ATTACH_S for each cut an ensure_build that really deploys (not one priced at the health cost) can take. `prices` = the ensure_prices snapshot
+    of the caller, so the verdict and the printed total come from one read"""
+    pr = ensure_prices(hw, cmds, cmd_at) if prices is None else prices
+    return sum(ATTACH_S * attach_extra(hw, p[0]) for p in pr if p and not p[1].startswith(ALREADY_RUNS))
+
+
+def run_attaching(hw, call, c, k, soft, later_s, say, now=None):
+    """#567: run one job step `call()` -> (rc, output text); a Pending ensure_build (attach_again) is called again, each call waiting at most one step cap, until it ends or the job's time says stop. Returns the last rc"""
+    attaches = 0
+    while True:
+        rc, text = call()
+        again, why = attach_again(hw, c, k, rc, text, soft, later_s, attaches, now)
+        if why: say(why)
+        if not again: return rc
+        attaches += 1
+
+
+ATTACH_MIN_S = 60.0                                                            # #567: no re-attach when less than this is left (after the later steps' own price) before the job's soft end
+ATTACH_MAX = 3                                                                  # #567: re-attaches of one ensure_build when the job has no soft end (a hand run)
+
+
+def attach_again(hw, c, k, rc, text, soft, later_s, attaches, now=None):
+    """#567: (True, why) when a step that ended Pending should be run again (hw.ensure_build attaches to the deploy still in flight): an ensure_build, rc 1, `"pending": true` in its JSON,
+    and the job's soft end `soft` (HW_JOB_SOFT as the step sees it, the restore reserve already out; None = no bridge job) leaves ATTACH_MIN_S after the later commands' price `later_s`;
+    without a soft end at most ATTACH_MAX attaches. Else (False, why-not or '' when the step was no pending ensure_build)"""
+    if c[k] != 'ensure_build' or rc != 1 or '"pending": true' not in (text or ''): return False, ''
+    if soft is None:
+        return (True, 'pending: attaching again (attach %d, no job deadline)' % (attaches + 1)) if attaches < ATTACH_MAX else (False, 'pending, no job deadline and %d attaches done: not attaching' % attaches)
+    left = soft - (now if now is not None else time.time()) - later_s
+    if left < ATTACH_MIN_S: return False, 'pending, and only %.0f s are left before the job\'s soft end after the %.0f s the later steps need (min %.0f s): not attaching' % (max(0.0, left), later_s, ATTACH_MIN_S)
+    return True, 'pending at the %.0f s step cap: attaching again (attach %d, %.0f s left after the later steps)' % (hw.DEPLOY_STEP_CAP_S, attaches + 1, left)
+
+
 def ensure_prices(hw, cmds, cmd_at=lambda c: 0, state=False):
     """#468: [(s, why) or None] per command: an ensure_build the console already runs (build tag = the tag or its sidecar tag, and with --require-deployed the reset build too) is priced at the health
     cost (what ensure_build spends then: the snapshot), else at deploy_wall_s; the state moves on through the plan (after a deploy the console runs that tag, a relaunch boots the reset build).
@@ -321,7 +364,7 @@ def ensure_prices(hw, cmds, cmd_at=lambda c: 0, state=False):
         try: side = hw._sidecar_tag(tag) if tag else None
         except (OSError, ValueError, AttributeError): pass
         if tag and st and st[0] in (tag, side) and (not req or st[1] == tag):
-            out.append((TYPICAL_S['health'] * FIT_MARGIN, 'the console already runs %s (agent/status.json%s): health-check cost, no deploy' % (st[0], ', reset build ' + st[1] if req else '')))
+            out.append((TYPICAL_S['health'] * FIT_MARGIN, ALREADY_RUNS + ' %s (agent/status.json%s): health-check cost, no deploy' % (st[0], ', reset build ' + st[1] if req else '')))
         else:
             out.append(deploy_wall_s(hw, tag)); st = (tag, tag) if tag else None
     return out
@@ -419,7 +462,7 @@ def fit_plan(hw, cmds, restore_tag, cmd_at=lambda c: 0, prices=None, restore=Non
     #529: `prices` = a list from ensure_prices taken once by the caller (fit_report), so one report never reads status.json twice"""
     pr = ensure_prices(hw, cmds, cmd_at) if prices is None else prices
     rows = [(' '.join(c), pr[i][0] if pr[i] else command_s(hw, c, cmd_at(c))) for i, c in enumerate(cmds)]
-    return rows, sum(s for _, s in rows), link_allowance(hw, cmds, cmd_at), ((restore if restore is not None else restore_s(hw)) if restore_tag else 0.0)
+    return rows, sum(s for _, s in rows) + attach_allowance(hw, cmds, cmd_at, pr), link_allowance(hw, cmds, cmd_at), ((restore if restore is not None else restore_s(hw)) if restore_tag else 0.0)
 
 
 def fit_problem(hw, cmds, restore_tag, soft, now=None, cmd_at=lambda c: 0):
@@ -483,6 +526,8 @@ def fit_report(hw, cmds, restore_tag, ticket, cmd_at=lambda c: 0, out=print, con
     for w in over: out('REFUSED ' + w)
     for c in cmds:
         if c[cmd_at(c)] in LOADER_CMDS: out('%s priced at %.0f s: %s' % (c[cmd_at(c)], *load_price(hw, c, cmd_at(c))))
+    att = attach_allowance(hw, cmds, cmd_at, pr)
+    if att: out('re-attach allowance %.0f s is inside the commands total: a deploy priced above the %.0f s step cap may be cut and attached again (%.0f s each)' % (att, hw.DEPLOY_STEP_CAP_S, ATTACH_S))
     out('commands %.0f s + link allowance %.0f s%s = %.0f s (the lease release, ~%.0f s, runs inside the 60 s margin)' % (run, link, ' + restore %.0f s' % rest if rest else '', run + link + rest, RELEASE_S))
     d = ledger_dir(hw)
     if d is None: out('no ledger: agent/hw_log.jsonl not found (set HW_AGENT_DIR to the checkout agent dir); the ticket time used is unknown'); out('REFUSED'); return False

@@ -12,7 +12,9 @@ Estimates are typical times x 1.3 (img319_job.TYPICAL_S, source and date there),
 #417: BEFORE the lease, the job is refused (rc 2, nothing sent) when its commands (seconds per command: ensure_build ~420, set_good ~155, to_game / scene-load ~612 worst cases; peek ~1.6, buttons ~1.8, poke ~0.7, health ~4, screenshot ~5 (fetch=true ~18), menu_path page1 ~130 typical x1.3, #446; settle/get/put 30: p95, #422)
 plus, with --restore, the restore (~620 s) do not fit the ticket time left to the job's soft end (the bridge's HW_JOB_SOFT: ticket budget 30 min + waivers, minus what the ticket used). The default per-command --budget (150 s)
 is no cause: a loader or deploy carries its own step deadline, but only up to that soft end, so a job that has 261 s of ticket left cannot run a ~612 s menu load (job 411): give the job its own small ticket slice or a waiver, not a bigger --budget.
-#529: the restore reserved with --restore is max(1.2 x p90, the largest) of the last 20 measured clean restores (agent/step_wall.tsv `restore` rows, else the hk-*restore* jobs of hw_log.jsonl; floor 200 s, ~620 s without data); a separate hk- restore job reserves nothing. A command priced above its own per-call --budget (default 150 s) REFUSES the job (rc 2, nothing sent, no lease; also at `--fit`: `REFUSED: per-call budget ... add --budget 900 before ensure_build`; sleep / keep / release / profile and the commands that set their own deadline in job mode (ensure_build, set_good, to_game, scene-load, rm, deploy_fault: read from hw.py) are exempt; each command is its own hw.py process with its own budget, so a long step does not shrink the next one's). Every price of one `--fit` report comes from one snapshot, so the verdict always matches the printed total. In a job one deploy step waits at most hw.DEPLOY_STEP_CAP_S (300 s), then ends Pending: `ensure_build again` attaches.
+#529: the restore reserved with --restore is max(1.2 x p90, the largest) of the last 20 measured clean restores (agent/step_wall.tsv `restore` rows, else the hk-*restore* jobs of hw_log.jsonl; floor 200 s, ~620 s without data); a separate hk- restore job reserves nothing. A command priced above its own per-call --budget (default 150 s) REFUSES the job (rc 2, nothing sent, no lease; also at `--fit`: `REFUSED: per-call budget ... add --budget 900 before ensure_build`; sleep / keep / release / profile and the commands that set their own deadline in job mode (ensure_build, set_good, to_game, scene-load, rm, deploy_fault: read from hw.py) are exempt; each command is its own hw.py process with its own budget, so a long step does not shrink the next one's). Every price of one `--fit` report comes from one snapshot, so the verdict always matches the printed total. In a job one deploy step waits at most hw.DEPLOY_STEP_CAP_S (300 s), then ends Pending.
+#567: this runner then calls the same ensure_build again by itself (it attaches to the deploy in flight; the #531 readiness wait runs in that attach call, after the deploy ends) while the job's soft end (HW_JOB_SOFT, restore reserve out) still leaves 60 s after the later steps' price (img319_job.ATTACH_MIN_S); else the step ends rc 1 Pending as before and `ensure_build again` attaches in a later job. Without a soft end (a hand run) at most 3 attaches. The fit prices 20 s (img319_job.ATTACH_S) per possible cut of a deploy priced above the step cap, inside the commands total (`re-attach allowance` line of --fit).
+#567: `ensure_build NAME` with no builds/NAME.xbe in the checkout finds wt/*/builds/NAME.xbe: the one match is copied with its sidecars into builds/ (a `staged ...` line names the worktree, size and build time); the same name in two worktrees REFUSES (rc 1 not sent, naming both); an incomplete worktree build refuses too.
 --no-fit-check skips this check. With --restore the restore time is reserved: the commands' soft end is set that much earlier, so they cannot use it up.
 Job files are `<id>.json` in agent/jobs (a `.request.json` is never picked up). First button presses after a boot must follow `health` directly: a screenshot or idle gap lets the attract demo start and eats them.
 Every job ends with a cold reboot at the lease release (the bridge runs it after the job; it is not part of the commands above).
@@ -105,6 +107,14 @@ SL = PT.StepLog(hw.AG, JID, int(_m.group(1)) if _m else None, cmds, price=_price
 def step_end(rc):
     """#526: `<< rc N, W s` (W: the step's wall, 1 decimal) and its row in agent/step_wall.tsv"""
     w = SL.end(rc); print('<< rc %s, %.1f s' % (rc, w), flush=True)
+try: plan_rows = _rows if fit_check and not at else IJ.fit_plan(hw, cmds, restore_tag, cmd_at)[0]   # #567: the later steps' price, for the re-attach check (the same snapshot as the fit check when there was one)
+except Exception: plan_rows = [(' '.join(x), _price(x)) for x in cmds]
+def run_step(c):
+    """#567: one hw.py call of a step with its output echoed live and kept: (rc, text)"""
+    p = subprocess.Popen([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', creationflags=hw.DS.win_flags())
+    keep = []
+    for ln in p.stdout: sys.stdout.write(ln); sys.stdout.flush(); keep.append(ln)
+    return p.wait(), ''.join(keep)
 prof = SP.JobProfile(SP.HwConsole(hw), out=lambda m: print(m, flush=True))     # #283: `profile stock|owner|status`; what it changed goes back below
 try:
     for si, c in enumerate(cmds, 1):
@@ -120,7 +130,10 @@ try:
         if crash_hunt and c[0] == 'ensure_build' and '--require-deployed' not in c: c = c + ['--require-deployed']
         k = cmd_at(c)
         if c[k] == 'scene-load': c = c[:k] + ['scene-prepare'] + c[k + 1:]
-        rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=hw.DS.win_flags())
+        if c[k] == 'ensure_build':                                                 # #567: a Pending ensure_build attaches again while the job's soft end allows (each call waits at most one step cap)
+            soft = float(env['HW_JOB_SOFT']) if env.get('HW_JOB_SOFT') else None
+            rc = IJ.run_attaching(hw, lambda: run_step(c), c, k, soft, sum(s for _, s in plan_rows[si:]), lambda m: print(m, flush=True))
+        else: rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=hw.DS.win_flags())
         step_end(rc)
         if rc: break
 except Exception as e:                                                         # (an OSError from subprocess.call, a bad sleep argument): the rc stays failed, the restore and the release below still run
