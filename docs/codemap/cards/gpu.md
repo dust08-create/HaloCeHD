@@ -4,6 +4,7 @@ Provide reusable drawing, state restoration and timing primitives (`gpu_ctx_save
 
 State: default-on in release. verification not recorded.
 Release cave: <span title="28824 bytes">28.1 KB</span> (includes alignment).
+Release cave: <span title="28696 bytes">28 KB</span> (includes alignment).
 
 ## Routines
 

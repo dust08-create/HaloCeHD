@@ -297,7 +297,7 @@ def command_s(hw, c, k=0):
     if n in ('keep', 'release'): return 0.0
     if n == 'ensure_build': return deploy_wall_s(hw, _ensure_tag(c, k))[0]               # (the deploy price; fit_plan prices one the console already runs at the health cost: ensure_prices)
     if n == 'set_good': return hw.cmd_s(150) + 10
-    if n in ('ftp-ls', 'ftp-rm'): return hw.ftp_job_s(len([x for x in (c[k + 1].split('=', 1)[-1].split(',') if n == 'ftp-rm' and len(c) > k + 1 else []) if x]))                                 # #507: reboot to the dashboard + FTP + relaunch + the wait for the telemetry
+    if n == 'rm': return hw.rm_job_s(len([x for x in (c[k + 1].split('=', 1)[-1].split(',') if len(c) > k + 1 else []) if x]))                                 # #517: the paged listing, per file the archive download + delete over the telemetry link, no reboot
     if n in ('to_game', 'scene-load', 'scene-prepare'): return load_price(hw, c, k)[0]
     if n == 'wait-map': return float(c[k + 1]) * hw.TS + hw.cmd_s(10) if len(c) > k + 1 and c[k + 1].replace('.', '', 1).isdigit() else 60 * hw.TS + hw.cmd_s(10)
     if n == 'menu_path':

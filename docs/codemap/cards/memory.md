@@ -71,7 +71,7 @@ More: [All module rules](../../../docs/modules/memory.md).
 ## Mechanical flags
 
 - mm_pack: 30 lines, 21 branches (threshold 120 lines / 20 branches)
-- 12 buffers with unknown size
+- 14 buffers with unknown size
 - 19 rules with no check
 
 ## Technique

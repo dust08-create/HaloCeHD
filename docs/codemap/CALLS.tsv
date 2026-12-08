@@ -3416,6 +3416,7 @@ tl_poll	tl_get
 tl_poll	tl_launch_prep
 tl_poll	tl_pong
 tl_poll	tl_readable
+tl_poll	tl_rm
 tl_poll	tl_ro
 tl_poll	tl_scene
 tl_poll	tl_send
@@ -3442,6 +3443,9 @@ tl_rename_over	kx_export
 tl_rename_over	tl_fopen
 tl_rename_over	tl_rename
 tl_rename_over	tl_unlink
+tl_rm	kx_export
+tl_rm	tl_fopen
+tl_rm	tl_send
 tl_ro	tl_overlaps
 tl_scene	kx_export
 tl_scene	str_cat

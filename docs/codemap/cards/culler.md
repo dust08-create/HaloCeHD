@@ -4,6 +4,7 @@ Decide which game geometry cannot contribute visible pixels (`occ_cull`, `occ_ob
 
 State: default-on in release · g_occ_on=2. verification not recorded.
 Release cave: <span title="137884 bytes">135 KB</span> (includes alignment).
+Release cave: <span title="141531 bytes">138 KB</span> (includes alignment).
 
 ## Routines
 
