@@ -1138,6 +1138,28 @@ flowchart LR
   n0 --> n2
 ```
 
+## src/dev/apic_probe.c
+apic_probe.c - #599 (#593 S5a): READ-ONLY probe of the local APIC / NMI facts for the NMI watchdog. TELEM builds only (telem / study / ptagent); the release has none of it (<span title="0 bytes">0 B</span>).
+
+- Exports / asm entry labels (source candidates): `ap_run`
+- Exported data (source candidates): `ap_cpuid1_eax`, `ap_cpuid1_edx`, `ap_done`, `ap_idt2_hi`, `ap_idt2_lo`, `ap_idt_base`, `ap_idt_lim`, `ap_msr186`, `ap_msr1b_hi`, `ap_msr1b_lo`, `ap_msr2ff_hi`, `ap_msr2ff_lo`, `ap_msrfe_hi`, `ap_msrfe_lo`
+- Calls modules: none observed
+- Called by modules: `src/dev/disk_sim.c`
+- Reads (candidate): `ap_done`, `h`, `ok`, `struct`
+- Writes (candidate, includes pointer arguments): `ap_cpuid1_eax`, `ap_cpuid1_edx`, `ap_done`, `ap_idt2_hi`, `ap_idt2_lo`, `ap_idt_base`, `ap_idt_lim`, `ap_msr186`, `ap_msr1b_hi`, `ap_msr1b_lo`, `ap_msr2ff_hi`, `ap_msr2ff_lo`, `ap_msrfe_hi`, `ap_msrfe_lo`, `h`, `ok`
+- Address references (indirect access unknown): none observed
+- Frame phases (call reachability, conditional): `GM_PRESENT`
+- Ownership regions (ids do not imply order): none observed
+- Map evidence: none observed
+  - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
+
+```mermaid
+flowchart LR
+  n0["src/dev/apic_probe.c"]
+  n1["src/dev/disk_sim.c"]
+  n1 --> n0
+```
+
 ## src/dev/burst.c
 burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; telem, study
 
@@ -1251,9 +1273,9 @@ disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk sim
 
 - Exports / asm entry labels (source candidates): `dk_stop`, `dk_watch`
 - Exported data (source candidates): `dk_c`, `dk_dev`, `dk_devn`, `dk_log`, `dk_logn`, `dk_parts`, `dk_req`, `dk_s`, `dkb_c`, `dkb_r`, `dkb_req`, `dkb_rng`, `ds_done`, `ds_drv`, `ds_dv`, `ds_r`, `ds_req`, `ds_same`, `ds_tdelta`, `ds_tfreq`, `ds_ty`
-- Calls modules: `src/dev/disk_model.h`, `src/dev/telem.c`, `src/helpers.h`
+- Calls modules: `src/dev/apic_probe.c`, `src/dev/disk_model.h`, `src/dev/telem.c`, `src/helpers.h`
 - Called by modules: `src/dev/telem.c`
-- Reads (candidate): `dk_arm_t`, `dk_c`, `dk_cfg`, `dk_dev`, `dk_devn`, `dk_done`, `dk_drv`, `dk_ev`, `dk_gen`, `dk_log`, `dk_logn`, `dk_mode`, `dk_ms`, `dk_orig`, `dk_parts`, `dk_q`, `dk_qc`, `dk_qh`, `dk_qn`, `dk_quit`, `dk_req`, `dk_s`, `dk_setev`, `dk_tm`, `dk_wd_last`, `dk_wd_n`, `dkb_buf`, `dkb_c`, `dkb_f`, `dkb_gen0`, `dkb_mode0`, `dkb_r`, `dkb_raw`, `dkb_req`, `dkb_rng`, `dkb_s0`, `dkb_seed`, `ds_done`, `ds_nm`, `ds_r`, `ds_tmr`, `h`, `have`, `hg_disk_slow`, `i`, `k`, `ops`, `pbc_mapgen`, `seq`, `struct`, `telem_presents`
+- Reads (candidate): `ap_done`, `dk_arm_t`, `dk_c`, `dk_cfg`, `dk_dev`, `dk_devn`, `dk_done`, `dk_drv`, `dk_ev`, `dk_gen`, `dk_log`, `dk_logn`, `dk_mode`, `dk_ms`, `dk_orig`, `dk_parts`, `dk_q`, `dk_qc`, `dk_qh`, `dk_qn`, `dk_quit`, `dk_req`, `dk_s`, `dk_setev`, `dk_tm`, `dk_wd_last`, `dk_wd_n`, `dkb_buf`, `dkb_c`, `dkb_f`, `dkb_gen0`, `dkb_mode0`, `dkb_r`, `dkb_raw`, `dkb_req`, `dkb_rng`, `dkb_s0`, `dkb_seed`, `ds_done`, `ds_nm`, `ds_r`, `ds_tmr`, `h`, `have`, `hg_disk_slow`, `i`, `k`, `ops`, `pbc_mapgen`, `seq`, `struct`, `telem_presents`
 - Writes (candidate, includes pointer arguments): `dk_arm_t`, `dk_c`, `dk_cfg`, `dk_dev`, `dk_devn`, `dk_done`, `dk_drv`, `dk_ev`, `dk_gen`, `dk_logn`, `dk_mode`, `dk_ms`, `dk_orig`, `dk_q`, `dk_qc`, `dk_qh`, `dk_qn`, `dk_quit`, `dk_req`, `dk_s`, `dk_setev`, `dk_tm`, `dk_wd_last`, `dk_wd_n`, `dkb_buf`, `dkb_c`, `dkb_f`, `dkb_gen0`, `dkb_mode0`, `dkb_r`, `dkb_raw`, `dkb_req`, `dkb_s0`, `dkb_seed`, `ds_done`, `ds_drv`, `ds_dv`, `ds_nm`, `ds_r`, `ds_req`, `ds_same`, `ds_tdelta`, `ds_tfreq`, `ds_tmr`, `ds_ty`, `h`, `have`, `hg_disk_slow`, `i`, `k`, `ops`, `seq`, `telem_presents`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
@@ -1264,13 +1286,15 @@ disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk sim
 ```mermaid
 flowchart LR
   n0["src/dev/disk_sim.c"]
-  n1["src/dev/disk_model.h"]
+  n1["src/dev/apic_probe.c"]
   n0 --> n1
-  n2["src/dev/telem.c"]
+  n2["src/dev/disk_model.h"]
   n0 --> n2
-  n2 --> n0
-  n3["src/helpers.h"]
+  n3["src/dev/telem.c"]
   n0 --> n3
+  n3 --> n0
+  n4["src/helpers.h"]
+  n0 --> n4
 ```
 
 ## src/dev/dv_mem.c

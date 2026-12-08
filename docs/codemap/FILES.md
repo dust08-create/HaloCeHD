@@ -62,6 +62,8 @@
   telem_boot, slow_rpt, telem_burn_pt, telem_frame_start, telem_burn, hg_coreload_hook, telem_kexec, tl_xin, tl_xgdc, tl_xopen, tl_xclose, tl_xset, telem_file_tick, tl_ipout, tl_udpin, tl_dc_dip, tl_dc_dv, nm_wrap, nm_rwrap, rt74_frame, rt74_site, rt74_rt, rt74_tex, gown_dpc_stub, rt74_srt, kbc_entry_ex, kbc_entry, kbc_reset, fr_timer_dpc, t163_ccu, t163_vis, t163_rw
 - `src/dev/63_tick_study.asm` (109 lines): Included by study (TICKSTUDY) builds.
   tu_wrap
+- `src/dev/apic_probe.c` (23 lines): apic_probe.c - #599 (#593 S5a): READ-ONLY probe of the local APIC / NMI facts for the NMI watchdog. TELEM builds only (telem / study / ptagent); the release has none of it (<span title="0 bytes">0 B</span>).
+  ap_rd, ap_run
 - `src/dev/burst.c` (550 lines): burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM, after seam.c; telem, study
   bu_rdtsc, bu_free_all, bu_end, bu_arm, bu_copy, bu_g0snap, bu_org, burst_post, bu_spans, bu_dec, bu_sdec, bu_fix6, bu_kv, bu_us, bu_name, bu_wr, bu_json, bu_exists, bu_scan, bu_rm_step, bu_write_step, burst_frame
 - `src/dev/camo.c` (51 lines): camo.c - the active-camo test switch (issue #51, D-proc-75). TELEM builds only (telem / study / ptagent): #included by occ.c
@@ -70,7 +72,7 @@
   cv_book, cv_enter, cv_leave, cv0_walk, cv_us16, cv_hist, cv_split_frame, cv_tl, cv_lin_w, cv_ts, cv_ok, cv_rec, cv_report, cv_put_at, cv_resolve, cv_poll, cv_age, cv_frame_hit, cv_ranges_hit, cv0_mark, cv0_pt_p0, cv0_pt_p1, cv0_pt_e, cv_frame_reset, cv_clear, cv0_frame
 - `src/dev/disk_model.h` (74 lines): disk_model.h - #258 (D-proc-101, D-arch-68/69): the virtual hard drive of the slow-disk simulation, a PURE function of its inputs: no kernel
   dm_stock, dm_seek, dm_xfer, dm_svc, dm_request, dm_sleep, dkb_stale
-- `src/dev/disk_sim.c` (500 lines): disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
+- `src/dev/disk_sim.c` (501 lines): disk_sim.c - #254 (#240 slice 1): READ-ONLY hardware probe for the slow-disk simulation. Debug builds only (#included by
   ds_probe, dk_us, dk_clear, dk_wrap, dk_wait, dk_sys, dk_wr2, dk_resolve, dk_install, dk_restore, dk_fail, dk_set_mode, dk_stop, dk_watch, dkb_open, dkb_end, dkb_tick, dk_tick
 - `src/dev/dv_mem.c` (176 lines): dv_mem.c - dev and playtest-only memory (memory module; TELEM and PLAYTEST builds only: the release has none of it, <span title="0 bytes">0 B</span>, D-arch-151).
   dv_pool_sz, dv_book, dv_dev, fr_track, fr_check_word, fr_check_mem, fr_pool_alloc, fr_contig_alloc, fr_untrack, fr_unbook, fr_pool_free, fr_contig_free, dv_pool_alloc, dv_contig_alloc, dv_contig_free, dv_pool_alloc, dv_contig_alloc, dv_contig_free, dv_page_alloc
@@ -182,7 +184,7 @@
   fr_lock, fr_unlock, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (393 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (394 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (262 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges, occ_on_tick
