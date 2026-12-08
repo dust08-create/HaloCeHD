@@ -82,8 +82,8 @@
   gocc_kick, gocc_surf, gocc_init, gocc_frame_pass, gocc_frame_read, gocc_post, gocc_frame_read2, gc_bin, gc_val, gocc_calib, gocc_fill
 - `src/dev/gpu_pass.c` (51 lines): gpu_pass.c - (6): the EMPTY PASS (debug builds only: #included by occ.c under TELEM, after gocc.c), the
   gpass_run
-- `src/dev/hang.c` (418 lines): Included by playtest, ptagent, telem and study builds.
-  bg_tick, bg_key, bg_eq, bg_fb, bg_write, bg_launch, hg_gate, hg_set, hg_cur, hg_arm, hg_boot, hg_ini, hg_tick, bg_end, hg_planned, hg_crashed, hg_crc, hg_save, hg_path, hg_s, hg_h, hg_rep_write, hg_text, hg_report, hg_page_arm, rc_test_frame, hg_sec, hg_stop
+- `src/dev/hang.c` (412 lines): Included by playtest, ptagent, telem and study builds.
+  bg_tick, bg_key, bg_eq, bg_fb, bg_write, bg_launch, hg_gate, hg_set, hg_cur, hg_arm, hg_boot, hg_ini, hg_tick, bg_end, hg_planned, hg_crashed, hg_save, hg_path, hg_s, hg_h, hg_rep_write, hg_text, hg_report, hg_page_arm, rc_test_frame, hg_sec, hg_stop
 - `src/dev/hl315.c` (177 lines): hl315.c - #315: hot-loop profile of the culler and the GEAA passes on hardware (D-proc-108). FLIGHTREC builds only (telem / study): #included by telem.c; every site
   hl_tsc, hl_rdpmc, hl_push, hl_pop, hl_prog, hl_zero, hl_flush, hl_wla, hl_selftest, hl_calibrate, hl_service, hl_add64, hl_frame
 - `src/dev/i303.c` (29 lines): i303.c - #303 (#218 B1): the stage split of ip_tick / ip_begin / ip_end, on hardware. TELEM builds only: #included by telem.c before s291.c, whose rows it rides on (same

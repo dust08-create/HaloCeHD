@@ -448,18 +448,17 @@ hg_tick	func	src/dev/hang.c	211	-
 bg_end	func	src/dev/hang.c	217	-
 hg_planned	func	src/dev/hang.c	219	asm telem_file_tick, right before an intended reboot (PC 'X' -> telem_kexec, PC cmd 5 -> cold_boot_handler; game thread)
 hg_crashed	func	src/dev/hang.c	226	Skipped with a mod file call in flight (a write there could hang). The watchdog ISR cannot (interrupt: no file call; its reset ends at the dashboard, no loop)
-hg_crc	func	src/dev/hang.c	247	-
-hg_save	func	src/dev/hang.c	253	-
-hg_path	func	src/dev/hang.c	284	-
-hg_s	func	src/dev/hang.c	291	-
-hg_h	func	src/dev/hang.c	292	-
-hg_rep_write	func	src/dev/hang.c	296	1 = on D:, 0 = not. The slot is replaced by the rename itself (replace flag): the old report is never deleted without the new one in place. Full storage (< 64 M
-hg_text	func	src/dev/hang.c	322	the record as text (tools/crashlog.py parses it; every number is 8 hex digits). Returns the length.
-hg_report	func	src/dev/hang.c	341	-
-hg_page_arm	func	src/dev/hang.c	354	-
-rc_test_frame	func	src/dev/hang.c	381	-
-hg_sec	func	src/dev/hang.c	393	from hg_isr (clock interrupt, interrupts off), once per 1000 ms of KeTickCount. Memory only: no D3D / game / file / XNet call
-hg_stop	func	src/dev/hang.c	409	Only if the gate still is hg_isr (the profiler's hook is out by then: telem_kexec takes it out first). Until then hg_isr stays a harmless pass-through.
+hg_save	func	src/dev/hang.c	247	-
+hg_path	func	src/dev/hang.c	278	-
+hg_s	func	src/dev/hang.c	285	-
+hg_h	func	src/dev/hang.c	286	-
+hg_rep_write	func	src/dev/hang.c	290	1 = on D:, 0 = not. The slot is replaced by the rename itself (replace flag): the old report is never deleted without the new one in place. Full storage (< 64 M
+hg_text	func	src/dev/hang.c	316	the record as text (tools/crashlog.py parses it; every number is 8 hex digits). Returns the length.
+hg_report	func	src/dev/hang.c	335	-
+hg_page_arm	func	src/dev/hang.c	348	-
+rc_test_frame	func	src/dev/hang.c	375	-
+hg_sec	func	src/dev/hang.c	387	from hg_isr (clock interrupt, interrupts off), once per 1000 ms of KeTickCount. Memory only: no D3D / game / file / XNet call
+hg_stop	func	src/dev/hang.c	403	Only if the gate still is hg_isr (the profiler's hook is out by then: telem_kexec takes it out first). Until then hg_isr stays a harmless pass-through.
 hl_tsc	func	src/dev/hl315.c	43	"(the ""memory"" clobbers keep the compiler from moving the reads across the calls and stores they bracket)"
 hl_rdpmc	func	src/dev/hl315.c	44	-
 hl_push	func	src/dev/hl315.c	45	-

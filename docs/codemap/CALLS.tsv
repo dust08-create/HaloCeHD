@@ -836,7 +836,7 @@ hg_ini	hg_arm
 hg_ini	hg_stop
 hg_ini	kx_export
 hg_page_arm	dv_page_alloc
-hg_page_arm	hg_crc
+hg_page_arm	fx_crc
 hg_page_arm	hg_report
 hg_page_arm	kx_export
 hg_planned	bg_end
@@ -857,7 +857,7 @@ hg_report	fx_log_write
 hg_report	hg_rep_write
 hg_report	hg_text
 hg_save	bg_tick
-hg_save	hg_crc
+hg_save	fx_crc
 hg_save	hg_gate
 hg_save	kx_export
 hg_sec	bg_tick
