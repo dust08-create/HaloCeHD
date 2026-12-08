@@ -31,7 +31,8 @@ JOB_MARGIN_S = 60.0         # #71 S6: HW_JOB_SOFT = the hard end minus this (at 
 GROUP = dict(creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) if os.name == 'nt' else dict(start_new_session=True)   # a job is a tree kill_tree ends
 CLEAN_S = 470.0             # D-proc-97 (#145) / #225 / #253: the most the bridge's own lease release of an ended job may take. D-proc-102: the release is a cold reboot (+ one black-screen retry, each with its #253 drawn re-read); hw.release_room() = 447 s at TS 1 must fit in CLEAN_S - 10 (the soft end), or relaunch() refuses the reboot (it needs 125 s); a host test checks it
 STALE_WAIT_S = 450.0        # #275: the most the bridge waits, before starting a job, for a finished job's unanswered console commands (a deploy_net: up to ~400 s) so that job's lease can be released
-KILL_WAIT_S = 30.0          # a killed job that has not exited by then is reported and left; the queue goes on
+PROGRESS_POLL_S = 2.0       # #526: how often the bridge merges a running job's <job>.progress.json into its status.json
+KILL_WAIT_S = 30.0         # a killed job that has not exited by then is reported and left; the queue goes on
 HOLD_MAX_S = 600.0          # the hold after a budget kill / an unclean start: past this, each next job is refused naming the queue
 REF_URL = 'https://github.com/dust08-create/HaloCeHD.git'   # #275 case 5: where a job's "ref" is fetched from. The repo is public: no ssh alias, so it works with any git on the bridge's PATH. The one place that names it.
 REF = re.compile(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,99}')    # #111: a job's "ref" = the name of a branch on origin
@@ -409,7 +410,7 @@ class Bridge:
                 t0 = time.monotonic()
                 p = self.spawn([sys.executable, str(path)] + args, cwd=wt, env=env, stdout=f, stderr=subprocess.STDOUT, **GROUP)
                 try:
-                    rc = p.wait(timeout=cap)
+                    rc = self.wait_live(p, job, status, budget, t0, cap)
                 except subprocess.TimeoutExpired:
                     trouble = self.kill_tree(p); rc = None
                     self.hold = dict(since=time.monotonic(), why='the budget kill of ' + job)
@@ -423,6 +424,7 @@ class Bridge:
         finally:
             if p is not None:
                 self.forget(p)
+                self.publish_progress(job, status, budget, t0, phase='releasing')   # #526 / #482: the job's commands are over; the bridge's own lease release (a cold reboot, minutes) follows
                 self.clean_lease(job, data, wt, status)      # D-proc-97: a lease the job still holds, and any CLEAN_FAILED in its log
             if wt is not None:
                 self.drop_worktree(wt)
@@ -433,6 +435,35 @@ class Bridge:
             except Exception as e: status['budget'] = dict(budget, job_s=secs, used_error=str(e)[:100])
             with self.lock:
                 write(self.status_path(job), status)
+
+    def publish_progress(self, job, status, budget, t0, phase=None):
+        """#526 / #482: merge the job's <job>.progress.json (step i/n, command, ETA, its own used_s) into status.json through write(), and make budget.used_s live
+        (the ticket's used time at the job's start plus this job's wall so far; the finish still replaces it with the ledger's figure). An unreadable or half-written
+        progress file is skipped (the job writes it atomically, so this is only a file not yet there); never raises, never blocks the job."""
+        try:
+            prog = None
+            try: prog = read(self.jobs / (job + '.progress.json'))
+            except (OSError, ValueError): pass
+            if not isinstance(prog, dict) and phase is None: return
+            if isinstance(prog, dict): status['progress'] = prog
+            if phase: status['progress'] = dict(status.get('progress') or {}, phase=phase)
+            status['progress']['bridge_s'] = round(time.monotonic() - t0, 1)
+            if isinstance(budget, dict) and 'used_s' in budget:
+                status['budget'] = dict(budget, used_before_s=budget['used_s'], job_s=status['progress']['bridge_s'], used_s=round(budget['used_s'] + status['progress']['bridge_s'], 1))
+            with self.lock:
+                write(self.status_path(job), status)
+        except Exception as e:
+            self.log(front='progress', job=job, error=str(e)[:100])
+
+    def wait_live(self, p, job, status, budget, t0, cap):
+        """p.wait(timeout=cap) in PROGRESS_POLL_S slices, publishing the job's progress between them; TimeoutExpired at the cap as before"""
+        end = time.monotonic() + cap
+        while True:
+            left = end - time.monotonic()
+            try: return p.wait(timeout=max(0.0, min(PROGRESS_POLL_S, left)))
+            except subprocess.TimeoutExpired:
+                if left <= PROGRESS_POLL_S: raise
+                self.publish_progress(job, status, budget, t0)
 
     def reclaim_stale_lease(self, job, data, f):
         """#275 (case 3, 268-a2 failed in 7 s on the lease of 274-a): before it spawns job `job`, the bridge frees the lease a FINISHED job of any ticket left behind
