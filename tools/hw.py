@@ -11,6 +11,7 @@ Run from mod/ in the PC's Linux VM (stdlib only, Python 3.10). Every command pri
                           (#72: the agent refuses, nothing uploaded, when D:\\good.xbe is the same build, unknown or banned; refuses to launch an
                           upload whose crc / byte count the console does not confirm; a failed deploy logs D:\\h720boot.flg. good_build = what
                           good.xbe is; set_good TAG = install a known build as the fallback; the default build must be a fresh build of main)
+  python3 tools/hw.py ftp-ls [path= dir=] / ftp-rm NAME[,NAME...] [dir=]   (#507, jobs only: the whole game folder / remove files over the dashboard FTP after archiving them to archive/console-1207/; one reboot)
   python3 tools/hw.py --owner w5 --token T deploy_fault TAG [fault=tail|short]   (#86, hw-bridge jobs only: a damaged upload as D:\\fault_test.xbe that must be refused)
   python3 tools/hw.py release_orphan JOB   (#275, bridge jobs only: the bridge frees the lease a FINISHED job JOB (any ticket) left behind, before it starts the next job)
   python3 tools/hw.py release_stale   (#111, bridge jobs only, no token: release a lease whose holder job ended, if that lease was taken by a job of this job's ticket)
@@ -2684,6 +2685,53 @@ def deploy_fault(tag, fault='tail'):
     return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
 
 
+FTP_KEEP_FILES = ('default.xbe', 'dev.xbe', 'good.xbe', 'test.xbe', 'halo_hd.ini', 'h720boot.flg', 'crash.log', 'default.tbn', 'fanart.jpg', 'icon.png')   # #507: = xbox_agent.DASH_KEEP_FILES (a host test keeps them equal)
+FTP_KEEP_DIRS = ('maps', 'bink', 'xdemos', '_resources')
+FTP_JOB_WAIT = 240          # console s the agent's reboot + FTP + relaunch + wait for the telemetry may take (120 s FTP wait + 180 s telemetry wait are bounds, 120-180 s typical)
+
+
+def ftp_job_s():
+    """real s one ftp-ls / ftp-rm needs (the job price table uses it)"""
+    return cmd_s(FTP_JOB_WAIT) + 10
+
+
+def ftp_refusal(name):
+    """#507: why D:\\<name> may not be removed (None = may be): a bare file name, none of the kept files or game folders (the agent checks the same again, and a directory)"""
+    if not isinstance(name, str) or not name.strip(): return 'empty name'
+    if any(c in name for c in '/\\:*?"<>|') or name.startswith('.') or '..' in name: return '%r: a bare file name in the game folder only' % name
+    if name.lower() in FTP_KEEP_FILES: return '%s is a kept file (boot chain / config / the game\'s own)' % name
+    if name.lower() in FTP_KEEP_DIRS: return '%s is a game folder' % name
+    return None
+
+
+def ftp_ls(path='', dir=''):
+    """#507, jobs only (HW_JOB=1): the WHOLE game folder (or `path`) over the dashboard FTP, which the telemetry `ls` cannot give (one ~1000 B reply, no paging). Reboots to the dashboard
+    and starts dev.xbe again (~120-180 s). `dir` in the reply is the FTP path of the game folder (config.json halo_dir, which the PM sets)."""
+    if not JOB: raise NotSent('not sent: ftp-ls reboots the console to the dashboard: only from a hw-bridge job (HW_JOB=1)')
+    need(); note = _step_deadline(ftp_job_s(), 'ftp-ls')
+    a = {}
+    if path: a['path'] = path
+    if dir: a['dir'] = dir
+    r = agent('dash_ls', FTP_JOB_WAIT, **a); log('hw', 'ftp-ls', a, r)
+    return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
+
+
+def ftp_rm(names, dir=''):
+    """#507, jobs only (HW_JOB=1): remove files from the game folder over the dashboard FTP, one reboot for the whole list. Every name is checked here BEFORE anything is sent
+    (ftp_refusal); the agent archives each file into archive/console-1207/ first (RETR, size = the FTP size) and deletes only then; a mismatch leaves that file."""
+    if not JOB: raise NotSent('not sent: ftp-rm deletes console files: only from a hw-bridge job (HW_JOB=1)')
+    lst = [x for x in (names.split(',') if isinstance(names, str) else list(names)) if x]
+    if not lst or len(lst) > 60: raise NotSent('not sent: ftp-rm NAME[,NAME...]: 1..60 file names')
+    for n in lst:
+        why = ftp_refusal(n)
+        if why: raise NotSent('not sent: ftp-rm refuses %s' % why)
+    need(); note = _step_deadline(ftp_job_s(), 'ftp-rm')
+    a = {'names': lst}
+    if dir: a['dir'] = dir
+    r = agent('dash_rm', FTP_JOB_WAIT, **a); log('hw', 'ftp-rm', a, r)
+    return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
+
+
 def deploy_boots(steps):
     """#311: the ('boots', {...}) step of a deploy_net result (xbox_agent.boot_summary: boots, back_after_s, flaps, seen, warn), or None (an older agent,
     or a deploy that stopped before it)"""
@@ -3152,7 +3200,8 @@ def ls(path='', strict=False):
     out = {'path': 'D:\\' + p if not p.startswith('\\') else p, 'entries': ents, 'count': cnt, 'sha1': sha, 'maybe_truncated': trunc, 'complete': not trunc}
     log('hw', 'ls', {'path': path}, out)
     if strict and trunc:
-        raise HwError('ls %s: the listing may be cut (%d entries, >%d B of names; the console has no paging): list its subfolders, or probe the names you expect with `get`' % (out['path'], cnt, LS_TRUNC_B))
+        raise HwError('ls %s: the listing may be cut (%d entries, >%d B of names; the console has no paging): `ftp-ls` (job mode) lists the whole game folder over the dashboard FTP, or list its subfolders, or probe the names you expect with `get`' % (out['path'], cnt, LS_TRUNC_B))
+    if trunc: out['hint'] = 'maybe_truncated: hw.py ftp-ls (job mode, dashboard FTP, one reboot) lists the whole folder'   # #507
     return out
 
 
@@ -5635,6 +5684,7 @@ SUBS = {                                           # subcommand -> [(argument, d
     'get': [('name', R), ('local', None), ('overwrite', 'false')], 'pull-crashes': [('local', 'mod/telemetry/console/crashes')], 'run': [], 'put': [('local', R), ('name', R), ('overwrite', 'false')],
     'ensure_build': [('tag', R), ('retry', 'false')],
     'good_build': [], 'set_good': [('tag', R)], 'deploy_fault': [('tag', R), ('fault', 'tail')],
+    'ftp-ls': [('path', ''), ('dir', '')], 'ftp-rm': [('names', R), ('dir', '')],
     'to_game': [('map', R), ('difficulty', 'easy'), ('fresh', 'false'), ('players', '1'), ('ports', ''), ('via', 'auto'), ('allow_unverified', 'false')], 'to_menu': [], 'menu_ready': [], 'menu_path': [('name', R)],
     'move': [('lx', R), ('ly', R), ('ticks', R), ('port', '0')], 'look': [('rx', R), ('ry', R), ('ticks', R), ('port', '0')],
     'buttons': [('names', R), ('frames', '6'), ('port', '0')], 'vpad': [('ports', R), ('exclusive', '')], 'pads': [], 'peek': [('addr', R), ('len', '4')], 'poke': [('addr', R), ('hex', R)],
@@ -5735,6 +5785,8 @@ def run(sub, a, flags):
     if sub == 'good_build': return good_build()
     if sub == 'set_good': return set_good(a['tag'])
     if sub == 'deploy_fault': return deploy_fault(a['tag'], a['fault'])
+    if sub == 'ftp-ls': return ftp_ls(a['path'], a['dir'])
+    if sub == 'ftp-rm': return ftp_rm(a['names'], a['dir'])
     if sub == 'ensure_build': return ensure_build(a['tag'], _b(a['retry']), flags.get('--require-deployed', False), boot_strict=flags.get('--boot-strict', False))
     if sub == 'to_menu': return to_menu()
     if sub == 'menu_ready': return menu_ready()

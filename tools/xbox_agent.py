@@ -464,6 +464,107 @@ def c_deploy_ftp(a):
         ok = wait_until(lambda: NET.online(3), float(a.get('wait_game', 180)), 2.0)
         steps.append('telemetry back' if ok else 'telemetry NOT back (needs a level loaded? check the screen)')
     return {'steps': steps}
+# ---- #507: the game folder over the dashboard FTP (the telemetry 'Z' listing is one ~1000 B datagram with no paging, and there is no console delete) ----
+DASH_KEEP_FILES = ('default.xbe', 'dev.xbe', 'good.xbe', 'test.xbe', 'halo_hd.ini', 'h720boot.flg', 'crash.log', 'default.tbn', 'fanart.jpg', 'icon.png')    # never removed (hw.py keeps the same list: tests/host/test_rm_507.py)
+DASH_KEEP_DIRS = ('maps', 'bink', 'xdemos', '_resources')                       # the game's own folders (any name is also refused when it is a directory)
+DASH_ARCHIVE = 'archive/console-1207'                                           # under the project folder: local only, never on GitHub
+def dash_refusal(name):
+    """why D:\\<name> may not be removed (None when it may): a bare file name only, none of the kept files, not a game folder"""
+    if not isinstance(name, str) or not name.strip(): return 'empty name'
+    if any(c in name for c in '/\\:*?"<>|') or name.startswith('.') or '..' in name: return '%r: a bare file name in the game folder only' % name
+    if name.lower() in DASH_KEEP_FILES: return '%s is a kept file (boot chain / config / the game\'s own)' % name
+    if name.lower() in DASH_KEEP_DIRS: return '%s is a game folder' % name
+    return None
+def dash_isdir(f, path):
+    try: f.cwd(path); return True
+    except ftplib.error_perm: return False
+    finally:
+        try: f.cwd('/')
+        except Exception: pass
+def dash_find_dir(f, depth=4, cap=400):
+    """FTP path of the folder holding dev.xbe and good.xbe: breadth first from the FTP root (the dashboard's drive letters), at most `cap` folders looked at"""
+    q, seen = [('', 0)], 0
+    while q and seen < cap:
+        p, dp = q.pop(0); seen += 1
+        try: names = [n.split('/')[-1] for n in f.nlst(p or '/')]
+        except ftplib.error_perm: continue
+        low = {n.lower() for n in names}
+        if 'dev.xbe' in low and 'good.xbe' in low: return p or '/'
+        if dp >= depth: continue
+        for n in names:
+            c = p.rstrip('/') + '/' + n
+            if n not in ('.', '..') and dash_isdir(f, c): q.append((c, dp + 1))
+    return None
+def dash_entries(f, path):
+    """[[name, size, 'f'|'d']] of an FTP folder, sorted"""
+    out = []
+    for n in sorted(x.split('/')[-1] for x in f.nlst(path)):
+        c = path.rstrip('/') + '/' + n
+        if n in ('.', '..'): continue
+        out.append([n, None, 'd'] if dash_isdir(f, c) else [n, f.size(c), 'f'])
+    return out
+def dash_session(a, work):
+    """reboot to the dashboard (as c_deploy_ftp does), run work(ftp, dir, res) over FTP, then ALWAYS start dev.xbe again and wait for the telemetry (also after an FTP error).
+    One reboot for the whole list. An error is raised after the relaunch, with what was done."""
+    steps, res, err, f, d = [], {}, None, None, None
+    if NET.online(4):
+        NET.cmd(5, 0); steps.append('reboot sent'); wait_until(lambda: not NET.online(3), 15, 0.5)
+    if not wait_until(ftp_up, float(a.get('wait_ftp', 120)), 3.0): raise RuntimeError('dashboard FTP never came up (the console did not reach the dashboard)')
+    steps.append('ftp up')
+    try:
+        f = ftp(30); d = a.get('dir') or CFG['halo_dir'] or dash_find_dir(f)
+        if d: d = '/' + d.strip('/') if d.strip('/') else '/'
+        if not d: raise RuntimeError('halo_dir not found: no folder under the FTP root holds dev.xbe and good.xbe')
+        res['dir'] = d; res['halo_dir_set'] = bool(CFG['halo_dir'])
+        work(f, d, res)
+    except Exception as e: err = e
+    finally:
+        try:
+            if f: f.quit()
+        except Exception: pass
+    if d and d != '/':
+        try:
+            steps.append('launch: ' + json.dumps(c_launch({'xbe': d + '/dev.xbe'})))
+            ok = wait_until(lambda: NET.online(3), float(a.get('wait_game', 180)), 2.0)
+            steps.append('telemetry back' if ok else 'telemetry NOT back (check the screen)')
+        except Exception as e: steps.append('LAUNCH FAILED: %r (the console is on the dashboard)' % (e,))
+    else: steps.append('no relaunch: the game folder is unknown (the console is on the dashboard)')
+    res['steps'] = steps
+    if err: raise RuntimeError('%s | done: %s' % (err, json.dumps(res)))
+    return res
+def c_dash_ls(a):
+    """{'path': optional FTP folder, 'dir': optional game folder}: full listing of the game folder (or `path`) over the dashboard FTP; without dir and halo_dir the folder is found
+    (`dir` in the result = the value for config.json halo_dir). Reboots to the dashboard and starts dev.xbe again."""
+    def work(f, d, res): res['path'] = a.get('path') or d; res['entries'] = dash_entries(f, res['path']); res['count'] = len(res['entries'])
+    return dash_session(a, work)
+def c_dash_rm(a):
+    """{'names': [bare names], 'dir': optional}: for each name: SIZE, RETR into DASH_ARCHIVE (project folder), the local size must equal the FTP size, only then DELE. A refused name (dash_refusal),
+    a directory, a missing file or a size mismatch is left alone and says why. All names are checked BEFORE the reboot; one reboot for the list."""
+    names = a.get('names') or []
+    if isinstance(names, str): names = [x for x in names.split(',') if x]
+    if not names or len(names) > 60: raise ValueError('names: 1..60 bare file names')
+    for n in names:
+        why = dash_refusal(n)
+        if why: raise ValueError('refused, nothing sent: ' + why)
+    adir = ppath(DASH_ARCHIVE)
+    def work(f, d, res):
+        res['files'] = []; have = {x.split('/')[-1].lower(): x.split('/')[-1] for x in f.nlst(d)}
+        for n in names:
+            r = {'name': n, 'deleted': False}; res['files'].append(r); real = have.get(n.lower()); remote = d.rstrip('/') + '/' + (real or n)
+            if not real: r['skipped'] = 'not in the folder'; continue
+            if dash_isdir(f, remote): r['skipped'] = 'a directory'; continue
+            try: size = f.size(remote)
+            except ftplib.Error as e: r['skipped'] = 'SIZE failed: %s' % e; continue
+            if not size: r['skipped'] = 'FTP size %r (empty or unknown): not archived, not deleted' % (size,); continue
+            buf = io.BytesIO(); f.retrbinary('RETR ' + remote, buf.write); data = buf.getvalue(); r['ftp_size'] = size; r['archived_bytes'] = len(data)
+            if len(data) != size: r['skipped'] = 'archive size %d != FTP size %d: not deleted' % (len(data), size); continue
+            os.makedirs(adir, exist_ok=True); part = os.path.join(adir, real + '.part')
+            with open(part, 'wb') as o: o.write(data)
+            if os.path.getsize(part) != size: r['skipped'] = 'local file %d B != FTP size %d: not deleted' % (os.path.getsize(part), size); continue
+            os.replace(part, os.path.join(adir, real)); r['archive'] = DASH_ARCHIVE + '/' + real
+            f.delete(remote); r['deleted'] = True
+        res['remaining'] = [e[0] for e in dash_entries(f, d)]
+    return dash_session(a, work)
 def c_restart(a):
     log('restart requested'); time.sleep(0.5)
     if os.environ.get('HALO720_SUPERVISED'): os._exit(3)               # agent_supervisor.pyw starts it again (new code)
