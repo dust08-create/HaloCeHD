@@ -148,8 +148,8 @@ class Highlight(unittest.TestCase):
         with s.assertRaisesRegex(hw.HwError, 'load_after'): hw.to_game('c40', load_after='soon')
 
     def test_pricing_covers_the_menu_fallback_and_is_dearer_than_pc(s):
-        s.assertEqual(hw.to_game_step_s(300, 'highlight'), hw.to_game_step_s(300, 'menu'))
-        s.assertGreater(hw.to_game_step_s(300, 'highlight'), hw.to_game_step_s(300, 'pc'))
+        s.assertLess(hw.to_game_step_s(hw.highlight_timeout_s(), 'highlight'), hw.to_game_step_s(300, 'menu'))      # #597: its own plan, not the walk with three relaunches
+        s.assertGreater(hw.to_game_step_s(hw.highlight_timeout_s(), 'highlight'), hw.to_game_step_s(150, 'pc'))
         s.assertLess(hw.highlight_room(), hw.menu_room(hw.menu_plan('c40', 1, 1)))                 # five presses are cheaper than the walk to c40
 
 
