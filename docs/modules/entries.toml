@@ -2,7 +2,7 @@
 # `module = ["symbol", ...]`. A call from another module into a symbol not listed here is a finding of the `own`
 # gate check (tests/integ_own_baseline.txt grandfathers the current ones). All empty until the owner decides question 3 on #56.
 shadows = []
-culler = ["occ_sky_tiles", "occ_clear_tiles", "occ_sky_get", "occ_on_tick"]
+culler = ["occ_sky_tiles", "occ_clear_tiles", "occ_sky_get", "occ_on_tick", "occ_dec_test"]
 geaa = []
 gpu = ["sync_screen_alias", "loading_tick", "loading_present"]
 memory = ["dv_pool_alloc", "dv_contig_alloc", "dv_contig_free", "dv_page_alloc", "fr_pool_alloc", "fr_pool_free", "fr_check_mem", "fr_check_word"]
@@ -12,7 +12,7 @@ dev = ["hl_push", "hl_pop", "fr_assert"]
 playtest = []
 crash = ["hg_crashed", "hg_ini", "pt_kbc_arm", "rc_arm", "rc_test_frame"]
 filesystem = ["fz_mok", "fz_mbegin", "fz_note", "fx_avail", "fx_crc", "fx_hex", "fx_rename", "fx_rm", "fx_unlink"]
-fx = []
+fx = ["fx_decal"]
 hal = ["proj_view"]
 stock = []
 build = ["sse_sqrt", "sse_rsqrt", "occ_node_r", "fr_lock", "fr_unlock"]

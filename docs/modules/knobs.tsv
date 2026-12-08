@@ -1,5 +1,5 @@
 # docs/modules/knobs.tsv (D-proc-96, #133): one row per knob of the code map (`gate codemap`, the Knobs list of the module cards).
-# knob<TAB>class<TAB>lever id or -<TAB>why. class: lever = changes frame cost (trades some quality); fixed = no frame-cost effect (debug, correctness, owner settings). opt = always-on exact optimization with no visible or gameplay effect (nmx_on, obi_on, the scissors; D-arch-130, D-arch-138), or one whose visible change the owner judges negligible and names his OK in the row (D-arch-147); the lever check does not accept the class yet (#434 S1).
+# knob<TAB>class<TAB>lever id or -<TAB>why. class: lever = changes frame cost (trades some quality); fixed = no frame-cost effect (debug, correctness, owner settings). opt = always-on exact optimization with no visible or gameplay effect (nmx_on, obi_on, the scissors; D-arch-130, D-arch-138), or one whose visible change the owner judges negligible and names his OK in the row (D-arch-147); the lever check accepts it since #542 and does not judge whether a knob deserves it (the owner's row does).
 # A lever row names its LR_* id (src/gov.c enum) and that id must have an lr_ord row (the visibility rank lives only there). Only src/gov.c or the knob's owning module may write a lever knob.
 # The owner keeps this file. Rows whose why starts "unclassified: owner" are proposals the owner has not decided; they are fixed until he says otherwise (#133).
 SHD_BLUR_MAX_PX	fixed	-	unclassified: owner - shadow constant, saves GPU work without a stated quality trade
@@ -13,8 +13,9 @@ cm_req	fixed	-	debug / telemetry / test poke (dev flavours)
 cv0_hold	fixed	-	debug / telemetry / test poke (dev flavours)
 cv0_on	fixed	-	debug / telemetry / test poke (dev flavours)
 cv0_reset	fixed	-	debug / telemetry / test poke (dev flavours)
-dch_off	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
-dec_goff	fixed	-	unclassified: owner - culler exact-optimisation A/B or experiment, changes cost, no LR id
+dch_off	opt	-	the decal box cache is exact (a hit returns the box a miss computes; D-arch-138, #542): the poke 1 bypasses it for an A/B
+dec_goff	opt	-	the decal stacking grid gives the verdicts of the linear pass (D-arch-138, #542): the poke 1 selects the linear pass for an A/B
+dec_stack	opt	-	decals of one tag drawn on one spot, 2 layers (the governor decal LOD draws 1); runs only under ADAPTIVE QUALITY and counts as governor time; owner OK D-arch-126 / D-arch-146 (12-06, 12-07): "yes this should stay as part of the adaptive quality knob scaling" (D-arch-147, #542)
 g_aa1p	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
 g_aa1x_en	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
 g_fbpool_bump	fixed	-	memory sizing or enable, no per-frame work change

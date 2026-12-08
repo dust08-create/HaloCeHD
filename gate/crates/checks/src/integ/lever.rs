@@ -3,11 +3,14 @@
 //!
 //! `docs/modules/knobs.tsv` (`knob<TAB>class<TAB>lever id or -<TAB>why`, `#` lines and blank lines ignored, kept by the
 //! owner) has one row per knob of the code map (`codemap::shape::controls`, the list the module cards print). The class
-//! is `lever` (changes frame cost, so it trades quality) or `fixed` (no frame-cost effect: debug, correctness, owner
-//! settings). The visibility rank lives only in `lr_ord` of `src/gov.c`; the table never copies it.
+//! is `lever` (changes frame cost, so it trades quality), `fixed` (no frame-cost effect: debug, correctness, owner
+//! settings) or `opt` (an always-on optimization: exact, or one whose visible change the owner judges negligible and
+//! names his OK in the row; D-arch-138, D-arch-147; the check does not judge whether a knob deserves `opt`, the owner's
+//! row does, and a lever id on an `opt` row is a finding like on a `fixed` row). The visibility rank lives only in
+//! `lr_ord` of `src/gov.c`; the table never copies it.
 //!
 //! Keys (set baseline `tests/integ_lever_baseline.txt`): `unlisted <knob>` (no row), `class <knob>` (a class that is
-//! neither `lever` nor `fixed`, or a lever id on a `fixed` row, or `-` on a `lever` row), `lever <knob>` (the id is not in
+//! none of `lever`, `fixed`, `opt`, or a lever id on a `fixed` row, or `-` on a `lever` row), `lever <knob>` (the id is not in
 //! the `LR_*` enum of gov.c, or the enum id has no `LR_RK(rank, id)` row in `lr_ord`), `write <knob> <path>:<fn>` (a
 //! `lever` knob written by a function that is neither in `src/gov.c` nor in the knob's owning module; writers are the
 //! code map's lexical writes, so host-side pokes from `tools/hw.py` are not seen). A malformed table, a duplicate row or
@@ -28,7 +31,7 @@ pub const NAME: &str = "lever";
 const TABLE: &str = "docs/modules/knobs.tsv";
 const GOV: &str = "src/gov.c";
 
-const HEADER: &str = "lever knobs (#133, D-arch-18 check 4, D-proc-96, #56): `unlisted K` has no row in docs/modules/knobs.tsv; `class K` has a class other than lever / fixed or a lever id that does not match it; `lever K` names an id that is not in the LR_* enum of src/gov.c or has no lr_ord row; `write K path:fn` writes a lever knob outside src/gov.c and the knob's owning module.\n\
+const HEADER: &str = "lever knobs (#133, D-arch-18 check 4, D-proc-96, #56): `unlisted K` has no row in docs/modules/knobs.tsv; `class K` has a class other than lever / fixed / opt or a lever id that does not match it; `lever K` names an id that is not in the LR_* enum of src/gov.c or has no lr_ord row; `write K path:fn` writes a lever knob outside src/gov.c and the knob's owning module.\n\
 A baseline only shrinks: fix the table or move the write, then delete the row.";
 
 /// One row of knobs.tsv.
@@ -96,8 +99,8 @@ fn findings(
             continue;
         };
         let lever = row.class == "lever";
-        if !lever && row.class != "fixed" {
-            out.insert(format!("class {}", k.name), format!("class `{}` is neither lever nor fixed (grandfathered, #133)", row.class));
+        if !lever && row.class != "fixed" && row.class != "opt" {
+            out.insert(format!("class {}", k.name), format!("class `{}` is none of lever, fixed, opt (grandfathered, #133)", row.class));
         } else if lever == (row.id == "-") {
             out.insert(format!("class {}", k.name), format!("a {} row has lever id `{}` (grandfathered, #133)", row.class, row.id));
         }
@@ -230,6 +233,17 @@ mod tests {
         assert!(fails(&t).iter().any(|l| l.contains("new key class a_fix")), "fixed with an id");
         t.put(TABLE, &TSV.replace("\tlever\tLR_X", "\tlever\t-"));
         assert!(fails(&t).iter().any(|l| l.contains("new key class a_knob")), "lever without an id");
+    }
+
+    #[test]
+    fn opt_class_is_known_and_an_unknown_class_still_fails() {
+        let t = repo("lever-opt");
+        t.put(TABLE, &TSV.replace("a_fix\tfixed\t-", "a_fix\topt\t-"));
+        assert!(matches!(judge(&t), Outcome::Pass(_)), "opt with no id: {:?}", judge(&t));
+        t.put(TABLE, &TSV.replace("a_fix\tfixed\t-", "a_fix\topt\tLR_X"));
+        assert!(fails(&t).iter().any(|l| l.contains("new key class a_fix")), "opt with an id");
+        t.put(TABLE, &TSV.replace("a_fix\tfixed\t-", "a_fix\toptional\t-"));
+        assert!(fails(&t).iter().any(|l| l.contains("new key class a_fix")), "an unknown class");
     }
 
     #[test]

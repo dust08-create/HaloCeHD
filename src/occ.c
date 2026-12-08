@@ -328,6 +328,7 @@ void occ_publish(void)
 #include "occ_level.c"
 #include "occ_objects.c"
 #include "occ_scenery.c"
+#include "fx_decal.c"                    /* the fx module: the decal entry, its box cache and stacking limit (was in occ_scenery.c, #542) */
 #include "occ_pbj.c"
 u32 cbsp_sse = 1;                         /* governor (asm/52_cbsp.asm): SSE node test in the collision BSP vector recursion */
 #include "interp.c"

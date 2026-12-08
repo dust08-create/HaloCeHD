@@ -15,6 +15,8 @@ Opaque BSP draw call 0x78654 redirects the stock 0x7A2F0 draw; caster culling ow
 
 Files: `src/asm/45_occ_glue.asm`, `src/asm/52_cbsp.asm`, `src/dev/cv0.c`, `src/dev/gocc.c`, `src/occ.c`, `src/occ_cull.c`, `src/occ_draw.c`, `src/dev/occ_hyb.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_raster.c`, `src/occ_scenery.c`, `src/occ_tests.c`.
 
+Decals (#542, S1 of #434, D-arch-131): the culler owns only the decal occlusion test `occ_dec_test(box, datum, first)` (`src/occ_tests.c`, built like `occ_light`: key, temporal visible skip `vt_*`, box projection `box8`, hi-Z scan `box_hidden`; it replaces `occ_aabb`). The caller is `fx_decal` (module [fx](fx.md)), which owns the box cache and the draw gate. Meter `CULL_DEC` (REL, under `CULL`; 1 decal in 8 timed, exact counts, scaled by the frame close and added to `CULL`) times the key, the skip test and the projection; the hi-Z scan inside is `CULL_RECT`'s own leaf, so it is not counted twice. Decals no longer show in `occ_scenery.c`. `dec_wrap` (45_occ_glue.asm) keeps its pre-test on `g_occ_on` / `g_popts_on`; only its call target changed (`fx_decal`); S2 deletes the pre-test.
+
 ## Does NOT own
 
 Shadow receiver scissoring belongs to shadows; AA edge selection belongs to GEAA.

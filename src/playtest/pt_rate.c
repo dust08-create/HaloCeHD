@@ -63,8 +63,7 @@ void rate_apply(void)
     default:      gov_cl_lv[CL_AI] = s; break;
     }
     gcs_apply();
-    gov_lod_k = gov_odt_en ? gov_lod_tab[gov_lv[GL_SHD] > 4u ? 4u : gov_lv[GL_SHD]] : 1.0f;
-    gov_shd_lv = gov_shd_en ? gov_lv[GL_SHD] : 0u;
+    gov_pub();
 }
 /* label "RATE <lever> step n/max" (utf16, 0-terminated) into out[80] */
 static u32 rate_put(u16 *o, u32 n, const char *t) { while (*t && n < 78u) o[n++] = (u16)(u8)*t++; return n; }

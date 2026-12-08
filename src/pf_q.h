@@ -70,6 +70,10 @@ enum { PL_NONE, PL_LTRI, PL_RAD, PL_DEC, PL_RES, PL_ODT, PL_GEAA, PL_IP, PL_PTL,
     X(CULL_RAS,  DEV,  SPAN,  CULL,      NONE)   /* the raster of the BSP occluder draw (ex occ_rast_cyc) */ \
     X(CULL_HYB,  DEV,  SPAN,  CULL,      NONE)   /* the hybrid GPU path: submit + readback CPU (occ_hyb.c); a sibling of the spans, NOT inside a CULL span (hyb_e / hyb_collect run outside them) */ \
     X(GEAA_CTR,  REL,  SPAN,  GEAA_REC,  NONE)   /* GEAA (#341 S3): the frame-contrast read (sc_poll), booked exactly (once per frame), inside REC. The one SEAM value = the hook (thunk, net of waits) + REC */ \
+    /* the decals (#542, S1 of #434; D-arch-126, D-arch-131): three sampled LEAVES (1 call in 8 timed, exact counts; pf_cyc covers the timed calls, pf_frame scales them) */ \
+    X(DEC_BOX,   REL,  SPAN,  REST,      NONE)   /* fx_decal.c dec_box: the box cache and the decal's box, centre and size; inside REST (the decal draw is in no other bucket) */ \
+    X(CULL_DEC,  REL,  SPAN,  CULL,      OPATH)  /* occ_tests.c occ_dec_test: the decal's occlusion test (key, skip test, box projection; its hi-Z scan is CULL_RECT's); added to CULL */ \
+    X(GOV_DEC,   REL,  SPAN,  GOV,       DEC)    /* fx_decal.c: the governor's decal LOD and the stacking limit (dec_stack, under ADAPTIVE QUALITY); added to GOV (D-arch-146) */ \
     /* the stats PAGE quantities (S5b, #350 of #342; D-arch-112: timings and event counts only). Per-frame rows (PACE_WAIT, OVL_CPU: the asm hooks add CYCLES to pf_cyc, TEAR: events to pf_cnt)
      * are closed by pf_frame into pf_us and into the page's period sum pf_ps (the page reads that sum, the formatter clears it); sample rows (the GPU read-back, frame-2) are added by gpu_frame
      * into pf_ps / pf_pn (us sums / samples) and the phases into the IDX arrays pf_gph_us / pf_gph_cpu; MK and UPSC hold the last sample in pf_us */ \

@@ -106,17 +106,35 @@ static __attribute__((noinline)) u32 box8(const float *b, float *o)
     }
     return 0;
 }
-/* b = x0 x1 y0 y1 z0 z1 (Halo's AABB layout) */
-static u32 occ_aabb(const float *b)
+/* The decal box entry (fx_decal.c; the culler owns this test, #542 S1, D-arch-126), built like occ_light: b = x0 x1 y0 y1 z0 z1 (Halo's AABB layout) of one decal,
+ * d = its datum, first = its first vertex (the two identify it for the temporal skip). 1 = hidden. A decal found visible is not tested again for 3-8 frames (vt).
+ * CULL_DEC (REL, under CULL; 1 decal in 8 timed, exact counts) times the key, the skip test and the box projection; the hi-Z scan after it is CULL_RECT's own leaf,
+ * so it is not counted twice. The verdicts are those of the former occ_aabb: behind the camera = hidden (frust), a corner nearer than ZN = drawn. */
+u32 occ_dec_test(const float *b, const u8 *d, u32 first)
 {
     float o[6];
-    u32 n;
-    rtype = 4;
-    if (!occ_valid) return 0;
-    n = box8(b, o);
-    if (n == 1u) { occ_st.frust++; return 1; }           /* wholly behind the camera */
-    if (n) return 0;                                      /* crosses the near plane */
-    return box_hidden(o[0], o[1], o[2], o[3], o[4]);
+    u32 vk, n, h;
+#ifdef TELEM
+    u32 t_ = 0, f_ = occ_st.frust;                        /* M4b upside */
+#endif
+    {
+        PF_LEAF(CULL_DEC);
+        vk = vt_key(6, (u32)d ^ (fbits(b[0]) << 3), fbits(b[2]) ^ (fbits(b[4]) << 7) ^ first);
+        if (vt_recent(vk)) return 0;
+#ifdef TELEM
+        t_ = T0D_UPON ? rdtsc32() : 0;
+#endif
+        rtype = 4;
+        n = occ_valid ? box8(b, o) : 2u;
+    }
+    if (n == 1u) { occ_st.frust++; h = 1; }              /* wholly behind the camera */
+    else if (n) h = 0;                                    /* crosses the near plane (or no buffer) */
+    else h = box_hidden(o[0], o[1], o[2], o[3], o[4]);
+#ifdef TELEM
+    if (t_) t0d_test(2, t_, f_, h != 0);
+#endif
+    vt_mark(vk, h != 0);
+    return h != 0;
 }
 
 /* object datum (render list): sphere +0x50 / +0x5C */

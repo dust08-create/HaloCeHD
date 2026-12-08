@@ -107,7 +107,8 @@
   ],
   "fx": [
     "src/asm/43_lights.asm",
-    "src/asm/46_sky.asm"
+    "src/asm/46_sky.asm",
+    "src/fx_decal.c"
   ],
   "hal": [
     "src/hal/*"

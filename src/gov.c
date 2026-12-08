@@ -112,6 +112,22 @@ u32 gov_odt_en;                           /* governor object detail lever allowe
                                            * kept by the governor, GPU 30.8-30.9 ms either way = no measurable gain -> off by
                                            * default, like the shadow LOD; PC-pokeable) */
 static const float gov_lod_tab[5] = { 1.0f, 0.8f, 0.64f, 0.5f, 0.4f };
+/* the decal LOD (lever GL_DEC, ADAPTIVE QUALITY; D-arch-137: the governor owns the steps, fx_decal.c only reads what gov_pub publishes): a decal smaller than k x its distance is skipped */
+static const float dec_lod_k[5] = { 0.0f, 0.004f, 0.008f, 0.016f, 0.03f };   /* min size / distance (~2.5 .. 20 px at 720p) */
+u32 gov_dec_lv;                           /* published decal LOD level (gov_lv[GL_DEC]); fx_decal.c: 0 = no LOD, > 0 = also the 1 layer stacking limit */
+float gov_dec_k2;                         /* published square of that level's dec_lod_k (the LOD compare is size^2 < k^2 x distance^2) */
+/* the governor's levels that other modules read as plain values: the object detail factor and shadow level (asm), the decal level and LOD factor (fx_decal.c). The ONE publish (it
+ * replaces the two copies of gov_frame and rate_apply): gov_frame calls it once the allowed levels are set, rate_apply (playtest rating builds) after it pins one. A level the window
+ * decision changes later in gov_frame is published by the next call, one frame on, as the object detail factor always was. */
+static void gov_pub(void)
+{
+    u32 lv = gov_lv[GL_DEC];
+    float k = dec_lod_k[lv > 4u ? 4u : lv];
+    gov_lod_k = gov_odt_en ? gov_lod_tab[gov_lv[GL_SHD] > 4u ? 4u : gov_lv[GL_SHD]] : 1.0f;
+    gov_shd_lv = gov_shd_en ? gov_lv[GL_SHD] : 0u;
+    gov_dec_lv = lv;
+    gov_dec_k2 = k * k;
+}
 u32 gov_allow;                            /* bit per lever (asm writes every frame) */
 u32 gov_meter[GL_N];                      /* asm: CPU us of the lever's work this frame ([0] unused: the culler's CPU is pf_us[PQ_CULL] since #339; GL_OCC reserved) */
 /* governor (design r1 §3 / §6, r3 decision 1): the culler's PATH = which depth source fills occ_zb for the shared core. The
@@ -1173,8 +1189,7 @@ void gov_frame(u32 frame_us, u32 cpu_us, u32 gpu_wait_us, u32 gpu_us, u32 target
     if ((gov_allow & GOV_AQ) && !seam_sbud) gov_allow |= GBIT(GL_SEAM);  /* the GEAA lever = ADAPTIVE QUALITY on + the budget in lever mode */
     gl[GL_SEAM].max = (u8)(seam_sbgx ? (seam_sbgx < 7u ? seam_sbgx : 7u) : 6u);   /* (<= 7: telem window probe bits 1-3) */
     for (i = 0; i < GL_N; i++) if (!(gov_allow & GBIT(i))) gov_lv[i] = 0;
-    gov_lod_k = gov_odt_en ? gov_lod_tab[gov_lv[GL_SHD] > 4u ? 4u : gov_lv[GL_SHD]] : 1.0f;
-    gov_shd_lv = gov_shd_en ? gov_lv[GL_SHD] : 0u;
+    gov_pub();
     gl[GL_RES].max = (u8)(gov_res_steps > 255u ? 255u : gov_res_steps);
     if (gov_lv[GL_RES] > gov_res_steps) gov_lv[GL_RES] = gov_res_steps;
     if (!active || frame_us > 250000u || !target_us) {

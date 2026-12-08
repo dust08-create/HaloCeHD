@@ -776,7 +776,7 @@ dec_wrap:
     push    dword [esp + 48]                  ; count
     push    dword [esp + 48]                  ; first (esp moved by 8)
     push    esi
-    call    OCC_occ_decal
+    call    OCC_fx_decal
     add     esp, 16
     call    occ_xrest
     mov     [dec_res], eax

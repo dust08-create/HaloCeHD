@@ -1131,7 +1131,7 @@ fn refine(ix: &Index, rows: &mut Vec<MemRow>, recs: &mut Records) -> Result<(), 
                 row.optional = true;
             }
         }
-        if file == "src/occ_scenery.c" && ["dch_alloc", "dch_slot"].contains(&src) {
+        if file == "src/fx_decal.c" && ["dch_alloc", "dch_slot"].contains(&src) {
             apply(row, "persistent (lazy)", "dch_t null guard; shared decal cache retained", &file, "if (dch_t) return 1")?;
         }
         if (file == "src/tick.c" && ["tkd_alloc", "nmx_pre", "tkd_pre", "tkd_vclass"].contains(&src))

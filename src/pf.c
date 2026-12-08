@@ -161,11 +161,12 @@ static u32 pf_scale(u32 c, u32 n, u32 s)              /* c cycles of s timed cal
     __asm__("mull %%ebx\n\tdivl %%ecx" : "=a"(q), "=d"(n) : "0"(c), "b"(n), "c"(s) : "cc");
     return q;
 }
-static u32 pf_rect_cyc(void)                         /* obj_rect0's cycles x calls / timed calls (calls 0, 8, 16 ... are timed: (n + 7) / 8) */
+static u32 pf_leaf_cyc(u32 q)                         /* a PF_LEAF's cycles x calls / timed calls (calls 0, 8, 16 ... are timed: (n + 7) / 8) */
 {
-    u32 n = pf_cnt[PQ_CULL_RECT];
-    return pf_scale(pf_cyc[PQ_CULL_RECT], n, (n + 7u) >> 3);
+    u32 n = pf_cnt[q];
+    return pf_scale(pf_cyc[q], n, (n + 7u) >> 3);
 }
+#define pf_rect_cyc() pf_leaf_cyc(PQ_CULL_RECT)          /* obj_rect0 */
 /* the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll */
 PF_CO u32 pf_rec_cyc(void)
 {
@@ -354,8 +355,14 @@ PF_CO static void pf_frame(u32 frame_us, u32 cpu_us, u32 gw_us, u32 active)
     pf_us[PQ_FRAME_CPU] = cpu_us; pf_us[PQ_FRAME_WALL] = frame_us; pf_us[PQ_GPU_WAITED] = gw_us;
     {   /* the culler (#339 S2): its spans + the sampled obj_rect0 leaf scaled by its exact count; the children are inside it */
 #ifdef TELEM
-        pf_stamps_rect_last = 2u * ((pf_cnt[PQ_CULL_RECT] + 7u) >> 3);
+        pf_stamps_rect_last = 2u * (((pf_cnt[PQ_CULL_RECT] + 7u) >> 3) + ((pf_cnt[PQ_CULL_DEC] + 7u) >> 3) + ((pf_cnt[PQ_DEC_BOX] + 7u) >> 3) + ((pf_cnt[PQ_GOV_DEC] + 7u) >> 3));
 #endif
+        pf_cyc[PQ_CULL_DEC] = pf_leaf_cyc(PQ_CULL_DEC);   /* the decal leaves (#542): scaled in place; the occlusion test is culling, the LOD and the stacking limit are governor time (D-arch-126) */
+        pf_cyc[PQ_DEC_BOX] = pf_leaf_cyc(PQ_DEC_BOX);
+        pf_cyc[PQ_GOV_DEC] = pf_leaf_cyc(PQ_GOV_DEC);
+        pf_cyc[PQ_CULL] += pf_cyc[PQ_CULL_DEC]; pf_cyc[PQ_GOV] += pf_cyc[PQ_GOV_DEC];
+        pf_us[PQ_CULL_DEC] = pf_cyc[PQ_CULL_DEC] / k; pf_us[PQ_DEC_BOX] = pf_cyc[PQ_DEC_BOX] / k; pf_us[PQ_GOV_DEC] = pf_cyc[PQ_GOV_DEC] / k;
+        pf_cyc[PQ_CULL_DEC] = pf_cyc[PQ_DEC_BOX] = pf_cyc[PQ_GOV_DEC] = 0; pf_cnt[PQ_CULL_DEC] = pf_cnt[PQ_DEC_BOX] = pf_cnt[PQ_GOV_DEC] = 0;
         pf_cyc[PQ_CULL_RECT] = pf_rect_cyc();             /* (the leaf scaled in place) */
         pf_cyc[PQ_CULL] += pf_cyc[PQ_CULL_RECT];          /* (spans + the scaled leaf) */
 #ifdef TELEM

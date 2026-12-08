@@ -5,13 +5,16 @@
 Reduce unnecessary light shading through conservative scissor bounds (`lgt_rdraw`).
 Measure sky visibility and skip covered sky work (`sky_probe`).
 Preserve stock appearance while avoiding work outside contributing pixels.
+Gate the decal draw (`fx_decal`): skip decals that are hidden, too small for the governor level, or stacked on one spot.
 
 ## Owns
 
 `src/asm/43_lights.asm`, `src/asm/46_sky.asm`; light-volume state, sky visibility test grid and legacy scissor calls.
 Light paths 0x93C00/0x93DD0 collect BSP through 0x544D0/0x547A0; sky stock draw 0xA26B0 is called at 0x18014C (assembly file headers, patch table).
 
-Files: `src/asm/43_lights.asm`, `src/asm/46_sky.asm`.
+Decals (#542, S1 of #434, D-arch-131): `src/fx_decal.c` owns the entry `fx_decal` (replaces `occ_decal`; called by `dec_wrap`, 45_occ_glue.asm, hook 0x7C1BF), `dec_box` (the per-decal box cache `dch_*`, 1024 entries, and the box, centre and size: once per decal; meter `DEC_BOX`, inside REST) and `dec_stacked` (the stacking limit, knob `dec_stack` = 2 layers, grid `dec_g*`; meter `GOV_DEC`, governor time, D-arch-126 / D-arch-146). Per decal, in main's order: cached reject, box, occlusion (`occ_dec_test`, culler, meter `CULL_DEC`), governor LOD (reads `gov_dec_lv` / `gov_dec_k2` that gov.c publishes, D-arch-137), stacking. The box cache entry keeps a spare bit `DCH_CUT` for the 4 px cut's hysteresis (S2, D-arch-149), unused now. SIMD: none; after its box a decal costs about 10 scalar operations and packing them gains nothing. The three meters time 1 decal in 8 with exact counts (`PF_LEAF`). Output is unchanged by the split; proof is hardware counters and pictures (the emulator decal checks were deleted in #376).
+
+Files: `src/asm/43_lights.asm`, `src/asm/46_sky.asm`, `src/fx_decal.c`.
 
 ## Does NOT own
 
@@ -22,6 +25,7 @@ Governor owns quality reduction decisions; these passes must not duplicate the a
 
 Stock light collection/draw hooks enter `lgt_*` and `lgt_rdraw`; sky hooks use `sky_probe` and the existing frame markers.
 `rd_any` separates the light path from shadow receiver dispatch (`src/asm/43_lights.asm`, `src/asm/45_occ_glue.asm`).
+`dec_wrap` (45_occ_glue.asm) calls `fx_decal`, which calls the culler's `occ_dec_test` (listed in entries.toml).
 
 ## Budgets
 
