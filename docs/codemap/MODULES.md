@@ -3054,12 +3054,12 @@ flowchart LR
 ## src/occ_tests.c
 occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
 
-- Exports / asm entry labels (source candidates): `occ_bsp1_check`, `occ_light`, `occ_obj_rect`, `occ_sky_get`, `occ_sky_rects`, `occ_sky_tiles`, `occ_sphere`
+- Exports / asm entry labels (source candidates): `occ_bsp1_check`, `occ_clear_tiles`, `occ_light`, `occ_obj_rect`, `occ_sky_get`, `occ_sky_rects`, `occ_sky_tiles`, `occ_sphere`
 - Exported data (source candidates): `occ_chk_i`, `occ_mism`, `occ_vt_on`
 - Calls modules: `src/dev/t0d.c`, `src/helpers.h`, `src/occ.c`, `src/occ_raster.c`
 - Called by modules: `src/asm/43_lights.asm`, `src/asm/45_occ_glue.asm`, `src/asm/46_sky.asm`, `src/gpu_own.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_scenery.c`, `src/seam_pf.c`
-- Reads (candidate): `b8_0`, `b8k`, `cP`, `h`, `hiz`, `hiz_ok`, `hizx`, `hyb_used`, `i`, `k`, `nrng`, `occ_chk_i`, `occ_frame_no`, `occ_mism`, `occ_rbc`, `occ_st`, `occ_valid`, `occ_vt_on`, `occ_win_id`, `occ_zb`, `popc8`, `rng`, `rtype_sph`, `skc`, `sky_hi`, `sky_lo`, `sky_open`, `struct`, `sxk`, `syk`, `tx0`, `ty1`, `v`, `zx0`, `zx1`
-- Writes (candidate, includes pointer arguments): `b8_0`, `h`, `hiz`, `hizx`, `hyb_used`, `i`, `k`, `occ_chk_i`, `occ_mism`, `occ_st`, `rtype`, `skc`, `sky_hi`, `sky_lo`, `ty1`, `v`, `zx0`
+- Reads (candidate): `b8_0`, `b8k`, `best`, `cP`, `clr_n`, `clr_rc`, `h`, `hiz`, `hiz_ok`, `hizx`, `hyb_used`, `i`, `k`, `nrng`, `occ_chk_i`, `occ_frame_no`, `occ_mism`, `occ_rbc`, `occ_st`, `occ_valid`, `occ_vt_on`, `occ_win_id`, `occ_zb`, `rng`, `rtype_sph`, `skc`, `struct`, `sxk`, `syk`, `tx0`, `ty1`, `v`
+- Writes (candidate, includes pointer arguments): `b8_0`, `best`, `clr_keep`, `clr_n`, `clr_rc`, `h`, `hiz`, `hizx`, `hyb_used`, `i`, `k`, `occ_chk_i`, `occ_mism`, `occ_st`, `rtype`, `skc`, `ty1`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_SKY`
 - Ownership regions (ids do not imply order): none observed

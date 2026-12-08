@@ -254,7 +254,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **OCC_occ_zb** — allocation via fr_pool_alloc;
   - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:129`; owner: `src/asm/45_occ_glue.asm`; size/formula: `OCC_ZB_BYTES`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/asm/45_occ_glue.asm:86 occ_collect`, `src/asm/60_debug_tools.asm:841 occ_dump_write`, `src/dev/burst.c:212 bu_g0snap`, `src/dev/gocc.c:222 gocc_calib`, `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:540 hyb_collect`, `src/dev/occ_hyb.c:567 hyb_verify`, `src/occ.c:230 occ_frame`, `src/occ_cull.c:85 tri_exact`, `src/occ_raster.c:113 raster`, `src/occ_raster.c:238 occ_hiz_build`, `src/occ_raster.c:27 rt_reset`, `src/occ_raster.c:327 box_hidden0`, `src/occ_tests.c:174 obj_rect0`, `src/occ_tests.c:287 occ_sky_rects`, `src/seam.c:1414 se_occq`, `src/seam.c:1421 se_cand_probe`
+  - Readers (candidate): `src/asm/45_occ_glue.asm:86 occ_collect`, `src/asm/60_debug_tools.asm:841 occ_dump_write`, `src/dev/burst.c:212 bu_g0snap`, `src/dev/gocc.c:222 gocc_calib`, `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:540 hyb_collect`, `src/dev/occ_hyb.c:567 hyb_verify`, `src/occ.c:230 occ_frame`, `src/occ_cull.c:85 tri_exact`, `src/occ_raster.c:113 raster`, `src/occ_raster.c:238 occ_hiz_build`, `src/occ_raster.c:27 rt_reset`, `src/occ_raster.c:327 box_hidden0`, `src/occ_tests.c:174 obj_rect0`, `src/seam.c:1414 se_occq`, `src/seam.c:1421 se_cand_probe`
   - Writers (candidate): `src/asm/45_occ_glue.asm:86 occ_collect`, `src/dev/occ_hyb.c:540 hyb_collect`, `src/seam.c:1421 se_cand_probe`
 - **OCC_occ_log** — allocation via fr_pool_alloc;
   - Allocation / declaration / doc: `src/asm/45_occ_glue.asm:136`; owner: `src/asm/45_occ_glue.asm`; size/formula: `OCC_LOG_N * 12`
@@ -2679,8 +2679,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:1033 tl_freport`, `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:168 gown_rawok`, `src/gpu_own.c:381 gown_ckf`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/gpu_own.c:502 gown_begin_chk`, `src/gpu_own.c:519 gown_region_done`, `src/gpu_own.c:541 gown_frame`, `src/gpu_own.c:551 gown_pbj_race`, `src/gpu_own.c:563 gown_dpc_hook`
   - Writers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:1033 tl_freport`, `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:168 gown_rawok`, `src/gpu_own.c:381 gown_ckf`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/gpu_own.c:541 gown_frame`, `src/gpu_own.c:551 gown_pbj_race`
-- **gown_rc** — array; 0 none open, n band rects, -1 mostly open = the full clear)
-  - Allocation / declaration / doc: `src/gpu_own.c:275`; owner: `src/gpu_own.c`; size/formula: `(8 * 4) * sizeof(s32)`
+- **gown_rc** — array; 0 none open, n exact tile-run rects (at most 16), -1 mostly open = the full clear)
+  - Allocation / declaration / doc: `src/gpu_own.c:275`; owner: `src/gpu_own.c`; size/formula: `(16 * 4) * sizeof(s32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/gpu_own.c:276 gown_clrfix`
   - Writers (candidate): `src/gpu_own.c:276 gown_clrfix`
@@ -2974,12 +2974,12 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **zx0** — array; window wrote, hi-Z / sky rects skip the untouched texels (the buffer stays all-zero outside the spans)
   - Allocation / declaration / doc: `src/occ.c:213`; owner: `src/occ.c`; size/formula: `(OH) * sizeof(u8)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ.c:215 zspan`, `src/occ.c:230 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`, `src/occ_tests.c:287 occ_sky_rects`
-  - Writers (candidate): `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:540 hyb_collect`, `src/occ.c:215 zspan`, `src/occ.c:230 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`, `src/occ_tests.c:287 occ_sky_rects`
+  - Readers (candidate): `src/occ.c:215 zspan`, `src/occ.c:230 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`
+  - Writers (candidate): `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:540 hyb_collect`, `src/occ.c:215 zspan`, `src/occ.c:230 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`
 - **zx1** — array; window wrote, hi-Z / sky rects skip the untouched texels (the buffer stays all-zero outside the spans)
   - Allocation / declaration / doc: `src/occ.c:213`; owner: `src/occ.c`; size/formula: `(OH) * sizeof(u8)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ.c:215 zspan`, `src/occ.c:230 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`, `src/occ_tests.c:287 occ_sky_rects`
+  - Readers (candidate): `src/occ.c:215 zspan`, `src/occ.c:230 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`
   - Writers (candidate): `src/dev/gocc.c:261 gocc_fill`, `src/dev/occ_hyb.c:540 hyb_collect`, `src/occ.c:215 zspan`, `src/occ.c:230 occ_frame`, `src/occ_raster.c:238 occ_hiz_build`
 
 ## src/occ_cull.c
@@ -3112,7 +3112,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **hiz** — array;
   - Allocation / declaration / doc: `src/occ_raster.c:235`; owner: `src/occ_raster.c`; size/formula: `(TH * TW) * sizeof(u16)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ_cull.c:166 tri_hidden0`, `src/occ_cull.c:85 tri_exact`, `src/occ_raster.c:327 box_hidden0`, `src/occ_tests.c:174 obj_rect0`
+  - Readers (candidate): `src/occ_cull.c:166 tri_hidden0`, `src/occ_cull.c:85 tri_exact`, `src/occ_raster.c:327 box_hidden0`, `src/occ_tests.c:174 obj_rect0`, `src/occ_tests.c:358 occ_sky_rects`
   - Writers (candidate): `src/occ_cull.c:166 tri_hidden0`, `src/occ_raster.c:238 occ_hiz_build`, `src/occ_raster.c:327 box_hidden0`, `src/occ_tests.c:174 obj_rect0`
 - **hizx** — array;
   - Allocation / declaration / doc: `src/occ_raster.c:236`; owner: `src/occ_raster.c`; size/formula: `(TH * TW) * sizeof(u16)`
@@ -3180,26 +3180,11 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 
 ## src/occ_tests.c
 
-- **sky_open** — array;
-  - Allocation / declaration / doc: `src/occ_tests.c:276`; owner: `src/occ_tests.c`; size/formula: `(OH) * (OW / 8) * sizeof(u8)`
+- **clr_rc** — array;
+  - Allocation / declaration / doc: `src/occ_tests.c:286`; owner: `src/occ_tests.c`; size/formula: `(CLR_RECTS * 4) * sizeof(s32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ_tests.c:287 occ_sky_rects`
-  - Writers (candidate): none observed
-- **sky_lo** — array;
-  - Allocation / declaration / doc: `src/occ_tests.c:277`; owner: `src/occ_tests.c`; size/formula: `(OH) * sizeof(s16)`
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ_tests.c:287 occ_sky_rects`
-  - Writers (candidate): `src/occ_tests.c:287 occ_sky_rects`
-- **sky_hi** — array;
-  - Allocation / declaration / doc: `src/occ_tests.c:277`; owner: `src/occ_tests.c`; size/formula: `(OH) * sizeof(s16)`
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ_tests.c:287 occ_sky_rects`
-  - Writers (candidate): `src/occ_tests.c:287 occ_sky_rects`
-- **popc8** — array;
-  - Allocation / declaration / doc: `src/occ_tests.c:278`; owner: `src/occ_tests.c`; size/formula: `(256) * sizeof(const u8)`
-  - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/occ_tests.c:287 occ_sky_rects`
-  - Writers (candidate): none observed
+  - Readers (candidate): `src/occ_tests.c:358 occ_sky_rects`, `src/occ_tests.c:415 occ_sky_tiles`
+  - Writers (candidate): `src/occ_tests.c:358 occ_sky_rects`, `src/occ_tests.c:415 occ_sky_tiles`
 
 ## src/pf.c
 

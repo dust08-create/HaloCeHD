@@ -252,6 +252,9 @@ All C functions are included, including static helpers; purpose groups are name/
 - `static inline void span4t(u16 *p, int q, int n, u16 *p2, int q2, const s32 *dq4)` — `src/occ_raster.c:64`; idempotent) in one asm block: constants loaded once, no second call; flavour: all
 - `static void raster(const float *a, const float *b, const float *c)` — `src/occ_raster.c:113`; ; flavour: all
 - `void occ_scen_raster(void)` — `src/occ_scenery.c:259`; occ_fhook, after the BSP walk: rasterize the cached scenery drawn last frame, nearest first; flavour: all
+- `static int tr_runs(const u32 *rm, struct trect *R)` — `src/occ_tests.c:293`; x span extends that rect; TR_MAX + 1 when there are more rects than TR_MAX; flavour: all
+- `static int tr_rows(const u32 *rm, struct trect *R)` — `src/occ_tests.c:313`; one span (leftmost .. rightmost open tile) per non-empty row, equal spans of consecutive rows joined; flavour: all
+- `static u32 tr_px(const struct trect *t, const s32 *vp, s32 *o)` — `src/occ_tests.c:348`; a tile rect -> a viewport pixel rect (x0, y0, x1, y1 exclusive): one texel dilation, outward conversion, 2 px pad, clamped; returns its area; flavour: all
 - `void rate_move(s32 d)` — `src/playtest/pt_rate.c:40`; pad: d > 0 = BACK + RIGHT (one reduction down), d < 0 = BACK + LEFT (one up); clamped; flavour: ((defined(RATE_LEV))) && ((defined(RATE_LEV)))
 - `SE_AI float se_dot3(const float *a, const float *b)` — `src/seam.c:443`; ; flavour: all
 - `SE_HOT SE_NI u32 se_projx(const struct se_fr *f, const float *p, struct se_mc *v, u32 id, u32 fs8)` — `src/seam.c:953`; line guard fails (w >= 0.05, |x|, |y| <= 4 w, zlo <= z <= w: the pulled depth stays in range; NaN fails); flavour: all
@@ -913,10 +916,13 @@ All C functions are included, including static helpers; purpose groups are name/
 - `void occ_bsp1_check(const u16 *idx, u32 ntri)` — `src/occ_tests.c:135`; BSP1's own draw (CALL 0x7A2F0 @0x78654): the early pass must have seen the same ranges; flavour: all
 - `u32 occ_obj_rect(const float *datum, const s32 *vp, s32 *rc)` — `src/occ_tests.c:156`; ; flavour: all
 - `static u32 obj_rect0(const float *datum, const s32 *vp, s32 *rc)` — `src/occ_tests.c:174`; ; flavour: all
-- `s32 occ_sky_rects(const s32 *vp, s32 *rc)` — `src/occ_tests.c:287`; ; flavour: all
-- `static inline int skc_hit(const s32 *vp) /* cached for this window and viewport */` — `src/occ_tests.c:377`; ; flavour: all
-- `s32 occ_sky_tiles(const s32 **rc)` — `src/occ_tests.c:381`; ; flavour: all
-- `s32 occ_sky_get(const s32 *vp, s32 *rc) /* the sky draw hook (46_sky.asm, under occ_xsave): this window's tiles, computed here when clr_fix has not */` — `src/occ_tests.c:393`; ; flavour: all
+- `static s32 tr_area(const struct trect *r)` — `src/occ_tests.c:290`; ; flavour: all
+- `static int tr_merge(struct trect *R, int k, int target, int adj)` — `src/occ_tests.c:327`; merge down to `target` rects: each step joins the pair (adj: neighbours in the list only) whose bounding box adds the least area; flavour: all
+- `s32 occ_sky_rects(const s32 *vp, s32 *rc)` — `src/occ_tests.c:358`; ; flavour: all
+- `static inline int skc_hit(const s32 *vp) /* cached for this window and viewport */` — `src/occ_tests.c:411`; ; flavour: all
+- `s32 occ_sky_tiles(const s32 **rc)` — `src/occ_tests.c:415`; ; flavour: all
+- `s32 occ_clear_tiles(const s32 **rc) /* the colour clear's rects (gown_clrfix): 0 none, n rects, -1 the full clear */` — `src/occ_tests.c:429`; ; flavour: all
+- `s32 occ_sky_get(const s32 *vp, s32 *rc) /* the sky draw hook (46_sky.asm, under occ_xsave): this window's tiles, computed here when clr_fix has not */` — `src/occ_tests.c:436`; ; flavour: all
 - `static u32 pf_scale(u32 c, u32 n, u32 s) /* c cycles of s timed calls, n calls in all: c x n / s (s <= n <= 8 s: the 64-bit product / s fits u32) */` — `src/pf.c:156`; the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count; flavour: all
 - `static u32 pf_rect_cyc(void) /* obj_rect0's cycles x calls / timed calls (calls 0, 8, 16 ... are timed: (n + 7) / 8) */` — `src/pf.c:164`; ; flavour: all
 - `PF_CO u32 pf_rec_cyc(void)` — `src/pf.c:170`; the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll; flavour: all
@@ -1502,8 +1508,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem flush: `hl_flush` (src/dev/hl315.c:77), `fx_flush` (src/fsx.c:215)
 - normalized name stem fopen: `tl_fopen` (src/dev/telem.c:605), `tl_fopen2` (src/dev/telem.c:606)
 - normalized name stem fp: `range_fp` (src/occ_level.c:150), `nmx_fp` (src/tick.c:68)
-- normalized name stem frame: `burst_frame` (src/dev/burst.c:467), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:317), `fr_frame` (src/dev/fr.c:67), `hl_frame` (src/dev/hl315.c:142), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `s291_frame` (src/dev/s291.c:115), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1466), `gu_frame` (src/gov.c:693), `gf_frame` (src/gov.c:1120), `gov_frame` (src/gov.c:1151), `gov_frame` (src/gov.c:1502), `gov_frame` (src/gov.c:1520), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:541), `gspan_frame` (src/gpu_span.c:68), `occ_frame` (src/occ.c:229), `pf_frame` (src/pf.c:338), `dev_frame` (src/pf.h:266), `pt_frame` (src/playtest/playtest.c:26), `seam_frame` (src/seam.c:2416), `semh_frame` (src/seam_hyb.c:512), `sb_frame` (src/seam_model.c:1442), `rk_frame` (src/seam_model.c:1757), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:89)
-- normalized name stem frame: `burst_frame` (src/dev/burst.c:467), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:317), `fr_frame` (src/dev/fr.c:67), `hl_frame` (src/dev/hl315.c:142), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `s291_frame` (src/dev/s291.c:115), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1466), `gu_frame` (src/gov.c:693), `gf_frame` (src/gov.c:1120), `gov_frame` (src/gov.c:1151), `gov_frame` (src/gov.c:1502), `gov_frame` (src/gov.c:1520), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:542), `gspan_frame` (src/gpu_span.c:68), `occ_frame` (src/occ.c:230), `pf_frame` (src/pf.c:338), `dev_frame` (src/pf.h:266), `pt_frame` (src/playtest/playtest.c:26), `seam_frame` (src/seam.c:2416), `semh_frame` (src/seam_hyb.c:512), `sb_frame` (src/seam_model.c:1442), `rk_frame` (src/seam_model.c:1757), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:88)
+- normalized name stem frame: `burst_frame` (src/dev/burst.c:467), `cm_frame` (src/dev/camo.c:39), `cv0_frame` (src/dev/cv0.c:317), `fr_frame` (src/dev/fr.c:67), `hl_frame` (src/dev/hl315.c:142), `m64_frame` (src/dev/mem64.c:328), `hyb_frame` (src/dev/occ_hyb.c:603), `s291_frame` (src/dev/s291.c:115), `t0d_frame` (src/dev/t0d.c:619), `telem_frame` (src/dev/telem.c:1466), `gu_frame` (src/gov.c:693), `gf_frame` (src/gov.c:1120), `gov_frame` (src/gov.c:1151), `gov_frame` (src/gov.c:1502), `gov_frame` (src/gov.c:1520), `mm_frame` (src/gpu_arena.c:393), `gown_frame` (src/gpu_own.c:541), `gspan_frame` (src/gpu_span.c:68), `occ_frame` (src/occ.c:230), `pf_frame` (src/pf.c:338), `dev_frame` (src/pf.h:266), `pt_frame` (src/playtest/playtest.c:26), `seam_frame` (src/seam.c:2416), `semh_frame` (src/seam_hyb.c:512), `sb_frame` (src/seam_model.c:1442), `rk_frame` (src/seam_model.c:1757), `sep_frame` (src/seam_p2.c:152), `stk_frame` (src/stock/stock.h:89)
 - normalized name stem frame_read: `gocc_frame_read` (src/dev/gocc.c:79), `gocc_frame_read2` (src/dev/gocc.c:171)
 - normalized name stem free: `hybrid_free` (src/gpu_hybrid.c:166), `aa1x_free` (src/gpu_resolve.c:93), `resolve_free` (src/gpu_resolve.c:116), `pbj_free` (src/occ_pbj.c:97), `se_free` (src/seam.c:536)
 - normalized name stem fsave: `tl_fsave` (src/dev/telem.c:1165), `sc_fsave` (src/seam_ctr.c:906)
@@ -1572,6 +1577,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem push: `hl_push` (src/dev/hl315.c:45), `gwhy_push` (src/gov.c:1490)
 - normalized name stem put: `lr_put` (src/gov.c:415), `mm_put` (src/gpu_arena.c:534), `pf_put` (src/pf.c:447), `rate_put` (src/playtest/pt_rate.c:70), `shb_put` (src/shd_batch.c:379)
 - normalized name stem putd: `rate_putd` (src/playtest/pt_rate.c:71), `shb_putd` (src/shd_batch.c:380)
+- normalized name stem px: `tr_px` (src/occ_tests.c:348), `px` (src/playtest/playtest.c:54)
 - normalized name stem q: `sc_q` (src/seam_ctr.c:694), `semh_q` (src/seam_hyb.c:57)
 - normalized name stem query: `m64_query` (src/dev/mem64.c:69), `scis_query` (src/hal/scis.c:59)
 - normalized name stem rank: `shd_rank` (src/features/shadows.c:103), `lr_rank` (src/gov.c:1050)
@@ -1590,6 +1596,7 @@ Candidates only: same stems / small-body hashes do not imply equivalent contract
 - normalized name stem room: `gov_room` (src/gov.c:453), `sem_room` (src/seam_model.c:610), `ss_room` (src/shotfs.c:236)
 - normalized name stem ropen: `fz_ropen` (src/fsx.c:407), `sem_ropen` (src/seam_model_cache.c:152)
 - normalized name stem row: `i303_row` (src/dev/i303.c:21), `hy_row` (src/dev/occ_hyb.c:517)
+- normalized name stem rows: `tr_rows` (src/occ_tests.c:313), `sems_rows` (src/seam_skin.c:48)
 - normalized name stem run: `gpass_run` (src/dev/gpu_pass.c:30), `sep_run` (src/seam_p2.c:115)
 - normalized name stem s: `pc_s` (src/playtest/pt_crash.c:65), `sep_s4` (src/seam_p2.c:64)
 - normalized name stem same: `scis_same` (src/hal/scis.c:11), `sc_same` (src/occ_scenery.c:46), `se_same` (src/seam.c:2003)
