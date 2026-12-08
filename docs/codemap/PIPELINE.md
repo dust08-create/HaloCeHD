@@ -82,7 +82,7 @@ flowchart LR
   p2 --> p3
   p4["POST: gocc_post, occ_xrest, occ_xsave"]
   p3 --> p4
-  p5["PRESENT: occ_dump_prep, occ_dump_write, occ_pub, occ_publish"]
+  p5["PRESENT: occ_dump_prep, occ_dump_write, occ_on_tick, occ_pub"]
   p4 --> p5
 ```
 

@@ -1609,6 +1609,7 @@ pi	pd
 pj_add	maxf
 pj_add	minf
 pj_hull	pj_add
+popts_hotkey	occ_on_tick
 popts_hotkey	occ_xrest
 popts_hotkey	occ_xsave
 popts_hotkey	pad_held_mask

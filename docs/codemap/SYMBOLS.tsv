@@ -117,7 +117,7 @@ vsm_hook	label	src/asm/40_gpu_timing.asm	495	Entry stack: [esp] 0x7E410, +4 -96,
 nup_hook	label	src/asm/40_gpu_timing.asm	533	reads only its stack arguments, 0x7E530 returns next). ~12 instructions per object (+ the hw 60.. row coverage, g_c36[0]).
 clr_hook	label	src/asm/41_clear.asm	9	PERF OPTS on + bit 0.
 clr_fix	label	src/asm/41_clear.asm	57	(alpha-tested holes, sky-less areas, gaps). No buffer this window -> the full colour clear.
-popts_hotkey	label	src/asm/41_clear.asm	83	-
+popts_hotkey	label	src/asm/41_clear.asm	81	-
 gov_tick	label	src/asm/42_gov_glue_ab.asm	9	-
 gov_step	label	src/asm/42_gov_glue_ab.asm	40	-
 stats_tier	label	src/asm/42_gov_glue_ab.asm	247	not DEV = window begin + end only, DEV = all)
@@ -1021,19 +1021,19 @@ ip_cam_put	func	src/interp.c	369	-
 ip_cams	func	src/interp.c	382	(pace1-3 used a over k ticks: the camera lagged the world on 2-tick frames = rubber band).
 ip_begin	func	src/interp.c	413	-
 ip_end	func	src/interp.c	549	skips it if the object was deleted or its slot recycled while rendering (no write through a stale pointer).
-occ_ov_syms	func	src/occ.c	92	-
-memset	func	src/occ.c	126	-
-memcpy	func	src/occ.c	127	-
-cv_leave_i	func	src/occ.c	156	-
-clampi	func	src/occ.c	170	-
-fabsf_	func	src/occ.c	173	-
-floori	func	src/occ.c	175	floor for |v| < 2^30 without libm
-view	func	src/occ.c	177	-
-dec_normal	func	src/occ.c	186	compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed)
-proj	func	src/occ.c	193	view -> screen x, y (buffer pixels) and q
-zspan	func	src/occ.c	214	-
-occ_frame	func	src/occ.c	229	-
-occ_publish	func	src/occ.c	293	-
+occ_ov_syms	func	src/occ.c	93	-
+memset	func	src/occ.c	127	-
+memcpy	func	src/occ.c	128	-
+cv_leave_i	func	src/occ.c	157	-
+clampi	func	src/occ.c	171	-
+fabsf_	func	src/occ.c	174	-
+floori	func	src/occ.c	176	floor for |v| < 2^30 without libm
+view	func	src/occ.c	178	-
+dec_normal	func	src/occ.c	187	compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed)
+proj	func	src/occ.c	194	view -> screen x, y (buffer pixels) and q
+zspan	func	src/occ.c	215	-
+occ_frame	func	src/occ.c	230	-
+occ_publish	func	src/occ.c	294	-
 occ_bsp_range	func	src/occ_cull.c	27	-
 occ_restore	func	src/occ_cull.c	50	-
 occ_restore_win	func	src/occ_cull.c	70	for a BSP-less shot), then the undo of the last window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.
@@ -1041,6 +1041,7 @@ tri_exact	func	src/occ_cull.c	85	-
 tri_hidden	func	src/occ_cull.c	154	-
 tri_hidden0	func	src/occ_cull.c	166	-
 occ_cull_ranges	func	src/occ_cull.c	213	-
+occ_on_tick	func	src/occ_cull.c	256	-
 proj_setup	func	src/occ_draw.c	14	-
 vproj_miss	func	src/occ_draw.c	27	-
 vproj	func	src/occ_draw.c	48	-
@@ -1816,48 +1817,49 @@ press	py	tests/emu_res.py	732	-
 _virt_tsc	py	tests/emu_telem.py	20	-
 _intr	py	tests/emu_telem.py	30	-
 check	py	tests/emu_telem.py	48	-
-sendto	py	tests/emu_telem.py	99	-
-txq	py	tests/emu_telem.py	109	-
-recvfrom	py	tests/emu_telem.py	116	-
-_exalloc	py	tests/emu_telem.py	124	-
-hello	py	tests/emu_telem.py	129	-
-cmd	py	tests/emu_telem.py	130	-
-frame	py	tests/emu_telem.py	140	-
-kpoke	py	tests/emu_telem.py	260	-
-wpoke	py	tests/emu_telem.py	263	-
-_code_store	py	tests/emu_telem.py	269	-
-_ro_store	py	tests/emu_telem.py	317	-
-ro_wpoke	py	tests/emu_telem.py	318	-
-kexport	py	tests/emu_telem.py	357	-
-k_create	py	tests/emu_telem.py	364	-
-k_write	py	tests/emu_telem.py	378	-
-k_read	py	tests/emu_telem.py	381	-
-k_qinfo	py	tests/emu_telem.py	387	-
-k_close	py	tests/emu_telem.py	389	-
-k_flush	py	tests/emu_telem.py	395	-
-k_setinfo	py	tests/emu_telem.py	396	-
-hang_run	py	tests/emu_telem.py	449	-
-up	py	tests/emu_telem.py	460	-
-scene_p	py	tests/emu_telem.py	480	-
-scn	py	tests/emu_telem.py	482	-
-snap	py	tests/emu_telem.py	486	-
-untouched	py	tests/emu_telem.py	487	-
-stray	py	tests/emu_telem.py	488	-
-xstate	py	tests/emu_telem.py	695	-
-tick	py	tests/emu_telem.py	696	-
-inp	py	tests/emu_telem.py	697	-
-xget	py	tests/emu_telem.py	732	-
-vp_set	py	tests/emu_telem.py	745	-
-vp_want	py	tests/emu_telem.py	746	-
-vp_inj	py	tests/emu_telem.py	747	-
-vp_n	py	tests/emu_telem.py	748	-
-xgdc_stub	py	tests/emu_telem.py	754	-
-gdc	py	tests/emu_telem.py	756	-
-rd	py	tests/emu_telem.py	819	-
-ntcreate	py	tests/emu_telem.py	865	-
-ntwrite	py	tests/emu_telem.py	870	-
-bp_reset	py	tests/emu_telem.py	888	-
-point	py	tests/emu_telem.py	890	-
+_occ	py	tests/emu_telem.py	94	-
+sendto	py	tests/emu_telem.py	120	-
+txq	py	tests/emu_telem.py	130	-
+recvfrom	py	tests/emu_telem.py	137	-
+_exalloc	py	tests/emu_telem.py	145	-
+hello	py	tests/emu_telem.py	150	-
+cmd	py	tests/emu_telem.py	151	-
+frame	py	tests/emu_telem.py	161	-
+kpoke	py	tests/emu_telem.py	281	-
+wpoke	py	tests/emu_telem.py	284	-
+_code_store	py	tests/emu_telem.py	290	-
+_ro_store	py	tests/emu_telem.py	338	-
+ro_wpoke	py	tests/emu_telem.py	339	-
+kexport	py	tests/emu_telem.py	378	-
+k_create	py	tests/emu_telem.py	385	-
+k_write	py	tests/emu_telem.py	399	-
+k_read	py	tests/emu_telem.py	402	-
+k_qinfo	py	tests/emu_telem.py	408	-
+k_close	py	tests/emu_telem.py	410	-
+k_flush	py	tests/emu_telem.py	416	-
+k_setinfo	py	tests/emu_telem.py	417	-
+hang_run	py	tests/emu_telem.py	470	-
+up	py	tests/emu_telem.py	481	-
+scene_p	py	tests/emu_telem.py	501	-
+scn	py	tests/emu_telem.py	503	-
+snap	py	tests/emu_telem.py	507	-
+untouched	py	tests/emu_telem.py	508	-
+stray	py	tests/emu_telem.py	509	-
+xstate	py	tests/emu_telem.py	716	-
+tick	py	tests/emu_telem.py	717	-
+inp	py	tests/emu_telem.py	718	-
+xget	py	tests/emu_telem.py	753	-
+vp_set	py	tests/emu_telem.py	766	-
+vp_want	py	tests/emu_telem.py	767	-
+vp_inj	py	tests/emu_telem.py	768	-
+vp_n	py	tests/emu_telem.py	769	-
+xgdc_stub	py	tests/emu_telem.py	775	-
+gdc	py	tests/emu_telem.py	777	-
+rd	py	tests/emu_telem.py	840	-
+ntcreate	py	tests/emu_telem.py	886	-
+ntwrite	py	tests/emu_telem.py	891	-
+bp_reset	py	tests/emu_telem.py	909	-
+point	py	tests/emu_telem.py	911	-
 check	py	tests/emu_xnet.py	24	-
 csum	py	tests/emu_xnet.py	30	-
 imp	py	tests/emu_xnet.py	39	-

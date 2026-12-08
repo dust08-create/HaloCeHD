@@ -24,9 +24,9 @@
   tex_filter_hook, tf_eligible, settex_hook
 - `src/asm/40_gpu_timing.asm` (551 lines): GPU TIMING (PERF STATS overlay)
   t0d_rw, t0d_pr, cv0_p0, hyb_p0, gm_wb, gm_sky, gm_prep, gm_obj, gm_bsp1, gm_bsp1e, gm_lgt, gm_dc1, gm_shd, gm_dc2, gm_spl, gm_lmap, gm_p2, gm_p3, gm_p4, gm_trs, gm_p6, gm_bspe, gm_tr1, gm_wat, gm_tr2, gm_fog, gm_post, gm_common, scope_wrap, vsm_hook, nup_hook
-- `src/asm/41_clear.asm` (167 lines): A3: drop the redundant COLOUR clear of the main target at window
+- `src/asm/41_clear.asm` (144 lines): A3: drop the redundant COLOUR clear of the main target at window
   clr_hook, clr_fix, popts_hotkey
-- `src/asm/42_gov_glue_ab.asm` (343 lines): GOVERNOR (PERF OPTIMIZATIONS on): per-frame CPU time from the TSC.
+- `src/asm/42_gov_glue_ab.asm` (342 lines): GOVERNOR (PERF OPTIMIZATIONS on): per-frame CPU time from the TSC.
   gov_tick, gov_step, stats_tier, stats_rec_free, popts_update
 - `src/asm/43_lights.asm` (420 lines): A1: scissor the dynamic light passes. dynamic lights 0x93C00 and
   lsc_544d0, lsc_547a0, lsc_common, lgt_rdraw, lgt_volume, scis_n
@@ -182,10 +182,10 @@
   fr_lock, fr_unlock, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (392 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (393 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
-- `src/occ_cull.c` (245 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
-  occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges
+- `src/occ_cull.c` (262 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
+  occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges, occ_on_tick
 - `src/occ_draw.c` (190 lines): occ_draw.c - SSE projection + view-space vertex cache, raster_clip, occ_draw, occ_objects.
   proj_setup, vproj_miss, vproj, raster_clip, occ_draw, occ_objects
 - `src/occ_level.c` (468 lines): occ_level.c - early env cull: range bounds + chunk boxes cache, compact index lists (occ_sub / occ_sub3).
@@ -264,8 +264,8 @@
   check, exports, place, Bus, run
 - `tests/emu_res.py` (1044 lines): !/usr/bin/env python3
   Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60, st_lines, st_page, st_lv, press
-- `tests/emu_telem.py` (1215 lines): !/usr/bin/env python3
-  _virt_tsc, _intr, check, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub, gdc ...
+- `tests/emu_telem.py` (1236 lines): !/usr/bin/env python3
+  _virt_tsc, _intr, check, _occ, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub ...
 - `tests/emu_xnet.py` (200 lines): !/usr/bin/env python3
   check, csum, imp, send, parse, rx
 - `tests/fatx_sim.py` (219 lines): fatx_sim.py - a small simulated FATX volume behind the emulated kernel (task 033a). Not a test suite (a helper of

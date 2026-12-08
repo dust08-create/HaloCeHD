@@ -89,6 +89,27 @@ for _on in (0, 1):
 for _n, _v in zip(_controls, _saved): E.mu.mem_write(S[_n], _v)
 check('117: retired BACK combos never toggle capture / REC / PLAY / debug mask (4 ports, both press orders, on/off)', _retired_ok)
 
+# #511 (D-arch-156): popts_hotkey's occ_on_tick: the main menu (map type 2) never culls; GEAA forces 2 on a map; the OCCLUSION CULLING setting applies on change only
+_mt, _on, _so, _sm = 0x2DEA24, S['OCC_g_occ_on'], S['set_occ'], S['OCC_g_seam_menu']
+def _occ(mt, so, sm, poke=None):
+    E.mu.mem_write(_mt, struct.pack('<H', mt)); E.mu.mem_write(_so, bytes([so])); E.mu.mem_write(_sm, bytes([sm]))
+    if poke is not None: E.mu.mem_write(_on, bytes([poke]))
+    E.call(S['popts_hotkey']); return E.mem(_on, 1)[0]
+_o = []
+for _so_v in (0, 1):
+    for _sm_v in (0, 1):
+        _o.append(_occ(2, _so_v, _sm_v, 2) == 0 and _occ(2, _so_v, _sm_v, 1) == 0)       # the menu: 0 every tick, even over a poke
+check('511: map type 2 (main menu) -> g_occ_on 0 for set_occ 0/1 x GEAA on/off, every tick', all(_o))
+check('511: map + GEAA -> 2 (set_occ 0 and 1), every tick', _occ(0, 0, 1, 0) == 2 and _occ(1, 1, 1, 0) == 2)
+_occ(0, 1, 0)                                                      # GEAA left: set_occ re-applied
+_a = _occ(0, 0, 0)                                                 # set_occ changed 1 -> 0: applied once
+_b = _occ(0, 0, 0, 1)                                              # a telemetry poke sticks (no change of set_occ)
+_c = _occ(0, 1, 0)                                                 # changed back: applied
+check('511: map + set_occ change -> applied once, a poke of g_occ_on sticks', _a == 0 and _b == 1 and _c == 2)
+check('511: menu -> map re-applies set_occ (0 and 1), GEAA left re-applies', _occ(2, 0, 0) == 0 and _occ(0, 0, 0, 2) == 0 and _occ(2, 1, 0) == 0 and _occ(0, 1, 0) == 2
+      and _occ(0, 0, 1) == 2 and _occ(0, 0, 0) == 0)
+_occ(0, 1, 0, 2)
+
 # ---- Winsock stubs ----
 sent = []; inbox = []; sockets = []; binds = []; ioctls = []
 E.stubs[0x1B102C] = ('socket', 3, lambda a: sockets.append(a) or 0x80E3A000)   # XNet handles are kernel pointers (HW 10-23: 'negative')

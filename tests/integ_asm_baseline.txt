@@ -247,9 +247,7 @@ label g_obj_n1	1
 label g_oc_n	1
 label g_oc_sum	1
 label g_occ_early	1
-label g_occ_last	1
 label g_occ_mm_l	1
-label g_occ_on	1
 label g_ovl_fr	1
 label g_ovl_iss	1
 label g_ovl_t0	1
@@ -335,7 +333,6 @@ label g_res_switch_mode	1
 label g_res_switches	1
 label g_res_tmp	1
 label g_res_xoff	1
-label g_seam_occ	1
 label g_shot_buf	1
 label g_shot_count	1
 label g_shot_custom	1
@@ -1111,8 +1108,8 @@ lines src/asm/34_msaa_resolve.asm	148
 lines src/asm/35_hybrid_480w.asm	120
 lines src/asm/36_tex_filter.asm	106
 lines src/asm/40_gpu_timing.asm	453
-lines src/asm/41_clear.asm	141
-lines src/asm/42_gov_glue_ab.asm	306
+lines src/asm/41_clear.asm	117
+lines src/asm/42_gov_glue_ab.asm	305
 lines src/asm/43_lights.asm	391
 lines src/asm/45_occ_glue.asm	2126
 lines src/asm/46_sky.asm	413

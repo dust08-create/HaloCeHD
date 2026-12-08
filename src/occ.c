@@ -24,6 +24,7 @@ typedef unsigned int u32;
 typedef int s32;
 typedef short s16;
 #include "helpers.h"
+#include "stock/stock.h"                 /* STK_MAP_TYPE (occ_on_tick) */
 #include "fr_state.c"
 #ifdef TELEM
 #define OCC_HYB                  /* culler hybrid V1 (src/dev/occ_hyb.c), dev flavours only (release / playtest: none) */

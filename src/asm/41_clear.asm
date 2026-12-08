@@ -73,8 +73,6 @@ g_clr_fixn:   dd 0
 g_clr_pend:   db 0
 ALIGN 4
 
-g_seam_occ:   db 0                     ; popts_hotkey forced the culler on for SEAM
-ALIGN 4
 
 ; (the BACK+L3 / BACK+R3 A/B slots 3 / 4 are retired in every flavour: only BACK+RIGHT / BACK+LEFT remain)
 ; PERF OPTS : ADAPTIVE QUALITY master (menu / ini adaptive_quality; no BACK+UP live toggle) x ini mask
@@ -89,29 +87,8 @@ popts_hotkey:
     mov     [g_popts_last], al
     mov     [g_popts_on], al
     call    popts_update
-.ps:mov     al, [set_occ]                     ; menu / ini OCCLUSION CULLING changed
-    cmp     al, [g_occ_last]
-    je      .po
-    mov     [g_occ_last], al
-    neg     al
-    sbb     al, al
-    and     al, 2
-    mov     [g_occ_on], al
-.po:
-    cmp     byte [OCC_g_seam_menu], 0         ; (the menu's SEAM, not the per-frame g_seam_on): SEAM takes Halo's rows and grows its edge set from the culler's walk
-    je      .pn                               ; (occ_frame / occ_cb): the culler is ON while SEAM is selected, whatever the
-    mov     byte [g_occ_on], 2                ; menu says (owner rule, as FRINGE); every tick, so a menu change cannot undo it
-    mov     byte [g_seam_occ], 1
-    jmp     .pq
-.pn:cmp     byte [g_seam_occ], 0                ; SEAM left: the menu's OCCLUSION CULLING back (as the set_occ apply above)
-    je      .pq
-    mov     byte [g_seam_occ], 0
-    mov     al, [set_occ]
-    neg     al
-    sbb     al, al
-    and     al, 2
-    mov     [g_occ_on], al
-.pq:
+.ps:call    OCC_occ_on_tick                   ; D-arch-156: g_occ_on (menu 0 / GEAA 2 / OCCLUSION CULLING setting; occ_cull.c, no SSE)
+
     cmp     dword [g_cap_state], 0            ; not while recording a screenshot combo
     jne     .x
     xor     ecx, ecx

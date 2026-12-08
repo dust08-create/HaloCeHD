@@ -1061,7 +1061,7 @@ g_oc_sum:    dd 0, 0, 0, 0                    ; culler TSC per stats second: tot
     FR_GUARD_END g_oc_sum
 g_oc_n:      dd 0                             ; frames in that sum
 o2_mode:     db 0
-g_occ_on:    db 2                             ; 0 off, 1 cull, 2 cull + partial scissor
+g_occ_on     equ OCC_g_occ_on                 ; 0 off, 1 cull, 2 cull + partial scissor (occ_cull.c occ_on_tick)
              align 4
     FR_GUARD_BEGIN occ_xmm
 occ_xmm:     times 32 dd 0

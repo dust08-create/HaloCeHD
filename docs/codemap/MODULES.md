@@ -456,11 +456,11 @@ flowchart LR
 A3: drop the redundant COLOUR clear of the main target at window
 
 - Exports / asm entry labels (source candidates): `clr_fix`, `clr_hook`, `popts_hotkey`
-- Exported data (source candidates): `g_clr_color`, `g_clr_fixn`, `g_clr_pend`, `g_seam_occ`
-- Calls modules: `src/asm/42_gov_glue_ab.asm`, `src/asm/45_occ_glue.asm`, `src/asm/60_debug_tools.asm`, `src/gpu_own.c`, `src/pf_ov.c`
+- Exported data (source candidates): `g_clr_color`, `g_clr_fixn`, `g_clr_pend`
+- Calls modules: `src/asm/42_gov_glue_ab.asm`, `src/asm/45_occ_glue.asm`, `src/asm/60_debug_tools.asm`, `src/gpu_own.c`, `src/occ_cull.c`, `src/pf_ov.c`
 - Called by modules: `src/asm/40_gpu_timing.asm`, `src/asm/60_debug_tools.asm`
-- Reads (candidate): `ab_slots`, `g_cap_state`, `g_clr_color`, `g_clr_fixn`, `g_clr_n`, `g_clr_pend`, `g_clr_skip`, `g_occ_last`, `g_popts_eff`, `g_popts_last`, `g_seam_menu`, `g_seam_occ`, `g_wb_flag`, `set_occ`, `set_popts`
-- Writes (candidate, includes pointer arguments): `cm_req`, `g_clr_color`, `g_clr_fixn`, `g_clr_n`, `g_clr_pend`, `g_clr_skip`, `g_ini_dirty`, `g_occ_last`, `g_occ_on`, `g_popts_last`, `g_popts_on`, `g_seam_occ`, `g_wb_flag`
+- Reads (candidate): `ab_slots`, `g_cap_state`, `g_clr_color`, `g_clr_fixn`, `g_clr_n`, `g_clr_pend`, `g_clr_skip`, `g_popts_eff`, `g_popts_last`, `g_wb_flag`, `set_popts`
+- Writes (candidate, includes pointer arguments): `cm_req`, `g_clr_color`, `g_clr_fixn`, `g_clr_n`, `g_clr_pend`, `g_clr_skip`, `g_ini_dirty`, `g_popts_last`, `g_popts_on`, `g_wb_flag`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`, `GM_SKY`
 - Ownership regions (ids do not imply order): none observed
@@ -482,15 +482,17 @@ flowchart LR
   n4 --> n0
   n5["src/gpu_own.c"]
   n0 --> n5
-  n6["src/pf_ov.c"]
+  n6["src/occ_cull.c"]
   n0 --> n6
+  n7["src/pf_ov.c"]
+  n0 --> n7
 ```
 
 ## src/asm/42_gov_glue_ab.asm
 GOVERNOR (PERF OPTIMIZATIONS on): per-frame CPU time from the TSC.
 
 - Exports / asm entry labels (source candidates): `gov_step`, `gov_tick`, `popts_update`, `stats_rec_free`, `stats_tier`
-- Exported data (source candidates): `ab_slots`, `g_clip_frame`, `g_clr_last_n`, `g_clr_last_s`, `g_clr_n`, `g_clr_skip`, `g_cpu_bound`, `g_dyn_force`, `g_gm_cheap`, `g_gm_cheap_set`, `g_gm_cyc`, `g_gm_kick`, `g_gm_samp`, `g_gm_t0`, `g_gmark`, `g_gov_en`, `g_gov_lv`, `g_gov_rs`, `g_gpu_fr_us`, `g_gw_gpu`, `g_occ_last`, `g_popts_dis`, `g_popts_eff`, `g_popts_last`, `g_popts_mask`, `g_popts_on`, `g_wait_all`, `g_wb_flag`, `gov_busy`, `gov_cap`, `gov_clip_budget`, `gov_cpu_tsc`, `gov_dev_fr`, `gov_ema`, `gov_gw_prev`, `gov_t`, `gov_tmp`, `gov_wl`, `k_gov_100`, `s_ab_gov`, `s_ab_outl`
+- Exported data (source candidates): `ab_slots`, `g_clip_frame`, `g_clr_last_n`, `g_clr_last_s`, `g_clr_n`, `g_clr_skip`, `g_cpu_bound`, `g_dyn_force`, `g_gm_cheap`, `g_gm_cheap_set`, `g_gm_cyc`, `g_gm_kick`, `g_gm_samp`, `g_gm_t0`, `g_gmark`, `g_gov_en`, `g_gov_lv`, `g_gov_rs`, `g_gpu_fr_us`, `g_gw_gpu`, `g_popts_dis`, `g_popts_eff`, `g_popts_last`, `g_popts_mask`, `g_popts_on`, `g_wait_all`, `g_wb_flag`, `gov_busy`, `gov_cap`, `gov_clip_budget`, `gov_cpu_tsc`, `gov_dev_fr`, `gov_ema`, `gov_gw_prev`, `gov_t`, `gov_tmp`, `gov_wl`, `k_gov_100`, `s_ab_gov`, `s_ab_outl`
 - Calls modules: `src/asm/33_dyn_res.asm`, `src/asm/45_occ_glue.asm`, `src/dev/dv_mem.c`, `src/gov.c`, `src/pf.h`, `src/pf_ov.c`
 - Called by modules: `src/asm/41_clear.asm`, `src/asm/60_debug_tools.asm`
 - Reads (candidate): `g_dyn_H`, `g_dyn_force`, `g_dyn_maxH`, `g_dyn_minH`, `g_dyn_test`, `g_gm_cheap_set`, `g_gm_samp`, `g_gm_sel`, `g_gmark`, `g_gov_en`, `g_gov_lv`, `g_gov_rs`, `g_gpu_fr_us`, `g_gw_gpu`, `g_lgt_last_us`, `g_lgt_live`, `g_lgt_mr`, `g_loading_override`, `g_ovl_fr`, `g_popts_eff`, `g_popts_mask`, `g_popts_on`, `g_res_cur`, `g_res_pending`, `g_wait_all`, `gov_allow`, `gov_busy`, `gov_cap`, `gov_cpu_tsc`, `gov_dev_fr`, `gov_ema`, `gov_gw_prev`, `gov_lv`, `gov_res_steps`, `gov_t`, `gov_tmp`, `gov_wl`, `k_gov_100`, `occ_rec`, `set_fps`, `set_pstats`
@@ -552,7 +554,7 @@ flowchart LR
 CPU OCCLUSION BUFFER (measurement; FULL stats + BACK+R3): src/occ.c.
 
 - Exports / asm entry labels (source candidates): `bsp_collect`, `dec_wrap`, `ea_ath`, `ea_blh`, `fp_arm`, `fp_fwd`, `fp_wpn`, `fx_sub`, `fx_wrap`, `ip_mark`, `mdl_ctx`, `o2_bsp1`, `o2_sub`, `o3_sub`, `obj_draw`, `obj_grp`, `obj_sortw`, `obj_wrap`, `occ_active`, `occ_cb`, `occ_collect`, `occ_cull`, `occ_depth`, `occ_fhook`, `occ_finish`, `occ_nop`, `occ_pub`, `occ_src_cpu`, `occ_src_gpu`, `occ_vbdesc`, `occ_xrest`, `occ_xsave`, `part_wrap`, `ptl_s0`, `rd_any`, `scen_begin`, `scen_end`, `seam_bsp_stub`, `shd_pre`, `sphere_scissor`
-- Exported data (source candidates): `dec_res`, `fx_res`, `fxs_part`, `g_fp_src`, `g_fx_exp`, `g_in_obj`, `g_lgt_cur`, `g_lgt_last_k`, `g_lgt_last_m`, `g_lgt_last_n`, `g_lgt_last_t`, `g_lgt_last_us`, `g_lgt_live`, `g_lgt_mr`, `g_lgt_multi`, `g_lgt_near`, `g_lgt_nst`, `g_lgt_skipd`, `g_lgt_tc`, `g_lgt_tcyc`, `g_lgt_tn`, `g_lsc_active`, `g_lsc_calls`, `g_lsc_cone`, `g_lsc_cov`, `g_lsc_hemi`, `g_lsc_last_c`, `g_lsc_last_k`, `g_lsc_last_n`, `g_lsc_sc`, `g_mdl_ctx`, `g_obj_n1`, `g_oc_n`, `g_oc_sum`, `g_occ_early`, `g_occ_mm_l`, `g_occ_on`, `k_box_edges`, `k_cone_edges`, `k_cone_k`, `k_cone_m`, `k_cone_oct`, `k_cone_vert`, `k_cone_zc`, `k_half_pi`, `k_hemi_max`, `k_lgt_axes`, `k_lgt_back`, `k_lgt_m`, `k_lgt_near2` (+107; see source)
+- Exported data (source candidates): `dec_res`, `fx_res`, `fxs_part`, `g_fp_src`, `g_fx_exp`, `g_in_obj`, `g_lgt_cur`, `g_lgt_last_k`, `g_lgt_last_m`, `g_lgt_last_n`, `g_lgt_last_t`, `g_lgt_last_us`, `g_lgt_live`, `g_lgt_mr`, `g_lgt_multi`, `g_lgt_near`, `g_lgt_nst`, `g_lgt_skipd`, `g_lgt_tc`, `g_lgt_tcyc`, `g_lgt_tn`, `g_lsc_active`, `g_lsc_calls`, `g_lsc_cone`, `g_lsc_cov`, `g_lsc_hemi`, `g_lsc_last_c`, `g_lsc_last_k`, `g_lsc_last_n`, `g_lsc_sc`, `g_mdl_ctx`, `g_obj_n1`, `g_oc_n`, `g_oc_sum`, `g_occ_early`, `g_occ_mm_l`, `k_box_edges`, `k_cone_edges`, `k_cone_k`, `k_cone_m`, `k_cone_oct`, `k_cone_vert`, `k_cone_zc`, `k_half_pi`, `k_hemi_max`, `k_lgt_axes`, `k_lgt_back`, `k_lgt_m`, `k_lgt_near2`, `k_lsc_1` (+106; see source)
 - Calls modules: `src/asm/43_lights.asm`, `src/dev/dv_mem.c`, `src/dev/ea_skin.c`, `src/dev/gocc.c`, `src/dev/occ_hyb.c`, `src/fb_pool.c`, `src/occ.c`, `src/occ_cull.c`, `src/occ_level.c`, `src/occ_objects.c`, `src/occ_scenery.c`, `src/occ_tests.c`, `src/seam.c`, `src/seam_model.c`
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/31_present_pacing.asm`, `src/asm/35_hybrid_480w.asm`, `src/asm/40_gpu_timing.asm`, `src/asm/41_clear.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/43_lights.asm`, `src/asm/46_sky.asm`, `src/asm/49_gpu_markers.asm`, `src/asm/51_fb_pool.asm`, `src/asm/53_cpu_levers.asm`, `src/asm/60_debug_tools.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/playtest/64_playtest.asm`, `src/stock/thunks_shadows.asm`
 - Reads (candidate): `dec_res`, `ea_act`, `ea_cur`, `ea_ovr`, `ea_skin`, `ea_st`, `fx_res`, `fxs_part`, `g_fp_src`, `g_fx_exp`, `g_in_obj`, `g_lgt_cur`, `g_lgt_mr`, `g_lgt_multi`, `g_lgt_tc`, `g_lgt_tn`, `g_lsc_active`, `g_lsc_calls`, `g_lsc_cone`, `g_lsc_cov`, `g_lsc_hemi`, `g_lsc_sc`, `g_mdl_ctx`, `g_obj_n1`, `g_oc_n`, `g_oc_sum`, `g_occ_early`, `g_occ_mm_l`, `g_occ_on`, `g_popts_eff`, `g_popts_on`, `g_seam_menu`, `g_seam_on`, `g_tl_burn`, `g_vis_late`, `gocc_copy`, `gocc_cva`, `gocc_stage`, `gocc_va`, `gov_occ_path`, `gov_shd_lv`, `ip_frame`, `ip_seen`, `k_cone_k`, `k_cone_m`, `k_cone_oct`, `k_cone_vert`, `k_cone_zc`, `k_half_pi`, `k_hemi_max`, `k_lsc_1`, `k_lsc_2`, `k_lsc_eps`, `k_lsc_m1`, `k_lsc_znear`, `lsc_bnd`, `lsc_box`, `lsc_bx0`, `lsc_bx1`, `lsc_by0` (+96; see source)
@@ -2788,12 +2790,12 @@ flowchart LR
 ## src/occ_cull.c
 occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
 
-- Exports / asm entry labels (source candidates): `occ_bsp_range`, `occ_cull_ranges`, `occ_restore`, `occ_restore_win`
-- Exported data (source candidates): `occ_early`, `occ_log`, `occ_log_cap`, `occ_log_n`, `occ_restore_drop`, `occ_tri_exact`
+- Exports / asm entry labels (source candidates): `occ_bsp_range`, `occ_cull_ranges`, `occ_on_tick`, `occ_restore`, `occ_restore_win`
+- Exported data (source candidates): `g_occ_last`, `g_occ_on`, `g_seam_occ`, `occ_early`, `occ_log`, `occ_log_cap`, `occ_log_n`, `occ_restore_drop`, `occ_tri_exact`
 - Calls modules: `src/dev/occ_hyb.c`, `src/fctx.c`, `src/hal/fmath.h`, `src/occ.c`, `src/occ_draw.c`, `src/occ_level.c`, `src/occ_raster.c`, `src/pf.h`, `src/seam.c`
-- Called by modules: `src/asm/45_occ_glue.asm`, `src/occ_level.c`
-- Reads (candidate): `h`, `hiz`, `hiz_ok`, `hizx`, `i`, `k`, `log_ib`, `nrng`, `occ_chk_i`, `occ_early`, `occ_log`, `occ_log_cap`, `occ_log_n`, `occ_mism`, `occ_mism0`, `occ_rec_on`, `occ_restore_drop`, `occ_st`, `occ_tri_exact`, `occ_valid`, `occ_vcount`, `occ_zb`, `ocs`, `rng`, `vc_cur`
-- Writes (candidate, includes pointer arguments): `d_osk`, `h`, `hiz`, `hiz_ok`, `i`, `k`, `log_ib`, `nrng`, `occ_chk_i`, `occ_early`, `occ_log`, `occ_log_n`, `occ_mism`, `occ_rec_on`, `occ_restore_drop`, `occ_rng_alpha`, `occ_st`, `occ_tri_exact`, `ocs`, `ocs_ph`, `rng`, `rtype`, `t0d_ra`, `vc_cur`
+- Called by modules: `src/asm/41_clear.asm`, `src/asm/45_occ_glue.asm`, `src/occ_level.c`
+- Reads (candidate): `g_occ_last`, `g_seam_menu`, `g_seam_occ`, `h`, `hiz`, `hiz_ok`, `hizx`, `i`, `k`, `log_ib`, `nrng`, `occ_chk_i`, `occ_early`, `occ_log`, `occ_log_cap`, `occ_log_n`, `occ_mism`, `occ_mism0`, `occ_rec_on`, `occ_restore_drop`, `occ_st`, `occ_tri_exact`, `occ_valid`, `occ_vcount`, `occ_zb`, `ocs`, `rng`, `set_occ`, `vc_cur`
+- Writes (candidate, includes pointer arguments): `d_osk`, `g_occ_last`, `g_occ_on`, `g_seam_menu`, `g_seam_occ`, `h`, `hiz`, `hiz_ok`, `i`, `k`, `log_ib`, `nrng`, `occ_chk_i`, `occ_early`, `occ_log`, `occ_log_n`, `occ_mism`, `occ_rec_on`, `occ_restore_drop`, `occ_rng_alpha`, `occ_st`, `occ_tri_exact`, `ocs`, `ocs_ph`, `rng`, `rtype`, `set_occ`, `t0d_ra`, `vc_cur`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_FLR`, `GM_PRESENT`, `GM_SKY`
 - Ownership regions (ids do not imply order): none observed
@@ -2805,27 +2807,29 @@ occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exa
 ```mermaid
 flowchart LR
   n0["src/occ_cull.c"]
-  n1["src/asm/45_occ_glue.asm"]
+  n1["src/asm/41_clear.asm"]
   n1 --> n0
-  n2["src/dev/occ_hyb.c"]
-  n0 --> n2
-  n3["src/fctx.c"]
+  n2["src/asm/45_occ_glue.asm"]
+  n2 --> n0
+  n3["src/dev/occ_hyb.c"]
   n0 --> n3
-  n4["src/hal/fmath.h"]
+  n4["src/fctx.c"]
   n0 --> n4
-  n5["src/occ.c"]
+  n5["src/hal/fmath.h"]
   n0 --> n5
-  n6["src/occ_draw.c"]
+  n6["src/occ.c"]
   n0 --> n6
-  n7["src/occ_level.c"]
+  n7["src/occ_draw.c"]
   n0 --> n7
-  n7 --> n0
-  n8["src/occ_raster.c"]
+  n8["src/occ_level.c"]
   n0 --> n8
-  n9["src/pf.h"]
+  n8 --> n0
+  n9["src/occ_raster.c"]
   n0 --> n9
-  n10["src/seam.c"]
+  n10["src/pf.h"]
   n0 --> n10
+  n11["src/seam.c"]
+  n0 --> n11
 ```
 
 ## src/occ_draw.c
