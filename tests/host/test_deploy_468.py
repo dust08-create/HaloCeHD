@@ -123,9 +123,9 @@ class WallSample(Base):
         old = os.environ.get('HW_AGENT_DIR'); os.environ['HW_AGENT_DIR'] = str(s.ag); s.addCleanup(lambda: os.environ.pop('HW_AGENT_DIR') if old is None else os.environ.__setitem__('HW_AGENT_DIR', old))
         (s.ag / 'deploy_wall.tsv').write_text(''.join('2026-12-07T10:00:0%d\tt%d\t3000\t100.0\tok\tc%d\n' % (i, i, i) for i in range(4)) + '2026-12-07T10:01:00\ttz\t3000\t390.0\tpending\tcx\n')
         with mock.patch.object(hw, 'TS', 1.0): sec, why = IJ.deploy_wall_s(hw, TAG)
-        s.assertEqual(sec, 390.0); s.assertIn('last 5 deploys', why)
+        s.assertEqual(sec, 390.0 + hw.DEPLOY_READY_S + hw.READY_VIEW_S); s.assertIn('last 5 deploys', why)
         (s.ag / 'deploy_wall.tsv').write_text(''.join('2026-12-07T10:00:0%d\tt%d\t3000\t100.0\n' % (i, i) for i in range(5)))       # the old 4-column lines still read as ok
-        with mock.patch.object(hw, 'TS', 1.0): s.assertEqual(IJ.deploy_wall_s(hw, TAG)[0], 150.0)
+        with mock.patch.object(hw, 'TS', 1.0): s.assertEqual(IJ.deploy_wall_s(hw, TAG)[0], 150.0 + hw.DEPLOY_READY_S + hw.READY_VIEW_S)
 
     def test_a_finished_fresh_deploy_logs_ok_with_its_wall(s):
         def deploy(*a, **k):

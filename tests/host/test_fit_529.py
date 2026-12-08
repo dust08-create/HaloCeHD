@@ -90,7 +90,7 @@ class BudgetCheck(Base):
         s.assertTrue({'ensure_build', 'set_good', 'to_game', 'scene-load', 'scene-prepare'} <= own, own)
         s.assertFalse({'wait-map', 'health', 'screenshot', 'peek', 'poke', 'menu_path', 'menu_ready', 'get', 'put'} & own, own)
         with open(hw.__file__, encoding='utf-8') as f: text = f.read()
-        s.assertIn("_step_deadline(DEPLOY_WAIT * TS + 2 * MAILBOX_S + MARGIN, 'ensure_build')", text)     # (the source the list is derived from)
+        s.assertIn("_step_deadline(DEPLOY_WAIT * TS + 2 * MAILBOX_S + MARGIN + deploy_ready_s(), 'ensure_build')", text)     # (the source the list is derived from)
 
     def test_commands_with_their_own_deadline_pass_under_the_default_budget(s):
         plan = 'ensure_build tag=t409r2pta retry=true ;; sleep 12 ;; to_game map=c40 ;; set_good t291cpta ;; scene-load battle1'

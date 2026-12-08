@@ -124,7 +124,7 @@ DEPLOY_SIZE_BAND = 0.2                                                          
 
 def deploy_worst_s(hw):
     """the old price of ensure_build, and the fallback without data: the step deadline (DEPLOY_WAIT + two mailbox trips + the lease margin) = 420 s"""
-    return hw.DEPLOY_WAIT * hw.TS + 2 * hw.MAILBOX_S + hw.MARGIN
+    return hw.DEPLOY_WAIT * hw.TS + 2 * hw.MAILBOX_S + hw.MARGIN + hw.deploy_ready_s()          # #531: + the readiness wait after the deploy (hw._wait_deploy_ready)
 
 
 def deploy_wall_s(hw, tag=None):
@@ -148,8 +148,8 @@ def deploy_wall_s(hw, tag=None):
     if size: rows = [r for r in rows if abs(r[0] - size) <= DEPLOY_SIZE_BAND * size]
     if len(rows) < DEPLOY_MIN_N: return worst, 'worst case %.0f s (%d deploys on record, %d needed)' % (worst, len(rows), DEPLOY_MIN_N)
     w = sorted(r[1] for r in rows); p = w[min(len(w) - 1, int(math.ceil(DEPLOY_PCT * len(w))) - 1)]
-    s = min(worst, max(DEPLOY_FLOOR_S, p))
-    return s, 'p90 %.0f s of the last %d deploys (median %.0f s, max %.0f s), floor %.0f s, worst case %.0f s' % (p, len(w), w[len(w) // 2], w[-1], DEPLOY_FLOOR_S, worst)
+    s = min(worst, max(DEPLOY_FLOOR_S, p) + hw.deploy_ready_s())                       # #531: the measured wall ends at the deploy; the readiness wait follows it
+    return s,'p90 %.0f s of the last %d deploys (median %.0f s, max %.0f s), floor %.0f s, worst case %.0f s' % (p, len(w), w[len(w) // 2], w[-1], DEPLOY_FLOOR_S, worst)
 
 
 LOAD_LAST_N, LOAD_MIN_N, LOAD_PCT, LOAD_FLOOR_S = 30, 3, 0.9, 60.0              # #480: the last 30 finished loads of the map (via the menus), at least 3, nearest-rank p90, never priced below 60 s

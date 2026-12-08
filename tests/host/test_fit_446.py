@@ -205,7 +205,8 @@ class DeployPrice468(unittest.TestCase):
         s.ag = Path(s.tmp.name) / 'agent'; s.ag.mkdir(); (s.ag / 'hw_log.jsonl').write_text('')
         old = os.environ.get('HW_AGENT_DIR'); os.environ['HW_AGENT_DIR'] = str(s.ag)
         s.addCleanup(lambda: os.environ.pop('HW_AGENT_DIR') if old is None else os.environ.__setitem__('HW_AGENT_DIR', old))
-        s.worst = hw.DEPLOY_WAIT * hw.TS + 2 * hw.MAILBOX_S + hw.MARGIN
+        s.worst = hw.DEPLOY_WAIT * hw.TS + 2 * hw.MAILBOX_S + hw.MARGIN + hw.deploy_ready_s()           # #531: the readiness wait after the deploy
+        s.ready = hw.deploy_ready_s()
 
     def walls(s, ws, size=3200000):
         (s.ag / 'deploy_wall.tsv').write_text(''.join('2026-12-07T10:00:%02d\tt%d\t%d\t%.1f\n' % (i % 60, i, size, w) for i, w in enumerate(ws)))
@@ -214,16 +215,16 @@ class DeployPrice468(unittest.TestCase):
         return IJ.command_s(hw, text.split())
 
     def test_no_data_is_the_420_s_worst_case(s):
-        s.assertEqual(s.worst, 420.0)
+        s.assertEqual(s.worst, 420.0 + s.ready)
         s.assertEqual(s.price(), s.worst)                                          # no file
         s.walls([100] * (IJ.DEPLOY_MIN_N - 1)); s.assertEqual(s.price(), s.worst)  # too few
         s.assertIn('worst case', IJ.deploy_wall_s(hw)[1])
 
     def test_data_gives_p90_with_a_floor_and_never_above_the_worst_case(s):
-        s.walls([100] * 27 + [300, 300, 300]); s.assertEqual(s.price(), 150.0)    # p90 = 100 s: the floor
-        s.walls([100] * 20 + [200] * 10); s.assertEqual(s.price(), 200.0)         # p90 = 200 s
+        s.walls([100] * 27 + [300, 300, 300]); s.assertEqual(s.price(), 150.0 + s.ready)    # p90 = 100 s: the floor (+ the readiness wait)
+        s.walls([100] * 20 + [200] * 10); s.assertEqual(s.price(), 200.0 + s.ready)         # p90 = 200 s
         s.walls([100] * 20 + [900] * 10); s.assertEqual(s.price(), s.worst)       # capped at the worst case
-        s.walls([500] * 40 + [100] * 30); s.assertEqual(s.price(), 150.0)         # only the last 30 count
+        s.walls([500] * 40 + [100] * 30); s.assertEqual(s.price(), 150.0 + s.ready)         # only the last 30 count
         s.assertIn('p90', IJ.deploy_wall_s(hw)[1])
 
     def test_a_small_slice_now_fits_a_deploy_and_menu_path_page4(s):
@@ -234,7 +235,7 @@ class DeployPrice468(unittest.TestCase):
         s.assertGreater(worst_total, soft)                                         # the old price refused it (791 s)
         s.assertIsNone(IJ.fit_problem(hw, plan, None, soft, now=0.0, cmd_at=cmd_at))
         out = []; s.assertTrue(IJ.fit_report(hw, plan, None, 468, cmd_at=cmd_at, out=out.append) or True)
-        s.assertTrue(any(x.startswith('ensure_build priced at 160 s: p90 160 s') for x in out), out)
+        s.assertTrue(any(x.startswith('ensure_build priced at %.0f s: p90 160 s' % (160 + s.ready)) for x in out), out)
 
     def test_hw_ensure_build_appends_the_wall(s):
         old = hw.AG; hw.AG = str(s.ag); s.addCleanup(lambda: setattr(hw, 'AG', old))
