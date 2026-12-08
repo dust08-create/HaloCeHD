@@ -1,0 +1,3 @@
+name	symbol	type	on	off	state	state_type	mode	boot	note
+# Switches on the console. Symbols resolve in the build map of the console's own build (the hello's tag).
+camo	cm_req	u32	1	1	cm_on	u32	edge	off	Active camo on the player (src/dev/camo.c, issue #51, D-proc-75; TELEM builds). Writing cm_req = 1 asks for a toggle that the game applies at the next Present: on calls Halo's cheat body 0x109A80, off clears the fields it set. cm_on reads 1 while the player's unit has the camo flag and a positive amount. The request is dropped outside a level (no player unit) and within 10 Presents of the previous one.

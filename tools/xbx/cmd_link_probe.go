@@ -5,9 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"net"
-	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -90,26 +88,14 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 				if p.Timeout, err = c.DefaultTimeout(); err != nil {
 					return c.Fail(err.Error())
 				}
-				cfg, err := loadConfig()
+				plan, refusal, err := planLink(*bind)
+				if refusal != "" {
+					return c.Refuse(refusal, err.Error(), nil)
+				}
 				if err != nil {
 					return c.Fail(err.Error())
 				}
-				cip := net.ParseIP(cfg.ConsoleIP).To4()
-				if cip == nil {
-					return c.Refuse("bad-ip", fmt.Sprintf("console_ip %q is not an IPv4 address", cfg.ConsoleIP), nil)
-				}
-				b := *bind
-				if b == "" {
-					b = cfg.Bind
-				}
-				ads, err := listAdapters()
-				if err != nil {
-					return c.Fail(err.Error())
-				}
-				link, err := selectLink(ads, cip, b)
-				if err != nil {
-					return c.Refuse("no-adapter", err.Error(), nil)
-				}
+				cfg, cip, link := plan.Conf, plan.CIP, plan.Link
 				d := *dest
 				if d == "" {
 					d = t["probe_dest"]
@@ -128,12 +114,12 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 				if *destPort == 0 {
 					*destPort = port
 				}
-				conn, err := net.ListenPacket("udp4", net.JoinHostPort(link.Local.String(), strconv.Itoa(port)))
+				conn, err := bindUDP(link.Local, port)
+				if errors.Is(err, errPortBusy) {
+					return c.Refuse("port-busy", fmt.Sprintf("UDP %d is in use: the old agent (xbox_agent.py) is probably running; the PM stops it before a probe", port), nil)
+				}
 				if err != nil {
-					if isAddrInUse(err) {
-						return c.Refuse("port-busy", fmt.Sprintf("UDP %d is in use: the old agent (xbox_agent.py) is probably running; the PM stops it before a probe", port), nil)
-					}
-					return c.Fail("cannot bind UDP port: " + err.Error())
+					return c.Fail(err.Error())
 				}
 				defer conn.Close()
 				to := &net.UDPAddr{IP: dip, Port: *destPort}
@@ -143,7 +129,7 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 				rep, err := runProbe(conn, to, cip, p)
 				if errors.Is(err, errConsoleDown) {
 					c.Detail = "no reply"
-					return c.downResult(p.Timeout, cfg.ConsoleIP, fmt.Sprintf("%s:%d from %s (%s)", dip, *destPort, link.Local, link.Adapter))
+					return c.downResult(p.Timeout, cfg.ConsoleIP, fmt.Sprintf("%s:%d from %s (%s)", dip, *destPort, link.Local, link.Adapter), port)
 				}
 				if err != nil {
 					return c.Fail(err.Error())
@@ -156,17 +142,8 @@ no adapter on the console's subnet); 3 console down (no reply within --timeout).
 	})
 }
 
-func isAddrInUse(err error) bool {
-	if errors.Is(err, syscall.EADDRINUSE) {
-		return true
-	}
-	// Windows: WSAEADDRINUSE 10048 ("Only one usage of each socket address").
-	s := err.Error()
-	return strings.Contains(s, "Only one usage") || strings.Contains(s, "forbidden by its access permissions") || strings.Contains(s, "address already in use")
-}
-
-func (c *Ctx) downResult(timeout time.Duration, consoleIP, dest string) int {
-	msg := fmt.Sprintf("no reply from the console in %s (console_ip %s, sent to %s). Check: console on and in the game, same Wi-Fi, firewall rule for inbound UDP 7720", timeout, consoleIP, dest)
+func (c *Ctx) downResult(timeout time.Duration, consoleIP, dest string, port int) int {
+	msg := fmt.Sprintf("no reply from the console in %s (console_ip %s, sent to %s). Check: console on and in the game, same Wi-Fi, firewall rule for inbound UDP %d", timeout, consoleIP, dest, port)
 	if c.JSON {
 		c.Emit(map[string]any{"ok": false, "console_down": true, "message": msg}, "")
 	} else {
