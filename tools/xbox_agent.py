@@ -671,7 +671,7 @@ def seed_dev_record(name):
     """#494: dev.xbe has no upload record (fresh state folder, first run after this change, an unreadable record file). Not trusted: the console's own file is identified (console_identity: size + last
     chunk, else the whole-file crc) and recorded VERIFIED only when it is byte-identical to a known, not banned build (builds/<tag>.xbe + .json). Returns None when seeded, else the refusal text.
     A dev.xbe whose upload was cut off (the 12-07 17:28 incident) matches no known build and stays refused. Once per agent life in practice: the record then exists."""
-    crc, tag, why = console_identity(name)
+    crc, tag, why = console_identity(name, whole=True)         # dev.xbe is the one file read back whole (#86): a cut-off or damaged middle has the right size and last chunk
     if crc is None or not tag:
         return 'D:/%s has no upload record and is not any known build (%s): not launching; deploy a known good build (ensure_build) first' % (name, why or 'unknown')
     banned = DS.banned_crcs(os.path.join(MOD, 'builds'))
@@ -686,17 +686,18 @@ def c_launch_net(a):
     return {'console_went_silent': gone}
 def pong(timeout=3):
     NET.send(b'P'); return NET.wait('pong', lambda d: True, timeout)
-def console_identity(name, new_crc=None):
+def console_identity(name, new_crc=None, whole=False):
     """(crc, tag, why): what D:\\name on the console holds, matched to the known builds. By size first (two 'G' reads, any file size): one
     known build of that size and it is not the build being deployed = that build. The whole file is read back (~20 s) only when the size
-    cannot say: several known builds of that size, the new build among them, or a console that cannot report a size. why = None when known."""
+    cannot say: several known builds of that size, the new build among them, or a console that cannot report a size. why = None when known.
+    whole=True never takes the size shortcut: the file is read back whole and matched by crc (#86: size + last chunk cannot see a wrong middle)."""
     builds = os.path.join(MOD, 'builds')
     try: sz, off, tail = console_probe(name)
     except RuntimeError as e: return None, None, 'unreadable on the console (%s)' % e
     if sz != UNKNOWN_SIZE:
         cand = DS.known_crcs(builds, sz)
         if not cand: return None, None, 'not any known build (%d B)' % sz
-        if len(cand) == 1 and new_crc not in cand:
+        if len(cand) == 1 and new_crc not in cand and not whole:
             crc, tag = next(iter(cand.items()))
             try:
                 with open(os.path.join(builds, tag + '.xbe'), 'rb') as f: known = f.read()

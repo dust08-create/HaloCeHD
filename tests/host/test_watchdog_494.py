@@ -112,7 +112,14 @@ class LaunchGuard(unittest.TestCase):
         def get1(name, off, timeout=None, tries=None):
             b = files.get(name)
             return None if b is None else (len(b), 0, b[off:off + 1024])
-        return mock.patch.object(A, 'console_get1', get1)
+        def download(name, local, limit=None):
+            with open(local, 'wb') as f: f.write(files[name])
+        self.reads = []
+        def counted(name, local, limit=None): self.reads.append(name); return download(name, local, limit)
+        class Patches:
+            def __enter__(s_): s_.ps = [mock.patch.object(A, 'console_get1', get1), mock.patch.object(A, 'download_or_release', counted), mock.patch.object(A, 'console_release')]; [p.start() for p in s_.ps]
+            def __exit__(s_, *e): [p.stop() for p in s_.ps]
+        return Patches()
 
     def builds(self, tags=('tgood',), sizes=None):
         d = tempfile.mkdtemp(prefix='b494_'); os.makedirs(os.path.join(d, 'builds'))
@@ -146,6 +153,16 @@ class LaunchGuard(unittest.TestCase):
                 with self.console_with({} if held is None else {'dev.xbe': held}), mock.patch.object(A, 'download_or_release', side_effect=RuntimeError('cannot read')):
                     with self.assertRaises(DS.Unsafe) as c: A.c_launch_net({'name': 'dev.xbe'})
                 self.assertIn('deploy a known good build', str(c.exception)); self.assertEqual(self.sent, []); self.assertFalse(os.path.exists(A.UPSTATE))
+
+    def test_a_damaged_middle_with_the_right_size_and_last_chunk_is_refused_and_the_whole_file_was_read(self):
+        mod = self.builds(('tgood',)); good = self.xbe('tgood'); bad = bytearray(good); bad[1500] ^= 0xFF; bad = bytes(bad)
+        self.assertEqual((len(bad), bad[-1024:]), (len(good), good[-1024:]))
+        try: os.remove(A.UPSTATE)
+        except OSError: pass
+        with mock.patch.object(A, 'MOD', mod), self.console_with({'dev.xbe': bad}):
+            with self.assertRaises(DS.Unsafe) as c: A.c_launch_net({'name': 'dev.xbe'})
+            self.assertEqual(self.reads, ['dev.xbe'])
+        self.assertIn('deploy a known good build', str(c.exception)); self.assertEqual(self.sent, []); self.assertFalse(os.path.exists(A.UPSTATE))
 
     def test_a_banned_build_on_the_console_is_not_seeded(self):
         mod = self.builds(tuple(DS.BANNED_BUILDS))
