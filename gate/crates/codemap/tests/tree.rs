@@ -436,8 +436,37 @@ fn collect_rust_files(v: &Value, out: &mut BTreeSet<String>) {
     }
 }
 
+/// Removes the pristine trees that earlier test processes left in the temp dir (a static cannot drop at exit): those
+/// untouched for an hour. The files are read-only, so the flag is cleared first. Errors are ignored, because a
+/// concurrent run may own a younger tree.
+fn remove_stale_pristine() {
+    fn writable(dir: &Path) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                writable(&p);
+            } else if let Ok(m) = std::fs::metadata(&p) {
+                let mut perm = m.permissions();
+                #[allow(clippy::permissions_set_readonly_false)]
+                perm.set_readonly(false);
+                let _ = std::fs::set_permissions(&p, perm);
+            }
+        }
+    }
+    let hour = std::time::Duration::from_secs(3600);
+    for e in std::fs::read_dir(std::env::temp_dir()).into_iter().flatten().flatten() {
+        let p = e.path();
+        let old = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > hour);
+        if old && p.is_dir() && e.file_name().to_string_lossy().starts_with("codemap-test-pristine-") {
+            writable(&p);
+            let _ = std::fs::remove_dir_all(&p);
+        }
+    }
+}
+
 /// The tree's files (tracked and new, not ignored), copied once per test process: the pristine tree no test writes.
 static PRISTINE: LazyLock<(PathBuf, Vec<String>)> = LazyLock::new(|| {
+    remove_stale_pristine();
     let t = tmp("pristine");
     let out = std::process::Command::new("git")
         .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
