@@ -483,39 +483,62 @@ def dash_isdir(f, path):
         try: f.cwd('/')
         except Exception: pass
 def dash_find_dir(f, depth=4, cap=400):
-    """FTP path of the folder holding dev.xbe and good.xbe: breadth first from the FTP root (the dashboard's drive letters), at most `cap` folders looked at"""
-    q, seen = [('', 0)], 0
+    """FTP paths of ALL folders holding dev.xbe and good.xbe: breadth first from the FTP root (the dashboard's drive letters), at most `cap` folders looked at"""
+    q, seen, found = [('', 0)], 0, []
     while q and seen < cap:
         p, dp = q.pop(0); seen += 1
         try: names = [n.split('/')[-1] for n in f.nlst(p or '/')]
         except ftplib.error_perm: continue
         low = {n.lower() for n in names}
-        if 'dev.xbe' in low and 'good.xbe' in low: return p or '/'
+        if 'dev.xbe' in low and 'good.xbe' in low: found.append(p or '/'); continue
         if dp >= depth: continue
         for n in names:
             c = p.rstrip('/') + '/' + n
             if n not in ('.', '..') and dash_isdir(f, c): q.append((c, dp + 1))
-    return None
+    return found
 def dash_entries(f, path):
-    """[[name, size, 'f'|'d']] of an FTP folder, sorted"""
+    """[[name, size, 'f'|'d']] of an FTP folder, sorted; a file whose SIZE fails has size None (unknown: never deletable)"""
     out = []
     for n in sorted(x.split('/')[-1] for x in f.nlst(path)):
         c = path.rstrip('/') + '/' + n
         if n in ('.', '..'): continue
-        out.append([n, None, 'd'] if dash_isdir(f, c) else [n, f.size(c), 'f'])
+        if dash_isdir(f, c): out.append([n, None, 'd']); continue
+        try: sz = f.size(c)
+        except ftplib.Error: sz = None
+        out.append([n, sz, 'f'])
     return out
+def dash_norm_dir(d):
+    """'/E/Games/Halo' from any spelling; ValueError for a '..' component"""
+    if d is None: return None
+    d = str(d).replace('\\', '/').strip()
+    if any(x == '..' for x in d.split('/')): raise ValueError('dir %r: no ..' % d)
+    return '/' + d.strip('/') if d.strip('/') else None
+def dash_known_dir(a):
+    """the game folder known BEFORE the reboot: dir= of the call, config halo_dir, else the last folder this agent found (agent/dash_dir.txt); None when none"""
+    d = a.get('dir') or CFG['halo_dir']
+    if not d:
+        try:
+            with open(os.path.join(AG, 'dash_dir.txt')) as fh: d = fh.read().strip()
+        except OSError: d = None
+    return dash_norm_dir(d)
 def dash_session(a, work):
-    """reboot to the dashboard (as c_deploy_ftp does), run work(ftp, dir, res) over FTP, then ALWAYS start dev.xbe again and wait for the telemetry (also after an FTP error).
-    One reboot for the whole list. An error is raised after the relaunch, with what was done."""
-    steps, res, err, f, d = [], {}, None, None, None
+    """reboot to the dashboard (as c_deploy_ftp does), run work(ftp, dir, res) over FTP, then ALWAYS try to start dev.xbe again and wait for the telemetry, whatever went wrong after the
+    reboot. The folder is taken from dir= / halo_dir / agent/dash_dir.txt before the reboot, else found over FTP. One reboot for the whole list. An error is raised after the relaunch, with what was done."""
+    steps, res, err, f = [], {}, None, None
+    d = dash_known_dir(a); rebooted = False
     if NET.online(4):
-        NET.cmd(5, 0); steps.append('reboot sent'); wait_until(lambda: not NET.online(3), 15, 0.5)
-    if not wait_until(ftp_up, float(a.get('wait_ftp', 120)), 3.0): raise RuntimeError('dashboard FTP never came up (the console did not reach the dashboard)')
-    steps.append('ftp up')
+        NET.cmd(5, 0); rebooted = True; steps.append('reboot sent'); wait_until(lambda: not NET.online(3), 15, 0.5)
     try:
-        f = ftp(30); d = a.get('dir') or CFG['halo_dir'] or dash_find_dir(f)
-        if d: d = '/' + d.strip('/') if d.strip('/') else '/'
-        if not d: raise RuntimeError('halo_dir not found: no folder under the FTP root holds dev.xbe and good.xbe')
+        if not wait_until(ftp_up, float(a.get('wait_ftp', 120)), 3.0): raise RuntimeError('dashboard FTP never came up (the console did not reach the dashboard)')
+        steps.append('ftp up'); f = ftp(30)
+        if not d:
+            found = dash_find_dir(f)
+            if not found: raise RuntimeError('halo_dir not found: no folder under the FTP root holds dev.xbe and good.xbe')
+            if len(found) > 1: raise RuntimeError('halo_dir ambiguous: %s all hold dev.xbe and good.xbe: pass dir=' % ', '.join(found))
+            d = found[0]
+            try:
+                with open(os.path.join(AG, 'dash_dir.txt'), 'w') as fh: fh.write(d + '\n')
+            except OSError: pass
         res['dir'] = d; res['halo_dir_set'] = bool(CFG['halo_dir'])
         work(f, d, res)
     except Exception as e: err = e
@@ -523,19 +546,21 @@ def dash_session(a, work):
         try:
             if f: f.quit()
         except Exception: pass
-    if d and d != '/':
+    if d:
         try:
             steps.append('launch: ' + json.dumps(c_launch({'xbe': d + '/dev.xbe'})))
             ok = wait_until(lambda: NET.online(3), float(a.get('wait_game', 180)), 2.0)
             steps.append('telemetry back' if ok else 'telemetry NOT back (check the screen)')
-        except Exception as e: steps.append('LAUNCH FAILED: %r (the console is on the dashboard)' % (e,))
-    else: steps.append('no relaunch: the game folder is unknown (the console is on the dashboard)')
+        except Exception as e: steps.append('LAUNCH FAILED: %r (the console is on the dashboard: launch dev.xbe by hand)' % (e,))
+    else: steps.append('CONSOLE LEFT AT THE DASHBOARD: the game folder is unknown: launch dev.xbe by hand' if rebooted else 'no relaunch: the game folder is unknown')
     res['steps'] = steps
     if err: raise RuntimeError('%s | done: %s' % (err, json.dumps(res)))
     return res
 def c_dash_ls(a):
     """{'path': optional FTP folder, 'dir': optional game folder}: full listing of the game folder (or `path`) over the dashboard FTP; without dir and halo_dir the folder is found
     (`dir` in the result = the value for config.json halo_dir). Reboots to the dashboard and starts dev.xbe again."""
+    if '..' in str(a.get('path') or '').replace('\\', '/').split('/'): raise ValueError('path: no ..')
+    dash_known_dir(a)                                                                   # a bad dir= is refused before the reboot
     def work(f, d, res): res['path'] = a.get('path') or d; res['entries'] = dash_entries(f, res['path']); res['count'] = len(res['entries'])
     return dash_session(a, work)
 def c_dash_rm(a):
@@ -547,9 +572,11 @@ def c_dash_rm(a):
     for n in names:
         why = dash_refusal(n)
         if why: raise ValueError('refused, nothing sent: ' + why)
-    adir = ppath(DASH_ARCHIVE)
+    adir = ppath(DASH_ARCHIVE); dash_known_dir(a)                                       # a bad dir= is refused before the reboot
     def work(f, d, res):
         res['files'] = []; have = {x.split('/')[-1].lower(): x.split('/')[-1] for x in f.nlst(d)}
+        if 'dev.xbe' not in have or 'good.xbe' not in have:                              # the folder is not the game folder: nothing is deleted in it
+            raise RuntimeError('%s does not hold dev.xbe and good.xbe: not the game folder, nothing deleted' % d)
         for n in names:
             r = {'name': n, 'deleted': False}; res['files'].append(r); real = have.get(n.lower()); remote = d.rstrip('/') + '/' + (real or n)
             if not real: r['skipped'] = 'not in the folder'; continue
@@ -562,7 +589,9 @@ def c_dash_rm(a):
             os.makedirs(adir, exist_ok=True); part = os.path.join(adir, real + '.part')
             with open(part, 'wb') as o: o.write(data)
             if os.path.getsize(part) != size: r['skipped'] = 'local file %d B != FTP size %d: not deleted' % (os.path.getsize(part), size); continue
-            os.replace(part, os.path.join(adir, real)); r['archive'] = DASH_ARCHIVE + '/' + real
+            dest, k = os.path.join(adir, real), 0
+            while os.path.exists(dest) and os.path.getsize(dest) != size: k += 1; dest = os.path.join(adir, '%s.%d' % (real, k))      # an older copy of another size stays: this one gets a numeric suffix
+            os.replace(part, dest); r['archive'] = DASH_ARCHIVE + '/' + os.path.basename(dest)
             f.delete(remote); r['deleted'] = True
         res['remaining'] = [e[0] for e in dash_entries(f, d)]
     return dash_session(a, work)

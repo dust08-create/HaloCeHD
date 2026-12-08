@@ -2687,12 +2687,18 @@ def deploy_fault(tag, fault='tail'):
 
 FTP_KEEP_FILES = ('default.xbe', 'dev.xbe', 'good.xbe', 'test.xbe', 'halo_hd.ini', 'h720boot.flg', 'crash.log', 'default.tbn', 'fanart.jpg', 'icon.png')   # #507: = xbox_agent.DASH_KEEP_FILES (a host test keeps them equal)
 FTP_KEEP_DIRS = ('maps', 'bink', 'xdemos', '_resources')
-FTP_JOB_WAIT = 240          # console s the agent's reboot + FTP + relaunch + wait for the telemetry may take (120 s FTP wait + 180 s telemetry wait are bounds, 120-180 s typical)
+FTP_BASE_S = 15 + 120 + 60 + 30 + 180 + 30     # console s of an ftp command with no file: the reboot (15), the FTP wait (120), connect + folder search (60), the listing (30), the telemetry wait (180), margin (30)
+FTP_FILE_S = 40                                 # per removed file: SIZE + RETR of up to a 3.5 MB file at a pessimistic ~100 KB/s (35 s) + DELE (no FTP speed was measured yet: a job log line corrects this)
 
 
-def ftp_job_s():
+def ftp_job_wait(files=0):
+    """console s the agent may need for an ftp-ls (files=0) or an ftp-rm of `files` files: the sum of its own bounds (the agent has no other limit)"""
+    return FTP_BASE_S + FTP_FILE_S * files
+
+
+def ftp_job_s(files=0):
     """real s one ftp-ls / ftp-rm needs (the job price table uses it)"""
-    return cmd_s(FTP_JOB_WAIT) + 10
+    return cmd_s(ftp_job_wait(files)) + 10
 
 
 def ftp_refusal(name):
@@ -2709,11 +2715,13 @@ def ftp_ls(path='', dir=''):
     """#507, jobs only (HW_JOB=1): the WHOLE game folder (or `path`) over the dashboard FTP, which the telemetry `ls` cannot give (one ~1000 B reply, no paging). Reboots to the dashboard
     and starts dev.xbe again (~120-180 s). `dir` in the reply is the FTP path of the game folder (config.json halo_dir, which the PM sets)."""
     if not JOB: raise NotSent('not sent: ftp-ls reboots the console to the dashboard: only from a hw-bridge job (HW_JOB=1)')
+    for k, v in (('path', path), ('dir', dir)):
+        if '..' in str(v).replace('\\', '/').split('/'): raise NotSent('not sent: ftp-ls %s=%r: no ..' % (k, v))
     need(); note = _step_deadline(ftp_job_s(), 'ftp-ls')
     a = {}
     if path: a['path'] = path
     if dir: a['dir'] = dir
-    r = agent('dash_ls', FTP_JOB_WAIT, **a); log('hw', 'ftp-ls', a, r)
+    r = agent('dash_ls', ftp_job_wait(), **a); log('hw', 'ftp-ls', a, r)
     return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
 
 
@@ -2722,14 +2730,16 @@ def ftp_rm(names, dir=''):
     (ftp_refusal); the agent archives each file into archive/console-1207/ first (RETR, size = the FTP size) and deletes only then; a mismatch leaves that file."""
     if not JOB: raise NotSent('not sent: ftp-rm deletes console files: only from a hw-bridge job (HW_JOB=1)')
     lst = [x for x in (names.split(',') if isinstance(names, str) else list(names)) if x]
-    if not lst or len(lst) > 60: raise NotSent('not sent: ftp-rm NAME[,NAME...]: 1..60 file names')
+    if not lst or len(lst) > 60: raise NotSent('not sent: ftp-rm NAME[,NAME...]: 1..60 file names')   # (the time cap below is the real limit)
     for n in lst:
         why = ftp_refusal(n)
         if why: raise NotSent('not sent: ftp-rm refuses %s' % why)
-    need(); note = _step_deadline(ftp_job_s(), 'ftp-rm')
+    if '..' in str(dir).replace('\\', '/').split('/'): raise NotSent('not sent: ftp-rm dir=%r: no ..' % dir)
+    if ftp_job_wait(len(lst)) > JOB_BUDGET_MAX: raise NotSent('not sent: ftp-rm of %d files may need %d s, over the %g s job cap: split the list' % (len(lst), ftp_job_wait(len(lst)), JOB_BUDGET_MAX))
+    need(); note = _step_deadline(ftp_job_s(len(lst)), 'ftp-rm')
     a = {'names': lst}
     if dir: a['dir'] = dir
-    r = agent('dash_rm', FTP_JOB_WAIT, **a); log('hw', 'ftp-rm', a, r)
+    r = agent('dash_rm', ftp_job_wait(len(lst)), **a); log('hw', 'ftp-rm', a, r)
     return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
 
 

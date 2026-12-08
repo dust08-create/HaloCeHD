@@ -31,6 +31,7 @@ class FakeFtp:
         if p != '/' and s.t.get(p.rstrip('/'), 0) is not None: raise ftplib.error_perm('550 not a folder')
         s.cwdp = p
     def size(s, p):
+        if s.kn.get('size_fail') == p.split('/')[-1]: raise ftplib.error_perm('550 SIZE not allowed')
         if p not in s.t or s.t[p] is None: raise ftplib.error_perm('550 no such file')
         return len(s.t[p])
     def retrbinary(s, cmd, cb):
@@ -74,6 +75,8 @@ class AgentCase(unittest.TestCase):
             p = mock.patch.object(a, k, v); p.start(); s.addCleanup(p.stop)
         p = mock.patch.dict(a.CFG, {'halo_dir': halo_dir}); p.start(); s.addCleanup(p.stop)
         shutil.rmtree(os.path.join(s.tmp, 'archive'), ignore_errors=True)
+        try: os.remove(os.path.join(s.ag.AG, 'dash_dir.txt'))
+        except OSError: pass
         return ftp, launched, net
 
     def archived(s, name): return os.path.join(s.tmp, 'archive', 'console-1207', name)
@@ -94,10 +97,44 @@ class DashLs(AgentCase):
             with s.assertRaisesRegex(RuntimeError, '421 lost'): s.ag.c_dash_ls({'wait_game': 1})
         s.assertEqual(len(launched), 1); s.assertTrue(ftp.quit_called)
 
-    def test_no_game_folder_found_says_so_and_does_not_guess_a_launch(s):
+    def test_no_game_folder_found_says_so_loudly_and_does_not_guess_a_launch(s):
         ftp, launched, net = s.session({'/E': None, '/E/a.txt': b'x'})
-        with s.assertRaisesRegex(RuntimeError, 'halo_dir not found'): s.ag.c_dash_ls({'wait_game': 1})
+        with s.assertRaisesRegex(RuntimeError, 'halo_dir not found.*CONSOLE LEFT AT THE DASHBOARD.*by hand'): s.ag.c_dash_ls({'wait_game': 1})
         s.assertEqual(launched, [])
+
+    def test_two_candidate_folders_are_an_error_not_a_guess(s):
+        t = dict(TREE); t.update({'/E/Old': None, '/E/Old/dev.xbe': b'x', '/E/Old/good.xbe': b'y'})
+        ftp, launched, net = s.session(t)
+        with s.assertRaisesRegex(RuntimeError, 'ambiguous.*/E/Old.*/E/Games/Halo'): s.ag.c_dash_ls({'wait_game': 1})
+        s.assertEqual(launched, [])
+
+    def test_ftp_never_up_still_tries_the_relaunch_of_the_known_folder(s):
+        ftp, launched, net = s.session(halo_dir=GAME)
+        with mock.patch.object(s.ag, 'ftp_up', lambda timeout=3: False), s.assertRaisesRegex(RuntimeError, 'never came up'): s.ag.c_dash_ls({'wait_ftp': 0.1, 'wait_game': 1})
+        s.assertEqual(len(launched), 1); s.assertIn('dev.xbe', launched[0])
+
+    def test_a_connect_failure_still_relaunches_and_the_found_folder_is_remembered_for_the_next_time(s):
+        ftp, launched, net = s.session()
+        s.ag.c_dash_ls({'wait_game': 1})                                               # finds the folder, writes agent/dash_dir.txt
+        with open(os.path.join(s.ag.AG, 'dash_dir.txt')) as fh: s.assertEqual(fh.read().strip(), GAME)
+        del launched[:]; net.on = True
+        def refuse(timeout=10): raise ConnectionRefusedError('ftp refused')
+        with mock.patch.object(s.ag, 'ftp', refuse), mock.patch.object(s.ag, 'dash_find_dir', side_effect=AssertionError('searched')):
+            with s.assertRaisesRegex(RuntimeError, 'ftp refused'): s.ag.c_dash_ls({'wait_game': 1})
+        s.assertEqual(len(launched), 1); s.assertIn('Halo', launched[0])
+
+    def test_a_dir_with_dotdot_is_refused_before_the_reboot(s):
+        ftp, launched, net = s.session()
+        with s.assertRaises(ValueError): s.ag.c_dash_ls({'dir': '/E/../C'})
+        with s.assertRaises(ValueError): s.ag.c_dash_rm({'names': ['old1.xbe'], 'dir': '/E/Games/../x'})
+        with s.assertRaises(ValueError): s.ag.c_dash_ls({'path': '/E/../C'})
+        s.assertEqual(net.cmds, [])
+
+    def test_a_size_error_marks_that_entry_unknown_and_the_listing_goes_on(s):
+        ftp, launched, net = s.session(size_fail='old2.xbe')
+        r = s.ag.c_dash_ls({'wait_game': 1}); e = {x[0]: x for x in r['entries']}
+        s.assertIsNone(e['old2.xbe'][1]); s.assertEqual(e['old1.xbe'][1], 300)
+        r = s.ag.c_dash_rm({'names': ['old2.xbe'], 'wait_game': 1}); s.assertFalse(r['files'][0]['deleted']); s.assertIn('SIZE failed', r['files'][0]['skipped'])
 
 
 class DashRm(AgentCase):
@@ -140,6 +177,19 @@ class DashRm(AgentCase):
         r = s.ag.c_dash_rm({'names': ['bugs', 'nothere.bin', 'old2.xbe'], 'wait_game': 1})
         s.assertEqual([bool(x['deleted']) for x in r['files']], [False, False, True]); s.assertEqual(r['files'][0]['skipped'], 'a directory'); s.assertIn('bugs', r['remaining'])
 
+    def test_a_folder_that_is_not_the_game_folder_is_never_deleted_in(s):
+        ftp, launched, net = s.session()
+        with s.assertRaisesRegex(RuntimeError, 'not the game folder'): s.ag.c_dash_rm({'names': ['x.txt'], 'dir': '/E/Apps', 'wait_game': 1})
+        s.assertEqual(ftp.deleted, []); s.assertEqual([k for k, _ in ftp.log], [])
+
+    def test_an_older_archive_of_another_size_is_kept_and_the_new_one_gets_a_suffix(s):
+        ftp, launched, net = s.session()
+        os.makedirs(os.path.dirname(s.archived('x')), exist_ok=True)
+        with open(s.archived('old1.xbe'), 'wb') as f: f.write(b'older')
+        r = s.ag.c_dash_rm({'names': ['old1.xbe'], 'wait_game': 1}); s.assertTrue(r['files'][0]['deleted']); s.assertEqual(r['files'][0]['archive'], 'archive/console-1207/old1.xbe.1')
+        with open(s.archived('old1.xbe'), 'rb') as f: s.assertEqual(f.read(), b'older')
+        with open(s.archived('old1.xbe.1'), 'rb') as f: s.assertEqual(f.read(), b'1' * 300)
+
     def test_the_configured_halo_dir_is_used_without_a_search(s):
         ftp, launched, net = s.session(halo_dir=GAME)
         with mock.patch.object(s.ag, 'dash_find_dir', side_effect=AssertionError('searched')): r = s.ag.c_dash_rm({'names': ['old2.xbe'], 'wait_game': 1})
@@ -162,7 +212,9 @@ class HostSide(unittest.TestCase):
                 for bad in ('default.xbe', 'old1.xbe,good.xbe', 'maps', 'x/y', ''):
                     with s.assertRaises(hw.NotSent, msg=bad): hw.ftp_rm(bad)
                 hw.ftp_rm('old1.xbe,old2.xbe')
-        s.assertEqual([c[0] for c in calls], ['dash_rm']); s.assertEqual(calls[0][1], hw.FTP_JOB_WAIT)
+        s.assertEqual([c[0] for c in calls], ['dash_rm']); s.assertEqual(calls[0][1], hw.ftp_job_wait(2))
+        with mock.patch.object(hw, 'JOB', True), s.assertRaises(hw.NotSent): hw.ftp_rm('old1.xbe', dir='/E/../C')
+        with mock.patch.object(hw, 'JOB', True), s.assertRaisesRegex(hw.NotSent, 'split the list'): hw.ftp_rm(','.join('f%d.bin' % i for i in range(40)))
 
     def test_ftp_ls_is_job_only(s):
         with mock.patch.object(hw, 'JOB', False), s.assertRaises(hw.NotSent): hw.ftp_ls()
@@ -172,7 +224,8 @@ class HostSide(unittest.TestCase):
         sys.path.insert(0, str(ROOT / 'tools' / 'measure'))
         import img319_job as IJ
         for c in ('ftp-ls', 'ftp-rm'): s.assertEqual(IJ.command_s(hw, [c]), hw.ftp_job_s())
-        s.assertGreaterEqual(hw.ftp_job_s(), 180)
+        s.assertEqual(IJ.command_s(hw, ['ftp-rm', 'a.bin,b.bin,c.bin']), hw.ftp_job_s(3)); s.assertGreater(hw.ftp_job_s(3), hw.ftp_job_s())
+        s.assertGreaterEqual(hw.ftp_job_wait(), 120 + 180)                      # the agent's own FTP and telemetry waits fit inside the budget
 
     def test_ls_truncation_points_to_ftp_ls(s):
         ents = [['file%03d.bin' % i, '123456', 'f'] for i in range(60)]
