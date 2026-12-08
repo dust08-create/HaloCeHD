@@ -1158,7 +1158,7 @@ lines src/asm/41_clear.asm	141
 lines src/asm/42_gov_glue_ab.asm	308
 lines src/asm/43_lights.asm	391
 lines src/asm/45_occ_glue.asm	2126
-lines src/asm/46_sky.asm	413
+lines src/asm/46_sky.asm	411
 lines src/asm/47_waits_limiter.asm	212
 lines src/asm/48_alpha_test.asm	69
 lines src/asm/49_gpu_markers.asm	673
