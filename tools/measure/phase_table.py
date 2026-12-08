@@ -15,6 +15,7 @@ WORD_PHASE = {'ensure_build': 'deploy', 'set_good': 'deploy', 'restore': 'deploy
               'screenshot': 'screenshot', 'sleep': 'sleep',
               'peek': 'game work', 'poke': 'game work', 'buttons': 'game work', 'press': 'game work', 'health': 'game work', 'profile': 'game work', 'get': 'game work', 'put': 'game work'}
 STEP_FILE = 'step_wall.tsv'
+LEGACY_MAX = 10                  # #534: --legacy ids, each a full pass over the ~418 MB hw_log.jsonl
 
 
 def phase_of(word):
@@ -165,6 +166,8 @@ def main(argv=None):
     jobs = {x for x in a.job.split(',') if x}
     rows = rows_from_tsv(os.path.join(agent, STEP_FILE), jobs or None, a.ticket)
     legacy = [x for x in a.legacy.split(',') if x]
+    if len(legacy) > LEGACY_MAX:
+        print('phase_table: --legacy takes at most %d job ids (%d given): each id is a full pass over the hw_log.jsonl (~418 MB); run it again for the rest' % (LEGACY_MAX, len(legacy)), file=sys.stderr); return 2
     if legacy: rows += rows_from_log(legacy, os.path.join(agent, 'hw_log.jsonl'))
     if not rows: print('phase_table: no rows (%s, job / ticket bounds given: %s)' % (os.path.join(agent, STEP_FILE), bool(jobs or a.ticket is not None or legacy)), file=sys.stderr); return 1
     render(rows); return 0

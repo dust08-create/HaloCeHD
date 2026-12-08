@@ -68,9 +68,14 @@ def read(path):
 
 def write(path, data):
     tmp = path.with_name(path.name + '.' + uuid.uuid4().hex + '.tmp')
-    with tmp.open('w', encoding='utf-8') as f:
-        json.dump(data, f)
-    os.replace(tmp, path)
+    try:
+        with tmp.open('w', encoding='utf-8') as f:
+            json.dump(data, f)
+        os.replace(tmp, path)
+    except BaseException:                                # #534: a failed dump or replace (Windows PermissionError while a reader holds the file) leaves no .tmp behind
+        try: tmp.unlink()
+        except OSError: pass
+        raise
 
 
 class Bridge:
@@ -425,6 +430,8 @@ class Bridge:
             if p is not None:
                 self.forget(p)
                 self.publish_progress(job, status, budget, t0, phase='releasing')   # #526 / #482: the job's commands are over; the bridge's own lease release (a cold reboot, minutes) follows
+                try: (self.jobs / (job + '.progress.json')).unlink()                # #534: the last merge is done; the live file goes (status.json keeps the figures)
+                except OSError: pass
                 self.clean_lease(job, data, wt, status)      # D-proc-97: a lease the job still holds, and any CLEAN_FAILED in its log
             if wt is not None:
                 self.drop_worktree(wt)

@@ -86,6 +86,7 @@ TTL, BUDGET = 600, 150.0                           # ttl must be >= 2 x BUDGET (
 VOID_AGE = 10.0                                    # an empty lease record older than this (by mtime): its writer died
 MARGIN = 10.0                                      # s of lease left over after any command
 CAPTURE_PIECE, DEPLOY_WAIT = 110.0, 400            # capture piece (fits one default call), deploy_net wait (s)
+DEPLOY_STEP_CAP_S = 300.0                          # #529: in a job one deploy step (a send, or an attach) waits at most this long (x TS), then ends as Pending: `ensure_build again attaches` (r5e: a hung deploy ate a whole job)
 SNAP_IO_S = 2.0                                    # real s added to a status.json snapshot window (mount latency)
 MAILBOX_S = float(os.environ.get('HW_MAILBOX_S', 5.0))                                   # real s on top of every command's wait, never scaled by TS: the agent's
                                                    # inbox poll (0.5 s) + read delay (0.2 s) + result write + 10-50 ms per
@@ -1382,9 +1383,11 @@ def _agent1(cmd, wait=30, resumable=False, io_s=0.0, **a):
             raise
         end = time.time() + allow
         if DEADLINE: end = min(end, DEADLINE)          # (non-resumable: the pre-check already keeps it inside)
+        capped = resumable and JOB and cmd == 'deploy_net' and time.time() + DEPLOY_STEP_CAP_S * TS < end      # #529: one hung deploy must not eat the job
+        if capped: end = time.time() + DEPLOY_STEP_CAP_S * TS
         try: r = wait_result(cid, end)
         except _Timeout:
-            if resumable: raise Pending('%s %s still running; run ensure_build again to attach to it' % (cmd, cid))
+            if resumable: raise Pending('%s %s still running%s; run ensure_build again to attach to it' % (cmd, cid, ' after the %.0f s step cap' % DEPLOY_STEP_CAP_S if capped else ''))
             raise Unknown('%s sent as %s, no result in %.1f s: outcome unknown. Do NOT re-run blindly: check `inflight` and `state`' % (cmd, cid, allow))
         log('result', cmd, a, r if r.get('ok') else {'error': r.get('error')}, id=cid)
     if not r.get('ok'):
@@ -2601,6 +2604,21 @@ def _deploys():
     return out
 
 
+def _wait_deploy_end(cid, xbe, what):
+    """#529 (review MED-2): a deploy_net `cid` of `xbe` is in flight (typically the one a job left at the 300 s step cap): wait until it ends (its result, ok or not: the next command
+    starts from whatever state it left), bounded by the job-mode step cap, the call's deadline and the lease, then return. Pending (`<what> again attaches`) when it is still running at that bound"""
+    end = time.time() + DEPLOY_WAIT * TS + MAILBOX_S
+    if JOB: end = min(end, time.time() + DEPLOY_STEP_CAP_S * TS)
+    if DEADLINE: end = min(end, DEADLINE)
+    n, cur = _top()
+    if cur and cur.get('expires'): end = min(end, cur['expires'] - 5)
+    try: r = wait_result(cid, end)
+    except _Timeout: raise Pending('the agent is still deploying %s (%s); %s waited for it: run %s again to wait on it' % (xbe, cid, what, what))
+    del _VPAD[:]                                                       # the deploy rebooted the console
+    _settle_mark('deploy of %s' % xbe)
+    return r
+
+
 def _last_deploy(xbe, within=900):
     """the newest finished deploy_net of xbe in the last `within` s (by the log): (id, result) or None"""
     for e in reversed(log_tail(only='"kind": "send"')):
@@ -2667,6 +2685,8 @@ def set_good(tag):
     if not os.path.isfile(os.path.join(data_dir(), 'builds', tag + '.xbe')) or not os.path.isfile(os.path.join(data_dir(), 'builds', tag + '.json')):
         raise NotSent('not sent: builds/%s.xbe and builds/%s.json must both exist' % (tag, tag))
     note = _step_deadline(cmd_s(150) + 10, 'set_good')              # #328: ~155 s of console time: its own job-mode deadline (still within the job's soft end), the default 150 s call budget cannot hold it
+    if DRY is None:
+        for cid, x in _deploys(): _wait_deploy_end(cid, x, 'set_good ' + tag)         # #529: the agent runs one command at a time: a deploy left in flight (step cap) is waited out first
     r = agent('set_good', 150, xbe='mod/builds/%s.xbe' % tag); log('hw', 'set_good', {'tag': tag}, r)
     return dict(r, deadline_note=note) if note and isinstance(r, dict) else r
 
@@ -2763,8 +2783,9 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
         raise NotSent('not sent: a deploy can take %d s but the lease ttl is %d s: lease renew ttl=%d first' % (want, cur['ttl'], max(600, want + 60)))
     _step_deadline(DEPLOY_WAIT * TS + 2 * MAILBOX_S + MARGIN, 'ensure_build')      # #275: a job waits out the deploy (its own deadline, not the 150 s call budget), within the job's soft end
     for cid, x in _deploys():
-        if x != xbe: raise HwError('the agent is deploying %s (%s); not starting %s' % (x, cid, xbe))
+        if x != xbe: _wait_deploy_end(cid, x, 'ensure_build ' + tag); continue         # #529: a deploy of another build (one cut at the step cap is still in flight): wait for it, then go on with this one
         end = time.time() + DEPLOY_WAIT * TS + MAILBOX_S
+        if JOB: end = min(end, time.time() + DEPLOY_STEP_CAP_S * TS)       # #529: an attach waits at most one step cap, then Pending again
         if DEADLINE: end = min(end, DEADLINE)
         n, cur = _top()
         if cur and cur.get('expires'): end = min(end, cur['expires'] - 5)
