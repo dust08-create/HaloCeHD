@@ -499,6 +499,9 @@ fn stale_report_files(ix: &Index, root: &Path, generator: &str) -> Result<Vec<St
 #[must_use]
 pub fn sizes_round_trip_error(root: &Path) -> Option<String> {
     let path = root.join(shape::SIZES);
+    if !path.exists() {
+        return None;
+    }
     let raw = std::fs::read_to_string(&path).ok()?;
     let fix = format!("run: {FIX_SIZES}");
     match shape::read_sizes(root) {
@@ -597,6 +600,12 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
         }
         let verdict = if errors.is_empty() { "OK" } else { "FAIL" };
         lines.push(format!("codemap {verdict}: {summary}; links={links}; errors={}", errors.len()));
+        if !root.join(shape::SIZES).exists() {
+            lines.push(format!(
+                "codemap note: no size evidence ({} absent): bytes read n/a; the digest, coverage, partition and capacity checks are skipped",
+                shape::SIZES
+            ));
+        }
         Ok(())
     };
     if let Err(e) = run(&mut errors, &mut lines, &mut stale_sizes, &mut hints) {

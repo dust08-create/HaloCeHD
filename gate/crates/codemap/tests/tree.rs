@@ -960,3 +960,54 @@ fn check_requires_the_name_list_files() {
         let _ = std::fs::remove_dir_all(&t);
     }
 }
+
+/// #553: with sizes.tsv present the cards, reports and hooks on disk are exactly what the generators print (nothing
+/// about the missing-file path changes them), and `--check` raises no size note.
+#[test]
+fn sizes_present_outputs_are_byte_identical() {
+    let t = copy_tree("sizes-present");
+    let o = check::check(&t);
+    assert!(o.ok, "{}", o.lines.join("\n"));
+    assert!(!o.lines.iter().any(|l| l.contains("no size evidence")), "{:?}", o.lines);
+    let d = check::load(&t).expect("load");
+    let cards = check::all_cards(&d).expect("cards");
+    assert!(!cards.is_empty());
+    for (m, text) in cards {
+        let disk = py::newlines(&std::fs::read_to_string(t.join(format!("docs/codemap/cards/{m}.md"))).expect("card"));
+        assert_eq!(disk, text, "card {m}");
+        assert!(!text.contains("Release cave: n/a"), "{m}");
+    }
+    let _ = std::fs::remove_dir_all(&t);
+}
+
+/// #553: a tree without sizes.tsv has no size evidence: cards read n/a, the size checks are skipped with one note, and
+/// every other output still generates and checks clean once the derived files are regenerated.
+#[test]
+fn no_sizes_file_is_no_size_evidence() {
+    let t = copy_tree("sizes-absent");
+    std::fs::remove_file(t.join(shape::SIZES)).expect("remove sizes.tsv");
+    let m = shape::read_sizes(&t).expect("absent file reads as no evidence");
+    assert!(m.absent && m.builds.is_empty());
+    assert_eq!(check::sizes_round_trip_error(&t), None);
+    // the committed cards still carry bytes, so they are stale (not a size error); regenerate them
+    let o = check::fix_drift(&t);
+    assert!(o.ok, "{}", o.lines.join("\n"));
+    let o = check::check(&t);
+    assert!(o.ok, "{}", o.lines.join("\n"));
+    assert!(!o.stale_sizes && !o.sizes_round_trip);
+    assert_eq!(o.lines.iter().filter(|l| l.contains("no size evidence")).count(), 1, "{:?}", o.lines);
+    let errs: Vec<&String> = o.lines.iter().filter(|l| l.contains("digest") || l.contains("coverage") || l.contains("capacity")).collect();
+    assert!(errs.iter().all(|l| l.contains("note")), "{errs:?}");
+    let d = check::load(&t).expect("load");
+    let cards = check::all_cards(&d).expect("cards");
+    assert!(!cards.is_empty());
+    for (m, text) in &cards {
+        assert!(text.contains("Release cave: n/a (includes alignment)."), "{m}");
+        let disk = py::newlines(&std::fs::read_to_string(t.join(format!("docs/codemap/cards/{m}.md"))).expect("card"));
+        assert_eq!(&disk, text, "card {m}");
+    }
+    assert!(!t.join(shape::SIZES).exists(), "check must not recreate sizes.tsv");
+    let reps = reports::reports(&index::build(&t, None).expect("index"), check::GENERATOR).expect("reports");
+    assert!(!reps.is_empty());
+    let _ = std::fs::remove_dir_all(&t);
+}
