@@ -103,7 +103,7 @@ LOADER_CMDS = ('to_game', 'scene-load', 'scene-prepare')
 # Link drops are NOT in a median: one run had two (75 s and 94 s); they are the link allowance (once per job). A plan is never costed below its typical time x FIT_MARGIN.
 # Thin data keeps the old worst case: ensure_build / set_good / to_game / scene-load / wait-map (their own step deadlines), and the PLAIN_S commands below (get, put, pads, settle).
 FIT_MARGIN = 1.3                                                                # a stated margin over the typical (median) time of a command; sleep is exact, the worst cases carry theirs already
-TYPICAL_S = {'press': 1.4, 'buttons': 1.4, 'peek': 1.2, 'poke': 0.5, 'health': 3.2, 'screenshot': 4.0}   # s, medians (comment above); screenshot fetch=true: SCREENSHOT_FETCH_S
+TYPICAL_S = {'press': 1.4, 'buttons': 1.4, 'peek': 1.2, 'menu_value': 1.2, 'poke': 0.5, 'health': 3.2, 'screenshot': 4.0}   # s, medians (comment above); screenshot fetch=true: SCREENSHOT_FETCH_S
 SCREENSHOT_FETCH_S = 14.0                                                       # screenshot + the get of the picture (median of 8 fetched shots: 13.0 / 9.1 + 3.9 ...)
 MENU_TYPICAL = 0.31                                                             # typical / worst case of menu_ready and menu_path page1 (MEASURED: page1 ~100 s real of 322 s modelled; menu_ready 25 - 44 s of 186 s)
 MENU_PATH_UNMEASURED = 0.5                                                      # the other paths (profile, mod_options, page2..page4): NOT measured yet, a more cautious ratio until a run gives their time (page1 / resolution only have data)

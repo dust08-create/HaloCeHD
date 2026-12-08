@@ -13,7 +13,7 @@ PHASES = ('deploy', 'release', 'level load', 'screenshot', 'sleep', 'game work',
 WORD_PHASE = {'ensure_build': 'deploy', 'set_good': 'deploy', 'restore': 'deploy', 'deploy': 'deploy', 'release': 'release',
               'to_game': 'level load', 'scene-load': 'level load', 'scene-prepare': 'level load', 'wait-map': 'level load', 'menu_ready': 'level load', 'menu_path': 'level load',
               'screenshot': 'screenshot', 'sleep': 'sleep',
-              'peek': 'game work', 'poke': 'game work', 'buttons': 'game work', 'press': 'game work', 'health': 'game work', 'profile': 'game work', 'get': 'game work', 'put': 'game work'}
+              'peek': 'game work', 'menu_value': 'game work', 'poke': 'game work', 'buttons': 'game work', 'press': 'game work', 'health': 'game work', 'profile': 'game work', 'get': 'game work', 'put': 'game work'}
 STEP_FILE = 'step_wall.tsv'
 LEGACY_MAX = 10                  # #534: --legacy ids, each a full pass over the ~418 MB hw_log.jsonl
 

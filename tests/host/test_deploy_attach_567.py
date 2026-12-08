@@ -20,6 +20,7 @@ import hw
 import img319_job as IJ
 
 TAG = 'tz'
+REAL_WAIT = hw._wait_deploy_ready                                           # (#568: the setUp below replaces hw._wait_deploy_ready by a console-free stand-in)
 WT_TAG = 'twt'
 
 
@@ -136,14 +137,44 @@ class AttachInJob(Base):
         s.assertIn(e['id'], (s.ag / hw.READY_FILE).read_text().split())               # marker: the deploy id of a readiness seen drawn
         hw.ensure_build(TAG); s.assertEqual(len(s.ready_calls), 1)                      # a third call does not wait again
 
-    def test_a_deploy_whose_readiness_was_not_seen_drawn_is_waited_for_again(s):
+    def ended_deploy(s):
         hw.DEADLINE = time.time() + 0.4
         with s.assertRaises(hw.Pending): hw.ensure_build(TAG)
         (e,) = s.deploys(); s.done = True; s.finish(e['id']); hw.DEADLINE = None
-        def not_drawn(out, tag): s.ready_calls.append((tag, s.done)); out['ready'] = {'drawn': False}
-        with mock.patch.object(hw, '_wait_deploy_ready', not_drawn): hw.ensure_build(TAG)
+        return e
+
+    def run_with_ready(s, ready):
+        def view(out, tag): s.ready_calls.append((tag, s.done)); out['ready'] = dict(ready)
+        with mock.patch.object(hw, '_wait_deploy_ready', view): hw.ensure_build(TAG)
+
+    def test_seen_drawn_is_marked_and_not_waited_for_again(s):                        # #568 round 2
+        e = s.ended_deploy(); s.run_with_ready({'drawn': True})
+        s.assertIn(e['id'], (s.ag / hw.READY_FILE).read_text().split()); hw.ensure_build(TAG); s.assertEqual(len(s.ready_calls), 1)
+
+    def test_a_wait_that_settled_undrawn_is_marked_once(s):                           # full window, fresh pong, drawn False: a retry would see the same
+        e = s.ended_deploy(); s.run_with_ready({'drawn': False, 'settled': True})
+        s.assertIn(e['id'], (s.ag / hw.READY_FILE).read_text().split()); hw.ensure_build(TAG); s.assertEqual(len(s.ready_calls), 1)
+
+    def test_a_wait_cut_short_or_without_a_pong_stays_unmarked_and_is_waited_for_again(s):      # the #567 round 2 retry
+        s.ended_deploy(); s.run_with_ready({'drawn': False, 'settled': False})
+        s.assertFalse((s.ag / hw.READY_FILE).exists()); hw.ensure_build(TAG); s.assertEqual(len(s.ready_calls), 2)
+
+    def test_an_unreadable_view_stays_unmarked(s):
+        s.ended_deploy(); s.run_with_ready({'drawn': None, 'settled': False})
         s.assertFalse((s.ag / hw.READY_FILE).exists())
-        hw.ensure_build(TAG); s.assertEqual(len(s.ready_calls), 2)
+
+    def real_wait(s, drawn, pong=True):
+        out = {}
+        with mock.patch.object(hw, '_pong_names', lambda tag: pong), mock.patch.object(hw, '_wait_drawn', lambda w: {'drawn': drawn}), mock.patch.object(hw, 'nap', lambda x: time.sleep(0.01)):
+            REAL_WAIT(out, TAG)
+        return out['ready']
+
+    def test_the_real_wait_reports_settled_only_for_a_full_undrawn_window_with_a_pong(s):
+        hw.DEADLINE = None
+        s.assertTrue(s.real_wait(False)['settled']); s.assertFalse(s.real_wait(True)['settled']); s.assertFalse(s.real_wait(None)['settled'])
+        s.assertFalse(s.real_wait(False, pong=False)['settled'])                      # no fresh pong naming the build: HwError inside, not settled
+        hw.DEADLINE = time.time() + 0.1                                              # the deadline shortens the window: cut
+        s.assertFalse(s.real_wait(False)['settled'])
 
 
 FAKE_HW = '''import json, os, sys

@@ -87,8 +87,8 @@ class BudgetCheck(Base):
 
     def test_the_exempt_commands_are_read_from_hw_py_and_pinned(s):
         own = IJ.step_deadline_cmds(hw)
-        s.assertTrue({'ensure_build', 'set_good', 'to_game', 'scene-load', 'scene-prepare'} <= own, own)
-        s.assertFalse({'wait-map', 'health', 'screenshot', 'peek', 'poke', 'menu_path', 'menu_ready', 'get', 'put'} & own, own)
+        s.assertTrue({'ensure_build', 'set_good', 'to_game', 'scene-load', 'scene-prepare', 'menu_path', 'menu_ready'} <= own, own)      # (#568: the menu walks carry their own deadline)
+        s.assertFalse({'wait-map', 'health', 'screenshot', 'peek', 'poke', 'menu_value', 'get', 'put'} & own, own)
         with open(hw.__file__, encoding='utf-8') as f: text = f.read()
         s.assertIn("_step_deadline(DEPLOY_WAIT * TS + 2 * MAILBOX_S + MARGIN + deploy_ready_s(), 'ensure_build')", text)     # (the source the list is derived from)
 
@@ -101,7 +101,7 @@ class BudgetCheck(Base):
         out = IJ.budget_problems(hw, split('ensure_build tag=t409r2pta ;; wait-map 200 ;; poke addr=x hex=01 ;; screenshot fetch=true'), cmd_at)
         s.assertEqual(len(out), 1, out); s.assertIn('add --budget 900 before wait-map', out[0])
         s.assertEqual(IJ.budget_problems(hw, split('--budget 900 wait-map 200'), cmd_at), [])
-        s.assertEqual(len(IJ.budget_problems(hw, split('--budget 100 menu_ready'), cmd_at)), 0 if IJ.command_s(hw, ['menu_ready']) <= 100 else 1)
+        s.assertEqual(IJ.budget_problems(hw, split('--budget 100 menu_ready ;; menu_path page5'), cmd_at), [])      # #568: priced above 100 s, but they carry their own deadline
         s.assertIn('split it', IJ.budget_problems(hw, split('--budget 900 wait-map 2000'), cmd_at)[0])
 
     def test_budget_refusal_exempts_sleep_keep_release_profile(s):
