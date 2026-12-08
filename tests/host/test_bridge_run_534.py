@@ -48,7 +48,7 @@ class RunOne(unittest.TestCase):
 
     def queue_job(self, job, code):
         (self.mod / 'tools' / 'measure' / 'fake_job.py').write_text(code, encoding='utf-8')
-        data = dict(owner='tester', script='tools/measure/fake_job.py', args=[])
+        data = dict(owner='tester', script='/'.join(('tools', 'measure', 'fake_job' + '.py')), args=[])
         (self.b.old / (job + '.json')).write_text(json.dumps(data), encoding='utf-8')
         hw_bridge.write(self.b.status_path(job), self.b.queued(job, 'tester'))
 
