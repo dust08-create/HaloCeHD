@@ -1396,6 +1396,7 @@ def _agent1(cmd, wait=30, resumable=False, io_s=0.0, **a):
             if resumable: raise Pending('%s %s still running%s; run ensure_build again to attach to it' % (cmd, cid, ' after the %.0f s step cap' % DEPLOY_STEP_CAP_S if capped else ''))
             raise Unknown('%s sent as %s, no result in %.1f s: outcome unknown. Do NOT re-run blindly: check `inflight` and `state`' % (cmd, cid, allow))
         log('result', cmd, a, r if r.get('ok') else {'error': r.get('error')}, id=cid)
+    _promote_notes(cmd, r)                                                 # #584: a refusal of an earlier deploy's promote rides on THIS command's result
     if not r.get('ok'):
         e = str(r.get('error'))
         raise (NoReply if 'no reply' in e else HwError)('%s: %s' % (cmd, e))
@@ -2870,6 +2871,25 @@ def reset_build():
     except (OSError, ValueError, IndexError): return None
 
 
+PROMOTE_NOTES = []                                  # #584: what the agent reported about a deferred promote (promote_notes of any result), until ensure_build / a job takes it
+def _promote_notes(cmd, r):
+    """#584: the agent drains its promote notes into the next command's result. Log them, print them (a job log shows a refusal: the build is NOT dev.xbe), keep them for take_promote_notes"""
+    n = r.get('promote_notes') if isinstance(r, dict) else None
+    if not n: return
+    PROMOTE_NOTES.extend(n); log('hw', 'promote_notes', {'after': cmd}, {'notes': n})
+    for x in n: print('hw.py: PROMOTE %s (reported on the result of %s)' % (x, cmd), file=sys.stderr)
+def take_promote_notes():
+    n = list(PROMOTE_NOTES); del PROMOTE_NOTES[:]; return n
+def pending_promote():
+    """#584: the tag whose promote to dev.xbe is pending (the agent's status.promote.pending), else None. The build runs; dev.xbe is not it yet and the agent promotes it
+    after the hold or before any relaunch, so for 'is it deployed' a pending tag counts."""
+    try: return ((status().get('promote') or {}).get('pending') or {}).get('tag')
+    except (HwError, AttributeError): return None
+def default_or_pending():
+    """#584: reset_build(), or the pending tag when a promote is pending (the build that will be dev.xbe before anything relaunches)"""
+    return pending_promote() or reset_build()
+
+
 def _boot_record(why):
     """#72: after a failed deploy, read D:\\h720boot.flg (the console boot guard's record, src/dev/hang.c) and log it. A string for the
     error: what the guard says was attempted / known bad, or why it could not be read (a looping console does not answer)."""
@@ -3093,8 +3113,9 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
         _settle_mark('deploy of %s' % tag)
         log('hw', 'ensure_build', {'tag': tag}, {'attached': cid}); attached = cid
     v = _snap()
-    default = reset_build()
-    side = _sidecar_tag(tag)                                           # #328: the running image reports its BUILD_TAG (the sidecar's tag: t261mrpta-os for the file t261mrpta), not the file name
+    notes = take_promote_notes(); refused = any(('NOT promoted %s:' % tag) in x for x in notes)     # #584: an earlier command's result told that this build's promote was refused
+    default = reset_build() if refused else default_or_pending()       # #584: a pending promote counts as deployed (the agent settles it before any relaunch), a refused one does not (read again at use time)
+    side =_sidecar_tag(tag)                                          # #328: the running image reports its BUILD_TAG (the sidecar's tag: t261mrpta-os for the file t261mrpta), not the file name
     if v['build'] and v['build'] in tuple(x for x in (tag, side) if x) and (not require_deployed or default == tag):
         last = None if attached else _last_deploy(xbe)       # a deploy that finished before this call looked
         out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'attached': attached, 'recent_deploy': last[0] if last and last[1].get('ok') else None}
@@ -3103,6 +3124,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
             _wait_deploy_ready(out, tag)                                   # #531: the deploy this call waited out (or found just finished)
             rd = out.get('ready') or {}
             if rd.get('drawn') is True or rd.get('settled'): _ready_mark(rcid)      # #568: marked when seen drawn, or when the wait ran its full window with a fresh pong and settled undrawn; a deadline cut, no pong or an unreadable view stays unmarked (#567: the next call waits again; the window is DEPLOY_READY_S, 20 console s)
+        if notes: out['promote_notes'] = notes
         log('hw', 'ensure_build', {'tag': tag}, out); return out
     last = _last_deploy(xbe)
     if last and not last[1].get('ok') and not retry and dflt and tag == dflt:                # #460: a failed deploy of the standing default build never blocks restoring it
@@ -3125,7 +3147,7 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
     bad = known_bad_refusal(tag, meta.get('tag'))                                # #319: a tag the boot guard struck out boots good.xbe from dev.xbe at once; #328: it keys on the sidecar's tag (the image's BUILD_TAG)
     if bad: raise NotSent('not sent: %s: %s' % (tag, bad))
     def deploy():
-        try: return agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe, **({'strict': True} if boot_strict else {}))
+        try: return agent('deploy_net', DEPLOY_WAIT, resumable=True, xbe=xbe, defer_promote=True, **({'strict': True} if boot_strict else {}))     # #584: returns on the first answer; the agent promotes after the hold / before a relaunch
         except (Pending, NotSent): raise                                         # still running / never sent: no failed boot to read
         except HwError as e:                                                     # #72: why did it fail? the console's own boot record
             if e.args and not _fallback_refusal(e): e.args = ('%s; boot record: %s' % (e.args[0], _boot_record('deploy %s' % tag)),) + e.args[1:]
@@ -3145,14 +3167,20 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
             t_dep = time.time(); set_good(fb); r = deploy()
         _settle_mark('deploy of %s' % tag)
     finally: del _VPAD[:]                                                       # the reboot clears vpad
-    default = reset_build()
+    pend = r.get('promote') == 'pending'                                          # #584: the deploy's own answer (status.json may lag a second)
+    default = tag if pend else reset_build()
     out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'was': v['build'], 'steps': r.get('steps')}
+    if pend: out['promote'] = 'pending'
     _deploy_wall_note(tag, time.time() - t_dep, 'ok')                               # #468: every finished deploy, from its first send (promoted or not: the upload took this long)
     bt = deploy_boots(r.get('steps'))
     if bt:
         out['boots'] = bt.get('boots'); out['back_after_s'] = bt.get('back_after_s')
         if bt.get('warn'): print('hw.py: WARN boot loop: %s (deploy of %s; the BOOT lines in agent.log name each boot)' % (bt['warn'], tag), file=sys.stderr)
     _wait_deploy_ready(out, tag)                                                  # #531: a live, ticking, drawn console before the call returns (no `sleep 12` in the plan)
+    notes = take_promote_notes()                                                  # #584: the notes that came back with this call's results (the deploy's own, the readiness reads)
+    if notes:
+        out['promote_notes'] = notes
+        if any(('NOT promoted %s:' % tag) in x for x in notes): default = reset_build(); out['deployed'] = default == tag; out['reset_build'] = default
     log('hw', 'ensure_build', {'tag': tag}, out)
     if require_deployed and default != tag:
         raise HwError('ensure_build: HDD reset build is %r, not %s; deployment not confirmed (deployed.txt)' % (default, tag))

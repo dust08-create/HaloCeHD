@@ -263,7 +263,7 @@ class Net:
                                         play_n=struct.unpack_from('<I', data, 117)[0], ticks=struct.unpack_from('<I', data, 121)[0],
                                         rec_err=hex(struct.unpack_from('<I', data, 125)[0]))
                 s.st['capture'] = bool(fl & 1); s.st['last_pong'] = now
-                if 'build' in s.st['pong']: BOOTS.pong(s.st['pong'], frm[0])
+                if 'build' in s.st['pong']: BOOTS.pong(s.st['pong'], frm[0]); promo_note_pong(s.st['pong'])       # #584: the hold of a deferred promote watches every answer
                 s._notify('pong', s.st['pong']); continue
             if k == b'K' and len(data) >= 8:                       # telem14 crash report from the console's crash filter
                 part, parts = struct.unpack_from('<H', data, 6)[0], data[5]
@@ -746,7 +746,7 @@ def seed_dev_record(name):
     if crc in banned: return 'D:/%s has no upload record and is the banned build %s: not launching; deploy a known good build first' % (name, banned[crc])
     set_upload_state(name, crc, True); log('upload record of %s seeded from the console: build %s (crc 0x%08x)' % (name, tag, crc)); return None
 def c_launch_net(a):
-    need_console(); name = a.get('name', 'dev.xbe'); bad = launch_problem(name)
+    need_console(); promo_settle('launch_net'); name = a.get('name', 'dev.xbe'); bad = launch_problem(name)       # #584: a pending promote is settled before anything else boots
     if bad and name.lower() == 'dev.xbe' and (upload_state() or {}).get(name) is None: bad = seed_dev_record(name)     # no record at all (first run after the update, a lost record file): ask the console
     if bad: raise DS.Unsafe(bad)
     base = boot_base(); NET.send(b'X' + a.get('name', 'dev.xbe').encode() + b'\0')
@@ -830,6 +830,7 @@ def c_set_good(a):
     D:\\good.xbe (upload verified, then renamed over it by the console). The repair when a deploy was refused for its fallback."""
     need_console(); xbe = a['xbe']; tag = os.path.splitext(os.path.basename(xbe))[0]
     if tag in DS.BANNED_BUILDS: raise DS.Unsafe('%s is banned as a fallback' % tag)
+    promo_settle('set_good')                                # #584: the promote's keep_good renames over good.xbe too: settle it first, never interleave
     if tag not in DS.known_crcs(os.path.join(MOD, 'builds')).values(): raise DS.Unsafe('%s is not a known build (builds/%s.xbe with its .json)' % (tag, tag))
     up = upload(ppath(xbe), 'good_new.xbe'); r = keep_good('good_new.xbe')
     if r.get('reply') and r.get('status') == 7 and r.get('via') == 1:           # telem.c tl_rename_over: the replace was refused, the old good.xbe deleted, then the rename failed
@@ -872,6 +873,7 @@ def c_deploy_net(a):
     xbe = a['xbe']; tag = os.path.splitext(os.path.basename(xbe))[0]; name = a.get('name', 'test.xbe'); steps = []
     guarded = name.lower() != 'dev.xbe'
     if not guarded and not a.get('unguarded'): raise DS.Unsafe("name='dev.xbe' overwrites the autoboot with no guard and no fallback check (a bad upload boot-loops the console); pass unguarded=true to do it anyway")
+    promo_settle('deploy_net')                                                   # #584: an earlier deploy's pending promote is settled (promoted or refused) before this one touches D:
     new_crc = DS.crc32_file(ppath(xbe))
     if guarded: steps.append(('fallback', check_fallback(tag, new_crc)))       # #72: before anything is uploaded or launched
     steps.append(('upload', upload(ppath(xbe), name, int(a.get('window', UP_WINDOW)))))
@@ -887,8 +889,9 @@ def c_deploy_net(a):
     if not p or p.get('build') != tag:
         rows, flaps = BOOTS.since(mk); raise RuntimeError('new build did not come back (last pong %s); boots heard %d, flaps %d; steps %s' % (p, len(rows), flaps, steps))
     steps.append('back as %s after %.0f s (map %s)' % (tag, back_s, p.get('map')))
-    if name.lower() != 'dev.xbe':
-        t1 = time.time(); hold = float(a.get('promote_after', 30))
+    hold = float(a.get('promote_after', 30)); defer = guarded and bool(a.get('defer_promote'))
+    if guarded and not defer:
+        t1 = time.time()
         while time.time() - t1 < hold:
             time.sleep(HOLD_POLL)
             q = pong(3)
@@ -898,20 +901,219 @@ def c_deploy_net(a):
     if rep.get('warn'):
         log('WARN boot loop: ' + rep['warn'])
         if a.get('strict'): raise RuntimeError('boot loop: %s; NOT promoted, dev.xbe unchanged; steps %s' % (rep['warn'], steps))
-    if name.lower() != 'dev.xbe':
-        # task 093: the old dev.xbe (the last build that ran as the autoboot) becomes good.xbe, the console boot guard's fallback
-        # (src/dev/hang.c). A rename on the console ('F' 'G', tl_scene): no third upload; the fallback is a DIFFERENT build from the new
-        # dev.xbe (a copy of the new build would hang the same way). Missing dev.xbe / an older build without 'G': logged, not fatal.
-        # #72: the old dev.xbe is identified on the console (size / crc), not from the PC's deployed.txt: it only becomes the fallback when it is
-        # a known, not banned build that differs from the new one.
-        crc, old, why = console_identity('dev.xbe', new_crc)
-        bad = DS.fallback_problem(new_crc, crc, DS.banned_crcs(os.path.join(MOD, 'builds')), why, old, tag, who='the old dev.xbe')
-        if bad: steps.append('kept good.xbe: not replaced by the old dev.xbe (#72): %s' % bad); log('keep_good skipped: ' + bad)
-        else: steps.append(('keep old dev.xbe as good.xbe', keep_good('dev.xbe')))
-        steps.append(('promote dev.xbe', upload(ppath(xbe), 'dev.xbe', int(a.get('window', UP_WINDOW)))))
-    with open(os.path.join(AG, 'deployed.txt'), 'a') as f: f.write('%s %s\n' % (datetime.datetime.now().isoformat(), xbe))
+    out = {}
+    if defer:
+        # #584: the deploy returns on the first answer. dev.xbe is NOT touched and deployed.txt is NOT written: the promote is pending (persisted) and runs from the
+        # mailbox loop once the build has stayed up `promote_after` s (promo_tick), or at the next command that would boot something else (promo_settle).
+        pend = promo_begin(tag, xbe, new_crc, hold, bool(a.get('strict')), int(a.get('window', UP_WINDOW)), {'build': tag, 'boot': p.get('boot'), 'presents': p.get('presents')}, mk, back_s)
+        steps.append(('promote pending', promo_view(pend))); out['promote'] = 'pending'
+    else:
+        if guarded: promote_dev(xbe, new_crc, tag, int(a.get('window', UP_WINDOW)), steps)
+        record_deployed(xbe)
     if a.get('map'): steps.append(('map', c_load_map({'map': a['map']})))
-    return {'steps': steps}
+    out['steps'] = steps
+    return out
+def promote_dev(xbe, new_crc, tag, window, steps):
+    """the promote of a guarded deploy (sync, or #584 deferred): the old dev.xbe becomes good.xbe, then the tested build is uploaded as dev.xbe (verified like every upload)"""
+    # task 093: the old dev.xbe (the last build that ran as the autoboot) becomes good.xbe, the console boot guard's fallback
+    # (src/dev/hang.c). A rename on the console ('F' 'G', tl_scene): no third upload; the fallback is a DIFFERENT build from the new
+    # dev.xbe (a copy of the new build would hang the same way). Missing dev.xbe / an older build without 'G': logged, not fatal.
+    # #72: the old dev.xbe is identified on the console (size / crc), not from the PC's deployed.txt: it only becomes the fallback when it is
+    # a known, not banned build that differs from the new one.
+    crc, old, why = console_identity('dev.xbe', new_crc)
+    bad = DS.fallback_problem(new_crc, crc, DS.banned_crcs(os.path.join(MOD, 'builds')), why, old, tag, who='the old dev.xbe')
+    if bad: steps.append('kept good.xbe: not replaced by the old dev.xbe (#72): %s' % bad); log('keep_good skipped: ' + bad)
+    else: steps.append(('keep old dev.xbe as good.xbe', keep_good('dev.xbe')))
+    steps.append(('promote dev.xbe', upload(ppath(xbe), 'dev.xbe', window)))
+def record_deployed(xbe):
+    """agent\\deployed.txt = the last completed promotion of dev.xbe (hw.reset_build reads it): written when dev.xbe holds the build, never earlier"""
+    with open(os.path.join(AG, 'deployed.txt'), 'a') as f: f.write('%s %s\n' % (datetime.datetime.now().isoformat(), xbe))
+
+# ---- #584: the deferred promote ----
+# c_deploy_net(defer_promote=true) returns on the first answer of the new build; dev.xbe (the autoboot) stays the OLD build until the hold is over. The rules (#72 / #86 / #494 stay as they were):
+#  - PENDING is one record (PROMO['pend']) persisted to PROMO_STATE (tmp + replace) so it survives an agent restart; a restart restarts the hold on the agent's own watch.
+#  - the hold watch (promo_note_pong) sees EVERY pong: another build, a reboot (is_new_boot: boot id / presents back) = never promoted. A silence is not a refusal; nothing answering at the promote time is.
+#  - it is settled (promoted when due and healthy, else refused) by promo_tick (mailbox idle), and BEFORE any command that boots something else (promo_settle): never carried across a relaunch.
+#  - a refusal / result is a note, drained into the result of the next command (promote_notes) and logged as PROMOTE lines.
+PROMO_STATE = WR.state_path(AG, 'promote_pending')
+HOLD_GAP_S = 30                                    # only the restart rule: a saved record whose last answer is older than this is refused (a reboot in the gap cannot be ruled out). A silence in the hold itself is NOT a refusal (a level load is silent for 10-20 s)
+FINAL_PONG_S = 20                                  # the promote waits up to this long for the build to answer (a level load may still be running at the due time)
+PROMO_SAVE_S = 5                                   # the watch rewrites its base (boot id / presents) this often, so a restarted agent can tell a reboot from the same boot
+PROMO = {'pend': None, 'notes': [], 'w': None, 'mk': None}
+PLOCK = threading.RLock()
+SAVE_LOCK = threading.Lock()
+BOOT_UPLOAD_NAMES = ('dev.xbe', 'test.xbe', 'good.xbe')
+def boots_something(a):
+    """does command `a` (re)boot, replace or rename a boot file? Then a pending promote must be settled before it runs"""
+    c = a.get('cmd')
+    if c in ('launch_net', 'deploy_net', 'set_good', 'reboot', 'erelaunch', 'ereset', 'crashtest', 'launch'): return True
+    if c == 'upload': return str(a.get('name', '')).lower() in BOOT_UPLOAD_NAMES
+    if c == 'ccmd':
+        try: return int(str(a.get('n')), 0) in (5, 16)          # the raw reboot / crash commands (c_reboot, c_crashtest)
+        except ValueError: return False
+    return False
+def promo_save():
+    with PLOCK: d = {'pend': PROMO['pend'], 'notes': list(PROMO['notes'])}
+    tmp = PROMO_STATE + '.tmp'
+    with SAVE_LOCK:                                                     # L1: the link thread (note_pong) and the mailbox thread both save: one tmp file at a time
+        for i in range(5):
+            try:
+                with open(tmp, 'w') as f: json.dump(d, f, indent=1)
+                os.replace(tmp, PROMO_STATE); return True
+            except OSError: time.sleep(0.1 * (i + 1))
+    log('PROMOTE record %s not written: a pending promote would not survive an agent restart (it is then simply never promoted)' % PROMO_STATE); return False
+def promo_view(pend):
+    """what `status` and the deploy result show: {tag, since, due, due_in_s}"""
+    if not pend: return None
+    now = time.time()
+    return {'tag': pend['tag'], 'since': pend['since_iso'], 'due': datetime.datetime.fromtimestamp(pend['due']).isoformat(timespec='seconds'),
+            'due_in_s': round(max(0.0, pend['due'] - now), 1), 'strict': pend['strict'], 'restored': bool(pend.get('restored'))}
+def promo_status():
+    with PLOCK: return {'pending': promo_view(PROMO['pend']), 'notes': list(PROMO['notes'])[-3:]}
+def promo_note(msg):
+    with PLOCK: PROMO['notes'].append('%s %s' % (time.strftime('%H:%M:%S'), msg)); del PROMO['notes'][:-20]
+    log('PROMOTE ' + msg); promo_save()
+def promo_take_notes():
+    with PLOCK: n, PROMO['notes'] = PROMO['notes'], []
+    if n: promo_save()
+    return n
+def promo_begin(tag, xbe, crc, hold, strict, window, base, mk, back_s):
+    now = time.time()
+    pend = {'tag': tag, 'xbe': xbe, 'crc': '0x%08x' % crc, 'name': 'test.xbe', 'since': now, 'since_iso': datetime.datetime.now().isoformat(timespec='seconds'),
+            'due': now + hold, 'hold': hold, 'strict': strict, 'window': window, 'back_s': back_s, 'base': dict(base), 'seen_at': now, 'restored': False}
+    with PLOCK:
+        if PROMO['pend'] is not None: raise RuntimeError('a promote of %s is still pending' % PROMO['pend']['tag'])        # (c_deploy_net settles first: never)
+        PROMO['pend'], PROMO['mk'], PROMO['w'] = pend, mk, {'last': now, 'max_gap': 0.0, 'bad': None, 'base': dict(base), 'saved': now}
+    promo_save(); log('PROMOTE pending: %s due in %.0f s' % (tag, hold)); return pend
+def promo_clear():
+    with PLOCK: PROMO['pend'] = PROMO['mk'] = PROMO['w'] = None
+    promo_save()
+def promo_note_pong(p):
+    """called for every pong (the link thread): the hold's evidence. Cheap when nothing is pending."""
+    if PROMO['pend'] is None: return
+    now = time.time(); save = False
+    with PLOCK:
+        w, pend = PROMO['w'], PROMO['pend']
+        if w is None or pend is None: return
+        w['max_gap'] = max(w['max_gap'], now - w['last']); w['last'] = now
+        if w['bad']: return
+        if p.get('build') != pend['tag']: w['bad'] = 'another build answered (%s)' % p.get('build')
+        elif is_new_boot(p, w['base']): w['bad'] = 'the build rebooted (boot id %s, presents %s after %s)' % (p.get('boot'), p.get('presents'), w['base'].get('presents'))
+        else:
+            if isinstance(p.get('presents'), int): w['base']['presents'] = p['presents']
+            if p.get('boot') is not None: w['base']['boot'] = p['boot']
+            if now - w['saved'] >= PROMO_SAVE_S: w['saved'] = now; pend['base'] = dict(w['base']); pend['seen_at'] = now; save = True
+    if save: promo_save()
+def promo_problem(final):
+    """why the pending build must NOT be promoted, or None. Always: another build answered, it rebooted, it was silent over HOLD_GAP_S. final (at the promote): it answers now as the tag,
+    the PC file is still the tested bytes, and the boots since the launch (#311) do not make a loop when strict."""
+    with PLOCK: pend, w, mk = PROMO['pend'], dict(PROMO['w'] or {}), PROMO['mk']
+    now = time.time()
+    if w.get('bad'): return w['bad']
+    if not final: return None                                           # a silence (a level load) is not a refusal: only what answers afterwards is judged (note_pong), and the live pong below
+    t_end = time.time() + FINAL_PONG_S; q = pong(3)
+    while not q and time.time() < t_end: q = pong(3)
+    if not q or q.get('build') != pend['tag']: return 'the build does not answer as %s at the promote (last pong %s)' % (pend['tag'], q and q.get('build'))
+    with PLOCK: w = PROMO['w']
+    if w and w['bad']: return w['bad']
+    why = presents_stuck(pend['tag'], q, t_end)                         # M2: the network side can answer while the game thread is frozen (guard_loop's "presents stuck" rule)
+    if why: return why
+    if DS.crc32_file(ppath(pend['xbe'])) != int(pend['crc'], 16): return 'the PC file %s changed since it was tested' % pend['xbe']
+    if mk is not None:                                                  # (a restored promote has no boot rows: its own watch above is the evidence)
+        rows, flaps = BOOTS.since(mk); nb = new_build_rows(rows, pend['tag'])
+        other = sorted({str(r.get('build')) for r in nb if r.get('build') != pend['tag']})
+        if other: return 'another build answered after the launch (%s)' % ', '.join(other)
+        rep = boot_summary(nb, flaps, pend['back_s'])
+        if rep.get('warn'):
+            log('WARN boot loop: ' + rep['warn'])
+            if pend['strict']: return 'boot loop: %s' % rep['warn']
+    return None
+PRESENT_GAP_S = 1.0                                # two pongs this far apart must show `presents` rising (a module constant so tests/host can shorten it)
+def presents_stuck(tag, q1, t_end):
+    """why the game thread looks frozen at the promote, or None: between two pongs >= PRESENT_GAP_S apart (same tag, same boot id) `presents` must rise, like guard_loop's rule
+    (presents stuck = hung). A level load stalls presents for a while: pairs are tried until t_end. A pong without presents (an older build) cannot be judged: not refused."""
+    while True:
+        if not isinstance(q1.get('presents'), int): return None
+        time.sleep(PRESENT_GAP_S); q2 = pong(3)
+        if q2 and q2.get('build') == tag and isinstance(q2.get('presents'), int):
+            b1, b2 = q1.get('boot'), q2.get('boot')
+            if b1 is not None and b2 is not None and b1 != b2: return 'the build rebooted at the promote (boot id %s -> %s)' % (b1, b2)
+            if q2['presents'] < q1['presents']: return 'the build rebooted at the promote (presents %d -> %d)' % (q1['presents'], q2['presents'])
+            if q2['presents'] > q1['presents']: return None
+            q1 = q2
+        elif q2 and q2.get('build') != tag: return 'another build answered at the promote (%s)' % q2.get('build')
+        if time.time() >= t_end: return 'presents are stuck at %s for %.0f s: the game thread is frozen though the network still answers' % (q1.get('presents'), PRESENT_GAP_S)
+def promo_refuse(why):
+    with PLOCK: pend = PROMO['pend']
+    promo_clear()
+    if pend: promo_note('NOT promoted %s: %s; dev.xbe unchanged (still the old build)' % (pend['tag'], why))
+def promo_finish():
+    """the hold is over: promote when the evidence holds, else refuse. Either way nothing stays pending."""
+    with PLOCK: pend = PROMO['pend']
+    why = promo_problem(True)
+    if why: return promo_refuse(why)
+    steps = []
+    try: promote_dev(pend['xbe'], int(pend['crc'], 16), pend['tag'], pend['window'], steps); record_deployed(pend['xbe'])
+    except Exception as e:                                              # an upload that fails leaves dev.xbe's record unverified (#494: never launched); the failure is reported, not retried
+        promo_clear(); return promo_note('promote of %s FAILED (%s: %s); dev.xbe is not trusted until a verified deploy; steps %s' % (pend['tag'], type(e).__name__, e, steps))
+    promo_clear(); promo_note('promoted %s to dev.xbe after %.0f s up' % (pend['tag'], time.time() - pend['since']))
+def promo_settle(why='a command that boots something else'):
+    """before a relaunch / deploy / set_good / reboot: waits out the rest of the hold, then promotes when healthy, refuses when not (other build, reboot, loop, changed file, no answer). Never leaves a pending behind."""
+    with PLOCK: pend = PROMO['pend']
+    if pend is None: return
+    t_end = pend['due']                                                 # D-proc-136: the promote is always before a relaunch: wait out the rest of the hold (at most `hold`), watching for a bad build
+    while time.time() < t_end:
+        with PLOCK:
+            w = PROMO['w']; bad = w and w['bad']
+        if bad: return promo_refuse(bad)
+        time.sleep(min(0.2, max(0.0, t_end - time.time())))
+    promo_finish()
+def promo_tick():
+    """the mailbox loop when idle: refuse early a build that stopped / rebooted, promote when the hold is over"""
+    with PLOCK: pend = PROMO['pend']
+    if pend is None: return
+    if time.time() >= pend['due']: return promo_finish()
+    why = promo_problem(False)
+    if why: promo_refuse(why)
+def promo_idle():
+    with PLOCK: pend = PROMO['pend']
+    if pend is None: return
+    due = time.time() >= pend['due']
+    if due: BUSY.update(cmd='deferred_promote', since=datetime.datetime.now().isoformat(timespec='seconds')); PROGRESS[0] = None
+    try: promo_tick()
+    except Exception as e: log('PROMOTE tick error', type(e).__name__, e)
+    finally:
+        if due: BUSY.update(cmd=None, since=None); PROGRESS[0] = None
+def promo_restore():
+    """agent start: a pending promote on disk is kept, with the hold starting again on this agent's own watch. Not kept when the last answer the old agent saw is older than HOLD_GAP_S
+    (a reboot in that time could not be told from the same boot)."""
+    try:
+        with open(PROMO_STATE) as f: d = json.load(f)
+    except (OSError, ValueError): return
+    if not isinstance(d, dict): return
+    pend = d.get('pend'); now = time.time()
+    with PLOCK: PROMO['notes'] = [n for n in (d.get('notes') or []) if isinstance(n, str)][-20:]
+    if not (isinstance(pend, dict) and all(k in pend for k in ('tag', 'xbe', 'crc', 'due', 'hold', 'base', 'since_iso', 'strict', 'window'))):
+        if pend is not None: log('PROMOTE record unreadable: dropped')
+        promo_clear(); return
+    if now - float(pend.get('seen_at', 0)) > HOLD_GAP_S:
+        with PLOCK: PROMO['pend'] = pend
+        return promo_refuse('the agent was down %.0f s: a reboot in that time cannot be ruled out' % (now - float(pend.get('seen_at', 0))))
+    pend['restored'] = True; pend['due'] = now + float(pend['hold'])
+    with PLOCK: PROMO['pend'], PROMO['mk'], PROMO['w'] = pend, None, {'last': now, 'max_gap': 0.0, 'bad': None, 'base': dict(pend['base']), 'saved': now}
+    promo_note('agent restarted: promote of %s kept, the hold starts again (due in %.0f s)' % (pend['tag'], pend['hold']))
+def run_cmd(cid, a):
+    """one mailbox command -> its result dict. #584: a command that boots something else settles a pending promote first; the notes of every promote event since the last result ride on it"""
+    try:
+        fn = COMMANDS.get(a.get('cmd'))
+        if not fn: raise ValueError('unknown cmd %r (have: %s)' % (a.get('cmd'), ', '.join(sorted(COMMANDS))))
+        if boots_something(a): promo_settle(str(a.get('cmd')))
+        res = {'id': cid, 'ok': True, 'result': fn(a)}
+    except Exception as e:
+        res = {'id': cid, 'ok': False, 'error': '%s: %s' % (type(e).__name__, e), 'trace': traceback.format_exc()[-1500:]}
+    n = promo_take_notes()
+    if n: res['promote_notes'] = n
+    return res
 CAMPAIGN = {'a10', 'a30', 'a50', 'b30', 'b40', 'c10', 'c20', 'c40', 'd20', 'd40'}
 DIFF = ['easy', 'normal', 'heroic', 'legendary']
 def c_load_map(a):
@@ -1277,6 +1479,7 @@ def guard_loop():
             if p1 is None or p1 != p0:
                 GUARD['state'] = 'net?'; continue                 # game thread moving (only our link is down)
             guard_event('game thread hung (presents stuck at %d) -> E X relaunch' % p0)
+            promo_refuse('the guard relaunched a hung console')                  # #584 (no-op without a pending promote)
             NET.send(b'EX'); GUARD['state'] = 'relaunching'
             if wait_until(lambda: NET.online(3), 120, 1): guard_event('console back after relaunch'); seen = True
             else: guard_event('no pong 120 s after the relaunch'); GUARD['pause_until'] = time.time() + 300
@@ -1374,7 +1577,8 @@ def status_dict():
             'in_game': NET.online(5), 'rx_age_s': round(now - st['last_rx'], 1) if st['last_rx'] else None,
             'pong': st['pong'], 'pong_age_s': round(now - st['last_pong'], 1) if st['last_pong'] else None,
             'capture_file': st['file'], 'batches': st['batches'], 'records': st['records'], 'lost': st['lost'],
-            'adapters': st['tx_ips'], 'config': CFG, 'guard': {'state': GUARD['state'], 'events': GUARD['events'][-5:]}}
+            'adapters': st['tx_ips'], 'config': CFG, 'guard': {'state': GUARD['state'], 'events': GUARD['events'][-5:]},
+            'promote': promo_status()}                                           # #584: {pending: {tag, since, due, due_in_s, ...} | None, notes}
 
 BUSY = {'cmd': None, 'since': None}
 DONE_DAYS = 1                               # agent\done: command / result files older than this deleted (task 197q: was 7; a soak writes ~2 files per peek)
@@ -1497,17 +1701,13 @@ def mailbox():
             except OSError as e: log('inflight write failed', e)
             if a.get('cmd') == 'restart':                                   # answer first, then go
                 json.dump({'id': cid, 'ok': True, 'result': 'restarting'}, open(os.path.join(DONE, cid + '.result.json'), 'w'))
-            try:
-                fn = COMMANDS.get(a.get('cmd'))
-                if not fn: raise ValueError('unknown cmd %r (have: %s)' % (a.get('cmd'), ', '.join(sorted(COMMANDS))))
-                res = {'id': cid, 'ok': True, 'result': fn(a)}
-            except Exception as e:
-                res = {'id': cid, 'ok': False, 'error': '%s: %s' % (type(e).__name__, e), 'trace': traceback.format_exc()[-1500:]}
+            res = run_cmd(cid, a)
             res['seconds'] = round(time.time() - t0, 2); BUSY.update(cmd=None, since=None); PROGRESS[0] = None
             json.dump(res, open(os.path.join(DONE, cid + '.result.json'), 'w'), indent=1)
             try: os.remove(INFLIGHT)
             except OSError: pass
             log('done', cid, 'ok' if res['ok'] else res['error'])
+        promo_idle()                                 # #584: no command waiting: a pending promote is refused early or, when its hold is over, run now
         time.sleep(0.03)                             # #71: was 0.5 s (with the read delay ~0.7 s of every peek, 16 of 006-base's 29 min)
 
 def keys():
@@ -1541,6 +1741,7 @@ if __name__ == '__main__':
     except Exception as e: log('faulthandler off:', e)
     threading.Thread(target=status_loop, daemon=True).start()
     fail_inflight()                                                   # task 197q: before the mailbox takes the next command
+    promo_restore()                                                   # #584: a pending promote survives the restart (its hold starts again)
     threading.Thread(target=housekeeping_loop, daemon=True).start()   # task 197q: never in the status thread
     threading.Thread(target=mailbox, daemon=True).start()
     if not QUIET and sys.stdin and sys.stdin.isatty(): threading.Thread(target=keys, daemon=True).start()
