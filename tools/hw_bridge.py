@@ -429,10 +429,14 @@ class Bridge:
         finally:
             if p is not None:
                 self.forget(p)
-                self.publish_progress(job, status, budget, t0, phase='releasing')   # #526 / #482: the job's commands are over; the bridge's own lease release (a cold reboot, minutes) follows
-                try: (self.jobs / (job + '.progress.json')).unlink()                # #534: the last merge is done; the live file goes (status.json keeps the figures)
-                except OSError: pass
-                self.clean_lease(job, data, wt, status)      # D-proc-97: a lease the job still holds, and any CLEAN_FAILED in its log
+                final_state = status.get('state'); status['state'] = 'running'     # #548: hw.in_bridge_job needs state 'running' on disk for the bridge's own release_job; the final state is written once at the end
+                try:
+                    self.publish_progress(job, status, budget, t0, phase='releasing')   # #526 / #482: the job's commands are over; the bridge's own lease release (a cold reboot, minutes) follows
+                    try: (self.jobs / (job + '.progress.json')).unlink()                # #534: the last merge is done; the live file goes (status.json keeps the figures)
+                    except OSError: pass
+                    self.clean_lease(job, data, wt, status)      # D-proc-97: a lease the job still holds, and any CLEAN_FAILED in its log
+                finally:
+                    status['state'] = final_state
             if wt is not None:
                 self.drop_worktree(wt)
             status['finished'] = now()
