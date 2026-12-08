@@ -2310,9 +2310,9 @@ _rm_readonly	py	tools/hw_bridge.py	56	-
 now	py	tools/hw_bridge.py	60	-
 read	py	tools/hw_bridge.py	64	-
 write	py	tools/hw_bridge.py	69	-
-Bridge	py	tools/hw_bridge.py	76	-
-handler	py	tools/hw_bridge.py	579	-
-main	py	tools/hw_bridge.py	632	-
+Bridge	py	tools/hw_bridge.py	81	-
+handler	py	tools/hw_bridge.py	586	-
+main	py	tools/hw_bridge.py	639	-
 shader_opaque	py	tools/occ_proxy.py	33	-
 dec_normal	py	tools/occ_proxy.py	52	-
 load_models	py	tools/occ_proxy.py	58	-
