@@ -17,7 +17,7 @@
 dyn_request:
     push    eax
     push    ecx
-    cmp     byte [set_dyn], 0             ; the map type's DYNAMIC RES (ui_map_pick: 0 in the main menu)
+    cmp     byte [set_dyn], 0             ; the map type's DYNAMIC RES (ui_map_pick: SP / MP / MENU)
     je      .no
     mov     ebx, DYN_MODE
     mov     byte [set_vsync], 0           ; frame timing needs vblank pacing (g_req_msaa = the mode's AA, governor )
