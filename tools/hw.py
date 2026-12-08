@@ -2821,6 +2821,67 @@ def _sidecar_tag(tag):
     return t if isinstance(t, str) and t else None
 
 
+READY_FILE = 'deploy_ready.txt'
+
+
+def _ready_seen(cid):
+    """#567: True when the #531 readiness wait of deploy `cid` ended drawn (its id is a line of agent/deploy_ready.txt). The marker of a deploy whose readiness is unconfirmed: a deploy that ended in the gap
+    between a Pending cut and the re-call (nobody attached to it), or one sent by another tool, has no line, so the next ensure_build of that build waits for the console once (cheap when it is up)"""
+    try:
+        with open(P(READY_FILE)) as f: return cid in f.read().split()
+    except OSError: return False
+
+
+def _ready_mark(cid):
+    """#567: record that deploy `cid` was seen ready (best effort: a failed write only means one more cheap readiness wait later)"""
+    try:
+        with open(P(READY_FILE), 'a') as f: f.write(cid + '\n')
+    except OSError: pass
+
+
+BUILD_EXTS = ('.xbe', '.map', '.syms', '.nm', '.json')
+STAGE_QUIET_S = 10.0                                               # #567: a worktree .xbe touched less than this long ago may still be linking
+STAGE_SKEW_S = 5.0                                                 # #567: the .xbe and the newest sidecar of one build are written within this many s of each other
+
+
+def worktree_root():
+    """#567: the wt/ folder of worktrees next to (or above) this checkout (HW_WT_DIR overrides), or None"""
+    env = os.environ.get('HW_WT_DIR')
+    if env: return env if os.path.isdir(env) else None
+    for base in (os.path.dirname(MOD), os.path.dirname(os.path.dirname(MOD))):
+        d = os.path.join(base, 'wt')
+        if os.path.isdir(d): return d
+    return None
+
+
+def stage_worktree_build(tag):
+    """#567: ensure_build NAME when <data dir>/builds has no NAME.xbe: look for wt/*/builds/NAME.xbe. Exactly one match: its NAME.xbe and every sidecar are copied into the data dir's builds/
+    (the agent maps mod/ onto the checkout, so the file must be there; an existing file is never overwritten) and a one-line note (the worktree, size, age) is returned. Two or more matches
+    (the same name in two worktrees) is a NotSent naming them: never guess which one. No match: None (the caller's own "required build files not found" error follows)."""
+    dst = os.path.join(data_dir(), 'builds')
+    if os.path.isfile(os.path.join(dst, tag + '.xbe')) or not re.fullmatch(r'[A-Za-z0-9_.-]+', tag): return None
+    wt = worktree_root()
+    hits = sorted(glob.glob(os.path.join(wt, '*', 'builds', tag + '.xbe'))) if wt else []
+    if not hits: return None
+    if len(hits) > 1: raise NotSent('not sent: build %s is in %d worktrees (%s): ambiguous, copy the right one into builds/ by hand' % (tag, len(hits), ', '.join('wt/' + os.path.relpath(h, wt).split(os.sep)[0] for h in hits)))
+    src = os.path.dirname(hits[0]); gone = [e for e in BUILD_EXTS if not os.path.isfile(os.path.join(src, tag + e))]
+    if gone: raise NotSent('not sent: worktree build %s lacks %s: build it completely first' % (hits[0], ', '.join(tag + e for e in gone)))
+    st = os.stat(hits[0]); now = time.time()
+    if now - st.st_mtime < STAGE_QUIET_S: raise NotSent('not sent: worktree build %s was written %.0f s ago (under %.0f s): it may still be linking, try again in a moment' % (hits[0], max(0.0, now - st.st_mtime), STAGE_QUIET_S))
+    newest = max(os.stat(os.path.join(src, tag + e)).st_mtime for e in BUILD_EXTS[1:])
+    if abs(newest - st.st_mtime) > STAGE_SKEW_S: raise NotSent('not sent: worktree build %s: the .xbe and its newest sidecar differ by %.0f s (over %.0f s): mixed builds, rebuild it' % (hits[0], abs(newest - st.st_mtime), STAGE_SKEW_S))
+    try: os.makedirs(dst, exist_ok=True)
+    except OSError as e: raise HwError('ensure_build: cannot create %s: %s' % (dst, e))
+    for e in BUILD_EXTS[1:] + BUILD_EXTS[:1]:                          # the .xbe last: it is the "this build exists" marker
+        tmp = os.path.join(dst, '%s%s.stage%d' % (tag, e, os.getpid()))   # pid-unique: two jobs staging at once never share a temp file
+        try: shutil.copy2(os.path.join(src, tag + e), tmp); os.replace(tmp, os.path.join(dst, tag + e))
+        except OSError as x: raise HwError('ensure_build: staging %s from %s failed: %s' % (tag + e, src, x))
+        finally:
+            try: os.remove(tmp)
+            except OSError: pass
+    return 'staged %s from worktree %s (%d bytes, built %s)' % (tag, os.path.relpath(src, wt).split(os.sep)[0], st.st_size, iso(st.st_mtime))
+
+
 def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, boot_strict=False):
     """deploy_net builds/<tag>.xbe only if the console reports another build. The one resumable command: a deploy
     already queued / running is attached to (never a second one); a recent failed deploy of tag needs retry=True (not for the standing default build, #460: a restore
@@ -2862,13 +2923,18 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
     if v['build'] and v['build'] in tuple(x for x in (tag, side) if x) and (not require_deployed or default == tag):
         last = None if attached else _last_deploy(xbe)       # a deploy that finished before this call looked
         out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'attached': attached, 'recent_deploy': last[0] if last and last[1].get('ok') else None}
-        if attached: _wait_deploy_ready(out, tag)                          # #531: the deploy this call waited out
+        rcid = attached or (last[0] if last and last[1].get('ok') and not _ready_seen(last[0]) else None)    # #567: a deploy that ended in the gap between a cut and the re-call (nobody attached) has its readiness unconfirmed too
+        if rcid:
+            _wait_deploy_ready(out, tag)                                   # #531: the deploy this call waited out (or found just finished)
+            if (out.get('ready') or {}).get('drawn') is True: _ready_mark(rcid)
         log('hw', 'ensure_build', {'tag': tag}, out); return out
     last = _last_deploy(xbe)
     if last and not last[1].get('ok') and not retry and dflt and tag == dflt:                # #460: a failed deploy of the standing default build never blocks restoring it
         print('hw.py: the last deploy of %s (%s) failed: %s; restoring the default build anyway' % (tag, last[0], str(last[1].get('error'))[:200]), file=sys.stderr)
     elif last and not last[1].get('ok') and not retry:
         raise HwError('the last deploy of %s (%s) failed: %s; retry=true to deploy again' % (tag, last[0], str(last[1].get('error'))[:200]))
+    staged = stage_worktree_build(tag)                                 # #567: no such build in the checkout: the one wt/*/builds/<tag>.* is copied in (the agent reads mod/builds); an ambiguous match is a NotSent
+    if staged: print('hw.py: %s' % staged, file=sys.stderr)
     missing = ['builds/%s%s' % (tag, ext) for ext in ('.xbe', '.map', '.syms', '.nm', '.json')
                if not os.path.isfile(os.path.join(data_dir(), 'builds', tag + ext))]
     if missing: raise HwError('ensure_build: required build files not found: %s; copy the .xbe and ALL sidecars before deploying' % ', '.join(missing))
