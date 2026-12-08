@@ -3,7 +3,7 @@
 Own every timer, counter and meter of the product (D-arch-86, #317): each quantity is measured once, in one place, and every reader (governor, stats overlay, telemetry record, measure jobs) reads that one value. Feature code places one-line site macros and never touches a counter.
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="6258 bytes">6.11 KB</span> (includes alignment).
+Release cave: <span title="6328 bytes">6.18 KB</span> (includes alignment).
 
 ## Routines
 
@@ -13,16 +13,16 @@ Release cave: <span title="6258 bytes">6.11 KB</span> (includes alignment).
 - `pf_frame` — pf_frame: collects the latest frame’s time in each measured part (ticks, AI, objects, effects, GEAA, culler, interpolation, governor) for the governor, separating busy work from waiting (src/pf.c:338)
 - `pf_window` — pf_window: publishes average and maximum costs and their normal variation when the governor’s group of measured frames closes (src/pf.c:428)
 - `pf_clear` — pf_clear: clears the totals of the current measurement window before a new one begins (src/pf.c:310)
-- `pf_ov_sync` — pf_ov_sync: every frame, clamps the menu top level to the build, makes the live level follow a changed top and derives set_pstats (src/pf_ov.c:519)
-- `pf_ov_cycle` — pf_ov_cycle: BACK+DOWN steps the live level from OFF up to the menu top and back to OFF, and rebuilds the page at once (src/pf_ov.c:526)
-- `pf_ov_build` — pf_ov_build: builds the whole statistics text once a second for the overlay (src/pf_ov.c:502)
+- `pf_ov_sync` — pf_ov_sync: every frame, clamps the menu top level to the build, makes the live level follow a changed top and derives set_pstats (src/pf_ov.c:541)
+- `pf_ov_cycle` — pf_ov_cycle: BACK+DOWN steps the live level from OFF up to the menu top and back to OFF, and rebuilds the page at once (src/pf_ov.c:548)
+- `pf_ov_build` — pf_ov_build: builds the whole statistics text once a second for the overlay (src/pf_ov.c:524)
 - `pf_to_us` — pf_to_us: converts processor cycles to microseconds with the measured clock rate, never an assumed one (src/pf.h:64)
-- `ov_text` — ov_text: builds and wraps the stats page text for the live level (src/pf_ov.c:495)
+- `ov_text` — ov_text: builds and wraps the stats page text for the live level (src/pf_ov.c:517)
 - `pf_wsamples` — pf_wsamples: publishes the window means of the GPU read-back sample rows and phase columns (src/pf.c:407)
 - `pf_ms` — pf_ms: formats a measured duration in milliseconds for the performance overlay (src/pf.c:448)
 - `ov_dec` — ov_dec: appends an unsigned decimal number to the overlay text (src/pf_ov.c:69)
 - `pf_lw_t1` — pf_lw_t1: the end of a timed call of a sampled net leaf: books the elapsed cycles minus the waits booked inside it (src/pf.h:153)
-- 66 more supporting routines; request `--card profiling --routine NAME` for a contract.
+- 68 more supporting routines; request `--card profiling --routine NAME` for a contract.
 
 ## Hooks
 
@@ -64,7 +64,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-- `ov_hint=0 (C zero initialization)` (src/pf_ov.c:468)
+- `ov_hint=0 (C zero initialization)` (src/pf_ov.c:490)
 - `ov_rel=0 (C zero initialization)` (src/pf_ov.c:15)
 
 ## Rules and check status
