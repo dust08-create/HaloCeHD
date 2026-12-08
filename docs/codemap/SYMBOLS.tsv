@@ -1940,6 +1940,10 @@ main	py	tools/cpu_slots.py	122	-
 read_reports	py	tools/crashlog.py	17	-
 render_report	py	tools/crashlog.py	53	-
 save_reports	py	tools/crashlog.py	88	-
+pattern	py	tools/decision.py	14	-
+find	py	tools/decision.py	18	-
+fetch	py	tools/decision.py	32	-
+main	py	tools/decision.py	40	-
 git_argv	py	tools/deploy_safety.py	13	-
 win_flags	py	tools/deploy_safety.py	20	-
 Unsafe	py	tools/deploy_safety.py	33	-

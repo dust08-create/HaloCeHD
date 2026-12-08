@@ -68,7 +68,7 @@ pub fn load(root: &Path) -> Result<Data, String> {
     let missing: Vec<String> =
         items.list.iter().filter(|i| !at.contains_key(&i.id)).map(|i| format!("missing description: {}", i.id)).collect();
     if !missing.is_empty() {
-        let rows = missing_rows(&items, &at);
+        let rows = missing_rows(&ix, &items, &at);
         return Err(format!(
             "{} description(s) missing from docs/codemap/descriptions.tsv:\n  {}\n{}",
             missing.len(),
@@ -82,15 +82,30 @@ pub fn load(root: &Path) -> Result<Data, String> {
 
 /// The exact rows to append to docs/codemap/descriptions.tsv for the items that have none (tab separated:
 /// id, kind, owner_text, agent_text; the owner text is at most 320 characters, the agent text must not repeat it).
-fn missing_rows(items: &Items, at: &HashMap<String, usize>) -> Vec<String> {
-    // #458: both texts are the placeholder the check rejects, so a row pasted unchanged fails (never a stub that passes)
+fn missing_rows(ix: &Index, items: &Items, at: &HashMap<String, usize>) -> Vec<String> {
+    // #458: the owner text is the placeholder the check rejects, so a row pasted unchanged fails (never a stub that passes).
+    // #498: the agent text starts from the routine's leading comment (marked DRAFT) when it has one, so the two texts differ.
     let mut rows = vec![
-        "add these rows to docs/codemap/descriptions.tsv (tab separated), then replace both texts (as printed they fail as placeholders):"
+        concat!(
+            "add these rows to docs/codemap/descriptions.tsv (tab separated), then replace both texts (as printed they fail as placeholders): ",
+            "write the OWNER text yourself (plain words, what it does for the player or the build, at most 320 characters) and rewrite the AGENT text ",
+            "(it may start from the DRAFT: the leading comment; it must not repeat the owner text):"
+        )
             .to_owned(),
     ];
     rows.extend(items.list.iter().filter(|i| !at.contains_key(&i.id)).map(|i| {
         let text = if i.kind == "function" { descr::PLACEHOLDERS[0] } else { descr::PLACEHOLDERS[1] };
-        format!("  {}	{}	{text}	{text}", i.id, i.kind)
+        let draft = match i.raw {
+            Raw::Func(n) => ix.symbols.get(n).map(|s| s.summary.as_str()),
+            Raw::Buf(n) => ix.resources.get(n).and_then(|r| r.summary.as_deref()),
+            _ => None,
+        }
+        .map(|d| d.replace(char::is_control, " "))
+        .filter(|d| !d.trim().is_empty());
+        match draft {
+            Some(d) => format!("  {}	{}	{text}	DRAFT, rewrite: {}", i.id, i.kind, d.trim()),
+            None => format!("  {}	{}	{text}	{text}", i.id, i.kind),
+        }
     }));
     rows
 }
@@ -492,7 +507,7 @@ pub fn check_as(root: &Path, generator: &str) -> Outcome {
         let items = descr::inventory(&ix)?;
         let (descs, desc_at) = descr::read(root)?;
         if items.list.iter().any(|i| !desc_at.contains_key(&i.id)) {
-            *hints = missing_rows(&items, &desc_at);
+            *hints = missing_rows(&ix, &items, &desc_at);
         }
         errors.extend(descr::errors(&descs));
         let have: BTreeSet<&str> = descs.iter().map(|d| d.id.as_str()).collect();

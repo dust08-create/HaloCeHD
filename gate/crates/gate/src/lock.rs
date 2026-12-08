@@ -144,6 +144,41 @@ pub fn acquire(path: &Path, who: &str, say: &mut dyn FnMut(&str)) -> Result<Held
     Ok(Held { _file: Some(file), _slots: slots, waited })
 }
 
+/// The per-worktree run guard (#498): `gate prep` and the gate share this worktree's target dirs, so a second one started
+/// while the first runs is refused at once (never queued: the box lock orders runs, this one protects one tree). Dies
+/// with its holder.
+#[derive(Debug)]
+pub struct TreeGuard {
+    _file: File,
+}
+
+/// Takes the guard of the worktree `root` for `who` (a command name), or says who holds it.
+///
+/// # Errors
+/// Another prep or gate run holds this worktree, or the guard file cannot be opened.
+pub fn guard_tree(root: &Path, who: &str) -> Result<TreeGuard, String> {
+    let path = root.join("gate/target/.run.lock");
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let mut file = open_shared(&path).map_err(|e| format!("cannot open {}: {e}", path.display()))?;
+    match file.try_lock() {
+        Ok(()) => {
+            write_note(&path, &mut file, &format!("{who}, pid {}", std::process::id()));
+            Ok(TreeGuard { _file: file })
+        }
+        Err(TryLockError::WouldBlock) => {
+            let by = read_note(&path);
+            Err(format!(
+                "REFUSED: another {} is running in this worktree {} (they share its target dirs, so both would fail or lose the run). Wait for it to end, then run again.",
+                if by.trim().is_empty() { "gate or gate prep run".to_owned() } else { format!("run ({})", by.trim()) },
+                root.display()
+            ))
+        }
+        Err(TryLockError::Error(e)) => Err(format!("cannot lock {}: {e}", path.display())),
+    }
+}
+
 /// Opens (creating) a lock file that every user of the box can open (mode 0666 on Unix, where a umask may narrow it).
 pub(crate) fn open_shared(path: &Path) -> std::io::Result<File> {
     let mut o = OpenOptions::new();
@@ -269,5 +304,20 @@ mod tests {
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(said[0].contains("first, pid"), "the waiter names the holder: {said:?}");
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// #498: a second prep or gate in the same worktree is refused at once, naming the holder; another worktree and a
+    /// later run (after the holder drops) are not.
+    #[test]
+    fn a_second_run_in_one_worktree_is_refused() {
+        let (a, b) = (tmp("tree-a"), tmp("tree-b"));
+        let first = guard_tree(&a, "gate prep").unwrap();
+        let e = guard_tree(&a, "gate").unwrap_err();
+        assert!(e.contains("REFUSED") && e.contains("gate prep, pid"), "{e}");
+        assert!(guard_tree(&b, "gate").is_ok(), "another worktree is independent");
+        drop(first);
+        assert!(guard_tree(&a, "gate").is_ok(), "free after the holder ends");
+        let _ = std::fs::remove_dir_all(a);
+        let _ = std::fs::remove_dir_all(b);
     }
 }
