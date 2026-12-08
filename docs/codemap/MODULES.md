@@ -858,7 +858,7 @@ PART 4  DEBUG TOOLS
 - Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/20_menu.asm`, `src/asm/31_present_pacing.asm`, `src/asm/33_dyn_res.asm`, `src/asm/41_clear.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/playtest/64_playtest.asm`
 - Reads (candidate): `btn_names`, `f_handle`, `f_iosb`, `f_tmp_access`, `f_tmp_attr`, `f_tmp_disp`, `f_tmp_opts`, `fx_busy`, `fx_dmap_state`, `fx_dmap_status`, `fx_ini_state`, `fx_ini_status`, `g_cap_frames`, `g_cap_mask`, `g_cap_state`, `g_cap_timeout`, `g_cur_physH`, `g_debug_log`, `g_dyn_tcount`, `g_dyn_test`, `g_fw_err`, `g_in_crash`, `g_ini_dirty`, `g_ini_loaded`, `g_ini_warned`, `g_popts_dis`, `g_pt_idle_t0`, `g_pt_idle_to`, `g_pt_shot_path`, `g_res_cur`, `g_res_physH`, `g_res_physW`, `g_shot_buf`, `g_shot_count`, `g_shot_custom`, `g_shot_f`, `g_shot_h`, `g_shot_handle`, `g_shot_last`, `g_shot_ok`, `g_shot_pitch`, `g_shot_prev`, `g_shot_src`, `g_shot_surf`, `g_shot_tpitch`, `g_shot_tsurf`, `g_shot_tva`, `g_shot_w`, `occ_rec`, `occ_rec_n`, `occ_rec_on`, `occ_zb`, `ptr_NtClose`, `ptr_NtCreateFile`, `ptr_NtReadFile`, `ptr_NtWriteFile`, `seam_dbg`, `set_pstats`, `set_shot`, `shot_fail_txt` (+5; see source)
 - Writes (candidate, includes pointer arguments): `bmp_hdr`, `dev_pw_wait`, `dev_tsc_us`, `dev_wait_all`, `dev_wait_run`, `f_handle`, `f_iosb`, `f_oattr`, `f_ostr`, `f_status`, `f_tmp_access`, `f_tmp_attr`, `f_tmp_disp`, `f_tmp_opts`, `fx_busy`, `g_cap_frames`, `g_cap_mask`, `g_cap_state`, `g_cap_timeout`, `g_debug_log`, `g_dyn_test`, `g_fw_err`, `g_ini_dirty`, `g_ini_loaded`, `g_ini_warned`, `g_popts_mask`, `g_pt_idle_t0`, `g_pt_idle_to`, `g_pt_test_crash`, `g_shot_buf`, `g_shot_count`, `g_shot_custom`, `g_shot_f`, `g_shot_h`, `g_shot_handle`, `g_shot_last`, `g_shot_next`, `g_shot_ok`, `g_shot_pitch`, `g_shot_prev`, `g_shot_src`, `g_shot_surf`, `g_shot_tpitch`, `g_shot_tsurf`, `g_shot_tva`, `g_shot_w`, `g_slow_pm`, `s_occname_ext`, `ss_bug_max`, `ss_shot_max`
-- Address references (indirect access unknown): `b`, `cx`, `f_iosb`, `g_cap_text_done`, `g_ini_buf`, `g_pw_wait`, `g_resolve_state`, `g_wait_all`, `g_wait_run`, `h`, `k`, `k_bug_max`, `k_cpu_slow`, `k_debug_log`, `k_dyn_test`, `k_geaa_debug`, `k_perf_opts`, `k_pt_test_crash`, `k_shot_custom`, `k_shot_max`, `n`, `ok`, `s_cap_done`, `s_cr_head`, `s_ini_head`, `s_occname_num`, `s_occpath`, `sft_ini`, `shot_presets`
+- Address references (indirect access unknown): `b`, `cx`, `f_iosb`, `g_bc`, `g_cap_text_done`, `g_ini_buf`, `g_pw_wait`, `g_resolve_state`, `g_wait_all`, `g_wait_run`, `h`, `k`, `k_bug_max`, `k_cpu_slow`, `k_debug_log`, `k_dyn_test`, `k_geaa_debug`, `k_perf_opts`, `k_pt_test_crash`, `k_shot_custom`, `k_shot_max`, `n`, `ok`, `s_cap_done`, `s_cr_head`, `s_ini_head`, `s_occname_num`, `s_occpath`, `sft_ini`, `shot_presets`
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): `GOR_SHOT=21 at src/gpu_own.c:53`
 - Map evidence: none observed
@@ -1303,7 +1303,7 @@ dv_mem.c - dev and playtest-only memory (memory module; TELEM and PLAYTEST build
 - Exports / asm entry labels (source candidates): `dv_contig_alloc`, `dv_contig_free`, `dv_page_alloc`, `dv_pool_alloc`, `dv_pool_sz`, `fr_contig_alloc`, `fr_contig_free`, `fr_pool_alloc`, `fr_pool_free`
 - Exported data (source candidates): `dv_img`, `dv_mem`, `fr_mem_live`, `fr_mem_overflow`, `fr_mem_peak`, `fr_mem_used`
 - Calls modules: `src/dev/fr.c`, `src/dev/mem64.c`, `src/helpers.h`, `src/occ.c`
-- Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/45_occ_glue.asm`, `src/dev/burst.c`, `src/dev/fr.c`, `src/dev/gpu_pass.c`, `src/dev/mem64.c`, `src/dev/occ_hyb.c`, `src/dev/telem.c`, `src/playtest/64_playtest.asm`, `src/playtest/pt_crash.c`
+- Called by modules: `src/asm/31_present_pacing.asm`, `src/asm/42_gov_glue_ab.asm`, `src/asm/45_occ_glue.asm`, `src/dev/burst.c`, `src/dev/fr.c`, `src/dev/gpu_pass.c`, `src/dev/hang.c`, `src/dev/mem64.c`, `src/dev/occ_hyb.c`, `src/dev/telem.c`, `src/playtest/64_playtest.asm`, `src/playtest/pt_crash.c`
 - Reads (candidate): `dv_mem`, `fr_mem`, `fr_mem_live`, `fr_mem_overflow`, `fr_mem_peak`, `fr_mem_used`, `i`, `k`, `m64_dev`, `m64_on`
 - Writes (candidate, includes pointer arguments): `dv_mem`, `fr_mem`, `fr_mem_live`, `fr_mem_overflow`, `fr_mem_peak`, `fr_mem_used`, `i`, `k`, `m64_dev`, `m64_on`
 - Address references (indirect access unknown): none observed
@@ -1330,21 +1330,23 @@ flowchart LR
   n5 --> n0
   n6["src/dev/gpu_pass.c"]
   n6 --> n0
-  n7["src/dev/mem64.c"]
-  n0 --> n7
+  n7["src/dev/hang.c"]
   n7 --> n0
-  n8["src/dev/occ_hyb.c"]
+  n8["src/dev/mem64.c"]
+  n0 --> n8
   n8 --> n0
-  n9["src/dev/telem.c"]
+  n9["src/dev/occ_hyb.c"]
   n9 --> n0
-  n10["src/helpers.h"]
-  n0 --> n10
-  n11["src/occ.c"]
+  n10["src/dev/telem.c"]
+  n10 --> n0
+  n11["src/helpers.h"]
   n0 --> n11
-  n12["src/playtest/64_playtest.asm"]
-  n12 --> n0
-  n13["src/playtest/pt_crash.c"]
+  n12["src/occ.c"]
+  n0 --> n12
+  n13["src/playtest/64_playtest.asm"]
   n13 --> n0
+  n14["src/playtest/pt_crash.c"]
+  n14 --> n0
 ```
 
 ## src/dev/ea_skin.c
@@ -1486,12 +1488,12 @@ flowchart LR
 ## src/dev/hang.c
 Included by playtest, ptagent, telem and study builds.
 
-- Exports / asm entry labels (source candidates): `hg_boot`, `hg_crashed`, `hg_ini`, `hg_planned`, `hg_sec`, `hg_stop`, `hg_tick`
-- Exported data (source candidates): `bg_on`, `bg_st`, `hg_armed`, `hg_beat`, `hg_booted`, `hg_coreld`, `hg_disk_slow`, `hg_early_ph`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_ints`, `hg_kern`, `hg_last`, `hg_limit`, `hg_prev`, `hg_reset`, `hg_stage`, `hg_t`, `hg_tp`
-- Calls modules: `src/dev/telem.c`, `src/fsx.c`, `src/helpers.h`
-- Called by modules: `src/asm/60_debug_tools.asm`, `src/dev/62_telem.asm`, `src/dev/mem64.c`, `src/dev/telem.c`, `src/fsx.c`
-- Reads (candidate): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_t0`, `bg_tag`, `fx_busy`, `fx_dmap_state`, `h`, `hg_armed`, `hg_beat`, `hg_booted`, `hg_coreld`, `hg_early_ph`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_kern`, `hg_last`, `hg_limit`, `hg_prev`, `hg_reset`, `hg_stage`, `i`, `k`, `ok`, `pbc_mapgen`, `struct`, `v`
-- Writes (candidate, includes pointer arguments): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_st`, `bg_t0`, `bg_tag`, `h`, `hg_armed`, `hg_beat`, `hg_booted`, `hg_disk_slow`, `hg_early_ph`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_kern`, `hg_last`, `hg_limit`, `hg_prev`, `hg_reset`, `hg_stage`, `hg_t`, `hg_tp`, `i`, `k`, `ok`, `pbc_mapgen`, `struct`, `v`
+- Exports / asm entry labels (source candidates): `hg_boot`, `hg_crashed`, `hg_ini`, `hg_planned`, `hg_rep_write`, `hg_sec`, `hg_stop`, `hg_tick`, `rc_test_frame`
+- Exported data (source candidates): `bg_on`, `bg_st`, `hg_armed`, `hg_beat`, `hg_booted`, `hg_coreld`, `hg_disk_slow`, `hg_drop`, `hg_early_ph`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_ints`, `hg_isp`, `hg_kern`, `hg_last`, `hg_limit`, `hg_pgat`, `hg_prev`, `hg_reset`, `hg_seq`, `hg_stage`, `hg_t`, `hg_tp`, `hg_tries`
+- Calls modules: `src/dev/dv_mem.c`, `src/fsx.c`, `src/helpers.h`
+- Called by modules: `src/asm/60_debug_tools.asm`, `src/dev/62_telem.asm`, `src/dev/mem64.c`, `src/dev/telem.c`, `src/fsx.c`, `src/gov.c`, `src/playtest/pt_crash.c`
+- Reads (candidate): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_st`, `bg_t0`, `bg_tag`, `fx_busy`, `fx_crash_path`, `fx_dmap_state`, `h`, `hg_armed`, `hg_bcp`, `hg_beat`, `hg_booted`, `hg_coreld`, `hg_drop`, `hg_early_ph`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_ints`, `hg_isp`, `hg_kern`, `hg_last`, `hg_limit`, `hg_nest`, `hg_p`, `hg_pend`, `hg_pg`, `hg_pgat`, `hg_phys`, `hg_prev`, `hg_reset`, `hg_seq`, `hg_slot`, `hg_stage`, `hg_tries`, `i`, `k`, `n`, `ok`, `pbc_mapgen`, `seq`, `struct`, `v`
+- Writes (candidate, includes pointer arguments): `bg_good`, `bg_me`, `bg_on`, `bg_path`, `bg_r`, `bg_st`, `bg_t0`, `bg_tag`, `fx_busy`, `fx_crash_path`, `h`, `hg_armed`, `hg_bcp`, `hg_beat`, `hg_booted`, `hg_disk_slow`, `hg_drop`, `hg_early_ph`, `hg_fired`, `hg_hold`, `hg_idle`, `hg_kern`, `hg_last`, `hg_limit`, `hg_nest`, `hg_p`, `hg_pend`, `hg_pg`, `hg_pgat`, `hg_phys`, `hg_prev`, `hg_reset`, `hg_seq`, `hg_slot`, `hg_stage`, `hg_t`, `hg_tp`, `hg_tries`, `i`, `k`, `n`, `ok`, `pbc_mapgen`, `seq`, `struct`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
@@ -1505,16 +1507,21 @@ flowchart LR
   n1 --> n0
   n2["src/dev/62_telem.asm"]
   n2 --> n0
-  n3["src/dev/mem64.c"]
-  n3 --> n0
-  n4["src/dev/telem.c"]
-  n0 --> n4
+  n3["src/dev/dv_mem.c"]
+  n0 --> n3
+  n4["src/dev/mem64.c"]
   n4 --> n0
-  n5["src/fsx.c"]
-  n0 --> n5
+  n5["src/dev/telem.c"]
   n5 --> n0
-  n6["src/helpers.h"]
+  n6["src/fsx.c"]
   n0 --> n6
+  n6 --> n0
+  n7["src/gov.c"]
+  n7 --> n0
+  n8["src/helpers.h"]
+  n0 --> n8
+  n9["src/playtest/pt_crash.c"]
+  n9 --> n0
 ```
 
 ## src/dev/hl315.c
@@ -1816,12 +1823,12 @@ flowchart LR
 ## src/dev/telem.c
 telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
 
-- Exports / asm entry labels (source candidates): `cbsp_selftest`, `nm_acc`, `nm_racc`, `telem_crash_send`, `telem_dpc_cmd`, `telem_fatal_trap`, `telem_hang_rec`, `telem_input`, `telem_kbc`, `telem_kbc_unhook`, `telem_net_tick`, `telem_relaunch_arm`, `tu_acc`
+- Exports / asm entry labels (source candidates): `cbsp_selftest`, `nm_acc`, `nm_racc`, `telem_crash_send`, `telem_dpc_cmd`, `telem_fatal_trap`, `telem_input`, `telem_kbc`, `telem_kbc_unhook`, `telem_net_tick`, `telem_relaunch_arm`, `tu_acc`
 - Exported data (source candidates): `cbsp_a_bf`, `cbsp_a_bsp`, `cbsp_a_fl`, `cbsp_a_p`, `cbsp_a_v`, `cbsp_bad_frac`, `cbsp_bad_other`, `cbsp_bad_ret`, `cbsp_cyc`, `cbsp_err`, `cbsp_first`, `cbsp_flags`, `cbsp_fn_s`, `cbsp_n`, `cbsp_req`, `cbsp_rng`, `cbsp_sph_bad`, `cbsp_sph_cyc`, `cbsp_sph_n`, `fr_current`, `fr_depth`, `fr_game_ticks`, `fr_ids`, `fr_ring_i`, `nm_cyc`, `nm_n`, `nm_rc`, `nm_rn`, `nm_tc`, `nm_tn`, `telem_applied`, `telem_apply_req`, `telem_autorecover`, `telem_bugcheck_req`, `telem_fatal_n`, `telem_fatal_spin`, `telem_flush_req`, `telem_hang_req`, `telem_kbc_entry`, `telem_kbc_fn`, `telem_kbc_mode`, `telem_kbc_n`, `telem_kbc_nest`, `telem_kbc_orig`, `telem_kbc_page`, `telem_kbc_prev`, `telem_kbc_state`, `telem_kexec_addr`, `telem_launch_req`, `telem_map_go` (+43; see source)
 - Calls modules: `src/dev/burst.c`, `src/dev/disk_sim.c`, `src/dev/dv_mem.c`, `src/dev/fr.c`, `src/dev/hang.c`, `src/dev/hl315.c`, `src/dev/mem64.c`, `src/dev/prof.c`, `src/dev/psub.c`, `src/dev/s291.c`, `src/dev/scall.c`, `src/dev/trap163.c`, `src/fsx.c`, `src/gpu_own.c`, `src/helpers.h`, `src/interp.c`, `src/pf.h`, `src/seam.c`, `src/shotfs.c`
-- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/dev/burst.c`, `src/dev/cv0.c`, `src/dev/disk_sim.c`, `src/dev/fr.c`, `src/dev/hang.c`, `src/dev/psub.c`, `src/dev/s291.c`, `src/dev/trap163.c`, `src/gov.c`, `src/seam.c`, `src/seam_ctr.c`, `src/seam_model.c`
-- Reads (candidate): `at`, `buf`, `cbsp_a_bf`, `cbsp_a_bsp`, `cbsp_a_fl`, `cbsp_bad_frac`, `cbsp_bad_other`, `cbsp_bad_ret`, `cbsp_cyc`, `cbsp_first`, `cbsp_flags`, `cbsp_n`, `cbsp_req`, `cbsp_res`, `cbsp_rng`, `cbsp_sph_bad`, `cbsp_sph_cyc`, `cbsp_sph_n`, `cbsp_sres`, `cbsp_sse`, `dbuf`, `dflt`, `ds_req`, `ff`, `fr_current`, `fr_depth`, `fr_game_ticks`, `fr_ids`, `fr_ring_i`, `gov_allow`, `gov_cs_lv`, `gov_gpu_busy_last`, `gov_gpu_meas`, `gov_gpu_span_last`, `gov_hy_us`, `gov_kept`, `gov_last_bn`, `gov_last_cpu`, `gov_last_gpu`, `gov_last_lever`, `gov_last_lim`, `gov_last_met`, `gov_last_se`, `gov_last_state`, `gov_last_target`, `gov_lv`, `gov_meter`, `gov_policy`, `gov_pp_us`, `gov_probes`, `gov_res_F`, `gov_res_changes`, `gov_res_maxH`, `gov_res_steps`, `gown_chk`, `gown_ck`, `gown_cur`, `gown_dpc`, `gown_fatal`, `gown_fatal_ring` (+122; see source)
-- Writes (candidate, includes pointer arguments): `at`, `buf`, `cbsp_a_bf`, `cbsp_a_bsp`, `cbsp_a_fl`, `cbsp_a_p`, `cbsp_a_v`, `cbsp_bad_frac`, `cbsp_bad_other`, `cbsp_bad_ret`, `cbsp_cyc`, `cbsp_err`, `cbsp_first`, `cbsp_n`, `cbsp_req`, `cbsp_res`, `cbsp_rng`, `cbsp_sph_bad`, `cbsp_sph_cyc`, `cbsp_sph_n`, `cbsp_sres`, `cbsp_sse`, `dbuf`, `dflt`, `dk_req`, `ds_req`, `ff`, `fr_current`, `fr_depth`, `fr_game_ticks`, `fr_ids`, `fr_ring_i`, `gov_allow`, `gov_cs_lv`, `gov_gpu_busy_last`, `gov_gpu_span_last`, `gov_hy_us`, `gov_last_bn`, `gov_lv`, `gov_policy`, `gov_pp_us`, `gov_res_maxH`, `gown_chk`, `gown_ck`, `gown_cur`, `gown_dpc`, `gown_fatal`, `gown_first`, `gown_gen_all`, `gown_ri`, `gown_tcen`, `gown_tlast`, `gown_unbound`, `gph_avg`, `gr`, `gw_under`, `h`, `hg_hold`, `i`, `k` (+111; see source)
+- Called by modules: `src/asm/10_core_hooks.asm`, `src/asm/70_crash.asm`, `src/dev/62_telem.asm`, `src/dev/63_tick_study.asm`, `src/dev/burst.c`, `src/dev/cv0.c`, `src/dev/disk_sim.c`, `src/dev/fr.c`, `src/dev/psub.c`, `src/dev/s291.c`, `src/dev/trap163.c`, `src/gov.c`, `src/seam.c`, `src/seam_ctr.c`, `src/seam_model.c`
+- Reads (candidate): `at`, `buf`, `cbsp_a_bf`, `cbsp_a_bsp`, `cbsp_a_fl`, `cbsp_bad_frac`, `cbsp_bad_other`, `cbsp_bad_ret`, `cbsp_cyc`, `cbsp_first`, `cbsp_flags`, `cbsp_n`, `cbsp_req`, `cbsp_res`, `cbsp_rng`, `cbsp_sph_bad`, `cbsp_sph_cyc`, `cbsp_sph_n`, `cbsp_sres`, `cbsp_sse`, `dbuf`, `dflt`, `ds_req`, `ff`, `fr_current`, `fr_depth`, `fr_game_ticks`, `fr_ids`, `fr_ring_i`, `gov_allow`, `gov_cs_lv`, `gov_gpu_busy_last`, `gov_gpu_meas`, `gov_gpu_span_last`, `gov_hy_us`, `gov_kept`, `gov_last_bn`, `gov_last_cpu`, `gov_last_gpu`, `gov_last_lever`, `gov_last_lim`, `gov_last_met`, `gov_last_se`, `gov_last_state`, `gov_last_target`, `gov_lv`, `gov_meter`, `gov_policy`, `gov_pp_us`, `gov_probes`, `gov_res_F`, `gov_res_changes`, `gov_res_maxH`, `gov_res_steps`, `gown_chk`, `gown_ck`, `gown_cur`, `gown_dpc`, `gown_fatal`, `gown_fatal_ring` (+120; see source)
+- Writes (candidate, includes pointer arguments): `at`, `buf`, `cbsp_a_bf`, `cbsp_a_bsp`, `cbsp_a_fl`, `cbsp_a_p`, `cbsp_a_v`, `cbsp_bad_frac`, `cbsp_bad_other`, `cbsp_bad_ret`, `cbsp_cyc`, `cbsp_err`, `cbsp_first`, `cbsp_n`, `cbsp_req`, `cbsp_res`, `cbsp_rng`, `cbsp_sph_bad`, `cbsp_sph_cyc`, `cbsp_sph_n`, `cbsp_sres`, `cbsp_sse`, `dbuf`, `dflt`, `dk_req`, `ds_req`, `ff`, `fr_current`, `fr_depth`, `fr_game_ticks`, `fr_ids`, `fr_ring_i`, `gov_allow`, `gov_cs_lv`, `gov_gpu_busy_last`, `gov_gpu_span_last`, `gov_hy_us`, `gov_last_bn`, `gov_lv`, `gov_policy`, `gov_pp_us`, `gov_res_maxH`, `gown_chk`, `gown_ck`, `gown_cur`, `gown_dpc`, `gown_fatal`, `gown_first`, `gown_gen_all`, `gown_ri`, `gown_tcen`, `gown_tlast`, `gown_unbound`, `gph_avg`, `gr`, `gw_under`, `h`, `hg_hold`, `i`, `k` (+110; see source)
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_POST`, `GM_PRESENT`, `GM_SKY`
 - Ownership regions (ids do not imply order): none observed
@@ -1856,7 +1863,6 @@ flowchart LR
   n9 --> n0
   n10["src/dev/hang.c"]
   n0 --> n10
-  n10 --> n0
   n11["src/dev/hl315.c"]
   n0 --> n11
   n12["src/dev/mem64.c"]
@@ -2088,7 +2094,7 @@ gov.c - UNIFIED GOVERNOR / SCHEDULER (#included by occ.c; design notes: docs/mod
 
 - Exports / asm entry labels (source candidates): `gov_frame`, `gov_gpu_busy`, `gov_gpu_evidence`, `gov_reset`
 - Exported data (source candidates): `gov_allow`, `gov_busy_pp`, `gov_cl_est`, `gov_cl_lv`, `gov_cs_changes`, `gov_cs_en`, `gov_cs_held`, `gov_cs_kept`, `gov_cs_lv`, `gov_cs_ptl`, `gov_cs_undone`, `gov_cyc_ip`, `gov_cyc_ptl`, `gov_declined`, `gov_fast`, `gov_fr_us`, `gov_gf_kept`, `gov_gf_n`, `gov_gf_ord`, `gov_gf_plans`, `gov_gf_rev`, `gov_gf_steps`, `gov_gf_trig`, `gov_gi_pace`, `gov_gi_seq`, `gov_gi_span`, `gov_gi_starve`, `gov_gi_wg`, `gov_gi_wk`, `gov_gm_c`, `gov_gm_g`, `gov_gm_mask`, `gov_gpu_busy_last`, `gov_gpu_lim`, `gov_gpu_meas`, `gov_gpu_med`, `gov_gpu_span_last`, `gov_gpu_why`, `gov_gw_us`, `gov_hist_head`, `gov_hy_us`, `gov_jg_band`, `gov_jg_gain`, `gov_jg_lever`, `gov_jg_lim`, `gov_jg_nz`, `gov_jg_own`, `gov_jg_vd`, `gov_kept`, `gov_last_bn` (+70; see source)
-- Calls modules: `src/crash_rel.c`, `src/dev/telem.c`, `src/pf.c`, `src/pf.h`, `src/playtest/playtest.c`, `src/playtest/pt_crash.c`, `src/playtest/pt_rate.c`, `src/seam_hyb.c`
+- Calls modules: `src/crash_rel.c`, `src/dev/hang.c`, `src/dev/telem.c`, `src/pf.c`, `src/pf.h`, `src/playtest/playtest.c`, `src/playtest/pt_crash.c`, `src/playtest/pt_rate.c`, `src/seam_hyb.c`
 - Called by modules: `src/asm/42_gov_glue_ab.asm`, `src/asm/49_gpu_markers.asm`, `src/playtest/pt_rate.c`
 - Reads (candidate): `ai_prev`, `aip_full`, `att_full`, `b`, `best`, `cl_keep`, `cl_max`, `cl_saved`, `cm_ai`, `cm_ptl`, `cm_tl`, `dev_total`, `gb_busy`, `gb_lmdone`, `gb_off`, `gb_prev`, `gcs_cpu0`, `gcs_hold`, `gcs_judge`, `gcs_k`, `gcs_lever`, `gcs_rest`, `gcs_room`, `gcs_se0`, `gcs_shold`, `gcs_since`, `gf_age`, `gf_c`, `gf_c0`, `gf_cont`, `gf_cool`, `gf_e`, `gf_g`, `gf_g0`, `gf_gn`, `gf_gs`, `gf_i`, `gf_l`, `gf_mask`, `gf_n`, `gf_ne`, `gf_ok`, `gf_pend`, `gf_ph`, `gf_phn`, `gl`, `gl_nog`, `gl_svd`, `glr`, `gov_allow`, `gov_cl_lv`, `gov_cs_changes`, `gov_cs_en`, `gov_cs_held`, `gov_cs_kept`, `gov_cs_lv`, `gov_cs_undone`, `gov_cyc_ptl`, `gov_declined`, `gov_fast` (+171; see source)
 - Writes (candidate, includes pointer arguments): `ai_prev`, `aip_full`, `b`, `best`, `cl_keep`, `cl_max`, `cl_saved`, `cm_ai`, `cm_ptl`, `cm_tl`, `gb_busy`, `gb_lmdone`, `gb_off`, `gb_prev`, `gcs_cpu0`, `gcs_hold`, `gcs_judge`, `gcs_k`, `gcs_lever`, `gcs_rest`, `gcs_room`, `gcs_se0`, `gcs_shold`, `gcs_since`, `gf_age`, `gf_c`, `gf_c0`, `gf_cont`, `gf_cool`, `gf_e`, `gf_g`, `gf_g0`, `gf_gn`, `gf_gs`, `gf_i`, `gf_l`, `gf_mask`, `gf_n`, `gf_ne`, `gf_ok`, `gf_pend`, `gf_ph`, `gf_phn`, `gl`, `gl_nog`, `gl_svd`, `glr`, `gov_ai_lv`, `gov_allow`, `gov_busy_pp`, `gov_cl_est`, `gov_cl_lv`, `gov_cs_changes`, `gov_cs_held`, `gov_cs_kept`, `gov_cs_lv`, `gov_cs_ptl`, `gov_cs_undone`, `gov_cyc_ip`, `gov_cyc_ptl` (+177; see source)
@@ -2110,21 +2116,23 @@ flowchart LR
   n2 --> n0
   n3["src/crash_rel.c"]
   n0 --> n3
-  n4["src/dev/telem.c"]
+  n4["src/dev/hang.c"]
   n0 --> n4
-  n5["src/pf.c"]
+  n5["src/dev/telem.c"]
   n0 --> n5
-  n6["src/pf.h"]
+  n6["src/pf.c"]
   n0 --> n6
-  n7["src/playtest/playtest.c"]
+  n7["src/pf.h"]
   n0 --> n7
-  n8["src/playtest/pt_crash.c"]
+  n8["src/playtest/playtest.c"]
   n0 --> n8
-  n9["src/playtest/pt_rate.c"]
+  n9["src/playtest/pt_crash.c"]
   n0 --> n9
-  n9 --> n0
-  n10["src/seam_hyb.c"]
+  n10["src/playtest/pt_rate.c"]
   n0 --> n10
+  n10 --> n0
+  n11["src/seam_hyb.c"]
+  n0 --> n11
 ```
 
 ## src/gpu_arena.c
@@ -3284,10 +3292,10 @@ pt_crash.c - the playtest flavour's kernel-stop record (#323, D-arch-91 / D-arch
 
 - Exports / asm entry labels (source candidates): `pt_kbc_reset`, `rc_test_frame`
 - Exported data (source candidates): `pt_kbc_n`
-- Calls modules: `src/dev/dv_mem.c`, `src/fsx.c`, `src/helpers.h`
+- Calls modules: `src/dev/dv_mem.c`, `src/dev/hang.c`, `src/fsx.c`, `src/helpers.h`
 - Called by modules: `src/gov.c`, `src/playtest/playtest.c`
-- Reads (candidate): `h`, `hg_reset`, `i`, `k`, `n`, `pc_nest`, `pc_p`, `pc_pg`, `pc_phys`, `pc_slot`, `pt_kbc_n`, `seq`, `v`
-- Writes (candidate, includes pointer arguments): `h`, `hg_reset`, `i`, `k`, `n`, `pc_nest`, `pc_p`, `pc_pg`, `pc_phys`, `pc_slot`, `pt_kbc_n`, `seq`, `v`
+- Reads (candidate): `hg_reset`, `i`, `k`, `n`, `pc_nest`, `pc_pg`, `pc_phys`, `pt_kbc_n`
+- Writes (candidate, includes pointer arguments): `hg_reset`, `i`, `k`, `n`, `pc_nest`, `pc_pg`, `pc_phys`, `pt_kbc_n`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`
 - Ownership regions (ids do not imply order): none observed
@@ -3299,14 +3307,16 @@ flowchart LR
   n0["src/playtest/pt_crash.c"]
   n1["src/dev/dv_mem.c"]
   n0 --> n1
-  n2["src/fsx.c"]
+  n2["src/dev/hang.c"]
   n0 --> n2
-  n3["src/gov.c"]
-  n3 --> n0
-  n4["src/helpers.h"]
-  n0 --> n4
-  n5["src/playtest/playtest.c"]
-  n5 --> n0
+  n3["src/fsx.c"]
+  n0 --> n3
+  n4["src/gov.c"]
+  n4 --> n0
+  n5["src/helpers.h"]
+  n0 --> n5
+  n6["src/playtest/playtest.c"]
+  n6 --> n0
 ```
 
 ## src/playtest/pt_rate.c

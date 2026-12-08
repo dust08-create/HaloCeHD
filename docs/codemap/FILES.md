@@ -84,8 +84,8 @@
   gocc_kick, gocc_surf, gocc_init, gocc_frame_pass, gocc_frame_read, gocc_post, gocc_frame_read2, gc_bin, gc_val, gocc_calib, gocc_fill
 - `src/dev/gpu_pass.c` (51 lines): gpu_pass.c - (6): the EMPTY PASS (debug builds only: #included by occ.c under TELEM, after gocc.c), the
   gpass_run
-- `src/dev/hang.c` (249 lines): Included by playtest, ptagent, telem and study builds.
-  bg_tick, bg_key, bg_eq, bg_fb, bg_write, bg_launch, hg_gate, hg_set, hg_cur, hg_arm, hg_boot, hg_ini, hg_tick, bg_end, hg_planned, hg_crashed, hg_sec, hg_stop
+- `src/dev/hang.c` (412 lines): Included by playtest, ptagent, telem and study builds.
+  bg_tick, bg_key, bg_eq, bg_fb, bg_write, bg_launch, hg_gate, hg_set, hg_cur, hg_arm, hg_boot, hg_ini, hg_tick, bg_end, hg_planned, hg_crashed, hg_save, hg_path, hg_s, hg_h, hg_rep_write, hg_text, hg_report, hg_page_arm, rc_test_frame, hg_sec, hg_stop
 - `src/dev/hl315.c` (177 lines): hl315.c - #315: hot-loop profile of the culler and the GEAA passes on hardware (D-proc-108). FLIGHTREC builds only (telem / study): #included by telem.c; every site
   hl_tsc, hl_rdpmc, hl_push, hl_pop, hl_prog, hl_zero, hl_flush, hl_wla, hl_selftest, hl_calibrate, hl_service, hl_add64, hl_frame
 - `src/dev/i303.c` (29 lines): i303.c - #303 (#218 B1): the stage split of ip_tick / ip_begin / ip_end, on hardware. TELEM builds only: #included by telem.c before s291.c, whose rows it rides on (same
@@ -104,7 +104,7 @@
   sc_call, sc_service
 - `src/dev/t0d.c` (663 lines): t0d.c - governor stage T0d measurements (docs/modules/culler.md).
   t0d_k, t0d_us, t0d_nat, t0d_hist, t0d_wait, t0d_sdhist, t0d_cut, t0d_ev, t0d_refresh_us, t0d_hrb, t0d_qsubmit, t0d_verdict, t0d_qframe, t0d_report, t0d_fence, t0d_landed, t0d_collect, t0d_close, t0d_isready, t0d_eof_lat, t0d_eof_arm, t0d_eof_check, t0d_oc, t0d_pt_b, t0d_pt_wb, t0d_pt_a, t0d_pt_gp, t0d_pt_pr, t0d_pt_fh, t0d_pt_obj, t0d_chunk, t0d_test, t0d_xf1, t0d_xform, t0d_spinland, t0d_clkbound, t0d_clear, t0d_snapshot, t0d_gframe, t0d_msp_begin ...
-- `src/dev/telem.c` (1626 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
+- `src/dev/telem.c` (1613 lines): telem.c - TELEMETRY (debug builds only: build.py --telem -> -DTELEM / %define TELEM). #included by occ.c
   tl_mb_read, tl_at, tl_zero, tl_copy, tl_us, tl_tx_done, tl_raw_send, tl_send, tl_flush_batch, tl_rec, tl_event, tl_socket_open, tl_overlaps, tl_ro, tl_codepoke, tl_poll, tl_readable, tl_crc_upd, tl_up_flush, tl_up_reply, tl_upload, tl_launch_prep, tl_ticks, tl_fopen, tl_fopen2, tl_rec_save, tl_play_load, tl_recplay_update, tl_input0, telem_input, tl_dir, tl_get, tl_rename, tl_unlink, tl_rm, tl_rename_over, tl_scene_copy, tl_scene, tl_pong, telem_dpc_cmd ...
 - `src/dev/trap163.c` (193 lines): Camera-cluster trap (FLIGHTREC: telem/study), armed by t163_on.
   t163_wlog, t163_newest, t163_count, t163_capture, t163_snapshot, t163_check, t163_load, t163_tick
@@ -214,8 +214,8 @@
   pt_boot, pt_idt_hook, pt_idt_restore, pt_ud_trap, pt_mkbugs, pt_new_folder, pt_file_path, pt_fwrite, pt_flush, pt_fwrite_acc, pt_write, pt_state_build, pt_put_settings, pt_in_gameplay, pt_snapshot, pt_tick, pt_finish, pt_tsc_us, pt_notice, pt_tick_ms, pt_overlay_flags, pt_draw, pt_ckpt_hook, pt_revert_hook, pt_coresave_hook, pt_coreload_hook, pt_last_state, pt_crash_write, pt_crash_shot, pt_test_crash
 - `src/playtest/playtest.c` (140 lines): Included by playtest / ptagent (PLAYTEST) builds.
   pt_u16, pt_frame, pt_ok, pc, ps, pd, pi, px, pf, p10, nl, pv3, rd32, pt_player0, pt_state_fmt
-- `src/playtest/pt_crash.c` (145 lines): pt_crash.c - the playtest flavour's kernel-stop record (#323, D-arch-91 / D-arch-92; parent #166, builds on #261).
-  pt_kbc_reset, pt_kbc_patch, pc_export, pc_save, pc_stop_ex, pc_stop_bc, pc_path, pc_s, pc_h, pc_write, pc_page_arm, pt_kbc_arm, rc_test_frame
+- `src/playtest/pt_crash.c` (113 lines): pt_crash.c - the playtest flavour's kernel-stop record (#323, D-arch-91 / D-arch-92; parent #166, builds on #261).
+  pt_kbc_reset, pt_kbc_patch, pc_export, pc_save, pc_stop_ex, pc_stop_bc, pc_write, pc_page_arm, pt_kbc_arm, rc_test_frame
 - `src/playtest/pt_rate.c` (88 lines): pt_rate.c - #330 (D-arch-95 slice A, parent #329): RATING BUILDS. #included by gov.c (before the gov_frame wrapper) ONLY when the build has
   rate_maxv, rate_move, rate_apply, rate_put, rate_putd, rate_key, rate_label
 - `src/seam.c` (2483 lines): seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
@@ -258,8 +258,8 @@
   ui_map_pick
 - `tests/emu_fs.py` (514 lines): !/usr/bin/env python3
   check, Boot, prefix_ok, _spy, dmap_boot, crumbs
-- `tests/emu_hang.py` (536 lines): !/usr/bin/env python3
-  check, Boot, dispatch_loop, mark_crash, flag_writes, kx_run, st, recx
+- `tests/emu_hang.py` (615 lines): !/usr/bin/env python3
+  check, Boot, dispatch_loop, hpage, hrec, hang_to_disk, D, mark_crash, flag_writes, kx_run, st, recx
 - `tests/emu_mem64.py` (328 lines): !/usr/bin/env python3
   check, Kernel, slot, vm, mmq, dv_live, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
@@ -292,8 +292,8 @@
   not_p3
 - `tools/cpu_slots.py` (143 lines): !/usr/bin/env python3
   pool_dir, pool_size, inherited, _mark, Slot, _note, try_acquire, holder, acquire, slot, main
-- `tools/crashlog.py` (107 lines): !/usr/bin/env python3
-  read_reports, render_report, save_reports
+- `tools/crashlog.py` (236 lines): !/usr/bin/env python3
+  read_reports, load_symbols, symbolize, _order_bc, parse_hang, render_hang, render_report, main, save_reports
 - `tools/decision.py` (74 lines): Prints the issue and comment lines that state one owner decision (#498), for reviewers.
   pattern, find, fetch, main
 - `tools/deploy_safety.py` (127 lines): deploy_safety.py - the pure checks behind a console deploy (#72). Shared by tools/xbox_agent.py (runs them on the PC around

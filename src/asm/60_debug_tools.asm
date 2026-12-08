@@ -1160,7 +1160,7 @@ ini_load:
 %ifdef HANGG
     push    smc_reset_polled              ; (hang.c, #192): the clock-ISR watchdog armed with the default limit BEFORE the first D: I/O (the mount, the ini read)
     push    s_cr_head + 19                ; BUILD_TAG (ends at ')'): kept for hg_ini
-    push    g_ini_buf
+    push    g_bc                          ; (#594: the breadcrumb ring, kept for the hang record; hg_boot ignored its old ini argument)
     call    OCC_hg_boot                   ; (the boot guard itself runs at the end of fx_ini_load, hg_ini: it needs the ini text; it may quick-reboot into the fallback: nothing is patched yet)
     add     esp, 12
 %endif

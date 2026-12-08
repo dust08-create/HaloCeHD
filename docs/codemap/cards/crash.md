@@ -23,7 +23,7 @@ Release cave: <span title="2811 bytes">2.75 KB</span> (includes alignment).
 - `write_buf_file` — write_buf_file: saves a prepared crash or diagnostic report through the checked rotating-log writer, avoiding file access if an operation was already active (src/asm/70_crash.asm:470)
 - `put_kv` — put_kv: adds a named numeric value to a crash or diagnostic report (src/asm/70_crash.asm:344)
 - `dump_dwords` — dump_dwords: adds readable memory words to a crash report while avoiding pages the kernel says cannot be read (src/asm/70_crash.asm:271)
-- 45 more supporting routines; request `--card crash --routine NAME` for a contract.
+- 51 more supporting routines; request `--card crash --routine NAME` for a contract.
 
 ## Hooks
 
@@ -33,11 +33,12 @@ Release cave: <span title="2811 bytes">2.75 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: build (6), culler (2), dev (17), filesystem (21), memory (1), playtest (2).
-Called by: build (1), dev (15), filesystem (2), governor (2), gpu (3), memory (3), playtest (14).
+Calls: build (8), culler (2), dev (16), filesystem (24), memory (6), playtest (2).
+Called by: build (1), dev (15), filesystem (2), governor (3), gpu (3), memory (3), playtest (14).
 
 ## Buffers and lifetime
 
+- `b`: <span title="20480 bytes">20 KB</span>; per frame
 - `g_crash_buf`: <span title="16384 bytes">16 KB</span>; allocated at boot
 - `t163_cap`: <span title="1536 bytes">1.5 KB</span>; static in the cave
 - `g_bc`: <span title="512 bytes">512 B</span>; static in the cave
@@ -50,11 +51,13 @@ Called by: build (1), dev (15), filesystem (2), governor (2), gpu (3), memory (3
 - `s_cr_inmod`: <span title="53 bytes">53 B</span>; static in the cave
 - `cr_regnames`: <span title="48 bytes">48 B</span>; static in the cave
 - `s_bcdm`: <span title="42 bytes">42 B</span>; static in the cave
-- `bg_me`: <span title="40 bytes">40 B</span>; static in the cave
 More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
+- `hg_drop=0 (C zero initialization)` (src/dev/hang.c:72)
+- `hg_pgat=60u` (src/dev/hang.c:72)
+- `hg_tries=0 (C zero initialization)` (src/dev/hang.c:72)
 - `t163_on=0 (C zero initialization)` (src/dev/trap163.c:39)
 - `t163_force=0 (C zero initialization)` (src/dev/trap163.c:41)
 - `t163_force_cl=11u` (src/dev/trap163.c:41)
@@ -66,7 +69,8 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 ## Mechanical flags
 
 - crash_filter: 152 lines, 17 branches (threshold 120 lines / 20 branches)
-- 2 buffers with unknown size
+- hg_ini: 48 lines, 24 branches (threshold 120 lines / 20 branches)
+- 3 buffers with unknown size
 - 1 rules with no check
 
 ## Technique
