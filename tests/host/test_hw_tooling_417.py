@@ -16,6 +16,12 @@ import img319_job as IJ
 class Fit(unittest.TestCase):
     NOW = 1000.0
 
+    def setUp(self):                                                        # #529: no measured history (the restore is priced from agent/step_wall.tsv and the hk- jobs of the real ledger): the old worst case
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        Path(tmp.name, 'hw_log.jsonl').write_text('')
+        old = os.environ.get('HW_AGENT_DIR'); os.environ['HW_AGENT_DIR'] = tmp.name
+        self.addCleanup(lambda: os.environ.pop('HW_AGENT_DIR') if old is None else os.environ.__setitem__('HW_AGENT_DIR', old))
+
     def problem(self, cmds, restore, left):
         return IJ.fit_problem(hw, [c.split() for c in cmds], restore, self.NOW + left, now=self.NOW)
 
