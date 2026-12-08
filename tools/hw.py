@@ -2562,7 +2562,7 @@ def _opt_source():
             c = str(meta.get('commit') or '')
             if meta.get('dirty') is not False or not re.fullmatch(r'[0-9a-f]{7,40}', c): why = 'build %s is dirty or records no commit' % tag
             else:
-                r = subprocess.run(['git', '-C', MOD, 'show', '%s:src/ui_opts.c' % c], capture_output=True, timeout=20)
+                r = subprocess.run(['git', '-C', MOD, 'show', '%s:src/ui_opts.c' % c], capture_output=True, timeout=20, creationflags=DS.win_flags())
                 if r.returncode == 0: return r.stdout.decode('utf-8', 'replace'), 'build'
                 why = 'commit %s of build %s is not in this checkout' % (c[:8], tag)
         else: why = 'no pong build tag'
