@@ -403,6 +403,7 @@ MOCK_MARK = 'hw_mock_agent'                                  # #110 S2: the test
 REAL_AGENT_FILES = ('config.json', 'bridge_token.txt', 'supervisor.lock')   # files only the real PC agent / bridge dir has: a dir with one is never a mock
 OUTSIDE_OK = ('assumptions', 'log', 'inflight', 'lease', 'console-up')   # #110 S2: read-only status / lease-file commands that run outside a job (state and health send mailbox commands: job only)
 _JOBOK = {}                                                  # (agent dir, job id) -> time it was last seen running
+JOBOK_GRACE_S = 30.0                                         # #597 F4: an unreadable status file counts as "still running" (for reads only) this long after the last time it was read as running (the bridge rewrites it every 2 s)
 
 
 def mock_agent_dir():
@@ -411,7 +412,10 @@ def mock_agent_dir():
     return os.path.isfile(P(MOCK_MARK)) and not any(os.path.exists(P(f)) for f in REAL_AGENT_FILES)
 
 
-def in_bridge_job(now=None):
+READ_CMDS = ('peek', 'peek_many', 'epeek', 'get', 'ping', 'eping', 'dir', 'good_tag', 'health', 'screenshot')   # #597 F4: agent commands that only read; in_bridge_job(read=True) holds through a status file unreadable for a moment (a write is never sent on that grace)
+
+
+def in_bridge_job(now=None, read=False):
     """#110 S2: this process runs inside a job the bridge started: HW_JOB_ID + HW_JOB_END in the env, the end not passed, and the bridge's own status file
     jobs/<id>.status.json says 'running' (the bridge writes it before it spawns the job): setting the two variables by hand is not enough"""
     jid, end = os.environ.get('HW_JOB_ID'), os.environ.get('HW_JOB_END')
@@ -420,10 +424,12 @@ def in_bridge_job(now=None):
     try:
         if float(end) <= now: return False
     except ValueError: return False
-    if now - _JOBOK.get((AG, jid), -1e9) < 20: return True
-    try: st = read_json(P('jobs', jid + '.status.json'), 0.3)
-    except (OSError, ValueError): return False
-    if not (isinstance(st, dict) and st.get('state') == 'running'): return False
+    seen = _JOBOK.get((AG, jid), -1e9)
+    if now - seen < 20: return True
+    try: st = read_json(P('jobs', jid + '.status.json'), 2.0)
+    except (OSError, ValueError):                  # #597: the bridge rewrites this file every 2 s (publish_progress, os.replace on OneDrive): a read that fails for a moment, in a job seen running
+        return read and now - seen < JOBOK_GRACE_S  # seconds ago, is not the end of the job for a READ (592-d: scene-load died on its peek, after a write was sent); a write, or a job never seen running: not a job
+    if not (isinstance(st, dict) and st.get('state') == 'running'): _JOBOK.pop((AG, jid), None); return False
     _JOBOK[(AG, jid)] = now; return True
 
 
@@ -445,7 +451,7 @@ def job_running(jid):
 
 def need_job(what):
     """#110 S2: NotSent unless a bridge job runs this (or the dir is a test's mock agent): console time is only spent in jobs, which are charged to a ticket"""
-    if mock_agent_dir() or in_bridge_job(): return
+    if mock_agent_dir() or in_bridge_job(read=what.startswith('agent ') and what[6:] in READ_CMDS): return      # #597 F4: only a read command gets the status-file grace; a write never does
     raise NotSent('not sent: %s touches the console outside a bridge job (D-proc-88, #110): write agent/jobs/<ticket>-<name>.json (see tools/measure/hw_cmds_job.py); '
                   'only %s run outside one' % (what, ' / '.join(OUTSIDE_OK)))
 
@@ -1900,6 +1906,14 @@ def _pong_names(tag):
     return bool(p.get('build')) and p['build'] in (tag, _sidecar_tag(tag)) and age is not None and age < 6
 
 
+def _promote_pending(tag):
+    """#597: the agent's own status says the #584 deferred promote of build `tag` is pending or running (status.promote.pending.tag, or busy cmd deferred_promote): the agent is busy with its own upload, which is not a sign the console is down"""
+    try: st = status()
+    except HwError: return False
+    pend = (st.get('promote') or {}).get('pending') or {}
+    return bool((isinstance(pend, dict) and pend.get('tag') and pend['tag'] in (tag, _sidecar_tag(tag))) or 'deferred_promote' in str((st.get('busy') or {}).get('cmd') or ''))
+
+
 def _wait_deploy_ready(out, tag):
     """#531 (#487 S6): after a deploy the console is rebooting onto the new build. First wait (passive, inside the window) for a fresh pong that names the NEW build tag: until then the
     symbols cannot be resolved (no tag) or would be the old build's (a stale tag). Then the cheap readiness signal that already exists (peeks only, no screenshot): the game thread answers
@@ -1913,12 +1927,21 @@ def _wait_deploy_ready(out, tag):
         while not _pong_names(tag):
             if not win.open(): raise HwError('no fresh pong naming build %s in %.0f s: the new image is not up (or has no telemetry)' % (tag, DEPLOY_READY_S))
             nap(1.0)
-        w = _wait_drawn(max(0.0, (end - time.time()) / TS))
+        promo = False
+        while _promote_pending(tag):                                     # #597 F5: the agent's own dev.xbe upload (#584) answers every peek `busy`: wait for it inside this window (no price change), then look at the picture
+            promo = True
+            if not win.open(): break
+            nap(1.0)
+        if promo and _promote_pending(tag): w = {'drawn': None, 'note': 'the agent was still running the deferred promote of %s when the %d s window ended: the fresh pong names the build, so it is alive, but its picture was not looked at (#597)' % (tag, DEPLOY_READY_S), 'promote': True}
+        else:
+            w = _wait_drawn(max(0.0, (end - time.time()) / TS))
         settled = not cut and w.get('drawn') is False                   # #568: a fresh pong named the build and the whole window ran, undrawn: it settled (a retry would see the same); drawn None / deadline cut / no pong: not settled
-    except NotSent as e: w = {'drawn': None, 'note': 'no live reply: %s' % str(e)[:160]}
+    except NotSent as e:
+        w = {'drawn': None, 'note': 'no live reply: %s' % str(e)[:160]}
+        if 'deferred_promote' in str(e) and _pong_names(tag): w = {'drawn': None, 'note': 'the agent is running the deferred promote of %s (#597)' % tag, 'promote': True}   # (the #584 promote uploads dev.xbe for ~40 s: its own work, not a console that is not up)
     except HwError as e: w = {'drawn': None, 'note': 'readiness wait failed: %s' % str(e)[:160]}
     out['ready'] = dict(w, waited_s=round(time.time() - t0, 1), settled=settled)
-    if w.get('drawn') is not True: print('hw.py: WARN deploy of %s: console not seen drawn and ticking (drawn=%s%s); the next command may find it still booting' % (tag, w.get('drawn'), ', ' + str(w['note']) if w.get('note') else ''), file=sys.stderr)
+    if w.get('drawn') is not True and not w.get('promote'): print('hw.py: WARN deploy of %s: console not seen drawn and ticking (drawn=%s%s); the next command may find it still booting' % (tag, w.get('drawn'), ', ' + str(w['note']) if w.get('note') else ''), file=sys.stderr)
 
 
 DRAWN_RECHECK_NAP_S = 3.0       # #253: the console s the drawn re-read waits after a low reading (the attract video / a fade is a transition, not a black menu)
@@ -2308,7 +2331,7 @@ def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports=''
         out = dict(map=want, difficulty=DIFFS[dv], loaded=loaded or bool(sent), attempts=attempt, seconds=round(time.time() - t0, 1), via=via, notes=notes)
         if players != 1: out.update(players=players, ports=seats)
         if via in ('pc', 'highlight'): _menu_last_set(want)                                             # the carousel opens on the last level played, any load (HW 11-11)
-        if loaded: _load_wall_note('to_game', want, via, out['seconds'])                  # #480: the price of the next fit check
+        if loaded or sent: _load_wall_note('to_game', want, 'menu' if via == 'highlight' and any(n.startswith('highlight failed') for n in notes) else via, out['seconds'])   # #480: the price of the next fit check; #597: every finished load (a fallback to the full walk is a `menu` row)
         log('hw', 'to_game', {'map': m, 'difficulty': difficulty, 'players': players, 'via': via}, out); return out
     if not _wait_link(_end(LINK_WAIT_S)): raise HwError('to_game %s: no telemetry link (a pong with a map) after %d s: not sent (a fresh deploy may still be booting; wait or health first)' % (m, LINK_WAIT_S))
     if via == 'auto':
@@ -2318,7 +2341,7 @@ def to_game(m, difficulty='easy', fresh=False, timeout=None, players=1, ports=''
             via = 'pc'
             if scr == 'menu': notes.append('auto: %s is not reachable through the one-player campaign menus: PC load_map from the ui map '
                                            '(the attract timer may bounce it back to the menu)' % (want if players == 1 else '%d players' % players))
-    if timeout is None: timeout = 300 if via in ('menu', 'highlight') else 150
+    if timeout is None: timeout = default_timeout_s(via)                                                      # #597: highlight is bound by its own plan
     dn = _step_deadline(to_game_step_s(timeout, via) - (time.time() - tl0), 'to_game')                       # (the whole to_game is bounded by timeout; via menu + the relaunches menu_room counts, #225 B3)
     if dn: notes.append(dn)
     end = _end(timeout)
@@ -2399,8 +2422,48 @@ def release_room():
 
 def to_game_step_s(timeout, via):
     """real s of the job-mode step deadline of to_game: the call's own bound (timeout console s + 20 mailbox round trips); via menu also the MENU_RELAUNCHES
-    relaunches menu_room counts (#225 B3), + the wait for the telemetry link (#480: LINK_WAIT_S, which to_game spends before its step deadline starts, so the deadline is this minus the wait already spent), else the step's own _room refuses the step it just sized (c40 at TS 1: 594 s needed, 400 without the allowance, 775 with)"""
-    return timeout * TS + 20 * MAILBOX_S + LINK_WAIT_S * TS + (MENU_RELAUNCHES * relaunch_s() + menu_gate_allow() if via in ('menu', 'highlight') else 0)   # (#579: highlight is priced as menu: its fallback is the full walk)
+    relaunches menu_room counts (#225 B3), + the wait for the telemetry link (#480: LINK_WAIT_S, which to_game spends before its step deadline starts, so the deadline is this minus the wait already spent), else the step's own _room refuses the step it just sized (c40 at TS 1: 594 s needed, 400 without the allowance, 775 with).
+    #597: via highlight is its own plan (highlight_room: 5 presses + MENU_LOAD_S + the PC load, one relaunch for a split menu), not the full menu walk with its three relaunches"""
+    base = timeout * TS + 20 * MAILBOX_S + LINK_WAIT_S * TS
+    if via == 'highlight': return max(base + relaunch_s(), highlight_room() + LINK_WAIT_S * TS)
+    return base + (MENU_RELAUNCHES * relaunch_s() + menu_gate_allow() if via == 'menu' else 0)
+
+
+def default_timeout_s(via):
+    """#597: the console-s bound of one to_game when the caller gives none: the real menu walk 300, a highlight its own plan (highlight_timeout_s), else 150"""
+    return 300 if via == 'menu' else highlight_timeout_s() if via == 'highlight' else 150
+
+
+LOAD_LAST_N, LOAD_MIN_N, LOAD_PCT, LOAD_FLOOR_S = 30, 3, 0.9, 60.0              # #480: the last 30 finished loads of the map (via the menus), at least 3, nearest-rank p90, never priced below 60 s
+
+
+def load_wall_s(kind, m, worst):
+    """#480 / #597: (s, why) one `to_game` / `scene` (scene-load = scene-prepare) of map `m` is priced at: the p90 of the last LOAD_LAST_N finished loads via the menus (via `menu` or `highlight`) of that map
+    (agent/load_wall.tsv in AG, written by to_game / scene_prepare: iso, kind, map, via, wall s; unreadable bytes replaced, nan / inf / non-positive rows skipped), floored at LOAD_FLOOR_S and never above `worst`
+    (the step deadline); fewer than LOAD_MIN_N samples, no map or no file: `worst`. The step deadline stays the run-time cap (_step_deadline), so a slower load is stopped by it, never by the estimate"""
+    rows = []
+    try:
+        with open(os.path.join(AG, 'load_wall.tsv'), errors='replace') as f:                 # (the writer's own path: _load_wall_note)
+            for ln in f:
+                p = ln.rstrip('\n').split('\t')
+                if len(p) >= 5 and p[1] == kind and p[2] == m and p[3] in ('menu', 'highlight'):
+                    try: v = float(p[4])
+                    except ValueError: continue
+                    if math.isfinite(v) and v > 0: rows.append(v)
+    except (OSError, TypeError): pass
+    rows = rows[-LOAD_LAST_N:]
+    if not m or len(rows) < LOAD_MIN_N: return worst, 'worst case %.0f s (%d %s loads of %s on record, %d needed)' % (worst, len(rows), kind, m or '?', LOAD_MIN_N)
+    w = sorted(rows); p = w[min(len(w) - 1, int(math.ceil(LOAD_PCT * len(w))) - 1)]
+    return min(worst, max(LOAD_FLOOR_S, p)), 'p90 %.0f s of the last %d %s loads of %s (median %.0f s, max %.0f s), floor %.0f s, worst case %.0f s' % (p, len(w), kind, m, w[len(w) // 2], w[-1], LOAD_FLOOR_S, worst)
+
+
+def to_game_price_s(m, via):
+    """#597: (s, why) THE price of one to_game of map `m` (None: unknown) via menu / highlight / pc: the fit check (img319_job.load_price) and the run-time up-front check (_room in
+    _to_game_highlight / _to_game_menu) both call this, so a job the fit passes is never refused at run time by its own price. menu / highlight: the measured p90 of the map's loads
+    (load_wall_s), the step deadline of the default timeout when there is no data; pc: that step deadline (no PC-load rows are priced)"""
+    worst = highlight_room() if via == 'highlight' else to_game_step_s(100 if via == 'menu' else 150, via)       # (menu: the 100 console s the fit has always priced a walk at, #417; highlight: its own room, which is below its step deadline by the link wait the call already spent)
+    if via in ('menu', 'highlight'): return load_wall_s('to_game', short(m) if m else None, worst)
+    return worst, 'step deadline %.0f s (via %s)' % (worst, via)
 
 
 def menu_gate_allow():
@@ -2418,9 +2481,15 @@ def menu_room(plan, leave=False):
     return k * MENU_PRESS_K * MAILBOX_S + 4 * MAILBOX_S + MENU_RELAUNCHES * relaunch_s() + (sum(t for _, t in plan) + MENU_LOAD_S + MENU_GATE_S + (TO_MENU_S + MENU_NAP['START'] + MENU_NAP['UP'] + MENU_NAP['A'] if leave else 0)) * TS
 
 
+def highlight_timeout_s():
+    """#597: console s of the highlight's own plan: the 5 presses' naps, the widget gate, the wait for the level (MENU_LOAD_S) and the PC load with its checks (the bound of to_game's `timeout` for via=highlight)"""
+    return sum(t for _, t in highlight_plan()) + MENU_GATE_S + MENU_LOAD_S + HIGHLIGHT_PC_S
+
+
 def highlight_room():
-    """real s via=highlight needs from its first press to the verified load (#579): the 5 presses as menu_room counts them, then the PC load_map and its checks"""
-    return menu_room(highlight_plan()) + cmd_s(25) + HIGHLIGHT_PC_S * TS
+    """real s via=highlight needs from its first press to the verified load (#579, #597): the 5 presses, the mailbox round trips, ONE relaunch (_unsplit_menu), the plan's console time
+    (highlight_timeout_s) and the PC load_map command. Not the full menu walk's three relaunches: a failed highlight falls back to _to_game_menu, which checks its own room"""
+    return (len(highlight_plan()) + 1) * MENU_PRESS_K * MAILBOX_S + 4 * MAILBOX_S + relaunch_s() + highlight_timeout_s() * TS + cmd_s(25)
 
 
 def _menu_rec():
@@ -2668,8 +2737,12 @@ def _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done):
         if attempt == 1:                                         # task 164: refuse BEFORE the first press when the whole sequence cannot fit
             sd = _menu_rec().get('diff')
             pl = menu_plan(want, dv, MENU_DIFF_START if sd is None else sd)
-            _room(menu_room(pl, v['screen'] == 'game'), 'to_game %s via menu (%d presses%s + the load start)'
-                  % (m, len(pl), ' + leaving the level' if v['screen'] == 'game' else ''))
+            if sent:                                             # #597 F1: the fall-back of a highlight that already passed its own room (presses sent): never refused half-way through the menus; the walk gets its own step deadline and bound
+                dn = _step_deadline(to_game_step_s(300, 'menu'), 'to_game'); end = max(end, _end(300))
+                if dn: notes.append('highlight fall-back: ' + dn)
+            else:
+                _room(to_game_price_s(m, 'menu')[0], 'to_game %s via menu (%d presses%s + the load start)'      # #597: the fit check's own price
+                      % (m, len(pl), ' + leaving the level' if v['screen'] == 'game' else ''))
         _vpad()
         if v['screen'] == 'game':
             _menu_last_set(v['map'])                             # the carousel opens on the level last played (the difficulty list: unchanged)
@@ -2725,7 +2798,7 @@ def _to_game_highlight(m, want, dv, difficulty, fresh, end, notes, sent, done, p
     if v['screen'] != 'menu':
         notes.append('highlight: console is not on the ui map: the full menu walk'); return _to_game_menu(m, want, dv, difficulty, fresh, end, notes, sent, done)
     plan = highlight_plan()
-    _room(highlight_room(), 'to_game %s via highlight (%d presses + the PC load)' % (m, len(plan)))
+    _room(to_game_price_s(m, 'highlight')[0], 'to_game %s via highlight (%d presses + the PC load)' % (m, len(plan)))      # #597: the fit check's own price
     _vpad()
     if _unsplit_menu(notes): _vpad()                              # (the relaunch cleared the virtual pads)
     sent.append(1); notes.append('highlight plan: %s, then load_map after %s' % (' '.join(b for b, _ in plan), policy)); v = None
@@ -3208,9 +3281,12 @@ def _load_wall_note(kind, m, via, wall):
     """#480: one line `iso<TAB>kind<TAB>map<TAB>via<TAB>wall_s` in agent/load_wall.tsv for a level load that FINISHED (kind `to_game`: the whole call; `scene`: the whole scene-prepare, load + core-load;
     via `menu` = the real menus from the ui map, `highlight` = 5 presses + a PC load_map (#579), `pc` = a PC load_map). img319_job.load_wall_s (menu and highlight rows) prices the fit check from the last ones. Never fails the call"""
     if DRY is not None: return
-    try:
-        with open(os.path.join(AG, 'load_wall.tsv'), 'a', newline='') as f: f.write('%s\t%s\t%s\t%s\t%.1f\n' % (time.strftime('%Y-%m-%dT%H:%M:%S'), kind, short(m), via, wall))
-    except OSError: pass
+    for _ in range(3):                                                                      # #597: a locked file (OneDrive) must not lose the row (the 579-b a10 load of 314 s never reached the file)
+        try:
+            with open(os.path.join(AG, 'load_wall.tsv'), 'a', newline='') as f: f.write('%s\t%s\t%s\t%s\t%.1f\n' % (time.strftime('%Y-%m-%dT%H:%M:%S'), kind, short(m), via, wall))
+            return
+        except OSError: time.sleep(0.2)
+    print('load_wall.tsv: row not written (%s %s %s %.1f s)' % (kind, m, via, wall), file=sys.stderr)
 
 
 RESTORING = [False]
