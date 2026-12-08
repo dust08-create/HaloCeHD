@@ -1,0 +1,69 @@
+C:\Users\werlk\OneDrive\Documents\Halo720Project\wt\579\tools\watchdog_rule.py:41: SyntaxWarning: invalid escape sequence '\h'
+  """HW_STATE_DIR (tests), else %LOCALAPPDATA%\halo720 (%TEMP% / home when there is none); created on demand"""
+..........refused: --scenes: 'c40' is not a scene (agent/hw_scenes.json): the scene names are battle1 beach; a map name such as c40 is not one (to_game takes a map)
+.....................................................................................................hw.py: WARN deploy of tz: console not seen drawn and ticking (drawn=False); the next command may find it still booting
+hw.py: WARN deploy of tz: console not seen drawn and ticking (drawn=None); the next command may find it still booting
+hw.py: WARN deploy of tz: console not seen drawn and ticking (drawn=None, readiness wait failed: no fresh pong naming build tz in 20 s: the new image is not up (or has no telemetry)); the next command may find it still booting
+hw.py: WARN deploy of tz: console not seen drawn and ticking (drawn=False); the next command may find it still booting
+....{
+ "ok": true
+}
+C:\Users\werlk\OneDrive\Documents\Halo720Project\wt\579\tools\measure\img319_job.py:366: ResourceWarning: unclosed file <_io.TextIOWrapper name=3 encoding='utf-8'>
+  rc = run_attaching(hw, lambda: run_step(hw, hwpy, c, env), c, k, soft, sum(s for _, s in plan_rows[si:]), say)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+{
+ "ok": false
+}
+.{
+ "ok": false,
+ "pending": true
+}
+{
+ "ok": true
+}
+{
+ "ok": true
+}
+{
+ "ok": true
+}
+.{
+ "ok": true
+}
+{
+ "ok": true
+}
+.{
+ "ok": false,
+ "pending": true
+}
+{
+ "ok": true
+}
+{
+ "ok": true
+}
+{
+ "ok": false,
+ "pending": true
+}
+{
+ "ok": false,
+ "pending": true
+}
+{
+ "ok": false,
+ "pending": true
+}
+{
+ "ok": true
+}
+{
+ "ok": true
+}
+..hw.py: staged twt from worktree 567 (3000 bytes, built 2026-12-08T08:36:20)
+...................
+----------------------------------------------------------------------
+Ran 139 tests in 52.631s
+
+OK
