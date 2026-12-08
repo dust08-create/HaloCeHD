@@ -1,9 +1,157 @@
 {
   "module": "dump",
-  "skip": true,
-  "reason": "Debug-only probe (#611): a poke-driven RAM survival measurement; no independently scheduled technique or stock pass replacement in any shipped build.",
-  "figures": [],
-  "touches": "Reads all physical RAM through the kernel's direct mapping; writes only D:\\rsurv_tab.bin / rsurv_res.bin and its own marker blocks; the reset paths reuse hg_reset and telem_launch_req.",
+  "figures": [
+    {
+      "title": "RAM survival probe: before and after a reset",
+      "kind": "pipeline",
+      "nodes": [
+        {
+          "label": "Reserve marker blocks",
+          "citations": [
+            {
+              "file": "src/dev/rsurv.c",
+              "line": 76,
+              "text": "static void rs_fill_markers(u32 top)",
+              "symbol": "rs_fill_markers"
+            }
+          ],
+          "highlight": false,
+          "id": "n0"
+        },
+        {
+          "label": "Hash every page, save table, reset",
+          "citations": [
+            {
+              "file": "src/dev/rsurv.c",
+              "line": 106,
+              "text": "static void rs_go(void)",
+              "symbol": "rs_go"
+            }
+          ],
+          "highlight": true,
+          "id": "n1"
+        },
+        {
+          "label": "Next boot: hash again, compare with the table",
+          "citations": [
+            {
+              "file": "src/dev/rsurv.c",
+              "line": 183,
+              "text": "static void rs_compare(u32 when)",
+              "symbol": "rs_compare"
+            }
+          ],
+          "highlight": true,
+          "id": "n2"
+        },
+        {
+          "label": "Check marker blocks",
+          "citations": [
+            {
+              "file": "src/dev/rsurv.c",
+              "line": 166,
+              "text": "static void rs_markers_check(void)",
+              "symbol": "rs_markers_check"
+            }
+          ],
+          "highlight": false,
+          "id": "n3"
+        }
+      ],
+      "edges": [
+        {
+          "from": "n0",
+          "to": "n1",
+          "label": ""
+        },
+        {
+          "from": "n1",
+          "to": "n2",
+          "label": "reset"
+        },
+        {
+          "from": "n2",
+          "to": "n3",
+          "label": ""
+        }
+      ],
+      "caption": "Debug builds only: a poke starts it, the table and the 2-bit page map live in two D: files, nothing runs per frame.",
+      "citations": [
+        {
+          "file": "src/dev/rsurv.c",
+          "line": 76,
+          "text": "static void rs_fill_markers(u32 top)",
+          "symbol": "rs_fill_markers"
+        },
+        {
+          "file": "src/dev/rsurv.c",
+          "line": 106,
+          "text": "static void rs_go(void)",
+          "symbol": "rs_go"
+        },
+        {
+          "file": "src/dev/rsurv.c",
+          "line": 183,
+          "text": "static void rs_compare(u32 when)",
+          "symbol": "rs_compare"
+        },
+        {
+          "file": "src/dev/rsurv.c",
+          "line": 166,
+          "text": "static void rs_markers_check(void)",
+          "symbol": "rs_markers_check"
+        }
+      ]
+    },
+    {
+      "title": "Stock vs mod",
+      "kind": "comparison",
+      "nodes": [
+        {
+          "label": "STOCK · No memory survival measurement",
+          "citations": [
+            {
+              "file": "src/dev/rsurv.c",
+              "line": 106,
+              "text": "static void rs_go(void)",
+              "symbol": "rs_go"
+            }
+          ],
+          "highlight": false,
+          "id": "n0"
+        },
+        {
+          "label": "MOD · Page hashes before a reset, compared after it",
+          "citations": [
+            {
+              "file": "src/dev/rsurv.c",
+              "line": 183,
+              "text": "static void rs_compare(u32 when)",
+              "symbol": "rs_compare"
+            }
+          ],
+          "highlight": true,
+          "id": "n1"
+        }
+      ],
+      "edges": [],
+      "caption": "No memory survival measurement. Page hashes before a reset, compared after it (debug builds only).",
+      "citations": [
+        {
+          "file": "src/dev/rsurv.c",
+          "line": 106,
+          "text": "static void rs_go(void)",
+          "symbol": "rs_go"
+        },
+        {
+          "file": "src/dev/rsurv.c",
+          "line": 183,
+          "text": "static void rs_compare(u32 when)",
+          "symbol": "rs_compare"
+        }
+      ]
+    }
+  ],
   "costs": [
     {
       "text": "Release bytes +0 (TELEM only). One-off CPU work when the PC pokes rs_req: a scalar hash of every 4 KB page (memory-bound, about a third of a second for 128 MB); no per-frame GPU or CPU work otherwise.",

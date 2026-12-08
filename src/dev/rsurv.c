@@ -231,7 +231,8 @@ static void rs_compare(u32 when)
 }
 static void rs_compare_b(u32 when)                              /* the file calls run with fx_busy raised (the crash filter then starts no file I/O of its own) */
 {
-    if (!kx_has(190) || !kx_has(219) || !kx_has(236) || !kx_has(187) || !kx_has(198)) { rs_s.state = 0x11; return; }   /* (the emulators' kernels lack some) */
+#define RS_HAS(o) ((u32)kx_export(o) != 0x80010000u)             /* the export exists (an absent one has RVA 0) */
+    if (!RS_HAS(190) || !RS_HAS(219) || !RS_HAS(236) || !RS_HAS(187) || !RS_HAS(198)) { rs_s.state = 0x11; return; }   /* (the emulators' kernels lack some) */
     fx_busy++; rs_compare(when); fx_busy--;
 }
 void rs_early(void)                                              /* fsx.c fx_ini_load, after hg_ini: the D: file layer is up, the game is not */
