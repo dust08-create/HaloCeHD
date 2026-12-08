@@ -53,6 +53,35 @@ def check_ref(ref):
     return ref
 
 
+AGENT_CALL = re.compile(r"""\bagent\(\s*['"]([A-Za-z0-9_]+)['"]""")    # #532: hw.agent('<command>' call sites; a command named by a variable is not seen
+
+
+def agent_calls(*files):
+    """#532: the agent command names that the given Python files call as hw.agent('<name>' (a missing or unreadable file adds none)"""
+    names = set()
+    for f in files:
+        try: names.update(AGENT_CALL.findall(Path(f).read_text(encoding='utf-8', errors='replace')))
+        except OSError: pass
+    return names
+
+
+def live_commands(agent_dir, log=None):
+    """#532: the set of command names the running agent published in <agent_dir>/commands.json, or None (unknown: no file, an old agent, unreadable): the caller allows"""
+    try: names = read(Path(agent_dir) / 'commands.json').get('commands')
+    except (OSError, ValueError, AttributeError) as e:
+        if log: log(front='commands', unknown=str(e)[:120])
+        return None
+    return set(names) if isinstance(names, list) else None
+
+
+def missing_commands(live, ref_root, base_root, script):
+    """#532: commands the branch's code calls that the live agent lacks AND that the mirror's own tools/hw.py does not already call (those were the same before the branch,
+    so refusing them would block every ref job on a stale agent). live None = unknown: nothing missing. Scans the ref's tools/hw.py and the job's script."""
+    if live is None: return []
+    need = agent_calls(Path(ref_root) / 'tools' / 'hw.py', script)
+    return sorted(need - live - agent_calls(Path(base_root) / 'tools' / 'hw.py'))
+
+
 def _rm_readonly(func, path, _exc):
     os.chmod(path, stat.S_IWRITE); func(path)
 
@@ -391,13 +420,17 @@ class Bridge:
                 if data.get('ref') is not None:          # #111: run from a scratch worktree of that origin branch, charged to the same ticket
                     wt = self.make_worktree(job, data['ref'])
                     path, args = self.validate(data, local=True, root=wt)
+                    lack = missing_commands(live_commands(self.agent, self.log), wt, self.mod, path)   # #532: before the start line and the lease: 0 console seconds
+                    if lack:
+                        raise hw.HwError('refused (rc 2, 0 console s): ref %s calls agent command(s) %s that the running agent lacks (agent/commands.json); '
+                                         'merge the branch and restart the agent, then run the job from main' % (data['ref'], ', '.join(lack)))
                 cap = budget['cap_s']                    # S3: the start line is a precondition (must: NotSent when it cannot be written)
                 hw.log('job', 'start', {'job': job, 'ticket': budget['ticket'], 'cap': cap}, budget, must=True)
             except (hw.HwError, ValueError, OSError, subprocess.SubprocessError) as e:
                 if wt is not None:
                     self.drop_worktree(wt)
                 hw.log('job', 'refused', {'job': job}, str(e))
-                status.update(state='failed', finished=now(), error=str(e), budget='refused')
+                status.update(state='failed', finished=now(), error=str(e), budget='refused', **({'rc': 2} if str(e).startswith('refused (rc 2') else {}))
                 write(self.status_path(job), status)
                 return
             status.update(state='running', started=now(), budget=budget)

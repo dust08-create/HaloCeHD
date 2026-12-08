@@ -1324,6 +1324,18 @@ def c_matrix(a):
 
 COMMANDS = {k[2:]: v for k, v in globals().items() if k.startswith('c_')}
 
+def publish_commands(path=None):
+    """#532: write the live command table to agent/commands.json ({agent, commands: sorted names, time}) so the bridge can refuse, before the lease,
+    a branch job that calls a command this agent lacks. Written to a temp name and replaced (a reader never sees half a file). Never raises: False on failure."""
+    path = path or os.path.join(AG, 'commands.json')
+    try:
+        tmp = path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump({'agent': VERSION, 'commands': sorted(COMMANDS), 'time': datetime.datetime.now().isoformat(timespec='seconds')}, f)
+        os.replace(tmp, path); return True
+    except Exception as e:
+        log('commands.json not written:', e); return False
+
 def status_dict():
     st = NET.st; now = time.time()
     return {'agent': VERSION, 'time': datetime.datetime.now().isoformat(timespec='seconds'), 'console_heard_from': st['heard_from'],
@@ -1489,6 +1501,7 @@ def keys():
 if __name__ == '__main__':
     NET = Net()
     log('%s up. console %s, adapters %s, mailbox %s' % (VERSION, CFG['console_ip'], NET.st['tx_ips'], INBOX))
+    publish_commands()
     if not CFG['halo_dir']: log('NOTE: set "halo_dir" in', CFG_PATH, '(FTP path of the game folder) for deploy / fetch_shots')
     try:                                                               # #453: a stall shows the blocked thread in %TEMP%, not in OneDrive (pythonw has no stderr: a real file)
         FH = open(os.path.join(os.path.dirname(HB_LOG), 'halo720_agent_fault.log'), 'a')
