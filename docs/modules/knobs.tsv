@@ -22,10 +22,7 @@ g_fx_exp	fixed	-	unclassified: owner - culler exact-optimisation A/B or experime
 g_gm_cheap_set	fixed	-	governor measurement / on-off A/B, no cost trade
 g_gm_kick	fixed	-	governor measurement / on-off A/B, no cost trade
 g_gov_en	fixed	-	governor measurement / on-off A/B, no cost trade
-g_hy_direct	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
-g_hy_exp	fixed	-	measurement or diagnostic switch (counters, spans, tests)
 g_hy_rtt	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
-g_hy_swz	fixed	-	unclassified: owner - GPU path A/B (stretch / hybrid temp), changes cost, no LR id
 g_ip_en	fixed	-	interpolation is never shed (LR_IP has no lr_ord row, owner rule); option or internal always-on
 g_lgt_live	fixed	-	governor measurement / on-off A/B, no cost trade
 g_loading_override	fixed	-	correctness state: the loading screen shows in plain 720P, no frame-cost lever

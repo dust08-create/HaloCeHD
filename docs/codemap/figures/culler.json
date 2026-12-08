@@ -23,7 +23,7 @@
           "citations": [
             {
               "file": "src/occ.c",
-              "line": 32,
+              "line": 33,
               "text": "#define OW 256",
               "symbol": "OW"
             }
@@ -62,7 +62,7 @@
           "citations": [
             {
               "file": "src/occ.c",
-              "line": 293,
+              "line": 294,
               "text": "void occ_publish(void)",
               "symbol": "occ_publish"
             }
@@ -103,7 +103,7 @@
         },
         {
           "file": "src/occ.c",
-          "line": 32,
+          "line": 33,
           "text": "#define OW 256",
           "symbol": "OW"
         },
@@ -121,7 +121,7 @@
         },
         {
           "file": "src/occ.c",
-          "line": 293,
+          "line": 294,
           "text": "void occ_publish(void)",
           "symbol": "occ_publish"
         }
@@ -180,9 +180,9 @@
     "label": "default-on in release \u00b7 g_occ_on=2",
     "citations": [
       {
-        "file": "src/asm/45_occ_glue.asm",
-        "line": 1064,
-        "text": "g_occ_on:    db 2                             ; 0 off, 1 cull, 2 cull + partial scissor",
+        "file": "src/occ_cull.c",
+        "line": 250,
+        "text": "u8 g_occ_on = 2;                                  /* 0 off, 1 cull, 2 cull + partial scissor (asm readers: 45_occ_glue, 46_sky, 61_stats, 62_telem) */",
         "symbol": "g_occ_on"
       }
     ]
@@ -217,7 +217,7 @@
       "citations": [
         {
           "file": "src/occ.c",
-          "line": 29,
+          "line": 30,
           "text": "#define OCC_HYB                  /* culler hybrid V1 (src/dev/occ_hyb.c), dev flavours only (release / playtest: none) */"
         }
       ]

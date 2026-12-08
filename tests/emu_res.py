@@ -361,6 +361,7 @@ if 'hybrid_begin' in S:
     E.w32(S['g_fbpool_base'], 0x80800000); E.w32(S['g_fbpool_bump'], 0x80800000); E.w32(S['g_fbpool_live'], 0)
     E.call(S['res_switch'], eax=2)
     print('  temp va %x surf size %08x pitch %d' % (E.r32(S['g_hy_va']), E.r32(S['g_hy_surf'] + 0x10), E.r32(S['g_hy_pitch'])))
+    assert (E.r32(S['g_hy_va']), E.r32(S['g_hy_surf'] + 0x10), E.r32(S['g_hy_pitch'])) == (0x80800000, 0x4F1DF355, 5120), 'the temp: pool block, Size = pitch 5120 (the front surface\'s), 854x480'
     E.mu.mem_write(0x2FC6F4, struct.pack('<4H', 0, 0, 480, 854))       # bounds: y0 x0 | y1 x1
     E.mu.mem_write(0x2FEBBC, struct.pack('<8H', 0, 0, 480, 854, 36, 32, 444, 822))
     PI = 0x80C00000; E.w32(0x2FAD20, PI); E.mu.mem_write(PI + 0x24, struct.pack('<H', 1))
@@ -375,12 +376,18 @@ if 'hybrid_begin' in S:
         E.stubs[addr] = (nm, n, fn)
     E.call(S['hybrid_begin'])
     for c in calls: print('   ', c)
+    assert [c[0] for c in calls] == ['setup', 'quad', 'setup', 'quad', 'vp'] and calls[-1][1] == (0, 0, 1280, 720) and calls[0][3] == calls[2][3] == 2, 'pass 1 (back buffer -> temp), pass 2 (temp -> back buffer), then the 720p viewport: %s' % calls
+    assert calls[0][1] == calls[2][2] and calls[0][2] == calls[2][1], 'pass 2 reads what pass 1 wrote (src / dst swap)'
     print('  pass2 texcoords:', [round(x, 1) for x in struct.unpack('<12f', E.mem(0x80500000 + 0x18 * 4, 48))[2::4]], [round(x, 1) for x in struct.unpack('<12f', E.mem(0x80500000 + 0x18 * 4, 48))[3::4]])
+    tcs = struct.unpack('<12f', E.mem(0x80500000 + 0x18 * 4, 48)); assert [round(x, 1) for x in tcs[2::4]] == [0.0, 1708.0, 0.0] and [round(x, 1) for x in tcs[3::4]] == [0.0, 0.0, 960.0], 'pass 2 samples the 854x480 region over the 2560x1440 quad'
     print('  bounds', struct.unpack('<4H', E.mem(0x2FC6F4, 8)), 'window/safe', struct.unpack('<8H', E.mem(0x2FEBBC, 16)))
+    assert struct.unpack('<4H', E.mem(0x2FC6F4, 8)) == (0, 0, 720, 1280) and struct.unpack('<8H', E.mem(0x2FEBBC, 16)) == (0, 0, 720, 1280, 54, 47, 666, 1232), 'the UI state scaled to 720p'
     print('  hook vars: W,H', E.r32(S['g_res_W']), E.r32(S['g_res_H']), 'scale %.2f xoff %.0f ir %d active %d' % (struct.unpack('<f', E.mem(S['scale_factor'], 4))[0], struct.unpack('<f', E.mem(S['x_offset'], 4))[0], E.r32(S['g_ir']), E.r32(S['g_hy_active'])))
-    calls.clear(); E.call(S['hybrid_begin']); print('  second call same frame -> no work:', calls == [])
+    assert (E.r32(S['g_res_W']), E.r32(S['g_res_H']), E.r32(S['g_ir']), E.r32(S['g_hy_active'])) == (1280, 720, 0, 1) and abs(struct.unpack('<f', E.mem(S['scale_factor'], 4))[0] - 1.5) < 1e-6 and struct.unpack('<f', E.mem(S['x_offset'], 4))[0] == 160.0, 'the 720p hook variables'
+    calls.clear(); E.call(S['hybrid_begin']); assert calls == [], 'second call in the same frame does no work'; print('  second call same frame -> no work: True')
     E.call(S['hybrid_end'])
     print('  after present: bounds', struct.unpack('<4H', E.mem(0x2FC6F4, 8)), 'window', struct.unpack('<8H', E.mem(0x2FEBBC, 16)), 'W', E.r32(S['g_res_W']), 'ir', E.r32(S['g_ir']), 'bbscale %.3f' % struct.unpack('<f', E.mem(S['g_bbscale_x'], 4))[0])
+    assert struct.unpack('<4H', E.mem(0x2FC6F4, 8)) == (0, 0, 480, 854) and struct.unpack('<8H', E.mem(0x2FEBBC, 16)) == (0, 0, 480, 854, 36, 32, 444, 822) and (E.r32(S['g_res_W']), E.r32(S['g_ir'])) == (854, 1) and abs(struct.unpack('<f', E.mem(S['g_bbscale_x'], 4))[0] - 0.667) < 1e-3, 'hybrid_end puts the 854x480 state back'
 
 # ===== v2.7j hybrid + MSAA =====
 print('\n== v2.7j hybrid with 2x MSAA')
@@ -388,11 +395,14 @@ E.w32(S['g_req_msaa'], 1); E.w32(0x18F800, 0x1234); E.w32(S['g_force_reset'], 0)
 E.w32(0x18F800 + 0x2150 + 0x10, 0x9F2CF9FF)
 E.call(S['res_switch'], eax=2)
 print('  480W 2x: pp ms %x  hy temp %x  resolve %x' % (E.r32(S['g_pp'] + 0x10), E.r32(S['g_hy_va']), E.r32(S['g_resolve_va'])))
+assert (E.r32(S['g_pp'] + 0x10), E.r32(S['g_hy_va']), E.r32(S['g_resolve_va'])) == (0x1021, 0, 0x80800000), '480W 2x: the resolve surface is the temp, no pool temp'
 E.mu.mem_write(0x2FC6F4, struct.pack('<4H', 0, 0, 480, 854)); E.mu.mem_write(0x2FEBBC, struct.pack('<8H', 0, 0, 480, 854, 36, 32, 444, 822))
 calls.clear(); E.w32(S['g_hy_active'], 0); E.call(S['hybrid_begin'])
 print('  calls:', calls[:4])
+assert [c[0] for c in calls[:4]] == ['setup', 'quad', 'setup', 'quad'] and calls[1][1:] == (2, 1) and calls[3][1:] == (1, 1), '2x: pass 1 is the 2x1 AA copy, pass 2 the 1x1 stretch'
 v = struct.unpack('<12f', E.mem(0x80500000 + 0x18 * 4, 48))
 print('  pass2 verts (x,y,u,v):', [tuple(round(x, 1) for x in v[i:i+4]) for i in range(0, 12, 4)])
+assert [tuple(round(x, 1) for x in v[i:i+4]) for i in range(0, 12, 4)] == [(0.0, 0.0, 0.0, 0.0), (2560.0, 0.0, 1708.0, 0.0), (0.0, 1440.0, 0.0, 960.0)], '2x pass 2 vertices'
 E.call(S['hybrid_end'])
 
 # ===== v2.7l =====
@@ -401,17 +411,20 @@ E.w32(S['g_req_msaa'], 2); E.w32(S['g_fbpool_big'], 1); E.w32(0x18F800, 0x1234);
 E.w32(0x18F800 + 0x2150 + 0x10, 0x9F59F9FF)
 E.call(S['res_switch'], eax=2)
 print('  480W 4x: pp ms %x  hy temp %x  resolve %x' % (E.r32(S['g_pp'] + 0x10), E.r32(S['g_hy_va']), E.r32(S['g_resolve_va'])))
+assert (E.r32(S['g_pp'] + 0x10), E.r32(S['g_hy_va']), E.r32(S['g_resolve_va'])) == (0x1022, 0, 0x80800000), '480W 4x: resolve surface is the temp'
 E.mu.mem_write(0x2FC6F4, struct.pack('<4H', 0, 0, 480, 854)); E.mu.mem_write(0x2FEBBC, struct.pack('<8H', 0, 0, 480, 854, 36, 32, 444, 822))
 rects = []
 def quad2(a):
     rects.append((a[1], a[2], struct.unpack('<4i', E.mem(a[3], 16)) if a[3] else None)); return quad(a)
 E.stubs[0x185100] = ('quad', 4, quad2)
 calls.clear(); E.w32(S['g_hy_active'], 0); E.call(S['hybrid_begin'])
-print('  hybrid ran %d, quads (sx,sy,rect):' % E.r32(S['g_hy_ran']), rects)
+print('  hybrid frames %d, quads (sx,sy,rect):' % E.r32(S['g_hy_count']), rects)
+assert rects == [(2, 2, (0, 0, 854, 480)), (1, 1, None)], '4x: pass 1 = the 2x2 AA copy of the 854x480 rect, pass 2 the 1x1 stretch: %s' % rects
 E.call(S['hybrid_end'])
 E.stubs[0x182800] = ('tss', 3, None); E.stubs[0x187330] = ('flush', 0, None)
 rects.clear(); E.w32(0x18F800, 0x80600000); E.w32(S['g_resolve_push'], 0); E.call(S['msaa_resolve'])
 print('  480W resolve rect:', rects)
+assert rects == [(2, 2, (0, 0, 854, 480))], '480W resolve rect'
 # ANA
 E.w32(S['g_req_msaa'], 0); E.w32(0x18F800, 0x1234); E.w32(0x18F800 + 0x2150 + 0x10, 0x1DF27F)
 E.call(S['res_switch'], eax=1)
@@ -419,7 +432,9 @@ E.mu.mem_write(0x2FC6F4, struct.pack('<4H', 0, 0, 480, 640)); E.mu.mem_write(0x2
 calls.clear(); rects.clear(); E.w32(S['g_hy_active'], 0); E.call(S['hybrid_begin'])
 vp = lambda n: struct.unpack('<4i', E.mem(S[n], 16))
 print('  ANA: copies %s  bounds %s window/safe %s' % (rects, struct.unpack('<4H', E.mem(0x2FC6F4, 8)), struct.unpack('<8H', E.mem(0x2FEBBC, 16))))
+assert rects == [] and struct.unpack('<4H', E.mem(0x2FC6F4, 8)) == (0, 0, 480, 854) and struct.unpack('<8H', E.mem(0x2FEBBC, 16)) == (0, 0, 480, 854, 24, 42, 456, 811), 'ANA: no copy, bounds / window rescaled 640 -> 854'
 print('  ANA UI: W %d UIw %d xoff %d ana %d vp_on %d  vp full %s scaled %s sniper %s' % (E.r32(S['g_res_W']), E.r32(S['g_res_UIw']), E.r32(S['g_res_xoff']), E.r32(S['g_ana']), E.r32(S['g_vp_on']), vp('viewport_full'), vp('viewport_scaled'), vp('viewport_sniper')))
+assert (E.r32(S['g_res_W']), E.r32(S['g_res_UIw']), E.r32(S['g_res_xoff']), E.r32(S['g_ana']), E.r32(S['g_vp_on'])) == (854, 640, 107, 0, 1) and (vp('viewport_full'), vp('viewport_scaled'), vp('viewport_sniper')) == ((0, 0, 640, 480), (80, 0, 480, 480), (68, 0, 480, 480)), 'ANA UI state and viewports'
 print('   calls', calls)
 # vp hook: Halo case-0 viewport from bounds (0,0,854,480) -> physical
 VP = 0x80C10000; E.mu.mem_write(VP, struct.pack('<4i2f', 0, 0, 854, 480, 0, 1)); calls.clear()
@@ -427,8 +442,10 @@ E.mu.mem_write(VP + 0x100, struct.pack('<4i2f', 107, 10, 640, 400, 0, 1))
 for v in (VP, VP + 0x100):
     E.call(S['vp_halo_hook'], args=[v]); calls.append(('esp ok', E.mu.reg_read(UC_X86_REG_ESP) == 0x50F000))
 print('   vp hook ->', calls)
+assert calls == [('vp', (0, 0, 640, 480)), ('esp ok', True), ('vp', (80, 10, 480, 400)), ('esp ok', True)], 'vp_halo_hook maps x * 640 / 854'
 E.call(S['hybrid_end'])
 print('  after present: W %d ana %d vp_on %d vp full %s bounds %s' % (E.r32(S['g_res_W']), E.r32(S['g_ana']), E.r32(S['g_vp_on']), vp('viewport_full'), struct.unpack('<4H', E.mem(0x2FC6F4, 8))))
+assert (E.r32(S['g_res_W']), E.r32(S['g_ana']), E.r32(S['g_vp_on']), vp('viewport_full'), struct.unpack('<4H', E.mem(0x2FC6F4, 8))) == (640, 1, 0, (0, 0, 640, 480), (0, 0, 480, 640)), 'ANA hybrid_end'
 
 # ===== #408 hybrid UI state in the map-load states (loading screen, no temp, first game frame) =====
 # main (asm) and the branch (C) must agree on every one of these: the same stub calls, the same 2D state afterwards, the same registers.
@@ -473,9 +490,8 @@ for mode, msaa in ((2, 0), (6, 0), (2, 1), (1, 0)):
             hy_state('hybrid_end (idle)', 'hybrid_end')
 
 # the same states as checks (the loop above only prints, for the main-vs-branch diff): the values main's asm gives
-def hy_run(fn, mode, players, low24, df=False, direct=0, mark=0):
+def hy_run(fn, mode, players, low24, df=False):
     hy_ctx(mode, 0, players, True, 1, low24)
-    E.mu.mem_write(S['g_hy_direct'], bytes([direct])); E.mu.mem_write(S['g_hy_mark_at'], bytes([mark]))
     cnt0 = E.r32(S['g_hy_count']); gm = []
     h = E.mu.hook_add(UC_HOOK_CODE, lambda uc, a, sz, ud: gm.append(a), begin=S['hy_gmark'], end=S['hy_gmark'])
     if df: E.mu.reg_write(UC_X86_REG_EFLAGS, E.mu.reg_read(UC_X86_REG_EFLAGS) | 0x400)     # DF set by the caller: the stub's cld must clear it
@@ -493,12 +509,9 @@ for fn in ('hybrid_begin', 'cine_overlay_hook', 'hud_draw_hook'):
     a, dc, _ = hy_run(fn, 2, 2, 0)
     assert (a, dc) == (0, 0) and struct.unpack('<4H', E.mem(0x2FC6F4, 8)) == (0, 0, 480, 854) and struct.unpack('<8H', E.mem(0x2FEBBC, 16)) == (0, 0, 480, 854, 36, 32, 444, 822), fn + ': split screen: no change'
     E.call(S['hybrid_end'])
-for direct in (0, 1, 3):
-    for mark in (0, 1):
-        a, dc, ng = hy_run('hybrid_begin', 2, 1, 0, direct=direct, mark=mark)
-        print('  g_hy_direct %d mark_at %d: active %d count +%d hy_gmark calls %d' % (direct, mark, a, dc, ng)); assert (a, dc, ng) == (1, 1, 2), 'main: the marker runs once before the upscale and once more (inside hy_upscale or after it)'
-        E.call(S['hybrid_end'])
-E.mu.mem_write(S['g_hy_direct'], bytes(1)); E.mu.mem_write(S['g_hy_mark_at'], bytes(1))
+a, dc, ng = hy_run('hybrid_begin', 2, 1, 0)       # hy_direct, g_hy_direct and g_hy_mark_at are deleted (D-arch-128): one path, the marker brackets the upscale
+print('  hybrid_begin: active %d count +%d hy_gmark calls %d' % (a, dc, ng)); assert (a, dc, ng) == (1, 1, 2), 'the marker runs once before the upscale and once after it'
+E.call(S['hybrid_end'])
 # already on: main's `pushad / cmp dword [g_hy_active], 0 / jne .x / popad / ret` costs 5 instructions (the stub: 3); the stub must not build the table first
 hy_ctx(2, 0, 1, True, 1, 0); E.call(S['hybrid_begin']); n0 = E.vt_n; E.call(S['hybrid_begin']); n1 = E.vt_n - n0
 print('  hybrid_begin with the UI state already on: %d instructions' % n1); assert n1 <= 3, 'the already-on early-out must come before the table'
@@ -776,11 +789,83 @@ if 'g_hy_ou' in S and 0x185100 in E.stubs:
         E.w32(S['g_pp'] + 0x10, ms); E.mu.mem_write(0x80500000 + 0x18 * 4, b'\0' * 48); E.call(S['hy_upscale'])
         tc = struct.unpack('<12f', E.mem(0x80500000 + 0x18 * 4, 48))
         print('  dyn %dx%d ms %04x: k %.6f ou %.3f ov %.3f  pass2 u %s v %s' % (E.r32(S['g_res_W']), E.r32(S['g_res_H']), ms, struct.unpack('<f', E.mem(S['g_hy_k'], 4))[0], struct.unpack('<f', E.mem(S['g_hy_ou'], 4))[0], struct.unpack('<f', E.mem(S['g_hy_ov'], 4))[0], [round(x, 2) for x in tc[2::4]], [round(x, 2) for x in tc[3::4]]))
+        gfl = lambda n: struct.unpack('<f', E.mem(S[n], 4))[0]; want = {(432, 0): (0.999695, -0.300, -0.300, -0.18, 1535.35, 863.5), (432, 0x1022): (0.999695, -0.560, -0.638, -0.44, 767.32, 431.3), (360, 0): (1.000004, 0.281, 0.281, 0.28, 1280.29, 720.28), (540, 0x1021): (1.000068, -0.081, -0.710, -0.11, 959.95, 1079.34)}[(lv, ms)]   # k = 1 + table[i]; ou / ov = A * W / physW + B (+ 0.53125 at W 640 / 960 or H 360)
+        assert abs(gfl('g_hy_k') - want[0]) < 2e-6 and abs(gfl('g_hy_ou') - want[1]) < 2e-3 and abs(gfl('g_hy_ov') - want[2]) < 2e-3 and abs(tc[2] - want[3]) < 0.01 and abs(tc[6] - want[4]) < 0.05 and abs(tc[11] - want[5]) < 0.05, 'dyn %d ms %x: k / ou / ov / pass 2 u v' % (lv, ms)
     E.w32(0x18F800, dev0); E.w32(S['g_pp'] + 0x10, 0x1022); E.w32(S['g_resolve_push'], 0); E.mu.mem_write(0x80500000 + 0x18 * 4, b'\0' * 48)
     E.call(S['msaa_resolve']); tc = struct.unpack('<12f', E.mem(0x80500000 + 0x18 * 4, 48))
     print('  dyn msaa_resolve 1022: u %s v %s (stub quad 0/2560/0 - 1.3)' % ([round(x, 2) for x in tc[2::4]], [round(x, 2) for x in tc[3::4]]))
+    assert [round(x, 1) for x in tc[2::4]] == [-1.3, 2558.7, -1.3] and [round(x, 1) for x in tc[3::4]] == [-1.3, -1.3, 1438.7], 'dyn msaa_resolve 1022 corners'
     E.w32(S['g_pp'] + 0x10, 0); E.w32(S['g_hy_va'], hv); E.w32(0x18F800, dev0)
     for a_, v_ in ((0x188660, sp0), (0x185100, q0)):
+        if v_ is None: E.stubs.pop(a_, None)
+        else: E.stubs[a_] = v_
+# #409 render-to-temp (the default 480W / DYN no-AA path): hy_rtt_begin (the asm stub, then C) swaps the screen target and the current parity's alias Data to the temp,
+# hy_rtt_present (the HUD hook never ran) stretches and hands both back. Real code paths; only D3D's calls are stubbed.
+if 'hy_rtt_begin' in S and 0x185100 in E.stubs:
+    print('\n== #409 render-to-temp: hy_rtt_begin / hy_rtt_present (DYN 432, no AA)')
+    BB, FRAME, ALIAS = 0x2E35A4, 0x1F8C70, 0x2E359C
+    dev0 = E.r32(0x18F800); sp0 = E.stubs.get(0x188660); q0 = E.stubs.get(0x185100); rt0 = E.stubs.get(0x1812C0)
+    save = {k: E.r32(S[k]) for k in ('g_hy_va', 'g_resolve_va', 'g_ir', 'g_rtt_count')} | {'surf4': E.r32(S['g_hy_surf'] + 0x10), 'surf1': E.r32(S['g_hy_surf'] + 4)}
+    saved_mem = {a: E.r32(a) for a in (BB, FRAME, ALIAS, ALIAS + 4)}
+    rtcalls = []; rtt_on = lambda: E.mem(S['g_rtt_on'], 1)[0]; rtt_on0 = rtt_on()
+    E.stubs[0x188660] = ('startpush', 1, lambda a: 0x80500000); E.stubs[0x185100] = ('quad', 4, quad)
+    E.stubs[0x1812C0] = ('SetRT', 2, lambda a: rtcalls.append((a[0], a[1])) or 0)
+    E.w32(0x18F800, dev0); E.w32(S['g_resolve_va'], 0); E.mu.mem_write(S['g_rtt_on'], b'\0'); E.w32(S['g_hy_va'], 0x80800000); E.w32(S['g_ir'], 1)
+    E.call(S['dyn_set_level'], eax=432); E.w32(S['g_resolve_va'], 0); E.w32(S['g_ir'], 1); E.w32(S['g_hy_va'], 0x80800000)
+    assert E.r32(S['g_res_cur']) == 6 and (E.r32(S['g_res_W']), E.r32(S['g_res_H'])) == (768, 432), 'DYN 768x432'
+    PITCH = 0x14; SIZE0 = (PITCH << 24) | (719 << 12) | 1279          # the temp: 1280x720 pitch 0x1400 (the front surface's)
+    E.w32(S['g_hy_surf'] + 0x10, SIZE0); E.w32(S['g_hy_surf'] + 4, 0x00A00000)
+    AD0, AD1, HALO_BB = 0x80C20000, 0x80C20040, 0x80C20080              # alias descriptors (frame parity 0 / 1) and Halo's own screen target
+    E.w32(AD0 + 4, 0x00700000); E.w32(AD1 + 4, 0x00710000); E.w32(ALIAS, AD0); E.w32(ALIAS + 4, AD1); E.w32(BB, HALO_BB); E.w32(FRAME, 7)   # odd frame -> alias[1]
+    n0 = E.r32(S['g_rtt_count']); rtcalls.clear()
+    E.call(S['hy_rtt_begin'], args=[])
+    surf = S['g_hy_surf']
+    assert rtt_on() == 1, 'begin: g_rtt_on'
+    assert E.r32(S['g_rtt_count']) == n0 + 1, 'begin: g_rtt_count'
+    assert E.r32(BB) == surf, 'begin: Halo screen target -> the temp surface'
+    assert E.r32(AD1 + 4) == 0x00A00000 and E.r32(AD0 + 4) == 0x00700000, 'begin: only the current parity alias (frame 7 -> alias[1]) gets the temp Data'
+    assert E.r32(surf + 0x10) == (PITCH << 24) | (431 << 12) | 767, 'begin: temp Size = current 768x432, pitch kept'
+    assert rtcalls == [], 'begin: no SetRenderTarget (window begin sets the target)'
+    E.call(S['hy_rtt_begin'], args=[]); assert E.r32(S['g_rtt_count']) == n0 + 1 and E.r32(BB) == surf, 'a second begin while on does nothing'
+    q = []; E.stubs[0x185100] = ('quad', 4, lambda a: q.append((a[1], a[2])) or quad(a))
+    E.mu.mem_write(0x80500000 + 0x18 * 4, b'\0' * 48)
+    E.call(S['hy_rtt_present'], args=[])
+    assert rtt_on() == 0, 'present: g_rtt_on cleared'
+    assert E.r32(BB) == HALO_BB, 'present: Halo screen target back'
+    assert E.r32(AD1 + 4) == 0x00710000 and E.r32(AD0 + 4) == 0x00700000, 'present: alias Data back (both parities as before)'
+    assert E.r32(surf + 0x10) == SIZE0, 'present: temp Size back to the full size'
+    assert rtcalls == [(0x18F800 + 0x2150, 0x18F800 + 0x219C)], 'present: one SetRenderTarget(back buffer, depth) hand-back: %s' % rtcalls
+    assert q == [(1, 1)], 'present: pass 2 only (no pass 1 into the temp: the 3D was rendered there): %s' % q
+    gf = lambda n: struct.unpack('<f', E.mem(S[n], 4))[0]
+    tc = struct.unpack('<12f', E.mem(0x80500000 + 0x18 * 4, 48))
+    k, ou, ov = gf('g_hy_k'), gf('g_hy_ou'), gf('g_hy_ov')
+    print('  rtt DYN 768x432: k %.6f ou %.3f ov %.3f  u %s v %s  SetRT %s' % (k, ou, ov, [round(x, 2) for x in tc[2::4]], [round(x, 2) for x in tc[3::4]], rtcalls))
+    # the DYN correction at 432 (no AA): x / y A -0.5 * (W / physW 0.6) = -0.3; k = 1 + table[8] = 0.999695
+    assert abs(ou + 0.3) < 1e-3 and abs(ov + 0.3) < 1e-3 and abs(k - 0.999695) < 1e-5, 'DYN 432 offsets / scale'
+    assert abs(tc[2] + 0.18) < 0.01 and abs(tc[6] - 1535.35) < 0.05 and abs(tc[11] - 863.5) < 0.05, 'DYN 432 pass 2 u / v corners'
+    # no alias descriptor: begin must still swap the target and present restore it (the `if (d)` guards)
+    E.w32(ALIAS + 4, 0); E.w32(BB, HALO_BB); E.call(S['hy_rtt_begin'], args=[])
+    assert rtt_on() == 1 and E.r32(BB) == surf, 'no alias: target swapped'
+    E.call(S['hy_rtt_present'], args=[]); assert rtt_on() == 0 and E.r32(BB) == HALO_BB, 'no alias: handed back'
+    E.w32(ALIAS + 4, AD1)
+    # the refusals: none may touch a target
+    def refuses(name, setup, undo):
+        setup(); E.w32(BB, HALO_BB); c = E.r32(S['g_rtt_count']); E.call(S['hy_rtt_begin'], args=[])
+        ok = rtt_on() == 0 and E.r32(BB) == HALO_BB and E.r32(S['g_rtt_count']) == c
+        undo(); assert ok, 'hy_rtt_begin must refuse: ' + name
+    refuses('no temp (g_hy_va 0)', lambda: E.w32(S['g_hy_va'], 0), lambda: E.w32(S['g_hy_va'], 0x80800000))
+    refuses('MSAA resolve surface live', lambda: E.w32(S['g_resolve_va'], 0x80900000), lambda: E.w32(S['g_resolve_va'], 0))
+    refuses('IR off', lambda: E.w32(S['g_ir'], 0), lambda: E.w32(S['g_ir'], 1))
+    refuses('PC poke g_hy_rtt = 0', lambda: E.mu.mem_write(S['g_hy_rtt'], b'\0'), lambda: E.mu.mem_write(S['g_hy_rtt'], b'\1'))
+    refuses('split screen', lambda: E.mu.mem_write(PI + 0x24, struct.pack('<H', 2)), lambda: E.mu.mem_write(PI + 0x24, struct.pack('<H', 1)))
+    refuses('720P mode', lambda: E.w32(S['g_res_cur'], 0), lambda: E.w32(S['g_res_cur'], 6))
+    refuses('at the max size (no upscale)', lambda: E.call(S['dyn_set_level'], eax=720), lambda: (E.call(S['dyn_set_level'], eax=432), E.w32(S['g_hy_va'], 0x80800000), E.w32(S['g_ir'], 1), E.w32(S['g_resolve_va'], 0)))
+    for k_, v_ in save.items():
+        if k_ in S: E.w32(S[k_], v_)
+    E.w32(S['g_hy_surf'] + 0x10, save['surf4']); E.w32(S['g_hy_surf'] + 4, save['surf1'])
+    for a_, v_ in saved_mem.items(): E.w32(a_, v_)
+    E.w32(0x18F800, dev0); E.mu.mem_write(S['g_rtt_on'], bytes([rtt_on0]))
+    for a_, v_ in ((0x188660, sp0), (0x185100, q0), (0x1812C0, rt0)):
         if v_ is None: E.stubs.pop(a_, None)
         else: E.stubs[a_] = v_
 # dyn4: ini dyn_test -> A/B screenshot pair across max/min
@@ -884,10 +969,8 @@ if 'tex_filter_hook' in S:
           E.r32(S['g_gt_frames']), E.r32(S['g_gm_set']), [hex(E.r32(S['g_gm_mask'] + 4 * i)) for i in range(3)]))
     # VIS WAIT accumulates only with PERF STATS on
     vw = []
-    E.stubs[0x063460] = ('getvisres', 0, lambda a: 5)
     for ps in (0, 1):
         E.mu.mem_write(S['set_pstats'], bytes([ps])); E.mu.mem_write(S['g_gmark'], bytes([ps])); E.w32(S['g_vw_cyc'], 0); E.call(S['vis_result_hook'], eax=10); vw.append(E.r32(S['g_vw_cyc']) > 0)
-    del E.stubs[0x063460]
     print('    VIS WAIT accumulates: perf stats off %s, on %s' % tuple(vw))
     # #503: the sky/clear tiles are computed once per window (occ_sky_tiles) and the sky hook (occ_sky_get) computes only when clr_fix has not; the real C code runs
     ZB, VPA, OWc, OHc = 0x80300000, DEV + 0xB00, 256, 144

@@ -43,12 +43,12 @@ res_request_for_map	label	src/asm/30_res_modes.asm	787	res_request_for_map: pick
 aa_copy_hook	label	src/asm/30_res_modes.asm	870	to the whole front buffer (= SetBackBufferScale of later XDKs).
 createdevice_hook	label	src/asm/31_present_pacing.asm	1	-
 present_hook	label	src/asm/31_present_pacing.asm	17	Present call hook (0x7EF85): present, then apply a pending mode switch
-dbg_overlay_late	label	src/asm/31_present_pacing.asm	128	UI bounds; HD modes: 854x480 layout on the full 16:9 viewport.
-late_upscale	label	src/asm/31_present_pacing.asm	167	logical image to the full screen once, here, right before presenting.
-vsync_apply	label	src/asm/31_present_pacing.asm	199	IMMEDIATE); SOFT / ADAPTIVE flip a late frame at once (no V-sync OFF, D-arch-77).
-vbl_hook	label	src/asm/31_present_pacing.asm	314	Keeps the TSC of the last vblank + the refresh period (for TEAR TOP 10%).
-ip_tick_wrap	label	src/asm/31_present_pacing.asm	351	snapshot the state the tick replaces.
-ip_render_wrap	label	src/asm/31_present_pacing.asm	373	CALL 0xBCB30 @0xBD977 (render frame, stdcall: double dt): blend -> render -> restore.
+dbg_overlay_late	label	src/asm/31_present_pacing.asm	124	UI bounds; HD modes: 854x480 layout on the full 16:9 viewport.
+late_upscale	label	src/asm/31_present_pacing.asm	163	logical image to the full screen once, here, right before presenting.
+vsync_apply	label	src/asm/31_present_pacing.asm	195	IMMEDIATE); SOFT / ADAPTIVE flip a late frame at once (no V-sync OFF, D-arch-77).
+vbl_hook	label	src/asm/31_present_pacing.asm	310	Keeps the TSC of the last vblank + the refresh period (for TEAR TOP 10%).
+ip_tick_wrap	label	src/asm/31_present_pacing.asm	347	snapshot the state the tick replaces.
+ip_render_wrap	label	src/asm/31_present_pacing.asm	369	CALL 0xBCB30 @0xBD977 (render frame, stdcall: double dt): blend -> render -> restore.
 res_switch	label	src/asm/32_res_switch.asm	3	res_switch: EAX = effective mode
 res_gpu_idle	label	src/asm/32_res_switch.asm	242	flush + wait until the GPU fetched everything (Put == GET); EAX / ECX / EDX clobbered
 res_halo_apply	label	src/asm/32_res_switch.asm	266	g_halo_noq) and the resolution site table for the current g_res_* state.
@@ -64,28 +64,23 @@ dyn_tick	label	src/asm/33_dyn_res.asm	223	within the min/max of the menu setting
 clear_front_buffers	label	src/asm/33_dyn_res.asm	455	the depth block; AA mode keeps its fronts there too).
 gown_ab	label	src/asm/34_msaa_resolve.asm	52	EAX / ECX / EDX and EFLAGS (the C side is general-regs-only: no x87 / SSE state touched).
 gown_ae	label	src/asm/34_msaa_resolve.asm	65	-
-resolve_alloc	label	src/asm/34_msaa_resolve.asm	102	MSAA modes: allocate the 1x resolve surface (C, from the fb pool); called after every res_switch, a no-op without MSAA.
-aa1x_alloc	label	src/asm/34_msaa_resolve.asm	117	res_switch .ha (every switch): IR mode + MSAA -> the 1x composite surface S, else freed
-aa1x_present	label	src/asm/34_msaa_resolve.asm	126	present_hook before D3D_PRESENT: targets back (C), only when the composite was begun this frame
-vis_result_hook	label	src/asm/34_msaa_resolve.asm	138	at the 0x5D4FB call site and 0x60560 reads no register; C keeps ebx / esi / edi / ebp.
-msaa_resolve	label	src/asm/34_msaa_resolve.asm	155	(D3D push pointer unchanged); the copy itself is C (gpu_resolve.c msaa_resolve(ms, W, H))
-screen_tex_hook	label	src/asm/34_msaa_resolve.asm	171	-
-aa1x_use	label	src/asm/34_msaa_resolve.asm	196	hy_upscale: use the 1x composite this frame? EAX = 1 / 0
-hybrid_alloc	label	src/asm/35_hybrid_480w.asm	32	surface is reused instead.
-hy_alloc_swz	label	src/asm/35_hybrid_480w.asm	104	EAX = 1 done, 0 = not possible (front format not A8R8G8B8 / X8R8G8B8 linear, no memory).
-hy_rtt_begin	label	src/asm/35_hybrid_480w.asm	212	parity after the flip rotates Data (before Halo increments the frame counter). No additional GPU copy.
-hy_rtt_end	label	src/asm/35_hybrid_480w.asm	272	-
-hy_rtt_present	label	src/asm/35_hybrid_480w.asm	294	present_hook before D3D_PRESENT: the HUD hook never ran this frame -> stretch now
-hybrid_free	label	src/asm/35_hybrid_480w.asm	309	Release the hybrid pass-1 surface back to the fb pool.
-hy_direct	label	src/asm/35_hybrid_480w.asm	333	Single-pass upscale instead of hy_upscale's two passes. EAX = 1 done / 0 not possible.
-hy_direct_end	label	src/asm/35_hybrid_480w.asm	439	present_hook, right before D3D_PRESENT
-hy_upscale	label	src/asm/35_hybrid_480w.asm	469	-
-hybrid_begin	label	src/asm/35_hybrid_480w.asm	789	g_hy_mark_at, then hy_direct, hy_upscale, res_compute, hy_gmark: the asm code C calls with EAX, every register kept). The table pointer is the entry's one stdca
-hybrid_end	label	src/asm/35_hybrid_480w.asm	823	Once per frame from present_hook: restore the window/viewport globals saved by hybrid_begin
-cine_overlay_hook	label	src/asm/35_hybrid_480w.asm	831	CINEMATIC OVERLAY WINDOW . 0x5D340 (letterbox bars + chapter title, window desc with flag): CALL 0x11A3A0 @0x5D3CF -> here (C: cine_overlay)
-vp_halo_hook	label	src/asm/35_hybrid_480w.asm	840	to C (vp_halo: x * 640 / 854, then SetViewport); everything else is D3D's. C is stdcall(vp*) too and returns to Halo's call site.
-flare_ana_hook	label	src/asm/35_hybrid_480w.asm	863	k = 0.75 on ANA (res_compute), else 1 (all no-ops).
-sun_ray_stub	label	src/asm/35_hybrid_480w.asm	883	-
+resolve_alloc	label	src/asm/34_msaa_resolve.asm	99	MSAA modes: allocate the 1x resolve surface (C, from the fb pool); called after every res_switch, a no-op without MSAA.
+aa1x_alloc	label	src/asm/34_msaa_resolve.asm	114	res_switch .ha (every switch): IR mode + MSAA -> the 1x composite surface S, else freed
+aa1x_present	label	src/asm/34_msaa_resolve.asm	123	present_hook before D3D_PRESENT: targets back (C), only when the composite was begun this frame
+vis_result_hook	label	src/asm/34_msaa_resolve.asm	135	at the 0x5D4FB call site and 0x60560 reads no register; C keeps ebx / esi / edi / ebp.
+msaa_resolve	label	src/asm/34_msaa_resolve.asm	152	(D3D push pointer unchanged); the copy itself is C (gpu_resolve.c msaa_resolve(ms, W, H))
+screen_tex_hook	label	src/asm/34_msaa_resolve.asm	168	-
+hybrid_alloc	label	src/asm/35_hybrid_480w.asm	20	hybrid_alloc (32_res_switch.asm, after every switch / Halo-side mode change): the pass-1 temp from the fb pool (C: gpu_hybrid.c), a no-op without IR / with MSAA
+hybrid_free	label	src/asm/35_hybrid_480w.asm	30	-
+hy_rtt_begin	label	src/asm/35_hybrid_480w.asm	38	hy_zoomed, which is SSE: XMM saved around it; the stub keeps every register.
+hy_rtt_present	label	src/asm/35_hybrid_480w.asm	47	present_hook before D3D_PRESENT: the HUD hook never ran this frame, the 3D is still in the temp -> stretch now (C)
+hy_upscale	label	src/asm/35_hybrid_480w.asm	54	hy_upscale (late_upscale at Present, split screen 480P WIDE + MSAA): EAX = 1 done / 0 no temp surface (C writes g_hy_ok); every other register kept
+hybrid_begin	label	src/asm/35_hybrid_480w.asm	65	the 5 viewports, the ANA UI width 854, then res_compute, hy_gmark: the asm code C calls with EAX, every register kept, then g_pp, g_bbscale_x / y). The table po
+hybrid_end	label	src/asm/35_hybrid_480w.asm	98	Once per frame from present_hook: restore the window/viewport globals saved by hybrid_begin
+cine_overlay_hook	label	src/asm/35_hybrid_480w.asm	106	CINEMATIC OVERLAY WINDOW . 0x5D340 (letterbox bars + chapter title, window desc with flag): CALL 0x11A3A0 @0x5D3CF -> here (C: cine_overlay)
+vp_halo_hook	label	src/asm/35_hybrid_480w.asm	115	to C (vp_halo: x * 640 / 854, then SetViewport); everything else is D3D's. C is stdcall(vp*) too and returns to Halo's call site.
+flare_ana_hook	label	src/asm/35_hybrid_480w.asm	138	k = 0.75 on ANA (res_compute), else 1 (all no-ops).
+sun_ray_stub	label	src/asm/35_hybrid_480w.asm	158	-
 tex_filter_hook	label	src/asm/36_tex_filter.asm	13	D3D's per-stage state copy, flush, then restore Halo's values.
 tf_eligible	label	src/asm/36_tex_filter.asm	83	EAX = texture -> AL = 1 if a swizzled 2D non-cube texture
 settex_hook	label	src/asm/36_tex_filter.asm	102	flush (dirty 0x10) only when this stage's eligibility changes.
@@ -122,7 +117,7 @@ vsm_hook	label	src/asm/40_gpu_timing.asm	495	Entry stack: [esp] 0x7E410, +4 -96,
 nup_hook	label	src/asm/40_gpu_timing.asm	533	reads only its stack arguments, 0x7E530 returns next). ~12 instructions per object (+ the hw 60.. row coverage, g_c36[0]).
 clr_hook	label	src/asm/41_clear.asm	9	PERF OPTS on + bit 0.
 clr_fix	label	src/asm/41_clear.asm	57	(alpha-tested holes, sky-less areas, gaps). No buffer this window -> the full colour clear.
-popts_hotkey	label	src/asm/41_clear.asm	83	-
+popts_hotkey	label	src/asm/41_clear.asm	81	-
 gov_tick	label	src/asm/42_gov_glue_ab.asm	9	-
 gov_step	label	src/asm/42_gov_glue_ab.asm	40	-
 stats_tier	label	src/asm/42_gov_glue_ab.asm	247	not DEV = window begin + end only, DEV = all)
@@ -876,50 +871,56 @@ gpu_vs_keep	func	src/gpu_ctx.c	192	re-sent by the restore; fixed function does n
 gpu_vs_fix	func	src/gpu_ctx.c	198	-
 gpu_ps_program	func	src/gpu_ctx.c	213	Every mod pass sets its pixel shaders through this, never SetPixelShaderProgram directly.
 gpu_ctx_restore	func	src/gpu_ctx.c	219	-
-hy_ret	func	src/gpu_hybrid.c	48	the asm entries take EAX and keep every register: called through inline asm, no thunk
-hy_arg	func	src/gpu_hybrid.c	54	-
-hy_scale_short	func	src/gpu_hybrid.c	81	[p] = [p] * n / d (16 bit, signed, truncating: the asm's hy_scale_short)
-hy_pair	func	src/gpu_hybrid.c	87	the 6 rect pairs {y, x} the UI state covers: bounds 0 / 1, then the window rect (2) and the safe rect (2)
-hy_snapshot	func	src/gpu_hybrid.c	92	-
-hy_apply	func	src/gpu_hybrid.c	98	-
-vp_scale_x	func	src/gpu_hybrid.c	105	ESI = viewport {X, Y, W, H, ..}: X and the right edge * hyu.vp_num / hyu.vp_den, rounded
-hy_enter	func	src/gpu_hybrid.c	115	the frame's snapshot of the UI state; the viewport the HUD is drawn into
-hybrid_ana	func	src/gpu_hybrid.c	125	480P ANA: the layout is 16:9 854x480, the surface 640 wide: x shorts * 854 / 640, then every viewport * 640 / 854
-hybrid_begin	func	src/gpu_hybrid.c	145	Start of the 3D view (single player view only): the GPU upscale, then Halo's 2D state -> 720P. ANA branches to hybrid_ana. Undone by hybrid_end.
-hybrid_end	func	src/gpu_hybrid.c	183	Once per frame from the present hook (the stub tests g_hy_active): put back what hybrid_begin saved, so the next frame starts from the 854x480 logical state.
-cine_overlay	func	src/gpu_hybrid.c	197	put the scaled bounds and rects back, and the full viewport.
-vp_halo	func	src/gpu_hybrid.c	205	CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport), ANA UI state, the screen case: the viewport Halo built, x * 640 / 854
-gown_bump	func	src/gpu_own.c	123	-
-gown_begin	func	src/gpu_own.c	130	-
-gown_end	func	src/gpu_own.c	145	-
-gown_landed	func	src/gpu_own.c	166	a report entry (gown_report / gown_stamp) the GPU has written: status != -1 (shared by cv0.c and occ_hyb.c)
-gown_rawok	func	src/gpu_own.c	169	rule R1 for every raw report / zpass word (also the zpass enable / CLEAR_REPORT_VALUE of seam.c's telem probes)
-gown_report	func	src/gpu_own.c	174	-
-gown_idle	func	src/gpu_own.c	182	back. -> 1 = pushed
-gown_stamp	func	src/gpu_own.c	192	-
-gown_rt_size	func	src/gpu_own.c	206	no depth, unsupported depth layout / format, bad pitch or unknown scale. No new surface binding or shadow writes.
-gown_clamp_rects	func	src/gpu_own.c	238	-
-gown_clear_real	func	src/gpu_own.c	259	body still clips each rectangle to the viewport and converts to inclusive GPU coordinates.
-gown_clear	func	src/gpu_own.c	263	-
-gown_clrfix	func	src/gpu_own.c	277	-
-b42_clear	func	src/gpu_own.c	303	-
-gown_tkind	func	src/gpu_own.c	322	-
-gown_unbind	func	src/gpu_own.c	336	(SetTexture(s, NULL) x 4): stock never relies on a binding surviving into the next frame.
-gown_res_begin	func	src/gpu_own.c	347	-
-gown_res_end	func	src/gpu_own.c	357	-
-gown_ckf	func	src/gpu_own.c	382	-
-gown_who	func	src/gpu_own.c	394	the region whose words contain address a (newest first), else GOR_FRAME (D3D / Halo)
-gown_inpage	func	src/gpu_own.c	404	-
-gown_meth	func	src/gpu_own.c	415	-
-gown_replay	func	src/gpu_own.c	447	(legal once the GPU passed this use: pbj_free), to that later use's END (the word before it is a JUMP to the same copy).
-gown_scan	func	src/gpu_own.c	472	as a replay and the scan goes on after it; anything else that is not a method packet is a violation and stops the scan
-gown_begin_chk	func	src/gpu_own.c	503	reset freed (a texture header whose Data is an old frame buffer that is not one of the current ones)
-gown_region_done	func	src/gpu_own.c	520	-
-gown_frame	func	src/gpu_own.c	542	draws, indices, replayed indices
-gown_pbj_race	func	src/gpu_own.c	552	index-cache race check (occ_pbj.c, CHECK only): 1 = the GPU is inside [va, end) right now (do not re-patch that copy)
-gown_dpc_hook	func	src/gpu_own.c	564	This is an entry-time candidate, not proof that D3D's later re-read still takes the int3.
-gown_ckf	func	src/gpu_own.c	595	-
-gown_pbj_race	func	src/gpu_own.c	596	-
+hy_arg	func	src/gpu_hybrid.c	59	the asm entries take EAX and keep every register: called through inline asm, no thunk
+hy_scale_short	func	src/gpu_hybrid.c	87	[p] = [p] * n / d (16 bit, signed, truncating: the asm's hy_scale_short)
+hy_pair	func	src/gpu_hybrid.c	93	the 6 rect pairs {y, x} the UI state covers: bounds 0 / 1, then the window rect (2) and the safe rect (2)
+hy_snapshot	func	src/gpu_hybrid.c	98	-
+hy_apply	func	src/gpu_hybrid.c	104	-
+vp_scale_x	func	src/gpu_hybrid.c	111	ESI = viewport {X, Y, W, H, ..}: X and the right edge * hyu.vp_num / hyu.vp_den, rounded
+hy_enter	func	src/gpu_hybrid.c	121	the frame's snapshot of the UI state; the viewport the HUD is drawn into
+hybrid_ana	func	src/gpu_hybrid.c	130	480P ANA: the layout is 16:9 854x480, the surface 640 wide: x shorts * 854 / 640, then every viewport * 640 / 854
+hybrid_alloc	func	src/gpu_hybrid.c	153	0x1400 at 720p), not W * 4: the stretch from a linear temp of another pitch cost 5.1 ms (hardware), pass 1 2.3 ms at 832x468.
+hybrid_free	func	src/gpu_hybrid.c	166	-
+hy_rtt_begin	func	src/gpu_hybrid.c	182	gm_wb, before window begin sets the target (the stub keeps g_hy_va = 0 out of here and saves XMM around this call: hy_zoomed is SSE)
+hy_rtt_end	func	src/gpu_hybrid.c	204	the targets back (hy_upscale's end, or hy_rtt_present when the HUD hook never ran): undo exactly what begin changed; D3D's SetRenderTarget only
+hy_upscale	func	src/gpu_hybrid.c	232	-
+hy_upscale_entry	func	src/gpu_hybrid.c	309	the stub of hy_upscale (late_upscale at Present): the result goes through g_hy_ok, the stub loads it as EAX
+hy_rtt_present	func	src/gpu_hybrid.c	315	present_hook before D3D_PRESENT (the stub tests g_rtt_on): the HUD hook never ran this frame, the 3D is still in the temp -> stretch now
+hybrid_begin	func	src/gpu_hybrid.c	322	Start of the 3D view (single player view only): the GPU upscale, then Halo's 2D state -> 720P. ANA branches to hybrid_ana. Undone by hybrid_end.
+hybrid_end	func	src/gpu_hybrid.c	359	Once per frame from the present hook (the stub tests g_hy_active): put back what hybrid_begin saved, so the next frame starts from the 854x480 logical state.
+cine_overlay	func	src/gpu_hybrid.c	373	put the scaled bounds and rects back, and the full viewport.
+vp_halo	func	src/gpu_hybrid.c	381	CALL at 0x7E98D (rasterizer_set_render_target -> SetViewport), ANA UI state, the screen case: the viewport Halo built, x * 640 / 854
+gown_bump	func	src/gpu_own.c	122	-
+gown_begin	func	src/gpu_own.c	129	-
+gown_end	func	src/gpu_own.c	144	-
+gown_landed	func	src/gpu_own.c	165	a report entry (gown_report / gown_stamp) the GPU has written: status != -1 (shared by cv0.c and occ_hyb.c)
+gown_rawok	func	src/gpu_own.c	168	rule R1 for every raw report / zpass word (also the zpass enable / CLEAR_REPORT_VALUE of seam.c's telem probes)
+gown_report	func	src/gpu_own.c	173	-
+gown_idle	func	src/gpu_own.c	181	back. -> 1 = pushed
+gown_stamp	func	src/gpu_own.c	191	-
+gown_rt_size	func	src/gpu_own.c	205	no depth, unsupported depth layout / format, bad pitch or unknown scale. No new surface binding or shadow writes.
+gown_clamp_rects	func	src/gpu_own.c	237	-
+gown_clear_real	func	src/gpu_own.c	258	body still clips each rectangle to the viewport and converts to inclusive GPU coordinates.
+gown_clear	func	src/gpu_own.c	262	-
+gown_clrfix	func	src/gpu_own.c	276	-
+b42_clear	func	src/gpu_own.c	302	-
+gown_tkind	func	src/gpu_own.c	321	-
+gown_unbind	func	src/gpu_own.c	335	(SetTexture(s, NULL) x 4): stock never relies on a binding surviving into the next frame.
+gown_res_begin	func	src/gpu_own.c	346	-
+gown_res_end	func	src/gpu_own.c	356	-
+gown_ckf	func	src/gpu_own.c	381	-
+gown_who	func	src/gpu_own.c	393	the region whose words contain address a (newest first), else GOR_FRAME (D3D / Halo)
+gown_inpage	func	src/gpu_own.c	403	-
+gown_meth	func	src/gpu_own.c	414	-
+gown_replay	func	src/gpu_own.c	446	(legal once the GPU passed this use: pbj_free), to that later use's END (the word before it is a JUMP to the same copy).
+gown_scan	func	src/gpu_own.c	471	as a replay and the scan goes on after it; anything else that is not a method packet is a violation and stops the scan
+gown_begin_chk	func	src/gpu_own.c	502	reset freed (a texture header whose Data is an old frame buffer that is not one of the current ones)
+gown_region_done	func	src/gpu_own.c	519	-
+gown_frame	func	src/gpu_own.c	541	draws, indices, replayed indices
+gown_pbj_race	func	src/gpu_own.c	551	index-cache race check (occ_pbj.c, CHECK only): 1 = the GPU is inside [va, end) right now (do not re-patch that copy)
+gown_dpc_hook	func	src/gpu_own.c	563	This is an entry-time candidate, not proof that D3D's later re-read still takes the int3.
+gown_ckf	func	src/gpu_own.c	594	-
+gown_pbj_race	func	src/gpu_own.c	595	-
 push_begin	func	src/gpu_push.c	44	-
 push_emit	func	src/gpu_push.c	56	-
 push_hdr	func	src/gpu_push.c	57	-
@@ -1021,19 +1022,19 @@ ip_cam_put	func	src/interp.c	369	-
 ip_cams	func	src/interp.c	382	(pace1-3 used a over k ticks: the camera lagged the world on 2-tick frames = rubber band).
 ip_begin	func	src/interp.c	413	-
 ip_end	func	src/interp.c	549	skips it if the object was deleted or its slot recycled while rendering (no write through a stale pointer).
-occ_ov_syms	func	src/occ.c	92	-
-memset	func	src/occ.c	126	-
-memcpy	func	src/occ.c	127	-
-cv_leave_i	func	src/occ.c	156	-
-clampi	func	src/occ.c	170	-
-fabsf_	func	src/occ.c	173	-
-floori	func	src/occ.c	175	floor for |v| < 2^30 without libm
-view	func	src/occ.c	177	-
-dec_normal	func	src/occ.c	186	compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed)
-proj	func	src/occ.c	193	view -> screen x, y (buffer pixels) and q
-zspan	func	src/occ.c	214	-
-occ_frame	func	src/occ.c	229	-
-occ_publish	func	src/occ.c	293	-
+occ_ov_syms	func	src/occ.c	93	-
+memset	func	src/occ.c	127	-
+memcpy	func	src/occ.c	128	-
+cv_leave_i	func	src/occ.c	157	-
+clampi	func	src/occ.c	171	-
+fabsf_	func	src/occ.c	174	-
+floori	func	src/occ.c	176	floor for |v| < 2^30 without libm
+view	func	src/occ.c	178	-
+dec_normal	func	src/occ.c	187	compressed model normal (type 5 vertex +12: x 11 bits, y 11 bits, z 10 bits, signed)
+proj	func	src/occ.c	194	view -> screen x, y (buffer pixels) and q
+zspan	func	src/occ.c	215	-
+occ_frame	func	src/occ.c	230	-
+occ_publish	func	src/occ.c	294	-
 occ_bsp_range	func	src/occ_cull.c	27	-
 occ_restore	func	src/occ_cull.c	50	-
 occ_restore_win	func	src/occ_cull.c	70	for a BSP-less shot), then the undo of the last window. Not occ_restore itself: the Present call (occ_pub) restores too and must not fill.
@@ -1041,6 +1042,7 @@ tri_exact	func	src/occ_cull.c	85	-
 tri_hidden	func	src/occ_cull.c	154	-
 tri_hidden0	func	src/occ_cull.c	166	-
 occ_cull_ranges	func	src/occ_cull.c	213	-
+occ_on_tick	func	src/occ_cull.c	256	-
 proj_setup	func	src/occ_draw.c	14	-
 vproj_miss	func	src/occ_draw.c	27	-
 vproj	func	src/occ_draw.c	48	-
@@ -1675,21 +1677,21 @@ ss_bug_new	func	src/shotfs.c	305	room (limit, free space for 'need' bytes: oldes
 ss_poll	func	src/shotfs.c	331	hw.py `shots prune keep=N`: poke ss_prune_keep = N; the console deletes the oldest shots down to N, a few per Present
 stk_ptr	func	src/stock/stock.h	14	-
 stk_off	func	src/stock/stock.h	15	-
-stk_rd32	func	src/stock/stock.h	84	-
-stk_rd16	func	src/stock/stock.h	85	-
-stk_rdf	func	src/stock/stock.h	86	-
-stk_dev	func	src/stock/stock.h	87	-
-stk_frame	func	src/stock/stock.h	88	-
-stk_dev_scis	func	src/stock/stock.h	89	-
-stk_dev_vp	func	src/stock/stock.h	91	-
-stk_d3d_set_scissors	func	src/stock/stock.h	93	-
-stk_d3d_set_rt	func	src/stock/stock.h	95	-
-stk_d3d_set_vp	func	src/stock/stock.h	97	-
-stk_shadow	func	src/stock/stock.h	99	-
-stk_cam	func	src/stock/stock.h	100	-
-stk_bsp_ib	func	src/stock/stock.h	112	receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor))
-stk_slot_base	func	src/stock/stock.h	113	-
-stk_vtype_stride	func	src/stock/stock.h	114	-
+stk_rd32	func	src/stock/stock.h	85	-
+stk_rd16	func	src/stock/stock.h	86	-
+stk_rdf	func	src/stock/stock.h	87	-
+stk_dev	func	src/stock/stock.h	88	-
+stk_frame	func	src/stock/stock.h	89	-
+stk_dev_scis	func	src/stock/stock.h	90	-
+stk_dev_vp	func	src/stock/stock.h	92	-
+stk_d3d_set_scissors	func	src/stock/stock.h	94	-
+stk_d3d_set_rt	func	src/stock/stock.h	96	-
+stk_d3d_set_vp	func	src/stock/stock.h	98	-
+stk_shadow	func	src/stock/stock.h	100	-
+stk_cam	func	src/stock/stock.h	101	-
+stk_bsp_ib	func	src/stock/stock.h	113	receiver draw inputs (0x7A3D0: EAX = triangles, stdcall(list id, first, vb descriptor))
+stk_slot_base	func	src/stock/stock.h	114	-
+stk_vtype_stride	func	src/stock/stock.h	115	-
 shd_ccall	label	src/stock/thunks_shadows.asm	8	clobbered (the thunks hold them in their pushad frame); xmm0-7 kept (SSE1 movups; the Pentium III has no SSE2).
 shd_t_walk	label	src/stock/thunks_shadows.asm	36	CALL 0x54430 @0x5B151 (collect + draw the receivers of one shadow; ECX, EDX + 2 stack args, ret 8; EBX = shadow + 0x34)
 shd_t_blur	label	src/stock/thunks_shadows.asm	73	CALL 0x6A630 @0x6AB70 (the shadow blur RT 2 -> RT 3; nothing after it reads its registers or flags)
@@ -1799,65 +1801,66 @@ stockbytes	py	tests/emu_res.py	135	-
 apply	py	tests/emu_res.py	138	-
 createtex	py	tests/emu_res.py	169	-
 getsurf	py	tests/emu_res.py	170	-
-quad2	py	tests/emu_res.py	406	-
-hy_ctx	py	tests/emu_res.py	436	-
-hy_state	py	tests/emu_res.py	450	-
-hy_run	py	tests/emu_res.py	476	-
-present_tail	py	tests/emu_res.py	572	-
-kalloc2	py	tests/emu_res.py	594	-
-ifb	py	tests/emu_res.py	606	-
-frames	py	tests/emu_res.py	670	-
-model	py	tests/emu_res.py	682	-
-model60	py	tests/emu_res.py	694	-
-st_lines	py	tests/emu_res.py	710	-
-st_page	py	tests/emu_res.py	711	-
-st_lv	py	tests/emu_res.py	718	-
-press	py	tests/emu_res.py	719	-
+quad2	py	tests/emu_res.py	417	-
+hy_ctx	py	tests/emu_res.py	453	-
+hy_state	py	tests/emu_res.py	467	-
+hy_run	py	tests/emu_res.py	493	-
+present_tail	py	tests/emu_res.py	585	-
+kalloc2	py	tests/emu_res.py	607	-
+ifb	py	tests/emu_res.py	619	-
+frames	py	tests/emu_res.py	683	-
+model	py	tests/emu_res.py	695	-
+model60	py	tests/emu_res.py	707	-
+st_lines	py	tests/emu_res.py	723	-
+st_page	py	tests/emu_res.py	724	-
+st_lv	py	tests/emu_res.py	731	-
+press	py	tests/emu_res.py	732	-
 _virt_tsc	py	tests/emu_telem.py	20	-
 _intr	py	tests/emu_telem.py	30	-
 check	py	tests/emu_telem.py	48	-
-sendto	py	tests/emu_telem.py	99	-
-txq	py	tests/emu_telem.py	109	-
-recvfrom	py	tests/emu_telem.py	116	-
-_exalloc	py	tests/emu_telem.py	124	-
-hello	py	tests/emu_telem.py	129	-
-cmd	py	tests/emu_telem.py	130	-
-frame	py	tests/emu_telem.py	140	-
-kpoke	py	tests/emu_telem.py	260	-
-wpoke	py	tests/emu_telem.py	263	-
-_code_store	py	tests/emu_telem.py	269	-
-_ro_store	py	tests/emu_telem.py	317	-
-ro_wpoke	py	tests/emu_telem.py	318	-
-kexport	py	tests/emu_telem.py	357	-
-k_create	py	tests/emu_telem.py	364	-
-k_write	py	tests/emu_telem.py	378	-
-k_read	py	tests/emu_telem.py	381	-
-k_qinfo	py	tests/emu_telem.py	387	-
-k_close	py	tests/emu_telem.py	389	-
-k_flush	py	tests/emu_telem.py	395	-
-k_setinfo	py	tests/emu_telem.py	396	-
-hang_run	py	tests/emu_telem.py	449	-
-up	py	tests/emu_telem.py	460	-
-scene_p	py	tests/emu_telem.py	480	-
-scn	py	tests/emu_telem.py	482	-
-snap	py	tests/emu_telem.py	486	-
-untouched	py	tests/emu_telem.py	487	-
-stray	py	tests/emu_telem.py	488	-
-xstate	py	tests/emu_telem.py	695	-
-tick	py	tests/emu_telem.py	696	-
-inp	py	tests/emu_telem.py	697	-
-xget	py	tests/emu_telem.py	732	-
-vp_set	py	tests/emu_telem.py	745	-
-vp_want	py	tests/emu_telem.py	746	-
-vp_inj	py	tests/emu_telem.py	747	-
-vp_n	py	tests/emu_telem.py	748	-
-xgdc_stub	py	tests/emu_telem.py	754	-
-gdc	py	tests/emu_telem.py	756	-
-rd	py	tests/emu_telem.py	819	-
-ntcreate	py	tests/emu_telem.py	865	-
-ntwrite	py	tests/emu_telem.py	870	-
-bp_reset	py	tests/emu_telem.py	888	-
-point	py	tests/emu_telem.py	890	-
+_occ	py	tests/emu_telem.py	94	-
+sendto	py	tests/emu_telem.py	120	-
+txq	py	tests/emu_telem.py	130	-
+recvfrom	py	tests/emu_telem.py	137	-
+_exalloc	py	tests/emu_telem.py	145	-
+hello	py	tests/emu_telem.py	150	-
+cmd	py	tests/emu_telem.py	151	-
+frame	py	tests/emu_telem.py	161	-
+kpoke	py	tests/emu_telem.py	281	-
+wpoke	py	tests/emu_telem.py	284	-
+_code_store	py	tests/emu_telem.py	290	-
+_ro_store	py	tests/emu_telem.py	338	-
+ro_wpoke	py	tests/emu_telem.py	339	-
+kexport	py	tests/emu_telem.py	378	-
+k_create	py	tests/emu_telem.py	385	-
+k_write	py	tests/emu_telem.py	399	-
+k_read	py	tests/emu_telem.py	402	-
+k_qinfo	py	tests/emu_telem.py	408	-
+k_close	py	tests/emu_telem.py	410	-
+k_flush	py	tests/emu_telem.py	416	-
+k_setinfo	py	tests/emu_telem.py	417	-
+hang_run	py	tests/emu_telem.py	470	-
+up	py	tests/emu_telem.py	481	-
+scene_p	py	tests/emu_telem.py	501	-
+scn	py	tests/emu_telem.py	503	-
+snap	py	tests/emu_telem.py	507	-
+untouched	py	tests/emu_telem.py	508	-
+stray	py	tests/emu_telem.py	509	-
+xstate	py	tests/emu_telem.py	716	-
+tick	py	tests/emu_telem.py	717	-
+inp	py	tests/emu_telem.py	718	-
+xget	py	tests/emu_telem.py	753	-
+vp_set	py	tests/emu_telem.py	766	-
+vp_want	py	tests/emu_telem.py	767	-
+vp_inj	py	tests/emu_telem.py	768	-
+vp_n	py	tests/emu_telem.py	769	-
+xgdc_stub	py	tests/emu_telem.py	775	-
+gdc	py	tests/emu_telem.py	777	-
+rd	py	tests/emu_telem.py	840	-
+ntcreate	py	tests/emu_telem.py	886	-
+ntwrite	py	tests/emu_telem.py	891	-
+bp_reset	py	tests/emu_telem.py	909	-
+point	py	tests/emu_telem.py	911	-
 check	py	tests/emu_xnet.py	24	-
 csum	py	tests/emu_xnet.py	30	-
 imp	py	tests/emu_xnet.py	39	-

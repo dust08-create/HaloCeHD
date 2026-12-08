@@ -4,6 +4,8 @@ Decide which game geometry cannot contribute visible pixels (`occ_cull`, `occ_ob
 
 State: default-on in release · g_occ_on=2. verification not recorded.
 Release cave: <span title="141355 bytes">138 KB</span> (includes alignment).
+Release cave: <span title="141367 bytes">138 KB</span> (includes alignment).
+Release cave: <span title="141503 bytes">138 KB</span> (includes alignment).
 
 ## Routines
 
@@ -12,7 +14,7 @@ Release cave: <span title="141355 bytes">138 KB</span> (includes alignment).
 - `obj_wrap` — obj_wrap: rejects hidden objects or limits a partially visible object draw to its visible rectangle (src/asm/45_occ_glue.asm:800)
 - `ptl_s0` — ptl_s0: skips a hidden particle draw when software visibility is active (src/asm/45_occ_glue.asm:728)
 - `fx_wrap` — fx_wrap: rejects hidden transparent effects before entering the stock effect renderer (src/asm/45_occ_glue.asm:654)
-- 205 more supporting routines; request `--card culler --routine NAME` for a contract.
+- 206 more supporting routines; request `--card culler --routine NAME` for a contract.
 
 ## Hooks
 
@@ -24,13 +26,12 @@ Release cave: <span title="141355 bytes">138 KB</span> (includes alignment).
 | 0x0005A98E / 0x0005A860 q_object_shadow_setup | `shd_pre` | shadow volume setup: lighting direction 0xB1260 / 0x11120 / axes 0xB68B0 into ctx+0xC.. |
 | 0x0005B6F6 / 0x0005B4A0 q_render_object_shadow | `obj_wrap` | one object in shadow mode: gates 0x5A9A0 / object flags +4 / distance fade (0x5A430, 0x5AE10 -&gt; ctx+4, thresholds 0x1F0AA8 / 0x1F1184), then CALL 0x5A860 (setup) |
 | 0x0005B775 / 0x0005B760 render_objects | `obj_sortw` | first-person weapon (0xD8C40) then visible objects (0x5B4A0 each) |
-| 0x0005D4F1 / 0x0005D410 render_window | `bsp_collect` | sky 0x17FCC0, objects 0x5B760, BSP first pass 0x54740, lights 0x93C00, decals 0x7C200/0x7BFE0, BSP passes via 0x54010 |
 More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.tsv).
 
 ## Neighbours
 
 Calls: build (6), dev (8), frame (1), fx (3), geaa (9), gpu (50), hal (20), memory (10), profiling (8).
-Called by: build (2), crash (2), dev (22), frame (6), fx (9), geaa (50), governor (6), gpu (25), memory (8), playtest (8), shadows (1).
+Called by: build (2), crash (2), dev (22), frame (6), fx (9), geaa (50), governor (6), gpu (26), memory (8), playtest (8), shadows (1).
 
 ## Buffers and lifetime
 
@@ -51,8 +52,8 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 ## Knobs (source defaults)
 
 - `g_fx_exp=1` (src/asm/45_occ_glue.asm:792)
-- `g_occ_on=2` (src/asm/45_occ_glue.asm:1064)
 - `g_lgt_live=1` (src/asm/45_occ_glue.asm:2122)
+- `g_occ_on=2` (src/occ_cull.c:250)
 - `occ_tc_on=1` (src/occ_level.c:63)
 - `occ_ch_on=1` (src/occ_level.c:64)
 - `occ_osk_on=1` (src/occ_level.c:65)
@@ -62,6 +63,7 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - `occ_vt_on=1` (src/occ_tests.c:13)
 - `cv0_on=0 (C zero initialization)` (src/dev/cv0.c:81)
 - `cv0_reset=0 (C zero initialization)` (src/dev/cv0.c:82)
+- `cv0_hold=0 (C zero initialization)` (src/dev/cv0.c:83)
 More: [Module controls and context](../../../docs/modules/culler.md).
 
 ## Rules and check status

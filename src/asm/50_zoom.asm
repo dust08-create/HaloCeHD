@@ -109,16 +109,6 @@ g_flare_s:   dd 1.0, 1.0
     FR_GUARD_END g_flare_s
 
 ALIGN 4
-; the hybrid UI state (g_hy_va .. g_vp_buf) is C: gpu_hybrid.c (#408), aliases in 35_hybrid_480w.asm
-g_hy_fx:     dd 1
-g_hy_fy:     dd 1
-g_hy_tsx:    dd 0
-g_hy_tsy:    dd 0
-g_hy_psx:    dd 1.0
-g_hy_psy:    dd 1.0
-g_hy_tmp:    dd 0
-    FR_GUARD_BEGIN g_hy_rect
-g_hy_rect:   dd 0, 0, 854, 480
-    FR_GUARD_END g_hy_rect
+; the hybrid (g_hy_va .. g_vp_buf, the upscale's working values) is C: gpu_hybrid.c (#408, #409), aliases in 35_hybrid_480w.asm
 
 ; ---------------------------------------------------------------------------

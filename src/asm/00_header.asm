@@ -84,9 +84,6 @@
 ; GOWN_B region / GOWN_E region, classes: every register and EFLAGS kept (gown_ab / gown_ae, 34_msaa_resolve.asm).
 GOR_MARK    equ 5
 GOR_RESOLVE equ 16
-GOR_HYUP    equ 17
-GOR_HYDIR   equ 18
-GOR_HYRT    equ 19
 GOR_SHOT    equ 21
 GOR_SKY     equ 22
 GO_DEFER    equ 0x02

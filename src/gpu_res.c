@@ -30,7 +30,7 @@ u8  g_loading_seen;                      /* the loading screen drew this frame *
  * ------------------------------------------------------------------------- */
 void sync_screen_alias(void)
 {
-    volatile u32 *const alias = (volatile u32 *)0x2E359C;     /* two descriptor pointers (frame parity) */
+    volatile u32 *const alias = (volatile u32 *)STK_SCREEN_ALIAS;     /* two descriptor pointers (frame parity) */
     u32 data = g_resolve_surf[1];
     volatile u32 *d;
     if (data) {                                               /* MSAA -> 1x resolve surface: both parity aliases */
