@@ -1105,7 +1105,7 @@ lines src/asm/34_msaa_resolve.asm	148
 lines src/asm/35_hybrid_480w.asm	120
 lines src/asm/36_tex_filter.asm	106
 lines src/asm/40_gpu_timing.asm	453
-lines src/asm/41_clear.asm	117
+lines src/asm/41_clear.asm	91
 lines src/asm/42_gov_glue_ab.asm	305
 lines src/asm/43_lights.asm	391
 lines src/asm/45_occ_glue.asm	2126
