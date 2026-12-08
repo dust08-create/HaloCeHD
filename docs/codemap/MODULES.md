@@ -455,14 +455,14 @@ flowchart LR
 ```
 
 ## src/asm/41_clear.asm
-A3: drop the redundant COLOUR clear of the main target at window
+Colour clear of the main target (#592, D-arch-157/167): the decision is C (gpu_own.c gown_clr_hook / gown_clrfix).
 
 - Exports / asm entry labels (source candidates): `clr_fix`, `clr_hook`, `popts_hotkey`
-- Exported data (source candidates): `g_clr_color`, `g_clr_fixn`, `g_clr_pend`
+- Exported data (source candidates): none observed
 - Calls modules: `src/asm/42_gov_glue_ab.asm`, `src/asm/45_occ_glue.asm`, `src/asm/60_debug_tools.asm`, `src/gpu_own.c`, `src/occ_cull.c`, `src/pf_ov.c`
 - Called by modules: `src/asm/40_gpu_timing.asm`, `src/asm/60_debug_tools.asm`
-- Reads (candidate): `ab_slots`, `g_cap_state`, `g_clr_color`, `g_clr_fixn`, `g_clr_n`, `g_clr_pend`, `g_clr_skip`, `g_popts_eff`, `g_popts_last`, `g_wb_flag`, `set_popts`
-- Writes (candidate, includes pointer arguments): `cm_req`, `g_clr_color`, `g_clr_fixn`, `g_clr_n`, `g_clr_pend`, `g_clr_skip`, `g_ini_dirty`, `g_popts_last`, `g_popts_on`, `g_wb_flag`
+- Reads (candidate): `ab_slots`, `g_cap_state`, `g_clr_n`, `g_clr_skip`, `g_popts_last`, `g_wb_flag`, `gown_clr_pend`, `set_popts`
+- Writes (candidate, includes pointer arguments): `cm_req`, `g_clr_n`, `g_clr_skip`, `g_ini_dirty`, `g_popts_last`, `g_popts_on`, `g_wb_flag`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`, `GM_SKY`
 - Ownership regions (ids do not imply order): none observed
@@ -638,7 +638,7 @@ A4 SKY TILES: render_sky 0x17FCC0 draws the sky model (CALL
 - Writes (candidate, includes pointer arguments): `g_sky_nrect`, `g_sky_nrect_p0`, `g_sky_pend`, `g_sky_probes`, `g_sky_scissored`, `g_sky_skip_now`, `g_sky_skipped`, `g_sky_streak`, `g_sky_tiles`, `g_sky_wait`, `lsc_mused`, `occ_sky_res`, `sky_c0`, `sky_c1`, `sky_h`, `sky_need`, `sky_qx0`, `sky_qx1`, `sky_qy0`, `sky_qy1`, `sky_tmp`, `sky_vis`, `sky_w`
 - Address references (indirect access unknown): `occ_sky_rc`, `sc`, `sky_rects`, `sky_ts`, `v`
 - Frame phases (call reachability, conditional): `GM_FLR`, `GM_WB`
-- Ownership regions (ids do not imply order): `GOR_SKY=22 at src/gpu_own.c:53`
+- Ownership regions (ids do not imply order): `GOR_SKY=22 at src/gpu_own.c:54`
 - Map evidence: none observed
   - `GM_WB` marker: src/asm/40_gpu_timing.asm:29
   - `GM_FLR` marker: src/asm/40_gpu_timing.asm:34
@@ -709,7 +709,7 @@ ovl_gmark:
 - Writes (candidate, includes pointer arguments): `g_clr_last_n`, `g_clr_last_s`, `g_clr_n`, `g_clr_skip`, `g_gcal`, `g_gm_cyc`, `g_gm_mask`, `g_gm_t0`, `g_gm_tsc`, `g_gm_wts`, `g_gt_frames`, `g_hy_iss`, `g_hy_te`, `g_lgt_last_k`, `g_lgt_last_m`, `g_lgt_last_n`, `g_lm_iss`, `g_lm_ts`, `g_lm_tsc`, `g_lm_us`, `g_lsc_calls`, `g_lsc_last_c`, `g_lsc_last_k`, `g_lsc_last_n`, `g_ovl_iss`, `g_pp_iss`, `g_sky_last_c`, `g_sky_last_p`, `g_sky_last_r`, `g_sky_last_s`, `g_wait_run`, `g_xs_upsc`, `gcal_c`, `gcal_g`, `gov_gm_c`, `gov_gm_g`, `gov_gm_mask`, `gov_gpu_span_last`, `gov_hy_us`, `gov_lm_c`, `gov_lm_g`, `gov_lm_ok`, `gov_ovl_us`, `gov_ph`, `gov_ph_new`, `gov_pp_us`, `gown_ck`, `gt_issued`, `gt_tsa`, `gt_tsc`, `gt_wts`, `hy_c0`, `hy_open`, `hy_w0`, `pf_gph_cpu`, `pf_gph_us`, `tl_dc_phase`
 - Address references (indirect access unknown): `b`, `gt_cnt`, `n`, `on`, `tf_aniso`
 - Frame phases (call reachability, conditional): `GM_BSP1`, `GM_DC1`, `GM_DC2`, `GM_FLR`, `GM_FOG`, `GM_FXP`, `GM_LGT`, `GM_OBJ`, `GM_P1`, `GM_P2`, `GM_P3`, `GM_P4`, `GM_P6`, `GM_POST`, `GM_PREP`, `GM_PRESENT`, `GM_SCOPEA`, `GM_SCOPEB`, `GM_SHD`, `GM_SKY`, `GM_SPL`, `GM_TR1`, `GM_TR2`, `GM_TRS`, `GM_WAT`, `GM_WB`
-- Ownership regions (ids do not imply order): `GOR_MARK=5 at src/gpu_own.c:41`
+- Ownership regions (ids do not imply order): `GOR_MARK=5 at src/gpu_own.c:42`
 - Map evidence: none observed
   - `GM_WB` marker: src/asm/40_gpu_timing.asm:29
   - `GM_SKY` marker: src/asm/40_gpu_timing.asm:30
@@ -860,7 +860,7 @@ PART 4  DEBUG TOOLS
 - Writes (candidate, includes pointer arguments): `bmp_hdr`, `dev_pw_wait`, `dev_tsc_us`, `dev_wait_all`, `dev_wait_run`, `f_handle`, `f_iosb`, `f_oattr`, `f_ostr`, `f_status`, `f_tmp_access`, `f_tmp_attr`, `f_tmp_disp`, `f_tmp_opts`, `fx_busy`, `g_cap_frames`, `g_cap_mask`, `g_cap_state`, `g_cap_timeout`, `g_debug_log`, `g_dyn_test`, `g_fw_err`, `g_ini_dirty`, `g_ini_loaded`, `g_ini_warned`, `g_popts_mask`, `g_pt_idle_t0`, `g_pt_idle_to`, `g_pt_test_crash`, `g_shot_buf`, `g_shot_count`, `g_shot_custom`, `g_shot_f`, `g_shot_h`, `g_shot_handle`, `g_shot_last`, `g_shot_next`, `g_shot_ok`, `g_shot_pitch`, `g_shot_prev`, `g_shot_src`, `g_shot_surf`, `g_shot_tpitch`, `g_shot_tsurf`, `g_shot_tva`, `g_shot_w`, `g_slow_pm`, `s_occname_ext`, `ss_bug_max`, `ss_shot_max`
 - Address references (indirect access unknown): `b`, `cx`, `f_iosb`, `g_cap_text_done`, `g_ini_buf`, `g_pw_wait`, `g_resolve_state`, `g_wait_all`, `g_wait_run`, `h`, `k`, `k_bug_max`, `k_cpu_slow`, `k_debug_log`, `k_dyn_test`, `k_geaa_debug`, `k_perf_opts`, `k_pt_test_crash`, `k_shot_custom`, `k_shot_max`, `n`, `ok`, `s_cap_done`, `s_cr_head`, `s_ini_head`, `s_occname_num`, `s_occpath`, `sft_ini`, `shot_presets`
 - Frame phases (call reachability, conditional): `GM_PRESENT`
-- Ownership regions (ids do not imply order): `GOR_SHOT=21 at src/gpu_own.c:52`
+- Ownership regions (ids do not imply order): `GOR_SHOT=21 at src/gpu_own.c:53`
 - Map evidence: none observed
   - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
 
@@ -1149,7 +1149,7 @@ burst.c - FRAME BURST capture (debug builds only: #included by occ.c under TELEM
 - Writes (candidate, includes pointer arguments): `bu_ab`, `bu_bytes1`, `bu_canc`, `bu_cap`, `bu_ctx`, `bu_dir`, `bu_dst`, `bu_fence`, `bu_g0`, `bu_gcal`, `bu_h`, `bu_k`, `bu_last`, `bu_lastcap`, `bu_line`, `bu_m`, `bu_n`, `bu_next`, `bu_path`, `bu_ps`, `bu_rmdir`, `bu_spf`, `bu_src`, `bu_step`, `bu_stride`, `bu_t`, `bu_va`, `bu_view`, `bu_w`, `bu_wait`, `bu_warn`, `bu_x`, `bu_y`, `burst_cfg`, `burst_hook`, `burst_span`, `burst_st`, `gs_iss`, `gspan_valid`, `h`, `i`, `k`, `occ_valid`, `ok`, `sxk`, `syk`, `tl_src`, `tx0`, `ty1`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_POST`, `GM_PRESENT`
-- Ownership regions (ids do not imply order): `GOR_BURST=3 at src/gpu_own.c:39`
+- Ownership regions (ids do not imply order): `GOR_BURST=3 at src/gpu_own.c:40`
 - Map evidence: none observed
   - `GM_POST` marker: src/asm/40_gpu_timing.asm:51
   - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
@@ -1334,7 +1334,7 @@ ea_skin.c - : HARDWARE EDGE AA for skinned characters, a dev-only EXPERIMENT. TE
 - Writes (candidate, includes pointer arguments): `ea_act`, `ea_cur`, `ea_ovr`, `ea_skin`, `ea_st`, `ea_sv`, `gown_cur`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): unknown / outside indexed frame paths
-- Ownership regions (ids do not imply order): `GOR_EASKIN=23 at src/gpu_own.c:55`
+- Ownership regions (ids do not imply order): `GOR_EASKIN=23 at src/gpu_own.c:56`
 - Map evidence: none observed
 
 ```mermaid
@@ -1405,7 +1405,7 @@ gocc.c - governor GPU OCCLUDER BUFFER (study, debug builds; included from occ.c 
 - Writes (candidate, includes pointer arguments): `best`, `gc_hist`, `gdc`, `gocc2_conv_cyc`, `gocc2_h`, `gocc2_late`, `gocc2_mid`, `gocc2_min`, `gocc2_posted`, `gocc2_read_cyc`, `gocc2_ready`, `gocc2_sky`, `gocc2_w`, `gocc3_agree`, `gocc3_cpu_near`, `gocc3_cyc`, `gocc3_gpu_near`, `gocc3_n`, `gocc3_skip`, `gocc3_tex`, `gocc4_cyc`, `gocc4_n`, `gocc4_nodata`, `gocc4_reproj`, `gocc4_same`, `gocc4_written`, `gocc_K`, `gocc_K1000`, `gocc_bad`, `gocc_clear_z`, `gocc_col`, `gocc_dsrc`, `gocc_dst`, `gocc_entry`, `gocc_entry2`, `gocc_have`, `gocc_have_frame`, `gocc_n`, `gocc_post_frame`, `gocc_raw`, `gocc_rd`, `gocc_read_cyc`, `gocc_ready`, `gocc_stage`, `gocc_state`, `gocc_sum`, `gocc_tgt`, `gocc_timeout_n`, `gocc_used`, `gocc_v0`, `gocc_v1`, `gocc_va`, `gocc_vsk`, `gocc_wait_cyc`, `gocc_zs`, `gpc`, `hiz_ok`, `i`, `k`, `ok` (+8; see source)
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_POST`, `GM_SKY`
-- Ownership regions (ids do not imply order): `GOR_GOCC=9 at src/gpu_own.c:45`
+- Ownership regions (ids do not imply order): `GOR_GOCC=9 at src/gpu_own.c:46`
 - Map evidence: none observed
   - `GM_SKY` marker: src/asm/40_gpu_timing.asm:30
   - `GM_POST` marker: src/asm/40_gpu_timing.asm:51
@@ -1438,7 +1438,7 @@ gpu_pass.c - (6): the EMPTY PASS (debug builds only: #included by occ.c under TE
 - Writes (candidate, includes pointer arguments): `gp_col`, `gp_ctx`, `gp_z`, `gpass_color`, `gpass_n`, `gpass_nomem`, `gpass_va`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_POST`
-- Ownership regions (ids do not imply order): `GOR_PASS=10 at src/gpu_own.c:46`
+- Ownership regions (ids do not imply order): `GOR_PASS=10 at src/gpu_own.c:47`
 - Map evidence: none observed
   - `GM_POST` marker: src/asm/40_gpu_timing.asm:51
 
@@ -1591,7 +1591,7 @@ occ_hyb.c - culler v2 HYBRID V1 (docs/modules/culler.md). #included by occ.c und
 - Writes (candidate, includes pointer arguments): `cF`, `cP`, `cU`, `front`, `gocc_stage`, `gov_occ_path`, `h`, `hiz_ok`, `hp`, `hr_h`, `hr_out`, `hr_q`, `hs_tab`, `hy_F`, `hy_body_inuse`, `hy_body_rlin`, `hy_col`, `hy_ctx`, `hy_ds_frame`, `hy_dummy`, `hy_e_fno`, `hy_ecam`, `hy_est_cpu`, `hy_est_hyb`, `hy_fr`, `hy_front_e`, `hy_gcal`, `hy_last_path`, `hy_late_w`, `hy_lock`, `hy_n`, `hy_ntri`, `hy_probe`, `hy_qdata`, `hy_rb_cyc`, `hy_rows`, `hy_slot_e`, `hy_slot_front`, `hy_slot_hits`, `hy_slot_k`, `hy_snap_fno`, `hy_snap_ib`, `hy_snap_map`, `hy_snap_ok`, `hy_snap_win`, `hy_sub_cyc`, `hy_vbh`, `hy_vsh`, `hy_z`, `hyb_bva`, `hyb_fl`, `hyb_margin`, `hyb_on`, `hyb_ri`, `hyb_ring`, `hyb_st`, `hyb_used`, `hyb_va`, `i`, `k` (+17; see source)
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_BSP1`, `GM_DC1`, `GM_DC2`, `GM_FLR`, `GM_FOG`, `GM_FXP`, `GM_LGT`, `GM_OBJ`, `GM_P1`, `GM_P2`, `GM_P3`, `GM_P4`, `GM_P6`, `GM_POST`, `GM_PREP`, `GM_PRESENT`, `GM_SCOPEA`, `GM_SCOPEB`, `GM_SHD`, `GM_SKY`, `GM_SPL`, `GM_TR1`, `GM_TR2`, `GM_TRS`, `GM_WAT`, `GM_WB`
-- Ownership regions (ids do not imply order): `GOR_HYB=24 at src/gpu_own.c:54`
+- Ownership regions (ids do not imply order): `GOR_HYB=24 at src/gpu_own.c:55`
 - Map evidence: none observed
   - `GM_WB` marker: src/asm/40_gpu_timing.asm:29
   - `GM_SKY` marker: src/asm/40_gpu_timing.asm:30
@@ -2189,7 +2189,7 @@ gpu_hybrid.c - the hybrid: 480P WIDE / DYNAMIC resolution (the 3D view at intern
 - Writes (candidate, includes pointer arguments): `at`, `g_aa1p`, `g_aa1x_pass`, `g_aa1x_va`, `g_hy_active`, `g_hy_k`, `g_hy_ok`, `g_hy_ou`, `g_hy_ov`, `g_hy_pitch`, `g_hy_surf`, `g_hy_va`, `g_res_cur`, `g_resolve_push`, `g_resolve_state`, `g_resolve_va`, `g_rtt_count`, `g_rtt_on`, `g_vp_on`, `g_vsk`, `h`, `i`, `ok`, `rtt_alias`, `rtt_alias_data`, `rtt_halo_bb`, `rtt_size`, `set_filter`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`, `GM_WB`
-- Ownership regions (ids do not imply order): `GOR_HYRT=19 at src/gpu_own.c:50`, `GOR_HYUP=17 at src/gpu_own.c:49`
+- Ownership regions (ids do not imply order): `GOR_HYRT=19 at src/gpu_own.c:51`, `GOR_HYUP=17 at src/gpu_own.c:50`
 - Map evidence: none observed
   - `GM_WB` marker: src/asm/40_gpu_timing.asm:29
   - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
@@ -2224,15 +2224,15 @@ flowchart LR
 ## src/gpu_own.c
 gpu_own.c - : D3D ownership layer (#included by occ.c after gpu_push.c, every flavour). Design:
 
-- Exports / asm entry labels (source candidates): `b42_clear`, `gown_begin`, `gown_bump`, `gown_clamp_rects`, `gown_clear`, `gown_clrfix`, `gown_dpc_hook`, `gown_end`, `gown_frame`, `gown_idle`, `gown_pbj_race`, `gown_rawok`, `gown_report`, `gown_res_begin`, `gown_res_end`, `gown_stamp`
-- Exported data (source candidates): `b42_magenta`, `gown_chk`, `gown_ck`, `gown_clrfix_n`, `gown_cov`, `gown_cov0`, `gown_cur`, `gown_dpc`, `gown_fatal`, `gown_fatal_ring`, `gown_fbold`, `gown_first`, `gown_fput`, `gown_gen`, `gown_gen_all`, `gown_put0`, `gown_ri`, `gown_ring`, `gown_scan_max`, `gown_tcen`, `gown_tlast`, `gown_unbound`, `gown_vp`
+- Exports / asm entry labels (source candidates): `b42_clear`, `gown_begin`, `gown_bump`, `gown_clamp_rects`, `gown_clear`, `gown_clr_hook`, `gown_clrfix`, `gown_dpc_hook`, `gown_end`, `gown_frame`, `gown_idle`, `gown_pbj_race`, `gown_rawok`, `gown_report`, `gown_res_begin`, `gown_res_end`, `gown_stamp`
+- Exported data (source candidates): `b42_magenta`, `gown_chk`, `gown_ck`, `gown_clr_pend`, `gown_clrfix_n`, `gown_cov`, `gown_cov0`, `gown_cur`, `gown_dpc`, `gown_fatal`, `gown_fatal_ring`, `gown_fbold`, `gown_first`, `gown_fput`, `gown_gen`, `gown_gen_all`, `gown_put0`, `gown_ri`, `gown_ring`, `gown_scan_max`, `gown_tcen`, `gown_tlast`, `gown_unbound`, `gown_vp`
 - Calls modules: `src/dev/occ_hyb.c`, `src/gpu_push.c`, `src/occ_pbj.c`, `src/occ_tests.c`
 - Called by modules: `src/asm/32_res_switch.asm`, `src/asm/34_msaa_resolve.asm`, `src/asm/40_gpu_timing.asm`, `src/asm/41_clear.asm`, `src/asm/49_gpu_markers.asm`, `src/dev/62_telem.asm`, `src/dev/burst.c`, `src/dev/cv0.c`, `src/dev/ea_skin.c`, `src/dev/gocc.c`, `src/dev/gpu_pass.c`, `src/dev/occ_hyb.c`, `src/dev/t0d.c`, `src/dev/telem.c`, `src/gpu_hybrid.c`, `src/gpu_resolve.c`, `src/gpu_span.c`, `src/hal/scis.c`, `src/occ_pbj.c`, `src/seam.c`, `src/shd_batch.c`
-- Reads (candidate): `at`, `b42_magenta`, `ff`, `gown_chk`, `gown_ck`, `gown_clrfix_n`, `gown_cov0`, `gown_cur`, `gown_dpc`, `gown_fatal`, `gown_fatal_ring`, `gown_fbo`, `gown_fbold`, `gown_first`, `gown_fput`, `gown_gen`, `gown_gen_all`, `gown_halo_rt`, `gown_put0`, `gown_rc`, `gown_res_ms`, `gown_ri`, `gown_ring`, `gown_rt0`, `gown_rth`, `gown_scan_max`, `gown_tcen`, `gown_unbound`, `gown_vp`, `gr`, `gs_clip`, `gs_open`, `gs_rect`, `gs_seen`, `gs_surf`, `h`, `i`, `k`, `occ_valid`, `ok`, `pbc_on`, `pbc_pool`, `pbc_pool_sz`, `pbj_cov`, `slot`, `v`
-- Writes (candidate, includes pointer arguments): `at`, `ff`, `gown_chk`, `gown_ck`, `gown_clrfix_n`, `gown_cov`, `gown_cov0`, `gown_cur`, `gown_dpc`, `gown_fbo`, `gown_fbold`, `gown_first`, `gown_fput`, `gown_gen`, `gown_gen_all`, `gown_put0`, `gown_rc`, `gown_res_ms`, `gown_ri`, `gown_ring`, `gown_rt0`, `gown_rth`, `gown_tcen`, `gown_tlast`, `gown_unbound`, `gown_vp`, `gr`, `gs_clip`, `gs_open`, `gs_rect`, `gs_seen`, `gs_surf`, `h`, `i`, `k`, `occ_valid`, `ok`, `pbc_on`, `pbc_pool`, `slot`, `v`
+- Reads (candidate): `at`, `b42_magenta`, `ff`, `gown_chk`, `gown_ck`, `gown_clr_color`, `gown_clr_pend`, `gown_clrfix_n`, `gown_cov0`, `gown_cur`, `gown_dpc`, `gown_fatal`, `gown_fatal_ring`, `gown_fbo`, `gown_fbold`, `gown_first`, `gown_fput`, `gown_gen`, `gown_gen_all`, `gown_halo_rt`, `gown_put0`, `gown_rc`, `gown_res_ms`, `gown_ri`, `gown_ring`, `gown_rt0`, `gown_rth`, `gown_scan_max`, `gown_tcen`, `gown_unbound`, `gown_vp`, `gr`, `gs_clip`, `gs_open`, `gs_rect`, `gs_seen`, `gs_surf`, `h`, `i`, `k`, `occ_valid`, `ok`, `pbc_on`, `pbc_pool`, `pbc_pool_sz`, `pbj_cov`, `slot`, `v`
+- Writes (candidate, includes pointer arguments): `at`, `ff`, `gown_chk`, `gown_ck`, `gown_clr_color`, `gown_clr_pend`, `gown_clrfix_n`, `gown_cov`, `gown_cov0`, `gown_cur`, `gown_dpc`, `gown_fbo`, `gown_fbold`, `gown_first`, `gown_fput`, `gown_gen`, `gown_gen_all`, `gown_put0`, `gown_rc`, `gown_res_ms`, `gown_ri`, `gown_ring`, `gown_rt0`, `gown_rth`, `gown_tcen`, `gown_tlast`, `gown_unbound`, `gown_vp`, `gr`, `gs_clip`, `gs_open`, `gs_rect`, `gs_seen`, `gs_surf`, `h`, `i`, `k`, `occ_valid`, `ok`, `pbc_on`, `pbc_pool`, `slot`, `v`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_BSP1`, `GM_DC1`, `GM_DC2`, `GM_FLR`, `GM_FOG`, `GM_FXP`, `GM_LGT`, `GM_OBJ`, `GM_P1`, `GM_P2`, `GM_P3`, `GM_P4`, `GM_P6`, `GM_POST`, `GM_PREP`, `GM_PRESENT`, `GM_SCOPEA`, `GM_SCOPEB`, `GM_SHD`, `GM_SKY`, `GM_SPL`, `GM_TR1`, `GM_TR2`, `GM_TRS`, `GM_WAT`, `GM_WB`
-- Ownership regions (ids do not imply order): `GOR_CLRFIX=2 at src/gpu_own.c:38`, `GOR_FRAME=15 at src/gpu_own.c:47`, `GOR_MASK=0 at src/gpu_own.c:57`, `GOR_PBJ=7 at src/gpu_own.c:43`, `GOR_RES=1 at src/gpu_own.c:37`
+- Ownership regions (ids do not imply order): `GOR_CLRFIX=2 at src/gpu_own.c:39`, `GOR_FRAME=15 at src/gpu_own.c:48`, `GOR_MASK=0 at src/gpu_own.c:58`, `GOR_PBJ=7 at src/gpu_own.c:44`, `GOR_RES=1 at src/gpu_own.c:38`
 - Map evidence: none observed
   - `GM_WB` marker: src/asm/40_gpu_timing.asm:29
   - `GM_SKY` marker: src/asm/40_gpu_timing.asm:30
@@ -2427,7 +2427,7 @@ gpu_resolve.c - the MSAA resolve surface, the per-frame resolve, the 1x composit
 - Writes (candidate, includes pointer arguments): `g_aa1x_count`, `g_aa1x_halo_bb`, `g_aa1x_on`, `g_aa1x_pres`, `g_aa1x_surf`, `g_aa1x_va`, `g_res_cur`, `g_resolve_count`, `g_resolve_frame_n`, `g_resolve_push`, `g_resolve_state`, `g_resolve_surf`, `g_resolve_va`, `g_vis_dbg_exp`, `g_vis_dbg_raw`, `g_vis_div`, `g_vis_late`, `g_vsk`, `i`, `pf_ps`, `pf_wait`, `vis_cache`, `vis_cnt`, `vis_pend`, `vis_ts`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_FLR`, `GM_PRESENT`
-- Ownership regions (ids do not imply order): `GOR_HYRT=19 at src/gpu_own.c:50`, `GOR_RESOLVE=16 at src/gpu_own.c:48`
+- Ownership regions (ids do not imply order): `GOR_HYRT=19 at src/gpu_own.c:51`, `GOR_RESOLVE=16 at src/gpu_own.c:49`
 - Map evidence: none observed
   - `GM_FLR` marker: src/asm/40_gpu_timing.asm:34
   - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54
@@ -2493,7 +2493,7 @@ gpu_span.c - (4): GPU span meter for mod passes (#included by occ.c after gpu_pu
 - Writes (candidate, includes pointer arguments): `gs_ent`, `gs_iss`, `gs_set`, `gspan_frames`, `gspan_miss`, `gspan_us`, `gspan_valid`
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_FLR`, `GM_POST`, `GM_PRESENT`, `GM_SKY`
-- Ownership regions (ids do not imply order): `GOR_SPAN=6 at src/gpu_own.c:42`
+- Ownership regions (ids do not imply order): `GOR_SPAN=6 at src/gpu_own.c:43`
 - Map evidence: none observed
   - `GM_SKY` marker: src/asm/40_gpu_timing.asm:30
   - `GM_FLR` marker: src/asm/40_gpu_timing.asm:34
@@ -3321,7 +3321,7 @@ seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric
 - Writes (candidate, includes pointer arguments): `ar`, `at`, `atf`, `best`, `cull_time`, `cv0_on`, `fx_corrupt`, `fx_pb`, `fz_state`, `fz_tab`, `g_vsm_win`, `gpass_on`, `gspan_us`, `gspan_valid`, `gsurf_perm_bytes`, `h`, `i`, `k`, `miss`, `occ_frame_no`, `occ_log`, `occ_log_n`, `occ_rng_alpha`, `occ_zb`, `ok`, `on`, `pf_seam_ovl`, `rng`, `sb_b`, `sc`, `se_abud`, `se_aleak`, `se_bootnc`, `se_bown`, `se_bs`, `se_bx`, `se_cam`, `se_cand`, `se_cbk`, `se_cbn`, `se_cbp`, `se_ccn`, `se_cfa`, `se_cfe`, `se_chead`, `se_cl`, `se_cnt`, `se_cnt2`, `se_cok`, `se_crb`, `se_crbad`, `se_csl`, `se_cur`, `se_cvbh`, `se_dc2`, `se_decl_r`, `se_dirty`, `se_fdrawn`, `se_fen`, `se_fene` (+117; see source)
 - Address references (indirect access unknown): none observed
 - Frame phases (call reachability, conditional): `GM_PRESENT`, `GM_SKY`
-- Ownership regions (ids do not imply order): `GOR_SCPOST=20 at src/gpu_own.c:51`, `GOR_SEAM=4 at src/gpu_own.c:40`
+- Ownership regions (ids do not imply order): `GOR_SCPOST=20 at src/gpu_own.c:52`, `GOR_SEAM=4 at src/gpu_own.c:41`
 - Map evidence: none observed
   - `GM_SKY` marker: src/asm/40_gpu_timing.asm:30
   - `GM_PRESENT` marker: src/asm/40_gpu_timing.asm:54

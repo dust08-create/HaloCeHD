@@ -147,6 +147,7 @@ cl_est	cl_est_ft
 clr_fix	gown_clrfix
 clr_fix	occ_xrest
 clr_fix	occ_xsave
+clr_hook	gown_clr_hook
 cm_frame	cm_unit
 cold_boot_handler	smc_reset_polled
 cold_boot_handler	telem_fatal_trap

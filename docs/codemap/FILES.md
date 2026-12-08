@@ -24,7 +24,7 @@
   tex_filter_hook, tf_eligible, settex_hook
 - `src/asm/40_gpu_timing.asm` (551 lines): GPU TIMING (PERF STATS overlay)
   t0d_rw, t0d_pr, cv0_p0, hyb_p0, gm_wb, gm_sky, gm_prep, gm_obj, gm_bsp1, gm_bsp1e, gm_lgt, gm_dc1, gm_shd, gm_dc2, gm_spl, gm_lmap, gm_p2, gm_p3, gm_p4, gm_trs, gm_p6, gm_bspe, gm_tr1, gm_wat, gm_tr2, gm_fog, gm_post, gm_common, scope_wrap, vsm_hook, nup_hook
-- `src/asm/41_clear.asm` (144 lines): A3: drop the redundant COLOUR clear of the main target at window
+- `src/asm/41_clear.asm` (107 lines): Colour clear of the main target (#592, D-arch-157/167): the decision is C (gpu_own.c gown_clr_hook / gown_clrfix).
   clr_hook, clr_fix, popts_hotkey
 - `src/asm/42_gov_glue_ab.asm` (342 lines): GOVERNOR (PERF OPTIMIZATIONS on): per-frame CPU time from the TSC.
   gov_tick, gov_step, stats_tier, stats_rec_free, popts_update
@@ -132,8 +132,8 @@
   gpu_ctx_save, gc_vs_reselect, gpu_ctx_vs_restore, gpu_vs_keep, gpu_vs_fix, gpu_ps_program, gpu_ctx_restore
 - `src/gpu_hybrid.c` (389 lines): gpu_hybrid.c - the hybrid: 480P WIDE / DYNAMIC resolution (the 3D view at internal resolution, HUD and menus at 720p) and the 480P ANA viewport map
   hy_arg, hy_scale_short, hy_pair, hy_snapshot, hy_apply, vp_scale_x, hy_enter, hybrid_ana, hybrid_alloc, hybrid_free, hy_rtt_begin, hy_rtt_end, hy_upscale, hy_upscale_entry, hy_rtt_present, hybrid_begin, hybrid_end, cine_overlay, vp_halo
-- `src/gpu_own.c` (596 lines): gpu_own.c - : D3D ownership layer (#included by occ.c after gpu_push.c, every flavour). Design:
-  gown_bump, gown_begin, gown_end, gown_landed, gown_rawok, gown_report, gown_idle, gown_stamp, gown_rt_size, gown_clamp_rects, gown_clear_real, gown_clear, gown_clrfix, b42_clear, gown_tkind, gown_unbind, gown_res_begin, gown_res_end, gown_ckf, gown_who, gown_inpage, gown_meth, gown_replay, gown_scan, gown_begin_chk, gown_region_done, gown_frame, gown_pbj_race, gown_dpc_hook, gown_ckf, gown_pbj_race
+- `src/gpu_own.c` (612 lines): gpu_own.c - : D3D ownership layer (#included by occ.c after gpu_push.c, every flavour). Design:
+  gown_bump, gown_begin, gown_end, gown_landed, gown_rawok, gown_report, gown_idle, gown_stamp, gown_rt_size, gown_clamp_rects, gown_clear_real, gown_clear, gown_clr_hook, gown_clrfix, b42_clear, gown_tkind, gown_unbind, gown_res_begin, gown_res_end, gown_ckf, gown_who, gown_inpage, gown_meth, gown_replay, gown_scan, gown_begin_chk, gown_region_done, gown_frame, gown_pbj_race, gown_dpc_hook, gown_ckf, gown_pbj_race
 - `src/gpu_push.c` (98 lines): gpu_push.c - (3): bounded-chunk push-buffer writer on top of D3D's MakeSpace (R-B6; #included by
   push_begin, push_emit, push_hdr, push_end, push_packet, push_data, push_kick
 - `src/gpu_quad.c` (48 lines): gpu_quad.c - (5): screen-space quad through D3D's immediate-mode Begin / SetVertexData / End (#included by
@@ -262,7 +262,7 @@
   check, Kernel, slot, vm, mmq, dv_live, rd, wr, cfn, boot, st, held_pages, game_seen, lg, live, peak, stock_call, vmcall, setvm
 - `tests/emu_relcrash.py` (88 lines): !/usr/bin/env python3
   check, exports, place, Bus, run
-- `tests/emu_res.py` (1160 lines): !/usr/bin/env python3
+- `tests/emu_res.py` (1197 lines): !/usr/bin/env python3
   Syms, load_syms, Emu, sites, stockbytes, apply, createtex, getsurf, quad2, hy_ctx, hy_state, hy_run, present_tail, kalloc2, ifb, frames, model, model60, st_lines, st_page, st_lv, press
 - `tests/emu_telem.py` (1236 lines): !/usr/bin/env python3
   _virt_tsc, _intr, check, _occ, sendto, txq, recvfrom, _exalloc, hello, cmd, frame, kpoke, wpoke, _code_store, _ro_store, ro_wpoke, kexport, k_create, k_write, k_read, k_qinfo, k_close, k_flush, k_setinfo, hang_run, up, scene_p, scn, snap, untouched, stray, xstate, tick, inp, xget, vp_set, vp_want, vp_inj, vp_n, xgdc_stub ...

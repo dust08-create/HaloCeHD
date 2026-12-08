@@ -96,7 +96,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **ab_slots** — asm data;
   - Allocation / declaration / doc: `src/asm/42_gov_glue_ab.asm:309`; owner: `src/asm/42_gov_glue_ab.asm`; size/formula: <code>(1) * (2) * <span title="4 bytes">4 B</span> + (1) * (2) * <span title="4 bytes">4 B</span></code>
   - Flavour: (defined(TELEM)) \|\| (!(defined(TELEM))); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/31_present_pacing.asm:17 present_hook (address; indirect access unknown)`, `src/asm/41_clear.asm:81 popts_hotkey`, `src/asm/61_stats.asm:52 stats_build (address; indirect access unknown)`, `src/dev/62_telem.asm:19 telem_boot`
+  - Readers (candidate): `src/asm/31_present_pacing.asm:17 present_hook (address; indirect access unknown)`, `src/asm/41_clear.asm:44 popts_hotkey`, `src/asm/61_stats.asm:52 stats_build (address; indirect access unknown)`, `src/dev/62_telem.asm:19 telem_boot`
   - Writers (candidate): `src/asm/31_present_pacing.asm:17 present_hook (address; indirect access unknown)`, `src/asm/61_stats.asm:52 stats_build (address; indirect access unknown)`
 - **s_ab_outl** — asm data;
   - Allocation / declaration / doc: `src/asm/42_gov_glue_ab.asm:319`; owner: `src/asm/42_gov_glue_ab.asm`; size/formula: <code>(1) * (bytes(&#x27;OUTLINE&#x27;, 0)) * <span title="1 bytes">1 B</span></code>
@@ -499,8 +499,8 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **OCC_pbc_pool** — allocation via ptr_MmAllocateContiguous;
   - Allocation / declaration / doc: `src/asm/53_cpu_levers.asm:85`; owner: `src/asm/53_cpu_levers.asm`; size/formula: `PBC_POOL_BYTES`
   - Flavour: all; lifetime: unknown (inspect free/reset path)
-  - Readers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/occ_pbj.c:103 pbj_new`, `src/occ_pbj.c:165 pbj_pick`
-  - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`
+  - Readers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:462 gown_replay`, `src/gpu_own.c:487 gown_scan`, `src/occ_pbj.c:103 pbj_new`, `src/occ_pbj.c:165 pbj_pick`
+  - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:462 gown_replay`, `src/gpu_own.c:487 gown_scan`
 
 ## src/asm/60_debug_tools.asm
 
@@ -2323,7 +2323,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
   - Allocation / declaration / doc: `src/fsx.c:665`; owner: `src/fsx.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (!(!defined(FX_DEV))); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/asm/35_hybrid_480w.asm:106 cine_overlay_hook (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:38 hy_rtt_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:47 hy_rtt_present (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:54 hy_upscale (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:98 hybrid_end (address; indirect access unknown)`, `src/dev/telem.c:709 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:183 fx_io`, `src/fsx.c:197 fx_aread`, `src/fsx.c:639 fx_slot_write`, `src/gpu_hybrid.c:121 hy_enter`, `src/gpu_hybrid.c:130 hybrid_ana`, `src/gpu_hybrid.c:182 hy_rtt_begin`, `src/gpu_hybrid.c:232 hy_upscale`, `src/gpu_hybrid.c:309 hy_upscale_entry`, `src/gpu_hybrid.c:315 hy_rtt_present`, `src/gpu_hybrid.c:322 hybrid_begin` (+16; see source)
-  - Writers (candidate): `src/asm/35_hybrid_480w.asm:106 cine_overlay_hook (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:38 hy_rtt_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:47 hy_rtt_present (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:54 hy_upscale (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:98 hybrid_end (address; indirect access unknown)`, `src/dev/telem.c:709 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:639 fx_slot_write`, `src/gpu_hybrid.c:130 hybrid_ana`, `src/gpu_hybrid.c:309 hy_upscale_entry`, `src/gpu_hybrid.c:315 hy_rtt_present`, `src/gpu_hybrid.c:322 hybrid_begin`, `src/gpu_hybrid.c:359 hybrid_end`, `src/gpu_hybrid.c:373 cine_overlay`, `src/gpu_own.c:205 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload` (+11; see source)
+  - Writers (candidate): `src/asm/35_hybrid_480w.asm:106 cine_overlay_hook (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:38 hy_rtt_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:47 hy_rtt_present (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:54 hy_upscale (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:65 hybrid_begin (address; indirect access unknown)`, `src/asm/35_hybrid_480w.asm:98 hybrid_end (address; indirect access unknown)`, `src/dev/telem.c:709 tl_dir`, `src/fb_pool.c:61 fb_pool_alloc`, `src/fsx.c:639 fx_slot_write`, `src/gpu_hybrid.c:130 hybrid_ana`, `src/gpu_hybrid.c:309 hy_upscale_entry`, `src/gpu_hybrid.c:315 hy_rtt_present`, `src/gpu_hybrid.c:322 hybrid_begin`, `src/gpu_hybrid.c:359 hybrid_end`, `src/gpu_hybrid.c:373 cine_overlay`, `src/gpu_own.c:206 gown_rt_size`, `src/hal/rt.c:15 rt_current`, `src/seam.c:1836 se_cload` (+11; see source)
 
 ## src/gov.c
 
@@ -2665,120 +2665,120 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 ## src/gpu_own.c
 
 - **gr** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:566`; owner: `src/gpu_own.c`; size/formula: `sizeof(gr) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/gpu_own.c:582`; owner: `src/gpu_own.c`; size/formula: `sizeof(gr) (inferred array bounds)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:563 gown_dpc_hook`
-  - Writers (candidate): `src/gpu_own.c:563 gown_dpc_hook`
+  - Readers (candidate): `src/gpu_own.c:579 gown_dpc_hook`
+  - Writers (candidate): `src/gpu_own.c:579 gown_dpc_hook`
 - **ff** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:567`; owner: `src/gpu_own.c`; size/formula: `sizeof(ff) (inferred array bounds)`
+  - Allocation / declaration / doc: `src/gpu_own.c:583`; owner: `src/gpu_own.c`; size/formula: `sizeof(ff) (inferred array bounds)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:563 gown_dpc_hook`
-  - Writers (candidate): `src/gpu_own.c:563 gown_dpc_hook`
+  - Readers (candidate): `src/gpu_own.c:579 gown_dpc_hook`
+  - Writers (candidate): `src/gpu_own.c:579 gown_dpc_hook`
 - **gown_gen** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:109`; owner: `src/gpu_own.c`; size/formula: `(GOG_N) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:110`; owner: `src/gpu_own.c`; size/formula: `(GOG_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:122 gown_bump`
-  - Writers (candidate): `src/gpu_own.c:122 gown_bump`
+  - Readers (candidate): `src/gpu_own.c:123 gown_bump`
+  - Writers (candidate): `src/gpu_own.c:123 gown_bump`
 - **gown_vp** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:110`; owner: `src/gpu_own.c`; size/formula: `(6) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:111`; owner: `src/gpu_own.c`; size/formula: `(6) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:144 gown_end`
-  - Writers (candidate): `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:346 gown_res_begin`
+  - Readers (candidate): `src/gpu_own.c:145 gown_end`
+  - Writers (candidate): `src/gpu_own.c:130 gown_begin`, `src/gpu_own.c:362 gown_res_begin`
 - **gown_ck** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:111`; owner: `src/gpu_own.c`; size/formula: `(GOK_N) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:112`; owner: `src/gpu_own.c`; size/formula: `(GOK_N) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:168 gown_rawok`, `src/gpu_own.c:381 gown_ckf`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/gpu_own.c:502 gown_begin_chk`, `src/gpu_own.c:519 gown_region_done`, `src/gpu_own.c:541 gown_frame`, `src/gpu_own.c:551 gown_pbj_race`, `src/gpu_own.c:563 gown_dpc_hook`
-  - Writers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:129 gown_begin`, `src/gpu_own.c:168 gown_rawok`, `src/gpu_own.c:381 gown_ckf`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/gpu_own.c:541 gown_frame`, `src/gpu_own.c:551 gown_pbj_race`
-- **gown_rc** — array; 0 none open, n exact tile-run rects (at most 16), -1 mostly open = the full clear)
-  - Allocation / declaration / doc: `src/gpu_own.c:275`; owner: `src/gpu_own.c`; size/formula: `(16 * 4) * sizeof(s32)`
+  - Readers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:130 gown_begin`, `src/gpu_own.c:169 gown_rawok`, `src/gpu_own.c:397 gown_ckf`, `src/gpu_own.c:462 gown_replay`, `src/gpu_own.c:487 gown_scan`, `src/gpu_own.c:518 gown_begin_chk`, `src/gpu_own.c:535 gown_region_done`, `src/gpu_own.c:557 gown_frame`, `src/gpu_own.c:567 gown_pbj_race`, `src/gpu_own.c:579 gown_dpc_hook`
+  - Writers (candidate): `src/asm/49_gpu_markers.asm:137 gpu_mark`, `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:130 gown_begin`, `src/gpu_own.c:169 gown_rawok`, `src/gpu_own.c:397 gown_ckf`, `src/gpu_own.c:462 gown_replay`, `src/gpu_own.c:487 gown_scan`, `src/gpu_own.c:557 gown_frame`, `src/gpu_own.c:567 gown_pbj_race`
+- **gown_rc** — array;
+  - Allocation / declaration / doc: `src/gpu_own.c:289`; owner: `src/gpu_own.c`; size/formula: `(16 * 4) * sizeof(s32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:276 gown_clrfix`
-  - Writers (candidate): `src/gpu_own.c:276 gown_clrfix`
+  - Readers (candidate): `src/gpu_own.c:290 gown_clrfix`
+  - Writers (candidate): `src/gpu_own.c:290 gown_clrfix`
 - **gown_tcen** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:316`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:332`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:335 gown_unbind`
-  - Writers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:335 gown_unbind`
+  - Readers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:351 gown_unbind`
+  - Writers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:351 gown_unbind`
 - **gown_tlast** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:316`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:332`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): `src/dev/telem.c:1071 tl_freport`
-  - Writers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:335 gown_unbind`
+  - Writers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:351 gown_unbind`
 - **gown_fbold** — array; memory / other (bitmap); the last switch's 4 stage pointers
-  - Allocation / declaration / doc: `src/gpu_own.c:318`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:334`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:502 gown_begin_chk`
-  - Writers (candidate): `src/gpu_own.c:346 gown_res_begin`
+  - Readers (candidate): `src/gpu_own.c:518 gown_begin_chk`
+  - Writers (candidate): `src/gpu_own.c:362 gown_res_begin`
 - **gown_halo_rt** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:319`; owner: `src/gpu_own.c`; size/formula: `(9) * sizeof(const u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:335`; owner: `src/gpu_own.c`; size/formula: `(9) * sizeof(const u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:321 gown_tkind`
+  - Readers (candidate): `src/gpu_own.c:337 gown_tkind`
   - Writers (candidate): none observed
 - **gown_fbo** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:320`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(const u16)`
+  - Allocation / declaration / doc: `src/gpu_own.c:336`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(const u16)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:321 gown_tkind`, `src/gpu_own.c:346 gown_res_begin`, `src/gpu_own.c:502 gown_begin_chk`
-  - Writers (candidate): `src/gpu_own.c:321 gown_tkind`, `src/gpu_own.c:346 gown_res_begin`, `src/gpu_own.c:502 gown_begin_chk`
+  - Readers (candidate): `src/gpu_own.c:337 gown_tkind`, `src/gpu_own.c:362 gown_res_begin`, `src/gpu_own.c:518 gown_begin_chk`
+  - Writers (candidate): `src/gpu_own.c:337 gown_tkind`, `src/gpu_own.c:362 gown_res_begin`, `src/gpu_own.c:518 gown_begin_chk`
 - **gown_first** — array; gown_chk (declared above) - poke: 0 off, 1 rules + region scan, 2 + frame scan
-  - Allocation / declaration / doc: `src/gpu_own.c:372`; owner: `src/gpu_own.c`; size/formula: `(8) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:388`; owner: `src/gpu_own.c`; size/formula: `(8) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:381 gown_ckf`
-  - Writers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:381 gown_ckf`
+  - Readers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:397 gown_ckf`
+  - Writers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:397 gown_ckf`
 - **gown_ring** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:373`; owner: `src/gpu_own.c`; size/formula: `(32) * (4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:389`; owner: `src/gpu_own.c`; size/formula: `(32) * (4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:393 gown_who`, `src/gpu_own.c:519 gown_region_done`, `src/gpu_own.c:563 gown_dpc_hook`
-  - Writers (candidate): `src/gpu_own.c:393 gown_who`
+  - Readers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:409 gown_who`, `src/gpu_own.c:535 gown_region_done`, `src/gpu_own.c:579 gown_dpc_hook`
+  - Writers (candidate): `src/gpu_own.c:409 gown_who`
 - **gown_dpc** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:374`; owner: `src/gpu_own.c`; size/formula: `(24) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:390`; owner: `src/gpu_own.c`; size/formula: `(24) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:563 gown_dpc_hook`
-  - Writers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:563 gown_dpc_hook`
+  - Readers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:579 gown_dpc_hook`
+  - Writers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:579 gown_dpc_hook`
 - **gown_fatal** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:375`; owner: `src/gpu_own.c`; size/formula: `(24) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:391`; owner: `src/gpu_own.c`; size/formula: `(24) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:563 gown_dpc_hook`
+  - Readers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:579 gown_dpc_hook`
   - Writers (candidate): `src/dev/telem.c:1071 tl_freport`
 - **gown_fatal_ring** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:375`; owner: `src/gpu_own.c`; size/formula: `(32) * (4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:391`; owner: `src/gpu_own.c`; size/formula: `(32) * (4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:563 gown_dpc_hook`
+  - Readers (candidate): `src/dev/telem.c:1071 tl_freport`, `src/gpu_own.c:579 gown_dpc_hook`
   - Writers (candidate): none observed
 - **gs_clip** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:377`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:393`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:414 gown_meth`
-  - Writers (candidate): `src/gpu_own.c:414 gown_meth`
+  - Readers (candidate): `src/gpu_own.c:430 gown_meth`
+  - Writers (candidate): `src/gpu_own.c:430 gown_meth`
 - **gs_rect** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:377`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:393`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:414 gown_meth`
-  - Writers (candidate): `src/gpu_own.c:414 gown_meth`
+  - Readers (candidate): `src/gpu_own.c:430 gown_meth`
+  - Writers (candidate): `src/gpu_own.c:430 gown_meth`
 - **gs_surf** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:377`; owner: `src/gpu_own.c`; size/formula: `(3) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:393`; owner: `src/gpu_own.c`; size/formula: `(3) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:519 gown_region_done`
-  - Writers (candidate): `src/gpu_own.c:414 gown_meth`, `src/gpu_own.c:519 gown_region_done`
+  - Readers (candidate): `src/gpu_own.c:535 gown_region_done`
+  - Writers (candidate): `src/gpu_own.c:430 gown_meth`, `src/gpu_own.c:535 gown_region_done`
 - **gown_rt0** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:378`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:394`; owner: `src/gpu_own.c`; size/formula: `(2) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:519 gown_region_done`
-  - Writers (candidate): `src/gpu_own.c:502 gown_begin_chk`, `src/gpu_own.c:519 gown_region_done`
+  - Readers (candidate): `src/gpu_own.c:535 gown_region_done`
+  - Writers (candidate): `src/gpu_own.c:518 gown_begin_chk`, `src/gpu_own.c:535 gown_region_done`
 - **gown_rth** — array;
-  - Allocation / declaration / doc: `src/gpu_own.c:379`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:395`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:502 gown_begin_chk`
-  - Writers (candidate): `src/gpu_own.c:502 gown_begin_chk`, `src/gpu_own.c:519 gown_region_done`
+  - Readers (candidate): `src/gpu_own.c:518 gown_begin_chk`
+  - Writers (candidate): `src/gpu_own.c:518 gown_begin_chk`, `src/gpu_own.c:535 gown_region_done`
 - **gown_cov** — array; every Present (telem.c): mode 2 scans the frame's words since the last Present, attributing each violation
-  - Allocation / declaration / doc: `src/gpu_own.c:539`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:555`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
   - Readers (candidate): none observed
-  - Writers (candidate): `src/gpu_own.c:541 gown_frame`
+  - Writers (candidate): `src/gpu_own.c:557 gown_frame`
 - **gown_cov0** — array; every Present (telem.c): mode 2 scans the frame's words since the last Present, attributing each violation
-  - Allocation / declaration / doc: `src/gpu_own.c:539`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
+  - Allocation / declaration / doc: `src/gpu_own.c:555`; owner: `src/gpu_own.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: (defined(TELEM)); lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:541 gown_frame`
-  - Writers (candidate): `src/gpu_own.c:541 gown_frame`
+  - Readers (candidate): `src/gpu_own.c:557 gown_frame`
+  - Writers (candidate): `src/gpu_own.c:557 gown_frame`
 
 ## src/gpu_quad.c
 
@@ -3079,12 +3079,12 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **pbc_pool** — global;
   - Allocation / declaration / doc: `src/occ_pbj.c:37`; owner: `src/occ_pbj.c`; size/formula: `sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/occ_pbj.c:103 pbj_new`, `src/occ_pbj.c:165 pbj_pick`
-  - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`
+  - Readers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:462 gown_replay`, `src/gpu_own.c:487 gown_scan`, `src/occ_pbj.c:103 pbj_new`, `src/occ_pbj.c:165 pbj_pick`
+  - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`, `src/gpu_own.c:462 gown_replay`, `src/gpu_own.c:487 gown_scan`
 - **pbc_pool_sz** — global;
   - Allocation / declaration / doc: `src/occ_pbj.c:37`; owner: `src/occ_pbj.c`; size/formula: `sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:446 gown_replay`, `src/gpu_own.c:471 gown_scan`, `src/occ_pbj.c:103 pbj_new`
+  - Readers (candidate): `src/gpu_own.c:462 gown_replay`, `src/gpu_own.c:487 gown_scan`, `src/occ_pbj.c:103 pbj_new`
   - Writers (candidate): `src/asm/53_cpu_levers.asm:69 div_hook`
 - **pbj_t5** — array;
   - Allocation / declaration / doc: `src/occ_pbj.c:45`; owner: `src/occ_pbj.c`; size/formula: `(8) * sizeof(u32)`
@@ -3094,7 +3094,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - **pbj_cov** — array; the index counts of each; fresh = total - replay (the stock copy: ~count / 2 + count / 1022 + 1 ring dwords written by the CPU).
   - Allocation / declaration / doc: `src/occ_pbj.c:163`; owner: `src/occ_pbj.c`; size/formula: `(4) * sizeof(u32)`
   - Flavour: all; lifetime: boot (static storage; contents may change each frame)
-  - Readers (candidate): `src/gpu_own.c:541 gown_frame`, `src/occ_pbj.c:165 pbj_pick`
+  - Readers (candidate): `src/gpu_own.c:557 gown_frame`, `src/occ_pbj.c:165 pbj_pick`
   - Writers (candidate): `src/occ_pbj.c:165 pbj_pick`
 - **pbc_t** — allocation via EXALLOC_OCC;
   - Allocation / declaration / doc: `src/occ_pbj.c:127`; owner: `src/occ_pbj.c`; size/formula: `PBC_N * sizeof(struct pbc_e)`
@@ -4790,7 +4790,7 @@ Lifetimes marked hint need free/reset-path review; static storage persists from 
 - `gov_gf_ord` at `src/gov.c:980` ((GF_NP) * sizeof(u8))
 - `mm_t0` at `src/gpu_arena.c:305` ((5u * MM_NB) * sizeof(struct gsurf))
 - `mm_t1` at `src/gpu_arena.c:305` ((5u * MM_NBM) * sizeof(struct gsurf))
-- `gown_cov` at `src/gpu_own.c:539` ((4) * sizeof(u32))
+- `gown_cov` at `src/gpu_own.c:555` ((4) * sizeof(u32))
 - `occ_pdbg` at `src/occ_objects.c:241` ((8) * sizeof(s32))
 - `pf_t0` at `src/pf.c:122` ((PF_NS) * sizeof(u32))
 - `pf_w0` at `src/pf.c:122` ((PF_NS) * sizeof(u32))
