@@ -7,7 +7,6 @@ import os
 import struct
 import sys
 import tempfile
-import threading
 import time
 import unittest
 from contextlib import redirect_stderr
@@ -94,11 +93,13 @@ class Ready(Base):
 
     def test_the_new_build_answering_late_ends_the_wait_and_only_then_are_symbols_read(s):
         s.pong('t_old_build')
-        def deploy_then_new_image(cmd, *a, **k):
-            threading.Timer(0.15, lambda: s.pong(TAG)).start(); return {'steps': []}              # the new image answers 0.15 s after the deploy returned
-        s.agent = deploy_then_new_image
-        out, err = s.run_ensure(); r = out['ready']                    # (the console's tripwire raises if a symbol is resolved before the pong names TAG)
-        s.assertIs(r['drawn'], True); s.assertGreaterEqual(r['waited_s'], 0.1); s.assertEqual(r['reads'], 1)
+        naps = []
+        def nap(t):                                                    # the new image answers after the third poll of the wait (counted, not timed: a loaded host cannot move it)
+            naps.append(t)
+            if naps.count(1.0) == 3: s.pong(TAG)
+        with mock.patch.object(hw, 'nap', nap): out, err = s.run_ensure()
+        r = out['ready']                                               # (the console's tripwire raises if a symbol is resolved before the pong names TAG)
+        s.assertIs(r['drawn'], True); s.assertEqual(naps.count(1.0), 3); s.assertEqual(r['reads'], 1)       # 3 one-second polls for the pong; the view's own gap naps (0.4) come after
 
     def test_a_console_that_never_answers_runs_the_real_settle_once_and_leaves_no_marker(s):
         def deploy_then_silence(cmd, wait=30, resumable=False, retries=0, io_s=0.0, **a):
