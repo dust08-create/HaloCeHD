@@ -109,33 +109,12 @@ def step_end(rc):
     w = SL.end(rc); print('<< rc %s, %.1f s' % (rc, w), flush=True)
 try: plan_rows = _rows if fit_check and not at else IJ.fit_plan(hw, cmds, restore_tag, cmd_at)[0]   # #567: the later steps' price, for the re-attach check (the same snapshot as the fit check when there was one)
 except Exception: plan_rows = [(' '.join(x), _price(x)) for x in cmds]
-def run_step(c):
-    """#567: one hw.py call of a step with its output echoed live and kept: (rc, text)"""
-    p = subprocess.Popen([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', creationflags=hw.DS.win_flags())
-    keep = []
-    for ln in p.stdout: sys.stdout.write(ln); sys.stdout.flush(); keep.append(ln)
-    return p.wait(), ''.join(keep)
 prof = SP.JobProfile(SP.HwConsole(hw), out=lambda m: print(m, flush=True))     # #283: `profile stock|owner|status`; what it changed goes back below
+def profile_step(args):
+    hw.OWNER, hw.TOKEN = 'pm', t                                               # (in this process: the peeks and pokes of the profile run under the job's lease)
+    return prof.command(args)
 try:
-    for si, c in enumerate(cmds, 1):
-        print('>>', ' '.join(c), flush=True)
-        if c[0] == 'keep': continue
-        SL.begin(si, c)                                                            # #526: the step's wall, its step_wall.tsv row and the live <job>.progress.json
-        if c[0] == 'sleep': time.sleep(float(c[1])); step_end(0); continue
-        if c[0] == 'profile':
-            hw.OWNER, hw.TOKEN = 'pm', t                                           # (in this process: the peeks and pokes of the profile run under the job's lease)
-            rc = prof.command(c[1:]); step_end(rc)
-            if rc: break
-            continue
-        if crash_hunt and c[0] == 'ensure_build' and '--require-deployed' not in c: c = c + ['--require-deployed']
-        k = cmd_at(c)
-        if c[k] == 'scene-load': c = c[:k] + ['scene-prepare'] + c[k + 1:]
-        if c[k] == 'ensure_build':                                                 # #567: a Pending ensure_build attaches again while the job's soft end allows (each call waits at most one step cap)
-            soft = float(env['HW_JOB_SOFT']) if env.get('HW_JOB_SOFT') else None
-            rc = IJ.run_attaching(hw, lambda: run_step(c), c, k, soft, sum(s for _, s in plan_rows[si:]), lambda m: print(m, flush=True))
-        else: rc = subprocess.call([sys.executable, os.path.join(MOD, 'tools', 'hw.py')] + c, cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=hw.DS.win_flags())
-        step_end(rc)
-        if rc: break
+    rc = IJ.run_steps(hw, cmds, cmd_at, plan_rows, env, [sys.executable, os.path.join(MOD, 'tools', 'hw.py')], lambda m: print(m, flush=True), SL.begin, step_end, profile=profile_step, crash_hunt=crash_hunt)   # #567: the step loop lives in img319_job (the host test runs it)
 except Exception as e:                                                         # (an OSError from subprocess.call, a bad sleep argument): the rc stays failed, the restore and the release below still run
     print('job error', repr(e), flush=True); rc = rc or 1
     if SL.cur: step_end(rc)                                                    # (the step that raised still gets its row)

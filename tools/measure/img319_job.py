@@ -307,7 +307,7 @@ def deployed_state(hw):
 
 
 ALREADY_RUNS = 'the console already runs'                                       # the start of the ensure_prices reason of an ensure_build that deploys nothing
-ATTACH_S = 20.0                                                                 # #567: one re-attach of a Pending ensure_build in a job: the new hw.py process, its checks and the lease read (the deploy's own wait is already in the deploy price)
+ATTACH_S = 20.0                                                                 # #567: an ESTIMATE, not measured (replace it with the measured start-up of hw.py once a real attach is on record): one re-attach of a Pending ensure_build in a job: the new hw.py process, its checks and the lease read (the deploy's own wait is already in the deploy price)
 
 
 def attach_extra(hw, price):
@@ -333,7 +333,44 @@ def run_attaching(hw, call, c, k, soft, later_s, say, now=None):
         attaches += 1
 
 
-ATTACH_MIN_S = 60.0                                                            # #567: no re-attach when less than this is left (after the later steps' own price) before the job's soft end
+def run_step(hw, hwpy, c, env, out=None):
+    """#567: one hw.py call of a step (`hwpy` = the interpreter and hw.py argv prefix) with its output echoed live to `out` (default sys.stdout) and kept: (rc, text)"""
+    import subprocess
+    out = out or sys.stdout
+    p = subprocess.Popen(list(hwpy) + c, cwd=MOD, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', creationflags=hw.DS.win_flags())
+    keep = []
+    for ln in p.stdout: out.write(ln); out.flush(); keep.append(ln)
+    return p.wait(), ''.join(keep)
+
+
+def run_steps(hw, cmds, cmd_at, plan_rows, env, hwpy, say, begin, end, sleep=time.sleep, profile=None, crash_hunt=False):
+    """#567: the step loop of hw_cmds_job (extracted so the host test runs the real one): returns the rc of the last step run (the first failing one stops the loop).
+    begin(si, c) / end(rc) are the step log hooks, `profile(args)` runs a `profile` step, `plan_rows[si:]` are the later steps' fit prices (si counts from 1), the job's soft end is env['HW_JOB_SOFT'].
+    An ensure_build goes through run_attaching; any other hw.py step is one call whose output goes straight through"""
+    import subprocess
+    rc = 0
+    for si, c in enumerate(cmds, 1):
+        say('>> ' + ' '.join(c))
+        if c[0] == 'keep': continue
+        begin(si, c)
+        if c[0] == 'sleep': sleep(float(c[1])); end(0); continue
+        if c[0] == 'profile':
+            rc = profile(c[1:]); end(rc)
+            if rc: break
+            continue
+        if crash_hunt and c[0] == 'ensure_build' and '--require-deployed' not in c: c = c + ['--require-deployed']
+        k = cmd_at(c)
+        if c[k] == 'scene-load': c = c[:k] + ['scene-prepare'] + c[k + 1:]
+        if c[k] == 'ensure_build':                                                 # a Pending ensure_build attaches again while the job's soft end allows (each call waits at most one step cap)
+            soft = float(env['HW_JOB_SOFT']) if env.get('HW_JOB_SOFT') else None
+            rc = run_attaching(hw, lambda: run_step(hw, hwpy, c, env), c, k, soft, sum(s for _, s in plan_rows[si:]), say)
+        else: rc = subprocess.call(list(hwpy) + c, cwd=MOD, env=env, stdout=sys.stdout, stderr=subprocess.STDOUT, creationflags=hw.DS.win_flags())
+        end(rc)
+        if rc: break
+    return rc
+
+
+ATTACH_MIN_S = 60.0                                                           # #567: no re-attach when less than this is left (after the later steps' own price) before the job's soft end
 ATTACH_MAX = 3                                                                  # #567: re-attaches of one ensure_build when the job has no soft end (a hand run)
 
 

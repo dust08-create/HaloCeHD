@@ -2821,7 +2821,27 @@ def _sidecar_tag(tag):
     return t if isinstance(t, str) and t else None
 
 
+READY_FILE = 'deploy_ready.txt'
+
+
+def _ready_seen(cid):
+    """#567: True when the #531 readiness wait of deploy `cid` ended drawn (its id is a line of agent/deploy_ready.txt). The marker of a deploy whose readiness is unconfirmed: a deploy that ended in the gap
+    between a Pending cut and the re-call (nobody attached to it), or one sent by another tool, has no line, so the next ensure_build of that build waits for the console once (cheap when it is up)"""
+    try:
+        with open(P(READY_FILE)) as f: return cid in f.read().split()
+    except OSError: return False
+
+
+def _ready_mark(cid):
+    """#567: record that deploy `cid` was seen ready (best effort: a failed write only means one more cheap readiness wait later)"""
+    try:
+        with open(P(READY_FILE), 'a') as f: f.write(cid + '\n')
+    except OSError: pass
+
+
 BUILD_EXTS = ('.xbe', '.map', '.syms', '.nm', '.json')
+STAGE_QUIET_S = 10.0                                               # #567: a worktree .xbe touched less than this long ago may still be linking
+STAGE_SKEW_S = 5.0                                                 # #567: the .xbe and the newest sidecar of one build are written within this many s of each other
 
 
 def worktree_root():
@@ -2846,10 +2866,19 @@ def stage_worktree_build(tag):
     if len(hits) > 1: raise NotSent('not sent: build %s is in %d worktrees (%s): ambiguous, copy the right one into builds/ by hand' % (tag, len(hits), ', '.join('wt/' + os.path.relpath(h, wt).split(os.sep)[0] for h in hits)))
     src = os.path.dirname(hits[0]); gone = [e for e in BUILD_EXTS if not os.path.isfile(os.path.join(src, tag + e))]
     if gone: raise NotSent('not sent: worktree build %s lacks %s: build it completely first' % (hits[0], ', '.join(tag + e for e in gone)))
-    os.makedirs(dst, exist_ok=True)
+    st = os.stat(hits[0]); now = time.time()
+    if now - st.st_mtime < STAGE_QUIET_S: raise NotSent('not sent: worktree build %s was written %.0f s ago (under %.0f s): it may still be linking, try again in a moment' % (hits[0], max(0.0, now - st.st_mtime), STAGE_QUIET_S))
+    newest = max(os.stat(os.path.join(src, tag + e)).st_mtime for e in BUILD_EXTS[1:])
+    if abs(newest - st.st_mtime) > STAGE_SKEW_S: raise NotSent('not sent: worktree build %s: the .xbe and its newest sidecar differ by %.0f s (over %.0f s): mixed builds, rebuild it' % (hits[0], abs(newest - st.st_mtime), STAGE_SKEW_S))
+    try: os.makedirs(dst, exist_ok=True)
+    except OSError as e: raise HwError('ensure_build: cannot create %s: %s' % (dst, e))
     for e in BUILD_EXTS[1:] + BUILD_EXTS[:1]:                          # the .xbe last: it is the "this build exists" marker
-        tmp = os.path.join(dst, tag + e + '.stage'); shutil.copy2(os.path.join(src, tag + e), tmp); os.replace(tmp, os.path.join(dst, tag + e))
-    st = os.stat(hits[0])
+        tmp = os.path.join(dst, '%s%s.stage%d' % (tag, e, os.getpid()))   # pid-unique: two jobs staging at once never share a temp file
+        try: shutil.copy2(os.path.join(src, tag + e), tmp); os.replace(tmp, os.path.join(dst, tag + e))
+        except OSError as x: raise HwError('ensure_build: staging %s from %s failed: %s' % (tag + e, src, x))
+        finally:
+            try: os.remove(tmp)
+            except OSError: pass
     return 'staged %s from worktree %s (%d bytes, built %s)' % (tag, os.path.relpath(src, wt).split(os.sep)[0], st.st_size, iso(st.st_mtime))
 
 
@@ -2894,7 +2923,10 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
     if v['build'] and v['build'] in tuple(x for x in (tag, side) if x) and (not require_deployed or default == tag):
         last = None if attached else _last_deploy(xbe)       # a deploy that finished before this call looked
         out = {'build': tag, 'deployed': default == tag, 'reset_build': default, 'attached': attached, 'recent_deploy': last[0] if last and last[1].get('ok') else None}
-        if attached: _wait_deploy_ready(out, tag)                          # #531: the deploy this call waited out
+        rcid = attached or (last[0] if last and last[1].get('ok') and not _ready_seen(last[0]) else None)    # #567: a deploy that ended in the gap between a cut and the re-call (nobody attached) has its readiness unconfirmed too
+        if rcid:
+            _wait_deploy_ready(out, tag)                                   # #531: the deploy this call waited out (or found just finished)
+            if (out.get('ready') or {}).get('drawn') is True: _ready_mark(rcid)
         log('hw', 'ensure_build', {'tag': tag}, out); return out
     last = _last_deploy(xbe)
     if last and not last[1].get('ok') and not retry and dflt and tag == dflt:                # #460: a failed deploy of the standing default build never blocks restoring it
