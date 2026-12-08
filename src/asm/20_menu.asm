@@ -48,34 +48,17 @@ mod_lists       equ OCC_mod_lists
 mod_options     equ OCC_mod_options
 g_ip_en         equ OCC_g_ip_en
 
-set_res_menu     equ OCC_set_res_menu
-set_res_sp       equ OCC_set_res_sp
-set_res_mp       equ OCC_set_res_mp
-set_msaa_menu    equ OCC_set_msaa_menu
-set_msaa_sp      equ OCC_set_msaa_sp
-set_msaa_mp      equ OCC_set_msaa_mp
-set_filter       equ OCC_set_filter
 st_lv           equ OCC_pf_ov_lv            ; the live stats level (pf_ov.c; set_stats is the top level, C only)
+set_filter       equ OCC_set_filter
 set_shot         equ OCC_set_shot
-set_vsync_menu   equ OCC_set_vsync_menu
-set_vsync_sp     equ OCC_set_vsync_sp
-set_vsync_mp     equ OCC_set_vsync_mp
-set_fps_menu     equ OCC_set_fps_menu
-set_dyn_sp       equ OCC_set_dyn_sp
-set_dyn_mp       equ OCC_set_dyn_mp
 set_dyn_max      equ OCC_set_dyn_max
 set_dyn_min      equ OCC_set_dyn_min
-set_fps_sp       equ OCC_set_fps_sp
-set_fps_mp       equ OCC_set_fps_mp
-set_texf_menu    equ OCC_set_texf_menu
-set_texf_sp      equ OCC_set_texf_sp
-set_texf_mp      equ OCC_set_texf_mp
 set_texfilt      equ OCC_set_texfilt
 set_pstats       equ OCC_set_pstats
 set_popts        equ OCC_set_popts
-set_occ          equ OCC_set_occ
 set_fps          equ OCC_set_fps
 set_vsync        equ OCC_set_vsync
+set_dyn          equ OCC_set_dyn
 
 ; the injection state lives in src/ui_inject.c (#412); the telemetry (62_telem.asm) reads these two through aliases
 g_ui_scratch     equ OCC_g_ui_scratch

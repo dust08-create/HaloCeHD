@@ -21,7 +21,7 @@ Files: `src/ui_opts.c`, `src/ui_inject.c`, `src/ui_menu.c`.
 
 ## Entry points and who calls them
 
-`ui_boot` (from `kernel_init` through the `mod_menu_boot_init` stub) and `ui_inject` (from `ui_map_load_hook`, after `map_load` returns). `ui_opts_init` (the engine's event table slot 3, direct), `ui_opts_save` (the `mod_opts_save` stub, event slot 4) and `ui_gdi2` (the `gdi2_dispatch` stub, gdi slot 2). The asm reads `mod_lists`, `mod_options` and the `set_*` bytes through aliases.
+`ui_boot` (from `kernel_init` through the `mod_menu_boot_init` stub) and `ui_inject` (from `ui_map_load_hook`, after `map_load` returns). `ui_opts_init` (the engine's event table slot 3, direct), `ui_opts_save` (the `mod_opts_save` stub, event slot 4) and `ui_gdi2` (the `gdi2_dispatch` stub, gdi slot 2). `ui_map_pick` (#513, D-arch-156; called by `res_request_for_map` in its pushad frame, once per map change): the {SP, MP, MENU} choice of RESOLUTION, ANTI-ALIASING, VSYNC, FRAME RATE and TEXTURE FILTER by map type (1 = MP, 2 = MENU, anything else = SP). It writes the effective `set_vsync`, `set_fps`, `set_texfilt` and the new `set_dyn` (DYNAMIC RES of the map type, 0 on the main menu; appended after `g_ip_en`, no setting byte moved) and returns `res | msaa << 8`; `dyn_request` tests `set_dyn`. The asm reads `mod_lists`, `mod_options` and the `set_*` bytes through aliases.
 
 ## Budgets
 

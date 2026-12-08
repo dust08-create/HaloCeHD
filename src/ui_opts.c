@@ -11,7 +11,7 @@
  *   mod_pages row, 36 B: +0 title, +4 link help, +8 row count, +12 rows[6]: an option index, or 0x8000 | page for a row that opens a page
  *   a value list: u32 count, then count UTF-16 string pointers
  * The ini bytes are what the registry says: key order = row order, value = the setting byte. Nothing here is read per frame.
- * No accessors yet: the gate refuses C that nothing reaches (dead check); ui_opt_n / key / get / set return with the first C caller (the next slices of #55).
+ * One accessor so far: ui_map_pick (end of file, #513). The gate refuses C that nothing reaches (dead check); ui_opt_n / key / get / set return with their first C caller (the next slices of #55).
  * Integer-only (no SSE / MMX). SIMD: rejected (tables only; no loop). */
 #pragma GCC push_options
 #pragma GCC target("no-sse,no-mmx")
@@ -232,6 +232,7 @@ u8 set_occ = 1;                         /* OCCLUSION CULLING (-> g_occ_on 0 / 2)
 u8 set_fps;                             /* EFFECTIVE */
 u8 set_vsync;                           /* EFFECTIVE */
 u8 g_ip_en = 1;                         /* governor interpolation always on (internal, A/B slot target) */
+u8 set_dyn;                             /* EFFECTIVE DYNAMIC RES for the map type (ui_map_pick; appended after the last setting: hwcap.py reads offsets) */
 
 /* ---------------------------------------------------------------------------
  * Help tables: one string per VALUE of the option's list (same order). The bottom help line shows help[value] for the focused row
@@ -349,4 +350,30 @@ const struct ui_tmpl mod_tmpl_check[] UI_A4 = {
 };
 const char n_newtag[] UI_A2 = "ui\\mod720\\mod_options";                 /* the name of the injected ui tag */
 
+#pragma GCC pop_options
+
+/* ---- ui_map_pick (#513, D-arch-156): the registry's first accessor. res_request_for_map's one call per map change (inside its pushad frame):
+ * picks the map type's setting of each per-map option, SP / MP / MENU (STK_MAP_TYPE 1 = MP, 2 = MENU, anything else = SP, as the asm did), writes
+ * the effective bytes set_vsync, set_fps, set_texfilt and set_dyn (0 in the main menu: dyn_request tests it), and returns res | msaa << 8 for the
+ * asm to range-check and request. Integer-only, runs once per map change. SIMD: rejected: scalar table lookup, runs once per map change. ---- */
+static u8 *const map_pick[5][3] UI_A4 = {   /* {SP, MP, MENU} per option */
+    { &set_res_sp,   &set_res_mp,   &set_res_menu },
+    { &set_msaa_sp,  &set_msaa_mp,  &set_msaa_menu },
+    { &set_vsync_sp, &set_vsync_mp, &set_vsync_menu },
+    { &set_fps_sp,   &set_fps_mp,   &set_fps_menu },
+    { &set_texf_sp,  &set_texf_mp,  &set_texf_menu },
+};
+#pragma GCC push_options
+#pragma GCC target("no-sse,no-mmx")
+#pragma GCC optimize("Os")
+u32 ui_map_pick(void)
+{
+    u32 t = *(volatile u16 *)STK_MAP_TYPE;
+    u32 i = t == 1u ? 1u : t == 2u ? 2u : 0u;
+    set_vsync = *map_pick[2][i];
+    set_fps = *map_pick[3][i];
+    set_texfilt = *map_pick[4][i];
+    set_dyn = i == 2u ? 0u : i ? set_dyn_mp : set_dyn_sp;
+    return *map_pick[0][i] | (u32)*map_pick[1][i] << 8;
+}
 #pragma GCC pop_options

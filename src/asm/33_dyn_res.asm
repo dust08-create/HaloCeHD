@@ -13,19 +13,12 @@
 %define DYN_STEP        36
 %define DYN_UP_BASE     2                 ; windows (8 frames) at target before a probe
 
-; called inside res_request_for_map (pushad frame there): EBX = mode in/out
+; called inside res_request_for_map (pushad frame there, after ui_map_pick): EBX = mode in/out
 dyn_request:
     push    eax
     push    ecx
-    mov     ax, [MAP_TYPE_ADDR]
-    cmp     ax, 2
-    je      .no                           ; not in the main menu
-    mov     cl, [set_dyn_sp]
-    cmp     ax, 1
-    jne     .t
-    mov     cl, [set_dyn_mp]
-.t: test    cl, cl
-    jz      .no
+    cmp     byte [set_dyn], 0             ; the map type's DYNAMIC RES (ui_map_pick: 0 in the main menu)
+    je      .no
     mov     ebx, DYN_MODE
     mov     byte [set_vsync], 0           ; frame timing needs vblank pacing (g_req_msaa = the mode's AA, governor )
     mov     eax, 30                       ; governor target = the mode's FRAME RATE (30 / 60)
