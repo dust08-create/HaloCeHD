@@ -234,6 +234,10 @@ class _Timeout(Exception): pass
 
 def nap(s): time.sleep(s * TS)
 def P(*a): return os.path.join(AG, *a)
+def agent_dir_check():
+    """#532: a clear one-line error when AG is not a directory (from a worktree wt/<t> it resolves to wt/agent, which does not exist)"""
+    if not os.path.isdir(AG):
+        raise HwError('agent dir %s does not exist (from a worktree it resolves to wt/agent): set env HW_AGENT_DIR=<project>/agent or pass --agent-dir <project>/agent' % AG)
 def lease_path(): return LEASE or P('hw_lease.json')
 def lease_dir(): return os.path.splitext(lease_path())[0] + '.d'
 def data_dir():
@@ -1154,6 +1158,7 @@ def console_up(owner, note, confirm=False, self_recovered=False):
 def need(wait=0):
     """the lease must be held by OWNER + TOKEN, unexpired, and last wait (x TS) + 10 s more (renewed when needed)"""
     if DRY is not None or _PROBE: return             # (a rate-limited probe of a latched console needs no lease)
+    agent_dir_check()
     rec = latched()
     if rec: raise ConsoleDown(_down_msg(rec))
     if not OWNER: raise HwError('no owner: --owner NAME or env HW_OWNER')
