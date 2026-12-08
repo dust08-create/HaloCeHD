@@ -80,6 +80,11 @@ func (c *Ctx) Open(bind string) (*Session, int) {
 		return nil, c.Fail(err.Error())
 	}
 	conn, err := bindUDP(plan.Link.Local, port)
+	// The previous xbx command may still be closing its socket (seen on hardware, back to back): ask again for 1 s.
+	for i := 0; i < 10 && errors.Is(err, errPortBusy); i++ {
+		time.Sleep(100 * time.Millisecond)
+		conn, err = bindUDP(plan.Link.Local, port)
+	}
 	if errors.Is(err, errPortBusy) {
 		return nil, c.Refuse("port-busy", fmt.Sprintf("UDP %d is in use: another xbx command is running (one at a time)", port), nil)
 	}
