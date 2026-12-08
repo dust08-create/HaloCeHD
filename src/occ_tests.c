@@ -373,30 +373,27 @@ s32 occ_sky_rects(const s32 *vp, s32 *rc)
  * (window, viewport) and returns the cached rects after; occ_sky_peek (the sky draw hook) only reads, general registers
  * only (no xsave, no emms), -1 = stock draw when nothing is cached for this window / viewport.
  * ------------------------------------------------------------------------------------ */
-static u32 skc_id;                       /* occ_win_id the cache was computed in (0 = none) */
-static s32 skc_vp[6];                     /* its viewport words (device +0xB00) */
-static s32 skc_n;
-static s32 skc_rc[SKY_BANDS * 4];
+static struct { u32 id; s32 n; s32 vp[6]; s32 rc[SKY_BANDS * 4]; } skc;   /* id: occ_win_id it was computed in (0 = none); vp: device +0xB00 words */
 static inline int skc_same(const s32 *vp)
 {
-    return !((skc_vp[0] ^ vp[0]) | (skc_vp[1] ^ vp[1]) | (skc_vp[2] ^ vp[2]) | (skc_vp[3] ^ vp[3]) | (skc_vp[4] ^ vp[4]) | (skc_vp[5] ^ vp[5]));
+    return !((skc.vp[0] ^ vp[0]) | (skc.vp[1] ^ vp[1]) | (skc.vp[2] ^ vp[2]) | (skc.vp[3] ^ vp[3]) | (skc.vp[4] ^ vp[4]) | (skc.vp[5] ^ vp[5]));
 }
 s32 occ_sky_tiles(const s32 **rc)
 {
     s32 vp[6]; u32 i; const volatile u32 *dev = *(u32 *volatile *)0x192390u;     /* g_pDevice */
     for (i = 0; i < 6u; i++) vp[i] = (s32)dev[(0xB00u >> 2) + i];
-    if (skc_id != occ_win_id || !skc_same(vp)) {
-        skc_n = occ_sky_rects(vp, skc_rc);
-        __builtin_memcpy(skc_vp, vp, sizeof vp);
-        skc_id = occ_win_id;
+    if (skc.id != occ_win_id || !skc_same(vp)) {
+        skc.n = occ_sky_rects(vp, skc.rc);
+        __builtin_memcpy(skc.vp, vp, sizeof vp);
+        skc.id = occ_win_id;
     }
-    *rc = skc_rc;
-    return skc_n;
+    *rc = skc.rc;
+    return skc.n;
 }
 s32 occ_sky_peek(const s32 *vp, s32 *rc)
 {
-    s32 n = skc_n;
-    if (!occ_valid || !skc_id || skc_id != occ_win_id || !skc_same(vp)) return -1;
-    if (n > 0) __builtin_memcpy(rc, skc_rc, (u32)n * 16u);
+    s32 n = skc.n;
+    if (!occ_valid || !skc.id || skc.id != occ_win_id || !skc_same(vp)) return -1;
+    if (n > 0) __builtin_memcpy(rc, skc.rc, (u32)n * 16u);
     return n;
 }
