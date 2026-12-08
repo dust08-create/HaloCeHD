@@ -116,14 +116,45 @@ class FocusReset(JobBase):
 class MenuValue(JobBase):
     def test_reads_the_set_byte_of_a_row_by_ini_key_symbol_or_index(s):
         m = s.sim(widget=True); hw.SYMS['set_dyn_menu'] = 0x300000; m.w(0x300000, b'\x01')
-        rows, _ = hw._opt_rows(); idx = [r[2] for r in rows].index('dynres_menu')
-        for key in ('dynres_menu', 'set_dyn_menu', 'dyn_menu', str(idx)):
+        for key in ('dynres_menu', 'set_dyn_menu', 'dyn_menu'):
             r = hw.menu_value(key); s.assertEqual((r['value'], r['sym'], r['row']), (1, 'set_dyn_menu', 'dynres_menu'), key)
         m.w(0x300000, b'\x00'); s.assertEqual(hw.menu_value('dynres_menu')['value'], 0)             # it follows the console, not a cache
 
+    def build(s, m, commit, dirty=False):
+        """the deployed build the Sim reports (its pong tag) with a sidecar in a temp data dir"""
+        import json
+        tag = hw.status()['pong']['build']
+        d = Path(s.tmp.name) / 'data' / 'builds'; d.mkdir(parents=True, exist_ok=True)
+        (d / (tag + '.json')).write_text(json.dumps({'tag': tag, 'commit': commit, 'dirty': dirty}))
+        old = os.environ.get('HW_DATA_DIR'); os.environ['HW_DATA_DIR'] = str(Path(s.tmp.name) / 'data')
+        s.addCleanup(lambda: os.environ.pop('HW_DATA_DIR', None) if old is None else os.environ.__setitem__('HW_DATA_DIR', old))
+
+    def head(s):
+        import subprocess
+        return subprocess.run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
+
+    def test_a_clean_build_whose_commit_is_here_gives_index_and_position_from_its_own_source(s):
+        m = s.sim(widget=True); hw.SYMS['set_msaa_menu'] = 0x300010; m.w(0x300010, b'\x06'); s.build(m, s.head())
+        r = hw.menu_value('msaa_menu'); s.assertEqual((r['source'], r['value'], r['position'], r['index']), ('build', 6, 5, 3))
+        s.assertNotIn('position_from_checkout', r)
+        s.assertEqual(hw.menu_value('3')['row'], 'msaa_menu')                                      # the row index is allowed: it is the build's own table
+
+    def test_a_dirty_build_or_an_unknown_commit_falls_back_and_labels_the_checkout(s):
+        for commit, dirty in ((s.head(), True), ('1' * 40, False), ('', False)):
+            m = s.sim(widget=True); hw.SYMS['set_msaa_menu'] = 0x300010; m.w(0x300010, b'\x06'); s.build(m, commit, dirty)
+            r = hw.menu_value('msaa_menu')
+            s.assertTrue(r['source'].startswith('checkout: '), (commit, dirty, r)); s.assertEqual(r['position_from_checkout'], 5); s.assertNotIn('position', r); s.assertIsNone(r['index'])
+            with s.assertRaises(hw.NotSent) as e: hw.menu_value('3')
+            s.assertIn('use the ini key', str(e.exception))
+
+    def test_a_build_with_no_sidecar_falls_back_the_same_way(s):
+        m = s.sim(widget=True); hw.SYMS['set_msaa_menu'] = 0x300010; m.w(0x300010, b'\x06')
+        os.environ['HW_DATA_DIR'] = s.tmp.name; s.addCleanup(os.environ.pop, 'HW_DATA_DIR', None)
+        s.assertIn('position_from_checkout', hw.menu_value('msaa_menu'))
+
     def test_an_aa_row_also_gives_the_spinner_position(s):
         m = s.sim(widget=True); hw.SYMS['set_msaa_menu'] = 0x300010; m.w(0x300010, b'\x06')
-        r = hw.menu_value('msaa_menu'); s.assertEqual((r['value'], r['position']), (6, 5))        # ini value 6 shows at spinner position 5 (aa_i2p)
+        r = hw.menu_value('msaa_menu'); s.assertEqual((r['value'], r['position_from_checkout']), (6, 5))        # ini value 6 shows at spinner position 5 (aa_i2p); no matched build here
 
     def test_the_table_covers_every_row_of_the_source(s):
         rows, i2p = hw._opt_rows(); s.assertEqual(len(rows), 25); s.assertEqual(len(i2p), 10); s.assertEqual(rows[-1], ('set_dyn_menu', 1, 'dynres_menu'))

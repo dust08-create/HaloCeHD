@@ -1906,15 +1906,17 @@ def _wait_deploy_ready(out, tag):
     console that is up in 5 s costs about one view (~2.4 s), not a fixed sleep. Never fails the deploy: out['ready'] holds the view (drawn True / False / None = cannot tell) and the seconds
     waited; stderr gets a WARN unless drawn. A console that never answers is NotSent from _settle, which (one wait per marker) already removed its marker: only the note is kept."""
     if DRY is not None: return
-    t0 = time.time(); end = _end(DEPLOY_READY_S); win = _Win(end)
+    t0 = time.time(); end = _end(DEPLOY_READY_S); win = _Win(end); settled = False
+    cut = bool(DEADLINE) and t0 + DEPLOY_READY_S * TS > DEADLINE         # #568: the call's deadline shortens the window: a reading inside it proves nothing about a settled console
     try:
         while not _pong_names(tag):
             if not win.open(): raise HwError('no fresh pong naming build %s in %.0f s: the new image is not up (or has no telemetry)' % (tag, DEPLOY_READY_S))
             nap(1.0)
         w = _wait_drawn(max(0.0, (end - time.time()) / TS))
+        settled = not cut and w.get('drawn') is False                   # #568: a fresh pong named the build and the whole window ran, undrawn: it settled (a retry would see the same); drawn None / deadline cut / no pong: not settled
     except NotSent as e: w = {'drawn': None, 'note': 'no live reply: %s' % str(e)[:160]}
     except HwError as e: w = {'drawn': None, 'note': 'readiness wait failed: %s' % str(e)[:160]}
-    out['ready'] = dict(w, waited_s=round(time.time() - t0, 1))
+    out['ready'] = dict(w, waited_s=round(time.time() - t0, 1), settled=settled)
     if w.get('drawn') is not True: print('hw.py: WARN deploy of %s: console not seen drawn and ticking (drawn=%s%s); the next command may find it still booting' % (tag, w.get('drawn'), ', ' + str(w['note']) if w.get('note') else ''), file=sys.stderr)
 
 
@@ -2544,7 +2546,31 @@ def menu_path(name):
 
 def _opt_rows():
     """#568: the mod options table of src/ui_opts.c (UI_OPT rows, in order): [(set symbol, list id, ini key)], and the AA ini value -> spinner position table (aa_i2p); read from the source next to this tool"""
-    with open(os.path.join(MOD, 'src', 'ui_opts.c'), encoding='utf-8', errors='replace') as f: text = f.read()
+    return _opt_parse(_opt_source()[0])
+
+
+def _opt_source():
+    """#568 round 2: (text of src/ui_opts.c, how). The row table and aa_i2p must be the DEPLOYED build's: its sidecar (builds/<pong tag>.json) records the git `commit` and `dirty`; a clean build whose commit
+    this checkout has gives `git show <commit>:src/ui_opts.c` (how = 'build', the build's own source). Anything else (no pong tag, no sidecar, dirty, commit unknown here) falls back to the checkout's file
+    (how = 'checkout: <why>'): its row order and aa_i2p may differ from the build's."""
+    import subprocess
+    path = os.path.join(MOD, 'src', 'ui_opts.c'); why = 'no build tag'
+    try:
+        tag = (status().get('pong') or {}).get('build') or ''
+        if tag:
+            with open(os.path.join(data_dir(), 'builds', tag + '.json'), encoding='utf-8') as f: meta = json.load(f)
+            c = str(meta.get('commit') or '')
+            if meta.get('dirty') is not False or not re.fullmatch(r'[0-9a-f]{7,40}', c): why = 'build %s is dirty or records no commit' % tag
+            else:
+                r = subprocess.run(['git', '-C', MOD, 'show', '%s:src/ui_opts.c' % c], capture_output=True, timeout=20)
+                if r.returncode == 0: return r.stdout.decode('utf-8', 'replace'), 'build'
+                why = 'commit %s of build %s is not in this checkout' % (c[:8], tag)
+        else: why = 'no pong build tag'
+    except (OSError, ValueError, HwError, AttributeError, subprocess.SubprocessError) as e: why = 'no readable sidecar (%s)' % str(e)[:60]
+    with open(path, encoding='utf-8', errors='replace') as f: return f.read(), 'checkout: ' + why
+
+
+def _opt_parse(text):
     rows = []
     for m in re.finditer(r'UI_OPT\(\s*\w+\s*,\s*(\d+)\s*,\s*(set_\w+)\s*,\s*\w+\s*,\s*"(\w+)"\s*\)', text): rows.append((m.group(2), int(m.group(1)), m.group(3)))
     m = re.search(r'aa_i2p\[\d+\][^{]*\{([^}]*)\}', text)
@@ -2554,13 +2580,17 @@ def _opt_rows():
 def menu_value(row):
     """#568: read-back of a mod-options row: the setting byte the row writes (peek of its set_* symbol through the build's map, as `peek set_dyn_menu`), so a menu walk can confirm a spinner moved.
     ROW = the ini key (msaa_menu, dynres_menu), the symbol (set_dyn_menu) or its name without set_ (dyn_menu), or the row's index in the table. The AA rows (list 2) also give `position`,
-    the spinner's display position (aa_i2p). The setting is saved when A leaves the page (ui_opts_save), so read it after the page is left. No agent change: one peek."""
-    rows, i2p = _opt_rows(); key = str(row).strip()
+    the spinner's display position (aa_i2p). The setting is saved when A leaves the page (ui_opts_save), so read it after the page is left. No agent change: one peek.
+    Every set_* setting is read as ONE byte (u8, see src/ui_opts.c). Source of the table (_opt_source): the deployed build's own ui_opts.c (its sidecar's commit, clean) = `source: build`; when the build
+    cannot be matched to a source (dirty, no sidecar, commit not here) the checkout's file is used and the result says `source: checkout: <why>`: then a numeric row INDEX is refused (the order may differ), the ini key /
+    symbol still work (the symbol resolves through the build's map: an unknown one fails there) and the AA spinner position is given as `position_from_checkout`, not `position`."""
+    need(); text, how = _opt_source(); rows, i2p = _opt_parse(text); key = str(row).strip(); built = how == 'build'
+    if key.isdigit() and not built: raise NotSent('not sent: menu_value %s: a row index needs the build\'s own table, and %s: use the ini key or the symbol' % (key, how))
     hit = [i for i, (sym, _, ini) in enumerate(rows) if key in (ini, sym, sym[4:])] or ([int(key)] if key.isdigit() and int(key) < len(rows) else [])
     if not hit: raise NotSent('not sent: menu_value %s: not a row; one of %s' % (key, ' '.join(r[2] for r in rows)))
-    sym, lst, ini = rows[hit[0]]; need(); v = _peek(_resolve(sym)[0], 1)[0]
-    out = {'row': ini, 'sym': sym, 'index': hit[0], 'value': v}
-    if lst == 2 and v < len(i2p): out['position'] = i2p[v]
+    sym, lst, ini = rows[hit[0]]; v = _peek(_resolve(sym)[0], 1)[0]
+    out = {'row': ini, 'sym': sym, 'index': hit[0] if built else None, 'value': v, 'source': how}
+    if lst == 2 and v < len(i2p): out['position' if built else 'position_from_checkout'] = i2p[v]
     log('hw', 'menu_value', {'row': key}, out); return out
 
 
@@ -2993,7 +3023,8 @@ def ensure_build(tag, retry=False, require_deployed=False, allow_dirty=False, bo
         rcid = attached or (last[0] if last and last[1].get('ok') and not _ready_seen(last[0]) else None)    # #567: a deploy that ended in the gap between a cut and the re-call (nobody attached) has its readiness unconfirmed too
         if rcid:
             _wait_deploy_ready(out, tag)                                   # #531: the deploy this call waited out (or found just finished)
-            _ready_mark(rcid)                                              # #568: marked once the wait has run, whatever it saw (out['ready'] says drawn or not): a deploy from another tool, or one never seen drawn, must not repeat the wait (900 s) on every ensure_build
+            rd = out.get('ready') or {}
+            if rd.get('drawn') is True or rd.get('settled'): _ready_mark(rcid)      # #568: marked when seen drawn, or when the wait ran its full window with a fresh pong and settled undrawn; a deadline cut, no pong or an unreadable view stays unmarked (#567: the next call waits again; the window is DEPLOY_READY_S, 20 console s)
         log('hw', 'ensure_build', {'tag': tag}, out); return out
     last = _last_deploy(xbe)
     if last and not last[1].get('ok') and not retry and dflt and tag == dflt:                # #460: a failed deploy of the standing default build never blocks restoring it
