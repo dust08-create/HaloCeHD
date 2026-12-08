@@ -178,5 +178,34 @@ class InBridgeJob(Base):
         s.status.unlink(); s.assertFalse(hw.in_bridge_job(s.t))
 
 
+class ReadyWhilePromoting(Base):
+    """584-a: ensure_build's readiness wait met `agent busy ['running: deferred_promote']` (the #584 promote uploads dev.xbe, ~40 s), waited it out and warned. The real _wait_deploy_ready runs; only status() (the agent's answer) and the drawn view are scripted."""
+    def run_ready(s, st, drawn):
+        out = {}; st = dict(st, pong_age_s=0.5); errs = []
+        with mock.patch.object(hw, 'status', lambda *a, **k: st), mock.patch.object(hw, '_wait_drawn', drawn), mock.patch.object(hw, 'nap', lambda *a: None), \
+             mock.patch.object(hw, '_sidecar_tag', lambda t: None), mock.patch('sys.stderr') as err:
+            t0 = time.time(); hw._wait_deploy_ready(out, 't584pta'); errs = ''.join(str(c.args[0]) for c in err.write.call_args_list)
+        return out['ready'], errs, time.time() - t0
+
+    def test_a_pending_promote_counts_as_alive_and_nothing_is_waited(s):
+        def drawn(*a): raise AssertionError('the drawn view must not be asked while the agent promotes')
+        r, errs, took = s.run_ready({'pong': {'build': 't584pta'}, 'promote': {'pending': {'tag': 't584pta'}}}, drawn)
+        s.assertTrue(r['promote']); s.assertNotIn('WARN', errs); s.assertLess(took, 2)
+
+    def test_a_busy_deferred_promote_answer_from_the_view_is_alive_too(s):
+        def drawn(*a): raise hw.NotSent("not sent: the agent is busy ['running: deferred_promote']")
+        r, errs, _ = s.run_ready({'pong': {'build': 't584pta'}}, drawn)
+        s.assertTrue(r['promote']); s.assertNotIn('WARN', errs)
+
+    def test_another_busy_answer_still_warns(s):
+        def drawn(*a): raise hw.NotSent("not sent: the agent is busy ['running: deploy_net']")
+        r, errs, _ = s.run_ready({'pong': {'build': 't584pta'}}, drawn)
+        s.assertNotIn('promote', r); s.assertIn('WARN', errs)
+
+    def test_a_promote_of_another_build_is_not_this_one(s):
+        r, errs, _ = s.run_ready({'pong': {'build': 't584pta'}, 'promote': {'pending': {'tag': 'tOTHER'}}}, lambda *a: {'drawn': True})
+        s.assertNotIn('promote', r); s.assertEqual(r['drawn'], True)
+
+
 if __name__ == '__main__':
     unittest.main()

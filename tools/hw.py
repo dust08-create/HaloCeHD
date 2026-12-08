@@ -1903,6 +1903,14 @@ def _pong_names(tag):
     return bool(p.get('build')) and p['build'] in (tag, _sidecar_tag(tag)) and age is not None and age < 6
 
 
+def _promote_pending(tag):
+    """#597: the agent's own status says the #584 deferred promote of build `tag` is pending or running (status.promote.pending.tag, or busy cmd deferred_promote): the agent is busy with its own upload, which is not a sign the console is down"""
+    try: st = status()
+    except HwError: return False
+    pend = (st.get('promote') or {}).get('pending') or {}
+    return bool((isinstance(pend, dict) and pend.get('tag') and pend['tag'] in (tag, _sidecar_tag(tag))) or 'deferred_promote' in str((st.get('busy') or {}).get('cmd') or ''))
+
+
 def _wait_deploy_ready(out, tag):
     """#531 (#487 S6): after a deploy the console is rebooting onto the new build. First wait (passive, inside the window) for a fresh pong that names the NEW build tag: until then the
     symbols cannot be resolved (no tag) or would be the old build's (a stale tag). Then the cheap readiness signal that already exists (peeks only, no screenshot): the game thread answers
@@ -1916,12 +1924,16 @@ def _wait_deploy_ready(out, tag):
         while not _pong_names(tag):
             if not win.open(): raise HwError('no fresh pong naming build %s in %.0f s: the new image is not up (or has no telemetry)' % (tag, DEPLOY_READY_S))
             nap(1.0)
-        w = _wait_drawn(max(0.0, (end - time.time()) / TS))
+        if _promote_pending(tag): w = {'drawn': None, 'note': 'the agent is running the deferred promote of %s: the fresh pong names the build, so it is alive (#597)' % tag, 'promote': True}
+        else:
+            w = _wait_drawn(max(0.0, (end - time.time()) / TS))
         settled = not cut and w.get('drawn') is False                   # #568: a fresh pong named the build and the whole window ran, undrawn: it settled (a retry would see the same); drawn None / deadline cut / no pong: not settled
-    except NotSent as e: w = {'drawn': None, 'note': 'no live reply: %s' % str(e)[:160]}
+    except NotSent as e:
+        w = {'drawn': None, 'note': 'no live reply: %s' % str(e)[:160]}
+        if 'deferred_promote' in str(e) and _pong_names(tag): w = {'drawn': None, 'note': 'the agent is running the deferred promote of %s (#597)' % tag, 'promote': True}   # (the #584 promote uploads dev.xbe for ~40 s: its own work, not a console that is not up)
     except HwError as e: w = {'drawn': None, 'note': 'readiness wait failed: %s' % str(e)[:160]}
     out['ready'] = dict(w, waited_s=round(time.time() - t0, 1), settled=settled)
-    if w.get('drawn') is not True: print('hw.py: WARN deploy of %s: console not seen drawn and ticking (drawn=%s%s); the next command may find it still booting' % (tag, w.get('drawn'), ', ' + str(w['note']) if w.get('note') else ''), file=sys.stderr)
+    if w.get('drawn') is not True and not w.get('promote'): print('hw.py: WARN deploy of %s: console not seen drawn and ticking (drawn=%s%s); the next command may find it still booting' % (tag, w.get('drawn'), ', ' + str(w['note']) if w.get('note') else ''), file=sys.stderr)
 
 
 DRAWN_RECHECK_NAP_S = 3.0       # #253: the console s the drawn re-read waits after a low reading (the attract video / a fade is a transition, not a black menu)
