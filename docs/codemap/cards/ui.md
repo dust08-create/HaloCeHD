@@ -3,7 +3,7 @@
 Hold the MOD OPTIONS registry and the settings bytes in one place (which options exist, their value lists, pages, help and label text, ini keys, and the `set_*` bytes every other part reads), and inject the MOD OPTIONS menu into the stock `ui.map` tags after every map load. .
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="4061 bytes">3.97 KB</span> (includes alignment).
+Release cave: <span title="4064 bytes">3.97 KB</span> (includes alignment).
 
 ## Routines
 

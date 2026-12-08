@@ -1,12 +1,12 @@
 build	symbol	start	bytes	file	module
-meta	source_sha256			ffd6739c5258689e75cf32210c3f8f926f95a0f006cd99c74b64a9c7f27a3399	
+meta	source_sha256			b69b9bdb169dd0cb96206b50f9fd59266d665d40e271abd2b789fbcb7e736ce6	
 release	@used		447392		
 release	@capacity		454656		
 release	@asm		65028		
 release	@offset		66304		
 release	@c		381088		
-release	@tag			cm9d530c0r	
-release	@commit			9d530c0c9fb0c6775472d5a5f505f38e29b559b1	
+release	@tag			cm04e8033r	
+release	@commit			04e80339ad857efda3cd2ba8cd41f49a10c8e2b0	
 release	kernel_init	0x003B5000	115	src/asm/10_core_hooks.asm	build
 release	resolve_kernel_exports	0x003B5073	172	src/asm/10_core_hooks.asm	build
 release	install_mem_handler_patch	0x003B511F	45	src/asm/10_core_hooks.asm	build
@@ -2047,26 +2047,26 @@ release	rc_arm	0x003F6A89	68	src/crash_rel.c	crash
 release	fx_ini_load	0x003F6ACD	585	src/fsx.c	filesystem
 release	fx_ini_save	0x003F6D16	220	src/fsx.c	filesystem
 release	fx_log_write	0x003F6DF2	3	src/fsx.c	filesystem
-release	ui_map_pick	0x003F6DF5	118	src/ui_opts.c	ui
-release	ui_inject	0x003F6E6B	2372	src/ui_inject.c	ui
-release	ui_boot	0x003F77AF	44	src/ui_inject.c	ui
-release	ui_opts_init	0x003F77DB	146	src/ui_menu.c	ui
-release	ui_opts_save	0x003F786D	159	src/ui_menu.c	ui
-release	ui_gdi2	0x003F790C	547	src/ui_menu.c	ui
-release	ss_unlink	0x003F7B2F	12	src/shotfs.c	filesystem
-release	ss_boot	0x003F7B3B	15	src/shotfs.c	filesystem
-release	ss_space	0x003F7B4A	20	src/shotfs.c	filesystem
-release	ss_shot_begin	0x003F7B5E	318	src/shotfs.c	filesystem
-release	ss_shot_end	0x003F7C9C	284	src/shotfs.c	filesystem
-release	ss_occ_note	0x003F7DB8	54	src/shotfs.c	filesystem
-release	ss_bug_new	0x003F7DEE	368	src/shotfs.c	filesystem
-release	seam_ctr_mode	0x003F7F5E	1	src/seam_ctr.c	geaa
-release	sem_symbols	0x003F7F5F	1	src/seam_model.c	geaa
-release	c36_hook	0x003F7F60	157	src/seam_model.c	geaa
-release	sem_pfok	0x003F7FFD	185	src/seam_pf.c	geaa
-release	sem_find	0x003F80B6	1464	src/seam_model.c	geaa
-release	sem_record	0x003F866E	1930	src/seam_model.c	geaa
-release	seam_rec_part	0x003F8DF8	120	src/seam_model.c	geaa
+release	ui_map_pick	0x003F6DF5	121	src/ui_opts.c	ui
+release	ui_inject	0x003F6E6E	2372	src/ui_inject.c	ui
+release	ui_boot	0x003F77B2	44	src/ui_inject.c	ui
+release	ui_opts_init	0x003F77DE	146	src/ui_menu.c	ui
+release	ui_opts_save	0x003F7870	159	src/ui_menu.c	ui
+release	ui_gdi2	0x003F790F	547	src/ui_menu.c	ui
+release	ss_unlink	0x003F7B32	12	src/shotfs.c	filesystem
+release	ss_boot	0x003F7B3E	15	src/shotfs.c	filesystem
+release	ss_space	0x003F7B4D	20	src/shotfs.c	filesystem
+release	ss_shot_begin	0x003F7B61	318	src/shotfs.c	filesystem
+release	ss_shot_end	0x003F7C9F	284	src/shotfs.c	filesystem
+release	ss_occ_note	0x003F7DBB	54	src/shotfs.c	filesystem
+release	ss_bug_new	0x003F7DF1	368	src/shotfs.c	filesystem
+release	seam_ctr_mode	0x003F7F61	1	src/seam_ctr.c	geaa
+release	sem_symbols	0x003F7F62	1	src/seam_model.c	geaa
+release	c36_hook	0x003F7F63	157	src/seam_model.c	geaa
+release	sem_pfok	0x003F8000	185	src/seam_pf.c	geaa
+release	sem_find	0x003F80B9	1464	src/seam_model.c	geaa
+release	sem_record	0x003F8671	1930	src/seam_model.c	geaa
+release	seam_rec_part	0x003F8DFB	117	src/seam_model.c	geaa
 release	occ_scen_part	0x003F8E70	1613	src/occ_scenery.c	culler
 release	seam_rec_tr	0x003F94BD	174	src/seam_model.c	geaa
 release	seam_rec_fp	0x003F956B	127	src/seam_model.c	geaa
@@ -3457,8 +3457,8 @@ playtest	@capacity		491520
 playtest	@asm		72052		
 playtest	@offset		73152		
 playtest	@c		409504		
-playtest	@tag			cm9d530c0p	
-playtest	@commit			9d530c0c9fb0c6775472d5a5f505f38e29b559b1	
+playtest	@tag			cm04e8033p	
+playtest	@commit			04e80339ad857efda3cd2ba8cd41f49a10c8e2b0	
 playtest	kernel_init	0x003B5000	130	src/asm/10_core_hooks.asm	build
 playtest	resolve_kernel_exports	0x003B5082	172	src/asm/10_core_hooks.asm	build
 playtest	install_mem_handler_patch	0x003B512E	45	src/asm/10_core_hooks.asm	build
@@ -5749,35 +5749,35 @@ playtest	sc_draw.constprop.0	0x003F7250	353	src/seam_ctr.c	geaa
 playtest	sc_post.isra.0	0x003F73B1	179	src/seam_ctr.c	geaa
 playtest	fx_ini_save	0x003F7464	225	src/fsx.c	filesystem
 playtest	fx_log_write	0x003F7545	1125	src/fsx.c	filesystem
-playtest	ui_map_pick	0x003F79AA	118	src/ui_opts.c	ui
-playtest	ui_inject	0x003F7A20	2372	src/ui_inject.c	ui
-playtest	ui_boot	0x003F8364	44	src/ui_inject.c	ui
-playtest	ui_opts_init	0x003F8390	146	src/ui_menu.c	ui
-playtest	ui_opts_save	0x003F8422	159	src/ui_menu.c	ui
-playtest	ui_gdi2	0x003F84C1	547	src/ui_menu.c	ui
-playtest	ss_unlink	0x003F86E4	12	src/shotfs.c	filesystem
-playtest	ss_boot	0x003F86F0	15	src/shotfs.c	filesystem
-playtest	ss_space	0x003F86FF	20	src/shotfs.c	filesystem
-playtest	ss_shot_begin	0x003F8713	318	src/shotfs.c	filesystem
-playtest	ss_shot_end	0x003F8851	249	src/shotfs.c	filesystem
-playtest	ss_occ_note	0x003F894A	54	src/shotfs.c	filesystem
-playtest	ss_bug_new	0x003F8980	368	src/shotfs.c	filesystem
-playtest	hg_boot	0x003F8AF0	89	src/dev/hang.c	crash
-playtest	hg_tick	0x003F8B49	218	src/dev/hang.c	crash
-playtest	hg_planned	0x003F8C23	44	src/dev/hang.c	crash
-playtest	hg_crashed	0x003F8C4F	69	src/dev/hang.c	crash
-playtest	hg_sec	0x003F8C94	199	src/dev/hang.c	crash
-playtest	hg_stop	0x003F8D5B	111	src/dev/hang.c	crash
-playtest	hg_ini	0x003F8DCA	1039	src/dev/hang.c	crash
-playtest	fx_ini_load	0x003F91D9	541	src/fsx.c	filesystem
-playtest	seam_ctr_mode	0x003F93F6	1	src/seam_ctr.c	geaa
-playtest	sem_symbols	0x003F93F7	1	src/seam_model.c	geaa
-playtest	c36_hook	0x003F93F8	157	src/seam_model.c	geaa
-playtest	seam_ini	0x003F9495	138	src/seam_hyb.c	geaa
-playtest	sem_pfok	0x003F951F	185	src/seam_pf.c	geaa
-playtest	sem_find	0x003F95D8	1592	src/seam_model.c	geaa
-playtest	sem_record	0x003F9C10	2309	src/seam_model.c	geaa
-playtest	seam_rec_part	0x003FA515	123	src/seam_model.c	geaa
+playtest	ui_map_pick	0x003F79AA	121	src/ui_opts.c	ui
+playtest	ui_inject	0x003F7A23	2372	src/ui_inject.c	ui
+playtest	ui_boot	0x003F8367	44	src/ui_inject.c	ui
+playtest	ui_opts_init	0x003F8393	146	src/ui_menu.c	ui
+playtest	ui_opts_save	0x003F8425	159	src/ui_menu.c	ui
+playtest	ui_gdi2	0x003F84C4	547	src/ui_menu.c	ui
+playtest	ss_unlink	0x003F86E7	12	src/shotfs.c	filesystem
+playtest	ss_boot	0x003F86F3	15	src/shotfs.c	filesystem
+playtest	ss_space	0x003F8702	20	src/shotfs.c	filesystem
+playtest	ss_shot_begin	0x003F8716	318	src/shotfs.c	filesystem
+playtest	ss_shot_end	0x003F8854	249	src/shotfs.c	filesystem
+playtest	ss_occ_note	0x003F894D	54	src/shotfs.c	filesystem
+playtest	ss_bug_new	0x003F8983	368	src/shotfs.c	filesystem
+playtest	hg_boot	0x003F8AF3	89	src/dev/hang.c	crash
+playtest	hg_tick	0x003F8B4C	218	src/dev/hang.c	crash
+playtest	hg_planned	0x003F8C26	44	src/dev/hang.c	crash
+playtest	hg_crashed	0x003F8C52	69	src/dev/hang.c	crash
+playtest	hg_sec	0x003F8C97	199	src/dev/hang.c	crash
+playtest	hg_stop	0x003F8D5E	111	src/dev/hang.c	crash
+playtest	hg_ini	0x003F8DCD	1039	src/dev/hang.c	crash
+playtest	fx_ini_load	0x003F91DC	541	src/fsx.c	filesystem
+playtest	seam_ctr_mode	0x003F93F9	1	src/seam_ctr.c	geaa
+playtest	sem_symbols	0x003F93FA	1	src/seam_model.c	geaa
+playtest	c36_hook	0x003F93FB	157	src/seam_model.c	geaa
+playtest	seam_ini	0x003F9498	138	src/seam_hyb.c	geaa
+playtest	sem_pfok	0x003F9522	185	src/seam_pf.c	geaa
+playtest	sem_find	0x003F95DB	1592	src/seam_model.c	geaa
+playtest	sem_record	0x003F9C13	2309	src/seam_model.c	geaa
+playtest	seam_rec_part	0x003FA518	120	src/seam_model.c	geaa
 playtest	occ_scen_part	0x003FA590	1613	src/occ_scenery.c	culler
 playtest	seam_rec_tr	0x003FABDD	174	src/seam_model.c	geaa
 playtest	seam_rec_fp	0x003FAC8B	127	src/seam_model.c	geaa
@@ -7265,8 +7265,8 @@ telem	@capacity		770048
 telem	@asm		83756		
 telem	@offset		85440		
 telem	@c		675280		
-telem	@tag			cm9d530c0	
-telem	@commit			9d530c0c9fb0c6775472d5a5f505f38e29b559b1	
+telem	@tag			cm04e8033	
+telem	@commit			04e80339ad857efda3cd2ba8cd41f49a10c8e2b0	
 telem	kernel_init	0x003B5000	205	src/asm/10_core_hooks.asm	build
 telem	resolve_kernel_exports	0x003B50CD	172	src/asm/10_core_hooks.asm	build
 telem	install_mem_handler_patch	0x003B5179	45	src/asm/10_core_hooks.asm	build
@@ -9564,12 +9564,12 @@ telem	gquad_fvf	0x003F2EA0	48	src/gpu_quad.c	gpu
 telem	gquad_draw	0x003F2ED0	36	src/gpu_quad.c	gpu
 telem	sc_dbg	0x003F2EF4	440	src/seam_ctr.c	geaa
 telem	sc_draw.constprop.0	0x003F30AC	992	src/seam_ctr.c	geaa
-telem	ui_map_pick	0x003F348C	118	src/ui_opts.c	ui
-telem	ss_unlink	0x003F3502	12	src/shotfs.c	filesystem
-telem	ss_shot_end	0x003F350E	284	src/shotfs.c	filesystem
-telem	ss_occ_note	0x003F362A	54	src/shotfs.c	filesystem
-telem	hg_boot	0x003F3660	89	src/dev/hang.c	crash
-telem	hg_stop	0x003F36B9	103	src/dev/hang.c	crash
+telem	ui_map_pick	0x003F348C	121	src/ui_opts.c	ui
+telem	ss_unlink	0x003F3505	12	src/shotfs.c	filesystem
+telem	ss_shot_end	0x003F3511	284	src/shotfs.c	filesystem
+telem	ss_occ_note	0x003F362D	54	src/shotfs.c	filesystem
+telem	hg_boot	0x003F3663	89	src/dev/hang.c	crash
+telem	hg_stop	0x003F36BC	100	src/dev/hang.c	crash
 telem	telem_fatal_trap	0x003F3720	208	src/dev/telem.c	dev
 telem	telem_kbc	0x003F37F0	160	src/dev/telem.c	dev
 telem	telem_hang_rec	0x003F3890	116	src/dev/telem.c	dev
@@ -12203,8 +12203,8 @@ study	@capacity		774144
 study	@asm		89668		
 study	@offset		91392		
 study	@c		675280		
-study	@tag			cm9d530c0s	
-study	@commit			9d530c0c9fb0c6775472d5a5f505f38e29b559b1	
+study	@tag			cm04e8033s	
+study	@commit			04e80339ad857efda3cd2ba8cd41f49a10c8e2b0	
 study	kernel_init	0x003B5000	205	src/asm/10_core_hooks.asm	build
 study	resolve_kernel_exports	0x003B50CD	172	src/asm/10_core_hooks.asm	build
 study	install_mem_handler_patch	0x003B5179	45	src/asm/10_core_hooks.asm	build
@@ -14624,12 +14624,12 @@ study	gquad_fvf	0x003F45E0	48	src/gpu_quad.c	gpu
 study	gquad_draw	0x003F4610	36	src/gpu_quad.c	gpu
 study	sc_dbg	0x003F4634	440	src/seam_ctr.c	geaa
 study	sc_draw.constprop.0	0x003F47EC	992	src/seam_ctr.c	geaa
-study	ui_map_pick	0x003F4BCC	118	src/ui_opts.c	ui
-study	ss_unlink	0x003F4C42	12	src/shotfs.c	filesystem
-study	ss_shot_end	0x003F4C4E	284	src/shotfs.c	filesystem
-study	ss_occ_note	0x003F4D6A	54	src/shotfs.c	filesystem
-study	hg_boot	0x003F4DA0	89	src/dev/hang.c	crash
-study	hg_stop	0x003F4DF9	103	src/dev/hang.c	crash
+study	ui_map_pick	0x003F4BCC	121	src/ui_opts.c	ui
+study	ss_unlink	0x003F4C45	12	src/shotfs.c	filesystem
+study	ss_shot_end	0x003F4C51	284	src/shotfs.c	filesystem
+study	ss_occ_note	0x003F4D6D	54	src/shotfs.c	filesystem
+study	hg_boot	0x003F4DA3	89	src/dev/hang.c	crash
+study	hg_stop	0x003F4DFC	100	src/dev/hang.c	crash
 study	telem_fatal_trap	0x003F4E60	208	src/dev/telem.c	dev
 study	telem_kbc	0x003F4F30	160	src/dev/telem.c	dev
 study	telem_hang_rec	0x003F4FD0	116	src/dev/telem.c	dev
@@ -17263,8 +17263,8 @@ ptagent	@capacity		720896
 ptagent	@asm		83176		
 ptagent	@offset		85632		
 ptagent	@c		633104		
-ptagent	@tag			cm9d530c0pta	
-ptagent	@commit			9d530c0c9fb0c6775472d5a5f505f38e29b559b1	
+ptagent	@tag			cm04e8033pta	
+ptagent	@commit			04e80339ad857efda3cd2ba8cd41f49a10c8e2b0	
 ptagent	kernel_init	0x003B5000	135	src/asm/10_core_hooks.asm	build
 ptagent	resolve_kernel_exports	0x003B5087	172	src/asm/10_core_hooks.asm	build
 ptagent	install_mem_handler_patch	0x003B5133	45	src/asm/10_core_hooks.asm	build
@@ -19860,27 +19860,27 @@ ptagent	sc_cmppost	0x00402689	653	src/seam_ctr.c	geaa
 ptagent	sc_post	0x00402916	531	src/seam_ctr.c	geaa
 ptagent	fx_ini_save	0x00402B29	225	src/fsx.c	filesystem
 ptagent	fx_log_write	0x00402C0A	1125	src/fsx.c	filesystem
-ptagent	ui_map_pick	0x0040306F	118	src/ui_opts.c	ui
-ptagent	ui_inject	0x004030E5	2372	src/ui_inject.c	ui
-ptagent	ui_boot	0x00403A29	44	src/ui_inject.c	ui
-ptagent	ui_opts_init	0x00403A55	146	src/ui_menu.c	ui
-ptagent	ui_opts_save	0x00403AE7	159	src/ui_menu.c	ui
-ptagent	ui_gdi2	0x00403B86	547	src/ui_menu.c	ui
-ptagent	ss_unlink	0x00403DA9	12	src/shotfs.c	filesystem
-ptagent	ss_boot	0x00403DB5	15	src/shotfs.c	filesystem
-ptagent	ss_space	0x00403DC4	20	src/shotfs.c	filesystem
-ptagent	ss_shot_begin	0x00403DD8	318	src/shotfs.c	filesystem
-ptagent	ss_shot_end	0x00403F16	284	src/shotfs.c	filesystem
-ptagent	ss_occ_note	0x00404032	54	src/shotfs.c	filesystem
-ptagent	ss_bug_new	0x00404068	368	src/shotfs.c	filesystem
-ptagent	ss_poll	0x004041D8	180	src/shotfs.c	filesystem
-ptagent	hg_boot	0x0040428C	89	src/dev/hang.c	crash
-ptagent	hg_tick	0x004042E5	218	src/dev/hang.c	crash
-ptagent	hg_planned	0x004043BF	44	src/dev/hang.c	crash
-ptagent	hg_crashed	0x004043EB	69	src/dev/hang.c	crash
-ptagent	hg_stop	0x00404430	98	src/dev/hang.c	crash
-ptagent	hg_ini	0x00404492	1046	src/dev/hang.c	crash
-ptagent	fx_ini_load	0x004048A8	552	src/fsx.c	filesystem
+ptagent	ui_map_pick	0x0040306F	121	src/ui_opts.c	ui
+ptagent	ui_inject	0x004030E8	2372	src/ui_inject.c	ui
+ptagent	ui_boot	0x00403A2C	44	src/ui_inject.c	ui
+ptagent	ui_opts_init	0x00403A58	146	src/ui_menu.c	ui
+ptagent	ui_opts_save	0x00403AEA	159	src/ui_menu.c	ui
+ptagent	ui_gdi2	0x00403B89	547	src/ui_menu.c	ui
+ptagent	ss_unlink	0x00403DAC	12	src/shotfs.c	filesystem
+ptagent	ss_boot	0x00403DB8	15	src/shotfs.c	filesystem
+ptagent	ss_space	0x00403DC7	20	src/shotfs.c	filesystem
+ptagent	ss_shot_begin	0x00403DDB	318	src/shotfs.c	filesystem
+ptagent	ss_shot_end	0x00403F19	284	src/shotfs.c	filesystem
+ptagent	ss_occ_note	0x00404035	54	src/shotfs.c	filesystem
+ptagent	ss_bug_new	0x0040406B	368	src/shotfs.c	filesystem
+ptagent	ss_poll	0x004041DB	180	src/shotfs.c	filesystem
+ptagent	hg_boot	0x0040428F	89	src/dev/hang.c	crash
+ptagent	hg_tick	0x004042E8	218	src/dev/hang.c	crash
+ptagent	hg_planned	0x004043C2	44	src/dev/hang.c	crash
+ptagent	hg_crashed	0x004043EE	69	src/dev/hang.c	crash
+ptagent	hg_stop	0x00404433	98	src/dev/hang.c	crash
+ptagent	hg_ini	0x00404495	1046	src/dev/hang.c	crash
+ptagent	fx_ini_load	0x004048AB	549	src/fsx.c	filesystem
 ptagent	telem_fatal_trap	0x00404AD0	208	src/dev/telem.c	dev
 ptagent	telem_kbc	0x00404BA0	160	src/dev/telem.c	dev
 ptagent	telem_hang_rec	0x00404C40	116	src/dev/telem.c	dev
