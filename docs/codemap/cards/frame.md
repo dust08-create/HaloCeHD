@@ -3,22 +3,23 @@
 Interpolate rendering between simulation ticks (`ip_begin` / `ip_end`). Avoid unnecessary object/node work while preserving state (`nmx_pre`, `obi_pre`); Maintain present pacing (`present_hook`); the frame-cost attribution moved to the profiling module (`pf_frame`, #327).
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="18287 bytes">17.9 KB</span> (includes alignment).
+Release cave: <span title="18261 bytes">17.8 KB</span> (includes alignment).
 
 ## Routines
 
-- `ip_render_wrap` — ip_render_wrap at 0xBD977 brackets stock render 0xBCB30 with ip_begin/ip_end interpolation and restores simulation transforms afterward (src/asm/31_present_pacing.asm:373)
+- `ip_render_wrap` — ip_render_wrap at 0xBD977 brackets stock render 0xBCB30 with ip_begin/ip_end interpolation and restores simulation transforms afterward (src/asm/31_present_pacing.asm:369)
 - `present_hook` — present_hook (GM_PRESENT=25) completes overlay/late_upscale and AA output, applies vsync, then calls D3D_PRESENT (src/asm/31_present_pacing.asm:17)
-- `vbl_hook` — vbl_hook: records the time of each vblank so soft synchronization can estimate when a tear would be near the top of the frame (src/asm/31_present_pacing.asm:314)
-- `ip_tick_wrap` — ip_tick_wrap at 0xFAB11 snapshots object/camera transforms through ip_tick before stock simulation tick 0x109760 (src/asm/31_present_pacing.asm:351)
+- `vbl_hook` — vbl_hook: records the time of each vblank so soft synchronization can estimate when a tear would be near the top of the frame (src/asm/31_present_pacing.asm:310)
+- `ip_tick_wrap` — ip_tick_wrap at 0xFAB11 snapshots object/camera transforms through ip_tick before stock simulation tick 0x109760 (src/asm/31_present_pacing.asm:347)
 - `createdevice_hook` — createdevice_hook saves stock D3D presentation parameters at CREATEDEVICE_CALL before device creation (src/asm/31_present_pacing.asm:1)
+- `fc_players` — fc_players: the local player count, read live from Halo&#x27;s players block (src/fctx.c:44)
 - `ip_tag` — ip_tag: finds an object’s definition in stock tag table while preparing render interpolation (src/interp.c:111)
 - `nmx_pre` — nmx_pre: checks whether an object’s animation matrices can be reused instead of recalculated for this call (src/tick.c:331)
 - `obi_pre` — obi_pre: checks whether selected object-update work can be reused and prepares comparison data when verification is enabled (src/tick.c:505)
 - `att_pre` — att_pre: decides whether this object needs its attachment update on the current tick according to the workload setting and group priority (src/tick.c:454)
 - `nmx_post` — nmx_post: records the completed animation result and its measured cost after the original calculation runs (src/tick.c:391)
-- `fc_window` — fc_window: fills the window context once at window start from the stock camera: view, half-width tangent, window words, player split (src/fctx.c:50)
-- 52 more supporting routines; request `--card frame --routine NAME` for a contract.
+- `i3_lap` — Ends a stage and starts the next (src/interp.c:84)
+- 51 more supporting routines; request `--card frame --routine NAME` for a contract.
 
 ## Hooks
 
@@ -34,7 +35,7 @@ Release cave: <span title="18287 bytes">17.9 KB</span> (includes alignment).
 ## Neighbours
 
 Calls: build (1), culler (6), dev (4), gpu (19), hal (1), memory (3), playtest (1), shadows (1).
-Called by: culler (1), dev (1), geaa (2), governor (8), gpu (1).
+Called by: culler (1), dev (1), geaa (2), governor (8), gpu (2).
 
 ## Buffers and lifetime
 

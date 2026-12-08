@@ -3,789 +3,65 @@
 ; (hud_draw_hook @0xD6E33) that region is upscaled in place to 1280x720 and
 ; Halo's 2D state is switched to the 720P values, so HUD, menus and text are
 ; drawn natively at 720p. Present then copies 1:1 (g_ir=0 in the 720P state).
-;   pass 1: bb (854x480 region) -> temp texture   (D3D aacopy, 1:1)
-;   pass 2: temp -> bb 1280x720 (quad texcoords x logical/physical)
-; 2D state switched: g_screen_bounds 0x2FC6F4/F8, the render window rects
-; 0x2FEBBC (window) / 0x2FEBC4 (safe), mod hook variables (res_compute(3)).
-; Restored after Present (hybrid_end) -> res_compute(2). Single window only.
-; MSAA : pass 1 = filtered AA downsample (quad sx,sy = AA factors),
-; pass 2 positions / AA factor (multisample = logical units), tex / AA factor. Menu: RESOLUTION > 480P WIDE UI (720P / 854x480).
+; Menu: RESOLUTION > 480P WIDE UI (720P / 854x480). Single window only; the passes, the temp, the
+; render-to-temp and the UI state are C now: src/gpu_hybrid.c (the stubs below).
 ; ---------------------------------------------------------------------------
 %define HY_MODE     2                     ; 480P WIDE
 
-; The hybrid UI state is C (gpu_hybrid.c, #408); the asm that still reads it keeps these aliases.
+; The hybrid is C (gpu_hybrid.c, #408 / #409); the asm that still reads it keeps these aliases.
 g_hy_va         equ OCC_g_hy_va
-g_hy_pitch      equ OCC_g_hy_pitch
 g_hy_active     equ OCC_g_hy_active
-g_hy_surf       equ OCC_g_hy_surf
-g_hy_ou         equ OCC_g_hy_ou
-g_hy_rtt        equ OCC_g_hy_rtt
-g_rtt_on        equ OCC_g_rtt_on
 g_hy_scaled     equ OCC_g_hy_scaled
-g_hy_ran        equ OCC_g_hy_ran
-g_hy_last       equ OCC_g_hy_last
+g_rtt_on        equ OCC_g_rtt_on
 g_vp_on         equ OCC_g_vp_on
 
-; 480P WIDE / DYN without MSAA: allocate the pass-1 render target (the 3D
-; view at internal resolution) from the fb pool. With MSAA the resolve
-; surface is reused instead.
+; Register-preserving stubs of the C entries asm calls (#409). The table builder is hybrid_begin.at (below).
+; hybrid_alloc (32_res_switch.asm, after every switch / Halo-side mode change): the pass-1 temp from the fb pool (C: gpu_hybrid.c), a no-op without IR / with MSAA.
 hybrid_alloc:
     pushad
-    cmp     dword [g_ir], 0
-    je      .x
-    cmp     dword [g_resolve_va], 0       ; MSAA -> pass 1 goes into the resolve
-    jne     .x                            ; surface (no extra 1.6MB, no extra copy)
-    cmp     dword [D3D_DEV + 0x2168 + 4], 0
-    je      .x
-    mov     dword [g_hy_inv_u], 0x3F800000    ; 1.0: texel coords (linear temp)
-    mov     dword [g_hy_inv_v], 0x3F800000
-    mov     byte [g_hy_swz_on], 0
-    cmp     byte [g_hy_swz], 0
-    je      .lin
-    call    hy_alloc_swz
-    test    eax, eax
-    jnz     .x
-.lin:
-    ; governor pitch = the front surface's (a valid NV2A tile pitch: 0x1400 at 720p) instead of W*4 -> the temp
-    ; can be a TILED region (SetTile 2 below). Hardware: the stretch from the linear temp cost 5.1 ms, pass 1
-    ; 2.3 ms at 832x468 (Present's 1:1 copy from the tiled back buffer: ~0.5 ms).
-    mov     eax, [D3D_DEV + 0x2168 + 0x10]
-    shr     eax, 24
-    inc     eax
-    shl     eax, 6
-    mov     [g_hy_pitch], eax
-    imul    eax, [g_res_H]
-    add     eax, 0x3FFF
-    and     eax, ~0x3FFF
-    mov     [g_hy_size], eax
-    push    0x404
-    push    0x4000
-    push    0x07FFAFFF
-    push    0
-    push    eax
-    call    fb_pool_alloc
-    test    eax, eax
-    jz      .x
-    mov     [g_hy_va], eax
-    mov     esi, D3D_DEV + 0x2168         ; template: 1x front surface
-    mov     edi, g_hy_surf
-    mov     ecx, 6
-    rep     movsd
-    and     eax, 0x0FFFFFFF
-    mov     [g_hy_surf + 4], eax
-    mov     dword [g_hy_surf + 8], 0
-    mov     dword [g_hy_surf + 0x14], 0
-    mov     eax, [g_hy_surf]
-    and     eax, 0xFFFF0000
-    or      eax, 0x100
-    mov     [g_hy_surf], eax
-    mov     eax, [g_hy_pitch]             ; Size
-    shr     eax, 6
-    dec     eax
-    shl     eax, 24
-    mov     ecx, [g_res_H]
-    dec     ecx
-    shl     ecx, 12
-    or      eax, ecx
-    mov     ecx, [g_res_W]
-    dec     ecx
-    or      eax, ecx
-    mov     [g_hy_surf + 0x10], eax
-.x: popad
-    ret
-g_hy_size: dd 0
-
-; governor hy_alloc_swz: the pass-1 temp as a SWIZZLED A8R8G8B8 surface, power-of-two size >= the max W x H (1024x512
-; at 832x468, 2048x1024 at 1280x720). XDK: 'Rendering from a linear texture will be slower than rendering from a
-; swizzled texture' - Hardware: every full-screen pass reading a linear surface costs ~5 ms (pass 2 alone 5.0 ms,
-; point = linear filter, both passes at 1:1 720 = 11.2 ms). Render targets may be swizzled (not depth); D3D's
-; SetRenderTarget takes Size = 0 + log2 dims from Format. Pass 2 texcoords become normalized (g_hy_inv_u / v).
-; EAX = 1 done, 0 = not possible (front format not A8R8G8B8 / X8R8G8B8 linear, no memory).
-hy_alloc_swz:
-    pushad
-    mov     ebx, [D3D_DEV + 0x2168 + 0xC]   ; front Format: keep DMA / dimensionality byte
-    mov     eax, ebx
-    shr     eax, 8
-    and     eax, 0xFF
-    mov     edx, 0x06                     ; LIN_A8R8G8B8 0x12 -> A8R8G8B8 0x06
-    cmp     eax, 0x12
-    je      .fm
-    mov     edx, 0x07                     ; LIN_X8R8G8B8 0x1E -> X8R8G8B8 0x07
-    cmp     eax, 0x1E
-    jne     .no
-.fm:mov     eax, [g_res_W]
-    call    .lg
-    mov     esi, ecx                      ; log2 W
-    mov     eax, [g_res_H]
-    call    .lg
-    mov     edi, ecx                      ; log2 H
-    mov     eax, 4
-    mov     ecx, esi
-    shl     eax, cl
-    mov     ecx, edi
-    shl     eax, cl                       ; bytes
-    mov     [g_hy_size], eax
-    push    edx
-    push    0x404
-    push    0x4000
-    push    0x07FFAFFF
-    push    0
-    push    eax
-    call    fb_pool_alloc
-    pop     edx
-    test    eax, eax
-    jz      .no
-    mov     [g_hy_va], eax
-    push    esi
-    push    edi
-    mov     esi, D3D_DEV + 0x2168
-    mov     edi, g_hy_surf
-    mov     ecx, 6
-    rep     movsd
-    pop     edi
-    pop     esi
-    and     eax, 0x0FFFFFFF
-    mov     [g_hy_surf + 4], eax
-    mov     dword [g_hy_surf + 8], 0
-    mov     dword [g_hy_surf + 0x10], 0       ; Size 0: swizzled, dims from Format
-    mov     dword [g_hy_surf + 0x14], 0
-    mov     eax, [g_hy_surf]
-    and     eax, 0xFFFF0000
-    or      eax, 0x100
-    mov     [g_hy_surf], eax
-    and     ebx, 0xFF                     ; Format = DMA / dims | levels 1 | code | log2 U | log2 V
-    shl     edx, 8
-    or      ebx, edx
-    or      ebx, 0x10000
-    mov     eax, esi
-    shl     eax, 20
-    or      ebx, eax
-    mov     eax, edi
-    shl     eax, 24
-    or      ebx, eax
-    mov     [g_hy_surf + 0xC], ebx
-    mov     eax, 1                        ; 1 / (1 << log2) for normalized texcoords
-    mov     ecx, esi
-    shl     eax, cl
-    mov     [g_res_tmp], eax
-    fld1
-    fidiv   dword [g_res_tmp]
-    fstp    dword [g_hy_inv_u]
-    mov     eax, 1
-    mov     ecx, edi
-    shl     eax, cl
-    mov     [g_res_tmp], eax
-    fld1
-    fidiv   dword [g_res_tmp]
-    fstp    dword [g_hy_inv_v]
-    mov     byte [g_hy_swz_on], 1
+    cld
+    push    dword [g_res_H]
+    push    dword [g_res_W]
+    push    dword [g_ir]
+    call    OCC_hybrid_alloc
+    add     esp, 12
     popad
-    mov     eax, 1
     ret
-.no:popad
-    xor     eax, eax
+hybrid_free:
+    pushad
+    call    OCC_hybrid_free
+    popad
     ret
-.lg:                                      ; EAX -> ECX = ceil(log2 EAX)
-    xor     ecx, ecx
-.l1:mov     ebp, 1
-    shl     ebp, cl
-    cmp     ebp, eax
-    jae     .l2
-    inc     ecx
-    jmp     .l1
-.l2:ret
-ALIGN 4
-g_hy_inv_u:  dd 1.0
-g_hy_inv_v:  dd 1.0
-g_hy_swz:    db 0                         ; governor (off: swizzled = fixed pow2 size, no gain): swizzled pass-1 temp (A/B; applied at the next mode switch)
-g_hy_swz_on: db 0
-ALIGN 4
 
-; governor RENDER TO TEMP: from window begin (gm_wb) Halo's screen target (0x2E35A4) and the CURRENT parity's
-; screen alias point at the hybrid temp (current W x H), so hy_upscale only stretches (no region copy).
-; /0x7E790 selects alias[frame & 1], also used by camo (0x7D239) and the sun mask (0x719BD).
-; Redirecting only alias1 made even frames sample the rotating back buffer instead of the scene.
-; Keep Halo's depth 0x2E35A8 = dev+0x219C: window begin / screen rebinds attach it to the temp, whose origin
-; and pitch match its top-left W x H. The flare queries test that same scene depth.
-; End restores the saved alias Data before HUD / Present; sync_screen_alias in present_hook repairs the NEXT
-; parity after the flip rotates Data (before Halo increments the frame counter). No additional GPU copy.
+; gm_wb (40_gpu_timing.asm): governor RENDER TO TEMP. Out when no temp (720P, MSAA, split, ..): the fast path costs one compare. C (hy_rtt_begin) asks
+; hy_zoomed, which is SSE: XMM saved around it; the stub keeps every register.
 hy_rtt_begin:
-    pushad
-    cmp     byte [g_hy_rtt], 0
-    je      .x
-    cmp     byte [g_rtt_on], 0
-    jne     .x
-    cmp     dword [g_ir], 0
-    je      .x
     cmp     dword [g_hy_va], 0
-    je      .x
-    cmp     dword [g_resolve_va], 0       ; no MSAA (the AA path resolves into its own surface)
-    jne     .x
-    cmp     byte [g_hy_swz_on], 0
-    jne     .x
-    cmp     dword [g_res_cur], DYN_MODE
-    je      .m
-    cmp     dword [g_res_cur], HY_MODE
-    jne     .x
-.m: mov     eax, [0x2FAD20]               ; single player window only
-    cmp     word [eax + 0x24], 2
-    jge     .x
-    mov     eax, [g_res_W]
-    cmp     eax, [g_res_physW]
-    jne     .go
-    mov     eax, [g_res_H]
-    cmp     eax, [g_res_physH]
-    je      .x                            ; at the max size: no upscale, render normally
-.go:call    occ_xsave                     ; governor zoomed (scope convolution reads the back buffer) -> no
-    call    OCC_hy_zoomed                 ; render-to-temp this frame (the two-pass upscale path)
-    call    occ_xrest
-    test    eax, eax
-    jnz     .x
-    mov     eax, [g_hy_surf + 0x10]       ; temp Size = current W x H (pitch kept)
-    mov     [g_rtt_size], eax
-    and     eax, 0xFF000000
-    mov     ecx, [g_res_H]
-    dec     ecx
-    shl     ecx, 12
-    or      eax, ecx
-    mov     ecx, [g_res_W]
-    dec     ecx
-    or      eax, ecx
-    mov     [g_hy_surf + 0x10], eax
-    mov     eax, [0x2E35A4]
-    mov     [g_rtt_halo_bb], eax
-    mov     dword [0x2E35A4], g_hy_surf
-    mov     eax, [0x1F8C70]
-    and     eax, 1
-    mov     eax, [0x2E359C + eax*4]
-    mov     [g_rtt_alias_desc], eax
-    test    eax, eax
-    jz      .na
-    mov     ecx, [eax + 4]
-    mov     [g_rtt_alias], ecx
-    mov     ecx, [g_hy_surf + 4]
-    mov     [eax + 4], ecx
-.na:mov     byte [g_rtt_on], 1
-    inc     dword [g_rtt_count]
-.x: popad
-    ret
-hy_rtt_end:
-    cmp     byte [g_rtt_on], 0
     je      .r
-    pushad
-    mov     byte [g_rtt_on], 0
-    mov     eax, [g_rtt_size]
-    mov     [g_hy_surf + 0x10], eax
-    mov     eax, [g_rtt_halo_bb]
-    mov     [0x2E35A4], eax
-    mov     eax, [g_rtt_alias_desc]
-    test    eax, eax
-    jz      .na
-    mov     ecx, [g_rtt_alias]            ; undo exactly the descriptor changed by begin; post-flip sync follows
-    mov     [eax + 4], ecx
-.na:GOWN_B  GOR_HYRT                      ; render-target hand-back (D3D's SetRenderTarget only)
-    push    D3D_DEV + 0x219C
-    push    D3D_DEV + 0x2150
-    call    D3D_SETRT
-    GOWN_E  GOR_HYRT, 0
-    popad
+    push    OCC_hy_rtt_begin
+    call    occ_xsave
+    call    hybrid_begin.at
+    call    occ_xrest
 .r: ret
-; present_hook before D3D_PRESENT: the HUD hook never ran this frame -> stretch now
+; present_hook before D3D_PRESENT: the HUD hook never ran this frame, the 3D is still in the temp -> stretch now (C)
 hy_rtt_present:
     cmp     byte [g_rtt_on], 0
     je      .r
-    call    hy_upscale                    ; (pass 2 only, ends with hy_rtt_end)
-    call    hy_rtt_end                    ; (if hy_upscale bailed out)
+    push    OCC_hy_rtt_present
+    call    hybrid_begin.at
 .r: ret
-ALIGN 4
-g_rtt_size:    dd 0
-g_rtt_halo_bb: dd 0
-g_rtt_alias_desc: dd 0
-g_rtt_alias:   dd 0
-g_rtt_count:   dd 0
-ALIGN 4
-
-; Release the hybrid pass-1 surface back to the fb pool.
-hybrid_free:
-    pushad
-    mov     eax, [g_hy_va]
-    test    eax, eax
-    jz      .x
-    mov     dword [g_hy_va], 0
-    push    eax
-    call    fb_pool_free
-.x: popad
-    ret
-
-; hy_upscale (split out of hybrid_begin): the logical W x H region of
-; the back buffer -> temp (AA-filtered under MSAA) -> whole back buffer, scaled.
-; EAX = 1 done / 0 no temp surface. Also used at Present for split screen
-; 480P WIDE + MSAA (no hybrid there): D3D's single scaled AA copy can't filter
-; a 1.5x stretch of a multisampled buffer (blocky / doubled edges).
-;-----------------------------------------------------------------------------
-; governor hy_direct (XDK back-buffer-scaling pattern, 'API Insight: Present'): the 3D view (logical W x H, top-left of
-; the back buffer) is filter-copied, scaled, straight into the front buffer the coming Present flips to - the same
-; quad as D3D's Present copy (0x1853A0: AACOPY_SETUP + AA_QUAD), FLIP_STALL first with triple buffering. The HUD /
-; UI then draw into that front buffer (render target + Halo's screen surface pointer 0x2E35A4 switched; same size as
-; the depth buffer). hy_direct_end (present_hook, before D3D_PRESENT) points both back at the back buffer and arms
-; aa_copy_hook to make Present's own copy quad empty (Present still rotates the chain and flips).
-; Single-pass upscale instead of hy_upscale's two passes. EAX = 1 done / 0 not possible.
-hy_direct:
-    pushad
-    cmp     dword [D3D_DEV + 0x2168 + 4], 0
-    je      .no
-    mov     eax, [g_pp + 0x10]            ; copy-present modes only (0x2011 / MSAA): a flip chain has no copy
-    test    eax, 0x3000
-    jz      .no
-    ; the front Present will use: its rotation (bbcount > 2 and not immediate) moves 0x2180's buffer to 0x2168
-    mov     esi, D3D_DEV + 0x2168
-    cmp     dword [D3D_DEV + 0x214C], 2
-    jbe     .t
-    cmp     dword [D3D_DEV + 0x2B64], 0x80000000
-    je      .t
-    mov     esi, D3D_DEV + 0x2180
-.t: mov     [g_hd_dst], esi
-    mov     ecx, eax                      ; AA sample factors x / y (Present: edi / ebx)
-    shr     ecx, 4
-    and     ecx, 0xF
-    mov     edx, eax
-    and     edx, 0xF
-    mov     [g_hy_fx], ecx
-    mov     [g_hy_fy], edx
-    mov     edx, 2                        ; Present's filter choice
-    test    ah, 1
-    jz      .f1
-    mov     edx, 4
-    jmp     .f2
-.f1:test    ah, 2
-    jz      .f2
-    mov     edx, 5
-.f2:GOWN_B  GOR_HYDIR                     ; one gpu_own.c region (copy into the next front, RT switch to it)
-    VSK_KEEP                              ; (EDX = filter, preserved)
-    push    g_resolve_state
-    call    D3D_STATE_SAVE
-    push    edx
-    push    D3D_DEV + 0x2150              ; src = back buffer
-    push    dword [g_hd_dst]              ; dst = next front
-    push    g_resolve_state
-    call    D3D_AACOPY_SETUP
-    push    D3D_DEV
-    call    D3D_STARTPUSH
-    test    byte [g_hy_direct], 2         ; staged (HW bring-up): FLIP_STALL only with bit 1
-    jz      .q
-    cmp     dword [D3D_DEV + 0x214C], 3   ; triple buffered: wait until that buffer is off screen
-    jb      .q
-    cmp     dword [D3D_DEV + 0x2B64], 0x80000000
-    je      .q
-    mov     dword [eax], 0x40130          ; NV097 FLIP_STALL
-    mov     dword [eax + 4], 0
-    add     eax, 8
-.q: mov     esi, eax
-    push    0
-    push    dword [g_hy_fy]
-    push    dword [g_hy_fx]
-    push    eax
-    call    D3D_AA_QUAD
-    lea     ecx, [esi + 0x26*4]
-    cmp     eax, ecx
-    jne     .ns
-    mov     ecx, 0x1A                     ; texcoords x logical / physical (as aa_copy_hook)
-.sc:fld     dword [esi + ecx*4]
-    fmul    dword [g_bbscale_x]
-    fstp    dword [esi + ecx*4]
-    fld     dword [esi + ecx*4 + 4]
-    fmul    dword [g_bbscale_y]
-    fstp    dword [esi + ecx*4 + 4]
-    add     ecx, 4
-    cmp     ecx, 0x26
-    jb      .sc
-.ns:mov     [D3D_DEV], eax
-    push    g_resolve_state
-    call    D3D_STATE_RESTORE
-    VSK_FIX                               ; Halo's shader / cache / hw 0-1
-    inc     dword [g_hd_copies]
-    test    byte [g_hy_direct], 4         ; staged: without bit 2 the copy is all (two-pass path runs after;
-    jz      .ne                           ; Present's copy overwrites it -> picture unchanged)
-    ; HUD / UI into that front buffer
-    ; no depth: the depth buffer belongs to the back buffer (its multisample layout); the XDK: 'your z-buffer is
-    ; sized to match your back buffer, so it will not be usable when rendering to the front buffer'.
-    ; (HW: with the depth attached -> GPU hang / hard lock at the first hybrid frame)
-    mov     eax, [0x2E35A4]
-    mov     [g_hd_halo_bb], eax
-    mov     eax, [0x2E35A8]
-    mov     [g_hd_halo_z], eax
-    mov     eax, [g_hd_dst]
-    mov     [0x2E35A4], eax
-    mov     dword [0x2E35A8], 0           ; Halo's rasterizer_set_target(screen) -> no depth
-    ; D3D's SetRenderTarget AddRefs the new target (internal count, +0x80000) and Releases the old one: a
-    ; swap-chain front has external count 0 -> going back to the back buffer would DESTROY it (0x184AE0 ->
-    ; 0x184870: frees the frame buffer) = hard lock. Hold an external reference while it is a target.
-    mov     eax, [g_hd_dst]
-    inc     dword [eax]
-    push    0
-    push    dword [g_hd_dst]
-    call    D3D_SETRT
-    GOWN_E  GOR_HYDIR, GO_COPY | GO_PB    ; (RT left at the front on purpose; GO_PB: the raw FLIP_STALL)
-    mov     dword [g_hd_on], 1
-    inc     dword [g_hd_count]
-    popad
-    mov     eax, 1
-    ret
-.ne:GOWN_E  GOR_HYDIR, GO_COPY | GO_PB | GO_KEEPRT
-.no:popad
-    xor     eax, eax
-    ret
-; present_hook, right before D3D_PRESENT
-hy_direct_end:
-    cmp     dword [g_hd_on], 0
-    je      .r
-    pushad
-    mov     dword [g_hd_on], 0
-    mov     eax, [g_hd_halo_bb]
-    mov     [0x2E35A4], eax
-    mov     eax, [g_hd_halo_z]
-    mov     [0x2E35A8], eax
-    GOWN_B  GOR_HYRT                      ; render-target hand-back
-    push    D3D_DEV + 0x219C
-    push    D3D_DEV + 0x2150
-    call    D3D_SETRT
-    GOWN_E  GOR_HYRT, 0
-    mov     eax, [g_hd_dst]               ; drop our external reference (internal ones are back to before)
-    dec     dword [eax]
-    mov     dword [g_hd_skip], 1          ; aa_copy_hook: Present's copy quad -> empty
-    popad
-.r: ret
-ALIGN 4
-g_hd_dst:     dd 0
-g_hd_halo_bb: dd 0
-g_hd_halo_z:  dd 0
-g_hd_on:      dd 0
-g_hd_skip:    dd 0
-g_hd_count:   dd 0
-g_hd_copies:  dd 0
-g_hy_direct:  db 0                        ; governor staged: 1 copy into the next front only, 2 + FLIP_STALL, 4 + HUD there / Present copy empty (7 = all)
-ALIGN 4
-
+; hy_upscale (late_upscale at Present, split screen 480P WIDE + MSAA): EAX = 1 done / 0 no temp surface (C writes g_hy_ok); every other register kept
 hy_upscale:
-    pushad
-    test    byte [g_hy_exp], 1            ; governor experiment: force the passes at the max size too (1:1)
-    jnz     .scale
-    mov     eax, [g_res_W]                ; dynamic res at max = no scaling
-    cmp     eax, [g_res_physW]
-    jne     .scale
-    mov     eax, [g_res_H]
-    cmp     eax, [g_res_physH]
-    je      .done
-.scale:
-    mov     eax, g_resolve_surf           ; temp = resolve surface under MSAA
-    cmp     dword [g_resolve_va], 0
-    jne     .tmp
-    mov     eax, g_hy_surf
-    cmp     dword [g_hy_va], 0
-    je      .none
-.tmp:
-    mov     [g_hy_tmp], eax
-    ; governor the temp's Size = the CURRENT W x H for the pass (pitch kept): D3D's copy covers the whole target
-    ; surface, not just the rect (Hardware: pass 1 into a 1280x720 temp at H 468 = 10.1 ms, into a 832x468-sized
-    ; one 2.4 ms; MSAA resolve temp the same). Restored after pass 2 (the resolve surface is used full-size).
-    mov     ecx, [eax + 0x10]
-    mov     [g_hy_size_save], ecx
-    test    ecx, ecx                      ; swizzled (Size 0): dims fixed by Format
-    jz      .tsz
-    and     ecx, 0xFF000000
-    mov     edx, [g_res_H]
-    dec     edx
-    shl     edx, 12
-    or      ecx, edx
-    mov     edx, [g_res_W]
-    dec     edx
-    or      ecx, edx
-    mov     [eax + 0x10], ecx
-.tsz:
-    mov     eax, [g_res_W]                ; pass 1 region = logical 3D view
-    mov     [g_hy_rect + 8], eax
-    mov     eax, [g_res_H]
-    mov     [g_hy_rect + 12], eax
-    ; AA sample factors of the back buffer (1,1 for the 1x1 copy types)
-    mov     eax, [g_pp + 0x10]
-    mov     ecx, 1
-    mov     edx, 1
-    test    eax, 0x3000
-    jz      .ff
-    mov     ecx, eax
-    shr     ecx, 4
-    and     ecx, 0xF
-    mov     edx, eax
-    and     edx, 0xF
-.ff:mov     [g_hy_fx], ecx
-    mov     [g_hy_fy], edx
-    ; texcoord scale for pass 2 = (logical/physical) / AA factor, position
-    ; scale = 1/AA factor for multisample types (D3D draws the AA back buffer
-    ; in logical units), 1 for supersample/1x1
-    push    eax
-    call    aa1x_use                      ; governor MSAA pass 2 into the 1x composite S (1x scaling)
-    mov     [g_aa1x_pass], al
-    pop     eax
-    fld     dword [g_bbscale_x]
-    fidiv   dword [g_hy_fx]
-    fstp    dword [g_hy_tsx]
-    fld     dword [g_bbscale_y]
-    fidiv   dword [g_hy_fy]
-    fstp    dword [g_hy_tsy]
-    fld1
-    fst     dword [g_hy_psx]
-    fstp    dword [g_hy_psy]
-    cmp     byte [g_aa1x_pass], 0
-    je      .pm
-    fld     dword [g_bbscale_x]
-    fstp    dword [g_hy_tsx]
-    fld     dword [g_bbscale_y]
-    fstp    dword [g_hy_tsy]
-    cmp     byte [g_aa1p], 0              ; governor one pass: sample the AA back buffer itself (texcoords x AA factor)
-    je      .pf
-    fld     dword [g_bbscale_x]
-    fimul   dword [g_hy_fx]
-    fstp    dword [g_hy_tsx]
-    fld     dword [g_bbscale_y]
-    fimul   dword [g_hy_fy]
-    fstp    dword [g_hy_tsy]
-    jmp     .pf
-.pm:test    eax, 0x1000
-    jz      .pf
-    fld1
-    fidiv   dword [g_hy_fx]
-    fstp    dword [g_hy_psx]
-    fld1
-    fidiv   dword [g_hy_fy]
-    fstp    dword [g_hy_psy]
-.pf:
-    ; measured sub-pixel error of the upscale (dyn sweep shots, ECC
-    ; on the 3D scene vs native 720): content offset d = A + B*s output px,
-    ; s = phys/logical. 1x: A -0.5 B 0 (both axes). Multisample (1021/1022):
-    ; x A +0.30 B -1.0, y A +0.17 B -1.0. Correction in source texels:
-    ; u += A*(W/physW) + B. Dynamic resolution only (fixed modes unchanged).
-    xor     ecx, ecx
-    mov     [g_hy_ou], ecx
-    mov     [g_hy_ov], ecx
-    mov     dword [g_hy_k], 0x3F800000
-    mov     eax, [g_res_W]
-    shr     eax, 1
-    mov     [g_hy_cu], eax
-    mov     eax, [g_res_H]
-    shr     eax, 1
-    mov     [g_hy_cv], eax
-    mov     eax, [g_pp + 0x10]            ; ms
-    cmp     dword [g_res_cur], 6          ; DYN_MODE
-    jne     .nocorr
-    mov     esi, k_dc_1x
-    cmp     byte [g_aa1x_pass], 0         ; governor the 1x composite = the 1x chain
-    jne     .ct
-    test    eax, 0x1000
-    jz      .ct
-    mov     esi, k_dc_ms
-.ct:fld     dword [esi + 0]
-    fmul    dword [g_bbscale_x]
-    fadd    dword [esi + 4]
-    fstp    dword [g_hy_ou]
-    fld     dword [esi + 8]
-    fmul    dword [g_bbscale_y]
-    fadd    dword [esi + 12]
-    fstp    dword [g_hy_ov]
-    ; the 3D itself lands +0.53125 internal px off at W 640/960 and
-    ; H 360 (D3D screen-space offset; same in every AA mode) -> sample +0.53125
-    mov     ecx, [g_res_W]
-    cmp     ecx, 640
-    je      .cx
-    cmp     ecx, 960
-    jne     .cy
-.cx:fld     dword [g_hy_ou]
-    fadd    dword [k_dc_sso]
-    fstp    dword [g_hy_ou]
-.cy:cmp     dword [g_res_H], 360
-    jne     .scl
-    fld     dword [g_hy_ov]
-    fadd    dword [k_dc_sso]
-    fstp    dword [g_hy_ov]
-.scl:
-    ; per-level uniform scale residual (identical in x/y and in all
-    ; AA modes, measured on the dyn7 sweeps): k = 1 + table[(720-H)/36]
-    mov     ecx, 720
-    sub     ecx, [g_res_H]
-    jle     .nocorr
-    mov     eax, ecx
-    xor     edx, edx
-    push    ecx
-    mov     ecx, 36
-    div     ecx
-    pop     ecx
-    test    edx, edx
-    jnz     .nocorr
-    cmp     eax, 10
-    ja      .nocorr
-    fld1
-    fadd    dword [k_dc_scale + eax*4]
-    fstp    dword [g_hy_k]
-.nocorr:
-    GOWN_B  GOR_HYUP                      ; one gpu_own.c region (both passes; hy_gmark's report inside it)
-    VSK_KEEP                              ; once for both passes (pass 1's restore leaves D3D's shader, its
-                                          ; program shadow, Halo's word and the hw 0-1 shadow as pass 2's save finds them)
-    ; ---- pass 1: back buffer region -> temp (filtered AA downsample under MSAA)
-    test    byte [g_hy_exp], 4            ; governor experiment: skip pass 1 (pass 2 alone, stale picture)
-    jnz     .p2s
-    cmp     byte [g_rtt_on], 0            ; 3D is rendered directly into the temp
-    jne     .p2s
-    cmp     byte [g_aa1x_pass], 0         ; governor one pass: no resolve pass (the stretch filters the AA samples)
-    je      .p1
-    cmp     byte [g_aa1p], 0
-    jne     .p2s
-.p1:
-    push    g_resolve_state
-    call    D3D_STATE_SAVE
-    mov     ecx, 2                        ; AA downsample filter
-    cmp     byte [g_aa1x_pass], 0         ; Present bypasses filtering; apply the mode's filter here
-    je      .pf1                          ; (Present_aa: ms & 0x100 quincunx 4, & 0x200 gaussian 5)
-    mov     eax, [g_pp + 0x10]
-    test    ah, 1
-    jz      .pq
-    mov     ecx, 4
-    jmp     .pf1
-.pq:test    ah, 2
-    jz      .pf1
-    mov     ecx, 5
-.pf1:push   ecx
-    push    D3D_DEV + 0x2150
-    push    dword [g_hy_tmp]
-    push    g_resolve_state
-    call    D3D_AACOPY_SETUP
-    push    D3D_DEV
-    call    D3D_STARTPUSH
-    push    g_hy_rect                     ; only the 854x480 region (dst pixels)
-    push    dword [g_hy_fy]
-    push    dword [g_hy_fx]
-    push    eax
-    call    D3D_AA_QUAD
-    mov     [D3D_DEV], eax
-    push    g_resolve_state
-    call    D3D_STATE_RESTORE
-    cmp     byte [g_hy_mark_at], 0        ; governor experiment: end marker after pass 1 (0) or pass 2 (1)
-    jne     .p2
-    push    eax
-    mov     eax, 1
-    call    hy_gmark
-    pop     eax
-.p2:
-    ; ---- pass 2: temp -> whole back buffer (texcoords x logical/physical)
-.p2s:
-    push    g_resolve_state
-    call    D3D_STATE_SAVE
-    mov     eax, 2                        ; filter: linear / gaussian (480P WIDE SCALING)
-    cmp     byte [set_filter], 0
-    je      .f
-    mov     eax, 5
-.f: test    byte [g_hy_exp], 2            ; governor experiment: point filter
-    jz      .f2
-    mov     eax, 1
-.f2:push    eax
-    mov     ecx, [g_hy_tmp]
-    cmp     byte [g_aa1x_pass], 0
-    je      .sr
-    cmp     byte [g_aa1p], 0
-    je      .sr
-    mov     ecx, D3D_DEV + 0x2150         ; governor one pass: source = the AA back buffer
-.sr:push    ecx
-    mov     ecx, D3D_DEV + 0x2150
-    cmp     byte [g_aa1x_pass], 0
-    je      .tg
-    mov     ecx, g_aa1x_surf              ; governor pass 2 into the 1x composite
-.tg:push    ecx
-    push    g_resolve_state
-    call    D3D_AACOPY_SETUP
-    push    D3D_DEV
-    call    D3D_STARTPUSH
-    mov     esi, eax                      ; quad start
-    push    0
-    push    1
-    push    1
-    push    eax
-    call    D3D_AA_QUAD
-    lea     ecx, [esi + 0x26*4]
-    cmp     eax, ecx
-    jne     .noscale
-    ; vertices {x,y,u,v} x3 at dwords 0x18..0x23
-    mov     ecx, 0x18
-.vs:fld     dword [esi + ecx*4]
-    fmul    dword [g_hy_psx]
-    fstp    dword [esi + ecx*4]
-    fld     dword [esi + ecx*4 + 4]
-    fmul    dword [g_hy_psy]
-    fstp    dword [esi + ecx*4 + 4]
-    fld     dword [esi + ecx*4 + 8]
-    fmul    dword [g_hy_tsx]
-    fadd    dword [g_hy_ou]               ;
-    fisub   dword [g_hy_cu]               ; scale k about the centre
-    fmul    dword [g_hy_k]
-    fiadd   dword [g_hy_cu]
-    fmul    dword [g_hy_inv_u]            ; governor normalized for a swizzled temp (1.0 linear)
-    fstp    dword [esi + ecx*4 + 8]
-    fld     dword [esi + ecx*4 + 12]
-    fmul    dword [g_hy_tsy]
-    fadd    dword [g_hy_ov]
-    fisub   dword [g_hy_cv]
-    fmul    dword [g_hy_k]
-    fiadd   dword [g_hy_cv]
-    fmul    dword [g_hy_inv_v]
-    fstp    dword [esi + ecx*4 + 12]
-    add     ecx, 4
-    cmp     ecx, 0x24
-    jb      .vs
-.noscale:
-    mov     [D3D_DEV], eax
-    push    g_resolve_state
-    call    D3D_STATE_RESTORE
-    VSK_FIX                               ; Halo's shader / cache / hw 0-1 (after both passes)
-    GOWN_E  GOR_HYUP, GO_COPY | GO_KEEPRT ; (before the hand-backs below: regions never nest)
-    mov     eax, [g_hy_tmp]               ; governor full Size back
-    mov     ecx, [g_hy_size_save]
-    mov     [eax + 0x10], ecx
-    call    hy_rtt_end
-    cmp     byte [g_aa1x_pass], 0
-    je      .done
-    call    aa1x_begin                    ; governor HUD into S, Present copies S
-.done:
-    popad
-    mov     eax, 1
+    push    OCC_hy_upscale_entry
+    call    hybrid_begin.at
+    mov     eax, [OCC_g_hy_ok]
     ret
-.none:
-    popad
-    xor     eax, eax
-    ret
-
-g_hy_mark_at: db 1
-ALIGN 4
-g_hy_size_save: dd 0
-g_hy_exp:     db 0                        ; governor measurements: 1 passes at max size, 2 point filter, 4 no pass 1
-ALIGN 4
-g_hy_k:   dd 1.0
-g_hy_cu:  dd 0                            ; W/2, H/2 (temp texels)
-g_hy_cv:  dd 0
-; measured content scale per level H = 720-36i (avg of 6 x/y fits)
-    FR_GUARD_BEGIN k_dc_scale
-k_dc_scale: dd 0.0, -0.000645, 0.000261, 0.001517, -0.001259, 0.000068, 0.001417, -0.001994, -0.000305, 0.001075, 0.000004
-    FR_GUARD_END k_dc_scale
-g_hy_ov:  dd 0
-    FR_GUARD_BEGIN k_dc_1x
-k_dc_1x:  dd -0.5, 0.0, -0.5, 0.0         ; Ax, Bx, Ay, By
-    FR_GUARD_END k_dc_1x
-    FR_GUARD_BEGIN k_dc_ms
-k_dc_ms:  dd -0.35, -0.35, -0.48, -0.35     ; from UNZOOMED sweeps (zoom path fixed in msaa_resolve)
-    FR_GUARD_END k_dc_ms
-k_dc_sso: dd 0.53125
 
 ; ---------------------------------------------------------------------------
-; MOVED TO C (#408, slice A3a of #55): hybrid_begin / hybrid_end / hybrid_ana, the cinematic overlay, the ANA viewport map, hy_save_scaled, hy_scale_short: src/gpu_hybrid.c.
-; hy_alloc / hy_rtt / hy_direct / hy_upscale (the GPU half) stay here. The three stubs keep their labels and pass C the hy_at table (D-arch-118, D-arch-129: no asm label),
-; built on the stack by hybrid_begin.at (EAX = C entry; same order as struct hy_at: g_ir, g_res_W / H / physW / physH, the 5 viewports, the ANA UI width 854, g_hy_direct,
-; g_hy_mark_at, then hy_direct, hy_upscale, res_compute, hy_gmark: the asm code C calls with EAX, every register kept). The table pointer is the entry's one stdcall argument.
+; MOVED TO C (#408, slice A3a of #55; #409, A3b): hybrid_begin / hybrid_end / hybrid_ana, the cinematic overlay, the ANA viewport map, the temp (hybrid_alloc / free),
+; the render-to-temp and the upscale: src/gpu_hybrid.c. The stubs keep their labels and pass C the hy_at table (D-arch-118, D-arch-129: no asm label),
+; built on the stack by hybrid_begin.at (the entry = the one stdcall argument pushed under the stub's return; same order as struct hy_at: g_ir, g_res_W / H / physW / physH,
+; the 5 viewports, the ANA UI width 854, then res_compute, hy_gmark: the asm code C calls with EAX, every register kept, then g_pp, g_bbscale_x / y). The table pointer is the entry's one stdcall argument.
 hybrid_begin:
     cmp     dword [g_hy_active], 0        ; main: `hybrid_begin: pushad / cmp dword [g_hy_active], 0 / jne .x`: the already-on frame never builds the table
     jne     .r
@@ -796,12 +72,11 @@ hybrid_begin:
     pushad
     cld
     mov     eax, [esp + 36]
+    push    g_bbscale_y
+    push    g_bbscale_x
+    push    g_pp
     push    hy_gmark
     push    res_compute
-    push    hy_upscale
-    push    hy_direct
-    push    g_hy_mark_at
-    push    g_hy_direct
     push    res_modes + ANA_UI_MODE*RM_SIZE + 20
     push    viewport_sniper_numbers
     push    viewport_sniper
@@ -815,7 +90,7 @@ hybrid_begin:
     push    g_ir
     push    esp
     call    eax
-    add     esp, 17*4
+    add     esp, 16*4
     popad
     ret     4
 

@@ -60,7 +60,7 @@
             },
             {
               "file": "src/asm/31_present_pacing.asm",
-              "line": 114,
+              "line": 110,
               "text": "call    res_switch"
             }
           ]
@@ -819,7 +819,7 @@
           "evidence": [
             {
               "file": "src/asm/35_hybrid_480w.asm",
-              "line": 469,
+              "line": 54,
               "text": "hy_upscale:"
             }
           ]

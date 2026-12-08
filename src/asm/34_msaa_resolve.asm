@@ -23,7 +23,7 @@
 ; 0x1F9128, cached model shaders 10 / 9 / 27 selected with handle 0), and the AA copy's passthrough clobbers hw c0 / c1.
 ; VSK_KEEP before D3D_STATE_SAVE, VSK_FIX after D3D_STATE_RESTORE (src/gpu_ctx.c gpu_vs_keep / gpu_vs_fix: reselect
 ; Halo's shader, cache flags of overwritten slots cleared, hw 0 / 1 back). EAX / ECX / EDX and the stack preserved.
-; Sites: msaa_resolve, hy_direct, hy_upscale, shot_gpu_copy (gocc_frame_pass / gocc_post call the C side directly).
+; Sites: shot_gpu_copy (gocc_frame_pass / gocc_post call the C side directly).
 %macro VSK_KEEP 0
     push    eax
     push    ecx
@@ -89,12 +89,9 @@ g_aa1x_va             equ OCC_g_aa1x_va
 g_aa1x_surf           equ OCC_g_aa1x_surf
 g_aa1x_on             equ OCC_g_aa1x_on
 g_aa1x_pres           equ OCC_g_aa1x_pres
-g_aa1x_pass           equ OCC_g_aa1x_pass
 g_aa1x_en             equ OCC_g_aa1x_en
-g_aa1p                equ OCC_g_aa1p
 resolve_free          equ OCC_resolve_free
 aa1x_free             equ OCC_aa1x_free
-aa1x_begin            equ OCC_aa1x_begin
 aa1x_setup_hook       equ OCC_aa1x_setup_hook
 tile1080_apply        equ OCC_tile1080_apply
 
@@ -191,17 +188,3 @@ screen_tex_hook:
     HOOK_EXIT screen_tex_hook
     jmp     SCREEN_TEX_FN + 5
 
-
-; hy_upscale: use the 1x composite this frame? EAX = 1 / 0
-aa1x_use:
-    xor     eax, eax
-    cmp     byte [g_aa1x_en], 0
-    je      .r
-    cmp     dword [g_aa1x_va], 0
-    je      .r
-    cmp     dword [g_resolve_va], 0
-    je      .r
-    cmp     dword [g_hy_tmp], g_resolve_surf
-    jne     .r
-    inc     eax
-.r: ret

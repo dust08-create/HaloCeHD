@@ -452,7 +452,7 @@ impl Knob {
     }
 }
 
-const EXPLICIT: [&str; 13] = [
+const EXPLICIT: [&str; 11] = [
     "nmx_on",
     "obi_on",
     "ip_on",
@@ -460,8 +460,6 @@ const EXPLICIT: [&str; 13] = [
     "seam_src",
     "g_occ_on",
     "g_gov_en",
-    "g_hy_exp",
-    "g_hy_direct",
     "seam_mbat",
     "seam_mbud",
     "seam_arkb",
