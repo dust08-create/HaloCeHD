@@ -3,7 +3,7 @@
 Decide which game geometry cannot contribute visible pixels (`occ_cull`, `occ_objects`). Build a conservative small depth image from opaque geometry (`occ_raster.c`); Feed visibility information to later draws and edge AA (`occ_publish`, `sem_vis`).
 
 State: default-on in release · g_occ_on=2. verification not recorded.
-Release cave: <span title="137908 bytes">135 KB</span> (includes alignment).
+Release cave: <span title="124232 bytes">121 KB</span> (includes alignment).
 
 ## Routines
 
@@ -12,7 +12,7 @@ Release cave: <span title="137908 bytes">135 KB</span> (includes alignment).
 - `obj_wrap` — obj_wrap: rejects hidden objects or limits a partially visible object draw to its visible rectangle (src/asm/45_occ_glue.asm:800)
 - `ptl_s0` — ptl_s0: skips a hidden particle draw when software visibility is active (src/asm/45_occ_glue.asm:728)
 - `fx_wrap` — fx_wrap: rejects hidden transparent effects before entering the stock effect renderer (src/asm/45_occ_glue.asm:654)
-- 212 more supporting routines; request `--card culler --routine NAME` for a contract.
+- 206 more supporting routines; request `--card culler --routine NAME` for a contract.
 
 ## Hooks
 
@@ -28,8 +28,8 @@ More: [All hook facts, saves, paths and callbacks](../../../docs/codemap/hooks.t
 
 ## Neighbours
 
-Calls: build (6), dev (8), frame (1), fx (3), geaa (9), gpu (50), hal (20), memory (10), profiling (8).
-Called by: build (2), crash (2), dev (22), frame (6), fx (9), geaa (50), governor (6), gpu (26), memory (8), playtest (8), shadows (1).
+Calls: build (6), dev (8), frame (1), fx (4), geaa (9), gpu (50), hal (18), memory (10), profiling (8).
+Called by: build (2), crash (2), dev (22), frame (6), fx (10), geaa (50), governor (6), gpu (26), memory (8), playtest (8), shadows (1).
 
 ## Buffers and lifetime
 
@@ -56,12 +56,12 @@ More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 - `occ_ch_on=1` (src/occ_level.c:64)
 - `occ_osk_on=1` (src/occ_level.c:65)
 - `occ_tiny_bsp=0.5f` (src/occ_raster.c:18)
-- `dec_goff=0 (C zero initialization)` (src/occ_scenery.c:361)
-- `dch_off=0 (C zero initialization)` (src/occ_scenery.c:395)
 - `occ_vt_on=1` (src/occ_tests.c:13)
 - `cv0_on=0 (C zero initialization)` (src/dev/cv0.c:81)
 - `cv0_reset=0 (C zero initialization)` (src/dev/cv0.c:82)
 - `cv0_hold=0 (C zero initialization)` (src/dev/cv0.c:83)
+- `gocc_stage=0 (C zero initialization)` (src/dev/gocc.c:24)
+- `gocc_K_fixed=0 (C zero initialization)` (src/dev/gocc.c:260)
 More: [Module controls and context](../../../docs/modules/culler.md).
 
 ## Rules and check status
@@ -75,8 +75,8 @@ More: [All module rules](../../../docs/modules/culler.md).
 - sphere_scissor: 978 lines, 70 branches (threshold 120 lines / 20 branches)
 - occ_collect: 150 lines, 26 branches (threshold 120 lines / 20 branches)
 - cull_early_impl: 142 lines, 55 branches (threshold 120 lines / 20 branches)
-- occ_decal: 99 lines, 38 branches (threshold 120 lines / 20 branches)
-- 12 buffers with unknown size
+- obj_rect0: 92 lines, 37 branches (threshold 120 lines / 20 branches)
+- 10 buffers with unknown size
 - 15 hooks without named containing stock functions
 - 9 rules with no check
 

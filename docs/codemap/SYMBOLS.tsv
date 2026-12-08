@@ -763,73 +763,82 @@ fx_ini_save	func	src/fsx.c	593	1 = saved; 0 = not (full / read-only / refused: t
 fx_log_mark	func	src/fsx.c	630	2 = skipped (file I/O in flight), 1 = committed slot, 0 = failed.
 fx_slot_write	func	src/fsx.c	639	-
 fx_log_write	func	src/fsx.c	658	-
-gb_step	func	src/gov.c	151	-
-gov_gpu_busy	func	src/gov.c	163	-
-gov_gpu_evidence	func	src/gov.c	231	dyn_tick, not gov_lv[GL_RES]
-gcs_apply	func	src/gov.c	310	-
-cl_est_ft	func	src/gov.c	317	CPU us / frame removed going from level 'from' to 'to' (the meters are measured at the current level)
-cl_est	func	src/gov.c	328	-
-lr_own	func	src/gov.c	397	-
-lr_start	func	src/gov.c	405	-
-lr_put	func	src/gov.c	415	-
-lr_judge	func	src/gov.c	428	-
-lr_pv	func	src/gov.c	445	prediction; 0 = not proven (the prior is used; a step proven NOT to help was reverted and its hold keeps it off, then the prior is tried again)
-gov_sig	func	src/gov.c	447	the significance threshold for a lossy step at this limit
-gov_room	func	src/gov.c	453	what the frame can lose on the bottleneck side before the other side or the aim limits it (both near: half credit)
-lr_eff	func	src/gov.c	462	aim limits it (the critical path) - if significant, else 0 (the lever is skipped in the walk)
-gov_wins	func	src/gov.c	468	-
-gov_phase_us	func	src/gov.c	475	-
-gl_radf	func	src/gov.c	481	-
-gov_gpu_est	func	src/gov.c	486	-
-gl_pred	func	src/gov.c	497	-
-gov_can_rest	func	src/gov.c	500	-
-gov_omni_us	func	src/gov.c	517	the next lever)
-gov_aqf	func	src/gov.c	522	-
-gov_can_shed	func	src/gov.c	525	passes drew; a kept AQ shed never penalizes)
-gov_sb_can	func	src/gov.c	571	-
-gov_gpu_lever_left	func	src/gov.c	581	governor a discrete visual lever can still shed and its step would help (predicted / proven, lr_can) - else the resolution may move
-gr_on	func	src/gov.c	600	governor resolution lever
-gr_p	func	src/gov.c	601	-
-gr_hy	func	src/gov.c	611	-
-gr_scene	func	src/gov.c	612	-
-gr_predict	func	src/gov.c	617	-
-gr_predict_s	func	src/gov.c	623	GPU time at lv_to from a stored scene time measured at lv_from (the upscale from the model)
-gr_lvnow	func	src/gov.c	629	the size level in use: the governor's (policy 1 / 2) or, under dyn_tick (policy 0 / 3), the asm's height
-gr_hpush	func	src/gov.c	636	-
-gr_med	func	src/gov.c	646	by both) or the higher (dir > 0: so must a climb); 1 window: 0 (no decision yet)
-gr_set	func	src/gov.c	656	-
-gr_judge	func	src/gov.c	664	the window after a size change: learn F; undo a step up that made it over. 1 = undone (window used)
-gu_frame	func	src/gov.c	693	policy 2, every frame: frame-history controller (no model; size ~ sqrt(aim / GPU time), Unreal's shape)
-gr_cut_n	func	src/gov.c	727	current one = no cut); *gm = the GPU time it decided on.
-gr_cut_to	func	src/gov.c	734	-
-gr_down	func	src/gov.c	746	GPU-bound and over: toward the size the model puts at GR_AIM of the target (gr_cut_to), if the frame gains
-gr_up	func	src/gov.c	761	room for one step finer? (under the aim, or CPU-bound with the GPU idle part of the frame)
-gov_sqrt	func	src/gov.c	784	-
-gov_start	func	src/gov.c	791	-
-gov_sb_go	func	src/gov.c	806	-
-lr_left	func	src/gov.c	852	-
-gv_reach	func	src/gov.c	872	-
-lr_can	func	src/gov.c	884	can lever id take a step now on the bound resource bn? 0 = no, else its score (own bucket on bn, else its gain estimate)
-gv_pick	func	src/gov.c	928	-
-gv_go	func	src/gov.c	941	-
-gf_min	func	src/gov.c	984	-
-gf_phz	func	src/gov.c	985	-
-gf_phset	func	src/gov.c	986	-
-gf_wclr	func	src/gov.c	987	-
-gcs_undo	func	src/gov.c	995	-
-gf_back	func	src/gov.c	1000	-
-gf_step	func	src/gov.c	1011	one planned step of lever id (gv_pick chose it): applied now; returns the GPU us it is predicted to save (0 = none: the lever is done)
-lr_rank	func	src/gov.c	1050	-
-gf_adopt	func	src/gov.c	1051	-
-gf_plan	func	src/gov.c	1062	-
-gf_judge	func	src/gov.c	1092	-
-gf_frame	func	src/gov.c	1120	every frame (gov_frame, after the window sums): 1 = the window governor waits (a plan is being judged)
-gov_frame	func	src/gov.c	1151	-
-gw16	func	src/gov.c	1489	-
-gwhy_push	func	src/gov.c	1490	-
-gov_frame	func	src/gov.c	1502	-
-gov_frame	func	src/gov.c	1520	-
-gov_reset	func	src/gov.c	1528	governor back to the boot state: at every main menu <-> map boundary (gov_frame, D-arch-156) and in tests
+flr	func	src/fx_decal.c	27	-
+dec_ghash	func	src/fx_decal.c	28	-
+dec_match	func	src/fx_decal.c	31	-
+dch_alloc	func	src/fx_decal.c	63	-
+dch_slot	func	src/fx_decal.c	75	-
+dec_box	func	src/fx_decal.c	88	-
+dec_stacked	func	src/fx_decal.c	132	(size <= 2) inside the 1-2 cells per axis around it; bigger decals keep the linear pass. Same verdicts. 1 = skipped (stacked), else the decal is registered.
+fx_decal	func	src/fx_decal.c	163	The decal draw gate (45_occ_glue.asm dec_wrap, flags 1 / 2 as above). 1 = skip the draw.
+gov_pub	func	src/gov.c	122	decision changes later in gov_frame is published by the next call, one frame on, as the object detail factor always was.
+gb_step	func	src/gov.c	167	-
+gov_gpu_busy	func	src/gov.c	179	-
+gov_gpu_evidence	func	src/gov.c	247	dyn_tick, not gov_lv[GL_RES]
+gcs_apply	func	src/gov.c	326	-
+cl_est_ft	func	src/gov.c	333	CPU us / frame removed going from level 'from' to 'to' (the meters are measured at the current level)
+cl_est	func	src/gov.c	344	-
+lr_own	func	src/gov.c	413	-
+lr_start	func	src/gov.c	421	-
+lr_put	func	src/gov.c	431	-
+lr_judge	func	src/gov.c	444	-
+lr_pv	func	src/gov.c	461	prediction; 0 = not proven (the prior is used; a step proven NOT to help was reverted and its hold keeps it off, then the prior is tried again)
+gov_sig	func	src/gov.c	463	the significance threshold for a lossy step at this limit
+gov_room	func	src/gov.c	469	what the frame can lose on the bottleneck side before the other side or the aim limits it (both near: half credit)
+lr_eff	func	src/gov.c	478	aim limits it (the critical path) - if significant, else 0 (the lever is skipped in the walk)
+gov_wins	func	src/gov.c	484	-
+gov_phase_us	func	src/gov.c	491	-
+gl_radf	func	src/gov.c	497	-
+gov_gpu_est	func	src/gov.c	502	-
+gl_pred	func	src/gov.c	513	-
+gov_can_rest	func	src/gov.c	516	-
+gov_omni_us	func	src/gov.c	533	the next lever)
+gov_aqf	func	src/gov.c	538	-
+gov_can_shed	func	src/gov.c	541	passes drew; a kept AQ shed never penalizes)
+gov_sb_can	func	src/gov.c	587	-
+gov_gpu_lever_left	func	src/gov.c	597	governor a discrete visual lever can still shed and its step would help (predicted / proven, lr_can) - else the resolution may move
+gr_on	func	src/gov.c	616	governor resolution lever
+gr_p	func	src/gov.c	617	-
+gr_hy	func	src/gov.c	627	-
+gr_scene	func	src/gov.c	628	-
+gr_predict	func	src/gov.c	633	-
+gr_predict_s	func	src/gov.c	639	GPU time at lv_to from a stored scene time measured at lv_from (the upscale from the model)
+gr_lvnow	func	src/gov.c	645	the size level in use: the governor's (policy 1 / 2) or, under dyn_tick (policy 0 / 3), the asm's height
+gr_hpush	func	src/gov.c	652	-
+gr_med	func	src/gov.c	662	by both) or the higher (dir > 0: so must a climb); 1 window: 0 (no decision yet)
+gr_set	func	src/gov.c	672	-
+gr_judge	func	src/gov.c	680	the window after a size change: learn F; undo a step up that made it over. 1 = undone (window used)
+gu_frame	func	src/gov.c	709	policy 2, every frame: frame-history controller (no model; size ~ sqrt(aim / GPU time), Unreal's shape)
+gr_cut_n	func	src/gov.c	743	current one = no cut); *gm = the GPU time it decided on.
+gr_cut_to	func	src/gov.c	750	-
+gr_down	func	src/gov.c	762	GPU-bound and over: toward the size the model puts at GR_AIM of the target (gr_cut_to), if the frame gains
+gr_up	func	src/gov.c	777	room for one step finer? (under the aim, or CPU-bound with the GPU idle part of the frame)
+gov_sqrt	func	src/gov.c	800	-
+gov_start	func	src/gov.c	807	-
+gov_sb_go	func	src/gov.c	822	-
+lr_left	func	src/gov.c	868	-
+gv_reach	func	src/gov.c	888	-
+lr_can	func	src/gov.c	900	can lever id take a step now on the bound resource bn? 0 = no, else its score (own bucket on bn, else its gain estimate)
+gv_pick	func	src/gov.c	944	-
+gv_go	func	src/gov.c	957	-
+gf_min	func	src/gov.c	1000	-
+gf_phz	func	src/gov.c	1001	-
+gf_phset	func	src/gov.c	1002	-
+gf_wclr	func	src/gov.c	1003	-
+gcs_undo	func	src/gov.c	1011	-
+gf_back	func	src/gov.c	1016	-
+gf_step	func	src/gov.c	1027	one planned step of lever id (gv_pick chose it): applied now; returns the GPU us it is predicted to save (0 = none: the lever is done)
+lr_rank	func	src/gov.c	1066	-
+gf_adopt	func	src/gov.c	1067	-
+gf_plan	func	src/gov.c	1078	-
+gf_judge	func	src/gov.c	1108	-
+gf_frame	func	src/gov.c	1136	every frame (gov_frame, after the window sums): 1 = the window governor waits (a plan is being judged)
+gov_frame	func	src/gov.c	1167	-
+gw16	func	src/gov.c	1504	-
+gwhy_push	func	src/gov.c	1505	-
+gov_frame	func	src/gov.c	1517	-
+gov_frame	func	src/gov.c	1535	-
+gov_reset	func	src/gov.c	1543	governor back to the boot state: at every main menu <-> map boundary (gov_frame, D-arch-156) and in tests
 ar_page	func	src/gpu_arena.c	78	-
 ar_hb	func	src/gpu_arena.c	79	-
 ar_place	func	src/gpu_arena.c	81	-
@@ -1106,13 +1115,7 @@ occ_scen_part	func	src/occ_scenery.c	149	part_wrap: one opaque part of the curre
 occ_scen_end	func	src/occ_scenery.c	240	obj_draw after the stock draw
 occ_scen_raster	func	src/occ_scenery.c	259	occ_fhook, after the BSP walk: rasterize the cached scenery drawn last frame, nearest first
 occ_dump_prep	func	src/occ_scenery.c	333	-
-flr	func	src/occ_scenery.c	362	-
-dec_ghash	func	src/occ_scenery.c	363	-
-dec_match	func	src/occ_scenery.c	366	-
-dch_alloc	func	src/occ_scenery.c	396	-
-dch_slot	func	src/occ_scenery.c	408	-
-occ_decal	func	src/occ_scenery.c	418	-
-occ_ptl_pre	func	src/occ_scenery.c	530	matching Halo's too-small-to-see skip. Returns 1 to skip.
+occ_ptl_pre	func	src/occ_scenery.c	353	matching Halo's too-small-to-see skip. Returns 1 to skip.
 vt_key	func	src/occ_tests.c	17	-
 vt_recent	func	src/occ_tests.c	18	-
 vt_mark	func	src/occ_tests.c	26	-
@@ -1122,41 +1125,41 @@ b8_bc	func	src/occ_tests.c	77	qn (nearest q) qf (farthest q); 1 = all 8 behind t
 b8_min	func	src/occ_tests.c	78	-
 b8_max	func	src/occ_tests.c	84	-
 box8	func	src/occ_tests.c	90	-
-occ_aabb	func	src/occ_tests.c	110	b = x0 x1 y0 y1 z0 z1 (Halo's AABB layout)
-occ_obj	func	src/occ_tests.c	123	object datum (render list): sphere +0x50 / +0x5C
-occ_bsp1_check	func	src/occ_tests.c	135	BSP1's own draw (CALL 0x7A2F0 @0x78654): the early pass must have seen the same ranges
-occ_obj_rect	func	src/occ_tests.c	156	-
-obj_rect0	func	src/occ_tests.c	174	-
-tr_area	func	src/occ_tests.c	290	-
-tr_runs	func	src/occ_tests.c	293	x span extends that rect; TR_MAX + 1 when there are more rects than TR_MAX
-tr_rows	func	src/occ_tests.c	313	one span (leftmost .. rightmost open tile) per non-empty row, equal spans of consecutive rows joined
-tr_merge	func	src/occ_tests.c	327	merge down to `target` rects: each step joins the pair (adj: neighbours in the list only) whose bounding box adds the least area
-tr_px	func	src/occ_tests.c	348	a tile rect -> a viewport pixel rect (x0, y0, x1, y1 exclusive): one texel dilation, outward conversion, 2 px pad, clamped; returns its area
-occ_sky_rects	func	src/occ_tests.c	358	-
-skc_hit	func	src/occ_tests.c	412	-
-occ_sky_tiles	func	src/occ_tests.c	416	-
-occ_clear_tiles	func	src/occ_tests.c	430	-
-occ_sky_get	func	src/occ_tests.c	437	-
-pf_scale	func	src/pf.c	156	the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count
-pf_rect_cyc	func	src/pf.c	164	-
-pf_rec_cyc	func	src/pf.c	170	the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll
-pf_cull_cyc	func	src/pf.c	177	-
-pf_rdmsr	func	src/pf.c	187	-
-pf_wrmsr	func	src/pf.c	188	-
-pf_pmc_rd	func	src/pf.c	189	-
-pf_pmc_prog	func	src/pf.c	190	-
-pf_pmc_boot	func	src/pf.c	195	-
-pf_tl_pmc	func	src/pf.c	200	-
-pf_gov_end	func	src/pf.c	298	-
-pf_gov_begin	func	src/pf.c	304	-
-pf_clear	func	src/pf.c	310	-
-pf_overhead	func	src/pf.c	320	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
-pf_wdelta	func	src/pf.c	331	-
-pf_frame	func	src/pf.c	338	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
-pf_wsamples	func	src/pf.c	407	the sample rows' window means: the sums since the previous window / the samples since (a sum that went DOWN was cleared by the old page's formatter: its snapsho
-pf_window	func	src/pf.c	428	the governor's window closed (gov_frame_core): publish its means / maxima
-pf_put	func	src/pf.c	447	wide text helpers of the stats text (src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer
-pf_ms	func	src/pf.c	448	-
+occ_dec_test	func	src/occ_tests.c	113	so it is not counted twice. The verdicts are those of the former box test: behind the camera = hidden (frust), a corner nearer than ZN = drawn.
+occ_obj	func	src/occ_tests.c	141	object datum (render list): sphere +0x50 / +0x5C
+occ_bsp1_check	func	src/occ_tests.c	153	BSP1's own draw (CALL 0x7A2F0 @0x78654): the early pass must have seen the same ranges
+occ_obj_rect	func	src/occ_tests.c	174	-
+obj_rect0	func	src/occ_tests.c	192	-
+tr_area	func	src/occ_tests.c	308	-
+tr_runs	func	src/occ_tests.c	311	x span extends that rect; TR_MAX + 1 when there are more rects than TR_MAX
+tr_rows	func	src/occ_tests.c	331	one span (leftmost .. rightmost open tile) per non-empty row, equal spans of consecutive rows joined
+tr_merge	func	src/occ_tests.c	345	merge down to `target` rects: each step joins the pair (adj: neighbours in the list only) whose bounding box adds the least area
+tr_px	func	src/occ_tests.c	366	a tile rect -> a viewport pixel rect (x0, y0, x1, y1 exclusive): one texel dilation, outward conversion, 2 px pad, clamped; returns its area
+occ_sky_rects	func	src/occ_tests.c	376	-
+skc_hit	func	src/occ_tests.c	430	-
+occ_sky_tiles	func	src/occ_tests.c	434	-
+occ_clear_tiles	func	src/occ_tests.c	448	-
+occ_sky_get	func	src/occ_tests.c	455	-
+pf_scale	func	src/pf.c	157	the culler's cost in cycles (see pf.h): the sampled leaf scaled by its exact count
+pf_leaf_cyc	func	src/pf.c	165	-
+pf_rec_cyc	func	src/pf.c	171	the SEAM record path's cost in cycles (pf.h): the sampled sem_record leaf scaled by its exact count  + the exact contrast poll
+pf_cull_cyc	func	src/pf.c	178	-
+pf_rdmsr	func	src/pf.c	188	-
+pf_wrmsr	func	src/pf.c	189	-
+pf_pmc_rd	func	src/pf.c	190	-
+pf_pmc_prog	func	src/pf.c	191	-
+pf_pmc_boot	func	src/pf.c	196	-
+pf_tl_pmc	func	src/pf.c	201	-
+pf_gov_end	func	src/pf.c	299	-
+pf_gov_begin	func	src/pf.c	305	-
+pf_clear	func	src/pf.c	311	-
+pf_overhead	func	src/pf.c	321	dev: the meters' own cost (Q_PFOVH): the stamps of the frame x the cost of one stamp, measured once (the raw rdtsc: the slow-down region points are burn, not me
+pf_wdelta	func	src/pf.c	332	-
+pf_frame	func	src/pf.c	339	the frame close (gov_frame_core, first thing; frame_us / cpu_us / gw_us as the governor gets them)
+pf_wsamples	func	src/pf.c	413	the sample rows' window means: the sums since the previous window / the samples since (a sum that went DOWN was cleared by the old page's formatter: its snapsho
+pf_window	func	src/pf.c	434	the governor's window closed (gov_frame_core): publish its means / maxima
+pf_put	func	src/pf.c	453	wide text helpers of the stats text (src/pf_ov.c: the whole overlay formatter, #349): EDI-style, the caller keeps the end pointer
+pf_ms	func	src/pf.c	454	-
 pf_now	func	src/pf.h	32	pf_now: the low 32 bits of the TSC. Plain clocks (pacing, limiter, timeouts, capture stamps) use this too (D-arch-93 q5). rdtsc32 stays as the old name.
 pf_clk	func	src/pf.h	45	-
 pf_to_us	func	src/pf.h	64	rate reads as 1: a value is too big, never a trap; the variable is valid from boot: asm g_tsc_per_us is an alias of it).
@@ -1279,10 +1282,10 @@ rc_test_frame	func	src/playtest/pt_crash.c	134	-
 rate_maxv	func	src/playtest/pt_rate.c	25	-
 rate_move	func	src/playtest/pt_rate.c	40	pad: d > 0 = BACK + RIGHT (one reduction down), d < 0 = BACK + LEFT (one up); clamped
 rate_apply	func	src/playtest/pt_rate.c	46	-
-rate_put	func	src/playtest/pt_rate.c	70	"label ""RATE <lever> step n/max"" (utf16, 0-terminated) into out[80]"
-rate_putd	func	src/playtest/pt_rate.c	71	-
-rate_key	func	src/playtest/pt_rate.c	79	-
-rate_label	func	src/playtest/pt_rate.c	80	-
+rate_put	func	src/playtest/pt_rate.c	69	"label ""RATE <lever> step n/max"" (utf16, 0-terminated) into out[80]"
+rate_putd	func	src/playtest/pt_rate.c	70	-
+rate_key	func	src/playtest/pt_rate.c	78	-
+rate_label	func	src/playtest/pt_rate.c	79	-
 se_f	func	src/seam.c	436	-
 se_kc	func	src/seam.c	437	-
 se_u	func	src/seam.c	438	-

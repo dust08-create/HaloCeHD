@@ -122,10 +122,12 @@
   fr_scope_end
 - `src/fsx.c` (701 lines): fsx.c - stage B: the shared file layer (every flavour; release ships it), the Z: cache home, the ini and the crash / debug log.
   fx_note, fx_len, fx_hex, fx_crc, fx_ieq, fx_dmap, fx_ldp, fx_open, fx_close, fx_setinfo, fx_unlink, fx_io, fx_aread, fx_rd, fx_flush, fx_rename, fx_rm, fx_avail, fx_qdir, fx_each, fz_dirp, fz_find, fz_drop, fz_loading, fz_busy, fz_sfx, fz_scan_cb, fz_del_list, fz_clear_dir, fz_root_cb, fz_init, fz_evict_one, fz_ropen, fz_rbad, fz_wipe, fz_note, fz_mkdirs, fz_admit, fz_mok, fz_mbegin ...
+- `src/fx_decal.c` (184 lines): fx_decal.c - the fx module's decal entry (#542 = S1 of #434, D-arch-131): fx_decal() replaces the old decal entry of occ_scenery.c, one owner per concern.
+  flr, dec_ghash, dec_match, dch_alloc, dch_slot, dec_box, dec_stacked, fx_decal
 - `src/game_helpers.h` (8 lines): Retail NTSC 1.0 helpers; mirror the equates in asm/00_header.asm, like the D3D calls.
 
-- `src/gov.c` (1558 lines): gov.c - UNIFIED GOVERNOR / SCHEDULER (#included by occ.c; design notes: docs/modules/governor.md).
-  gb_step, gov_gpu_busy, gov_gpu_evidence, gcs_apply, cl_est_ft, cl_est, lr_own, lr_start, lr_put, lr_judge, lr_pv, gov_sig, gov_room, lr_eff, gov_wins, gov_phase_us, gl_radf, gov_gpu_est, gl_pred, gov_can_rest, gov_omni_us, gov_aqf, gov_can_shed, gov_sb_can, gov_gpu_lever_left, gr_on, gr_p, gr_hy, gr_scene, gr_predict, gr_predict_s, gr_lvnow, gr_hpush, gr_med, gr_set, gr_judge, gu_frame, gr_cut_n, gr_cut_to, gr_down ...
+- `src/gov.c` (1573 lines): gov.c - UNIFIED GOVERNOR / SCHEDULER (#included by occ.c; design notes: docs/modules/governor.md).
+  gov_pub, gb_step, gov_gpu_busy, gov_gpu_evidence, gcs_apply, cl_est_ft, cl_est, lr_own, lr_start, lr_put, lr_judge, lr_pv, gov_sig, gov_room, lr_eff, gov_wins, gov_phase_us, gl_radf, gov_gpu_est, gl_pred, gov_can_rest, gov_omni_us, gov_aqf, gov_can_shed, gov_sb_can, gov_gpu_lever_left, gr_on, gr_p, gr_hy, gr_scene, gr_predict, gr_predict_s, gr_lvnow, gr_hpush, gr_med, gr_set, gr_judge, gu_frame, gr_cut_n, gr_cut_to ...
 - `src/gpu_arena.c` (592 lines): gpu_arena.c - the OFFSCREEN ARENA, stage S2 (design docs/modules/memory.md; owner
   ar_page, ar_hb, ar_place, ar_pitch, ar_hdr, ar_stock_ok, ar_globals, ar_take, ar_give, ar_switch, arena_switch, mm_th, mm_q_live, mm_mode, mm_isz, mm_hdr, mm_build, mm_vp, mm_tex, mm_draw, mm_check, mm_check_bind, mm_frame, mm_window, mm_sort, mm_mark, mm_pack, mm_span, mm_batch_ok, mm_batch_get, mm_put, ar_close, ar_verify, arena_bind
 - `src/gpu_ctx.c` (267 lines): gpu_ctx.c - (1): save / restore of Halo's D3D state around a mod GPU pass (#included by occ.c, both
@@ -182,7 +184,7 @@
   fr_lock, fr_unlock, sse_sqrt, occ_node_r, sse_rsqrt, fbits, kx_export, kx_has, str_cat
 - `src/interp.c` (580 lines): interp.c - FRAME INTERPOLATION (included at the end of occ.c: same module, same rules:
   i3_pmc, i3_tsc, i3_mark, i3_lap, ip_tag, ip_nodes, ip_blendable_t, ip_blendable, ip_copy, ip_was_seen, ip_tick, ip_rsq, ip_lerp3n, ip_m2q, ip_q2m, ip_node, ip_h, ip_follow, ip_compute_alpha, ip_cam_get, ip_cam_put, ip_cams, ip_begin, ip_end
-- `src/occ.c` (393 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
+- `src/occ.c` (394 lines): occ.c - CPU occlusion buffer (MEASUREMENT prototype).
   occ_ov_syms, memset, memcpy, cv_leave_i, clampi, fabsf_, floori, view, dec_normal, proj, zspan, occ_frame, occ_publish
 - `src/occ_cull.c` (262 lines): occ_cull.c - level culling: BSP occluder ranges, undo log (occ_restore), tri_exact / tri_hidden, occ_cull_ranges.
   occ_bsp_range, occ_restore, occ_restore_win, tri_exact, tri_hidden, tri_hidden0, occ_cull_ranges, occ_on_tick
@@ -196,17 +198,17 @@
   pbj_lin, pbj_track, pbj_seen, pbj_gpos_at, pbj_gpos, pbj_glin, pbj_free, pbj_new, pbj_gen_flush, pbj_init, pbj_seg_ok, pbj_pick, pbj_commit
 - `src/occ_raster.c` (408 lines): occ_raster.c - triangle raster into the depth buffer (span4 / raster), tile hi-Z, the test recorder, box_hidden.
   rt_reset, span4, span4t, raster, occ_hiz_build, rec, box_hidden, box_hidden0
-- `src/occ_scenery.c` (546 lines): occ_scenery.c - scenery occluder cache + raster, debug dump header, decals, particles.
-  sh_clear, sc_same, has_sub, shader_opaque, occ_scen_begin, occ_scen_part, occ_scen_end, occ_scen_raster, occ_dump_prep, flr, dec_ghash, dec_match, dch_alloc, dch_slot, occ_decal, occ_ptl_pre
-- `src/occ_tests.c` (445 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
-  vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_aabb, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, tr_area, tr_runs, tr_rows, tr_merge, tr_px, occ_sky_rects, skc_hit, occ_sky_tiles, occ_clear_tiles, occ_sky_get
-- `src/pf.c` (456 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
-  pf_scale, pf_rect_cyc, pf_rec_cyc, pf_cull_cyc, pf_rdmsr, pf_wrmsr, pf_pmc_rd, pf_pmc_prog, pf_pmc_boot, pf_tl_pmc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms
+- `src/occ_scenery.c` (369 lines): occ_scenery.c - scenery occluder cache + raster, debug dump header, particles (the decals moved to fx_decal.c, #542).
+  sh_clear, sc_same, has_sub, shader_opaque, occ_scen_begin, occ_scen_part, occ_scen_end, occ_scen_raster, occ_dump_prep, occ_ptl_pre
+- `src/occ_tests.c` (463 lines): occ_tests.c - object-level tests: temporal visible skip (vt), sphere / light / shadow box / aabb / object, partial occlusion rects, sky rects.
+  vt_key, vt_recent, vt_mark, occ_sphere, occ_light, b8_bc, b8_min, b8_max, box8, occ_dec_test, occ_obj, occ_bsp1_check, occ_obj_rect, obj_rect0, tr_area, tr_runs, tr_rows, tr_merge, tr_px, occ_sky_rects, skc_hit, occ_sky_tiles, occ_clear_tiles, occ_sky_get
+- `src/pf.c` (462 lines): pf.c - the profiling module's FRAME CORE (#317 S1 = #327; was fa.c; #included by occ.c before gov.c; docs/modules/profiling.md, docs/modules/dev.md).
+  pf_scale, pf_leaf_cyc, pf_rec_cyc, pf_cull_cyc, pf_rdmsr, pf_wrmsr, pf_pmc_rd, pf_pmc_prog, pf_pmc_boot, pf_tl_pmc, pf_gov_end, pf_gov_begin, pf_clear, pf_overhead, pf_wdelta, pf_frame, pf_wsamples, pf_window, pf_put, pf_ms
 - `src/pf.h` (395 lines): pf.h - the profiling module (#317, D-arch-86; docs/modules/profiling.md). The ONLY C home of rdtsc / rdpmc / wrmsr (the gate check "meter
   pf_now, pf_clk, pf_to_us, pf_k, pf_sp_leave, pf_rg_enter, pf_rg_leave, pf_lf_enter, pf_lf_leave, pf_lw_t0, pf_lw_t1, pf_lw_enter, pf_lw_leave, hl_leave, dev_begin, dev_end, dev_clock, dev_frame, dev_cond_end, gpu_wait_clock, rt_tsc, s291_leave, s291_pc, s291_memo
 - `src/pf_ov.c` (532 lines): pf_ov.c - the stats overlay TEXT formatter (profiling module, S5a #349 of #342; docs/modules/profiling.md).
   ov_dec, ov_us, ov_tenths, ov_sl, ov_pair, ov_nv2a_mhz, ov_avg, ov_seam_line, ov_wrap, ov_line2, ov_dash, ov_wms, ov_gms, ov_pct, ov_ph, ov_n_l1, ov_n_l2, ov_n_l3, ov_tag_tears, ov_d_state, ov_d_load, ov_d_cpu, ov_phs, ov_d_gpu, ov_d_idle, ov_d_gov, ov_d_occ, ov_n_detail, ov_dev_tag, ov_dev_net, ov_new_reset, ov_build_new, ov_text, pf_ov_build, ov_set_lv, pf_ov_sync, pf_ov_cycle
-- `src/pf_q.h` (161 lines): pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
+- `src/pf_q.h` (165 lines): pf_q.h - the registry of measured quantities (#317, #326, #327; docs/modules/profiling.md). One row per quantity:
 
 - `src/playtest/64_playtest.asm` (1221 lines): PART 4b  PLAYTEST FLAVOUR (build.py --playtest only; design docs/modules/playtest.md, )
   pt_boot, pt_idt_hook, pt_idt_restore, pt_ud_trap, pt_mkbugs, pt_new_folder, pt_file_path, pt_fwrite, pt_flush, pt_fwrite_acc, pt_write, pt_state_build, pt_put_settings, pt_in_gameplay, pt_snapshot, pt_tick, pt_finish, pt_tsc_us, pt_notice, pt_tick_ms, pt_overlay_flags, pt_draw, pt_ckpt_hook, pt_revert_hook, pt_coresave_hook, pt_coreload_hook, pt_last_state, pt_crash_write, pt_crash_shot, pt_test_crash
@@ -214,7 +216,7 @@
   pt_u16, pt_frame, pt_ok, pc, ps, pd, pi, px, pf, p10, nl, pv3, rd32, pt_player0, pt_state_fmt
 - `src/playtest/pt_crash.c` (145 lines): pt_crash.c - the playtest flavour's kernel-stop record (#323, D-arch-91 / D-arch-92; parent #166, builds on #261).
   pt_kbc_reset, pt_kbc_patch, pc_export, pc_save, pc_stop_ex, pc_stop_bc, pc_path, pc_s, pc_h, pc_write, pc_page_arm, pt_kbc_arm, rc_test_frame
-- `src/playtest/pt_rate.c` (88 lines): pt_rate.c - #330 (D-arch-95 slice A, parent #329): RATING BUILDS. #included by gov.c (before the gov_frame wrapper) ONLY when the build has
+- `src/playtest/pt_rate.c` (87 lines): pt_rate.c - #330 (D-arch-95 slice A, parent #329): RATING BUILDS. #included by gov.c (before the gov_frame wrapper) ONLY when the build has
   rate_maxv, rate_move, rate_apply, rate_put, rate_putd, rate_key, rate_label
 - `src/seam.c` (2483 lines): seam.c - SEAM prototype stages 1 / 2a (docs/modules/geaa.md): analytic geometric-edge AA, drawn as
   se_f, se_kc, se_u, se_c, se_ne32, se_cp3, se_dot3, se_xf, se_frnorms, se_zero32, se_kalloc, se_aused, se_budget, se_apeak, se_palloc, se_pfree, se_free, se_mkvb, se_create, se_repk, se_fence, se_expn, se_phi, se_lutfill, se_lutok, se_ginit, se_weld, se_edge, se_logfind, se_plane, se_vote, se_tri, se_cpy32, se_tsc, se_gather, se_projx, se_oc, se_clipl, se_cring, se_carm ...

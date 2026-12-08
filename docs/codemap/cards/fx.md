@@ -1,9 +1,9 @@
 # fx
 
-Reduce unnecessary light shading through conservative scissor bounds (`lgt_rdraw`). Measure sky visibility and skip covered sky work (`sky_probe`); Preserve stock appearance while avoiding work outside contributing pixels.
+Reduce unnecessary light shading through conservative scissor bounds (`lgt_rdraw`). Measure sky visibility and skip covered sky work (`sky_probe`); Preserve stock appearance while avoiding work outside contributing pixels; Gate the decal draw (`fx_decal`): skip decals that are hidden, too small for the governor level, or stacked on one spot.
 
 State: default-on in release. verification not recorded.
-Release cave: <span title="3289 bytes">3.21 KB</span> (includes alignment).
+Release cave: <span title="16785 bytes">16.4 KB</span> (includes alignment).
 
 ## Routines
 
@@ -11,12 +11,17 @@ Release cave: <span title="3289 bytes">3.21 KB</span> (includes alignment).
 - `lsc_544d0` — lsc_544d0: redirects an original light draw into the shared light-area check before continuing with the stock draw (src/asm/43_lights.asm:22)
 - `lsc_547a0` — lsc_547a0: redirects an original light draw into the shared light-area check before continuing with the stock draw (src/asm/43_lights.asm:27)
 - `scis_n` — scis_n: changes the legacy light or sky scissor rectangles and fills unused hardware slots so old restrictions cannot remain active (src/asm/43_lights.asm:373)
+- `fx_decal` — fx_decal: decides, before the stock draw, whether one decal is skipped: hidden behind geometry, too small for the governor level, or piled on others at one spot (src/fx_decal.c:163)
 - `lgt_rdraw` — lgt_rdraw: tries to tighten one light receiver draw to the area its triangles can affect (src/asm/43_lights.asm:224)
 - `sky_decide` — sky_decide: chooses whether the sky can be skipped and which screen rectangles still need it for the current view (src/asm/46_sky.asm:31)
 - `sky_probe` — sky_probe: counts samples that still show the far distance in each screen tile to estimate where the sky is needed (src/asm/46_sky.asm:212)
 - `lgt_volume` — lgt_volume: builds the current light’s volume bounds for a drawing-area estimate, using its cone or bounding cube (src/asm/43_lights.asm:316)
 - `lsc_common` — lsc_common queries occ_light and projects the current light volume to a conservative scissor during stock light draws (src/asm/43_lights.asm:31)
 - `sky_build_rects` — sky_build_rects: combines visible sky tiles into scissor rectangles, expanding around neighboring tiles to avoid gaps (src/asm/46_sky.asm:101)
+- `dch_alloc` — dch_alloc: allocates tracking storage for decal visibility and reuse checks on first use (src/fx_decal.c:63)
+- `dch_slot` — dch_slot: validates an stock decal slot before using it for a cached visibility decision (src/fx_decal.c:75)
+- `dec_box` — dec_box: gives one decal&#x27;s world box, centre and size, reusing a remembered box while the decal is unchanged (src/fx_decal.c:88)
+- 4 more supporting routines; request `--card fx --routine NAME` for a contract.
 
 ## Hooks
 
@@ -28,11 +33,13 @@ Release cave: <span title="3289 bytes">3.21 KB</span> (includes alignment).
 
 ## Neighbours
 
-Calls: culler (9).
-Called by: culler (3), gpu (2).
+Calls: culler (10), hal (2).
+Called by: culler (4), gpu (2).
 
 ## Buffers and lifetime
 
+- `dec_c`: <span title="8192 bytes">8 KB</span>; static in the cave
+- `dec_tag`: <span title="2048 bytes">2 KB</span>; static in the cave
 - `occ_sky_rc`: <span title="128 bytes">128 B</span>; static in the cave
 - `sky_quad`: <span title="32 bytes">32 B</span>; static in the cave
 - `g_sky_tiles`: <span title="16 bytes">16 B</span>; static in the cave
@@ -43,10 +50,14 @@ Called by: culler (3), gpu (2).
 - `g_sky_wait`: <span title="4 bytes">4 B</span>; static in the cave
 - `sky_need`: <span title="1 bytes">1 B</span>; static in the cave
 - `sky_vis`: <span title="1 bytes">1 B</span>; static in the cave
+- `dch_alloc result in dch_slot`: size unknown; persistent (lazy); excluded from totals
+More: [Full resource inventory](../../../docs/codemap/RESOURCES.md).
 
 ## Knobs (source defaults)
 
-No explicit knobs derived.
+- `dec_stack=2` (src/fx_decal.c:19)
+- `dec_goff=0 (C zero initialization)` (src/fx_decal.c:26)
+- `dch_off=0 (C zero initialization)` (src/fx_decal.c:62)
 
 ## Rules and check status
 
@@ -55,6 +66,7 @@ No explicit knobs derived.
 ## Mechanical flags
 
 - lsc_common: 193 lines, 28 branches (threshold 120 lines / 20 branches)
+- 2 buffers with unknown size
 - 1 rules with no check
 
 ## Technique
